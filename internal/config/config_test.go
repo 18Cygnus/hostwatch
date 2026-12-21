@@ -1,6 +1,8 @@
 package config
 
 import (
+	"fmt"
+	"maps"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -53,19 +55,12 @@ func load(t *testing.T, args []string, env map[string]string, fileBody string) (
 		if err := os.WriteFile(filepath.Join(dir, "hub.toml"), []byte(fileBody), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		env = merge(env, map[string]string{"HOSTWATCH_CONFIG_DIR": dir})
+		all := map[string]string{}
+		maps.Copy(all, env)
+		all["HOSTWATCH_CONFIG_DIR"] = dir
+		env = all
 	}
 	return Load(args, func(k string) string { return env[k] })
-}
-
-func merge(a, b map[string]string) map[string]string {
-	out := map[string]string{}
-	for _, m := range []map[string]string{a, b} {
-		for k, v := range m {
-			out[k] = v
-		}
-	}
-	return out
 }
 
 func TestFR_HUB_01_PrecedenceFlagEnvFileDefault(t *testing.T) {
@@ -96,7 +91,7 @@ func TestFR_HUB_01_PrecedenceFlagEnvFileDefault(t *testing.T) {
 			if useFile {
 				body = r.key + " = " + r.fileLiteral + "\n"
 			}
-			name := r.key + "/flag=" + boolStr(useFlag) + ",env=" + boolStr(useEnv) + ",file=" + boolStr(useFile)
+			name := fmt.Sprintf("%s/flag=%t,env=%t,file=%t", r.key, useFlag, useEnv, useFile)
 			t.Run(name, func(t *testing.T) {
 				h, err := load(t, args, env, body)
 				if err != nil {
@@ -108,13 +103,6 @@ func TestFR_HUB_01_PrecedenceFlagEnvFileDefault(t *testing.T) {
 			})
 		}
 	}
-}
-
-func boolStr(b bool) string {
-	if b {
-		return "y"
-	}
-	return "n"
 }
 
 func TestFR_HUB_01_ConfigDirFromEnvLocatesFile(t *testing.T) {
