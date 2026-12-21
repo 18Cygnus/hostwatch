@@ -165,6 +165,21 @@ func TestRule04_DevtoolsMayUseOsExec(t *testing.T) {
 	wantClean(t, findings(t, map[string]string{"internal/devtools/devtools.go": "//go:build dev\n\npackage devtools\n\nimport _ \"os/exec\"\n"}))
 }
 
+func TestRule04_FilesExcludedByConstraintsAreScanned(t *testing.T) {
+	wantRule(t, 4, findings(t, map[string]string{"internal/hub/hub.go": "package hub\n", "internal/hub/hub_windows.go": "package hub\n\nimport _ \"os/exec\"\n"}))
+}
+
+func TestRule06_DevtoolsBehindTagAreScanned(t *testing.T) {
+	wantRule(t, 6, findings(t, map[string]string{"internal/devtools/devtools.go": "//go:build dev\n\npackage devtools\n\nimport \"time\"\n\nvar _ = time.Now()\n"}))
+}
+
+func TestRule10_DevtoolsBehindTagStayOutOfDefaultBuild(t *testing.T) {
+	wantClean(t, findings(t, map[string]string{
+		"internal/devtools/devtools.go": "//go:build dev\n\npackage devtools\n",
+		"internal/cli/dev.go":           "//go:build dev\n\npackage cli\n\nimport _ " + imp("internal/devtools") + "\n",
+	}))
+}
+
 func TestRule05_NoListenersInAgent(t *testing.T) {
 	for name, body := range map[string]string{
 		"net.Listen":            "import \"net\"\n\nfunc F() { net.Listen(\"tcp\", \":0\") }\n",

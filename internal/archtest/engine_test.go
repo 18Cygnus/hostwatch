@@ -127,7 +127,11 @@ func run(dir string, update bool) ([]string, error) {
 		return nil, err
 	}
 	mod := strings.TrimSpace(string(modOut))
-	listOut, err := goCmd(dir, "list", "-deps", "-json", "./...")
+	listOut, err := goCmd(dir, "list", "-tags", "dev", "-deps", "-json", "./...")
+	if err != nil {
+		return nil, err
+	}
+	binaryDeps, err := goCmd(dir, "list", "-deps", "./cmd/hostwatch")
 	if err != nil {
 		return nil, err
 	}
@@ -176,18 +180,16 @@ func run(dir string, update bool) ([]string, error) {
 		if within(rel, "agent") && slices.Contains(p.Deps, "os/exec") {
 			add(4, "%s depends on os/exec", rel)
 		}
-		if rel == "cmd/hostwatch" {
-			for _, d := range p.Deps {
-				if slices.ContainsFunc(testOnlyModules, func(m string) bool { return strings.HasPrefix(d, m) }) {
-					add(9, "the hostwatch binary depends on test-only %s", d)
-				}
-				if d == mod+"/internal/devtools" {
-					add(10, "the hostwatch binary without tag dev includes devtools")
-				}
-			}
-		}
 		if scanned := scanFiles(dir, p, rel, add); scanned {
 			outboundPkgs = append(outboundPkgs, strings.TrimPrefix(p.ImportPath, mod+"/"))
+		}
+	}
+	for _, d := range strings.Fields(string(binaryDeps)) {
+		if slices.ContainsFunc(testOnlyModules, func(m string) bool { return strings.HasPrefix(d, m) }) {
+			add(9, "the hostwatch binary depends on test-only %s", d)
+		}
+		if d == mod+"/internal/devtools" {
+			add(10, "the hostwatch binary without tag dev includes devtools")
 		}
 	}
 	slices.Sort(outboundPkgs)
