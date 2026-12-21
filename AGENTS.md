@@ -20,7 +20,8 @@ The local spec is the source of the three contracts: `make spec-sync` copies the
 ## Before every commit
 
 - `make check` must pass. Do not commit on red.
-- `make check` runs gofmt, `go mod tidy -diff`, vet, staticcheck, `go test -race` without network (`unshare -rn`, override with `OFFLINE=` where it is unavailable), the architecture tests in `internal/archtest`, `spec-check` and the linux amd64 and arm64 builds. Build plan 2.8 gates whose inputs do not exist yet join it with the package that creates the input: `routes_gen.go` diff (H1) and `scripts/ui-lint` (first UI package). `scripts/fr-coverage` reads the local spec and is not part of `make check`.
+- `make check` runs gofmt, `go mod tidy -diff`, vet, staticcheck, `govulncheck` (needs network, so it runs outside the offline namespace and fails on reachable vulnerabilities), `go test -race` without network (`unshare -rn`, override with `OFFLINE=` where it is unavailable), the architecture tests in `internal/archtest`, `spec-check` and the linux amd64 and arm64 builds. Build plan 2.8 gates whose inputs do not exist yet join it with the package that creates the input: `routes_gen.go` diff (H1) and `scripts/ui-lint` (first UI package). `scripts/fr-coverage` reads the local spec and is not part of `make check`.
+- A performance claim (faster, fewer allocations) comes with `benchstat` output: save two `go test -bench` runs to files and compare them with `make benchcmp OLD=old.txt NEW=new.txt`.
 - Before opening or updating a PR, run the pstack `no-comments` skill (Comment Sicko) on the diff and fix what it accepts.
 - Pull requests stay small. The soft limit is about 800 lines of production code. Split anything larger.
 - The PR description lists the FR IDs covered, the tests that prove them, the `make check` output, and every deviation from the spec.
@@ -57,5 +58,6 @@ The local spec is the source of the three contracts: `make spec-sync` copies the
 
 ## Tooling
 
+- Go dev tools (`staticcheck`, `govulncheck`, `benchstat`) are `tool` directives in `go.mod` and run as `go tool <name>`. Do not `go install` them, and they never enter the binary.
 - Use headless browsers only when a task needs one, one at a time, and close them as soon as you are done. One headless Chrome uses about 1 GB of RAM.
 - Delete temp folders with `find <dir> -delete`, never `rm -r` or `rm -rf`.
