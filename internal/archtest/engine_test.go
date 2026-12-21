@@ -28,6 +28,7 @@ var layers = map[string]int{
 	"auth": 3, "ingest": 3, "check": 3, "alert": 3, "notify": 3, "backup": 3, "heartbeat": 3,
 	"httpx": 4, "api": 4, "agentapi": 4,
 	"hub": 5, "cli": 5, "devtools": 5,
+	"cmd":     5,
 	"agent":   agentSide,
 	"testkit": testSide, "archtest": testSide,
 }
@@ -77,7 +78,7 @@ type listed struct {
 func goCmd(dir string, args ...string) ([]byte, error) {
 	cmd := exec.Command("go", args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=", "GOTOOLCHAIN=local")
+	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=", "GOTOOLCHAIN=local", "CGO_ENABLED=1")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -103,7 +104,7 @@ func within(rel string, roots ...string) bool {
 func importAllowed(from, to string) bool {
 	f, t := layerOf(from), layerOf(to)
 	switch {
-	case strings.HasPrefix(from, "cmd/"):
+	case within(from, "cmd"):
 		return to == "cli"
 	case t == testSide:
 		return f == testSide
@@ -158,7 +159,14 @@ func run(dir string, update bool) ([]string, error) {
 		if path != mod && !strings.HasPrefix(path, mod+"/") {
 			return "", false
 		}
-		return strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(path, mod), "/"), "internal/"), true
+		rel := strings.TrimPrefix(strings.TrimPrefix(path, mod), "/")
+		if inner, ok := strings.CutPrefix(rel, "internal/"); ok {
+			return inner, true
+		}
+		if within(rel, "cmd", "web", "deploy") {
+			return rel, true
+		}
+		return "?/" + rel, true
 	}
 	var outboundPkgs []string
 
@@ -167,17 +175,15 @@ func run(dir string, update bool) ([]string, error) {
 		if !ok {
 			continue
 		}
-		if layerOf(rel) < 0 && !strings.HasPrefix(rel, "cmd/") {
+		if layerOf(rel) < 0 {
 			add(1, "%s is outside the package layout", rel)
 		}
 		for _, imp := range p.Imports {
 			if toRel, isLocal := local(imp); isLocal {
-				if layerOf(toRel) < 0 && !strings.HasPrefix(rel, "cmd/") {
-					add(1, "%s imports %s, which is outside the package layout", rel, toRel)
-				} else if !importAllowed(rel, toRel) {
+				if !importAllowed(rel, toRel) {
 					add(1, "%s must not import %s", rel, toRel)
 				}
-			} else if !standard[imp] && imp != "C" && !thirdPartyAllowed(rel, imp) {
+			} else if !standard[imp] && !thirdPartyAllowed(rel, imp) {
 				add(1, "%s must not import %s", rel, imp)
 			}
 		}
