@@ -2,15 +2,14 @@ GO          ?= go
 VERSION     ?= dev
 PKG         := $(shell $(GO) list -m)
 LDFLAGS     := -s -w -X $(PKG)/internal/version.Version=$(VERSION)
-STATICCHECK := honnef.co/go/tools/cmd/staticcheck@v0.8.2
 OFFLINE     ?= unshare -rn sh -c 'ip link set lo up && exec "$$@"' --
 SPEC_DIR    ?= $(HOME)/Study/prototypes/vps-dashboard/spec
 MAX_BINARY_BYTES := 41943040
 CONTRACTS   := openapi.yaml schema-hostwatch.sql schema-metrics.sql
 
-.PHONY: check fmt tidy vet staticcheck test spec-sync spec-check build build-all
+.PHONY: check fmt tidy vet staticcheck vuln test benchcmp spec-sync spec-check build build-all
 
-check: fmt tidy vet staticcheck test spec-check build-all
+check: fmt tidy vet staticcheck vuln test spec-check build-all
 
 fmt:
 	@out="$$(gofmt -l .)"; \
@@ -23,11 +22,18 @@ vet:
 	$(GO) vet ./...
 
 staticcheck:
-	$(GO) run $(STATICCHECK) ./...
+	$(GO) tool staticcheck ./...
+
+vuln:
+	$(GO) tool govulncheck ./...
 
 test:
 	$(GO) mod download
 	$(OFFLINE) $(GO) test -race -count=1 ./...
+
+benchcmp:
+	@test -n "$(OLD)" -a -n "$(NEW)" || { echo "usage: make benchcmp OLD=old.txt NEW=new.txt"; exit 1; }
+	$(GO) tool benchstat "$(OLD)" "$(NEW)"
 
 spec-sync:
 	@for f in $(CONTRACTS); do test -f "$(SPEC_DIR)/$$f" || { echo "spec-sync: $(SPEC_DIR)/$$f not found"; exit 1; }; done
