@@ -71,6 +71,9 @@ func Load(args []string, getenv func(string) string) (Hub, error) {
 		}
 	}
 	dir := pick("config_dir", flags, env, defaults)
+	if dir == "" {
+		return Hub{}, errors.New("config_dir: must not be empty")
+	}
 	file, err := readFile(filepath.Join(dir, "hub.toml"))
 	if err != nil {
 		return Hub{}, err
@@ -93,7 +96,6 @@ func Load(args []string, getenv func(string) string) (Hub, error) {
 	}
 	check("listen", validListen(h.Listen))
 	check("data_dir", nonEmpty(h.DataDir))
-	check("config_dir", nonEmpty(h.ConfigDir))
 	check("public_url", validURL(h.PublicURL))
 	if h.LogFormat != "text" && h.LogFormat != "json" {
 		check("log_format", errors.New("must be text or json"))
@@ -137,17 +139,36 @@ func readFile(path string) (map[string]string, error) {
 		if _, known := defaults[k]; !known || k == "config_dir" {
 			return nil, fmt.Errorf("%s: key %q is not allowed", path, k)
 		}
-		if list, isList := v.([]any); isList {
-			parts := make([]string, len(list))
-			for i, item := range list {
-				parts[i] = fmt.Sprint(item)
-			}
-			out[k] = strings.Join(parts, ",")
-		} else {
-			out[k] = fmt.Sprint(v)
+		if out[k], err = fileValue(k, v); err != nil {
+			return nil, fmt.Errorf("%s: %s: %w", path, k, err)
 		}
 	}
 	return out, nil
+}
+
+func fileValue(key string, v any) (string, error) {
+	switch key {
+	case "check_concurrency", "db_readers":
+		if n, ok := v.(int64); ok {
+			return strconv.FormatInt(n, 10), nil
+		}
+		return "", fmt.Errorf("must be an integer, got %T", v)
+	case "trusted_proxies":
+		list, ok := v.([]any)
+		parts := make([]string, len(list))
+		for i, item := range list {
+			parts[i], _ = item.(string)
+			ok = ok && parts[i] != ""
+		}
+		if !ok {
+			return "", errors.New("must be an array of strings")
+		}
+		return strings.Join(parts, ","), nil
+	}
+	if s, ok := v.(string); ok {
+		return s, nil
+	}
+	return "", fmt.Errorf("must be a string, got %T", v)
 }
 
 func validListen(s string) error {

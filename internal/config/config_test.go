@@ -163,6 +163,13 @@ func TestFR_HUB_01_FileRejects(t *testing.T) {
 		"config_dir in file": "config_dir = \"/x\"\n",
 		"unknown key":        "lisen = \"x\"\n",
 		"bad toml":           "listen = \n",
+		"integer string":     "data_dir = 5\n",
+		"quoted integer":     "check_concurrency = \"4\"\n",
+		"float integer":      "check_concurrency = 4.0\n",
+		"date":               "data_dir = 1979-05-27\n",
+		"proxies string":     "trusted_proxies = \"10.0.0.0/8\"\n",
+		"proxies not string": "trusted_proxies = [1]\n",
+		"listen array":       "listen = [\"a\"]\n",
 	} {
 		if _, err := load(t, nil, nil, body); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -172,7 +179,7 @@ func TestFR_HUB_01_FileRejects(t *testing.T) {
 
 func TestFR_HUB_01_InvalidValues(t *testing.T) {
 	for _, bad := range []string{
-		"--listen=nope", "--listen=host:99999", "--data-dir=", "--public-url=ftp://x", "--public-url=nohost",
+		"--listen=nope", "--listen=host:99999", "--data-dir=", "--config-dir=", "--public-url=ftp://x", "--public-url=nohost",
 		"--trusted-proxies=10.0.0.1", "--log-level=trace", "--log-format=xml",
 		"--check-concurrency=0", "--check-concurrency=x", "--db-readers=-1", "--bogus=1", "positional",
 	} {
@@ -185,6 +192,18 @@ func TestFR_HUB_01_InvalidValues(t *testing.T) {
 func TestFR_HUB_01_ReportsEveryInvalidKey(t *testing.T) {
 	_, err := load(t, []string{"--listen=nope", "--db-readers=0"}, nil, "")
 	if err == nil || !strings.Contains(err.Error(), "listen") || !strings.Contains(err.Error(), "db_readers") {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestFR_HUB_01_EmptyConfigDirDoesNotReadWorkingDirectory(t *testing.T) {
+	cwd := t.TempDir()
+	if err := os.WriteFile(filepath.Join(cwd, "hub.toml"), []byte("bad = \n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(cwd)
+	_, err := Load([]string{"--config-dir="}, func(string) string { return "" })
+	if err == nil || !strings.Contains(err.Error(), "config_dir") || strings.Contains(err.Error(), "hub.toml") {
 		t.Fatalf("err %v", err)
 	}
 }
