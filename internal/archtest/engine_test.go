@@ -56,6 +56,8 @@ var outbound = map[string][]string{
 	"golang.org/x/net/icmp": {"ListenPacket"},
 }
 
+var sqlHandles = []string{"DB", "Conn", "Open", "OpenDB"}
+
 var listeners = []string{"Listen", "ListenTCP", "ListenUDP", "ListenUnix", "ListenPacket", "ListenAndServe", "ListenAndServeTLS"}
 
 var outboundBlock = regexp.MustCompile("(?s)```outbound\n(.*?)```")
@@ -311,7 +313,7 @@ func exposedSQLHandles(file *ast.File, imports map[string]string) (found []ast.N
 		hit := false
 		ast.Inspect(n, func(x ast.Node) bool {
 			if sel, ok := x.(*ast.SelectorExpr); ok {
-				if id, ok := sel.X.(*ast.Ident); ok && imports[id.Name] == "database/sql" && (sel.Sel.Name == "DB" || sel.Sel.Name == "Conn") {
+				if id, ok := sel.X.(*ast.Ident); ok && imports[id.Name] == "database/sql" && slices.Contains(sqlHandles, sel.Sel.Name) {
 					hit = true
 				}
 			}
@@ -322,27 +324,28 @@ func exposedSQLHandles(file *ast.File, imports map[string]string) (found []ast.N
 	for _, decl := range file.Decls {
 		switch d := decl.(type) {
 		case *ast.FuncDecl:
-			if d.Name.IsExported() && (d.Recv == nil || exportedType(d.Recv.List[0].Type)) && mentions(d.Type) {
+			if d.Name.IsExported() && mentions(d.Type) {
 				found = append(found, d)
 			}
 		case *ast.GenDecl:
 			for _, spec := range d.Specs {
 				switch s := spec.(type) {
 				case *ast.TypeSpec:
-					if !s.Name.IsExported() {
-						continue
-					}
 					if st, ok := s.Type.(*ast.StructType); ok {
 						for _, f := range st.Fields.List {
 							if (len(f.Names) == 0 || slices.ContainsFunc(f.Names, (*ast.Ident).IsExported)) && mentions(f.Type) {
 								found = append(found, f)
 							}
 						}
-					} else if mentions(s.Type) {
+					} else if s.Name.IsExported() && mentions(s.Type) {
 						found = append(found, s)
 					}
 				case *ast.ValueSpec:
-					if s.Type != nil && slices.ContainsFunc(s.Names, (*ast.Ident).IsExported) && mentions(s.Type) {
+					exprs := slices.Clone(s.Values)
+					if s.Type != nil {
+						exprs = append(exprs, s.Type)
+					}
+					if slices.ContainsFunc(s.Names, (*ast.Ident).IsExported) && slices.ContainsFunc(exprs, func(e ast.Expr) bool { return mentions(e) }) {
 						found = append(found, s)
 					}
 				}
@@ -350,12 +353,4 @@ func exposedSQLHandles(file *ast.File, imports map[string]string) (found []ast.N
 		}
 	}
 	return found
-}
-
-func exportedType(e ast.Expr) bool {
-	if star, ok := e.(*ast.StarExpr); ok {
-		e = star.X
-	}
-	id, ok := e.(*ast.Ident)
-	return ok && id.IsExported()
 }

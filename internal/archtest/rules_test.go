@@ -138,10 +138,13 @@ func TestRule02_DatabaseSQLOnlyInStore(t *testing.T) {
 
 func TestRule03_WriteHandleStaysInsideSqlitex(t *testing.T) {
 	cases := map[string]map[string]string{
-		"sql.Open outside sqlitex": {"internal/store/metrics/metrics.go": "package metrics\n\nimport \"database/sql\"\n\nfunc Open() { sql.Open(\"x\", \"y\") }\n"},
-		"exported field":           {"internal/store/sqlitex/sqlitex.go": "package sqlitex\n\nimport \"database/sql\"\n\ntype Writer struct{ DB *sql.DB }\n"},
-		"exported method":          {"internal/store/sqlitex/sqlitex.go": "package sqlitex\n\nimport \"database/sql\"\n\ntype Writer struct{ db *sql.DB }\n\nfunc (w *Writer) Handle() *sql.DB { return w.db }\n"},
-		"exported conn function":   {"internal/store/sqlitex/sqlitex.go": "package sqlitex\n\nimport \"database/sql\"\n\nfunc Conn() (*sql.Conn, error) { return nil, nil }\n"},
+		"sql.Open outside sqlitex":           {"internal/store/metrics/metrics.go": "package metrics\n\nimport \"database/sql\"\n\nfunc Open() { sql.Open(\"x\", \"y\") }\n"},
+		"exported field":                     {"internal/store/sqlitex/sqlitex.go": "package sqlitex\n\nimport \"database/sql\"\n\ntype Writer struct{ DB *sql.DB }\n"},
+		"exported method":                    {"internal/store/sqlitex/sqlitex.go": "package sqlitex\n\nimport \"database/sql\"\n\ntype Writer struct{ db *sql.DB }\n\nfunc (w *Writer) Handle() *sql.DB { return w.db }\n"},
+		"exported method on unexported type": {"internal/store/sqlitex/sqlitex.go": "package sqlitex\n\nimport \"database/sql\"\n\ntype writer struct{ db *sql.DB }\n\nfunc Open() *writer { return nil }\n\nfunc (w *writer) DB() *sql.DB { return w.db }\n"},
+		"exported field on unexported type":  {"internal/store/sqlitex/sqlitex.go": "package sqlitex\n\nimport \"database/sql\"\n\ntype writer struct{ DB *sql.DB }\n\nfunc Open() *writer { return nil }\n"},
+		"exported var without a type":        {"internal/store/sqlitex/sqlitex.go": "package sqlitex\n\nimport \"database/sql\"\n\nvar Handle, _ = sql.Open(\"x\", \"y\")\n"},
+		"exported conn function":             {"internal/store/sqlitex/sqlitex.go": "package sqlitex\n\nimport \"database/sql\"\n\nfunc Conn() (*sql.Conn, error) { return nil, nil }\n"},
 	}
 	for name, files := range cases {
 		t.Run(name, func(t *testing.T) { wantRule(t, 3, findings(t, files)) })
