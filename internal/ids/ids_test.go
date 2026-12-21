@@ -11,6 +11,8 @@ import (
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
 
+var All = []Prefix{Host, User, Check, Rule, Incident, Channel, Token, Session, Invite, Backup, Group, Tag, Silence, Maintenance, Audit, IncidentEvent}
+
 func TestNewIsValidAndSortsByTime(t *testing.T) {
 	c := testkit.NewClock()
 	for _, p := range All {
@@ -33,6 +35,7 @@ func TestValidRejects(t *testing.T) {
 		"short":        good[:29],
 		"long":         good + "0",
 		"bad char":     good[:10] + "U" + good[11:],
+		"lowercase":    "hst_" + strings.ToLower(good[4:]),
 		"empty":        "",
 	} {
 		if Valid(Host, id) {

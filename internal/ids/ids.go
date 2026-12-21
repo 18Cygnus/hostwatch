@@ -26,20 +26,17 @@ const (
 	Maintenance   Prefix = "mnt_"
 	Audit         Prefix = "aud_"
 	IncidentEvent Prefix = "iev_"
-	idLength             = 30
-	prefixLength         = 4
 )
-
-var All = []Prefix{Host, User, Check, Rule, Incident, Channel, Token, Session, Invite, Backup, Group, Tag, Silence, Maintenance, Audit, IncidentEvent}
 
 func New(p Prefix, now time.Time) string {
 	return string(p) + ulid.MustNew(ulid.Timestamp(now), ulid.DefaultEntropy()).String()
 }
 
 func Valid(p Prefix, id string) bool {
-	if len(id) != idLength || !strings.HasPrefix(id, string(p)) {
+	rest, ok := strings.CutPrefix(id, string(p))
+	if !ok {
 		return false
 	}
-	_, err := ulid.ParseStrict(id[prefixLength:])
-	return err == nil
+	u, err := ulid.ParseStrict(rest)
+	return err == nil && u.String() == rest
 }
