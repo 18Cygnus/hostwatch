@@ -18,7 +18,7 @@ The in-repo `spec/` holds only the machine contracts the code reads: `openapi.ya
 ## Before every commit
 
 - `make check` must pass. Do not commit on red.
-- `make check` is the reduced gate until F1 (gofmt, vet, test). The full gate is build plan 2.8 (staticcheck, arch test, `-race`, offline tests, `routes_gen.go` diff). `scripts/fr-coverage` (plan 2.2) also comes with F1.
+- `make check` runs gofmt, vet, staticcheck, `go test -race` without network (`unshare -rn`, override with `OFFLINE=` where it is unavailable), the architecture tests in `internal/archtest`, `spec-check` and the linux amd64 and arm64 builds. Build plan 2.8 gates whose inputs do not exist yet join it with the package that creates the input: `routes_gen.go` diff (H1) and `scripts/ui-lint` (first UI package). `scripts/fr-coverage` reads the local spec and is not part of `make check`.
 - Before opening or updating a PR, run the pstack `no-comments` skill (Comment Sicko) on the diff and fix what it accepts.
 - Pull requests stay small. The soft limit is about 800 lines of production code. Split anything larger.
 - The PR description lists the FR IDs covered, the tests that prove them, the `make check` output, and every deviation from the spec.

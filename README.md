@@ -19,7 +19,7 @@ The code is written by AI agents under the owner's review. Every change goes thr
 You need Go 1.27 or newer.
 
 ```sh
-make check      # gofmt, go vet, go test
+make check      # gofmt, vet, staticcheck, offline race tests, arch tests, spec check, both builds
 make build      # bin/hostwatch, CGO disabled
 make build-all  # linux/amd64 and linux/arm64 into dist/
 ```

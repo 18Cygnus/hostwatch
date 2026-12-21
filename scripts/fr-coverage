@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+
+spec=${SPEC_DIR:-$HOME/Study/prototypes/vps-dashboard/spec}
+[ -f "$spec/01-prd.md" ] || { echo "fr-coverage skipped: $spec/01-prd.md not found"; exit 0; }
+cd "$(git rev-parse --show-toplevel)"
+status=0
+for id in $(grep -o '^\*\*FR-[A-Z]*-[0-9]*' "$spec/01-prd.md" | tr -d '*' | sort -u); do
+	grep -rqs --include='*_test.go' "func Test$(echo "$id" | tr - _)" . || { echo "$id"; status=1; }
+done
+exit $status
