@@ -11,14 +11,14 @@ type Clock interface {
 
 type Real struct{}
 
-func (Real) Now() time.Time { return time.Now().UTC() }
+func (Real) Now() time.Time { return time.Now() }
 
 type Fake struct {
 	mu  sync.Mutex
 	now time.Time
 }
 
-func NewFake(now time.Time) *Fake { return &Fake{now: now.UTC()} }
+func NewFake(now time.Time) *Fake { return &Fake{now: now} }
 
 func (f *Fake) Now() time.Time {
 	f.mu.Lock()
