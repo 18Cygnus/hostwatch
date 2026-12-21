@@ -201,6 +201,9 @@ func run(dir string, update bool) ([]string, error) {
 }
 
 func thirdPartyAllowed(rel, imp string) bool {
+	if layerOf(rel) == testSide {
+		return true
+	}
 	for prefix, users := range thirdParty {
 		if imp == prefix || strings.HasPrefix(imp, prefix+"/") {
 			return within(rel, users...)

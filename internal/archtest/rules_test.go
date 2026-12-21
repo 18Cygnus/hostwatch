@@ -134,6 +134,12 @@ func TestRule01_AllowedImports(t *testing.T) {
 	}))
 }
 
+func TestRule01_TestkitMayImportThirdParty(t *testing.T) {
+	wantClean(t, findings(t, merge(fakeModule("github.com/getkin/kin-openapi", "package x\n"), map[string]string{
+		"internal/testkit/testkit.go": "package testkit\n\nimport _ \"github.com/getkin/kin-openapi\"\n",
+	})))
+}
+
 func TestRule02_DatabaseSQLOnlyInStore(t *testing.T) {
 	for name, files := range map[string]map[string]string{
 		"database/sql":        {"internal/alert/alert.go": "package alert\n\nimport \"database/sql\"\n\nvar _ *sql.Tx\n"},

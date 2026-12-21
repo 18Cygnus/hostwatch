@@ -19,5 +19,5 @@ The two runtime dependencies together add about 700 KiB. The archtest rules enfo
 ## Consequences
 
 - Other defaults from section 3.4 (`modernc.org/sqlite`, `x/crypto`, `x/net`, `x/sys`) are not added yet. The package that first imports one writes its ADR with the measured size and updates the archtest allow-list.
-- `kin-openapi` and `testify` stay out of the binary (archtest rule 9).
+- `kin-openapi` and `testify` stay out of the binary (archtest rule 9). `testkit` is on the test side and may import any third party, because no production package may import it; the ADR of the package that adds the dependency still records its license and size.
 - Dependabot keeps `go.mod` current. The staticcheck pin in the Makefile is bumped by hand.
