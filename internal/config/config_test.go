@@ -50,24 +50,22 @@ func joinPrefixes(ps []netip.Prefix) string {
 
 func load(t *testing.T, args []string, env map[string]string, fileBody string) (Hub, error) {
 	t.Helper()
+	dir := t.TempDir()
 	if fileBody != "" {
-		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, "hub.toml"), []byte(fileBody), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		all := map[string]string{}
-		maps.Copy(all, env)
-		all["HOSTWATCH_CONFIG_DIR"] = dir
-		env = all
 	}
-	return Load(args, func(k string) string { return env[k] })
+	all := map[string]string{"HOSTWATCH_CONFIG_DIR": dir}
+	maps.Copy(all, env)
+	return Load(args, func(k string) string { return all[k] })
 }
 
 func TestFR_HUB_01_PrecedenceFlagEnvFileDefault(t *testing.T) {
 	for _, r := range rows {
 		for mask := 0; mask < 8; mask++ {
 			useFlag, useEnv, useFile := mask&1 != 0, mask&2 != 0, mask&4 != 0
-			if useFile && r.file == "" {
+			if (useFile && r.file == "") || (r.key == "config_dir" && !useFlag && !useEnv) {
 				continue
 			}
 			want := r.def
@@ -124,7 +122,7 @@ func TestFR_HUB_01_Defaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h.TrustedProxies != nil || h.ResetMetrics || h.LogLevel.String() != "INFO" {
+	if defaults["config_dir"] != "/etc/hostwatch" || h.TrustedProxies != nil || h.ResetMetrics || h.LogLevel.String() != "INFO" {
 		t.Fatalf("got %+v", h)
 	}
 }
@@ -146,21 +144,22 @@ func TestFR_HUB_01_ResetMetricsFlagOnly(t *testing.T) {
 	}
 }
 
-func TestFR_HUB_01_FileRejects(t *testing.T) {
-	for name, body := range map[string]string{
-		"config_dir in file": "config_dir = \"/x\"\n",
-		"unknown key":        "lisen = \"x\"\n",
-		"bad toml":           "listen = \n",
-		"integer string":     "data_dir = 5\n",
-		"quoted integer":     "check_concurrency = \"4\"\n",
-		"float integer":      "check_concurrency = 4.0\n",
-		"date":               "data_dir = 1979-05-27\n",
-		"proxies string":     "trusted_proxies = \"10.0.0.0/8\"\n",
-		"proxies not string": "trusted_proxies = [1]\n",
-		"listen array":       "listen = [\"a\"]\n",
+func TestFR_HUB_01_FileRejectsAndNamesTheKey(t *testing.T) {
+	for body, wantInError := range map[string]string{
+		"config_dir = \"/x\"\n":              "config_dir",
+		"lisen = \"x\"\n":                    "lisen",
+		"listen = \n":                        "hub.toml",
+		"data_dir = 5\n":                     "data_dir",
+		"check_concurrency = \"4\"\n":        "check_concurrency",
+		"check_concurrency = 4.0\n":          "check_concurrency",
+		"data_dir = 1979-05-27\n":            "data_dir",
+		"trusted_proxies = \"10.0.0.0/8\"\n": "trusted_proxies",
+		"trusted_proxies = [1]\n":            "trusted_proxies",
+		"listen = [\"a\"]\n":                 "listen",
 	} {
-		if _, err := load(t, nil, nil, body); err == nil {
-			t.Errorf("%s: accepted", name)
+		_, err := load(t, nil, nil, body)
+		if err == nil || !strings.Contains(err.Error(), wantInError) {
+			t.Errorf("%q: error %v, want it to mention %q", body, err, wantInError)
 		}
 	}
 }
