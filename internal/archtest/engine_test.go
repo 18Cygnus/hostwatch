@@ -248,7 +248,7 @@ func scanFiles(dir string, p listed, rel string, add func(int, string, ...any)) 
 		imports := map[string]string{}
 		for _, spec := range file.Imports {
 			ipath, _ := strconv.Unquote(spec.Path.Value)
-			if rel != "store/sqlitex" && !within(rel, "store") && (ipath == "database/sql" || strings.HasPrefix(ipath, "modernc.org/sqlite")) {
+			if !within(rel, "store") && (strings.HasPrefix(ipath, "database/sql") || strings.HasPrefix(ipath, "modernc.org/sqlite")) {
 				add(2, "%s imports %s outside store", at(spec), ipath)
 			}
 			if ipath == "os/exec" && rel != "devtools" {

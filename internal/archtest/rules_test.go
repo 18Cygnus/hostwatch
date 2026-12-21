@@ -23,9 +23,9 @@ func baseFiles() map[string]string {
 		"internal/cli/cli.go":         "package cli\n\nfunc Run() {}\n",
 		"internal/version/version.go": "package version\n",
 		"internal/clock/clock.go":     "package clock\n\nimport \"time\"\n\nfunc Now() time.Time { return time.Now() }\n",
-		"internal/store/sqlitex/sqlitex.go": "package sqlitex\n\nimport \"database/sql\"\n\ntype Writer struct{ db *sql.DB }\n\n" +
+		"internal/store/sqlitex/sqlitex.go": "package sqlitex\n\nimport \"database/sql\"\n\ntype Tx = sql.Tx\n\ntype Writer struct{ db *sql.DB }\n\n" +
 			"func Open() (*Writer, error) {\n\tdb, err := sql.Open(\"x\", \"y\")\n\treturn &Writer{db}, err\n}\n\n" +
-			"func (w *Writer) Do(fn func(*sql.Tx) error) error { return nil }\n",
+			"func (w *Writer) Do(fn func(*Tx) error) error { return nil }\n",
 		"internal/store/metrics/metrics.go": "package metrics\n\nimport \"database/sql\"\n\nfunc Rows(r *sql.Rows) {}\n",
 		"docs/privacy.md":                   "# Privacy\n\n```outbound\n```\n",
 	}
@@ -133,7 +133,21 @@ func TestRule01_AllowedImports(t *testing.T) {
 }
 
 func TestRule02_DatabaseSQLOnlyInStore(t *testing.T) {
-	wantRule(t, 2, findings(t, map[string]string{"internal/audit/audit.go": "package audit\n\nimport \"database/sql\"\n\nvar _ *sql.DB\n"}))
+	for name, files := range map[string]map[string]string{
+		"database/sql":        {"internal/alert/alert.go": "package alert\n\nimport \"database/sql\"\n\nvar _ *sql.Tx\n"},
+		"database/sql/driver": {"internal/alert/alert.go": "package alert\n\nimport _ \"database/sql/driver\"\n"},
+		"sqlite driver":       merge(fakeModule("modernc.org/sqlite", "package sqlite\n"), map[string]string{"internal/alert/alert.go": "package alert\n\nimport _ \"modernc.org/sqlite\"\n"}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			wantRule(t, 2, findings(t, files))
+		})
+	}
+}
+
+func TestRule02_WritersOutsideStoreUseSqlitexTx(t *testing.T) {
+	wantClean(t, findings(t, map[string]string{
+		"internal/audit/audit.go": "package audit\n\nimport " + imp("internal/store/sqlitex") + "\n\nfunc Write(tx *sqlitex.Tx) {}\n",
+	}))
 }
 
 func TestRule03_WriteHandleStaysInsideSqlitex(t *testing.T) {
