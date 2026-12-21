@@ -8,6 +8,8 @@ The design spec (PRD, data model, API, agent protocol, threat model, deployment,
 
 The in-repo `spec/` holds only the machine contracts the code reads: `openapi.yaml`, `schema-hostwatch.sql` and `schema-metrics.sql`.
 
+The local spec is the source of the three contracts: `make spec-sync` copies them from `SPEC_DIR` (default `~/Study/prototypes/vps-dashboard/spec`) into `spec/`, and `make spec-check`, part of `make check`, fails when they differ and is skipped when `SPEC_DIR` does not exist.
+
 ## Source of truth
 
 - The design spec is the contract. Read the FR and AC entries for your task before writing code.
@@ -18,7 +20,8 @@ The in-repo `spec/` holds only the machine contracts the code reads: `openapi.ya
 ## Before every commit
 
 - `make check` must pass. Do not commit on red.
-- `make check` is the reduced gate until F1 (gofmt, vet, test). The full gate is build plan 2.8 (staticcheck, arch test, `-race`, offline tests, `routes_gen.go` diff). `scripts/fr-coverage` (plan 2.2) also comes with F1.
+- `make check` runs gofmt, `go mod tidy -diff`, vet, staticcheck, `govulncheck` (needs network, so it runs outside the offline namespace and fails on reachable vulnerabilities), `go test -race` without network (`unshare -rn`, override with `OFFLINE=` where it is unavailable), the architecture tests in `internal/archtest`, `spec-check` and the linux amd64 and arm64 builds. Build plan 2.8 gates whose inputs do not exist yet join it with the package that creates the input: `routes_gen.go` diff (H1) and `scripts/ui-lint` (first UI package). `scripts/fr-coverage` reads the local spec and is not part of `make check`.
+- A performance claim (faster, fewer allocations) comes with `benchstat` output: save two `go test -bench` runs to files and compare them with `make benchcmp OLD=old.txt NEW=new.txt`.
 - Before opening or updating a PR, run the pstack `no-comments` skill (Comment Sicko) on the diff and fix what it accepts.
 - Pull requests stay small. The soft limit is about 800 lines of production code. Split anything larger.
 - The PR description lists the FR IDs covered, the tests that prove them, the `make check` output, and every deviation from the spec.
@@ -36,7 +39,7 @@ The in-repo `spec/` holds only the machine contracts the code reads: `openapi.ya
 
 ## Module and layout
 
-- Single Go module `github.com/18cygnus/hostwatch` (lowercase owner on purpose), `go 1.27`. No nested modules except `spike/`.
+- Single Go module `github.com/18cygnus/hostwatch` (lowercase owner on purpose), `go 1.27`. No nested modules.
 - The directory layout is build plan section 3.1: `cmd/hostwatch/`, `internal/<package>/`, `web/`, `deploy/`, `spec/`, `scripts/`, `docs/`. Do not create packages outside that tree without an ADR.
 - Import layers (L0 to L5, plus the separate agent side) follow section 3.2. Imports only go down. Domain packages do not import each other.
 - `cmd/hostwatch/main.go` stays thin and calls into `internal/`.
@@ -55,5 +58,6 @@ The in-repo `spec/` holds only the machine contracts the code reads: `openapi.ya
 
 ## Tooling
 
+- Go dev tools (`staticcheck`, `govulncheck`, `benchstat`) are `tool` directives in `go.mod` and run as `go tool <name>`. Do not `go install` them, and they never enter the binary.
 - Use headless browsers only when a task needs one, one at a time, and close them as soon as you are done. One headless Chrome uses about 1 GB of RAM.
 - Delete temp folders with `find <dir> -delete`, never `rm -r` or `rm -rf`.

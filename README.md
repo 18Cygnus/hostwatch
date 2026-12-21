@@ -19,7 +19,9 @@ The code is written by AI agents under the owner's review. Every change goes thr
 You need Go 1.27 or newer.
 
 ```sh
-make check      # gofmt, go vet, go test
+make check      # gofmt, tidy, vet, staticcheck, govulncheck, offline race tests, arch tests, spec check, both builds
+make benchcmp OLD=old.txt NEW=new.txt  # benchstat comparison of two go test -bench outputs
+make spec-sync  # copy the three contracts from the local spec into spec/
 make build      # bin/hostwatch, CGO disabled
 make build-all  # linux/amd64 and linux/arm64 into dist/
 ```

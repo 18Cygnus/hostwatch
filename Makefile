@@ -1,15 +1,51 @@
-GO      ?= go
-VERSION ?= dev
-PKG     := github.com/18cygnus/hostwatch
-LDFLAGS := -s -w -X $(PKG)/internal/version.Version=$(VERSION)
+GO          ?= go
+VERSION     ?= dev
+PKG         := $(shell $(GO) list -m)
+LDFLAGS     := -s -w -X $(PKG)/internal/version.Version=$(VERSION)
+OFFLINE     ?= unshare -rn sh -c 'ip link set lo up && exec "$$@"' --
+SPEC_DIR    ?= $(HOME)/Study/prototypes/vps-dashboard/spec
+MAX_BINARY_BYTES := 41943040
+CONTRACTS   := openapi.yaml schema-hostwatch.sql schema-metrics.sql
 
-.PHONY: check build build-all
+.PHONY: check fmt tidy vet staticcheck vuln test benchcmp spec-sync spec-check build build-all
 
-check:
+check: fmt tidy vet staticcheck vuln test spec-check build-all
+
+fmt:
 	@out="$$(gofmt -l .)"; \
 	if [ -n "$$out" ]; then echo "gofmt needed on:"; echo "$$out"; exit 1; fi
+
+tidy:
+	$(GO) mod tidy -diff
+
+vet:
 	$(GO) vet ./...
-	$(GO) test ./...
+
+staticcheck:
+	$(GO) tool staticcheck ./...
+
+vuln:
+	$(GO) tool govulncheck ./...
+
+test:
+	$(GO) mod download
+	$(OFFLINE) $(GO) test -race -count=1 ./...
+
+benchcmp:
+	@test -n "$(OLD)" -a -n "$(NEW)" || { echo "usage: make benchcmp OLD=old.txt NEW=new.txt"; exit 1; }
+	$(GO) tool benchstat "$(OLD)" "$(NEW)"
+
+spec-sync:
+	@for f in $(CONTRACTS); do test -f "$(SPEC_DIR)/$$f" || { echo "spec-sync: $(SPEC_DIR)/$$f not found"; exit 1; }; done
+	@for f in $(CONTRACTS); do cp "$(SPEC_DIR)/$$f" "spec/$$f"; done
+
+spec-check:
+	@if [ ! -d "$(SPEC_DIR)" ]; then echo "spec-check skipped: $(SPEC_DIR) not found"; exit 0; fi; \
+	status=0; \
+	for f in $(CONTRACTS); do \
+		cmp -s "$(SPEC_DIR)/$$f" "spec/$$f" || { echo "spec/$$f differs from $(SPEC_DIR)/$$f; run make spec-sync"; status=1; }; \
+	done; \
+	exit $$status
 
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o bin/hostwatch ./cmd/hostwatch
@@ -19,4 +55,5 @@ build-all:
 		echo "build linux/$$arch"; \
 		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch $(GO) build -trimpath -ldflags '$(LDFLAGS)' \
 			-o dist/hostwatch-linux-$$arch ./cmd/hostwatch || exit 1; \
+		test $$(wc -c < dist/hostwatch-linux-$$arch) -le $(MAX_BINARY_BYTES) || { echo "dist/hostwatch-linux-$$arch is over 40 MiB"; exit 1; }; \
 	done
