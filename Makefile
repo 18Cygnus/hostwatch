@@ -5,6 +5,7 @@ LDFLAGS     := -s -w -X $(PKG)/internal/version.Version=$(VERSION)
 STATICCHECK := honnef.co/go/tools/cmd/staticcheck@v0.8.2
 OFFLINE     ?= unshare -rn sh -c 'ip link set lo up && exec "$$@"' --
 SPEC_DIR    ?= $(HOME)/Study/prototypes/vps-dashboard/spec
+MAX_BINARY_BYTES := 41943040
 CONTRACTS   := openapi.yaml schema-hostwatch.sql schema-metrics.sql
 
 .PHONY: check fmt vet staticcheck test spec-sync spec-check build build-all
@@ -45,4 +46,5 @@ build-all:
 		echo "build linux/$$arch"; \
 		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch $(GO) build -trimpath -ldflags '$(LDFLAGS)' \
 			-o dist/hostwatch-linux-$$arch ./cmd/hostwatch || exit 1; \
+		test $$(wc -c < dist/hostwatch-linux-$$arch) -le $(MAX_BINARY_BYTES) || { echo "dist/hostwatch-linux-$$arch is over 40 MiB"; exit 1; }; \
 	done
