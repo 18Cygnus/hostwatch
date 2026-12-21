@@ -1,0 +1,204 @@
+package config
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/pelletier/go-toml/v2"
+)
+
+type Hub struct {
+	Listen           string
+	ConfigDir        string
+	DataDir          string
+	PublicURL        string
+	TrustedProxies   []netip.Prefix
+	LogLevel         slog.Level
+	LogFormat        string
+	CheckConcurrency int
+	DBReaders        int
+	ResetMetrics     bool
+}
+
+var defaults = map[string]string{
+	"listen":            "127.0.0.1:8080",
+	"config_dir":        "/etc/hostwatch",
+	"data_dir":          "/var/lib/hostwatch",
+	"public_url":        "",
+	"trusted_proxies":   "",
+	"log_level":         "info",
+	"log_format":        "text",
+	"check_concurrency": "16",
+	"db_readers":        "2",
+}
+
+var levels = map[string]slog.Level{
+	"debug": slog.LevelDebug,
+	"info":  slog.LevelInfo,
+	"warn":  slog.LevelWarn,
+	"error": slog.LevelError,
+}
+
+func Load(args []string, getenv func(string) string) (Hub, error) {
+	set := flag.NewFlagSet("hub", flag.ContinueOnError)
+	set.SetOutput(io.Discard)
+	for name := range defaults {
+		set.String(strings.ReplaceAll(name, "_", "-"), "", "")
+	}
+	reset := set.Bool("reset-metrics", false, "")
+	if err := set.Parse(args); err != nil {
+		return Hub{}, err
+	}
+	if set.NArg() > 0 {
+		return Hub{}, fmt.Errorf("unexpected argument %q", set.Arg(0))
+	}
+	flags, env := map[string]string{}, map[string]string{}
+	set.Visit(func(f *flag.Flag) { flags[strings.ReplaceAll(f.Name, "-", "_")] = f.Value.String() })
+	for name := range defaults {
+		if v := getenv("HOSTWATCH_" + strings.ToUpper(name)); v != "" {
+			env[name] = v
+		}
+	}
+	dir := pick("config_dir", flags, env, defaults)
+	file, err := readFile(filepath.Join(dir, "hub.toml"))
+	if err != nil {
+		return Hub{}, err
+	}
+	get := func(name string) string { return pick(name, flags, env, file, defaults) }
+
+	h := Hub{
+		Listen:       get("listen"),
+		ConfigDir:    dir,
+		DataDir:      get("data_dir"),
+		PublicURL:    get("public_url"),
+		LogFormat:    get("log_format"),
+		ResetMetrics: *reset,
+	}
+	var errs []error
+	check := func(name string, err error) {
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", name, err))
+		}
+	}
+	check("listen", validListen(h.Listen))
+	check("data_dir", nonEmpty(h.DataDir))
+	check("config_dir", nonEmpty(h.ConfigDir))
+	check("public_url", validURL(h.PublicURL))
+	if h.LogFormat != "text" && h.LogFormat != "json" {
+		check("log_format", errors.New("must be text or json"))
+	}
+	var ok bool
+	if h.LogLevel, ok = levels[get("log_level")]; !ok {
+		check("log_level", errors.New("must be debug, info, warn or error"))
+	}
+	h.TrustedProxies, err = parsePrefixes(get("trusted_proxies"))
+	check("trusted_proxies", err)
+	h.CheckConcurrency, err = positive(get("check_concurrency"))
+	check("check_concurrency", err)
+	h.DBReaders, err = positive(get("db_readers"))
+	check("db_readers", err)
+	return h, errors.Join(errs...)
+}
+
+func pick(name string, layers ...map[string]string) string {
+	for _, l := range layers {
+		if v, ok := l[name]; ok {
+			return v
+		}
+	}
+	return ""
+}
+
+func readFile(path string) (map[string]string, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var raw map[string]any
+	if err := toml.Unmarshal(data, &raw); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	out := make(map[string]string, len(raw))
+	for k, v := range raw {
+		if _, known := defaults[k]; !known || k == "config_dir" {
+			return nil, fmt.Errorf("%s: key %q is not allowed", path, k)
+		}
+		if list, isList := v.([]any); isList {
+			parts := make([]string, len(list))
+			for i, item := range list {
+				parts[i] = fmt.Sprint(item)
+			}
+			out[k] = strings.Join(parts, ",")
+		} else {
+			out[k] = fmt.Sprint(v)
+		}
+	}
+	return out, nil
+}
+
+func validListen(s string) error {
+	_, port, err := net.SplitHostPort(s)
+	if err != nil {
+		return err
+	}
+	_, err = strconv.ParseUint(port, 10, 16)
+	return err
+}
+
+func nonEmpty(s string) error {
+	if s == "" {
+		return errors.New("must not be empty")
+	}
+	return nil
+}
+
+func validURL(s string) error {
+	if s == "" {
+		return nil
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return err
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return errors.New("must be an http or https URL")
+	}
+	return nil
+}
+
+func parsePrefixes(s string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, part := range strings.Split(s, ",") {
+		if part = strings.TrimSpace(part); part == "" {
+			continue
+		}
+		p, err := netip.ParsePrefix(part)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+func positive(s string) (int, error) {
+	n, err := strconv.Atoi(s)
+	if err == nil && n < 1 {
+		err = errors.New("must be at least 1")
+	}
+	return n, err
+}
