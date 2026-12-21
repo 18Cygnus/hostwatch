@@ -251,6 +251,20 @@ func TestRule07_OutboundCallsOnlyThroughNetguard(t *testing.T) {
 	}
 }
 
+func TestRule07_NetguardAndAgentClientMayDial(t *testing.T) {
+	wantClean(t, findings(t, map[string]string{
+		"internal/netguard/netguard.go":   "package netguard\n\nimport \"net/http\"\n\nfunc F() { http.Get(\"x\") }\n",
+		"internal/agent/client/client.go": "package client\n\nimport \"net\"\n\nfunc F() { net.Dial(\"tcp\", \"x\") }\n",
+		"docs/privacy.md":                 "# Privacy\n\n```outbound\ninternal/agent/client\ninternal/netguard\n```\n",
+	}))
+}
+
+func TestRule06_CmdMayCallTimeNow(t *testing.T) {
+	wantClean(t, findings(t, map[string]string{
+		"cmd/hostwatch/main.go": "package main\n\nimport \"time\"\n\nimport " + imp("internal/cli") + "\n\nfunc main() { cli.Run(); _ = time.Now() }\n",
+	}))
+}
+
 func TestRule08_MasterKeyOnlyInSecrets(t *testing.T) {
 	for name, lit := range map[string]string{"file": "master.key", "env": "HOSTWATCH_MASTER_KEY", "env file": "HOSTWATCH_MASTER_KEY_FILE"} {
 		t.Run(name, func(t *testing.T) {
