@@ -8,6 +8,8 @@ The design spec (PRD, data model, API, agent protocol, threat model, deployment,
 
 The in-repo `spec/` holds only the machine contracts the code reads: `openapi.yaml`, `schema-hostwatch.sql` and `schema-metrics.sql`.
 
+The local spec is the source of the three contracts: `make spec-sync` copies them from `SPEC_DIR` (default `~/Study/prototypes/vps-dashboard/spec`) into `spec/`, and `make spec-check`, part of `make check`, fails when they differ and is skipped when `SPEC_DIR` does not exist.
+
 ## Source of truth
 
 - The design spec is the contract. Read the FR and AC entries for your task before writing code.

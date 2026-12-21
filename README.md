@@ -20,6 +20,7 @@ You need Go 1.27 or newer.
 
 ```sh
 make check      # gofmt, vet, staticcheck, offline race tests, arch tests, spec check, both builds
+make spec-sync  # copy the three contracts from the local spec into spec/
 make build      # bin/hostwatch, CGO disabled
 make build-all  # linux/amd64 and linux/arm64 into dist/
 ```

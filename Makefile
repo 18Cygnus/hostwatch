@@ -4,10 +4,12 @@ PKG         := $(shell $(GO) list -m)
 LDFLAGS     := -s -w -X $(PKG)/internal/version.Version=$(VERSION)
 STATICCHECK := honnef.co/go/tools/cmd/staticcheck@v0.8.2
 OFFLINE     ?= unshare -rn sh -c 'ip link set lo up && exec "$$@"' --
+SPEC_DIR    ?= $(HOME)/Study/prototypes/vps-dashboard/spec
+CONTRACTS   := openapi.yaml schema-hostwatch.sql schema-metrics.sql
 
-.PHONY: check fmt vet staticcheck test build build-all
+.PHONY: check fmt vet staticcheck test spec-sync spec-check build build-all
 
-check: fmt vet staticcheck test build-all
+check: fmt vet staticcheck test spec-check build-all
 
 fmt:
 	@out="$$(gofmt -l .)"; \
@@ -22,6 +24,18 @@ staticcheck:
 test:
 	$(GO) mod download
 	$(OFFLINE) $(GO) test -race -count=1 ./...
+
+spec-sync:
+	@test -d "$(SPEC_DIR)" || { echo "spec-sync: $(SPEC_DIR) not found"; exit 1; }
+	cp $(addprefix $(SPEC_DIR)/,$(CONTRACTS)) spec/
+
+spec-check:
+	@if [ ! -d "$(SPEC_DIR)" ]; then echo "spec-check skipped: $(SPEC_DIR) not found"; exit 0; fi; \
+	status=0; \
+	for f in $(CONTRACTS); do \
+		cmp -s "$(SPEC_DIR)/$$f" "spec/$$f" || { echo "spec/$$f differs from $(SPEC_DIR)/$$f; run make spec-sync"; status=1; }; \
+	done; \
+	exit $$status
 
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o bin/hostwatch ./cmd/hostwatch
