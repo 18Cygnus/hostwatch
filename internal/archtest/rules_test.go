@@ -189,7 +189,10 @@ func TestRule04_NoOsExecInAgentOrModule(t *testing.T) {
 }
 
 func TestRule04_DevtoolsMayUseOsExec(t *testing.T) {
-	wantClean(t, findings(t, map[string]string{"internal/devtools/devtools.go": "//go:build dev\n\npackage devtools\n\nimport _ \"os/exec\"\n"}))
+	wantClean(t, findings(t, map[string]string{
+		"internal/devtools/devtools.go": "//go:build dev\n\npackage devtools\n\nimport _ \"os/exec\"\n",
+		"internal/devtools/sim/sim.go":  "//go:build dev\n\npackage sim\n\nimport _ \"os/exec\"\n",
+	}))
 }
 
 func TestRule04_FilesExcludedByConstraintsAreScanned(t *testing.T) {
@@ -210,12 +213,21 @@ func TestRule10_DevtoolsBehindTagStayOutOfDefaultBuild(t *testing.T) {
 func TestRule05_NoListenersInAgent(t *testing.T) {
 	for name, body := range map[string]string{
 		"net.Listen":            "import \"net\"\n\nfunc F() { net.Listen(\"tcp\", \":0\") }\n",
+		"net.ListenIP":          "import \"net\"\n\nfunc F() { net.ListenIP(\"ip4:icmp\", nil) }\n",
 		"net.ListenPacket":      "import \"net\"\n\nfunc F() { net.ListenPacket(\"udp\", \":0\") }\n",
 		"http.ListenAndServe":   "import \"net/http\"\n\nfunc F() { http.ListenAndServe(\":0\", nil) }\n",
 		"Server.ListenAndServe": "import \"net/http\"\n\nfunc F(s *http.Server) { s.ListenAndServe() }\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			wantRule(t, 5, findings(t, map[string]string{"internal/agent/run/run.go": "package run\n\n" + body}))
+		})
+	}
+}
+
+func TestRule06_WallClockFunctionsOnlyInClock(t *testing.T) {
+	for _, call := range []string{"time.Since(time.Time{})", "time.Until(time.Time{})", "time.After(0)", "time.AfterFunc(0, nil)", "time.Tick(1)", "time.NewTimer(0)", "time.NewTicker(1)"} {
+		t.Run(call, func(t *testing.T) {
+			wantRule(t, 6, findings(t, map[string]string{"internal/alert/alert.go": "package alert\n\nimport \"time\"\n\nvar _ = " + call + "\n"}))
 		})
 	}
 }

@@ -49,19 +49,23 @@ var thirdParty = map[string][]string{
 var testOnlyModules = []string{"github.com/getkin/kin-openapi", "github.com/stretchr/testify"}
 
 var dialers = map[string][]string{
-	"net/http": {"DefaultClient", "Get", "Post", "Head", "PostForm"},
-	"net":      {"Dial", "DialTimeout"},
+	"net/http":   {"DefaultClient", "DefaultTransport", "Get", "Post", "Head", "PostForm"},
+	"net":        {"Dial", "DialTimeout", "DialTCP", "DialUDP", "DialIP", "DialUnix"},
+	"crypto/tls": {"Dial", "DialWithDialer"},
 }
 
 var outbound = map[string][]string{
 	"net/http":              {"Client", "Transport", "NewRequest", "NewRequestWithContext"},
-	"net":                   {"Dialer", "DialTCP", "DialUDP"},
+	"net":                   {"Dialer"},
+	"crypto/tls":            {"Dialer"},
 	"golang.org/x/net/icmp": {"ListenPacket"},
 }
 
 var sqlHandles = []string{"DB", "Conn", "Open", "OpenDB"}
 
-var listeners = []string{"Listen", "ListenTCP", "ListenUDP", "ListenUnix", "ListenPacket", "ListenAndServe", "ListenAndServeTLS"}
+var listeners = []string{"Listen", "ListenTCP", "ListenUDP", "ListenUnix", "ListenPacket", "ListenAndServe", "ListenAndServeTLS", "ListenIP", "ListenMulticastUDP", "ListenUnixgram"}
+
+var wallClock = []string{"Now", "Since", "Until", "After", "AfterFunc", "Tick", "NewTimer", "NewTicker"}
 
 var outboundBlock = regexp.MustCompile("(?s)```outbound\n(.*?)```")
 
@@ -262,7 +266,7 @@ func scanFiles(dir string, p listed, rel string, add func(int, string, ...any)) 
 			if !within(rel, "store") && (strings.HasPrefix(ipath, "database/sql") || strings.HasPrefix(ipath, "modernc.org/sqlite")) {
 				add(2, "%s imports %s outside store", at(spec), ipath)
 			}
-			if ipath == "os/exec" && rel != "devtools" {
+			if ipath == "os/exec" && !within(rel, "devtools") {
 				add(4, "%s imports os/exec", at(spec))
 			}
 			name := filepath.Base(ipath)
@@ -294,8 +298,8 @@ func scanFiles(dir string, p listed, rel string, add func(int, string, ...any)) 
 				used := func(set map[string][]string) bool { return slices.Contains(set[pkgPath], n.Sel.Name) }
 				line := fset.Position(n.Pos()).Line
 				switch {
-				case pkgPath == "time" && n.Sel.Name == "Now" && rel != "clock" && !strings.HasPrefix(rel, "cmd/") && !allowedLines[line] && !allowedLines[line-1]:
-					add(6, "%s calls time.Now outside clock", at(n))
+				case pkgPath == "time" && slices.Contains(wallClock, n.Sel.Name) && rel != "clock" && !within(rel, "cmd") && !allowedLines[line] && !allowedLines[line-1]:
+					add(6, "%s calls time.%s outside clock", at(n), n.Sel.Name)
 				case pkgPath == "database/sql" && (n.Sel.Name == "Open" || n.Sel.Name == "OpenDB") && rel != "store/sqlitex":
 					add(3, "%s opens a database handle outside store/sqlitex", at(n))
 				case within(rel, "agent") && slices.Contains(listeners, n.Sel.Name):
