@@ -8,13 +8,16 @@ SPEC_DIR    ?= $(HOME)/Study/prototypes/vps-dashboard/spec
 MAX_BINARY_BYTES := 41943040
 CONTRACTS   := openapi.yaml schema-hostwatch.sql schema-metrics.sql
 
-.PHONY: check fmt vet staticcheck test spec-sync spec-check build build-all
+.PHONY: check fmt tidy vet staticcheck test spec-sync spec-check build build-all
 
-check: fmt vet staticcheck test spec-check build-all
+check: fmt tidy vet staticcheck test spec-check build-all
 
 fmt:
 	@out="$$(gofmt -l .)"; \
 	if [ -n "$$out" ]; then echo "gofmt needed on:"; echo "$$out"; exit 1; fi
+
+tidy:
+	$(GO) mod tidy -diff
 
 vet:
 	$(GO) vet ./...
@@ -28,7 +31,7 @@ test:
 
 spec-sync:
 	@test -d "$(SPEC_DIR)" || { echo "spec-sync: $(SPEC_DIR) not found"; exit 1; }
-	cp $(addprefix $(SPEC_DIR)/,$(CONTRACTS)) spec/
+	@for f in $(CONTRACTS); do cp "$(SPEC_DIR)/$$f" "spec/$$f" || exit 1; done
 
 spec-check:
 	@if [ ! -d "$(SPEC_DIR)" ]; then echo "spec-check skipped: $(SPEC_DIR) not found"; exit 0; fi; \
