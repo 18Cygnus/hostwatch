@@ -32,6 +32,8 @@ var layers = map[string]int{
 	"testkit": testSide, "archtest": testSide,
 }
 
+var sideways = map[string]string{"backup": "backup/s3", "api": "httpx", "agentapi": "httpx"}
+
 var agentMayImport = []string{"proto", "version", "clock"}
 
 var thirdParty = map[string][]string{
@@ -113,7 +115,7 @@ func importAllowed(from, to string) bool {
 		return false
 	case f == 0:
 		return to == "version"
-	case from == "backup" && to == "backup/s3":
+	case sideways[from] == to:
 		return true
 	}
 	return t < f

@@ -104,6 +104,8 @@ func TestRule01_Layers(t *testing.T) {
 	cases := map[string]map[string]string{
 		"L0 imports a sibling":       {"internal/ids/ids.go": "package ids\n\nimport _ " + imp("internal/clock") + "\n"},
 		"L1 imports upward":          {"internal/config/config.go": "package config\n\nimport _ " + imp("internal/audit") + "\n", "internal/audit/audit.go": "package audit\n"},
+		"httpx imports api":          {"internal/httpx/httpx.go": "package httpx\n\nimport _ " + imp("internal/api") + "\n", "internal/api/api.go": "package api\n"},
+		"api imports agentapi":       {"internal/api/api.go": "package api\n\nimport _ " + imp("internal/agentapi") + "\n", "internal/agentapi/agentapi.go": "package agentapi\n"},
 		"L3 imports a sibling":       {"internal/alert/alert.go": "package alert\n\nimport _ " + imp("internal/notify") + "\n", "internal/notify/notify.go": "package notify\n"},
 		"agent imports the store":    {"internal/agent/run/run.go": "package run\n\nimport _ " + imp("internal/store/sqlitex") + "\n"},
 		"agent imports config":       {"internal/agent/run/run.go": "package run\n\nimport _ " + imp("internal/config") + "\n", "internal/config/config.go": "package config\n"},
