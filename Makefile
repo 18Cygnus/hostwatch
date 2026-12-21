@@ -30,8 +30,8 @@ test:
 	$(OFFLINE) $(GO) test -race -count=1 ./...
 
 spec-sync:
-	@test -d "$(SPEC_DIR)" || { echo "spec-sync: $(SPEC_DIR) not found"; exit 1; }
-	@for f in $(CONTRACTS); do cp "$(SPEC_DIR)/$$f" "spec/$$f" || exit 1; done
+	@for f in $(CONTRACTS); do test -f "$(SPEC_DIR)/$$f" || { echo "spec-sync: $(SPEC_DIR)/$$f not found"; exit 1; }; done
+	@for f in $(CONTRACTS); do cp "$(SPEC_DIR)/$$f" "spec/$$f"; done
 
 spec-check:
 	@if [ ! -d "$(SPEC_DIR)" ]; then echo "spec-check skipped: $(SPEC_DIR) not found"; exit 0; fi; \
