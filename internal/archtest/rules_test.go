@@ -118,6 +118,10 @@ func TestRule01_Layers(t *testing.T) {
 		"unlisted third party":           fakeModule("example.org/lib", "package lib\n"),
 		"third party in wrong package": merge(fakeModule("golang.org/x/crypto", "package crypto\n"),
 			map[string]string{"internal/hub/hub.go": "package hub\n\nimport _ \"golang.org/x/crypto\"\n"}),
+		"check imports x/net beyond icmp": merge(fakeModule("golang.org/x/net", "package net\n"),
+			map[string]string{"third_party/golang.org/x/net/http2/x.go": "package http2\n", "internal/check/check.go": "package check\n\nimport _ \"golang.org/x/net/http2\"\n"}),
+		"auth imports x/crypto beyond argon2": merge(fakeModule("golang.org/x/crypto", "package crypto\n"),
+			map[string]string{"third_party/golang.org/x/crypto/chacha20poly1305/x.go": "package chacha20poly1305\n", "internal/auth/auth.go": "package auth\n\nimport _ \"golang.org/x/crypto/chacha20poly1305\"\n"}),
 	}
 	cases["unlisted third party"] = merge(cases["unlisted third party"], map[string]string{"internal/hub/hub.go": "package hub\n\nimport _ \"example.org/lib\"\n"})
 	for name, files := range cases {
@@ -126,14 +130,23 @@ func TestRule01_Layers(t *testing.T) {
 }
 
 func TestRule01_AllowedImports(t *testing.T) {
-	wantClean(t, findings(t, map[string]string{
-		"internal/hub/hub.go":             "package hub\n\nimport _ " + imp("internal/agent/run") + "\nimport _ " + imp("internal/alert") + "\n",
-		"internal/alert/alert.go":         "package alert\n\nimport _ " + imp("internal/clock") + "\nimport _ " + imp("internal/store/metrics") + "\n",
-		"internal/agent/run/run.go":       "package run\n\nimport _ " + imp("internal/clock") + "\nimport _ " + imp("internal/agent/client") + "\n",
-		"internal/agent/client/client.go": "package client\n",
-		"internal/backup/backup.go":       "package backup\n\nimport _ " + imp("internal/backup/s3") + "\n",
-		"internal/backup/s3/s3.go":        "package s3\n",
-	}))
+	wantClean(t, findings(t, merge(fakeModule("golang.org/x/net", "package net\n"), fakeModule("golang.org/x/crypto", "package crypto\n"), map[string]string{
+		"internal/hub/hub.go":                         "package hub\n\nimport _ " + imp("internal/agent/run") + "\nimport _ " + imp("internal/alert") + "\n",
+		"internal/alert/alert.go":                     "package alert\n\nimport _ " + imp("internal/clock") + "\nimport _ " + imp("internal/store/metrics") + "\n",
+		"internal/agent/run/run.go":                   "package run\n\nimport _ " + imp("internal/clock") + "\nimport _ " + imp("internal/agent/client") + "\n",
+		"internal/agent/client/client.go":             "package client\n",
+		"internal/backup/backup.go":                   "package backup\n\nimport _ " + imp("internal/backup/s3") + "\n",
+		"internal/backup/s3/s3.go":                    "package s3\n",
+		"internal/httpx/httpx.go":                     "package httpx\n",
+		"internal/api/api.go":                         "package api\n\nimport _ " + imp("internal/httpx") + "\n",
+		"internal/agentapi/agentapi.go":               "package agentapi\n\nimport _ " + imp("internal/httpx") + "\n",
+		"internal/netguard/netguard.go":               "package netguard\n\nimport _ \"golang.org/x/net\"\n",
+		"internal/check/check.go":                     "package check\n\nimport _ \"golang.org/x/net/icmp\"\n",
+		"internal/auth/auth.go":                       "package auth\n\nimport _ \"golang.org/x/crypto/argon2\"\n",
+		"internal/secrets/secrets.go":                 "package secrets\n\nimport _ \"golang.org/x/crypto\"\n",
+		"third_party/golang.org/x/net/icmp/x.go":      "package icmp\n",
+		"third_party/golang.org/x/crypto/argon2/x.go": "package argon2\n",
+	})))
 }
 
 func TestRule01_TestkitMayImportThirdParty(t *testing.T) {
@@ -244,6 +257,8 @@ func TestRule07_OutboundCallsOnlyThroughNetguard(t *testing.T) {
 		"http.Get":                {"internal/notify/notify.go": "package notify\n\nimport \"net/http\"\n\nfunc F() { http.Get(\"x\") }\n"},
 		"http.Post":               {"internal/notify/notify.go": "package notify\n\nimport \"net/http\"\n\nfunc F() { http.Post(\"x\", \"\", nil) }\n"},
 		"http.DefaultClient":      {"internal/notify/notify.go": "package notify\n\nimport \"net/http\"\n\nvar C = http.DefaultClient\n"},
+		"http.DefaultTransport":   {"internal/notify/notify.go": "package notify\n\nimport \"net/http\"\n\nvar T = http.DefaultTransport\n"},
+		"tls.Dial":                {"internal/notify/notify.go": "package notify\n\nimport \"crypto/tls\"\n\nfunc F() { tls.Dial(\"tcp\", \"x\", nil) }\n"},
 		"net.Dial":                {"internal/check/check.go": "package check\n\nimport \"net\"\n\nfunc F() { net.Dial(\"tcp\", \"x\") }\n"},
 		"net.DialTimeout aliased": {"internal/check/check.go": "package check\n\nimport nn \"net\"\n\nfunc F() { nn.DialTimeout(\"tcp\", \"x\", 0) }\n"},
 	} {

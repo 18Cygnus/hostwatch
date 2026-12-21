@@ -40,9 +40,13 @@ var agentMayImport = []string{"proto", "version", "clock"}
 var thirdParty = map[string][]string{
 	"github.com/oklog/ulid/v2":        {"ids"},
 	"github.com/pelletier/go-toml/v2": {"config"},
-	"golang.org/x/net":                {"netguard", "check"},
-	"golang.org/x/crypto":             {"secrets", "auth"},
-	"golang.org/x/sys":                {"agent"},
+	"golang.org/x/net":                {"netguard"},
+	"golang.org/x/net/icmp":           {"check"},
+	"golang.org/x/net/ipv4":           {"check"},
+	"golang.org/x/net/ipv6":           {"check"},
+	"golang.org/x/crypto":             {"secrets"},
+	"golang.org/x/crypto/argon2":      {"auth"},
+	"golang.org/x/sys/unix":           {"agent"},
 	"modernc.org/sqlite":              {"store/sqlitex"},
 }
 
@@ -215,8 +219,8 @@ func thirdPartyAllowed(rel, imp string) bool {
 		return true
 	}
 	for prefix, users := range thirdParty {
-		if imp == prefix || strings.HasPrefix(imp, prefix+"/") {
-			return within(rel, users...)
+		if (imp == prefix || strings.HasPrefix(imp, prefix+"/")) && within(rel, users...) {
+			return true
 		}
 	}
 	return false
