@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -512,6 +513,38 @@ func TestFR_AGENT_04_HungMountDoesNotHoldTheSample(t *testing.T) {
 	r.statfs = fake
 	r.disks["/dead"] = half()
 	for !slices.Equal(mounts(r.after(t, 15*time.Second).Disks), []string{"/", "/dead"}) {
+		runtime.Gosched()
+	}
+}
+
+func TestFR_AGENT_04_NewFilesystemOnAHungPathIsReported(t *testing.T) {
+	r := newRig(t, Options{}, map[string]string{"self/mountinfo": mountLine("0:50", "/", "/data", "nfs4")})
+	release := make(chan struct{})
+	var calls atomic.Int32
+	r.statfs = func(_ string, st *syscall.Statfs_t) error {
+		if calls.Add(1) == 1 {
+			<-release
+		}
+		st.Frsize, st.Blocks = 4096, 1000
+		return nil
+	}
+	collect := func() []string {
+		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		defer cancel()
+		r.clock.Advance(15 * time.Second)
+		return mounts(r.Collect(ctx).Disks)
+	}
+	if got := collect(); len(got) != 0 {
+		t.Fatalf("hung mount reported: %q", got)
+	}
+	r.write(t, "self/mountinfo", mountLine("8:1", "/", "/data", "ext4"))
+	if got := collect(); !slices.Equal(got, []string{"/data"}) {
+		t.Fatalf("mounts = %q", got)
+	}
+	r.write(t, "self/mountinfo", mountLine("8:2", "/", "/other", "ext4"))
+	close(release)
+	for len(r.pending) != 0 {
+		collect()
 		runtime.Gosched()
 	}
 }

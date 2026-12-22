@@ -95,15 +95,16 @@ func (c *Collector) disks(ctx context.Context) []proto.Disk {
 	ctx, cancel := context.WithTimeout(ctx, statfsTimeout)
 	defer cancel()
 	mounts := c.mounts()
+	maps.DeleteFunc(c.pending, func(_ string, result chan statResult) bool { return len(result) > 0 })
 	var failed []error
 	started := map[string]chan statResult{}
 	for _, m := range mounts {
-		if old, ok := c.pending[m.path]; ok && len(old) == 0 {
+		if _, hung := c.pending[m.device]; hung {
 			failed = append(failed, fmt.Errorf("%s: %w", m.name, errHung))
 			continue
 		}
 		result := make(chan statResult, 1)
-		c.pending[m.path], started[m.path] = result, result
+		c.pending[m.device], started[m.device] = result, result
 		go func(statfs func(string, *syscall.Statfs_t) error, path string) {
 			var r statResult
 			r.err = statfs(path, &r.stat)
@@ -112,7 +113,7 @@ func (c *Collector) disks(ctx context.Context) []proto.Disk {
 	}
 	var disks []proto.Disk
 	for _, m := range mounts {
-		result, ok := started[m.path]
+		result, ok := started[m.device]
 		if !ok {
 			continue
 		}
@@ -121,7 +122,7 @@ func (c *Collector) disks(ctx context.Context) []proto.Disk {
 			failed = append(failed, fmt.Errorf("%s: %w", m.name, errHung))
 			continue
 		}
-		delete(c.pending, m.path)
+		delete(c.pending, m.device)
 		if r.err != nil {
 			failed = append(failed, fmt.Errorf("%s: %w", m.name, r.err))
 		} else if d, ok := disk(m.name, &r.stat); ok {
