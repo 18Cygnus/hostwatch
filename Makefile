@@ -7,9 +7,9 @@ SPEC_DIR    ?= $(HOME)/Study/prototypes/vps-dashboard/spec
 MAX_BINARY_BYTES := 41943040
 CONTRACTS   := openapi.yaml schema-hostwatch.sql schema-metrics.sql
 
-.PHONY: check fmt tidy vet staticcheck vuln test benchcmp spec-sync spec-check build build-all
+.PHONY: check fmt tidy vet staticcheck vuln test ui-diff ui-e2e benchcmp spec-sync spec-check build build-all
 
-check: fmt tidy vet staticcheck vuln test spec-check build-all
+check: fmt tidy vet staticcheck vuln test ui-diff spec-check build-all
 
 fmt:
 	@out="$$(gofmt -l .)"; \
@@ -30,6 +30,12 @@ vuln:
 test:
 	$(GO) mod download
 	$(OFFLINE) $(GO) test -race -count=1 ./...
+
+ui-diff:
+	scripts/ui-diff
+
+ui-e2e:
+	cd web/tools && npm ci && npx playwright test -c e2e $(PLAYWRIGHT_ARGS)
 
 benchcmp:
 	@test -n "$(OLD)" -a -n "$(NEW)" || { echo "usage: make benchcmp OLD=old.txt NEW=new.txt"; exit 1; }
