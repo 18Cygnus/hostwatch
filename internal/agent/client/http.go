@@ -62,7 +62,7 @@ func New(hubURL string, allowPlainHTTP bool) (*Client, error) {
 }
 
 func (c *Client) Push(ctx context.Context, secret, hostID string, req proto.PushRequest) Outcome {
-	data, out := c.post(ctx, "/agent/v1/push", secret, req, req.SentAt)
+	data, out := c.post(ctx, "/agent/v1/push", secret, req)
 	if out.Kind != Acked {
 		return out
 	}
@@ -73,7 +73,7 @@ func (c *Client) Push(ctx context.Context, secret, hostID string, req proto.Push
 }
 
 func (c *Client) Enroll(ctx context.Context, token string, req proto.EnrollRequest) (proto.EnrollResponse, Outcome) {
-	data, out := c.post(ctx, "/agent/v1/enroll", token, req, time.Time{})
+	data, out := c.post(ctx, "/agent/v1/enroll", token, req)
 	var r proto.EnrollResponse
 	if out.Kind == Acked && (json.Unmarshal(data, &r) != nil || !creds.Valid(r.HostID, r.AgentSecret)) {
 		return proto.EnrollResponse{}, Outcome{Status: out.Status, Detail: badReply}
@@ -81,7 +81,7 @@ func (c *Client) Enroll(ctx context.Context, token string, req proto.EnrollReque
 	return r, out
 }
 
-func (c *Client) post(ctx context.Context, path, bearer string, body any, now time.Time) ([]byte, Outcome) {
+func (c *Client) post(ctx context.Context, path, bearer string, body any) ([]byte, Outcome) {
 	var buf bytes.Buffer
 	w := gzip.NewWriter(&buf)
 	err := cmp.Or(json.MarshalWrite(w, body), w.Close())
@@ -105,7 +105,7 @@ func (c *Client) post(ctx context.Context, path, bearer string, body any, now ti
 		return nil, Outcome{Status: resp.StatusCode, Detail: badReply}
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxReplyBytes+1))
-	out := classify(resp.StatusCode, resp.Header, data, now)
+	out := classify(resp.StatusCode, resp.Header, data)
 	if out.Kind == Acked {
 		switch {
 		case err != nil:
@@ -117,15 +117,13 @@ func (c *Client) post(ctx context.Context, path, bearer string, body any, now ti
 	return data, out
 }
 
-func classify(status int, header http.Header, body []byte, now time.Time) Outcome {
+func classify(status int, header http.Header, body []byte) Outcome {
 	var problem struct {
 		Code      string `json:"code"`
 		RequestID string `json:"request_id"`
 	}
-	if status >= 300 {
-		_ = json.Unmarshal(body, &problem)
-	}
-	out := Outcome{Status: status, Code: printable(problem.Code), RequestID: printable(problem.RequestID), RetryAfter: retryAfter(header, now)}
+	_ = json.Unmarshal(body, &problem)
+	out := Outcome{Status: status, Code: printable(problem.Code), RequestID: printable(problem.RequestID), RetryAfter: retryAfter(header)}
 	switch {
 	case status >= 200 && status < 300:
 		out.Kind = Acked
@@ -166,18 +164,16 @@ func reason(err error) string {
 	return s[:min(len(s), maxReasonBytes)]
 }
 
-func retryAfter(header http.Header, now time.Time) time.Duration {
+func retryAfter(header http.Header) time.Duration {
 	value := header.Get("Retry-After")
 	seconds, err := strconv.ParseInt(value, 10, 64)
 	if err == nil || errors.Is(err, strconv.ErrRange) {
 		return time.Duration(min(max(seconds, 0), int64(maxRetryAfter/time.Second))) * time.Second
 	}
 	at, err := http.ParseTime(value)
-	if date, dateErr := http.ParseTime(header.Get("Date")); dateErr == nil {
-		now = date
-	}
-	if err != nil || now.IsZero() {
+	date, dateErr := http.ParseTime(header.Get("Date"))
+	if err != nil || dateErr != nil {
 		return 0
 	}
-	return min(max(at.Sub(now), 0), maxRetryAfter)
+	return min(max(at.Sub(date), 0), maxRetryAfter)
 }

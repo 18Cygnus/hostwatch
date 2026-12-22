@@ -174,10 +174,23 @@ func TestFR_AGENT_06_CodeAndRequestIDFromTheHubAreBounded(t *testing.T) {
 		"caf\u00e9":              "invalid",
 		"":                       "",
 	} {
-		out := classify(422, http.Header{}, []byte(`{"code":"`+given+`","request_id":"`+given+`"}`), time.Time{})
+		out := classify(422, http.Header{}, []byte(`{"code":"`+given+`","request_id":"`+given+`"}`))
 		if out.Code != want || out.RequestID != want {
 			t.Errorf("%.20q: code %.80q request_id %.80q", given, out.Code, out.RequestID)
 		}
+	}
+}
+
+func TestFR_AGENT_06_ADateRetryAfterIsMeasuredFromTheHubDate(t *testing.T) {
+	at := time.Date(2030, 5, 1, 10, 0, 0, 0, time.UTC)
+	header := http.Header{}
+	header.Set("Retry-After", at.Format(http.TimeFormat))
+	if got := classify(503, header, nil).RetryAfter; got != 0 {
+		t.Fatalf("without a Date header: %v", got)
+	}
+	header.Set("Date", at.Add(-time.Minute).Format(http.TimeFormat))
+	if got := classify(503, header, nil).RetryAfter; got != time.Minute {
+		t.Fatalf("with a Date header: %v", got)
 	}
 }
 
