@@ -10546,7 +10546,7 @@ components:
           description: Agent sent_at minus hub receive time, in milliseconds (positive = agent clock ahead). See 04-agent-protocol.md section 6.
         ts_replaced:
           type: boolean
-          description: True when every sample ts in this push was shifted. The hub shifts by -clock_skew_ms when |clock_skew_ms| is above 300000. While the new clock_skew_ms is within 30000 of the last shift, the hub keeps that shift, even when the new value is 300000 or less. Otherwise a value above 300000 becomes the new shift, and any other value clears it.
+          description: True when every sample ts in this push was shifted. The hub shifts by -clock_skew_ms when |clock_skew_ms| is above 300000. While the new clock_skew_ms is within 30000 of the last shift, the hub keeps that shift, even when the new value is 300000 or less. Otherwise a value above 300000 becomes the new shift, and any other value clears it. The stored shift changes only when the push stores a sample.
         hints:
           $ref: '#/components/schemas/AgentHints'
       required:

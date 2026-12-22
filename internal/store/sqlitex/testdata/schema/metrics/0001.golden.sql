@@ -78,7 +78,7 @@ CREATE TABLE host_presence (
   last_agent_version        TEXT,
   last_uptime_seconds       INTEGER,           -- from the last sample, for the host_rebooted rule
   clock_skew_ms             INTEGER,           -- agent sent_at minus hub receive time at the last valid push or one rejected with invalid_timestamp, ms (positive = agent clock ahead; 04-agent-protocol.md section 6); NULL = unknown
-  clock_shift_ms            INTEGER            -- clock_skew_ms behind the last shift applied to sample ts, ms (every ts is moved by minus this value); NULL = no shift (never set, or cleared by a later valid push)
+  clock_shift_ms            INTEGER            -- clock_skew_ms behind the last shift applied to sample ts, ms (every ts is moved by minus this value); NULL = no shift (never set, or cleared by a later push that stored a sample)
 ) STRICT, WITHOUT ROWID
 == table host_rollups_1h
 CREATE TABLE host_rollups_1h (

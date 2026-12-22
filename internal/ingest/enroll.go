@@ -1,0 +1,157 @@
+package ingest
+
+import (
+	"cmp"
+	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"errors"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/audit"
+	"github.com/18cygnus/hostwatch/internal/ids"
+	"github.com/18cygnus/hostwatch/internal/proto"
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+)
+
+const maxName = 63
+
+var (
+	ErrInvalidToken  = errors.New("unknown enrollment token")
+	ErrTokenExpired  = errors.New("the enrollment token has expired")
+	ErrTokenRevoked  = errors.New("the enrollment token was revoked")
+	ErrMaxHosts      = errors.New("the hub reached its host limit")
+	ErrGroupNotFound = errors.New("group not found")
+)
+
+func (s *Service) CheckToken(ctx context.Context, token string) error {
+	return s.db.Hostwatch.Reader.Do(ctx, func(tx *sqlitex.Tx) error {
+		_, err := usableToken(ctx, tx, token, s.clock.Now())
+		return err
+	})
+}
+
+func usableToken(ctx context.Context, tx *sqlitex.Tx, token string, now time.Time) (storeconfig.EnrollmentToken, error) {
+	t, err := storeconfig.EnrollmentTokenByHash(ctx, tx, digest(token))
+	switch {
+	case errors.Is(err, storeconfig.ErrNotFound):
+		err = ErrInvalidToken
+	case err != nil:
+	case t.ExpiresAt <= now.Unix():
+		err = ErrTokenExpired
+	case t.Revoked:
+		err = ErrTokenRevoked
+	}
+	return t, err
+}
+
+func (s *Service) Enroll(ctx context.Context, token, remoteIP string, r *proto.EnrollRequest) (proto.EnrollResponse, error) {
+	now := s.clock.Now()
+	random := make([]byte, 32)
+	rand.Read(random)
+	secret := "hwa_" + base64.RawURLEncoding.EncodeToString(random)
+	host := storeconfig.Host{
+		ID:         ids.New(ids.Host, now),
+		SecretHash: digest(secret),
+		Provider:   *cmp.Or(r.Provider, new(string)),
+		Region:     *cmp.Or(r.Region, new(string)),
+		Facts:      hostFacts(r.AgentVersion, &r.Host),
+	}
+	response := proto.EnrollResponse{HostID: host.ID, AgentSecret: secret, ServerTime: now.UTC().Truncate(time.Second)}
+	err := s.db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+		t, err := usableToken(ctx, tx, token, now)
+		if err != nil {
+			return err
+		}
+		settings, err := storeconfig.ReadAgentSettings(ctx, tx)
+		if err != nil {
+			return err
+		}
+		count, err := storeconfig.CountHosts(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if count >= settings.MaxHosts {
+			return ErrMaxHosts
+		}
+		group := cmp.Or(*cmp.Or(r.Group, new(string)), t.GroupID, storeconfig.Ungrouped)
+		response.Group.ID, response.Group.Name, err = storeconfig.FindGroup(ctx, tx, group)
+		if errors.Is(err, storeconfig.ErrNotFound) {
+			return ErrGroupNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if host.Name, err = freeName(ctx, tx, wantedName(r)); err != nil {
+			return err
+		}
+		host.GroupID, host.TokenID = response.Group.ID, t.ID
+		if err := storeconfig.InsertHost(ctx, tx, host, now.Unix()); err != nil {
+			return err
+		}
+		if err := storeconfig.TagHost(ctx, tx, host.ID, t.TagIDsJSON); err != nil {
+			return err
+		}
+		if err := storeconfig.UseEnrollmentToken(ctx, tx, t.ID, now.Unix()); err != nil {
+			return err
+		}
+		response.Name, response.HubPublicURL, response.Hints = host.Name, settings.PublicURL, s.hints(settings)
+		return audit.Write(tx, now, audit.Entry{ActorLabel: "agent:" + host.ID, Action: "host.enroll", TargetType: "host", TargetID: host.ID,
+			IP: remoteIP, Meta: map[string]any{"name": host.Name, "token_prefix": t.Prefix}})
+	})
+	if err != nil {
+		return proto.EnrollResponse{}, err
+	}
+	s.remember(host.SecretHash, host.ID)
+	ctx = context.WithoutCancel(ctx)
+	err = s.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+		if !s.alive(host.ID) {
+			return nil
+		}
+		if err := storemetrics.EnsurePresence(ctx, tx, host.ID, now.Unix()); err != nil {
+			return err
+		}
+		return storemetrics.HostEnrolled(ctx, tx, host.ID, response.Name+" enrolled", now.Unix())
+	})
+	if err != nil {
+		s.log.Error("enrolled host has no presence row or event yet", "host_id", host.ID, "error", err)
+	}
+	return response, nil
+}
+
+func (s *Service) EnrollRefused(ctx context.Context, remoteIP, code string) error {
+	ctx = context.WithoutCancel(ctx)
+	return s.db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+		return audit.Write(tx, s.clock.Now(), audit.Entry{ActorLabel: "system", Action: "host.enroll_failed", Outcome: "denied",
+			IP: remoteIP, Meta: map[string]any{"code": code}})
+	})
+}
+
+func wantedName(r *proto.EnrollRequest) string {
+	if r.Name != nil {
+		return *r.Name
+	}
+	name := strings.Map(func(c rune) rune {
+		if c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '-' {
+			return c
+		}
+		return '-'
+	}, strings.ToLower(r.Host.Hostname))
+	return name[:min(len(name), maxName)]
+}
+
+func freeName(ctx context.Context, tx *sqlitex.Tx, base string) (string, error) {
+	name := base
+	for n := 2; ; n++ {
+		taken, err := storeconfig.HostNameTaken(ctx, tx, name)
+		if err != nil || !taken {
+			return name, err
+		}
+		suffix := "-" + strconv.Itoa(n)
+		name = base[:min(len(base), maxName-len(suffix))] + suffix
+	}
+}

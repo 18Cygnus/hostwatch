@@ -3,8 +3,6 @@ package api
 var pending = []string{
 	"acceptInvite",
 	"acknowledgeIncident",
-	"agentEnroll",
-	"agentPush",
 	"bootstrapHub",
 	"createAlertRule",
 	"createChannel",
