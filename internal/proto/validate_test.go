@@ -306,3 +306,15 @@ func TestFR_AGENT_09_UnsupportedProtocol(t *testing.T) {
 		}
 	}
 }
+
+func TestFR_AGENT_12_SentAtMayCarryMilliseconds(t *testing.T) {
+	var r PushRequest
+	body := `{"protocol_version":1,"agent_version":"0.1.0","sent_at":"2027-01-01T00:00:00.123Z","interval_seconds":15,` +
+		`"host":{"hostname":"app","cores":1,"ram_total_bytes":1},"samples":[]}`
+	if err := Decode(strings.NewReader(body), "", &r); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Validate(); err != nil || r.SentAt.Nanosecond() != 123000000 {
+		t.Fatal(r.SentAt, err)
+	}
+}

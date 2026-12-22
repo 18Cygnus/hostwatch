@@ -1,0 +1,148 @@
+package run
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"math/rand/v2"
+	"syscall"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/agent/client"
+	"github.com/18cygnus/hostwatch/internal/agent/creds"
+	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/proto"
+	"github.com/18cygnus/hostwatch/internal/version"
+)
+
+const (
+	enrollRetries = 5
+	rateRetries   = 3
+	maxEnrollWait = time.Minute
+	maybeCreated  = "The hub may have created a host already, check Hosts in the hub."
+)
+
+func alreadyEnrolled(c creds.Credentials, err error, force bool) error {
+	switch {
+	case force || errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return &Error{ExitConfig, err}
+	}
+	return fail(1, "already enrolled as %q (%s), use --force to enroll as a new host", c.Name, c.HostID)
+}
+
+func Enroll(ctx context.Context, o Options, force bool) error {
+	before, err := creds.Read(o.CredsFile)
+	if err := alreadyEnrolled(before, err, force); err != nil {
+		return err
+	}
+	if o.HubURL == "" || o.Token == "" {
+		return fail(ExitConfig, "enroll needs --hub (HW_HUB_URL) and --token (HW_TOKEN)")
+	}
+	hub, err := o.client(o.HubURL)
+	if err != nil {
+		return err
+	}
+	release, err := creds.Lock(ctx, o.CredsFile)
+	switch {
+	case errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, context.Canceled):
+		return fail(ExitUnavailable, "another enrollment is still running: %w", err)
+	case err != nil:
+		return fail(ExitWrite, "cannot write the credentials, no host was created: %w", err)
+	}
+	defer release()
+	current, err := creds.Read(o.CredsFile)
+	if err := alreadyEnrolled(current, err, force && current.HostID == before.HostID); err != nil {
+		return err
+	}
+	if err := creds.Prepare(o.CredsFile); err != nil {
+		return fail(ExitWrite, "cannot write the credentials, no host was created: %w", err)
+	}
+	optional := func(s string) *string {
+		if s == "" {
+			return nil
+		}
+		return &s
+	}
+	req := proto.EnrollRequest{
+		ProtocolVersion: version.ProtocolVersion,
+		AgentVersion:    version.Version,
+		Name:            optional(o.Name),
+		Group:           optional(o.Group),
+		Provider:        optional(o.Provider),
+		Region:          optional(o.Region),
+		Host:            o.Source.Host(o.Source.Collect(ctx)),
+	}
+	if err := req.Validate(); err != nil {
+		return &Error{ExitConfig, err}
+	}
+	resp, err := enroll(ctx, hub, o, req)
+	if err != nil {
+		return err
+	}
+	now := o.Clock.Now().UTC()
+	err = creds.Save(o.CredsFile, creds.Credentials{
+		Version: creds.Version, HubURL: o.HubURL, HostID: resp.HostID, AgentSecret: resp.AgentSecret, Name: resp.Name, EnrolledAt: now,
+	})
+	if err != nil {
+		return fail(ExitWrite, "host %q (%s) was created on the hub but its credential could not be saved: %w. "+
+			"Delete the host in the hub, fix the permissions or free space for %s, then run hw agent enroll --force with a valid token",
+			resp.Name, resp.HostID, err, o.CredsFile)
+	}
+	state := creds.State{Version: creds.Version, State: string(client.Retrying), Since: now}
+	if err := creds.SaveState(creds.StatePath(o.CredsFile), state); err != nil {
+		o.Log.Warn("cannot write the agent state, hw agent status will be out of date", "error", err)
+	}
+	fmt.Fprintf(o.Out, "Enrolled as %q (%s) in group %q.\n", resp.Name, resp.HostID, resp.Group.Name)
+	return nil
+}
+
+func enroll(ctx context.Context, hub *client.Client, o Options, req proto.EnrollRequest) (proto.EnrollResponse, error) {
+	failures, limited := 0, 0
+	for {
+		resp, out := hub.Enroll(ctx, o.Token, req)
+		var wait time.Duration
+		switch {
+		case out.Kind == client.Acked:
+			return resp, nil
+		case out.Status == 429 && limited < rateRetries:
+			limited++
+			wait = out.RetryAfter
+		case out.Kind == client.Retry && unreachable(out.Status) && failures < enrollRetries:
+			failures++
+			wait = max(client.Backoff(failures, maxEnrollWait, rand.Float64()), out.RetryAfter)
+		default:
+			return resp, refusal(o, out)
+		}
+		o.Log.Warn("enrollment failed, will retry", "status", out.Status, "code", out.Code, "reason", out.Detail, "wait", wait)
+		select {
+		case <-ctx.Done():
+			return resp, fail(ExitUnavailable, "enrollment interrupted. %s", maybeCreated)
+		case <-clock.After(wait):
+		}
+	}
+}
+
+func refusal(o Options, out client.Outcome) error {
+	message := map[string]string{
+		"invalid_credentials":      "Token not recognised. Create a new one in Add host.",
+		"enrollment_token_expired": "Token expired. Tokens last 15 minutes, 1 hour or 24 hours. Create a new one.",
+		"enrollment_token_revoked": "Token was revoked.",
+		"max_hosts_reached":        "The hub reached its host limit (hub_settings.max_hosts).",
+		"group_not_found":          "Group " + o.Group + " does not exist.",
+		"unsupported_protocol":     "This agent is too old or too new for the hub. Update it.",
+	}[out.Code]
+	switch {
+	case message != "":
+		return fail(1, "%s", message)
+	case out.Status/100 == 2:
+		return fail(1, "%s. %s", out.Detail, maybeCreated)
+	case unreachable(out.Status):
+		return fail(ExitUnavailable, "the hub at %s is not available (status %d) %s. %s", o.HubURL, out.Status, out.Detail, maybeCreated)
+	}
+	return fail(1, "the hub refused the enrollment (status %d %s, request_id %s) %s", out.Status, out.Code, out.RequestID, out.Detail)
+}
+
+func unreachable(status int) bool { return status == 0 || status >= 500 }
