@@ -508,3 +508,34 @@ func TestFR_SETUP_01_F3_10_KeyInsideTheBackupFolderIsRefused(t *testing.T) {
 		})
 	}
 }
+
+func keyTextInAVariable(k Key) map[string]string {
+	text := k.Recovery()
+	return map[string]string{
+		"the recovery key":       text,
+		"one wrong character":    "7" + text[1:],
+		"cut off":                text[:37],
+		"lower case, no hyphens": strings.ToLower(strings.ReplaceAll(text, "-", "")),
+		"relative path":          "secrets/master",
+	}
+}
+
+func TestNFR_14_F3_03_AKeyPutInTheFileVariableIsNeverPrinted(t *testing.T) {
+	k := testKey(5)
+	for name, value := range keyTextInAVariable(k) {
+		t.Run(name, func(t *testing.T) {
+			got, _, err := Load(t.TempDir(), env("HOSTWATCH_MASTER_KEY_FILE", value))
+			if err == nil || got.raw != nil || errors.Is(err, ErrNoKey) || !strings.Contains(err.Error(), "HOSTWATCH_MASTER_KEY_FILE must be an absolute path") {
+				t.Fatalf("error %v", err)
+			}
+			for i := 0; i+4 <= len(value); i++ {
+				if strings.Contains(err.Error(), value[i:i+4]) && value != "secrets/master" {
+					t.Fatalf("error shows %q: %v", value[i:i+4], err)
+				}
+			}
+			if strings.Contains(err.Error(), value) {
+				t.Fatalf("error shows the value: %v", err)
+			}
+		})
+	}
+}

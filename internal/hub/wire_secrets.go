@@ -22,18 +22,21 @@ func StartSecrets(ctx context.Context, db *sqlitex.DB, configDir, dataDir string
 	if !filepath.IsAbs(backupDir) {
 		backupDir = filepath.Join(dataDir, backupDir)
 	}
+	key, _, err := secrets.Load(configDir, getenv)
+	missing := errors.Is(err, secrets.ErrNoKey)
+	if err != nil && !missing {
+		return secrets.Key{}, err
+	}
 	if err := secrets.CheckOutside(backupDir, configDir, getenv); err != nil {
 		return secrets.Key{}, err
 	}
-	key, _, err := secrets.Load(configDir, getenv)
-	if errors.Is(err, secrets.ErrNoKey) {
+	if missing {
 		if err := db.Hostwatch.Writer.Do(ctx, config.MarkKeyMissing); err != nil {
 			return secrets.Key{}, err
 		}
-		key, err = secrets.Create(configDir)
-	}
-	if err != nil {
-		return secrets.Key{}, err
+		if key, err = secrets.Create(configDir); err != nil {
+			return secrets.Key{}, err
+		}
 	}
 	var state string
 	if err := db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) (err error) {

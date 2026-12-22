@@ -30,6 +30,8 @@ func Load(configDir string, getenv func(string) string) (Key, string, error) {
 			return Key{}, "", fmt.Errorf("%s: %w", envKey, err)
 		}
 		return k, envKey, nil
+	case mounted != "" && !filepath.IsAbs(mounted):
+		return Key{}, "", fmt.Errorf("%s must be an absolute path", envKeyFile)
 	case mounted != "":
 		k, err := readKey(mounted, false)
 		if err != nil {

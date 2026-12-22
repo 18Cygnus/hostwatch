@@ -525,3 +525,33 @@ func TestNFR_14_F3_12_KeyBytesAreNotInTheDatabasesLogsOrErrors(t *testing.T) {
 		t.Fatal("no keys scanned")
 	}
 }
+
+func TestNFR_14_F3_03_StartNeverPrintsAKeyPutInTheFileVariable(t *testing.T) {
+	text := newHub(t).mustStart().Recovery()
+	for name, folder := range map[string]func(h *hubDirs) string{
+		"working folder is the backup folder": func(h *hubDirs) string { return filepath.Join(h.data, "backups") },
+		"working folder is the data folder":   func(h *hubDirs) string { return h.data },
+		"working folder is elsewhere":         func(h *hubDirs) string { return h.t.TempDir() },
+	} {
+		for _, value := range []string{text, "B" + text[1:], text[:37]} {
+			t.Run(name, func(t *testing.T) {
+				h := newHub(t)
+				cwd := folder(h)
+				if err := os.MkdirAll(cwd, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				t.Chdir(cwd)
+				h.env["HOSTWATCH_MASTER_KEY_FILE"] = value
+				_, err := h.start()
+				if err == nil {
+					t.Fatal("started")
+				}
+				for _, part := range strings.Split(value, "-") {
+					if strings.Contains(err.Error()+h.logs.String(), part) && len(part) == 4 {
+						t.Fatalf("shows %q: %v\n%s", part, err, h.logs)
+					}
+				}
+			})
+		}
+	}
+}
