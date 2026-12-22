@@ -465,3 +465,17 @@ func TestAC_AGENT_16_H1_09_AgentBodiesReachTheHandlerUntouched(t *testing.T) {
 		t.Fatalf("status %d, %d of %d bytes", got.status, len(got.body), len(sent))
 	}
 }
+
+func TestFR_AUTH_08_ALockoutFromAuthorizeKeepsItsRetryAfterWhenTheClassIsUsedUp(t *testing.T) {
+	s := app(t, Config{Authorize: func(w http.ResponseWriter, r *http.Request, _ Route) (*http.Request, string, *httpx.Problem) {
+		w.Header().Set("Retry-After", "900")
+		return r, "", &httpx.Problem{Status: 429, Code: "rate_limited"}
+	}}, allHandlers(testRoutes, okHandler))
+	for n := range 7 {
+		got := call(t, s, "POST", "/agent/v1/push", "", nil)
+		got.wantProblem(t, 429, "rate_limited")
+		if got.header.Get("Retry-After") != "900" || !strings.Contains(got.body, `"retry_after_seconds":900`) {
+			t.Fatalf("request %d: Retry-After %q %s", n+1, got.header.Get("Retry-After"), got.body)
+		}
+	}
+}

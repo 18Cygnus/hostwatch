@@ -113,7 +113,8 @@ func mux(c Config, table []Route, pending []string, handlers ...map[string]http.
 				}
 			}
 			r, principal, refused := c.Authorize(w, r, rt)
-			if !take(w, r, rt.RateLimit, principal) {
+			locked := refused != nil && refused.Status == http.StatusTooManyRequests
+			if !locked && !take(w, r, rt.RateLimit, principal) {
 				return
 			}
 			if refused != nil {
