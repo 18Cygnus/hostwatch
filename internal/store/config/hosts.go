@@ -35,7 +35,7 @@ func HostFacts(ctx context.Context, tx *sqlitex.Tx, id string) (f Facts, paused 
 }
 
 func SetHostFacts(ctx context.Context, tx *sqlitex.Tx, id string, f Facts, now int64) error {
-	_, err := tx.ExecContext(ctx, `UPDATE hosts SET os = nullif(?, ''), arch = nullif(?, ''), address = nullif(?, ''), agent_version = ?,
+	_, err := tx.ExecContext(ctx, `UPDATE hosts SET os = nullif(?, ''), arch = nullif(?, ''), address = coalesce(address, nullif(?, '')), agent_version = ?,
 		cores = ?, ram_total_bytes = nullif(?, 0), disk_total_bytes = nullif(?, 0), updated_at = ? WHERE id = ?`,
 		f.OS, f.Arch, f.Address, f.AgentVersion, f.Cores, f.RAMBytes, f.DiskBytes, now, id)
 	return err

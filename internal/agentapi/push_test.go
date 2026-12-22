@@ -397,3 +397,20 @@ func TestFR_AGENT_12_ACopyThatStoresNothingLeavesTheUptimeAlone(t *testing.T) {
 	a.accept(0)
 	h.want(h.metrics("SELECT last_uptime_seconds, last_sample_ts - ? FROM host_presence", h.clock.Now().Unix()), "10|-6")
 }
+
+func TestFR_HOST_04_AnAddressSetWhileAPushWaitsIsKept(t *testing.T) {
+	h := newHub(t)
+	a := h.enroll("app")
+	h.exec(h.db.Hostwatch, "UPDATE hosts SET address = NULL")
+	body := a.body(0, sample(h.clock.Now()))
+	body["agent_version"] = "0.2.0"
+	release := hold(h.db.Metrics.Writer.Do)
+	defer release()
+	answer := make(chan reply)
+	go func() { answer <- a.send(encode(body)) }()
+	time.Sleep(time.Second)
+	h.exec(h.db.Hostwatch, "UPDATE hosts SET address = 'db.example.net'")
+	release()
+	counts(h, <-answer, 1, 0, 0)
+	h.want(h.config("SELECT address, agent_version FROM hosts"), "db.example.net|0.2.0")
+}
