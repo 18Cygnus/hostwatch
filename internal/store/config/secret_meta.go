@@ -12,7 +12,7 @@ func ScanSecrets(tx *sqlitex.Tx, keyID string) (previous, state string, err erro
 		return "", "", err
 	}
 	for _, statement := range []string{
-		"UPDATE notification_channels SET needs_reentry = config_enc IS NULL OR lower(hex(substr(config_enc, 2, 8))) IS NOT ?1",
+		"UPDATE notification_channels SET needs_reentry = lower(hex(substr(config_enc, 2, 8))) IS NOT ?1",
 		"UPDATE backup_settings SET s3_needs_reentry = s3_secret_enc IS NOT NULL AND lower(hex(substr(s3_secret_enc, 2, 8))) IS NOT ?1",
 		"UPDATE hub_settings SET heartbeat_needs_reentry = heartbeat_url_enc IS NOT NULL AND lower(hex(substr(heartbeat_url_enc, 2, 8))) IS NOT ?1",
 	} {

@@ -157,6 +157,9 @@ func TestFR_SETUP_01_F3_01_FirstStartCreatesTheKeyOnce(t *testing.T) {
 		t.Fatalf("%v %v", info, err)
 	}
 	h.want("ok", k, k)
+	if checked := h.query("SELECT coalesce(last_checked_at, 0) >= created_at FROM secret_meta"); string(checked) != "1" {
+		t.Fatal("last_checked_at not written")
+	}
 	before, err := os.ReadFile(h.keyFile)
 	if err != nil {
 		t.Fatal(err)
