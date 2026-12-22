@@ -1,12 +1,16 @@
 package proto
 
 import (
+	"bytes"
+	"encoding/json/v2"
 	"errors"
 	"math"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/getkin/kin-openapi/openapi3"
 )
 
 var now = time.Date(2026, 12, 20, 14, 9, 30, 0, time.UTC)
@@ -32,13 +36,45 @@ type rule[R interface{ Validate() error }] struct {
 	rejected []func(R)
 }
 
-func checkRules[R interface{ Validate() error }](t *testing.T, valid func() R, rules []rule[R]) {
+func codeOnly(req any) bool {
+	switch r := req.(type) {
+	case *EnrollRequest:
+		return r.Name != nil && (*r.Name == "" || strings.Trim(*r.Name, "abcdefghijklmnopqrstuvwxyz0123456789.-") != "")
+	case *PushRequest:
+		return r.SentAt.IsZero() || r.Samples == nil || slices.ContainsFunc(r.Samples, func(s Sample) bool {
+			return s.TS.IsZero() ||
+				s.MemTotalBytes != nil && s.MemAvailableBytes != nil && *s.MemAvailableBytes > *s.MemTotalBytes ||
+				slices.ContainsFunc(s.Disks, func(d Disk) bool { return d.UsedBytes != nil && *d.UsedBytes > d.TotalBytes })
+		})
+	}
+	return false
+}
+
+func agreesWithSchema(t *testing.T, schema *openapi3.Schema, req interface{ Validate() error }) {
 	t.Helper()
+	body, err := json.Marshal(req)
+	if err != nil || bytes.Contains(body, []byte(`\u0000`)) || codeOnly(req) {
+		return
+	}
+	var value any
+	if err := json.Unmarshal(body, &value); err != nil {
+		t.Fatal(err)
+	}
+	code, contract := req.Validate(), schema.VisitJSON(value)
+	if (code == nil) != (contract == nil) {
+		t.Errorf("Validate %v, openapi %.200v", code, contract)
+	}
+}
+
+func checkRules[R interface{ Validate() error }](t *testing.T, component string, valid func() R, rules []rule[R]) {
+	t.Helper()
+	schema := loadSpec(t).Components.Schemas[component].Value
 	for _, r := range rules {
 		t.Run(r.field, func(t *testing.T) {
 			for i, set := range r.ok {
 				req := valid()
 				set(req)
+				agreesWithSchema(t, schema, req)
 				if err := req.Validate(); err != nil {
 					t.Errorf("accepted case %d: %v", i, err)
 				}
@@ -46,6 +82,7 @@ func checkRules[R interface{ Validate() error }](t *testing.T, valid func() R, r
 			for i, set := range r.rejected {
 				req := valid()
 				set(req)
+				agreesWithSchema(t, schema, req)
 				var v *ValidationError
 				if err := req.Validate(); !errors.As(err, &v) {
 					t.Errorf("rejected case %d: got %v, want *ValidationError", i, err)
@@ -83,14 +120,14 @@ func hostRules[R interface{ Validate() error }](host func(R) *HostInfo) []rule[R
 	ram := func(h *HostInfo, v *int64) { h.RAMTotalBytes = v }
 	disk := func(h *HostInfo, v *int64) { h.DiskTotalBytes = v }
 	return []rule[R]{
-		{"host.hostname", str(hostname, "a", text(253)), str(hostname, "", text(254))},
-		{"host.os_name", str(osName, "", text(100)), str(osName, text(101))},
+		{"host.hostname", str(hostname, "a", text(253)), str(hostname, "", text(254), "a\x00")},
+		{"host.os_name", str(osName, "", text(100)), str(osName, text(101), "\x00")},
 		{"host.arch", str(arch, "", "amd64", "arm64", "armv7", "other"), str(arch, "x86_64")},
 		{"host.cores", cores(1, 4096), cores(0, -1, 4097)},
 		{"host.ram_total_bytes", num(ram, new(int64(0))), num(ram, nil, new(int64(-1)))},
 		{"host.disk_total_bytes", num(disk, nil, new(int64(0))), num(disk, new(int64(-1)))},
 		{"host.addresses", addresses(nil, slices.Repeat([]string{"203.0.113.17"}, 8)), addresses(slices.Repeat([]string{"203.0.113.17"}, 9))},
-		{"host.addresses[1]", addresses([]string{"::1", text(64)}), addresses([]string{"::1", text(65)})},
+		{"host.addresses[1]", addresses([]string{"::1", text(64)}), addresses([]string{"::1", text(65)}, []string{"::1", "\x00"})},
 	}
 }
 
@@ -110,6 +147,7 @@ func TestFR_METRIC_01_PushLimits(t *testing.T) {
 	ints := []int64{0, math.MaxInt64}
 	floats := []float64{0, math.MaxFloat64}
 	neg := []int64{-1}
+	rates, badRates := []float64{0, 1e12}, append([]float64{1e12 + 1}, badFloats...)
 	sample := func(r *PushRequest) *Sample { return &r.Samples[0] }
 	disk := func(r *PushRequest) *Disk { return &r.Samples[0].Disks[0] }
 	samples := func(n ...int) []func(*PushRequest) {
@@ -149,7 +187,7 @@ func TestFR_METRIC_01_PushLimits(t *testing.T) {
 	failures := func(s *Stats, v int) { s.ConsecutiveFailures = v }
 
 	rules := []rule[*PushRequest]{
-		{"agent_version", version("0.1.0"), version("")},
+		{"agent_version", version("1", "0.1.0", text(64)), version("", text(65), "\x00")},
 		{"sent_at", stamp(sentAt, now), stamp(sentAt, time.Time{})},
 		{"interval_seconds", interval(10, 60), interval(0, 9, 61)},
 		{"stats.buffered_samples", stats(buffered, 0, 20), stats(buffered, -1, 21)},
@@ -162,8 +200,8 @@ func TestFR_METRIC_01_PushLimits(t *testing.T) {
 		nullable("load1", func(s *Sample, v *float64) { s.Load1 = v }, floats, badFloats),
 		nullable("load5", func(s *Sample, v *float64) { s.Load5 = v }, floats, badFloats),
 		nullable("load15", func(s *Sample, v *float64) { s.Load15 = v }, floats, badFloats),
-		nullable("net_rx_bps", func(s *Sample, v *float64) { s.NetRxBps = v }, floats, badFloats),
-		nullable("net_tx_bps", func(s *Sample, v *float64) { s.NetTxBps = v }, floats, badFloats),
+		nullable("net_rx_bps", func(s *Sample, v *float64) { s.NetRxBps = v }, rates, badRates),
+		nullable("net_tx_bps", func(s *Sample, v *float64) { s.NetTxBps = v }, rates, badRates),
 		nullable("mem_total_bytes", func(s *Sample, v *int64) { s.MemTotalBytes = v }, ints, neg),
 		nullable("mem_available_bytes", func(s *Sample, v *int64) { s.MemAvailableBytes = v }, ints, neg),
 		nullable("swap_total_bytes", func(s *Sample, v *int64) { s.SwapTotalBytes = v }, ints, neg),
@@ -171,13 +209,50 @@ func TestFR_METRIC_01_PushLimits(t *testing.T) {
 		nullable("uptime_seconds", func(s *Sample, v *int64) { s.UptimeSeconds = v }, ints, neg),
 		nullable("mem_available_bytes", func(s *Sample, v *int64) { s.MemTotalBytes, s.MemAvailableBytes = new(int64(100)), v }, []int64{100}, []int64{101}),
 		{"samples[0].disks", disks(0, 16), disks(17)},
-		{"samples[0].disks[0].mount", mount("/", text(255)), mount("", text(256))},
+		{"samples[0].disks[0].mount", mount("/", text(255)), mount("", text(256), "/\x00")},
 		{"samples[0].disks[0].total_bytes", total(1), total(0, -1)},
 		{"samples[0].disks[0].used_bytes", used(new(int64(0)), new(int64(100))), used(nil, new(int64(-1)), new(int64(101)))},
 		{"samples[0].disks[0].free_bytes", free(nil, new(int64(0))), free(new(int64(-1)))},
 	}
 	rules = append(rules, hostRules(func(r *PushRequest) *HostInfo { return &r.Host })...)
-	checkRules(t, validPush, rules)
+	checkRules(t, "AgentPushRequest", validPush, rules)
+}
+
+func TestFR_METRIC_01_ErrorCodes(t *testing.T) {
+	for name, c := range map[string]struct {
+		set         func(*PushRequest)
+		field, code string
+	}{
+		"empty string":   {func(r *PushRequest) { r.AgentVersion = "" }, "agent_version", "required"},
+		"zero time":      {func(r *PushRequest) { r.SentAt = time.Time{} }, "sent_at", "required"},
+		"nil array":      {func(r *PushRequest) { r.Samples = nil }, "samples", "required"},
+		"nil pointer":    {func(r *PushRequest) { r.Host.RAMTotalBytes = nil }, "host.ram_total_bytes", "required"},
+		"nil used":       {func(r *PushRequest) { r.Samples[0].Disks[0].UsedBytes = nil }, "samples[0].disks[0].used_bytes", "required"},
+		"number":         {func(r *PushRequest) { r.IntervalSeconds = 9 }, "interval_seconds", "out_of_range"},
+		"cross field":    {func(r *PushRequest) { r.Samples[0].Disks[0].UsedBytes = new(int64(101)) }, "samples[0].disks[0].used_bytes", "out_of_range"},
+		"long string":    {func(r *PushRequest) { r.Host.Hostname = text(254) }, "host.hostname", "too_long"},
+		"too many items": {func(r *PushRequest) { r.Samples = slices.Repeat(r.Samples, 41) }, "samples", "too_long"},
+		"too many addrs": {func(r *PushRequest) { r.Host.Addresses = make([]string, 9) }, "host.addresses", "too_long"},
+		"unknown choice": {func(r *PushRequest) { r.Host.Arch = "x86_64" }, "host.arch", "invalid_format"},
+		"NUL character":  {func(r *PushRequest) { r.Samples[0].Disks[0].Mount = "/\x00" }, "samples[0].disks[0].mount", "invalid_format"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := validPush()
+			c.set(req)
+			var v *ValidationError
+			if err := req.Validate(); !errors.As(err, &v) || v.Field != c.field || v.Code != c.code {
+				t.Fatalf("got %+v, want %s %s", err, c.field, c.code)
+			}
+		})
+	}
+	for value, code := range map[string]string{"": "invalid_format", "App": "invalid_format", strings.Repeat("a", 64): "too_long"} {
+		req := validEnroll()
+		req.Name = &value
+		var v *ValidationError
+		if err := req.Validate(); !errors.As(err, &v) || v.Code != code {
+			t.Errorf("name %q: got %+v, want %s", value, err, code)
+		}
+	}
 }
 
 func TestFR_METRIC_01_ErrorNamesTheSampleAndDisk(t *testing.T) {
@@ -209,14 +284,14 @@ func TestFR_METRIC_01_EnrollLimits(t *testing.T) {
 		return set(func(r *EnrollRequest, v string) { r.AgentVersion = v }, values...)
 	}
 	rules := []rule[*EnrollRequest]{
-		{"agent_version", version("0.1.0"), version("")},
+		{"agent_version", version("1", "0.1.0", text(64)), version("", text(65), "\x00")},
 		{"name", str(name, "a", "app-2.example", strings.Repeat("a", 63)), bad(name, "", strings.Repeat("a", 64), "App", "a_b", "a b", "é")},
-		{"group", str(group, "", text(60)), bad(group, text(61))},
-		{"provider", str(provider, "", text(60)), bad(provider, text(61))},
-		{"region", str(region, "", text(60)), bad(region, text(61))},
+		{"group", str(group, "", text(60)), bad(group, text(61), "\x00")},
+		{"provider", str(provider, "", text(60)), bad(provider, text(61), "\x00")},
+		{"region", str(region, "", text(60)), bad(region, text(61), "\x00")},
 	}
 	rules = append(rules, hostRules(func(r *EnrollRequest) *HostInfo { return &r.Host })...)
-	checkRules(t, validEnroll, rules)
+	checkRules(t, "AgentEnrollRequest", validEnroll, rules)
 }
 
 func TestFR_AGENT_09_UnsupportedProtocol(t *testing.T) {

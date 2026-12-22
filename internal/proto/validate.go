@@ -16,11 +16,14 @@ const (
 	MaxSamples   = 40
 	MaxDisks     = 16
 	MaxAddresses = 8
+
+	maxAgentVersion = 64
+	maxNetBps       = 1e12
 )
 
 var ErrUnsupportedProtocol = errors.New("unsupported protocol version")
 
-type ValidationError struct{ Field, Reason string }
+type ValidationError struct{ Field, Code, Reason string }
 
 func (e *ValidationError) Error() string { return e.Field + ": " + e.Reason }
 
@@ -29,15 +32,15 @@ func (r *PushRequest) Validate() error {
 		return ErrUnsupportedProtocol
 	}
 	err := cmp.Or(
-		length("agent_version", r.AgentVersion, 1, math.MaxInt),
-		require("sent_at", !r.SentAt.IsZero()),
+		length("agent_version", r.AgentVersion, 1, maxAgentVersion),
+		require("sent_at", "required", !r.SentAt.IsZero()),
 		within("interval_seconds", r.IntervalSeconds, 10, 60),
 		r.Host.validate(),
 		within("stats.buffered_samples", r.Stats.BufferedSamples, 0, 20),
 		within("stats.dropped_samples", r.Stats.DroppedSamples, 0, math.MaxInt),
 		within("stats.consecutive_failures", r.Stats.ConsecutiveFailures, 0, math.MaxInt),
-		require("samples", r.Samples != nil),
-		within("samples", len(r.Samples), 0, MaxSamples),
+		require("samples", "required", r.Samples != nil),
+		count("samples", len(r.Samples), MaxSamples),
 	)
 	if err != nil {
 		return err
@@ -55,7 +58,7 @@ func (r *EnrollRequest) Validate() error {
 		return ErrUnsupportedProtocol
 	}
 	return cmp.Or(
-		length("agent_version", r.AgentVersion, 1, math.MaxInt),
+		length("agent_version", r.AgentVersion, 1, maxAgentVersion),
 		hostName(r.Name),
 		optionalLength("group", r.Group, 60),
 		optionalLength("provider", r.Provider, 60),
@@ -68,12 +71,12 @@ func (h *HostInfo) validate() error {
 	err := cmp.Or(
 		length("host.hostname", h.Hostname, 1, 253),
 		optionalLength("host.os_name", h.OSName, 100),
-		require("host.arch", slices.Contains([]string{"", "amd64", "arm64", "armv7", "other"}, h.Arch)),
+		require("host.arch", "invalid_format", slices.Contains([]string{"", "amd64", "arm64", "armv7", "other"}, h.Arch)),
 		within("host.cores", h.Cores, 1, 4096),
-		require("host.ram_total_bytes", h.RAMTotalBytes != nil),
+		require("host.ram_total_bytes", "required", h.RAMTotalBytes != nil),
 		optional("host.ram_total_bytes", h.RAMTotalBytes, 0, math.MaxInt64),
 		optional("host.disk_total_bytes", h.DiskTotalBytes, 0, math.MaxInt64),
-		within("host.addresses", len(h.Addresses), 0, MaxAddresses),
+		count("host.addresses", len(h.Addresses), MaxAddresses),
 	)
 	if err != nil {
 		return err
@@ -92,7 +95,7 @@ func (s *Sample) validate(at string) error {
 		availableMax = *s.MemTotalBytes
 	}
 	err := cmp.Or(
-		require(at+"ts", !s.TS.IsZero()),
+		require(at+"ts", "required", !s.TS.IsZero()),
 		optional(at+"interval_seconds", s.IntervalSeconds, 1, 3600),
 		optional(at+"cpu_pct", s.CPUPct, 0, 100),
 		optional(at+"load1", s.Load1, 0, math.MaxFloat64),
@@ -102,9 +105,9 @@ func (s *Sample) validate(at string) error {
 		optional(at+"mem_available_bytes", s.MemAvailableBytes, 0, availableMax),
 		optional(at+"swap_total_bytes", s.SwapTotalBytes, 0, math.MaxInt64),
 		optional(at+"swap_used_bytes", s.SwapUsedBytes, 0, math.MaxInt64),
-		within(at+"disks", len(s.Disks), 0, MaxDisks),
-		optional(at+"net_rx_bps", s.NetRxBps, 0, math.MaxFloat64),
-		optional(at+"net_tx_bps", s.NetTxBps, 0, math.MaxFloat64),
+		count(at+"disks", len(s.Disks), MaxDisks),
+		optional(at+"net_rx_bps", s.NetRxBps, 0, maxNetBps),
+		optional(at+"net_tx_bps", s.NetTxBps, 0, maxNetBps),
 		optional(at+"uptime_seconds", s.UptimeSeconds, 0, math.MaxInt64),
 	)
 	if err != nil {
@@ -115,7 +118,7 @@ func (s *Sample) validate(at string) error {
 		err := cmp.Or(
 			length(disk+"mount", d.Mount, 1, 255),
 			within(disk+"total_bytes", d.TotalBytes, 1, math.MaxInt64),
-			require(disk+"used_bytes", d.UsedBytes != nil),
+			require(disk+"used_bytes", "required", d.UsedBytes != nil),
 			optional(disk+"used_bytes", d.UsedBytes, 0, d.TotalBytes),
 			optional(disk+"free_bytes", d.FreeBytes, 0, math.MaxInt64),
 		)
@@ -126,18 +129,25 @@ func (s *Sample) validate(at string) error {
 	return nil
 }
 
-func require(field string, ok bool) error {
+func require(field, code string, ok bool) error {
 	if ok {
 		return nil
 	}
-	return &ValidationError{field, "missing or not allowed"}
+	return &ValidationError{field, code, "missing or not allowed"}
+}
+
+func count(field string, n, hi int) error {
+	if n <= hi {
+		return nil
+	}
+	return &ValidationError{field, "too_long", fmt.Sprintf("%d items, at most %d", n, hi)}
 }
 
 func within[T cmp.Ordered](field string, v, lo, hi T) error {
 	if v >= lo && v <= hi {
 		return nil
 	}
-	return &ValidationError{field, fmt.Sprintf("%v is not between %v and %v", v, lo, hi)}
+	return &ValidationError{field, "out_of_range", fmt.Sprintf("%v is not between %v and %v", v, lo, hi)}
 }
 
 func optional[T cmp.Ordered](field string, v *T, lo, hi T) error {
@@ -148,10 +158,13 @@ func optional[T cmp.Ordered](field string, v *T, lo, hi T) error {
 }
 
 func length(field, s string, lo, hi int) error {
-	if n := utf8.RuneCountInString(s); n < lo || n > hi {
-		return &ValidationError{field, fmt.Sprintf("length %d is not between %d and %d", n, lo, hi)}
+	switch n := utf8.RuneCountInString(s); {
+	case n < lo:
+		return &ValidationError{field, "required", "must not be empty"}
+	case n > hi:
+		return &ValidationError{field, "too_long", fmt.Sprintf("length %d, at most %d", n, hi)}
 	}
-	return nil
+	return require(field, "invalid_format", !strings.ContainsRune(s, 0))
 }
 
 func optionalLength(field string, s *string, hi int) error {
@@ -166,7 +179,7 @@ func hostName(s *string) error {
 		return nil
 	}
 	return cmp.Or(
+		require("name", "invalid_format", *s != "" && strings.Trim(*s, "abcdefghijklmnopqrstuvwxyz0123456789.-") == ""),
 		length("name", *s, 1, 63),
-		require("name", strings.Trim(*s, "abcdefghijklmnopqrstuvwxyz0123456789.-") == ""),
 	)
 }
