@@ -27,8 +27,9 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	if o.Config.PublicURL != "" && publicURL != "" && o.Config.PublicURL != publicURL {
 		o.Log.Warn("public_url in the configuration differs from the saved one; using the saved one")
 	}
-	routes := newMux(api.Config{Clock: clock.Real{}, Closing: ctx, Fallback: httpx.UI(o.UI, o.AppJS)},
-		map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))})
+	authorize, account := wireAuth(db, o)
+	routes := newMux(api.Config{Clock: clock.Real{}, Closing: ctx, Fallback: httpx.UI(o.UI, o.AppJS), Authorize: authorize},
+		account, map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))})
 	return wrap(o, routes, publicURL), nil
 }
 
