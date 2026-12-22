@@ -3,7 +3,7 @@ package config
 import "github.com/18cygnus/hostwatch/internal/store/sqlitex"
 
 func MarkKeyMissing(tx *sqlitex.Tx) error {
-	_, err := tx.Exec("UPDATE secret_meta SET key_state = 'missing' WHERE master_key_id IS NOT NULL")
+	_, err := tx.Exec("UPDATE secret_meta SET key_state = 'missing'")
 	return err
 }
 

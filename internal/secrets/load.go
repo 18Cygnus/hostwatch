@@ -156,7 +156,7 @@ func CheckOutside(folder, configDir string, lookup func(string) (string, bool)) 
 			if err != nil {
 				return err
 			}
-			if within(absolute, dir) {
+			if rel, err := filepath.Rel(dir, absolute); err == nil && filepath.IsLocal(rel) {
 				return fmt.Errorf("the master key %s is inside %s, which is copied with the data: move the key", path, folder)
 			}
 		}
@@ -172,18 +172,4 @@ func resolve(path string) string {
 		return filepath.Join(resolve(parent), filepath.Base(path))
 	}
 	return path
-}
-
-func within(path, dir string) bool {
-	if path == dir || sameFile(path, dir) {
-		return true
-	}
-	parent := filepath.Dir(path)
-	return parent != path && within(parent, dir)
-}
-
-func sameFile(a, b string) bool {
-	x, errX := os.Stat(a)
-	y, errY := os.Stat(b)
-	return errX == nil && errY == nil && os.SameFile(x, y)
 }
