@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -72,34 +71,36 @@ func (f invalid) err() error {
 	return f
 }
 
+var problems = map[error]httpx.Problem{
+	errBody:                    {Status: http.StatusBadRequest, Code: "bad_request"},
+	auth.ErrInvalidCredentials: {Status: http.StatusUnauthorized, Code: "invalid_credentials"},
+	auth.ErrUnauthenticated:    {Status: http.StatusUnauthorized, Code: "unauthenticated"},
+	auth.ErrScopeExceedsRole:   {Status: http.StatusForbidden, Code: "scope_exceeds_role"},
+	auth.ErrNotFound:           {Status: http.StatusNotFound, Code: "not_found"},
+	auth.ErrLocked:             {Status: http.StatusTooManyRequests, Code: "rate_limited"},
+	auth.ErrBusy:               {Status: http.StatusServiceUnavailable, Code: "unavailable"},
+}
+
 func (a account) fail(w http.ResponseWriter, r *http.Request, err error) {
-	var fields invalid
-	p := httpx.Problem{Status: http.StatusInternalServerError, Code: "internal"}
-	switch {
-	case errors.As(err, &fields):
-		p = httpx.Problem{Status: http.StatusUnprocessableEntity, Code: "validation_failed", Errors: fields}
-	case errors.Is(err, errBody):
-		p = httpx.Problem{Status: http.StatusBadRequest, Code: "bad_request"}
-	case errors.Is(err, auth.ErrPasswordLength):
-		p = httpx.Problem{Status: http.StatusUnprocessableEntity, Code: "validation_failed",
-			Errors: []httpx.FieldError{{Field: "new_password", Code: "out_of_range", Message: "Must be 12 to 128 characters."}}}
-	case errors.Is(err, auth.ErrInvalidCredentials):
-		p = httpx.Problem{Status: http.StatusUnauthorized, Code: "invalid_credentials"}
-	case errors.Is(err, auth.ErrUnauthenticated):
-		p = httpx.Problem{Status: http.StatusUnauthorized, Code: "unauthenticated"}
-	case errors.Is(err, auth.ErrScopeExceedsRole):
-		p = httpx.Problem{Status: http.StatusForbidden, Code: "scope_exceeds_role"}
-	case errors.Is(err, auth.ErrNotFound):
-		p = httpx.Problem{Status: http.StatusNotFound, Code: "not_found"}
-	case errors.Is(err, auth.ErrLocked):
-		p = httpx.Problem{Status: http.StatusTooManyRequests, Code: "rate_limited"}
-	case errors.Is(err, auth.ErrBusy):
-		w.Header().Set("Retry-After", "1")
-		p = httpx.Problem{Status: http.StatusServiceUnavailable, Code: "unavailable"}
-	default:
-		logFailure(a.log, r, "request failed", err)
+	if errors.Is(err, auth.ErrPasswordLength) {
+		err = invalid{{Field: "new_password", Code: "out_of_range", Message: "Must be 12 to 128 characters."}}
 	}
-	httpx.WriteProblem(w, r, p)
+	if errors.Is(err, auth.ErrBusy) {
+		w.Header().Set("Retry-After", "1")
+	}
+	var fields invalid
+	if errors.As(err, &fields) {
+		httpx.WriteProblem(w, r, httpx.Problem{Status: http.StatusUnprocessableEntity, Code: "validation_failed", Errors: fields})
+		return
+	}
+	for known, problem := range problems {
+		if errors.Is(err, known) {
+			httpx.WriteProblem(w, r, problem)
+			return
+		}
+	}
+	logFailure(a.log, r, "request failed", err)
+	httpx.WriteProblem(w, r, httpx.Problem{Status: http.StatusInternalServerError, Code: "internal"})
 }
 
 func decode(r *http.Request, into any) error {
@@ -209,7 +210,7 @@ func (a account) login(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var bad invalid
-	bad.length("email", strings.TrimSpace(in.Email), 254)
+	bad.length("email", in.Email, 254)
 	bad.length("password", in.Password, 128)
 	if err := bad.err(); err != nil {
 		return err

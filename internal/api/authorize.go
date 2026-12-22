@@ -1,11 +1,11 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/subtle"
 	"errors"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -160,24 +160,18 @@ func originAllowed(r *http.Request, publicURL string) bool {
 	if err != nil || !peer.Addr().Unmap().IsLoopback() || httpx.Proxied(r.Context()) {
 		return false
 	}
-	u, err := url.Parse(got)
-	return err == nil && u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1")
+	return got.scheme == "http" && (got.host == "localhost" || got.host == "127.0.0.1" || got.host == "::1")
 }
 
-func originOf(raw string) (string, bool) {
+type origin struct{ scheme, host, port string }
+
+func originOf(raw string) (origin, bool) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https" {
-		return "", false
+		return origin{}, false
 	}
-	port := u.Port()
-	switch {
-	case port != "":
-	case u.Scheme == "http":
-		port = "80"
-	default:
-		port = "443"
-	}
-	return u.Scheme + "://" + net.JoinHostPort(strings.ToLower(u.Hostname()), port), true
+	port := cmp.Or(u.Port(), map[string]string{"http": "80", "https": "443"}[u.Scheme])
+	return origin{u.Scheme, strings.ToLower(u.Hostname()), port}, true
 }
 
 func cookieName(publicURL string) string {
