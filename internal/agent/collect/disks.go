@@ -1,0 +1,181 @@
+package collect
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"maps"
+	"math"
+	"slices"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/proto"
+)
+
+const (
+	statfsTimeout = 2 * time.Second
+	maxMountRunes = 255
+)
+
+var (
+	errHung = errors.New("statfs did not return in time")
+
+	realFilesystems = []string{
+		"ext2", "ext3", "ext4", "xfs", "btrfs", "zfs", "f2fs", "vfat", "exfat", "ntfs", "ntfs3", "fuseblk",
+		"jfs", "reiserfs", "nilfs2", "bcachefs", "nfs", "nfs4", "cifs", "smb3", "ceph", "virtiofs", "9p",
+	}
+
+	mountEscapes = strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`)
+)
+
+type mount struct{ name, path, root, device, fstype string }
+
+type statResult struct {
+	stat syscall.Statfs_t
+	err  error
+}
+
+func (c *Collector) mounts() []mount {
+	lines, err := c.lines("self/mountinfo")
+	visible := map[string]mount{}
+	parsed := 0
+	for _, line := range lines {
+		left, right, ok := strings.Cut(line, " - ")
+		f := strings.Split(left, " ")
+		if !ok || len(f) < 5 {
+			continue
+		}
+		parsed++
+		path := mountEscapes.Replace(f[4])
+		name, ok := c.hostName(path)
+		if ok {
+			fstype, _, _ := strings.Cut(right, " ")
+			visible[name] = mount{name: name, path: path, root: f[3], device: f[2], fstype: fstype}
+		}
+	}
+	if parsed == 0 {
+		c.warn("self/mountinfo", cmp.Or(err, errUnparsed))
+	}
+	byDevice := map[string]mount{}
+	for _, m := range visible {
+		old, seen := byDevice[m.device]
+		if slices.Contains(realFilesystems, m.fstype) && (!seen || preferred(m, old) < 0) {
+			byDevice[m.device] = m
+		}
+	}
+	return slices.SortedFunc(maps.Values(byDevice), func(a, b mount) int { return strings.Compare(a.name, b.name) })
+}
+
+func (c *Collector) hostName(path string) (string, bool) {
+	if c.RootFS == "/" {
+		return path, true
+	}
+	rest, ok := strings.CutPrefix(path, c.RootFS)
+	if !ok || (rest != "" && rest[0] != '/') {
+		return "", false
+	}
+	return cmp.Or(rest, "/"), true
+}
+
+func preferred(a, b mount) int {
+	subdirectory := func(m mount) int {
+		if m.root == "/" {
+			return 0
+		}
+		return 1
+	}
+	return cmp.Or(subdirectory(a)-subdirectory(b), len(a.name)-len(b.name), strings.Compare(a.name, b.name))
+}
+
+func (c *Collector) disks(ctx context.Context) []proto.Disk {
+	ctx, cancel := context.WithTimeout(ctx, statfsTimeout)
+	defer cancel()
+	mounts := c.mounts()
+	started := map[string]chan statResult{}
+	for _, m := range mounts {
+		if old, ok := c.pending[m.path]; ok && len(old) == 0 {
+			c.warn("mount "+m.name, errHung)
+			continue
+		}
+		result := make(chan statResult, 1)
+		c.pending[m.path], started[m.path] = result, result
+		go func(statfs func(string, *syscall.Statfs_t) error, path string) {
+			var r statResult
+			r.err = statfs(path, &r.stat)
+			result <- r
+		}(c.statfs, m.path)
+	}
+	var disks []proto.Disk
+	for _, m := range mounts {
+		result, ok := started[m.path]
+		if !ok {
+			continue
+		}
+		r, ok := await(ctx, result)
+		if !ok {
+			c.warn("mount "+m.name, errHung)
+			continue
+		}
+		delete(c.pending, m.path)
+		if r.err != nil {
+			c.warn("mount "+m.name, r.err)
+		} else if d, ok := disk(m.name, &r.stat); ok {
+			disks = append(disks, d)
+		}
+	}
+	return limit(disks)
+}
+
+func await(ctx context.Context, result <-chan statResult) (statResult, bool) {
+	select {
+	case r := <-result:
+		return r, true
+	case <-ctx.Done():
+	}
+	select {
+	case r := <-result:
+		return r, true
+	default:
+		return statResult{}, false
+	}
+}
+
+func disk(name string, st *syscall.Statfs_t) (proto.Disk, bool) {
+	unit := int64(st.Frsize)
+	if unit <= 0 {
+		unit = int64(st.Bsize)
+	}
+	if unit <= 0 || st.Blocks == 0 || st.Blocks > uint64(math.MaxInt64/unit) || st.Bfree > st.Blocks {
+		return proto.Disk{}, false
+	}
+	used := int64(st.Blocks-st.Bfree) * unit
+	free := int64(min(st.Bavail, st.Blocks)) * unit
+	runes := []rune(strings.ToValidUTF8(name, "\uFFFD"))
+	return proto.Disk{
+		Mount:      string(runes[:min(len(runes), maxMountRunes)]),
+		TotalBytes: int64(st.Blocks) * unit,
+		UsedBytes:  &used,
+		FreeBytes:  &free,
+	}, true
+}
+
+func limit(disks []proto.Disk) []proto.Disk {
+	byName := func(a, b proto.Disk) int { return strings.Compare(a.Mount, b.Mount) }
+	slices.SortStableFunc(disks, byName)
+	disks = slices.CompactFunc(disks, func(a, b proto.Disk) bool { return a.Mount == b.Mount })
+	if len(disks) <= proto.MaxDisks {
+		return disks
+	}
+	rank := func(d proto.Disk) float64 {
+		if d.Mount == "/" {
+			return 2
+		}
+		return float64(*d.UsedBytes) / float64(d.TotalBytes)
+	}
+	slices.SortStableFunc(disks, func(a, b proto.Disk) int { return cmp.Compare(rank(b), rank(a)) })
+	disks = disks[:proto.MaxDisks]
+	slices.SortFunc(disks, byName)
+	return disks
+}
