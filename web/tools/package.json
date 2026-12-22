@@ -1,0 +1,11 @@
+{
+  "name": "hostwatch-ui-tools",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}
