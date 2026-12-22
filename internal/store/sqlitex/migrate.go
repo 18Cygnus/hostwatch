@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -128,14 +129,10 @@ func apply(ctx context.Context, db *sql.DB, number int, m migration) error {
 	}
 	defer conn.Close()
 	if m.foreignKeysOff {
-		var enforced int
-		if err := conn.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&enforced); err != nil {
-			return err
-		}
+		defer conn.Raw(func(any) error { return driver.ErrBadConn })
 		if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
 			return err
 		}
-		defer conn.ExecContext(context.WithoutCancel(ctx), fmt.Sprintf("PRAGMA foreign_keys = %d", enforced))
 	}
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
