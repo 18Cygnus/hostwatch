@@ -21,7 +21,7 @@ import (
 const (
 	decodeSlots = 2
 	largeSlots  = 16
-	largeBody   = 64 << 10
+	largeBody   = 16 << 10
 )
 
 type API struct {

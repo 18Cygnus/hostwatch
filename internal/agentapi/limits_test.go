@@ -365,27 +365,28 @@ func (a *agent) padded(size int) []byte {
 	return encode(body)
 }
 
-func TestAC_SEC_11_OnlySixteenLargeBodiesAreHeldAtOnce(t *testing.T) {
+func TestAC_SEC_11_UnfinishedBodiesAbove16KiBHoldAtMostSixteenSlots(t *testing.T) {
 	h := newHub(t)
-	var holders []*agent
-	for i := range 16 {
-		holders = append(holders, h.enroll(fmt.Sprintf("app%d", i)))
+	var agents []*agent
+	for i := range 40 {
+		agents = append(agents, h.enroll(fmt.Sprintf("app%d", i)))
 	}
 	probe, small := h.enroll("probe"), h.enroll("small")
 	var finish []func() int
-	for _, a := range holders {
-		body := a.padded(70 << 10)
+	for _, a := range agents {
+		body := a.padded(20 << 10)
 		done := a.stall(body, len(body)-1)
 		defer done()
 		finish = append(finish, done)
 	}
+	time.Sleep(time.Second)
 	var res reply
 	for start := time.Now(); res.status != 503; {
 		if time.Since(start) > time.Minute {
-			t.Fatalf("a seventeenth large body was never turned away: %d %s", res.status, res.raw)
+			t.Fatalf("a body above 16 KiB was never turned away: %d %s", res.status, res.raw)
 		}
 		h.clock.Advance(2 * time.Second)
-		res = probe.send(probe.padded(70 << 10))
+		res = probe.send(probe.padded(20 << 10))
 	}
 	if res.code() != "unavailable" || res.header.Get("Retry-After") != "5" {
 		t.Fatalf("%v %s", res.header, res.raw)
@@ -393,13 +394,15 @@ func TestAC_SEC_11_OnlySixteenLargeBodiesAreHeldAtOnce(t *testing.T) {
 	if res := small.push(0, sample(h.clock.Now())); res.status != 200 {
 		t.Fatalf("a small push: %d %s", res.status, res.raw)
 	}
+	statuses := map[int]int{}
 	for _, done := range finish {
-		if status := done(); status != 200 {
-			t.Fatalf("a held body: %d", status)
-		}
+		statuses[done()]++
+	}
+	if statuses[200] != 16 || statuses[503] != 24 {
+		t.Fatalf("statuses: %v", statuses)
 	}
 	h.clock.Advance(2 * time.Second)
-	if res := probe.send(probe.padded(70 << 10)); res.status != 200 {
+	if res := probe.send(probe.padded(20 << 10)); res.status != 200 {
 		t.Fatalf("after the release: %d %s", res.status, res.raw)
 	}
 }
