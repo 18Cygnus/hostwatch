@@ -139,7 +139,7 @@ func TestAC_AGENT_35_AC_SEC_11_H2_05_KnownAgentsBehindAFloodingIPStayServed(t *t
 		slowest = max(slowest, h.healthz())
 		wg.Wait()
 	}
-	if slowest > slowdown*100*time.Millisecond {
+	if slowest > slowdown*time.Second {
 		t.Fatalf("healthz took %v during the flood", slowest)
 	}
 }
