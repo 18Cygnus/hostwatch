@@ -5018,7 +5018,7 @@ paths:
       description: |-
         Exchanges an enrollment token for a per-host agent_secret. The token only creates hosts. The name gets a suffix (-2, -3) on a clash. 409 `max_hosts_reached` when hub_settings.max_hosts is hit. Limits: 10 per minute per IP. Details in 04-agent-protocol.md.
 
-        Specific error codes: `invalid_credentials`, `enrollment_token_expired`, `enrollment_token_revoked`, `group_not_found`, `max_hosts_reached`, `unsupported_protocol`.
+        Specific error codes: `invalid_credentials`, `enrollment_token_expired`, `enrollment_token_revoked`, `group_not_found`, `max_hosts_reached`, `payload_too_large`, `unsupported_protocol`.
       requestBody:
         required: true
         content:
@@ -5040,6 +5040,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '409':
           $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '426':
@@ -5063,6 +5065,7 @@ paths:
       - enrollment_token_revoked
       - group_not_found
       - max_hosts_reached
+      - payload_too_large
       - unsupported_protocol
   /agent/v1/push:
     post:
@@ -10263,6 +10266,7 @@ components:
       properties:
         hostname:
           type: string
+          minLength: 1
           maxLength: 253
         os_name:
           type:
@@ -10310,6 +10314,7 @@ components:
       properties:
         mount:
           type: string
+          minLength: 1
           maxLength: 255
         total_bytes:
           type: integer
@@ -10392,11 +10397,13 @@ components:
           - 'null'
           description: Bytes per second, non-loopback interfaces.
           minimum: 0
+          maximum: 1000000000000
         net_tx_bps:
           type:
           - number
           - 'null'
           minimum: 0
+          maximum: 1000000000000
         uptime_seconds:
           type:
           - integer
@@ -10425,6 +10432,8 @@ components:
           const: 1
         agent_version:
           type: string
+          minLength: 1
+          maxLength: 64
           description: Semver, for example 0.1.0.
         sent_at:
           type: string
@@ -10555,6 +10564,8 @@ components:
           const: 1
         agent_version:
           type: string
+          minLength: 1
+          maxLength: 64
         name:
           type:
           - string
