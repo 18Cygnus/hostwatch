@@ -72,7 +72,13 @@ func open(ctx context.Context, o Options, fsys fs.FS) (_ *DB, err error) {
 		return nil, err
 	}
 	hostwatchPath, metricsPath := filepath.Join(dir, "hostwatch.db"), filepath.Join(dir, "metrics.db")
-	if db.Hostwatch.Writer, err = openWriter(ctx, hostwatchPath, hostwatch, o.PreUpgrade); err != nil {
+	preUpgrade := o.PreUpgrade
+	if preUpgrade == nil {
+		preUpgrade = func(context.Context, File) error {
+			return errors.New("no backup hook for the pending upgrade; start the hub first")
+		}
+	}
+	if db.Hostwatch.Writer, err = openWriter(ctx, hostwatchPath, hostwatch, preUpgrade); err != nil {
 		return nil, fmt.Errorf("hostwatch.db: %w", err)
 	}
 	db.Metrics.Writer, err = openWriter(ctx, metricsPath, metrics, nil)

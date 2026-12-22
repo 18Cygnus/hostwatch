@@ -289,6 +289,27 @@ func TestFR_BACKUP_07_PreUpgradeHook(t *testing.T) {
 		}
 	})
 
+	t.Run("without a hook a configured hub is not upgraded", func(t *testing.T) {
+		dir := seedDir(t, true)
+		before := state(t, dir, "hostwatch") + state(t, dir, "metrics")
+		_, err := openFS(t, Options{Dir: dir}, withMigrations(t, next))
+		if err == nil || !strings.Contains(err.Error(), "start the hub") {
+			t.Fatalf("error %v, want it to say to start the hub", err)
+		}
+		if after := state(t, dir, "hostwatch") + state(t, dir, "metrics"); after != before {
+			t.Fatalf("databases changed:\n%s", after)
+		}
+	})
+
+	t.Run("without a hook new and unconfigured hubs are upgraded", func(t *testing.T) {
+		for _, dir := range []string{t.TempDir(), seedDir(t, false)} {
+			db := mustOpenFS(t, Options{Dir: dir}, withMigrations(t, next))
+			if count(t, db.Hostwatch, "added") != 0 {
+				t.Fatal("migration did not run")
+			}
+		}
+	})
+
 	t.Run("failure stops everything", func(t *testing.T) {
 		dir := seedDir(t, true)
 		before := state(t, dir, "hostwatch") + state(t, dir, "metrics")

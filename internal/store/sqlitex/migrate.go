@@ -97,7 +97,7 @@ func migrate(ctx context.Context, db *sql.DB, all []migration, preUpgrade func()
 		}
 		if configured {
 			if err := preUpgrade(); err != nil {
-				return fmt.Errorf("pre-upgrade hook failed, no migration applied: %w", err)
+				return fmt.Errorf("pre-upgrade backup, no migration applied: %w", err)
 			}
 		}
 	}
