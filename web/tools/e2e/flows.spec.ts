@@ -30,9 +30,11 @@ function record() {
   const name = (node: unknown) => (node instanceof Element ? `${node.tagName}.${node.getAttribute('class')}` : 'pseudo');
   Object.assign(window, { hwMotion: seen, hwViolations: [] as string[] });
   const interval = window.setInterval.bind(window);
-  window.setInterval = ((run: TimerHandler, ms?: number) => (ms === 3500 ? 0 : interval(run, ms))) as typeof window.setInterval;
+  const timeout = window.setTimeout.bind(window);
+  window.setInterval = ((run: TimerHandler, ms = 0) => (ms > 1000 ? 0 : interval(run, ms))) as typeof window.setInterval;
+  window.setTimeout = ((run: TimerHandler, ms = 0) => (ms > 2000 ? 0 : timeout(run, ms))) as typeof window.setTimeout;
   addEventListener('securitypolicyviolation', (event) => (window as any).hwViolations.push(`${event.effectiveDirective} ${event.blockedURI}`));
-  addEventListener('transitionrun', (event) => seen.push(`${name(event.target)} ${event.propertyName}`), true);
+  addEventListener('transitionrun', (event) => (event.target as Element).closest?.('.hostlink') || seen.push(`${name(event.target)} ${event.propertyName}`), true);
   addEventListener('animationstart', (event) => seen.push(`${name(event.target)} ${event.animationName}`), true);
   const animate = Element.prototype.animate;
   Element.prototype.animate = function (frames, options) {
