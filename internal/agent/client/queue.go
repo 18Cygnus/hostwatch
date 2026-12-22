@@ -51,9 +51,9 @@ type Queue struct {
 	Dropped  int
 	Due      time.Duration
 
-	ring                   []proto.Sample
-	flight, evicted, limit int
-	blocked                bool
+	ring        []proto.Sample
+	sent, limit int
+	blocked     bool
 }
 
 func NewQueue(now, interval time.Duration) *Queue {
@@ -66,12 +66,7 @@ func (q *Queue) Add(s proto.Sample) {
 	q.ring = append(q.ring, s)
 	if len(q.ring) > Capacity {
 		q.ring = slices.Delete(q.ring, 0, 1)
-		if q.flight > 0 {
-			q.flight--
-			q.evicted++
-		} else {
-			q.Dropped++
-		}
+		q.Dropped++
 	}
 	if !q.blocked {
 		q.Due = 0
@@ -79,11 +74,11 @@ func (q *Queue) Add(s proto.Sample) {
 }
 
 func (q *Queue) Send() ([]proto.Sample, proto.Stats) {
-	q.flight, q.evicted = len(q.ring), 0
+	q.sent = len(q.ring)
 	if q.limit > 0 {
-		q.flight = min(q.flight, q.limit)
+		q.sent = min(q.sent, q.limit)
 	}
-	return slices.Clone(q.ring[:q.flight]), proto.Stats{
+	return slices.Clone(q.ring[:q.sent]), proto.Stats{
 		BufferedSamples:     max(len(q.ring)-1, 0),
 		DroppedSamples:      q.Dropped,
 		ConsecutiveFailures: q.Failures,
@@ -91,27 +86,26 @@ func (q *Queue) Send() ([]proto.Sample, proto.Stats) {
 }
 
 func (q *Queue) Done(now, interval time.Duration, o Outcome, rnd float64) (discarded int) {
-	sent, evicted := q.flight, q.evicted
-	q.flight, q.evicted, q.blocked = 0, 0, false
+	sent := q.sent
+	q.blocked = false
 	heartbeat := now + 2*interval
 	switch o.Kind {
 	case Acked:
 		q.ring = slices.Delete(q.ring, 0, sent)
-		q.Phase, q.Failures, q.Due = Online, 0, heartbeat
+		q.Phase, q.Failures, q.Due, q.limit = Online, 0, heartbeat, 0
 		if len(q.ring) > 0 {
 			q.Due = now
 		}
 	case Rejected:
 		q.ring = slices.Delete(q.ring, 0, sent)
-		discarded = sent + evicted
+		discarded = sent
 		q.Phase, q.Due = Retrying, heartbeat
 		q.Failures++
 	case TooLarge:
-		q.Dropped += evicted
 		q.Phase, q.Due = Retrying, heartbeat
 		q.Failures++
-		if size := sent + evicted; size > 1 {
-			q.limit, q.Due = size/2, now
+		if sent > 1 {
+			q.limit, q.Due = sent/2, now
 		} else {
 			q.ring = slices.Delete(q.ring, 0, sent)
 			discarded = sent
@@ -120,7 +114,6 @@ func (q *Queue) Done(now, interval time.Duration, o Outcome, rnd float64) (disca
 			}
 		}
 	default:
-		q.Dropped += evicted
 		q.Failures++
 		limit := maxAuthBackoff
 		switch o.Kind {

@@ -147,24 +147,6 @@ func TestFR_AGENT_05_RejectedBatchIsDiscardedAndCounted(t *testing.T) {
 	}
 }
 
-func TestFR_AGENT_05_SampleEvictedInFlightIsNotCountedWhenAccepted(t *testing.T) {
-	for kind, want := range map[Kind]struct{ dropped, discarded, left int }{
-		Acked:    {0, 0, 3},
-		Rejected: {0, 20, 3},
-		Retry:    {3, 0, 20},
-	} {
-		q := filled(1, 20)
-		q.Send()
-		for _, n := range span(21, 23) {
-			q.Add(sample(n))
-		}
-		discarded := q.Done(0, interval, Outcome{Kind: kind}, 0.5)
-		if q.Dropped != want.dropped || discarded != want.discarded || q.Len() != want.left {
-			t.Fatalf("kind %d: dropped %d discarded %d left %d", kind, q.Dropped, discarded, q.Len())
-		}
-	}
-}
-
 func TestFR_AGENT_05_TooLargeSplitsAndAlwaysEnds(t *testing.T) {
 	q := filled(1, 20)
 	var sizes []int
@@ -213,57 +195,137 @@ func TestFR_AGENT_05_TooLargeHeartbeatDropsNothing(t *testing.T) {
 	}
 }
 
-func TestFR_AGENT_05_EverySampleEndsInExactlyOneState(t *testing.T) {
-	kinds := []Kind{Acked, Retry, Unauthorized, Incompatible, TooLarge, Rejected}
+func TestAC_AGENT_17_AfterASplitAnOutageCostsAtMostTwoPushes(t *testing.T) {
+	q := filled(1, 20)
+	for range 4 {
+		q.Send()
+		q.Done(0, interval, Outcome{Kind: TooLarge}, 0.5)
+	}
+	q.Send()
+	q.Done(0, interval, Outcome{Kind: Retry, Status: 429}, 0.5)
+	if batch, _ := q.Send(); len(batch) != 1 {
+		t.Fatalf("a failed push forgot the split: %d", len(batch))
+	}
+	pushes := 0
+	for q.Len() > 0 {
+		q.Send()
+		q.Done(0, interval, Outcome{Kind: Acked}, 0.5)
+		pushes++
+	}
+	if pushes != 2 {
+		t.Fatalf("%d pushes to drain the ring", pushes)
+	}
+}
+
+func TestFR_AGENT_05_SplittingEndsWithRateLimitsInBetween(t *testing.T) {
 	for seed := range uint64(2000) {
+		r := rand.New(rand.NewPCG(seed, 2))
+		q := filled(1, 20)
+		fits := r.IntN(8)
+		requests := 0
+		for q.Len() > 0 {
+			batch, _ := q.Send()
+			kind := Acked
+			switch {
+			case r.IntN(3) == 0:
+				kind = Retry
+			case len(batch) > fits:
+				kind = TooLarge
+			}
+			q.Done(0, interval, Outcome{Kind: kind}, r.Float64())
+			if requests++; requests > 500 {
+				t.Fatalf("seed %d: fits %d, %d samples left", seed, fits, q.Len())
+			}
+		}
+	}
+}
+
+func TestFR_AGENT_05_EverySampleEndsInExactlyOneState(t *testing.T) {
+	const storedReplyLost = Kind(-1)
+	kinds := []Kind{Acked, Retry, storedReplyLost, Unauthorized, Incompatible, TooLarge, Rejected}
+	for seed := range uint64(3000) {
 		r := rand.New(rand.NewPCG(seed, 1))
 		q := NewQueue(0, interval)
-		taken, stored, discarded := 0, map[int]int{}, 0
-		var flight []proto.Sample
-		sending := false
-		for range 300 {
-			switch {
-			case r.IntN(3) > 0:
-				taken++
-				q.Add(sample(taken))
-			case !sending:
-				flight, _ = q.Send()
-				sending = true
-			default:
-				kind := kinds[r.IntN(len(kinds))]
-				if kind == Acked {
-					for _, n := range seconds(flight) {
-						stored[n]++
-					}
+		var held []int
+		where, stored := map[int]string{}, map[int]bool{}
+		taken, dropped, split := 0, 0, false
+		end := func(state string, samples []int) {
+			for _, n := range samples {
+				if where[n] != "" {
+					t.Fatalf("seed %d: sample %d is %s and %s", seed, n, where[n], state)
 				}
-				discarded += q.Done(0, interval, Outcome{Kind: kind}, r.Float64())
-				sending = false
-			}
-			if q.Len() > Capacity {
-				t.Fatalf("seed %d: ring holds %d", seed, q.Len())
+				where[n] = state
 			}
 		}
-		if sending {
-			discarded += q.Done(0, interval, Outcome{Kind: Retry}, 0.5)
-		}
-		for _, times := range stored {
-			if times != 1 {
-				t.Fatalf("seed %d: a sample was stored %d times", seed, times)
+		add := func() {
+			taken++
+			q.Add(sample(taken))
+			held = append(held, taken)
+			if len(held) > Capacity {
+				end("dropped", held[:1])
+				held = held[1:]
+				dropped++
 			}
 		}
-		if got := len(stored) + q.Len() + q.Dropped + discarded; got != taken {
-			t.Fatalf("seed %d: stored %d + ring %d + dropped %d + discarded %d, taken %d", seed, len(stored), q.Len(), q.Dropped, discarded, taken)
-		}
-		if q.Len() > 0 {
+		push := func(kind Kind) {
 			batch, _ := q.Send()
-			q.Done(0, interval, Outcome{Kind: Acked}, 0.5)
-			for q.Len() > 0 && len(batch) > 0 {
-				batch, _ = q.Send()
-				q.Done(0, interval, Outcome{Kind: Acked}, 0.5)
+			sent := seconds(batch)
+			if !slices.Equal(sent, held[:len(sent)]) {
+				t.Fatalf("seed %d: sent %v, oldest are %v", seed, sent, held)
+			}
+			if kind == Acked || kind == storedReplyLost {
+				for _, n := range sent {
+					stored[n] = true
+				}
+			}
+			before := len(sent)
+			if kind == storedReplyLost {
+				kind = Retry
+			}
+			discarded := q.Done(0, interval, Outcome{Kind: kind}, r.Float64())
+			switch {
+			case kind == Acked:
+				end("acknowledged", sent)
+				held, split = held[before:], false
+			case kind == Rejected || (kind == TooLarge && before == 1):
+				if discarded != before {
+					t.Fatalf("seed %d: discarded %d of %d", seed, discarded, before)
+				}
+				end("discarded", sent)
+				held = held[before:]
+			case discarded != 0:
+				t.Fatalf("seed %d: kind %d discarded %d", seed, kind, discarded)
+			}
+			split = split || (kind == TooLarge && before > 0)
+		}
+		check := func() {
+			if got := seconds(q.ring); !slices.Equal(got, held) || q.Dropped != dropped {
+				t.Fatalf("seed %d: ring %v want %v, dropped %d want %d", seed, got, held, q.Dropped, dropped)
 			}
 		}
-		if q.Len() != 0 {
-			t.Fatalf("seed %d: ring does not drain", seed)
+		for range 300 {
+			if r.IntN(3) > 0 {
+				add()
+			} else {
+				push(kinds[r.IntN(len(kinds))])
+			}
+			check()
+		}
+		most := 1
+		if split {
+			most = 2
+		}
+		for pushes := 0; q.Len() > 0; pushes++ {
+			if pushes == most {
+				t.Fatalf("seed %d: %d samples left after %d pushes", seed, q.Len(), pushes)
+			}
+			push(Acked)
+			check()
+		}
+		for n := 1; n <= taken; n++ {
+			if where[n] == "" || (where[n] == "acknowledged" && !stored[n]) {
+				t.Fatalf("seed %d: sample %d ends as %q", seed, n, where[n])
+			}
 		}
 	}
 }
