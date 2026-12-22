@@ -128,12 +128,11 @@ func (t *throttle) attempt(now time.Time, address, email string) (Quota, func(ou
 		if i := slices.Index(s.failures, now); i >= 0 {
 			s.failures = slices.Delete(s.failures, i, i+1)
 		}
-		if o == succeeded {
-			delete(s.pairs, id)
-			return
-		}
 		p.failures--
 		p.until = previous
+		if o == succeeded || p.failures == 0 && s.pairs[id] == p {
+			delete(s.pairs, id)
+		}
 	}
 }
 
