@@ -552,3 +552,17 @@ func TestFR_AUTH_07_S1_09_SessionRevokedWhileTheBodyIsSentGetsNoToken(t *testing
 		t.Fatal(rec.Code, rec.Body)
 	}
 }
+
+func TestFR_AUTH_04_SuccessfulLoginsAreCappedPerAddress(t *testing.T) {
+	w := newWorld(t, hubURL)
+	w.addUser(t, "ada@example.test", "viewer")
+	for range 60 {
+		w.logIn(t, "ada@example.test", password)
+	}
+	rec := w.call(t, "/api/v1/auth/login", request{method: "POST", body: credentials("ada@example.test", password)})
+	if rec.Code != 429 || code(rec) != "rate_limited" || rec.Header().Get("Retry-After") != "1" || len(w.strings(t, "SELECT id FROM sessions")) != 60 {
+		t.Fatal(rec.Code, rec.Header())
+	}
+	w.clock.Advance(time.Second)
+	w.logIn(t, "ada@example.test", password)
+}
