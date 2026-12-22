@@ -165,10 +165,31 @@ func TestFR_AGENT_05_TooLargeSplitsAndAlwaysEnds(t *testing.T) {
 	if discarded != 20 || !slices.Equal(sizes[:4], []int{20, 10, 5, 2}) {
 		t.Fatalf("discarded %d sizes %v", discarded, sizes)
 	}
-	q.Add(sample(21))
-	q.Add(sample(22))
-	if batch, _ := q.Send(); len(batch) != 2 {
-		t.Fatalf("the split limit outlives the backlog: %d", len(batch))
+}
+
+func TestFR_AGENT_05_TheSplitLimitLastsUntilTheNextAcceptedPush(t *testing.T) {
+	for _, size := range []int{1, 2} {
+		q := filled(1, size)
+		for q.Len() > 0 {
+			q.Send()
+			q.Done(0, interval, Outcome{Kind: TooLarge}, 0.5)
+		}
+		q.Add(sample(8))
+		q.Add(sample(9))
+		var sizes []int
+		for q.Len() > 0 {
+			batch, _ := q.Send()
+			sizes = append(sizes, len(batch))
+			q.Done(0, interval, Outcome{Kind: Acked}, 0.5)
+		}
+		if !slices.Equal(sizes, []int{1, 1}) {
+			t.Fatalf("after 413 down to nothing from %d: %v", size, sizes)
+		}
+		q.Add(sample(10))
+		q.Add(sample(11))
+		if batch, _ := q.Send(); len(batch) != 2 {
+			t.Fatalf("the limit outlives an accepted push: %d", len(batch))
+		}
 	}
 }
 

@@ -104,14 +104,15 @@ func (q *Queue) Done(now, interval time.Duration, o Outcome, rnd float64) (disca
 	case TooLarge:
 		q.Phase, q.Due = Retrying, heartbeat
 		q.Failures++
-		if sent > 1 {
-			q.limit, q.Due = sent/2, now
-		} else {
-			q.ring = slices.Delete(q.ring, 0, sent)
-			discarded = sent
-			if len(q.ring) > 0 {
-				q.Due = now
-			}
+		if sent == 1 {
+			q.ring = slices.Delete(q.ring, 0, 1)
+			discarded = 1
+		}
+		if sent > 0 {
+			q.limit = max(1, sent/2)
+		}
+		if len(q.ring) > 0 {
+			q.Due = now
 		}
 	default:
 		q.Failures++
@@ -125,9 +126,6 @@ func (q *Queue) Done(now, interval time.Duration, o Outcome, rnd float64) (disca
 			q.Phase, limit = Retrying, maxRetryBackoff
 		}
 		q.Due, q.blocked = now+max(Backoff(q.Failures, limit, rnd), min(o.RetryAfter, maxRetryAfter)), true
-	}
-	if len(q.ring) == 0 {
-		q.limit = 0
 	}
 	return discarded
 }
