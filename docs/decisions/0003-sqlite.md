@@ -1,4 +1,4 @@
-# 0002 SQLite driver
+# 0003 SQLite driver
 
 Status: accepted.
 
