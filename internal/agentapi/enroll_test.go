@@ -77,7 +77,7 @@ func TestAC_AGENT_03_AC_SEC_12_DeadTokensCreateNoHost(t *testing.T) {
 	refused(h, h.enrollRaw(expiring, enrollBody("a")), 401, "enrollment_token_expired")
 	refused(h, h.enrollRaw(h.token(tokenOptions{revoked: true}), enrollBody("a")), 401, "enrollment_token_revoked")
 	refused(h, h.enrollRaw("hwe_TESTTESTTESTunknown", enrollBody("a")), 401, "invalid_credentials")
-	refused(h, h.enrollRaw("", enrollBody("a")), 401, "invalid_credentials")
+	refused(h, h.do("POST", "/agent/v1/enroll", "", h.freshIP(), []byte("{")), 401, "invalid_credentials")
 	h.want(h.config("SELECT count(*) FROM hosts"), "0")
 	h.want(h.config("SELECT action, outcome, json_extract(meta_json, '$.code') FROM audit_events ORDER BY json_extract(meta_json, '$.code'), rowid"),
 		"host.enroll_failed|denied|enrollment_token_expired", "host.enroll_failed|denied|enrollment_token_revoked",
@@ -147,6 +147,7 @@ func TestAC_AGENT_06_CredentialsDoNotCross(t *testing.T) {
 	h := newHub(t)
 	a := h.enroll("app")
 	token := h.token(tokenOptions{})
+	refused(h, h.do("POST", "/agent/v1/push", "", h.freshIP(), encode(a.body(0)), "Authorization", "Basic "+a.secret), 401, "invalid_credentials")
 	for _, bearer := range []string{token, "hwt_TESTTESTTESTTEST"} {
 		refused(h, h.do("POST", "/agent/v1/push", bearer, h.freshIP(), encode(a.body(0))), 401, "invalid_credentials")
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -197,4 +198,66 @@ func TestFR_METRIC_05_AHostWhoseSamplesAlwaysFailStaysOnline(t *testing.T) {
 		}
 	}
 	h.want([]string{broken.sampleCount()}, "0")
+}
+
+func TestH2_06_FR_HOST_03_APushQueuedBeforeARevokeWritesNothing(t *testing.T) {
+	h := newHub(t)
+	a := h.enroll("app")
+	release := hold(h.db.Metrics.Writer.Do)
+	defer release()
+	answer := make(chan reply, 1)
+	body := encode(a.body(0, sample(h.clock.Now())))
+	go func() { answer <- a.send(body) }()
+	time.Sleep(time.Second)
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	wg.Go(func() { h.remove(a.id) })
+	for known := true; known; _, known = h.service.Host(a.secret) {
+		time.Sleep(time.Millisecond)
+	}
+	release()
+	refused(h, <-answer, 401, "invalid_credentials")
+	wg.Wait()
+	h.want(h.orphans(), "0|0|0")
+}
+
+func TestFR_AGENT_12_TheSkewIsMeasuredBeforeASlowBodyArrives(t *testing.T) {
+	h := newHub(t)
+	a := h.enroll("app")
+	h.clock.Advance(time.Hour)
+	received := h.clock.Now().Unix()
+	body := encode(a.body(0, sample(h.clock.Now())))
+	finish := a.stall(body, 5)
+	defer finish()
+	for a.lastSeen() != fmt.Sprint(received) {
+		time.Sleep(time.Millisecond)
+	}
+	h.clock.Advance(20 * time.Second)
+	if status := finish(); status != 200 {
+		t.Fatal(status)
+	}
+	h.want(h.metrics("SELECT last_seen_at, clock_skew_ms FROM host_presence"), fmt.Sprintf("%d|0", received))
+}
+
+func TestFR_METRIC_02_APushWhoseDiskPointFailsStoresNoSample(t *testing.T) {
+	h := newHub(t)
+	a := h.enroll("app")
+	h.exec(h.db.Metrics, "CREATE TRIGGER no_disks BEFORE INSERT ON host_disks_1m BEGIN SELECT RAISE(ABORT, 'no'); END")
+	refused(h, a.push(0, sample(h.clock.Now())), 500, "internal")
+	h.want([]string{a.sampleCount()}, "0")
+}
+
+func TestFR_METRIC_02_FR_METRIC_05_LateSamplesLeaveTheNewestStateAlone(t *testing.T) {
+	h := newHub(t)
+	a := h.enroll("app")
+	h.clock.Advance(time.Hour)
+	first := h.clock.Now().Add(2 * time.Second)
+	newest := sample(h.clock.Now())
+	counts(h, a.accept(0, newest, sample(h.clock.Now().Add(-15*time.Second))), 2, 0, 0)
+	late := sample(h.clock.Now().Add(-10 * time.Second))
+	late["disks"].([]object)[0]["used_bytes"] = 999
+	counts(h, a.accept(0, late), 1, 0, 0)
+	h.want(h.metrics("SELECT first_seen_at, last_sample_ts, last_uptime_seconds FROM host_presence"),
+		fmt.Sprintf("%d|%d|%d", first.Unix(), first.Add(-2*time.Second).Unix(), newest["uptime_seconds"]))
+	h.want(h.metrics("SELECT DISTINCT used_bytes FROM host_disks_1m WHERE mount = '/'"), "250")
 }
