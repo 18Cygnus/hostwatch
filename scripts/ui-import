@@ -39,14 +39,14 @@ awk -v dir="$out/js" '
 ' "$tmp/main.js"
 
 awk '
-	$0 == "<script>" { print "<script src=\"js/" (++n == 1 ? "theme-boot" : "app") ".js\"></script>"; getline; next }
-	$0 == "<style>" { print "<link rel=\"stylesheet\" href=\"css/app.css\">"; getline; next }
+	$0 == "<script>" { print "<script src=\"/js/" (++n == 1 ? "theme-boot" : "app") ".js\"></script>"; getline; next }
+	$0 == "<style>" { print "<link rel=\"stylesheet\" href=\"/css/app.css\">"; getline; next }
 	/^<link rel="preconnect" href="https:\/\/fonts\./ { next }
 	/^<link href="https:\/\/fonts\.googleapis\.com\// {
-		print "<link rel=\"preload\" href=\"fonts/Geist.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>"
-		print "<link rel=\"preload\" href=\"fonts/JetBrainsMono.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>"
-		print "<link rel=\"stylesheet\" href=\"css/schemes.css\">"
-		print "<link rel=\"stylesheet\" href=\"css/fonts.css\">"
+		print "<link rel=\"preload\" href=\"/fonts/Geist.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>"
+		print "<link rel=\"preload\" href=\"/fonts/JetBrainsMono.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>"
+		print "<link rel=\"stylesheet\" href=\"/css/schemes.css\">"
+		print "<link rel=\"stylesheet\" href=\"/css/fonts.css\">"
 		next
 	}
 	{ print }

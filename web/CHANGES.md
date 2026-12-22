@@ -16,12 +16,12 @@ Reason: a `<style>` element created by script breaks `style-src 'self'`. The sam
 
 ## `index.html`: external files instead of inline script, style and Google Fonts
 
-Reason: no inline script or `<style>` under CSP (NFR-15), no request to a third party from the admin's browser (FR-HUB-09), everything served from `go:embed` (FR-HUB-11). The favicon link is untouched: the prototype ships `data:,` and `syncFavicon` draws the mark into it, which `img-src data:` allows. The two font preloads keep the font swap from shifting the layout (Geist alone leaves 4 to 8 px in Firefox).
+Reason: no inline script or `<style>` under CSP (NFR-15), no request to a third party from the admin's browser (FR-HUB-09), everything served from `go:embed` (FR-HUB-11). The favicon link is untouched: the prototype ships `data:,` and `syncFavicon` draws the mark into it, which `img-src data:` allows. The two font preloads keep the font swap from shifting the layout (Geist alone leaves 4 to 8 px in Firefox). Every asset URL in `index.html` is absolute, because the hub answers any path without an extension with `index.html` and the assets must still load from a nested path such as `/invite/abc`.
 
 ```diff index.html
 -<script>
 -</script>
-+<script src="js/theme-boot.js"></script>
++<script src="/js/theme-boot.js"></script>
 ```
 
 ```diff index.html
@@ -30,11 +30,11 @@ Reason: no inline script or `<style>` under CSP (NFR-15), no request to a third 
 -<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=JetBrains+Mono:wght@400..700&display=swap" rel="stylesheet">
 -<style>
 -</style>
-+<link rel="preload" href="fonts/Geist.woff2" as="font" type="font/woff2" crossorigin>
-+<link rel="preload" href="fonts/JetBrainsMono.woff2" as="font" type="font/woff2" crossorigin>
-+<link rel="stylesheet" href="css/schemes.css">
-+<link rel="stylesheet" href="css/fonts.css">
-+<link rel="stylesheet" href="css/app.css">
++<link rel="preload" href="/fonts/Geist.woff2" as="font" type="font/woff2" crossorigin>
++<link rel="preload" href="/fonts/JetBrainsMono.woff2" as="font" type="font/woff2" crossorigin>
++<link rel="stylesheet" href="/css/schemes.css">
++<link rel="stylesheet" href="/css/fonts.css">
++<link rel="stylesheet" href="/css/app.css">
 ```
 
 ## `index.html`: main script loaded as `js/app.js`
@@ -44,7 +44,7 @@ Reason: CSP forbids an inline script (NFR-15). The source stays split at its ban
 ```diff index.html
 -<script>
 -</script>
-+<script src="js/app.js"></script>
++<script src="/js/app.js"></script>
 ```
 
 ## New files
