@@ -73,12 +73,8 @@ func keyMayBeSent(r *http.Request) bool {
 	if httpx.Scheme(r.Context()) == "https" {
 		return true
 	}
-	for _, name := range []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-Ip"} {
-		if _, forwarded := r.Header[name]; forwarded {
-			return false
-		}
-	}
-	return loopbackPeer(r)
+	host, ok := originOf("http://" + r.Host)
+	return ok && host.loopback() && loopbackPeer(r)
 }
 
 func (h setup) recoveryKey(w http.ResponseWriter, r *http.Request) error {

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
@@ -286,37 +287,38 @@ func TestFR_SETUP_03_4_InvalidAdminFieldsCreateNoUser(t *testing.T) {
 func TestFR_SETUP_03_6_7_AC_SEC_18_S2_05_RecoveryKeyOnlyOverProvenHTTPSOrLoopback(t *testing.T) {
 	w := newSetupWorld(t, "", "10.0.0.0/8", "127.0.0.2/32")
 	for i, c := range []struct {
-		name, peer string
-		header     map[string]string
-		tls, shown bool
+		name, peer, host, proto string
+		tls, shown              bool
 	}{
 		{name: "public plain HTTP", peer: "203.0.113.9:1"},
 		{name: "LAN plain HTTP", peer: "192.168.1.5:1"},
-		{name: "forged X-Forwarded-Proto", peer: "203.0.113.10:1", header: map[string]string{"X-Forwarded-Proto": "https"}},
-		{name: "trusted proxy over HTTPS", peer: "10.0.0.1:1", header: map[string]string{"X-Forwarded-Proto": "https"}, shown: true},
-		{name: "trusted proxy over HTTP", peer: "10.0.0.2:1", header: map[string]string{"X-Forwarded-Proto": "http"}},
+		{name: "LAN peer that claims a loopback host", peer: "192.168.1.6:1", host: "localhost:8080"},
+		{name: "forged X-Forwarded-Proto", peer: "203.0.113.10:1", proto: "https"},
+		{name: "trusted proxy over HTTPS", peer: "10.0.0.1:1", proto: "https", shown: true},
+		{name: "trusted proxy over HTTP", peer: "10.0.0.2:1", proto: "http"},
 		{name: "trusted proxy that says nothing", peer: "10.0.0.3:1"},
 		{name: "direct TLS", peer: "203.0.113.11:1", tls: true, shown: true},
-		{name: "IPv4 loopback", peer: "127.0.0.1:1", shown: true},
-		{name: "IPv6 loopback", peer: "[::1]:1", shown: true},
-		{name: "unlisted proxy on loopback", peer: "127.0.0.3:1", header: map[string]string{"X-Forwarded-For": "203.0.113.9"}},
-		{name: "unlisted proxy on loopback with Forwarded", peer: "127.0.0.4:1", header: map[string]string{"Forwarded": "for=203.0.113.9"}},
-		{name: "unlisted proxy on loopback with X-Real-IP", peer: "127.0.0.5:1", header: map[string]string{"X-Real-Ip": "203.0.113.9"}},
-		{name: "listed proxy on loopback", peer: "127.0.0.2:1"},
+		{name: "IPv4 loopback", peer: "127.0.0.1:1", host: "127.0.0.1:8080", shown: true},
+		{name: "SSH tunnel by name", peer: "127.0.0.1:2", host: "LocalHost:8080", shown: true},
+		{name: "IPv6 loopback", peer: "[::1]:1", host: "[::1]:8080", shown: true},
+		{name: "relay on loopback that keeps a LAN host", peer: "127.0.0.3:1", host: "203.0.113.5:8080"},
+		{name: "relay on loopback that keeps a name", peer: "127.0.0.4:1", host: "hub.example.net"},
+		{name: "name that starts like loopback", peer: "127.0.0.5:1", host: "127.0.0.1.evil.example"},
+		{name: "listed proxy on loopback", peer: "127.0.0.2:1", host: "localhost:8080"},
 	} {
 		req := httptest.NewRequest("POST", recoveryPath, strings.NewReader(codeBody(w.code)))
-		req.RemoteAddr, req.Host = c.peer, "hub.example.test"
+		req.RemoteAddr, req.Host = c.peer, cmp.Or(c.host, "hub.example.test")
 		req.Header.Set("Content-Type", "application/json")
-		origin := hubURL
+		scheme := "http"
 		if c.tls {
 			req.TLS = &tls.ConnectionState{}
 		}
-		if c.tls || c.header["X-Forwarded-Proto"] == "https" && strings.HasPrefix(c.peer, "10.") {
-			origin = "https://hub.example.test"
+		if c.tls || c.proto == "https" && strings.HasPrefix(c.peer, "10.") {
+			scheme = "https"
 		}
-		req.Header.Set("Origin", origin)
-		for k, v := range c.header {
-			req.Header.Set(k, v)
+		req.Header.Set("Origin", scheme+"://"+req.Host)
+		if c.proto != "" {
+			req.Header.Set("X-Forwarded-Proto", c.proto)
 		}
 		rec := httptest.NewRecorder()
 		w.clock.Advance(time.Minute)

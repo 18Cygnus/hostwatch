@@ -159,7 +159,7 @@ func originAllowed(r *http.Request, publicURL string) bool {
 	if !loopbackPeer(r) {
 		return false
 	}
-	return got.scheme == "http" && (got.host == "localhost" || got.host == "127.0.0.1" || got.host == "::1")
+	return got.scheme == "http" && got.loopback()
 }
 
 func loopbackPeer(r *http.Request) bool {
@@ -168,6 +168,10 @@ func loopbackPeer(r *http.Request) bool {
 }
 
 type origin struct{ scheme, host, port string }
+
+func (o origin) loopback() bool {
+	return o.host == "localhost" || o.host == "127.0.0.1" || o.host == "::1"
+}
 
 func originOf(raw string) (origin, bool) {
 	u, err := url.Parse(raw)
