@@ -13,10 +13,13 @@ import (
 	"github.com/18cygnus/hostwatch/internal/version"
 )
 
-const MaxBodyBytes = 256 << 10
+const (
+	MaxBodyBytes = 256 << 10
+	MaxGzipBytes = 64 << 10
+)
 
 var (
-	ErrTooLarge  = errors.New("body larger than 256 KiB")
+	ErrTooLarge  = errors.New("body too large")
 	ErrMalformed = errors.New("malformed body")
 )
 
@@ -41,12 +44,13 @@ func Decode(body io.Reader, contentEncoding string, v any) error {
 }
 
 func read(body io.Reader, contentEncoding string) ([]byte, error) {
-	raw := &io.LimitedReader{R: body, N: 2*MaxBodyBytes + 1}
+	raw := &io.LimitedReader{R: body, N: MaxBodyBytes + 1}
 	var plain io.Reader = raw
 	var err error
 	switch strings.ToLower(contentEncoding) {
 	case "", "identity":
 	case "gzip":
+		raw.N = MaxGzipBytes + 1
 		plain, err = gzip.NewReader(raw)
 	default:
 		err = fmt.Errorf("content encoding %q", contentEncoding)

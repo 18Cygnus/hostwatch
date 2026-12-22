@@ -7,11 +7,13 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"hash/crc32"
+	"math/rand/v2"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
 	"testing/iotest"
+	"time"
 )
 
 func pushJSON(t testing.TB) []byte {
@@ -487,7 +489,7 @@ func TestFR_AGENT_09_BrokenResponseIsNotAProtocolError(t *testing.T) {
 
 func TestFR_METRIC_01_CompressedLimit(t *testing.T) {
 	first, empty := gz(t, pushJSON(t)), gz(t, nil)
-	fill := 2*MaxBodyBytes - len(first)
+	fill := MaxGzipBytes - len(first)
 	body := append(first, bytes.Repeat(empty, fill/len(empty)-2)...)
 	stream := func(size int) []byte {
 		var last bytes.Buffer
@@ -498,7 +500,7 @@ func TestFR_METRIC_01_CompressedLimit(t *testing.T) {
 		}
 		return append(slices.Clone(body), last.Bytes()...)
 	}
-	for size, want := range map[int]error{2 * MaxBodyBytes: nil, 2*MaxBodyBytes + 1: ErrTooLarge} {
+	for size, want := range map[int]error{MaxGzipBytes: nil, MaxGzipBytes + 1: ErrTooLarge} {
 		data := stream(size)
 		if len(data) != size {
 			t.Fatalf("built %d bytes, want %d", len(data), size)
@@ -506,5 +508,53 @@ func TestFR_METRIC_01_CompressedLimit(t *testing.T) {
 		if _, err := decodePush(data, "gzip"); !errors.Is(err, want) || (want == nil && err != nil) {
 			t.Errorf("%d compressed bytes: got %v, want %v", size, err, want)
 		}
+	}
+}
+
+func largestPush() *PushRequest {
+	random := rand.New(rand.NewPCG(1, 2))
+	big := func() *int64 { return new(random.Int64N(1 << 50)) }
+	rate := func() *float64 { return new(random.Float64() * 1e12) }
+	mounts := make([]string, MaxDisks)
+	for i := range mounts {
+		name := []byte("/mnt/")
+		for len(name) < 255 {
+			name = append(name, byte('a'+random.IntN(26)))
+		}
+		mounts[i] = string(name)
+	}
+	push := validPush()
+	push.Samples = nil
+	for i := range MaxSamples {
+		sample := Sample{
+			TS: now.Add(time.Duration(i) * time.Second), IntervalSeconds: new(15), CPUPct: new(random.Float64() * 100),
+			Load1: rate(), Load5: rate(), Load15: rate(), NetRxBps: rate(), NetTxBps: rate(),
+			MemTotalBytes: new(int64(1 << 50)), MemAvailableBytes: big(), SwapTotalBytes: big(), SwapUsedBytes: big(), UptimeSeconds: big(),
+		}
+		for _, mount := range mounts {
+			sample.Disks = append(sample.Disks, Disk{Mount: mount, TotalBytes: 1 << 50, UsedBytes: big(), FreeBytes: big()})
+		}
+		push.Samples = append(push.Samples, sample)
+	}
+	return push
+}
+
+func TestFR_METRIC_01_LargestPushFits(t *testing.T) {
+	body, err := json.Marshal(largestPush())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for encoding, sent := range map[string][]byte{"": body, "gzip": gz(t, body)} {
+		req, err := decodePush(sent, encoding)
+		if err != nil {
+			t.Fatalf("%q, %d bytes: %v", encoding, len(sent), err)
+		}
+		if err := req.Validate(); err != nil {
+			t.Fatalf("%q: %v", encoding, err)
+		}
+		if len(req.Samples) != MaxSamples || len(req.Samples[MaxSamples-1].Disks) != MaxDisks {
+			t.Fatalf("%q: samples or disks were dropped", encoding)
+		}
+		t.Logf("%q: %d bytes", encoding, len(sent))
 	}
 }
