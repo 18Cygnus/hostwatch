@@ -376,9 +376,6 @@ func TestFR_HUB_08_F2_12_ResetMetrics(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(dir, "metrics.db.old-wal"), []byte("stale"), 0o600); err != nil {
-				t.Fatal(err)
-			}
 			db := openDB(t, Options{Dir: dir, ResetMetrics: true})
 			if count(t, db.Metrics, "metrics_meta") != 0 {
 				t.Fatal("metrics.db was not recreated")
@@ -390,8 +387,46 @@ func TestFR_HUB_08_F2_12_ResetMetrics(t *testing.T) {
 			if err != nil || len(old) != len(damaged) {
 				t.Fatalf("metrics.db.old does not hold the old database: %v", err)
 			}
-			if stale, err := os.ReadFile(filepath.Join(dir, "metrics.db.old-wal")); err == nil && string(stale) == "stale" {
-				t.Fatal("a stale WAL was left next to metrics.db.old")
+		})
+	}
+	t.Run("a second failed start keeps the first metrics.db.old", func(t *testing.T) {
+		dir := seed(t)
+		alwaysFails := withMigrations(t, map[string]string{"metrics/0002_broken.sql": "INSERT INTO missing VALUES (1);"})
+		if _, err := openFS(t, Options{Dir: dir, ResetMetrics: true}, alwaysFails); err == nil {
+			t.Fatal("first start: want an error")
+		}
+		kept := "SELECT group_concat(key) FROM metrics_meta"
+		old := filepath.Join(dir, "metrics.db.old")
+		var got string
+		if err := rawDB(t, old).QueryRow(kept).Scan(&got); err != nil || got != "kept" {
+			t.Fatalf("after the first start metrics.db.old holds %q, %v", got, err)
+		}
+		_, err := openFS(t, Options{Dir: dir, ResetMetrics: true}, alwaysFails)
+		for _, want := range []string{"move or delete", "metrics.db.old", "0002_broken"} {
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("second start: error %v, want it to mention %q", err, want)
+			}
+		}
+		if err := rawDB(t, old).QueryRow(kept).Scan(&got); err != nil || got != "kept" {
+			t.Fatalf("after the second start metrics.db.old holds %q, %v", got, err)
+		}
+	})
+	for _, leftover := range []string{"metrics.db.old", "metrics.db.old-wal", "metrics.db.old-shm"} {
+		t.Run("an existing "+leftover+" is never replaced", func(t *testing.T) {
+			dir := seed(t)
+			garbage(t, dir)
+			if err := os.WriteFile(filepath.Join(dir, leftover), []byte("earlier"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := Open(t.Context(), Options{Dir: dir, ResetMetrics: true})
+			if err == nil || !strings.Contains(err.Error(), leftover+" already exists") {
+				t.Fatalf("error %v", err)
+			}
+			if got, err := os.ReadFile(filepath.Join(dir, leftover)); err != nil || string(got) != "earlier" {
+				t.Fatalf("%s now holds %q, %v", leftover, got, err)
+			}
+			if got, err := os.ReadFile(filepath.Join(dir, "metrics.db")); err != nil || !strings.HasPrefix(string(got), "not a database") {
+				t.Fatalf("metrics.db was moved: %v", err)
 			}
 		})
 	}

@@ -84,8 +84,10 @@ func open(ctx context.Context, o Options, fsys fs.FS) (_ *DB, err error) {
 	}
 	db.Metrics.Writer, err = openWriter(ctx, metricsPath, metrics, nil)
 	if err != nil && o.ResetMetrics && ctx.Err() == nil {
-		slog.Warn("moving metrics.db to metrics.db.old", "error", err)
-		if err = moveAside(metricsPath); err == nil {
+		if moveErr := moveAside(metricsPath); moveErr != nil {
+			err = errors.Join(err, moveErr)
+		} else {
+			slog.Warn("moved metrics.db to metrics.db.old", "error", err)
 			db.Metrics.Writer, err = openWriter(ctx, metricsPath, metrics, nil)
 		}
 	}
@@ -130,12 +132,17 @@ func lockDir(dir string) (*os.File, error) {
 }
 
 func moveAside(path string) error {
-	for _, suffix := range []string{"", "-wal", "-shm"} {
+	suffixes := []string{"", "-wal", "-shm"}
+	for _, suffix := range suffixes {
 		old := path + ".old" + suffix
-		if err := os.Remove(old); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Lstat(old); err == nil {
+			return fmt.Errorf("%s already exists, move or delete it first", old)
+		} else if !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
-		if err := os.Rename(path+suffix, old); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	}
+	for _, suffix := range suffixes {
+		if err := os.Rename(path+suffix, path+".old"+suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}
