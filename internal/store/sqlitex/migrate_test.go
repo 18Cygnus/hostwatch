@@ -430,6 +430,18 @@ func TestFR_HUB_08_F2_12_ResetMetrics(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a cancelled start does not move metrics.db", func(t *testing.T) {
+		dir := seed(t)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		cancelOnConnect(t, "/metrics.db?", cancel)
+		if _, err := Open(ctx, Options{Dir: dir, ResetMetrics: true}); !errors.Is(err, context.Canceled) {
+			t.Fatalf("error %v, want context.Canceled", err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "metrics.db.old")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("metrics.db was moved aside: %v", err)
+		}
+	})
 	t.Run("hostwatch.db is never reset", func(t *testing.T) {
 		dir := seed(t)
 		if _, err := rawDB(t, filepath.Join(dir, "hostwatch.db")).Exec("UPDATE schema_migrations SET checksum = printf('%064d', 0)"); err != nil {

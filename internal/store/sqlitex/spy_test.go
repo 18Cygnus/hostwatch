@@ -109,6 +109,28 @@ func installSpy(t *testing.T) *spy {
 	return s
 }
 
+type cancellingConnector struct {
+	driver.Connector
+	cancel func()
+}
+
+func (c cancellingConnector) Connect(ctx context.Context) (driver.Conn, error) {
+	c.cancel()
+	return c.Connector.Connect(ctx)
+}
+
+func cancelOnConnect(t *testing.T, match string, cancel func()) {
+	original := newConnector
+	newConnector = func(dsn string) (driver.Connector, error) {
+		base, err := original(dsn)
+		if err != nil || !strings.Contains(dsn, match) {
+			return base, err
+		}
+		return cancellingConnector{base, cancel}, nil
+	}
+	t.Cleanup(func() { newConnector = original })
+}
+
 func TestFR_HUB_08_F2_03_OneWriteTransactionPerFile(t *testing.T) {
 	s := installSpy(t)
 	db := openDB(t, Options{})

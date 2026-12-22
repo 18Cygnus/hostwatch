@@ -433,6 +433,25 @@ func TestFR_HUB_08_CancelDuringTransactionWritesNothing(t *testing.T) {
 	}
 }
 
+func TestFR_HUB_08_WritesTakeTheLockWhenTheyBegin(t *testing.T) {
+	dir := t.TempDir()
+	db := openDB(t, Options{Dir: dir})
+	for name, f := range files(db) {
+		t.Run(name, func(t *testing.T) {
+			release := holdWriter(t, f.Writer, "SELECT 1")
+			defer release()
+			other := rawDB(t, filepath.Join(dir, name+".db"))
+			other.SetMaxOpenConns(1)
+			if _, err := other.Exec("PRAGMA busy_timeout = 0"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := other.Exec("BEGIN IMMEDIATE"); err == nil || !strings.Contains(err.Error(), "database is locked") {
+				t.Fatalf("error %v, want database is locked", err)
+			}
+		})
+	}
+}
+
 func TestFR_HUB_08_DoReturnsOnlyAfterARunningWriteEnds(t *testing.T) {
 	_, f := withTable(t)
 	ctx, cancel := context.WithCancel(t.Context())
