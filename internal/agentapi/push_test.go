@@ -427,7 +427,7 @@ func TestFR_HOST_07_RevokeSweepsEveryMetricsTableOfTheHost(t *testing.T) {
 		}
 	}
 	h.remove(a.id)
-	for _, table := range []string{"host_samples", "host_disks_1m", "host_presence", "host_rollups_1m", "host_rollups_1h"} {
+	for _, table := range []string{"host_samples", "host_disks_1m", "host_presence", "host_rollups_1m", "host_rollups_1h", "hub_events"} {
 		h.want(h.metrics("SELECT DISTINCT host_id FROM "+table), kept.id)
 	}
 }
