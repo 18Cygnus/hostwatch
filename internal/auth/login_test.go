@@ -253,12 +253,12 @@ func TestFR_AUTH_05_4_WeakerHashIsRedoneAtTheNextLogin(t *testing.T) {
 	h := newHarness(t)
 	u := h.addUser(t, "ada@example.test", "admin", "")
 	salt := []byte("0123456789abcdef")
-	weak := "$argon2id$m=4096,t=1,p=1$" + base64.RawStdEncoding.EncodeToString(salt) + "$" +
+	weak := "$argon2id$v=19$m=4096,t=1,p=1$" + base64.RawStdEncoding.EncodeToString(salt) + "$" +
 		base64.RawStdEncoding.EncodeToString(argon2.IDKey([]byte(password), salt, 1, 4096, 1, 32))
 	h.exec(t, "UPDATE users SET password_hash = ? WHERE id = ?", weak, u.ID)
 	h.login(t, "ada@example.test")
 	got := h.strings(t, "SELECT password_hash FROM users")[0]
-	if !strings.HasPrefix(got, "$argon2id$m=19456,t=2,p=1$") {
+	if !strings.HasPrefix(got, "$argon2id$v=19$m=19456,t=2,p=1$") {
 		t.Fatal(got)
 	}
 	h.login(t, "ada@example.test")

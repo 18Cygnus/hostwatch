@@ -34,7 +34,7 @@ var (
 )
 
 func encodeHash(salt, key []byte) string {
-	return fmt.Sprintf("$argon2id$m=%d,t=%d,p=%d$%s$%s", argonMemory, argonTime, argonThreads,
+	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, argonMemory, argonTime, argonThreads,
 		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key))
 }
 
@@ -46,7 +46,7 @@ type parsedHash struct {
 
 func parseHash(phc string) (p parsedHash, ok bool) {
 	var rest string
-	if _, err := fmt.Sscanf(phc, "$argon2id$m=%d,t=%d,p=%d$%s", &p.memory, &p.time, &p.threads, &rest); err != nil {
+	if _, err := fmt.Sscanf(phc, "$argon2id$v=19$m=%d,t=%d,p=%d$%s", &p.memory, &p.time, &p.threads, &rest); err != nil {
 		return p, false
 	}
 	salt, key, _ := strings.Cut(rest, "$")
