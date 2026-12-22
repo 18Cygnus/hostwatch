@@ -33,7 +33,7 @@ type Route struct {
 
 type Config struct {
 	Clock     clock.Clock
-	Authorize func(*http.Request, Route) (principal string, refused *httpx.Problem)
+	Authorize func(http.ResponseWriter, *http.Request, Route) (r *http.Request, principal string, refused *httpx.Problem)
 	Fallback  http.Handler
 	Closing   context.Context
 }
@@ -56,11 +56,11 @@ var classes = map[string]struct {
 	"agent_push":   {2 * time.Second, 5},
 }
 
-func publicOnly(_ *http.Request, rt Route) (string, *httpx.Problem) {
+func publicOnly(_ http.ResponseWriter, r *http.Request, rt Route) (*http.Request, string, *httpx.Problem) {
 	if rt.MinRole == "public" {
-		return "", nil
+		return r, "", nil
 	}
-	return "", &httpx.Problem{Status: http.StatusUnauthorized, Code: "unauthenticated"}
+	return r, "", &httpx.Problem{Status: http.StatusUnauthorized, Code: "unauthenticated"}
 }
 
 func Mux(c Config, handlers ...map[string]http.Handler) http.Handler {
@@ -114,7 +114,7 @@ func mux(c Config, table []Route, pending []string, handlers ...map[string]http.
 					return
 				}
 			}
-			principal, refused := c.Authorize(r, rt)
+			r, principal, refused := c.Authorize(w, r, rt)
 			if !take(w, r, rt.RateLimit, principal) {
 				return
 			}

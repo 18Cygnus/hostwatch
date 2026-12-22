@@ -152,12 +152,12 @@ func TestFR_AUTH_08_RolesAreRefusedUntilAuthorizeExists(t *testing.T) {
 	}
 
 	var seen []string
-	allow := app(t, Config{Authorize: func(r *http.Request, rt Route) (string, *httpx.Problem) {
+	allow := app(t, Config{Authorize: func(_ http.ResponseWriter, r *http.Request, rt Route) (*http.Request, string, *httpx.Problem) {
 		seen = append(seen, rt.OperationID+" "+r.PathValue("host_id"))
 		if rt.MinRole == "admin" {
-			return "usr_viewer", &httpx.Problem{Status: 403, Code: "forbidden"}
+			return r, "usr_viewer", &httpx.Problem{Status: 403, Code: "forbidden"}
 		}
-		return "usr_viewer", nil
+		return r, "usr_viewer", nil
 	}}, allHandlers(testRoutes, okHandler))
 	if got := call(t, allow, "GET", "/api/v1/hosts/h1", "", nil); got.status != 200 || got.header.Get("RateLimit-Limit") != "100" {
 		t.Fatalf("authorized %+v", got)
@@ -263,7 +263,9 @@ func TestFR_HUB_01_H1_07_RateLimitKeys(t *testing.T) {
 		}
 	}
 	principal := ""
-	s := app(t, Config{Authorize: func(*http.Request, Route) (string, *httpx.Problem) { return principal, nil }}, allHandlers(testRoutes, okHandler))
+	s := app(t, Config{Authorize: func(_ http.ResponseWriter, r *http.Request, _ Route) (*http.Request, string, *httpx.Problem) {
+		return r, principal, nil
+	}}, allHandlers(testRoutes, okHandler))
 	for range 6 {
 		call(t, s, "GET", "/api/v1/stream", "", nil)
 	}
@@ -367,5 +369,31 @@ func TestNFR_23_H1_04_OnlyStreamAndDownloadOutliveTheWriteLimit(t *testing.T) {
 		if exempt := r.OperationID != "plain"; exempt != (body == "late") {
 			t.Errorf("%s: body %q, error %v", r.OperationID, body, err)
 		}
+	}
+}
+
+type identity struct{}
+
+func TestFR_AUTH_08_AuthorizeHandsIdentityAndHeadersToTheRequest(t *testing.T) {
+	handlers := allHandlers(testRoutes, okHandler)
+	handlers["host"] = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, r.Context().Value(identity{}).(string)+" "+r.PathValue("host_id"))
+	})
+	locked := false
+	s := app(t, Config{Authorize: func(w http.ResponseWriter, r *http.Request, _ Route) (*http.Request, string, *httpx.Problem) {
+		if locked {
+			w.Header().Set("Retry-After", "30")
+			return r, "", &httpx.Problem{Status: 429, Code: "rate_limited"}
+		}
+		return r.WithContext(context.WithValue(r.Context(), identity{}, "hst_a")), "hst_a", nil
+	}}, handlers)
+	if got := call(t, s, "GET", "/api/v1/hosts/h9", "", nil); got.body != "hst_a h9" {
+		t.Fatalf("handler saw %+v", got)
+	}
+	locked = true
+	got := call(t, s, "GET", "/api/v1/hosts/h9", "", nil)
+	got.wantProblem(t, 429, "rate_limited")
+	if got.header.Get("Retry-After") != "30" || !strings.Contains(got.body, `"retry_after_seconds":30`) {
+		t.Fatalf("Retry-After from Authorize lost: %v %s", got.header, got.body)
 	}
 }
