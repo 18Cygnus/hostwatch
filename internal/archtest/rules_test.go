@@ -19,7 +19,7 @@ func imp(rel string) string { return fmt.Sprintf("%q", fixtureModule+"/"+rel) }
 
 func baseFiles() map[string]string {
 	return map[string]string{
-		"cmd/hostwatch/main.go":       "package main\n\nimport " + imp("internal/cli") + "\n\nfunc main() { cli.Run() }\n",
+		"cmd/hw/main.go":              "package main\n\nimport " + imp("internal/cli") + "\n\nfunc main() { cli.Run() }\n",
 		"internal/cli/cli.go":         "package cli\n\nfunc Run() {}\n",
 		"internal/version/version.go": "package version\n",
 		"internal/clock/clock.go":     "package clock\n\nimport \"time\"\n\nfunc Now() time.Time { return time.Now() }\n",
@@ -111,7 +111,7 @@ func TestRule01_Layers(t *testing.T) {
 		"agent imports config":           {"internal/agent/run/run.go": "package run\n\nimport _ " + imp("internal/config") + "\n", "internal/config/config.go": "package config\n"},
 		"domain imports the agent":       {"internal/auth/auth.go": "package auth\n\nimport _ " + imp("internal/agent/run") + "\n", "internal/agent/run/run.go": "package run\n"},
 		"production imports testkit":     {"internal/hub/hub.go": "package hub\n\nimport _ " + imp("internal/testkit") + "\n", "internal/testkit/testkit.go": "package testkit\n"},
-		"cmd imports beyond cli":         {"cmd/hostwatch/main.go": "package main\n\nimport _ " + imp("internal/version") + "\n\nfunc main() {}\n"},
+		"cmd imports beyond cli":         {"cmd/hw/main.go": "package main\n\nimport _ " + imp("internal/version") + "\n\nfunc main() {}\n"},
 		"package at the repository root": {"config/config.go": "package config\n"},
 		"cgo":                            {"internal/hub/hub.go": "package hub\n\nimport \"C\"\n"},
 		"package outside layout":         {"internal/extra/extra.go": "package extra\n"},
@@ -276,7 +276,7 @@ func TestRule07_NetguardAndAgentClientMayDial(t *testing.T) {
 
 func TestRule06_CmdMayCallTimeNow(t *testing.T) {
 	wantClean(t, findings(t, map[string]string{
-		"cmd/hostwatch/main.go": "package main\n\nimport \"time\"\n\nimport " + imp("internal/cli") + "\n\nfunc main() { cli.Run(); _ = time.Now() }\n",
+		"cmd/hw/main.go": "package main\n\nimport \"time\"\n\nimport " + imp("internal/cli") + "\n\nfunc main() { cli.Run(); _ = time.Now() }\n",
 	}))
 }
 

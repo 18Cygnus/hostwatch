@@ -40,9 +40,9 @@ The local spec is the source of the three contracts: `make spec-sync` copies the
 ## Module and layout
 
 - Single Go module `github.com/18cygnus/hostwatch` (lowercase owner on purpose), `go 1.27`. No nested modules.
-- The directory layout is build plan section 3.1: `cmd/hostwatch/`, `internal/<package>/`, `web/`, `deploy/`, `spec/`, `scripts/`, `docs/`. Do not create packages outside that tree without an ADR.
+- The directory layout is build plan section 3.1: `cmd/hw/`, `internal/<package>/`, `web/`, `deploy/`, `spec/`, `scripts/`, `docs/`. Do not create packages outside that tree without an ADR.
 - Import layers (L0 to L5, plus the separate agent side) follow section 3.2. Imports only go down. Domain packages do not import each other.
-- `cmd/hostwatch/main.go` stays thin and calls into `internal/`.
+- `cmd/hw/main.go` stays thin and calls into `internal/`.
 - Migrations live only in `internal/store/migrations/`, never in a root `migrations/` folder.
 
 ## Dependencies

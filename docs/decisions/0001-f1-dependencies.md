@@ -16,7 +16,7 @@ F1 adds the first packages that need third-party code: `ids` (prefixed ULIDs), `
 | `golang.org/x/vuln/cmd/govulncheck` | `make vuln`, `tool` directive | v1.11.0 | BSD-3-Clause | none, never linked |
 | `golang.org/x/perf/cmd/benchstat` | `make benchcmp`, `tool` directive | v0.0.0-20261209194708-331cfee220ce | BSD-3-Clause | none, never linked |
 
-Method: build `cmd/hostwatch` unstripped with a throwaway file in `internal/cli` that calls `config.Load` and `ids.New`, then sum `go tool nm -size` for symbols of each module. The stripped binary (`-trimpath -ldflags '-s -w'`) grows from 1.45 MiB to 2.59 MiB, and most of that is standard library code that `config` and `ids` pull in (`flag`, `net/url`, `log/slog`, `reflect`, `crypto/rand`), which the hub needs anyway.
+Method: build `cmd/hw` unstripped with a throwaway file in `internal/cli` that calls `config.Load` and `ids.New`, then sum `go tool nm -size` for symbols of each module. The stripped binary (`-trimpath -ldflags '-s -w'`) grows from 1.45 MiB to 2.59 MiB, and most of that is standard library code that `config` and `ids` pull in (`flag`, `net/url`, `log/slog`, `reflect`, `crypto/rand`), which the hub needs anyway.
 
 The three `tool` entries only add modules to `go.mod` and `go.sum` for development. `make build-all` produces byte-identical sizes before and after adding them (amd64 1,519,776 B, arm64 1,573,024 B), and the archtest rules only look at packages the binary can import. `govulncheck` contacts `vuln.go.dev`; it links `golang.org/x/telemetry`, which only writes local counters unless a developer opts in with `go telemetry on`. None of it is part of the product binary. Dependabot keeps the `tool` modules current with the rest of `go.mod`.
 

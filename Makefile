@@ -48,12 +48,12 @@ spec-check:
 	exit $$status
 
 build:
-	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o bin/hostwatch ./cmd/hostwatch
+	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o bin/hw ./cmd/hw
 
 build-all:
 	@for arch in amd64 arm64; do \
 		echo "build linux/$$arch"; \
 		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch $(GO) build -trimpath -ldflags '$(LDFLAGS)' \
-			-o dist/hostwatch-linux-$$arch ./cmd/hostwatch || exit 1; \
-		test $$(wc -c < dist/hostwatch-linux-$$arch) -le $(MAX_BINARY_BYTES) || { echo "dist/hostwatch-linux-$$arch is over 40 MiB"; exit 1; }; \
+			-o dist/hw-linux-$$arch ./cmd/hw || exit 1; \
+		test $$(wc -c < dist/hw-linux-$$arch) -le $(MAX_BINARY_BYTES) || { echo "dist/hw-linux-$$arch is over 40 MiB"; exit 1; }; \
 	done
