@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/tls"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -288,5 +289,43 @@ func TestProblemListsFieldErrors(t *testing.T) {
 		Errors: []FieldError{{"name", "required", "Name is required."}}})
 	if want := `"errors":[{"field":"name","code":"required","message":"Name is required."}]`; !strings.Contains(w.Body.String(), want) {
 		t.Fatalf("got %s", w.Body)
+	}
+}
+
+func TestAC_AGENT_16_RefusedAgentRequestsAreLoggedOnceAMinuteWithTheirCount(t *testing.T) {
+	logs, c := &logBuffer{}, testkit.NewClock()
+	h := Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/agent/v1/ok" {
+			w.WriteHeader(http.StatusTooManyRequests)
+		}
+	}), Options{Log: slog.New(slog.NewTextHandler(logs, nil)), Clock: c, PublicURL: func() string { return "" }})
+	hit := func(path string, times int) {
+		for range times {
+			serve(h, httptest.NewRequest("POST", path, nil))
+		}
+	}
+	lines := func(part string) int { return strings.Count(logs.String(), part) }
+	summary := func(count int) string {
+		return fmt.Sprintf(`msg="agent requests refused" status=429 count=%d`+"\n", count)
+	}
+
+	hit("/agent/v1/push", 100)
+	if lines("msg=request ") != 0 || lines("agent requests refused") != 1 || lines(summary(1)) != 1 {
+		t.Fatalf("first burst: %s", logs.String())
+	}
+	c.Advance(59 * time.Second)
+	hit("/agent/v1/enroll", 5)
+	hit("/agent/v1/ok", 1)
+	if lines("agent requests refused") != 1 || lines("msg=request ") != 1 {
+		t.Fatalf("within the minute: %s", logs.String())
+	}
+	c.Advance(time.Second)
+	hit("/agent/v1/ok", 2)
+	if lines("agent requests refused") != 2 || lines(summary(104)) != 1 || lines("msg=request ") != 3 {
+		t.Fatalf("after the minute: %s", logs.String())
+	}
+	hit("/api/v1/me", 3)
+	if lines("msg=request ") != 6 || lines("status=429 duration") != 3 {
+		t.Fatalf("other paths: %s", logs.String())
 	}
 }
