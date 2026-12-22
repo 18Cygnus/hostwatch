@@ -45,7 +45,7 @@ var classes = map[string]struct {
 	"health":       {500 * time.Millisecond, 120},
 	"default":      {time.Second, 60},
 	"default_user": {100 * time.Millisecond, 100},
-	"auth":         {},
+	"auth":         {time.Second, 60},
 	"setup":        {6 * time.Second, 10},
 	"sensitive":    {6 * time.Minute, 10},
 	"test":         {6 * time.Second, 10},
@@ -76,21 +76,15 @@ func mux(c Config, table []Route, pending []string, handlers ...map[string]http.
 	}
 	limiters := map[string]*httpx.Limiter{}
 	for name, class := range classes {
-		if class.burst > 0 {
-			limiters[name] = httpx.NewLimiter(c.Clock, class.interval, class.burst, limiterSize)
-		}
+		limiters[name] = httpx.NewLimiter(c.Clock, class.interval, class.burst, limiterSize)
 	}
 	take := func(w http.ResponseWriter, r *http.Request, class, principal string) bool {
-		if principal == "" {
+		if principal == "" || class == "auth" {
 			principal = httpx.ClientKey(r.Context())
 		} else if class == "default" {
 			class = "default_user"
 		}
-		limiter := limiters[class]
-		if limiter == nil {
-			return true
-		}
-		quota := limiter.Take(principal)
+		quota := limiters[class].Take(principal)
 		quota.SetHeaders(w.Header())
 		if !quota.OK {
 			httpx.WriteProblem(w, r, httpx.Problem{Status: http.StatusTooManyRequests, Code: "rate_limited"})
@@ -101,7 +95,11 @@ func mux(c Config, table []Route, pending []string, handlers ...map[string]http.
 	m := http.NewServeMux()
 	guard := func(rt Route, next http.Handler) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			checkBody := !strings.HasPrefix(rt.Path, "/agent/") && r.ContentLength != 0
+			reads := r.Method == http.MethodGet || r.Method == http.MethodHead
+			if reads && r.ContentLength != 0 {
+				httpx.IgnoreBody(w)
+			}
+			checkBody := !reads && !strings.HasPrefix(rt.Path, "/agent/") && r.ContentLength != 0
 			if checkBody {
 				if r.ContentLength > maxBody {
 					httpx.WriteProblem(w, r, httpx.Problem{Status: http.StatusRequestEntityTooLarge, Code: "payload_too_large"})

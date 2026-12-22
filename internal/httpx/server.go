@@ -25,6 +25,10 @@ func NoWriteDeadline(w http.ResponseWriter) {
 	http.NewResponseController(w).SetWriteDeadline(time.Time{})
 }
 
+func IgnoreBody(w http.ResponseWriter) {
+	http.NewResponseController(w).SetReadDeadline(time.Unix(1, 0))
+}
+
 func Stream(closing context.Context, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithCancel(r.Context())

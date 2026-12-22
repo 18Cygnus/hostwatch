@@ -51,11 +51,12 @@ func generate(spec []byte) ([]byte, error) {
 	for _, r := range routes {
 		role, okRole := r.op.Extensions["x-hw-min-role"].(string)
 		sessionOnly, okSession := r.op.Extensions["x-hw-session-only"].(bool)
-		scope, okScope := r.op.Extensions["x-hw-token-scope"].(string)
+		scope, _ := r.op.Extensions["x-hw-token-scope"].(string)
+		okScope := slices.Contains([]string{"none", "read", "write"}, scope)
 		rate, okRate := r.op.Extensions["x-hw-rate-limit"].(string)
 		for name, ok := range map[string]bool{"operationId": r.op.OperationID != "", "x-hw-min-role": okRole, "x-hw-session-only": okSession, "x-hw-token-scope": okScope, "x-hw-rate-limit": okRate} {
 			if !ok {
-				return nil, fmt.Errorf("%s %s: %s is missing or has the wrong type", r.method, r.path, name)
+				return nil, fmt.Errorf("%s %s: %s is missing or not an accepted value", r.method, r.path, name)
 			}
 		}
 		fmt.Fprintf(&out, "{%q, %q, %q, %q, %t, %q, %q},\n", r.method, r.path, r.op.OperationID, role, sessionOnly, scope, rate)

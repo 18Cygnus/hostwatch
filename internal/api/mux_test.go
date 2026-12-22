@@ -142,7 +142,7 @@ func TestFR_AUTH_08_H1_10_MuxPanicsWhenHandlersDifferFromTable(t *testing.T) {
 
 func TestFR_AUTH_08_H1_10_GeneratedTableRegistersWithoutConflict(t *testing.T) {
 	mux(Config{Clock: testkit.NewClock()}, routes, nil, allHandlers(routes, okHandler))
-	Mux(Config{Clock: testkit.NewClock()}, map[string]http.Handler{"getHealth": okHandler})
+	Mux(Config{Clock: testkit.NewClock()}, AccountHandlers(nil, nil, nil), map[string]http.Handler{"getHealth": okHandler})
 	if !slices.IsSorted(pending) {
 		t.Error("keep pending sorted so parallel packages do not collide")
 	}
@@ -262,7 +262,7 @@ func TestFR_HUB_01_H1_07_RateLimitKeys(t *testing.T) {
 	}{
 		"health": {500 * time.Millisecond, 120}, "default": {time.Second, 60}, "default_user": {100 * time.Millisecond, 100},
 		"setup": {6 * time.Second, 10}, "sensitive": {6 * time.Minute, 10}, "test": {6 * time.Second, 10}, "expensive": {10 * time.Second, 6},
-		"download": {12 * time.Minute, 5}, "stream": {10 * time.Second, 6}, "agent_enroll": {6 * time.Second, 10}, "agent_push": {2 * time.Second, 5}, "auth": {},
+		"download": {12 * time.Minute, 5}, "stream": {10 * time.Second, 6}, "agent_enroll": {6 * time.Second, 10}, "agent_push": {2 * time.Second, 5}, "auth": {time.Second, 60},
 	} {
 		if got := classes[class]; got.interval != want.interval || got.burst != want.burst {
 			t.Errorf("%s: %v burst %d", class, got.interval, got.burst)
@@ -280,9 +280,13 @@ func TestFR_HUB_01_H1_07_RateLimitKeys(t *testing.T) {
 	if got := call(t, s, "GET", "/api/v1/stream", "", nil); got.status != 200 {
 		t.Fatalf("a principal has its own bucket: %d", got.status)
 	}
-	if got := call(t, s, "POST", "/api/v1/login", "", nil); got.status != 200 || got.header.Get("RateLimit-Limit") != "" {
-		t.Fatalf("auth is limited by the auth package: %+v", got)
+	for i := range 60 {
+		principal = fmt.Sprintf("usr_%d", i)
+		if got := call(t, s, "POST", "/api/v1/login", "", nil); got.status != 200 || got.header.Get("RateLimit-Limit") != "60" {
+			t.Fatalf("login %d: %+v", i, got)
+		}
 	}
+	call(t, s, "POST", "/api/v1/login", "", nil).wantProblem(t, 429, "rate_limited")
 }
 
 func TestNFR_23_H1_04_SlowBodyIsCutStreamEndsOnShutdown(t *testing.T) {
