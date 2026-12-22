@@ -38,3 +38,19 @@ func Stopwatch() func() time.Duration {
 	start := time.Now()
 	return func() time.Duration { return time.Since(start) }
 }
+
+type Tally struct {
+	mu   sync.Mutex
+	next time.Time
+	n    int
+}
+
+func (t *Tally) Add(now time.Time, events int) (report int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.n += events; t.n == 0 || now.Before(t.next) {
+		return 0
+	}
+	report, t.n, t.next = t.n, 0, now.Add(time.Minute)
+	return report
+}

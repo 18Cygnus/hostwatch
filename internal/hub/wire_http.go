@@ -7,9 +7,11 @@ import (
 	"os"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/agentapi"
 	"github.com/18cygnus/hostwatch/internal/api"
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/httpx"
+	"github.com/18cygnus/hostwatch/internal/ingest"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
@@ -27,9 +29,14 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	if o.Config.PublicURL != "" && publicURL != "" && o.Config.PublicURL != publicURL {
 		o.Log.Warn("public_url in the configuration differs from the saved one; using the saved one")
 	}
-	authorize, account := wireAuth(db, o)
-	routes := newMux(api.Config{Clock: clock.Real{}, Closing: ctx, Fallback: httpx.UI(o.UI, o.AppJS), Authorize: authorize},
-		account, map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))})
+	users, account := wireAuth(db, o)
+	service, err := ingest.New(ctx, db, clock.Real{}, o.Log)
+	if err != nil {
+		return nil, err
+	}
+	agents := agentapi.New(service, clock.Real{}, o.Log)
+	routes := newMux(api.Config{Clock: clock.Real{}, Closing: ctx, Fallback: httpx.UI(o.UI, o.AppJS), Authorize: authorize(agents, users)},
+		account, map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))}, agents.Handlers())
 	return wrap(o, routes, publicURL), nil
 }
 

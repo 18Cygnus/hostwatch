@@ -3,7 +3,6 @@ package config
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -23,11 +22,7 @@ func (u *User) fields() []any {
 }
 
 func scanOne(row *sql.Row, fields ...any) error {
-	err := row.Scan(fields...)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
-	}
-	return err
+	return missing(row.Scan(fields...))
 }
 
 func InsertUser(ctx context.Context, tx *sqlitex.Tx, u User) error {

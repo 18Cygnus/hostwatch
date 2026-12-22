@@ -71,6 +71,7 @@ func ClientKey(ctx context.Context) string {
 }
 
 func Wrap(next http.Handler, o Options) http.Handler {
+	var refused clock.Tally
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := o.Clock.Now()
 		i := origin(r, o.TrustedProxies)
@@ -85,8 +86,16 @@ func Wrap(next http.Handler, o Options) http.Handler {
 		}
 		rec := &recorder{ResponseWriter: w}
 		defer func() {
-			o.Log.Info("request", "method", r.Method, "route", r.Pattern, "status", max(rec.status, http.StatusOK),
-				"duration", o.Clock.Now().Sub(start), "client_ip", i.clientIP, "request_id", i.requestID)
+			events := 0
+			if rec.status == http.StatusTooManyRequests && strings.HasPrefix(r.URL.Path, "/agent/") {
+				events = 1
+			} else {
+				o.Log.Info("request", "method", r.Method, "route", r.Pattern, "status", max(rec.status, http.StatusOK),
+					"duration", o.Clock.Now().Sub(start), "client_ip", i.clientIP, "request_id", i.requestID)
+			}
+			if n := refused.Add(o.Clock.Now(), events); n > 0 {
+				o.Log.Info("agent requests refused", "status", http.StatusTooManyRequests, "count", n)
+			}
 		}()
 		defer func() {
 			p := recover()

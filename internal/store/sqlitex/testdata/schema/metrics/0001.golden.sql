@@ -8,6 +8,8 @@ CREATE INDEX idx_outbox_done ON notification_outbox(created_at)      WHERE state
 CREATE INDEX idx_outbox_due  ON notification_outbox(next_attempt_at) WHERE state = 'pending'
 == index idx_outbox_held
 CREATE INDEX idx_outbox_held ON notification_outbox(hold_until)      WHERE state = 'held'
+== index uq_host_samples_identity
+CREATE UNIQUE INDEX uq_host_samples_identity ON host_samples(host_id, agent_ts, coalesce(uptime_seconds, -1))
 == table check_results
 CREATE TABLE check_results (
   check_id        TEXT    NOT NULL,
@@ -68,14 +70,15 @@ CREATE TABLE host_disks_1m (
 == table host_presence
 CREATE TABLE host_presence (
   host_id                   TEXT    PRIMARY KEY,
-  first_seen_at             INTEGER,           -- first accepted sample
-  last_seen_at              INTEGER NOT NULL,  -- last accepted push (or the row's creation time)
+  first_seen_at             INTEGER,           -- first valid push
+  last_seen_at              INTEGER NOT NULL,  -- last push that passed authentication and the rate limit, even if its body was rejected (or the row's creation time)
   last_sample_ts            INTEGER,           -- ts of the newest stored sample
   reported_interval_seconds INTEGER,           -- interval the agent says it uses
-  last_remote_ip            TEXT,              -- IP of the last push as seen by the hub (after trusted-proxy handling)
+  last_remote_ip            TEXT,              -- IP of the last valid push as seen by the hub (after trusted-proxy handling)
   last_agent_version        TEXT,
   last_uptime_seconds       INTEGER,           -- from the last sample, for the host_rebooted rule
-  clock_skew_ms             INTEGER            -- agent sent_at minus hub receive time at the last push, ms (positive = agent clock ahead; 04-agent-protocol.md section 6); NULL = unknown
+  clock_skew_ms             INTEGER,           -- agent sent_at minus hub receive time at the last valid push or one rejected with invalid_timestamp, ms (positive = agent clock ahead; 04-agent-protocol.md section 6); NULL = unknown
+  clock_shift_ms            INTEGER            -- clock_skew_ms behind the last shift applied to sample ts, ms (every ts is moved by minus this value); NULL = no shift (never set, or cleared by a later push that stored a sample)
 ) STRICT, WITHOUT ROWID
 == table host_rollups_1h
 CREATE TABLE host_rollups_1h (
@@ -125,6 +128,7 @@ CREATE TABLE host_rollups_1m (
 CREATE TABLE host_samples (
   host_id             TEXT    NOT NULL,
   ts                  INTEGER NOT NULL,
+  agent_ts            INTEGER NOT NULL,
   cpu_pct             REAL    CHECK (cpu_pct IS NULL OR cpu_pct BETWEEN 0 AND 100),
   load1               REAL,
   load5               REAL,

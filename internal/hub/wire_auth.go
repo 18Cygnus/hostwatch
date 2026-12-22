@@ -13,6 +13,6 @@ import (
 type authorizer = func(http.ResponseWriter, *http.Request, api.Route) (*http.Request, string, *httpx.Problem)
 
 func wireAuth(db *sqlitex.DB, o Options) (authorizer, map[string]http.Handler) {
-	s := auth.New(db.Hostwatch, clock.Real{}, o.Log, httpx.LoginFailureAudits(clock.Real{}))
+	s := auth.New(db.Hostwatch, clock.Real{}, o.Log, httpx.FailureAudits(clock.Real{}))
 	return api.Authorize(s, clock.Real{}, o.Log), api.AccountHandlers(s, clock.Real{}, o.Log)
 }

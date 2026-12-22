@@ -56,21 +56,11 @@ var classes = map[string]struct {
 	"agent_push":   {2 * time.Second, 5},
 }
 
-func publicOnly(_ http.ResponseWriter, r *http.Request, rt Route) (*http.Request, string, *httpx.Problem) {
-	if rt.MinRole == "public" {
-		return r, "", nil
-	}
-	return r, "", &httpx.Problem{Status: http.StatusUnauthorized, Code: "unauthenticated"}
-}
-
 func Mux(c Config, handlers ...map[string]http.Handler) http.Handler {
 	return mux(c, routes, pending, handlers...)
 }
 
 func mux(c Config, table []Route, pending []string, handlers ...map[string]http.Handler) http.Handler {
-	if c.Authorize == nil {
-		c.Authorize = publicOnly
-	}
 	if c.Closing == nil {
 		c.Closing = context.Background()
 	}

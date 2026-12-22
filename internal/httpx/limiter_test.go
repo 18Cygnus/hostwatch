@@ -64,7 +64,7 @@ func TestH1_07_LimiterMapStaysBounded(t *testing.T) {
 
 func TestFR_AUTH_09_1_LoginFailureAuditsArePacedPerAddressAndForTheHub(t *testing.T) {
 	c := testkit.NewClock()
-	due := LoginFailureAudits(c)
+	due := FailureAudits(c)
 	if !due("a") || due("a") || !due("b") {
 		t.Fatal("not one per address per minute")
 	}

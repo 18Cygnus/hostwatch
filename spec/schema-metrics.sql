@@ -60,15 +60,20 @@ CREATE TABLE metrics_meta (
 
 -- ---- 1. host samples (raw) -------------------------------------------------
 -- One row per accepted agent sample (default every 15 s). A duplicate (agent
--- retry) hits the primary key and is ignored (INSERT OR IGNORE).
+-- retry) hits uq_host_samples_identity and is ignored (ON CONFLICT DO NOTHING,
+-- which also covers the primary key; a CHECK violation still fails). The
+-- identity is what the agent sent, never the corrected `ts`: `agent_ts` is `ts`
+-- before the shift, and uptime_seconds tells apart two samples that have the
+-- same agent_ts after the agent clock stepped back.
 -- `ts` is the agent's collection time AFTER the hub's clock-skew correction
--- (04-agent-protocol.md section 6: a push is shifted when the skew is large and
--- rejected when it is huge). This file only stores the corrected value.
+-- (04-agent-protocol.md section 6: a push is shifted when the skew is large or
+-- the previous shift still applies, and rejected when it is huge). This file only stores the corrected value.
 -- Retention: hub_settings.retention_samples_hours (default 48 h), deleted per
 -- host by primary-key range.
 CREATE TABLE host_samples (
   host_id             TEXT    NOT NULL,
   ts                  INTEGER NOT NULL,
+  agent_ts            INTEGER NOT NULL,
   cpu_pct             REAL    CHECK (cpu_pct IS NULL OR cpu_pct BETWEEN 0 AND 100),
   load1               REAL,
   load5               REAL,
@@ -95,6 +100,7 @@ CREATE TABLE host_samples (
           THEN 100.0 * mem_available_bytes / mem_total_bytes END) VIRTUAL,
   PRIMARY KEY (host_id, ts)
 ) STRICT, WITHOUT ROWID;
+CREATE UNIQUE INDEX uq_host_samples_identity ON host_samples(host_id, agent_ts, coalesce(uptime_seconds, -1));
 
 -- Per-mount disk points, ONE row per mount per minute (the writer keeps the first
 -- sample of each minute: INSERT OR IGNORE with ts = minute start). Feeds the
@@ -178,14 +184,15 @@ CREATE TABLE host_rollups_1h (
 -- hosts.
 CREATE TABLE host_presence (
   host_id                   TEXT    PRIMARY KEY,
-  first_seen_at             INTEGER,           -- first accepted sample
-  last_seen_at              INTEGER NOT NULL,  -- last accepted push (or the row's creation time)
+  first_seen_at             INTEGER,           -- first valid push
+  last_seen_at              INTEGER NOT NULL,  -- last push that passed authentication and the rate limit, even if its body was rejected (or the row's creation time)
   last_sample_ts            INTEGER,           -- ts of the newest stored sample
   reported_interval_seconds INTEGER,           -- interval the agent says it uses
-  last_remote_ip            TEXT,              -- IP of the last push as seen by the hub (after trusted-proxy handling)
+  last_remote_ip            TEXT,              -- IP of the last valid push as seen by the hub (after trusted-proxy handling)
   last_agent_version        TEXT,
   last_uptime_seconds       INTEGER,           -- from the last sample, for the host_rebooted rule
-  clock_skew_ms             INTEGER            -- agent sent_at minus hub receive time at the last push, ms (positive = agent clock ahead; 04-agent-protocol.md section 6); NULL = unknown
+  clock_skew_ms             INTEGER,           -- agent sent_at minus hub receive time at the last valid push or one rejected with invalid_timestamp, ms (positive = agent clock ahead; 04-agent-protocol.md section 6); NULL = unknown
+  clock_shift_ms            INTEGER            -- clock_skew_ms behind the last shift applied to sample ts, ms (every ts is moved by minus this value); NULL = no shift (never set, or cleared by a later push that stored a sample)
 ) STRICT, WITHOUT ROWID;
 
 -- ---- 4. uptime check results ------------------------------------------------

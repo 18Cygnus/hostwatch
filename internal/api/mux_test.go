@@ -44,10 +44,20 @@ func allHandlers(routes []Route, h http.Handler) map[string]http.Handler {
 	return out
 }
 
+func onlyPublic(_ http.ResponseWriter, r *http.Request, rt Route) (*http.Request, string, *httpx.Problem) {
+	if rt.MinRole == "public" {
+		return r, "", nil
+	}
+	return r, "", &httpx.Problem{Status: http.StatusUnauthorized, Code: "unauthenticated"}
+}
+
 func app(t *testing.T, c Config, handlers map[string]http.Handler) *httptest.Server {
 	t.Helper()
 	if c.Clock == nil {
 		c.Clock = testkit.NewClock()
+	}
+	if c.Authorize == nil {
+		c.Authorize = onlyPublic
 	}
 	if c.Fallback == nil {
 		c.Fallback = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ui") })
@@ -142,21 +152,13 @@ func TestFR_AUTH_08_H1_10_MuxPanicsWhenHandlersDifferFromTable(t *testing.T) {
 
 func TestFR_AUTH_08_H1_10_GeneratedTableRegistersWithoutConflict(t *testing.T) {
 	mux(Config{Clock: testkit.NewClock()}, routes, nil, allHandlers(routes, okHandler))
-	Mux(Config{Clock: testkit.NewClock()}, AccountHandlers(nil, nil, nil), map[string]http.Handler{"getHealth": okHandler})
+	Mux(Config{Clock: testkit.NewClock()}, AccountHandlers(nil, nil, nil), map[string]http.Handler{"getHealth": okHandler, "agentEnroll": okHandler, "agentPush": okHandler})
 	if !slices.IsSorted(pending) {
 		t.Error("keep pending sorted so parallel packages do not collide")
 	}
 }
 
-func TestFR_AUTH_08_RolesAreRefusedUntilAuthorizeExists(t *testing.T) {
-	s := app(t, Config{}, allHandlers(testRoutes, okHandler))
-	for _, c := range [][2]string{{"GET", "/api/v1/hosts/h1"}, {"DELETE", "/api/v1/hosts/h1"}, {"POST", "/agent/v1/push"}} {
-		call(t, s, c[0], c[1], "", nil).wantProblem(t, 401, "unauthenticated")
-	}
-	if got := call(t, s, "GET", "/api/v1/open", "", nil); got.status != 200 || got.body != "ok" {
-		t.Fatalf("public route %+v", got)
-	}
-
+func TestFR_AUTH_08_AuthorizeDecidesBeforeTheHandler(t *testing.T) {
 	var seen []string
 	allow := app(t, Config{Authorize: func(_ http.ResponseWriter, r *http.Request, rt Route) (*http.Request, string, *httpx.Problem) {
 		seen = append(seen, rt.OperationID+" "+r.PathValue("host_id"))
@@ -300,7 +302,7 @@ func TestNFR_23_H1_04_SlowBodyIsCutStreamEndsOnShutdown(t *testing.T) {
 		case <-time.After(20 * time.Second):
 		}
 	})
-	s := httptest.NewUnstartedServer(httpx.Wrap(mux(Config{Clock: clock.Real{}, Closing: closing}, testRoutes, nil, handlers),
+	s := httptest.NewUnstartedServer(httpx.Wrap(mux(Config{Clock: clock.Real{}, Closing: closing, Authorize: onlyPublic}, testRoutes, nil, handlers),
 		httpx.Options{Log: slog.New(slog.DiscardHandler), Clock: clock.Real{}, PublicURL: func() string { return "" }}))
 	s.Config.ReadTimeout = time.Second
 	s.Start()
@@ -364,7 +366,7 @@ func TestNFR_23_H1_04_OnlyStreamAndDownloadOutliveTheWriteLimit(t *testing.T) {
 		time.Sleep(1500 * time.Millisecond)
 		io.WriteString(w, "late")
 	})
-	s := httptest.NewUnstartedServer(mux(Config{Clock: clock.Real{}}, routes, nil, allHandlers(routes, late)))
+	s := httptest.NewUnstartedServer(mux(Config{Clock: clock.Real{}, Authorize: onlyPublic}, routes, nil, allHandlers(routes, late)))
 	s.Config.WriteTimeout = time.Second
 	s.Start()
 	t.Cleanup(s.Close)
