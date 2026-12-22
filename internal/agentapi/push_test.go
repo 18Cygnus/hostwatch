@@ -414,3 +414,18 @@ func TestFR_HOST_04_AnAddressSetWhileAPushWaitsIsKept(t *testing.T) {
 	counts(h, <-answer, 1, 0, 0)
 	h.want(h.config("SELECT address, agent_version FROM hosts"), "db.example.net|0.2.0")
 }
+
+func TestFR_HOST_07_RevokeSweepsEveryMetricsTableOfTheHost(t *testing.T) {
+	h := newHub(t)
+	a, kept := h.enroll("app"), h.enroll("kept")
+	for _, host := range []*agent{a, kept} {
+		host.accept(0, sample(h.clock.Now()))
+		for _, table := range []string{"host_rollups_1m", "host_rollups_1h"} {
+			h.exec(h.db.Metrics, "INSERT INTO "+table+" (host_id, ts, n) VALUES (?, 60, 1)", host.id)
+		}
+	}
+	h.remove(a.id)
+	for _, table := range []string{"host_samples", "host_disks_1m", "host_presence", "host_rollups_1m", "host_rollups_1h"} {
+		h.want(h.metrics("SELECT DISTINCT host_id FROM "+table), kept.id)
+	}
+}

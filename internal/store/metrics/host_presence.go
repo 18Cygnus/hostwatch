@@ -45,7 +45,7 @@ func SetPresence(ctx context.Context, tx *sqlitex.Tx, p Push) error {
 }
 
 func DeleteHost(ctx context.Context, tx *sqlitex.Tx, hostID string) error {
-	for _, table := range []string{"host_samples", "host_disks_1m", "host_presence"} {
+	for _, table := range []string{"host_samples", "host_disks_1m", "host_presence", "host_rollups_1m", "host_rollups_1h"} {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE host_id = ?", hostID); err != nil {
 			return err
 		}
