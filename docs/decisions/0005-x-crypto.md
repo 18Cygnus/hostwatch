@@ -12,9 +12,9 @@ F3 encrypts the stored secrets with XChaCha20-Poly1305 (NFR-14, data model secti
 |---|---|---|---|---|
 | `golang.org/x/crypto/chacha20poly1305` | `internal/secrets` only | v0.62.0 | BSD-3-Clause | about 36 KiB |
 
-Method: build `cmd/hw` unstripped with a throwaway file in `internal/cli` that calls `secrets.Create`, `Key.Seal` and `Key.Open` with `secrets.S3Secret()`, then sum `go tool nm -size` for the `golang.org/x/crypto` symbols.
+Method: build `cmd/hw` unstripped with a throwaway file in `internal/cli` that calls `secrets.Create`, `Key.Seal` and `Key.Open` with `secrets.S3Secret()`, sum `go tool nm -size` for the `golang.org/x/crypto` symbols, and subtract the same sum for a build without this package (the standard library vendors part of `x/crypto`).
 
-The stripped binary (`-trimpath -ldflags '-s -w'`) of this package is 2,740,384 B on amd64 and 2,621,600 B on arm64, up from 1,519,776 B and 1,573,024 B. Most of that is `master-key show` pulling in `internal/config` and the standard library behind it, which the hub needs anyway. With `Seal` and `Open` linked as well it is 2,822,304 B on amd64.
+The stripped binary (`-trimpath -ldflags '-s -w'`) is 11,964,576 B on amd64 and 11,272,352 B on arm64, up from 11,915,424 B and 11,206,816 B without this package. With `Seal` and `Open` linked as well it is 12,009,632 B on amd64.
 
 ## Consequences
 
