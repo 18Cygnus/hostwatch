@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"net"
 	"os"
 	"os/signal"
 	"syscall"
@@ -48,10 +49,15 @@ func runHub(args []string, stdout, stderr io.Writer) int {
 	context.AfterFunc(ctx, stop)
 	if err := hub.Run(ctx, hub.Options{Config: cfg, Log: log}); err != nil {
 		fmt.Fprintln(stderr, "hw hub:", err)
-		if errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EROFS) {
-			return exitIO
-		}
-		return exitError
+		return exitCode(err)
 	}
 	return 0
+}
+
+func exitCode(err error) int {
+	var network *net.OpError
+	if !errors.As(err, &network) && (errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EROFS)) {
+		return exitIO
+	}
+	return exitError
 }

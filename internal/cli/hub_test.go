@@ -3,7 +3,10 @@ package cli
 import (
 	"bufio"
 	"bytes"
+	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -134,6 +137,28 @@ func TestFR_HUB_01_HubHelpListsEveryOption(t *testing.T) {
 	for _, flag := range []string{"--listen", "--config-dir", "--data-dir", "--public-url", "--trusted-proxies", "--log-level", "--log-format", "--check-concurrency", "--db-readers", "--reset-metrics", `"127.0.0.1:8080"`} {
 		if !strings.Contains(out.String(), flag) {
 			t.Errorf("help misses %s:\n%s", flag, out.String())
+		}
+	}
+}
+
+func TestH1_12_ExitCodeTellsDiskFailuresFromNetworkOnes(t *testing.T) {
+	bind := func(errno syscall.Errno) error {
+		return &net.OpError{Op: "listen", Net: "tcp", Err: os.NewSyscallError("bind", errno)}
+	}
+	disk := func(errno syscall.Errno) error {
+		return fmt.Errorf("hostwatch.db: %w", &fs.PathError{Op: "open", Path: "x", Err: errno})
+	}
+	for err, want := range map[error]int{
+		bind(syscall.EACCES):     1,
+		bind(syscall.EADDRINUSE): 1,
+		disk(syscall.EACCES):     74,
+		disk(syscall.ENOSPC):     74,
+		disk(syscall.EROFS):      74,
+		disk(syscall.ENOENT):     1,
+		errors.New("locked"):     1,
+	} {
+		if got := exitCode(err); got != want {
+			t.Errorf("%v: exit %d, want %d", err, got, want)
 		}
 	}
 }
