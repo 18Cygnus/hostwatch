@@ -122,6 +122,10 @@ func TestFR_SETUP_03_F3_13_ShowNeverCreatesOrPrintsOnFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	empty := filepath.Join(t.TempDir(), "etc")
+	broken := t.TempDir()
+	if err := os.WriteFile(filepath.Join(broken, "hub.toml"), []byte("listen = ["), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for name, c := range map[string]struct {
 		args []string
 		code int
@@ -129,8 +133,9 @@ func TestFR_SETUP_03_F3_13_ShowNeverCreatesOrPrintsOnFailure(t *testing.T) {
 	}{
 		"no key":        {[]string{"--config-dir", empty}, 1, "does not exist"},
 		"loose mode":    {[]string{"--config-dir", loose}, 1, "chmod 600 " + path},
-		"unknown flag":  {[]string{"--config-dir", loose, "--nope"}, 78, "nope"},
-		"extra operand": {[]string{"--config-dir", loose, "extra"}, 78, "extra"},
+		"unknown flag":  {[]string{"--config-dir", loose, "--nope"}, 2, "nope"},
+		"extra operand": {[]string{"--config-dir", loose, "extra"}, 2, "extra"},
+		"bad hub.toml":  {[]string{"--config-dir", broken}, 78, "hub.toml"},
 	} {
 		code, out, errb := masterKey(t, c.args...)
 		if code != c.code || out != "" || !strings.Contains(errb, c.says) {
@@ -150,6 +155,20 @@ func TestNFR_19_UsageNamesEveryCommand(t *testing.T) {
 	for _, command := range []string{"hw hub", "hw agent collect --once", "hw master-key show", "hw --version"} {
 		if !strings.Contains(errb.String(), command) {
 			t.Errorf("usage misses %q: %s", command, errb.String())
+		}
+	}
+}
+
+func TestFR_SETUP_03_F3_13_ShowHelpExitsZeroWithoutReadingAKey(t *testing.T) {
+	clearKeyEnv(t)
+	dir := t.TempDir()
+	if _, err := secrets.Create(dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, flag := range []string{"--help", "-h"} {
+		code, out, errb := masterKey(t, "--config-dir", dir, flag)
+		if code != 0 || errb != "" || !strings.HasPrefix(out, "usage: hw master-key show [--config-dir DIR]\n") {
+			t.Fatalf("%s: exit %d stdout %q stderr %q", flag, code, out, errb)
 		}
 	}
 }
