@@ -229,3 +229,20 @@ func TestFR_SETUP_03_R2_PublicOriginTakesOnlyWhatABrowserCanSend(t *testing.T) {
 		}
 	}
 }
+
+func TestFR_HUB_01_R5_ConfiguredPublicURLFollowsTheRuleOfTheWizard(t *testing.T) {
+	load := func(url string) (Hub, error) {
+		return Load([]string{"--config-dir", t.TempDir(), "--public-url", url}, func(string) string { return "" })
+	}
+	if h, err := load("HTTPS://Hub.Example.test/"); err != nil || h.PublicURL != "https://hub.example.test" {
+		t.Fatalf("%q %v", h.PublicURL, err)
+	}
+	if h, err := load(""); err != nil || h.PublicURL != "" {
+		t.Fatalf("%q %v", h.PublicURL, err)
+	}
+	for _, url := range []string{"https://hub.example.test/app", "https://münchen.example", "https://hub.test:65536"} {
+		if _, err := load(url); err == nil || !strings.Contains(err.Error(), "public_url: must be an http or https origin") {
+			t.Errorf("%q: %v", url, err)
+		}
+	}
+}

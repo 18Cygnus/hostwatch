@@ -10,7 +10,6 @@ import (
 	"maps"
 	"net"
 	"net/netip"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -113,7 +112,13 @@ func Load(args []string, getenv func(string) string) (Hub, error) {
 	}
 	check("listen", validListen(h.Listen))
 	check("data_dir", nonEmpty(h.DataDir))
-	check("public_url", validURL(h.PublicURL))
+	if h.PublicURL != "" {
+		origin, ok := PublicOrigin(h.PublicURL)
+		if !ok {
+			check("public_url", errors.New("must be an http or https origin, such as https://hub.example.net"))
+		}
+		h.PublicURL = origin
+	}
 	if h.LogFormat != "text" && h.LogFormat != "json" {
 		check("log_format", errors.New("must be text or json"))
 	}
@@ -218,20 +223,6 @@ func PublicOrigin(raw string) (string, bool) {
 		}
 	}
 	return origin, true
-}
-
-func validURL(s string) error {
-	if s == "" {
-		return nil
-	}
-	u, err := url.Parse(s)
-	if err != nil {
-		return err
-	}
-	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return errors.New("must be an http or https URL")
-	}
-	return nil
 }
 
 func parsePrefixes(s string) ([]netip.Prefix, error) {
