@@ -427,9 +427,10 @@ func TestNFR_17_F3_11_LooseModeOrForeignOwnerIsRefused(t *testing.T) {
 			t.Fatal(err)
 		}
 		err = checkPrivate(path, info, me+1)
-		want := fmt.Sprintf("chown %d %s", me+1, path)
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Fatalf("error %v, want %q", err, want)
+		for _, want := range []string{fmt.Sprintf("sudo -u '#%d'", me), fmt.Sprintf("chown %d %s", me+1, path)} {
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("error %v, want %q", err, want)
+			}
 		}
 	})
 }

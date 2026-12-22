@@ -76,7 +76,7 @@ func readKey(path string, private bool) (Key, error) {
 
 func checkPrivate(path string, info fs.FileInfo, uid int) error {
 	if owner := int(info.Sys().(*syscall.Stat_t).Uid); owner != uid {
-		return fmt.Errorf("%s is owned by uid %d but hostwatch runs as uid %d: run `chown %d %s`, or run as uid %d", path, owner, uid, uid, path, owner)
+		return fmt.Errorf("%s is owned by uid %d but hostwatch runs as uid %d: run the command as the owner with `sudo -u '#%d'`, or, if uid %d should own the key, run `chown %d %s`", path, owner, uid, owner, uid, uid, path)
 	}
 	if mode := info.Mode().Perm(); mode&0o077 != 0 {
 		return fmt.Errorf("%s has mode %04o, other users can reach it: run `chmod 600 %s`", path, mode, path)
