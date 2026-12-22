@@ -49,6 +49,15 @@ func ClientIP(ctx context.Context) netip.Addr {
 	return i.clientIP
 }
 
+func ClientKey(ctx context.Context) string {
+	ip := ClientIP(ctx)
+	if ip.Is6() {
+		prefix, _ := ip.Prefix(64)
+		return prefix.String()
+	}
+	return ip.String()
+}
+
 func Wrap(next http.Handler, o Options) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := o.Clock.Now()

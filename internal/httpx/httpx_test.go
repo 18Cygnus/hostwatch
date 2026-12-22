@@ -195,3 +195,24 @@ func TestFR_HUB_10_H1_08_PanicGives500AndServerSurvives(t *testing.T) {
 		t.Fatalf("log:\n%s", got)
 	}
 }
+
+func TestNFR_16_H1_07_ClientKeyGroupsIPv6ByPrefix64(t *testing.T) {
+	for peer, want := range map[string]string{
+		"203.0.113.9:1":               "203.0.113.9",
+		"[::ffff:203.0.113.9]:1":      "203.0.113.9",
+		"[2001:db8:1:2::9]:1":         "2001:db8:1:2::/64",
+		"[2001:db8:1:2:ffff:1:2:3]:1": "2001:db8:1:2::/64",
+		"[2001:db8:1:3::9]:1":         "2001:db8:1:3::/64",
+	} {
+		var key, full string
+		h, logs := wrap(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			key, full = ClientKey(r.Context()), ClientIP(r.Context()).String()
+		}), "")
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = peer
+		serve(h, r)
+		if key != want || !strings.Contains(logs.String(), "client_ip="+full+" ") {
+			t.Errorf("%s: key %q, want %q, log %s", peer, key, want, logs)
+		}
+	}
+}

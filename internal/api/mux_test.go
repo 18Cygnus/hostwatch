@@ -3,12 +3,14 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -49,7 +51,10 @@ func app(t *testing.T, c Config, handlers map[string]http.Handler) *httptest.Ser
 	if c.Fallback == nil {
 		c.Fallback = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ui") })
 	}
-	h := httpx.Wrap(mux(c, testRoutes, nil, handlers), httpx.Options{Log: slog.New(slog.DiscardHandler), Clock: testkit.NewClock(), PublicURL: func() string { return "" }})
+	h := httpx.Wrap(mux(c, testRoutes, nil, handlers), httpx.Options{
+		Log: slog.New(slog.DiscardHandler), Clock: testkit.NewClock(), PublicURL: func() string { return "" },
+		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")},
+	})
 	s := httptest.NewServer(h)
 	t.Cleanup(s.Close)
 	return s
@@ -395,5 +400,32 @@ func TestFR_AUTH_08_AuthorizeHandsIdentityAndHeadersToTheRequest(t *testing.T) {
 	got.wantProblem(t, 429, "rate_limited")
 	if got.header.Get("Retry-After") != "30" || !strings.Contains(got.body, `"retry_after_seconds":30`) {
 		t.Fatalf("Retry-After from Authorize lost: %v %s", got.header, got.body)
+	}
+}
+
+func TestNFR_16_H1_07_OneIPv6Subscriber64SharesOneBucket(t *testing.T) {
+	s := app(t, Config{}, allHandlers(testRoutes, okHandler))
+	from := func(ip string) int {
+		req, err := http.NewRequest("POST", s.URL+"/api/v1/open", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("X-Forwarded-For", ip)
+		res, err := s.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	for n := range 10 {
+		if got := from(fmt.Sprintf("2001:db8:1:2::%x", n+1)); got != 200 {
+			t.Fatalf("request %d: %d", n, got)
+		}
+	}
+	for ip, want := range map[string]int{"2001:db8:1:2:ffff::1": 429, "2001:db8:1:3::1": 200, "203.0.113.1": 200, "203.0.113.2": 200} {
+		if got := from(ip); got != want {
+			t.Errorf("%s: %d, want %d", ip, got, want)
+		}
 	}
 }

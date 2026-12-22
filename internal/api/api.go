@@ -82,7 +82,7 @@ func mux(c Config, table []Route, pending []string, handlers ...map[string]http.
 	}
 	take := func(w http.ResponseWriter, r *http.Request, class, principal string) bool {
 		if principal == "" {
-			principal = httpx.ClientIP(r.Context()).String()
+			principal = httpx.ClientKey(r.Context())
 		} else if class == "default" {
 			class = "default_user"
 		}
