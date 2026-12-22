@@ -66,7 +66,7 @@ func openWriter(ctx context.Context, path string, s schema, preUpgrade func(cont
 	if err != nil {
 		return nil, err
 	}
-	w := &Writer{db: db, queue: make(chan *write, writeQueue), done: make(chan struct{})}
+	w := &Writer{db: db, queue: make(chan *write, writeQueueSize), done: make(chan struct{})}
 	go w.loop()
 	var hook func() error
 	if preUpgrade != nil {
@@ -86,16 +86,16 @@ func openWriter(ctx context.Context, path string, s schema, preUpgrade func(cont
 	return w, nil
 }
 
-func openReader(ctx context.Context, path string, s schema, conns int, attach string) (*Reader, error) {
+func openReader(ctx context.Context, path string, s schema, conns int, attachPath string) (*Reader, error) {
 	pragmas := slices.DeleteFunc(slices.Clone(s.pragmas), func(p string) bool {
 		return slices.ContainsFunc(persistentPragmas, func(prefix string) bool { return strings.HasPrefix(p, prefix) })
 	})
 	db, err := openPool(path, "?mode=ro", conns, func(ctx context.Context, conn driver.Conn) error {
-		if err := execAll(ctx, conn, pragmas); err != nil || attach == "" {
+		if err := execAll(ctx, conn, pragmas); err != nil || attachPath == "" {
 			return err
 		}
 		_, err := conn.(driver.ExecerContext).ExecContext(ctx, "ATTACH DATABASE ? AS metrics",
-			[]driver.NamedValue{{Ordinal: 1, Value: fileURI(attach) + "?mode=ro"}})
+			[]driver.NamedValue{{Ordinal: 1, Value: fileURI(attachPath) + "?mode=ro"}})
 		return err
 	})
 	if err != nil {

@@ -246,7 +246,7 @@ func TestFR_HUB_08_ForeignKeyViolationWithoutMarkerFails(t *testing.T) {
 
 func TestFR_BACKUP_07_PreUpgradeHook(t *testing.T) {
 	next := map[string]string{"hostwatch/0002_add.sql": "CREATE TABLE added (n);", "metrics/0002_add.sql": "CREATE TABLE added (n);"}
-	install := func(t *testing.T, configured bool) string {
+	seedDir := func(t *testing.T, configured bool) string {
 		dir := t.TempDir()
 		db := openDB(t, Options{Dir: dir})
 		if configured {
@@ -264,15 +264,15 @@ func TestFR_BACKUP_07_PreUpgradeHook(t *testing.T) {
 	t.Run("not called", func(t *testing.T) {
 		calls = 0
 		mustOpenFS(t, Options{Dir: t.TempDir(), PreUpgrade: counting}, withMigrations(t, next))
-		closeDB(t, openDB(t, Options{Dir: install(t, true), PreUpgrade: counting}))
-		mustOpenFS(t, Options{Dir: install(t, false), PreUpgrade: counting}, withMigrations(t, next))
+		closeDB(t, openDB(t, Options{Dir: seedDir(t, true), PreUpgrade: counting}))
+		mustOpenFS(t, Options{Dir: seedDir(t, false), PreUpgrade: counting}, withMigrations(t, next))
 		if calls != 0 {
 			t.Fatalf("%d calls on a fresh, current or unconfigured database", calls)
 		}
 	})
 
 	t.Run("runs before the migration and can back up", func(t *testing.T) {
-		dir := install(t, true)
+		dir := seedDir(t, true)
 		out := filepath.Join(t.TempDir(), "pre.db")
 		db := mustOpenFS(t, Options{Dir: dir, PreUpgrade: func(ctx context.Context, f File) error {
 			if err := f.Reader.VacuumInto(ctx, out); err != nil {
@@ -290,7 +290,7 @@ func TestFR_BACKUP_07_PreUpgradeHook(t *testing.T) {
 	})
 
 	t.Run("failure stops everything", func(t *testing.T) {
-		dir := install(t, true)
+		dir := seedDir(t, true)
 		before := state(t, dir, "hostwatch") + state(t, dir, "metrics")
 		boom := errors.New("disk full")
 		_, err := openFS(t, Options{Dir: dir, PreUpgrade: func(context.Context, File) error { return boom }}, withMigrations(t, next))

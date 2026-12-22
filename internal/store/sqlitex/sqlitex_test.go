@@ -220,13 +220,13 @@ func checkPragmas(t *testing.T, name string, f File, readers int) {
 	if err := f.Writer.Do(t.Context(), check("writer")); err != nil {
 		t.Fatal(err)
 	}
-	var all, done sync.WaitGroup
-	all.Add(readers)
+	var barrier, done sync.WaitGroup
+	barrier.Add(readers)
 	for range readers {
 		done.Go(func() {
 			err := f.Reader.Do(t.Context(), func(tx *Tx) error {
-				all.Done()
-				all.Wait()
+				barrier.Done()
+				barrier.Wait()
 				if name == "hostwatch" {
 					if _, err := tx.Exec("SELECT count(*) FROM metrics.metrics_meta"); err != nil {
 						return err
@@ -314,14 +314,14 @@ func TestFR_HUB_08_F2_04_CancelWhileWaiting(t *testing.T) {
 	defer release()
 
 	var queued sync.WaitGroup
-	for range writeQueue - 1 {
+	for range writeQueueSize - 1 {
 		queued.Go(func() {
 			if err := f.Writer.Do(context.Background(), execFn("INSERT INTO k VALUES (1)")); err != nil {
 				t.Error(err)
 			}
 		})
 	}
-	waitFor(t, func() bool { return len(f.Writer.queue) == writeQueue-1 })
+	waitFor(t, func() bool { return len(f.Writer.queue) == writeQueueSize-1 })
 
 	cancelled := func(wantQueued int) {
 		ctx, cancel := context.WithCancel(context.Background())
@@ -338,11 +338,11 @@ func TestFR_HUB_08_F2_04_CancelWhileWaiting(t *testing.T) {
 			t.Fatal("Do did not return while the writer was busy")
 		}
 	}
-	cancelled(writeQueue)
-	if len(f.Writer.queue) != writeQueue {
+	cancelled(writeQueueSize)
+	if len(f.Writer.queue) != writeQueueSize {
 		t.Fatal("queue is not full")
 	}
-	cancelled(writeQueue)
+	cancelled(writeQueueSize)
 
 	if err := release(); err != nil {
 		t.Fatal(err)
@@ -352,8 +352,8 @@ func TestFR_HUB_08_F2_04_CancelWhileWaiting(t *testing.T) {
 	if got := count(t, f, "k WHERE n = 99"); got != 0 {
 		t.Fatalf("%d cancelled writes committed", got)
 	}
-	if got := count(t, f, "k"); got != writeQueue-1 {
-		t.Fatalf("%d rows, want %d", got, writeQueue-1)
+	if got := count(t, f, "k"); got != writeQueueSize-1 {
+		t.Fatalf("%d rows, want %d", got, writeQueueSize-1)
 	}
 	waitFor(t, func() bool { return runtime.NumGoroutine() <= goroutines+2 })
 }

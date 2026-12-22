@@ -21,9 +21,9 @@ type sqliteConn interface {
 }
 
 type spy struct {
-	mu                              sync.Mutex
-	writeTx, writeConns             map[string]int
-	maxWriteTx, maxWriteConns, seen map[string]int
+	mu                               sync.Mutex
+	writeTx, writeConns              map[string]int
+	maxWriteTx, maxWriteConns, begun map[string]int
 }
 
 func (s *spy) add(open, peak map[string]int, file string, delta int) {
@@ -70,7 +70,9 @@ func (c *spyConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx
 	}
 	s := c.c.spy
 	s.add(s.writeTx, s.maxWriteTx, c.c.file, 1)
-	s.add(s.seen, map[string]int{}, c.c.file, 1)
+	s.mu.Lock()
+	s.begun[c.c.file]++
+	s.mu.Unlock()
 	return spyTx{tx, s, c.c.file}, nil
 }
 
@@ -92,8 +94,8 @@ func (t spyTx) Rollback() error {
 	return t.Tx.Rollback()
 }
 
-func install(t *testing.T) *spy {
-	s := &spy{writeTx: map[string]int{}, writeConns: map[string]int{}, maxWriteTx: map[string]int{}, maxWriteConns: map[string]int{}, seen: map[string]int{}}
+func installSpy(t *testing.T) *spy {
+	s := &spy{writeTx: map[string]int{}, writeConns: map[string]int{}, maxWriteTx: map[string]int{}, maxWriteConns: map[string]int{}, begun: map[string]int{}}
 	original := newConnector
 	newConnector = func(dsn string) (driver.Connector, error) {
 		base, err := original(dsn)
@@ -108,7 +110,7 @@ func install(t *testing.T) *spy {
 }
 
 func TestFR_HUB_08_F2_03_OneWriteTransactionPerFile(t *testing.T) {
-	s := install(t)
+	s := installSpy(t)
 	db := openDB(t, Options{})
 	for _, f := range files(db) {
 		exec(t, f.Writer, "CREATE TABLE k (n INTEGER) STRICT")
@@ -139,8 +141,8 @@ func TestFR_HUB_08_F2_03_OneWriteTransactionPerFile(t *testing.T) {
 	}
 	wg.Wait()
 	for _, file := range []string{"hostwatch.db", "metrics.db"} {
-		if s.seen[file] < 50 {
-			t.Errorf("%s: spy saw %d write transactions, want at least 50", file, s.seen[file])
+		if s.begun[file] < 50 {
+			t.Errorf("%s: spy saw %d write transactions, want at least 50", file, s.begun[file])
 		}
 		if s.maxWriteTx[file] != 1 {
 			t.Errorf("%s: %d write transactions were open at once", file, s.maxWriteTx[file])

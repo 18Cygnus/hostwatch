@@ -18,7 +18,11 @@ import (
 
 type Tx = sql.Tx
 
-const writeQueue = 2048
+const (
+	writeQueueSize = 2048
+	hostwatchAppID = 0x48574442
+	metricsAppID   = 0x48574D54
+)
 
 var errClosed = errors.New("sqlitex: database is closed")
 
@@ -61,11 +65,11 @@ func open(ctx context.Context, o Options, fsys fs.FS) (_ *DB, err error) {
 			db.Close()
 		}
 	}()
-	hostwatch, err := loadSchema(fsys, "hostwatch", 1213678658)
+	hostwatch, err := loadSchema(fsys, "hostwatch", hostwatchAppID)
 	if err != nil {
 		return nil, err
 	}
-	metrics, err := loadSchema(fsys, "metrics", 1213680980)
+	metrics, err := loadSchema(fsys, "metrics", metricsAppID)
 	if err != nil {
 		return nil, err
 	}
