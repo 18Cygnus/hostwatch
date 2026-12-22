@@ -29,7 +29,7 @@ const (
 func TestMain(m *testing.M) {
 	if dir := os.Getenv(childDir); dir != "" {
 		err := Run(context.Background(), Options{
-			Config: config.Hub{Listen: "127.0.0.1:0", DataDir: dir, DBReaders: 2},
+			Config: config.Hub{Listen: "127.0.0.1:0", DataDir: dir, ConfigDir: dir + "-config", DBReaders: 2},
 			Log:    slog.New(slog.DiscardHandler),
 			Listening: func(l net.Listener) {
 				fmt.Println(l.Addr())
