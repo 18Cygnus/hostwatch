@@ -1,0 +1,139 @@
+package cli
+
+import (
+	"bufio"
+	"bytes"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+)
+
+const childArgs = "HW_TEST_CHILD_ARGS"
+
+func TestMain(m *testing.M) {
+	if args := os.Getenv(childArgs); args != "" {
+		os.Exit(Run(strings.Split(args, "\n"), os.Stdout, os.Stderr))
+	}
+	os.Exit(m.Run())
+}
+
+func hubArgs(dir string, extra ...string) []string {
+	return append([]string{"hub", "--config-dir", dir, "--data-dir", dir, "--listen", "127.0.0.1:0"}, extra...)
+}
+
+func TestFR_HUB_12_H1_01_HubServesAndExitsZeroOnSIGTERM(t *testing.T) {
+	cmd := exec.Command(os.Args[0])
+	cmd.Env = append(os.Environ(), childArgs+"="+strings.Join(hubArgs(t.TempDir(), "--log-format", "json"), "\n"))
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer cmd.Process.Kill()
+	var log bytes.Buffer
+	lines := bufio.NewScanner(io.TeeReader(stderr, &log))
+	var address string
+	for lines.Scan() {
+		if m := regexp.MustCompile(`"address":"([^"]+)"`).FindStringSubmatch(lines.Text()); m != nil {
+			address = m[1]
+		}
+		if strings.Contains(lines.Text(), `"msg":"ready"`) {
+			break
+		}
+	}
+	res, err := http.Get("http://" + address + "/healthz")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, log.String())
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || string(body) != `{"status":"ok"}` {
+		t.Fatalf("healthz %d %s", res.StatusCode, body)
+	}
+	begin := time.Now()
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	for lines.Scan() {
+	}
+	if err := cmd.Wait(); err != nil || time.Since(begin) > 15*time.Second {
+		t.Fatalf("exit after %v: %v\n%s", time.Since(begin), err, log.String())
+	}
+}
+
+func TestFR_HUB_01_H1_12_StartFailuresAreClear(t *testing.T) {
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	locked := t.TempDir()
+	db, err := sqlitex.Open(t.Context(), sqlitex.Options{Dir: locked})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	toml := func(body string) string {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "hub.toml"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	readonly := t.TempDir()
+	if err := os.Chmod(readonly, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		args []string
+		code int
+		want []string
+	}{
+		"port in use":   {hubArgs(t.TempDir(), "--listen", taken.Addr().String()), 1, []string{taken.Addr().String(), "address already in use"}},
+		"lock held":     {hubArgs(locked), 1, []string{"hub.lock", "stop the hub first"}},
+		"bad toml":      {hubArgs(toml("listen = [")), 78, []string{"hub.toml"}},
+		"unknown key":   {hubArgs(toml("lisen = \"x\"")), 78, []string{"hub.toml", "lisen"}},
+		"bad value":     {hubArgs(t.TempDir(), "--db-readers", "0"), 78, []string{"db_readers"}},
+		"cannot write":  {hubArgs(t.TempDir(), "--data-dir", filepath.Join(readonly, "data")), 74, []string{"permission denied"}},
+		"unknown flag":  {hubArgs(t.TempDir(), "--nope"), 2, []string{"-nope"}},
+		"stray argment": {hubArgs(t.TempDir(), "extra"), 2, []string{`"extra"`}},
+	} {
+		if name == "cannot write" && os.Geteuid() == 0 {
+			continue
+		}
+		var out, errb bytes.Buffer
+		code := Run(c.args, &out, &errb)
+		if code != c.code || strings.Contains(errb.String(), "goroutine ") {
+			t.Errorf("%s: exit %d, want %d: %s", name, code, c.code, errb.String())
+		}
+		for _, want := range c.want {
+			if !strings.Contains(errb.String(), want) {
+				t.Errorf("%s: message %q does not mention %q", name, errb.String(), want)
+			}
+		}
+	}
+}
+
+func TestFR_HUB_01_HubHelpListsEveryOption(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := Run([]string{"hub", "--help"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d %s", code, errb.String())
+	}
+	for _, flag := range []string{"--listen", "--config-dir", "--data-dir", "--public-url", "--trusted-proxies", "--log-level", "--log-format", "--check-concurrency", "--db-readers", "--reset-metrics", `"127.0.0.1:8080"`} {
+		if !strings.Contains(out.String(), flag) {
+			t.Errorf("help misses %s:\n%s", flag, out.String())
+		}
+	}
+}

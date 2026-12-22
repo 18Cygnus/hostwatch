@@ -4,7 +4,7 @@ hostwatch is self-hosted monitoring for individuals and homelabs, from a few hos
 
 ## Status
 
-Pre-alpha. Nothing usable yet. The repository holds a skeleton that prints its version and the machine contracts the code reads (`spec/openapi.yaml`, `spec/schema-hostwatch.sql`, `spec/schema-metrics.sql`).
+Pre-alpha. Nothing usable yet. `hw hub` starts, answers `/healthz` and serves no API yet. The repository also holds the machine contracts the code reads (`spec/openapi.yaml`, `spec/schema-hostwatch.sql`, `spec/schema-metrics.sql`).
 
 ## Documentation
 

@@ -12,6 +12,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "hw %s protocol_version=%d\n", version.Version, version.ProtocolVersion)
 		return 0
 	}
-	fmt.Fprintln(stderr, "usage: hw --version")
+	if len(args) > 0 && args[0] == "hub" {
+		return runHub(args[1:], stdout, stderr)
+	}
+	fmt.Fprintln(stderr, "usage: hw hub [flags] | hw --version")
 	return 2
 }

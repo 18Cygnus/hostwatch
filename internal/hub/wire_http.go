@@ -1,0 +1,36 @@
+package hub
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/api"
+	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/httpx"
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+)
+
+func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, error) {
+	publicURL, err := storeconfig.PublicURL(ctx, db.Hostwatch.Reader)
+	if err != nil {
+		return nil, err
+	}
+	if o.Config.PublicURL != "" && publicURL != "" && o.Config.PublicURL != publicURL {
+		o.Log.Warn("public_url in the configuration differs from the saved one; using the saved one")
+	}
+	routes := api.Mux(api.Config{Clock: clock.Real{}, Closing: ctx, Fallback: httpx.UI(o.UI, o.AppJS)},
+		map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))})
+	return wrap(o, routes, publicURL), nil
+}
+
+func writersAlive(db *sqlitex.DB) func(context.Context) error {
+	return func(context.Context) error {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		nothing := func(*sqlitex.Tx) error { return nil }
+		return errors.Join(db.Hostwatch.Writer.Do(ctx, nothing), db.Metrics.Writer.Do(ctx, nothing))
+	}
+}
