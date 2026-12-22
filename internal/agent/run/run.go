@@ -240,7 +240,7 @@ func (a *agent) push(ctx context.Context) {
 	out := a.hub.Push(ctx, a.cred.AgentSecret, a.cred.HostID, proto.PushRequest{
 		ProtocolVersion: version.ProtocolVersion,
 		AgentVersion:    version.Version,
-		SentAt:          a.Clock.Now().UTC(),
+		SentAt:          a.Clock.Now().UTC().Truncate(time.Millisecond),
 		IntervalSeconds: int(a.every() / time.Second),
 		Host:            a.host,
 		Stats:           stats,

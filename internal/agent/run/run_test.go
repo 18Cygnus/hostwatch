@@ -936,6 +936,25 @@ func TestFR_AGENT_03_UnusableNewCredentialsAreReported(t *testing.T) {
 	})
 }
 
+type offsetClock time.Duration
+
+func (o offsetClock) Now() time.Time { return time.Now().Add(time.Duration(o)) }
+
+func TestFR_AGENT_12_SentAtCarriesMilliseconds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := enrolled(t)
+		r.opts.Clock = offsetClock(123456789)
+		r.start()
+		r.sleep(time.Minute)
+		for _, a := range r.hub.attempts() {
+			if a.req.SentAt.Nanosecond() != 123000000 {
+				t.Fatal(a.req.SentAt)
+			}
+		}
+		r.stop()
+	})
+}
+
 func TestFR_AGENT_05_SamplesWaitingAtShutdownAreSent(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := enrolled(t)
