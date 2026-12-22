@@ -88,11 +88,7 @@ func (s *Service) login(ctx context.Context, email, password string, oldSecrets 
 	}
 
 	now := s.clock.Now()
-	agent := strings.ToValidUTF8(c.UserAgent, "\uFFFD")
-	if runes := []rune(agent); len(runes) > maxUserAgentSize {
-		agent = string(runes[:maxUserAgentSize])
-	}
-	issued := Issued{Secret: newSecret()}
+	var issued Issued
 	err = s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
 		current, err := storeconfig.UserByID(ctx, tx, u.ID)
 		if err != nil {
@@ -101,22 +97,12 @@ func (s *Service) login(ctx context.Context, email, password string, oldSecrets 
 		if current.PasswordHash != u.PasswordHash || !current.DisabledAt.IsZero() {
 			return ErrInvalidCredentials
 		}
-		if issued.Settings, err = storeconfig.ReadAuthSettings(ctx, tx); err != nil {
-			return err
-		}
 		for _, old := range oldSecrets {
 			if err := storeconfig.RevokeSessionByHash(ctx, tx, digest(old), "logout", now); err != nil {
 				return err
 			}
 		}
-		current.LastLoginAt = now
-		issued.User = current
-		issued.Session = storeconfig.Session{ID: ids.New(ids.Session, now), UserID: u.ID, TokenHash: digest(issued.Secret), CSRFToken: newSecret(),
-			IP: c.IP, UserAgent: agent, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(issued.Settings.SessionAbsolute)}
-		if err := storeconfig.InsertSession(ctx, tx, issued.Session); err != nil {
-			return err
-		}
-		if err := storeconfig.RecordLogin(ctx, tx, u.ID, hash, now); err != nil {
+		if issued, err = s.startSession(ctx, tx, current, hash, c, now); err != nil {
 			return err
 		}
 		return s.write(tx, Principal{User: current}, c, "user.login", "session", issued.Session.ID)
@@ -125,6 +111,25 @@ func (s *Service) login(ctx context.Context, email, password string, oldSecrets 
 		return Issued{}, err
 	}
 	return issued, nil
+}
+
+func (s *Service) startSession(ctx context.Context, tx *sqlitex.Tx, u storeconfig.User, hash string, c Client, now time.Time) (Issued, error) {
+	settings, err := storeconfig.ReadAuthSettings(ctx, tx)
+	if err != nil {
+		return Issued{}, err
+	}
+	agent := strings.ToValidUTF8(c.UserAgent, "\uFFFD")
+	if runes := []rune(agent); len(runes) > maxUserAgentSize {
+		agent = string(runes[:maxUserAgentSize])
+	}
+	u.LastLoginAt = now
+	issued := Issued{User: u, Secret: newSecret(), Settings: settings}
+	issued.Session = storeconfig.Session{ID: ids.New(ids.Session, now), UserID: u.ID, TokenHash: digest(issued.Secret), CSRFToken: newSecret(),
+		IP: c.IP, UserAgent: agent, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(settings.SessionAbsolute)}
+	if err := storeconfig.InsertSession(ctx, tx, issued.Session); err != nil {
+		return Issued{}, err
+	}
+	return issued, storeconfig.RecordLogin(ctx, tx, u.ID, hash, now)
 }
 
 func (s *Service) auditLoginFailure(ctx context.Context, u storeconfig.User, c Client) {

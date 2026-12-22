@@ -75,13 +75,13 @@ func (s *Service) withHashSlot(ctx context.Context, fn func()) error {
 	return nil
 }
 
-func validPassword(password string) bool {
+func ValidPassword(password string) bool {
 	n := utf8.RuneCountInString(password)
 	return n >= 12 && n <= 128
 }
 
 func (s *Service) HashPassword(ctx context.Context, password string) (string, error) {
-	if !validPassword(password) {
+	if !ValidPassword(password) {
 		return "", ErrPasswordLength
 	}
 	salt := make([]byte, saltSize)
