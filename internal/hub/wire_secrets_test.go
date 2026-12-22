@@ -717,3 +717,42 @@ func TestFR_HUB_04_F3_03_AnEmptyKeyVariableDoesNotCreateANewKey(t *testing.T) {
 		})
 	}
 }
+
+func restrict(t *testing.T, dir string, mode os.FileMode) {
+	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Skip("root reads and writes anywhere")
+	}
+	if err := os.Chmod(dir, mode); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0o700) })
+}
+
+func TestFR_HUB_04_F3_08_AnUnreadableConfigFolderIsNotAMissingKey(t *testing.T) {
+	h := newHub(t)
+	h.storeSecrets(h.mustStart())
+	before := h.meta() + h.flags()
+	restrict(t, h.config, 0)
+	if _, _, err := secrets.Load(h.config, func(string) (string, bool) { return "", false }); err == nil || errors.Is(err, secrets.ErrNoKey) {
+		t.Fatalf("Load: %v", err)
+	}
+	if _, err := h.start(); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("start: %v", err)
+	}
+	if h.meta()+h.flags() != before {
+		t.Fatal("database changed")
+	}
+}
+
+func TestFR_HUB_04_F3_09_LostKeyIsRecordedBeforeANewOneIsMade(t *testing.T) {
+	h := newHub(t)
+	k := h.mustStart()
+	h.storeSecrets(k)
+	h.move(h.keyFile, h.keyFile+".old")
+	restrict(t, h.config, 0o500)
+	if _, err := h.start(); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("start: %v", err)
+	}
+	h.want("missing", k, k)
+}
