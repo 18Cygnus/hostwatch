@@ -592,3 +592,18 @@ func TestFR_AUTH_08_S1_11_RefusalsWithoutAKnownCallerAreNotAudited(t *testing.T)
 		t.Fatal("anyone can fill the database: ", len(rows))
 	}
 }
+
+func TestFR_AUTH_07_2_ReadTokensOpenOnlyRoutesOfScopeRead(t *testing.T) {
+	w := newWorld(t, hubURL)
+	admin, _ := w.people(t)
+	token := w.tokenFor(t, admin, "read")
+	authorize := Authorize(w.auth, w.clock, slog.New(slog.DiscardHandler))
+	for scope, open := range map[string]bool{"read": true, "write": false, "none": false, "Write": false, "": false} {
+		req := httptest.NewRequest("POST", "/x", nil)
+		req.Header.Set("Authorization", "Bearer "+token.bearer)
+		_, _, refused := authorize(httptest.NewRecorder(), req, Route{"POST", "/x", "x", "admin", false, scope, "default"})
+		if open != (refused == nil) || !open && refused.Code != "scope_insufficient" {
+			t.Errorf("scope %q: %+v", scope, refused)
+		}
+	}
+}

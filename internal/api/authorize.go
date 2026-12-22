@@ -115,7 +115,7 @@ func check(w http.ResponseWriter, r *http.Request, s *auth.Service, rt Route) (*
 		return &p, forbidden("session_required"), nil
 	case rt.MinRole == "admin" && p.User.Role != "admin":
 		return &p, forbidden("forbidden"), nil
-	case p.Token != nil && rt.Scope == "write" && !p.CanWrite():
+	case p.Token != nil && rt.Scope != "read" && !p.CanWrite():
 		return &p, forbidden("scope_insufficient"), nil
 	}
 	return &p, nil, nil

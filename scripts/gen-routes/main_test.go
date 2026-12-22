@@ -53,3 +53,12 @@ func TestFR_AUTH_08_H1_10_OperationWithoutAnExtensionFails(t *testing.T) {
 		})
 	}
 }
+
+func TestFR_AUTH_07_2_TokenScopeOutsideTheContractListFails(t *testing.T) {
+	for scope, ok := range map[string]bool{"none": true, "read": true, "write": true, "Write": false, "admin": false, `""`: false} {
+		_, err := generate(spec("x-hw-min-role: viewer", "x-hw-session-only: false", "x-hw-token-scope: "+scope, "x-hw-rate-limit: default"))
+		if ok != (err == nil) || !ok && !strings.Contains(err.Error(), "x-hw-token-scope") {
+			t.Errorf("scope %s: %v", scope, err)
+		}
+	}
+}
