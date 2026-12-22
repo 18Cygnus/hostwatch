@@ -68,15 +68,11 @@ func (s *Service) changePassword(ctx context.Context, p Principal, current, next
 	}
 	secret := newSecret()
 	err = s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
-		session, user, err := storeconfig.SessionByHash(ctx, tx, p.Session.TokenHash)
-		switch {
-		case errors.Is(err, ErrNotFound):
-			return ErrUnauthenticated
-		case err != nil:
+		session, user, err := s.live(ctx, tx, p.Session.TokenHash)
+		if err != nil {
 			return err
-		case !user.DisabledAt.IsZero():
-			return ErrUnauthenticated
-		case user.PasswordHash != p.User.PasswordHash:
+		}
+		if user.PasswordHash != p.User.PasswordHash {
 			return ErrInvalidCredentials
 		}
 		now := s.clock.Now()

@@ -138,28 +138,27 @@ func (s *Service) auditLoginFailure(ctx context.Context, u storeconfig.User, c C
 	s.record(ctx, e)
 }
 
+func (s *Service) live(ctx context.Context, tx *sqlitex.Tx, hash string) (storeconfig.Session, storeconfig.User, error) {
+	session, user, err := storeconfig.LiveSession(ctx, tx, hash, s.clock.Now())
+	if errors.Is(err, ErrNotFound) {
+		err = ErrUnauthenticated
+	}
+	return session, user, err
+}
+
 func (s *Service) Session(ctx context.Context, secret string) (Principal, error) {
 	var (
-		session  storeconfig.Session
-		user     storeconfig.User
-		settings storeconfig.AuthSettings
+		session storeconfig.Session
+		user    storeconfig.User
 	)
 	err := s.db.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
-		if settings, err = storeconfig.ReadAuthSettings(ctx, tx); err != nil {
-			return err
-		}
-		session, user, err = storeconfig.SessionByHash(ctx, tx, digest(secret))
+		session, user, err = s.live(ctx, tx, digest(secret))
 		return err
 	})
-	now := s.clock.Now()
-	switch {
-	case errors.Is(err, ErrNotFound):
-		return Principal{}, ErrUnauthenticated
-	case err != nil:
+	if err != nil {
 		return Principal{}, err
-	case !now.Before(session.ExpiresAt) || now.Sub(session.LastSeenAt) >= settings.SessionIdle || !user.DisabledAt.IsZero():
-		return Principal{}, ErrUnauthenticated
 	}
+	now := s.clock.Now()
 	if now.Sub(session.LastSeenAt) >= touchEvery {
 		if err := s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return storeconfig.TouchSession(ctx, tx, session.ID, now) }); err != nil {
 			s.log.Warn("last_seen_at of a session was not updated", "error", err)
@@ -180,11 +179,7 @@ func (s *Service) Logout(ctx context.Context, p Principal, c Client) error {
 
 func (s *Service) Sessions(ctx context.Context, p Principal) (out []storeconfig.Session, err error) {
 	err = s.db.Reader.Do(ctx, func(tx *sqlitex.Tx) error {
-		settings, err := storeconfig.ReadAuthSettings(ctx, tx)
-		if err != nil {
-			return err
-		}
-		out, err = storeconfig.LiveSessions(ctx, tx, p.User.ID, s.clock.Now(), settings.SessionIdle)
+		out, err = storeconfig.LiveSessions(ctx, tx, p.User.ID, s.clock.Now())
 		return err
 	})
 	return out, err

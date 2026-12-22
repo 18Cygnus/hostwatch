@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -517,5 +518,37 @@ func TestFR_AUTH_08_S1_11_AClientThatHangsUpIsStillAudited(t *testing.T) {
 	w.auth.Denied(gone, &p, "createGroup", "forbidden", auth.Client{})
 	if w.denials(t) != 1 {
 		t.Fatal("the row was lost")
+	}
+}
+
+type whileReading struct {
+	body io.Reader
+	do   func()
+}
+
+func (r *whileReading) Read(p []byte) (int, error) {
+	if r.do != nil {
+		r.do()
+		r.do = nil
+	}
+	return r.body.Read(p)
+}
+
+func TestFR_AUTH_07_S1_09_SessionRevokedWhileTheBodyIsSentGetsNoToken(t *testing.T) {
+	w := newWorld(t, hubURL)
+	w.addUser(t, "ada@example.test", "admin")
+	stolen := w.logIn(t, "ada@example.test", password)
+	body := &whileReading{strings.NewReader(`{"name":"late","scope":"write"}`), func() {
+		w.exec(t, "UPDATE sessions SET revoked_at = 1, revoked_reason = 'password_change'")
+	}}
+	req := httptest.NewRequest("POST", "/api/v1/me/tokens", body)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", hubURL)
+	req.Header.Set("X-CSRF-Token", stolen.csrf)
+	req.AddCookie(&http.Cookie{Name: "hw_session", Value: stolen.cookie})
+	rec := httptest.NewRecorder()
+	w.handler.ServeHTTP(rec, req)
+	if rec.Code != 401 || code(rec) != "unauthenticated" || len(w.strings(t, "SELECT id FROM api_tokens")) != 0 {
+		t.Fatal(rec.Code, rec.Body)
 	}
 }

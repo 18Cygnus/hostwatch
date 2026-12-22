@@ -55,9 +55,6 @@ func (s *Service) Tokens(ctx context.Context, p Principal) (out []storeconfig.To
 }
 
 func (s *Service) CreateToken(ctx context.Context, p Principal, name, scope string, ttl time.Duration, c Client) (storeconfig.Token, string, error) {
-	if scope == "write" && p.User.Role != "admin" {
-		return storeconfig.Token{}, "", ErrScopeExceedsRole
-	}
 	now, secret := s.clock.Now(), tokenScheme+newSecret()
 	token := storeconfig.Token{ID: ids.New(ids.Token, now), UserID: p.User.ID, Name: name, Scope: scope,
 		Hash: digest(secret), Prefix: secret[:tokenPrefixSize], CreatedAt: now}
@@ -65,6 +62,13 @@ func (s *Service) CreateToken(ctx context.Context, p Principal, name, scope stri
 		token.ExpiresAt = now.Add(ttl)
 	}
 	err := s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+		_, user, err := s.live(ctx, tx, p.Session.TokenHash)
+		if err != nil {
+			return err
+		}
+		if scope == "write" && user.Role != "admin" {
+			return ErrScopeExceedsRole
+		}
 		if err := storeconfig.InsertToken(ctx, tx, token); err != nil {
 			return err
 		}

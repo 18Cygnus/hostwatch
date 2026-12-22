@@ -418,3 +418,30 @@ func TestFR_AUTH_10_2_NewPasswordFollowsThePolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestFR_AUTH_07_S1_09_NoTokenAfterTheSessionUserOrRoleWentAway(t *testing.T) {
+	for name, c := range map[string]struct {
+		change string
+		want   error
+	}{
+		"session revoked": {"UPDATE sessions SET revoked_at = 1, revoked_reason = 'password_change'", ErrUnauthenticated},
+		"session expired": {"UPDATE sessions SET expires_at = 1", ErrUnauthenticated},
+		"session idle":    {"UPDATE sessions SET last_seen_at = 1", ErrUnauthenticated},
+		"user disabled":   {"UPDATE users SET disabled_at = 1 WHERE email = 'ada@example.test'", ErrUnauthenticated},
+		"admin demoted":   {"UPDATE users SET role = 'viewer' WHERE email = 'ada@example.test'", ErrScopeExceedsRole},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			h.addUser(t, "ada@example.test", "admin", password)
+			h.addUser(t, "root@example.test", "admin", password)
+			p := h.principal(t, "ada@example.test")
+			h.exec(t, c.change)
+			if _, secret, err := h.CreateToken(t.Context(), p, "late", "write", 0, client); !errors.Is(err, c.want) || secret != "" {
+				t.Fatal(err)
+			}
+			if rows := h.strings(t, "SELECT id FROM api_tokens"); len(rows) != 0 {
+				t.Fatal(rows)
+			}
+		})
+	}
+}

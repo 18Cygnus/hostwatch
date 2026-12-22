@@ -27,16 +27,17 @@ func InsertSession(ctx context.Context, tx *sqlitex.Tx, s Session) error {
 	return err
 }
 
-func SessionByHash(ctx context.Context, tx *sqlitex.Tx, hash string) (s Session, u User, err error) {
-	row := tx.QueryRowContext(ctx, "SELECT "+sessionColumns+", "+userColumns+
-		" FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.revoked_at IS NULL", hash)
+const liveSession = ` FROM sessions s JOIN users u ON u.id = s.user_id JOIN hub_settings h
+	WHERE s.revoked_at IS NULL AND u.disabled_at IS NULL AND s.expires_at > ?1 AND s.last_seen_at > ?1 - h.session_idle_hours * 3600`
+
+func LiveSession(ctx context.Context, tx *sqlitex.Tx, hash string, now time.Time) (s Session, u User, err error) {
+	row := tx.QueryRowContext(ctx, "SELECT "+sessionColumns+", "+userColumns+liveSession+" AND s.token_hash = ?2", now.Unix(), hash)
 	return s, u, scanOne(row, append(s.fields(), u.fields()...)...)
 }
 
-func LiveSessions(ctx context.Context, tx *sqlitex.Tx, userID string, now time.Time, idle time.Duration) (out []Session, err error) {
-	rows, err := tx.QueryContext(ctx, "SELECT "+sessionColumns+
-		" FROM sessions s WHERE s.user_id = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND s.last_seen_at > ? ORDER BY s.last_seen_at DESC, s.id",
-		userID, now.Unix(), now.Add(-idle).Unix())
+func LiveSessions(ctx context.Context, tx *sqlitex.Tx, userID string, now time.Time) (out []Session, err error) {
+	rows, err := tx.QueryContext(ctx, "SELECT "+sessionColumns+liveSession+" AND s.user_id = ?2 ORDER BY s.last_seen_at DESC, s.id",
+		now.Unix(), userID)
 	if err != nil {
 		return nil, err
 	}
