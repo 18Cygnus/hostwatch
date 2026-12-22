@@ -326,7 +326,7 @@ func TestFR_AGENT_04_InterfaceSelection(t *testing.T) {
 func (r *rig) master(t testing.TB, lower, upper string) {
 	t.Helper()
 	dir := filepath.Join(r.sys, "class/net", lower)
-	if err := errors.Join(os.MkdirAll(dir, 0o755), os.Symlink(filepath.Join("..", upper), filepath.Join(dir, "master"))); err != nil {
+	if err := errors.Join(os.MkdirAll(dir, 0o755), os.MkdirAll(filepath.Join(r.sys, "class/net", upper), 0o755), os.Symlink(filepath.Join("..", upper), filepath.Join(dir, "master"))); err != nil {
 		t.Fatal(err)
 	}
 }
