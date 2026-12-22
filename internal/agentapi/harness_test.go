@@ -54,6 +54,7 @@ type hub struct {
 	db      *sqlitex.DB
 	service *ingest.Service
 	agents  *agentapi.API
+	observe func(context.Context)
 	server  *httptest.Server
 	logs    *logBuffer
 	ip      atomic.Int32
@@ -90,9 +91,15 @@ func (h *hub) start() {
 		},
 	}, api.AccountHandlers(nil, nil, nil), map[string]http.Handler{"getHealth": api.Health(log, writersAlive(db))}, agents.Handlers())
 	h.db, h.service, h.agents = db, service, agents
-	h.server = httptest.NewServer(httpx.Wrap(mux, httpx.Options{
+	wrapped := httpx.Wrap(mux, httpx.Options{
 		Log: log, Clock: h.clock, PublicURL: func() string { return "" },
 		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")},
+	})
+	h.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h.observe != nil {
+			h.observe(r.Context())
+		}
+		wrapped.ServeHTTP(w, r)
 	}))
 	h.server.Client().Timeout = slowdown * 10 * time.Second
 }
@@ -120,6 +127,8 @@ func hold(do func(context.Context, func(*sqlitex.Tx) error) error) (release func
 		<-finished
 	})
 }
+
+func (h *hub) logged(message string) bool { return strings.Contains(h.logs.String(), message) }
 
 func (h *hub) stop() {
 	h.server.Close()
