@@ -19,6 +19,8 @@ import (
 	"github.com/18cygnus/hostwatch/internal/version"
 )
 
+var sharedSpace = netip.MustParsePrefix("100.64.0.0/10")
+
 type setup struct {
 	account
 	key       secrets.Key
@@ -109,7 +111,7 @@ func InsecurePublicURL(publicURL string) bool {
 	if err != nil {
 		return !strings.EqualFold(u.Hostname(), "localhost")
 	}
-	return !address.IsLoopback() && !address.IsPrivate()
+	return !address.IsLoopback() && !address.IsPrivate() && !sharedSpace.Contains(address)
 }
 
 func (h setup) bootstrap(w http.ResponseWriter, r *http.Request) error {
