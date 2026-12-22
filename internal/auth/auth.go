@@ -78,13 +78,9 @@ func (s *Service) entry(p Principal, c Client, action, targetType, targetID stri
 	return audit.Entry{ActorUserID: p.User.ID, ActorLabel: p.label(), Action: action, TargetType: targetType, TargetID: targetID, IP: c.IP}
 }
 
-func (s *Service) Denied(ctx context.Context, p *Principal, operation, code string, c Client) {
-	e := audit.Entry{ActorLabel: "anonymous", IP: c.IP}
-	if p != nil {
-		e = s.entry(*p, c, "", "", "")
-	}
-	e.Action, e.Outcome, e.TargetType, e.TargetID = "authz.denied", "denied", "operation", operation
-	e.Meta = map[string]any{"code": code}
+func (s *Service) Denied(ctx context.Context, p Principal, operation, code string, c Client) {
+	e := s.entry(p, c, "authz.denied", "operation", operation)
+	e.Outcome, e.Meta = "denied", map[string]any{"code": code}
 	s.record(ctx, e)
 }
 

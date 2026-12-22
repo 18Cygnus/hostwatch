@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -575,5 +576,19 @@ func TestFR_AUTH_08_S1_11_DenialFloodIsAuditedUpToALimitThenRefused(t *testing.T
 	w.clock.Advance(time.Second)
 	if got := s.do(request{method: "POST", url: createGroup.path, as: viewer}); got.Code != 403 {
 		t.Fatal(got.Code)
+	}
+}
+
+func TestFR_AUTH_08_S1_11_RefusalsWithoutAKnownCallerAreNotAudited(t *testing.T) {
+	w := newWorld(t, hubURL)
+	for i := range 20 {
+		got := w.do(request{method: "POST", url: "/api/v1/auth/login", peer: fmt.Sprintf("198.51.100.%d:1", i),
+			header: map[string]string{"Origin": "https://evil.example"}})
+		if got.Code != 403 || code(got) != "origin_mismatch" {
+			t.Fatal(got.Code, code(got))
+		}
+	}
+	if rows := w.strings(t, "SELECT action FROM audit_events"); len(rows) != 0 {
+		t.Fatal("anyone can fill the database: ", len(rows))
 	}
 }

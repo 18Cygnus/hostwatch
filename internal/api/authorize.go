@@ -1,7 +1,6 @@
 package api
 
 import (
-	"cmp"
 	"context"
 	"crypto/subtle"
 	"errors"
@@ -44,19 +43,13 @@ func Authorize(s *auth.Service, c clock.Clock, log *slog.Logger) func(http.Respo
 			r = r.WithContext(context.WithValue(r.Context(), principalKey{}, *p))
 		}
 		principal := principalOf(r).ID()
-		if problem == nil {
-			return r, principal, nil
-		}
-		if problem.Code == "csrf_failed" || problem.Code == "origin_mismatch" {
-			principal = ""
-		}
 		writes := r.Method != http.MethodGet && r.Method != http.MethodHead || rt.Scope == "write"
-		if problem.Status == http.StatusForbidden && (writes || problem.Code == "session_required") {
-			if quota := denials.Take(cmp.Or(principalOf(r).ID(), httpx.ClientKey(r.Context()))); !quota.OK {
+		if p != nil && problem != nil && problem.Status == http.StatusForbidden && (writes || problem.Code == "session_required") {
+			if quota := denials.Take(principal); !quota.OK {
 				quota.SetHeaders(w.Header())
 				return r, "", &httpx.Problem{Status: http.StatusTooManyRequests, Code: "rate_limited"}
 			}
-			s.Denied(r.Context(), p, rt.OperationID, problem.Code, clientOf(r))
+			s.Denied(r.Context(), *p, rt.OperationID, problem.Code, clientOf(r))
 		}
 		return r, principal, problem
 	}

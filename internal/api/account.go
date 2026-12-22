@@ -381,7 +381,7 @@ func (a account) createToken(w http.ResponseWriter, r *http.Request) error {
 	p := principalOf(r)
 	token, secret, err := a.auth.CreateToken(r.Context(), p, in.Name, in.Scope, ttl, clientOf(r))
 	if errors.Is(err, auth.ErrScopeExceedsRole) {
-		a.auth.Denied(r.Context(), &p, "createMyToken", "scope_exceeds_role", clientOf(r))
+		a.auth.Denied(r.Context(), p, "createMyToken", "scope_exceeds_role", clientOf(r))
 	}
 	if err != nil {
 		return err

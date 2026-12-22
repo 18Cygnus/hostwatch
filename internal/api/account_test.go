@@ -515,7 +515,7 @@ func TestFR_AUTH_08_S1_11_AClientThatHangsUpIsStillAudited(t *testing.T) {
 	}
 	gone, cancel := context.WithCancel(t.Context())
 	cancel()
-	w.auth.Denied(gone, &p, "createGroup", "forbidden", auth.Client{})
+	w.auth.Denied(gone, p, "createGroup", "forbidden", auth.Client{})
 	if w.denials(t) != 1 {
 		t.Fatal("the row was lost")
 	}
