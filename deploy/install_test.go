@@ -446,10 +446,11 @@ func TestAC_AGENT_31_BadDownloadChangesNothing(t *testing.T) {
 			for _, b := range []*box{fresh, installed} {
 				b.env["HW_DOWNLOAD_BASE"] = base
 				before, calls := b.snapshot(), b.read("calls")
-				r := b.run("--token", "", "--hub", h.URL, "--version", "0.2.0")
+				args := []string{"--hub", h.URL, "--version", "0.2.0"}
 				if b == fresh {
-					r = b.run("--token", "hwe_TESTSECRET", "--hub", h.URL, "--version", "0.2.0")
+					args = append(args, "--token", "hwe_TESTSECRET")
 				}
+				r := b.run(args...)
 				if r.code != 4 || !strings.Contains(r.stderr, "0.2.0") || !strings.Contains(r.stderr, base) || !strings.Contains(r.stderr, "Nothing was changed") {
 					t.Errorf("%s: exit %d %q", label, r.code, r.stderr)
 				}
@@ -701,10 +702,6 @@ func TestFR_AGENT_11_UninstallRemovesOnlyOurFiles(t *testing.T) {
 		}
 		b := newBox(t, shell, h).installed(h, "0.1.0")
 		write(t, b.path("units/hostwatch.service"), []byte("hub"), 0o644)
-		write(t, b.path("units/hostwatch-agent.service.d"), nil, 0o644)
-		if err := os.Remove(b.path("units/hostwatch-agent.service.d")); err != nil {
-			t.Fatal(err)
-		}
 		if err := os.Mkdir(b.path("units/hostwatch-agent.service.d"), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -851,9 +848,8 @@ func TestFR_AGENT_11_TokenOnlyReachesTheEnrollment(t *testing.T) {
 					t.Errorf("token in %s", path)
 				}
 			}
-			if leaked := strings.Fields(b.read("leaked")); slices.ContainsFunc(leaked, func(name string) bool { return name != "runuser" }) ||
-				env && shell[0] != "busybox" && len(leaked) > 1 && leaked[0] != "runuser" {
-				t.Errorf("token in the environment of %v", leaked)
+			if leaked := b.read("leaked"); leaked != "runuser\n" {
+				t.Errorf("token in the environment of %q, want only runuser", leaked)
 			}
 			if !strings.Contains(b.read("enroll.env"), "HW_TOKEN=hwe_TESTSECRET\x00") {
 				t.Errorf("enroll env %q", b.read("enroll.env"))
