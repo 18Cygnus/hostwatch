@@ -26,7 +26,6 @@ func NoWriteDeadline(w http.ResponseWriter) {
 }
 
 func IgnoreBody(w http.ResponseWriter) {
-	w.Header().Set("Connection", "close")
 	http.NewResponseController(w).SetReadDeadline(time.Unix(1, 0))
 }
 
