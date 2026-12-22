@@ -33,7 +33,7 @@ PRAGMA busy_timeout = 5000;
 PRAGMA wal_autocheckpoint = 2000;
 PRAGMA journal_size_limit = 134217728;  -- 128 MiB cap on the -wal file after a checkpoint
 PRAGMA temp_store = MEMORY;
-PRAGMA cache_size = -32768;         -- 32 MiB
+PRAGMA cache_size = -8192;         -- 8 MiB
 
 -- ---- 0. migrations and meta ------------------------------------------------
 CREATE TABLE schema_migrations (
