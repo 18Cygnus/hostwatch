@@ -61,6 +61,7 @@ func open(ctx context.Context, o Options, fsys fs.FS) (_ *DB, err error) {
 	defer func() {
 		if err != nil {
 			db.Close()
+			err = withCause(ctx, err)
 		}
 	}()
 	hostwatch, err := loadSchema(fsys, "hostwatch", hostwatchAppID)
@@ -215,7 +216,8 @@ func (r *Reader) VacuumInto(ctx context.Context, path string) error {
 	return nil
 }
 
-func inTx(ctx context.Context, db *sql.DB, opts *sql.TxOptions, fn func(*Tx) error) error {
+func inTx(ctx context.Context, db *sql.DB, opts *sql.TxOptions, fn func(*Tx) error) (err error) {
+	defer func() { err = withCause(ctx, err) }()
 	tx, err := db.BeginTx(ctx, opts)
 	if err != nil {
 		return err
@@ -225,4 +227,11 @@ func inTx(ctx context.Context, db *sql.DB, opts *sql.TxOptions, fn func(*Tx) err
 		return err
 	}
 	return tx.Commit()
+}
+
+func withCause(ctx context.Context, err error) error {
+	if cause := ctx.Err(); err != nil && cause != nil && !errors.Is(err, cause) {
+		return fmt.Errorf("%w: %w", cause, err)
+	}
+	return err
 }

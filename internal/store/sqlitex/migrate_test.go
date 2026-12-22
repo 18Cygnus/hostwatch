@@ -310,6 +310,19 @@ func TestFR_BACKUP_07_PreUpgradeHook(t *testing.T) {
 		}
 	})
 
+	t.Run("a cancelled start reports the cancellation", func(t *testing.T) {
+		boom := errors.New("interrupted backup")
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		_, err := open(ctx, Options{Dir: seedDir(t, true), PreUpgrade: func(context.Context, File) error {
+			cancel()
+			return boom
+		}}, withMigrations(t, next))
+		if !errors.Is(err, context.Canceled) || !errors.Is(err, boom) {
+			t.Fatalf("error %v, want both context.Canceled and the hook error", err)
+		}
+	})
+
 	t.Run("failure stops everything", func(t *testing.T) {
 		dir := seedDir(t, true)
 		before := state(t, dir, "hostwatch") + state(t, dir, "metrics")

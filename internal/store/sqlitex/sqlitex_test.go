@@ -387,14 +387,45 @@ func TestFR_HUB_08_GoexitInFnDoesNotHangTheCaller(t *testing.T) {
 
 func TestFR_HUB_08_CancelDuringTransactionWritesNothing(t *testing.T) {
 	_, f := withTable(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	err := f.Writer.Do(ctx, func(tx *Tx) error {
-		_, err := tx.Exec("INSERT INTO k VALUES (1)")
-		cancel()
-		return err
-	})
-	if err == nil {
-		t.Fatal("Do succeeded after its context was cancelled")
+	boom := errors.New("boom")
+	cancelled := func() (context.Context, context.CancelFunc) { return context.WithCancel(context.Background()) }
+	expiring := func() (context.Context, context.CancelFunc) {
+		return context.WithTimeout(context.Background(), 5*time.Millisecond)
+	}
+	for name, c := range map[string]struct {
+		d         doer
+		statement string
+		context   func() (context.Context, context.CancelFunc)
+		returned  error
+		want      []error
+	}{
+		"writer cancelled": {f.Writer, "INSERT INTO k VALUES (1)", cancelled, nil, []error{context.Canceled}},
+		"writer deadline":  {f.Writer, "INSERT INTO k VALUES (1)", expiring, nil, []error{context.DeadlineExceeded}},
+		"writer own error": {f.Writer, "INSERT INTO k VALUES (1)", cancelled, boom, []error{context.Canceled, boom}},
+		"reader cancelled": {f.Reader, "SELECT count(*) FROM k", cancelled, nil, []error{context.Canceled}},
+		"reader own error": {f.Reader, "SELECT count(*) FROM k", cancelled, boom, []error{context.Canceled, boom}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for range 30 {
+				ctx, cancel := c.context()
+				err := c.d.Do(ctx, func(tx *Tx) error {
+					if _, err := tx.Exec(c.statement); err != nil {
+						return err
+					}
+					if _, timed := ctx.Deadline(); !timed {
+						cancel()
+					}
+					<-ctx.Done()
+					return c.returned
+				})
+				cancel()
+				for _, want := range c.want {
+					if !errors.Is(err, want) {
+						t.Fatalf("error %v, want it to be %v", err, want)
+					}
+				}
+			}
+		})
 	}
 	exec(t, f.Writer, "SELECT 1")
 	if got := count(t, f, "k"); got != 0 {
@@ -563,6 +594,24 @@ func TestFR_HUB_08_F2_11_WritesDoNotWaitForVacuumInto(t *testing.T) {
 			return
 		default:
 		}
+	}
+}
+
+func TestFR_HUB_08_CancelDuringVacuumInto(t *testing.T) {
+	db := openDB(t, Options{})
+	exec(t, db.Hostwatch.Writer, "CREATE TABLE k (b BLOB) STRICT")
+	exec(t, db.Hostwatch.Writer, "WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < 2000) INSERT INTO k SELECT randomblob(4000) FROM s")
+	ctx, cancel := context.WithCancel(t.Context())
+	out := filepath.Join(t.TempDir(), "backup.db")
+	result := make(chan error, 1)
+	go func() { result <- db.Hostwatch.Reader.VacuumInto(ctx, out) }()
+	waitFor(t, func() bool { return db.Hostwatch.Reader.db.Stats().InUse == 1 })
+	cancel()
+	if err := receive(t, result); !errors.Is(err, context.Canceled) {
+		t.Fatalf("error %v, want context.Canceled", err)
+	}
+	if _, err := os.Stat(out); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stat %v, want no file", err)
 	}
 }
 
