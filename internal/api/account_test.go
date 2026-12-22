@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -608,5 +609,92 @@ func TestFR_AUTH_10_PatchMeRefusesNull(t *testing.T) {
 	}
 	if w.dump(t) != before {
 		t.Error("a refused body changed data")
+	}
+}
+
+func TestAC_SEC_02_HostCookieFromBeforeLoginDiesAtLogin(t *testing.T) {
+	const public = "https://hub.example.test"
+	w := newWorld(t, public)
+	w.addUser(t, "ada@example.test", "admin")
+	logIn := func(old string) string {
+		header := map[string]string{"Origin": public}
+		if old != "" {
+			header["Cookie"] = "__Host-hw_session=" + old
+		}
+		rec := w.call(t, "/api/v1/auth/login", request{method: "POST", body: credentials("ada@example.test", password), header: header})
+		into[loginReply](t, rec, 200)
+		return rec.Result().Cookies()[0].Value
+	}
+	old := logIn("")
+	logIn(old)
+	if _, err := w.auth.Session(t.Context(), old); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Fatal("the old session lives on: ", err)
+	}
+}
+
+func TestFR_HUB_01_SignedInCallersHaveTheirOwnRateBucket(t *testing.T) {
+	w := newWorld(t, hubURL)
+	admin, _ := w.people(t)
+	for i := range 70 {
+		if got := w.do(request{method: "GET", url: "/api/v1/me", as: admin}); got.Code != 200 || got.Header().Get("RateLimit-Limit") != "100" {
+			t.Fatal(i, got.Code, got.Header())
+		}
+	}
+	if got := w.do(request{method: "GET", url: "/api/v1/me"}); got.Code != 401 {
+		t.Fatal("the signed-in caller spent the address bucket: ", got.Code)
+	}
+}
+
+func TestFR_AUTH_07_OnlyTheBearerSchemeInAnyCaseCarriesAToken(t *testing.T) {
+	w := newWorld(t, hubURL)
+	admin, _ := w.people(t)
+	token := w.tokenFor(t, admin, "read").bearer
+	for header, status := range map[string]int{"Bearer " + token: 200, "bearer " + token: 200, "BEARER " + token: 200,
+		"Basic " + token: 401, "Token " + token: 401, token: 401} {
+		if got := w.do(request{method: "GET", url: "/api/v1/me", header: map[string]string{"Authorization": header}}); got.Code != status {
+			t.Error(header[:6], got.Code)
+		}
+	}
+}
+
+func TestFR_AUTH_07_2_TokenListShowsTheScopeThatStillApplies(t *testing.T) {
+	w := newWorld(t, hubURL)
+	w.addUser(t, "ada@example.test", "admin")
+	w.addUser(t, "root@example.test", "admin")
+	ada := w.logIn(t, "ada@example.test", password)
+	into[tokenReply](t, w.call(t, "/api/v1/me/tokens", request{method: "POST", as: ada, body: `{"name":"w","scope":"write"}`}), 201)
+	w.exec(t, "UPDATE users SET role = 'viewer' WHERE email = 'ada@example.test'")
+	items := into[struct {
+		Items []map[string]any `json:"items"`
+	}](t, w.call(t, "/api/v1/me/tokens", request{method: "GET", as: ada}), 200).Items
+	if len(items) != 1 || items[0]["scope"] != "write" || items[0]["effective_scope"] != "read" {
+		t.Fatal(items)
+	}
+}
+
+func TestFR_AUTH_04_LockedPasswordChangeSaysWhenToRetry(t *testing.T) {
+	w := newWorld(t, hubURL)
+	w.addUser(t, "ada@example.test", "admin")
+	a := w.logIn(t, "ada@example.test", password)
+	change := func() *httptest.ResponseRecorder {
+		return w.call(t, "/api/v1/me/password", request{method: "POST", as: a, body: `{"current_password":"a wrong passphrase","new_password":"another passphrase"}`})
+	}
+	for range 5 {
+		into[any](t, change(), 401)
+	}
+	got := change()
+	if got.Code != 429 || got.Header().Get("Retry-After") != "30" || got.Header().Get("RateLimit-Limit") != "5" || got.Header().Get("RateLimit-Remaining") != "0" {
+		t.Fatal(got.Code, got.Header())
+	}
+}
+
+func TestAFailedRequestIsLogged(t *testing.T) {
+	w := newWorld(t, hubURL)
+	w.addUser(t, "ada@example.test", "admin")
+	a := w.logIn(t, "ada@example.test", password)
+	w.exec(t, "CREATE TRIGGER no_audit BEFORE INSERT ON audit_events BEGIN SELECT RAISE(ABORT, 'no audit'); END")
+	into[any](t, w.call(t, "/api/v1/me", request{method: "PATCH", as: a, body: `{}`}), 500)
+	if log := w.logs.String(); !strings.Contains(log, `level=ERROR msg="request failed"`) || !strings.Contains(log, "no audit") {
+		t.Fatal(log)
 	}
 }

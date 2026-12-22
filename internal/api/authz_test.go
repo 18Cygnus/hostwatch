@@ -245,6 +245,8 @@ func (w *world) do(r request) *httptest.ResponseRecorder {
 		switch {
 		case k == "Host":
 			req.Host = v
+		case k == "Cookie" && v != "":
+			req.Header.Add(k, v)
 		case v != "":
 			req.Header.Set(k, v)
 		}
@@ -435,6 +437,7 @@ var originCases = map[string]originCase{
 	"own origin but cross-site":   {map[string]string{"Origin": hubURL, "Sec-Fetch-Site": "cross-site"}, false},
 	"evil origin, good referer":   {map[string]string{"Origin": "https://evil.example", "Referer": hubURL + "/"}, false},
 	"only fetch metadata, same":   {map[string]string{"Sec-Fetch-Site": "same-origin"}, true},
+	"only fetch metadata, none":   {map[string]string{"Sec-Fetch-Site": "none"}, false},
 	"only fetch metadata, site":   {map[string]string{"Sec-Fetch-Site": "same-site"}, false},
 	"only fetch metadata, cross":  {map[string]string{"Sec-Fetch-Site": "cross-site", "Referer": hubURL + "/"}, false},
 	"only referer":                {map[string]string{"Referer": hubURL + "/settings?x=1"}, true},
