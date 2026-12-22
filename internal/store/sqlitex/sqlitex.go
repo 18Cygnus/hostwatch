@@ -1,0 +1,246 @@
+package sqlitex
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"runtime/debug"
+	"syscall"
+
+	"github.com/18cygnus/hostwatch/internal/store/migrations"
+)
+
+type Tx = sql.Tx
+
+const (
+	hostwatchAppID = 0x48574442
+	metricsAppID   = 0x48574D54
+)
+
+var errClosed = errors.New("sqlitex: database is closed")
+
+type Options struct {
+	Dir          string
+	Readers      int
+	ResetMetrics bool
+	PreUpgrade   func(context.Context, File) error
+}
+
+type DB struct {
+	Hostwatch File
+	Metrics   File
+	lock      *os.File
+}
+
+type File struct {
+	Writer *Writer
+	Reader *Reader
+}
+
+func Open(ctx context.Context, o Options) (*DB, error) {
+	return open(ctx, o, migrations.FS)
+}
+
+func open(ctx context.Context, o Options, fsys fs.FS) (_ *DB, err error) {
+	dir, err := filepath.Abs(o.Dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	db := &DB{}
+	if db.lock, err = lockDir(dir); err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			db.Close()
+			err = withCause(ctx, err)
+		}
+	}()
+	hostwatch, err := loadSchema(fsys, "hostwatch", hostwatchAppID)
+	if err != nil {
+		return nil, err
+	}
+	metrics, err := loadSchema(fsys, "metrics", metricsAppID)
+	if err != nil {
+		return nil, err
+	}
+	hostwatchPath, metricsPath := filepath.Join(dir, "hostwatch.db"), filepath.Join(dir, "metrics.db")
+	preUpgrade := o.PreUpgrade
+	if preUpgrade == nil {
+		preUpgrade = func(context.Context, File) error {
+			return errors.New("no backup hook for the pending upgrade; start the hub first")
+		}
+	}
+	if db.Hostwatch.Writer, err = openWriter(ctx, hostwatchPath, hostwatch, preUpgrade); err != nil {
+		return nil, fmt.Errorf("hostwatch.db: %w", err)
+	}
+	db.Hostwatch.Writer.lock = db.lock
+	db.Metrics.Writer, err = openWriter(ctx, metricsPath, metrics, nil)
+	if err != nil && o.ResetMetrics && ctx.Err() == nil {
+		if moveErr := moveAside(metricsPath); moveErr != nil {
+			err = errors.Join(err, moveErr)
+		} else {
+			slog.Warn("moved metrics.db to metrics.db.old", "error", err)
+			db.Metrics.Writer, err = openWriter(ctx, metricsPath, metrics, nil)
+		}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("metrics.db: %w", err)
+	}
+	readers := max(o.Readers, 1)
+	if db.Hostwatch.Reader, err = openReader(ctx, hostwatchPath, hostwatch, readers, metricsPath); err != nil {
+		return nil, fmt.Errorf("hostwatch.db: %w", err)
+	}
+	if db.Metrics.Reader, err = openReader(ctx, metricsPath, metrics, readers, ""); err != nil {
+		return nil, fmt.Errorf("metrics.db: %w", err)
+	}
+	return db, nil
+}
+
+func (db *DB) Close() error {
+	var errs []error
+	for _, r := range []*Reader{db.Hostwatch.Reader, db.Metrics.Reader} {
+		if r != nil {
+			errs = append(errs, r.db.Close())
+		}
+	}
+	for _, w := range []*Writer{db.Hostwatch.Writer, db.Metrics.Writer} {
+		if w != nil {
+			errs = append(errs, w.close())
+		}
+	}
+	return errors.Join(append(errs, db.lock.Close())...)
+}
+
+func lockDir(dir string) (*os.File, error) {
+	f, err := os.OpenFile(filepath.Join(dir, "hub.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		return nil, fmt.Errorf("cannot lock %s, another hostwatch process is using this data directory; stop the hub first: %w", f.Name(), err)
+	}
+	return f, nil
+}
+
+func moveAside(path string) error {
+	suffixes := []string{"", "-wal", "-shm"}
+	for _, suffix := range suffixes {
+		old := path + ".old" + suffix
+		if _, err := os.Lstat(old); err == nil {
+			return fmt.Errorf("%s already exists, move or delete it first", old)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	for _, suffix := range suffixes {
+		if err := os.Rename(path+suffix, path+".old"+suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+type Writer struct {
+	db    *sql.DB
+	queue chan *write
+	done  chan struct{}
+	lock  *os.File
+}
+
+type write struct {
+	ctx    context.Context
+	fn     func(*Tx) error
+	result chan error
+}
+
+func (w *Writer) Do(ctx context.Context, fn func(*Tx) error) error {
+	job := &write{ctx, fn, make(chan error, 1)}
+	select {
+	case w.queue <- job:
+		return <-job.result
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-w.done:
+		return errClosed
+	}
+}
+
+func (w *Writer) loop() {
+	defer close(w.done)
+	for job := range w.queue {
+		if job == nil {
+			return
+		}
+		w.run(job)
+	}
+}
+
+func (w *Writer) run(job *write) {
+	err := errors.New("sqlitex: write function exited its goroutine")
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("sqlitex: write panicked: %v\n%s", p, debug.Stack())
+		}
+		job.result <- err
+	}()
+	err = inTx(job.ctx, w.db, nil, job.fn)
+}
+
+func (w *Writer) close() error {
+	select {
+	case w.queue <- nil:
+		<-w.done
+	case <-w.done:
+	}
+	return w.db.Close()
+}
+
+type Reader struct{ db *sql.DB }
+
+func (r *Reader) Do(ctx context.Context, fn func(*Tx) error) error {
+	return inTx(ctx, r.db, &sql.TxOptions{ReadOnly: true}, fn)
+}
+
+func (r *Reader) VacuumInto(ctx context.Context, path string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if _, err := r.db.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
+		return errors.Join(err, os.Remove(path))
+	}
+	return nil
+}
+
+func inTx(ctx context.Context, db *sql.DB, opts *sql.TxOptions, fn func(*Tx) error) (err error) {
+	defer func() { err = withCause(ctx, err) }()
+	tx, err := db.BeginTx(ctx, opts)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func withCause(ctx context.Context, err error) error {
+	if cause := ctx.Err(); err != nil && cause != nil && !errors.Is(err, cause) {
+		return fmt.Errorf("%w: %w", cause, err)
+	}
+	return err
+}
