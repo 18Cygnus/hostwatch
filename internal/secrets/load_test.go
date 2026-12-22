@@ -629,3 +629,34 @@ func TestFR_SETUP_01_F3_03_AKeyVariableThatIsSetButEmptyIsRefused(t *testing.T) 
 		}
 	}
 }
+
+func TestFR_SETUP_01_F3_03_ThirtyTwoBytesOfTextAreNotARawKey(t *testing.T) {
+	text := testKey(1).Recovery()
+	for name, content := range map[string]string{
+		"recovery key cut to 32":             text[:32],
+		"recovery key cut to 31 and newline": text[:31] + "\n",
+		"recovery key cut to 30 and CRLF":    text[:30] + "\r\n",
+		"openssl rand -hex 16":               "9f86d081884c7d659a2feaa0c55ad015",
+		"a passphrase":                       "correct horse battery staple !!!",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if len(content) != 32 {
+				t.Fatalf("fixture is %d bytes", len(content))
+			}
+			dir := t.TempDir()
+			write(t, filepath.Join(dir, "master.key"), []byte(content), 0o600)
+			mounted := write(t, filepath.Join(t.TempDir(), "secret"), []byte(content), 0o600)
+			for _, lookup := range []func(string) (string, bool){env(), env("HOSTWATCH_MASTER_KEY_FILE", mounted)} {
+				k, _, err := Load(dir, lookup)
+				if err == nil || k.raw != nil || !strings.Contains(err.Error(), "want 32 raw bytes or a recovery key") {
+					t.Fatalf("error %v", err)
+				}
+			}
+		})
+	}
+	t.Run("one byte that is not text", func(t *testing.T) {
+		dir := t.TempDir()
+		write(t, filepath.Join(dir, "master.key"), []byte(strings.Repeat("a", 31)+"\x00"), 0o600)
+		mustLoad(t, dir, env())
+	})
+}

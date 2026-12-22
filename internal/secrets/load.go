@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 )
 
@@ -72,7 +73,7 @@ func readKey(path string, private bool) (Key, error) {
 	if err != nil {
 		return Key{}, err
 	}
-	if len(data) == size {
+	if len(data) == size && slices.ContainsFunc(data, binaryByte) {
 		return newKey((*[size]byte)(data)), nil
 	}
 	k, err := ParseRecovery(string(data))
@@ -80,6 +81,10 @@ func readKey(path string, private bool) (Key, error) {
 		return Key{}, fmt.Errorf("%s: want %d raw bytes or a recovery key: %w", path, size, err)
 	}
 	return k, nil
+}
+
+func binaryByte(b byte) bool {
+	return (b < ' ' || b > '~') && b != '\t' && b != '\r' && b != '\n'
 }
 
 func checkPrivate(path string, info fs.FileInfo, uid int) error {
