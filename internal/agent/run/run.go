@@ -129,9 +129,7 @@ func (a *agent) loop(ctx context.Context) error {
 	a.queue = client.NewQueue(a.elapsed(), a.every())
 	a.save()
 	samples := make(chan reading, client.Capacity)
-	sampling, stop := context.WithCancel(ctx)
-	defer stop()
-	go a.sample(sampling, samples)
+	go a.sample(ctx, samples)
 	for ctx.Err() == nil {
 		if strings.HasPrefix(a.cred.HubURL, "http:") && a.once("plain http", time.Hour) {
 			a.Log.Warn("Sending the agent secret over plain HTTP. Anyone on the path can read it.")
@@ -253,7 +251,6 @@ func (a *agent) push(ctx context.Context) {
 		return
 	}
 	a.Log.Debug("push", "status", out.Status, "samples", len(samples), "buffered", a.queue.Len())
-	a.warnDropped()
 	a.report(out, before)
 }
 
