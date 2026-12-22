@@ -800,6 +800,18 @@ func TestFR_AGENT_01_AnOnlineStateGoesStaleAfterThreeMinutes(t *testing.T) {
 		if code, text := r.status(); code != 1 || !strings.Contains(text, "state: retrying\n") {
 			t.Fatal(code, text)
 		}
+		for ahead, want := range map[time.Duration]int{2 * time.Minute: 0, time.Hour: 1, 24 * 365 * time.Hour: 1} {
+			state := creds.State{Version: 1, State: "online", LastOKAt: time.Now().Add(ahead)}
+			if err := creds.SaveState(creds.StatePath(r.opts.CredsFile), state); err != nil {
+				t.Fatal(err)
+			}
+			if code, text := r.status(); code != want {
+				t.Fatal(ahead, code, text)
+			}
+		}
+		if err := creds.SaveState(creds.StatePath(r.opts.CredsFile), creds.State{Version: 1, State: "online"}); err != nil {
+			t.Fatal(err)
+		}
 		start := time.Now()
 		if code, err := Status(t.Context(), r.opts, time.Minute); code != 1 || err != nil || time.Since(start) != time.Minute {
 			t.Fatal(code, err)

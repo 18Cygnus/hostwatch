@@ -35,7 +35,7 @@ func Status(ctx context.Context, o Options, wait time.Duration) (int, error) {
 			return ExitConfig, &Error{ExitConfig, err}
 		}
 		state.State = cmp.Or(state.State, string(client.Retrying))
-		if state.State == string(client.Online) && o.Clock.Now().Sub(state.LastOKAt) > staleAfter {
+		if state.State == string(client.Online) && o.Clock.Now().Sub(state.LastOKAt).Abs() > staleAfter {
 			state.State, state.Since = string(client.Retrying), time.Time{}
 		}
 		code, known := statusCodes[client.Phase(state.State)]
