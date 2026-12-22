@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
@@ -214,5 +215,31 @@ func TestNFR_16_H1_07_ClientKeyGroupsIPv6ByPrefix64(t *testing.T) {
 		if key != want || !strings.Contains(logs.String(), "client_ip="+full+" ") {
 			t.Errorf("%s: key %q, want %q, log %s", peer, key, want, logs)
 		}
+	}
+}
+
+func TestNFR_23_H1_04_FlushReportsAGoneClient(t *testing.T) {
+	failed := make(chan error, 1)
+	h, _ := wrap(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		rc := http.NewResponseController(w)
+		var err error
+		for range 500 {
+			io.WriteString(w, "data: x\n\n")
+			if err = rc.Flush(); err != nil {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		failed <- err
+	}), "")
+	s := httptest.NewServer(h)
+	defer s.Close()
+	res, err := s.Client().Get(s.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if err := <-failed; err == nil {
+		t.Fatal("Flush never failed although the client is gone")
 	}
 }
