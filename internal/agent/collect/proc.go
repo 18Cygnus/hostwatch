@@ -173,7 +173,8 @@ func (c *Collector) readNet() map[string]netCounters {
 			continue
 		}
 		all[name] = netCounters{rx, tx}
-		if _, err := os.Stat(filepath.Join(c.SysRoot, "class/net", name, "device")); err == nil {
+		link := filepath.Join(c.SysRoot, "class/net", name)
+		if exists(link+"/device") && !exists(link+"/master/device") {
 			physical[name] = all[name]
 		}
 	}
@@ -184,4 +185,9 @@ func (c *Collector) readNet() map[string]netCounters {
 		c.warn("net/dev", cmp.Or(err, errUnparsed))
 	}
 	return all
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }

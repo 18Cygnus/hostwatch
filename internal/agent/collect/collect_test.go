@@ -324,6 +324,27 @@ func TestFR_AGENT_04_InterfaceSelection(t *testing.T) {
 	}
 }
 
+func (r *rig) master(t testing.TB, lower, upper string) {
+	t.Helper()
+	dir := filepath.Join(r.sys, "class/net", lower)
+	if err := errors.Join(os.MkdirAll(dir, 0o755), os.Symlink(filepath.Join("..", upper), filepath.Join(dir, "master"))); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFR_AGENT_04_SlaveOfAPhysicalInterfaceIsNotCountedTwice(t *testing.T) {
+	r := newRig(t, Options{}, map[string]string{"net/dev": netdev("eth0", 0, 0, "enP2s1", 0, 0, "eth1", 0, 0, "eth2", 0, 0, "bond0", 0, 0)})
+	r.physical(t, "eth0", "enP2s1", "eth1", "eth2")
+	r.master(t, "enP2s1", "eth0")
+	r.master(t, "eth1", "bond0")
+	r.master(t, "eth2", "bond0")
+	r.sample(t)
+	r.write(t, "net/dev", netdev("eth0", 1500000, 1500000, "enP2s1", 1500000, 1500000, "eth1", 150, 150, "eth2", 150, 150, "bond0", 300, 300))
+	s := r.after(t, 15*time.Second)
+	wantFloat(t, "net_rx_bps", s.NetRxBps, 100020)
+	wantFloat(t, "net_tx_bps", s.NetTxBps, 100020)
+}
+
 func mountLine(dev, root, point, fstype string) string {
 	return fmt.Sprintf("1 1 %s %s %s rw shared:1 - %s src rw\n", dev, root, point, fstype)
 }
