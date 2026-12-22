@@ -864,7 +864,7 @@ var realBinary = sync.OnceValues(func() ([]byte, error) {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	cmd := exec.Command("go", "build", "-o", filepath.Join(dir, "hw"), "../cmd/hw")
+	cmd := exec.Command("go", "build", "-trimpath", "-o", filepath.Join(dir, "hw"), "../cmd/hw")
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("%w: %s", err, out)
