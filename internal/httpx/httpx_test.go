@@ -1,0 +1,197 @@
+package httpx
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/18cygnus/hostwatch/internal/testkit"
+)
+
+const wantCSP = "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+
+type logBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *logBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *logBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+func wrap(next http.Handler, publicURL string, trusted ...string) (http.Handler, *logBuffer) {
+	logs := &logBuffer{}
+	o := Options{
+		Log:       slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+		Clock:     testkit.NewClock(),
+		PublicURL: func() string { return publicURL },
+	}
+	for _, p := range trusted {
+		o.TrustedProxies = append(o.TrustedProxies, netip.MustParsePrefix(p))
+	}
+	return Wrap(next, o), logs
+}
+
+func serve(h http.Handler, r *http.Request) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func problemOf(t *testing.T, res *http.Response) (out struct {
+	Type      string `json:"type"`
+	Title     string `json:"title"`
+	Status    int    `json:"status"`
+	Code      string `json:"code"`
+	Detail    string `json:"detail"`
+	RequestID string `json:"request_id"`
+}) {
+	t.Helper()
+	if got := res.Header.Get("Content-Type"); got != "application/problem+json" {
+		t.Fatalf("Content-Type %q", got)
+	}
+	data, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &out); err != nil {
+		t.Fatalf("%s: %v", data, err)
+	}
+	if out.Type != "about:blank" || out.Title == "" || out.Status != res.StatusCode || out.RequestID == "" || out.RequestID != res.Header.Get("X-Request-Id") {
+		t.Fatalf("problem %s with status %d", data, res.StatusCode)
+	}
+	return out
+}
+
+var ok = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok") })
+
+func TestAC_SEC_18_NFR_15_H1_06_SecurityHeaders(t *testing.T) {
+	for publicURL, hsts := range map[string]string{
+		"https://hub.example.test": "max-age=31536000",
+		"HTTPS://hub.example.test": "max-age=31536000",
+		"http://127.0.0.1:8080":    "",
+		"http://hub.example.test":  "",
+		"":                         "",
+	} {
+		h, _ := wrap(ok, publicURL)
+		got := serve(h, httptest.NewRequest("GET", "/", nil)).Header()
+		if got.Get("Content-Security-Policy") != wantCSP || got.Get("X-Content-Type-Options") != "nosniff" || got.Get("Strict-Transport-Security") != hsts {
+			t.Errorf("public_url %q: headers %v", publicURL, got)
+		}
+	}
+}
+
+func TestFR_HUB_01_H1_05_ClientIP(t *testing.T) {
+	trusted := []string{"100.96.0.0/16", "10.0.0.0/8", "fd00::/8"}
+	for name, c := range map[string]struct {
+		peer string
+		xff  []string
+		want string
+	}{
+		"smol ingress":             {"100.96.0.1:4000", []string{"203.0.113.9"}, "203.0.113.9"},
+		"untrusted peer":           {"198.51.100.7:4000", []string{"203.0.113.9"}, "198.51.100.7"},
+		"no header":                {"10.0.0.1:4000", nil, "10.0.0.1"},
+		"forged value in front":    {"10.0.0.1:4000", []string{"127.0.0.1, 203.0.113.9"}, "203.0.113.9"},
+		"several trusted hops":     {"10.0.0.1:4000", []string{"203.0.113.9, 10.0.0.3, 10.0.0.2"}, "203.0.113.9"},
+		"repeated headers":         {"10.0.0.1:4000", []string{"6.6.6.6", "203.0.113.9", "10.0.0.2"}, "203.0.113.9"},
+		"all hops trusted":         {"10.0.0.1:4000", []string{"10.0.0.3, 10.0.0.2"}, "10.0.0.3"},
+		"garbage stops the walk":   {"10.0.0.1:4000", []string{"203.0.113.9, unknown, 10.0.0.2"}, "10.0.0.2"},
+		"garbage first from right": {"10.0.0.1:4000", []string{"203.0.113.9, "}, "10.0.0.1"},
+		"hop with port":            {"10.0.0.1:4000", []string{"203.0.113.9:5555"}, "203.0.113.9"},
+		"ipv6":                     {"[fd00::1]:4000", []string{"2001:db8::9"}, "2001:db8::9"},
+		"bracketed ipv6 with port": {"[fd00::1]:4000", []string{"[2001:db8::9]:80"}, "2001:db8::9"},
+		"mapped ipv4 peer":         {"[::ffff:10.0.0.1]:4000", []string{"203.0.113.9"}, "203.0.113.9"},
+		"zone is dropped":          {"[fe80::1%eth0]:4000", nil, "fe80::1"},
+	} {
+		var got string
+		h, logs := wrap(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = ClientIP(r.Context()).String() }), "", trusted...)
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = c.peer
+		r.Header["X-Forwarded-For"] = c.xff
+		serve(h, r)
+		if got != c.want || !strings.Contains(logs.String(), "client_ip="+c.want) {
+			t.Errorf("%s: client %q, want %q, log %s", name, got, c.want, logs)
+		}
+	}
+}
+
+func TestFR_HUB_10_H1_08_LogsCarryNoSecrets(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.Handle("GET /invites/{token}", ok)
+	h, logs := wrap(mux, "")
+	for _, target := range []string{"/invites/hwi_PATHSECRET?token=hwt_QUERYSECRET", "/nowhere/hwe_PATHSECRET?x=QUERYSECRET"} {
+		r := httptest.NewRequest("GET", target, nil)
+		r.Header.Set("Authorization", "Bearer hwa_HEADERSECRET")
+		r.Header.Set("Cookie", "hw_session=COOKIESECRET")
+		serve(h, r)
+	}
+	got := logs.String()
+	if strings.Contains(got, "SECRET") {
+		t.Fatalf("log holds a secret:\n%s", got)
+	}
+	for _, want := range []string{"method=GET", `route="GET /invites/{token}"`, "status=200", "status=404", "duration=", "request_id=req_"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("log misses %s:\n%s", want, got)
+		}
+	}
+}
+
+func TestFR_HUB_10_H1_08_PanicGives500AndServerSurvives(t *testing.T) {
+	h, logs := wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/fine" {
+			return
+		}
+		if r.URL.Path == "/late" {
+			io.WriteString(w, "partial")
+			w.(http.Flusher).Flush()
+		}
+		panic("boom at " + r.URL.String() + " " + r.Header.Get("Authorization") + " " + r.Header.Get("Cookie") + " hwe_PANICSECRET")
+	}), "")
+	s := httptest.NewServer(h)
+	defer s.Close()
+	req, _ := http.NewRequest("GET", s.URL+"/crash?token=QUERYSECRET", nil)
+	req.Header.Set("Authorization", "Bearer HEADERSECRET")
+	req.Header.Set("Cookie", "hw_session=COOKIESECRET")
+	res, err := s.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := problemOf(t, res)
+	res.Body.Close()
+	if res.StatusCode != 500 || p.Code != "internal" || p.Detail != "" {
+		t.Fatalf("problem %+v", p)
+	}
+	late, err := s.Client().Get(s.URL + "/late")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(late.Body)
+	late.Body.Close()
+	if late.StatusCode != 200 || err == nil || strings.Contains(string(body), "internal") {
+		t.Fatalf("a panic after the response started must cut it: status %d body %q err %v", late.StatusCode, body, err)
+	}
+	after, err := s.Client().Get(s.URL + "/fine")
+	if err != nil || after.StatusCode != 200 {
+		t.Fatalf("server after a panic: %v %v", after, err)
+	}
+	after.Body.Close()
+	got := logs.String()
+	if strings.Contains(got, "SECRET") || !strings.Contains(got, "boom at") || !strings.Contains(got, p.RequestID) {
+		t.Fatalf("log:\n%s", got)
+	}
+}
