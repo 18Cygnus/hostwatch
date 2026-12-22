@@ -127,7 +127,7 @@ func gzipped(data []byte) []byte {
 	return out.Bytes()
 }
 
-func TestAC_AGENT_12_14_FR_METRIC_01_05_RejectedBodiesOnlyAdvanceLastSeen(t *testing.T) {
+func TestAC_AGENT_12_13_14_FR_METRIC_01_05_RejectedBodiesOnlyAdvanceLastSeen(t *testing.T) {
 	h := newHub(t)
 	a := h.enroll("app")
 	a.accept(0, sample(h.clock.Now()))
