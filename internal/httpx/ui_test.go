@@ -70,3 +70,32 @@ func TestFR_HUB_11_H1_13_UnknownPathsAndTraversal(t *testing.T) {
 		t.Errorf("hub without a UI: %d", w.Code)
 	}
 }
+
+type countingFS struct {
+	fstest.MapFS
+	opens *int
+}
+
+func (c countingFS) Open(name string) (fs.File, error) {
+	*c.opens++
+	return c.MapFS.Open(name)
+}
+
+func (c countingFS) ReadFile(name string) ([]byte, error) {
+	*c.opens++
+	return c.MapFS.ReadFile(name)
+}
+
+func TestFR_HUB_11_H1_13_AssetsAreReadAndHashedOnce(t *testing.T) {
+	opens, joins := 0, 0
+	ui := UI(countingFS{uiFS, &opens}, func() []byte { joins++; return appJS() })
+	before := opens
+	for range 3 {
+		for _, path := range []string{"/", "/js/app.js", "/css/app.css", "/invite", "/missing.js"} {
+			serve(ui, httptest.NewRequest("GET", path, nil))
+		}
+	}
+	if opens != before || joins != 1 {
+		t.Fatalf("%d reads while serving, app.js joined %d times", opens-before, joins)
+	}
+}
