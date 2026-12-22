@@ -566,3 +566,31 @@ func TestFR_AUTH_04_SuccessfulLoginsAreCappedPerAddress(t *testing.T) {
 	w.clock.Advance(time.Second)
 	w.logIn(t, "ada@example.test", password)
 }
+
+func TestAClientThatHangsUpIsNotLoggedAsAnError(t *testing.T) {
+	w := newWorld(t, hubURL)
+	w.addUser(t, "ada@example.test", "admin")
+	a := w.logIn(t, "ada@example.test", password)
+	send := func(method, path string, during bool) int {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		body := io.Reader(strings.NewReader(credentials("ada@example.test", password)))
+		if during {
+			body = &whileReading{body, cancel}
+		} else {
+			cancel()
+		}
+		req := httptest.NewRequestWithContext(ctx, method, path, body)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", hubURL)
+		req.AddCookie(&http.Cookie{Name: "hw_session", Value: a.cookie})
+		rec := httptest.NewRecorder()
+		w.handler.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	send("GET", "/api/v1/me", false)
+	send("POST", "/api/v1/auth/login", true)
+	if log := w.logs.String(); strings.Contains(log, "level=ERROR") {
+		t.Fatal(log)
+	}
+}

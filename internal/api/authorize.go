@@ -36,7 +36,7 @@ func Authorize(s *auth.Service, c clock.Clock, log *slog.Logger) func(http.Respo
 	return func(w http.ResponseWriter, r *http.Request, rt Route) (*http.Request, string, *httpx.Problem) {
 		p, problem, err := check(w, r, s, rt)
 		if err != nil {
-			log.Error("authorization failed", "request_id", httpx.RequestID(r.Context()), "error", err)
+			logFailure(log, r, "authorization failed", err)
 			return r, "", &httpx.Problem{Status: http.StatusInternalServerError, Code: "internal"}
 		}
 		if p != nil {
@@ -52,6 +52,12 @@ func Authorize(s *auth.Service, c clock.Clock, log *slog.Logger) func(http.Respo
 			s.Denied(r.Context(), *p, rt.OperationID, problem.Code, clientOf(r))
 		}
 		return r, principal, problem
+	}
+}
+
+func logFailure(log *slog.Logger, r *http.Request, message string, err error) {
+	if r.Context().Err() == nil {
+		log.Error(message, "request_id", httpx.RequestID(r.Context()), "error", err)
 	}
 }
 

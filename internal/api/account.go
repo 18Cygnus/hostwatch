@@ -96,7 +96,7 @@ func (a account) fail(w http.ResponseWriter, r *http.Request, err error) {
 		w.Header().Set("Retry-After", "1")
 		p = httpx.Problem{Status: http.StatusServiceUnavailable, Code: "unavailable"}
 	default:
-		a.log.Error("request failed", "request_id", httpx.RequestID(r.Context()), "error", err)
+		logFailure(a.log, r, "request failed", err)
 	}
 	httpx.WriteProblem(w, r, p)
 }
