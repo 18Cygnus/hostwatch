@@ -194,3 +194,38 @@ func TestFR_HUB_01_EmptyConfigDirDoesNotReadWorkingDirectory(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+func TestFR_SETUP_03_R2_PublicOriginTakesOnlyWhatABrowserCanSend(t *testing.T) {
+	for raw, want := range map[string]string{
+		"https://hub.example.test":       "https://hub.example.test",
+		"HTTPS://Hub.Example.TEST/":      "https://hub.example.test",
+		"http://192.168.1.5:8080":        "http://192.168.1.5:8080",
+		"http://[FD00::1]:65535":         "http://[fd00::1]:65535",
+		"https://xn--mnchen-3ya.example": "https://xn--mnchen-3ya.example",
+		"http://my_box:1":                "http://my_box:1",
+		"https://münchen.example":        "",
+		"https://[fe80::1%25eth0]":       "",
+		"https://hub$(id).test":          "",
+		`https://a"b;c.test`:             "",
+		"https://hub.test:":              "",
+		"https://hub.test:65536":         "",
+		"https://hub.test:99999":         "",
+		"https://hub.test:0":             "",
+		"https://hub.test:08443":         "",
+		"https://hub.test//":             "",
+		"https://hub.test/app":           "",
+		"https://hub.test?x=1":           "",
+		"https://hub.test#x":             "",
+		"https://user:pw@hub.test":       "",
+		"https://hub.test\n":             "",
+		"https://:8443":                  "",
+		"ftp://hub.test":                 "",
+		"hub.test":                       "",
+		"":                               "",
+	} {
+		got, ok := PublicOrigin(raw)
+		if ok != (want != "") || ok && got != want {
+			t.Errorf("%q: %q %t, want %q", raw, got, ok, want)
+		}
+	}
+}

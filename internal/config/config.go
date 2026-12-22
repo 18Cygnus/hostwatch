@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -201,6 +202,22 @@ func nonEmpty(s string) error {
 		return errors.New("must not be empty")
 	}
 	return nil
+}
+
+var originText = regexp.MustCompile(`^https?://([a-z0-9._-]+|\[[0-9a-f:.]+\])(:[1-9][0-9]{0,4})?$`)
+
+func PublicOrigin(raw string) (string, bool) {
+	origin := strings.ToLower(strings.TrimSuffix(raw, "/"))
+	m := originText.FindStringSubmatch(origin)
+	if m == nil {
+		return "", false
+	}
+	if port := strings.TrimPrefix(m[2], ":"); port != "" {
+		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+			return "", false
+		}
+	}
+	return origin, true
 }
 
 func validURL(s string) error {

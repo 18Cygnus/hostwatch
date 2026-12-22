@@ -13,6 +13,7 @@ import (
 
 	"github.com/18cygnus/hostwatch/internal/auth"
 	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/config"
 	"github.com/18cygnus/hostwatch/internal/httpx"
 	"github.com/18cygnus/hostwatch/internal/secrets"
 	"github.com/18cygnus/hostwatch/internal/version"
@@ -99,15 +100,6 @@ func (h setup) recoveryKey(w http.ResponseWriter, r *http.Request) error {
 	return respond(w, http.StatusOK, out)
 }
 
-func publicOrigin(raw string) (string, bool) {
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
-		u.Path != "" && u.Path != "/" || u.RawQuery != "" || u.ForceQuery || strings.Contains(raw, "#") {
-		return "", false
-	}
-	return u.Scheme + "://" + strings.ToLower(u.Host), true
-}
-
 func InsecurePublicURL(publicURL string) bool {
 	u, err := url.Parse(publicURL)
 	if err != nil || u.Scheme != "http" {
@@ -137,7 +129,7 @@ func (h setup) bootstrap(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	email := strings.ToLower(strings.TrimSpace(in.Email))
-	publicURL, isOrigin := publicOrigin(in.PublicURL)
+	publicURL, isOrigin := config.PublicOrigin(in.PublicURL)
 	_, zoneErr := time.LoadLocation(in.Timezone)
 	var bad invalid
 	bad.require(in.RecoveryKeySaved, "recovery_key_saved", "required", "Confirm that the recovery key is saved.")
