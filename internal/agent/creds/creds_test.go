@@ -161,9 +161,9 @@ func TestHelperProcess(t *testing.T) {
 		if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: 8, Max: 8}); err != nil {
 			t.Fatal(err)
 		}
-		err := Save(p, sampleCreds)
+		saved, prepared := Save(p, sampleCreds), Prepare(p)
 		signal.Reset()
-		if err == nil {
+		if saved == nil || prepared == nil {
 			os.Exit(1)
 		}
 		os.Exit(0)

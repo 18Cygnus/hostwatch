@@ -109,7 +109,8 @@ func Prepare(path string) error {
 	if err != nil {
 		return err
 	}
-	return cmp.Or(f.Close(), os.Remove(f.Name()))
+	_, err = f.Write(make([]byte, 4<<10))
+	return cmp.Or(err, f.Sync(), f.Close(), os.Remove(f.Name()))
 }
 
 func Save(path string, c Credentials) error {
