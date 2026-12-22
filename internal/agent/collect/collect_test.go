@@ -411,6 +411,29 @@ func TestFR_AGENT_04_RootStaysWhenItsFilesystemIsMountedElsewhere(t *testing.T) 
 	}
 }
 
+func TestFR_AGENT_04_SameDeviceKeepsOneStableName(t *testing.T) {
+	r := newRig(t, Options{}, map[string]string{"self/mountinfo": mountLine("8:1", "/", "/mnt/b", "ext4") + mountLine("8:1", "/", "/mnt/a", "ext4")})
+	r.disks["/mnt/a"], r.disks["/mnt/b"] = half(), half()
+	for range 50 {
+		if got := mounts(r.after(t, 15*time.Second).Disks); !slices.Equal(got, []string{"/mnt/a"}) {
+			t.Fatalf("mounts = %q", got)
+		}
+	}
+}
+
+func TestFR_AGENT_04_NamesThatCollideAfterCleaningAreReportedOnce(t *testing.T) {
+	long := "/" + strings.Repeat("x", 300)
+	info := mountLine("8:1", "/", "/bad\xff", "ext4") + mountLine("8:2", "/", "/bad\xfe", "ext4") +
+		mountLine("8:3", "/", long+"a", "ext4") + mountLine("8:4", "/", long+"b", "ext4")
+	r := newRig(t, Options{}, map[string]string{"self/mountinfo": info})
+	for _, p := range []string{"/bad\xff", "/bad\xfe", long + "a", long + "b"} {
+		r.disks[p] = half()
+	}
+	if got, want := mounts(r.sample(t).Disks), []string{"/bad\uFFFD", long[:255]}; !slices.Equal(got, want) {
+		t.Fatalf("mounts = %q, want %q", got, want)
+	}
+}
+
 func TestFR_AGENT_04_FailingMountsShareOneBoundedWarning(t *testing.T) {
 	r := newRig(t, Options{}, complete())
 	var sources int
@@ -472,9 +495,9 @@ func TestFR_AGENT_04_AtMostSixteenFullestMounts(t *testing.T) {
 }
 
 func TestFR_AGENT_04_HungMountDoesNotHoldTheSample(t *testing.T) {
-	info := mountLine("8:1", "/", "/", "ext4") + mountLine("0:50", "/", "/dead", "nfs4")
+	info := mountLine("8:1", "/", "/", "ext4") + mountLine("0:50", "/", "/dead", "nfs4") + mountLine("8:2", "/", "/z", "ext4")
 	r := newRig(t, Options{}, map[string]string{"self/mountinfo": info, "loadavg": "1.00 1.00 1.00 1/1 1\n"})
-	r.disks["/"] = half()
+	r.disks["/"], r.disks["/z"] = half(), half()
 	release := make(chan struct{})
 	fake := r.statfs
 	r.statfs = func(path string, st *syscall.Statfs_t) error {
@@ -490,7 +513,7 @@ func TestFR_AGENT_04_HungMountDoesNotHoldTheSample(t *testing.T) {
 		defer cancel()
 		r.clock.Advance(15 * time.Second)
 		s := r.Collect(ctx)
-		if s.Load1 == nil || !slices.Equal(mounts(s.Disks), []string{"/"}) {
+		if s.Load1 == nil || !slices.Equal(mounts(s.Disks), []string{"/", "/z"}) {
 			t.Fatalf("sample = %s", show(s))
 		}
 		return s
@@ -509,8 +532,20 @@ func TestFR_AGENT_04_HungMountDoesNotHoldTheSample(t *testing.T) {
 	close(release)
 	r.statfs = fake
 	r.disks["/dead"] = half()
-	for !slices.Equal(mounts(r.after(t, 15*time.Second).Disks), []string{"/", "/dead"}) {
+	for !slices.Equal(mounts(r.after(t, 15*time.Second).Disks), []string{"/", "/dead", "/z"}) {
 		runtime.Gosched()
+	}
+}
+
+func TestFR_AGENT_04_FinishedMountSurvivesAnExpiredDeadline(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	result := make(chan statResult, 1)
+	for range 100 {
+		result <- statResult{}
+		if _, ok := await(ctx, result); !ok {
+			t.Fatal("a ready result was dropped")
+		}
 	}
 }
 
@@ -627,6 +662,17 @@ func TestFR_AGENT_04_UnreadableProcFileOnlyNullsItsFields(t *testing.T) {
 	}
 }
 
+func TestFR_AGENT_04_ProcFailingBetweenTwoGoodReadings(t *testing.T) {
+	r := newRig(t, Options{}, complete())
+	r.sample(t)
+	for file, body := range complete() {
+		must(t, os.Remove(filepath.Join(r.proc, file)))
+		r.after(t, 15*time.Second)
+		r.write(t, file, body)
+		r.after(t, 15*time.Second)
+	}
+}
+
 func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
@@ -644,6 +690,10 @@ func TestFR_AGENT_04_MemoryValues(t *testing.T) {
 	r.write(t, "meminfo", "MemTotal: 100 kB\nMemAvailable: 101 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n")
 	s = r.after(t, time.Second)
 	if s.MemAvailableBytes != nil || show(s.SwapUsedBytes) != "0" {
+		t.Fatalf("got %s", show(s))
+	}
+	r.write(t, "meminfo", "MemTotal: 100 kB\nMemAvailable: 40 kB\nSwapTotal: 4 kB\nSwapFree: 10 kB\n")
+	if s = r.after(t, time.Second); s.SwapUsedBytes != nil {
 		t.Fatalf("got %s", show(s))
 	}
 }
