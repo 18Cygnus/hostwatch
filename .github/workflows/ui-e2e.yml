@@ -4,6 +4,10 @@ on:
   pull_request:
     paths:
       - web/**
+      - cmd/**
+      - internal/cli/**
+      - internal/hub/**
+      - internal/httpx/**
       - scripts/ui-*
       - scripts/gen-schemes
       - .github/workflows/ui-e2e.yml

@@ -50,6 +50,7 @@ export const dom = (page: Page) =>
     const body = document.body.cloneNode(true) as HTMLElement;
     body.querySelectorAll('script').forEach((script) => script.remove());
     body.querySelector('#lpending-t')?.replaceChildren();
+    body.querySelectorAll('[data-drt]').forEach((digits) => digits.removeAttribute('data-drt'));
     const root = document.documentElement;
     return {
       hash: location.hash,

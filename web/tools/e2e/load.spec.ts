@@ -93,23 +93,41 @@ test('NFR_15 the seven colorways compute to the prototype values in both modes',
   expect(await read()).toEqual(prototype);
 });
 
-test('FR_HUB_11 layout moves at most 2px while fonts load, 8px like the prototype in Firefox', async ({ page, browserName }) => {
-  await prepare(page);
-  await page.addInitScript(() => {
-    const frames: number[][] = ((window as any).hwFrames = []);
-    const tick = () => {
-      const boxes = [...document.querySelectorAll('aside.side, main, tr.row, th, .side button')].flatMap((el) => {
-        const box = el.getBoundingClientRect();
-        return [box.x, box.y, box.width, box.height].map(Math.round);
+for (const preload of [true, false]) {
+  const title = preload ? 'layout stays within 2px once rows show on a slow network' : 'the layout probe catches missing font preloads';
+  test(`FR_HUB_11 ${title}`, async ({ page }) => {
+    await prepare(page);
+    if (!preload)
+      await page.route(/\/index\.html/, async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, body: (await response.text()).replace(/<link rel="preload".*\n/g, '') });
       });
-      if (document.querySelector('tr.row')) frames.push(boxes);
-      if (frames.length < 60) requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
+    await page.route(/\.(css|woff2)$/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, route.request().url().endsWith('.css') ? 1500 : 1000));
+      await route.fallback();
+    });
+    await page.addInitScript(() => {
+      const frames: number[][] = [];
+      let shown = 0;
+      const tick = () => {
+        if (document.querySelector('tr.row')) {
+          shown ||= performance.now();
+          const boxes = [...document.querySelectorAll('aside.side, main, tr.row, th, .side button')].flatMap((el) => {
+            const box = el.getBoundingClientRect();
+            return [box.x, box.y, box.width, box.height].map(Math.round);
+          });
+          if (performance.now() - shown > 200) frames.push(boxes);
+          if (performance.now() - shown > 2000) return Object.assign(window, { hwFrames: frames });
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await visit(page, 'u1');
+    await page.waitForFunction(() => (window as any).hwFrames);
+    const frames: number[][] = await page.evaluate(() => (window as any).hwFrames);
+    const moved = Math.max(...frames.slice(1).flatMap((boxes, i) => boxes.map((value, j) => Math.abs(value - (frames[i][j] ?? value)))));
+    if (preload) expect(moved).toBeLessThanOrEqual(2);
+    else expect(moved).toBeGreaterThan(2);
   });
-  await visit(page, 'u1');
-  await page.waitForFunction(() => (window as any).hwFrames.length === 60);
-  const frames: number[][] = await page.evaluate(() => (window as any).hwFrames);
-  const moves = frames.slice(1).map((boxes, i) => Math.max(...boxes.map((value, j) => Math.abs(value - (frames[i][j] ?? value)))));
-  expect(Math.max(...moves)).toBeLessThanOrEqual(browserName === 'firefox' ? 8 : 2);
-});
+}

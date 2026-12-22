@@ -18,7 +18,7 @@ U1 has to prove that the split UI in `web/static` looks, moves and behaves like 
 
 Binary size: 0 bytes, nothing is added to `go.mod`. Developer disk: about 20 MB of `node_modules` and 0.9 GB of browsers for the three engines.
 
-The tests serve `web.FS` with the CSP of build plan 3.5 from a small Go test server, and compare against `web/app.html` in the same browser session with `threshold: 0` and `maxDiffPixels: 0`. No PNG is stored in git. CI runs Chromium only in the `ui-e2e` workflow, inside `mcr.microsoft.com/playwright:v1.66.1-noble`. Firefox and WebKit run on a developer machine:
+The tests run against `hw hub` itself (`go run ./cmd/hw hub`), so they get the real asset handler, CSP and cache headers, and compare against `web/app.html` in the same browser session with `threshold: 0` and `maxDiffPixels: 0`. No PNG is stored in git. CI runs Chromium only in the `ui-e2e` workflow, inside `mcr.microsoft.com/playwright:v1.66.1-noble`. Firefox and WebKit run on a developer machine:
 
 ```sh
 make ui-e2e PLAYWRIGHT_ARGS=--project=firefox

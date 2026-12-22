@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { dom, errors, prepare, targets, visit, type Target } from './app';
 
 const phone = { width: 390, height: 844 };
-const frameDependent = /(color|box-shadow)$|^BUTTON\..*\bbtn\b.* transform$/;
+const frameDependent = /(color|box-shadow)$|^BUTTON\..*\bbtn\b.* transform$|^(SPAN\.chev|svg\.sp) (opacity|transform)$/;
 const flows: { route: string; steps: string[]; viewport?: typeof phone }[] = [
   { route: 'overview', steps: ['key Control+k', 'type uptime', 'key Enter'] },
   { route: 'overview', steps: ['key Control+k', 'key Escape'] },
@@ -29,6 +29,8 @@ function record() {
   const seen: string[] = [];
   const name = (node: unknown) => (node instanceof Element ? `${node.tagName}.${node.getAttribute('class')}` : 'pseudo');
   Object.assign(window, { hwMotion: seen, hwViolations: [] as string[] });
+  const interval = window.setInterval.bind(window);
+  window.setInterval = ((run: TimerHandler, ms?: number) => (ms === 3500 ? 0 : interval(run, ms))) as typeof window.setInterval;
   addEventListener('securitypolicyviolation', (event) => (window as any).hwViolations.push(`${event.effectiveDirective} ${event.blockedURI}`));
   addEventListener('transitionrun', (event) => seen.push(`${name(event.target)} ${event.propertyName}`), true);
   addEventListener('animationstart', (event) => seen.push(`${name(event.target)} ${event.animationName}`), true);

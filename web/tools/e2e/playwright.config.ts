@@ -12,7 +12,11 @@ export default defineConfig({
   outputDir: '../test-results',
   snapshotPathTemplate: '../test-results-baseline/{projectName}/{arg}{ext}',
   expect: { toHaveScreenshot: { maxDiffPixels: 0, threshold: 0, animations: 'disabled', caret: 'hide' } },
-  webServer: { command: 'go test -count=1 -timeout 0 -run ^TestServeEmbeddedUI$ ../..', url: use.baseURL, env: { HOSTWATCH_UI_ADDR: address } },
+  webServer: {
+    command: `go run ../../../cmd/hw hub --listen ${address} --data-dir ../test-results-hub --config-dir ../test-results-hub --log-level warn`,
+    url: use.baseURL,
+    timeout: 240_000,
+  },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], ...use } },
     { name: 'firefox', use: { ...devices['Desktop Firefox'], ...use } },
