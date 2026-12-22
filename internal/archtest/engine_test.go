@@ -30,7 +30,7 @@ var layers = map[string]int{
 	"hub": 5, "cli": 5, "devtools": 5,
 	"cmd":     5,
 	"agent":   agentSide,
-	"testkit": testSide, "archtest": testSide,
+	"testkit": testSide, "archtest": testSide, "scripts": testSide,
 }
 
 var sideways = map[string]string{"backup": "backup/s3", "api": "httpx", "agentapi": "httpx"}
@@ -144,7 +144,7 @@ func run(dir string, update bool) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	binaryDeps, err := goCmd(dir, "list", "-deps", "./cmd/hostwatch")
+	binaryDeps, err := goCmd(dir, "list", "-deps", "./cmd/hw")
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +171,7 @@ func run(dir string, update bool) ([]string, error) {
 		if inner, ok := strings.CutPrefix(rel, "internal/"); ok {
 			return inner, true
 		}
-		if within(rel, "cmd", "web", "deploy") {
+		if within(rel, "cmd", "web", "deploy", "scripts") {
 			return rel, true
 		}
 		return "?/" + rel, true
@@ -204,10 +204,10 @@ func run(dir string, update bool) ([]string, error) {
 	}
 	for _, d := range strings.Fields(string(binaryDeps)) {
 		if slices.ContainsFunc(testOnlyModules, func(m string) bool { return strings.HasPrefix(d, m) }) {
-			add(9, "the hostwatch binary depends on test-only %s", d)
+			add(9, "the hw binary depends on test-only %s", d)
 		}
 		if d == mod+"/internal/devtools" {
-			add(10, "the hostwatch binary without tag dev includes devtools")
+			add(10, "the hw binary without tag dev includes devtools")
 		}
 	}
 	slices.Sort(outboundPkgs)

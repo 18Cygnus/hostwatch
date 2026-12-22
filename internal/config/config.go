@@ -7,11 +7,13 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net"
 	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -43,6 +45,18 @@ var defaults = map[string]string{
 	"db_readers":        "2",
 }
 
+var ErrUsage = errors.New("invalid arguments")
+
+func Usage() string {
+	var b strings.Builder
+	b.WriteString("usage: hw hub [flags]\n\nEvery flag but --reset-metrics also reads HOSTWATCH_<NAME> and, except --config-dir, a key in <config_dir>/hub.toml.\n\n")
+	for _, name := range slices.Sorted(maps.Keys(defaults)) {
+		fmt.Fprintf(&b, "  --%-18s default %q\n", strings.ReplaceAll(name, "_", "-"), defaults[name])
+	}
+	b.WriteString("  --reset-metrics    move metrics.db aside when it cannot be opened or migrated\n")
+	return b.String()
+}
+
 var levels = map[string]slog.Level{
 	"debug": slog.LevelDebug,
 	"info":  slog.LevelInfo,
@@ -58,10 +72,10 @@ func Load(args []string, getenv func(string) string) (Hub, error) {
 	}
 	reset := set.Bool("reset-metrics", false, "")
 	if err := set.Parse(args); err != nil {
-		return Hub{}, err
+		return Hub{}, fmt.Errorf("%w: %w", ErrUsage, err)
 	}
 	if set.NArg() > 0 {
-		return Hub{}, fmt.Errorf("unexpected argument %q", set.Arg(0))
+		return Hub{}, fmt.Errorf("%w: unexpected argument %q", ErrUsage, set.Arg(0))
 	}
 	flags, env := map[string]string{}, map[string]string{}
 	set.Visit(func(f *flag.Flag) { flags[strings.ReplaceAll(f.Name, "-", "_")] = f.Value.String() })

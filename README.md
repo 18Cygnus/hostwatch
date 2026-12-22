@@ -4,7 +4,7 @@ hostwatch is self-hosted monitoring for individuals and homelabs, from a few hos
 
 ## Status
 
-Pre-alpha. Nothing usable yet. The repository holds a skeleton that prints its version and the machine contracts the code reads (`spec/openapi.yaml`, `spec/schema-hostwatch.sql`, `spec/schema-metrics.sql`).
+Pre-alpha. Nothing usable yet. `hw hub` starts, answers `/healthz` and serves no API yet. The repository also holds the machine contracts the code reads (`spec/openapi.yaml`, `spec/schema-hostwatch.sql`, `spec/schema-metrics.sql`).
 
 ## Documentation
 
@@ -22,7 +22,7 @@ You need Go 1.27 or newer.
 make check      # gofmt, tidy, vet, staticcheck, govulncheck, offline race tests, arch tests, spec check, both builds
 make benchcmp OLD=old.txt NEW=new.txt  # benchstat comparison of two go test -bench outputs
 make spec-sync  # copy the three contracts from the local spec into spec/
-make build      # bin/hostwatch, CGO disabled
+make build      # bin/hw, CGO disabled
 make build-all  # linux/amd64 and linux/arm64 into dist/
 ```
 

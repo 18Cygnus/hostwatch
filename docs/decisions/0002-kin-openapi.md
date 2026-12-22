@@ -16,5 +16,5 @@ It brings `go-openapi/jsonpointer`, `go-openapi/swag/jsonname`, `santhosh-tekuri
 
 ## Consequences
 
-- Archtest rule 9 fails the build if `cmd/hostwatch` ever depends on it, and rule 1 keeps the production side of `proto` on the standard library and `version`.
+- Archtest rule 9 fails the build if `cmd/hw` ever depends on it, and rule 1 keeps the production side of `proto` on the standard library and `version`.
 - `proto` encodes and decodes with `encoding/json/v2`, which rejects duplicate keys, invalid UTF-8 and trailing data and matches names case-sensitively. Agent code must marshal wire types with the same package, so that a nil `samples` slice (a pure heartbeat) is sent as `[]`.

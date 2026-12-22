@@ -17,7 +17,7 @@ func TestNFR_19_VersionPrintsVersionAndProtocol(t *testing.T) {
 		if code := Run([]string{arg}, &out, &errb); code != 0 {
 			t.Fatalf("%s: exit %d", arg, code)
 		}
-		if got, want := out.String(), "hostwatch dev protocol_version=1\n"; got != want {
+		if got, want := out.String(), "hw dev protocol_version=1\n"; got != want {
 			t.Fatalf("%s: stdout %q, want %q", arg, got, want)
 		}
 	}

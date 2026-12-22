@@ -17,12 +17,14 @@ import (
 func Run(args []string, stdout, stderr io.Writer) int {
 	switch {
 	case len(args) == 1 && (args[0] == "--version" || args[0] == "version"):
-		fmt.Fprintf(stdout, "hostwatch %s protocol_version=%d\n", version.Version, version.ProtocolVersion)
+		fmt.Fprintf(stdout, "hw %s protocol_version=%d\n", version.Version, version.ProtocolVersion)
 		return 0
+	case len(args) > 0 && args[0] == "hub":
+		return runHub(args[1:], stdout, stderr)
 	case slices.Equal(args, []string{"agent", "collect", "--once"}):
 		return collectOnce(stdout, stderr)
 	}
-	fmt.Fprintln(stderr, "usage: hostwatch --version | hostwatch agent collect --once")
+	fmt.Fprintln(stderr, "usage: hw hub [flags] | hw agent collect --once | hw --version")
 	return 2
 }
 
