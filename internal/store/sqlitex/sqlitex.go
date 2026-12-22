@@ -82,6 +82,7 @@ func open(ctx context.Context, o Options, fsys fs.FS) (_ *DB, err error) {
 	if db.Hostwatch.Writer, err = openWriter(ctx, hostwatchPath, hostwatch, preUpgrade); err != nil {
 		return nil, fmt.Errorf("hostwatch.db: %w", err)
 	}
+	db.Hostwatch.Writer.lock = db.lock
 	db.Metrics.Writer, err = openWriter(ctx, metricsPath, metrics, nil)
 	if err != nil && o.ResetMetrics && ctx.Err() == nil {
 		if moveErr := moveAside(metricsPath); moveErr != nil {
@@ -153,6 +154,7 @@ type Writer struct {
 	db    *sql.DB
 	queue chan *write
 	done  chan struct{}
+	lock  *os.File
 }
 
 type write struct {

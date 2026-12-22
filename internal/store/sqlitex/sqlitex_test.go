@@ -543,6 +543,33 @@ func TestFR_HUB_08_CloseWithWritesWaiting(t *testing.T) {
 	}
 }
 
+func TestFR_USER_05_LockIsHeldUntilCloseEvenWhenTheDBValueIsDropped(t *testing.T) {
+	dir := t.TempDir()
+	db, err := Open(t.Context(), Options{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inUse := files(db)
+	t.Cleanup(func() {
+		for _, f := range inUse {
+			f.Reader.db.Close()
+			f.Writer.close()
+		}
+	})
+	for range 5 {
+		runtime.GC()
+		time.Sleep(10 * time.Millisecond)
+	}
+	second, err := Open(t.Context(), Options{Dir: dir})
+	if err == nil {
+		second.Close()
+		t.Fatal("a second hub opened the folder while the first one still writes")
+	}
+	if !strings.Contains(err.Error(), "stop the hub first") {
+		t.Fatal(err)
+	}
+}
+
 func TestFR_HUB_08_F2_10_ReadersCannotWrite(t *testing.T) {
 	db := openDB(t, Options{})
 	for name, c := range map[string]struct {
