@@ -17,7 +17,7 @@ Method: build `cmd/hw` unstripped with a throwaway file in `internal/cli` that c
 
 The stripped binary (`-trimpath -ldflags '-s -w'`) is 11,964,576 B on amd64 and 11,272,352 B on arm64, up from 11,915,424 B and 11,206,816 B without this package. With `Seal` and `Open` linked as well it is 12,009,632 B on amd64.
 
-S1 adds `argon2` for argon2id password hashes (FR-AUTH-05, build plan 3.4): the standard library has none, and bcrypt truncates at 72 bytes and is not memory hard. With the S1 routes linked in, the stripped binary is 12,284,064 B on amd64 and 11,468,960 B on arm64.
+S1 adds `argon2` for argon2id password hashes (FR-AUTH-05, build plan 3.4): the standard library has none, and bcrypt truncates at 72 bytes and is not memory hard. With the S1 routes linked in, the stripped binary is 12,292,256 B on amd64 and 11,468,960 B on arm64.
 
 ## Consequences
 
