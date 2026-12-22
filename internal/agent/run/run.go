@@ -5,13 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	goversion "go/version"
 	"io"
 	"io/fs"
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
-	"slices"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -60,8 +59,6 @@ type Error struct {
 
 func (e *Error) Error() string { return e.Err.Error() }
 
-func (e *Error) Unwrap() error { return e.Err }
-
 func fail(code int, format string, args ...any) error {
 	return &Error{code, fmt.Errorf(format, args...)}
 }
@@ -93,12 +90,10 @@ type agent struct {
 	elapsed  func() time.Duration
 	logged   map[string]time.Duration
 	dropped  int
+	rejected int
 }
 
 func Run(ctx context.Context, o Options) error {
-	if o.Interval != 0 && (o.Interval < minInterval || o.Interval > maxInterval) {
-		return fail(ExitConfig, "interval must be 10 to 60 seconds")
-	}
 	if o.HubURL != "" {
 		if _, err := o.client(o.HubURL); err != nil {
 			return err
@@ -161,6 +156,9 @@ func (a *agent) loop(ctx context.Context) error {
 	last, cancel := context.WithTimeout(context.WithoutCancel(ctx), finalPush)
 	defer cancel()
 	a.push(last)
+	if a.rejected > 0 {
+		a.Log.Warn("samples dropped since the last warning", "samples", a.rejected)
+	}
 	a.save()
 	return nil
 }
@@ -215,11 +213,17 @@ func (a *agent) once(key string, every time.Duration) bool {
 
 func (a *agent) reload() {
 	cred, err := creds.Read(a.CredsFile)
-	if err != nil || (cred.HostID == a.cred.HostID && cred.AgentSecret == a.cred.AgentSecret && cred.HubURL == a.cred.HubURL) {
+	if err == nil && cred.HostID == a.cred.HostID && cred.AgentSecret == a.cred.AgentSecret && cred.HubURL == a.cred.HubURL {
 		return
 	}
-	hub, err := a.client(cred.HubURL)
+	var hub *client.Client
+	if err == nil {
+		hub, err = a.client(cred.HubURL)
+	}
 	if err != nil {
+		if a.once("reload", time.Hour) {
+			a.Log.Warn("the credentials file cannot be used, keeping the previous ones", "error", err)
+		}
 		return
 	}
 	if cred.HostID != a.cred.HostID {
@@ -244,16 +248,16 @@ func (a *agent) push(ctx context.Context) {
 		Stats:           stats,
 		Samples:         samples,
 	})
-	discarded := a.queue.Done(a.elapsed(), a.every(), out, rand.Float64())
-	if errors.Is(ctx.Err(), context.Canceled) {
+	a.rejected += a.queue.Done(a.elapsed(), a.every(), out, rand.Float64())
+	if errors.Is(ctx.Err(), context.Canceled) && out.Kind == client.Retry {
 		return
 	}
 	a.Log.Debug("push", "status", out.Status, "samples", len(samples), "buffered", a.queue.Len())
 	a.warnDropped()
-	a.report(out, discarded, before)
+	a.report(out, before)
 }
 
-func (a *agent) report(out client.Outcome, discarded int, before client.Phase) {
+func (a *agent) report(out client.Outcome, before client.Phase) {
 	switch out.Kind {
 	case client.Acked:
 		if before != client.Online && a.once("connected", 15*time.Minute) {
@@ -271,12 +275,15 @@ func (a *agent) report(out client.Outcome, discarded int, before client.Phase) {
 		if a.once("incompatible", 15*time.Minute) {
 			a.Log.Error("Agent " + version.Version + " is not supported by this hub. Update the agent.")
 		}
-	case client.Rejected:
-		a.Log.Warn("hub rejected the batch, samples dropped", "status", out.Status, "code", out.Code,
-			"request_id", out.RequestID, "samples", discarded)
-	case client.TooLarge:
-		if discarded > 0 {
-			a.Log.Warn("sample too large for the hub, dropped", "request_id", out.RequestID, "samples", discarded)
+	case client.Rejected, client.TooLarge:
+		if (out.Kind == client.Rejected || a.rejected > 0) && a.once("rejected", 10*time.Minute) {
+			advice := ""
+			if out.Code == "invalid_timestamp" {
+				advice = ". Enable NTP (systemd-timesyncd or chrony)."
+			}
+			a.Log.Warn("hub rejected the batch, samples dropped"+advice, "status", out.Status, "code", out.Code,
+				"request_id", out.RequestID, "samples", a.rejected)
+			a.rejected = 0
 		}
 	default:
 		if a.once("retry", 10*time.Minute) {
@@ -303,24 +310,8 @@ func (a *agent) acknowledged(r proto.PushResponse) {
 }
 
 func older(have, want string) bool {
-	parse := func(v string) (out [3]int, ok bool) {
-		core, _, _ := strings.Cut(strings.TrimPrefix(v, "v"), "-")
-		parts := strings.Split(core, ".")
-		if len(parts) != 3 {
-			return out, false
-		}
-		for i, p := range parts {
-			n, err := strconv.Atoi(p)
-			if err != nil {
-				return out, false
-			}
-			out[i] = n
-		}
-		return out, true
-	}
-	h, haveOK := parse(have)
-	w, wantOK := parse(want)
-	return haveOK && wantOK && slices.Compare(h[:], w[:]) < 0
+	h, w := "go"+strings.TrimPrefix(have, "v"), "go"+strings.TrimPrefix(want, "v")
+	return goversion.IsValid(h) && goversion.IsValid(w) && goversion.Compare(h, w) < 0
 }
 
 func (a *agent) save() {

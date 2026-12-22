@@ -13,7 +13,10 @@ import (
 	"github.com/18cygnus/hostwatch/internal/clock"
 )
 
-const statusPoll = 500 * time.Millisecond
+const (
+	statusPoll = 500 * time.Millisecond
+	staleAfter = 3 * maxInterval
+)
 
 var statusCodes = map[client.Phase]int{
 	client.Online: 0, client.Retrying: 1, client.PhaseUnauthorized: 2, client.PhaseIncompatible: 3,
@@ -32,6 +35,9 @@ func Status(ctx context.Context, o Options, wait time.Duration) (int, error) {
 			return ExitConfig, &Error{ExitConfig, err}
 		}
 		state.State = cmp.Or(state.State, string(client.Retrying))
+		if state.State == string(client.Online) && o.Clock.Now().Sub(state.LastOKAt) > staleAfter {
+			state.State, state.Since = string(client.Retrying), time.Time{}
+		}
 		code, known := statusCodes[client.Phase(state.State)]
 		if !known {
 			return ExitConfig, fail(ExitConfig, "unknown state in %s", creds.StatePath(o.CredsFile))
@@ -60,7 +66,7 @@ func Status(ctx context.Context, o Options, wait time.Duration) (int, error) {
 		if !state.Since.IsZero() {
 			since = " since " + at(state.Since)
 		}
-		fmt.Fprintf(o.Out, "state: %s%s\nhub: %s\nhost_id: %s\nname: %s\nsecret: %.8s…\nlast success: %s\n"+
+		fmt.Fprintf(o.Out, "state: %s%s\nhub: %s\nhost_id: %s\nname: %q\nsecret: %.8s…\nlast success: %s\n"+
 			"buffered samples: %d\ndropped samples: %d\nclock skew: %d ms\n",
 			state.State, since, cred.HubURL, cred.HostID, cred.Name, cred.AgentSecret, at(state.LastOKAt),
 			state.Buffered, state.Dropped, state.ClockSkewMS)

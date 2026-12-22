@@ -87,7 +87,7 @@ func TestAgentUnknownCommandsExitTwoWithoutEchoingArguments(t *testing.T) {
 
 func TestFR_AGENT_01_AC_AGENT_24_HelpListsEveryOptionAndNoTLSSwitch(t *testing.T) {
 	t.Setenv("HW_TOKEN", "hwe_TESTFROMENV")
-	for _, args := range [][]string{{"agent", "--help"}, {"agent", "help"}, {"agent", "run", "--help"}, {"agent", "enroll", "-h"}} {
+	for _, args := range [][]string{{"agent", "--help"}, {"agent", "-h"}, {"agent", "help"}, {"agent", "run", "--help"}, {"agent", "enroll", "-h"}} {
 		var out, errb bytes.Buffer
 		if code := Run(args, &out, &errb); code != 0 {
 			t.Fatalf("%v: exit %d %s", args, code, errb.String())
@@ -98,7 +98,7 @@ func TestFR_AGENT_01_AC_AGENT_24_HelpListsEveryOptionAndNoTLSSwitch(t *testing.T
 				t.Fatalf("%v: help lacks %s:\n%s", args, option, text)
 			}
 		}
-		if args[1] == "--help" && (!strings.Contains(text, "  -force") || !strings.Contains(text, "  -wait")) {
+		if len(args) == 2 && (!strings.Contains(text, "  -force") || !strings.Contains(text, "  -wait")) {
 			t.Fatal(text)
 		}
 		if lower := strings.ToLower(text); strings.Contains(lower, "tls") || strings.Contains(lower, "verif") || strings.Contains(lower, "cert") || strings.Contains(text, "hwe_") {

@@ -29,7 +29,7 @@ func Enroll(ctx context.Context, o Options, force bool) error {
 	case err != nil:
 		return &Error{ExitConfig, err}
 	default:
-		return fail(1, "already enrolled as %s (%s), use --force to enroll as a new host", old.Name, old.HostID)
+		return fail(1, "already enrolled as %q (%s), use --force to enroll as a new host", old.Name, old.HostID)
 	}
 	if o.HubURL == "" || o.Token == "" {
 		return fail(ExitConfig, "enroll needs --hub (HW_HUB_URL) and --token (HW_TOKEN)")
@@ -68,7 +68,7 @@ func Enroll(ctx context.Context, o Options, force bool) error {
 		Version: creds.Version, HubURL: o.HubURL, HostID: resp.HostID, AgentSecret: resp.AgentSecret, Name: resp.Name, EnrolledAt: now,
 	})
 	if err != nil {
-		return fail(ExitWrite, "host %s (%s) was created on the hub but its credential could not be saved: %w. "+
+		return fail(ExitWrite, "host %q (%s) was created on the hub but its credential could not be saved: %w. "+
 			"Delete the host in the hub, fix the permissions or free space for %s, then run hw agent enroll --force with a valid token",
 			resp.Name, resp.HostID, err, o.CredsFile)
 	}
@@ -76,7 +76,7 @@ func Enroll(ctx context.Context, o Options, force bool) error {
 	if err := creds.SaveState(creds.StatePath(o.CredsFile), state); err != nil {
 		o.Log.Warn("cannot write the agent state, hw agent status will be out of date", "error", err)
 	}
-	fmt.Fprintf(o.Out, "Enrolled as %s (%s) in group %s.\n", resp.Name, resp.HostID, resp.Group.Name)
+	fmt.Fprintf(o.Out, "Enrolled as %q (%s) in group %q.\n", resp.Name, resp.HostID, resp.Group.Name)
 	return nil
 }
 
@@ -121,7 +121,7 @@ func refusal(o Options, out client.Outcome) error {
 	case out.Status/100 == 2:
 		return fail(1, "%s. %s", out.Detail, maybeCreated)
 	case unreachable(out.Status):
-		return fail(ExitUnavailable, "the hub at %s is not available (status %d) %s", o.HubURL, out.Status, out.Detail)
+		return fail(ExitUnavailable, "the hub at %s is not available (status %d) %s. %s", o.HubURL, out.Status, out.Detail, maybeCreated)
 	}
 	return fail(1, "the hub refused the enrollment (status %d %s, request_id %s) %s", out.Status, out.Code, out.RequestID, out.Detail)
 }

@@ -25,6 +25,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/agent/creds"
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/proto"
+	"github.com/18cygnus/hostwatch/internal/version"
 )
 
 const (
@@ -41,6 +42,7 @@ type reply struct {
 	hints      int
 	lose       bool
 	hang       bool
+	edit       func(*proto.PushResponse)
 }
 
 type attempt struct {
@@ -53,6 +55,7 @@ type hub struct {
 	mu       sync.Mutex
 	push     func(proto.PushRequest) reply
 	enroll   func() reply
+	enrolled func(*proto.EnrollResponse)
 	pushes   []attempt
 	enrolls  []proto.EnrollRequest
 	stored   map[time.Time]int
@@ -96,7 +99,11 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		n := len(h.enrolls)
 		h.accepted = map[string]bool{newSecret: true}
 		h.mu.Unlock()
-		body = proto.EnrollResponse{HostID: "hst_NEW" + strconv.Itoa(n), Name: "app-2", Group: proto.GroupRef{Name: "Ungrouped"}, AgentSecret: newSecret}
+		response := proto.EnrollResponse{HostID: "hst_NEW" + strconv.Itoa(n), Name: "app-2", Group: proto.GroupRef{Name: "Ungrouped"}, AgentSecret: newSecret}
+		if h.enrolled != nil {
+			h.enrolled(&response)
+		}
+		body = response
 	case "/agent/v1/push":
 		var req proto.PushRequest
 		if err := proto.Decode(r.Body, r.Header.Get("Content-Encoding"), &req); err != nil || req.Validate() != nil {
@@ -119,7 +126,11 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if secret == newSecret {
 			hostID = "hst_NEW1"
 		}
-		body = proto.PushResponse{ServerTime: time.Now().UTC(), HostID: hostID, Accepted: len(req.Samples), Hints: proto.Hints{IntervalSeconds: out.hints, MinAgentVersion: "0.1.0"}}
+		response := proto.PushResponse{ServerTime: time.Now().UTC(), HostID: hostID, Accepted: len(req.Samples), Hints: proto.Hints{IntervalSeconds: out.hints, MinAgentVersion: "0.1.0"}}
+		if out.edit != nil {
+			out.edit(&response)
+		}
+		body = response
 	}
 	if out.hang {
 		<-r.Context().Done()
@@ -142,6 +153,7 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 type source struct {
 	mu    sync.Mutex
 	stuck bool
+	cores int
 	last  time.Time
 }
 
@@ -164,7 +176,9 @@ func (s *source) Collect(ctx context.Context) proto.Sample {
 
 func (s *source) Host(proto.Sample) proto.HostInfo {
 	var ram int64
-	return proto.HostInfo{Hostname: "app", Cores: 1, RAMTotalBytes: &ram}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return proto.HostInfo{Hostname: "app", Cores: max(s.cores, 1), RAMTotalBytes: &ram}
 }
 
 type logs struct {
@@ -476,7 +490,7 @@ func TestFR_AGENT_05_TooLargeIsSplitAndTheLastSampleDroppedWithAWarning(t *testi
 		r.sleep(100 * time.Second)
 		r.hub.set(answer(413))
 		r.sleep(75 * time.Second)
-		if text := r.logs.String(); !strings.Contains(text, "sample too large for the hub, dropped") {
+		if text := r.logs.String(); !strings.Contains(text, "hub rejected the batch, samples dropped\" status=413") {
 			t.Fatal(text)
 		}
 		r.hub.set(up)
@@ -488,25 +502,50 @@ func TestFR_AGENT_05_TooLargeIsSplitAndTheLastSampleDroppedWithAWarning(t *testi
 	})
 }
 
-func TestFR_AGENT_05_RejectedBatchesAreDroppedWithCodeAndRequestID(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := enrolled(t)
-		r.hub.set(func(proto.PushRequest) reply { return reply{status: 400, code: "invalid_timestamp"} })
-		r.start()
-		r.sleep(time.Minute)
-		for _, a := range r.hub.attempts() {
-			if len(a.req.Samples) != 1 {
-				t.Fatalf("%d samples", len(a.req.Samples))
+func warned(text string) (lines, samples int) {
+	for _, line := range strings.Split(text, "\n") {
+		if _, count, ok := strings.Cut(line, "level=WARN"); ok {
+			if _, count, ok = strings.Cut(count, " samples="); ok {
+				n, _ := strconv.Atoi(strings.Fields(count)[0])
+				lines, samples = lines+1, samples+n
 			}
 		}
-		if text := r.logs.String(); len(r.hub.attempts()) != 5 || !strings.Contains(text, "code=invalid_timestamp request_id=req_TEST samples=1") {
-			t.Fatalf("%d %s", len(r.hub.attempts()), text)
-		}
-		if code, _ := r.status(); code != 1 {
-			t.Fatal(code)
-		}
-		r.stop()
-	})
+	}
+	return lines, samples
+}
+
+func TestFR_AGENT_05_RejectedSamplesAreCountedInAtMostOneWarningPerTenMinutes(t *testing.T) {
+	for status, code := range map[int]string{400: "invalid_timestamp", 422: strings.Repeat("x", 30000), 413: "payload_too_large"} {
+		synctest.Test(t, func(t *testing.T) {
+			r := enrolled(t)
+			r.hub.set(func(proto.PushRequest) reply { return reply{status: status, code: code} })
+			r.start()
+			r.sleep(time.Hour - time.Second)
+			if code, _ := r.status(); code != 1 {
+				t.Fatal(code)
+			}
+			r.stop()
+			sent := map[time.Time]bool{}
+			for _, a := range r.hub.attempts() {
+				for _, ts := range timestamps(a.req) {
+					sent[ts] = true
+				}
+			}
+			text := r.logs.String()
+			if lines, samples := warned(text); lines < 6 || lines > 7 || samples != len(sent) {
+				t.Fatalf("%d: %d lines count %d of %d samples: %.2000s", status, lines, samples, len(sent), text)
+			}
+			if !strings.Contains(text, "request_id=req_TEST") || len(text) > 200_000 {
+				t.Fatalf("%d: %d bytes of log", status, len(text))
+			}
+			if ntp := strings.Contains(text, "Enable NTP"); ntp != (status == 400) {
+				t.Fatalf("%d: NTP advice %v", status, ntp)
+			}
+			if status == 422 && !strings.Contains(text, "code=invalid ") {
+				t.Fatalf("%.500s", text)
+			}
+		})
+	}
 }
 
 func TestFR_AGENT_01_HintsMoveTheIntervalOnlyWithinBoundsAndWhenNotSet(t *testing.T) {
@@ -620,7 +659,7 @@ func TestFR_AGENT_06_ADayOfOutagesStaysBounded(t *testing.T) {
 		r := enrolled(t)
 		r.opts.Log = slog.New(slog.NewTextHandler(r.logs, nil))
 		r.start()
-		modes := []func(proto.PushRequest) reply{down, up, answer(401), up, answer(503), up, answer(301), up}
+		modes := []func(proto.PushRequest) reply{down, up, answer(401), up, answer(503), up, answer(301), up, answer(400), up, answer(422), up, answer(413), up}
 		var goroutines, lines []int
 		for i := range 24 * 12 {
 			r.hub.set(modes[i%len(modes)])
@@ -665,13 +704,9 @@ func TestAC_AGENT_23_PlainHTTPRefusesToStart(t *testing.T) {
 	})
 }
 
-func TestFR_AGENT_01_BadIntervalAndMissingEnrollmentRefuseToStart(t *testing.T) {
+func TestFR_AGENT_01_MissingOrDamagedEnrollmentRefusesToStart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := enrolled(t)
-		for _, d := range []time.Duration{9 * time.Second, 61 * time.Second, -time.Second} {
-			r.opts.Interval = d
-			exit(t, Run(t.Context(), r.opts), ExitConfig)
-		}
 		fresh := newRig(t)
 		exit(t, Run(t.Context(), fresh.opts), ExitConfig)
 		if code, text := fresh.status(); code != ExitNotEnrolled || text != "state: not enrolled\n" {
@@ -680,7 +715,6 @@ func TestFR_AGENT_01_BadIntervalAndMissingEnrollmentRefuseToStart(t *testing.T) 
 		if err := os.WriteFile(r.opts.CredsFile, []byte("{"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		r.opts.Interval = 0
 		exit(t, Run(t.Context(), r.opts), ExitConfig)
 		_, err := Status(t.Context(), r.opts, 0)
 		exit(t, err, ExitConfig)
@@ -730,6 +764,178 @@ func TestFR_AGENT_02_EnrollWritesAFreshState(t *testing.T) {
 		}
 		if s := r.state(); s.State != "retrying" || !s.LastOKAt.IsZero() {
 			t.Fatalf("%+v", s)
+		}
+	})
+}
+
+func TestFR_AGENT_02_TextFromTheHubCannotControlTheTerminal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.opts.HubURL, r.opts.Token = hubURL, token
+		r.hub.enrolled = func(resp *proto.EnrollResponse) {
+			resp.Name, resp.Group.Name = "\x1b]52;c;ZXZpbA==\x07", "\x1b[2J"
+		}
+		if err := Enroll(t.Context(), r.opts, false); err != nil {
+			t.Fatal(err)
+		}
+		again := Enroll(t.Context(), r.opts, false)
+		r.status()
+		if text := r.out.String() + again.Error(); strings.ContainsAny(text, "\x1b\x07") {
+			t.Fatalf("%q", text)
+		}
+	})
+}
+
+func TestFR_AGENT_01_AnOnlineStateGoesStaleAfterThreeMinutes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := enrolled(t)
+		r.start()
+		r.sleep(time.Minute)
+		r.stop()
+		r.sleep(2 * time.Minute)
+		if code, text := r.status(); code != 0 || !strings.Contains(text, "state: online") {
+			t.Fatal(code, text)
+		}
+		r.sleep(2 * time.Minute)
+		if code, text := r.status(); code != 1 || !strings.Contains(text, "state: retrying\n") {
+			t.Fatal(code, text)
+		}
+		start := time.Now()
+		if code, err := Status(t.Context(), r.opts, time.Minute); code != 1 || err != nil || time.Since(start) != time.Minute {
+			t.Fatal(code, err)
+		}
+	})
+}
+
+func TestFR_AGENT_05_AFullRingIsReported(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := enrolled(t)
+		r.hub.set(down)
+		r.start()
+		r.sleep(30 * time.Minute)
+		text := r.logs.String()
+		if n := strings.Count(text, "buffer is full"); n < 2 || n > 3 || !strings.Contains(text, "dropped_samples=1\n") {
+			t.Fatal(n, text)
+		}
+		r.stop()
+	})
+}
+
+func TestFR_AGENT_12_AnAcceptedPushIsRecorded(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := enrolled(t)
+		r.hub.set(func(proto.PushRequest) reply {
+			return reply{status: 200, edit: func(resp *proto.PushResponse) { resp.ClockSkewMS = -1234 }}
+		})
+		r.start()
+		r.sleep(time.Minute)
+		attempts := r.hub.attempts()
+		if s := r.state(); !s.LastOKAt.Equal(attempts[len(attempts)-1].at.UTC()) || s.ClockSkewMS != -1234 {
+			t.Fatalf("%+v", s)
+		}
+		r.stop()
+	})
+}
+
+func TestFR_AGENT_12_AClockDifferenceAboveFiveMinutesIsReported(t *testing.T) {
+	for offset, want := range map[time.Duration]int{4 * time.Minute: 0, -4 * time.Minute: 0, 6 * time.Minute: 1, -6 * time.Minute: 1} {
+		synctest.Test(t, func(t *testing.T) {
+			r := enrolled(t)
+			r.hub.set(func(proto.PushRequest) reply {
+				return reply{status: 200, edit: func(resp *proto.PushResponse) { resp.ServerTime = resp.ServerTime.Add(offset) }}
+			})
+			r.start()
+			r.sleep(time.Minute)
+			if n := strings.Count(r.logs.String(), "Your clock differs from the hub"); n != want {
+				t.Fatal(offset, n)
+			}
+			r.stop()
+		})
+	}
+}
+
+func TestFR_AGENT_09_HintsAboutTheHubAreLoggedOnce(t *testing.T) {
+	old := version.Version
+	version.Version = "0.1.0"
+	defer func() { version.Version = old }()
+	synctest.Test(t, func(t *testing.T) {
+		r := enrolled(t)
+		r.hub.set(func(proto.PushRequest) reply {
+			return reply{status: 200, edit: func(resp *proto.PushResponse) {
+				resp.Hints.PublicURL, resp.Hints.MinAgentVersion = "https://moved.example.net", "0.2.0"
+			}}
+		})
+		r.start()
+		r.sleep(30 * time.Minute)
+		text := r.logs.String()
+		if strings.Count(text, `level=WARN msg="the hub reports another public URL`) != 1 || strings.Count(text, `level=INFO msg="this agent is older`) != 1 ||
+			!strings.Contains(text, "public_url=https://moved.example.net") || !strings.Contains(text, "min_agent_version=0.2.0") {
+			t.Fatal(text)
+		}
+		r.stop()
+	})
+}
+
+func TestFR_AGENT_02_HostFactsFollowTheHost(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := enrolled(t)
+		r.start()
+		r.sleep(time.Minute)
+		r.source.mu.Lock()
+		r.source.cores = 8
+		r.source.mu.Unlock()
+		r.sleep(time.Minute)
+		attempts := r.hub.attempts()
+		if first, last := attempts[0].req.Host.Cores, attempts[len(attempts)-1].req.Host.Cores; first != 1 || last != 8 {
+			t.Fatal(first, last)
+		}
+		r.stop()
+	})
+}
+
+func TestFR_AGENT_01_AHubURLAfterEnrollmentIsIgnoredWithAWarning(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := enrolled(t)
+		r.opts.HubURL = "https://other.example.net"
+		r.start()
+		r.sleep(time.Minute)
+		if !strings.Contains(r.logs.String(), `level=WARN msg="--hub and HW_HUB_URL are ignored after enrollment`) || r.state().State != "online" {
+			t.Fatal(r.logs)
+		}
+		r.stop()
+	})
+}
+
+func TestFR_AGENT_03_UnusableNewCredentialsAreReported(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := enrolled(t)
+		r.start()
+		r.sleep(time.Minute)
+		err := creds.Save(r.opts.CredsFile, creds.Credentials{Version: 1, HubURL: "http://example.com", HostID: "hst_OTHER", AgentSecret: newSecret})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.sleep(150 * time.Minute)
+		attempts := r.hub.attempts()
+		if n := strings.Count(r.logs.String(), `level=WARN msg="the credentials file cannot be used`); n != 3 || attempts[len(attempts)-1].secret != oldSecret {
+			t.Fatal(n, r.logs)
+		}
+		r.stop()
+	})
+}
+
+func TestFR_AGENT_05_SamplesWaitingAtShutdownAreSent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := enrolled(t)
+		r.opts.Interval = 10 * time.Second
+		r.hub.set(func(proto.PushRequest) reply { return reply{hang: true} })
+		r.start()
+		r.sleep(25 * time.Second)
+		r.hub.set(up)
+		r.stop()
+		attempts := r.hub.attempts()
+		if n := len(attempts[len(attempts)-1].req.Samples); n != 3 {
+			t.Fatalf("%d samples in the last push", n)
 		}
 	})
 }
@@ -827,6 +1033,9 @@ func TestFR_AGENT_02_EnrollRetriesThenGivesUp(t *testing.T) {
 				return
 			}
 			exit(t, err, c.code)
+			if c.code == ExitUnavailable && !strings.Contains(err.Error(), "may have created a host") {
+				t.Fatal(err)
+			}
 			if !strings.Contains(err.Error(), c.message) || strings.Contains(err.Error(), "hwe_") {
 				t.Fatalf("%+v: %v", c.reply, err)
 			}

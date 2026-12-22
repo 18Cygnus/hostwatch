@@ -45,28 +45,30 @@ func agentCommand(args []string, stdout, stderr io.Writer) int {
 	var interval string
 	var force bool
 	var wait int
+	settings := []struct {
+		value            *string
+		name, env, usage string
+	}{
+		{&o.HubURL, "hub", "HW_HUB_URL", "hub URL, https"},
+		{&o.Token, "token", "HW_TOKEN", "enrollment token, only used to enroll"},
+		{&interval, "interval", "HW_INTERVAL", "seconds between samples, 10 to 60, default: hub hint or 15"},
+		{&o.Name, "name", "HW_NAME", "host name in the hub, default: hostname"},
+		{&o.Provider, "provider", "HW_PROVIDER", "provider label"},
+		{&o.Region, "region", "HW_REGION", "region label"},
+		{&o.Group, "group", "HW_GROUP", "group name or id, default: from the token"},
+		{&o.CredsFile, "creds-file", "HW_CREDS_FILE", "credentials file, default " + defaultCredsFile},
+	}
 	flags := flag.NewFlagSet("hw agent", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	for _, f := range []struct {
-		value       *string
-		name, usage string
-	}{
-		{&o.HubURL, "hub", "hub URL, https (HW_HUB_URL)"},
-		{&o.Token, "token", "enrollment token, only used to enroll (HW_TOKEN)"},
-		{&interval, "interval", "seconds between samples, 10 to 60 (HW_INTERVAL, default: hub hint or 15)"},
-		{&o.Name, "name", "host name in the hub (HW_NAME, default: hostname)"},
-		{&o.Provider, "provider", "provider label (HW_PROVIDER)"},
-		{&o.Region, "region", "region label (HW_REGION)"},
-		{&o.Group, "group", "group name or id (HW_GROUP, default: from the token)"},
-		{&o.CredsFile, "creds-file", "credentials file (HW_CREDS_FILE, default " + defaultCredsFile + ")"},
-	} {
-		flags.StringVar(f.value, f.name, "", f.usage)
+	for _, s := range settings {
+		flags.StringVar(s.value, s.name, "", s.usage+" ("+s.env+")")
 	}
 	flags.BoolVar(&o.AllowInsecureHTTP, "allow-insecure-http", false, "allow an http:// hub URL on a private LAN (HW_ALLOW_INSECURE_HTTP=1)")
-	if command == "enroll" || command == "--help" {
+	general := command == "--help" || command == "-h" || command == "help"
+	if command == "enroll" || general {
 		flags.BoolVar(&force, "force", false, "enroll: replace the credentials and register a new host")
 	}
-	if command == "status" || command == "--help" {
+	if command == "status" || general {
 		flags.IntVar(&wait, "wait", 0, "status: wait up to this many seconds for the first accepted push")
 	}
 	help := func(w io.Writer) {
@@ -98,11 +100,8 @@ func agentCommand(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "hw agent: unknown or invalid arguments, run hw agent --help")
 			return 2
 		}
-		for value, name := range map[*string]string{
-			&o.HubURL: "HW_HUB_URL", &o.Token: "HW_TOKEN", &interval: "HW_INTERVAL", &o.Name: "HW_NAME",
-			&o.Provider: "HW_PROVIDER", &o.Region: "HW_REGION", &o.Group: "HW_GROUP", &o.CredsFile: "HW_CREDS_FILE",
-		} {
-			*value = cmp.Or(*value, os.Getenv(name))
+		for _, s := range settings {
+			*s.value = cmp.Or(*s.value, os.Getenv(s.env))
 		}
 		o.CredsFile = cmp.Or(o.CredsFile, defaultCredsFile)
 		insecure, _ := strconv.ParseBool(os.Getenv("HW_ALLOW_INSECURE_HTTP"))
