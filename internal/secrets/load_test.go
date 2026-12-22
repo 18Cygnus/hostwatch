@@ -489,7 +489,7 @@ func TestFR_SETUP_01_F3_10_KeyInsideTheBackupFolderIsRefused(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := CheckOutside(c.backup, c.config, env("HOSTWATCH_MASTER_KEY_FILE", c.keyFile))
-			if err == nil || !strings.Contains(err.Error(), "inside the backup folder") {
+			if err == nil || !strings.Contains(err.Error(), " is inside "+c.backup) {
 				t.Fatalf("error %v", err)
 			}
 		})

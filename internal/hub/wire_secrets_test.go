@@ -395,7 +395,7 @@ func TestFR_SETUP_01_F3_10_StartRefusesAKeyInTheBackupFolder(t *testing.T) {
 			}
 			h.config = c.config(h)
 			before := h.meta()
-			if _, err := h.start(); err == nil || !strings.Contains(err.Error(), "inside the backup folder") {
+			if _, err := h.start(); err == nil || !strings.Contains(err.Error(), "is inside ") {
 				t.Fatalf("error %v", err)
 			}
 			if _, err := os.Stat(filepath.Join(h.config, "master.key")); !errors.Is(err, fs.ErrNotExist) {
@@ -602,4 +602,47 @@ func TestFR_HUB_04_F3_08_AChangedKeyIsWarnedAboutWithThePreviousID(t *testing.T)
 		!strings.Contains(got[0], "key_id="+third.ID()) || strings.Contains(got[0], "previous") {
 		t.Fatalf("warnings %q", got)
 	}
+}
+
+func TestFR_SETUP_01_F3_10_StartRefusesAKeyInTheDataFolder(t *testing.T) {
+	outside := newHub(t).mustStart()
+	for name, place := range map[string]func(h *hubDirs){
+		"config folder is the data folder":  func(h *hubDirs) { h.config = h.data },
+		"config folder below the data":      func(h *hubDirs) { h.config = filepath.Join(h.data, "etc") },
+		"env key with the folders the same": func(h *hubDirs) { h.config = h.data; h.env["HOSTWATCH_MASTER_KEY"] = outside.Recovery() },
+		"env file inside the data": func(h *hubDirs) {
+			path := filepath.Join(h.data, "docker-secret")
+			if err := os.WriteFile(path, []byte(outside.Recovery()), 0o600); err != nil {
+				h.t.Fatal(err)
+			}
+			h.env["HOSTWATCH_MASTER_KEY_FILE"] = path
+		},
+		"config folder links into the data": func(h *hubDirs) {
+			if err := os.Symlink(h.data, h.config); err != nil {
+				h.t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHub(t)
+			h.write("UPDATE backup_settings SET local_dir = ?", t.TempDir())
+			place(h)
+			before := h.meta()
+			_, err := h.start()
+			if err == nil || !strings.Contains(err.Error(), "is inside "+h.data) || !strings.HasSuffix(err.Error(), ": move the key") {
+				t.Fatalf("error %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(h.config, "master.key")); !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("a key was created in the data folder: %v", err)
+			}
+			if h.meta() != before {
+				t.Fatal("database changed")
+			}
+		})
+	}
+	t.Run("data below the config folder is fine", func(t *testing.T) {
+		h := newHub(t)
+		h.config = filepath.Dir(h.data)
+		h.mustStart()
+	})
 }

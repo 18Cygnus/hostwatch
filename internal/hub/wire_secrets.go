@@ -27,8 +27,10 @@ func StartSecrets(ctx context.Context, db *sqlitex.DB, configDir, dataDir string
 	if err != nil && !missing {
 		return secrets.Key{}, err
 	}
-	if err := secrets.CheckOutside(backupDir, configDir, getenv); err != nil {
-		return secrets.Key{}, err
+	for _, folder := range []string{dataDir, backupDir} {
+		if err := secrets.CheckOutside(folder, configDir, getenv); err != nil {
+			return secrets.Key{}, err
+		}
 	}
 	if missing {
 		if err := db.Hostwatch.Writer.Do(ctx, config.MarkKeyMissing); err != nil {

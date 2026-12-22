@@ -130,8 +130,8 @@ func writeSynced(path string, data []byte) error {
 	return errors.Join(err, f.Sync(), f.Close())
 }
 
-func CheckOutside(backupDir, configDir string, getenv func(string) string) error {
-	backup, err := filepath.Abs(resolve(backupDir))
+func CheckOutside(folder, configDir string, getenv func(string) string) error {
+	dir, err := filepath.Abs(resolve(folder))
 	if err != nil {
 		return err
 	}
@@ -145,8 +145,8 @@ func CheckOutside(backupDir, configDir string, getenv func(string) string) error
 			if err != nil {
 				return err
 			}
-			if within(absolute, backup) {
-				return fmt.Errorf("the master key %s is inside the backup folder %s: move the key or change the backup folder", path, backupDir)
+			if within(absolute, dir) {
+				return fmt.Errorf("the master key %s is inside %s, which is copied with the data: move the key", path, folder)
 			}
 		}
 	}
