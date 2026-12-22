@@ -646,3 +646,45 @@ func TestFR_SETUP_01_F3_10_StartRefusesAKeyInTheDataFolder(t *testing.T) {
 		h.mustStart()
 	})
 }
+
+func TestFR_HUB_04_F3_08_ScanReadsTheFingerprintFromTheCiphertext(t *testing.T) {
+	t.Run("key id columns left empty", func(t *testing.T) {
+		h := newHub(t)
+		k := h.mustStart()
+		h.storeSecrets(k)
+		h.write("UPDATE notification_channels SET key_id = NULL")
+		h.write("UPDATE backup_settings SET s3_key_id = NULL")
+		h.write("UPDATE hub_settings SET heartbeat_key_id = 'stale'")
+		h.mustStart()
+		h.want("ok", k, k)
+		if got := h.flags(); got != "00 00" {
+			t.Fatalf("readable secrets flagged: %q", got)
+		}
+	})
+	t.Run("ciphertext replaced but the column still names the old key", func(t *testing.T) {
+		h := newHub(t)
+		old := h.mustStart()
+		h.storeSecrets(old)
+		h.move(h.keyFile, h.keyFile+".old")
+		fresh := h.mustStart()
+		h.write("UPDATE backup_settings SET s3_secret_enc = ?, s3_needs_reentry = 0", fresh.Seal(secrets.S3Secret, []byte("x")))
+		h.move(h.keyFile+".old", h.keyFile)
+		h.mustStart()
+		h.want("mismatch", old, old, fresh)
+		if got := h.flags(); got != "00 10" {
+			t.Fatalf("flags %q", got)
+		}
+	})
+	t.Run("empty ciphertext", func(t *testing.T) {
+		h := newHub(t)
+		k := h.mustStart()
+		h.storeSecrets(k)
+		h.write("UPDATE notification_channels SET config_enc = x''")
+		h.write("UPDATE backup_settings SET s3_secret_enc = x''")
+		h.write("UPDATE hub_settings SET heartbeat_url_enc = x'01'")
+		h.mustStart()
+		if got := h.flags(); got != "11 11" {
+			t.Fatalf("flags %q", got)
+		}
+	})
+}
