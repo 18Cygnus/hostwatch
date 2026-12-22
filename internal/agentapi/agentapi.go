@@ -18,17 +18,22 @@ import (
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 )
 
-const decodeSlots = 2
+const (
+	decodeSlots = 2
+	largeSlots  = 16
+	largeBody   = 64 << 10
+)
 
 type API struct {
 	ingest   *ingest.Service
 	clock    clock.Clock
 	log      *slog.Logger
 	decoding chan struct{}
+	large    chan struct{}
 }
 
 func New(s *ingest.Service, c clock.Clock, log *slog.Logger) *API {
-	return &API{ingest: s, clock: c, log: log, decoding: make(chan struct{}, decodeSlots)}
+	return &API{ingest: s, clock: c, log: log, decoding: make(chan struct{}, decodeSlots), large: make(chan struct{}, largeSlots)}
 }
 
 func (a *API) Handlers() map[string]http.Handler {
@@ -107,10 +112,20 @@ func (a *API) enroll(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) decode(w http.ResponseWriter, r *http.Request, v interface{ Validate() error }) *httpx.Problem {
-	data, err := io.ReadAll(io.LimitReader(r.Body, proto.MaxBodyBytes+1))
+	var data bytes.Buffer
+	_, err := data.ReadFrom(io.LimitReader(r.Body, largeBody+1))
+	if err == nil && data.Len() > largeBody {
+		select {
+		case a.large <- struct{}{}:
+			defer func() { <-a.large }()
+		default:
+			return unavailable(w)
+		}
+		_, err = data.ReadFrom(io.LimitReader(r.Body, proto.MaxBodyBytes-largeBody))
+	}
 	switch {
 	case errors.Is(err, os.ErrDeadlineExceeded):
-		return &httpx.Problem{Status: http.StatusServiceUnavailable, Code: "unavailable"}
+		return unavailable(w)
 	case err != nil:
 		return &httpx.Problem{Status: http.StatusBadRequest, Code: "bad_request", Detail: "The request body could not be read."}
 	}
@@ -118,9 +133,9 @@ func (a *API) decode(w http.ResponseWriter, r *http.Request, v interface{ Valida
 	case a.decoding <- struct{}{}:
 		defer func() { <-a.decoding }()
 	case <-r.Context().Done():
-		return &httpx.Problem{Status: http.StatusServiceUnavailable, Code: "unavailable"}
+		return unavailable(w)
 	}
-	if err = proto.Decode(bytes.NewReader(data), r.Header.Get("Content-Encoding"), v); err == nil {
+	if err = proto.Decode(&data, r.Header.Get("Content-Encoding"), v); err == nil {
 		err = v.Validate()
 	}
 	var invalid *proto.ValidationError
@@ -139,6 +154,11 @@ func (a *API) decode(w http.ResponseWriter, r *http.Request, v interface{ Valida
 	return &httpx.Problem{Status: http.StatusBadRequest, Code: "bad_request", Detail: "The request body is not valid."}
 }
 
+func unavailable(w http.ResponseWriter) *httpx.Problem {
+	w.Header().Set("Retry-After", "5")
+	return &httpx.Problem{Status: http.StatusServiceUnavailable, Code: "unavailable"}
+}
+
 func truncate(s string, n int) string { return s[:min(len(s), n)] }
 
 var refusals = []struct {
@@ -153,17 +173,16 @@ var refusals = []struct {
 	{ingest.ErrInvalidTimestamp, http.StatusBadRequest, "invalid_timestamp"},
 	{ingest.ErrMaxHosts, http.StatusConflict, "max_hosts_reached"},
 	{ingest.ErrGroupNotFound, http.StatusUnprocessableEntity, "group_not_found"},
-	{storemetrics.ErrQueueFull, http.StatusServiceUnavailable, "unavailable"},
 }
 
 func (a *API) problem(w http.ResponseWriter, r *http.Request, err error) httpx.Problem {
+	if errors.Is(err, storemetrics.ErrQueueFull) {
+		return *unavailable(w)
+	}
 	for _, refusal := range refusals {
 		if errors.Is(err, refusal.err) {
-			switch {
-			case refusal.status == http.StatusUnauthorized:
+			if refusal.status == http.StatusUnauthorized {
 				challenge(w)
-			case refusal.err == storemetrics.ErrQueueFull:
-				w.Header().Set("Retry-After", "5")
 			}
 			return httpx.Problem{Status: refusal.status, Code: refusal.code}
 		}

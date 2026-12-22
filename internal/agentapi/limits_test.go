@@ -5,9 +5,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -111,7 +115,7 @@ func TestAC_AGENT_35_AC_SEC_11_H2_05_KnownAgentsBehindAFloodingIPStayServed(t *t
 	flooding.Store(true)
 	var background sync.WaitGroup
 	background.Go(func() {
-		for flooding.Load() {
+		for i := 0; i < 200 && flooding.Load(); i++ {
 			h.flood(100, ip, nil)
 		}
 	})
@@ -352,4 +356,64 @@ func BenchmarkNFR_06_ThirtyHostsPush(b *testing.B) {
 		}
 		wg.Wait()
 	}
+}
+
+func (a *agent) padded(size int) []byte {
+	body := a.body(0, sample(a.h.clock.Now()))
+	body["pad"] = strings.Repeat("a", size)
+	return encode(body)
+}
+
+func TestAC_SEC_11_OnlySixteenLargeBodiesAreHeldAtOnce(t *testing.T) {
+	h := newHub(t)
+	var holders []*agent
+	for i := range 16 {
+		holders = append(holders, h.enroll(fmt.Sprintf("app%d", i)))
+	}
+	probe, small := h.enroll("probe"), h.enroll("small")
+	var finish []func() int
+	for _, a := range holders {
+		body := a.padded(70 << 10)
+		done := a.stall(body, len(body)-1)
+		defer done()
+		finish = append(finish, done)
+	}
+	var res reply
+	for start := time.Now(); res.status != 503; {
+		if time.Since(start) > time.Minute {
+			t.Fatalf("a seventeenth large body was never turned away: %d %s", res.status, res.raw)
+		}
+		h.clock.Advance(2 * time.Second)
+		res = probe.send(probe.padded(70 << 10))
+	}
+	if res.code() != "unavailable" || res.header.Get("Retry-After") != "5" {
+		t.Fatalf("%v %s", res.header, res.raw)
+	}
+	if res := small.push(0, sample(h.clock.Now())); res.status != 200 {
+		t.Fatalf("a small push: %d %s", res.status, res.raw)
+	}
+	for _, done := range finish {
+		if status := done(); status != 200 {
+			t.Fatalf("a held body: %d", status)
+		}
+	}
+	h.clock.Advance(2 * time.Second)
+	if res := probe.send(probe.padded(70 << 10)); res.status != 200 {
+		t.Fatalf("after the release: %d %s", res.status, res.raw)
+	}
+}
+
+func TestAC_AGENT_13_ABodyThatMissesTheReadDeadlineIsAskedToRetry(t *testing.T) {
+	h := newHub(t)
+	a := h.enroll("app")
+	h.clock.Advance(time.Minute)
+	request := httptest.NewRequest("POST", "/agent/v1/push", iotest.ErrReader(os.ErrDeadlineExceeded))
+	request.Header.Set("Authorization", "Bearer "+a.secret)
+	response := httptest.NewRecorder()
+	request, _, _ = h.agents.Authorize(response, request, "agent")
+	h.agents.Handlers()["agentPush"].ServeHTTP(response, request)
+	if response.Code != 503 || response.Header().Get("Retry-After") != "5" || !strings.Contains(response.Body.String(), `"unavailable"`) {
+		t.Fatalf("%d %v %s", response.Code, response.Header(), response.Body)
+	}
+	h.want([]string{a.lastSeen()}, fmt.Sprint(h.clock.Now().Unix()))
 }

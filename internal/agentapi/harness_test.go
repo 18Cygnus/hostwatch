@@ -53,6 +53,7 @@ type hub struct {
 	clock   *clock.Fake
 	db      *sqlitex.DB
 	service *ingest.Service
+	agents  *agentapi.API
 	server  *httptest.Server
 	logs    *logBuffer
 	ip      atomic.Int32
@@ -88,11 +89,12 @@ func (h *hub) start() {
 			return api.PublicOnly(w, r, rt)
 		},
 	}, api.AccountHandlers(nil, nil, nil), map[string]http.Handler{"getHealth": api.Health(log, writersAlive(db))}, agents.Handlers())
-	h.db, h.service = db, service
+	h.db, h.service, h.agents = db, service, agents
 	h.server = httptest.NewServer(httpx.Wrap(mux, httpx.Options{
 		Log: log, Clock: h.clock, PublicURL: func() string { return "" },
 		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")},
 	}))
+	h.server.Client().Timeout = slowdown * 10 * time.Second
 }
 
 func writersAlive(db *sqlitex.DB) func(context.Context) error {
@@ -372,6 +374,32 @@ func (a *agent) body(skew time.Duration, samples ...object) object {
 
 func (a *agent) send(body []byte, header ...string) reply {
 	return a.h.do("POST", "/agent/v1/push", a.secret, a.ip, body, header...)
+}
+
+func (a *agent) stall(body []byte, sent int) (finish func() int) {
+	reader, writer := io.Pipe()
+	req, err := http.NewRequest("POST", a.h.server.URL+"/agent/v1/push", reader)
+	if err != nil {
+		a.h.t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+a.secret)
+	status := make(chan int, 1)
+	go func() {
+		res, err := a.h.server.Client().Do(req)
+		if err != nil {
+			a.h.t.Error(err)
+			status <- 0
+			return
+		}
+		res.Body.Close()
+		status <- res.StatusCode
+	}()
+	writer.Write(body[:sent])
+	return sync.OnceValue(func() int {
+		writer.Write(body[sent:])
+		writer.Close()
+		return <-status
+	})
 }
 
 func (a *agent) push(skew time.Duration, samples ...object) reply {
