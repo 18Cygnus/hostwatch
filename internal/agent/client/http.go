@@ -24,9 +24,10 @@ import (
 )
 
 const (
-	maxReplyBytes = 64 << 10
-	maxCodeBytes  = 64
-	badReply      = "the reply is not a valid hub response"
+	maxReplyBytes  = 64 << 10
+	maxCodeBytes   = 64
+	maxReasonBytes = 500
+	badReply       = "the reply is not a valid hub response"
 )
 
 type Client struct {
@@ -89,7 +90,7 @@ func (c *Client) post(ctx context.Context, path, bearer string, body any, now ti
 		req, err = http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, &buf)
 	}
 	if err != nil {
-		return nil, Outcome{Detail: err.Error()}
+		return nil, Outcome{Detail: reason(err)}
 	}
 	req.Header.Set("Authorization", "Bearer "+bearer)
 	req.Header.Set("Content-Type", "application/json")
@@ -97,15 +98,18 @@ func (c *Client) post(ctx context.Context, path, bearer string, body any, now ti
 	req.Header.Set("Content-Encoding", "gzip")
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return nil, Outcome{Detail: err.Error()}
+		return nil, Outcome{Detail: reason(err)}
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusSwitchingProtocols {
+		return nil, Outcome{Status: resp.StatusCode, Detail: badReply}
+	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxReplyBytes+1))
 	out := classify(resp.StatusCode, resp.Header, data, now)
 	if out.Kind == Acked {
 		switch {
 		case err != nil:
-			return nil, Outcome{Status: resp.StatusCode, Detail: err.Error()}
+			return nil, Outcome{Status: resp.StatusCode, Detail: reason(err)}
 		case len(data) > maxReplyBytes:
 			return nil, Outcome{Status: resp.StatusCode, Detail: badReply}
 		}
@@ -143,11 +147,23 @@ func classify(status int, header http.Header, body []byte, now time.Time) Outcom
 	return out
 }
 
+func unprintable(r rune) bool { return r < ' ' || r > '~' }
+
 func printable(s string) string {
-	if len(s) > maxCodeBytes || strings.ContainsFunc(s, func(r rune) bool { return r < ' ' || r > '~' }) {
+	if len(s) > maxCodeBytes || strings.ContainsFunc(s, unprintable) {
 		return "invalid"
 	}
 	return s
+}
+
+func reason(err error) string {
+	s := strings.Map(func(r rune) rune {
+		if unprintable(r) {
+			return '?'
+		}
+		return r
+	}, err.Error())
+	return s[:min(len(s), maxReasonBytes)]
 }
 
 func retryAfter(header http.Header, now time.Time) time.Duration {

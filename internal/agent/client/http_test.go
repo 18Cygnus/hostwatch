@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -151,6 +152,17 @@ func TestFR_AGENT_06_HugeResponseHeadersStayOutOfTheDetail(t *testing.T) {
 	}
 }
 
+func TestFR_AGENT_06_ErrorTextFromTheHubIsBoundedAndPrintable(t *testing.T) {
+	c := connect(t, "https://hub.example.net")
+	c.HTTP.Transport = roundTrip(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("certificate is valid for \x1b]52;c;x\a" + strings.Repeat("\u00e9", 9000))
+	})
+	out := c.Push(t.Context(), secret, hostID, request(1))
+	if len(out.Detail) > 1000 || !strings.Contains(out.Detail, "certificate is valid for ?]52;c;x??") {
+		t.Fatalf("%d bytes: %.200q", len(out.Detail), out.Detail)
+	}
+}
+
 func TestFR_AGENT_06_CodeAndRequestIDFromTheHubAreBounded(t *testing.T) {
 	for given, want := range map[string]string{
 		"invalid_timestamp":      "invalid_timestamp",
@@ -204,13 +216,25 @@ func TestFR_AGENT_06_ABrokenReplyNeverHangsOrAcknowledges(t *testing.T) {
 			panic(http.ErrAbortHandler)
 		},
 		"cut before headers": func(w http.ResponseWriter, r *http.Request) { panic(http.ErrAbortHandler) },
+		"switches protocols": func(w http.ResponseWriter, r *http.Request) {
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer conn.Close()
+			io.WriteString(conn, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n")
+			conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+			io.Copy(io.Discard, conn)
+		},
 	}
 	for name, handler := range handlers {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 			defer cancel()
-			if out := push(t, handler, ctx); out.Kind != Retry || out.Detail == "" {
-				t.Fatalf("%+v", out)
+			start := time.Now()
+			if out := push(t, handler, ctx); out.Kind != Retry || out.Detail == "" || time.Since(start) > time.Second {
+				t.Fatalf("%+v after %v", out, time.Since(start))
 			}
 		})
 	}
