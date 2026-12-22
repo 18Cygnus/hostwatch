@@ -13,6 +13,8 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
+var newMux = api.Mux
+
 func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, error) {
 	publicURL, err := storeconfig.PublicURL(ctx, db.Hostwatch.Reader)
 	if err != nil {
@@ -21,7 +23,7 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	if o.Config.PublicURL != "" && publicURL != "" && o.Config.PublicURL != publicURL {
 		o.Log.Warn("public_url in the configuration differs from the saved one; using the saved one")
 	}
-	routes := api.Mux(api.Config{Clock: clock.Real{}, Closing: ctx, Fallback: httpx.UI(o.UI, o.AppJS)},
+	routes := newMux(api.Config{Clock: clock.Real{}, Closing: ctx, Fallback: httpx.UI(o.UI, o.AppJS)},
 		map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))})
 	return wrap(o, routes, publicURL), nil
 }

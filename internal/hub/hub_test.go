@@ -9,12 +9,14 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/api"
 	"github.com/18cygnus/hostwatch/internal/config"
 	"github.com/18cygnus/hostwatch/internal/httpx"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -93,6 +95,23 @@ func get(t *testing.T, url string) (*http.Response, string) {
 		t.Fatal(err)
 	}
 	return res, string(body)
+}
+
+func awaitNot(t *testing.T, url string, status int) *http.Response {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		res, err := http.Get(url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != status {
+			return res
+		}
+		res.Body.Close()
+		if time.Now().After(end) {
+			t.Fatalf("%s: still %d", url, status)
+		}
+	}
 }
 
 func await(t *testing.T, url string, status int) (*http.Response, string) {
@@ -360,5 +379,53 @@ func TestH1_12_PortInUse(t *testing.T) {
 	err = Run(t.Context(), o)
 	if err == nil || !strings.Contains(err.Error(), "address already in use") || !strings.Contains(err.Error(), o.Config.Listen) {
 		t.Fatalf("error %v", err)
+	}
+}
+
+func TestFR_HUB_12_H1_11_StreamsOfTheWiredMuxEndOnShutdown(t *testing.T) {
+	assembled := newMux
+	t.Cleanup(func() { newMux = assembled })
+	newMux = func(c api.Config, _ ...map[string]http.Handler) http.Handler {
+		return httpx.Stream(c.Closing, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+			io.WriteString(w, "bye")
+		}))
+	}
+	o, _ := options(t)
+	h := boot(t, o, wireHTTP)
+	stream := awaitNot(t, h.url, http.StatusServiceUnavailable)
+	defer stream.Body.Close()
+	begin := time.Now()
+	h.stop()
+	if body, err := io.ReadAll(stream.Body); err != nil || string(body) != "bye" {
+		t.Fatalf("stream %d was not ended: %q %v", stream.StatusCode, body, err)
+	}
+	if err := h.wait(t); err != nil || time.Since(begin) > 5*time.Second {
+		t.Fatalf("stopped after %v: %v", time.Since(begin), err)
+	}
+}
+
+func TestFR_HUB_01_H1_05_WiredHubHonoursTrustedProxies(t *testing.T) {
+	o, logs := options(t)
+	o.Config.TrustedProxies = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}
+	h := boot(t, o, wireHTTP)
+	await(t, h.url+"/healthz", 200)
+	req, err := http.NewRequest("GET", h.url+"/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-Forwarded-For", "203.0.113.9")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	h.stop()
+	if err := h.wait(t); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(logs.String(), "client_ip=203.0.113.9 ") {
+		t.Fatalf("log:\n%s", logs)
 	}
 }

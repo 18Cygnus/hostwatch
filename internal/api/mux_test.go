@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -427,5 +428,40 @@ func TestNFR_16_H1_07_OneIPv6Subscriber64SharesOneBucket(t *testing.T) {
 		if got := from(ip); got != want {
 			t.Errorf("%s: %d, want %d", ip, got, want)
 		}
+	}
+}
+
+func TestAC_SEC_19_H1_07_RefusedRequestsAreRateLimited(t *testing.T) {
+	s := app(t, Config{}, allHandlers(testRoutes, okHandler))
+	for range 60 {
+		call(t, s, "GET", "/api/v1/hosts/h1", "", nil).wantProblem(t, 401, "unauthenticated")
+	}
+	call(t, s, "GET", "/api/v1/hosts/h1", "", nil).wantProblem(t, 429, "rate_limited")
+}
+
+func TestAC_SEC_19_FR_AUTH_08_RefusalDoesNotWaitForTheBody(t *testing.T) {
+	s := app(t, Config{}, allHandlers(testRoutes, okHandler))
+	conn, err := net.Dial("tcp", s.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(3 * time.Second))
+	io.WriteString(conn, "DELETE /api/v1/hosts/h1 HTTP/1.1\r\nHost: hub\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{")
+	line, err := bufio.NewReader(conn).ReadString('\n')
+	if err != nil || !strings.HasPrefix(line, "HTTP/1.1 401") {
+		t.Fatalf("unauthenticated request with an unfinished body: %q %v", line, err)
+	}
+}
+
+func TestAC_AGENT_16_H1_09_AgentBodiesReachTheHandlerUntouched(t *testing.T) {
+	handlers := allHandlers(testRoutes, okHandler)
+	handlers["push"] = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.Copy(w, r.Body) })
+	s := app(t, Config{Authorize: func(_ http.ResponseWriter, r *http.Request, _ Route) (*http.Request, string, *httpx.Problem) {
+		return r, "hst_a", nil
+	}}, handlers)
+	sent := strings.Repeat("\x1f", 300<<10)
+	if got := call(t, s, "POST", "/agent/v1/push", "", strings.NewReader(sent)); got.status != 200 || got.body != sent {
+		t.Fatalf("status %d, %d of %d bytes", got.status, len(got.body), len(sent))
 	}
 }
