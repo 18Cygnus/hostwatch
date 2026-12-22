@@ -72,11 +72,79 @@ func TestFR_AGENT_04_CollectOncePrintsOneSample(t *testing.T) {
 	}
 }
 
-func TestAgentCommandsNeedCollectOnce(t *testing.T) {
-	for _, args := range [][]string{{"agent"}, {"agent", "collect"}, {"agent", "run"}, {"agent", "collect", "--once", "x"}} {
+func TestAgentUnknownCommandsExitTwoWithoutEchoingArguments(t *testing.T) {
+	for _, args := range [][]string{
+		{"agent"}, {"agent", "collect"}, {"agent", "collect", "--once", "x"}, {"agent", "nope"}, {"agent", "version", "x"},
+		{"agent", "run", "hwe_TESTSTRAY"}, {"agent", "run", "--force"}, {"agent", "run", "--tokn=hwe_TESTSTRAY"},
+		{"agent", "status", "--wait=hwe_TESTSTRAY"},
+	} {
 		var out, errb bytes.Buffer
-		if code := Run(args, &out, &errb); code != 2 || out.Len() != 0 {
-			t.Fatalf("%v: exit %d stdout %q", args, code, out.String())
+		if code := Run(args, &out, &errb); code != 2 || out.Len() != 0 || strings.Contains(errb.String(), "hwe_") {
+			t.Fatalf("%v: exit %d stdout %q stderr %q", args, code, out.String(), errb.String())
 		}
+	}
+}
+
+func TestFR_AGENT_01_AC_AGENT_24_HelpListsEveryOptionAndNoTLSSwitch(t *testing.T) {
+	t.Setenv("HW_TOKEN", "hwe_TESTFROMENV")
+	for _, args := range [][]string{{"agent", "--help"}, {"agent", "help"}, {"agent", "run", "--help"}, {"agent", "enroll", "-h"}} {
+		var out, errb bytes.Buffer
+		if code := Run(args, &out, &errb); code != 0 {
+			t.Fatalf("%v: exit %d %s", args, code, errb.String())
+		}
+		text := out.String()
+		for _, option := range []string{"-hub", "-token", "-interval", "-name", "-provider", "-region", "-group", "-creds-file", "-allow-insecure-http"} {
+			if !strings.Contains(text, "  "+option) {
+				t.Fatalf("%v: help lacks %s:\n%s", args, option, text)
+			}
+		}
+		if args[1] == "--help" && (!strings.Contains(text, "  -force") || !strings.Contains(text, "  -wait")) {
+			t.Fatal(text)
+		}
+		if lower := strings.ToLower(text); strings.Contains(lower, "tls") || strings.Contains(lower, "verif") || strings.Contains(lower, "cert") || strings.Contains(text, "hwe_") {
+			t.Fatal(text)
+		}
+	}
+}
+
+func TestFR_AGENT_01_ConfigurationComesFromFlagsThenEnvironment(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "credentials.json")
+	t.Setenv("HW_CREDS_FILE", missing)
+	for _, c := range []struct {
+		env    map[string]string
+		args   []string
+		code   int
+		stderr string
+	}{
+		{args: []string{"status"}, code: 4},
+		{args: []string{"run"}, code: 78, stderr: "not enrolled"},
+		{env: map[string]string{"HW_HUB_URL": "http://hub.example.net"}, args: []string{"run"}, code: 78, stderr: "https"},
+		{env: map[string]string{"HW_HUB_URL": "http://hub.example.net", "HW_ALLOW_INSECURE_HTTP": "1"}, args: []string{"run"}, code: 78, stderr: "not enrolled"},
+		{env: map[string]string{"HW_HUB_URL": "http://hub.example.net"}, args: []string{"run", "--hub", "https://hub.example.net"}, code: 78, stderr: "not enrolled"},
+		{env: map[string]string{"HW_INTERVAL": "9"}, args: []string{"run"}, code: 78, stderr: "10 to 60"},
+		{env: map[string]string{"HW_INTERVAL": "9"}, args: []string{"run", "--interval", "20"}, code: 78, stderr: "not enrolled"},
+		{args: []string{"run", "--interval", "61"}, code: 78, stderr: "10 to 60"},
+		{args: []string{"run", "--interval", "15s"}, code: 78, stderr: "10 to 60"},
+		{env: map[string]string{"HW_LOG_LEVEL": "loud"}, args: []string{"run"}, code: 78, stderr: "HW_LOG_LEVEL"},
+		{args: []string{"enroll"}, code: 78, stderr: "--token"},
+		{env: map[string]string{"HW_CREDS_FILE": "/dev/null/no"}, args: []string{"enroll", "--creds-file", missing, "--force"}, code: 78, stderr: "--token"},
+	} {
+		t.Run(strings.Join(c.args, " "), func(t *testing.T) {
+			for name, value := range c.env {
+				t.Setenv(name, value)
+			}
+			var out, errb bytes.Buffer
+			if code := Run(append([]string{"agent"}, c.args...), &out, &errb); code != c.code || !strings.Contains(errb.String(), c.stderr) {
+				t.Fatalf("exit %d stderr %q", code, errb.String())
+			}
+		})
+	}
+}
+
+func TestFR_AGENT_09_AgentVersionPrintsCommitAndProtocol(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := Run([]string{"agent", "version"}, &out, &errb); code != 0 || !strings.HasPrefix(out.String(), "hw agent dev commit=") ||
+		!strings.HasSuffix(out.String(), " protocol_version=1\n") {
+		t.Fatalf("%d %q", code, out.String())
 	}
 }
