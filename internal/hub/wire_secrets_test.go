@@ -343,7 +343,7 @@ func TestFR_HUB_04_F3_09_InterruptedScanRepeatsToTheSameResult(t *testing.T) {
 		}
 		before := h.meta() + h.flags()
 		err = h.db.Hostwatch.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
-			if _, err := config.ScanSecrets(tx, k.ID()); err != nil {
+			if _, _, err := config.ScanSecrets(tx, k.ID()); err != nil {
 				return err
 			}
 			return interrupted
@@ -553,5 +553,53 @@ func TestNFR_14_F3_03_StartNeverPrintsAKeyPutInTheFileVariable(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func (h *hubDirs) warnings() []string {
+	var out []string
+	for line := range strings.Lines(h.logs.String()) {
+		if strings.Contains(line, "level=WARN") {
+			out = append(out, line)
+		}
+	}
+	h.logs.Reset()
+	return out
+}
+
+func TestFR_HUB_04_F3_08_AChangedKeyIsWarnedAboutWithThePreviousID(t *testing.T) {
+	h := newHub(t)
+	first := h.mustStart()
+	h.mustStart()
+	if got := h.warnings(); len(got) != 0 {
+		t.Fatalf("first and second start warned: %q", got)
+	}
+	h.move(h.keyFile, h.keyFile+".old")
+	second := h.mustStart()
+	h.want("ok", second, first, second)
+	got := h.warnings()
+	if len(got) != 1 {
+		t.Fatalf("warnings %q", got)
+	}
+	for _, want := range []string{"previous_key_id=" + first.ID(), "key_id=" + second.ID(), "put the previous key back", "store the new recovery key"} {
+		if !strings.Contains(got[0], want) {
+			t.Fatalf("%q lacks %q", got[0], want)
+		}
+	}
+	h.mustStart()
+	if got := h.warnings(); len(got) != 0 {
+		t.Fatalf("warned again with nothing changed: %q", got)
+	}
+
+	h.storeSecrets(second)
+	h.move(h.keyFile, h.keyFile+".second")
+	third := h.mustStart()
+	if got := h.warnings(); len(got) != 1 || !strings.Contains(got[0], "previous_key_id="+second.ID()) || !strings.Contains(got[0], "key_state=missing") {
+		t.Fatalf("warnings %q", got)
+	}
+	h.mustStart()
+	if got := h.warnings(); len(got) != 1 || !strings.Contains(got[0], "need to be entered again") ||
+		!strings.Contains(got[0], "key_id="+third.ID()) || strings.Contains(got[0], "previous") {
+		t.Fatalf("warnings %q", got)
 	}
 }

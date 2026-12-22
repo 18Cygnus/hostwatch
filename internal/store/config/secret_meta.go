@@ -7,14 +7,17 @@ func MarkKeyMissing(tx *sqlitex.Tx) error {
 	return err
 }
 
-func ScanSecrets(tx *sqlitex.Tx, keyID string) (state string, err error) {
+func ScanSecrets(tx *sqlitex.Tx, keyID string) (previous, state string, err error) {
+	if err := tx.QueryRow("SELECT coalesce(master_key_id, '') FROM secret_meta").Scan(&previous); err != nil {
+		return "", "", err
+	}
 	for _, statement := range []string{
 		"UPDATE notification_channels SET needs_reentry = config_enc IS NULL OR key_id IS NOT ?1",
 		"UPDATE backup_settings SET s3_needs_reentry = s3_secret_enc IS NOT NULL AND s3_key_id IS NOT ?1",
 		"UPDATE hub_settings SET heartbeat_needs_reentry = heartbeat_url_enc IS NOT NULL AND heartbeat_key_id IS NOT ?1",
 	} {
 		if _, err := tx.Exec(statement, keyID); err != nil {
-			return "", err
+			return "", "", err
 		}
 	}
 	err = tx.QueryRow(`UPDATE secret_meta SET
@@ -33,5 +36,5 @@ func ScanSecrets(tx *sqlitex.Tx, keyID string) (state string, err error) {
 		master_key_id = ?1,
 		last_checked_at = unixepoch()
 		RETURNING key_state`, keyID).Scan(&state)
-	return state, err
+	return previous, state, err
 }

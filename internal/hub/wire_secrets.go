@@ -38,14 +38,18 @@ func StartSecrets(ctx context.Context, db *sqlitex.DB, configDir, dataDir string
 			return secrets.Key{}, err
 		}
 	}
-	var state string
+	var previous, state string
 	if err := db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) (err error) {
-		state, err = config.ScanSecrets(tx, key.ID())
+		previous, state, err = config.ScanSecrets(tx, key.ID())
 		return err
 	}); err != nil {
 		return secrets.Key{}, err
 	}
-	if state != "ok" {
+	switch {
+	case previous != "" && previous != key.ID():
+		slog.Warn("the master key changed: put the previous key back, or store the new recovery key (hw master-key show)",
+			"previous_key_id", previous, "key_id", key.ID(), "key_state", state)
+	case state != "ok":
 		slog.Warn("stored secrets need to be entered again", "key_state", state, "key_id", key.ID())
 	}
 	return key, nil
