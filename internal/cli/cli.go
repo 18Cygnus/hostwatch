@@ -26,7 +26,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case len(args) >= 2 && args[0] == "master-key" && args[1] == "show":
 		return showMasterKey(args[2:], stdout, stderr)
 	}
-	fmt.Fprintln(stderr, "usage: hw hub [flags] | hw agent collect --once | hw --version")
+	fmt.Fprintln(stderr, "usage: hw hub [flags] | hw agent collect --once | hw master-key show [flags] | hw --version")
 	return 2
 }
 

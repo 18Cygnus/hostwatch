@@ -141,3 +141,15 @@ func TestFR_SETUP_03_F3_13_ShowNeverCreatesOrPrintsOnFailure(t *testing.T) {
 		t.Fatal("show created something")
 	}
 }
+
+func TestNFR_19_UsageNamesEveryCommand(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := Run([]string{"nope"}, &out, &errb); code != 2 {
+		t.Fatalf("exit %d", code)
+	}
+	for _, command := range []string{"hw hub", "hw agent collect --once", "hw master-key show", "hw --version"} {
+		if !strings.Contains(errb.String(), command) {
+			t.Errorf("usage misses %q: %s", command, errb.String())
+		}
+	}
+}
