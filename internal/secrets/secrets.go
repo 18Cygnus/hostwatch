@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"golang.org/x/crypto/chacha20poly1305"
+
+	"github.com/18cygnus/hostwatch/internal/ids"
 )
 
 const (
@@ -69,15 +71,20 @@ func ParseRecovery(s string) (Key, error) {
 type Field struct{ aad string }
 
 func ChannelConfig(channelID string) Field {
+	if !ids.Valid(ids.Channel, channelID) {
+		panic("secrets: not a channel id")
+	}
 	return Field{"notification_channels.config_enc." + channelID}
 }
 
-var (
-	S3Secret     = Field{"backup_settings.s3_secret_enc.1"}
-	HeartbeatURL = Field{"hub_settings.heartbeat_url_enc.1"}
-)
+func S3Secret() Field { return Field{"backup_settings.s3_secret_enc.1"} }
+
+func HeartbeatURL() Field { return Field{"hub_settings.heartbeat_url_enc.1"} }
 
 func (k Key) Seal(f Field, plaintext []byte) []byte {
+	if f.aad == "" {
+		panic("secrets: no field")
+	}
 	blob := append([]byte{version}, k.fingerprint()...)
 	blob = append(blob, make([]byte, chacha20poly1305.NonceSizeX)...)
 	nonce := blob[1+idSize:]

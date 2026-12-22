@@ -22,10 +22,15 @@ func testKey(seed byte) Key {
 	return newKey(raw)
 }
 
+const (
+	channelA = "chn_01AAAAAAAAAAAAAAAAAAAAAAAA"
+	channelB = "chn_01BBBBBBBBBBBBBBBBBBBBBBBB"
+)
+
 var fields = map[string]Field{
-	"notification_channels.config_enc.chn_A": ChannelConfig("chn_A"),
-	"backup_settings.s3_secret_enc.1":        S3Secret,
-	"hub_settings.heartbeat_url_enc.1":       HeartbeatURL,
+	"notification_channels.config_enc." + channelA: ChannelConfig(channelA),
+	"backup_settings.s3_secret_enc.1":              S3Secret(),
+	"hub_settings.heartbeat_url_enc.1":             HeartbeatURL(),
 }
 
 func TestAC_SEC_16_F3_05_SealedFormatPerColumn(t *testing.T) {
@@ -82,18 +87,18 @@ func refused(t *testing.T, k Key, f Field, blob []byte, what string) {
 
 func TestAC_SEC_16_F3_06_MovedOrDamagedCiphertextNeverOpens(t *testing.T) {
 	k := testKey(1)
-	f := ChannelConfig("chn_A")
+	f := ChannelConfig(channelA)
 	blob := k.Seal(f, []byte("secret value"))
 	for what, other := range map[string]Field{
-		"another row":    ChannelConfig("chn_B"),
-		"another column": {"notification_channels.summary.chn_A"},
-		"another table":  {"hub_settings.config_enc.chn_A"},
-		"s3 column":      S3Secret,
+		"another row":    ChannelConfig(channelB),
+		"another column": {"notification_channels.summary." + channelA},
+		"another table":  {"hub_settings.config_enc." + channelA},
+		"s3 column":      S3Secret(),
 		"zero field":     {},
 	} {
 		refused(t, k, other, blob, what)
 	}
-	refused(t, k, HeartbeatURL, k.Seal(S3Secret, []byte("x")), "s3 secret moved to heartbeat")
+	refused(t, k, HeartbeatURL(), k.Seal(S3Secret(), []byte("x")), "s3 secret moved to heartbeat")
 	refused(t, testKey(2), f, blob, "another key")
 	for i := range len(blob) * 8 {
 		damaged := bytes.Clone(blob)
@@ -114,7 +119,7 @@ func TestNFR_14_F3_07_NoncesDoNotRepeat(t *testing.T) {
 	k := testKey(1)
 	seen := map[[24]byte]bool{}
 	for range 100_000 {
-		seen[[24]byte(k.Seal(S3Secret, nil)[9:33])] = true
+		seen[[24]byte(k.Seal(S3Secret(), nil)[9:33])] = true
 	}
 	if len(seen) != 100_000 {
 		t.Fatalf("%d distinct nonces", len(seen))
@@ -124,7 +129,7 @@ func TestNFR_14_F3_07_NoncesDoNotRepeat(t *testing.T) {
 func TestNFR_14_F3_07_NoncesComeFromCryptoRand(t *testing.T) {
 	seal := func(seed uint64) []byte {
 		cryptotest.SetGlobalRandom(t, seed)
-		return testKey(1).Seal(S3Secret, []byte("x"))
+		return testKey(1).Seal(S3Secret(), []byte("x"))
 	}
 	if !bytes.Equal(seal(1), seal(1)) || bytes.Equal(seal(1), seal(2)) {
 		t.Fatal("the nonce does not follow crypto/rand")
@@ -301,5 +306,33 @@ func TestNFR_14_F3_12_FormattingAKeyNeverShowsIt(t *testing.T) {
 		if bytes.Contains(log.Bytes(), []byte(hex.EncodeToString(word[:]))) {
 			t.Fatal("key bytes in hex")
 		}
+	}
+}
+
+func panics(f func()) (did bool) {
+	defer func() { did = recover() != nil }()
+	f()
+	return false
+}
+
+func TestAC_SEC_16_F3_06_OnlyAChannelIDNamesAChannelField(t *testing.T) {
+	for _, id := range []string{
+		"", "chn_", "My ntfy channel", "chn_A", "1",
+		"01AAAAAAAAAAAAAAAAAAAAAAAA",
+		"hst_01AAAAAAAAAAAAAAAAAAAAAAAA",
+		"chn_01aaaaaaaaaaaaaaaaaaaaaaaa",
+		channelA + "A",
+		channelA[:29],
+	} {
+		if !panics(func() { ChannelConfig(id) }) {
+			t.Errorf("accepted %q", id)
+		}
+	}
+}
+
+func TestAC_SEC_16_F3_06_NothingIsSealedWithoutAField(t *testing.T) {
+	var none Field
+	if !panics(func() { testKey(1).Seal(none, []byte("x")) }) {
+		t.Fatal("sealed without a field")
 	}
 }

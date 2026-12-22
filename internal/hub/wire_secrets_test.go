@@ -128,8 +128,8 @@ func (h *hubDirs) storeSecrets(k secrets.Key) {
 		h.write("INSERT INTO notification_channels (id, name, type, config_enc, key_id) VALUES (?, ?, 'ntfy', ?, ?)",
 			id, id, k.Seal(secrets.ChannelConfig(id), []byte(plaintexts[i])), k.ID())
 	}
-	h.write("UPDATE backup_settings SET s3_secret_enc = ?, s3_key_id = ?", k.Seal(secrets.S3Secret, []byte(plaintexts[2])), k.ID())
-	h.write("UPDATE hub_settings SET heartbeat_url_enc = ?, heartbeat_key_id = ?", k.Seal(secrets.HeartbeatURL, []byte(plaintexts[3])), k.ID())
+	h.write("UPDATE backup_settings SET s3_secret_enc = ?, s3_key_id = ?", k.Seal(secrets.S3Secret(), []byte(plaintexts[2])), k.ID())
+	h.write("UPDATE hub_settings SET heartbeat_url_enc = ?, heartbeat_key_id = ?", k.Seal(secrets.HeartbeatURL(), []byte(plaintexts[3])), k.ID())
 }
 
 func (h *hubDirs) refillChannelA(k secrets.Key) {
@@ -239,7 +239,7 @@ func TestFR_HUB_04_F3_08_LostKeyKeepsCiphertextAndRecovers(t *testing.T) {
 	if got := h.flags(); got != "10 00" {
 		t.Fatalf("flags %q", got)
 	}
-	got, err := h.open(old, secrets.S3Secret, "SELECT s3_secret_enc FROM backup_settings")
+	got, err := h.open(old, secrets.S3Secret(), "SELECT s3_secret_enc FROM backup_settings")
 	if err != nil || got != plaintexts[2] {
 		t.Fatalf("%q %v", got, err)
 	}
@@ -670,7 +670,7 @@ func TestFR_HUB_04_F3_08_ScanReadsTheFingerprintFromTheCiphertext(t *testing.T) 
 		h.storeSecrets(old)
 		h.move(h.keyFile, h.keyFile+".old")
 		fresh := h.mustStart()
-		h.write("UPDATE backup_settings SET s3_secret_enc = ?, s3_needs_reentry = 0", fresh.Seal(secrets.S3Secret, []byte("x")))
+		h.write("UPDATE backup_settings SET s3_secret_enc = ?, s3_needs_reentry = 0", fresh.Seal(secrets.S3Secret(), []byte("x")))
 		h.move(h.keyFile+".old", h.keyFile)
 		h.mustStart()
 		h.want("mismatch", old, old, fresh)
