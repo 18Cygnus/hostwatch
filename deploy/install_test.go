@@ -1,0 +1,907 @@
+package deploy
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+)
+
+var shells = [][]string{{"dash"}, {"busybox", "sh"}, {"bash", "--posix"}}
+
+var machine = map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[runtime.GOARCH]
+
+const mounts = `set -e
+mount --bind "$HWT/bin" /usr/local/bin
+mount --bind "$HWT/units" /etc/systemd/system
+mount --bind "$HWT/lib" /var/lib
+mount --bind "$HWT/run" /run/systemd
+mount --bind "$HWT/passwd" /etc/passwd
+mount --bind "$HWT/group" /etc/group
+PATH=$SANDBOX_PATH
+"$@"
+`
+
+var stubs = map[string]string{
+	"systemctl": `echo "systemctl $*" >>"$HWT/calls"
+case " ${FAKE_SYSTEMCTL_FAIL-} " in *" $1 "*) echo "stub: systemctl $1 failed" >&2; exit 1 ;; esac
+case $1 in
+enable) : >"$HWT/enabled" ;;
+disable) rm -f "$HWT/enabled" "$HWT/active" ;;
+stop) rm -f "$HWT/active" ;;
+restart)
+	: >"$HWT/active"
+	[ -z "${REAL_AGENT-}" ] || /usr/local/bin/hw agent run </dev/null >>"$HWT/agent.log" 2>&1 &
+	;;
+is-active) [ -f "$HWT/active" ] && [ -z "${FAKE_CRASH-}" ] ;;
+esac
+`,
+	"useradd": `echo "useradd $*" >>"$HWT/calls"
+for name; do :; done
+case " $* " in *" --user-group "*) echo "$name:x:0:" >>/etc/group ;; esac
+echo "$name:x:0:0::/nonexistent:/usr/sbin/nologin" >>/etc/passwd
+`,
+	"userdel": `echo "userdel $*" >>"$HWT/calls"
+for file in passwd group; do
+	grep -v "^$1:" /etc/$file >"$HWT/edit" || :
+	cat "$HWT/edit" >/etc/$file
+done
+`,
+	"groupdel": `echo "groupdel $*" >>"$HWT/calls"
+grep -v "^$1:" /etc/group >"$HWT/edit" || :
+cat "$HWT/edit" >/etc/group
+`,
+	"runuser": `echo "runuser $*" >>"$HWT/calls"
+shift 3
+exec "$@"
+`,
+	"sleep": ``,
+	"uname": `case $1 in
+-s) echo "${FAKE_SYSTEM:-Linux}" ;;
+-m) echo "${FAKE_MACHINE:-` + machine + `}" ;;
+esac
+`,
+}
+
+func fakeBinary(version string) []byte {
+	return []byte(`#!/bin/sh
+PATH=/usr/bin:/bin
+case $2 in
+enroll)
+	for n in HW_TOKEN HW_HUB_URL HW_GROUP HW_NAME HW_PROVIDER HW_REGION HW_ALLOW_INSECURE_HTTP; do
+		eval "printf '%s=%s\\0' $n \"\$$n\""
+	done >"$HWT/enroll.env"
+	printf '%s ' "$@" >"$HWT/enroll.args"
+	if [ "${FAKE_ENROLL_EXIT:-0}" -ne 0 ]; then
+		echo "hw agent: Token not recognised. Create a new one in Add host." >&2
+		exit "$FAKE_ENROLL_EXIT"
+	fi
+	echo enroll >>"$HWT/enrolls"
+	echo "host $(wc -l <"$HWT/enrolls")" >/var/lib/hostwatch-agent/credentials.json
+	;;
+status)
+	echo "state: ${FAKE_STATE:-online}"
+	echo 'name: "app-jkt-03"'
+	exit "${FAKE_STATUS_EXIT:-0}"
+	;;
+version) echo "hw agent ` + version + `" ;;
+esac
+`)
+}
+
+const shim = `#!/bin/sh
+PATH=$SHIM_REAL_PATH
+name=${0##*/}
+env | grep -q hwe_TESTSECRET && echo "$name" >>"$HWT/leaked"
+exec 9>>"$HWT/lock"
+flock 9
+echo "$name $*" >>"$HWT/steps"
+step=$(wc -l <"$HWT/steps")
+exec 9>&-
+if [ "$step" -eq "${KILL_AT:-0}" ]; then
+	case $KILL_MODE in
+	after) "$name" "$@" ;;
+	partial)
+		case $name in
+		cp) head -c 7 "$1" >"$2" ;;
+		cat) head -c 7 ;;
+		esac
+		;;
+	esac
+	kill -9 0
+fi
+exec "$name" "$@"
+`
+
+var shimmed = []string{"awk", "cat", "chmod", "chown", "cp", "curl", "find", "getent", "id", "mkdir", "mktemp", "mv", "rm",
+	"rmdir", "runuser", "sed", "sha256sum", "sleep", "systemctl", "tar", "uname", "useradd", "userdel", "groupdel"}
+
+func sandboxes(t *testing.T) {
+	t.Helper()
+	t.Parallel()
+	if out, err := exec.Command("unshare", "-rm", "true").CombinedOutput(); err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatalf("unshare -rm: %v %s", err, out)
+		}
+		t.Skipf("no user namespaces: %v %s", err, out)
+	}
+}
+
+func parallel[T any](t *testing.T, values []T, test func(t *testing.T, i int, value T)) {
+	for i, value := range values {
+		t.Run(strconv.Itoa(i), func(t *testing.T) {
+			t.Parallel()
+			test(t, i, value)
+		})
+	}
+}
+
+func eachShell(t *testing.T, test func(t *testing.T, shell []string)) {
+	sandboxes(t)
+	for _, shell := range shells {
+		t.Run(strings.Join(shell, " "), func(t *testing.T) {
+			if _, err := exec.LookPath(shell[0]); err != nil {
+				if os.Getenv("CI") != "" {
+					t.Fatal(err)
+				}
+				t.Skip(err)
+			}
+			t.Parallel()
+			test(t, shell)
+		})
+	}
+}
+
+type box struct {
+	t      *testing.T
+	shell  []string
+	root   string
+	script string
+	env    map[string]string
+	prefix []string
+}
+
+func newBox(t *testing.T, shell []string, h *fakeHub) *box {
+	t.Helper()
+	b := &box{t: t, shell: shell, root: t.TempDir(), script: installScript, prefix: []string{"unshare", "-rm"}}
+	for _, dir := range []string{"bin", "units", "lib", "run/system", "stubs", "shims", "tmp"} {
+		if err := os.MkdirAll(b.path(dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, file := range []string{"passwd", "group"} {
+		data, err := os.ReadFile("/etc/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, b.path(file), data, 0o644)
+	}
+	for name, body := range stubs {
+		write(t, b.path("stubs", name), []byte("#!/bin/sh\nPATH=/usr/bin:/bin\n"+body), 0o755)
+	}
+	for _, name := range shimmed {
+		write(t, b.path("shims", name), []byte(shim), 0o755)
+	}
+	real := b.path("stubs") + ":" + os.Getenv("PATH") + ":/usr/sbin:/sbin"
+	b.env = map[string]string{
+		"HWT": b.root, "PATH": os.Getenv("PATH") + ":/usr/sbin:/sbin", "TMPDIR": b.path("tmp"), "SHIM_REAL_PATH": real,
+		"SANDBOX_PATH": b.path("shims") + ":" + real,
+	}
+	if h != nil {
+		write(t, b.path("ca.pem"), h.ca(), 0o644)
+		b.env["CURL_CA_BUNDLE"], b.env["SSL_CERT_FILE"] = b.path("ca.pem"), b.path("ca.pem")
+	}
+	return b
+}
+
+func (b *box) path(parts ...string) string {
+	return filepath.Join(append([]string{b.root}, parts...)...)
+}
+
+type result struct {
+	code           int
+	stdout, stderr string
+	killed         bool
+}
+
+func (b *box) run(args ...string) result {
+	b.t.Helper()
+	argv := append(slices.Clone(b.prefix), "/bin/sh", "-c", mounts, "mounts")
+	argv = append(append(append(argv, b.shell...), "-s", "--"), args...)
+	ctx, cancel := context.WithTimeout(b.t.Context(), 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Dir, cmd.Stdin = b.root, strings.NewReader(b.script)
+	for k, v := range b.env {
+		cmd.Env = append(cmd.Env, k+"="+v)
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr, cmd.WaitDelay = &stdout, &stderr, 5*time.Second
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if err != nil && !errors.As(err, &exit) {
+		b.t.Fatalf("%v: %s", err, stderr.String())
+	}
+	status := cmd.ProcessState.Sys().(syscall.WaitStatus)
+	return result{cmd.ProcessState.ExitCode(), stdout.String(), stderr.String(), status.Signaled()}
+}
+
+func (b *box) ok(args ...string) result {
+	b.t.Helper()
+	r := b.run(args...)
+	if r.code != 0 {
+		b.t.Fatalf("%q: exit %d\n%s%s", args, r.code, r.stdout, r.stderr)
+	}
+	return r
+}
+
+func (b *box) read(parts ...string) string {
+	b.t.Helper()
+	data, err := os.ReadFile(b.path(parts...))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		b.t.Fatal(err)
+	}
+	return string(data)
+}
+
+func (b *box) exists(parts ...string) bool {
+	_, err := os.Lstat(b.path(parts...))
+	return err == nil
+}
+
+func (b *box) snapshot() map[string]string {
+	b.t.Helper()
+	files := map[string]string{}
+	for _, dir := range []string{"bin", "units", "lib", "passwd", "group"} {
+		err := filepath.WalkDir(b.path(dir), func(path string, d fs.DirEntry, err error) error {
+			if err != nil || path == b.path(dir) && d.IsDir() {
+				return err
+			}
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			data := []byte{}
+			if !d.IsDir() {
+				data, err = os.ReadFile(path)
+			}
+			files[strings.TrimPrefix(path, b.root)] = fmt.Sprintf("%s %s", info.Mode(), data)
+			return err
+		})
+		if err != nil {
+			b.t.Fatal(err)
+		}
+	}
+	return files
+}
+
+func (b *box) installed(h *fakeHub, version string) *box {
+	b.t.Helper()
+	b.env["HW_DOWNLOAD_BASE"] = h.release(b.t, version, fakeBinary(version))
+	b.ok("--token", "hwe_TESTSECRET", "--hub", h.URL, "--version", version)
+	return b
+}
+
+func TestAC_AGENT_30_SecondRunKeepsTheHost(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		b := newBox(t, shell, h)
+		b.env["HW_DOWNLOAD_BASE"] = h.release(t, "0.1.0", fakeBinary("0.1.0"))
+		first := b.ok("--token", "hwe_TESTSECRET", "--hub", h.URL, "--version", "0.1.0")
+		if !strings.Contains(first.stdout, "Host app-jkt-03 is reporting. Open the hub to see it.") {
+			t.Fatalf("stdout %q stderr %q", first.stdout, first.stderr)
+		}
+		creds := b.read("lib/hostwatch-agent/credentials.json")
+
+		b.env["HW_DOWNLOAD_BASE"] = h.release(t, "0.2.0", fakeBinary("0.2.0")) + "/"
+		b.ok("--version", "0.2.0")
+
+		if got := b.read("lib/hostwatch-agent/credentials.json"); got != creds || b.read("enrolls") != "enroll\n" {
+			t.Fatalf("credentials %q, want %q, enrolls %q", got, creds, b.read("enrolls"))
+		}
+		if b.read("bin/hw") != string(fakeBinary("0.2.0")) || !b.exists("active") || !b.exists("enabled") {
+			t.Fatalf("binary not replaced or service not running: %s", b.read("calls"))
+		}
+		unit, err := os.ReadFile("systemd/hostwatch-agent.service")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := b.read("units/hostwatch-agent.service"); got != string(unit) {
+			t.Fatalf("installed unit differs from deploy/systemd/hostwatch-agent.service:\n%s", got)
+		}
+		for name, mode := range map[string]fs.FileMode{"bin/hw": 0o755, "units/hostwatch-agent.service": 0o644, "lib/hostwatch-agent": 0o700} {
+			info, err := os.Stat(b.path(name))
+			if err != nil || info.Mode().Perm() != mode {
+				t.Fatalf("%s: %v %v, want %o", name, info.Mode(), err, mode)
+			}
+		}
+		if !strings.Contains(b.read("calls"), "useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin --user-group hostwatch-agent\n") {
+			t.Fatalf("calls %s", b.read("calls"))
+		}
+		if left, err := os.ReadDir(b.path("tmp")); err != nil || len(left) != 0 {
+			t.Fatalf("temporary files left: %v %v", left, err)
+		}
+		if left, err := os.ReadDir(b.path("bin")); err != nil || len(left) != 1 {
+			t.Fatalf("files in /usr/local/bin: %v %v", left, err)
+		}
+	})
+}
+
+func TestAC_AGENT_34_UnitRunsUnprivileged(t *testing.T) {
+	unit, err := os.ReadFile("systemd/hostwatch-agent.service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{"User=hostwatch-agent", "Group=hostwatch-agent", "NoNewPrivileges=true", "CapabilityBoundingSet=",
+		"ProtectHome=read-only", "TimeoutStopSec=10", "ExecStart=/usr/local/bin/hw agent run"} {
+		if !slices.Contains(strings.Split(string(unit), "\n"), line) {
+			t.Errorf("unit misses %q", line)
+		}
+	}
+}
+
+func TestFR_AGENT_11_TokenIsRefusedOnlyWhileTheServiceRuns(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		b := newBox(t, shell, h).installed(h, "0.1.0")
+		before := b.snapshot()
+		r := b.run("--token", "hwe_TESTSECRET2", "--version", "0.1.0")
+		if r.code != 2 || !strings.Contains(r.stderr, "agent enroll --hub URL --token TOKEN --force") || !maps.Equal(before, b.snapshot()) {
+			t.Fatalf("exit %d %q", r.code, r.stderr)
+		}
+		b.env["HW_TOKEN"] = "hwe_TESTSECRET2"
+		if r := b.run("--version", "0.1.0"); r.code != 2 {
+			t.Fatalf("HW_TOKEN: exit %d %q", r.code, r.stderr)
+		}
+		if err := os.Remove(b.path("active")); err != nil {
+			t.Fatal(err)
+		}
+		if r := b.ok("--version", "0.1.0"); !strings.Contains(r.stdout, "the token is not used") || b.read("enrolls") != "enroll\n" {
+			t.Fatalf("stdout %q enrolls %q", r.stdout, b.read("enrolls"))
+		}
+	})
+}
+
+func TestFR_AGENT_11_IntervalAndInsecureHTTPSurviveUpdates(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		b := newBox(t, shell, h)
+		b.env["HW_DOWNLOAD_BASE"] = h.release(t, "0.1.0", fakeBinary("0.1.0"))
+		b.ok("--token", "hwe_TESTSECRET", "--hub", "http://hub.lan", "--version", "0.1.0", "--interval", "30", "--allow-insecure-http")
+		if !strings.Contains(b.read("enroll.env"), "HW_ALLOW_INSECURE_HTTP=1\x00") {
+			t.Fatalf("enroll env %q", b.read("enroll.env"))
+		}
+		b.ok("--version", "0.1.0")
+		for file, line := range map[string]string{"interval.conf": "HW_INTERVAL=30", "insecure-http.conf": "HW_ALLOW_INSECURE_HTTP=1"} {
+			if got := b.read("units/hostwatch-agent.service.d", file); got != "[Service]\nEnvironment="+line+"\n" {
+				t.Fatalf("%s: %q", file, got)
+			}
+		}
+		b.ok("--version", "0.1.0", "--interval", "45")
+		if got := b.read("units/hostwatch-agent.service.d/interval.conf"); !strings.Contains(got, "HW_INTERVAL=45") {
+			t.Fatalf("interval %q", got)
+		}
+	})
+}
+
+func TestAC_AGENT_31_BadDownloadChangesNothing(t *testing.T) {
+	name := archiveName("0.2.0")
+	html := content([]byte("<!doctype html><title>Sign in</title>"))
+	cases := map[string]map[string]func(good http.HandlerFunc) http.HandlerFunc{
+		"checksum mismatch": {"checksums.txt": func(http.HandlerFunc) http.HandlerFunc {
+			return content([]byte(strings.Repeat("a", 64) + "  " + name + "\n"))
+		}},
+		"archive not listed": {"checksums.txt": func(http.HandlerFunc) http.HandlerFunc {
+			return content([]byte(strings.Repeat("a", 64) + "  other.tar.gz\n"))
+		}},
+		"truncated with a length": {name: func(http.HandlerFunc) http.HandlerFunc {
+			return func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Length", "100000")
+				_, _ = w.Write([]byte("\x1f\x8b"))
+			}
+		}},
+		"truncated without a length": {name: func(good http.HandlerFunc) http.HandlerFunc {
+			return func(w http.ResponseWriter, r *http.Request) {
+				full := httptest.NewRecorder()
+				good(full, r)
+				_, _ = w.Write(full.Body.Bytes()[:full.Body.Len()/2])
+				w.(http.Flusher).Flush()
+			}
+		}},
+		"archive 404":          {name: func(http.HandlerFunc) http.HandlerFunc { return http.NotFound }},
+		"checksums 404":        {"checksums.txt": func(http.HandlerFunc) http.HandlerFunc { return http.NotFound }},
+		"archive is a page":    {name: func(http.HandlerFunc) http.HandlerFunc { return html }},
+		"checksums are a page": {"checksums.txt": func(http.HandlerFunc) http.HandlerFunc { return html }},
+		"both are pages": {name: func(http.HandlerFunc) http.HandlerFunc { return html },
+			"checksums.txt": func(http.HandlerFunc) http.HandlerFunc { return html }},
+		"redirect to plain http": {name: func(http.HandlerFunc) http.HandlerFunc {
+			return http.RedirectHandler("http://127.0.0.1:9/x", http.StatusFound).ServeHTTP
+		}},
+	}
+	eachShell(t, func(t *testing.T, shell []string) {
+		var plain atomic.Int32
+		insecure := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { plain.Add(1) }))
+		t.Cleanup(insecure.Close)
+		h := newHub(t)
+		installed := newBox(t, shell, h).installed(h, "0.1.0")
+		fresh := newBox(t, shell, h)
+		fails := func(label, base string) {
+			for _, b := range []*box{fresh, installed} {
+				b.env["HW_DOWNLOAD_BASE"] = base
+				before, calls := b.snapshot(), b.read("calls")
+				r := b.run("--token", "", "--hub", h.URL, "--version", "0.2.0")
+				if b == fresh {
+					r = b.run("--token", "hwe_TESTSECRET", "--hub", h.URL, "--version", "0.2.0")
+				}
+				if r.code != 4 || !strings.Contains(r.stderr, "0.2.0") || !strings.Contains(r.stderr, base) || !strings.Contains(r.stderr, "Nothing was changed") {
+					t.Errorf("%s: exit %d %q", label, r.code, r.stderr)
+				}
+				if !maps.Equal(before, b.snapshot()) || b.read("calls") != calls {
+					t.Errorf("%s: something changed, calls %q", label, strings.TrimPrefix(b.read("calls"), calls))
+				}
+			}
+		}
+		for label, breaks := range cases {
+			base := h.release(t, "0.2.0", fakeBinary("0.2.0"))
+			h.mu.Lock()
+			for file, broken := range breaks {
+				h.files["/dl/0.2.0/"+file] = broken(h.files["/dl/0.2.0/"+file])
+			}
+			h.mu.Unlock()
+			fails(label, base)
+		}
+		fails("plain http", insecure.URL+"/dl")
+		if plain.Load() != 0 {
+			t.Errorf("%d requests sent over plain HTTP", plain.Load())
+		}
+	})
+}
+
+func TestFR_AGENT_11_ExitCodes(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		base := h.release(t, "0.1.0", fakeBinary("0.1.0"))
+		install := []string{"--token", "hwe_TESTSECRET", "--hub", h.URL, "--version", "0.1.0"}
+		for _, c := range []struct {
+			label   string
+			code    int
+			message string
+			setup   func(*box)
+			args    []string
+		}{
+			{"success", 0, "is reporting", nil, install},
+			{"help", 0, "Exit codes:", nil, []string{"--help"}},
+			{"not root", 1, "sudo sh -s", func(b *box) {
+				b.prefix = []string{"unshare", "--user", "--map-user=1000", "--map-group=1000", "--mount", "--keep-caps"}
+			}, install},
+			{"unexpected failure", 1, "stopped by the error above", func(b *box) {
+				write(t, b.path("stubs/useradd"), []byte("#!/bin/sh\necho no useradd >&2\nexit 9\n"), 0o755)
+			}, install},
+			{"unknown option", 2, "unknown option --tokn, run with --help", nil, []string{"--tokn=hwe_TESTSECRET"}},
+			{"stray argument", 2, "unexpected argument", nil, []string{"hwe_TESTSECRET"}},
+			{"missing value", 2, "--token needs a value", nil, []string{"--token"}},
+			{"missing token", 2, "--token is required", nil, []string{"--hub", h.URL, "--version", "0.1.0"}},
+			{"missing hub", 2, "--hub is required", nil, []string{"--token", "x", "--version", "0.1.0"}},
+			{"missing version", 2, "pass --version", nil, []string{"--token", "x", "--hub", h.URL}},
+			{"bad interval", 2, "10 to 60", nil, append(slices.Clone(install), "--interval", "5")},
+			{"purge alone", 2, "--uninstall", nil, []string{"--purge"}},
+			{"32 bit", 3, "with Docker", func(b *box) {
+				b.prefix = append(b.prefix, "setarch", "i686")
+				if err := os.Remove(b.path("shims/uname")); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Remove(b.path("stubs/uname")); err != nil {
+					t.Fatal(err)
+				}
+			}, install},
+			{"other system", 3, "Linux with systemd", func(b *box) { b.env["FAKE_SYSTEM"] = "Darwin" }, install},
+			{"no systemd", 3, "with Docker", func(b *box) {
+				if err := os.Remove(b.path("run/system")); err != nil {
+					t.Fatal(err)
+				}
+			}, install},
+			{"download", 4, "cannot download version 9.9.9", nil, []string{"--token", "x", "--hub", h.URL, "--version", "9.9.9"}},
+			{"enrollment", 5, "Token not recognised", func(b *box) { b.env["FAKE_ENROLL_EXIT"] = "1" }, install},
+			{"restart fails", 6, "journalctl -u hostwatch-agent", func(b *box) { b.env["FAKE_SYSTEMCTL_FAIL"] = "restart" }, install},
+			{"enable fails", 6, "cannot enable", func(b *box) { b.env["FAKE_SYSTEMCTL_FAIL"] = "enable" }, install},
+			{"crash loop", 6, "did not stay up", func(b *box) { b.env["FAKE_CRASH"] = "1" }, install},
+			{"no push", 7, "no push within 60 seconds", func(b *box) {
+				b.env["FAKE_STATUS_EXIT"], b.env["FAKE_STATE"] = "1", "retrying"
+			}, install},
+		} {
+			if c.label == "other system" && shell[0] == "busybox" || c.label == "not root" && os.Geteuid() == 0 {
+				continue
+			}
+			b := newBox(t, shell, h)
+			b.env["HW_DOWNLOAD_BASE"] = base
+			if c.label == "download" {
+				b.env["HW_DOWNLOAD_BASE"] = h.URL + "/none"
+			}
+			if c.setup != nil {
+				c.setup(b)
+			}
+			r := b.run(c.args...)
+			if r.code != c.code || !strings.Contains(r.stdout+r.stderr, c.message) {
+				t.Errorf("%s: exit %d, want %d with %q\n%s%s", c.label, r.code, c.code, c.message, r.stdout, r.stderr)
+			}
+			if strings.Contains(r.stdout+r.stderr, "hwe_TESTSECRET") {
+				t.Errorf("%s: the token is printed", c.label)
+			}
+			if c.code >= 1 && c.code <= 4 && c.label != "unexpected failure" && b.exists("bin/hw") {
+				t.Errorf("%s: binary installed", c.label)
+			}
+			if c.code == 7 && (!b.exists("active") || !strings.Contains(r.stderr, "state: retrying")) {
+				t.Errorf("%s: agent must stay installed: %s", c.label, r.stderr)
+			}
+		}
+	})
+}
+
+var hostile = []string{
+	"a b", `a"b`, `a'b`, "$(touch pwned)", "`touch pwned`", "a;touch pwned", "a\ntouch pwned", "a&&touch pwned|b>pwned",
+	" lead and trail ", "*", `back\slash\n`, "-n", "${HOME}", "%s", "--purge", "é 日本",
+}
+
+func TestFR_AGENT_11_ValuesReachTheAgentUnchanged(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		base := h.release(t, "0.1.0", fakeBinary("0.1.0"))
+		parallel(t, hostile, func(t *testing.T, i int, value string) {
+			b := newBox(t, shell, h)
+			b.env["HW_DOWNLOAD_BASE"] = base
+			env := i%2 == 1
+			args := []string{"--version", "0.1.0", "--hub", value}
+			for _, name := range []string{"token", "group", "name", "provider", "region"} {
+				if env {
+					b.env["HW_"+strings.ToUpper(name)] = value
+				} else {
+					args = append(args, "--"+name, value)
+				}
+			}
+			b.ok(args...)
+			want := ""
+			for _, name := range []string{"HW_TOKEN", "HW_HUB_URL", "HW_GROUP", "HW_NAME", "HW_PROVIDER", "HW_REGION"} {
+				want += name + "=" + value + "\x00"
+			}
+			if got := b.read("enroll.env"); got != want+"HW_ALLOW_INSECURE_HTTP=\x00" {
+				t.Errorf("%q (env %v): agent got %q", value, env, got)
+			}
+			if got := b.read("enroll.args"); got != "agent enroll --creds-file /var/lib/hostwatch-agent/credentials.json " {
+				t.Errorf("%q: agent arguments %q", value, got)
+			}
+			if b.exists("pwned") {
+				t.Fatalf("%q was executed", value)
+			}
+			for _, option := range []string{"--version", "--interval"} {
+				b := newBox(t, shell, h)
+				b.env["HW_DOWNLOAD_BASE"] = base
+				r := b.run("--token", "x", "--hub", h.URL, "--version", "0.1.0", option, value)
+				if r.code != 2 || b.exists("bin/hw") || b.exists("pwned") {
+					t.Errorf("%s %q: exit %d %q", option, value, r.code, r.stderr)
+				}
+			}
+			b = newBox(t, shell, h)
+			b.env["HW_DOWNLOAD_BASE"] = value
+			if r := b.run("--token", "x", "--hub", h.URL, "--version", "0.1.0"); r.code != 4 || b.exists("bin/hw") || b.exists("pwned") {
+				t.Errorf("HW_DOWNLOAD_BASE %q: exit %d %q", value, r.code, r.stderr)
+			}
+		})
+	})
+}
+
+func TestFR_AGENT_11_HubFillsTheScript(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		base := h.release(t, "0.1.0", fakeBinary("0.1.0"))
+		urls := append(slices.Clone(hostile), h.URL, `'; touch pwned; '`, `'\''`)
+		parallel(t, urls, func(t *testing.T, _ int, url string) {
+			b := newBox(t, shell, h)
+			b.env["HW_DOWNLOAD_BASE"], b.script = base, InstallScript(url, "0.1.0")
+			b.ok("--token", "hwe_TESTSECRET")
+			if got := b.read("enroll.env"); !strings.Contains(got, "\x00HW_HUB_URL="+url+"\x00") || b.exists("pwned") {
+				t.Errorf("%q: agent got %q", url, got)
+			}
+		})
+		b := newBox(t, shell, h)
+		b.env["HW_DOWNLOAD_BASE"], b.script = base, InstallScript(h.URL, `0.1.0';touch pwned;'`)
+		if r := b.run("--token", "x"); r.code != 2 || b.exists("pwned") {
+			t.Errorf("hostile version: exit %d %q", r.code, r.stderr)
+		}
+		if strings.Contains(InstallScript("u", "v"), "__HOSTWATCH_HUB_URL__") || strings.Contains(InstallScript("u", "v"), "__HOSTWATCH_VERSION__") {
+			t.Error("markers left")
+		}
+	})
+}
+
+func TestFR_AGENT_11_ComposeTemplate(t *testing.T) {
+	got := AgentCompose("https://hub.example.net/a'b$c", "0.1.0", "hwe_TEST")
+	for _, want := range []string{
+		"image: ghcr.io/<org>/hostwatch-agent:0.1.0\n", "HW_HUB_URL: 'https://hub.example.net/a''b$$c'\n", "HW_TOKEN: 'hwe_TEST'\n",
+		"network_mode: host\n", "read_only: true\n", `cap_drop: ["ALL"]`, `security_opt: ["no-new-privileges:true"]`,
+		"hostwatch-agent-data:/var/lib/hostwatch-agent\n", "/proc:/host/proc:ro\n", "/:/host/root:ro,rslave\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("compose misses %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "__HOSTWATCH_") {
+		t.Errorf("markers left:\n%s", got)
+	}
+}
+
+func TestFR_AGENT_11_UninstallRemovesOnlyOurFiles(t *testing.T) {
+	combos := [][]string{{"--uninstall"}, {"--purge"}, {"--uninstall", "--purge"}}
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		others := func(b *box) {
+			write(t, b.path("bin/hw-other"), []byte("x"), 0o755)
+			write(t, b.path("units/other.service"), []byte("x"), 0o644)
+			write(t, b.path("lib/other"), []byte("x"), 0o644)
+		}
+		for _, args := range combos {
+			b := newBox(t, shell, h)
+			others(b)
+			write(t, b.path("bin/hw"), []byte("another tool called hw"), 0o755)
+			before := b.snapshot()
+			r := b.run(args...)
+			if want := map[bool]int{true: 2, false: 0}[args[0] == "--purge"]; r.code != want || !maps.Equal(before, b.snapshot()) {
+				t.Errorf("never installed %q: exit %d %q %v", args, r.code, r.stderr, b.snapshot())
+			}
+		}
+		for _, args := range combos {
+			b := newBox(t, shell, h)
+			others(b)
+			before := b.snapshot()
+			b.installed(h, "0.1.0")
+			b.ok("--version", "0.1.0", "--interval", "30")
+			installed := b.snapshot()
+			r := b.run(args...)
+			switch {
+			case args[0] == "--purge":
+				if r.code != 2 || !maps.Equal(installed, b.snapshot()) {
+					t.Errorf("%q: exit %d %q", args, r.code, r.stderr)
+				}
+				continue
+			case r.code != 0 || !strings.Contains(r.stdout, "Delete this host in the hub"):
+				t.Errorf("%q: exit %d %q %q", args, r.code, r.stdout, r.stderr)
+			}
+			if b.exists("bin/hw") || b.exists("units/hostwatch-agent.service") || b.exists("units/hostwatch-agent.service.d") ||
+				b.exists("active") || b.exists("enabled") {
+				t.Errorf("%q left files: %v", args, b.snapshot())
+			}
+			purged := len(args) == 2
+			if b.exists("lib/hostwatch-agent") == purged || strings.Contains(b.read("passwd"), "hostwatch-agent") == purged ||
+				strings.Contains(b.read("group"), "hostwatch-agent") == purged {
+				t.Errorf("%q: state and user must be %v", args, map[bool]string{true: "removed", false: "kept"}[purged])
+			}
+			if purged && !maps.Equal(before, b.snapshot()) {
+				t.Errorf("%q: leftover or removed files: %v, before %v", args, b.snapshot(), before)
+			}
+			b.ok("--uninstall", "--purge")
+			if !maps.Equal(before, b.snapshot()) {
+				t.Errorf("%q then purge: %v, before %v", args, b.snapshot(), before)
+			}
+		}
+		b := newBox(t, shell, h).installed(h, "0.1.0")
+		write(t, b.path("units/hostwatch.service"), []byte("hub"), 0o644)
+		write(t, b.path("units/hostwatch-agent.service.d"), nil, 0o644)
+		if err := os.Remove(b.path("units/hostwatch-agent.service.d")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(b.path("units/hostwatch-agent.service.d"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		write(t, b.path("units/hostwatch-agent.service.d/admin.conf"), []byte("mine"), 0o644)
+		r := b.ok("--uninstall")
+		if !b.exists("bin/hw") || !b.exists("units/hostwatch.service") || !b.exists("units/hostwatch-agent.service.d/admin.conf") ||
+			!strings.Contains(r.stdout, "the hub on this machine uses it") {
+			t.Errorf("hub or admin files removed: %v %q", b.snapshot(), r.stdout)
+		}
+	})
+}
+
+func TestFR_AGENT_11_KilledAtAnyStepThenRunAgain(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		oldBase, newBase := h.release(t, "0.1.0", fakeBinary("0.1.0")), h.release(t, "0.2.0", fakeBinary("0.2.0"))
+		old, current := string(fakeBinary("0.1.0")), string(fakeBinary("0.2.0"))
+		unit, err := os.ReadFile("systemd/hostwatch-agent.service")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, upgrade := range []bool{false, true} {
+			args := []string{"--token", "hwe_TESTSECRET", "--hub", h.URL, "--version", "0.2.0", "--interval", "20"}
+			if upgrade {
+				args = []string{"--version", "0.2.0", "--interval", "20"}
+			}
+			prepared := func() *box {
+				b := newBox(t, shell, h)
+				if upgrade {
+					b.env["HW_DOWNLOAD_BASE"] = oldBase
+					b.ok("--token", "hwe_TESTSECRET", "--hub", h.URL, "--version", "0.1.0")
+					write(t, b.path("steps"), nil, 0o644)
+				}
+				b.env["HW_DOWNLOAD_BASE"] = newBase
+				return b
+			}
+			complete := prepared()
+			complete.ok(args...)
+			steps := strings.Split(strings.TrimSpace(complete.read("steps")), "\n")
+			var group sync.WaitGroup
+			slots := make(chan struct{}, 6)
+			kill := func(at int, mode string) {
+				slots <- struct{}{}
+				group.Go(func() {
+					defer func() { <-slots }()
+					b := prepared()
+					b.env["KILL_AT"], b.env["KILL_MODE"] = strconv.Itoa(at), mode
+					first := b.run(args...)
+					label := fmt.Sprintf("upgrade=%v killed %s step %d (%s)", upgrade, mode, at, lastLine(b.read("steps")))
+					if !first.killed {
+						t.Errorf("%s: was not killed, exit %d %q", label, first.code, first.stderr)
+					}
+					if got := b.read("bin/hw"); got != current && got != map[bool]string{true: old}[upgrade] {
+						t.Errorf("%s: /usr/local/bin/hw is %q", label, got)
+					}
+					delete(b.env, "KILL_AT")
+					again := b.run(args...)
+					if again.code == 2 && strings.Contains(again.stderr, "run without --token") && b.exists("active") {
+						again = b.run("--version", "0.2.0", "--interval", "20")
+					}
+					if again.code != 0 || b.read("bin/hw") != current || b.read("units/hostwatch-agent.service") != string(unit) ||
+						!b.exists("active") || !b.exists("enabled") || !b.exists("lib/hostwatch-agent/credentials.json") ||
+						!strings.Contains(b.read("units/hostwatch-agent.service.d/interval.conf"), "HW_INTERVAL=20") {
+						t.Errorf("%s: second run exit %d %q", label, again.code, again.stderr)
+					}
+				})
+			}
+			for i, step := range steps {
+				kill(i+1, "before")
+				kill(i+1, "after")
+				if strings.HasPrefix(step, "cp ") || strings.HasPrefix(step, "cat ") {
+					kill(i+1, "partial")
+				}
+			}
+			group.Wait()
+			if !slices.ContainsFunc(steps, func(s string) bool { return strings.HasPrefix(s, "curl ") }) ||
+				!slices.ContainsFunc(steps, func(s string) bool { return strings.HasPrefix(s, "systemctl restart") }) {
+				t.Errorf("upgrade=%v: kill points %q", upgrade, steps)
+			}
+		}
+	})
+}
+
+func lastLine(s string) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	return lines[len(lines)-1]
+}
+
+func TestFR_AGENT_11_TruncatedScriptRunsNothing(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		b := newBox(t, shell, nil)
+		b.prefix = nil
+		run := func(script string) string {
+			cmd := exec.Command(shell[0], append(slices.Clone(shell[1:]), "-s", "--", "--token", "x")...)
+			cmd.Stdin, cmd.Dir = strings.NewReader(script), b.root
+			cmd.Env = []string{"HWT=" + b.root, "SHIM_REAL_PATH=/usr/bin:/bin", "PATH=" + b.path("shims")}
+			var out bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &out, &out
+			_ = cmd.Run()
+			return out.String()
+		}
+		var group sync.WaitGroup
+		slots := make(chan struct{}, 8)
+		for n := 0; n <= strings.LastIndex(installScript, "}"); n++ {
+			slots <- struct{}{}
+			group.Go(func() {
+				defer func() { <-slots }()
+				if out := run(installScript[:n]); strings.HasPrefix(out, "hostwatch:") || strings.Contains(out, "\nhostwatch:") || strings.Contains(out, "Install, update") {
+					t.Errorf("cut after %d bytes (%q) ran: %q", n, installScript[max(0, n-40):n], out)
+				}
+			})
+		}
+		group.Wait()
+		if steps := b.read("steps"); steps != "" {
+			t.Errorf("a cut script ran commands: %q", steps)
+		}
+		if os.Geteuid() != 0 {
+			if out := run(installScript); !strings.Contains(out, "hostwatch: run this as root") || b.read("steps") == "" && shell[0] != "busybox" {
+				t.Fatalf("the complete script did not run: %q", out)
+			}
+		}
+	})
+}
+
+func TestFR_AGENT_11_TokenOnlyReachesTheEnrollment(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		for _, env := range []bool{false, true} {
+			b := newBox(t, shell, h)
+			b.env["HW_DOWNLOAD_BASE"] = h.release(t, "0.1.0", fakeBinary("0.1.0"))
+			b.env["token"] = "set by the caller"
+			args := []string{"--hub", h.URL, "--version", "0.1.0"}
+			if env {
+				b.env["HW_TOKEN"] = "hwe_TESTSECRET"
+			} else {
+				args = append(args, "--token", "hwe_TESTSECRET")
+			}
+			r := b.ok(args...)
+			if out := r.stdout + r.stderr + b.read("calls") + b.read("steps") + b.read("enroll.args"); strings.Contains(out, "hwe_TESTSECRET") {
+				t.Errorf("token in output or arguments:\n%s", out)
+			}
+			for path, data := range b.snapshot() {
+				if strings.Contains(data, "hwe_TESTSECRET") {
+					t.Errorf("token in %s", path)
+				}
+			}
+			if leaked := strings.Fields(b.read("leaked")); slices.ContainsFunc(leaked, func(name string) bool { return name != "runuser" }) ||
+				env && shell[0] != "busybox" && len(leaked) > 1 && leaked[0] != "runuser" {
+				t.Errorf("token in the environment of %v", leaked)
+			}
+			if !strings.Contains(b.read("enroll.env"), "HW_TOKEN=hwe_TESTSECRET\x00") {
+				t.Errorf("enroll env %q", b.read("enroll.env"))
+			}
+		}
+	})
+}
+
+var realBinary = sync.OnceValues(func() ([]byte, error) {
+	dir, err := os.MkdirTemp("", "hw-build")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	cmd := exec.Command("go", "build", "-o", filepath.Join(dir, "hw"), "../cmd/hw")
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("%w: %s", err, out)
+	}
+	return os.ReadFile(filepath.Join(dir, "hw"))
+})
+
+func TestAC_AGENT_30_WithTheRealAgent(t *testing.T) {
+	sandboxes(t)
+	binary, err := realBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := newHub(t)
+	b := newBox(t, []string{"dash"}, h)
+	b.prefix = []string{"unshare", "-rmpf", "--mount-proc", "--kill-child"}
+	b.env["REAL_AGENT"] = "1"
+	b.env["HW_DOWNLOAD_BASE"] = h.release(t, "0.1.0", binary)
+	group := `prod "$(touch pwned)'; uptime`
+	first := b.run("--token", "hwe_TESTSECRET", "--hub", h.URL, "--version", "0.1.0", "--name", "app-jkt-03", "--group", group, "--region", "a\nb")
+	if first.code != 0 || !strings.Contains(first.stdout, "Host app-jkt-03 is reporting.") {
+		t.Fatalf("exit %d %q %q %s", first.code, first.stdout, first.stderr, b.read("agent.log"))
+	}
+	creds := b.read("lib/hostwatch-agent/credentials.json")
+	b.ok("--version", "0.1.0")
+	enrolls, pushes := h.seen()
+	if len(enrolls) != 1 || len(pushes) < 2 || b.read("lib/hostwatch-agent/credentials.json") != creds {
+		t.Fatalf("enrolls %d pushes %d", len(enrolls), len(pushes))
+	}
+	if e := enrolls[0]; *e.Group != group || *e.Region != "a\nb" || *e.Name != "app-jkt-03" || h.tokens[0] != "Bearer hwe_TESTSECRET" || b.exists("pwned") {
+		t.Fatalf("enroll %q %q %q", *e.Name, *e.Group, *e.Region)
+	}
+	if log := b.read("agent.log"); strings.Contains(log, "hwe_") || strings.Contains(log, "hwa_TESTTEST") {
+		t.Fatalf("secret in the agent log: %s", log)
+	}
+}
