@@ -15,6 +15,8 @@ import (
 	"github.com/18cygnus/hostwatch/internal/proto"
 )
 
+const maxBackwardStep = time.Minute
+
 type Options struct {
 	ProcRoot  string
 	RootFS    string
@@ -52,7 +54,7 @@ func detect(host, fallback string) string {
 func (c *Collector) Collect(ctx context.Context) proto.Sample {
 	now := c.Clock.Now()
 	ts := now.UTC().Truncate(time.Second)
-	if !c.prevTS.IsZero() && !ts.After(c.prevTS) {
+	if behind := c.prevTS.Sub(ts); behind >= 0 && behind <= maxBackwardStep {
 		ts = c.prevTS.Add(time.Second)
 	}
 	s := proto.Sample{TS: ts}

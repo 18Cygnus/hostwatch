@@ -654,15 +654,33 @@ func TestFR_AGENT_04_TimestampsStrictlyIncrease(t *testing.T) {
 	if !prev.TS.Equal(epoch) || prev.TS.Location() != time.UTC {
 		t.Fatalf("ts = %v", prev.TS)
 	}
-	for _, step := range []time.Duration{0, 200 * time.Millisecond, -time.Hour, -time.Hour, time.Second, 3 * time.Hour, time.Second} {
+	for _, step := range []time.Duration{0, 200 * time.Millisecond, time.Second, -time.Second, 3 * time.Hour, -2 * time.Second} {
 		s := r.after(t, step)
 		if !s.TS.After(prev.TS) || s.TS.Nanosecond() != 0 {
 			t.Fatalf("after %v: ts %v follows %v", step, s.TS, prev.TS)
 		}
 		prev = s
 	}
-	if want := epoch.Add(time.Hour + 2*time.Second + 900*time.Millisecond).Truncate(time.Second); prev.TS.Before(want) {
-		t.Fatalf("ts %v lags the wall clock %v", prev.TS, want)
+}
+
+func TestFR_AGENT_04_TimestampFollowsTheClockAfterALargeStepBack(t *testing.T) {
+	for _, tc := range []struct{ back, want time.Duration }{
+		{5 * time.Second, time.Second},
+		{60 * time.Second, time.Second},
+		{61 * time.Second, -61 * time.Second},
+		{7 * time.Hour, -7 * time.Hour},
+	} {
+		t.Run(tc.back.String(), func(t *testing.T) {
+			r := newRig(t, Options{}, nil)
+			r.sample(t)
+			got := r.after(t, -tc.back).TS
+			if want := epoch.Add(tc.want); !got.Equal(want) {
+				t.Fatalf("ts = %v, want %v", got, want)
+			}
+			if next := r.after(t, 2*time.Minute).TS; !next.Equal(epoch.Add(2*time.Minute - tc.back)) {
+				t.Fatalf("next ts = %v", next)
+			}
+		})
 	}
 }
 
