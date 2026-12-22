@@ -124,7 +124,7 @@ func Create(configDir string) (Key, error) {
 		return Key{}, err
 	}
 	if err := os.Link(partial, path); err != nil {
-		return Key{}, err
+		return Key{}, fmt.Errorf("cannot put a new key in %s, which must be on a filesystem with hard links: %w", configDir, err)
 	}
 	if err := dir.Sync(); err != nil {
 		return Key{}, err
