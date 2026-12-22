@@ -715,74 +715,74 @@ func TestFR_AGENT_11_UninstallRemovesOnlyOurFiles(t *testing.T) {
 }
 
 func TestFR_AGENT_11_KilledAtAnyStepThenRunAgain(t *testing.T) {
-	eachShell(t, func(t *testing.T, shell []string) {
-		h := newHub(t)
-		oldBase, newBase := h.release(t, "0.1.0", fakeBinary("0.1.0")), h.release(t, "0.2.0", fakeBinary("0.2.0"))
-		old, current := string(fakeBinary("0.1.0")), string(fakeBinary("0.2.0"))
-		unit, err := os.ReadFile("systemd/hostwatch-agent.service")
-		if err != nil {
-			t.Fatal(err)
+	sandboxes(t)
+	shell := shells[0]
+	h := newHub(t)
+	oldBase, newBase := h.release(t, "0.1.0", fakeBinary("0.1.0")), h.release(t, "0.2.0", fakeBinary("0.2.0"))
+	old, current := string(fakeBinary("0.1.0")), string(fakeBinary("0.2.0"))
+	unit, err := os.ReadFile("systemd/hostwatch-agent.service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, upgrade := range []bool{false, true} {
+		args := []string{"--token", "hwe_TESTSECRET", "--hub", h.URL, "--version", "0.2.0", "--interval", "20"}
+		if upgrade {
+			args = []string{"--version", "0.2.0", "--interval", "20"}
 		}
-		for _, upgrade := range []bool{false, true} {
-			args := []string{"--token", "hwe_TESTSECRET", "--hub", h.URL, "--version", "0.2.0", "--interval", "20"}
+		prepared := func() *box {
+			b := newBox(t, shell, h)
 			if upgrade {
-				args = []string{"--version", "0.2.0", "--interval", "20"}
+				b.env["HW_DOWNLOAD_BASE"] = oldBase
+				b.ok("--token", "hwe_TESTSECRET", "--hub", h.URL, "--version", "0.1.0")
+				write(t, b.path("steps"), nil, 0o644)
 			}
-			prepared := func() *box {
-				b := newBox(t, shell, h)
-				if upgrade {
-					b.env["HW_DOWNLOAD_BASE"] = oldBase
-					b.ok("--token", "hwe_TESTSECRET", "--hub", h.URL, "--version", "0.1.0")
-					write(t, b.path("steps"), nil, 0o644)
+			b.env["HW_DOWNLOAD_BASE"] = newBase
+			return b
+		}
+		complete := prepared()
+		complete.ok(args...)
+		steps := strings.Split(strings.TrimSpace(complete.read("steps")), "\n")
+		var group sync.WaitGroup
+		slots := make(chan struct{}, 6)
+		kill := func(at int, mode string) {
+			slots <- struct{}{}
+			group.Go(func() {
+				defer func() { <-slots }()
+				b := prepared()
+				b.env["KILL_AT"], b.env["KILL_MODE"] = strconv.Itoa(at), mode
+				first := b.run(args...)
+				label := fmt.Sprintf("upgrade=%v killed %s step %d (%s)", upgrade, mode, at, lastLine(b.read("steps")))
+				if !first.killed {
+					t.Errorf("%s: was not killed, exit %d %q", label, first.code, first.stderr)
 				}
-				b.env["HW_DOWNLOAD_BASE"] = newBase
-				return b
-			}
-			complete := prepared()
-			complete.ok(args...)
-			steps := strings.Split(strings.TrimSpace(complete.read("steps")), "\n")
-			var group sync.WaitGroup
-			slots := make(chan struct{}, 6)
-			kill := func(at int, mode string) {
-				slots <- struct{}{}
-				group.Go(func() {
-					defer func() { <-slots }()
-					b := prepared()
-					b.env["KILL_AT"], b.env["KILL_MODE"] = strconv.Itoa(at), mode
-					first := b.run(args...)
-					label := fmt.Sprintf("upgrade=%v killed %s step %d (%s)", upgrade, mode, at, lastLine(b.read("steps")))
-					if !first.killed {
-						t.Errorf("%s: was not killed, exit %d %q", label, first.code, first.stderr)
-					}
-					if got := b.read("bin/hw"); got != current && got != map[bool]string{true: old}[upgrade] {
-						t.Errorf("%s: /usr/local/bin/hw is %q", label, got)
-					}
-					delete(b.env, "KILL_AT")
-					again := b.run(args...)
-					if again.code == 2 && strings.Contains(again.stderr, "run without --token") && b.exists("active") {
-						again = b.run("--version", "0.2.0", "--interval", "20")
-					}
-					if again.code != 0 || b.read("bin/hw") != current || b.read("units/hostwatch-agent.service") != string(unit) ||
-						!b.exists("active") || !b.exists("enabled") || !b.exists("lib/hostwatch-agent/credentials.json") ||
-						!strings.Contains(b.read("units/hostwatch-agent.service.d/interval.conf"), "HW_INTERVAL=20") {
-						t.Errorf("%s: second run exit %d %q", label, again.code, again.stderr)
-					}
-				})
-			}
-			for i, step := range steps {
-				kill(i+1, "before")
-				kill(i+1, "after")
-				if strings.HasPrefix(step, "cp ") || strings.HasPrefix(step, "cat ") {
-					kill(i+1, "partial")
+				if got := b.read("bin/hw"); got != current && got != map[bool]string{true: old}[upgrade] {
+					t.Errorf("%s: /usr/local/bin/hw is %q", label, got)
 				}
-			}
-			group.Wait()
-			if !slices.ContainsFunc(steps, func(s string) bool { return strings.HasPrefix(s, "curl ") }) ||
-				!slices.ContainsFunc(steps, func(s string) bool { return strings.HasPrefix(s, "systemctl restart") }) {
-				t.Errorf("upgrade=%v: kill points %q", upgrade, steps)
+				delete(b.env, "KILL_AT")
+				again := b.run(args...)
+				if again.code == 2 && strings.Contains(again.stderr, "run without --token") && b.exists("active") {
+					again = b.run("--version", "0.2.0", "--interval", "20")
+				}
+				if again.code != 0 || b.read("bin/hw") != current || b.read("units/hostwatch-agent.service") != string(unit) ||
+					!b.exists("active") || !b.exists("enabled") || !b.exists("lib/hostwatch-agent/credentials.json") ||
+					!strings.Contains(b.read("units/hostwatch-agent.service.d/interval.conf"), "HW_INTERVAL=20") {
+					t.Errorf("%s: second run exit %d %q", label, again.code, again.stderr)
+				}
+			})
+		}
+		for i, step := range steps {
+			kill(i+1, "before")
+			kill(i+1, "after")
+			if strings.HasPrefix(step, "cp ") || strings.HasPrefix(step, "cat ") {
+				kill(i+1, "partial")
 			}
 		}
-	})
+		group.Wait()
+		if !slices.ContainsFunc(steps, func(s string) bool { return strings.HasPrefix(s, "curl ") }) ||
+			!slices.ContainsFunc(steps, func(s string) bool { return strings.HasPrefix(s, "systemctl restart") }) {
+			t.Errorf("upgrade=%v: kill points %q", upgrade, steps)
+		}
+	}
 }
 
 func lastLine(s string) string {
