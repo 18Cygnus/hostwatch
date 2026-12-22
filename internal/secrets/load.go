@@ -19,8 +19,14 @@ const (
 
 var ErrNoKey = errors.New("no master key")
 
-func Load(configDir string, getenv func(string) string) (Key, string, error) {
-	text, mounted := getenv(envKey), getenv(envKeyFile)
+func Load(configDir string, lookup func(string) (string, bool)) (Key, string, error) {
+	for _, name := range []string{envKey, envKeyFile} {
+		if value, set := lookup(name); set && value == "" {
+			return Key{}, "", fmt.Errorf("%s is set but empty: give it a value or unset it", name)
+		}
+	}
+	text, _ := lookup(envKey)
+	mounted, _ := lookup(envKeyFile)
 	switch {
 	case text != "" && mounted != "":
 		return Key{}, "", fmt.Errorf("set %s or %s, not both", envKey, envKeyFile)
@@ -130,13 +136,13 @@ func writeSynced(path string, data []byte) error {
 	return errors.Join(err, f.Sync(), f.Close())
 }
 
-func CheckOutside(folder, configDir string, getenv func(string) string) error {
+func CheckOutside(folder, configDir string, lookup func(string) (string, bool)) error {
 	dir, err := filepath.Abs(resolve(folder))
 	if err != nil {
 		return err
 	}
 	paths := []string{filepath.Join(configDir, fileName)}
-	if mounted := getenv(envKeyFile); mounted != "" {
+	if mounted, _ := lookup(envKeyFile); mounted != "" {
 		paths = append(paths, mounted)
 	}
 	for _, path := range paths {

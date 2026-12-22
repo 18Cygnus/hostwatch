@@ -21,8 +21,23 @@ func masterKey(t *testing.T, args ...string) (int, string, string) {
 }
 
 func clearKeyEnv(t *testing.T) {
+	for _, name := range []string{"HOSTWATCH_MASTER_KEY", "HOSTWATCH_MASTER_KEY_FILE"} {
+		t.Setenv(name, "")
+		os.Unsetenv(name)
+	}
+}
+
+func TestFR_SETUP_03_F3_13_ShowRefusesAnEmptyKeyVariable(t *testing.T) {
+	clearKeyEnv(t)
+	dir := t.TempDir()
+	if _, err := secrets.Create(dir); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("HOSTWATCH_MASTER_KEY", "")
-	t.Setenv("HOSTWATCH_MASTER_KEY_FILE", "")
+	code, out, errb := masterKey(t, "--config-dir", dir)
+	if code != 1 || out != "" || !strings.Contains(errb, "HOSTWATCH_MASTER_KEY is set but empty") {
+		t.Fatalf("exit %d stdout %q stderr %q", code, out, errb)
+	}
 }
 
 func TestFR_SETUP_03_F3_13_ShowPrintsAUsableRecoveryKeyWhileTheHubRuns(t *testing.T) {

@@ -15,7 +15,7 @@ func showMasterKey(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "hw master-key show:", err)
 		return 78
 	}
-	key, source, err := secrets.Load(cfg.ConfigDir, os.Getenv)
+	key, source, err := secrets.Load(cfg.ConfigDir, os.LookupEnv)
 	if err != nil {
 		fmt.Fprintln(stderr, "hw master-key show:", err)
 		return 1

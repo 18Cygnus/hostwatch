@@ -57,14 +57,14 @@ func child(mode, dir string) *exec.Cmd {
 	return cmd
 }
 
-func env(pairs ...string) func(string) string {
-	return func(name string) string {
+func env(pairs ...string) func(string) (string, bool) {
+	return func(name string) (string, bool) {
 		for i := 0; i+1 < len(pairs); i += 2 {
 			if pairs[i] == name {
-				return pairs[i+1]
+				return pairs[i+1], true
 			}
 		}
-		return ""
+		return "", false
 	}
 }
 
@@ -92,9 +92,9 @@ func entries(t *testing.T, dir string) []string {
 	return names
 }
 
-func mustLoad(t *testing.T, dir string, getenv func(string) string) (Key, string) {
+func mustLoad(t *testing.T, dir string, lookup func(string) (string, bool)) (Key, string) {
 	t.Helper()
-	k, source, err := Load(dir, getenv)
+	k, source, err := Load(dir, lookup)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,16 +329,16 @@ func TestFR_SETUP_01_F3_03_BadSourcesAreRefusedWithoutShowingThem(t *testing.T) 
 	junkFile := write(t, filepath.Join(dir, "junk"), []byte(junk), 0o600)
 	for name, c := range map[string]struct {
 		file   []byte
-		getenv func(string) string
+		lookup func(string) (string, bool)
 		says   string
 	}{
-		"both env vars":           {getenv: env("HOSTWATCH_MASTER_KEY", good.Recovery(), "HOSTWATCH_MASTER_KEY_FILE", secret), says: "not both"},
-		"env junk":                {file: good.raw()[:], getenv: env("HOSTWATCH_MASTER_KEY", junk), says: "HOSTWATCH_MASTER_KEY"},
-		"env raw bytes":           {file: good.raw()[:], getenv: env("HOSTWATCH_MASTER_KEY", string(good.raw()[:])), says: "HOSTWATCH_MASTER_KEY"},
-		"env mistyped":            {getenv: env("HOSTWATCH_MASTER_KEY", mistyped), says: "mistyped"},
-		"env file missing":        {file: good.raw()[:], getenv: env("HOSTWATCH_MASTER_KEY_FILE", filepath.Join(dir, "absent")), says: "absent"},
-		"env file junk":           {file: good.raw()[:], getenv: env("HOSTWATCH_MASTER_KEY_FILE", junkFile), says: junkFile},
-		"env file is a folder":    {getenv: env("HOSTWATCH_MASTER_KEY_FILE", dir), says: dir},
+		"both env vars":           {lookup: env("HOSTWATCH_MASTER_KEY", good.Recovery(), "HOSTWATCH_MASTER_KEY_FILE", secret), says: "not both"},
+		"env junk":                {file: good.raw()[:], lookup: env("HOSTWATCH_MASTER_KEY", junk), says: "HOSTWATCH_MASTER_KEY"},
+		"env raw bytes":           {file: good.raw()[:], lookup: env("HOSTWATCH_MASTER_KEY", string(good.raw()[:])), says: "HOSTWATCH_MASTER_KEY"},
+		"env mistyped":            {lookup: env("HOSTWATCH_MASTER_KEY", mistyped), says: "mistyped"},
+		"env file missing":        {file: good.raw()[:], lookup: env("HOSTWATCH_MASTER_KEY_FILE", filepath.Join(dir, "absent")), says: "absent"},
+		"env file junk":           {file: good.raw()[:], lookup: env("HOSTWATCH_MASTER_KEY_FILE", junkFile), says: junkFile},
+		"env file is a folder":    {lookup: env("HOSTWATCH_MASTER_KEY_FILE", dir), says: dir},
 		"file empty":              {file: []byte{}, says: "master.key"},
 		"file cut to 31 bytes":    {file: good.raw()[:31], says: "master.key"},
 		"file raw with newline":   {file: append(slices.Clone(good.raw()[:]), '\n'), says: "master.key"},
@@ -352,11 +352,11 @@ func TestFR_SETUP_01_F3_03_BadSourcesAreRefusedWithoutShowingThem(t *testing.T) 
 			if c.file != nil {
 				write(t, path, c.file, 0o600)
 			}
-			getenv := c.getenv
-			if getenv == nil {
-				getenv = env()
+			lookup := c.lookup
+			if lookup == nil {
+				lookup = env()
 			}
-			k, _, err := Load(config, getenv)
+			k, _, err := Load(config, lookup)
 			if err == nil || k.raw != nil || errors.Is(err, ErrNoKey) || !strings.Contains(err.Error(), c.says) {
 				t.Fatalf("error %v", err)
 			}
@@ -365,7 +365,7 @@ func TestFR_SETUP_01_F3_03_BadSourcesAreRefusedWithoutShowingThem(t *testing.T) 
 					t.Fatalf("error shows the content: %v", err)
 				}
 			}
-			if c.file != nil && getenv("HOSTWATCH_MASTER_KEY")+getenv("HOSTWATCH_MASTER_KEY_FILE") == "" {
+			if c.file != nil && c.lookup == nil {
 				if _, err := Create(config); err == nil {
 					t.Fatal("Create accepted a damaged key")
 				}
@@ -602,5 +602,30 @@ func TestFR_SETUP_01_F3_02_SecondLinkLeftByAKilledProcessIsRemoved(t *testing.T)
 	}
 	if got := entries(t, dir); !slices.Equal(got, []string{"master.key"}) {
 		t.Fatalf("folder holds %v", got)
+	}
+}
+
+func TestFR_SETUP_01_F3_03_AKeyVariableThatIsSetButEmptyIsRefused(t *testing.T) {
+	good := testKey(1)
+	secret := write(t, filepath.Join(t.TempDir(), "secret"), good.raw()[:], 0o600)
+	for name, c := range map[string]struct {
+		lookup func(string) (string, bool)
+		says   string
+	}{
+		"key":                  {env("HOSTWATCH_MASTER_KEY", ""), "HOSTWATCH_MASTER_KEY is set but empty"},
+		"file":                 {env("HOSTWATCH_MASTER_KEY_FILE", ""), "HOSTWATCH_MASTER_KEY_FILE is set but empty"},
+		"empty file, good key": {env("HOSTWATCH_MASTER_KEY", good.Recovery(), "HOSTWATCH_MASTER_KEY_FILE", ""), "HOSTWATCH_MASTER_KEY_FILE is set but empty"},
+		"empty key, good file": {env("HOSTWATCH_MASTER_KEY", "", "HOSTWATCH_MASTER_KEY_FILE", secret), "HOSTWATCH_MASTER_KEY is set but empty"},
+	} {
+		for _, onDisk := range []bool{false, true} {
+			dir := t.TempDir()
+			if onDisk {
+				write(t, filepath.Join(dir, "master.key"), good.raw()[:], 0o600)
+			}
+			k, _, err := Load(dir, c.lookup)
+			if err == nil || k.raw != nil || errors.Is(err, ErrNoKey) || !strings.Contains(err.Error(), c.says+": give it a value or unset it") {
+				t.Fatalf("%s, file on disk %v: %v", name, onDisk, err)
+			}
+		}
 	}
 }

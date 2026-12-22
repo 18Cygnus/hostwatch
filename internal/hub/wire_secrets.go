@@ -11,7 +11,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-func StartSecrets(ctx context.Context, db *sqlitex.DB, configDir, dataDir string, getenv func(string) string) (secrets.Key, error) {
+func StartSecrets(ctx context.Context, db *sqlitex.DB, configDir, dataDir string, lookup func(string) (string, bool)) (secrets.Key, error) {
 	var backupDir string
 	if err := db.Hostwatch.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
 		backupDir, err = config.BackupLocalDir(tx)
@@ -22,13 +22,13 @@ func StartSecrets(ctx context.Context, db *sqlitex.DB, configDir, dataDir string
 	if !filepath.IsAbs(backupDir) {
 		backupDir = filepath.Join(dataDir, backupDir)
 	}
-	key, _, err := secrets.Load(configDir, getenv)
+	key, _, err := secrets.Load(configDir, lookup)
 	missing := errors.Is(err, secrets.ErrNoKey)
 	if err != nil && !missing {
 		return secrets.Key{}, err
 	}
 	for _, folder := range []string{dataDir, backupDir} {
-		if err := secrets.CheckOutside(folder, configDir, getenv); err != nil {
+		if err := secrets.CheckOutside(folder, configDir, lookup); err != nil {
 			return secrets.Key{}, err
 		}
 	}

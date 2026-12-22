@@ -54,7 +54,10 @@ func newHub(t *testing.T) *hubDirs {
 }
 
 func (h *hubDirs) start() (secrets.Key, error) {
-	k, err := StartSecrets(h.t.Context(), h.db, h.config, h.data, func(name string) string { return h.env[name] })
+	k, err := StartSecrets(h.t.Context(), h.db, h.config, h.data, func(name string) (string, bool) {
+		value, set := h.env[name]
+		return value, set
+	})
 	if err != nil {
 		h.lastError = append(h.lastError, err.Error())
 	}
@@ -357,7 +360,7 @@ func TestFR_HUB_04_F3_09_InterruptedScanRepeatsToTheSameResult(t *testing.T) {
 		h, old := lost(t)
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		if _, err := StartSecrets(ctx, h.db, h.config, h.data, func(string) string { return "" }); !errors.Is(err, context.Canceled) {
+		if _, err := StartSecrets(ctx, h.db, h.config, h.data, func(string) (string, bool) { return "", false }); !errors.Is(err, context.Canceled) {
 			t.Fatalf("%v", err)
 		}
 		check(t, h, old)
@@ -687,4 +690,30 @@ func TestFR_HUB_04_F3_08_ScanReadsTheFingerprintFromTheCiphertext(t *testing.T) 
 			t.Fatalf("flags %q", got)
 		}
 	})
+}
+
+func TestFR_HUB_04_F3_03_AnEmptyKeyVariableDoesNotCreateANewKey(t *testing.T) {
+	for _, name := range []string{"HOSTWATCH_MASTER_KEY", "HOSTWATCH_MASTER_KEY_FILE"} {
+		t.Run(name, func(t *testing.T) {
+			h := newHub(t)
+			k, err := secrets.Create(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.env["HOSTWATCH_MASTER_KEY"] = k.Recovery()
+			h.storeSecrets(h.mustStart())
+			before := h.meta() + h.flags()
+			delete(h.env, "HOSTWATCH_MASTER_KEY")
+			h.env[name] = ""
+			if _, err := h.start(); err == nil || !strings.Contains(err.Error(), name+" is set but empty") {
+				t.Fatalf("error %v", err)
+			}
+			if _, err := os.Stat(h.keyFile); !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("a key was created: %v", err)
+			}
+			if h.meta()+h.flags() != before {
+				t.Fatal("database changed")
+			}
+		})
+	}
 }
