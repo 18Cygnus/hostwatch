@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"maps"
 	"slices"
@@ -31,7 +30,6 @@ type pair struct {
 type source struct {
 	failures []time.Time
 	pairs    map[[sha256.Size]byte]*pair
-	audited  time.Time
 }
 
 func (s *source) prune(now time.Time) {
@@ -54,11 +52,10 @@ func (s *source) locked(now time.Time) bool {
 }
 
 type throttle struct {
-	mu        sync.Mutex
-	size      int
-	sources   map[string]*source
-	swept     time.Time
-	untracked source
+	mu      sync.Mutex
+	size    int
+	sources map[string]*source
+	swept   time.Time
 }
 
 func newThrottle(size int) *throttle {
@@ -131,15 +128,4 @@ func (t *throttle) attempt(now time.Time, address, email string) (Quota, func(su
 			delete(s.pairs, id)
 		}
 	}
-}
-
-func (t *throttle) auditDue(now time.Time, address string) bool {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	s := cmp.Or(t.sources[address], &t.untracked)
-	if now.Sub(s.audited) < time.Minute {
-		return false
-	}
-	s.audited = now
-	return true
 }

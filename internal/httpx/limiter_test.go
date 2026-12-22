@@ -3,6 +3,7 @@ package httpx
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
@@ -58,5 +59,29 @@ func TestH1_07_LimiterMapStaysBounded(t *testing.T) {
 	}
 	if l.Take("198.51.100.1").OK {
 		t.Fatal("a key in constant use was evicted")
+	}
+}
+
+func TestFR_AUTH_09_1_LoginFailureAuditsArePacedPerAddressAndForTheHub(t *testing.T) {
+	c := testkit.NewClock()
+	due := LoginFailureAudits(c)
+	if !due("a") || due("a") || !due("b") {
+		t.Fatal("not one per address per minute")
+	}
+	allowed := 0
+	for i := range 1000 {
+		if due(strconv.Itoa(i)) {
+			allowed++
+		}
+	}
+	if allowed != 98 {
+		t.Fatal("the hub wide burst is 100 and two are spent: ", allowed)
+	}
+	if due("c") {
+		t.Fatal("over the hub wide limit")
+	}
+	c.Advance(time.Minute)
+	if !due("a") || due("d") {
+		t.Fatal("one a minute after the burst")
 	}
 }

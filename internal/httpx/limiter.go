@@ -10,6 +10,13 @@ import (
 	"github.com/18cygnus/hostwatch/internal/clock"
 )
 
+const auditedAddresses = 10000
+
+func LoginFailureAudits(c clock.Clock) func(address string) bool {
+	each, all := NewLimiter(c, time.Minute, 1, auditedAddresses), NewLimiter(c, time.Minute, 100, 1)
+	return func(address string) bool { return each.Take(address).OK && all.Take("").OK }
+}
+
 type Limiter struct {
 	clock       clock.Clock
 	interval    time.Duration

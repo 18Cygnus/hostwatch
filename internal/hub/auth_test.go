@@ -19,7 +19,7 @@ import (
 func TestFR_AUTH_01_AC_SEC_03_RunningHubAuthenticatesOverTCP(t *testing.T) {
 	o, logs := options(t)
 	r := boot(t, o, func(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, error) {
-		hash, err := auth.New(db.Hostwatch, clock.Real{}, o.Log).HashPassword(ctx, "correct horse battery")
+		hash, err := auth.New(db.Hostwatch, clock.Real{}, o.Log, nil).HashPassword(ctx, "correct horse battery")
 		if err != nil {
 			return nil, err
 		}

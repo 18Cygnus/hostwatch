@@ -20,15 +20,16 @@ var (
 )
 
 type Service struct {
-	db       sqlitex.File
-	clock    clock.Clock
-	log      *slog.Logger
-	slots    chan struct{}
-	throttle *throttle
+	db        sqlitex.File
+	clock     clock.Clock
+	log       *slog.Logger
+	slots     chan struct{}
+	throttle  *throttle
+	auditable func(address string) bool
 }
 
-func New(db sqlitex.File, c clock.Clock, log *slog.Logger) *Service {
-	return &Service{db, c, log, make(chan struct{}, hashSlots), newThrottle(maxSources)}
+func New(db sqlitex.File, c clock.Clock, log *slog.Logger, auditable func(address string) bool) *Service {
+	return &Service{db, c, log, make(chan struct{}, hashSlots), newThrottle(maxSources), auditable}
 }
 
 type Client struct {

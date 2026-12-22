@@ -16,7 +16,7 @@ import (
 const password = "correct horse battery"
 
 func hasher() *Service {
-	return New(sqlitex.File{}, testkit.NewClock(), slog.New(slog.DiscardHandler))
+	return New(sqlitex.File{}, testkit.NewClock(), slog.New(slog.DiscardHandler), nil)
 }
 
 func TestFR_AUTH_05_1_HashesAreArgon2idPHCStrings(t *testing.T) {

@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/argon2"
+
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 )
 
 func (h *harness) login(t *testing.T, email string) Issued {
@@ -171,7 +173,7 @@ func TestFR_AUTH_04_S1_06_RestartForgetsTheCounts(t *testing.T) {
 	h := newHarness(t)
 	h.addUser(t, "ada@example.test", "admin", password)
 	h.failFive(t, "ada@example.test", client)
-	h.Service = New(h.db.Hostwatch, h.clock, h.log)
+	h.Service = New(h.db.Hostwatch, h.clock, h.log, h.auditable)
 	if _, err := h.try(t, "ada@example.test", password, client); err != nil {
 		t.Fatal(err)
 	}
@@ -264,5 +266,48 @@ func TestFR_AUTH_05_4_WeakerHashIsRedoneAtTheNextLogin(t *testing.T) {
 	h.login(t, "ada@example.test")
 	if h.strings(t, "SELECT password_hash FROM users")[0] != got {
 		t.Fatal("a current hash was redone")
+	}
+}
+
+func TestFR_AUTH_09_1_S1_11_ManyAddressesCannotFillTheAudit(t *testing.T) {
+	h := newHarness(t)
+	rows := func() int {
+		return len(h.strings(t, "SELECT id FROM audit_events WHERE action = 'user.login_failed'"))
+	}
+	fail := func(address string) {
+		h.throttle.attempt(h.clock.Now(), address, "ada@example.test")
+		h.auditLoginFailure(t.Context(), storeconfig.User{}, from(address))
+	}
+	for i := range 3 {
+		fail("new-" + strconv.Itoa(i))
+	}
+	if rows() != 3 {
+		t.Fatal("a first failure from a new address was not recorded: ", rows())
+	}
+	h.advance(100 * time.Minute)
+	for i := range 10_000 {
+		fail(strconv.Itoa(i))
+		h.advance(time.Minute / 10_000)
+	}
+	before := rows()
+	if n := before - 3; n < 100 || n > 101 {
+		t.Fatal("rows written for 10,000 failures in a minute: ", n)
+	}
+	h.advance(time.Minute)
+	fail("after")
+	if rows() != before+1 {
+		t.Fatal("the audit did not recover: ", rows()-before)
+	}
+}
+
+func TestFR_AUTH_04_S1_06_UntrackedAddressesAreAuditedOncePerMinuteToo(t *testing.T) {
+	h := newHarness(t)
+	h.throttle = newThrottle(1)
+	h.failFive(t, "ada@example.test", from("tracked"))
+	for range 3 {
+		h.try(t, "ada@example.test", otherPw, from("untracked"))
+	}
+	if rows := h.strings(t, "SELECT ip FROM audit_events WHERE ip = 'untracked'"); len(rows) != 1 {
+		t.Fatal(rows)
 	}
 }

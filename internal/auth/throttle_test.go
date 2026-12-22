@@ -65,14 +65,6 @@ func TestFR_AUTH_04_AnAbandonedAttemptIsNotCounted(t *testing.T) {
 	}
 }
 
-func TestFR_AUTH_09_1_OneFailureAuditPerAddressPerMinute(t *testing.T) {
-	th, now := newThrottle(maxSources), testkit.Epoch
-	th.attempt(now, "a", "ada@example.test")
-	if !th.auditDue(now, "a") || th.auditDue(now.Add(time.Minute-time.Second), "a") || !th.auditDue(now.Add(time.Minute), "a") {
-		t.Fatal("wrong audit pacing")
-	}
-}
-
 func TestFR_AUTH_04_S1_06_AbandonedAttemptsLeaveNoPairs(t *testing.T) {
 	th, now := newThrottle(maxSources), testkit.Epoch
 	for i := range 10_000 {
@@ -109,23 +101,6 @@ func TestFR_AUTH_04_S1_06_TheTableIsSweptAtMostOncePerSecond(t *testing.T) {
 	add("d", failureWindow+500*time.Millisecond)
 	if th.sources["old"] != nil {
 		t.Fatal("not swept after a second")
-	}
-}
-
-func TestFR_AUTH_04_S1_06_UntrackedAddressesShareOneAuditPerMinute(t *testing.T) {
-	th, now := newThrottle(1), testkit.Epoch
-	for range 5 {
-		th.attempt(now, "tracked", "ada@example.test")
-	}
-	th.attempt(now, "b", "ada@example.test")
-	due := 0
-	for _, address := range []string{"b", "c", "d"} {
-		if th.auditDue(now, address) {
-			due++
-		}
-	}
-	if due != 1 || !th.auditDue(now, "tracked") || !th.auditDue(now.Add(time.Minute), "e") {
-		t.Fatalf("%d audit rows for untracked addresses in one instant", due)
 	}
 }
 

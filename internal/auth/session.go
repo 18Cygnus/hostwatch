@@ -128,7 +128,7 @@ func (s *Service) login(ctx context.Context, email, password string, oldSecrets 
 }
 
 func (s *Service) auditLoginFailure(ctx context.Context, u storeconfig.User, c Client) {
-	if !s.throttle.auditDue(s.clock.Now(), c.Key) {
+	if !s.auditable(c.Key) {
 		return
 	}
 	e := audit.Entry{ActorLabel: "anonymous", Action: "user.login_failed", Outcome: "denied", IP: c.IP}
