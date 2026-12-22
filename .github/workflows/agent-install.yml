@@ -1,0 +1,25 @@
+name: agent-install
+
+on:
+  pull_request:
+    paths:
+      - deploy/**
+      - .github/workflows/agent-install.yml
+
+permissions:
+  contents: read
+
+jobs:
+  agent-install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: command -v dash busybox bash setarch docker
+      - run: shellcheck --version && shellcheck deploy/install.sh
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: go test -count=1 -v ./deploy
+      - run: sudo env "PATH=$PATH" "HOME=$HOME" HW_REAL_INSTALL=1 go test -count=1 -v -run 'OnARealMachine|DockerImageAndCompose' ./deploy
