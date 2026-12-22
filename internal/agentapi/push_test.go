@@ -383,3 +383,17 @@ func TestNFR_18_ResponseHintsFollowTheSettings(t *testing.T) {
 		t.Fatalf("%s", res.raw)
 	}
 }
+
+func TestFR_AGENT_12_ACopyThatStoresNothingLeavesTheUptimeAlone(t *testing.T) {
+	h := newHub(t)
+	a := h.enroll("app")
+	before := sample(h.clock.Now())
+	a.accept(0, before)
+	h.clock.Advance(time.Minute)
+	rebooted := sample(h.clock.Now())
+	rebooted["uptime_seconds"] = 10
+	a.accept(0, rebooted)
+	counts(h, a.accept(0, before), 0, 1, 0)
+	a.accept(0)
+	h.want(h.metrics("SELECT last_uptime_seconds, last_sample_ts - ? FROM host_presence", h.clock.Now().Unix()), "10|-6")
+}

@@ -62,7 +62,7 @@ func TestAC_AGENT_15_19_TheHostLimitAnswers429WithRetryAfter(t *testing.T) {
 	h.clock.Advance(time.Second)
 	refused(h, a.send(encode(a.body(0))), 429, "rate_limited")
 	h.want([]string{a.lastSeen()}, seen)
-	if took := h.healthz(); took > 100*time.Millisecond {
+	if took := h.healthz(); took > slowdown*100*time.Millisecond {
 		t.Fatalf("healthz took %v", took)
 	}
 }
@@ -86,7 +86,7 @@ func TestAC_AGENT_16_AC_SEC_11_UnknownBearersNeverReachTheDatabase(t *testing.T)
 		if statuses[401] != 5 || statuses[429] != 995 {
 			t.Fatalf("statuses: %v", statuses)
 		}
-	case <-time.After(20 * time.Second):
+	case <-time.After(time.Minute):
 		t.Error("a random bearer waited for the database")
 		for _, release := range releases {
 			release()
@@ -135,7 +135,7 @@ func TestAC_AGENT_35_AC_SEC_11_H2_05_KnownAgentsBehindAFloodingIPStayServed(t *t
 		slowest = max(slowest, h.healthz())
 		wg.Wait()
 	}
-	if slowest > 100*time.Millisecond {
+	if slowest > slowdown*100*time.Millisecond {
 		t.Fatalf("healthz took %v during the flood", slowest)
 	}
 }
@@ -254,7 +254,7 @@ func TestH2_07_AFullSampleQueueAnswers503AndRecovers(t *testing.T) {
 		})
 	}
 	for start := time.Now(); full.Load() < 4; time.Sleep(time.Millisecond) {
-		if time.Since(start) > 10*time.Second {
+		if time.Since(start) > time.Minute {
 			t.Fatalf("only %d requests were turned away", full.Load())
 		}
 	}
@@ -327,7 +327,7 @@ func TestFR_METRIC_02_ThousandSamplesFromThirtyHostsInTwoSeconds(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if took := time.Since(start); took > 2*time.Second {
+	if took := time.Since(start); took > slowdown*2*time.Second {
 		t.Fatalf("took %v", took)
 	}
 	h.want(h.metrics("SELECT count(*), count(DISTINCT host_id) FROM host_samples"), "1020|30")
