@@ -190,3 +190,20 @@ func TestFR_AGENT_12_AClockSteppedBackSevenHoursInPhaseKeepsBothSamples(t *testi
 	counts(h, res, 1, 0, 0)
 	h.want(a.stored(), fmt.Sprintf("%d|%d", agentTS.Unix(), agentTS.Unix()), fmt.Sprintf("%d|%d", h.clock.Now().Unix(), agentTS.Unix()))
 }
+
+func TestFR_AGENT_12_ASampleAheadOfItsOwnSentAtIsRejected(t *testing.T) {
+	h := newHub(t)
+	a := h.enroll("app")
+	h.clock.Advance(time.Hour)
+	a.accept(0, sample(h.clock.Now()))
+	for _, behind := range []time.Duration{7 * time.Hour, h.clock.Now().Sub(time.Unix(0, 0))} {
+		refused(h, a.push(-behind, sample(h.clock.Now().Add(2*time.Second))), 400, "invalid_timestamp")
+		h.want(h.metrics("SELECT clock_skew_ms, clock_shift_ms FROM host_presence"), fmt.Sprintf("%d|NULL", -behind.Milliseconds()))
+		h.clock.Advance(10 * time.Second)
+	}
+	h.want([]string{a.sampleCount()}, "1")
+	sentAt := h.clock.Now().Add(2*time.Second - 7*time.Hour)
+	refused(h, a.push(-7*time.Hour, sample(sentAt.Add(601*time.Second))), 400, "invalid_timestamp")
+	sentAt = h.clock.Now().Add(2*time.Second - 7*time.Hour)
+	counts(h, a.accept(-7*time.Hour, sample(sentAt.Add(600*time.Second))), 1, 0, 0)
+}

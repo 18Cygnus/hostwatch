@@ -20,7 +20,7 @@ const (
 
 var (
 	ErrUnknownHost      = errors.New("unknown host")
-	ErrInvalidTimestamp = errors.New("a sample is more than 600 seconds ahead of the hub clock")
+	ErrInvalidTimestamp = errors.New("a sample is more than 600 seconds ahead of the hub clock or of sent_at")
 )
 
 func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received time.Time, r *proto.PushRequest) (proto.PushResponse, error) {
@@ -42,7 +42,9 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 	}
 
 	skew := r.SentAt.Sub(received).Milliseconds()
-	future := slices.ContainsFunc(r.Samples, func(sample proto.Sample) bool { return sample.TS.Sub(received) > maxAhead })
+	future := slices.ContainsFunc(r.Samples, func(sample proto.Sample) bool {
+		return sample.TS.Sub(received) > maxAhead || sample.TS.Sub(r.SentAt) > maxAhead
+	})
 	oldest := received.Add(-time.Duration(settings.RetentionSamplesHours) * time.Hour).Unix()
 	response := proto.PushResponse{
 		ServerTime:  received.UTC().Truncate(time.Second),
