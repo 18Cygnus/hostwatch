@@ -23,8 +23,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runHub(args[1:], stdout, stderr)
 	case slices.Equal(args, []string{"agent", "collect", "--once"}):
 		return collectOnce(stdout, stderr)
+	case len(args) >= 2 && args[0] == "master-key" && args[1] == "show":
+		return showMasterKey(args[2:], stdout, stderr)
 	}
-	fmt.Fprintln(stderr, "usage: hw hub [flags] | hw agent collect --once | hw --version")
+	fmt.Fprintln(stderr, "usage: hw hub [flags] | hw agent collect --once | hw master-key show [flags] | hw --version")
 	return 2
 }
 
