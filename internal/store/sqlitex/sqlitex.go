@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
-	"sync/atomic"
 	"syscall"
 
 	"github.com/18cygnus/hostwatch/internal/store/migrations"
@@ -19,7 +18,6 @@ import (
 type Tx = sql.Tx
 
 const (
-	writeQueueSize = 2048
 	hostwatchAppID = 0x48574442
 	metricsAppID   = 0x48574D54
 )
@@ -144,34 +142,21 @@ type Writer struct {
 }
 
 type write struct {
-	ctx     context.Context
-	fn      func(*Tx) error
-	claimed atomic.Bool
-	result  chan error
+	ctx    context.Context
+	fn     func(*Tx) error
+	result chan error
 }
 
 func (w *Writer) Do(ctx context.Context, fn func(*Tx) error) error {
-	job := &write{ctx: ctx, fn: fn, result: make(chan error, 1)}
+	job := &write{ctx, fn, make(chan error, 1)}
 	select {
 	case w.queue <- job:
+		return <-job.result
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-w.done:
 		return errClosed
 	}
-	var abandoned error
-	select {
-	case err := <-job.result:
-		return err
-	case <-ctx.Done():
-		abandoned = ctx.Err()
-	case <-w.done:
-		abandoned = errClosed
-	}
-	if job.claimed.CompareAndSwap(false, true) {
-		return abandoned
-	}
-	return <-job.result
 }
 
 func (w *Writer) loop() {
@@ -180,19 +165,19 @@ func (w *Writer) loop() {
 		if job == nil {
 			return
 		}
-		if job.claimed.CompareAndSwap(false, true) {
-			job.result <- w.run(job)
-		}
+		w.run(job)
 	}
 }
 
-func (w *Writer) run(job *write) (err error) {
+func (w *Writer) run(job *write) {
+	err := errors.New("sqlitex: write function exited its goroutine")
 	defer func() {
 		if p := recover(); p != nil {
 			err = fmt.Errorf("sqlitex: write panicked: %v\n%s", p, debug.Stack())
 		}
+		job.result <- err
 	}()
-	return inTx(job.ctx, w.db, nil, job.fn)
+	err = inTx(job.ctx, w.db, nil, job.fn)
 }
 
 func (w *Writer) close() error {

@@ -66,7 +66,7 @@ func openWriter(ctx context.Context, path string, s schema, preUpgrade func(cont
 	if err != nil {
 		return nil, err
 	}
-	w := &Writer{db: db, queue: make(chan *write, writeQueueSize), done: make(chan struct{})}
+	w := &Writer{db: db, queue: make(chan *write), done: make(chan struct{})}
 	go w.loop()
 	var hook func() error
 	if preUpgrade != nil {

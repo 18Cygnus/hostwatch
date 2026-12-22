@@ -307,55 +307,82 @@ func waitFor(t *testing.T, ok func() bool) {
 	}
 }
 
+func doAsync(ctx context.Context, d doer, fn func(*Tx) error) <-chan error {
+	result := make(chan error, 1)
+	go func() { result <- d.Do(ctx, fn) }()
+	return result
+}
+
+func receive(t *testing.T, result <-chan error) error {
+	t.Helper()
+	select {
+	case err := <-result:
+		return err
+	case <-time.After(10 * time.Second):
+		t.Fatal("Do never returned")
+		return nil
+	}
+}
+
 func TestFR_HUB_08_F2_04_CancelWhileWaiting(t *testing.T) {
 	_, f := withTable(t)
 	goroutines := runtime.NumGoroutine()
 	release := holdWriter(t, f.Writer, "SELECT 1")
 	defer release()
 
-	var queued sync.WaitGroup
-	for range writeQueueSize - 1 {
-		queued.Go(func() {
-			if err := f.Writer.Do(context.Background(), execFn("INSERT INTO k VALUES (1)")); err != nil {
-				t.Error(err)
-			}
-		})
+	var patient []<-chan error
+	for range 100 {
+		patient = append(patient, doAsync(context.Background(), f.Writer, execFn("INSERT INTO k VALUES (1)")))
 	}
-	waitFor(t, func() bool { return len(f.Writer.queue) == writeQueueSize-1 })
-
-	cancelled := func(wantQueued int) {
-		ctx, cancel := context.WithCancel(context.Background())
-		result := make(chan error, 1)
-		go func() { result <- f.Writer.Do(ctx, execFn("INSERT INTO k VALUES (99)")) }()
-		waitFor(t, func() bool { return len(f.Writer.queue) == wantQueued })
-		cancel()
-		select {
-		case err := <-result:
-			if !errors.Is(err, context.Canceled) {
-				t.Fatalf("error %v, want context.Canceled", err)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("Do did not return while the writer was busy")
-		}
+	expired, stop := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer stop()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancelled := doAsync(ctx, f.Writer, execFn("INSERT INTO k VALUES (99)"))
+	timedOut := doAsync(expired, f.Writer, execFn("INSERT INTO k VALUES (99)"))
+	time.Sleep(10 * time.Millisecond)
+	cancel()
+	if err := receive(t, cancelled); !errors.Is(err, context.Canceled) {
+		t.Fatalf("error %v, want context.Canceled", err)
 	}
-	cancelled(writeQueueSize)
-	if len(f.Writer.queue) != writeQueueSize {
-		t.Fatal("queue is not full")
+	if err := receive(t, timedOut); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("error %v, want context.DeadlineExceeded", err)
 	}
-	cancelled(writeQueueSize)
 
 	if err := release(); err != nil {
 		t.Fatal(err)
 	}
-	queued.Wait()
-	exec(t, f.Writer, "SELECT 1")
+	for _, result := range patient {
+		if err := receive(t, result); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if got := count(t, f, "k WHERE n = 99"); got != 0 {
 		t.Fatalf("%d cancelled writes committed", got)
 	}
-	if got := count(t, f, "k"); got != writeQueueSize-1 {
-		t.Fatalf("%d rows, want %d", got, writeQueueSize-1)
+	if got := count(t, f, "k"); got != len(patient) {
+		t.Fatalf("%d rows, want %d", got, len(patient))
 	}
 	waitFor(t, func() bool { return runtime.NumGoroutine() <= goroutines+2 })
+}
+
+func TestFR_HUB_08_GoexitInFnDoesNotHangTheCaller(t *testing.T) {
+	_, f := withTable(t)
+	err := receive(t, doAsync(context.Background(), f.Writer, func(tx *Tx) error {
+		if _, err := tx.Exec("INSERT INTO k VALUES (1)"); err != nil {
+			return err
+		}
+		runtime.Goexit()
+		return nil
+	}))
+	if err == nil {
+		t.Fatal("Do reported success for a write that never committed")
+	}
+	if err := receive(t, doAsync(context.Background(), f.Writer, execFn("SELECT 1"))); !errors.Is(err, errClosed) {
+		t.Fatalf("error %v after the writer stopped, want %v", err, errClosed)
+	}
+	if got := count(t, f, "k"); got != 0 {
+		t.Fatalf("%d rows committed", got)
+	}
 }
 
 func TestFR_HUB_08_CancelDuringTransactionWritesNothing(t *testing.T) {
@@ -417,28 +444,43 @@ func TestFR_HUB_08_F2_05_ErrorAndPanicRollBack(t *testing.T) {
 	}
 }
 
-func TestFR_HUB_08_ClosedDatabaseRejectsWrites(t *testing.T) {
-	db, f := withTable(t)
-	release := holdWriter(t, f.Writer, "SELECT 1")
-	pending := make(chan error, 1)
-	go func() { pending <- f.Writer.Do(context.Background(), execFn("INSERT INTO k VALUES (1)")) }()
-	waitFor(t, func() bool { return len(f.Writer.queue) == 1 })
+func TestFR_HUB_08_CloseWithWritesWaiting(t *testing.T) {
+	dir := t.TempDir()
+	db := openDB(t, Options{Dir: dir})
+	f := db.Metrics
+	exec(t, f.Writer, "CREATE TABLE k (n INTEGER) STRICT")
+	release := holdWriter(t, f.Writer, "INSERT INTO k VALUES (0)")
+	defer release()
+	var waiting []<-chan error
+	for range 20 {
+		waiting = append(waiting, doAsync(context.Background(), f.Writer, execFn("INSERT INTO k VALUES (1)")))
+	}
+	time.Sleep(10 * time.Millisecond)
 	closed := make(chan error, 1)
 	go func() { closed <- db.Close() }()
-	waitFor(t, func() bool { return len(f.Writer.queue) == 2 })
+	time.Sleep(10 * time.Millisecond)
 	if err := release(); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-closed; err != nil {
+	if err := receive(t, closed); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-pending; err != nil {
-		t.Fatalf("write queued before Close: %v", err)
+	committed := 1
+	for _, result := range waiting {
+		switch err := receive(t, result); {
+		case err == nil:
+			committed++
+		case !errors.Is(err, errClosed):
+			t.Fatal(err)
+		}
 	}
 	for range 100 {
 		if err := f.Writer.Do(t.Context(), execFn("SELECT 1")); !errors.Is(err, errClosed) {
 			t.Fatalf("error %v, want %v", err, errClosed)
 		}
+	}
+	if got := count(t, openDB(t, Options{Dir: dir}).Metrics, "k"); got != committed {
+		t.Fatalf("%d rows, %d writes reported success", got, committed)
 	}
 }
 
