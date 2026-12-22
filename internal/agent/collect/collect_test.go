@@ -412,6 +412,37 @@ func TestFR_AGENT_04_RootStaysWhenItsFilesystemIsMountedElsewhere(t *testing.T) 
 	}
 }
 
+func TestFR_AGENT_04_FailingMountsShareOneBoundedWarning(t *testing.T) {
+	r := newRig(t, Options{}, complete())
+	var sources int
+	for i := range 130 {
+		var info strings.Builder
+		for j := range 200 {
+			info.WriteString(mountLine(fmt.Sprintf("8:%d", j), "/", fmt.Sprintf("/pods/%d-%d", i, j), "ext4"))
+		}
+		r.write(t, "self/mountinfo", info.String())
+		r.after(t, time.Minute)
+		if i == 0 {
+			sources = len(r.warned)
+		}
+	}
+	if len(r.warned) != sources {
+		t.Fatalf("warning keys grew from %d to %d", sources, len(r.warned))
+	}
+	var statfs []string
+	for line := range strings.Lines(r.log.String()) {
+		if strings.Contains(line, "source=statfs ") {
+			statfs = append(statfs, line)
+		}
+	}
+	if len(statfs) != 3 {
+		t.Fatalf("%d statfs warnings in 130 minutes", len(statfs))
+	}
+	if !strings.Contains(statfs[0], "200 mounts") || !strings.Contains(statfs[0], "/pods/0-0") || len(statfs[0]) > 1500 {
+		t.Fatalf("warning of %d bytes: %s", len(statfs[0]), statfs[0])
+	}
+}
+
 func TestFR_AGENT_04_DiskSizesFollowDf(t *testing.T) {
 	r := newRig(t, Options{}, map[string]string{"self/mountinfo": mountLine("8:1", "/", "/", "ext4") + mountLine("0:50", "/", "/nfs", "nfs4") + mountLine("8:9", "/", "/broken", "ext4")})
 	r.disks["/"] = vfs{4096, 4096, 1000, 300, 250}

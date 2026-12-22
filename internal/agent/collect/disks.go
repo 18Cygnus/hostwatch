@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"math"
 	"slices"
@@ -17,6 +18,7 @@ import (
 const (
 	statfsTimeout = 2 * time.Second
 	maxMountRunes = 255
+	maxWarnRunes  = 1000
 )
 
 var (
@@ -93,10 +95,11 @@ func (c *Collector) disks(ctx context.Context) []proto.Disk {
 	ctx, cancel := context.WithTimeout(ctx, statfsTimeout)
 	defer cancel()
 	mounts := c.mounts()
+	var failed []error
 	started := map[string]chan statResult{}
 	for _, m := range mounts {
 		if old, ok := c.pending[m.path]; ok && len(old) == 0 {
-			c.warn("mount "+m.name, errHung)
+			failed = append(failed, fmt.Errorf("%s: %w", m.name, errHung))
 			continue
 		}
 		result := make(chan statResult, 1)
@@ -115,15 +118,18 @@ func (c *Collector) disks(ctx context.Context) []proto.Disk {
 		}
 		r, ok := await(ctx, result)
 		if !ok {
-			c.warn("mount "+m.name, errHung)
+			failed = append(failed, fmt.Errorf("%s: %w", m.name, errHung))
 			continue
 		}
 		delete(c.pending, m.path)
 		if r.err != nil {
-			c.warn("mount "+m.name, r.err)
+			failed = append(failed, fmt.Errorf("%s: %w", m.name, r.err))
 		} else if d, ok := disk(m.name, &r.stat); ok {
 			disks = append(disks, d)
 		}
+	}
+	if len(failed) > 0 {
+		c.warn("statfs", fmt.Errorf("%d mounts failed: %.*s", len(failed), maxWarnRunes, errors.Join(failed...)))
 	}
 	return limit(disks)
 }
