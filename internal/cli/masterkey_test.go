@@ -1,0 +1,128 @@
+package cli
+
+import (
+	"bytes"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/18cygnus/hostwatch/internal/secrets"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+)
+
+func masterKey(t *testing.T, args ...string) (int, string, string) {
+	t.Helper()
+	var out, errb bytes.Buffer
+	code := Run(append([]string{"master-key", "show"}, args...), &out, &errb)
+	return code, out.String(), errb.String()
+}
+
+func clearKeyEnv(t *testing.T) {
+	t.Setenv("HOSTWATCH_MASTER_KEY", "")
+	t.Setenv("HOSTWATCH_MASTER_KEY_FILE", "")
+}
+
+func TestFR_SETUP_03_F3_13_ShowPrintsAUsableRecoveryKeyWhileTheHubRuns(t *testing.T) {
+	clearKeyEnv(t)
+	root := t.TempDir()
+	config, data := filepath.Join(root, "etc"), filepath.Join(root, "data")
+	key, err := secrets.Create(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sqlitex.Open(t.Context(), sqlitex.Options{Dir: data})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	snapshot := func() string {
+		var all strings.Builder
+		if err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			content, err := os.ReadFile(path)
+			all.WriteString(path + "\n" + string(content))
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return all.String()
+	}
+	before := snapshot()
+
+	code, out, errb := masterKey(t, "--config-dir", config, "--data-dir", data)
+	if code != 0 || out != key.Recovery()+"\n" {
+		t.Fatalf("exit %d stdout %q stderr %q", code, out, errb)
+	}
+	if !strings.Contains(errb, key.ID()) || !strings.Contains(errb, filepath.Join(config, "master.key")) {
+		t.Fatalf("stderr %q", errb)
+	}
+	if snapshot() != before {
+		t.Fatal("files changed")
+	}
+
+	moved := filepath.Join(root, "new-machine")
+	if err := os.Mkdir(moved, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(moved, "master.key"), []byte(out), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOSTWATCH_CONFIG_DIR", moved)
+	code, again, errb := masterKey(t)
+	if code != 0 || again != out {
+		t.Fatalf("restored key: exit %d stdout %q stderr %q", code, again, errb)
+	}
+}
+
+func TestFR_SETUP_03_F3_13_ShowUsesTheEnvKey(t *testing.T) {
+	clearKeyEnv(t)
+	key, err := secrets.Create(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOSTWATCH_MASTER_KEY", strings.ToLower(key.Recovery()))
+	dir := filepath.Join(t.TempDir(), "etc")
+	code, out, errb := masterKey(t, "--config-dir", dir)
+	if code != 0 || out != key.Recovery()+"\n" || !strings.Contains(errb, "HOSTWATCH_MASTER_KEY") {
+		t.Fatalf("exit %d stdout %q stderr %q", code, out, errb)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("config folder created")
+	}
+}
+
+func TestFR_SETUP_03_F3_13_ShowNeverCreatesOrPrintsOnFailure(t *testing.T) {
+	clearKeyEnv(t)
+	loose := t.TempDir()
+	if _, err := secrets.Create(loose); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(loose, "master.key")
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	empty := filepath.Join(t.TempDir(), "etc")
+	for name, c := range map[string]struct {
+		args []string
+		code int
+		says string
+	}{
+		"no key":        {[]string{"--config-dir", empty}, 1, "does not exist"},
+		"loose mode":    {[]string{"--config-dir", loose}, 1, "chmod 600 " + path},
+		"unknown flag":  {[]string{"--config-dir", loose, "--nope"}, 78, "nope"},
+		"extra operand": {[]string{"--config-dir", loose, "extra"}, 78, "extra"},
+	} {
+		code, out, errb := masterKey(t, c.args...)
+		if code != c.code || out != "" || !strings.Contains(errb, c.says) {
+			t.Errorf("%s: exit %d stdout %q stderr %q", name, code, out, errb)
+		}
+	}
+	if _, err := os.Stat(empty); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("show created something")
+	}
+}
