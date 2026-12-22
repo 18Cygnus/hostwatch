@@ -18,20 +18,15 @@ func EnsurePresence(ctx context.Context, tx *sqlitex.Tx, hostID string, at int64
 	return err
 }
 
-func Touch(ctx context.Context, tx *sqlitex.Tx, hostID string, at int64) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO host_presence (host_id, last_seen_at) VALUES (?, ?)
-		ON CONFLICT(host_id) DO UPDATE SET last_seen_at = max(last_seen_at, excluded.last_seen_at)`, hostID, at)
-	return err
+func Touch(ctx context.Context, tx *sqlitex.Tx, hostID string, at int64) (shiftMS *int64, err error) {
+	err = tx.QueryRowContext(ctx, `INSERT INTO host_presence (host_id, last_seen_at) VALUES (?, ?)
+		ON CONFLICT(host_id) DO UPDATE SET last_seen_at = max(last_seen_at, excluded.last_seen_at) RETURNING clock_shift_ms`, hostID, at).Scan(&shiftMS)
+	return shiftMS, err
 }
 
 func SetSkew(ctx context.Context, tx *sqlitex.Tx, hostID string, skewMS int64) error {
 	_, err := tx.ExecContext(ctx, "UPDATE host_presence SET clock_skew_ms = ? WHERE host_id = ?", skewMS, hostID)
 	return err
-}
-
-func ClockShift(ctx context.Context, tx *sqlitex.Tx, hostID string) (shiftMS *int64, err error) {
-	err = tx.QueryRowContext(ctx, "SELECT clock_shift_ms FROM host_presence WHERE host_id = ?", hostID).Scan(&shiftMS)
-	return shiftMS, err
 }
 
 func SetPresence(ctx context.Context, tx *sqlitex.Tx, p Push) error {

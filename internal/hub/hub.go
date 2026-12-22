@@ -1,7 +1,6 @@
 package hub
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"io/fs"
@@ -27,7 +26,6 @@ type Options struct {
 	AppJS           func() []byte
 	Listening       func(net.Listener)
 	ShutdownTimeout time.Duration
-	Clock           clock.Clock
 }
 
 type builder func(context.Context, *sqlitex.DB, Options) (http.Handler, error)
@@ -96,12 +94,10 @@ func run(ctx context.Context, o Options, build builder) error {
 	}
 }
 
-func (o Options) clock() clock.Clock { return cmp.Or[clock.Clock](o.Clock, clock.Real{}) }
-
 func wrap(o Options, h http.Handler, publicURL string) http.Handler {
 	return httpx.Wrap(h, httpx.Options{
 		Log:            o.Log,
-		Clock:          o.clock(),
+		Clock:          clock.Real{},
 		TrustedProxies: o.Config.TrustedProxies,
 		PublicURL:      func() string { return publicURL },
 	})

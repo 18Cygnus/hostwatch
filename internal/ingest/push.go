@@ -60,15 +60,12 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 		if gone = !s.alive(hostID); gone {
 			return nil
 		}
-		if err := storemetrics.Touch(write, tx, hostID, received.Unix()); err != nil {
+		last, err := storemetrics.Touch(write, tx, hostID, received.Unix())
+		if err != nil {
 			return err
 		}
 		if future {
 			return storemetrics.SetSkew(write, tx, hostID, skew)
-		}
-		last, err := storemetrics.ClockShift(write, tx, hostID)
-		if err != nil {
-			return err
 		}
 		push := storemetrics.Push{HostID: hostID, RemoteIP: remoteIP, AgentVersion: r.AgentVersion, Received: received.Unix(),
 			SkewMS: skew, ShiftMS: nextShift(last, skew), IntervalSeconds: r.IntervalSeconds}
@@ -143,7 +140,8 @@ func (s *Service) Touch(ctx context.Context, hostID string, received time.Time) 
 		if !s.alive(hostID) {
 			return nil
 		}
-		return storemetrics.Touch(ctx, tx, hostID, received.Unix())
+		_, err := storemetrics.Touch(ctx, tx, hostID, received.Unix())
+		return err
 	})
 	return done
 }
