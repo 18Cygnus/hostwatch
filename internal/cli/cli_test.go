@@ -3,6 +3,8 @@ package cli
 import (
 	"bytes"
 	"encoding/json/v2"
+	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -138,6 +140,15 @@ func TestFR_AGENT_01_ConfigurationComesFromFlagsThenEnvironment(t *testing.T) {
 				t.Fatalf("exit %d stderr %q", code, errb.String())
 			}
 		})
+	}
+}
+
+func TestFR_AGENT_06_StandardLibraryLogsStayOutOfTheAgentLog(t *testing.T) {
+	defer log.SetOutput(log.Writer())
+	t.Setenv("HW_CREDS_FILE", filepath.Join(t.TempDir(), "credentials.json"))
+	Run([]string{"agent", "status"}, io.Discard, io.Discard)
+	if log.Writer() != io.Discard {
+		t.Fatal("net/http can log whatever the hub sends")
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -134,6 +135,7 @@ func agentRun(command string, o run.Options, interval string, force bool, wait t
 		}
 		o.Interval = time.Duration(seconds) * time.Second
 	}
+	log.SetOutput(io.Discard)
 	o.Log = slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: level}))
 	o.Out, o.Clock, o.Source = stdout, clock.Real{}, newCollector(o.Log)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
