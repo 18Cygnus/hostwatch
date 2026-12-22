@@ -28,7 +28,8 @@ type Service struct {
 	log   *slog.Logger
 	queue *storemetrics.Queue
 
-	retention time.Duration
+	retention  time.Duration
+	unrecorded clock.Tally
 
 	mu       sync.RWMutex
 	bySecret map[string]string

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -260,4 +261,53 @@ func TestFR_METRIC_02_FR_METRIC_05_LateSamplesLeaveTheNewestStateAlone(t *testin
 	h.want(h.metrics("SELECT first_seen_at, last_sample_ts, last_uptime_seconds FROM host_presence"),
 		fmt.Sprintf("%d|%d|%d", first.Unix(), first.Add(-2*time.Second).Unix(), newest["uptime_seconds"]))
 	h.want(h.metrics("SELECT DISTINCT used_bytes FROM host_disks_1m WHERE mount = '/'"), "250")
+}
+
+func (h *hub) lines(message string) (lines []string) {
+	for _, line := range strings.Split(h.logs.String(), "\n") {
+		if strings.Contains(line, `msg="`+message+`"`) {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
+func TestFR_METRIC_05_APresenceWriteLostWithItsTransactionIsLoggedOnceAMinute(t *testing.T) {
+	h := newHub(t)
+	first, lost, poisoned := h.enroll("first"), h.enroll("lost"), h.enroll("poisoned")
+	h.exec(h.db.Metrics, fmt.Sprintf("CREATE TRIGGER poison BEFORE INSERT ON host_samples WHEN new.host_id = '%s' BEGIN SELECT RAISE(ROLLBACK, 'poison'); END", poisoned.id))
+	h.clock.Advance(time.Hour)
+	before := lost.lastSeen()
+	round := func() {
+		release := hold(h.db.Metrics.Writer.Do)
+		defer release()
+		bad := first.body(0)
+		bad["interval_seconds"] = 0
+		for _, a := range []*agent{first, lost} {
+			refused(h, a.send(encode(bad)), 422, "validation_failed")
+		}
+		answer := make(chan reply, 1)
+		go func() { answer <- poisoned.send(encode(poisoned.body(0, sample(h.clock.Now())))) }()
+		time.Sleep(time.Second)
+		release()
+		refused(h, <-answer, 500, "internal")
+		h.settle()
+	}
+	round()
+	if got := lost.lastSeen(); got != before {
+		t.Fatalf("the write was meant to be lost, last seen %s", got)
+	}
+	if got := h.lines("presence not recorded"); len(got) != 1 {
+		t.Fatalf("lines: %q", got)
+	}
+	h.clock.Advance(30 * time.Second)
+	round()
+	if got := h.lines("presence not recorded"); len(got) != 1 {
+		t.Fatalf("lines within the same minute: %q", got)
+	}
+	h.clock.Advance(31 * time.Second)
+	round()
+	if got := h.lines("presence not recorded"); len(got) != 2 || strings.Contains(got[1], "failures=1 ") {
+		t.Fatalf("lines after a minute: %q", got)
+	}
 }

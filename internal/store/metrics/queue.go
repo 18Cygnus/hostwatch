@@ -26,21 +26,22 @@ type Queue struct {
 }
 
 type job struct {
-	rows  int
-	write func(*sqlitex.Tx) error
-	done  chan error
+	rows   int
+	write  func(*sqlitex.Tx) error
+	failed []func(error)
+	done   chan error
 }
 
 func NewQueue(w *sqlitex.Writer) *Queue { return &Queue{writer: w} }
 
-func (q *Queue) Add(rows int, write func(*sqlitex.Tx) error) (<-chan error, error) {
+func (q *Queue) Add(rows int, write func(*sqlitex.Tx) error, failed ...func(error)) (<-chan error, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if rows > 0 && q.queued+rows > maxQueued {
 		return nil, ErrQueueFull
 	}
 	done := make(chan error, 1)
-	q.waiting = append(q.waiting, job{rows, write, done})
+	q.waiting = append(q.waiting, job{rows, write, failed, done})
 	q.queued += rows
 	if !q.flushing {
 		q.flushing = true
@@ -61,7 +62,13 @@ func (q *Queue) flush() {
 			return nil
 		})
 		for i, j := range batch {
-			j.done <- cmp.Or(own[i], err)
+			result := cmp.Or(own[i], err)
+			for _, report := range j.failed {
+				if result != nil {
+					report(result)
+				}
+			}
+			j.done <- result
 		}
 	}
 }

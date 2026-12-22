@@ -143,10 +143,11 @@ func (s *Service) Touch(ctx context.Context, hostID string, received time.Time) 
 			return nil
 		}
 		_, err := storemetrics.Touch(ctx, tx, hostID, received.Unix())
-		if err != nil {
-			s.log.Error("presence not recorded", "host_id", hostID, "error", err)
-		}
 		return err
+	}, func(err error) {
+		if n := s.unrecorded.Add(s.clock.Now(), 1); n > 0 {
+			s.log.Error("presence not recorded", "failures", n, "host_id", hostID, "error", err)
+		}
 	})
 	return done
 }
