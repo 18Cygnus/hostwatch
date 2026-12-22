@@ -110,8 +110,8 @@ func TestFR_HUB_01_H1_12_StartFailuresAreClear(t *testing.T) {
 		"unknown key":   {hubArgs(toml("lisen = \"x\"")), 78, []string{"hub.toml", "lisen"}},
 		"bad value":     {hubArgs(t.TempDir(), "--db-readers", "0"), 78, []string{"db_readers"}},
 		"cannot write":  {hubArgs(t.TempDir(), "--data-dir", filepath.Join(readonly, "data")), 74, []string{"permission denied"}},
-		"unknown flag":  {hubArgs(t.TempDir(), "--nope"), 2, []string{"-nope"}},
-		"stray argment": {hubArgs(t.TempDir(), "extra"), 2, []string{`"extra"`}},
+		"unknown flag":  {hubArgs(t.TempDir(), "--nope"), 2, []string{"unknown flag"}},
+		"stray argment": {hubArgs(t.TempDir(), "extra"), 2, []string{"unexpected argument"}},
 	} {
 		if name == "cannot write" && os.Geteuid() == 0 {
 			continue

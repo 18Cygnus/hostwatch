@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -133,8 +134,8 @@ func TestFR_SETUP_03_F3_13_ShowNeverCreatesOrPrintsOnFailure(t *testing.T) {
 	}{
 		"no key":        {[]string{"--config-dir", empty}, 1, "does not exist"},
 		"loose mode":    {[]string{"--config-dir", loose}, 1, "chmod 600 " + path},
-		"unknown flag":  {[]string{"--config-dir", loose, "--nope"}, 2, "nope"},
-		"extra operand": {[]string{"--config-dir", loose, "extra"}, 2, "extra"},
+		"unknown flag":  {[]string{"--config-dir", loose, "--nope"}, 2, "unknown flag"},
+		"extra operand": {[]string{"--config-dir", loose, "extra"}, 2, "unexpected argument"},
 		"bad hub.toml":  {[]string{"--config-dir", broken}, 78, "hub.toml"},
 	} {
 		code, out, errb := masterKey(t, c.args...)
@@ -169,6 +170,68 @@ func TestFR_SETUP_03_F3_13_ShowHelpExitsZeroWithoutReadingAKey(t *testing.T) {
 		code, out, errb := masterKey(t, "--config-dir", dir, flag)
 		if code != 0 || errb != "" || !strings.HasPrefix(out, "usage: hw master-key show [--config-dir DIR]\n") {
 			t.Fatalf("%s: exit %d stdout %q stderr %q", flag, code, out, errb)
+		}
+	}
+}
+
+func TestNFR_14_UsageErrorsNeverRepeatAnArgument(t *testing.T) {
+	clearKeyEnv(t)
+	key, err := secrets.Create(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := key.Recovery()
+	lower := strings.ToLower(strings.ReplaceAll(text, "-", ""))
+	dir := t.TempDir()
+	for _, command := range [][]string{
+		{},
+		{"hub", "--config-dir", dir},
+		{"master-key", "show", "--config-dir", dir},
+		{"master-key"},
+		{"agent"},
+		{"agent", "collect"},
+		{"agent", "collect", "--once"},
+		{"--version"},
+		{"version"},
+	} {
+		for _, args := range [][]string{
+			{text},
+			{lower},
+			{"--" + text},
+			{"-" + lower},
+			{"--" + lower + "=x"},
+			{"--recovery-key=" + text},
+			{"---" + text},
+			{"-=" + text},
+			{"--reset-metrics=" + text},
+			{"--", text},
+			{"--listen", "127.0.0.1:0", text},
+		} {
+			full := append(slices.Clone(command), args...)
+			var out, errb bytes.Buffer
+			code := Run(full, &out, &errb)
+			if code != 2 {
+				t.Errorf("%v: exit %d %s", full, code, errb.String())
+			}
+			printed := strings.ToUpper(strings.ReplaceAll(out.String()+errb.String(), "-", ""))
+			for _, part := range strings.Split(text, "-") {
+				if len(part) == 4 && strings.Contains(printed, part) {
+					t.Errorf("%q shows %q: %s", full, part, errb.String())
+					break
+				}
+			}
+		}
+	}
+}
+
+func TestNFR_14_UsageErrorsStillSayWhatIsWrong(t *testing.T) {
+	for want, args := range map[string][]string{
+		"unexpected argument (see --help)":                      {"hub", "--listen", "127.0.0.1:0", "extra"},
+		"unknown flag, missing value or bad value (see --help)": {"hub", "--nope"},
+	} {
+		var out, errb bytes.Buffer
+		if code := Run(args, &out, &errb); code != 2 || !strings.Contains(errb.String(), want) {
+			t.Errorf("%v: exit %d %q, want %q", args, code, errb.String(), want)
 		}
 	}
 }
