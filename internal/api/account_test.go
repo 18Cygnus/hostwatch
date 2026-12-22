@@ -594,3 +594,19 @@ func TestAClientThatHangsUpIsNotLoggedAsAnError(t *testing.T) {
 		t.Fatal(log)
 	}
 }
+
+func TestFR_AUTH_10_PatchMeRefusesNull(t *testing.T) {
+	w := newWorld(t, hubURL)
+	w.addUser(t, "ada@example.test", "admin")
+	a := w.logIn(t, "ada@example.test", password)
+	before := w.dump(t)
+	for _, body := range []string{`null`, `[]`, `{"display_name":null}`, `{"onboarding_dismissed":null}`, `{"display_name":"x","extra":1}`, `{"display_name":1}`} {
+		rec := w.call(t, "/api/v1/me", request{method: "PATCH", as: a, body: body})
+		if rec.Code != 400 || code(rec) != "bad_request" {
+			t.Error(body, rec.Code, rec.Body)
+		}
+	}
+	if w.dump(t) != before {
+		t.Error("a refused body changed data")
+	}
+}

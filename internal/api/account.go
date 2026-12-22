@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -106,6 +107,15 @@ func decode(r *http.Request, into any) error {
 		return errBody
 	}
 	return nil
+}
+
+type notNull[T any] struct{ value *T }
+
+func (n *notNull[T]) UnmarshalJSONFrom(d *jsontext.Decoder) error {
+	if d.PeekKind() == 'n' {
+		return errBody
+	}
+	return json.UnmarshalDecode(d, &n.value)
 }
 
 func respond(w http.ResponseWriter, status int, body any) error {
@@ -262,21 +272,22 @@ func (a account) getMe(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a account) updateMe(w http.ResponseWriter, r *http.Request) error {
-	var in struct {
-		DisplayName         *string `json:"display_name"`
-		OnboardingDismissed *bool   `json:"onboarding_dismissed"`
-	}
-	if err := decode(r, &in); err != nil {
+	var body notNull[struct {
+		DisplayName         notNull[string] `json:"display_name"`
+		OnboardingDismissed notNull[bool]   `json:"onboarding_dismissed"`
+	}]
+	if err := decode(r, &body); err != nil {
 		return err
 	}
+	name, dismissed := body.value.DisplayName.value, body.value.OnboardingDismissed.value
 	var bad invalid
-	if in.DisplayName != nil {
-		bad.length("display_name", *in.DisplayName, 100)
+	if name != nil {
+		bad.length("display_name", *name, 100)
 	}
 	if err := bad.err(); err != nil {
 		return err
 	}
-	u, err := a.auth.UpdateProfile(r.Context(), principalOf(r), in.DisplayName, in.OnboardingDismissed, clientOf(r))
+	u, err := a.auth.UpdateProfile(r.Context(), principalOf(r), name, dismissed, clientOf(r))
 	if err != nil {
 		return err
 	}
