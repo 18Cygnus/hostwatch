@@ -2,8 +2,6 @@ package config
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
@@ -22,12 +20,5 @@ func EnrollmentTokenByHash(ctx context.Context, tx *sqlitex.Tx, hash string) (t 
 
 func UseEnrollmentToken(ctx context.Context, tx *sqlitex.Tx, id string, now int64) error {
 	_, err := tx.ExecContext(ctx, "UPDATE enrollment_tokens SET use_count = use_count + 1, last_used_at = ? WHERE id = ?", now, id)
-	return err
-}
-
-func missing(err error) error {
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
-	}
 	return err
 }

@@ -1,11 +1,19 @@
 package config
 
 import (
+	"database/sql"
 	"errors"
 	"time"
 )
 
 var ErrNotFound = errors.New("not found")
+
+func missing(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
+}
 
 type unixTime struct{ t *time.Time }
 

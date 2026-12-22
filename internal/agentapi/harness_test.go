@@ -87,7 +87,7 @@ func (h *hub) start() {
 			if strings.HasPrefix(rt.Path, "/agent/") {
 				return agents.Authorize(w, r, rt.MinRole)
 			}
-			return api.PublicOnly(w, r, rt)
+			return r, "", nil
 		},
 	}, api.AccountHandlers(nil, nil, nil), map[string]http.Handler{"getHealth": api.Health(log, writersAlive(db))}, agents.Handlers())
 	h.db, h.service, h.agents = db, service, agents

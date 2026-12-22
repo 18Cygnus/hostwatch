@@ -11,13 +11,18 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"os"
 	osexec "os/exec"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/auth"
+	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/config"
+	"github.com/18cygnus/hostwatch/internal/ids"
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
@@ -181,5 +186,97 @@ func TestFR_AGENT_02_TheWiredHubServesAgentRoutesAndKeepsOthersClosed(t *testing
 	}
 	if out := logs.String(); strings.Contains(out, "hwa_") || strings.Contains(out, "hwe_") {
 		t.Fatalf("a credential reached the log: %s", out)
+	}
+}
+
+func TestAC_AGENT_06_FR_AUTH_08_AgentAndUserCredentialsDoNotCross(t *testing.T) {
+	o, _ := options(t)
+	seedToken(t, o.Config.DataDir)
+	r := boot(t, o, func(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, error) {
+		hash, err := auth.New(db.Hostwatch, clock.Real{}, o.Log, nil).HashPassword(ctx, "correct horse battery")
+		if err != nil {
+			return nil, err
+		}
+		now := clock.Real{}.Now()
+		err = db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+			return storeconfig.InsertUser(ctx, tx, storeconfig.User{ID: ids.New(ids.User, now), Email: "ada@example.test",
+				DisplayName: "Ada", Role: "admin", PasswordHash: hash, CreatedVia: "cli", CreatedAt: now})
+		})
+		if err != nil {
+			return nil, err
+		}
+		return wireHTTP(ctx, db, o)
+	})
+	await(t, r.url+"/healthz", http.StatusOK)
+
+	jar, _ := cookiejar.New(nil)
+	browser, bare := &http.Client{Jar: jar}, &http.Client{}
+	send := func(client *http.Client, method, path, body string, header map[string]string) (int, map[string]any) {
+		t.Helper()
+		req, err := http.NewRequest(method, r.url+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", r.url)
+		for k, v := range header {
+			req.Header.Set(k, v)
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		out := map[string]any{}
+		data, _ := io.ReadAll(res.Body)
+		json.Unmarshal(data, &out)
+		return res.StatusCode, out
+	}
+	bearer := func(secret string) map[string]string { return map[string]string{"Authorization": "Bearer " + secret} }
+
+	status, enrolled := call(t, r.url+"/agent/v1/enroll", testToken, map[string]any{
+		"protocol_version": 1, "agent_version": "0.1.0", "host": map[string]any{"hostname": "app", "cores": 1, "ram_total_bytes": 1},
+	})
+	if status != http.StatusCreated {
+		t.Fatal(status, enrolled)
+	}
+	secret := enrolled["agent_secret"].(string)
+	status, login := send(browser, "POST", "/api/v1/auth/login", `{"email":"ada@example.test","password":"correct horse battery"}`, nil)
+	if status != http.StatusOK {
+		t.Fatal(status, login)
+	}
+	session := map[string]string{"X-CSRF-Token": login["csrf_token"].(string)}
+	users := map[string]func() (*http.Client, map[string]string){"session": func() (*http.Client, map[string]string) { return browser, session }}
+	for _, scope := range []string{"read", "write"} {
+		status, made := send(browser, "POST", "/api/v1/me/tokens", `{"name":"`+scope+`","scope":"`+scope+`"}`, session)
+		if status != http.StatusCreated {
+			t.Fatal(status, made)
+		}
+		users[scope+" token"] = func() (*http.Client, map[string]string) { return bare, bearer(made["secret"].(string)) }
+	}
+
+	for name, credential := range map[string]string{"agent secret": secret, "enrollment token": testToken} {
+		for _, route := range [][2]string{
+			{"GET", "/api/v1/me"}, {"PATCH", "/api/v1/me"}, {"GET", "/api/v1/me/sessions"},
+			{"GET", "/api/v1/me/tokens"}, {"POST", "/api/v1/me/tokens"}, {"POST", "/api/v1/auth/logout"},
+		} {
+			if status, got := send(bare, route[0], route[1], "{}", bearer(credential)); status != http.StatusUnauthorized || got["code"] != "unauthenticated" {
+				t.Errorf("%s on %v: %d %v", name, route, status, got)
+			}
+		}
+	}
+	for name, user := range users {
+		client, header := user()
+		if status, got := send(client, "GET", "/api/v1/me", "", header); status != http.StatusOK {
+			t.Errorf("%s on /api/v1/me: %d %v", name, status, got)
+		}
+		for _, path := range []string{"/agent/v1/push", "/agent/v1/enroll"} {
+			if status, got := send(client, "POST", path, "{}", header); status != http.StatusUnauthorized || got["code"] != "invalid_credentials" {
+				t.Errorf("%s on %s: %d %v", name, path, status, got)
+			}
+		}
+	}
+	if status, got := call(t, r.url+"/agent/v1/push", secret, pushOf(time.Now(), 1)); status != http.StatusOK {
+		t.Fatal(status, got)
 	}
 }
