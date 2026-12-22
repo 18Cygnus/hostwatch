@@ -1,0 +1,68 @@
+[
+  {
+    "ts": "2027-01-01T00:00:00Z",
+    "load1": 0.42,
+    "load5": 0.35,
+    "load15": 0.3,
+    "mem_total_bytes": 4114567168,
+    "mem_available_bytes": 2944004096,
+    "swap_total_bytes": 1023406080,
+    "swap_used_bytes": 132382720,
+    "disks": [
+      {
+        "mount": "/",
+        "total_bytes": 41873408000,
+        "used_bytes": 12791808000,
+        "free_bytes": 27238400000
+      },
+      {
+        "mount": "/boot/efi",
+        "total_bytes": 130019328,
+        "used_bytes": 11644928,
+        "free_bytes": 118374400
+      },
+      {
+        "mount": "/mnt/My Data",
+        "total_bytes": 10737418240,
+        "used_bytes": 6641418240,
+        "free_bytes": 4055040000
+      }
+    ],
+    "uptime_seconds": 7603200
+  },
+  {
+    "ts": "2027-01-01T00:00:15Z",
+    "interval_seconds": 15,
+    "cpu_pct": 25.333333333333332,
+    "load1": 0.42,
+    "load5": 0.35,
+    "load15": 0.3,
+    "mem_total_bytes": 4114567168,
+    "mem_available_bytes": 2944004096,
+    "swap_total_bytes": 1023406080,
+    "swap_used_bytes": 132382720,
+    "disks": [
+      {
+        "mount": "/",
+        "total_bytes": 41873408000,
+        "used_bytes": 12791808000,
+        "free_bytes": 27238400000
+      },
+      {
+        "mount": "/boot/efi",
+        "total_bytes": 130019328,
+        "used_bytes": 11644928,
+        "free_bytes": 118374400
+      },
+      {
+        "mount": "/mnt/My Data",
+        "total_bytes": 10737418240,
+        "used_bytes": 6641418240,
+        "free_bytes": 4055040000
+      }
+    ],
+    "net_rx_bps": 18200,
+    "net_tx_bps": 9100,
+    "uptime_seconds": 7603200
+  }
+]

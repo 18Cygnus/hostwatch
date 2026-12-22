@@ -1,0 +1,11 @@
+600 500 0:60 / / ro,relatime master:200 - overlay overlay rw,lowerdir=/var/lib/docker/overlay2/l/AAAA,upperdir=/var/lib/docker/overlay2/bbbb/diff
+601 600 0:61 / /proc rw,nosuid,nodev,noexec,relatime - proc proc rw
+602 600 0:62 / /dev rw,nosuid - tmpfs tmpfs rw,size=65536k,mode=755
+610 600 0:21 / /host/proc ro,relatime - proc proc rw
+611 600 254:1 / /host/root ro,relatime master:1 - ext4 /dev/vda1 rw,discard
+612 611 254:15 / /host/root/boot/efi ro,relatime master:28 - vfat /dev/vda15 rw
+613 611 0:23 / /host/root/run ro,nosuid,nodev master:5 - tmpfs tmpfs rw
+614 611 254:16 / /host/root/mnt/My\040Data ro,relatime master:41 - ext4 /dev/vdb rw
+615 611 0:45 / /host/root/var/lib/docker/overlay2/aaaa/merged ro,relatime master:40 - overlay overlay rw
+620 600 254:1 /var/lib/docker/volumes/hostwatch-agent-data/_data /var/lib/hostwatch-agent rw,relatime master:1 - ext4 /dev/vda1 rw,discard
+621 600 254:1 /var/lib/docker/containers/cccc/resolv.conf /etc/resolv.conf rw,relatime - ext4 /dev/vda1 rw,discard
