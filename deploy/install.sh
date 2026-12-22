@@ -148,12 +148,14 @@ for tool in curl tar sha256sum awk mktemp getent useradd runuser; do
 	command -v "$tool" >/dev/null || die 1 "$tool is missing, install it and run again"
 done
 case $version in '' | [!0-9A-Za-z]* | *[!0-9A-Za-z.+_-]*) die 2 "no usable version, pass --version X.Y.Z" ;; esac
+archive=hostwatch_${version}_linux_$arch.tar.gz
 if [ -f "$CREDS" ]; then
 	enrolled=1
 	if [ -n "$token" ]; then
+		again="register it again with 'sudo runuser -u $SERVICE -- $BIN agent enroll --hub URL --token TOKEN --force'"
 		! systemctl is-active --quiet "$SERVICE" ||
-			die 2 "this host is already enrolled: run without --token to update, or register it again with 'sudo runuser -u $SERVICE -- $BIN agent enroll --hub URL --token TOKEN --force'"
-		note "an earlier run already enrolled this host, the token is not used"
+			die 2 "this host is already enrolled: run without --token to update, or $again"
+		note "an earlier run already enrolled this host, the token is not used. To replace that registration, $again"
 	fi
 else
 	enrolled=
@@ -162,7 +164,6 @@ else
 fi
 
 tmp=$(mktemp -d)
-archive=hostwatch_${version}_linux_$arch.tar.gz
 base=${HW_DOWNLOAD_BASE:-https://github.com/18Cygnus/hostwatch/releases/download/v$version}
 base=${base%/}
 for file in "$archive" checksums.txt; do
