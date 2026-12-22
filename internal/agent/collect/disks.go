@@ -81,7 +81,7 @@ func (c *Collector) hostName(path string) (string, bool) {
 
 func preferred(a, b mount) int {
 	subdirectory := func(m mount) int {
-		if m.root == "/" {
+		if m.name == "/" || m.root == "/" {
 			return 0
 		}
 		return 1

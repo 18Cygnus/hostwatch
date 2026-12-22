@@ -392,6 +392,26 @@ func TestFR_AGENT_04_MountSelection(t *testing.T) {
 	}
 }
 
+func TestFR_AGENT_04_RootStaysWhenItsFilesystemIsMountedElsewhere(t *testing.T) {
+	for name, info := range map[string]string{
+		"btrfs with the top level mounted": mountLine("0:40", "/@", "/", "btrfs") +
+			mountLine("0:40", "/@home", "/home", "btrfs") +
+			mountLine("0:40", "/", "/mnt/btr_pool", "btrfs"),
+		"ostree": mountLine("8:1", "/ostree/deploy/os/deploy/abc.0", "/", "ext4") +
+			mountLine("8:1", "/", "/sysroot", "ext4"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, Options{}, map[string]string{"self/mountinfo": info})
+			for _, p := range []string{"/", "/home", "/mnt/btr_pool", "/sysroot"} {
+				r.disks[p] = half()
+			}
+			if got := mounts(r.sample(t).Disks); !slices.Equal(got, []string{"/"}) {
+				t.Fatalf("mounts = %q", got)
+			}
+		})
+	}
+}
+
 func TestFR_AGENT_04_DiskSizesFollowDf(t *testing.T) {
 	r := newRig(t, Options{}, map[string]string{"self/mountinfo": mountLine("8:1", "/", "/", "ext4") + mountLine("0:50", "/", "/nfs", "nfs4") + mountLine("8:9", "/", "/broken", "ext4")})
 	r.disks["/"] = vfs{4096, 4096, 1000, 300, 250}
