@@ -445,3 +445,114 @@ func TestFR_AUTH_07_S1_09_NoTokenAfterTheSessionUserOrRoleWentAway(t *testing.T)
 		})
 	}
 }
+
+func TestFR_AUTH_03_2_ListShowsOnlyLiveSessions(t *testing.T) {
+	h := newHarness(t)
+	h.addUser(t, "ada@example.test", "admin", password)
+	current := h.principal(t, "ada@example.test")
+	expired, idle := h.login(t, "ada@example.test"), h.login(t, "ada@example.test")
+	h.exec(t, "UPDATE sessions SET expires_at = 1 WHERE id = ?", expired.Session.ID)
+	h.exec(t, "UPDATE sessions SET last_seen_at = 1 WHERE id = ?", idle.Session.ID)
+	list, err := h.Sessions(t.Context(), current)
+	if err != nil || len(list) != 1 || list[0].ID != current.Session.ID {
+		t.Fatal(list, err)
+	}
+}
+
+func TestFR_AUTH_02_1_LongUserAgentsAreCutTo256Characters(t *testing.T) {
+	h := newHarness(t)
+	h.addUser(t, "ada@example.test", "admin", password)
+	long := client
+	long.UserAgent = strings.Repeat("é", 300)
+	got, _, err := h.Login(t.Context(), "ada@example.test", password, nil, long)
+	if err != nil || got.Session.UserAgent != strings.Repeat("é", 256) {
+		t.Fatal(err)
+	}
+}
+
+func TestFR_AUTH_07_5_LastUseMovesAtMostOncePerMinute(t *testing.T) {
+	h := newHarness(t)
+	h.addUser(t, "ada@example.test", "admin", password)
+	_, secret, err := h.CreateToken(t.Context(), h.principal(t, "ada@example.test"), "ci", "read", 0, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	use := func(after time.Duration) string {
+		h.advance(after)
+		if _, err := h.Token(t.Context(), secret); err != nil {
+			t.Fatal(err)
+		}
+		return h.strings(t, "SELECT last_used_at FROM api_tokens")[0]
+	}
+	first := use(0)
+	if use(time.Minute-time.Second) != first {
+		t.Fatal("written on every request")
+	}
+	if use(time.Second) == first {
+		t.Fatal("not written after a minute")
+	}
+}
+
+func TestFR_AUTH_10_1_PasswordChangedMidwayIsNotOverwritten(t *testing.T) {
+	h := newHarness(t)
+	u := h.addUser(t, "ada@example.test", "admin", password)
+	p := h.principal(t, "ada@example.test")
+	theirs, err := h.HashPassword(t.Context(), "a third passphrase")
+	if err != nil {
+		t.Fatal(err)
+	}
+	afterVerify(t, func() { h.exec(t, "UPDATE users SET password_hash = ? WHERE id = ?", theirs, u.ID) })
+	if _, _, err := h.ChangePassword(t.Context(), p, password, otherPw, client); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatal(err)
+	}
+	if h.strings(t, "SELECT password_hash FROM users")[0] != theirs {
+		t.Fatal("the newer password was overwritten")
+	}
+}
+
+func TestFR_AUTH_03_S1_09_UserDisabledDuringAPasswordChangeChangesNothing(t *testing.T) {
+	h := newHarness(t)
+	u := h.addUser(t, "ada@example.test", "viewer", password)
+	p := h.principal(t, "ada@example.test")
+	afterVerify(t, func() { h.exec(t, "UPDATE users SET disabled_at = 1") })
+	if _, _, err := h.ChangePassword(t.Context(), p, password, otherPw, client); !errors.Is(err, ErrUnauthenticated) {
+		t.Fatal(err)
+	}
+	if h.strings(t, "SELECT password_hash FROM users")[0] != u.PasswordHash {
+		t.Fatal("password changed")
+	}
+}
+
+func TestFR_AUTH_03_S1_09_UserDisabledDuringLoginGetsNoSession(t *testing.T) {
+	h := newHarness(t)
+	h.addUser(t, "ada@example.test", "viewer", password)
+	afterVerify(t, func() { h.exec(t, "UPDATE users SET disabled_at = 1") })
+	if _, _, err := h.Login(t.Context(), "ada@example.test", password, nil, client); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatal(err)
+	}
+	if rows := h.strings(t, "SELECT id FROM sessions"); len(rows) != 0 {
+		t.Fatal(rows)
+	}
+}
+
+func TestFR_AUTH_05_3_BusyPasswordChangesDoNotCountAsFailures(t *testing.T) {
+	h := newHarness(t)
+	h.addUser(t, "ada@example.test", "admin", password)
+	p := h.principal(t, "ada@example.test")
+	for range hashSlots {
+		h.slots <- struct{}{}
+	}
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	for range 10 {
+		if _, _, err := h.ChangePassword(gone, p, password, otherPw, client); !errors.Is(err, ErrBusy) {
+			t.Fatal(err)
+		}
+	}
+	for range hashSlots {
+		<-h.slots
+	}
+	if _, q, err := h.ChangePassword(t.Context(), p, otherPw, otherPw, client); !errors.Is(err, ErrInvalidCredentials) || q.Remaining != 4 {
+		t.Fatal(err, q.Remaining)
+	}
+}

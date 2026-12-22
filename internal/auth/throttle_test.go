@@ -128,3 +128,26 @@ func TestFR_AUTH_04_S1_06_UntrackedAddressesShareOneAuditPerMinute(t *testing.T)
 		t.Fatalf("%d audit rows for untracked addresses in one instant", due)
 	}
 }
+
+func TestFR_AUTH_04_2_AnAbandonedFifthAttemptStartsNoDelay(t *testing.T) {
+	th, now := newThrottle(maxSources), testkit.Epoch
+	for range 4 {
+		th.attempt(now, "a", "ada@example.test")
+	}
+	_, finish := th.attempt(now, "a", "ada@example.test")
+	finish(false)
+	if q, _ := th.attempt(now, "a", "ada@example.test"); q.Wait > 0 {
+		t.Fatal("locked for an attempt that never ran: ", q.Wait)
+	}
+}
+
+func TestFR_AUTH_04_S1_06_AFullTableGivesUpOnlyATenthOfTheOpenEntries(t *testing.T) {
+	th, now := newThrottle(100), testkit.Epoch
+	for i := range 100 {
+		th.attempt(now, strconv.Itoa(i), "ada@example.test")
+	}
+	th.attempt(now.Add(time.Second), "new", "ada@example.test")
+	if len(th.sources) != 91 {
+		t.Fatalf("%d sources", len(th.sources))
+	}
+}
