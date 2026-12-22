@@ -50,22 +50,23 @@ func options(t *testing.T) (Options, *syncBuffer) {
 }
 
 type running struct {
-	url  string
-	stop context.CancelFunc
-	done chan error
+	url      string
+	listener net.Listener
+	stop     context.CancelFunc
+	done     chan error
 }
 
 func boot(t *testing.T, o Options, build builder) running {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
-	addr := make(chan net.Addr, 1)
-	o.Listening = func(a net.Addr) { addr <- a }
+	listening := make(chan net.Listener, 1)
+	o.Listening = func(l net.Listener) { listening <- l }
 	r := running{stop: cancel, done: make(chan error, 1)}
 	go func() { r.done <- run(ctx, o, build) }()
 	t.Cleanup(cancel)
 	select {
-	case a := <-addr:
-		r.url = "http://" + a.String()
+	case r.listener = <-listening:
+		r.url = "http://" + r.listener.Addr().String()
 	case err := <-r.done:
 		t.Fatalf("hub did not start: %v", err)
 	}
@@ -427,5 +428,35 @@ func TestFR_HUB_01_H1_05_WiredHubHonoursTrustedProxies(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "client_ip=203.0.113.9 ") {
 		t.Fatalf("log:\n%s", logs)
+	}
+}
+
+func TestFR_HUB_12_H1_11_ADeadListenerStopsStreamsAndProducers(t *testing.T) {
+	o, _ := options(t)
+	produced := make(chan struct{})
+	h := boot(t, o, func(ctx context.Context, _ *sqlitex.DB, _ Options) (http.Handler, error) {
+		context.AfterFunc(ctx, func() { close(produced) })
+		return httpx.Stream(ctx, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+			io.WriteString(w, "bye")
+		})), nil
+	})
+	stream := awaitNot(t, h.url, http.StatusServiceUnavailable)
+	defer stream.Body.Close()
+	begin := time.Now()
+	if err := h.listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.wait(t); err == nil || !strings.Contains(err.Error(), "use of closed network connection") || time.Since(begin) > 5*time.Second {
+		t.Fatalf("stopped after %v: %v", time.Since(begin), err)
+	}
+	if body, err := io.ReadAll(stream.Body); err != nil || string(body) != "bye" {
+		t.Fatalf("stream was not ended: %q %v", body, err)
+	}
+	select {
+	case <-produced:
+	case <-time.After(time.Second):
+		t.Fatal("producers were not told to stop")
 	}
 }
