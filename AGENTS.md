@@ -20,7 +20,7 @@ The local spec is the source of the three contracts: `make spec-sync` copies the
 ## Before every commit
 
 - `make check` must pass. Do not commit on red.
-- `make check` runs gofmt, `go mod tidy -diff`, vet, staticcheck, `govulncheck` (needs network, so it runs outside the offline namespace and fails on reachable vulnerabilities), `go test -race` without network (`unshare -rn`, override with `OFFLINE=` where it is unavailable), the architecture tests in `internal/archtest`, `spec-check` and the linux amd64 and arm64 builds. A test in `scripts/gen-routes` fails when `internal/api/routes_gen.go` is stale; `go generate ./internal/api` rewrites it. `scripts/ui-lint`, another build plan 2.8 gate, joins it with the first UI package. `scripts/fr-coverage` reads the local spec and is not part of `make check`.
+- `make check` runs gofmt, `go mod tidy -diff`, vet, staticcheck, `govulncheck` (needs network, so it runs outside the offline namespace and fails on reachable vulnerabilities), `go test -race` without network (`unshare -rn`, override with `OFFLINE=` where it is unavailable), the architecture tests in `internal/archtest`, `scripts/ui-diff`, `spec-check` and the linux amd64 and arm64 builds. A test in `scripts/gen-routes` fails when `internal/api/routes_gen.go` is stale; `go generate ./internal/api` rewrites it. `scripts/ui-lint`, another build plan 2.8 gate, joins it with the first UI package. `scripts/fr-coverage` reads the local spec and is not part of `make check`.
 - A performance claim (faster, fewer allocations) comes with `benchstat` output: save two `go test -bench` runs to files and compare them with `make benchcmp OLD=old.txt NEW=new.txt`.
 - Before opening or updating a PR, run the pstack `no-comments` skill (Comment Sicko) on the diff and fix what it accepts.
 - Pull requests stay small. The soft limit is about 800 lines of production code. Split anything larger.
@@ -43,6 +43,7 @@ The local spec is the source of the three contracts: `make spec-sync` copies the
 - The directory layout is build plan section 3.1: `cmd/hw/`, `internal/<package>/`, `web/`, `deploy/`, `spec/`, `scripts/`, `docs/`. Do not create packages outside that tree without an ADR.
 - Import layers (L0 to L5, plus the separate agent side) follow section 3.2. Imports only go down. Domain packages do not import each other.
 - `cmd/hw/main.go` stays thin and calls into `internal/`.
+- `web/app.html` is the final prototype and `web/static` was generated from it by `scripts/ui-import`. UI changes are made in `web/static` and recorded in `web/CHANGES.md`, and `scripts/ui-diff` fails otherwise. `ui-import` overwrites `web/static/js`, so do not run it over later changes. Playwright tests live in `web/tools/e2e` (`make ui-e2e`).
 - Migrations live only in `internal/store/migrations/`, never in a root `migrations/` folder.
 
 ## Dependencies

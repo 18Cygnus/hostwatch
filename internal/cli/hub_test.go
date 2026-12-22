@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+	"github.com/18cygnus/hostwatch/web"
 )
 
 const childArgs = "HW_TEST_CHILD_ARGS"
@@ -34,7 +35,7 @@ func hubArgs(config, data string, extra ...string) []string {
 	return append([]string{"hub", "--config-dir", config, "--data-dir", data, "--listen", "127.0.0.1:0"}, extra...)
 }
 
-func TestFR_HUB_12_H1_01_HubServesAndExitsZeroOnSIGTERM(t *testing.T) {
+func TestFR_HUB_12_H1_01_FR_HUB_11_HubServesTheUIAndExitsZeroOnSIGTERM(t *testing.T) {
 	cmd := exec.Command(os.Args[0])
 	cmd.Env = append(os.Environ(), childArgs+"="+strings.Join(hubArgs(t.TempDir(), t.TempDir(), "--log-format", "json"), "\n"))
 	stderr, err := cmd.StderrPipe()
@@ -64,6 +65,21 @@ func TestFR_HUB_12_H1_01_HubServesAndExitsZeroOnSIGTERM(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != 200 || string(body) != `{"status":"ok"}` {
 		t.Fatalf("healthz %d %s", res.StatusCode, body)
+	}
+	index, err := fs.ReadFile(web.FS, "index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string][]byte{"/": index, "/js/app.js": web.AppJS()} {
+		res, err := http.Get("http://" + address + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if res.StatusCode != 200 || !bytes.Equal(body, want) || !strings.Contains(res.Header.Get("Content-Security-Policy"), "script-src 'self'") {
+			t.Errorf("%s: %d, %d bytes, want %d", path, res.StatusCode, len(body), len(want))
+		}
 	}
 	begin := time.Now()
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {

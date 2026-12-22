@@ -1,0 +1,31 @@
+name: ui-e2e
+
+on:
+  pull_request:
+    paths:
+      - web/**
+      - cmd/**
+      - internal/cli/**
+      - internal/hub/**
+      - internal/httpx/**
+      - scripts/ui-*
+      - scripts/gen-schemes
+      - .github/workflows/ui-e2e.yml
+
+permissions:
+  contents: read
+
+jobs:
+  ui-e2e:
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: npm ci && npx playwright test -c e2e --project=chromium
+        working-directory: web/tools

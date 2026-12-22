@@ -1,0 +1,12 @@
+#!/usr/bin/env node
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const web = path.join(__dirname, '..', 'web', 'static');
+const window = {};
+vm.runInNewContext(fs.readFileSync(path.join(web, 'js/theme-boot.js'), 'utf8').split('(function')[0], { window });
+
+const rule = (key, scheme, mode) => `:root[data-scheme=${key}][data-theme=${mode}]{${scheme[mode].map((value, i) => `--${window.TOKEN_KEYS[i]}:${value}`).join(';')}}\n`;
+const css = Object.entries(window.SCHEMES).flatMap(([key, scheme]) => ['light', 'dark'].map((mode) => rule(key, scheme, mode)));
+fs.writeFileSync(path.join(web, 'css/schemes.css'), css.join(''));

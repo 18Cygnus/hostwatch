@@ -15,6 +15,7 @@ import (
 
 	"github.com/18cygnus/hostwatch/internal/config"
 	"github.com/18cygnus/hostwatch/internal/hub"
+	"github.com/18cygnus/hostwatch/web"
 )
 
 const (
@@ -39,7 +40,7 @@ func runHub(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	context.AfterFunc(ctx, stop)
-	if err := hub.Run(ctx, hub.Options{Config: cfg, Log: log}); err != nil {
+	if err := hub.Run(ctx, hub.Options{Config: cfg, Log: log, UI: web.FS, AppJS: web.AppJS}); err != nil {
 		fmt.Fprintln(stderr, "hw hub:", err)
 		return exitCode(err)
 	}

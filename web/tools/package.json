@@ -1,0 +1,8 @@
+{
+  "name": "hostwatch-ui-tools",
+  "private": true,
+  "license": "MIT",
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}
