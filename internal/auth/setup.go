@@ -147,6 +147,7 @@ func (s *Service) countWrongCode(ctx context.Context, c Client) error {
 	}
 	if cancelled {
 		s.setupCode = setupCode{}
+		s.log.Warn("ten wrong codes cancelled the setup code; restart the hub for a new one")
 	}
 	return ErrInvalidSetupCode
 }

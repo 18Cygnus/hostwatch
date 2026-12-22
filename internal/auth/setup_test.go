@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -148,5 +149,25 @@ func TestAC_SEC_07_S2_04_AFailureAtAnyWriteLeavesSetupUnstarted(t *testing.T) {
 		if _, err := h.Bootstrap(t.Context(), adminSetup(code), client); err != nil {
 			t.Fatal(write, "the code was spent: ", err)
 		}
+	}
+}
+
+func TestFR_SETUP_02_3_R3_ACancelledCodeLeavesOneWarningInTheLog(t *testing.T) {
+	h := newHarness(t)
+	code := h.restart(t)
+	lines := func() int {
+		return strings.Count(h.logs.String(), `level=WARN msg="ten wrong codes cancelled the setup code; restart the hub for a new one"`)
+	}
+	for i := range 9 {
+		h.check("nope", fmt.Sprintf("203.0.113.%d", i))
+	}
+	if lines() != 0 {
+		t.Fatal(h.logs.String())
+	}
+	for i := range 30 {
+		h.check("nope", fmt.Sprintf("198.51.100.%d", i))
+	}
+	if lines() != 1 || strings.Contains(h.logs.String(), code) {
+		t.Fatal(h.logs.String())
 	}
 }
