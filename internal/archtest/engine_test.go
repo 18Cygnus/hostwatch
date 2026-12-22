@@ -30,7 +30,7 @@ var layers = map[string]int{
 	"hub": 5, "cli": 5, "devtools": 5,
 	"cmd":     5,
 	"agent":   agentSide,
-	"testkit": testSide, "archtest": testSide,
+	"testkit": testSide, "archtest": testSide, "scripts": testSide,
 }
 
 var sideways = map[string]string{"backup": "backup/s3", "api": "httpx", "agentapi": "httpx"}
@@ -171,7 +171,7 @@ func run(dir string, update bool) ([]string, error) {
 		if inner, ok := strings.CutPrefix(rel, "internal/"); ok {
 			return inner, true
 		}
-		if within(rel, "cmd", "web", "deploy") {
+		if within(rel, "cmd", "web", "deploy", "scripts") {
 			return rel, true
 		}
 		return "?/" + rel, true

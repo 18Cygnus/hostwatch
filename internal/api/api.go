@@ -1,0 +1,232 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"maps"
+	"mime"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/httpx"
+)
+
+//go:generate go run ../../scripts/gen-routes ../../spec/openapi.yaml routes_gen.go
+
+const (
+	maxBody     = 256 << 10
+	limiterSize = 10000
+)
+
+type Route struct {
+	Method, Path, OperationID, MinRole string
+	SessionOnly                        bool
+	Scope, RateLimit                   string
+}
+
+type Config struct {
+	Clock     clock.Clock
+	Authorize func(*http.Request, Route) (principal string, refused *httpx.Problem)
+	Fallback  http.Handler
+	Closing   context.Context
+}
+
+var classes = map[string]struct {
+	interval time.Duration
+	burst    int
+}{
+	"health":       {500 * time.Millisecond, 120},
+	"default":      {time.Second, 60},
+	"default_user": {100 * time.Millisecond, 100},
+	"auth":         {},
+	"setup":        {6 * time.Second, 10},
+	"sensitive":    {6 * time.Minute, 10},
+	"test":         {6 * time.Second, 10},
+	"expensive":    {10 * time.Second, 6},
+	"download":     {12 * time.Minute, 5},
+	"stream":       {10 * time.Second, 6},
+	"agent_enroll": {6 * time.Second, 10},
+	"agent_push":   {2 * time.Second, 5},
+}
+
+func publicOnly(_ *http.Request, rt Route) (string, *httpx.Problem) {
+	if rt.MinRole == "public" {
+		return "", nil
+	}
+	return "", &httpx.Problem{Status: http.StatusUnauthorized, Code: "unauthenticated"}
+}
+
+func Mux(c Config, handlers ...map[string]http.Handler) http.Handler {
+	return mux(c, routes, pending, handlers...)
+}
+
+func mux(c Config, table []Route, pending []string, handlers ...map[string]http.Handler) http.Handler {
+	if c.Authorize == nil {
+		c.Authorize = publicOnly
+	}
+	if c.Closing == nil {
+		c.Closing = context.Background()
+	}
+	limiters := map[string]*httpx.Limiter{}
+	for name, class := range classes {
+		if class.burst > 0 {
+			limiters[name] = httpx.NewLimiter(c.Clock, class.interval, class.burst, limiterSize)
+		}
+	}
+	take := func(w http.ResponseWriter, r *http.Request, class, principal string) bool {
+		if principal == "" {
+			principal = httpx.ClientIP(r.Context()).String()
+		} else if class == "default" {
+			class = "default_user"
+		}
+		limiter := limiters[class]
+		if limiter == nil {
+			return true
+		}
+		quota := limiter.Take(principal)
+		quota.SetHeaders(w.Header())
+		if !quota.OK {
+			httpx.WriteProblem(w, r, httpx.Problem{Status: http.StatusTooManyRequests, Code: "rate_limited"})
+		}
+		return quota.OK
+	}
+
+	m := http.NewServeMux()
+	byPattern := map[string]Route{}
+	guard := func(next http.Handler) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			rt := byPattern[r.Pattern]
+			checkBody := !strings.HasPrefix(rt.Path, "/agent/") && r.ContentLength != 0
+			if checkBody {
+				if r.ContentLength > maxBody {
+					httpx.WriteProblem(w, r, httpx.Problem{Status: http.StatusRequestEntityTooLarge, Code: "payload_too_large"})
+					return
+				}
+				if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != "application/json" {
+					httpx.WriteProblem(w, r, httpx.Problem{Status: http.StatusUnsupportedMediaType, Code: "unsupported_media_type"})
+					return
+				}
+			}
+			principal, refused := c.Authorize(r, rt)
+			if !take(w, r, rt.RateLimit, principal) {
+				return
+			}
+			if refused != nil {
+				httpx.WriteProblem(w, r, *refused)
+				return
+			}
+			if checkBody && !buffer(w, r) {
+				return
+			}
+			if rt.RateLimit == "download" {
+				httpx.NoWriteDeadline(w)
+			}
+			next.ServeHTTP(w, r)
+		}
+	}
+
+	all := map[string]http.Handler{}
+	for _, set := range handlers {
+		for id, h := range set {
+			if _, ok := all[id]; ok {
+				panic("api: " + id + " has two handlers")
+			}
+			all[id] = h
+		}
+	}
+	known := map[string]bool{}
+	for _, rt := range table {
+		known[rt.OperationID] = true
+		h, waiting := all[rt.OperationID], slices.Contains(pending, rt.OperationID)
+		switch {
+		case waiting && h != nil:
+			panic("api: " + rt.OperationID + " has a handler but is still pending")
+		case waiting:
+			continue
+		case h == nil:
+			panic("api: " + rt.OperationID + " has no handler")
+		}
+		if _, ok := classes[rt.RateLimit]; !ok {
+			panic(fmt.Sprintf("api: %s has unknown rate class %s", rt.OperationID, rt.RateLimit))
+		}
+		if rt.RateLimit == "stream" {
+			h = httpx.Stream(c.Closing, h)
+		}
+		pattern := rt.Method + " " + rt.Path
+		byPattern[pattern] = rt
+		m.Handle(pattern, guard(h))
+	}
+	for _, id := range slices.Concat(pending, slices.Collect(maps.Keys(all))) {
+		if !known[id] {
+			panic("api: " + id + " is not in the route table")
+		}
+	}
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		unmatched, pattern := m.Handler(r)
+		if pattern != "" {
+			m.ServeHTTP(w, r)
+			return
+		}
+		probe := &statusProbe{header: http.Header{}}
+		unmatched.ServeHTTP(probe, r)
+		problem := httpx.Problem{Status: http.StatusNotFound, Code: "not_found"}
+		if probe.status == http.StatusMethodNotAllowed {
+			problem = httpx.Problem{Status: http.StatusMethodNotAllowed, Code: "method_not_allowed"}
+			w.Header().Set("Allow", probe.header.Get("Allow"))
+		} else if !strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/agent/") {
+			c.Fallback.ServeHTTP(w, r)
+			return
+		}
+		if take(w, r, "default", "") {
+			httpx.WriteProblem(w, r, problem)
+		}
+	})
+}
+
+func buffer(w http.ResponseWriter, r *http.Request) bool {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	var tooLarge *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooLarge):
+		httpx.WriteProblem(w, r, httpx.Problem{Status: http.StatusRequestEntityTooLarge, Code: "payload_too_large"})
+	case err != nil:
+		httpx.WriteProblem(w, r, httpx.Problem{Status: http.StatusBadRequest, Code: "bad_request", Detail: "The request body could not be read."})
+	default:
+		r.Body = io.NopCloser(bytes.NewReader(data))
+	}
+	return err == nil
+}
+
+type statusProbe struct {
+	header http.Header
+	status int
+}
+
+func (p *statusProbe) Header() http.Header         { return p.header }
+func (p *statusProbe) WriteHeader(status int)      { p.status = status }
+func (p *statusProbe) Write(b []byte) (int, error) { return len(b), nil }
+
+func Health(log *slog.Logger, ready func(context.Context) error) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := ready(r.Context()); err != nil {
+			log.Warn("not ready", "error", err)
+			Unavailable(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"status":"ok"}`)
+	})
+}
+
+func Unavailable(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Retry-After", "5")
+	httpx.WriteProblem(w, r, httpx.Problem{Status: http.StatusServiceUnavailable, Code: "unavailable"})
+}

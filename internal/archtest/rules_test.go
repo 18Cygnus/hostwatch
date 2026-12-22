@@ -110,6 +110,7 @@ func TestRule01_Layers(t *testing.T) {
 		"agent imports the store":        {"internal/agent/run/run.go": "package run\n\nimport _ " + imp("internal/store/sqlitex") + "\n"},
 		"agent imports config":           {"internal/agent/run/run.go": "package run\n\nimport _ " + imp("internal/config") + "\n", "internal/config/config.go": "package config\n"},
 		"domain imports the agent":       {"internal/auth/auth.go": "package auth\n\nimport _ " + imp("internal/agent/run") + "\n", "internal/agent/run/run.go": "package run\n"},
+		"production imports a script":    {"internal/hub/hub.go": "package hub\n\nimport _ " + imp("scripts/gen") + "\n", "scripts/gen/gen.go": "package gen\n"},
 		"production imports testkit":     {"internal/hub/hub.go": "package hub\n\nimport _ " + imp("internal/testkit") + "\n", "internal/testkit/testkit.go": "package testkit\n"},
 		"cmd imports beyond cli":         {"cmd/hw/main.go": "package main\n\nimport _ " + imp("internal/version") + "\n\nfunc main() {}\n"},
 		"package at the repository root": {"config/config.go": "package config\n"},
@@ -152,6 +153,7 @@ func TestRule01_AllowedImports(t *testing.T) {
 func TestRule01_TestkitMayImportThirdParty(t *testing.T) {
 	wantClean(t, findings(t, merge(fakeModule("github.com/getkin/kin-openapi", "package x\n"), map[string]string{
 		"internal/testkit/testkit.go": "package testkit\n\nimport _ \"github.com/getkin/kin-openapi\"\n",
+		"scripts/gen-routes/main.go":  "package main\n\nimport _ \"github.com/getkin/kin-openapi\"\n\nfunc main() {}\n",
 	})))
 }
 

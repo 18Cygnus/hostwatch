@@ -1,0 +1,371 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"maps"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/httpx"
+	"github.com/18cygnus/hostwatch/internal/testkit"
+)
+
+var testRoutes = []Route{
+	{"GET", "/healthz", "health", "public", false, "none", "health"},
+	{"GET", "/api/v1/open", "open", "public", false, "none", "default"},
+	{"POST", "/api/v1/open", "openWrite", "public", false, "none", "setup"},
+	{"POST", "/api/v1/login", "login", "public", false, "none", "auth"},
+	{"GET", "/api/v1/hosts/{host_id}", "host", "viewer", false, "read", "default"},
+	{"DELETE", "/api/v1/hosts/{host_id}", "deleteHost", "admin", false, "write", "default"},
+	{"GET", "/api/v1/stream", "stream", "public", false, "none", "stream"},
+	{"POST", "/agent/v1/push", "push", "agent", false, "none", "agent_push"},
+}
+
+var okHandler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok") })
+
+func allHandlers(routes []Route, h http.Handler) map[string]http.Handler {
+	out := map[string]http.Handler{}
+	for _, r := range routes {
+		out[r.OperationID] = h
+	}
+	return out
+}
+
+func app(t *testing.T, c Config, handlers map[string]http.Handler) *httptest.Server {
+	t.Helper()
+	if c.Clock == nil {
+		c.Clock = testkit.NewClock()
+	}
+	if c.Fallback == nil {
+		c.Fallback = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ui") })
+	}
+	h := httpx.Wrap(mux(c, testRoutes, nil, handlers), httpx.Options{Log: slog.New(slog.DiscardHandler), Clock: testkit.NewClock(), PublicURL: func() string { return "" }})
+	s := httptest.NewServer(h)
+	t.Cleanup(s.Close)
+	return s
+}
+
+type reply struct {
+	status int
+	header http.Header
+	body   string
+}
+
+func call(t *testing.T, s *httptest.Server, method, path, contentType string, body io.Reader) reply {
+	t.Helper()
+	req, err := http.NewRequest(method, s.URL+path, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	res, err := s.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return reply{res.StatusCode, res.Header, string(data)}
+}
+
+func (r reply) wantProblem(t *testing.T, status int, code string) {
+	t.Helper()
+	if r.status != status || r.header.Get("Content-Type") != "application/problem+json" ||
+		!strings.Contains(r.body, `"code":"`+code+`"`) || !strings.Contains(r.body, `"request_id":"`+r.header.Get("X-Request-Id")+`"`) {
+		t.Fatalf("got %d %s %s, want %d %s", r.status, r.header.Get("Content-Type"), r.body, status, code)
+	}
+}
+
+func panics(f func()) (msg string) {
+	defer func() {
+		if p := recover(); p != nil {
+			msg = p.(string)
+		}
+	}()
+	f()
+	return ""
+}
+
+func TestFR_AUTH_08_H1_10_MuxPanicsWhenHandlersDifferFromTable(t *testing.T) {
+	routes := testRoutes[:3]
+	full := allHandlers(routes, okHandler)
+	without := func(id string) map[string]http.Handler {
+		m := maps.Clone(full)
+		delete(m, id)
+		return m
+	}
+	for name, c := range map[string]struct {
+		pending  []string
+		handlers []map[string]http.Handler
+		want     string
+	}{
+		"complete":                  {nil, []map[string]http.Handler{full}, ""},
+		"split over packages":       {nil, []map[string]http.Handler{without("open"), {"open": okHandler}}, ""},
+		"one still pending":         {[]string{"open"}, []map[string]http.Handler{without("open")}, ""},
+		"missing":                   {nil, []map[string]http.Handler{without("open")}, "open has no handler"},
+		"extra":                     {nil, []map[string]http.Handler{full, {"nope": okHandler}}, "nope is not in the route table"},
+		"handler for a pending one": {[]string{"open"}, []map[string]http.Handler{full}, "open has a handler but is still pending"},
+		"pending unknown":           {[]string{"nope"}, []map[string]http.Handler{full}, "nope is not in the route table"},
+		"duplicate":                 {nil, []map[string]http.Handler{full, {"open": okHandler}}, "open has two handlers"},
+		"nil handler":               {nil, []map[string]http.Handler{without("open"), {"open": nil}}, "open has no handler"},
+	} {
+		got := panics(func() { mux(Config{Clock: testkit.NewClock()}, routes, c.pending, c.handlers...) })
+		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%s: panic %q, want %q", name, got, c.want)
+		}
+	}
+	bad := []Route{{"GET", "/x", "x", "public", false, "none", "no-such-class"}}
+	if got := panics(func() { mux(Config{}, bad, nil, allHandlers(bad, okHandler)) }); !strings.Contains(got, "no-such-class") {
+		t.Errorf("unknown rate class: %q", got)
+	}
+}
+
+func TestFR_AUTH_08_H1_10_GeneratedTableRegistersWithoutConflict(t *testing.T) {
+	mux(Config{Clock: testkit.NewClock()}, routes, nil, allHandlers(routes, okHandler))
+	Mux(Config{Clock: testkit.NewClock()}, map[string]http.Handler{"getHealth": okHandler})
+	if !slices.IsSorted(pending) {
+		t.Error("keep pending sorted so parallel packages do not collide")
+	}
+}
+
+func TestFR_AUTH_08_RolesAreRefusedUntilAuthorizeExists(t *testing.T) {
+	s := app(t, Config{}, allHandlers(testRoutes, okHandler))
+	for _, c := range [][2]string{{"GET", "/api/v1/hosts/h1"}, {"DELETE", "/api/v1/hosts/h1"}, {"POST", "/agent/v1/push"}} {
+		call(t, s, c[0], c[1], "", nil).wantProblem(t, 401, "unauthenticated")
+	}
+	if got := call(t, s, "GET", "/api/v1/open", "", nil); got.status != 200 || got.body != "ok" {
+		t.Fatalf("public route %+v", got)
+	}
+
+	var seen []string
+	allow := app(t, Config{Authorize: func(r *http.Request, rt Route) (string, *httpx.Problem) {
+		seen = append(seen, rt.OperationID+" "+r.PathValue("host_id"))
+		if rt.MinRole == "admin" {
+			return "usr_viewer", &httpx.Problem{Status: 403, Code: "forbidden"}
+		}
+		return "usr_viewer", nil
+	}}, allHandlers(testRoutes, okHandler))
+	if got := call(t, allow, "GET", "/api/v1/hosts/h1", "", nil); got.status != 200 || got.header.Get("RateLimit-Limit") != "100" {
+		t.Fatalf("authorized %+v", got)
+	}
+	call(t, allow, "DELETE", "/api/v1/hosts/h2", "", nil).wantProblem(t, 403, "forbidden")
+	call(t, allow, "GET", "/api/v1/open", "", nil)
+	if !slices.Equal(seen, []string{"host h1", "deleteHost h2", "open "}) {
+		t.Fatalf("authorize saw %q", seen)
+	}
+}
+
+func TestH1_09_ProblemShapes(t *testing.T) {
+	handlers := allHandlers(testRoutes, okHandler)
+	handlers["open"] = http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("secret detail") })
+	s := app(t, Config{}, handlers)
+
+	call(t, s, "GET", "/api/v1/nope", "", nil).wantProblem(t, 404, "not_found")
+	call(t, s, "GET", "/api/v1/open/", "", nil).wantProblem(t, 404, "not_found")
+	call(t, s, "GET", "/agent/v1/nope", "", nil).wantProblem(t, 404, "not_found")
+	notAllowed := call(t, s, "PUT", "/api/v1/open", "", nil)
+	notAllowed.wantProblem(t, 405, "method_not_allowed")
+	if allow := notAllowed.header.Get("Allow"); allow != "GET, HEAD, POST" {
+		t.Fatalf("Allow %q", allow)
+	}
+	call(t, s, "POST", "/healthz", "", nil).wantProblem(t, 405, "method_not_allowed")
+
+	big := strings.Repeat("a", 256<<10+1)
+	call(t, s, "POST", "/api/v1/open", "application/json", strings.NewReader(big)).wantProblem(t, 413, "payload_too_large")
+	call(t, s, "POST", "/api/v1/open", "application/json", io.MultiReader(strings.NewReader(big))).wantProblem(t, 413, "payload_too_large")
+	for _, contentType := range []string{"", "text/plain", "application/x-www-form-urlencoded", "application/jsonx"} {
+		call(t, s, "POST", "/api/v1/open", contentType, strings.NewReader("{}")).wantProblem(t, 415, "unsupported_media_type")
+	}
+	crashed := call(t, s, "GET", "/api/v1/open", "", nil)
+	crashed.wantProblem(t, 500, "internal")
+	if strings.Contains(crashed.body, "secret") {
+		t.Fatal(crashed.body)
+	}
+	for path, want := range map[string]string{"/": "ui", "/invite": "ui", "/apiary": "ui"} {
+		if got := call(t, s, "GET", path, "", nil); got.body != want {
+			t.Errorf("%s: %+v", path, got)
+		}
+	}
+}
+
+func TestH1_09_BodyReachesTheHandler(t *testing.T) {
+	handlers := allHandlers(testRoutes, okHandler)
+	handlers["openWrite"] = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.Copy(w, r.Body) })
+	s := app(t, Config{}, handlers)
+	exact := strings.Repeat("a", 256<<10)
+	if got := call(t, s, "POST", "/api/v1/open", "application/json; charset=utf-8", strings.NewReader(exact)); got.status != 200 || got.body != exact {
+		t.Fatalf("status %d, %d bytes", got.status, len(got.body))
+	}
+	if got := call(t, s, "POST", "/api/v1/open", "", nil); got.status != 200 {
+		t.Fatalf("POST without a body: %+v", got)
+	}
+}
+
+func TestFR_HUB_01_H1_07_RateLimitPerClass(t *testing.T) {
+	for _, c := range []struct {
+		class, method, path string
+		limit               int
+		retry               int
+	}{
+		{"health", "GET", "/healthz", 120, 1},
+		{"default", "GET", "/api/v1/open", 60, 1},
+		{"setup", "POST", "/api/v1/open", 10, 6},
+		{"stream", "GET", "/api/v1/stream", 6, 10},
+		{"default on unknown paths", "GET", "/api/v1/nope", 60, 1},
+	} {
+		t.Run(c.class, func(t *testing.T) {
+			fake := testkit.NewClock()
+			s := app(t, Config{Clock: fake}, allHandlers(testRoutes, okHandler))
+			for n := c.limit - 1; n >= 0; n-- {
+				got := call(t, s, c.method, c.path, "", nil)
+				if got.status == 429 || got.header.Get("RateLimit-Limit") != strconv.Itoa(c.limit) || got.header.Get("RateLimit-Remaining") != strconv.Itoa(n) || got.header.Get("RateLimit-Reset") == "" {
+					t.Fatalf("request %d: %d %v", c.limit-n, got.status, got.header)
+				}
+			}
+			blocked := call(t, s, c.method, c.path, "", nil)
+			blocked.wantProblem(t, 429, "rate_limited")
+			if blocked.header.Get("Retry-After") != strconv.Itoa(c.retry) || !strings.Contains(blocked.body, `"retry_after_seconds":`+strconv.Itoa(c.retry)) {
+				t.Fatalf("Retry-After %v %s", blocked.header, blocked.body)
+			}
+			fake.Advance(time.Duration(c.retry) * time.Second)
+			if got := call(t, s, c.method, c.path, "", nil); got.status == 429 {
+				t.Fatal("still limited after Retry-After")
+			}
+		})
+	}
+}
+
+func TestFR_HUB_01_H1_07_RateLimitKeys(t *testing.T) {
+	for class, want := range map[string]struct {
+		interval time.Duration
+		burst    int
+	}{
+		"health": {500 * time.Millisecond, 120}, "default": {time.Second, 60}, "default_user": {100 * time.Millisecond, 100},
+		"setup": {6 * time.Second, 10}, "sensitive": {6 * time.Minute, 10}, "test": {6 * time.Second, 10}, "expensive": {10 * time.Second, 6},
+		"download": {12 * time.Minute, 5}, "stream": {10 * time.Second, 6}, "agent_enroll": {6 * time.Second, 10}, "agent_push": {2 * time.Second, 5}, "auth": {},
+	} {
+		if got := classes[class]; got.interval != want.interval || got.burst != want.burst {
+			t.Errorf("%s: %v burst %d", class, got.interval, got.burst)
+		}
+	}
+	principal := ""
+	s := app(t, Config{Authorize: func(*http.Request, Route) (string, *httpx.Problem) { return principal, nil }}, allHandlers(testRoutes, okHandler))
+	for range 6 {
+		call(t, s, "GET", "/api/v1/stream", "", nil)
+	}
+	call(t, s, "GET", "/api/v1/stream", "", nil).wantProblem(t, 429, "rate_limited")
+	principal = "usr_a"
+	if got := call(t, s, "GET", "/api/v1/stream", "", nil); got.status != 200 {
+		t.Fatalf("a principal has its own bucket: %d", got.status)
+	}
+	if got := call(t, s, "POST", "/api/v1/login", "", nil); got.status != 200 || got.header.Get("RateLimit-Limit") != "" {
+		t.Fatalf("auth is limited by the auth package: %+v", got)
+	}
+}
+
+func TestNFR_23_H1_04_SlowBodyIsCutStreamEndsOnShutdown(t *testing.T) {
+	closing, shutdown := context.WithCancel(t.Context())
+	handlers := allHandlers(testRoutes, okHandler)
+	handlers["stream"] = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.(http.Flusher).Flush()
+		select {
+		case <-r.Context().Done():
+			io.WriteString(w, "bye")
+		case <-time.After(20 * time.Second):
+		}
+	})
+	s := httptest.NewUnstartedServer(httpx.Wrap(mux(Config{Clock: clock.Real{}, Closing: closing}, testRoutes, nil, handlers),
+		httpx.Options{Log: slog.New(slog.DiscardHandler), Clock: clock.Real{}, PublicURL: func() string { return "" }}))
+	s.Config.ReadTimeout = time.Second
+	s.Start()
+	t.Cleanup(s.Close)
+
+	conn, err := net.Dial("tcp", s.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(10 * time.Second))
+	begin := time.Now()
+	io.WriteString(conn, "POST /api/v1/open HTTP/1.1\r\nHost: hub\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{")
+	answer, err := io.ReadAll(conn)
+	if d := time.Since(begin); err != nil || d > 5*time.Second || !strings.HasPrefix(string(answer), "HTTP/1.1 400") {
+		t.Fatalf("slow body: %v after %v: %s", err, d, answer)
+	}
+
+	res, err := s.Client().Get(s.URL + "/api/v1/stream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	time.Sleep(2 * time.Second)
+	shutdown()
+	body, err := io.ReadAll(res.Body)
+	if err != nil || string(body) != "bye" {
+		t.Fatalf("stream outlived the read limit and ends on shutdown: %q %v", body, err)
+	}
+}
+
+func TestFR_HUB_02_H1_02_Health(t *testing.T) {
+	var failing error
+	s := app(t, Config{}, map[string]http.Handler{
+		"health": Health(slog.New(slog.DiscardHandler), func(context.Context) error { return failing }),
+		"open":   okHandler, "openWrite": okHandler, "login": okHandler, "host": okHandler, "deleteHost": okHandler, "stream": okHandler, "push": okHandler,
+	})
+	if got := call(t, s, "GET", "/healthz", "", nil); got.status != 200 || got.body != `{"status":"ok"}` || got.header.Get("Content-Type") != "application/json" {
+		t.Fatalf("healthy %+v", got)
+	}
+	failing = errors.New("writer of metrics.db on host secret-box is stuck")
+	got := call(t, s, "GET", "/healthz", "", nil)
+	got.wantProblem(t, 503, "unavailable")
+	for _, leak := range []string{"secret-box", "metrics", "writer", "version"} {
+		if strings.Contains(got.body, leak) {
+			t.Errorf("503 body holds %q: %s", leak, got.body)
+		}
+	}
+	if got.header.Get("Retry-After") == "" {
+		t.Error("503 without Retry-After")
+	}
+}
+
+func TestNFR_23_H1_04_OnlyStreamAndDownloadOutliveTheWriteLimit(t *testing.T) {
+	routes := []Route{
+		{"GET", "/api/v1/plain", "plain", "public", false, "none", "default"},
+		{"GET", "/api/v1/stream", "stream", "public", false, "none", "stream"},
+		{"GET", "/api/v1/download", "download", "public", false, "none", "download"},
+	}
+	late := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(1500 * time.Millisecond)
+		io.WriteString(w, "late")
+	})
+	s := httptest.NewUnstartedServer(mux(Config{Clock: clock.Real{}}, routes, nil, allHandlers(routes, late)))
+	s.Config.WriteTimeout = time.Second
+	s.Start()
+	t.Cleanup(s.Close)
+	for _, r := range routes {
+		body := ""
+		res, err := s.Client().Get(s.URL + r.Path)
+		if err == nil {
+			data, _ := io.ReadAll(res.Body)
+			res.Body.Close()
+			body = string(data)
+		}
+		if exempt := r.OperationID != "plain"; exempt != (body == "late") {
+			t.Errorf("%s: body %q, error %v", r.OperationID, body, err)
+		}
+	}
+}
