@@ -2,6 +2,7 @@ package collect
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -46,7 +47,7 @@ func newRig(t testing.TB, o Options, files map[string]string) *rig {
 	dir := t.TempDir()
 	r := &rig{clock: clock.NewFake(epoch), proc: filepath.Join(dir, "proc"), sys: filepath.Join(dir, "sys"), log: &bytes.Buffer{}, disks: map[string]vfs{}}
 	o.ProcRoot, o.SysRoot, o.Clock = r.proc, r.sys, r.clock
-	o.RootFS = cmpOr(o.RootFS, "/")
+	o.RootFS = cmp.Or(o.RootFS, "/")
 	o.Log = slog.New(slog.NewTextHandler(r.log, nil))
 	r.Collector = New(o)
 	r.statfs = func(path string, st *syscall.Statfs_t) error {
@@ -62,13 +63,6 @@ func newRig(t testing.TB, o Options, files map[string]string) *rig {
 		r.write(t, name, body)
 	}
 	return r
-}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 func (r *rig) write(t testing.TB, name, body string) {
@@ -280,6 +274,9 @@ func TestFR_AGENT_04_NetworkCounterAnomalies(t *testing.T) {
 	step("normal without it", ptr(10.0), ptr(10.0), "eth0", 201, 201)
 	step("interface back with a high counter", nil, nil, "eth0", 301, 301, "eth1", 900000000, 900000000)
 	step("normal with it", ptr(20.0), ptr(20.0), "eth0", 401, 401, "eth1", 900000100, 900000100)
+	step("interface replaced", nil, nil, "eth0", 501, 501, "eth2", 900000200, 900000200)
+	step("normal after replacement", ptr(10.0), ptr(10.0), "eth0", 601, 601, "eth2", 900000200, 900000200)
+	step("original back", nil, nil, "eth0", 601, 601, "eth1", 900000100, 900000100)
 	step("impossible jump", nil, nil, "eth0", 20_000_000_000_000, 20_000_000_000_000, "eth1", 900000100, 900000100)
 }
 

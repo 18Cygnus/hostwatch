@@ -151,9 +151,6 @@ func await(ctx context.Context, result <-chan statResult) (statResult, bool) {
 
 func disk(name string, st *syscall.Statfs_t) (proto.Disk, bool) {
 	unit := int64(st.Frsize)
-	if unit <= 0 {
-		unit = int64(st.Bsize)
-	}
 	if unit <= 0 || st.Blocks == 0 || st.Blocks > uint64(math.MaxInt64/unit) || st.Bfree > st.Blocks {
 		return proto.Disk{}, false
 	}

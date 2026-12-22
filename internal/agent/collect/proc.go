@@ -3,7 +3,6 @@ package collect
 import (
 	"cmp"
 	"errors"
-	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -134,17 +133,17 @@ func (c *Collector) uptime(s *proto.Sample) {
 func (c *Collector) net(s *proto.Sample) {
 	prev := c.prevNet
 	c.prevNet = c.readNet()
-	sameInterfaces := maps.EqualFunc(prev, c.prevNet, func(_, _ netCounters) bool { return true })
-	if s.IntervalSeconds == nil || len(c.prevNet) == 0 || !sameInterfaces {
+	if s.IntervalSeconds == nil || len(c.prevNet) == 0 || len(prev) != len(c.prevNet) {
 		return
 	}
 	rate := func(of func(netCounters) uint64) *float64 {
 		var sum float64
 		for name, now := range c.prevNet {
-			if of(now) < of(prev[name]) {
+			before, ok := prev[name]
+			if !ok || of(now) < of(before) {
 				return nil
 			}
-			sum += float64(of(now) - of(prev[name]))
+			sum += float64(of(now) - of(before))
 		}
 		if bps := sum / float64(*s.IntervalSeconds); bps <= maxNetBps {
 			return &bps
