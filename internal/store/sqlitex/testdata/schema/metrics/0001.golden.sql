@@ -8,6 +8,8 @@ CREATE INDEX idx_outbox_done ON notification_outbox(created_at)      WHERE state
 CREATE INDEX idx_outbox_due  ON notification_outbox(next_attempt_at) WHERE state = 'pending'
 == index idx_outbox_held
 CREATE INDEX idx_outbox_held ON notification_outbox(hold_until)      WHERE state = 'held'
+== index uq_host_samples_identity
+CREATE UNIQUE INDEX uq_host_samples_identity ON host_samples(host_id, agent_ts, coalesce(uptime_seconds, -1))
 == table check_results
 CREATE TABLE check_results (
   check_id        TEXT    NOT NULL,
@@ -126,6 +128,7 @@ CREATE TABLE host_rollups_1m (
 CREATE TABLE host_samples (
   host_id             TEXT    NOT NULL,
   ts                  INTEGER NOT NULL,
+  agent_ts            INTEGER NOT NULL,
   cpu_pct             REAL    CHECK (cpu_pct IS NULL OR cpu_pct BETWEEN 0 AND 100),
   load1               REAL,
   load5               REAL,

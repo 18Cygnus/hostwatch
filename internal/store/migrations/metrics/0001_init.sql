@@ -60,7 +60,11 @@ CREATE TABLE metrics_meta (
 
 -- ---- 1. host samples (raw) -------------------------------------------------
 -- One row per accepted agent sample (default every 15 s). A duplicate (agent
--- retry) hits the primary key and is ignored (ON CONFLICT DO NOTHING).
+-- retry) hits uq_host_samples_identity and is ignored (ON CONFLICT DO NOTHING,
+-- which also covers the primary key; a CHECK violation still fails). The
+-- identity is what the agent sent, never the corrected `ts`: `agent_ts` is `ts`
+-- before the shift, and uptime_seconds tells apart two samples that have the
+-- same agent_ts after the agent clock stepped back.
 -- `ts` is the agent's collection time AFTER the hub's clock-skew correction
 -- (04-agent-protocol.md section 6: a push is shifted when the skew is large or
 -- the previous shift still applies, and rejected when it is huge). This file only stores the corrected value.
@@ -69,6 +73,7 @@ CREATE TABLE metrics_meta (
 CREATE TABLE host_samples (
   host_id             TEXT    NOT NULL,
   ts                  INTEGER NOT NULL,
+  agent_ts            INTEGER NOT NULL,
   cpu_pct             REAL    CHECK (cpu_pct IS NULL OR cpu_pct BETWEEN 0 AND 100),
   load1               REAL,
   load5               REAL,
@@ -95,6 +100,7 @@ CREATE TABLE host_samples (
           THEN 100.0 * mem_available_bytes / mem_total_bytes END) VIRTUAL,
   PRIMARY KEY (host_id, ts)
 ) STRICT, WITHOUT ROWID;
+CREATE UNIQUE INDEX uq_host_samples_identity ON host_samples(host_id, agent_ts, coalesce(uptime_seconds, -1));
 
 -- Per-mount disk points, ONE row per mount per minute (the writer keeps the first
 -- sample of each minute: INSERT OR IGNORE with ts = minute start). Feeds the
