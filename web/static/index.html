@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-scheme="hostwatch">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" id="meta-tc" content="#0e1014">
+<meta name="color-scheme" content="light dark">
+<title>hostwatch</title>
+<script src="js/theme-boot.js"></script>
+<link rel="icon" id="favicon" href="data:,">   <!-- empty until syncFavicon draws the mark: never the retired cap -->
+<link rel="preload" href="fonts/Geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/JetBrainsMono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/schemes.css">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side" id="side"></aside>
+  <section class="main"><div class="top" id="top"></div><main class="view" id="view" tabindex="-1"></main><div class="state-bar" id="dstate" hidden></div><span class="sr" id="dstate-say" role="status"></span></section>
+  <footer class="statusbar" aria-label="Status">
+    <div class="sb-l">
+      <button class="sb-btn btn" data-act="cmdk" title="Command palette (Ctrl+K)"><span class="mono">⌘K</span><span>Commands</span></button>
+      <button class="sb-btn btn" id="sb-state-btn" data-act="cyclestate" title="Cycle data state (Live / Loading / Stale / Offline)">State: <b id="sb-state-lbl">Live</b></button>
+    </div>
+    <div class="sb-r">
+      <button class="sb-btn btn" id="sb-pause-btn" data-act="livepause" title="Pause or resume live metric simulation">Pause live</button>
+      <span class="sb-live" id="sb-live" tabindex="0" data-tip="Live" data-tip-sub="Last update 14:09:32 WIB" data-tip-always data-tip-pos="top"><i aria-hidden="true"></i><span class="mono" id="sb-time">14:09:32</span></span>
+    </div>
+  </footer>
+  <nav class="mnav" id="mnav" aria-label="Mobile navigation"></nav>
+</div>
+<aside class="tune" id="tune" data-corner="br" role="dialog" aria-label="Customize" tabindex="-1" inert></aside>
+<div class="cmdk-scrim" id="cmdk-scrim" hidden role="dialog" aria-modal="true" aria-label="Command palette"></div>
+<div class="modal-scrim" id="modal-scrim" hidden role="dialog" aria-modal="true"></div>
+<div class="msheet-scrim" id="msheet-scrim" hidden role="dialog" aria-modal="true" aria-label="More options"></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script src="js/app.js"></script>
+</body>
+</html>
