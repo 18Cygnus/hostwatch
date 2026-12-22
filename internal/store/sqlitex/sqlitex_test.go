@@ -170,6 +170,15 @@ func TestFR_HUB_08_F2_01_MigratedSchemaMatchesContractAndGolden(t *testing.T) {
 	}
 }
 
+func TestFR_HUB_08_EmbeddedSQLiteIsNewEnough(t *testing.T) {
+	db := openDB(t, Options{})
+	v := scalar[string](t, db.Metrics.Reader, "SELECT sqlite_version()")
+	var major, minor int
+	if _, err := fmt.Sscanf(v, "%d.%d", &major, &minor); err != nil || major != 3 || minor < 38 {
+		t.Fatalf("sqlite %q, the schema needs 3.38 or newer: %v", v, err)
+	}
+}
+
 func TestFR_HUB_08_MigratingTwiceIsANoOp(t *testing.T) {
 	dir := t.TempDir()
 	first := openDB(t, Options{Dir: dir})

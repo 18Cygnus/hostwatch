@@ -172,14 +172,6 @@ func TestFR_HUB_08_ForeignDatabaseIsRefused(t *testing.T) {
 	}
 }
 
-func TestFR_HUB_08_EngineVersionCheck(t *testing.T) {
-	for v, ok := range map[string]bool{"3.54.1": true, "3.38.0": true, "4.0.0": true, "3.37.2": false, "2.99.0": false, "junk": false} {
-		if err := checkEngine(v); (err == nil) != ok {
-			t.Errorf("%s: %v", v, err)
-		}
-	}
-}
-
 func TestFR_HUB_08_ForeignKeysOffRebuild(t *testing.T) {
 	const parents = "CREATE TABLE parent (id INTEGER PRIMARY KEY, kind TEXT CHECK (kind = 'a')) STRICT;\n" +
 		"CREATE TABLE child (p INTEGER NOT NULL REFERENCES parent(id) ON DELETE CASCADE) STRICT;\n" +

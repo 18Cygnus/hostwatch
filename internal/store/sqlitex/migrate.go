@@ -63,24 +63,9 @@ func loadSchema(fsys fs.FS, dir string, applicationID int64) (schema, error) {
 	return s, nil
 }
 
-func checkEngine(v string) error {
-	var major, minor int
-	if _, err := fmt.Sscanf(v, "%d.%d", &major, &minor); err != nil {
-		return fmt.Errorf("sqlite version %q: %w", v, err)
-	}
-	if major < 3 || major == 3 && minor < 38 {
-		return fmt.Errorf("sqlite %s is too old, hostwatch needs 3.38 or newer", v)
-	}
-	return nil
-}
-
 func migrate(ctx context.Context, db *sql.DB, all []migration, preUpgrade func() error) error {
-	var engine string
 	var tracked bool
-	if err := db.QueryRowContext(ctx, "SELECT sqlite_version(), EXISTS(SELECT 1 FROM sqlite_schema WHERE name = 'schema_migrations')").Scan(&engine, &tracked); err != nil {
-		return err
-	}
-	if err := checkEngine(engine); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name = 'schema_migrations')").Scan(&tracked); err != nil {
 		return err
 	}
 	applied := 0
