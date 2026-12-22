@@ -34,7 +34,7 @@
 -- ============================================================================
 
 -- ---- connection prelude (run on EVERY new connection) ----------------------
--- application_id = 'HWDB' (0x48574442). `hostwatch restore` refuses a file
+-- application_id = 'HWDB' (0x48574442). `hw restore` refuses a file
 -- with another application_id. journal_mode=WAL persists in the file; the other
 -- PRAGMAs are per connection.
 PRAGMA application_id = 1213678658;
@@ -513,7 +513,7 @@ CREATE TABLE hub_settings (
   public_url                    TEXT CHECK (public_url IS NULL OR public_url GLOB 'http://*' OR public_url GLOB 'https://*'),
   timezone                      TEXT NOT NULL DEFAULT 'UTC',  -- IANA name; schedules, quiet hours, maintenance, digest
   on_call_label                 TEXT CHECK (on_call_label IS NULL OR length(on_call_label) <= 100), -- free text for the incident action bar
-  -- first-run setup (one-time code printed to the log or by `hostwatch bootstrap-token`)
+  -- first-run setup (one-time code printed to the log or by `hw bootstrap-token`)
   setup_completed_at            INTEGER,                      -- non-NULL closes /api/v1/setup/* permanently
   setup_code_hash               TEXT CHECK (setup_code_hash IS NULL OR length(setup_code_hash) = 64),
   setup_code_expires_at         INTEGER,
@@ -523,7 +523,7 @@ CREATE TABLE hub_settings (
   enrollment_token_ttl_seconds  INTEGER NOT NULL DEFAULT 3600 CHECK (enrollment_token_ttl_seconds IN (900, 3600, 86400)), -- FR-HOST-03
   startup_grace_intervals       INTEGER NOT NULL DEFAULT 4 CHECK (startup_grace_intervals BETWEEN 0 AND 20),
   restore_grace_seconds         INTEGER NOT NULL DEFAULT 600 CHECK (restore_grace_seconds BETWEEN 0 AND 86400),
-  restored_at                   INTEGER,                      -- set by `hostwatch restore`; grace runs until restored_at + restore_grace_seconds
+  restored_at                   INTEGER,                      -- set by `hw restore`; grace runs until restored_at + restore_grace_seconds
   restored_backup_at            INTEGER,                      -- created_at of the backup that was restored
   max_hosts                     INTEGER NOT NULL DEFAULT 200 CHECK (max_hosts BETWEEN 1 AND 10000),
   allow_private_targets         INTEGER NOT NULL DEFAULT 0 CHECK (allow_private_targets IN (0, 1)), -- SSRF: allow RFC 1918/ULA targets

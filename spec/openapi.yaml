@@ -5786,7 +5786,7 @@ components:
       properties:
         setup_code:
           type: string
-          description: One-time code printed in the hub log (valid 60 minutes, regenerated at every start) or printed by "hostwatch bootstrap-token".
+          description: One-time code printed in the hub log (valid 60 minutes, regenerated at every start) or printed by "hw bootstrap-token".
       required:
       - setup_code
       additionalProperties: false
@@ -5806,7 +5806,7 @@ components:
           - cli
           description: shown = the request arrived over HTTPS (direct TLS or X-Forwarded-Proto https from a trusted proxy) or from a loopback peer that
             is not proxied, and recovery_key carries the key. cli = any other plain HTTP request; the key is never sent and the wizard tells the admin
-            to run `hostwatch master-key show` on the hub machine (ADR-0032).
+            to run `hw master-key show` on the hub machine (ADR-0032).
         key_id:
           type: string
           description: Fingerprint of the master key, also shown on the Backups page and in manifest.json.
