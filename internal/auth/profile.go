@@ -41,9 +41,9 @@ func (s *Service) ChangePassword(ctx context.Context, p Principal, current, next
 	secret, err := s.changePassword(ctx, p, current, next, c)
 	switch {
 	case err == nil:
-		finish(succeeded)
+		finish(true)
 	case !errors.Is(err, ErrInvalidCredentials):
-		finish(abandoned)
+		finish(false)
 	}
 	return secret, quota, err
 }

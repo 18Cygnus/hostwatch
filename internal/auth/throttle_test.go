@@ -61,7 +61,7 @@ func TestFR_AUTH_04_AnAbandonedAttemptIsNotCounted(t *testing.T) {
 		if q.Wait > 0 || q.Remaining != 4 {
 			t.Fatal(q)
 		}
-		finish(abandoned)
+		finish(false)
 	}
 }
 
@@ -77,7 +77,7 @@ func TestFR_AUTH_04_S1_06_AbandonedAttemptsLeaveNoPairs(t *testing.T) {
 	th, now := newThrottle(maxSources), testkit.Epoch
 	for i := range 10_000 {
 		_, finish := th.attempt(now, "198.51.100.1", strconv.Itoa(i)+"@example.test")
-		finish(abandoned)
+		finish(false)
 	}
 	if s := th.sources["198.51.100.1"]; len(s.pairs) != 0 || len(s.failures) != 0 {
 		t.Fatalf("%d pairs and %d failures left", len(s.pairs), len(s.failures))

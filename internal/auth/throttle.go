@@ -22,13 +22,6 @@ type Quota struct {
 	Reset, Wait      time.Duration
 }
 
-type outcome int
-
-const (
-	succeeded outcome = iota
-	abandoned
-)
-
 type pair struct {
 	failures     int
 	since, until time.Time
@@ -94,7 +87,7 @@ func (t *throttle) makeRoom(now time.Time) {
 	}
 }
 
-func (t *throttle) attempt(now time.Time, address, email string) (Quota, func(outcome)) {
+func (t *throttle) attempt(now time.Time, address, email string) (Quota, func(success bool)) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	s, id := t.source(now, address), sha256.Sum256([]byte(email))
@@ -122,7 +115,7 @@ func (t *throttle) attempt(now time.Time, address, email string) (Quota, func(ou
 	s.failures = append(s.failures, now)
 	q.Remaining = max(0, min(pairLimit-p.failures, addressLimit-len(s.failures)))
 	q.Reset = failureWindow
-	return q, func(o outcome) {
+	return q, func(success bool) {
 		t.mu.Lock()
 		defer t.mu.Unlock()
 		if i := slices.Index(s.failures, now); i >= 0 {
@@ -130,7 +123,7 @@ func (t *throttle) attempt(now time.Time, address, email string) (Quota, func(ou
 		}
 		p.failures--
 		p.until = previous
-		if o == succeeded || p.failures == 0 && s.pairs[id] == p {
+		if success || p.failures == 0 && s.pairs[id] == p {
 			delete(s.pairs, id)
 		}
 	}

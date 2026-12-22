@@ -52,9 +52,9 @@ func (s *Service) Login(ctx context.Context, email, password string, oldSecrets 
 	issued, err := s.login(ctx, email, password, oldSecrets, c)
 	switch {
 	case err == nil:
-		finish(succeeded)
+		finish(true)
 	case !errors.Is(err, ErrInvalidCredentials):
-		finish(abandoned)
+		finish(false)
 	}
 	return issued, quota, err
 }
