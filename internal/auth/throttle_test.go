@@ -111,3 +111,20 @@ func TestFR_AUTH_04_S1_06_TheTableIsSweptAtMostOncePerSecond(t *testing.T) {
 		t.Fatal("not swept after a second")
 	}
 }
+
+func TestFR_AUTH_04_S1_06_UntrackedAddressesShareOneAuditPerMinute(t *testing.T) {
+	th, now := newThrottle(1), testkit.Epoch
+	for range 5 {
+		th.attempt(now, "tracked", "ada@example.test")
+	}
+	th.attempt(now, "b", "ada@example.test")
+	due := 0
+	for _, address := range []string{"b", "c", "d"} {
+		if th.auditDue(now, address) {
+			due++
+		}
+	}
+	if due != 1 || !th.auditDue(now, "tracked") || !th.auditDue(now.Add(time.Minute), "e") {
+		t.Fatalf("%d audit rows for untracked addresses in one instant", due)
+	}
+}
