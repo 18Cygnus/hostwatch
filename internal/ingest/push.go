@@ -34,10 +34,11 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 		facts, paused, err = storeconfig.HostFacts(ctx, tx, hostID)
 		return err
 	})
+	if errors.Is(err, storeconfig.ErrNotFound) {
+		s.forget(hostID)
+		err = ErrUnknownHost
+	}
 	if err != nil {
-		if !s.alive(hostID) {
-			err = ErrUnknownHost
-		}
 		return proto.PushResponse{}, err
 	}
 

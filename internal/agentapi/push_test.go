@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
 func (a *agent) stored() []string {
@@ -428,4 +430,17 @@ func TestFR_HOST_07_RevokeSweepsEveryMetricsTableOfTheHost(t *testing.T) {
 	for _, table := range []string{"host_samples", "host_disks_1m", "host_presence", "host_rollups_1m", "host_rollups_1h"} {
 		h.want(h.metrics("SELECT DISTINCT host_id FROM "+table), kept.id)
 	}
+}
+
+func TestAC_SEC_12_AHostMissingFromTheDatabaseIsForgotten(t *testing.T) {
+	h := newHub(t)
+	a := h.enroll("app")
+	h.exec(h.db.Hostwatch, "DELETE FROM hosts")
+	refused(h, a.push(0, sample(h.clock.Now())), 401, "invalid_credentials")
+	for _, do := range []func(context.Context, func(*sqlitex.Tx) error) error{
+		h.db.Hostwatch.Reader.Do, h.db.Hostwatch.Reader.Do, h.db.Metrics.Writer.Do,
+	} {
+		defer hold(do)()
+	}
+	refused(h, a.push(0, sample(h.clock.Now())), 401, "invalid_credentials")
 }

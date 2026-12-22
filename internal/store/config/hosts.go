@@ -31,7 +31,7 @@ func HostFacts(ctx context.Context, tx *sqlitex.Tx, id string) (f Facts, paused 
 	err = tx.QueryRowContext(ctx, `SELECT coalesce(os, ''), coalesce(arch, ''), coalesce(address, ''), coalesce(agent_version, ''),
 		coalesce(cores, 0), coalesce(ram_total_bytes, 0), coalesce(disk_total_bytes, 0), paused_at IS NOT NULL FROM hosts WHERE id = ?`, id).
 		Scan(&f.OS, &f.Arch, &f.Address, &f.AgentVersion, &f.Cores, &f.RAMBytes, &f.DiskBytes, &paused)
-	return f, paused, err
+	return f, paused, missing(err)
 }
 
 func SetHostFacts(ctx context.Context, tx *sqlitex.Tx, id string, f Facts, now int64) error {
