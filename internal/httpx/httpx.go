@@ -35,6 +35,8 @@ type Options struct {
 type info struct {
 	requestID string
 	clientIP  netip.Addr
+	scheme    string
+	proxied   bool
 }
 
 type infoKey struct{}
@@ -49,6 +51,16 @@ func ClientIP(ctx context.Context) netip.Addr {
 	return i.clientIP
 }
 
+func Scheme(ctx context.Context) string {
+	i, _ := ctx.Value(infoKey{}).(info)
+	return i.scheme
+}
+
+func Proxied(ctx context.Context) bool {
+	i, _ := ctx.Value(infoKey{}).(info)
+	return i.proxied
+}
+
 func ClientKey(ctx context.Context) string {
 	ip := ClientIP(ctx)
 	if ip.Is6() {
@@ -61,7 +73,8 @@ func ClientKey(ctx context.Context) string {
 func Wrap(next http.Handler, o Options) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := o.Clock.Now()
-		i := info{ids.New(requestPrefix, start), clientIP(r, o.TrustedProxies)}
+		i := origin(r, o.TrustedProxies)
+		i.requestID = ids.New(requestPrefix, start)
 		r = r.WithContext(context.WithValue(r.Context(), infoKey{}, i))
 		h := w.Header()
 		h.Set("X-Request-Id", i.requestID)
@@ -92,7 +105,7 @@ func Wrap(next http.Handler, o Options) http.Handler {
 	})
 }
 
-func clientIP(r *http.Request, trusted []netip.Prefix) netip.Addr {
+func origin(r *http.Request, trusted []netip.Prefix) info {
 	isTrusted := func(a netip.Addr) bool {
 		for _, p := range trusted {
 			if p.Contains(a) {
@@ -102,8 +115,16 @@ func clientIP(r *http.Request, trusted []netip.Prefix) netip.Addr {
 		return false
 	}
 	ip, _ := parseAddr(r.RemoteAddr)
-	if !isTrusted(ip) {
-		return ip
+	i := info{clientIP: ip, scheme: "http", proxied: isTrusted(ip)}
+	if r.TLS != nil {
+		i.scheme = "https"
+	}
+	if !i.proxied {
+		return i
+	}
+	protos := strings.Split(strings.Join(r.Header.Values("X-Forwarded-Proto"), ","), ",")
+	if proto := strings.ToLower(strings.TrimSpace(protos[len(protos)-1])); proto == "http" || proto == "https" {
+		i.scheme = proto
 	}
 	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
 	for n := len(hops) - 1; n >= 0; n-- {
@@ -111,11 +132,11 @@ func clientIP(r *http.Request, trusted []netip.Prefix) netip.Addr {
 		if !ok {
 			break
 		}
-		if ip = hop; !isTrusted(ip) {
+		if i.clientIP = hop; !isTrusted(hop) {
 			break
 		}
 	}
-	return ip
+	return i
 }
 
 func parseAddr(s string) (netip.Addr, bool) {
@@ -158,9 +179,16 @@ func (r *recorder) Flush() { r.FlushError() }
 
 func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
+type FieldError struct {
+	Field   string `json:"field"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
 type Problem struct {
 	Status       int
 	Code, Detail string
+	Errors       []FieldError
 }
 
 func WriteProblem(w http.ResponseWriter, r *http.Request, p Problem) {
@@ -170,12 +198,13 @@ func WriteProblem(w http.ResponseWriter, r *http.Request, p Problem) {
 	h.Set("Content-Type", "application/problem+json")
 	w.WriteHeader(p.Status)
 	json.NewEncoder(w).Encode(struct {
-		Type       string `json:"type"`
-		Title      string `json:"title"`
-		Status     int    `json:"status"`
-		Code       string `json:"code"`
-		Detail     string `json:"detail,omitempty"`
-		RequestID  string `json:"request_id"`
-		RetryAfter int    `json:"retry_after_seconds,omitempty"`
-	}{"about:blank", http.StatusText(p.Status), p.Status, p.Code, p.Detail, RequestID(r.Context()), retry})
+		Type       string       `json:"type"`
+		Title      string       `json:"title"`
+		Status     int          `json:"status"`
+		Code       string       `json:"code"`
+		Detail     string       `json:"detail,omitempty"`
+		RequestID  string       `json:"request_id"`
+		RetryAfter int          `json:"retry_after_seconds,omitempty"`
+		Errors     []FieldError `json:"errors,omitempty"`
+	}{"about:blank", http.StatusText(p.Status), p.Status, p.Code, p.Detail, RequestID(r.Context()), retry, p.Errors})
 }

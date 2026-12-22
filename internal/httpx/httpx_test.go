@@ -2,6 +2,7 @@ package httpx
 
 import (
 	"bytes"
+	"crypto/tls"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -241,5 +242,51 @@ func TestNFR_23_H1_04_FlushReportsAGoneClient(t *testing.T) {
 	res.Body.Close()
 	if err := <-failed; err == nil {
 		t.Fatal("Flush never failed although the client is gone")
+	}
+}
+
+func TestFR_AUTH_06_SchemeAndProxyComeOnlyFromTrustedPeers(t *testing.T) {
+	for name, c := range map[string]struct {
+		peer, forwarded string
+		tls             bool
+		scheme          string
+		proxied         bool
+	}{
+		"direct":                    {peer: "203.0.113.9:1", scheme: "http"},
+		"direct TLS":                {peer: "203.0.113.9:1", tls: true, scheme: "https"},
+		"untrusted header ignored":  {peer: "203.0.113.9:1", forwarded: "https", scheme: "http"},
+		"trusted proxy":             {peer: "127.0.0.1:1", forwarded: "https", scheme: "https", proxied: true},
+		"trusted proxy, last value": {peer: "127.0.0.1:1", forwarded: "https, http", scheme: "http", proxied: true},
+		"trusted proxy, junk":       {peer: "127.0.0.1:1", forwarded: "gopher", scheme: "http", proxied: true},
+		"trusted proxy, no header":  {peer: "127.0.0.1:1", scheme: "http", proxied: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var scheme string
+			var proxied bool
+			h, _ := wrap(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				scheme, proxied = Scheme(r.Context()), Proxied(r.Context())
+			}), "", "127.0.0.0/8")
+			r := httptest.NewRequest("GET", "/", nil)
+			r.RemoteAddr = c.peer
+			if c.forwarded != "" {
+				r.Header.Set("X-Forwarded-Proto", c.forwarded)
+			}
+			if c.tls {
+				r.TLS = &tls.ConnectionState{}
+			}
+			serve(h, r)
+			if scheme != c.scheme || proxied != c.proxied {
+				t.Fatalf("got %q %v, want %q %v", scheme, proxied, c.scheme, c.proxied)
+			}
+		})
+	}
+}
+
+func TestProblemListsFieldErrors(t *testing.T) {
+	w := httptest.NewRecorder()
+	WriteProblem(w, httptest.NewRequest("GET", "/", nil), Problem{Status: 422, Code: "validation_failed",
+		Errors: []FieldError{{"name", "required", "Name is required."}}})
+	if want := `"errors":[{"field":"name","code":"required","message":"Name is required."}]`; !strings.Contains(w.Body.String(), want) {
+		t.Fatalf("got %s", w.Body)
 	}
 }
