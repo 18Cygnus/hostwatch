@@ -1,0 +1,17 @@
+services:
+  hostwatch-agent:
+    image: ghcr.io/<org>/hostwatch-agent:__HOSTWATCH_VERSION__
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      HW_HUB_URL: '__HOSTWATCH_HUB_URL__'
+      HW_TOKEN: '__HOSTWATCH_TOKEN__'
+    volumes:
+      - hostwatch-agent-data:/var/lib/hostwatch-agent
+      - /proc:/host/proc:ro
+      - /:/host/root:ro,rslave
+volumes:
+  hostwatch-agent-data:
