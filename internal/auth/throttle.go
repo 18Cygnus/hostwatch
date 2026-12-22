@@ -56,6 +56,7 @@ type throttle struct {
 	mu      sync.Mutex
 	size    int
 	sources map[string]*source
+	swept   time.Time
 }
 
 func newThrottle(size int) *throttle {
@@ -67,8 +68,9 @@ func (t *throttle) source(now time.Time, address string) *source {
 		s.prune(now)
 		return s
 	}
-	if len(t.sources) >= t.size {
-		t.makeRoom(now)
+	if now.Sub(t.swept) >= time.Second {
+		t.swept = now
+		t.sweep(now)
 	}
 	s := &source{pairs: map[[sha256.Size]byte]*pair{}}
 	if len(t.sources) < t.size {
@@ -77,7 +79,7 @@ func (t *throttle) source(now time.Time, address string) *source {
 	return s
 }
 
-func (t *throttle) makeRoom(now time.Time) {
+func (t *throttle) sweep(now time.Time) {
 	for address, s := range t.sources {
 		s.prune(now)
 		idle := len(s.failures) == 0 && len(s.pairs) == 0

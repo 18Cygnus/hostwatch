@@ -83,3 +83,31 @@ func TestFR_AUTH_04_S1_06_AbandonedAttemptsLeaveNoPairs(t *testing.T) {
 		t.Fatalf("%d pairs and %d failures left", len(s.pairs), len(s.failures))
 	}
 }
+
+func TestFR_AUTH_04_S1_06_StaleEntriesGoWhenAnyNewAddressArrives(t *testing.T) {
+	th, now := newThrottle(maxSources), testkit.Epoch
+	for i := range 100 {
+		th.attempt(now, strconv.Itoa(i), "ada@example.test")
+	}
+	th.attempt(now.Add(time.Hour), "new", "ada@example.test")
+	if len(th.sources) != 1 {
+		t.Fatalf("%d sources kept", len(th.sources))
+	}
+}
+
+func TestFR_AUTH_04_S1_06_TheTableIsSweptAtMostOncePerSecond(t *testing.T) {
+	th, now := newThrottle(maxSources), testkit.Epoch
+	add := func(address string, after time.Duration) {
+		th.attempt(now.Add(after), address, "ada@example.test")
+	}
+	add("old", 0)
+	add("b", failureWindow-500*time.Millisecond)
+	add("c", failureWindow)
+	if th.sources["old"] == nil {
+		t.Fatal("swept again within a second")
+	}
+	add("d", failureWindow+500*time.Millisecond)
+	if th.sources["old"] != nil {
+		t.Fatal("not swept after a second")
+	}
+}
