@@ -188,6 +188,5 @@ func (s *Service) Bootstrap(ctx context.Context, in Setup, c Client) (Issued, er
 	if err != nil {
 		return Issued{}, err
 	}
-	s.setupCode = setupCode{}
 	return issued, nil
 }
