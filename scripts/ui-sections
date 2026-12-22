@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+awk -v out="$2" '
+	BEGIN { shell = out "/shell.html" }
+	/^<\/(script|style)>$/ { part = "" }
+	part != "" { print > (out "/" part); next }
+	{ print > shell }
+	/^<script>$/ { part = ++scripts == 1 ? "boot.js" : "main.js" }
+	/^<style>$/ { styles++; part = "app.css" }
+	END { if (scripts != 2 || styles != 1) { print "ui-sections: expected two <script> blocks and one <style> block"; exit 1 } }
+' "$1"

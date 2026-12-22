@@ -1,0 +1,65 @@
+#!/bin/sh
+set -eu
+
+[ $# -eq 1 ] && [ -f "$1" ] || { echo "usage: scripts/ui-import <path/to/app.html>" >&2; exit 2; }
+root=$(cd "$(dirname "$0")/.." && pwd)
+web=$root/web
+static=$web/static
+tmp=$(mktemp -d)
+trap 'find "$tmp" -delete' EXIT
+
+"$root/scripts/ui-sections" "$1" "$tmp"
+out=$tmp/static
+mkdir -p "$out/js" "$out/css"
+
+awk '
+	$0 == "  var css = \047\047;" { skip = 1; found++ }
+	!skip { print }
+	/document\.head\.appendChild\(st\);$/ { skip = 0 }
+	END { if (found != 1 || skip) { print "ui-import: the colorway <style> block moved" > "/dev/stderr"; exit 1 } }
+' "$tmp/boot.js" > "$out/js/theme-boot.js"
+
+cp "$tmp/app.css" "$out/css/app.css"
+
+awk -v dir="$out/js" '
+	/^\/\* ───────── / {
+		title = $0
+		sub(/^\/\* ───────── /, "", title)
+		sub(/^Dev only: /, "Dev ", title)
+		sub(/ *(───|[(.:]).*/, "", title)
+		split(title, word, " ")
+		slug = tolower(word[1] " " word[2] " " word[3])
+		gsub(/[^a-z0-9]+/, "-", slug)
+		gsub(/^-|-$/, "", slug)
+		if (file) close(file)
+		file = sprintf("%s/%02d-%s.js", dir, ++count, slug)
+	}
+	!file { print "ui-import: the main script must start with a banner comment" > "/dev/stderr"; exit 1 }
+	{ print > file }
+' "$tmp/main.js"
+
+awk '
+	$0 == "<script>" { print "<script src=\"js/" (++n == 1 ? "theme-boot" : "app") ".js\"></script>"; getline; next }
+	$0 == "<style>" { print "<link rel=\"stylesheet\" href=\"css/app.css\">"; getline; next }
+	/^<link rel="preconnect" href="https:\/\/fonts\./ { next }
+	/^<link href="https:\/\/fonts\.googleapis\.com\// {
+		print "<link rel=\"preload\" href=\"fonts/Geist.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>"
+		print "<link rel=\"preload\" href=\"fonts/JetBrainsMono.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>"
+		print "<link rel=\"stylesheet\" href=\"css/schemes.css\">"
+		print "<link rel=\"stylesheet\" href=\"css/fonts.css\">"
+		next
+	}
+	{ print }
+' "$tmp/shell.html" > "$out/index.html"
+
+mkdir -p "$static/js" "$static/css"
+find "$static/js" -maxdepth 1 -name '[0-9][0-9]-*.js' -delete
+cp -R "$out/." "$static/"
+
+[ "$1" -ef "$web/app.html" ] || cp "$1" "$web/app.html"
+source=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+case $source in "$HOME"/*) source="~${source#"$HOME"}" ;; esac
+[ "$1" -ef "$web/app.html" ] || sed -i "s#^- Source: .*#- Source: \`$source\`#" "$web/PROTOTYPE.md"
+sed -i "s#^- SHA-256: .*#- SHA-256: \`$(sha256sum "$web/app.html" | cut -d' ' -f1)\`#" "$web/PROTOTYPE.md"
+
+"$root/scripts/gen-schemes"
