@@ -167,8 +167,7 @@ func (c *Collector) readNet() map[string]netCounters {
 		}
 		rx, rxErr := strconv.ParseUint(f[0], 10, 64)
 		tx, txErr := strconv.ParseUint(f[8], 10, 64)
-		virtual := name == "lo" || slices.ContainsFunc(virtualPrefixes, func(p string) bool { return strings.HasPrefix(name, p) })
-		if rxErr != nil || txErr != nil || (len(only) == 0 && virtual) || (len(only) > 0 && !slices.Contains(only, name)) {
+		if rxErr != nil || txErr != nil || (len(only) == 0 && isVirtual(name)) || (len(only) > 0 && !slices.Contains(only, name)) {
 			continue
 		}
 		all[name] = netCounters{rx, tx}
@@ -184,6 +183,10 @@ func (c *Collector) readNet() map[string]netCounters {
 		c.warn("net/dev", cmp.Or(err, errUnparsed))
 	}
 	return all
+}
+
+func isVirtual(name string) bool {
+	return name == "lo" || slices.ContainsFunc(virtualPrefixes, func(p string) bool { return strings.HasPrefix(name, p) })
 }
 
 func exists(path string) bool {
