@@ -5074,7 +5074,7 @@ paths:
       - agent
       summary: Push samples and heartbeat
       description: |-
-        0 to 40 samples per request, body up to 256 KiB (gzip allowed). An empty samples array is a heartbeat. Every authenticated push updates presence. Duplicates are ignored and counted as success. Details in 04-agent-protocol.md.
+        0 to 40 samples per request, body up to 256 KiB (gzip allowed). An empty samples array is a heartbeat. Every push that passes authentication and the rate limit advances `last_seen_at`, even when its body is rejected (400, 413, 422, 426). Host facts and `last_sample_ts` change only on a valid push. A gzip body may be at most 64 KiB before and 256 KiB after decompression. Other `Content-Encoding` values, duplicate keys and trailing data are 400. The 200 is sent after the samples are committed. The per-IP limit on unknown bearers never blocks a known agent_secret. Duplicates are ignored and counted as success. Details in 04-agent-protocol.md.
 
         Specific error codes: `invalid_credentials`, `payload_too_large`, `unsupported_protocol`, `validation_failed`, `invalid_timestamp`.
       requestBody:
@@ -10281,6 +10281,8 @@ components:
           - arm64
           - armv7
           - other
+          - ''
+          description: Empty means unknown; the hub stores NULL.
         cores:
           type: integer
           minimum: 1
@@ -10336,7 +10338,7 @@ components:
       properties:
         ts:
           type: string
-          description: Second resolution, unique per host. The agent keeps it strictly increasing.
+          description: Second resolution, unique per host. The agent keeps it strictly increasing while the wall clock steps back by 60 s or less; after a larger step back it follows the wall clock.
           format: date-time
         interval_seconds:
           type:
@@ -10544,7 +10546,7 @@ components:
           description: Agent sent_at minus hub receive time, in milliseconds (positive = agent clock ahead). See 04-agent-protocol.md section 6.
         ts_replaced:
           type: boolean
-          description: True when |clock_skew_ms| was above 300000 and every sample ts was shifted by -clock_skew_ms.
+          description: True when every sample ts in this push was shifted. The hub shifts by -clock_skew_ms when |clock_skew_ms| is above 300000. While the new clock_skew_ms is within 30000 of the last shift, the hub keeps that shift, even when the new value is 300000 or less. Otherwise a value above 300000 becomes the new shift, and any other value clears it.
         hints:
           $ref: '#/components/schemas/AgentHints'
       required:
