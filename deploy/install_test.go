@@ -154,7 +154,11 @@ func parallel[T any](t *testing.T, values []T, test func(t *testing.T, i int, va
 
 func eachShell(t *testing.T, test func(t *testing.T, shell []string)) {
 	sandboxes(t)
-	for _, shell := range shells {
+	run := shells[:1]
+	if os.Getenv("HW_ALL_SHELLS") != "" {
+		run = shells
+	}
+	for _, shell := range run {
 		t.Run(strings.Join(shell, " "), func(t *testing.T) {
 			if _, err := exec.LookPath(shell[0]); err != nil {
 				if os.Getenv("CI") != "" {
