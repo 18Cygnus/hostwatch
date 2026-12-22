@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/18cygnus/hostwatch/internal/clock"
 )
 
 func adminSetup(code string) Setup {
@@ -169,5 +171,28 @@ func TestFR_SETUP_02_3_R3_ACancelledCodeLeavesOneWarningInTheLog(t *testing.T) {
 	}
 	if lines() != 1 || strings.Contains(h.logs.String(), code) {
 		t.Fatal(h.logs.String())
+	}
+}
+
+type leavingClient struct {
+	clock.Clock
+	leave context.CancelFunc
+}
+
+func (c leavingClient) Now() time.Time {
+	c.leave()
+	return c.Clock.Now()
+}
+
+func TestFR_SETUP_02_3_R4_AWrongCodeCountsEvenWhenTheClientHangsUp(t *testing.T) {
+	h := newHarness(t)
+	h.restart(t)
+	ctx, leave := context.WithCancel(t.Context())
+	h.Service.clock = leavingClient{h.clock, leave}
+	if _, err := h.CheckSetupCode(ctx, "nope", client); !errors.Is(err, ErrInvalidSetupCode) {
+		t.Fatal(err)
+	}
+	if got := h.setupRow(t); got != "none 1" {
+		t.Fatal(got)
 	}
 }

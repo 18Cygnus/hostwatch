@@ -236,3 +236,37 @@ func TestFR_AUTH_02_4_AC_SEC_18_S2_07_HSTSAndCookieFollowPublicURLWithoutRestart
 func errorsOnly(logs *syncBuffer) *slog.Logger {
 	return slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelError}))
 }
+
+func TestFR_AUTH_02_4_R4_PublicURLIsReadAgainOnlyAfterAWrite(t *testing.T) {
+	db, err := sqlitex.Open(t.Context(), sqlitex.Options{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	execOn(t, db, "UPDATE hub_settings SET public_url = 'https://hub.example.test'")
+	logs := &syncBuffer{}
+	current := currentPublicURL(t.Context(), db.Hostwatch, slog.New(slog.NewTextHandler(logs, nil)))
+	first := current()
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if second := current(); first != "https://hub.example.test" || second != first || logs.String() != "" {
+		t.Fatal(first, second, logs.String())
+	}
+}
+
+func TestFR_SETUP_07_R4_APlainHTTPPublicURLIsWarnedAboutAtEveryStart(t *testing.T) {
+	o, logs := options(t)
+	warnings := func() int { return strings.Count(logs.String(), `level=WARN msg="public_url is plain HTTP`) }
+	r := serveHub(t, o)
+	if got := send(t, r, "POST", "/api/v1/setup/bootstrap", adminBody(setupCodes(logs)[0], "http://hub.example.test"), nil); got.status != 201 {
+		t.Fatal(got.raw)
+	}
+	r.shutdown(t)
+	if warnings() != 1 {
+		t.Fatal(logs.String())
+	}
+	serveHub(t, o).shutdown(t)
+	if warnings() != 2 {
+		t.Fatal(logs.String())
+	}
+}

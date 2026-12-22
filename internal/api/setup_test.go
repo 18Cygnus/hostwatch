@@ -443,3 +443,12 @@ func TestFR_SETUP_04_4_AC_SEC_07_S2_01_ConcurrentBootstrapMakesOneAdmin(t *testi
 		t.Fatal(got)
 	}
 }
+
+func TestFR_SETUP_03_2_R4_TheRightCodeNeverCountsAgainstItsAddress(t *testing.T) {
+	w := newSetupWorld(t, "")
+	for i := range 9 {
+		if r := w.recovery(t, w.code, ""); r.Code != 200 {
+			t.Fatal(i, r.Code, r.Body)
+		}
+	}
+}
