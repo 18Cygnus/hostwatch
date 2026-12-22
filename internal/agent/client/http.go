@@ -18,12 +18,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/agent/creds"
 	"github.com/18cygnus/hostwatch/internal/proto"
 	"github.com/18cygnus/hostwatch/internal/version"
 )
 
 const (
 	maxReplyBytes = 64 << 10
+	maxCodeBytes  = 64
 	badReply      = "the reply is not a valid hub response"
 )
 
@@ -47,9 +49,11 @@ func New(hubURL string, allowPlainHTTP bool) (*Client, error) {
 		HTTP: &http.Client{
 			Timeout: 30 * time.Second,
 			Transport: &http.Transport{
-				DialContext:         (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
-				TLSHandshakeTimeout: 10 * time.Second,
-				TLSClientConfig:     &tls.Config{MinVersion: tls.VersionTLS12},
+				DialContext:            (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
+				TLSHandshakeTimeout:    10 * time.Second,
+				TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12},
+				IdleConnTimeout:        90 * time.Second,
+				MaxResponseHeaderBytes: maxReplyBytes,
 			},
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
@@ -61,9 +65,7 @@ func (c *Client) Push(ctx context.Context, secret, hostID string, req proto.Push
 	if out.Kind != Acked {
 		return out
 	}
-	r := &out.Response
-	if json.Unmarshal(data, r) != nil || r.HostID != hostID || r.ServerTime.IsZero() ||
-		min(r.Accepted, r.Duplicate, r.TooOld) < 0 || r.Accepted+r.Duplicate+r.TooOld != len(req.Samples) {
+	if r := &out.Response; json.Unmarshal(data, r) != nil || r.HostID != hostID || r.ServerTime.IsZero() {
 		return Outcome{Status: out.Status, Detail: badReply}
 	}
 	return out
@@ -72,7 +74,7 @@ func (c *Client) Push(ctx context.Context, secret, hostID string, req proto.Push
 func (c *Client) Enroll(ctx context.Context, token string, req proto.EnrollRequest) (proto.EnrollResponse, Outcome) {
 	data, out := c.post(ctx, "/agent/v1/enroll", token, req, time.Time{})
 	var r proto.EnrollResponse
-	if out.Kind == Acked && (json.Unmarshal(data, &r) != nil || !strings.HasPrefix(r.HostID, "hst_") || !strings.HasPrefix(r.AgentSecret, "hwa_")) {
+	if out.Kind == Acked && (json.Unmarshal(data, &r) != nil || !creds.Valid(r.HostID, r.AgentSecret)) {
 		return proto.EnrollResponse{}, Outcome{Status: out.Status, Detail: badReply}
 	}
 	return r, out
@@ -119,7 +121,7 @@ func classify(status int, header http.Header, body []byte, now time.Time) Outcom
 	if status >= 300 {
 		_ = json.Unmarshal(body, &problem)
 	}
-	out := Outcome{Status: status, Code: problem.Code, RequestID: problem.RequestID, RetryAfter: retryAfter(header, now)}
+	out := Outcome{Status: status, Code: printable(problem.Code), RequestID: printable(problem.RequestID), RetryAfter: retryAfter(header, now)}
 	switch {
 	case status >= 200 && status < 300:
 		out.Kind = Acked
@@ -139,6 +141,13 @@ func classify(status int, header http.Header, body []byte, now time.Time) Outcom
 		out.Detail = "a proxy in front of the hub may block /agent/v1"
 	}
 	return out
+}
+
+func printable(s string) string {
+	if len(s) > maxCodeBytes || strings.ContainsFunc(s, func(r rune) bool { return r < ' ' || r > '~' }) {
+		return "invalid"
+	}
+	return s
 }
 
 func retryAfter(header http.Header, now time.Time) time.Duration {

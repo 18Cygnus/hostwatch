@@ -2,6 +2,8 @@ package client
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"io"
 	"log"
 	"net/http"
@@ -75,16 +77,14 @@ func TestFR_AGENT_05_PushSendsGzippedProtocolBody(t *testing.T) {
 
 func TestFR_AGENT_05_OnlyAValidReplyAcknowledges(t *testing.T) {
 	bodies := map[string]string{
-		"empty":            "",
-		"html":             "<html>login</html>",
-		"empty object":     "{}",
-		"truncated":        ok(1)[:40],
-		"trailing data":    ok(1) + "x",
-		"another host":     strings.Replace(ok(1), hostID, "hst_OTHER", 1),
-		"too few counted":  ok(0),
-		"too many counted": ok(2),
-		"no server time":   strings.Replace(ok(1), `"server_time":"2027-01-01T00:00:00Z",`, "", 1),
-		"huge":             ok(1) + strings.Repeat(" ", 100<<20),
+		"empty":          "",
+		"html":           "<html>login</html>",
+		"empty object":   "{}",
+		"truncated":      ok(1)[:40],
+		"trailing data":  ok(1) + "x",
+		"another host":   strings.Replace(ok(1), hostID, "hst_OTHER", 1),
+		"no server time": strings.Replace(ok(1), `"server_time":"2027-01-01T00:00:00Z",`, "", 1),
+		"huge":           ok(1) + strings.Repeat(" ", 100<<20),
 	}
 	for name, body := range bodies {
 		t.Run(name, func(t *testing.T) {
@@ -93,6 +93,100 @@ func TestFR_AGENT_05_OnlyAValidReplyAcknowledges(t *testing.T) {
 				t.Fatalf("%+v", out)
 			}
 		})
+	}
+}
+
+func TestFR_AGENT_09_CountsTheAgentDoesNotKnowStillAcknowledge(t *testing.T) {
+	for _, accepted := range []int{0, 2} {
+		body := strings.Replace(ok(accepted), `"surprise":true`, `"quarantined":1`, 1)
+		if out := push(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, body) }, t.Context()); out.Kind != Acked {
+			t.Fatalf("accepted %d: %+v", accepted, out)
+		}
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+type counting struct{ read int }
+
+func (c *counting) Read(p []byte) (int, error) {
+	if c.read >= 100<<20 {
+		return 0, io.EOF
+	}
+	for i := range p {
+		p[i] = ' '
+	}
+	c.read += len(p)
+	return len(p), nil
+}
+
+func TestFR_AGENT_06_AHugeReplyIsNotReadIntoMemory(t *testing.T) {
+	for _, status := range []int{200, 500} {
+		body := &counting{}
+		c := connect(t, "https://hub.example.net")
+		c.HTTP.Transport = roundTrip(func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(body)}, nil
+		})
+		if out := c.Push(t.Context(), secret, hostID, request(1)); out.Kind != Retry || body.read > 128<<10 {
+			t.Fatalf("%d: read %d bytes, %+v", status, body.read, out)
+		}
+	}
+}
+
+func TestFR_AGENT_06_HugeResponseHeadersStayOutOfTheDetail(t *testing.T) {
+	out := push(t, func(w http.ResponseWriter, r *http.Request) {
+		conn, buf, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer conn.Close()
+		buf.WriteString("HTTP/1.1 " + strings.Repeat("9", 9<<20) + "\r\n\r\n")
+		buf.Flush()
+	}, t.Context())
+	if out.Kind != Retry || len(out.Detail) == 0 || len(out.Detail) > 1000 {
+		t.Fatalf("detail of %d bytes", len(out.Detail))
+	}
+}
+
+func TestFR_AGENT_06_CodeAndRequestIDFromTheHubAreBounded(t *testing.T) {
+	for given, want := range map[string]string{
+		"invalid_timestamp":      "invalid_timestamp",
+		strings.Repeat("a", 64):  strings.Repeat("a", 64),
+		strings.Repeat("a", 65):  "invalid",
+		strings.Repeat("a", 3e4): "invalid",
+		`\u001b]52;c;x\u0007`:    "invalid",
+		`line\nbreak`:            "invalid",
+		"caf\u00e9":              "invalid",
+		"":                       "",
+	} {
+		out := classify(422, http.Header{}, []byte(`{"code":"`+given+`","request_id":"`+given+`"}`), time.Time{})
+		if out.Code != want || out.RequestID != want {
+			t.Errorf("%.20q: code %.80q request_id %.80q", given, out.Code, out.RequestID)
+		}
+	}
+}
+
+func TestFR_AGENT_08_TransportKeepsTLS12AndItsLimits(t *testing.T) {
+	transport := connect(t, "https://hub.example.net").HTTP.Transport.(*http.Transport)
+	if transport.IdleConnTimeout <= 0 || transport.TLSClientConfig.InsecureSkipVerify {
+		t.Fatalf("%+v", transport)
+	}
+	for version, reached := range map[uint16]bool{tls.VersionTLS10: false, tls.VersionTLS11: false, tls.VersionTLS12: true} {
+		server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, ok(1)) }))
+		server.TLS = &tls.Config{MinVersion: version, MaxVersion: version}
+		server.Config.ErrorLog = log.New(io.Discard, "", 0)
+		server.StartTLS()
+		t.Cleanup(server.Close)
+		c := connect(t, server.URL)
+		roots := x509.NewCertPool()
+		roots.AddCert(server.Certificate())
+		c.HTTP.Transport.(*http.Transport).TLSClientConfig.RootCAs = roots
+		if out := c.Push(t.Context(), secret, hostID, request(1)); (out.Kind == Acked) != reached {
+			t.Errorf("%s: %+v", tls.VersionName(version), out)
+		}
 	}
 }
 
@@ -218,6 +312,10 @@ func TestFR_AGENT_02_EnrollAcceptsOnlyAUsableCredential(t *testing.T) {
 		strings.Replace(good, "hwa_", "x_", 1): Retry,
 		strings.Replace(good, "hst_", "x_", 1): Retry,
 		"{}":                                   Retry,
+		strings.Replace(good, "hwa_TEST", "hwa_a b", 1):         Retry,
+		strings.Replace(good, "hwa_TEST", `hwa_\u001b[2J`, 1):   Retry,
+		strings.Replace(good, "hst_01", `hst_\u001b]52;c;x`, 1): Retry,
+		strings.Replace(good, secret, "hwa_", 1):                Retry,
 	} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/agent/v1/enroll" || r.Header.Get("Authorization") != "Bearer hwe_TEST" {
