@@ -11,7 +11,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-func busyQueue(t *testing.T) (*metrics.Queue, func()) {
+func busyQueue(t *testing.T) (*sqlitex.DB, *metrics.Queue, func()) {
 	t.Helper()
 	db, err := sqlitex.Open(context.Background(), sqlitex.Options{Dir: t.TempDir()})
 	if err != nil {
@@ -36,11 +36,11 @@ func busyQueue(t *testing.T) (*metrics.Queue, func()) {
 		}
 	})
 	t.Cleanup(finish)
-	return q, finish
+	return db, q, finish
 }
 
 func TestFR_METRIC_02_QueuedBatchesShareATransactionUpTo200Rows(t *testing.T) {
-	q, release := busyQueue(t)
+	_, q, release := busyQueue(t)
 	var transactions [][]int
 	var last *sqlitex.Tx
 	var done []<-chan error
@@ -70,7 +70,7 @@ func TestFR_METRIC_02_QueuedBatchesShareATransactionUpTo200Rows(t *testing.T) {
 }
 
 func TestH2_07_TheQueueHolds2048SamplesAndAlwaysTakesPresence(t *testing.T) {
-	q, release := busyQueue(t)
+	_, q, release := busyQueue(t)
 	nothing := func(*sqlitex.Tx) error { return nil }
 	add := func(n int, full bool) <-chan error {
 		t.Helper()
@@ -97,13 +97,113 @@ func TestH2_07_TheQueueHolds2048SamplesAndAlwaysTakesPresence(t *testing.T) {
 	}
 }
 
-func TestFR_METRIC_02_AFailedWriteFailsEveryBatchInItsTransaction(t *testing.T) {
-	q, release := busyQueue(t)
+func insert(tx *sqlitex.Tx, host string) error {
+	_, err := tx.Exec("INSERT INTO host_presence (host_id, last_seen_at) VALUES (?, 1)", host)
+	return err
+}
+
+func stored(t *testing.T, db *sqlitex.DB) (hosts []string) {
+	t.Helper()
+	err := db.Metrics.Reader.Do(context.Background(), func(tx *sqlitex.Tx) error {
+		rows, err := tx.Query("SELECT host_id FROM host_presence ORDER BY host_id")
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var host string
+			if err := rows.Scan(&host); err != nil {
+				return err
+			}
+			hosts = append(hosts, host)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return hosts
+}
+
+func TestFR_METRIC_02_AFailedBatchDoesNotFailItsNeighbours(t *testing.T) {
+	db, q, release := busyQueue(t)
 	broken := errors.New("broken")
-	first, _ := q.Add(1, func(*sqlitex.Tx) error { return nil })
-	second, _ := q.Add(1, func(*sqlitex.Tx) error { return broken })
+	first, _ := q.Add(1, func(tx *sqlitex.Tx) error { return insert(tx, "a") })
+	second, _ := q.Add(1, func(tx *sqlitex.Tx) error { return errors.Join(insert(tx, "b"), broken) })
+	third, _ := q.Add(1, func(tx *sqlitex.Tx) error { return insert(tx, "c") })
 	release()
-	if !errors.Is(<-first, broken) || !errors.Is(<-second, broken) {
-		t.Fatal("the failure did not reach every caller")
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-second; !errors.Is(err, broken) {
+		t.Fatal(err)
+	}
+	if err := <-third; err != nil {
+		t.Fatal(err)
+	}
+	if got := stored(t, db); !slices.Equal(got, []string{"a", "c"}) {
+		t.Fatalf("stored %q", got)
+	}
+}
+
+func TestFR_METRIC_02_ALostTransactionFailsEveryBatchAndStoresNothing(t *testing.T) {
+	for name, poison := range map[string]struct {
+		prepare string
+		write   func(*sqlitex.Tx) error
+	}{
+		"rolled back by SQLite": {
+			"CREATE TRIGGER poison BEFORE INSERT ON host_presence WHEN new.host_id = 'b' BEGIN SELECT RAISE(ROLLBACK, 'poison'); END",
+			func(tx *sqlitex.Tx) error { return insert(tx, "b") },
+		},
+		"disk full": {
+			"PRAGMA max_page_count = 1",
+			func(tx *sqlitex.Tx) error {
+				_, err := tx.Exec("INSERT INTO metrics_meta (key, value) VALUES ('k', hex(zeroblob(1000000)))")
+				return err
+			},
+		},
+		"rolled back and the error swallowed": {
+			"CREATE TRIGGER poison BEFORE INSERT ON host_presence WHEN new.host_id = 'b' BEGIN SELECT RAISE(ROLLBACK, 'poison'); END",
+			func(tx *sqlitex.Tx) error {
+				insert(tx, "b")
+				return nil
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db, q, release := busyQueue(t)
+			prepare, _ := q.Add(200, func(tx *sqlitex.Tx) error {
+				_, err := tx.Exec(poison.prepare)
+				return err
+			})
+			first, _ := q.Add(1, func(tx *sqlitex.Tx) error { return insert(tx, "a") })
+			second, _ := q.Add(1, poison.write)
+			third, _ := q.Add(1, func(tx *sqlitex.Tx) error { return insert(tx, "c") })
+			release()
+			if err := <-prepare; err != nil {
+				t.Fatal(err)
+			}
+			for i, done := range []<-chan error{first, second, third} {
+				err := <-done
+				if err == nil {
+					t.Fatalf("batch %d was told it is stored", i)
+				}
+				t.Log(err)
+			}
+			if got := stored(t, db); got != nil {
+				t.Fatalf("stored %q", got)
+			}
+			after, _ := q.Add(1, func(tx *sqlitex.Tx) error {
+				for _, repair := range []string{"DROP TRIGGER IF EXISTS poison", "PRAGMA max_page_count = 1000000"} {
+					if _, err := tx.Exec(repair); err != nil {
+						return err
+					}
+				}
+				return insert(tx, "d")
+			})
+			if err := <-after; err != nil || !slices.Equal(stored(t, db), []string{"d"}) {
+				t.Fatalf("the writer did not recover: %v", err)
+			}
+		})
 	}
 }

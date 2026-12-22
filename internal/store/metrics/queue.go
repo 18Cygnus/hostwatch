@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"sync"
@@ -50,18 +51,32 @@ func (q *Queue) Add(rows int, write func(*sqlitex.Tx) error) (<-chan error, erro
 
 func (q *Queue) flush() {
 	for batch := q.take(); batch != nil; batch = q.take() {
-		err := q.writer.Do(context.Background(), func(tx *sqlitex.Tx) error {
-			for _, j := range batch {
-				if err := j.write(tx); err != nil {
+		own := make([]error, len(batch))
+		err := q.writer.Do(context.Background(), func(tx *sqlitex.Tx) (err error) {
+			for i, j := range batch {
+				if own[i], err = isolated(tx, j.write); err != nil {
 					return err
 				}
 			}
 			return nil
 		})
-		for _, j := range batch {
-			j.done <- err
+		for i, j := range batch {
+			j.done <- cmp.Or(own[i], err)
 		}
 	}
+}
+
+func isolated(tx *sqlitex.Tx, write func(*sqlitex.Tx) error) (own, lost error) {
+	if _, err := tx.Exec("SAVEPOINT job"); err != nil {
+		return nil, err
+	}
+	if own = write(tx); own != nil {
+		if _, err := tx.Exec("ROLLBACK TO job"); err != nil {
+			return own, errors.Join(own, err)
+		}
+	}
+	_, lost = tx.Exec("RELEASE job")
+	return own, lost
 }
 
 func (q *Queue) take() []job {
