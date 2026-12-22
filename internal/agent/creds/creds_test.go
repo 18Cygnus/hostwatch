@@ -1,8 +1,10 @@
 package creds
 
 import (
+	"bufio"
 	"bytes"
 	"cmp"
+	"context"
 	"errors"
 	"io/fs"
 	"log/slog"
@@ -167,6 +169,12 @@ func TestHelperProcess(t *testing.T) {
 			os.Exit(1)
 		}
 		os.Exit(0)
+	case "lock":
+		if _, err := Lock(t.Context(), p); err != nil {
+			os.Exit(1)
+		}
+		os.Stdout.WriteString("locked\n")
+		time.Sleep(time.Minute)
 	case "forever":
 		for i := 0; ; i++ {
 			next := sampleCreds
@@ -203,6 +211,41 @@ func TestFR_AGENT_03_ALeftoverTemporaryFileIsReplaced(t *testing.T) {
 	data, err := os.ReadFile(outside)
 	if err != nil || string(data) != "keep" || !slices.Equal(files(t, filepath.Dir(p)), []string{"credentials.json"}) {
 		t.Fatal(string(data), err, files(t, filepath.Dir(p)))
+	}
+}
+
+func TestFR_AGENT_02_TheEnrollmentLockIsExclusiveAndDiesWithItsProcess(t *testing.T) {
+	p := path(t)
+	holder := child("lock", p)
+	out, err := holder.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := holder.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Process.Kill()
+	if line, err := bufio.NewReader(out).ReadString('\n'); line != "locked\n" {
+		t.Fatal(line, err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	if _, err := Lock(ctx, p); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("locked twice: %v", err)
+	}
+	if err := holder.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	holder.Wait()
+	for range 2 {
+		release, err := Lock(t.Context(), p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		release()
+	}
+	if mode(t, filepath.Dir(p)) != 0o700 || len(files(t, filepath.Dir(p))) != 0 {
+		t.Fatal(files(t, filepath.Dir(p)))
 	}
 }
 

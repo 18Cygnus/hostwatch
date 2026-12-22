@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"math/rand/v2"
+	"syscall"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/agent/client"
@@ -22,20 +23,38 @@ const (
 	maybeCreated  = "The hub may have created a host already, check Hosts in the hub."
 )
 
-func Enroll(ctx context.Context, o Options, force bool) error {
-	old, err := creds.Read(o.CredsFile)
+func alreadyEnrolled(c creds.Credentials, err error, force bool) error {
 	switch {
 	case force || errors.Is(err, fs.ErrNotExist):
+		return nil
 	case err != nil:
 		return &Error{ExitConfig, err}
-	default:
-		return fail(1, "already enrolled as %q (%s), use --force to enroll as a new host", old.Name, old.HostID)
+	}
+	return fail(1, "already enrolled as %q (%s), use --force to enroll as a new host", c.Name, c.HostID)
+}
+
+func Enroll(ctx context.Context, o Options, force bool) error {
+	before, err := creds.Read(o.CredsFile)
+	if err := alreadyEnrolled(before, err, force); err != nil {
+		return err
 	}
 	if o.HubURL == "" || o.Token == "" {
 		return fail(ExitConfig, "enroll needs --hub (HW_HUB_URL) and --token (HW_TOKEN)")
 	}
 	hub, err := o.client(o.HubURL)
 	if err != nil {
+		return err
+	}
+	release, err := creds.Lock(ctx, o.CredsFile)
+	switch {
+	case errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, context.Canceled):
+		return fail(ExitUnavailable, "another enrollment is still running: %w", err)
+	case err != nil:
+		return fail(ExitWrite, "cannot write the credentials, no host was created: %w", err)
+	}
+	defer release()
+	current, err := creds.Read(o.CredsFile)
+	if err := alreadyEnrolled(current, err, force && current.HostID == before.HostID); err != nil {
 		return err
 	}
 	if err := creds.Prepare(o.CredsFile); err != nil {

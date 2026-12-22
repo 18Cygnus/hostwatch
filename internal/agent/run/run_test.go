@@ -42,6 +42,7 @@ type reply struct {
 	hints      int
 	lose       bool
 	hang       bool
+	delay      time.Duration
 	edit       func(*proto.PushResponse)
 }
 
@@ -132,6 +133,7 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		body = response
 	}
+	time.Sleep(out.delay)
 	if out.hang {
 		<-r.Context().Done()
 		panic(http.ErrAbortHandler)
@@ -933,6 +935,74 @@ func TestFR_AGENT_03_UnusableNewCredentialsAreReported(t *testing.T) {
 			t.Fatal(n, r.logs)
 		}
 		r.stop()
+	})
+}
+
+func TestFR_AGENT_02_TwoAgentsStartingTogetherCreateOneHost(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.opts.HubURL, r.opts.Token = hubURL, token
+		r.hub.enroll = func() reply { return reply{status: 201, delay: 5 * time.Second} }
+		done := make(chan error, 2)
+		ctx, cancel := context.WithCancel(t.Context())
+		for range 2 {
+			go func() { done <- Run(ctx, r.opts) }()
+		}
+		r.sleep(time.Minute)
+		cancel()
+		for range 2 {
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+		}
+		if len(r.hub.enrolls) != 1 || len(r.hub.stored) < 3 {
+			t.Fatalf("%d hosts, %d samples", len(r.hub.enrolls), len(r.hub.stored))
+		}
+	})
+}
+
+func TestFR_AGENT_02_TwoForcedEnrollmentsTogetherCreateOneHost(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := enrolled(t)
+		r.opts.HubURL, r.opts.Token = hubURL, token
+		r.hub.enroll = func() reply { return reply{status: 201, delay: 5 * time.Second} }
+		done := make(chan error, 2)
+		for range 2 {
+			go func() { done <- Enroll(t.Context(), r.opts, true) }()
+		}
+		first, second := <-done, <-done
+		if first != nil {
+			first, second = second, first
+		}
+		if first != nil || second == nil {
+			t.Fatal(first, second)
+		}
+		exit(t, second, 1)
+		cred, err := creds.Read(r.opts.CredsFile)
+		if err != nil || cred.HostID != "hst_NEW1" || len(r.hub.enrolls) != 1 || !strings.Contains(second.Error(), "hst_NEW1") {
+			t.Fatal(cred.HostID, err, len(r.hub.enrolls), second)
+		}
+		if err := Enroll(t.Context(), r.opts, true); err != nil || len(r.hub.enrolls) != 2 {
+			t.Fatal(err, len(r.hub.enrolls))
+		}
+	})
+}
+
+func TestFR_AGENT_02_EnrollGivesUpOnALockHeldForAMinute(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.opts.HubURL, r.opts.Token = hubURL, token
+		release, err := creds.Lock(t.Context(), r.opts.CredsFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer release()
+		start := time.Now()
+		err = Enroll(t.Context(), r.opts, true)
+		exit(t, err, ExitUnavailable)
+		if took := time.Since(start); took != time.Minute || len(r.hub.enrolls) != 0 || !strings.Contains(err.Error(), "another enrollment") {
+			t.Fatal(took, len(r.hub.enrolls), err)
+		}
 	})
 }
 

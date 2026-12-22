@@ -2,6 +2,7 @@ package creds
 
 import (
 	"cmp"
+	"context"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -13,12 +14,16 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/18cygnus/hostwatch/internal/clock"
 )
 
 const (
 	Version    = 1
 	maxBytes   = 64 << 10
 	maxIDBytes = 128
+	lockWait   = time.Minute
+	lockPoll   = 200 * time.Millisecond
 	idAlphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-"
 )
 
@@ -99,6 +104,34 @@ func ReadState(path string) (State, error) {
 		err = json.Unmarshal(data, &s)
 	}
 	return s, err
+}
+
+func Lock(ctx context.Context, path string) (func(), error) {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	f, err := os.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	elapsed := clock.Stopwatch()
+	for {
+		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return func() { f.Close() }, nil
+		}
+		if errors.Is(err, syscall.EWOULDBLOCK) && elapsed() < lockWait {
+			select {
+			case <-clock.After(lockPoll):
+				continue
+			case <-ctx.Done():
+				err = ctx.Err()
+			}
+		}
+		f.Close()
+		return nil, err
+	}
 }
 
 func Prepare(path string) error {

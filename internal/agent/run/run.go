@@ -105,7 +105,9 @@ func Run(ctx context.Context, o Options) error {
 			return fail(ExitConfig, "not enrolled: run hw agent enroll --hub URL --token TOKEN, or set HW_HUB_URL and HW_TOKEN")
 		}
 		if err := Enroll(ctx, o, false); err != nil {
-			return err
+			if _, missing := creds.Read(o.CredsFile); missing != nil {
+				return err
+			}
 		}
 		cred, err = creds.Open(o.CredsFile, o.Log)
 	}
