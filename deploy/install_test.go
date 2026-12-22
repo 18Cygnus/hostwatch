@@ -152,10 +152,12 @@ func parallel[T any](t *testing.T, values []T, test func(t *testing.T, i int, va
 	}
 }
 
+func fullRun() bool { return os.Getenv("HW_FULL_INSTALL_TESTS") != "" }
+
 func eachShell(t *testing.T, test func(t *testing.T, shell []string)) {
 	sandboxes(t)
 	run := shells[:1]
-	if os.Getenv("HW_ALL_SHELLS") != "" {
+	if fullRun() {
 		run = shells
 	}
 	for _, shell := range run {
@@ -719,6 +721,9 @@ func TestFR_AGENT_11_UninstallRemovesOnlyOurFiles(t *testing.T) {
 }
 
 func TestFR_AGENT_11_KilledAtAnyStepThenRunAgain(t *testing.T) {
+	if !fullRun() {
+		t.Skip("hundreds of installs: runs with HW_FULL_INSTALL_TESTS=1, as the agent-install job does")
+	}
 	sandboxes(t)
 	shell := shells[0]
 	h := newHub(t)
