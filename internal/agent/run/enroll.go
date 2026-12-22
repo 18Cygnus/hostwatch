@@ -1,7 +1,6 @@
 package run
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -39,7 +38,7 @@ func Enroll(ctx context.Context, o Options, force bool) error {
 	if err != nil {
 		return err
 	}
-	if err := cmp.Or(creds.Prepare(o.CredsFile), creds.Prepare(creds.StatePath(o.CredsFile))); err != nil {
+	if err := creds.Prepare(o.CredsFile); err != nil {
 		return fail(ExitWrite, "cannot write the credentials, no host was created: %w", err)
 	}
 	optional := func(s string) *string {
@@ -68,13 +67,14 @@ func Enroll(ctx context.Context, o Options, force bool) error {
 	err = creds.Save(o.CredsFile, creds.Credentials{
 		Version: creds.Version, HubURL: o.HubURL, HostID: resp.HostID, AgentSecret: resp.AgentSecret, Name: resp.Name, EnrolledAt: now,
 	})
-	if err == nil {
-		err = creds.Save(creds.StatePath(o.CredsFile), creds.State{Version: creds.Version, State: string(client.Retrying), Since: now})
-	}
 	if err != nil {
 		return fail(ExitWrite, "host %s (%s) was created on the hub but its credential could not be saved: %w. "+
 			"Delete the host in the hub, fix the permissions or free space for %s, then run hw agent enroll --force with a valid token",
 			resp.Name, resp.HostID, err, o.CredsFile)
+	}
+	state := creds.State{Version: creds.Version, State: string(client.Retrying), Since: now}
+	if err := creds.SaveState(creds.StatePath(o.CredsFile), state); err != nil {
+		o.Log.Warn("cannot write the agent state, hw agent status will be out of date", "error", err)
 	}
 	fmt.Fprintf(o.Out, "Enrolled as %s (%s) in group %s.\n", resp.Name, resp.HostID, resp.Group.Name)
 	return nil

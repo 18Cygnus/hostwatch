@@ -687,13 +687,50 @@ func TestFR_AGENT_01_BadIntervalAndMissingEnrollmentRefuseToStart(t *testing.T) 
 	})
 }
 
-func TestFR_AGENT_06_AnUnwritableStateEndsTheAgent(t *testing.T) {
+func TestFR_AGENT_06_AnUnwritableStateNeverStopsTheAgent(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := enrolled(t)
 		if err := os.Mkdir(creds.StatePath(r.opts.CredsFile), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		exit(t, Run(t.Context(), r.opts), ExitWrite)
+		r.start()
+		r.sleep(150 * time.Minute)
+		r.stop()
+		if n := strings.Count(r.logs.String(), "cannot write the agent state"); n != 3 || len(r.hub.stored) < 500 {
+			t.Fatalf("%d warnings, %d samples stored", n, len(r.hub.stored))
+		}
+	})
+}
+
+func TestFR_AGENT_03_AnUnwritableStateDoesNotUndoAnEnrollment(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.opts.HubURL, r.opts.Token = hubURL, token
+		if err := os.MkdirAll(creds.StatePath(r.opts.CredsFile), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := Enroll(t.Context(), r.opts, false); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := creds.Read(r.opts.CredsFile); err != nil || !strings.Contains(r.logs.String(), "level=WARN") {
+			t.Fatal(err, r.logs)
+		}
+	})
+}
+
+func TestFR_AGENT_02_EnrollWritesAFreshState(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := enrolled(t)
+		if err := creds.SaveState(creds.StatePath(r.opts.CredsFile), creds.State{Version: 1, State: "online", LastOKAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+		r.opts.HubURL, r.opts.Token = hubURL, token
+		if err := Enroll(t.Context(), r.opts, true); err != nil {
+			t.Fatal(err)
+		}
+		if s := r.state(); s.State != "retrying" || !s.LastOKAt.IsZero() {
+			t.Fatalf("%+v", s)
+		}
 	})
 }
 

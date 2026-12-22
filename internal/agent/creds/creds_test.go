@@ -2,6 +2,7 @@ package creds
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"io/fs"
 	"log/slog"
@@ -10,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -31,9 +33,16 @@ func mode(t *testing.T, path string) fs.FileMode {
 	return info.Mode().Perm()
 }
 
-func save(t *testing.T, path string, v any) {
+func save(t *testing.T, path string, v Credentials) {
 	t.Helper()
 	if err := Save(path, v); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func saveState(t *testing.T, path string, s State) {
+	t.Helper()
+	if err := SaveState(path, s); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -56,7 +65,7 @@ func TestAC_AGENT_27_AC_SEC_13_FilesArePrivateFromCreation(t *testing.T) {
 	defer syscall.Umask(old)
 	p := path(t)
 	save(t, p, sampleCreds)
-	save(t, StatePath(p), State{Version: 1, State: "online"})
+	saveState(t, StatePath(p), State{Version: 1, State: "online"})
 	if d, c, s := mode(t, filepath.Dir(p)), mode(t, p), mode(t, StatePath(p)); d != 0o700 || c != 0o600 || s != 0o600 {
 		t.Fatalf("modes %o %o %o", d, c, s)
 	}
@@ -106,6 +115,8 @@ func TestFR_AGENT_03_BrokenFilesAreRefused(t *testing.T) {
 		"bad host id": strings.Replace(good, "hst_", "x", 1),
 		"bad secret":  strings.Replace(good, "hwa_x", "hwa_x\\n", 1),
 		"no secret":   strings.Replace(good, "hwa_x", "", 1),
+		"spaced":      strings.Replace(good, "hwa_x", "hwa_a b", 1),
+		"escape id":   strings.Replace(good, "hst_1", "hst_\\u001b[2J", 1),
 	} {
 		p := filepath.Join(t.TempDir(), "credentials.json")
 		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
@@ -167,6 +178,34 @@ func TestHelperProcess(t *testing.T) {
 	}
 }
 
+func TestFR_AGENT_03_ASymlinkTargetKeepsItsMode(t *testing.T) {
+	dir := t.TempDir()
+	target, link := filepath.Join(dir, "other"), filepath.Join(dir, "credentials.json")
+	if err := cmp.Or(os.WriteFile(target, []byte("not credentials"), 0o644), os.Symlink(target, link)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(link, slog.New(slog.DiscardHandler)); err == nil {
+		t.Fatal("accepted")
+	}
+	if got := mode(t, target); got != 0o644 {
+		t.Fatalf("target mode changed to %o", got)
+	}
+}
+
+func TestFR_AGENT_03_ALeftoverTemporaryFileIsReplaced(t *testing.T) {
+	p := path(t)
+	save(t, p, sampleCreds)
+	outside := filepath.Join(t.TempDir(), "outside")
+	if err := cmp.Or(os.WriteFile(outside, []byte("keep"), 0o644), os.Symlink(outside, p+".tmp")); err != nil {
+		t.Fatal(err)
+	}
+	save(t, p, sampleCreds)
+	data, err := os.ReadFile(outside)
+	if err != nil || string(data) != "keep" || !slices.Equal(files(t, filepath.Dir(p)), []string{"credentials.json"}) {
+		t.Fatal(string(data), err, files(t, filepath.Dir(p)))
+	}
+}
+
 func TestFR_AGENT_03_FullDiskKeepsTheOldFile(t *testing.T) {
 	p := path(t)
 	save(t, p, sampleCreds)
@@ -194,6 +233,9 @@ func TestFR_AGENT_03_KillDuringSaveNeverLeavesAHalfFile(t *testing.T) {
 		cmd.Wait()
 		if _, err := Read(p); err != nil || mode(t, p) != 0o600 {
 			t.Fatal(err)
+		}
+		if names := files(t, filepath.Dir(p)); len(names) > 2 {
+			t.Fatalf("temporary files pile up: %v", names)
 		}
 		for _, name := range files(t, filepath.Dir(p)) {
 			if got := mode(t, filepath.Join(filepath.Dir(p), name)); got != 0o600 {

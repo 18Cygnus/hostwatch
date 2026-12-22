@@ -132,9 +132,7 @@ func (a *agent) loop(ctx context.Context) error {
 	a.interval.Store(int64(cmp.Or(a.Interval, defaultInterval)))
 	a.host = a.Source.Host(proto.Sample{})
 	a.queue = client.NewQueue(a.elapsed(), a.every())
-	if err := a.save(); err != nil {
-		return err
-	}
+	a.save()
 	samples := make(chan reading, client.Capacity)
 	sampling, stop := context.WithCancel(ctx)
 	defer stop()
@@ -153,9 +151,7 @@ func (a *agent) loop(ctx context.Context) error {
 		if ctx.Err() == nil && a.queue.Due <= a.elapsed() {
 			a.push(ctx)
 		}
-		if err := a.save(); err != nil {
-			return err
-		}
+		a.save()
 	}
 	select {
 	case r := <-samples:
@@ -165,7 +161,8 @@ func (a *agent) loop(ctx context.Context) error {
 	last, cancel := context.WithTimeout(context.WithoutCancel(ctx), finalPush)
 	defer cancel()
 	a.push(last)
-	return a.save()
+	a.save()
+	return nil
 }
 
 func (a *agent) sample(ctx context.Context, out chan<- reading) {
@@ -326,14 +323,13 @@ func older(have, want string) bool {
 	return haveOK && wantOK && slices.Compare(h[:], w[:]) < 0
 }
 
-func (a *agent) save() error {
+func (a *agent) save() {
 	now := a.Clock.Now().UTC()
 	if phase := string(a.queue.Phase); phase != a.state.State {
 		a.state.State, a.state.Since = phase, now
 	}
 	a.state.Version, a.state.Buffered, a.state.Dropped = creds.Version, a.queue.Len(), a.queue.Dropped
-	if err := creds.Save(creds.StatePath(a.CredsFile), a.state); err != nil {
-		return fail(ExitWrite, "cannot write the agent state: %w", err)
+	if err := creds.SaveState(creds.StatePath(a.CredsFile), a.state); err != nil && a.once("state", time.Hour) {
+		a.Log.Warn("cannot write the agent state, hw agent status will be out of date", "error", err)
 	}
-	return nil
 }

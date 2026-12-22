@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -15,8 +16,10 @@ import (
 )
 
 const (
-	Version  = 1
-	maxBytes = 64 << 10
+	Version    = 1
+	maxBytes   = 64 << 10
+	maxIDBytes = 128
+	idAlphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-"
 )
 
 type Credentials struct {
@@ -53,13 +56,14 @@ func Open(path string, log *slog.Logger) (Credentials, error) {
 	if owner := info.Sys().(*syscall.Stat_t).Uid; owner != uint32(os.Geteuid()) {
 		return Credentials{}, fmt.Errorf("%s is owned by uid %d, run the agent as that user or enroll again", path, owner)
 	}
-	if info.Mode().Perm()&0o077 != 0 {
+	c, err := decode(path, f)
+	if err == nil && info.Mode().Perm()&0o077 != 0 {
 		if err := f.Chmod(0o600); err != nil {
 			return Credentials{}, fmt.Errorf("%s is readable by others: %w", path, err)
 		}
 		log.Warn("credentials file was open to other users, mode set to 0600", "path", path, "mode", info.Mode().Perm().String())
 	}
-	return decode(path, f)
+	return c, err
 }
 
 func Read(path string) (Credentials, error) {
@@ -74,12 +78,18 @@ func Read(path string) (Credentials, error) {
 func decode(path string, r io.Reader) (Credentials, error) {
 	var c Credentials
 	err := json.UnmarshalRead(io.LimitReader(r, maxBytes), &c)
-	visible := func(r rune) bool { return r <= ' ' || r > '~' }
-	if err != nil || c.Version != Version || c.HubURL == "" || !strings.HasPrefix(c.HostID, "hst_") ||
-		!strings.HasPrefix(c.AgentSecret, "hwa_") || strings.ContainsFunc(c.AgentSecret, visible) {
+	if err != nil || c.Version != Version || c.HubURL == "" || !Valid(c.HostID, c.AgentSecret) {
 		return Credentials{}, fmt.Errorf("%s is damaged or from another version, run hw agent enroll --force", path)
 	}
 	return c, nil
+}
+
+func Valid(hostID, secret string) bool {
+	shaped := func(s, prefix string) bool {
+		rest, ok := strings.CutPrefix(s, prefix)
+		return ok && rest != "" && len(rest) <= maxIDBytes && strings.Trim(rest, idAlphabet) == ""
+	}
+	return shaped(hostID, "hst_") && shaped(secret, "hwa_")
 }
 
 func ReadState(path string) (State, error) {
@@ -102,20 +112,8 @@ func Prepare(path string) error {
 	return cmp.Or(f.Close(), os.Remove(f.Name()))
 }
 
-func Save(path string, v any) error {
-	f, err := create(path)
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	err = json.MarshalWrite(f, v)
-	if err == nil {
-		err = f.Sync()
-	}
-	if err = cmp.Or(err, f.Close()); err != nil {
-		return err
-	}
-	if err := os.Rename(f.Name(), path); err != nil {
+func Save(path string, c Credentials) error {
+	if err := replace(path, c, (*os.File).Sync); err != nil {
 		return err
 	}
 	dir, err := os.Open(filepath.Dir(path))
@@ -123,6 +121,26 @@ func Save(path string, v any) error {
 		return err
 	}
 	return cmp.Or(dir.Sync(), dir.Close())
+}
+
+func SaveState(path string, s State) error {
+	return replace(path, s, func(*os.File) error { return nil })
+}
+
+func replace(path string, v any, flush func(*os.File) error) error {
+	f, err := create(path)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	err = json.MarshalWrite(f, v)
+	if err == nil {
+		err = flush(f)
+	}
+	if err = cmp.Or(err, f.Close()); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
 }
 
 func create(path string) (*os.File, error) {
@@ -134,7 +152,11 @@ func create(path string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.CreateTemp(dir, ".tmp-*")
+	tmp := path + ".tmp"
+	if err := os.Remove(tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return nil, err
 	}
