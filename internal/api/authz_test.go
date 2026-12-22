@@ -98,7 +98,7 @@ func newWorld(t *testing.T, publicURL string, trusted ...string) *world {
 		w.trusted = append(w.trusted, netip.MustParsePrefix(p))
 	}
 	log := slog.New(slog.NewTextHandler(lockedWriter{w.logs, make(chan struct{}, 1)}, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	w.auth = auth.New(db.Hostwatch, w.clock, log, httpx.LoginFailureAudits(w.clock))
+	w.auth = auth.New(db.Hostwatch, w.clock, log, httpx.FailureAudits(w.clock))
 	w.setPublicURL(t, publicURL)
 	w.handler = w.serve(log, AccountHandlers(w.auth, w.clock, log))
 	return w

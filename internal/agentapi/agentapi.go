@@ -30,10 +30,11 @@ type API struct {
 	log      *slog.Logger
 	decoding chan struct{}
 	large    chan struct{}
+	audits   func(address string) bool
 }
 
 func New(s *ingest.Service, c clock.Clock, log *slog.Logger) *API {
-	return &API{ingest: s, clock: c, log: log, decoding: make(chan struct{}, decodeSlots), large: make(chan struct{}, largeSlots)}
+	return &API{ingest: s, clock: c, log: log, decoding: make(chan struct{}, decodeSlots), large: make(chan struct{}, largeSlots), audits: httpx.FailureAudits(c)}
 }
 
 func (a *API) Handlers() map[string]http.Handler {
@@ -85,7 +86,7 @@ func (a *API) enroll(w http.ResponseWriter, r *http.Request) {
 	token, ip := bearer(r), httpx.ClientIP(r.Context()).String()
 	refuse := func(err error) {
 		problem := a.problem(w, r, err)
-		if problem.Status < http.StatusInternalServerError {
+		if problem.Status < http.StatusInternalServerError && a.audits(httpx.ClientKey(r.Context())) {
 			if err := a.ingest.EnrollRefused(r.Context(), ip, problem.Code); err != nil {
 				a.log.Error("refused enrollment not audited", "error", err)
 			}

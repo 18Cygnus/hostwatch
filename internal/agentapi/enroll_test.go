@@ -210,3 +210,49 @@ func TestNFR_16_EnrollmentIsLimitedPerIP(t *testing.T) {
 		t.Fatalf("created %d limited %d", created, limited)
 	}
 }
+
+func TestFR_AUTH_09_1_ManyAddressesCannotFillTheAuditWithRefusedEnrollments(t *testing.T) {
+	h := newHub(t)
+	rows := func() int {
+		return len(h.config("SELECT id FROM audit_events WHERE action = 'host.enroll_failed'"))
+	}
+	fail := func(ip string) {
+		refused(h, h.do("POST", "/agent/v1/enroll", "hwe_TESTTESTTESTunknown", ip, nil), 401, "invalid_credentials")
+	}
+	for range 3 {
+		fail(h.freshIP())
+	}
+	if rows() != 3 {
+		t.Fatal("a first refusal from a new address was not recorded: ", rows())
+	}
+	h.clock.Advance(100 * time.Minute)
+	for range 10_000 {
+		fail(h.freshIP())
+		h.clock.Advance(time.Minute / 10_000)
+	}
+	if n := rows() - 3; n < 100 || n > 101 {
+		t.Fatal("rows written for 10,000 refusals in a minute: ", n)
+	}
+	fail(h.freshIP())
+	before := rows()
+	token := h.token(tokenOptions{})
+	h.settings("max_hosts = 1")
+	h.enroll("app")
+	refused(h, h.enrollRaw(token, enrollBody("b")), 409, "max_hosts_reached")
+	h.settings("max_hosts = 200")
+	unknown := enrollBody("b")
+	unknown["group"] = "nope"
+	refused(h, h.enrollRaw(token, unknown), 422, "group_not_found")
+	if rows() != before {
+		t.Fatal("max_hosts and group_not_found are outside the limit: ", rows()-before)
+	}
+	h.clock.Advance(time.Minute)
+	ip := h.freshIP()
+	fail(ip)
+	fail(ip)
+	h.clock.Advance(time.Minute)
+	fail(ip)
+	if rows() != before+2 {
+		t.Fatal("one address is paced to one row a minute and the audit recovers: ", rows()-before)
+	}
+}

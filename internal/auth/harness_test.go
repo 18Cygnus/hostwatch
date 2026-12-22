@@ -37,7 +37,7 @@ func newHarness(t *testing.T) *harness {
 	}
 	t.Cleanup(func() { db.Close() })
 	c, logs := testkit.NewClock(), &bytes.Buffer{}
-	return &harness{New(db.Hostwatch, c, slog.New(slog.NewTextHandler(logs, nil)), httpx.LoginFailureAudits(c)), db, c, logs}
+	return &harness{New(db.Hostwatch, c, slog.New(slog.NewTextHandler(logs, nil)), httpx.FailureAudits(c)), db, c, logs}
 }
 
 func (h *harness) write(t *testing.T, fn func(tx *sqlitex.Tx) error) {

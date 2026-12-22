@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/cookiejar"
+	"net/netip"
 	"os"
 	osexec "os/exec"
 	"strings"
@@ -278,5 +279,47 @@ func TestAC_AGENT_06_FR_AUTH_08_AgentAndUserCredentialsDoNotCross(t *testing.T) 
 	}
 	if status, got := call(t, r.url+"/agent/v1/push", secret, pushOf(time.Now(), 1)); status != http.StatusOK {
 		t.Fatal(status, got)
+	}
+}
+
+func TestFR_AUTH_09_1_AnEnrollmentFloodDoesNotHideAFailedLogin(t *testing.T) {
+	o, _ := options(t)
+	o.Config.TrustedProxies = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}
+	var db *sqlitex.DB
+	r := boot(t, o, func(ctx context.Context, opened *sqlitex.DB, o Options) (http.Handler, error) {
+		db = opened
+		return wireHTTP(ctx, opened, o)
+	})
+	await(t, r.url+"/healthz", http.StatusOK)
+	send := func(path, ip, body string) int {
+		t.Helper()
+		req, err := http.NewRequest("POST", r.url+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", r.url)
+		req.Header.Set("X-Forwarded-For", ip)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	for i := range 150 {
+		if status := send("/agent/v1/enroll", fmt.Sprintf("2001:db8:%x::1", i), "{}"); status != http.StatusUnauthorized {
+			t.Fatal(status)
+		}
+	}
+	if status := send("/api/v1/auth/login", "203.0.113.5", `{"email":"ada@example.test","password":"wrong password here"}`); status != http.StatusUnauthorized {
+		t.Fatal(status)
+	}
+	var enrollments, logins int
+	err := db.Hostwatch.Reader.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		return tx.QueryRow(`SELECT count(*) FILTER (WHERE action = 'host.enroll_failed'), count(*) FILTER (WHERE action = 'user.login_failed') FROM audit_events`).Scan(&enrollments, &logins)
+	})
+	if err != nil || enrollments < 100 || enrollments > 101 || logins != 1 {
+		t.Fatalf("enroll_failed %d, login_failed %d: %v", enrollments, logins, err)
 	}
 }
