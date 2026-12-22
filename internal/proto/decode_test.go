@@ -245,8 +245,7 @@ func TestAC_AGENT_12_OutOfRangeSampleIsRejected(t *testing.T) {
 		"samples[1].cpu_pct":             `{"ts":"2026-12-20T14:09:45Z","cpu_pct":120}`,
 		"samples[1].mem_available_bytes": `{"ts":"2026-12-20T14:09:45Z","mem_total_bytes":100,"mem_available_bytes":101}`,
 	} {
-		body := strings.Replace(string(pushJSON(t)), `}]}],`, `}]},`+sample+`],`, 1)
-		body = strings.Replace(body, `}]}]}`, `}]},`+sample+`]}`, 1)
+		body := strings.Replace(string(pushJSON(t)), `}]}]}`, `}]},`+sample+`]}`, 1)
 		req, err := decodePush([]byte(body), "")
 		if err != nil {
 			t.Fatal(err)
@@ -259,7 +258,7 @@ func TestAC_AGENT_12_OutOfRangeSampleIsRejected(t *testing.T) {
 }
 
 func TestAC_AGENT_14_FortyOneSamplesAreRejected(t *testing.T) {
-	for n, ok := range map[int]bool{40: true, 41: false} {
+	for n, ok := range map[int]bool{40: true, 41: false, 42: false} {
 		push := validPush()
 		push.Samples = slices.Repeat(push.Samples, n)
 		body, err := json.Marshal(push)
@@ -301,13 +300,26 @@ func TestAC_AGENT_26_UnknownFieldsAreIgnored(t *testing.T) {
 }
 
 func TestAC_AGENT_26_NullAndMissingMeanNoData(t *testing.T) {
-	body := bytes.Replace(pushJSON(t), []byte(`"ts":`), []byte(`"cpu_pct":null,"disks_x":null,"ts":`), 1)
-	req, err := decodePush(body, "")
+	body := string(pushJSON(t))
+	for _, c := range [][2]string{
+		{`"ts":`, `"cpu_pct":null,"ts":`},
+		{`"disks":[{"mount":"/","total_bytes":100,"used_bytes":40}]`, `"disks":null`},
+		{`"cores":4`, `"addresses":null,"cores":4`},
+	} {
+		if !strings.Contains(body, c[0]) {
+			t.Fatalf("fixture lacks %s", c[0])
+		}
+		body = strings.Replace(body, c[0], c[1], 1)
+	}
+	req, err := decodePush([]byte(body), "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := req.Validate(); err != nil {
 		t.Fatal(err)
+	}
+	if req.Samples[0].CPUPct != nil || req.Samples[0].Disks != nil || req.Host.Addresses != nil {
+		t.Fatalf("null became data: %+v", req)
 	}
 }
 
