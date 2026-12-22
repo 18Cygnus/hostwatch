@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -696,5 +697,36 @@ func TestAFailedRequestIsLogged(t *testing.T) {
 	into[any](t, w.call(t, "/api/v1/me", request{method: "PATCH", as: a, body: `{}`}), 500)
 	if log := w.logs.String(); !strings.Contains(log, `level=ERROR msg="request failed"`) || !strings.Contains(log, "no audit") {
 		t.Fatal(log)
+	}
+}
+
+func TestFR_AUTH_02_3_GETAnswersWithoutWaitingForABodyAndClosesTheConnection(t *testing.T) {
+	w := newWorld(t, hubURL)
+	w.addUser(t, "ada@example.test", "admin")
+	a := w.logIn(t, "ada@example.test", password)
+	s := httptest.NewServer(w.handler)
+	t.Cleanup(s.Close)
+	for _, c := range []struct{ request, path, header, sent, status string }{
+		{"GET", "/api/v1/me", "Content-Type: application/json\r\nContent-Length: 10\r\n", "{", "200"},
+		{"GET", "/api/v1/me/sessions", "Content-Length: 10\r\n", "", "200"},
+		{"HEAD", "/api/v1/me/tokens", "Content-Type: text/plain\r\nContent-Length: 1000000\r\n", "x", "200"},
+		{"GET", "/api/v1/me", "Transfer-Encoding: chunked\r\n", "5\r\nabc", "200"},
+		{"GET", "/api/v1/me", "Expect: 100-continue\r\nContent-Type: application/json\r\nContent-Length: 10\r\n", "", "200"},
+	} {
+		conn, err := net.Dial("tcp", s.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn.SetDeadline(time.Now().Add(5 * time.Second))
+		fmt.Fprintf(conn, "%s %s HTTP/1.1\r\nHost: hub.example.test\r\nCookie: hw_session=%s\r\n%s\r\n%s", c.request, c.path, a.cookie, c.header, c.sent)
+		reply, err := io.ReadAll(conn)
+		conn.Close()
+		if err != nil || !strings.HasPrefix(string(reply), "HTTP/1.1 "+c.status) || !strings.Contains(string(reply), "Connection: close\r\n") {
+			t.Errorf("%s %s with a held body: %v\n%.200s", c.request, c.path, err, reply)
+		}
+	}
+	rec := w.do(request{method: "GET", url: "/api/v1/me", as: a})
+	if rec.Code != 200 || rec.Header().Get("Connection") != "" {
+		t.Fatal("a GET without a body must keep the connection: ", rec.Code, rec.Header())
 	}
 }
