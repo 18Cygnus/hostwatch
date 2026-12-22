@@ -3,6 +3,7 @@ package agentapi_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
 	"testing"
@@ -163,4 +164,37 @@ func TestFR_AGENT_12_TheShiftThresholdsAreExactAndTheShiftIsRounded(t *testing.T
 		counts(h, a.accept(ms(c.skew), a.batch(ms(c.skew), 1)...), 1, 0, 0)
 		h.want(h.metrics("SELECT ts - agent_ts FROM host_samples WHERE host_id = ?", a.id), c.moved)
 	}
+}
+
+func TestFR_METRIC_05_PresenceIsWrittenBeforeTheBodyIsRead(t *testing.T) {
+	h := newHub(t)
+	a := h.enroll("app")
+	h.clock.Advance(time.Minute)
+	body := encode(a.body(0))
+	done := a.stall(body, 5)
+	defer done()
+	want := []string{fmt.Sprint(h.clock.Now().Unix())}
+	for start := time.Now(); !slices.Equal(h.metrics("SELECT last_seen_at FROM host_presence"), want); time.Sleep(10 * time.Millisecond) {
+		if time.Since(start) > 5*time.Second {
+			t.Fatal("presence waits for the body")
+		}
+	}
+	if status := done(); status != 200 {
+		t.Fatalf("status %d", status)
+	}
+}
+
+func TestFR_METRIC_05_AHostWhoseSamplesAlwaysFailStaysOnline(t *testing.T) {
+	h := newHub(t)
+	broken, healthy := h.enroll("broken"), h.enroll("healthy")
+	h.exec(h.db.Metrics, fmt.Sprintf("CREATE TRIGGER poison BEFORE INSERT ON host_samples WHEN new.host_id = '%s' BEGIN SELECT RAISE(ABORT, 'poison'); END", broken.id))
+	for range 3 {
+		h.clock.Advance(time.Minute)
+		refused(h, broken.push(0, sample(h.clock.Now())), 500, "internal")
+		counts(h, healthy.push(0, sample(h.clock.Now())), 1, 0, 0)
+		if seen := broken.lastSeen(); seen != fmt.Sprint(h.clock.Now().Add(-2*time.Second).Unix()) {
+			t.Fatalf("the broken host was last seen at %s", seen)
+		}
+	}
+	h.want([]string{broken.sampleCount()}, "0")
 }

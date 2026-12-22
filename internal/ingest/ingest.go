@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/proto"
@@ -26,6 +27,8 @@ type Service struct {
 	clock clock.Clock
 	log   *slog.Logger
 	queue *storemetrics.Queue
+
+	retention time.Duration
 
 	mu       sync.RWMutex
 	bySecret map[string]string

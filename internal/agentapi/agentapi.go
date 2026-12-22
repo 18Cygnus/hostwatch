@@ -67,11 +67,9 @@ func bearer(r *http.Request) string {
 func (a *API) push(w http.ResponseWriter, r *http.Request) {
 	received := a.clock.Now()
 	hostID, _ := r.Context().Value(hostKey{}).(string)
+	a.ingest.Touch(r.Context(), hostID, received)
 	var request proto.PushRequest
 	if problem := a.decode(w, r, &request); problem != nil {
-		if err := <-a.ingest.Touch(r.Context(), hostID, received); err != nil {
-			a.log.Error("presence not recorded", "host_id", hostID, "error", err)
-		}
 		httpx.WriteProblem(w, r, *problem)
 		return
 	}

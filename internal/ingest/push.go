@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -43,10 +44,8 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 	}
 
 	skew := r.SentAt.Sub(received).Milliseconds()
-	future := slices.ContainsFunc(r.Samples, func(sample proto.Sample) bool {
-		return sample.TS.Sub(received) > maxAhead || sample.TS.Sub(r.SentAt) > maxAhead
-	})
-	oldest := received.Add(-time.Duration(settings.RetentionSamplesHours) * time.Hour).Unix()
+	future := ahead(received, r)
+	oldest := received.Add(-cmp.Or(s.retention, time.Duration(settings.RetentionSamplesHours)*time.Hour)).Unix()
 	response := proto.PushResponse{
 		ServerTime:  received.UTC().Truncate(time.Second),
 		HostID:      hostID,
@@ -99,9 +98,6 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 		}
 		return storemetrics.SetPresence(write, tx, push)
 	})
-	if errors.Is(err, storemetrics.ErrQueueFull) {
-		s.Touch(ctx, hostID, received)
-	}
 	if err == nil {
 		err = <-done
 	}
@@ -120,6 +116,12 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 		s.Alerts.Poke(hostID)
 	}
 	return response, nil
+}
+
+func ahead(received time.Time, r *proto.PushRequest) bool {
+	return slices.ContainsFunc(r.Samples, func(sample proto.Sample) bool {
+		return sample.TS.Sub(received) > maxAhead || sample.TS.Sub(r.SentAt) > maxAhead
+	})
 }
 
 func nextShift(last *int64, skew int64) *int64 {
@@ -141,6 +143,9 @@ func (s *Service) Touch(ctx context.Context, hostID string, received time.Time) 
 			return nil
 		}
 		_, err := storemetrics.Touch(ctx, tx, hostID, received.Unix())
+		if err != nil {
+			s.log.Error("presence not recorded", "host_id", hostID, "error", err)
+		}
 		return err
 	})
 	return done

@@ -425,8 +425,16 @@ func (a *agent) accept(skew time.Duration, samples ...object) reply {
 	return res
 }
 
+func (h *hub) settle() {
+	h.t.Helper()
+	if err := <-h.service.Touch(context.Background(), "nobody", h.clock.Now()); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
 func (a *agent) lastSeen() string {
 	a.h.t.Helper()
+	a.h.settle()
 	got := a.h.metrics("SELECT last_seen_at FROM host_presence WHERE host_id = ?", a.id)
 	if len(got) != 1 {
 		a.h.t.Fatalf("presence rows: %q", got)

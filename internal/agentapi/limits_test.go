@@ -305,6 +305,7 @@ func TestFR_METRIC_05_A503PushStillCountsAsSeen(t *testing.T) {
 	first := <-turnedAway
 	release()
 	wg.Wait()
+	h.settle()
 	h.restart()
 	h.want([]string{first.lastSeen()}, fmt.Sprint(h.clock.Now().Unix()))
 }
