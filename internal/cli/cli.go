@@ -19,8 +19,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runHub(args[1:], stdout, stderr)
 	case len(args) > 0 && args[0] == "agent":
 		return agentCommand(args[1:], stdout, stderr)
+	case len(args) >= 2 && args[0] == "master-key" && args[1] == "show":
+		return showMasterKey(args[2:], stdout, stderr)
 	}
-	fmt.Fprintln(stderr, "usage: hw hub [flags] | hw agent --help | hw --version")
+	fmt.Fprintln(stderr, "usage: hw hub [flags] | hw agent --help | hw master-key show [flags] | hw --version")
 	return 2
 }
 

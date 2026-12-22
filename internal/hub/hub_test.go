@@ -42,7 +42,7 @@ func (s *syncBuffer) String() string {
 func options(t *testing.T) (Options, *syncBuffer) {
 	logs := &syncBuffer{}
 	return Options{
-		Config: config.Hub{Listen: "127.0.0.1:0", DataDir: t.TempDir(), DBReaders: 2},
+		Config: config.Hub{Listen: "127.0.0.1:0", ConfigDir: t.TempDir(), DataDir: t.TempDir(), DBReaders: 2},
 		Log:    slog.New(slog.NewTextHandler(logs, nil)),
 		UI:     fstest.MapFS{"index.html": {Data: []byte("<title>hostwatch</title>")}},
 		AppJS:  func() []byte { return []byte("app()") },

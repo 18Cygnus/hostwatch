@@ -71,11 +71,13 @@ func Load(args []string, getenv func(string) string) (Hub, error) {
 		set.String(strings.ReplaceAll(name, "_", "-"), "", "")
 	}
 	reset := set.Bool("reset-metrics", false, "")
-	if err := set.Parse(args); err != nil {
-		return Hub{}, fmt.Errorf("%w: %w", ErrUsage, err)
+	if err := set.Parse(args); errors.Is(err, flag.ErrHelp) {
+		return Hub{}, err
+	} else if err != nil {
+		return Hub{}, fmt.Errorf("%w: unknown flag, missing value or bad value (see --help)", ErrUsage)
 	}
 	if set.NArg() > 0 {
-		return Hub{}, fmt.Errorf("%w: unexpected argument %q", ErrUsage, set.Arg(0))
+		return Hub{}, fmt.Errorf("%w: unexpected argument (see --help)", ErrUsage)
 	}
 	flags, env := map[string]string{}, map[string]string{}
 	set.Visit(func(f *flag.Flag) { flags[strings.ReplaceAll(f.Name, "-", "_")] = f.Value.String() })

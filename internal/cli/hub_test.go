@@ -30,13 +30,13 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func hubArgs(dir string, extra ...string) []string {
-	return append([]string{"hub", "--config-dir", dir, "--data-dir", dir, "--listen", "127.0.0.1:0"}, extra...)
+func hubArgs(config, data string, extra ...string) []string {
+	return append([]string{"hub", "--config-dir", config, "--data-dir", data, "--listen", "127.0.0.1:0"}, extra...)
 }
 
 func TestFR_HUB_12_H1_01_HubServesAndExitsZeroOnSIGTERM(t *testing.T) {
 	cmd := exec.Command(os.Args[0])
-	cmd.Env = append(os.Environ(), childArgs+"="+strings.Join(hubArgs(t.TempDir(), "--log-format", "json"), "\n"))
+	cmd.Env = append(os.Environ(), childArgs+"="+strings.Join(hubArgs(t.TempDir(), t.TempDir(), "--log-format", "json"), "\n"))
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -104,14 +104,14 @@ func TestFR_HUB_01_H1_12_StartFailuresAreClear(t *testing.T) {
 		code int
 		want []string
 	}{
-		"port in use":   {hubArgs(t.TempDir(), "--listen", taken.Addr().String()), 1, []string{taken.Addr().String(), "address already in use"}},
-		"lock held":     {hubArgs(locked), 1, []string{"hub.lock", "stop the hub first"}},
-		"bad toml":      {hubArgs(toml("listen = [")), 78, []string{"hub.toml"}},
-		"unknown key":   {hubArgs(toml("lisen = \"x\"")), 78, []string{"hub.toml", "lisen"}},
-		"bad value":     {hubArgs(t.TempDir(), "--db-readers", "0"), 78, []string{"db_readers"}},
-		"cannot write":  {hubArgs(t.TempDir(), "--data-dir", filepath.Join(readonly, "data")), 74, []string{"permission denied"}},
-		"unknown flag":  {hubArgs(t.TempDir(), "--nope"), 2, []string{"-nope"}},
-		"stray argment": {hubArgs(t.TempDir(), "extra"), 2, []string{`"extra"`}},
+		"port in use":   {hubArgs(t.TempDir(), t.TempDir(), "--listen", taken.Addr().String()), 1, []string{taken.Addr().String(), "address already in use"}},
+		"lock held":     {hubArgs(t.TempDir(), locked), 1, []string{"hub.lock", "stop the hub first"}},
+		"bad toml":      {hubArgs(toml("listen = ["), t.TempDir()), 78, []string{"hub.toml"}},
+		"unknown key":   {hubArgs(toml("lisen = \"x\""), t.TempDir()), 78, []string{"hub.toml", "lisen"}},
+		"bad value":     {hubArgs(t.TempDir(), t.TempDir(), "--db-readers", "0"), 78, []string{"db_readers"}},
+		"cannot write":  {hubArgs(t.TempDir(), filepath.Join(readonly, "data")), 74, []string{"permission denied"}},
+		"unknown flag":  {hubArgs(t.TempDir(), t.TempDir(), "--nope"), 2, []string{"unknown flag"}},
+		"stray argment": {hubArgs(t.TempDir(), t.TempDir(), "extra"), 2, []string{"unexpected argument"}},
 	} {
 		if name == "cannot write" && os.Geteuid() == 0 {
 			continue

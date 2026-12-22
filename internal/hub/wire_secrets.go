@@ -1,0 +1,58 @@
+package hub
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"path/filepath"
+
+	"github.com/18cygnus/hostwatch/internal/secrets"
+	"github.com/18cygnus/hostwatch/internal/store/config"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+)
+
+func StartSecrets(ctx context.Context, db *sqlitex.DB, configDir, dataDir string, lookup func(string) (string, bool)) (secrets.Key, error) {
+	var backupDir string
+	if err := db.Hostwatch.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+		backupDir, err = config.BackupLocalDir(tx)
+		return err
+	}); err != nil {
+		return secrets.Key{}, err
+	}
+	if !filepath.IsAbs(backupDir) {
+		backupDir = filepath.Join(dataDir, backupDir)
+	}
+	key, _, err := secrets.Load(configDir, lookup)
+	missing := errors.Is(err, secrets.ErrNoKey)
+	if err != nil && !missing {
+		return secrets.Key{}, err
+	}
+	for _, folder := range []string{dataDir, backupDir} {
+		if err := secrets.CheckOutside(folder, configDir, lookup); err != nil {
+			return secrets.Key{}, err
+		}
+	}
+	if missing {
+		if err := db.Hostwatch.Writer.Do(ctx, config.MarkKeyMissing); err != nil {
+			return secrets.Key{}, err
+		}
+		if key, err = secrets.Create(configDir); err != nil {
+			return secrets.Key{}, err
+		}
+	}
+	var previous, state string
+	if err := db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+		previous, state, err = config.ScanSecrets(tx, key.ID())
+		return err
+	}); err != nil {
+		return secrets.Key{}, err
+	}
+	switch {
+	case previous != "" && previous != key.ID():
+		slog.Warn("the master key changed: put the previous key back, or store the new recovery key (hw master-key show)",
+			"previous_key_id", previous, "key_id", key.ID(), "key_state", state)
+	case state != "ok":
+		slog.Warn("stored secrets need to be entered again", "key_state", state, "key_id", key.ID())
+	}
+	return key, nil
+}

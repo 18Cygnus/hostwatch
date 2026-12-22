@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/api"
@@ -16,6 +17,9 @@ import (
 var newMux = api.Mux
 
 func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, error) {
+	if _, err := StartSecrets(ctx, db, o.Config.ConfigDir, o.Config.DataDir, os.LookupEnv); err != nil {
+		return nil, err
+	}
 	publicURL, err := storeconfig.PublicURL(ctx, db.Hostwatch.Reader)
 	if err != nil {
 		return nil, err

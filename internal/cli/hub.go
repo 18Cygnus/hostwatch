@@ -25,17 +25,9 @@ const (
 )
 
 func runHub(args []string, stdout, stderr io.Writer) int {
-	cfg, err := config.Load(args, os.Getenv)
-	switch {
-	case errors.Is(err, flag.ErrHelp):
-		fmt.Fprint(stdout, config.Usage())
-		return 0
-	case errors.Is(err, config.ErrUsage):
-		fmt.Fprintln(stderr, "hw hub:", err)
-		return exitUsage
-	case err != nil:
-		fmt.Fprintln(stderr, "hw hub:", err)
-		return exitConfig
+	cfg, code, ok := loadConfig("hw hub", config.Usage(), args, stdout, stderr)
+	if !ok {
+		return code
 	}
 	options := &slog.HandlerOptions{Level: cfg.LogLevel}
 	var handler slog.Handler = slog.NewTextHandler(stderr, options)
@@ -52,6 +44,22 @@ func runHub(args []string, stdout, stderr io.Writer) int {
 		return exitCode(err)
 	}
 	return 0
+}
+
+func loadConfig(command, usage string, args []string, stdout, stderr io.Writer) (config.Hub, int, bool) {
+	cfg, err := config.Load(args, os.Getenv)
+	switch {
+	case errors.Is(err, flag.ErrHelp):
+		fmt.Fprint(stdout, usage)
+		return cfg, 0, false
+	case errors.Is(err, config.ErrUsage):
+		fmt.Fprintln(stderr, command+":", err)
+		return cfg, exitUsage, false
+	case err != nil:
+		fmt.Fprintln(stderr, command+":", err)
+		return cfg, exitConfig, false
+	}
+	return cfg, 0, true
 }
 
 func exitCode(err error) int {
