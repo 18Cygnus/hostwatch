@@ -117,7 +117,7 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 		return response, ErrInvalidTimestamp
 	}
 	if err := s.setFacts(ctx, hostID, facts, hostFacts(r.AgentVersion, &r.Host)); err != nil {
-		return response, err
+		s.log.Error("host facts not updated", "host_id", hostID, "error", err)
 	}
 	if s.Alerts != nil {
 		s.Alerts.Poke(hostID)

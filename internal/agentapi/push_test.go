@@ -444,3 +444,15 @@ func TestAC_SEC_12_AHostMissingFromTheDatabaseIsForgotten(t *testing.T) {
 	}
 	refused(h, a.push(0, sample(h.clock.Now())), 401, "invalid_credentials")
 }
+
+func TestFR_HOST_04_FactsThatCannotBeWrittenDoNotFailTheStoredPush(t *testing.T) {
+	h := newHub(t)
+	a := h.enroll("app")
+	h.exec(h.db.Hostwatch, "CREATE TRIGGER no_facts BEFORE UPDATE ON hosts BEGIN SELECT RAISE(ABORT, 'no'); END")
+	body := a.body(0, sample(h.clock.Now()))
+	body["agent_version"] = "0.2.0"
+	counts(h, a.send(encode(body)), 1, 0, 0)
+	if !strings.Contains(h.logs.String(), "host facts not updated") {
+		t.Fatal("the failure was not logged")
+	}
+}
