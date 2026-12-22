@@ -283,7 +283,7 @@ func TestFR_AGENT_04_NetworkCounterAnomalies(t *testing.T) {
 }
 
 func TestFR_AGENT_04_InterfaceSelection(t *testing.T) {
-	excluded := []any{"lo", "docker0", "br-1a2b", "veth12", "cni0", "flannel.1", "virbr0", "tun0", "tap0", "wg0"}
+	excluded := []any{"lo", "docker0", "br-1a2b", "veth12", "cni0", "flannel.1", "virbr0", "tun0", "tap0", "wg0", "tailscale0", "ztabcdef12"}
 	for name, tc := range map[string]struct {
 		ifaces   string
 		physical []string
@@ -292,10 +292,11 @@ func TestFR_AGENT_04_InterfaceSelection(t *testing.T) {
 	}{
 		"excluded names are dropped even when physical": {"", []string{"eth0", "lo", "docker0"}, []string{"eth0"}, []string{"eth0"}},
 		"bond counts its slaves only":                   {"", []string{"eth0", "eth1"}, []string{"eth0", "eth1", "bond0"}, []string{"eth0", "eth1"}},
-		"bridge and vlan are not counted again":         {"", []string{"eno1"}, []string{"eno1", "br0", "eno1.100", "vlan7", "tailscale0"}, []string{"eno1"}},
+		"bridge and vlan are not counted again":         {"", []string{"eno1"}, []string{"eno1", "br0", "eno1.100", "vlan7", "macvlan0"}, []string{"eno1"}},
 		"guest with only virtual interfaces":            {"", nil, []string{"venet0"}, []string{"venet0"}},
 		"HW_NET_IFACES wins over both rules":            {"wg0, bond0", []string{"eth0"}, []string{"eth0", "bond0"}, []string{"wg0", "bond0"}},
 		"HW_NET_IFACES names nothing present":           {"eth9", []string{"eth0"}, []string{"eth0"}, nil},
+		"LXC guest does not add its VPNs to eth0":       {"", nil, []string{"eth0", "tailscale0", "ztabcdef12"}, []string{"eth0"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t, Options{NetIfaces: tc.ifaces}, nil)

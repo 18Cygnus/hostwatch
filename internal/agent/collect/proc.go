@@ -19,7 +19,7 @@ const maxNetBps = 1e12
 var (
 	errUnparsed = errors.New("missing or unexpected content")
 
-	virtualPrefixes = []string{"docker", "br-", "veth", "cni", "flannel", "virbr", "tun", "tap", "wg"}
+	virtualPrefixes = []string{"docker", "br-", "veth", "cni", "flannel", "virbr", "tun", "tap", "wg", "tailscale", "zt"}
 )
 
 type cpuTimes [8]uint64
