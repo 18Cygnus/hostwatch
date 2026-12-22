@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -537,5 +538,69 @@ func TestNFR_14_F3_03_AKeyPutInTheFileVariableIsNeverPrinted(t *testing.T) {
 				t.Fatalf("error shows the value: %v", err)
 			}
 		})
+	}
+}
+
+func TestFR_SETUP_01_F3_02_AKeyPutBackWhileCreatingIsNotOverwritten(t *testing.T) {
+	if runtime.NumCPU() < 2 {
+		t.Skip("the race needs two CPUs")
+	}
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(max(2, runtime.GOMAXPROCS(0))))
+	restored := testKey(7)
+	during := 0
+	for attempt := 0; attempt < 5000 && during < 20; attempt++ {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "master.key")
+		saved := write(t, filepath.Join(t.TempDir(), "master.key.old"), restored.raw()[:], 0o600)
+		finished, moved := make(chan struct{}), make(chan bool)
+		go func() {
+			seen := false
+			for !seen {
+				select {
+				case <-finished:
+					moved <- false
+					return
+				default:
+					_, err := os.Lstat(path + ".tmp")
+					seen = err == nil
+				}
+			}
+			moved <- os.Rename(saved, path) == nil
+		}()
+		Create(dir)
+		close(finished)
+		if !<-moved {
+			continue
+		}
+		during++
+		data, err := os.ReadFile(path)
+		if err != nil || string(data) != string(restored.raw()[:]) {
+			t.Fatalf("the restored key was overwritten: %v", err)
+		}
+		if k, err := Create(dir); err != nil || k.ID() != restored.ID() {
+			t.Fatalf("next start: %v", err)
+		}
+	}
+	if during == 0 {
+		t.Fatal("the key was never put back while creating")
+	}
+	t.Logf("put back during %d creations", during)
+}
+
+func TestFR_SETUP_01_F3_02_SecondLinkLeftByAKilledProcessIsRemoved(t *testing.T) {
+	dir := t.TempDir()
+	k, err := Create(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "master.key")
+	if err := os.Link(path, path+".tmp"); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := Create(dir); err != nil || again.ID() != k.ID() {
+		t.Fatalf("%v", err)
+	}
+	if got := entries(t, dir); !slices.Equal(got, []string{"master.key"}) {
+		t.Fatalf("folder holds %v", got)
 	}
 }

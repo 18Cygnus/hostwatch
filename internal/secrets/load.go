@@ -99,17 +99,20 @@ func Create(configDir string) (Key, error) {
 		return Key{}, fmt.Errorf("lock %s: %w", configDir, err)
 	}
 	path := filepath.Join(configDir, fileName)
+	partial := path + ".tmp"
+	if err := os.Remove(partial); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return Key{}, err
+	}
 	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
 		return readKey(path, true)
 	}
 	raw := new([size]byte)
 	rand.Read(raw[:])
-	partial := path + ".tmp"
+	defer os.Remove(partial)
 	if err := writeSynced(partial, raw[:]); err != nil {
-		os.Remove(partial)
 		return Key{}, err
 	}
-	if err := os.Rename(partial, path); err != nil {
+	if err := os.Link(partial, path); err != nil {
 		return Key{}, err
 	}
 	if err := dir.Sync(); err != nil {
@@ -119,9 +122,6 @@ func Create(configDir string) (Key, error) {
 }
 
 func writeSynced(path string, data []byte) error {
-	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
