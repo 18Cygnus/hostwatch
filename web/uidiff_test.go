@@ -59,13 +59,14 @@ func TestFR_HUB_11_UIDiffAcceptsRecordedHunksOnly(t *testing.T) {
 		t.Fatalf("ui-diff on the checked-in tree: %v\n%s", err, out)
 	}
 	for name, change := range map[string]struct{ file, old, new string }{
-		"script":       {"web/static/js/01-data.js", "const HOSTS", "var HOSTS"},
-		"style":        {"web/static/css/app.css", ".brand{", ".brand {"},
-		"shell":        {"web/static/index.html", `<div class="app">`, `<div class="app" >`},
-		"boot":         {"web/static/js/theme-boot.js", "window.TOKEN_KEYS", "window.TOKEN_KEYZ"},
-		"script tag":   {"web/static/index.html", "js/app.js", "js/02-helpers.js"},
-		"stale record": {"web/CHANGES.md", "-  var css = '';", "-  var csx = '';"},
-		"source":       {"web/app.html", "<title>hostwatch</title>", "<title>hostwatch </title>"},
+		"script":        {"web/static/js/01-data.js", "const HOSTS", "var HOSTS"},
+		"style":         {"web/static/css/app.css", ".brand{", ".brand {"},
+		"binary script": {"web/static/js/01-data.js", "const HOSTS", "const\x00HOSTS"},
+		"shell":         {"web/static/index.html", `<div class="app">`, `<div class="app" >`},
+		"boot":          {"web/static/js/theme-boot.js", "window.TOKEN_KEYS", "window.TOKEN_KEYZ"},
+		"script tag":    {"web/static/index.html", "js/app.js", "js/02-helpers.js"},
+		"stale record":  {"web/CHANGES.md", "-  var css = '';", "-  var csx = '';"},
+		"source":        {"web/app.html", "<title>hostwatch</title>", "<title>hostwatch </title>"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := repoCopy(t)
@@ -74,6 +75,23 @@ func TestFR_HUB_11_UIDiffAcceptsRecordedHunksOnly(t *testing.T) {
 				t.Fatalf("ui-diff accepted an unrecorded change:\n%s", out)
 			}
 		})
+	}
+}
+
+func TestNFR_15_GenSchemesReproducesSchemesCSS(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("scripts/gen-schemes needs node")
+	}
+	dir := repoCopy(t)
+	if out, err := script(dir, "gen-schemes"); err != nil {
+		t.Fatalf("gen-schemes: %v\n%s", err, out)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "web/static/css/schemes.css"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want, err := os.ReadFile("static/css/schemes.css"); err != nil || string(got) != string(want) {
+		t.Fatalf("static/css/schemes.css is not the output of scripts/gen-schemes: %v", err)
 	}
 }
 

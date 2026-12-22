@@ -1,8 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { dom, errors, prepare, themes, visit, web } from './app';
+import { dom, errors, prepare, themes, visit } from './app';
 
 const phone = { width: 390, height: 844 };
 const tablet = { width: 800, height: 900 };
@@ -94,13 +91,6 @@ test('NFR_15 the seven colorways compute to the prototype values in both modes',
   await visit(page, 'u1');
   expect(prototype).toHaveLength(14);
   expect(await read()).toEqual(prototype);
-});
-
-test('NFR_15 scripts/gen-schemes reproduces the committed schemes.css', () => {
-  const file = path.join(web, 'static/css/schemes.css');
-  const committed = readFileSync(file, 'utf8');
-  execFileSync(path.join(web, '../scripts/gen-schemes'));
-  expect(readFileSync(file, 'utf8')).toBe(committed);
 });
 
 test('FR_HUB_11 layout moves at most 2px while fonts load, 8px like the prototype in Firefox', async ({ page, browserName }) => {

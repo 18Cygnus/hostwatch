@@ -12,7 +12,7 @@ grep -q "$(sha256sum "$web/app.html" | cut -d' ' -f1)" "$web/PROTOTYPE.md" || { 
 cat "$static"/js/[0-9][0-9]-*.js > "$tmp/main.out"
 
 hunks() {
-	diff -U0 "$2" "$3" > "$tmp/diff" || [ $? -eq 1 ]
+	diff -aU0 "$2" "$3" > "$tmp/diff" || [ $? -eq 1 ]
 	awk -v name="$1" '
 		NR < 3 { next }
 		/^@@/ { if (open) print "```"; print "```diff " name; open = 1; next }

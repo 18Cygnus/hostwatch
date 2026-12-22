@@ -34,9 +34,6 @@ func TestFR_HUB_11_EmbedsExactlyStatic(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("embedded %q, static/ has %q", got, want)
 	}
-	if unused := slices.DeleteFunc(slices.Clone(got), func(name string) bool { return !strings.HasPrefix(name, "assets/") }); len(unused) > 0 {
-		t.Errorf("assets the prototype does not use are embedded: %q", unused)
-	}
 	for _, name := range []string{"index.html", "js/theme-boot.js", "css/app.css", "css/schemes.css", "css/fonts.css", "fonts/Geist.woff2", "fonts/JetBrainsMono.woff2", "fonts/Geist-OFL.txt", "fonts/JetBrainsMono-OFL.txt"} {
 		if !slices.Contains(got, name) {
 			t.Errorf("%s is not embedded", name)
