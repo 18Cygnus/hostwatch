@@ -99,10 +99,8 @@ func mux(c Config, table []Route, pending []string, handlers ...map[string]http.
 	}
 
 	m := http.NewServeMux()
-	byPattern := map[string]Route{}
-	guard := func(next http.Handler) http.HandlerFunc {
+	guard := func(rt Route, next http.Handler) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			rt := byPattern[r.Pattern]
 			checkBody := !strings.HasPrefix(rt.Path, "/agent/") && r.ContentLength != 0
 			if checkBody {
 				if r.ContentLength > maxBody {
@@ -159,9 +157,7 @@ func mux(c Config, table []Route, pending []string, handlers ...map[string]http.
 		if rt.RateLimit == "stream" {
 			h = httpx.Stream(c.Closing, h)
 		}
-		pattern := rt.Method + " " + rt.Path
-		byPattern[pattern] = rt
-		m.Handle(pattern, guard(h))
+		m.Handle(rt.Method+" "+rt.Path, guard(rt, h))
 	}
 	for _, id := range slices.Concat(pending, slices.Collect(maps.Keys(all))) {
 		if !known[id] {

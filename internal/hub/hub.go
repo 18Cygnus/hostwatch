@@ -44,7 +44,7 @@ func run(ctx context.Context, o Options, build builder) error {
 	app.Store(&starting)
 	server := httpx.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		(*app.Load()).ServeHTTP(w, r)
-	}), httpx.DefaultLimits, o.Log)
+	}), o.Log)
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(ln) }()
 	o.Log.Info("listening", "address", ln.Addr().String())
