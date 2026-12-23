@@ -2,7 +2,9 @@ package ingest
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"log/slog"
@@ -66,6 +68,13 @@ func digest(secret string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func NewSecret(prefix string) (secret, hash string) {
+	random := make([]byte, 32)
+	rand.Read(random)
+	secret = prefix + base64.RawURLEncoding.EncodeToString(random)
+	return secret, digest(secret)
+}
+
 func AgentOutdated(version string) bool {
 	number := func(v string) (n [3]int, ok bool) {
 		_, err := fmt.Sscanf(strings.TrimPrefix(v, "v"), "%d.%d.%d", &n[0], &n[1], &n[2])
@@ -74,6 +83,10 @@ func AgentOutdated(version string) bool {
 	got, ok := number(version)
 	minimum, _ := number(minAgentVersion)
 	return ok && slices.Compare(got[:], minimum[:]) < 0
+}
+
+func (s *Service) PublicURL(ctx context.Context) (string, error) {
+	return storeconfig.PublicURL(ctx, s.db.Hostwatch.Reader)
 }
 
 func (s *Service) Host(secret string) (string, bool) {

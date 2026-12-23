@@ -3,8 +3,6 @@ package ingest
 import (
 	"cmp"
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"strconv"
 	"strings"
@@ -43,7 +41,7 @@ func usableToken(ctx context.Context, tx *sqlitex.Tx, token string, now time.Tim
 	case err != nil:
 	case t.ExpiresAt <= now.Unix():
 		err = ErrTokenExpired
-	case t.Revoked:
+	case t.RevokedAt != nil:
 		err = ErrTokenRevoked
 	}
 	return t, err
@@ -51,12 +49,10 @@ func usableToken(ctx context.Context, tx *sqlitex.Tx, token string, now time.Tim
 
 func (s *Service) Enroll(ctx context.Context, token, remoteIP string, r *proto.EnrollRequest) (proto.EnrollResponse, error) {
 	now := s.clock.Now()
-	random := make([]byte, 32)
-	rand.Read(random)
-	secret := "hwa_" + base64.RawURLEncoding.EncodeToString(random)
+	secret, hash := NewSecret("hwa_")
 	host := storeconfig.Host{
 		ID:         ids.New(ids.Host, now),
-		SecretHash: digest(secret),
+		SecretHash: hash,
 		Provider:   *cmp.Or(r.Provider, new(string)),
 		Region:     *cmp.Or(r.Region, new(string)),
 		Facts:      hostFacts(r.AgentVersion, &r.Host),

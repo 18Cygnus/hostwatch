@@ -37,3 +37,8 @@ func ReadAgentSettings(ctx context.Context, tx *sqlitex.Tx) (s AgentSettings, er
 		Scan(&s.PublicURL, &s.IntervalSeconds, &s.RetentionSamplesHours, &s.MaxHosts)
 	return s, err
 }
+
+func EnrollmentTTL(ctx context.Context, tx *sqlitex.Tx) (seconds int, err error) {
+	err = tx.QueryRowContext(ctx, "SELECT enrollment_token_ttl_seconds FROM hub_settings").Scan(&seconds)
+	return seconds, err
+}

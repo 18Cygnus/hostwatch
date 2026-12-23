@@ -35,17 +35,21 @@ func InventoryHandlers(db *sqlitex.DB, s *ingest.Service, incidents IncidentClos
 	v := inventory{db, s, incidents, c, log}
 	out := map[string]http.Handler{}
 	for id, fn := range map[string]func(http.ResponseWriter, *http.Request) error{
-		"listHosts":   v.listHosts,
-		"getHost":     v.sendHost,
-		"updateHost":  v.updateHost,
-		"deleteHost":  v.deleteHost,
-		"listGroups":  v.listGroups,
-		"createGroup": v.createGroup,
-		"renameGroup": v.renameGroup,
-		"deleteGroup": v.deleteGroup,
-		"listTags":    v.listTags,
-		"createTag":   v.createTag,
-		"deleteTag":   v.deleteTag,
+		"listHosts":             v.listHosts,
+		"getHost":               v.sendHost,
+		"updateHost":            v.updateHost,
+		"deleteHost":            v.deleteHost,
+		"listGroups":            v.listGroups,
+		"createGroup":           v.createGroup,
+		"renameGroup":           v.renameGroup,
+		"deleteGroup":           v.deleteGroup,
+		"listTags":              v.listTags,
+		"createTag":             v.createTag,
+		"deleteTag":             v.deleteTag,
+		"listEnrollmentTokens":  v.listEnrollmentTokens,
+		"createEnrollmentToken": v.createEnrollmentToken,
+		"getEnrollmentToken":    v.getEnrollmentToken,
+		"revokeEnrollmentToken": v.revokeEnrollmentToken,
 	} {
 		out[id] = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			err := fn(w, r)
