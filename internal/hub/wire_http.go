@@ -36,7 +36,8 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	}
 	agents := agentapi.New(service, clock.Real{}, o.Log)
 	routes := newMux(api.Config{Clock: clock.Real{}, Closing: ctx, Fallback: httpx.UI(o.UI, o.AppJS), Authorize: authorize(agents, users)},
-		account, wireHosts(db, service, o), map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))}, agents.Handlers())
+		account, wireHosts(db, service, o), api.MetricsHandlers(db, clock.Real{}, o.Log),
+		map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))}, agents.Handlers())
 	jobs := newJobs(db, clock.Real{}, o.Log)
 	o.background.Go(func() { jobs.run(ctx) })
 	return wrap(o, routes, publicURL), nil
