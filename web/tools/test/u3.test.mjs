@@ -539,3 +539,19 @@ test('FR_UI_01 L_6 the Region column does not show the provider as a region', as
   await until(() => $(app, '.hlist .meta'), 'the list');
   assert.equal($(app, '.hlist .meta').textContent, 'web');
 });
+
+test('FR_AGENT_12 N_1 host detail says how far the agent clock is off and to turn on NTP', async (t) => {
+  for (const [skew, skewed, words] of [
+    [-400_000, true, /This server’s clock is 6 min behind the hub’s\. Its readings are moved to the hub’s time\. Turn on NTP there \(systemd-timesyncd or chrony\)\./],
+    [900_000, true, /15 min ahead of the hub’s\. The hub refuses readings from that far ahead\. Turn on NTP/],
+    [400_000, true, /6 min ahead of the hub’s\. Its readings are moved/],
+    [100_000, false, null],
+  ]) {
+    const hosts = [host('web-1', { presence: { state: 'online', last_seen_at: at(), clock_skewed: skewed, clock_skew_ms: skew } })];
+    const { app } = await openHost(t, { hosts });
+    const note = $(app, '.detail .m-warn');
+    if (words) assert.match(note.textContent, words, String(skew));
+    else assert.equal(note, null);
+    assert.equal($(app, '.detail .badge'), null);
+  }
+});

@@ -203,6 +203,20 @@ test('FR_METRIC_07 U3_8 the KPIs and the first steps match GET /hosts/summary an
   await expect(page.locator('.steps')).toHaveCount(0);
 });
 
+test('FR_AGENT_12 N_1 a real push from a clock 400 s behind is marked on host detail', async ({ page }) => {
+  await signIn(page);
+  const { secret } = await (await api(page, 'POST', '/api/v1/enrollment-tokens', {})).json();
+  const info = { hostname: 'slow-clock', cores: 2, ram_total_bytes: 2 ** 31 };
+  const version = { protocol_version: 1, agent_version: '0.1.0', host: info };
+  const enrolled = await (await page.request.post('/agent/v1/enroll', { headers: { Authorization: `Bearer ${secret}` }, data: version })).json();
+  const late = new Date(Date.now() - 400_000).toISOString();
+  const pushed = await page.request.post('/agent/v1/push', { headers: { Authorization: `Bearer ${enrolled.agent_secret}` }, data: { ...version, sent_at: late, interval_seconds: 15, samples: [{ ts: late }] } });
+  expect(pushed.status()).toBe(200);
+  await page.goto(`/#/overview/${enrolled.host_id}`);
+  await expect(page.locator('.detail .m-warn')).toContainText('This server’s clock is 6 min behind the hub’s.');
+  expect((await api(page, 'DELETE', `/api/v1/hosts/${enrolled.host_id}`)).status()).toBe(204);
+});
+
 test('FR_UI_01 U3_4 without the clipboard API the command is copied by selection or left selected', async ({ page }) => {
   await signIn(page);
   await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));

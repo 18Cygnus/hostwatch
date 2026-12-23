@@ -76,6 +76,7 @@ function hostRow(host, {now, zone}) {
     note: silent,
     get silentFor() { return seen == null ? '' : durationText(now() - seen); },
     lastReport: seen == null ? '' : clockText(seen, zone),
+    skew: presence.clock_skewed && presence.clock_skew_ms ? {ahead: presence.clock_skew_ms > 0, by: durationText(Math.abs(presence.clock_skew_ms)), refused: presence.clock_skew_ms > 600000} : null,
   };
 }
 
