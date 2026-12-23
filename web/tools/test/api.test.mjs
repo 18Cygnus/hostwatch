@@ -296,14 +296,19 @@ test('FR_METRIC_07 a host row keeps unknown values unknown', async (t) => {
 
 function store(t, hub = {}) {
   const run = load(t);
-  const seen = { reloads: 0, stream: null, opens: 0, wakes: 0, asked: 0 };
+  const seen = { reloads: 0, stream: null, opens: 0, wakes: 0, asked: 0, paths: [], signals: [] };
   const api = {
     me: async () => {
       seen.asked++;
       await hub.hang;
       return hub.me ?? { user: {}, permissions: { can_write: true } };
     },
-    get: async (path) => {
+    get: async (path, signal) => {
+      seen.paths.push(path);
+      if (path.startsWith('/screen')) {
+        seen.signals.push(signal);
+        return hub.screen(path);
+      }
       if (hub.fail) throw new (run('ApiError'))('internal', 'boom', { status: 500 });
       if (path.startsWith('/hub/status')) return { now: new Date().toISOString(), version: hub.version ?? '1' };
       return path.startsWith('/hub/settings') ? {} : { items: [] };
@@ -392,4 +397,86 @@ test('FR_UI_02 a new hello brings the current user and role', async (t) => {
   seen.stream.onFrame({ event: 'hello', data: '{}', id: '1' });
   await settle();
   assert.equal(made.state.me.permissions.can_write, false);
+});
+
+const asked = (seen, path) => seen.paths.filter((p) => p === path).length;
+const screen = (key, more = {}) => ({ key, load: (get) => get(`/screen/${key}`), ...more });
+
+test('FR_UI_03 a screen gets its own data once, and it is dropped when the screen is left', async (t) => {
+  let release;
+  const hub = { screen: (path) => path === '/screen/a' ? new Promise((resolve) => { release = () => resolve('late'); }) : Promise.resolve('b') };
+  const { made, seen } = store(t, hub);
+  await made.load();
+  made.show(screen('a'));
+  made.show(screen('a'));
+  await settle();
+  assert.equal(asked(seen, '/screen/a'), 1);
+  made.show(screen('b'));
+  assert.equal(seen.signals[0].aborted, true);
+  release();
+  await settle();
+  assert.deepEqual(plain([made.state.screen.key, made.state.screen.data]), ['b', 'b']);
+  made.show(null);
+  assert.equal(made.state.screen, null);
+});
+
+test('FR_UI_03 a screen keeps the data of the same subject while the next view of it loads, not of another', async (t) => {
+  const hub = { screen: (path) => path === '/screen/h1-1h' ? Promise.resolve('hour') : new Promise(() => {}) };
+  const { made } = store(t, hub);
+  await made.load();
+  made.show(screen('h1-1h', { keep: 'h1' }));
+  await settle();
+  made.show(screen('h1-7d', { keep: 'h1' }));
+  assert.equal(made.state.screen.data, 'hour');
+  made.show(screen('h2-7d', { keep: 'h2' }));
+  assert.equal(made.state.screen.data, undefined);
+});
+
+test('FR_UI_04 a screen whose data fails says why and asks again', async (t) => {
+  const hub = { fail: false, screen: () => hub.down ? Promise.reject(new TypeError('boom')) : Promise.resolve('ok'), down: true };
+  const { made, seen, tick } = store(t, hub);
+  await made.load();
+  made.show(screen('a'));
+  await settle();
+  assert.equal(made.state.screen.error.message, 'The hub did not answer properly.');
+  hub.down = false;
+  await tick(1000);
+  assert.equal(asked(seen, '/screen/a'), 1);
+  await tick(5000);
+  assert.deepEqual(plain([made.state.screen.data, made.state.screen.error]), ['ok', null]);
+});
+
+test('FR_HUB_07 a screen asks again for an event that concerns it, on a new hello, and when its data is old', async (t) => {
+  const hub = { screen: () => Promise.resolve('x') };
+  const { made, seen, tick } = store(t, hub);
+  await made.load();
+  made.show(screen('a', { everyMs: 60_000, stale: (name, body) => name === 'host.updated' && body.host_id === 'mine' }));
+  await settle();
+  const count = () => asked(seen, '/screen/a');
+  const push = async (id, host) => {
+    seen.stream.onFrame({ event: 'host.updated', data: JSON.stringify({ host_id: host }), id: String(id) });
+    await tick(500);
+  };
+  await push(1, 'other');
+  assert.equal(count(), 1);
+  await push(2, 'mine');
+  assert.equal(count(), 2);
+  seen.stream.onFrame({ event: 'hello', data: '{}', id: '3' });
+  await settle();
+  assert.equal(count(), 3);
+  await tick(59_000);
+  assert.equal(count(), 3);
+  await tick(1000);
+  assert.equal(count(), 4);
+});
+
+test('FR_UI_02 signing out drops the data of the screen', async (t) => {
+  const hub = { screen: () => Promise.resolve('secret') };
+  const { made } = store(t, hub);
+  await made.load();
+  made.show(screen('a'));
+  await settle();
+  hub.fail = true;
+  await made.signedOut();
+  assert.equal(made.state.screen, null);
 });

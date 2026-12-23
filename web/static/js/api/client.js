@@ -42,9 +42,10 @@ function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
     onUnauthenticated();
   };
 
-  /** @param {string} method @param {string} path @param {unknown} [body] @returns {Promise<any>} */
-  async function request(method, path, body) {
+  /** @param {string} method @param {string} path @param {unknown} [body] @param {AbortSignal} [cancel] @returns {Promise<any>} */
+  async function request(method, path, body, cancel) {
     const abort = new AbortController();
+    cancel?.addEventListener('abort', () => abort.abort());
     const timer = setTimeout(() => abort.abort(), timeoutMs);
     /** @type {Record<string, string>} */
     const headers = {};
@@ -76,8 +77,8 @@ function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
 
   return {
     request,
-    /** @param {string} path */
-    get: (path) => request('GET', path),
+    /** @param {string} path @param {AbortSignal} [cancel] */
+    get: (path, cancel) => request('GET', path, undefined, cancel),
     /** @returns {Promise<Me>} */
     async me() {
       const me = await request('GET', '/me');

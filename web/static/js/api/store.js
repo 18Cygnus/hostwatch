@@ -10,6 +10,11 @@ const RENEW_MS = 30 * 60000;
 const REPAINT_MS = 10000;
 const GATHER_MS = 200;
 
+/** @typedef {{key: string, keep?: string, everyMs?: number, stale?: (event: string, body: any) => boolean, load: (get: (path: string) => Promise<any>) => Promise<unknown>}} ScreenData */
+
+/** @param {unknown} error */
+const asApiError = (error) => error instanceof ApiError ? error : new ApiError('bad_response', 'The hub did not answer properly.', {status: 200});
+
 /** @param {{reachable: boolean, downSince: number | null, freshAt: number, intervalMs: number, now: number}} at @returns {'live' | 'stale' | 'offline'} */
 function connectionState({reachable, downSince, freshAt, intervalMs, now}) {
   if (downSince === null) return 'live';
@@ -38,6 +43,8 @@ function createStore({client, connect, onChange, reload}) {
     events: [],
     /** @type {ApiError | null} */
     error: null,
+    /** @type {{key: string, data: any, error: ApiError | null} | null} */
+    screen: null,
     offset: 0,
     freshAt: 0,
   };
@@ -50,6 +57,10 @@ function createStore({client, connect, onChange, reload}) {
   let gathering;
   /** @type {[string, any, string][] | null} */
   let buffered = null;
+  /** @type {{spec: ScreenData, abort: AbortController, askedAt: number, busy: boolean, again: boolean} | null} */
+  let shown = null;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let screenGathering;
 
   const connection = () => state.phase === 'ready'
     ? connectionState({reachable, downSince, freshAt: Math.max(state.freshAt, heardAt), intervalMs: (state.settings?.agent_interval_seconds ?? 15) * 1000, now: Date.now()})
@@ -102,7 +113,7 @@ function createStore({client, connect, onChange, reload}) {
       reachable = true;
     } catch (error) {
       if (mine !== session) return;
-      state.error = error instanceof ApiError ? error : new ApiError('bad_response', 'The hub did not answer properly.', {status: 200});
+      state.error = asApiError(error);
       reachable = !state.error.unreachable;
     } finally {
       const queued = buffered;
@@ -142,6 +153,42 @@ function createStore({client, connect, onChange, reload}) {
     if (state.hub) stream.open();
   }
 
+  async function pull() {
+    const view = shown;
+    if (!view || state.phase !== 'ready') return;
+    if (view.busy) {
+      view.again = true;
+      return;
+    }
+    view.busy = true;
+    do {
+      view.again = false;
+      view.askedAt = Date.now();
+      const {key} = view.spec;
+      let next;
+      try {
+        next = {key, data: await view.spec.load((path) => client.get(path, view.abort.signal)), error: null};
+      } catch (error) {
+        next = {key, data: state.screen?.data, error: asApiError(error)};
+      }
+      if (view !== shown) return;
+      state.screen = next;
+      update();
+    } while (view.again);
+    view.busy = false;
+  }
+
+  /** @param {ScreenData | null} spec */
+  function show(spec) {
+    if (spec?.key === shown?.spec.key) return;
+    shown?.abort.abort();
+    const data = spec?.keep && spec.keep === shown?.spec.keep ? state.screen?.data : undefined;
+    shown = spec && {spec, abort: new AbortController(), askedAt: 0, busy: false, again: false};
+    state.screen = spec && {key: spec.key, data, error: null};
+    pull();
+    update();
+  }
+
   /** @param {Frame} frame */
   function receive({event, data, id}) {
     downSince = null;
@@ -151,6 +198,7 @@ function createStore({client, connect, onChange, reload}) {
     if (event === 'hello' || event === 'resync') {
       if (event === 'resync') applied = 0;
       refresh();
+      pull();
     } else if (buffered) buffered.push([event, JSON.parse(data), id]);
     else apply(event, JSON.parse(data), id);
     update();
@@ -161,6 +209,12 @@ function createStore({client, connect, onChange, reload}) {
     if (Number(id) <= applied) return;
     applied = Number(id);
     const host = state.hosts.get(body.host_id);
+    if (shown?.spec.stale?.(name, body)) {
+      screenGathering ??= setTimeout(() => {
+        screenGathering = undefined;
+        pull();
+      }, GATHER_MS);
+    }
     if (name === 'host.deleted') state.hosts.delete(body.host_id);
     else if (name === 'host.updated' && host) {
       const changed = host.status !== body.status || host.presence.state !== body.presence_state;
@@ -179,6 +233,7 @@ function createStore({client, connect, onChange, reload}) {
   const signedOut = async () => {
     const mine = ++session;
     stream.stop();
+    show(null);
     buffered = null;
     downSince = null;
     applied = 0;
@@ -196,6 +251,14 @@ function createStore({client, connect, onChange, reload}) {
     stream,
     load,
     signedOut,
+    show,
+    /** @param {string} method @param {string} path @param {unknown} [body] */
+    async send(method, path, body) {
+      const answer = await client.request(method, path, body);
+      await refresh();
+      pull();
+      return answer;
+    },
     /** @param {string} email @param {string} password */
     async login(email, password) {
       await client.login(email, password);
@@ -208,6 +271,7 @@ function createStore({client, connect, onChange, reload}) {
       if (state.phase === 'failed') return load();
       if (state.phase !== 'ready') return;
       stream.open();
+      pull();
       return refresh();
     },
     
@@ -221,6 +285,7 @@ function createStore({client, connect, onChange, reload}) {
         load().finally(() => { polledAt = Date.now(); });
       }
       if (state.phase !== 'ready') return;
+      if (shown && (state.screen?.error ? now - shown.askedAt >= POLL_MS : now - shown.askedAt >= (shown.spec.everyMs ?? Infinity))) pull();
       if (due && (state.error || (downSince !== null && now - downSince >= GRACE_MS) || now - askedAt >= RENEW_MS)) {
         polledAt = now;
         const gone = !reachable;
