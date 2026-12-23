@@ -36,7 +36,6 @@ function incClockTick(){
   document.querySelectorAll('#view [data-inc-ago]').forEach(el => { const i = by.get(el.dataset.incAgo); if (i) put(el, i.ago); });
 }
 setInterval(incClockTick, 1000);
-/* Runbook steps are plain text; `backticks` mark commands (E1). */
 const stepHTML = st => st.split(/`([^`]+)`/).map((t, i) => i % 2 ? html`<code>${t}</code>` : t);
 function renderIncidents(){
   const scoped = INC.filter(i => inScope(byId(i.host)));
