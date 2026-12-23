@@ -101,16 +101,20 @@ func (f *fleet) enroll(t *testing.T, secret, hostname string) proto.EnrollRespon
 	return out
 }
 
-func (f *fleet) push(t *testing.T, hostID string) error {
+func (f *fleet) push(t *testing.T, hostID string, change ...func(*proto.PushRequest)) error {
 	now := f.clock.Now()
 	used := int64(75)
 	cpu, total, available := 12.5, int64(1000), int64(250)
-	_, err := f.agents.Push(t.Context(), hostID, "192.0.2.10", now, &proto.PushRequest{
+	request := &proto.PushRequest{
 		ProtocolVersion: 1, AgentVersion: "0.0.9", SentAt: now, IntervalSeconds: 15,
 		Host: proto.HostInfo{Hostname: "ignored", Arch: "amd64", Cores: 2},
 		Samples: []proto.Sample{{TS: now, CPUPct: &cpu, MemTotalBytes: &total, MemAvailableBytes: &available,
 			Disks: []proto.Disk{{Mount: "/", TotalBytes: 100, UsedBytes: &used}, {Mount: "/var", TotalBytes: 200, UsedBytes: &used}}}},
-	})
+	}
+	for _, apply := range change {
+		apply(request)
+	}
+	_, err := f.agents.Push(t.Context(), hostID, "192.0.2.10", now, request)
 	return err
 }
 
@@ -417,6 +421,30 @@ func TestFR_HOST_05_1_2_3_H4_2_StatusOverTheAPI(t *testing.T) {
 	got = check("silent", "crit", "No heartbeat since "+jakarta, "offline")
 	if got.Latest != nil || !got.Presence.OfflineSince.Equal(seen) || !got.Presence.LastSeenAt.Equal(seen) {
 		t.Errorf("%+v", got.Presence)
+	}
+}
+
+func cpu(pct float64) func(*proto.PushRequest) {
+	return func(r *proto.PushRequest) { r.Samples[0].CPUPct = &pct }
+}
+
+func TestFR_METRIC_05_AHubClockThatWasAheadHidesNeitherADeadHostNorItsNewSamples(t *testing.T) {
+	f := newFleet(t)
+	host := f.enroll(t, f.invite(t, ""), "app")
+	f.clock.Advance(6 * time.Hour)
+	if err := f.push(t, host.HostID, cpu(90)); err != nil {
+		t.Fatal(err)
+	}
+	f.clock.Advance(-6 * time.Hour)
+	if err := f.push(t, host.HostID, cpu(10)); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.host(t, host.HostID); got.Latest == nil || *got.Latest.CPUPct != 10 || !got.Presence.LastSeenAt.Equal(f.clock.Now().Add(-time.Second).Truncate(time.Second)) {
+		t.Errorf("%+v %+v", got.Presence, got.Latest)
+	}
+	f.clock.Advance(2 * time.Minute)
+	if got := f.host(t, host.HostID); got.Status != "crit" || got.Presence.State != "offline" {
+		t.Error(got.Status, got.Presence.State)
 	}
 }
 

@@ -41,6 +41,7 @@ type oracle struct {
 	queue     []pending
 	known     map[string]bool
 	probed    bool
+	clock     *clock.Fake
 }
 
 func num(s string) int64 {
@@ -76,7 +77,7 @@ func (o *oracle) open() {
 
 func (o *oracle) start() {
 	o.t.Helper()
-	s, err := New(context.Background(), o.db, clock.NewFake(time.Unix(epoch, 0)), slog.New(slog.DiscardHandler))
+	s, err := New(context.Background(), o.db, o.clock, slog.New(slog.DiscardHandler))
 	if err != nil {
 		o.t.Fatal(err)
 	}
@@ -88,6 +89,7 @@ func (o *oracle) newSequence(n int) {
 	o.t.Helper()
 	o.host = fmt.Sprintf("hst_%026d", n)
 	o.requests, o.queue, o.known, o.probed = map[string]*proto.PushRequest{}, nil, map[string]bool{}, false
+	o.clock = clock.NewFake(time.Unix(epoch, 0))
 	err := o.db.Hostwatch.Writer.Do(context.Background(), func(tx *sqlitex.Tx) error {
 		_, err := tx.Exec("INSERT INTO hosts (id, name, agent_secret_hash) VALUES (?, ?, ?)", o.host, fmt.Sprintf("h%d", n), digest(o.host))
 		return err
@@ -184,6 +186,9 @@ func (o *oracle) step(line traceLine) (got string) {
 		return line.want
 	case "handle":
 		p, verdict := pending{w[1], w[2]}, w[3]
+		if forward := at(p.recv).Sub(o.clock.Now()); forward > 0 {
+			o.clock.Advance(forward)
+		}
 		if verdict != "401" && verdict != "429" {
 			if err := <-o.service.Touch(ctx, o.host, at(p.recv)); err != nil {
 				return err.Error()

@@ -10,7 +10,10 @@ import (
 	"github.com/18cygnus/hostwatch/internal/version"
 )
 
-const latestMaxAge = 10 * time.Minute
+const (
+	latestMaxAge   = 10 * time.Minute
+	sampleMaxAhead = 600 * time.Second
+)
 
 type Group struct {
 	ID   string `json:"id"`
@@ -162,8 +165,8 @@ func Hosts(ctx context.Context, tx *sqlitex.Tx, id string, now time.Time) ([]*Ho
 		JOIN groups g ON g.id = h.group_id
 		LEFT JOIN metrics.host_presence p ON p.host_id = h.id
 		LEFT JOIN metrics.host_samples s ON s.host_id = h.id
-			AND s.ts = (SELECT ts FROM metrics.host_samples WHERE host_id = h.id ORDER BY ts DESC LIMIT 1)
-		WHERE ?1 = '' OR h.id = ?1`, id, interval)
+			AND s.ts = (SELECT ts FROM metrics.host_samples WHERE host_id = h.id AND ts <= ?3 ORDER BY ts DESC LIMIT 1)
+		WHERE ?1 = '' OR h.id = ?1`, id, interval, now.Add(sampleMaxAhead).Unix())
 	if err != nil {
 		return nil, err
 	}

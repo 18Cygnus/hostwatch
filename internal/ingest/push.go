@@ -58,7 +58,7 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 		if gone = !s.alive(hostID); gone {
 			return nil
 		}
-		last, err := storemetrics.Touch(write, tx, hostID, received.Unix())
+		last, err := storemetrics.Touch(write, tx, hostID, received.Unix(), s.clock.Now().Unix())
 		if err != nil {
 			return err
 		}
@@ -141,7 +141,7 @@ func (s *Service) Touch(ctx context.Context, hostID string, received time.Time) 
 		if !s.alive(hostID) {
 			return nil
 		}
-		_, err := storemetrics.Touch(ctx, tx, hostID, received.Unix())
+		_, err := storemetrics.Touch(ctx, tx, hostID, received.Unix(), s.clock.Now().Unix())
 		return err
 	}, func(err error) {
 		if n := s.unrecorded.Add(s.clock.Now(), 1); n > 0 {
