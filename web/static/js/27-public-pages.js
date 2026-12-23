@@ -9,9 +9,10 @@ const SETUP_SAYS = {
   origin_mismatch: 'The hub did not accept this address. Behind a proxy, add its address to the hub’s trusted_proxies setting, make it pass Host and X-Forwarded-Proto, then restart the hub.',
   rate_limited: 'Too many attempts from this address.',
 };
+const WRONG_ADDRESS = html`This is not the hub’s public URL, so the hub refuses sign-in and changes from here. Open hostwatch at the address saved during setup.<br>Typed that address wrong? On your own computer, run <code>ssh -L 8080:127.0.0.1:8080 user@server</code> (8080 being the hub’s port) and open <code>http://localhost:8080</code> in Chrome or Firefox. If a proxy runs on the hub machine, first remove <code>trusted_proxies</code> and restart the hub. With Docker, use the <code>curl</code> steps in <code>docs/deploy/hub.md</code>, which also change the address.`;
 const LOGIN_SAYS = {
   invalid_credentials: 'Email or password is wrong.',
-  origin_mismatch: html`This is not the hub’s public URL, so it refuses the sign-in. Open hostwatch at the address saved during setup. If that address was typed wrong, run <code>ssh -L 8080:127.0.0.1:8080 user@server</code> (8080 being the hub’s port), then open <code>http://localhost:8080</code> in Chrome or Firefox and sign in there.`,
+  origin_mismatch: WRONG_ADDRESS,
   rate_limited: 'Too many attempts. A correct password is also refused until the wait ends.',
 };
 
