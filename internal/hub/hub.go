@@ -23,6 +23,7 @@ const shutdownTimeout = 14 * time.Second
 type Options struct {
 	Config          config.Hub
 	Log             *slog.Logger
+	Clock           clock.Clock
 	UI              fs.FS
 	AppJS           func() []byte
 	Listening       func(net.Listener)
@@ -35,6 +36,9 @@ type builder func(context.Context, *sqlitex.DB, Options) (http.Handler, error)
 func Run(ctx context.Context, o Options) error { return run(ctx, o, wireHTTP) }
 
 func run(ctx context.Context, o Options, build builder) error {
+	if o.Clock == nil {
+		o.Clock = clock.Real{}
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	ln, err := net.Listen("tcp", o.Config.Listen)
@@ -104,7 +108,7 @@ func run(ctx context.Context, o Options, build builder) error {
 func wrap(o Options, h http.Handler, publicURL func() string) http.Handler {
 	return httpx.Wrap(h, httpx.Options{
 		Log:            o.Log,
-		Clock:          clock.Real{},
+		Clock:          o.Clock,
 		TrustedProxies: o.Config.TrustedProxies,
 		PublicURL:      publicURL,
 	})

@@ -10,7 +10,6 @@ import (
 
 	"github.com/18cygnus/hostwatch/internal/api"
 	"github.com/18cygnus/hostwatch/internal/auth"
-	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/secrets"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -28,9 +27,9 @@ func wireSetup(ctx context.Context, s *auth.Service, key secrets.Key, publicURL 
 	case code == "":
 		o.Log.Info("setup is waiting for the code from hw bootstrap-token", "expires_at", expires.Format(time.RFC3339))
 	default:
-		api.Announce(ctx, o.Log, clock.Real{}.Now(), "setup code for the first admin", "setup_code", code, "expires_at", expires.Format(time.RFC3339))
+		api.Announce(ctx, o.Log, o.Clock.Now(), "setup code for the first admin", "setup_code", code, "expires_at", expires.Format(time.RFC3339))
 	}
-	return api.SetupHandlers(s, clock.Real{}, o.Log, key, o.Config.PublicURL), nil
+	return api.SetupHandlers(s, o.Clock, o.Log, key, o.Config.PublicURL), nil
 }
 
 func currentPublicURL(ctx context.Context, db sqlitex.File, log *slog.Logger) func() string {

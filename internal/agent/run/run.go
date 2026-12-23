@@ -46,6 +46,7 @@ type Options struct {
 	AllowInsecureHTTP             bool
 	Source                        Source
 	Clock                         clock.Clock
+	Timers                        clock.Timers
 	Log                           *slog.Logger
 	Out                           io.Writer
 	Transport                     http.RoundTripper
@@ -120,7 +121,10 @@ func Run(ctx context.Context, o Options) error {
 	if o.HubURL != "" && o.HubURL != cred.HubURL {
 		o.Log.Warn("--hub and HW_HUB_URL are ignored after enrollment, edit hub_url in the credentials file to move", "hub_url", cred.HubURL)
 	}
-	a := &agent{Options: o, cred: cred, hub: hub, elapsed: clock.Stopwatch(), logged: map[string]time.Duration{}}
+	if o.Timers == nil {
+		o.Timers = clock.RealTimers()
+	}
+	a := &agent{Options: o, cred: cred, hub: hub, elapsed: o.Timers.Elapsed, logged: map[string]time.Duration{}}
 	return a.loop(ctx)
 }
 
@@ -140,7 +144,7 @@ func (a *agent) loop(ctx context.Context) error {
 			continue
 		case r := <-samples:
 			a.add(r, samples)
-		case <-clock.After(a.queue.Due - a.elapsed()):
+		case <-a.Timers.After(a.queue.Due - a.elapsed()):
 		}
 		if ctx.Err() == nil && a.queue.Due <= a.elapsed() {
 			a.push(ctx)
@@ -164,7 +168,7 @@ func (a *agent) loop(ctx context.Context) error {
 
 func (a *agent) sample(ctx context.Context, out chan<- reading) {
 	for {
-		next := clock.After(a.every())
+		next := a.Timers.After(a.every())
 		s := a.Source.Collect(ctx)
 		select {
 		case out <- reading{s, a.Source.Host(s)}:
