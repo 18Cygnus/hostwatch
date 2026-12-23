@@ -12,7 +12,8 @@ SHARD_api    = ./internal/api
 SHARD_hub    = ./internal/hub ./internal/ingest
 SHARD_store  = ./internal/store/...
 SHARD_agent  = ./deploy ./internal/agent/... ./internal/agentapi ./internal/auth
-SHARD_rest   = $(filter-out $(shell $(GO) list $(SHARD_api) $(SHARD_hub) $(SHARD_store) $(SHARD_agent)),$(shell $(GO) list ./...))
+SHARD_e2e    = ./internal/testkit/e2e
+SHARD_rest   = $(filter-out $(shell $(GO) list $(SHARD_api) $(SHARD_hub) $(SHARD_store) $(SHARD_agent) $(SHARD_e2e)),$(shell $(GO) list ./...))
 TEST_PKGS    = $(if $(TEST_SHARD),$(SHARD_$(TEST_SHARD)),./...)
 
 .PHONY: check fmt tidy vet staticcheck vuln test test-race test-extra ui-diff ui-check ui-lint ui-types ui-test ui-e2e benchcmp spec-sync spec-check build build-dev build-all
