@@ -166,7 +166,7 @@ func TestFR_SETUP_01_F3_10_RealHubRefusesAKeyInTheDataFolder(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			data := t.TempDir()
 			run := runHW(t, bin, config(data), data)
-			if run.ready || run.code != 1 || !strings.Contains(run.log, "is inside "+data) || !strings.Contains(run.log, "move the key") {
+			if run.ready || run.code != 78 || !strings.Contains(run.log, "is inside "+data) || !strings.Contains(run.log, "use a config folder outside it") {
 				t.Fatalf("ready %v exit %d\n%s", run.ready, run.code, run.log)
 			}
 			if _, err := os.Stat(filepath.Join(config(data), "master.key")); !errors.Is(err, fs.ErrNotExist) {

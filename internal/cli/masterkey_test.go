@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -31,12 +32,12 @@ func clearKeyEnv(t *testing.T) {
 func TestFR_SETUP_03_F3_13_ShowRefusesAnEmptyKeyVariable(t *testing.T) {
 	clearKeyEnv(t)
 	dir := t.TempDir()
-	if _, err := secrets.Create(dir); err != nil {
+	if _, err := secrets.Create(context.Background(), dir); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("HOSTWATCH_MASTER_KEY", "")
 	code, out, errb := masterKey(t, "--config-dir", dir)
-	if code != 1 || out != "" || !strings.Contains(errb, "HOSTWATCH_MASTER_KEY is set but empty") {
+	if code != 78 || out != "" || !strings.Contains(errb, "HOSTWATCH_MASTER_KEY is set but empty") {
 		t.Fatalf("exit %d stdout %q stderr %q", code, out, errb)
 	}
 }
@@ -45,7 +46,7 @@ func TestFR_SETUP_03_F3_13_ShowPrintsAUsableRecoveryKeyWhileTheHubRuns(t *testin
 	clearKeyEnv(t)
 	root := t.TempDir()
 	config, data := filepath.Join(root, "etc"), filepath.Join(root, "data")
-	key, err := secrets.Create(config)
+	key, err := secrets.Create(context.Background(), config)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +98,7 @@ func TestFR_SETUP_03_F3_13_ShowPrintsAUsableRecoveryKeyWhileTheHubRuns(t *testin
 
 func TestFR_SETUP_03_F3_13_ShowUsesTheEnvKey(t *testing.T) {
 	clearKeyEnv(t)
-	key, err := secrets.Create(t.TempDir())
+	key, err := secrets.Create(context.Background(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +116,7 @@ func TestFR_SETUP_03_F3_13_ShowUsesTheEnvKey(t *testing.T) {
 func TestFR_SETUP_03_F3_13_ShowNeverCreatesOrPrintsOnFailure(t *testing.T) {
 	clearKeyEnv(t)
 	loose := t.TempDir()
-	if _, err := secrets.Create(loose); err != nil {
+	if _, err := secrets.Create(context.Background(), loose); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(loose, "master.key")
@@ -133,7 +134,7 @@ func TestFR_SETUP_03_F3_13_ShowNeverCreatesOrPrintsOnFailure(t *testing.T) {
 		says string
 	}{
 		"no key":        {[]string{"--config-dir", empty}, 1, "does not exist"},
-		"loose mode":    {[]string{"--config-dir", loose}, 1, "chmod 600 " + path},
+		"loose mode":    {[]string{"--config-dir", loose}, 78, "chmod 600 " + path},
 		"unknown flag":  {[]string{"--config-dir", loose, "--nope"}, 2, "unknown flag"},
 		"extra operand": {[]string{"--config-dir", loose, "extra"}, 2, "unexpected argument"},
 		"bad hub.toml":  {[]string{"--config-dir", broken}, 78, "hub.toml"},
@@ -163,7 +164,7 @@ func TestNFR_19_UsageNamesEveryCommand(t *testing.T) {
 func TestFR_SETUP_03_F3_13_ShowHelpExitsZeroWithoutReadingAKey(t *testing.T) {
 	clearKeyEnv(t)
 	dir := t.TempDir()
-	if _, err := secrets.Create(dir); err != nil {
+	if _, err := secrets.Create(context.Background(), dir); err != nil {
 		t.Fatal(err)
 	}
 	for _, flag := range []string{"--help", "-h"} {
@@ -176,7 +177,7 @@ func TestFR_SETUP_03_F3_13_ShowHelpExitsZeroWithoutReadingAKey(t *testing.T) {
 
 func TestNFR_14_UsageErrorsNeverRepeatAnArgument(t *testing.T) {
 	clearKeyEnv(t)
-	key, err := secrets.Create(t.TempDir())
+	key, err := secrets.Create(context.Background(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

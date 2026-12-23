@@ -15,6 +15,7 @@ import (
 
 	"github.com/18cygnus/hostwatch/internal/config"
 	"github.com/18cygnus/hostwatch/internal/hub"
+	"github.com/18cygnus/hostwatch/internal/secrets"
 	"github.com/18cygnus/hostwatch/web"
 )
 
@@ -64,6 +65,9 @@ func loadConfig(command, usage string, args []string, stdout, stderr io.Writer) 
 }
 
 func exitCode(err error) int {
+	if errors.Is(err, secrets.ErrConfig) {
+		return exitConfig
+	}
 	var network *net.OpError
 	if !errors.As(err, &network) && (errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EROFS)) {
 		return exitIO

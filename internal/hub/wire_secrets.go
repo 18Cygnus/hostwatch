@@ -3,6 +3,7 @@ package hub
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 
@@ -36,8 +37,8 @@ func StartSecrets(ctx context.Context, db *sqlitex.DB, configDir, dataDir string
 		if err := db.Hostwatch.Writer.Do(ctx, config.MarkKeyMissing); err != nil {
 			return secrets.Key{}, err
 		}
-		if key, err = secrets.Create(configDir); err != nil {
-			return secrets.Key{}, err
+		if key, err = secrets.Create(ctx, configDir); err != nil {
+			return secrets.Key{}, fmt.Errorf("no master key in %s and a new one cannot be created, put the key file back or make the folder writable: %w", configDir, err)
 		}
 	}
 	var previous, state string

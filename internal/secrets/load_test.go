@@ -2,6 +2,7 @@ package secrets
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -35,13 +36,13 @@ func TestMain(m *testing.M) {
 	case "loop":
 		for i := 0; ; i++ {
 			sub := filepath.Join(dir, fmt.Sprint(i))
-			if _, err := Create(sub); err != nil {
+			if _, err := Create(context.Background(), sub); err != nil {
 				panic(err)
 			}
 			fmt.Println(i)
 		}
 	}
-	k, err := Create(dir)
+	k, err := Create(context.Background(), dir)
 	if err != nil {
 		fmt.Println("error:", err)
 		os.Exit(1)
@@ -111,7 +112,7 @@ func TestFR_SETUP_01_F3_01_CreatedOnceWith32BytesAndMode0600(t *testing.T) {
 	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal("Load created the folder")
 	}
-	k, err := Create(dir)
+	k, err := Create(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +128,7 @@ func TestFR_SETUP_01_F3_01_CreatedOnceWith32BytesAndMode0600(t *testing.T) {
 	if err != nil || string(data) != string(k.raw()[:]) {
 		t.Fatalf("file does not hold the key: %v", err)
 	}
-	again, err := Create(dir)
+	again, err := Create(context.Background(), dir)
 	if err != nil || again.ID() != k.ID() {
 		t.Fatalf("second create: %v", err)
 	}
@@ -135,7 +136,7 @@ func TestFR_SETUP_01_F3_01_CreatedOnceWith32BytesAndMode0600(t *testing.T) {
 	if loaded.ID() != k.ID() || source != path {
 		t.Fatalf("second start: %s from %s", loaded.ID(), source)
 	}
-	if other, err := Create(t.TempDir()); err != nil || other.ID() == k.ID() {
+	if other, err := Create(context.Background(), t.TempDir()); err != nil || other.ID() == k.ID() {
 		t.Fatalf("two hubs got the same key: %v", err)
 	}
 	if got := entries(t, dir); !slices.Equal(got, []string{"master.key"}) {
@@ -185,7 +186,7 @@ func TestFR_SETUP_01_F3_02_GoroutinesCreatingAtOnceShareOneKey(t *testing.T) {
 	ids := make([]string, 32)
 	for i := range ids {
 		wg.Go(func() {
-			k, err := Create(dir)
+			k, err := Create(context.Background(), dir)
 			if err != nil {
 				t.Error(err)
 				return
@@ -221,7 +222,7 @@ func TestFR_SETUP_01_F3_02_KilledProcessNeverLeavesAPartialKey(t *testing.T) {
 			if err == nil && (info.Size() != 32 || info.Mode() != 0o600) {
 				t.Fatalf("partial key: %d bytes, %v", info.Size(), info.Mode())
 			}
-			k, err := Create(filepath.Join(dir, sub))
+			k, err := Create(context.Background(), filepath.Join(dir, sub))
 			if err != nil {
 				t.Fatalf("next start: %v", err)
 			}
@@ -238,7 +239,7 @@ func TestFR_SETUP_01_F3_02_StalePartialFileIsNotUsed(t *testing.T) {
 	if _, _, err := Load(dir, env()); !errors.Is(err, ErrNoKey) {
 		t.Fatalf("partial file was read: %v", err)
 	}
-	k, err := Create(dir)
+	k, err := Create(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,7 +271,7 @@ func TestFR_SETUP_01_F3_02_UnwritableFolderIsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.Chmod(dir, 0o700)
-	if k, err := Create(dir); err == nil || k.raw != nil {
+	if k, err := Create(context.Background(), dir); err == nil || k.raw != nil {
 		t.Fatalf("created in a read-only folder: %v", err)
 	}
 }
@@ -366,7 +367,7 @@ func TestFR_SETUP_01_F3_03_BadSourcesAreRefusedWithoutShowingThem(t *testing.T) 
 				}
 			}
 			if c.file != nil && c.lookup == nil {
-				if _, err := Create(config); err == nil {
+				if _, err := Create(context.Background(), config); err == nil {
 					t.Fatal("Create accepted a damaged key")
 				}
 				if data, _ := os.ReadFile(path); string(data) != string(c.file) {
@@ -385,7 +386,7 @@ func TestFR_SETUP_01_F3_02_DanglingSymlinkIsNotAMissingKey(t *testing.T) {
 	if _, _, err := Load(dir, env()); err == nil || errors.Is(err, ErrNoKey) {
 		t.Fatalf("Load: %v", err)
 	}
-	if _, err := Create(dir); err == nil {
+	if _, err := Create(context.Background(), dir); err == nil {
 		t.Fatal("Create replaced the link")
 	}
 	if info, err := os.Lstat(filepath.Join(dir, "master.key")); err != nil || info.Mode()&fs.ModeSymlink == 0 {
@@ -400,7 +401,7 @@ func TestNFR_17_F3_11_LooseModeOrForeignOwnerIsRefused(t *testing.T) {
 		path := write(t, filepath.Join(dir, "master.key"), k.raw()[:], mode)
 		for _, f := range []func() error{
 			func() error { _, _, err := Load(dir, env()); return err },
-			func() error { _, err := Create(dir); return err },
+			func() error { _, err := Create(context.Background(), dir); return err },
 		} {
 			err := f()
 			if err == nil || errors.Is(err, ErrNoKey) || !strings.Contains(err.Error(), "chmod 600 "+path) {
@@ -567,7 +568,7 @@ func TestFR_SETUP_01_F3_02_AKeyPutBackWhileCreatingIsNotOverwritten(t *testing.T
 			}
 			moved <- os.Rename(saved, path) == nil
 		}()
-		Create(dir)
+		Create(context.Background(), dir)
 		close(finished)
 		if !<-moved {
 			continue
@@ -577,7 +578,7 @@ func TestFR_SETUP_01_F3_02_AKeyPutBackWhileCreatingIsNotOverwritten(t *testing.T
 		if err != nil || string(data) != string(restored.raw()[:]) {
 			t.Fatalf("the restored key was overwritten: %v", err)
 		}
-		if k, err := Create(dir); err != nil || k.ID() != restored.ID() {
+		if k, err := Create(context.Background(), dir); err != nil || k.ID() != restored.ID() {
 			t.Fatalf("next start: %v", err)
 		}
 	}
@@ -589,7 +590,7 @@ func TestFR_SETUP_01_F3_02_AKeyPutBackWhileCreatingIsNotOverwritten(t *testing.T
 
 func TestFR_SETUP_01_F3_02_SecondLinkLeftByAKilledProcessIsRemoved(t *testing.T) {
 	dir := t.TempDir()
-	k, err := Create(dir)
+	k, err := Create(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -597,7 +598,7 @@ func TestFR_SETUP_01_F3_02_SecondLinkLeftByAKilledProcessIsRemoved(t *testing.T)
 	if err := os.Link(path, path+".tmp"); err != nil {
 		t.Fatal(err)
 	}
-	if again, err := Create(dir); err != nil || again.ID() != k.ID() {
+	if again, err := Create(context.Background(), dir); err != nil || again.ID() != k.ID() {
 		t.Fatalf("%v", err)
 	}
 	if got := entries(t, dir); !slices.Equal(got, []string{"master.key"}) {

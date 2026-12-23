@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
@@ -27,7 +28,7 @@ func newSetupWorld(t *testing.T, suggested string, trusted ...string) *setupWorl
 	t.Helper()
 	w := &setupWorld{world: newWorld(t, "", trusted...)}
 	var err error
-	if w.key, err = secrets.Create(t.TempDir()); err != nil {
+	if w.key, err = secrets.Create(context.Background(), t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	if w.code, _, err = w.auth.StartSetup(t.Context()); err != nil {
