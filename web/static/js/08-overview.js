@@ -10,11 +10,8 @@ const loadCls = h => 'heat mono ' + (fin(h.load) && h.load > h.cores * 0.75 ? 'h
 function heat(v, warnAt = 70, critAt = 85, liveKey = ''){ return html`<span class="${heatCls(v, warnAt, critAt)}" ${liveKey ? html`data-live="${liveKey}"` : ''}>${fPct(v)}</span>`; }
 /* Fleet KPIs from the hosts that report a number; the Overview render and the live tick share this so they can't disagree. */
 function fleetKpi(rows){ const c = rows.filter(h => fin(h.cpu)), sent = rows.map(h => h.egress === undefined ? h.net : h.egress).filter(fin); return {avg: c.length ? Math.round(c.reduce((s, h) => s + h.cpu, 0) / c.length) : null, egress: sent.length ? Math.round(sent.reduce((s, v) => s + v, 0)) : null}; }
-/* Default order is severity, then name. Whatever the order is, it is kept from the moment it was made: rows never
-   reshuffle under the pointer while values and statuses change. When a fresh sort would differ, or the sort key is a
-   live column, the header says when the order is from, and sorting again uses fresh values. */
 const LIVE_SORT = ['cpu', 'mem', 'disk', 'load', 'net'];
-let sortFrozen = null;   // {key, at, rank: Map id → position}
+let sortFrozen = null;
 function sortHosts(list){
   const k = S.sort, dir = S.dir === 'asc' ? 1 : -1;
   if (k === 'sev') return list.sort((a, b) => SEV_RANK[a.status] - SEV_RANK[b.status] || a.name.localeCompare(b.name));
@@ -29,7 +26,6 @@ function orderedHosts(){
   return {rows, moved: rows.some((h, i) => h !== fresh[i])};
 }
 let hostSpark = h => spark(STORE.state.screen?.data?.hosts?.[h.id] ?? [], h.cpu >= 85 ? 'var(--warn)' : 'var(--c-cpu)', {w: 150, h: 22, fill: false, width: 1.5, cls: 'sp'});
-/* First steps (FR-SETUP-06), ticked by the hub. A step whose pages are not built yet is not listed. */
 const STEPS = [
   {done: o => o.host_added, title: 'Add your first host', sub: 'Run one command on a server. About two minutes.', act: 'addhost', label: 'Add host'},
   {need: 'alerts', done: o => o.channel_tested, title: 'Set up a channel and send a test', sub: 'Alerts need somewhere to go. Your phone first.', act: 'newchan', label: 'Add channel'},
@@ -40,7 +36,7 @@ let ONBOARDING = null, stepsSeen = false;
 function firstSteps(){
   if (!ONBOARDING) return '';
   const steps = STEPS.filter(s => !PENDING.has(s.need)), done = steps.filter(s => s.done(ONBOARDING)).length, all = done === steps.length;
-  stepsSeen ||= !all;   // a list that was already finished when the page loaded is not shown again
+  stepsSeen ||= !all;
   if (!stepsSeen) return '';
   return html`<section class="card panel steps" aria-label="First steps"><div class="hc-head"><h3>${all ? 'All set' : 'First steps'}</h3><span class="mu">${done} of ${steps.length} done</span></div>
     ${steps.map(s => html`<div class="step-row"><span class="si" aria-hidden="true">${s.done(ONBOARDING) ? I.check : ''}</span><div><b>${s.title}</b><span class="mu">${s.sub}</span></div>${s.done(ONBOARDING) ? html`<span class="mu">Done</span>` : html`<button class="ghost btn" data-act="${s.act}" data-arg="${s.arg ?? ''}">${s.label}</button>`}</div>`)}

@@ -21,8 +21,6 @@ function spark(vals, color, {w = 200, h = 36, fill = true, width = 1.75, cls = '
   return html`<svg class="${cls}" viewBox="0 0 ${w} ${h}" width="${cls ? w : '100%'}" height="${h}" preserveAspectRatio="none" aria-hidden="true">${fill ? html`<path${m('area')} d="${areaPath(vals, w, h)}" style="fill:${color};opacity:.1"/>` : ''}<path${m('line')} d="${d}" fill="none" style="stroke:${color}" stroke-width="${width}" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 }
 const pct = v => v == null ? '—' : Math.round(v) + '%';
-/* The hub is often reached over plain HTTP, where the page has no clipboard API: then the text is selected, the old
-   copy command is tried, and the answer says whether it was copied. */
 function copyText(text, shown){
   const select = () => {
     const source = shown ?? document.body.appendChild(Object.assign(document.createElement('pre'), {className: 'sr', textContent: text}));

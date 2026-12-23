@@ -14,7 +14,6 @@ function timeTicks(range, t0, now, dayOf){
   return ticks;
 }
 const loaded = h => STORE.state.screen?.key.startsWith(`host/${h.id}/`) ? STORE.state.screen.data : undefined;
-/* What GET series answers, on the hub's clock. Buckets without data stay gaps. */
 let hostHistory = h => {
   const s = loaded(h)?.series; if (!s) return null;
   const zone = STORE.state.settings?.timezone ?? 'UTC', wall = iso => wallTime(Date.parse(iso), zone);

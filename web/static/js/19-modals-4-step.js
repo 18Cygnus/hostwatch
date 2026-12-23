@@ -33,7 +33,7 @@ function closeModal({instant = false, focus = null} = {}){
   const done = () => { s.hidden = true; setHTML(s, ''); s.removeAttribute('data-leave'); placeToasts(); };
   if (instant || pillStill()) done();
   else { s.setAttribute('data-leave', ''); modalLeaveT = setTimeout(done, s.classList.contains('drawer-mode') ? 200 : 150); }
-  (back && !back.isConnected ? document.querySelector(focusKey(back)) : back)?.focus?.({preventScroll: true});   // the page under the dialog may have been drawn again meanwhile
+  (back && !back.isConnected ? document.querySelector(focusKey(back)) : back)?.focus?.({preventScroll: true});
   if (s.contains(document.activeElement)) document.activeElement.blur();   // nothing to go back to: don't leave focus in a closing modal
   pendingFocus = focus || focusKey(back);   // a render right after Save rebuilds the trigger; focus lands on its new copy
   placeToasts();

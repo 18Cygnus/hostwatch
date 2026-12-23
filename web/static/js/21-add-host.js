@@ -1,4 +1,3 @@
-/* ───────── Hosts: add one (options, the command, then the wait for its agent), edit, pause, delete (FR-UI-05) ───────── */
 let hubRequest = (method, path, body) => STORE.request(method, path, body);
 const hubSend = (method, path, body) => STORE.send(method, path, body);
 const LIFETIMES = [[900, '15 minutes'], [3600, '1 hour'], [86400, '24 hours']];
@@ -56,7 +55,7 @@ function openAddHost(){
   async function load(){
     try { [groups, tags] = await groupsAndTags(); }
     catch (e) { if (alive()){ options(e); $('#ah-create').disabled = false; $('#ah-create').textContent = 'Try again'; $('#ah-create').onclick = load; } return; }
-    groups = groups.filter(g => !(g.is_system && g.name === 'External'));   // External holds checks that have no host
+    groups = groups.filter(g => !(g.is_system && g.name === 'External'));
     picked.group ??= (groups.find(g => g.name === S.scope) ?? groups.find(g => g.name === 'Ungrouped') ?? groups[0])?.id;
     if (alive()){ options(); $('.msel-btn')?.focus({preventScroll: true}); }
   }
@@ -71,7 +70,7 @@ function openAddHost(){
       if (e.fields?.some(f => f.field === 'default_group_id')){ picked.group = null; await load(); }
       options(e); return;
     }
-    if (!alive()) return revoke(next);   // closed while it was made: nobody saw the secret
+    if (!alive()) return revoke(next);
     made = {...next, shownAt: Date.now()};
     if (old) revoke(old);
     command();

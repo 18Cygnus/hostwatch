@@ -10,7 +10,6 @@ function showError(error, {button, inputs = {}} = {}){
   if (button && error.retryAfter) holdControl(button, error.retryAfter, error.message);
 }
 const HOST_METRICS = 'cpu_pct,mem_used_pct,disk_used_pct,net_rx_bps,net_tx_bps';
-/* What the page on screen needs besides the host list: the lines of the table, or the history of the open host. */
 function pageData(){
   if (S.route !== 'overview') return null;
   const id = S.host, range = S.range;
