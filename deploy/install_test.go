@@ -99,6 +99,7 @@ enroll)
 	;;
 status)
 	echo "state: ${FAKE_STATE:-online}"
+	echo "hub: ${FAKE_HUB-}"
 	echo 'name: "app-jkt-03"'
 	exit "${FAKE_STATUS_EXIT:-0}"
 	;;
@@ -894,6 +895,28 @@ func TestFR_AGENT_11_AnotherProgramCalledHwIsLeftAlone(t *testing.T) {
 		r := b.ok("--uninstall", "--purge")
 		if b.read("bin/hw") != foreign || !strings.Contains(r.stdout, "/usr/local/bin/hw is not hostwatch") || b.exists("lib/hostwatch-agent") {
 			t.Errorf("uninstall removed another program: %q %v", r.stdout, b.snapshot())
+		}
+	})
+}
+
+func TestFR_AGENT_11_SettingsIgnoredOnAnEnrolledHostAreNamed(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		b := newBox(t, shell, h).installed(h, "0.1.0")
+		b.env["FAKE_HUB"] = h.URL
+		for _, args := range [][]string{{"--version", "0.1.0"}, {"--version", "0.1.0", "--hub", h.URL + "/"}} {
+			if r := b.ok(args...); strings.Contains(r.stdout, "not https") || strings.Contains(r.stdout, "only apply") {
+				t.Errorf("%q: %q", args, r.stdout)
+			}
+		}
+		r := b.ok("--version", "0.1.0", "--hub", "https://new-hub.example")
+		if want := "this host reports to " + h.URL + ", not https://new-hub.example"; !strings.Contains(r.stdout, want) {
+			t.Errorf("moved hub: %q", r.stdout)
+		}
+		for _, option := range []string{"--name", "--group", "--provider", "--region"} {
+			if r := b.ok("--version", "0.1.0", option, "x"); !strings.Contains(r.stdout, "only apply when a host enrolls") {
+				t.Errorf("%s: %q", option, r.stdout)
+			}
 		}
 	})
 }

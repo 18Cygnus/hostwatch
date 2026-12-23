@@ -164,6 +164,8 @@ if [ -e "$BIN" ] || [ -L "$BIN" ]; then
 fi
 if [ -f "$CREDS" ]; then
 	enrolled=1
+	[ -z "$group$name$provider$region" ] ||
+		note "--group, --name, --provider and --region only apply when a host enrolls, change them in the hub"
 	if [ -n "$token" ]; then
 		! systemctl is-active --quiet "$SERVICE" ||
 			die 2 "this host is already enrolled: run without --token to update, or $again"
@@ -262,6 +264,9 @@ systemctl is-active --quiet "$SERVICE" || die 6 "$SERVICE did not stay up, $logs
 
 rc=0
 status=$(runuser -u "$SERVICE" -- "$BIN" agent status --wait 60 --creds-file "$CREDS") || rc=$?
+used=$(printf '%s\n' "$status" | sed -n 's/^hub: //p')
+[ -z "$hub" ] || [ -z "$used" ] || [ "${used%/}" = "${hub%/}" ] ||
+	note "this host reports to $used, not $hub. To move it, edit hub_url in $CREDS and run 'sudo systemctl restart $SERVICE', or $again"
 if [ "$rc" -ne 0 ]; then
 	printf '%s\n' "$status" >&2
 	systemctl is-active --quiet "$SERVICE" || die 6 "$SERVICE stopped, $logs"
