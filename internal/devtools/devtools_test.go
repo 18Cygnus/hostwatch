@@ -1,0 +1,279 @@
+//go:build dev
+
+package devtools
+
+import (
+	"bytes"
+	"context"
+	"encoding/json/v2"
+	"log/slog"
+	"math"
+	"net"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/agent/client"
+	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/config"
+	"github.com/18cygnus/hostwatch/internal/hub"
+	"github.com/18cygnus/hostwatch/internal/proto"
+	"github.com/18cygnus/hostwatch/web"
+)
+
+const (
+	devEmail    = "dev@example.test"
+	devPassword = "TESTTESTTEST-not-a-secret"
+)
+
+type setupCodes struct {
+	slog.Handler
+	code  chan string
+	ready chan struct{}
+}
+
+func (s setupCodes) Enabled(context.Context, slog.Level) bool { return true }
+
+func (s setupCodes) Handle(_ context.Context, r slog.Record) error {
+	if r.Message == "ready" {
+		close(s.ready)
+	}
+	r.Attrs(func(a slog.Attr) bool {
+		if a.Key == "setup_code" {
+			s.code <- a.Value.String()
+		}
+		return true
+	})
+	return nil
+}
+
+func startHub(t *testing.T) (url, setupCode string) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	address, done := make(chan string, 1), make(chan error, 1)
+	log := setupCodes{slog.DiscardHandler, make(chan string, 1), make(chan struct{})}
+	options := hub.Options{
+		Config: config.Hub{Listen: "127.0.0.1:0", DataDir: t.TempDir(), ConfigDir: t.TempDir(), DBReaders: 2},
+		Log:    slog.New(log), UI: web.FS, AppJS: web.AppJS,
+		Listening: func(l net.Listener) { address <- l.Addr().String() },
+	}
+	go func() { done <- hub.Run(ctx, options) }()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
+	select {
+	case <-log.ready:
+	case err := <-done:
+		t.Fatal(err)
+	}
+	return "http://" + <-address, <-log.code
+}
+
+func invoke(t *testing.T, ctx context.Context, args ...string) (int, map[string]any, string) {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	code := command(ctx, args, &stdout, &stderr)
+	summary := map[string]any{}
+	if out := stdout.String(); out != "" {
+		if strings.Count(out, "\n") != 1 || json.Unmarshal([]byte(out), &summary) != nil {
+			t.Fatalf("stdout is not one line of JSON: %q", out)
+		}
+	}
+	return code, summary, stderr.String()
+}
+
+func seed(t *testing.T, url string, more ...string) (map[string]any, string) {
+	t.Helper()
+	code, summary, stderr := invoke(t, t.Context(), append([]string{"seed", "--hub", url, "--email", devEmail, "--password", devPassword}, more...)...)
+	if code != 0 {
+		t.Fatalf("seed exited %d: %s", code, stderr)
+	}
+	return summary, stderr
+}
+
+type hostView struct {
+	ID       string
+	Name     string
+	Role     *string
+	Status   string
+	Group    struct{ Name string }
+	Presence struct {
+		State       string
+		ClockSkewed bool `json:"clock_skewed"`
+	}
+	Latest *struct {
+		DiskUsedPct float64 `json:"disk_used_pct"`
+	}
+}
+
+func signIn(t *testing.T, url string) *session {
+	t.Helper()
+	s, err := newSession(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.signIn(t.Context(), devEmail, devPassword, ""); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func hostsByName(t *testing.T, s *session) map[string]hostView {
+	t.Helper()
+	hosts, err := list[hostView](t.Context(), s, "/api/v1/hosts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]hostView{}
+	for _, h := range hosts {
+		out[h.Name] = h
+	}
+	return out
+}
+
+func TestX1_4_SeedTwiceAddsNothingAndKeepsUserData(t *testing.T) {
+	url, setupCode := startHub(t)
+	first, stderr := seed(t, url, "--setup-code", setupCode)
+	if first["hosts_created"] != float64(len(fixtures)) || first["groups_created"] != 3.0 {
+		t.Fatalf("first seed: %v", first)
+	}
+	if !strings.Contains(stderr, "skipped checks, alert_rules, incidents, channels") || strings.Count(stderr, "\n") != 1 {
+		t.Fatalf("X1-6 wants one skip line, got %q", stderr)
+	}
+
+	s := signIn(t, url)
+	hosts := hostsByName(t, s)
+	db := hosts["db-primary"]
+	if len(hosts) != len(fixtures) || db.Status != "ok" || db.Group.Name != "Production" || db.Role == nil || *db.Role != "PostgreSQL 16" || db.Latest == nil || math.Round(db.Latest.DiskUsedPct) != 91 {
+		t.Fatalf("db-primary after the seed: %+v of %d hosts", db, len(hosts))
+	}
+	if err := s.call(t.Context(), "PATCH", "/api/v1/hosts/"+db.ID, map[string]any{"role": "mine"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.call(t.Context(), "DELETE", "/api/v1/hosts/"+hosts["staging"].ID, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	again, _ := seed(t, url)
+	if again["hosts_created"] != 1.0 || again["hosts_skipped"] != float64(len(fixtures)-1) || again["groups_created"] != 0.0 {
+		t.Fatalf("second seed: %v", again)
+	}
+	if after := hostsByName(t, s); len(after) != len(fixtures) || *after["db-primary"].Role != "mine" || after["db-primary"].ID != db.ID {
+		t.Fatalf("the user's host changed: %+v", after["db-primary"])
+	}
+}
+
+func devToken(t *testing.T, url, setupCode string) (*session, string) {
+	t.Helper()
+	s, err := newSession(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.signIn(t.Context(), devEmail, devPassword, setupCode); err != nil {
+		t.Fatal(err)
+	}
+	_, secret, err := s.enrollmentToken(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, secret
+}
+
+func codes(summary map[string]any, request string) map[string]any {
+	requests, _ := summary["requests"].(map[string]any)
+	one, _ := requests[request].(map[string]any)
+	status, _ := one["status"].(map[string]any)
+	return status
+}
+
+func TestFR_HOST_05_SimulatedProfiles(t *testing.T) {
+	url, setupCode := startHub(t)
+	s, token := devToken(t, url, setupCode)
+	ctx, interrupt := context.WithCancel(t.Context())
+	defer interrupt()
+	var code int
+	var summary map[string]any
+	var stderr string
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		code, summary, stderr = invoke(t, ctx, "sim-agents", "--hub", url, "--token", token, "--n", "5", "--interval", "10s", "--profile", "healthy,cpu,flap,skew,disk")
+	}()
+
+	var hosts map[string]hostView
+	for elapsed := clock.Stopwatch(); ; {
+		hosts = hostsByName(t, s)
+		online := 0
+		for _, h := range hosts {
+			if h.Presence.State == "online" && h.Latest != nil {
+				online++
+			}
+		}
+		if online == 5 {
+			break
+		}
+		if elapsed() > 8*time.Second {
+			t.Fatalf("%d of 5 hosts online: %+v", online, hosts)
+		}
+		<-clock.After(100 * time.Millisecond)
+	}
+	for name, h := range hosts {
+		if h.Status != "ok" || h.Presence.ClockSkewed != (name == "sim-04-skew") || (h.Latest.DiskUsedPct > 95) != (name == "sim-05-disk") {
+			t.Errorf("%s: %+v latest %+v", name, h, h.Latest)
+		}
+	}
+
+	interrupt()
+	<-done
+	if code != 0 || summary["hosts"] != 5.0 || codes(summary, "enroll")["201"] != 5.0 || codes(summary, "push")["429"] != nil || codes(summary, "push")["200"] == nil {
+		t.Fatalf("exit %d, summary %v, stderr %s", code, summary, stderr)
+	}
+}
+
+func TestAC_SEC_11_Flood(t *testing.T) {
+	url, setupCode := startHub(t)
+	_, token := devToken(t, url, setupCode)
+	spender, err := client.New(url, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range enrollBurst {
+		spender.Enroll(t.Context(), "hwe_TESTTESTTEST", proto.EnrollRequest{})
+	}
+	code, summary, stderr := invoke(t, t.Context(), "sim-agents", "--hub", url, "--token", token, "--n", "0", "--flood", "--duration", "10s")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	if codes(summary, "flood_host_enroll")["429"] == nil {
+		t.Fatalf("the enroll limit was not used up first: %v", summary)
+	}
+	host, random, health := codes(summary, "flood_host_push"), codes(summary, "flood_random_push"), codes(summary, "healthz")
+	if host["200"] == nil || host["429"] == nil || random["401"] == nil || random["429"] == nil || random["200"] != nil || health["200"] == nil || len(health) != 1 {
+		t.Fatalf("flood summary: %v", summary)
+	}
+}
+
+func TestX1_SimStopsOnARefusedToken(t *testing.T) {
+	url, setupCode := startHub(t)
+	devToken(t, url, setupCode)
+	code, summary, stderr := invoke(t, t.Context(), "sim-agents", "--hub", url, "--token", "hwe_TESTTESTTEST", "--n", "3")
+	if code != 1 || !strings.Contains(stderr, "invalid_credentials") || codes(summary, "enroll")["401"] == nil {
+		t.Fatalf("exit %d, summary %v, stderr %s", code, summary, stderr)
+	}
+}
+
+func TestX1_Usage(t *testing.T) {
+	for _, args := range []string{
+		"", "nope", "seed", "seed --hub http://127.0.0.1:1 --email a@example.test",
+		"sim-agents --hub http://127.0.0.1:1", "sim-agents --hub http://127.0.0.1:1 --token t --interval 1s",
+		"sim-agents --hub http://127.0.0.1:1 --token t --profile zombie", "sim-agents --hub http://127.0.0.1:1 --token t --n 0",
+		"sim-agents --hub ftp://x --token t", "sim-agents --hub http://127.0.0.1:1 --token t extra",
+	} {
+		if code, _, stderr := invoke(t, t.Context(), strings.Fields(args)...); code != 2 || !strings.Contains(stderr, "usage:") {
+			t.Errorf("%q: exit %d, %s", args, code, stderr)
+		}
+	}
+}
