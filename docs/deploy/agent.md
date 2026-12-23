@@ -8,9 +8,11 @@ Create a token in **Add host** and run the line it shows:
 curl -fsSL https://hub.example.net/install.sh | sudo sh -s -- --token hwe_...
 ```
 
-The script downloads the agent release that matches the hub, checks its SHA-256 sum, installs `/usr/local/bin/hw`, creates the user `hostwatch-agent`, enrolls the host, starts `hostwatch-agent.service` and waits for the first accepted push. It needs `curl`, x86_64 or aarch64, and systemd.
+On a hub served over plain `http://`, the script itself arrives unencrypted and then runs as root: anyone on the network path can replace it and take over the machine. `--allow-insecure-http` does not protect against that. Use `http://` only on a network you trust.
 
-To update, run the same script again without `--token`. The host keeps its identity. `sh -s -- --help` lists all options.
+The script downloads the agent release that matches the hub, checks its SHA-256 sum, installs `/usr/local/bin/hw` (it refuses to overwrite another program with that name), creates the user `hostwatch-agent`, enrolls the host, starts `hostwatch-agent.service` and waits for the first accepted push. It needs `curl`, x86_64 or aarch64, and systemd.
+
+To update, run the same script again without `--token`. The host keeps its identity, and only one run works at a time. If a new version does not work, run the script with `--version` and the previous one. `sh -s -- --help` lists all options.
 
 | Exit code | Meaning |
 |---|---|
@@ -18,14 +20,26 @@ To update, run the same script again without `--token`. The host keeps its ident
 | 1 | other error, the message above it names the cause |
 | 2 | bad arguments |
 | 3 | unsupported system or architecture, use Docker |
-| 4 | download or checksum failed, nothing was changed |
+| 4 | download or checksum failed, or the new binary does not run here; the installed agent is unchanged |
 | 5 | enrollment failed |
 | 6 | the service did not start, see `journalctl -u hostwatch-agent` |
-| 7 | no push acknowledged within 60 seconds: hub URL, port, architecture or clock |
+| 7 | no push acknowledged within 60 seconds: the message says whether the hub refuses the credentials, otherwise check hub URL, port, architecture or clock |
 
 `--interval` and `--allow-insecure-http` are kept in `/etc/systemd/system/hostwatch-agent.service.d/` and survive updates. To go back to the default, delete the file and run `sudo systemctl daemon-reload && sudo systemctl restart hostwatch-agent`.
 
 `sudo` records its command line in the system log, so the token from the one-liner ends up there. A token can only create hosts and expires; revoke it in the hub if the log is shared.
+
+## What the download check protects
+
+| Situation | Protected |
+|---|---|
+| Damaged or truncated download, or a login page served with status 200 | yes, by the checksum |
+| Someone on the network without a certificate this host trusts | yes, by TLS |
+| The release files are replaced, or the release account is taken over | **no** |
+| A malicious server in `HW_DOWNLOAD_BASE` | **no** |
+| A malicious hub, or an `http://` hub with someone on the path | **no**, the script itself can be replaced |
+
+`checksums.txt` comes from the same place as the archive, so it shows that the download is complete, not who published it. Releases are not signed yet.
 
 ## Removing
 

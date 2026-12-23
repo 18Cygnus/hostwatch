@@ -49,9 +49,9 @@ Install, update or remove the hostwatch agent. Run as root.
   --help                 show this help
 
 HW_DOWNLOAD_BASE replaces the release download address (https only).
-Exit codes: 0 ok, 1 error, 2 bad arguments, 3 unsupported system, 4 download or
-checksum failed, 5 enrollment failed, 6 service did not start, 7 no push
-acknowledged within 60 seconds.
+Exit codes: 0 ok, 1 error, 2 bad arguments, 3 unsupported system, 4 download,
+checksum or new binary failed, 5 enrollment failed, 6 service did not start,
+7 no push acknowledged within 60 seconds.
 EOF
 }
 
