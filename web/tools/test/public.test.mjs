@@ -1,0 +1,306 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { release, until } from './harness.mjs';
+import { at, fakeHub, host, problem } from './fakehub.mjs';
+
+const KEY = 'AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-HHHH-IIII-JJJJ-KKKK-LLLL-MMMM';
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+function freshHub({ delivery = 'shown', suggested = 'http://hub.test' } = {}) {
+  const hub = fakeHub();
+  hub.signedIn = false;
+  hub.fresh = true;
+  hub.sent = [];
+  const record = (init) => hub.sent.push(JSON.parse(init.body));
+  hub.routes['GET /api/v1/setup/status'] = () => json({ needs_setup: hub.fresh, version: '1.0.0', suggested_public_url: suggested });
+  hub.routes['POST /api/v1/setup/recovery-key'] = (init) => (record(init), json({ delivery, recovery_key: delivery === 'shown' ? KEY : null, key_id: '3f9a1c07' }));
+  hub.routes['POST /api/v1/setup/bootstrap'] = (init) => {
+    record(init);
+    hub.fresh = false;
+    hub.signedIn = true;
+    return json({ csrf_token: 'csrf-TEST' }, 201);
+  };
+  return hub;
+}
+
+const signedOutHub = (login) => {
+  const hub = fakeHub();
+  hub.signedIn = false;
+  if (login) hub.routes['POST /api/v1/auth/login'] = login;
+  return hub;
+};
+
+const gate = (app) => app.document.getElementById('gate');
+const step = (app) => app.document.querySelector('[data-step]:not([hidden])');
+const shown = (app) => (step(app) ?? gate(app)).textContent.replace(/\s+/g, ' ');
+const says = (app, text) => until(() => gate(app).textContent.includes(text), `"${text}"`);
+const submitButton = (app) => (step(app) ?? gate(app)).querySelector('[type=submit]');
+const field = (app, name) => (step(app) ?? gate(app)).querySelector(`[name=${name}]`);
+const calls = (hub, key) => hub.calls.filter((c) => c.key === key).length;
+
+async function type(app, name, value) {
+  const input = field(app, name);
+  input.value = value;
+  input.dispatchEvent(new app.window.Event('input', { bubbles: true }));
+}
+
+async function submit(app) {
+  submitButton(app).click();
+  await app.settle();
+}
+
+async function toKey(app, code = 'abcd efgh jkmn') {
+  await says(app, 'Set up hostwatch');
+  await type(app, 'setup_code', code);
+  await submit(app);
+  await until(() => step(app).dataset.step === '2', 'step 2');
+}
+
+async function toAdmin(app) {
+  await toKey(app);
+  step(app).querySelector('[type=checkbox]').click();
+  await submit(app);
+  await until(() => step(app).dataset.step === '3', 'step 3');
+}
+
+async function fillAdmin(app, more = {}) {
+  const values = { email: 'ada@example.com', display_name: 'Ada', password: 'correct horse battery', ...more };
+  for (const [name, value] of Object.entries(values)) await type(app, name, value);
+}
+
+test('FR_SETUP_03 U7_1 an empty hub goes through code, recovery key and admin to the Overview', async (t) => {
+  const hub = freshHub();
+  const app = await release(t, hub);
+  await says(app, 'Set up hostwatch');
+  assert.match(gate(app).textContent, /Step 1 of 3/);
+  assert.match(shown(app), /hub log.*setup_code=.*journalctl -u hostwatch-hub.*docker compose logs hub/);
+  assert.equal(submitButton(app).disabled, true);
+  await toKey(app);
+  assert.deepEqual(hub.sent, [{ setup_code: 'abcd efgh jkmn' }]);
+  assert.match(shown(app), new RegExp(KEY));
+  assert.match(shown(app), /Key ID 3f9a1c07/);
+  assert.equal(submitButton(app).disabled, true);
+  step(app).querySelector('[type=checkbox]').click();
+  await submit(app);
+  await until(() => step(app).dataset.step === '3', 'step 3');
+  assert.equal(field(app, 'public_url').value, 'http://hub.test');
+  assert.equal(field(app, 'timezone').value, Intl.DateTimeFormat().resolvedOptions().timeZone);
+  await fillAdmin(app, { timezone: 'Asia/Jakarta' });
+  await submit(app);
+  await until(() => app.document.querySelector('tr.row'), 'the Overview');
+  assert.deepEqual(hub.sent[1], { setup_code: 'abcd efgh jkmn', recovery_key_saved: true, email: 'ada@example.com', display_name: 'Ada', password: 'correct horse battery', public_url: 'http://hub.test', timezone: 'Asia/Jakarta' });
+  assert.equal(gate(app).hidden, true);
+  assert.equal(gate(app).innerHTML, '');
+  assert.equal(app.window.history.state, null);
+  const stored = JSON.stringify([{ ...app.window.localStorage }, { ...app.window.sessionStorage }, app.window.document.cookie, app.window.history.state]);
+  assert.doesNotMatch(stored, /AAAA-BBBB|correct horse|abcd efgh/);
+});
+
+test('FR_SETUP_03 U7_1 plain HTTP names the CLI command and its docker exec form, and no key', async (t) => {
+  const app = await release(t, freshHub({ delivery: 'cli' }));
+  await toKey(app);
+  assert.match(shown(app), /not on HTTPS/);
+  assert.match(shown(app), /hw master-key show/);
+  assert.match(shown(app), /docker exec <container> \/hw master-key show/);
+  assert.equal(step(app).querySelector('[data-copy], [data-save]'), null);
+  assert.equal(submitButton(app).disabled, true);
+});
+
+test('FR_SETUP_02 U7_2 a refused code says how to get a new one, and a lock counts down', async (t) => {
+  const hub = freshHub();
+  hub.routes['POST /api/v1/setup/recovery-key'] = () => problem(401, 'invalid_setup_code');
+  const app = await release(t, hub);
+  await says(app, 'Set up hostwatch');
+  await type(app, 'setup_code', 'WRONG');
+  await submit(app);
+  await says(app, 'That code did not work');
+  assert.match(shown(app), /wrong, expired or cancelled.*newest code from the hub log.*restart the hub/);
+  assert.equal(submitButton(app).disabled, false);
+
+  hub.routes['POST /api/v1/setup/recovery-key'] = () => problem(429, 'rate_limited', {}, { 'Retry-After': '900' });
+  await submit(app);
+  await says(app, 'Too many wrong codes');
+  assert.match(shown(app), /Try again in 15 min 0 s|Try again in 14 min 59 s/);
+  assert.equal(submitButton(app).disabled, true);
+  t.mock.method(app.window.Date, 'now', () => Date.now() + 901_000);
+  await until(() => !submitButton(app).disabled, 'the lock to end', 3000);
+});
+
+test('FR_SETUP_02 U7_2 a code that stops working at the last step returns to the code step', async (t) => {
+  const hub = freshHub();
+  hub.routes['POST /api/v1/setup/bootstrap'] = () => problem(401, 'invalid_setup_code');
+  const app = await release(t, hub);
+  await toAdmin(app);
+  await fillAdmin(app);
+  await submit(app);
+  await until(() => step(app).dataset.step === '1', 'step 1');
+  assert.match(shown(app), /That code did not work/);
+});
+
+test('FR_SETUP_03 U7_3 the back button returns one step, keeps what was typed and sends nothing twice', async (t) => {
+  const hub = freshHub();
+  let release_;
+  const app = await release(t, hub);
+  await toAdmin(app);
+  await fillAdmin(app);
+  app.window.history.back();
+  await until(() => step(app).dataset.step === '2', 'back to the key');
+  app.window.history.forward();
+  await until(() => step(app).dataset.step === '3', 'forward again');
+  assert.equal(field(app, 'email').value, 'ada@example.com');
+  assert.equal(calls(hub, 'POST /api/v1/setup/recovery-key'), 1);
+
+  const answer = new Promise((resolve) => (release_ = resolve));
+  hub.routes['POST /api/v1/setup/bootstrap'] = () => answer;
+  await submit(app);
+  assert.equal(submitButton(app).disabled, true);
+  assert.equal(submitButton(app).textContent, 'Creating account…');
+  step(app).querySelector('form').requestSubmit();
+  await app.settle();
+  assert.equal(calls(hub, 'POST /api/v1/setup/bootstrap'), 1);
+  release_(problem(422, 'validation_failed', { errors: [{ field: 'email', message: 'Must be an e-mail address.' }, { field: 'password', message: 'Must be 12 to 128 characters.' }] }));
+  await says(app, 'Must be an e-mail address.');
+  assert.equal(field(app, 'email').getAttribute('aria-invalid'), 'true');
+  assert.equal(field(app, 'password').getAttribute('aria-invalid'), 'true');
+  assert.equal(app.document.activeElement, field(app, 'email'));
+  assert.equal(submitButton(app).disabled, false);
+});
+
+test('FR_SETUP_07 U7_4 only a public http:// address warns', async (t) => {
+  const app = await release(t, freshHub());
+  await toAdmin(app);
+  const warned = async (url) => {
+    await type(app, 'public_url', url);
+    return !step(app).querySelector('.gate-http').hidden;
+  };
+  for (const url of ['http://hub.example.net', 'http://8.8.8.8:8080', 'http://hub.lan', 'http://127.example.com', 'http://100.128.0.1', 'http://172.32.0.1'])
+    assert.equal(await warned(url), true, url);
+  for (const url of ['https://hub.example.net', 'http://localhost:8080', 'http://127.0.0.1', 'http://192.168.1.5:8080', 'http://10.1.2.3', 'http://172.20.0.1', 'http://100.64.0.1', 'http://[::1]:8080', 'http://[fd00::1]', 'hub.example.net', ''])
+    assert.equal(await warned(url), false, url);
+});
+
+test('FR_SETUP_03 U7_4 a public URL other than this page says which address to open', async (t) => {
+  const hub = freshHub();
+  const app = await release(t, hub);
+  await toAdmin(app);
+  await fillAdmin(app, { public_url: 'https://Hub.Example.net' });
+  await submit(app);
+  await says(app, 'Admin account created');
+  const link = gate(app).querySelector('a');
+  assert.equal(link.href, 'https://hub.example.net/');
+  assert.match(gate(app).textContent, /https:\/\/hub\.example\.net/);
+  assert.equal(calls(hub, 'GET /api/v1/me'), 1);
+});
+
+test('FR_SETUP_04 U7_7 the one who loses the race is told setup is done and gets the sign-in page', async (t) => {
+  const hub = freshHub();
+  const app = await release(t, hub);
+  await toAdmin(app);
+  await fillAdmin(app);
+  hub.fresh = false;
+  hub.routes['POST /api/v1/setup/bootstrap'] = () => problem(404, 'setup_completed');
+  await submit(app);
+  await says(app, 'This hub is already set up. Sign in.');
+  assert.ok(field(app, 'email') && field(app, 'password'));
+  assert.doesNotMatch(gate(app).innerHTML, /AAAA-BBBB/);
+});
+
+test('FR_AUTH_01 FR_AUTH_04 U7_5 sign-in errors name the next step and never the account', async (t) => {
+  let answer = () => problem(401, 'invalid_credentials', { detail: 'no such user' });
+  const hub = signedOutHub(() => answer());
+  const app = await release(t, hub);
+  await says(app, 'Sign in');
+  assert.equal(app.document.activeElement, field(app, 'email'));
+  assert.equal(field(app, 'email').autocomplete, 'username');
+  assert.equal(field(app, 'password').autocomplete, 'current-password');
+  assert.equal(gate(app).querySelector('.brand').textContent.trim(), 'hostwatch');
+  await type(app, 'email', 'a@example.com');
+  await type(app, 'password', 'wrong');
+  await submit(app);
+  await says(app, 'Email or password is wrong.');
+  assert.doesNotMatch(gate(app).textContent, /no such user|1\.0\.0/);
+
+  answer = () => problem(503, 'unavailable', {}, { 'Retry-After': '1' });
+  await submit(app);
+  await says(app, 'The hub is busy. Try again in a moment.');
+  answer = () => problem(403, 'origin_mismatch');
+  await submit(app);
+  await says(app, 'not the hub’s public URL');
+  answer = () => problem(429, 'rate_limited', {}, { 'Retry-After': '75' });
+  await submit(app);
+  await says(app, 'Too many attempts');
+  assert.match(shown(app), /Try again in 1 min 1[45] s\./);
+  assert.equal(submitButton(app).disabled, true);
+
+  gate(app).querySelector('[data-show]').click();
+  assert.equal(field(app, 'password').type, 'text');
+});
+
+test('FR_AUTH_02 U7_5 a session the browser does not keep is explained, not looped', async (t) => {
+  const hub = signedOutHub(() => json({ csrf_token: 'x' }));
+  const app = await release(t, hub);
+  await says(app, 'Sign in');
+  await type(app, 'email', 'a@example.com');
+  await type(app, 'password', 'correct horse battery');
+  await submit(app);
+  await says(app, 'did not keep the session');
+});
+
+test('FR_UI_02 U7_5 public pages show no data, ignore app shortcuts, and sign out leads back to them', async (t) => {
+  const hub = fakeHub({ hosts: [host('secret-db')] });
+  const app = await release(t, hub, { url: 'http://hub.test/#/settings' });
+  await until(() => app.view().includes('Appearance'), 'settings');
+  assert.match(app.view(), /Signed in as|Ada Lovelace/);
+  await app.click('[data-act=signout]');
+  await says(app, 'Sign in');
+  assert.equal(calls(hub, 'POST /api/v1/auth/logout'), 1);
+  assert.doesNotMatch(app.document.body.textContent, /secret-db|Ada Lovelace/);
+  assert.doesNotMatch(gate(app).textContent, /session ended/);
+  for (const init of [{ key: 'k', ctrlKey: true }, { key: ',' }, { key: '[' }])
+    app.document.body.dispatchEvent(new app.window.KeyboardEvent('keydown', { ...init, bubbles: true }));
+  assert.equal(app.document.getElementById('cmdk-scrim').hidden, true);
+  assert.equal(app.document.querySelector('.tune[data-open]'), null);
+  assert.equal(app.window.location.hash, '#/settings');
+});
+
+test('FR_HUB_03 FR_HUB_04 FR_NOTIF_09 U7_6 an admin sees every system banner with its next step', async (t) => {
+  const hub = fakeHub();
+  const status = {
+    now: at(), version: '1.0.0', restored_at: at(-3600_000), restore_grace_until: at(600_000),
+    warnings: ['public_url_not_https', 'secrets_need_reentry', 'wake_channels_failing', 'backup_stale', 'heartbeat_failing', 'max_hosts_reached'],
+    secrets: { state: 'mismatch', needs_reentry: [{ kind: 'channel', id: 'chn_1', label: 'Phone <b>' }, { kind: 'heartbeat', id: null, label: 'Heartbeat URL' }] },
+    backup: { stale: true, stale_after_hours: 36 },
+  };
+  hub.routes['GET /api/v1/hub/status'] = () => json(status);
+  const app = await release(t, hub);
+  const bars = () => [...app.document.querySelectorAll('#sysbar .sys')].map((e) => e.textContent.replace(/\s+/g, ' '));
+  await until(() => bars().length === 8, 'the banners');
+  const all = bars().join('\n');
+  for (const text of [/plain HTTP.*behind HTTPS/, /master\.key.*Phone <b>, Heartbeat URL/, /Wake alerts cannot be delivered.*send a test/, /36 hours.*hub log/, /heartbeat URL is not answering.*Check/, /host limit.*Delete a host/i, /Restored from a backup.*Review users, API tokens and hosts/, /Offline alerts are paused.*until/])
+    assert.match(all, text);
+  status.warnings = [];
+  status.secrets = { state: 'ok', needs_reentry: [] };
+  delete status.restored_at;
+  delete status.restore_grace_until;
+  hub.push('hub.status_changed', {});
+  await until(() => bars().length === 0, 'no banners');
+});
+
+test('FR_HUB_03 U7_6 a viewer sees only what a viewer can act on', async (t) => {
+  const hub = fakeHub({ role: 'viewer' });
+  hub.routes['GET /api/v1/hub/status'] = () => json({ now: at(), version: '1.0.0', warnings: [], restored_at: at(-3600_000), restore_grace_until: at(600_000), secrets: { state: 'mismatch', needs_reentry: [] } });
+  const app = await release(t, hub);
+  await until(() => app.document.querySelector('tr.row') && app.document.querySelector('#sysbar .sys'), 'the page');
+  assert.equal(app.document.querySelectorAll('#sysbar .sys').length, 1);
+  assert.match(app.document.getElementById('sysbar').textContent, /Offline alerts are paused/);
+});
+
+for (const [path, text] of [['/nowhere', 'Page not found'], ['/invite', 'This invite link does not work']]) {
+  test(`FR_UI_04 U7 ${path} is an error page that loads nothing`, async (t) => {
+    const hub = fakeHub();
+    const app = await release(t, hub, { url: `http://hub.test${path}` });
+    await says(app, text);
+    assert.equal(gate(app).querySelector('a').getAttribute('href'), '/');
+    assert.deepEqual(hub.calls, []);
+  });
+}

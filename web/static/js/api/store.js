@@ -22,6 +22,8 @@ function connectionState({reachable, downSince, freshAt, intervalMs, now}) {
 /** @param {{client: ReturnType<typeof createClient>, connect: (handlers: {onFrame: (frame: Frame) => void, onBeat: () => void, onDown: () => void}) => ReturnType<typeof createStream>, onChange: () => void, reload: () => void}} deps */
 function createStore({client, connect, onChange, reload}) {
   const state = {
+    /** @type {import('../../../tools/api').components['schemas']['SetupStatus'] | null} */
+    setup: null,
     /** @type {'loading' | 'ready' | 'failed' | 'signedOut' | 'needsSetup'} */
     phase: 'loading',
     /** @type {'loading' | 'live' | 'stale' | 'offline'} */
@@ -185,17 +187,18 @@ function createStore({client, connect, onChange, reload}) {
     buffered = null;
     downSince = null;
     applied.clear();
-    Object.assign(state, {phase: 'signedOut', me: null, hub: null, settings: null, events: [], error: null, freshAt: 0, hosts: new Map()});
+    Object.assign(state, {phase: 'loading', me: null, hub: null, settings: null, events: [], error: null, freshAt: 0, hosts: new Map()});
     update();
     const setup = await client.get('/setup/status').catch(() => null);
-    if (mine === session && setup?.needs_setup) {
-      state.phase = 'needsSetup';
-      update();
-    }
+    if (mine !== session) return;
+    state.setup = setup;
+    state.phase = setup?.needs_setup ? 'needsSetup' : 'signedOut';
+    update();
   };
 
   return {
     state,
+    client,
     stream,
     load,
     signedOut,

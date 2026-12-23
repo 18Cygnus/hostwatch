@@ -60,34 +60,42 @@ test('FR_UI_03 release ignores ?state, ?data, ?hover and ?tune', async (t) => {
   assert.equal(app.document.querySelector('tr.is-hover, .tune[data-open], .dev-data'), null);
 });
 
-test('FR_UI_02 U2_2 a lost session shows one line, and signing in returns to the same page', async (t) => {
+test('FR_UI_02 FR_AUTH_02 U2_2 U7_5 a lost session asks to sign in again and returns to the same page', async (t) => {
   const hub = fakeHub();
   hub.signedIn = false;
   const app = await release(t, hub, { url: 'http://hub.test/#/settings' });
-  await until(() => app.view().includes('You are not signed in.'), 'the signed-out line');
-  assert.equal(app.document.getElementById('view').querySelectorAll('button, input').length, 0);
+  const gate = () => app.document.getElementById('gate');
+  const signIn = async () => {
+    gate().querySelector('[name=email]').value = 'a@example.com';
+    gate().querySelector('[name=password]').value = 'correct horse battery';
+    gate().querySelector('[type=submit]').click();
+    await app.settle();
+  };
+  await until(() => gate().querySelector('[name=password]'), 'the sign-in page');
+  assert.doesNotMatch(gate().textContent, /session ended/);
   assert.equal(app.window.location.hash, '#/settings');
-  await app.run("STORE.login('a@example.com', 'correct horse battery')");
-  await until(() => app.view().includes('Appearance'), 'settings');
+  await signIn();
+  await until(() => gate().hidden && app.view().includes('Appearance'), 'settings');
   assert.equal(app.window.location.hash, '#/settings');
 
   await app.go('#/overview');
   hub.signedIn = false;
   hub.push('resync', { reason: 'replay_unavailable' });
-  await until(() => app.view().includes('You are not signed in.'), 'the signed-out line');
+  await until(() => gate().textContent.includes('Your session ended. Sign in to continue.'), 'the sign-in page');
   assert.equal(app.document.querySelector('tr.row'), null);
   assert.equal(app.document.querySelector('.side-foot').textContent.includes('Ada'), false);
   assert.equal(hub.streams.filter((s) => s.open).length, 0);
-  await app.run('STORE.logout()').catch(() => {});
-  assert.match(app.view(), /You are not signed in\./);
+  await signIn();
+  await until(() => app.document.querySelector('tr.row'), 'the Overview again');
+  assert.equal(app.window.location.hash, '#/overview');
 });
 
-test('FR_SETUP_03 a hub without a user says so', async (t) => {
+test('FR_SETUP_03 a hub without a user opens the wizard and shows nothing else', async (t) => {
   const hub = fakeHub();
   hub.signedIn = false;
   hub.routes['GET /api/v1/setup/status'] = () => new Response('{"needs_setup":true,"version":"1"}');
   const app = await release(t, hub);
-  await until(() => app.view().includes('This hub is not set up yet.'), 'the setup line');
+  await until(() => app.document.getElementById('gate').textContent.includes('Set up hostwatch'), 'the wizard');
   assert.equal(app.document.querySelector('.who').textContent.trim(), '');
   assert.equal(app.document.getElementById('sb-time').textContent, '--:--:--');
 });
@@ -305,9 +313,9 @@ test('FR_HUB_07 bye means the session is gone, a stream that just closes reconne
   await ready(app);
   hub.cut();
   await until(() => hub.streams.length === 2, 'the reconnect');
-  assert.equal(app.view().includes('You are not signed in.'), false);
+  assert.equal(app.document.getElementById('gate').hidden, true);
   hub.push('bye', {});
-  await until(() => app.view().includes('You are not signed in.'), 'signed out');
+  await until(() => !app.document.getElementById('gate').hidden, 'signed out');
   await new Promise((resolve) => setTimeout(resolve, 1500));
   assert.equal(hub.streams.filter((s) => s.open).length, 0);
   assert.equal(hub.streams.length, 2);
