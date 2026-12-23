@@ -239,7 +239,9 @@ test('FR_UI_03 U2_5 the five states at each boundary', async (t) => {
   const at = (more) => state({ ...base, ...more });
   assert.equal(at({}), 'live');
   assert.equal(at({ freshAt: now - 600_000 }), 'live');
-  assert.equal(at({ reachable: false }), 'offline');
+  assert.equal(at({ reachable: false }), 'live');
+  assert.equal(at({ reachable: false, downSince: now - 2999 }), 'live');
+  assert.equal(at({ reachable: false, downSince: now - 3000 }), 'offline');
   assert.equal(at({ downSince: now - 2999 }), 'live');
   assert.equal(at({ downSince: now - 3000 }), 'stale');
   assert.equal(at({ downSince: now - 1000, freshAt: now - 30_000 }), 'live');

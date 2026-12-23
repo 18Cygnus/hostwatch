@@ -436,6 +436,10 @@ test('FR_UI_13 every number in a host row and the KPIs follow the stream, and an
   hub.hosts = [host('web-1', { region: 'Singapore', latest })];
   hub.push('host.updated', { host_id: 'hst_web-1', status: 'ok', presence_state: 'online', latest, edited: true });
   await until(() => row()[2] === 'Singapore', 'the new region');
+  const shown = app.document.querySelector('tr.row');
+  hub.push('host.updated', { host_id: 'hst_web-1', status: 'ok', presence_state: 'online', latest: { ...latest, sampled_at: at(60_000), cpu_pct: 12, uptime_seconds: 600_000 } });
+  await until(() => row()[3] === '12%', 'the next push');
+  assert.equal(app.document.querySelector('tr.row'), shown);
 });
 
 test('FR_UI_13 hosts that wait or are paused do not break the order by status', async (t) => {

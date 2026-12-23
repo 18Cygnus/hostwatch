@@ -131,6 +131,7 @@ test('FR_HUB_07 FR_UI_13 a real agent enrolled with a new token gets a row that 
   try {
     const row = page.locator('tr.row[data-arg="e2e-agent"]');
     await expect(row).toContainText('0.11', { timeout: 30_000 });
+    await expect(row).toContainText('0 Mb/s', { timeout: 30_000 });
     await page.waitForTimeout(1000);
     const listed: string[] = [];
     page.on('request', (request) => new URL(request.url()).pathname.startsWith('/api/v1/hosts') && listed.push(request.url()));

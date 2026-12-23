@@ -12,8 +12,8 @@ const GATHER_MS = 200;
 
 /** @param {{reachable: boolean, downSince: number | null, freshAt: number, intervalMs: number, now: number}} at @returns {'live' | 'stale' | 'offline'} */
 function connectionState({reachable, downSince, freshAt, intervalMs, now}) {
-  if (!reachable) return 'offline';
   if (downSince === null) return 'live';
+  if (!reachable && now - downSince >= GRACE_MS) return 'offline';
   const aged = now - freshAt > 2 * intervalMs;
   if (now - downSince >= OFFLINE_AFTER_MS) return aged ? 'offline' : 'live';
   return aged || now - downSince >= GRACE_MS ? 'stale' : 'live';
