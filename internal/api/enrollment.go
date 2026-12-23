@@ -39,20 +39,20 @@ type enrolledHost struct {
 }
 
 type enrollmentView struct {
-	ID           string          `json:"id"`
-	Label        string          `json:"label"`
-	TokenPrefix  string          `json:"token_prefix"`
-	Status       string          `json:"status"`
-	DefaultGroup *ref            `json:"default_group"`
-	DefaultTags  []readmodel.Tag `json:"default_tags"`
-	AutoPing     bool            `json:"auto_ping"`
-	CreatedBy    *userRef        `json:"created_by"`
-	CreatedAt    time.Time       `json:"created_at"`
-	ExpiresAt    time.Time       `json:"expires_at"`
-	RevokedAt    *time.Time      `json:"revoked_at"`
-	LastUsedAt   *time.Time      `json:"last_used_at"`
-	UseCount     int             `json:"use_count"`
-	Hosts        []enrolledHost  `json:"hosts"`
+	ID           string           `json:"id"`
+	Label        string           `json:"label"`
+	TokenPrefix  string           `json:"token_prefix"`
+	Status       string           `json:"status"`
+	DefaultGroup *readmodel.Group `json:"default_group"`
+	DefaultTags  []readmodel.Tag  `json:"default_tags"`
+	AutoPing     bool             `json:"auto_ping"`
+	CreatedBy    *userRef         `json:"created_by"`
+	CreatedAt    time.Time        `json:"created_at"`
+	ExpiresAt    time.Time        `json:"expires_at"`
+	RevokedAt    *time.Time       `json:"revoked_at"`
+	LastUsedAt   *time.Time       `json:"last_used_at"`
+	UseCount     int              `json:"use_count"`
+	Hosts        []enrolledHost   `json:"hosts"`
 }
 
 func viewEnrollment(now time.Time, t storeconfig.EnrollmentToken, tags []storeconfig.Tag) (enrollmentView, error) {
@@ -61,8 +61,8 @@ func viewEnrollment(now time.Time, t storeconfig.EnrollmentToken, tags []storeco
 		return enrollmentView{}, err
 	}
 	out := enrollmentView{ID: t.ID, Label: t.Label, TokenPrefix: t.Prefix, Status: tokenActive, AutoPing: t.AutoPing,
-		CreatedAt: utc(t.CreatedAt), ExpiresAt: utc(t.ExpiresAt), RevokedAt: unixTime(t.RevokedAt),
-		LastUsedAt: unixTime(t.LastUsedAt), UseCount: t.UseCount}
+		CreatedAt: utc(t.CreatedAt), ExpiresAt: utc(t.ExpiresAt), RevokedAt: readmodel.UnixTime(t.RevokedAt),
+		LastUsedAt: readmodel.UnixTime(t.LastUsedAt), UseCount: t.UseCount}
 	switch {
 	case t.RevokedAt != nil:
 		out.Status = tokenRevoked
@@ -70,7 +70,7 @@ func viewEnrollment(now time.Time, t storeconfig.EnrollmentToken, tags []storeco
 		out.Status = tokenExpired
 	}
 	if t.GroupID != "" {
-		out.DefaultGroup = &ref{t.GroupID, t.GroupName}
+		out.DefaultGroup = &readmodel.Group{ID: t.GroupID, Name: t.GroupName}
 	}
 	if t.CreatedBy != "" {
 		out.CreatedBy = &userRef{t.CreatedBy, t.CreatedByName}
@@ -92,18 +92,18 @@ func (v inventory) enrollments(ctx context.Context, tx *sqlitex.Tx, id string) (
 	if err != nil {
 		return nil, err
 	}
-	now, hosts, err := v.hosts(ctx, tx, "")
+	now := v.clock.Now()
+	hosts, err := readmodel.Hosts(ctx, tx, "", now)
 	if err != nil {
 		return nil, err
 	}
 	slices.SortFunc(hosts, func(a, b *readmodel.Host) int {
-		return cmp.Or(cmp.Compare(b.CreatedAt, a.CreatedAt), strings.Compare(b.ID, a.ID))
+		return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), strings.Compare(b.ID, a.ID))
 	})
 	enrolled := map[string][]enrolledHost{}
 	for _, h := range hosts {
 		if len(enrolled[h.TokenID]) < 50 {
-			enrolled[h.TokenID] = append(enrolled[h.TokenID], enrolledHost{h.ID, h.Name, utc(h.CreatedAt),
-				unixTime(&h.State.FirstSeenAt), readmodel.HealthAt(now, h.State).Status})
+			enrolled[h.TokenID] = append(enrolled[h.TokenID], enrolledHost{h.ID, h.Name, h.CreatedAt, h.FirstSeenAt, h.Status})
 		}
 	}
 	out := make([]enrollmentView, len(tokens))

@@ -18,6 +18,7 @@ import (
 
 	"github.com/18cygnus/hostwatch/internal/ingest"
 	"github.com/18cygnus/hostwatch/internal/proto"
+	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
@@ -113,14 +114,14 @@ func (f *fleet) push(t *testing.T, hostID string) error {
 	return err
 }
 
-func (f *fleet) host(t *testing.T, id string) hostView {
+func (f *fleet) host(t *testing.T, id string) readmodel.Host {
 	t.Helper()
-	return into[hostView](t, f.get(t, "/api/v1/hosts/{host_id}", "/api/v1/hosts/"+id, f.viewer), 200)
+	return into[readmodel.Host](t, f.get(t, "/api/v1/hosts/{host_id}", "/api/v1/hosts/"+id, f.viewer), 200)
 }
 
 func (f *fleet) names(t *testing.T, query string) (out []string) {
 	t.Helper()
-	page := into[listPage[hostView]](t, f.get(t, "/api/v1/hosts", "/api/v1/hosts?"+query, f.viewer), 200)
+	page := into[listPage[readmodel.Host]](t, f.get(t, "/api/v1/hosts", "/api/v1/hosts?"+query, f.viewer), 200)
 	for _, h := range page.Items {
 		out = append(out, h.Name)
 	}
@@ -300,7 +301,7 @@ func TestFR_HOST_04_2_3_4_H4_3_AdminEditsAHost(t *testing.T) {
 	token := f.invite(t, "")
 	app, other := f.enroll(t, token, "app"), f.enroll(t, token, "other")
 	group := f.group(t, "Production")
-	out := into[hostView](t, f.patch(t, app.HostID, `{"name":"db.prod-1","role":"<PostgreSQL> 16","provider":"Oracle","region":"Jakarta",
+	out := into[readmodel.Host](t, f.patch(t, app.HostID, `{"name":"db.prod-1","role":"<PostgreSQL> 16","provider":"Oracle","region":"Jakarta",
 		"address":"10.0.0.9","notes":"é\n$(x)","group_id":"`+group.ID+`"}`, 200), 200)
 	if out.Name != "db.prod-1" || *out.Role != "<PostgreSQL> 16" || *out.Provider != "Oracle" || *out.Region != "Jakarta" ||
 		*out.Address != "10.0.0.9" || *out.Notes != "é\n$(x)" || out.Group.ID != group.ID {
@@ -312,7 +313,7 @@ func TestFR_HOST_04_2_3_4_H4_3_AdminEditsAHost(t *testing.T) {
 	if got := f.host(t, app.HostID); got.Name != "db.prod-1" || *got.Address != "10.0.0.9" {
 		t.Error("the agent overwrote the admin", got.Name, *got.Address)
 	}
-	out = into[hostView](t, f.patch(t, app.HostID, `{"role":null,"provider":"","address":null}`, 200), 200)
+	out = into[readmodel.Host](t, f.patch(t, app.HostID, `{"role":null,"provider":"","address":null}`, 200), 200)
 	if out.Role != nil || out.Provider != nil || out.Address != nil || *out.Region != "Jakarta" || out.Name != "db.prod-1" {
 		t.Errorf("%+v", out)
 	}
@@ -369,7 +370,7 @@ func TestH4_8_TwoAdminsEditingOneHostLoseNothing(t *testing.T) {
 func TestFR_HOST_05_1_2_3_H4_2_StatusOverTheAPI(t *testing.T) {
 	f := newFleet(t)
 	host := f.enroll(t, f.invite(t, ""), "app")
-	check := func(step, status, reason, presence string) hostView {
+	check := func(step, status, reason, presence string) readmodel.Host {
 		t.Helper()
 		got := f.host(t, host.HostID)
 		have := ""
@@ -425,12 +426,12 @@ func TestFR_HOST_06_3_4_PauseAndResume(t *testing.T) {
 	if err := f.push(t, host.HostID); err != nil {
 		t.Fatal(err)
 	}
-	paused := into[hostView](t, f.patch(t, host.HostID, `{"paused":true}`, 200), 200)
+	paused := into[readmodel.Host](t, f.patch(t, host.HostID, `{"paused":true}`, 200), 200)
 	if !paused.Paused || paused.PausedAt == nil || paused.Status != "paused" {
 		t.Fatalf("%+v", paused)
 	}
 	f.clock.Advance(time.Minute)
-	again := into[hostView](t, f.patch(t, host.HostID, `{"paused":true}`, 200), 200)
+	again := into[readmodel.Host](t, f.patch(t, host.HostID, `{"paused":true}`, 200), 200)
 	if !again.PausedAt.Equal(*paused.PausedAt) {
 		t.Error("pausing twice moved paused_at")
 	}
@@ -440,7 +441,7 @@ func TestFR_HOST_06_3_4_PauseAndResume(t *testing.T) {
 	if got := f.host(t, host.HostID); got.Status != "paused" || got.Latest == nil {
 		t.Errorf("a paused host still stores samples: %+v", got)
 	}
-	resumed := into[hostView](t, f.patch(t, host.HostID, `{"paused":false}`, 200), 200)
+	resumed := into[readmodel.Host](t, f.patch(t, host.HostID, `{"paused":false}`, 200), 200)
 	if resumed.Paused || resumed.PausedAt != nil || resumed.Status != "ok" {
 		t.Errorf("%+v", resumed)
 	}
@@ -631,7 +632,7 @@ func TestFR_HOST_08_1_2_FiltersSortsAndPages(t *testing.T) {
 		var paged []string
 		url := "/api/v1/hosts?limit=2&sort=" + sort
 		for next := url; next != ""; {
-			page := into[listPage[hostView]](t, f.get(t, "/api/v1/hosts", next, f.viewer), 200)
+			page := into[listPage[readmodel.Host]](t, f.get(t, "/api/v1/hosts", next, f.viewer), 200)
 			for _, h := range page.Items {
 				paged = append(paged, h.Name)
 			}

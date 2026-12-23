@@ -14,9 +14,8 @@ import (
 )
 
 const (
-	maxAhead       = 600 * time.Second
-	shiftThreshold = 300_000
-	shiftReuse     = 30_000
+	maxAhead   = 600 * time.Second
+	shiftReuse = 30_000
 )
 
 var (
@@ -128,15 +127,13 @@ func nextShift(last *int64, skew int64) *int64 {
 	switch {
 	case last != nil && abs(skew-*last) <= shiftReuse:
 		return last
-	case abs(skew) > shiftThreshold:
+	case abs(skew) > proto.SkewLimitMS:
 		return &skew
 	}
 	return nil
 }
 
 func abs(v int64) int64 { return max(v, -v) }
-
-func ClockSkewed(skewMS int64) bool { return abs(skewMS) > shiftThreshold }
 
 func (s *Service) Touch(ctx context.Context, hostID string, received time.Time) <-chan error {
 	ctx = context.WithoutCancel(ctx)

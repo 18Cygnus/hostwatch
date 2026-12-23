@@ -1207,15 +1207,4 @@ func TestFR_AGENT_01_StatusWaitsForTheFirstAcknowledgedPush(t *testing.T) {
 	})
 }
 
-func TestFR_AGENT_09_OlderVersionComparison(t *testing.T) {
-	for _, c := range []struct {
-		have, want string
-		older      bool
-	}{{"0.1.0", "0.2.0", true}, {"0.10.0", "0.9.0", false}, {"v1.0.0-rc1", "1.0.1", true}, {"1.0.0", "1.0.0", false}, {"dev", "9.0.0", false}, {"1.0.0", "", false}} {
-		if got := older(c.have, c.want); got != c.older {
-			t.Errorf("older(%q, %q) = %v", c.have, c.want, got)
-		}
-	}
-}
-
 func writeJSON(w io.Writer, v any) { _ = json.MarshalWrite(w, v) }

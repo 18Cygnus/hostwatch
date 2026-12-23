@@ -6,10 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"fmt"
 	"log/slog"
-	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -20,8 +17,6 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/version"
 )
-
-const minAgentVersion = "0.1.0"
 
 type Poker interface{ Poke(hostID string) }
 
@@ -75,16 +70,6 @@ func NewSecret(prefix string) (secret, hash string) {
 	return secret, digest(secret)
 }
 
-func AgentOutdated(version string) bool {
-	number := func(v string) (n [3]int, ok bool) {
-		_, err := fmt.Sscanf(strings.TrimPrefix(v, "v"), "%d.%d.%d", &n[0], &n[1], &n[2])
-		return n, err == nil
-	}
-	got, ok := number(version)
-	minimum, _ := number(minAgentVersion)
-	return ok && slices.Compare(got[:], minimum[:]) < 0
-}
-
 func (s *Service) PublicURL(ctx context.Context) (string, error) {
 	return storeconfig.PublicURL(ctx, s.db.Hostwatch.Reader)
 }
@@ -126,7 +111,7 @@ func (s *Service) Sweep(ctx context.Context, hostID string) error {
 func (s *Service) hints(settings storeconfig.AgentSettings) proto.Hints {
 	return proto.Hints{
 		IntervalSeconds:    settings.IntervalSeconds,
-		MinAgentVersion:    minAgentVersion,
+		MinAgentVersion:    version.MinAgent,
 		LatestAgentVersion: version.Version,
 		PublicURL:          settings.PublicURL,
 	}

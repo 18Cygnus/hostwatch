@@ -14,7 +14,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/18cygnus/hostwatch/internal/ids"
-	"github.com/18cygnus/hostwatch/internal/ingest"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -24,103 +23,14 @@ var (
 	hostName     = regexp.MustCompile(`^[a-z0-9.-]{1,63}$`)
 	severityRank = map[readmodel.Status]int{readmodel.StatusCrit: 0, readmodel.StatusWarn: 1, readmodel.StatusOK: 2,
 		readmodel.StatusPending: 3, readmodel.StatusPaused: 4}
-	hostOrder = map[string]func(hostView) string{
-		"severity":   func(h hostView) string { return fmt.Sprint(severityRank[h.Status], h.Name) },
-		"name":       func(h hostView) string { return h.Name },
-		"created_at": func(h hostView) string { return h.CreatedAt.Format(time.RFC3339) + h.ID },
+	hostOrder = map[string]func(*readmodel.Host) string{
+		"severity":   func(h *readmodel.Host) string { return fmt.Sprint(severityRank[h.Status], h.Name) },
+		"name":       func(h *readmodel.Host) string { return h.Name },
+		"created_at": func(h *readmodel.Host) string { return h.CreatedAt.Format(time.RFC3339) + h.ID },
 	}
 )
 
-type ref struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
-type presenceView struct {
-	State                   readmodel.PresenceState `json:"state"`
-	LastSeenAt              *time.Time              `json:"last_seen_at"`
-	OfflineSince            *time.Time              `json:"offline_since"`
-	ReportedIntervalSeconds *int64                  `json:"reported_interval_seconds"`
-	ClockSkewMS             *int64                  `json:"clock_skew_ms"`
-	ClockSkewed             bool                    `json:"clock_skewed"`
-}
-
-type hostView struct {
-	ID                string            `json:"id"`
-	Name              string            `json:"name"`
-	Role              *string           `json:"role"`
-	Provider          *string           `json:"provider"`
-	Region            *string           `json:"region"`
-	Group             ref               `json:"group"`
-	Tags              []readmodel.Tag   `json:"tags"`
-	Address           *string           `json:"address"`
-	OS                *string           `json:"os"`
-	Arch              *string           `json:"arch"`
-	Cores             *int64            `json:"cores"`
-	RAMTotalBytes     *int64            `json:"ram_total_bytes"`
-	DiskTotalBytes    *int64            `json:"disk_total_bytes"`
-	AgentVersion      *string           `json:"agent_version"`
-	AgentOutdated     bool              `json:"agent_outdated"`
-	Notes             *string           `json:"notes"`
-	Status            readmodel.Status  `json:"status"`
-	StatusReason      *string           `json:"status_reason"`
-	Paused            bool              `json:"paused"`
-	PausedAt          *time.Time        `json:"paused_at"`
-	Presence          presenceView      `json:"presence"`
-	Latest            *readmodel.Latest `json:"latest"`
-	OpenIncidentCount int               `json:"open_incident_count"`
-	CreatedAt         time.Time         `json:"created_at"`
-}
-
 func utc(seconds int64) time.Time { return time.Unix(seconds, 0).UTC() }
-
-func unixTime(seconds *int64) *time.Time {
-	if seconds == nil || *seconds == 0 {
-		return nil
-	}
-	t := utc(*seconds)
-	return &t
-}
-
-func viewHost(now time.Time, h *readmodel.Host) hostView {
-	health := readmodel.HealthAt(now, h.State)
-	out := hostView{ID: h.ID, Name: h.Name, Role: h.Role, Provider: h.Provider, Region: h.Region, Group: ref{h.GroupID, h.GroupName},
-		Tags: h.Tags, Address: h.Address, OS: h.OS, Arch: h.Arch, Cores: h.Cores, RAMTotalBytes: h.RAMTotalBytes,
-		DiskTotalBytes: h.DiskTotalBytes, AgentVersion: h.AgentVersion, Notes: h.Notes,
-		AgentOutdated: h.AgentVersion != nil && ingest.AgentOutdated(*h.AgentVersion),
-		Status:        health.Status, StatusReason: optional(health.Reason), Paused: h.State.Paused, PausedAt: unixTime(h.PausedAt),
-		Presence: presenceView{State: health.Presence, OfflineSince: unixTime(&health.OfflineSince),
-			ReportedIntervalSeconds: h.ReportedInterval, ClockSkewMS: h.ClockSkewMS,
-			ClockSkewed: h.ClockSkewMS != nil && ingest.ClockSkewed(*h.ClockSkewMS)},
-		OpenIncidentCount: h.OpenIncidents, CreatedAt: utc(h.CreatedAt)}
-	if health.Presence != readmodel.NeverSeen {
-		out.Presence.LastSeenAt = unixTime(&h.State.LastSeenAt)
-	}
-	if health.Presence == readmodel.Online {
-		out.Latest = h.Latest
-	}
-	return out
-}
-
-func (v inventory) hosts(ctx context.Context, tx *sqlitex.Tx, id string) (time.Time, []*readmodel.Host, error) {
-	loc, err := readmodel.Location(ctx, tx)
-	if err != nil {
-		return time.Time{}, nil, err
-	}
-	hosts, err := readmodel.Hosts(ctx, tx, id)
-	return v.clock.Now().In(loc), hosts, err
-}
-
-func withDisks(ctx context.Context, tx *sqlitex.Tx, hosts []hostView) (err error) {
-	for _, h := range hosts {
-		if h.Latest != nil {
-			if h.Latest.Disks, err = readmodel.Disks(ctx, tx, h.ID, h.Latest.SampledAt); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
 
 func (v inventory) listHosts(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
@@ -136,7 +46,7 @@ func (v inventory) listHosts(w http.ResponseWriter, r *http.Request) error {
 		return errBody
 	}
 	matches := func(h *readmodel.Host) bool {
-		if group != "" && h.GroupID != group {
+		if group != "" && h.Group.ID != group {
 			return false
 		}
 		for _, id := range tags {
@@ -148,24 +58,17 @@ func (v inventory) listHosts(w http.ResponseWriter, r *http.Request) error {
 			return s != nil && strings.Contains(strings.ToLower(*s), needle)
 		})
 	}
-	var out listPage[hostView]
+	var out listPage[*readmodel.Host]
 	err := v.read(r, func(tx *sqlitex.Tx) error {
-		now, hosts, err := v.hosts(r.Context(), tx, "")
+		hosts, err := readmodel.Hosts(r.Context(), tx, "", v.clock.Now())
 		if err != nil {
 			return err
 		}
-		var found []hostView
-		for _, h := range hosts {
-			if matches(h) {
-				if view := viewHost(now, h); status == "" || view.Status == status {
-					found = append(found, view)
-				}
-			}
-		}
-		if out, err = paginate(r, found, order); err != nil {
+		hosts = slices.DeleteFunc(hosts, func(h *readmodel.Host) bool { return !matches(h) || status != "" && h.Status != status })
+		if out, err = paginate(r, hosts, order); err != nil {
 			return err
 		}
-		return withDisks(r.Context(), tx, out.Items)
+		return readmodel.Disks(r.Context(), tx, out.Items)
 	})
 	if err != nil {
 		return err
@@ -174,22 +77,20 @@ func (v inventory) listHosts(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (v inventory) sendHost(w http.ResponseWriter, r *http.Request) error {
-	var out []hostView
-	err := v.read(r, func(tx *sqlitex.Tx) error {
-		now, hosts, err := v.hosts(r.Context(), tx, r.PathValue("host_id"))
-		if err != nil {
+	var hosts []*readmodel.Host
+	err := v.read(r, func(tx *sqlitex.Tx) (err error) {
+		if hosts, err = readmodel.Hosts(r.Context(), tx, r.PathValue("host_id"), v.clock.Now()); err != nil {
 			return err
 		}
 		if len(hosts) == 0 {
 			return storeconfig.ErrNotFound
 		}
-		out = []hostView{viewHost(now, hosts[0])}
-		return withDisks(r.Context(), tx, out)
+		return readmodel.Disks(r.Context(), tx, hosts)
 	})
 	if err != nil {
 		return err
 	}
-	return respond(w, http.StatusOK, out[0])
+	return respond(w, http.StatusOK, hosts[0])
 }
 
 type patchText struct{ storeconfig.Text }

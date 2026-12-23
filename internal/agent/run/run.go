@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	goversion "go/version"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -303,14 +302,9 @@ func (a *agent) acknowledged(r proto.PushResponse) {
 	if u := r.Hints.PublicURL; u != "" && strings.TrimRight(u, "/") != strings.TrimRight(a.cred.HubURL, "/") && a.once("public url", time.Hour) {
 		a.Log.Warn("the hub reports another public URL, edit hub_url in the credentials file to move", "public_url", u, "hub_url", a.cred.HubURL)
 	}
-	if older(version.Version, r.Hints.MinAgentVersion) && a.once("outdated", 24*time.Hour) {
+	if version.Older(version.Version, r.Hints.MinAgentVersion) && a.once("outdated", 24*time.Hour) {
 		a.Log.Info("this agent is older than the hub asks for, update it", "version", version.Version, "min_agent_version", r.Hints.MinAgentVersion)
 	}
-}
-
-func older(have, want string) bool {
-	h, w := "go"+strings.TrimPrefix(have, "v"), "go"+strings.TrimPrefix(want, "v")
-	return goversion.IsValid(h) && goversion.IsValid(w) && goversion.Compare(h, w) < 0
 }
 
 func (a *agent) save() {

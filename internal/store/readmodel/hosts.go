@@ -5,8 +5,15 @@ import (
 	"database/sql"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/proto"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+	"github.com/18cygnus/hostwatch/internal/version"
 )
+
+type Group struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
 
 type Tag struct {
 	ID    string  `json:"id"`
@@ -44,44 +51,98 @@ type Latest struct {
 	UptimeSeconds     *int64    `json:"uptime_seconds"`
 }
 
-type Host struct {
-	ID, Name, GroupID, GroupName, TokenID                          string
-	Role, Provider, Region, Address, OS, Arch, AgentVersion, Notes *string
-	Cores, RAMTotalBytes, DiskTotalBytes                           *int64
-	PausedAt, ReportedInterval, ClockSkewMS                        *int64
-	CreatedAt                                                      int64
-	State                                                          HostState
-	OpenIncidents                                                  int
-	Tags                                                           []Tag
-	Latest                                                         *Latest
+type Presence struct {
+	State                   PresenceState `json:"state"`
+	LastSeenAt              *time.Time    `json:"last_seen_at"`
+	OfflineSince            *time.Time    `json:"offline_since"`
+	ReportedIntervalSeconds *int64        `json:"reported_interval_seconds"`
+	ClockSkewMS             *int64        `json:"clock_skew_ms"`
+	ClockSkewed             bool          `json:"clock_skewed"`
 }
 
-func Location(ctx context.Context, tx *sqlitex.Tx) (*time.Location, error) {
-	var name string
-	if err := tx.QueryRowContext(ctx, "SELECT timezone FROM hub_settings").Scan(&name); err != nil {
+type Host struct {
+	ID                string     `json:"id"`
+	Name              string     `json:"name"`
+	Role              *string    `json:"role"`
+	Provider          *string    `json:"provider"`
+	Region            *string    `json:"region"`
+	Group             Group      `json:"group"`
+	Tags              []Tag      `json:"tags"`
+	Address           *string    `json:"address"`
+	OS                *string    `json:"os"`
+	Arch              *string    `json:"arch"`
+	Cores             *int64     `json:"cores"`
+	RAMTotalBytes     *int64     `json:"ram_total_bytes"`
+	DiskTotalBytes    *int64     `json:"disk_total_bytes"`
+	AgentVersion      *string    `json:"agent_version"`
+	AgentOutdated     bool       `json:"agent_outdated"`
+	Notes             *string    `json:"notes"`
+	Status            Status     `json:"status"`
+	StatusReason      *string    `json:"status_reason"`
+	Paused            bool       `json:"paused"`
+	PausedAt          *time.Time `json:"paused_at"`
+	Presence          Presence   `json:"presence"`
+	Latest            *Latest    `json:"latest"`
+	OpenIncidentCount int        `json:"open_incident_count"`
+	CreatedAt         time.Time  `json:"created_at"`
+	TokenID           string     `json:"-"`
+	FirstSeenAt       *time.Time `json:"-"`
+	state             HostState
+}
+
+func UnixTime(seconds *int64) *time.Time {
+	if seconds == nil || *seconds == 0 {
+		return nil
+	}
+	t := time.Unix(*seconds, 0).UTC()
+	return &t
+}
+
+func (h *Host) derive(now time.Time) {
+	health := HealthAt(now, h.state)
+	h.Status, h.Paused = health.Status, h.state.Paused
+	if health.Reason != "" {
+		h.StatusReason = &health.Reason
+	}
+	h.FirstSeenAt = UnixTime(&h.state.FirstSeenAt)
+	h.Presence.State, h.Presence.OfflineSince = health.Presence, UnixTime(&health.OfflineSince)
+	if health.Presence != NeverSeen {
+		h.Presence.LastSeenAt = UnixTime(&h.state.LastSeenAt)
+	}
+	if health.Presence != Online {
+		h.Latest = nil
+	}
+	skew := h.Presence.ClockSkewMS
+	h.Presence.ClockSkewed = skew != nil && max(*skew, -*skew) > proto.SkewLimitMS
+	h.AgentOutdated = h.AgentVersion != nil && version.Older(*h.AgentVersion, version.MinAgent)
+}
+
+func Hosts(ctx context.Context, tx *sqlitex.Tx, id string, now time.Time) ([]*Host, error) {
+	var zone string
+	var interval int
+	if err := tx.QueryRowContext(ctx, "SELECT timezone, agent_interval_seconds FROM hub_settings").Scan(&zone, &interval); err != nil {
 		return nil, err
 	}
-	if loc, err := time.LoadLocation(name); err == nil {
-		return loc, nil
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		loc = time.UTC
 	}
-	return time.UTC, nil
-}
-
-func Hosts(ctx context.Context, tx *sqlitex.Tx, id string) ([]*Host, error) {
 	var out []*Host
 	byID := map[string]*Host{}
-	err := each(ctx, tx, func(rows *sql.Rows) error {
-		h, latest, sampled := &Host{}, &Latest{}, (*int64)(nil)
-		if err := rows.Scan(&h.ID, &h.Name, &h.GroupID, &h.GroupName, &h.TokenID, &h.Role, &h.Provider, &h.Region, &h.Address,
-			&h.OS, &h.Arch, &h.AgentVersion, &h.Notes, &h.Cores, &h.RAMTotalBytes, &h.DiskTotalBytes, &h.PausedAt, &h.CreatedAt,
-			&h.State.FirstSeenAt, &h.State.LastSeenAt, &h.ReportedInterval, &h.ClockSkewMS, &h.State.IntervalSeconds,
+	err = each(ctx, tx, func(rows *sql.Rows) error {
+		h, latest := &Host{}, &Latest{}
+		var paused, sampled *int64
+		var created int64
+		if err := rows.Scan(&h.ID, &h.Name, &h.Group.ID, &h.Group.Name, &h.TokenID, &h.Role, &h.Provider, &h.Region, &h.Address,
+			&h.OS, &h.Arch, &h.AgentVersion, &h.Notes, &h.Cores, &h.RAMTotalBytes, &h.DiskTotalBytes, &paused, &created,
+			&h.state.FirstSeenAt, &h.state.LastSeenAt, &h.Presence.ReportedIntervalSeconds, &h.Presence.ClockSkewMS, &h.state.IntervalSeconds,
 			&sampled, &latest.CPUPct, &latest.MemUsedPct, &latest.MemAvailPct, &latest.MemTotalBytes, &latest.MemAvailableBytes,
 			&latest.SwapTotalBytes, &latest.SwapUsedBytes, &latest.Load1, &latest.Load5, &latest.Load15, &latest.NetRxBps,
 			&latest.NetTxBps, &latest.DiskUsedPct, &latest.DiskUsedBytes, &latest.DiskTotalBytes, &latest.DiskWorstMount,
 			&latest.UptimeSeconds); err != nil {
 			return err
 		}
-		h.State.Paused = h.PausedAt != nil
+		h.CreatedAt, h.PausedAt, h.state.Paused = time.Unix(created, 0).UTC(), UnixTime(paused), paused != nil
 		if sampled != nil {
 			latest.SampledAt = time.Unix(*sampled, 0).UTC()
 			h.Latest = latest
@@ -91,7 +152,7 @@ func Hosts(ctx context.Context, tx *sqlitex.Tx, id string) ([]*Host, error) {
 	}, `SELECT h.id, h.name, g.id, g.name, coalesce(h.created_via_token_id, ''), h.role, h.provider, h.region, h.address,
 			h.os, h.arch, h.agent_version, h.notes, h.cores, h.ram_total_bytes, h.disk_total_bytes, h.paused_at, h.created_at,
 			coalesce(p.first_seen_at, 0), coalesce(p.last_seen_at, 0), p.reported_interval_seconds, p.clock_skew_ms,
-			coalesce(p.reported_interval_seconds, (SELECT agent_interval_seconds FROM hub_settings)),
+			coalesce(p.reported_interval_seconds, ?2),
 			s.ts, s.cpu_pct, s.mem_used_pct, s.mem_avail_pct, s.mem_total_bytes, s.mem_available_bytes,
 			s.swap_total_bytes, s.swap_used_bytes, s.load1, s.load5, s.load15, s.net_rx_bps,
 			s.net_tx_bps, s.disk_used_pct, s.disk_used_bytes, s.disk_total_bytes, s.disk_worst_mount, s.uptime_seconds
@@ -100,7 +161,7 @@ func Hosts(ctx context.Context, tx *sqlitex.Tx, id string) ([]*Host, error) {
 		LEFT JOIN metrics.host_presence p ON p.host_id = h.id
 		LEFT JOIN metrics.host_samples s ON s.host_id = h.id
 			AND s.ts = (SELECT ts FROM metrics.host_samples WHERE host_id = h.id ORDER BY ts DESC LIMIT 1)
-		WHERE ?1 = '' OR h.id = ?1`, id)
+		WHERE ?1 = '' OR h.id = ?1`, id, interval)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +179,7 @@ func Hosts(ctx context.Context, tx *sqlitex.Tx, id string) ([]*Host, error) {
 	if err != nil {
 		return nil, err
 	}
-	return out, each(ctx, tx, func(rows *sql.Rows) error {
+	err = each(ctx, tx, func(rows *sql.Rows) error {
 		var hostID, urgency, title string
 		if err := rows.Scan(&hostID, &urgency, &title); err != nil {
 			return err
@@ -127,32 +188,45 @@ func Hosts(ctx context.Context, tx *sqlitex.Tx, id string) ([]*Host, error) {
 		if h == nil {
 			return nil
 		}
-		h.OpenIncidents++
+		h.OpenIncidentCount++
 		if urgency == "wake" {
-			h.State.Wake = title
+			h.state.Wake = title
 		} else {
-			h.State.Today = title
+			h.state.Today = title
 		}
 		return nil
 	}, `SELECT host_id, urgency, title FROM incidents
 		WHERE status IN ('open', 'ack') AND urgency IN ('wake', 'today') AND host_id IS NOT NULL ORDER BY opened_at, id`)
+	at := now.In(loc)
+	for _, h := range out {
+		h.derive(at)
+	}
+	return out, err
 }
 
-func Disks(ctx context.Context, tx *sqlitex.Tx, hostID string, sampledAt time.Time) (out []Disk, err error) {
-	return out, each(ctx, tx, func(rows *sql.Rows) error {
-		var d Disk
-		if err := rows.Scan(&d.Mount, &d.UsedBytes, &d.TotalBytes, &d.UsedPct); err != nil {
+func Disks(ctx context.Context, tx *sqlitex.Tx, hosts []*Host) error {
+	for _, h := range hosts {
+		if h.Latest == nil {
+			continue
+		}
+		if err := each(ctx, tx, func(rows *sql.Rows) error {
+			var d Disk
+			if err := rows.Scan(&d.Mount, &d.UsedBytes, &d.TotalBytes, &d.UsedPct); err != nil {
+				return err
+			}
+			d.FreeBytes = d.TotalBytes - d.UsedBytes
+			h.Latest.Disks = append(h.Latest.Disks, d)
+			return nil
+		}, `WITH RECURSIVE m(mount) AS (
+				SELECT min(mount) FROM metrics.host_disks_1m WHERE host_id = ?1
+				UNION ALL
+				SELECT (SELECT min(mount) FROM metrics.host_disks_1m WHERE host_id = ?1 AND mount > m.mount) FROM m WHERE m.mount IS NOT NULL)
+			SELECT d.mount, d.used_bytes, d.total_bytes, d.used_pct FROM m
+			JOIN metrics.host_disks_1m d ON d.host_id = ?1 AND d.mount = m.mount AND d.ts = ?2 - ?2 % 60`, h.ID, h.Latest.SampledAt.Unix()); err != nil {
 			return err
 		}
-		d.FreeBytes = d.TotalBytes - d.UsedBytes
-		out = append(out, d)
-		return nil
-	}, `WITH RECURSIVE m(mount) AS (
-			SELECT min(mount) FROM metrics.host_disks_1m WHERE host_id = ?1
-			UNION ALL
-			SELECT (SELECT min(mount) FROM metrics.host_disks_1m WHERE host_id = ?1 AND mount > m.mount) FROM m WHERE m.mount IS NOT NULL)
-		SELECT d.mount, d.used_bytes, d.total_bytes, d.used_pct FROM m
-		JOIN metrics.host_disks_1m d ON d.host_id = ?1 AND d.mount = m.mount AND d.ts = ?2 - ?2 % 60`, hostID, sampledAt.Unix())
+	}
+	return nil
 }
 
 func each(ctx context.Context, tx *sqlitex.Tx, scan func(*sql.Rows) error, query string, args ...any) error {
