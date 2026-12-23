@@ -8,6 +8,7 @@ const OFFLINE_AFTER_MS = 60000;
 const POLL_MS = 5000;
 const RENEW_MS = 30 * 60000;
 const REPAINT_MS = 10000;
+const GATHER_MS = 200;
 
 /** @param {{reachable: boolean, downSince: number | null, freshAt: number, intervalMs: number, now: number}} at @returns {'live' | 'stale' | 'offline'} */
 function connectionState({reachable, downSince, freshAt, intervalMs, now}) {
@@ -45,6 +46,8 @@ function createStore({client, connect, onChange, reload}) {
   let reachable = true, polledAt = 0, askedAt = 0, paintedAt = 0, heardAt = 0, session = 0, again = false;
   /** @type {Promise<unknown> | null} */
   let running = null;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let gathering;
   /** @type {[string, any, string][] | null} */
   let buffered = null;
   /** @type {Map<string, number>} */
@@ -125,6 +128,13 @@ function createStore({client, connect, onChange, reload}) {
     return running;
   }
 
+  function refreshSoon() {
+    gathering ??= setTimeout(() => {
+      gathering = undefined;
+      if (state.phase === 'ready') refresh();
+    }, GATHER_MS);
+  }
+
   async function load() {
     const mine = session;
     if (state.phase !== 'failed') state.phase = 'loading';
@@ -176,9 +186,8 @@ function createStore({client, connect, onChange, reload}) {
         presence: {...host.presence, state: body.presence_state, last_seen_at: body.latest?.sampled_at ?? host.presence.last_seen_at},
         latest: body.latest ?? host.latest,
       });
-      if (!changed) return update();
-      refresh();
-    } else if (['host.updated', 'host.created', 'hub.status_changed', 'incident.changed'].includes(name)) refresh();
+      if (changed || body.edited) refreshSoon();
+    } else if (['host.updated', 'host.created', 'hub.status_changed', 'incident.changed'].includes(name)) refreshSoon();
     update();
   }
 

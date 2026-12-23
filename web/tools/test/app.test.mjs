@@ -279,6 +279,24 @@ test('FR_HUB_07 U2_4 events update the page; duplicates and late ones do nothing
   assert.ok(loads() > before);
 });
 
+test('FR_HUB_07 hosts edited in one round are fetched again once, not once per host', async (t) => {
+  const names = ['web-1', 'web-2', 'web-3'];
+  const hub = fakeHub({ hosts: names.map((name) => host(name)) });
+  const app = await release(t, hub);
+  await ready(app);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const loads = () => hub.calls.filter((c) => c.key === 'GET /api/v1/hosts').length;
+  const before = loads();
+  hub.hosts = names.map((name) => host(name, { id: `hst_${name}`, group: { id: 'grp_2', name: 'Edge' } }));
+  for (const h of hub.hosts) {
+    hub.push('host.updated', { host_id: h.id, status: 'ok', presence_state: 'online', latest: h.latest, edited: true });
+    await app.settle();
+  }
+  await until(() => app.view().includes('Edge'), 'the new group');
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.equal(loads(), before + 1);
+});
+
 test('FR_HUB_07 bye means the session is gone, a stream that just closes reconnects', async (t) => {
   const hub = fakeHub();
   const app = await release(t, hub);
