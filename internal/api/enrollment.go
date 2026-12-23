@@ -177,6 +177,7 @@ func (v inventory) createEnrollmentToken(w http.ResponseWriter, r *http.Request)
 	if in.Label.value != nil {
 		label = *in.Label.value
 		bad.require(utf8.RuneCountInString(label) <= 100, "label", "too_long", "Must be at most 100 characters.")
+		bad.noNUL("label", label)
 	}
 	if ttl := in.TTL.value; ttl != nil {
 		bad.require(slices.Contains([]int{900, 3600, 86400}, *ttl), "ttl_seconds", "out_of_range", "Must be 900, 3600 or 86400.")

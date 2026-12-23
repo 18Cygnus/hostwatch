@@ -5629,8 +5629,9 @@ components:
       - disk_used_pct
       - disk_used_bytes
       - samples
-      description: Host series metrics served by host_samples and the rollups. disk_* is the fullest mount. net_*_bps are bytes per second. samples
-        is the number of samples received per bucket (heartbeat chart).
+      description: Host series metrics served by host_samples and the rollups. disk_* is the fullest mount. On 24h and 7d the avg of disk_* is
+        the mean of the highest value of each minute (24h) or hour (7d), so a short spike raises it, and mem_avail_pct has no max (null).
+        net_*_bps are bytes per second. samples is the number of samples received per bucket (heartbeat chart).
     Range:
       type: string
       enum:

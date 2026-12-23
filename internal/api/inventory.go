@@ -50,6 +50,9 @@ func InventoryHandlers(db *sqlitex.DB, s *ingest.Service, incidents IncidentClos
 		"createEnrollmentToken": v.createEnrollmentToken,
 		"getEnrollmentToken":    v.getEnrollmentToken,
 		"revokeEnrollmentToken": v.revokeEnrollmentToken,
+		"getHostSeries":         answer(v.series),
+		"getHostSparklines":     answer(v.sparklines),
+		"getHostsSummary":       answer(v.summary),
 	} {
 		out[id] = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			err := fn(w, r)
@@ -66,6 +69,16 @@ func InventoryHandlers(db *sqlitex.DB, s *ingest.Service, incidents IncidentClos
 		})
 	}
 	return out
+}
+
+func answer(fn func(*http.Request) (any, error)) func(http.ResponseWriter, *http.Request) error {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		body, err := fn(r)
+		if err != nil {
+			return err
+		}
+		return respond(w, http.StatusOK, body)
+	}
 }
 
 type refusal httpx.Problem
