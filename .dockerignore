@@ -1,0 +1,4 @@
+.git
+bin
+dist
+web/tools/node_modules
