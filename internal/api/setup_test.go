@@ -287,11 +287,12 @@ func TestFR_SETUP_03_4_InvalidAdminFieldsCreateNoUser(t *testing.T) {
 	}
 }
 
-func TestFR_SETUP_03_6_7_AC_SEC_18_S2_05_RecoveryKeyOnlyOverProvenHTTPSOrLoopback(t *testing.T) {
+func TestFR_SETUP_03_6_7_AC_SEC_18_S2_05_RecoveryKeyOnlyOverProvenHTTPS(t *testing.T) {
 	w := newSetupWorld(t, "", "10.0.0.0/8", "127.0.0.2/32")
+	refused := 0
 	for i, c := range []struct {
-		name, peer, host, proto string
-		tls, shown              bool
+		name, peer, host, origin, proto string
+		tls, shown                      bool
 	}{
 		{name: "public plain HTTP", peer: "203.0.113.9:1"},
 		{name: "LAN plain HTTP", peer: "192.168.1.5:1"},
@@ -301,25 +302,27 @@ func TestFR_SETUP_03_6_7_AC_SEC_18_S2_05_RecoveryKeyOnlyOverProvenHTTPSOrLoopbac
 		{name: "trusted proxy over HTTP", peer: "10.0.0.2:1", proto: "http"},
 		{name: "trusted proxy that says nothing", peer: "10.0.0.3:1"},
 		{name: "direct TLS", peer: "203.0.113.11:1", tls: true, shown: true},
-		{name: "IPv4 loopback", peer: "127.0.0.1:1", host: "127.0.0.1:8080", shown: true},
-		{name: "SSH tunnel by name", peer: "127.0.0.1:2", host: "LocalHost:8080", shown: true},
-		{name: "IPv6 loopback", peer: "[::1]:1", host: "[::1]:8080", shown: true},
-		{name: "relay on loopback that keeps a LAN host", peer: "127.0.0.3:1", host: "203.0.113.5:8080"},
-		{name: "relay on loopback that keeps a name", peer: "127.0.0.4:1", host: "hub.example.net"},
-		{name: "name that starts like loopback", peer: "127.0.0.5:1", host: "127.0.0.1.evil.example"},
-		{name: "listed proxy on loopback", peer: "127.0.0.2:1", host: "localhost:8080"},
+		{name: "IPv4 loopback", peer: "127.0.0.1:1", host: "127.0.0.1:8080"},
+		{name: "SSH tunnel by name", peer: "127.0.0.1:2", host: "LocalHost:8080"},
+		{name: "IPv6 loopback", peer: "[::1]:1", host: "[::1]:8080"},
+		{name: "loopback Origin on a relay that keeps a name", peer: "127.0.0.4:1", host: "hub.example.net", origin: "http://localhost:8080"},
+		{name: "forged X-Forwarded-Proto from loopback", peer: "127.0.0.3:1", host: "localhost:8080", proto: "https"},
+		{name: "listed proxy on loopback over HTTP", peer: "127.0.0.2:1", host: "localhost:8080"},
+		{name: "listed proxy on loopback over HTTPS", peer: "127.0.0.2:2", proto: "https", shown: true},
 	} {
 		req := httptest.NewRequest("POST", recoveryPath, strings.NewReader(codeBody(w.code)))
 		req.RemoteAddr, req.Host = c.peer, cmp.Or(c.host, "hub.example.test")
 		req.Header.Set("Content-Type", "application/json")
-		scheme := "http"
+		wantKey, wantDelivery, scheme := any(nil), "cli", "http"
+		if c.shown {
+			wantKey, wantDelivery, scheme = w.key.Recovery(), "shown", "https"
+		} else {
+			refused++
+		}
 		if c.tls {
 			req.TLS = &tls.ConnectionState{}
 		}
-		if c.tls || c.proto == "https" && strings.HasPrefix(c.peer, "10.") {
-			scheme = "https"
-		}
-		req.Header.Set("Origin", scheme+"://"+req.Host)
+		req.Header.Set("Origin", cmp.Or(c.origin, scheme+"://"+req.Host))
 		if c.proto != "" {
 			req.Header.Set("X-Forwarded-Proto", c.proto)
 		}
@@ -327,15 +330,14 @@ func TestFR_SETUP_03_6_7_AC_SEC_18_S2_05_RecoveryKeyOnlyOverProvenHTTPSOrLoopbac
 		w.clock.Advance(time.Minute)
 		w.handler.ServeHTTP(rec, req)
 		got := into[map[string]any](t, rec, 200)
-		wantKey, wantDelivery := any(nil), "cli"
-		if c.shown {
-			wantKey, wantDelivery = w.key.Recovery(), "shown"
-		}
 		if got["recovery_key"] != wantKey || got["delivery"] != wantDelivery || got["key_id"] != w.key.ID() || len(got) != 3 {
 			t.Error(i, c.name, rec.Body)
 		}
 		if !c.shown && strings.Contains(rec.Body.String(), w.key.Recovery()[:9]) {
 			t.Error(c.name, "bytes of the key are in the body")
+		}
+		if n := strings.Count(w.logs.String(), "run hw master-key show on the hub machine, or docker exec <container> /hw master-key show"); n != refused {
+			t.Error(i, c.name, "lines that name the command:", n, "want", refused)
 		}
 	}
 	if strings.Contains(w.logs.String(), w.key.Recovery()[:9]) {

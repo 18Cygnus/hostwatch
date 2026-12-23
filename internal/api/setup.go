@@ -72,14 +72,6 @@ func (h setup) checkCode(w http.ResponseWriter, r *http.Request, code string) er
 	return err
 }
 
-func keyMayBeSent(r *http.Request) bool {
-	if httpx.Scheme(r.Context()) == "https" {
-		return true
-	}
-	host, ok := originOf("http://" + r.Host)
-	return ok && host.loopback() && loopbackPeer(r)
-}
-
 func (h setup) recoveryKey(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		SetupCode string `json:"setup_code"`
@@ -95,9 +87,11 @@ func (h setup) recoveryKey(w http.ResponseWriter, r *http.Request) error {
 		Delivery    string  `json:"delivery"`
 		KeyID       string  `json:"key_id"`
 	}{Delivery: "cli", KeyID: h.key.ID()}
-	if keyMayBeSent(r) {
+	if httpx.Scheme(r.Context()) == "https" {
 		recovery := h.key.Recovery()
 		out.RecoveryKey, out.Delivery = &recovery, "shown"
+	} else {
+		h.log.Info("the recovery key is sent over HTTPS only; run hw master-key show on the hub machine, or docker exec <container> /hw master-key show")
 	}
 	return respond(w, http.StatusOK, out)
 }

@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -96,6 +97,7 @@ func execOn(t *testing.T, db *sqlitex.DB, query string) {
 
 func TestFR_SETUP_02_1_FR_SETUP_03_1_AC_SEC_07_S2_08_SecretsStayOutOfLogsAuditAndDatabase(t *testing.T) {
 	o, logs := options(t)
+	o.Config.TrustedProxies = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}
 	r := serveHub(t, o)
 	codes := setupCodes(logs)
 	if len(codes) != 1 {
@@ -106,7 +108,12 @@ func TestFR_SETUP_02_1_FR_SETUP_03_1_AC_SEC_07_S2_08_SecretsStayOutOfLogsAuditAn
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := send(t, r, "POST", "/api/v1/setup/recovery-key", `{"setup_code":"`+code+`"}`, nil)
+	direct := send(t, r, "POST", "/api/v1/setup/recovery-key", `{"setup_code":"`+code+`"}`, nil)
+	if direct.status != 200 || direct.body["delivery"] != "cli" || direct.body["recovery_key"] != nil {
+		t.Fatal("loopback over plain HTTP: ", direct.status, direct.raw)
+	}
+	got := send(t, r, "POST", "/api/v1/setup/recovery-key", `{"setup_code":"`+code+`"}`,
+		map[string]string{"X-Forwarded-Proto": "https", "Origin": "https://" + strings.TrimPrefix(r.url, "http://")})
 	recovery, _ := got.body["recovery_key"].(string)
 	if got.status != 200 || got.body["delivery"] != "shown" || len(recovery) != 64 {
 		t.Fatal(got.status, got.raw)
@@ -269,4 +276,14 @@ func TestFR_SETUP_07_R4_APlainHTTPPublicURLIsWarnedAboutAtEveryStart(t *testing.
 	if warnings() != 2 {
 		t.Fatal(logs.String())
 	}
+}
+
+func TestFR_SETUP_03_6_7_AC_SEC_18_AHubOpenedOnLoopbackOverHTTPKeepsItsKey(t *testing.T) {
+	o, logs := options(t)
+	r := serveHub(t, o)
+	got := send(t, r, "POST", "/api/v1/setup/recovery-key", `{"setup_code":"`+setupCodes(logs)[0]+`"}`, nil)
+	if got.status != 200 || got.body["delivery"] != "cli" || got.body["recovery_key"] != nil {
+		t.Fatal(got.status, got.raw)
+	}
+	r.shutdown(t)
 }

@@ -30,6 +30,7 @@ type childHub struct {
 	cmd     *exec.Cmd
 	url     string
 	code    string
+	https   bool
 	log     *bytes.Buffer
 	drained chan struct{}
 }
@@ -87,6 +88,10 @@ func (h childHub) post(path string, body map[string]any) (status int, answer map
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", h.url)
+	if h.https {
+		req.Header.Set("Origin", "https://"+strings.TrimPrefix(h.url, "http://"))
+		req.Header.Set("X-Forwarded-Proto", "https")
+	}
 	client := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
 	res, err := client.Do(req)
 	if err != nil {
@@ -147,6 +152,7 @@ func TestFR_SETUP_05_1_S2_09_BootstrapTokenOnAStoppedHubGivesTheCodeOfTheNextSta
 
 func TestFR_SETUP_05_3_FR_USER_05_1_S2_09_FR_SETUP_03_8_BootstrapTokenRefusesARunningHubThatShowsItsKey(t *testing.T) {
 	clearKeyEnv(t)
+	t.Setenv("HOSTWATCH_TRUSTED_PROXIES", "127.0.0.0/8")
 	config, data := t.TempDir(), t.TempDir()
 	hub := startChildHub(t, config, data)
 	exit, out, errb := bootstrapTokenRun(t, "--config-dir", config, "--data-dir", data)
@@ -154,6 +160,11 @@ func TestFR_SETUP_05_3_FR_USER_05_1_S2_09_FR_SETUP_03_8_BootstrapTokenRefusesARu
 		t.Fatalf("exit %d stdout %q stderr %q", exit, out, errb)
 	}
 	status, answer, err := hub.post("/api/v1/setup/recovery-key", map[string]any{"setup_code": hub.code})
+	if status != 200 || answer["delivery"] != "cli" || answer["recovery_key"] != nil {
+		t.Fatal("the running hub sent the key over plain loopback HTTP: ", status, answer, err)
+	}
+	hub.https = true
+	status, answer, err = hub.post("/api/v1/setup/recovery-key", map[string]any{"setup_code": hub.code})
 	if status != 200 {
 		t.Fatal("the code of the running hub stopped working: ", status, err)
 	}

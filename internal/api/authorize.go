@@ -156,22 +156,14 @@ func originAllowed(r *http.Request, publicURL string) bool {
 	if want, ok := originOf(publicURL); ok && want == got {
 		return true
 	}
-	if !loopbackPeer(r) {
+	peer, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil || !peer.Addr().Unmap().IsLoopback() || httpx.Proxied(r.Context()) {
 		return false
 	}
-	return got.scheme == "http" && got.loopback()
-}
-
-func loopbackPeer(r *http.Request) bool {
-	peer, err := netip.ParseAddrPort(r.RemoteAddr)
-	return err == nil && peer.Addr().Unmap().IsLoopback() && !httpx.Proxied(r.Context())
+	return got.scheme == "http" && (got.host == "localhost" || got.host == "127.0.0.1" || got.host == "::1")
 }
 
 type origin struct{ scheme, host, port string }
-
-func (o origin) loopback() bool {
-	return o.host == "localhost" || o.host == "127.0.0.1" || o.host == "::1"
-}
 
 func originOf(raw string) (origin, bool) {
 	u, err := url.Parse(raw)
