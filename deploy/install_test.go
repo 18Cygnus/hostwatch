@@ -575,6 +575,11 @@ func TestAC_AGENT_31_BadDownloadChangesNothing(t *testing.T) {
 			fails(label, base)
 		}
 		fails("plain http", insecure.URL+"/dl")
+		for _, b := range []*box{fresh, installed} {
+			delete(b.env, "CURL_CA_BUNDLE")
+			delete(b.env, "SSL_CERT_FILE")
+		}
+		fails("untrusted certificate", h.release(t, "0.2.0", fakeBinary("0.2.0")))
 		if plain.Load() != 0 {
 			t.Errorf("%d requests sent over plain HTTP", plain.Load())
 		}
