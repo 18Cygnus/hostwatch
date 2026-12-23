@@ -12,7 +12,9 @@ On a hub served over plain `http://`, the script itself arrives unencrypted and 
 
 The script downloads the agent release that matches the hub, checks its SHA-256 sum, installs `/usr/local/bin/hw` (it refuses to overwrite another program with that name), creates the user `hostwatch-agent`, enrolls the host, starts `hostwatch-agent.service` and waits for the first accepted push. It needs `curl`, x86_64 or aarch64, and systemd.
 
-To update, run the same script again without `--token`. The host keeps its identity, and only one run works at a time. If a new version does not work, run the script with `--version` and the previous one. `sh -s -- --help` lists all options.
+To update, run the same script again without `--token`. The host keeps its identity, and only one run works at a time. If a new version does not work, run the script with `--version` and the previous one, for example `--version 0.1.0`. `sh -s -- --help` lists all options.
+
+The host downloads the release from `github.com`. To use a mirror, pass the address on the `sudo` line, because `sudo` drops variables exported before it: `curl -fsSL https://hub.example.net/install.sh | sudo HW_DOWNLOAD_BASE=https://mirror.example.net/hw sh -s --`.
 
 | Exit code | Meaning |
 |---|---|
@@ -25,9 +27,14 @@ To update, run the same script again without `--token`. The host keeps its ident
 | 6 | the service did not start, see `journalctl -u hostwatch-agent` |
 | 7 | no push acknowledged within 60 seconds: the message says whether the hub refuses the credentials, otherwise check hub URL, port, architecture or clock |
 
-`--interval` and `--allow-insecure-http` are kept in `/etc/systemd/system/hostwatch-agent.service.d/` and survive updates. To go back to the default, delete the file and run `sudo systemctl daemon-reload && sudo systemctl restart hostwatch-agent`.
+`--interval` and `--allow-insecure-http` are kept in `/etc/systemd/system/hostwatch-agent.service.d/`, in `interval.conf` and `insecure-http.conf`, and survive updates. To go back to the default, delete the file and run `sudo systemctl daemon-reload && sudo systemctl restart hostwatch-agent`.
 
-`sudo` records its command line in the system log, so the token from the one-liner ends up there. A token can only create hosts and expires; revoke it in the hub if the log is shared. To keep it out of the log, open a root shell first (`sudo -i`), run `export HW_TOKEN=hwe_...` there, and pipe the script to `sh` without `--token`. `sudo HW_TOKEN=... sh` is logged as well.
+`sudo` records its command line in the system log, so the token from the one-liner ends up there. A token can only create hosts and expires; revoke it in the hub if the log is shared. To keep it out of the log, open a root shell first (`sudo -i`), then run these two lines there. The `export` line stays in the history of the root shell. `sudo HW_TOKEN=... sh` is logged as well.
+
+```sh
+export HW_TOKEN=hwe_...
+curl -fsSL https://hub.example.net/install.sh | sh
+```
 
 The agent connects to the hub directly and ignores `HTTPS_PROXY`. On a host that reaches the internet only through a proxy, the download can work while the agent cannot enroll or report.
 
@@ -57,6 +64,8 @@ This keeps `/var/lib/hostwatch-agent`, so a later install reports as the same ho
 
 To remove the host for good, add `--purge`, which also deletes that folder and the user, and delete the host in the hub.
 
+`--uninstall` also removes `interval.conf` and `insecure-http.conf`, so pass `--interval` and `--allow-insecure-http` again when you reinstall. A host of an `http://` hub is refused without the second one. Your own drop-ins, such as `override.conf` from `systemctl edit`, stay and apply again after a reinstall; delete the folder if you do not want that.
+
 `/usr/local/bin/hw` is left in place when the hub runs on the same machine.
 
 ## The hub refuses the credentials
@@ -77,9 +86,9 @@ The agent asks every disk for its size. When a FUSE block mount (`fuseblk`, for 
 
 Use the snippet from **Add host**. The container needs `/proc` and `/` of the host mounted read only; `/` lets the agent see every mount. To narrow that, mount only what you want to watch, for example `/mnt/data:/host/root/mnt/data:ro`. Other disks are then not reported. Without any `/host/root` mount the agent reports the container's `/etc/hosts` as a disk.
 
-Remove the `HW_TOKEN` line after the first start. The token is ignored once the host is enrolled.
+Remove the `HW_TOKEN` line after the first start. The token is ignored once the host is enrolled. To update, change the image tag and run `docker compose up -d`. To remove the agent and its credentials, run `docker compose down -v` and delete the host in the hub.
 
-Do not run the container as root (`user: "0"`). The volume belongs to UID 65532, so the agent exits with code 78. Without the `cap_drop` line of the snippet, the hub has a new host by then that never reports.
+Do not run the container as root (`user: "0"`). The volume belongs to UID 65532, so the agent exits with code 78. If you also remove the `cap_drop` line of the snippet, the agent enrolls before it exits, and the hub keeps a host that never reports.
 
 ## Network interfaces
 

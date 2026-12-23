@@ -22,6 +22,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/18cygnus/hostwatch/internal/agent/creds"
 )
 
 var shells = [][]string{{"dash"}, {"busybox", "sh"}, {"bash", "--posix"}}
@@ -1242,4 +1244,36 @@ func TestAC_AGENT_30_WithTheRealAgent(t *testing.T) {
 	if log := b.read("agent.log"); strings.Contains(log, "hwe_") || strings.Contains(log, "hwa_TESTTEST") {
 		t.Fatalf("secret in the agent log: %s", log)
 	}
+}
+
+func TestFR_AGENT_11_H6_07_AVersionMayCarryTheTagPrefix(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		b := newBox(t, shell, h)
+		b.env["HW_DOWNLOAD_BASE"] = h.release(t, "0.1.0", fakeBinary("0.1.0"))
+		b.ok("--token", "hwe_TESTSECRET", "--hub", h.URL, "--version", "v0.1.0")
+		if b.read("bin/hw") != string(fakeBinary("0.1.0")) {
+			t.Fatal(b.read("calls"))
+		}
+	})
+}
+
+func TestFR_AGENT_11_H6_07_AReinstallOnAnHTTPHubWithoutTheFlagSaysWhy(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		b := newBox(t, shell, h)
+		b.env["HW_DOWNLOAD_BASE"] = h.release(t, "0.1.0", fakeBinary("0.1.0"))
+		b.ok("--token", "hwe_TESTSECRET", "--hub", "http://hub.lan", "--version", "0.1.0", "--allow-insecure-http")
+		if err := creds.Save(b.path("lib/hostwatch-agent/credentials.json"), creds.Credentials{Version: creds.Version, HubURL: "http://hub.lan", HostID: "hst_TEST", AgentSecret: "hwa_TEST"}); err != nil {
+			t.Fatal(err)
+		}
+		b.ok("--version", "0.1.0")
+		b.ok("--uninstall")
+		before := b.snapshot()
+		r := b.run("--version", "0.1.0")
+		if r.code != 2 || !strings.Contains(r.stderr, "--allow-insecure-http") || !maps.Equal(before, b.snapshot()) {
+			t.Fatalf("exit %d: %s%s", r.code, r.stdout, r.stderr)
+		}
+		b.ok("--version", "0.1.0", "--allow-insecure-http")
+	})
 }
