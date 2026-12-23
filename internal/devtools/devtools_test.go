@@ -12,7 +12,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -106,6 +108,7 @@ type hostView struct {
 	Presence struct {
 		State       string
 		ClockSkewed bool `json:"clock_skewed"`
+		Interval    int  `json:"reported_interval_seconds"`
 	}
 	Latest *struct {
 		DiskUsedPct float64 `json:"disk_used_pct"`
@@ -153,6 +156,13 @@ func TestX1_4_SeedTwiceAddsNothingAndKeepsUserData(t *testing.T) {
 	if len(hosts) != len(fixtures) || db.Status != "ok" || db.Group.Name != "Production" || db.Role == nil || *db.Role != "PostgreSQL 16" || db.Latest == nil || math.Round(db.Latest.DiskUsedPct) != 91 {
 		t.Fatalf("db-primary after the seed: %+v of %d hosts", db, len(hosts))
 	}
+	if db.Presence.Interval != 60 || hosts["edge-sg-02"].Presence.Interval != 10 {
+		t.Fatalf("intervals: %+v, %+v", db.Presence, hosts["edge-sg-02"].Presence)
+	}
+	tokens, err := list[struct{ Status string }](t.Context(), s, "/api/v1/enrollment-tokens")
+	if err != nil || len(tokens) != 1 || tokens[0].Status != "revoked" {
+		t.Fatalf("enrollment tokens after the seed: %+v, %v", tokens, err)
+	}
 	if err := s.call(t.Context(), "PATCH", "/api/v1/hosts/"+db.ID, map[string]any{"role": "mine"}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +202,25 @@ func codes(summary map[string]any, request string) map[string]any {
 	return status
 }
 
+func TestX1_3_CPURisesTo98(t *testing.T) {
+	var up time.Duration
+	h := newFakeHost("sim", rising, 15*time.Second)
+	h.up = func() time.Duration { return up }
+	for _, want := range []float64{30, 40, 50} {
+		if got := *h.Collect(t.Context()).CPUPct; math.Round(got) != want {
+			t.Errorf("after %v: %v, want %v", up, got, want)
+		}
+		up += h.interval
+	}
+	up = time.Hour
+	if got := *h.Collect(t.Context()).CPUPct; got != 98 {
+		t.Errorf("after an hour: %v", got)
+	}
+}
+
 func TestFR_HOST_05_SimulatedProfiles(t *testing.T) {
+	temporary := t.TempDir()
+	t.Setenv("TMPDIR", temporary)
 	url, setupCode := startHub(t)
 	s, token := devToken(t, url, setupCode)
 	ctx, interrupt := context.WithCancel(t.Context())
@@ -231,8 +259,30 @@ func TestFR_HOST_05_SimulatedProfiles(t *testing.T) {
 
 	interrupt()
 	<-done
+	if left, err := os.ReadDir(temporary); err != nil || len(left) != 0 {
+		t.Errorf("credentials stay on disk: %v, %v", left, err)
+	}
 	if code != 0 || summary["hosts"] != 5.0 || codes(summary, "enroll")["201"] != 5.0 || codes(summary, "push")["429"] != nil || codes(summary, "push")["200"] == nil {
 		t.Fatalf("exit %d, summary %v, stderr %s", code, summary, stderr)
+	}
+}
+
+func TestX1_AClosedTerminalLeavesNoCredentials(t *testing.T) {
+	temporary := t.TempDir()
+	t.Setenv("TMPDIR", temporary)
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		if err := syscall.Kill(os.Getpid(), syscall.SIGHUP); err != nil {
+			t.Error(err)
+		}
+		io.Copy(io.Discard, r.Body)
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	if code := Command([]string{"sim-agents", "--hub", server.URL, "--token", "hwe_TESTTESTTEST", "--n", "1"}, io.Discard, io.Discard); code != 0 {
+		t.Errorf("exit %d", code)
+	}
+	if left, err := os.ReadDir(temporary); err != nil || len(left) != 0 {
+		t.Errorf("left on disk: %v, %v", left, err)
 	}
 }
 
@@ -253,9 +303,18 @@ func TestAC_SEC_11_Flood(t *testing.T) {
 	if codes(summary, "flood_host_enroll")["429"] == nil {
 		t.Fatalf("the enroll limit was not used up first: %v", summary)
 	}
+	sent := func(status map[string]any) (total float64) {
+		for _, n := range status {
+			total += n.(float64)
+		}
+		return total
+	}
 	host, random, health := codes(summary, "flood_host_push"), codes(summary, "flood_random_push"), codes(summary, "healthz")
 	if host["200"] == nil || host["429"] == nil || random["401"] == nil || random["429"] == nil || random["200"] != nil || health["200"] == nil || len(health) != 1 {
 		t.Fatalf("flood summary: %v", summary)
+	}
+	if sent(host) < 100 || sent(random) < 1000 {
+		t.Fatalf("the flood is too slow: %v", summary)
 	}
 }
 
@@ -309,6 +368,22 @@ func TestX1_SeedSendsThePasswordOnlyToTheHub(t *testing.T) {
 	defer server.Close()
 	if code, _, stderr := invoke(t, t.Context(), "seed", "--hub", server.URL, "--email", devEmail, "--password", devPassword); code != 1 || !strings.Contains(stderr, "307") {
 		t.Errorf("exit %d: %s", code, stderr)
+	}
+}
+
+func TestX1_SeedRefusesWhatIsNotAHub(t *testing.T) {
+	for _, page := range []string{"<!doctype html><title>Another app</title>", "{}", `{"status":"ok"}`} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != "GET" {
+				t.Errorf("%q got %s %s", page, r.Method, r.URL.Path)
+			}
+			io.WriteString(w, page)
+		}))
+		code, _, stderr := invoke(t, t.Context(), "seed", "--hub", server.URL, "--email", devEmail, "--password", devPassword)
+		server.Close()
+		if code != 1 || !strings.Contains(stderr, "no hostwatch hub at") {
+			t.Errorf("%q: exit %d: %s", page, code, stderr)
+		}
 	}
 }
 

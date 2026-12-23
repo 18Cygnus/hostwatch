@@ -4,8 +4,10 @@ package devtools
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand/v2"
@@ -81,13 +83,13 @@ func (s *session) call(ctx context.Context, method, path string, in, out any) er
 
 func (s *session) signIn(ctx context.Context, email, password, setupCode string) error {
 	var status struct {
-		NeedsSetup bool `json:"needs_setup"`
+		NeedsSetup *bool `json:"needs_setup"`
 	}
-	if err := s.call(ctx, "GET", "/api/v1/setup/status", nil, &status); err != nil {
-		return err
+	if err := s.call(ctx, "GET", "/api/v1/setup/status", nil, &status); err != nil || status.NeedsSetup == nil {
+		return fmt.Errorf("no hostwatch hub at %s: %w", s.base, cmp.Or(err, errors.New("the reply has no needs_setup")))
 	}
 	path, body := "/api/v1/auth/login", map[string]any{"email": email, "password": password}
-	if status.NeedsSetup {
+	if *status.NeedsSetup {
 		if setupCode == "" {
 			return fmt.Errorf("the hub has no user yet: pass --setup-code from the hub log or hw bootstrap-token")
 		}

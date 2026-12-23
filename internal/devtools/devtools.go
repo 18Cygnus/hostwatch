@@ -23,9 +23,8 @@ const usage = `usage: hw dev seed --hub URL --email ADDRESS --password PASSWORD 
 `
 
 func Command(args []string, stdout, stderr io.Writer) int {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
-	context.AfterFunc(ctx, stop)
 	return command(ctx, args, stdout, stderr)
 }
 
