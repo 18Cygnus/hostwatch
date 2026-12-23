@@ -308,9 +308,9 @@ func (s *sim) flood(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	push := func(c *client.Client, secret string) func(context.Context) {
+	push := func(c *client.Client, secret func() string) func(context.Context) {
 		return func(ctx context.Context) {
-			c.Push(ctx, secret, enrolled.HostID, proto.PushRequest{ProtocolVersion: version.ProtocolVersion, AgentVersion: version.Version,
+			c.Push(ctx, secret(), enrolled.HostID, proto.PushRequest{ProtocolVersion: version.ProtocolVersion, AgentVersion: version.Version,
 				SentAt: host.Now().UTC(), IntervalSeconds: int(s.interval / time.Second), Host: host.Host(proto.Sample{}),
 				Samples: []proto.Sample{host.Collect(ctx)}})
 		}
@@ -326,8 +326,8 @@ func (s *sim) flood(ctx context.Context) error {
 		}
 	}
 	var wg sync.WaitGroup
-	wg.Go(func() { pace(ctx, floodHostPerSecond, push(abusive, enrolled.AgentSecret)) })
-	wg.Go(func() { pace(ctx, floodRandomPerSecond, push(random, "hwa_"+rand.Text())) })
+	wg.Go(func() { pace(ctx, floodHostPerSecond, push(abusive, func() string { return enrolled.AgentSecret })) })
+	wg.Go(func() { pace(ctx, floodRandomPerSecond, push(random, func() string { return "hwa_" + rand.Text() })) })
 	wg.Go(func() { pace(ctx, healthPerSecond, health) })
 	wg.Wait()
 	return nil

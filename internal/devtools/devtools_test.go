@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -315,6 +316,28 @@ func TestAC_SEC_11_Flood(t *testing.T) {
 	}
 	if sent(host) < 100 || sent(random) < 1000 {
 		t.Fatalf("the flood is too slow: %v", summary)
+	}
+}
+
+func TestAC_SEC_11_EveryRandomBearerIsNew(t *testing.T) {
+	var mu sync.Mutex
+	pushes, bearers := 0, map[string]bool{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/agent/v1/enroll" {
+			json.MarshalWrite(w, proto.EnrollResponse{HostID: "hst_TEST", AgentSecret: "hwa_TESTTESTTEST"})
+			return
+		}
+		if bearer := r.Header.Get("Authorization"); bearer != "" && bearer != "Bearer hwa_TESTTESTTEST" {
+			mu.Lock()
+			defer mu.Unlock()
+			pushes++
+			bearers[bearer] = true
+		}
+	}))
+	defer server.Close()
+	code, _, stderr := invoke(t, t.Context(), "sim-agents", "--hub", server.URL, "--token", "hwe_TESTTESTTEST", "--n", "0", "--flood", "--duration", "500ms")
+	if code != 0 || pushes < 10 || len(bearers) != pushes {
+		t.Errorf("exit %d, %d bearers in %d pushes, stderr %s", code, len(bearers), pushes, stderr)
 	}
 }
 
