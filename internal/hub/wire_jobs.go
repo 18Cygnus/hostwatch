@@ -166,6 +166,9 @@ func (j *jobs) tick(ctx context.Context) {
 		if err == nil {
 			err = scheduled.do(ctx, pass{j.db, now, settings})
 		}
+		if err == nil {
+			err = storemetrics.JobRan(ctx, j.db.Metrics.Writer, scheduled.name, now.Unix())
+		}
 		if err != nil && ctx.Err() == nil {
 			j.log.Error("background job failed", "job", scheduled.name, "error", err)
 		}

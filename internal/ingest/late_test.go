@@ -2,7 +2,6 @@ package ingest
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"testing"
 	"time"
@@ -169,6 +168,6 @@ func TestFR_METRIC_03_H3_09_TheWatermarkStaysInsideTheRetentionOfTheSamples(t *t
 		t.Fatal(err)
 	}
 	if got, want := b.mark("rollup_1m.watermark"), (oldest-epoch+59)/60*60; got != want {
-		t.Fatal(fmt.Sprintf("watermark %d, want the first whole minute %d", got, want))
+		t.Fatalf("watermark %d, want the first whole minute %d", got, want)
 	}
 }
