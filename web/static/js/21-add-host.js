@@ -76,7 +76,8 @@ function openAddHost(){
     command();
   }
   function command(){
-    const {install} = made, main = used => used === !!made.copied ? 'ghost primary btn' : 'ghost btn';
+    const {install} = made, main = done => done === (made.copied === mode) ? 'ghost primary btn' : 'ghost btn';
+    const mark = () => { $('#ah-copy').classList.toggle('primary', made.copied !== mode); $('#ah-done').classList.toggle('primary', made.copied === mode); };
     ui.paint(html`
       ${install.hub_url.startsWith('http://') ? html`<div class="m-warn ah-warn">${ICON.warn}<span>This hub uses plain HTTP. Anyone on the network path can replace the install script, which runs as root on your server.</span></div>` : ''}
       ${addressRisks(install.hub_url).loopback ? html`<div class="m-warn ah-warn">${ICON.warn}<span>${LOOPBACK_WARNING} The hub’s public URL is <code>${install.hub_url}</code>. To change it, see “A mistyped public URL” in docs/deploy/hub.md.</span></div>` : ''}
@@ -90,10 +91,10 @@ function openAddHost(){
     seg.onclick = e => {
       const b = e.target.closest('button'); if (!b || b.dataset.m === mode) return;
       mode = b.dataset.m; seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-      placePill(seg, pillStill() ? 'snap' : 'live'); $('#ah-help').textContent = INSTALL[mode][1];
+      placePill(seg, pillStill() ? 'snap' : 'live'); $('#ah-help').textContent = INSTALL[mode][1]; mark();
       morphHeight(code, () => { code.textContent = install[mode]; }, {instant: pillStill(), anchor: ui.scrim.querySelector('.modal')});
     };
-    const used = () => { made.copied = true; $('#ah-copy').classList.remove('primary'); $('#ah-done').classList.add('primary'); };
+    const used = () => { made.copied = mode; mark(); };
     code.oncopy = used;
     $('#ah-copy').onclick = e => { const b = e.currentTarget; copyText(install[mode], code.querySelector('.hw-in') ?? code).then(copied => { if (copied) used(); saidIn(b, copied ? 'Copied' : /Mac|iP/.test(navigator.platform) ? 'Press ⌘C' : 'Press Ctrl+C'); }); };
     $('#ah-change').onclick = () => options();
@@ -140,7 +141,7 @@ function openAddHost(){
 
 function setPaused(id){
   const h = byId(id); if (!h) return;
-  hubSend('PATCH', `/hosts/${id}`, {paused: !h.paused}).then(() => toast(h.paused ? `Resumed ${h.name}` : `Paused ${h.name}. It keeps reporting and raises no alerts.`), showError);
+  hubSend('PATCH', `/hosts/${id}`, {paused: !h.paused}).then(() => toast(h.paused ? `Resumed ${h.name}` : `Paused ${h.name}. Its agent keeps reporting and raises no alerts; values are hidden meanwhile.`), showError);
 }
 async function openHostEdit(id){
   const host = STORE.state.hosts.get(id); if (!host) return;

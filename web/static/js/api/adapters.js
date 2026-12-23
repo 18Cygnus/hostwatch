@@ -34,7 +34,7 @@ const uptimeText = (seconds) => seconds == null ? '—' : `${Math.floor(seconds 
 const megabits = (bytes) => bytes * 8 / 1e6;
 
 /** @param {number} mbps @returns {[number, string]} */
-const rate = (mbps) => mbps > 0 && mbps < 1 ? [Math.round(mbps * 1000), 'kb/s'] : [Math.round(mbps), 'Mb/s'];
+const rate = (mbps) => mbps > 0 && mbps < 0.9995 ? [Math.round(mbps * 1000), 'kb/s'] : [Math.round(mbps), 'Mb/s'];
 
 /** @param {number} bytes */
 const gigabytes = (bytes) => +(bytes / 2 ** 30).toFixed(1);

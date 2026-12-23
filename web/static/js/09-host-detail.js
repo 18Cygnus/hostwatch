@@ -68,7 +68,7 @@ function renderHost(){
           ${CAN_WRITE && !DEMO ? html`<button class="ghost btn" data-act="hostpause" data-arg="${h.id}">${h.paused ? 'Resume' : 'Pause'}</button><button class="ghost btn" data-act="hostedit" data-arg="${h.id}">Edit</button>` : ''}</div>
       </div>
       ${h.skew ? html`<div class="m-warn ah-warn" style="margin-bottom:14px">${ICON.warn}<span>This server’s clock is <b>${h.skew.by} ${h.skew.ahead ? 'ahead of' : 'behind'}</b> the hub’s. ${h.skew.refused ? 'The hub refuses readings from that far ahead.' : 'Its readings are moved to the hub’s time.'} Turn on NTP there (systemd-timesyncd or chrony).</span></div>` : ''}
-      ${down ? html`<div class="m-err" style="margin-bottom:14px"><b>Host unreachable</b> · The agent last reported at <span class="mono">${h.lastReport}</span> ${ZONE}. Showing the last known configuration.</div>` : ''}
+      ${down ? html`<div class="m-err" style="margin-bottom:14px"><b>Host unreachable</b> · The agent last reported at <span class="mono">${h.lastReport}</span> ${ZONE}. Showing the last known configuration. On the server, check <span class="mono">systemctl status hostwatch-agent</span>.</div>` : ''}
       ${inc ? html`<button class="inc-link ${inc.sev} btn" data-act="toinc" data-arg="${inc.id}">${ICON[inc.sev]}${inc.status === 'ack' ? 'Acknowledged incident' : 'Open incident'}: ${inc.title}<span class="go"><span class="go-l">Open in Incidents</span>${I.arrow}</span></button>` : ''}
       <div class="cards">
         ${card('CPU', fNum(h.cpu), h.cpu == null ? '' : '%', h.load == null ? h.note || 'No data' : html`load <span class="dr" data-live="hd-load">${fNum(h.load, 2)}</span>${h.cores ? ` on ${h.cores} cores` : ''}`, history.cpu, cpuC, h.cpu >= 85, 'hd-cpu')}

@@ -187,6 +187,7 @@ test('FR_UI_01 an offline host says since when, from its last report', async (t)
   const hosts = [host('web-1', { status: 'crit', status_reason: 'No heartbeat since 10:00', presence: { state: 'offline', last_seen_at: at(-420_000) }, latest: null, cores: null, ram_total_bytes: null, os: null, region: null, provider: null, role: null, address: null })];
   const { app } = await openHost(t, { hosts });
   assert.match(app.view(), /Host unreachable/);
+  assert.match(app.view(), /On the server, check systemctl status hostwatch-agent\./);
   assert.match(app.view(), /No heartbeat since 10:00/);
   assert.doesNotMatch(app.view(), /NaN|null|undefined/);
   assert.equal($(app, '[data-act=ssh]'), null);
@@ -212,6 +213,7 @@ test('FR_HOST_06 U3_9 pause, edit and delete go to the hub and show at once; del
   $(app, '[data-act=hostpause]').click();
   await until(() => $(app, '[data-act=hostpause]').textContent === 'Resume', 'paused');
   assert.deepEqual(calls(hub, 'PATCH /api/v1/hosts/hst_web-1')[0].body, { paused: true });
+  await until(() => /Paused web-1\. Its agent keeps reporting and raises no alerts; values are hidden meanwhile\./.test($(app, '#toasts').textContent), 'what pausing does');
   $(app, '[data-act=hostedit]').click();
   await until(() => $(app, '#he-name'), 'the form');
   $(app, '#he-name').value = 'db-9';
@@ -488,6 +490,10 @@ test('FR_UI_05 L_3 Copy command is the main button until the command is copied, 
   assert.deepEqual(main(), before);
   $(app, '#ah-code').dispatchEvent(new app.window.Event('copy', { bubbles: true }));
   assert.deepEqual(main(), after);
+  $(app, '#ah-seg [data-m=docker_compose]').click();
+  assert.deepEqual(main(), before);
+  $(app, '#ah-seg [data-m=one_liner]').click();
+  assert.deepEqual(main(), after);
 });
 
 test('FR_UI_05 L_4 a command with a loopback hub address says that other machines cannot reach it, in the words of setup', async (t) => {
@@ -586,4 +592,11 @@ test('FR_UI_05 N_9 the pills of a dialog are watched for a new size, as the pill
   await until(() => $(app, '#ah-create:not([disabled])'), 'the options');
   await create(app);
   assert.deepEqual(['ah-ttl', 'ah-seg'].filter((id) => app.window.watched.includes(id)), ['ah-ttl', 'ah-seg']);
+});
+
+test('FR_METRIC_07 traffic a hair under 1 Mb/s reads as 1 Mb/s, not as 1000 kb/s', async (t) => {
+  const web = host('web-1');
+  web.latest = { ...web.latest, net_rx_bps: 124_990, net_tx_bps: 0 };
+  const { app } = await open(t, { hosts: [web] });
+  assert.equal($(app, '[data-live="h-net-hst_web-1"]').textContent, '1 Mb/s');
 });
