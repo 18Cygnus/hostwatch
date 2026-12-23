@@ -5,7 +5,7 @@
 let modalPrevFocus = null, modalLeaveT = 0;
 const modalOpen = () => { const s = document.getElementById('modal-scrim'); return !s.hidden && !s.hasAttribute('data-leave'); };
 const focusKey = el => el?.dataset?.act ? `[data-act="${el.dataset.act}"]` + (el.dataset.arg != null ? `[data-arg="${CSS.escape(el.dataset.arg)}"]` : '') : null;
-function openModal(html, {drawer = false, label = 'Dialog'} = {}){
+function openModal(content, {drawer = false, label = 'Dialog'} = {}){
   closeSelectMenus(false); closeMobileSheet({instant: true});   // one layer at a time
   const s = document.getElementById('modal-scrim');
   const leaving = s.hasAttribute('data-leave') && s.classList.contains('drawer-mode') === drawer;   // reopened mid-exit: keep the node so it turns around from where it is
@@ -15,7 +15,7 @@ function openModal(html, {drawer = false, label = 'Dialog'} = {}){
   s.classList.toggle('drawer-mode', drawer);
   s.setAttribute('aria-label', label);
   unwatchPin(s.querySelector('.modal'));
-  if (leaving){ const m = s.querySelector('.modal'); m.hwA?.cancel(); m.removeAttribute('style'); m.innerHTML = html; } else s.innerHTML = `<div class="modal">${html}</div>`;
+  if (leaving){ const m = s.querySelector('.modal'); m.hwA?.cancel(); m.removeAttribute('style'); setHTML(m, content); } else setHTML(s, html`<div class="modal">${content}</div>`);
   s.toggleAttribute('data-enter', anim && !leaving);
   s.hidden = false;
   document.querySelector('.app').inert = true;
@@ -30,7 +30,7 @@ function closeModal({instant = false, focus = null} = {}){
   unwatchPin(s.querySelector('.modal'));
   document.querySelector('.app').inert = false;
   const back = modalPrevFocus; modalPrevFocus = null;
-  const done = () => { s.hidden = true; s.innerHTML = ''; s.removeAttribute('data-leave'); placeToasts(); };
+  const done = () => { s.hidden = true; setHTML(s, ''); s.removeAttribute('data-leave'); placeToasts(); };
   if (instant || pillStill()) done();
   else { s.setAttribute('data-leave', ''); modalLeaveT = setTimeout(done, s.classList.contains('drawer-mode') ? 200 : 150); }
   back?.focus?.({preventScroll: true});
@@ -111,42 +111,6 @@ function morphHeight(el, mutate, {instant = false, anchor = null} = {}){
   st.h = el.animate([{height: from + 'px'}, {height: to + 'px'}], {duration: d, easing: ease});
   Promise.all([st.h.finished, inA.finished]).then(() => { if (st.tok !== tok) return; st.h = null; tidy(); fit(0, true); }, () => {});
 }
-function openAddHost(){
-  let mode = 'curl', grp = S.scope === 'All' ? 'Production' : S.scope, autoPing = true, hostName = 'app-jkt-03';
-  const cmd = () => mode === 'curl'
-    ? `curl -sSL https://hostwatch.local/install.sh | sh -s -- --token hw_9f4a2c --group ${grp}`
-    : `services:\n  hostwatch-agent:\n    image: ghcr.io/hostwatch/agent:latest\n    network_mode: host\n    restart: unless-stopped\n    environment:\n      HW_TOKEN: hw_9f4a2c\n      HW_GROUP: ${grp}`;
-  const grpOpts = ['Production','Edge','Internal'].map(g => ({value: g, label: g}));
-  openModal(`
-    <div class="m-head"><div><h2>Add host</h2><p>Run one command on your server. It appears in Overview automatically.</p></div><button class="tw-x btn" id="m-x" aria-label="Close">${I.x}</button></div>
-    <div class="m-grid">
-      <div class="m-sec"><label for="ah-name">Hostname (for simulation)</label><input class="m-inp mono" id="ah-name" value="${esc(hostName)}" autocomplete="off"></div>
-      <div class="m-sec"><label>Group</label>${hwSelectHTML('ah-grp', grpOpts, grp)}</div>
-    </div>
-    <div class="m-sec"><label>Install method</label><div class="seg" id="ah-seg"><button class="btn" data-m="curl" aria-pressed="${mode === 'curl'}">One-liner</button><button class="btn" data-m="docker" aria-pressed="${mode === 'docker'}">Docker Compose</button></div></div>
-    <div class="m-sec"><label>Command</label><pre class="m-code" id="ah-code">${esc(cmd())}</pre></div>
-    <label class="m-chk"><input type="checkbox" id="ah-ping" ${autoPing ? 'checked' : ''}><span>Create external ping check automatically (Jakarta &amp; Singapore)</span></label>
-    <div class="m-foot"><span class="mu" style="font-size:12px">Waiting for agent heartbeat…</span><span class="sp"></span><button class="ghost btn" id="ah-copy">Copy command</button><button class="ghost primary btn" id="ah-sim">Simulate check-in</button></div>
-  `, {label: 'Add host'});
-  const s = document.getElementById('modal-scrim');
-  s.querySelector('#m-x').onclick = closeModal;
-  s.querySelector('#ah-name').oninput = e => { hostName = e.target.value; };
-  const code = s.querySelector('#ah-code'), setCmd = () => morphHeight(code, () => { code.textContent = cmd(); }, {instant: pillStill(), anchor: s.querySelector('.modal')});
-  s.querySelector('#ah-grp').addEventListener('change', e => { grp = e.detail.value; setCmd(); });
-  s.querySelector('#ah-seg').onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.m === mode) return; mode = b.dataset.m; s.querySelectorAll('#ah-seg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.m === mode))); placePill(s.querySelector('#ah-seg'), pillStill() ? 'snap' : 'live'); setCmd(); };
-  s.querySelector('#ah-ping').onchange = e => { autoPing = e.target.checked; };
-  s.querySelector('#ah-copy').onclick = e => { navigator.clipboard?.writeText(cmd()).catch(() => {}); saidIn(e.currentTarget, 'Copied'); };
-  s.querySelector('#ah-sim').onclick = () => {
-    const id = (hostName.trim() || 'node-' + (HOSTS.length + 1)).toLowerCase().replace(/[^a-z0-9.-]/g, '-');
-    if (byId(id)){ fieldErr(s.querySelector('#ah-name'), `"${id}" is already in Overview. Pick another name.`); return; }
-    const ip = `103.28.14.${70 + HOSTS.length}`;
-    HOSTS.push({id, group: grp, role: 'Linux server', region: 'Jakarta · Biznet Gio', ip, os: 'Ubuntu 24.04', cores: 4, ram: 8, cpu: 14, mem: 28, disk: 19, load: 0.32, net: 6, uptime: '0d 1h', status: 'ok', added: appNow()});   // added: its charts start here
-    if (autoPing) CHECKS.push({id: id + '-ping', name: id + ' ping', type: 'Ping', target: ip, host: id, group: grp, every: '30 s', ms: 18, sg: 34, up: '100%', last: 'just now', lastAt: appNow(), bornAt: appNow(), st: 'ok', fail: [], part: [], spike: []});
-    closeModal({focus: `.hlist .host[data-arg="${CSS.escape(id)}"]`}); go('#/overview/' + id);   // focus lands on the new host, not back on Add host (c13)
-    toast(autoPing ? `Host "${id}" connected + external ping check created` : `Host "${id}" connected`);
-  };
-}
-
 /* Readable, unique ids from a name. A name with no Latin letters or digits (ディスク) falls back to the kind, never "--81" (B22). */
 function slugId(name, taken, fallback){
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || fallback;
@@ -159,12 +123,12 @@ function openCheckModal(existing, preHost){
   const f = existing ? {...existing} : {type:'HTTP', name:'', target:'', every:'60 s', retries:2, host: preHost || '', group: preHost ? (byId(preHost)?.group || 'Production') : 'External'};
   const hostOpts = [{value: '', label: 'Standalone (External)'}, {group: 'Fleet hosts'}, ...HOSTS.map(h => ({value: h.id, label: h.id, sub: h.group}))];
   const everyOpts = ['30 s','60 s','5 min'].map(x => ({value: x, label: `Every ${x} · 2 retries`}));
-  openModal(`
+  openModal(html`
     <div class="m-head"><div><h2>${isEdit ? 'Edit uptime check' : 'New uptime check'}</h2><p>Probed from Jakarta and Singapore. Standalone checks group under External.</p></div><button class="tw-x btn" id="m-x" aria-label="Close">${I.x}</button></div>
-    <div class="m-sec"><label>Protocol</label><div class="seg" id="nc-type">${['HTTP','TCP','Ping'].map(t => `<button class="btn" data-t="${t}" aria-pressed="${f.type === t}">${t === 'HTTP' ? 'HTTP(S)' : t}</button>`).join('')}</div></div>
+    <div class="m-sec"><label>Protocol</label><div class="seg" id="nc-type">${['HTTP','TCP','Ping'].map(t => html`<button class="btn" data-t="${t}" aria-pressed="${f.type === t}">${t === 'HTTP' ? 'HTTP(S)' : t}</button>`)}</div></div>
     <div class="m-grid">
-      <div class="m-sec"><label for="nc-name">Check name</label><input class="m-inp" id="nc-name" placeholder="Billing API" value="${esc(f.name)}"></div>
-      <div class="m-sec"><label for="nc-target">Target URL or host:port</label><input class="m-inp mono" id="nc-target" placeholder="https://pay.tokokita.id/health" value="${esc(f.target)}"></div>
+      <div class="m-sec"><label for="nc-name">Check name</label><input class="m-inp" id="nc-name" placeholder="Billing API" value="${f.name}"></div>
+      <div class="m-sec"><label for="nc-target">Target URL or host:port</label><input class="m-inp mono" id="nc-target" placeholder="https://pay.tokokita.id/health" value="${f.target}"></div>
     </div>
     <div class="m-grid">
       <div class="m-sec"><label>Attach to host</label>${hwSelectHTML('nc-host', hostOpts, f.host || '')}</div>
@@ -224,26 +188,26 @@ function openRuleEditor(existing, preset, draft = false){
     const msgs = [];
     if (metric && numsOk){
       const hits = HOSTS.filter(h => inRuleScope(f.scope, h) && h[f.metric] != null && h[f.metric] > f.th).map(h => h.id);
-      if (hits.length) msgs.push(`<div class="m-warn"><b>Immediate fire guard:</b> Fires right now on ${hits.length === 1 ? `<span class="mono">${esc(hits[0])}</span>` : `${hits.length} hosts (${hits.slice(0,3).map(esc).join(', ')})`}.</div>`);
-      if (f.urg === 'wake' && Number(f.dur) === 0) msgs.push(`<div class="m-warn"><b>Pending period is 0 min:</b> Single metric spikes often trigger false wake-ups. Recommended: 2–5 min.</div>`);
-      if (Number(f.clear) >= Number(f.th)) msgs.push(`<div class="m-warn"><b>Hysteresis:</b> Clear threshold (${f.clear}%) should sit below trigger (${f.th}%) to avoid flapping.</div>`);
+      if (hits.length) msgs.push(html`<div class="m-warn"><b>Immediate fire guard:</b> Fires right now on ${hits.length === 1 ? html`<span class="mono">${hits[0]}</span>` : `${hits.length} hosts (${hits.slice(0,3).join(', ')})`}.</div>`);
+      if (f.urg === 'wake' && Number(f.dur) === 0) msgs.push(html`<div class="m-warn"><b>Pending period is 0 min:</b> Single metric spikes often trigger false wake-ups. Recommended: 2–5 min.</div>`);
+      if (Number(f.clear) >= Number(f.th)) msgs.push(html`<div class="m-warn"><b>Hysteresis:</b> Clear threshold (${f.clear}%) should sit below trigger (${f.th}%) to avoid flapping.</div>`);
     }
     if (logk && numsOk && patOk()){
       const hour = lineCount(logHits(f.q)), now = lineCount(logHits(f.q, appNow() - f.win * 60000));
       s.querySelector('#re-pinfo').textContent = `* stands for any text · matched ${hour} ${hour === 1 ? 'line' : 'lines'} in the last hour of Logs`;
-      if (now >= f.n) msgs.push(`<div class="m-warn"><b>Immediate fire guard:</b> ${now} matching ${now === 1 ? 'line' : 'lines'} in the last ${f.win} min, so it fires as soon as it is saved.</div>`);
-      if (f.urg === 'wake' && hour >= 30) msgs.push(`<div class="m-warn"><b>Noisy for Wake me up:</b> ${hour} lines matched in the last hour. Try a tighter pattern, a higher count or Tell me today.</div>`);
+      if (now >= f.n) msgs.push(html`<div class="m-warn"><b>Immediate fire guard:</b> ${now} matching ${now === 1 ? 'line' : 'lines'} in the last ${f.win} min, so it fires as soon as it is saved.</div>`);
+      if (f.urg === 'wake' && hour >= 30) msgs.push(html`<div class="m-warn"><b>Noisy for Wake me up:</b> ${hour} lines matched in the last hour. Try a tighter pattern, a higher count or Tell me today.</div>`);
     }
-    if (f.urg === 'wake' && !f.todo.trim()) msgs.push(`<div class="m-warn"><b>Runbook empty:</b> Adding a short first step helps when waking up at 3 AM.</div>`);
-    if (!CHANNELS.length && f.urg !== 'log') msgs.push(`<div class="m-err"><b>No one will be notified:</b> Add a channel first before saving a push rule.</div>`);
-    gEl.innerHTML = msgs.join('');
+    if (f.urg === 'wake' && !f.todo.trim()) msgs.push(html`<div class="m-warn"><b>Runbook empty:</b> Adding a short first step helps when waking up at 3 AM.</div>`);
+    if (!CHANNELS.length && f.urg !== 'log') msgs.push(html`<div class="m-err"><b>No one will be notified:</b> Add a channel first before saving a push rule.</div>`);
+    setHTML(gEl, msgs);
     if (yBox && !yBox.hidden && yEl) yEl.textContent = buildYaml();
   };
   const patOk = () => f.q.pat.replace(/\*/g, '').trim().length >= 2;
   const n = metric || logk ? 1 : 0;
-  openModal(`
+  openModal(html`
     <div class="m-head"><div><h2>${isEdit ? 'Edit alert rule' : draft ? 'Duplicate alert rule' : 'New alert rule'}</h2><p>${metric ? '4-step curated editor · live guardrails and read-only YAML export.' : logk ? 'A rule that watches Logs · live guardrails and read-only YAML export.' : 'Name, urgency and runbook. Values are edited in the sentence on the rule page.'}</p></div><button class="tw-x btn" id="m-x" aria-label="Close">${I.x}</button></div>
-    ${metric ? `<div class="m-sec"><label>1. What to watch</label><div class="m-grid">
+    ${metric ? html`<div class="m-sec"><label>1. What to watch</label><div class="m-grid">
       ${hwSelectHTML('re-metric', metricOpts, f.metric, 'Metric')}
       ${hwSelectHTML('re-scope', scopeOpts, f.scope, 'Scope')}
     </div></div>
@@ -254,9 +218,9 @@ function openRuleEditor(existing, preset, draft = false){
         <div><span class="mu" style="display:block;font-size:11.5px;margin-bottom:5px">Clears below</span><div class="m-num"><input class="m-inp mono" id="re-cl" type="number" min="0" max="100" value="${f.clear}" aria-label="Clears below, percent" aria-describedby="re-err"><span class="m-u">%</span></div></div>
       </div>
       <p class="m-ferr" id="re-err" hidden></p>
-    </div>` : logk ? `<div class="m-sec"><label>1. What to watch</label>
+    </div>` : logk ? html`<div class="m-sec"><label>1. What to watch</label>
       <div class="m-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">${hwSelectHTML('re-src', srcOpts, f.q.src, 'Source')}${hwSelectHTML('re-host', lhostOpts, f.q.host, 'Host')}${hwSelectHTML('re-lvl', lvlOpts, f.q.lvl, 'Level')}</div>
-      <input class="m-inp mono" id="re-pat" value="${esc(f.q.pat)}" aria-label="Message matches" aria-describedby="re-perr re-pinfo" spellcheck="false" autocomplete="off">
+      <input class="m-inp mono" id="re-pat" value="${f.q.pat}" aria-label="Message matches" aria-describedby="re-perr re-pinfo" spellcheck="false" autocomplete="off">
       <p class="m-ferr" id="re-perr" hidden>Type at least two characters of the message to match.</p>
       <p class="mu" id="re-pinfo" style="font-size:12px">* stands for any text</p>
     </div>
@@ -266,16 +230,16 @@ function openRuleEditor(existing, preset, draft = false){
         <div><span class="mu" style="display:block;font-size:11.5px;margin-bottom:5px">Within</span><div class="m-num"><input class="m-inp mono" id="re-win" type="number" min="1" max="1440" value="${f.win}" aria-label="Within, minutes" aria-describedby="re-err"><span class="m-u">min</span></div></div>
       </div>
       <p class="m-ferr" id="re-err" hidden></p>
-    </div>` : `<div class="m-sec"><label>1. What it watches</label><div class="m-info">${esc(sentText(existing))}<span class="mu" style="display:block;margin-top:3px">Scope: ${esc(existing.scope)}</span></div></div>`}
+    </div>` : html`<div class="m-sec"><label>1. What it watches</label><div class="m-info">${sentText(existing)}<span class="mu" style="display:block;margin-top:3px">Scope: ${existing.scope}</span></div></div>`}
     <div class="m-sec"><label>${n + 2}. Who to notify</label>
-      <div class="seg" id="re-urg">${URG_ORDER.map(u => `<button class="btn" data-u="${u}" aria-pressed="${f.urg === u}">${URG[u].name}</button>`).join('')}</div>
-      <span class="mu" id="re-route" style="font-size:12px">${esc(routeLine(f.urg))}</span>
+      <div class="seg" id="re-urg">${URG_ORDER.map(u => html`<button class="btn" data-u="${u}" aria-pressed="${f.urg === u}">${URG[u].name}</button>`)}</div>
+      <span class="mu" id="re-route" style="font-size:12px">${routeLine(f.urg)}</span>
     </div>
     <div id="re-guards" style="display:flex;flex-direction:column;gap:8px"></div>
     <div class="m-sec"><label>${n + 3}. Message &amp; Runbook</label>
-      <input class="m-inp" id="re-name" placeholder="Rule name" value="${esc(f.name)}" aria-label="Rule name" aria-describedby="re-nerr">
+      <input class="m-inp" id="re-name" placeholder="Rule name" value="${f.name}" aria-label="Rule name" aria-describedby="re-nerr">
       <p class="m-ferr" id="re-nerr" hidden>Give the rule a name: it is the title of the alert.</p>
-      <textarea class="m-ta" id="re-todo" placeholder="What should I do when this fires? Put commands in \`backticks\`." aria-label="Runbook">${esc(f.todo)}</textarea>
+      <textarea class="m-ta" id="re-todo" placeholder="What should I do when this fires? Put commands in \`backticks\`." aria-label="Runbook">${f.todo}</textarea>
     </div>
     <div class="yaml-box" id="re-yaml-box" hidden><div class="yaml-top"><span>Read-only YAML</span><button type="button" class="sb-btn btn" id="re-yaml-cp">Copy</button></div><pre class="yaml-pre" id="re-yaml"></pre></div>
     <div class="m-foot"><button class="ghost btn" id="re-yaml-btn">View as YAML</button><span class="sp"></span><button class="ghost btn" id="re-cancel">Cancel</button><button class="ghost primary btn" id="re-save">${isEdit ? 'Save rule' : 'Create rule'}</button></div>

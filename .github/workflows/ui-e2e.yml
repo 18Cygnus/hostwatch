@@ -33,3 +33,10 @@ jobs:
           cache: false
       - run: npm ci && npx playwright test -c e2e --project=chromium
         working-directory: web/tools
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-e2e-results
+          path: |
+            web/tools/e2e/baseline
+            web/tools/test-results

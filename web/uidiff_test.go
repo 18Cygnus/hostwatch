@@ -54,19 +54,14 @@ func script(dir, name string, args ...string) (string, error) {
 	return string(out), err
 }
 
-func TestFR_HUB_11_UIDiffAcceptsRecordedHunksOnly(t *testing.T) {
+func TestFR_HUB_11_UIDiffAcceptsRecordedStyleHunksOnly(t *testing.T) {
 	if out, err := script(repoCopy(t), "ui-diff"); err != nil {
 		t.Fatalf("ui-diff on the checked-in tree: %v\n%s", err, out)
 	}
 	for name, change := range map[string]struct{ file, old, new string }{
-		"script":        {"web/static/js/01-data.js", "const HOSTS", "var HOSTS"},
-		"style":         {"web/static/css/app.css", ".brand{", ".brand {"},
-		"binary script": {"web/static/js/01-data.js", "const HOSTS", "const\x00HOSTS"},
-		"shell":         {"web/static/index.html", `<div class="app">`, `<div class="app" >`},
-		"boot":          {"web/static/js/theme-boot.js", "window.TOKEN_KEYS", "window.TOKEN_KEYZ"},
-		"script tag":    {"web/static/index.html", "js/app.js", "js/02-helpers.js"},
-		"stale record":  {"web/CHANGES.md", "-  var css = '';", "-  var csx = '';"},
-		"source":        {"web/app.html", "<title>hostwatch</title>", "<title>hostwatch </title>"},
+		"style":        {"web/static/css/app.css", ".brand{", ".brand {"},
+		"stale record": {"web/CHANGES.md", "## New files", "```diff css/app.css\n+.ghost{}\n```\n\n## New files"},
+		"source":       {"web/app.html", "<title>hostwatch</title>", "<title>hostwatch </title>"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := repoCopy(t)
@@ -92,43 +87,5 @@ func TestNFR_15_GenSchemesReproducesSchemesCSS(t *testing.T) {
 	}
 	if want, err := os.ReadFile("static/css/schemes.css"); err != nil || string(got) != string(want) {
 		t.Fatalf("static/css/schemes.css is not the output of scripts/gen-schemes: %v", err)
-	}
-}
-
-func TestFR_HUB_11_ReimportIsOneCommand(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("scripts/gen-schemes needs node")
-	}
-	dir := repoCopy(t)
-	if out, err := script(dir, "ui-import", filepath.Join(dir, "web/app.html")); err != nil {
-		t.Fatalf("ui-import of the checked-in copy: %v\n%s", err, out)
-	}
-	bare := filepath.Join(t.TempDir(), "app.html")
-	write(t, bare, "<!doctype html>\n")
-	if out, err := script(dir, "ui-import", bare); err == nil {
-		t.Fatalf("ui-import accepted a file without the prototype's blocks:\n%s", out)
-	}
-	if out, err := script(dir, "ui-diff"); err != nil {
-		t.Fatalf("a failed ui-import changed web/: %v\n%s", err, out)
-	}
-	next := t.TempDir()
-	app, err := os.ReadFile("app.html")
-	if err != nil {
-		t.Fatal(err)
-	}
-	source := filepath.Join(next, "app.html")
-	write(t, source, string(app))
-	edit(t, source, "<style>\n", "<style>\n.reimport{display:none}\n")
-	edit(t, source, "/* ───────── Sidebar ───────── */", "/* ───────── Zebra crossing ───────── */\nconst ZEBRA = 1;\n\n/* ───────── Sidebar ───────── */")
-	edit(t, source, "'#f6f6f7'", "'#f6f6f8'")
-	if out, err := script(dir, "ui-import", source); err != nil {
-		t.Fatalf("ui-import: %v\n%s", err, out)
-	}
-	if out, err := script(dir, "ui-diff"); err != nil {
-		t.Fatalf("ui-diff after reimport: %v\n%s", err, out)
-	}
-	css, err := os.ReadFile(filepath.Join(dir, "web/static/css/schemes.css"))
-	if err != nil || !strings.Contains(string(css), "--bg:#f6f6f8") {
-		t.Fatalf("schemes.css was not regenerated: %v", err)
 	}
 }

@@ -1243,3 +1243,5 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
   .strip.ustrip{grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 14px}
   .log{grid-template-columns:auto auto minmax(0,1fr);gap:0 10px}.log>:last-child{grid-column:1/-1}   /* time · level · host, then the message on its own line */
 }
+.boot-fail{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;z-index:200;visibility:hidden;animation:boot-fail 0s 4s forwards}
+@keyframes boot-fail{to{visibility:visible}}

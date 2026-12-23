@@ -1,0 +1,97 @@
+#!/usr/bin/env node
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..');
+const ts = require(path.join(root, 'web/tools/node_modules/typescript'));
+const dirs = process.argv.length > 2 ? process.argv.slice(2) : [path.join(root, 'web/static/js'), path.join(root, 'web/dev')];
+
+const sinks = /^(SafeHTML|write|writeln|innerHTML|outerHTML|insertAdjacentHTML|setHTMLUnsafe|createContextualFragment|DOMParser|srcdoc)$/;
+const element = /<[a-zA-Z/!]/;
+const markup = /<\/[a-zA-Z]|<[a-zA-Z][^>]*=["']/;
+const loaded = /(?:^|\s)(?:href|src|srcdoc|action|formaction|on[a-z]+)=["']?[^"'>\s]*$/;
+
+const isHTML = (node) => ts.isTaggedTemplateExpression(node) && node.tag.getText() === 'html';
+const isText = (node) => ts.isStringLiteralLike(node) || ts.isNumericLiteral(node);
+const shared = new Map();
+
+function constant(name) {
+  for (let scope = name.parent; scope; scope = scope.parent) {
+    let found;
+    const look = (node) => {
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name.text) found = node;
+      if (!found && !(node !== scope && ts.isFunctionLike(node))) ts.forEachChild(node, look);
+    };
+    look(scope);
+    if (found) return found;
+  }
+  return shared.get(name.text);
+}
+
+function safe(node) {
+  if (isText(node) || isHTML(node)) return true;
+  if (ts.isParenthesizedExpression(node)) return safe(node.expression);
+  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+    const made = constant(node.expression)?.initializer;
+    return !!made && ts.isArrowFunction(made) && !ts.isBlock(made.body) && safe(made.body);
+  }
+  if (ts.isConditionalExpression(node)) return safe(node.whenTrue) && safe(node.whenFalse);
+  if (ts.isBinaryExpression(node)) return safe(node.right);
+  if (ts.isIdentifier(node)) {
+    const declaration = constant(node);
+    return !!declaration?.initializer && !(ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Let) && safe(declaration.initializer);
+  }
+  return false;
+}
+
+function insideTag(before, state) {
+  for (const c of before) {
+    if (state.quote) state.quote = c === state.quote ? '' : state.quote;
+    else if (state.tag && (c === '"' || c === "'")) state.quote = c;
+    else if (c === '<') state.tag = true;
+    else if (c === '>') state.tag = false;
+  }
+  return state.tag && !state.quote;
+}
+
+const parse = (file) => ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+
+function lint(source) {
+  const file = source.fileName;
+  const found = [];
+  const report = (node, message) => found.push(`${path.relative(root, file)}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}: ${message}`);
+  const visit = (node) => {
+    if ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && sinks.test(node.text) && !file.endsWith(path.join('api', 'html.js')))
+      report(node, `${node.text} is only for api/html.js; use setHTML, addHTML or swapHTML`);
+    if (ts.isCallExpression(node) && node.expression.getText() === 'raw' && !(node.arguments.length === 1 && ts.isStringLiteralLike(node.arguments[0])))
+      report(node, 'raw() takes a literal, never data');
+    if (ts.isStringLiteral(node) && markup.test(node.text)) report(node, 'markup in a string; write it as html`...`');
+    if ((ts.isTemplateExpression(node) || ts.isNoSubstitutionTemplateLiteral(node)) && !isHTML(node.parent)) {
+      const text = ts.isTemplateExpression(node) ? node.head.text + node.templateSpans.map((s) => s.literal.text).join('${}') : node.text;
+      if (element.test(text) && markup.test(text)) report(node, 'HTML template without the html tag');
+    }
+    if (isHTML(node) && ts.isTemplateExpression(node.template)) {
+      const state = { tag: false, quote: '' };
+      let before = node.template.head.text;
+      for (const span of node.template.templateSpans) {
+        if (insideTag(before, state) && !safe(span.expression)) report(span.expression, 'unquoted interpolation inside a tag');
+        if (state.quote && loaded.test(before)) report(span.expression, 'data in an attribute that loads or runs');
+        before = span.literal.text;
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+const sources = dirs
+  .filter((dir) => fs.existsSync(dir))
+  .flatMap((dir) => fs.readdirSync(dir, { recursive: true }).filter((name) => name.endsWith('.js')).map((name) => parse(path.join(dir, name))));
+for (const statement of sources.flatMap((source) => [...source.statements]).filter(ts.isVariableStatement))
+  for (const declaration of statement.declarationList.declarations) shared.set(declaration.name.getText(), declaration);
+const found = sources.flatMap(lint);
+if (found.length) {
+  console.error(found.join('\n'));
+  process.exit(1);
+}

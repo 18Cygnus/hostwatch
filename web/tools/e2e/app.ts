@@ -2,8 +2,6 @@ import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
 
 export const web = path.join(__dirname, '../..');
-export const targets = { prototype: '/prototype/app.html', u1: '/index.html' };
-export type Target = keyof typeof targets;
 export const routes = ['overview', 'overview/db-primary', 'incidents', 'uptime', 'logs', 'alerts', 'settings'];
 export const themes = ['light', 'dark'];
 
@@ -29,9 +27,9 @@ export async function prepare(page: Page, storage: Record<string, string> = {}) 
   }, storage);
 }
 
-export async function visit(page: Page, target: Target, hash = 'overview', query = 'still') {
+export async function visit(page: Page, hash = 'overview', query = 'still') {
   await page.goto('about:blank');
-  await page.goto(`${targets[target]}?${query}#/${hash}`);
+  await page.goto(`/index.html?${query}#/${hash}`);
   await page.evaluate(() => document.fonts.ready);
   await expect(page.locator('#view > *').first()).toBeAttached();
 }
@@ -44,20 +42,3 @@ export function errors(page: Page) {
   });
   return seen;
 }
-
-export const dom = (page: Page) =>
-  page.evaluate(() => {
-    const body = document.body.cloneNode(true) as HTMLElement;
-    body.querySelectorAll('script').forEach((script) => script.remove());
-    body.querySelector('#lpending-t')?.replaceChildren();
-    body.querySelectorAll('[data-drt]').forEach((digits) => digits.removeAttribute('data-drt'));
-    const root = document.documentElement;
-    return {
-      hash: location.hash,
-      root: `${root.className} ${JSON.stringify({ ...root.dataset })}`,
-      favicon: (document.getElementById('favicon') as HTMLLinkElement).href,
-      themeColor: document.querySelector<HTMLMetaElement>('#meta-tc')!.content,
-      focus: document.activeElement === document.body ? 'body' : document.activeElement?.outerHTML.slice(0, 120),
-      body: body.innerHTML,
-    };
-  });

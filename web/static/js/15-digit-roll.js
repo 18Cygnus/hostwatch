@@ -16,7 +16,7 @@ function rollDigits(el, nextText){
   if (!sameShape || busy || reduced() || ROOT.classList.contains('still') || !el.isConnected){ el.textContent = next; el.dataset.drt = ''; return; }
   el.dataset.drt = String(performance.now());
   const pNum = parseFloat(prev), nNum = parseFloat(next), up = isNaN(pNum) || isNaN(nNum) || nNum >= pNum;
-  el.innerHTML = [...q].map((c, i) => c === p[i] ? `<span class="dr-c"><i>${esc(c)}</i></span>` : `<span class="dr-c ${up ? 'o-up' : 'o-dn'}" data-o="${esc(p[i])}"><i class="${up ? 'dr-in-up' : 'dr-in-dn'}">${esc(c)}</i></span>`).join('');
+  setHTML(el, [...q].map((c, i) => c === p[i] ? html`<span class="dr-c"><i>${c}</i></span>` : html`<span class="dr-c ${up ? 'o-up' : 'o-dn'}" data-o="${p[i]}"><i class="${up ? 'dr-in-up' : 'dr-in-dn'}">${c}</i></span>`));
   setTimeout(() => { if (el.isConnected && el.dataset.drg === String(gen)){ el.textContent = next; el.dataset.drt = ''; } }, 200);
 }
 /* [data-live] targets of the current render, collected once: one querySelector per value was quadratic on ?data=many (A16). */
@@ -28,13 +28,14 @@ function liveEl(k){
   return el;
 }
 /* What decides the markup rather than a number in it: status, which metrics exist, check state. A change re-renders. */
-const dataSig = () => HOSTS.map(h => h.id + h.status + [h.cpu, h.mem, h.disk, h.load, h.net].map(v => v == null ? 0 : 1).join('')).join() + '|' + CHECKS.map(c => c.id + c.st + (c.ms == null) + !!c.paused).join();
+const hostSig = ({cpu, mem, disk, load, net, egress, peak, uptime, silentFor, lastReport, ...fixed}) => JSON.stringify([fixed, [cpu, mem, disk, load, net].map(fin), fixed.noData && [silentFor, lastReport]]);
+const dataSig = () => RECENT.join() + '|' + HOSTS.map(hostSig).join() + '|' + CHECKS.map(c => c.id + c.st + (c.ms == null) + !!c.paused).join();
 /* Ticks write only host rows near the screen (A16): a row scrolling into view is brought up to date as it arrives. At
    homelab scale that is every row; at 1,000 hosts it is ~40 text swaps per tick instead of ~3,700. */
 const livePut = (k, text, cls) => { const el = liveEl(k); if (!el) return; if (el.textContent !== text) el.textContent = text; if (cls != null && el.className !== cls) el.className = cls; };
 function paintHost(h){
-  if (!h || h.cpu == null) return;
-  if (liveEl('h-cpu-' + h.id)){ livePut('h-cpu-' + h.id, fPct(h.cpu), heatCls(h.cpu, 70, 85)); livePut('h-mem-' + h.id, fPct(h.mem), heatCls(h.mem, 75, 90)); livePut('h-load-' + h.id, fNum(h.load, 2), loadCls(h)); livePut('h-net-' + h.id, fMbps(h.net)); }
+  if (!h || h.noData) return;
+  if (liveEl('h-cpu-' + h.id)){ livePut('h-cpu-' + h.id, fPct(h.cpu), heatCls(h.cpu, 70, 85)); livePut('h-mem-' + h.id, fPct(h.mem), heatCls(h.mem, 75, 90)); livePut('h-disk-' + h.id, fPct(h.disk), heatCls(h.disk, 75, 85)); livePut('h-up-' + h.id, h.uptime); livePut('h-load-' + h.id, fNum(h.load, 2), loadCls(h)); livePut('h-net-' + h.id, fMbps(h.net)); }
   const el = liveEl('hl-' + h.id); if (!el) return;
   livePut('hl-' + h.id, fPct(h.cpu));
   const bar = el.nextElementSibling?.firstElementChild;
@@ -43,22 +44,7 @@ function paintHost(h){
 const onScreen = new Set();
 const rowIO = new IntersectionObserver(es => es.forEach(e => { const id = e.target.dataset.arg; if (e.isIntersecting){ onScreen.add(id); paintHost(byId(id)); } else onScreen.delete(id); }), {rootMargin: '300px 0px'});
 function watchRows(v){ rowIO.disconnect(); onScreen.clear(); v.querySelectorAll('tr.row, .hlist .host').forEach(r => rowIO.observe(r)); }
-function liveTick(){
-  if (!LIVE.on || LIVE.state !== 'live' || ROOT.classList.contains('still') || document.hidden) return;
-  // a random walk that only moves real numbers and never drags a value into the band it starts outside of
-  const walk = (v, d, lo, hi) => fin(v) ? Math.max(Math.min(lo, v), Math.min(Math.max(hi, v), v + d)) : v;
-  HOSTS.forEach(h => {
-    h.cpu = walk(h.cpu, Math.round((Math.random() - 0.48) * 4), 4, 97);
-    h.mem = walk(h.mem, Math.random() < 0.35 ? (Math.random() < 0.5 ? 1 : -1) : 0, 15, 96);
-    h.net = walk(h.net, Math.round((Math.random() - 0.5) * 8), 1, Infinity);
-    if (fin(h.peak) && h.net > h.peak) h.peak = h.net;   // today's peak can only rise
-    if (fin(h.load)) h.load = +walk(h.load, (Math.random() - 0.5) * 0.14, 0.08, Infinity).toFixed(2);
-  });
-  CHECKS.forEach(c => {
-    if (c.paused) return;
-    c.ms = walk(c.ms, Math.round((Math.random() - 0.5) * 10), 2, Infinity);
-    c.sg = walk(c.sg, Math.round((Math.random() - 0.5) * 10), 2, Infinity);
-  });
+function paintLive(){
   if (dataSig() !== renderedSig){ render(); return; }   // e.g. the open host went down: show the unreachable notice
   // In place, never a re-render (scroll, focus and hover stay). Only the KPI strips and the host cards roll (D-B);
   // table rows, the host list and response cells swap, in fixed-width boxes.
@@ -88,5 +74,4 @@ function liveTick(){
     if (st){ put('uc-med-' + d.id, fmtMs(st.med)); put('uc-p95-' + d.id, fmtMs(st.p95)); }
   }
 }
-setInterval(liveTick, 3500);
 

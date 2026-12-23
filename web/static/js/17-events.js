@@ -68,7 +68,7 @@ const ACT = {
   aquiet: () => {
     // No re-render: the button stays the same element, so its hover background never drops out. Only the lines that
     // quote quiet hours are rewritten in place; the switch and its word animate on their own (see .q-t).
-    AL.quiet = !AL.quiet; lsSet('hw-quiet', AL.quiet ? '1' : '0');
+    AL.quiet = !AL.quiet;
     const b = document.querySelector('.as-q');
     if (b){
       const still = lastInput === 'key' || reduced() || ROOT.classList.contains('still');
@@ -76,8 +76,8 @@ const ACT = {
       b.setAttribute('aria-pressed', String(AL.quiet)); b.title = AL.quiet ? 'Turn quiet hours off' : 'Turn quiet hours on'; syncQuietWidth();
       if (still){ void b.offsetWidth; b.classList.remove('instant'); }
     }
-    document.querySelectorAll('.agrp[data-u]').forEach(g => { g.querySelector('span').innerHTML = routeLine(g.dataset.u); });
-    const r = rById(AL.rule), dest = document.getElementById('adest'); if (r && dest) dest.innerHTML = destHTML(r);
+    document.querySelectorAll('.agrp[data-u]').forEach(g => { setHTML(g.querySelector('span'), routeLine(g.dataset.u)); });
+    const r = rById(AL.rule), dest = document.getElementById('adest'); if (r && dest) setHTML(dest, destHTML(r));
   },
   amenu: () => aMenu(!AL.menu),
   amute: k => {   // the menu closes: focus goes back to its button
@@ -122,10 +122,7 @@ const ACT = {
   },
   mincback: () => { mIncOpen = false; if (S.backTab){ S.tab = S.backTab; S.backTab = null; } go('#/incidents'); },   // back to the list you came from, not the tab the incident moved to (b6)
   mmore: () => openMobileSheet(),
-  livepause: () => { LIVE.dataAt = freshAt(); LIVE.on = !LIVE.on; lsSet('hw-live', LIVE.on ? '1' : '0'); syncStatusBar(); toast(!LIVE.on ? 'Live metric simulation paused' : LIVE.state === 'live' ? 'Live metric simulation resumed' : 'Live resumes when the connection is back'); },
-  cyclestate: () => { const i = (STATE_LIST.indexOf(LIVE.state) + 1) % STATE_LIST.length; setDataState(STATE_LIST[i]); },   // the status bar label and #dstate-say say it once; a toast made it twice (N10)
-  setstate: st => setDataState(st),
-  retryconn: () => setDataState('live'),   // the banner leaving is the feedback; #dstate-say tells screen readers
+  retryconn: () => reconnect(),
   cmdk: () => openCmdk(),
   addhost: () => openAddHost(),
   newcheck: hostId => openCheckModal(null, hostId || null),
