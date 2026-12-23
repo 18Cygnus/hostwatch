@@ -52,6 +52,7 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +.m-body{display:contents}
 +.m-note{font-size:12px;line-height:1.5;color:var(--muted)}
 +.m-tags{display:flex;flex-wrap:wrap;gap:6px 14px}
++.m-body .m-code{max-height:min(200px,30dvh);overflow:auto}
 +.m-err a{text-decoration:underline}
 +.ah-warn{display:flex;gap:8px}
 +.m-body .m-foot .ghost{white-space:nowrap;justify-content:center}

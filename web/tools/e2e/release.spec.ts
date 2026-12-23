@@ -226,6 +226,10 @@ test('FR_UI_01 U3_4 without the clipboard API the command is copied by selection
   await page.locator('#ah-copy').click();
   await expect(page.locator('#ah-copy')).toHaveText(/Copied|Press/);
   expect(await page.evaluate(() => getSelection()!.toString())).toBe(await page.locator('#ah-code').innerText());
+  await page.locator('#ah-seg [data-m=docker_compose]').click();
+  const bottom = (selector: string) => page.locator(selector).evaluate((e) => e.getBoundingClientRect().bottom);
+  await page.waitForTimeout(600);
+  expect((await bottom('#ah-done')) - (await bottom('#modal-scrim .modal'))).toBeLessThan(0);
 });
 
 test('FR_HOST_06 U3_9 pause, rename and delete show in a second tab', async ({ page, context }) => {

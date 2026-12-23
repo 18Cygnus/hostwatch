@@ -81,7 +81,7 @@ function openAddHost(){
       ${install.hub_url.startsWith('http://') ? html`<div class="m-warn ah-warn">${ICON.warn}<span>This hub uses plain HTTP. Anyone on the network path can replace the install script, which runs as root on your server.</span></div>` : ''}
       ${addressRisks(install.hub_url).loopback ? html`<div class="m-warn ah-warn">${ICON.warn}<span>${LOOPBACK_WARNING}</span></div>` : ''}
       <div class="m-sec"><label>Install method</label><div class="seg" id="ah-seg" role="group" aria-label="Install method">${Object.entries(INSTALL).map(([key, [name]]) => html`<button class="btn" data-m="${key}" aria-pressed="${mode === key}">${name}</button>`)}</div></div>
-      <div class="m-sec"><label>Command</label><pre class="m-code" id="ah-code">${install[mode]}</pre></div>
+      <div class="m-sec"><label>Command</label><pre class="m-code" id="ah-code" tabindex="0">${install[mode]}</pre></div>
       <p class="m-note" id="ah-help">${INSTALL[mode][1]}</p>
       <p class="m-note">This command holds a secret token and is shown only once. It works until <span class="mono">${hubClock(made.token.expires_at)}</span>, on more than one server. Closing this window does not cancel it.</p>
       <div id="ah-wait"><div role="status"></div><span class="mono" id="ah-elapsed" aria-hidden="true"></span></div>
