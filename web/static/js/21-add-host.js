@@ -79,7 +79,7 @@ function openAddHost(){
     const {install} = made, main = used => used === !!made.copied ? 'ghost primary btn' : 'ghost btn';
     ui.paint(html`
       ${install.hub_url.startsWith('http://') ? html`<div class="m-warn ah-warn">${ICON.warn}<span>This hub uses plain HTTP. Anyone on the network path can replace the install script, which runs as root on your server.</span></div>` : ''}
-      ${addressRisks(install.hub_url).loopback ? html`<div class="m-warn ah-warn">${ICON.warn}<span>${LOOPBACK_WARNING}</span></div>` : ''}
+      ${addressRisks(install.hub_url).loopback ? html`<div class="m-warn ah-warn">${ICON.warn}<span>${LOOPBACK_WARNING} The hub’s public URL is <code>${install.hub_url}</code>. To change it, see “A mistyped public URL” in docs/deploy/hub.md.</span></div>` : ''}
       <div class="m-sec"><label>Install method</label><div class="seg" id="ah-seg" role="group" aria-label="Install method">${Object.entries(INSTALL).map(([key, [name]]) => html`<button class="btn" data-m="${key}" aria-pressed="${mode === key}">${name}</button>`)}</div></div>
       <div class="m-sec"><label>Command</label><pre class="m-code" id="ah-code" tabindex="0">${install[mode]}</pre></div>
       <p class="m-note" id="ah-help">${INSTALL[mode][1]}</p>

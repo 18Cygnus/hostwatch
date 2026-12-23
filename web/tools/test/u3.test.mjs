@@ -494,6 +494,7 @@ test('FR_UI_05 L_4 a command with a loopback hub address says that other machine
     hub.publicUrl = url;
     await create(app);
     assert.equal(/Other machines cannot reach this address, it only works on the hub machine\./.test(modalText(app)), warns, url);
+    assert.equal(modalText(app).includes(`The hub’s public URL is ${url}. To change it, see “A mistyped public URL” in docs/deploy/hub.md.`), warns, url);
   }
 });
 
