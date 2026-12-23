@@ -114,7 +114,7 @@ if [ -n "$uninstall" ]; then
 	if [ -f "$UNIT" ] || id "$SERVICE" >/dev/null 2>&1; then installed=1; fi
 	[ ! -f "$UNIT" ] || systemctl disable --now "$SERVICE"
 	if [ -n "$installed" ]; then
-		if [ -f /etc/systemd/system/hostwatch.service ]; then
+		if [ -f /etc/systemd/system/hostwatch-hub.service ]; then
 			note "$BIN is kept because the hub on this machine uses it"
 		else
 			rm -f "$BIN"

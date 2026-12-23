@@ -707,13 +707,13 @@ func TestFR_AGENT_11_UninstallRemovesOnlyOurFiles(t *testing.T) {
 			}
 		}
 		b := newBox(t, shell, h).installed(h, "0.1.0")
-		write(t, b.path("units/hostwatch.service"), []byte("hub"), 0o644)
+		write(t, b.path("units/hostwatch-hub.service"), []byte("hub"), 0o644)
 		if err := os.Mkdir(b.path("units/hostwatch-agent.service.d"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		write(t, b.path("units/hostwatch-agent.service.d/admin.conf"), []byte("mine"), 0o644)
 		r := b.ok("--uninstall")
-		if !b.exists("bin/hw") || !b.exists("units/hostwatch.service") || !b.exists("units/hostwatch-agent.service.d/admin.conf") ||
+		if !b.exists("bin/hw") || !b.exists("units/hostwatch-hub.service") || !b.exists("units/hostwatch-agent.service.d/admin.conf") ||
 			!strings.Contains(r.stdout, "the hub on this machine uses it") {
 			t.Errorf("hub or admin files removed: %v %q", b.snapshot(), r.stdout)
 		}
