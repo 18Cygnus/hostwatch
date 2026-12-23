@@ -102,7 +102,7 @@ func TestFR_HUB_09_FontsAreThePinnedFiles(t *testing.T) {
 	}
 }
 
-var demoMarks = []string{"103.28.14.21", "tokokita.id/health'", "Caddy edge proxy", "Dimas P.", "hw_9f4a2c", "Jakarta · Biznet Gio"}
+var demoMarks = []string{"103.28.14.21", "tokokita.id/health'", "Caddy edge proxy", "Dimas P.", "Jakarta · Biznet Gio", "13 * 3600 + 55 * 60 + 2", "+1.2% a day", "Deploy v2.31.0", "hwe_DEMO"}
 
 func TestFR_UI_01_ReleaseBuildCarriesNoDemoData(t *testing.T) {
 	if devScripts != (embed.FS{}) {

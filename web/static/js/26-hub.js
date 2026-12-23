@@ -9,7 +9,20 @@ function showError(error, {button, inputs = {}} = {}){
   else if (!fields.length) error.code === 'origin_mismatch' ? toast(WRONG_ADDRESS, {duration: 30000}) : toast(error.message);
   if (button && error.retryAfter) holdControl(button, error.retryAfter, error.message);
 }
-let painted = '', paintedPhase = '';
+const HOST_METRICS = 'cpu_pct,mem_used_pct,disk_used_pct,net_rx_bps,net_tx_bps';
+function pageData(){
+  if (S.route !== 'overview') return null;
+  const id = S.host, range = S.range;
+  if (!id) return {key: 'overview', everyMs: 300000, stale: name => name === 'host.created', load: get => get('/metrics/sparklines?metric=cpu_pct&range=24h&points=40')};
+  return {key: `host/${id}/${range}`, keep: id, everyMs: range === '1h' ? 30000 : 60000,
+    stale: (name, body) => name === 'host.updated' && body.host_id === id && body.status !== STORE.state.hosts.get(id)?.status,
+    load: async get => {
+      const now = Date.now() + STORE.state.offset, today = new Date(now - wallTime(now, STORE.state.settings?.timezone ?? 'UTC') % DAY).toISOString();
+      const [series, events] = await Promise.all([get(`/hosts/${id}/series?metric=${HOST_METRICS}&range=${range}`), get(`/events?host_id=${id}&since=${today}&limit=50`)]);
+      return {series, events: events.items};
+    }};
+}
+let painted = '', paintedPhase = '', paintedScreen = null;
 function paintStore(){
   const s = STORE.state, zone = s.settings?.timezone ?? 'UTC', hubNow = () => Date.now() + s.offset;
   ZONE = zoneName(zone);
@@ -18,15 +31,20 @@ function paintStore(){
   CAN_WRITE = s.me?.permissions.can_write ?? false;
   HUB_VERSION = s.hub?.version ?? '';
   AL.quiet = !!s.settings?.quiet_enabled;
+  ONBOARDING = CAN_WRITE && !s.me?.user.onboarding_dismissed_at ? s.hub?.onboarding ?? null : null;
+  stepsSeen &&= !!s.me;
+  const openHost = currentOpenHost(), deleted = openHost && s.phase === 'ready' && !s.hosts.has(openHost) ? nameOf(openHost) : '';
   HOSTS.splice(0, HOSTS.length, ...[...s.hosts.values()].map(h => hostRow(h, {now: hubNow, zone})));
   RECENT.splice(0, RECENT.length, ...s.events.map(e => eventRow(e, zone)));
   Object.assign(TEAM, s.me ? teamOf(s.me.user) : {name: '', oncall: '', role: '', initials: ''});
   Object.assign(LIVE, {state: s.connection, attempt: STORE.stream.attempt, dataAt: s.freshAt && wallTime(s.freshAt + s.offset, zone), retryAt: STORE.stream.retryAt && appNow() + STORE.stream.retryAt - Date.now()});
-  const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role].join('|');
-  if (frame === painted){ syncStatusBar(); paintLive(); return; }
+  const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role, JSON.stringify(ONBOARDING)].join('|');
+  if (frame === painted && s.screen === paintedScreen && !deleted){ syncStatusBar(); paintLive(); return; }
   painted = frame;
-  s.phase === 'ready' && paintedPhase !== 'ready' ? route() : render();
+  if (deleted){ LAST.overview = '#/overview'; toast(`${deleted} was deleted`); }
+  deleted && S.route === 'overview' || s.phase === 'ready' && paintedPhase !== 'ready' ? route() : render();
   paintedPhase = s.phase;
+  paintedScreen = s.screen;
 }
 function createHub(){
   const request = window.fetch.bind(window);

@@ -28,7 +28,7 @@ function liveEl(k){
   return el;
 }
 /* What decides the markup rather than a number in it: status, which metrics exist, check state. A change re-renders. */
-const hostSig = ({cpu, mem, disk, load, net, egress, peak, uptime, silentFor, lastReport, ...fixed}) => JSON.stringify([fixed, [cpu, mem, disk, load, net].map(fin), fixed.noData && [silentFor, lastReport]]);
+const hostSig = ({cpu, mem, memUsed, disk, load, net, egress, peak, uptime, silentFor, lastReport, diskHint, netHint, ...fixed}) => JSON.stringify([fixed, [cpu, mem, disk, load, net].map(fin), fixed.noData && [silentFor, lastReport]]);
 const dataSig = () => RECENT.join() + '|' + HOSTS.map(hostSig).join() + '|' + CHECKS.map(c => c.id + c.st + (c.ms == null) + !!c.paused).join();
 /* Ticks write only host rows near the screen (A16): a row scrolling into view is brought up to date as it arrives. At
    homelab scale that is every row; at 1,000 hosts it is ~40 text swaps per tick instead of ~3,700. */
@@ -49,15 +49,22 @@ function paintLive(){
   // In place, never a re-render (scroll, focus and hover stay). Only the KPI strips and the host cards roll (D-B);
   // table rows, the host list and response cells swap, in fixed-width boxes.
   const roll = (k, v) => rollDigits(liveEl(k), v);
+  const rollRate = (k, mbps) => {
+    const [value, unit] = fin(mbps) ? rate(mbps) : ['—', ''];
+    roll(k, value);
+    const small = liveEl(k)?.nextElementSibling; if (small && small.textContent !== unit) small.textContent = unit;
+  };
   const put = livePut;
   if (S.route === 'overview' && !S.host){
     const {avg, egress} = fleetKpi(HOSTS.filter(inScope));
-    roll('ov-avg', avg ?? '—'); roll('ov-egress', egress ?? '—');
+    roll('ov-avg', avg ?? '—'); rollRate('ov-egress', egress);
     onScreen.forEach(id => paintHost(byId(id)));
   } else if (S.route === 'overview' && S.host){
     const h = byId(S.host);
     if (h && h.cpu != null){
-      roll('hd-cpu', fNum(h.cpu)); roll('hd-mem', fNum(h.mem)); roll('hd-load', fNum(h.load, 2)); roll('hd-net', fNum(h.net)); roll('hd-memgb', memGB(h)); roll('hd-peak', fNum(h.peak));
+      roll('hd-cpu', fNum(h.cpu)); roll('hd-mem', fNum(h.mem)); roll('hd-load', fNum(h.load, 2)); roll('hd-memgb', memGB(h)); roll('hd-disk', fNum(h.disk));
+      rollRate('hd-net', h.net);
+      put('hd-disk-hint', h.diskHint); put('hd-net-hint', h.netHint);
       [['hd-cpu', h.cpu >= 85], ['hd-mem', h.mem >= 90]].forEach(([k, w]) => { const c = liveEl(k)?.closest('.card'); c?.querySelectorAll('.val, .hint').forEach(e => e.classList.toggle('warn', w)); });
       liveEl('hd-cpu')?.closest('.detail')?.classList.toggle('cpu-hot', h.cpu >= 85);
     }

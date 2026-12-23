@@ -20,11 +20,69 @@ Every template that builds markup is tagged `html` (`js/api/html.js`), which esc
 
 ## The hub replaces the simulation (U2)
 
-- `js/api/` is new: `client.js` (requests, problem errors, CSRF, 401), `stream.js` (server-sent events over `fetch`, so keepalive comments and `Last-Event-ID` are the page's own), `store.js` (session, snapshot, events, the five states), `adapters.js` (API objects to what the render functions read). `js/26-hub.js` puts the store into the arrays the pages already render. IDs: FR-UI-03, FR-HUB-07.
+- `js/api/` is new: `client.js` (requests, problem errors, CSRF, 401), `stream.js` (server-sent events over `fetch`, so keepalive comments and `Last-Event-ID` are the page's own), `store.js` (session, snapshot, events, the five states, and the one function every screen uses for its own data: `show`), `adapters.js` (API objects to what the render functions read). `js/26-hub.js` puts the store into the arrays the pages already render. IDs: FR-UI-03, FR-HUB-07.
 - Demo data, the simulation, the state switcher, the pause button and `?state=`, `?data=`, `?hover=`, `?tune=` moved to `web/dev`, embedded only with `-tags dev`. `?data=hub` in a dev build reads the hub instead. IDs: FR-UI-01.
-- Outside a dev build, Incidents, Uptime, Alerts, Logs, host detail and Add host are hidden until their backends merge (`PENDING`).
+- Outside a dev build, Incidents, Uptime, Alerts, Logs and the backup step are hidden until their backends merge (`PENDING`).
 - A tab hidden for 60 seconds closes its stream, so tabs over plain HTTP do not use up the browser's six connections. Seen again, it opens the stream and reads everything (FR-UI-03, FR-HUB-07).
 - A viewer is not shown write controls (FR-UI-02). Quiet hours are no longer kept in `localStorage` (FR-UI-12).
+
+## Overview, host detail and Add host on real data (U3)
+
+Reasons, in the order of the hunks below: the sidebar theme button keeps its size next to a long user name; a waiting or paused host is not styled like a dead one; long host names, roles and group names are cut or wrapped instead of widening the page; the chart has a readout per bucket; the first steps card, the Add host and Edit host dialogs, and the Top processes placeholder are new; the Restart confirmation is gone with the button (the agent takes no commands); a phone no longer shows the arrow key and Esc hint in the top bar. IDs: FR-UI-01, FR-UI-05, FR-UI-13, FR-SETUP-06, FR-METRIC-06.
+
+```diff css/app.css
+-.theme-btn{margin-left:auto;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
++.theme-btn{flex:none;margin-left:auto;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
+```
+```diff css/app.css
++.nohb.quiet{background:var(--panel);box-shadow:inset 0 0 0 1px var(--line-2),0 0 0 4px var(--bg);color:var(--muted)}.nohb.quiet svg{color:var(--faint)}.nohb.quiet .sep{background:var(--line-2)}
++.downmsg.quiet{background:none}.offline.quiet{color:var(--muted)}
++.log .mu{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
++.tips{display:flex;height:140px;margin-top:-140px;position:relative}.tips i{flex:1}
++@media (hover:hover) and (pointer:fine){.tips i:hover{background:var(--hover)}}
++.p-soon{font-size:12.5px;padding:10px 0}
++.card .hint,.ev span{overflow-wrap:anywhere;min-width:0}
++@media (max-width:640px){.downmsg{padding:0 4px}.nohb{gap:6px;padding:0 8px}.m-body .m-foot{flex-wrap:wrap}.m-body .m-foot .ghost{padding:0 9px}.top-acts .live{display:none}}
++.steps{margin:0 28px 10px;flex:none}.steps .hc-head{margin-bottom:6px}
++.step-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
++.step-row>div{flex:1;min-width:0;display:grid;line-height:1.45}
++.step-row>.si{display:grid;place-items:center;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line-2)}.step-row>.si svg{width:9px;height:9px}
++.step-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
++.empty-page.short{height:auto}
++.m-body{display:contents}
++.m-note{font-size:12px;line-height:1.5;color:var(--muted)}
++.m-tags{display:flex;flex-wrap:wrap;gap:6px 14px}
++.m-body .m-code{max-height:min(200px,30dvh);overflow:auto}
++.m-err a{text-decoration:underline}
++.ah-warn{display:flex;gap:8px}
++.m-body .m-foot .ghost{white-space:nowrap;justify-content:center}
++#ah-wait{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.5}
++#ah-wait [role=status]{flex:1;min-width:0;display:grid;gap:8px;justify-items:start;overflow-wrap:anywhere}
++.ah-host{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
++.ah-causes{padding-left:18px;display:grid;gap:6px;font-size:12.5px;color:var(--body)}
++.ah-causes code,.ah-warn code{font-family:'JetBrains Mono',monospace;font-size:11.5px;overflow-wrap:anywhere}
+```
+```diff css/app.css
+-.host .name{font-weight:500;line-height:1.3;letter-spacing:-.01em}
++.host .name{font-weight:500;line-height:1.3;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+```
+```diff css/app.css
+-.sub span{position:relative;padding-left:17px;white-space:nowrap}
++.sub span{position:relative;padding-left:17px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+```
+```diff css/app.css
++.dhead h1 .nb{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+```
+```diff css/app.css
+-.confirm-wrap{position:relative;display:inline-flex}
+-.confirm-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:256px;padding:12px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);transform-origin:top right}
+-.confirm-pop p{font-size:12.5px;line-height:1.45;color:var(--body);margin-bottom:10px}
+-.confirm-pop .cp-b{display:flex;justify-content:flex-end;gap:6px}
+```
+```diff css/app.css
+-.msheet-g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
++.msheet-g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+```
 
 ## A message when the page cannot start
 

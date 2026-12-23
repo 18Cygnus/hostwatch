@@ -17,6 +17,7 @@ else if (!openErrorPage()) {
   seen();
   addEventListener('online', () => STORE.stream.wake());
   reconnect = () => STORE.retry();
+  pageShown = () => STORE.show(pageData());
   routable = () => STORE.state.phase === 'ready';
   STORE.load();
 }

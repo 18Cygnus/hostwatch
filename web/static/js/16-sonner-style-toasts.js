@@ -67,6 +67,7 @@ function toast(msg, {action, onAction, duration = 3600} = {}){
   toastCtl.add(c); c.arm();
 }
 
+let paneHost = null;
 /* A selector to focus after the next render, when the element that had focus was rebuilt by it (focus after Save, B22). */
 let pendingFocus = null;
 /* render() rebuilds #side, #top, #mnav and #view. Whatever had focus there gets it back on its new copy, found by a
@@ -85,7 +86,10 @@ function focusRestore(f){
   if (f.s != null && el.setSelectionRange) try { el.setSelectionRange(f.s, f.e, f.d); } catch (e) {}
 }
 function render(){
+  pageShown();
   const prevPills = snapPills(), prevFocus = focusSnap();
+  const panes = [...document.querySelectorAll(paneHost === S.host ? '#view :is(.hlist, .detail)' : '#view .hlist')].map(e => [e.classList[0], e.scrollTop]);
+  paneHost = S.host;
   renderSide(); renderTop(); renderMobileNav(); syncStatusBar(); syncBanner();
   const v = document.getElementById('view');
   const prevCharts = snapMorph(v);
@@ -102,14 +106,15 @@ function render(){
   /* Every page has a name: the tab title says where you are, and a page without a visible heading gets a hidden h1 so
      headings navigation has a top (c8). */
   const sec = {overview: 'Overview', incidents: 'Incidents', uptime: 'Uptime checks', logs: 'Logs', alerts: 'Alert rules', settings: 'Settings'}[S.route] || 'hostwatch';
-  const sub = S.route === 'overview' ? S.host : S.route === 'incidents' ? INC.find(i => i.id === S.inc && (mIncOpen || !isMobile()))?.title : S.route === 'uptime' ? cById(S.check)?.name : S.route === 'alerts' ? rById(AL.rule)?.name : '';
+  const sub = S.route === 'overview' ? (S.host && nameOf(S.host)) : S.route === 'incidents' ? INC.find(i => i.id === S.inc && (mIncOpen || !isMobile()))?.title : S.route === 'uptime' ? cById(S.check)?.name : S.route === 'alerts' ? rById(AL.rule)?.name : '';
   document.title = `${sub ? sub + ' · ' : ''}${sec} · hostwatch`;
+  if (!enterSplit) panes.forEach(([name, top]) => { const pane = v.querySelector('.' + name); if (pane) pane.scrollTop = top; });
   if (![...v.querySelectorAll('h1')].some(h => h.offsetParent)) addHTML(v, 'afterbegin', html`<h1 class="sr">${sec}</h1>`);
   liveEls = null; renderedSig = dataSig();
   if (LIVE.state !== 'loading' && S.route === 'logs'){ logsAfterRender(v); syncLiveWidth(); }
   if (LIVE.state !== 'loading' && S.route === 'alerts') syncQuietWidth();
   if (LIVE.state !== 'loading'){ playMorph(prevCharts, v); playEntrance(v); }
-  enterSplit = false; enterInc = false; enterUp = false; enterLogs = false; enterAl = false; iconSwap = false;
+  enterSplit &&= !!S.host && STORE?.state.screen?.data === undefined; enterInc = false; enterUp = false; enterLogs = false; enterAl = false; iconSwap = false;
   applySearch(); syncTune(); placePills(document.getElementById('top'), prevPills); placePills(v, prevPills);
   const cur = v.querySelector('.host[aria-current=true], .urow[aria-current=true], .arow[aria-current=true]'); cur?.scrollIntoView({block:'nearest'});
   if (pendingFocus){ const el = document.querySelector(pendingFocus); pendingFocus = null; if (el && document.activeElement === document.body) el.focus({preventScroll: true}); }
@@ -123,7 +128,7 @@ const ROVE = 'tr.row, .hlist .host, #lrows > .lrow';
 function syncRove(root = document){
   root.querySelectorAll('.grid tbody, .hlist, #lrows').forEach(list => {
     const items = [...list.querySelectorAll(ROVE)], vis = items.filter(x => !x.hidden);
-    const keep = vis.find(x => x.getAttribute('aria-current') === 'true') || vis.find(x => x.tabIndex === 0) || vis[0];
+    const keep = vis.find(x => x === document.activeElement) || vis.find(x => x.getAttribute('aria-current') === 'true') || vis.find(x => x.tabIndex === 0) || vis[0];
     items.forEach(x => { x.tabIndex = x === keep ? 0 : -1; });
   });
 }

@@ -31,10 +31,11 @@ test('FR_UI_01 U2_8 a release build shows the hub and hides what has no backend 
   assert.deepEqual(rows(app), ['web-1']);
   assert.match(app.view(), /web-1 is back/);
   assert.match(app.document.getElementById('side').textContent, /v1\.0\.0.*Ada Lovelace.*admin/s);
-  assert.doesNotMatch(app.document.body.textContent, /Incidents|Uptime checks|Alert rules|Logs|Add host|Data state|Pause live|State:/);
-  assert.equal(app.document.querySelector('[data-arg=incidents], [data-arg=uptime], [data-arg=alerts], [data-arg=logs], [data-act=addhost], [data-act=setstate], [data-act=cyclestate]'), null);
+  assert.doesNotMatch(app.document.body.textContent, /Incidents|Uptime checks|Alert rules|Logs|Data state|Pause live|State:|First steps/);
+  assert.equal(app.document.querySelector('[data-arg=incidents], [data-arg=uptime], [data-arg=alerts], [data-arg=logs], [data-act=setstate], [data-act=cyclestate]'), null);
   const commands = await palette(app);
-  assert.doesNotMatch(commands, /Add host|alert rule|uptime check|Quiet hours|Simulate|live metric|Logs|Incidents/i);
+  assert.doesNotMatch(commands, /alert rule|uptime check|Quiet hours|Simulate|live metric|Logs|Incidents/i);
+  assert.match(commands, /Add host.*web-1/s);
   assert.match(commands, /Switch to/);
   app.run('closeCmdk(); openMobileSheet()');
   assert.equal(app.document.querySelector('[data-ms-nav=logs], [data-ms-nav=alerts], #ms-st'), null);
@@ -54,7 +55,7 @@ test('FR_UI_01 U2_8 a release build shows the hub and hides what has no backend 
 
 test('FR_UI_01 O4 a release build with every page shown and nothing to show runs without a missing function', async (t) => {
   const app = await release(t, fakeHub({ hosts: [] }));
-  await until(() => app.view().includes('No hosts in'), 'the empty state');
+  await until(() => app.view().includes('No hosts yet'), 'the empty state');
   app.run('PENDING.clear(); render()');
   for (const [route, clicks] of [['incidents', []], ['uptime', []], ['logs', []], ['alerts', ['[data-act=atab][data-arg=maintenance]', '[data-act=atab][data-arg=channels]', '[data-act=atab][data-arg=rules]', '[data-act=apreset]', '[data-act=aurg]', '[data-act=atoggle]', '[data-act=amenu]', '[data-act=amute]']], ['overview', ['[data-act=addhost]']]]) {
     await app.go(`#/${route}`);
@@ -118,14 +119,14 @@ test('FR_UI_04 a failed load shows one message with the request id and recovers'
   hub.routes['GET /api/v1/hosts'] = () => problem(500, 'internal');
   const app = await release(t, hub);
   await until(() => app.view().includes('req_TEST'), 'the error line');
-  assert.doesNotMatch(app.view(), /undefined|\{|No hosts in/);
+  assert.doesNotMatch(app.view(), /undefined|\{|No hosts/);
   delete hub.routes['GET /api/v1/hosts'];
   await ready(app);
 });
 
 test('FR_UI_02 U2_7 a viewer of a release build sees no write control', async (t) => {
   const app = await release(t, fakeHub({ role: 'viewer', hosts: [] }));
-  await until(() => app.view().includes('No hosts in'), 'the empty state');
+  await until(() => app.view().includes('No hosts yet'), 'the empty state');
   assert.equal(app.document.querySelector(WRITES), null);
 });
 
@@ -279,7 +280,7 @@ test('FR_HUB_07 U2_4 events update the page; duplicates and late ones do nothing
   const hub = fakeHub();
   const app = await release(t, hub);
   await ready(app);
-  const cpu = () => app.document.querySelector('[data-live="h-cpu-web-1"]').textContent;
+  const cpu = () => app.document.querySelector('[data-live="h-cpu-hst_web-1"]').textContent;
   const row = app.document.querySelector('tr.row');
   const update = (cpu_pct) => ({ host_id: 'hst_web-1', status: 'ok', presence_state: 'online', latest: { ...hub.hosts[0].latest, sampled_at: at(cpu_pct * 1000), cpu_pct } });
   hub.push('host.updated', update(57), 500);
@@ -420,6 +421,8 @@ test('FR_UI_03 O3 FR_HUB_07 O6 a hidden tab lets its stream go and reads everyth
     hidden = to;
     app.document.dispatchEvent(new app.window.Event('visibilitychange'));
   };
+  const timeout = app.window.setTimeout.bind(app.window);
+  app.window.setTimeout = (run, ms) => timeout(run, ms === 60_000 ? 100 : ms);
   turn(true);
   t.mock.timers.setTime(Date.now() + 61_000);
   await until(() => hub.streams.every((s) => !s.open), 'every stream to close', 3000);
@@ -469,7 +472,7 @@ test('FR_UI_13 U2_9 thirty hosts updated over and over keep the same rows and no
   const count = () => app.document.getElementsByTagName('*').length;
   const round = async (r) => {
     for (const h of hosts) hub.push('host.updated', { host_id: h.id, status: 'ok', presence_state: 'online', latest: { ...h.latest, cpu_pct: 10 + (r % 3) } });
-    await until(() => app.document.querySelector('[data-live="h-cpu-node-29"]').textContent === `${10 + (r % 3)}%`, `round ${r}`);
+    await until(() => app.document.querySelector('[data-live="h-cpu-hst_node-29"]').textContent === `${10 + (r % 3)}%`, `round ${r}`);
   };
   await round(1);
   await new Promise((resolve) => setTimeout(resolve, 300));
@@ -489,7 +492,7 @@ test('FR_UI_13 every number in a host row and the KPIs follow the stream, and an
   hub.push('host.updated', { host_id: 'hst_web-1', status: 'ok', presence_state: 'online', latest });
   await until(() => row()[3] === '61%', 'the new values');
   assert.deepEqual(row().slice(3, 9), ['61%', '62%', '93%', '2.50', '40 Mb/s', '5d 18h']);
-  assert.ok(app.document.querySelector('[data-live="h-disk-web-1"]').classList.contains('h2'));
+  assert.ok(app.document.querySelector('[data-live="h-disk-hst_web-1"]').classList.contains('h2'));
   await until(() => app.document.querySelector('[data-live=ov-egress]').textContent === '16', 'what the host sends');
   hub.hosts = [host('web-1', { region: 'Singapore', latest })];
   hub.push('host.updated', { host_id: 'hst_web-1', status: 'ok', presence_state: 'online', latest, edited: true });
@@ -563,4 +566,21 @@ test('FR_HUB_07 a host that changes status brings its event line, and more than 
   hub.events = [{ id: 1, ts: at(), kind: 'host_offline', level: 'crit', host: { id: 'hst_web-1', name: 'web-1' }, text: 'web-1 stopped reporting' }];
   hub.push('host.updated', { host_id: 'hst_web-1', status: 'crit', status_reason: 'No heartbeat', presence_state: 'offline', latest: null });
   await until(() => app.view().includes('web-1 stopped reporting'), 'the event line');
+});
+
+test('FR_UI_01 Q_4 no page leaves PENDING while a hook of its buttons is still empty', async (t) => {
+  const app = await release(t, fakeHub());
+  const empty = () => app.run("PENDING.has('alerts') ? 0 : [saveAlerts, resetAlerts, aSavedHTML].filter((hook) => /=> ({}|'')$/.test(String(hook))).length");
+  assert.equal(empty(), 0);
+  app.run("PENDING.delete('alerts')");
+  assert.equal(empty(), 3);
+});
+
+test('FR_UI_03 Q_1 a reconnect under way is not announced as due in zero seconds', async (t) => {
+  const app = await release(t, fakeHub());
+  await ready(app);
+  app.run("Object.assign(LIVE, {state: 'stale', retryAt: 0, attempt: 0}); syncBanner()");
+  assert.match(app.document.getElementById('dstate').textContent, /Reconnecting… Read-only until then\./);
+  app.run('LIVE.retryAt = appNow() + 6000; LIVE.attempt = 2; syncBanner()');
+  assert.match(app.document.getElementById('dstate').textContent, /Reconnecting in 6s \(attempt 2\)… Read-only until then\./);
 });

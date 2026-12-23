@@ -155,7 +155,7 @@ function sse(t) {
   const fetch = async (url, init) => {
     let control;
     const body = new ReadableStream({ start: (c) => { control = c; } });
-    const connection = { headers: init.headers, send: (bytes) => control.enqueue(typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes), end: () => { live--; control.close(); } };
+    const connection = { headers: init.headers, cache: init.cache, send: (bytes) => control.enqueue(typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes), end: () => { live--; control.close(); } };
     init.signal.addEventListener('abort', () => { try { control.error(new Error('aborted')); live--; } catch {} });
     connections.push(connection);
     most = Math.max(most, ++live);
@@ -166,6 +166,13 @@ function sse(t) {
   const tick = async (ms) => { t.mock.timers.tick(ms); await settle(); };
   return { stream, connections, seen, tick, most: () => most };
 }
+
+test('FR_HUB_07 U3_9 the stream stays out of the HTTP cache, where Firefox holds a second tab for 20 s', async (t) => {
+  const { stream, connections, tick } = sse(t);
+  stream.open();
+  await tick(0);
+  assert.equal(connections[0].cache, 'no-store');
+});
 
 test('FR_HUB_07 U2_4 a split UTF-8 character survives and the reconnect sends Last-Event-ID', async (t) => {
   const { stream, connections, seen, tick, most } = sse(t);
@@ -280,7 +287,7 @@ test('FR_UI_03 U2_11 times and ages follow the hub clock and the hub zone', asyn
   const row = run('hostRow')(host('db', { status: 'crit', status_reason: 'No heartbeat since 18:53', presence: { state: 'offline', last_seen_at: '2026-03-01T11:53:00Z' } }), clock);
   assert.deepEqual(plain([row.silentFor, row.lastReport, row.cpu, row.alert]), ['7 min', '18:53:00', null, 'No heartbeat since 18:53']);
   assert.equal(run('zoneName')('Asia/Jakarta'), 'WIB');
-  assert.deepEqual(plain(run('eventRow')({ ts: '2026-03-01T23:30:00Z', level: 'crit', host: { name: 'db' }, text: 'down' }, 'Asia/Tokyo')), ['08:30:00', 'CRIT', 'db', 'down']);
+  assert.deepEqual(plain(run('eventRow')({ ts: '2026-03-01T23:30:00Z', level: 'crit', host: { name: 'db' }, text: 'down' }, 'Asia/Tokyo')), ['08:30:00', 'CRIT', '', 'down', 'db']);
 });
 
 test('FR_METRIC_07 a host row keeps unknown values unknown', async (t) => {
@@ -296,14 +303,19 @@ test('FR_METRIC_07 a host row keeps unknown values unknown', async (t) => {
 
 function store(t, hub = {}) {
   const run = load(t);
-  const seen = { reloads: 0, stream: null, opens: 0, wakes: 0, stops: 0, asked: 0 };
+  const seen = { reloads: 0, stream: null, opens: 0, wakes: 0, stops: 0, asked: 0, paths: [], signals: [] };
   const api = {
     me: async () => {
       seen.asked++;
       await hub.hang;
       return hub.me ?? { user: {}, permissions: { can_write: true } };
     },
-    get: async (path) => {
+    get: async (path, signal) => {
+      seen.paths.push(path);
+      if (path.startsWith('/screen')) {
+        seen.signals.push(signal);
+        return hub.screen(path);
+      }
       if (hub.fail) throw new (run('ApiError'))('internal', 'boom', { status: 500 });
       if (path.startsWith('/hub/status')) return { now: new Date().toISOString(), version: hub.version ?? '1' };
       return path.startsWith('/hub/settings') ? {} : { items: [] };
@@ -394,6 +406,101 @@ test('FR_UI_02 a new hello brings the current user and role', async (t) => {
   assert.equal(made.state.me.permissions.can_write, false);
 });
 
+const asked = (seen, path) => seen.paths.filter((p) => p === path).length;
+const screen = (key, more = {}) => ({ key, load: (get) => get(`/screen/${key}`), ...more });
+
+test('FR_UI_03 a screen gets its own data once, and it is dropped when the screen is left', async (t) => {
+  let release;
+  const hub = { screen: (path) => path === '/screen/a' ? new Promise((resolve) => { release = () => resolve('late'); }) : Promise.resolve('b') };
+  const { made, seen, tick } = store(t, hub);
+  await made.load();
+  made.show(screen('a'));
+  made.show(screen('a'));
+  await settle();
+  assert.equal(asked(seen, '/screen/a'), 1);
+  made.show(screen('b'));
+  assert.equal(seen.signals[0].aborted, true);
+  await tick(200);
+  release();
+  await settle();
+  assert.deepEqual(plain([made.state.screen.key, made.state.screen.data]), ['b', 'b']);
+  made.show(null);
+  assert.equal(made.state.screen, null);
+});
+
+test('FR_UI_03 screens passed in a hurry, such as a held arrow key, ask the hub only for the first and the last', async (t) => {
+  const { made, seen, tick } = store(t, { screen: () => Promise.resolve('x') });
+  await made.load();
+  for (let i = 0; i < 30; i++) {
+    made.show(screen(`h${i}`));
+    await tick(30);
+  }
+  await tick(200);
+  assert.deepEqual(seen.paths.filter((p) => p.startsWith('/screen/')), ['/screen/h0', '/screen/h29']);
+  assert.equal(made.state.screen.data, 'x');
+});
+
+test('FR_UI_03 a screen keeps the data of the same subject while the next view of it loads, not of another', async (t) => {
+  const hub = { screen: (path) => path === '/screen/h1-1h' ? Promise.resolve('hour') : new Promise(() => {}) };
+  const { made } = store(t, hub);
+  await made.load();
+  made.show(screen('h1-1h', { keep: 'h1' }));
+  await settle();
+  made.show(screen('h1-7d', { keep: 'h1' }));
+  assert.equal(made.state.screen.data, 'hour');
+  made.show(screen('h2-7d', { keep: 'h2' }));
+  assert.equal(made.state.screen.data, undefined);
+});
+
+test('FR_UI_04 a screen whose data fails says why and asks again', async (t) => {
+  const hub = { fail: false, screen: () => hub.down ? Promise.reject(new TypeError('boom')) : Promise.resolve('ok'), down: true };
+  const { made, seen, tick } = store(t, hub);
+  await made.load();
+  made.show(screen('a'));
+  await settle();
+  assert.equal(made.state.screen.error.message, 'The hub did not answer properly.');
+  hub.down = false;
+  await tick(1000);
+  assert.equal(asked(seen, '/screen/a'), 1);
+  await tick(5000);
+  assert.deepEqual(plain([made.state.screen.data, made.state.screen.error]), ['ok', null]);
+});
+
+test('FR_HUB_07 a screen asks again for an event that concerns it, on a new hello, and when its data is old', async (t) => {
+  const hub = { screen: () => Promise.resolve('x') };
+  const { made, seen, tick } = store(t, hub);
+  await made.load();
+  made.show(screen('a', { everyMs: 60_000, stale: (name, body) => name === 'host.updated' && body.host_id === 'mine' }));
+  await settle();
+  const count = () => asked(seen, '/screen/a');
+  const push = async (id, host) => {
+    seen.stream.onFrame({ event: 'host.updated', data: JSON.stringify({ host_id: host }), id: String(id) });
+    await tick(500);
+  };
+  await push(1, 'other');
+  assert.equal(count(), 1);
+  await push(2, 'mine');
+  assert.equal(count(), 2);
+  seen.stream.onFrame({ event: 'hello', data: '{}', id: '3' });
+  await settle();
+  assert.equal(count(), 3);
+  await tick(59_000);
+  assert.equal(count(), 3);
+  await tick(1000);
+  assert.equal(count(), 4);
+});
+
+test('FR_UI_02 signing out drops the data of the screen', async (t) => {
+  const hub = { screen: () => Promise.resolve('secret') };
+  const { made } = store(t, hub);
+  await made.load();
+  made.show(screen('a'));
+  await settle();
+  hub.fail = true;
+  await made.signedOut();
+  assert.equal(made.state.screen, null);
+});
+
 test('FR_UI_03 O3 a tab hidden for 60 s closes its stream and opens it again once seen', async (t) => {
   const { made, seen, tick } = store(t);
   await made.load();
@@ -441,4 +548,48 @@ test('FR_AUTH_02 O3 a tab put away for days still asks every half hour, so the s
   const before = seen.asked;
   for (let hour = 0; hour < 48; hour++) await tick(30 * 60_000);
   assert.equal(seen.asked - before, 48);
+});
+
+test('FR_UI_03 Q_1 a tab seen again is reconnecting until new data arrives, when the network says nothing', async (t) => {
+  const { made, seen, tick } = store(t);
+  await made.load();
+  made.visibility(true);
+  for (let i = 0; i < 120; i++) await tick(1000);
+  made.visibility(false);
+  assert.equal(made.state.connection, 'live');
+  await tick(1000);
+  assert.equal(made.state.connection, 'stale');
+  seen.stream.onFrame({ event: 'hello', data: '{}', id: '1' });
+  await settle();
+  assert.equal(made.state.connection, 'live');
+});
+
+test('FR_UI_03 Q_1 a tab seen again whose data arrives at once never says it is reconnecting', async (t) => {
+  const { made, seen, tick } = store(t);
+  await made.load();
+  made.visibility(true);
+  for (let i = 0; i < 120; i++) await tick(1000);
+  made.visibility(false);
+  await tick(200);
+  seen.stream.onBeat();
+  await tick(800);
+  assert.equal(made.state.connection, 'live');
+});
+
+test('FR_UI_03 Q_1 a laptop that wakes to a silent network says it is reconnecting', async (t) => {
+  const { made, tick } = store(t);
+  await made.load();
+  await tick(600_000);
+  await tick(1000);
+  assert.equal(made.state.connection, 'stale');
+});
+
+test('FR_UI_03 Q_2 the stream is let go after 60 s even if the hidden tab runs no interval', async (t) => {
+  const { made, seen } = store(t);
+  await made.load();
+  made.visibility(true);
+  t.mock.timers.tick(59_999);
+  assert.equal(seen.stops, 0);
+  t.mock.timers.tick(1);
+  assert.equal(seen.stops, 1);
 });

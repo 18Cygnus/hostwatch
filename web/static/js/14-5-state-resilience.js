@@ -32,7 +32,7 @@ function syncBanner(){
     const show = st === 'stale' || st === 'offline';
     if (!show && box.contains(document.activeElement)) document.getElementById('view').focus({preventScroll: true});   // its button leaves with it: focus goes to the page, not to body
     box.hidden = !show; box.className = 'state-bar ' + (show ? st : '');
-    setHTML(box, st === 'stale' ? html`${ICON.warn}<span class="sb-m"><b>Data last updated <span class="ds-ago"></span></b><span class="ds-sub"><i class="ds-dot"> · </i>Reconnecting in <span class="ds-in"></span>s (attempt <span class="ds-n"></span>)… Read-only until then.</span></span><button class="ghost btn" data-act="retryconn">Retry now</button>`
+    setHTML(box, st === 'stale' ? html`${ICON.warn}<span class="sb-m"><b>Data last updated <span class="ds-ago"></span></b><span class="ds-sub"><i class="ds-dot"> · </i><span class="ds-next"></span> Read-only until then.</span></span><button class="ghost btn" data-act="retryconn">Retry now</button>`
       : st === 'offline' ? html`${ICON.crit}<span class="sb-m"><b>Connection lost</b><span class="ds-sub"><i class="ds-dot"> · </i>${LIVE.dataAt ? html`Cached snapshot from <span class="mono">${hms(LIVE.dataAt)}</span>. Read-only until reconnected.` : 'Nothing has been loaded yet.'}</span></span><button class="ghost primary btn" data-act="retryconn">Reconnect</button>` : '');
     const say = document.getElementById('dstate-say');
     if (say) say.textContent = st === 'stale' ? `Data is stale. Last update ${hms(LIVE.dataAt)}. Reconnecting automatically. Read-only until then.` : st === 'offline' ? `Connection lost. Showing cached snapshot from ${hms(LIVE.dataAt)}. Read-only until reconnected.` : st === 'loading' ? 'Loading data.' : was === 'loading' ? 'Data loaded.' : 'Live data restored.';
@@ -41,7 +41,7 @@ function syncBanner(){
     const now = appNow();
     while (DEMO && LIVE.retryAt <= now){ LIVE.retryAt += 8000; LIVE.attempt++; }   // catches up after a hidden tab instead of counting visible ticks
     const put = (sel, v) => { const el = box.querySelector(sel); if (el && el.textContent !== String(v)) el.textContent = v; };
-    put('.ds-ago', fmtAgo(Math.floor((now - LIVE.dataAt) / 1000))); put('.ds-in', Math.max(0, Math.ceil((LIVE.retryAt - now) / 1000))); put('.ds-n', LIVE.attempt);
+    put('.ds-ago', fmtAgo(Math.floor((now - LIVE.dataAt) / 1000))); put('.ds-next', LIVE.retryAt ? `Reconnecting in ${Math.max(0, Math.ceil((LIVE.retryAt - now) / 1000))}s (attempt ${LIVE.attempt})…` : 'Reconnecting…');
   }
 }
 /* Read-only while the connection is down (stale = reconnecting, offline = lost). Anything that would change something
@@ -49,8 +49,8 @@ function syncBanner(){
    acknowledge replayed minutes later, after someone else already acted, would be worse than a clear "not now" (c1).
    One list, one attribute, one click gate; the banner says "read-only" so the reason is on screen, not only on hover. */
 const readOnly = () => LIVE.state === 'stale' || LIVE.state === 'offline';
-const RO_SEL = ['restartpop', 'restartgo', 'urun', 'upause', 'move', 'incmute', 'atoggle', 'amenu', 'amute', 'aunmute', 'aurg', 'aquiet', 'atest', 'apreset', 'addhost', 'newcheck', 'uedit', 'newrule', 'aedit', 'adup', 'chartalert', 'newwin', 'newchan', 'lsrc', 'lsrcall', 'areset', 'alogpick']
-  .map(a => `[data-act="${a}"]`).concat('#ah-sim', '#nc-save', '#re-save', '#mw-save', '#ch-save').join(',');
+const RO_SEL = ['hostpause', 'hostedit', 'dismisssteps', 'urun', 'upause', 'move', 'incmute', 'atoggle', 'amenu', 'amute', 'aunmute', 'aurg', 'aquiet', 'atest', 'apreset', 'addhost', 'newcheck', 'uedit', 'newrule', 'aedit', 'adup', 'chartalert', 'newwin', 'newchan', 'lsrc', 'lsrcall', 'areset', 'alogpick']
+  .map(a => `[data-act="${a}"]`).concat('#ah-create', '#ah-change', '#he-save', '#he-delete', '#he-delete-yes', '#nc-save', '#re-save', '#mw-save', '#ch-save').join(',');
 const RO_WHY = 'Needs a connection. Reconnect first.';
 const WRITE_SEL = RO_SEL + ',[data-act=check]';
 function syncReadOnly(root = document){

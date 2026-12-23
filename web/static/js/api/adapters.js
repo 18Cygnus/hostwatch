@@ -31,29 +31,45 @@ function durationText(ms) {
 const uptimeText = (seconds) => seconds == null ? '—' : `${Math.floor(seconds / 86400)}d ${Math.floor(seconds % 86400 / 3600)}h`;
 
 /** @param {number} bytes */
-const megabits = (bytes) => Math.round(bytes * 8 / 1e6);
+const megabits = (bytes) => bytes * 8 / 1e6;
+
+/** @param {number} mbps @returns {[number, string]} */
+const rate = (mbps) => mbps > 0 && mbps < 0.9995 ? [Math.round(mbps * 1000), 'kb/s'] : [Math.round(mbps), 'Mb/s'];
+
+/** @param {number} bytes */
+const gigabytes = (bytes) => +(bytes / 2 ** 30).toFixed(1);
 
 /** @param {Host} host @param {{now: () => number, zone: string}} clock */
 function hostRow(host, {now, zone}) {
   const {presence} = host;
-  const silent = host.paused ? 'Paused' : presence.state === 'never_seen' ? 'Waiting for first heartbeat' : '';
-  const latest = silent || presence.state === 'offline' ? null : host.latest;
+  const waiting = host.paused ? 'Paused' : presence.state === 'never_seen' ? 'Waiting for first heartbeat' : '';
+  const latest = waiting || presence.state === 'offline' ? null : host.latest;
+  const silent = waiting || (presence.state === 'online' && !latest ? 'No data' : '');
+  const mount = latest?.disk_worst_mount ?? 'Disk', used = latest?.disk_used_bytes, total = latest?.disk_total_bytes, rx = latest?.net_rx_bps, tx = latest?.net_tx_bps;
   const seen = presence.last_seen_at ? Date.parse(presence.last_seen_at) : null;
   return {
-    id: host.name,
+    id: host.id,
+    name: host.name,
+    interval: presence.reported_interval_seconds ?? null,
+    paused: host.paused,
+    createdAt: Date.parse(host.created_at),
     group: host.group.name,
     role: host.role ?? '',
     region: [host.region, host.provider].filter(Boolean).join(' · '),
+    city: host.region ?? '',
     ip: host.address ?? '',
     os: host.os ?? '',
     cores: host.cores ?? null,
-    ram: host.ram_total_bytes ? Math.round(host.ram_total_bytes / 2 ** 30) : null,
+    ram: host.ram_total_bytes ? gigabytes(host.ram_total_bytes) : null,
     cpu: latest?.cpu_pct ?? null,
     mem: latest?.mem_used_pct ?? null,
+    memUsed: latest?.mem_total_bytes != null && latest.mem_available_bytes != null ? (latest.mem_total_bytes - latest.mem_available_bytes) / 2 ** 30 : null,
     disk: latest?.disk_used_pct ?? null,
     load: latest?.load15 ?? null,
-    net: latest?.net_rx_bps == null && latest?.net_tx_bps == null ? null : megabits((latest.net_rx_bps ?? 0) + (latest.net_tx_bps ?? 0)),
-    egress: latest?.net_tx_bps == null ? null : megabits(latest.net_tx_bps),
+    net: rx == null && tx == null ? null : megabits((rx ?? 0) + (tx ?? 0)),
+    egress: tx == null ? null : megabits(tx),
+    netHint: rx == null && tx == null ? '' : `in ${rate(megabits(rx ?? 0)).join(' ')} · out ${rate(megabits(tx ?? 0)).join(' ')}`,
+    diskHint: used == null || !total ? '' : `${mount.length > 24 ? '…' + mount.slice(-23) : mount} · ${gigabytes(used)} of ${gigabytes(total)} GB`,
     uptime: uptimeText(latest?.uptime_seconds),
     status: host.status,
     alert: host.status_reason ?? undefined,
@@ -61,11 +77,12 @@ function hostRow(host, {now, zone}) {
     note: silent,
     get silentFor() { return seen == null ? '' : durationText(now() - seen); },
     lastReport: seen == null ? '' : clockText(seen, zone),
+    skew: presence.clock_skewed && presence.clock_skew_ms ? {ahead: presence.clock_skew_ms > 0, by: durationText(Math.abs(presence.clock_skew_ms)), refused: presence.clock_skew_ms > 600000} : null,
   };
 }
 
 /** @param {HubEvent} event @param {string} zone */
-const eventRow = (event, zone) => [clockText(Date.parse(event.ts), zone), event.level.toUpperCase(), event.host?.name ?? '', event.text];
+const eventRow = (event, zone) => [clockText(Date.parse(event.ts), zone), event.level.toUpperCase(), event.host?.id ?? '', event.text, event.host?.name ?? ''];
 
 /** @param {User} user */
 const teamOf = (user) => ({name: user.display_name, oncall: '', role: user.role, initials: user.display_name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase()});

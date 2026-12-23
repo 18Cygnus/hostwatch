@@ -37,4 +37,7 @@ const DEV_DS = ['worst', 'one', 'empty', 'many'].includes(DATASET) ? DATASET : n
   }
   HOSTS.forEach(h => { if (h.cpu == null) Object.assign(h, {noData: true, silentFor: '7 min', lastReport: '13:55:02'}); });
 })();
+if (DEMO) HOSTS.forEach(h => Object.assign(h, {name: h.id,
+  diskHint: h.disk >= 85 ? '+1.2% a day · full in ~7 days' : h.disk >= 70 ? 'Steady' : 'Plenty of room',
+  netHint: `peak ${fNum(h.peak ??= Math.round(h.net * 1.9))} Mb/s today`}));
 

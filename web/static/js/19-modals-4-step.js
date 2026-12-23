@@ -33,7 +33,7 @@ function closeModal({instant = false, focus = null} = {}){
   const done = () => { s.hidden = true; setHTML(s, ''); s.removeAttribute('data-leave'); placeToasts(); };
   if (instant || pillStill()) done();
   else { s.setAttribute('data-leave', ''); modalLeaveT = setTimeout(done, s.classList.contains('drawer-mode') ? 200 : 150); }
-  back?.focus?.({preventScroll: true});
+  (back && !back.isConnected ? document.querySelector(focusKey(back)) : back)?.focus?.({preventScroll: true});
   if (s.contains(document.activeElement)) document.activeElement.blur();   // nothing to go back to: don't leave focus in a closing modal
   pendingFocus = focus || focusKey(back);   // a render right after Save rebuilds the trigger; focus lands on its new copy
   placeToasts();
@@ -121,7 +121,7 @@ function slugId(name, taken, fallback){
 function openCheckModal(existing, preHost){
   const isEdit = !!existing;
   const f = existing ? {...existing} : {type:'HTTP', name:'', target:'', every:'60 s', retries:2, host: preHost || '', group: preHost ? (byId(preHost)?.group || 'Production') : 'External'};
-  const hostOpts = [{value: '', label: 'Standalone (External)'}, {group: 'Fleet hosts'}, ...HOSTS.map(h => ({value: h.id, label: h.id, sub: h.group}))];
+  const hostOpts = [{value: '', label: 'Standalone (External)'}, {group: 'Fleet hosts'}, ...HOSTS.map(h => ({value: h.id, label: h.name, sub: h.group}))];
   const everyOpts = ['30 s','60 s','5 min'].map(x => ({value: x, label: `Every ${x} · 2 retries`}));
   openModal(html`
     <div class="m-head"><div><h2>${isEdit ? 'Edit uptime check' : 'New uptime check'}</h2><p>Probed from Jakarta and Singapore. Standalone checks group under External.</p></div><button class="tw-x btn" id="m-x" aria-label="Close">${I.x}</button></div>

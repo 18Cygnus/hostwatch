@@ -1,6 +1,6 @@
 services:
   hostwatch-agent:
-    image: 'ghcr.io/<org>/hostwatch-agent:__HOSTWATCH_VERSION__'
+    image: 'ghcr.io/18cygnus/hostwatch-agent:__HOSTWATCH_VERSION__'
     network_mode: host
     restart: unless-stopped
     read_only: true

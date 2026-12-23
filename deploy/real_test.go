@@ -399,7 +399,7 @@ func TestAC_AGENT_30_OnARealMachine(t *testing.T) {
 func TestFR_AGENT_11_DockerImageAndCompose(t *testing.T) {
 	m := onARealMachine(t)
 	m.separateHome()
-	const image = "ghcr.io/example/hostwatch-agent:0.0.1"
+	const image = "ghcr.io/18cygnus/hostwatch-agent:0.0.1"
 	m.command("docker", "build", "-q", "-f", "docker/Dockerfile.agent", "--build-arg", "VERSION=0.0.1", "-t", image, "..")
 	if user := m.command("docker", "image", "inspect", "-f", "{{.Config.User}}", image); user != "65532:65532\n" {
 		t.Errorf("image user %q", user)
@@ -428,7 +428,7 @@ func TestFR_AGENT_11_DockerImageAndCompose(t *testing.T) {
 		t.Errorf("no CA bundle in the image: %v", err)
 	}
 
-	compose := strings.Replace(AgentCompose(m.hub.URL, "0.0.1", "hwe_TESTSECRET"), "<org>", "example", 1)
+	compose := AgentCompose(m.hub.URL, "0.0.1", "hwe_TESTSECRET")
 	write(t, dir+"/compose.yaml", []byte(compose), 0o600)
 	write(t, dir+"/test-ca.yaml", []byte("services:\n  hostwatch-agent:\n    volumes:\n      - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro\n"), 0o600)
 	up := []string{"compose", "-p", "hwtest", "-f", dir + "/compose.yaml", "-f", dir + "/test-ca.yaml"}
@@ -458,7 +458,7 @@ func TestFR_AGENT_11_DockerImageAndCompose(t *testing.T) {
 		t.Errorf("token in the logs: %s", logs)
 	}
 
-	hostile := strings.Replace(AgentCompose(m.hub.URL, "0.0.1\n    privileged: true", "x"), "<org>", "example", 1)
+	hostile := AgentCompose(m.hub.URL, "0.0.1\n    privileged: true", "x")
 	write(t, dir+"/hostile.yaml", []byte(hostile), 0o600)
 	if parsed := m.command("docker", "compose", "-f", dir+"/hostile.yaml", "config", "--format", "json"); strings.Contains(parsed, `"privileged": true`) {
 		t.Errorf("the version added a key: %s", parsed)
