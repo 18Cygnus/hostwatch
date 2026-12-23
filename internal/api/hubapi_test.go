@@ -604,3 +604,12 @@ func TestH5_08_UptimeIgnoresTheWallClock(t *testing.T) {
 		t.Fatal("uptime is the difference of two times, which keeps the monotonic reading: ", got.Uptime)
 	}
 }
+
+func TestFR_HUB_06_V3_ATooLargeBodyIsAnsweredAsTheContractSays(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	body := `{"on_call_label":"` + strings.Repeat("a", maxBody) + `"}`
+	if rec := w.call(t, settingsPath, request{method: "PATCH", as: admin, body: body}); rec.Code != 413 || code(rec) != "payload_too_large" {
+		t.Fatal(rec.Code, rec.Body)
+	}
+}

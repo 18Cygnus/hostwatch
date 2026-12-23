@@ -312,6 +312,9 @@ func TestFR_HUB_07_H5_05_HostEventsFollowCommittedStateAndCarryNoSecret(t *testi
 		latest["cpu_pct"] != 12.5 || latest["mem_used_pct"] != 75.0 || len(latest["disks"].([]any)) != 1 {
 		t.Fatal(updated)
 	}
+	if _, sent := latest["disks"].([]any)[0].(map[string]any)["free_bytes"]; sent {
+		t.Fatal("total minus used is not free space, some blocks are reserved: ", updated.data)
+	}
 	for _, secret := range []string{"secret", "hash", "token", fmt.Sprintf("%064x", []byte("edge-sg-02"))[:64]} {
 		if strings.Contains(created.data+updated.data, secret) {
 			t.Error("a secret is in an event: ", secret)
@@ -1159,4 +1162,26 @@ func TestFR_HUB_07_EditedMarksHostsWhoseDataChanged(t *testing.T) {
 	if _, got := w.updates(t, before); len(got) != 1 || got[a].Edited || got[a].Latest == nil {
 		t.Fatalf("a report is not an edit: %+v", got)
 	}
+}
+
+func TestFR_HUB_07_V3_StatusChangedAndByeAreInTheContract(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	w.start(t)
+	srv := w.listen(t)
+	r := subscribe(t, srv.Client(), srv.URL, admin, "")
+	r.opened(t)
+	want := func(event string) {
+		t.Helper()
+		got := r.next(t)
+		if got.event != event {
+			t.Fatal(got, ", want ", event)
+		}
+		matches(t, got.event, got.data)
+	}
+	w.exec(t, "UPDATE hub_settings SET public_url = 'http://hub.example.test', max_hosts = 0 + 1")
+	w.exec(t, "UPDATE backup_settings SET s3_needs_reentry = 1")
+	want("hub.status_changed")
+	w.exec(t, "UPDATE sessions SET revoked_at = 1")
+	want("bye")
 }
