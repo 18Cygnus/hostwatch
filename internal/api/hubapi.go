@@ -1,6 +1,8 @@
 package api
 
 import (
+	"cmp"
+	"context"
 	"encoding/base64"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -57,7 +59,9 @@ func (h hubAPI) status(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		out, err = readmodel.HubStatus(r.Context(), tx, readmodel.StatusInput{Now: h.clock.Now().Unix(), StartedAt: h.started.Unix(),
+		now := h.clock.Now()
+		out, err = readmodel.HubStatus(r.Context(), tx, readmodel.StatusInput{Now: now.Unix(), StartedAt: h.started.Unix(),
+			Uptime:  int64(now.Sub(h.started) / time.Second),
 			Version: version.Version, Insecure: InsecurePublicURL(publicURL), Admin: principalOf(r).User.Role == "admin"})
 		return err
 	})
@@ -109,7 +113,7 @@ func number(least, most int64) rule {
 }
 
 func keptDays(least int64) rule {
-	return integer(func(n int64) bool { return n == 0 || n >= least && n <= math.MaxInt32 }, fmt.Sprintf("Must be 0 or at least %d.", least))
+	return integer(func(n int64) bool { return n == 0 || n >= least && n <= math.MaxInt32 }, fmt.Sprintf("Must be 0, or %d to %d.", least, math.MaxInt32))
 }
 
 var (
@@ -132,7 +136,7 @@ var settingRules = map[string]rule{
 		return origin, nil
 	}),
 	"timezone": typed(`"`, func(v string) (any, *rejection) {
-		if _, err := time.LoadLocation(v); err != nil || v == "" || v == "Local" {
+		if !validTimezone(v) {
 			return nil, &rejection{"invalid_timezone", "invalid_format", "Must be an IANA time zone name."}
 		}
 		return v, nil
@@ -211,25 +215,35 @@ func (h hubAPI) updateSettings(w http.ResponseWriter, r *http.Request) error {
 		httpx.WriteProblem(w, r, httpx.Problem{Status: http.StatusUnprocessableEntity, Code: problem, Errors: bad})
 		return nil
 	}
-	heartbeat, sealing := columns["heartbeat_url"].(*string)
-	if sealing {
-		delete(columns, "heartbeat_url")
-		columns["heartbeat_url_enc"], columns["heartbeat_key_id"], columns["heartbeat_needs_reentry"] = nil, nil, false
-		if heartbeat != nil {
-			columns["heartbeat_url_enc"], columns["heartbeat_key_id"] = h.key.Seal(secrets.HeartbeatURL(), []byte(*heartbeat)), h.key.ID()
-		}
-	}
-
 	var (
-		settings                             jsontext.Value
-		signedOut                            bool
-		oldURL, oldZone, publicURL, timezone string
-		now                                  = h.clock.Now()
-		p                                    = principalOf(r)
+		settings      jsontext.Value
+		before, after map[string]any
+		changed       []string
+		now           = h.clock.Now()
+		p             = principalOf(r)
 	)
 	err := h.db.Hostwatch.Writer.Do(r.Context(), func(tx *sqlitex.Tx) (err error) {
-		if oldURL, oldZone, err = storeconfig.Addressing(r.Context(), tx); err != nil {
+		if settings, before, err = readSettings(r.Context(), tx); err != nil {
 			return err
+		}
+		for _, field := range fields {
+			if field == "heartbeat_url" || !unchanged(columns[field], before[field]) {
+				changed = append(changed, field)
+			} else {
+				delete(columns, field)
+			}
+		}
+		after = before
+		if len(changed) == 0 {
+			return nil
+		}
+		heartbeat, sealing := columns["heartbeat_url"].(*string)
+		if sealing {
+			delete(columns, "heartbeat_url")
+			columns["heartbeat_url_enc"], columns["heartbeat_key_id"] = nil, nil
+			if heartbeat != nil {
+				columns["heartbeat_url_enc"], columns["heartbeat_key_id"] = h.key.Seal(secrets.HeartbeatURL(), []byte(*heartbeat)), h.key.ID()
+			}
 		}
 		if err := storeconfig.UpdateHubSettings(r.Context(), tx, columns, now); err != nil {
 			return err
@@ -239,14 +253,11 @@ func (h hubAPI) updateSettings(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
-		if publicURL, timezone, err = storeconfig.Addressing(r.Context(), tx); err != nil {
+		if settings, after, err = readSettings(r.Context(), tx); err != nil {
 			return err
 		}
-		if settings, err = storeconfig.HubSettings(r.Context(), tx, true); err != nil {
-			return err
-		}
-		meta := map[string]any{"fields": fields}
-		if signedOut = cookieName(oldURL) != cookieName(publicURL); signedOut {
+		meta := map[string]any{"fields": changed}
+		if cookieName(address(before)) != cookieName(address(after)) {
 			if meta["sessions_revoked"], err = storeconfig.RevokeAllSessions(r.Context(), tx, "admin", now); err != nil {
 				return err
 			}
@@ -257,23 +268,53 @@ func (h hubAPI) updateSettings(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	oldURL, publicURL := address(before), address(after)
+	signedOut := cookieName(oldURL) != cookieName(publicURL)
+	if signedOut && !strings.HasPrefix(publicURL, "https://") {
+		w.Header().Set("Strict-Transport-Security", "max-age=0")
+	}
+	page, known := originOf(cmp.Or(r.Header.Get("Origin"), r.Referer()))
+	target, _ := originOf(publicURL)
 	warnings := []string{}
-	if _, set := body["public_url"]; set && !strings.HasPrefix(publicURL, "https://") {
-		warnings = append(warnings, "public_url_not_https")
-	}
-	if oldURL != "" && publicURL != oldURL {
-		warnings = append(warnings, "public_url_changed_agents_keep_old_url")
-	}
-	if timezone != oldZone {
-		warnings = append(warnings, "timezone_changed_schedules_shift")
-	}
-	if signedOut {
-		warnings = append(warnings, "sessions_revoked_log_in_again")
+	_, sent := body["public_url"]
+	for _, warning := range []struct {
+		name  string
+		given bool
+	}{
+		{"public_url_not_https", sent && !strings.HasPrefix(publicURL, "https://")},
+		{"public_url_changed_agents_keep_old_url", publicURL != oldURL},
+		{"timezone_changed_schedules_shift", after["timezone"] != before["timezone"]},
+		{"sessions_revoked_log_in_again", signedOut},
+		{"public_url_differs_from_this_page", publicURL != oldURL && known && page != target},
+	} {
+		if warning.given {
+			warnings = append(warnings, warning.name)
+		}
 	}
 	return respond(w, http.StatusOK, struct {
 		Settings jsontext.Value `json:"settings"`
 		Warnings []string       `json:"warnings"`
 	}{settings, warnings})
+}
+
+func readSettings(ctx context.Context, tx *sqlitex.Tx) (jsontext.Value, map[string]any, error) {
+	raw, err := storeconfig.HubSettings(ctx, tx, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	var fields map[string]any
+	return raw, fields, json.Unmarshal(raw, &fields)
+}
+
+func address(settings map[string]any) string {
+	publicURL, _ := settings["public_url"].(string)
+	return publicURL
+}
+
+func unchanged(value, old any) bool {
+	data, err := json.Marshal(value)
+	var decoded any
+	return err == nil && json.Unmarshal(data, &decoded) == nil && decoded == old
 }
 
 type query struct {
@@ -314,13 +355,23 @@ func (q *query) page() readmodel.Page {
 	return p
 }
 
-func anyText(string) bool { return true }
-
 func prefixed(p ids.Prefix) func(string) bool {
 	return func(id string) bool { return ids.Valid(p, id) }
 }
 
-func respondPage(w http.ResponseWriter, items []jsontext.Value, next *readmodel.Position) error {
+func (h hubAPI) list(w http.ResponseWriter, r *http.Request, bad bool, read func(*sqlitex.Tx) ([]jsontext.Value, *readmodel.Position, error)) error {
+	if bad {
+		return errBody
+	}
+	var items []jsontext.Value
+	var next *readmodel.Position
+	err := h.db.Hostwatch.Reader.Do(r.Context(), func(tx *sqlitex.Tx) (err error) {
+		items, next, err = read(tx)
+		return err
+	})
+	if err != nil {
+		return err
+	}
 	var cursor *string
 	if next != nil {
 		text := base64.RawURLEncoding.EncodeToString([]byte(strconv.FormatInt(next.TS, 10) + "." + next.ID))
@@ -337,25 +388,15 @@ func (h hubAPI) auditEvents(w http.ResponseWriter, r *http.Request) error {
 	filter := readmodel.AuditFilter{
 		Page:        q.page(),
 		ActorUserID: q.oneOf("actor_user_id", prefixed(ids.User)),
-		Action:      q.oneOf("action", anyText),
-		TargetType:  q.oneOf("target_type", anyText),
-		TargetID:    q.oneOf("target_id", anyText),
+		Action:      q.values.Get("action"),
+		TargetType:  q.values.Get("target_type"),
+		TargetID:    q.values.Get("target_id"),
 		Outcome:     q.oneOf("outcome", func(v string) bool { return v == "ok" || v == "denied" || v == "error" }),
 	}
 	filter.From, filter.To = q.instant("from"), q.instant("to")
-	if q.bad {
-		return errBody
-	}
-	var items []jsontext.Value
-	var next *readmodel.Position
-	err := h.db.Hostwatch.Reader.Do(r.Context(), func(tx *sqlitex.Tx) (err error) {
-		items, next, err = readmodel.AuditEvents(r.Context(), tx, filter)
-		return err
+	return h.list(w, r, q.bad, func(tx *sqlitex.Tx) ([]jsontext.Value, *readmodel.Position, error) {
+		return readmodel.AuditEvents(r.Context(), tx, filter)
 	})
-	if err != nil {
-		return err
-	}
-	return respondPage(w, items, next)
 }
 
 func (h hubAPI) events(w http.ResponseWriter, r *http.Request) error {
@@ -366,17 +407,7 @@ func (h hubAPI) events(w http.ResponseWriter, r *http.Request) error {
 		GroupID: q.oneOf("group_id", prefixed(ids.Group)),
 	}
 	filter.From = q.instant("since")
-	if q.bad {
-		return errBody
-	}
-	var items []jsontext.Value
-	var next *readmodel.Position
-	err := h.db.Hostwatch.Reader.Do(r.Context(), func(tx *sqlitex.Tx) (err error) {
-		items, next, err = readmodel.Events(r.Context(), tx, filter)
-		return err
+	return h.list(w, r, q.bad, func(tx *sqlitex.Tx) ([]jsontext.Value, *readmodel.Position, error) {
+		return readmodel.Events(r.Context(), tx, filter)
 	})
-	if err != nil {
-		return err
-	}
-	return respondPage(w, items, next)
 }

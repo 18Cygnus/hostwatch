@@ -44,33 +44,45 @@ func (w *where) equal(column, value string) {
 	}
 }
 
+func (w *where) likely(column, value string) {
+	if value != "" {
+		w.add("likely("+column+" = ?)", value)
+	}
+}
+
 func Events(ctx context.Context, tx *sqlitex.Tx, f EventFilter) ([]jsontext.Value, *Position, error) {
 	var w where
 	w.equal("e.host_id", f.HostID)
 	w.equal("h.group_id", f.GroupID)
-	return newestFirst(ctx, tx, f.Page, w, "e.ts", "e.id", `json_object('id', e.id, 'ts', strftime(`+rfc3339+`, e.ts, 'unixepoch'),
+	query, args := statement(f.Page, w, "e.ts", "e.id", `json_object('id', e.id, 'ts', strftime(`+rfc3339+`, e.ts, 'unixepoch'),
 		'kind', e.kind, 'level', e.level, 'host', json(iif(h.id IS NULL, 'null', json_object('id', h.id, 'name', h.name))),
 		'check_id', e.check_id, 'incident_id', e.incident_id, 'text', e.text)`,
 		"metrics.hub_events e LEFT JOIN hosts h ON h.id = e.host_id")
+	return newestFirst(ctx, tx, f.Limit, query, args)
 }
 
 func AuditEvents(ctx context.Context, tx *sqlitex.Tx, f AuditFilter) ([]jsontext.Value, *Position, error) {
+	query, args := auditStatement(f)
+	return newestFirst(ctx, tx, f.Limit, query, args)
+}
+
+func auditStatement(f AuditFilter) (string, []any) {
 	var w where
 	w.equal("actor_user_id", f.ActorUserID)
-	w.equal("target_type", f.TargetType)
-	w.equal("target_id", f.TargetID)
-	w.equal("outcome", f.Outcome)
+	w.likely("target_type", f.TargetType)
+	w.likely("target_id", f.TargetID)
+	w.likely("outcome", f.Outcome)
 	if prefix, ok := strings.CutSuffix(f.Action, ".*"); ok {
-		w.add("instr(action, ?) = 1", prefix+".")
+		w.add("likely(instr(action, ?) = 1)", prefix+".")
 	} else {
-		w.equal("action", f.Action)
+		w.likely("action", f.Action)
 	}
-	return newestFirst(ctx, tx, f.Page, w, "ts", "id", `json_object('id', id, 'ts', strftime(`+rfc3339+`, ts, 'unixepoch'),
+	return statement(f.Page, w, "ts", "id", `json_object('id', id, 'ts', strftime(`+rfc3339+`, ts, 'unixepoch'),
 		'actor_user_id', actor_user_id, 'actor_label', actor_label, 'action', action, 'target_type', target_type,
 		'target_id', target_id, 'outcome', outcome, 'ip', ip, 'meta', json(meta_json))`, "audit_events")
 }
 
-func newestFirst(ctx context.Context, tx *sqlitex.Tx, p Page, w where, ts, id, object, from string) (out []jsontext.Value, next *Position, err error) {
+func statement(p Page, w where, ts, id, object, from string) (string, []any) {
 	if p.From != 0 {
 		w.add(ts+" >= ?", p.From)
 	}
@@ -84,14 +96,18 @@ func newestFirst(ctx context.Context, tx *sqlitex.Tx, p Page, w where, ts, id, o
 	if len(w.clauses) > 0 {
 		query += " WHERE " + strings.Join(w.clauses, " AND ")
 	}
-	rows, err := tx.QueryContext(ctx, query+" ORDER BY "+ts+" DESC, "+id+" DESC LIMIT ?", append(w.args, p.Limit+1)...)
+	return query + " ORDER BY " + ts + " DESC, " + id + " DESC LIMIT ?", append(w.args, p.Limit+1)
+}
+
+func newestFirst(ctx context.Context, tx *sqlitex.Tx, limit int, query string, args []any) (out []jsontext.Value, next *Position, err error) {
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer rows.Close()
 	var last Position
 	for rows.Next() {
-		if len(out) == p.Limit {
+		if len(out) == limit {
 			return out, &last, nil
 		}
 		var item jsontext.Value

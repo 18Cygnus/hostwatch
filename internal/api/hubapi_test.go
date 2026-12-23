@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -75,12 +77,12 @@ func TestFR_HUB_06_1_H5_07_EveryFieldIsCheckedAtItsBounds(t *testing.T) {
 		"retention_samples_hours": {`6`, `336`}, "retention_disk_points_hours": {`6`, `336`},
 		"retention_rollup_1m_days": {`1`, `90`}, "retention_rollup_1h_days": {`7`, `730`},
 		"retention_check_results_days": {`1`, `30`}, "retention_check_rollups_days": {`30`, `730`},
-		"retention_events_days": {`1`, `90`}, "retention_audit_days": {`0`, `90`}, "retention_incident_days": {`0`, `30`},
+		"retention_events_days": {`1`, `90`}, "retention_audit_days": {`0`, `90`, `2147483647`}, "retention_incident_days": {`0`, `30`, `2147483647`},
 		"heartbeat_url": {`"https://hc.example.test/TESTTEST"`, `null`},
 	}
 	bad := map[string][]string{
 		"public_url":             {`"ftp://x"`, `"https://x/path"`, `"https://u:p@x"`, `""`},
-		"timezone":               {`"Mars/Base"`, `"Local"`, `""`},
+		"timezone":               {`"Mars/Base"`, `"Local"`, `""`, `"localtime"`, `"posixrules"`, `"Factory"`, `"right/UTC"`, `"posix/Asia/Jakarta"`},
 		"on_call_label":          {`"` + strings.Repeat("é", 101) + `"`},
 		"heartbeat_url":          {`"ftp://x"`, `"hc.example.test"`, `"https://user:pw@x"`},
 		"agent_interval_seconds": {`9`, `61`}, "enrollment_token_ttl_seconds": {`899`, `7200`},
@@ -91,7 +93,7 @@ func TestFR_HUB_06_1_H5_07_EveryFieldIsCheckedAtItsBounds(t *testing.T) {
 		"retention_samples_hours": {`5`, `337`}, "retention_disk_points_hours": {`5`, `337`},
 		"retention_rollup_1m_days": {`0`, `91`}, "retention_rollup_1h_days": {`6`, `731`},
 		"retention_check_results_days": {`0`, `31`}, "retention_check_rollups_days": {`29`, `731`},
-		"retention_events_days": {`0`, `91`}, "retention_audit_days": {`-1`, `1`, `89`}, "retention_incident_days": {`-1`, `29`},
+		"retention_events_days": {`0`, `91`}, "retention_audit_days": {`-1`, `1`, `89`, `2147483648`}, "retention_incident_days": {`-1`, `29`, `2147483648`},
 	}
 	for name := range contract.Components.Schemas["HubSettingsPatch"].Value.Properties {
 		if len(good[name]) == 0 {
@@ -141,12 +143,12 @@ func TestFR_HUB_06_3_FR_AUTH_09_H5_07_EveryChangeIsAuditedWithoutItsSecret(t *te
 	w := newHubWorld(t)
 	admin, viewer := w.people(t)
 	got := w.patch(t, admin, `{"public_url":"http://Hub.Example.net/","timezone":"Asia/Jakarta","max_hosts":7,"quiet_enabled":true,"on_call_label":"Dimas P."}`)
-	want := []string{"public_url_not_https", "public_url_changed_agents_keep_old_url", "timezone_changed_schedules_shift"}
+	want := []string{"public_url_not_https", "public_url_changed_agents_keep_old_url", "timezone_changed_schedules_shift", "public_url_differs_from_this_page"}
 	if !slices.Equal(got.Warnings, want) || got.Settings["public_url"] != "http://hub.example.net" || got.Settings["max_hosts"] != 7.0 {
 		t.Fatal(got)
 	}
-	audit := w.strings(t, `SELECT actor_label || ' ' || action || ' ' || outcome || ' ' || target_type || ' ' || meta_json FROM audit_events WHERE action = 'hub.settings_update'`)
-	wantAudit := `ada@example.test hub.settings_update ok hub_settings {"fields":["max_hosts","on_call_label","public_url","quiet_enabled","timezone"]}`
+	audit := w.strings(t, `SELECT actor_label || ' ' || ip || ' ' || action || ' ' || outcome || ' ' || target_type || ' ' || meta_json FROM audit_events WHERE action = 'hub.settings_update'`)
+	wantAudit := `ada@example.test 203.0.113.9 hub.settings_update ok hub_settings {"fields":["max_hosts","on_call_label","public_url","quiet_enabled","timezone"]}`
 	if !slices.Equal(audit, []string{wantAudit}) {
 		t.Fatal(audit)
 	}
@@ -155,7 +157,7 @@ func TestFR_HUB_06_3_FR_AUTH_09_H5_07_EveryChangeIsAuditedWithoutItsSecret(t *te
 		t.Fatal(got.Warnings)
 	}
 	if got := w.patch(t, admin, `{"public_url":"http://other.example.test","timezone":"Asia/Jakarta"}`); !slices.Equal(got.Warnings,
-		[]string{"public_url_not_https", "public_url_changed_agents_keep_old_url"}) {
+		[]string{"public_url_not_https", "public_url_changed_agents_keep_old_url", "public_url_differs_from_this_page"}) {
 		t.Fatal(got.Warnings)
 	}
 	w.setPublicURL(t, hubURL)
@@ -245,6 +247,9 @@ func TestFR_HUB_03_1_FR_HUB_04_H5_08_StatusBannersAreForAdmins(t *testing.T) {
 	admin, _ := w.people(t)
 	w.exec(t, "UPDATE hub_settings SET created_at = ?, public_url = 'http://localhost'", w.clock.Now().Unix())
 	got := w.status(t, admin)
+	if got.Storage["metrics_db_bytes"] != w.size(t, w.db.Metrics) || got.Storage["config_db_bytes"] != w.size(t, w.db.Hostwatch) {
+		t.Fatal(got.Storage)
+	}
 	if len(got.Warnings) != 0 || got.Secrets.State != "ok" || got.HTTPS || got.Backup["stale"] != false || got.Backup["last_status"] != nil ||
 		got.Storage["config_db_bytes"] <= 0 || got.Storage["metrics_db_bytes"] <= 0 || got.Restored != nil || got.Restore != nil || got.Startup != nil {
 		t.Fatalf("%+v", got)
@@ -316,6 +321,23 @@ func TestH5_08_GracePeriodsBackupAndARuleWithAWorkingChannel(t *testing.T) {
 	got := w.status(t, admin)
 	if len(got.Warnings) != 0 || got.Restored == nil || got.Restore == nil || got.Startup == nil || got.Backup["last_status"] != "ok" || got.Backup["stale"] != false {
 		t.Fatalf("%+v", got)
+	}
+	failing := func(want bool, state string, args ...any) {
+		t.Helper()
+		w.exec(t, "UPDATE notification_channels SET enabled = 1, last_error = iif(id = ?, 'timeout', NULL)", broken)
+		w.exec(t, state, args...)
+		if got := w.status(t, admin); slices.Contains(got.Warnings, "wake_channels_failing") != want {
+			t.Error(state, got.Warnings)
+		}
+	}
+	failing(false, "SELECT 1")
+	failing(true, "UPDATE notification_channels SET enabled = 0 WHERE id = ?", working)
+	failing(true, "UPDATE notification_channels SET enabled = 0")
+	failing(false, "UPDATE notification_channels SET enabled = 0 WHERE id = ?", broken)
+	w.exec(t, "UPDATE notification_channels SET enabled = 0")
+	w.exec(t, "UPDATE alert_rules SET enabled = 0 WHERE urgency = 'wake'")
+	if got := w.status(t, admin); slices.Contains(got.Warnings, "wake_channels_failing") {
+		t.Error("a disabled rule raises the banner")
 	}
 	w.exec(t, "UPDATE backup_settings SET enabled = 0, last_success_at = 0")
 	if got := w.status(t, admin); got.Backup["stale"] != false {
@@ -498,5 +520,87 @@ func TestFR_SETUP_06_3_DismissalIsKeptPerUserOnTheServer(t *testing.T) {
 	}
 	if dismissed(w.sessionFor(t, "ada@example.test", "admin")) == nil || dismissed(viewer) != nil {
 		t.Fatal(dismissed(admin), dismissed(viewer))
+	}
+}
+
+func (w *hubWorld) size(t *testing.T, db sqlitex.File) (bytes float64) {
+	t.Helper()
+	if err := db.Reader.Do(context.Background(), func(tx *sqlitex.Tx) error {
+		return tx.QueryRow("SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()").Scan(&bytes)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return bytes
+}
+
+func TestFR_HUB_06_3_H5_07_OnlyWhatChangedIsWrittenAndAudited(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	w.exec(t, "UPDATE hub_settings SET updated_at = 1")
+	state := func() (string, []string) {
+		return w.strings(t, "SELECT updated_at || '' FROM hub_settings")[0],
+			w.strings(t, "SELECT meta_json FROM audit_events WHERE action = 'hub.settings_update' ORDER BY rowid")
+	}
+	for body, warnings := range map[string][]string{
+		`{}`: {},
+		`{"quiet_enabled":false,"max_hosts":200,"timezone":"UTC","on_call_label":null,"public_url":"HTTP://hub.example.test/","quiet_start":"23:00"}`: {"public_url_not_https"},
+	} {
+		got := w.patch(t, admin, body)
+		if updated, audits := state(); updated != "1" || len(audits) != 0 || !slices.Equal(got.Warnings, warnings) || got.Settings["max_hosts"] != 200.0 {
+			t.Fatal(body, updated, audits, got)
+		}
+	}
+	w.patch(t, admin, `{"max_hosts":200,"quiet_enabled":true,"on_call_label":""}`)
+	updated, audits := state()
+	if updated != fmt.Sprint(w.clock.Now().Unix()) || !slices.Equal(audits, []string{`{"fields":["on_call_label","quiet_enabled"]}`}) {
+		t.Fatal(updated, audits)
+	}
+	w.patch(t, admin, `{"on_call_label":"","heartbeat_url":null}`)
+	if _, audits := state(); len(audits) != 2 || audits[1] != `{"fields":["heartbeat_url"]}` {
+		t.Fatal(audits)
+	}
+}
+
+func TestFR_HUB_03_H5_07_AnAddressOtherThanThisPageIsWarnedAbout(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	const differs = "public_url_differs_from_this_page"
+	send := func(origin, publicURL string) []string {
+		t.Helper()
+		admin = w.sessionFor(t, "ada@example.test", "admin")
+		w.setPublicURL(t, "http://old.example.test")
+		rec := w.call(t, settingsPath, request{method: "PATCH", as: admin, peer: "127.0.0.1:4000",
+			header: map[string]string{"Origin": origin}, body: `{"public_url":"` + publicURL + `"}`})
+		return into[updatedReply](t, rec, 200).Warnings
+	}
+	for origin, publicURL := range map[string]string{"http://localhost:8080": "http://localhost:8080", "http://LOCALHOST:80": "http://localhost"} {
+		if got := send(origin, publicURL); slices.Contains(got, differs) {
+			t.Error(origin, publicURL, got)
+		}
+	}
+	for origin, publicURL := range map[string]string{
+		"http://old.example.test": "http://new.example.test", "http://localhost:8080": "http://localhost:8081",
+		"http://localhost": "https://localhost",
+	} {
+		if got := send(origin, publicURL); !slices.Contains(got, differs) {
+			t.Error(origin, publicURL, got)
+		}
+	}
+}
+
+func TestH5_08_UptimeIgnoresTheWallClock(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	w.clock.Advance(900 * time.Millisecond)
+	handler := HubHandlers(w.db, w.auth, w.key, w.clock, slog.New(slog.DiscardHandler))["getHubStatus"]
+	w.clock.Advance(9200 * time.Millisecond)
+	principal, err := w.auth.Session(t.Context(), admin.cookie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(context.WithValue(t.Context(), principalKey{}, principal), "GET", "/api/v1/hub/status", nil))
+	if got := into[status](t, rec, 200); got.Uptime != 9 {
+		t.Fatal("uptime is the difference of two times, which keeps the monotonic reading: ", got.Uptime)
 	}
 }

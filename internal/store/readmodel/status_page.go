@@ -17,7 +17,7 @@ const warnings = `(SELECT json_group_array(w) FROM (
 	UNION ALL SELECT 'wake_channels_failing' WHERE EXISTS (SELECT 1 FROM alert_rules r WHERE r.enabled AND r.urgency = 'wake'
 		AND EXISTS (SELECT 1 FROM alert_rule_channels WHERE rule_id = r.id)
 		AND NOT EXISTS (SELECT 1 FROM alert_rule_channels a JOIN notification_channels c ON c.id = a.channel_id
-			WHERE a.rule_id = r.id AND c.last_error IS NULL AND NOT c.needs_reentry))
+			WHERE a.rule_id = r.id AND c.enabled AND c.last_error IS NULL AND NOT c.needs_reentry))
 	UNION ALL SELECT 'backup_stale' WHERE ` + backupStale + `
 	UNION ALL SELECT 'max_hosts_reached' WHERE (SELECT count(*) FROM hosts) >= (SELECT max_hosts FROM hub_settings)))`
 
@@ -26,12 +26,13 @@ const backupStale = `(SELECT enabled AND coalesce(last_success_at, (SELECT creat
 
 type StatusInput struct {
 	Now, StartedAt  int64
+	Uptime          int64
 	Version         string
 	Insecure, Admin bool
 }
 
 func (in StatusInput) args() []any {
-	return []any{sql.Named("now", in.Now), sql.Named("started", in.StartedAt), sql.Named("version", in.Version),
+	return []any{sql.Named("now", in.Now), sql.Named("started", in.StartedAt), sql.Named("uptime", in.Uptime), sql.Named("version", in.Version),
 		sql.Named("insecure", in.Insecure), sql.Named("admin", in.Admin)}
 }
 
@@ -43,7 +44,7 @@ func HubStatus(ctx context.Context, tx *sqlitex.Tx, in StatusInput) (status json
 	at := func(expr string) string { return "strftime(" + rfc3339 + ", " + expr + ", 'unixepoch')" }
 	return status, tx.QueryRowContext(ctx, `SELECT json_object(
 		'now', `+at("@now")+`, 'version', @version, 'latest_agent_version', @version,
-		'started_at', `+at("@started")+`, 'uptime_seconds', @now - @started,
+		'started_at', `+at("@started")+`, 'uptime_seconds', @uptime,
 		'public_url', coalesce(h.public_url, ''), 'https', json(iif(h.public_url GLOB 'https://*', 'true', 'false')),
 		'restored_at', `+at("h.restored_at")+`,
 		'restore_grace_until', `+at("iif(h.restored_at + h.restore_grace_seconds > @now, h.restored_at + h.restore_grace_seconds, NULL)")+`,

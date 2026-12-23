@@ -207,6 +207,13 @@ func TestFR_HUB_03_1_2_AC_API_19_SwitchingToHTTPSDropsTheBannerAndSecuresNewSess
 	if back.status != 200 || !strings.Contains(back.raw, `"sessions_revoked_log_in_again"`) {
 		t.Fatal(back.status, back.raw)
 	}
+	if got := back.header.Get("Strict-Transport-Security"); got != "max-age=0" {
+		t.Fatal("the browser would keep forcing https for a year: ", got)
+	}
+	trail := send(t, r, "GET", "/api/v1/audit-events?action=hub.settings_update", "", login0(plain).header())
+	if strings.Count(trail.raw, `"sessions_revoked":`) != 2 || !strings.Contains(trail.raw, `"sessions_revoked":2`) {
+		t.Fatal(trail.raw)
+	}
 	if got := send(t, r, "GET", "/api/v1/me", "", map[string]string{"Cookie": secure.cookie}); got.status != 401 {
 		t.Fatal("the https session survived the way back: ", got.raw)
 	}

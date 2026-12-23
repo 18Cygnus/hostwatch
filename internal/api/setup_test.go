@@ -265,6 +265,10 @@ func TestFR_SETUP_03_4_InvalidAdminFieldsCreateNoUser(t *testing.T) {
 		{"public_url", "https://hub.test:65536"},
 		{"timezone", "Mars/Olympus"},
 		{"timezone", "Local"},
+		{"timezone", "localtime"},
+		{"timezone", "posixrules"},
+		{"timezone", "Factory"},
+		{"timezone", "right/UTC"},
 		{"timezone", ""},
 	}
 	for i, c := range cases {
