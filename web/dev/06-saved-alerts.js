@@ -4,12 +4,12 @@ const AL_KEY = 'hw-alerts', AL_V = 1, AL_SANDBOX = !!DEV_DS || !DEMO;
 let alUnread = false;
 const AL_DEMO = JSON.stringify({rules: RULES, wins: MAINT_WINS, chans: CHANNELS});
 const alClockGap = () => Date.now() - appNow();
-function saveAlerts(){
+saveAlerts = () => {
   if (AL_SANDBOX) return;
   alUnread = false;
   const gap = alClockGap();
   lsSet(AL_KEY, JSON.stringify({v: AL_V, rules: RULES.map(r => r.mute == null ? r : {...r, mute: r.mute + gap}), wins: MAINT_WINS, chans: CHANNELS}));
-}
+};
 function parseAlerts(raw){
   let d; try { d = JSON.parse(raw); } catch (e) { return null; }
   const str = v => typeof v === 'string', tok = t => str(t) || (t && typeof t === 'object' && (str(t.t) || (str(t.k) && Number.isFinite(t.v) && str(t.u))));
@@ -31,7 +31,7 @@ if (!AL_SANDBOX){
   else if (raw != null){ alUnread = true; setTimeout(() => toast('Saved alert rules could not be read, so the demo set is showing. Your next change replaces them.', {duration: 7000}), 600); }
 }
 
-function resetAlerts(){
+resetAlerts = () => {
   const before = lsGet(AL_KEY); if (before == null) return;
   const demo = JSON.parse(AL_DEMO), shift = appNow() - APP_T0;
   demo.rules.forEach(r => { if (r.mute != null) r.mute += shift; });
@@ -40,6 +40,6 @@ function resetAlerts(){
   alUnread = false; pendingFocus = '#view .a-saved';
   render();
   toast('Alert rules, windows and channels are back to the demo set', {action: 'Undo', onAction: () => { const d = parseAlerts(before); if (!d) return; applyAlerts(d); lsSet(AL_KEY, before); render(); }});
-}
-const aSavedHTML = () => html`<p class="a-saved mu" tabindex="-1">${AL_SANDBOX ? 'Dev dataset: changes here are not saved.' : alUnread ? 'Saved rules could not be read, so the demo set is showing. Your next change replaces them.' : lsGet(AL_KEY) == null ? 'Changes to rules, windows and channels are saved in this browser.' : html`Your rules, windows and channels are saved in this browser. <button class="a-link btn" data-act="areset">Reset to the demo set</button>`}</p>`;
+};
+aSavedHTML = () => html`<p class="a-saved mu" tabindex="-1">${AL_SANDBOX ? 'Dev dataset: changes here are not saved.' : alUnread ? 'Saved rules could not be read, so the demo set is showing. Your next change replaces them.' : lsGet(AL_KEY) == null ? 'Changes to rules, windows and channels are saved in this browser.' : html`Your rules, windows and channels are saved in this browser. <button class="a-link btn" data-act="areset">Reset to the demo set</button>`}</p>`;
 

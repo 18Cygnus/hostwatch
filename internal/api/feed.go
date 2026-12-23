@@ -22,6 +22,7 @@ const (
 	ringAge         = 120 * time.Second
 	keepaliveEvery  = 15 * time.Second
 	writeLimit      = 10 * time.Second
+	recheckEvery    = time.Second
 	streamsPerOwner = 10
 )
 
@@ -67,6 +68,26 @@ func (f *Feed) Publish(name string, data any) {
 	f.ring = append(f.ring, frame{f.last, f.clock.Now(), render(f.last, name, body)})
 	f.evict()
 	f.wake()
+}
+
+type answer struct {
+	http.ResponseWriter
+	status int
+}
+
+func (a *answer) WriteHeader(status int) {
+	a.status = status
+	a.ResponseWriter.WriteHeader(status)
+}
+
+func (f *Feed) Announce(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got := &answer{ResponseWriter: w}
+		next.ServeHTTP(got, r)
+		if got.status == http.StatusOK {
+			f.Publish("hub.status_changed", struct{}{})
+		}
+	})
 }
 
 func (f *Feed) wake() {
@@ -128,7 +149,7 @@ func (g *standing) valid(ctx context.Context) bool {
 		return false
 	}
 	commits, now := g.feed.db.Hostwatch.Writer.Commits(), g.feed.clock.Now()
-	if commits == g.commits && now.Sub(g.at) < g.feed.keepalive {
+	if commits == g.commits && now.Sub(g.at) < recheckEvery {
 		return true
 	}
 	valid, err := g.feed.auth.Valid(ctx, g.principal)

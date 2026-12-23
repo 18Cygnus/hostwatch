@@ -1,4 +1,4 @@
-function openAddHost(){
+openAddHost = () => {
   let mode = 'curl', grp = S.scope === 'All' ? 'Production' : S.scope, autoPing = true, hostName = 'app-jkt-03';
   const cmd = () => mode === 'curl'
     ? `curl -sSL https://hostwatch.local/install.sh | sh -s -- --token hw_9f4a2c --group ${grp}`
@@ -32,5 +32,5 @@ function openAddHost(){
     closeModal({focus: `.hlist .host[data-arg="${CSS.escape(id)}"]`}); go('#/overview/' + id);
     toast(autoPing ? `Host "${id}" connected + external ping check created` : `Host "${id}" connected`);
   };
-}
+};
 

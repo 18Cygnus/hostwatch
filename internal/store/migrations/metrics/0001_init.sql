@@ -175,8 +175,9 @@ CREATE TABLE host_rollups_1h (
 -- ---- 3. host presence ------------------------------------------------------
 -- One row per host. Created at enrollment with first_seen_at = NULL (the UI
 -- shows "waiting for first heartbeat" while it is NULL); last_seen_at is updated
--- on every push that passes authentication and the rate limit; the other columns
--- only on a valid push. At start the hub inserts a row (last_seen_at = now) for every
+-- on every push that passes authentication and the rate limit and never goes back,
+-- unless the stored value is more than 60 s ahead of the hub clock; the other
+-- columns only on a valid push. At start the hub inserts a row (last_seen_at = now) for every
 -- host that has none, for example after metrics.db was lost. The alert engine
 -- reads last_seen_at for host_offline and uses
 -- max(last_seen_at, startup/restore grace end) as the effective value; it never

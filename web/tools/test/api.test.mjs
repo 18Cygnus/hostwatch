@@ -83,6 +83,23 @@ test('FR_UI_02 U2_2 six requests that lose the session send one sign-out', async
   assert.equal(seen.expired, 1);
 });
 
+test('FR_UI_02 a page that loads with a session takes its CSRF token from /me, and a new session can be lost again', async (t) => {
+  let signedIn = false;
+  const { made, seen } = client(t, async () => (signedIn ? new Response('{"csrf_token":"tok"}') : problem(401, 'unauthenticated')));
+  await failure(made.get('/hosts'));
+  signedIn = true;
+  await made.me();
+  await made.request('PATCH', '/me', {});
+  assert.equal(seen.requests.at(-1).headers['X-CSRF-Token'], 'tok');
+  signedIn = false;
+  await failure(made.get('/hosts'));
+  assert.equal(seen.expired, 2);
+});
+
+test('FR_UI_14 the html tag escapes every character that ends text or an attribute', (t) => {
+  assert.equal(String(load(t)('(value) => html`<i title="${value}">${[value]}</i>`')('<&>"\'')), '<i title="&lt;&amp;&gt;&quot;&#39;">&lt;&amp;&gt;&quot;&#39;</i>');
+});
+
 test('FR_UI_02 a wrong password is not a lost session', async (t) => {
   const { made, seen } = client(t, async () => problem(401, 'invalid_credentials', { detail: 'Wrong email or password.' }));
   const error = await failure(made.login('a@example.com', 'wrong'));
@@ -181,6 +198,11 @@ test('FR_HUB_07 U2_4 failures back off from 1 to 30 seconds with never two conne
     await tick(stream.retryAt - Date.now());
   }
   assert.deepEqual(plain(delays), [1, 2, 4, 8, 16, 30, 30]);
+  connections.at(-1).send('id: 1\nevent: hello\ndata: {}\n\n');
+  await tick(0);
+  connections.at(-1).end();
+  await tick(0);
+  assert.equal(stream.retryAt - Date.now(), 1000);
   stream.open();
   stream.open();
   await tick(0);
@@ -274,7 +296,7 @@ test('FR_METRIC_07 a host row keeps unknown values unknown', async (t) => {
 
 function store(t, hub = {}) {
   const run = load(t);
-  const seen = { reloads: 0, stream: null, opens: 0, wakes: 0, asked: 0 };
+  const seen = { reloads: 0, stream: null, opens: 0, wakes: 0, stops: 0, asked: 0 };
   const api = {
     me: async () => {
       seen.asked++;
@@ -291,7 +313,7 @@ function store(t, hub = {}) {
     client: api,
     connect: (handlers) => {
       seen.stream = handlers;
-      return { open: () => seen.opens++, stop() {}, wake: () => seen.wakes++ };
+      return { open: () => seen.opens++, stop: () => seen.stops++, wake: () => seen.wakes++ };
     },
     onChange() {},
     reload: () => seen.reloads++,
@@ -370,4 +392,53 @@ test('FR_UI_02 a new hello brings the current user and role', async (t) => {
   seen.stream.onFrame({ event: 'hello', data: '{}', id: '1' });
   await settle();
   assert.equal(made.state.me.permissions.can_write, false);
+});
+
+test('FR_UI_03 O3 a tab hidden for 60 s closes its stream and opens it again once seen', async (t) => {
+  const { made, seen, tick } = store(t);
+  await made.load();
+  made.visibility(true);
+  for (let i = 0; i < 59; i++) await tick(1000);
+  assert.deepEqual([seen.stops, seen.opens], [0, 1]);
+  await tick(1000);
+  for (let i = 0; i < 120; i++) await tick(1000);
+  assert.deepEqual([seen.stops, seen.opens, made.state.connection], [1, 1, 'live']);
+  made.visibility(false);
+  assert.equal(seen.opens, 2);
+  for (let i = 0; i < 120; i++) await tick(1000);
+  assert.deepEqual([seen.stops, seen.opens], [1, 2]);
+});
+
+test('FR_UI_03 O3 a tab hidden for less than 60 s keeps its stream', async (t) => {
+  const { made, seen, tick } = store(t);
+  await made.load();
+  for (let round = 0; round < 3; round++) {
+    made.visibility(true);
+    for (let i = 0; i < 40; i++) await tick(1000);
+    made.visibility(false);
+  }
+  assert.deepEqual([seen.stops, seen.opens], [0, 1]);
+});
+
+test('FR_UI_03 O3 a tab whose first load ends after it was put away opens no stream until seen', async (t) => {
+  let release;
+  const hub = { hang: new Promise((resolve) => { release = resolve; }) };
+  const { made, seen, tick } = store(t, hub);
+  made.visibility(true);
+  const first = made.load();
+  await tick(60_000);
+  release();
+  await first;
+  assert.deepEqual([made.state.phase, seen.opens], ['ready', 0]);
+  made.visibility(false);
+  assert.equal(seen.opens, 1);
+});
+
+test('FR_AUTH_02 O3 a tab put away for days still asks every half hour, so the session stays', async (t) => {
+  const { made, seen, tick } = store(t);
+  await made.load();
+  made.visibility(true);
+  const before = seen.asked;
+  for (let hour = 0; hour < 48; hour++) await tick(30 * 60_000);
+  assert.equal(seen.asked - before, 48);
 });

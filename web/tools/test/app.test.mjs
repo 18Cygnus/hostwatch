@@ -52,6 +52,19 @@ test('FR_UI_01 U2_8 a release build shows the hub and hides what has no backend 
   assert.deepEqual(app.errors, []);
 });
 
+test('FR_UI_01 O4 a release build with every page shown and nothing to show runs without a missing function', async (t) => {
+  const app = await release(t, fakeHub({ hosts: [] }));
+  await until(() => app.view().includes('No hosts in'), 'the empty state');
+  app.run('PENDING.clear(); render()');
+  for (const [route, clicks] of [['incidents', []], ['uptime', []], ['logs', []], ['alerts', ['[data-act=atab][data-arg=maintenance]', '[data-act=atab][data-arg=channels]', '[data-act=atab][data-arg=rules]', '[data-act=apreset]', '[data-act=aurg]', '[data-act=atoggle]', '[data-act=amenu]', '[data-act=amute]']], ['overview', ['[data-act=addhost]']]]) {
+    await app.go(`#/${route}`);
+    for (const selector of clicks) await app.click(selector);
+  }
+  await palette(app, 'add host');
+  app.run("execCmdk(0); ACT.areset?.()");
+  assert.deepEqual(app.errors, []);
+});
+
 test('FR_UI_03 release ignores ?state, ?data, ?hover and ?tune', async (t) => {
   const app = await release(t, fakeHub(), { url: 'http://hub.test/?state=offline&data=worst&hover=web-1&tune=1' });
   await ready(app);
@@ -276,17 +289,23 @@ test('FR_HUB_07 U2_4 events update the page; duplicates and late ones do nothing
   hub.push('host.updated', update(2), 499);
   hub.push('host.updated', update(58), 501);
   await until(() => cpu() === '58%', 'the newer value');
+  hub.push('host.updated', update(3), 501);
+  hub.push('host.updated', update(4), 499);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(cpu(), '58%');
   const loads = () => hub.calls.filter((c) => c.key === 'GET /api/v1/hosts').length;
   const before = loads();
   hub.hosts = [host('web-1'), host('web-3')];
-  hub.push('host.created', { host_id: 'hst_web-3', name: 'web-3', status: 'ok' });
+  hub.push('host.created', { host_id: 'hst_web-3', name: 'web-3', status: 'ok' }, 502);
   await until(() => rows(app).length === 2, 'the new host');
-  hub.push('host.deleted', { host_id: 'hst_web-3' });
+  hub.push('host.deleted', { host_id: 'hst_web-3' }, 503);
   await until(() => rows(app).length === 1, 'the host gone');
   hub.hosts = [host('web-9')];
   hub.push('resync', { reason: 'server_restart' }, 0);
   await until(() => rows(app)[0] === 'web-9', 'the refetch');
   assert.ok(loads() > before);
+  hub.push('host.updated', { ...update(61), host_id: 'hst_web-9' }, 7);
+  await until(() => app.view().includes('61%'), 'an event of a hub whose ids start lower');
 });
 
 test('FR_HUB_07 hosts edited in one round are fetched again once, not once per host', async (t) => {
@@ -388,6 +407,37 @@ test('FR_UI_03 U2_11 the age of a silent host moves on without any event', async
   await until(() => app.view().includes('No heartbeat · 12 min'), 'the new age');
 });
 
+test('FR_UI_03 O3 FR_HUB_07 O6 a hidden tab lets its stream go and reads everything again once seen', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const hub = fakeHub();
+  const app = await release(t, hub);
+  app.window.Date = Date;
+  await ready(app);
+  await until(() => hub.streams.length === 1, 'the stream');
+  let hidden = false;
+  Object.defineProperty(app.document, 'hidden', { configurable: true, get: () => hidden });
+  const turn = (to) => {
+    hidden = to;
+    app.document.dispatchEvent(new app.window.Event('visibilitychange'));
+  };
+  turn(true);
+  t.mock.timers.setTime(Date.now() + 61_000);
+  await until(() => hub.streams.every((s) => !s.open), 'every stream to close', 3000);
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.deepEqual([hub.streams.length, hub.streams.filter((s) => s.open).length], [1, 0]);
+  hub.hosts = [host('web-2')];
+  hub.name = 'Grace Hopper';
+  turn(false);
+  await until(() => rows(app)[0] === 'web-2', 'the hosts read again');
+  assert.equal(hub.streams.filter((s) => s.open).length, 1);
+  assert.match(app.document.querySelector('.side-foot').textContent, /Grace Hopper/);
+  assert.equal(state(app), 'live');
+
+  hub.name = 'Ada Byron';
+  hub.push('hub.status_changed', {});
+  await until(() => app.document.querySelector('.side-foot').textContent.includes('Ada Byron'), 'the new name');
+});
+
 test('FR_UI_03 a connection change leaves an open dialog alone', async (t) => {
   const hub = fakeHub();
   const app = await release(t, hub);
@@ -463,4 +513,54 @@ test('FR_UI_03 U2_11 the clock is right where the local date is behind UTC', asy
   app.window.Date = Date;
   await ready(app);
   assert.equal(app.document.getElementById('sb-time').textContent, '21:30:15');
+});
+
+test('FR_HUB_07 an event that arrives while the hosts are fetched wins over the answer', async (t) => {
+  const hub = fakeHub();
+  const app = await release(t, hub);
+  await ready(app);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  let answer;
+  hub.routes['GET /api/v1/hosts'] = () => new Promise((resolve) => { answer = () => resolve(new Response(JSON.stringify({ items: [host('web-1')], next_cursor: null }))); });
+  hub.push('hub.status_changed', {});
+  await until(() => answer, 'the request');
+  hub.push('host.updated', { host_id: 'hst_web-1', status: 'ok', presence_state: 'online', latest: { ...hub.hosts[0].latest, cpu_pct: 66 } });
+  await app.settle();
+  answer();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.match(app.view(), /66%/);
+});
+
+test('FR_UI_02 an answer that arrives after the sign-out shows nothing', async (t) => {
+  const hub = fakeHub();
+  const app = await release(t, hub);
+  await ready(app);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  let answer;
+  hub.routes['GET /api/v1/hosts'] = () => new Promise((resolve) => { answer = () => resolve(new Response(JSON.stringify({ items: hub.hosts, next_cursor: null }))); });
+  app.run('STORE.retry()');
+  await until(() => answer, 'the request');
+  hub.push('bye', {});
+  await until(() => !app.document.getElementById('gate').hidden, 'signed out');
+  answer();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual([app.run('STORE.state.hosts.size'), app.run('STORE.state.me')], [0, null]);
+});
+
+test('FR_HUB_07 a host that changes status brings its event line, and more than one page of hosts is read', async (t) => {
+  const hub = fakeHub();
+  const pages = { '': [host('web-1')], next: [host('web-2')] };
+  const answer = hub.fetch;
+  hub.fetch = async (url, init) => {
+    const { pathname, searchParams } = new URL(url, 'http://hub.test');
+    if (pathname !== '/api/v1/hosts') return answer(url, init);
+    const cursor = searchParams.get('cursor') ?? '';
+    return new Response(JSON.stringify({ items: pages[cursor], next_cursor: cursor ? null : 'next' }));
+  };
+  const app = await release(t, hub);
+  await until(() => rows(app).length === 2, 'both pages');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  hub.events = [{ id: 1, ts: at(), kind: 'host_offline', level: 'crit', host: { id: 'hst_web-1', name: 'web-1' }, text: 'web-1 stopped reporting' }];
+  hub.push('host.updated', { host_id: 'hst_web-1', status: 'crit', status_reason: 'No heartbeat', presence_state: 'offline', latest: null });
+  await until(() => app.view().includes('web-1 stopped reporting'), 'the event line');
 });

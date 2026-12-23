@@ -40,7 +40,7 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	if err != nil {
 		return nil, err
 	}
-	stream, err := wireStream(ctx, db, accounts, key, o)
+	stream, err := wireStream(ctx, db, accounts, account, key, o)
 	if err != nil {
 		return nil, err
 	}

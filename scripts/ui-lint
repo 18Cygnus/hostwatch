@@ -6,7 +6,7 @@ const root = path.join(__dirname, '..');
 const ts = require(path.join(root, 'web/tools/node_modules/typescript'));
 const dirs = process.argv.length > 2 ? process.argv.slice(2) : [path.join(root, 'web/static/js'), path.join(root, 'web/dev')];
 
-const sinks = /^(innerHTML|outerHTML|insertAdjacentHTML|setHTMLUnsafe|createContextualFragment|DOMParser|srcdoc)$/;
+const sinks = /^(SafeHTML|write|writeln|innerHTML|outerHTML|insertAdjacentHTML|setHTMLUnsafe|createContextualFragment|DOMParser|srcdoc)$/;
 const element = /<[a-zA-Z/!]/;
 const markup = /<\/[a-zA-Z]|<[a-zA-Z][^>]*=["']/;
 const loaded = /(?:^|\s)(?:href|src|srcdoc|action|formaction|on[a-z]+)=["']?[^"'>\s]*$/;
