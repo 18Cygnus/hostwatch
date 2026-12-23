@@ -65,12 +65,13 @@ function alreadySetUp(){
   STORE.signedOut();
 }
 
-function insecureURL(text){
-  let url; try { url = new URL(text); } catch { return false; }
-  const host = url.hostname.replace(/^\[|\]$/g, '');
-  const local = host === 'localhost' || host === '::1' || /^f[cd][0-9a-f]{2}:/.test(host)
-    || /^\d+(\.\d+){3}$/.test(host) && /^(127|10|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(host);
-  return url.protocol === 'http:' && !local;
+function addressRisks(text){
+  let url; try { url = new URL(text); } catch { return {insecure: false, loopback: false}; }
+  const host = url.hostname.replace(/^\[|\]$/g, ''), ipv4 = /^\d+(\.\d+){3}$/.test(host);
+  const loopback = host === 'localhost' || host === '::1' || ipv4 && host.startsWith('127.');
+  const local = loopback || /^f[cd][0-9a-f]{2}:/.test(host)
+    || ipv4 && /^(10|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(host);
+  return {insecure: url.protocol === 'http:' && !local, loopback};
 }
 
 function recoveryStep({delivery, recovery_key: key, key_id: id}){
@@ -124,6 +125,7 @@ function setupPage(el){
         ${gateField({name: 'display_name', label: 'Display name', complete: 'name'})}
         ${gateField({name: 'password', label: 'Password', type: 'password', complete: 'new-password', hint: '12 to 128 characters.'})}
         ${gateField({name: 'public_url', label: 'Public URL of this hub', type: 'url', value: suggested, hint: 'The address your servers use to reach this hub. Every agent stores it, so choose one that will not change. No domain? Tailscale HTTPS, Cloudflare Tunnel, dynamic DNS or your provider’s URL work.'})}
+        <p class="m-warn gate-loopback" hidden>Other machines cannot reach this address, it only works on the hub machine. Use one they can open, such as <code>https://hub.example.net</code> or <code>http://192.168.1.5:8080</code>.</p>
         <p class="m-warn gate-http" hidden>This address uses http://. Passwords and agent tokens would travel unencrypted. Put the hub behind HTTPS, or continue if this is a trial on a network you trust.</p>
         <div class="m-sec"><label class="m-lbl" for="g-timezone">Timezone</label><select class="m-inp" id="g-timezone" name="timezone">${zones.map(z => html`<option>${z}</option>`)}</select><p>Backups, quiet hours and maintenance windows follow this timezone.</p></div>`, 'Create admin and sign in')}
     </section>`));
@@ -157,7 +159,11 @@ function setupPage(el){
 
   const admin = third.querySelector('form'), url = admin.elements.namedItem('public_url');
   url.classList.add('mono');
-  const warn = () => admin.querySelector('.gate-http').hidden = !insecureURL(url.value);
+  const warn = () => {
+    const {insecure, loopback} = addressRisks(url.value);
+    admin.querySelector('.gate-http').hidden = !insecure;
+    admin.querySelector('.gate-loopback').hidden = !loopback;
+  };
   url.addEventListener('input', warn); warn();
   onSubmit(admin, 'Creating account…', SETUP_SAYS, async () => {
     const body = {setup_code: code, recovery_key_saved: true, ...Object.fromEntries(new FormData(admin))};

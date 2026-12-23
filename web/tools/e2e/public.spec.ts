@@ -253,6 +253,7 @@ test('FR_HUB_03 FR_HUB_04 FR_ALERT_13 U7_6 banners from a real hub push the page
   const first = await fresh('127.0.0.1:4177');
   await page.goto(origin);
   await toAdmin(page, first.code);
+  await expect(page.locator('.gate-loopback')).toContainText('Other machines cannot reach this address');
   await createAdmin(page);
   await overview(page);
   const { csrf_token } = await (await page.request.get(`${origin}/api/v1/me`)).json();

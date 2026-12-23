@@ -209,6 +209,23 @@ test('FR_SETUP_07 U7_4 only a public http:// address warns', async (t) => {
     assert.equal(await warned(url), false, url);
 });
 
+test('FR_SETUP_03 U7_4 T_2 a loopback public URL says other machines cannot reach it, and can still be used', async (t) => {
+  const hub = freshHub({ suggested: 'http://localhost:8090' });
+  const app = await release(t, hub);
+  await toAdmin(app);
+  const note = () => step(app).querySelector('.gate-loopback');
+  assert.equal(note().hidden, false);
+  assert.match(note().textContent, /Other machines cannot reach.*https:\/\/hub\.example\.net.*http:\/\/192\.168\.1\.5:8080/);
+  const warned = async (url) => (await type(app, 'public_url', url), !note().hidden);
+  for (const url of ['http://127.0.0.1:8080', 'http://127.1', 'https://localhost', 'http://[::1]:8080'])
+    assert.equal(await warned(url), true, url);
+  for (const url of ['https://hub.example.net', 'http://192.168.1.5:8080', 'http://127.example.com', 'http://localhost.example.com', ''])
+    assert.equal(await warned(url), false, url);
+  await fillAdmin(app, { public_url: 'http://localhost:8090' });
+  await submit(app);
+  await until(() => calls(hub, 'POST /api/v1/setup/bootstrap') === 1, 'the admin');
+});
+
 test('FR_SETUP_03 U7_4 a public URL other than this page says which address to open', async (t) => {
   const hub = freshHub();
   const app = await release(t, hub);
