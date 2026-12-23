@@ -187,7 +187,7 @@ function loginPage(el){
   setHTML(el, gateCard(html`<h1>Sign in</h1>
     ${signInNote ? html`<p role="status">${signInNote}</p>` : ''}
     ${gateForm(html`${gateField({name: 'email', label: 'Email', type: 'email', complete: 'username'})}${gateField({name: 'password', label: 'Password', type: 'password', complete: 'current-password'})}`, 'Sign in')}
-    <p>Accounts are created by invitation. Ask an admin for a link. An admin who is locked out can stop the hub and run <code>hw user reset-password</code> on the hub machine.</p>`));
+    <p>Accounts are created by invitation. Ask an admin for a link.</p>`));
   signInNote = '';
   const form = el.querySelector('form');
   onSubmit(form, 'Signing in…', LOGIN_SAYS, async () => {

@@ -218,7 +218,7 @@ test('FR_AUTH_01 FR_AUTH_04 U7_5 sign-in errors name the next step and never the
   await type(app, 'password', 'wrong');
   await submit(app);
   await says(app, 'Email or password is wrong.');
-  assert.doesNotMatch(gate(app).textContent, /no such user|1\.0\.0/);
+  assert.doesNotMatch(gate(app).textContent, /no such user|1\.0\.0|reset-password/);
 
   answer = () => problem(503, 'unavailable', {}, { 'Retry-After': '1' });
   await submit(app);
