@@ -6,7 +6,7 @@ function holdControl(el, seconds, why){
 function showError(error, {button, inputs = {}} = {}){
   const fields = error.fields ?? [], loose = fields.filter(f => { if (inputs[f.field]) fieldErr(inputs[f.field], f.message); return !inputs[f.field]; });
   if (loose.length) toast(`${loose[0].field}: ${loose[0].message}`);
-  else if (!fields.length) toast(error.message);
+  else if (!fields.length) error.code === 'origin_mismatch' ? toast(WRONG_ADDRESS, {duration: 30000}) : toast(error.message);
   if (button && error.retryAfter) holdControl(button, error.retryAfter, error.message);
 }
 let painted = '', paintedPhase = '';

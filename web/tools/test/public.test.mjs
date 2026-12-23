@@ -397,6 +397,19 @@ test('FR_UI_02 FR_UI_03 U7_5 Q_5 a session that ends hides the app until the hub
   await says(app, 'Your session ended');
 });
 
+test('FR_AUTH_01 FR_HUB_03 U7_5 Q_3 a change refused for its address gets the same way out as sign-in', async (t) => {
+  const hub = fakeHub();
+  hub.routes['POST /api/v1/auth/logout'] = () => problem(403, 'origin_mismatch');
+  const app = await release(t, hub, { url: 'http://hub.test/#/settings' });
+  await until(() => app.view().includes('Sign out'), 'settings');
+  await app.click('[data-act=signout]');
+  await until(() => app.document.querySelector('.toast'), 'the message');
+  const toast = app.document.querySelector('.toast').textContent.replace(/\s+/g, ' ');
+  assert.match(toast, /not the hub’s public URL.*ssh -L 8080:127\.0\.0\.1:8080 user@server.*docs\/deploy\/hub\.md/);
+  assert.doesNotMatch(toast, /out of date|Reload/);
+  assert.equal(gate(app).hidden, true);
+});
+
 test('FR_UI_02 U7_5 public pages show no data, ignore app shortcuts, and sign out leads back to them', async (t) => {
   const hub = fakeHub({ hosts: [host('secret-db')] });
   const app = await release(t, hub, { url: 'http://hub.test/#/settings' });

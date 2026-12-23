@@ -252,6 +252,29 @@ test('FR_SETUP_03 FR_SETUP_07 U7_4 an https public URL filled in over LAN HTTP s
   await expect(page.getByRole('alert')).toContainText('ssh -L 8080:127.0.0.1:8080');
 });
 
+test('FR_AUTH_01 FR_HUB_03 U7_5 Q_2 Q_3 a mistyped public URL explains itself on sign out, and a silent hub says so', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const origin = `http://${lan}:4175`;
+  const { code } = await fresh(`${lan}:4175`);
+  await page.goto(origin);
+  await toAdmin(page, code);
+  await createAdmin(page, 'http://hub.exmaple.test');
+  await expect(heading(page, 'Admin account created')).toBeVisible();
+  await page.goto(`${origin}/#/settings`);
+  await page.reload();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.locator('.toast')).toContainText('ssh -L 8080:127.0.0.1:8080');
+  await expect(page.locator('.toast')).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+  await page.context().clearCookies();
+  await page.route('**/api/v1/setup/status', (route) => route.fulfill({ status: 500, body: '' }));
+  await page.reload();
+  await expect(page.getByText('Cannot reach the hub. Trying again.')).toBeVisible();
+  await page.unroute('**/api/v1/setup/status');
+  await expect(heading(page, 'Sign in')).toBeVisible({ timeout: 10_000 });
+});
+
 test('FR_HUB_03 FR_HUB_04 FR_ALERT_13 U7_6 banners from a real hub push the page down at 390 px, for an admin and a viewer', async ({ page }) => {
   const origin = 'http://127.0.0.1:4177';
   const first = await fresh('127.0.0.1:4177');
