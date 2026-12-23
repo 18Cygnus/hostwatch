@@ -19,6 +19,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -125,58 +126,6 @@ type world struct {
 	log               *text
 	mu                sync.Mutex
 	hub               *process
-	agents            activity
-}
-
-type activity struct {
-	mu    sync.Mutex
-	due   []time.Duration
-	busy  int
-	quiet func() time.Duration
-}
-
-func (a *activity) note(busy int) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.busy += busy
-	a.quiet = clock.Stopwatch()
-}
-
-func (a *activity) wake(now time.Duration) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	before := len(a.due)
-	if a.due = slices.DeleteFunc(a.due, func(due time.Duration) bool { return due <= now }); len(a.due) < before {
-		a.quiet = clock.Stopwatch()
-	}
-}
-
-func (a *activity) idle() bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.busy == 0 && (a.quiet == nil || a.quiet() > 10*time.Millisecond)
-}
-
-type watched struct {
-	w *world
-	run.Source
-}
-
-func (s watched) Collect(ctx context.Context) proto.Sample {
-	s.w.agents.note(1)
-	defer s.w.agents.note(-1)
-	return s.Source.Collect(ctx)
-}
-
-func (s watched) Elapsed() time.Duration { return s.w.clock.Elapsed() }
-
-func (s watched) After(d time.Duration) <-chan time.Time {
-	a := &s.w.agents
-	a.note(0)
-	a.mu.Lock()
-	a.due = append(a.due, s.w.clock.Elapsed()+max(d, 0))
-	a.mu.Unlock()
-	return s.w.clock.After(d)
 }
 
 func newWorld(t *testing.T, environment ...string) *world {
@@ -359,9 +308,36 @@ func (w *world) advance(d time.Duration) {
 }
 
 func (w *world) settle() {
-	w.agents.wake(w.clock.Elapsed())
-	for since := clock.Stopwatch(); !w.agents.idle() && since() < 10*time.Second; time.Sleep(2 * time.Millisecond) {
+	w.t.Helper()
+	for since := clock.Stopwatch(); !agentsParked(); time.Sleep(50 * time.Microsecond) {
+		if since() > 30*time.Second {
+			stacks := make([]byte, 1<<20)
+			w.t.Fatalf("an agent never waited again:\n%s", stacks[:runtime.Stack(stacks, true)])
+		}
 	}
+}
+
+func agentsParked() bool {
+	stacks := make([]byte, 1<<20)
+	for n := runtime.Stack(stacks, true); ; n = runtime.Stack(stacks, true) {
+		if n < len(stacks) {
+			stacks = stacks[:n]
+			break
+		}
+		stacks = make([]byte, 2*len(stacks))
+	}
+	const agentPackage = "github.com/18cygnus/hostwatch/internal/agent/run."
+	for _, goroutine := range strings.Split(string(stacks), "\n\n") {
+		if !strings.Contains(goroutine, agentPackage) && !strings.Contains(goroutine, "e2e.(*agent).start.func") {
+			continue
+		}
+		state, frames, _ := strings.Cut(goroutine, "\n")
+		waiting := strings.HasPrefix(frames, agentPackage+"(*agent).loop(") || strings.HasPrefix(frames, agentPackage+"(*agent).sample(")
+		if !waiting || !strings.Contains(state, "[select") {
+			return false
+		}
+	}
+	return true
 }
 
 func (w *world) pass(d time.Duration) {
@@ -374,15 +350,12 @@ func (w *world) until(what string, limit time.Duration, done func() bool) time.D
 	w.t.Helper()
 	var passed time.Duration
 	for real := clock.Stopwatch(); ; {
+		w.settle()
 		if done() {
 			return passed
 		}
-		if real() > 2*time.Minute || passed >= limit && real() > 20*time.Second {
+		if passed >= limit || real() > 2*time.Minute {
 			w.t.Fatalf("%s: not after %v of fake time", what, passed)
-		}
-		if passed >= limit {
-			time.Sleep(5 * time.Millisecond)
-			continue
 		}
 		w.advance(time.Second)
 		passed += time.Second
@@ -627,8 +600,6 @@ type wire struct {
 }
 
 func (r *wire) RoundTrip(req *http.Request) (*http.Response, error) {
-	r.w.agents.note(1)
-	defer r.w.agents.note(-1)
 	body, err := io.ReadAll(req.Body)
 	if err != nil {
 		return nil, err
@@ -734,10 +705,10 @@ func (w *world) agent(name, token string) *agent {
 	a := &agent{w: w, creds: filepath.Join(w.dir, "agent-"+name, "credentials.json"), log: &text{}, out: &text{},
 		wire: &wire{w: w, base: http.DefaultTransport.(*http.Transport).Clone()}}
 	log := slog.New(slog.NewTextHandler(a.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	source := watched{w, collect.New(collect.Options{Clock: w.clock, Log: log, NetIfaces: "lo"})}
 	a.options = run.Options{
 		HubURL: w.url, Token: token, Name: name, CredsFile: a.creds, AllowInsecureHTTP: true,
-		Source: source, Clock: w.clock, Timers: source, Log: log, Out: a.out, Transport: a.wire,
+		Source: collect.New(collect.Options{Clock: w.clock, Log: log, NetIfaces: "lo"}),
+		Clock:  w.clock, Timers: w.clock, Log: log, Out: a.out, Transport: a.wire,
 	}
 	w.t.Cleanup(func() {
 		a.stop()
@@ -747,7 +718,6 @@ func (w *world) agent(name, token string) *agent {
 }
 
 func (a *agent) start() *agent {
-	a.w.agents.note(0)
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel, a.done = cancel, make(chan error, 1)
 	go func() { a.done <- run.Run(ctx, a.options) }()
