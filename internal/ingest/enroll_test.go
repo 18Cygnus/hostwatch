@@ -72,3 +72,37 @@ func TestFR_HOST_07_2_AFailedEnrollLeavesNoSecretInTheMap(t *testing.T) {
 		t.Error(s.bySecret, s.byHost)
 	}
 }
+
+func TestFR_HOST_07_2_AHostRevokedBeforeItsEnrollReachesMetricsLeavesNoRows(t *testing.T) {
+	s, db, token := enrollable(t)
+	held, release := make(chan struct{}), make(chan struct{})
+	go db.Metrics.Writer.Do(t.Context(), func(*sqlitex.Tx) error {
+		close(held)
+		<-release
+		return nil
+	})
+	<-held
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.Enroll(t.Context(), token, "192.0.2.1", &proto.EnrollRequest{Host: proto.HostInfo{Hostname: "app", Cores: 1}})
+		done <- err
+	}()
+	var id string
+	for end := time.Now().Add(5 * time.Second); id == "" && time.Now().Before(end); time.Sleep(time.Millisecond) {
+		db.Hostwatch.Reader.Do(t.Context(), func(tx *sqlitex.Tx) error { return tx.QueryRow("SELECT id FROM hosts").Scan(&id) })
+	}
+	s.Revoke(id)
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	var rows int
+	if err := db.Metrics.Reader.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		return tx.QueryRow("SELECT (SELECT count(*) FROM host_presence) + (SELECT count(*) FROM hub_events)").Scan(&rows)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if id == "" || rows != 0 {
+		t.Errorf("host %q left %d metric rows", id, rows)
+	}
+}
