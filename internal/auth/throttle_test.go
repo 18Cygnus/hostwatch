@@ -28,11 +28,13 @@ func TestFR_AUTH_04_S1_06_MemoryStaysBoundedAndLocksSurviveEviction(t *testing.T
 	}
 
 	th = newThrottle(2)
-	for _, ip := range []string{"a", "b"} {
-		for range 5 {
-			th.attempt(now, ip, "ada@example.test")
-		}
+	for range 5 {
+		th.attempt(now, "a", "ada@example.test")
 	}
+	for i := range 30 {
+		th.attempt(now, "b", strconv.Itoa(i)+"@example.test")
+	}
+	now = now.Add(time.Second)
 	for _, ip := range []string{"c", "d"} {
 		if q, finish := th.attempt(now, ip, "ada@example.test"); q.Wait > 0 || finish == nil {
 			t.Fatal("a full table shut out a new address")
@@ -51,6 +53,19 @@ func TestFR_AUTH_04_S1_06_MemoryStaysBoundedAndLocksSurviveEviction(t *testing.T
 	}
 	if len(th.sources) != 1 {
 		t.Fatal("expired entries were not freed: ", len(th.sources))
+	}
+}
+
+func TestFR_AUTH_04_2_ALockOutlivesTheWindowOfItsFirstFailure(t *testing.T) {
+	th, now := newThrottle(maxSources), testkit.Epoch
+	if q, _ := th.attempt(now, "a", "ada@example.test"); q.Reset != 15*time.Minute {
+		t.Fatal(q)
+	}
+	for range 4 {
+		th.attempt(now.Add(15*time.Minute-time.Second), "a", "ada@example.test")
+	}
+	if q, _ := th.attempt(now.Add(15*time.Minute), "a", "ada@example.test"); q.Wait != 29*time.Second || q.Reset != q.Wait {
+		t.Fatal(q)
 	}
 }
 
