@@ -348,6 +348,29 @@ test('FR_UI_02 U2_1 U2_3 field errors go under their inputs, others to a toast, 
   assert.equal(button.title, 'Save it');
 });
 
+test('FR_UI_03 U2_11 the age of a silent host moves on without any event', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const hub = fakeHub({ hosts: [host('web-1', { status: 'crit', presence: { state: 'offline', last_seen_at: new Date(Date.now() - 7 * 60_000).toISOString() } })] });
+  const app = await release(t, hub);
+  app.window.Date = Date;
+  await ready(app);
+  assert.match(app.view(), /No heartbeat · 7 min/);
+  t.mock.timers.setTime(Date.now() + 5 * 60_000);
+  app.run('STORE.tick()');
+  await until(() => app.view().includes('No heartbeat · 12 min'), 'the new age');
+});
+
+test('FR_UI_03 a connection change leaves an open dialog alone', async (t) => {
+  const hub = fakeHub();
+  const app = await release(t, hub);
+  await ready(app);
+  app.run("openModal(html`<div class=\"m-foot\"><button id=\"kept\">x</button></div>`)");
+  hub.down = true;
+  hub.cut();
+  await until(() => state(app) === 'offline', 'offline', 10_000);
+  assert.ok(app.document.getElementById('kept'));
+});
+
 test('FR_UI_13 U2_9 thirty hosts updated over and over keep the same rows and node count', async (t) => {
   const hosts = Array.from({ length: 30 }, (_, i) => host(`node-${String(i).padStart(2, '0')}`));
   const hub = fakeHub({ hosts });

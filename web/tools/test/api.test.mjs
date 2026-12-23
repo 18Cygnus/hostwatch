@@ -142,7 +142,7 @@ function sse(t) {
     return connection.response?.() ?? new Response(body);
   };
   const run = load(t);
-  const stream = run('createStream')({ fetch, onFrame: (f) => seen.frames.push(f), onDown: () => seen.downs++, onUnauthenticated: () => seen.expired++ });
+  const stream = run('createStream')({ fetch, onFrame: (f) => seen.frames.push(f), onBeat() {}, onDown: () => seen.downs++, onUnauthenticated: () => seen.expired++ });
   const tick = async (ms) => { t.mock.timers.tick(ms); await settle(); };
   return { stream, connections, seen, tick, most: () => most };
 }
@@ -218,7 +218,7 @@ test('FR_HUB_07 a refused stream waits as long as the hub asks, and 401 signs ou
   const run = load(t);
   const answers = [() => problem(429, 'rate_limited', {}, { 'Retry-After': '10' }), () => problem(401, 'unauthenticated')];
   const seen = { expired: 0, calls: 0 };
-  const stream = run('createStream')({ fetch: async () => answers[seen.calls++](), onFrame() {}, onDown() {}, onUnauthenticated: () => seen.expired++ });
+  const stream = run('createStream')({ fetch: async () => answers[seen.calls++](), onFrame() {}, onBeat() {}, onDown() {}, onUnauthenticated: () => seen.expired++ });
   stream.open();
   await settle();
   assert.equal(stream.retryAt - Date.now(), 10_000);
@@ -263,4 +263,65 @@ test('FR_METRIC_07 a host row keeps unknown values unknown', async (t) => {
   assert.deepEqual(plain([row({}).net, row({}).ram, row({}).uptime, row({}).region]), [16, 8, '1d 1h', 'Jakarta · Acme']);
   for (const [more, note] of [[{ status: 'pending', presence: { state: 'never_seen' }, latest: null }, 'Waiting for first heartbeat'], [{ status: 'paused', paused: true }, 'Paused']])
     assert.deepEqual(plain([row(more).note, row(more).cpu, row(more).net]), [note, null, null]);
+});
+
+function store(t, hub = {}) {
+  const run = load(t);
+  const seen = { reloads: 0, stream: null, opens: 0 };
+  const api = {
+    me: async () => ({ user: {}, permissions: { can_write: true } }),
+    get: async (path) => {
+      if (hub.fail) throw new (run('ApiError'))('internal', 'boom', { status: 500 });
+      if (path.startsWith('/hub/status')) return { now: new Date().toISOString(), version: hub.version ?? '1' };
+      return path.startsWith('/hub/settings') ? {} : { items: [] };
+    },
+  };
+  const made = run('createStore')({
+    client: api,
+    connect: (handlers) => {
+      seen.stream = handlers;
+      return { open: () => seen.opens++, stop() {}, wake() {} };
+    },
+    onChange() {},
+    reload: () => seen.reloads++,
+  });
+  const tick = async (ms) => {
+    t.mock.timers.tick(ms);
+    made.tick();
+    await settle();
+  };
+  return { made, seen, tick };
+}
+
+test('FR_UI_03 U2_4 a cut on a quiet hub that only sends keepalives stays live', async (t) => {
+  const { made, seen, tick } = store(t);
+  await made.load();
+  for (let i = 0; i < 40; i++) {
+    seen.stream.onBeat();
+    await tick(15_000);
+  }
+  seen.stream.onDown();
+  await tick(1000);
+  assert.equal(made.state.connection, 'live');
+});
+
+test('FR_HUB_07 U2_4 a hub that comes back with a new version reloads the page', async (t) => {
+  const hub = {};
+  const { made, seen } = store(t, hub);
+  await made.load();
+  hub.version = '2';
+  seen.stream.onFrame({ event: 'resync', data: '{"reason":"server_restart"}', id: '0' });
+  await settle();
+  assert.equal(seen.reloads, 1);
+});
+
+test('FR_UI_03 a hub that answers 500 on the first load is not offline, and is asked again', async (t) => {
+  const hub = { fail: true };
+  const { made, tick } = store(t, hub);
+  await made.load();
+  assert.deepEqual(plain([made.state.phase, made.state.connection]), ['failed', 'live']);
+  hub.fail = false;
+  await tick(5000);
+  await settle();
+  assert.equal(made.state.phase, 'ready');
 });

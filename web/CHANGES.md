@@ -18,6 +18,14 @@ Reason: CSP forbids an inline script (NFR-15). `web.AppJS` joins the source file
 
 Every template that builds markup is tagged `html` (`js/api/html.js`), which escapes each interpolation. Only `setHTML`, `addHTML` and `swapHTML` write markup into the page, and they escape anything that is not the output of `html` or `raw`. `esc()` is gone. Runbook steps mark commands with backticks, not `<code>`. `scripts/ui-lint` keeps it that way. IDs: FR-UI-10, FR-UI-14.
 
+## The hub replaces the simulation (U2)
+
+- `js/api/` is new: `client.js` (requests, problem errors, CSRF, 401), `stream.js` (server-sent events over `fetch`, so keepalive comments and `Last-Event-ID` are the page's own), `store.js` (session, snapshot, events, the five states), `adapters.js` (API objects to what the render functions read). `js/26-hub.js` puts the store into the arrays the pages already render. IDs: FR-UI-03, FR-HUB-07.
+- Demo data, the simulation, the state switcher, the pause button and `?state=`, `?data=`, `?hover=`, `?tune=` moved to `web/dev`, embedded only with `-tags dev`. `?data=hub` in a dev build reads the hub instead. IDs: FR-UI-01.
+- Outside a dev build, Incidents, Uptime, Alerts, Logs, host detail and Add host are hidden until their backends merge (`PENDING`).
+- A viewer is not shown write controls (FR-UI-02). Quiet hours are no longer kept in `localStorage` (FR-UI-12).
+- Signed out, or before setup, the page shows one line. `STORE.login` and `STORE.logout` wait for the pages of U7.
+
 ## A message when the page cannot start
 
 Reason: a script or the stylesheet that fails to load must not leave a blank or unstyled page without a word. `index.html` carries one sentence; `boot.js` removes it once everything before it ran and the styles applied, and the stylesheet keeps it invisible for the first 4 seconds. IDs: FR-UI-04.

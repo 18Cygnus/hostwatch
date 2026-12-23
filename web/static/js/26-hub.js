@@ -12,7 +12,7 @@ function showError(error, {button, inputs = {}} = {}){
   if (button && error.retryAfter) holdControl(button, error.retryAfter, error.message);
 }
 const NOTICES = {signedOut: 'You are not signed in.', needsSetup: 'This hub is not set up yet.'};
-let dayStart = null, painted = '';
+let dayStart = null, painted = '', paintedPhase = '';
 function paintStore(){
   const s = STORE.state, zone = s.settings?.timezone ?? 'UTC', hubNow = () => Date.now() + s.offset;
   ZONE = zoneName(zone);
@@ -29,7 +29,9 @@ function paintStore(){
   const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role].join('|');
   if (frame === painted){ syncStatusBar(); paintLive(); return; }
   painted = frame;
-  s.phase === 'ready' ? route() : render();
+  /* route() reads the address again and closes dialogs, so it runs only when the data first arrives. */
+  s.phase === 'ready' && paintedPhase !== 'ready' ? route() : render();
+  paintedPhase = s.phase;
 }
 function createHub(){
   const request = window.fetch.bind(window);

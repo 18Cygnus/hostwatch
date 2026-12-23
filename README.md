@@ -4,7 +4,7 @@ hostwatch is self-hosted monitoring for individuals and homelabs, from a few hos
 
 ## Status
 
-Pre-alpha. Nothing usable yet. `hw hub` starts, answers `/healthz`, serves the prototype UI with demo data from `web/`, and serves no API yet. The repository also holds the machine contracts the code reads (`spec/openapi.yaml`, `spec/schema-hostwatch.sql`, `spec/schema-metrics.sql`).
+Pre-alpha. Nothing usable yet. `hw hub` starts, answers `/healthz`, and serves the UI from `web/`. Pages whose backend is not built yet are hidden. `go run -tags dev ./cmd/hw hub` shows the whole UI with demo data. The repository also holds the machine contracts the code reads (`spec/openapi.yaml`, `spec/schema-hostwatch.sql`, `spec/schema-metrics.sql`).
 
 ## Documentation
 
@@ -19,7 +19,7 @@ The code is written by AI agents under the owner's review. Every change goes thr
 You need Go 1.27 or newer.
 
 ```sh
-make check      # gofmt, tidy, vet, staticcheck, govulncheck, offline race tests, arch tests, ui-diff, spec check, both builds
+make check      # gofmt, tidy, vet, staticcheck, govulncheck, offline race tests, arch tests, UI checks (needs Node 24), spec check, both builds
 make ui-e2e     # Playwright tests of web/ (needs Node 22 and `npx playwright install` in web/tools)
 make benchcmp OLD=old.txt NEW=new.txt  # benchstat comparison of two go test -bench outputs
 make spec-sync  # copy the three contracts from the local spec into spec/

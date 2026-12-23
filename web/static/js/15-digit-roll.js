@@ -28,7 +28,7 @@ function liveEl(k){
   return el;
 }
 /* What decides the markup rather than a number in it: status, which metrics exist, check state. A change re-renders. */
-const dataSig = () => RECENT.join() + '|' + HOSTS.map(h => h.id + h.status + h.group + h.note + h.lastReport + [h.cpu, h.mem, h.disk, h.load, h.net].map(v => v == null ? 0 : 1).join('')).join() + '|' + CHECKS.map(c => c.id + c.st + (c.ms == null) + !!c.paused).join();
+const dataSig = () => RECENT.join() + '|' + HOSTS.map(h => h.id + h.status + h.group + h.note + h.lastReport + h.silentFor + [h.cpu, h.mem, h.disk, h.load, h.net].map(v => v == null ? 0 : 1).join('')).join() + '|' + CHECKS.map(c => c.id + c.st + (c.ms == null) + !!c.paused).join();
 /* Ticks write only host rows near the screen (A16): a row scrolling into view is brought up to date as it arrives. At
    homelab scale that is every row; at 1,000 hosts it is ~40 text swaps per tick instead of ~3,700. */
 const livePut = (k, text, cls) => { const el = liveEl(k); if (!el) return; if (el.textContent !== text) el.textContent = text; if (cls != null && el.className !== cls) el.className = cls; };

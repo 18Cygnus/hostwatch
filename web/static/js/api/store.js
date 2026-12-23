@@ -9,6 +9,7 @@ const GRACE_MS = 3000;
 const OFFLINE_AFTER_MS = 60000;
 const POLL_MS = 5000;
 const RENEW_MS = 30 * 60000;
+const REPAINT_MS = 10000;
 
 /**
  * FR-UI-03. A drop shorter than the grace period stays `live`; after it the data is `stale` for 60 s, then only
@@ -25,7 +26,7 @@ function connectionState({reachable, downSince, freshAt, intervalMs, now}) {
 }
 
 /**
- * @param {{client: ReturnType<typeof createClient>, connect: (handlers: {onFrame: (frame: Frame) => void, onDown: () => void}) => ReturnType<typeof createStream>, onChange: () => void, reload: () => void}} deps
+ * @param {{client: ReturnType<typeof createClient>, connect: (handlers: {onFrame: (frame: Frame) => void, onBeat: () => void, onDown: () => void}) => ReturnType<typeof createStream>, onChange: () => void, reload: () => void}} deps
  */
 function createStore({client, connect, onChange, reload}) {
   const state = {
@@ -50,20 +51,23 @@ function createStore({client, connect, onChange, reload}) {
   };
   /** @type {number | null} */
   let downSince = null;
-  let reachable = true, polledAt = 0, askedAt = 0, session = 0, again = false;
+  let reachable = true, polledAt = 0, askedAt = 0, paintedAt = 0, heardAt = 0, session = 0, again = false;
+  /** @type {Promise<unknown> | null} */
+  let running = null;
   /** @type {[string, any, string][] | null} */
   let buffered = null;
   /** @type {Map<string, number>} */
   const applied = new Map();
 
   const connection = () => state.phase === 'ready'
-    ? connectionState({reachable, downSince, freshAt: state.freshAt, intervalMs: (state.settings?.agent_interval_seconds ?? 15) * 1000, now: Date.now()})
-    : state.phase === 'loading' ? 'loading' : state.phase === 'failed' ? 'offline' : 'live';
+    ? connectionState({reachable, downSince, freshAt: Math.max(state.freshAt, heardAt), intervalMs: (state.settings?.agent_interval_seconds ?? 15) * 1000, now: Date.now()})
+    : state.phase === 'loading' ? 'loading' : reachable ? 'live' : 'offline';
   let painting = false;
   const update = () => {
     state.connection = connection();
     if (painting) return;
     painting = true;
+    paintedAt = Date.now();
     queueMicrotask(() => {
       painting = false;
       onChange();
@@ -71,6 +75,9 @@ function createStore({client, connect, onChange, reload}) {
   };
   const stream = connect({
     onFrame: receive,
+    onBeat() {
+      heardAt = Date.now();
+    },
     onDown() {
       downSince ??= Date.now();
     },
@@ -92,11 +99,8 @@ function createStore({client, connect, onChange, reload}) {
     return hosts;
   }
 
-  async function refresh() {
-    if (buffered) {
-      again = true;
-      return;
-    }
+  /** One fetch of everything. Events that arrive meanwhile are applied on top of it. */
+  async function snapshot() {
     const mine = session;
     askedAt = Date.now();
     buffered = [];
@@ -115,11 +119,21 @@ function createStore({client, connect, onChange, reload}) {
       const queued = buffered;
       buffered = null;
       if (mine === session) queued?.forEach((frame) => apply(...frame));
-      if (again) {
-        again = false;
-        refresh().then(update);
-      }
     }
+  }
+
+  /** Never two fetches at once: asking during one runs one more after it, and both callers wait for that. */
+  function refresh() {
+    if (running) again = true;
+    running ??= (async () => {
+      do {
+        again = false;
+        await snapshot();
+      } while (again);
+      running = null;
+      update();
+    })();
+    return running;
   }
 
   async function load() {
@@ -132,11 +146,12 @@ function createStore({client, connect, onChange, reload}) {
       if (mine !== session) return;
       state.phase = 'failed';
       state.error = /** @type {ApiError} */ (error);
+      reachable = !state.error.unreachable;
       return update();
     }
-    const snapshot = refresh();
+    const first = refresh();
     stream.open();
-    await snapshot;
+    await first;
     if (mine !== session) return;
     state.phase = state.hub ? 'ready' : 'failed';
     update();
@@ -150,7 +165,7 @@ function createStore({client, connect, onChange, reload}) {
     if (event === 'bye') return client.expire();
     if (event === 'hello' || event === 'resync') {
       if (event === 'resync') applied.clear();
-      refresh().then(update);
+      refresh();
     } else if (buffered) buffered.push([event, JSON.parse(data), id]);
     else apply(event, JSON.parse(data), id);
     update();
@@ -173,8 +188,8 @@ function createStore({client, connect, onChange, reload}) {
         latest: body.latest ?? host.latest,
       });
       if (!changed) return update();
-      refresh().then(update);
-    } else if (['host.updated', 'host.created', 'hub.status_changed', 'incident.changed'].includes(name)) refresh().then(update);
+      refresh();
+    } else if (['host.updated', 'host.created', 'hub.status_changed', 'incident.changed'].includes(name)) refresh();
     update();
   }
 
@@ -210,7 +225,7 @@ function createStore({client, connect, onChange, reload}) {
       if (state.phase === 'failed') return load();
       if (state.phase !== 'ready') return;
       stream.open();
-      return refresh().then(update);
+      return refresh();
     },
     /**
      * Called once a second: polls while the stream is down and notices when the data ages. The stream does not renew
@@ -229,10 +244,9 @@ function createStore({client, connect, onChange, reload}) {
         const gone = !reachable;
         refresh().then(() => {
           if (gone && reachable) stream.open();
-          update();
         });
       }
-      if (connection() !== state.connection) update();
+      if (connection() !== state.connection || now - paintedAt >= REPAINT_MS) update();
     },
   };
 }

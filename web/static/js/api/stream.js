@@ -41,9 +41,9 @@ const STREAM_IDLE_MS = 45000;
 const STREAM_MAX_DELAY_MS = 30000;
 
 /**
- * @param {{fetch: typeof fetch, onFrame: (frame: Frame) => void, onDown: () => void, onUnauthenticated: () => void}} options
+ * @param {{fetch: typeof fetch, onFrame: (frame: Frame) => void, onBeat: () => void, onDown: () => void, onUnauthenticated: () => void}} options
  */
-function createStream({fetch, onFrame, onDown, onUnauthenticated}) {
+function createStream({fetch, onFrame, onBeat, onDown, onUnauthenticated}) {
   let lastId = '', base = 1000, attempt = 0, retryAt = 0, heardAt = 0, stopped = true;
   /** @type {AbortController | undefined} */
   let current;
@@ -99,6 +99,7 @@ function createStream({fetch, onFrame, onDown, onUnauthenticated}) {
         const reader = response.body.getReader();
         for (let part = await reader.read(); !part.done && alive(); part = await reader.read()) {
           listen();
+          onBeat();
           feed(decoder.decode(part.value, {stream: true}));
         }
       }
