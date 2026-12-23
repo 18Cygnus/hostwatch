@@ -1,7 +1,9 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -122,5 +124,61 @@ func TestFR_HOST_03_1_2_3_5_H4_7_FR_CHECK_13_1_EnrollmentTokens(t *testing.T) {
 	req := request{method: "POST", url: "/api/v1/enrollment-tokens", body: `{}`, as: f.admin}
 	if rec := f.do(req); rec.Code != 422 || code(rec) != "invalid_config" || !strings.Contains(rec.Body.String(), "public_url in Settings") {
 		t.Error(rec.Code, rec.Body)
+	}
+}
+
+func TestFR_HOST_03_B2_LimitsDefaultsAndTheLastSecondOfAToken(t *testing.T) {
+	f := newFleet(t)
+	var tags []string
+	for i := range 21 {
+		tags = append(tags, fmt.Sprintf("tag_%026d", i))
+		f.exec(t, "INSERT INTO tags (id, name) VALUES (?, ?)", tags[i], fmt.Sprintf("t%d", i))
+	}
+	for _, list := range [][]string{tags, {tags[0], tags[0]}} {
+		body, _ := json.Marshal(map[string]any{"default_tag_ids": list})
+		f.clock.Advance(6 * time.Minute)
+		f.send(t, "POST", "/api/v1/enrollment-tokens", "", string(body), 422)
+	}
+	if rec := f.get(t, "/api/v1/enrollment-tokens", "/api/v1/enrollment-tokens?status=used", f.admin); rec.Code != 400 {
+		t.Error("unknown status filter:", rec.Code)
+	}
+
+	f.exec(t, "UPDATE hub_settings SET enrollment_token_ttl_seconds = 900")
+	f.exec(t, "UPDATE users SET display_name = 'Ada L.'")
+	made := f.token(t, `{"label":"web servers"}`)
+	token := made.Token
+	if token.ExpiresAt.Sub(token.CreatedAt) != 15*time.Minute || token.Label != "web servers" || token.CreatedBy.DisplayName != "Ada L." {
+		t.Errorf("%+v %+v", token, token.CreatedBy)
+	}
+	for i := range 51 {
+		f.exec(t, "INSERT INTO hosts (id, name, agent_secret_hash, created_via_token_id, created_at) VALUES (?, ?, ?, ?, ?)",
+			fmt.Sprintf("hst_%026d", i), fmt.Sprintf("h%02d", i), fmt.Sprintf("%064d", i), token.ID, i+1)
+	}
+	view := func() enrollmentView {
+		return into[enrollmentView](t, f.call(t, "/api/v1/enrollment-tokens/{enrollment_token_id}",
+			request{method: "GET", url: "/api/v1/enrollment-tokens/" + token.ID, as: f.admin}), 200)
+	}
+	f.clock.Advance(token.ExpiresAt.Sub(f.clock.Now()) - time.Second)
+	if got := view(); got.Status != "active" || len(got.Hosts) != 50 || got.Hosts[0].Name != "h50" || got.Hosts[49].Name != "h01" {
+		t.Error(got.Status, len(got.Hosts))
+	}
+	f.clock.Advance(time.Second)
+	if got := view(); got.Status != "expired" {
+		t.Error("at expires_at the list says", got.Status)
+	}
+	if err := f.agents.CheckToken(t.Context(), made.Secret); !errors.Is(err, ingest.ErrTokenExpired) {
+		t.Error("at expires_at enroll says", err)
+	}
+
+	revoked := f.token(t, `{}`).Token
+	f.send(t, "DELETE", "/api/v1/enrollment-tokens/{enrollment_token_id}", "/api/v1/enrollment-tokens/"+revoked.ID, "", 204)
+	f.clock.Advance(time.Hour)
+	token.ID = revoked.ID
+	if got := view(); got.Status != "revoked" {
+		t.Error("revoked, then expired:", got.Status)
+	}
+	got := f.strings(t, "SELECT meta_json FROM audit_events WHERE action = 'enrollment_token.revoke'")
+	if !slices.Equal(got, []string{`{"token_prefix":"` + revoked.TokenPrefix + `"}`}) {
+		t.Error(got)
 	}
 }
