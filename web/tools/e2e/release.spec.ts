@@ -29,7 +29,7 @@ function start() {
 }
 
 const stop = () => new Promise<void>((resolve) => {
-  if (hub.exitCode !== null || hub.signalCode !== null) return resolve();
+  if (!hub || hub.exitCode !== null || hub.signalCode !== null) return resolve();
   hub.once('exit', () => resolve());
   hub.kill();
 });
@@ -40,7 +40,7 @@ test.use({ baseURL: origin });
 test.beforeAll(async () => {
   test.setTimeout(240_000);
   dir = mkdtempSync(path.join(tmpdir(), 'hw-release-'));
-  execFileSync('go', ['build', '-o', path.join(dir, 'hw'), './cmd/hw'], { cwd: path.join(web, '..') });
+  execFileSync('go', ['build', '-buildvcs=false', '-o', path.join(dir, 'hw'), './cmd/hw'], { cwd: path.join(web, '..') });
   await start();
 });
 
