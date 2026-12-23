@@ -31,6 +31,10 @@ To update, run the same script again without `--token`. The host keeps its ident
 
 The agent connects to the hub directly and ignores `HTTPS_PROXY`. On a host that reaches the internet only through a proxy, the download can work while the agent cannot enroll or report.
 
+## On the machine that runs the hub
+
+The hub and the agent are the same program, `/usr/local/bin/hw`. Where `hostwatch-hub.service` exists, the script downloads nothing and leaves that file alone: the agent runs the hub's version, and the script says which one. `--version` with any other version is refused with exit code 2. Update the hub the way you installed it, then run the script again to restart the agent on the new version. If `hw` is missing or does not run there, repair the hub first.
+
 ## What the download check protects
 
 | Situation | Protected |

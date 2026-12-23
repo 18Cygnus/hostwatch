@@ -104,7 +104,7 @@ status)
 	echo 'name: "app-jkt-03"'
 	exit "${FAKE_STATUS_EXIT:-0}"
 	;;
-version) echo "hw agent ` + version + `" ;;
+version) echo "hw agent ` + version + ` commit=TEST protocol_version=1" ;;
 esac
 `)
 }
@@ -1003,6 +1003,57 @@ func TestFR_AGENT_11_UserWithoutItsGroup(t *testing.T) {
 		}
 		write(t, b.path("group"), []byte(b.read("group")+"hostwatch-agent:x:0:\n"), 0o644)
 		b.ok(args...)
+	})
+}
+
+func TestFR_AGENT_11_OnTheHubMachineHwBelongsToTheHub(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		hubBinary := string(fakeBinary("0.5.0"))
+		onHubMachine := func(binary string) *box {
+			b := newBox(t, shell, h)
+			write(t, b.path("units/hostwatch-hub.service"), []byte("hub"), 0o644)
+			if binary != "" {
+				write(t, b.path("bin/hw"), []byte(binary), 0o755)
+			}
+			b.env["HW_DOWNLOAD_BASE"] = h.release(t, "0.1.0", fakeBinary("0.1.0"))
+			return b
+		}
+
+		b := onHubMachine(hubBinary)
+		b.script = InstallScript(h.URL, "0.1.0")
+		for _, args := range [][]string{{"--token", "hwe_TESTSECRET"}, nil, {"--version", "0.5.0"}} {
+			r := b.ok(args...)
+			if !strings.Contains(r.stdout, "this machine runs the hostwatch hub, the agent uses its /usr/local/bin/hw, version 0.5.0\n") {
+				t.Errorf("%q: no note: %q", args, r.stdout)
+			}
+		}
+		if b.read("bin/hw") != hubBinary || strings.Contains(b.read("steps"), "curl ") || !b.exists("active") ||
+			!b.exists("lib/hostwatch-agent/credentials.json") || b.read("units/hostwatch-agent.service") != scriptUnit(t) {
+			t.Errorf("not installed around the hub's binary: %q %v", b.read("steps"), b.snapshot())
+		}
+
+		before, calls := b.snapshot(), len(b.read("calls"))
+		r := b.run("--version", "0.1.0")
+		if r.code != 2 || !strings.Contains(r.stderr, "version 0.5.0") || !strings.Contains(r.stderr, "--version 0.1.0") ||
+			!maps.Equal(before, b.snapshot()) || strings.Contains(b.read("calls")[calls:], "systemctl") {
+			t.Errorf("another version: exit %d %q %q", r.code, r.stderr, b.read("calls")[calls:])
+		}
+
+		b.env["FAKE_CRASH"] = "1"
+		if r := b.run(); r.code != 6 || strings.Contains(r.stderr, "--version") {
+			t.Errorf("crash on the hub machine: exit %d %q", r.code, r.stderr)
+		}
+
+		for label, binary := range map[string]string{"missing": "", "cannot run": "#!/nonexistent\n"} {
+			b := onHubMachine(binary)
+			before := b.snapshot()
+			r := b.run("--token", "hwe_TESTSECRET", "--hub", h.URL, "--version", "0.1.0")
+			if r.code != 1 || !strings.Contains(r.stderr, "runs the hostwatch hub, but /usr/local/bin/hw is missing or does not run. Repair the hub first") ||
+				!maps.Equal(before, b.snapshot()) || b.exists("lib/hostwatch-agent") || strings.Contains(b.read("steps"), "curl ") {
+				t.Errorf("hub binary %s: exit %d %q", label, r.code, r.stderr)
+			}
+		}
 	})
 }
 

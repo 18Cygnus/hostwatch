@@ -14,6 +14,7 @@ SERVICE=hostwatch-agent
 BIN=/usr/local/bin/hw
 BIN_NEW=/usr/local/bin/.hostwatch-agent.new
 UNIT=/etc/systemd/system/$SERVICE.service
+HUB_UNIT=/etc/systemd/system/hostwatch-hub.service
 STATE=/var/lib/$SERVICE
 CREDS=$STATE/credentials.json
 
@@ -27,7 +28,8 @@ die() {
 }
 
 is_hw() {
-	case $(runuser -u nobody -- "$1" agent version </dev/null) in "hw agent "*) ;; *) return 1 ;; esac
+	found=$(runuser -u nobody -- "$1" agent version </dev/null) || :
+	case $found in "hw agent "*) found=${found#hw agent } && found=${found%% *} ;; *) return 1 ;; esac
 }
 
 usage() {
@@ -67,6 +69,7 @@ insecure=
 uninstall=
 purge=
 died=
+pinned=
 unset HW_TOKEN HW_GROUP HW_NAME HW_PROVIDER HW_REGION HW_HUB_URL HW_INTERVAL HW_ALLOW_INSECURE_HTTP HW_CREDS_FILE
 
 while [ $# -gt 0 ]; do
@@ -81,7 +84,7 @@ while [ $# -gt 0 ]; do
 		--region) region=$2 ;;
 		--interval) interval=$2 ;;
 		--hub) hub=$2 ;;
-		--version) version=$2 ;;
+		--version) version=$2 pinned=1 ;;
 		esac
 		shift 2
 		;;
@@ -122,7 +125,7 @@ if [ -n "$uninstall" ]; then
 	if [ -f "$UNIT" ] || id "$SERVICE" >/dev/null 2>&1; then installed=1; fi
 	[ ! -f "$UNIT" ] || systemctl disable --now "$SERVICE"
 	if [ -n "$installed" ]; then
-		if [ -f /etc/systemd/system/hostwatch-hub.service ]; then
+		if [ -f "$HUB_UNIT" ]; then
 			note "$BIN is kept because the hub on this machine uses it"
 		elif [ ! -e "$BIN" ] || is_hw "$BIN"; then
 			rm -f "$BIN"
@@ -158,11 +161,21 @@ for tool in curl tar sha256sum mktemp getent useradd runuser flock; do
 	command -v "$tool" >/dev/null || die 1 "$tool is missing, install it and run again"
 done
 getent passwd nobody >/dev/null || die 1 "this host has no user nobody, which tries out the binary. Create it and run again"
-case $version in '' | [!0-9A-Za-z]* | *[!0-9A-Za-z.+_-]*) die 2 "no usable version, pass --version X.Y.Z" ;; esac
 again="register it again with 'sudo runuser -u $SERVICE -- $BIN agent enroll --hub URL --token TOKEN --force'"
 archive=hostwatch_${version}_linux_$arch.tar.gz
-if [ -e "$BIN" ] || [ -L "$BIN" ]; then
-	is_hw "$BIN" || die 1 "$BIN is another program, not hostwatch's hw. Move it away and run again. Nothing was changed."
+shared=
+if [ -f "$HUB_UNIT" ]; then
+	shared=1
+	is_hw "$BIN" ||
+		die 1 "this machine runs the hostwatch hub, but $BIN is missing or does not run. Repair the hub first, then run this again. Nothing was changed."
+	[ -z "$pinned" ] || [ "$version" = "$found" ] ||
+		die 2 "the hub on this machine uses $BIN, version $found, so --version $version cannot be installed. Update the hub first, or run without --version. Nothing was changed."
+	note "this machine runs the hostwatch hub, the agent uses its $BIN, version $found"
+else
+	case $version in '' | [!0-9A-Za-z]* | *[!0-9A-Za-z.+_-]*) die 2 "no usable version, pass --version X.Y.Z" ;; esac
+	if [ -e "$BIN" ] || [ -L "$BIN" ]; then
+		is_hw "$BIN" || die 1 "$BIN is another program, not hostwatch's hw. Move it away and run again. Nothing was changed."
+	fi
 fi
 if [ -f "$CREDS" ]; then
 	enrolled=1
@@ -179,18 +192,20 @@ else
 	[ -n "$hub" ] || die 2 "--hub is required"
 fi
 
-tmp=$(mktemp -d)
-base=${HW_DOWNLOAD_BASE:-https://github.com/18Cygnus/hostwatch/releases/download/v$version}
-base=${base%/}
-for file in "$archive" checksums.txt; do
-	curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 30 --max-time 600 \
-		-o "$tmp/$file" "$base/$file" ||
-		die 4 "cannot download version $version from $base/$file (https only). Check that this release exists and that this host can reach it. Nothing was changed."
-done
-(cd "$tmp" && grep " [ *]$archive\$" checksums.txt | sha256sum -c) >/dev/null 2>&1 ||
-	die 4 "checksum of $archive from $base does not match checksums.txt (version $version). Nothing was changed."
-{ tar -xzOf "$tmp/$archive" hw >"$tmp/hw" && [ -s "$tmp/hw" ]; } ||
-	die 4 "$archive from $base has no usable hw binary. Nothing was changed."
+if [ -z "$shared" ]; then
+	tmp=$(mktemp -d)
+	base=${HW_DOWNLOAD_BASE:-https://github.com/18Cygnus/hostwatch/releases/download/v$version}
+	base=${base%/}
+	for file in "$archive" checksums.txt; do
+		curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 30 --max-time 600 \
+			-o "$tmp/$file" "$base/$file" ||
+			die 4 "cannot download version $version from $base/$file (https only). Check that this release exists and that this host can reach it. Nothing was changed."
+	done
+	(cd "$tmp" && grep " [ *]$archive\$" checksums.txt | sha256sum -c) >/dev/null 2>&1 ||
+		die 4 "checksum of $archive from $base does not match checksums.txt (version $version). Nothing was changed."
+	{ tar -xzOf "$tmp/$archive" hw >"$tmp/hw" && [ -s "$tmp/hw" ]; } ||
+		die 4 "$archive from $base has no usable hw binary. Nothing was changed."
+fi
 
 if ! id "$SERVICE" >/dev/null 2>&1; then
 	if getent group "$SERVICE" >/dev/null; then set -- --gid "$SERVICE"; else set -- --user-group; fi
@@ -201,11 +216,13 @@ getent group "$SERVICE" >/dev/null ||
 mkdir -p "$STATE" "${BIN%/*}"
 chown "$SERVICE:$SERVICE" "$STATE"
 chmod 0700 "$STATE"
-cp "$tmp/hw" "$BIN_NEW"
-chmod 0755 "$BIN_NEW"
-is_hw "$BIN_NEW" || die 4 "the hw binary of version $version does not run on this host, $BIN was not changed"
-sync "$BIN_NEW"
-mv -f "$BIN_NEW" "$BIN"
+if [ -z "$shared" ]; then
+	cp "$tmp/hw" "$BIN_NEW"
+	chmod 0755 "$BIN_NEW"
+	is_hw "$BIN_NEW" || die 4 "the hw binary of version $version does not run on this host, $BIN was not changed"
+	sync "$BIN_NEW"
+	mv -f "$BIN_NEW" "$BIN"
+fi
 
 if [ -z "$enrolled" ]; then
 	HW_TOKEN=$token HW_HUB_URL=$hub HW_GROUP=$group HW_NAME=$name HW_PROVIDER=$provider \
@@ -260,7 +277,8 @@ if [ -n "$insecure" ]; then
 	printf '[Service]\nEnvironment=HW_ALLOW_INSECURE_HTTP=1\n' | put "$UNIT.d/insecure-http.conf"
 fi
 
-logs="see 'journalctl -u $SERVICE'. If the new version is at fault, run this again with --version and the previous one"
+logs="see 'journalctl -u $SERVICE'"
+[ -n "$shared" ] || logs="$logs. If the new version is at fault, run this again with --version and the previous one"
 { systemctl daemon-reload && systemctl enable --quiet "$SERVICE"; } || die 6 "cannot enable $SERVICE, $logs"
 systemctl stop "$SERVICE" || :
 rm -f "$STATE/state.json"
