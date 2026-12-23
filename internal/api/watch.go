@@ -50,13 +50,9 @@ type hostDeleted struct {
 	HostID string `json:"host_id"`
 }
 
-func (f *Feed) Start(ctx context.Context) error {
+func (f *Feed) Start(ctx context.Context) (run func(), err error) {
 	before, _, err := f.look(ctx, observed{})
-	if err != nil {
-		return err
-	}
-	go f.run(ctx, before)
-	return nil
+	return func() { f.run(ctx, before) }, err
 }
 
 func (f *Feed) run(ctx context.Context, before observed) {

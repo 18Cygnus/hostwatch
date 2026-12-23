@@ -15,5 +15,9 @@ func wireStream(ctx context.Context, db *sqlitex.DB, accounts *auth.Service, key
 	feed := api.NewFeed(db, accounts, clock.Real{}, o.Log)
 	handlers := api.HubHandlers(db, accounts, key, clock.Real{}, o.Log)
 	handlers["getStream"] = feed
-	return handlers, feed.Start(ctx)
+	run, err := feed.Start(ctx)
+	if err == nil {
+		o.background.Go(run)
+	}
+	return handlers, err
 }
