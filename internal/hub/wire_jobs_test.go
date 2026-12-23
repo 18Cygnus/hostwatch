@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -263,5 +264,93 @@ func TestFR_METRIC_03_P2_01_NoMinutesRolledLeavesTheHoursAlone(t *testing.T) {
 	}
 	if got := count(t, db.Metrics.Reader, "metrics_meta"); got != "0" {
 		t.Fatal("a watermark was written without minutes", got)
+	}
+}
+
+func TestFR_METRIC_04_P2_03_ADayOfTheScheduleKeepsWhatIsFreshAndDropsWhatIsNot(t *testing.T) {
+	db, fake := openAt(t, t.TempDir()), testkit.NewClock()
+	end := testkit.Epoch.Add(24 * time.Hour)
+	ago := func(d time.Duration) int64 { return end.Add(-d).Unix() }
+	live, gone := testkit.HostID(1), testkit.HostID(2)
+	statements(t, db.Hostwatch.Writer, "UPDATE hub_settings SET timezone = 'Asia/Jakarta'",
+		"INSERT INTO hosts (id, name, agent_secret_hash) VALUES ('"+live+"', 'h', printf('%064d', 1))",
+		"INSERT INTO checks (id, name, type, target) VALUES ('"+checkID+"', 'c', 'tcp', 'h:1')")
+	for _, host := range []string{live, gone} {
+		statements(t, db.Metrics.Writer,
+			fmt.Sprintf("INSERT INTO host_presence (host_id, last_seen_at) VALUES ('%s', 1)", host),
+			fmt.Sprintf("INSERT INTO host_samples (host_id, ts, agent_ts) VALUES ('%[1]s', %[2]d, %[2]d), ('%[1]s', %[3]d, %[3]d)", host, ago(49*time.Hour), ago(2*time.Hour)),
+			fmt.Sprintf("INSERT INTO host_disks_1m (host_id, mount, ts, used_bytes, total_bytes) VALUES ('%[1]s', '/', %[2]d, 1, 2), ('%[1]s', '/', %[3]d, 1, 2)", host, ago(73*time.Hour), ago(2*time.Hour)),
+			fmt.Sprintf("INSERT INTO host_rollups_1m (host_id, ts, n) VALUES ('%s', %d, 1)", host, ago(16*24*time.Hour)),
+			fmt.Sprintf("INSERT INTO host_rollups_1h (host_id, ts, n) VALUES ('%s', %d, 1)", host, ago(92*24*time.Hour)))
+	}
+	statements(t, db.Metrics.Writer,
+		"INSERT INTO check_state (check_id, state_since) VALUES ('"+checkID+"', 1)",
+		fmt.Sprintf("INSERT INTO check_results (check_id, ts, ok) VALUES ('%[1]s', %[2]d, 1), ('%[1]s', %[3]d, 1)", checkID, ago(9*24*time.Hour), ago(2*time.Hour)),
+		fmt.Sprintf("INSERT INTO check_rollups_1h (check_id, ts, runs, ok_runs, fail_runs, slow_runs) VALUES ('%[1]s', %[2]d, 1, 1, 0, 0), ('%[1]s', %[3]d, 1, 1, 0, 0)",
+			checkID, ago(121*24*time.Hour), ago(10*24*time.Hour)),
+		fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 39999)
+			INSERT INTO hub_events (ts, kind, text) SELECT %d, 'host_online', printf('%%.*c', 300, 'x') FROM n`, ago(9*24*time.Hour)),
+		fmt.Sprintf("INSERT INTO hub_events (ts, kind, text) VALUES (%d, 'host_online', 'fresh')", ago(24*time.Hour)),
+		fmt.Sprintf(`INSERT INTO notification_outbox (kind, channel_id, payload_json, state, next_attempt_at, created_at)
+			VALUES ('firing', 'c', '{}', 'sent', 0, %d), ('firing', 'c', '{}', 'sent', 0, %d)`, ago(9*24*time.Hour), ago(24*time.Hour)))
+	pages := func() int {
+		n, err := strconv.Atoi(dump(t, db.Metrics.Reader, "SELECT page_count FROM pragma_page_count")[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := pages()
+	logs := &syncBuffer{}
+	j := newJobs(db, fake, slog.New(slog.NewTextHandler(logs, nil)))
+	for !fake.Now().After(end) {
+		j.tick(t.Context())
+		fake.Advance(5 * time.Minute)
+	}
+	if logs.String() != "" {
+		t.Fatal(logs)
+	}
+	for from, want := range map[string]string{
+		"host_samples": "1", "host_disks_1m": "1", "host_rollups_1m": "2", "host_rollups_1h": "2",
+		"check_results": "1", "check_rollups_1h": "2", "hub_events": "1", "notification_outbox": "1", "host_presence": "1", "check_state": "1",
+	} {
+		if got := count(t, db.Metrics.Reader, from); got != want {
+			t.Error(from, got, "want", want)
+		}
+	}
+	if freed := before - pages(); freed < 1800 {
+		t.Error("the daily vacuum gave back", freed, "pages")
+	}
+	jakarta, err := time.LoadLocation("Asia/Jakarta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, at := range map[string]string{"purge_auth": "03:15", "retention_audit": "03:20", "retention_incidents": "03:25",
+		"retention_rollup_1h": "03:30", "orphan_sweep": "03:40", "incremental_vacuum": "03:50", "optimize": "04:00"} {
+		last, err := strconv.ParseInt(dump(t, db.Metrics.Reader, "SELECT value FROM metrics_meta WHERE key = 'job."+name+".last_run_at'")[0], 10, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := time.Unix(last, 0).In(jakarta).Format("2 15:04"); got != "2 "+at {
+			t.Error(name, "last ran at", got, "want 2", at)
+		}
+	}
+}
+
+func TestFR_METRIC_04_P2_03_ZeroDaysKeepsAuditAndIncidentsForever(t *testing.T) {
+	db, fake := openAt(t, t.TempDir()), testkit.NewClock()
+	statements(t, db.Hostwatch.Writer, "UPDATE hub_settings SET retention_audit_days = 0, retention_incident_days = 0",
+		"INSERT INTO audit_events (id, ts, actor_label, action) VALUES ('aud_00000000000000000000000001', 1, 'system', 'a.b')",
+		`INSERT INTO incidents (id, rule_name, rule_kind, urgency, severity, dedup_key, subject_type, title, status, opened_at, resolved_at, resolve_reason)
+			VALUES ('inc_00000000000000000000000001', 'r', 'k', 'wake', 'crit', 'k', 'hub', 't', 'resolved', 1, 1, 'recovered')`)
+	logs := &syncBuffer{}
+	newJobs(db, fake, slog.New(slog.NewTextHandler(logs, nil))).tick(t.Context())
+	for _, table := range []string{"audit_events", "incidents"} {
+		if got := count(t, db.Hostwatch.Reader, table); got != "1" {
+			t.Error(table, got)
+		}
+	}
+	if logs.String() != "" {
+		t.Fatal(logs)
 	}
 }
