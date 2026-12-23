@@ -56,7 +56,7 @@ func render(id int64, name string, data []byte) []byte {
 }
 
 func (f *Feed) Publish(name string, data any) {
-	body, err := json.Marshal(data, json.Deterministic(true))
+	body, err := json.Marshal(data)
 	if err != nil {
 		f.log.Error("event not published", "event", name, "error", err)
 		return
@@ -86,18 +86,17 @@ func (f *Feed) evict() {
 	}
 }
 
-func (f *Feed) after(cursor int64) (frames []frame, newest int64, lost bool, changed <-chan struct{}) {
+func (f *Feed) after(cursor int64) (next frame, lost bool, changed <-chan struct{}) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.evict()
-	if cursor < f.floor || cursor > f.last {
-		return nil, f.last, true, f.changed
+	switch {
+	case cursor < f.floor || cursor > f.last:
+		return frame{id: f.last}, true, f.changed
+	case cursor < f.last:
+		return f.ring[cursor-f.floor], false, f.changed
 	}
-	i := len(f.ring)
-	for i > 0 && f.ring[i-1].id > cursor {
-		i--
-	}
-	return slices.Clone(f.ring[i:]), f.last, false, f.changed
+	return frame{}, false, f.changed
 }
 
 func (f *Feed) join(owner string) (leave func(), ok bool) {
@@ -121,15 +120,19 @@ type standing struct {
 	principal auth.Principal
 	commits   uint64
 	at        time.Time
+	unknown   bool
 }
 
 func (g *standing) valid(ctx context.Context) bool {
+	if ctx.Err() != nil {
+		return false
+	}
 	commits, now := g.feed.db.Hostwatch.Writer.Commits(), g.feed.clock.Now()
 	if commits == g.commits && now.Sub(g.at) < g.feed.keepalive {
 		return true
 	}
 	valid, err := g.feed.auth.Valid(ctx, g.principal)
-	if err != nil && ctx.Err() == nil {
+	if g.unknown = err != nil; g.unknown && ctx.Err() == nil {
 		g.feed.log.Error("stream closed, its credential could not be checked", "error", err)
 	}
 	g.commits, g.at = commits, now
@@ -159,6 +162,9 @@ func (f *Feed) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	cursor, helloID, reason := f.resume(r.Header.Get("Last-Event-ID"))
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
+	if r.Method == http.MethodHead {
+		return
+	}
 	hello, _ := json.Marshal(map[string]any{"server_time": stamp(f.clock.Now()), "keepalive_seconds": int(keepaliveEvery / time.Second)})
 	opening := append([]byte("retry: 1000\n\n"), render(helloID, "hello", hello)...)
 	if reason != "" {
@@ -169,57 +175,50 @@ func (f *Feed) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	g := standing{feed: f, principal: p}
-	beat, idle := clock.After(f.keepalive), false
+	beat := clock.After(f.keepalive)
 	for {
-		frames, newest, lost, changed := f.after(cursor)
+		next, lost, changed := f.after(cursor)
 		if !g.valid(r.Context()) {
-			if r.Context().Err() == nil {
+			if r.Context().Err() == nil && !g.unknown {
 				send(render(cursor, "bye", []byte("{}")))
 			}
 			return
 		}
 		if lost {
-			cursor = newest
-			if !send(resync(cursor, "buffer_overflow")) {
+			next.data = resync(next.id, "buffer_overflow")
+		}
+		if next.data != nil {
+			if !send(next.data) {
 				return
 			}
+			cursor = next.id
+			continue
 		}
-		for _, frame := range frames {
-			if !send(frame.data) {
-				return
-			}
-			cursor = frame.id
-		}
-		if idle && !send([]byte(":keepalive\n\n")) {
-			return
-		}
-		idle = false
 		select {
 		case <-r.Context().Done():
 			return
 		case <-changed:
 		case <-beat:
-			beat, idle = clock.After(f.keepalive), true
+			if !send([]byte(":keepalive\n\n")) {
+				return
+			}
+			beat = clock.After(f.keepalive)
 		}
 	}
 }
 
 func (f *Feed) resume(header string) (cursor, helloID int64, reason string) {
-	_, newest, _, _ := f.after(0)
-	if header == "" {
-		return newest, newest, ""
-	}
 	seen, err := strconv.ParseInt(header, 10, 64)
-	_, _, lost, _ := f.after(seen)
+	next, lost, _ := f.after(seen)
 	switch {
-	case err != nil:
-		return newest, 0, "replay_unavailable"
-	case seen < f.first:
-		return newest, 0, "server_restart"
-	case lost:
-		return newest, 0, "replay_unavailable"
+	case header == "":
+		return next.id, next.id, ""
+	case !lost:
+		return seen, seen, ""
+	case err == nil && seen < f.first:
+		return next.id, 0, "server_restart"
 	}
-	return seen, seen, ""
+	return next.id, 0, "replay_unavailable"
 }
 
 func resync(id int64, reason string) []byte {

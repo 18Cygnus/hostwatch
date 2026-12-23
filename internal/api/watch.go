@@ -57,6 +57,7 @@ func (f *Feed) Start(ctx context.Context) error {
 
 func (f *Feed) run(ctx context.Context, before observed) {
 	commits := f.db.Hostwatch.Writer.Commits()
+	var failures clock.Tally
 	for {
 		select {
 		case <-ctx.Done():
@@ -65,8 +66,11 @@ func (f *Feed) run(ctx context.Context, before observed) {
 		}
 		now, events, err := f.look(ctx, before)
 		if err != nil {
-			if ctx.Err() == nil {
-				f.log.Warn("live updates were not read", "error", err)
+			if ctx.Err() != nil {
+				continue
+			}
+			if n := failures.Add(f.clock.Now(), 1); n > 0 {
+				f.log.Warn("live updates were not read", "failures", n, "error", err)
 			}
 			continue
 		}

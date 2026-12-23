@@ -535,13 +535,20 @@ func TestFR_HUB_07_H5_04_RevokedDemotedAndDisabledStreamsGetByeAndNothingElse(t 
 		"session expired": func(w *hubWorld, t *testing.T, c cred) {
 			w.clock.Advance(31 * 24 * time.Hour)
 		},
+		"token expired": func(w *hubWorld, t *testing.T, c cred) { w.exec(t, "UPDATE api_tokens SET expires_at = 1") },
+		"token of a disabled user": func(w *hubWorld, t *testing.T, c cred) {
+			w.exec(t, "UPDATE users SET disabled_at = 1 WHERE email = 'ada@example.test'")
+		},
+		"token of a demoted user": func(w *hubWorld, t *testing.T, c cred) {
+			w.exec(t, "UPDATE users SET role = 'viewer' WHERE email = 'ada@example.test'")
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newHubWorld(t)
 			admin, _ := w.people(t)
 			w.addUser(t, "root@example.test", "admin")
 			as := admin
-			if name == "token revoked" {
+			if strings.HasPrefix(name, "token") {
 				as = w.tokenFor(t, admin, "read")
 			}
 			if name == "session expired" {
@@ -714,5 +721,280 @@ func TestFR_HUB_07_H5_01_FiftyStreamsAndOneThatStopsReading(t *testing.T) {
 		if time.Now().After(end) {
 			t.Fatal(open, " owners still hold streams; goroutines ", runtime.NumGoroutine(), ", before ", before)
 		}
+	}
+}
+
+type tap struct {
+	header   http.Header
+	onWrite  func(written string)
+	mu       sync.Mutex
+	out      strings.Builder
+	deadline time.Time
+}
+
+func (p *tap) Header() http.Header { return p.header }
+func (p *tap) WriteHeader(int)     {}
+func (p *tap) Flush()              {}
+
+func (p *tap) Write(data []byte) (int, error) {
+	p.mu.Lock()
+	p.out.Write(data)
+	p.mu.Unlock()
+	if p.onWrite != nil {
+		p.onWrite(string(data))
+	}
+	return len(data), nil
+}
+
+func (p *tap) SetWriteDeadline(at time.Time) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.deadline = at
+	return nil
+}
+
+func (p *tap) text() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.out.String()
+}
+
+func (p *tap) events() (out []sse) {
+	frames := make(chan sse, 4096)
+	scan(strings.NewReader(p.text()), frames)
+	for frame := range frames {
+		if frame.event != "" && frame.event != "hello" && frame.event != ":keepalive" {
+			out = append(out, frame)
+		}
+	}
+	return out
+}
+
+func (w *hubWorld) direct(t *testing.T, as cred, lastID string, p *tap) (stop context.CancelFunc, done chan struct{}) {
+	t.Helper()
+	principal, err := w.auth.Session(t.Context(), as.cookie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(context.WithValue(t.Context(), principalKey{}, principal))
+	t.Cleanup(stop)
+	p.header = http.Header{}
+	done = make(chan struct{})
+	go func() {
+		defer close(done)
+		req := httptest.NewRequestWithContext(ctx, "GET", "/api/v1/stream", nil)
+		req.Header.Set("Last-Event-ID", lastID)
+		w.feed.ServeHTTP(p, req)
+	}()
+	return stop, done
+}
+
+func ended(t *testing.T, done chan struct{}) {
+	t.Helper()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the handler did not return")
+	}
+}
+
+func TestFR_HUB_07_H5_04_NoQueuedEventFollowsARevocationOrAShutdown(t *testing.T) {
+	for name, c := range map[string]struct {
+		act  func(w *hubWorld, t *testing.T, stop context.CancelFunc)
+		byes int
+	}{
+		"revoked": {func(w *hubWorld, t *testing.T, _ context.CancelFunc) { w.exec(t, "UPDATE sessions SET revoked_at = 1") }, 1},
+		"stopped": {func(_ *hubWorld, _ *testing.T, stop context.CancelFunc) { stop() }, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newHubWorld(t)
+			admin, _ := w.people(t)
+			from := fmt.Sprint(w.feed.last)
+			w.publish(50)
+			var stop context.CancelFunc
+			var done chan struct{}
+			ready, sent := make(chan struct{}), 0
+			p := &tap{onWrite: func(written string) {
+				<-ready
+				if strings.Contains(written, "event: check.updated") {
+					if sent++; sent == 10 {
+						c.act(w, t, stop)
+					}
+				}
+			}}
+			stop, done = w.direct(t, admin, from, p)
+			close(ready)
+			ended(t, done)
+			got := p.events()
+			if len(got) != 10+c.byes {
+				t.Fatal(len(got), " events, want ", 10+c.byes)
+			}
+			if c.byes == 1 && (got[10].event != "bye" || got[10].id != got[9].id) {
+				t.Fatal(got[10], " after ", got[9])
+			}
+		})
+	}
+}
+
+func TestFR_HUB_07_6_H5_02_AStreamThatFallsBehindTheRingIsToldToResync(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	from := fmt.Sprint(w.feed.last)
+	w.publish(1)
+	var stop context.CancelFunc
+	ready := make(chan struct{})
+	p := &tap{onWrite: func(written string) {
+		<-ready
+		switch {
+		case strings.Contains(written, "event: check.updated"):
+			w.publish(ringSize + 1)
+		case strings.Contains(written, "event: resync"):
+			stop()
+		}
+	}}
+	var done chan struct{}
+	stop, done = w.direct(t, admin, from, p)
+	close(ready)
+	ended(t, done)
+	got := p.events()
+	if len(got) != 2 || got[1].event != "resync" || got[1].id != fmt.Sprint(w.feed.last) || payload(t, got[1])["reason"] != "buffer_overflow" {
+		t.Fatal(got)
+	}
+}
+
+func TestFR_HUB_07_H5_04_AnUnreadableDatabaseClosesTheStreamWithoutBye(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	from := fmt.Sprint(w.feed.last)
+	w.publish(1)
+	ready := make(chan struct{})
+	p := &tap{onWrite: func(written string) {
+		<-ready
+		if strings.Contains(written, "event: check.updated") {
+			w.exec(t, "ALTER TABLE sessions RENAME TO gone")
+			w.publish(1)
+		}
+	}}
+	_, done := w.direct(t, admin, from, p)
+	close(ready)
+	ended(t, done)
+	if got := p.events(); len(got) != 1 || got[0].event != "check.updated" {
+		t.Fatal("bye means the session was revoked: ", got)
+	}
+}
+
+func TestFR_HUB_07_TheClosingChunkHasAFreshWriteDeadline(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	p := &tap{}
+	stop, done := w.direct(t, admin, "", p)
+	for end := time.Now().Add(5 * time.Second); p.text() == ""; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("no hello")
+		}
+	}
+	time.Sleep(50 * time.Millisecond)
+	stopped := time.Now()
+	stop()
+	ended(t, done)
+	if p.deadline.Before(stopped.Add(writeLimit)) {
+		t.Fatal("an idle stream would end with a truncated body: ", p.deadline.Sub(stopped))
+	}
+}
+
+func TestFR_HUB_07_HeadReturnsAtOnceAndLeavesTheConnectionUsable(t *testing.T) {
+	w := newHubWorld(t)
+	_, viewer := w.people(t)
+	srv := w.listen(t)
+	conn, err := net.Dial("tcp", strings.TrimPrefix(srv.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(5 * time.Second))
+	in := bufio.NewReader(conn)
+	ask := func(method, path string) *http.Response {
+		t.Helper()
+		fmt.Fprintf(conn, "%s %s HTTP/1.1\r\nHost: hub.example.test\r\nCookie: hw_session=%s\r\n\r\n", method, path, viewer.cookie)
+		res, err := http.ReadResponse(in, &http.Request{Method: method})
+		if err != nil {
+			t.Fatal(method, " ", path, ": ", err)
+		}
+		io.Copy(io.Discard, res.Body)
+		res.Body.Close()
+		return res
+	}
+	if res := ask("HEAD", "/api/v1/stream"); res.StatusCode != 200 || res.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatal(res.Status, res.Header)
+	}
+	if res := ask("GET", "/api/v1/me"); res.StatusCode != 200 {
+		t.Fatal(res.Status)
+	}
+	w.feed.mu.Lock()
+	defer w.feed.mu.Unlock()
+	if len(w.feed.open) != 0 {
+		t.Fatal("HEAD holds a stream: ", w.feed.open)
+	}
+}
+
+type lockedText struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (l *lockedText) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.Write(p)
+}
+
+func (l *lockedText) count(part string) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return strings.Count(l.text.String(), part)
+}
+
+func TestFR_HUB_07_H5_06_FailedReadsWarnOnceAMinuteAndLoseNoChange(t *testing.T) {
+	w := newHubWorld(t)
+	logs := &lockedText{}
+	w.feed.log = slog.New(slog.NewTextHandler(logs, nil))
+	w.addHost(t, "before")
+	w.start(t)
+	from := w.feed.first
+	w.exec(t, "ALTER TABLE incidents RENAME TO gone")
+	w.addHost(t, "during")
+	const warning = `level=WARN msg="live updates were not read"`
+	until := func(what string, ok func() bool) {
+		t.Helper()
+		for end := time.Now().Add(5 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("never ", what)
+			}
+		}
+	}
+	until("warned", func() bool { return logs.count(warning) == 1 })
+	time.Sleep(100 * time.Millisecond)
+	if n := logs.count(warning); n != 1 {
+		t.Fatal(n, " warnings within a minute")
+	}
+	w.clock.Advance(time.Minute)
+	until("warned again", func() bool { return logs.count(warning) == 2 })
+	w.exec(t, "ALTER TABLE gone RENAME TO incidents")
+	created := func() (names []string) {
+		for cursor := from; ; {
+			next, lost, _ := w.feed.after(cursor)
+			if lost || next.data == nil {
+				return names
+			}
+			cursor = next.id
+			if _, data, ok := strings.Cut(string(next.data), "event: host.created\ndata: "); ok {
+				names = append(names, data)
+			}
+		}
+	}
+	until("sent the host", func() bool { return len(created()) > 0 })
+	time.Sleep(50 * time.Millisecond)
+	if got := created(); len(got) != 1 || !strings.Contains(got[0], `"name":"during"`) {
+		t.Fatal(got)
 	}
 }
