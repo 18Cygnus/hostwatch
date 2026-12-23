@@ -163,7 +163,7 @@ func TestFR_CHECK_07_1_SixtyProbesMakeOneHourlyRow(t *testing.T) {
 		for i := range int64(60) {
 			latency, ok, tls := any(100-i), 1, any(30+i)
 			if i%10 == 0 {
-				latency, ok, tls = nil, 0, nil
+				ok, tls = 0, nil
 			}
 			if _, err := tx.Exec("INSERT INTO check_results (check_id, ts, ok, slow, latency_ms, in_maintenance, tls_days_left) VALUES ('chk_a', ?, ?, ?, ?, ?, ?)",
 				base+i*60, ok, i%2, latency, i/30, tls); err != nil {
@@ -182,7 +182,7 @@ func TestFR_CHECK_07_1_SixtyProbesMakeOneHourlyRow(t *testing.T) {
 	roll()
 	got := table(t, db, `SELECT check_id, ts - ?, runs, ok_runs, fail_runs, slow_runs, maint_runs, round(latency_avg_ms, 3),
 		latency_min_ms, latency_max_ms, latency_p95_ms, tls_days_left_min FROM check_rollups_1h ORDER BY check_id`, base)
-	want := []string{"chk_a0 60 54 6 30 30 70 41 99 97 31", "chk_b0 1 0 1 0 0 <nil> <nil> <nil> <nil> <nil>"}
+	want := []string{"chk_a0 60 54 6 30 30 70.5 41 100 97 31", "chk_b0 1 0 1 0 0 <nil> <nil> <nil> <nil> <nil>"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("%q", got)
 	}

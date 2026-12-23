@@ -63,7 +63,7 @@ func rows(t *testing.T, db *sqlitex.DB, from string) int {
 	return n
 }
 
-func TestFR_METRIC_04_2_H3_03_Timing_BackgroundJobsHoldTheWriterUnder100ms(t *testing.T) {
+func TestFR_METRIC_04_2_H3_03_P3_02_Timing_BackgroundJobsHoldTheWriterUnder100ms(t *testing.T) {
 	dir, err := os.MkdirTemp(cmp.Or(os.Getenv("HW_TIMING_DIR"), "/dev/shm"), "hw-timing-")
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +73,7 @@ func TestFR_METRIC_04_2_H3_03_Timing_BackgroundJobsHoldTheWriterUnder100ms(t *te
 	if err := testkit.Fill(t.Context(), db, testkit.Epoch, 30, testkit.FullRetention); err != nil {
 		t.Fatal(err)
 	}
-	stopped := testkit.Epoch.Add(-3 * time.Hour).Unix()
+	stopped := testkit.Epoch.Add(-48*time.Hour + 2*time.Minute).Unix()
 	statements(t, db.Metrics.Writer,
 		"UPDATE metrics_meta SET value = "+strconv.FormatInt(stopped, 10)+" WHERE key = 'rollup_1m.watermark'",
 		"UPDATE metrics_meta SET value = "+strconv.FormatInt(stopped/3600*3600-3600, 10)+" WHERE key = 'rollup_1h.watermark'",
@@ -85,13 +85,13 @@ func TestFR_METRIC_04_2_H3_03_Timing_BackgroundJobsHoldTheWriterUnder100ms(t *te
 	worst, probes := longestWait(t, db, func() {
 		sw := clock.Stopwatch()
 		j.tick(t.Context())
-		t.Log("catch-up after three hours took", sw())
+		t.Log("catch-up of 48 hours took", sw())
 	})
 	t.Log("catch-up: longest wait for the writer", worst, "over", probes, "probes")
 	if worst > writerBudget {
 		t.Error("the writer was held for", worst)
 	}
-	if built := rows(t, db, "host_rollups_1m WHERE ts > "+strconv.FormatInt(stopped, 10)); built < 30*170 {
+	if built := rows(t, db, "host_rollups_1m WHERE ts > "+strconv.FormatInt(stopped, 10)); built < 30*2800 {
 		t.Error("minute buckets built", built)
 	}
 
