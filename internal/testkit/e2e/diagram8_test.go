@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log"
+	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
@@ -111,8 +112,8 @@ func TestDiagram8a_HubDownForAWhile(t *testing.T) {
 		for _, s := range caught.request.Samples {
 			times = append(times, s.TS.Unix())
 		}
-		if len(times) != 20 || !slices.IsSorted(times) || times[len(times)-1]-times[0] < 19*15 {
-			t.Fatal(times)
+		if len(times) != 20 || !slices.IsSorted(times) || times[len(times)-1]-times[0] < 19*15 || caught.request.SentAt.Unix()-times[19] > 15 {
+			t.Fatal(times, caught.request.SentAt)
 		}
 	})
 	w.step(t, "HTTP answers 200 with accepted, duplicate, too_old, clock_skew_ms and ts_replaced", func(t *testing.T) {
@@ -148,11 +149,20 @@ func TestDiagram8a_HubDownForAWhile(t *testing.T) {
 			}
 		})
 		defer a.wire.beforeEach(nil)
+		asked := ""
+		a.wire.answering(func(res *http.Response, body []byte) []byte {
+			if res.StatusCode == 429 {
+				asked = res.Header.Get("Retry-After")
+				res.Header.Set("Retry-After", "20")
+			}
+			return body
+		})
+		defer a.wire.answering(nil)
 		before := len(a.wire.pushes())
 		w.until("a limited push and the next one", time.Minute, func() bool { return len(a.wire.pushes()) >= before+2 })
 		got := a.wire.pushes()[before:]
-		if got[0].status != 429 || got[1].status != 200 || got[1].at-got[0].at < time.Second {
-			t.Fatal(got[0].status, got[1].status, gaps(got[:2]))
+		if got[0].status != 429 || got[1].status != 200 || asked == "" || got[1].at-got[0].at < 20*time.Second {
+			t.Fatal(got[0].status, got[1].status, asked, gaps(got[:2]))
 		}
 	})
 	w.step(t, "MW has every acknowledged sample exactly once, and the late ones are in the rollups", func(t *testing.T) {
