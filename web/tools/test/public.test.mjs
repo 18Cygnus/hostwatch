@@ -314,7 +314,7 @@ test('FR_UI_02 U7_5 public pages show no data, ignore app shortcuts, and sign ou
   assert.equal(app.window.location.hash, '#/settings');
 });
 
-test('FR_HUB_03 FR_HUB_04 FR_NOTIF_09 U7_6 an admin sees every system banner with its next step', async (t) => {
+test('FR_HUB_03 FR_HUB_04 FR_NOTIF_09 FR_ALERT_13 U7_6 an admin sees every system banner with its next step', async (t) => {
   const hub = fakeHub();
   const status = {
     now: at(), version: '1.0.0', restored_at: at(-3600_000), restore_grace_until: at(600_000),
@@ -325,7 +325,11 @@ test('FR_HUB_03 FR_HUB_04 FR_NOTIF_09 U7_6 an admin sees every system banner wit
   hub.routes['GET /api/v1/hub/status'] = () => json(status);
   const app = await release(t, hub);
   const bars = () => [...app.document.querySelectorAll('#sysbar .sys')].map((e) => e.textContent.replace(/\s+/g, ' '));
-  await until(() => bars().length === 8, 'the banners');
+  await until(() => bars().length === 7, 'the banners');
+  assert.doesNotMatch(bars().join('\n'), /Backups are stale/);
+  app.run("PENDING.delete('backups')");
+  hub.push('hub.status_changed', {});
+  await until(() => bars().length === 8, 'the backup banner once backups are built');
   const all = bars().join('\n');
   assert.deepEqual([...app.document.querySelectorAll('#sysbar .sys')].map((e) => e.classList.contains('crit')).slice(0, 3), [true, true, false]);
   for (const text of [/plain HTTP.*behind HTTPS/, /master\.key.*Phone <b>, Heartbeat URL/, /Wake alerts cannot be delivered.*send a test/, /36 hours.*hub log/, /heartbeat URL is not answering.*Check/, /host limit.*Delete a host/i, /Restored from a backup.*Review users, API tokens and hosts/, /Offline alerts are paused.*until/])

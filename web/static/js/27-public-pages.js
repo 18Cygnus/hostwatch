@@ -242,7 +242,7 @@ function syncPublic(){
 const WARNINGS = {
   public_url_not_https: () => ['warn', 'This hub is on plain HTTP.', 'Passwords and agent tokens travel unencrypted. Put it behind HTTPS, then change the public URL to https://.'],
   wake_channels_failing: () => ['crit', 'Wake alerts cannot be delivered.', 'Every channel of at least one wake rule is failing. Check those channels and send a test.'],
-  backup_stale: hub => ['warn', 'Backups are stale.', `No successful backup for more than ${hub.backup?.stale_after_hours} hours. Check the backup target and the hub log, then run a backup.`],
+  backup_stale: hub => PENDING.has('backups') ? null : ['warn', 'Backups are stale.', `No successful backup for more than ${hub.backup?.stale_after_hours} hours. Check the backup target and the hub log, then run a backup.`],
   heartbeat_failing: () => ['warn', 'The heartbeat URL is not answering.', 'Check the URL and the outbound network of the hub.'],
   max_hosts_reached: () => ['warn', 'The host limit is reached.', 'New hosts are refused. Delete a host you no longer use, or raise the limit.'],
 };

@@ -267,7 +267,7 @@ test('FR_HUB_03 FR_HUB_04 FR_ALERT_13 U7_6 banners from a real hub push the page
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(origin);
   const banners = page.locator('#sysbar .sys');
-  await expect(banners).toHaveText([/Saved secrets cannot be read.*Heartbeat URL/, /plain HTTP/, /Backups are stale.*36 hours/, /Restored from a backup/, /Offline alerts are paused/]);
+  await expect(banners).toHaveText([/Saved secrets cannot be read.*Heartbeat URL/, /plain HTTP/, /Restored from a backup/, /Offline alerts are paused/]);
   const [bar, view] = await Promise.all([page.locator('#sysbar').boundingBox(), page.locator('#view').boundingBox()]);
   expect(bar!.y + bar!.height).toBeLessThanOrEqual(view!.y);
   expect(view!.height).toBeGreaterThan(300);
