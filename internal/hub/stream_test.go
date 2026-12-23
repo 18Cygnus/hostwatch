@@ -219,3 +219,45 @@ func TestFR_HUB_03_1_2_AC_API_19_SwitchingToHTTPSDropsTheBannerAndSecuresNewSess
 	}
 	r.shutdown(t)
 }
+
+func TestFR_HUB_07_HostChangesMadeThroughTheAPIReachTheStream(t *testing.T) {
+	o, logs := options(t)
+	seedToken(t, o.Config.DataDir)
+	r := serveHub(t, o)
+	admin := setUp(t, r, logs, r.url)
+	stream := openStream(t, r, admin, "")
+	stream.until(t, "event: hello", time.Second)
+	got := send(t, r, "POST", "/agent/v1/enroll", `{"protocol_version":1,"agent_version":"0.1.0","name":"edge","host":{"hostname":"a","cores":1,"ram_total_bytes":1}}`,
+		map[string]string{"Authorization": "Bearer " + testToken})
+	if got.status != 201 {
+		t.Fatal(got.raw)
+	}
+	id := got.body["host_id"].(string)
+	next := func(event string) map[string]any {
+		t.Helper()
+		stream.until(t, "event: "+event, 3*time.Second)
+		var data map[string]any
+		if err := json.Unmarshal([]byte(stream.until(t, "data: ", time.Second)), &data); err != nil || data["host_id"] != id {
+			t.Fatal(data, err)
+		}
+		return data
+	}
+	call := func(method, path, body string, status int) {
+		t.Helper()
+		if got := send(t, r, method, path, body, admin.header()); got.status != status {
+			t.Fatal(method, path, got.status, got.raw)
+		}
+	}
+	next("host.created")
+	call("PATCH", "/api/v1/hosts/"+id, `{"name":"edge-2"}`, 200)
+	if data := next("host.updated"); data["edited"] != true {
+		t.Fatal(data)
+	}
+	call("PATCH", "/api/v1/hosts/"+id, `{"paused":true}`, 200)
+	if data := next("host.updated"); data["status"] != "paused" || data["edited"] != true {
+		t.Fatal(data)
+	}
+	call("DELETE", "/api/v1/hosts/"+id, "", 204)
+	next("host.deleted")
+	r.shutdown(t)
+}

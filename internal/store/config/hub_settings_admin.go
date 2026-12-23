@@ -36,11 +36,6 @@ func HubSettings(ctx context.Context, tx *sqlitex.Tx, admin bool) (settings json
 	return settings, tx.QueryRowContext(ctx, "SELECT json_object("+fields+") FROM hub_settings").Scan((*[]byte)(&settings))
 }
 
-func Addressing(ctx context.Context, tx *sqlitex.Tx) (publicURL, timezone string, err error) {
-	err = tx.QueryRowContext(ctx, "SELECT coalesce(public_url, ''), timezone FROM hub_settings").Scan(&publicURL, &timezone)
-	return publicURL, timezone, err
-}
-
 func UpdateHubSettings(ctx context.Context, tx *sqlitex.Tx, columns map[string]any, now time.Time) error {
 	set, args := []string{"updated_at = ?"}, []any{now.Unix()}
 	for _, column := range slices.Sorted(maps.Keys(columns)) {

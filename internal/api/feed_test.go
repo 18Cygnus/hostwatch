@@ -23,6 +23,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/httpx"
 	"github.com/18cygnus/hostwatch/internal/ids"
 	"github.com/18cygnus/hostwatch/internal/secrets"
+	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
@@ -289,7 +290,8 @@ func TestFR_HUB_07_H5_05_HostEventsFollowCommittedStateAndCarryNoSecret(t *testi
 	w.exec(t, "UPDATE hosts SET paused_at = 1 WHERE id = ?", id)
 	paused := r.next(t)
 	matches(t, paused.event, paused.data)
-	if got := payload(t, paused); paused.event != "host.updated" || got["status"] != "paused" || got["latest"] != nil || got["presence_state"] != "never_seen" {
+	if got := payload(t, paused); paused.event != "host.updated" || got["status"] != "paused" || got["latest"] != nil || got["presence_state"] != "never_seen" ||
+		got["edited"] != true {
 		t.Fatal(paused)
 	}
 	w.exec(t, "UPDATE hosts SET paused_at = NULL WHERE id = ?", id)
@@ -302,6 +304,9 @@ func TestFR_HUB_07_H5_05_HostEventsFollowCommittedStateAndCarryNoSecret(t *testi
 	matches(t, updated.event, updated.data)
 	got := payload(t, updated)
 	latest := got["latest"].(map[string]any)
+	if _, edited := got["edited"]; edited {
+		t.Fatal("a report is not an edit: ", updated)
+	}
 	if updated.event != "host.updated" || got["status"] != "ok" || got["status_reason"] != nil || got["presence_state"] != "online" ||
 		latest["cpu_pct"] != 12.5 || latest["mem_used_pct"] != 75.0 || len(latest["disks"].([]any)) != 1 {
 		t.Fatal(updated)
@@ -996,5 +1001,94 @@ func TestFR_HUB_07_H5_06_FailedReadsWarnOnceAMinuteAndLoseNoChange(t *testing.T)
 	time.Sleep(50 * time.Millisecond)
 	if got := created(); len(got) != 1 || !strings.Contains(got[0], `"name":"during"`) {
 		t.Fatal(got)
+	}
+}
+
+func (w *hubWorld) updates(t *testing.T, before observed) (observed, map[string]hostUpdated) {
+	t.Helper()
+	now, events, err := w.feed.look(context.Background(), before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]hostUpdated{}
+	for _, e := range events {
+		if updated, ok := e.data.(hostUpdated); ok {
+			out[updated.HostID] = updated
+		} else {
+			t.Fatal("unexpected ", e.name)
+		}
+	}
+	return now, out
+}
+
+func TestFR_HUB_07_H5_05_LatestBecomesNullWithAgeAsInGETHosts(t *testing.T) {
+	w := newHubWorld(t)
+	id := w.addHost(t, "a")
+	w.report(t, id, 1)
+	before, _, err := w.feed.look(context.Background(), observed{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stillHeard := func() { w.metrics(t, "UPDATE host_presence SET last_seen_at = ?", w.clock.Now().Unix()) }
+	w.clock.Advance(10 * time.Minute)
+	stillHeard()
+	before, got := w.updates(t, before)
+	if len(got) != 0 {
+		t.Fatal("a sample 10 minutes old is still latest: ", got)
+	}
+	w.clock.Advance(time.Second)
+	stillHeard()
+	_, got = w.updates(t, before)
+	if u := got[id]; len(got) != 1 || u.Latest != nil || u.Status != readmodel.StatusOK || u.Presence != readmodel.Online || u.Edited {
+		t.Fatalf("a host whose pushes are refused keeps showing old numbers: %+v", got)
+	}
+}
+
+func TestFR_HUB_07_EditedMarksHostsWhoseDataChanged(t *testing.T) {
+	w := newHubWorld(t)
+	a, b, c := w.addHost(t, "a"), w.addHost(t, "b"), w.addHost(t, "c")
+	group, tag := ids.New(ids.Group, w.clock.Now()), ids.New(ids.Tag, w.clock.Now())
+	w.exec(t, "INSERT INTO groups (id, name) VALUES (?, 'Edge')", group)
+	w.exec(t, "INSERT INTO tags (id, name) VALUES (?, 'db')", tag)
+	w.exec(t, "UPDATE hosts SET group_id = ? WHERE id IN (?, ?)", group, a, b)
+	w.exec(t, "INSERT INTO host_tags (host_id, tag_id) VALUES (?, ?)", c, tag)
+	w.report(t, a, 1)
+	before, _, err := w.feed.look(context.Background(), observed{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	marks := func(change string, hosts []string, args ...any) {
+		t.Helper()
+		w.exec(t, change, args...)
+		now, got := w.updates(t, before)
+		before = now
+		var marked []string
+		for id, u := range got {
+			if !u.Edited {
+				t.Error(change, ": not marked edited")
+			}
+			marked = append(marked, id)
+		}
+		slices.Sort(marked)
+		slices.Sort(hosts)
+		if !slices.Equal(marked, hosts) {
+			t.Error(change, ": marked ", marked, ", want ", hosts)
+		}
+	}
+	for _, column := range []string{"name", "role", "provider", "region", "address", "notes"} {
+		marks("UPDATE hosts SET "+column+" = 'x' WHERE id = ?", []string{b}, b)
+	}
+	marks("UPDATE groups SET name = 'Core' WHERE id = ?", []string{a, b}, group)
+	marks("UPDATE tags SET name = 'sql' WHERE id = ?", []string{c}, tag)
+	marks("INSERT INTO host_tags (host_id, tag_id) VALUES (?, ?)", []string{b}, b, tag)
+	marks("DELETE FROM tags WHERE id = ?", []string{b, c}, tag)
+	marks("INSERT INTO groups (id, name) VALUES (?, 'Empty')", nil, ids.New(ids.Group, w.clock.Now()))
+	marks("UPDATE hosts SET updated_at = updated_at + 1", nil)
+
+	w.clock.Advance(15 * time.Second)
+	w.report(t, a, 2)
+	w.metrics(t, "UPDATE host_presence SET clock_skew_ms = 7")
+	if _, got := w.updates(t, before); len(got) != 1 || got[a].Edited || got[a].Latest == nil {
+		t.Fatalf("a report is not an edit: %+v", got)
 	}
 }

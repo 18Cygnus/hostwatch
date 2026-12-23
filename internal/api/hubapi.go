@@ -53,12 +53,12 @@ func HubHandlers(db *sqlitex.DB, s *auth.Service, key secrets.Key, c clock.Clock
 }
 
 func (h hubAPI) status(w http.ResponseWriter, r *http.Request) error {
+	publicURL, err := storeconfig.PublicURL(r.Context(), h.db.Hostwatch.Reader)
+	if err != nil {
+		return err
+	}
 	var out jsontext.Value
-	err := h.db.Hostwatch.Reader.Do(r.Context(), func(tx *sqlitex.Tx) error {
-		publicURL, _, err := storeconfig.Addressing(r.Context(), tx)
-		if err != nil {
-			return err
-		}
+	err = h.db.Hostwatch.Reader.Do(r.Context(), func(tx *sqlitex.Tx) (err error) {
 		now := h.clock.Now()
 		out, err = readmodel.HubStatus(r.Context(), tx, readmodel.StatusInput{Now: now.Unix(), StartedAt: h.started.Unix(),
 			Uptime:  int64(now.Sub(h.started) / time.Second),

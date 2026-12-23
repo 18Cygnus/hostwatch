@@ -2,7 +2,7 @@ package api
 
 import (
 	"context"
-	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
@@ -19,8 +19,11 @@ type event struct {
 }
 
 type hostState struct {
-	health   readmodel.Health
-	sampleTS int64
+	status   readmodel.Status
+	reason   string
+	presence readmodel.PresenceState
+	sampled  time.Time
+	details  string
 }
 
 type observed struct {
@@ -39,7 +42,8 @@ type hostUpdated struct {
 	Status   readmodel.Status        `json:"status"`
 	Reason   *string                 `json:"status_reason"`
 	Presence readmodel.PresenceState `json:"presence_state"`
-	Latest   jsontext.Value          `json:"latest"`
+	Latest   *readmodel.Latest       `json:"latest"`
+	Edited   bool                    `json:"edited,omitzero"`
 }
 
 type hostDeleted struct {
@@ -87,22 +91,33 @@ func (f *Feed) run(ctx context.Context, before observed) {
 	}
 }
 
+func seen(h readmodel.Host) (hostState, error) {
+	s := hostState{status: h.Status, presence: h.Presence.State}
+	if h.StatusReason != nil {
+		s.reason = *h.StatusReason
+	}
+	if h.Latest != nil {
+		s.sampled = h.Latest.SampledAt
+	}
+	h.Status, h.StatusReason, h.Latest = "", nil, nil
+	h.Presence = readmodel.Presence{ClockSkewed: h.Presence.ClockSkewed, ReportedIntervalSeconds: h.Presence.ReportedIntervalSeconds}
+	details, err := json.Marshal(h)
+	s.details = string(details)
+	return s, err
+}
+
 func (f *Feed) look(ctx context.Context, before observed) (now observed, events []event, err error) {
+	publicURL, err := storeconfig.PublicURL(ctx, f.db.Hostwatch.Reader)
+	if err != nil {
+		return now, nil, err
+	}
 	at := f.clock.Now()
 	err = f.db.Hostwatch.Reader.Do(ctx, func(tx *sqlitex.Tx) error {
-		publicURL, zone, err := storeconfig.Addressing(ctx, tx)
-		if err != nil {
-			return err
-		}
-		location, err := time.LoadLocation(zone)
-		if err != nil {
-			location = time.UTC
-		}
 		warnings, err := readmodel.Warnings(ctx, tx, readmodel.StatusInput{Now: at.Unix(), Insecure: InsecurePublicURL(publicURL), Admin: true})
 		if err != nil {
 			return err
 		}
-		hosts, err := readmodel.LiveHosts(ctx, tx)
+		hosts, err := readmodel.Hosts(ctx, tx, "", at)
 		if err != nil {
 			return err
 		}
@@ -110,22 +125,28 @@ func (f *Feed) look(ctx context.Context, before observed) (now observed, events 
 		if now.warnings != before.warnings {
 			events = append(events, event{"hub.status_changed", struct{}{}})
 		}
+		var changed []*readmodel.Host
 		for _, h := range hosts {
-			health := readmodel.HealthAt(at.In(location), h.State)
-			next := hostState{health, h.SampleTS}
-			now.hosts[h.ID] = next
-			previous, known := before.hosts[h.ID]
-			if !known {
-				events = append(events, event{"host.created", hostCreated{h.ID, h.Name, health.Status}})
-			}
-			if previous == next || !known && h.SampleTS == 0 {
-				continue
-			}
-			latest, err := readmodel.LatestJSON(ctx, tx, h.ID, h.SampleTS)
+			next, err := seen(*h)
 			if err != nil {
 				return err
 			}
-			events = append(events, event{"host.updated", hostUpdated{h.ID, health.Status, optional(health.Reason), health.Presence, latest}})
+			now.hosts[h.ID] = next
+			previous, known := before.hosts[h.ID]
+			if !known {
+				events = append(events, event{"host.created", hostCreated{h.ID, h.Name, h.Status}})
+			}
+			if previous != next && (known || h.Latest != nil) {
+				changed = append(changed, h)
+			}
+		}
+		if err := readmodel.Disks(ctx, tx, changed); err != nil {
+			return err
+		}
+		for _, h := range changed {
+			previous, known := before.hosts[h.ID]
+			events = append(events, event{"host.updated", hostUpdated{h.ID, h.Status, h.StatusReason, h.Presence.State, h.Latest,
+				known && previous.details != now.hosts[h.ID].details}})
 		}
 		for id := range before.hosts {
 			if _, ok := now.hosts[id]; !ok {
