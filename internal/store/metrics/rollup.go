@@ -28,7 +28,7 @@ const rollupConflict = ` ON CONFLICT (host_id, ts) DO UPDATE SET
 	load1_max = excluded.load1_max, net_rx_avg = excluded.net_rx_avg, net_rx_max = excluded.net_rx_max,
 	net_tx_avg = excluded.net_tx_avg, net_tx_max = excluded.net_tx_max, disk_used_pct_max = excluded.disk_used_pct_max,
 	disk_used_bytes_max = excluded.disk_used_bytes_max, disk_total_bytes_max = excluded.disk_total_bytes_max,
-	uptime_min_seconds = excluded.uptime_min_seconds`
+	uptime_min_seconds = excluded.uptime_min_seconds WHERE excluded.n > n`
 
 type tier struct {
 	mark        string
