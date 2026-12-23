@@ -487,3 +487,16 @@ func TestFR_AUTH_09_3_AuditEventsAreReadByAdminsOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestFR_SETUP_06_3_DismissalIsKeptPerUserOnTheServer(t *testing.T) {
+	w := newHubWorld(t)
+	admin, viewer := w.people(t)
+	const me = "/api/v1/me"
+	into[map[string]any](t, w.call(t, me, request{method: "PATCH", as: admin, body: `{"onboarding_dismissed":true}`}), 200)
+	dismissed := func(c cred) any {
+		return w.get(t, c, me, "")["user"].(map[string]any)["onboarding_dismissed_at"]
+	}
+	if dismissed(w.sessionFor(t, "ada@example.test", "admin")) == nil || dismissed(viewer) != nil {
+		t.Fatal(dismissed(admin), dismissed(viewer))
+	}
+}
