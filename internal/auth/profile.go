@@ -49,7 +49,7 @@ func (s *Service) ChangePassword(ctx context.Context, p Principal, current, next
 }
 
 func (s *Service) changePassword(ctx context.Context, p Principal, current, next string, c Client) (string, error) {
-	if !validPassword(next) {
+	if !ValidPassword(next) {
 		return "", ErrPasswordLength
 	}
 	match, err := s.verify(ctx, current, p.User.PasswordHash)

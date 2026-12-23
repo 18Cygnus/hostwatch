@@ -26,6 +26,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/httpx"
 	"github.com/18cygnus/hostwatch/internal/ids"
 	"github.com/18cygnus/hostwatch/internal/ingest"
+	"github.com/18cygnus/hostwatch/internal/secrets"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
@@ -89,7 +90,7 @@ func (h *hub) start() {
 			}
 			return r, "", nil
 		},
-	}, api.AccountHandlers(nil, nil, nil), map[string]http.Handler{"getHealth": api.Health(log, writersAlive(db))}, agents.Handlers())
+	}, api.AccountHandlers(nil, nil, nil), api.SetupHandlers(nil, nil, nil, secrets.Key{}, ""), map[string]http.Handler{"getHealth": api.Health(log, writersAlive(db))}, agents.Handlers())
 	h.db, h.service, h.agents = db, service, agents
 	wrapped := httpx.Wrap(mux, httpx.Options{
 		Log: log, Clock: h.clock, PublicURL: func() string { return "" },

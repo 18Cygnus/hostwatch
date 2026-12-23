@@ -19,7 +19,8 @@ import (
 var newMux = api.Mux
 
 func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, error) {
-	if _, err := StartSecrets(ctx, db, o.Config.ConfigDir, o.Config.DataDir, os.LookupEnv); err != nil {
+	key, err := StartSecrets(ctx, db, o.Config.ConfigDir, o.Config.DataDir, os.LookupEnv)
+	if err != nil {
 		return nil, err
 	}
 	publicURL, err := storeconfig.PublicURL(ctx, db.Hostwatch.Reader)
@@ -29,15 +30,19 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	if o.Config.PublicURL != "" && publicURL != "" && o.Config.PublicURL != publicURL {
 		o.Log.Warn("public_url in the configuration differs from the saved one; using the saved one")
 	}
-	users, account := wireAuth(db, o)
+	accounts, users, account := wireAuth(db, o)
 	service, err := ingest.New(ctx, db, clock.Real{}, o.Log)
 	if err != nil {
 		return nil, err
 	}
 	agents := agentapi.New(service, clock.Real{}, o.Log)
+	setup, err := wireSetup(ctx, accounts, key, publicURL, o)
+	if err != nil {
+		return nil, err
+	}
 	routes := newMux(api.Config{Clock: clock.Real{}, Closing: ctx, Fallback: httpx.UI(o.UI, o.AppJS), Authorize: authorize(agents, users)},
-		account, map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))}, agents.Handlers())
-	return wrap(o, routes, publicURL), nil
+		account, setup, map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))}, agents.Handlers())
+	return wrap(o, routes, currentPublicURL(ctx, db.Hostwatch, o.Log)), nil
 }
 
 func writersAlive(db *sqlitex.DB) func(context.Context) error {

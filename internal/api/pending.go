@@ -3,7 +3,6 @@ package api
 var pending = []string{
 	"acceptInvite",
 	"acknowledgeIncident",
-	"bootstrapHub",
 	"createAlertRule",
 	"createChannel",
 	"createCheck",
@@ -42,8 +41,6 @@ var pending = []string{
 	"getIncidentCounts",
 	"getInstallScript",
 	"getMaintenanceWindow",
-	"getRecoveryKey",
-	"getSetupStatus",
 	"getStream",
 	"getUser",
 	"listAlertRules",

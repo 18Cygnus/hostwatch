@@ -24,8 +24,7 @@ type account struct {
 
 func AccountHandlers(s *auth.Service, c clock.Clock, log *slog.Logger) map[string]http.Handler {
 	a := account{s, c, log}
-	out := map[string]http.Handler{}
-	for id, fn := range map[string]func(http.ResponseWriter, *http.Request) error{
+	return a.handlers(map[string]func(http.ResponseWriter, *http.Request) error{
 		"login":                 a.login,
 		"logout":                a.logout,
 		"getMe":                 a.getMe,
@@ -37,7 +36,12 @@ func AccountHandlers(s *auth.Service, c clock.Clock, log *slog.Logger) map[strin
 		"listMyTokens":          a.listTokens,
 		"createMyToken":         a.createToken,
 		"revokeMyToken":         a.revokeToken,
-	} {
+	})
+}
+
+func (a account) handlers(fns map[string]func(http.ResponseWriter, *http.Request) error) map[string]http.Handler {
+	out := map[string]http.Handler{}
+	for id, fn := range fns {
 		out[id] = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if err := fn(w, r); err != nil {
 				a.fail(w, r, err)
@@ -45,6 +49,10 @@ func AccountHandlers(s *auth.Service, c clock.Clock, log *slog.Logger) map[strin
 		})
 	}
 	return out
+}
+
+func passwordLength(field string) httpx.FieldError {
+	return httpx.FieldError{Field: field, Code: "out_of_range", Message: "Must be 12 to 128 characters."}
 }
 
 var errBody = errors.New("api: the body is not the expected JSON object")
@@ -79,11 +87,13 @@ var problems = map[error]httpx.Problem{
 	auth.ErrNotFound:           {Status: http.StatusNotFound, Code: "not_found"},
 	auth.ErrLocked:             {Status: http.StatusTooManyRequests, Code: "rate_limited"},
 	auth.ErrBusy:               {Status: http.StatusServiceUnavailable, Code: "unavailable"},
+	auth.ErrInvalidSetupCode:   {Status: http.StatusUnauthorized, Code: "invalid_setup_code"},
+	auth.ErrSetupCompleted:     {Status: http.StatusNotFound, Code: "setup_completed"},
 }
 
 func (a account) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, auth.ErrPasswordLength) {
-		err = invalid{{Field: "new_password", Code: "out_of_range", Message: "Must be 12 to 128 characters."}}
+		err = invalid{passwordLength("new_password")}
 	}
 	if errors.Is(err, auth.ErrBusy) {
 		w.Header().Set("Retry-After", "1")
@@ -226,8 +236,12 @@ func (a account) login(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	return signedIn(w, http.StatusOK, issued)
+}
+
+func signedIn(w http.ResponseWriter, status int, issued auth.Issued) error {
 	http.SetCookie(w, sessionCookie(issued.Settings.PublicURL, issued.Secret, issued.Settings.SessionAbsolute))
-	return respond(w, http.StatusOK, struct {
+	return respond(w, status, struct {
 		User      userView    `json:"user"`
 		CSRFToken string      `json:"csrf_token"`
 		Session   sessionView `json:"session"`
