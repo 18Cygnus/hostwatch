@@ -89,7 +89,7 @@ func (h *hub) start() {
 			}
 			return r, "", nil
 		},
-	}, api.AccountHandlers(nil, nil, nil), map[string]http.Handler{"getHealth": api.Health(log, writersAlive(db))}, agents.Handlers())
+	}, api.AccountHandlers(nil, nil, nil), api.InventoryHandlers(nil, nil, nil, nil, nil), map[string]http.Handler{"getHealth": api.Health(log, writersAlive(db))}, agents.Handlers())
 	h.db, h.service, h.agents = db, service, agents
 	wrapped := httpx.Wrap(mux, httpx.Options{
 		Log: log, Clock: h.clock, PublicURL: func() string { return "" },

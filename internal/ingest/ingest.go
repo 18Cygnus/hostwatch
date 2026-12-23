@@ -4,7 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -61,6 +64,16 @@ func New(ctx context.Context, db *sqlitex.DB, c clock.Clock, log *slog.Logger) (
 func digest(secret string) string {
 	sum := sha256.Sum256([]byte(secret))
 	return hex.EncodeToString(sum[:])
+}
+
+func AgentOutdated(version string) bool {
+	number := func(v string) (n [3]int, ok bool) {
+		_, err := fmt.Sscanf(strings.TrimPrefix(v, "v"), "%d.%d.%d", &n[0], &n[1], &n[2])
+		return n, err == nil
+	}
+	got, ok := number(version)
+	minimum, _ := number(minAgentVersion)
+	return ok && slices.Compare(got[:], minimum[:]) < 0
 }
 
 func (s *Service) Host(secret string) (string, bool) {

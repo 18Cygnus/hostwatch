@@ -136,6 +136,8 @@ func nextShift(last *int64, skew int64) *int64 {
 
 func abs(v int64) int64 { return max(v, -v) }
 
+func ClockSkewed(skewMS int64) bool { return abs(skewMS) > shiftThreshold }
+
 func (s *Service) Touch(ctx context.Context, hostID string, received time.Time) <-chan error {
 	ctx = context.WithoutCancel(ctx)
 	done, _ := s.queue.Add(0, func(tx *sqlitex.Tx) error {
