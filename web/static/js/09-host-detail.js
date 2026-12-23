@@ -5,10 +5,10 @@ const RANGES = {'1h': {tick: 15 * 60e3, title: 'last hour'}, '24h': {tick: 4 * 3
 const clockOf = t => ((t % DAY) + DAY) % DAY;
 /* Ticks on round times; the ones too close to an edge or to "now" are dropped so labels never collide. Midnight on
    the 24h axis says the day instead of 00:00. */
-function timeTicks(range, t0, now, dayOf){
+function timeTicks(range, t0, now, dayOf, place = t => (t - t0) / (now - t0)){
   const ticks = [], {tick} = RANGES[range];
   for (let t = Math.ceil(t0 / tick) * tick; t < now; t += tick){
-    const x = (t - t0) / (now - t0); if (x < .04 || x > .88) continue;
+    const x = place(t); if (x < .04 || x > .88) continue;
     ticks.push([x, range === '7d' || clockOf(t) === 0 ? dayOf(t) : fmtT(clockOf(t)).slice(0, 5)]);
   }
   return ticks;
@@ -20,13 +20,15 @@ let hostHistory = h => {
   const avg = metric => s.series.find(x => x.metric === metric)?.avg ?? [];
   const cpu = avg('cpu_pct'), mem = avg('mem_used_pct'), rx = avg('net_rx_bps'), tx = avg('net_tx_bps');
   const net = rx.map((v, i) => v == null && tx[i] == null ? null : (v ?? 0) + (tx[i] ?? 0)), peak = Math.max(1, ...net.filter(fin));
+  const [start, end] = [s.from, s.to].map(iso => Date.parse(iso)), along = at => (at - start) / (end - start);
+  const offset = at => wallTime(at, zone) - at, instant = t => t - offset(t - offset(t));
   const from = wall(s.from), to = wall(s.to), dayOf = t => DOW[new Date(t).getUTCDay()], hm = t => fmtT(clockOf(t)).slice(0, 5);
   const value = v => fin(v) ? `${+v.toFixed(1)}%` : '—';
   const tips = s.buckets.map((at, i) => [fin(cpu[i]) || fin(mem[i]) ? `CPU ${value(cpu[i])} · Memory ${value(mem[i])}` : 'No data', s.range === '7d' ? `${dayOf(wall(at))} ${hm(wall(at))}` : hm(wall(at))]);
-  const since = s.no_data_since ? wall(s.no_data_since) : null, points = cpu.filter(fin).length;
+  const since = s.no_data_since ? Date.parse(s.no_data_since) : null, points = cpu.filter(fin).length;
   const note = points > 1 ? '' : !h.noData && h.createdAt > Date.parse(s.from) ? `Collecting data since ${hm(wallTime(h.createdAt, zone))}.` : points ? '' : 'No data in this range.';
-  return {range: s.range, cpu, mem, disk: avg('disk_used_pct'), net: net.map(v => v == null ? null : v / peak * 90), ticks: timeTicks(s.range, from, to, dayOf), tips, note,
-    lost: since != null && since < to ? {x: Math.max(0, (since - from) / (to - from)), at: hm(since)} : null};
+  return {range: s.range, cpu, mem, disk: avg('disk_used_pct'), net: net.map(v => v == null ? null : v / peak * 90), ticks: timeTicks(s.range, from, to, dayOf, t => along(instant(t))), tips, note,
+    lost: since != null && since < end ? {x: Math.max(0, along(since)), at: hm(wallTime(since, zone))} : null};
 };
 let hostEvents = h => {
   const zone = STORE.state.settings?.timezone ?? 'UTC';
@@ -40,7 +42,7 @@ function renderHost(){
   const listHtml = groups.map((g, gi) => [html`<div class="grp" data-group><span>${g}</span>${gi === 0 ? html`<span>CPU</span>` : ''}</div>`, list.filter(x => x.group === g).map(x => html`
     <button class="host btn" data-act="host" data-arg="${x.id}" data-name="${`${x.name} ${x.role} ${x.region} ${x.ip}`}" ${x.id === S.host ? html`aria-current="true"` : ''}>${sicon(x.status)}
       <span style="min-width:0"><div class="name">${x.name}</div><div class="meta">${[x.role, x.city ?? x.region.split(' · ')[0]].filter(Boolean).join(' · ')}</div></span>
-      <span class="mini">${x.noData ? html`<span class="offline${x.note ? ' quiet' : ''}">${x.note ? (x.paused ? 'Paused' : 'Waiting') : 'Offline'}</span>` : html`<span class="mono" data-live="hl-${x.id}">${fPct(x.cpu)}</span><span class="bar"><i class="${x.cpu >= 85 ? 'warn' : ''}" style="width:${fin(x.cpu) ? x.cpu : 0}%"></i></span>`}</span></button>`)]);
+      <span class="mini">${x.noData ? html`<span class="offline${x.note ? ' quiet' : ''}">${x.note === 'Waiting for first heartbeat' ? 'Waiting' : x.note || 'Offline'}</span>` : html`<span class="mono" data-live="hl-${x.id}">${fPct(x.cpu)}</span><span class="bar"><i class="${x.cpu >= 85 ? 'warn' : ''}" style="width:${fin(x.cpu) ? x.cpu : 0}%"></i></span>`}</span></button>`)]);
   const down = h.noData && !h.note;
   const history = hostHistory(h) ?? {...NO_HISTORY, range: S.range, note: STORE.state.screen?.error ? 'Could not load the history. Trying again.' : 'Loading history…'};
   const cpuC = 'var(--cpu-c)';   // amber only while CPU is over the line now; ticks flip .cpu-hot on the pane (N5)

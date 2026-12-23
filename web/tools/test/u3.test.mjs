@@ -520,8 +520,8 @@ test('FR_METRIC_07 L_5 traffic under 1 Mb/s is shown in kb/s, not as nothing', a
 test('FR_METRIC_06 L_8 axis labels stand at their real time when the hub zone changes its clock inside the range', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-01T20:00:00Z') });
   const { app } = await openHost(t, { settings: { timezone: 'America/New_York' } });
-  const label = [...app.document.querySelectorAll('.xaxis span')].find((s) => s.textContent === '06:00');
-  assert.equal(label.style.left, '62.5%');
+  const label = [...app.document.querySelectorAll('.xaxis span')].find((s) => s.textContent === '04:00');
+  assert.equal(label.style.left, '54.17%');
 });
 
 test('FR_METRIC_05 L_9 an online host without recent samples reads the same in the table and in the list', async (t) => {

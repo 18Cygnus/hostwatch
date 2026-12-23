@@ -44,7 +44,7 @@ function hostRow(host, {now, zone}) {
   const {presence} = host;
   const waiting = host.paused ? 'Paused' : presence.state === 'never_seen' ? 'Waiting for first heartbeat' : '';
   const latest = waiting || presence.state === 'offline' ? null : host.latest;
-  const silent = waiting || (presence.state === 'online' && !latest ? 'No recent samples' : '');
+  const silent = waiting || (presence.state === 'online' && !latest ? 'No data' : '');
   const mount = latest?.disk_worst_mount ?? 'Disk', used = latest?.disk_used_bytes, total = latest?.disk_total_bytes, rx = latest?.net_rx_bps, tx = latest?.net_tx_bps;
   const seen = presence.last_seen_at ? Date.parse(presence.last_seen_at) : null;
   return {
