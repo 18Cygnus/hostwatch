@@ -118,6 +118,32 @@ test('FR_METRIC_06 U3_7 the chart shows what GET series answers, gaps as gaps, a
   assert.match(calls(hub, 'GET /api/v1/hosts/hst_web-1/series')[1].search, /range=7d/);
 });
 
+test('FR_METRIC_05 U3_7 a host that stopped after the last bucket has no empty band, one that stopped earlier has', async (t) => {
+  const { hub, app } = await openHost(t);
+  for (const [since, range, band] of [[at(60_000), '7d', false], [at(-600_000), '1h', true]]) {
+    hub.noDataSince = since;
+    $(app, `[data-act=range][data-arg="${range}"]`).click();
+    await until(() => app.view().includes(range === '7d' ? 'last 7 days' : 'last hour'), range);
+    assert.equal(!!$(app, '.lg-zone'), band, range);
+  }
+});
+
+test('FR_METRIC_06 the hour is read again every 30 seconds', async (t) => {
+  const { hub, app } = await openHost(t);
+  $(app, '[data-act=range][data-arg="1h"]').click();
+  await until(() => app.view().includes('last hour'), 'the hour');
+  const asked = () => calls(hub, 'GET /api/v1/hosts/hst_web-1/series').length;
+  const before = asked();
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now: now + 29_000 });
+  app.window.Date = Date;
+  app.run('STORE.tick()');
+  assert.equal(asked(), before);
+  t.mock.timers.setTime(now + 31_000);
+  app.run('STORE.tick()');
+  assert.equal(asked(), before + 1);
+});
+
 test('FR_METRIC_06 U3_7 a new host, a single point and an empty range say so instead of drawing a line', async (t) => {
   const { hub, app } = await open(t);
   hub.series = () => [...Array(95).fill(null), 7];
