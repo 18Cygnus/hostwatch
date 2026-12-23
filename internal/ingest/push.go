@@ -36,7 +36,7 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 		return err
 	})
 	if errors.Is(err, storeconfig.ErrNotFound) {
-		s.forget(hostID)
+		s.Revoke(hostID)
 		err = ErrUnknownHost
 	}
 	if err != nil {

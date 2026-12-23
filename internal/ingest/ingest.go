@@ -110,15 +110,14 @@ func (s *Service) alive(id string) bool {
 	return ok
 }
 
-func (s *Service) forget(id string) {
+func (s *Service) Revoke(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.bySecret, s.byHost[id])
 	delete(s.byHost, id)
 }
 
-func (s *Service) Revoke(ctx context.Context, hostID string) error {
-	s.forget(hostID)
+func (s *Service) Sweep(ctx context.Context, hostID string) error {
 	ctx = context.WithoutCancel(ctx)
 	done, _ := s.queue.Add(0, func(tx *sqlitex.Tx) error { return storemetrics.DeleteHost(ctx, tx, hostID) })
 	return <-done

@@ -301,16 +301,8 @@ func (v inventory) closeIncidents(tx *sqlitex.Tx, hostID, reason string, now tim
 
 func (v inventory) deleteHost(w http.ResponseWriter, r *http.Request) error {
 	id := r.PathValue("host_id")
-	if err := v.read(r, func(tx *sqlitex.Tx) error {
-		_, _, err := storeconfig.HostState(r.Context(), tx, id)
-		return err
-	}); err != nil {
-		return err
-	}
 	ctx := context.WithoutCancel(r.Context())
-	if err := v.ingest.Revoke(ctx, id); err != nil {
-		return err
-	}
+	v.ingest.Revoke(id)
 	err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
 		if err := v.closeIncidents(tx, id, "host_deleted", now); err != nil {
 			return err
@@ -323,6 +315,9 @@ func (v inventory) deleteHost(w http.ResponseWriter, r *http.Request) error {
 	})
 	if err != nil {
 		return err
+	}
+	if err := v.ingest.Sweep(ctx, id); err != nil {
+		v.log.Error("metrics of a deleted host not swept", "host_id", id, "error", err)
 	}
 	return noContent(w)
 }

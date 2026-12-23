@@ -492,12 +492,13 @@ func TestFR_HOST_07_1_2_4_DeleteHost(t *testing.T) {
 	f.send(t, "DELETE", "/api/v1/hosts/{host_id}", url, "", 404)
 }
 
-func TestFR_HOST_07_AFailedDeleteCanBeRepeated(t *testing.T) {
+func TestFR_HOST_07_AFailedDeleteKeepsTheHistoryAndCanBeRepeated(t *testing.T) {
 	f := newFleet(t)
 	host := f.enroll(t, f.invite(t, ""), "app")
 	if err := f.push(t, host.HostID); err != nil {
 		t.Fatal(err)
 	}
+	before := f.metricRows(t, host.HostID)
 	f.exec(t, "CREATE TRIGGER refuse BEFORE DELETE ON hosts BEGIN SELECT RAISE(ABORT, 'refused'); END")
 	url := "/api/v1/hosts/" + host.HostID
 	if rec := f.send(t, "DELETE", "/api/v1/hosts/{host_id}", url, "", 500); strings.Contains(rec.Body.String(), "refused") {
@@ -506,11 +507,37 @@ func TestFR_HOST_07_AFailedDeleteCanBeRepeated(t *testing.T) {
 	if _, ok := f.agents.Host(host.AgentSecret); ok {
 		t.Error("revoked before the row delete, and stays revoked")
 	}
-	if got := f.host(t, host.HostID); got.Status != "pending" || *got.StatusReason != "Waiting for first heartbeat" || got.Latest != nil {
+	if n := f.metricRows(t, host.HostID); n != before || n == 0 {
+		t.Error("metric rows went from", before, "to", n)
+	}
+	if got := f.host(t, host.HostID); got.Status != "ok" || got.Latest == nil {
 		t.Errorf("%+v", got)
 	}
 	f.exec(t, "DROP TRIGGER refuse")
 	f.send(t, "DELETE", "/api/v1/hosts/{host_id}", url, "", 204)
+	if n := f.metricRows(t, host.HostID); n != 0 {
+		t.Error(n, "metric rows left")
+	}
+}
+
+func TestFR_HOST_07_ASweepThatFailsStillDeletesTheHost(t *testing.T) {
+	f := newFleet(t)
+	host := f.enroll(t, f.invite(t, ""), "app")
+	if err := f.push(t, host.HostID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec("CREATE TRIGGER refuse BEFORE DELETE ON host_samples BEGIN SELECT RAISE(ABORT, 'refused'); END")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	url := "/api/v1/hosts/" + host.HostID
+	f.send(t, "DELETE", "/api/v1/hosts/{host_id}", url, "", 204)
+	f.send(t, "DELETE", "/api/v1/hosts/{host_id}", url, "", 404)
+	if !strings.Contains(f.logs.String(), "not swept") || !strings.Contains(f.logs.String(), host.HostID) {
+		t.Error("the failed sweep is not in the log")
+	}
 }
 
 func TestFR_HOST_07_1_2_H4_1_DeleteWhilePushesRun(t *testing.T) {

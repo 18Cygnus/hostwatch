@@ -153,14 +153,12 @@ func (h *hub) exec(file sqlitex.File, query string, args ...any) {
 
 func (h *hub) remove(id string) {
 	h.t.Helper()
-	if err := h.service.Revoke(context.Background(), id); err != nil {
-		h.t.Error(err)
-	}
+	h.service.Revoke(id)
 	err := h.db.Hostwatch.Writer.Do(context.Background(), func(tx *sqlitex.Tx) error {
 		_, err := tx.Exec("DELETE FROM hosts WHERE id = ?", id)
 		return err
 	})
-	if err != nil {
+	if err = errors.Join(err, h.service.Sweep(context.Background(), id)); err != nil {
 		h.t.Error(err)
 	}
 }
