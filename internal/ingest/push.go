@@ -52,6 +52,7 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 		ClockSkewMS: skew,
 		Hints:       s.hints(settings),
 	}
+	rolledSince := received.Add(-time.Duration(settings.RetentionRollup1mDays) * 24 * time.Hour).Unix()
 	gone := false
 	write := context.WithoutCancel(ctx)
 	done, err := s.queue.Add(len(r.Samples), func(tx *sqlitex.Tx) error {
@@ -72,6 +73,7 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 			response.TSReplaced = true
 			shift = (time.Duration(*push.ShiftMS) * time.Millisecond).Round(time.Second)
 		}
+		var stored []int64
 		for i := range r.Samples {
 			sample := &r.Samples[i]
 			ts := sample.TS.Add(-shift).Unix()
@@ -88,12 +90,16 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 				continue
 			}
 			response.Accepted++
+			stored = append(stored, ts)
 			if ts >= push.LastSampleTS {
 				push.LastSampleTS, push.Uptime = ts, sample.UptimeSeconds
 			}
 			if err := storemetrics.InsertDisks(write, tx, hostID, ts, sample.Disks); err != nil {
 				return err
 			}
+		}
+		if err := storemetrics.RollLate(write, tx, hostID, stored, oldest, rolledSince); err != nil {
+			return err
 		}
 		return storemetrics.SetPresence(write, tx, push)
 	})
