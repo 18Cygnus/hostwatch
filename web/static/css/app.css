@@ -1257,8 +1257,8 @@ body:has(>.gate:not([hidden]))>:not(.gate){display:none!important}
 .gate-row{display:flex;gap:8px;flex-wrap:wrap}
 .gate .m-sec{position:relative}
 .gate-show{position:absolute;right:0;top:0;font-size:12px;line-height:16px;color:var(--muted)}
-@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}}
 .gate .gate-wide{justify-content:center;width:100%;min-height:34px}
+@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}}
 .gate .ghost:not(:disabled):active{opacity:.85}
 .gate .m-chk{align-items:flex-start;line-height:1.45}
 .gate .m-chk input{flex:none;accent-color:var(--text)}
