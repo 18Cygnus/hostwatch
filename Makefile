@@ -5,6 +5,7 @@ LDFLAGS     := -s -w -X $(PKG)/internal/version.Version=$(VERSION)
 OFFLINE     ?= unshare -rn sh -c 'ip link set lo up && exec "$$@"' --
 SPEC_DIR    ?= $(HOME)/Study/prototypes/vps-dashboard/spec
 MAX_BINARY_BYTES := 41943040
+DEV_PACKAGES := ./internal/cli ./internal/devtools
 CONTRACTS   := openapi.yaml schema-hostwatch.sql schema-metrics.sql
 
 .PHONY: check fmt tidy vet staticcheck vuln test ui-diff ui-e2e benchcmp spec-sync spec-check build build-dev build-all
@@ -19,17 +20,20 @@ tidy:
 	$(GO) mod tidy -diff
 
 vet:
-	$(GO) vet -tags dev ./...
+	$(GO) vet ./...
+	$(GO) vet -tags dev $(DEV_PACKAGES)
 
 staticcheck:
-	$(GO) tool staticcheck -tags dev ./...
+	$(GO) tool staticcheck ./...
+	$(GO) tool staticcheck -tags dev $(DEV_PACKAGES)
 
 vuln:
-	$(GO) tool govulncheck -tags dev ./...
+	$(GO) tool govulncheck ./...
 
 test:
 	$(GO) mod download
-	$(OFFLINE) $(GO) test -race -count=1 -tags dev ./...
+	$(OFFLINE) $(GO) test -race -count=1 ./...
+	$(OFFLINE) $(GO) test -race -count=1 -tags dev $(DEV_PACKAGES)
 	$(OFFLINE) $(GO) test -count=1 -run '^TestFR_AUTH_05_S1_08_BurstPeakRSS$$' ./internal/auth
 
 ui-diff:
