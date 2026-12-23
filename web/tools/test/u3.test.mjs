@@ -577,3 +577,12 @@ test('FR_UI_05 N_8 a command that stopped working after a server used it is gone
   assert.match(modalText(app), /app-1 is reporting/);
   assert.match(modalText(app), /This command no longer works/);
 });
+
+test('FR_UI_05 N_9 the pills of a dialog are watched for a new size, as the pills of a page are', async (t) => {
+  const { app } = await open(t, { hosts: [] });
+  app.run('window.watched = []; pillRO.observe = (group) => window.watched.push(group.id)');
+  $(app, '#top [data-act=addhost]').click();
+  await until(() => $(app, '#ah-create:not([disabled])'), 'the options');
+  await create(app);
+  assert.deepEqual(['ah-ttl', 'ah-seg'].filter((id) => app.window.watched.includes(id)), ['ah-ttl', 'ah-seg']);
+});

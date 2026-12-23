@@ -101,6 +101,7 @@ function wireModalControls(root){
       const p = document.createElement('i'); p.className = 'pill'; p.setAttribute('aria-hidden', 'true');
       g.prepend(p); g.classList.add('has-pill', 'pill-init'); void g.offsetWidth; g.classList.remove('pill-init');
       placePill(g, 'snap');
+      pillSize.set(g, boxOf(g)); pillRO.observe(g);
     }
   });
 }
