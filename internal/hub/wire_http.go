@@ -40,8 +40,12 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	if err != nil {
 		return nil, err
 	}
+	stream, err := wireStream(ctx, db, accounts, key, o)
+	if err != nil {
+		return nil, err
+	}
 	routes := newMux(api.Config{Clock: clock.Real{}, Closing: ctx, Fallback: httpx.UI(o.UI, o.AppJS), Authorize: authorize(agents, users)},
-		account, setup, wireHosts(db, service, o), map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))}, agents.Handlers())
+		account, setup, stream, wireHosts(db, service, o), map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))}, agents.Handlers())
 	return wrap(o, routes, currentPublicURL(ctx, db.Hostwatch, o.Log)), nil
 }
 

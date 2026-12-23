@@ -154,7 +154,8 @@ func TestFR_AUTH_08_H1_10_MuxPanicsWhenHandlersDifferFromTable(t *testing.T) {
 func TestFR_AUTH_08_H1_10_GeneratedTableRegistersWithoutConflict(t *testing.T) {
 	mux(Config{Clock: testkit.NewClock()}, routes, nil, allHandlers(routes, okHandler))
 	Mux(Config{Clock: testkit.NewClock()}, AccountHandlers(nil, nil, nil), SetupHandlers(nil, nil, nil, secrets.Key{}, ""), InventoryHandlers(nil, nil, nil, nil, nil),
-		map[string]http.Handler{"getHealth": okHandler, "agentEnroll": okHandler, "agentPush": okHandler, "getInstallScript": okHandler})
+		HubHandlers(nil, nil, secrets.Key{}, testkit.NewClock(), nil),
+		map[string]http.Handler{"getHealth": okHandler, "getStream": okHandler, "agentEnroll": okHandler, "agentPush": okHandler, "getInstallScript": okHandler})
 	if !slices.IsSorted(pending) {
 		t.Error("keep pending sorted so parallel packages do not collide")
 	}
