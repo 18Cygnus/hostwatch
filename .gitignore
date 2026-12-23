@@ -11,5 +11,4 @@ coverage.*
 .DS_Store
 web/tools/node_modules/
 web/tools/test-results/
-web/tools/test-results-baseline/
 web/tools/test-results-hub/
