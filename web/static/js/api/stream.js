@@ -1,13 +1,4 @@
-/**
- * Server-sent events read over fetch, because EventSource hides the `:keepalive` comments the 45 s rule needs
- * and cannot send Last-Event-ID on a connection the page opens itself.
- */
-
-/**
- * @typedef {{event: string, data: string, id: string}} Frame
- * @param {(frame: Frame) => void} onFrame
- * @param {(ms: number) => void} onRetry
- */
+/** @typedef {{event: string, data: string, id: string}} Frame @param {(frame: Frame) => void} onFrame @param {(ms: number) => void} onRetry */
 function createSSEParser(onFrame, onRetry) {
   let buffer = '', event = '', id = '';
   /** @type {string[]} */
@@ -40,9 +31,7 @@ function createSSEParser(onFrame, onRetry) {
 const STREAM_IDLE_MS = 45000;
 const STREAM_MAX_DELAY_MS = 30000;
 
-/**
- * @param {{fetch: typeof fetch, onFrame: (frame: Frame) => void, onBeat: () => void, onDown: () => void, onUnauthenticated: () => void}} options
- */
+/** @param {{fetch: typeof fetch, onFrame: (frame: Frame) => void, onBeat: () => void, onDown: () => void, onUnauthenticated: () => void}} options */
 function createStream({fetch, onFrame, onBeat, onDown, onUnauthenticated}) {
   let lastId = '', base = 1000, attempt = 0, retryAt = 0, heardAt = 0, stopped = true;
   /** @type {AbortController | undefined} */
@@ -113,7 +102,7 @@ function createStream({fetch, onFrame, onBeat, onDown, onUnauthenticated}) {
       stopped = true;
       drop();
     },
-    /** Timers freeze while a laptop sleeps, so a silent connection is checked against the wall clock on waking. */
+    
     wake() {
       if (!stopped && (retryAt || Date.now() - heardAt >= STREAM_IDLE_MS)) open();
     },

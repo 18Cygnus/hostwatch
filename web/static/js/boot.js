@@ -7,7 +7,6 @@ buildTune();
 { const c = lsGet('hw-tune-corner'); if (['tl','tr','bl','br'].includes(c)) tune.dataset.corner = c; }
 const wantTune = (DEMO && new URLSearchParams(location.search).get('tune')) || lsGet('hw-tune');
 if (wantTune === '1'){ tune.classList.add('instant'); tune.setAttribute('data-open', ''); tune.inert = false; void tune.offsetWidth; tune.classList.remove('instant'); }
-/* The message stays when the styles or an earlier script did not load. */
 { const failed = document.querySelector('.boot-fail'); if (getComputedStyle(failed).position === 'fixed') failed.remove(); }
 const STORE = DEMO ? null : createHub();
 setInterval(() => { STORE?.tick(); if (!ROOT.classList.contains('still')){ syncStatusBar(); syncBanner(); } }, 1000);

@@ -20,7 +20,7 @@ function sortHosts(list){
   if (k === 'id' || k === 'group') return list.sort((a, b) => dir * String(a[k]).localeCompare(String(b[k])));
   return list.sort((a, b) => dir * ((fin(a[k]) ? a[k] : -1) - (fin(b[k]) ? b[k] : -1)) || a.id.localeCompare(b.id));
 }
-let hostSpark = () => '';   // 24 h history is not read from the hub yet
+let hostSpark = () => '';
 function renderOverview(){
   if (LIVE_SORT.includes(S.sort) && !sortFrozen) sortFrozen = {at: freshAt(), rank: new Map(sortHosts(HOSTS.slice()).map((h, i) => [h.id, i]))};
   const rows = sortFrozen ? HOSTS.filter(inScope).sort((a, b) => (sortFrozen.rank.get(a.id) ?? 1e9) - (sortFrozen.rank.get(b.id) ?? 1e9)) : sortHosts(HOSTS.filter(inScope));

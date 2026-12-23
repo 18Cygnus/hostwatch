@@ -43,7 +43,6 @@ function paintHost(h){
 const onScreen = new Set();
 const rowIO = new IntersectionObserver(es => es.forEach(e => { const id = e.target.dataset.arg; if (e.isIntersecting){ onScreen.add(id); paintHost(byId(id)); } else onScreen.delete(id); }), {rootMargin: '300px 0px'});
 function watchRows(v){ rowIO.disconnect(); onScreen.clear(); v.querySelectorAll('tr.row, .hlist .host').forEach(r => rowIO.observe(r)); }
-/* Brings the page up to date after HOSTS or CHECKS changed. */
 function paintLive(){
   if (dataSig() !== renderedSig){ render(); return; }   // e.g. the open host went down: show the unreachable notice
   // In place, never a re-render (scroll, focus and hover stay). Only the KPI strips and the host cards roll (D-B);

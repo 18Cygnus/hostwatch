@@ -1,10 +1,8 @@
-/* ───────── The hub: state from the API into what the pages read ───────── */
 function holdControl(el, seconds, why){
   const title = el.getAttribute('title');
   el.dataset.held = '1'; el.setAttribute('aria-disabled', 'true'); el.title = why;
   setTimeout(() => { delete el.dataset.held; el.removeAttribute('aria-disabled'); title == null ? el.removeAttribute('title') : el.title = title; syncReadOnly(); }, seconds * 1000);
 }
-/* A refused request: each field's message goes under its input, anything else is a toast, and Retry-After holds the button. */
 function showError(error, {button, inputs = {}} = {}){
   const fields = error.fields ?? [], loose = fields.filter(f => { if (inputs[f.field]) fieldErr(inputs[f.field], f.message); return !inputs[f.field]; });
   if (loose.length) toast(`${loose[0].field}: ${loose[0].message}`);
@@ -29,7 +27,6 @@ function paintStore(){
   const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role].join('|');
   if (frame === painted){ syncStatusBar(); paintLive(); return; }
   painted = frame;
-  /* route() reads the address again and closes dialogs, so it runs only when the data first arrives. */
   s.phase === 'ready' && paintedPhase !== 'ready' ? route() : render();
   paintedPhase = s.phase;
 }

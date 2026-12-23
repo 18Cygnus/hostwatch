@@ -1,5 +1,3 @@
-/** Turns API objects into the shapes the render functions read. */
-
 /** @typedef {import('../../../tools/api').components['schemas']['Host']} Host */
 /** @typedef {import('../../../tools/api').components['schemas']['HubEvent']} HubEvent */
 /** @typedef {import('../../../tools/api').components['schemas']['User']} User */
@@ -9,7 +7,7 @@ const DAY_MS = 86400000;
 /** @type {Map<string, Intl.DateTimeFormat>} */
 const wallFormats = new Map();
 
-/** The wall-clock time in a zone, as milliseconds since the epoch read as if it were UTC. @param {number} at @param {string} zone */
+/** @param {number} at @param {string} zone */
 function wallTime(at, zone) {
   const format = wallFormats.get(zone) ?? new Intl.DateTimeFormat('en-US', {timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric'});
   wallFormats.set(zone, format);
@@ -34,10 +32,7 @@ function durationText(ms) {
 /** @param {number | null | undefined} seconds */
 const uptimeText = (seconds) => seconds == null ? '—' : `${Math.floor(seconds / 86400)}d ${Math.floor(seconds % 86400 / 3600)}h`;
 
-/**
- * `id` is the host's unique name, which is what the render functions show and put in the address.
- * @param {Host} host @param {{now: () => number, zone: string}} clock
- */
+/** @param {Host} host @param {{now: () => number, zone: string}} clock */
 function hostRow(host, {now, zone}) {
   const {presence} = host;
   const silent = host.paused ? 'Paused' : presence.state === 'never_seen' ? 'Waiting for first heartbeat' : '';

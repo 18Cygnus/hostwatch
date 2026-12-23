@@ -92,7 +92,7 @@ function render(){
   v.classList.toggle('is-stale', LIVE.state === 'stale');
   v.classList.toggle('is-offline', LIVE.state === 'offline');
   if (NOTICE){
-    setHTML(v, html`<p class="mu u-none">${NOTICE}</p>`);   // nothing to show: one line, no screen of its own (U7 adds sign-in)
+    setHTML(v, html`<p class="mu u-none">${NOTICE}</p>`);
   } else if (LIVE.state === 'loading'){
     setHTML(v, renderSkeleton());
   } else {

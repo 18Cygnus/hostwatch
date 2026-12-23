@@ -1,7 +1,6 @@
 /* ───────── State & routing: each section remembers where you were ───────── */
 const S = {route:'overview', host:null, inc:null, scope:'All', sort:'sev', dir:'asc', tab:'open', checks:{}, range:'24h', q:'', check:null, utab:'all', utype:null, urange:'7d', lq:'', llevel:'all', lrange:'1h'};
 const LAST = {overview:'#/overview', incidents:'#/incidents', uptime:'#/uptime'};
-/* Parts whose backend has not merged yet, hidden outside a dev build. Each package removes its own line. */
 const PENDING = new Set([
   'incidents',
   'uptime',
@@ -10,7 +9,6 @@ const PENDING = new Set([
   'host',
   'addhost',
 ]);
-/* DEMO: a dev build showing the demo data. The rest is set from the hub (boot.js) or by the dev build. */
 let DEMO = false, NOTICE = '', CAN_WRITE = true, HUB_VERSION = '', SAMPLE_HOST = 'my-server', RECENT_SPAN = 'latest', ZONE = 'UTC', HOVER = null;
 let APP_T0 = 0, appNow = () => 0, routable = () => true, reconnect = () => {};
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -60,7 +58,7 @@ let mIncOpen = false;
 const isMobile = () => matchMedia('(max-width: 640px)').matches;
 function go(hash){ if (location.hash === hash) route(); else location.hash = hash; }
 function route(){
-  if (!routable()){ render(); return; }   // signed out or still loading: the address is kept for when the data is there
+  if (!routable()){ render(); return; }
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   const r = parts[0] || 'overview';
   const prevHost = S.host, prevRoute = S.route;

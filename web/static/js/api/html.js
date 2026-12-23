@@ -1,4 +1,3 @@
-/** Markup that is safe to insert. Only `html` and `raw` create it. */
 class SafeHTML {
   /** @param {string} markup */
   constructor(markup) { this.markup = markup; }

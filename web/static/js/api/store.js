@@ -1,5 +1,3 @@
-/** The hub's state as this tab knows it, and how good the connection to it is. */
-
 /** @typedef {import('../../../tools/api').components['schemas']['Host']} StoredHost */
 /** @typedef {import('../../../tools/api').components['schemas']['Me']} StoredMe */
 /** @typedef {import('../../../tools/api').components['schemas']['HubStatus']} HubStatus */
@@ -11,12 +9,7 @@ const POLL_MS = 5000;
 const RENEW_MS = 30 * 60000;
 const REPAINT_MS = 10000;
 
-/**
- * FR-UI-03. A drop shorter than the grace period stays `live`; after it the data is `stale` for 60 s, then only
- * polling keeps it `live`.
- * @param {{reachable: boolean, downSince: number | null, freshAt: number, intervalMs: number, now: number}} at
- * @returns {'live' | 'stale' | 'offline'}
- */
+/** @param {{reachable: boolean, downSince: number | null, freshAt: number, intervalMs: number, now: number}} at @returns {'live' | 'stale' | 'offline'} */
 function connectionState({reachable, downSince, freshAt, intervalMs, now}) {
   if (!reachable) return 'offline';
   if (downSince === null) return 'live';
@@ -25,9 +18,7 @@ function connectionState({reachable, downSince, freshAt, intervalMs, now}) {
   return aged || now - downSince >= GRACE_MS ? 'stale' : 'live';
 }
 
-/**
- * @param {{client: ReturnType<typeof createClient>, connect: (handlers: {onFrame: (frame: Frame) => void, onBeat: () => void, onDown: () => void}) => ReturnType<typeof createStream>, onChange: () => void, reload: () => void}} deps
- */
+/** @param {{client: ReturnType<typeof createClient>, connect: (handlers: {onFrame: (frame: Frame) => void, onBeat: () => void, onDown: () => void}) => ReturnType<typeof createStream>, onChange: () => void, reload: () => void}} deps */
 function createStore({client, connect, onChange, reload}) {
   const state = {
     /** @type {'loading' | 'ready' | 'failed' | 'signedOut' | 'needsSetup'} */
@@ -99,7 +90,6 @@ function createStore({client, connect, onChange, reload}) {
     return hosts;
   }
 
-  /** One fetch of everything. Events that arrive meanwhile are applied on top of it. */
   async function snapshot() {
     const mine = session;
     askedAt = Date.now();
@@ -122,7 +112,6 @@ function createStore({client, connect, onChange, reload}) {
     }
   }
 
-  /** Never two fetches at once: asking during one runs one more after it, and both callers wait for that. */
   function refresh() {
     if (running) again = true;
     running ??= (async () => {
@@ -227,10 +216,7 @@ function createStore({client, connect, onChange, reload}) {
       stream.open();
       return refresh();
     },
-    /**
-     * Called once a second: polls while the stream is down and notices when the data ages. The stream does not renew
-     * the session, so an ordinary request goes out at least every half hour.
-     */
+    
     tick() {
       const now = Date.now();
       const due = now - polledAt >= POLL_MS;

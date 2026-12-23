@@ -11,7 +11,7 @@ class ApiError extends Error {
     this.fields = fields;
     this.retryAfter = retryAfter;
   }
-  /** True when no HTTP answer arrived. */
+  
   get unreachable() { return this.status === 0; }
 }
 
@@ -31,9 +31,7 @@ function parseJSON(text) {
   try { return JSON.parse(text); } catch { return undefined; }
 }
 
-/**
- * @param {{fetch: typeof fetch, onUnauthenticated: () => void, timeoutMs?: number}} options
- */
+/** @param {{fetch: typeof fetch, onUnauthenticated: () => void, timeoutMs?: number}} options */
 function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
   /** @type {string} */
   let csrf = '';

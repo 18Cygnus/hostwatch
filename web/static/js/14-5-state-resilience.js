@@ -54,7 +54,7 @@ const RO_SEL = ['restartpop', 'restartgo', 'urun', 'upause', 'move', 'incmute', 
 const RO_WHY = 'Needs a connection. Reconnect first.';
 const WRITE_SEL = RO_SEL + ',[data-act=check]';
 function syncReadOnly(root = document){
-  if (!CAN_WRITE) return root.querySelectorAll(WRITE_SEL).forEach(b => b.remove());   // a viewer is not shown write controls (FR-UI-02)
+  if (!CAN_WRITE) return root.querySelectorAll(WRITE_SEL).forEach(b => b.remove());
   const ro = readOnly();
   root.querySelectorAll(RO_SEL).forEach(b => {
     if (b.dataset.held || ro === (b.getAttribute('aria-disabled') === 'true')) return;
