@@ -155,10 +155,11 @@ func TestDiagram8a_HubDownForAWhile(t *testing.T) {
 			t.Fatal(got[0].status, got[1].status, gaps(got[:2]))
 		}
 	})
-	w.step(t, "MW has every acknowledged sample exactly once", func(t *testing.T) {
+	w.step(t, "MW has every acknowledged sample exactly once, and the late ones are in the rollups", func(t *testing.T) {
 		a.stop()
 		w.terminate()
 		stored(t, w, a)
+		w.rolledUp()
 	})
 }
 

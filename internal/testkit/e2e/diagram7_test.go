@@ -71,7 +71,7 @@ func TestDiagram7_EnrollHost(t *testing.T) {
 	})
 	w.step(t, "a hub without public_url refuses the token with 422 invalid_config", func(t *testing.T) {
 		w.terminate()
-		w.write("UPDATE hub_settings SET public_url = NULL")
+		w.alter(false, "UPDATE hub_settings SET public_url = NULL")
 		w.start()
 		got := b.want(422, "POST", "/api/v1/enrollment-tokens", `{"ttl_seconds":3600}`)
 		if got.text("code") != "invalid_config" {

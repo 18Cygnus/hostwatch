@@ -419,21 +419,6 @@ func (w *world) database(metrics bool, query string, args ...any) string {
 	return strings.Join(rows, "\n")
 }
 
-func (w *world) write(query string, args ...any) {
-	w.t.Helper()
-	db, err := sqlitex.Open(context.Background(), sqlitex.Options{Dir: w.data, Readers: 1})
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	defer db.Close()
-	if err := db.Hostwatch.Writer.Do(context.Background(), func(tx *sqlitex.Tx) error {
-		_, err := tx.Exec(query, args...)
-		return err
-	}); err != nil {
-		w.t.Fatal(query, err)
-	}
-}
-
 func (w *world) intact() {
 	w.t.Helper()
 	for _, metrics := range []bool{false, true} {

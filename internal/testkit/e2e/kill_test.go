@@ -104,6 +104,28 @@ func (s *scenario) interrupt(signal syscall.Signal, round int) {
 	s.busyFor = since()
 }
 
+func (s *scenario) recovers(after string) time.Duration {
+	w := s.w
+	w.t.Helper()
+	before := make([]int, len(s.agents))
+	for i, a := range s.agents {
+		before[i] = a.wire.accepted()
+	}
+	w.start()
+	took := w.until(after+": every agent reports again", time.Minute, func() bool {
+		for i, a := range s.agents {
+			if a.wire.accepted() == before[i] {
+				return false
+			}
+		}
+		return true
+	})
+	if got := s.b.call("GET", "/api/v1/me", ""); got.status != 200 {
+		w.t.Fatalf("%s: the session is gone: %d %s", after, got.status, got.raw)
+	}
+	return took
+}
+
 func (s *scenario) cutRequests() (n int) {
 	for _, a := range s.agents {
 		for _, e := range a.wire.pushes() {
@@ -128,7 +150,7 @@ func (s *scenario) whole() {
 		}
 	}
 	stored(w.t, w, s.agents...)
-	s.rolledUp()
+	w.rolledUp()
 }
 
 func (s *scenario) tag(kind string, round, i int) {
@@ -153,23 +175,7 @@ func TestNFR_10_H6_04_KilledAHundredTimesAtRandomMoments(t *testing.T) {
 		s.interrupt(syscall.SIGKILL, round)
 		w.kill()
 		w.intact()
-		before := make([]int, len(s.agents))
-		for i, a := range s.agents {
-			before[i] = a.wire.accepted()
-		}
-		w.start()
-		took := w.until(fmt.Sprintf("round %d: every agent reports again", round), time.Minute, func() bool {
-			for i, a := range s.agents {
-				if a.wire.accepted() == before[i] {
-					return false
-				}
-			}
-			return true
-		})
-		slowest = max(slowest, took)
-		if got := s.b.call("GET", "/api/v1/me", ""); got.status != 200 {
-			t.Fatalf("round %d: the session is gone: %d %s", round, got.status, got.raw)
-		}
+		slowest = max(slowest, s.recovers(fmt.Sprintf("round %d", round)))
 	}
 	for _, a := range s.agents {
 		a.stop()

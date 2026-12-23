@@ -61,8 +61,7 @@ func (w *world) alter(metrics bool, statement string) {
 	}
 }
 
-func (s *scenario) rolledUp() {
-	w := s.w
+func (w *world) rolledUp() {
 	w.t.Helper()
 	const mark = "(SELECT CAST(value AS INTEGER) FROM metrics_meta WHERE key = 'rollup_%s.watermark')"
 	for tier, raw := range map[string]string{
@@ -113,22 +112,7 @@ func TestNFR_10_H6_04_KilledAtEveryStepOfEveryWriteKind(t *testing.T) {
 		w.kill()
 		w.alter(point.metrics, "DROP TRIGGER hw_kill")
 		w.intact()
-		before := make([]int, len(s.agents))
-		for i, a := range s.agents {
-			before[i] = a.wire.accepted()
-		}
-		w.start()
-		w.until(point.event+": every agent reports again", time.Minute, func() bool {
-			for i, a := range s.agents {
-				if a.wire.accepted() == before[i] {
-					return false
-				}
-			}
-			return true
-		})
-		if got := s.b.call("GET", "/api/v1/me", ""); got.status != 200 {
-			t.Fatal(point.event, "the session is gone", got.raw)
-		}
+		s.recovers(point.event)
 	}
 	for range 75 {
 		w.advance(time.Minute)
