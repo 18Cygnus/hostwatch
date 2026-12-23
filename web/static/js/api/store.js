@@ -43,15 +43,13 @@ function createStore({client, connect, onChange, reload}) {
   };
   /** @type {number | null} */
   let downSince = null;
-  let reachable = true, polledAt = 0, askedAt = 0, paintedAt = 0, heardAt = 0, tickedAt = Date.now(), session = 0, again = false;
+  let reachable = true, polledAt = 0, askedAt = 0, paintedAt = 0, heardAt = 0, tickedAt = Date.now(), session = 0, applied = 0, again = false;
   /** @type {Promise<unknown> | null} */
   let running = null;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let gathering;
   /** @type {[string, any, string][] | null} */
   let buffered = null;
-  /** @type {Map<string, number>} */
-  const applied = new Map();
 
   const connection = () => state.phase === 'ready'
     ? connectionState({reachable, downSince, freshAt: Math.max(state.freshAt, heardAt), intervalMs: (state.settings?.agent_interval_seconds ?? 15) * 1000, now: Date.now()})
@@ -151,7 +149,7 @@ function createStore({client, connect, onChange, reload}) {
     state.freshAt = Date.now();
     if (event === 'bye') return client.expire();
     if (event === 'hello' || event === 'resync') {
-      if (event === 'resync') applied.clear();
+      if (event === 'resync') applied = 0;
       refresh();
     } else if (buffered) buffered.push([event, JSON.parse(data), id]);
     else apply(event, JSON.parse(data), id);
@@ -160,9 +158,8 @@ function createStore({client, connect, onChange, reload}) {
 
   /** @param {string} name @param {any} body @param {string} id */
   function apply(name, body, id) {
-    const key = name + (body.host_id ?? '');
-    if (Number(id) <= (applied.get(key) ?? -1)) return;
-    applied.set(key, Number(id));
+    if (Number(id) <= applied) return;
+    applied = Number(id);
     const host = state.hosts.get(body.host_id);
     if (name === 'host.deleted') state.hosts.delete(body.host_id);
     else if (name === 'host.updated' && host) {
@@ -184,7 +181,7 @@ function createStore({client, connect, onChange, reload}) {
     stream.stop();
     buffered = null;
     downSince = null;
-    applied.clear();
+    applied = 0;
     Object.assign(state, {phase: 'signedOut', me: null, hub: null, settings: null, events: [], error: null, freshAt: 0, hosts: new Map()});
     update();
     const setup = await client.get('/setup/status').catch(() => null);

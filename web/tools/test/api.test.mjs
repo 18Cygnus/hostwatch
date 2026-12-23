@@ -83,6 +83,23 @@ test('FR_UI_02 U2_2 six requests that lose the session send one sign-out', async
   assert.equal(seen.expired, 1);
 });
 
+test('FR_UI_02 a page that loads with a session takes its CSRF token from /me, and a new session can be lost again', async (t) => {
+  let signedIn = false;
+  const { made, seen } = client(t, async () => (signedIn ? new Response('{"csrf_token":"tok"}') : problem(401, 'unauthenticated')));
+  await failure(made.get('/hosts'));
+  signedIn = true;
+  await made.me();
+  await made.request('PATCH', '/me', {});
+  assert.equal(seen.requests.at(-1).headers['X-CSRF-Token'], 'tok');
+  signedIn = false;
+  await failure(made.get('/hosts'));
+  assert.equal(seen.expired, 2);
+});
+
+test('FR_UI_14 the html tag escapes every character that ends text or an attribute', (t) => {
+  assert.equal(String(load(t)('(value) => html`<i title="${value}">${[value]}</i>`')('<&>"\'')), '<i title="&lt;&amp;&gt;&quot;&#39;">&lt;&amp;&gt;&quot;&#39;</i>');
+});
+
 test('FR_UI_02 a wrong password is not a lost session', async (t) => {
   const { made, seen } = client(t, async () => problem(401, 'invalid_credentials', { detail: 'Wrong email or password.' }));
   const error = await failure(made.login('a@example.com', 'wrong'));
@@ -181,6 +198,11 @@ test('FR_HUB_07 U2_4 failures back off from 1 to 30 seconds with never two conne
     await tick(stream.retryAt - Date.now());
   }
   assert.deepEqual(plain(delays), [1, 2, 4, 8, 16, 30, 30]);
+  connections.at(-1).send('id: 1\nevent: hello\ndata: {}\n\n');
+  await tick(0);
+  connections.at(-1).end();
+  await tick(0);
+  assert.equal(stream.retryAt - Date.now(), 1000);
   stream.open();
   stream.open();
   await tick(0);
