@@ -357,7 +357,7 @@ func TestAC_AGENT_30_OnARealMachine(t *testing.T) {
 		t.Errorf("normal stop took %s", took)
 	}
 
-	if code, out := m.install("0.0.2", "busybox sh", "--uninstall"); code != 0 || !strings.Contains(out, "is kept") {
+	if code, out := m.install("0.0.2", "busybox sh", "--uninstall"); code != 0 || !strings.Contains(out, "keeps the credentials") {
 		t.Errorf("uninstall: exit %d %s", code, out)
 	}
 	for _, path := range []string{"/usr/local/bin/hw", "/etc/systemd/system/hostwatch-agent.service", "/etc/systemd/system/multi-user.target.wants/hostwatch-agent.service"} {

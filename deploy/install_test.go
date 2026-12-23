@@ -329,12 +329,8 @@ func TestAC_AGENT_30_SecondRunKeepsTheHost(t *testing.T) {
 		if b.read("bin/hw") != string(fakeBinary("0.2.0")) || !b.exists("active") || !b.exists("enabled") {
 			t.Fatalf("binary not replaced or service not running: %s", b.read("calls"))
 		}
-		unit, err := os.ReadFile("systemd/hostwatch-agent.service")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := b.read("units/hostwatch-agent.service"); got != string(unit) {
-			t.Fatalf("installed unit differs from deploy/systemd/hostwatch-agent.service:\n%s", got)
+		if got := b.read("units/hostwatch-agent.service"); got != scriptUnit(t) {
+			t.Fatalf("installed unit differs from the one in install.sh:\n%s", got)
 		}
 		for name, mode := range map[string]fs.FileMode{"bin/hw": 0o755, "units/hostwatch-agent.service": 0o644, "lib/hostwatch-agent": 0o700} {
 			info, err := os.Stat(b.path(name))
@@ -354,14 +350,21 @@ func TestAC_AGENT_30_SecondRunKeepsTheHost(t *testing.T) {
 	})
 }
 
-func TestAC_AGENT_34_UnitRunsUnprivileged(t *testing.T) {
-	unit, err := os.ReadFile("systemd/hostwatch-agent.service")
-	if err != nil {
-		t.Fatal(err)
+func scriptUnit(t *testing.T) string {
+	t.Helper()
+	_, rest, found := strings.Cut(installScript, "\nput \"$UNIT\" <<'EOF'\n")
+	unit, _, closed := strings.Cut(rest, "\nEOF\n")
+	if !found || !closed {
+		t.Fatal("install.sh no longer writes the unit from a here-document")
 	}
+	return unit + "\n"
+}
+
+func TestAC_AGENT_34_UnitRunsUnprivileged(t *testing.T) {
+	unit := scriptUnit(t)
 	for _, line := range []string{"User=hostwatch-agent", "Group=hostwatch-agent", "NoNewPrivileges=true", "CapabilityBoundingSet=",
 		"ProtectHome=read-only", "TimeoutStopSec=10", "ExecStart=/usr/local/bin/hw agent run"} {
-		if !slices.Contains(strings.Split(string(unit), "\n"), line) {
+		if !slices.Contains(strings.Split(unit, "\n"), line) {
 			t.Errorf("unit misses %q", line)
 		}
 	}
@@ -973,10 +976,6 @@ func TestFR_AGENT_11_KilledAtAnyStepThenRunAgain(t *testing.T) {
 	h := newHub(t)
 	oldBase, newBase := h.release(t, "0.1.0", fakeBinary("0.1.0")), h.release(t, "0.2.0", fakeBinary("0.2.0"))
 	old, current := string(fakeBinary("0.1.0")), string(fakeBinary("0.2.0"))
-	unit, err := os.ReadFile("systemd/hostwatch-agent.service")
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, upgrade := range []bool{false, true} {
 		args := []string{"--token", "hwe_TESTSECRET", "--hub", h.URL, "--version", "0.2.0", "--interval", "20"}
 		if upgrade {
@@ -1016,7 +1015,7 @@ func TestFR_AGENT_11_KilledAtAnyStepThenRunAgain(t *testing.T) {
 				if again.code == 2 && strings.Contains(again.stderr, "run without --token") && b.exists("active") {
 					again = b.run("--version", "0.2.0", "--interval", "20")
 				}
-				if again.code != 0 || b.read("bin/hw") != current || b.read("units/hostwatch-agent.service") != string(unit) ||
+				if again.code != 0 || b.read("bin/hw") != current || b.read("units/hostwatch-agent.service") != scriptUnit(t) ||
 					!b.exists("active") || !b.exists("enabled") || !b.exists("lib/hostwatch-agent/credentials.json") ||
 					!strings.Contains(b.read("units/hostwatch-agent.service.d/interval.conf"), "HW_INTERVAL=20") {
 					t.Errorf("%s: second run exit %d %q", label, again.code, again.stderr)
