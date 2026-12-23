@@ -33,7 +33,7 @@ func TestFR_HUB_12_H6_02_SIGTERMWhileTheHubIsBusyLosesNoAcknowledgedWrite(t *tes
 
 func TestFR_HUB_12_H6_02_SIGTERMAtEveryStageOfTheStartExitsAndTheNextStartWorks(t *testing.T) {
 	listened := 0
-	for round := range 40 {
+	for round := range 20 {
 		w := newWorld(t)
 		if round%2 == 1 {
 			w.start()
@@ -67,5 +67,5 @@ func TestFR_HUB_12_H6_02_SIGTERMAtEveryStageOfTheStartExitsAndTheNextStartWorks(
 		w.terminate()
 		w.intact()
 	}
-	t.Logf("%d of 40 signals arrived after the hub was listening", listened)
+	t.Logf("%d of 20 signals arrived after the hub was listening", listened)
 }

@@ -244,9 +244,9 @@ func TestDiagram1_APublicHTTPAddressIsWarnedAbout(t *testing.T) {
 	w := newWorld(t)
 	w.start()
 	w.browser().want(201, "POST", "/api/v1/setup/bootstrap", w.bootstrapBody(w.setupCode(), "http://hub.example.test", "UTC"))
-	if !strings.Contains(w.log.String(), "public_url is plain HTTP on a public address") {
-		t.Fatal(w.log.String())
-	}
+	w.eventually("no warning about plain HTTP", func() bool {
+		return strings.Contains(w.log.String(), "public_url is plain HTTP on a public address")
+	})
 }
 
 func TestDiagram1_ABadKeyVariableStopsTheStart(t *testing.T) {
