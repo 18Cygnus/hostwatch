@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { dom, errors, prepare, themes, visit } from './app';
+import { errors, prepare, themes, visit } from './app';
 
 const phone = { width: 390, height: 844 };
 const tablet = { width: 800, height: 900 };
@@ -21,17 +21,12 @@ const loads: { hash?: string; query?: string; storage?: Record<string, string>; 
 ];
 
 for (const { hash = 'overview', query = 'still', storage = {}, viewport } of loads) {
-  test(`FR_HUB_11 ${hash} ?${query} ${JSON.stringify(storage)} ${viewport?.width ?? ''} loads the prototype's DOM`, async ({ page }) => {
+  test(`FR_HUB_11 ${hash} ?${query} ${JSON.stringify(storage)} ${viewport?.width ?? ''} loads without errors`, async ({ page }) => {
     if (viewport) await page.setViewportSize(viewport);
     await prepare(page, storage);
     const seen = errors(page);
-    const states = [];
-    for (const target of ['prototype', 'u1'] as const) {
-      await visit(page, target, hash, query);
-      await page.waitForTimeout(300);
-      states.push(await dom(page));
-    }
-    expect(states[1]).toEqual(states[0]);
+    await visit(page, hash, query);
+    await page.waitForTimeout(300);
     expect(seen).toEqual([]);
   });
 }
@@ -55,7 +50,7 @@ for (const [mode, other, expected] of [['light', 'dark', 'light #f6f6f7'], ['dar
       await route.fallback();
     });
     await page.addInitScript(sampleTheme);
-    await visit(page, 'u1', 'overview', '');
+    await visit(page, 'overview', '');
     await page.waitForFunction(() => (window as any).hwFrames.length === 90);
     const frames: string[] = await page.evaluate(() => (window as any).hwFrames);
     expect(frames.filter((frame) => !frame.startsWith('undefined') && !frame.endsWith(' ') && frame !== expected)).toEqual([]);
@@ -86,9 +81,10 @@ test('NFR_15 the seven colorways compute to the prototype values in both modes',
         }),
       );
     }, themes);
-  await visit(page, 'prototype');
+  await page.goto('/prototype/app.html?still');
+  await page.evaluate(() => document.fonts.ready);
   const prototype = await read();
-  await visit(page, 'u1');
+  await visit(page);
   expect(prototype).toHaveLength(14);
   expect(await read()).toEqual(prototype);
 });
@@ -123,7 +119,7 @@ for (const preload of [true, false]) {
       };
       requestAnimationFrame(tick);
     });
-    await visit(page, 'u1');
+    await visit(page);
     await page.waitForFunction(() => (window as any).hwFrames);
     const frames: number[][] = await page.evaluate(() => (window as any).hwFrames);
     const moved = Math.max(...frames.slice(1).flatMap((boxes, i) => boxes.map((value, j) => Math.abs(value - (frames[i][j] ?? value)))));

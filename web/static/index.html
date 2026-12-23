@@ -15,17 +15,16 @@
 <link rel="stylesheet" href="/css/app.css">
 </head>
 <body>
+<p class="boot-fail" role="alert">hostwatch could not start: the page did not get all of its files. Check the connection to the hub and reload.</p>
 <div class="app">
   <aside class="side" id="side"></aside>
   <section class="main"><div class="top" id="top"></div><main class="view" id="view" tabindex="-1"></main><div class="state-bar" id="dstate" hidden></div><span class="sr" id="dstate-say" role="status"></span></section>
   <footer class="statusbar" aria-label="Status">
     <div class="sb-l">
       <button class="sb-btn btn" data-act="cmdk" title="Command palette (Ctrl+K)"><span class="mono">⌘K</span><span>Commands</span></button>
-      <button class="sb-btn btn" id="sb-state-btn" data-act="cyclestate" title="Cycle data state (Live / Loading / Stale / Offline)">State: <b id="sb-state-lbl">Live</b></button>
     </div>
     <div class="sb-r">
-      <button class="sb-btn btn" id="sb-pause-btn" data-act="livepause" title="Pause or resume live metric simulation">Pause live</button>
-      <span class="sb-live" id="sb-live" tabindex="0" data-tip="Live" data-tip-sub="Last update 14:09:32 WIB" data-tip-always data-tip-pos="top"><i aria-hidden="true"></i><span class="mono" id="sb-time">14:09:32</span></span>
+      <span class="sb-live" id="sb-live" tabindex="0" data-tip="Loading" data-tip-sub="" data-tip-always data-tip-pos="top"><i aria-hidden="true"></i><span class="mono" id="sb-time">--:--:--</span></span>
     </div>
   </footer>
   <nav class="mnav" id="mnav" aria-label="Mobile navigation"></nav>

@@ -1,0 +1,444 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { host, problem } from './fakehub.mjs';
+
+function load(t, globals = {}) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  const context = vm.createContext({ Date, Response, TextDecoder, AbortController, Intl, setTimeout, clearTimeout, queueMicrotask, ...globals });
+  const dir = path.join(import.meta.dirname, '../../static/js/api');
+  for (const file of ['adapters', 'client', 'html', 'store', 'stream']) vm.runInContext(readFileSync(path.join(dir, `${file}.js`), 'utf8'), context);
+  return (code) => vm.runInContext(code, context);
+}
+
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(setImmediate); };
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+function client(t, respond, extra = {}) {
+  const run = load(t);
+  const seen = { expired: 0, requests: [] };
+  const made = run('createClient')({
+    fetch: (url, init) => {
+      seen.requests.push({ url, ...init });
+      return respond(url, init);
+    },
+    onUnauthenticated: () => seen.expired++,
+    ...extra,
+  });
+  return { made, seen, run };
+}
+
+const failure = (promise) => promise.then(() => assert.fail('the request succeeded'), (error) => error);
+
+test('FR_UI_03 U2_1 every kind of broken answer becomes one readable message', async (t) => {
+  const answers = {
+    'problem with errors': () => problem(422, 'validation_failed', { errors: [{ field: 'name', code: 'too_long', message: 'Must be shorter.' }] }),
+    'problem without errors': () => problem(409, 'conflict', { detail: 'That name is taken.' }),
+    'internal error': () => problem(500, 'internal', { detail: 'sql: SELECT * FROM users' }),
+    'json from a proxy': () => new Response('{"code": 1033, "detail": {}, "errors": "x"}', { status: 530 }),
+    'html from a proxy': () => new Response('<html>502 Bad Gateway</html>', { status: 502 }),
+    'empty body': () => new Response('', { status: 500 }),
+    'truncated json': () => new Response('{"items": [', { status: 200 }),
+    'dropped mid body': () => new Response(new ReadableStream({ start: (c) => c.error(new TypeError('terminated')) })),
+    'no network': () => Promise.reject(new TypeError('fetch failed')),
+  };
+  let answer;
+  const { made } = client(t, () => answers[answer]());
+  const got = {};
+  for (answer of Object.keys(answers)) got[answer] = await failure(made.get('/hosts'));
+  assert.deepEqual(plain(Object.fromEntries(Object.entries(got).map(([k, e]) => [k, e.message]))), {
+    'problem with errors': 'validation_failed',
+    'problem without errors': 'That name is taken.',
+    'internal error': 'The hub could not complete that (request req_TEST).',
+    'json from a proxy': 'The hub did not answer properly (HTTP 530).',
+    'html from a proxy': 'The hub did not answer properly (HTTP 502).',
+    'empty body': 'The hub did not answer properly (HTTP 500).',
+    'truncated json': 'The hub did not answer properly (HTTP 200).',
+    'dropped mid body': 'Could not reach the hub. Check the connection and try again.',
+    'no network': 'Could not reach the hub. Check the connection and try again.',
+  });
+  assert.equal(got['problem with errors'].fields[0].field, 'name');
+  assert.deepEqual(plain(got['json from a proxy'].fields), []);
+  for (const error of Object.values(got)) assert.doesNotMatch(error.message, /undefined|[{<]|SELECT/);
+});
+
+test('FR_UI_03 U2_1 thirty seconds without an answer ends the request', async (t) => {
+  const { made } = client(t, (url, init) => new Promise((resolve, reject) => init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))));
+  let error;
+  made.get('/hosts').catch((e) => (error = e));
+  t.mock.timers.tick(29_999);
+  await settle();
+  assert.equal(error, undefined);
+  t.mock.timers.tick(1);
+  await settle();
+  assert.equal(error.message, 'The hub took too long to answer.');
+  assert.equal(error.unreachable, true);
+});
+
+test('FR_UI_02 U2_2 six requests that lose the session send one sign-out', async (t) => {
+  const { made, seen } = client(t, async () => problem(401, 'unauthenticated'));
+  await Promise.all(Array.from({ length: 6 }, () => failure(made.get('/hosts'))));
+  assert.equal(seen.expired, 1);
+});
+
+test('FR_UI_02 a page that loads with a session takes its CSRF token from /me, and a new session can be lost again', async (t) => {
+  let signedIn = false;
+  const { made, seen } = client(t, async () => (signedIn ? new Response('{"csrf_token":"tok"}') : problem(401, 'unauthenticated')));
+  await failure(made.get('/hosts'));
+  signedIn = true;
+  await made.me();
+  await made.request('PATCH', '/me', {});
+  assert.equal(seen.requests.at(-1).headers['X-CSRF-Token'], 'tok');
+  signedIn = false;
+  await failure(made.get('/hosts'));
+  assert.equal(seen.expired, 2);
+});
+
+test('FR_UI_14 the html tag escapes every character that ends text or an attribute', (t) => {
+  assert.equal(String(load(t)('(value) => html`<i title="${value}">${[value]}</i>`')('<&>"\'')), '<i title="&lt;&amp;&gt;&quot;&#39;">&lt;&amp;&gt;&quot;&#39;</i>');
+});
+
+test('FR_UI_02 a wrong password is not a lost session', async (t) => {
+  const { made, seen } = client(t, async () => problem(401, 'invalid_credentials', { detail: 'Wrong email or password.' }));
+  const error = await failure(made.login('a@example.com', 'wrong'));
+  assert.equal(error.message, 'Wrong email or password.');
+  assert.equal(seen.expired, 0);
+});
+
+test('FR_UI_02 writes carry the CSRF token and reads do not', async (t) => {
+  const { made, seen } = client(t, async (url) => new Response(url.endsWith('login') ? '{"csrf_token":"tok"}' : '{}'));
+  await made.login('a@example.com', 'x');
+  await made.get('/hosts');
+  await made.request('PATCH', '/hub/settings', { quiet_enabled: true });
+  assert.deepEqual(plain(seen.requests.map((r) => r.headers['X-CSRF-Token'] ?? null)), [null, null, 'tok']);
+  assert.equal(seen.requests[2].headers['Content-Type'], 'application/json');
+});
+
+test('FR_UI_02 U2_3 403, 409, 429 and 503 follow the API error model', async (t) => {
+  let answer;
+  const { made } = client(t, async () => answer);
+  const ask = async (response) => {
+    answer = response;
+    const e = await failure(made.request('POST', '/x', {}));
+    return [e.status, e.message, e.retryAfter];
+  };
+  assert.deepEqual(plain(await ask(problem(403, 'forbidden'))), [403, 'You do not have permission to do that.', 0]);
+  assert.deepEqual(plain(await ask(problem(403, 'csrf_failed'))), [403, 'This page is out of date or was opened from another address. Reload and try again.', 0]);
+  assert.deepEqual(plain(await ask(problem(409, 'last_admin', { detail: 'There has to be one admin.' }))), [409, 'There has to be one admin.', 0]);
+  assert.deepEqual(plain(await ask(problem(429, 'rate_limited', {}, { 'Retry-After': '7' }))), [429, 'Too many requests. Try again in 7 s.', 7]);
+  assert.deepEqual(plain(await ask(problem(503, 'unavailable', { retry_after_seconds: 2 }))), [503, 'The hub is busy. Try again in a moment.', 2]);
+});
+
+function frames(run, chunks) {
+  const got = [], retries = [];
+  const feed = run('createSSEParser')((frame) => got.push(frame), (ms) => retries.push(ms));
+  chunks.forEach(feed);
+  return plain({ got, retries });
+}
+
+test('FR_HUB_07 the parser reads frames however the network cuts them', async (t) => {
+  const run = load(t);
+  const text = 'retry: 1000\r\n\r\n:keepalive\r\n\r\nid: 7\r\nevent: host.updated\r\ndata: {"name":\r\ndata: "kopi ☕"}\r\n\r\nid: 8\ndata: x\n\n';
+  const want = { got: [{ event: 'host.updated', data: '{"name":\n"kopi ☕"}', id: '7' }, { event: 'message', data: 'x', id: '8' }], retries: [1000] };
+  assert.deepEqual(frames(run, [text]), want);
+  for (let cut = 1; cut < text.length; cut++) assert.deepEqual(frames(run, [text.slice(0, cut), text.slice(cut)]), want, `cut at ${cut}`);
+  assert.deepEqual(frames(run, [...text]), want);
+  assert.deepEqual(frames(run, [':keepalive\n\n', 'data\n\n', 'event: bye\ndata: {}\r\r']).got.map((f) => f.event), ['message']);
+});
+
+function sse(t) {
+  const connections = [];
+  let live = 0, most = 0;
+  const seen = { frames: [], downs: 0, expired: 0 };
+  const fetch = async (url, init) => {
+    let control;
+    const body = new ReadableStream({ start: (c) => { control = c; } });
+    const connection = { headers: init.headers, send: (bytes) => control.enqueue(typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes), end: () => { live--; control.close(); } };
+    init.signal.addEventListener('abort', () => { try { control.error(new Error('aborted')); live--; } catch {} });
+    connections.push(connection);
+    most = Math.max(most, ++live);
+    return connection.response?.() ?? new Response(body);
+  };
+  const run = load(t);
+  const stream = run('createStream')({ fetch, onFrame: (f) => seen.frames.push(f), onBeat() {}, onDown: () => seen.downs++, onUnauthenticated: () => seen.expired++ });
+  const tick = async (ms) => { t.mock.timers.tick(ms); await settle(); };
+  return { stream, connections, seen, tick, most: () => most };
+}
+
+test('FR_HUB_07 U2_4 a split UTF-8 character survives and the reconnect sends Last-Event-ID', async (t) => {
+  const { stream, connections, seen, tick, most } = sse(t);
+  stream.open();
+  await tick(0);
+  const bytes = new TextEncoder().encode('retry: 1000\n\nid: 5\nevent: x\ndata: ☕\n\n');
+  const cut = bytes.indexOf(0xe2) + 1;
+  connections[0].send(bytes.slice(0, cut));
+  connections[0].send(bytes.slice(cut));
+  await tick(0);
+  assert.equal(seen.frames[0].data, '☕');
+  connections[0].end();
+  await tick(0);
+  await tick(999);
+  assert.equal(connections.length, 1);
+  await tick(1);
+  assert.equal(connections[1].headers['Last-Event-ID'], '5');
+  assert.equal(most(), 1);
+});
+
+test('FR_HUB_07 U2_4 failures back off from 1 to 30 seconds with never two connections', async (t) => {
+  const { stream, connections, tick, most } = sse(t);
+  stream.open();
+  await tick(0);
+  const delays = [];
+  for (let i = 0; i < 7; i++) {
+    connections.at(-1).end();
+    await tick(0);
+    delays.push(Math.round((stream.retryAt - Date.now()) / 1000));
+    await tick(stream.retryAt - Date.now());
+  }
+  assert.deepEqual(plain(delays), [1, 2, 4, 8, 16, 30, 30]);
+  connections.at(-1).send('id: 1\nevent: hello\ndata: {}\n\n');
+  await tick(0);
+  connections.at(-1).end();
+  await tick(0);
+  assert.equal(stream.retryAt - Date.now(), 1000);
+  stream.open();
+  stream.open();
+  await tick(0);
+  assert.equal(most(), 1);
+});
+
+test('FR_UI_03 U2_4 45 seconds without a byte reconnects, keepalive comments count as life', async (t) => {
+  const { stream, connections, seen, tick } = sse(t);
+  stream.open();
+  await tick(0);
+  for (let i = 0; i < 8; i++) {
+    await tick(15_000);
+    connections[0].send(':keepalive\n\n');
+    await tick(0);
+  }
+  assert.equal(seen.downs, 0);
+  await tick(45_000);
+  assert.equal(seen.downs, 1);
+  await tick(1000);
+  assert.equal(connections.length, 2);
+});
+
+test('FR_UI_03 U2_4 waking from ten minutes of sleep reconnects at once', async (t) => {
+  const { stream, connections, tick, most } = sse(t);
+  stream.open();
+  await tick(0);
+  stream.wake();
+  assert.equal(connections.length, 1);
+  t.mock.timers.setTime(Date.now() + 600_000);
+  await settle();
+  stream.wake();
+  await tick(0);
+  assert.equal(connections.length >= 2, true);
+  assert.equal(most(), 1);
+});
+
+test('FR_HUB_07 a refused stream waits as long as the hub asks, and 401 signs out', async (t) => {
+  const run = load(t);
+  const answers = [() => problem(429, 'rate_limited', {}, { 'Retry-After': '10' }), () => problem(401, 'unauthenticated')];
+  const seen = { expired: 0, calls: 0 };
+  const stream = run('createStream')({ fetch: async () => answers[seen.calls++](), onFrame() {}, onBeat() {}, onDown() {}, onUnauthenticated: () => seen.expired++ });
+  stream.open();
+  await settle();
+  assert.equal(stream.retryAt - Date.now(), 10_000);
+  t.mock.timers.tick(10_000);
+  await settle();
+  assert.equal(seen.expired, 1);
+  t.mock.timers.tick(120_000);
+  await settle();
+  assert.equal(seen.calls, 2);
+});
+
+test('FR_UI_03 U2_5 the five states at each boundary', async (t) => {
+  const state = load(t)('connectionState');
+  const now = 1_000_000, base = { reachable: true, downSince: null, freshAt: now, intervalMs: 15_000, now };
+  const at = (more) => state({ ...base, ...more });
+  assert.equal(at({}), 'live');
+  assert.equal(at({ freshAt: now - 600_000 }), 'live');
+  assert.equal(at({ reachable: false }), 'live');
+  assert.equal(at({ reachable: false, downSince: now - 2999 }), 'live');
+  assert.equal(at({ reachable: false, downSince: now - 3000 }), 'offline');
+  assert.equal(at({ downSince: now - 2999 }), 'live');
+  assert.equal(at({ downSince: now - 3000 }), 'stale');
+  assert.equal(at({ downSince: now - 1000, freshAt: now - 30_000 }), 'live');
+  assert.equal(at({ downSince: now - 1000, freshAt: now - 30_001 }), 'stale');
+  assert.equal(at({ downSince: now - 59_999, freshAt: now - 59_999 }), 'stale');
+  assert.equal(at({ downSince: now - 60_000, freshAt: now - 5000 }), 'live');
+  assert.equal(at({ downSince: now - 60_000, freshAt: now - 30_001 }), 'offline');
+});
+
+test('FR_UI_03 U2_11 times and ages follow the hub clock and the hub zone', async (t) => {
+  const run = load(t);
+  const now = Date.parse('2026-03-01T12:00:00Z');
+  const clock = { now: () => now, zone: 'Asia/Jakarta' };
+  const row = run('hostRow')(host('db', { status: 'crit', status_reason: 'No heartbeat since 18:53', presence: { state: 'offline', last_seen_at: '2026-03-01T11:53:00Z' } }), clock);
+  assert.deepEqual(plain([row.silentFor, row.lastReport, row.cpu, row.alert]), ['7 min', '18:53:00', null, 'No heartbeat since 18:53']);
+  assert.equal(run('zoneName')('Asia/Jakarta'), 'WIB');
+  assert.deepEqual(plain(run('eventRow')({ ts: '2026-03-01T23:30:00Z', level: 'crit', host: { name: 'db' }, text: 'down' }, 'Asia/Tokyo')), ['08:30:00', 'CRIT', 'db', 'down']);
+});
+
+test('FR_METRIC_07 a host row keeps unknown values unknown', async (t) => {
+  const run = load(t);
+  const clock = { now: () => Date.now(), zone: 'UTC' };
+  const row = (more) => run('hostRow')(host('h', more), clock);
+  assert.deepEqual(plain([row({}).net, row({}).egress, row({}).ram, row({}).uptime, row({}).region]), [16, 8, 8, '1d 1h', 'Jakarta · Acme']);
+  const first = row({ latest: { sampled_at: new Date().toISOString(), cpu_pct: null, net_rx_bps: null, net_tx_bps: null } });
+  assert.deepEqual(plain([first.noData, first.net, first.egress]), [false, null, null]);
+  for (const [more, note] of [[{ status: 'pending', presence: { state: 'never_seen' }, latest: null }, 'Waiting for first heartbeat'], [{ status: 'paused', paused: true }, 'Paused']])
+    assert.deepEqual(plain([row(more).note, row(more).cpu, row(more).net]), [note, null, null]);
+});
+
+function store(t, hub = {}) {
+  const run = load(t);
+  const seen = { reloads: 0, stream: null, opens: 0, wakes: 0, stops: 0, asked: 0 };
+  const api = {
+    me: async () => {
+      seen.asked++;
+      await hub.hang;
+      return hub.me ?? { user: {}, permissions: { can_write: true } };
+    },
+    get: async (path) => {
+      if (hub.fail) throw new (run('ApiError'))('internal', 'boom', { status: 500 });
+      if (path.startsWith('/hub/status')) return { now: new Date().toISOString(), version: hub.version ?? '1' };
+      return path.startsWith('/hub/settings') ? {} : { items: [] };
+    },
+  };
+  const made = run('createStore')({
+    client: api,
+    connect: (handlers) => {
+      seen.stream = handlers;
+      return { open: () => seen.opens++, stop: () => seen.stops++, wake: () => seen.wakes++ };
+    },
+    onChange() {},
+    reload: () => seen.reloads++,
+  });
+  const tick = async (ms) => {
+    t.mock.timers.tick(ms);
+    made.tick();
+    await settle();
+  };
+  return { made, seen, tick };
+}
+
+test('FR_UI_03 U2_4 a cut on a quiet hub that only sends keepalives stays live', async (t) => {
+  const { made, seen, tick } = store(t);
+  await made.load();
+  for (let i = 0; i < 40; i++) {
+    seen.stream.onBeat();
+    await tick(15_000);
+  }
+  seen.stream.onDown();
+  await tick(1000);
+  assert.equal(made.state.connection, 'live');
+});
+
+test('FR_HUB_07 U2_4 a hub that comes back with a new version reloads the page', async (t) => {
+  const hub = {};
+  const { made, seen } = store(t, hub);
+  await made.load();
+  hub.version = '2';
+  seen.stream.onFrame({ event: 'resync', data: '{"reason":"server_restart"}', id: '0' });
+  await settle();
+  assert.equal(seen.reloads, 1);
+});
+
+test('FR_UI_03 a hub that answers 500 on the first load is not offline, and is asked again', async (t) => {
+  const hub = { fail: true };
+  const { made, tick } = store(t, hub);
+  await made.load();
+  assert.deepEqual(plain([made.state.phase, made.state.connection]), ['failed', 'live']);
+  hub.fail = false;
+  await tick(5000);
+  await settle();
+  assert.equal(made.state.phase, 'ready');
+});
+
+test('FR_HUB_07 a first load that keeps failing asks one round at a time and opens no stream', async (t) => {
+  let release;
+  const hub = { fail: true, hang: new Promise((resolve) => { release = resolve; }) };
+  const { made, seen, tick } = store(t, hub);
+  const first = made.load();
+  release();
+  await first;
+  hub.hang = new Promise((resolve) => { release = resolve; });
+  for (let i = 0; i < 6; i++) await tick(5000);
+  assert.deepEqual([seen.asked, seen.opens], [2, 0]);
+  hub.fail = false;
+  release();
+  await settle();
+  assert.deepEqual([made.state.phase, seen.opens], ['ready', 1]);
+});
+
+test('FR_UI_03 U2_4 a visible tab whose laptop slept wakes the stream on its first tick', async (t) => {
+  const { made, seen, tick } = store(t);
+  await made.load();
+  for (let i = 0; i < 60; i++) await tick(1000);
+  assert.equal(seen.wakes, 0);
+  await tick(600_000);
+  assert.equal(seen.wakes, 1);
+});
+
+test('FR_UI_02 a new hello brings the current user and role', async (t) => {
+  const hub = {};
+  const { made, seen } = store(t, hub);
+  await made.load();
+  hub.me = { user: {}, permissions: { can_write: false } };
+  seen.stream.onFrame({ event: 'hello', data: '{}', id: '1' });
+  await settle();
+  assert.equal(made.state.me.permissions.can_write, false);
+});
+
+test('FR_UI_03 O3 a tab hidden for 60 s closes its stream and opens it again once seen', async (t) => {
+  const { made, seen, tick } = store(t);
+  await made.load();
+  made.visibility(true);
+  for (let i = 0; i < 59; i++) await tick(1000);
+  assert.deepEqual([seen.stops, seen.opens], [0, 1]);
+  await tick(1000);
+  for (let i = 0; i < 120; i++) await tick(1000);
+  assert.deepEqual([seen.stops, seen.opens, made.state.connection], [1, 1, 'live']);
+  made.visibility(false);
+  assert.equal(seen.opens, 2);
+  for (let i = 0; i < 120; i++) await tick(1000);
+  assert.deepEqual([seen.stops, seen.opens], [1, 2]);
+});
+
+test('FR_UI_03 O3 a tab hidden for less than 60 s keeps its stream', async (t) => {
+  const { made, seen, tick } = store(t);
+  await made.load();
+  for (let round = 0; round < 3; round++) {
+    made.visibility(true);
+    for (let i = 0; i < 40; i++) await tick(1000);
+    made.visibility(false);
+  }
+  assert.deepEqual([seen.stops, seen.opens], [0, 1]);
+});
+
+test('FR_UI_03 O3 a tab whose first load ends after it was put away opens no stream until seen', async (t) => {
+  let release;
+  const hub = { hang: new Promise((resolve) => { release = resolve; }) };
+  const { made, seen, tick } = store(t, hub);
+  made.visibility(true);
+  const first = made.load();
+  await tick(60_000);
+  release();
+  await first;
+  assert.deepEqual([made.state.phase, seen.opens], ['ready', 0]);
+  made.visibility(false);
+  assert.equal(seen.opens, 1);
+});
+
+test('FR_AUTH_02 O3 a tab put away for days still asks every half hour, so the session stays', async (t) => {
+  const { made, seen, tick } = store(t);
+  await made.load();
+  made.visibility(true);
+  const before = seen.asked;
+  for (let hour = 0; hour < 48; hour++) await tick(30 * 60_000);
+  assert.equal(seen.asked - before, 48);
+});

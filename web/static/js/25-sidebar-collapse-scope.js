@@ -42,7 +42,7 @@ function setFly(open){
   if (!open){ fly.removeAttribute('data-open'); fly.inert = true; document.querySelector('.scope-btn')?.setAttribute('aria-expanded', 'false'); return; }
   const b = document.querySelector('.scope-btn'); if (!b) return;
   const groups = scopeGroups();
-  fly.innerHTML = `<h4>Scope</h4>${groups.map(g => `<button class="scope-i btn" role="menuitemradio" data-act="scope" data-arg="${esc(g[0])}" aria-pressed="${S.scope === g[0]}" aria-checked="${S.scope === g[0]}" title="${esc(scopeName(g[0]))}"><span class="sl">${esc(scopeName(g[0]))}</span><span class="n num">${fmtN(g[1])}</span></button>`).join('')}`;
+  setHTML(fly, html`<h4>Scope</h4>${groups.map(g => html`<button class="scope-i btn" role="menuitemradio" data-act="scope" data-arg="${g[0]}" aria-pressed="${S.scope === g[0]}" aria-checked="${S.scope === g[0]}" title="${scopeName(g[0])}"><span class="sl">${scopeName(g[0])}</span><span class="n num">${fmtN(g[1])}</span></button>`)}`);
   const r = b.getBoundingClientRect();
   fly.style.left = r.right + 10 + 'px'; fly.style.top = Math.min(r.top - 6, innerHeight - 200) + 'px';
   fly.setAttribute('data-open', ''); fly.inert = false; b.setAttribute('aria-expanded', 'true'); hideTip();

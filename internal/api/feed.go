@@ -70,6 +70,26 @@ func (f *Feed) Publish(name string, data any) {
 	f.wake()
 }
 
+type answer struct {
+	http.ResponseWriter
+	status int
+}
+
+func (a *answer) WriteHeader(status int) {
+	a.status = status
+	a.ResponseWriter.WriteHeader(status)
+}
+
+func (f *Feed) Announce(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got := &answer{ResponseWriter: w}
+		next.ServeHTTP(got, r)
+		if got.status == http.StatusOK {
+			f.Publish("hub.status_changed", struct{}{})
+		}
+	})
+}
+
 func (f *Feed) wake() {
 	close(f.changed)
 	f.changed = make(chan struct{})

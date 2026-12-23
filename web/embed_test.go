@@ -2,6 +2,7 @@ package web
 
 import (
 	"crypto/sha256"
+	"embed"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -101,22 +102,19 @@ func TestFR_HUB_09_FontsAreThePinnedFiles(t *testing.T) {
 	}
 }
 
-func TestFR_HUB_11_ServedAppJSIsThePrototypeScript(t *testing.T) {
-	app, err := os.ReadFile("app.html")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, rest, _ := strings.Cut(string(app), "\n<script>\n")
-	_, rest, _ = strings.Cut(rest, "\n<script>\n")
-	want, _, found := strings.Cut(rest, "</script>\n")
-	if !found || !strings.HasPrefix(want, "/* ") {
-		t.Fatal("app.html has no main script block")
+var demoMarks = []string{"103.28.14.21", "tokokita.id/health'", "Caddy edge proxy", "Dimas P.", "hw_9f4a2c", "Jakarta · Biznet Gio"}
+
+func TestFR_UI_01_ReleaseBuildCarriesNoDemoData(t *testing.T) {
+	if devScripts != (embed.FS{}) {
+		t.Skip("this is a dev build")
 	}
 	got := get("/js/app.js")
 	if kind := got.Header().Get("Content-Type"); !strings.HasPrefix(kind, "text/javascript") {
 		t.Errorf("Content-Type %q", kind)
 	}
-	if got.Body.String() != want {
-		t.Fatalf("js/app.js has %d bytes, the prototype script %d", got.Body.Len(), len(want))
+	for _, mark := range demoMarks {
+		if strings.Contains(got.Body.String(), mark) {
+			t.Errorf("app.js of a release build contains %q", mark)
+		}
 	}
 }

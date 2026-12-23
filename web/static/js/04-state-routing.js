@@ -1,6 +1,17 @@
 /* ───────── State & routing: each section remembers where you were ───────── */
-const S = {route:'overview', host:null, inc:'inc-1', scope:'All', sort:'sev', dir:'asc', tab:'open', checks:{}, range:'24h', q:'', check:'edge-sg-02', utab:'all', utype:null, urange:'7d', lq:'', llevel:'all', lrange:'1h'};
-const LAST = {overview:'#/overview', incidents:'#/incidents/inc-1', uptime:'#/uptime/edge-sg-02'};
+const S = {route:'overview', host:null, inc:null, scope:'All', sort:'sev', dir:'asc', tab:'open', checks:{}, range:'24h', q:'', check:null, utab:'all', utype:null, urange:'7d', lq:'', llevel:'all', lrange:'1h'};
+const LAST = {overview:'#/overview', incidents:'#/incidents', uptime:'#/uptime'};
+const PENDING = new Set([
+  'incidents',
+  'uptime',
+  'alerts',
+  'logs',
+  'host',
+  'addhost',
+]);
+let DEMO = false, NOTICE = '', CAN_WRITE = true, HUB_VERSION = '', SAMPLE_HOST = 'my-server', RECENT_SPAN = 'latest', ZONE = 'UTC', HOVER = null;
+let openAddHost = () => {}, saveAlerts = () => {}, resetAlerts = () => {}, aSavedHTML = () => '';
+let APP_T0 = 0, appNow = () => 0, routable = () => true, reconnect = () => {};
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 let HINT = Math.min(7, Math.max(1, parseInt(new URLSearchParams(location.search).get('hint') || lsGet('hw-hint') || '1', 10) || 1));
@@ -15,14 +26,12 @@ const HINTS = [
 ];
 /* Each scope remembers the host you last opened in it, so flipping Production → Edge → Production lands you back where you were. */
 const HOST_BY_SCOPE = {};
-const SEV_RANK = {crit:0, warn:1, ok:2};
+const SEV_RANK = {crit:0, warn:1, ok:2, pending:3, paused:4};
 const ORDER = ['Production','Edge','Internal'];
-/* Escape anything from data before it goes into markup (#13). */
-const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* In tight spots show the first DNS label: ip-10-120-34-217.ap-southeast-1.compute.internal → ip-10-120-34-217. The suffix is shared, the label is what differs (#6). */
 const shortHost = id => String(id ?? '').split('.')[0];
 /* Long hostnames break only at dots, never at a hyphen inside a label (ap-southeast-|1 read as two words). Copying still gives the real name. */
-const hostHTML = id => String(id ?? '').split('.').map(l => `<span class="nb">${esc(l)}</span>`).join('.<wbr>');
+const hostHTML = id => joinHTML(String(id ?? '').split('.').map(l => html`<span class="nb">${l}</span>`), html`.<wbr>`);
 /* The chip has room for ~12 characters; cut the middle so ip-10-120-34-217 and ip-10-120-35-9 still differ (ip-1…34-217 vs ip-1…0-35-9). */
 const midCut = (t, n = 11) => t.length <= n ? t : t.slice(0, 4) + '…' + t.slice(-(n - 5));
 /* Groups come from the hosts themselves: the known ones first in their usual order, anything else after, A to Z, empty ones left out (#1). */
@@ -45,19 +54,19 @@ let enterSplit = false, enterInc = false, enterUp = false, enterLogs = false, en
 let iconSwap = false;  // true only on the render that enters or leaves a host, never while ↑/↓ switch hosts
 const inScope = h => !!h && (S.scope === 'All' || h.group === S.scope);
 const STATE_LIST = ['live', 'loading', 'stale', 'offline'];
-const initStateQ = new URLSearchParams(location.search).get('state');
-const LIVE = {on: lsGet('hw-live') !== '0', state: STATE_LIST.includes(initStateQ) ? initStateQ : 'live', dataAt: 0, retryAt: 0, attempt: 2};   // dataAt: when data was last fresh (app clock)
+const LIVE = {on: true, state: 'loading', dataAt: 0, retryAt: 0, attempt: 0};   // dataAt: when data was last fresh (app clock)
 let mIncOpen = false;
 const isMobile = () => matchMedia('(max-width: 640px)').matches;
 function go(hash){ if (location.hash === hash) route(); else location.hash = hash; }
 function route(){
+  if (!routable()){ render(); return; }
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   const r = parts[0] || 'overview';
   const prevHost = S.host, prevRoute = S.route;
   if (modalOpen()) closeModal({instant: true});   // Back/Forward or a link: the page under it is about to change (B13)
-  S.route = ['overview','incidents','logs','uptime','alerts','settings'].includes(r) ? r : 'overview';
+  S.route = ['overview','incidents','logs','uptime','alerts','settings'].includes(r) && !PENDING.has(r) ? r : 'overview';
   if (S.route === 'overview'){
-    S.host = parts[1] && byId(parts[1]) ? parts[1] : null;
+    S.host = !PENDING.has('host') && parts[1] && byId(parts[1]) ? parts[1] : null;
     /* A typed, shared or cross-page link can name a host outside the scope: the link wins, so the scope moves to that
        host's group (the list then holds it and ↑/↓ count from it). #/foo and gone hosts are rewritten to what is shown (B10). */
     if (S.host && !inScope(byId(S.host))){ S.scope = byId(S.host).group; S.q = ''; }

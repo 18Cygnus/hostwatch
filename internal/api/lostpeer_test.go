@@ -16,9 +16,9 @@ import (
 
 const lostPeerChild = "HW_LOST_PEER_CHILD"
 
-func TestFR_HUB_07_V2_AConnectionLostWithoutResetFreesItsSlotWithinAMinute(t *testing.T) {
+func TestFR_HUB_07_V2_AStreamLostWithoutResetFreesItsSlot(t *testing.T) {
 	if os.Getenv(lostPeerChild) == "" {
-		child := exec.Command("unshare", "-rn", os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v", "-test.timeout=2m")
+		child := exec.Command("unshare", "-rn", os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v", "-test.timeout=1m")
 		child.Env = append(os.Environ(), lostPeerChild+"=1")
 		out, err := child.CombinedOutput()
 		if err != nil {
@@ -36,9 +36,10 @@ func TestFR_HUB_07_V2_AConnectionLostWithoutResetFreesItsSlotWithinAMinute(t *te
 	ip("link", "set", "lo", "up")
 	ip("addr", "add", hub+"/32", "dev", "lo")
 	ip("addr", "add", client+"/32", "dev", "lo")
+	httpx.StreamLostAfter = 2 * time.Second
 	w := newHubWorld(t)
 	admin, _ := w.people(t)
-	w.feed.keepalive = keepaliveEvery
+	w.feed.keepalive = 200 * time.Millisecond
 	ln, err := net.Listen("tcp", hub+":0")
 	if err != nil {
 		t.Fatal(err)
@@ -74,8 +75,8 @@ func TestFR_HUB_07_V2_AConnectionLostWithoutResetFreesItsSlotWithinAMinute(t *te
 	ip("addr", "del", client+"/32", "dev", "lo")
 	lost := time.Now()
 	for ; open() != 0; time.Sleep(200 * time.Millisecond) {
-		if time.Since(lost) > time.Minute {
-			t.Fatal("the slot of a lost connection is still taken after a minute")
+		if time.Since(lost) > 30*time.Second {
+			t.Fatal("the slot of a lost connection is still taken")
 		}
 	}
 	t.Log("slot free after", time.Since(lost).Round(time.Second))
