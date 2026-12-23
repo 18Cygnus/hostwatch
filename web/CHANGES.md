@@ -25,7 +25,6 @@ Every template that builds markup is tagged `html` (`js/api/html.js`), which esc
 - Outside a dev build, Incidents, Uptime, Alerts, Logs, host detail and Add host are hidden until their backends merge (`PENDING`).
 - A tab hidden for 60 seconds closes its stream, so tabs over plain HTTP do not use up the browser's six connections. Seen again, it opens the stream and reads everything (FR-UI-03, FR-HUB-07).
 - A viewer is not shown write controls (FR-UI-02). Quiet hours are no longer kept in `localStorage` (FR-UI-12).
-- Signed out, or before setup, the page shows one line. `STORE.login` and `STORE.logout` wait for the pages of U7.
 
 ## A message when the page cannot start
 
@@ -34,7 +33,38 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 ```diff css/app.css
 +.boot-fail{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;z-index:200;visibility:hidden;animation:boot-fail 0s 4s forwards}
 +@keyframes boot-fail{to{visibility:visible}}
++.hub-wait{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;color:var(--muted);visibility:hidden;animation:boot-fail 0s 2s forwards}
++.gate{height:100dvh;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:24px 16px}
++body:has(>.gate:not([hidden]))>:not(.gate){display:none!important}
++.gate-card{margin:auto 0;flex:none;width:100%;max-width:420px;display:flex;flex-direction:column;gap:14px;padding:24px;border-radius:16px;background:var(--panel);box-shadow:var(--card-shadow)}
++.gate .brand{padding:0}
++.gate :is(form,section){display:flex;flex-direction:column;gap:14px}
++.gate h1{font-size:20px;font-weight:600;letter-spacing:-.03em;line-height:1.25;outline:0}
++:where(.gate) p{color:var(--muted);font-size:12.5px;line-height:1.5}
++:where(.gate) code{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11.5px;color:var(--body);overflow-wrap:anywhere}
++.gate .gate-key{font-size:14px;line-height:1.75;letter-spacing:.04em}
++.gate-row{display:flex;gap:8px;flex-wrap:wrap}
++.gate .m-sec{position:relative}
++.gate-show{position:absolute;right:0;top:0;font-size:12px;line-height:16px;color:var(--muted)}
++.gate .gate-wide{justify-content:center;width:100%;min-height:34px}
++@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}}
++.gate .ghost:not(:disabled):active{opacity:.85}
++.gate .m-chk{align-items:flex-start;line-height:1.45}
++.gate .m-chk input{flex:none;accent-color:var(--text)}
++.gate-steps{display:flex;gap:4px;margin-bottom:6px}
++.gate-steps b{flex:1;height:3px;border-radius:2px;background:var(--line-2)}
++.gate-steps b.on{background:var(--text)}
++.gate-msg:empty,.gate-wait:empty{margin-top:-14px}
++.sysbar{flex:none;max-height:35dvh;overflow:auto}
++.sys{padding:8px 28px;font-size:12.5px;line-height:1.5;color:var(--body);border-bottom:1px solid var(--warn-edge);background:color-mix(in srgb,var(--warn) 11%,var(--bg));overflow-wrap:anywhere}
++.sys b{color:var(--text);font-weight:600}
++.sys.crit{border-bottom-color:var(--crit-edge);background:color-mix(in srgb,var(--crit) 11%,var(--bg))}
++@media (max-width:640px){.sys{padding:8px 14px}}
 ```
+
+## Public pages and system banners (U7)
+
+`js/27-public-pages.js` adds what the prototype has no screen for. The setup wizard, the sign-in page and the two error pages live in `#gate`, which hides everything else while it is open; the address does not change, so signing in returns to the page that was open. The banners in `#sysbar` sit between the top bar and the page and push it down, so they cover nothing. They come from `GET /hub/status`; a viewer gets only the pause of offline alerts after a restore. The stale-backup banner waits in `PENDING` (`backups`) until the hub can run a backup. A loopback public URL is allowed with a warning, and a sign-in refused for its address points to an SSH tunnel. The app shell stays hidden until `GET /me` answers, so a signed-out visitor never sees it; while it is hidden, one line appears after two seconds saying the hub cannot be reached. A change refused for its address, such as signing out, gets the same explanation as sign-in, in a toast that stays for half a minute. Settings has an Account section with Sign out. A signed-out tab reads the session again when it is seen, so a sign-in in another tab reaches it, and its status bar does not say Live. The public pages use no press scale (`.ghost` without `.btn`), only a change of opacity. Their styles are the second half of the hunk above. IDs: FR-SETUP-03, FR-SETUP-07, FR-AUTH-01, FR-AUTH-02, FR-AUTH-04, FR-HUB-03, FR-HUB-04, FR-UI-04.
 
 ## New files
 

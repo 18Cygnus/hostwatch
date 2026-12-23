@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
+import { execFileSync, spawn } from 'node:child_process';
 
 export const web = path.join(__dirname, '../..');
 export const routes = ['overview', 'overview/db-primary', 'incidents', 'uptime', 'logs', 'alerts', 'settings'];
@@ -41,4 +42,31 @@ export function errors(page: Page) {
     if (message.type() === 'error' && !message.text().includes('interactive-widget')) seen.push(`console ${message.text()}`);
   });
   return seen;
+}
+
+export const buildHub = (dir: string) => execFileSync('go', ['build', '-buildvcs=false', '-o', path.join(dir, 'hw'), './cmd/hw'], { cwd: path.join(web, '..') });
+
+export function startHub(dir: string, listen: string, more: string[] = []) {
+  const hub = spawn(path.join(dir, 'hw'), ['hub', '--listen', listen, '--data-dir', path.join(dir, 'data'), '--config-dir', path.join(dir, 'config'), ...more]);
+  const stop = () => new Promise<void>((resolve) => {
+    if (hub.exitCode !== null || hub.signalCode !== null) return resolve();
+    hub.once('exit', () => resolve());
+    hub.kill();
+  });
+  return new Promise<{ code: string; stop: typeof stop }>((resolve, reject) => {
+    let log = '';
+    hub.stderr.on('data', (chunk) => {
+      log += chunk;
+      if (log.includes('msg=ready')) resolve({ code: /setup_code=(\S+)/.exec(log)?.[1] ?? '', stop });
+    });
+    hub.on('exit', (code) => reject(new Error(`hub exited ${code}: ${log}`)));
+  });
+}
+
+export async function guard(page: Page) {
+  await page.addInitScript(() => {
+    Object.assign(window, { hwViolations: [] as string[] });
+    addEventListener('securitypolicyviolation', (event) => (window as any).hwViolations.push(`${event.effectiveDirective} ${event.blockedURI}`));
+  });
+  return async () => expect(await page.evaluate(() => (window as any).hwViolations)).toEqual([]);
 }
