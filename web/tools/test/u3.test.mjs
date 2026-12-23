@@ -462,3 +462,27 @@ test('FR_UI_14 AC_SEC_05 names of groups, tags and hosts are text in Add host an
   await until(() => modalText(app).includes(EVIL), 'the host');
   assert.equal(app.document.querySelector('img'), null);
 });
+
+test('FR_UI_05 L_3 Copy command is the main button until the command is copied, then Done is, and neither moves', async (t) => {
+  const { app } = await addHost(t);
+  await create(app);
+  const main = () => [...modal(app).querySelectorAll('.m-foot button')].map((b) => [b.id, b.classList.contains('primary')]);
+  const before = [['ah-change', false], ['ah-copy', true], ['ah-done', false]];
+  const after = [['ah-change', false], ['ah-copy', false], ['ah-done', true]];
+  app.document.execCommand = () => false;
+  $(app, '#ah-copy').click();
+  await until(() => /Press/.test($(app, '#ah-copy').textContent), 'the hint');
+  assert.deepEqual(main(), before);
+  Object.defineProperty(app.window.navigator, 'clipboard', { value: { writeText: async () => {} }, configurable: true });
+  $(app, '#ah-copy').click();
+  await until(() => $(app, '#ah-done').classList.contains('primary'), 'Done as the main button');
+  assert.deepEqual(main(), after);
+  $(app, '#ah-change').click();
+  $(app, '#ah-cancel').click();
+  assert.deepEqual(main(), after);
+  $(app, '#ah-change').click();
+  await create(app);
+  assert.deepEqual(main(), before);
+  $(app, '#ah-code').dispatchEvent(new app.window.Event('copy', { bubbles: true }));
+  assert.deepEqual(main(), after);
+});

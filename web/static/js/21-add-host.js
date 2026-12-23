@@ -76,7 +76,7 @@ function openAddHost(){
     command();
   }
   function command(){
-    const {install} = made;
+    const {install} = made, main = used => used === !!made.copied ? 'ghost primary btn' : 'ghost btn';
     ui.paint(html`
       ${install.hub_url.startsWith('http://') ? html`<div class="m-warn ah-warn">${ICON.warn}<span>This hub uses plain HTTP. Anyone on the network path can replace the install script, which runs as root on your server.</span></div>` : ''}
       <div class="m-sec"><label>Install method</label><div class="seg" id="ah-seg" role="group" aria-label="Install method">${Object.entries(INSTALL).map(([key, [name]]) => html`<button class="btn" data-m="${key}" aria-pressed="${mode === key}">${name}</button>`)}</div></div>
@@ -84,7 +84,7 @@ function openAddHost(){
       <p class="m-note" id="ah-help">${INSTALL[mode][1]}</p>
       <p class="m-note">This command holds a secret token and is shown only once. It works until <span class="mono">${hubClock(made.token.expires_at)}</span>, on more than one server. Closing this window does not cancel it.</p>
       <div id="ah-wait"><div role="status"></div><span class="mono" id="ah-elapsed" aria-hidden="true"></span></div>
-      <div class="m-foot"><button class="ghost btn" id="ah-change">Change options</button><span class="sp"></span><button class="ghost btn" id="ah-copy">Copy command</button><button class="ghost primary btn" id="ah-done">Done</button></div>`, '#ah-copy');
+      <div class="m-foot"><button class="ghost btn" id="ah-change">Change options</button><span class="sp"></span><button class="${main(false)}" id="ah-copy">Copy command</button><button class="${main(true)}" id="ah-done">Done</button></div>`, '#ah-copy');
     const code = $('#ah-code'), seg = $('#ah-seg');
     seg.onclick = e => {
       const b = e.target.closest('button'); if (!b || b.dataset.m === mode) return;
@@ -92,7 +92,9 @@ function openAddHost(){
       placePill(seg, pillStill() ? 'snap' : 'live'); $('#ah-help').textContent = INSTALL[mode][1];
       morphHeight(code, () => { code.textContent = install[mode]; }, {instant: pillStill(), anchor: ui.scrim.querySelector('.modal')});
     };
-    $('#ah-copy').onclick = e => { const b = e.currentTarget; copyText(install[mode], code.querySelector('.hw-in') ?? code).then(copied => saidIn(b, copied ? 'Copied' : /Mac|iP/.test(navigator.platform) ? 'Press ⌘C' : 'Press Ctrl+C')); };
+    const used = () => { made.copied = true; $('#ah-copy').classList.remove('primary'); $('#ah-done').classList.add('primary'); };
+    code.oncopy = used;
+    $('#ah-copy').onclick = e => { const b = e.currentTarget; copyText(install[mode], code.querySelector('.hw-in') ?? code).then(copied => { if (copied) used(); saidIn(b, copied ? 'Copied' : /Mac|iP/.test(navigator.platform) ? 'Press ⌘C' : 'Press Ctrl+C'); }); };
     $('#ah-change').onclick = () => options();
     $('#ah-done').onclick = closeModal;
     wait();
