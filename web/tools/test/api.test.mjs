@@ -155,7 +155,7 @@ function sse(t) {
   const fetch = async (url, init) => {
     let control;
     const body = new ReadableStream({ start: (c) => { control = c; } });
-    const connection = { headers: init.headers, send: (bytes) => control.enqueue(typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes), end: () => { live--; control.close(); } };
+    const connection = { headers: init.headers, cache: init.cache, send: (bytes) => control.enqueue(typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes), end: () => { live--; control.close(); } };
     init.signal.addEventListener('abort', () => { try { control.error(new Error('aborted')); live--; } catch {} });
     connections.push(connection);
     most = Math.max(most, ++live);
@@ -166,6 +166,13 @@ function sse(t) {
   const tick = async (ms) => { t.mock.timers.tick(ms); await settle(); };
   return { stream, connections, seen, tick, most: () => most };
 }
+
+test('FR_HUB_07 U3_9 the stream stays out of the HTTP cache, where Firefox holds a second tab for 20 s', async (t) => {
+  const { stream, connections, tick } = sse(t);
+  stream.open();
+  await tick(0);
+  assert.equal(connections[0].cache, 'no-store');
+});
 
 test('FR_HUB_07 U2_4 a split UTF-8 character survives and the reconnect sends Last-Event-ID', async (t) => {
   const { stream, connections, seen, tick, most } = sse(t);

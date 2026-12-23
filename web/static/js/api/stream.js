@@ -74,7 +74,7 @@ function createStream({fetch, onFrame, onBeat, onDown, onUnauthenticated}) {
       /** @type {Record<string, string>} */
       const headers = {Accept: 'text/event-stream'};
       if (lastId) headers['Last-Event-ID'] = lastId;
-      const response = await fetch('/api/v1/stream', {headers, signal: mine.signal});
+      const response = await fetch('/api/v1/stream', {headers, cache: 'no-store', signal: mine.signal});
       if (response.status === 401) return onUnauthenticated();
       retryAfter = Number(response.headers.get('Retry-After')) * 1000 || 0;
       if (response.ok && response.body) {
