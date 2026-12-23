@@ -37,7 +37,7 @@ type hubWorld struct {
 func newHubWorld(t *testing.T) *hubWorld {
 	t.Helper()
 	w := newWorld(t, hubURL)
-	key, err := secrets.Create(t.TempDir())
+	key, err := secrets.Create(context.Background(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,9 +214,11 @@ func (w *hubWorld) start(t *testing.T) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	if err := w.feed.Start(ctx); err != nil {
+	run, err := w.feed.Start(ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
+	go run()
 }
 
 func payload(t *testing.T, frame sse) (out map[string]any) {

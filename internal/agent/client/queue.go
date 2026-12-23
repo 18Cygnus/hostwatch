@@ -132,5 +132,5 @@ func (q *Queue) Done(now, interval time.Duration, o Outcome, rnd float64) (disca
 
 func Backoff(failures int, limit time.Duration, rnd float64) time.Duration {
 	base := min(time.Second<<min(failures-1, 30), limit)
-	return time.Duration(float64(base) * (0.8 + 0.4*rnd))
+	return min(time.Duration(float64(base)*(0.8+0.4*rnd)), limit)
 }

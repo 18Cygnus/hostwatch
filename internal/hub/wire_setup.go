@@ -10,7 +10,6 @@ import (
 
 	"github.com/18cygnus/hostwatch/internal/api"
 	"github.com/18cygnus/hostwatch/internal/auth"
-	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/secrets"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -28,17 +27,9 @@ func wireSetup(ctx context.Context, s *auth.Service, key secrets.Key, publicURL 
 	case code == "":
 		o.Log.Info("setup is waiting for the code from hw bootstrap-token", "expires_at", expires.Format(time.RFC3339))
 	default:
-		printSetupCode(ctx, o.Log, code, expires)
+		api.Announce(ctx, o.Log, o.Clock.Now(), "setup code for the first admin", "setup_code", code, "expires_at", expires.Format(time.RFC3339))
 	}
-	return api.SetupHandlers(s, clock.Real{}, o.Log, key, o.Config.PublicURL), nil
-}
-
-func printSetupCode(ctx context.Context, log *slog.Logger, code string, expires time.Time) {
-	record := slog.NewRecord(clock.Real{}.Now(), slog.LevelInfo, "setup code for the first admin", 0)
-	record.Add("setup_code", code, "expires_at", expires.Format(time.RFC3339))
-	if err := log.Handler().Handle(ctx, record); err != nil {
-		log.Error("the setup code was not written to the log", "error", err)
-	}
+	return api.SetupHandlers(s, o.Clock, o.Log, key, o.Config.PublicURL), nil
 }
 
 func currentPublicURL(ctx context.Context, db sqlitex.File, log *slog.Logger) func() string {

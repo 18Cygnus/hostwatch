@@ -196,6 +196,21 @@ func TestFR_SETUP_02_1_TheCodeIsPrintedEvenWhenTheLogLevelIsError(t *testing.T) 
 	}
 }
 
+func TestFR_SETUP_03_H6_07_TheCommandThatShowsTheKeyIsNamedEvenWhenTheLogLevelIsError(t *testing.T) {
+	o, logs := options(t)
+	o.Log = errorsOnly(logs)
+	r := serveHub(t, o)
+	codes := setupCodes(logs)
+	if len(codes) != 1 {
+		t.Fatal(logs.String())
+	}
+	got := send(t, r, "POST", "/api/v1/setup/recovery-key", `{"setup_code":"`+codes[0]+`"}`, nil)
+	r.shutdown(t)
+	if got.status != 200 || got.body["delivery"] != "cli" || !strings.Contains(logs.String(), "hw master-key show") {
+		t.Fatal(got.raw, logs)
+	}
+}
+
 func TestFR_AUTH_02_4_AC_SEC_18_S2_07_HSTSAndCookieFollowPublicURLWithoutRestart(t *testing.T) {
 	o, logs := options(t)
 	var db *sqlitex.DB

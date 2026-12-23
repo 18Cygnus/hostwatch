@@ -176,7 +176,7 @@ func TestFR_SETUP_01_F3_01_FirstStartCreatesTheKeyOnce(t *testing.T) {
 
 func TestFR_SETUP_01_F3_03_EnvKeyCreatesNoFile(t *testing.T) {
 	h := newHub(t)
-	k, err := secrets.Create(t.TempDir())
+	k, err := secrets.Create(context.Background(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +258,7 @@ func TestFR_HUB_04_F3_08_DifferentKeyIsAMismatch(t *testing.T) {
 	h := newHub(t)
 	mine := h.mustStart()
 	h.storeSecrets(mine)
-	other, err := secrets.Create(t.TempDir())
+	other, err := secrets.Create(context.Background(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,7 +333,7 @@ func TestFR_HUB_04_F3_09_InterruptedScanRepeatsToTheSameResult(t *testing.T) {
 		if err := h.db.Hostwatch.Writer.Do(t.Context(), config.MarkKeyMissing); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := secrets.Create(h.config); err != nil {
+		if _, err := secrets.Create(context.Background(), h.config); err != nil {
 			t.Fatal(err)
 		}
 		check(t, h, old)
@@ -343,7 +343,7 @@ func TestFR_HUB_04_F3_09_InterruptedScanRepeatsToTheSameResult(t *testing.T) {
 		if err := h.db.Hostwatch.Writer.Do(t.Context(), config.MarkKeyMissing); err != nil {
 			t.Fatal(err)
 		}
-		k, err := secrets.Create(h.config)
+		k, err := secrets.Create(context.Background(), h.config)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -635,7 +635,11 @@ func TestFR_SETUP_01_F3_10_StartRefusesAKeyInTheDataFolder(t *testing.T) {
 			place(h)
 			before := h.meta()
 			_, err := h.start()
-			if err == nil || !strings.Contains(err.Error(), "is inside "+h.data) || !strings.HasSuffix(err.Error(), ": move the key") {
+			advice := ": use a config folder outside it"
+			if name == "env file inside the data" {
+				advice = ": move the key"
+			}
+			if err == nil || !strings.Contains(err.Error(), "is inside "+h.data) || !strings.HasSuffix(err.Error(), advice) {
 				t.Fatalf("error %v", err)
 			}
 			if _, err := os.Stat(filepath.Join(h.config, "master.key")); !errors.Is(err, fs.ErrNotExist) {
@@ -699,7 +703,7 @@ func TestFR_HUB_04_F3_03_AnEmptyKeyVariableDoesNotCreateANewKey(t *testing.T) {
 	for _, name := range []string{"HOSTWATCH_MASTER_KEY", "HOSTWATCH_MASTER_KEY_FILE"} {
 		t.Run(name, func(t *testing.T) {
 			h := newHub(t)
-			k, err := secrets.Create(t.TempDir())
+			k, err := secrets.Create(context.Background(), t.TempDir())
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -1,44 +1,61 @@
 package secrets
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"syscall"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/clock"
 )
 
 const (
+	lockPoll   = 100 * time.Millisecond
 	fileName   = "master.key"
 	envKey     = "HOSTWATCH_MASTER_KEY"
 	envKeyFile = "HOSTWATCH_MASTER_KEY_FILE"
 )
 
-var ErrNoKey = errors.New("no master key")
+var (
+	ErrNoKey  = errors.New("no master key")
+	ErrConfig = errors.New("the master key configuration is not valid")
+)
+
+type refusal struct{ error }
+
+func (r refusal) Is(target error) bool { return target == ErrConfig }
+
+func (r refusal) Unwrap() error { return r.error }
+
+func refuse(format string, args ...any) error { return refusal{fmt.Errorf(format, args...)} }
 
 func Load(configDir string, lookup func(string) (string, bool)) (Key, string, error) {
 	for _, name := range []string{envKey, envKeyFile} {
 		if value, set := lookup(name); set && value == "" {
-			return Key{}, "", fmt.Errorf("%s is set but empty: give it a value or unset it", name)
+			return Key{}, "", refuse("%s is set but empty: give it a value or unset it", name)
 		}
 	}
 	text, _ := lookup(envKey)
 	mounted, _ := lookup(envKeyFile)
 	switch {
 	case text != "" && mounted != "":
-		return Key{}, "", fmt.Errorf("set %s or %s, not both", envKey, envKeyFile)
+		return Key{}, "", refuse("set %s or %s, not both", envKey, envKeyFile)
 	case text != "":
 		k, err := ParseRecovery(text)
 		if err != nil {
-			return Key{}, "", fmt.Errorf("%s: %w", envKey, err)
+			return Key{}, "", refuse("%s: %w", envKey, err)
 		}
 		return k, envKey, nil
 	case mounted != "" && !filepath.IsAbs(mounted):
-		return Key{}, "", fmt.Errorf("%s must be an absolute path", envKeyFile)
+		return Key{}, "", refuse("%s must be an absolute path", envKeyFile)
 	case mounted != "":
 		k, err := readKey(mounted, false)
 		if err != nil {
@@ -56,6 +73,9 @@ func Load(configDir string, lookup func(string) (string, bool)) (Key, string, er
 
 func readKey(path string, private bool) (Key, error) {
 	f, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Key{}, refusal{err}
+	}
 	if err != nil {
 		return Key{}, err
 	}
@@ -78,7 +98,7 @@ func readKey(path string, private bool) (Key, error) {
 	}
 	k, err := ParseRecovery(string(data))
 	if err != nil {
-		return Key{}, fmt.Errorf("%s: want %d raw bytes or a recovery key: %w", path, size, err)
+		return Key{}, refuse("%s: want %d raw bytes or a recovery key: %w", path, size, err)
 	}
 	return k, nil
 }
@@ -89,15 +109,15 @@ func binaryByte(b byte) bool {
 
 func checkPrivate(path string, info fs.FileInfo, uid int) error {
 	if owner := int(info.Sys().(*syscall.Stat_t).Uid); owner != uid {
-		return fmt.Errorf("%s is owned by uid %d but hostwatch runs as uid %d: run the command as the owner with `sudo -u '#%d'`, or, if uid %d should own the key, run `chown %d %s`", path, owner, uid, owner, uid, uid, path)
+		return refuse("%s is owned by uid %d but hostwatch runs as uid %d: run the command as the owner with `sudo -u '#%d'`, or, if uid %d should own the key, run `chown %d %s`", path, owner, uid, owner, uid, uid, path)
 	}
 	if mode := info.Mode().Perm(); mode&0o077 != 0 {
-		return fmt.Errorf("%s has mode %04o, other users can reach it: run `chmod 600 %s`", path, mode, path)
+		return refuse("%s has mode %04o, other users can reach it: run `chmod 600 %s`", path, mode, path)
 	}
 	return nil
 }
 
-func Create(configDir string) (Key, error) {
+func Create(ctx context.Context, configDir string) (Key, error) {
 	if err := os.MkdirAll(configDir, 0o700); err != nil {
 		return Key{}, err
 	}
@@ -106,7 +126,7 @@ func Create(configDir string) (Key, error) {
 		return Key{}, err
 	}
 	defer dir.Close()
-	if err := syscall.Flock(int(dir.Fd()), syscall.LOCK_EX); err != nil {
+	if err := lock(ctx, dir); err != nil {
 		return Key{}, fmt.Errorf("lock %s: %w", configDir, err)
 	}
 	path := filepath.Join(configDir, fileName)
@@ -132,6 +152,23 @@ func Create(configDir string) (Key, error) {
 	return newKey(raw), nil
 }
 
+func lock(ctx context.Context, dir *os.File) error {
+	for first := true; ; first = false {
+		err := syscall.Flock(int(dir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if !errors.Is(err, syscall.EWOULDBLOCK) {
+			return err
+		}
+		if first {
+			slog.Warn("waiting for another process to release its lock on the config folder", "folder", dir.Name())
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-clock.After(lockPoll):
+		}
+	}
+}
+
 func writeSynced(path string, data []byte) error {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
@@ -146,7 +183,8 @@ func CheckOutside(folder, configDir string, lookup func(string) (string, bool)) 
 	if err != nil {
 		return err
 	}
-	paths := []string{filepath.Join(configDir, fileName)}
+	own := filepath.Join(configDir, fileName)
+	paths := []string{own}
 	if mounted, _ := lookup(envKeyFile); mounted != "" {
 		paths = append(paths, mounted)
 	}
@@ -157,7 +195,10 @@ func CheckOutside(folder, configDir string, lookup func(string) (string, bool)) 
 				return err
 			}
 			if rel, err := filepath.Rel(dir, absolute); err == nil && filepath.IsLocal(rel) {
-				return fmt.Errorf("the master key %s is inside %s, which is copied with the data: move the key", path, folder)
+				if _, err := os.Lstat(path); path == own && errors.Is(err, fs.ErrNotExist) {
+					return refuse("the config folder %s is inside %s, which is copied with the data: use a config folder outside it", configDir, folder)
+				}
+				return refuse("the master key %s is inside %s, which is copied with the data: move the key", path, folder)
 			}
 		}
 	}

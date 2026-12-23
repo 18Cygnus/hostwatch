@@ -84,7 +84,7 @@ while [ $# -gt 0 ]; do
 		--region) region=$2 ;;
 		--interval) interval=$2 ;;
 		--hub) hub=$2 ;;
-		--version) version=$2 pinned=1 ;;
+		--version) version=${2#v} pinned=1 ;;
 		esac
 		shift 2
 		;;
@@ -185,6 +185,9 @@ if [ -f "$CREDS" ]; then
 		! systemctl is-active --quiet "$SERVICE" ||
 			die 2 "this host is already enrolled: run without --token to update, or $again"
 		note "an earlier run already enrolled this host, the token is not used. To replace that registration, $again"
+	fi
+	if [ -z "$insecure" ] && grep -q '"hub_url": *"http://' "$CREDS" && ! grep -qs HW_ALLOW_INSECURE_HTTP "$UNIT.d"/*.conf; then
+		die 2 "this host reports to an http:// hub, run again with --allow-insecure-http. Nothing was changed."
 	fi
 else
 	enrolled=

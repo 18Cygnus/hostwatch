@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -100,9 +101,17 @@ func (h setup) recoveryKey(w http.ResponseWriter, r *http.Request) error {
 		recovery := h.key.Recovery()
 		out.RecoveryKey, out.Delivery = &recovery, "shown"
 	} else {
-		h.log.Info("the recovery key is sent over HTTPS only; run hw master-key show on the hub machine, or docker exec <container> /hw master-key show")
+		Announce(r.Context(), h.log, h.clock.Now(), "the recovery key is sent over HTTPS only; run hw master-key show on the hub machine, or docker exec <container> /hw master-key show")
 	}
 	return respond(w, http.StatusOK, out)
+}
+
+func Announce(ctx context.Context, log *slog.Logger, at time.Time, message string, attributes ...any) {
+	record := slog.NewRecord(at, slog.LevelInfo, message, 0)
+	record.Add(attributes...)
+	if err := log.Handler().Handle(ctx, record); err != nil {
+		log.Error("a line that must be in the log was not written", "error", err)
+	}
 }
 
 func InsecurePublicURL(publicURL string) bool {

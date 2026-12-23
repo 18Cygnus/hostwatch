@@ -1,6 +1,7 @@
 package clock
 
 import (
+	"slices"
 	"sync"
 	"time"
 )
@@ -9,13 +10,25 @@ type Clock interface {
 	Now() time.Time
 }
 
+type Timers interface {
+	Elapsed() time.Duration
+	After(time.Duration) <-chan time.Time
+}
+
 type Real struct{}
 
 func (Real) Now() time.Time { return time.Now() }
 
 type Fake struct {
-	mu  sync.Mutex
-	now time.Time
+	mu      sync.Mutex
+	now     time.Time
+	elapsed time.Duration
+	waiting []waiter
+}
+
+type waiter struct {
+	due  time.Duration
+	fire chan time.Time
 }
 
 func NewFake(now time.Time) *Fake { return &Fake{now: now} }
@@ -30,9 +43,43 @@ func (f *Fake) Advance(d time.Duration) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.now = f.now.Add(d)
+	f.elapsed += max(d, 0)
+	f.waiting = slices.DeleteFunc(f.waiting, func(w waiter) bool {
+		if w.due > f.elapsed {
+			return false
+		}
+		w.fire <- f.now
+		return true
+	})
+}
+
+func (f *Fake) Elapsed() time.Duration {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.elapsed
+}
+
+func (f *Fake) After(d time.Duration) <-chan time.Time {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	fire := make(chan time.Time, 1)
+	if d <= 0 {
+		fire <- f.now
+	} else {
+		f.waiting = append(f.waiting, waiter{f.elapsed + d, fire})
+	}
+	return fire
 }
 
 func After(d time.Duration) <-chan time.Time { return time.After(d) }
+
+type realTimers struct{ elapsed func() time.Duration }
+
+func RealTimers() Timers { return realTimers{Stopwatch()} }
+
+func (r realTimers) Elapsed() time.Duration { return r.elapsed() }
+
+func (realTimers) After(d time.Duration) <-chan time.Time { return time.After(d) }
 
 func Stopwatch() func() time.Duration {
 	start := time.Now()

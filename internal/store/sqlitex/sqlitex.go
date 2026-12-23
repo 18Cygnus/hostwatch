@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"syscall"
 
+	"modernc.org/sqlite"
+
 	"github.com/18cygnus/hostwatch/internal/store/migrations"
 )
 
@@ -21,6 +23,11 @@ type Tx = sql.Tx
 const (
 	hostwatchAppID = 0x48574442
 	metricsAppID   = 0x48574D54
+)
+
+const (
+	sqliteFull         = 13
+	sqliteIOErrShmSize = 4874
 )
 
 var errClosed = errors.New("sqlitex: database is closed")
@@ -245,6 +252,10 @@ func inTx(ctx context.Context, db *sql.DB, opts *sql.TxOptions, fn func(*Tx) err
 }
 
 func withCause(ctx context.Context, err error) error {
+	var failed *sqlite.Error
+	if errors.As(err, &failed) && (failed.Code()&0xff == sqliteFull || failed.Code() == sqliteIOErrShmSize) {
+		err = fmt.Errorf("%w: %w", syscall.ENOSPC, err)
+	}
 	if cause := ctx.Err(); err != nil && cause != nil && !errors.Is(err, cause) {
 		return fmt.Errorf("%w: %w", cause, err)
 	}

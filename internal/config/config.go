@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/pelletier/go-toml/v2"
 )
@@ -215,6 +216,9 @@ var (
 )
 
 func PublicOrigin(raw string) (string, bool) {
+	if strings.ContainsFunc(raw, func(r rune) bool { return r >= utf8.RuneSelf }) {
+		return "", false
+	}
 	m := originText.FindStringSubmatch(strings.ToLower(strings.TrimSuffix(raw, "/")))
 	if m == nil {
 		return "", false

@@ -220,6 +220,8 @@ func TestFR_SETUP_03_R2_PublicOriginTakesOnlyWhatABrowserCanSend(t *testing.T) {
 		"http://[1.2.3.4]":               "",
 		"http://[1::2::3]":               "",
 		"https://münchen.example":        "",
+		"https://HUB.\u0130O":            "",
+		"https://hub.\u212a.test":        "",
 		"https://[fe80::1%25eth0]":       "",
 		"https://hub$(id).test":          "",
 		`https://a"b;c.test`:             "",

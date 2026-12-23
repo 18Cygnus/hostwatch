@@ -3,13 +3,13 @@ package hub
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/agentapi"
 	"github.com/18cygnus/hostwatch/internal/api"
-	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/httpx"
 	"github.com/18cygnus/hostwatch/internal/ingest"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
@@ -31,11 +31,11 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 		o.Log.Warn("public_url in the configuration differs from the saved one; using the saved one")
 	}
 	accounts, users, account := wireAuth(db, o)
-	service, err := ingest.New(ctx, db, clock.Real{}, o.Log)
+	service, err := ingest.New(ctx, db, o.Clock, o.Log)
 	if err != nil {
 		return nil, err
 	}
-	agents := agentapi.New(service, clock.Real{}, o.Log)
+	agents := agentapi.New(service, o.Clock, o.Log)
 	setup, err := wireSetup(ctx, accounts, key, publicURL, o)
 	if err != nil {
 		return nil, err
@@ -44,19 +44,49 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	if err != nil {
 		return nil, err
 	}
-	routes := newMux(api.Config{Clock: clock.Real{}, Closing: ctx, Fallback: httpx.UI(o.UI, o.AppJS), Authorize: authorize(agents, users)},
+	routes := newMux(api.Config{Clock: o.Clock, Closing: ctx, Fallback: httpx.UI(o.UI, o.AppJS), Authorize: authorize(agents, users)},
 		account, setup, stream, wireHosts(db, service, o),
 		map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))}, agents.Handlers())
-	jobs := newJobs(db, clock.Real{}, o.Log)
+	jobs := newJobs(db, o.Clock, o.Log)
 	o.background.Go(func() { jobs.run(ctx) })
 	return wrap(o, routes, currentPublicURL(ctx, db.Hostwatch, o.Log)), nil
 }
 
+const healthBudget = 1900 * time.Millisecond
+
+type writer interface {
+	Do(context.Context, func(*sqlitex.Tx) error) error
+}
+
 func writersAlive(db *sqlitex.DB) func(context.Context) error {
 	return func(context.Context) error {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		nothing := func(*sqlitex.Tx) error { return nil }
-		return errors.Join(db.Hostwatch.Writer.Do(ctx, nothing), db.Metrics.Writer.Do(ctx, nothing))
+		return answering(map[string]writer{"hostwatch.db": db.Hostwatch.Writer, "metrics.db": db.Metrics.Writer})
 	}
+}
+
+func answering(writers map[string]writer) error {
+	ctx, cancel := context.WithTimeout(context.Background(), healthBudget)
+	defer cancel()
+	results := make(chan error, len(writers))
+	for name, w := range writers {
+		go func() {
+			done := make(chan error, 1)
+			go func() { done <- w.Do(ctx, func(*sqlitex.Tx) error { return nil }) }()
+			var err error
+			select {
+			case err = <-done:
+			case <-ctx.Done():
+				err = ctx.Err()
+			}
+			if err != nil {
+				err = fmt.Errorf("%s: %w", name, err)
+			}
+			results <- err
+		}()
+	}
+	var errs []error
+	for range writers {
+		errs = append(errs, <-results)
+	}
+	return errors.Join(errs...)
 }

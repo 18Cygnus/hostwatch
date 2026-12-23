@@ -27,4 +27,37 @@ func TestNFR_18_FakeClockAdvances(t *testing.T) {
 func TestClocksSatisfyInterface(t *testing.T) {
 	var _ Clock = Real{}
 	var _ Clock = &Fake{}
+	var _ Timers = &Fake{}
+}
+
+func TestNFR_18_H6_FakeTimersFireWhenTheFakeTimePassesThem(t *testing.T) {
+	f := NewFake(time.Unix(1000, 0))
+	soon, late, now := f.After(2*time.Second), f.After(time.Minute), f.After(-time.Second)
+	fired := func(c <-chan time.Time) bool {
+		select {
+		case <-c:
+			return true
+		default:
+			return false
+		}
+	}
+	if !fired(now) || fired(soon) {
+		t.Fatal("a due timer fires at once, a future one does not")
+	}
+	f.Advance(time.Second)
+	if fired(soon) {
+		t.Fatal("too early")
+	}
+	f.Advance(time.Second)
+	if !fired(soon) || fired(late) || f.Elapsed() != 2*time.Second {
+		t.Fatal("elapsed", f.Elapsed())
+	}
+	f.Advance(-time.Hour)
+	if fired(late) || f.Elapsed() != 2*time.Second || !f.Now().Equal(time.Unix(1002-3600, 0)) {
+		t.Fatal("a wall clock set back moves no timer", f.Elapsed(), f.Now())
+	}
+	f.Advance(time.Minute)
+	if !fired(late) {
+		t.Fatal("the late timer did not fire")
+	}
 }

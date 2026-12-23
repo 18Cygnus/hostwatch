@@ -140,6 +140,7 @@ func agentRun(command string, o run.Options, interval string, force bool, wait t
 	o.Out, o.Clock, o.Source = stdout, clock.Real{}, newCollector(o.Log)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
+	context.AfterFunc(ctx, stop)
 	var err error
 	code := 0
 	switch command {

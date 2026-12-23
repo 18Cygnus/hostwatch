@@ -93,6 +93,22 @@ func TestAC_AGENT_18_JitterStaysWithinTwentyPercent(t *testing.T) {
 	}
 }
 
+func TestNFR_10_AC_AGENT_18_JitterAtTheCapOnlyShortensTheWait(t *testing.T) {
+	for _, limit := range []time.Duration{time.Minute, 5 * time.Minute} {
+		for failures := 1; failures <= 40; failures++ {
+			if got := Backoff(failures, limit, 1); got > limit {
+				t.Fatalf("after %d failures the wait is %v, longer than %v", failures, got, limit)
+			}
+		}
+		if low, high := Backoff(40, limit, 0), Backoff(40, limit, 1); low != limit*8/10 || high != limit {
+			t.Fatalf("at the cap of %v the wait spreads from %v to %v", limit, low, high)
+		}
+	}
+	if got := Backoff(6, time.Minute, 1); got != 38400*time.Millisecond {
+		t.Fatalf("below the cap the jitter goes both ways, got %v", got)
+	}
+}
+
 func TestAC_AGENT_19_RetryAfterIsAMinimumCappedAtFiveMinutes(t *testing.T) {
 	for after, want := range map[time.Duration]time.Duration{
 		30 * time.Second:     30 * time.Second,

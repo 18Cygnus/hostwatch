@@ -25,6 +25,7 @@ import (
 const childArgs = "HW_TEST_CHILD_ARGS"
 
 func TestMain(m *testing.M) {
+	mountSmallDisk()
 	if args := os.Getenv(childArgs); args != "" {
 		os.Exit(Run(strings.Split(args, "\n"), os.Stdout, os.Stderr))
 	}
