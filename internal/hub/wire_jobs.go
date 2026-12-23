@@ -41,9 +41,6 @@ type job struct {
 var schedule = []job{
 	{"rollup_1m", time.Minute, 5 * time.Second, rollupMinutes},
 	{"rollup_1h", time.Hour, 2 * time.Minute, func(ctx context.Context, r pass) error {
-		if err := rollupMinutes(ctx, r); err != nil {
-			return err
-		}
 		return errors.Join(
 			storemetrics.RollupHours(ctx, r.metrics(), r.now.Unix(), r.days(r.MinuteRollupDays)),
 			storemetrics.RollupChecks(ctx, r.metrics(), r.now.Unix(), r.days(r.CheckResultDays)))

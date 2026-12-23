@@ -30,7 +30,7 @@ func newCharts(t *testing.T, later time.Duration) charts {
 	w.clock.Advance(later)
 	log := slog.New(slog.DiscardHandler)
 	handlers := AccountHandlers(w.auth, w.clock, log)
-	maps.Copy(handlers, MetricsHandlers(w.db, w.clock, log))
+	maps.Copy(handlers, InventoryHandlers(w.db, nil, nil, w.clock, log))
 	w.handler = w.serve(log, handlers)
 	_, viewer := w.people(t)
 	return charts{w, t, viewer}

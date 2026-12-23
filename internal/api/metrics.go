@@ -2,8 +2,6 @@ package api
 
 import (
 	"cmp"
-	"errors"
-	"log/slog"
 	"maps"
 	"net/http"
 	"net/url"
@@ -12,9 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/18cygnus/hostwatch/internal/clock"
-	"github.com/18cygnus/hostwatch/internal/httpx"
 	"github.com/18cygnus/hostwatch/internal/ids"
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
@@ -35,19 +32,11 @@ var units = map[string]string{
 	"net_rx_bps": "bytes_per_second", "net_tx_bps": "bytes_per_second", "disk_used_bytes": "bytes", "samples": "count",
 }
 
-type telemetry struct {
-	db    *sqlitex.DB
-	clock clock.Clock
-	log   *slog.Logger
+func badQuery(detail string) error {
+	return refusal{Status: http.StatusBadRequest, Code: "bad_request", Detail: detail}
 }
 
-type badQuery string
-
-func (b badQuery) Error() string { return string(b) }
-
-const badScope = badQuery("group_id and tag_id must be group and tag ids.")
-
-var errNoHost = errors.New("api: no such host")
+var badScope = badQuery("group_id and tag_id must be group and tag ids.")
 
 func scope(q url.Values) (func(*readmodel.Host) bool, bool) {
 	group := q.Get("group_id")
@@ -67,35 +56,6 @@ func scope(q url.Values) (func(*readmodel.Host) bool, bool) {
 		}
 		return true
 	}, valid
-}
-
-func MetricsHandlers(db *sqlitex.DB, c clock.Clock, log *slog.Logger) map[string]http.Handler {
-	t := telemetry{db, c, log}
-	out := map[string]http.Handler{}
-	for id, fn := range map[string]func(*http.Request) (any, error){
-		"getHostSeries":     t.series,
-		"getHostSparklines": t.sparklines,
-		"getHostsSummary":   t.summary,
-	} {
-		out[id] = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			body, err := fn(r)
-			var bad badQuery
-			switch {
-			case errors.As(err, &bad):
-				httpx.WriteProblem(w, r, httpx.Problem{Status: http.StatusBadRequest, Code: "bad_request", Detail: string(bad)})
-			case errors.Is(err, errNoHost):
-				httpx.WriteProblem(w, r, httpx.Problem{Status: http.StatusNotFound, Code: "not_found"})
-			case err != nil:
-				logFailure(t.log, r, "request failed", err)
-				httpx.WriteProblem(w, r, httpx.Problem{Status: http.StatusInternalServerError, Code: "internal"})
-			default:
-				if err := respond(w, http.StatusOK, body); err != nil {
-					logFailure(t.log, r, "response not sent", err)
-				}
-			}
-		})
-	}
-	return out
 }
 
 func listParam(r *http.Request, name string) (values []string) {
@@ -136,7 +96,7 @@ type seriesView struct {
 	NoDataSince *time.Time     `json:"no_data_since"`
 }
 
-func (t telemetry) series(r *http.Request) (any, error) {
+func (v inventory) series(r *http.Request) (any, error) {
 	name := r.URL.Query().Get("range")
 	span, ok := spans[name]
 	if !ok {
@@ -147,21 +107,21 @@ func (t telemetry) series(r *http.Request) (any, error) {
 		return nil, badQuery("metric must list one or more of " + strings.Join(slices.Sorted(maps.Keys(units)), ", ") + ".")
 	}
 	id := r.PathValue("host_id")
-	hosts, err := t.hosts(r, id)
+	hosts, err := v.hosts(r, id)
 	if err != nil {
 		return nil, err
 	}
 	if len(hosts) == 0 {
-		return nil, errNoHost
+		return nil, storeconfig.ErrNotFound
 	}
 	host, step := hosts[0], span.length/span.points
-	from, buckets := window(t.clock.Now(), step, span.points, cmp.Or(span.delay, host.Interval()))
+	from, buckets := window(v.clock.Now(), step, span.points, cmp.Or(span.delay, host.Interval()))
 	var read map[string]readmodel.Series
 	columns := wanted
 	if !slices.Contains(columns, "samples") {
 		columns = append(slices.Clip(wanted), "samples")
 	}
-	if err := t.db.Metrics.Reader.Do(r.Context(), func(tx *sqlitex.Tx) (err error) {
+	if err := v.db.Metrics.Reader.Do(r.Context(), func(tx *sqlitex.Tx) (err error) {
 		read, err = readmodel.ReadSeries(r.Context(), tx, span.source, columns, id, from, step, int(span.points))
 		return err
 	}); err != nil {
@@ -192,7 +152,7 @@ type sparklineView struct {
 	Hosts       map[string][]*float64 `json:"hosts"`
 }
 
-func (t telemetry) sparklines(r *http.Request) (any, error) {
+func (v inventory) sparklines(r *http.Request) (any, error) {
 	q := r.URL.Query()
 	view := sparklineView{Metric: "cpu_pct", Range: "24h", Points: 40, Hosts: map[string][]*float64{}}
 	if q.Has("metric") {
@@ -216,16 +176,16 @@ func (t telemetry) sparklines(r *http.Request) (any, error) {
 	if !ok {
 		return nil, badScope
 	}
-	hosts, err := t.hosts(r, "")
+	hosts, err := v.hosts(r, "")
 	if err != nil {
 		return nil, err
 	}
 	only := listParam(r, "host_id")
 	hosts = slices.DeleteFunc(hosts, func(h *readmodel.Host) bool { return !inScope(h) || len(only) > 0 && !slices.Contains(only, h.ID) })
 	view.StepSeconds = (span.length + view.Points - 1) / view.Points
-	from, buckets := window(t.clock.Now(), view.StepSeconds, view.Points, cmp.Or(span.delay, sparklineDelay))
+	from, buckets := window(v.clock.Now(), view.StepSeconds, view.Points, cmp.Or(span.delay, sparklineDelay))
 	view.From, view.To = buckets[0], time.Unix(from+view.Points*view.StepSeconds, 0).UTC()
-	return view, t.db.Metrics.Reader.Do(r.Context(), func(tx *sqlitex.Tx) error {
+	return view, v.db.Metrics.Reader.Do(r.Context(), func(tx *sqlitex.Tx) error {
 		for _, h := range hosts {
 			read, err := readmodel.ReadSeries(r.Context(), tx, span.source, []string{view.Metric}, h.ID, from, view.StepSeconds, int(view.Points))
 			if err != nil {
@@ -248,12 +208,12 @@ type summaryView struct {
 	Egress  float64  `json:"egress_bps"`
 }
 
-func (t telemetry) summary(r *http.Request) (any, error) {
+func (v inventory) summary(r *http.Request) (any, error) {
 	inScope, ok := scope(r.URL.Query())
 	if !ok {
 		return nil, badScope
 	}
-	hosts, err := t.hosts(r, "")
+	hosts, err := v.hosts(r, "")
 	if err != nil {
 		return nil, err
 	}
@@ -287,9 +247,9 @@ func (t telemetry) summary(r *http.Request) (any, error) {
 	return view, nil
 }
 
-func (t telemetry) hosts(r *http.Request, id string) (hosts []*readmodel.Host, err error) {
-	err = t.db.Hostwatch.Reader.Do(r.Context(), func(tx *sqlitex.Tx) error {
-		hosts, err = readmodel.Hosts(r.Context(), tx, id, t.clock.Now())
+func (v inventory) hosts(r *http.Request, id string) (hosts []*readmodel.Host, err error) {
+	err = v.read(r, func(tx *sqlitex.Tx) error {
+		hosts, err = readmodel.Hosts(r.Context(), tx, id, v.clock.Now())
 		return err
 	})
 	return hosts, err

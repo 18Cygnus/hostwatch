@@ -3,8 +3,6 @@ package metrics
 import (
 	"context"
 	"math"
-	"slices"
-	"strings"
 
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
@@ -51,38 +49,29 @@ func (t Table) Prune(ctx context.Context, w *sqlitex.Writer, owner string, befor
 
 func Owners(ctx context.Context, r *sqlitex.Reader) (hosts, checks []string, err error) {
 	err = r.Do(ctx, func(tx *sqlitex.Tx) (err error) {
-		if hosts, err = distinct(ctx, tx, "host_id", "host_samples", "host_disks_1m", "host_presence", "host_rollups_1m", "host_rollups_1h", "hub_events"); err != nil {
+		if hosts, err = column(ctx, tx, "SELECT host_id FROM host_presence ORDER BY 1"); err != nil {
 			return err
 		}
-		checks, err = distinct(ctx, tx, "check_id", "check_results", "check_rollups_1h", "check_state")
+		checks, err = column(ctx, tx, "SELECT check_id FROM check_state ORDER BY 1")
 		return err
 	})
 	return hosts, checks, err
 }
 
-func distinct(ctx context.Context, tx *sqlitex.Tx, column string, tables ...string) (ids []string, err error) {
-	for _, table := range tables {
-		rows, err := tx.QueryContext(ctx, strings.NewReplacer("$c", column, "$t", table).Replace(
-			`WITH RECURSIVE ids(id) AS (SELECT min($c) FROM $t WHERE $c > ''
-				UNION ALL SELECT (SELECT min($c) FROM $t WHERE $c > ids.id) FROM ids WHERE ids.id IS NOT NULL)
-			SELECT id FROM ids WHERE id IS NOT NULL`))
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id string
-			if err := rows.Scan(&id); err != nil {
-				return nil, err
-			}
-			ids = append(ids, id)
-		}
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
+func column(ctx context.Context, tx *sqlitex.Tx, query string) (values []string, err error) {
+	rows, err := tx.QueryContext(ctx, query)
+	if err != nil {
+		return nil, err
 	}
-	slices.Sort(ids)
-	return slices.Compact(ids), nil
+	defer rows.Close()
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		values = append(values, v)
+	}
+	return values, rows.Err()
 }
 
 func Forget(ctx context.Context, w *sqlitex.Writer, hosts, checks []string) error {
@@ -125,14 +114,8 @@ func JobRan(ctx context.Context, w *sqlitex.Writer, job string, at int64) error 
 func Vacuum(ctx context.Context, w *sqlitex.Writer) error {
 	for range 5 {
 		if err := w.Do(ctx, func(tx *sqlitex.Tx) error {
-			rows, err := tx.QueryContext(ctx, "PRAGMA incremental_vacuum(200)")
-			if err != nil {
-				return err
-			}
-			defer rows.Close()
-			for rows.Next() {
-			}
-			return rows.Err()
+			_, err := tx.ExecContext(ctx, "PRAGMA incremental_vacuum(200)")
+			return err
 		}); err != nil {
 			return err
 		}
