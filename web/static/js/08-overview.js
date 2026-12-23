@@ -3,7 +3,7 @@
 const fin = v => typeof v === 'number' && isFinite(v);
 const fNum = (v, d = 0) => fin(v) ? (d ? v.toFixed(d) : String(Math.round(v))) : '—';
 const fPct = v => fin(v) ? Math.round(v) + '%' : '—';
-const memGB = h => fin(h.mem) && h.ram ? (h.ram * h.mem / 100).toFixed(1) : '—';
+const memGB = h => fin(h.mem) && h.ram ? (h.memUsed ?? h.ram * h.mem / 100).toFixed(1) : '—';
 const fMbps = v => fin(v) ? rate(v).join(' ') : '—';
 const heatCls = (v, warnAt, critAt) => 'heat mono ' + (!fin(v) ? '' : v >= critAt ? 'h2' : v >= warnAt ? 'h1' : '');
 const loadCls = h => 'heat mono ' + (fin(h.load) && h.load > h.cores * 0.75 ? 'h1' : '');

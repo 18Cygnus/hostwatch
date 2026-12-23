@@ -37,7 +37,7 @@ const megabits = (bytes) => bytes * 8 / 1e6;
 const rate = (mbps) => mbps > 0 && mbps < 1 ? [Math.round(mbps * 1000), 'kb/s'] : [Math.round(mbps), 'Mb/s'];
 
 /** @param {number} bytes */
-const gigabytes = (bytes) => +(bytes / 2 ** 30).toFixed(bytes < 10 * 2 ** 30 ? 1 : 0);
+const gigabytes = (bytes) => +(bytes / 2 ** 30).toFixed(1);
 
 /** @param {Host} host @param {{now: () => number, zone: string}} clock */
 function hostRow(host, {now, zone}) {
@@ -63,6 +63,7 @@ function hostRow(host, {now, zone}) {
     ram: host.ram_total_bytes ? gigabytes(host.ram_total_bytes) : null,
     cpu: latest?.cpu_pct ?? null,
     mem: latest?.mem_used_pct ?? null,
+    memUsed: latest?.mem_total_bytes != null && latest.mem_available_bytes != null ? (latest.mem_total_bytes - latest.mem_available_bytes) / 2 ** 30 : null,
     disk: latest?.disk_used_pct ?? null,
     load: latest?.load15 ?? null,
     net: rx == null && tx == null ? null : megabits((rx ?? 0) + (tx ?? 0)),

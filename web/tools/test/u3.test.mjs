@@ -555,3 +555,13 @@ test('FR_AGENT_12 N_1 host detail says how far the agent clock is off and to tur
     assert.equal($(app, '.detail .badge'), null);
   }
 });
+
+test('FR_METRIC_05 N_3 the memory card counts used bytes from the sample, not from a rounded total', async (t) => {
+  const web = host('web-1', { ram_total_bytes: Math.round(15.34 * 2 ** 30) });
+  web.latest = { ...web.latest, mem_used_pct: 66.3, mem_total_bytes: Math.round(15.34 * 2 ** 30), mem_available_bytes: Math.round(5.17 * 2 ** 30) };
+  const { hub, app } = await openHost(t, { hosts: [web] });
+  const card = () => $(app, '[data-live=hd-memgb]').closest('.card').textContent;
+  assert.match(card(), /10\.2 of 15\.3 GB used/);
+  hub.push('host.updated', { host_id: 'hst_web-1', status: 'ok', presence_state: 'online', latest: { ...web.latest, sampled_at: at(1000), mem_available_bytes: Math.round(3.34 * 2 ** 30), mem_used_pct: 78.2 } });
+  await until(() => /12\.0 of 15\.3 GB used/.test(card()), 'the next sample');
+});
