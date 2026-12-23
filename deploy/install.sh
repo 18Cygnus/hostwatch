@@ -3,7 +3,8 @@
 set -eu
 umask 022
 LC_ALL=C
-export LC_ALL
+PATH=$PATH:/usr/sbin:/sbin
+export LC_ALL PATH
 
 HUB_URL='__HOSTWATCH_HUB_URL__'
 VERSION='__HOSTWATCH_VERSION__'

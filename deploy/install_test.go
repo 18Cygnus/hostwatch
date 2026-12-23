@@ -34,6 +34,7 @@ mount --bind "$HWT/lib" /var/lib
 mount --bind "$HWT/run" /run
 mount --bind "$HWT/passwd" /etc/passwd
 mount --bind "$HWT/group" /etc/group
+[ ! -d "$HWT/sbin" ] || mount --bind "$HWT/sbin" /usr/sbin
 PATH=$SANDBOX_PATH
 "$@"
 `
@@ -478,6 +479,31 @@ func TestFR_AGENT_11_OneRunAtATime(t *testing.T) {
 				t.Error("concurrent updates: neither finished")
 			}
 		}
+	})
+}
+
+func TestFR_AGENT_11_PathWithoutSbin(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		b := newBox(t, shell, h)
+		b.env["HW_DOWNLOAD_BASE"] = h.release(t, "0.1.0", fakeBinary("0.1.0"))
+		if err := os.Mkdir(b.path("sbin"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(b.path("stubs/useradd"), b.path("sbin/useradd")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(b.path("shims/useradd")); err != nil {
+			t.Fatal(err)
+		}
+		var kept []string
+		for _, dir := range filepath.SplitList(b.env["SANDBOX_PATH"]) {
+			if !strings.HasSuffix(dir, "/sbin") {
+				kept = append(kept, dir)
+			}
+		}
+		b.env["SANDBOX_PATH"] = strings.Join(kept, ":")
+		b.ok("--token", "hwe_TESTSECRET", "--hub", h.URL, "--version", "0.1.0")
 	})
 }
 
