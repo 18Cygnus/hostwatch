@@ -84,7 +84,7 @@ test('FR_SETUP_03 U7_1 U7_2 U7_3 U7_8 an empty hub on a home network over HTTP, 
   await page.keyboard.type(`  ${code.toLowerCase().replaceAll('-', ' ')} `);
   await page.keyboard.press('Enter');
   await expect(heading(page, 'Store your recovery key')).toBeFocused();
-  await expect(page.locator('#gate')).toContainText('docker exec <container> /hw master-key show');
+  await expect(page.locator('#gate')).toContainText('docker compose exec hub /hw master-key show');
   await page.goBack();
   await expect(heading(page, 'Set up hostwatch')).toBeVisible();
   await page.goForward();

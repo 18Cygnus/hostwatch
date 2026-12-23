@@ -87,7 +87,7 @@ function recoveryStep({delivery, recovery_key: key, key_id: id}){
       <p>Put it in a password manager now. Later, <code>sudo -u hostwatch hw master-key show</code> on the hub machine prints it again.</p>`
     : html`<p class="m-warn">This page is not on HTTPS, so the key is not sent to the browser.</p>
       <p>Run this on the hub machine and store what it prints in a password manager:</p><code class="m-code">sudo -u hostwatch hw master-key show</code>
-      <p>If the hub runs in Docker:</p><code class="m-code">docker exec &lt;container&gt; /hw master-key show</code>`}
+      <p>If the hub runs in Docker:</p><code class="m-code">docker compose exec hub /hw master-key show</code>`}
     <p>Key ID <code>${id}</code></p>
     ${gateForm(html`<label class="m-chk"><input type="checkbox">${shown ? 'I saved the recovery key in a password manager.' : 'I stored the recovery key from the hub machine.'}</label>`, 'Continue')}`;
 }
@@ -119,7 +119,7 @@ function setupPage(el){
       <h1>Set up hostwatch</h1>
       <p>Enter the setup code from the hub log. It proves you control the machine this hub runs on.</p>
       ${gateForm(html`${gateField({name: 'setup_code', label: 'Setup code', hint: '12 characters, valid for 60 minutes.'})}
-        <p class="m-info">It is in the hub log, on the line with <code>setup_code=</code>. With systemd: <code>journalctl -u hostwatch-hub</code>. With Docker: <code>docker compose logs hub</code>. A restart prints a new code.</p>`, 'Continue')}
+        <p class="m-info">It is in the hub log, on the line with <code>setup_code=</code>. With systemd: <code>sudo journalctl -u hostwatch-hub</code>. With Docker: <code>docker compose logs hub</code>. A restart, such as <code>sudo systemctl restart hostwatch-hub</code>, prints a new code.</p>`, 'Continue')}
     </section>
     <section data-step="2" hidden></section>
     <section data-step="3" hidden>
