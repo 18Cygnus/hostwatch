@@ -234,7 +234,7 @@ function syncPublic(){
     if (wasSignedIn) signInNote = 'Your session ended. Sign in to continue.';
     else if (location.pathname === '/setup') signInNote = 'This hub is already set up. Sign in.';
   }
-  if (phase === 'ready') wasSignedIn = true;
+  if (phase === 'ready'){ wasSignedIn = true; signInNote = ''; }
   if (screen !== gateScreen) openGate(screen);
   if (gateScreen) document.title = `${GATE_TITLES[gateScreen]} · hostwatch`;
   syncBanners();

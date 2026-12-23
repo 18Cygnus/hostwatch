@@ -148,6 +148,7 @@ test('FR_AUTH_01 FR_AUTH_02 FR_AUTH_04 U7_5 sign in, lose the session mid-work, 
   await page.goto(`${origin}/#/settings`);
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(heading(page, 'Sign in')).toBeVisible();
+  await expect(page.getByRole('status')).toHaveCount(0);
   await signIn(page, 'not the password');
   await expect(page.getByRole('alert')).toHaveText('Email or password is wrong.');
   await expect(page.locator('#sb-live')).toHaveAttribute('data-tip', 'Loading');

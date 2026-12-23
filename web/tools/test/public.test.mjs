@@ -95,6 +95,9 @@ test('FR_SETUP_03 U7_1 an empty hub goes through code, recovery key and admin to
   assert.equal(app.window.history.state, null);
   const stored = JSON.stringify([{ ...app.window.localStorage }, { ...app.window.sessionStorage }, app.window.document.cookie, app.window.history.state]);
   assert.doesNotMatch(stored, /AAAA-BBBB|correct horse|abcd efgh/);
+  await app.run('STORE.logout()');
+  await says(app, 'Sign in');
+  assert.doesNotMatch(gate(app).textContent, /account is ready/);
 });
 
 test('FR_SETUP_03 U7_1 plain HTTP names the CLI command and its docker exec form, and no key', async (t) => {
