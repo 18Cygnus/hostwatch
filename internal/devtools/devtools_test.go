@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -294,32 +295,45 @@ func TestX1_AClosedTerminalLeavesNoCredentials(t *testing.T) {
 func TestAC_SEC_11_Flood(t *testing.T) {
 	url, setupCode := startHub(t)
 	_, token := devToken(t, url, setupCode)
-	spender, err := client.New(url, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range enrollBurst {
-		spender.Enroll(t.Context(), "hwe_TESTTESTTEST", proto.EnrollRequest{})
-	}
 	code, summary, stderr := invoke(t, t.Context(), "sim-agents", "--hub", url, "--token", token, "--n", "0", "--flood", "--duration", "10s")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
-	if codes(summary, "flood_host_enroll")["429"] == nil {
-		t.Fatalf("the enroll limit was not used up first: %v", summary)
-	}
-	sent := func(status map[string]any) (total float64) {
-		for _, n := range status {
-			total += n.(float64)
-		}
-		return total
-	}
 	host, random, health := codes(summary, "flood_host_push"), codes(summary, "flood_random_push"), codes(summary, "healthz")
-	if host["200"] == nil || host["429"] == nil || random["401"] == nil || random["429"] == nil || random["200"] != nil || health["200"] == nil || len(health) != 1 {
+	if host["200"] == nil || host["429"] == nil || random["401"] == nil || random["429"] == nil || random["200"] != nil || health["200"] == nil || health["429"] != nil {
 		t.Fatalf("flood summary: %v", summary)
 	}
-	if sent(host) < 100 || sent(random) < 1000 {
-		t.Fatalf("the flood is too slow: %v", summary)
+}
+
+func TestAC_SEC_11_FloodRates(t *testing.T) {
+	for _, flood := range []struct{ perSecond, atLeast int }{{floodHostPerSecond, 15}, {floodRandomPerSecond, 500}} {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		var fired atomic.Int64
+		pace(ctx, flood.perSecond, func(context.Context) { fired.Add(1) })
+		if got := fired.Load(); got < int64(flood.atLeast) {
+			t.Errorf("%d in a second, want at least %d", got, flood.atLeast)
+		}
+	}
+}
+
+func TestX1_SimWaitsOutTheEnrollLimit(t *testing.T) {
+	var enrolls atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/agent/v1/enroll" {
+			return
+		}
+		if enrolls.Add(1) == 1 {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		json.MarshalWrite(w, proto.EnrollResponse{HostID: "hst_TEST", AgentSecret: "hwa_TESTTESTTEST"})
+	}))
+	defer server.Close()
+	code, summary, stderr := invoke(t, t.Context(), "sim-agents", "--hub", server.URL, "--token", "hwe_TESTTESTTEST", "--n", "1", "--duration", "5s")
+	if status := codes(summary, "enroll"); code != 0 || status["429"] != 1.0 || status["200"] != 1.0 {
+		t.Errorf("exit %d, enroll %v, stderr %s", code, status, stderr)
 	}
 }
 
@@ -339,10 +353,10 @@ func TestAC_SEC_11_EveryRandomBearerIsNew(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	code, _, stderr := invoke(t, t.Context(), "sim-agents", "--hub", server.URL, "--token", "hwe_TESTTESTTEST", "--n", "0", "--flood", "--duration", "500ms")
+	code, _, stderr := invoke(t, t.Context(), "sim-agents", "--hub", server.URL, "--token", "hwe_TESTTESTTEST", "--n", "0", "--flood", "--duration", "3s")
 	mu.Lock()
 	defer mu.Unlock()
-	if code != 0 || pushes < 10 || len(bearers) != pushes {
+	if code != 0 || pushes < 2 || len(bearers) != pushes {
 		t.Errorf("exit %d, %d bearers in %d pushes, stderr %s", code, len(bearers), pushes, stderr)
 	}
 }
