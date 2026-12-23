@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/httpx"
 	"github.com/18cygnus/hostwatch/internal/ids"
 	"github.com/18cygnus/hostwatch/internal/secrets"
@@ -868,6 +869,43 @@ func TestFR_HUB_07_H5_04_NoQueuedEventFollowsARevocationOrAShutdown(t *testing.T
 				t.Fatal(got[10], " after ", got[9])
 			}
 		})
+	}
+}
+
+type checkClock struct {
+	clock.Clock
+	feed   *Feed
+	during func()
+}
+
+func (c *checkClock) Now() time.Time {
+	if act := c.during; act != nil && c.feed.mu.TryLock() {
+		c.feed.mu.Unlock()
+		c.during = nil
+		act()
+	}
+	return c.Clock.Now()
+}
+
+func TestFR_HUB_07_H5_04_ARevocationDuringACheckHoldsBackTheNextEvent(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	from := fmt.Sprint(w.feed.last)
+	w.publish(1)
+	c := &checkClock{Clock: w.clock, feed: w.feed}
+	w.feed.clock = c
+	p := &tap{onWrite: func(written string) {
+		if strings.Contains(written, "event: check.updated") {
+			c.during = func() {
+				w.exec(t, "UPDATE sessions SET revoked_at = 1")
+				w.publish(1)
+			}
+		}
+	}}
+	_, done := w.direct(t, admin, from, p)
+	ended(t, done)
+	if got := p.events(); len(got) != 2 || got[0].event != "check.updated" || got[1].event != "bye" {
+		t.Fatal(got)
 	}
 }
 
