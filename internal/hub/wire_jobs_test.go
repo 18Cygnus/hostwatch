@@ -354,3 +354,30 @@ func TestFR_METRIC_04_P2_03_ZeroDaysKeepsAuditAndIncidentsForever(t *testing.T) 
 		t.Fatal(logs)
 	}
 }
+
+func TestFR_METRIC_03_P2_01_V2_AClockCorrectedByMoreThanAnHourLosesNoHour(t *testing.T) {
+	db, fake := openAt(t, t.TempDir()), testkit.NewClock()
+	host := testkit.HostID(1)
+	statements(t, db.Hostwatch.Writer, "INSERT INTO hosts (id, name, agent_secret_hash) VALUES ('"+host+"', 'h', printf('%064d', 1))")
+	statements(t, db.Metrics.Writer, "INSERT INTO host_presence (host_id, last_seen_at) VALUES ('"+host+"', 1)")
+	logs := &syncBuffer{}
+	j := newJobs(db, fake, slog.New(slog.NewTextHandler(logs, nil)))
+	fake.Advance(time.Hour + 90*time.Second)
+	j.tick(t.Context())
+	fake.Advance(testkit.Epoch.Add(-20 * time.Minute).Sub(fake.Now()))
+	for fake.Now().Before(testkit.Epoch.Add(2*time.Hour + 3*time.Minute)) {
+		now := fake.Now().Unix()
+		statements(t, db.Metrics.Writer, fmt.Sprintf("INSERT INTO host_samples (host_id, ts, agent_ts) VALUES ('%s', %d, %d)", host, now-30, now-30))
+		j.tick(t.Context())
+		fake.Advance(time.Minute)
+	}
+	closed := testkit.Epoch.Add(2 * time.Hour).Unix()
+	got := dump(t, db.Metrics.Reader, "SELECT sum(n) FROM host_rollups_1h")[0]
+	want := dump(t, db.Metrics.Reader, fmt.Sprintf("SELECT count(*) FROM host_samples WHERE ts < %d", closed))[0]
+	if got != want {
+		t.Fatalf("the hours hold %s of %s samples", got, want)
+	}
+	if logs.String() != "" {
+		t.Fatal(logs)
+	}
+}

@@ -155,7 +155,7 @@ func (j *jobs) run(ctx context.Context) {
 func (j *jobs) tick(ctx context.Context) {
 	now := j.clock.Now()
 	for _, scheduled := range schedule {
-		if due := j.due[scheduled.name]; now.Before(due) && due.Sub(now) <= scheduled.every+time.Hour || ctx.Err() != nil {
+		if due := j.due[scheduled.name]; now.Before(due) && due.Sub(now) <= scheduled.every+scheduled.every/24 || ctx.Err() != nil {
 			continue
 		}
 		settings, err := storeconfig.ReadRetention(ctx, j.db.Hostwatch.Reader)

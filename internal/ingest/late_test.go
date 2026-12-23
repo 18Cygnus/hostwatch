@@ -242,3 +242,38 @@ func TestFR_METRIC_03_P3_05_ALatePushBetweenTheMinuteAndTheHourJobLosesNoHour(t 
 		t.Fatal("samples in the hours", got)
 	}
 }
+
+func TestFR_METRIC_03_H3_09_V1_ARaisedRetentionDoesNotThinABucketWhoseSamplesAreGone(t *testing.T) {
+	b := newBuffered(t)
+	now := epoch + 50*3600
+	if err := b.push(epoch+60, epoch, epoch+60, 15); err != nil {
+		t.Fatal(err)
+	}
+	b.rollup(epoch + 3600 + 200)
+	for _, table := range []string{"host_rollups_1m", "host_rollups_1h"} {
+		if got := b.number("SELECT n FROM "+table+" WHERE ts = ?", epoch); got != 4 {
+			t.Fatal(table, "was not built from 4 samples", got)
+		}
+	}
+	b.rollup(now)
+	if err := storemetrics.Samples.Prune(context.Background(), b.db.Metrics.Writer, lateHost, now-48*3600); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.number("SELECT count(*) FROM host_samples"); got != 0 {
+		t.Fatal("samples left", got)
+	}
+	if err := b.db.Hostwatch.Writer.Do(context.Background(), func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec("UPDATE hub_settings SET retention_samples_hours = 336")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.push(now, epoch+5, epoch+6, 15); err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"host_rollups_1m", "host_rollups_1h"} {
+		if got := b.number("SELECT n FROM "+table+" WHERE ts = ?", epoch); got != 4 {
+			t.Fatalf("%s holds %d of the 4 samples it was built from", table, got)
+		}
+	}
+}
