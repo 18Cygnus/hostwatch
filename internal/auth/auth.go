@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync"
 
 	"github.com/18cygnus/hostwatch/internal/audit"
 	"github.com/18cygnus/hostwatch/internal/clock"
@@ -26,10 +27,17 @@ type Service struct {
 	slots     chan struct{}
 	throttle  *throttle
 	auditable func(address string) bool
+
+	setupMu       sync.Mutex
+	setupThrottle *throttle
+	setupCode     setupCode
 }
 
 func New(db sqlitex.File, c clock.Clock, log *slog.Logger, auditable func(address string) bool) *Service {
-	return &Service{db, c, log, make(chan struct{}, hashSlots), newThrottle(maxSources), auditable}
+	setup := newThrottle(maxSources)
+	setup.delay = maxDelay
+	return &Service{db: db, clock: c, log: log, slots: make(chan struct{}, hashSlots), throttle: newThrottle(maxSources),
+		auditable: auditable, setupThrottle: setup}
 }
 
 type Client struct {

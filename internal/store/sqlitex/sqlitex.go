@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/18cygnus/hostwatch/internal/store/migrations"
@@ -151,11 +152,14 @@ func moveAside(path string) error {
 }
 
 type Writer struct {
-	db    *sql.DB
-	queue chan *write
-	done  chan struct{}
-	lock  *os.File
+	db      *sql.DB
+	queue   chan *write
+	done    chan struct{}
+	lock    *os.File
+	commits atomic.Uint64
 }
+
+func (w *Writer) Commits() uint64 { return w.commits.Load() }
 
 type write struct {
 	ctx    context.Context
@@ -193,7 +197,9 @@ func (w *Writer) run(job *write) {
 		}
 		job.result <- err
 	}()
-	err = inTx(job.ctx, w.db, nil, job.fn)
+	if err = inTx(job.ctx, w.db, nil, job.fn); err == nil {
+		w.commits.Add(1)
+	}
 }
 
 func (w *Writer) close() error {

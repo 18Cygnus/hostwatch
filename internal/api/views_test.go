@@ -258,3 +258,19 @@ func TestFR_HUB_07_H5_9_TheHostListAnswers304UntilTimeAloneChangesAStatus(t *tes
 		t.Error(changed.Code, changed.Header().Get("ETag"), changed.Body)
 	}
 }
+
+func TestFR_HOST_04_V2_HostTextFieldsRefuseNULLikeGroupNames(t *testing.T) {
+	f := newFleet(t)
+	id := f.reporting(t, "app")
+	for _, field := range []string{"role", "provider", "region", "address", "notes"} {
+		f.clock.Advance(time.Minute)
+		before := into[map[string]any](t, f.get(t, "/api/v1/hosts/{host_id}", "/api/v1/hosts/"+id, f.viewer), 200)[field]
+		rec := f.patch(t, id, `{"`+field+`":"a\u0000b"}`, 422)
+		if !strings.Contains(rec.Body.String(), `"field":"`+field+`"`) || !strings.Contains(rec.Body.String(), `"code":"invalid_format"`) {
+			t.Error(field, rec.Body)
+		}
+		if got := into[map[string]any](t, f.get(t, "/api/v1/hosts/{host_id}", "/api/v1/hosts/"+id, f.viewer), 200)[field]; got != before {
+			t.Error(field, "changed to", got)
+		}
+	}
+}

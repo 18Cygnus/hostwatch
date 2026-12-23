@@ -54,12 +54,13 @@ func (s *source) locked(now time.Time) bool {
 type throttle struct {
 	mu      sync.Mutex
 	size    int
+	delay   time.Duration
 	sources map[string]*source
 	swept   time.Time
 }
 
 func newThrottle(size int) *throttle {
-	return &throttle{size: size, sources: map[string]*source{}}
+	return &throttle{size: size, delay: firstDelay, sources: map[string]*source{}}
 }
 
 func (t *throttle) source(now time.Time, address string) *source {
@@ -111,7 +112,7 @@ func (t *throttle) attempt(now time.Time, address, email string) (Quota, func(su
 	previous := p.until
 	p.failures++
 	if p.failures >= pairLimit {
-		p.until = now.Add(min(firstDelay<<min(p.failures-pairLimit, 10), maxDelay))
+		p.until = now.Add(min(t.delay<<min(p.failures-pairLimit, 10), maxDelay))
 	}
 	s.failures = append(s.failures, now)
 	q.Remaining = max(0, min(pairLimit-p.failures, addressLimit-len(s.failures)))

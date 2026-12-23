@@ -141,6 +141,7 @@ func (p hostPatch) validate() error {
 		most  int
 	}{{"role", p.Role, 100}, {"provider", p.Provider, 60}, {"region", p.Region, 60}, {"address", p.Address, 255}, {"notes", p.Notes, 2000}} {
 		bad.require(utf8.RuneCountInString(f.text.Value) <= f.most, f.field, "too_long", fmt.Sprintf("Must be at most %d characters.", f.most))
+		bad.noNUL(f.field, f.text.Value)
 	}
 	if tags := p.TagIDs.value; tags != nil {
 		bad.tagList("tag_ids", *tags)

@@ -69,8 +69,12 @@ func groupInput(r *http.Request) (string, error) {
 	name := body.value.Name
 	var bad invalid
 	bad.length("name", name, 60)
-	bad.require(!strings.ContainsRune(name, 0), "name", "invalid_format", "Must not contain a NUL character.")
+	bad.noNUL("name", name)
 	return name, bad.err()
+}
+
+func (f *invalid) noNUL(field, value string) {
+	f.require(!strings.ContainsRune(value, 0), field, "invalid_format", "Must not contain a NUL character.")
 }
 
 func (v inventory) listGroups(w http.ResponseWriter, r *http.Request) error {

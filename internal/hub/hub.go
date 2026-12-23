@@ -42,7 +42,7 @@ func run(ctx context.Context, o Options, build builder) error {
 		return err
 	}
 	var app atomic.Pointer[http.Handler]
-	starting := wrap(o, http.HandlerFunc(api.Unavailable), "")
+	starting := wrap(o, http.HandlerFunc(api.Unavailable), func() string { return "" })
 	app.Store(&starting)
 	server := httpx.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		(*app.Load()).ServeHTTP(w, r)
@@ -101,11 +101,11 @@ func run(ctx context.Context, o Options, build builder) error {
 	}
 }
 
-func wrap(o Options, h http.Handler, publicURL string) http.Handler {
+func wrap(o Options, h http.Handler, publicURL func() string) http.Handler {
 	return httpx.Wrap(h, httpx.Options{
 		Log:            o.Log,
 		Clock:          clock.Real{},
 		TrustedProxies: o.Config.TrustedProxies,
-		PublicURL:      func() string { return publicURL },
+		PublicURL:      publicURL,
 	})
 }
