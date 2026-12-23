@@ -5,9 +5,17 @@ LDFLAGS     := -s -w -X $(PKG)/internal/version.Version=$(VERSION)
 OFFLINE     ?= unshare -rn sh -c 'ip link set lo up && exec "$$@"' --
 SPEC_DIR    ?= $(HOME)/Study/prototypes/vps-dashboard/spec
 MAX_BINARY_BYTES := 41943040
+DEV_PACKAGES := ./internal/cli ./internal/devtools ./web
 CONTRACTS   := openapi.yaml schema-hostwatch.sql schema-metrics.sql
+TEST_SHARD  ?=
+SHARD_api    = ./internal/api
+SHARD_hub    = ./internal/hub ./internal/ingest
+SHARD_store  = ./internal/store/...
+SHARD_agent  = ./deploy ./internal/agent/... ./internal/agentapi ./internal/auth
+SHARD_rest   = $(filter-out $(shell $(GO) list $(SHARD_api) $(SHARD_hub) $(SHARD_store) $(SHARD_agent)),$(shell $(GO) list ./...))
+TEST_PKGS    = $(if $(TEST_SHARD),$(SHARD_$(TEST_SHARD)),./...)
 
-.PHONY: check fmt tidy vet staticcheck vuln test ui-diff ui-check ui-lint ui-types ui-test ui-e2e benchcmp spec-sync spec-check build build-all
+.PHONY: check fmt tidy vet staticcheck vuln test test-race test-extra ui-diff ui-check ui-lint ui-types ui-test ui-e2e benchcmp spec-sync spec-check build build-dev build-all
 
 check: fmt tidy vet staticcheck vuln test ui-diff spec-check build-all
 
@@ -20,18 +28,24 @@ tidy:
 
 vet:
 	$(GO) vet ./...
-	$(GO) vet -tags dev ./web
+	$(GO) vet -tags dev $(DEV_PACKAGES)
 
 staticcheck:
 	$(GO) tool staticcheck ./...
+	$(GO) tool staticcheck -tags dev $(DEV_PACKAGES)
 
 vuln:
 	$(GO) tool govulncheck ./...
 
-test:
+test: test-race test-extra
+
+test-race:
 	$(GO) mod download
-	$(OFFLINE) $(GO) test -race -count=1 ./...
-	$(OFFLINE) $(GO) test -race -count=1 -tags dev ./web
+	$(OFFLINE) $(GO) test -race -count=1 $(TEST_PKGS)
+
+test-extra:
+	$(GO) mod download
+	$(OFFLINE) $(GO) test -race -count=1 -tags dev $(DEV_PACKAGES)
 	$(OFFLINE) $(GO) test -count=1 -run '^TestFR_AUTH_05_S1_08_BurstPeakRSS$$' ./internal/auth
 	$(OFFLINE) $(GO) test -count=1 -p 1 -run '_Timing_|_H3_02_' ./internal/api ./internal/hub
 
@@ -75,6 +89,9 @@ spec-check:
 
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o bin/hw ./cmd/hw
+
+build-dev:
+	CGO_ENABLED=0 $(GO) build -tags dev -trimpath -o bin/hw-dev ./cmd/hw
 
 build-all:
 	@for arch in amd64 arm64; do \
