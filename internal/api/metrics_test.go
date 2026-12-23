@@ -6,8 +6,10 @@ import (
 	"log/slog"
 	"maps"
 	"math"
+	"math/rand/v2"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -444,6 +446,130 @@ func TestFR_METRIC_06_P2_04_AHugeDiskDoesNotBreakTheFleet(t *testing.T) {
 		v := into[sparklineView](t, c.get("/api/v1/metrics/sparklines", "/api/v1/metrics/sparklines?metric=disk_used_bytes&range="+r.name), 200)
 		if total(v.Hosts[huge]) < 1e18 {
 			t.Fatal(r.name, total(v.Hosts[huge]))
+		}
+	}
+}
+
+func TestFR_METRIC_06_P2_03_TheNewestBucketHasDataAndHeartbeatsFollowTheInterval(t *testing.T) {
+	for _, interval := range []int{10, 60} {
+		c := newCharts(t, 10*24*time.Hour+30*time.Second)
+		host := c.host(1)
+		c.seen(host, c.now())
+		c.metrics("UPDATE host_presence SET reported_interval_seconds = ?", interval)
+		for ts := c.now() - 3*3600; ts <= c.now(); ts += int64(interval) {
+			c.sample(host, ts, 1, nil)
+		}
+		c.rollup()
+		for _, r := range ranges {
+			s := c.series(host, "samples", r.name).Series[0]
+			if s.Avg[r.points-1] == nil || s.Expected != int64(r.step/interval) {
+				t.Fatalf("interval %d, %s: newest %v, expected_per_bucket %d", interval, r.name, s.Avg[r.points-1], s.Expected)
+			}
+		}
+	}
+}
+
+type observation [6]*float64
+
+const rawSamples = `SELECT ts, cpu_pct, mem_used_pct, mem_avail_pct, load1, net_rx_bps, net_tx_bps FROM host_samples WHERE host_id = ? ORDER BY ts`
+
+var observedNames = []string{"cpu_pct", "mem_used_pct", "mem_avail_pct", "load1", "net_rx_bps", "net_tx_bps"}
+
+func (c charts) observations(host string) (at []int64, values []observation) {
+	c.t.Helper()
+	if err := c.db.Metrics.Reader.Do(context.Background(), func(tx *sqlitex.Tx) error {
+		rows, err := tx.Query(rawSamples, host)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var ts int64
+			var v observation
+			if err := rows.Scan(&ts, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]); err != nil {
+				return err
+			}
+			at, values = append(at, ts), append(values, v)
+		}
+		return rows.Err()
+	}); err != nil {
+		c.t.Fatal(err)
+	}
+	return at, values
+}
+
+func close6(a, b float64) bool { return math.Abs(a-b) <= 1e-9*math.Abs(b)+1e-9 }
+
+func TestFR_METRIC_06_H3_01_P2_02_EveryChartEqualsADirectCountOfTheRawSamples(t *testing.T) {
+	c := newCharts(t, 5*24*time.Hour+17*time.Minute+23*time.Second)
+	r := rand.New(rand.NewPCG(42, 7))
+	host := c.host(1)
+	c.seen(host, c.now())
+	sometimes := func(most float64) any {
+		if r.IntN(5) == 0 {
+			return nil
+		}
+		return r.Float64() * most
+	}
+	for ts := c.now() - 34*3600; ts < c.now(); ts += 5 + r.Int64N(90) {
+		var total, available any
+		if r.IntN(6) > 0 {
+			total, available = 8<<30, r.Int64N(8<<30)
+		}
+		whole := func(v any) any {
+			if f, ok := v.(float64); ok {
+				return int64(f)
+			}
+			return nil
+		}
+		c.metrics(`INSERT INTO host_samples (host_id, ts, agent_ts, cpu_pct, load1, mem_total_bytes, mem_available_bytes, net_rx_bps, net_tx_bps)
+			VALUES (?1, ?2, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`, host, ts, sometimes(100), sometimes(9), total, available, whole(sometimes(1e6)), whole(sometimes(1e8)))
+	}
+	c.rollup()
+	at, values := c.observations(host)
+	closed := (c.now() - 60) / 60 * 60
+	visible := map[string]int64{"1h": math.MaxInt64, "24h": closed, "7d": closed / 3600 * 3600}
+	for _, span := range ranges {
+		v := c.series(host, strings.Join(observedNames, ",")+",samples", span.name)
+		filledBuckets := 0
+		for b, start := range v.Buckets {
+			var sum, most, n [6]float64
+			total := 0.0
+			for i, ts := range at {
+				if ts < start.Unix() || ts >= start.Unix()+v.StepSeconds || ts >= visible[span.name] {
+					continue
+				}
+				total++
+				for m, value := range values[i] {
+					if value != nil {
+						if n[m] == 0 || *value > most[m] {
+							most[m] = *value
+						}
+						sum[m], n[m] = sum[m]+*value, n[m]+1
+					}
+				}
+			}
+			if got := v.Series[6].Avg[b]; (got == nil) != (total == 0) || got != nil && *got != total {
+				t.Fatal(span.name, "samples in bucket", b, got, total)
+			}
+			if total > 0 {
+				filledBuckets++
+			}
+			for m, name := range observedNames {
+				avg, peak := v.Series[m].Avg[b], v.Series[m].Max[b]
+				if (avg == nil) != (n[m] == 0) || avg != nil && !close6(*avg, sum[m]/n[m]) {
+					t.Fatal(span.name, name, "average of bucket", b, avg, sum[m]/n[m], n[m])
+				}
+				if name == "mem_avail_pct" && span.name != "1h" {
+					continue
+				}
+				if (peak == nil) != (n[m] == 0) || peak != nil && !close6(*peak, most[m]) {
+					t.Fatal(span.name, name, "max of bucket", b, peak, most[m])
+				}
+			}
+		}
+		if filledBuckets < 10 {
+			t.Fatal(span.name, "only", filledBuckets, "buckets to compare")
 		}
 	}
 }

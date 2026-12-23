@@ -26,23 +26,18 @@ var (
 )
 
 func rolled(metric string) string {
-	column, most := metric, metric
 	switch metric {
 	case "samples":
 		return "sum(n), sum(n)"
 	case "mem_avail_pct":
-		return "100 - " + mean("mem_used_avg") + ", NULL"
+		return "100 - sum(mem_used_avg * mem_n) / sum(mem_n), NULL"
 	case "disk_used_pct", "disk_used_bytes":
-		column, most = metric+"_max", metric+"_max"
-	default:
-		base := strings.TrimSuffix(strings.TrimSuffix(metric, "_pct"), "_bps")
-		column, most = base+"_avg", base+"_max"
+		column := metric + "_max"
+		return "sum(1.0 * " + column + " * n) / sum(n) FILTER (WHERE " + column + " IS NOT NULL), max(" + column + ")"
 	}
-	return mean(column) + ", max(" + most + ")"
-}
-
-func mean(column string) string {
-	return "sum(1.0 * " + column + " * n) / sum(n) FILTER (WHERE " + column + " IS NOT NULL)"
+	base := strings.TrimSuffix(strings.TrimSuffix(metric, "_pct"), "_bps")
+	count := strings.TrimSuffix(base, "_used") + "_n"
+	return "sum(" + base + "_avg * " + count + ") / sum(" + count + "), max(" + base + "_max)"
 }
 
 func (s Source) query(metrics []string) string {

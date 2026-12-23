@@ -16,9 +16,9 @@ func HostID(n int) string { return fmt.Sprintf("hst_%026d", n) }
 
 const series = "WITH RECURSIVE at(ts) AS (SELECT ?2 UNION ALL SELECT ts + ?3 FROM at WHERE ts + ?3 < ?4) "
 
-const rollupValues = ` (host_id, ts, n, cpu_avg, cpu_max, mem_used_avg, mem_used_max, mem_avail_pct_min, load1_avg, load1_max,
+const rollupValues = ` (host_id, ts, n, cpu_n, mem_n, load1_n, net_rx_n, net_tx_n, cpu_avg, cpu_max, mem_used_avg, mem_used_max, mem_avail_pct_min, load1_avg, load1_max,
 	net_rx_avg, net_rx_max, net_tx_avg, net_tx_max, disk_used_pct_max, disk_used_bytes_max, disk_total_bytes_max, uptime_min_seconds)
-	SELECT ?1, ts, 4, abs(random() % 1000) / 10.0, 99, 40, 60, 40, 1, 2, abs(random() % 1000000), 1000000, abs(random() % 1000000), 1000000, 50, 500, 1000, ts FROM at`
+	SELECT ?1, ts, 4, 4, 4, 4, 4, 4, abs(random() % 1000) / 10.0, 99, 40, 60, 40, 1, 2, abs(random() % 1000000), 1000000, abs(random() % 1000000), 1000000, 50, 500, 1000, ts FROM at`
 
 var fills = []struct {
 	step  int64

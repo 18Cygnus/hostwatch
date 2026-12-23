@@ -118,18 +118,27 @@ CREATE TABLE host_disks_1m (
 
 -- ---- 2. host rollups -------------------------------------------------------
 -- host_rollups_1m is built from host_samples by the minute rollup job; it is an
--- idempotent upsert (INSERT ... SELECT ... ON CONFLICT DO UPDATE), so late
--- samples inside the lag window and job restarts are safe.
+-- idempotent upsert (INSERT ... SELECT ... ON CONFLICT DO UPDATE), so job
+-- restarts are safe. A push that stores a sample in a bucket already rolled up
+-- rebuilds that host's minute and hour buckets in its own transaction.
 -- avg() returns REAL: STRICT tables reject it in INTEGER columns, so averages
 -- of integer metrics are stored as REAL and maxima as INTEGER.
 -- disk_*_bytes_max: highest value of the worst-mount bytes in the bucket.
 -- `n` = number of samples in the bucket. For the 1m tier it doubles as the
 -- heartbeat count per minute (expected: 60 / agent interval).
+-- cpu_n, mem_n, load1_n, net_rx_n, net_tx_n = samples in the bucket that carry
+-- the value (any of them may be NULL in a sample). Each is the weight of the
+-- matching average; mem_n also covers mem_avail_pct.
 -- Retention: hub_settings.retention_rollup_1m_days (default 14 d).
 CREATE TABLE host_rollups_1m (
   host_id               TEXT    NOT NULL,
   ts                    INTEGER NOT NULL,   -- minute start
   n                     INTEGER NOT NULL CHECK (n > 0),
+  cpu_n                 INTEGER NOT NULL DEFAULT 0,
+  mem_n                 INTEGER NOT NULL DEFAULT 0,
+  load1_n               INTEGER NOT NULL DEFAULT 0,
+  net_rx_n              INTEGER NOT NULL DEFAULT 0,
+  net_tx_n              INTEGER NOT NULL DEFAULT 0,
   cpu_avg               REAL,
   cpu_max               REAL,
   mem_used_avg          REAL,
@@ -148,12 +157,17 @@ CREATE TABLE host_rollups_1m (
   PRIMARY KEY (host_id, ts)
 ) STRICT, WITHOUT ROWID;
 
--- Same columns, built from host_rollups_1m (averages weighted by n).
+-- Same columns, built from host_rollups_1m (each average weighted by its count).
 -- Retention: hub_settings.retention_rollup_1h_days (default 90 d).
 CREATE TABLE host_rollups_1h (
   host_id               TEXT    NOT NULL,
   ts                    INTEGER NOT NULL,   -- hour start
   n                     INTEGER NOT NULL CHECK (n > 0),
+  cpu_n                 INTEGER NOT NULL DEFAULT 0,
+  mem_n                 INTEGER NOT NULL DEFAULT 0,
+  load1_n               INTEGER NOT NULL DEFAULT 0,
+  net_rx_n              INTEGER NOT NULL DEFAULT 0,
+  net_tx_n              INTEGER NOT NULL DEFAULT 0,
   cpu_avg               REAL,
   cpu_max               REAL,
   mem_used_avg          REAL,

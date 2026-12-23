@@ -17,12 +17,13 @@ const (
 	chunkRows = 2000
 )
 
-const rollupColumns = `(host_id, ts, n, cpu_avg, cpu_max, mem_used_avg, mem_used_max, mem_avail_pct_min,
+const rollupColumns = `(host_id, ts, n, cpu_n, mem_n, load1_n, net_rx_n, net_tx_n, cpu_avg, cpu_max, mem_used_avg, mem_used_max, mem_avail_pct_min,
 	load1_avg, load1_max, net_rx_avg, net_rx_max, net_tx_avg, net_tx_max, disk_used_pct_max,
 	disk_used_bytes_max, disk_total_bytes_max, uptime_min_seconds) `
 
 const rollupConflict = ` ON CONFLICT (host_id, ts) DO UPDATE SET
-	n = excluded.n, cpu_avg = excluded.cpu_avg, cpu_max = excluded.cpu_max, mem_used_avg = excluded.mem_used_avg,
+	n = excluded.n, cpu_n = excluded.cpu_n, mem_n = excluded.mem_n, load1_n = excluded.load1_n, net_rx_n = excluded.net_rx_n,
+	net_tx_n = excluded.net_tx_n, cpu_avg = excluded.cpu_avg, cpu_max = excluded.cpu_max, mem_used_avg = excluded.mem_used_avg,
 	mem_used_max = excluded.mem_used_max, mem_avail_pct_min = excluded.mem_avail_pct_min, load1_avg = excluded.load1_avg,
 	load1_max = excluded.load1_max, net_rx_avg = excluded.net_rx_avg, net_rx_max = excluded.net_rx_max,
 	net_tx_avg = excluded.net_tx_avg, net_tx_max = excluded.net_tx_max, disk_used_pct_max = excluded.disk_used_pct_max,
@@ -36,19 +37,20 @@ type tier struct {
 }
 
 var minuteTier = tier{minuteMark, 60, 5, statement("INSERT INTO host_rollups_1m " + rollupColumns + `
-	SELECT s.host_id, s.ts / 60 * 60, count(*), avg(cpu_pct), max(cpu_pct), avg(mem_used_pct), max(mem_used_pct), min(mem_avail_pct),
+	SELECT s.host_id, s.ts / 60 * 60, count(*), count(cpu_pct), count(mem_used_pct), count(load1), count(net_rx_bps), count(net_tx_bps),
+		avg(cpu_pct), max(cpu_pct), avg(mem_used_pct), max(mem_used_pct), min(mem_avail_pct),
 		avg(load1), max(load1), avg(net_rx_bps), max(net_rx_bps), avg(net_tx_bps), max(net_tx_bps), max(disk_used_pct),
 		max(disk_used_bytes), max(disk_total_bytes), min(uptime_seconds)
 	FROM host_presence p CROSS JOIN host_samples s ON s.host_id = p.host_id AND s.ts >= ?1 AND s.ts < ?2
 	WHERE ?3 IN ('', p.host_id) GROUP BY s.host_id, s.ts / 60` + rollupConflict)}
 
 var hourTier = tier{hourMark, 3600, 1, statement("INSERT INTO host_rollups_1h " + rollupColumns + `
-	SELECT s.host_id, s.ts / 3600 * 3600, sum(n),
-		sum(cpu_avg * n) / sum(n) FILTER (WHERE cpu_avg IS NOT NULL), max(cpu_max),
-		sum(mem_used_avg * n) / sum(n) FILTER (WHERE mem_used_avg IS NOT NULL), max(mem_used_max), min(mem_avail_pct_min),
-		sum(load1_avg * n) / sum(n) FILTER (WHERE load1_avg IS NOT NULL), max(load1_max),
-		sum(net_rx_avg * n) / sum(n) FILTER (WHERE net_rx_avg IS NOT NULL), max(net_rx_max),
-		sum(net_tx_avg * n) / sum(n) FILTER (WHERE net_tx_avg IS NOT NULL), max(net_tx_max),
+	SELECT s.host_id, s.ts / 3600 * 3600, sum(n), sum(cpu_n), sum(mem_n), sum(load1_n), sum(net_rx_n), sum(net_tx_n),
+		sum(cpu_avg * cpu_n) / sum(cpu_n), max(cpu_max),
+		sum(mem_used_avg * mem_n) / sum(mem_n), max(mem_used_max), min(mem_avail_pct_min),
+		sum(load1_avg * load1_n) / sum(load1_n), max(load1_max),
+		sum(net_rx_avg * net_rx_n) / sum(net_rx_n), max(net_rx_max),
+		sum(net_tx_avg * net_tx_n) / sum(net_tx_n), max(net_tx_max),
 		max(disk_used_pct_max), max(disk_used_bytes_max), max(disk_total_bytes_max), min(uptime_min_seconds)
 	FROM host_presence p CROSS JOIN host_rollups_1m s ON s.host_id = p.host_id AND s.ts >= ?1 AND s.ts < ?2
 	WHERE ?3 IN ('', p.host_id) GROUP BY s.host_id, s.ts / 3600` + rollupConflict)}

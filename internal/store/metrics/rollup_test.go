@@ -85,8 +85,11 @@ func mark(t testing.TB, db *sqlitex.DB, key string) int64 {
 	return at
 }
 
-func randomSample(r *rand.Rand, ts int64, quiet bool) *proto.Sample {
+func randomSample(r *rand.Rand, ts int64) *proto.Sample {
 	number := func(most float64) *float64 {
+		if r.IntN(5) == 0 {
+			return nil
+		}
 		v := r.Float64() * most
 		return &v
 	}
@@ -95,10 +98,10 @@ func randomSample(r *rand.Rand, ts int64, quiet bool) *proto.Sample {
 		return &v
 	}
 	total := int64(1000)
-	s := &proto.Sample{TS: time.Unix(ts, 0), Load1: number(8), MemTotalBytes: &total, MemAvailableBytes: integer(total), UptimeSeconds: integer(1 << 30),
+	s := &proto.Sample{TS: time.Unix(ts, 0), CPUPct: number(100), Load1: number(8), NetRxBps: number(1e9), NetTxBps: number(1e9), UptimeSeconds: integer(1 << 30),
 		Disks: []proto.Disk{{Mount: "/", TotalBytes: total, UsedBytes: integer(total)}, {Mount: "/data", TotalBytes: total, UsedBytes: integer(total)}}}
-	if !quiet {
-		s.CPUPct, s.NetRxBps, s.NetTxBps = number(100), number(1e9), number(1e9)
+	if r.IntN(5) > 0 {
+		s.MemTotalBytes, s.MemAvailableBytes = &total, integer(total)
 	}
 	return s
 }
@@ -114,18 +117,18 @@ func insertSample(t testing.TB, tx *sqlitex.Tx, host string, ts int64, s *proto.
 	}
 }
 
-var kinds = [16]string{"sum", "avg", "max", "avg", "max", "min", "avg", "max", "avg", "max", "avg", "max", "max", "max", "max", "min"}
+var kinds = [21]string{"sum", "sum", "sum", "sum", "sum", "sum", "avg", "max", "avg", "max", "min", "avg", "max", "avg", "max", "avg", "max", "max", "max", "max", "min"}
 
 type point struct {
 	host   string
 	ts     int64
-	values [16]sql.NullFloat64
+	values [21]sql.NullFloat64
 }
 
-const rolled = `host_id, ts, n, cpu_avg, cpu_max, mem_used_avg, mem_used_max, mem_avail_pct_min, load1_avg, load1_max,
+const rolled = `host_id, ts, n, cpu_n, mem_n, load1_n, net_rx_n, net_tx_n, cpu_avg, cpu_max, mem_used_avg, mem_used_max, mem_avail_pct_min, load1_avg, load1_max,
 	net_rx_avg, net_rx_max, net_tx_avg, net_tx_max, disk_used_pct_max, disk_used_bytes_max, disk_total_bytes_max, uptime_min_seconds`
 
-const rawAsRolled = `host_id, ts, 1, cpu_pct, cpu_pct, mem_used_pct, mem_used_pct, mem_avail_pct, load1, load1,
+const rawAsRolled = `host_id, ts, 1, cpu_pct IS NOT NULL, mem_used_pct IS NOT NULL, load1 IS NOT NULL, net_rx_bps IS NOT NULL, net_tx_bps IS NOT NULL, cpu_pct, cpu_pct, mem_used_pct, mem_used_pct, mem_avail_pct, load1, load1,
 	net_rx_bps, net_rx_bps, net_tx_bps, net_tx_bps, disk_used_pct, disk_used_bytes, disk_total_bytes, uptime_seconds`
 
 func points(t testing.TB, db *sqlitex.DB, columns, from string) (out []point) {
@@ -156,14 +159,14 @@ func points(t testing.TB, db *sqlitex.DB, columns, from string) (out []point) {
 }
 
 func direct(in []point, size int64) (out []point) {
-	var weights [16]float64
+	var weights [21]float64
 	finish := func() {
 		for i, kind := range kinds {
 			if kind == "avg" && weights[i] > 0 {
 				out[len(out)-1].values[i].Float64 /= weights[i]
 			}
 		}
-		weights = [16]float64{}
+		weights = [21]float64{}
 	}
 	for _, p := range in {
 		ts := p.ts - p.ts%size
@@ -229,9 +232,8 @@ func matches(t testing.TB, db *sqlitex.DB, now int64) {
 	t.Helper()
 	closed := (now - 60) / 60 * 60
 	raw := slices.DeleteFunc(points(t, db, rawAsRolled, "host_samples"), func(p point) bool { return p.ts >= closed })
-	minutes := direct(raw, 60)
-	same(t, "rollup_1m", points(t, db, rolled, "host_rollups_1m"), minutes)
-	whole := slices.DeleteFunc(slices.Clone(minutes), func(p point) bool { return p.ts >= closed/3600*3600 })
+	same(t, "rollup_1m", points(t, db, rolled, "host_rollups_1m"), direct(raw, 60))
+	whole := slices.DeleteFunc(slices.Clone(raw), func(p point) bool { return p.ts >= closed/3600*3600 })
 	same(t, "rollup_1h", points(t, db, rolled, "host_rollups_1h"), direct(whole, 3600))
 }
 
@@ -247,7 +249,7 @@ func TestFR_METRIC_03_H3_01_RollupsEqualADirectCountWithLateSamples(t *testing.T
 				for _, host := range hosts {
 					var stored []int64
 					for ts := now - 1800; ts < now; ts += 10 + r.Int64N(60) {
-						s := randomSample(r, ts, ts/60%7 == 0)
+						s := randomSample(r, ts)
 						if r.IntN(10) == 0 {
 							held = append(held, func(tx *sqlitex.Tx) (string, int64) {
 								insertSample(t, tx, host, ts, s)
@@ -317,7 +319,7 @@ func TestFR_METRIC_03_3_CatchesUpAfterAGapOfThreeHours(t *testing.T) {
 		write(t, db, func(tx *sqlitex.Tx) error {
 			for h := range 30 {
 				for ts := from; ts < to; ts += 15 {
-					insertSample(t, tx, fmt.Sprintf("hst_%02d", h), ts, randomSample(r, ts, false))
+					insertSample(t, tx, fmt.Sprintf("hst_%02d", h), ts, randomSample(r, ts))
 				}
 			}
 			return nil
