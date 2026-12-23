@@ -5,24 +5,26 @@ on:
     paths:
       - deploy/**
       - .dockerignore
+      - .github/actions/go/**
       - .github/workflows/agent-install.yml
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   agent-install:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          go-version-file: go.mod
-          cache: false
+          persist-credentials: false
+      - uses: ./.github/actions/go
+        with:
+          cache: build
       - run: command -v dash busybox bash setarch docker
       - run: shellcheck --version && shellcheck deploy/install.sh
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
