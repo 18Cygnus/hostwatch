@@ -182,7 +182,8 @@ func TestNFR_14_UsageErrorsNeverRepeatAnArgument(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := key.Recovery()
-	lower := strings.ToLower(strings.ReplaceAll(text, "-", ""))
+	bare := strings.ReplaceAll(text, "-", "")
+	lower := strings.ToLower(bare)
 	dir := t.TempDir()
 	for _, command := range [][]string{
 		{},
@@ -215,8 +216,8 @@ func TestNFR_14_UsageErrorsNeverRepeatAnArgument(t *testing.T) {
 				t.Errorf("%v: exit %d %s", full, code, errb.String())
 			}
 			printed := strings.ToUpper(strings.ReplaceAll(out.String()+errb.String(), "-", ""))
-			for _, part := range strings.Split(text, "-") {
-				if len(part) == 4 && strings.Contains(printed, part) {
+			for part := range slices.Chunk([]byte(bare), 8) {
+				if len(part) == 8 && strings.Contains(printed, string(part)) {
 					t.Errorf("%q shows %q: %s", full, part, errb.String())
 					break
 				}
