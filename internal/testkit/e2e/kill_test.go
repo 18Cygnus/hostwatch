@@ -125,6 +125,17 @@ func (s *scenario) whole() {
 		}
 	}
 	stored(w.t, w, s.agents...)
+	s.rolledUp()
+}
+
+func (s *scenario) tag(kind string, round, i int) {
+	req := s.b.request("POST", "/api/v1/tags", fmt.Sprintf(`{"name":"%s-%d-%d"}`, kind, round, i), nil)
+	if res, err := s.b.client.Do(req); err == nil {
+		res.Body.Close()
+		if res.StatusCode == 201 {
+			s.tags = append(s.tags, fmt.Sprintf("%s-%d-%d", kind, round, i))
+		}
+	}
 }
 
 func TestNFR_10_H6_04_KilledAHundredTimesAtRandomMoments(t *testing.T) {
