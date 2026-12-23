@@ -3,8 +3,6 @@ package ingest
 import (
 	"cmp"
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"strconv"
 	"strings"
@@ -43,7 +41,7 @@ func usableToken(ctx context.Context, tx *sqlitex.Tx, token string, now time.Tim
 	case err != nil:
 	case t.ExpiresAt <= now.Unix():
 		err = ErrTokenExpired
-	case t.Revoked:
+	case t.RevokedAt != nil:
 		err = ErrTokenRevoked
 	}
 	return t, err
@@ -51,12 +49,10 @@ func usableToken(ctx context.Context, tx *sqlitex.Tx, token string, now time.Tim
 
 func (s *Service) Enroll(ctx context.Context, token, remoteIP string, r *proto.EnrollRequest) (proto.EnrollResponse, error) {
 	now := s.clock.Now()
-	random := make([]byte, 32)
-	rand.Read(random)
-	secret := "hwa_" + base64.RawURLEncoding.EncodeToString(random)
+	secret, hash := NewSecret("hwa_")
 	host := storeconfig.Host{
 		ID:         ids.New(ids.Host, now),
-		SecretHash: digest(secret),
+		SecretHash: hash,
 		Provider:   *cmp.Or(r.Provider, new(string)),
 		Region:     *cmp.Or(r.Region, new(string)),
 		Facts:      hostFacts(r.AgentVersion, &r.Host),
@@ -100,13 +96,14 @@ func (s *Service) Enroll(ctx context.Context, token, remoteIP string, r *proto.E
 			return err
 		}
 		response.Name, response.HubPublicURL, response.Hints = host.Name, settings.PublicURL, s.hints(settings)
+		s.remember(host.SecretHash, host.ID)
 		return audit.Write(tx, now, audit.Entry{ActorLabel: "agent:" + host.ID, Action: "host.enroll", TargetType: "host", TargetID: host.ID,
 			IP: remoteIP, Meta: map[string]any{"name": host.Name, "token_prefix": t.Prefix}})
 	})
 	if err != nil {
+		s.Revoke(host.ID)
 		return proto.EnrollResponse{}, err
 	}
-	s.remember(host.SecretHash, host.ID)
 	ctx = context.WithoutCancel(ctx)
 	err = s.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
 		if !s.alive(host.ID) {

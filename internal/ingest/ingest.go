@@ -2,7 +2,9 @@ package ingest
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"log/slog"
 	"sync"
@@ -15,8 +17,6 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/version"
 )
-
-const minAgentVersion = "0.1.0"
 
 type Poker interface{ Poke(hostID string) }
 
@@ -63,6 +63,17 @@ func digest(secret string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func NewSecret(prefix string) (secret, hash string) {
+	random := make([]byte, 32)
+	rand.Read(random)
+	secret = prefix + base64.RawURLEncoding.EncodeToString(random)
+	return secret, digest(secret)
+}
+
+func (s *Service) PublicURL(ctx context.Context) (string, error) {
+	return storeconfig.PublicURL(ctx, s.db.Hostwatch.Reader)
+}
+
 func (s *Service) Host(secret string) (string, bool) {
 	hash := digest(secret)
 	s.mu.RLock()
@@ -84,15 +95,14 @@ func (s *Service) alive(id string) bool {
 	return ok
 }
 
-func (s *Service) forget(id string) {
+func (s *Service) Revoke(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.bySecret, s.byHost[id])
 	delete(s.byHost, id)
 }
 
-func (s *Service) Revoke(ctx context.Context, hostID string) error {
-	s.forget(hostID)
+func (s *Service) Sweep(ctx context.Context, hostID string) error {
 	ctx = context.WithoutCancel(ctx)
 	done, _ := s.queue.Add(0, func(tx *sqlitex.Tx) error { return storemetrics.DeleteHost(ctx, tx, hostID) })
 	return <-done
@@ -101,7 +111,7 @@ func (s *Service) Revoke(ctx context.Context, hostID string) error {
 func (s *Service) hints(settings storeconfig.AgentSettings) proto.Hints {
 	return proto.Hints{
 		IntervalSeconds:    settings.IntervalSeconds,
-		MinAgentVersion:    minAgentVersion,
+		MinAgentVersion:    version.MinAgent,
 		LatestAgentVersion: version.Version,
 		PublicURL:          settings.PublicURL,
 	}

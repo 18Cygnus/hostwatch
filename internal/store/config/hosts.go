@@ -51,6 +51,37 @@ func HostNameTaken(ctx context.Context, tx *sqlitex.Tx, name string) (taken bool
 	return taken, err
 }
 
+type HostChange struct {
+	Name, GroupID                          *string
+	Role, Provider, Region, Address, Notes Text
+	Paused                                 *bool
+}
+
+type Text struct {
+	Set   bool
+	Value string
+}
+
+func HostState(ctx context.Context, tx *sqlitex.Tx, id string) (name string, paused bool, err error) {
+	err = tx.QueryRowContext(ctx, "SELECT name, paused_at IS NOT NULL FROM hosts WHERE id = ?", id).Scan(&name, &paused)
+	return name, paused, missing(err)
+}
+
+func UpdateHost(ctx context.Context, tx *sqlitex.Tx, id string, c HostChange, now int64) error {
+	_, err := tx.ExecContext(ctx, `UPDATE hosts SET name = coalesce(?1, name), group_id = coalesce(?2, group_id),
+		role = iif(?3, nullif(?4, ''), role), provider = iif(?5, nullif(?6, ''), provider), region = iif(?7, nullif(?8, ''), region),
+		address = iif(?9, nullif(?10, ''), address), notes = iif(?11, nullif(?12, ''), notes),
+		paused_at = CASE ?13 WHEN 1 THEN coalesce(paused_at, ?14) WHEN 0 THEN NULL ELSE paused_at END, updated_at = ?14 WHERE id = ?15`,
+		c.Name, c.GroupID, c.Role.Set, c.Role.Value, c.Provider.Set, c.Provider.Value, c.Region.Set, c.Region.Value,
+		c.Address.Set, c.Address.Value, c.Notes.Set, c.Notes.Value, c.Paused, now, id)
+	return err
+}
+
+func DeleteHost(ctx context.Context, tx *sqlitex.Tx, id string) (name string, err error) {
+	err = tx.QueryRowContext(ctx, "DELETE FROM hosts WHERE id = ? RETURNING name", id).Scan(&name)
+	return name, missing(err)
+}
+
 func AgentSecretHashes(ctx context.Context, tx *sqlitex.Tx) (map[string]string, error) {
 	rows, err := tx.QueryContext(ctx, "SELECT agent_secret_hash, id FROM hosts")
 	if err != nil {

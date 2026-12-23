@@ -18,7 +18,11 @@ func InstallScript(hubURL, version string) string {
 
 func AgentCompose(hubURL, version, token string) string {
 	quoted := func(s string) string { return strings.NewReplacer("'", "''", "$", "$$").Replace(s) }
-	return fill(agentCompose, quoted(hubURL), quoted(version), quoted(token))
+	out := fill(agentCompose, quoted(hubURL), quoted(version), quoted(token))
+	if strings.HasPrefix(hubURL, "http://") {
+		out = strings.Replace(out, "environment:\n", "environment:\n      HW_ALLOW_INSECURE_HTTP: '1'\n", 1)
+	}
+	return out
 }
 
 func fill(template, hubURL, version, token string) string {

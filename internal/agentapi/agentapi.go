@@ -38,7 +38,7 @@ func New(s *ingest.Service, c clock.Clock, log *slog.Logger) *API {
 }
 
 func (a *API) Handlers() map[string]http.Handler {
-	return map[string]http.Handler{"agentEnroll": http.HandlerFunc(a.enroll), "agentPush": http.HandlerFunc(a.push)}
+	return map[string]http.Handler{"agentEnroll": http.HandlerFunc(a.enroll), "agentPush": http.HandlerFunc(a.push), "getInstallScript": http.HandlerFunc(a.installScript)}
 }
 
 type hostKey struct{}

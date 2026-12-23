@@ -90,7 +90,8 @@ func (h *hub) start() {
 			}
 			return r, "", nil
 		},
-	}, api.AccountHandlers(nil, nil, nil), api.SetupHandlers(nil, nil, nil, secrets.Key{}, ""), map[string]http.Handler{"getHealth": api.Health(log, writersAlive(db))}, agents.Handlers())
+	}, api.AccountHandlers(nil, nil, nil), api.SetupHandlers(nil, nil, nil, secrets.Key{}, ""), api.InventoryHandlers(nil, nil, nil, nil, nil),
+		map[string]http.Handler{"getHealth": api.Health(log, writersAlive(db))}, agents.Handlers())
 	h.db, h.service, h.agents = db, service, agents
 	wrapped := httpx.Wrap(mux, httpx.Options{
 		Log: log, Clock: h.clock, PublicURL: func() string { return "" },
@@ -154,14 +155,12 @@ func (h *hub) exec(file sqlitex.File, query string, args ...any) {
 
 func (h *hub) remove(id string) {
 	h.t.Helper()
-	if err := h.service.Revoke(context.Background(), id); err != nil {
-		h.t.Error(err)
-	}
+	h.service.Revoke(id)
 	err := h.db.Hostwatch.Writer.Do(context.Background(), func(tx *sqlitex.Tx) error {
 		_, err := tx.Exec("DELETE FROM hosts WHERE id = ?", id)
 		return err
 	})
-	if err != nil {
+	if err = errors.Join(err, h.service.Sweep(context.Background(), id)); err != nil {
 		h.t.Error(err)
 	}
 }

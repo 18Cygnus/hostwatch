@@ -14,9 +14,8 @@ import (
 )
 
 const (
-	maxAhead       = 600 * time.Second
-	shiftThreshold = 300_000
-	shiftReuse     = 30_000
+	maxAhead   = 600 * time.Second
+	shiftReuse = 30_000
 )
 
 var (
@@ -36,7 +35,7 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 		return err
 	})
 	if errors.Is(err, storeconfig.ErrNotFound) {
-		s.forget(hostID)
+		s.Revoke(hostID)
 		err = ErrUnknownHost
 	}
 	if err != nil {
@@ -59,7 +58,7 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 		if gone = !s.alive(hostID); gone {
 			return nil
 		}
-		last, err := storemetrics.Touch(write, tx, hostID, received.Unix())
+		last, err := storemetrics.Touch(write, tx, hostID, received.Unix(), s.clock.Now().Unix())
 		if err != nil {
 			return err
 		}
@@ -128,7 +127,7 @@ func nextShift(last *int64, skew int64) *int64 {
 	switch {
 	case last != nil && abs(skew-*last) <= shiftReuse:
 		return last
-	case abs(skew) > shiftThreshold:
+	case abs(skew) > proto.SkewLimitMS:
 		return &skew
 	}
 	return nil
@@ -142,7 +141,7 @@ func (s *Service) Touch(ctx context.Context, hostID string, received time.Time) 
 		if !s.alive(hostID) {
 			return nil
 		}
-		_, err := storemetrics.Touch(ctx, tx, hostID, received.Unix())
+		_, err := storemetrics.Touch(ctx, tx, hostID, received.Unix(), s.clock.Now().Unix())
 		return err
 	}, func(err error) {
 		if n := s.unrecorded.Add(s.clock.Now(), 1); n > 0 {

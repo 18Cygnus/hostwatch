@@ -57,7 +57,7 @@ func (p Principal) ID() string {
 	return p.User.ID
 }
 
-func (p Principal) label() string {
+func (p Principal) Label() string {
 	if p.Token != nil {
 		return "token:" + p.Token.Prefix
 	}
@@ -84,7 +84,7 @@ func (s *Service) Settings(ctx context.Context) (settings storeconfig.AuthSettin
 }
 
 func (s *Service) entry(p Principal, c Client, action, targetType, targetID string) audit.Entry {
-	return audit.Entry{ActorUserID: p.User.ID, ActorLabel: p.label(), Action: action, TargetType: targetType, TargetID: targetID, IP: c.IP}
+	return audit.Entry{ActorUserID: p.User.ID, ActorLabel: p.Label(), Action: action, TargetType: targetType, TargetID: targetID, IP: c.IP}
 }
 
 func (s *Service) Denied(ctx context.Context, p Principal, operation, code string, c Client) {

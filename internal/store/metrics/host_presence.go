@@ -18,9 +18,10 @@ func EnsurePresence(ctx context.Context, tx *sqlitex.Tx, hostID string, at int64
 	return err
 }
 
-func Touch(ctx context.Context, tx *sqlitex.Tx, hostID string, at int64) (shiftMS *int64, err error) {
-	err = tx.QueryRowContext(ctx, `INSERT INTO host_presence (host_id, last_seen_at) VALUES (?, ?)
-		ON CONFLICT(host_id) DO UPDATE SET last_seen_at = max(last_seen_at, excluded.last_seen_at) RETURNING clock_shift_ms`, hostID, at).Scan(&shiftMS)
+func Touch(ctx context.Context, tx *sqlitex.Tx, hostID string, at, now int64) (shiftMS *int64, err error) {
+	err = tx.QueryRowContext(ctx, `INSERT INTO host_presence (host_id, last_seen_at) VALUES (?1, ?2)
+		ON CONFLICT(host_id) DO UPDATE SET last_seen_at = iif(last_seen_at > ?3 + 60, excluded.last_seen_at, max(last_seen_at, excluded.last_seen_at))
+		RETURNING clock_shift_ms`, hostID, at, now).Scan(&shiftMS)
 	return shiftMS, err
 }
 

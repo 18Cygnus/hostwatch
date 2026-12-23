@@ -2,6 +2,8 @@ package proto
 
 import "time"
 
+const SkewLimitMS = 300_000
+
 type HostInfo struct {
 	Hostname       string    `json:"hostname"`
 	OSName         *string   `json:"os_name,omitzero"`

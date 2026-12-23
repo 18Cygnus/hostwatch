@@ -28,13 +28,13 @@ func ReadAuthSettings(ctx context.Context, tx *sqlitex.Tx) (s AuthSettings, err 
 }
 
 type AgentSettings struct {
-	PublicURL                                        string
-	IntervalSeconds, RetentionSamplesHours, MaxHosts int
+	PublicURL                                                       string
+	IntervalSeconds, RetentionSamplesHours, MaxHosts, EnrollmentTTL int
 }
 
 func ReadAgentSettings(ctx context.Context, tx *sqlitex.Tx) (s AgentSettings, err error) {
-	err = tx.QueryRowContext(ctx, "SELECT coalesce(public_url, ''), agent_interval_seconds, retention_samples_hours, max_hosts FROM hub_settings").
-		Scan(&s.PublicURL, &s.IntervalSeconds, &s.RetentionSamplesHours, &s.MaxHosts)
+	err = tx.QueryRowContext(ctx, `SELECT coalesce(public_url, ''), agent_interval_seconds, retention_samples_hours, max_hosts,
+		enrollment_token_ttl_seconds FROM hub_settings`).Scan(&s.PublicURL, &s.IntervalSeconds, &s.RetentionSamplesHours, &s.MaxHosts, &s.EnrollmentTTL)
 	return s, err
 }
 
