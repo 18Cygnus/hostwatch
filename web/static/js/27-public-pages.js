@@ -52,11 +52,14 @@ function lockOut(form, message, seconds){
   const until = Date.now() + seconds * 1000, button = form.querySelector('[type=submit]'), wait = form.querySelector('.gate-wait');
   form.dataset.lockedUntil = until;
   say(form, message, 'warn');
+  const email = form.elements.namedItem('email');
+  const unlock = () => { clearInterval(timer); email?.removeEventListener('input', unlock); delete form.dataset.lockedUntil; button.disabled = false; wait.textContent = ''; say(form, ''); };
   const tick = () => {
     const left = Math.ceil((until - Date.now()) / 1000);
-    if (left > 0 && wait.isConnected){ wait.textContent = `Try again in ${left < 60 ? `${left} s` : `${Math.floor(left / 60)} min ${left % 60} s`}.`; return; }
-    clearInterval(timer); button.disabled = false; wait.textContent = ''; say(form, '');
+    if (left > 0 && wait.isConnected) wait.textContent = `Try again in ${left < 60 ? `${left} s` : `${Math.floor(left / 60)} min ${left % 60} s`}.`;
+    else unlock();
   };
+  email?.addEventListener('input', unlock);
   const timer = setInterval(tick, 1000); tick();
 }
 
@@ -197,6 +200,8 @@ function loginPage(el){
   const form = el.querySelector('form');
   onSubmit(form, 'Signing in…', LOGIN_SAYS, async () => {
     const {email, password} = Object.fromEntries(new FormData(form));
+    const missing = ['email', 'password'].filter(f => !form.elements.namedItem(f).value).map(field => ({field, message: `Enter your ${field}.`}));
+    if (missing.length) throw {fields: missing};
     await STORE.login(email, password);
     if (!STORE.state.me && STORE.state.phase !== 'failed') say(form, 'Signed in, but this browser did not keep the session. Open hostwatch at its https:// address.');
   });
@@ -233,7 +238,8 @@ function openErrorPage(){
 }
 
 function syncPublic(){
-  const {phase} = STORE.state;
+  const {phase, answered} = STORE.state;
+  document.querySelector('.app').style.visibility = answered || phase === 'failed' ? '' : 'hidden';
   const screen = phase === 'needsSetup' ? 'setup' : phase === 'signedOut' ? 'login' : phase === 'loading' ? gateScreen : '';
   if (screen === 'login' && screen !== gateScreen && !signInNote){
     if (wasSignedIn) signInNote = 'Your session ended. Sign in to continue.';

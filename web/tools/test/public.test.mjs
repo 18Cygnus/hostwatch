@@ -287,6 +287,54 @@ test('FR_AUTH_01 FR_AUTH_04 U7_5 sign-in errors name the next step and never the
   assert.equal(field(app, 'password').type, 'text');
 });
 
+test('FR_AUTH_04 U7_5 T_4 a lock belongs to one e-mail: typing another enables the button', async (t) => {
+  const app = await release(t, signedOutHub(() => problem(429, 'rate_limited', {}, { 'Retry-After': '900' })));
+  await says(app, 'Sign in');
+  await type(app, 'email', 'a@example.com');
+  await type(app, 'password', 'wrong');
+  await submit(app);
+  await says(app, 'Too many attempts');
+  assert.equal(submitButton(app).disabled, true);
+  await type(app, 'email', 'b@example.com');
+  assert.equal(submitButton(app).disabled, false);
+  assert.doesNotMatch(gate(app).textContent, /Too many attempts|Try again in/);
+});
+
+test('FR_AUTH_01 U7_5 T_7 an empty sign-in field asks for it without asking the hub', async (t) => {
+  const hub = signedOutHub();
+  const app = await release(t, hub);
+  await says(app, 'Sign in');
+  await submit(app);
+  await says(app, 'Enter your email.');
+  assert.match(gate(app).textContent, /Enter your password\./);
+  assert.equal(app.document.activeElement, field(app, 'email'));
+  assert.equal(calls(hub, 'POST /api/v1/auth/login'), 0);
+});
+
+test('FR_UI_02 FR_UI_03 U7_5 T_5 the app shell waits for /me, so a signed-out visitor never sees it', async (t) => {
+  const hub = signedOutHub();
+  let answer;
+  hub.routes['GET /api/v1/me'] = () => new Promise((resolve) => (answer = resolve));
+  const app = await release(t, hub);
+  const shell = () => app.document.querySelector('.app').style.visibility;
+  await until(() => answer, 'the request');
+  assert.equal(shell(), 'hidden');
+  answer(problem(401, 'unauthenticated'));
+  await says(app, 'Sign in');
+  assert.equal(shell(), 'hidden');
+});
+
+test('FR_UI_03 T_5 the app shell shows its loading state once /me answers, and its message when the hub is down', async (t) => {
+  const slow = fakeHub();
+  slow.routes['GET /api/v1/hosts'] = () => new Promise(() => {});
+  const down = fakeHub();
+  down.down = true;
+  for (const [hub, text] of [[slow, ''], [down, 'Could not reach the hub']]) {
+    const app = await release(t, hub);
+    await until(() => app.document.querySelector('.app').style.visibility === '' && app.view().includes(text), 'the shell');
+  }
+});
+
 test('FR_AUTH_02 U7_5 a session the browser does not keep is explained, not looped', async (t) => {
   const hub = signedOutHub(() => json({ csrf_token: 'x' }));
   const app = await release(t, hub);
