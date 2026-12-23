@@ -1,0 +1,85 @@
+name: heavy
+run-name: "heavy ${{ inputs.ref || github.ref_name }}: ${{ inputs.command }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or full commit SHA, empty for the ref this is dispatched on
+        type: string
+      command:
+        description: Bash command run at the repository root, files under out/ become the artifact
+        type: string
+        required: true
+      minutes:
+        description: Time limit, 1 to 180
+        type: number
+        default: 30
+
+permissions:
+  contents: read
+
+jobs:
+  heavy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 195
+    steps:
+      - env:
+          MINUTES: ${{ inputs.minutes }}
+        run: |
+          [[ $MINUTES =~ ^[1-9][0-9]{0,2}$ ]] && ((MINUTES <= 180)) || { echo "minutes must be 1 to 180"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+            ~/.cache/staticcheck
+          key: go-test-api-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-test-api-${{ hashFiles('go.sum') }}-
+            go-test-api-
+      - name: hand the checkout and caches to an unprivileged user
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo useradd --create-home heavy
+          mkdir -p ~/go/pkg/mod ~/.cache/go-build
+          sudo cp -a . /home/heavy/src
+          sudo mkdir -p /home/heavy/go/pkg /home/heavy/.cache
+          sudo mv ~/go/pkg/mod /home/heavy/go/pkg/mod
+          sudo mv ~/.cache/go-build /home/heavy/.cache/go-build
+          sudo chown -R heavy:heavy /home/heavy
+      - name: command
+        env:
+          COMMAND: ${{ inputs.command }}
+          MINUTES: ${{ inputs.minutes }}
+        run: >
+          sudo systemd-run --quiet --wait --collect --pipe --expand-environment=no --uid=heavy --gid=heavy
+          --property=ProtectSystem=strict --property=ReadWritePaths=/home/heavy --property=PrivateTmp=yes
+          --property=InaccessiblePaths=/run/dbus --working-directory=/home/heavy/src
+          --setenv=HOME=/home/heavy --setenv=USER=heavy --setenv=LANG=C.UTF-8 --setenv=GOTOOLCHAIN=auto --setenv=PATH="$PATH"
+          timeout --kill-after=30s "${MINUTES}m" bash -eo pipefail -c "$COMMAND"
+      - name: collect out/
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir "$RUNNER_TEMP/out"
+          if sudo test -d /home/heavy/src/out && ! sudo test -L /home/heavy/src/out; then
+            sudo find /home/heavy/src/out ! -type f ! -type d -delete
+            sudo cp -a /home/heavy/src/out/. "$RUNNER_TEMP/out/"
+            sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/out"
+            chmod -R u+rwX "$RUNNER_TEMP/out"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() }}
+        with:
+          name: out
+          path: ${{ runner.temp }}/out
+          include-hidden-files: true
+          if-no-files-found: ignore
