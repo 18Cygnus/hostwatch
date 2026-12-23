@@ -18,7 +18,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-const shutdownTimeout = 15 * time.Second
+const shutdownTimeout = 14 * time.Second
 
 type Options struct {
 	Config          config.Hub
