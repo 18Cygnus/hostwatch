@@ -182,7 +182,7 @@ want=$(awk -v f="$archive" '$2 == f || $2 == "*" f { print $1 }' "$tmp/checksums
 got=$(sha256sum "$tmp/$archive" | awk '{ print $1 }')
 [ -n "$want" ] && [ "$want" = "$got" ] ||
 	die 4 "checksum of $archive from $base does not match checksums.txt (version $version). Nothing was changed."
-tar -xzf "$tmp/$archive" -C "$tmp" hw ||
+{ tar -xzOf "$tmp/$archive" hw >"$tmp/hw" && [ -s "$tmp/hw" ]; } ||
 	die 4 "$archive from $base has no usable hw binary. Nothing was changed."
 
 if ! id "$SERVICE" >/dev/null 2>&1; then
