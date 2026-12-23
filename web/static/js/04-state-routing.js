@@ -6,11 +6,10 @@ const PENDING = new Set([
   'uptime',
   'alerts',
   'logs',
-  'host',
-  'addhost',
+  'backups',
 ]);
 let DEMO = false, NOTICE = '', CAN_WRITE = true, HUB_VERSION = '', SAMPLE_HOST = 'my-server', RECENT_SPAN = 'latest', ZONE = 'UTC', HOVER = null;
-let APP_T0 = 0, appNow = () => 0, routable = () => true, reconnect = () => {};
+let APP_T0 = 0, appNow = () => 0, routable = () => true, reconnect = () => {}, pageShown = () => {};
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 let HINT = Math.min(7, Math.max(1, parseInt(new URLSearchParams(location.search).get('hint') || lsGet('hw-hint') || '1', 10) || 1));
@@ -30,7 +29,7 @@ const ORDER = ['Production','Edge','Internal'];
 /* In tight spots show the first DNS label: ip-10-120-34-217.ap-southeast-1.compute.internal → ip-10-120-34-217. The suffix is shared, the label is what differs (#6). */
 const shortHost = id => String(id ?? '').split('.')[0];
 /* Long hostnames break only at dots, never at a hyphen inside a label (ap-southeast-|1 read as two words). Copying still gives the real name. */
-const hostHTML = id => joinHTML(String(id ?? '').split('.').map(l => html`<span class="nb">${l}</span>`), html`.<wbr>`);
+const hostHTML = name => joinHTML(String(name ?? '').split('.').map(l => html`<span class="nb">${l}</span>`), html`.<wbr>`);
 /* The chip has room for ~12 characters; cut the middle so ip-10-120-34-217 and ip-10-120-35-9 still differ (ip-1…34-217 vs ip-1…0-35-9). */
 const midCut = (t, n = 11) => t.length <= n ? t : t.slice(0, 4) + '…' + t.slice(-(n - 5));
 /* Groups come from the hosts themselves: the known ones first in their usual order, anything else after, A to Z, empty ones left out (#1). */
@@ -65,7 +64,8 @@ function route(){
   if (modalOpen()) closeModal({instant: true});   // Back/Forward or a link: the page under it is about to change (B13)
   S.route = ['overview','incidents','logs','uptime','alerts','settings'].includes(r) && !PENDING.has(r) ? r : 'overview';
   if (S.route === 'overview'){
-    S.host = !PENDING.has('host') && parts[1] && byId(parts[1]) ? parts[1] : null;
+    S.host = parts[1] && byId(parts[1]) ? parts[1] : null;
+    if (!S.host && (prevRoute !== 'overview' || prevHost) && S.sort === 'sev') sortFrozen = null;
     /* A typed, shared or cross-page link can name a host outside the scope: the link wins, so the scope moves to that
        host's group (the list then holds it and ↑/↓ count from it). #/foo and gone hosts are rewritten to what is shown (B10). */
     if (S.host && !inScope(byId(S.host))){ S.scope = byId(S.host).group; S.q = ''; }

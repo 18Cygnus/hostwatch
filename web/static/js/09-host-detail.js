@@ -1,75 +1,56 @@
 /* ───────── Host detail (Fleet, inside Overview) ───────── */
-/* Host history per range, sampled back from "now" (app clock): 1h every minute, 24h every 15 minutes, 7d every 2 hours.
-   It is a function of time, not of the sample index, so the same host shows the same past in every range: a coarse
-   range keeps only the slow wiggles, the way averaged samples would. The shape follows what the host is doing now:
-   a daily rhythm (quietest 03:00, busiest mid-afternoon WIB), a nightly 03:00 snapshot, the current value as the last
-   sample, a CPU alert's onset where its text says it began, a reboot where the uptime says, nothing before the agent
-   was added, and nothing after a down host's last report (13:55:02, the time the rest of the demo uses). */
-const DAY = 86400e3, HB_LOST = (13 * 3600 + 55 * 60 + 2) * 1000, TODAY_DOW = 6;   // the demo's today is a Saturday (backups next Sun 01:00)
-const RANGES = {'1h': {span: 3600e3, n: 61, tick: 15 * 60e3, title: 'last hour'}, '24h': {span: DAY, n: 97, tick: 4 * 3600e3, title: 'last 24 hours'}, '7d': {span: 7 * DAY, n: 85, tick: DAY, title: 'last 7 days'}};
+const DAY = 86400e3;
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const RANGES = {'1h': {tick: 15 * 60e3, title: 'last hour'}, '24h': {tick: 4 * 3600e3, title: 'last 24 hours'}, '7d': {tick: DAY, title: 'last 7 days'}};
 const clockOf = t => ((t % DAY) + DAY) % DAY;
-const upMs = u => { const m = /(\d+)d\s*(\d+)h/.exec(u || ''); return m ? (+m[1] * 24 + +m[2]) * 3600e3 : Infinity; };
-function wobble(seed, t, step){   // smooth noise in [-~3, ~3]; octaves faster than the sample step average out
-  let v = 0;
-  for (const [p, a] of [[4 * 60e3, 1], [25 * 60e3, 1], [3 * 3600e3, 1.1], [DAY, .7]]){
-    const w = Math.min(1, Math.max(0, (p / step - 1) / 3)); if (!w) continue;
-    const x = t / p, i = Math.floor(x), f = x - i, s = f * f * (3 - 2 * f), k = j => rng(seed + p + ':' + j)() * 2 - 1;
-    v += w * a * (k(i) + (k(i + 1) - k(i)) * s);
+/* Ticks on round times; the ones too close to an edge or to "now" are dropped so labels never collide. Midnight on
+   the 24h axis says the day instead of 00:00. */
+function timeTicks(range, t0, now, dayOf){
+  const ticks = [], {tick} = RANGES[range];
+  for (let t = Math.ceil(t0 / tick) * tick; t < now; t += tick){
+    const x = (t - t0) / (now - t0); if (x < .04 || x > .9) continue;
+    ticks.push([x, range === '7d' || clockOf(t) === 0 ? dayOf(t) : fmtT(clockOf(t)).slice(0, 5)]);
   }
-  return v;
+  return ticks;
 }
-function hostHistory(h, range, at){
-  /* "now" is the latest whole sample, so a re-render between samples draws the same chart (no stray morph). */
-  const R = RANGES[range], step = R.span / (R.n - 1), now = Math.floor(at / step) * step, t0 = now - R.span, clamp = v => Math.max(1, Math.min(99, v));
-  const cpuNow = fin(h.cpu) ? h.cpu : 30, memNow = fin(h.mem) ? h.mem : 40;   // a down host has no current value: a typical level up to its last report
-  const lost = h.status === 'crit' ? HB_LOST : Infinity, born = h.added ?? -Infinity, boot = now - upMs(h.uptime);
-  /* Days differ: each day's swing is 70–130% of the usual one, and weekends run lighter (today is one). */
-  const dayAmp = t => { const d = Math.floor(t / DAY), wd = (((TODAY_DOW + d) % 7) + 7) % 7; return (.7 + .6 * rng(h.id + 'day' + d)()) * (wd === 0 || wd === 6 ? .75 : 1); };
-  const A = h.group === 'Internal' ? .15 : .35, fac = t => 1 + A * dayAmp(t) * -Math.cos(2 * Math.PI * (clockOf(t) / 3600e3 - 3) / 24);
-  const jit = (k, t) => (rng(h.id + k + Math.round(t / step))() - .5) * Math.min(5, 60e3 * 5 / step + .6);   // sample-to-sample jitter, rough at 1 min, faint at 2 h
-  const onset = h.status === 'warn' && cpuNow >= 85 ? now - (+(/for (\d+) min/.exec(h.alert || '')?.[1] || 20)) * 60e3 : null;
-  const base = (onset != null ? cpuNow * .72 : cpuNow) / fac(now);
-  const snap = t => { const c = clockOf(t); return c >= 3 * 3600e3 && c < 3 * 3600e3 + 20 * 60e3 ? 9 : 0; };   // restic snapshot, 03:00
-  const calm = t => base * fac(t) + snap(t) * Math.min(1, 20 * 60e3 / step) + wobble(h.id + 'c', t, step) * (1.5 + base * .07) + jit('c', t) * (1 + base / 40);
-  const hot = t => cpuNow + wobble(h.id + 'p', t, step) * 1.4 + jit('p', t) * .8;   // pegged: high and tight
-  const cpuAt = t => onset == null || t < onset - 120e3 ? calm(t) : t >= onset ? hot(t) : calm(t) + (hot(t) - calm(t)) * (t - onset + 120e3) / 120e3;
-  const memAt = t => {
-    const creep = (memNow >= 75 ? 1.2 : .3) * (now - t) / DAY;   // memory creeps up a little each day, a busy cache more
-    const v = memNow - creep + wobble(h.id + 'm', t, step) * .9 + jit('m', t) * .25 + A * 2.5 * -Math.cos(2 * Math.PI * (clockOf(t) / 3600e3 - 3) / 24);
-    return t < boot ? v + 3 : v - memNow * .3 * Math.exp(-(t - boot) / (5 * 3600e3));   // after a reboot the caches refill over a few hours
-  };
-  const ts = Array.from({length: R.n}, (_, i) => t0 + i * step);
-  const fix = (vals, end) => { const d = end - vals.at(-1), k = Math.max(3, Math.round(R.n * .1)); return vals.map((v, i) => clamp(v + d * Math.max(0, (i - (R.n - 1 - k)) / k))); };
-  const gap = (vals) => vals.map((v, i) => ts[i] > lost || ts[i] < born ? null : v);
-  const cpu = gap(fix(ts.map(cpuAt), cpuNow)), mem = gap(fix(ts.map(memAt), memNow));
-  if (h.status !== 'crit'){ cpu[R.n - 1] = cpuNow; mem[R.n - 1] = memNow; }
-  /* Ticks on round times; the ones too close to an edge or to "now" are dropped so labels never collide. Midnight on
-     the 24h axis says the day instead of 00:00. */
-  const ticks = [];
-  for (let t = Math.ceil(t0 / R.tick) * R.tick; t < now; t += R.tick){
-    const x = (t - t0) / R.span; if (x < .04 || x > .9) continue;
-    const day = DOW[(((TODAY_DOW + Math.floor(t / DAY)) % 7) + 7) % 7];
-    ticks.push([x, range === '7d' || clockOf(t) === 0 ? day : fmtT(clockOf(t)).slice(0, 5)]);
-  }
-  return {cpu, mem, ticks, lostX: lost < now ? Math.max(0, (lost - t0) / R.span) : null};
-}
+const loaded = h => STORE.state.screen?.key.startsWith(`host/${h.id}/`) ? STORE.state.screen.data : undefined;
+/* What GET series answers, on the hub's clock. Buckets without data stay gaps. */
+let hostHistory = h => {
+  const s = loaded(h)?.series; if (!s) return null;
+  const zone = STORE.state.settings?.timezone ?? 'UTC', wall = iso => wallTime(Date.parse(iso), zone);
+  const avg = metric => s.series.find(x => x.metric === metric)?.avg ?? [];
+  const cpu = avg('cpu_pct'), mem = avg('mem_used_pct'), rx = avg('net_rx_bps'), tx = avg('net_tx_bps');
+  const net = rx.map((v, i) => v == null && tx[i] == null ? null : (v ?? 0) + (tx[i] ?? 0)), peak = Math.max(1, ...net.filter(fin));
+  const from = wall(s.from), to = wall(s.to), dayOf = t => DOW[new Date(t).getUTCDay()], hm = t => fmtT(clockOf(t)).slice(0, 5);
+  const value = v => fin(v) ? `${+v.toFixed(1)}%` : '—';
+  const tips = s.buckets.map((at, i) => [fin(cpu[i]) || fin(mem[i]) ? `CPU ${value(cpu[i])} · Memory ${value(mem[i])}` : 'No data', s.range === '7d' ? `${dayOf(wall(at))} ${hm(wall(at))}` : hm(wall(at))]);
+  const since = s.no_data_since ? wall(s.no_data_since) : null, points = cpu.filter(fin).length;
+  const note = !points ? 'No data in this range.' : points < 2 && h.createdAt > Date.parse(s.from) ? `Collecting data since ${hm(wallTime(h.createdAt, zone))}.` : '';
+  return {range: s.range, cpu, mem, disk: avg('disk_used_pct'), net: net.map(v => v == null ? null : v / peak * 90), ticks: timeTicks(s.range, from, to, dayOf), tips, note,
+    lost: since != null && since < to ? {x: Math.max(0, (since - from) / (to - from)), at: hm(since)} : null};
+};
+let hostEvents = h => {
+  const zone = STORE.state.settings?.timezone ?? 'UTC';
+  return (loaded(h)?.events ?? []).map(e => [e.level, clockText(Date.parse(e.ts), zone).slice(0, 5), e.text]);
+};
+const NO_HISTORY = {cpu: [], mem: [], disk: [], net: [], ticks: [], tips: [], lost: null};
 function renderHost(){
   const h = byId(S.host);
   const list = HOSTS.filter(inScope);
   const groups = groupsOf(list);
   const listHtml = groups.map((g, gi) => [html`<div class="grp" data-group><span>${g}</span>${gi === 0 ? html`<span>CPU</span>` : ''}</div>`, list.filter(x => x.group === g).map(x => html`
-    <button class="host btn" data-act="host" data-arg="${x.id}" data-name="${`${x.id} ${x.role} ${x.region} ${x.ip}`}" ${x.id === S.host ? html`aria-current="true"` : ''}>${sicon(x.status)}
-      <span style="min-width:0"><div class="name">${x.id}</div><div class="meta">${x.role} · ${x.region.split(' · ')[0]}</div></span>
-      <span class="mini">${x.cpu == null ? html`<span class="offline">Offline</span>` : html`<span class="mono" data-live="hl-${x.id}">${fPct(x.cpu)}</span><span class="bar"><i class="${x.cpu >= 85 ? 'warn' : ''}" style="width:${fin(x.cpu) ? x.cpu : 0}%"></i></span>`}</span></button>`)]);
-  const down = h.status === 'crit';
-  const {cpu: cpuS, mem: memS, ticks, lostX} = hostHistory(h, S.range, appNow());
+    <button class="host btn" data-act="host" data-arg="${x.id}" data-name="${`${x.name} ${x.role} ${x.region} ${x.ip}`}" ${x.id === S.host ? html`aria-current="true"` : ''}>${sicon(x.status)}
+      <span style="min-width:0"><div class="name">${x.name}</div><div class="meta">${[x.role, x.region.split(' · ')[0]].filter(Boolean).join(' · ')}</div></span>
+      <span class="mini">${x.cpu == null ? html`<span class="offline${x.note ? ' quiet' : ''}">${x.note ? (x.paused ? 'Paused' : 'Waiting') : 'Offline'}</span>` : html`<span class="mono" data-live="hl-${x.id}">${fPct(x.cpu)}</span><span class="bar"><i class="${x.cpu >= 85 ? 'warn' : ''}" style="width:${fin(x.cpu) ? x.cpu : 0}%"></i></span>`}</span></button>`)]);
+  const down = h.noData && !h.note;
+  const history = hostHistory(h) ?? {...NO_HISTORY, range: S.range, note: STORE.state.screen?.error ? 'Could not load the history. Trying again.' : 'Loading history…'};
   const cpuC = 'var(--cpu-c)';   // amber only while CPU is over the line now; ticks flip .cpu-hot on the pane (N5)
   const card = (lbl, val, unit, hint, s, color, warn, liveKey = '') => html`<div class="card"><div class="lbl">${lbl}</div><div class="val mono ${warn ? 'warn' : ''}"><span class="dr" ${liveKey ? html`data-live="${liveKey}"` : ''}>${val}</span>${unit === '%' && val !== '—' ? html`<span class="u-pct">%</span>` : unit && val !== '—' ? html`<small>${unit}</small>` : ''}</div><div class="hint ${warn ? 'warn' : ''}">${hint}</div>${spark(s, color, {key: 'spark-' + lbl})}</div>`;
   const inc = INC.find(i => i.host === h.id && i.status !== 'resolved');
   const hostChecks = CHECKS.filter(c => c.host === h.id);
-  const procs = PROCS[h.role.replace(' · replica','')] || DEFAULT_PROCS;
-  const events = EVENTS[h.id] || DEFAULT_EVENTS;
+  const events = hostEvents(h);
+  const facts = [h.role, h.os, h.region, [h.cores && `${h.cores} vCPU`, h.ram && `${h.ram} GB`].filter(Boolean).join(' · ')].filter(Boolean);
+  const alerting = !PENDING.has('alerts');
   const W = 800, H = 140;
   return html`<div class="split ${enterSplit ? 'enter' : ''}">
     <div class="hlist">
@@ -79,40 +60,39 @@ function renderHost(){
     </div>
     <div class="detail${h.cpu >= 85 ? ' cpu-hot' : ''}">
       <div class="dhead">
-        <div class="title"><h1>${hostHTML(h.id)}</h1>${h.alert ? html`<span class="alert ${h.status}">${ICON[h.status]}${h.alert}</span>` : html`<span class="alert">All checks passing</span>`}</div>
-          <div class="sub-clip"><div class="sub"><span class="mono">${h.ip}</span><span>${h.role}</span><span>${h.os}</span><span>${h.region}</span><span>${h.cores} vCPU · ${h.ram} GB</span><span>up ${h.uptime}</span></div></div>
-        <div class="actions"><div class="seg" role="group" aria-label="Time range">${['1h','24h','7d'].map(r => html`<button class="btn" data-act="range" data-arg="${r}" aria-pressed="${S.range === r}">${r}</button>`)}</div>
-          <button class="ghost primary btn" data-act="ssh" data-arg="${h.id}">${I.term}SSH</button>
-          <span class="confirm-wrap"><button class="ghost btn" data-act="restartpop" data-arg="${h.id}" aria-expanded="false">${I.restart}Restart</button><div class="confirm-pop" id="restart-pop" hidden><p>Restart <b class="mono">${h.id}</b>? Active connections on this server will drop briefly.</p><div class="cp-b"><button class="ghost btn" data-act="restartcancel">Cancel</button><button class="ghost danger btn" data-act="restartgo" data-arg="${h.id}">Restart now</button></div></div></span></div>
+        <div class="title"><h1>${hostHTML(h.name)}</h1>${h.alert ? html`<span class="alert ${h.status}">${ICON[h.status]}${h.alert}</span>` : html`<span class="alert">${h.note || (!PENDING.has('uptime') ? 'All checks passing' : h.interval ? `Reporting every ${h.interval} s` : 'Reporting')}</span>`}</div>
+          <div class="sub-clip"><div class="sub">${h.ip ? html`<span class="mono">${h.ip}</span>` : ''}${facts.map(f => html`<span>${f}</span>`)}<span>up ${h.uptime}</span></div></div>
+        <div class="actions"><div class="seg" role="group" aria-label="Time range">${Object.keys(RANGES).map(r => html`<button class="btn" data-act="range" data-arg="${r}" aria-pressed="${S.range === r}">${r}</button>`)}</div>
+          ${h.ip ? html`<button class="ghost primary btn" data-act="ssh" data-arg="${h.id}">${I.term}SSH</button>` : ''}
+          ${CAN_WRITE && !DEMO ? html`<button class="ghost btn" data-act="hostpause" data-arg="${h.id}">${h.paused ? 'Resume' : 'Pause'}</button><button class="ghost btn" data-act="hostedit" data-arg="${h.id}">Edit</button>` : ''}</div>
       </div>
-      ${down ? html`<div class="m-err" style="margin-bottom:14px"><b>Host unreachable</b> · Agent stopped reporting at 13:55:02 WIB. Showing last known configuration while external probes verify availability.</div>` : ''}
+      ${down ? html`<div class="m-err" style="margin-bottom:14px"><b>Host unreachable</b> · The agent last reported at <span class="mono">${h.lastReport}</span>. Showing the last known configuration.</div>` : ''}
       ${inc ? html`<button class="inc-link ${inc.sev} btn" data-act="toinc" data-arg="${inc.id}">${ICON[inc.sev]}${inc.status === 'ack' ? 'Acknowledged incident' : 'Open incident'}: ${inc.title}<span class="go"><span class="go-l">Open in Incidents</span>${I.arrow}</span></button>` : ''}
       <div class="cards">
-        ${card('CPU', fNum(h.cpu), h.cpu == null ? '' : '%', h.load == null ? 'No data' : html`load <span class="dr" data-live="hd-load">${fNum(h.load, 2)}</span> on ${h.cores} cores`, cpuS, cpuC, h.cpu >= 85, 'hd-cpu')}
-        ${card('Memory', fNum(h.mem), h.mem == null ? '' : '%', h.mem == null ? 'No data' : html`<span class="dr" data-live="hd-memgb">${memGB(h)}</span> of ${h.ram} GB used`, memS, 'var(--c-mem)', h.mem >= 90, 'hd-mem')}
-        ${card('Disk', h.disk == null ? '—' : Math.round(h.disk), h.disk == null ? '' : '%', h.disk == null ? 'No data' : h.disk >= 85 ? '+1.2% a day · full in ~7 days' : h.disk >= 70 ? 'Steady' : 'Plenty of room', series(h.id + 'd', 40, h.disk ?? 30, 1, {rise: h.disk >= 85 ? 6 : 1, waves: 0.5}), h.disk >= 85 ? 'var(--warn)' : 'var(--c-mem)', h.disk >= 85, 'hd-disk')}
-        ${card('Network', fNum(h.net), 'Mb/s', h.net == null ? 'No data' : html`peak <span class="dr" data-live="hd-peak">${fNum(h.peak ??= Math.round(h.net * 1.9))}</span> Mb/s today`, series(h.id + 'n', 40, h.net ? Math.min(90, h.net / 2) : 10, 14), 'var(--c-mem)', false, 'hd-net')}
+        ${card('CPU', fNum(h.cpu), h.cpu == null ? '' : '%', h.load == null ? 'No data' : html`load <span class="dr" data-live="hd-load">${fNum(h.load, 2)}</span>${h.cores ? ` on ${h.cores} cores` : ''}`, history.cpu, cpuC, h.cpu >= 85, 'hd-cpu')}
+        ${card('Memory', fNum(h.mem), h.mem == null ? '' : '%', h.mem == null ? 'No data' : h.ram ? html`<span class="dr" data-live="hd-memgb">${memGB(h)}</span> of ${h.ram} GB used` : '', history.mem, 'var(--c-mem)', h.mem >= 90, 'hd-mem')}
+        ${card('Disk', fNum(h.disk), h.disk == null ? '' : '%', h.disk == null ? 'No data' : html`<span data-live="hd-disk-hint">${h.diskHint}</span>`, history.disk, h.disk >= 85 ? 'var(--warn)' : 'var(--c-mem)', h.disk >= 85, 'hd-disk')}
+        ${card('Network', fNum(h.net), 'Mb/s', h.net == null ? 'No data' : html`<span data-live="hd-net-hint">${h.netHint}</span>`, history.net, 'var(--c-mem)', false, 'hd-net')}
       </div>
-      <div class="card chart-card"><div class="chart-top"><h3>CPU and memory · ${RANGES[S.range].title}</h3>
-        <div class="legend"><span><i style="background:${cpuC}"></i>CPU</span><span><i style="background:var(--c-mem)"></i>Memory</span><span><i style="background:var(--crit);opacity:.6"></i>Alert at 85%</span>${lostX != null ? html`<span><i class="lg-zone"></i>No data since ${fmtT(HB_LOST).slice(0, 5)}</span>` : ''}<button class="chart-act btn" data-act="chartalert" data-arg="${h.id}">${I.bell}Create alert</button></div></div>
-        ${h.added != null && cpuS.filter(fin).length < 2 ? html`<p class="ch-note">Collecting data since ${fmtT(clockOf(h.added)).slice(0, 5)}. Samples arrive every minute.</p>` : ''}
+      <div class="card chart-card"><div class="chart-top"><h3>CPU and memory · ${RANGES[history.range].title}</h3>
+        <div class="legend"><span><i style="background:${cpuC}"></i>CPU</span><span><i style="background:var(--c-mem)"></i>Memory</span>${alerting ? html`<span><i style="background:var(--crit);opacity:.6"></i>Alert at 85%</span>` : ''}${history.lost ? html`<span><i class="lg-zone"></i>No data since ${history.lost.at}</span>` : ''}${alerting ? html`<button class="chart-act btn" data-act="chartalert" data-arg="${h.id}">${I.bell}Create alert</button>` : ''}</div></div>
+        ${history.note ? html`<p class="ch-note">${history.note}</p>` : ''}
         <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="CPU and memory chart">
           ${[25,50,75].map(y => html`<line x1="0" x2="${W}" y1="${H - y / 100 * H}" y2="${H - y / 100 * H}" style="stroke:var(--line)" vector-effect="non-scaling-stroke"/>`)}
-          ${lostX != null ? html`<rect data-m-fade x="${(lostX * W).toFixed(1)}" y="0" width="${((1 - lostX) * W).toFixed(1)}" height="${H}" style="fill:var(--crit);opacity:.08"/><line data-m-fade x1="${(lostX * W).toFixed(1)}" x2="${(lostX * W).toFixed(1)}" y1="0" y2="${H}" style="stroke:var(--crit)" stroke-opacity=".5" vector-effect="non-scaling-stroke"/>` : ''}
-          <line x1="0" x2="${W}" y1="${(H * .15).toFixed(0)}" y2="${(H * .15).toFixed(0)}" style="stroke:var(--crit)" stroke-opacity=".55" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
-          <g class="draw"><path data-m="cpu-area" d="${areaPath(cpuS, W, H)}" style="fill:${cpuC};opacity:.08"/>
-          <path data-m="mem-line" d="${linePath(memS, W, H)}" fill="none" style="stroke:var(--c-mem)" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>
-          <path data-m="cpu-line" d="${linePath(cpuS, W, H)}" fill="none" style="stroke:${cpuC}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></g>
+          ${history.lost ? html`<rect data-m-fade x="${(history.lost.x * W).toFixed(1)}" y="0" width="${((1 - history.lost.x) * W).toFixed(1)}" height="${H}" style="fill:var(--crit);opacity:.08"/><line data-m-fade x1="${(history.lost.x * W).toFixed(1)}" x2="${(history.lost.x * W).toFixed(1)}" y1="0" y2="${H}" style="stroke:var(--crit)" stroke-opacity=".5" vector-effect="non-scaling-stroke"/>` : ''}
+          ${alerting ? html`<line x1="0" x2="${W}" y1="${(H * .15).toFixed(0)}" y2="${(H * .15).toFixed(0)}" style="stroke:var(--crit)" stroke-opacity=".55" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>` : ''}
+          <g class="draw"><path data-m="cpu-area" d="${areaPath(history.cpu, W, H)}" style="fill:${cpuC};opacity:.08"/>
+          <path data-m="mem-line" d="${linePath(history.mem, W, H)}" fill="none" style="stroke:var(--c-mem)" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
+          <path data-m="cpu-line" d="${linePath(history.cpu, W, H)}" fill="none" style="stroke:${cpuC}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></g>
         </svg>
-        <div class="xaxis at mono">${ticks.map(([x, l]) => html`<span style="left:${(x * 100).toFixed(2)}%">${l}</span>`)}<span class="now">now</span></div></div>
-      <div class="card panel hc-card"><div class="hc-head"><h3>Checks on this host</h3><button class="chart-act btn" data-act="newcheck" data-arg="${h.id}">${I.plus}Add check</button></div>
-        ${hostChecks.length ? hostChecks.map(ck => html`<button class="hc-row btn" data-act="ucheck" data-arg="${ck.id}">${sicon(ck.paused ? 'ok' : ck.st)}<b>${ck.name}</b><span class="hc-t mono">${ck.type} · ${ck.target}</span><span class="hc-r"><span class="mono ${ck.st === 'crit' && !ck.paused ? 'crit-ink' : ''}" ${ck.paused || ck.ms == null ? '' : html`data-live="hc-ms-${ck.id}"`}>${ck.paused ? 'Paused' : ck.ms == null ? 'timeout' : fmtMs(ck.ms)}</span>${I.arrow}</span></button>`) : html`<p class="mu" style="font-size:12.5px">No external uptime checks attached to this host yet.</p>`}</div>
+        <div class="tips" aria-hidden="true">${history.tips.map(([value, at]) => html`<i data-tip="${value}" data-tip-sub="${at}" data-tip-always data-tip-pos="top"></i>`)}</div>
+        <div class="xaxis at mono">${history.ticks.map(([x, l]) => html`<span style="left:${(x * 100).toFixed(2)}%">${l}</span>`)}<span class="now">now</span></div></div>
+      ${PENDING.has('uptime') ? '' : html`<div class="card panel hc-card"><div class="hc-head"><h3>Checks on this host</h3><button class="chart-act btn" data-act="newcheck" data-arg="${h.id}">${I.plus}Add check</button></div>
+        ${hostChecks.length ? hostChecks.map(ck => html`<button class="hc-row btn" data-act="ucheck" data-arg="${ck.id}">${sicon(ck.paused ? 'ok' : ck.st)}<b>${ck.name}</b><span class="hc-t mono">${ck.type} · ${ck.target}</span><span class="hc-r"><span class="mono ${ck.st === 'crit' && !ck.paused ? 'crit-ink' : ''}" ${ck.paused || ck.ms == null ? '' : html`data-live="hc-ms-${ck.id}"`}>${ck.paused ? 'Paused' : ck.ms == null ? 'timeout' : fmtMs(ck.ms)}</span>${I.arrow}</span></button>`) : html`<p class="mu" style="font-size:12.5px">No external uptime checks attached to this host yet.</p>`}</div>`}
       <div class="two">
-        <div class="card panel"><h3>Top processes</h3><table class="plain"><thead><tr><th>Process</th><th>User</th><th class="r">CPU</th><th class="r">Memory</th></tr></thead>
-          <tbody>${down ? html`<tr><td colspan="4" class="mu">Unavailable while the host is unreachable.</td></tr>` : procs.map(p => html`<tr><td class="mono">${p[0]}</td><td class="mu">${p[1]}</td><td class="r mono">${p[2].toFixed(1)}%</td><td class="r mono mu">${p[3]}</td></tr>`)}</tbody></table></div>
-        <div class="card panel"><h3>Events today</h3><div style="margin-top:8px">${events.map(e => html`<div class="ev"><time class="mono">${e[1]}</time>${sicon(e[0])}<span>${e[2]}</span></div>`)}</div></div>
+        <div class="card panel"><h3>Top processes</h3><p class="mu p-soon">Needs the process collector (phase 5).</p></div>
+        <div class="card panel"><h3>Events today</h3><div style="margin-top:8px">${events.length ? events.map(e => html`<div class="ev"><time class="mono">${e[1]}</time>${sicon(e[0])}<span>${e[2]}</span></div>`) : html`<p class="mu p-soon">No events today.</p>`}</div></div>
       </div>
     </div>
   </div>`;
 }
-

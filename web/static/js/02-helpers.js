@@ -12,15 +12,29 @@ function segs(vals, w, h, max){
   vals.forEach((v, i) => { if (!Number.isFinite(v)){ cur = null; return; } if (!cur) out.push(cur = []); cur.push([(vals.length > 1 ? i * w / (vals.length - 1) : 0).toFixed(0), (h - v / max * h).toFixed(0)]); });
   return out;
 }
-const segD = sg => sg.map((p, i) => (i ? 'L' : 'M') + p.join(',')).join('');
+const segD = sg => sg.map((p, i) => (i ? 'L' : 'M') + p.join(',')).join('') + (sg.length === 1 ? 'h0' : '');
 const linePath = (vals, w, h, max = 100) => segs(vals, w, h, max).map(segD).join('');
 const areaPath = (vals, w, h, max = 100) => segs(vals, w, h, max).map(sg => segD(sg) + `L${sg.at(-1)[0]},${h}L${sg[0][0]},${h}Z`).join('');
 function spark(vals, color, {w = 200, h = 36, fill = true, width = 1.75, cls = '', key = ''} = {}){
   const m = k => key ? html` data-m="${key}-${k}"` : '';
   const d = linePath(vals, w, h);
-  return html`<svg class="${cls}" viewBox="0 0 ${w} ${h}" width="${cls ? w : '100%'}" height="${h}" preserveAspectRatio="none" aria-hidden="true">${fill ? html`<path${m('area')} d="${areaPath(vals, w, h)}" style="fill:${color};opacity:.1"/>` : ''}<path${m('line')} d="${d}" fill="none" style="stroke:${color}" stroke-width="${width}" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+  return html`<svg class="${cls}" viewBox="0 0 ${w} ${h}" width="${cls ? w : '100%'}" height="${h}" preserveAspectRatio="none" aria-hidden="true">${fill ? html`<path${m('area')} d="${areaPath(vals, w, h)}" style="fill:${color};opacity:.1"/>` : ''}<path${m('line')} d="${d}" fill="none" style="stroke:${color}" stroke-width="${width}" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 }
 const pct = v => v == null ? '—' : Math.round(v) + '%';
+/* The hub is often reached over plain HTTP, where the page has no clipboard API: then the text is selected, the old
+   copy command is tried, and the answer says whether it was copied. */
+function copyText(text, shown){
+  const select = () => {
+    const source = shown ?? document.body.appendChild(Object.assign(document.createElement('pre'), {className: 'sr', textContent: text}));
+    const range = document.createRange(); range.selectNodeContents(source);
+    getSelection().removeAllRanges(); getSelection().addRange(range);
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch (e) {}
+    if (!shown) source.remove();
+    return copied;
+  };
+  return navigator.clipboard ? navigator.clipboard.writeText(text).then(() => true, select) : Promise.resolve(select());
+}
 const svg = (p, sw = 2, small = false) => html`<svg ${small ? html`width="10" height="10" ` : ''}viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const I = {
   grid: svg(html`<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>`),
@@ -33,7 +47,6 @@ const I = {
   server: svg(html`<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>`),
   search: svg(html`<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>`),
   term: svg(html`<path d="m5 8 4 4-4 4M12 16h7"/>`),
-  restart: svg(html`<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>`),
   chev: svg(html`<path d="m9 6 6 6-6 6"/>`, 2.25),
   back: svg(html`<path d="m15 18-6-6 6-6"/>`, 2.25),
   downIn: svg(html`<path d="m15 10 5 5-5 5"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/>`),

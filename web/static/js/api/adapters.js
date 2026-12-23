@@ -33,27 +33,38 @@ const uptimeText = (seconds) => seconds == null ? '—' : `${Math.floor(seconds 
 /** @param {number} bytes */
 const megabits = (bytes) => Math.round(bytes * 8 / 1e6);
 
+/** @param {number} bytes */
+const gigabytes = (bytes) => +(bytes / 2 ** 30).toFixed(bytes < 10 * 2 ** 30 ? 1 : 0);
+
 /** @param {Host} host @param {{now: () => number, zone: string}} clock */
 function hostRow(host, {now, zone}) {
   const {presence} = host;
-  const silent = host.paused ? 'Paused' : presence.state === 'never_seen' ? 'Waiting for first heartbeat' : '';
-  const latest = silent || presence.state === 'offline' ? null : host.latest;
+  const waiting = host.paused ? 'Paused' : presence.state === 'never_seen' ? 'Waiting for first heartbeat' : '';
+  const latest = waiting || presence.state === 'offline' ? null : host.latest;
+  const silent = waiting || (presence.state === 'online' && !latest ? 'No recent samples' : '');
+  const used = latest?.disk_used_bytes, total = latest?.disk_total_bytes, rx = latest?.net_rx_bps, tx = latest?.net_tx_bps;
   const seen = presence.last_seen_at ? Date.parse(presence.last_seen_at) : null;
   return {
-    id: host.name,
+    id: host.id,
+    name: host.name,
+    interval: presence.reported_interval_seconds ?? null,
+    paused: host.paused,
+    createdAt: Date.parse(host.created_at),
     group: host.group.name,
     role: host.role ?? '',
     region: [host.region, host.provider].filter(Boolean).join(' · '),
     ip: host.address ?? '',
     os: host.os ?? '',
     cores: host.cores ?? null,
-    ram: host.ram_total_bytes ? Math.round(host.ram_total_bytes / 2 ** 30) : null,
+    ram: host.ram_total_bytes ? gigabytes(host.ram_total_bytes) : null,
     cpu: latest?.cpu_pct ?? null,
     mem: latest?.mem_used_pct ?? null,
     disk: latest?.disk_used_pct ?? null,
     load: latest?.load15 ?? null,
-    net: latest?.net_rx_bps == null && latest?.net_tx_bps == null ? null : megabits((latest.net_rx_bps ?? 0) + (latest.net_tx_bps ?? 0)),
-    egress: latest?.net_tx_bps == null ? null : megabits(latest.net_tx_bps),
+    net: rx == null && tx == null ? null : megabits((rx ?? 0) + (tx ?? 0)),
+    egress: tx == null ? null : tx * 8 / 1e6,
+    netHint: rx == null && tx == null ? '' : `in ${megabits(rx ?? 0)} · out ${megabits(tx ?? 0)} Mb/s`,
+    diskHint: used == null || !total ? '' : `${latest?.disk_worst_mount ?? 'Disk'} · ${gigabytes(used)} of ${gigabytes(total)} GB`,
     uptime: uptimeText(latest?.uptime_seconds),
     status: host.status,
     alert: host.status_reason ?? undefined,
@@ -65,7 +76,7 @@ function hostRow(host, {now, zone}) {
 }
 
 /** @param {HubEvent} event @param {string} zone */
-const eventRow = (event, zone) => [clockText(Date.parse(event.ts), zone), event.level.toUpperCase(), event.host?.name ?? '', event.text];
+const eventRow = (event, zone) => [clockText(Date.parse(event.ts), zone), event.level.toUpperCase(), event.host?.id ?? '', event.text, event.host?.name ?? ''];
 
 /** @param {User} user */
 const teamOf = (user) => ({name: user.display_name, oncall: '', role: user.role, initials: user.display_name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase()});

@@ -2,17 +2,18 @@
 /* state: root (Overview, no host) · active (Overview with a host open) · idle (another page, a host still open in Overview) · none */
 function overviewBtn(h, state, host, {anim = '', interactive = true} = {}){
   let icon = I.grid, text = 'Overview', tail = '', cls = '', after = '';
+  const name = nameOf(host);
   if (state === 'active' || state === 'idle'){
     const here = state === 'active';
     if (h === 1) icon = here ? I.upLevel : I.downIn;
-    if (h === 2) { const box = interactive ? 'div' : 'span'; after = html`<${box} class="subnav${here ? '' : ' idle'}${anim}" aria-hidden="true"><span class="mono">${shortHost(host)}</span></${box}>`; }
-    if (h === 3) tail = html`<span class="hostchip mono tail">${midCut(shortHost(host))}</span>`;
+    if (h === 2) { const box = interactive ? 'div' : 'span'; after = html`<${box} class="subnav${here ? '' : ' idle'}${anim}" aria-hidden="true"><span class="mono">${shortHost(name)}</span></${box}>`; }
+    if (h === 3) tail = html`<span class="hostchip mono tail">${midCut(shortHost(name))}</span>`;
     if (h === 4) cls = ' soft';
     if (h === 5) tail = html`<span class="esc-key tail">${here ? 'Esc' : 'O'}</span>`;
-    if (h === 6){ icon = here ? I.back : I.downIn; text = here ? html`<span class="lbl-swap">All hosts</span>` : html`<span class="lbl-swap lbl-host mono">${shortHost(host)}</span>`; }
+    if (h === 6){ icon = here ? I.back : I.downIn; text = here ? html`<span class="lbl-swap">All hosts</span>` : html`<span class="lbl-swap lbl-host mono">${shortHost(name)}</span>`; }
     if (h === 7) tail = html`<span class="chev-tail tail">${I.chev}</span>`;
   }
-  const title = state === 'active' ? `Viewing ${host}. Back to all hosts (Esc)` : state === 'idle' ? `Return to ${host} (O)` : '';
+  const title = state === 'active' ? `Viewing ${name}. Back to all hosts (Esc)` : state === 'idle' ? `Return to ${name} (O)` : '';
   const attrs = interactive ? html`data-act="nav" data-arg="overview"` : html`tabindex="-1" aria-hidden="true"`;
   const current = state === 'active' || state === 'root';
   const tag = interactive ? 'button' : 'span';  // previews sit inside a <button>, and a button inside a button breaks the page
@@ -27,7 +28,7 @@ function overviewRail(state, host, anim){
   if (!host) return btn;
   const h = byId(host), st = h && h.status === 'warn' ? html`<svg class="st warn" viewBox="0 0 16 16" aria-hidden="true"><path class="bg" d="M8 2 14.5 13.5h-13z"/><path class="gl" d="M8 6.6v2.9M8 11.4v.01"/></svg>`
     : h && h.status === 'crit' ? html`<svg class="st crit" viewBox="0 0 16 16" aria-hidden="true"><circle class="bg" cx="8" cy="8" r="6.2"/><path class="gl" d="m5.9 5.9 4.2 4.2m0-4.2-4.2 4.2"/></svg>` : '';
-  return [btn, html`<button class="rail-host btn${anim.includes('nest-in') ? ' nest-in' : ''}" data-act="host" data-arg="${host}" ${here ? html`aria-current="page"` : ''} data-tip="${host}" data-tip-mono data-tip-sub="${here ? 'Open now' : 'Return · O'}" aria-label="${host}${h && h.status !== 'ok' ? (h.status === 'crit' ? ', critical' : ', warning') : ''}${here ? ', open' : ', return (O)'}">${I.server}${st}</button>`];
+  return [btn, html`<button class="rail-host btn${anim.includes('nest-in') ? ' nest-in' : ''}" data-act="host" data-arg="${host}" ${here ? html`aria-current="page"` : ''} data-tip="${nameOf(host)}" data-tip-mono data-tip-sub="${here ? 'Open now' : 'Return · O'}" aria-label="${nameOf(host)}${h && h.status !== 'ok' ? (h.status === 'crit' ? ', critical' : ', warning') : ''}${here ? ', open' : ', return (O)'}">${I.server}${st}</button>`];
 }
 function renderSide(){   // also called on its own (sidebar toggle): it keeps focus the same way render() does
   const f = focusSnap(), open = INC.filter(i => i.status === 'open').length;

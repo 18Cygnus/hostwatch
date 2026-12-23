@@ -186,7 +186,6 @@ function createStore({client, connect, onChange, reload}) {
     shown = spec && {spec, abort: new AbortController(), askedAt: 0, busy: false, again: false};
     state.screen = spec && {key: spec.key, data, error: null};
     pull();
-    update();
   }
 
   /** @param {Frame} frame */
@@ -252,6 +251,7 @@ function createStore({client, connect, onChange, reload}) {
     load,
     signedOut,
     show,
+    request: client.request,
     /** @param {string} method @param {string} path @param {unknown} [body] */
     async send(method, path, body) {
       const answer = await client.request(method, path, body);

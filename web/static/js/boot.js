@@ -15,6 +15,7 @@ else {
   document.addEventListener('visibilitychange', () => { if (!document.hidden){ STORE.stream.wake(); STORE.tick(); } });
   addEventListener('online', () => STORE.stream.wake());
   reconnect = () => STORE.retry();
+  pageShown = () => STORE.show(pageData());
   routable = () => STORE.state.phase === 'ready';
   STORE.load();
 }

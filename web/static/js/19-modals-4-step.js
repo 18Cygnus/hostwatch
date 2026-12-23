@@ -121,7 +121,7 @@ function slugId(name, taken, fallback){
 function openCheckModal(existing, preHost){
   const isEdit = !!existing;
   const f = existing ? {...existing} : {type:'HTTP', name:'', target:'', every:'60 s', retries:2, host: preHost || '', group: preHost ? (byId(preHost)?.group || 'Production') : 'External'};
-  const hostOpts = [{value: '', label: 'Standalone (External)'}, {group: 'Fleet hosts'}, ...HOSTS.map(h => ({value: h.id, label: h.id, sub: h.group}))];
+  const hostOpts = [{value: '', label: 'Standalone (External)'}, {group: 'Fleet hosts'}, ...HOSTS.map(h => ({value: h.id, label: h.name, sub: h.group}))];
   const everyOpts = ['30 s','60 s','5 min'].map(x => ({value: x, label: `Every ${x} · 2 retries`}));
   openModal(html`
     <div class="m-head"><div><h2>${isEdit ? 'Edit uptime check' : 'New uptime check'}</h2><p>Probed from Jakarta and Singapore. Standalone checks group under External.</p></div><button class="tw-x btn" id="m-x" aria-label="Close">${I.x}</button></div>

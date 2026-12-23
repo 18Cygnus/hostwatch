@@ -1,5 +1,5 @@
 DEMO = new URLSearchParams(location.search).get('data') !== 'hub';
-PENDING.clear();
+if (DEMO) PENDING.clear();
 APP_T0 = (14 * 3600 + 9 * 60 + 32) * 1000;
 const REAL_T0 = Date.now();
 appNow = () => ROOT.classList.contains('still') ? APP_T0 : APP_T0 + (Date.now() - REAL_T0);
@@ -19,11 +19,6 @@ if (DEMO){
   {id:'backup-nas', group:'Internal', role:'Restic backup target', region:'Bandung · On-prem', ip:'10.20.0.8', os:'TrueNAS SCALE', cores:4, ram:32, cpu:6, mem:31, disk:78, load:0.18, net:2, uptime:'203d 1h', status:'ok'},
 ]);
   Object.assign(HOSTS.find(h => h.cpu == null), {noData: true, silentFor: '7 min', lastReport: '13:55:02'});
-  Object.assign(PROCS, {
-  'PostgreSQL 16':[['postgres: autovacuum worker','postgres',21.4,'1.2 GB'],['postgres: checkpointer','postgres',9.8,'3.1 GB'],['postgres: app_rw SELECT','postgres',8.1,'412 MB'],['pgbouncer','pgbouncer',3.2,'96 MB'],['node_exporter','prometheus',0.4,'22 MB']],
-  'BullMQ workers':[['node worker.js --q=email','app',38.2,'812 MB'],['node worker.js --q=export','app',31.7,'1.4 GB'],['node worker.js --q=webhook','app',14.9,'544 MB'],['dockerd','root',2.1,'188 MB'],['node_exporter','prometheus',0.3,'21 MB']],
-});
-  DEFAULT_PROCS.push(...[['node dist/server.js','app',18.6,'684 MB'],['nginx: worker process','www-data',6.2,'48 MB'],['dockerd','root',3.4,'172 MB'],['systemd-journald','root',0.9,'64 MB'],['node_exporter','prometheus',0.4,'22 MB']]);
   Object.assign(EVENTS, {
   'db-primary':[['crit','14:02','Disk /var/lib/postgresql crossed 90%'],['warn','11:40','Autovacuum on orders ran 38 min'],['ok','09:15','WAL archive to backup-nas succeeded'],['ok','03:00','Nightly pg_dump finished · 18.4 GB']],
   'worker-queue':[['warn','13:51','CPU above 85% for 18 min'],['warn','13:47','Queue export depth 4,210 jobs'],['ok','08:30','Deploy v2.31.0 by Dimas P.']],

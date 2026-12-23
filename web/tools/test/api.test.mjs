@@ -280,7 +280,7 @@ test('FR_UI_03 U2_11 times and ages follow the hub clock and the hub zone', asyn
   const row = run('hostRow')(host('db', { status: 'crit', status_reason: 'No heartbeat since 18:53', presence: { state: 'offline', last_seen_at: '2026-03-01T11:53:00Z' } }), clock);
   assert.deepEqual(plain([row.silentFor, row.lastReport, row.cpu, row.alert]), ['7 min', '18:53:00', null, 'No heartbeat since 18:53']);
   assert.equal(run('zoneName')('Asia/Jakarta'), 'WIB');
-  assert.deepEqual(plain(run('eventRow')({ ts: '2026-03-01T23:30:00Z', level: 'crit', host: { name: 'db' }, text: 'down' }, 'Asia/Tokyo')), ['08:30:00', 'CRIT', 'db', 'down']);
+  assert.deepEqual(plain(run('eventRow')({ ts: '2026-03-01T23:30:00Z', level: 'crit', host: { name: 'db' }, text: 'down' }, 'Asia/Tokyo')), ['08:30:00', 'CRIT', '', 'down', 'db']);
 });
 
 test('FR_METRIC_07 a host row keeps unknown values unknown', async (t) => {

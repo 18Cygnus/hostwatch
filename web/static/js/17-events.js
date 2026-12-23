@@ -1,14 +1,4 @@
 /* ───────── Events ───────── */
-/* Restart confirm: pops in from its trigger (pointer only), focus moves into it and comes back on close (B14, B15). */
-function restartPop(open, refocus = true){
-  const p = document.getElementById('restart-pop'), b = document.querySelector('[data-act=restartpop]');
-  if (!p || p.hidden === !open) return;
-  p.hidden = !open; b?.setAttribute('aria-expanded', String(!!open));
-  if (open){
-    if (!pillStill()) p.animate([{opacity: 0, transform: 'scale(.97)'}, {opacity: 1, transform: 'none'}], {duration: 150, easing: 'cubic-bezier(0.23, 1, 0.32, 1)'});
-    p.querySelector('[data-act=restartcancel]')?.focus({preventScroll: true});
-  } else if (refocus) b?.focus({preventScroll: true});
-}
 const ACT = {
   nav: navTo,
   scope: g => {
@@ -35,7 +25,7 @@ const ACT = {
   setscheme: setScheme,
   sethint: n => setHint(+n),
   sort: k => {   // first click: natural direction, second: reversed, third: back to the default severity order
-    const first = (k === 'id' || k === 'group') ? 'asc' : 'desc';
+    const first = (k === 'name' || k === 'group') ? 'asc' : 'desc';
     if (S.sort !== k){ S.sort = k; S.dir = first; } else if (S.dir === first) S.dir = first === 'asc' ? 'desc' : 'asc'; else { S.sort = 'sev'; S.dir = 'asc'; }
     sortFrozen = null; render();
   },
@@ -159,19 +149,12 @@ const ACT = {
   },
   ssh: id => {
     const h = byId(id); if (!h) return;
-    const cmd = `ssh ops@${h.ip}`;
-    navigator.clipboard?.writeText(cmd).catch(() => {});
-    toast(`Copied: ${cmd}`);
+    const cmd = `ssh ${h.ip}`;
+    copyText(cmd).then(copied => toast(copied ? `Copied: ${cmd}` : `Could not copy. Type it by hand: ${cmd}`, {duration: copied ? 3600 : 15000}));
   },
-  restartpop: () => restartPop(document.getElementById('restart-pop')?.hidden),
-  restartcancel: () => restartPop(false),
-  restartgo: id => {
-    restartPop(false, false); pendingFocus = '[data-act=restartpop]';
-    const h = byId(id); if (!h) return;
-    const ev = EVENTS[h.id] ||= []; ev.unshift(['warn', fmtT(appNow()).slice(0, 5), 'Manual restart requested from hostwatch']);
-    h.uptime = '0d 0h'; render();
-    toast(`Restart signal sent to ${h.id}`);
-  },
+  hostpause: id => setPaused(id),
+  hostedit: id => openHostEdit(id),
+  dismisssteps: () => hubSend('PATCH', '/me', {onboarding_dismissed: true}).catch(showError),
   chartalert: hostId => openRuleEditor(null, {host: hostId, metric: 'cpu', th: 85, clear: 75}),
   newrule: () => openRuleEditor(null),
   aedit: id => openRuleEditor(rById(id)),
@@ -200,7 +183,6 @@ const ACT = {
   },
 };
 document.addEventListener('click', e => {
-  if (!e.target.closest('.confirm-wrap')) restartPop(false, false);
   const t = e.target.closest('[data-act]'); if (!t || !ACT[t.dataset.act]) return;
   if (t.dataset.act === 'atoggle') e.stopPropagation();
   ACT[t.dataset.act](t.dataset.arg);
@@ -218,7 +200,6 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (msheetOpen()){ if (e.key === 'Escape'){ e.preventDefault(); closeMobileSheet(); } if (e.key === 'Tab') trapTab(e, msheetScrim); return; }   // Tab stays in the sheet (b9)
-  if (e.key === 'Escape' && document.getElementById('restart-pop')?.hidden === false){ e.preventDefault(); restartPop(false); return; }
   if (AL.menu && S.route === 'alerts'){
     const items = [...document.querySelectorAll('.amenu [role=menuitem]')];
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); const idx = items.indexOf(document.activeElement); items[(idx + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus(); return; }
