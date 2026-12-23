@@ -2,8 +2,6 @@
 /** @typedef {import('../../../tools/api').components['schemas']['HubEvent']} HubEvent */
 /** @typedef {import('../../../tools/api').components['schemas']['User']} User */
 
-const DAY_MS = 86400000;
-
 /** @type {Map<string, Intl.DateTimeFormat>} */
 const wallFormats = new Map();
 
@@ -32,13 +30,15 @@ function durationText(ms) {
 /** @param {number | null | undefined} seconds */
 const uptimeText = (seconds) => seconds == null ? '—' : `${Math.floor(seconds / 86400)}d ${Math.floor(seconds % 86400 / 3600)}h`;
 
+/** @param {number} bytes */
+const megabits = (bytes) => Math.round(bytes * 8 / 1e6);
+
 /** @param {Host} host @param {{now: () => number, zone: string}} clock */
 function hostRow(host, {now, zone}) {
   const {presence} = host;
   const silent = host.paused ? 'Paused' : presence.state === 'never_seen' ? 'Waiting for first heartbeat' : '';
   const latest = silent || presence.state === 'offline' ? null : host.latest;
   const seen = presence.last_seen_at ? Date.parse(presence.last_seen_at) : null;
-  const rate = latest ? (latest.net_rx_bps ?? 0) + (latest.net_tx_bps ?? 0) : null;
   return {
     id: host.name,
     group: host.group.name,
@@ -52,7 +52,8 @@ function hostRow(host, {now, zone}) {
     mem: latest?.mem_used_pct ?? null,
     disk: latest?.disk_used_pct ?? null,
     load: latest?.load15 ?? null,
-    net: rate == null ? null : Math.round(rate * 8 / 1e6),
+    net: latest?.net_rx_bps == null && latest?.net_tx_bps == null ? null : megabits((latest.net_rx_bps ?? 0) + (latest.net_tx_bps ?? 0)),
+    egress: latest?.net_tx_bps == null ? null : megabits(latest.net_tx_bps),
     uptime: uptimeText(latest?.uptime_seconds),
     status: host.status,
     alert: host.status_reason ?? undefined,

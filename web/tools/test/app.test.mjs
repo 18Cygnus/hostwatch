@@ -421,3 +421,34 @@ test('FR_UI_13 U2_9 thirty hosts updated over and over keep the same rows and no
   assert.equal(count(), nodes);
   assert.equal(app.document.querySelector('tr.row'), first);
 });
+
+test('FR_UI_13 every number in a host row and the KPIs follow the stream, and an edit shows without a reload', async (t) => {
+  const hub = fakeHub();
+  const app = await release(t, hub);
+  await ready(app);
+  const row = () => [...app.document.querySelectorAll('tr.row td')].map((cell) => cell.textContent.trim());
+  const latest = { ...hub.hosts[0].latest, cpu_pct: 61, mem_used_pct: 62, disk_used_pct: 93, load15: 2.5, net_rx_bps: 3e6, net_tx_bps: 2e6, uptime_seconds: 500_000 };
+  hub.push('host.updated', { host_id: 'hst_web-1', status: 'ok', presence_state: 'online', latest });
+  await until(() => row()[3] === '61%', 'the new values');
+  assert.deepEqual(row().slice(3, 9), ['61%', '62%', '93%', '2.50', '40 Mb/s', '5d 18h']);
+  assert.ok(app.document.querySelector('[data-live="h-disk-web-1"]').classList.contains('h2'));
+  await until(() => app.document.querySelector('[data-live=ov-egress]').textContent === '16', 'what the host sends');
+  hub.hosts = [host('web-1', { region: 'Singapore', latest })];
+  hub.push('host.updated', { host_id: 'hst_web-1', status: 'ok', presence_state: 'online', latest, edited: true });
+  await until(() => row()[2] === 'Singapore', 'the new region');
+});
+
+test('FR_UI_13 hosts that wait or are paused do not break the order by status', async (t) => {
+  const statuses = ['crit', 'pending', 'ok', 'paused', 'crit', 'warn', 'pending', 'ok', 'crit'];
+  const app = await release(t, fakeHub({ hosts: statuses.map((status, i) => host(`h${i}`, { status, paused: status === 'paused' })) }));
+  await ready(app);
+  assert.deepEqual(rows(app), ['h0', 'h4', 'h8', 'h5', 'h2', 'h7', 'h1', 'h6', 'h3']);
+});
+
+test('FR_UI_03 U2_11 the clock is right where the local date is behind UTC', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-23T02:30:15Z') });
+  const app = await release(t, fakeHub({ settings: { timezone: 'America/New_York' } }));
+  app.window.Date = Date;
+  await ready(app);
+  assert.equal(app.document.getElementById('sb-time').textContent, '21:30:15');
+});

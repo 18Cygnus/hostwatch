@@ -43,7 +43,7 @@ function createStore({client, connect, onChange, reload}) {
   };
   /** @type {number | null} */
   let downSince = null;
-  let reachable = true, polledAt = 0, askedAt = 0, paintedAt = 0, heardAt = 0, session = 0, again = false;
+  let reachable = true, polledAt = 0, askedAt = 0, paintedAt = 0, heardAt = 0, tickedAt = Date.now(), session = 0, again = false;
   /** @type {Promise<unknown> | null} */
   let running = null;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
@@ -94,15 +94,17 @@ function createStore({client, connect, onChange, reload}) {
     askedAt = Date.now();
     buffered = [];
     try {
+      const me = await client.me();
+      if (mine !== session) return;
       const [hub, settings, hosts, events] = await Promise.all([client.get('/hub/status'), client.get('/hub/settings'), allHosts(), client.get('/events?limit=6')]);
       if (mine !== session) return;
       if (state.hub && state.hub.version !== hub.version) return reload();
-      Object.assign(state, {hub, settings, events: events.items, error: null, offset: Date.parse(hub.now) - Date.now(), freshAt: Date.now()});
+      Object.assign(state, {me, hub, settings, events: events.items, error: null, offset: Date.parse(hub.now) - Date.now(), freshAt: Date.now()});
       state.hosts = new Map(hosts.map((host) => [host.id, host]));
       reachable = true;
     } catch (error) {
       if (mine !== session) return;
-      state.error = /** @type {ApiError} */ (error);
+      state.error = error instanceof ApiError ? error : new ApiError('bad_response', 'The hub did not answer properly.', {status: 200});
       reachable = !state.error.unreachable;
     } finally {
       const queued = buffered;
@@ -135,21 +137,11 @@ function createStore({client, connect, onChange, reload}) {
     const mine = session;
     if (state.phase !== 'failed') state.phase = 'loading';
     update();
-    try {
-      state.me = await client.me();
-    } catch (error) {
-      if (mine !== session) return;
-      state.phase = 'failed';
-      state.error = /** @type {ApiError} */ (error);
-      reachable = !state.error.unreachable;
-      return update();
-    }
-    const first = refresh();
-    stream.open();
-    await first;
+    await refresh();
     if (mine !== session) return;
     state.phase = state.hub ? 'ready' : 'failed';
     update();
+    if (state.hub) stream.open();
   }
 
   /** @param {Frame} frame */
@@ -225,16 +217,18 @@ function createStore({client, connect, onChange, reload}) {
     tick() {
       const now = Date.now();
       const due = now - polledAt >= POLL_MS;
+      if (now - tickedAt >= STREAM_IDLE_MS) stream.wake();
+      tickedAt = now;
       if (state.phase === 'failed' && due) {
-        polledAt = now;
-        load();
+        polledAt = Infinity;
+        load().finally(() => { polledAt = Date.now(); });
       }
       if (state.phase !== 'ready') return;
       if (due && (state.error || (downSince !== null && now - downSince >= GRACE_MS) || now - askedAt >= RENEW_MS)) {
         polledAt = now;
         const gone = !reachable;
         refresh().then(() => {
-          if (gone && reachable) stream.open();
+          if (gone && reachable) stream.wake();
         });
       }
       if (connection() !== state.connection || now - paintedAt >= REPAINT_MS) update();

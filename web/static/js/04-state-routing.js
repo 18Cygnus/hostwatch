@@ -25,7 +25,7 @@ const HINTS = [
 ];
 /* Each scope remembers the host you last opened in it, so flipping Production → Edge → Production lands you back where you were. */
 const HOST_BY_SCOPE = {};
-const SEV_RANK = {crit:0, warn:1, ok:2};
+const SEV_RANK = {crit:0, warn:1, ok:2, pending:3, paused:4};
 const ORDER = ['Production','Edge','Internal'];
 /* In tight spots show the first DNS label: ip-10-120-34-217.ap-southeast-1.compute.internal → ip-10-120-34-217. The suffix is shared, the label is what differs (#6). */
 const shortHost = id => String(id ?? '').split('.')[0];

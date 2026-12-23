@@ -9,10 +9,10 @@ const heatCls = (v, warnAt, critAt) => 'heat mono ' + (!fin(v) ? '' : v >= critA
 const loadCls = h => 'heat mono ' + (fin(h.load) && h.load > h.cores * 0.75 ? 'h1' : '');
 function heat(v, warnAt = 70, critAt = 85, liveKey = ''){ return html`<span class="${heatCls(v, warnAt, critAt)}" ${liveKey ? html`data-live="${liveKey}"` : ''}>${fPct(v)}</span>`; }
 /* Fleet KPIs from the hosts that report a number; the Overview render and the live tick share this so they can't disagree. */
-function fleetKpi(rows){ const c = rows.filter(h => fin(h.cpu)), n = rows.filter(h => fin(h.net)); return {avg: c.length ? Math.round(c.reduce((s, h) => s + h.cpu, 0) / c.length) : null, egress: n.length ? Math.round(n.reduce((s, h) => s + h.net, 0)) : null}; }
+function fleetKpi(rows){ const c = rows.filter(h => fin(h.cpu)), sent = rows.map(h => h.egress === undefined ? h.net : h.egress).filter(fin); return {avg: c.length ? Math.round(c.reduce((s, h) => s + h.cpu, 0) / c.length) : null, egress: sent.length ? Math.round(sent.reduce((s, v) => s + v, 0)) : null}; }
 /* Default order is severity, then name: it never moves under live ticks. Sorting by a live column freezes the order at
    that moment (rows don't reshuffle under the pointer); the header says when, and sorting again uses fresh values. */
-const LIVE_SORT = ['cpu', 'mem', 'load', 'net'];
+const LIVE_SORT = ['cpu', 'mem', 'disk', 'load', 'net'];
 let sortFrozen = null;   // {at, rank: Map id → position} while a live column is the sort key
 function sortHosts(list){
   const k = S.sort, dir = S.dir === 'asc' ? 1 : -1;
@@ -45,9 +45,9 @@ function renderOverview(){
         <td><span class="hn">${sicon(h.status)}<span class="hn-t" title="${h.id}">${shortHost(h.id)}</span></span></td>
         <td class="mu"><span class="cl" title="${h.group}">${h.group}</span></td><td class="mu">${h.region.split(' · ')[0]}</td>
         ${h.noData ? html`<td colspan="6" class="downmsg"><span class="nohb">${I.pulse}${h.note || `No heartbeat · ${h.silentFor}`}${h.lastReport ? html`<span class="sep"></span><span class="last">last report <span class="mono">${h.lastReport}</span></span>` : ''}</span></td>` : html`
-        <td class="r">${heat(h.cpu, 70, 85, 'h-cpu-' + h.id)}</td><td class="r">${heat(h.mem, 75, 90, 'h-mem-' + h.id)}</td><td class="r">${heat(h.disk, 75, 85)}</td>
+        <td class="r">${heat(h.cpu, 70, 85, 'h-cpu-' + h.id)}</td><td class="r">${heat(h.mem, 75, 90, 'h-mem-' + h.id)}</td><td class="r">${heat(h.disk, 75, 85, 'h-disk-' + h.id)}</td>
         <td class="r"><span class="${loadCls(h)}" data-live="h-load-${h.id}">${fNum(h.load, 2)}</span></td>
-        <td class="r mono"><span class="netv" data-live="h-net-${h.id}">${fMbps(h.net)}</span></td><td class="r mono mu">${h.uptime}</td>`}
+        <td class="r mono"><span class="netv" data-live="h-net-${h.id}">${fMbps(h.net)}</span></td><td class="r mono mu" data-live="h-up-${h.id}">${h.uptime}</td>`}
         <td class="spark-cell">${hostSpark(h)}${PENDING.has('host') ? '' : html`<span class="chev">${I.chev}</span>`}</td>
       </tr>`)}</tbody></table></div>
     ${evRows.length ? html`<section class="logs"><header><b>Event stream</b><span>${RECENT_SPAN} · ${S.scope === 'All' ? 'all hosts' : S.scope}</span></header>

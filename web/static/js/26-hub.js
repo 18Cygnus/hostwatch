@@ -10,12 +10,11 @@ function showError(error, {button, inputs = {}} = {}){
   if (button && error.retryAfter) holdControl(button, error.retryAfter, error.message);
 }
 const NOTICES = {signedOut: 'You are not signed in.', needsSetup: 'This hub is not set up yet.'};
-let dayStart = null, painted = '', paintedPhase = '';
+let painted = '', paintedPhase = '';
 function paintStore(){
   const s = STORE.state, zone = s.settings?.timezone ?? 'UTC', hubNow = () => Date.now() + s.offset;
   ZONE = zoneName(zone);
-  dayStart ??= Math.floor(wallTime(hubNow(), zone) / DAY_MS) * DAY_MS;
-  appNow = () => wallTime(hubNow(), zone) - dayStart;
+  appNow = () => wallTime(hubNow(), zone);
   NOTICE = NOTICES[s.phase] ?? (s.phase === 'failed' || !s.hosts.size ? s.error?.message ?? '' : '');
   CAN_WRITE = s.me?.permissions.can_write ?? false;
   HUB_VERSION = s.hub?.version ?? '';
@@ -23,7 +22,7 @@ function paintStore(){
   HOSTS.splice(0, HOSTS.length, ...[...s.hosts.values()].map(h => hostRow(h, {now: hubNow, zone})));
   RECENT.splice(0, RECENT.length, ...s.events.map(e => eventRow(e, zone)));
   Object.assign(TEAM, s.me ? teamOf(s.me.user) : {name: '', oncall: '', role: '', initials: ''});
-  Object.assign(LIVE, {state: s.connection, attempt: STORE.stream.attempt, dataAt: s.freshAt && wallTime(s.freshAt + s.offset, zone) - dayStart, retryAt: STORE.stream.retryAt && appNow() + STORE.stream.retryAt - Date.now()});
+  Object.assign(LIVE, {state: s.connection, attempt: STORE.stream.attempt, dataAt: s.freshAt && wallTime(s.freshAt + s.offset, zone), retryAt: STORE.stream.retryAt && appNow() + STORE.stream.retryAt - Date.now()});
   const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role].join('|');
   if (frame === painted){ syncStatusBar(); paintLive(); return; }
   painted = frame;
