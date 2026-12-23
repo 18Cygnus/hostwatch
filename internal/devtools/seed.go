@@ -32,7 +32,7 @@ type seedSummary struct {
 }
 
 type session struct {
-	http       http.Client
+	http       *http.Client
 	base, csrf string
 }
 
@@ -41,8 +41,8 @@ func newSession(hubURL string) (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	jar, err := cookiejar.New(nil)
-	return &session{http: http.Client{Jar: jar, Transport: agent.HTTP.Transport, Timeout: agent.HTTP.Timeout}, base: strings.TrimRight(hubURL, "/")}, err
+	agent.HTTP.Jar, err = cookiejar.New(nil)
+	return &session{http: agent.HTTP, base: strings.TrimRight(hubURL, "/")}, err
 }
 
 func (s *session) origin() string {
@@ -209,17 +209,20 @@ func (f fixture) add(ctx context.Context, s *session, agent *client.Client, toke
 
 func (f fixture) history() []proto.Sample {
 	now := clock.Real{}.Now().UTC().Truncate(time.Second)
+	var seed [32]byte
+	copy(seed[:], f.name)
+	random := rand.New(rand.NewChaCha8(seed))
 	out := make([]proto.Sample, proto.MaxSamples)
 	for i := range out {
 		age := len(out) - 1 - i
-		near := func(v, most float64) *float64 {
+		near := func(v, most float64) float64 {
 			if age > 0 {
-				v = min(most, v*(0.9+0.2*rand.Float64()))
+				v = min(most, v*(0.9+0.2*random.Float64()))
 			}
-			return &v
+			return v
 		}
 		out[i] = sample(now.Add(-time.Duration(age)*15*time.Second), reading{
-			cpu: *near(f.cpu, 100), mem: *near(f.mem, 100), disk: f.disk, load: *near(f.load, 1000), netMbps: *near(f.netMbps, 10000),
+			cpu: near(f.cpu, 100), mem: near(f.mem, 100), disk: f.disk, load: near(f.load, 1000), netMbps: near(f.netMbps, 10000),
 			ramGiB: f.ramGiB, uptime: f.uptime - time.Duration(age)*15*time.Second,
 		})
 	}

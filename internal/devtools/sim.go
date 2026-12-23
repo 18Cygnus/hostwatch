@@ -161,11 +161,11 @@ type counted struct {
 func (c counted) RoundTrip(r *http.Request) (*http.Response, error) {
 	took := clock.Stopwatch()
 	res, err := c.next.RoundTrip(r)
-	request := c.prefix + path.Base(r.URL.Path)
+	request, cause := c.prefix+path.Base(r.URL.Path), context.Cause(r.Context())
 	switch {
 	case err == nil:
 		c.tally.add(request, strconv.Itoa(res.StatusCode), took())
-	case r.Context().Err() == nil:
+	case cause == nil || cause == context.DeadlineExceeded:
 		c.tally.add(request, "error", took())
 	}
 	return res, err
@@ -205,7 +205,7 @@ func simulate(ctx context.Context, hubURL string, o simOptions, log io.Writer) (
 		log: slog.New(slog.NewTextHandler(log, &slog.HandlerOptions{Level: slog.LevelError}))}
 	if o.duration > 0 {
 		var expire context.CancelFunc
-		ctx, expire = context.WithTimeout(ctx, o.duration)
+		ctx, expire = context.WithTimeoutCause(ctx, o.duration, context.Canceled)
 		defer expire()
 	}
 	ctx, abort := context.WithCancelCause(ctx)
@@ -230,7 +230,7 @@ func simulate(ctx context.Context, hubURL string, o simOptions, log io.Writer) (
 	}
 	wg.Wait()
 	summary := &simSummary{Hosts: o.hosts, Profiles: o.profiles, Seconds: elapsed().Round(time.Second).Seconds(), Requests: s.tally.finish()}
-	if err := context.Cause(ctx); !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+	if err := context.Cause(ctx); !errors.Is(err, context.Canceled) {
 		return summary, err
 	}
 	return summary, nil
@@ -280,7 +280,7 @@ func (s *sim) agent(ctx context.Context, i int) error {
 		return run.Run(ctx, options)
 	}
 	for {
-		up, stop := context.WithTimeout(ctx, 4*s.interval)
+		up, stop := context.WithTimeoutCause(ctx, 4*s.interval, context.Canceled)
 		err := run.Run(up, options)
 		stop()
 		if err != nil || !wait(ctx, 8*s.interval) {

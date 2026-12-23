@@ -6,9 +6,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json/v2"
+	"io"
 	"log/slog"
 	"math"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -262,6 +265,62 @@ func TestX1_SimStopsOnARefusedToken(t *testing.T) {
 	code, summary, stderr := invoke(t, t.Context(), "sim-agents", "--hub", url, "--token", "hwe_TESTTESTTEST", "--n", "3")
 	if code != 1 || !strings.Contains(stderr, "invalid_credentials") || codes(summary, "enroll")["401"] == nil {
 		t.Fatalf("exit %d, summary %v, stderr %s", code, summary, stderr)
+	}
+}
+
+type hung struct{}
+
+func (hung) RoundTrip(r *http.Request) (*http.Response, error) {
+	<-r.Context().Done()
+	return nil, r.Context().Err()
+}
+
+func TestX1_ATimeoutIsCountedAndTheEndOfTheRunIsNot(t *testing.T) {
+	s := &sim{hub: "http://127.0.0.1:1", tally: tally{requests: map[string]*outcomes{}}}
+	c, err := s.client("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.HTTP.Timeout, c.HTTP.Transport = 10*time.Millisecond, counted{hung{}, &s.tally, ""}
+	c.Push(t.Context(), "hwa_TESTTESTTEST", "hst_TEST", proto.PushRequest{})
+	if got := s.tally.finish()["push"]; got == nil || got.Status["error"] != 1 {
+		t.Errorf("a request that timed out was not counted: %+v", got)
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	code, summary, stderr := invoke(t, t.Context(), "sim-agents", "--hub", server.URL, "--token", "hwe_TESTTESTTEST", "--n", "1", "--duration", "200ms")
+	if requests, ok := summary["requests"].(map[string]any); code != 0 || !ok || len(requests) != 0 {
+		t.Errorf("exit %d, summary %v, stderr %s", code, summary, stderr)
+	}
+}
+
+func TestX1_SeedSendsThePasswordOnlyToTheHub(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		t.Errorf("the redirect target got %s %s", r.Method, r.URL.Path)
+	}))
+	defer other.Close()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+r.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	defer server.Close()
+	if code, _, stderr := invoke(t, t.Context(), "seed", "--hub", server.URL, "--email", devEmail, "--password", devPassword); code != 1 || !strings.Contains(stderr, "307") {
+		t.Errorf("exit %d: %s", code, stderr)
+	}
+}
+
+func TestX1_SeedHistoryIsTheSameOnEveryHub(t *testing.T) {
+	first, second := fixtures[0].history(), fixtures[0].history()
+	for i := range first {
+		if *first[i].CPUPct != *second[i].CPUPct || *first[i].NetRxBps != *second[i].NetRxBps {
+			t.Fatalf("sample %d differs", i)
+		}
+	}
+	if *first[0].CPUPct == *first[1].CPUPct {
+		t.Fatal("the history is flat")
 	}
 }
 
