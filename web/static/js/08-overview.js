@@ -46,7 +46,8 @@ function renderOverview(){
   const {rows, moved} = orderedHosts();
   const {avg, egress} = fleetKpi(rows);
   const cnt = st => rows.filter(h => h.status === st).length;
-  const stats = [['Hosts', rows.filter(h => !h.paused).length, '', '', ''], ['Healthy', cnt('ok'), '', '', ''], ['Warning', cnt('warn'), '', 'warn', ''], ['Down', cnt('crit'), '', 'crit', ''], ['Avg CPU', avg ?? '—', avg == null ? '' : '%', '', 'ov-avg'], ['Egress', egress ?? '—', egress == null ? '' : 'Mb/s', '', 'ov-egress']];
+  const paused = rows.filter(h => h.paused).length;
+  const stats = [['Hosts', rows.length - paused, paused ? `${paused} paused` : '', '', ''], ['Healthy', cnt('ok'), '', '', ''], ['Warning', cnt('warn'), '', 'warn', ''], ['Down', cnt('crit'), '', 'crit', ''], ['Avg CPU', avg ?? '—', avg == null ? '' : '%', '', 'ov-avg'], ['Egress', egress ?? '—', egress == null ? '' : 'Mb/s', '', 'ov-egress']];
   /* A live sort keeps its row order from the moment it was made, so values can drift out of order: the header then says
      "other", and the caption says what the order is and as of when (A6, N12). */
   const held = !!sortFrozen && (LIVE_SORT.includes(S.sort) || moved);

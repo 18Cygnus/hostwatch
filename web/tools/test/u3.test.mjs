@@ -39,7 +39,8 @@ test('FR_METRIC_07 the KPIs leave paused hosts out, as GET /hosts/summary does',
   const hosts = [host('a'), host('b', { status: 'warn' }), host('c', { status: 'paused', paused: true }), host('d', { status: 'pending', presence: { state: 'never_seen' }, latest: null })];
   const { app } = await open(t, { hosts });
   const values = () => [...app.document.querySelectorAll('.strip .stat .v')].map((v) => v.textContent);
-  assert.deepEqual(values(), ['3', '1', '1', '0', '12%', '16Mb/s']);
+  assert.deepEqual(values(), ['31 paused', '1', '1', '0', '12%', '16Mb/s']);
+  assert.equal($(app, '.strip .stat .v small').textContent, '1 paused');
 });
 
 test('FR_UI_13 U3_5 the order never moves by itself, and a button sorts again', async (t) => {
@@ -494,4 +495,9 @@ test('FR_UI_05 L_4 a command with a loopback hub address says that other machine
     await create(app);
     assert.equal(/Other machines cannot reach this address, it only works on the hub machine\./.test(modalText(app)), warns, url);
   }
+});
+
+test('FR_METRIC_07 the Hosts card says nothing about paused hosts when there is none', async (t) => {
+  const { app } = await open(t);
+  assert.equal($(app, '.strip .stat .v').textContent, '1');
 });
