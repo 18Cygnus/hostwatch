@@ -301,7 +301,13 @@ func TestAC_AGENT_30_OnARealMachine(t *testing.T) {
 		t.Errorf("hub down: exit %d %s", code, out)
 	}
 	m.hub.mu.Lock()
-	m.hub.down = false
+	m.hub.down, m.hub.revoked = false, true
+	m.hub.mu.Unlock()
+	if code, out := m.install("0.0.2", "dash"); code != 7 || !strings.Contains(out, "refuses the credentials") {
+		t.Errorf("revoked: exit %d %s", code, out)
+	}
+	m.hub.mu.Lock()
+	m.hub.revoked = false
 	m.hub.mu.Unlock()
 
 	write(t, dropin, []byte("[Service]\nExecStart=\nExecStart=/bin/false\n"), 0o644)

@@ -30,6 +30,7 @@ type fakeHub struct {
 	tokens  []string
 	pushes  []proto.PushRequest
 	down    bool
+	revoked bool
 }
 
 func newHub(t *testing.T) *fakeHub {
@@ -71,6 +72,10 @@ func (h *fakeHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Hints: proto.Hints{IntervalSeconds: 10, MinAgentVersion: "0.0.0", LatestAgentVersion: "0.0.0"},
 		})
 	case "/agent/v1/push":
+		if h.revoked {
+			reply(http.StatusUnauthorized, map[string]string{"code": "invalid_credentials"})
+			return
+		}
 		if h.down {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
