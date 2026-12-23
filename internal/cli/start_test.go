@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io/fs"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -304,5 +306,41 @@ func TestFR_HUB_12_H6_02_SIGTERMWhileAnotherProcessHoldsTheKeyLockStopsTheHub(t 
 	}
 	if _, err := os.Lstat(filepath.Join(config, "master.key")); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("a key was made while the folder was locked: %v", err)
+	}
+}
+
+func TestFR_AGENT_02_H6_07_ASecondInterruptEndsAnEnrollmentTheHubNeverAnswers(t *testing.T) {
+	asked, release := make(chan struct{}), make(chan struct{})
+	hub := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		close(asked)
+		<-release
+	}))
+	defer hub.Close()
+	defer close(release)
+	cmd := exec.Command(os.Args[0])
+	cmd.Env = append(os.Environ(), childArgs+"="+strings.Join([]string{"agent", "enroll", "--hub", hub.URL, "--token", "hwe_TESTTESTTEST",
+		"--allow-insecure-http", "--creds-file", filepath.Join(t.TempDir(), "credentials.json")}, "\n"))
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan struct{})
+	go func() {
+		cmd.Wait()
+		close(ended)
+	}()
+	defer cmd.Process.Kill()
+	<-asked
+	for i, wait := range []time.Duration{500 * time.Millisecond, 10 * time.Second} {
+		cmd.Process.Signal(os.Interrupt)
+		select {
+		case <-ended:
+			if i == 0 {
+				t.Fatal("the first interrupt cut the enrollment off")
+			}
+		case <-time.After(wait):
+			if i == 1 {
+				t.Fatal("still running after the second interrupt")
+			}
+		}
 	}
 }
