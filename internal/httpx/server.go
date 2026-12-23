@@ -3,11 +3,17 @@ package httpx
 import (
 	"context"
 	"log/slog"
+	"net"
 	"net/http"
+	"syscall"
 	"time"
 )
 
-const maxHeaderBytes = 16<<10 - 4096
+const (
+	maxHeaderBytes = 16<<10 - 4096
+	tcpUserTimeout = 0x12
+	lostPeerMS     = 30_000
+)
 
 func NewServer(h http.Handler, log *slog.Logger) *http.Server {
 	return &http.Server{
@@ -18,7 +24,17 @@ func NewServer(h http.Handler, log *slog.Logger) *http.Server {
 		IdleTimeout:       120 * time.Second,
 		MaxHeaderBytes:    maxHeaderBytes,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+		ConnContext:       dropLostPeers,
 	}
+}
+
+func dropLostPeers(ctx context.Context, c net.Conn) context.Context {
+	if conn, ok := c.(syscall.Conn); ok {
+		if raw, err := conn.SyscallConn(); err == nil {
+			raw.Control(func(fd uintptr) { syscall.SetsockoptInt(int(fd), syscall.IPPROTO_TCP, tcpUserTimeout, lostPeerMS) })
+		}
+	}
+	return ctx
 }
 
 func NoWriteDeadline(w http.ResponseWriter) {
