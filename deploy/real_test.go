@@ -432,6 +432,12 @@ func TestFR_AGENT_11_DockerImageAndCompose(t *testing.T) {
 		t.Errorf("token in the logs: %s", logs)
 	}
 
+	hostile := strings.Replace(AgentCompose(m.hub.URL, "0.0.1\n    privileged: true", "x"), "<org>", "example", 1)
+	write(t, dir+"/hostile.yaml", []byte(hostile), 0o600)
+	if parsed := m.command("docker", "compose", "-f", dir+"/hostile.yaml", "config", "--format", "json"); strings.Contains(parsed, `"privileged": true`) {
+		t.Errorf("the version added a key: %s", parsed)
+	}
+
 	script := dir + "/install.sh"
 	write(t, script, []byte(InstallScript(m.hub.URL, "0.0.1")), 0o644)
 	out, err := exec.Command("docker", "run", "--rm", "-v", script+":/install.sh:ro", "debian:stable-slim", "sh", "/install.sh", "--token", "x").CombinedOutput()
