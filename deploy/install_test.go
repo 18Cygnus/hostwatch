@@ -407,6 +407,30 @@ func TestFR_AGENT_11_IntervalAndInsecureHTTPSurviveUpdates(t *testing.T) {
 	})
 }
 
+func TestFR_AGENT_11_BinaryThatCannotRunIsNotInstalled(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		installed := newBox(t, shell, h).installed(h, "0.1.0")
+		fresh := newBox(t, shell, h)
+		broken := h.release(t, "0.2.0", []byte("#!/nonexistent\n"))
+		for _, b := range []*box{fresh, installed} {
+			b.env["HW_DOWNLOAD_BASE"] = broken
+			before, calls := b.read("bin/hw"), len(b.read("calls"))
+			args := []string{"--hub", h.URL, "--version", "0.2.0"}
+			if b == fresh {
+				args = append(args, "--token", "hwe_TESTSECRET")
+			}
+			r := b.run(args...)
+			if r.code != 4 || !strings.Contains(r.stderr, "version 0.2.0 does not run on this host") {
+				t.Errorf("exit %d %q", r.code, r.stderr)
+			}
+			if b.read("bin/hw") != before || strings.Contains(b.read("calls")[calls:], "systemctl") {
+				t.Errorf("the working agent was touched: %q", b.read("calls")[calls:])
+			}
+		}
+	})
+}
+
 func TestAC_AGENT_31_BadDownloadChangesNothing(t *testing.T) {
 	name := archiveName("0.2.0")
 	html := content([]byte("<!doctype html><title>Sign in</title>"))
@@ -528,7 +552,7 @@ func TestFR_AGENT_11_ExitCodes(t *testing.T) {
 			{"enrollment", 5, "Token not recognised", func(b *box) { b.env["FAKE_ENROLL_EXIT"] = "1" }, install},
 			{"restart fails", 6, "journalctl -u hostwatch-agent", func(b *box) { b.env["FAKE_SYSTEMCTL_FAIL"] = "restart" }, install},
 			{"enable fails", 6, "cannot enable", func(b *box) { b.env["FAKE_SYSTEMCTL_FAIL"] = "enable" }, install},
-			{"crash loop", 6, "did not stay up", func(b *box) { b.env["FAKE_CRASH"] = "1" }, install},
+			{"crash loop", 6, "run this again with --version", func(b *box) { b.env["FAKE_CRASH"] = "1" }, install},
 			{"credentials refused", 7, "agent enroll --hub URL --token TOKEN --force", func(b *box) {
 				b.env["FAKE_STATUS_EXIT"], b.env["FAKE_STATE"] = "2", "unauthorized"
 			}, install},
