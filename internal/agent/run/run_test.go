@@ -336,12 +336,9 @@ func TestAC_AGENT_17_AHubOutageIsCaughtUpInOneBatch(t *testing.T) {
 			if !slices.IsSortedFunc(timestamps(batch), time.Time.Compare) || full != (outage >= 5*time.Minute) {
 				t.Fatalf("%v: first batch after the outage has %d samples", outage, len(batch.Samples))
 			}
-			if dropped := batch.Stats.DroppedSamples; full != (dropped > 0) {
-				t.Fatalf("%v: dropped_samples %d", outage, dropped)
-			}
-			taken := int(batch.SentAt.Sub(r.hub.attempts()[0].at)/(15*time.Second)) + 2
-			if got := len(batch.Samples) + batch.Stats.DroppedSamples; got < taken-1 || got > taken {
-				t.Fatalf("%v: %d sent or dropped of about %d taken", outage, got, taken)
+			taken := int(batch.SentAt.Sub(r.hub.attempts()[0].at)/(15*time.Second)) + 1
+			if dropped := batch.Stats.DroppedSamples; len(batch.Samples) != min(taken, 20) || dropped != max(taken-20, 0) {
+				t.Fatalf("%v: %d sent and dropped_samples %d of %d taken", outage, len(batch.Samples), dropped, taken)
 			}
 			for ts, times := range r.hub.stored {
 				if times != 1 {
