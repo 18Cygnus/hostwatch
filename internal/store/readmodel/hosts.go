@@ -3,6 +3,7 @@ package readmodel
 import (
 	"context"
 	"database/sql"
+	"encoding/json/v2"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/proto"
@@ -180,7 +181,7 @@ func Hosts(ctx context.Context, tx *sqlitex.Tx, id string, now time.Time) ([]*Ho
 			h.Tags = append(h.Tags, tag)
 		}
 		return nil
-	}, "SELECT ht.host_id, t.id, t.name, t.color FROM host_tags ht JOIN tags t ON t.id = ht.tag_id ORDER BY t.name")
+	}, "SELECT ht.host_id, t.id, t.name, t.color FROM host_tags ht JOIN tags t ON t.id = ht.tag_id WHERE ?1 = '' OR ht.host_id = ?1 ORDER BY t.name", id)
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +202,8 @@ func Hosts(ctx context.Context, tx *sqlitex.Tx, id string, now time.Time) ([]*Ho
 		}
 		return nil
 	}, `SELECT host_id, urgency, title FROM incidents
-		WHERE status IN ('open', 'ack') AND urgency IN ('wake', 'today') AND host_id IS NOT NULL ORDER BY opened_at, id`)
+		WHERE status IN ('open', 'ack') AND urgency IN ('wake', 'today') AND host_id IS NOT NULL AND (?1 = '' OR host_id = ?1)
+		ORDER BY opened_at, id`, id)
 	at := now.In(loc)
 	for _, h := range out {
 		h.derive(at)
@@ -210,28 +212,34 @@ func Hosts(ctx context.Context, tx *sqlitex.Tx, id string, now time.Time) ([]*Ho
 }
 
 func Disks(ctx context.Context, tx *sqlitex.Tx, hosts []*Host) error {
+	latest, minutes := map[string]*Latest{}, map[string]int64{}
 	for _, h := range hosts {
-		if h.Latest == nil {
-			continue
-		}
-		if err := each(ctx, tx, func(rows *sql.Rows) error {
-			var d Disk
-			if err := rows.Scan(&d.Mount, &d.UsedBytes, &d.TotalBytes, &d.UsedPct); err != nil {
-				return err
-			}
-			d.FreeBytes = d.TotalBytes - d.UsedBytes
-			h.Latest.Disks = append(h.Latest.Disks, d)
-			return nil
-		}, `WITH RECURSIVE m(mount) AS (
-				SELECT min(mount) FROM metrics.host_disks_1m WHERE host_id = ?1
-				UNION ALL
-				SELECT (SELECT min(mount) FROM metrics.host_disks_1m WHERE host_id = ?1 AND mount > m.mount) FROM m WHERE m.mount IS NOT NULL)
-			SELECT d.mount, d.used_bytes, d.total_bytes, d.used_pct FROM m
-			JOIN metrics.host_disks_1m d ON d.host_id = ?1 AND d.mount = m.mount AND d.ts = ?2 - ?2 % 60`, h.ID, h.Latest.SampledAt.Unix()); err != nil {
-			return err
+		if h.Latest != nil {
+			sampled := h.Latest.SampledAt.Unix()
+			latest[h.ID], minutes[h.ID] = h.Latest, sampled-sampled%60
 		}
 	}
-	return nil
+	page, err := json.Marshal(minutes)
+	if err != nil {
+		return err
+	}
+	return each(ctx, tx, func(rows *sql.Rows) error {
+		var hostID string
+		var d Disk
+		if err := rows.Scan(&hostID, &d.Mount, &d.UsedBytes, &d.TotalBytes, &d.UsedPct); err != nil {
+			return err
+		}
+		d.FreeBytes = d.TotalBytes - d.UsedBytes
+		latest[hostID].Disks = append(latest[hostID].Disks, d)
+		return nil
+	}, `WITH RECURSIVE m(host, minute, mount) AS (
+			SELECT key, value, (SELECT min(mount) FROM metrics.host_disks_1m WHERE host_id = key) FROM json_each(?1)
+			UNION ALL
+			SELECT host, minute, (SELECT min(mount) FROM metrics.host_disks_1m WHERE host_id = m.host AND mount > m.mount)
+			FROM m WHERE mount IS NOT NULL)
+		SELECT d.host_id, d.mount, d.used_bytes, d.total_bytes, d.used_pct FROM m
+		CROSS JOIN metrics.host_disks_1m d ON d.host_id = m.host AND d.mount = m.mount AND d.ts = m.minute
+		ORDER BY d.host_id, d.mount`, string(page))
 }
 
 func each(ctx context.Context, tx *sqlitex.Tx, scan func(*sql.Rows) error, query string, args ...any) error {

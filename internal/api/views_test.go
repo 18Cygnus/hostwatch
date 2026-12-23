@@ -178,3 +178,42 @@ func TestFR_HOST_07_A3_ADeleteFinishesAfterTheClientHangsUp(t *testing.T) {
 		t.Error(rec.Code, rec.Body, f.metricRows(t, id))
 	}
 }
+
+func TestFR_HOST_04_A6_EveryHostOfAPageGetsItsOwnDisksTagsAndIncidents(t *testing.T) {
+	f := newFleet(t)
+	a, b := f.reporting(t, "a", disks("/", "/a")), f.reporting(t, "b", disks("/b"))
+	f.enroll(t, f.invite(t, ""), "silent")
+	f.patch(t, a, `{"tag_ids":["`+f.tag(t, "one").ID+`"]}`, 200)
+	f.patch(t, b, `{"tag_ids":["`+f.tag(t, "two").ID+`"]}`, 200)
+	f.incident(t, "1", a, "today", "open", "about a")
+	f.incident(t, "2", b, "wake", "open", "about b")
+	want := map[string]string{"a": "/ /a|one|about a", "b": "/b|two|about b", "silent": "||"}
+	describe := func(h readmodel.Host) string {
+		var mounts, tags []string
+		if h.Latest != nil {
+			for _, d := range h.Latest.Disks {
+				mounts = append(mounts, d.Mount)
+			}
+		}
+		for _, tag := range h.Tags {
+			tags = append(tags, tag.Name)
+		}
+		reason := ""
+		if h.StatusReason != nil && h.Status != readmodel.StatusPending {
+			reason = *h.StatusReason
+		}
+		return strings.Join(mounts, " ") + "|" + strings.Join(tags, " ") + "|" + reason
+	}
+	page := into[listPage[readmodel.Host]](t, f.get(t, "/api/v1/hosts", "/api/v1/hosts", f.viewer), 200)
+	if len(page.Items) != 3 {
+		t.Fatal(page.Items)
+	}
+	for _, h := range page.Items {
+		if got := describe(h); got != want[h.Name] {
+			t.Error("list", h.Name, got)
+		}
+		if got := describe(f.host(t, h.ID)); got != want[h.Name] {
+			t.Error("detail", h.Name, got)
+		}
+	}
+}
