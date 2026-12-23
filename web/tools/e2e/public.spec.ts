@@ -67,7 +67,7 @@ async function signIn(page: Page, secret = password) {
 
 async function overview(page: Page) {
   await expect(page.locator('#gate')).toBeHidden();
-  await expect(page.locator('#view')).toContainText('No hosts in All hosts');
+  await expect(page.locator('#view')).toContainText('No hosts yet');
 }
 
 test('FR_SETUP_03 U7_1 U7_2 U7_3 U7_8 an empty hub on a home network over HTTP, by keyboard only', async ({ page }) => {
