@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { errors, web } from './app';
+import { buildHub, errors, guard, startHub, web } from './app';
 
 const address = '127.0.0.1:4174';
 const origin = `http://${address}`;
@@ -12,27 +12,15 @@ const evil = '<img src=x onerror=alert(1)>';
 const demo = /db-primary|edge-sg|api-prod|tokokita|103\.28|Dimas|Ops team|on call|Biznet|v0\.4|WIB|healthchecks/;
 
 let dir = '';
-let hub: ChildProcess;
+let hub: Awaited<ReturnType<typeof startHub>> | undefined;
 let setupCode = '';
 
-function start() {
-  return new Promise<void>((resolve, reject) => {
-    hub = spawn(path.join(dir, 'hw'), ['hub', '--listen', address, '--data-dir', path.join(dir, 'data'), '--config-dir', path.join(dir, 'config')]);
-    let log = '';
-    hub.stderr!.on('data', (chunk) => {
-      log += chunk;
-      setupCode = /setup_code=(\S+)/.exec(log)?.[1] ?? setupCode;
-      if (log.includes('msg=ready')) resolve();
-    });
-    hub.on('exit', (code) => reject(new Error(`hub exited ${code}: ${log}`)));
-  });
+async function start() {
+  hub = await startHub(dir, address);
+  setupCode = hub.code || setupCode;
 }
 
-const stop = () => new Promise<void>((resolve) => {
-  if (!hub || hub.exitCode !== null || hub.signalCode !== null) return resolve();
-  hub.once('exit', () => resolve());
-  hub.kill();
-});
+const stop = () => hub?.stop();
 
 test.describe.configure({ mode: 'serial' });
 test.use({ baseURL: origin });
@@ -40,7 +28,7 @@ test.use({ baseURL: origin });
 test.beforeAll(async () => {
   test.setTimeout(240_000);
   dir = mkdtempSync(path.join(tmpdir(), 'hw-release-'));
-  execFileSync('go', ['build', '-buildvcs=false', '-o', path.join(dir, 'hw'), './cmd/hw'], { cwd: path.join(web, '..') });
+  buildHub(dir);
   await start();
 });
 
@@ -49,21 +37,13 @@ test.afterAll(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-async function guard(page: Page) {
-  await page.addInitScript(() => {
-    Object.assign(window, { hwViolations: [] as string[] });
-    addEventListener('securitypolicyviolation', (event) => (window as any).hwViolations.push(`${event.effectiveDirective} ${event.blockedURI}`));
-  });
-  return async () => expect(await page.evaluate(() => (window as any).hwViolations)).toEqual([]);
-}
-
 const signIn = async (page: Page) => expect((await page.request.post('/api/v1/auth/login', { headers: { Origin: origin }, data: admin })).status()).toBe(200);
 const view = (page: Page) => page.locator('#view');
 
 test('FR_UI_02 FR_SETUP_03 a fresh hub, a signed-out browser and a session signed in through the API', async ({ page }) => {
   const csp = await guard(page);
   await page.goto('/#/settings');
-  await expect(view(page)).toContainText('This hub is not set up yet.');
+  await expect(page.getByRole('heading', { name: 'Set up hostwatch' })).toBeVisible();
   const setup = await page.request.post('/api/v1/setup/bootstrap', {
     headers: { Origin: origin },
     data: { setup_code: setupCode, recovery_key_saved: true, email: admin.email, display_name: 'Ada Lovelace', password: admin.password, public_url: origin, timezone: 'Asia/Tokyo' },
@@ -71,7 +51,7 @@ test('FR_UI_02 FR_SETUP_03 a fresh hub, a signed-out browser and a session signe
   expect(setup.status()).toBeLessThan(300);
   await page.context().clearCookies();
   await page.reload();
-  await expect(view(page)).toContainText('You are not signed in.');
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await signIn(page);
   await page.reload();
   await expect(view(page)).toContainText('Appearance');
