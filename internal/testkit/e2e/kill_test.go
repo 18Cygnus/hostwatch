@@ -17,7 +17,6 @@ type scenario struct {
 	w       *world
 	b       *browser
 	agents  []*agent
-	stream  *stream
 	tags    []string
 	busyFor time.Duration
 }
@@ -33,7 +32,6 @@ func busy(t *testing.T) *scenario {
 		a.reports(time.Minute)
 		s.agents = append(s.agents, a)
 	}
-	s.stream = s.b.stream()
 	return s
 }
 
@@ -86,6 +84,7 @@ func (s *scenario) interrupt(signal syscall.Signal, round int) {
 	w := s.w
 	w.t.Helper()
 	w.pass(time.Duration(rand.IntN(30)+1) * time.Second)
+	s.b.stream()
 	victim := w.current()
 	wait := rand.N(max(s.busyFor, time.Millisecond))
 	sent := make(chan struct{})
