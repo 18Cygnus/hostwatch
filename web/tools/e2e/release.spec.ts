@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -144,6 +144,46 @@ test('FR_HUB_07 FR_UI_13 a real agent enrolled with a new token gets a row that 
   } finally {
     agent.kill();
   }
+});
+
+test('FR_UI_03 FR_HUB_07 O3 seven tabs over plain HTTP: tabs hidden for a minute give their connection back', async ({ page, context }) => {
+  await signIn(page);
+  await page.close();
+  await context.addInitScript(() => Object.defineProperty(document, 'hidden', { configurable: true, get: () => !!(window as any).hwHidden }));
+  const turn = (tab: Page, hidden: boolean) =>
+    tab.evaluate((to) => {
+      (window as any).hwHidden = to;
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+  const live = (tab: Page) => expect(tab.locator('#sb-live')).toHaveAttribute('data-tip', 'Live');
+  const streams = new Set<Request>();
+  context.on('request', (request) => request.url().endsWith('/api/v1/stream') && streams.add(request));
+  context.on('requestfinished', (request) => streams.delete(request));
+  context.on('requestfailed', (request) => streams.delete(request));
+  const tabs: Page[] = [];
+  for (let i = 0; i < 6; i += 1) {
+    const tab = await context.newPage();
+    await tab.clock.install();
+    await tab.goto('/');
+    await live(tab);
+    await turn(tab, true);
+    tabs.push(tab);
+  }
+  const hung = await context.newPage();
+  await expect(hung.goto('/', { timeout: 3000 })).rejects.toThrow(/Timeout/);
+  await hung.close();
+  expect(streams.size).toBe(6);
+  for (const tab of tabs) await tab.clock.setSystemTime(Date.now() + 61_000);
+  await expect.poll(() => streams.size).toBe(0);
+  const seventh = await context.newPage();
+  await seventh.goto('/', { timeout: 10_000 });
+  await live(seventh);
+  await expect.poll(() => streams.size).toBe(1);
+  const read = tabs[0].waitForResponse((response) => response.url().includes('/api/v1/hosts') && response.ok());
+  const streamed = tabs[0].waitForResponse((response) => response.url().endsWith('/api/v1/stream') && response.ok());
+  await turn(tabs[0], false);
+  await Promise.all([read, streamed]);
+  await live(tabs[0]);
 });
 
 test('AC_SEC_05 FR_UI_14 hostile strings from the hub are text in a real browser', async ({ page }) => {
