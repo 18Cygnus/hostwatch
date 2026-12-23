@@ -209,13 +209,7 @@ func (v inventory) createEnrollmentToken(w http.ResponseWriter, r *http.Request)
 				return unknownGroup(err)
 			}
 		}
-		ttl, err := storeconfig.EnrollmentTTL(ctx, tx)
-		if err != nil {
-			return err
-		}
-		if in.TTL.value != nil {
-			ttl = *in.TTL.value
-		}
+		ttl := *cmp.Or(in.TTL.value, &settings.EnrollmentTTL)
 		token := storeconfig.EnrollmentToken{ID: ids.New(ids.Token, now), Label: label, Prefix: secret[:8],
 			GroupID: *cmp.Or(in.GroupID, new(string)), TagIDsJSON: list, AutoPing: autoPing, CreatedBy: principalOf(r).User.ID,
 			CreatedAt: now.Unix(), ExpiresAt: now.Unix() + int64(ttl)}
