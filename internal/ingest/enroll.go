@@ -96,13 +96,14 @@ func (s *Service) Enroll(ctx context.Context, token, remoteIP string, r *proto.E
 			return err
 		}
 		response.Name, response.HubPublicURL, response.Hints = host.Name, settings.PublicURL, s.hints(settings)
+		s.remember(host.SecretHash, host.ID)
 		return audit.Write(tx, now, audit.Entry{ActorLabel: "agent:" + host.ID, Action: "host.enroll", TargetType: "host", TargetID: host.ID,
 			IP: remoteIP, Meta: map[string]any{"name": host.Name, "token_prefix": t.Prefix}})
 	})
 	if err != nil {
+		s.Revoke(host.ID)
 		return proto.EnrollResponse{}, err
 	}
-	s.remember(host.SecretHash, host.ID)
 	ctx = context.WithoutCancel(ctx)
 	err = s.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
 		if !s.alive(host.ID) {
