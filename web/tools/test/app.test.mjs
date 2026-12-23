@@ -260,7 +260,7 @@ test('FR_HUB_07 U2_4 events update the page; duplicates and late ones do nothing
   await ready(app);
   const cpu = () => app.document.querySelector('[data-live="h-cpu-web-1"]').textContent;
   const row = app.document.querySelector('tr.row');
-  const update = (cpu_pct) => ({ host_id: 'hst_web-1', status: 'ok', presence_state: 'online', latest: { ...hub.hosts[0].latest, cpu_pct } });
+  const update = (cpu_pct) => ({ host_id: 'hst_web-1', status: 'ok', presence_state: 'online', latest: { ...hub.hosts[0].latest, sampled_at: at(cpu_pct * 1000), cpu_pct } });
   hub.push('host.updated', update(57), 500);
   await until(() => cpu() === '57%', 'the new value');
   assert.equal(app.document.querySelector('tr.row'), row);
@@ -389,6 +389,18 @@ test('FR_UI_03 a connection change leaves an open dialog alone', async (t) => {
   hub.cut();
   await until(() => state(app) === 'offline', 'offline', 10_000);
   assert.ok(app.document.getElementById('kept'));
+});
+
+test('FR_METRIC_05 a host that reports without a CPU value yet is not shown as silent, and its row still updates', async (t) => {
+  const first = host('web-1');
+  const hub = fakeHub({ hosts: [{ ...first, latest: { ...first.latest, cpu_pct: null } }] });
+  const app = await release(t, hub);
+  await ready(app);
+  const row = () => app.document.querySelector('tr.row').textContent;
+  assert.doesNotMatch(row(), /No heartbeat|Waiting/);
+  assert.match(row(), /—.*40%.*0\.50/s);
+  hub.push('host.updated', { host_id: first.id, status: 'ok', presence_state: 'online', latest: { ...first.latest, cpu_pct: null, load15: 0.75 } });
+  await until(() => row().includes('0.75'), 'the new load');
 });
 
 test('FR_UI_13 U2_9 thirty hosts updated over and over keep the same rows and node count', async (t) => {

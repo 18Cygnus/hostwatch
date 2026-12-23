@@ -18,7 +18,7 @@ if (DEMO){
   {id:'staging', group:'Internal', role:'Staging stack', region:'Jakarta · IDCloudHost', ip:'103.56.148.20', os:'Ubuntu 24.04', cores:4, ram:8, cpu:9, mem:37, disk:44, load:0.22, net:3, uptime:'2d 21h', status:'ok'},
   {id:'backup-nas', group:'Internal', role:'Restic backup target', region:'Bandung · On-prem', ip:'10.20.0.8', os:'TrueNAS SCALE', cores:4, ram:32, cpu:6, mem:31, disk:78, load:0.18, net:2, uptime:'203d 1h', status:'ok'},
 ]);
-  Object.assign(HOSTS.find(h => h.cpu == null), {silentFor: '7 min', lastReport: '13:55:02'});
+  Object.assign(HOSTS.find(h => h.cpu == null), {noData: true, silentFor: '7 min', lastReport: '13:55:02'});
   Object.assign(PROCS, {
   'PostgreSQL 16':[['postgres: autovacuum worker','postgres',21.4,'1.2 GB'],['postgres: checkpointer','postgres',9.8,'3.1 GB'],['postgres: app_rw SELECT','postgres',8.1,'412 MB'],['pgbouncer','pgbouncer',3.2,'96 MB'],['node_exporter','prometheus',0.4,'22 MB']],
   'BullMQ workers':[['node worker.js --q=email','app',38.2,'812 MB'],['node worker.js --q=export','app',31.7,'1.4 GB'],['node worker.js --q=webhook','app',14.9,'544 MB'],['dockerd','root',2.1,'188 MB'],['node_exporter','prometheus',0.3,'21 MB']],

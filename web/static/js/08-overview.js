@@ -44,7 +44,7 @@ function renderOverview(){
       <tbody>${rows.map(h => html`<tr class="row ${h.id === HOVER ? 'is-hover' : ''}" data-act="open" data-arg="${h.id}" tabindex="-1">
         <td><span class="hn">${sicon(h.status)}<span class="hn-t" title="${h.id}">${shortHost(h.id)}</span></span></td>
         <td class="mu"><span class="cl" title="${h.group}">${h.group}</span></td><td class="mu">${h.region.split(' · ')[0]}</td>
-        ${h.cpu == null ? html`<td colspan="6" class="downmsg"><span class="nohb">${I.pulse}${h.note || `No heartbeat · ${h.silentFor}`}${h.lastReport ? html`<span class="sep"></span><span class="last">last report <span class="mono">${h.lastReport}</span></span>` : ''}</span></td>` : html`
+        ${h.noData ? html`<td colspan="6" class="downmsg"><span class="nohb">${I.pulse}${h.note || `No heartbeat · ${h.silentFor}`}${h.lastReport ? html`<span class="sep"></span><span class="last">last report <span class="mono">${h.lastReport}</span></span>` : ''}</span></td>` : html`
         <td class="r">${heat(h.cpu, 70, 85, 'h-cpu-' + h.id)}</td><td class="r">${heat(h.mem, 75, 90, 'h-mem-' + h.id)}</td><td class="r">${heat(h.disk, 75, 85)}</td>
         <td class="r"><span class="${loadCls(h)}" data-live="h-load-${h.id}">${fNum(h.load, 2)}</span></td>
         <td class="r mono"><span class="netv" data-live="h-net-${h.id}">${fMbps(h.net)}</span></td><td class="r mono mu">${h.uptime}</td>`}

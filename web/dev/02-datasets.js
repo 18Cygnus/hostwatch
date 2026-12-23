@@ -35,6 +35,6 @@ const DEV_DS = ['worst', 'one', 'empty', 'many'].includes(DATASET) ? DATASET : n
     const open = INC.find(i => i.status === 'open');
     for (let n = 0; n < 1281; n++) INC.push({...open, id:'inc-m' + n, status:'open', host:HOSTS[n].id});
   }
-  HOSTS.forEach(h => { if (h.cpu == null) Object.assign(h, {silentFor: '7 min', lastReport: '13:55:02'}); });
+  HOSTS.forEach(h => { if (h.cpu == null) Object.assign(h, {noData: true, silentFor: '7 min', lastReport: '13:55:02'}); });
 })();
 

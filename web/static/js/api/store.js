@@ -81,15 +81,11 @@ function createStore({client, connect, onChange, reload}) {
     /** @type {StoredHost[]} */
     const hosts = [];
     let cursor = '';
-    try {
-      do {
-        const page = await client.get('/hosts?limit=200' + cursor);
-        hosts.push(...page.items);
-        cursor = page.next_cursor ? '&cursor=' + encodeURIComponent(page.next_cursor) : '';
-      } while (cursor);
-    } catch (error) {
-      if (!(error instanceof ApiError && error.status === 404)) throw error;
-    }
+    do {
+      const page = await client.get('/hosts?limit=200' + cursor);
+      hosts.push(...page.items);
+      cursor = page.next_cursor ? '&cursor=' + encodeURIComponent(page.next_cursor) : '';
+    } while (cursor);
     return hosts;
   }
 

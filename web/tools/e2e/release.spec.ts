@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { errors, web } from './app';
@@ -93,8 +93,8 @@ test('FR_UI_01 U2_8 a release build shows the hub and no demo data', async ({ pa
   expect(await page.locator('body').innerText()).not.toMatch(demo);
   await page.keyboard.press('Control+k');
   await expect(page.locator('#cmdk-list')).not.toContainText(/Add host|alert rule|uptime check|Simulate/);
-  expect(refused.filter((pathname) => pathname !== '/api/v1/hosts')).toEqual([]);
-  expect(seen.filter((message) => !message.includes('404'))).toEqual([]);
+  expect(refused).toEqual([]);
+  expect(seen).toEqual([]);
   await csp();
 });
 
@@ -110,6 +110,39 @@ test('FR_UI_03 U2_4 a hub that stops is offline within 10 s and live again witho
   await expect(page.locator('#sb-live')).toHaveClass('sb-live', { timeout: 40_000 });
   await expect(page.locator('#dstate')).toBeHidden();
   expect(await page.evaluate(() => (window as any).hwSameDocument)).toBe(true);
+});
+
+test('FR_HUB_07 FR_UI_13 a real agent enrolled with a new token gets a row that the stream updates', async ({ page }) => {
+  test.setTimeout(90_000);
+  const seen = errors(page);
+  await signIn(page);
+  await page.goto('/#/overview');
+  await expect(view(page)).toContainText('No hosts in All hosts');
+  const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
+  const created = await page.request.post('/api/v1/enrollment-tokens', { headers: { Origin: origin, 'X-CSRF-Token': csrf_token }, data: {} });
+  expect(created.status()).toBe(201);
+  const proc = path.join(dir, 'proc');
+  cpSync(path.join(web, '../internal/agent/collect/testdata/container/proc'), proc, { recursive: true });
+  const load = (value: string) => writeFileSync(path.join(proc, 'loadavg'), `${value} ${value} ${value} 1/100 1\n`);
+  load('0.11');
+  const agent = spawn(path.join(dir, 'hw'), ['agent', 'run', '--allow-insecure-http', '--hub', origin, '--name', 'e2e-agent', '--interval', '10', '--creds-file', path.join(dir, 'agent.json')], {
+    env: { ...process.env, HW_TOKEN: (await created.json()).secret, HW_PROC_ROOT: proc },
+  });
+  try {
+    const row = page.locator('tr.row[data-arg="e2e-agent"]');
+    await expect(row).toContainText('0.11', { timeout: 30_000 });
+    await page.waitForTimeout(1000);
+    const listed: string[] = [];
+    page.on('request', (request) => new URL(request.url()).pathname.startsWith('/api/v1/hosts') && listed.push(request.url()));
+    const element = await row.elementHandle();
+    load('0.22');
+    await expect(row).toContainText('0.22', { timeout: 30_000 });
+    expect(await row.evaluate((now, before) => now === before, element)).toBe(true);
+    expect(listed).toEqual([]);
+    expect(seen).toEqual([]);
+  } finally {
+    agent.kill();
+  }
 });
 
 test('AC_SEC_05 FR_UI_14 hostile strings from the hub are text in a real browser', async ({ page }) => {

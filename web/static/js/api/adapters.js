@@ -56,6 +56,7 @@ function hostRow(host, {now, zone}) {
     uptime: uptimeText(latest?.uptime_seconds),
     status: host.status,
     alert: host.status_reason ?? undefined,
+    noData: !latest,
     note: silent,
     get silentFor() { return seen == null ? '' : durationText(now() - seen); },
     lastReport: seen == null ? '' : clockText(seen, zone),
