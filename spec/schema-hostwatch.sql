@@ -515,7 +515,7 @@ CREATE TABLE hub_settings (
   on_call_label                 TEXT CHECK (on_call_label IS NULL OR length(on_call_label) <= 100), -- free text for the incident action bar
   -- first-run setup (one-time code printed to the log or by `hw bootstrap-token`)
   setup_completed_at            INTEGER,                      -- non-NULL closes /api/v1/setup/* permanently
-  setup_code_hash               TEXT CHECK (setup_code_hash IS NULL OR length(setup_code_hash) = 64),
+  setup_code_hash               TEXT CHECK (setup_code_hash IS NULL OR length(setup_code_hash) = 64), -- sha256 of the code made by hw bootstrap-token only; the code the hub prints at start stays in memory
   setup_code_expires_at         INTEGER,
   setup_failed_attempts         INTEGER NOT NULL DEFAULT 0,   -- global counter; 10 wrong codes cancel the code
   -- agents and presence

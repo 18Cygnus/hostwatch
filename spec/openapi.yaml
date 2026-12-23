@@ -157,7 +157,7 @@ paths:
       - setup
       summary: Show the recovery key (wizard step b)
       description: |-
-        Returns the master key in recovery form, so the admin can store it before the account exists. Needs the setup code. The key is sent only over HTTPS or to a loopback peer; on any other plain HTTP request the response has `recovery_key: null` and `delivery: cli` (ADR-0032, FR-SETUP-03). Reloading the page and calling again returns the same key. Once the first user exists the route is gone (404 `setup_completed`). Never cached, never logged. Wrong code: 401 `invalid_setup_code`; 5 wrong codes from one IP lock the setup path for that IP for 15 minutes; 10 wrong codes from anywhere cancel the code.
+        Returns the master key in recovery form, so the admin can store it before the account exists. Needs the setup code. The key is sent only over HTTPS. On plain HTTP, including loopback and SSH tunnels, delivery is cli and recovery_key is null (ADR-0032, FR-SETUP-03). Reloading the page and calling again returns the same key. Once the first user exists the route is gone (404 `setup_completed`). Never cached, never logged. Wrong code: 401 `invalid_setup_code`; 5 wrong codes from one IP lock the setup path for that IP for 15 minutes; 10 wrong codes from anywhere cancel the code.
 
         Specific error codes: `invalid_setup_code`, `setup_completed`.
       requestBody:
@@ -263,7 +263,7 @@ paths:
       - auth
       summary: Log in with email and password
       description: |-
-        Creates a server-side session and sets the cookie (`__Host-hw_session` on HTTPS, else `hw_session`). Always issues a fresh session id and discards any old cookie (no session fixation). Same 401 for unknown email, wrong password and disabled account. Limits: 5 failures in 15 minutes for one (email, IP) pair start an exponential delay from 30 s up to 15 minutes; 30 failures per IP per 15 minutes in total; locked answers are 429 with Retry-After. At most 2 argon2id hashes run at once (FR-AUTH-05); a request that waits more than 5 s gets 503 `unavailable` with Retry-After 1.
+        Creates a server-side session and sets the cookie (`__Host-hw_session` on HTTPS, else `hw_session`). Always issues a fresh session id and discards any old cookie (no session fixation). Same 401 for unknown email, wrong password and disabled account. Limits: 5 failures in 15 minutes for one (email, IP) pair start an exponential delay from 30 s up to 15 minutes; 30 failures per IP per 15 minutes in total; locked answers are 429 with Retry-After. At most 2 argon2id hashes run at once (FR-AUTH-05); a request that waits more than 5 s gets 503 `unavailable` with Retry-After 1. The `auth` rate limit class also allows 60 requests per minute per IP.
 
         Specific error codes: `invalid_credentials`, `rate_limited`, `unavailable`.
       requestBody:
@@ -1341,7 +1341,8 @@ paths:
       tags:
       - hub
       summary: Read hub settings
-      description: Secrets are never returned (heartbeat_url_set only). Viewers need timezone and quiet hours.
+      description: Secrets are never returned (heartbeat_url_set only). An admin gets every field. A viewer gets only timezone, quiet_enabled,
+        quiet_start, quiet_end and digest_time.
       security:
       - sessionCookie:
         - viewer
@@ -1372,7 +1373,7 @@ paths:
       - hub
       summary: Change hub settings
       description: |-
-        Partial update. Writes an audit event. A non-https public_url succeeds with warning public_url_not_https. Enrolled agents keep their stored hub URL.
+        Partial update. Writes an audit event. A non-https public_url succeeds with warning public_url_not_https. Enrolled agents keep their stored hub URL. A change between http and https renames the session cookie, so the hub revokes every session in the same transaction, the caller's included, and adds the warning sessions_revoked_log_in_again. The request still gets its full response, and open streams get bye. A new public_url whose origin differs from the Origin of the request succeeds with warning public_url_differs_from_this_page: from then on a browser can write only from the new address.
 
         Specific error codes: `invalid_timezone`, `target_blocked`.
       requestBody:
@@ -1468,7 +1469,9 @@ paths:
       summary: Live updates (Server-Sent Events)
       description: 'One-way channel hub to browser (FR-HUB-07). Content type `text/event-stream`. Cookie session or bearer token with scope read;
         no token in the URL. The hub sends `hello` first, then events, and a `:keepalive` comment every 15 s. Each event has an `id`. After a
-        reconnect the browser sends `Last-Event-ID`; the hub replays from a ring of the last 500 events or 120 s, otherwise sends `resync`. Host
+        reconnect the browser sends `Last-Event-ID`; the hub replays from a ring of the last 500 events or 120 s, otherwise sends `resync`.
+        The hub sends `retry: 1000` at the start of the stream. A proxy may cut the connection at a fixed age with an error instead of a clean
+        end (smol ingress: 120 s), so the client reconnects on error as well as on end of stream. Host
         updates are coalesced to at most one per host per 2 s. Payloads carry no secrets, so viewers receive the same stream. Max 10 streams per
         principal. The hub closes the stream with `event: bye` when the session is revoked. Events: hello, host.updated, host.created, host.deleted,
         incident.changed, check.updated, rule.state_changed, hub.status_changed (refetch /hub/status), resync.'
@@ -5074,7 +5077,7 @@ paths:
       - agent
       summary: Push samples and heartbeat
       description: |-
-        0 to 40 samples per request, body up to 256 KiB (gzip allowed). An empty samples array is a heartbeat. Every push that passes authentication and the rate limit advances `last_seen_at`, even when its body is rejected (400, 413, 422, 426). Host facts and `last_sample_ts` change only on a valid push. A gzip body may be at most 64 KiB before and 256 KiB after decompression. Other `Content-Encoding` values, duplicate keys and trailing data are 400. The 200 is sent after the samples are committed. The per-IP limit on unknown bearers never blocks a known agent_secret. Duplicates are ignored and counted as success. Details in 04-agent-protocol.md.
+        0 to 40 samples per request, body up to 256 KiB (gzip allowed). An empty samples array is a heartbeat. Every push that passes authentication and the rate limit advances `last_seen_at`, even when its body is rejected (400, 413, 422, 426). Host facts and `last_sample_ts` change only on a valid push. A gzip body may be at most 64 KiB before and 256 KiB after decompression. Other `Content-Encoding` values, duplicate keys and trailing data are 400. The 200 is sent after the samples are committed. The per-IP limit on unknown bearers never blocks a known agent_secret. Duplicates are ignored and counted as success. A sample more than 600 seconds ahead of the hub clock or of `sent_at` rejects the whole request with 400 `invalid_timestamp`. 503 with `Retry-After: 5` means the sample queue is full, the body read timed out, or a body larger than 16 KiB found all 16 slots busy. Details in 04-agent-protocol.md.
 
         Specific error codes: `invalid_credentials`, `payload_too_large`, `unsupported_protocol`, `validation_failed`, `invalid_timestamp`.
       requestBody:
@@ -5804,9 +5807,9 @@ components:
           enum:
           - shown
           - cli
-          description: shown = the request arrived over HTTPS (direct TLS or X-Forwarded-Proto https from a trusted proxy) or from a loopback peer that
-            is not proxied, and recovery_key carries the key. cli = any other plain HTTP request; the key is never sent and the wizard tells the admin
-            to run `hw master-key show` on the hub machine (ADR-0032).
+          description: The key is sent only over HTTPS. On plain HTTP, including loopback and SSH tunnels, delivery is cli and recovery_key is null.
+            shown = the request arrived over HTTPS (direct TLS or X-Forwarded-Proto https from a trusted proxy), and recovery_key carries the key.
+            cli = any plain HTTP request; the wizard tells the admin to run `hw master-key show` on the hub machine (ADR-0032).
         key_id:
           type: string
           description: Fingerprint of the master key, also shown on the Backups page and in manifest.json.
@@ -5840,7 +5843,8 @@ components:
           writeOnly: true
         public_url:
           type: string
-          description: Stable origin of the hub, for example https://hub.example.net. http:// is accepted with a warning.
+          description: 'ASCII origin only: http or https, host (IDN as punycode), optional port 1 to 65535; no path, query, fragment or userinfo. Stored
+            lowercase. http:// on a public address is accepted with a warning.'
           format: uri
         timezone:
           type: string
@@ -6434,50 +6438,30 @@ components:
         retention_audit_days:
           type: integer
           description: 0 = keep forever, else at least 90.
+          maximum: 2147483647
           default: 365
         retention_incident_days:
           type: integer
           description: 0 = keep forever, else at least 30.
+          maximum: 2147483647
           default: 365
         updated_at:
           type: string
           description: RFC 3339 timestamp in UTC (suffix Z).
           format: date-time
       required:
-      - public_url
       - timezone
-      - agent_interval_seconds
-      - enrollment_token_ttl_seconds
-      - startup_grace_intervals
-      - restore_grace_seconds
-      - max_hosts
-      - allow_private_targets
-      - session_idle_hours
-      - session_absolute_hours
-      - invite_ttl_hours
-      - group_wait_seconds
-      - group_interval_seconds
       - quiet_enabled
       - quiet_start
       - quiet_end
       - digest_time
-      - heartbeat_url_set
-      - heartbeat_needs_reentry
-      - retention_samples_hours
-      - retention_disk_points_hours
-      - retention_rollup_1m_days
-      - retention_rollup_1h_days
-      - retention_check_results_days
-      - retention_check_rollups_days
-      - retention_events_days
-      - retention_audit_days
-      - retention_incident_days
-      - updated_at
     HubSettingsPatch:
       type: object
       properties:
         public_url:
           type: string
+          description: 'ASCII origin only: http or https, host (IDN as punycode), optional port 1 to 65535; no path, query, fragment or userinfo. Stored
+            lowercase. http:// on a public address is accepted with a warning.'
           format: uri
         timezone:
           type: string
@@ -6602,10 +6586,12 @@ components:
         retention_audit_days:
           type: integer
           description: 0 = keep forever, else at least 90.
+          maximum: 2147483647
           default: 365
         retention_incident_days:
           type: integer
           description: 0 = keep forever, else at least 30.
+          maximum: 2147483647
           default: 365
         heartbeat_url:
           type:
@@ -6628,6 +6614,8 @@ components:
             - public_url_not_https
             - public_url_changed_agents_keep_old_url
             - timezone_changed_schedules_shift
+            - sessions_revoked_log_in_again
+            - public_url_differs_from_this_page
       required:
       - settings
       - warnings
@@ -7580,6 +7568,8 @@ components:
       properties:
         hub_url:
           type: string
+          description: The stored public_url. On http:// anyone on the network path can replace the install script, which runs as root, so the
+            UI must warn.
         install_script_url:
           type: string
         group:
@@ -10161,6 +10151,11 @@ components:
           oneOf:
           - $ref: '#/components/schemas/HostLatest'
           - type: 'null'
+        edited:
+          type: boolean
+          description: True when host data other than status and latest changed, such as name, role, notes, group or tags. Renaming a group or
+            a tag marks every host that has it. A client merges all hosts marked edited in one round into a single GET /hosts, not one request
+            per host. Absent means false.
       required:
       - host_id
       - status
@@ -10420,6 +10415,7 @@ components:
           type: integer
           minimum: 0
           maximum: 20
+          description: Samples in the agent ring besides the newest one (ring size minus one).
         dropped_samples:
           type: integer
           minimum: 0
