@@ -98,6 +98,7 @@ enroll)
 	echo "host $(wc -l <"$HWT/enrolls")" >/var/lib/hostwatch-agent/credentials.json
 	;;
 status)
+	printf '%s ' "$@" >"$HWT/status.args"
 	echo "state: ${FAKE_STATE:-online}"
 	echo "hub: ${FAKE_HUB-}"
 	echo 'name: "app-jkt-03"'
@@ -921,6 +922,28 @@ func TestFR_AGENT_11_SettingsIgnoredOnAnEnrolledHostAreNamed(t *testing.T) {
 			if r := b.ok("--version", "0.1.0", option, "x"); !strings.Contains(r.stdout, "only apply when a host enrolls") {
 				t.Errorf("%s: %q", option, r.stdout)
 			}
+		}
+	})
+}
+
+func TestFR_AGENT_11_EveryWaitHasALimit(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		b := newBox(t, shell, h).installed(h, "0.1.0")
+		if got := b.read("status.args"); got != "agent status --wait 60 --creds-file /var/lib/hostwatch-agent/credentials.json " {
+			t.Errorf("the first push is awaited with %q", got)
+		}
+		downloads := 0
+		for _, step := range strings.Split(b.read("steps"), "\n") {
+			if strings.HasPrefix(step, "curl ") {
+				downloads++
+				if !strings.Contains(step, " --connect-timeout 30 --max-time 600 ") {
+					t.Errorf("download without a time limit: %q", step)
+				}
+			}
+		}
+		if downloads != 2 {
+			t.Errorf("%d downloads, want the archive and checksums.txt", downloads)
 		}
 	})
 }
