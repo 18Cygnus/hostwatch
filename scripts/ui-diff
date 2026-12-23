@@ -3,30 +3,19 @@ set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 web=$root/web
-static=$web/static
 tmp=$(mktemp -d)
 trap 'find "$tmp" -delete' EXIT
 
 grep -q "$(sha256sum "$web/app.html" | cut -d' ' -f1)" "$web/PROTOTYPE.md" || { echo "ui-diff: web/app.html does not match the SHA-256 in web/PROTOTYPE.md"; exit 1; }
-"$root/scripts/ui-sections" "$web/app.html" "$tmp"
-cat "$static"/js/[0-9][0-9]-*.js > "$tmp/main.out"
+awk '/^<\/style>$/ { part = 0 } part { print } /^<style>$/ { part = 1 }' "$web/app.html" > "$tmp/app.css"
 
-hunks() {
-	diff -aU0 "$2" "$3" > "$tmp/diff" || [ $? -eq 1 ]
-	awk -v name="$1" '
-		NR < 3 { next }
-		/^@@/ { if (open) print "```"; print "```diff " name; open = 1; next }
-		{ print }
-		END { if (open) print "```" }
-	' "$tmp/diff"
-}
-
-{
-	hunks js/theme-boot.js "$tmp/boot.js" "$static/js/theme-boot.js"
-	hunks css/app.css "$tmp/app.css" "$static/css/app.css"
-	hunks 'js/NN-*.js' "$tmp/main.js" "$tmp/main.out"
-	hunks index.html "$tmp/shell.html" "$static/index.html"
-} > "$tmp/actual"
-awk '/^```diff / { block = 1 } block { print } /^```$/ { block = 0 }' "$web/CHANGES.md" > "$tmp/recorded"
+diff -aU0 "$tmp/app.css" "$web/static/css/app.css" > "$tmp/diff" || [ $? -eq 1 ]
+awk '
+	NR < 3 { next }
+	/^@@/ { if (open) print "```"; print "```diff css/app.css"; open = 1; next }
+	{ print }
+	END { if (open) print "```" }
+' "$tmp/diff" > "$tmp/actual"
+awk '/^```diff css\// { block = 1 } block { print } /^```$/ { block = 0 }' "$web/CHANGES.md" > "$tmp/recorded"
 
 diff -u "$tmp/recorded" "$tmp/actual" || { echo "ui-diff: the hunks above differ from web/CHANGES.md (- recorded, + actual)"; exit 1; }

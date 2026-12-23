@@ -47,7 +47,7 @@ function toast(msg, {action, onAction, duration = 3600} = {}){
   const flip = flipToasts(box);
   const el = document.createElement('div');
   el.className = 'toast'; el.setAttribute('data-enter', '');
-  el.innerHTML = `<span class="t-msg">${esc(msg)}</span>${action ? `<button class="t-act btn">${esc(action)}</button>` : ''}<button class="t-x btn" aria-label="Dismiss">${I.x}</button>`;
+  setHTML(el, html`<span class="t-msg">${msg}</span>${action ? html`<button class="t-act btn">${action}</button>` : ''}<button class="t-x btn" aria-label="Dismiss">${I.x}</button>`);
   box.append(el); flip(); placeToasts(first);
   void el.offsetWidth; el.removeAttribute('data-enter');
   const c = {rem: duration, start: 0, timer: 0,
@@ -91,18 +91,20 @@ function render(){
   const prevCharts = snapMorph(v);
   v.classList.toggle('is-stale', LIVE.state === 'stale');
   v.classList.toggle('is-offline', LIVE.state === 'offline');
-  if (LIVE.state === 'loading'){
-    v.innerHTML = renderSkeleton();
+  if (NOTICE){
+    setHTML(v, html`<p class="mu u-none">${NOTICE}</p>`);
+  } else if (LIVE.state === 'loading'){
+    setHTML(v, renderSkeleton());
   } else {
     const body = S.route === 'overview' ? (S.host ? renderHost() : renderOverview()) : S.route === 'incidents' ? renderIncidents() : S.route === 'uptime' ? renderUptime() : S.route === 'logs' ? renderLogs() : S.route === 'alerts' ? renderAlerts() : renderSettings();
-    v.innerHTML = body;
+    setHTML(v, body);
   }
   /* Every page has a name: the tab title says where you are, and a page without a visible heading gets a hidden h1 so
      headings navigation has a top (c8). */
   const sec = {overview: 'Overview', incidents: 'Incidents', uptime: 'Uptime checks', logs: 'Logs', alerts: 'Alert rules', settings: 'Settings'}[S.route] || 'hostwatch';
   const sub = S.route === 'overview' ? S.host : S.route === 'incidents' ? INC.find(i => i.id === S.inc && (mIncOpen || !isMobile()))?.title : S.route === 'uptime' ? cById(S.check)?.name : S.route === 'alerts' ? rById(AL.rule)?.name : '';
   document.title = `${sub ? sub + ' · ' : ''}${sec} · hostwatch`;
-  if (![...v.querySelectorAll('h1')].some(h => h.offsetParent)) v.insertAdjacentHTML('afterbegin', `<h1 class="sr">${esc(sec)}</h1>`);
+  if (![...v.querySelectorAll('h1')].some(h => h.offsetParent)) addHTML(v, 'afterbegin', html`<h1 class="sr">${sec}</h1>`);
   liveEls = null; renderedSig = dataSig();
   if (LIVE.state !== 'loading' && S.route === 'logs'){ logsAfterRender(v); syncLiveWidth(); }
   if (LIVE.state !== 'loading' && S.route === 'alerts') syncQuietWidth();
