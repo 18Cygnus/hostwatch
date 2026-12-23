@@ -9,6 +9,7 @@ const POLL_MS = 5000;
 const RENEW_MS = 30 * 60000;
 const REPAINT_MS = 10000;
 const GATHER_MS = 200;
+const HIDDEN_MS = 60000;
 
 /** @typedef {{key: string, keep?: string, everyMs?: number, stale?: (event: string, body: any) => boolean, load: (get: (path: string) => Promise<any>) => Promise<unknown>}} ScreenData */
 
@@ -50,6 +51,9 @@ function createStore({client, connect, onChange, reload}) {
   };
   /** @type {number | null} */
   let downSince = null;
+  /** @type {number | null} */
+  let hiddenAt = null;
+  let parked = false;
   let reachable = true, polledAt = 0, askedAt = 0, paintedAt = 0, heardAt = 0, tickedAt = Date.now(), session = 0, applied = 0, again = false;
   /** @type {Promise<unknown> | null} */
   let running = null;
@@ -150,7 +154,7 @@ function createStore({client, connect, onChange, reload}) {
     if (mine !== session) return;
     state.phase = state.hub ? 'ready' : 'failed';
     update();
-    if (state.hub) stream.open();
+    if (state.hub && !parked) stream.open();
   }
 
   async function pull() {
@@ -267,6 +271,19 @@ function createStore({client, connect, onChange, reload}) {
       await load();
     },
     logout: () => client.logout(),
+    /** @param {boolean} hidden */
+    visibility(hidden) {
+      if (hidden) {
+        hiddenAt ??= Date.now();
+        return;
+      }
+      hiddenAt = null;
+      if (parked) {
+        parked = false;
+        if (state.phase === 'ready') stream.open();
+      } else stream.wake();
+      this.tick();
+    },
     retry() {
       if (state.phase === 'failed') return load();
       if (state.phase !== 'ready') return;
@@ -278,6 +295,11 @@ function createStore({client, connect, onChange, reload}) {
     tick() {
       const now = Date.now();
       const due = now - polledAt >= POLL_MS;
+      if (!parked && hiddenAt !== null && now - hiddenAt >= HIDDEN_MS) {
+        parked = true;
+        stream.stop();
+        downSince = null;
+      }
       if (now - tickedAt >= STREAM_IDLE_MS) stream.wake();
       tickedAt = now;
       if (state.phase === 'failed' && due) {
@@ -285,7 +307,7 @@ function createStore({client, connect, onChange, reload}) {
         load().finally(() => { polledAt = Date.now(); });
       }
       if (state.phase !== 'ready') return;
-      if (shown && (state.screen?.error ? now - shown.askedAt >= POLL_MS : now - shown.askedAt >= (shown.spec.everyMs ?? Infinity))) pull();
+      if (shown && !parked && (state.screen?.error ? now - shown.askedAt >= POLL_MS : now - shown.askedAt >= (shown.spec.everyMs ?? Infinity))) pull();
       if (due && (state.error || (downSince !== null && now - downSince >= GRACE_MS) || now - askedAt >= RENEW_MS)) {
         polledAt = now;
         const gone = !reachable;

@@ -11,9 +11,11 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-func wireStream(ctx context.Context, db *sqlitex.DB, accounts *auth.Service, key secrets.Key, o Options) (map[string]http.Handler, error) {
+func wireStream(ctx context.Context, db *sqlitex.DB, accounts *auth.Service, account map[string]http.Handler, key secrets.Key, o Options) (map[string]http.Handler, error) {
 	feed := api.NewFeed(db, accounts, clock.Real{}, o.Log)
 	handlers := api.HubHandlers(db, accounts, key, clock.Real{}, o.Log)
 	handlers["getStream"] = feed
+	handlers["updateHubSettings"] = feed.Announce(handlers["updateHubSettings"])
+	account["updateMe"] = feed.Announce(account["updateMe"])
 	return handlers, feed.Start(ctx)
 }

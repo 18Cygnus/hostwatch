@@ -9,6 +9,7 @@ const PENDING = new Set([
   'backups',
 ]);
 let DEMO = false, NOTICE = '', CAN_WRITE = true, HUB_VERSION = '', SAMPLE_HOST = 'my-server', RECENT_SPAN = 'latest', ZONE = 'UTC', HOVER = null;
+let saveAlerts = () => {}, resetAlerts = () => {}, aSavedHTML = () => '';
 let APP_T0 = 0, appNow = () => 0, routable = () => true, reconnect = () => {}, pageShown = () => {};
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };

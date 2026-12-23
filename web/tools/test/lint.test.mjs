@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -26,4 +26,17 @@ test('FR_UI_14 ui-lint refuses every way around the html tag', (t) => {
   };
   assert.equal(lint('setHTML(el, html`<b title="${h.name}">${h.name}</b>`);'), 0);
   assert.deepEqual(refused.filter((line) => lint(line) !== 1), []);
+});
+
+test('FR_UI_01 O4 ui-names refuses a name the release scripts do not have', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'ui-names-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const web = path.join(import.meta.dirname, '../..');
+  cpSync(path.join(web, 'static/js'), dir, { recursive: true });
+  const names = () => spawnSync(path.join(web, '../scripts/ui-names'), [dir], { encoding: 'utf8' });
+  assert.equal(names().status, 0, names().stderr);
+  appendFileSync(path.join(dir, '17-events.js'), 'const later = () => onlyInDevBuilds();\n');
+  const refused = names();
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /17-events\.js.*onlyInDevBuilds/);
 });

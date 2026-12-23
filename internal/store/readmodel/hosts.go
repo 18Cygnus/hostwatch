@@ -31,7 +31,6 @@ type Disk struct {
 	Mount      string  `json:"mount"`
 	TotalBytes int64   `json:"total_bytes"`
 	UsedBytes  int64   `json:"used_bytes"`
-	FreeBytes  int64   `json:"free_bytes"`
 	UsedPct    float64 `json:"used_pct"`
 }
 
@@ -229,7 +228,6 @@ func Disks(ctx context.Context, tx *sqlitex.Tx, hosts []*Host) error {
 		if err := rows.Scan(&hostID, &d.Mount, &d.UsedBytes, &d.TotalBytes, &d.UsedPct); err != nil {
 			return err
 		}
-		d.FreeBytes = d.TotalBytes - d.UsedBytes
 		latest[hostID].Disks = append(latest[hostID].Disks, d)
 		return nil
 	}, `WITH RECURSIVE m(host, minute, mount) AS (

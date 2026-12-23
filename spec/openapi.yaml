@@ -182,6 +182,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -236,6 +238,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -291,6 +295,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -400,6 +406,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -444,6 +452,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -630,6 +640,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -812,6 +824,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -955,6 +969,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -1042,6 +1058,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '410':
           $ref: '#/components/responses/Gone'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -1090,6 +1108,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '410':
           $ref: '#/components/responses/Gone'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -1399,6 +1419,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -1469,11 +1491,11 @@ paths:
       summary: Live updates (Server-Sent Events)
       description: 'One-way channel hub to browser (FR-HUB-07). Content type `text/event-stream`. Cookie session or bearer token with scope read;
         no token in the URL. The hub sends `hello` first, then events, and a `:keepalive` comment every 15 s. Each event has an `id`. After a
-        reconnect the browser sends `Last-Event-ID`; the hub replays from a ring of the last 500 events or 120 s, otherwise sends `resync`.
+        reconnect the client sends `Last-Event-ID`; the hub replays from a ring of the last 500 events or 120 s, otherwise sends `resync`.
         The hub sends `retry: 1000` at the start of the stream. A proxy may cut the connection at a fixed age with an error instead of a clean
         end (smol ingress: 120 s), so the client reconnects on error as well as on end of stream. Host
         updates are coalesced to at most one per host per 2 s. Payloads carry no secrets, so viewers receive the same stream. Max 10 streams per
-        principal. The hub closes the stream with `event: bye` when the session is revoked. Events: hello, host.updated, host.created, host.deleted,
+        principal. The hub closes the stream with `event: bye` only when the session or token is no longer valid. A stopping hub or a database error closes it without bye, and the client reconnects. Events: hello, host.updated, host.created, host.deleted,
         incident.changed, check.updated, rule.state_changed, hub.status_changed (refetch /hub/status), resync.'
       security:
       - sessionCookie:
@@ -1522,6 +1544,10 @@ paths:
           $ref: '#/components/schemas/StreamRuleStateChanged'
         resync:
           $ref: '#/components/schemas/StreamResync'
+        hub.status_changed:
+          $ref: '#/components/schemas/StreamHubStatusChanged'
+        bye:
+          $ref: '#/components/schemas/StreamBye'
   /api/v1/hosts:
     get:
       operationId: listHosts
@@ -1748,6 +1774,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -2080,6 +2108,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -2138,6 +2168,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -2162,7 +2194,7 @@ paths:
       - groups
       summary: Delete a group
       description: |-
-        409 `group_not_empty` while hosts use it. System groups: 409 `system_group`.
+        409 `group_not_empty` while hosts or checks use it. System groups: 409 `system_group`.
 
         Specific error codes: `group_not_empty`, `system_group`.
       parameters:
@@ -2283,6 +2315,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -2401,9 +2435,10 @@ paths:
       tags:
       - enrollment
       summary: Create an enrollment token
-      description: Token that can only create new hosts. Lifetime 15 minutes, 1 hour (default) or 24 hours, reusable while active. Returns the
-        secret once and ready install snippets. The Add host modal calls this after the admin picked group, tags, lifetime and auto_ping (two-phase modal).
-        "Change options" creates a new token and revokes the old one. install.one_liner carries no --group because the token carries the group.
+      description: |-
+        Token that can only create new hosts. Lifetime 15 minutes, 1 hour (default) or 24 hours, reusable while active. Returns the secret once and ready install snippets. The Add host modal calls this after the admin picked group, tags, lifetime and auto_ping (two-phase modal). "Change options" creates a new token and revokes the old one. install.one_liner carries no --group because the token carries the group. 422 `invalid_config` while public_url is empty; no token is created.
+
+        Specific error codes: `invalid_config`.
       requestBody:
         required: true
         content:
@@ -2427,6 +2462,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -2443,6 +2480,7 @@ paths:
       x-hw-fr-area: HOST
       x-hw-screen: Add host modal
       x-hw-error-codes:
+      - invalid_config
       - session_required
   /api/v1/enrollment-tokens/{enrollment_token_id}:
     get:
@@ -2632,6 +2670,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -2824,6 +2864,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -3153,6 +3195,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -3244,6 +3288,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -3331,6 +3377,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -3463,6 +3511,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -3736,6 +3786,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -3794,6 +3846,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -3852,6 +3906,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -3905,6 +3961,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -3974,6 +4032,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -4090,6 +4150,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -4223,6 +4285,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -4313,6 +4377,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -4448,6 +4514,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -4541,6 +4609,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -4805,6 +4875,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -4861,6 +4933,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -6855,8 +6929,6 @@ components:
           type: integer
         used_bytes:
           type: integer
-        free_bytes:
-          type: integer
         used_pct:
           type: number
           minimum: 0
@@ -7069,6 +7141,7 @@ components:
         presence:
           $ref: '#/components/schemas/Presence'
         latest:
+          description: Null when the host is not online or the sample is older than 10 minutes.
           oneOf:
           - $ref: '#/components/schemas/HostLatest'
           - type: 'null'
@@ -10149,6 +10222,7 @@ components:
           - offline
           - never_seen
         latest:
+          description: Null when the host is not online or the sample is older than 10 minutes.
           oneOf:
           - $ref: '#/components/schemas/HostLatest'
           - type: 'null'
@@ -10257,6 +10331,12 @@ components:
           - server_restart
       required:
       - reason
+    StreamHubStatusChanged:
+      type: object
+      description: Empty. Refetch GET /hub/status.
+    StreamBye:
+      type: object
+      description: Empty. The session or token is no longer valid.
     AgentHostInfo:
       type: object
       properties:

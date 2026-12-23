@@ -261,3 +261,41 @@ func TestFR_HUB_07_HostChangesMadeThroughTheAPIReachTheStream(t *testing.T) {
 	next("host.deleted")
 	r.shutdown(t)
 }
+
+func (s sseLines) silent(t *testing.T, prefix string, during time.Duration) {
+	t.Helper()
+	deadline := time.After(during)
+	for {
+		select {
+		case line := <-s.lines:
+			if strings.HasPrefix(line, prefix) {
+				t.Fatal("got ", line)
+			}
+		case <-deadline:
+			return
+		}
+	}
+}
+
+func TestFR_HUB_07_FR_HUB_06_O6_SavedSettingsAndProfilesAreAnnouncedOnTheStream(t *testing.T) {
+	o, logs := options(t)
+	r := serveHub(t, o)
+	admin := setUp(t, r, logs, r.url)
+	stream := openStream(t, r, admin, "")
+	stream.until(t, "event: hello", time.Second)
+	stream.silent(t, "event: hub.status_changed", observeLimit)
+	call := func(path, body string, status int) {
+		t.Helper()
+		if got := send(t, r, "PATCH", path, body, admin.header()); got.status != status {
+			t.Fatal(path, got.status, got.raw)
+		}
+	}
+	for path, body := range map[string]string{"/api/v1/hub/settings": `{"timezone":"Asia/Tokyo"}`, "/api/v1/me": `{"display_name":"Ada L."}`} {
+		call(path, body, 200)
+		stream.until(t, "event: hub.status_changed", time.Second)
+	}
+	call("/api/v1/hub/settings", `{"timezone":"Nowhere/Town"}`, 422)
+	call("/api/v1/me", `{"display_name":""}`, 422)
+	stream.silent(t, "event: hub.status_changed", observeLimit)
+	r.shutdown(t)
+}

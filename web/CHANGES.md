@@ -23,6 +23,7 @@ Every template that builds markup is tagged `html` (`js/api/html.js`), which esc
 - `js/api/` is new: `client.js` (requests, problem errors, CSRF, 401), `stream.js` (server-sent events over `fetch`, so keepalive comments and `Last-Event-ID` are the page's own), `store.js` (session, snapshot, events, the five states, and the one function every screen uses for its own data: `show`), `adapters.js` (API objects to what the render functions read). `js/26-hub.js` puts the store into the arrays the pages already render. IDs: FR-UI-03, FR-HUB-07.
 - Demo data, the simulation, the state switcher, the pause button and `?state=`, `?data=`, `?hover=`, `?tune=` moved to `web/dev`, embedded only with `-tags dev`. `?data=hub` in a dev build reads the hub instead. IDs: FR-UI-01.
 - Outside a dev build, Incidents, Uptime, Alerts, Logs and the backup step are hidden until their backends merge (`PENDING`).
+- A tab hidden for 60 seconds closes its stream, so tabs over plain HTTP do not use up the browser's six connections. Seen again, it opens the stream and reads everything (FR-UI-03, FR-HUB-07).
 - A viewer is not shown write controls (FR-UI-02). Quiet hours are no longer kept in `localStorage` (FR-UI-12).
 - Signed out, or before setup, the page shows one line. `STORE.login` and `STORE.logout` wait for the pages of U7.
 

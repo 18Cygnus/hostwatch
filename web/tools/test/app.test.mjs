@@ -53,6 +53,19 @@ test('FR_UI_01 U2_8 a release build shows the hub and hides what has no backend 
   assert.deepEqual(app.errors, []);
 });
 
+test('FR_UI_01 O4 a release build with every page shown and nothing to show runs without a missing function', async (t) => {
+  const app = await release(t, fakeHub({ hosts: [] }));
+  await until(() => app.view().includes('No hosts yet'), 'the empty state');
+  app.run('PENDING.clear(); render()');
+  for (const [route, clicks] of [['incidents', []], ['uptime', []], ['logs', []], ['alerts', ['[data-act=atab][data-arg=maintenance]', '[data-act=atab][data-arg=channels]', '[data-act=atab][data-arg=rules]', '[data-act=apreset]', '[data-act=aurg]', '[data-act=atoggle]', '[data-act=amenu]', '[data-act=amute]']], ['overview', ['[data-act=addhost]']]]) {
+    await app.go(`#/${route}`);
+    for (const selector of clicks) await app.click(selector);
+  }
+  await palette(app, 'add host');
+  app.run("execCmdk(0); ACT.areset?.()");
+  assert.deepEqual(app.errors, []);
+});
+
 test('FR_UI_03 release ignores ?state, ?data, ?hover and ?tune', async (t) => {
   const app = await release(t, fakeHub(), { url: 'http://hub.test/?state=offline&data=worst&hover=web-1&tune=1' });
   await ready(app);
@@ -385,6 +398,37 @@ test('FR_UI_03 U2_11 the age of a silent host moves on without any event', async
   t.mock.timers.setTime(Date.now() + 5 * 60_000);
   app.run('STORE.tick()');
   await until(() => app.view().includes('No heartbeat · 12 min'), 'the new age');
+});
+
+test('FR_UI_03 O3 FR_HUB_07 O6 a hidden tab lets its stream go and reads everything again once seen', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const hub = fakeHub();
+  const app = await release(t, hub);
+  app.window.Date = Date;
+  await ready(app);
+  await until(() => hub.streams.length === 1, 'the stream');
+  let hidden = false;
+  Object.defineProperty(app.document, 'hidden', { configurable: true, get: () => hidden });
+  const turn = (to) => {
+    hidden = to;
+    app.document.dispatchEvent(new app.window.Event('visibilitychange'));
+  };
+  turn(true);
+  t.mock.timers.setTime(Date.now() + 61_000);
+  await until(() => hub.streams.every((s) => !s.open), 'every stream to close', 3000);
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.deepEqual([hub.streams.length, hub.streams.filter((s) => s.open).length], [1, 0]);
+  hub.hosts = [host('web-2')];
+  hub.name = 'Grace Hopper';
+  turn(false);
+  await until(() => rows(app)[0] === 'web-2', 'the hosts read again');
+  assert.equal(hub.streams.filter((s) => s.open).length, 1);
+  assert.match(app.document.querySelector('.side-foot').textContent, /Grace Hopper/);
+  assert.equal(state(app), 'live');
+
+  hub.name = 'Ada Byron';
+  hub.push('hub.status_changed', {});
+  await until(() => app.document.querySelector('.side-foot').textContent.includes('Ada Byron'), 'the new name');
 });
 
 test('FR_UI_03 a connection change leaves an open dialog alone', async (t) => {
