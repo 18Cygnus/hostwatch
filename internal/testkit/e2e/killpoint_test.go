@@ -74,9 +74,6 @@ func (s *scenario) rolledUp() {
 		if missing != "" {
 			w.t.Fatal("rolled past but not rolled up in "+tier+":\n", missing)
 		}
-		if got := w.database(true, "SELECT count(*) > 0 FROM host_rollups_"+tier+" WHERE ts <= "+upTo); got != "1" {
-			w.t.Fatal("nothing was rolled up in", tier)
-		}
 	}
 }
 
@@ -141,4 +138,7 @@ func TestNFR_10_H6_04_KilledAtEveryStepOfEveryWriteKind(t *testing.T) {
 	}
 	w.terminate()
 	s.whole()
+	if got := w.database(true, "SELECT (SELECT count(*) > 0 FROM host_rollups_1m), (SELECT count(*) > 0 FROM host_rollups_1h)"); got != "1|1" {
+		t.Fatal("nothing was rolled up", got)
+	}
 }

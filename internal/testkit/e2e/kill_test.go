@@ -88,10 +88,13 @@ func (s *scenario) interrupt(signal syscall.Signal, round int) {
 	w.pass(time.Duration(rand.IntN(30)+1) * time.Second)
 	victim := w.current()
 	wait := rand.N(max(s.busyFor, time.Millisecond))
+	sent := make(chan struct{})
 	go func() {
+		defer close(sent)
 		time.Sleep(wait)
 		victim.cmd.Process.Signal(signal)
 	}()
+	defer func() { <-sent }()
 	since := clock.Stopwatch()
 	done := s.load(round)
 	for range 3 {

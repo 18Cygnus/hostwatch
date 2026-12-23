@@ -13,7 +13,7 @@ func TestFR_HUB_12_H6_02_SIGTERMWhileTheHubIsBusyLosesNoAcknowledgedWrite(t *tes
 	w := s.w
 	for round := range 15 {
 		s.interrupt(syscall.SIGTERM, round)
-		if code, took := w.end(syscall.SIGTERM); code != 0 || took >= 15*time.Second {
+		if code, took := w.end(syscall.Signal(0)); code != 0 || took >= 15*time.Second {
 			t.Fatalf("round %d: exit %d after %v\n%s", round, code, took, tail(w.log.String(), 30))
 		}
 		if strings.Contains(w.log.String(), "did not close in time") {
