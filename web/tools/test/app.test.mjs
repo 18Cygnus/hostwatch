@@ -421,6 +421,8 @@ test('FR_UI_03 O3 FR_HUB_07 O6 a hidden tab lets its stream go and reads everyth
     hidden = to;
     app.document.dispatchEvent(new app.window.Event('visibilitychange'));
   };
+  const timeout = app.window.setTimeout.bind(app.window);
+  app.window.setTimeout = (run, ms) => timeout(run, ms === 60_000 ? 100 : ms);
   turn(true);
   t.mock.timers.setTime(Date.now() + 61_000);
   await until(() => hub.streams.every((s) => !s.open), 'every stream to close', 3000);
@@ -564,4 +566,21 @@ test('FR_HUB_07 a host that changes status brings its event line, and more than 
   hub.events = [{ id: 1, ts: at(), kind: 'host_offline', level: 'crit', host: { id: 'hst_web-1', name: 'web-1' }, text: 'web-1 stopped reporting' }];
   hub.push('host.updated', { host_id: 'hst_web-1', status: 'crit', status_reason: 'No heartbeat', presence_state: 'offline', latest: null });
   await until(() => app.view().includes('web-1 stopped reporting'), 'the event line');
+});
+
+test('FR_UI_01 Q_4 no page leaves PENDING while a hook of its buttons is still empty', async (t) => {
+  const app = await release(t, fakeHub());
+  const empty = () => app.run("PENDING.has('alerts') ? 0 : [saveAlerts, resetAlerts, aSavedHTML].filter((hook) => /=> ({}|'')$/.test(String(hook))).length");
+  assert.equal(empty(), 0);
+  app.run("PENDING.delete('alerts')");
+  assert.equal(empty(), 3);
+});
+
+test('FR_UI_03 Q_1 a reconnect under way is not announced as due in zero seconds', async (t) => {
+  const app = await release(t, fakeHub());
+  await ready(app);
+  app.run("Object.assign(LIVE, {state: 'stale', retryAt: 0, attempt: 0}); syncBanner()");
+  assert.match(app.document.getElementById('dstate').textContent, /Reconnecting… Read-only until then\./);
+  app.run('LIVE.retryAt = appNow() + 6000; LIVE.attempt = 2; syncBanner()');
+  assert.match(app.document.getElementById('dstate').textContent, /Reconnecting in 6s \(attempt 2\)… Read-only until then\./);
 });

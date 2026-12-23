@@ -549,3 +549,47 @@ test('FR_AUTH_02 O3 a tab put away for days still asks every half hour, so the s
   for (let hour = 0; hour < 48; hour++) await tick(30 * 60_000);
   assert.equal(seen.asked - before, 48);
 });
+
+test('FR_UI_03 Q_1 a tab seen again is reconnecting until new data arrives, when the network says nothing', async (t) => {
+  const { made, seen, tick } = store(t);
+  await made.load();
+  made.visibility(true);
+  for (let i = 0; i < 120; i++) await tick(1000);
+  made.visibility(false);
+  assert.equal(made.state.connection, 'live');
+  await tick(1000);
+  assert.equal(made.state.connection, 'stale');
+  seen.stream.onFrame({ event: 'hello', data: '{}', id: '1' });
+  await settle();
+  assert.equal(made.state.connection, 'live');
+});
+
+test('FR_UI_03 Q_1 a tab seen again whose data arrives at once never says it is reconnecting', async (t) => {
+  const { made, seen, tick } = store(t);
+  await made.load();
+  made.visibility(true);
+  for (let i = 0; i < 120; i++) await tick(1000);
+  made.visibility(false);
+  await tick(200);
+  seen.stream.onBeat();
+  await tick(800);
+  assert.equal(made.state.connection, 'live');
+});
+
+test('FR_UI_03 Q_1 a laptop that wakes to a silent network says it is reconnecting', async (t) => {
+  const { made, tick } = store(t);
+  await made.load();
+  await tick(600_000);
+  await tick(1000);
+  assert.equal(made.state.connection, 'stale');
+});
+
+test('FR_UI_03 Q_2 the stream is let go after 60 s even if the hidden tab runs no interval', async (t) => {
+  const { made, seen } = store(t);
+  await made.load();
+  made.visibility(true);
+  t.mock.timers.tick(59_999);
+  assert.equal(seen.stops, 0);
+  t.mock.timers.tick(1);
+  assert.equal(seen.stops, 1);
+});
