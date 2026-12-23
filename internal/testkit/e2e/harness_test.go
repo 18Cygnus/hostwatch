@@ -554,6 +554,7 @@ type wire struct {
 	mu        sync.Mutex
 	exchanges []exchange
 	rewrite   func(*http.Response, []byte) []byte
+	before    func()
 	base      *http.Transport
 }
 
@@ -581,6 +582,12 @@ func (r *wire) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	if err != nil {
 		return nil, err
+	}
+	r.mu.Lock()
+	before := r.before
+	r.mu.Unlock()
+	if before != nil {
+		before()
 	}
 	res, err := r.base.RoundTrip(req)
 	if err == nil {
@@ -612,6 +619,12 @@ func (r *wire) answering(f func(*http.Response, []byte) []byte) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.rewrite = f
+}
+
+func (r *wire) beforeEach(f func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.before = f
 }
 
 func (r *wire) seen() []exchange {
