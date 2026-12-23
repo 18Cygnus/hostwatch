@@ -27,7 +27,9 @@ To update, run the same script again without `--token`. The host keeps its ident
 
 `--interval` and `--allow-insecure-http` are kept in `/etc/systemd/system/hostwatch-agent.service.d/` and survive updates. To go back to the default, delete the file and run `sudo systemctl daemon-reload && sudo systemctl restart hostwatch-agent`.
 
-`sudo` records its command line in the system log, so the token from the one-liner ends up there. A token can only create hosts and expires; revoke it in the hub if the log is shared.
+`sudo` records its command line in the system log, so the token from the one-liner ends up there. A token can only create hosts and expires; revoke it in the hub if the log is shared. To keep it out of the log, open a root shell first (`sudo -i`), run `export HW_TOKEN=hwe_...` there, and pipe the script to `sh` without `--token`. `sudo HW_TOKEN=... sh` is logged as well.
+
+The agent connects to the hub directly and ignores `HTTPS_PROXY`. On a host that reaches the internet only through a proxy, the download can work while the agent cannot enroll or report.
 
 ## What the download check protects
 
@@ -61,6 +63,8 @@ After the host was deleted in the hub, or the hub was restored from an older bac
 sudo runuser -u hostwatch-agent -- /usr/local/bin/hw agent enroll --hub https://hub.example.net --token hwe_... --force
 ```
 
+The running agent picks up the new credentials within 5 minutes. `sudo systemctl restart hostwatch-agent` does it at once.
+
 ## Stopping when a FUSE mount hangs
 
 The agent asks every disk for its size. When a FUSE block mount (`fuseblk`, for example NTFS through ntfs-3g) stops answering, the thread that asked cannot be killed until the mount answers or is aborted. The rest of the agent keeps working, but `systemctl stop`, a restart, an update or a shutdown takes about 40 seconds (four times `TimeoutStopSec=10`) and systemd reports the unit as failed. Abort the mount with `sudo umount -f <mount>`.
@@ -70,6 +74,8 @@ The agent asks every disk for its size. When a FUSE block mount (`fuseblk`, for 
 Use the snippet from **Add host**. The container needs `/proc` and `/` of the host mounted read only; `/` lets the agent see every mount. To narrow that, mount only what you want to watch, for example `/mnt/data:/host/root/mnt/data:ro`. Other disks are then not reported. Without any `/host/root` mount the agent reports the container's `/etc/hosts` as a disk.
 
 Remove the `HW_TOKEN` line after the first start. The token is ignored once the host is enrolled.
+
+Do not run the container as root (`user: "0"`). The volume belongs to UID 65532, so the agent exits with code 78. Without the `cap_drop` line of the snippet, the hub has a new host by then that never reports.
 
 ## Network interfaces
 
