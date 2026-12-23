@@ -2,7 +2,7 @@ let hubRequest = (method, path, body) => STORE.request(method, path, body);
 const hubSend = (method, path, body) => STORE.send(method, path, body);
 const LIFETIMES = [[900, '15 minutes'], [3600, '1 hour'], [86400, '24 hours']];
 const INSTALL = {
-  one_liner: ['One-liner', 'Needs Linux with systemd on amd64 or arm64, and root or sudo. Otherwise use Docker Compose.'],
+  one_liner: ['One-liner', 'Sign in to the server with SSH and paste this there. It needs Linux with systemd on amd64 or arm64; otherwise use Docker Compose. If the server has no sudo, sign in as root and leave that word out.'],
   docker_compose: ['Docker Compose', 'Save this as compose.yaml on the server, then run docker compose up -d.'],
 };
 const CAUSES = {
@@ -98,20 +98,21 @@ function openAddHost(){
     wait();
   }
   function wait(){
-    let {token} = made, drawn = '', beat = 0;
+    const {token: {id}} = made;
+    let drawn = '', beat = 0;
     const status = $('#ah-wait [role=status]'), elapsed = $('#ah-elapsed');
     const draw = () => {
-      const seconds = Math.floor((Date.now() - made.shownAt) / 1000), up = token.hosts.filter(h => h.first_seen_at), silent = token.hosts.filter(h => !h.first_seen_at);
-      const dead = token.status !== 'active' && !up.length, late = seconds >= 60 && !up.length && !dead;
+      const {token} = made, seconds = Math.floor((Date.now() - made.shownAt) / 1000), up = token.hosts.filter(h => h.first_seen_at), silent = token.hosts.filter(h => !h.first_seen_at);
+      const dead = token.status !== 'active' && !token.hosts.length, late = seconds >= 60 && !up.length && !dead;
       elapsed.textContent = up.length || dead ? '' : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
       const key = JSON.stringify([token.status, token.use_count, token.hosts, late]);
       if (key === drawn) return;
       drawn = key;
       setHTML(status, html`
         ${up.map(h => html`<p class="ah-host"><span aria-hidden="true">${ICON.ok}</span><span><b>${h.name}</b> is reporting</span><button class="chart-act btn" data-open="${h.id}">Open host</button></p>`)}
-        ${dead ? html`<p>${token.status === 'expired' ? `This command expired at ${hubClock(token.expires_at)}` : 'This command was revoked'}${silent.length ? '.' : ' before any server used it.'}</p><button class="ghost btn" id="ah-again">Create a new command</button>`
+        ${dead ? html`<p>${token.status === 'expired' ? `This command expired at ${hubClock(token.expires_at)}` : 'This command was revoked'} before any server used it.</p><button class="ghost btn" id="ah-again">Create a new command</button>`
           : silent.map(h => html`<p class="ah-host"><span><b>${h.name}</b> enrolled. Waiting for first heartbeat</span></p>`)}
-        ${!token.hosts.length && !dead ? html`<p>${late ? 'Nothing has connected yet. Still listening. The usual causes:' : 'Waiting for agent heartbeat'}</p>` : ''}
+        ${!token.hosts.length && !dead ? html`<p>${late ? 'Nothing has connected yet. Still listening. The installer says what went wrong on its last lines. The usual causes:' : 'Waiting for agent heartbeat'}</p>` : ''}
         ${late ? html`<ol class="ah-causes">${(token.use_count || silent.length ? CAUSES.silent : CAUSES.unreached)(made.install.hub_url).map(c => html`<li>${c}</li>`)}</ol>` : ''}`);
       status.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => { closeModal(); go('#/overview/' + b.dataset.open); }; });
       const again = status.querySelector('#ah-again'); if (again) again.onclick = () => { made = null; options(); };
@@ -119,8 +120,9 @@ function openAddHost(){
     clearInterval(timer);
     draw();
     timer = setInterval(async () => {
-      if (!alive() || made?.token.id !== token.id) return clearInterval(timer);
-      if (++beat % 2 === 0 && token.status === 'active') try { token = await hubRequest('GET', `/enrollment-tokens/${token.id}`); } catch (e) {}
+      if (!alive() || made?.token.id !== id) return clearInterval(timer);
+      const {status: state, hosts} = made.token;
+      if (++beat % 2 === 0 && (state === 'active' || hosts.some(h => !h.first_seen_at))) try { const token = await hubRequest('GET', `/enrollment-tokens/${id}`); if (made?.token.id === id) made.token = token; } catch (e) {}
       if (alive() && status.isConnected) draw();
     }, 1000);
   }
@@ -169,10 +171,11 @@ async function openHostEdit(id){
     }
   }
   function confirmDelete(){
+    const typed = [...ui.body.childNodes], back = () => { ui.body.replaceChildren(...typed); $('#he-name').focus({preventScroll: true}); };
     ui.paint(html`<div class="m-err" role="alert"><b>Delete ${host.name}?</b> Its metrics and events are removed for good, and its agent can no longer report. The agent stays installed on the server.</div>
       <div class="m-foot"><span class="sp"></span><button class="ghost btn" id="he-keep">Keep host</button><button class="ghost danger btn" id="he-delete-yes">Delete host</button></div>`, '#he-keep');
-    $('#he-keep').onclick = form;
-    $('#he-delete-yes').onclick = e => { e.currentTarget.disabled = true; hubSend('DELETE', `/hosts/${id}`).catch(error => { showError(error); form(); }); };
+    $('#he-keep').onclick = back;
+    $('#he-delete-yes').onclick = e => { e.currentTarget.disabled = true; hubSend('DELETE', `/hosts/${id}`).catch(error => { showError(error); back(); }); };
   }
   form();
 }

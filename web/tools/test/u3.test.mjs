@@ -296,6 +296,18 @@ test('FR_UI_05 U3_2 an expired or revoked command says so and offers a new one',
   }
 });
 
+test('FR_UI_05 U3_2 a host that enrolled in time still turns green after the command expired', async (t) => {
+  const { hub, app } = await addHost(t);
+  await create(app);
+  Object.assign(hub.tokens[0], { status: 'expired', use_count: 1, hosts: [{ id: 'hst_a', name: 'app-1', status: 'pending', first_seen_at: null }] });
+  await until(() => /app-1 enrolled. Waiting for first heartbeat/.test(modalText(app)), 'enrolled');
+  hub.tokens[0].hosts[0].first_seen_at = at();
+  await until(() => /app-1 is reporting/.test(modalText(app)), 'connected');
+  $(app, '#ah-change').click();
+  $(app, '#ah-cancel').click();
+  assert.match(modalText(app), /app-1 is reporting/);
+});
+
 test('FR_UI_05 Change options makes a new command and then revokes the old one', async (t) => {
   const { hub, app } = await addHost(t);
   await create(app);
