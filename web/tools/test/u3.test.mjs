@@ -128,6 +128,18 @@ test('FR_METRIC_05 U3_7 a host that stopped after the last bucket has no empty b
   }
 });
 
+test('FR_METRIC_06 U3_7 gaps in either direction, the empty band and the midnight label sit where the hub says', async (t) => {
+  const { app } = await openHost(t, { settings: { timezone: 'Asia/Tokyo' } });
+  const from = Date.parse('2026-12-20T09:00:00Z'), iso = (ms) => new Date(ms).toISOString(), row = (...values) => [...Array(92).fill(null), ...values];
+  const series = [['cpu_pct', row(1, 2, null, null)], ['mem_used_pct', row(1, 2, null, null)], ['net_rx_bps', row(1e6, null, null, null)], ['net_tx_bps', row(1e6, 1e6, null, null)]].map(([metric, avg]) => ({ metric, avg }));
+  app.window.answer = { series: { range: '24h', from: iso(from), to: iso(from + 86400_000), buckets: Array.from({ length: 96 }, (_, i) => iso(from + i * 900_000)), no_data_since: iso(from + 64800_000), series } };
+  const chart = JSON.parse(app.run('STORE.state.screen = {key: `host/${HOSTS[0].id}/24h`, data: answer, error: null}; JSON.stringify(hostHistory(HOSTS[0]))'));
+  assert.deepEqual(chart.net.slice(92), [90, 45, null, null]);
+  assert.deepEqual(chart.lost, { x: 0.75, at: '12:00' });
+  assert.deepEqual(chart.ticks, [[2 / 24, '20:00'], [6 / 24, 'Mon'], [10 / 24, '04:00'], [14 / 24, '08:00'], [18 / 24, '12:00']]);
+  assert.equal(chart.note, '');
+});
+
 test('FR_METRIC_06 the hour is read again every 30 seconds', async (t) => {
   const { hub, app } = await openHost(t);
   $(app, '[data-act=range][data-arg="1h"]').click();
