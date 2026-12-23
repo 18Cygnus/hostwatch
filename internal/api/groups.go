@@ -238,17 +238,14 @@ func (v inventory) createTag(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	var out tagView
 	if err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
-		tags, err := storeconfig.Tags(ctx, tx)
+		tag := storeconfig.Tag{ID: ids.New(ids.Tag, now), Name: name, Color: color, CreatedAt: now.Unix()}
+		out = viewTag(tag)
+		inserted, err := storeconfig.InsertTag(ctx, tx, tag)
 		if err != nil {
 			return err
 		}
-		if slices.ContainsFunc(tags, func(t storeconfig.Tag) bool { return t.Name == name }) {
+		if !inserted {
 			return refuse(http.StatusConflict, "tag_name_taken")
-		}
-		tag := storeconfig.Tag{ID: ids.New(ids.Tag, now), Name: name, Color: color, CreatedAt: now.Unix()}
-		out = viewTag(tag)
-		if err := storeconfig.InsertTag(ctx, tx, tag); err != nil {
-			return err
 		}
 		return audited(tx, r, now, "tag.create", "tag", tag.ID, map[string]any{"name": name})
 	}); err != nil {
@@ -260,18 +257,11 @@ func (v inventory) createTag(w http.ResponseWriter, r *http.Request) error {
 func (v inventory) deleteTag(w http.ResponseWriter, r *http.Request) error {
 	ctx, id := r.Context(), r.PathValue("tag_id")
 	if err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
-		tags, err := storeconfig.Tags(ctx, tx)
+		name, err := storeconfig.DeleteTag(ctx, tx, id)
 		if err != nil {
 			return err
 		}
-		i := slices.IndexFunc(tags, func(t storeconfig.Tag) bool { return t.ID == id })
-		if i < 0 {
-			return storeconfig.ErrNotFound
-		}
-		if err := storeconfig.DeleteTag(ctx, tx, id); err != nil {
-			return err
-		}
-		return audited(tx, r, now, "tag.delete", "tag", id, map[string]any{"name": tags[i].Name})
+		return audited(tx, r, now, "tag.delete", "tag", id, map[string]any{"name": name})
 	}); err != nil {
 		return err
 	}

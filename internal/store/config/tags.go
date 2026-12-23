@@ -35,14 +35,19 @@ func Tags(ctx context.Context, tx *sqlitex.Tx) ([]Tag, error) {
 	return out, rows.Err()
 }
 
-func InsertTag(ctx context.Context, tx *sqlitex.Tx, t Tag) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO tags (id, name, color, created_at) VALUES (?, ?, ?, ?)", t.ID, t.Name, t.Color, t.CreatedAt)
-	return err
+func InsertTag(ctx context.Context, tx *sqlitex.Tx, t Tag) (inserted bool, err error) {
+	result, err := tx.ExecContext(ctx, "INSERT INTO tags (id, name, color, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(name) DO NOTHING",
+		t.ID, t.Name, t.Color, t.CreatedAt)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
 }
 
-func DeleteTag(ctx context.Context, tx *sqlitex.Tx, id string) error {
-	_, err := tx.ExecContext(ctx, "DELETE FROM tags WHERE id = ?", id)
-	return err
+func DeleteTag(ctx context.Context, tx *sqlitex.Tx, id string) (name string, err error) {
+	err = tx.QueryRowContext(ctx, "DELETE FROM tags WHERE id = ? RETURNING name", id).Scan(&name)
+	return name, missing(err)
 }
 
 func SetHostTags(ctx context.Context, tx *sqlitex.Tx, hostID, tagIDsJSON string) error {
