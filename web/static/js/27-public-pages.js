@@ -31,8 +31,6 @@ function onSubmit(form, label, says, work){
     const button = form.querySelector('[type=submit]'); if (button.disabled) return;
     const text = button.textContent, inputs = form.querySelectorAll('input');
     say(form, '');
-    form.querySelectorAll('.m-ferr').forEach(p => p.hidden = true);
-    form.querySelectorAll('[aria-invalid]').forEach(i => i.removeAttribute('aria-invalid'));
     button.disabled = true; button.textContent = label; inputs.forEach(i => i.readOnly = true);
     try { await work(); }
     catch (error) { refused(error, form, says); }
@@ -190,7 +188,6 @@ function loginPage(el){
     ${signInNote ? html`<p role="status">${signInNote}</p>` : ''}
     ${gateForm(html`${gateField({name: 'email', label: 'Email', type: 'email', complete: 'username'})}${gateField({name: 'password', label: 'Password', type: 'password', complete: 'current-password'})}`, 'Sign in')}
     <p>Accounts are created by invitation. Ask an admin for a link.</p>`));
-  signInNote = '';
   const form = el.querySelector('form');
   onSubmit(form, 'Signing in…', LOGIN_SAYS, async () => {
     const {email, password} = Object.fromEntries(new FormData(form));
