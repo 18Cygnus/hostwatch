@@ -80,12 +80,12 @@ function openAddHost(){
     ui.paint(html`
       ${install.hub_url.startsWith('http://') ? html`<div class="m-warn ah-warn">${ICON.warn}<span>This hub uses plain HTTP. Anyone on the network path can replace the install script, which runs as root on your server.</span></div>` : ''}
       ${addressRisks(install.hub_url).loopback ? html`<div class="m-warn ah-warn">${ICON.warn}<span>${LOOPBACK_WARNING} The hub’s public URL is <code>${install.hub_url}</code>. To change it, see “A mistyped public URL” in docs/deploy/hub.md.</span></div>` : ''}
-      <div class="m-sec"><label>Install method</label><div class="seg" id="ah-seg" role="group" aria-label="Install method">${Object.entries(INSTALL).map(([key, [name]]) => html`<button class="btn" data-m="${key}" aria-pressed="${mode === key}">${name}</button>`)}</div></div>
-      <div class="m-sec"><label>Command</label><pre class="m-code" id="ah-code" tabindex="0">${install[mode]}</pre></div>
-      <p class="m-note" id="ah-help">${INSTALL[mode][1]}</p>
-      <p class="m-note">This command holds a secret token and is shown only once. It works until <span class="mono">${hubClock(made.token.expires_at)}</span>, on more than one server. Closing this window does not cancel it.</p>
+      <div class="m-sec ah-live"><label>Install method</label><div class="seg" id="ah-seg" role="group" aria-label="Install method">${Object.entries(INSTALL).map(([key, [name]]) => html`<button class="btn" data-m="${key}" aria-pressed="${mode === key}">${name}</button>`)}</div></div>
+      <div class="m-sec ah-live"><label>Command</label><pre class="m-code" id="ah-code" tabindex="0">${install[mode]}</pre></div>
+      <p class="m-note ah-live" id="ah-help">${INSTALL[mode][1]}</p>
+      <p class="m-note ah-live" id="ah-secret">This command holds a secret token and is shown only once. It works until <span class="mono">${hubClock(made.token.expires_at)}</span>, on more than one server. Closing this window does not cancel it.</p>
       <div id="ah-wait"><div role="status"></div><span class="mono" id="ah-elapsed" aria-hidden="true"></span></div>
-      <div class="m-foot"><button class="ghost btn" id="ah-change">Change options</button><span class="sp"></span><button class="${main(false)}" id="ah-copy">Copy command</button><button class="${main(true)}" id="ah-done">Done</button></div>`, '#ah-copy');
+      <div class="m-foot"><button class="ghost btn" id="ah-change">Change options</button><span class="sp"></span><button class="${main(false)} ah-live" id="ah-copy">Copy command</button><button class="${main(true)}" id="ah-done">Done</button></div>`, '#ah-copy');
     const code = $('#ah-code'), seg = $('#ah-seg');
     seg.onclick = e => {
       const b = e.target.closest('button'); if (!b || b.dataset.m === mode) return;
@@ -111,10 +111,15 @@ function openAddHost(){
       const key = JSON.stringify([token.status, token.use_count, token.hosts, late]);
       if (key === drawn) return;
       drawn = key;
+      if (token.status !== 'active'){
+        ui.body.querySelectorAll('.ah-live').forEach(part => { part.hidden = true; });
+        $('#ah-done').classList.add('primary');
+      }
       setHTML(status, html`
         ${up.map(h => html`<p class="ah-host"><span aria-hidden="true">${ICON.ok}</span><span><b>${h.name}</b> is reporting</span><button class="chart-act btn" data-open="${h.id}">Open host</button></p>`)}
         ${dead ? html`<p>${token.status === 'expired' ? `This command expired at ${hubClock(token.expires_at)}` : 'This command was revoked'} before any server used it.</p><button class="ghost btn" id="ah-again">Create a new command</button>`
           : silent.map(h => html`<p class="ah-host"><span><b>${h.name}</b> enrolled. Waiting for first heartbeat</span></p>`)}
+        ${token.status !== 'active' && !dead ? html`<p>This command no longer works.</p>` : ''}
         ${!token.hosts.length && !dead ? html`<p>${late ? 'Nothing has connected yet. Still listening. The installer says what went wrong on its last lines. The usual causes:' : 'Waiting for agent heartbeat'}</p>` : ''}
         ${late ? html`<ol class="ah-causes">${(token.use_count || silent.length ? CAUSES.silent : CAUSES.unreached)(made.install.hub_url).map(c => html`<li>${c}</li>`)}</ol>` : ''}`);
       status.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => { closeModal(); go('#/overview/' + b.dataset.open); }; });

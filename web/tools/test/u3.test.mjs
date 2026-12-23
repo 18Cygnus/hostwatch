@@ -393,7 +393,8 @@ test('FR_UI_05 U3_2 an expired or revoked command says so and offers a new one',
     await create(app);
     hub.tokens[0].status = status;
     await until(() => words.test(modalText(app)), status);
-    assert.match($(app, '#ah-code').textContent, /hwe_/);
+    for (const gone of ['#ah-code', '#ah-seg', '#ah-secret', '#ah-copy']) assert.ok($(app, gone).closest('[hidden]'), gone);
+    assert.ok($(app, '#ah-done').classList.contains('primary'));
     $(app, '#ah-again').click();
     await until(() => $(app, '#ah-create'), 'the options again');
   }
@@ -565,4 +566,14 @@ test('FR_METRIC_05 N_3 the memory card counts used bytes from the sample, not fr
   assert.match(card(), /10\.2 of 15\.3 GB used/);
   hub.push('host.updated', { host_id: 'hst_web-1', status: 'ok', presence_state: 'online', latest: { ...web.latest, sampled_at: at(1000), mem_available_bytes: Math.round(3.34 * 2 ** 30), mem_used_pct: 78.2 } });
   await until(() => /12\.0 of 15\.3 GB used/.test(card()), 'the next sample');
+});
+
+test('FR_UI_05 N_8 a command that stopped working after a server used it is gone too', async (t) => {
+  const { hub, app } = await addHost(t);
+  await create(app);
+  assert.equal($(app, '#ah-code').closest('[hidden]'), null);
+  Object.assign(hub.tokens[0], { status: 'expired', use_count: 1, hosts: [{ id: 'h', name: 'app-1', status: 'ok', first_seen_at: at() }] });
+  await until(() => $(app, '#ah-code').closest('[hidden]'), 'the command gone');
+  assert.match(modalText(app), /app-1 is reporting/);
+  assert.match(modalText(app), /This command no longer works/);
 });
