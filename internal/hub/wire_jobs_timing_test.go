@@ -3,8 +3,10 @@
 package hub
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
+	"os"
 	"strconv"
 	"testing"
 	"time"
@@ -62,7 +64,12 @@ func rows(t *testing.T, db *sqlitex.DB, from string) int {
 }
 
 func TestFR_METRIC_04_2_H3_03_Timing_BackgroundJobsHoldTheWriterUnder100ms(t *testing.T) {
-	db := openAt(t, t.TempDir())
+	dir, err := os.MkdirTemp(cmp.Or(os.Getenv("HW_TIMING_DIR"), "/dev/shm"), "hw-timing-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	db := openAt(t, dir)
 	if err := testkit.Fill(t.Context(), db, testkit.Epoch, 30, testkit.FullRetention); err != nil {
 		t.Fatal(err)
 	}
