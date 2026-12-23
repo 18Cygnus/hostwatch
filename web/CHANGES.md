@@ -35,24 +35,20 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +.theme-btn{flex:none;margin-left:auto;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
 ```
 ```diff css/app.css
-+/* Waiting and paused are not faults: the same pill without the red, and no hatching. */
 +.nohb.quiet{background:var(--panel);box-shadow:inset 0 0 0 1px var(--line-2),0 0 0 4px var(--bg);color:var(--muted)}.nohb.quiet svg{color:var(--faint)}.nohb.quiet .sep{background:var(--line-2)}
 +.downmsg.quiet{background:none}.offline.quiet{color:var(--muted)}
 +.log .mu{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-+/* Chart readout: one invisible strip per bucket over the plot, read through the shared tooltip. */
 +.tips{display:flex;height:140px;margin-top:-140px;position:relative}.tips i{flex:1}
 +@media (hover:hover) and (pointer:fine){.tips i:hover{background:var(--hover)}}
 +.p-soon{font-size:12.5px;padding:10px 0}
 +.card .hint,.ev span{overflow-wrap:anywhere;min-width:0}
-+@media (max-width:640px){.downmsg{padding:0 4px}.nohb{gap:6px;padding:0 8px}.m-body .m-foot{flex-wrap:wrap}.m-body .m-foot .ghost{padding:0 9px}.top-acts .live{display:none}}   /* a phone has no arrow keys or Esc to hint at */
-+/* First steps */
++@media (max-width:640px){.downmsg{padding:0 4px}.nohb{gap:6px;padding:0 8px}.m-body .m-foot{flex-wrap:wrap}.m-body .m-foot .ghost{padding:0 9px}.top-acts .live{display:none}}
 +.steps{margin:0 28px 10px;flex:none}.steps .hc-head{margin-bottom:6px}
 +.step-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
 +.step-row>div{flex:1;min-width:0;display:grid;line-height:1.45}
 +.step-row>.si{display:grid;place-items:center;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line-2)}.step-row>.si svg{width:9px;height:9px}
 +.step-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
 +.empty-page.short{height:auto}
-+/* Add host and Edit host */
 +.m-body{display:contents}
 +.m-note{font-size:12px;line-height:1.5;color:var(--muted)}
 +.m-tags{display:flex;flex-wrap:wrap;gap:6px 14px}
@@ -74,7 +70,7 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +.sub span{position:relative;padding-left:17px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 ```
 ```diff css/app.css
-+.dhead h1 .nb{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere;vertical-align:top}   /* a label wider than the pane breaks inside */
++.dhead h1 .nb{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
 ```
 ```diff css/app.css
 -.confirm-wrap{position:relative;display:inline-flex}
