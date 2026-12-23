@@ -42,7 +42,7 @@ func rolled(metric string) string {
 }
 
 func mean(column string) string {
-	return "sum(" + column + " * n) / sum(n) FILTER (WHERE " + column + " IS NOT NULL)"
+	return "sum(1.0 * " + column + " * n) / sum(n) FILTER (WHERE " + column + " IS NOT NULL)"
 }
 
 func (s Source) query(metrics []string) string {

@@ -421,3 +421,29 @@ func TestFR_METRIC_06_3_AReportIsInTheLastHourBucketAtOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestFR_METRIC_06_P2_04_AHugeDiskDoesNotBreakTheFleet(t *testing.T) {
+	c := newCharts(t, 3*time.Hour)
+	huge, small := c.host(1), c.host(2)
+	for _, host := range []string{huge, small} {
+		c.seen(host, c.now())
+	}
+	for i := range int64(60) {
+		for host, bytes := range map[string]int64{huge: 2e18, small: 2000} {
+			for _, ago := range []int64{300, 7200} {
+				c.metrics("INSERT INTO host_samples (host_id, ts, agent_ts, disk_used_pct, disk_used_bytes, disk_total_bytes) VALUES (?1, ?2, ?2, 50, ?3, ?3 * 2)",
+					host, c.now()-ago-i*15, bytes)
+			}
+		}
+	}
+	c.rollup()
+	for _, r := range ranges {
+		for _, host := range []string{huge, small} {
+			c.series(host, "disk_used_bytes", r.name)
+		}
+		v := into[sparklineView](t, c.get("/api/v1/metrics/sparklines", "/api/v1/metrics/sparklines?metric=disk_used_bytes&range="+r.name), 200)
+		if total(v.Hosts[huge]) < 1e18 {
+			t.Fatal(r.name, total(v.Hosts[huge]))
+		}
+	}
+}
