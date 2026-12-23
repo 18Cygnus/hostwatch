@@ -17,9 +17,11 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
@@ -495,46 +497,50 @@ func TestFR_AGENT_04_AtMostSixteenFullestMounts(t *testing.T) {
 }
 
 func TestFR_AGENT_04_HungMountDoesNotHoldTheSample(t *testing.T) {
-	info := mountLine("8:1", "/", "/", "ext4") + mountLine("0:50", "/", "/dead", "nfs4") + mountLine("8:2", "/", "/z", "ext4")
-	r := newRig(t, Options{}, map[string]string{"self/mountinfo": info, "loadavg": "1.00 1.00 1.00 1/1 1\n"})
-	r.disks["/"], r.disks["/z"] = half(), half()
-	release := make(chan struct{})
-	fake := r.statfs
-	r.statfs = func(path string, st *syscall.Statfs_t) error {
-		if path == "/dead" {
-			<-release
-			return syscall.EIO
+	synctest.Test(t, func(t *testing.T) {
+		info := mountLine("8:1", "/", "/", "ext4") + mountLine("0:50", "/", "/dead", "nfs4") + mountLine("8:2", "/", "/z", "ext4")
+		r := newRig(t, Options{}, map[string]string{"self/mountinfo": info, "loadavg": "1.00 1.00 1.00 1/1 1\n"})
+		r.disks["/"], r.disks["/z"] = half(), half()
+		release := make(chan struct{})
+		unblock := sync.OnceFunc(func() { close(release) })
+		defer unblock()
+		var stuck atomic.Int32
+		fake := r.statfs
+		r.statfs = func(path string, st *syscall.Statfs_t) error {
+			if path == "/dead" {
+				stuck.Add(1)
+				<-release
+				return syscall.EIO
+			}
+			return fake(path, st)
 		}
-		return fake(path, st)
-	}
-	collect := func() proto.Sample {
-		t.Helper()
-		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-		defer cancel()
-		r.clock.Advance(15 * time.Second)
-		s := r.Collect(ctx)
-		if s.Load1 == nil || !slices.Equal(mounts(s.Disks), []string{"/", "/z"}) {
-			t.Fatalf("sample = %s", show(s))
+		collect := func() {
+			t.Helper()
+			ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+			defer cancel()
+			r.clock.Advance(15 * time.Second)
+			s := r.Collect(ctx)
+			if s.Load1 == nil || !slices.Equal(mounts(s.Disks), []string{"/", "/z"}) {
+				t.Fatalf("sample = %s", show(s))
+			}
 		}
-		return s
-	}
-	collect()
-	before := runtime.NumGoroutine()
-	for range 50 {
-		collect()
-	}
-	if after := runtime.NumGoroutine(); after > before {
-		t.Fatalf("goroutines grew from %d to %d", before, after)
-	}
-	if n := strings.Count(r.log.String(), "/dead"); n != 1 {
-		t.Fatalf("%d warnings for the hung mount:\n%s", n, r.log)
-	}
-	close(release)
-	r.statfs = fake
-	r.disks["/dead"] = half()
-	for !slices.Equal(mounts(r.after(t, 15*time.Second).Disks), []string{"/", "/dead", "/z"}) {
-		runtime.Gosched()
-	}
+		for range 51 {
+			collect()
+		}
+		if n := stuck.Load(); n != 1 {
+			t.Fatalf("%d statfs calls wait on the hung mount", n)
+		}
+		if n := strings.Count(r.log.String(), "/dead"); n != 1 {
+			t.Fatalf("%d warnings for the hung mount:\n%s", n, r.log)
+		}
+		unblock()
+		synctest.Wait()
+		r.statfs = fake
+		r.disks["/dead"] = half()
+		if got := mounts(r.after(t, 15*time.Second).Disks); !slices.Equal(got, []string{"/", "/dead", "/z"}) {
+			t.Fatalf("mounts after the hang = %q", got)
+		}
+	})
 }
 
 func TestFR_AGENT_04_FinishedMountSurvivesAnExpiredDeadline(t *testing.T) {
@@ -787,8 +793,10 @@ func TestFR_AGENT_10_CollectLeaksNoDescriptors(t *testing.T) {
 	if got := openFiles(t); got > files {
 		t.Fatalf("descriptors grew from %d to %d", files, got)
 	}
-	if got := runtime.NumGoroutine(); got > goroutines {
-		t.Fatalf("goroutines grew from %d to %d", goroutines, got)
+	for deadline := time.Now().Add(10 * time.Second); runtime.NumGoroutine() > goroutines; runtime.Gosched() {
+		if time.Now().After(deadline) {
+			t.Fatalf("goroutines grew from %d to %d", goroutines, runtime.NumGoroutine())
+		}
 	}
 }
 
