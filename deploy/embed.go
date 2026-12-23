@@ -18,7 +18,7 @@ func InstallScript(hubURL, version string) string {
 
 func AgentCompose(hubURL, version, token string) string {
 	quoted := func(s string) string { return strings.NewReplacer("'", "''", "$", "$$").Replace(s) }
-	return fill(agentCompose, quoted(hubURL), version, quoted(token))
+	return fill(agentCompose, quoted(hubURL), quoted(version), quoted(token))
 }
 
 func fill(template, hubURL, version, token string) string {

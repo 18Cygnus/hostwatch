@@ -773,7 +773,7 @@ func TestFR_AGENT_11_HubFillsTheScript(t *testing.T) {
 func TestFR_AGENT_11_ComposeTemplate(t *testing.T) {
 	got := AgentCompose("https://hub.example.net/a'b$c", "0.1.0", "hwe_TEST")
 	for _, want := range []string{
-		"image: ghcr.io/<org>/hostwatch-agent:0.1.0\n", "HW_HUB_URL: 'https://hub.example.net/a''b$$c'\n", "HW_TOKEN: 'hwe_TEST'\n",
+		"image: 'ghcr.io/<org>/hostwatch-agent:0.1.0'\n", "HW_HUB_URL: 'https://hub.example.net/a''b$$c'\n", "HW_TOKEN: 'hwe_TEST'\n",
 		"network_mode: host\n", "read_only: true\n", `cap_drop: ["ALL"]`, `security_opt: ["no-new-privileges:true"]`,
 		"hostwatch-agent-data:/var/lib/hostwatch-agent\n", "/proc:/host/proc:ro\n", "/:/host/root:ro,rslave\n",
 	} {
@@ -783,6 +783,10 @@ func TestFR_AGENT_11_ComposeTemplate(t *testing.T) {
 	}
 	if strings.Contains(got, "__HOSTWATCH_") {
 		t.Errorf("markers left:\n%s", got)
+	}
+	hostileVersion := AgentCompose("u", "1'$x\n    privileged: true", "t")
+	if want := "image: 'ghcr.io/<org>/hostwatch-agent:1''$$x\n    privileged: true'\n"; !strings.Contains(hostileVersion, want) {
+		t.Errorf("the version leaves its quotes, want %q:\n%s", want, hostileVersion)
 	}
 }
 
