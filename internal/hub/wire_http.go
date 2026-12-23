@@ -3,6 +3,7 @@ package hub
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"time"
@@ -52,11 +53,41 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	return wrap(o, routes, currentPublicURL(ctx, db.Hostwatch, o.Log)), nil
 }
 
+const healthBudget = 1900 * time.Millisecond
+
+type writer interface {
+	Do(context.Context, func(*sqlitex.Tx) error) error
+}
+
 func writersAlive(db *sqlitex.DB) func(context.Context) error {
 	return func(context.Context) error {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		nothing := func(*sqlitex.Tx) error { return nil }
-		return errors.Join(db.Hostwatch.Writer.Do(ctx, nothing), db.Metrics.Writer.Do(ctx, nothing))
+		return answering(map[string]writer{"hostwatch.db": db.Hostwatch.Writer, "metrics.db": db.Metrics.Writer})
 	}
+}
+
+func answering(writers map[string]writer) error {
+	ctx, cancel := context.WithTimeout(context.Background(), healthBudget)
+	defer cancel()
+	results := make(chan error, len(writers))
+	for name, w := range writers {
+		go func() {
+			done := make(chan error, 1)
+			go func() { done <- w.Do(ctx, func(*sqlitex.Tx) error { return nil }) }()
+			var err error
+			select {
+			case err = <-done:
+			case <-ctx.Done():
+				err = ctx.Err()
+			}
+			if err != nil {
+				err = fmt.Errorf("%s: %w", name, err)
+			}
+			results <- err
+		}()
+	}
+	var errs []error
+	for range writers {
+		errs = append(errs, <-results)
+	}
+	return errors.Join(errs...)
 }
