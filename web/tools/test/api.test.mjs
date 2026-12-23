@@ -420,8 +420,9 @@ test('FR_UI_03 a screen gets its own data once, and it is dropped when the scree
   assert.equal(asked(seen, '/screen/a'), 1);
   made.show(screen('b'));
   assert.equal(seen.signals[0].aborted, true);
-  release();
   await tick(200);
+  release();
+  await settle();
   assert.deepEqual(plain([made.state.screen.key, made.state.screen.data]), ['b', 'b']);
   made.show(null);
   assert.equal(made.state.screen, null);

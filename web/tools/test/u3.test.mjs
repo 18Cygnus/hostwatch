@@ -227,6 +227,25 @@ test('FR_HOST_06 U3_9 pause, edit and delete go to the hub and show at once; del
   await until(() => app.window.location.hash === '#/overview' && app.view().includes('No hosts yet'), 'gone');
 });
 
+test('FR_HOST_04 U3_9 Edit host sends the group and the tags only when they change, and never offers External', async (t) => {
+  const { hub, app } = await openHost(t);
+  const edit = async () => {
+    $(app, '[data-act=hostedit]').click();
+    await until(() => $(app, '#he-tags input'), 'the form');
+  };
+  await edit();
+  assert.deepEqual(JSON.parse($(app, '#he-group').dataset.opts).map((o) => o.value), ['grp_0', 'grp_1']);
+  $(app, '#he-save').click();
+  await until(() => !modal(app), 'closed');
+  assert.equal(calls(hub, 'PATCH /api/v1/hosts/hst_web-1').length, 0);
+  await edit();
+  $(app, '#he-group').dataset.value = 'grp_0';
+  $(app, '#he-tags input').checked = true;
+  $(app, '#he-save').click();
+  await until(() => !modal(app), 'saved');
+  assert.deepEqual(calls(hub, 'PATCH /api/v1/hosts/hst_web-1')[0].body, { group_id: 'grp_0', tag_ids: ['tag_1'] });
+});
+
 test('FR_HOST_04 a taken name is said under the field and the form stays', async (t) => {
   const { hub, app } = await openHost(t);
   hub.routes['PATCH /api/v1/hosts/hst_web-1'] = () => problem(409, 'host_name_taken', { detail: 'Another host has that name.' });
@@ -389,6 +408,14 @@ test('FR_UI_05 U3_2 a host that enrolled in time still turns green after the com
   $(app, '#ah-change').click();
   $(app, '#ah-cancel').click();
   assert.match(modalText(app), /app-1 is reporting/);
+});
+
+test('FR_UI_05 U3_2 a command that arrives after the dialog was closed is revoked, because nobody saw it', async (t) => {
+  const { hub, app } = await addHost(t);
+  $(app, '#ah-create').click();
+  app.run('closeModal({instant: true})');
+  await until(() => hub.tokens[0]?.status === 'revoked', 'the unseen command revoked');
+  assert.equal(modal(app), null);
 });
 
 test('FR_UI_05 Change options makes a new command and then revokes the old one', async (t) => {
