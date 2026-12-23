@@ -1,0 +1,78 @@
+package readmodel
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json/jsontext"
+
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+)
+
+const rfc3339 = `'%Y-%m-%dT%H:%M:%SZ'`
+
+const warnings = `(SELECT json_group_array(w) FROM (
+	SELECT 'public_url_not_https' AS w WHERE @insecure
+	UNION ALL SELECT 'secrets_need_reentry' WHERE EXISTS (SELECT 1 FROM notification_channels WHERE needs_reentry)
+		OR (SELECT s3_needs_reentry FROM backup_settings) OR (SELECT heartbeat_needs_reentry FROM hub_settings)
+	UNION ALL SELECT 'wake_channels_failing' WHERE EXISTS (SELECT 1 FROM alert_rules r WHERE r.enabled AND r.urgency = 'wake'
+		AND EXISTS (SELECT 1 FROM alert_rule_channels WHERE rule_id = r.id)
+		AND NOT EXISTS (SELECT 1 FROM alert_rule_channels a JOIN notification_channels c ON c.id = a.channel_id
+			WHERE a.rule_id = r.id AND c.last_error IS NULL AND NOT c.needs_reentry))
+	UNION ALL SELECT 'backup_stale' WHERE ` + backupStale + `
+	UNION ALL SELECT 'max_hosts_reached' WHERE (SELECT count(*) FROM hosts) >= (SELECT max_hosts FROM hub_settings)))`
+
+const backupStale = `(SELECT enabled AND coalesce(last_success_at, (SELECT created_at FROM hub_settings)) < @now - stale_after_hours * 3600
+	FROM backup_settings)`
+
+type StatusInput struct {
+	Now, StartedAt  int64
+	Version         string
+	Insecure, Admin bool
+}
+
+func (in StatusInput) args() []any {
+	return []any{sql.Named("now", in.Now), sql.Named("started", in.StartedAt), sql.Named("version", in.Version),
+		sql.Named("insecure", in.Insecure), sql.Named("admin", in.Admin)}
+}
+
+func Warnings(ctx context.Context, tx *sqlitex.Tx, in StatusInput) (list jsontext.Value, err error) {
+	return list, tx.QueryRowContext(ctx, "SELECT "+warnings, in.args()...).Scan((*[]byte)(&list))
+}
+
+func HubStatus(ctx context.Context, tx *sqlitex.Tx, in StatusInput) (status jsontext.Value, err error) {
+	at := func(expr string) string { return "strftime(" + rfc3339 + ", " + expr + ", 'unixepoch')" }
+	return status, tx.QueryRowContext(ctx, `SELECT json_object(
+		'now', `+at("@now")+`, 'version', @version, 'latest_agent_version', @version,
+		'started_at', `+at("@started")+`, 'uptime_seconds', @now - @started,
+		'public_url', coalesce(h.public_url, ''), 'https', json(iif(h.public_url GLOB 'https://*', 'true', 'false')),
+		'restored_at', `+at("h.restored_at")+`,
+		'restore_grace_until', `+at("iif(h.restored_at + h.restore_grace_seconds > @now, h.restored_at + h.restore_grace_seconds, NULL)")+`,
+		'startup_grace_until', `+at(`(SELECT CAST(value AS INTEGER) FROM metrics.metrics_meta
+			WHERE key = 'startup.grace_until' AND CAST(value AS INTEGER) > @now)`)+`,
+		'secrets', json_object('state', m.key_state, 'key_id', iif(@admin, m.master_key_id, NULL),
+			'needs_reentry', json((SELECT json_group_array(json_object('kind', kind, 'id', id, 'label', label)) FROM (
+				SELECT 'channel' AS kind, id, name AS label FROM notification_channels WHERE needs_reentry AND @admin
+				UNION ALL SELECT 'backup_s3', NULL, 'S3 backup target' FROM backup_settings WHERE s3_needs_reentry AND @admin
+				UNION ALL SELECT 'heartbeat', NULL, 'Heartbeat URL' FROM hub_settings WHERE heartbeat_needs_reentry AND @admin)))),
+		'heartbeat', json_object('configured', json(iif(h.heartbeat_url_enc IS NULL, 'false', 'true'))),
+		'backup', json_object(
+			'last_run_at', `+at("(SELECT max(started_at) FROM backup_runs)")+`,
+			'last_success_at', `+at("b.last_success_at")+`,
+			'last_status', (SELECT status FROM backup_runs ORDER BY started_at DESC LIMIT 1),
+			'stale', json(iif(`+backupStale+`, 'true', 'false')), 'stale_after_hours', b.stale_after_hours),
+		'storage', json_object(
+			'config_db_bytes', (SELECT page_count FROM pragma_page_count()) * (SELECT page_size FROM pragma_page_size()),
+			'metrics_db_bytes', (SELECT page_count FROM pragma_page_count('metrics')) * (SELECT page_size FROM pragma_page_size('metrics'))),
+		'counts', json_object('hosts', (SELECT count(*) FROM hosts), 'checks', (SELECT count(*) FROM checks),
+			'rules_enabled', (SELECT count(*) FROM alert_rules WHERE enabled)),
+		'onboarding', json_object(
+			'host_added', json(iif(EXISTS (SELECT 1 FROM hosts), 'true', 'false')),
+			'channel_tested', json(iif(EXISTS (SELECT 1 FROM notification_channels WHERE last_test_ok), 'true', 'false')),
+			'heartbeat_configured', json(iif(h.heartbeat_url_enc IS NULL, 'false', 'true')),
+			's3_configured', json(iif(b.s3_enabled AND (SELECT ok FROM (
+				SELECT started_at AS at, s3_status = 'ok' AS ok FROM backup_runs WHERE s3_status <> 'none'
+				UNION ALL SELECT ts, outcome = 'ok' FROM audit_events WHERE action = 'backup.test_target') ORDER BY at DESC LIMIT 1), 'true', 'false')),
+			'backup_succeeded', json(iif(EXISTS (SELECT 1 FROM backup_runs WHERE status = 'ok'), 'true', 'false'))),
+		'warnings', json(iif(@admin, `+warnings+`, '[]')))
+		FROM hub_settings h JOIN backup_settings b JOIN secret_meta m`, in.args()...).Scan((*[]byte)(&status))
+}
