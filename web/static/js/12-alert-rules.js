@@ -94,10 +94,10 @@ function muteLeft(r){
   const m = Math.ceil((r.mute - appNow()) / 60000);
   return m <= 0 ? 'ending now' : m < 60 ? `${m} min left` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''} left`;
 }
-const mleftHTML = r => `<span class="a-left" data-mleft="${esc(r.id)}">${muteLeft(r)}</span>`;
+const mleftHTML = r => html`<span class="a-left" data-mleft="${r.id}">${muteLeft(r)}</span>`;
 /* What happened to a rule in this browser, newest first: mutes, unmutes, the notification a mute end sent, on/off. */
 function ruleLog(r, text, t = appNow()){ (r.hist ||= []).unshift({at: hm(t), text}); if (r.hist.length > 12) r.hist.length = 12; }
-const histHTML = r => r.hist?.length ? `<div class="u-sec" id="ahist"><h3>History</h3><ul class="a-hl">${r.hist.slice(0, 8).map(h => `<li><span class="mono">${esc(h.at)}</span><span>${esc(h.text)}</span></li>`).join('')}</ul></div>` : '<div id="ahist" hidden></div>';
+const histHTML = r => r.hist?.length ? html`<div class="u-sec" id="ahist"><h3>History</h3><ul class="a-hl">${r.hist.slice(0, 8).map(h => html`<li><span class="mono">${h.at}</span><span>${h.text}</span></li>`)}</ul></div>` : html`<div id="ahist" hidden></div>`;
 /* A mute that ends while the rule still fires sends exactly one notification (owner, 2026-12-12), routed like any alert
    of that urgency: Wake me up pushes day or night, Tell me today waits for the 08:00 summary inside quiet hours, Just
    log it only writes the timeline. Unmuting early is a mute ending too. r.mute is cleared first, so nothing sends twice. */
@@ -124,10 +124,10 @@ function backtest(r){
 }
 const sentText = r => r.sent.filter(t => t !== '.').map(t => t === '\n' ? '·' : typeof t === 'string' ? t : t.t ? t.t : `${t.v} ${unitOf(t)}`).join(' ').replace(' ,', ',').replace('· Clears', '· clears').replace('· At least', '· at least');
 function ruleIcon(r, st){
-  if (st === 'firing') return URG[r.urg].icon ? ICON[URG[r.urg].icon] : '<span class="si a-fire" aria-label="Firing"></span>';
-  if (st === 'pending') return '<span class="si a-pend" aria-label="Flapping"></span>';
-  if (st === 'muted') return `<span class="si a-mute" aria-label="Muted">${I.belloff}</span>`;
-  return '<span class="si" aria-hidden="true"></span>';
+  if (st === 'firing') return URG[r.urg].icon ? ICON[URG[r.urg].icon] : html`<span class="si a-fire" aria-label="Firing"></span>`;
+  if (st === 'pending') return html`<span class="si a-pend" aria-label="Flapping"></span>`;
+  if (st === 'muted') return html`<span class="si a-mute" aria-label="Muted">${I.belloff}</span>`;
+  return html`<span class="si" aria-hidden="true"></span>`;
 }
 function lastText(r, st){
   if (st === 'off') return 'Off';
@@ -144,7 +144,7 @@ function fireSlots(r){
   if (r.logq) return lineCount(logHits(r.logq)) >= chipV(r, 'n') ? [27] : [];
   return r.fires;
 }
-const strip7 = (r, st) => { const f = fireSlots(r); return `<span class="a7${st === 'muted' || st === 'off' ? ' q' : ''}" aria-label="Fired ${f.length} ${f.length === 1 ? 'time' : 'times'} in the last 7 days">${[...new Set(f)].map(i => `<i style="left:${(i * 100 / 28).toFixed(1)}%"></i>`).join('')}</span>`; };
+const strip7 = (r, st, big = '') => { const f = fireSlots(r); return html`<span class="a7${big}${st === 'muted' || st === 'off' ? ' q' : ''}" aria-label="Fired ${f.length} ${f.length === 1 ? 'time' : 'times'} in the last 7 days">${[...new Set(f)].map(i => html`<i style="left:${(i * 100 / 28).toFixed(1)}%"></i>`)}</span>`; };
 const AL_RANK = {firing: 0, pending: 1, muted: 2, ok: 3, off: 4};
 const MAINT_WINS = [
   {name:'Nightly backup', when:'Every day · 01:00–02:00', rules:'Backup missed twice, Disk will fill', hosts:'backup-nas', next:'Sun 01:00 · Mon 01:00 · Tue 01:00'},
@@ -156,14 +156,14 @@ const CHANNELS = [
   {id:'mail', name:'Email · you@home.lab', desc:'Second channel for Wake me up, in case the phone is the problem'},
 ];
 /* The name truncates before the badge, Last fired or the switch give way; the full name is in the tooltip (C6). */
-const aNameHTML = (r, st) => `${ruleIcon(r, st)}<span><b><span class="a-nm" title="${esc(r.name)}">${esc(r.name)}</span>${r.badge && st !== 'off' ? `<span class="a-badge">${esc(r.badge)}</span>` : ''}</b><span class="a-sent">${esc(sentText(r))}</span></span>`;
+const aNameHTML = (r, st) => html`${ruleIcon(r, st)}<span><b><span class="a-nm" title="${r.name}">${r.name}</span>${r.badge && st !== 'off' ? html`<span class="a-badge">${r.badge}</span>` : ''}</b><span class="a-sent">${sentText(r)}</span></span>`;
 function aRowHTML(r){
   const st = ruleState(r);
-  return `<div class="arow${st === 'off' ? ' off' : ''}" data-act="arule" data-arg="${esc(r.id)}" role="button" tabindex="0" ${r.id === AL.rule ? 'aria-current="true"' : ''}>
+  return html`<div class="arow${st === 'off' ? ' off' : ''}" data-act="arule" data-arg="${r.id}" role="button" tabindex="0" ${r.id === AL.rule ? html`aria-current="true"` : ''}>
     <span class="a-name">${aNameHTML(r, st)}</span>
-    <span class="a-scope">${esc(r.scope)}</span><span class="a-7c">${strip7(r, st)}</span>
-    <span class="a-last${st === 'firing' ? ' hot' : ''}">${esc(lastText(r, st))}</span>
-    <button class="a-sw btn" data-act="atoggle" data-arg="${esc(r.id)}" role="switch" aria-checked="${r.on}" aria-label="${r.on ? 'Turn off' : 'Turn on'} ${esc(r.name)}"><i></i></button></div>`;
+    <span class="a-scope">${r.scope}</span><span class="a-7c">${strip7(r, st)}</span>
+    <span class="a-last${st === 'firing' ? ' hot' : ''}">${lastText(r, st)}</span>
+    <button class="a-sw btn" data-act="atoggle" data-arg="${r.id}" role="switch" aria-checked="${r.on}" aria-label="${r.on ? 'Turn off' : 'Turn on'} ${r.name}"><i></i></button></div>`;
 }
 function routeLine(u){
   if (u === 'wake') return `${URG.wake.dest} · ${URG.wake.pri} · ${AL.quiet ? 'breaks quiet hours' : 'pushes day or night'}`;
@@ -172,86 +172,86 @@ function routeLine(u){
 }
 /* One <i> per letter so the word can roll in as a wave; the gaps shrink so the tail catches up with the head */
 const Q_GAPS = [0, 16, 13, 11, 9, 8, 7, 6, 5, 5, 4];
-function qChars(word){ let d = 0; return [...word].map((c, i) => `<i style="--d:${d += Q_GAPS[Math.min(i, Q_GAPS.length - 1)]}ms">${c}</i>`).join(''); }
+function qChars(word){ let d = 0; return [...word].map((c, i) => html`<i style="--d:${d += Q_GAPS[Math.min(i, Q_GAPS.length - 1)]}ms">${c}</i>`); }
 function aStatHTML(){
   const live = RULES.filter(r => ruleState(r) === 'firing'), muted = RULES.filter(r => ruleState(r) === 'muted');
   const pushes = live.filter(r => r.urg !== 'log').length, allOff = RULES.length > 0 && RULES.every(r => !r.on);
   // "Nothing firing" in green would be a false all-clear when nothing is being evaluated (C19)
-  return `<div class="astat" id="astat">
-    <span class="as-i">${live.length ? ICON.crit : allOff ? ICON.warn : '<span class="si a-okdot"></span>'}<b>${live.length ? `${live.length} firing` : allOff ? `All ${RULES.length} rules off` : 'Nothing firing'}</b>${allOff ? '<span class="mu">· nothing is watched</span>' : ''}${live.length && pushes < live.length ? `<span class="mu">· ${live.length - pushes} log only</span>` : ''}</span>
-    ${muted.length ? `<span class="as-i"><span class="si a-mute">${I.belloff}</span>${muted.length} muted${muted.length === 1 ? ` until ${clockLbl(muted[0].mute)}` : ''}</span>` : ''}
+  return html`<div class="astat" id="astat">
+    <span class="as-i">${live.length ? ICON.crit : allOff ? ICON.warn : html`<span class="si a-okdot"></span>`}<b>${live.length ? `${live.length} firing` : allOff ? `All ${RULES.length} rules off` : 'Nothing firing'}</b>${allOff ? html`<span class="mu">· nothing is watched</span>` : ''}${live.length && pushes < live.length ? html`<span class="mu">· ${live.length - pushes} log only</span>` : ''}</span>
+    ${muted.length ? html`<span class="as-i"><span class="si a-mute">${I.belloff}</span>${muted.length} muted${muted.length === 1 ? ` until ${clockLbl(muted[0].mute)}` : ''}</span>` : ''}
     <button class="as-q btn" data-act="aquiet" aria-pressed="${AL.quiet}" title="${AL.quiet ? 'Turn quiet hours off' : 'Turn quiet hours on'}"><span class="a-sw sm" aria-hidden="true"><i></i></span>Quiet hours<span class="q-t"><span class="q-on">${qChars('23:00–07:00')}</span><span class="q-off">${qChars('off')}</span></span></button>
     <span class="as-hb mu" title="hostwatch pings healthchecks.io every 5 min. If the pings stop, healthchecks.io emails you: that is how you hear about hostwatch itself going down.">Heartbeat to healthchecks.io · <span class="mono">14:09</span></span>
   </div>`;
 }
 function chipHTML(t){
-  if (t === '\n') return '<br>';
-  if (typeof t === 'string') return `<span class="s-w">${esc(t)}</span>`;
-  if (t.t) return `<span class="ach${t.m ? ' mono' : ''}">${esc(t.t)}</span>`;
-  return `<label class="ach ed"><input data-chip="${t.k}" type="text" inputmode="decimal" value="${t.v}" size="${String(t.v).length}" aria-label="${unitOf(t, 2)}" spellcheck="false" autocomplete="off"${readOnly() ? ' readonly' : ''}><span>${unitOf(t)}</span></label>`;
+  if (t === '\n') return html`<br>`;
+  if (typeof t === 'string') return html`<span class="s-w">${t}</span>`;
+  if (t.t) return html`<span class="ach${t.m ? ' mono' : ''}">${t.t}</span>`;
+  return html`<label class="ach ed"><input data-chip="${t.k}" type="text" inputmode="decimal" value="${t.v}" size="${String(t.v).length}" aria-label="${unitOf(t, 2)}" spellcheck="false" autocomplete="off"${readOnly() ? ' readonly' : ''}><span>${unitOf(t)}</span></label>`;
 }
 function btHTML(r){
   if (r.logq){
     const ls = logHits(r.logq), n = lineCount(ls);
-    return `<div class="a-card a-hist" id="abt"><div class="a-ch"><b>${n ? `Matched ${n} ${n === 1 ? 'line' : 'lines'} in the last hour` : 'No line matched in the last hour'}</b><span class="mu">Replayed on Logs</span></div>${ls.slice(0, 3).map(l => `<div class="a-ll"><span class="mono">${lineTime(l.t).replace(/\.\d+$/, '')}</span><span class="mono">${esc(l.host)}</span><span class="mono">${esc(plain(l.msg))}</span></div>`).join('')}</div>`;
+    return html`<div class="a-card a-hist" id="abt"><div class="a-ch"><b>${n ? `Matched ${n} ${n === 1 ? 'line' : 'lines'} in the last hour` : 'No line matched in the last hour'}</b><span class="mu">Replayed on Logs</span></div>${ls.slice(0, 3).map(l => html`<div class="a-ll"><span class="mono">${lineTime(l.t).replace(/\.\d+$/, '')}</span><span class="mono">${l.host}</span><span class="mono">${plain(l.msg)}</span></div>`)}</div>`;
   }
-  if (!r.bt) return `<div class="a-card a-hist" id="abt"><div class="a-ch"><b>${r.fires.length ? `Fired ${r.fires.length} ${r.fires.length === 1 ? 'time' : 'times'} in the last 7 days` : 'Has not fired in the last 7 days'}</b><span class="mu">${r.safety && !r.fires.length ? 'Quiet is what a safety rule should be' : 'Event rule · no metric to replay'}</span></div>${strip7(r, ruleState(r)).replace('class="a7', 'class="a7 big')}<div class="xaxis mono"><span>Dec 5</span><span>Dec 7</span><span>Dec 10</span><span>now</span></div></div>`;
+  if (!r.bt) return html`<div class="a-card a-hist" id="abt"><div class="a-ch"><b>${r.fires.length ? `Fired ${r.fires.length} ${r.fires.length === 1 ? 'time' : 'times'} in the last 7 days` : 'Has not fired in the last 7 days'}</b><span class="mu">${r.safety && !r.fires.length ? 'Quiet is what a safety rule should be' : 'Event rule · no metric to replay'}</span></div>${strip7(r, ruleState(r), ' big')}<div class="xaxis mono"><span>Dec 5</span><span>Dec 7</span><span>Dec 10</span><span>now</span></div></div>`;
   const scopedHosts = HOSTS.filter(h => inScope(h) && inRuleScope(r.scope, h) && h[r.field] != null);
-  if (!scopedHosts.length) return `<div class="a-card bt" id="abt"><div class="a-ch"><b>No metric history in ${esc(scopeName(S.scope))}</b><span class="mu">0 reporting hosts</span></div><p class="mu" style="margin-top:6px;font-size:12.5px">Switch scope or wait for a host to report ${esc(r.field)} metrics to preview a 7-day backtest.</p></div>`;
+  if (!scopedHosts.length) return html`<div class="a-card bt" id="abt"><div class="a-ch"><b>No metric history in ${scopeName(S.scope)}</b><span class="mu">0 reporting hosts</span></div><p class="mu" style="margin-top:6px;font-size:12.5px">Switch scope or wait for a host to report ${r.field} metrics to preview a 7-day backtest.</p></div>`;
   const topHost = scopedHosts.slice().sort((a, b) => (b[r.field] || 0) - (a[r.field] || 0))[0];
   const {v, th, clear, runs} = backtest(r), W = 400, H = 120, lo = r.bt === 'disk' ? 50 : 0;
   const y = p => (H - (p - lo) / (100 - lo) * H).toFixed(1), x = i => (i / (v.length - 1) * W).toFixed(1);
   const line = v.reduce((d, p, i) => Number.isFinite(p) ? d + (i && Number.isFinite(v[i - 1]) ? 'L' : 'M') + x(i) + ',' + y(p) : d, '');   // a gap, never NaN (A21)
   const tone = r.urg === 'wake' ? 'var(--crit)' : r.urg === 'today' ? 'var(--warn)' : 'var(--text)';
   const n = runs.length, now = ruleHits(r).length > 0;
-  return `<div class="a-card bt" id="abt"><div class="a-ch"><b>Would have fired ${n} ${n === 1 ? 'time' : 'times'} in the last 7 days</b><span class="mu">${now ? 'firing now' : 'quiet now'}</span></div>
-    <div class="a-lg mu">${r.field === 'disk' ? 'Disk used' : r.field === 'mem' ? 'Memory used' : 'CPU'} on <span class="mono">${esc(topHost.id)}</span>, the host closest to the line</div>
+  return html`<div class="a-card bt" id="abt"><div class="a-ch"><b>Would have fired ${n} ${n === 1 ? 'time' : 'times'} in the last 7 days</b><span class="mu">${now ? 'firing now' : 'quiet now'}</span></div>
+    <div class="a-lg mu">${r.field === 'disk' ? 'Disk used' : r.field === 'mem' ? 'Memory used' : 'CPU'} on <span class="mono">${topHost.id}</span>, the host closest to the line</div>
     <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" aria-label="Backtest over the last 7 days">
-      ${runs.map(q => `<rect data-m-fade x="${x(q[0])}" y="0" width="${(q[1] - q[0]) / (v.length - 1) * W}" height="${H}" style="fill:${tone};opacity:${q[2] ? .16 : .1}"/>`).join('')}
+      ${runs.map(q => html`<rect data-m-fade x="${x(q[0])}" y="0" width="${(q[1] - q[0]) / (v.length - 1) * W}" height="${H}" style="fill:${tone};opacity:${q[2] ? .16 : .1}"/>`)}
       <line data-m-fade x1="0" x2="${W}" y1="${y(th)}" y2="${y(th)}" style="stroke:${tone}" vector-effect="non-scaling-stroke"/>
-      ${clear < th ? `<line data-m-fade x1="0" x2="${W}" y1="${y(clear)}" y2="${y(clear)}" style="stroke:var(--faint)" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>` : ''}
+      ${clear < th ? html`<line data-m-fade x1="0" x2="${W}" y1="${y(clear)}" y2="${y(clear)}" style="stroke:var(--faint)" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>` : ''}
       <g class="draw"><path data-m="bt-line" d="${line}" fill="none" style="stroke:var(--text)" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></g>
     </svg>
     <div class="xaxis mono"><span>Dec 5</span><span>Dec 7</span><span>Dec 10</span><span>now</span></div>
-    <div class="a-key mu"><span><i class="k-th" style="background:${tone}"></i>fires above ${th} %</span>${clear < th ? `<span><i class="k-cl"></i>clears below ${clear} %</span>` : chipV(r, 'clear') != null ? `<span>clears at ${th} % too: the clear level has to sit below the trigger to stop flapping</span>` : ''}</div></div>`;
+    <div class="a-key mu"><span><i class="k-th" style="background:${tone}"></i>fires above ${th} %</span>${clear < th ? html`<span><i class="k-cl"></i>clears below ${clear} %</span>` : chipV(r, 'clear') != null ? html`<span>clears at ${th} % too: the clear level has to sit below the trigger to stop flapping</span>` : ''}</div></div>`;
 }
 function guardHTML(r){
   if (!r.field) return '';
   const hits = ruleHits(r);
-  return `<p class="a-guard${hits.length > 1 ? ' warn' : ''}" id="aguard">${hits.length ? `Fires right now on ${hits.length === 1 ? `<b class="mono">${esc(hits[0])}</b>` : `<b>${hits.length} hosts</b> (${hits.map(h => `<span class="mono">${esc(h)}</span>`).join(', ')})`}.` : 'Nothing in scope is over the line right now.'}</p>`;
+  return html`<p class="a-guard${hits.length > 1 ? ' warn' : ''}" id="aguard">${hits.length ? html`Fires right now on ${hits.length === 1 ? html`<b class="mono">${hits[0]}</b>` : html`<b>${hits.length} hosts</b> (${joinHTML(hits.map(h => html`<span class="mono">${h}</span>`), ', ')})`}.` : 'Nothing in scope is over the line right now.'}</p>`;
 }
 function kickHTML(r){
   const st = ruleState(r);
-  if (st === 'firing') return `<span class="sevline ${r.urg === 'wake' ? 'crit' : r.urg === 'today' ? 'warn' : 'ack'}">${ruleIcon(r, st)}${esc(lastText(r, st))}</span>`;
-  if (st === 'muted') return `<span class="sevline ack">${ruleIcon(r, st)}Muted until ${clockLbl(r.mute)}</span><span>${mleftHTML(r)} · still evaluating; one notification if it is firing when the mute ends</span>`;
-  if (st === 'off') return '<span class="u-okline">Off</span><span>not evaluated</span>';
-  if (st === 'pending') return `<span class="sevline warn">${ruleIcon(r, st)}Flapping</span><span>fired ${r.fires.length} times this week; try a longer quiet period</span>`;
-  return `<span class="u-okline">Quiet</span><span>last fired ${esc(r.last.toLowerCase())}</span>`;
+  if (st === 'firing') return html`<span class="sevline ${r.urg === 'wake' ? 'crit' : r.urg === 'today' ? 'warn' : 'ack'}">${ruleIcon(r, st)}${lastText(r, st)}</span>`;
+  if (st === 'muted') return html`<span class="sevline ack">${ruleIcon(r, st)}Muted until ${clockLbl(r.mute)}</span><span>${mleftHTML(r)} · still evaluating; one notification if it is firing when the mute ends</span>`;
+  if (st === 'off') return html`<span class="u-okline">Off</span><span>not evaluated</span>`;
+  if (st === 'pending') return html`<span class="sevline warn">${ruleIcon(r, st)}Flapping</span><span>fired ${r.fires.length} times this week; try a longer quiet period</span>`;
+  return html`<span class="u-okline">Quiet</span><span>last fired ${r.last.toLowerCase()}</span>`;
 }
 function destHTML(r){
-  if (r.urg === 'log') return `<div class="a-dest"><span>Timeline only</span><span class="mu">Shows on the dashboard and in the host’s timeline. Never pushes.</span></div>`;
+  if (r.urg === 'log') return html`<div class="a-dest"><span>Timeline only</span><span class="mu">Shows on the dashboard and in the host’s timeline. Never pushes.</span></div>`;
   const u = URG[r.urg];
-  return `<div class="a-dest"><span>${u.dest.replace(' · ', ' · <span class="mono">') + '</span>'} <span class="mu">· ${u.pri}</span></span><span class="mu">${r.urg === 'wake' ? (AL.quiet ? 'Breaks quiet hours: this is the one that may wake you.' : 'Pushes the moment it fires, day or night.') : (AL.quiet ? 'Held for the 08:00 summary between 23:00 and 07:00.' : 'Pushes the moment it fires.')}</span></div>
+  return html`<div class="a-dest"><span>${u.dest.split(' · ')[0]} · <span class="mono">${u.dest.split(' · ')[1]}</span> <span class="mu">· ${u.pri}</span></span><span class="mu">${r.urg === 'wake' ? (AL.quiet ? 'Breaks quiet hours: this is the one that may wake you.' : 'Pushes the moment it fires, day or night.') : (AL.quiet ? 'Held for the 08:00 summary between 23:00 and 07:00.' : 'Pushes the moment it fires.')}</span></div>
     <div class="a-opts"><span>Remind every <span class="ach">4 h</span> while firing</span><span>Tell me when it clears</span></div>`;
 }
 /* Runbooks are plain text, escaped once here; `backticks` mark commands (machine values, so mono) (B3). */
-const todoHTML = t => t?.trim() ? esc(t).replace(/`([^`]+)`/g, '<span class="mono">$1</span>') : '<span class="mu">No runbook yet. Edit the rule to add a first step.</span>';
-const amenuItems = r => `${[['60', 'For 1 hour', appNow() + 3600000], ['240', 'For 4 hours', appNow() + 4 * 3600000], ['tomorrow', `Until ${clockLbl(next08())}`]].map(([k, t, end]) => `<button class="btn" role="menuitem" data-act="amute" data-arg="${k}">${t}${end ? `<span class="mono">${hm(end)}</span>` : ''}</button>`).join('')}${r.mute ? '<button class="btn" role="menuitem" data-act="amute" data-arg="off">Unmute now</button>' : ''}<p>Still firing when the mute ends? You get one notification then.</p>`;
+const todoHTML = t => t?.trim() ? t.split(/`([^`]+)`/).map((x, i) => i % 2 ? html`<span class="mono">${x}</span>` : x) : html`<span class="mu">No runbook yet. Edit the rule to add a first step.</span>`;
+const amenuItems = r => html`${[['60', 'For 1 hour', appNow() + 3600000], ['240', 'For 4 hours', appNow() + 4 * 3600000], ['tomorrow', `Until ${clockLbl(next08())}`]].map(([k, t, end]) => html`<button class="btn" role="menuitem" data-act="amute" data-arg="${k}">${t}${end ? html`<span class="mono">${hm(end)}</span>` : ''}</button>`)}${r.mute ? html`<button class="btn" role="menuitem" data-act="amute" data-arg="off">Unmute now</button>` : ''}<p>Still firing when the mute ends? You get one notification then.</p>`;
 function aDetHTML(r){
-  if (!r) return `<div class="empty-page"><div class="empty-card"><h2>No rules here</h2><p>Try another filter.</p></div></div>`;
-  return `<button class="u-close btn" data-act="uclose" aria-label="Close detail">${I.x}</button><div class="udet-in adet">
+  if (!r) return html`<div class="empty-page"><div class="empty-card"><h2>No rules here</h2><p>Try another filter.</p></div></div>`;
+  return html`<button class="u-close btn" data-act="uclose" aria-label="Close detail">${I.x}</button><div class="udet-in adet">
     <div class="u-kick" id="akick">${kickHTML(r)}</div>
-    <h2>${esc(r.name)}</h2>
+    <h2>${r.name}</h2>
     <div class="u-acts"><span class="amute-wrap"><button class="ghost btn" data-act="amenu" aria-expanded="${AL.menu}" ${r.on ? '' : 'disabled'}>${r.mute ? 'Muted' : 'Mute'}${I.chev}</button>
       <div class="amenu" role="menu" ${AL.menu ? '' : 'hidden'}>${amenuItems(r)}</div></span>
-      <button class="ghost btn" data-act="aedit" data-arg="${esc(r.id)}">Edit</button>
-      <button class="ghost btn" data-act="adup" data-arg="${esc(r.id)}">Duplicate</button><span class="sp"></span><button class="a-sw btn" data-act="atoggle" data-arg="${esc(r.id)}" role="switch" aria-checked="${r.on}" aria-label="${r.on ? 'Turn off' : 'Turn on'} this rule"><i></i></button></div>
-    <div class="a-sent-ed" id="asent">${r.sent.map((t, i) => (i && !/^[.,\n]$/.test(t) && r.sent[i - 1] !== '\n' ? ' ' : '') + chipHTML(t)).join('')}</div>
+      <button class="ghost btn" data-act="aedit" data-arg="${r.id}">Edit</button>
+      <button class="ghost btn" data-act="adup" data-arg="${r.id}">Duplicate</button><span class="sp"></span><button class="a-sw btn" data-act="atoggle" data-arg="${r.id}" role="switch" aria-checked="${r.on}" aria-label="${r.on ? 'Turn off' : 'Turn on'} this rule"><i></i></button></div>
+    <div class="a-sent-ed" id="asent">${r.sent.map((t, i) => [i && !/^[.,\n]$/.test(t) && r.sent[i - 1] !== '\n' ? ' ' : '', chipHTML(t)])}</div>
     <p class="a-err" id="aerr" hidden></p>
     ${guardHTML(r)}
     ${btHTML(r)}
     <div class="u-sec"><h3>Who hears about it</h3>
-      <div class="seg a-urg" role="group" aria-label="Urgency">${URG_ORDER.map(u => `<button class="btn" data-act="aurg" data-arg="${u}" aria-pressed="${r.urg === u}">${URG[u].name}</button>`).join('')}</div>
+      <div class="seg a-urg" role="group" aria-label="Urgency">${URG_ORDER.map(u => html`<button class="btn" data-act="aurg" data-arg="${u}" aria-pressed="${r.urg === u}">${URG[u].name}</button>`)}</div>
       <div id="adest">${destHTML(r)}</div></div>
     <div class="u-sec"><h3>What to do when it fires <span class="mu">sent with the alert</span></h3><div class="a-todo">${todoHTML(r.todo)}</div></div>
     ${histHTML(r)}
@@ -259,10 +259,10 @@ function aDetHTML(r){
 }
 const allOf = (n, w) => n === 0 ? `no ${w}s yet` : n === 1 ? `the only ${w}` : `all ${fmtN(n)} ${w}s`;
 function aMaintHTML(){
-  return `<div class="a-page"><div class="a-pagehead"><div><h2>Maintenance</h2><p class="mu">Alerts keep evaluating while a window is on; only notifications wait. If a rule is still firing when the window ends, you get one notification.</p></div><button class="ghost btn" data-act="newwin">${I.plus}New window</button></div>
-    ${MAINT_WINS.map(w => `<div class="a-mrow"><div><b>${esc(w.name)}</b><span class="mu">${esc(w.when)}</span></div><div><span>Affects ${esc(w.rules === '*' ? allOf(RULES.length, 'rule') : w.rules)}</span><span class="mu">on ${esc(w.hosts === '*' ? allOf(HOSTS.length, 'host') : w.hosts)}</span></div><div><span class="mu">Next</span><span class="mono">${esc(w.next)}</span></div></div>`).join('')}
+  return html`<div class="a-page"><div class="a-pagehead"><div><h2>Maintenance</h2><p class="mu">Alerts keep evaluating while a window is on; only notifications wait. If a rule is still firing when the window ends, you get one notification.</p></div><button class="ghost btn" data-act="newwin">${I.plus}New window</button></div>
+    ${MAINT_WINS.map(w => html`<div class="a-mrow"><div><b>${w.name}</b><span class="mu">${w.when}</span></div><div><span>Affects ${w.rules === '*' ? allOf(RULES.length, 'rule') : w.rules}</span><span class="mu">on ${w.hosts === '*' ? allOf(HOSTS.length, 'host') : w.hosts}</span></div><div><span class="mu">Next</span><span class="mono">${w.next}</span></div></div>`)}
     <h3 class="a-sub">Muted now</h3>
-    ${RULES.filter(r => r.mute).map(r => `<div class="a-mrow"><div><b>${esc(r.name)}</b><span class="mu">until ${clockLbl(r.mute)} · ${mleftHTML(r)}</span></div><div><span class="mu">One-off mute from the rule</span></div><div><button class="ghost btn" data-act="aunmute" data-arg="${esc(r.id)}">Unmute</button></div></div>`).join('') || '<p class="mu a-none">Nothing is muted.</p>'}${aSavedHTML()}</div>`;
+    ${RULES.some(r => r.mute) ? RULES.filter(r => r.mute).map(r => html`<div class="a-mrow"><div><b>${r.name}</b><span class="mu">until ${clockLbl(r.mute)} · ${mleftHTML(r)}</span></div><div><span class="mu">One-off mute from the rule</span></div><div><button class="ghost btn" data-act="aunmute" data-arg="${r.id}">Unmute</button></div></div>`) : html`<p class="mu a-none">Nothing is muted.</p>`}${aSavedHTML()}</div>`;
 }
 /* Send test goes the way an alert would: a short wait for the provider, then its answer with the time, kept in the
    channel's history (newest first, saved). A target the provider would refuse fails with its reason, checked per
@@ -277,20 +277,20 @@ const CH_TEST = {
   Email: [t => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t), 900, 1800, () => `SMTP 250 · queued as ${msgId().toUpperCase()}`, 'SMTP 553: recipient address rejected'],
 };
 const chanParts = c => { const [type, ...rest] = c.name.split(' · '); return {type, target: rest.join(' · ').trim()}; };
-const chanBtnHTML = c => `<button class="ghost btn a-test" data-act="atest" data-arg="${esc(c.id)}"${AL.send[c.id] ? ' data-busy aria-busy="true"' : ''}>${AL.send[c.id] ? 'Sending…' : 'Send test'}</button>`;
+const chanBtnHTML = c => html`<button class="ghost btn a-test" data-act="atest" data-arg="${c.id}"${AL.send[c.id] ? html` data-busy aria-busy="true"` : ''}>${AL.send[c.id] ? 'Sending…' : 'Send test'}</button>`;
 function chanResHTML(c){
-  if (AL.send[c.id]) return `<span class="mu">Sending to ${esc(chanParts(c).type)}…</span>`;
+  if (AL.send[c.id]) return html`<span class="mu">Sending to ${chanParts(c).type}…</span>`;
   const h = c.hist?.[0];
-  if (!h) return '<span class="mu">No test sent yet</span>';
-  return `<span class="a-r1${h.ok ? '' : ' bad'}">${h.ok ? ICON.ok : ICON.crit}<b>${h.ok ? 'Delivered' : 'Failed'}</b><span class="mono">${esc(h.at)}</span></span><span class="mu" title="${esc(h.text)}">${esc(h.text)}</span>`;
+  if (!h) return html`<span class="mu">No test sent yet</span>`;
+  return html`<span class="a-r1${h.ok ? '' : ' bad'}">${h.ok ? ICON.ok : ICON.crit}<b>${h.ok ? 'Delivered' : 'Failed'}</b><span class="mono">${h.at}</span></span><span class="mu" title="${h.text}">${h.text}</span>`;
 }
-const chanHistHTML = c => c.hist?.length > 1 ? `<ul class="a-chl">${c.hist.slice(1, 4).map(h => `<li><span class="mono">${esc(h.at)}</span><span>${h.ok ? 'Delivered' : 'Failed'} · ${esc(h.text)}</span></li>`).join('')}</ul>` : '';
+const chanHistHTML = c => c.hist?.length > 1 ? html`<ul class="a-chl">${c.hist.slice(1, 4).map(h => html`<li><span class="mono">${h.at}</span><span>${h.ok ? 'Delivered' : 'Failed'} · ${h.text}</span></li>`)}</ul>` : '';
 /* The button stays the same element (focus holds); only its words, the result and the history list change. */
 function paintChan(id){
   const c = CHANNELS.find(x => x.id === id), row = document.querySelector(`.a-chan[data-ch="${CSS.escape(id)}"]`); if (!c || !row) return;
   const b = row.querySelector('.a-test'); b.textContent = AL.send[id] ? 'Sending…' : 'Send test'; b.toggleAttribute('data-busy', !!AL.send[id]); AL.send[id] ? b.setAttribute('aria-busy', 'true') : b.removeAttribute('aria-busy');
-  row.querySelector('.a-res').innerHTML = chanResHTML(c);
-  row.querySelector('.a-chl')?.remove(); row.insertAdjacentHTML('beforeend', chanHistHTML(c));
+  setHTML(row.querySelector('.a-res'), chanResHTML(c));
+  row.querySelector('.a-chl')?.remove(); addHTML(row, 'beforeend', chanHistHTML(c));
 }
 function sendTest(id){
   const c = CHANNELS.find(x => x.id === id); if (!c || AL.send[id]) return;
@@ -307,8 +307,8 @@ function sendTest(id){
   }, lo + Math.random() * (hi - lo));
 }
 function aChanHTML(){
-  return `<div class="a-page"><div class="a-pagehead"><div><h2>Channels</h2><p class="mu">Where alerts go. Each urgency has a default channel; a rule that would notify no one cannot be saved.</p></div><button class="ghost btn" data-act="newchan">${I.plus}Add channel</button></div>
-    ${CHANNELS.map(c => `<div class="a-mrow a-chan" data-ch="${esc(c.id)}"><div><b>${esc(c.name)}</b><span class="mu">${esc(c.desc)}</span></div><div class="a-res">${chanResHTML(c)}</div><div>${chanBtnHTML(c)}</div>${chanHistHTML(c)}</div>`).join('')}
+  return html`<div class="a-page"><div class="a-pagehead"><div><h2>Channels</h2><p class="mu">Where alerts go. Each urgency has a default channel; a rule that would notify no one cannot be saved.</p></div><button class="ghost btn" data-act="newchan">${I.plus}Add channel</button></div>
+    ${CHANNELS.map(c => html`<div class="a-mrow a-chan" data-ch="${c.id}"><div><b>${c.name}</b><span class="mu">${c.desc}</span></div><div class="a-res">${chanResHTML(c)}</div><div>${chanBtnHTML(c)}</div>${chanHistHTML(c)}</div>`)}
     <h3 class="a-sub">hostwatch itself</h3>
     <div class="a-mrow"><div><b>Heartbeat to healthchecks.io</b><span class="mu">Every 5 min. If it stops, healthchecks.io emails you, so a dead hostwatch is never silent.</span></div><div><span class="mu">Last ping</span><span class="mono">14:09:00</span></div><div></div></div>${aSavedHTML()}</div>`;
 }
@@ -319,21 +319,21 @@ function renderAlerts(){
   const list = RULES.filter(pass);
   if (!list.find(r => r.id === AL.rule)) AL.rule = list[0]?.id || null;
   const r = rById(AL.rule);
-  if (AL.tab !== 'rules') return `<div class="upage apage">${aStatHTML()}${AL.tab === 'maintenance' ? aMaintHTML() : aChanHTML()}</div>`;
+  if (AL.tab !== 'rules') return html`<div class="upage apage">${aStatHTML()}${AL.tab === 'maintenance' ? aMaintHTML() : aChanHTML()}</div>`;
   const groups = URG_ORDER.map(u => {
     const rs = list.filter(x => x.urg === u).slice().sort((a, b) => AL_RANK[ruleState(a)] - AL_RANK[ruleState(b)]);
     if (!rs.length) return '';
-    return `<div class="agrp" data-u="${u}"><b>${URG[u].name}</b><span>${routeLine(u)}</span></div>` + rs.map(x => aRowHTML(x) + (x.id === 'host-offline' && ruleState(x) === 'firing' ? `<div class="asupp"><span>↳ 3 alerts on <span class="mono">edge-sg-02</span> held back while it is down</span><button class="btn" data-act="asupp">Show</button></div><div class="asupp-list" hidden><span class="mono">edge-sg-02</span> · Uptime check failing · Disk almost full: no data · CPU busy: no data</div>` : '')).join('');
-  }).join('');
+    return [html`<div class="agrp" data-u="${u}"><b>${URG[u].name}</b><span>${routeLine(u)}</span></div>`, rs.map(x => [aRowHTML(x), x.id === 'host-offline' && ruleState(x) === 'firing' ? html`<div class="asupp"><span>↳ 3 alerts on <span class="mono">edge-sg-02</span> held back while it is down</span><button class="btn" data-act="asupp">Show</button></div><div class="asupp-list" hidden><span class="mono">edge-sg-02</span> · Uptime check failing · Disk almost full: no data · CPU busy: no data</div>` : ''])];
+  });
   const off = PRESETS.filter(p => !rById(p.id));
   if (U.anim && r) openDrawerNextFrame();
-  return `<div class="upage apage">${aStatHTML()}
+  return html`<div class="upage apage">${aStatHTML()}
     <div class="usplit" ${U.drawer && r && !U.anim ? 'data-open' : ''}>
       <div class="ulist alist">
-        <div class="utools"><div class="chips" id="achips">${[['all', 'All'], ['firing', 'Firing'], ['muted', 'Muted'], ['off', 'Off']].map(([k, t]) => `<button class="chip btn" data-act="afilter" data-arg="${k}" aria-pressed="${AL.filter === k}">${t}<span class="c num">${counts[k]}</span></button>`).join('')}</div></div>
+        <div class="utools"><div class="chips" id="achips">${[['all', 'All'], ['firing', 'Firing'], ['muted', 'Muted'], ['off', 'Off']].map(([k, t]) => html`<button class="chip btn" data-act="afilter" data-arg="${k}" aria-pressed="${AL.filter === k}">${t}<span class="c num">${counts[k]}</span></button>`)}</div></div>
         <div class="ahead"><span>Rule</span><span>Scope</span><span class="a-7h">Last 7 days</span><span>Last fired</span><span></span></div>
-        ${groups || '<p class="mu u-none">No rules match.</p>'}
-        ${off.length || AL.filter === 'all' ? `<div class="apre"><span class="apre-h">Suggested, off</span>${off.map(p => `<div class="apc"><span><b>${esc(p.name)}</b><span class="mu">${esc(p.sub)}</span></span><button class="ghost btn" data-act="apreset" data-arg="${esc(p.id)}">Turn on</button></div>`).join('')}<div class="apc soon"><span><b>From a log line</b><span class="mu">Pick or paste a line; it becomes a rule</span></span><button class="ghost btn" data-act="alogpick">Pick a line</button></div></div>` : ''}
+        ${list.length ? groups : html`<p class="mu u-none">No rules match.</p>`}
+        ${off.length || AL.filter === 'all' ? html`<div class="apre"><span class="apre-h">Suggested, off</span>${off.map(p => html`<div class="apc"><span><b>${p.name}</b><span class="mu">${p.sub}</span></span><button class="ghost btn" data-act="apreset" data-arg="${p.id}">Turn on</button></div>`)}<div class="apc soon"><span><b>From a log line</b><span class="mu">Pick or paste a line; it becomes a rule</span></span><button class="ghost btn" data-act="alogpick">Pick a line</button></div></div>` : ''}
         ${aSavedHTML()}
       </div>
       <div class="udet" role="region" aria-label="Rule detail">${aDetHTML(r)}</div>
@@ -363,10 +363,10 @@ document.addEventListener('input', e => {
   if (bad) return;
   t.v = n; saveAlerts();
   if (lbl && t.u.includes('|')) lbl.querySelector('span').textContent = unitOf(t);
-  const sw = (id, html) => { const el = document.getElementById(id); if (el) el.outerHTML = html; };
+  const sw = (id, content) => { const el = document.getElementById(id); if (el) swapHTML(el, content); };
   sw('abt', btHTML(r)); sw('aguard', guardHTML(r)); sw('astat', aStatHTML()); syncQuietWidth();
-  document.getElementById('akick').innerHTML = kickHTML(r);
-  const row = document.querySelector(`.arow[data-arg="${r.id}"]`); if (row) row.outerHTML = aRowHTML(r);
+  setHTML(document.getElementById('akick'), kickHTML(r));
+  const row = document.querySelector(`.arow[data-arg="${r.id}"]`); if (row) swapHTML(row, aRowHTML(r));
 });
 /* A rule changed under the page (switch, a mute ending): rewrite its row, the status line, the filter counts and its
    detail in place, never render(): hover, focus and a caret in a chip stay where they are (AR15, C21). */
@@ -376,11 +376,11 @@ function paintRule(r){
   const row = document.querySelector(`.arow[data-arg="${id}"]`);
   if (row){
     row.classList.toggle('off', st === 'off');
-    row.querySelector('.a-name').innerHTML = aNameHTML(r, st);   // icon, name and the Flapping badge together; the row itself stays, so :hover holds (C21)
+    setHTML(row.querySelector('.a-name'), aNameHTML(r, st));   // icon, name and the Flapping badge together; the row itself stays, so :hover holds (C21)
     const lt = row.querySelector('.a-last'); if (lt){ lt.textContent = lastText(r, st); lt.classList.toggle('hot', st === 'firing'); }
     const s7 = row.querySelector('.a7'); if (s7) s7.classList.toggle('q', st === 'muted' || st === 'off');
   }
-  const stat = document.getElementById('astat'); if (stat){ stat.outerHTML = aStatHTML(); syncQuietWidth(); }
+  const stat = document.getElementById('astat'); if (stat){ swapHTML(stat, aStatHTML()); syncQuietWidth(); }
   const chips = document.getElementById('achips');
   if (chips){
     const counts = {all: RULES.length, firing: 0, muted: 0, off: 0};
@@ -388,10 +388,10 @@ function paintRule(r){
     chips.querySelectorAll('.chip').forEach(b => { const c = b.querySelector('.c'); if (c) c.textContent = counts[b.dataset.arg]; });
   }
   if (AL.rule === id){
-    const k = document.getElementById('akick'); if (k) k.innerHTML = kickHTML(r);
-    const mb = document.querySelector('[data-act=amenu]'); if (mb){ mb.disabled = !r.on; mb.innerHTML = (r.mute ? 'Muted' : 'Mute') + I.chev; }
-    const mm = document.querySelector('.amenu'); if (mm) mm.innerHTML = amenuItems(r);
-    const h = document.getElementById('ahist'); if (h) h.outerHTML = histHTML(r);
+    const k = document.getElementById('akick'); if (k) setHTML(k, kickHTML(r));
+    const mb = document.querySelector('[data-act=amenu]'); if (mb){ mb.disabled = !r.on; setHTML(mb, html`${r.mute ? 'Muted' : 'Mute'}${I.chev}`); }
+    const mm = document.querySelector('.amenu'); if (mm) setHTML(mm, amenuItems(r));
+    const h = document.getElementById('ahist'); if (h) swapHTML(h, histHTML(r));
   }
 }
 /* Once a second: end the mutes that are due, then move the "N min left" labels on. The alert engine keeps time on the
@@ -412,7 +412,7 @@ function aMenu(open){
   const m = document.querySelector('.amenu'), b = document.querySelector('[data-act=amenu]'); if (!m) return;
   b?.setAttribute('aria-expanded', String(open));
   if (open){
-    const r = rById(AL.rule); if (r) m.innerHTML = amenuItems(r);   // the end times next to each choice are from now
+    const r = rById(AL.rule); if (r) setHTML(m, amenuItems(r));   // the end times next to each choice are from now
     m.hidden = false;
     if (lastInput !== 'key' && !reduced() && !ROOT.classList.contains('still')) m.animate([{opacity: 0, transform: 'scale(.97)'}, {opacity: 1, transform: 'none'}], {duration: 150, easing: 'cubic-bezier(0.23, 1, 0.32, 1)'});
     if (lastInput === 'key') m.querySelector('[role=menuitem]')?.focus();

@@ -4,7 +4,7 @@ const SCHEME_KEYS = Object.keys(SCHEMES);
 const tuneOpen = () => tune.hasAttribute('data-open');
 let TUNETAB = lsGet('hw-tune-tab') === 'navigation' ? 'navigation' : 'appearance';
 function buildTune(){
-  tune.innerHTML = `
+  setHTML(tune, html`
   <span class="tw-pill" aria-hidden="true">${I.sliders}Customize</span>
   <div class="tw-head" data-drag><span class="tw-grip">${I.grip}</span><b>Customize</b><button class="tw-x btn" data-act="tune" aria-label="Close customize">${I.x}</button></div>
   <p class="tw-note">Applies live on every page. Keep it open while you move around.</p>
@@ -12,24 +12,24 @@ function buildTune(){
   <div class="tw-body">
     <section class="tw-sec" data-tab="appearance">
       <div class="tw-lbl">Mode</div>
-      <div class="seg" role="group" aria-label="Mode">${[['system','System'],['light','Light'],['dark','Dark']].map(([k, l]) => `<button class="btn" data-act="setmode" data-arg="${k}">${l}</button>`).join('')}</div>
+      <div class="seg" role="group" aria-label="Mode">${[['system','System'],['light','Light'],['dark','Dark']].map(([k, l]) => html`<button class="btn" data-act="setmode" data-arg="${k}">${l}</button>`)}</div>
       <div class="tw-lbl">Colorway<small>1–7 · ← →</small></div>
-      <div class="tw-list">${SCHEME_KEYS.map((k, i) => `<button class="tw-sch btn" data-act="setscheme" data-arg="${k}"><span class="tw-sw" aria-hidden="true"></span><span class="nm">${SCHEMES[k].name}<small></small></span><span class="k" aria-hidden="true">${i + 1}</span></button>`).join('')}</div>
+      <div class="tw-list">${SCHEME_KEYS.map((k, i) => html`<button class="tw-sch btn" data-act="setscheme" data-arg="${k}"><span class="tw-sw" aria-hidden="true"></span><span class="nm">${SCHEMES[k].name}<small></small></span><span class="k" aria-hidden="true">${i + 1}</span></button>`)}</div>
       <div class="tw-lbl">Logo</div>
       ${logoPicker()}
       <div class="tw-lbl">Data state</div>
-      <div class="seg" role="group" aria-label="Data state">${STATE_LIST.map(st => `<button class="btn" data-act="setstate" data-arg="${st}">${st[0].toUpperCase()+st.slice(1)}</button>`).join('')}</div>
+      <div class="seg" role="group" aria-label="Data state">${STATE_LIST.map(st => html`<button class="btn" data-act="setstate" data-arg="${st}">${st[0].toUpperCase()+st.slice(1)}</button>`)}</div>
     </section>
     <section class="tw-sec tw-nav" data-tab="navigation">
       <div class="tw-lbl">Open host indicator</div>
-      <div class="tw-hints">${HINTS.map(([n], i) => `<button class="tw-hint btn" data-act="sethint" data-arg="${i + 1}">${n}</button>`).join('')}</div>
+      <div class="tw-hints">${HINTS.map(([n], i) => html`<button class="tw-hint btn" data-act="sethint" data-arg="${i + 1}">${n}</button>`)}</div>
       <p class="tw-desc"></p>
       <div class="tw-lbl">Host<small class="tw-hostname mono"></small></div>
       <div class="seg" role="group" aria-label="Host"><button class="btn" data-act="tunehost" data-arg="0">Closed</button><button class="btn" data-act="tunehost" data-arg="1">Open</button></div>
       <p class="tw-state"></p>
     </section>
   </div>
-  <div class="tw-foot"><span>Saved in this browser · <span class="kbd">,</span> toggles</span><button class="btn" data-act="nav" data-arg="settings">All settings${I.chev}</button></div>`;
+  <div class="tw-foot"><span>Saved in this browser · <span class="kbd">,</span> toggles</span><button class="btn" data-act="nav" data-arg="settings">All settings${I.chev}</button></div>`);
   const nav = tune.querySelector('.tw-nav'), on = () => ROOT.classList.add('tune-nav'), off = () => ROOT.classList.remove('tune-nav');
   nav.addEventListener('pointerenter', on); nav.addEventListener('pointerleave', off);
   nav.addEventListener('focusin', on); nav.addEventListener('focusout', e => { if (!nav.contains(e.relatedTarget)) off(); });
@@ -46,7 +46,7 @@ function syncTune(){
     const sc = SCHEMES[b.dataset.arg], pal = light ? sc.light : sc.dark;
     b.setAttribute('aria-pressed', b.dataset.arg === cur);
     b.querySelector('small').textContent = light ? sc.l : sc.d;  // the swatch and name follow the mode you are looking at
-    b.querySelector('.tw-sw').innerHTML = [0, 2, 7, 9, 11].map(j => `<i style="background:${pal[j]}"></i>`).join('');
+    setHTML(b.querySelector('.tw-sw'), [0, 2, 7, 9, 11].map(j => html`<i style="background:${pal[j]}"></i>`));
   });
   tune.querySelectorAll('.tw-hint').forEach(b => b.setAttribute('aria-pressed', +b.dataset.arg === HINT));
   tune.querySelector('.tw-desc').textContent = ROOT.dataset.side === 'collapsed' ? 'Sidebar is collapsed, so the host shows as a tile under Overview. Expand it to see this choice.' : HINTS[HINT - 1][1];
@@ -54,10 +54,10 @@ function syncTune(){
   const canOpen = !!host || !!hostForScope(S.scope);
   tune.querySelectorAll('[data-act=tunehost]').forEach(b => { b.setAttribute('aria-pressed', (b.dataset.arg === '1') === !!host); if (b.dataset.arg === '1') b.disabled = !canOpen; });
   const hn = tune.querySelector('.tw-hostname'); hn.textContent = host ? shortHost(host) : ''; hn.title = host || '';
-  tune.querySelector('.tw-state').innerHTML = !canOpen ? `No hosts in ${esc(scopeName(S.scope))} yet, so there is nothing to open.`
+  setHTML(tune.querySelector('.tw-state'), !canOpen ? `No hosts in ${scopeName(S.scope)} yet, so there is nothing to open.`
     : !host ? 'No host is open, so Overview looks plain. Set Host to Open to see the indicator.'
-    : S.route === 'overview' ? 'Showing <b>On a host</b>. Go to another page to see how it looks from <b>Elsewhere</b>.'
-    : `Showing <b>Elsewhere</b>. Overview still has <span class="mono" title="${esc(host)}">${esc(shortHost(host))}</span> open; press O to return.`;
+    : S.route === 'overview' ? html`Showing <b>On a host</b>. Go to another page to see how it looks from <b>Elsewhere</b>.`
+    : html`Showing <b>Elsewhere</b>. Overview still has <span class="mono" title="${host}">${shortHost(host)}</span> open; press O to return.`);
   document.querySelectorAll('.tune-btn').forEach(b => b.setAttribute('aria-expanded', tuneOpen()));
   placePills(tune);
 }

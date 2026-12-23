@@ -45,5 +45,5 @@ function resetAlerts(){
   render();
   toast('Alert rules, windows and channels are back to the demo set', {action: 'Undo', onAction: () => { const d = parseAlerts(before); if (!d) return; applyAlerts(d); lsSet(AL_KEY, before); render(); }});
 }
-const aSavedHTML = () => `<p class="a-saved mu" tabindex="-1">${AL_SANDBOX ? 'Dev dataset: changes here are not saved.' : alUnread ? 'Saved rules could not be read, so the demo set is showing. Your next change replaces them.' : lsGet(AL_KEY) == null ? 'Changes to rules, windows and channels are saved in this browser.' : 'Your rules, windows and channels are saved in this browser. <button class="a-link btn" data-act="areset">Reset to the demo set</button>'}</p>`;
+const aSavedHTML = () => html`<p class="a-saved mu" tabindex="-1">${AL_SANDBOX ? 'Dev dataset: changes here are not saved.' : alUnread ? 'Saved rules could not be read, so the demo set is showing. Your next change replaces them.' : lsGet(AL_KEY) == null ? 'Changes to rules, windows and channels are saved in this browser.' : html`Your rules, windows and channels are saved in this browser. <button class="a-link btn" data-act="areset">Reset to the demo set</button>`}</p>`;
 

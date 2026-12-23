@@ -7,9 +7,9 @@ SPEC_DIR    ?= $(HOME)/Study/prototypes/vps-dashboard/spec
 MAX_BINARY_BYTES := 41943040
 CONTRACTS   := openapi.yaml schema-hostwatch.sql schema-metrics.sql
 
-.PHONY: check fmt tidy vet staticcheck vuln test ui-diff ui-e2e benchcmp spec-sync spec-check build build-all
+.PHONY: check fmt tidy vet staticcheck vuln test ui-diff ui-lint ui-e2e benchcmp spec-sync spec-check build build-all
 
-check: fmt tidy vet staticcheck vuln test ui-diff spec-check build-all
+check: fmt tidy vet staticcheck vuln test ui-diff ui-lint spec-check build-all
 
 fmt:
 	@out="$$(gofmt -l .)"; \
@@ -34,6 +34,12 @@ test:
 
 ui-diff:
 	scripts/ui-diff
+
+ui-lint: web/tools/node_modules/.package-lock.json
+	scripts/ui-lint
+
+web/tools/node_modules/.package-lock.json: web/tools/package-lock.json
+	cd web/tools && npm ci
 
 ui-e2e:
 	cd web/tools && npm ci && npx playwright test -c e2e $(PLAYWRIGHT_ARGS)

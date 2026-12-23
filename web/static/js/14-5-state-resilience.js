@@ -1,20 +1,20 @@
 /* ───────── 5-State Resilience (Live / Loading / Stale / Offline) & Mobile Nav ───────── */
 /* Loading draws the shape of the page being loaded (not always the Overview), from a few shared blocks. */
 function renderSkeleton(){
-  const b = (h, w) => `<i class="sk-b" style="height:${h}px;width:${w}%"></i>`;
-  const strip = n => `<div class="sk-strip ${n === 4 ? 'u' : ''}" style="--n:${n}">${Array.from({length: n}, () => `<div class="sk-cell">${b(10, 48)}${b(24, 62)}</div>`).join('')}</div>`;
-  const rows = (n, ws, cols) => `<div class="sk-tbl">${Array.from({length: n}, () => `<div class="sk-tr" style="grid-template-columns:${cols}">${ws.map(w => b(14, w)).join('')}</div>`).join('')}</div>`;
-  const list = n => `<div class="sk-side">${Array.from({length: n}, (_, i) => `<div class="sk-li">${b(13, 58 + i * 7 % 30)}${b(10, 40)}</div>`).join('')}</div>`;
-  const card = h => `<div class="sk-card" style="height:${h}px">${b(10, 30)}${b(24, 40)}</div>`;
-  const body = S.route === 'overview' && S.host ? `<div class="sk-split sk-host">${list(9)}<div class="sk-main">${b(22, 30)}<div class="sk-cards">${card(150).repeat(4)}</div>${card(220)}</div></div>`
-    : S.route === 'overview' ? `<div class="sk-wrap">${strip(6)}${rows(7, [72, 54, 60, 44, 44, 88], '1.5fr 1fr 1fr .8fr .8fr 1.2fr')}</div>`
-    : S.route === 'incidents' && isMobile() && mIncOpen ? `<div class="sk-mstory">${b(12, 30)}${b(26, 80)}${b(14, 92)}${b(14, 84)}${b(14, 60)}${card(230)}<div class="sk-actbar">${b(11, 46)}<div>${b(44, 100)}${b(44, 100)}${b(44, 100)}</div></div></div>`
-    : S.route === 'incidents' ? `<div class="sk-split sk-inc">${list(6)}<div class="sk-main">${b(12, 18)}${b(24, 52)}${b(14, 86)}${b(14, 70)}${card(200)}</div></div>`
-    : S.route === 'uptime' ? `<div class="sk-wrap">${strip(4)}<div class="sk-usplit">${rows(8, [64, 50, 80, 50, 50], 'minmax(0,1fr) 132px 186px 58px 70px')}${card(320)}</div></div>`
-    : S.route === 'logs' ? `<div class="sk-wrap sk-logs"><div class="sk-tools">${b(36, 100)}<i class="sk-b sk-seg"></i></div><div class="sk-card sk-hist">${b(12, 22)}${b(64, 100)}</div><div class="sk-tbl sk-lt">${Array.from({length: 18}, () => `<div class="sk-tr sk-lr">${[80, 60, 70, 60, 84].map(w => b(12, w)).join('')}</div>`).join('')}</div></div>`
-    : S.route === 'alerts' ? `<div class="sk-al"><div class="sk-astat">${b(12, 9)}${b(12, 10)}${b(12, 11)}</div><div class="sk-split sk-asplit"><div class="sk-alist"><div class="sk-chips">${b(24, 12)}${b(24, 12)}${b(24, 12)}${b(24, 10)}</div>${rows(9, [62, 46, 50, 52, 30], 'minmax(0,1.6fr) 1fr 1fr 1fr 36px')}</div><div class="sk-main">${b(12, 40)}${b(24, 60)}${b(28, 52)}${b(14, 90)}${card(220)}</div></div></div>`
-    : `<div class="sk-set"><div class="sk-shead"><div>${b(26, 26)}${b(12, 44)}</div><i class="sk-b" style="width:214px;height:34px"></i></div>${b(10, 12)}<div class="sk-srow"><div>${b(13, 20)}${b(11, 46)}</div><i class="sk-b" style="width:118px;height:30px"></i></div><div class="sk-sgrid">${'<div class="sk-card" style="height:62px"></div>'.repeat(7)}</div><div class="sk-srow"><div>${b(13, 24)}${b(11, 60)}</div><i class="sk-b" style="width:84px;height:30px"></i></div></div>`;
-  return `<div class="sk-page" aria-busy="true" aria-label="Loading">${body}</div>`;
+  const b = (h, w) => html`<i class="sk-b" style="height:${h}px;width:${w}%"></i>`;
+  const strip = n => html`<div class="sk-strip ${n === 4 ? 'u' : ''}" style="--n:${n}">${Array.from({length: n}, () => html`<div class="sk-cell">${b(10, 48)}${b(24, 62)}</div>`)}</div>`;
+  const rows = (n, ws, cols) => html`<div class="sk-tbl">${Array.from({length: n}, () => html`<div class="sk-tr" style="grid-template-columns:${cols}">${ws.map(w => b(14, w))}</div>`)}</div>`;
+  const list = n => html`<div class="sk-side">${Array.from({length: n}, (_, i) => html`<div class="sk-li">${b(13, 58 + i * 7 % 30)}${b(10, 40)}</div>`)}</div>`;
+  const card = h => html`<div class="sk-card" style="height:${h}px">${b(10, 30)}${b(24, 40)}</div>`;
+  const body = S.route === 'overview' && S.host ? html`<div class="sk-split sk-host">${list(9)}<div class="sk-main">${b(22, 30)}<div class="sk-cards">${Array(4).fill(card(150))}</div>${card(220)}</div></div>`
+    : S.route === 'overview' ? html`<div class="sk-wrap">${strip(6)}${rows(7, [72, 54, 60, 44, 44, 88], '1.5fr 1fr 1fr .8fr .8fr 1.2fr')}</div>`
+    : S.route === 'incidents' && isMobile() && mIncOpen ? html`<div class="sk-mstory">${b(12, 30)}${b(26, 80)}${b(14, 92)}${b(14, 84)}${b(14, 60)}${card(230)}<div class="sk-actbar">${b(11, 46)}<div>${b(44, 100)}${b(44, 100)}${b(44, 100)}</div></div></div>`
+    : S.route === 'incidents' ? html`<div class="sk-split sk-inc">${list(6)}<div class="sk-main">${b(12, 18)}${b(24, 52)}${b(14, 86)}${b(14, 70)}${card(200)}</div></div>`
+    : S.route === 'uptime' ? html`<div class="sk-wrap">${strip(4)}<div class="sk-usplit">${rows(8, [64, 50, 80, 50, 50], 'minmax(0,1fr) 132px 186px 58px 70px')}${card(320)}</div></div>`
+    : S.route === 'logs' ? html`<div class="sk-wrap sk-logs"><div class="sk-tools">${b(36, 100)}<i class="sk-b sk-seg"></i></div><div class="sk-card sk-hist">${b(12, 22)}${b(64, 100)}</div><div class="sk-tbl sk-lt">${Array.from({length: 18}, () => html`<div class="sk-tr sk-lr">${[80, 60, 70, 60, 84].map(w => b(12, w))}</div>`)}</div></div>`
+    : S.route === 'alerts' ? html`<div class="sk-al"><div class="sk-astat">${b(12, 9)}${b(12, 10)}${b(12, 11)}</div><div class="sk-split sk-asplit"><div class="sk-alist"><div class="sk-chips">${b(24, 12)}${b(24, 12)}${b(24, 12)}${b(24, 10)}</div>${rows(9, [62, 46, 50, 52, 30], 'minmax(0,1.6fr) 1fr 1fr 1fr 36px')}</div><div class="sk-main">${b(12, 40)}${b(24, 60)}${b(28, 52)}${b(14, 90)}${card(220)}</div></div></div>`
+    : html`<div class="sk-set"><div class="sk-shead"><div>${b(26, 26)}${b(12, 44)}</div><i class="sk-b" style="width:214px;height:34px"></i></div>${b(10, 12)}<div class="sk-srow"><div>${b(13, 20)}${b(11, 46)}</div><i class="sk-b" style="width:118px;height:30px"></i></div><div class="sk-sgrid">${Array(7).fill(html`<div class="sk-card" style="height:62px"></div>`)}</div><div class="sk-srow"><div>${b(13, 24)}${b(11, 60)}</div><i class="sk-b" style="width:84px;height:30px"></i></div></div>`;
+  return html`<div class="sk-page" aria-busy="true" aria-label="Loading">${body}</div>`;
 }
 /* Data freshness on the app clock: while live and unpaused the data is as new as "now"; otherwise it is as old as the
    moment it stopped (the clock in the status bar and the snapshot time freeze there). */
@@ -32,8 +32,8 @@ function syncBanner(){
     const show = st === 'stale' || st === 'offline';
     if (!show && box.contains(document.activeElement)) document.getElementById('view').focus({preventScroll: true});   // its button leaves with it: focus goes to the page, not to body
     box.hidden = !show; box.className = 'state-bar ' + (show ? st : '');
-    box.innerHTML = st === 'stale' ? `${ICON.warn}<span class="sb-m"><b>Data last updated <span class="ds-ago"></span></b><span class="ds-sub"><i class="ds-dot"> · </i>Reconnecting in <span class="ds-in"></span>s (attempt <span class="ds-n"></span>)… Read-only until then.</span></span><button class="ghost btn" data-act="retryconn">Retry now</button>`
-      : st === 'offline' ? `${ICON.crit}<span class="sb-m"><b>Connection lost</b><span class="ds-sub"><i class="ds-dot"> · </i>Cached snapshot from <span class="mono">${hms(LIVE.dataAt)}</span>. Read-only until reconnected.</span></span><button class="ghost primary btn" data-act="retryconn">Reconnect</button>` : '';
+    setHTML(box, st === 'stale' ? html`${ICON.warn}<span class="sb-m"><b>Data last updated <span class="ds-ago"></span></b><span class="ds-sub"><i class="ds-dot"> · </i>Reconnecting in <span class="ds-in"></span>s (attempt <span class="ds-n"></span>)… Read-only until then.</span></span><button class="ghost btn" data-act="retryconn">Retry now</button>`
+      : st === 'offline' ? html`${ICON.crit}<span class="sb-m"><b>Connection lost</b><span class="ds-sub"><i class="ds-dot"> · </i>Cached snapshot from <span class="mono">${hms(LIVE.dataAt)}</span>. Read-only until reconnected.</span></span><button class="ghost primary btn" data-act="retryconn">Reconnect</button>` : '');
     const say = document.getElementById('dstate-say');
     if (say) say.textContent = st === 'stale' ? `Data is stale. Last update ${hms(LIVE.dataAt)}. Reconnecting automatically. Read-only until then.` : st === 'offline' ? `Connection lost. Showing cached snapshot from ${hms(LIVE.dataAt)}. Read-only until reconnected.` : st === 'loading' ? 'Loading data.' : was === 'loading' ? 'Data loaded.' : 'Live data restored.';
   }
@@ -96,10 +96,10 @@ function renderMobileNav(){
   const nav = document.getElementById('mnav'); if (!nav) return;
   const open = INC.filter(i => i.status === 'open').length;
   const moreActive = ['logs','alerts','settings'].includes(S.route);
-  nav.innerHTML = `
-    <button class="btn" data-act="nav" data-arg="overview" ${S.route === 'overview' ? 'aria-current="page"' : ''}>${I.grid}<span>Overview</span></button>
-    <button class="btn" data-act="nav" data-arg="incidents" ${S.route === 'incidents' ? 'aria-current="page"' : ''}>${I.siren}<span>Incidents</span>${open ? `<span class="mbadge num">${open > 99 ? '99+' : open}</span>` : ''}</button>
-    <button class="btn" data-act="nav" data-arg="uptime" ${S.route === 'uptime' ? 'aria-current="page"' : ''}>${I.pulse}<span>Uptime</span></button>
-    <button class="btn" data-act="mmore" ${moreActive ? 'aria-current="page"' : ''}>${I.sliders}<span>More</span></button>`;
+  setHTML(nav, html`
+    <button class="btn" data-act="nav" data-arg="overview" ${S.route === 'overview' ? html`aria-current="page"` : ''}>${I.grid}<span>Overview</span></button>
+    <button class="btn" data-act="nav" data-arg="incidents" ${S.route === 'incidents' ? html`aria-current="page"` : ''}>${I.siren}<span>Incidents</span>${open ? html`<span class="mbadge num">${open > 99 ? '99+' : open}</span>` : ''}</button>
+    <button class="btn" data-act="nav" data-arg="uptime" ${S.route === 'uptime' ? html`aria-current="page"` : ''}>${I.pulse}<span>Uptime</span></button>
+    <button class="btn" data-act="mmore" ${moreActive ? html`aria-current="page"` : ''}>${I.sliders}<span>More</span></button>`);
 }
 

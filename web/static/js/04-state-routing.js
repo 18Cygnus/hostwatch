@@ -17,12 +17,10 @@ const HINTS = [
 const HOST_BY_SCOPE = {};
 const SEV_RANK = {crit:0, warn:1, ok:2};
 const ORDER = ['Production','Edge','Internal'];
-/* Escape anything from data before it goes into markup (#13). */
-const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* In tight spots show the first DNS label: ip-10-120-34-217.ap-southeast-1.compute.internal → ip-10-120-34-217. The suffix is shared, the label is what differs (#6). */
 const shortHost = id => String(id ?? '').split('.')[0];
 /* Long hostnames break only at dots, never at a hyphen inside a label (ap-southeast-|1 read as two words). Copying still gives the real name. */
-const hostHTML = id => String(id ?? '').split('.').map(l => `<span class="nb">${esc(l)}</span>`).join('.<wbr>');
+const hostHTML = id => joinHTML(String(id ?? '').split('.').map(l => html`<span class="nb">${l}</span>`), html`.<wbr>`);
 /* The chip has room for ~12 characters; cut the middle so ip-10-120-34-217 and ip-10-120-35-9 still differ (ip-1…34-217 vs ip-1…0-35-9). */
 const midCut = (t, n = 11) => t.length <= n ? t : t.slice(0, 4) + '…' + t.slice(-(n - 5));
 /* Groups come from the hosts themselves: the known ones first in their usual order, anything else after, A to Z, empty ones left out (#1). */

@@ -16,7 +16,7 @@ function rollDigits(el, nextText){
   if (!sameShape || busy || reduced() || ROOT.classList.contains('still') || !el.isConnected){ el.textContent = next; el.dataset.drt = ''; return; }
   el.dataset.drt = String(performance.now());
   const pNum = parseFloat(prev), nNum = parseFloat(next), up = isNaN(pNum) || isNaN(nNum) || nNum >= pNum;
-  el.innerHTML = [...q].map((c, i) => c === p[i] ? `<span class="dr-c"><i>${esc(c)}</i></span>` : `<span class="dr-c ${up ? 'o-up' : 'o-dn'}" data-o="${esc(p[i])}"><i class="${up ? 'dr-in-up' : 'dr-in-dn'}">${esc(c)}</i></span>`).join('');
+  setHTML(el, [...q].map((c, i) => c === p[i] ? html`<span class="dr-c"><i>${c}</i></span>` : html`<span class="dr-c ${up ? 'o-up' : 'o-dn'}" data-o="${p[i]}"><i class="${up ? 'dr-in-up' : 'dr-in-dn'}">${c}</i></span>`));
   setTimeout(() => { if (el.isConnected && el.dataset.drg === String(gen)){ el.textContent = next; el.dataset.drt = ''; } }, 200);
 }
 /* [data-live] targets of the current render, collected once: one querySelector per value was quadratic on ?data=many (A16). */

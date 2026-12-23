@@ -76,8 +76,8 @@ const ACT = {
       b.setAttribute('aria-pressed', String(AL.quiet)); b.title = AL.quiet ? 'Turn quiet hours off' : 'Turn quiet hours on'; syncQuietWidth();
       if (still){ void b.offsetWidth; b.classList.remove('instant'); }
     }
-    document.querySelectorAll('.agrp[data-u]').forEach(g => { g.querySelector('span').innerHTML = routeLine(g.dataset.u); });
-    const r = rById(AL.rule), dest = document.getElementById('adest'); if (r && dest) dest.innerHTML = destHTML(r);
+    document.querySelectorAll('.agrp[data-u]').forEach(g => { setHTML(g.querySelector('span'), routeLine(g.dataset.u)); });
+    const r = rById(AL.rule), dest = document.getElementById('adest'); if (r && dest) setHTML(dest, destHTML(r));
   },
   amenu: () => aMenu(!AL.menu),
   amute: k => {   // the menu closes: focus goes back to its button

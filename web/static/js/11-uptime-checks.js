@@ -127,9 +127,9 @@ const incAgeMin = i => { const m = /(\d{1,2}):(\d{2})/.exec(i.at || ''); if (!m)
 function bar90(c, st, rk){
   /* One tick per bar, oldest on the left, in the same groove as the fleet bar. Normal bars come from a repeating
      pattern that starts where the check's history starts; only bars with an outage or a slow spell are drawn on top. */
-  const n = st.bars.length, W = n * 3 - 1, H = 16, x0 = (n - st.nb) * 3, pid = `tk-${esc(c.id)}-${rk}`;
-  const marks = st.bars.map((b, i) => b < 2 ? '' : `<rect class="${b === 3 ? 'd-crit' : 'd-warn'}" x="${(n - 1 - i) * 3}" y="${b === 3 ? 0 : H / 2}" width="2" height="${b === 3 ? H : H / 2}" rx="1"/>`).join('');
-  return `<span class="b90"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${URANGE[rk].label}: ${fmtUp(st.up)} up"><defs><pattern id="${pid}" width="3" height="${H}" patternUnits="userSpaceOnUse"><rect width="2" height="${H}" rx="1" class="d-ok"/></pattern></defs><rect x="${x0}" width="${Math.max(0, W - x0)}" height="${H}" fill="url(#${pid})"/>${marks}</svg></span>`;
+  const n = st.bars.length, W = n * 3 - 1, H = 16, x0 = (n - st.nb) * 3, pid = `tk-${c.id}-${rk}`;
+  const marks = st.bars.map((b, i) => b < 2 ? '' : html`<rect class="${b === 3 ? 'd-crit' : 'd-warn'}" x="${(n - 1 - i) * 3}" y="${b === 3 ? 0 : H / 2}" width="2" height="${b === 3 ? H : H / 2}" rx="1"/>`);
+  return html`<span class="b90"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${URANGE[rk].label}: ${fmtUp(st.up)} up"><defs><pattern id="${pid}" width="3" height="${H}" patternUnits="userSpaceOnUse"><rect width="2" height="${H}" rx="1" class="d-ok"/></pattern></defs><rect x="${x0}" width="${Math.max(0, W - x0)}" height="${H}" fill="url(#${pid})"/>${marks}</svg></span>`;
 }
 /* Response by probe across the range, oldest first, in % of the chart's height. Bars that were mostly down are gaps
    in the lines and red zones under them. */
@@ -198,56 +198,56 @@ function renderUptime(){
     const v = [...st.j].reverse(), f = v.filter(fin), top = Math.max(Math.max(...f) * 1.1, (median(f) || 1) * 2.5);
     return spark(v.map(y => fin(y) ? y / top * 100 : null), x.st === 'warn' ? 'var(--warn)' : 'var(--faint)', {w: 76, h: 22, fill: false, width: 1.5, cls: 'u-sp'});
   };
-  const rows = groups.map(g => `<div class="ugrp">${esc(g)}</div>` + list.filter(x => x.group === g).map(x => { const st = ST.get(x.id), cur = x.id === S.check; return `
-    <button class="urow btn" data-act="ucheck" data-arg="${esc(x.id)}" ${cur ? 'aria-current="true"' : ''} tabindex="${cur ? 0 : -1}" style="${x.paused ? 'opacity:.65' : ''}">
-      <span class="u-name">${x.paused ? '<span class="si a-mute" aria-label="Paused">' + I.pause + '</span>' : sicon(x.st)}<span><b>${esc(x.name)}${x.paused ? ' <span class="a-badge">Paused</span>' : ''}</b><span class="mono">${esc(x.type)} · ${esc(x.target)}</span></span></span>
-      <span class="u-resp">${x.paused ? '<span class="u-flat">paused</span>' : !fin(x.ms) ? '<span class="u-flat">—</span><span class="mono crit-ink">timeout</span>' : `${sparkOf(x, st)}<span class="mono u-ms" data-live="uc-ms-${esc(x.id)}">${fmtMs(x.ms)}</span>`}</span>
+  const rows = groups.map(g => [html`<div class="ugrp">${g}</div>`, list.filter(x => x.group === g).map(x => { const st = ST.get(x.id), cur = x.id === S.check; return html`
+    <button class="urow btn" data-act="ucheck" data-arg="${x.id}" ${cur ? html`aria-current="true"` : ''} tabindex="${cur ? 0 : -1}" style="${x.paused ? 'opacity:.65' : ''}">
+      <span class="u-name">${x.paused ? html`<span class="si a-mute" aria-label="Paused">${I.pause}</span>` : sicon(x.st)}<span><b>${x.name}${x.paused ? html` <span class="a-badge">Paused</span>` : ''}</b><span class="mono">${x.type} · ${x.target}</span></span></span>
+      <span class="u-resp">${x.paused ? html`<span class="u-flat">paused</span>` : !fin(x.ms) ? html`<span class="u-flat">—</span><span class="mono crit-ink">timeout</span>` : html`${sparkOf(x, st)}<span class="mono u-ms" data-live="uc-ms-${x.id}">${fmtMs(x.ms)}</span>`}</span>
       <span class="u-90">${bar90(x, st, rk)}</span>
       <span class="u-up mono ${cFails(x) && !x.paused ? 'crit-ink' : ''}">${fmtUp(st.up)}</span>
-      <span class="u-last ${cFails(x) && !x.paused ? 'crit-ink' : ''}" data-live="uc-last-${esc(x.id)}">${x.paused ? 'Paused' : uLast(x)}</span>
-    </button>`; }).join('')).join('');
+      <span class="u-last ${cFails(x) && !x.paused ? 'crit-ink' : ''}" data-live="uc-last-${x.id}">${x.paused ? 'Paused' : uLast(x)}</span>
+    </button>`; })]);
   const none = !CHECKS.length;
-  let det = none ? `<div class="empty-page"><div class="empty-card"><h2>No checks yet</h2><p>A check watches a URL, port or host from Jakarta and Singapore. Add one with New check.</p></div></div>`
-    : `<div class="empty-page"><div class="empty-card"><h2>No checks here</h2><p>${S.utab === 'paused' ? 'Nothing is paused.' : 'Try another filter or scope.'}</p></div></div>`;
+  let det = none ? html`<div class="empty-page"><div class="empty-card"><h2>No checks yet</h2><p>A check watches a URL, port or host from Jakarta and Singapore. Add one with New check.</p></div></div>`
+    : html`<div class="empty-page"><div class="empty-card"><h2>No checks here</h2><p>${S.utab === 'paused' ? 'Nothing is paused.' : 'Try another filter or scope.'}</p></div></div>`;
   if (c){
     const st = ST.get(c.id) || uStats(c, rk), {j, s, n, zones} = probeSeries(c, st), W = 400, H = 120, X = k => n > 1 ? k * W / (n - 1) : 0;
     const incs = INC.filter(i => c.host && i.host === c.host && incAgeMin(i) < R.min), busy = URUN.has(c.id);
-    det = `<div class="udet-in">
-      <div class="u-kick">${c.paused ? '<span class="sevline ack">Paused</span>' : c.st === 'ok' ? '<span class="u-okline">Up</span>' : `<span class="sevline ${c.st}">${ICON[c.st]}${c.st === 'crit' ? 'Down · 7 min' : 'Slow · 3 slow replies in the last hour'}</span>`}<span>every ${esc(c.every)} from Jakarta and Singapore</span></div>
-      <h2>${esc(c.name)}</h2>
-      <div class="u-target mono">${esc(c.type)} · ${esc(c.target)}</div>
-      <div class="u-acts"><button class="ghost btn u-run" data-act="urun" data-arg="${esc(c.id)}" aria-busy="${busy}"><span>Run now</span><span aria-hidden="${!busy}">Running…</span></button><button class="ghost btn" data-act="upause" data-arg="${esc(c.id)}">${c.paused ? 'Resume' : 'Pause'}</button><button class="ghost btn" data-act="uedit" data-arg="${esc(c.id)}">Edit</button>${!c.host ? '' : byId(c.host) ? `<button class="hostlink btn" data-act="tohost" data-arg="${esc(c.host)}">${esc(c.host)}${I.arrow}</button>` : `<span class="hostgone" title="${esc(c.host)} is no longer in hostwatch. The check still runs against its target.">${esc(c.host)} · host removed</span>`}</div>
+    det = html`<div class="udet-in">
+      <div class="u-kick">${c.paused ? html`<span class="sevline ack">Paused</span>` : c.st === 'ok' ? html`<span class="u-okline">Up</span>` : html`<span class="sevline ${c.st}">${ICON[c.st]}${c.st === 'crit' ? 'Down · 7 min' : 'Slow · 3 slow replies in the last hour'}</span>`}<span>every ${c.every} from Jakarta and Singapore</span></div>
+      <h2>${c.name}</h2>
+      <div class="u-target mono">${c.type} · ${c.target}</div>
+      <div class="u-acts"><button class="ghost btn u-run" data-act="urun" data-arg="${c.id}" aria-busy="${busy}"><span>Run now</span><span aria-hidden="${!busy}">Running…</span></button><button class="ghost btn" data-act="upause" data-arg="${c.id}">${c.paused ? 'Resume' : 'Pause'}</button><button class="ghost btn" data-act="uedit" data-arg="${c.id}">Edit</button>${!c.host ? '' : byId(c.host) ? html`<button class="hostlink btn" data-act="tohost" data-arg="${c.host}">${c.host}${I.arrow}</button>` : html`<span class="hostgone" title="${c.host} is no longer in hostwatch. The check still runs against its target.">${c.host} · host removed</span>`}</div>
       <div class="facts u-facts">
         <div class="fact"><div class="l">Uptime · ${rk}</div><div class="v mono ${cFails(c) && !c.paused ? 'crit-ink' : ''}">${fmtUp(st.up)}</div></div>
         <div class="fact"><div class="l">Downtime</div><div class="v mono">${fmtDown(st.down)}</div></div>
-        <div class="fact"><div class="l">Median</div><div class="v mono" data-live="uc-med-${esc(c.id)}">${fmtMs(st.med)}</div></div>
-        <div class="fact"><div class="l">p95</div><div class="v mono" data-live="uc-p95-${esc(c.id)}">${fmtMs(st.p95)}</div></div>
+        <div class="fact"><div class="l">Median</div><div class="v mono" data-live="uc-med-${c.id}">${fmtMs(st.med)}</div></div>
+        <div class="fact"><div class="l">p95</div><div class="v mono" data-live="uc-p95-${c.id}">${fmtMs(st.p95)}</div></div>
       </div>
-      <div class="chart u-chart"><div class="row"><h3>Response time by probe</h3><span class="legend"><span><i style="background:var(--c-cpu)"></i>Jakarta${fin(c.ms) ? ` <b class="mono" data-live="uc-j-${esc(c.id)}">${fmtMs(c.ms)}</b>` : ''}</span><span><i class="dash"></i>Singapore${fin(c.sg) ? ` <b class="mono" data-live="uc-s-${esc(c.id)}">${fmtMs(c.sg)}</b>` : ''}</span></span></div>
+      <div class="chart u-chart"><div class="row"><h3>Response time by probe</h3><span class="legend"><span><i style="background:var(--c-cpu)"></i>Jakarta${fin(c.ms) ? html` <b class="mono" data-live="uc-j-${c.id}">${fmtMs(c.ms)}</b>` : ''}</span><span><i class="dash"></i>Singapore${fin(c.sg) ? html` <b class="mono" data-live="uc-s-${c.id}">${fmtMs(c.sg)}</b>` : ''}</span></span></div>
         <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" aria-label="Response time by probe, ${R.label.toLowerCase()}">
-          ${[30, 60, 90].map(y => `<line x1="0" x2="${W}" y1="${y}" y2="${y}" style="stroke:var(--line)" vector-effect="non-scaling-stroke"/>`).join('')}
-          ${zones.map(([a, b]) => { const x0 = Math.max(0, X(a - .5)), x1 = Math.min(W, X(b + .5)); return `<rect data-m-fade x="${x0.toFixed(1)}" y="0" width="${Math.max(2, x1 - x0).toFixed(1)}" height="${H}" style="fill:var(--crit);opacity:.08"/>`; }).join('')}
+          ${[30, 60, 90].map(y => html`<line x1="0" x2="${W}" y1="${y}" y2="${y}" style="stroke:var(--line)" vector-effect="non-scaling-stroke"/>`)}
+          ${zones.map(([a, b]) => { const x0 = Math.max(0, X(a - .5)), x1 = Math.min(W, X(b + .5)); return html`<rect data-m-fade x="${x0.toFixed(1)}" y="0" width="${Math.max(2, x1 - x0).toFixed(1)}" height="${H}" style="fill:var(--crit);opacity:.08"/>`; })}
           <g class="draw"><path data-m="probe-j-area" d="${areaPath(j, W, H)}" style="fill:var(--c-cpu);opacity:.08"/>
           <path data-m="probe-s-line" d="${linePath(s, W, H)}" fill="none" style="stroke:var(--c-mem)" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>
           <path data-m="probe-j-line" d="${linePath(j, W, H)}" fill="none" style="stroke:var(--c-cpu)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></g>
         </svg>
-        <div class="xaxis mono">${uAxis(rk).map(x => `<span>${x}</span>`).join('')}</div></div>
-      <div class="u-sec"><h3>Incidents from this check</h3>${incs.length ? incs.map(i => `<button class="u-inc btn" data-act="toinc" data-arg="${i.id}">${sevIcon(i)}<span><b>${esc(i.title)}</b><span>${sevOf(i)[1]} · ${esc(i.ago)}</span></span>${I.arrow}</button>`).join('') : `<p class="mu">None in the last ${R.span}.</p>`}</div>
-      <div class="u-sec"><h3>Recent results</h3><table class="plain"><thead><tr><th>Time</th><th>Probe</th><th class="r">Result</th></tr></thead><tbody>${checkResults(c).map(r => `<tr><td class="mono">${r[0]}</td><td>${r[1]}</td><td class="r mono ${r[2] === 'timeout' ? 'crit-ink' : r[3] ? 'warn-ink' : 'mu'}">${r[2]}</td></tr>`).join('')}</tbody></table></div>
+        <div class="xaxis mono">${uAxis(rk).map(x => html`<span>${x}</span>`)}</div></div>
+      <div class="u-sec"><h3>Incidents from this check</h3>${incs.length ? incs.map(i => html`<button class="u-inc btn" data-act="toinc" data-arg="${i.id}">${sevIcon(i)}<span><b>${i.title}</b><span>${sevOf(i)[1]} · ${i.ago}</span></span>${I.arrow}</button>`) : html`<p class="mu">None in the last ${R.span}.</p>`}</div>
+      <div class="u-sec"><h3>Recent results</h3><table class="plain"><thead><tr><th>Time</th><th>Probe</th><th class="r">Result</th></tr></thead><tbody>${checkResults(c).map(r => html`<tr><td class="mono">${r[0]}</td><td>${r[1]}</td><td class="r mono ${r[2] === 'timeout' ? 'crit-ink' : r[3] ? 'warn-ink' : 'mu'}">${r[2]}</td></tr>`)}</tbody></table></div>
     </div>`;
   }
   if (U.anim && c) openDrawerNextFrame();
   const tabs = [['all', 'All', scoped.length], ['failing', 'Failing', failing], ['paused', 'Paused', pausedList.length]];
-  return `<div class="upage">
-    <div class="strip ustrip">${stats.map(s => `<div class="stat"><div class="l">${s[3] ? ICON[s[3]] : ''}${s[0]}</div><div class="v mono ${s[3] && s[1] ? s[3] : ''}"><span class="dr" ${s[4] ? `data-live="${s[4]}"` : ''}>${s[1]}</span>${s[2] ? `<small>${s[2]}</small>` : ''}</div></div>`).join('')}</div>
+  return html`<div class="upage">
+    <div class="strip ustrip">${stats.map(s => html`<div class="stat"><div class="l">${s[3] ? ICON[s[3]] : ''}${s[0]}</div><div class="v mono ${s[3] && s[1] ? s[3] : ''}"><span class="dr" ${s[4] ? html`data-live="${s[4]}"` : ''}>${s[1]}</span>${s[2] ? html`<small>${s[2]}</small>` : ''}</div></div>`)}</div>
     <div class="usplit" ${U.drawer && c && !U.anim ? 'data-open' : ''}>
       <div class="ulist">
-        <div class="utools"><div class="tabs">${tabs.map(t => `<button class="btn" data-act="utab" data-arg="${t[0]}" aria-pressed="${S.utab === t[0]}">${t[1]}<span class="c num">${t[2]}</span></button>`).join('')}</div>
-          <div class="chips">${['HTTP', 'TCP', 'Ping'].map(t => `<button class="chip btn" data-act="utype" data-arg="${t}" aria-pressed="${S.utype === t}">${t}</button>`).join('')}</div></div>
+        <div class="utools"><div class="tabs">${tabs.map(t => html`<button class="btn" data-act="utab" data-arg="${t[0]}" aria-pressed="${S.utab === t[0]}">${t[1]}<span class="c num">${t[2]}</span></button>`)}</div>
+          <div class="chips">${['HTTP', 'TCP', 'Ping'].map(t => html`<button class="chip btn" data-act="utype" data-arg="${t}" aria-pressed="${S.utype === t}">${t}</button>`)}</div></div>
         <div class="uhead"><span>Check</span><span>Response<span class="u-h24"> · ${rk}</span></span><span>${R.label}</span><span class="r">Uptime</span><span>Checked</span></div>
-        ${rows || `<p class="mu u-none">${none ? 'No checks yet.' : 'No checks match.'}</p>`}
+        ${list.length ? rows : html`<p class="mu u-none">${none ? 'No checks yet.' : 'No checks match.'}</p>`}
       </div>
-      <div class="udet" role="region" aria-label="Check detail">${c ? `<button class="u-close btn" data-act="uclose" aria-label="Close detail">${I.x}</button>` : ''}${det}</div>
+      <div class="udet" role="region" aria-label="Check detail">${c ? html`<button class="u-close btn" data-act="uclose" aria-label="Close detail">${I.x}</button>` : ''}${det}</div>
     </div></div>`;
 }
 

@@ -215,29 +215,29 @@ function histPaths(bins){
     let y = H; const x = Math.round(i * bw + 1), w = Math.round(bw - 2);
     for (const k of ['inf', 'wrn', 'err']){ if (!v[k]) continue; const h = Math.max(k === 'inf' ? 1 : 2, Math.round(v[k] / max * (H - 4))); y -= h; p[k] += `M${x} ${y}h${w}v${h}h-${w}z`; }
   });
-  return `<path class="v-inf" d="${p.inf}"/><path class="v-wrn" d="${p.wrn}"/><path class="v-err" d="${p.err}"/>`;
+  return html`<path class="v-inf" d="${p.inf}"/><path class="v-wrn" d="${p.wrn}"/><path class="v-err" d="${p.err}"/>`;
 }
-function brushRect(ax){ const b = brushBins(ax); return b && b[1] >= b[0] ? `<rect class="lbrush" x="${(b[0] * 1000 / 60).toFixed(1)}" y="0" width="${((b[1] - b[0] + 1) * 1000 / 60).toFixed(1)}" height="64" rx="3"/>` : ''; }
+function brushRect(ax){ const b = brushBins(ax); return b && b[1] >= b[0] ? html`<rect class="lbrush" x="${(b[0] * 1000 / 60).toFixed(1)}" y="0" width="${((b[1] - b[0] + 1) * 1000 / 60).toFixed(1)}" height="64" rx="3"/>` : ''; }
 function logHisto(ax, bins){
-  if (!bins.some(v => v.inf + v.wrn + v.err)) return `<div class="lhist lhist-none">${S.lq.trim() || S.llevel !== 'all' || LOG_OFF.size ? 'No matching lines' : 'No lines'} in the ${LOG_WORD[S.lrange]}</div>`;
-  return `<svg class="lhist" viewBox="0 0 1000 64" preserveAspectRatio="none" aria-label="Log volume, ${LOG_WORD[S.lrange]}"><g class="draw">${histPaths(bins)}</g>${brushRect(ax)}</svg>`;
+  if (!bins.some(v => v.inf + v.wrn + v.err)) return html`<div class="lhist lhist-none">${S.lq.trim() || S.llevel !== 'all' || LOG_OFF.size ? 'No matching lines' : 'No lines'} in the ${LOG_WORD[S.lrange]}</div>`;
+  return html`<svg class="lhist" viewBox="0 0 1000 64" preserveAspectRatio="none" aria-label="Log volume, ${LOG_WORD[S.lrange]}"><g class="draw">${histPaths(bins)}</g>${brushRect(ax)}</svg>`;
 }
 const sumBins = (bins, lo, hi) => bins.slice(lo, hi + 1).reduce((a, v) => ({inf: a.inf + v.inf, wrn: a.wrn + v.wrn, err: a.err + v.err}), {inf: 0, wrn: 0, err: 0});
 const winHTML = (lo, hi) => { const v = sumBins(LH.bins, lo, hi); return `${v.wrn.toLocaleString('en')} warnings · ${v.err.toLocaleString('en')} errors · `; };
 function histTopHTML(ax, bins){
   const b = brushBins(ax), [lo, hi] = b || [0, 59], v = sumBins(bins, lo, hi), tot = v.inf + v.wrn + v.err;
   const win = b ? `${tLabel(ax.from + lo * ax.bin, ax)}–${L.brush[2] ? 'now' : tLabel(ax.from + (hi + 1) * ax.bin, ax)}` : `${tLabel(ax.from, ax)}–now`;
-  return `<b class="num">${tot.toLocaleString('en')} ${tot === 1 ? 'line' : 'lines'}</b><span class="lwin">${v.wrn.toLocaleString('en')} warnings · ${v.err.toLocaleString('en')} errors · ${b ? `<b class="lwin-t mono">${win}</b>` : win}</span>${b ? `<button class="lclear btn" data-act="lbrush">Clear window ${I.x}</button>` : tot ? '<span class="lhint">Drag across to zoom</span>' : ''}`;
+  return html`<b class="num">${tot.toLocaleString('en')} ${tot === 1 ? 'line' : 'lines'}</b><span class="lwin">${v.wrn.toLocaleString('en')} warnings · ${v.err.toLocaleString('en')} errors · ${b ? html`<b class="lwin-t mono">${win}</b>` : win}</span>${b ? html`<button class="lclear btn" data-act="lbrush">Clear window ${I.x}</button>` : tot ? html`<span class="lhint">Drag across to zoom</span>` : ''}`;
 }
-const axisHTML = ax => `${[0, 15, 30, 45].map(i => `<span>${tLabel(ax.from + i * ax.bin, ax, true)}</span>`).join('')}<span>now</span>`;
-const histCardHTML = (ax, bins) => `<div class="lhist-top">${histTopHTML(ax, bins)}</div>${logHisto(ax, bins)}<div class="xaxis mono">${axisHTML(ax)}</div>`;
+const axisHTML = ax => html`${[0, 15, 30, 45].map(i => html`<span>${tLabel(ax.from + i * ax.bin, ax, true)}</span>`)}<span>now</span>`;
+const histCardHTML = (ax, bins) => html`<div class="lhist-top">${histTopHTML(ax, bins)}</div>${logHisto(ax, bins)}<div class="xaxis mono">${axisHTML(ax)}</div>`;
 /* Redraw the histogram card from LOGS: after a filter change, a source toggle, or when the tail rolls the axis. A drag in
    progress keeps the card it started on; it lands on the next sync. */
 function syncHisto(){
   const card = document.querySelector('.lhist-card'); if (!card || L.drag) return;
   const ax = logAxis(); LH = {ax, bins: logBins(ax)};
   if (L.brush && !L.brush[2] && L.brush[1] <= ax.from){ L.brush = null; refreshLogs(); }   // the zoomed minutes scrolled out of the range
-  card.innerHTML = histCardHTML(ax, LH.bins); bindBrush(card);
+  setHTML(card, histCardHTML(ax, LH.bins)); bindBrush(card);
 }
 function parseQ(q){
   const f = {host: [], level: [], source: [], text: []};
@@ -271,21 +271,21 @@ const plain = s => String(s ?? '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
    .ap-southeast-1.compute.internal tail), cut in the middle when still long, because sibling hosts usually differ at
    the end (pg-a…lica-03-jkt vs …lica-04-jkt). Same helpers as the sidebar chip. The full name is in the tooltip. */
 const logHost = h => midCut(shortHost(h), 16);
-const burstHTML = n => n > 1 ? `<span class="l-burst num">×${n.toLocaleString('en')}</span>` : '';
-const msgHTML = l => l.msg ? `<span class="l-mt">${esc(plain(l.msg))}</span>` : '<span class="l-mt l-none">(empty message)</span>';
-const lrowHTML = l => `<div class="lrow ${LVL_CLS[lvlOf(l)]}" data-id="${l.id}" data-focus-key="l${l.id}" role="button" tabindex="-1" aria-expanded="${L.open === l.id}"><span class="l-t mono">${lineTime(l.t)}</span><span class="l-lv mono" title="${esc(l.lvl)}">${esc(l.lvl)}</span><button class="l-h mono" tabindex="-1" data-lq="host:${esc(l.host)}" title="Filter to ${esc(l.host)}">${esc(logHost(l.host))}</button><button class="l-s mono" tabindex="-1" data-lq="source:${esc(l.src)}" title="Filter to ${esc(l.src)}">${esc(l.src)}</button><span class="l-m mono">${msgHTML(l)}${burstHTML(l.n)}</span></div>`;
+const burstHTML = n => n > 1 ? html`<span class="l-burst num">×${n.toLocaleString('en')}</span>` : '';
+const msgHTML = l => l.msg ? html`<span class="l-mt">${plain(l.msg)}</span>` : html`<span class="l-mt l-none">(empty message)</span>`;
+const lrowHTML = (l, cls = '') => html`<div class="lrow ${cls}${LVL_CLS[lvlOf(l)]}" data-id="${l.id}" data-focus-key="l${l.id}" role="button" tabindex="-1" aria-expanded="${L.open === l.id}"><span class="l-t mono">${lineTime(l.t)}</span><span class="l-lv mono" title="${l.lvl}">${l.lvl}</span><button class="l-h mono" tabindex="-1" data-lq="host:${l.host}" title="Filter to ${l.host}">${logHost(l.host)}</button><button class="l-s mono" tabindex="-1" data-lq="source:${l.src}" title="Filter to ${l.src}">${l.src}</button><span class="l-m mono">${msgHTML(l)}${burstHTML(l.n)}</span></div>`;
 const lineText = l => `${lineTime(l.t)} ${l.lvl} ${l.host} ${l.src} ${plain(l.msg)}${l.more ? '\n' + l.more : ''}`;
 function lexpandHTML(l){
   const inc = INC.find(i => i.host === l.host && i.status !== 'resolved');
   const pid = 1000 + (l.id * 7919 % 60000), [kind, name] = srcKind(l.src);
-  return `<div class="lx" data-for="${l.id}">
-    <div class="lx-msg mono">${l.msg ? esc(plain(l.msg)) : '<span class="l-none">(empty message)</span>'}${l.more ? '<br>' + esc(l.more).replace(/\n/g, '<br>') : ''}</div>
-    <div class="lx-f"><span><i>host</i><b class="mono">${esc(l.host)}</b></span><span><i>${kind === 'docker' ? 'container' : kind === 'file' ? 'file' : 'unit'}</i><b class="mono">${esc(name)}</b></span><span><i>pid</i><b class="mono">${pid}</b></span><span><i>level</i><b class="mono">${esc(l.lvl)}${lvlOf(l) !== l.lvl ? ` <span class="l-alias">shown as ${lvlOf(l)}</span>` : ''}</b></span><span><i>received</i><b class="mono">${recvTime(l.t)}</b></span>${l.n > 1 ? `<span><i>repeated</i><b class="mono">${l.n}× in the last minute</b></span>` : ''}</div>
-    <div class="lx-a">${L.around === l.id ? '' : `<button class="ghost btn" data-around="${l.id}">Show 50 lines around</button>`}<button class="ghost btn" data-lq="host:${esc(l.host)}">Only ${esc(logHost(l.host))}</button>${byId(l.host) ? `<button class="ghost btn" data-act="tohost" data-arg="${esc(l.host)}">Open ${esc(logHost(l.host))}${I.arrow}</button>` : ''}${inc ? `<button class="ghost btn" data-act="toinc" data-arg="${inc.id}">Open incident: ${esc(inc.title)}</button>` : ''}<button class="ghost btn lx-copy" data-copy="${l.id}">Copy line</button></div></div>`;
+  return html`<div class="lx" data-for="${l.id}">
+    <div class="lx-msg mono">${l.msg ? plain(l.msg) : html`<span class="l-none">(empty message)</span>`}${l.more ? html`<br>${joinHTML(l.more.split('\n'), html`<br>`)}` : ''}</div>
+    <div class="lx-f"><span><i>host</i><b class="mono">${l.host}</b></span><span><i>${kind === 'docker' ? 'container' : kind === 'file' ? 'file' : 'unit'}</i><b class="mono">${name}</b></span><span><i>pid</i><b class="mono">${pid}</b></span><span><i>level</i><b class="mono">${l.lvl}${lvlOf(l) !== l.lvl ? html` <span class="l-alias">shown as ${lvlOf(l)}</span>` : ''}</b></span><span><i>received</i><b class="mono">${recvTime(l.t)}</b></span>${l.n > 1 ? html`<span><i>repeated</i><b class="mono">${l.n}× in the last minute</b></span>` : ''}</div>
+    <div class="lx-a">${L.around === l.id ? '' : html`<button class="ghost btn" data-around="${l.id}">Show 50 lines around</button>`}<button class="ghost btn" data-lq="host:${l.host}">Only ${logHost(l.host)}</button>${byId(l.host) ? html`<button class="ghost btn" data-act="tohost" data-arg="${l.host}">Open ${logHost(l.host)}${I.arrow}</button>` : ''}${inc ? html`<button class="ghost btn" data-act="toinc" data-arg="${inc.id}">Open incident: ${inc.title}</button>` : ''}<button class="ghost btn lx-copy" data-copy="${l.id}">Copy line</button></div></div>`;
 }
 /* Why the stream is empty decides what it says: nothing has ever arrived, a filter hides everything, or the scope does. */
 function lemptyText(){
-  if (!LOGS.length) return '<b>No log lines yet.</b> Lines show up here as soon as a host\'s agent starts sending them.';
+  if (!LOGS.length) return html`<b>No log lines yet.</b> Lines show up here as soon as a host's agent starts sending them.`;
   const when = L.brush ? 'this window' : `the ${LOG_WORD[S.lrange]}`;
   if (S.lq.trim() || S.llevel !== 'all' || L.brush || LOG_OFF.size) return `No lines match in ${when}. Clear the search, widen the window, or turn a source back on.`;
   return `No lines from hosts in this scope in ${when}.`;
@@ -310,11 +310,11 @@ function renderLogs(){
   if (LOG_SPAN[S.lrange] > 3600000) ensureHistory();
   const ax = logAxis(); LH = {ax, bins: logBins(ax)};
   const r = logRows();
-  return `<div class="lpage">
+  return html`<div class="lpage">
     <div class="ltools">
-      <div class="lq-wrap"><label class="search lq ${S.lq.trim() ? 'has-q' : ''}">${I.search}<input id="lq" type="text" placeholder="Search logs, or type host: source: level:" value="${esc(S.lq)}" autocomplete="off" spellcheck="false" aria-label="Search logs" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="lsug"><span class="kbd lq-k">/</span><button class="lq-x btn" data-act="lqclear" aria-label="Clear search">${I.x}</button></label>
+      <div class="lq-wrap"><label class="search lq ${S.lq.trim() ? 'has-q' : ''}">${I.search}<input id="lq" type="text" placeholder="Search logs, or type host: source: level:" value="${S.lq}" autocomplete="off" spellcheck="false" aria-label="Search logs" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="lsug"><span class="kbd lq-k">/</span><button class="lq-x btn" data-act="lqclear" aria-label="Clear search">${I.x}</button></label>
         <div class="lsug" id="lsug" role="listbox" aria-label="Suggestions" hidden></div></div>
-      <div class="seg" role="group" aria-label="Level">${[['all', 'All'], ['warn', 'Warn +'], ['error', 'Error']].map(([k, t]) => `<button class="btn" data-act="llevel" data-arg="${k}" aria-pressed="${S.llevel === k}">${t}</button>`).join('')}</div>
+      <div class="seg" role="group" aria-label="Level">${[['all', 'All'], ['warn', 'Warn +'], ['error', 'Error']].map(([k, t]) => html`<button class="btn" data-act="llevel" data-arg="${k}" aria-pressed="${S.llevel === k}">${t}</button>`)}</div>
       <div class="lsrc-wrap">${srcBtnHTML()}<div class="lsrc-pop" id="lsrc-pop" role="dialog" aria-label="Log sources" ${L.srcOpen ? '' : 'hidden'}>${L.srcOpen ? srcPopHTML() : ''}</div></div>
     </div>
     <div class="lfilters" ${activeFilters().length || L.around ? '' : 'hidden'}>${filtersHTML(r)}</div>
@@ -322,7 +322,7 @@ function renderLogs(){
     <div class="lwrap">
       <div class="lstream" id="lstream">
         <div class="lhead"><span>Time</span><span>Lvl</span><span>Host</span><span>Source</span><span>Message</span></div>
-        <div id="lrows">${r.rows.map(lrowHTML).join('')}</div>
+        <div id="lrows">${r.rows.map(l => lrowHTML(l))}</div>
         <p class="lempty mu" ${r.rows.length ? 'hidden' : ''}>${lemptyText()}</p><p class="lcap mu" ${r.count > LOG_CAP ? '' : 'hidden'}>${lcapHTML(r)}</p>
       </div>
       <div class="lpaused" ${L.paused ? '' : 'hidden'}><span id="lpending-t">${pendingHTML(L.buffer.length)}</span><button class="pri-btn btn" data-act="llive">Back to live${I.up}</button></div>
@@ -331,7 +331,7 @@ function renderLogs(){
 }
 function logsAfterRender(root){
   const st = root.querySelector('#lstream'); if (!st) return;
-  if (L.open){ const r = st.querySelector(`.lrow[data-id="${L.open}"]`); const l = LOGS.find(x => x.id === L.open); if (r && l){ r.classList.add('open'); r.insertAdjacentHTML('afterend', lexpandHTML(l)); } else L.open = null; }
+  if (L.open){ const r = st.querySelector(`.lrow[data-id="${L.open}"]`); const l = LOGS.find(x => x.id === L.open); if (r && l){ r.classList.add('open'); addHTML(r, 'afterend', lexpandHTML(l)); } else L.open = null; }
   st.addEventListener('scroll', () => { if (!LG && !L.paused && LIVE.state === 'live' && st.scrollTop > 24) setLogPaused(true); }, {passive: true});   // the glide's own scrolling isn't the reader's
   for (const t of ['wheel', 'touchstart', 'pointerdown', 'keydown']) st.addEventListener(t, stopGlide, {passive: true});
   bindBrush(root.querySelector('.lhist-card'));
@@ -345,17 +345,17 @@ function bindBrush(card){
     const a = at(e.clientX); let b = a, moved = false;
     svg.setPointerCapture(e.pointerId); L.drag = true;
     const ghost = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); ghost.setAttribute('class', 'lbrush'); ghost.setAttribute('y', 0); ghost.setAttribute('height', 64); ghost.setAttribute('rx', 3); svg.appendChild(ghost);
-    const label = card.querySelector('.lwin'), was = label.innerHTML;
+    const label = card.querySelector('.lwin'), was = [...label.childNodes];
     const draw = () => {
       const lo = Math.min(a, b), hi = Math.max(a, b);
       ghost.setAttribute('x', (lo * 1000 / 60).toFixed(1)); ghost.setAttribute('width', ((hi - lo + 1) * 1000 / 60).toFixed(1));
-      label.innerHTML = `${winHTML(lo, hi)}<b class="lwin-t mono">${tLabel(ax.from + lo * ax.bin, ax)}–${hi === 59 ? 'now' : tLabel(ax.from + (hi + 1) * ax.bin, ax)}</b>`;
+      setHTML(label, html`${winHTML(lo, hi)}<b class="lwin-t mono">${tLabel(ax.from + lo * ax.bin, ax)}–${hi === 59 ? 'now' : tLabel(ax.from + (hi + 1) * ax.bin, ax)}</b>`);
     };
     draw();
     const mv = ev => { const n = at(ev.clientX); if (n !== b){ b = n; moved = true; draw(); } };
     const up = () => {
       svg.removeEventListener('pointermove', mv); L.drag = false;
-      if (!moved && !L.brush){ ghost.remove(); label.innerHTML = was; return; }
+      if (!moved && !L.brush){ ghost.remove(); label.replaceChildren(...was); return; }
       const lo = Math.min(a, b), hi = Math.max(a, b);
       L.brush = moved ? [ax.from + lo * ax.bin, ax.from + (hi + 1) * ax.bin, hi === 59] : null; L.around = null; render();
     };
@@ -371,9 +371,9 @@ function setLogRange(r){
 /* Both states live in the markup; aria-pressed picks one and CSS animates the switch: the two pause bars fold into
    the two halves of a play triangle (and back), then the new word rolls in letter by letter, crisp. Nothing is re-rendered, so a
    second click mid-switch simply reverses it. */
-const liveBtnInner = () => `<svg class="lb-ico" viewBox="0 0 24 24" aria-hidden="true"><path class="lb-a" d="M6 5L10 5L10 19L6 19Z"/><path class="lb-b" d="M14 5L18 5L18 19L14 19Z"/></svg><span class="lb-lbl"><span class="lb-live">${qChars('Live')}</span><span class="lb-paused">${qChars('Paused')}</span></span>`;
-const liveBtnAttrs = paused => `aria-label="${paused ? 'Resume live tail' : 'Pause live tail'}" title="${paused ? 'Resume live tail' : 'Pause live tail'}"`;
-const pendingHTML = n => n ? `<b class="num">${n.toLocaleString('en')}</b> new ${n === 1 ? 'line' : 'lines'}` : 'Paused · no new lines yet';
+const liveBtnInner = () => html`<svg class="lb-ico" viewBox="0 0 24 24" aria-hidden="true"><path class="lb-a" d="M6 5L10 5L10 19L6 19Z"/><path class="lb-b" d="M14 5L18 5L18 19L14 19Z"/></svg><span class="lb-lbl"><span class="lb-live">${qChars('Live')}</span><span class="lb-paused">${qChars('Paused')}</span></span>`;
+const liveBtnAttrs = paused => html`aria-label="${paused ? 'Resume live tail' : 'Pause live tail'}" title="${paused ? 'Resume live tail' : 'Pause live tail'}"`;
+const pendingHTML = n => n ? html`<b class="num">${n.toLocaleString('en')}</b> new ${n === 1 ? 'line' : 'lines'}` : 'Paused · no new lines yet';
 /* The button hugs its current word: the label box takes the shown word's width, so "Live" is not padded out to the
    width of "Paused". Animated with the icon morph; it only resizes this one small button. */
 function syncLiveWidth(){
@@ -396,7 +396,7 @@ function setLogPaused(p){
   if (btn && still) btn.classList.add('instant');   // keyboard and reduced motion flip it with no roll
   if (btn){ btn.setAttribute('aria-pressed', String(!p)); btn.setAttribute('aria-label', p ? 'Resume live tail' : 'Pause live tail'); btn.title = btn.getAttribute('aria-label'); syncLiveWidth(); }
   if (btn && still){ void btn.offsetWidth; btn.classList.remove('instant'); }
-  if (pill){ pill.hidden = !p; const t = pill.querySelector('#lpending-t'); if (t) t.innerHTML = pendingHTML(L.buffer.length); }
+  if (pill){ pill.hidden = !p; const t = pill.querySelector('#lpending-t'); if (t) setHTML(t, pendingHTML(L.buffer.length)); }
   if (!p){
     // back to live: buffered lines go on top in one go, folded like tail lines (B2), and the reader lands on the newest
     for (let i = L.buffer.length - 1; i >= 0; i--) logIngest(L.buffer[i]);   // the buffer is newest first: oldest goes in first
@@ -453,23 +453,23 @@ setInterval(() => {
   logClock += 900 + LR() * 2600;
   const l = mkLine(logClock, pickGen(logClock));
   if (LOG_OFF.has(srcKey(l.host, l.src))) return;   // a source that is off doesn't ship
-  if (L.paused){ L.buffer.unshift(l); const n = document.getElementById('lpending-t'); if (n) n.innerHTML = pendingHTML(L.buffer.length); return; }
+  if (L.paused){ L.buffer.unshift(l); const n = document.getElementById('lpending-t'); if (n) setHTML(n, pendingHTML(L.buffer.length)); return; }
   if (L.around){ L.buffer.unshift(l); return; }   // reading the lines around one line holds the tail like a pause
   const {line, fold, shows} = logIngest(l), rows = document.getElementById('lrows');
   if (LH && l.t >= LH.ax.end) syncHisto();   // past the last bin: the axis rolls forward
   else if (LH && logMatch(l, logFilter(true))){   // one bin up; the header follows
     const k = lvlOf(l); LH.bins[Math.floor((l.t - LH.ax.from) / LH.ax.bin)][k === 'ERR' ? 'err' : k === 'WRN' ? 'wrn' : 'inf']++;
     const g = document.querySelector('.lhist .draw'), top = document.querySelector('.lhist-top');
-    if (g && !L.drag){ g.innerHTML = histPaths(LH.bins); top.innerHTML = histTopHTML(LH.ax, LH.bins); } else syncHisto();
+    if (g && !L.drag){ setHTML(g, histPaths(LH.bins)); setHTML(top, histTopHTML(LH.ax, LH.bins)); } else syncHisto();
   }
   if (!rows || !shows) return;
   syncMatchCount();
   if (fold){
     const row = rows.querySelector(`.lrow[data-id="${line.id}"]`);
-    if (row){ row.querySelector('.l-t').textContent = lineTime(line.t); row.querySelector('.l-m').innerHTML = msgHTML(line) + burstHTML(line.n); }
+    if (row){ row.querySelector('.l-t').textContent = lineTime(line.t); setHTML(row.querySelector('.l-m'), [msgHTML(line), burstHTML(line.n)]); }
     return;
   }
-  rows.insertAdjacentHTML('afterbegin', lrowHTML(line).replace('class="lrow ', 'class="lrow cv-on '));   // drawn at its real height at once, never a placeholder first (b5)
+  addHTML(rows, 'afterbegin', lrowHTML(line, 'cv-on '));   // drawn at its real height at once, never a placeholder first (b5)
   glideIn(rows.parentElement, rows.firstElementChild.getBoundingClientRect().height);
   if (rows.children.length > LOG_CAP){ const last = rows.lastElementChild; if (+last.dataset.id !== L.open) last.remove(); }
   document.querySelector('.lempty')?.setAttribute('hidden', '');
@@ -482,7 +482,7 @@ function toggleLogRow(row, kb){
   L.open = was === id ? null : id;
   if (!L.open) return;
   const l = LOGS.find(x => x.id === id); if (!l){ L.open = null; return; }
-  row.classList.add('open'); row.setAttribute('aria-expanded', 'true'); row.insertAdjacentHTML('afterend', lexpandHTML(l));
+  row.classList.add('open'); row.setAttribute('aria-expanded', 'true'); addHTML(row, 'afterend', lexpandHTML(l));
   if (!L.paused && LIVE.state === 'live') setLogPaused(true);   // offline nothing arrives, so nothing to hold
   scrollLogRow(row, kb);
 }
@@ -500,7 +500,7 @@ function showAround(id, kb){
   if (!L.paused && LIVE.state === 'live') setLogPaused(true);
   refreshLogs(true);
   const row = document.querySelector(`.lrow[data-id="${id}"]`); if (!row) return;
-  row.classList.add('open'); row.setAttribute('aria-expanded', 'true'); row.insertAdjacentHTML('afterend', lexpandHTML(LOGS.find(x => x.id === id)));
+  row.classList.add('open'); row.setAttribute('aria-expanded', 'true'); addHTML(row, 'afterend', lexpandHTML(LOGS.find(x => x.id === id)));
   const st = document.getElementById('lstream'); st.scrollTop += row.getBoundingClientRect().top - st.getBoundingClientRect().top - 40 - 3 * row.offsetHeight;
   if (kb){ row.tabIndex = 0; row.focus({preventScroll: true}); }
 }
@@ -544,26 +544,26 @@ function activeFilters(){
   }
   return out;
 }
-const matchHTML = n => `<b class="num">${n.toLocaleString('en')}</b> matching ${n === 1 ? 'line' : 'lines'}`;
+const matchHTML = n => html`<b class="num">${n.toLocaleString('en')}</b> matching ${n === 1 ? 'line' : 'lines'}`;
 function filtersHTML(r = logRows()){
-  if (L.around){ const l = LOGS.find(x => x.id === L.around); return `<span class="lf-lbl">Context</span><span class="lf-chip" title="Lines around this one, filters set aside"><i>around</i><b class="mono">${l ? `${lineTime(l.t)} ${esc(logHost(l.host))}` : ''}</b><button class="btn" data-lround aria-label="Back to the filtered lines">${I.x}</button></span><span class="lf-end"><span class="lf-n">${r.count} lines, filters set aside</span></span>`; }
+  if (L.around){ const l = LOGS.find(x => x.id === L.around); return html`<span class="lf-lbl">Context</span><span class="lf-chip" title="Lines around this one, filters set aside"><i>around</i><b class="mono">${l ? `${lineTime(l.t)} ${logHost(l.host)}` : ''}</b><button class="btn" data-lround aria-label="Back to the filtered lines">${I.x}</button></span><span class="lf-end"><span class="lf-n">${r.count} lines, filters set aside</span></span>`; }
   const f = activeFilters(); if (!f.length) return '';
-  return `<span class="lf-lbl">Filtered</span>${f.map(x => `<span class="lf-chip" title="${esc(x.tok)}"><i>${x.key === 'text' ? 'text' : x.key}</i><b class="mono">${esc(x.val)}</b><button class="btn" data-lrm="${esc(x.tok)}" aria-label="Remove ${esc(x.tok)}">${I.x}</button></span>`).join('')}<span class="lf-end"><span class="lf-n">${matchHTML(r.lines)}</span><button class="lf-clear btn" data-act="lqclear">Clear all</button></span>`;
+  return html`<span class="lf-lbl">Filtered</span>${f.map(x => html`<span class="lf-chip" title="${x.tok}"><i>${x.key === 'text' ? 'text' : x.key}</i><b class="mono">${x.val}</b><button class="btn" data-lrm="${x.tok}" aria-label="Remove ${x.tok}">${I.x}</button></span>`)}<span class="lf-end"><span class="lf-n">${matchHTML(r.lines)}</span><button class="lf-clear btn" data-act="lqclear">Clear all</button></span>`;
 }
 function syncMatchCount(){   // the filter bar's count and the cap note follow the tail
   const n = document.querySelector('.lfilters:not([hidden]) .lf-n'), cap = document.querySelector('.lcap:not([hidden])');
   if ((!n && !cap) || L.around) return;
   let count = 0, lines = 0, shown = 0; logScan(logFilter(), l => { if (count++ < LOG_CAP) shown += l.n || 1; lines += l.n || 1; });
-  if (n) n.innerHTML = matchHTML(lines); if (cap) cap.textContent = lcapHTML({count, lines, shown});
+  if (n) setHTML(n, matchHTML(lines)); if (cap) cap.textContent = lcapHTML({count, lines, shown});
 }
 function refreshLogs(keepOpen){
   const rows = document.getElementById('lrows'); if (!rows) return;
   const r = logRows();
   stopGlide();
-  rows.innerHTML = r.rows.map(lrowHTML).join('');
-  const empty = document.querySelector('.lempty'); empty.hidden = !!r.rows.length; empty.innerHTML = lemptyText();
+  setHTML(rows, r.rows.map(l => lrowHTML(l)));
+  const empty = document.querySelector('.lempty'); empty.hidden = !!r.rows.length; setHTML(empty, lemptyText());
   const cap = document.querySelector('.lcap'); cap.hidden = r.count <= LOG_CAP; cap.textContent = lcapHTML(r);
-  const bar = document.querySelector('.lfilters'); bar.innerHTML = filtersHTML(r); bar.hidden = !activeFilters().length && !L.around;
+  const bar = document.querySelector('.lfilters'); setHTML(bar, filtersHTML(r)); bar.hidden = !activeFilters().length && !L.around;
   document.querySelector('.search.lq')?.classList.toggle('has-q', !!S.lq.trim());
   if (!keepOpen) L.open = null;
   syncRove(rows.parentElement);
@@ -585,25 +585,25 @@ function rateHTML(key, st){
 }
 function srcBtnHTML(){
   const list = logSources(), all = list.length, on = list.filter(s => !LOG_OFF.has(s.key)).length;
-  return `<button class="ghost btn lsrc-btn${on < all ? ' some-off' : ''}" data-act="lsrcpop" aria-haspopup="dialog" aria-expanded="${L.srcOpen}" aria-controls="lsrc-pop" title="${on < all ? `${all - on} of ${all} sources off` : 'Log sources the agents ship'}">${I.layers}Sources<b class="num">${on < all ? `${on}/${all}` : all}</b></button>`;
+  return html`<button class="ghost btn lsrc-btn${on < all ? ' some-off' : ''}" data-act="lsrcpop" aria-haspopup="dialog" aria-expanded="${L.srcOpen}" aria-controls="lsrc-pop" title="${on < all ? `${all - on} of ${all} sources off` : 'Log sources the agents ship'}">${I.layers}Sources<b class="num">${on < all ? `${on}/${all}` : all}</b></button>`;
 }
 function srcPopHTML(){
   const st = srcStats(), list = logSources(), off = list.filter(s => LOG_OFF.has(s.key)).length, hosts = [...new Set(list.map(s => s.host))];
-  return `<div class="lsrc-hd"><b>Log sources</b><span class="num">${list.length - off} of ${list.length} shipping</span><p>What each host's agent sends, with its rate over the last hour. Off stops that source shipping and hides the lines it already sent until it's back on.</p></div>
-    <div class="lsrc-list">${list.length ? '' : '<p class="lsrc-none">No sources yet. Each host\'s agent lists what it ships here once it starts sending logs.</p>'}${hosts.map(h => `<div class="lsrc-g" role="group" aria-label="${esc(h)}"><span class="lsrc-h mono">${esc(h)}</span>${list.filter(s => s.host === h).map(s => { const [kind, name] = srcKind(s.src), on = !LOG_OFF.has(s.key); return `<button class="lsrc-r btn" role="switch" aria-checked="${on}" data-act="lsrc" data-arg="${esc(s.key)}" aria-label="${esc(name)} on ${esc(h)}, ${kind}"><span class="lsrc-k">${kind}</span><span class="lsrc-n mono" title="${esc(name)}">${esc(name)}</span><span class="lsrc-rt num">${rateHTML(s.key, st)}</span><span class="a-sw" aria-hidden="true"><i></i></span></button>`; }).join('')}</div>`).join('')}</div>
-    ${off ? `<div class="lsrc-ft"><span>${off} off</span><button class="lsrc-all btn" data-act="lsrcall">Turn all on</button></div>` : ''}`;
+  return html`<div class="lsrc-hd"><b>Log sources</b><span class="num">${list.length - off} of ${list.length} shipping</span><p>What each host's agent sends, with its rate over the last hour. Off stops that source shipping and hides the lines it already sent until it's back on.</p></div>
+    <div class="lsrc-list">${list.length ? '' : html`<p class="lsrc-none">No sources yet. Each host's agent lists what it ships here once it starts sending logs.</p>`}${hosts.map(h => html`<div class="lsrc-g" role="group" aria-label="${h}"><span class="lsrc-h mono">${h}</span>${list.filter(s => s.host === h).map(s => { const [kind, name] = srcKind(s.src), on = !LOG_OFF.has(s.key); return html`<button class="lsrc-r btn" role="switch" aria-checked="${on}" data-act="lsrc" data-arg="${s.key}" aria-label="${name} on ${h}, ${kind}"><span class="lsrc-k">${kind}</span><span class="lsrc-n mono" title="${name}">${name}</span><span class="lsrc-rt num">${rateHTML(s.key, st)}</span><span class="a-sw" aria-hidden="true"><i></i></span></button>`; })}</div>`)}</div>
+    ${off ? html`<div class="lsrc-ft"><span>${off} off</span><button class="lsrc-all btn" data-act="lsrcall">Turn all on</button></div>` : ''}`;
 }
 function srcPop(open, refocus = true){
   L.srcOpen = open;
   const p = document.getElementById('lsrc-pop'), b = document.querySelector('.lsrc-btn'); if (!p) return;
   b?.setAttribute('aria-expanded', String(open));
   if (open){
-    p.innerHTML = srcPopHTML(); p.hidden = false; syncReadOnly(p);
+    setHTML(p, srcPopHTML()); p.hidden = false; syncReadOnly(p);
     if (lastInput === 'key') p.querySelector('.lsrc-r')?.focus();
     else if (!reduced() && !ROOT.classList.contains('still')) p.animate([{opacity: 0, transform: 'scale(.97)'}, {opacity: 1, transform: 'none'}], {duration: 150, easing: 'cubic-bezier(0.23, 1, 0.32, 1)'});
   } else {
     const had = p.contains(document.activeElement);
-    p.hidden = true; p.innerHTML = '';
+    p.hidden = true; setHTML(p, '');
     if (had && refocus) b?.focus();
   }
 }
@@ -617,12 +617,12 @@ function setLogSource(key, on){   // key null: every source back on
     const list = logSources(), off = list.filter(s => LOG_OFF.has(s.key)).length, all = list.length;
     p.querySelector('.lsrc-hd .num').textContent = `${all - off} of ${all} shipping`;
     const ft = p.querySelector('.lsrc-ft');
-    if (off && !ft) p.insertAdjacentHTML('beforeend', `<div class="lsrc-ft"><span>${off} off</span><button class="lsrc-all btn" data-act="lsrcall">Turn all on</button></div>`);
+    if (off && !ft) addHTML(p, 'beforeend', html`<div class="lsrc-ft"><span>${off} off</span><button class="lsrc-all btn" data-act="lsrcall">Turn all on</button></div>`);
     else if (off) ft.firstElementChild.textContent = `${off} off`;
     else if (ft){ const f = ft.contains(document.activeElement); ft.remove(); if (f) p.querySelector('.lsrc-r')?.focus(); }
     if (had) p.querySelector(`.lsrc-r[data-arg="${CSS.escape(had)}"]`)?.focus({preventScroll: true});
   }
-  const b = document.querySelector('.lsrc-btn'); if (b) b.outerHTML = srcBtnHTML();
+  const b = document.querySelector('.lsrc-btn'); if (b) swapHTML(b, srcBtnHTML());
   L.around = null; refreshLogs(); syncHisto();
 }
 document.addEventListener('keydown', e => {
@@ -662,7 +662,7 @@ function suggest(){
   } else SUG = document.activeElement === inp ? LOG_KEYS.map(([k, d]) => ({tok: k, label: k, hint: d, key: 'key', open: true})) : [];
   SUGI = 0;
   box.hidden = !SUG.length || document.activeElement !== inp;
-  box.innerHTML = SUG.map((x, i) => `<button class="lsug-i btn" id="lsug-${i}" tabindex="-1" role="option" data-sug="${i}" aria-selected="${i === SUGI}">${x.key === 'key' ? `<b class="mono">${x.label}</b><span>${x.hint}</span>` : `<i>${x.key}</i><b class="mono">${esc(x.label)}</b><span class="num">${x.n.toLocaleString('en')}</span>`}</button>`).join('') + (m || !last ? '' : `<div class="lsug-foot">Enter searches “${esc(last)}” in every column</div>`);
+  setHTML(box, [SUG.map((x, i) => html`<button class="lsug-i btn" id="lsug-${i}" tabindex="-1" role="option" data-sug="${i}" aria-selected="${i === SUGI}">${x.key === 'key' ? html`<b class="mono">${x.label}</b><span>${x.hint}</span>` : html`<i>${x.key}</i><b class="mono">${x.label}</b><span class="num">${x.n.toLocaleString('en')}</span>`}</button>`), m || !last ? '' : html`<div class="lsug-foot">Enter searches “${last}” in every column</div>`]);
   syncSugAria();
 }
 /* The input is a combobox: screen readers hear the highlighted offer through aria-activedescendant (4.5). */
@@ -700,15 +700,15 @@ document.addEventListener('mousedown', e => { const b = e.target.closest('[data-
 
 function renderSettings(){
   const mode = ROOT.dataset.mode || 'system', cur = ROOT.dataset.scheme;
-  const mini = (pal) => `<span class="mini-ui" style="--b:${pal[0]};--s:${pal[1]};--p:${pal[2]};--t:${pal[3]};--a:${pal[7]};--w:${pal[9]};--c:${pal[11]}"><i class="m-side"></i><i class="m-pill"></i><i class="m-card"></i><i class="m-line"></i><i class="m-w"></i><i class="m-c"></i><i class="m-k"></i></span>`;
-  const schemes = Object.entries(SCHEMES).map(([k, sc]) => `<button class="scheme btn" data-act="setscheme" data-arg="${k}" aria-pressed="${cur === k}"><span class="sw-pair">${mini(sc.light)}${mini(sc.dark)}</span><span class="nm">${sc.name}<small>${sc.l} · ${sc.d}</small></span></button>`).join('');
-  const hints = HINTS.map(([n, d], i) => `<button class="hintopt btn" data-act="sethint" data-arg="${i + 1}" aria-pressed="${HINT === i + 1}"><span class="radio"></span><span class="tx"><b>${n}</b><span>${d}</span></span>
-    <span class="hint-prev"><span class="cap">On a host</span>${overviewBtn(i + 1, 'active', 'db-primary', {interactive: false})}<span class="cap">Elsewhere</span>${overviewBtn(i + 1, 'idle', 'db-primary', {interactive: false})}</span></button>`).join('');
-  return `<div class="settings"><div class="set-wrap">
+  const mini = (pal) => html`<span class="mini-ui" style="--b:${pal[0]};--s:${pal[1]};--p:${pal[2]};--t:${pal[3]};--a:${pal[7]};--w:${pal[9]};--c:${pal[11]}"><i class="m-side"></i><i class="m-pill"></i><i class="m-card"></i><i class="m-line"></i><i class="m-w"></i><i class="m-c"></i><i class="m-k"></i></span>`;
+  const schemes = Object.entries(SCHEMES).map(([k, sc]) => html`<button class="scheme btn" data-act="setscheme" data-arg="${k}" aria-pressed="${cur === k}"><span class="sw-pair">${mini(sc.light)}${mini(sc.dark)}</span><span class="nm">${sc.name}<small>${sc.l} · ${sc.d}</small></span></button>`);
+  const hints = HINTS.map(([n, d], i) => html`<button class="hintopt btn" data-act="sethint" data-arg="${i + 1}" aria-pressed="${HINT === i + 1}"><span class="radio"></span><span class="tx"><b>${n}</b><span>${d}</span></span>
+    <span class="hint-prev"><span class="cap">On a host</span>${overviewBtn(i + 1, 'active', 'db-primary', {interactive: false})}<span class="cap">Elsewhere</span>${overviewBtn(i + 1, 'idle', 'db-primary', {interactive: false})}</span></button>`);
+  return html`<div class="settings"><div class="set-wrap">
     <header class="set-head"><div><h1>Settings</h1><p>Preferences are saved in this browser.</p></div><button class="ghost btn" data-act="tune">${I.sliders}${tuneOpen() ? 'Customize is open' : 'Customize on any page'}<span class="kbd">,</span></button></header>
     <section class="set-sec"><h2>Appearance</h2>
       <div class="set-row"><div class="set-lbl"><b>Mode</b><span>System follows your OS and switches when it does.</span></div>
-        <div class="seg" role="group" aria-label="Mode">${[['system','System'],['light','Light'],['dark','Dark']].map(([k, l]) => `<button class="btn" data-act="setmode" data-arg="${k}" aria-pressed="${mode === k}">${l}</button>`).join('')}</div></div>
+        <div class="seg" role="group" aria-label="Mode">${[['system','System'],['light','Light'],['dark','Dark']].map(([k, l]) => html`<button class="btn" data-act="setmode" data-arg="${k}" aria-pressed="${mode === k}">${l}</button>`)}</div></div>
       <div class="set-row col"><div class="set-lbl"><b>Colorway</b><span>Each colorway has its own light and dark variant. Light uses deeper accents for contrast, dark uses softer ones.</span></div>
         <div class="schemes">${schemes}</div></div>
       <div class="set-row col"><div class="set-lbl"><b>Logo</b><span>The colour of the mark in the sidebar and the favicon. Accent tile fills the tile with the colorway’s accent; Colorway keeps a panel tile and puts the accent in the mark.</span></div>

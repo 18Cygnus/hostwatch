@@ -95,14 +95,14 @@ function renderCmdkList(q){
   const list = document.getElementById('cmdk-list'), inp = document.getElementById('cmdk-q'); if (!list) return;
   inp?.setAttribute('aria-expanded', String(!!cmdkItems.length));   // nothing listed: the listbox is not "expanded" (C23)
   const cnt = document.getElementById('cmdk-cnt'), n = cmdkItems.filter(x => !x.more).length;
-  if (cnt) cnt.innerHTML = `${n} ${n === 1 ? 'result' : 'results'}<span class="ms"> · 0ms</span>`;
-  if (!cmdkItems.length){ list.innerHTML = `<div class="cmdk-empty">No matches for “${esc(q)}”. Try a host name, incident, check, or action like “dark” or “stale”.</div>`; inp?.removeAttribute('aria-activedescendant'); return; }
-  let html = '';
+  if (cnt) setHTML(cnt, html`${n} ${n === 1 ? 'result' : 'results'}<span class="ms"> · 0ms</span>`);
+  if (!cmdkItems.length){ setHTML(list, html`<div class="cmdk-empty">No matches for “${q}”. Try a host name, incident, check, or action like “dark” or “stale”.</div>`); inp?.removeAttribute('aria-activedescendant'); return; }
+  const parts = [];
   cmdkItems.forEach((it, i) => {
-    if (it.group !== cmdkItems[i - 1]?.group) html += `${i ? '</div>' : ''}<div role="group" aria-label="${esc(it.group)}"><div class="cmdk-g" aria-hidden="true">${esc(it.group)}</div>`;
-    html += `<button class="cmdk-r btn${it.more ? ' cmdk-more' : ''}" role="option" id="cmdk-o${i}" tabindex="-1" data-ci="${i}" aria-selected="${i === 0}"${it.ro ? ' aria-disabled="true"' : ''}>${it.icon || '<span class="si" aria-hidden="true"></span>'}<span class="cm-m"><span class="cm-t">${esc(it.title)}</span>${it.sub ? `<span class="cm-s${it.monoSub ? ' mono' : ''}">${esc(it.sub)}</span>` : ''}</span>${it.tag ? `<span class="cm-tag">${esc(it.tag)}</span>` : ''}</button>`;
+    if (it.group !== cmdkItems[i - 1]?.group) parts.push(html`${i ? html`</div>` : ''}<div role="group" aria-label="${it.group}"><div class="cmdk-g" aria-hidden="true">${it.group}</div>`);
+    parts.push(html`<button class="cmdk-r btn${it.more ? ' cmdk-more' : ''}" role="option" id="cmdk-o${i}" tabindex="-1" data-ci="${i}" aria-selected="${i === 0}"${it.ro ? html` aria-disabled="true"` : ''}>${it.icon || html`<span class="si" aria-hidden="true"></span>`}<span class="cm-m"><span class="cm-t">${it.title}</span>${it.sub ? html`<span class="cm-s${it.monoSub ? ' mono' : ''}">${it.sub}</span>` : ''}</span>${it.tag ? html`<span class="cm-tag">${it.tag}</span>` : ''}</button>`);
   });
-  list.innerHTML = html + '</div>';
+  setHTML(list, [parts, html`</div>`]);
   inp?.setAttribute('aria-activedescendant', 'cmdk-o0');
 }
 function execCmdk(i){
@@ -115,7 +115,7 @@ function openCmdk(){
   closeMobileSheet({instant: true});   // one layer at a time: the palette replaces the More sheet
   cmdkPrevFocus = document.activeElement;
   // Combobox pattern: focus never leaves the input; ↑/↓ move aria-activedescendant over the options (C23).
-  cmdkScrim.innerHTML = `<div class="cmdk"><div class="cmdk-in">${I.search}<input id="cmdk-q" type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="Search commands" placeholder="Jump to host, incident, check, alert rule, or command…" autocomplete="off" spellcheck="false" enterkeyhint="go"><span class="kbd">Esc</span></div><div class="cmdk-list" id="cmdk-list" role="listbox" aria-label="Commands"></div><div class="cmdk-ft"><span class="hint"><span class="kbd">↑↓</span> move</span><span class="hint"><span class="kbd">↵</span> run</span><span class="hint"><span class="kbd">Ctrl+K</span> close</span><span class="sp"></span><span id="cmdk-cnt"></span></div></div>`;
+  setHTML(cmdkScrim, html`<div class="cmdk"><div class="cmdk-in">${I.search}<input id="cmdk-q" type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="Search commands" placeholder="Jump to host, incident, check, alert rule, or command…" autocomplete="off" spellcheck="false" enterkeyhint="go"><span class="kbd">Esc</span></div><div class="cmdk-list" id="cmdk-list" role="listbox" aria-label="Commands"></div><div class="cmdk-ft"><span class="hint"><span class="kbd">↑↓</span> move</span><span class="hint"><span class="kbd">↵</span> run</span><span class="hint"><span class="kbd">Ctrl+K</span> close</span><span class="sp"></span><span id="cmdk-cnt"></span></div></div>`);
   cmdkScrim.hidden = false;
   renderCmdkList('');
   const inp = document.getElementById('cmdk-q'); inp.focus();
@@ -123,7 +123,7 @@ function openCmdk(){
 }
 function closeCmdk(restore = true){
   if (cmdkScrim.hidden) return;
-  cmdkScrim.hidden = true; cmdkScrim.innerHTML = '';
+  cmdkScrim.hidden = true; setHTML(cmdkScrim, '');
   if (restore) cmdkPrevFocus?.focus?.();
   cmdkPrevFocus = null;
 }

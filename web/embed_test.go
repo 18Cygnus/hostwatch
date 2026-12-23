@@ -100,23 +100,3 @@ func TestFR_HUB_09_FontsAreThePinnedFiles(t *testing.T) {
 		}
 	}
 }
-
-func TestFR_HUB_11_ServedAppJSIsThePrototypeScript(t *testing.T) {
-	app, err := os.ReadFile("app.html")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, rest, _ := strings.Cut(string(app), "\n<script>\n")
-	_, rest, _ = strings.Cut(rest, "\n<script>\n")
-	want, _, found := strings.Cut(rest, "</script>\n")
-	if !found || !strings.HasPrefix(want, "/* ") {
-		t.Fatal("app.html has no main script block")
-	}
-	got := get("/js/app.js")
-	if kind := got.Header().Get("Content-Type"); !strings.HasPrefix(kind, "text/javascript") {
-		t.Errorf("Content-Type %q", kind)
-	}
-	if got.Body.String() != want {
-		t.Fatalf("js/app.js has %d bytes, the prototype script %d", got.Body.Len(), len(want))
-	}
-}

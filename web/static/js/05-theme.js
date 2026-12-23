@@ -38,11 +38,11 @@ const LOGO = {k:.7027,
 const LOGO_COLOURS = {accent:'Accent tile', colorway:'Colorway'};
 /* The mark as a tile. Its colour comes from CSS (data-logo-colour). */
 function markHTML(small){
-  const path = small ? `<path d="${LOGO.d16}"/>` : `<path transform="translate(128 128) scale(${LOGO.k}) translate(-128 -128)" d="${LOGO.d}"/>`;
-  return `<span class="mark${small ? ' sm' : ''}"><svg viewBox="0 0 256 256" aria-hidden="true">${path}</svg></span>`;
+  const path = small ? html`<path d="${LOGO.d16}"/>` : html`<path transform="translate(128 128) scale(${LOGO.k}) translate(-128 -128)" d="${LOGO.d}"/>`;
+  return html`<span class="mark${small ? ' sm' : ''}"><svg viewBox="0 0 256 256" aria-hidden="true">${path}</svg></span>`;
 }
 /* Each option wears its own colour, so the two read apart without picking them. */
-const logoPicker = () => `<div class="logo-prev" role="group" aria-label="Logo colour">${Object.entries(LOGO_COLOURS).map(([k, l]) => `<button class="lp btn" data-act="setlogocolour" data-arg="${k}" data-lc="${k}" aria-pressed="${ROOT.dataset.logoColour === k}">${markHTML()}${markHTML(true)}<small>${l}</small></button>`).join('')}</div>`;
+const logoPicker = () => html`<div class="logo-prev" role="group" aria-label="Logo colour">${Object.entries(LOGO_COLOURS).map(([k, l]) => html`<button class="lp btn" data-act="setlogocolour" data-arg="${k}" data-lc="${k}" aria-pressed="${ROOT.dataset.logoColour === k}">${markHTML()}${markHTML(true)}<small>${l}</small></button>`)}</div>`;
 function setLogoColour(c){ if (!LOGO_COLOURS[c]) return; lsSet('hw-logo-colour', c); dropParam('logo-colour'); ROOT.dataset.logoColour = c; if (S.route === 'settings') render(); syncTune(); }
 /* Favicon: the 16 px cut on r3's squircle tile, in the same colours as the sidebar tile (flat accent for Accent tile),
    redrawn whenever the logo colour, the scheme or the mode changes. */
@@ -51,7 +51,7 @@ function syncFavicon(){
   const fav = document.getElementById('favicon'); if (!fav) return;
   const cs = getComputedStyle(ROOT), v = k => cs.getPropertyValue(k).trim();
   const tc = document.getElementById('meta-tc'); if (tc) tc.content = v(isMobile() ? '--bg' : '--side') || '#0e1014';
-  fav.href = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path fill="${v('--logo-tile')}" d="${SQUIRCLE}"/><path fill="${v('--logo-mark')}" d="${LOGO.d16}"/></svg>`);
+  fav.href = 'data:image/svg+xml,' + encodeURIComponent(html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path fill="${v('--logo-tile')}" d="${SQUIRCLE}"/><path fill="${v('--logo-mark')}" d="${LOGO.d16}"/></svg>`);
 }
 new MutationObserver(syncFavicon).observe(ROOT, {attributes: true, attributeFilter: ['data-theme', 'data-scheme', 'data-logo-colour']});
 syncFavicon();
