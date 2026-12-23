@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"math"
 	"slices"
 	"time"
 
@@ -74,7 +73,7 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 			response.TSReplaced = true
 			shift = (time.Duration(*push.ShiftMS) * time.Millisecond).Round(time.Second)
 		}
-		late := int64(math.MaxInt64)
+		var stored []int64
 		for i := range r.Samples {
 			sample := &r.Samples[i]
 			ts := sample.TS.Add(-shift).Unix()
@@ -91,7 +90,7 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 				continue
 			}
 			response.Accepted++
-			late = min(late, ts)
+			stored = append(stored, ts)
 			if ts >= push.LastSampleTS {
 				push.LastSampleTS, push.Uptime = ts, sample.UptimeSeconds
 			}
@@ -99,10 +98,8 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 				return err
 			}
 		}
-		if response.Accepted > 0 {
-			if err := storemetrics.Rewind(write, tx, late, oldest, rolledSince, received.Unix()); err != nil {
-				return err
-			}
+		if err := storemetrics.RollLate(write, tx, hostID, stored, oldest, rolledSince); err != nil {
+			return err
 		}
 		return storemetrics.SetPresence(write, tx, push)
 	})

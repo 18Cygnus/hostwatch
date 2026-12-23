@@ -239,25 +239,27 @@ func TestFR_METRIC_03_H3_01_RollupsEqualADirectCountWithLateSamples(t *testing.T
 	for seed := range uint64(4) {
 		r, db := rand.New(rand.NewPCG(seed, 1)), open(t)
 		hosts := []string{"hst_a", "hst_b", "hst_c"}
-		var held []func(*sqlitex.Tx) (int64, error)
+		var held []func(*sqlitex.Tx) (string, int64)
 		now := base
 		for step := range 12 {
 			now += 600 + r.Int64N(1800)
 			write(t, db, func(tx *sqlitex.Tx) error {
 				for _, host := range hosts {
+					var stored []int64
 					for ts := now - 1800; ts < now; ts += 10 + r.Int64N(60) {
 						s := randomSample(r, ts, ts/60%7 == 0)
 						if r.IntN(10) == 0 {
-							held = append(held, func(tx *sqlitex.Tx) (int64, error) {
+							held = append(held, func(tx *sqlitex.Tx) (string, int64) {
 								insertSample(t, tx, host, ts, s)
-								return ts, nil
+								return host, ts
 							})
 							continue
 						}
 						insertSample(t, tx, host, ts, s)
-						if err := metrics.Rewind(context.Background(), tx, ts, now-48*3600, now-14*86400, now); err != nil {
-							return err
-						}
+						stored = append(stored, ts)
+					}
+					if err := metrics.RollLate(context.Background(), tx, host, stored, now-48*3600, now-14*86400); err != nil {
+						return err
 					}
 				}
 				return nil
@@ -266,11 +268,8 @@ func TestFR_METRIC_03_H3_01_RollupsEqualADirectCountWithLateSamples(t *testing.T
 			if step%3 == 2 {
 				write(t, db, func(tx *sqlitex.Tx) error {
 					for _, late := range held {
-						ts, err := late(tx)
-						if err == nil {
-							err = metrics.Rewind(context.Background(), tx, ts, now-48*3600, now-14*86400, now)
-						}
-						if err != nil {
+						host, ts := late(tx)
+						if err := metrics.RollLate(context.Background(), tx, host, []int64{ts}, now-48*3600, now-14*86400); err != nil {
 							return err
 						}
 					}
@@ -334,29 +333,5 @@ func TestFR_METRIC_03_3_CatchesUpAfterAGapOfThreeHours(t *testing.T) {
 	}
 	if got := mark(t, db, "rollup_1h.watermark"); got != base+4*3600 {
 		t.Fatal("1h watermark", got-base)
-	}
-}
-
-func TestFR_METRIC_03_H3_09_RewindStopsAtTheRetentionOfTheSource(t *testing.T) {
-	db := open(t)
-	rollup(t, db, base)
-	exec(t, db, `INSERT INTO metrics_meta (key, value) VALUES ('rollup_1m.watermark', ?), ('rollup_1h.watermark', ?)
-		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, base+7200, base+7200)
-	rewind := func(sample, minuteFloor, hourFloor int64) (int64, int64) {
-		write(t, db, func(tx *sqlitex.Tx) error {
-			return metrics.Rewind(context.Background(), tx, sample, minuteFloor, hourFloor, base)
-		})
-		return mark(t, db, "rollup_1m.watermark") - base, mark(t, db, "rollup_1h.watermark") - base
-	}
-	for _, c := range []struct{ sample, minuteFloor, hourFloor, minute, hour int64 }{
-		{7300, 0, 0, 7200, 7200},
-		{5000, 0, 0, 4980, 3600},
-		{6000, 0, 0, 4980, 3600},
-		{100, 3601, 3601, 3660, 3600},
-		{100, 3700, 0, 3660, 0},
-	} {
-		if minute, hour := rewind(base+c.sample, base+c.minuteFloor, base+c.hourFloor); minute != c.minute || hour != c.hour {
-			t.Fatalf("%+v: %d %d", c, minute, hour)
-		}
 	}
 }

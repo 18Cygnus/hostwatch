@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
@@ -29,21 +30,19 @@ const rollupConflict = ` ON CONFLICT (host_id, ts) DO UPDATE SET
 	uptime_min_seconds = excluded.uptime_min_seconds`
 
 type tier struct {
-	mark       string
-	size       int64
-	ownerRows  int
-	ownerCount string
-	roll       func(context.Context, *sqlitex.Tx, int64, int64) error
+	mark        string
+	size, width int64
+	roll        func(ctx context.Context, tx *sqlitex.Tx, from, to int64, host string) error
 }
 
-var minuteTier = tier{minuteMark, 60, 6, "SELECT count(*) FROM host_presence", statement("INSERT INTO host_rollups_1m " + rollupColumns + `
+var minuteTier = tier{minuteMark, 60, 5, statement("INSERT INTO host_rollups_1m " + rollupColumns + `
 	SELECT s.host_id, s.ts / 60 * 60, count(*), avg(cpu_pct), max(cpu_pct), avg(mem_used_pct), max(mem_used_pct), min(mem_avail_pct),
 		avg(load1), max(load1), avg(net_rx_bps), max(net_rx_bps), avg(net_tx_bps), max(net_tx_bps), max(disk_used_pct),
 		max(disk_used_bytes), max(disk_total_bytes), min(uptime_seconds)
 	FROM host_presence p CROSS JOIN host_samples s ON s.host_id = p.host_id AND s.ts >= ?1 AND s.ts < ?2
-	WHERE true GROUP BY s.host_id, s.ts / 60` + rollupConflict)}
+	WHERE ?3 IN ('', p.host_id) GROUP BY s.host_id, s.ts / 60` + rollupConflict)}
 
-var hourTier = tier{hourMark, 3600, 60, "SELECT count(*) FROM host_presence", statement("INSERT INTO host_rollups_1h " + rollupColumns + `
+var hourTier = tier{hourMark, 3600, 1, statement("INSERT INTO host_rollups_1h " + rollupColumns + `
 	SELECT s.host_id, s.ts / 3600 * 3600, sum(n),
 		sum(cpu_avg * n) / sum(n) FILTER (WHERE cpu_avg IS NOT NULL), max(cpu_max),
 		sum(mem_used_avg * n) / sum(n) FILTER (WHERE mem_used_avg IS NOT NULL), max(mem_used_max), min(mem_avail_pct_min),
@@ -52,13 +51,13 @@ var hourTier = tier{hourMark, 3600, 60, "SELECT count(*) FROM host_presence", st
 		sum(net_tx_avg * n) / sum(n) FILTER (WHERE net_tx_avg IS NOT NULL), max(net_tx_max),
 		max(disk_used_pct_max), max(disk_used_bytes_max), max(disk_total_bytes_max), min(uptime_min_seconds)
 	FROM host_presence p CROSS JOIN host_rollups_1m s ON s.host_id = p.host_id AND s.ts >= ?1 AND s.ts < ?2
-	WHERE true GROUP BY s.host_id, s.ts / 3600` + rollupConflict)}
+	WHERE ?3 IN ('', p.host_id) GROUP BY s.host_id, s.ts / 3600` + rollupConflict)}
 
-var checkTier = tier{checkMark, 3600, 120, "SELECT count(*) FROM check_state", rollChecks}
+var checkTier = tier{checkMark, 3600, 1, rollChecks}
 
-func statement(query string) func(context.Context, *sqlitex.Tx, int64, int64) error {
-	return func(ctx context.Context, tx *sqlitex.Tx, from, to int64) error {
-		_, err := tx.ExecContext(ctx, query, from, to)
+func statement(query string) func(context.Context, *sqlitex.Tx, int64, int64, string) error {
+	return func(ctx context.Context, tx *sqlitex.Tx, from, to int64, host string) error {
+		_, err := tx.ExecContext(ctx, query, from, to, host)
 		return err
 	}
 }
@@ -95,16 +94,11 @@ func catchUp(ctx context.Context, w *sqlitex.Writer, t tier, now, floor int64, c
 			return false, err
 		}
 		limit -= limit % t.size
-		var owners int
-		if err := tx.QueryRowContext(ctx, t.ownerCount).Scan(&owners); err != nil {
-			return false, err
-		}
-		width := max(1, chunkRows/(max(1, owners)*t.ownerRows))
-		to := min(from+int64(width+1)*t.size, limit)
+		to := min(from+(t.width+1)*t.size, limit)
 		if from >= to {
 			return true, nil
 		}
-		if err := t.roll(ctx, tx, from, to); err != nil {
+		if err := t.roll(ctx, tx, from, to, ""); err != nil {
 			return false, err
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO metrics_meta (key, value, updated_at) VALUES (?, ?, ?)
@@ -135,15 +129,24 @@ func watermark(ctx context.Context, tx *sqlitex.Tx, key string) (bucket int64, o
 
 func roundUp(ts, size int64) int64 { return (ts + size - 1) / size * size }
 
-func Rewind(ctx context.Context, tx *sqlitex.Tx, sample, minuteFloor, hourFloor, now int64) error {
-	for _, t := range []struct {
-		mark        string
-		size, floor int64
-	}{{minuteMark, 60, minuteFloor}, {hourMark, 3600, hourFloor}} {
-		to := max(sample-sample%t.size, roundUp(t.floor, t.size))
-		if _, err := tx.ExecContext(ctx, "UPDATE metrics_meta SET value = ?1, updated_at = ?2 WHERE key = ?3 AND CAST(value AS INTEGER) > ?1",
-			to, now, t.mark); err != nil {
+func RollLate(ctx context.Context, tx *sqlitex.Tx, host string, samples []int64, minuteFloor, hourFloor int64) error {
+	for i, t := range []tier{minuteTier, hourTier} {
+		floor := []int64{minuteFloor, hourFloor}[i]
+		mark, _, err := watermark(ctx, tx, t.mark)
+		if err != nil {
 			return err
+		}
+		var rolled []int64
+		for _, ts := range samples {
+			if bucket := ts - ts%t.size; bucket <= mark && bucket >= floor {
+				rolled = append(rolled, bucket)
+			}
+		}
+		slices.Sort(rolled)
+		for _, bucket := range slices.Compact(rolled) {
+			if err := t.roll(ctx, tx, bucket, bucket+t.size, host); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
