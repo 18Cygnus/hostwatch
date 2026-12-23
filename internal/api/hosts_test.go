@@ -23,9 +23,10 @@ import (
 )
 
 type closer struct {
-	mu    sync.Mutex
-	calls []string
-	fail  error
+	mu     sync.Mutex
+	calls  []string
+	fail   error
+	during func()
 }
 
 func (c *closer) CloseHost(tx *sqlitex.Tx, hostID, reason string, _ time.Time) error {
@@ -36,6 +37,9 @@ func (c *closer) CloseHost(tx *sqlitex.Tx, hostID, reason string, _ time.Time) e
 		return err
 	}
 	c.calls = append(c.calls, fmt.Sprint(reason, " ", hostID, " ", exists))
+	if c.during != nil {
+		c.during()
+	}
 	return c.fail
 }
 
