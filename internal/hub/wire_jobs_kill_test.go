@@ -35,7 +35,7 @@ func playJobs(db *sqlitex.DB, log *slog.Logger, between func()) {
 		var mark int64
 		err := tx.QueryRow("SELECT CAST(value AS INTEGER) FROM metrics_meta WHERE key = 'rollup_1m.watermark'").Scan(&mark)
 		if err == nil {
-			start = start.Add(max(0, time.Unix(mark, 0).Sub(start)).Truncate(killStep))
+			start = start.Add(max(0, time.Unix(mark, 0).Sub(start)).Truncate(killStep) + killStep)
 		}
 		return err
 	})

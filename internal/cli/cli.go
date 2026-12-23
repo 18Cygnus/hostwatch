@@ -10,8 +10,12 @@ import (
 	"github.com/18cygnus/hostwatch/internal/version"
 )
 
+var devCommand func(args []string, stdout, stderr io.Writer) int
+
 func Run(args []string, stdout, stderr io.Writer) int {
 	switch {
+	case len(args) > 0 && args[0] == "dev" && devCommand != nil:
+		return devCommand(args[1:], stdout, stderr)
 	case len(args) == 1 && (args[0] == "--version" || args[0] == "version"):
 		fmt.Fprintf(stdout, "hw %s protocol_version=%d\n", version.Version, version.ProtocolVersion)
 		return 0
