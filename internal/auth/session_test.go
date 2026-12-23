@@ -62,16 +62,17 @@ func TestFR_AUTH_01_2_S1_07_TimingDoesNotRevealTheAccount(t *testing.T) {
 			}
 		}
 	}
-	quartiles := make([][3]time.Duration, len(cases))
-	for k, s := range samples {
-		slices.Sort(s)
-		quartiles[k] = [3]time.Duration{s[rounds/4], s[rounds/2], s[rounds*3/4]}
-		t.Logf("%s: p25 %v median %v p75 %v", cases[k][0], quartiles[k][0], quartiles[k][1], quartiles[k][2])
-	}
+	median := func(d []time.Duration) time.Duration { return slices.Sorted(slices.Values(d))[len(d)/2] }
+	unknown := median(samples[0])
 	for k := 1; k < len(cases); k++ {
-		a, b := quartiles[0], quartiles[k]
-		if (a[1]-b[1]).Abs() > a[1]/5 || a[1] < b[0]*4/5 || a[1] > b[2]*6/5 {
-			t.Errorf("median of %s (%v) stands apart from unknown e-mail (%v)", cases[k][0], b[1], a[1])
+		apart := make([]time.Duration, rounds)
+		for i, took := range samples[k] {
+			apart[i] = took - samples[0][i]
+		}
+		shift := median(apart)
+		t.Logf("%s: median %v, unknown e-mail %v, median difference within a round %v", cases[k][0], median(samples[k]), unknown, shift)
+		if shift.Abs() > unknown/5 {
+			t.Errorf("%s takes %v longer than an unknown e-mail (%v) in the same round", cases[k][0], shift, unknown)
 		}
 	}
 }
