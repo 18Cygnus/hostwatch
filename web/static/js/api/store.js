@@ -28,6 +28,9 @@ function connectionState({reachable, downSince, freshAt, intervalMs, now}) {
 /** @param {{client: ReturnType<typeof createClient>, connect: (handlers: {onFrame: (frame: Frame) => void, onBeat: () => void, onDown: () => void}) => ReturnType<typeof createStream>, onChange: () => void, reload: () => void}} deps */
 function createStore({client, connect, onChange, reload}) {
   const state = {
+    /** @type {import('../../../tools/api').components['schemas']['SetupStatus'] | null} */
+    setup: null,
+    answered: false,
     /** @type {'loading' | 'ready' | 'failed' | 'signedOut' | 'needsSetup'} */
     phase: 'loading',
     /** @type {'loading' | 'live' | 'stale' | 'offline'} */
@@ -71,7 +74,7 @@ function createStore({client, connect, onChange, reload}) {
 
   const connection = () => state.phase === 'ready'
     ? connectionState({reachable, downSince, freshAt: Math.max(state.freshAt, heardAt), intervalMs: (state.settings?.agent_interval_seconds ?? 15) * 1000, now: Date.now()})
-    : state.phase === 'loading' ? 'loading' : reachable ? 'live' : 'offline';
+    : state.phase !== 'failed' ? 'loading' : reachable ? 'live' : 'offline';
   let painting = false;
   const update = () => {
     state.connection = connection();
@@ -112,6 +115,10 @@ function createStore({client, connect, onChange, reload}) {
     try {
       const me = await client.me();
       if (mine !== session) return;
+      if (!state.answered) {
+        state.answered = true;
+        update();
+      }
       const [hub, settings, hosts, events] = await Promise.all([client.get('/hub/status'), client.get('/hub/settings'), allHosts(), client.get('/events?limit=6')]);
       if (mine !== session) return;
       if (state.hub && state.hub.version !== hub.version) return reload();
@@ -246,17 +253,19 @@ function createStore({client, connect, onChange, reload}) {
     buffered = null;
     downSince = null;
     applied = 0;
-    Object.assign(state, {phase: 'signedOut', me: null, hub: null, settings: null, events: [], error: null, freshAt: 0, hosts: new Map()});
+    Object.assign(state, {phase: 'loading', answered: false, me: null, hub: null, settings: null, events: [], error: null, freshAt: 0, hosts: new Map()});
     update();
     const setup = await client.get('/setup/status').catch(() => null);
-    if (mine === session && setup?.needs_setup) {
-      state.phase = 'needsSetup';
-      update();
-    }
+    if (mine !== session) return;
+    if (!setup) return void setTimeout(() => mine === session && signedOut(), POLL_MS);
+    state.setup = setup;
+    state.phase = setup.needs_setup ? 'needsSetup' : 'signedOut';
+    update();
   };
 
   return {
     state,
+    client,
     stream,
     load,
     signedOut,
@@ -288,6 +297,7 @@ function createStore({client, connect, onChange, reload}) {
         parked = false;
         if (state.phase === 'ready') stream.open();
       } else stream.wake();
+      if (state.phase === 'signedOut') client.me().then(() => { if (state.phase === 'signedOut') load(); }, () => {});
       this.tick();
     },
     retry() {

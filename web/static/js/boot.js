@@ -11,7 +11,7 @@ if (wantTune === '1'){ tune.classList.add('instant'); tune.setAttribute('data-op
 const STORE = DEMO ? null : createHub();
 setInterval(() => { STORE?.tick(); if (!ROOT.classList.contains('still')){ syncStatusBar(); syncBanner(); } }, 1000);
 if (!STORE) route();
-else {
+else if (!openErrorPage()) {
   const seen = () => STORE.visibility(document.hidden);
   document.addEventListener('visibilitychange', seen);
   seen();

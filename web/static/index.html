@@ -16,9 +16,10 @@
 </head>
 <body>
 <p class="boot-fail" role="alert">hostwatch could not start: the page did not get all of its files. Check the connection to the hub and reload.</p>
+<p class="hub-wait" role="status" hidden>Cannot reach the hub. Trying again.</p>
 <div class="app">
   <aside class="side" id="side"></aside>
-  <section class="main"><div class="top" id="top"></div><main class="view" id="view" tabindex="-1"></main><div class="state-bar" id="dstate" hidden></div><span class="sr" id="dstate-say" role="status"></span></section>
+  <section class="main"><div class="top" id="top"></div><div class="sysbar" id="sysbar" aria-live="polite"></div><main class="view" id="view" tabindex="-1"></main><div class="state-bar" id="dstate" hidden></div><span class="sr" id="dstate-say" role="status"></span></section>
   <footer class="statusbar" aria-label="Status">
     <div class="sb-l">
       <button class="sb-btn btn" data-act="cmdk" title="Command palette (Ctrl+K)"><span class="mono">⌘K</span><span>Commands</span></button>
@@ -29,6 +30,7 @@
   </footer>
   <nav class="mnav" id="mnav" aria-label="Mobile navigation"></nav>
 </div>
+<main class="gate" id="gate" hidden></main>
 <aside class="tune" id="tune" data-corner="br" role="dialog" aria-label="Customize" tabindex="-1" inert></aside>
 <div class="cmdk-scrim" id="cmdk-scrim" hidden role="dialog" aria-modal="true" aria-label="Command palette"></div>
 <div class="modal-scrim" id="modal-scrim" hidden role="dialog" aria-modal="true"></div>

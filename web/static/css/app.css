@@ -1271,3 +1271,30 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 }
 .boot-fail{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;z-index:200;visibility:hidden;animation:boot-fail 0s 4s forwards}
 @keyframes boot-fail{to{visibility:visible}}
+.hub-wait{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;color:var(--muted);visibility:hidden;animation:boot-fail 0s 2s forwards}
+.gate{height:100dvh;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:24px 16px}
+body:has(>.gate:not([hidden]))>:not(.gate){display:none!important}
+.gate-card{margin:auto 0;flex:none;width:100%;max-width:420px;display:flex;flex-direction:column;gap:14px;padding:24px;border-radius:16px;background:var(--panel);box-shadow:var(--card-shadow)}
+.gate .brand{padding:0}
+.gate :is(form,section){display:flex;flex-direction:column;gap:14px}
+.gate h1{font-size:20px;font-weight:600;letter-spacing:-.03em;line-height:1.25;outline:0}
+:where(.gate) p{color:var(--muted);font-size:12.5px;line-height:1.5}
+:where(.gate) code{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11.5px;color:var(--body);overflow-wrap:anywhere}
+.gate .gate-key{font-size:14px;line-height:1.75;letter-spacing:.04em}
+.gate-row{display:flex;gap:8px;flex-wrap:wrap}
+.gate .m-sec{position:relative}
+.gate-show{position:absolute;right:0;top:0;font-size:12px;line-height:16px;color:var(--muted)}
+.gate .gate-wide{justify-content:center;width:100%;min-height:34px}
+@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}}
+.gate .ghost:not(:disabled):active{opacity:.85}
+.gate .m-chk{align-items:flex-start;line-height:1.45}
+.gate .m-chk input{flex:none;accent-color:var(--text)}
+.gate-steps{display:flex;gap:4px;margin-bottom:6px}
+.gate-steps b{flex:1;height:3px;border-radius:2px;background:var(--line-2)}
+.gate-steps b.on{background:var(--text)}
+.gate-msg:empty,.gate-wait:empty{margin-top:-14px}
+.sysbar{flex:none;max-height:35dvh;overflow:auto}
+.sys{padding:8px 28px;font-size:12.5px;line-height:1.5;color:var(--body);border-bottom:1px solid var(--warn-edge);background:color-mix(in srgb,var(--warn) 11%,var(--bg));overflow-wrap:anywhere}
+.sys b{color:var(--text);font-weight:600}
+.sys.crit{border-bottom-color:var(--crit-edge);background:color-mix(in srgb,var(--crit) 11%,var(--bg))}
+@media (max-width:640px){.sys{padding:8px 14px}}

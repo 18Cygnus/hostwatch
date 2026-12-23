@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -52,6 +53,7 @@ export async function boot(t, { build = 'dev', url = 'http://hub.test/?still', g
   const context = dom.getInternalVMContext();
   const errors = [];
   window.addEventListener('error', (event) => errors.push(event.message));
+  t.after(() => assert.deepEqual(errors, [], 'errors thrown by the page'));
   const run = (code) => new vm.Script(code).runInContext(context);
   run(read('static/js/theme-boot.js'));
   run(bundle(build));

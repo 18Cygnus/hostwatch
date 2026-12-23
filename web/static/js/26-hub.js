@@ -6,7 +6,7 @@ function holdControl(el, seconds, why){
 function showError(error, {button, inputs = {}} = {}){
   const fields = error.fields ?? [], loose = fields.filter(f => { if (inputs[f.field]) fieldErr(inputs[f.field], f.message); return !inputs[f.field]; });
   if (loose.length) toast(`${loose[0].field}: ${loose[0].message}`);
-  else if (!fields.length) toast(error.message);
+  else if (!fields.length) error.code === 'origin_mismatch' ? toast(WRONG_ADDRESS, {duration: 30000}) : toast(error.message);
   if (button && error.retryAfter) holdControl(button, error.retryAfter, error.message);
 }
 const HOST_METRICS = 'cpu_pct,mem_used_pct,disk_used_pct,net_rx_bps,net_tx_bps';
@@ -22,13 +22,12 @@ function pageData(){
       return {series, events: events.items};
     }};
 }
-const NOTICES = {signedOut: 'You are not signed in.', needsSetup: 'This hub is not set up yet.'};
 let painted = '', paintedPhase = '', paintedScreen = null;
 function paintStore(){
   const s = STORE.state, zone = s.settings?.timezone ?? 'UTC', hubNow = () => Date.now() + s.offset;
   ZONE = zoneName(zone);
   appNow = () => wallTime(hubNow(), zone);
-  NOTICE = NOTICES[s.phase] ?? (s.phase === 'failed' || !s.hosts.size ? s.error?.message ?? '' : '');
+  NOTICE = s.phase === 'failed' || !s.hosts.size ? s.error?.message ?? '' : '';
   CAN_WRITE = s.me?.permissions.can_write ?? false;
   HUB_VERSION = s.hub?.version ?? '';
   AL.quiet = !!s.settings?.quiet_enabled;
@@ -50,6 +49,6 @@ function paintStore(){
 function createHub(){
   const request = window.fetch.bind(window);
   const client = createClient({fetch: request, onUnauthenticated: () => STORE.signedOut()});
-  return createStore({client, onChange: paintStore, reload: () => location.reload(),
+  return createStore({client, onChange: () => { paintStore(); syncPublic(); }, reload: () => location.reload(),
     connect: handlers => createStream({fetch: request, onUnauthenticated: client.expire, ...handlers})});
 }
