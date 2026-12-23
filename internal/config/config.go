@@ -10,9 +10,9 @@ import (
 	"maps"
 	"net"
 	"net/netip"
-	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -112,7 +112,13 @@ func Load(args []string, getenv func(string) string) (Hub, error) {
 	}
 	check("listen", validListen(h.Listen))
 	check("data_dir", nonEmpty(h.DataDir))
-	check("public_url", validURL(h.PublicURL))
+	if h.PublicURL != "" {
+		origin, ok := PublicOrigin(h.PublicURL)
+		if !ok {
+			check("public_url", errors.New("must be an http or https origin with no path, such as https://hub.example.net or http://192.168.1.5:8080; write a non-ASCII name in its xn-- form"))
+		}
+		h.PublicURL = origin
+	}
 	if h.LogFormat != "text" && h.LogFormat != "json" {
 		check("log_format", errors.New("must be text or json"))
 	}
@@ -203,18 +209,31 @@ func nonEmpty(s string) error {
 	return nil
 }
 
-func validURL(s string) error {
-	if s == "" {
-		return nil
+var (
+	originText  = regexp.MustCompile(`^(https?)://([a-z0-9._-]+|\[[0-9a-f:.]+\])(?::([1-9][0-9]{0,4}))?$`)
+	addressText = regexp.MustCompile(`^\[|(^|\.)([0-9]+|0x[0-9a-f]*)\.?$`)
+)
+
+func PublicOrigin(raw string) (string, bool) {
+	m := originText.FindStringSubmatch(strings.ToLower(strings.TrimSuffix(raw, "/")))
+	if m == nil {
+		return "", false
 	}
-	u, err := url.Parse(s)
-	if err != nil {
-		return err
+	scheme, host, port := m[1], m[2], m[3]
+	if addressText.MatchString(host) {
+		address, err := netip.ParseAddr(strings.Trim(host, "[]"))
+		if err != nil || address.Is4In6() || address.Is6() != (host[0] == '[') {
+			return "", false
+		}
+		if address.Is6() {
+			host = "[" + address.String() + "]"
+		}
 	}
-	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return errors.New("must be an http or https URL")
+	if port == "" || port == map[string]string{"http": "80", "https": "443"}[scheme] {
+		return scheme + "://" + host, true
 	}
-	return nil
+	_, err := strconv.ParseUint(port, 10, 16)
+	return scheme + "://" + host + ":" + port, err == nil
 }
 
 func parsePrefixes(s string) ([]netip.Prefix, error) {

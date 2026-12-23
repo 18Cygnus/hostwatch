@@ -357,6 +357,21 @@ func TestAC_AGENT_30_OnARealMachine(t *testing.T) {
 		t.Errorf("normal stop took %s", took)
 	}
 
+	const hubUnit = "/etc/systemd/system/hostwatch-hub.service"
+	write(t, hubUnit, []byte("[Service]\nExecStart=/usr/local/bin/hw hub\n"), 0o644)
+	t.Cleanup(func() { m.command("rm", "-f", hubUnit) })
+	inode := m.command("stat", "-c", "%i", "/usr/local/bin/hw")
+	if code, out := m.install("0.0.1", "dash"); code != 0 || !strings.Contains(out, "the agent uses its /usr/local/bin/hw, version 0.0.2") {
+		t.Errorf("on the hub machine: exit %d %s", code, out)
+	}
+	if code, out := m.install("0.0.2", "busybox sh", "--version", "0.0.1"); code != 2 || !strings.Contains(out, "version 0.0.2") {
+		t.Errorf("another version on the hub machine: exit %d %s", code, out)
+	}
+	if got := m.command("stat", "-c", "%i", "/usr/local/bin/hw"); got != inode {
+		t.Errorf("the hub's binary was replaced")
+	}
+	m.command("rm", hubUnit)
+
 	if code, out := m.install("0.0.2", "busybox sh", "--uninstall"); code != 0 || !strings.Contains(out, "keeps the credentials") {
 		t.Errorf("uninstall: exit %d %s", code, out)
 	}

@@ -194,3 +194,71 @@ func TestFR_HUB_01_EmptyConfigDirDoesNotReadWorkingDirectory(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+func TestFR_SETUP_03_R2_PublicOriginTakesOnlyWhatABrowserCanSend(t *testing.T) {
+	for raw, want := range map[string]string{
+		"https://hub.example.test":       "https://hub.example.test",
+		"HTTPS://Hub.Example.TEST/":      "https://hub.example.test",
+		"http://192.168.1.5:8080":        "http://192.168.1.5:8080",
+		"http://[FD00::1]:65535":         "http://[fd00::1]:65535",
+		"https://xn--mnchen-3ya.example": "https://xn--mnchen-3ya.example",
+		"http://my_box:1":                "http://my_box:1",
+		"https://hub.example.test:443":   "https://hub.example.test",
+		"http://hub.example.test:80/":    "http://hub.example.test",
+		"http://hub.example.test:443":    "http://hub.example.test:443",
+		"http://[2001:DB8:0:0::01]:8080": "http://[2001:db8::1]:8080",
+		"http://[::192.168.1.5]":         "http://[::c0a8:105]",
+		"http://10.example.test":         "http://10.example.test",
+		"http://192.168.1.05":            "",
+		"http://192.168.1":               "",
+		"http://192.168.1.5.":            "",
+		"http://256.1.1.1":               "",
+		"http://3232235781":              "",
+		"http://0xc0a80105":              "",
+		"http://hub.123":                 "",
+		"http://[::ffff:192.168.1.5]":    "",
+		"http://[1.2.3.4]":               "",
+		"http://[1::2::3]":               "",
+		"https://münchen.example":        "",
+		"https://[fe80::1%25eth0]":       "",
+		"https://hub$(id).test":          "",
+		`https://a"b;c.test`:             "",
+		"https://hub.test:":              "",
+		"https://hub.test:65536":         "",
+		"https://hub.test:99999":         "",
+		"https://hub.test:0":             "",
+		"https://hub.test:08443":         "",
+		"https://hub.test//":             "",
+		"https://hub.test/app":           "",
+		"https://hub.test?x=1":           "",
+		"https://hub.test#x":             "",
+		"https://user:pw@hub.test":       "",
+		"https://hub.test\n":             "",
+		"https://:8443":                  "",
+		"ftp://hub.test":                 "",
+		"hub.test":                       "",
+		"":                               "",
+	} {
+		got, ok := PublicOrigin(raw)
+		if ok != (want != "") || ok && got != want {
+			t.Errorf("%q: %q %t, want %q", raw, got, ok, want)
+		}
+	}
+}
+
+func TestFR_HUB_01_R5_ConfiguredPublicURLFollowsTheRuleOfTheWizard(t *testing.T) {
+	load := func(url string) (Hub, error) {
+		return Load([]string{"--config-dir", t.TempDir(), "--public-url", url}, func(string) string { return "" })
+	}
+	if h, err := load("HTTPS://Hub.Example.test/"); err != nil || h.PublicURL != "https://hub.example.test" {
+		t.Fatalf("%q %v", h.PublicURL, err)
+	}
+	if h, err := load(""); err != nil || h.PublicURL != "" {
+		t.Fatalf("%q %v", h.PublicURL, err)
+	}
+	for _, url := range []string{"https://hub.example.test/app", "https://münchen.example", "https://hub.test:65536"} {
+		if _, err := load(url); err == nil || !strings.Contains(err.Error(), "public_url: must be an http or https origin with no path") || !strings.Contains(err.Error(), "xn--") {
+			t.Errorf("%q: %v", url, err)
+		}
+	}
+}

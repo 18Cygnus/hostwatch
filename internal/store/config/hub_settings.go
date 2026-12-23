@@ -37,3 +37,33 @@ func ReadAgentSettings(ctx context.Context, tx *sqlitex.Tx) (s AgentSettings, er
 		enrollment_token_ttl_seconds FROM hub_settings`).Scan(&s.PublicURL, &s.IntervalSeconds, &s.RetentionSamplesHours, &s.MaxHosts, &s.EnrollmentTTL)
 	return s, err
 }
+
+type SetupState struct {
+	Completed     bool
+	CodeHash      string
+	CodeExpiresAt time.Time
+}
+
+func ReadSetup(ctx context.Context, tx *sqlitex.Tx) (s SetupState, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT setup_completed_at IS NOT NULL OR EXISTS (SELECT 1 FROM users),
+		coalesce(setup_code_hash, ''), setup_code_expires_at FROM hub_settings`).
+		Scan(&s.Completed, &s.CodeHash, unixTime{&s.CodeExpiresAt})
+	return s, err
+}
+
+func SetSetupCode(ctx context.Context, tx *sqlitex.Tx, hash string, expires, now time.Time) error {
+	_, err := tx.ExecContext(ctx, `UPDATE hub_settings SET setup_code_hash = NULLIF(?, ''), setup_code_expires_at = ?,
+		setup_failed_attempts = 0, updated_at = ?`, hash, seconds(expires), now.Unix())
+	return err
+}
+
+func CountSetupFailure(ctx context.Context, tx *sqlitex.Tx) (failures int, err error) {
+	return failures, tx.QueryRowContext(ctx,
+		"UPDATE hub_settings SET setup_failed_attempts = setup_failed_attempts + 1 RETURNING setup_failed_attempts").Scan(&failures)
+}
+
+func CompleteSetup(ctx context.Context, tx *sqlitex.Tx, publicURL, timezone string, now time.Time) error {
+	_, err := tx.ExecContext(ctx, `UPDATE hub_settings SET public_url = ?1, timezone = ?2, setup_completed_at = ?3, updated_at = ?3,
+		setup_code_hash = NULL, setup_code_expires_at = NULL, setup_failed_attempts = 0`, publicURL, timezone, now.Unix())
+	return err
+}
