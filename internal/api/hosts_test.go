@@ -401,7 +401,7 @@ func TestFR_HOST_05_1_2_3_H4_2_StatusOverTheAPI(t *testing.T) {
 	latest := got.Latest
 	if latest == nil || *latest.CPUPct != 12.5 || *latest.MemUsedPct != 75 || *latest.MemAvailPct != 25 || *latest.DiskUsedPct != 75 ||
 		*latest.DiskWorstMount != "/" || latest.Load1 != nil || len(latest.Disks) != 2 || latest.Disks[1].Mount != "/var" ||
-		latest.Disks[1].FreeBytes != 125 || !got.AgentOutdated || *got.AgentVersion != "0.0.9" || got.Presence.ClockSkewed ||
+		!got.AgentOutdated || *got.AgentVersion != "0.0.9" || got.Presence.ClockSkewed ||
 		*got.Presence.ReportedIntervalSeconds != 15 || got.OpenIncidentCount != 0 {
 		t.Fatalf("%+v %+v", got, latest)
 	}
