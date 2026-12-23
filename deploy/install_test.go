@@ -529,6 +529,9 @@ func TestFR_AGENT_11_ExitCodes(t *testing.T) {
 			{"restart fails", 6, "journalctl -u hostwatch-agent", func(b *box) { b.env["FAKE_SYSTEMCTL_FAIL"] = "restart" }, install},
 			{"enable fails", 6, "cannot enable", func(b *box) { b.env["FAKE_SYSTEMCTL_FAIL"] = "enable" }, install},
 			{"crash loop", 6, "did not stay up", func(b *box) { b.env["FAKE_CRASH"] = "1" }, install},
+			{"credentials refused", 7, "agent enroll --hub URL --token TOKEN --force", func(b *box) {
+				b.env["FAKE_STATUS_EXIT"], b.env["FAKE_STATE"] = "2", "unauthorized"
+			}, install},
 			{"no push", 7, "no push within 60 seconds", func(b *box) {
 				b.env["FAKE_STATUS_EXIT"], b.env["FAKE_STATE"] = "1", "retrying"
 			}, install},
@@ -554,7 +557,7 @@ func TestFR_AGENT_11_ExitCodes(t *testing.T) {
 			if c.code >= 1 && c.code <= 4 && c.label != "unexpected failure" && b.exists("bin/hw") {
 				t.Errorf("%s: binary installed", c.label)
 			}
-			if c.code == 7 && (!b.exists("active") || !strings.Contains(r.stderr, "state: retrying")) {
+			if c.code == 7 && (!b.exists("active") || !strings.Contains(r.stderr, "state: "+b.env["FAKE_STATE"])) {
 				t.Errorf("%s: agent must stay installed: %s", c.label, r.stderr)
 			}
 		}
@@ -686,7 +689,10 @@ func TestFR_AGENT_11_UninstallRemovesOnlyOurFiles(t *testing.T) {
 					t.Errorf("%q: exit %d %q", args, r.code, r.stderr)
 				}
 				continue
-			case r.code != 0 || !strings.Contains(r.stdout, "Delete this host in the hub"):
+			case r.code != 0 || !strings.Contains(r.stdout, map[int]string{
+				1: "Delete the host in the hub only when you also remove them with --uninstall --purge",
+				2: "agent and credentials removed. Delete this host in the hub.",
+			}[len(args)]):
 				t.Errorf("%q: exit %d %q %q", args, r.code, r.stdout, r.stderr)
 			}
 			if b.exists("bin/hw") || b.exists("units/hostwatch-agent.service") || b.exists("units/hostwatch-agent.service.d") ||

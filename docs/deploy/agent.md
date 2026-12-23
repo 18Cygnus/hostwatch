@@ -33,7 +33,19 @@ To update, run the same script again without `--token`. The host keeps its ident
 curl -fsSL https://hub.example.net/install.sh | sudo sh -s -- --uninstall
 ```
 
-This keeps `/var/lib/hostwatch-agent`, so a later install reports as the same host. Add `--purge` to delete that folder and the user. `/usr/local/bin/hw` is left in place when the hub runs on the same machine. Delete the host in the hub as well.
+This keeps `/var/lib/hostwatch-agent`, so a later install reports as the same host. Keep the host in the hub if you may install again.
+
+To remove the host for good, add `--purge`, which also deletes that folder and the user, and delete the host in the hub.
+
+`/usr/local/bin/hw` is left in place when the hub runs on the same machine.
+
+## The hub refuses the credentials
+
+After the host was deleted in the hub, or the hub was restored from an older backup, the script exits 7 and says so. A new token passed to the script is not used while credentials exist. Register the host again with a new token:
+
+```sh
+sudo runuser -u hostwatch-agent -- /usr/local/bin/hw agent enroll --hub https://hub.example.net --token hwe_... --force
+```
 
 ## Stopping when a FUSE mount hangs
 

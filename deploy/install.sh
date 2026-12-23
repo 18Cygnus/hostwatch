@@ -134,7 +134,7 @@ if [ -n "$uninstall" ]; then
 	elif [ -n "$purge" ]; then
 		note "agent and credentials removed. Delete this host in the hub."
 	else
-		note "agent removed, $STATE is kept. Delete this host in the hub."
+		note "agent removed. $STATE keeps the credentials, so a later install reports as the same host. Delete the host in the hub only when you also remove them with --uninstall --purge."
 	fi
 	exit 0
 fi
@@ -148,11 +148,11 @@ for tool in curl tar sha256sum awk mktemp getent useradd runuser; do
 	command -v "$tool" >/dev/null || die 1 "$tool is missing, install it and run again"
 done
 case $version in '' | [!0-9A-Za-z]* | *[!0-9A-Za-z.+_-]*) die 2 "no usable version, pass --version X.Y.Z" ;; esac
+again="register it again with 'sudo runuser -u $SERVICE -- $BIN agent enroll --hub URL --token TOKEN --force'"
 archive=hostwatch_${version}_linux_$arch.tar.gz
 if [ -f "$CREDS" ]; then
 	enrolled=1
 	if [ -n "$token" ]; then
-		again="register it again with 'sudo runuser -u $SERVICE -- $BIN agent enroll --hub URL --token TOKEN --force'"
 		! systemctl is-active --quiet "$SERVICE" ||
 			die 2 "this host is already enrolled: run without --token to update, or $again"
 		note "an earlier run already enrolled this host, the token is not used. To replace that registration, $again"
@@ -254,6 +254,8 @@ status=$(runuser -u "$SERVICE" -- "$BIN" agent status --wait 60 --creds-file "$C
 if [ "$rc" -ne 0 ]; then
 	printf '%s\n' "$status" >&2
 	systemctl is-active --quiet "$SERVICE" || die 6 "$SERVICE stopped, $logs"
+	[ "$rc" -ne 2 ] ||
+		die 7 "the hub refuses the credentials in $CREDS: the host was deleted, or the hub was restored. With a new token, $again"
 	die 7 "the hub acknowledged no push within 60 seconds. Check the hub URL, that its port is reachable from this host, that this host has the right architecture and clock, then $logs. The agent stays installed and keeps trying."
 fi
 printf 'Host %s is reporting. Open the hub to see it.\n' "$(printf '%s\n' "$status" | sed -n 's/^name: "\(.*\)"$/\1/p')"
