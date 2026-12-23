@@ -1,0 +1,302 @@
+let gateScreen = '', signInNote = '', wasSignedIn = false, onStepBack = null;
+const GATE_TITLES = {setup: 'Set up', login: 'Sign in', 404: 'Page not found', 410: 'Invite'};
+const ERROR_PAGES = {
+  404: ['Page not found', 'There is nothing at this address.', 'Open hostwatch'],
+  410: ['This invite link does not work', 'Ask an admin for a new link.', 'Go to sign-in'],
+};
+const SETUP_SAYS = {
+  invalid_setup_code: 'That code did not work. It may be wrong, expired or cancelled. Copy the newest code from the hub log. For a new one, restart the hub.',
+  origin_mismatch: 'The hub did not accept this address. Behind a proxy, add its address to the hub’s trusted_proxies setting, make it pass Host and X-Forwarded-Proto, then restart the hub.',
+  rate_limited: 'Too many attempts from this address.',
+};
+const WRONG_ADDRESS = html`This is not the hub’s public URL, so the hub refuses sign-in and changes from here. Open hostwatch at the address saved during setup.<br>Typed that address wrong? On your own computer, run <code>ssh -L 8080:127.0.0.1:8080 user@server</code> (8080 being the hub’s port) and open <code>http://localhost:8080</code> in Chrome or Firefox. If a proxy runs on the hub machine, first remove <code>trusted_proxies</code> and restart the hub. With Docker, use the <code>curl</code> steps in <code>docs/deploy/hub.md</code>, which also change the address.`;
+const LOGIN_SAYS = {
+  invalid_credentials: 'Email or password is wrong.',
+  origin_mismatch: WRONG_ADDRESS,
+  rate_limited: 'Too many attempts. A correct password is also refused until the wait ends.',
+};
+
+const gateBox = () => document.getElementById('gate');
+const gateCard = body => html`<div class="gate-card"><div class="brand">${markHTML()}<b>hostwatch</b></div>${body}</div>`;
+const gateField = ({name, label, type = 'text', complete = 'off', value = '', hint = ''}) => html`<div class="m-sec">
+  <label class="m-lbl" for="g-${name}">${label}</label>
+  <input class="m-inp" id="g-${name}" name="${name}" type="${type}" value="${value}" autocomplete="${complete}">
+  ${type === 'password' ? html`<button type="button" class="gate-show" data-show="g-${name}">Show</button>` : ''}
+  ${hint ? html`<p>${hint}</p>` : ''}</div>`;
+const gateForm = (body, button) => html`<form method="post" novalidate>${body}<div class="gate-msg"></div><p class="gate-wait"></p><button type="submit" class="ghost primary gate-wide">${button}</button></form>`;
+const say = (form, message, tone = 'err') => setHTML(form.querySelector('.gate-msg'), message ? html`<p class="m-${tone}" role="alert">${message}</p>` : '');
+
+function onSubmit(form, label, says, work){
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const button = form.querySelector('[type=submit]'); if (button.disabled) return;
+    const text = button.textContent, inputs = form.querySelectorAll('input');
+    say(form, '');
+    button.disabled = true; button.textContent = label; inputs.forEach(i => i.readOnly = true);
+    try { await work(); }
+    catch (error) { refused(error, form, says); }
+    finally { button.textContent = text; inputs.forEach(i => i.readOnly = false); button.disabled = Number(form.dataset.lockedUntil) > Date.now(); }
+  });
+}
+
+function refused(error, form, says){
+  if (error.code === 'setup_completed') return alreadySetUp();
+  if (error.code === 'invalid_setup_code' && onStepBack) return onStepBack(1, says.invalid_setup_code);
+  if (error.code === 'rate_limited') return lockOut(form, says.rate_limited, error.retryAfter || 60);
+  const loose = error.fields.filter(f => !form.elements.namedItem(f.field));
+  [...error.fields].reverse().forEach(f => { const input = form.elements.namedItem(f.field); if (input) fieldErr(input, f.message); });
+  if (loose.length) say(form, loose[0].message);
+  else if (!error.fields.length) say(form, says[error.code] ?? (error.status >= 500 && error.status !== 503 ? `${error.message} Try again, or check the hub log.` : error.message));
+}
+
+function lockOut(form, message, seconds){
+  const until = Date.now() + seconds * 1000, button = form.querySelector('[type=submit]'), wait = form.querySelector('.gate-wait');
+  form.dataset.lockedUntil = until;
+  say(form, message, 'warn');
+  const email = form.elements.namedItem('email');
+  const unlock = () => { clearInterval(timer); email?.removeEventListener('input', unlock); delete form.dataset.lockedUntil; button.disabled = false; wait.textContent = ''; say(form, ''); };
+  const tick = () => {
+    const left = Math.ceil((until - Date.now()) / 1000);
+    if (left > 0 && wait.isConnected) wait.textContent = `Try again in ${left < 60 ? `${left} s` : `${Math.floor(left / 60)} min ${left % 60} s`}.`;
+    else unlock();
+  };
+  email?.addEventListener('input', unlock);
+  const timer = setInterval(tick, 1000); tick();
+}
+
+function alreadySetUp(){
+  signInNote = 'This hub is already set up. Sign in.';
+  STORE.signedOut();
+}
+
+function addressRisks(text){
+  let url; try { url = new URL(text); } catch { return {insecure: false, loopback: false}; }
+  const host = url.hostname.replace(/^\[|\]$/g, ''), ipv4 = /^\d+(\.\d+){3}$/.test(host);
+  const loopback = host === 'localhost' || host === '::1' || ipv4 && host.startsWith('127.');
+  const local = loopback || /^f[cd][0-9a-f]{2}:/.test(host)
+    || ipv4 && /^(10|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(host);
+  return {insecure: url.protocol === 'http:' && !local, loopback};
+}
+
+function recoveryStep({delivery, recovery_key: key, key_id: id}){
+  const shown = delivery === 'shown';
+  return html`<h1 tabindex="-1">${shown ? 'Save your recovery key' : 'Store your recovery key'}</h1>
+    <p>hostwatch encrypts channel tokens, the S3 secret and the heartbeat URL with this key. It is not stored in the database or in backups, and you need it to restore on a new machine.</p>
+    ${shown ? html`<code class="m-code gate-key">${key}</code>
+      <div class="gate-row"><button type="button" class="ghost" data-copy>Copy key</button><button type="button" class="ghost" data-save>Download</button></div>
+      <p>Put it in a password manager now. Later, <code>sudo -u hostwatch hw master-key show</code> on the hub machine prints it again.</p>`
+    : html`<p class="m-warn">This page is not on HTTPS, so the key is not sent to the browser.</p>
+      <p>Run this on the hub machine and store what it prints in a password manager:</p><code class="m-code">sudo -u hostwatch hw master-key show</code>
+      <p>If the hub runs in Docker:</p><code class="m-code">docker compose exec hub /hw master-key show</code>`}
+    <p>Key ID <code>${id}</code></p>
+    ${gateForm(html`<label class="m-chk"><input type="checkbox">${shown ? 'I saved the recovery key in a password manager.' : 'I stored the recovery key from the hub machine.'}</label>`, 'Continue')}`;
+}
+
+function wireRecovery(section, key){
+  const box = section.querySelector('[type=checkbox]'), next = section.querySelector('[type=submit]');
+  next.disabled = true;
+  box.addEventListener('change', () => next.disabled = !box.checked);
+  section.querySelector('[data-copy]')?.addEventListener('click', e => {
+    const button = e.currentTarget, select = () => getSelection().selectAllChildren(section.querySelector('.gate-key'));
+    if (!navigator.clipboard) return select();
+    navigator.clipboard.writeText(key).then(() => saidIn(button, 'Copied', 2000), select);
+  });
+  section.querySelector('[data-save]')?.addEventListener('click', () => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([key + '\n'], {type: 'text/plain'}));
+    link.download = 'hostwatch-recovery-key.txt';
+    link.click();
+    URL.revokeObjectURL(link.href);
+  });
+}
+
+function setupPage(el){
+  const suggested = STORE.state.setup?.suggested_public_url ?? '', zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zones = [...new Set([zone, 'UTC', ...Intl.supportedValuesOf('timeZone')])];
+  let code = '', reached = 1, recovery;
+  setHTML(el, gateCard(html`<div><div class="gate-steps" aria-hidden="true"><b></b><b></b><b></b></div><p class="gate-step"></p></div>
+    <section data-step="1">
+      <h1>Set up hostwatch</h1>
+      <p>Enter the setup code from the hub log. It proves you control the machine this hub runs on.</p>
+      ${gateForm(html`${gateField({name: 'setup_code', label: 'Setup code', hint: '12 characters, valid for 60 minutes.'})}
+        <p class="m-info">It is in the hub log, on the line with <code>setup_code=</code>. With systemd: <code>sudo journalctl -u hostwatch-hub</code>. With Docker: <code>docker compose logs hub</code>. A restart, such as <code>sudo systemctl restart hostwatch-hub</code>, prints a new code.</p>`, 'Continue')}
+    </section>
+    <section data-step="2" hidden></section>
+    <section data-step="3" hidden>
+      <h1>Create the first admin</h1>
+      <p>This account can change everything. Others join later by invite.</p>
+      ${gateForm(html`${gateField({name: 'email', label: 'Email', type: 'email', complete: 'username'})}
+        ${gateField({name: 'display_name', label: 'Display name', complete: 'name'})}
+        ${gateField({name: 'password', label: 'Password', type: 'password', complete: 'new-password', hint: '12 to 128 characters.'})}
+        ${gateField({name: 'public_url', label: 'Public URL of this hub', type: 'url', value: suggested, hint: 'The address your servers use to reach this hub. Every agent stores it, so choose one that will not change. No domain? Tailscale HTTPS, Cloudflare Tunnel, dynamic DNS or your provider’s URL work.'})}
+        <p class="m-warn gate-loopback" hidden>Other machines cannot reach this address, it only works on the hub machine. Use one they can open, such as <code>https://hub.example.net</code> or <code>http://192.168.1.5:8080</code>.</p>
+        <p class="m-warn gate-http" hidden>This address uses http://. Passwords and agent tokens would travel unencrypted. Put the hub behind HTTPS, or continue if this is a trial on a network you trust.</p>
+        <div class="m-sec"><label class="m-lbl" for="g-timezone">Timezone</label><select class="m-inp" id="g-timezone" name="timezone">${zones.map(z => html`<option>${z}</option>`)}</select><p>Backups, quiet hours and maintenance windows follow this timezone.</p></div>`, 'Create admin and sign in')}
+    </section>`));
+  const [first, second, third] = el.querySelectorAll('[data-step]');
+  const show = (wanted, message) => {
+    const n = Math.min(wanted, reached);
+    [first, second, third].forEach((section, i) => section.hidden = i !== n - 1);
+    setHTML(second, n === 2 ? recoveryStep(recovery) : '');
+    if (n === 2){
+      wireRecovery(second, recovery.recovery_key);
+      onSubmit(second.querySelector('form'), 'Continue', SETUP_SAYS, async () => advance(3));
+    }
+    el.querySelectorAll('.gate-steps b').forEach((bar, i) => bar.className = i < n ? 'on' : '');
+    el.querySelector('.gate-step').textContent = `Step ${n} of 3 · ${['Setup code', 'Recovery key', 'Admin account'][n - 1]}`;
+    if (message) say(first.querySelector('form'), message);
+    [first.querySelector('input'), second.querySelector('h1'), third.querySelector('input')][n - 1].focus({preventScroll: true});
+  };
+  const advance = n => { reached = n; history.pushState({step: n}, ''); show(n); };
+  onStepBack = (n, message) => { if (message) reached = n; show(n, message); };
+  history.replaceState({step: 1}, '');
+
+  const codeInput = first.querySelector('input'), codeButton = first.querySelector('[type=submit]');
+  codeInput.placeholder = 'XXXX-XXXX-XXXX'; codeInput.classList.add('mono'); codeInput.spellcheck = false; codeInput.autocapitalize = 'characters';
+  codeButton.disabled = true;
+  codeInput.addEventListener('input', () => codeButton.disabled = !codeInput.value.trim() || Number(first.querySelector('form').dataset.lockedUntil) > Date.now());
+  onSubmit(first.querySelector('form'), 'Checking…', SETUP_SAYS, async () => {
+    code = codeInput.value;
+    recovery = await STORE.client.request('POST', '/setup/recovery-key', {setup_code: code});
+    advance(2);
+  });
+
+  const admin = third.querySelector('form'), url = admin.elements.namedItem('public_url');
+  url.classList.add('mono');
+  const warn = () => {
+    const {insecure, loopback} = addressRisks(url.value);
+    admin.querySelector('.gate-http').hidden = !insecure;
+    admin.querySelector('.gate-loopback').hidden = !loopback;
+  };
+  url.addEventListener('input', warn); warn();
+  onSubmit(admin, 'Creating account…', SETUP_SAYS, async () => {
+    const body = {setup_code: code, recovery_key_saved: true, ...Object.fromEntries(new FormData(admin))};
+    await STORE.client.request('POST', '/setup/bootstrap', body);
+    signedUp(el, new URL(body.public_url).origin);
+  });
+  show(1);
+}
+
+function signedUp(el, origin){
+  onStepBack = null;
+  history.replaceState(null, '', '/' + location.hash);
+  if (origin === location.origin){
+    signInNote = 'Your account is ready. Sign in.';
+    return STORE.load();
+  }
+  setHTML(el, gateCard(html`<h1 tabindex="-1">Admin account created</h1>
+    <p>Open hostwatch at its public URL and sign in there.</p>
+    <code class="m-code">${origin}</code>
+    <a class="ghost primary gate-wide">Open hostwatch</a>
+    <p>If it does not open, check that the address reaches this hub.</p>`));
+  el.querySelector('a').href = origin;
+  el.querySelector('h1').focus();
+}
+
+function loginPage(el){
+  setHTML(el, gateCard(html`<h1>Sign in</h1>
+    ${signInNote ? html`<p role="status">${signInNote}</p>` : ''}
+    ${gateForm(html`${gateField({name: 'email', label: 'Email', type: 'email', complete: 'username'})}${gateField({name: 'password', label: 'Password', type: 'password', complete: 'current-password'})}`, 'Sign in')}
+    <p>Accounts are created by invitation. Ask an admin for a link.</p>`));
+  const form = el.querySelector('form');
+  onSubmit(form, 'Signing in…', LOGIN_SAYS, async () => {
+    const {email, password} = Object.fromEntries(new FormData(form));
+    const missing = ['email', 'password'].filter(f => !form.elements.namedItem(f).value).map(field => ({field, message: `Enter your ${field}.`}));
+    if (missing.length) throw {fields: missing};
+    await STORE.login(email, password);
+    if (!STORE.state.me && STORE.state.phase !== 'failed') say(form, 'Signed in, but this browser did not keep the session. Open hostwatch at its https:// address.');
+  });
+  form.elements.namedItem('email').focus();
+}
+
+function errorPage(el, status){
+  const [title, text, action] = ERROR_PAGES[status];
+  setHTML(el, gateCard(html`<h1>${title}</h1><p>${text}</p><a class="ghost primary gate-wide" href="/">${action}</a>`));
+}
+
+function openGate(screen){
+  const el = gateBox(), was = gateScreen;
+  gateScreen = screen; onStepBack = null;
+  el.hidden = !screen;
+  setHTML(el, '');
+  if (!screen){
+    if (['/setup', '/login'].includes(location.pathname)) history.replaceState(null, '', '/' + location.hash);
+    if (was) document.getElementById('view').focus({preventScroll: true});
+    return;
+  }
+  closeModal({instant: true});
+  if (screen === 'setup') setupPage(el);
+  else if (screen === 'login') loginPage(el);
+  else errorPage(el, screen);
+  document.title = `${GATE_TITLES[screen]} · hostwatch`;
+}
+
+function openErrorPage(){
+  const path = location.pathname;
+  if (['/', '/index.html', '/setup', '/login'].includes(path)) return false;
+  openGate(path === '/invite' || path.startsWith('/invite/') ? 410 : 404);
+  return true;
+}
+
+function syncPublic(){
+  const {phase, answered} = STORE.state;
+  const shown = answered || phase === 'failed';
+  document.querySelector('.app').style.visibility = shown ? '' : 'hidden';
+  document.querySelector('.hub-wait').hidden = shown;
+  const screen = phase === 'needsSetup' ? 'setup' : phase === 'signedOut' ? 'login' : phase === 'loading' ? gateScreen : '';
+  if (screen === 'login' && screen !== gateScreen && !signInNote){
+    if (wasSignedIn) signInNote = 'Your session ended. Sign in to continue.';
+    else if (location.pathname === '/setup') signInNote = 'This hub is already set up. Sign in.';
+  }
+  if (phase === 'ready'){ wasSignedIn = true; signInNote = ''; }
+  if (screen !== gateScreen) openGate(screen);
+  if (gateScreen) document.title = `${GATE_TITLES[gateScreen]} · hostwatch`;
+  syncBanners();
+}
+
+const WARNINGS = {
+  public_url_not_https: () => ['warn', 'This hub is on plain HTTP.', 'Passwords and agent tokens travel unencrypted. Put it behind HTTPS, then change the public URL to https://.'],
+  wake_channels_failing: () => ['crit', 'Wake alerts cannot be delivered.', 'Every channel of at least one wake rule is failing. Check those channels and send a test.'],
+  backup_stale: hub => PENDING.has('backups') ? null : ['warn', 'Backups are stale.', `No successful backup for more than ${hub.backup?.stale_after_hours} hours. Check the backup target and the hub log, then run a backup.`],
+  heartbeat_failing: () => ['warn', 'The heartbeat URL is not answering.', 'Check the URL and the outbound network of the hub.'],
+  max_hosts_reached: () => ['warn', 'The host limit is reached.', 'New hosts are refused. Delete a host you no longer use, or raise the limit.'],
+};
+
+function systemBanners({phase, hub, me, settings, offset}){
+  if (phase !== 'ready' || !hub) return [];
+  const zone = settings?.timezone ?? 'UTC', now = Date.now() + offset, admin = me.user.role === 'admin';
+  const banners = (hub.warnings ?? []).map(w => WARNINGS[w]?.(hub)).filter(Boolean);
+  const unreadable = admin ? hub.secrets?.needs_reentry ?? [] : [];
+  if (unreadable.length) banners.unshift(['crit', 'Saved secrets cannot be read.', `The encryption key is missing or changed. Restore the old master.key and restart the hub, or enter these again: ${unreadable.map(s => s.label).join(', ')}.`]);
+  if (admin && now - Date.parse(hub.restored_at) < 7 * 86400000)
+    banners.push(['warn', `Restored from a backup on ${new Intl.DateTimeFormat('en-GB', {timeZone: zone, day: 'numeric', month: 'short'}).format(Date.parse(hub.restored_at))}.`, 'Credentials revoked after that backup may be active again. Review users, API tokens and hosts.']);
+  const grace = Date.parse(hub.restore_grace_until);
+  if (grace > now) banners.push(['warn', 'Offline alerts are paused', `after a restore, until ${clockText(grace, zone).slice(0, 5)} ${zoneName(zone)}.`]);
+  return banners.sort(([a], [b]) => (b === 'crit') - (a === 'crit'));
+}
+
+let bannersShown = '';
+function syncBanners(){
+  const next = html`${systemBanners(STORE.state).map(([tone, title, text]) => html`<p class="sys ${tone}"><b>${title}</b> ${text}</p>`)}`;
+  if (next.markup === bannersShown) return;
+  bannersShown = next.markup;
+  setHTML(document.getElementById('sysbar'), next);
+}
+
+function accountSection(){
+  const user = STORE?.state.me?.user;
+  return user ? html`<section class="set-sec"><h2>Account</h2><div class="set-row"><div class="set-lbl"><b>${user.display_name}</b><span>Signed in as ${user.email}, ${user.role}.</span></div><button class="ghost" data-act="signout">Sign out</button></div></section>` : '';
+}
+
+ACT.signout = async () => {
+  wasSignedIn = false;
+  try { await STORE.logout(); } catch (error) { showError(error); }
+};
+addEventListener('popstate', e => onStepBack?.(e.state?.step ?? 1));
+addEventListener('keydown', e => { if (gateScreen) e.stopImmediatePropagation(); }, true);
+gateBox().addEventListener('click', e => {
+  const button = e.target.closest('[data-show]'); if (!button) return;
+  const input = document.getElementById(button.dataset.show), hidden = input.type === 'password';
+  input.type = hidden ? 'text' : 'password';
+  button.textContent = hidden ? 'Hide' : 'Show';
+});

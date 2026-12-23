@@ -8,6 +8,7 @@ const PENDING = new Set([
   'logs',
   'host',
   'addhost',
+  'backups',
 ]);
 let DEMO = false, NOTICE = '', CAN_WRITE = true, HUB_VERSION = '', SAMPLE_HOST = 'my-server', RECENT_SPAN = 'latest', ZONE = 'UTC', HOVER = null;
 let openAddHost = () => {}, saveAlerts = () => {}, resetAlerts = () => {}, aSavedHTML = () => '';

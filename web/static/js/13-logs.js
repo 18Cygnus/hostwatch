@@ -547,6 +547,7 @@ function renderSettings(){
       <div class="set-row col"><div class="set-lbl"><b>Open host indicator</b><span>How the Overview button shows that a host is open, on every page until you close it. A collapsed sidebar always shows the host as a tile under Overview.</span></div>
         <div class="hints">${hints}</div></div>
     </section>
+    ${accountSection()}
   </div></div>`;
 }
 
