@@ -7,7 +7,7 @@ SPEC_DIR    ?= $(HOME)/Study/prototypes/vps-dashboard/spec
 MAX_BINARY_BYTES := 41943040
 CONTRACTS   := openapi.yaml schema-hostwatch.sql schema-metrics.sql
 
-.PHONY: check fmt tidy vet staticcheck vuln test ui-diff ui-e2e benchcmp spec-sync spec-check build build-all
+.PHONY: check fmt tidy vet staticcheck vuln test ui-diff ui-e2e benchcmp spec-sync spec-check build build-dev build-all
 
 check: fmt tidy vet staticcheck vuln test ui-diff spec-check build-all
 
@@ -19,17 +19,17 @@ tidy:
 	$(GO) mod tidy -diff
 
 vet:
-	$(GO) vet ./...
+	$(GO) vet -tags dev ./...
 
 staticcheck:
-	$(GO) tool staticcheck ./...
+	$(GO) tool staticcheck -tags dev ./...
 
 vuln:
-	$(GO) tool govulncheck ./...
+	$(GO) tool govulncheck -tags dev ./...
 
 test:
 	$(GO) mod download
-	$(OFFLINE) $(GO) test -race -count=1 ./...
+	$(OFFLINE) $(GO) test -race -count=1 -tags dev ./...
 	$(OFFLINE) $(GO) test -count=1 -run '^TestFR_AUTH_05_S1_08_BurstPeakRSS$$' ./internal/auth
 
 ui-diff:
@@ -56,6 +56,9 @@ spec-check:
 
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o bin/hw ./cmd/hw
+
+build-dev:
+	CGO_ENABLED=0 $(GO) build -tags dev -trimpath -o bin/hw-dev ./cmd/hw
 
 build-all:
 	@for arch in amd64 arm64; do \
