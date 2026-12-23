@@ -1,0 +1,368 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { boot, release, until } from './harness.mjs';
+import { at, fakeHub, host, problem } from './fakehub.mjs';
+
+const EVIL = '<img src=x onerror=alert(1)>';
+const DEMO_TEXT = /db-primary|edge-sg|api-prod|tokokita|103\.28|Dimas|Ops team|on call|Biznet|v0\.4|14:09|WIB|healthchecks|hw_9f4a2c/;
+const WRITES = '[data-act=addhost],[data-act=newrule],[data-act=newcheck],[data-act=newchan],[data-act=newwin],[data-act=move],[data-act=incmute],[data-act=check],[data-act=urun],[data-act=upause],[data-act=uedit],[data-act=atoggle],[data-act=amenu],[data-act=amute],[data-act=aunmute],[data-act=aurg],[data-act=aquiet],[data-act=atest],[data-act=apreset],[data-act=aedit],[data-act=adup],[data-act=chartalert],[data-act=restartpop],[data-act=restartgo],[data-act=lsrc],[data-act=lsrcall],[data-act=areset],[data-act=alogpick],#ah-sim,#nc-save,#re-save,#mw-save,#ch-save';
+
+const rows = (app) => [...app.document.querySelectorAll('tr.row .hn-t')].map((e) => e.textContent);
+const ready = (app) => until(() => app.document.querySelector('tr.row'), 'the host table');
+const state = (app) => app.run('LIVE.state');
+const palette = async (app, query = '') => {
+  app.run('openCmdk()');
+  const input = app.document.getElementById('cmdk-q');
+  input.value = query;
+  input.dispatchEvent(new app.window.Event('input'));
+  await app.settle();
+  return app.document.getElementById('cmdk-list').textContent;
+};
+const visibleStrings = (document) => {
+  const body = document.body.cloneNode(true);
+  body.querySelectorAll('script').forEach((e) => e.remove());
+  return [body.textContent, ...[...body.querySelectorAll('*')].flatMap((e) => ['title', 'aria-label', 'data-tip', 'data-tip-sub', 'placeholder'].map((a) => e.getAttribute(a) ?? ''))].join('\n');
+};
+
+test('FR_UI_01 U2_8 a release build shows the hub and hides what has no backend yet', async (t) => {
+  const hub = fakeHub({ events: [{ id: 1, ts: at(), kind: 'host_online', level: 'ok', host: { id: 'hst_web-1', name: 'web-1' }, text: 'web-1 is back' }] });
+  const app = await release(t, hub, { storage: { 'hw-tune': '1' } });
+  await ready(app);
+  assert.deepEqual(rows(app), ['web-1']);
+  assert.match(app.view(), /web-1 is back/);
+  assert.match(app.document.getElementById('side').textContent, /v1\.0\.0.*Ada Lovelace.*admin/s);
+  assert.doesNotMatch(app.document.body.textContent, /Incidents|Uptime checks|Alert rules|Logs|Add host|Data state|Pause live|State:/);
+  assert.equal(app.document.querySelector('[data-arg=incidents], [data-arg=uptime], [data-arg=alerts], [data-arg=logs], [data-act=addhost], [data-act=setstate], [data-act=cyclestate]'), null);
+  const commands = await palette(app);
+  assert.doesNotMatch(commands, /Add host|alert rule|uptime check|Quiet hours|Simulate|live metric|Logs|Incidents/i);
+  assert.match(commands, /Switch to/);
+  app.run('closeCmdk(); openMobileSheet()');
+  assert.equal(app.document.querySelector('[data-ms-nav=logs], [data-ms-nav=alerts], #ms-st'), null);
+  app.run('closeMobileSheet({instant: true})');
+  for (const route of ['incidents/inc-1', 'uptime', 'logs', 'alerts', 'overview/web-1']) {
+    await app.go(`#/${route}`);
+    assert.equal(app.window.location.hash, '#/overview', route);
+  }
+  await app.go('#/settings');
+  assert.match(app.view(), /Appearance/);
+  for (const screen of ['#/overview', '#/settings']) {
+    await app.go(screen);
+    assert.doesNotMatch(visibleStrings(app.document), DEMO_TEXT, screen);
+  }
+  assert.deepEqual(app.errors, []);
+});
+
+test('FR_UI_03 release ignores ?state, ?data, ?hover and ?tune', async (t) => {
+  const app = await release(t, fakeHub(), { url: 'http://hub.test/?state=offline&data=worst&hover=web-1&tune=1' });
+  await ready(app);
+  assert.equal(state(app), 'live');
+  assert.deepEqual(rows(app), ['web-1']);
+  assert.equal(app.document.querySelector('tr.is-hover, .tune[data-open], .dev-data'), null);
+});
+
+test('FR_UI_02 U2_2 a lost session shows one line, and signing in returns to the same page', async (t) => {
+  const hub = fakeHub();
+  hub.signedIn = false;
+  const app = await release(t, hub, { url: 'http://hub.test/#/settings' });
+  await until(() => app.view().includes('You are not signed in.'), 'the signed-out line');
+  assert.equal(app.document.getElementById('view').querySelectorAll('button, input').length, 0);
+  assert.equal(app.window.location.hash, '#/settings');
+  await app.run("STORE.login('a@example.com', 'correct horse battery')");
+  await until(() => app.view().includes('Appearance'), 'settings');
+  assert.equal(app.window.location.hash, '#/settings');
+
+  await app.go('#/overview');
+  hub.signedIn = false;
+  hub.push('resync', { reason: 'replay_unavailable' });
+  await until(() => app.view().includes('You are not signed in.'), 'the signed-out line');
+  assert.equal(app.document.querySelector('tr.row'), null);
+  assert.equal(app.document.querySelector('.side-foot').textContent.includes('Ada'), false);
+  assert.equal(hub.streams.filter((s) => s.open).length, 0);
+  await app.run('STORE.logout()').catch(() => {});
+  assert.match(app.view(), /You are not signed in\./);
+});
+
+test('FR_SETUP_03 a hub without a user says so', async (t) => {
+  const hub = fakeHub();
+  hub.signedIn = false;
+  hub.routes['GET /api/v1/setup/status'] = () => new Response('{"needs_setup":true,"version":"1"}');
+  const app = await release(t, hub);
+  await until(() => app.view().includes('This hub is not set up yet.'), 'the setup line');
+});
+
+test('FR_UI_04 a failed load shows one message with the request id and recovers', async (t) => {
+  const hub = fakeHub();
+  hub.routes['GET /api/v1/hosts'] = () => problem(500, 'internal');
+  const app = await release(t, hub);
+  await until(() => app.view().includes('req_TEST'), 'the error line');
+  assert.doesNotMatch(app.view(), /undefined|\{|No hosts in/);
+  delete hub.routes['GET /api/v1/hosts'];
+  await ready(app);
+});
+
+test('FR_UI_02 U2_7 a viewer of a release build sees no write control', async (t) => {
+  const app = await release(t, fakeHub({ role: 'viewer', hosts: [] }));
+  await until(() => app.view().includes('No hosts in'), 'the empty state');
+  assert.equal(app.document.querySelector(WRITES), null);
+});
+
+test('FR_UI_02 U2_7 a viewer sees no write control on any screen, menu, palette or shortcut', async (t) => {
+  const app = await boot(t, { build: 'dev' });
+  app.run('CAN_WRITE = false; render()');
+  const none = (where) => assert.deepEqual([...app.document.querySelectorAll(WRITES)].map((e) => e.outerHTML.slice(0, 80)), [], where);
+  for (const route of ['overview', 'overview/db-primary', 'incidents/inc-1', 'incidents/inc-4', 'uptime/storefront', 'logs', 'alerts/disk-full', 'settings']) {
+    await app.go(`#/${route}`);
+    none(route);
+  }
+  await app.go('#/alerts/disk-full');
+  for (const tab of ['maintenance', 'channels']) {
+    await app.click(`[data-act=atab][data-arg=${tab}]`);
+    none(tab);
+  }
+  await app.go('#/logs');
+  await app.click('.lsrc-btn');
+  none('log sources');
+  assert.doesNotMatch(await palette(app), /Add host|New alert rule|New uptime check|Quiet hours/);
+  for (const query of ['add host', 'new rule', 'quiet']) assert.doesNotMatch(await palette(app, query), /Add host \(|New alert rule|Quiet hours:/);
+  app.run('closeCmdk()');
+  for (const key of ['n', 'a', 'e', 'm', 'r', 'Enter', ' ']) app.document.body.dispatchEvent(new app.window.KeyboardEvent('keydown', { key, bubbles: true }));
+  assert.equal(app.document.getElementById('modal-scrim').hidden, true);
+  none('shortcuts');
+});
+
+test('FR_UI_10 FR_UI_14 AC_SEC_05 every string the hub sends is shown as text', async (t) => {
+  const hub = fakeHub({
+    name: EVIL,
+    version: EVIL,
+    hosts: [
+      host(EVIL, { group: { id: 'grp_1', name: EVIL }, role: EVIL, region: EVIL, provider: EVIL, address: EVIL, os: EVIL, notes: EVIL, agent_version: EVIL, arch: EVIL, tags: [{ id: 't', name: EVIL }], status: 'crit', status_reason: EVIL, presence: { state: 'offline', last_seen_at: at() } }),
+      host(`${EVIL}2`, { group: { id: 'grp_1', name: EVIL }, region: `${EVIL} · ${EVIL}`, status: 'warn', status_reason: EVIL }),
+    ],
+    events: [{ id: 1, ts: at(), kind: 'check_state', level: 'crit', host: { id: 'x', name: EVIL }, text: EVIL }],
+  });
+  const app = await release(t, hub);
+  await ready(app);
+  const clean = (where) => {
+    assert.equal(app.document.querySelector('img'), null, where);
+    assert.deepEqual([...app.document.querySelectorAll('*')].flatMap((e) => [...e.attributes]).filter((a) => /^on/.test(a.name)).map((a) => a.name), [], where);
+  };
+  assert.ok(app.view().includes(EVIL));
+  clean('overview');
+  for (const element of app.document.querySelectorAll('[data-tip], .scope-i, .who')) element.dispatchEvent(new app.window.Event('pointerover', { bubbles: true }));
+  app.run("setCollapsed(true, {instant: true}); setFly(true)");
+  clean('rail and scope menu');
+  assert.ok((await palette(app, 'img')).includes(EVIL));
+  clean('palette');
+  app.run('closeCmdk(); setFly(false); openMobileSheet()');
+  clean('phone sheet');
+  app.run(`closeMobileSheet({instant: true}); showError(new ApiError('x', ${JSON.stringify(EVIL)}, {status: 409})); toast(${JSON.stringify(EVIL)}, {action: ${JSON.stringify(EVIL)}, onAction() {}})`);
+  clean('toasts');
+  await app.go('#/settings');
+  clean('settings');
+});
+
+test('FR_UI_10 FR_UI_14 AC_SEC_05 every screen of the UI shows hostile data as text', async (t) => {
+  const app = await boot(t, { build: 'dev' });
+  app.run(`{
+    const evil = ${JSON.stringify(EVIL)}, ids = new Map(HOSTS.map(h => [h.id, h.id + evil]));
+    const poison = (list, keys) => list.forEach(o => { for (const k of keys) if (typeof o[k] === 'string') o[k] += evil; });
+    for (const list of [INC, CHECKS]) list.forEach(o => { o.host = ids.get(o.host) ?? o.host; });
+    HOSTS.forEach(h => { h.id = ids.get(h.id); });
+    poison(HOSTS, ['group', 'role', 'region', 'ip', 'os', 'alert', 'uptime']);
+    poison(INC, ['title', 'lede', 'metric', 'note', 'at']);
+    INC.forEach(i => { i.steps = i.steps.map(s => s + evil + ' \`' + evil + '\`'); i.tl.forEach(line => { line[0] += evil; line[1] += evil; }); });
+    poison(CHECKS, ['name', 'target', 'group', 'every', 'last']);
+    poison(RULES, ['name', 'todo', 'since', 'last', 'scope', 'badge']);
+    poison(CHANNELS, ['name', 'desc']);
+    poison(MAINT_WINS, ['name', 'when', 'rules', 'hosts', 'next']);
+    poison(LOGS, ['msg', 'src', 'host', 'lvl', 'more']);
+    RECENT.forEach(r => r.forEach((v, i) => { r[i] = v + evil; }));
+    Object.assign(TEAM, {name: evil, oncall: evil, initials: evil});
+    render();
+  }`);
+  const id = `db-primary${EVIL}`;
+  const clean = (where) => assert.equal(app.document.querySelector('img'), null, where);
+  const tour = [
+    ['overview', []],
+    [`overview/${id}`, ['[data-act=chartalert]', '#m-x']],
+    ['incidents/inc-1', ['[data-act=move][data-arg=ack]', '[data-act=incmute]', '[data-act=check]']],
+    ['uptime/storefront', ['[data-act=newcheck]', '#m-x', '[data-act=uedit]', '.msel-btn', '#m-x', '[data-act=upause]']],
+    ['logs', ['.lrow', '.lsrc-btn', '[data-act=lrange][data-arg="7d"]']],
+    ['alerts/disk-full', ['[data-act=amenu]', '[data-act=amute]', '[data-act=atab][data-arg=maintenance]', '[data-act=newwin]', '#m-x', '[data-act=atab][data-arg=channels]', '[data-act=atest]', '[data-act=newchan]', '#m-x', '[data-act=atab][data-arg=rules]', '[data-act=aedit]', '#re-yaml-btn', '#m-x', '[data-act=adup]', '#m-x', '[data-act=newrule]', '#re-scope .msel-btn', '#m-x', '[data-act=alogpick]', '.ll-row', '#m-x']],
+    ['settings', ['[data-act=tune]', '[data-act=tunetab][data-arg=navigation]']],
+  ];
+  for (const [route, clicks] of tour) {
+    if (route.startsWith('overview/')) app.run(`S.route = 'overview'; S.host = ${JSON.stringify(id)}; render()`);
+    else await app.go(`#/${route}`);
+    clean(route);
+    for (const selector of clicks) {
+      await app.click(selector);
+      clean(`${route} ${selector}`);
+    }
+  }
+  await palette(app, 'img');
+  clean('palette');
+  app.run('closeCmdk(); openAddHost()');
+  clean('add host');
+  assert.ok(app.document.body.textContent.includes(EVIL));
+  assert.deepEqual(app.errors, []);
+});
+
+test('FR_UI_12 U2_12 server settings come from the hub and never go to localStorage', async (t) => {
+  const app = await release(t, fakeHub({ settings: { quiet_enabled: true } }), { storage: { 'hw-quiet': '0', 'hw-scheme': 'gruvbox' } });
+  await ready(app);
+  assert.equal(app.run('AL.quiet'), true);
+  app.run("setMode('light'); setScheme('github'); setCollapsed(true, {instant: true})");
+  const keys = Object.keys(app.window.localStorage).sort();
+  assert.deepEqual(keys.filter((k) => !['hw-mode', 'hw-quiet', 'hw-scheme', 'hw-side', 'hw-tune'].includes(k)), []);
+  assert.equal(app.window.localStorage.getItem('hw-quiet'), '0');
+});
+
+test('FR_UI_03 U2_4 a brief cut shows nothing; a hub that is gone is offline and read-only within 10 s, then live again', async (t) => {
+  const hub = fakeHub();
+  const app = await release(t, hub);
+  await ready(app);
+  const banner = app.document.getElementById('dstate');
+  const states = new Set();
+  const watch = setInterval(() => states.add(state(app)), 20);
+  t.after(() => clearInterval(watch));
+  hub.cut();
+  await until(() => hub.streams.length === 2, 'the reconnect');
+  assert.equal(hub.streams[1].headers['Last-Event-ID'], '1');
+  assert.deepEqual([...states], ['live']);
+  assert.equal(banner.hidden, true);
+
+  hub.down = true;
+  hub.cut();
+  const started = Date.now();
+  await until(() => state(app) === 'offline', 'offline', 10_000);
+  assert.ok(Date.now() - started < 10_000);
+  assert.match(banner.textContent, /Connection lost.*Cached snapshot.*Reconnect/s);
+  assert.deepEqual(rows(app), ['web-1']);
+  app.run("CAN_WRITE = true; document.getElementById('view').insertAdjacentHTML('beforeend', '<button data-act=aquiet>q</button>'); syncReadOnly()");
+  const write = app.document.querySelector('[data-act=aquiet]');
+  assert.equal(write.getAttribute('aria-disabled'), 'true');
+  assert.equal(write.title, 'Needs a connection. Reconnect first.');
+
+  hub.down = false;
+  hub.hosts = [host('web-1'), host('web-2')];
+  await app.click('[data-act=retryconn]');
+  await until(() => state(app) === 'live' && rows(app).length === 2, 'live again');
+  assert.equal(banner.hidden, true);
+  assert.equal(hub.streams.filter((s) => s.open).length, 1);
+});
+
+test('FR_HUB_07 U2_4 events update the page; duplicates and late ones do nothing; resync and create refetch', async (t) => {
+  const hub = fakeHub();
+  const app = await release(t, hub);
+  await ready(app);
+  const cpu = () => app.document.querySelector('[data-live="h-cpu-web-1"]').textContent;
+  const row = app.document.querySelector('tr.row');
+  const update = (cpu_pct) => ({ host_id: 'hst_web-1', status: 'ok', presence_state: 'online', latest: { ...hub.hosts[0].latest, cpu_pct } });
+  hub.push('host.updated', update(57), 500);
+  await until(() => cpu() === '57%', 'the new value');
+  assert.equal(app.document.querySelector('tr.row'), row);
+  hub.push('host.updated', update(1), 500);
+  hub.push('host.updated', update(2), 499);
+  hub.push('host.updated', update(58), 501);
+  await until(() => cpu() === '58%', 'the newer value');
+  const loads = () => hub.calls.filter((c) => c.key === 'GET /api/v1/hosts').length;
+  const before = loads();
+  hub.hosts = [host('web-1'), host('web-3')];
+  hub.push('host.created', { host_id: 'hst_web-3', name: 'web-3', status: 'ok' });
+  await until(() => rows(app).length === 2, 'the new host');
+  hub.push('host.deleted', { host_id: 'hst_web-3' });
+  await until(() => rows(app).length === 1, 'the host gone');
+  hub.hosts = [host('web-9')];
+  hub.push('resync', { reason: 'server_restart' }, 0);
+  await until(() => rows(app)[0] === 'web-9', 'the refetch');
+  assert.ok(loads() > before);
+});
+
+test('FR_HUB_07 bye means the session is gone, a stream that just closes reconnects', async (t) => {
+  const hub = fakeHub();
+  const app = await release(t, hub);
+  await ready(app);
+  hub.cut();
+  await until(() => hub.streams.length === 2, 'the reconnect');
+  assert.equal(app.view().includes('You are not signed in.'), false);
+  hub.push('bye', {});
+  await until(() => app.view().includes('You are not signed in.'), 'signed out');
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.equal(hub.streams.filter((s) => s.open).length, 0);
+  assert.equal(hub.streams.length, 2);
+});
+
+test('FR_HUB_07 what changed between the first fetch and the stream is fetched on hello', async (t) => {
+  const hub = fakeHub({ hosts: [host('web-1')] });
+  const stream = hub.fetch;
+  hub.fetch = async (url, init) => {
+    if (String(url).endsWith('/stream')) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      hub.hosts = [host('web-1'), host('web-2')];
+    }
+    return stream(url, init);
+  };
+  const app = await release(t, hub);
+  await until(() => rows(app).length === 2, 'the host enrolled in between');
+});
+
+test('FR_AUTH_02 a screen left open for days still asks something every hour, so the session stays', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const hub = fakeHub();
+  const app = await release(t, hub);
+  await ready(app);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const asked = () => hub.calls.filter((c) => c.key === 'GET /api/v1/hub/status').length;
+  app.window.Date = Date;
+  for (let hour = 1; hour <= 72; hour += 1) {
+    const before = asked();
+    t.mock.timers.setTime(Date.now() + 3_600_000);
+    app.run('STORE.tick()');
+    await app.settle();
+    assert.ok(asked() > before, `hour ${hour}`);
+  }
+});
+
+test('FR_UI_02 U2_1 U2_3 field errors go under their inputs, others to a toast, and 429 holds the button', async (t) => {
+  const app = await release(t, fakeHub());
+  await ready(app);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  app.window.setTimeout = setTimeout;
+  app.document.body.insertAdjacentHTML('beforeend', '<div><input id="f-name"><button id="b" title="Save it">Save</button></div>');
+  const toasts = () => [...app.document.querySelectorAll('.toast .t-msg')].map((e) => e.textContent);
+  const button = app.document.getElementById('b');
+  app.run("showError(new ApiError('validation_failed', 'Validation failed', {status: 422, fields: [{field: 'name', message: 'Too long.'}]}), {inputs: {name: document.getElementById('f-name')}})");
+  assert.equal(app.document.getElementById('f-name-err').textContent, 'Too long.');
+  assert.deepEqual(toasts(), []);
+  app.run("showError(new ApiError('validation_failed', 'Validation failed', {status: 422, fields: [{field: 'role', message: 'Unknown role.'}]}))");
+  assert.deepEqual(toasts(), ['role: Unknown role.']);
+  app.run("showError(new ApiError('rate_limited', 'Too many requests. Try again in 7 s.', {status: 429, retryAfter: 7}), {button: document.getElementById('b')})");
+  assert.equal(button.getAttribute('aria-disabled'), 'true');
+  assert.equal(button.title, 'Too many requests. Try again in 7 s.');
+  app.run('syncReadOnly()');
+  t.mock.timers.tick(6999);
+  assert.equal(button.getAttribute('aria-disabled'), 'true');
+  t.mock.timers.tick(1);
+  assert.equal(button.getAttribute('aria-disabled'), null);
+  assert.equal(button.title, 'Save it');
+});
+
+test('FR_UI_13 U2_9 thirty hosts updated over and over keep the same rows and node count', async (t) => {
+  const hosts = Array.from({ length: 30 }, (_, i) => host(`node-${String(i).padStart(2, '0')}`));
+  const hub = fakeHub({ hosts });
+  const app = await release(t, hub);
+  await ready(app);
+  const count = () => app.document.getElementsByTagName('*').length;
+  const round = async (r) => {
+    for (const h of hosts) hub.push('host.updated', { host_id: h.id, status: 'ok', presence_state: 'online', latest: { ...h.latest, cpu_pct: 10 + (r % 3) } });
+    await until(() => app.document.querySelector('[data-live="h-cpu-node-29"]').textContent === `${10 + (r % 3)}%`, `round ${r}`);
+  };
+  await round(1);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const nodes = count(), first = app.document.querySelector('tr.row');
+  for (let r = 2; r <= 60; r++) await round(r);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(count(), nodes);
+  assert.equal(app.document.querySelector('tr.row'), first);
+});

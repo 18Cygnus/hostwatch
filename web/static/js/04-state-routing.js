@@ -1,6 +1,18 @@
 /* ───────── State & routing: each section remembers where you were ───────── */
-const S = {route:'overview', host:null, inc:'inc-1', scope:'All', sort:'sev', dir:'asc', tab:'open', checks:{}, range:'24h', q:'', check:'edge-sg-02', utab:'all', utype:null, urange:'7d', lq:'', llevel:'all', lrange:'1h'};
-const LAST = {overview:'#/overview', incidents:'#/incidents/inc-1', uptime:'#/uptime/edge-sg-02'};
+const S = {route:'overview', host:null, inc:null, scope:'All', sort:'sev', dir:'asc', tab:'open', checks:{}, range:'24h', q:'', check:null, utab:'all', utype:null, urange:'7d', lq:'', llevel:'all', lrange:'1h'};
+const LAST = {overview:'#/overview', incidents:'#/incidents', uptime:'#/uptime'};
+/* Parts whose backend has not merged yet, hidden outside a dev build. Each package removes its own line. */
+const PENDING = new Set([
+  'incidents',
+  'uptime',
+  'alerts',
+  'logs',
+  'host',
+  'addhost',
+]);
+/* DEMO: a dev build showing the demo data. The rest is set from the hub (boot.js) or by the dev build. */
+let DEMO = false, NOTICE = '', CAN_WRITE = true, HUB_VERSION = '', SAMPLE_HOST = 'my-server', RECENT_SPAN = 'latest', ZONE = 'UTC', HOVER = null;
+let APP_T0 = 0, appNow = () => 0, routable = () => true, reconnect = () => {};
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 let HINT = Math.min(7, Math.max(1, parseInt(new URLSearchParams(location.search).get('hint') || lsGet('hw-hint') || '1', 10) || 1));
@@ -43,19 +55,19 @@ let enterSplit = false, enterInc = false, enterUp = false, enterLogs = false, en
 let iconSwap = false;  // true only on the render that enters or leaves a host, never while ↑/↓ switch hosts
 const inScope = h => !!h && (S.scope === 'All' || h.group === S.scope);
 const STATE_LIST = ['live', 'loading', 'stale', 'offline'];
-const initStateQ = new URLSearchParams(location.search).get('state');
-const LIVE = {on: lsGet('hw-live') !== '0', state: STATE_LIST.includes(initStateQ) ? initStateQ : 'live', dataAt: 0, retryAt: 0, attempt: 2};   // dataAt: when data was last fresh (app clock)
+const LIVE = {on: true, state: 'loading', dataAt: 0, retryAt: 0, attempt: 0};   // dataAt: when data was last fresh (app clock)
 let mIncOpen = false;
 const isMobile = () => matchMedia('(max-width: 640px)').matches;
 function go(hash){ if (location.hash === hash) route(); else location.hash = hash; }
 function route(){
+  if (!routable()){ render(); return; }   // signed out or still loading: the address is kept for when the data is there
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   const r = parts[0] || 'overview';
   const prevHost = S.host, prevRoute = S.route;
   if (modalOpen()) closeModal({instant: true});   // Back/Forward or a link: the page under it is about to change (B13)
-  S.route = ['overview','incidents','logs','uptime','alerts','settings'].includes(r) ? r : 'overview';
+  S.route = ['overview','incidents','logs','uptime','alerts','settings'].includes(r) && !PENDING.has(r) ? r : 'overview';
   if (S.route === 'overview'){
-    S.host = parts[1] && byId(parts[1]) ? parts[1] : null;
+    S.host = !PENDING.has('host') && parts[1] && byId(parts[1]) ? parts[1] : null;
     /* A typed, shared or cross-page link can name a host outside the scope: the link wins, so the scope moves to that
        host's group (the list then holds it and ↑/↓ count from it). #/foo and gone hosts are rewritten to what is shown (B10). */
     if (S.host && !inScope(byId(S.host))){ S.scope = byId(S.host).group; S.q = ''; }

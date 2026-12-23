@@ -18,6 +18,15 @@ Reason: CSP forbids an inline script (NFR-15). `web.AppJS` joins the source file
 
 Every template that builds markup is tagged `html` (`js/api/html.js`), which escapes each interpolation. Only `setHTML`, `addHTML` and `swapHTML` write markup into the page, and they escape anything that is not the output of `html` or `raw`. `esc()` is gone. Runbook steps mark commands with backticks, not `<code>`. `scripts/ui-lint` keeps it that way. IDs: FR-UI-10, FR-UI-14.
 
+## A message when the page cannot start
+
+Reason: a script or the stylesheet that fails to load must not leave a blank or unstyled page without a word. `index.html` carries one sentence; `boot.js` removes it once everything before it ran and the styles applied, and the stylesheet keeps it invisible for the first 4 seconds. IDs: FR-UI-04.
+
+```diff css/app.css
++.boot-fail{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;z-index:200;visibility:hidden;animation:boot-fail 0s 4s forwards}
++@keyframes boot-fail{to{visibility:visible}}
+```
+
 ## New files
 
 | File | What it is | IDs |

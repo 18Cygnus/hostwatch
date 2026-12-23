@@ -2,6 +2,7 @@ package web
 
 import (
 	"crypto/sha256"
+	"embed"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -97,6 +98,23 @@ func TestFR_HUB_09_FontsAreThePinnedFiles(t *testing.T) {
 		}
 		if got := fmt.Sprintf("%x", sha256.Sum256(data)); got != want {
 			t.Errorf("%s has sha256 %s, want %s", name, got, want)
+		}
+	}
+}
+
+var demoMarks = []string{"103.28.14.21", "tokokita.id/health'", "Caddy edge proxy", "Dimas P.", "hw_9f4a2c", "Jakarta · Biznet Gio"}
+
+func TestFR_UI_01_ReleaseBuildCarriesNoDemoData(t *testing.T) {
+	if devScripts != (embed.FS{}) {
+		t.Skip("this is a dev build")
+	}
+	got := get("/js/app.js")
+	if kind := got.Header().Get("Content-Type"); !strings.HasPrefix(kind, "text/javascript") {
+		t.Errorf("Content-Type %q", kind)
+	}
+	for _, mark := range demoMarks {
+		if strings.Contains(got.Body.String(), mark) {
+			t.Errorf("app.js of a release build contains %q", mark)
 		}
 	}
 }

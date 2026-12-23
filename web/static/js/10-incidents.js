@@ -15,10 +15,10 @@ const clockAt = s => { const m = /^(\d\d):(\d\d)/.exec(s || ''); return m ? (m[1
 const sinceText = ms => { const m = Math.floor(ms / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
 const incMuteLeft = i => { const m = Math.ceil((i.mutedUntil - appNow()) / 60000); return m >= 60 ? '1 h' : `${Math.max(1, m)} min`; };
 const hhmm = ms => fmtT(ms).slice(0, 5);
-INC.forEach(i => {
+function adoptIncident(i){
   i.tl = i.tl.slice(); i.openedAt = clockAt(i.at); i.mutedUntil = null;
   Object.defineProperty(i, 'ago', {enumerable: true, get: () => i.openedAt == null ? '' : sinceText(appNow() - i.openedAt)});
-});
+}
 const muteHTML = (i, short) => i.mutedUntil && i.status !== 'resolved' ? html`<span class="inc-mute" title="Notifications muted until ${hhmm(i.mutedUntil)}">${I.belloff}${short ? html`<span class="sr">Muted, </span>` : 'Muted · '}<span class="num" data-inc-left="${i.id}">${incMuteLeft(i)}</span> left</span>` : '';
 /* Once a second: a mute that ran out is written to the timeline and the page redraws; otherwise only the countdown and
    "ago" texts on screen change, in place, so nothing moves. */

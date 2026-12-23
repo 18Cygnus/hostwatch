@@ -19,9 +19,15 @@ export function bundle(build) {
 function stub(window) {
   const none = () => {};
   const observer = class { observe = none; unobserve = none; disconnect = none; };
+  const intersecting = class extends observer {
+    constructor(seen) {
+      super();
+      this.observe = (target) => seen([{ target, isIntersecting: true }]);
+    }
+  };
   Object.assign(window, {
     matchMedia: (query) => ({ matches: false, media: query, addEventListener: none, removeEventListener: none }),
-    IntersectionObserver: observer,
+    IntersectionObserver: intersecting,
     ResizeObserver: observer,
     CSS: { escape: (v) => String(v).replace(/[^\w-]/g, (c) => `\\${c}`) },
     scrollTo: none,
@@ -68,4 +74,24 @@ export async function boot(t, { build = 'dev', url = 'http://hub.test/?still', g
       await settle();
     },
   };
+}
+
+export async function until(check, what = 'condition', ms = 8000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const value = check();
+    if (value) return value;
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+export async function release(t, hub, { url = 'http://hub.test/', storage } = {}) {
+  const app = await boot(t, { build: 'release', url, storage, globals: { fetch: hub.fetch, TextDecoder, Response } });
+  app.view = () => app.document.getElementById('view').textContent;
+  t.after(() => {
+    app.run('STORE.stream.stop()');
+    hub.cut();
+  });
+  return app;
 }

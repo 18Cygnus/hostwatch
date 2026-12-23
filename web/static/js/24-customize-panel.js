@@ -17,16 +17,16 @@ function buildTune(){
       <div class="tw-list">${SCHEME_KEYS.map((k, i) => html`<button class="tw-sch btn" data-act="setscheme" data-arg="${k}"><span class="tw-sw" aria-hidden="true"></span><span class="nm">${SCHEMES[k].name}<small></small></span><span class="k" aria-hidden="true">${i + 1}</span></button>`)}</div>
       <div class="tw-lbl">Logo</div>
       ${logoPicker()}
-      <div class="tw-lbl">Data state</div>
-      <div class="seg" role="group" aria-label="Data state">${STATE_LIST.map(st => html`<button class="btn" data-act="setstate" data-arg="${st}">${st[0].toUpperCase()+st.slice(1)}</button>`)}</div>
+      ${DEMO ? html`<div class="tw-lbl">Data state</div>
+      <div class="seg" role="group" aria-label="Data state">${STATE_LIST.map(st => html`<button class="btn" data-act="setstate" data-arg="${st}">${st[0].toUpperCase()+st.slice(1)}</button>`)}</div>` : ''}
     </section>
     <section class="tw-sec tw-nav" data-tab="navigation">
       <div class="tw-lbl">Open host indicator</div>
       <div class="tw-hints">${HINTS.map(([n], i) => html`<button class="tw-hint btn" data-act="sethint" data-arg="${i + 1}">${n}</button>`)}</div>
       <p class="tw-desc"></p>
-      <div class="tw-lbl">Host<small class="tw-hostname mono"></small></div>
+      ${PENDING.has('host') ? '' : html`<div class="tw-lbl">Host<small class="tw-hostname mono"></small></div>
       <div class="seg" role="group" aria-label="Host"><button class="btn" data-act="tunehost" data-arg="0">Closed</button><button class="btn" data-act="tunehost" data-arg="1">Open</button></div>
-      <p class="tw-state"></p>
+      <p class="tw-state"></p>`}
     </section>
   </div>
   <div class="tw-foot"><span>Saved in this browser · <span class="kbd">,</span> toggles</span><button class="btn" data-act="nav" data-arg="settings">All settings${I.chev}</button></div>`);
@@ -50,10 +50,11 @@ function syncTune(){
   });
   tune.querySelectorAll('.tw-hint').forEach(b => b.setAttribute('aria-pressed', +b.dataset.arg === HINT));
   tune.querySelector('.tw-desc').textContent = ROOT.dataset.side === 'collapsed' ? 'Sidebar is collapsed, so the host shows as a tile under Overview. Expand it to see this choice.' : HINTS[HINT - 1][1];
-  const host = currentOpenHost();
+  const host = currentOpenHost(), hn = tune.querySelector('.tw-hostname');
+  if (!hn) return placePills(tune);
   const canOpen = !!host || !!hostForScope(S.scope);
   tune.querySelectorAll('[data-act=tunehost]').forEach(b => { b.setAttribute('aria-pressed', (b.dataset.arg === '1') === !!host); if (b.dataset.arg === '1') b.disabled = !canOpen; });
-  const hn = tune.querySelector('.tw-hostname'); hn.textContent = host ? shortHost(host) : ''; hn.title = host || '';
+  hn.textContent = host ? shortHost(host) : ''; hn.title = host || '';
   setHTML(tune.querySelector('.tw-state'), !canOpen ? `No hosts in ${scopeName(S.scope)} yet, so there is nothing to open.`
     : !host ? 'No host is open, so Overview looks plain. Set Host to Open to see the indicator.'
     : S.route === 'overview' ? html`Showing <b>On a host</b>. Go to another page to see how it looks from <b>Elsewhere</b>.`

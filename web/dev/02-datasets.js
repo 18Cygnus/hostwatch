@@ -1,13 +1,14 @@
-/* ───────── Dev only: worst-case data for the sidebar and Customize panel (break-ui). Active only with ?data=… in the URL. ───────── */
+
 const DATASET = new URLSearchParams(location.search).get('data');
+const DEV_DS = ['worst', 'one', 'empty', 'many'].includes(DATASET) ? DATASET : null;
 (function applyDataset(){
-  if (!DATASET || DATASET === 'demo') return;
+  if (!DEMO || !DATASET || DATASET === 'demo') return;
   const base = HOSTS[0], mk = (id, group, status, extra = {}) => ({...base, id, group, status, role:'Kubernetes node', region:'Singapore · AWS', ...extra});
   const swapHosts = list => { const old = HOSTS.map(h => h.id); HOSTS.splice(0, HOSTS.length, ...list); INC.forEach((i, n) => { i.host = HOSTS[n % Math.max(1, HOSTS.length)]?.id; }); return old; };
   if (DATASET === 'worst'){
     swapHosts([
-      mk('ip-10-120-34-217.ap-southeast-1.compute.internal', 'Kubernetes nodes · ap-southeast-1', 'crit', {cpu:null, mem:null, disk:null, load:null, net:null, alert:'No heartbeat since 13:55 WIB'}),  // AWS private DNS, 48 chars
-      mk('db', 'Production', 'warn', {role:'PostgreSQL 16', region:'Jakarta · Biznet Gio', alert:'Disk at 91%'}),                                              // two letters
+      mk('ip-10-120-34-217.ap-southeast-1.compute.internal', 'Kubernetes nodes · ap-southeast-1', 'crit', {cpu:null, mem:null, disk:null, load:null, net:null, alert:'No heartbeat since 13:55 WIB'}),
+      mk('db', 'Production', 'warn', {role:'PostgreSQL 16', region:'Jakarta · Biznet Gio', alert:'Disk at 91%'}),
       mk('pg-analytics-replica-03-jkt', 'Production', 'warn', {role:'PostgreSQL 16 · replica', region:'Jakarta · Biznet Gio', alert:'Replication lag 4 min'}),
       mk('redis-sessions-01', 'Production', 'ok'),
       mk('dr-postgres-standby-sin-01', 'Disaster recovery (Singapore)', 'ok'),
@@ -15,7 +16,7 @@ const DATASET = new URLSearchParams(location.search).get('data');
       mk('edge-sg-01', 'Edge', 'ok'),
     ]);
     const open = INC.find(i => i.status === 'open');
-    for (let n = 0; n < 125; n++) INC.push({...open, id:'inc-x' + n, status:'open', host:HOSTS[n % HOSTS.length].id});  // an alert storm: 128 open
+    for (let n = 0; n < 125; n++) INC.push({...open, id:'inc-x' + n, status:'open', host:HOSTS[n % HOSTS.length].id});
     Object.assign(TEAM, {name:'Platform Reliability Engineering', oncall:'Aleksandra Wiśniewska-Kowalczyk', initials:'PR'});
   }
   if (DATASET === 'one'){
@@ -25,7 +26,7 @@ const DATASET = new URLSearchParams(location.search).get('data');
   }
   if (DATASET === 'empty'){
     swapHosts([]); INC.splice(0);
-    Object.assign(TEAM, {name:'Ops team', oncall:'', initials:'OP'});  // nobody on call
+    Object.assign(TEAM, {name:'Ops team', oncall:'', initials:'OP'});
   }
   if (DATASET === 'many'){
     const groups = ['Production','Edge','Internal'], list = [];
@@ -34,5 +35,6 @@ const DATASET = new URLSearchParams(location.search).get('data');
     const open = INC.find(i => i.status === 'open');
     for (let n = 0; n < 1281; n++) INC.push({...open, id:'inc-m' + n, status:'open', host:HOSTS[n].id});
   }
+  HOSTS.forEach(h => { if (h.cpu == null) Object.assign(h, {silentFor: '7 min', lastReport: '13:55:02'}); });
 })();
 

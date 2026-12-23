@@ -20,6 +20,7 @@ function sortHosts(list){
   if (k === 'id' || k === 'group') return list.sort((a, b) => dir * String(a[k]).localeCompare(String(b[k])));
   return list.sort((a, b) => dir * ((fin(a[k]) ? a[k] : -1) - (fin(b[k]) ? b[k] : -1)) || a.id.localeCompare(b.id));
 }
+let hostSpark = () => '';   // 24 h history is not read from the hub yet
 function renderOverview(){
   if (LIVE_SORT.includes(S.sort) && !sortFrozen) sortFrozen = {at: freshAt(), rank: new Map(sortHosts(HOSTS.slice()).map((h, i) => [h.id, i]))};
   const rows = sortFrozen ? HOSTS.filter(inScope).sort((a, b) => (sortFrozen.rank.get(a.id) ?? 1e9) - (sortFrozen.rank.get(b.id) ?? 1e9)) : sortHosts(HOSTS.filter(inScope));
@@ -32,25 +33,24 @@ function renderOverview(){
   const sortAt = sortFrozen ? fmtT(sortFrozen.at).slice(0, 8) : '';   // to the second: sorting again in the same minute still visibly changes it
   const SORT_NAME = {id: 'host name', group: 'group', cpu: 'CPU', mem: 'memory', disk: 'disk', load: 'load', net: 'network'};
   const caption = S.sort === 'sev' ? 'Hosts by status: down first, then warning, then healthy' : `Hosts by ${SORT_NAME[S.sort]}, ${(S.sort === 'id' || S.sort === 'group') === (S.dir === 'asc') ? (S.sort === 'id' || S.sort === 'group' ? 'A to Z' : 'highest first') : (S.sort === 'id' || S.sort === 'group' ? 'Z to A' : 'lowest first')}${sortFrozen ? `, as of ${sortAt}` : ''}`;
-  const hoverId = new URLSearchParams(location.search).get('hover');
   if (!rows.length) return html`
     <div class="strip">${stats.map(s => html`<div class="stat"><div class="l">${s[3] ? ICON[s[3]] : ''}${s[0]}</div><div class="v mono">${s[1]}</div></div>`)}</div>
-    <div class="empty-page"><div class="empty-card"><div class="ic">${I.server}</div><h2>No hosts in ${scopeName(S.scope)}</h2><p>Install the lightweight agent on a VPS or home server with one command. It reports here automatically and creates an external ping check.</p><div style="margin-top:16px;display:flex;justify-content:center"><button class="ghost primary btn" data-act="addhost">${I.plus}Add host</button></div></div></div>`;
+    <div class="empty-page"><div class="empty-card"><div class="ic">${I.server}</div><h2>No hosts in ${scopeName(S.scope)}</h2><p>Install the lightweight agent on a VPS or home server with one command. It reports here automatically and creates an external ping check.</p>${PENDING.has('addhost') ? '' : html`<div style="margin-top:16px;display:flex;justify-content:center"><button class="ghost primary btn" data-act="addhost">${I.plus}Add host</button></div>`}</div></div>`;
   const evRows = RECENT.filter(l => inScope(byId(l[2])));
   return html`
     <div class="strip">${stats.map(s => html`<div class="stat"><div class="l">${s[3] ? ICON[s[3]] : ''}${s[0]}</div><div class="v mono ${s[3] && s[1] ? s[3] : ''}"><span class="dr" ${s[4] ? html`data-live="${s[4]}"` : ''}>${s[1]}</span>${s[2] ? html`<small>${s[2]}</small>` : ''}</div></div>`)}</div>
     <div class="tablewrap"><table class="grid"><caption class="sr">${caption}</caption>
       <thead><tr>${col('id','Host', '', sortAt ? html`<button class="sort-at" data-act="resort" title="Row order is from ${sortAt}${readOnly() ? ', the cached snapshot' : ''}, so rows don't move while values update. Click to sort again with current values."><span class="sa-w">sorted </span>at <span class="mono">${sortAt}</span></button>` : '')}${col('group','Group')}<th><button tabindex="-1">Region</button></th>${col('cpu','CPU',1)}${col('mem','Memory',1)}${col('disk','Disk',1)}${col('load','Load 15m',1)}${col('net','Net',1)}<th class="r"><button tabindex="-1">Uptime</button></th><th><button tabindex="-1">CPU · 24h</button></th></tr></thead>
-      <tbody>${rows.map(h => html`<tr class="row ${h.id === hoverId ? 'is-hover' : ''}" data-act="open" data-arg="${h.id}" tabindex="-1">
+      <tbody>${rows.map(h => html`<tr class="row ${h.id === HOVER ? 'is-hover' : ''}" data-act="open" data-arg="${h.id}" tabindex="-1">
         <td><span class="hn">${sicon(h.status)}<span class="hn-t" title="${h.id}">${shortHost(h.id)}</span></span></td>
         <td class="mu"><span class="cl" title="${h.group}">${h.group}</span></td><td class="mu">${h.region.split(' · ')[0]}</td>
-        ${h.cpu == null ? html`<td colspan="6" class="downmsg"><span class="nohb">${I.pulse}No heartbeat · 7 min<span class="sep"></span><span class="last">last report <span class="mono">13:55:02</span></span></span></td>` : html`
+        ${h.cpu == null ? html`<td colspan="6" class="downmsg"><span class="nohb">${I.pulse}${h.note || `No heartbeat · ${h.silentFor}`}${h.lastReport ? html`<span class="sep"></span><span class="last">last report <span class="mono">${h.lastReport}</span></span>` : ''}</span></td>` : html`
         <td class="r">${heat(h.cpu, 70, 85, 'h-cpu-' + h.id)}</td><td class="r">${heat(h.mem, 75, 90, 'h-mem-' + h.id)}</td><td class="r">${heat(h.disk, 75, 85)}</td>
         <td class="r"><span class="${loadCls(h)}" data-live="h-load-${h.id}">${fNum(h.load, 2)}</span></td>
         <td class="r mono"><span class="netv" data-live="h-net-${h.id}">${fMbps(h.net)}</span></td><td class="r mono mu">${h.uptime}</td>`}
-        <td class="spark-cell">${h.cpu == null ? html`<svg class="sp" viewBox="0 0 150 22" width="150" height="22" aria-hidden="true"><path d="M0,14L104,14" style="stroke:var(--accent)" stroke-opacity=".35" stroke-width="1.5" fill="none"/><path d="M104,14L150,14" style="stroke:var(--crit)" stroke-width="1.5" stroke-dasharray="2 3" fill="none"/></svg>` : spark(series(h.id + 'g', 40, h.cpu, 10, {rise: h.status === 'warn' ? 16 : 3}), h.cpu >= 85 ? 'var(--warn)' : 'var(--c-cpu)', {w: 150, h: 22, fill: false, width: 1.5, cls: 'sp'})}<span class="chev">${I.chev}</span></td>
+        <td class="spark-cell">${hostSpark(h)}${PENDING.has('host') ? '' : html`<span class="chev">${I.chev}</span>`}</td>
       </tr>`)}</tbody></table></div>
-    ${evRows.length ? html`<section class="logs"><header><b>Event stream</b><span>last 2 minutes · ${S.scope === 'All' ? 'all hosts' : S.scope}</span></header>
+    ${evRows.length ? html`<section class="logs"><header><b>Event stream</b><span>${RECENT_SPAN} · ${S.scope === 'All' ? 'all hosts' : S.scope}</span></header>
       ${evRows.map(l => html`<div class="log mono"><span class="t">${l[0]}</span><span class="lv-${l[1].toLowerCase()}">${l[1]}</span><span class="mu">${l[2]}</span><span>${l[3]}</span></div>`)}
     </section>` : ''}`;
 }

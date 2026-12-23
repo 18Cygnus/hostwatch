@@ -18,7 +18,7 @@ function renderSkeleton(){
 }
 /* Data freshness on the app clock: while live and unpaused the data is as new as "now"; otherwise it is as old as the
    moment it stopped (the clock in the status bar and the snapshot time freeze there). */
-const freshAt = () => LIVE.state === 'live' && LIVE.on ? appNow() : LIVE.dataAt;
+const freshAt = () => DEMO && LIVE.state === 'live' && LIVE.on ? appNow() : LIVE.dataAt;
 const hms = t => fmtT(t).slice(0, 8);
 const fmtAgo = sec => sec < 1 ? 'just now' : sec < 60 ? `${sec}s ago` : sec < 3600 ? `${sec / 60 | 0}m ${String(sec % 60).padStart(2, '0')}s ago` : `${sec / 3600 | 0}h ${String(sec % 3600 / 60 | 0).padStart(2, '0')}m ago`;
 /* The banner lives outside #view and floats over the bottom of the page (see .state-bar), so it moves nothing and re-renders never rebuild it.
@@ -33,15 +33,15 @@ function syncBanner(){
     if (!show && box.contains(document.activeElement)) document.getElementById('view').focus({preventScroll: true});   // its button leaves with it: focus goes to the page, not to body
     box.hidden = !show; box.className = 'state-bar ' + (show ? st : '');
     setHTML(box, st === 'stale' ? html`${ICON.warn}<span class="sb-m"><b>Data last updated <span class="ds-ago"></span></b><span class="ds-sub"><i class="ds-dot"> · </i>Reconnecting in <span class="ds-in"></span>s (attempt <span class="ds-n"></span>)… Read-only until then.</span></span><button class="ghost btn" data-act="retryconn">Retry now</button>`
-      : st === 'offline' ? html`${ICON.crit}<span class="sb-m"><b>Connection lost</b><span class="ds-sub"><i class="ds-dot"> · </i>Cached snapshot from <span class="mono">${hms(LIVE.dataAt)}</span>. Read-only until reconnected.</span></span><button class="ghost primary btn" data-act="retryconn">Reconnect</button>` : '');
+      : st === 'offline' ? html`${ICON.crit}<span class="sb-m"><b>Connection lost</b><span class="ds-sub"><i class="ds-dot"> · </i>${LIVE.dataAt ? html`Cached snapshot from <span class="mono">${hms(LIVE.dataAt)}</span>. Read-only until reconnected.` : 'Nothing has been loaded yet.'}</span></span><button class="ghost primary btn" data-act="retryconn">Reconnect</button>` : '');
     const say = document.getElementById('dstate-say');
     if (say) say.textContent = st === 'stale' ? `Data is stale. Last update ${hms(LIVE.dataAt)}. Reconnecting automatically. Read-only until then.` : st === 'offline' ? `Connection lost. Showing cached snapshot from ${hms(LIVE.dataAt)}. Read-only until reconnected.` : st === 'loading' ? 'Loading data.' : was === 'loading' ? 'Data loaded.' : 'Live data restored.';
   }
   if (st === 'stale'){
     const now = appNow();
-    while (LIVE.retryAt <= now){ LIVE.retryAt += 8000; LIVE.attempt++; }   // catches up after a hidden tab instead of counting visible ticks
+    while (DEMO && LIVE.retryAt <= now){ LIVE.retryAt += 8000; LIVE.attempt++; }   // catches up after a hidden tab instead of counting visible ticks
     const put = (sel, v) => { const el = box.querySelector(sel); if (el && el.textContent !== String(v)) el.textContent = v; };
-    put('.ds-ago', fmtAgo(Math.floor((now - LIVE.dataAt) / 1000))); put('.ds-in', Math.ceil((LIVE.retryAt - now) / 1000)); put('.ds-n', LIVE.attempt);
+    put('.ds-ago', fmtAgo(Math.floor((now - LIVE.dataAt) / 1000))); put('.ds-in', Math.max(0, Math.ceil((LIVE.retryAt - now) / 1000))); put('.ds-n', LIVE.attempt);
   }
 }
 /* Read-only while the connection is down (stale = reconnecting, offline = lost). Anything that would change something
@@ -52,10 +52,12 @@ const readOnly = () => LIVE.state === 'stale' || LIVE.state === 'offline';
 const RO_SEL = ['restartpop', 'restartgo', 'urun', 'upause', 'move', 'incmute', 'atoggle', 'amenu', 'amute', 'aunmute', 'aurg', 'aquiet', 'atest', 'apreset', 'addhost', 'newcheck', 'uedit', 'newrule', 'aedit', 'adup', 'chartalert', 'newwin', 'newchan', 'lsrc', 'lsrcall', 'areset', 'alogpick']
   .map(a => `[data-act="${a}"]`).concat('#ah-sim', '#nc-save', '#re-save', '#mw-save', '#ch-save').join(',');
 const RO_WHY = 'Needs a connection. Reconnect first.';
+const WRITE_SEL = RO_SEL + ',[data-act=check]';
 function syncReadOnly(root = document){
+  if (!CAN_WRITE) return root.querySelectorAll(WRITE_SEL).forEach(b => b.remove());   // a viewer is not shown write controls (FR-UI-02)
   const ro = readOnly();
   root.querySelectorAll(RO_SEL).forEach(b => {
-    if (ro === (b.getAttribute('aria-disabled') === 'true')) return;
+    if (b.dataset.held || ro === (b.getAttribute('aria-disabled') === 'true')) return;
     if (ro){ b.dataset.title0 = b.getAttribute('title') ?? ''; b.title = RO_WHY; b.setAttribute('aria-disabled', 'true'); }
     else { b.dataset.title0 ? b.title = b.dataset.title0 : b.removeAttribute('title'); delete b.dataset.title0; b.removeAttribute('aria-disabled'); }
   });
@@ -79,7 +81,7 @@ function syncStatusBar(){
     const t = hms(freshAt()), el = document.getElementById('sb-time');
     if (el && el.textContent !== t) el.textContent = t;
     liveEl.dataset.tip = LIVE.state === 'live' ? (LIVE.on ? 'Live' : 'Paused') : LIVE.state[0].toUpperCase() + LIVE.state.slice(1);
-    liveEl.dataset.tipSub = LIVE.state === 'offline' ? `Cached snapshot ${t} WIB` : `Last update ${t} WIB`;
+    liveEl.dataset.tipSub = LIVE.state === 'offline' ? `Cached snapshot ${t} ${ZONE}` : `Last update ${t} ${ZONE}`;
   }
 }
 function setDataState(st){
@@ -87,9 +89,11 @@ function setDataState(st){
   LIVE.dataAt = freshAt();   // stamped before the state changes: the moment the data stopped being fresh
   if (st === 'stale' && LIVE.state !== 'stale'){ LIVE.retryAt = appNow() + 6000; LIVE.attempt = 1; }
   LIVE.state = st;
-  const u = new URL(location);
-  if (st === 'live') u.searchParams.delete('state'); else u.searchParams.set('state', st);
-  history.replaceState(null, '', u);
+  if (DEMO){
+    const u = new URL(location);
+    if (st === 'live') u.searchParams.delete('state'); else u.searchParams.set('state', st);
+    history.replaceState(null, '', u);
+  }
   render();
 }
 function renderMobileNav(){
@@ -98,8 +102,8 @@ function renderMobileNav(){
   const moreActive = ['logs','alerts','settings'].includes(S.route);
   setHTML(nav, html`
     <button class="btn" data-act="nav" data-arg="overview" ${S.route === 'overview' ? html`aria-current="page"` : ''}>${I.grid}<span>Overview</span></button>
-    <button class="btn" data-act="nav" data-arg="incidents" ${S.route === 'incidents' ? html`aria-current="page"` : ''}>${I.siren}<span>Incidents</span>${open ? html`<span class="mbadge num">${open > 99 ? '99+' : open}</span>` : ''}</button>
-    <button class="btn" data-act="nav" data-arg="uptime" ${S.route === 'uptime' ? html`aria-current="page"` : ''}>${I.pulse}<span>Uptime</span></button>
+    ${PENDING.has('incidents') ? '' : html`<button class="btn" data-act="nav" data-arg="incidents" ${S.route === 'incidents' ? html`aria-current="page"` : ''}>${I.siren}<span>Incidents</span>${open ? html`<span class="mbadge num">${open > 99 ? '99+' : open}</span>` : ''}</button>`}
+    ${PENDING.has('uptime') ? '' : html`<button class="btn" data-act="nav" data-arg="uptime" ${S.route === 'uptime' ? html`aria-current="page"` : ''}>${I.pulse}<span>Uptime</span></button>`}
     <button class="btn" data-act="mmore" ${moreActive ? html`aria-current="page"` : ''}>${I.sliders}<span>More</span></button>`);
 }
 

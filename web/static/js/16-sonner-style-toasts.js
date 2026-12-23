@@ -91,7 +91,9 @@ function render(){
   const prevCharts = snapMorph(v);
   v.classList.toggle('is-stale', LIVE.state === 'stale');
   v.classList.toggle('is-offline', LIVE.state === 'offline');
-  if (LIVE.state === 'loading'){
+  if (NOTICE){
+    setHTML(v, html`<p class="mu u-none">${NOTICE}</p>`);   // nothing to show: one line, no screen of its own (U7 adds sign-in)
+  } else if (LIVE.state === 'loading'){
     setHTML(v, renderSkeleton());
   } else {
     const body = S.route === 'overview' ? (S.host ? renderHost() : renderOverview()) : S.route === 'incidents' ? renderIncidents() : S.route === 'uptime' ? renderUptime() : S.route === 'logs' ? renderLogs() : S.route === 'alerts' ? renderAlerts() : renderSettings();

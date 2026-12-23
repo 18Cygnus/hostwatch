@@ -1,13 +1,9 @@
-/* ───────── Alert rules: saved in this browser ───────── */
-/* Rules, maintenance windows and channels live in one versioned key, hw-alerts, written on every change and read once
-   before the first render. Stored data is parsed here and nowhere else: a wrong version or any off-shape entry means
-   the whole set is unreadable, so the demo set shows (and says so) rather than half a rule list. Mute ends are kept as
-   wall-clock time: the app clock restarts at 14:09 on every load, wall time doesn't, so a mute keeps the time it has
-   left across a reload. Dev datasets (?data=) are a sandbox: they never read or write it. */
-const AL_KEY = 'hw-alerts', AL_V = 1, AL_SANDBOX = !!DEV_DS;
-let alUnread = false;   // a saved set was there but could not be read; the demo set shows until the next change
+
+
+const AL_KEY = 'hw-alerts', AL_V = 1, AL_SANDBOX = !!DEV_DS || !DEMO;
+let alUnread = false;
 const AL_DEMO = JSON.stringify({rules: RULES, wins: MAINT_WINS, chans: CHANNELS});
-const alClockGap = () => Date.now() - appNow();   // app clock → wall clock
+const alClockGap = () => Date.now() - appNow();
 function saveAlerts(){
   if (AL_SANDBOX) return;
   alUnread = false;
@@ -34,14 +30,14 @@ if (!AL_SANDBOX){
   if (d) applyAlerts(d);
   else if (raw != null){ alUnread = true; setTimeout(() => toast('Saved alert rules could not be read, so the demo set is showing. Your next change replaces them.', {duration: 7000}), 600); }
 }
-/* Reset puts the demo set back the way a fresh load shows it (the OOM mute again has its hour left) and offers Undo. */
+
 function resetAlerts(){
   const before = lsGet(AL_KEY); if (before == null) return;
   const demo = JSON.parse(AL_DEMO), shift = appNow() - APP_T0;
   demo.rules.forEach(r => { if (r.mute != null) r.mute += shift; });
   applyAlerts(demo); AL.send = {}; AL.menu = false;
   try { localStorage.removeItem(AL_KEY); } catch (e) {}
-  alUnread = false; pendingFocus = '#view .a-saved';   // the Reset link is gone; focus stays where it was, on the line that says what happened
+  alUnread = false; pendingFocus = '#view .a-saved';
   render();
   toast('Alert rules, windows and channels are back to the demo set', {action: 'Undo', onAction: () => { const d = parseAlerts(before); if (!d) return; applyAlerts(d); lsSet(AL_KEY, before); render(); }});
 }

@@ -1,0 +1,104 @@
+/** @typedef {import('../../../tools/api').components['schemas']['Problem']} Problem */
+/** @typedef {import('../../../tools/api').components['schemas']['Me']} Me */
+/** @typedef {import('../../../tools/api').components['schemas']['LoginResponse']} LoginResponse */
+
+class ApiError extends Error {
+  /** @param {string} code @param {string} message @param {{status?: number, fields?: Problem['errors'], retryAfter?: number}} [more] */
+  constructor(code, message, {status = 0, fields = [], retryAfter = 0} = {}) {
+    super(message);
+    this.code = code;
+    this.status = status;
+    this.fields = fields;
+    this.retryAfter = retryAfter;
+  }
+  /** True when no HTTP answer arrived. */
+  get unreachable() { return this.status === 0; }
+}
+
+/** @param {number} status @param {Partial<Problem>} problem @param {number} retryAfter */
+function problemText(status, problem, retryAfter) {
+  if (status === 429) return `Too many requests. Try again in ${retryAfter || 60} s.`;
+  if (status === 503) return 'The hub is busy. Try again in a moment.';
+  if (!problem.code) return `The hub did not answer properly (HTTP ${status}).`;
+  if (status >= 500) return `The hub could not complete that (request ${problem.request_id}).`;
+  if (problem.code === 'csrf_failed' || problem.code === 'origin_mismatch') return 'This page is out of date or was opened from another address. Reload and try again.';
+  if (status === 403) return 'You do not have permission to do that.';
+  return problem.detail || problem.title || `The hub refused that (HTTP ${status}).`;
+}
+
+/** @param {string} text @returns {any} */
+function parseJSON(text) {
+  try { return JSON.parse(text); } catch { return undefined; }
+}
+
+/**
+ * @param {{fetch: typeof fetch, onUnauthenticated: () => void, timeoutMs?: number}} options
+ */
+function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
+  /** @type {string} */
+  let csrf = '';
+  let signedOut = false;
+  const expire = () => {
+    if (signedOut) return;
+    signedOut = true;
+    onUnauthenticated();
+  };
+
+  /** @param {string} method @param {string} path @param {unknown} [body] @returns {Promise<any>} */
+  async function request(method, path, body) {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), timeoutMs);
+    /** @type {Record<string, string>} */
+    const headers = {};
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (method !== 'GET' && csrf) headers['X-CSRF-Token'] = csrf;
+    let response, text;
+    try {
+      response = await fetch('/api/v1' + path, {method, headers, signal: abort.signal, body: body === undefined ? undefined : JSON.stringify(body)});
+      text = await response.text();
+    } catch {
+      throw abort.signal.aborted
+        ? new ApiError('timeout', 'The hub took too long to answer.')
+        : new ApiError('network', 'Could not reach the hub. Check the connection and try again.');
+    } finally {
+      clearTimeout(timer);
+    }
+    const json = parseJSON(text);
+    const {status} = response;
+    if (response.ok) {
+      if (status === 204) return null;
+      if (json === undefined) throw new ApiError('bad_response', `The hub did not answer properly (HTTP ${status}).`, {status});
+      return json;
+    }
+    const problem = json && typeof json === 'object' ? /** @type {Partial<Problem>} */ (json) : {};
+    const retryAfter = Number(response.headers.get('Retry-After') ?? problem.retry_after_seconds) || 0;
+    if (status === 401 && problem.code !== 'invalid_credentials') expire();
+    throw new ApiError(problem.code ?? 'bad_response', problemText(status, problem, retryAfter), {status, fields: problem.errors, retryAfter});
+  }
+
+  return {
+    request,
+    /** @param {string} path */
+    get: (path) => request('GET', path),
+    /** @returns {Promise<Me>} */
+    async me() {
+      const me = await request('GET', '/me');
+      csrf = me.csrf_token ?? '';
+      signedOut = false;
+      return me;
+    },
+    /** @param {string} email @param {string} password */
+    async login(email, password) {
+      /** @type {LoginResponse} */
+      const login = await request('POST', '/auth/login', {email, password});
+      csrf = login.csrf_token;
+      signedOut = false;
+    },
+    async logout() {
+      await request('POST', '/auth/logout');
+      csrf = '';
+      expire();
+    },
+    expire,
+  };
+}

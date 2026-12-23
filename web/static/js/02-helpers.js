@@ -62,7 +62,3 @@ const ICON = {
   ok:html`<svg class="si ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-label="Resolved"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 5-5"/></svg>`,
 };
 const sicon = st => st !== 'ok' && ICON[st] ? ICON[st] : html`<span class="si" aria-hidden="true"></span>`;
-
-/* Who is on call: the sidebar footer reads this, the same way it would read the API. */
-const TEAM = {name:'Ops team', oncall:'Dimas P.', initials:'OP'};
-

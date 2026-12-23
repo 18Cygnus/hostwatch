@@ -13,7 +13,7 @@ export default defineConfig({
   snapshotPathTemplate: 'baseline/{arg}{ext}',
   expect: { toHaveScreenshot: { maxDiffPixels: 0, threshold: 0, animations: 'disabled', caret: 'hide' } },
   webServer: {
-    command: `go run ../../../cmd/hw hub --listen ${address} --data-dir ../test-results-hub/data --config-dir ../test-results-hub/config --log-level warn`,
+    command: `go run -tags dev ../../../cmd/hw hub --listen ${address} --data-dir ../test-results-hub/data --config-dir ../test-results-hub/config --log-level warn`,
     url: use.baseURL,
     timeout: 240_000,
   },
