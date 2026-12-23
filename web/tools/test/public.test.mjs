@@ -76,6 +76,7 @@ test('FR_SETUP_03 U7_1 an empty hub goes through code, recovery key and admin to
   assert.match(gate(app).textContent, /Step 1 of 3/);
   assert.match(shown(app), /hub log.*setup_code=.*journalctl -u hostwatch-hub.*docker compose logs hub/);
   assert.equal(submitButton(app).disabled, true);
+  assert.ok([...app.document.forms].every((form) => form.method === 'post'));
   await toKey(app);
   assert.deepEqual(hub.sent, [{ setup_code: 'abcd efgh jkmn' }]);
   assert.match(shown(app), new RegExp(KEY));
@@ -84,6 +85,7 @@ test('FR_SETUP_03 U7_1 an empty hub goes through code, recovery key and admin to
   step(app).querySelector('[type=checkbox]').click();
   await submit(app);
   await until(() => step(app).dataset.step === '3', 'step 3');
+  assert.doesNotMatch(gate(app).innerHTML, new RegExp(KEY));
   assert.equal(field(app, 'public_url').value, 'http://hub.test');
   assert.equal(field(app, 'timezone').value, Intl.DateTimeFormat().resolvedOptions().timeZone);
   await fillAdmin(app, { timezone: 'Asia/Jakarta' });

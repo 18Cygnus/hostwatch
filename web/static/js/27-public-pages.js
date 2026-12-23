@@ -22,7 +22,7 @@ const gateField = ({name, label, type = 'text', complete = 'off', value = '', hi
   <input class="m-inp" id="g-${name}" name="${name}" type="${type}" value="${value}" autocomplete="${complete}">
   ${type === 'password' ? html`<button type="button" class="gate-show" data-show="g-${name}">Show</button>` : ''}
   ${hint ? html`<p>${hint}</p>` : ''}</div>`;
-const gateForm = (body, button) => html`<form novalidate>${body}<div class="gate-msg"></div><p class="gate-wait"></p><button type="submit" class="ghost primary gate-wide">${button}</button></form>`;
+const gateForm = (body, button) => html`<form method="post" novalidate>${body}<div class="gate-msg"></div><p class="gate-wait"></p><button type="submit" class="ghost primary gate-wide">${button}</button></form>`;
 const say = (form, message, tone = 'err') => setHTML(form.querySelector('.gate-msg'), message ? html`<p class="m-${tone}" role="alert">${message}</p>` : '');
 
 function onSubmit(form, label, says, work){
@@ -110,7 +110,7 @@ function wireRecovery(section, key){
 function setupPage(el){
   const suggested = STORE.state.setup?.suggested_public_url ?? '', zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const zones = [...new Set([zone, 'UTC', ...Intl.supportedValuesOf('timeZone')])];
-  let code = '', reached = 1;
+  let code = '', reached = 1, recovery;
   setHTML(el, gateCard(html`<div><div class="gate-steps" aria-hidden="true"><b></b><b></b><b></b></div><p class="gate-step"></p></div>
     <section data-step="1">
       <h1>Set up hostwatch</h1>
@@ -133,6 +133,11 @@ function setupPage(el){
   const show = (wanted, message) => {
     const n = Math.min(wanted, reached);
     [first, second, third].forEach((section, i) => section.hidden = i !== n - 1);
+    setHTML(second, n === 2 ? recoveryStep(recovery) : '');
+    if (n === 2){
+      wireRecovery(second, recovery.recovery_key);
+      onSubmit(second.querySelector('form'), 'Continue', SETUP_SAYS, async () => advance(3));
+    }
     el.querySelectorAll('.gate-steps b').forEach((bar, i) => bar.className = i < n ? 'on' : '');
     el.querySelector('.gate-step').textContent = `Step ${n} of 3 · ${['Setup code', 'Recovery key', 'Admin account'][n - 1]}`;
     if (message) say(first.querySelector('form'), message);
@@ -148,10 +153,7 @@ function setupPage(el){
   codeInput.addEventListener('input', () => codeButton.disabled = !codeInput.value.trim() || Number(first.querySelector('form').dataset.lockedUntil) > Date.now());
   onSubmit(first.querySelector('form'), 'Checking…', SETUP_SAYS, async () => {
     code = codeInput.value;
-    const recovery = await STORE.client.request('POST', '/setup/recovery-key', {setup_code: code});
-    setHTML(second, recoveryStep(recovery));
-    wireRecovery(second, recovery.recovery_key);
-    onSubmit(second.querySelector('form'), 'Continue', SETUP_SAYS, async () => advance(3));
+    recovery = await STORE.client.request('POST', '/setup/recovery-key', {setup_code: code});
     advance(2);
   });
 
