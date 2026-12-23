@@ -115,7 +115,7 @@ func Load(args []string, getenv func(string) string) (Hub, error) {
 	if h.PublicURL != "" {
 		origin, ok := PublicOrigin(h.PublicURL)
 		if !ok {
-			check("public_url", errors.New("must be an http or https origin, such as https://hub.example.net"))
+			check("public_url", errors.New("must be an http or https origin with no path, such as https://hub.example.net or http://192.168.1.5:8080; write a non-ASCII name in its xn-- form"))
 		}
 		h.PublicURL = origin
 	}

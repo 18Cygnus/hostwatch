@@ -257,7 +257,7 @@ func TestFR_HUB_01_R5_ConfiguredPublicURLFollowsTheRuleOfTheWizard(t *testing.T)
 		t.Fatalf("%q %v", h.PublicURL, err)
 	}
 	for _, url := range []string{"https://hub.example.test/app", "https://münchen.example", "https://hub.test:65536"} {
-		if _, err := load(url); err == nil || !strings.Contains(err.Error(), "public_url: must be an http or https origin") {
+		if _, err := load(url); err == nil || !strings.Contains(err.Error(), "public_url: must be an http or https origin with no path") || !strings.Contains(err.Error(), "xn--") {
 			t.Errorf("%q: %v", url, err)
 		}
 	}
