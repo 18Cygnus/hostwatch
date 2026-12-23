@@ -31,6 +31,7 @@ test:
 	$(GO) mod download
 	$(OFFLINE) $(GO) test -race -count=1 ./...
 	$(OFFLINE) $(GO) test -count=1 -run '^TestFR_AUTH_05_S1_08_BurstPeakRSS$$' ./internal/auth
+	$(OFFLINE) $(GO) test -count=1 -p 1 -run '_Timing_|_H3_02_' ./internal/api ./internal/hub
 
 ui-diff:
 	scripts/ui-diff
