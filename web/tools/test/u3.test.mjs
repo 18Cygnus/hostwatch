@@ -531,3 +531,11 @@ test('FR_METRIC_05 L_9 an online host without recent samples reads the same in t
   await until(() => $(app, '.hlist .offline'), 'the list');
   assert.equal($(app, '.hlist .offline').textContent, 'No data');
 });
+
+test('FR_UI_01 L_6 the Region column does not show the provider as a region', async (t) => {
+  const { app } = await open(t, { hosts: [host('a', { region: null }), host('b', { provider: null })] });
+  assert.deepEqual([...app.document.querySelectorAll('tr.row')].map((r) => r.children[2].textContent), ['', 'Jakarta']);
+  $(app, 'tr.row').click();
+  await until(() => $(app, '.hlist .meta'), 'the list');
+  assert.equal($(app, '.hlist .meta').textContent, 'web');
+});

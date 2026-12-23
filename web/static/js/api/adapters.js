@@ -56,6 +56,7 @@ function hostRow(host, {now, zone}) {
     group: host.group.name,
     role: host.role ?? '',
     region: [host.region, host.provider].filter(Boolean).join(' · '),
+    city: host.region ?? '',
     ip: host.address ?? '',
     os: host.os ?? '',
     cores: host.cores ?? null,
