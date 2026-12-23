@@ -202,6 +202,7 @@ chmod 0700 "$STATE"
 cp "$tmp/hw" "$BIN_NEW"
 chmod 0755 "$BIN_NEW"
 is_hw "$BIN_NEW" || die 4 "the hw binary of version $version does not run on this host, $BIN was not changed"
+sync "$BIN_NEW"
 mv -f "$BIN_NEW" "$BIN"
 
 if [ -z "$enrolled" ]; then
@@ -213,6 +214,7 @@ fi
 
 put() {
 	cat >"$1.new"
+	sync "$1.new"
 	mv -f "$1.new" "$1"
 }
 put "$UNIT" <<'EOF'

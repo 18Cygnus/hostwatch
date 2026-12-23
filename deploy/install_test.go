@@ -134,7 +134,7 @@ exec "$name" "$@"
 `
 
 var shimmed = []string{"cat", "chmod", "chown", "cp", "curl", "find", "flock", "getent", "grep", "id", "mkdir", "mktemp", "mv", "rm",
-	"rmdir", "runuser", "sed", "sha256sum", "sleep", "systemctl", "tar", "uname", "useradd", "userdel", "groupdel"}
+	"rmdir", "runuser", "sed", "sha256sum", "sleep", "sync", "systemctl", "tar", "uname", "useradd", "userdel", "groupdel"}
 
 func sandboxes(t *testing.T) {
 	t.Helper()
@@ -508,6 +508,21 @@ func TestFR_AGENT_11_OneRunAtATime(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestFR_AGENT_11_FilesReachTheDiskBeforeTheyReplaceOthers(t *testing.T) {
+	sandboxes(t)
+	h := newHub(t)
+	steps := newBox(t, shells[0], h).installed(h, "0.1.0").read("steps")
+	for _, move := range [][2]string{
+		{"/usr/local/bin/.hostwatch-agent.new", "/usr/local/bin/hw"},
+		{"/etc/systemd/system/hostwatch-agent.service.new", "/etc/systemd/system/hostwatch-agent.service"},
+	} {
+		synced := strings.Index(steps, "sync "+move[0]+"\n")
+		if moved := strings.Index(steps, "mv -f "+move[0]+" "+move[1]+"\n"); synced < 0 || moved < synced {
+			t.Errorf("%s: synced at %d, moved at %d", move[1], synced, moved)
+		}
+	}
 }
 
 func TestFR_AGENT_11_PathWithoutSbin(t *testing.T) {
