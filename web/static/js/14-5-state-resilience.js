@@ -78,7 +78,7 @@ function syncStatusBar(){
     liveEl.classList.remove('paused', 'stale', 'offline', 'loading');
     if (LIVE.state !== 'live') liveEl.classList.add(LIVE.state);
     else if (!LIVE.on) liveEl.classList.add('paused');
-    const t = hms(freshAt()), el = document.getElementById('sb-time');
+    const t = freshAt() ? hms(freshAt()) : '--:--:--', el = document.getElementById('sb-time');
     if (el && el.textContent !== t) el.textContent = t;
     liveEl.dataset.tip = LIVE.state === 'live' ? (LIVE.on ? 'Live' : 'Paused') : LIVE.state[0].toUpperCase() + LIVE.state.slice(1);
     liveEl.dataset.tipSub = LIVE.state === 'offline' ? `Cached snapshot ${t} ${ZONE}` : `Last update ${t} ${ZONE}`;
@@ -105,5 +105,6 @@ function renderMobileNav(){
     ${PENDING.has('incidents') ? '' : html`<button class="btn" data-act="nav" data-arg="incidents" ${S.route === 'incidents' ? html`aria-current="page"` : ''}>${I.siren}<span>Incidents</span>${open ? html`<span class="mbadge num">${open > 99 ? '99+' : open}</span>` : ''}</button>`}
     ${PENDING.has('uptime') ? '' : html`<button class="btn" data-act="nav" data-arg="uptime" ${S.route === 'uptime' ? html`aria-current="page"` : ''}>${I.pulse}<span>Uptime</span></button>`}
     <button class="btn" data-act="mmore" ${moreActive ? html`aria-current="page"` : ''}>${I.sliders}<span>More</span></button>`);
+  if (PENDING.size) nav.style.gridTemplateColumns = `repeat(${nav.children.length},1fr)`;
 }
 

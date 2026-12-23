@@ -88,6 +88,8 @@ test('FR_SETUP_03 a hub without a user says so', async (t) => {
   hub.routes['GET /api/v1/setup/status'] = () => new Response('{"needs_setup":true,"version":"1"}');
   const app = await release(t, hub);
   await until(() => app.view().includes('This hub is not set up yet.'), 'the setup line');
+  assert.equal(app.document.querySelector('.who').textContent.trim(), '');
+  assert.equal(app.document.getElementById('sb-time').textContent, '--:--:--');
 });
 
 test('FR_UI_04 a failed load shows one message with the request id and recovers', async (t) => {
