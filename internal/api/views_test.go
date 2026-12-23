@@ -231,3 +231,30 @@ func TestFR_AUTH_09_A7_TheAuditOfAHostEditNamesTheFieldsAndThePause(t *testing.T
 		}
 	}
 }
+
+func TestFR_HUB_07_H5_9_TheHostListAnswers304UntilTimeAloneChangesAStatus(t *testing.T) {
+	f := newFleet(t)
+	f.reporting(t, "app")
+	list := func(match string) *httptest.ResponseRecorder {
+		return f.call(t, "/api/v1/hosts", request{method: "GET", url: "/api/v1/hosts", as: f.viewer, header: map[string]string{"If-None-Match": match}})
+	}
+	first := list("")
+	tag := first.Header().Get("ETag")
+	if first.Code != 200 || !strings.HasPrefix(tag, `W/"`) || !strings.HasSuffix(tag, `"`) {
+		t.Fatal(first.Code, tag)
+	}
+	f.clock.Advance(20 * time.Second)
+	for _, match := range []string{tag, strings.TrimPrefix(tag, "W/"), `W/"other", ` + tag, "*"} {
+		if got := list(match); got.Code != 304 || got.Body.Len() != 0 || got.Header().Get("ETag") != tag {
+			t.Error(match, got.Code, got.Body, got.Header().Get("ETag"))
+		}
+	}
+	if got := list(`W/"other"`); got.Code != 200 || got.Body.String() != first.Body.String() {
+		t.Error(got.Code, got.Body)
+	}
+	f.clock.Advance(time.Minute)
+	changed := list(tag)
+	if changed.Code != 200 || changed.Header().Get("ETag") == tag || !strings.Contains(changed.Body.String(), `"status":"crit"`) {
+		t.Error(changed.Code, changed.Header().Get("ETag"), changed.Body)
+	}
+}
