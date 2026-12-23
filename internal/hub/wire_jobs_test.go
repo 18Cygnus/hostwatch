@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
@@ -214,5 +215,53 @@ func TestFR_HOST_07_2_H3_08_TheSweepRunsWhenTheHubStarts(t *testing.T) {
 		if !slices.Equal(got, []string{testkit.HostID(1)}) {
 			t.Fatal(table, got)
 		}
+	}
+}
+
+const checkID = "chk_01AAAAAAAAAAAAAAAAAAAAAAAA"
+
+func TestFR_METRIC_03_P2_01_AHubClockThatWasAheadStopsNoJob(t *testing.T) {
+	db, fake := openAt(t, t.TempDir()), testkit.NewClock()
+	host := testkit.HostID(1)
+	statements(t, db.Hostwatch.Writer, "INSERT INTO hosts (id, name, agent_secret_hash) VALUES ('"+host+"', 'h', printf('%064d', 1))",
+		"INSERT INTO checks (id, name, type, target) VALUES ('"+checkID+"', 'c', 'tcp', 'h:1')")
+	statements(t, db.Metrics.Writer,
+		"INSERT INTO host_presence (host_id, last_seen_at) VALUES ('"+host+"', 1)",
+		"INSERT INTO check_state (check_id, state_since) VALUES ('"+checkID+"', 1)")
+	logs := &syncBuffer{}
+	j := newJobs(db, fake, slog.New(slog.NewTextHandler(logs, nil)))
+	fake.Advance(6 * time.Hour)
+	j.tick(t.Context())
+	fake.Advance(-6 * time.Hour)
+	for range 5 * 60 {
+		fake.Advance(time.Minute)
+		now := fake.Now().Unix()
+		statements(t, db.Metrics.Writer,
+			fmt.Sprintf("INSERT INTO host_samples (host_id, ts, agent_ts) VALUES ('%s', %d, %d)", host, now-30, now-30),
+			fmt.Sprintf("INSERT INTO check_results (check_id, ts, ok) VALUES ('%s', %d, 1)", checkID, now-30))
+		j.tick(t.Context())
+	}
+	if got := count(t, db.Metrics.Reader, "host_rollups_1m"); got != "299" {
+		t.Error("minute buckets", got)
+	}
+	if got := count(t, db.Metrics.Reader, "host_rollups_1h"); got != "4" {
+		t.Error("hour buckets", got)
+	}
+	if got := count(t, db.Metrics.Reader, "check_rollups_1h"); got != "4" {
+		t.Error("check hours", got)
+	}
+	if logs.String() != "" {
+		t.Fatal(logs)
+	}
+}
+
+func TestFR_METRIC_03_P2_01_NoMinutesRolledLeavesTheHoursAlone(t *testing.T) {
+	db := openAt(t, t.TempDir())
+	now := testkit.Epoch.Unix()
+	if err := storemetrics.RollupHours(t.Context(), db.Metrics.Writer, now, now-86400); err != nil {
+		t.Fatal(err)
+	}
+	if got := count(t, db.Metrics.Reader, "metrics_meta"); got != "0" {
+		t.Fatal("a watermark was written without minutes", got)
 	}
 }

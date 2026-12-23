@@ -94,6 +94,10 @@ func catchUp(ctx context.Context, w *sqlitex.Writer, t tier, now, floor int64, c
 			return false, err
 		}
 		limit -= limit % t.size
+		if limit == 0 {
+			return true, nil
+		}
+		from = min(from, limit-t.size)
 		to := min(from+(t.width+1)*t.size, limit)
 		if from >= to {
 			return true, nil
