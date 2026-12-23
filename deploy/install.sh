@@ -151,7 +151,7 @@ x86_64) arch=amd64 ;;
 aarch64) arch=arm64 ;;
 *) die 3 "unsupported architecture $(uname -m), only x86_64 and aarch64, $docker" ;;
 esac
-for tool in curl tar sha256sum awk mktemp getent useradd runuser flock; do
+for tool in curl tar sha256sum mktemp getent useradd runuser flock; do
 	command -v "$tool" >/dev/null || die 1 "$tool is missing, install it and run again"
 done
 case $version in '' | [!0-9A-Za-z]* | *[!0-9A-Za-z.+_-]*) die 2 "no usable version, pass --version X.Y.Z" ;; esac
@@ -174,13 +174,11 @@ tmp=$(mktemp -d)
 base=${HW_DOWNLOAD_BASE:-https://github.com/18Cygnus/hostwatch/releases/download/v$version}
 base=${base%/}
 for file in "$archive" checksums.txt; do
-	curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --connect-timeout 30 --max-time 600 \
+	curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 30 --max-time 600 \
 		-o "$tmp/$file" "$base/$file" ||
 		die 4 "cannot download version $version from $base/$file (https only). Check that this release exists and that this host can reach it. Nothing was changed."
 done
-want=$(awk -v f="$archive" '$2 == f || $2 == "*" f { print $1 }' "$tmp/checksums.txt") || want=
-got=$(sha256sum "$tmp/$archive" | awk '{ print $1 }')
-[ -n "$want" ] && [ "$want" = "$got" ] ||
+(cd "$tmp" && grep " [ *]$archive\$" checksums.txt | sha256sum -c) >/dev/null 2>&1 ||
 	die 4 "checksum of $archive from $base does not match checksums.txt (version $version). Nothing was changed."
 { tar -xzOf "$tmp/$archive" hw >"$tmp/hw" && [ -s "$tmp/hw" ]; } ||
 	die 4 "$archive from $base has no usable hw binary. Nothing was changed."

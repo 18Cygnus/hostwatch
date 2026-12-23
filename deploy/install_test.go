@@ -131,7 +131,7 @@ fi
 exec "$name" "$@"
 `
 
-var shimmed = []string{"awk", "cat", "chmod", "chown", "cp", "curl", "find", "flock", "getent", "grep", "id", "mkdir", "mktemp", "mv", "rm",
+var shimmed = []string{"cat", "chmod", "chown", "cp", "curl", "find", "flock", "getent", "grep", "id", "mkdir", "mktemp", "mv", "rm",
 	"rmdir", "runuser", "sed", "sha256sum", "sleep", "systemctl", "tar", "uname", "useradd", "userdel", "groupdel"}
 
 func sandboxes(t *testing.T) {
