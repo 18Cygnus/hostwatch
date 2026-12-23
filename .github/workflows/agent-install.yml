@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - deploy/**
+      - .dockerignore
       - .github/workflows/agent-install.yml
 
 permissions:

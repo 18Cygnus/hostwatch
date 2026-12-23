@@ -394,6 +394,17 @@ func TestFR_AGENT_11_DockerImageAndCompose(t *testing.T) {
 			t.Errorf("the image has %s: %s", shell, out)
 		}
 	}
+	for _, path := range []string{"../dist/probe", "../web/tools/node_modules/probe"} {
+		m.command("mkdir", "-p", filepath.Dir(path))
+		write(t, path, []byte("x"), 0o644)
+		t.Cleanup(func() { m.command("rm", "-f", path) })
+	}
+	probe := exec.Command("docker", "build", "--no-cache", "-f", "-", "..")
+	probe.Stdin = strings.NewReader("FROM debian:stable-slim\nCOPY . /context\n" +
+		"RUN for p in .git dist web/tools/node_modules; do test ! -e /context/$p || { echo $p is in the build context; exit 1; }; done\n")
+	if out, err := probe.CombinedOutput(); err != nil {
+		t.Errorf("build context: %v\n%s", err, out)
+	}
 	dir := t.TempDir()
 	container := strings.TrimSpace(m.command("docker", "create", image))
 	m.command("docker", "cp", container+":/etc/ssl/certs/ca-certificates.crt", dir+"/image-ca.crt")
