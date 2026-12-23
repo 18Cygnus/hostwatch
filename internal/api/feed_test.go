@@ -1,0 +1,718 @@
+package api
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"maps"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/httpx"
+	"github.com/18cygnus/hostwatch/internal/ids"
+	"github.com/18cygnus/hostwatch/internal/secrets"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+)
+
+type hubWorld struct {
+	*world
+	feed *Feed
+	key  secrets.Key
+}
+
+func newHubWorld(t *testing.T) *hubWorld {
+	t.Helper()
+	w := newWorld(t, hubURL)
+	key, err := secrets.Create(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(lockedWriter{w.logs, make(chan struct{}, 1)}, nil))
+	feed := NewFeed(w.db, w.auth, w.clock, log)
+	feed.observe, feed.keepalive = 10*time.Millisecond, time.Hour
+	handlers := HubHandlers(w.db, w.auth, key, w.clock, log)
+	for id, h := range AccountHandlers(w.auth, w.clock, log) {
+		handlers[id] = h
+	}
+	handlers["getStream"] = httpx.Stream(context.Background(), feed)
+	production := maps.Clone(classes)
+	for name, class := range production {
+		class.burst = 1 << 20
+		classes[name] = class
+	}
+	w.handler = w.serve(log, handlers)
+	maps.Copy(classes, production)
+	return &hubWorld{w, feed, key}
+}
+
+func (w *hubWorld) metrics(t *testing.T, query string, args ...any) {
+	t.Helper()
+	err := w.db.Metrics.Writer.Do(context.Background(), func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec(query, args...)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (w *hubWorld) addHost(t *testing.T, name string) string {
+	t.Helper()
+	id := ids.New(ids.Host, w.clock.Now())
+	w.exec(t, "INSERT INTO hosts (id, name, agent_secret_hash) VALUES (?, ?, ?)", id, name, fmt.Sprintf("%064x", []byte(name))[:64])
+	return id
+}
+
+func (w *hubWorld) report(t *testing.T, host string, cpu float64) {
+	t.Helper()
+	now := w.clock.Now().Unix()
+	w.metrics(t, `INSERT INTO host_presence (host_id, first_seen_at, last_seen_at, last_sample_ts) VALUES (?1, ?2, ?2, ?2)
+		ON CONFLICT(host_id) DO UPDATE SET first_seen_at = coalesce(first_seen_at, ?2), last_seen_at = ?2, last_sample_ts = ?2`, host, now)
+	w.metrics(t, `INSERT OR REPLACE INTO host_samples (host_id, ts, agent_ts, cpu_pct, mem_total_bytes, mem_available_bytes, disk_used_pct,
+		disk_used_bytes, disk_total_bytes, disk_worst_mount) VALUES (?1, ?2, ?2, ?3, 1000, 250, 50, 5, 10, '/')`, host, now, cpu)
+	w.metrics(t, "INSERT OR IGNORE INTO host_disks_1m (host_id, mount, ts, used_bytes, total_bytes) VALUES (?1, '/', ?2 - ?2 % 60, 5, 10)", host, now)
+}
+
+type sse struct {
+	id, event, data, retry string
+}
+
+type reader struct {
+	res    *http.Response
+	frames chan sse
+	stop   context.CancelFunc
+}
+
+func subscribe(t *testing.T, client *http.Client, url string, as cred, lastID string) *reader {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	req, err := http.NewRequestWithContext(ctx, "GET", url+"/api/v1/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if as.cookie != "" {
+		req.AddCookie(&http.Cookie{Name: "hw_session", Value: as.cookie})
+	}
+	if as.bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+as.bearer)
+	}
+	if lastID != "" {
+		req.Header.Set("Last-Event-ID", lastID)
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &reader{res: res, frames: make(chan sse, 4096), stop: cancel}
+	t.Cleanup(r.close)
+	if res.StatusCode != 200 {
+		close(r.frames)
+		return r
+	}
+	go scan(res.Body, r.frames)
+	return r
+}
+
+func scan(body io.Reader, out chan<- sse) {
+	defer close(out)
+	lines := bufio.NewScanner(body)
+	lines.Buffer(nil, 1<<20)
+	var frame sse
+	for lines.Scan() {
+		name, value, _ := strings.Cut(lines.Text(), ": ")
+		switch {
+		case lines.Text() == "":
+			if frame != (sse{}) {
+				out <- frame
+			}
+			frame = sse{}
+		case lines.Text() == ":keepalive":
+			frame.event = ":keepalive"
+		case name == "id":
+			frame.id = value
+		case name == "event":
+			frame.event = value
+		case name == "data":
+			frame.data = value
+		case name == "retry":
+			frame.retry = value
+		}
+	}
+}
+
+func (r *reader) close() {
+	r.stop()
+	r.res.Body.Close()
+}
+
+func (r *reader) next(t *testing.T) sse {
+	t.Helper()
+	select {
+	case frame, ok := <-r.frames:
+		if !ok {
+			t.Fatal("the stream ended")
+		}
+		return frame
+	case <-time.After(5 * time.Second):
+		t.Fatal("no frame within 5 s")
+		return sse{}
+	}
+}
+
+func (r *reader) opened(t *testing.T) (hello sse) {
+	t.Helper()
+	if first := r.next(t); first != (sse{retry: "1000"}) {
+		t.Fatalf("the stream starts with %+v, want retry: 1000", first)
+	}
+	if hello = r.next(t); hello.event != "hello" {
+		t.Fatalf("got %+v, want hello", hello)
+	}
+	return hello
+}
+
+func (r *reader) ends(t *testing.T) (rest []sse) {
+	t.Helper()
+	for {
+		select {
+		case frame, ok := <-r.frames:
+			if !ok {
+				return rest
+			}
+			rest = append(rest, frame)
+		case <-time.After(5 * time.Second):
+			t.Fatal("the stream did not end")
+		}
+	}
+}
+
+func (w *hubWorld) listen(t *testing.T) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(w.handler)
+	srv.Start()
+	t.Cleanup(func() {
+		srv.CloseClientConnections()
+		srv.Close()
+	})
+	return srv
+}
+
+func (w *hubWorld) start(t *testing.T) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	if err := w.feed.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func payload(t *testing.T, frame sse) (out map[string]any) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(frame.data), &out); err != nil {
+		t.Fatal(frame, err)
+	}
+	return out
+}
+
+func eventID(t *testing.T, id string) int64 {
+	t.Helper()
+	n, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		t.Fatalf("event id %q: %v", id, err)
+	}
+	return n
+}
+
+func matches(t *testing.T, name, data string) {
+	t.Helper()
+	events := contract.Paths.Value("/api/v1/stream").Get.Extensions["x-hw-events"].(map[string]any)
+	ref, ok := events[name].(map[string]any)["$ref"].(string)
+	if !ok {
+		t.Fatal(name, events[name])
+	}
+	var value any
+	if err := json.Unmarshal([]byte(data), &value); err != nil {
+		t.Fatal(err)
+	}
+	if err := contract.Components.Schemas[ref[strings.LastIndex(ref, "/")+1:]].Value.VisitJSON(value); err != nil {
+		t.Errorf("%s breaks the contract: %s: %v", name, data, err)
+	}
+}
+
+func TestAC_API_19_FR_HUB_07_1_3_H5_05_TwoStreamsGetTheSameEventWithin2s(t *testing.T) {
+	w := newHubWorld(t)
+	admin, viewer := w.people(t)
+	srv := w.listen(t)
+	a, b := subscribe(t, srv.Client(), srv.URL, admin, ""), subscribe(t, srv.Client(), srv.URL, viewer, "")
+	hello := a.opened(t)
+	matches(t, "hello", hello.data)
+	b.opened(t)
+	if a.res.Header.Get("Content-Type") != "text/event-stream" || a.res.Header.Get("Cache-Control") != "no-store" {
+		t.Error(a.res.Header)
+	}
+	change := map[string]any{"incident_id": ids.New(ids.Incident, w.clock.Now()), "change": "opened", "status": "open", "severity": "crit"}
+	sent := time.Now()
+	w.feed.Publish("incident.changed", change)
+	first, second := a.next(t), b.next(t)
+	if time.Since(sent) > 2*time.Second || first != second || first.event != "incident.changed" || eventID(t, first.id) <= eventID(t, hello.id) {
+		t.Fatal(time.Since(sent), first, second)
+	}
+	matches(t, first.event, first.data)
+}
+
+func TestFR_HUB_07_H5_05_HostEventsFollowCommittedStateAndCarryNoSecret(t *testing.T) {
+	w := newHubWorld(t)
+	_, viewer := w.people(t)
+	w.start(t)
+	srv := w.listen(t)
+	r := subscribe(t, srv.Client(), srv.URL, viewer, "")
+	r.opened(t)
+
+	id := w.addHost(t, "edge-sg-02")
+	created := r.next(t)
+	matches(t, created.event, created.data)
+	if got := payload(t, created); created.event != "host.created" || got["host_id"] != id || got["name"] != "edge-sg-02" || got["status"] != "pending" {
+		t.Fatal(created)
+	}
+
+	w.exec(t, "UPDATE hosts SET paused_at = 1 WHERE id = ?", id)
+	paused := r.next(t)
+	matches(t, paused.event, paused.data)
+	if got := payload(t, paused); paused.event != "host.updated" || got["status"] != "paused" || got["latest"] != nil || got["presence_state"] != "never_seen" {
+		t.Fatal(paused)
+	}
+	w.exec(t, "UPDATE hosts SET paused_at = NULL WHERE id = ?", id)
+	if got := payload(t, r.next(t)); got["status"] != "pending" || got["status_reason"] != "Waiting for first heartbeat" {
+		t.Fatal(got)
+	}
+
+	w.report(t, id, 12.5)
+	updated := r.next(t)
+	matches(t, updated.event, updated.data)
+	got := payload(t, updated)
+	latest := got["latest"].(map[string]any)
+	if updated.event != "host.updated" || got["status"] != "ok" || got["status_reason"] != nil || got["presence_state"] != "online" ||
+		latest["cpu_pct"] != 12.5 || latest["mem_used_pct"] != 75.0 || len(latest["disks"].([]any)) != 1 {
+		t.Fatal(updated)
+	}
+	for _, secret := range []string{"secret", "hash", "token", fmt.Sprintf("%064x", []byte("edge-sg-02"))[:64]} {
+		if strings.Contains(created.data+updated.data, secret) {
+			t.Error("a secret is in an event: ", secret)
+		}
+	}
+
+	w.clock.Advance(time.Minute)
+	gone := r.next(t)
+	matches(t, gone.event, gone.data)
+	if got := payload(t, gone); got["status"] != "crit" || got["presence_state"] != "offline" || !strings.HasPrefix(got["status_reason"].(string), "No heartbeat since ") {
+		t.Fatal("a host that only ran out of time did not change: ", gone)
+	}
+
+	w.exec(t, "DELETE FROM hosts WHERE id = ?", id)
+	deleted := r.next(t)
+	matches(t, deleted.event, deleted.data)
+	if deleted.event != "host.deleted" || payload(t, deleted)["host_id"] != id {
+		t.Fatal(deleted)
+	}
+}
+
+func TestFR_HUB_07_H5_06_NothingIsSentBeforeACommitAndAFailedCommitSendsNothing(t *testing.T) {
+	w := newHubWorld(t)
+	ctx := context.Background()
+	before, _, err := w.feed.look(ctx, observed{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := func() (names []string) {
+		_, events, err := w.feed.look(ctx, before)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range events {
+			names = append(names, e.name)
+		}
+		return names
+	}
+	insert := func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec("INSERT INTO hosts (id, name, agent_secret_hash) VALUES (?, 'a', ?)", ids.New(ids.Host, w.clock.Now()), strings.Repeat("a", 64))
+		return err
+	}
+	rolled := errors.New("rolled back")
+	if err := w.db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+		if err := insert(tx); err != nil {
+			return err
+		}
+		if got := seen(); got != nil {
+			t.Error("an open transaction already made events: ", got)
+		}
+		return rolled
+	}); !errors.Is(err, rolled) {
+		t.Fatal(err)
+	}
+	if got := seen(); got != nil {
+		t.Fatal("a rolled back write made events: ", got)
+	}
+	if err := w.db.Hostwatch.Writer.Do(ctx, insert); err != nil {
+		t.Fatal(err)
+	}
+	if got := seen(); !slices.Equal(got, []string{"host.created"}) {
+		t.Fatal(got)
+	}
+}
+
+func TestFR_HUB_07_H5_06_AHostIsUpdatedAtMostOncePerObservation(t *testing.T) {
+	w := newHubWorld(t)
+	id := w.addHost(t, "a")
+	w.report(t, id, 1)
+	before, _, err := w.feed.look(context.Background(), observed{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for cpu := range 5 {
+		w.clock.Advance(time.Second)
+		w.report(t, id, float64(cpu))
+	}
+	now, events, err := w.feed.look(context.Background(), before)
+	if err != nil || len(events) != 1 || events[0].name != "host.updated" {
+		t.Fatal(events, err)
+	}
+	if _, events, _ = w.feed.look(context.Background(), now); len(events) != 0 {
+		t.Fatal("an unchanged host was sent again: ", events)
+	}
+	if observeEvery != 2*time.Second {
+		t.Fatal("host.updated is coalesced over 2 s (03 section 8.1)")
+	}
+}
+
+func (w *hubWorld) publish(n int) {
+	for i := range n {
+		w.feed.Publish("check.updated", map[string]any{"n": i})
+	}
+}
+
+func TestFR_HUB_07_2_6_H5_02_LastEventIDReplaysWithoutGapOrResyncs(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	srv := w.listen(t)
+	open := func(last string) *reader { return subscribe(t, srv.Client(), srv.URL, admin, last) }
+
+	r := open("")
+	start := r.opened(t).id
+	w.publish(3)
+	first := r.next(t)
+	second, third := r.next(t), r.next(t)
+	r.close()
+
+	again := open(first.id)
+	if hello := again.opened(t); hello.id != first.id {
+		t.Fatal(hello)
+	}
+	if got := []sse{again.next(t), again.next(t)}; got[0] != second || got[1] != third {
+		t.Fatal(got)
+	}
+	again.close()
+
+	wantResync := func(name, last, reason string) {
+		t.Helper()
+		r := open(last)
+		defer r.close()
+		if hello := r.opened(t); hello.id != "0" {
+			t.Fatal(name, "a client cut here would think it is current: ", hello)
+		}
+		got := r.next(t)
+		matches(t, "resync", got.data)
+		if got.event != "resync" || got.id != third.id || payload(t, got)["reason"] != reason {
+			t.Fatal(name, got)
+		}
+	}
+	wantResync("before the restart", fmt.Sprint(eventID(t, start)-1), "server_restart")
+	wantResync("never sent", fmt.Sprint(eventID(t, third.id)+1), "replay_unavailable")
+	wantResync("not a number", "12abc", "replay_unavailable")
+	wantResync("lost cut hello", "0", "server_restart")
+
+	quiet := open(third.id)
+	quiet.opened(t)
+	quiet.close()
+
+	w.clock.Advance(121 * time.Second)
+	wantResync("older than 120 s", first.id, "replay_unavailable")
+	if got := open(third.id); got.opened(t).id != third.id {
+		t.Fatal("nothing was missed, so there is nothing to resync")
+	}
+
+	w.publish(ringSize + 1)
+	if n := len(w.feed.ring); n != ringSize {
+		t.Fatal("the ring holds ", n)
+	}
+	r = open("")
+	r.opened(t)
+	wantLast := w.feed.ring[len(w.feed.ring)-1].id
+	over := open(third.id)
+	over.opened(t)
+	if got := over.next(t); got.event != "resync" || eventID(t, got.id) != wantLast {
+		t.Fatal("more than 500 events were missed: ", got)
+	}
+	edge := open(fmt.Sprint(wantLast - ringSize))
+	edge.opened(t)
+	for i := range ringSize {
+		if got := edge.next(t); eventID(t, got.id) != wantLast-ringSize+int64(i)+1 {
+			t.Fatal(i, got)
+		}
+	}
+}
+
+func TestFR_HUB_07_6_H5_03_CutConnectionsLoseNoEvent(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	srv := w.listen(t)
+	const total = 400
+	r := subscribe(t, srv.Client(), srv.URL, admin, "")
+	last := r.opened(t).id
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := range total {
+			w.feed.Publish("check.updated", map[string]any{"n": i})
+			time.Sleep(time.Millisecond)
+		}
+	}()
+	seen, cuts := []float64{}, 0
+	cut, overall := time.After(20*time.Millisecond), time.After(20*time.Second)
+	for len(seen) < total {
+		select {
+		case <-cut:
+			srv.CloseClientConnections()
+			cut = time.After(20 * time.Millisecond)
+		case frame, ok := <-r.frames:
+			switch {
+			case !ok:
+				cuts++
+				r = subscribe(t, srv.Client(), srv.URL, admin, last)
+			case frame.event == "resync":
+				t.Fatal("resync inside the ring: ", frame)
+			case frame.event == "check.updated":
+				last = frame.id
+				seen = append(seen, payload(t, frame)["n"].(float64))
+			case frame.id != "":
+				last = frame.id
+			}
+		case <-overall:
+			t.Fatal("stuck after ", len(seen), " with last ", last, " and ", cuts, " cuts")
+		}
+	}
+	<-done
+	for i, n := range seen {
+		if n != float64(i) {
+			t.Fatal("gap or repeat at ", i, seen[max(0, i-3):i+1])
+		}
+	}
+	if cuts < 3 {
+		t.Fatal("only ", cuts, " cuts")
+	}
+}
+
+func TestFR_HUB_07_H5_04_RevokedDemotedAndDisabledStreamsGetByeAndNothingElse(t *testing.T) {
+	for name, revoke := range map[string]func(w *hubWorld, t *testing.T, c cred){
+		"session revoked": func(w *hubWorld, t *testing.T, c cred) { w.exec(t, "UPDATE sessions SET revoked_at = 1") },
+		"role lowered": func(w *hubWorld, t *testing.T, c cred) {
+			w.exec(t, "UPDATE users SET role = 'viewer' WHERE email = 'ada@example.test'")
+		},
+		"user disabled": func(w *hubWorld, t *testing.T, c cred) {
+			w.exec(t, "UPDATE users SET disabled_at = 1 WHERE email = 'ada@example.test'")
+		},
+		"token revoked": func(w *hubWorld, t *testing.T, c cred) { w.exec(t, "UPDATE api_tokens SET revoked_at = 1") },
+		"session expired": func(w *hubWorld, t *testing.T, c cred) {
+			w.clock.Advance(31 * 24 * time.Hour)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newHubWorld(t)
+			admin, _ := w.people(t)
+			w.addUser(t, "root@example.test", "admin")
+			as := admin
+			if name == "token revoked" {
+				as = w.tokenFor(t, admin, "read")
+			}
+			if name == "session expired" {
+				w.feed.keepalive = 20 * time.Millisecond
+			}
+			w.start(t)
+			srv := w.listen(t)
+			r := subscribe(t, srv.Client(), srv.URL, as, "")
+			r.opened(t)
+			w.publish(1)
+			for r.next(t).event != "check.updated" {
+			}
+			revoke(w, t, as)
+			w.publish(1)
+			var rest []string
+			for _, frame := range r.ends(t) {
+				if frame.event != ":keepalive" {
+					rest = append(rest, frame.event)
+				}
+			}
+			if !slices.Equal(rest, []string{"bye"}) {
+				t.Fatal("after the change: ", rest)
+			}
+		})
+	}
+}
+
+func TestFR_HUB_07_H5_04_OtherWritesKeepTheStreamOpen(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	w.start(t)
+	srv := w.listen(t)
+	r := subscribe(t, srv.Client(), srv.URL, admin, "")
+	r.opened(t)
+	w.exec(t, "UPDATE hub_settings SET on_call_label = 'x'")
+	time.Sleep(50 * time.Millisecond)
+	w.publish(1)
+	if got := r.next(t); got.event != "check.updated" {
+		t.Fatal(got)
+	}
+}
+
+func TestFR_UI_03_FR_HUB_07_2_AKeepaliveComesWhenNothingHappens(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	w.feed.keepalive = 20 * time.Millisecond
+	srv := w.listen(t)
+	r := subscribe(t, srv.Client(), srv.URL, admin, "")
+	r.opened(t)
+	for range 3 {
+		if got := r.next(t); got.event != ":keepalive" {
+			t.Fatal(got)
+		}
+	}
+	if keepaliveEvery != 15*time.Second {
+		t.Fatal(keepaliveEvery)
+	}
+}
+
+func TestFR_HUB_07_H5_01_TenStreamsPerPrincipal(t *testing.T) {
+	w := newHubWorld(t)
+	admin, viewer := w.people(t)
+	srv := w.listen(t)
+	var open []*reader
+	for range streamsPerOwner {
+		open = append(open, subscribe(t, srv.Client(), srv.URL, admin, ""))
+	}
+	for _, r := range open {
+		r.opened(t)
+	}
+	if r := subscribe(t, srv.Client(), srv.URL, admin, ""); r.res.StatusCode != 429 {
+		t.Fatal(r.res.Status)
+	}
+	subscribe(t, srv.Client(), srv.URL, viewer, "").opened(t)
+	open[0].close()
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if r := subscribe(t, srv.Client(), srv.URL, admin, ""); r.res.StatusCode == 200 {
+			break
+		} else if time.Now().After(end) {
+			t.Fatal("a closed stream still counts")
+		}
+	}
+}
+
+func TestFR_HUB_07_H5_01_FiftyStreamsAndOneThatStopsReading(t *testing.T) {
+	w := newHubWorld(t)
+	var people []cred
+	for i := range 5 {
+		email := fmt.Sprintf("u%d@example.test", i)
+		w.addUser(t, email, "viewer")
+		people = append(people, w.sessionFor(t, email, "viewer"))
+	}
+	var hosts []string
+	for i := range 30 {
+		hosts = append(hosts, w.addHost(t, fmt.Sprintf("host-%02d", i)))
+	}
+	w.start(t)
+	srv := w.listen(t)
+	before := runtime.NumGoroutine()
+
+	stuck, err := net.Dial("tcp", strings.TrimPrefix(srv.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stuck.Close()
+	stuck.(*net.TCPConn).SetReadBuffer(1 << 10)
+	fmt.Fprintf(stuck, "GET /api/v1/stream HTTP/1.1\r\nHost: hub.example.test\r\nCookie: hw_session=%s\r\n\r\n", people[0].cookie)
+
+	var readers []*reader
+	for i := range 49 {
+		readers = append(readers, subscribe(t, srv.Client(), srv.URL, people[(i+1)%5], ""))
+	}
+	for _, r := range readers {
+		r.opened(t)
+	}
+	for _, id := range hosts {
+		w.report(t, id, 1)
+	}
+	filler := strings.Repeat("x", 16<<10)
+	var wait sync.WaitGroup
+	slowest := make([]time.Duration, len(readers))
+	start := time.Now()
+	for i, r := range readers {
+		wait.Go(func() {
+			updated, checks := map[string]bool{}, 0
+			for len(updated) < len(hosts) || checks < 400 {
+				select {
+				case frame, ok := <-r.frames:
+					switch {
+					case !ok:
+						t.Error("reader ", i, " was cut")
+						return
+					case frame.event == "host.updated":
+						updated[payload(t, frame)["host_id"].(string)] = true
+					case frame.event == "check.updated":
+						checks++
+					}
+				case <-time.After(5 * time.Second):
+					t.Error("reader ", i, " waited 5 s with ", len(updated), " hosts and ", checks, " events")
+					return
+				}
+			}
+			slowest[i] = time.Since(start)
+		})
+	}
+	for i := range 400 {
+		w.feed.Publish("check.updated", map[string]any{"n": i, "filler": filler})
+		if i%20 == 19 {
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	wait.Wait()
+	if worst := slices.Max(slowest); worst > 8*time.Second {
+		t.Fatal("a reader that stopped delayed the others: ", worst)
+	}
+	if len(w.feed.ring) > ringSize {
+		t.Fatal(len(w.feed.ring))
+	}
+	for _, r := range readers {
+		r.close()
+	}
+	for end := time.Now().Add(writeLimit + 5*time.Second); ; time.Sleep(100 * time.Millisecond) {
+		w.feed.mu.Lock()
+		open := len(w.feed.open)
+		w.feed.mu.Unlock()
+		srv.Client().CloseIdleConnections()
+		if open == 0 && runtime.NumGoroutine() <= before+2 {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal(open, " owners still hold streams; goroutines ", runtime.NumGoroutine(), ", before ", before)
+		}
+	}
+}
