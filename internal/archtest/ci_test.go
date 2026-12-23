@@ -150,3 +150,22 @@ func TestCI_WorkflowsAreSafeForAPublicRepository(t *testing.T) {
 		}
 	}
 }
+
+func TestCI_HeavyRunsOnlyByHandAsAnotherUserAndSavesNoCache(t *testing.T) {
+	heavy := repoFile(t, ".github/workflows/heavy.yml")
+	_, on, _ := strings.Cut(heavy, "\non:\n")
+	on, _, _ = strings.Cut(on, "\npermissions:")
+	if triggers := submatches(`(?m)^  (\w+):`, on); !slices.Equal(triggers, []string{"workflow_dispatch"}) {
+		t.Errorf("heavy.yml is triggered by %v", triggers)
+	}
+	for _, banned := range []string{`uses: \./`, `actions/cache(/save)?@`} {
+		if regexp.MustCompile(banned).MatchString(heavy) {
+			t.Errorf("heavy.yml matches %s", banned)
+		}
+	}
+	for _, want := range []string{"persist-credentials: false", "--uid=heavy", "--property=ProtectSystem=strict", "--expand-environment=no", `bash -eo pipefail -c "$COMMAND"`, "! -type f ! -type d -delete"} {
+		if !strings.Contains(heavy, want) {
+			t.Errorf("heavy.yml lacks %s", want)
+		}
+	}
+}
