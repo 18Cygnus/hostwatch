@@ -310,15 +310,18 @@ test('FR_UI_05 Change options makes a new command and then revokes the old one',
 test('FR_UI_05 U3_2 U3_11 closing gives focus back, stops asking and forgets the token', async (t) => {
   const { hub, app, trigger } = await addHost(t);
   await create(app);
+  hub.hosts = [host('web-1')];
+  hub.push('host.created', { host_id: 'hst_web-1', name: 'web-1', status: 'ok' });
+  await until(() => !trigger.isConnected, 'the page under the dialog drawn again');
   app.document.dispatchEvent(new app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   assert.equal(modal(app), null);
-  assert.equal(app.document.activeElement, trigger);
+  assert.equal(app.document.activeElement, $(app, '#top [data-act=addhost]'));
   await pause(400);
   const asked = () => calls(hub, 'GET /api/v1/enrollment-tokens/ent_1').length;
   const before = asked();
   await pause(2500);
   assert.equal(asked(), before);
-  trigger.click();
+  $(app, '#top [data-act=addhost]').click();
   await until(() => $(app, '#ah-create'), 'the options');
   assert.doesNotMatch(app.document.body.innerHTML, /hwe_/);
 });

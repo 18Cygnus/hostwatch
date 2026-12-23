@@ -66,13 +66,13 @@ function renderHost(){
           ${h.ip ? html`<button class="ghost primary btn" data-act="ssh" data-arg="${h.id}">${I.term}SSH</button>` : ''}
           ${CAN_WRITE && !DEMO ? html`<button class="ghost btn" data-act="hostpause" data-arg="${h.id}">${h.paused ? 'Resume' : 'Pause'}</button><button class="ghost btn" data-act="hostedit" data-arg="${h.id}">Edit</button>` : ''}</div>
       </div>
-      ${down ? html`<div class="m-err" style="margin-bottom:14px"><b>Host unreachable</b> · The agent last reported at <span class="mono">${h.lastReport}</span>. Showing the last known configuration.</div>` : ''}
+      ${down ? html`<div class="m-err" style="margin-bottom:14px"><b>Host unreachable</b> · The agent last reported at <span class="mono">${h.lastReport}</span> ${ZONE}. Showing the last known configuration.</div>` : ''}
       ${inc ? html`<button class="inc-link ${inc.sev} btn" data-act="toinc" data-arg="${inc.id}">${ICON[inc.sev]}${inc.status === 'ack' ? 'Acknowledged incident' : 'Open incident'}: ${inc.title}<span class="go"><span class="go-l">Open in Incidents</span>${I.arrow}</span></button>` : ''}
       <div class="cards">
-        ${card('CPU', fNum(h.cpu), h.cpu == null ? '' : '%', h.load == null ? 'No data' : html`load <span class="dr" data-live="hd-load">${fNum(h.load, 2)}</span>${h.cores ? ` on ${h.cores} cores` : ''}`, history.cpu, cpuC, h.cpu >= 85, 'hd-cpu')}
-        ${card('Memory', fNum(h.mem), h.mem == null ? '' : '%', h.mem == null ? 'No data' : h.ram ? html`<span class="dr" data-live="hd-memgb">${memGB(h)}</span> of ${h.ram} GB used` : '', history.mem, 'var(--c-mem)', h.mem >= 90, 'hd-mem')}
-        ${card('Disk', fNum(h.disk), h.disk == null ? '' : '%', h.disk == null ? 'No data' : html`<span data-live="hd-disk-hint">${h.diskHint}</span>`, history.disk, h.disk >= 85 ? 'var(--warn)' : 'var(--c-mem)', h.disk >= 85, 'hd-disk')}
-        ${card('Network', fNum(h.net), 'Mb/s', h.net == null ? 'No data' : html`<span data-live="hd-net-hint">${h.netHint}</span>`, history.net, 'var(--c-mem)', false, 'hd-net')}
+        ${card('CPU', fNum(h.cpu), h.cpu == null ? '' : '%', h.load == null ? h.note || 'No data' : html`load <span class="dr" data-live="hd-load">${fNum(h.load, 2)}</span>${h.cores ? ` on ${h.cores} cores` : ''}`, history.cpu, cpuC, h.cpu >= 85, 'hd-cpu')}
+        ${card('Memory', fNum(h.mem), h.mem == null ? '' : '%', h.mem == null ? h.note || 'No data' : h.ram ? html`<span class="dr" data-live="hd-memgb">${memGB(h)}</span> of ${h.ram} GB used` : '', history.mem, 'var(--c-mem)', h.mem >= 90, 'hd-mem')}
+        ${card('Disk', fNum(h.disk), h.disk == null ? '' : '%', h.disk == null ? h.note || 'No data' : html`<span data-live="hd-disk-hint">${h.diskHint}</span>`, history.disk, h.disk >= 85 ? 'var(--warn)' : 'var(--c-mem)', h.disk >= 85, 'hd-disk')}
+        ${card('Network', fNum(h.net), 'Mb/s', h.net == null ? h.note || 'No data' : html`<span data-live="hd-net-hint">${h.netHint}</span>`, history.net, 'var(--c-mem)', false, 'hd-net')}
       </div>
       <div class="card chart-card"><div class="chart-top"><h3>CPU and memory · ${RANGES[history.range].title}</h3>
         <div class="legend"><span><i style="background:${cpuC}"></i>CPU</span><span><i style="background:var(--c-mem)"></i>Memory</span>${alerting ? html`<span><i style="background:var(--crit);opacity:.6"></i>Alert at 85%</span>` : ''}${history.lost ? html`<span><i class="lg-zone"></i>No data since ${history.lost.at}</span>` : ''}${alerting ? html`<button class="chart-act btn" data-act="chartalert" data-arg="${h.id}">${I.bell}Create alert</button>` : ''}</div></div>

@@ -67,6 +67,7 @@ function toast(msg, {action, onAction, duration = 3600} = {}){
   toastCtl.add(c); c.arm();
 }
 
+let paneHost = null;   // whose panes are on screen: a redraw of the same host keeps them scrolled
 /* A selector to focus after the next render, when the element that had focus was rebuilt by it (focus after Save, B22). */
 let pendingFocus = null;
 /* render() rebuilds #side, #top, #mnav and #view. Whatever had focus there gets it back on its new copy, found by a
@@ -87,7 +88,8 @@ function focusRestore(f){
 function render(){
   pageShown();
   const prevPills = snapPills(), prevFocus = focusSnap();
-  const panes = [...document.querySelectorAll('#view :is(.hlist, .detail)')].map(e => [e.classList[0], e.scrollTop]);
+  const panes = [...document.querySelectorAll(paneHost === S.host ? '#view :is(.hlist, .detail)' : '#view .hlist')].map(e => [e.classList[0], e.scrollTop]);
+  paneHost = S.host;
   renderSide(); renderTop(); renderMobileNav(); syncStatusBar(); syncBanner();
   const v = document.getElementById('view');
   const prevCharts = snapMorph(v);

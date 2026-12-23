@@ -42,7 +42,7 @@ function hostRow(host, {now, zone}) {
   const waiting = host.paused ? 'Paused' : presence.state === 'never_seen' ? 'Waiting for first heartbeat' : '';
   const latest = waiting || presence.state === 'offline' ? null : host.latest;
   const silent = waiting || (presence.state === 'online' && !latest ? 'No recent samples' : '');
-  const used = latest?.disk_used_bytes, total = latest?.disk_total_bytes, rx = latest?.net_rx_bps, tx = latest?.net_tx_bps;
+  const mount = latest?.disk_worst_mount ?? 'Disk', used = latest?.disk_used_bytes, total = latest?.disk_total_bytes, rx = latest?.net_rx_bps, tx = latest?.net_tx_bps;
   const seen = presence.last_seen_at ? Date.parse(presence.last_seen_at) : null;
   return {
     id: host.id,
@@ -64,7 +64,7 @@ function hostRow(host, {now, zone}) {
     net: rx == null && tx == null ? null : megabits((rx ?? 0) + (tx ?? 0)),
     egress: tx == null ? null : tx * 8 / 1e6,
     netHint: rx == null && tx == null ? '' : `in ${megabits(rx ?? 0)} · out ${megabits(tx ?? 0)} Mb/s`,
-    diskHint: used == null || !total ? '' : `${latest?.disk_worst_mount ?? 'Disk'} · ${gigabytes(used)} of ${gigabytes(total)} GB`,
+    diskHint: used == null || !total ? '' : `${mount.length > 24 ? '…' + mount.slice(-23) : mount} · ${gigabytes(used)} of ${gigabytes(total)} GB`,
     uptime: uptimeText(latest?.uptime_seconds),
     status: host.status,
     alert: host.status_reason ?? undefined,

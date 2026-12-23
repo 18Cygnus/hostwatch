@@ -6,12 +6,11 @@ const flows: { route: string; steps: string[]; viewport?: typeof phone }[] = [
   { route: 'overview', steps: ['key Control+k', 'type uptime', 'key Enter'] },
   { route: 'overview', steps: ['key Control+k', 'key Escape'] },
   { route: 'overview', steps: ['key Control+k', 'type logo colorway', 'key Enter'] },
-  { route: 'overview', steps: ['[data-act=addhost]', '#ah-seg [data-m=docker]', '#ah-grp', 'key ArrowDown', 'key Enter', '#ah-sim'] },
+  { route: 'overview', steps: ['[data-act=addhost]', '#ah-grp', 'key ArrowDown', 'key Enter', '#ah-create', '#ah-seg [data-m=docker_compose]', '#ah-copy', '#ah-change', '#ah-cancel', '#ah-done'] },
   { route: 'overview', steps: ['[data-act=open][data-arg=db-primary], tr.row[data-arg=db-primary], [data-arg=db-primary]', '[data-act=range][data-arg="7d"]', '[data-act=close]'] },
   { route: 'overview', steps: ['[data-act=sort][data-arg=cpu]', '[data-act=scope][data-arg=Edge]', '[data-act=side]', '[data-act=scopemenu]'] },
   { route: 'overview', steps: ['[data-act=theme]', '[data-act=theme]', '[data-act=tune]', '[data-act=setscheme][data-arg=gruvbox]', '[data-act=tunetab][data-arg=navigation]', '[data-act=tunehost][data-arg="1"]', '[data-act=tunetab][data-arg=appearance]', '.tune [data-act=setlogocolour][data-arg=colorway]'] },
   { route: 'overview', steps: ['[data-act=cyclestate]', '[data-act=cyclestate]', '[data-act=cyclestate]', '[data-act=cyclestate]', '[data-act=livepause]'] },
-  { route: 'overview/db-primary', steps: ['[data-act=restartpop]', '[data-act=restartcancel]', '[data-act=restartpop]', '[data-act=restartgo]'] },
   { route: 'overview/db-primary', steps: ['[data-act=ssh]', '[data-act=chartalert]', 'key Escape'] },
   { route: 'incidents', steps: ['[data-act=move][data-arg=ack]', '[data-act=incmute]', '[data-act=check]', '[data-act=incrule]'] },
   { route: 'uptime', steps: ['[data-act=newcheck]', 'key Escape', '[data-act=ucheck]', '[data-act=urun]', '[data-act=upause]', '[data-act=uedit]'] },
@@ -79,12 +78,13 @@ test('FR_HUB_11 the Add host height morph can be interrupted', async ({ page }) 
   await prepare(page, { 'hw-live': '0' });
   await visit(page, 'overview', '');
   await page.locator('[data-act=addhost]').click();
+  await page.locator('#ah-create').click();
   await page.waitForTimeout(400);
   const code = page.locator('#ah-code');
   const height = () => code.evaluate((el) => el.getBoundingClientRect().height);
   const short = await height();
-  await page.locator('#ah-seg [data-m=docker]').click();
-  const [running, mid, turned] = await page.locator('#ah-seg [data-m=curl]').evaluate(
+  await page.locator('#ah-seg [data-m=docker_compose]').click();
+  const [running, mid, turned] = await page.locator('#ah-seg [data-m=one_liner]').evaluate(
     (button, start) =>
       new Promise<number[]>((resolve) => {
         const box = document.querySelector('#ah-code')!;

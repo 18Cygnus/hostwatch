@@ -86,13 +86,14 @@ test('FR_UI_01 U2_8 a release build shows the hub and no demo data', async ({ pa
   const csp = await guard(page);
   await signIn(page);
   await page.goto('/?data=worst&state=offline#/overview');
-  await expect(view(page)).toContainText('No hosts in All hosts');
+  await expect(view(page)).toContainText('No hosts yet');
+  await expect(view(page)).toContainText('0 of 1 done');
   await expect(page.locator('#sb-live')).toHaveClass('sb-live');
   await expect(page.locator('#side .nav-i')).toHaveText(['Overview', 'Settings']);
   await expect(page.locator('#side .side-foot')).toContainText('Ada Lovelace');
   expect(await page.locator('body').innerText()).not.toMatch(demo);
   await page.keyboard.press('Control+k');
-  await expect(page.locator('#cmdk-list')).not.toContainText(/Add host|alert rule|uptime check|Simulate/);
+  await expect(page.locator('#cmdk-list')).not.toContainText(/alert rule|uptime check|Simulate/);
   expect(refused).toEqual([]);
   expect(seen).toEqual([]);
   await csp();
@@ -112,38 +113,154 @@ test('FR_UI_03 U2_4 a hub that stops is offline within 10 s and live again witho
   expect(await page.evaluate(() => (window as any).hwSameDocument)).toBe(true);
 });
 
-test('FR_HUB_07 FR_UI_13 a real agent enrolled with a new token gets a row that the stream updates', async ({ page }) => {
+const api = async (page: Page, method: string, url: string, data?: object) => {
+  const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
+  return page.request.fetch(url, { method, headers: { Origin: origin, 'X-CSRF-Token': csrf_token }, data });
+};
+const listed = async (page: Page) => (await (await page.request.get('/api/v1/hosts')).json()).items as { id: string; name: string; status: string }[];
+
+let agent: ChildProcess | undefined;
+let load: (value: string) => void;
+const run = (name: string, token: string) => {
+  const proc = path.join(dir, 'proc');
+  cpSync(path.join(web, '../internal/agent/collect/testdata/container/proc'), proc, { recursive: true });
+  load = (value) => writeFileSync(path.join(proc, 'loadavg'), `${value} ${value} ${value} 1/100 1\n`);
+  load('0.11');
+  agent = spawn(path.join(dir, 'hw'), ['agent', 'run', '--allow-insecure-http', '--hub', origin, '--name', name, '--interval', '10', '--creds-file', path.join(dir, 'agent.json')], {
+    env: { ...process.env, HW_TOKEN: token, HW_PROC_ROOT: proc },
+  });
+};
+test.afterAll(() => void agent?.kill());
+
+test('FR_UI_05 U3_1 U3_11 from an empty hub, with the keyboard only, Add host turns green within 5 s of the first push', async ({ page }) => {
+  test.setTimeout(90_000);
+  const seen = errors(page);
+  const csp = await guard(page);
+  await signIn(page);
+  await page.goto('/#/overview');
+  const trigger = page.locator('#top [data-act=addhost]');
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#ah-grp .msel-btn')).toBeFocused();
+  for (let i = 0; i < 20 && !(await page.locator('#ah-create').evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#ah-copy')).toBeFocused();
+  await expect(page.locator('#modal-scrim .m-warn')).toContainText('runs as root');
+  const command = await page.locator('#ah-code').innerText();
+  expect(command).toContain(`curl -fsSL '${origin}/install.sh' | sudo sh -s -- --token hwe_`);
+  expect(command).toContain('--allow-insecure-http');
+  await expect(page.getByRole('status').filter({ hasText: 'Waiting for agent heartbeat' })).toBeVisible();
+  run('e2e-agent', /--token (\S+)/.exec(command)![1]);
+  await expect.poll(async () => (await listed(page))[0]?.status, { timeout: 40_000, intervals: [250] }).toBe('ok');
+  await expect(page.locator('#ah-wait')).toContainText('e2e-agent is reporting', { timeout: 5_000 });
+  await expect(page.locator('tr.row')).toContainText('e2e-agent', { timeout: 5_000 });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#modal-scrim')).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(view(page)).toContainText('All set');
+  expect(seen).toEqual([]);
+  await csp();
+});
+
+test('FR_HUB_07 FR_UI_13 the stream updates the row of a real agent without a list request', async ({ page }) => {
   test.setTimeout(90_000);
   const seen = errors(page);
   await signIn(page);
   await page.goto('/#/overview');
-  await expect(view(page)).toContainText('No hosts in All hosts');
-  const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
-  const created = await page.request.post('/api/v1/enrollment-tokens', { headers: { Origin: origin, 'X-CSRF-Token': csrf_token }, data: {} });
-  expect(created.status()).toBe(201);
-  const proc = path.join(dir, 'proc');
-  cpSync(path.join(web, '../internal/agent/collect/testdata/container/proc'), proc, { recursive: true });
-  const load = (value: string) => writeFileSync(path.join(proc, 'loadavg'), `${value} ${value} ${value} 1/100 1\n`);
-  load('0.11');
-  const agent = spawn(path.join(dir, 'hw'), ['agent', 'run', '--allow-insecure-http', '--hub', origin, '--name', 'e2e-agent', '--interval', '10', '--creds-file', path.join(dir, 'agent.json')], {
-    env: { ...process.env, HW_TOKEN: (await created.json()).secret, HW_PROC_ROOT: proc },
-  });
-  try {
-    const row = page.locator('tr.row[data-arg="e2e-agent"]');
-    await expect(row).toContainText('0.11', { timeout: 30_000 });
-    await expect(row).toContainText('0 Mb/s', { timeout: 30_000 });
-    await page.waitForTimeout(1000);
-    const listed: string[] = [];
-    page.on('request', (request) => new URL(request.url()).pathname.startsWith('/api/v1/hosts') && listed.push(request.url()));
-    const element = await row.elementHandle();
-    load('0.22');
-    await expect(row).toContainText('0.22', { timeout: 30_000 });
-    expect(await row.evaluate((now, before) => now === before, element)).toBe(true);
-    expect(listed).toEqual([]);
-    expect(seen).toEqual([]);
-  } finally {
-    agent.kill();
+  const row = page.locator('tr.row');
+  await expect(row).toContainText('0.11', { timeout: 30_000 });
+  await expect(row).toContainText('0 Mb/s', { timeout: 30_000 });
+  await page.waitForTimeout(1000);
+  const asked: string[] = [];
+  page.on('request', (request) => new URL(request.url()).pathname === '/api/v1/hosts' && asked.push(request.url()));
+  const element = await row.elementHandle();
+  load('0.22');
+  await expect(row).toContainText('0.22', { timeout: 30_000 });
+  expect(await row.evaluate((now, before) => now === before, element)).toBe(true);
+  expect(asked).toEqual([]);
+  expect(seen).toEqual([]);
+});
+
+test('FR_METRIC_06 U3_7 the chart of the real host says what GET series answers', async ({ page }) => {
+  const seen = errors(page);
+  const csp = await guard(page);
+  await signIn(page);
+  await page.goto('/#/overview');
+  await page.locator('tr.row').click();
+  const [host] = await listed(page);
+  await expect(page).toHaveURL(new RegExp(`#/overview/${host.id}$`));
+  for (const [range, points] of [['1h', 60], ['24h', 96], ['7d', 84]] as const) {
+    const answer = page.waitForResponse((r) => r.url().includes(`/series?`) && r.url().includes(`range=${range}`));
+    if (range === '24h') await page.locator('[data-act=range][data-arg="1h"]').click();
+    await page.locator(`[data-act=range][data-arg="${range}"]`).click();
+    const body = await (await answer).json();
+    const cpu = body.series.find((s: any) => s.metric === 'cpu_pct').avg as (number | null)[];
+    const mem = body.series.find((s: any) => s.metric === 'mem_used_pct').avg as (number | null)[];
+    const value = (v: number | null) => (v == null ? '—' : `${+v.toFixed(1)}%`);
+    await expect(page.locator('.tips i')).toHaveCount(points);
+    expect(await page.locator('.tips i').evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.tip))).toEqual(cpu.map((v, i) => (v == null && mem[i] == null ? 'No data' : `CPU ${value(v)} · Memory ${value(mem[i])}`)));
+    await expect(view(page)).not.toContainText(/NaN|null|undefined/);
   }
+  await page.locator('[data-act=range][data-arg="1h"]').click();
+  await page.locator('.tips i').last().hover();
+  await expect(page.locator('.tip')).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 500 });
+  await page.locator('.detail').evaluate((pane) => (pane.scrollTop = 120));
+  await page.locator('[data-act=range][data-arg="7d"]').evaluate((button: HTMLElement) => button.click());
+  await expect(view(page)).toContainText('last 7 days');
+  expect(await page.locator('.detail').evaluate((pane) => pane.scrollTop)).toBe(120);
+  expect(seen).toEqual([]);
+  await csp();
+});
+
+test('FR_METRIC_07 U3_8 the KPIs and the first steps match GET /hosts/summary and GET /hub/status', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/#/overview');
+  const summary = await (await page.request.get('/api/v1/hosts/summary')).json();
+  const { onboarding } = await (await page.request.get('/api/v1/hub/status')).json();
+  await expect(page.locator('.strip .stat .v')).toHaveText([`${summary.total}`, `${summary.healthy}`, `${summary.warning}`, `${summary.down}`, summary.avg_cpu_pct == null ? '—' : `${Math.round(summary.avg_cpu_pct)}%`, `${Math.round((summary.egress_bps * 8) / 1e6)}Mb/s`]);
+  expect(onboarding.host_added).toBe(true);
+  await expect(page.locator('.steps')).toHaveCount(0);
+});
+
+test('FR_UI_01 U3_4 without the clipboard API the command is copied by selection or left selected', async ({ page }) => {
+  await signIn(page);
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+  await page.goto('/#/overview');
+  await page.locator('#top [data-act=addhost]').click();
+  await page.locator('#ah-create').click();
+  await page.locator('#ah-copy').click();
+  await expect(page.locator('#ah-copy')).toHaveText(/Copied|Press/);
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe(await page.locator('#ah-code').innerText());
+});
+
+test('FR_HOST_06 U3_9 pause, rename and delete show in a second tab', async ({ page, context }) => {
+  const seen = errors(page);
+  await signIn(page);
+  await page.goto('/#/overview');
+  const other = await context.newPage();
+  await other.goto('/#/overview');
+  await expect(other.locator('tr.row')).toContainText('e2e-agent');
+  await page.locator('tr.row').click();
+  await page.locator('[data-act=hostpause]').click();
+  await expect(page.locator('[data-act=hostpause]')).toHaveText('Resume');
+  await expect(other.locator('tr.row')).toContainText('Paused');
+  await page.locator('[data-act=hostpause]').click();
+  await expect(other.locator('tr.row')).not.toContainText('Paused');
+  await page.locator('[data-act=hostedit]').click();
+  await page.locator('#he-name').fill('renamed-agent');
+  await page.locator('#he-role').fill('Test host');
+  await page.locator('#he-save').click();
+  await expect(page.locator('.dhead h1')).toHaveText('renamed-agent');
+  await expect(other.locator('tr.row')).toContainText('renamed-agent');
+  agent?.kill();
+  await page.locator('[data-act=hostedit]').click();
+  await page.locator('#he-delete').click();
+  await expect(page.locator('#modal-scrim')).toContainText('metrics and events are removed');
+  await page.locator('#he-delete-yes').click();
+  await expect(view(page)).toContainText('No hosts yet');
+  await expect(other.locator('#view')).toContainText('No hosts yet');
+  expect(seen).toEqual([]);
 });
 
 test('AC_SEC_05 FR_UI_14 hostile strings from the hub are text in a real browser', async ({ page }) => {
@@ -206,7 +323,7 @@ test('FR_UI_13 U2_9 eight hours of updates for thirty hosts leave nodes, listene
   await run(0, 100);
   const before = await counters();
   await run(100, 1920);
-  await expect(page.locator('[data-live="h-cpu-node-0"]')).toHaveText(`${10 + (1919 % 7)}%`);
+  await expect(page.locator('[data-live="h-cpu-hst_0"]')).toHaveText(`${10 + (1919 % 7)}%`);
   const after = await counters();
   expect(Math.abs(after.Nodes - before.Nodes)).toBeLessThan(100);
   expect(after.JSEventListeners - before.JSEventListeners).toBeLessThan(10);
@@ -218,5 +335,41 @@ for (const [asset, shown] of [['app.js', 'hostwatch could not start'], ['theme-b
     await page.route(`**/${asset}`, (route) => route.abort());
     await page.goto('/');
     await expect(page.getByRole('alert')).toContainText(shown);
+  });
+}
+
+const long = `${'a'.repeat(30)}-${'b'.repeat(33)}`;
+for (const width of [390, 768, 1440]) {
+  test(`FR_UI_01 U3_6 every state, long and non-Latin names and extreme numbers fit at ${width} px`, async ({ page }) => {
+    const seen = errors(page);
+    await page.setViewportSize({ width, height: 900 });
+    await signIn(page);
+    const now = new Date().toISOString();
+    const base = (id: string, name: string, more: object = {}) => ({ id, name, group: { id: 'grp_1', name: 'Disaster recovery (Singapore) and other long group names' }, tags: [], status: 'ok', paused: false, role: 'ロール'.repeat(30), provider: 'P'.repeat(60), region: 'Jakarta', address: '2001:0db8:85a3:0000:0000:8a2e:0370:7334', os: 'Oracle Linux Server 9.4 (Plow) with a very long name', cores: 512, ram_total_bytes: 8 * 2 ** 50, open_incident_count: 0, created_at: now, presence: { state: 'online', last_seen_at: now, clock_skewed: false }, latest: { sampled_at: now, cpu_pct: 100, mem_used_pct: 100, disk_used_pct: 100, disk_used_bytes: 9e18, disk_total_bytes: 9.2e18, disk_worst_mount: `/var/lib/${'x'.repeat(200)}`, load15: 1000, net_rx_bps: 1.25e11, net_tx_bps: 1.25e11, uptime_seconds: 3e9 }, ...more });
+    const none = { sampled_at: now, cpu_pct: null, mem_used_pct: null, disk_used_pct: null, load15: null, net_rx_bps: null, net_tx_bps: null, uptime_seconds: null };
+    const hosts = [base('hst_long', long), base('hst_cjk', 'サーバー-数据库-сервер-خادم'), base('hst_none', 'no-values', { latest: none, role: null, provider: null, region: null, address: null, os: null, cores: null, ram_total_bytes: null }), base('hst_warn', 'warn', { status: 'warn', status_reason: 'CPU above 85% for 18 minutes on the busiest of all the cores' }), base('hst_crit', 'crit', { status: 'crit', status_reason: 'No heartbeat since 2 Jan 15:04', presence: { state: 'offline', last_seen_at: '2026-01-02T15:04:00Z', clock_skewed: false }, latest: null }), base('hst_pend', 'pending', { status: 'pending', status_reason: 'Waiting for first heartbeat', presence: { state: 'never_seen', clock_skewed: false }, latest: null }), base('hst_paus', 'paused', { status: 'paused', paused: true })];
+    await page.route('**/api/v1/hosts?*', (route) => route.fulfill({ json: { items: hosts, next_cursor: null } }));
+    await page.route('**/api/v1/metrics/sparklines?*', (route) => route.fulfill({ json: { hosts: {} } }));
+    await page.route('**/api/v1/hosts/*/series?*', (route) => {
+      const values = Array.from({ length: 96 }, (_, i) => (i > 20 && i < 30 ? null : i % 2 ? 100 : 0));
+      return route.fulfill({ json: { range: '24h', from: new Date(Date.now() - 86_400_000).toISOString(), to: now, buckets: values.map((_, i) => new Date(Date.now() - (96 - i) * 900_000).toISOString()), no_data_since: null, series: ['cpu_pct', 'mem_used_pct', 'disk_used_pct', 'net_rx_bps', 'net_tx_bps'].map((metric) => ({ metric, avg: values, max: values })) } });
+    });
+    await page.route('**/api/v1/events?*', (route) => route.fulfill({ json: { items: [{ id: 1, ts: now, kind: 'check_state', level: 'crit', host: { id: 'hst_long', name: long }, text: 'x'.repeat(200) }], next_cursor: null } }));
+    const overflow = () => page.evaluate(() => [...document.querySelectorAll('#view, #view .detail, #view .tablewrap, .modal, #view .hlist')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => `${e.className} ${e.scrollWidth}>${e.clientWidth}`));
+    await page.goto('/#/overview');
+    await expect(page.locator('tr.row')).toHaveCount(hosts.length);
+    await expect(view(page)).not.toContainText(/NaN|null|undefined|Infinity/);
+    expect.soft(await overflow(), 'overview').toEqual([]);
+    const heights = await page.locator('tr.row').evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height));
+    expect(new Set(heights.map(Math.round)).size).toBe(1);
+    if (process.env.HW_SHOTS) await page.screenshot({ path: `${process.env.HW_SHOTS}/overview-${width}.png` });
+    for (const host of hosts) {
+      await page.goto(`/#/overview/${host.id}`);
+      await expect(page.locator('.dhead h1')).toHaveText(host.name);
+      await expect(view(page)).not.toContainText(/NaN|null|undefined|Infinity/);
+      expect.soft(await overflow(), host.name).toEqual([]);
+      if (process.env.HW_SHOTS && ['hst_long', 'hst_none', 'hst_crit'].includes(host.id)) await page.screenshot({ path: `${process.env.HW_SHOTS}/${host.id}-${width}.png` });
+    }
+    expect(seen.filter((line) => !line.includes('429'))).toEqual([]);
   });
 }
