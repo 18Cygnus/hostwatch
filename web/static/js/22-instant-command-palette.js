@@ -44,24 +44,24 @@ function cmdkScore(q, it){
 }
 function buildCmdkCatalog(){
   const items = [];
-  INC.filter(i => i.status === 'open').forEach(i => items.push({id:'inc:'+i.id, group:'Triage & Incidents', title:i.title, sub:`Open ${i.sev} incident · ${i.host} · ${i.ago}`, tag:'Incident', icon:sevIcon(i), kw:`incident triage ack acknowledge resolve ${i.host} ${i.sev}`, run:() => go('#/incidents/' + i.id)}));
+  INC.filter(i => i.status === 'open').forEach(i => items.push({need:'incidents', id:'inc:'+i.id, group:'Triage & Incidents', title:i.title, sub:`Open ${i.sev} incident · ${i.host} · ${i.ago}`, tag:'Incident', icon:sevIcon(i), kw:`incident triage ack acknowledge resolve ${i.host} ${i.sev}`, run:() => go('#/incidents/' + i.id)}));
   items.push(
-    {id:'act:addhost', srv:true, group:'Quick Actions', title:'Add host (agent one-liner)', sub:'Install agent and auto-create ping check', tag:'Action', kw:'new server install agent docker', run:() => openAddHost()},
-    {id:'act:newrule', srv:true, group:'Quick Actions', title:'New alert rule', sub:'Open 4-step rule editor with backtest', tag:'Action', kw:'create alert threshold rule', run:() => openRuleEditor(null)},
-    {id:'act:newcheck', srv:true, group:'Quick Actions', title:'New uptime check', sub:'HTTP(S), TCP, or Ping monitor', tag:'Action', kw:'add monitor probe uptime', run:() => openCheckModal(null)},
+    {need:'addhost', id:'act:addhost', srv:true, group:'Quick Actions', title:'Add host (agent one-liner)', sub:'Install agent and auto-create ping check', tag:'Action', kw:'new server install agent docker', run:() => openAddHost()},
+    {need:'alerts', id:'act:newrule', srv:true, group:'Quick Actions', title:'New alert rule', sub:'Open 4-step rule editor with backtest', tag:'Action', kw:'create alert threshold rule', run:() => openRuleEditor(null)},
+    {need:'uptime', id:'act:newcheck', srv:true, group:'Quick Actions', title:'New uptime check', sub:'HTTP(S), TCP, or Ping monitor', tag:'Action', kw:'add monitor probe uptime', run:() => openCheckModal(null)},
     {id:'act:theme', group:'Quick Actions', title:`Switch to ${ROOT.dataset.theme === 'dark' ? 'Light' : 'Dark'} mode`, sub:'Toggle color theme', tag:'Theme', kw:`${ROOT.dataset.theme === 'dark' ? 'light' : 'dark'} mode appearance theme`, run:() => toggleTheme()},
     ...Object.entries(LOGO_COLOURS).map(([k, l]) => ({id:'logoc:'+k, group:'Logo colour', title:`Logo: ${l}`, sub:ROOT.dataset.logoColour === k ? 'Current colour' : k === 'accent' ? 'Tile in the colorway accent' : 'Panel tile, accent in the mark', tag:'Logo', kw:'logo colour color brand favicon tile mark icon', run:() => setLogoColour(k)})),
-    {id:'act:live', group:'Quick Actions', title:LIVE.on ? 'Pause live metric simulation' : 'Resume live metric simulation', sub:'Toggle 3.5s metric ticks & digit roll', tag:'Live', kw:'pause resume stream live digit roll', run:() => ACT.livepause()},
-    {id:'act:quiet', srv:true, group:'Quick Actions', title:`Quiet hours: turn ${AL.quiet ? 'off' : 'on'} (23:00–07:00)`, sub:'Hold Tell me today alerts for 08:00 summary', tag:'Alerts', kw:'quiet hours sleep dnd night mute silence', run:() => { AL.quiet = !AL.quiet; lsSet('hw-quiet', AL.quiet ? '1' : '0'); render(); toast(`Quiet hours ${AL.quiet ? 'on (23:00–07:00)' : 'off'}`); }},
+    {need:'demo', id:'act:live', group:'Quick Actions', title:LIVE.on ? 'Pause live metric simulation' : 'Resume live metric simulation', sub:'Toggle 3.5s metric ticks & digit roll', tag:'Live', kw:'pause resume stream live digit roll', run:() => ACT.livepause()},
+    {need:'alerts', id:'act:quiet', srv:true, group:'Quick Actions', title:`Quiet hours: turn ${AL.quiet ? 'off' : 'on'} (23:00–07:00)`, sub:'Hold Tell me today alerts for 08:00 summary', tag:'Alerts', kw:'quiet hours sleep dnd night mute silence', run:() => { AL.quiet = !AL.quiet; render(); toast(`Quiet hours ${AL.quiet ? 'on (23:00–07:00)' : 'off'}`); }},
     {id:'act:side', group:'Quick Actions', title:ROOT.dataset.side === 'collapsed' ? 'Expand sidebar' : 'Collapse sidebar to rail', sub:'Shortcut: [', tag:'View', kw:'sidebar rail collapse expand', run:() => setCollapsed(ROOT.dataset.side !== 'collapsed', {instant: true})},
-    ...STATE_LIST.map(st => ({id:'st:'+st, group:'Data States', title:`Simulate state: ${st[0].toUpperCase()+st.slice(1)}`, sub:st === 'live' ? 'Healthy live telemetry' : st === 'loading' ? 'Skeleton in the page’s layout' : st === 'stale' ? 'Retained snapshot + amber banner' : 'Connection lost + cached snapshot', tag:'State', kw:`state simulate ${st} disconnected error skeleton`, run:() => setDataState(st)})),
-    ...[['overview','Overview'],['incidents','Incidents'],['uptime','Uptime checks'],['logs','Logs'],['alerts','Alert rules'],['settings','Settings']].map(([k, l]) => ({id:'pg:'+k, group:'Pages', title:`Go to ${l}`, sub:`Navigate to ${l}`, tag:'Page', kw:`page nav ${k} ${l}`, run:() => navTo(k)})),
+    ...STATE_LIST.map(st => ({need:'demo', id:'st:'+st, group:'Data States', title:`Simulate state: ${st[0].toUpperCase()+st.slice(1)}`, sub:st === 'live' ? 'Healthy live telemetry' : st === 'loading' ? 'Skeleton in the page’s layout' : st === 'stale' ? 'Retained snapshot + amber banner' : 'Connection lost + cached snapshot', tag:'State', kw:`state simulate ${st} disconnected error skeleton`, run:() => setDataState(st)})),
+    ...[['overview','Overview'],['incidents','Incidents'],['uptime','Uptime checks'],['logs','Logs'],['alerts','Alert rules'],['settings','Settings']].map(([k, l]) => ({need:k, id:'pg:'+k, group:'Pages', title:`Go to ${l}`, sub:`Navigate to ${l}`, tag:'Page', kw:`page nav ${k} ${l}`, run:() => navTo(k)})),
     ...scopeGroups().map(([g, n]) => ({id:'sc:'+g, group:'Scopes', title:`Scope: ${scopeName(g)}`, sub:`${fmtN(n)} hosts`, tag:'Scope', kw:`scope filter group ${g}`, run:() => ACT.scope(g)})),
-    ...HOSTS.map(h => ({id:'h:'+h.id, group:'Hosts', title:h.id, sub:`${h.ip} · ${h.group} · ${h.role}`, tag:'Host', icon:sicon(h.status), monoSub:true, kw:`host server ${h.id} ${h.ip} ${h.group} ${h.role} ${h.region}`, run:() => go('#/overview/' + h.id)})),
-    ...CHECKS.map(c => ({id:'ck:'+c.id, group:'Uptime checks', title:c.name, sub:`${c.type} · ${c.target} · ${c.paused ? 'Paused' : c.ms == null ? 'timeout' : fmtMs(c.ms)}`, tag:'Check', icon:sicon(c.paused ? 'ok' : c.st), monoSub:true, kw:`uptime check ${c.name} ${c.target} ${c.type} ${c.group}`, run:() => go('#/uptime/' + c.id)})),
-    ...RULES.map(r => ({id:'rl:'+r.id, group:'Alert rules', title:r.name, sub:`${URG[r.urg].name} · ${sentText(r)}`, tag:'Rule', icon:ruleIcon(r, ruleState(r)), kw:`alert rule ${r.name} ${r.scope} ${URG[r.urg].name}${r.mute ? ' muted' : ''}`, run:() => { AL.tab = 'rules'; go('#/alerts/' + r.id); }}))
+    ...HOSTS.map(h => ({need:'host', id:'h:'+h.id, group:'Hosts', title:h.id, sub:`${h.ip} · ${h.group} · ${h.role}`, tag:'Host', icon:sicon(h.status), monoSub:true, kw:`host server ${h.id} ${h.ip} ${h.group} ${h.role} ${h.region}`, run:() => go('#/overview/' + h.id)})),
+    ...CHECKS.map(c => ({need:'uptime', id:'ck:'+c.id, group:'Uptime checks', title:c.name, sub:`${c.type} · ${c.target} · ${c.paused ? 'Paused' : c.ms == null ? 'timeout' : fmtMs(c.ms)}`, tag:'Check', icon:sicon(c.paused ? 'ok' : c.st), monoSub:true, kw:`uptime check ${c.name} ${c.target} ${c.type} ${c.group}`, run:() => go('#/uptime/' + c.id)})),
+    ...RULES.map(r => ({need:'alerts', id:'rl:'+r.id, group:'Alert rules', title:r.name, sub:`${URG[r.urg].name} · ${sentText(r)}`, tag:'Rule', icon:ruleIcon(r, ruleState(r)), kw:`alert rule ${r.name} ${r.scope} ${URG[r.urg].name}${r.mute ? ' muted' : ''}`, run:() => { AL.tab = 'rules'; go('#/alerts/' + r.id); }}))
   );
-  return items;
+  return items.filter(x => (x.need === 'demo' ? DEMO : !PENDING.has(x.need)) && (CAN_WRITE || !x.srv));
 }
 const TRIAGE = 'Triage & Incidents', TRIAGE_CAP = 5;
 /* Triage shows at most five incidents; the rest are one row away in the Incidents inbox (C13). */
@@ -95,14 +95,14 @@ function renderCmdkList(q){
   const list = document.getElementById('cmdk-list'), inp = document.getElementById('cmdk-q'); if (!list) return;
   inp?.setAttribute('aria-expanded', String(!!cmdkItems.length));   // nothing listed: the listbox is not "expanded" (C23)
   const cnt = document.getElementById('cmdk-cnt'), n = cmdkItems.filter(x => !x.more).length;
-  if (cnt) cnt.innerHTML = `${n} ${n === 1 ? 'result' : 'results'}<span class="ms"> · 0ms</span>`;
-  if (!cmdkItems.length){ list.innerHTML = `<div class="cmdk-empty">No matches for “${esc(q)}”. Try a host name, incident, check, or action like “dark” or “stale”.</div>`; inp?.removeAttribute('aria-activedescendant'); return; }
-  let html = '';
+  if (cnt) setHTML(cnt, html`${n} ${n === 1 ? 'result' : 'results'}<span class="ms"> · 0ms</span>`);
+  if (!cmdkItems.length){ setHTML(list, html`<div class="cmdk-empty">No matches for “${q}”. Try a host name, incident, check, or action like “dark” or “stale”.</div>`); inp?.removeAttribute('aria-activedescendant'); return; }
+  const parts = [];
   cmdkItems.forEach((it, i) => {
-    if (it.group !== cmdkItems[i - 1]?.group) html += `${i ? '</div>' : ''}<div role="group" aria-label="${esc(it.group)}"><div class="cmdk-g" aria-hidden="true">${esc(it.group)}</div>`;
-    html += `<button class="cmdk-r btn${it.more ? ' cmdk-more' : ''}" role="option" id="cmdk-o${i}" tabindex="-1" data-ci="${i}" aria-selected="${i === 0}"${it.ro ? ' aria-disabled="true"' : ''}>${it.icon || '<span class="si" aria-hidden="true"></span>'}<span class="cm-m"><span class="cm-t">${esc(it.title)}</span>${it.sub ? `<span class="cm-s${it.monoSub ? ' mono' : ''}">${esc(it.sub)}</span>` : ''}</span>${it.tag ? `<span class="cm-tag">${esc(it.tag)}</span>` : ''}</button>`;
+    if (it.group !== cmdkItems[i - 1]?.group) parts.push(html`${i ? html`</div>` : ''}<div role="group" aria-label="${it.group}"><div class="cmdk-g" aria-hidden="true">${it.group}</div>`);
+    parts.push(html`<button class="cmdk-r btn${it.more ? ' cmdk-more' : ''}" role="option" id="cmdk-o${i}" tabindex="-1" data-ci="${i}" aria-selected="${i === 0}"${it.ro ? html` aria-disabled="true"` : ''}>${it.icon || html`<span class="si" aria-hidden="true"></span>`}<span class="cm-m"><span class="cm-t">${it.title}</span>${it.sub ? html`<span class="cm-s${it.monoSub ? ' mono' : ''}">${it.sub}</span>` : ''}</span>${it.tag ? html`<span class="cm-tag">${it.tag}</span>` : ''}</button>`);
   });
-  list.innerHTML = html + '</div>';
+  setHTML(list, [parts, html`</div>`]);
   inp?.setAttribute('aria-activedescendant', 'cmdk-o0');
 }
 function execCmdk(i){
@@ -115,7 +115,7 @@ function openCmdk(){
   closeMobileSheet({instant: true});   // one layer at a time: the palette replaces the More sheet
   cmdkPrevFocus = document.activeElement;
   // Combobox pattern: focus never leaves the input; ↑/↓ move aria-activedescendant over the options (C23).
-  cmdkScrim.innerHTML = `<div class="cmdk"><div class="cmdk-in">${I.search}<input id="cmdk-q" type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="Search commands" placeholder="Jump to host, incident, check, alert rule, or command…" autocomplete="off" spellcheck="false" enterkeyhint="go"><span class="kbd">Esc</span></div><div class="cmdk-list" id="cmdk-list" role="listbox" aria-label="Commands"></div><div class="cmdk-ft"><span class="hint"><span class="kbd">↑↓</span> move</span><span class="hint"><span class="kbd">↵</span> run</span><span class="hint"><span class="kbd">Ctrl+K</span> close</span><span class="sp"></span><span id="cmdk-cnt"></span></div></div>`;
+  setHTML(cmdkScrim, html`<div class="cmdk"><div class="cmdk-in">${I.search}<input id="cmdk-q" type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="Search commands" placeholder="Jump to host, incident, check, alert rule, or command…" autocomplete="off" spellcheck="false" enterkeyhint="go"><span class="kbd">Esc</span></div><div class="cmdk-list" id="cmdk-list" role="listbox" aria-label="Commands"></div><div class="cmdk-ft"><span class="hint"><span class="kbd">↑↓</span> move</span><span class="hint"><span class="kbd">↵</span> run</span><span class="hint"><span class="kbd">Ctrl+K</span> close</span><span class="sp"></span><span id="cmdk-cnt"></span></div></div>`);
   cmdkScrim.hidden = false;
   renderCmdkList('');
   const inp = document.getElementById('cmdk-q'); inp.focus();
@@ -123,7 +123,7 @@ function openCmdk(){
 }
 function closeCmdk(restore = true){
   if (cmdkScrim.hidden) return;
-  cmdkScrim.hidden = true; cmdkScrim.innerHTML = '';
+  cmdkScrim.hidden = true; setHTML(cmdkScrim, '');
   if (restore) cmdkPrevFocus?.focus?.();
   cmdkPrevFocus = null;
 }

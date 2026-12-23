@@ -5,10 +5,10 @@ LDFLAGS     := -s -w -X $(PKG)/internal/version.Version=$(VERSION)
 OFFLINE     ?= unshare -rn sh -c 'ip link set lo up && exec "$$@"' --
 SPEC_DIR    ?= $(HOME)/Study/prototypes/vps-dashboard/spec
 MAX_BINARY_BYTES := 41943040
-DEV_PACKAGES := ./internal/cli ./internal/devtools
+DEV_PACKAGES := ./internal/cli ./internal/devtools ./web
 CONTRACTS   := openapi.yaml schema-hostwatch.sql schema-metrics.sql
 
-.PHONY: check fmt tidy vet staticcheck vuln test ui-diff ui-e2e benchcmp spec-sync spec-check build build-dev build-all
+.PHONY: check fmt tidy vet staticcheck vuln test ui-diff ui-check ui-lint ui-types ui-test ui-e2e benchcmp spec-sync spec-check build build-dev build-all
 
 check: fmt tidy vet staticcheck vuln test ui-diff spec-check build-all
 
@@ -38,6 +38,22 @@ test:
 
 ui-diff:
 	scripts/ui-diff
+
+ui-check: ui-lint ui-types ui-test
+
+ui-lint: web/tools/node_modules/.package-lock.json
+	scripts/ui-lint
+
+ui-types: web/tools/node_modules/.package-lock.json
+	scripts/gen-api-types
+	cd web/tools && npx --no-install tsc -p tsconfig.json
+	scripts/ui-names
+
+ui-test: web/tools/node_modules/.package-lock.json
+	cd web/tools && node --test test/*.test.mjs
+
+web/tools/node_modules/.package-lock.json: web/tools/package-lock.json
+	cd web/tools && npm ci
 
 ui-e2e:
 	cd web/tools && npm ci && npx playwright test -c e2e $(PLAYWRIGHT_ARGS)

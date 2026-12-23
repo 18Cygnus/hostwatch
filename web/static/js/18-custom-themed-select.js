@@ -10,8 +10,8 @@ function hwSelectHTML(id, options, value, name = ''){   // name: its own word wh
   if (value && !options.some(o => !o.group && o.value === value)) options = [...options, {value, label: value, sub: 'current'}];
   const flat = options.filter(o => !o.group);
   const cur = flat.find(o => o.value === value) || flat[0] || {value: '', label: ''};
-  return `<div class="msel" id="${id}" data-value="${esc(cur.value)}" data-opts="${esc(JSON.stringify(options))}">${name ? `<span class="sr" id="${id}-n">${esc(name)}</span>` : ''}
-    <button type="button" class="msel-btn btn" role="combobox" aria-haspopup="listbox" aria-controls="hw-selmenu" aria-expanded="false"><span class="msel-v" id="${id}-v">${esc(cur.label)}</span>${I.caret}</button>
+  return html`<div class="msel" id="${id}" data-value="${cur.value}" data-opts="${JSON.stringify(options)}">${name ? html`<span class="sr" id="${id}-n">${name}</span>` : ''}
+    <button type="button" class="msel-btn btn" role="combobox" aria-haspopup="listbox" aria-controls="hw-selmenu" aria-expanded="false"><span class="msel-v" id="${id}-v">${cur.label}</span>${I.caret}</button>
   </div>`;
 }
 function getSelectVal(root, id){ return root.querySelector('#' + id)?.dataset.value ?? ''; }
@@ -19,7 +19,7 @@ function closeSelectMenus(restoreFocus = false){
   if (!activeSelect) return;
   const btn = activeSelect.querySelector('.msel-btn');
   btn?.classList.toggle('kb', pillStill()); btn?.setAttribute('aria-expanded', 'false'); btn?.removeAttribute('aria-activedescendant');
-  selMenuEl.hidden = true; selMenuEl.innerHTML = '';
+  selMenuEl.hidden = true; setHTML(selMenuEl, '');
   const prev = activeSelect; activeSelect = null;
   if (restoreFocus) prev.querySelector('.msel-btn')?.focus();
 }
@@ -30,11 +30,11 @@ function openSelectMenu(wrap){
   const opts = JSON.parse(wrap.dataset.opts || '[]');
   const cur = wrap.dataset.value;
   let idx = 0, curIdx = 0;
-  selMenuEl.innerHTML = opts.map(o => {
-    if (o.group) return `<div class="msel-grp">${esc(o.group)}</div>`;
+  setHTML(selMenuEl, opts.map(o => {
+    if (o.group) return html`<div class="msel-grp">${o.group}</div>`;
     const i = idx++; if (o.value === cur) curIdx = i;
-    return `<button type="button" class="msel-opt btn" role="option" id="hw-opt-${i}" tabindex="-1" data-v="${esc(o.value)}" data-l="${esc(o.label)}" data-oi="${i}" aria-selected="${o.value === cur}"><span class="msel-l">${esc(o.label)}</span>${o.sub ? `<span class="msel-sub">${esc(o.sub)}</span>` : ''}<span class="msel-ck">${I.check}</span></button>`;
-  }).join('');
+    return html`<button type="button" class="msel-opt btn" role="option" id="hw-opt-${i}" tabindex="-1" data-v="${o.value}" data-l="${o.label}" data-oi="${i}" aria-selected="${o.value === cur}"><span class="msel-l">${o.label}</span>${o.sub ? html`<span class="msel-sub">${o.sub}</span>` : ''}<span class="msel-ck">${I.check}</span></button>`;
+  }));
   selMenuEl.hidden = false;
   selMenuEl.setAttribute('aria-label', document.getElementById(btn.getAttribute('aria-labelledby')?.split(' ')[0])?.textContent || 'Options');
   activeSelect = wrap; placeSelectMenu();

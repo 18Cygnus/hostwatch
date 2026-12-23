@@ -1,0 +1,26 @@
+#!/usr/bin/env node
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..');
+const ts = require(path.join(root, 'web/tools/node_modules/typescript'));
+const js = process.argv[2] ?? path.join(root, 'web/static/js');
+const scripts = (dir, pattern) => fs.readdirSync(path.join(js, dir)).filter((name) => pattern.test(name)).map((name) => path.join(js, dir, name));
+
+const program = ts.createProgram([path.join(root, 'web/tools/release.d.ts'), ...scripts('api', /\.js$/), ...scripts('.', /^(\d\d-.*|boot|theme-boot)\.js$/)], {
+  allowJs: true,
+  checkJs: true,
+  noEmit: true,
+  target: ts.ScriptTarget.ES2023,
+  lib: ['lib.es2023.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'],
+  types: [],
+});
+const unknown = program
+  .getSemanticDiagnostics()
+  .map((diagnostic) => ({ ...diagnostic, text: ts.flattenDiagnosticMessageText(diagnostic.messageText, ' ') }))
+  .filter(({ text }) => /^(Cannot find name|No value exists in scope)/.test(text))
+  .map(({ file, start, text }) => `${path.relative(root, file.fileName)}:${file.getLineAndCharacterOfPosition(start).line + 1}: ${text}`);
+if (unknown.length) {
+  console.error(`a release build has no such name:\n${unknown.join('\n')}`);
+  process.exit(1);
+}

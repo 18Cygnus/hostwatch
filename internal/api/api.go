@@ -51,7 +51,7 @@ var classes = map[string]struct {
 	"test":         {6 * time.Second, 10},
 	"expensive":    {10 * time.Second, 6},
 	"download":     {12 * time.Minute, 5},
-	"stream":       {10 * time.Second, 6},
+	"stream":       {3 * time.Second, 20},
 	"agent_enroll": {6 * time.Second, 10},
 	"agent_push":   {2 * time.Second, 5},
 }

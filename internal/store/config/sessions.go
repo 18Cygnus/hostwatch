@@ -75,6 +75,14 @@ func RevokeSession(ctx context.Context, tx *sqlitex.Tx, userID, id, reason strin
 	return false, scanOne(tx.QueryRowContext(ctx, "SELECT 1 FROM sessions WHERE id = ? AND user_id = ?", id, userID), &found)
 }
 
+func RevokeAllSessions(ctx context.Context, tx *sqlitex.Tx, reason string, now time.Time) (int64, error) {
+	res, err := tx.ExecContext(ctx, "UPDATE sessions SET revoked_at = ?, revoked_reason = ? WHERE revoked_at IS NULL", now.Unix(), reason)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 func RevokeOtherSessions(ctx context.Context, tx *sqlitex.Tx, userID, keepID, reason string, now time.Time) error {
 	_, err := tx.ExecContext(ctx, "UPDATE sessions SET revoked_at = ?, revoked_reason = ? WHERE user_id = ? AND id <> ? AND revoked_at IS NULL",
 		now.Unix(), reason, userID, keepID)

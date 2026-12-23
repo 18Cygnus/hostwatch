@@ -10,7 +10,7 @@ function closeMobileSheet({instant = false} = {}){
   const sh = msheetScrim.querySelector('.msheet');
   msDrag = null; msheetScrim.classList.remove('dragging'); msheetScrim.style.backgroundColor = ''; if (sh) sh.style.transform = '';
   document.querySelector('.app').inert = false;
-  const done = () => { msheetScrim.hidden = true; msheetScrim.innerHTML = ''; msheetScrim.removeAttribute('data-leave'); };
+  const done = () => { msheetScrim.hidden = true; setHTML(msheetScrim, ''); msheetScrim.removeAttribute('data-leave'); };
   if (instant || pillStill()) done();
   else { msheetScrim.setAttribute('data-leave', ''); msheetLeaveT = setTimeout(done, 200); }
   if (lastInput === 'key') msheetPrevFocus?.focus?.({preventScroll: true});
@@ -25,20 +25,20 @@ function openMobileSheet(){
     if (lastInput === 'key') msheetScrim.querySelector('#ms-x')?.focus({preventScroll: true});
     return;
   }
-  msheetScrim.innerHTML = `<div class="msheet"><div class="msheet-top"><div class="msheet-h" aria-hidden="true"></div>
+  setHTML(msheetScrim, html`<div class="msheet"><div class="msheet-top"><div class="msheet-h" aria-hidden="true"></div>
     <div class="row"><b>More &amp; Controls</b><button class="tw-x btn" id="ms-x" aria-label="Close">${I.x}</button></div></div>
     <div class="msheet-g">
-      <button class="msheet-btn btn" data-ms-nav="logs">${I.logs}Logs</button>
-      <button class="msheet-btn btn" data-ms-nav="alerts">${I.bell}Alert rules</button>
+      ${PENDING.has('logs') ? '' : html`<button class="msheet-btn btn" data-ms-nav="logs">${I.logs}Logs</button>`}
+      ${PENDING.has('alerts') ? '' : html`<button class="msheet-btn btn" data-ms-nav="alerts">${I.bell}Alert rules</button>`}
       <button class="msheet-btn btn" data-ms-nav="settings">${I.gear}Settings</button>
       <button class="msheet-btn btn" id="ms-cmdk">${I.search}Commands</button>
     </div>
     <div class="m-lbl">Scope</div>
-    <div class="msheet-g">${scopeGroups().map(([g, n]) => `<button class="msheet-btn btn" data-ms-sc="${esc(g)}" aria-pressed="${S.scope === g}" style="${S.scope === g ? 'border-color:var(--accent);color:var(--accent)' : ''}">${esc(scopeName(g))} <span class="mono mu" style="margin-left:auto">${n}</span></button>`).join('')}</div>
-    <div class="m-lbl">Data state</div>
-    <div class="seg" id="ms-st">${STATE_LIST.map(st => `<button class="btn" data-st="${st}" aria-pressed="${LIVE.state === st}">${st[0].toUpperCase()+st.slice(1)}</button>`).join('')}</div>
+    <div class="msheet-g">${scopeGroups().map(([g, n]) => html`<button class="msheet-btn btn" data-ms-sc="${g}" aria-pressed="${S.scope === g}" style="${S.scope === g ? 'border-color:var(--accent);color:var(--accent)' : ''}">${scopeName(g)} <span class="mono mu" style="margin-left:auto">${n}</span></button>`)}</div>
+    ${DEMO ? html`<div class="m-lbl">Data state</div>
+    <div class="seg" id="ms-st">${STATE_LIST.map(st => html`<button class="btn" data-st="${st}" aria-pressed="${LIVE.state === st}">${st[0].toUpperCase()+st.slice(1)}</button>`)}</div>` : ''}
     <button class="msheet-btn btn" id="ms-theme">${ROOT.dataset.theme === 'dark' ? I.sun : I.moon}Switch to ${ROOT.dataset.theme === 'dark' ? 'Light' : 'Dark'} mode</button>
-  </div>`;
+  </div>`);
   const anim = !pillStill();
   msheetScrim.toggleAttribute('data-enter', anim);
   msheetScrim.hidden = false;
@@ -50,7 +50,7 @@ function openMobileSheet(){
   msheetScrim.querySelector('#ms-theme').onclick = () => { closeMobileSheet({instant: true}); toggleTheme(); };   // the theme crossfade snapshots the page: no sheet mid-slide in it
   msheetScrim.querySelectorAll('[data-ms-nav]').forEach(b => b.onclick = () => { closeMobileSheet(); navTo(b.dataset.msNav); });
   msheetScrim.querySelectorAll('[data-ms-sc]').forEach(b => b.onclick = () => { closeMobileSheet(); ACT.scope(b.dataset.msSc); });
-  msheetScrim.querySelector('#ms-st').onclick = e => { const b = e.target.closest('button'); if (!b) return; closeMobileSheet(); setDataState(b.dataset.st); };
+  const st = msheetScrim.querySelector('#ms-st'); if (st) st.onclick = e => { const b = e.target.closest('button'); if (!b) return; closeMobileSheet(); setDataState(b.dataset.st); };
   const sh = msheetScrim.querySelector('.msheet');
   sh.onscroll = () => sh.classList.toggle('scrolled', sh.scrollTop > 0);   // at the top a downward drag is the sheet's, not a scroll
   placeToasts();

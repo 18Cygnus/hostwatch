@@ -154,7 +154,8 @@ func TestFR_AUTH_08_H1_10_MuxPanicsWhenHandlersDifferFromTable(t *testing.T) {
 func TestFR_AUTH_08_H1_10_GeneratedTableRegistersWithoutConflict(t *testing.T) {
 	mux(Config{Clock: testkit.NewClock()}, routes, nil, allHandlers(routes, okHandler))
 	Mux(Config{Clock: testkit.NewClock()}, AccountHandlers(nil, nil, nil), SetupHandlers(nil, nil, nil, secrets.Key{}, ""), InventoryHandlers(nil, nil, nil, nil, nil),
-		map[string]http.Handler{"getHealth": okHandler, "agentEnroll": okHandler, "agentPush": okHandler, "getInstallScript": okHandler})
+		HubHandlers(nil, nil, secrets.Key{}, testkit.NewClock(), nil),
+		map[string]http.Handler{"getHealth": okHandler, "getStream": okHandler, "agentEnroll": okHandler, "agentPush": okHandler, "getInstallScript": okHandler})
 	if !slices.IsSorted(pending) {
 		t.Error("keep pending sorted so parallel packages do not collide")
 	}
@@ -234,7 +235,7 @@ func TestFR_HUB_01_H1_07_RateLimitPerClass(t *testing.T) {
 		{"health", "GET", "/healthz", 120, 1},
 		{"default", "GET", "/api/v1/open", 60, 1},
 		{"setup", "POST", "/api/v1/open", 10, 6},
-		{"stream", "GET", "/api/v1/stream", 6, 10},
+		{"stream", "GET", "/api/v1/stream", 20, 3},
 		{"default on unknown paths", "GET", "/api/v1/nope", 60, 1},
 	} {
 		t.Run(c.class, func(t *testing.T) {
@@ -266,7 +267,7 @@ func TestFR_HUB_01_H1_07_RateLimitKeys(t *testing.T) {
 	}{
 		"health": {500 * time.Millisecond, 120}, "default": {time.Second, 60}, "default_user": {100 * time.Millisecond, 100},
 		"setup": {6 * time.Second, 10}, "sensitive": {6 * time.Minute, 10}, "test": {6 * time.Second, 10}, "expensive": {10 * time.Second, 6},
-		"download": {12 * time.Minute, 5}, "stream": {10 * time.Second, 6}, "agent_enroll": {6 * time.Second, 10}, "agent_push": {2 * time.Second, 5}, "auth": {time.Second, 60},
+		"download": {12 * time.Minute, 5}, "stream": {3 * time.Second, 20}, "agent_enroll": {6 * time.Second, 10}, "agent_push": {2 * time.Second, 5}, "auth": {time.Second, 60},
 	} {
 		if got := classes[class]; got.interval != want.interval || got.burst != want.burst {
 			t.Errorf("%s: %v burst %d", class, got.interval, got.burst)
@@ -276,7 +277,7 @@ func TestFR_HUB_01_H1_07_RateLimitKeys(t *testing.T) {
 	s := app(t, Config{Authorize: func(_ http.ResponseWriter, r *http.Request, _ Route) (*http.Request, string, *httpx.Problem) {
 		return r, principal, nil
 	}}, allHandlers(testRoutes, okHandler))
-	for range 6 {
+	for range 20 {
 		call(t, s, "GET", "/api/v1/stream", "", nil)
 	}
 	call(t, s, "GET", "/api/v1/stream", "", nil).wantProblem(t, 429, "rate_limited")

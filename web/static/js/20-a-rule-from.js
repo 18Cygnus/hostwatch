@@ -46,13 +46,13 @@ function openLogPick(){
     const k = l.host + '|' + l.src + '|' + patternOf(l.msg); if (seen.has(k)) continue;
     seen.add(k); recent.push(l); if (recent.length === 8) break;
   }
-  openModal(`
+  openModal(html`
     <div class="m-head"><div><h2>Rule from a log line</h2><p>Numbers, ids and addresses in the line become *, so the rule also catches the next one.</p></div><button class="tw-x btn" id="m-x" aria-label="Close">${I.x}</button></div>
     <div class="m-sec"><label for="ll-paste">Paste a line</label>
       <div class="ll-paste"><input class="m-inp mono" id="ll-paste" placeholder="14:09:31.000 ERR edge-sg-01 caddy upstream … i/o timeout" spellcheck="false" autocomplete="off"><button class="ghost btn" id="ll-use">Use line</button></div>
       <span class="mu ll-hint">Copy line in Logs gives this format. journald and syslog lines work too.</span></div>
     <div class="m-sec"><label>Or pick a recent warning or error</label>
-      ${recent.length ? `<div class="ll-list">${recent.map(l => `<button class="ll-row btn" data-id="${l.id}"><span class="mono ll-t">${lineTime(l.t).replace(/\.\d+$/, '')}</span><span class="mono ll-lv ${lvlOf(l).toLowerCase()}">${esc(l.lvl)}</span><span class="ll-m"><span class="mono">${esc(plain(l.msg))}</span><span class="mu">${esc(l.host)} · ${esc(l.src)}${l.n > 1 ? ` · ×${l.n}` : ''}</span></span></button>`).join('')}</div>` : '<p class="mu a-none">No warnings or errors in Logs right now. Paste a line instead.</p>'}
+      ${recent.length ? html`<div class="ll-list">${recent.map(l => html`<button class="ll-row btn" data-id="${l.id}"><span class="mono ll-t">${lineTime(l.t).replace(/\.\d+$/, '')}</span><span class="mono ll-lv ${lvlOf(l).toLowerCase()}">${l.lvl}</span><span class="ll-m"><span class="mono">${plain(l.msg)}</span><span class="mu">${l.host} · ${l.src}${l.n > 1 ? ` · ×${l.n}` : ''}</span></span></button>`)}</div>` : html`<p class="mu a-none">No warnings or errors in Logs right now. Paste a line instead.</p>`}
     </div>
   `, {label: 'Rule from a log line'});
   const s = document.getElementById('modal-scrim'), inp = s.querySelector('#ll-paste');
@@ -75,7 +75,7 @@ function openWindowModal(){
     ...['Production','Edge','Internal'].map(g => ({value:g, label:g, sub:`${HOSTS.filter(h => h.group === g).length} hosts`})),
   ];
   const nextFor = w => w.startsWith('Every') ? 'Thu 01:00 · Fri 01:00 · Sat 01:00' : w.startsWith('Once') ? 'Tonight 23:00 (one-off)' : 'Sun 02:00 · Dec 27 02:00 · Jan 3 02:00';
-  openModal(`
+  openModal(html`
     <div class="m-head"><div><h2>New maintenance window</h2><p>Notifications pause during the window; rules keep evaluating.</p></div><button class="tw-x btn" id="m-x" aria-label="Close">${I.x}</button></div>
     <div class="m-sec"><label for="mw-name">Window name</label><input class="m-inp" id="mw-name" placeholder="Monthly kernel patching"></div>
     <div class="m-grid">
@@ -89,7 +89,7 @@ function openWindowModal(){
   s.querySelector('#m-x').onclick = closeModal; s.querySelector('#mw-cancel').onclick = closeModal;
   const syncPrev = () => {
     const w = getSelectVal(s, 'mw-when'), h = getSelectVal(s, 'mw-hosts');
-    s.querySelector('#mw-prev').innerHTML = `<b>Preview:</b> Affects all ${RULES.length} rules on ${esc(h)} · Next runs: <span class="mono">${esc(nextFor(w))}</span>`;
+    setHTML(s.querySelector('#mw-prev'), html`<b>Preview:</b> Affects all ${RULES.length} rules on ${h} · Next runs: <span class="mono">${nextFor(w)}</span>`);
   };
   s.querySelector('#mw-when').addEventListener('change', syncPrev);
   s.querySelector('#mw-hosts').addEventListener('change', syncPrev);
@@ -107,7 +107,7 @@ function openChannelModal(){
     {value:'Wake me up · priority 5', label:'Wake me up', sub:'priority 5'},
     {value:'Tell me today · priority 3', label:'Tell me today', sub:'priority 3'},
   ];
-  openModal(`
+  openModal(html`
     <div class="m-head"><div><h2>Add notification channel</h2><p>Push apps (ntfy, Pushover, Telegram) avoid email rate-limits during outages.</p></div><button class="tw-x btn" id="m-x" aria-label="Close">${I.x}</button></div>
     <div class="m-grid">
       <div class="m-sec"><label>Provider</label>${hwSelectHTML('ch-type', provOpts, 'ntfy')}</div>
