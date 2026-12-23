@@ -11,7 +11,7 @@ const SETUP_SAYS = {
 };
 const LOGIN_SAYS = {
   invalid_credentials: 'Email or password is wrong.',
-  origin_mismatch: 'This is not the hub’s public URL. Open hostwatch at the address saved during setup.',
+  origin_mismatch: html`This is not the hub’s public URL, so it refuses the sign-in. Open hostwatch at the address saved during setup. If that address was typed wrong, run <code>ssh -L 8080:127.0.0.1:8080 user@server</code> (8080 being the hub’s port), then open <code>http://localhost:8080</code> in Chrome or Firefox and sign in there.`,
   rate_limited: 'Too many attempts. A correct password is also refused until the wait ends.',
 };
 

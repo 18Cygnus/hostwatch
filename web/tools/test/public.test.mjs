@@ -276,6 +276,7 @@ test('FR_AUTH_01 FR_AUTH_04 U7_5 sign-in errors name the next step and never the
   answer = () => problem(403, 'origin_mismatch');
   await submit(app);
   await says(app, 'not the hub’s public URL');
+  assert.match(shown(app), /typed wrong.*ssh -L 8080:127\.0\.0\.1:8080 user@server.*http:\/\/localhost:8080.*Chrome or Firefox/);
   answer = () => problem(429, 'rate_limited', {}, { 'Retry-After': '75' });
   await submit(app);
   await says(app, 'Too many attempts');

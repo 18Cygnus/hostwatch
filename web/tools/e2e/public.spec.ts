@@ -246,6 +246,10 @@ test('FR_SETUP_03 FR_SETUP_07 U7_4 an https public URL filled in over LAN HTTP s
   await createAdmin(page, 'https://hub.example.test');
   await expect(heading(page, 'Admin account created')).toBeFocused();
   await expect(page.getByRole('link', { name: 'Open hostwatch' })).toHaveAttribute('href', 'https://hub.example.test');
+  await page.context().clearCookies();
+  await page.reload();
+  await signIn(page);
+  await expect(page.getByRole('alert')).toContainText('ssh -L 8080:127.0.0.1:8080');
 });
 
 test('FR_HUB_03 FR_HUB_04 FR_ALERT_13 U7_6 banners from a real hub push the page down at 390 px, for an admin and a viewer', async ({ page }) => {
