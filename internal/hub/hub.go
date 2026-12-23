@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -26,6 +27,7 @@ type Options struct {
 	AppJS           func() []byte
 	Listening       func(net.Listener)
 	ShutdownTimeout time.Duration
+	background      *sync.WaitGroup
 }
 
 type builder func(context.Context, *sqlitex.DB, Options) (http.Handler, error)
@@ -45,6 +47,7 @@ func run(ctx context.Context, o Options, build builder) error {
 	server := httpx.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		(*app.Load()).ServeHTTP(w, r)
 	}), o.Log)
+	o.background = &sync.WaitGroup{}
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(ln) }()
 	o.Log.Info("listening", "address", ln.Addr().String())
@@ -85,7 +88,11 @@ func run(ctx context.Context, o Options, build builder) error {
 		return err
 	}
 	closed := make(chan error, 1)
-	go func() { closed <- db.Close() }()
+	cancel()
+	go func() {
+		o.background.Wait()
+		closed <- db.Close()
+	}()
 	select {
 	case closeErr := <-closed:
 		return errors.Join(err, closeErr)
