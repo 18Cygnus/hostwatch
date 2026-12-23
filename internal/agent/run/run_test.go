@@ -1205,3 +1205,44 @@ func TestFR_AGENT_01_StatusWaitsForTheFirstAcknowledgedPush(t *testing.T) {
 }
 
 func writeJSON(w io.Writer, v any) { _ = json.MarshalWrite(w, v) }
+
+func TestFR_AGENT_02_H6_07_SIGTERMDoesNotCancelAnEnrollmentThatIsBeingSent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.opts.HubURL, r.opts.Token = hubURL, token
+		r.hub.enroll = func() reply { return reply{status: 201, delay: 3 * time.Second} }
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() { done <- Enroll(ctx, r.opts, false) }()
+		time.Sleep(time.Second)
+		synctest.Wait()
+		cancel()
+		if err := <-done; err != nil || len(r.hub.enrolls) != 1 {
+			t.Fatal(len(r.hub.enrolls), err)
+		}
+		if c, err := creds.Read(r.opts.CredsFile); err != nil || c.HostID != "hst_NEW1" {
+			t.Fatal(c, err)
+		}
+	})
+}
+
+func TestFR_AGENT_03_H6_07_ACredentialThatIsOnDiskIsNotReportedAsLost(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.opts.HubURL, r.opts.Token = hubURL, token
+		saved := save
+		t.Cleanup(func() { save = saved })
+		save = func(path string, c creds.Credentials) error {
+			if err := creds.Save(path, c); err != nil {
+				t.Error(err)
+			}
+			return errors.New("sync of the folder failed")
+		}
+		if err := Enroll(t.Context(), r.opts, false); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(r.out.String(), "Enrolled as") || !strings.Contains(r.logs.String(), "sync of the folder failed") {
+			t.Fatal(r.out, r.logs)
+		}
+	})
+}

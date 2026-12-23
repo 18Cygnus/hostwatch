@@ -23,6 +23,8 @@ const (
 	maybeCreated  = "The hub may have created a host already, check Hosts in the hub."
 )
 
+var save = creds.Save
+
 func alreadyEnrolled(c creds.Credentials, err error, force bool) error {
 	switch {
 	case force || errors.Is(err, fs.ErrNotExist):
@@ -83,10 +85,12 @@ func Enroll(ctx context.Context, o Options, force bool) error {
 		return err
 	}
 	now := o.Clock.Now().UTC()
-	err = creds.Save(o.CredsFile, creds.Credentials{
+	err = save(o.CredsFile, creds.Credentials{
 		Version: creds.Version, HubURL: o.HubURL, HostID: resp.HostID, AgentSecret: resp.AgentSecret, Name: resp.Name, EnrolledAt: now,
 	})
-	if err != nil {
+	if stored, readErr := creds.Read(o.CredsFile); err != nil && readErr == nil && stored.AgentSecret == resp.AgentSecret {
+		o.Log.Warn("the credentials are on disk but may not survive a power cut", "error", err)
+	} else if err != nil {
 		return fail(ExitWrite, "host %q (%s) was created on the hub but its credential could not be saved: %w. "+
 			"Delete the host in the hub, fix the permissions or free space for %s, then run hw agent enroll --force with a valid token",
 			resp.Name, resp.HostID, err, o.CredsFile)
@@ -102,7 +106,7 @@ func Enroll(ctx context.Context, o Options, force bool) error {
 func enroll(ctx context.Context, hub *client.Client, o Options, req proto.EnrollRequest) (proto.EnrollResponse, error) {
 	failures, limited := 0, 0
 	for {
-		resp, out := hub.Enroll(ctx, o.Token, req)
+		resp, out := hub.Enroll(context.WithoutCancel(ctx), o.Token, req)
 		var wait time.Duration
 		switch {
 		case out.Kind == client.Acked:

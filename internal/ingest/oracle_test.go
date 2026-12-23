@@ -351,6 +351,9 @@ func TestLW1_HubFollowsTheFormalModel(t *testing.T) {
 			break
 		}
 	}
+	if played == 0 {
+		t.Error("the corpus has no sequence to play")
+	}
 	t.Logf("%d sequences played, %d skipped for the sent_at rule, %d states compared, %d sequences differ", played, skipped, compared, differing)
 	if differing > 0 {
 		t.Fail()
