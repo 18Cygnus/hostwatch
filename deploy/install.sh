@@ -101,6 +101,8 @@ docker="run the agent with Docker instead (Docker Compose tab in Add host)"
 { [ "$(uname -s)" = Linux ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null; } ||
 	die 3 "this installer needs Linux with systemd, $docker"
 
+exec 9>/run/hostwatch-agent.lock
+flock -n 9 || die 1 "another run of this script is still working on this host"
 tmp=
 code=0
 trap 'code=$?
@@ -148,7 +150,7 @@ x86_64) arch=amd64 ;;
 aarch64) arch=arm64 ;;
 *) die 3 "unsupported architecture $(uname -m), only x86_64 and aarch64, $docker" ;;
 esac
-for tool in curl tar sha256sum awk mktemp getent useradd runuser; do
+for tool in curl tar sha256sum awk mktemp getent useradd runuser flock; do
 	command -v "$tool" >/dev/null || die 1 "$tool is missing, install it and run again"
 done
 case $version in '' | [!0-9A-Za-z]* | *[!0-9A-Za-z.+_-]*) die 2 "no usable version, pass --version X.Y.Z" ;; esac

@@ -31,7 +31,7 @@ const mounts = `set -e
 mount --bind "$HWT/bin" /usr/local/bin
 mount --bind "$HWT/units" /etc/systemd/system
 mount --bind "$HWT/lib" /var/lib
-mount --bind "$HWT/run" /run/systemd
+mount --bind "$HWT/run" /run
 mount --bind "$HWT/passwd" /etc/passwd
 mount --bind "$HWT/group" /etc/group
 PATH=$SANDBOX_PATH
@@ -47,7 +47,7 @@ disable) rm -f "$HWT/enabled" "$HWT/active" ;;
 stop) rm -f "$HWT/active" ;;
 restart)
 	: >"$HWT/active"
-	[ -z "${REAL_AGENT-}" ] || /usr/local/bin/hw agent run </dev/null >>"$HWT/agent.log" 2>&1 &
+	[ -z "${REAL_AGENT-}" ] || /usr/local/bin/hw agent run </dev/null >>"$HWT/agent.log" 2>&1 9>&- &
 	;;
 is-active) [ -f "$HWT/active" ] && [ -z "${FAKE_CRASH-}" ] ;;
 esac
@@ -109,11 +109,11 @@ const shim = `#!/bin/sh
 PATH=$SHIM_REAL_PATH
 name=${0##*/}
 env | grep -q hwe_TESTSECRET && echo "$name" >>"$HWT/leaked"
-exec 9>>"$HWT/lock"
-flock 9
+exec 8>>"$HWT/lock"
+flock 8
 echo "$name $*" >>"$HWT/steps"
 step=$(wc -l <"$HWT/steps")
-exec 9>&-
+exec 8>&-
 if [ "$step" -eq "${KILL_AT:-0}" ]; then
 	case $KILL_MODE in
 	after) "$name" "$@" ;;
@@ -129,7 +129,7 @@ fi
 exec "$name" "$@"
 `
 
-var shimmed = []string{"awk", "cat", "chmod", "chown", "cp", "curl", "find", "getent", "id", "mkdir", "mktemp", "mv", "rm",
+var shimmed = []string{"awk", "cat", "chmod", "chown", "cp", "curl", "find", "flock", "getent", "grep", "id", "mkdir", "mktemp", "mv", "rm",
 	"rmdir", "runuser", "sed", "sha256sum", "sleep", "systemctl", "tar", "uname", "useradd", "userdel", "groupdel"}
 
 func sandboxes(t *testing.T) {
@@ -186,7 +186,7 @@ type box struct {
 func newBox(t *testing.T, shell []string, h *fakeHub) *box {
 	t.Helper()
 	b := &box{t: t, shell: shell, root: t.TempDir(), script: installScript, prefix: []string{"unshare", "-rm"}}
-	for _, dir := range []string{"bin", "units", "lib", "run/system", "stubs", "shims", "tmp"} {
+	for _, dir := range []string{"bin", "units", "lib", "run/systemd/system", "stubs", "shims", "tmp"} {
 		if err := os.MkdirAll(b.path(dir), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -431,6 +431,56 @@ func TestFR_AGENT_11_BinaryThatCannotRunIsNotInstalled(t *testing.T) {
 	})
 }
 
+func TestFR_AGENT_11_OneRunAtATime(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		b := newBox(t, shell, h).installed(h, "0.1.0")
+		lock, err := os.OpenFile(b.path("run/hostwatch-agent.lock"), os.O_CREATE|os.O_WRONLY, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer lock.Close()
+		if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+			t.Fatal(err)
+		}
+		write(t, b.path("bin/.hostwatch-agent.new"), []byte("owned by the other run"), 0o755)
+		before, calls := b.snapshot(), b.read("calls")
+		for _, args := range [][]string{{"--version", "0.1.0"}, {"--uninstall", "--purge"}} {
+			r := b.run(args...)
+			if r.code != 1 || !strings.Contains(r.stderr, "another run of this script") || !maps.Equal(before, b.snapshot()) || b.read("calls") != calls {
+				t.Errorf("%q while locked: exit %d %q", args, r.code, r.stderr)
+			}
+		}
+		if err := lock.Close(); err != nil {
+			t.Fatal(err)
+		}
+		bases := []string{h.release(t, "0.2.0", fakeBinary("0.2.0")), h.release(t, "0.3.0", fakeBinary("0.3.0"))}
+		for range 5 {
+			var results [2]result
+			var group sync.WaitGroup
+			for i, version := range []string{"0.2.0", "0.3.0"} {
+				other := *b
+				other.env = maps.Clone(b.env)
+				other.env["HW_DOWNLOAD_BASE"] = bases[i]
+				group.Go(func() { results[i] = other.run("--version", version) })
+			}
+			group.Wait()
+			done := 0
+			for _, r := range results {
+				switch {
+				case r.code == 0:
+					done++
+				case r.code != 1 || !strings.Contains(r.stderr, "another run of this script"):
+					t.Errorf("concurrent update: exit %d %q", r.code, r.stderr)
+				}
+			}
+			if done == 0 {
+				t.Error("concurrent updates: neither finished")
+			}
+		}
+	})
+}
+
 func TestAC_AGENT_31_BadDownloadChangesNothing(t *testing.T) {
 	name := archiveName("0.2.0")
 	html := content([]byte("<!doctype html><title>Sign in</title>"))
@@ -544,7 +594,7 @@ func TestFR_AGENT_11_ExitCodes(t *testing.T) {
 			}, install},
 			{"other system", 3, "Linux with systemd", func(b *box) { b.env["FAKE_SYSTEM"] = "Darwin" }, install},
 			{"no systemd", 3, "with Docker", func(b *box) {
-				if err := os.Remove(b.path("run/system")); err != nil {
+				if err := os.Remove(b.path("run/systemd/system")); err != nil {
 					t.Fatal(err)
 				}
 			}, install},
