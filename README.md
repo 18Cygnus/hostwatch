@@ -19,7 +19,8 @@ The code is written by AI agents under the owner's review. Every change goes thr
 You need Go 1.27 or newer.
 
 ```sh
-make check      # gofmt, tidy, vet, staticcheck, govulncheck, offline race tests, arch tests, UI checks (needs Node 24), spec check, both builds
+make check      # gofmt, tidy, vet, staticcheck, govulncheck, offline race tests, arch tests, ui-diff, spec check, both builds
+make ui-check   # UI lint, types and node tests (needs Node 24)
 make ui-e2e     # Playwright tests of web/ (needs Node 22 and `npx playwright install` in web/tools)
 make benchcmp OLD=old.txt NEW=new.txt  # benchstat comparison of two go test -bench outputs
 make spec-sync  # copy the three contracts from the local spec into spec/

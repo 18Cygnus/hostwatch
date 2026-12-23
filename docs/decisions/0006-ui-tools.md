@@ -4,7 +4,7 @@ Status: accepted.
 
 ## Context
 
-U2 adds a data layer in plain JavaScript (`web/static/js/api`) that reads the API of `spec/openapi.yaml`. The UI ships without a framework and without a build step, but the layer has to be checked against the contract, and its behaviour and the escaping of every screen have to be tested in `make check` without a browser.
+U2 adds a data layer in plain JavaScript (`web/static/js/api`) that reads the API of `spec/openapi.yaml`. The UI ships without a framework and without a build step, but the layer has to be checked against the contract, and its behaviour and the escaping of every screen have to be tested without a browser.
 
 ## Decision
 
@@ -22,5 +22,5 @@ Binary size: 0 bytes. Developer disk: about 100 MB of `node_modules`.
 
 ## Consequences
 
-- `make check` needs Node 24 (jsdom 31 asks for 22.22 or newer) and network for `npm ci`. It still needs no browser.
-- This replaces two lines of 0004: the Playwright tests no longer compare with `web/app.html` (screenshots of the dev build are kept in git), and `make check` is no longer free of Node.
+- `make ui-check` runs these gates. It needs Node 24 (jsdom 31 asks for 22.22 or newer), network for `npm ci`, and no browser. `make check` stays Go only, and CI runs both.
+- This replaces one line of 0004: the Playwright tests no longer compare with `web/app.html` (screenshots of the dev build are kept in git).

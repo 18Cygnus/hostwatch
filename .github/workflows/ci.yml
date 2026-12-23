@@ -21,8 +21,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: make check
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: make check
+      - run: make ui-check
