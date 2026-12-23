@@ -1,0 +1,73 @@
+# Agent installation
+
+## Linux with systemd
+
+Create a token in **Add host** and run the line it shows:
+
+```sh
+curl -fsSL https://hub.example.net/install.sh | sudo sh -s -- --token hwe_...
+```
+
+The script downloads the agent release that matches the hub, checks its SHA-256 sum, installs `/usr/local/bin/hw`, creates the user `hostwatch-agent`, enrolls the host, starts `hostwatch-agent.service` and waits for the first accepted push. It needs `curl`, x86_64 or aarch64, and systemd.
+
+To update, run the same script again without `--token`. The host keeps its identity. `sh -s -- --help` lists all options.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | the host is reporting |
+| 1 | other error, the message above it names the cause |
+| 2 | bad arguments |
+| 3 | unsupported system or architecture, use Docker |
+| 4 | download or checksum failed, nothing was changed |
+| 5 | enrollment failed |
+| 6 | the service did not start, see `journalctl -u hostwatch-agent` |
+| 7 | no push acknowledged within 60 seconds: hub URL, port, architecture or clock |
+
+`--interval` and `--allow-insecure-http` are kept in `/etc/systemd/system/hostwatch-agent.service.d/` and survive updates. To go back to the default, delete the file and run `sudo systemctl daemon-reload && sudo systemctl restart hostwatch-agent`.
+
+`sudo` records its command line in the system log, so the token from the one-liner ends up there. A token can only create hosts and expires; revoke it in the hub if the log is shared.
+
+## Removing
+
+```sh
+curl -fsSL https://hub.example.net/install.sh | sudo sh -s -- --uninstall
+```
+
+This keeps `/var/lib/hostwatch-agent`, so a later install reports as the same host. Keep the host in the hub if you may install again.
+
+To remove the host for good, add `--purge`, which also deletes that folder and the user, and delete the host in the hub.
+
+`/usr/local/bin/hw` is left in place when the hub runs on the same machine.
+
+## The hub refuses the credentials
+
+After the host was deleted in the hub, or the hub was restored from an older backup, the script exits 7 and says so. A new token passed to the script is not used while credentials exist. Register the host again with a new token:
+
+```sh
+sudo runuser -u hostwatch-agent -- /usr/local/bin/hw agent enroll --hub https://hub.example.net --token hwe_... --force
+```
+
+## Stopping when a FUSE mount hangs
+
+The agent asks every disk for its size. When a FUSE block mount (`fuseblk`, for example NTFS through ntfs-3g) stops answering, the thread that asked cannot be killed until the mount answers or is aborted. The rest of the agent keeps working, but `systemctl stop`, a restart, an update or a shutdown takes about 40 seconds (four times `TimeoutStopSec=10`) and systemd reports the unit as failed. Abort the mount with `sudo umount -f <mount>`.
+
+## Docker Compose
+
+Use the snippet from **Add host**. The container needs `/proc` and `/` of the host mounted read only; `/` lets the agent see every mount. To narrow that, mount only what you want to watch, for example `/mnt/data:/host/root/mnt/data:ro`. Other disks are then not reported. Without any `/host/root` mount the agent reports the container's `/etc/hosts` as a disk.
+
+Remove the `HW_TOKEN` line after the first start. The token is ignored once the host is enrolled.
+
+## Network interfaces
+
+The agent counts physical interfaces. Set `HW_NET_IFACES` (names separated by commas or spaces) in a container that only has `wg0` or `tun0`, or network rates stay empty, and in a guest without a physical NIC that uses a bond, bridge or VLAN. With systemd:
+
+```sh
+sudo systemctl edit hostwatch-agent
+```
+
+```ini
+[Service]
+Environment=HW_NET_IFACES=wg0
+```
+
+With Compose, add `HW_NET_IFACES: wg0` under `environment`.
