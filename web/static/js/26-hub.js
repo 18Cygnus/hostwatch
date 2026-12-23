@@ -34,7 +34,7 @@ function paintStore(){
   AL.quiet = !!s.settings?.quiet_enabled;
   ONBOARDING = CAN_WRITE && !s.me?.user.onboarding_dismissed_at ? s.hub?.onboarding ?? null : null;
   stepsSeen &&= !!s.me;
-  const deleted = S.host && s.phase === 'ready' && !s.hosts.has(S.host) ? nameOf(S.host) : '';
+  const openHost = currentOpenHost(), deleted = openHost && s.phase === 'ready' && !s.hosts.has(openHost) ? nameOf(openHost) : '';
   HOSTS.splice(0, HOSTS.length, ...[...s.hosts.values()].map(h => hostRow(h, {now: hubNow, zone})));
   RECENT.splice(0, RECENT.length, ...s.events.map(e => eventRow(e, zone)));
   Object.assign(TEAM, s.me ? teamOf(s.me.user) : {name: '', oncall: '', role: '', initials: ''});
@@ -42,8 +42,8 @@ function paintStore(){
   const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role, JSON.stringify(ONBOARDING)].join('|');
   if (frame === painted && s.screen === paintedScreen && !deleted){ syncStatusBar(); paintLive(); return; }
   painted = frame;
-  if (deleted) toast(`${deleted} was deleted`);
-  deleted || s.phase === 'ready' && paintedPhase !== 'ready' ? route() : render();
+  if (deleted){ LAST.overview = '#/overview'; toast(`${deleted} was deleted`); }
+  deleted && S.route === 'overview' || s.phase === 'ready' && paintedPhase !== 'ready' ? route() : render();
   paintedPhase = s.phase;
   paintedScreen = s.screen;
 }

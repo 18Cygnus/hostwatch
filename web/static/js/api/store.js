@@ -65,6 +65,9 @@ function createStore({client, connect, onChange, reload}) {
   let shown = null;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let screenGathering;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let opening;
+  let openedAt = 0;
 
   const connection = () => state.phase === 'ready'
     ? connectionState({reachable, downSince, freshAt: Math.max(state.freshAt, heardAt), intervalMs: (state.settings?.agent_interval_seconds ?? 15) * 1000, now: Date.now()})
@@ -189,7 +192,10 @@ function createStore({client, connect, onChange, reload}) {
     const data = spec?.keep && spec.keep === shown?.spec.keep ? state.screen?.data : undefined;
     shown = spec && {spec, abort: new AbortController(), askedAt: 0, busy: false, again: false};
     state.screen = spec && {key: spec.key, data, error: null};
-    pull();
+    clearTimeout(opening);
+    if (Date.now() - openedAt < GATHER_MS) opening = setTimeout(pull, GATHER_MS);
+    else pull();
+    openedAt = Date.now();
   }
 
   /** @param {Frame} frame */

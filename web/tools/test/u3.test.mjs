@@ -124,8 +124,12 @@ test('FR_METRIC_06 U3_7 a new host, a single point and an empty range say so ins
   $(app, 'tr.row').click();
   await until(() => app.view().includes('Collecting data since'), 'the note');
   assert.match($(app, 'path[data-m="cpu-line"]').getAttribute('d'), /^M[\d.,]+h0$/);
-  hub.series = () => Array(60).fill(null);
-  $(app, '[data-act=range][data-arg="1h"]').click();
+  hub.series = () => Array(84).fill(null);
+  $(app, '[data-act=range][data-arg="7d"]').click();
+  await until(() => app.view().includes('last 7 days'), 'the week');
+  assert.match(app.view(), /Collecting data since/);
+  hub.hosts = [host('web-1', { created_at: at(-9 * 86400_000) })];
+  hub.push('host.updated', { host_id: 'hst_web-1', status: 'ok', presence_state: 'online', edited: true });
   await until(() => app.view().includes('No data in this range'), 'the empty note');
   assert.doesNotMatch(app.view(), /NaN|null|undefined/);
 });
@@ -203,6 +207,47 @@ test('FR_HOST_07 U3_9 a host deleted elsewhere leaves this tab with a word about
   await until(() => app.window.location.hash === '#/overview', 'back to the list');
   assert.match($(app, '#toasts').textContent, /web-1 was deleted/);
   assert.deepEqual(app.errors, []);
+});
+
+test('FR_HOST_07 U3_9 a host deleted while another page is open is said once, by its name', async (t) => {
+  const { hub, app } = await openHost(t, { hosts: [host('web-1'), host('z')] });
+  await app.go('#/settings');
+  hub.hosts = [host('z')];
+  hub.push('host.deleted', { host_id: 'hst_web-1' });
+  await until(() => $(app, '.toast'), 'the toast');
+  for (let i = 0; i < 3; i++) {
+    hub.push('host.updated', { host_id: 'hst_z', status: 'ok', presence_state: 'online', latest: host('z').latest });
+    await pause(50);
+  }
+  assert.deepEqual([...app.document.querySelectorAll('.t-msg')].map((e) => e.textContent), ['web-1 was deleted']);
+  assert.equal(app.window.location.hash, '#/settings');
+  assert.doesNotMatch($(app, '#side').innerHTML, /hst_web-1/);
+});
+
+test('FR_METRIC_05 a host that reports without a CPU value yet is not listed as offline', async (t) => {
+  const { app } = await open(t, { hosts: [host('web-1', { latest: { ...host('x').latest, cpu_pct: null } })] });
+  $(app, 'tr.row').click();
+  await until(() => $(app, '.host .mini'), 'the list');
+  assert.equal($(app, '.host .mini').textContent, '—');
+});
+
+test('FR_UI_04 U3_7 a range that cannot be loaded says so instead of showing the last one', async (t) => {
+  const { hub, app } = await openHost(t);
+  hub.series = () => { throw new Error('down'); };
+  $(app, '[data-act=range][data-arg="7d"]').click();
+  await until(() => app.view().includes('Could not load the history'), 'the message');
+  assert.match(app.view(), /last 7 days/);
+});
+
+test('FR_UI_01 typed changes survive Delete host followed by Keep host', async (t) => {
+  const { app } = await openHost(t);
+  $(app, '[data-act=hostedit]').click();
+  await until(() => $(app, '#he-role'), 'the form');
+  $(app, '#he-role').value = 'typed';
+  $(app, '#he-delete').click();
+  $(app, '#he-keep').click();
+  assert.equal($(app, '#he-role').value, 'typed');
+  assert.equal(app.document.activeElement.id, 'he-name');
 });
 
 test('FR_UI_02 U3_9 a viewer of a host sees no way to change it', async (t) => {

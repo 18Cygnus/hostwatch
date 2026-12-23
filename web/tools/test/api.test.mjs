@@ -405,7 +405,7 @@ const screen = (key, more = {}) => ({ key, load: (get) => get(`/screen/${key}`),
 test('FR_UI_03 a screen gets its own data once, and it is dropped when the screen is left', async (t) => {
   let release;
   const hub = { screen: (path) => path === '/screen/a' ? new Promise((resolve) => { release = () => resolve('late'); }) : Promise.resolve('b') };
-  const { made, seen } = store(t, hub);
+  const { made, seen, tick } = store(t, hub);
   await made.load();
   made.show(screen('a'));
   made.show(screen('a'));
@@ -414,10 +414,22 @@ test('FR_UI_03 a screen gets its own data once, and it is dropped when the scree
   made.show(screen('b'));
   assert.equal(seen.signals[0].aborted, true);
   release();
-  await settle();
+  await tick(200);
   assert.deepEqual(plain([made.state.screen.key, made.state.screen.data]), ['b', 'b']);
   made.show(null);
   assert.equal(made.state.screen, null);
+});
+
+test('FR_UI_03 screens passed in a hurry, such as a held arrow key, ask the hub only for the first and the last', async (t) => {
+  const { made, seen, tick } = store(t, { screen: () => Promise.resolve('x') });
+  await made.load();
+  for (let i = 0; i < 30; i++) {
+    made.show(screen(`h${i}`));
+    await tick(30);
+  }
+  await tick(200);
+  assert.deepEqual(seen.paths.filter((p) => p.startsWith('/screen/')), ['/screen/h0', '/screen/h29']);
+  assert.equal(made.state.screen.data, 'x');
 });
 
 test('FR_UI_03 a screen keeps the data of the same subject while the next view of it loads, not of another', async (t) => {
