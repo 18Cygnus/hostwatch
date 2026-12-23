@@ -26,6 +26,10 @@ die() {
 	exit "$died"
 }
 
+is_hw() {
+	case $(runuser -u nobody -- "$1" agent version </dev/null) in "hw agent "*) ;; *) return 1 ;; esac
+}
+
 usage() {
 	cat <<'EOF'
 Install, update or remove the hostwatch agent. Run as root.
@@ -187,6 +191,7 @@ chown "$SERVICE:$SERVICE" "$STATE"
 chmod 0700 "$STATE"
 cp "$tmp/hw" "$BIN_NEW"
 chmod 0755 "$BIN_NEW"
+is_hw "$BIN_NEW" || die 4 "the hw binary of version $version does not run on this host, $BIN was not changed"
 mv -f "$BIN_NEW" "$BIN"
 
 if [ -z "$enrolled" ]; then
@@ -241,7 +246,7 @@ if [ -n "$insecure" ]; then
 	printf '[Service]\nEnvironment=HW_ALLOW_INSECURE_HTTP=1\n' | put "$UNIT.d/insecure-http.conf"
 fi
 
-logs="see 'journalctl -u $SERVICE'"
+logs="see 'journalctl -u $SERVICE'. If the new version is at fault, run this again with --version and the previous one"
 { systemctl daemon-reload && systemctl enable --quiet "$SERVICE"; } || die 6 "cannot enable $SERVICE, $logs"
 systemctl stop "$SERVICE" || :
 rm -f "$STATE/state.json"

@@ -294,6 +294,15 @@ func TestAC_AGENT_30_OnARealMachine(t *testing.T) {
 	}
 	m.hub.files["/dl/0.0.1/checksums.txt"] = good
 
+	m.bases["0.0.3"] = m.hub.release(t, "0.0.3", []byte("\x7fELF not really"))
+	m.hub.files["/0.0.3/install.sh"] = content([]byte(InstallScript(m.hub.URL, "0.0.3")))
+	if code, out := m.install("0.0.3", "dash"); code != 4 || !strings.Contains(out, "does not run on this host") || m.property("MainPID") != pid {
+		t.Errorf("binary that cannot run: exit %d %s", code, out)
+	}
+	if version := m.command("/usr/local/bin/hw", "agent", "version"); !strings.HasPrefix(version, "hw agent 0.0.2 ") {
+		t.Errorf("version after a binary that cannot run: %q", version)
+	}
+
 	m.hub.mu.Lock()
 	m.hub.down = true
 	m.hub.mu.Unlock()
