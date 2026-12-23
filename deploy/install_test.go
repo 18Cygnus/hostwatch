@@ -583,8 +583,9 @@ func TestAC_AGENT_31_BadDownloadChangesNothing(t *testing.T) {
 				if r.code != 4 || !strings.Contains(r.stderr, "0.2.0") || !strings.Contains(r.stderr, base) || !strings.Contains(r.stderr, "Nothing was changed") {
 					t.Errorf("%s: exit %d %q", label, r.code, r.stderr)
 				}
-				if !maps.Equal(before, b.snapshot()) || b.read("calls") != calls {
-					t.Errorf("%s: something changed, calls %q", label, strings.TrimPrefix(b.read("calls"), calls))
+				after := strings.ReplaceAll(strings.TrimPrefix(b.read("calls"), calls), "runuser -u nobody -- /usr/local/bin/hw agent version\n", "")
+				if !maps.Equal(before, b.snapshot()) || after != "" {
+					t.Errorf("%s: something changed, calls %q", label, after)
 				}
 			}
 		}
@@ -850,6 +851,49 @@ func TestFR_AGENT_11_UninstallRemovesOnlyOurFiles(t *testing.T) {
 		if !b.exists("bin/hw") || !b.exists("units/hostwatch-hub.service") || !b.exists("units/hostwatch-agent.service.d/admin.conf") ||
 			!strings.Contains(r.stdout, "the hub on this machine uses it") {
 			t.Errorf("hub or admin files removed: %v %q", b.snapshot(), r.stdout)
+		}
+	})
+}
+
+func TestFR_AGENT_11_AnotherProgramCalledHwIsLeftAlone(t *testing.T) {
+	const foreign = "#!/bin/sh\necho some other tool\n"
+	programs := map[string]func(t *testing.T, path string){
+		"program": func(t *testing.T, path string) { write(t, path, []byte(foreign), 0o755) },
+		"folder": func(t *testing.T, path string) {
+			if err := os.Mkdir(path, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"broken link": func(t *testing.T, path string) {
+			if err := os.Symlink("/nowhere", path); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		base := h.release(t, "0.1.0", fakeBinary("0.1.0"))
+		for name, place := range programs {
+			b := newBox(t, shell, h)
+			b.env["HW_DOWNLOAD_BASE"] = base
+			place(t, b.path("bin/hw"))
+			info, err := os.Lstat(b.path("bin/hw"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := b.run("--token", "hwe_TESTSECRET", "--hub", h.URL, "--version", "0.1.0")
+			after, err := os.Lstat(b.path("bin/hw"))
+			if r.code != 1 || !strings.Contains(r.stderr, "/usr/local/bin/hw is another program") ||
+				err != nil || !os.SameFile(info, after) || b.exists("lib/hostwatch-agent") || b.exists("units/hostwatch-agent.service") {
+				t.Errorf("install over a %s: exit %d %q", name, r.code, r.stderr)
+			}
+		}
+		b := newBox(t, shell, h).installed(h, "0.1.0")
+		b.ok("--uninstall")
+		write(t, b.path("bin/hw"), []byte(foreign), 0o755)
+		r := b.ok("--uninstall", "--purge")
+		if b.read("bin/hw") != foreign || !strings.Contains(r.stdout, "/usr/local/bin/hw is not hostwatch") || b.exists("lib/hostwatch-agent") {
+			t.Errorf("uninstall removed another program: %q %v", r.stdout, b.snapshot())
 		}
 	})
 }

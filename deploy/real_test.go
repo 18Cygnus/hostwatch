@@ -218,6 +218,11 @@ func TestAC_AGENT_30_OnARealMachine(t *testing.T) {
 	if code, out := m.install("0.0.1", "dash", "--uninstall", "--purge"); code != 0 || !strings.Contains(out, "was not installed") {
 		t.Fatalf("uninstall on a clean machine: exit %d %s", code, out)
 	}
+	write(t, "/usr/local/bin/hw", []byte("#!/bin/sh\necho some other tool\n"), 0o755)
+	if code, out := m.install("0.0.1", "dash", "--token", "hwe_TESTSECRET"); code != 1 || !strings.Contains(out, "is another program") {
+		t.Errorf("another hw: exit %d %s", code, out)
+	}
+	m.command("rm", "/usr/local/bin/hw")
 	if code, out := m.install("0.0.1", "dash", "--token", "hwe_TESTREFUSED"); code != 5 || !strings.Contains(out, "Token not recognised") {
 		t.Fatalf("refused token: exit %d %s", code, out)
 	}

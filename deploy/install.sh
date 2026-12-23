@@ -123,8 +123,10 @@ if [ -n "$uninstall" ]; then
 	if [ -n "$installed" ]; then
 		if [ -f /etc/systemd/system/hostwatch-hub.service ]; then
 			note "$BIN is kept because the hub on this machine uses it"
-		else
+		elif [ ! -e "$BIN" ] || is_hw "$BIN"; then
 			rm -f "$BIN"
+		else
+			note "$BIN is not hostwatch's hw, it is left in place"
 		fi
 	fi
 	rm -f "$UNIT" "$UNIT.d/interval.conf" "$UNIT.d/interval.conf.new" \
@@ -157,6 +159,9 @@ done
 case $version in '' | [!0-9A-Za-z]* | *[!0-9A-Za-z.+_-]*) die 2 "no usable version, pass --version X.Y.Z" ;; esac
 again="register it again with 'sudo runuser -u $SERVICE -- $BIN agent enroll --hub URL --token TOKEN --force'"
 archive=hostwatch_${version}_linux_$arch.tar.gz
+if [ -e "$BIN" ] || [ -L "$BIN" ]; then
+	is_hw "$BIN" || die 1 "$BIN is another program, not hostwatch's hw. Move it away and run again. Nothing was changed."
+fi
 if [ -f "$CREDS" ]; then
 	enrolled=1
 	if [ -n "$token" ]; then
