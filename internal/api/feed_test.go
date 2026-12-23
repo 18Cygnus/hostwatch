@@ -581,6 +581,36 @@ func TestFR_HUB_07_H5_04_RevokedDemotedAndDisabledStreamsGetByeAndNothingElse(t 
 	}
 }
 
+func TestFR_HUB_07_H5_04_NoEventFollowsAnExpiry(t *testing.T) {
+	for name, expire := range map[string]string{
+		"session ends": "UPDATE sessions SET expires_at = ?1 + 5",
+		"session idle": "UPDATE sessions SET last_seen_at = ?1 + 5 - (SELECT session_idle_hours FROM hub_settings) * 3600",
+		"token ends":   "UPDATE api_tokens SET expires_at = ?1 + 5",
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newHubWorld(t)
+			as, _ := w.people(t)
+			if name == "token ends" {
+				as = w.tokenFor(t, as, "read")
+			}
+			srv := w.listen(t)
+			r := subscribe(t, srv.Client(), srv.URL, as, "")
+			r.opened(t)
+			w.exec(t, expire, w.clock.Now().Unix())
+			w.clock.Advance(4 * time.Second)
+			w.publish(1)
+			if got := r.next(t); got.event != "check.updated" {
+				t.Fatal(got)
+			}
+			w.clock.Advance(time.Second)
+			w.publish(1)
+			if got := r.next(t); got.event != "bye" {
+				t.Fatal("after the expiry: ", got)
+			}
+		})
+	}
+}
+
 func TestFR_HUB_07_H5_04_OtherWritesKeepTheStreamOpen(t *testing.T) {
 	w := newHubWorld(t)
 	admin, _ := w.people(t)
