@@ -948,6 +948,22 @@ func TestFR_AGENT_11_EveryWaitHasALimit(t *testing.T) {
 	})
 }
 
+func TestFR_AGENT_11_UserWithoutItsGroup(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		b := newBox(t, shell, h)
+		b.env["HW_DOWNLOAD_BASE"] = h.release(t, "0.1.0", fakeBinary("0.1.0"))
+		write(t, b.path("passwd"), []byte(b.read("passwd")+"hostwatch-agent:x:0:0::/nonexistent:/usr/sbin/nologin\n"), 0o644)
+		args := []string{"--token", "hwe_TESTSECRET", "--hub", h.URL, "--version", "0.1.0"}
+		r := b.run(args...)
+		if r.code != 1 || !strings.Contains(r.stderr, "groupadd --system hostwatch-agent") || b.exists("lib/hostwatch-agent") || b.exists("bin/hw") {
+			t.Fatalf("exit %d %q", r.code, r.stderr)
+		}
+		write(t, b.path("group"), []byte(b.read("group")+"hostwatch-agent:x:0:\n"), 0o644)
+		b.ok(args...)
+	})
+}
+
 func TestFR_AGENT_11_KilledAtAnyStepThenRunAgain(t *testing.T) {
 	if !fullRun() {
 		t.Skip("hundreds of installs: runs with HW_FULL_INSTALL_TESTS=1, as the agent-install job does")
