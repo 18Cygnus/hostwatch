@@ -1245,6 +1245,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 }
 .boot-fail{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;z-index:200;visibility:hidden;animation:boot-fail 0s 4s forwards}
 @keyframes boot-fail{to{visibility:visible}}
+.hub-wait{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;color:var(--muted);visibility:hidden;animation:boot-fail 0s 2s forwards}
 .gate{height:100dvh;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:24px 16px}
 body:has(>.gate:not([hidden]))>:not(.gate){display:none!important}
 .gate-card{margin:auto 0;flex:none;width:100%;max-width:420px;display:flex;flex-direction:column;gap:14px;padding:24px;border-radius:16px;background:var(--panel);box-shadow:var(--card-shadow)}

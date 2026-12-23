@@ -363,6 +363,40 @@ test('FR_UI_03 FR_AUTH_02 O_10 a signed-out tab never says live and reads the se
   await until(() => status()[0] === 'live', 'live');
 });
 
+const waitLine = (app) => app.document.querySelector('.hub-wait');
+
+test('FR_UI_03 FR_UI_04 U7 Q_2 a hub that does not answer /setup/status says so instead of a blank page', async (t) => {
+  const hub = signedOutHub();
+  let answer;
+  hub.routes['GET /api/v1/setup/status'] = () => new Promise((resolve) => (answer = resolve));
+  const app = await release(t, hub);
+  await until(() => answer, 'the request');
+  assert.equal(waitLine(app).hidden, false);
+  assert.match(waitLine(app).textContent, /Cannot reach the hub\. Trying again\./);
+  delete hub.routes['GET /api/v1/setup/status'];
+  answer(problem(500, 'internal'));
+  await app.settle();
+  assert.equal(waitLine(app).hidden, false);
+  assert.equal(gate(app).hidden, true);
+  await says(app, 'Sign in');
+});
+
+test('FR_UI_02 FR_UI_03 U7_5 Q_5 a session that ends hides the app until the hub says what to show', async (t) => {
+  const hub = fakeHub();
+  const app = await release(t, hub);
+  await until(() => app.document.querySelector('tr.row'), 'the Overview');
+  assert.equal(waitLine(app).hidden, true);
+  let answer;
+  hub.routes['GET /api/v1/setup/status'] = () => new Promise((resolve) => (answer = resolve));
+  hub.signedIn = false;
+  hub.push('bye', {});
+  await until(() => answer, 'the request');
+  assert.equal(app.document.querySelector('.app').style.visibility, 'hidden');
+  assert.equal(waitLine(app).hidden, false);
+  answer(json({ needs_setup: false, version: '1.0.0' }));
+  await says(app, 'Your session ended');
+});
+
 test('FR_UI_02 U7_5 public pages show no data, ignore app shortcuts, and sign out leads back to them', async (t) => {
   const hub = fakeHub({ hosts: [host('secret-db')] });
   const app = await release(t, hub, { url: 'http://hub.test/#/settings' });

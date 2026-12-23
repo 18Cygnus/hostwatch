@@ -12,7 +12,6 @@ const STORE = DEMO ? null : createHub();
 setInterval(() => { STORE?.tick(); if (!ROOT.classList.contains('still')){ syncStatusBar(); syncBanner(); } }, 1000);
 if (!STORE) route();
 else if (!openErrorPage()) {
-  document.querySelector('.app').style.visibility = 'hidden';
   const seen = () => STORE.visibility(document.hidden);
   document.addEventListener('visibilitychange', seen);
   seen();

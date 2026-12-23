@@ -240,7 +240,9 @@ function openErrorPage(){
 
 function syncPublic(){
   const {phase, answered} = STORE.state;
-  document.querySelector('.app').style.visibility = answered || phase === 'failed' ? '' : 'hidden';
+  const shown = answered || phase === 'failed';
+  document.querySelector('.app').style.visibility = shown ? '' : 'hidden';
+  document.querySelector('.hub-wait').hidden = shown;
   const screen = phase === 'needsSetup' ? 'setup' : phase === 'signedOut' ? 'login' : phase === 'loading' ? gateScreen : '';
   if (screen === 'login' && screen !== gateScreen && !signInNote){
     if (wasSignedIn) signInNote = 'Your session ended. Sign in to continue.';
