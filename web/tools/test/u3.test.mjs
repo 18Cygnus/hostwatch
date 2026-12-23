@@ -208,7 +208,7 @@ test('FR_UI_01 U3_4 SSH copies the address, or selects it when the page has no c
 });
 
 test('FR_HOST_06 U3_9 pause, edit and delete go to the hub and show at once; delete asks first', async (t) => {
-  const { hub, app } = await openHost(t);
+  const { hub, app } = await openHost(t, { settings: { public_url: 'https://hub.example.net' } });
   $(app, '[data-act=hostpause]').click();
   await until(() => $(app, '[data-act=hostpause]').textContent === 'Resume', 'paused');
   assert.deepEqual(calls(hub, 'PATCH /api/v1/hosts/hst_web-1')[0].body, { paused: true });
@@ -223,6 +223,7 @@ test('FR_HOST_06 U3_9 pause, edit and delete go to the hub and show at once; del
   await until(() => $(app, '#he-delete'), 'delete');
   $(app, '#he-delete').click();
   assert.match(modalText(app), /Delete db-9\?.*metrics.*events/s);
+  assert.match(modalText(app), /curl -fsSL https:\/\/hub\.example\.net\/install\.sh \| sudo sh -s -- --uninstall --purge/);
   assert.equal(calls(hub, 'DELETE /api/v1/hosts/hst_web-1').length, 0);
   $(app, '#he-delete-yes').click();
   await until(() => app.window.location.hash === '#/overview' && app.view().includes('No hosts yet'), 'gone');

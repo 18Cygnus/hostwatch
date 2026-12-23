@@ -180,7 +180,8 @@ async function openHostEdit(id){
   }
   function confirmDelete(){
     const typed = [...ui.body.childNodes], back = () => { ui.body.replaceChildren(...typed); $('#he-name').focus({preventScroll: true}); };
-    ui.paint(html`<div class="m-err" role="alert"><b>Delete ${host.name}?</b> Its metrics and events are removed for good, and its agent can no longer report. The agent stays installed on the server.</div>
+    ui.paint(html`<div class="m-err" role="alert"><b>Delete ${host.name}?</b> Its metrics and events are removed for good, and its agent can no longer report. The agent stays installed on the server; to remove it, run there:</div>
+      <pre class="m-code">curl -fsSL ${STORE.state.settings?.public_url}/install.sh | sudo sh -s -- --uninstall --purge</pre>
       <div class="m-foot"><span class="sp"></span><button class="ghost btn" id="he-keep">Keep host</button><button class="ghost danger btn" id="he-delete-yes">Delete host</button></div>`, '#he-keep');
     $('#he-keep').onclick = back;
     $('#he-delete-yes').onclick = e => { e.currentTarget.disabled = true; hubSend('DELETE', `/hosts/${id}`).catch(error => { showError(error); back(); }); };
