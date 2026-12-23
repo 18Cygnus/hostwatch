@@ -12,7 +12,10 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	neturl "net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -24,6 +27,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/config"
 	"github.com/18cygnus/hostwatch/internal/hub"
 	"github.com/18cygnus/hostwatch/internal/proto"
+	"github.com/18cygnus/hostwatch/internal/version"
 	"github.com/18cygnus/hostwatch/web"
 )
 
@@ -336,6 +340,8 @@ func TestAC_SEC_11_EveryRandomBearerIsNew(t *testing.T) {
 	}))
 	defer server.Close()
 	code, _, stderr := invoke(t, t.Context(), "sim-agents", "--hub", server.URL, "--token", "hwe_TESTTESTTEST", "--n", "0", "--flood", "--duration", "500ms")
+	mu.Lock()
+	defer mu.Unlock()
 	if code != 0 || pushes < 10 || len(bearers) != pushes {
 		t.Errorf("exit %d, %d bearers in %d pushes, stderr %s", code, len(bearers), pushes, stderr)
 	}
@@ -422,7 +428,102 @@ func TestX1_SeedHistoryIsTheSameOnEveryHub(t *testing.T) {
 	}
 }
 
+func TestX1_4_SeedRefusesAHubWithOtherHostsUnlessForced(t *testing.T) {
+	url, setupCode := startHub(t)
+	s, token := devToken(t, url, setupCode)
+	agent, err := client.New(url, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"web-1", "db-primary"} {
+		if _, err := enroll(t.Context(), agent, token, proto.EnrollRequest{ProtocolVersion: version.ProtocolVersion,
+			AgentVersion: version.Version, Name: &name, Host: newFakeHost(name, healthy, time.Second).Host(proto.Sample{})}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mine := hostsByName(t, s)["db-primary"]
+	code, summary, stderr := invoke(t, t.Context(), "seed", "--hub", url, "--email", devEmail, "--password", devPassword)
+	if code != 1 || len(summary) != 0 || !strings.Contains(stderr, "did not create (2, such as db-primary, web-1): pass --force") {
+		t.Fatalf("exit %d, summary %v: %s", code, summary, stderr)
+	}
+	groups, err := list[named](t.Context(), s, "/api/v1/groups")
+	if err != nil || slices.ContainsFunc(groups, func(g named) bool { return g.Name == "Production" }) || len(hostsByName(t, s)) != 2 {
+		t.Fatalf("a refused seed changed the hub: %v, %v", groups, err)
+	}
+
+	forced, _ := seed(t, url, "--force")
+	if forced["hosts_created"] != float64(len(fixtures)-1) || forced["hosts_skipped"] != 1.0 {
+		t.Fatalf("forced seed: %v", forced)
+	}
+	if after := hostsByName(t, s)["db-primary"]; after.ID != mine.ID || after.Role != nil {
+		t.Fatalf("the user's host changed: %+v", after)
+	}
+}
+
+func TestX1_4_SeedLeavesNoHalfMadeHostWhenInterrupted(t *testing.T) {
+	url, setupCode := startHub(t)
+	target, err := neturl.Parse(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, interrupt := context.WithCancel(t.Context())
+	defer interrupt()
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/agent/v1/push" {
+			proxy.ServeHTTP(w, r)
+			return
+		}
+		io.Copy(io.Discard, r.Body)
+		interrupt()
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	code, _, stderr := invoke(t, ctx, "seed", "--hub", server.URL, "--email", devEmail, "--password", devPassword, "--setup-code", setupCode)
+	if code != 1 || !strings.Contains(stderr, "host api-prod-01: push:") {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	s := signIn(t, url)
+	tokens, err := list[struct{ Status string }](t.Context(), s, "/api/v1/enrollment-tokens")
+	if err != nil || len(tokens) != 1 || tokens[0].Status != "revoked" || len(hostsByName(t, s)) != 0 {
+		t.Fatalf("left behind: tokens %+v, hosts %+v, %v", tokens, hostsByName(t, s), err)
+	}
+}
+
+func TestX1_SecretsComeFromTheEnvironment(t *testing.T) {
+	t.Setenv("HW_DEV_PASSWORD", devPassword)
+	t.Setenv("HW_TOKEN", "hwe_TESTTESTTEST")
+	var mu sync.Mutex
+	got := map[string]string{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.URL.Path {
+		case "/api/v1/setup/status":
+			io.WriteString(w, `{"needs_setup":false}`)
+			return
+		case "/api/v1/auth/login":
+			var body struct{ Password string }
+			json.UnmarshalRead(r.Body, &body, json.MatchCaseInsensitiveNames(true))
+			got["password"] = body.Password
+		case "/agent/v1/enroll":
+			got["token"] = r.Header.Get("Authorization")
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer server.Close()
+	invoke(t, t.Context(), "seed", "--hub", server.URL, "--email", devEmail)
+	invoke(t, t.Context(), "sim-agents", "--hub", server.URL, "--n", "1")
+	mu.Lock()
+	defer mu.Unlock()
+	if got["password"] != devPassword || got["token"] != "Bearer hwe_TESTTESTTEST" {
+		t.Errorf("the hub got %v", got)
+	}
+}
+
 func TestX1_Usage(t *testing.T) {
+	t.Setenv("HW_DEV_PASSWORD", "")
+	t.Setenv("HW_TOKEN", "")
 	for _, args := range []string{
 		"", "nope", "seed", "seed --hub http://127.0.0.1:1 --email a@example.test",
 		"sim-agents --hub http://127.0.0.1:1", "sim-agents --hub http://127.0.0.1:1 --token t --interval 1s",

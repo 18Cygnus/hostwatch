@@ -24,7 +24,10 @@ import (
 	"github.com/18cygnus/hostwatch/internal/version"
 )
 
-type seedOptions struct{ email, password, setupCode string }
+type seedOptions struct {
+	email, password, setupCode string
+	force                      bool
+}
 
 type seedSummary struct {
 	GroupsCreated int      `json:"groups_created"`
@@ -133,13 +136,29 @@ func list[T any](ctx context.Context, s *session, path string) ([]T, error) {
 
 type named struct{ Name string }
 
-func seedHub(ctx context.Context, hubURL string, o seedOptions, log io.Writer) (any, error) {
+type listedHost struct{ Name, Address string }
+
+func seedHub(ctx context.Context, hubURL string, o seedOptions, log io.Writer) (_ any, err error) {
 	s, err := newSession(hubURL)
 	if err != nil {
 		return nil, err
 	}
 	if err := s.signIn(ctx, o.email, o.password, o.setupCode); err != nil {
 		return nil, err
+	}
+	hosts, err := list[listedHost](ctx, s, "/api/v1/hosts")
+	if err != nil {
+		return nil, err
+	}
+	var others []string
+	for _, h := range hosts {
+		if !slices.ContainsFunc(fixtures, func(f fixture) bool { return f.name == h.Name && f.address == h.Address }) {
+			others = append(others, h.Name)
+		}
+	}
+	if len(others) > 0 && !o.force {
+		return nil, fmt.Errorf("the hub has hosts that hw dev seed did not create (%d, such as %s): pass --force to add the seed hosts next to them",
+			len(others), strings.Join(others[:min(len(others), 3)], ", "))
 	}
 	summary := &seedSummary{Skipped: []string{"checks", "alert_rules", "incidents", "channels"}}
 	fmt.Fprintf(log, "skipped %s: the hub has no API for them yet\n", strings.Join(summary.Skipped, ", "))
@@ -148,13 +167,9 @@ func seedHub(ctx context.Context, hubURL string, o seedOptions, log io.Writer) (
 	if err != nil {
 		return summary, err
 	}
-	hosts, err := list[named](ctx, s, "/api/v1/hosts")
-	if err != nil {
-		return summary, err
-	}
 	var missing []fixture
 	for _, f := range fixtures {
-		if slices.Contains(hosts, named{f.name}) {
+		if slices.ContainsFunc(hosts, func(h listedHost) bool { return h.Name == f.name }) {
 			summary.HostsSkipped++
 			continue
 		}
@@ -175,6 +190,9 @@ func seedHub(ctx context.Context, hubURL string, o seedOptions, log io.Writer) (
 	if err != nil {
 		return summary, err
 	}
+	defer func() {
+		err = errors.Join(err, s.call(context.WithoutCancel(ctx), "DELETE", "/api/v1/enrollment-tokens/"+tokenID, nil, nil))
+	}()
 	agent, err := client.New(hubURL, true)
 	if err != nil {
 		return summary, err
@@ -185,10 +203,10 @@ func seedHub(ctx context.Context, hubURL string, o seedOptions, log io.Writer) (
 		}
 		summary.HostsCreated++
 	}
-	return summary, s.call(ctx, "DELETE", "/api/v1/enrollment-tokens/"+tokenID, nil, nil)
+	return summary, nil
 }
 
-func (f fixture) add(ctx context.Context, s *session, agent *client.Client, token string) error {
+func (f fixture) add(ctx context.Context, s *session, agent *client.Client, token string) (err error) {
 	osName, ram := f.os, int64(f.ramGiB)<<30
 	host := proto.HostInfo{Hostname: f.name, OSName: &osName, Arch: "amd64", Cores: f.cores, RAMTotalBytes: &ram, Addresses: []string{f.address}}
 	request := proto.EnrollRequest{ProtocolVersion: version.ProtocolVersion, AgentVersion: version.Version,
@@ -197,6 +215,11 @@ func (f fixture) add(ctx context.Context, s *session, agent *client.Client, toke
 	if err != nil {
 		return err
 	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, s.call(context.WithoutCancel(ctx), "DELETE", "/api/v1/hosts/"+enrolled.HostID, nil, nil))
+		}
+	}()
 	interval := 60
 	if f.down {
 		interval = 10
