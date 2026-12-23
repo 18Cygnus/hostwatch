@@ -65,16 +65,21 @@ func TestCI_EveryCheckTargetRunsInAJob(t *testing.T) {
 	walk("ui-check")
 }
 
+func atRoot(t *testing.T, name string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command(name, args...)
+	cmd.Dir = filepath.Join("..", "..")
+	cmd.Env = append(os.Environ(), "MAKEFLAGS=")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(name, args, err)
+	}
+	return string(out)
+}
+
 func TestCI_ShardsTestEveryPackageOnce(t *testing.T) {
 	root := func(name string, args ...string) []string {
-		cmd := exec.Command(name, args...)
-		cmd.Dir = filepath.Join("..", "..")
-		cmd.Env = append(os.Environ(), "MAKEFLAGS=")
-		out, err := cmd.Output()
-		if err != nil {
-			t.Fatal(name, args, err)
-		}
-		return strings.Fields(string(out))
+		return strings.Fields(atRoot(t, name, args...))
 	}
 	var sharded []string
 	for _, shard := range submatches(`shard: \[(.+)\]`, ciJobs(t)["test"]) {
@@ -90,6 +95,20 @@ func TestCI_ShardsTestEveryPackageOnce(t *testing.T) {
 	slices.Sort(sharded)
 	if !slices.Equal(all, sharded) {
 		t.Fatalf("shards test %v, the module has %v", sharded, all)
+	}
+}
+
+func TestCI_TestExtraRunsEveryDevPackage(t *testing.T) {
+	const files = "{{.ImportPath}}:{{.GoFiles}}{{.TestGoFiles}}{{.XTestGoFiles}}"
+	plain := strings.Split(atRoot(t, "go", "list", "-f", files, "./..."), "\n")
+	var tagged []string
+	for _, arg := range submatches(`(?m)-tags dev (.+)$`, atRoot(t, "make", "-s", "-n", "test-extra")) {
+		tagged = append(tagged, strings.Fields(atRoot(t, "go", "list", "-tags", "dev", arg))...)
+	}
+	for _, line := range strings.Split(atRoot(t, "go", "list", "-tags", "dev", "-f", files, "./..."), "\n") {
+		if pkg, _, _ := strings.Cut(line, ":"); !slices.Contains(plain, line) && !slices.Contains(tagged, pkg) {
+			t.Errorf("make test-extra does not test %s with the dev tag", pkg)
+		}
 	}
 }
 
@@ -128,8 +147,10 @@ func TestCI_WorkflowsAreSafeForAPublicRepository(t *testing.T) {
 				t.Errorf("%s: %s is not pinned to a commit", file, use)
 			}
 		}
-		if strings.Contains(text, "pull_request_target") {
-			t.Errorf("%s: pull_request_target", file)
+		for _, banned := range []string{"pull_request_target", "head_ref"} {
+			if strings.Contains(text, banned) {
+				t.Errorf("%s: %s, which a fork controls or runs with our token", file, banned)
+			}
 		}
 		if strings.Contains(file, "workflows") && (!strings.Contains(text, "\npermissions:\n  contents: read\n") || regexp.MustCompile(`: write\b|write-all`).MatchString(text)) {
 			t.Errorf("%s: the token must only read contents", file)
