@@ -106,7 +106,7 @@ test('FR_SETUP_03 U7_1 plain HTTP names the CLI command and its docker exec form
   const app = await release(t, freshHub({ delivery: 'cli' }));
   await toKey(app);
   assert.match(shown(app), /not on HTTPS/);
-  assert.match(shown(app), /hw master-key show/);
+  assert.match(shown(app), /sudo -u hostwatch hw master-key show/);
   assert.match(shown(app), /docker exec <container> \/hw master-key show/);
   assert.equal(step(app).querySelector('[data-copy], [data-save]'), null);
   assert.equal(submitButton(app).disabled, true);
@@ -125,11 +125,21 @@ test('FR_SETUP_02 U7_2 a refused code says how to get a new one, and a lock coun
 
   hub.routes['POST /api/v1/setup/recovery-key'] = () => problem(429, 'rate_limited', {}, { 'Retry-After': '900' });
   await submit(app);
-  await says(app, 'Too many wrong codes');
+  await says(app, 'Too many attempts from this address.');
   assert.match(shown(app), /Try again in 15 min 0 s|Try again in 14 min 59 s/);
   assert.equal(submitButton(app).disabled, true);
   t.mock.method(app.window.Date, 'now', () => Date.now() + 901_000);
   await until(() => !submitButton(app).disabled, 'the lock to end', 3000);
+});
+
+test('FR_SETUP_03 U7_1 a proxy the hub does not trust is named with the setting that fixes it', async (t) => {
+  const hub = freshHub();
+  hub.routes['POST /api/v1/setup/recovery-key'] = () => problem(403, 'origin_mismatch');
+  const app = await release(t, hub);
+  await says(app, 'Set up hostwatch');
+  await type(app, 'setup_code', 'abcd');
+  await submit(app);
+  await says(app, 'trusted_proxies');
 });
 
 test('FR_SETUP_03 U7_1 an empty hub that cannot say so yet is asked again, not shown as a sign-in page', async (t) => {
@@ -317,6 +327,7 @@ test('FR_HUB_03 FR_HUB_04 FR_NOTIF_09 U7_6 an admin sees every system banner wit
   const bars = () => [...app.document.querySelectorAll('#sysbar .sys')].map((e) => e.textContent.replace(/\s+/g, ' '));
   await until(() => bars().length === 8, 'the banners');
   const all = bars().join('\n');
+  assert.deepEqual([...app.document.querySelectorAll('#sysbar .sys')].map((e) => e.classList.contains('crit')).slice(0, 3), [true, true, false]);
   for (const text of [/plain HTTP.*behind HTTPS/, /master\.key.*Phone <b>, Heartbeat URL/, /Wake alerts cannot be delivered.*send a test/, /36 hours.*hub log/, /heartbeat URL is not answering.*Check/, /host limit.*Delete a host/i, /Restored from a backup.*Review users, API tokens and hosts/, /Offline alerts are paused.*until/])
     assert.match(all, text);
   status.warnings = [];

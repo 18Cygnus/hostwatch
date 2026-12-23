@@ -6,8 +6,8 @@ const ERROR_PAGES = {
 };
 const SETUP_SAYS = {
   invalid_setup_code: 'That code did not work. It may be wrong, expired or cancelled. Copy the newest code from the hub log. For a new one, restart the hub.',
-  origin_mismatch: 'The hub did not accept this address. Check that the proxy passes Host and X-Forwarded-Proto.',
-  rate_limited: 'Too many wrong codes from this address.',
+  origin_mismatch: 'The hub did not accept this address. Behind a proxy, add its address to the hub’s trusted_proxies setting, make it pass Host and X-Forwarded-Proto, then restart the hub.',
+  rate_limited: 'Too many attempts from this address.',
 };
 const LOGIN_SAYS = {
   invalid_credentials: 'Email or password is wrong.',
@@ -81,9 +81,9 @@ function recoveryStep({delivery, recovery_key: key, key_id: id}){
     <p>hostwatch encrypts channel tokens, the S3 secret and the heartbeat URL with this key. It is not stored in the database or in backups, and you need it to restore on a new machine.</p>
     ${shown ? html`<code class="m-code gate-key">${key}</code>
       <div class="gate-row"><button type="button" class="ghost" data-copy>Copy key</button><button type="button" class="ghost" data-save>Download</button></div>
-      <p>Put it in a password manager now. Later, <code>hw master-key show</code> on the hub machine prints it again.</p>`
+      <p>Put it in a password manager now. Later, <code>sudo -u hostwatch hw master-key show</code> on the hub machine prints it again.</p>`
     : html`<p class="m-warn">This page is not on HTTPS, so the key is not sent to the browser.</p>
-      <p>Run this on the hub machine and store what it prints in a password manager:</p><code class="m-code">hw master-key show</code>
+      <p>Run this on the hub machine and store what it prints in a password manager:</p><code class="m-code">sudo -u hostwatch hw master-key show</code>
       <p>If the hub runs in Docker:</p><code class="m-code">docker exec &lt;container&gt; /hw master-key show</code>`}
     <p>Key ID <code>${id}</code></p>
     ${gateForm(html`<label class="m-chk"><input type="checkbox">${shown ? 'I saved the recovery key in a password manager.' : 'I stored the recovery key from the hub machine.'}</label>`, 'Continue')}`;
@@ -260,7 +260,7 @@ function systemBanners({phase, hub, me, settings, offset}){
     banners.push(['warn', `Restored from a backup on ${new Intl.DateTimeFormat('en-GB', {timeZone: zone, day: 'numeric', month: 'short'}).format(Date.parse(hub.restored_at))}.`, 'Credentials revoked after that backup may be active again. Review users, API tokens and hosts.']);
   const grace = Date.parse(hub.restore_grace_until);
   if (grace > now) banners.push(['warn', 'Offline alerts are paused', `after a restore, until ${clockText(grace, zone).slice(0, 5)} ${zoneName(zone)}.`]);
-  return banners;
+  return banners.sort(([a], [b]) => (b === 'crit') - (a === 'crit'));
 }
 
 let bannersShown = '';
