@@ -9,6 +9,7 @@ const SETUP_SAYS = {
   origin_mismatch: 'The hub did not accept this address. Behind a proxy, add its address to the hub’s trusted_proxies setting, make it pass Host and X-Forwarded-Proto, then restart the hub.',
   rate_limited: 'Too many attempts from this address.',
 };
+const LOOPBACK_WARNING = html`Other machines cannot reach this address, it only works on the hub machine. Use one they can open, such as <code>https://hub.example.net</code> or <code>http://192.168.1.5:8080</code>.`;
 const WRONG_ADDRESS = html`This is not the hub’s public URL, so the hub refuses sign-in and changes from here. Open hostwatch at the address saved during setup.<br>Typed that address wrong? On your own computer, run <code>ssh -L 8080:127.0.0.1:8080 user@server</code> (8080 being the hub’s port) and open <code>http://localhost:8080</code> in Chrome or Firefox. If a proxy runs on the hub machine, first remove <code>trusted_proxies</code> and restart the hub. With Docker, use the <code>curl</code> steps in <code>docs/deploy/hub.md</code>, which also change the address.`;
 const LOGIN_SAYS = {
   invalid_credentials: 'Email or password is wrong.',
@@ -129,7 +130,7 @@ function setupPage(el){
         ${gateField({name: 'display_name', label: 'Display name', complete: 'name'})}
         ${gateField({name: 'password', label: 'Password', type: 'password', complete: 'new-password', hint: '12 to 128 characters.'})}
         ${gateField({name: 'public_url', label: 'Public URL of this hub', type: 'url', value: suggested, hint: 'The address your servers use to reach this hub. Every agent stores it, so choose one that will not change. No domain? Tailscale HTTPS, Cloudflare Tunnel, dynamic DNS or your provider’s URL work.'})}
-        <p class="m-warn gate-loopback" hidden>Other machines cannot reach this address, it only works on the hub machine. Use one they can open, such as <code>https://hub.example.net</code> or <code>http://192.168.1.5:8080</code>.</p>
+        <p class="m-warn gate-loopback" hidden>${LOOPBACK_WARNING}</p>
         <p class="m-warn gate-http" hidden>This address uses http://. Passwords and agent tokens would travel unencrypted. Put the hub behind HTTPS, or continue if this is a trial on a network you trust.</p>
         <div class="m-sec"><label class="m-lbl" for="g-timezone">Timezone</label><select class="m-inp" id="g-timezone" name="timezone">${zones.map(z => html`<option>${z}</option>`)}</select><p>Backups, quiet hours and maintenance windows follow this timezone.</p></div>`, 'Create admin and sign in')}
     </section>`));

@@ -125,7 +125,7 @@ test('FR_UI_05 U3_1 U3_11 from an empty hub, with the keyboard only, Add host tu
   for (let i = 0; i < 20 && !(await page.locator('#ah-create').evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await expect(page.locator('#ah-copy')).toBeFocused();
-  await expect(page.locator('#modal-scrim .m-warn')).toContainText('runs as root');
+  await expect(page.locator('#modal-scrim .m-warn')).toContainText(['runs as root', 'Other machines cannot reach this address']);
   const command = await page.locator('#ah-code').innerText();
   expect(command).toContain(`curl -fsSL '${origin}/install.sh' | sudo sh -s -- --token hwe_`);
   expect(command).toContain('--allow-insecure-http');

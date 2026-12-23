@@ -486,3 +486,12 @@ test('FR_UI_05 L_3 Copy command is the main button until the command is copied, 
   $(app, '#ah-code').dispatchEvent(new app.window.Event('copy', { bubbles: true }));
   assert.deepEqual(main(), after);
 });
+
+test('FR_UI_05 L_4 a command with a loopback hub address says that other machines cannot reach it, in the words of setup', async (t) => {
+  for (const [url, warns] of [['http://127.0.0.1:8080', true], ['http://localhost:8080', true], ['https://[::1]:8443', true], ['http://192.168.1.5:8080', false], ['https://hub.example.net', false]]) {
+    const { hub, app } = await addHost(t);
+    hub.publicUrl = url;
+    await create(app);
+    assert.equal(/Other machines cannot reach this address, it only works on the hub machine\./.test(modalText(app)), warns, url);
+  }
+});

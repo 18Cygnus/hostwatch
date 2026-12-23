@@ -63,7 +63,7 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +#ah-wait [role=status]{flex:1;min-width:0;display:grid;gap:8px;justify-items:start;overflow-wrap:anywhere}
 +.ah-host{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 +.ah-causes{padding-left:18px;display:grid;gap:6px;font-size:12.5px;color:var(--body)}
-+.ah-causes code{font-family:'JetBrains Mono',monospace;font-size:11.5px}
++.ah-causes code,.ah-warn code{font-family:'JetBrains Mono',monospace;font-size:11.5px;overflow-wrap:anywhere}
 ```
 ```diff css/app.css
 -.host .name{font-weight:500;line-height:1.3;letter-spacing:-.01em}
