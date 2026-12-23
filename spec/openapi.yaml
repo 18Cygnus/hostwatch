@@ -1496,7 +1496,8 @@ paths:
         end (smol ingress: 120 s), so the client reconnects on error as well as on end of stream. Host
         updates are coalesced to at most one per host per 2 s. Payloads carry no secrets, so viewers receive the same stream. Max 10 streams per
         principal. The hub closes the stream with `event: bye` only when the session or token is no longer valid. A stopping hub or a database error closes it without bye, and the client reconnects. Events: hello, host.updated, host.created, host.deleted,
-        incident.changed, check.updated, rule.state_changed, hub.status_changed (refetch /hub/status), resync.'
+        incident.changed, check.updated, rule.state_changed, hub.status_changed (refetch /hub/status;
+        also sent after a successful `PATCH /hub/settings` or `PATCH /me`, so clients read the profile and settings again), resync.'
       security:
       - sessionCookie:
         - viewer
@@ -1835,7 +1836,8 @@ paths:
       - metrics
       summary: Chart series of one host
       description: 'Fixed number of points per range: 60 (1h), 96 (24h), 84 (7d). 1h comes from raw samples, 24h from host_rollups_1m, 7d from
-        host_rollups_1h. Buckets without data are null. A range other than the three values is 400.'
+        host_rollups_1h. Buckets without data are null. A range other than the three values is 400. The newest bucket is the one holding now
+        minus the delay of its source: the agent interval (1h), 125 s (24h), 62 min (7d).'
       parameters:
       - $ref: '#/components/parameters/HostIdPath'
       - name: metric
