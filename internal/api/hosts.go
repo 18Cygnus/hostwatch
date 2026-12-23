@@ -15,7 +15,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/18cygnus/hostwatch/internal/ids"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -36,25 +35,16 @@ func utc(seconds int64) time.Time { return time.Unix(seconds, 0).UTC() }
 
 func (v inventory) listHosts(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
-	group, status, needle := q.Get("group_id"), readmodel.Status(q.Get("status")), strings.ToLower(q.Get("q"))
+	status, needle := readmodel.Status(q.Get("status")), strings.ToLower(q.Get("q"))
 	order := hostOrder[cmp.Or(q.Get("sort"), "severity")]
-	var tags []string
-	for _, raw := range q["tag_id"] {
-		tags = append(tags, strings.Split(raw, ",")...)
-	}
+	inScope, validScope := scope(q)
 	_, knownStatus := severityRank[status]
-	badTag := slices.ContainsFunc(tags, func(id string) bool { return !ids.Valid(ids.Tag, id) })
-	if order == nil || status != "" && !knownStatus || group != "" && !ids.Valid(ids.Group, group) || badTag {
+	if order == nil || status != "" && !knownStatus || !validScope {
 		return errBody
 	}
 	matches := func(h *readmodel.Host) bool {
-		if group != "" && h.Group.ID != group {
+		if !inScope(h) {
 			return false
-		}
-		for _, id := range tags {
-			if !slices.ContainsFunc(h.Tags, func(t readmodel.Tag) bool { return t.ID == id }) {
-				return false
-			}
 		}
 		return needle == "" || slices.ContainsFunc([]*string{&h.Name, h.Address, h.Role, h.Provider}, func(s *string) bool {
 			return s != nil && strings.Contains(strings.ToLower(*s), needle)

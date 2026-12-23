@@ -114,6 +114,7 @@ func TestFR_HOST_03_1_2_3_5_H4_7_FR_CHECK_13_1_EnrollmentTokens(t *testing.T) {
 		`{"default_group_id":"grp_00000000000000000000000000"}`:  422,
 		`{"default_tag_ids":["tag_00000000000000000000000000"]}`: 422,
 		`{"label":"` + strings.Repeat("é", 101) + `"}`:           422,
+		`{"label":"a\u0000b"}`:                                   422,
 		`{"label":"` + strings.Repeat("é", 100) + `"}`:           201,
 	} {
 		f.clock.Advance(6 * time.Minute)

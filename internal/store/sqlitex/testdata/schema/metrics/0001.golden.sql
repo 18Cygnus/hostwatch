@@ -85,6 +85,11 @@ CREATE TABLE host_rollups_1h (
   host_id               TEXT    NOT NULL,
   ts                    INTEGER NOT NULL,   -- hour start
   n                     INTEGER NOT NULL CHECK (n > 0),
+  cpu_n                 INTEGER NOT NULL DEFAULT 0,
+  mem_n                 INTEGER NOT NULL DEFAULT 0,
+  load1_n               INTEGER NOT NULL DEFAULT 0,
+  net_rx_n              INTEGER NOT NULL DEFAULT 0,
+  net_tx_n              INTEGER NOT NULL DEFAULT 0,
   cpu_avg               REAL,
   cpu_max               REAL,
   mem_used_avg          REAL,
@@ -107,6 +112,11 @@ CREATE TABLE host_rollups_1m (
   host_id               TEXT    NOT NULL,
   ts                    INTEGER NOT NULL,   -- minute start
   n                     INTEGER NOT NULL CHECK (n > 0),
+  cpu_n                 INTEGER NOT NULL DEFAULT 0,
+  mem_n                 INTEGER NOT NULL DEFAULT 0,
+  load1_n               INTEGER NOT NULL DEFAULT 0,
+  net_rx_n              INTEGER NOT NULL DEFAULT 0,
+  net_tx_n              INTEGER NOT NULL DEFAULT 0,
   cpu_avg               REAL,
   cpu_max               REAL,
   mem_used_avg          REAL,
