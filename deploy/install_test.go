@@ -536,6 +536,19 @@ func TestFR_AGENT_11_FilesReachTheDiskBeforeTheyReplaceOthers(t *testing.T) {
 	}
 }
 
+func TestFR_AGENT_11_MachineWithoutNobody(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		b := newBox(t, shell, h).installed(h, "0.1.0")
+		write(t, b.path("stubs/getent"), []byte("#!/bin/sh\n[ \"$2\" = nobody ] || exec /usr/bin/getent \"$@\"\nexit 2\n"), 0o755)
+		before := b.snapshot()
+		r := b.run("--version", "0.1.0")
+		if r.code != 1 || !strings.Contains(r.stderr, "has no user nobody") || !maps.Equal(before, b.snapshot()) {
+			t.Errorf("exit %d %q", r.code, r.stderr)
+		}
+	})
+}
+
 func TestFR_AGENT_11_PathWithoutSbin(t *testing.T) {
 	eachShell(t, func(t *testing.T, shell []string) {
 		h := newHub(t)

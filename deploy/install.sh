@@ -157,6 +157,7 @@ esac
 for tool in curl tar sha256sum mktemp getent useradd runuser flock; do
 	command -v "$tool" >/dev/null || die 1 "$tool is missing, install it and run again"
 done
+getent passwd nobody >/dev/null || die 1 "this host has no user nobody, which tries out the binary. Create it and run again"
 case $version in '' | [!0-9A-Za-z]* | *[!0-9A-Za-z.+_-]*) die 2 "no usable version, pass --version X.Y.Z" ;; esac
 again="register it again with 'sudo runuser -u $SERVICE -- $BIN agent enroll --hub URL --token TOKEN --force'"
 archive=hostwatch_${version}_linux_$arch.tar.gz
