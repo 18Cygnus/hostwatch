@@ -10,6 +10,8 @@ import (
 	"github.com/18cygnus/hostwatch/internal/version"
 )
 
+const latestMaxAge = 10 * time.Minute
+
 type Group struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -109,7 +111,7 @@ func (h *Host) derive(now time.Time) {
 	if health.Presence != NeverSeen {
 		h.Presence.LastSeenAt = UnixTime(&h.state.LastSeenAt)
 	}
-	if health.Presence != Online {
+	if health.Presence != Online || h.Latest != nil && now.Sub(h.Latest.SampledAt) > latestMaxAge {
 		h.Latest = nil
 	}
 	skew := h.Presence.ClockSkewMS

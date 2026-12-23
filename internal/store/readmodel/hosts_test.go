@@ -70,3 +70,14 @@ func TestFR_HOST_05_HostsCarryStatusAndNoNumbersWhenNotOnline(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+func TestFR_METRIC_05_NoLatestFromASampleOlderThanTenMinutes(t *testing.T) {
+	for age, shown := range map[time.Duration]bool{0: true, 10 * time.Minute: true, 10*time.Minute + time.Second: false, 24 * time.Hour: false} {
+		db := oneHost(t)
+		report(t, db, now, now.Add(-age), 12.5)
+		got := read(t, db, now)
+		if got.Status != readmodel.StatusOK || (got.Latest != nil) != shown {
+			t.Errorf("a sample %s old: %s, latest %+v", age, got.Status, got.Latest)
+		}
+	}
+}
