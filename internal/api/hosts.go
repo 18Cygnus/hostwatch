@@ -137,6 +137,23 @@ func (p hostPatch) validate() error {
 	return bad.err()
 }
 
+func (p hostPatch) audit() map[string]any {
+	fields := []string{}
+	for field, sent := range map[string]bool{"name": p.Name.value != nil, "role": p.Role.Set, "provider": p.Provider.Set,
+		"region": p.Region.Set, "address": p.Address.Set, "notes": p.Notes.Set, "group_id": p.GroupID.value != nil,
+		"tag_ids": p.TagIDs.value != nil, "paused": p.Paused.value != nil} {
+		if sent {
+			fields = append(fields, field)
+		}
+	}
+	slices.Sort(fields)
+	meta := map[string]any{"fields": fields}
+	if p.Paused.value != nil {
+		meta["paused"] = *p.Paused.value
+	}
+	return meta
+}
+
 func (v inventory) updateHost(w http.ResponseWriter, r *http.Request) error {
 	var body notNull[hostPatch]
 	if err := decode(r, &body); err != nil {
@@ -185,7 +202,7 @@ func (v inventory) updateHost(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
-		return audited(tx, r, now, "host.update", "host", id, nil)
+		return audited(tx, r, now, "host.update", "host", id, p.audit())
 	})
 	if err != nil {
 		return err

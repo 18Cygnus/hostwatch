@@ -217,3 +217,17 @@ func TestFR_HOST_04_A6_EveryHostOfAPageGetsItsOwnDisksTagsAndIncidents(t *testin
 		}
 	}
 }
+
+func TestFR_AUTH_09_A7_TheAuditOfAHostEditNamesTheFieldsAndThePause(t *testing.T) {
+	f := newFleet(t)
+	id := f.reporting(t, "app")
+	for i, body := range []string{`{"notes":"x","role":null}`, `{"paused":true}`, `{"paused":false,"tag_ids":[]}`, `{}`} {
+		f.clock.Advance(time.Minute)
+		f.patch(t, id, body, 200)
+		want := []string{`{"fields":["notes","role"]}`, `{"fields":["paused"],"paused":true}`, `{"fields":["paused","tag_ids"],"paused":false}`, `{"fields":[]}`}[i]
+		got := f.strings(t, "SELECT meta_json FROM audit_events WHERE action = 'host.update' ORDER BY rowid DESC LIMIT 1")
+		if !slices.Equal(got, []string{want}) {
+			t.Error(body, got)
+		}
+	}
+}
