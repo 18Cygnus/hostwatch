@@ -124,6 +124,12 @@ func TestDiagram7_EnrollHost(t *testing.T) {
 			t.Fatal(info, err)
 		}
 	})
+	w.step(t, "MW has the presence row with no first report yet", func(t *testing.T) {
+		got := b.want(200, "GET", "/api/v1/enrollment-tokens/"+tokenID, "")
+		if got.text("hosts", "0", "name") != "app" || got.at("hosts", "0", "first_seen_at") != nil {
+			t.Fatal(got.raw)
+		}
+	})
 	w.step(t, "HTTP sends host.created with status pending on the stream", func(t *testing.T) {
 		w.eventually("host.created", func() bool { return len(live.events("host.created")) == 1 })
 		got := live.events("host.created")[0]

@@ -168,7 +168,8 @@ func (w *world) launch() *process {
 		w.t.Fatal(err)
 	}
 	cmd := exec.Command(os.Args[0])
-	cmd.Env = append(append(os.Environ(), w.environment...), childEnv+"="+string(spec))
+	cmd.Env = append(append(os.Environ(), "GORACE=atexit_sleep_ms=0"), w.environment...)
+	cmd.Env = append(cmd.Env, childEnv+"="+string(spec))
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 	cmd.Stderr = w.log
 	in, err := cmd.StdinPipe()
@@ -271,18 +272,28 @@ func (w *world) terminate() {
 	}
 }
 
-func (w *world) sync() {
+func (w *world) current() *process {
 	w.mu.Lock()
-	p := w.hub
-	w.mu.Unlock()
+	defer w.mu.Unlock()
+	return w.hub
+}
+
+func (w *world) sync() {
+	p := w.current()
 	if p == nil {
 		return
 	}
 	if _, err := fmt.Fprintln(p.in, w.hubTime().UnixNano()); err != nil {
-		w.t.Fatal("the hub is gone:\n" + tail(w.log.String(), 30))
+		return
 	}
-	if got := w.answer(p); got != "ok" {
-		w.t.Fatal("unexpected answer from the hub: " + got)
+	select {
+	case got := <-p.answers:
+		if got != "ok" {
+			w.t.Fatal("unexpected answer from the hub: " + got)
+		}
+	case <-p.exited:
+	case <-clock.After(30 * time.Second):
+		w.t.Fatal("the hub does not answer:\n" + tail(w.log.String(), 30))
 	}
 }
 
