@@ -52,6 +52,19 @@ test('FR_UI_01 U2_8 a release build shows the hub and hides what has no backend 
   assert.deepEqual(app.errors, []);
 });
 
+test('FR_UI_01 O4 a release build with every page shown and nothing to show runs without a missing function', async (t) => {
+  const app = await release(t, fakeHub({ hosts: [] }));
+  await until(() => app.view().includes('No hosts in'), 'the empty state');
+  app.run('PENDING.clear(); render()');
+  for (const [route, clicks] of [['incidents', []], ['uptime', []], ['logs', []], ['alerts', ['[data-act=atab][data-arg=maintenance]', '[data-act=atab][data-arg=channels]', '[data-act=atab][data-arg=rules]', '[data-act=apreset]', '[data-act=aurg]', '[data-act=atoggle]', '[data-act=amenu]', '[data-act=amute]']], ['overview', ['[data-act=addhost]']]]) {
+    await app.go(`#/${route}`);
+    for (const selector of clicks) await app.click(selector);
+  }
+  await palette(app, 'add host');
+  app.run("execCmdk(0); ACT.areset?.()");
+  assert.deepEqual(app.errors, []);
+});
+
 test('FR_UI_03 release ignores ?state, ?data, ?hover and ?tune', async (t) => {
   const app = await release(t, fakeHub(), { url: 'http://hub.test/?state=offline&data=worst&hover=web-1&tune=1' });
   await ready(app);

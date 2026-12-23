@@ -10,6 +10,7 @@ const PENDING = new Set([
   'addhost',
 ]);
 let DEMO = false, NOTICE = '', CAN_WRITE = true, HUB_VERSION = '', SAMPLE_HOST = 'my-server', RECENT_SPAN = 'latest', ZONE = 'UTC', HOVER = null;
+let openAddHost = () => {}, saveAlerts = () => {}, resetAlerts = () => {}, aSavedHTML = () => '';
 let APP_T0 = 0, appNow = () => 0, routable = () => true, reconnect = () => {};
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };

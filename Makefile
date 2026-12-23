@@ -45,6 +45,7 @@ ui-lint: web/tools/node_modules/.package-lock.json
 ui-types: web/tools/node_modules/.package-lock.json
 	scripts/gen-api-types
 	cd web/tools && npx --no-install tsc -p tsconfig.json
+	scripts/ui-names
 
 ui-test: web/tools/node_modules/.package-lock.json
 	cd web/tools && node --test test/*.test.mjs
