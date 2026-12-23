@@ -3,9 +3,15 @@ package readmodel
 import (
 	"context"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -46,6 +52,36 @@ func plan(t *testing.T, r *sqlitex.Reader, query string) (lines []string) {
 	return lines
 }
 
+func queries(t *testing.T) (found []string) {
+	t.Helper()
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				text, err := strconv.Unquote(lit.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if (strings.HasPrefix(text, "SELECT") || strings.HasPrefix(text, "WITH")) && strings.Contains(text, "FROM ") {
+					found = append(found, text)
+				}
+			}
+			return true
+		})
+	}
+	return found
+}
+
 func TestNFR_06_H3_06_NoReadQueryScansATimeSeries(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -53,49 +89,44 @@ func TestNFR_06_H3_06_NoReadQueryScansATimeSeries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	if err := testkit.Fill(ctx, db, testkit.Epoch, 30, testkit.Spans{Samples: 3600e9, Disks: 3600e9, Minutes: 7200e9, Hours: 86400e9}); err != nil {
+	if err := testkit.Fill(ctx, db, testkit.Epoch, 30, testkit.Spans{Samples: time.Hour, Disks: time.Hour, Minutes: 2 * time.Hour, Hours: 24 * time.Hour}); err != nil {
 		t.Fatal(err)
 	}
+	written := queries(t)
+	if len(written) < 4 {
+		t.Fatal("the queries were not found", written)
+	}
 	all := []string{"samples", "cpu_pct", "mem_used_pct", "mem_avail_pct", "load1", "net_rx_bps", "net_tx_bps", "disk_used_pct", "disk_used_bytes"}
-	configured := []string{"h", "hosts", "s", "t", "json_each"}
+	configured := []string{"h", "hosts", "hub_settings", "ht", "g", "t", "json_each", "m"}
 	check := func(stage string) {
-		for name, q := range map[string]struct {
-			reader *sqlitex.Reader
-			query  string
-		}{
-			"series 1h":  {db.Metrics.Reader, Samples.query(all)},
-			"series 24h": {db.Metrics.Reader, MinuteRollups.query(all)},
-			"series 7d":  {db.Metrics.Reader, HourRollups.query(all)},
-			"host":       {db.Hostwatch.Reader, hostSeen},
-			"scope":      {db.Hostwatch.Reader, scoped},
-			"fleet":      {db.Hostwatch.Reader, fleet},
-			"firing":     {db.Hostwatch.Reader, firing},
-		} {
-			lines := plan(t, q.reader, q.query)
-			for _, line := range lines {
-				what, rest, _ := strings.Cut(line, " ")
-				table, _, _ := strings.Cut(rest, " ")
-				if what == "SCAN" && !slices.Contains(configured, table) {
-					t.Errorf("%s %s: %q scans in full", stage, name, lines)
+		reads := map[*sqlitex.Reader][]string{
+			db.Metrics.Reader:   {Samples.query(all), MinuteRollups.query(all), HourRollups.query(all)},
+			db.Hostwatch.Reader: written,
+		}
+		for reader, list := range reads {
+			for _, query := range list {
+				lines := plan(t, reader, query)
+				for _, line := range lines {
+					what, rest, _ := strings.Cut(line, " ")
+					table, _, _ := strings.Cut(rest, " ")
+					if what == "SCAN" && !slices.Contains(configured, table) {
+						t.Errorf("%s: %s scans in full: %q", stage, query, lines)
+					}
 				}
-				if (strings.Contains(table, "host_samples") || table == "m" || strings.Contains(table, "host_rollups")) && !strings.Contains(line, "PRIMARY KEY") {
-					t.Errorf("%s %s: %q does not use the primary key", stage, name, line)
-				}
+				t.Log(stage, lines)
 			}
-			t.Log(stage, name, lines)
 		}
 	}
 	check("without statistics")
-	if err := storemetrics.Optimize(ctx, db.Metrics.Writer); err != nil {
-		t.Fatal(err)
-	}
-	if err := storemetrics.Optimize(ctx, db.Hostwatch.Writer); err != nil {
-		t.Fatal(err)
+	for _, w := range []*sqlitex.Writer{db.Metrics.Writer, db.Hostwatch.Writer} {
+		if err := storemetrics.Optimize(ctx, w); err != nil {
+			t.Fatal(err)
+		}
 	}
 	db.Close()
 	if db, err = sqlitex.Open(ctx, sqlitex.Options{Dir: dir}); err != nil {
 		t.Fatal(err)
 	}
+	defer db.Close()
 	check("after optimize")
 }

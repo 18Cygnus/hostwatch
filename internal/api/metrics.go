@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/httpx"
+	"github.com/18cygnus/hostwatch/internal/ids"
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
@@ -43,7 +45,29 @@ type badQuery string
 
 func (b badQuery) Error() string { return string(b) }
 
+const badScope = badQuery("group_id and tag_id must be group and tag ids.")
+
 var errNoHost = errors.New("api: no such host")
+
+func scope(q url.Values) (func(*readmodel.Host) bool, bool) {
+	group := q.Get("group_id")
+	var tags []string
+	for _, raw := range q["tag_id"] {
+		tags = append(tags, strings.Split(raw, ",")...)
+	}
+	valid := (group == "" || ids.Valid(ids.Group, group)) && !slices.ContainsFunc(tags, func(id string) bool { return !ids.Valid(ids.Tag, id) })
+	return func(h *readmodel.Host) bool {
+		if group != "" && h.Group.ID != group {
+			return false
+		}
+		for _, id := range tags {
+			if !slices.ContainsFunc(h.Tags, func(t readmodel.Tag) bool { return t.ID == id }) {
+				return false
+			}
+		}
+		return true
+	}, valid
+}
 
 func MetricsHandlers(db *sqlitex.DB, c clock.Clock, log *slog.Logger) map[string]http.Handler {
 	t := telemetry{db, c, log}
@@ -122,20 +146,16 @@ func (t telemetry) series(r *http.Request) (any, error) {
 	if len(wanted) == 0 || slices.ContainsFunc(wanted, func(m string) bool { return units[m] == "" }) {
 		return nil, badQuery("metric must list one or more of " + strings.Join(slices.Sorted(maps.Keys(units)), ", ") + ".")
 	}
-	var host readmodel.HostState
-	var found bool
 	id := r.PathValue("host_id")
-	if err := t.db.Hostwatch.Reader.Do(r.Context(), func(tx *sqlitex.Tx) (err error) {
-		host, found, err = readmodel.ReadHost(r.Context(), tx, id)
-		return err
-	}); err != nil {
+	hosts, err := t.hosts(r, id)
+	if err != nil {
 		return nil, err
 	}
-	if !found {
+	if len(hosts) == 0 {
 		return nil, errNoHost
 	}
-	now, step := t.clock.Now(), span.length/span.points
-	from, buckets := window(now, step, span.points, cmp.Or(span.delay, int64(host.IntervalSeconds)))
+	host, step := hosts[0], span.length/span.points
+	from, buckets := window(t.clock.Now(), step, span.points, cmp.Or(span.delay, host.Interval()))
 	var read map[string]readmodel.Series
 	columns := wanted
 	if !slices.Contains(columns, "samples") {
@@ -152,12 +172,12 @@ func (t telemetry) series(r *http.Request) (any, error) {
 	for _, m := range wanted {
 		s := metricSeries{Metric: m, Unit: units[m], Avg: read[m].Avg, Max: read[m].Max}
 		if m == "samples" {
-			s.Expected = step / int64(host.IntervalSeconds)
+			s.Expected = step / host.Interval()
 		}
 		view.Series = append(view.Series, s)
 	}
-	if since := readmodel.HealthAt(now, host).OfflineSince; since != 0 && read["samples"].Avg[span.points-1] == nil {
-		view.NoDataSince = optionalTime(time.Unix(since, 0))
+	if read["samples"].Avg[span.points-1] == nil {
+		view.NoDataSince = host.Presence.OfflineSince
 	}
 	return view, nil
 }
@@ -192,23 +212,26 @@ func (t telemetry) sparklines(r *http.Request) (any, error) {
 		}
 		view.Points = n
 	}
-	var hosts []string
-	if err := t.db.Hostwatch.Reader.Do(r.Context(), func(tx *sqlitex.Tx) (err error) {
-		hosts, err = readmodel.ScopedHosts(r.Context(), tx, q.Get("group_id"), listParam(r, "host_id"))
-		return err
-	}); err != nil {
+	inScope, ok := scope(q)
+	if !ok {
+		return nil, badScope
+	}
+	hosts, err := t.hosts(r, "")
+	if err != nil {
 		return nil, err
 	}
+	only := listParam(r, "host_id")
+	hosts = slices.DeleteFunc(hosts, func(h *readmodel.Host) bool { return !inScope(h) || len(only) > 0 && !slices.Contains(only, h.ID) })
 	view.StepSeconds = (span.length + view.Points - 1) / view.Points
 	from, buckets := window(t.clock.Now(), view.StepSeconds, view.Points, cmp.Or(span.delay, sparklineDelay))
 	view.From, view.To = buckets[0], time.Unix(from+view.Points*view.StepSeconds, 0).UTC()
 	return view, t.db.Metrics.Reader.Do(r.Context(), func(tx *sqlitex.Tx) error {
-		for _, id := range hosts {
-			read, err := readmodel.ReadSeries(r.Context(), tx, span.source, []string{view.Metric}, id, from, view.StepSeconds, int(view.Points))
+		for _, h := range hosts {
+			read, err := readmodel.ReadSeries(r.Context(), tx, span.source, []string{view.Metric}, h.ID, from, view.StepSeconds, int(view.Points))
 			if err != nil {
 				return err
 			}
-			view.Hosts[id] = read[view.Metric].Avg
+			view.Hosts[h.ID] = read[view.Metric].Avg
 		}
 		return nil
 	})
@@ -226,32 +249,48 @@ type summaryView struct {
 }
 
 func (t telemetry) summary(r *http.Request) (any, error) {
-	var fleet []readmodel.FleetHost
-	if err := t.db.Hostwatch.Reader.Do(r.Context(), func(tx *sqlitex.Tx) (err error) {
-		fleet, err = readmodel.ReadFleet(r.Context(), tx, r.URL.Query().Get("group_id"), listParam(r, "tag_id"))
-		return err
-	}); err != nil {
+	inScope, ok := scope(r.URL.Query())
+	if !ok {
+		return nil, badScope
+	}
+	hosts, err := t.hosts(r, "")
+	if err != nil {
 		return nil, err
 	}
 	var view summaryView
 	counts := map[readmodel.Status]*int{readmodel.StatusOK: &view.Healthy, readmodel.StatusWarn: &view.Warning,
 		readmodel.StatusCrit: &view.Down, readmodel.StatusPending: &view.Pending, readmodel.StatusPaused: &view.Paused}
-	now, cpu, measured := t.clock.Now(), 0.0, 0
-	for _, host := range fleet {
-		health := readmodel.HealthAt(now, host.State)
-		*counts[health.Status]++
-		if host.State.Paused || health.Presence != readmodel.Online {
+	cpu, measured := 0.0, 0
+	for _, h := range hosts {
+		if !inScope(h) {
 			continue
 		}
-		view.Egress += host.NetTx.V
-		if host.CPU.Valid {
-			cpu, measured = cpu+host.CPU.V, measured+1
+		*counts[h.Status]++
+		if h.Paused {
+			continue
+		}
+		view.Total++
+		if h.Latest == nil {
+			continue
+		}
+		if h.Latest.NetTxBps != nil {
+			view.Egress += float64(*h.Latest.NetTxBps)
+		}
+		if h.Latest.CPUPct != nil {
+			cpu, measured = cpu+*h.Latest.CPUPct, measured+1
 		}
 	}
-	view.Total = len(fleet) - view.Paused
 	if measured > 0 {
 		avg := cpu / float64(measured)
 		view.AvgCPU = &avg
 	}
 	return view, nil
+}
+
+func (t telemetry) hosts(r *http.Request, id string) (hosts []*readmodel.Host, err error) {
+	err = t.db.Hostwatch.Reader.Do(r.Context(), func(tx *sqlitex.Tx) error {
+		hosts, err = readmodel.Hosts(r.Context(), tx, id, t.clock.Now())
+		return err
+	})
+	return hosts, err
 }

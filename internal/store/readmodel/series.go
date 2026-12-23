@@ -3,8 +3,7 @@ package readmodel
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
-	"errors"
+	"math"
 	"strings"
 
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -84,39 +83,11 @@ func ReadSeries(ctx context.Context, tx *sqlitex.Tx, source Source, metrics []st
 	return out, rows.Err()
 }
 
-const hostSeen = `SELECT coalesce(p.first_seen_at, 0), coalesce(p.last_seen_at, 0), coalesce(p.reported_interval_seconds, s.agent_interval_seconds),
-	h.paused_at IS NOT NULL FROM hosts h CROSS JOIN hub_settings s LEFT JOIN metrics.host_presence p ON p.host_id = h.id WHERE h.id = ?`
-
-func ReadHost(ctx context.Context, tx *sqlitex.Tx, id string) (h HostState, found bool, err error) {
-	err = tx.QueryRowContext(ctx, hostSeen, id).Scan(&h.FirstSeenAt, &h.LastSeenAt, &h.IntervalSeconds, &h.Paused)
-	if errors.Is(err, sql.ErrNoRows) {
-		return h, false, nil
+func finite(v sql.Null[float64]) *float64 {
+	if !v.Valid || math.IsInf(v.V, 0) || math.IsNaN(v.V) {
+		return nil
 	}
-	return h, err == nil, err
+	return &v.V
 }
 
-const scoped = `SELECT id FROM hosts WHERE (?1 = '' OR group_id = ?1) AND (?2 = '[]' OR id IN (SELECT value FROM json_each(?2)))`
-
-func ScopedHosts(ctx context.Context, tx *sqlitex.Tx, group string, only []string) (ids []string, err error) {
-	rows, err := tx.QueryContext(ctx, scoped, group, list(only))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
-}
-
-func list(values []string) string {
-	if len(values) == 0 {
-		return "[]"
-	}
-	encoded, _ := json.Marshal(values)
-	return string(encoded)
-}
+func (h *Host) Interval() int64 { return int64(h.state.IntervalSeconds) }
