@@ -63,10 +63,12 @@ export async function boot(t, { build = 'dev', url = 'http://hub.test/?still', g
     run,
     errors,
     settle,
-    go: async (hash) => {
-      window.location.hash = hash;
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    },
+    go: (hash) =>
+      new Promise((resolve) => {
+        if (window.location.hash === hash) return resolve(run('route()'));
+        window.addEventListener('hashchange', () => resolve(), { once: true });
+        window.location.hash = hash;
+      }),
     click: async (selector) => {
       const element = window.document.querySelector(selector);
       if (!element) throw new Error(`no element ${selector}`);

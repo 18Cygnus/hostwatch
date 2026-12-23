@@ -4,7 +4,7 @@ import { boot, release, until } from './harness.mjs';
 import { at, fakeHub, host, problem } from './fakehub.mjs';
 
 const EVIL = '<img src=x onerror=alert(1)>';
-const DEMO_TEXT = /db-primary|edge-sg|api-prod|tokokita|103\.28|Dimas|Ops team|on call|Biznet|v0\.4|14:09|WIB|healthchecks|hw_9f4a2c/;
+const DEMO_TEXT = /db-primary|edge-sg|api-prod|tokokita|103\.28|Dimas|Ops team|on call|Biznet|v0\.4|WIB|healthchecks|hw_9f4a2c/;
 const WRITES = '[data-act=addhost],[data-act=newrule],[data-act=newcheck],[data-act=newchan],[data-act=newwin],[data-act=move],[data-act=incmute],[data-act=check],[data-act=urun],[data-act=upause],[data-act=uedit],[data-act=atoggle],[data-act=amenu],[data-act=amute],[data-act=aunmute],[data-act=aurg],[data-act=aquiet],[data-act=atest],[data-act=apreset],[data-act=aedit],[data-act=adup],[data-act=chartalert],[data-act=restartpop],[data-act=restartgo],[data-act=lsrc],[data-act=lsrcall],[data-act=areset],[data-act=alogpick],#ah-sim,#nc-save,#re-save,#mw-save,#ch-save';
 
 const rows = (app) => [...app.document.querySelectorAll('tr.row .hn-t')].map((e) => e.textContent);

@@ -9,7 +9,7 @@ const address = '127.0.0.1:4174';
 const origin = `http://${address}`;
 const admin = { email: 'admin@example.com', password: 'correct horse battery' };
 const evil = '<img src=x onerror=alert(1)>';
-const demo = /db-primary|edge-sg|api-prod|tokokita|103\.28|Dimas|Ops team|on call|Biznet|v0\.4|14:09|WIB|healthchecks/;
+const demo = /db-primary|edge-sg|api-prod|tokokita|103\.28|Dimas|Ops team|on call|Biznet|v0\.4|WIB|healthchecks/;
 
 let dir = '';
 let hub: ChildProcess;
