@@ -209,20 +209,31 @@ func nonEmpty(s string) error {
 	return nil
 }
 
-var originText = regexp.MustCompile(`^https?://([a-z0-9._-]+|\[[0-9a-f:.]+\])(:[1-9][0-9]{0,4})?$`)
+var (
+	originText  = regexp.MustCompile(`^(https?)://([a-z0-9._-]+|\[[0-9a-f:.]+\])(?::([1-9][0-9]{0,4}))?$`)
+	addressText = regexp.MustCompile(`^\[|(^|\.)([0-9]+|0x[0-9a-f]*)\.?$`)
+)
 
 func PublicOrigin(raw string) (string, bool) {
-	origin := strings.ToLower(strings.TrimSuffix(raw, "/"))
-	m := originText.FindStringSubmatch(origin)
+	m := originText.FindStringSubmatch(strings.ToLower(strings.TrimSuffix(raw, "/")))
 	if m == nil {
 		return "", false
 	}
-	if port := strings.TrimPrefix(m[2], ":"); port != "" {
-		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+	scheme, host, port := m[1], m[2], m[3]
+	if addressText.MatchString(host) {
+		address, err := netip.ParseAddr(strings.Trim(host, "[]"))
+		if err != nil || address.Is4In6() || address.Is6() != (host[0] == '[') {
 			return "", false
 		}
+		if address.Is6() {
+			host = "[" + address.String() + "]"
+		}
 	}
-	return origin, true
+	if port == "" || port == map[string]string{"http": "80", "https": "443"}[scheme] {
+		return scheme + "://" + host, true
+	}
+	_, err := strconv.ParseUint(port, 10, 16)
+	return scheme + "://" + host + ":" + port, err == nil
 }
 
 func parsePrefixes(s string) ([]netip.Prefix, error) {
