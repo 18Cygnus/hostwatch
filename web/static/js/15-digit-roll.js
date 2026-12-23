@@ -49,15 +49,21 @@ function paintLive(){
   // In place, never a re-render (scroll, focus and hover stay). Only the KPI strips and the host cards roll (D-B);
   // table rows, the host list and response cells swap, in fixed-width boxes.
   const roll = (k, v) => rollDigits(liveEl(k), v);
+  const rollRate = (k, mbps) => {
+    const [value, unit] = fin(mbps) ? rate(mbps) : ['—', ''];
+    roll(k, value);
+    const small = liveEl(k)?.nextElementSibling; if (small && small.textContent !== unit) small.textContent = unit;
+  };
   const put = livePut;
   if (S.route === 'overview' && !S.host){
     const {avg, egress} = fleetKpi(HOSTS.filter(inScope));
-    roll('ov-avg', avg ?? '—'); roll('ov-egress', egress ?? '—');
+    roll('ov-avg', avg ?? '—'); rollRate('ov-egress', egress);
     onScreen.forEach(id => paintHost(byId(id)));
   } else if (S.route === 'overview' && S.host){
     const h = byId(S.host);
     if (h && h.cpu != null){
-      roll('hd-cpu', fNum(h.cpu)); roll('hd-mem', fNum(h.mem)); roll('hd-load', fNum(h.load, 2)); roll('hd-net', fNum(h.net)); roll('hd-memgb', memGB(h)); roll('hd-disk', fNum(h.disk));
+      roll('hd-cpu', fNum(h.cpu)); roll('hd-mem', fNum(h.mem)); roll('hd-load', fNum(h.load, 2)); roll('hd-memgb', memGB(h)); roll('hd-disk', fNum(h.disk));
+      rollRate('hd-net', h.net);
       put('hd-disk-hint', h.diskHint); put('hd-net-hint', h.netHint);
       [['hd-cpu', h.cpu >= 85], ['hd-mem', h.mem >= 90]].forEach(([k, w]) => { const c = liveEl(k)?.closest('.card'); c?.querySelectorAll('.val, .hint').forEach(e => e.classList.toggle('warn', w)); });
       liveEl('hd-cpu')?.closest('.detail')?.classList.toggle('cpu-hot', h.cpu >= 85);

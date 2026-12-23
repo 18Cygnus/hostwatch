@@ -4,12 +4,12 @@ const fin = v => typeof v === 'number' && isFinite(v);
 const fNum = (v, d = 0) => fin(v) ? (d ? v.toFixed(d) : String(Math.round(v))) : '—';
 const fPct = v => fin(v) ? Math.round(v) + '%' : '—';
 const memGB = h => fin(h.mem) && h.ram ? (h.ram * h.mem / 100).toFixed(1) : '—';
-const fMbps = v => fin(v) ? Math.round(v) + ' Mb/s' : '—';
+const fMbps = v => fin(v) ? rate(v).join(' ') : '—';
 const heatCls = (v, warnAt, critAt) => 'heat mono ' + (!fin(v) ? '' : v >= critAt ? 'h2' : v >= warnAt ? 'h1' : '');
 const loadCls = h => 'heat mono ' + (fin(h.load) && h.load > h.cores * 0.75 ? 'h1' : '');
 function heat(v, warnAt = 70, critAt = 85, liveKey = ''){ return html`<span class="${heatCls(v, warnAt, critAt)}" ${liveKey ? html`data-live="${liveKey}"` : ''}>${fPct(v)}</span>`; }
 /* Fleet KPIs from the hosts that report a number; the Overview render and the live tick share this so they can't disagree. */
-function fleetKpi(rows){ const c = rows.filter(h => fin(h.cpu)), sent = rows.map(h => h.egress === undefined ? h.net : h.egress).filter(fin); return {avg: c.length ? Math.round(c.reduce((s, h) => s + h.cpu, 0) / c.length) : null, egress: sent.length ? Math.round(sent.reduce((s, v) => s + v, 0)) : null}; }
+function fleetKpi(rows){ const c = rows.filter(h => fin(h.cpu)), sent = rows.map(h => h.egress === undefined ? h.net : h.egress).filter(fin); return {avg: c.length ? Math.round(c.reduce((s, h) => s + h.cpu, 0) / c.length) : null, egress: sent.length ? sent.reduce((s, v) => s + v, 0) : null}; }
 const LIVE_SORT = ['cpu', 'mem', 'disk', 'load', 'net'];
 let sortFrozen = null;
 function sortHosts(list){
@@ -44,10 +44,10 @@ function firstSteps(){
 }
 function renderOverview(){
   const {rows, moved} = orderedHosts();
-  const {avg, egress} = fleetKpi(rows);
+  const {avg, egress} = fleetKpi(rows), [sent, sentUnit] = egress == null ? ['—', ''] : rate(egress);
   const cnt = st => rows.filter(h => h.status === st).length;
   const paused = rows.filter(h => h.paused).length;
-  const stats = [['Hosts', rows.length - paused, paused ? `${paused} paused` : '', '', ''], ['Healthy', cnt('ok'), '', '', ''], ['Warning', cnt('warn'), '', 'warn', ''], ['Down', cnt('crit'), '', 'crit', ''], ['Avg CPU', avg ?? '—', avg == null ? '' : '%', '', 'ov-avg'], ['Egress', egress ?? '—', egress == null ? '' : 'Mb/s', '', 'ov-egress']];
+  const stats = [['Hosts', rows.length - paused, paused ? `${paused} paused` : '', '', ''], ['Healthy', cnt('ok'), '', '', ''], ['Warning', cnt('warn'), '', 'warn', ''], ['Down', cnt('crit'), '', 'crit', ''], ['Avg CPU', avg ?? '—', avg == null ? '' : '%', '', 'ov-avg'], ['Egress', sent, sentUnit, '', 'ov-egress']];
   /* A live sort keeps its row order from the moment it was made, so values can drift out of order: the header then says
      "other", and the caption says what the order is and as of when (A6, N12). */
   const held = !!sortFrozen && (LIVE_SORT.includes(S.sort) || moved);

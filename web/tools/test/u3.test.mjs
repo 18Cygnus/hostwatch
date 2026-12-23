@@ -501,3 +501,33 @@ test('FR_METRIC_07 the Hosts card says nothing about paused hosts when there is 
   const { app } = await open(t);
   assert.equal($(app, '.strip .stat .v').textContent, '1');
 });
+
+test('FR_METRIC_07 L_5 traffic under 1 Mb/s is shown in kb/s, not as nothing', async (t) => {
+  const quiet = host('web-1');
+  quiet.latest = { ...quiet.latest, net_rx_bps: 25_000, net_tx_bps: 12_500 };
+  const { hub, app } = await open(t, { hosts: [quiet] });
+  const egress = () => [...app.document.querySelectorAll('.strip .stat .v')].at(-1).textContent;
+  const cell = () => $(app, '[data-live="h-net-hst_web-1"]').textContent;
+  assert.deepEqual([cell(), egress()], ['300 kb/s', '100kb/s']);
+  $(app, 'tr.row').click();
+  await until(() => $(app, '[data-live=hd-net]'), 'the detail');
+  const card = () => $(app, '[data-live=hd-net]').closest('.card');
+  assert.match(card().textContent, /300kb\/sin 200 kb\/s · out 100 kb\/s/);
+  hub.push('host.updated', { host_id: 'hst_web-1', status: 'ok', presence_state: 'online', latest: { ...quiet.latest, sampled_at: at(1000), net_rx_bps: 250_000, net_tx_bps: 250_000 } });
+  await until(() => /4Mb\/sin 2 Mb\/s · out 2 Mb\/s/.test(card().textContent), 'the other unit');
+});
+
+test('FR_METRIC_06 L_8 axis labels stand at their real time when the hub zone changes its clock inside the range', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-01T20:00:00Z') });
+  const { app } = await openHost(t, { settings: { timezone: 'America/New_York' } });
+  const label = [...app.document.querySelectorAll('.xaxis span')].find((s) => s.textContent === '06:00');
+  assert.equal(label.style.left, '62.5%');
+});
+
+test('FR_METRIC_05 L_9 an online host without recent samples reads the same in the table and in the list', async (t) => {
+  const { app } = await open(t, { hosts: [host('a', { latest: null })] });
+  assert.equal($(app, '.nohb').textContent.split('last report')[0], 'No data');
+  $(app, 'tr.row').click();
+  await until(() => $(app, '.hlist .offline'), 'the list');
+  assert.equal($(app, '.hlist .offline').textContent, 'No data');
+});

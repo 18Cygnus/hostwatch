@@ -31,7 +31,10 @@ function durationText(ms) {
 const uptimeText = (seconds) => seconds == null ? '—' : `${Math.floor(seconds / 86400)}d ${Math.floor(seconds % 86400 / 3600)}h`;
 
 /** @param {number} bytes */
-const megabits = (bytes) => Math.round(bytes * 8 / 1e6);
+const megabits = (bytes) => bytes * 8 / 1e6;
+
+/** @param {number} mbps @returns {[number, string]} */
+const rate = (mbps) => mbps > 0 && mbps < 1 ? [Math.round(mbps * 1000), 'kb/s'] : [Math.round(mbps), 'Mb/s'];
 
 /** @param {number} bytes */
 const gigabytes = (bytes) => +(bytes / 2 ** 30).toFixed(bytes < 10 * 2 ** 30 ? 1 : 0);
@@ -62,8 +65,8 @@ function hostRow(host, {now, zone}) {
     disk: latest?.disk_used_pct ?? null,
     load: latest?.load15 ?? null,
     net: rx == null && tx == null ? null : megabits((rx ?? 0) + (tx ?? 0)),
-    egress: tx == null ? null : tx * 8 / 1e6,
-    netHint: rx == null && tx == null ? '' : `in ${megabits(rx ?? 0)} · out ${megabits(tx ?? 0)} Mb/s`,
+    egress: tx == null ? null : megabits(tx),
+    netHint: rx == null && tx == null ? '' : `in ${rate(megabits(rx ?? 0)).join(' ')} · out ${rate(megabits(tx ?? 0)).join(' ')}`,
     diskHint: used == null || !total ? '' : `${mount.length > 24 ? '…' + mount.slice(-23) : mount} · ${gigabytes(used)} of ${gigabytes(total)} GB`,
     uptime: uptimeText(latest?.uptime_seconds),
     status: host.status,
