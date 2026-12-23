@@ -1,7 +1,6 @@
 #!/bin/sh
 {
 set -eu
-umask 022
 LC_ALL=C
 PATH=$PATH:/usr/sbin:/sbin
 export LC_ALL PATH
@@ -102,7 +101,9 @@ docker="run the agent with Docker instead (Docker Compose tab in Add host)"
 { [ "$(uname -s)" = Linux ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null; } ||
 	die 3 "this installer needs Linux with systemd, $docker"
 
+umask 077
 exec 9>/run/hostwatch-agent.lock
+umask 022
 flock -n 9 || die 1 "another run of this script is still working on this host"
 tmp=
 code=0

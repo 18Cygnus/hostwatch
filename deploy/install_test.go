@@ -510,6 +510,17 @@ func TestFR_AGENT_11_OneRunAtATime(t *testing.T) {
 	})
 }
 
+func TestFR_AGENT_11_LockCannotBeHeldByOtherUsers(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		b := newBox(t, shell, h).installed(h, "0.1.0")
+		info, err := os.Stat(b.path("run/hostwatch-agent.lock"))
+		if err != nil || info.Mode().Perm() != 0o600 {
+			t.Errorf("lock file: %v %v, want 0600", info.Mode(), err)
+		}
+	})
+}
+
 func TestFR_AGENT_11_FilesReachTheDiskBeforeTheyReplaceOthers(t *testing.T) {
 	sandboxes(t)
 	h := newHub(t)
