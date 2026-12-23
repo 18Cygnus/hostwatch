@@ -115,12 +115,17 @@ func archiveName(version string) string {
 
 func (h *fakeHub) release(t *testing.T, version string, binary []byte) (base string) {
 	t.Helper()
+	return h.archive(t, version, tar.Header{Name: "hw", Mode: 0o755, Size: int64(len(binary))}, binary)
+}
+
+func (h *fakeHub) archive(t *testing.T, version string, member tar.Header, data []byte) (base string) {
+	t.Helper()
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
-	err := tw.WriteHeader(&tar.Header{Name: "hw", Mode: 0o755, Size: int64(len(binary))})
+	err := tw.WriteHeader(&member)
 	if err == nil {
-		_, err = tw.Write(binary)
+		_, err = tw.Write(data)
 	}
 	if err == nil {
 		err = tw.Close()

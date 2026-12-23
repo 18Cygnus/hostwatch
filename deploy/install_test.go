@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"errors"
@@ -427,6 +428,28 @@ func TestFR_AGENT_11_BinaryThatCannotRunIsNotInstalled(t *testing.T) {
 			}
 			if b.read("bin/hw") != before || strings.Contains(b.read("calls")[calls:], "systemctl") {
 				t.Errorf("the working agent was touched: %q", b.read("calls")[calls:])
+			}
+		}
+	})
+}
+
+func TestAC_AGENT_31_ArchiveMemberThatIsNotAFile(t *testing.T) {
+	members := map[string]tar.Header{
+		"symlink": {Name: "hw", Typeflag: tar.TypeSymlink, Linkname: "/etc/passwd", Mode: 0o777},
+		"folder":  {Name: "hw/", Typeflag: tar.TypeDir, Mode: 0o755},
+	}
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		for name, member := range members {
+			b := newBox(t, shell, h)
+			b.env["HW_DOWNLOAD_BASE"] = h.archive(t, "0.1.0", member, nil)
+			before := b.snapshot()
+			r := b.run("--token", "hwe_TESTSECRET", "--hub", h.URL, "--version", "0.1.0")
+			if r.code != 4 || !strings.Contains(r.stderr, "no usable hw binary") || !maps.Equal(before, b.snapshot()) {
+				t.Errorf("%s: exit %d %q %v", name, r.code, r.stderr, b.snapshot())
+			}
+			if left, err := os.ReadDir(b.path("tmp")); err != nil || len(left) != 0 {
+				t.Errorf("%s: temporary files left: %v %v", name, left, err)
 			}
 		}
 	})
