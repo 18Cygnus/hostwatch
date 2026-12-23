@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -28,7 +29,7 @@ const (
 	killHosts = 4
 )
 
-func playJobs(db *sqlitex.DB, log *slog.Logger) {
+func playJobs(db *sqlitex.DB, log *slog.Logger, between func()) {
 	start := testkit.Epoch.Add(-killSpan + time.Hour)
 	db.Metrics.Reader.Do(context.Background(), func(tx *sqlitex.Tx) error {
 		var mark int64
@@ -42,6 +43,7 @@ func playJobs(db *sqlitex.DB, log *slog.Logger) {
 	for fake.Now().Before(testkit.Epoch.Add(3 * time.Hour)) {
 		newJobs(db, fake, log).tick(context.Background())
 		fake.Advance(killStep)
+		between()
 	}
 }
 
@@ -51,9 +53,16 @@ func TestFR_METRIC_03_H3_02_ChildThatRunsTheJobs(t *testing.T) {
 		t.Skip("only as a child of the kill test")
 	}
 	db := openAt(t, dir)
-	fmt.Println("ready")
-	playJobs(db, slog.New(slog.NewTextHandler(os.Stdout, nil)))
-	fmt.Println("done")
+	orders := bufio.NewScanner(os.Stdin)
+	if !orders.Scan() {
+		return
+	}
+	playJobs(db, slog.New(slog.NewTextHandler(os.Stdout, nil)), func() {
+		fmt.Println("ticked")
+		if !orders.Scan() {
+			os.Exit(1)
+		}
+	})
 }
 
 func killSeed(t *testing.T, dir string) {
@@ -81,17 +90,18 @@ func TestFR_METRIC_03_H3_02_KilledInTheMiddleFiftyTimesLosesAndDoublesNothing(t 
 	killSeed(t, killed)
 	logs := &syncBuffer{}
 	clean := openAt(t, undisturbed)
-	sw := clock.Stopwatch()
-	playJobs(clean, slog.New(slog.NewTextHandler(logs, nil)))
-	whole := sw()
+	playJobs(clean, slog.New(slog.NewTextHandler(logs, nil)), func() {})
 	if logs.String() != "" {
 		t.Fatal(logs)
 	}
 
-	interrupted := 0
 	for round := range 50 {
 		cmd := exec.Command(os.Args[0], "-test.run", "^TestFR_METRIC_03_H3_02_ChildThatRunsTheJobs$", "-test.v")
 		cmd.Env = append(os.Environ(), jobsChild+"="+killed)
+		orders, err := cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
 		out, err := cmd.StdoutPipe()
 		if err != nil {
 			t.Fatal(err)
@@ -100,31 +110,45 @@ func TestFR_METRIC_03_H3_02_KilledInTheMiddleFiftyTimesLosesAndDoublesNothing(t 
 			t.Fatal(err)
 		}
 		lines := bufio.NewScanner(out)
-		for lines.Scan() && lines.Text() != "ready" {
+		tick := func() time.Duration {
+			sw := clock.Stopwatch()
+			fmt.Fprintln(orders)
+			for lines.Scan() && lines.Text() != "ticked" {
+				if strings.Contains(lines.Text(), "background job failed") {
+					t.Fatal(round, lines.Text())
+				}
+			}
+			if lines.Text() != "ticked" {
+				t.Fatal(round, "the child stopped before it was killed", lines.Err())
+			}
+			return sw()
 		}
-		stop := time.AfterFunc(rand.N(whole/30+time.Millisecond), func() { cmd.Process.Kill() })
-		finished := false
+		last := tick()
+		for range 1 + rand.N(5) {
+			last = tick()
+		}
+		fmt.Fprintln(orders)
+		time.Sleep(rand.N(last))
+		cmd.Process.Kill()
 		for lines.Scan() {
 			if strings.Contains(lines.Text(), "background job failed") {
 				t.Fatal(round, lines.Text())
 			}
-			finished = finished || lines.Text() == "done"
 		}
 		cmd.Wait()
-		stop.Stop()
-		if !finished {
-			interrupted++
-		}
 	}
 	db := openAt(t, killed)
-	t.Log("hourly buckets the children left behind:", count(t, db.Metrics.Reader, "host_rollups_1h"))
-	playJobs(db, slog.New(slog.NewTextHandler(logs, nil)))
+	left, err := strconv.Atoi(count(t, db.Metrics.Reader, "host_rollups_1h"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Log("hourly buckets the children left behind:", left)
+	if left < 4*killHosts || left >= killHosts*int(killSpan/time.Hour) {
+		t.Fatal("the children were not killed in the middle of the work", left)
+	}
+	playJobs(db, slog.New(slog.NewTextHandler(logs, nil)), func() {})
 	if logs.String() != "" {
 		t.Fatal(logs)
-	}
-	t.Logf("%d of 50 children were killed before they finished; one undisturbed run takes %s", interrupted, whole)
-	if interrupted < 10 {
-		t.Fatal("too few children were killed in the middle", interrupted)
 	}
 	for _, query := range []string{
 		"SELECT * FROM host_samples ORDER BY host_id, ts",
