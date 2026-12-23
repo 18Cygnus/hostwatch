@@ -28,17 +28,9 @@ func wireSetup(ctx context.Context, s *auth.Service, key secrets.Key, publicURL 
 	case code == "":
 		o.Log.Info("setup is waiting for the code from hw bootstrap-token", "expires_at", expires.Format(time.RFC3339))
 	default:
-		printSetupCode(ctx, o.Log, code, expires)
+		api.Announce(ctx, o.Log, clock.Real{}.Now(), "setup code for the first admin", "setup_code", code, "expires_at", expires.Format(time.RFC3339))
 	}
 	return api.SetupHandlers(s, clock.Real{}, o.Log, key, o.Config.PublicURL), nil
-}
-
-func printSetupCode(ctx context.Context, log *slog.Logger, code string, expires time.Time) {
-	record := slog.NewRecord(clock.Real{}.Now(), slog.LevelInfo, "setup code for the first admin", 0)
-	record.Add("setup_code", code, "expires_at", expires.Format(time.RFC3339))
-	if err := log.Handler().Handle(ctx, record); err != nil {
-		log.Error("the setup code was not written to the log", "error", err)
-	}
 }
 
 func currentPublicURL(ctx context.Context, db sqlitex.File, log *slog.Logger) func() string {

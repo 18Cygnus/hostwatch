@@ -71,12 +71,20 @@ func ClientKey(ctx context.Context) string {
 }
 
 func Wrap(next http.Handler, o Options) http.Handler {
-	var refused clock.Tally
+	var refused, ignored clock.Tally
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := o.Clock.Now()
 		i := origin(r, o.TrustedProxies)
 		i.requestID = ids.New(requestPrefix, start)
 		r = r.WithContext(context.WithValue(r.Context(), infoKey{}, i))
+		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.ContentLength != 0 {
+			IgnoreBody(w)
+		}
+		if !i.proxied && r.Header.Get("X-Forwarded-For") != "" {
+			if n := ignored.Add(start, 1); n > 0 {
+				o.Log.Warn("X-Forwarded-For is ignored, the peer is not in trusted_proxies", "peer", i.clientIP, "requests", n)
+			}
+		}
 		h := w.Header()
 		h.Set("X-Request-Id", i.requestID)
 		h.Set("Content-Security-Policy", csp)

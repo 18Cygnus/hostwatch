@@ -86,9 +86,6 @@ func mux(c Config, table []Route, pending []string, handlers ...map[string]http.
 	guard := func(rt Route, next http.Handler) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			reads := r.Method == http.MethodGet || r.Method == http.MethodHead
-			if reads && r.ContentLength != 0 {
-				httpx.IgnoreBody(w)
-			}
 			checkBody := !reads && !strings.HasPrefix(rt.Path, "/agent/") && r.ContentLength != 0
 			if checkBody {
 				if r.ContentLength > maxBody {
