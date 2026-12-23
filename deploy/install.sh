@@ -194,6 +194,8 @@ if ! id "$SERVICE" >/dev/null 2>&1; then
 	if getent group "$SERVICE" >/dev/null; then set -- --gid "$SERVICE"; else set -- --user-group; fi
 	useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$@" "$SERVICE"
 fi
+getent group "$SERVICE" >/dev/null ||
+	die 1 "the user $SERVICE exists without its group, run 'groupadd --system $SERVICE' and run this again"
 mkdir -p "$STATE" "${BIN%/*}"
 chown "$SERVICE:$SERVICE" "$STATE"
 chmod 0700 "$STATE"
