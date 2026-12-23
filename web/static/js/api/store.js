@@ -59,7 +59,7 @@ function createStore({client, connect, onChange, reload}) {
 
   const connection = () => state.phase === 'ready'
     ? connectionState({reachable, downSince, freshAt: Math.max(state.freshAt, heardAt), intervalMs: (state.settings?.agent_interval_seconds ?? 15) * 1000, now: Date.now()})
-    : state.phase === 'loading' ? 'loading' : reachable ? 'live' : 'offline';
+    : state.phase !== 'failed' ? 'loading' : reachable ? 'live' : 'offline';
   let painting = false;
   const update = () => {
     state.connection = connection();
@@ -222,6 +222,7 @@ function createStore({client, connect, onChange, reload}) {
         parked = false;
         if (state.phase === 'ready') stream.open();
       } else stream.wake();
+      if (state.phase === 'signedOut') client.me().then(() => { if (state.phase === 'signedOut') load(); }, () => {});
       this.tick();
     },
     retry() {

@@ -37,6 +37,7 @@ const says = (app, text) => until(() => gate(app).textContent.includes(text), `"
 const submitButton = (app) => (step(app) ?? gate(app)).querySelector('[type=submit]');
 const field = (app, name) => (step(app) ?? gate(app)).querySelector(`[name=${name}]`);
 const calls = (hub, key) => hub.calls.filter((c) => c.key === key).length;
+const seenAgain = (app) => app.document.dispatchEvent(new app.window.Event('visibilitychange'));
 
 async function type(app, name, value) {
   const input = field(app, name);
@@ -189,6 +190,9 @@ test('FR_SETUP_03 U7_4 a public URL other than this page says which address to o
   const link = gate(app).querySelector('a');
   assert.equal(link.href, 'https://hub.example.net/');
   assert.match(gate(app).textContent, /https:\/\/hub\.example\.net/);
+  seenAgain(app);
+  await app.settle();
+  assert.match(gate(app).textContent, /Admin account created/);
   assert.equal(calls(hub, 'GET /api/v1/me'), 1);
 });
 
@@ -244,6 +248,24 @@ test('FR_AUTH_02 U7_5 a session the browser does not keep is explained, not loop
   await type(app, 'password', 'correct horse battery');
   await submit(app);
   await says(app, 'did not keep the session');
+});
+
+test('FR_UI_03 FR_AUTH_02 O_10 a signed-out tab never says live and reads the session again when seen', async (t) => {
+  const hub = signedOutHub();
+  const app = await release(t, hub, { url: 'http://hub.test/#/settings' });
+  await says(app, 'Sign in');
+  const status = () => [app.run('LIVE.state'), app.document.getElementById('sb-live').dataset.tip];
+  assert.deepEqual(status(), ['loading', 'Loading']);
+  await type(app, 'email', 'a@example.com');
+  seenAgain(app);
+  await until(() => calls(hub, 'GET /api/v1/me') === 2, 'the check');
+  await app.settle();
+  assert.equal(field(app, 'email').value, 'a@example.com');
+  hub.signedIn = true;
+  seenAgain(app);
+  await until(() => gate(app).hidden && app.view().includes('Appearance'), 'settings');
+  assert.equal(app.window.location.hash, '#/settings');
+  await until(() => status()[0] === 'live', 'live');
 });
 
 test('FR_UI_02 U7_5 public pages show no data, ignore app shortcuts, and sign out leads back to them', async (t) => {

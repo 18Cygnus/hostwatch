@@ -150,9 +150,16 @@ test('FR_AUTH_01 FR_AUTH_02 FR_AUTH_04 U7_5 sign in, lose the session mid-work, 
   await expect(heading(page, 'Sign in')).toBeVisible();
   await signIn(page, 'not the password');
   await expect(page.getByRole('alert')).toHaveText('Email or password is wrong.');
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.keyboard.press('Enter');
+  await expect(page.locator('#sb-live')).toHaveAttribute('data-tip', 'Loading');
+  const tab = await page.context().newPage();
+  await tab.goto(origin);
+  await signIn(tab);
+  await overview(tab);
+  await tab.close();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('#gate')).toBeHidden();
   await expect(page.locator('#view')).toContainText('Signed in as admin@example.com');
+  await expect(page.locator('#sb-live')).toHaveAttribute('data-tip', 'Live');
   expect(page.url()).toBe(`${origin}/#/settings`);
 
   const other = await (await browser.newContext()).newPage();
@@ -162,7 +169,9 @@ test('FR_AUTH_01 FR_AUTH_02 FR_AUTH_04 U7_5 sign in, lose the session mid-work, 
   const { csrf_token } = await (await other.request.get(`${origin}/api/v1/me`)).json();
   expect((await other.request.delete(`${origin}/api/v1/me/sessions`, { headers: { Origin: origin, 'X-CSRF-Token': csrf_token } })).ok()).toBe(true);
   await expect(page.getByRole('status').filter({ hasText: 'Your session ended' })).toBeVisible({ timeout: 40_000 });
-  await signIn(page);
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.keyboard.press('Enter');
   await expect(page.locator('#view')).toContainText('Appearance');
   expect(page.url()).toBe(`${origin}/#/settings`);
   await other.context().close();
