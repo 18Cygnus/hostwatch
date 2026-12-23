@@ -127,7 +127,7 @@ var settingRules = map[string]rule{
 	"public_url": typed(`"`, func(v string) (any, *rejection) {
 		origin, ok := config.PublicOrigin(v)
 		if !ok {
-			return nil, &rejection{code: "invalid_format", message: "Must be an http or https origin, such as https://hub.example.net."}
+			return nil, &rejection{code: "invalid_format", message: publicURLRule}
 		}
 		return origin, nil
 	}),
@@ -222,6 +222,7 @@ func (h hubAPI) updateSettings(w http.ResponseWriter, r *http.Request) error {
 
 	var (
 		settings                             jsontext.Value
+		signedOut                            bool
 		oldURL, oldZone, publicURL, timezone string
 		now                                  = h.clock.Now()
 		p                                    = principalOf(r)
@@ -244,8 +245,14 @@ func (h hubAPI) updateSettings(w http.ResponseWriter, r *http.Request) error {
 		if settings, err = storeconfig.HubSettings(r.Context(), tx, true); err != nil {
 			return err
 		}
+		meta := map[string]any{"fields": fields}
+		if signedOut = cookieName(oldURL) != cookieName(publicURL); signedOut {
+			if meta["sessions_revoked"], err = storeconfig.RevokeAllSessions(r.Context(), tx, "admin", now); err != nil {
+				return err
+			}
+		}
 		return audit.Write(tx, now, audit.Entry{ActorUserID: p.User.ID, ActorLabel: p.User.Email, Action: "hub.settings_update",
-			TargetType: "hub_settings", IP: clientOf(r).IP, Meta: map[string]any{"fields": fields}})
+			TargetType: "hub_settings", IP: clientOf(r).IP, Meta: meta})
 	})
 	if err != nil {
 		return err
@@ -259,6 +266,9 @@ func (h hubAPI) updateSettings(w http.ResponseWriter, r *http.Request) error {
 	}
 	if timezone != oldZone {
 		warnings = append(warnings, "timezone_changed_schedules_shift")
+	}
+	if signedOut {
+		warnings = append(warnings, "sessions_revoked_log_in_again")
 	}
 	return respond(w, http.StatusOK, struct {
 		Settings jsontext.Value `json:"settings"`

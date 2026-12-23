@@ -19,6 +19,8 @@ import (
 	"github.com/18cygnus/hostwatch/internal/version"
 )
 
+const publicURLRule = "Must be an http or https origin with no path, such as https://hub.example.net. Write a non-ASCII name in its xn-- form."
+
 var sharedSpace = netip.MustParsePrefix("100.64.0.0/10")
 
 type setup struct {
@@ -135,7 +137,7 @@ func (h setup) bootstrap(w http.ResponseWriter, r *http.Request) error {
 	if !auth.ValidPassword(in.Password) {
 		bad = append(bad, passwordLength("password"))
 	}
-	bad.require(isOrigin, "public_url", "invalid_format", "Must be an http or https origin with no path, such as https://hub.example.net. Write a non-ASCII name in its xn-- form.")
+	bad.require(isOrigin, "public_url", "invalid_format", publicURLRule)
 	bad.require(zoneErr == nil && in.Timezone != "" && in.Timezone != "Local", "timezone", "invalid_format", "Must be an IANA time zone name.")
 	if err := bad.err(); err != nil {
 		return err

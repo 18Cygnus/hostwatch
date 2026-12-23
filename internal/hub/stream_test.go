@@ -164,9 +164,35 @@ func TestFR_HUB_03_1_2_AC_API_19_SwitchingToHTTPSDropsTheBannerAndSecuresNewSess
 	if !banner(admin) {
 		t.Fatal("no banner for plain HTTP on a public address")
 	}
-	got := send(t, r, "PATCH", "/api/v1/hub/settings", `{"public_url":"https://hub.example.net"}`, admin.header("Origin", plain))
-	if got.status != 200 || got.header.Get("Strict-Transport-Security") != "" {
+	login0 := func(origin string) signedInAdmin {
+		return sessionOf(t, send(t, r, "POST", "/api/v1/auth/login", adminLogin, map[string]string{"Origin": origin}), 200)
+	}
+	other := login0(plain)
+	token := send(t, r, "POST", "/api/v1/me/tokens", `{"name":"ci","scope":"read"}`, admin.header("Origin", plain))
+	bearer := map[string]string{"Authorization": "Bearer " + token.body["secret"].(string)}
+	same := send(t, r, "PATCH", "/api/v1/hub/settings", `{"public_url":"http://hub2.example.net"}`, admin.header("Origin", plain))
+	if same.status != 200 || strings.Contains(same.raw, "sessions_revoked_log_in_again") || !banner(other) {
+		t.Fatal("a change within http signs people out: ", same.raw)
+	}
+	stream := openStream(t, r, other, "")
+	stream.until(t, "event: hello", time.Second)
+	got := send(t, r, "PATCH", "/api/v1/hub/settings", `{"public_url":"https://hub.example.net"}`, admin.header("Origin", "http://hub2.example.net"))
+	if got.status != 200 || !strings.Contains(got.raw, `"sessions_revoked_log_in_again"`) || !strings.Contains(got.raw, `"public_url":"https://hub.example.net"`) ||
+		got.header.Get("Strict-Transport-Security") != "" {
 		t.Fatal(got.status, got.raw)
+	}
+	stream.until(t, "event: bye", 3*time.Second)
+	for range stream.lines {
+	}
+	for name, old := range map[string]signedInAdmin{"the caller": admin, "the other session": other} {
+		for _, cookie := range []string{old.cookie, "__Host-" + old.cookie} {
+			if got := send(t, r, "GET", "/api/v1/me", "", map[string]string{"Cookie": cookie}); got.status != 401 {
+				t.Fatal(name, " still signed in: ", got.raw)
+			}
+		}
+	}
+	if got := send(t, r, "GET", "/api/v1/me", "", bearer); got.status != 200 {
+		t.Fatal("an API token is not a session: ", got.raw)
 	}
 	port := r.url[strings.LastIndex(r.url, ":"):]
 	login := send(t, r, "POST", "/api/v1/auth/login", adminLogin, map[string]string{"Origin": "http://localhost" + port})
@@ -176,6 +202,13 @@ func TestFR_HUB_03_1_2_AC_API_19_SwitchingToHTTPSDropsTheBannerAndSecuresNewSess
 	}
 	if login.header.Get("Strict-Transport-Security") == "" || banner(secure) {
 		t.Fatal("HSTS and the banner did not follow public_url")
+	}
+	back := send(t, r, "PATCH", "/api/v1/hub/settings", `{"public_url":"`+plain+`"}`, secure.header("Origin", "https://hub.example.net"))
+	if back.status != 200 || !strings.Contains(back.raw, `"sessions_revoked_log_in_again"`) {
+		t.Fatal(back.status, back.raw)
+	}
+	if got := send(t, r, "GET", "/api/v1/me", "", map[string]string{"Cookie": secure.cookie}); got.status != 401 {
+		t.Fatal("the https session survived the way back: ", got.raw)
 	}
 	r.shutdown(t)
 }

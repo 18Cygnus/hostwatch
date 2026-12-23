@@ -65,7 +65,7 @@ func TestFR_HUB_06_1_H5_07_EveryFieldIsCheckedAtItsBounds(t *testing.T) {
 	w := newHubWorld(t)
 	admin, _ := w.people(t)
 	good := map[string][]string{
-		"public_url": {`"https://hub.example.net"`, `"http://192.168.1.4:8080"`}, "timezone": {`"UTC"`, `"Asia/Jakarta"`},
+		"public_url": {`"http://hub.example.net"`, `"http://192.168.1.4:8080"`}, "timezone": {`"UTC"`, `"Asia/Jakarta"`},
 		"on_call_label": {`null`, `""`, `"` + strings.Repeat("é", 100) + `"`}, "allow_private_targets": {`true`, `false`},
 		"agent_interval_seconds": {`10`, `60`}, "enrollment_token_ttl_seconds": {`900`, `3600`, `86400`},
 		"startup_grace_intervals": {`0`, `20`}, "restore_grace_seconds": {`0`, `86400`}, "max_hosts": {`1`, `10000`},
@@ -154,7 +154,8 @@ func TestFR_HUB_06_3_FR_AUTH_09_H5_07_EveryChangeIsAuditedWithoutItsSecret(t *te
 	if got := w.patch(t, admin, `{}`); len(got.Warnings) != 0 {
 		t.Fatal(got.Warnings)
 	}
-	if got := w.patch(t, admin, `{"public_url":"https://hub.example.test","timezone":"Asia/Jakarta"}`); !slices.Equal(got.Warnings, []string{"public_url_changed_agents_keep_old_url"}) {
+	if got := w.patch(t, admin, `{"public_url":"http://other.example.test","timezone":"Asia/Jakarta"}`); !slices.Equal(got.Warnings,
+		[]string{"public_url_not_https", "public_url_changed_agents_keep_old_url"}) {
 		t.Fatal(got.Warnings)
 	}
 	w.setPublicURL(t, hubURL)
