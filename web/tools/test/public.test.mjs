@@ -130,6 +130,20 @@ test('FR_SETUP_02 U7_2 a refused code says how to get a new one, and a lock coun
   await until(() => !submitButton(app).disabled, 'the lock to end', 3000);
 });
 
+test('FR_SETUP_03 U7_1 an empty hub that cannot say so yet is asked again, not shown as a sign-in page', async (t) => {
+  const hub = freshHub();
+  const answer = hub.routes['GET /api/v1/setup/status'];
+  hub.routes['GET /api/v1/setup/status'] = () => {
+    hub.routes['GET /api/v1/setup/status'] = answer;
+    return problem(429, 'rate_limited', {}, { 'Retry-After': '6' });
+  };
+  const app = await release(t, hub);
+  await until(() => calls(hub, 'GET /api/v1/setup/status') === 1, 'the first answer');
+  await app.settle();
+  assert.equal(gate(app).hidden, true);
+  await until(() => step(app)?.dataset.step === '1', 'the setup page', 8000);
+});
+
 test('FR_SETUP_02 U7_2 a code that stops working at the last step returns to the code step', async (t) => {
   const hub = freshHub();
   hub.routes['POST /api/v1/setup/bootstrap'] = () => problem(401, 'invalid_setup_code');

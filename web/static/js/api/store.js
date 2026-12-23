@@ -192,8 +192,9 @@ function createStore({client, connect, onChange, reload}) {
     update();
     const setup = await client.get('/setup/status').catch(() => null);
     if (mine !== session) return;
+    if (!setup) return void setTimeout(() => mine === session && signedOut(), POLL_MS);
     state.setup = setup;
-    state.phase = setup?.needs_setup ? 'needsSetup' : 'signedOut';
+    state.phase = setup.needs_setup ? 'needsSetup' : 'signedOut';
     update();
   };
 
