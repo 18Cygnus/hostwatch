@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -479,6 +480,36 @@ func TestFR_NOTIF_03_TheResultOfTheOldConfigIsNotPutOnTheNewOne(t *testing.T) {
 	}
 	if shown := w.show(t, channel.ID, w.admin); shown.LastTestOK != nil || shown.LastTestAt != nil || shown.LastSuccessAt != nil {
 		t.Error(asText(shown))
+	}
+}
+
+func TestFR_NOTIF_09_ANewDestinationOrSecretForgetsTheOldResults(t *testing.T) {
+	w := newChannelWorld(t, testkit.Guard())
+	channel := w.ntfy(t, "phone", `,"topic":"hostwatch-TOPICVALUE"`, "[]")
+	to := w.phone.URL
+	for i, patch := range []string{
+		`{"config":{"base_url":"http://192.0.2.9","topic":"hostwatch-TOPICVALUE","access_token":"tk_TESTTESTTEST"}}`,
+		`{"config":{"topic":"hostwatch-SECONDTOPIC"}}`,
+		`{"config":{"access_token":"tk_TESTTESTTEST"}}`,
+	} {
+		for _, status := range []int{200, 500} {
+			w.edit(t, channel.ID, `{"config":{"base_url":"`+to+`","topic":"hostwatch-TOPICVALUE","access_token":"tk_STARTSTARTST`+strconv.Itoa(i)+`"}}`, 200)
+			w.phone.answer(status)
+			w.tested(t, channel.ID)
+			for _, kept := range []string{`{"name":"phone"}`, `{"enabled":false}`, `{"enabled":true}`, `{"config":{}}`} {
+				if shown := w.edit(t, channel.ID, kept, 200); shown.LastTestOK == nil || shown.LastTestAt == nil || (shown.LastError == nil) != (status == 200) {
+					t.Fatal(kept, "keeps the results:", asText(shown))
+				}
+			}
+			before := w.show(t, channel.ID, w.admin)
+			shown := w.edit(t, channel.ID, patch, 200)
+			if shown.LastTestOK != nil || shown.LastTestAt != nil || shown.LastError != nil || shown.LastErrorAt != nil {
+				t.Error(patch, status, asText(shown))
+			}
+			if (before.LastSuccessAt == nil) != (shown.LastSuccessAt == nil) {
+				t.Error("the last success is history and stays", asText(shown))
+			}
+		}
 	}
 }
 
