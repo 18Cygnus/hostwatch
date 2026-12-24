@@ -12,6 +12,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/api"
 	"github.com/18cygnus/hostwatch/internal/httpx"
 	"github.com/18cygnus/hostwatch/internal/ingest"
+	"github.com/18cygnus/hostwatch/internal/notify"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
@@ -44,12 +45,15 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	if err != nil {
 		return nil, err
 	}
+	guard := newGuard(db, o)
 	routes := newMux(api.Config{Clock: o.Clock, Closing: ctx, Fallback: httpx.UI(o.UI, o.AppJS), Authorize: authorize(agents, users)},
 		account, setup, stream, wireHosts(db, service, o), wireRules(db, stream, o),
-		wireChannels(db, accounts, key, newGuard(db, o), stream, o),
+		wireChannels(db, accounts, key, guard, stream, o),
 		map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))}, agents.Handlers())
 	jobs := newJobs(db, o.Clock, o.Log)
 	o.background.Go(func() { jobs.run(ctx, o.Timers) })
+	outbox := notify.NewOutbox(db, key, guard, stream["getStream"].(*api.Feed).Publish, o.Clock, o.Log)
+	o.background.Go(func() { outbox.Run(ctx, o.Timers) })
 	return wrap(o, routes, currentPublicURL(ctx, db.Hostwatch, o.Log)), nil
 }
 
