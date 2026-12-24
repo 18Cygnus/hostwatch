@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -33,6 +34,7 @@ type phone struct {
 	mu     sync.Mutex
 	got    []pushed
 	status int
+	during func()
 }
 
 func newPhone(t *testing.T) *phone {
@@ -42,8 +44,11 @@ func newPhone(t *testing.T) *phone {
 		body, _ := io.ReadAll(r.Body)
 		p.mu.Lock()
 		p.got = append(p.got, pushed{r.URL.Path, r.Header.Get("Title"), r.Header.Get("Priority"), r.Header.Get("Authorization"), string(body)})
-		status := p.status
+		status, during := p.status, p.during
 		p.mu.Unlock()
+		if during != nil {
+			during()
+		}
 		w.WriteHeader(status)
 		io.WriteString(w, "body-from-the-receiver")
 	}))
@@ -423,6 +428,46 @@ func TestFR_ALERT_12_NOTIF_06_SendTestUsesTheLoudestUrgencyTheChannelServes(t *t
 	}
 	if !slices.Equal(got, []string{"5", "5", "3"}) {
 		t.Error(got)
+	}
+}
+
+func (w *channelWorld) while(t *testing.T, ctx context.Context, id string, during func()) *httptest.ResponseRecorder {
+	t.Helper()
+	arrived, released := make(chan struct{}), make(chan struct{})
+	w.phone.mu.Lock()
+	w.phone.during = func() {
+		close(arrived)
+		<-released
+	}
+	w.phone.mu.Unlock()
+	req := httptest.NewRequestWithContext(ctx, "POST", "/api/v1/channels/"+id+"/test", nil)
+	req.Header.Set("Origin", hubURL)
+	req.Header.Set("X-CSRF-Token", w.admin.csrf)
+	req.AddCookie(&http.Cookie{Name: "hw_session", Value: w.admin.cookie})
+	rec, done := httptest.NewRecorder(), make(chan struct{})
+	go func() {
+		defer close(done)
+		w.handler.ServeHTTP(rec, req)
+	}()
+	<-arrived
+	w.phone.mu.Lock()
+	w.phone.during = nil
+	w.phone.mu.Unlock()
+	during()
+	close(released)
+	<-done
+	return rec
+}
+
+func TestFR_NOTIF_03_ASendTestIsRecordedWhenTheAdminLeavesThePage(t *testing.T) {
+	w := newChannelWorld(t, testkit.Guard())
+	channel := w.ntfy(t, "phone", "", "[]")
+	ctx, leave := context.WithCancel(t.Context())
+	w.while(t, ctx, channel.ID, leave)
+	shown := w.show(t, channel.ID, w.admin)
+	if shown.LastTestOK == nil || !*shown.LastTestOK || len(w.phone.received()) != 1 ||
+		len(w.strings(t, "SELECT id FROM audit_events WHERE action = 'channel.test'")) != 1 {
+		t.Error(asText(shown), w.logs.String())
 	}
 }
 

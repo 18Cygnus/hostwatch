@@ -555,7 +555,8 @@ func (v channels) test(w http.ResponseWriter, r *http.Request) error {
 	if stored.Wakes {
 		message.Urgency = "wake"
 	}
-	sending, cancel := context.WithTimeout(context.WithoutCancel(ctx), sendTimeout)
+	detached := context.WithoutCancel(ctx)
+	sending, cancel := context.WithTimeout(detached, sendTimeout)
 	defer cancel()
 	started := v.clock.Now()
 	status, failure := notify.Send(sending, v.guard, config, message)
@@ -569,8 +570,8 @@ func (v channels) test(w http.ResponseWriter, r *http.Request) error {
 		reason = failure.Error()
 		result.Error = &reason
 	}
-	if err := v.write(context.WithoutCancel(ctx), func(tx *sqlitex.Tx, now time.Time) error {
-		if err := storeconfig.RecordChannelTest(ctx, tx, id, reason, finished.Unix()); err != nil {
+	if err := v.write(detached, func(tx *sqlitex.Tx, now time.Time) error {
+		if err := storeconfig.RecordChannelTest(detached, tx, id, reason, finished.Unix()); err != nil {
 			return err
 		}
 		return audited(tx, r, now, "channel.test", "channel", id, map[string]any{"ok": result.OK, "error": reason})
