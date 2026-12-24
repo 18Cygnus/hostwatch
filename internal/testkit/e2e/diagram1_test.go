@@ -168,10 +168,10 @@ func TestDiagram1_FirstSetup(t *testing.T) {
 			t.Fatal(exit, stderr)
 		}
 	})
-	w.step(t, "CLI hw bootstrap-token with a user refuses and points to hw user create-admin", func(t *testing.T) {
+	w.step(t, "CLI hw bootstrap-token with a user refuses and says this version cannot reset a password", func(t *testing.T) {
 		w.terminate()
 		exit, stdout, stderr := command("bootstrap-token", "--config-dir", w.config, "--data-dir", w.data)
-		if exit == 0 || stdout != "" || !strings.Contains(stderr, "hw user create-admin") {
+		if exit == 0 || stdout != "" || !strings.Contains(stderr, "cannot reset a password") {
 			t.Fatal(exit, stderr)
 		}
 	})

@@ -92,7 +92,7 @@ function renderHost(){
       ${PENDING.has('uptime') ? '' : html`<div class="card panel hc-card"><div class="hc-head"><h3>Checks on this host</h3><button class="chart-act btn" data-act="newcheck" data-arg="${h.id}">${I.plus}Add check</button></div>
         ${hostChecks.length ? hostChecks.map(ck => html`<button class="hc-row btn" data-act="ucheck" data-arg="${ck.id}">${sicon(ck.paused ? 'ok' : ck.st)}<b>${ck.name}</b><span class="hc-t mono">${ck.type} · ${ck.target}</span><span class="hc-r"><span class="mono ${ck.st === 'crit' && !ck.paused ? 'crit-ink' : ''}" ${ck.paused || ck.ms == null ? '' : html`data-live="hc-ms-${ck.id}"`}>${ck.paused ? 'Paused' : ck.ms == null ? 'timeout' : fmtMs(ck.ms)}</span>${I.arrow}</span></button>`) : html`<p class="mu" style="font-size:12.5px">No external uptime checks attached to this host yet.</p>`}</div>`}
       <div class="two">
-        <div class="card panel"><h3>Top processes</h3><p class="mu p-soon">Needs the process collector (phase 5).</p></div>
+        <div class="card panel"><h3>Top processes</h3><p class="mu p-soon">hostwatch does not collect processes.</p></div>
         <div class="card panel"><h3>Events today</h3><div style="margin-top:8px">${events.length ? events.map(e => html`<div class="ev"><time class="mono">${e[1]}</time>${sicon(e[0])}<span>${e[2]}</span></div>`) : html`<p class="mu p-soon">No events today.</p>`}</div></div>
       </div>
     </div>

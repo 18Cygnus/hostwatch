@@ -40,7 +40,7 @@ func TestAC_AGENT_01_FR_AGENT_02_EnrollStoresOnlyTheHashAndTheTokenDefaults(t *t
 		t.Fatalf("group: %v", res.body["group"])
 	}
 	hints := res.body["hints"].(object)
-	if res.text("server_time") != stamp(h.clock.Now()) || hints["interval_seconds"] != 15.0 || hints["min_agent_version"] != "0.1.0" || hints["latest_agent_version"] == "" {
+	if res.text("server_time") != stamp(h.clock.Now()) || hints["interval_seconds"] != 15.0 || hints["min_agent_version"] != "0.1.0-alpha.1" || hints["latest_agent_version"] == "" {
 		t.Fatalf("response: %s", res.raw)
 	}
 	h.want(h.config("SELECT name, group_id, agent_secret_hash, provider, region, os, arch, cores, ram_total_bytes, disk_total_bytes, address, agent_version FROM hosts WHERE id = ?", id),
