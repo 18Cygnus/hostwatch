@@ -28,7 +28,7 @@ Choose one of the two ways.
 
 ### With systemd
 
-On Debian or Ubuntu. Use `ARCH=arm64` on an ARM server.
+On Debian or Ubuntu. Download the release, check it and unpack it. Use `ARCH=arm64` on an ARM server.
 
 ```sh
 VERSION=0.1.0-alpha.1
@@ -37,7 +37,11 @@ curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/ho
 curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/checksums.txt
 sha256sum -c --ignore-missing checksums.txt
 tar -xzf hostwatch_${VERSION}_linux_$ARCH.tar.gz
+```
 
+Then install the hub as its own user and start it:
+
+```sh
 sudo useradd --system --home-dir /var/lib/hostwatch --shell /usr/sbin/nologin hostwatch
 sudo install -d -o hostwatch -g hostwatch -m 0700 /etc/hostwatch /var/lib/hostwatch
 printf 'trusted_proxies = ["127.0.0.1/32"]\n' | sudo -u hostwatch tee /etc/hostwatch/hub.toml >/dev/null
@@ -112,7 +116,7 @@ More options, exit codes and Docker details are in [docs/deploy/agent.md](docs/d
 
 Read [CHANGELOG.md](CHANGELOG.md), then update the hub first and the agents after it. Set `VERSION` to the new release.
 
-- **Hub with systemd:** stop the hub and [copy its folders](docs/deploy/hub.md#backing-up-by-hand). Run the first five lines of [With systemd](#with-systemd) again, then:
+- **Hub with systemd:** stop the hub and [copy its folders](docs/deploy/hub.md#backing-up-by-hand). Run the download commands, the first block of [With systemd](#with-systemd), again with the new `VERSION`, then:
 
   ```sh
   sudo install -m 0755 hw /usr/local/bin/hw
