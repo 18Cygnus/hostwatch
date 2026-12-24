@@ -477,31 +477,48 @@ func (e *Engine) touch(ruleID string) {
 	e.touched[ruleID] = true
 }
 
+type logged struct {
+	kind, level, text string
+	incident          storeconfig.IncidentRef
+}
+
 func (e *Engine) Closed(ctx context.Context, closed []storeconfig.IncidentRef) {
+	var lines []logged
 	for _, i := range closed {
 		e.touch(i.RuleID)
 		e.send("incident.changed", IncidentChanged{i.ID, "resolved", "resolved", i.Severity, i.HostID, i.CheckID})
-		e.event(ctx, "incident_resolved", "ok", "Resolved: "+i.Title, i)
+		lines = append(lines, logged{"incident_resolved", "ok", "Resolved: " + i.Title, i})
 		if i.Kind == string(HostOffline) && i.Reason == "recovered" {
-			e.event(ctx, "host_online", "ok", "Resolved: "+i.Title, i)
+			lines = append(lines, logged{"host_online", "ok", "Resolved: " + i.Title, i})
 		}
 	}
+	e.record(ctx, lines)
 }
 
 func (e *Engine) opened(ctx context.Context, i storeconfig.IncidentRef) {
 	e.touch(i.RuleID)
 	e.send("incident.changed", IncidentChanged{i.ID, "opened", "open", i.Severity, i.HostID, i.CheckID})
-	e.event(ctx, "incident_opened", i.Severity, i.Title, i)
+	lines := []logged{{"incident_opened", i.Severity, i.Title, i}}
 	if i.Kind == string(HostOffline) {
-		e.event(ctx, "host_offline", i.Severity, i.Title, i)
+		lines = append(lines, logged{"host_offline", i.Severity, i.Title, i})
 	}
+	e.record(ctx, lines)
 }
 
-func (e *Engine) event(ctx context.Context, kind, level, text string, i storeconfig.IncidentRef) {
+func (e *Engine) record(ctx context.Context, lines []logged) {
+	if len(lines) == 0 {
+		return
+	}
 	ctx = context.WithoutCancel(ctx)
 	if err := e.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
-		return storemetrics.AlertEvent(ctx, tx, kind, level, i.HostID, i.CheckID, i.ID, text, e.clock.Now().Unix())
+		for _, l := range lines {
+			i := l.incident
+			if err := storemetrics.AlertEvent(ctx, tx, l.kind, l.level, i.HostID, i.CheckID, i.ID, l.text, e.clock.Now().Unix()); err != nil {
+				return err
+			}
+		}
+		return nil
 	}); err != nil {
-		e.failed(ctx, "alert not added to the event stream", err, "incident_id", i.ID)
+		e.failed(ctx, "alerts not added to the event stream", err, "incidents", len(lines))
 	}
 }

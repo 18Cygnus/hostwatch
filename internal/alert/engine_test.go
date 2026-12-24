@@ -935,3 +935,30 @@ func TestFR_INC_01_L2_TheOfflineLedeClaimsNoMoreThanTheHubKnows(t *testing.T) {
 	w.want("SELECT title || ' | ' || lede || ' | ' || note FROM incidents",
 		"a stopped reporting | No data from a for 3m, so its metrics are unknown. | Expected 4 per minute")
 }
+
+func TestFR_ALERT_04_L2_TheStreamDoesNotWaitForTheEventLog(t *testing.T) {
+	w := newWorld(t)
+	held, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go w.db.Metrics.Writer.Do(context.Background(), func(*sqlitex.Tx) error {
+		close(held)
+		<-release
+		return nil
+	})
+	<-held
+	go func() {
+		w.engine.Closed(context.Background(), []storeconfig.IncidentRef{{ID: "a", Title: "a"}, {ID: "b", Title: "b"}})
+		close(done)
+	}()
+	var said []string
+	for end := time.Now().Add(5 * time.Second); len(said) < 2 && time.Now().Before(end); time.Sleep(time.Millisecond) {
+		said = append(said, w.published()...)
+	}
+	close(release)
+	<-done
+	if len(said) != 2 {
+		t.Error("the stream waited for the event log", said)
+	}
+	if got := w.metricColumn("SELECT text FROM hub_events ORDER BY id"); !slices.Equal(got, []string{"Resolved: a", "Resolved: b"}) {
+		t.Error(got)
+	}
+}
