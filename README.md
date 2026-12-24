@@ -144,13 +144,15 @@ Read [CHANGELOG.md](CHANGELOG.md), then update the hub first and the agents afte
 
 ## Remove
 
+Remove every agent first, while the hub still runs, the one on the hub server too: the removal script comes from the hub.
+
 A server you watch: run this on it, then delete the host in the hub.
 
 ```sh
 curl -fsSL https://hub.example.net/install.sh | sudo sh -s -- --uninstall --purge
 ```
 
-The hub with systemd. Remove the agent of the hub server first, if it has one. **The last two lines delete all data.**
+The hub with systemd. **The last two lines delete all data.**
 
 ```sh
 sudo systemctl disable --now hostwatch-hub
