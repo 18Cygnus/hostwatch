@@ -239,7 +239,7 @@ func TestNFR_12_R0_04_OnlyThePublishJobCanPublish(t *testing.T) {
 	for _, want := range []string{
 		"needs: [version, ci, build, smoke]\n",
 		"if: github.event_name == 'push' && github.repository == '18Cygnus/hostwatch'\n",
-		"contents: write\n", "packages: write\n",
+		"contents: write\n", "packages: write\n", "environment: release\n",
 	} {
 		if !strings.Contains(publish, want) {
 			t.Errorf("publish lacks %q", want)

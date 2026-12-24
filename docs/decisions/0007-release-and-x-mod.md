@@ -22,7 +22,7 @@ Binary size: less than 0.1 MiB, both builds stay near 14 MiB.
 
 ## Consequences
 
-- Publishing needs `contents: write` and `packages: write`, given to the last job only.
+- Publishing needs `contents: write` and `packages: write`, given to the last job only. That job runs in the `release` environment, so the owner can require an approval for each publication.
 - A release needs a `## X.Y.Z` heading in `CHANGELOG.md`, which becomes the release notes, and the same version in `README.md` and `deploy/docker/compose.hub.yaml`, which a test checks.
 - The first push of each image creates a private package on GitHub. The owner makes both packages public once, and turns on immutable releases before the first tag.
 - Checksums are not signed.
