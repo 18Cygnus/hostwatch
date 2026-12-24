@@ -13,7 +13,7 @@ The local spec is the source of the three contracts: `make spec-sync` copies the
 ## Source of truth
 
 - The design spec is the contract. Read the FR and AC entries for your task before writing code.
-- Code packages never edit the in-repo `spec/`, and never edit `spec/openapi.yaml`. The one exception is the schema: until the first tagged release, `spec/schema-hostwatch.sql` or `spec/schema-metrics.sql` change in the same PR as the matching `0001_init.sql` edit, with lead approval (build plan 2.4). Any other spec change is reviewed by the owner.
+- Code packages never edit the in-repo `spec/`, and never edit `spec/openapi.yaml`. The one exception is the schema, with lead approval (build plan 2.4). Since `v0.1.0-alpha.1` both `0001_init.sql` are frozen and a test compares their hashes: a schema change is a new migration, in the same PR as the matching change of `spec/schema-hostwatch.sql` or `spec/schema-metrics.sql`. A `hostwatch.db` migration also needs the backup before upgrade, or a set-up hub refuses to start; `scripts/db-fixture` made the `alpha.1` database that the test opens. Any other spec change is reviewed by the owner.
 - If a requirement contradicts another or cannot be tested, stop on that part and ask the coordinator, naming the requirement ID. Do not pick an answer silently.
 - Do not cut features on your own. If you run out of time, report it.
 
