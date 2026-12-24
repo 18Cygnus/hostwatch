@@ -775,3 +775,26 @@ func TestFR_ALERT_01_03_A1_ABrokenRuleCanBeSwitchedRenamedAndRepaired(t *testing
 	w.ruleAudit(t)
 	w.send(t, "DELETE", "/api/v1/alert-rules/{rule_id}", "/api/v1/alert-rules/"+ruleCPU, "", 204)
 }
+
+func TestFR_ALERT_16_FR_HOST_07_P2_1_DeletingAHostClosesTheIncidentsOfTheRulesScopedToIt(t *testing.T) {
+	w := newRuleWorld(t)
+	w.channel(t, "a", `["wake"]`)
+	token := w.invite(t, "")
+	gone, kept := w.enroll(t, token, "gone").HostID, w.enroll(t, token, "kept").HostID
+	scoped := func(kind, host string) string {
+		return w.createRule(t, `{"name":"`+kind+host+`","kind":"`+kind+`","scope":{"type":"host","id":"`+host+`"}}`).ID
+	}
+	offline, checks, other := scoped("host_offline", gone), scoped("check_failing", gone), scoped("host_offline", kept)
+	closed := []string{w.ruleIncident(t, "a", offline, "open", w.clock.Now()), w.ruleIncident(t, "b", checks, "ack", w.clock.Now())}
+	w.exec(t, "UPDATE incidents SET host_id = ? WHERE id = ?", gone, closed[0])
+	left := []string{w.ruleIncident(t, "c", other, "open", w.clock.Now()), w.ruleIncident(t, "d", ruleOffline, "open", w.clock.Now())}
+	w.send(t, "DELETE", "/api/v1/hosts/{host_id}", "/api/v1/hosts/"+gone, "", 204)
+	got := w.strings(t, "SELECT id || ' ' || status || ' ' || coalesce(resolve_reason, '-') FROM incidents ORDER BY id")
+	want := []string{closed[0] + " resolved rule_disabled", closed[1] + " resolved rule_disabled", left[0] + " open -", left[1] + " open -"}
+	if !slices.Equal(got, want) {
+		t.Error(got, "want", want)
+	}
+	if len(w.closer.calls) != 1 || !strings.HasPrefix(w.closer.calls[0], "host_deleted "+gone+" true") {
+		t.Error("the host closer runs first, while the host is still there", w.closer.calls)
+	}
+}
