@@ -507,7 +507,8 @@ func TestFR_NOTIF_08_1_2_N6_AStormIsThirtyMessagesAndOneSummary(t *testing.T) {
 	}
 	w.run(10*time.Minute, time.Second)
 	got := w.net.received()
-	if len(got) != 31 || got[30].title != "70 more alerts, open the dashboard" || got[30].priority != "5" || got[30].at-got[0].at < time.Minute || got[30].at-got[0].at > time.Minute+time.Second {
+	if len(got) != 32 || got[30].title != "firing "+last || got[30].priority != "5" || got[30].at-got[0].at < time.Minute || got[30].at-got[0].at > time.Minute+time.Second ||
+		got[31].title != "69 more alerts, open the dashboard" || got[31].priority != "3" {
 		t.Fatal(len(got), got[len(got)-1])
 	}
 	if got[0].priority != "3" {
@@ -515,7 +516,7 @@ func TestFR_NOTIF_08_1_2_N6_AStormIsThirtyMessagesAndOneSummary(t *testing.T) {
 	}
 	for i, incident := range incidents {
 		expected := []string{"notified: Notified phone"}
-		if i >= 30 {
+		if i >= 30 && incident != last {
 			expected = []string{"notified: Included in a summary sent to phone (more than 30 messages in a minute)"}
 		}
 		want(t, "trace of "+strconv.Itoa(i), w.timeline(incident), expected)
@@ -533,7 +534,7 @@ func TestFR_NOTIF_08_TheSummaryLinksToTheDashboardAndWakesOnlyForAWakeAlert(t *t
 	}{
 		{"today only, recoveries of wake alerts", "today", 2, 3, "2 more alerts, open the dashboard", "3", true},
 		{"recoveries only", "today", 0, 3, "Recovered: 3 more alerts, open the dashboard", "3", true},
-		{"one alert", "wake", 1, 3, "1 more alert, open the dashboard", "5", false},
+		{"one alert", "today", 1, 3, "1 more alert, open the dashboard", "3", false},
 	} {
 		w := newQueueWorld(t)
 		w.config("UPDATE hub_settings SET public_url = 'https://hub.example'")
@@ -692,7 +693,7 @@ func TestFR_NOTIF_08_ARowThatArrivesWhileTheLimitHoldsJoinsTheSummary(t *testing
 	w.run(30*time.Second, time.Second)
 	w.alert(phone)
 	w.run(time.Minute, time.Second)
-	if got := w.net.received(); len(got) != 31 || got[30].title != "3 more alerts, open the dashboard" {
+	if got := w.net.received(); len(got) != 31 || got[30].title != "3 more alerts, open the dashboard" || got[30].priority != "5" {
 		t.Fatal(len(got), got[len(got)-1])
 	}
 }
@@ -722,6 +723,105 @@ func TestFR_NOTIF_04_N1_WhenTheChannelsCannotBeReadNothingIsDropped(t *testing.T
 	w.config("UPDATE notification_channels SET default_urgencies = '[]'")
 	w.step()
 	want(t, "sent", w.queue(), []string{"sent 1 -"})
+}
+
+func (w *queueWorld) titles(after int) (out []string) {
+	for _, p := range w.net.received()[after:] {
+		out = append(out, p.title)
+	}
+	return out
+}
+
+func (w *queueWorld) urgency(incident, urgency string) {
+	w.config("UPDATE incidents SET urgency = ?1, severity = iif(?1 = 'wake', 'crit', 'warn') WHERE id = ?2", urgency, incident)
+}
+
+func TestFR_ALERT_12_NOTIF_04_AWakeAlertDoesNotWaitForAMessageOfToday(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	w.net.status(503)
+	today := flood(w, phone, "today", 5)
+	w.run(13*time.Minute, time.Second)
+	w.net.status(200)
+	wake, before := w.alert(phone), len(w.net.received())
+	w.step()
+	if got := w.net.received()[before:]; len(got) != 1 || got[0].title != "firing "+wake || got[0].priority != "5" {
+		t.Fatal(got)
+	}
+	w.run(time.Hour, time.Second)
+	got := w.titles(before + 1)
+	want(t, "the messages of today keep their own order", got, []string{"firing " + today[0], "firing " + today[1], "firing " + today[2], "firing " + today[3], "firing " + today[4]})
+}
+
+func TestFR_NOTIF_04_08_TwoMessagesThatFailedApartAreNotASummary(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	w.net.status(503)
+	wake, today := w.incident("wake"), w.incident("today")
+	w.enqueue(phone, today, "firing", 0)
+	w.enqueue(phone, wake, "firing", 0)
+	w.step()
+	w.net.status(200)
+	before := len(w.net.received())
+	w.run(10*time.Second, time.Second)
+	want(t, "one message each", w.titles(before), []string{"firing " + wake, "firing " + today})
+}
+
+func TestFR_NOTIF_04_N3_N5_AnAlertThatChangesUrgencyNeverFiresAfterItsRecovery(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	w.net.status(503)
+	incident := w.incident("today")
+	w.enqueue(phone, incident, "firing", 0)
+	w.step()
+	w.urgency(incident, "wake")
+	w.net.status(200)
+	before := len(w.net.received())
+	w.enqueue(phone, incident, "repeat", 0)
+	w.step()
+	w.resolve(incident)
+	w.enqueue(phone, incident, "resolved", 0)
+	w.run(time.Hour, time.Second)
+	want(t, "the reminder overtakes, the old alert is gone with the incident", w.titles(before),
+		[]string{"Still firing: repeat " + incident, "Recovered: resolved " + incident})
+	want(t, "rows", w.queue(), []string{"dropped 1 the incident was already resolved", "sent 1 -", "sent 1 -"})
+}
+
+func TestFR_NOTIF_04_N3_N5_AReopenedAlertOvertakesTheRecoveryThatIsThenDropped(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	incident := w.incident("today")
+	w.enqueue(phone, incident, "firing", 0)
+	w.step()
+	w.net.status(503)
+	w.resolve(incident)
+	w.enqueue(phone, incident, "resolved", 0)
+	w.step()
+	w.reopen(incident)
+	w.urgency(incident, "wake")
+	w.net.status(200)
+	before := len(w.net.received())
+	w.enqueue(phone, incident, "firing", 0)
+	w.run(time.Hour, time.Second)
+	want(t, "only the new alert", w.titles(before), []string{"firing " + incident})
+	want(t, "rows", w.queue(), []string{"sent 1 -", "dropped 1 the incident was reopened", "sent 1 -"})
+}
+
+func TestFR_NOTIF_04_N5_ARecoveryBehindAWaitingAlertDoesNotLetItArriveLate(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	incident := w.incident("wake")
+	w.enqueue(phone, incident, "firing", 0)
+	w.step()
+	w.net.status(503)
+	w.enqueue(phone, incident, "repeat", 0)
+	w.step()
+	w.net.status(200)
+	before := len(w.net.received())
+	w.resolve(incident)
+	w.enqueue(phone, incident, "resolved", 0)
+	w.run(time.Hour, time.Second)
+	want(t, "no reminder after the recovery", w.titles(before), []string{"Recovered: resolved " + incident})
 }
 
 func TestFR_NOTIF_04_N5_ARecoveryOfAReopenedIncidentIsNotSent(t *testing.T) {

@@ -260,11 +260,16 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	now := o.clock.Now().Unix()
 	waits := func(q storemetrics.Queued) *wait { return o.armed[attempt{q.ID, q.NextAttemptAt}] }
 	due := func(q storemetrics.Queued) bool { return q.NextAttemptAt <= now || waits(q).over <= elapsed }
-	live = slices.DeleteFunc(live, func(q storemetrics.Queued) bool { return q.Attempts == 0 && !due(q) })
+	rank := func(q storemetrics.Queued) int { return min(q.Attempts, 1) + 2*q.Wakes }
 	slices.SortStableFunc(live, func(a, b storemetrics.Queued) int {
-		return cmp.Or(cmp.Compare(min(b.Attempts, 1), min(a.Attempts, 1)), cmp.Compare(a.NextAttemptAt, b.NextAttemptAt))
+		return cmp.Or(cmp.Compare(rank(b), rank(a)), cmp.Compare(a.NextAttemptAt, b.NextAttemptAt))
 	})
-	if len(live) == 0 || !due(live[0]) {
+	held := map[int]bool{}
+	live = slices.DeleteFunc(live, func(q storemetrics.Queued) bool {
+		held[q.Wakes] = held[q.Wakes] || q.Attempts > 0 && !due(q)
+		return held[q.Wakes] || !due(q)
+	})
+	if len(live) == 0 {
 		return
 	}
 	l.sent = slices.DeleteFunc(l.sent, func(at time.Duration) bool { return elapsed-at >= window })
@@ -277,11 +282,13 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	size := 1
 	switch head := live[0]; {
 	case head.Attempts > 0:
-		for size < len(live) && live[size].Attempts == head.Attempts {
+		for size < len(live) && live[size].Attempts == head.Attempts && live[size].Wakes == head.Wakes {
 			size++
 		}
 	case waits(head).heldBack:
-		size = len(live)
+		for size < len(live) && live[size].Attempts == 0 && live[size].Wakes == head.Wakes {
+			size++
+		}
 	}
 	o.send(ctx, l, channel, config, live[:size])
 }
@@ -322,23 +329,22 @@ func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel,
 	}
 	message := messages[0]
 	if d.summary {
-		message = summarize(batch, messages, link)
+		message = summarize(batch, link)
 	}
 	l.sending = true
 	o.flying++
 	o.workers.Go(func() { o.deliver(ctx, config, message, d) })
 }
 
-func summarize(batch []storemetrics.Queued, messages []Message, link string) Message {
+func summarize(batch []storemetrics.Queued, link string) Message {
 	out := Message{Event: Resolved, Urgency: "today", Link: link}
+	if batch[0].Wakes == 1 {
+		out.Urgency = "wake"
+	}
 	alerts := 0
-	for i, q := range batch {
-		if q.Kind == string(Resolved) {
-			continue
-		}
-		out.Event, alerts = Firing, alerts+1
-		if messages[i].Urgency == "wake" {
-			out.Urgency = "wake"
+	for _, q := range batch {
+		if q.Kind != string(Resolved) {
+			out.Event, alerts = Firing, alerts+1
 		}
 	}
 	if alerts == 0 {

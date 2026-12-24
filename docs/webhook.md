@@ -34,7 +34,9 @@ A field that has no value is left out. New fields and new events may be added la
 
 ## Events
 
-One channel gets at most 30 queued messages a minute. The rest then arrive as one message without `alerts`, whose `title` is like `70 more alerts, open the dashboard`. Its `event` is `firing`, or `resolved` when every one of them is a recovery, and its `urgency` is `wake` when one of the new alerts has it.
+Queued messages of one urgency arrive in the order they are due. An alert with `urgency` `wake` goes ahead of everything else on its channel, and a message that waits for another try holds back only its own urgency. A recovery goes with `today` here.
+
+One channel gets at most 30 queued messages a minute. The rest then arrive as one message without `alerts` for each urgency, `wake` first, whose `title` is like `70 more alerts, open the dashboard`. Its `event` is `firing`, or `resolved` when every one of them is a recovery.
 
 ### `firing`
 

@@ -23,6 +23,7 @@ type storm struct {
 	topics     map[string]string
 	names      map[string]string
 	incidents  []string
+	urgencies  map[string]string
 	modes      map[string]int
 	queued     int
 	crashes    int
@@ -63,12 +64,19 @@ func (s *storm) leaving(topic, title string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if number, err := strconv.Atoi(fields[0]); err == nil {
-		if early := s.scalar(s.db.Metrics, `SELECT count(*) FROM notification_outbox x JOIN notification_outbox y
-			ON y.channel_id = x.channel_id AND y.id <> x.id AND y.state = 'pending'
-			WHERE x.id = ?1 AND x.attempts = 0 AND (y.attempts > 0
-			OR y.next_attempt_at <= ?2 AND (y.next_attempt_at, y.id) < (x.next_attempt_at, x.id))`, number, s.clock.Now().Unix()); early != "0" {
+		if early := s.scalar(s.db.Metrics, `WITH q AS (SELECT *, kind <> 'resolved' AND payload_json ->> 'urgency' = 'wake' AS wakes
+			FROM notification_outbox WHERE state = 'pending')
+			SELECT count(*) FROM q x JOIN q y ON y.channel_id = x.channel_id AND y.id <> x.id WHERE x.id = ?1 AND (
+			y.wakes = x.wakes AND x.attempts = 0 AND (y.attempts > 0
+				OR y.next_attempt_at <= ?2 AND (y.next_attempt_at, y.id) < (x.next_attempt_at, x.id))
+			OR y.wakes > x.wakes AND y.next_attempt_at <= ?2 AND (y.attempts > 0
+				OR NOT EXISTS (SELECT 1 FROM q r WHERE r.channel_id = y.channel_id AND r.wakes AND r.attempts > 0)))`,
+			number, s.clock.Now().Unix()); early != "0" {
 			s.fail("N3: row %d left for %s ahead of %s rows", number, topic, early)
 		}
+	}
+	if kind == "resolved" && s.status(incident) != "resolved" {
+		s.fail("N5: a recovery of an open incident left for %s", topic)
 	}
 	if kind != "resolved" {
 		if s.status(incident) == "resolved" {
@@ -92,7 +100,7 @@ func (s *storm) channelAdd() {
 
 func (s *storm) add(channel, incident, kind string, wait time.Duration) {
 	s.queued++
-	payload := fmt.Sprintf(`{"event":%q,"urgency":"wake","title":"%d %s %s"}`, kind, s.queued, kind, incident)
+	payload := fmt.Sprintf(`{"event":%q,"urgency":%q,"title":"%d %s %s"}`, kind, s.urgencies[incident], s.queued, kind, incident)
 	s.enqueue(channel, incident, kind, wait, func(n *storemetrics.Notice) {
 		n.Payload = []byte(payload)
 		if kind == "mute_expired" {
@@ -103,16 +111,22 @@ func (s *storm) add(channel, incident, kind string, wait time.Duration) {
 
 func (s *storm) pick(from []string) string { return from[s.r.IntN(len(from))] }
 
+func (s *storm) open() string {
+	urgency := s.pick([]string{"wake", "today"})
+	incident := s.incident(urgency)
+	s.incidents, s.urgencies[incident] = append(s.incidents, incident), urgency
+	return incident
+}
+
 func (s *storm) status(incident string) string {
 	return s.scalar(s.db.Hostwatch, "SELECT status FROM incidents WHERE id = ?", incident)
 }
 
 func (s *storm) move() {
 	channel := s.pick(s.channels)
-	switch op := s.r.IntN(20); {
+	switch op := s.r.IntN(21); {
 	case op < 4:
-		incident := s.incident("wake")
-		s.incidents = append(s.incidents, incident)
+		incident := s.open()
 		for _, c := range s.channels {
 			if c == channel || s.r.IntN(2) == 0 {
 				s.add(c, incident, "firing", time.Duration(s.r.IntN(2))*30*time.Second)
@@ -129,9 +143,18 @@ func (s *storm) move() {
 			}
 		}
 	case op == 6 && len(s.incidents) > 0:
-		if incident := s.pick(s.incidents); s.status(incident) == "open" {
+		switch incident := s.pick(s.incidents); s.status(incident) {
+		case "open":
 			s.ack(incident)
+		case "resolved":
+			s.reopen(incident)
+			for _, c := range s.channels {
+				s.add(c, incident, "firing", 0)
+			}
 		}
+	case op == 16 && len(s.incidents) > 0:
+		incident := s.pick(s.incidents)
+		s.urgencies[incident] = s.pick([]string{"wake", "today"})
 	case op == 7:
 		s.modes[s.names[channel]] = s.r.IntN(6)
 	case op == 8:
@@ -166,9 +189,7 @@ func (s *storm) move() {
 		}
 	case op == 15 && s.r.IntN(6) == 0:
 		for range 40 {
-			incident := s.incident("wake")
-			s.incidents = append(s.incidents, incident)
-			s.add(channel, incident, "firing", 0)
+			s.add(channel, s.open(), "firing", 0)
 		}
 	default:
 		s.clock.Advance(s.pickDuration())
@@ -194,10 +215,12 @@ func (s *storm) progress() {
 		return
 	}
 	now := s.clock.Now().Unix()
-	for _, head := range s.queueWorld.rows(s.db.Metrics, `SELECT channel_id || ' ' || min(next_attempt_at) FROM notification_outbox o
-		WHERE state = 'pending' AND (attempts > 0 OR next_attempt_at <= ? AND NOT EXISTS (SELECT 1 FROM notification_outbox r
-			WHERE r.state = 'pending' AND r.attempts > 0 AND r.channel_id = o.channel_id))
-		GROUP BY channel_id`, now) {
+	for _, head := range s.queueWorld.rows(s.db.Metrics, `WITH q AS (SELECT *, kind <> 'resolved' AND payload_json ->> 'urgency' = 'wake' AS wakes
+			FROM notification_outbox WHERE state = 'pending')
+		SELECT channel_id || ' ' || min(next_attempt_at) FROM q o
+		WHERE attempts > 0 OR next_attempt_at <= ? AND NOT EXISTS (SELECT 1 FROM q r
+			WHERE r.attempts > 0 AND r.channel_id = o.channel_id AND r.wakes = o.wakes)
+		GROUP BY channel_id, wakes`, now) {
 		channel, next, _ := strings.Cut(head, " ")
 		at, err := strconv.ParseInt(next, 10, 64)
 		if err != nil {
@@ -234,6 +257,7 @@ func (s *storm) judge() {
 	got := s.net.received()
 	for _, topic := range s.names {
 		var accepted []pushed
+		recovered := map[string]int{}
 		for _, message := range got {
 			if message.to != topic {
 				continue
@@ -244,6 +268,11 @@ func (s *storm) judge() {
 			number, err := strconv.Atoi(strings.Fields(cutPrefixes(message.title))[0])
 			if err != nil || strings.Contains(message.title, " more alert") {
 				continue
+			}
+			if fields := strings.Fields(cutPrefixes(message.title)); fields[1] == "resolved" {
+				recovered[fields[2]] = number
+			} else if number < recovered[fields[2]] {
+				s.fail("N5: %s got row %d of an incident after its recovery, row %d", topic, number, recovered[fields[2]])
 			}
 			if message.status == 200 {
 				delivered[number]++
@@ -295,7 +324,7 @@ func TestL6_1_N1ToN6_TheDeliveryLawsHoldOverRandomSequences(t *testing.T) {
 		base.clock = &wall{Fake: testkitClock()}
 		base.net = &network{clock: base.clock}
 		s := &storm{queueWorld: base, r: rand.New(rand.NewPCG(uint64(seed), 46)), topics: map[string]string{}, names: map[string]string{},
-			modes: map[string]int{}}
+			modes: map[string]int{}, urgencies: map[string]string{}}
 		base.restart()
 		s.net.during = s.leaving
 		s.net.answers(s.reply)
