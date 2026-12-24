@@ -334,14 +334,13 @@ func (e *Engine) open(p *pass, key pairKey, a storeconfig.Alarm) error {
 }
 
 func (e *Engine) holdBack(p *pass, key pairKey, holder readmodel.EngineIncident, a storeconfig.Alarm) error {
-	var incident storeconfig.IncidentRef
 	var added bool
 	err := e.write(p.ctx, key, func(tx *sqlitex.Tx) (err error) {
-		incident, added, err = storeconfig.HoldBack(p.ctx, tx, holder.ID, a)
+		added, err = storeconfig.HoldBack(p.ctx, tx, holder.ID, a)
 		return err
 	})
 	if err == nil && added {
-		e.send("incident.changed", IncidentChanged{holder.ID, "updated", holder.Status, incident.Severity, incident.HostID, nil})
+		e.send("incident.changed", IncidentChanged{holder.ID, "updated", holder.Status, holder.Severity, &holder.HostID, nil})
 	}
 	return err
 }

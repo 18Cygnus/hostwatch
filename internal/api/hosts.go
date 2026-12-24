@@ -211,21 +211,17 @@ func (v inventory) updateHost(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		pause := p.Paused.value
-		if pause != nil && *pause && !paused {
+		switch {
+		case pause == nil || *pause == paused:
+		case *pause:
+			v.engine.Reset(id)
 			if closed, err = closeHost(ctx, tx, r, id, "host_paused", "resolved", "Closed because the host was paused", now); err != nil {
 				return err
 			}
-		}
-		if err := audited(tx, r, now, "host.update", "host", id, p.audit()); err != nil {
-			return err
-		}
-		switch {
-		case pause != nil && !*pause && paused:
+		default:
 			v.engine.Resume(id)
-		case pause != nil && *pause != paused:
-			v.engine.Reset(id)
 		}
-		return nil
+		return audited(tx, r, now, "host.update", "host", id, p.audit())
 	})
 	if err != nil {
 		return err

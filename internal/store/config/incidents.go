@@ -126,22 +126,17 @@ func OpenIncident(ctx context.Context, tx *sqlitex.Tx, a Alarm) (IncidentRef, bo
 	return out, true, err
 }
 
-func HoldBack(ctx context.Context, tx *sqlitex.Tx, holderID string, a Alarm) (IncidentRef, bool, error) {
-	out := IncidentRef{ID: holderID}
-	rows, err := tx.QueryContext(ctx, `INSERT INTO incident_events (id, incident_id, ts, type, text, actor_label, meta_json)
+func HoldBack(ctx context.Context, tx *sqlitex.Tx, holderID string, a Alarm) (bool, error) {
+	res, err := tx.ExecContext(ctx, `INSERT INTO incident_events (id, incident_id, ts, type, text, actor_label, meta_json)
 		SELECT @id, i.id, @at, 'held_back', r.name || ' held back by host offline', 'system',
 			json_object('rule_id', r.id, 'rule_name', r.name, 'host_id', @host, 'check_id', nullif(@check, ''))
 		FROM incidents i, alert_rules r WHERE i.id = @holder AND i.status IN ('open', 'ack') AND `+stillJudged+`
 			AND NOT EXISTS (SELECT 1 FROM incident_events e WHERE e.incident_id = i.id AND e.type = 'held_back'
-				AND e.meta_json ->> 'rule_id' = r.id AND coalesce(e.meta_json ->> 'check_id', '') = @check)
-		RETURNING (SELECT severity FROM incidents WHERE id = incident_id), (SELECT host_id FROM incidents WHERE id = incident_id)`,
+				AND e.meta_json ->> 'rule_id' = r.id AND coalesce(e.meta_json ->> 'check_id', '') = @check)`,
 		append(a.args(ids.New(ids.IncidentEvent, a.At)), sql.Named("holder", holderID))...)
 	if err != nil {
-		return out, false, err
+		return false, err
 	}
-	defer rows.Close()
-	if !rows.Next() {
-		return out, false, rows.Err()
-	}
-	return out, true, rows.Scan(&out.Severity, &out.HostID)
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
