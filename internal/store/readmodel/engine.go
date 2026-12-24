@@ -97,7 +97,8 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time) (v EngineVie
 	}, `SELECT id, dedup_key, coalesce(rule_id, ''), rule_kind, coalesce(host_id, ''), urgency, coalesce(metric_key, ''), status, opened_at
 			FROM incidents WHERE status IN ('open', 'ack')
 		UNION ALL SELECT id, dedup_key, coalesce(rule_id, ''), rule_kind, coalesce(host_id, ''), urgency, coalesce(metric_key, ''), status, opened_at
-			FROM incidents WHERE manual_latch = 1 AND status = 'resolved'`); err != nil {
+			FROM incidents WHERE manual_latch = 1 AND status = 'resolved'
+		ORDER BY opened_at, id`); err != nil {
 		return v, err
 	}
 	v.Held = map[Held]bool{}

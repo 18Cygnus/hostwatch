@@ -178,7 +178,7 @@ func (v inventory) updateHost(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	var closed []storeconfig.ClosedIncident
 	err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
-		name, group, paused, err := storeconfig.HostState(ctx, tx, id)
+		name, paused, err := storeconfig.HostState(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -222,7 +222,7 @@ func (v inventory) updateHost(w http.ResponseWriter, r *http.Request) error {
 		switch {
 		case pause != nil && !*pause && paused:
 			v.engine.Resume(id)
-		case pause != nil && *pause != paused || p.GroupID.value != nil && *p.GroupID.value != group:
+		case pause != nil && *pause != paused:
 			v.engine.Reset(id)
 		}
 		return nil

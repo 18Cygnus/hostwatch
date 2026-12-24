@@ -62,9 +62,9 @@ type Text struct {
 	Value string
 }
 
-func HostState(ctx context.Context, tx *sqlitex.Tx, id string) (name, group string, paused bool, err error) {
-	err = tx.QueryRowContext(ctx, "SELECT name, group_id, paused_at IS NOT NULL FROM hosts WHERE id = ?", id).Scan(&name, &group, &paused)
-	return name, group, paused, missing(err)
+func HostState(ctx context.Context, tx *sqlitex.Tx, id string) (name string, paused bool, err error) {
+	err = tx.QueryRowContext(ctx, "SELECT name, paused_at IS NOT NULL FROM hosts WHERE id = ?", id).Scan(&name, &paused)
+	return name, paused, missing(err)
 }
 
 func UpdateHost(ctx context.Context, tx *sqlitex.Tx, id string, c HostChange, now int64) error {
