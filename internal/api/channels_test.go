@@ -765,6 +765,46 @@ func TestFR_AUTH_07_S1_09_SessionRevokedWhileTheBodyIsSentChangesNoChannel(t *te
 	}
 }
 
+func TestFR_NOTIF_01_AChannelChangeNeverWaitsForAReaderWhileItHoldsTheWriter(t *testing.T) {
+	w := newChannelWorld(t, testkit.Guard())
+	channel := w.ntfy(t, "phone", "", "[]")
+	release, held := make(chan struct{}), make(chan struct{})
+	var readers sync.WaitGroup
+	body := &whileReading{strings.NewReader(`{"enabled":false}`), func() {
+		for range 2 {
+			readers.Go(func() {
+				w.db.Hostwatch.Reader.Do(context.Background(), func(*sqlitex.Tx) error {
+					held <- struct{}{}
+					<-release
+					return nil
+				})
+			})
+			<-held
+		}
+	}}
+	req := httptest.NewRequest("PATCH", "/api/v1/channels/"+channel.ID, body)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", hubURL)
+	req.Header.Set("X-CSRF-Token", w.admin.csrf)
+	req.AddCookie(&http.Cookie{Name: "hw_session", Value: w.admin.cookie})
+	rec, done := httptest.NewRecorder(), make(chan struct{})
+	go func() {
+		defer close(done)
+		w.handler.ServeHTTP(rec, req)
+	}()
+	select {
+	case <-done:
+		if rec.Code != 200 {
+			t.Error(rec.Code, rec.Body)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the change waits for a reader while it holds the writer")
+	}
+	close(release)
+	readers.Wait()
+	<-done
+}
+
 func TestAC_SEC_06_22_L5_2_NoSecretLeavesTheHub(t *testing.T) {
 	w := newChannelWorld(t, testkit.Guard())
 	secretValues := []string{"SECRETTOPICVALUE", "tk_SECRETTOKENVALUE", "SECRETNEWTOPIC", "tk_SECRETSECONDVALUE", "body-from-the-receiver"}

@@ -234,15 +234,14 @@ func freeChannelName(ctx context.Context, tx *sqlitex.Tx, c storeconfig.Channel)
 func (v channels) authorized(r *http.Request, fn func(*sqlitex.Tx, time.Time) error) error {
 	ctx := r.Context()
 	return v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
-		if err := v.stillSignedIn(r); err != nil {
+		if err := stillValid(v.auth.ValidIn(ctx, tx, principalOf(r))); err != nil {
 			return err
 		}
 		return fn(tx, now)
 	})
 }
 
-func (v channels) stillSignedIn(r *http.Request) error {
-	valid, err := v.auth.Valid(r.Context(), principalOf(r))
+func stillValid(valid bool, err error) error {
 	if err == nil && !valid {
 		err = auth.ErrUnauthenticated
 	}
@@ -543,7 +542,7 @@ func (v channels) test(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if err := v.stillSignedIn(r); err != nil {
+	if err := stillValid(v.auth.Valid(ctx, principalOf(r))); err != nil {
 		return err
 	}
 	if quota := v.tests.Take(id); !quota.OK {
