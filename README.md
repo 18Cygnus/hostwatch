@@ -1,14 +1,161 @@
 # hostwatch
 
-hostwatch is self-hosted monitoring for individuals and homelabs, from a few hosts to a few dozen. It has one hub (a single Go binary that stores the data, evaluates alerts and serves the UI), push-only agents on each monitored host, and a UI client. Agents only send data out to the hub. They never listen on a port and never run commands.
+hostwatch is self-hosted monitoring for individuals and homelabs, from a few hosts to a few dozen. One **hub** stores the data and serves the web UI. A small **agent** on each server you watch sends its numbers to the hub. Agents only send data out: they never listen on a port and never run commands.
 
-## Status
+## This is an alpha
 
-Pre-alpha. Nothing usable yet. `hw hub` starts, answers `/healthz`, and serves the UI from `web/`. Pages whose backend is not built yet are hidden. `go run -tags dev ./cmd/hw hub` shows the whole UI with demo data. The repository also holds the machine contracts the code reads (`spec/openapi.yaml`, `spec/schema-hostwatch.sql`, `spec/schema-metrics.sql`).
+The current version is `0.1.0-alpha.1`. You can install a hub, add servers and watch CPU, memory, disk, network and load, live and over 1 hour, 24 hours and 7 days.
+
+**Not there yet:**
+
+- **No alerts and no notifications.** Nothing tells you when a server is down or a disk is full. High values are coloured, but a host that still reports stays Healthy.
+- **No backups.** Copy the two hub folders yourself, see [backing up by hand](docs/deploy/hub.md#backing-up-by-hand).
+- No uptime checks, incidents or logs.
+- One admin account. No invitations and no password reset.
+
+Releases are not signed. A later alpha may need a fresh install; [CHANGELOG.md](CHANGELOG.md) says so when it does.
+
+## What you need
+
+- For the hub: a Linux server (amd64 or arm64) with a public IP address, ports 80 and 443 open, and a DNS name that points to it. The examples use `hub.example.net`; put your own name in its place.
+- For each server you watch: Linux with systemd, or Docker, and outgoing HTTPS to the hub.
+
+Agents need HTTPS with a certificate their system trusts, so the hub sits behind a proxy. The examples use [Caddy](https://caddyserver.com/), which gets the certificate by itself. No public address or no domain? See [other ways to get HTTPS](docs/deploy/hub.md#other-ways-to-get-https).
+
+## Install the hub
+
+Choose one of the two ways.
+
+### With systemd
+
+On Debian or Ubuntu. Use `ARCH=arm64` on an ARM server.
+
+```sh
+VERSION=0.1.0-alpha.1
+ARCH=amd64
+curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/hostwatch_${VERSION}_linux_$ARCH.tar.gz
+curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/checksums.txt
+sha256sum -c --ignore-missing checksums.txt
+tar -xzf hostwatch_${VERSION}_linux_$ARCH.tar.gz
+
+sudo useradd --system --home-dir /var/lib/hostwatch --shell /usr/sbin/nologin hostwatch
+sudo install -d -o hostwatch -g hostwatch -m 0700 /etc/hostwatch /var/lib/hostwatch
+printf 'trusted_proxies = ["127.0.0.1/32"]\n' | sudo -u hostwatch tee /etc/hostwatch/hub.toml >/dev/null
+sudo install -m 0755 hw /usr/local/bin/hw
+sudo install -m 0644 hostwatch-hub.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now hostwatch-hub
+curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8080/healthz
+```
+
+The last line prints `{"status":"ok"}`. Then put Caddy in front, with your name in the first line:
+
+```sh
+sudo apt-get update && sudo apt-get install -y caddy
+sudo tee /etc/caddy/Caddyfile >/dev/null <<'EOF'
+hub.example.net {
+	reverse_proxy 127.0.0.1:8080 {
+		flush_interval -1
+	}
+}
+EOF
+sudo systemctl restart caddy
+```
+
+The hub starts again by itself after a reboot.
+
+### With Docker Compose
+
+You need Docker with the Compose plugin.
+
+```sh
+mkdir hostwatch && cd hostwatch
+BASE=https://raw.githubusercontent.com/18Cygnus/hostwatch/v0.1.0-alpha.1/deploy/docker
+curl -fsSL -o compose.yaml $BASE/compose.hub.yaml
+curl -fsSL -o Caddyfile $BASE/Caddyfile
+```
+
+Open `Caddyfile` and replace `hub.example.net` with your name. Then:
+
+```sh
+docker compose up -d
+```
+
+The data is in the Docker volumes `hostwatch_hostwatch-data` and `hostwatch_hostwatch-config`. It stays when you run `docker compose down`. The containers start again after a reboot.
+
+## Create the admin account
+
+1. Read the setup code from the hub log, on the line with `setup_code=`. It is valid for 60 minutes; a restart prints a new one.
+   - systemd: `sudo journalctl -u hostwatch-hub`
+   - Docker: `docker compose logs hub`
+2. Open `https://hub.example.net` and enter the code.
+3. Save the recovery key in your password manager. It is the key that encrypts the secrets in the database.
+4. Enter your email, name, a password of at least 12 characters, the public address of the hub and your time zone.
+
+## Add a server
+
+In the hub, choose **Add host**, pick a group, and copy the line. Run it on the server you want to watch:
+
+```sh
+curl -fsSL https://hub.example.net/install.sh | sudo sh -s -- --token hwe_...
+```
+
+The host turns up in Overview within seconds. The token is valid for one hour and can add more than one server until then.
+
+For a server with Docker and without systemd, use the **Docker Compose** tab of the same window.
+
+You can watch the hub server too: run the same line there.
+
+More options, exit codes and Docker details are in [docs/deploy/agent.md](docs/deploy/agent.md).
+
+## Update
+
+Read [CHANGELOG.md](CHANGELOG.md), then update the hub first and the agents after it. Set `VERSION` to the new release.
+
+- **Hub with systemd:** stop the hub and [copy its folders](docs/deploy/hub.md#backing-up-by-hand). Run the first five lines of [With systemd](#with-systemd) again, then:
+
+  ```sh
+  sudo install -m 0755 hw /usr/local/bin/hw
+  sudo install -m 0644 hostwatch-hub.service /etc/systemd/system/
+  sudo systemctl daemon-reload
+  sudo systemctl restart hostwatch-hub
+  ```
+
+- **Hub with Docker:** change the version in the `image:` line of `compose.yaml`, then `docker compose pull && docker compose up -d`.
+- **Agents with systemd:** `curl -fsSL https://hub.example.net/install.sh | sudo sh` on each server. It keeps the identity of the host.
+- **Agents with Docker:** change the version in the `image:` line, then `docker compose pull && docker compose up -d`.
+
+## Remove
+
+A server you watch: run this on it, then delete the host in the hub.
+
+```sh
+curl -fsSL https://hub.example.net/install.sh | sudo sh -s -- --uninstall --purge
+```
+
+The hub with systemd. Remove the agent of the hub server first, if it has one. **The last two lines delete all data.**
+
+```sh
+sudo systemctl disable --now hostwatch-hub
+sudo rm /etc/systemd/system/hostwatch-hub.service /usr/local/bin/hw
+sudo systemctl daemon-reload
+sudo rm -rf /etc/hostwatch /var/lib/hostwatch
+sudo userdel hostwatch
+```
+
+The hub with Docker. `-v` deletes all data.
+
+```sh
+docker compose down -v
+```
 
 ## Documentation
 
-The design documents (requirements, data model, API, agent protocol, threat model, deployment, build plan) are kept outside the repository for now.
+- [docs/deploy/hub.md](docs/deploy/hub.md): settings, files, other ways to get HTTPS, problems.
+- [docs/deploy/agent.md](docs/deploy/agent.md): the agent.
+- [docs/privacy.md](docs/privacy.md): every connection hostwatch makes. There is no telemetry.
+
+The design documents (requirements, data model, API, agent protocol, threat model, build plan) are kept outside the repository for now. The machine contracts the code reads are in `spec/`.
 
 ## How this is built
 
@@ -16,7 +163,7 @@ The code is written by AI agents under the owner's review. Every change goes thr
 
 ## Development
 
-You need Go 1.27 or newer.
+You need Go 1.27 or newer, a C compiler for `go test -race`, and network access for the modules.
 
 ```sh
 make check      # gofmt, tidy, vet, staticcheck, govulncheck, offline race tests, arch tests, ui-diff, spec check, both builds
@@ -27,6 +174,10 @@ make spec-sync  # copy the three contracts from the local spec into spec/
 make build      # bin/hw, CGO disabled
 make build-all  # linux/amd64 and linux/arm64 into dist/
 ```
+
+`make check` runs the tests without network through `unshare -rn`. Stock Ubuntu blocks that: run `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` (until the next reboot), or `make check OFFLINE=` to run them with network.
+
+`go run -tags dev ./cmd/hw hub --data-dir /tmp/hw --config-dir /tmp/hw-config` starts a hub that shows the whole UI with demo data.
 
 ## Security
 

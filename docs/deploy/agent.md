@@ -10,9 +10,9 @@ curl -fsSL https://hub.example.net/install.sh | sudo sh -s -- --token hwe_...
 
 On a hub served over plain `http://`, the script itself arrives unencrypted and then runs as root: anyone on the network path can replace it and take over the machine. `--allow-insecure-http` does not protect against that. Use `http://` only on a network you trust.
 
-The script downloads the agent release that matches the hub, checks its SHA-256 sum, installs `/usr/local/bin/hw` (it refuses to overwrite another program with that name), creates the user `hostwatch-agent`, enrolls the host, starts `hostwatch-agent.service` and waits for the first accepted push. It needs `curl`, x86_64 or aarch64, and systemd.
+The script downloads the agent release that matches the hub (for example `v0.1.0-alpha.1` from the project's releases), checks its SHA-256 sum, installs `/usr/local/bin/hw` (it refuses to overwrite another program with that name), creates the user `hostwatch-agent`, enrolls the host, starts `hostwatch-agent.service` and waits for the first accepted push. It needs `curl`, x86_64 or aarch64, and systemd.
 
-To update, run the same script again without `--token`. The host keeps its identity, and only one run works at a time. If a new version does not work, run the script with `--version` and the previous one, for example `--version 0.1.0`. `sh -s -- --help` lists all options.
+To update, run the same script again without `--token`. The host keeps its identity, and only one run works at a time. If a new version does not work, run the script with `--version` and the previous one, for example `--version 0.1.0-alpha.1`. `sh -s -- --help` lists all options.
 
 The host downloads the release from `github.com`. To use a mirror, pass the address on the `sudo` line, because `sudo` drops variables exported before it: `curl -fsSL https://hub.example.net/install.sh | sudo HW_DOWNLOAD_BASE=https://mirror.example.net/hw sh -s --`.
 
@@ -84,7 +84,7 @@ The agent asks every disk for its size. When a FUSE block mount (`fuseblk`, for 
 
 ## Docker Compose
 
-Use the snippet from **Add host**. The container needs `/proc` and `/` of the host mounted read only; `/` lets the agent see every mount. To narrow that, mount only what you want to watch, for example `/mnt/data:/host/root/mnt/data:ro`. Other disks are then not reported. Without any `/host/root` mount the agent reports the container's `/etc/hosts` as a disk.
+Use the snippet from **Add host**. It names the image `ghcr.io/18cygnus/hostwatch-agent` with the version of the hub. `docker compose ps` shows the container as healthy while the hub accepts its reports, and unhealthy after about three minutes without one. The container needs `/proc` and `/` of the host mounted read only; `/` lets the agent see every mount. To narrow that, mount only what you want to watch, for example `/mnt/data:/host/root/mnt/data:ro`. Other disks are then not reported. Without any `/host/root` mount the agent reports the container's `/etc/hosts` as a disk.
 
 Remove the `HW_TOKEN` line after the first start. The token is ignored once the host is enrolled. To update, change the image tag and run `docker compose up -d`. To remove the agent and its credentials, run `docker compose down -v` and delete the host in the hub.
 
