@@ -360,3 +360,13 @@ func TestCI_R0_09_TestsWithNetworkSayWhatTheySkipped(t *testing.T) {
 		}
 	}
 }
+
+func TestCI_OnlyPushesToMainSaveTheGoCaches(t *testing.T) {
+	action := repoFile(t, ".github/actions/go/action.yml")
+	const onMain = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+	for _, want := range []string{"- if: " + onMain + "\n      uses: actions/cache@", "- if: ${{ !(" + onMain + ") }}\n      uses: actions/cache/restore@"} {
+		if !strings.Contains(action, want) {
+			t.Errorf("the go action lacks %q", want)
+		}
+	}
+}
