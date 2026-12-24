@@ -171,19 +171,19 @@ func TestFR_ALERT_14_L2_H3_02_KilledAtAnyMomentNothingIsOpenedOrRecoveredTwice(t
 			undo()
 		}
 		halfway := 0
-		for round := range 40 {
+		for round := 0; round < 20 || halfway == 0 && round < 200; round++ {
 			child(sick, rand.N(took))
 			if n := len(w.column("SELECT id FROM incidents WHERE (status = 'open') = ?", sick)); n > 0 && n < len(want) {
 				halfway++
 			}
-			if round%8 != 7 {
-				continue
-			}
 			child(sick, -1)
 			if got := w.summary(); fmt.Sprint(got) != fmt.Sprint(want) {
-				t.Fatalf("sick %v after eight kills:\n%q\nwant\n%q", sick, got, want)
+				t.Fatalf("sick %v, kill %d:\n%q\nwant\n%q", sick, round, got, want)
 			}
 			undo()
+		}
+		if halfway == 0 {
+			t.Fatal("no kill left a part of the writes behind, sick", sick)
 		}
 		t.Log("kills that left a part of the writes behind:", halfway)
 		child(sick, -1)
