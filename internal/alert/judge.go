@@ -116,13 +116,13 @@ func (e *Engine) online(h *readmodel.EngineHost, now time.Duration) bool {
 	return m.eval > 0 && now-m.at <= 3*time.Duration(h.IntervalSeconds)*time.Second
 }
 
-func (e *Engine) gated(p *pass, r Rule, s subject) bool {
+func (e *Engine) awaitsHost(p *pass, r Rule, s subject) bool {
 	if r.Kind != string(CheckFailing) || s.host == nil || s.host.Paused || !eligible(p.view, s.host) {
 		return false
 	}
 	return slices.ContainsFunc(p.rules, func(o Rule) bool {
 		return o.Kind == string(HostOffline) && o.Enabled && o.Params != nil && !o.IgnoreNoData && rank(o.Urgency) <= rank(r.Urgency) &&
-			offlineAfter(o, s.host) <= gateLimit && covers(o, subject{kind: "host", id: s.host.ID, host: s.host})
+			offlineAfter(o, s.host) <= maxAwaited && covers(o, subject{kind: "host", id: s.host.ID, host: s.host})
 	})
 }
 
@@ -143,8 +143,8 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, firing bool) (verd
 	switch params := r.Params.(type) {
 	case *HostOfflineParams:
 		h := e.hosts[s.id]
-		if h.eval != m.counted {
-			m.reports, m.counted = m.reports+1, h.eval
+		if h.eval != m.countedEval {
+			m.reports, m.countedEval = m.reports+1, h.eval
 		}
 		since := max(e.graceEnd, h.resumed)
 		if h.eval > 0 {
@@ -273,19 +273,19 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 		m = pair{}
 	}
 	m.held = held
-	gate := e.gated(p, r, s)
+	awaits := e.awaitsHost(p, r, s)
 	online := s.host != nil && e.online(s.host, p.now)
 	switch {
 	case held:
-		m.waiting = false
-	case gate && !online:
-		m.waiting = true
-	case m.waiting:
+		m.awaitingHost = false
+	case awaits && !online:
+		m.awaitingHost = true
+	case m.awaitingHost:
 		m = pair{}
 	}
 	if c := s.check; c != nil {
-		if !m.based {
-			m.failBase, m.passBase, m.based = c.Failures, c.Successes, true
+		if !m.baselined {
+			m.failBase, m.passBase, m.baselined = c.Failures, c.Successes, true
 		}
 		if c.Failures < m.failBase {
 			m.failBase = 0
@@ -303,10 +303,10 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 	m.calm.mark(v == calm, p.now)
 	m.judged = p.now
 	holdFor, recoverFor := periods(r)
-	released := !gate || online && e.hosts[s.host.ID].eval > m.breachEval
+	heard := !awaits || online && e.hosts[s.host.ID].eval > m.breachEval
 	idle := v == breach && active == nil && latched == nil
 	due := idle && m.breach.lasted(p.now, holdFor)
-	m.pending, m.noData = idle && !held && (!due || !released), v == noData
+	m.pending, m.noData = idle && !held && (!due || !heard), v == noData
 	switch {
 	case v == calm:
 		if latched != nil {
@@ -314,13 +314,13 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 		}
 		if err == nil && active != nil && m.calm.lasted(p.now, recoverFor) {
 			err = e.close(p, key, active.ID, "recovered", "recovered",
-				"Recovered after "+spoken(p.wall.Sub(time.Unix(active.OpenedAt, 0))))
+				"Recovered after "+shortDuration(p.wall.Sub(time.Unix(active.OpenedAt, 0))))
 		}
 	case due && holder != nil:
 		if !p.view.Held[readmodel.Held{IncidentID: holder.ID, RuleID: r.ID, HostID: s.hostID(), CheckID: s.checkID()}] {
 			err = e.holdBack(p, key, *holder, alarm(p, r, s, observed))
 		}
-	case due && !held && released:
+	case due && !held && heard:
 		err = e.open(p, key, alarm(p, r, s, observed))
 	}
 	if err == nil {
@@ -330,7 +330,7 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 }
 
 func (e *Engine) open(p *pass, key pairKey, a storeconfig.Alarm) error {
-	var incident storeconfig.ClosedIncident
+	var incident storeconfig.IncidentRef
 	var opened bool
 	err := e.write(p.ctx, key, func(tx *sqlitex.Tx) (err error) {
 		incident, opened, err = storeconfig.OpenIncident(p.ctx, tx, a)
@@ -344,7 +344,7 @@ func (e *Engine) open(p *pass, key pairKey, a storeconfig.Alarm) error {
 }
 
 func (e *Engine) holdBack(p *pass, key pairKey, holder readmodel.EngineIncident, a storeconfig.Alarm) error {
-	var incident storeconfig.ClosedIncident
+	var incident storeconfig.IncidentRef
 	var added bool
 	err := e.write(p.ctx, key, func(tx *sqlitex.Tx) (err error) {
 		incident, added, err = storeconfig.HoldBack(p.ctx, tx, holder.ID, a)

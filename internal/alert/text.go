@@ -30,7 +30,7 @@ func metricKey(r Rule) string {
 	return chart[r.Kind].key
 }
 
-func spoken(d time.Duration) string {
+func shortDuration(d time.Duration) string {
 	d = max(d.Round(time.Second), 0)
 	var parts []string
 	for _, unit := range []struct {
@@ -66,7 +66,7 @@ func alarm(p *pass, r Rule, s subject, observed *float64) storeconfig.Alarm {
 	switch params := r.Params.(type) {
 	case *HostOfflineParams:
 		a.Title = name + " stopped reporting"
-		a.Lede = "No data from " + name + " for " + spoken(offlineAfter(r, s.host)) + ", so nothing on it can be checked."
+		a.Lede = "No data from " + name + " for " + shortDuration(offlineAfter(r, s.host)) + ", so nothing on it can be checked."
 		a.Note = fmt.Sprintf("Expected %d per minute", 60/s.host.IntervalSeconds)
 	case *MetricThresholdParams:
 		threshold(params.Threshold)
@@ -94,7 +94,7 @@ func alarm(p *pass, r Rule, s subject, observed *float64) storeconfig.Alarm {
 	case *HostRebootedParams:
 		threshold(float64(params.UptimeBelowSeconds))
 		a.Title = name + " rebooted"
-		a.Lede = name + " restarted and had been up for " + spoken(time.Duration(seen)*time.Second) + "."
+		a.Lede = name + " restarted and had been up for " + shortDuration(time.Duration(seen)*time.Second) + "."
 	case *BackupStaleParams:
 		threshold(float64(params.MaxAgeHours))
 		a.Title = "Backups are stale"

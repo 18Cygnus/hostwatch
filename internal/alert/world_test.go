@@ -277,9 +277,9 @@ func (w *world) closing(reason, event string) storeconfig.Closing {
 	return storeconfig.Closing{Reason: reason, Event: event, Text: "closed by the admin", ActorLabel: "admin", At: w.clock.Now()}
 }
 
-func (w *world) admin(fn func(tx *sqlitex.Tx) ([]storeconfig.ClosedIncident, error)) {
+func (w *world) admin(fn func(tx *sqlitex.Tx) ([]storeconfig.IncidentRef, error)) {
 	w.t.Helper()
-	var closed []storeconfig.ClosedIncident
+	var closed []storeconfig.IncidentRef
 	if err := w.db.Hostwatch.Writer.Do(context.Background(), func(tx *sqlitex.Tx) (err error) {
 		closed, err = fn(tx)
 		return err
@@ -291,7 +291,7 @@ func (w *world) admin(fn func(tx *sqlitex.Tx) ([]storeconfig.ClosedIncident, err
 
 func (w *world) pause(name string) {
 	h := w.host(name)
-	w.admin(func(tx *sqlitex.Tx) ([]storeconfig.ClosedIncident, error) {
+	w.admin(func(tx *sqlitex.Tx) ([]storeconfig.IncidentRef, error) {
 		if _, err := tx.Exec("UPDATE hosts SET paused_at = ? WHERE id = ?", w.clock.Now().Unix(), h.id); err != nil {
 			return nil, err
 		}
@@ -302,7 +302,7 @@ func (w *world) pause(name string) {
 
 func (w *world) resume(name string) {
 	h := w.host(name)
-	w.admin(func(tx *sqlitex.Tx) ([]storeconfig.ClosedIncident, error) {
+	w.admin(func(tx *sqlitex.Tx) ([]storeconfig.IncidentRef, error) {
 		defer w.engine.Resume(h.id)
 		_, err := tx.Exec("UPDATE hosts SET paused_at = NULL WHERE id = ?", h.id)
 		return nil, err
@@ -311,7 +311,7 @@ func (w *world) resume(name string) {
 
 func (w *world) deleteHost(name string) {
 	h := w.host(name)
-	w.admin(func(tx *sqlitex.Tx) ([]storeconfig.ClosedIncident, error) {
+	w.admin(func(tx *sqlitex.Tx) ([]storeconfig.IncidentRef, error) {
 		closed, err := storeconfig.CloseHostIncidents(context.Background(), tx, h.id, w.closing("host_deleted", "host_deleted"))
 		if err != nil {
 			return nil, err
@@ -325,8 +325,8 @@ func (w *world) deleteHost(name string) {
 
 func (w *world) enable(preset string, on bool) {
 	id := w.rule(preset)
-	w.admin(func(tx *sqlitex.Tx) ([]storeconfig.ClosedIncident, error) {
-		var closed []storeconfig.ClosedIncident
+	w.admin(func(tx *sqlitex.Tx) ([]storeconfig.IncidentRef, error) {
+		var closed []storeconfig.IncidentRef
 		var err error
 		if !on {
 			if closed, err = storeconfig.CloseRuleIncidents(context.Background(), tx, id, w.closing("rule_disabled", "resolved")); err != nil {

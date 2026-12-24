@@ -9,7 +9,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-type ClosedIncident struct {
+type IncidentRef struct {
 	ID, Severity, Title, Kind string
 	HostID, CheckID           *string
 }
@@ -19,23 +19,23 @@ type Closing struct {
 	At                                           time.Time
 }
 
-func CloseRuleIncidents(ctx context.Context, tx *sqlitex.Tx, ruleOrScopeID string, c Closing) ([]ClosedIncident, error) {
+func CloseRuleIncidents(ctx context.Context, tx *sqlitex.Tx, ruleOrScopeID string, c Closing) ([]IncidentRef, error) {
 	return closeIncidents(ctx, tx, "rule_id IN (SELECT id FROM alert_rules WHERE ?1 IN (id, scope_id))", ruleOrScopeID, c)
 }
 
-func CloseHostIncidents(ctx context.Context, tx *sqlitex.Tx, hostID string, c Closing) ([]ClosedIncident, error) {
+func CloseHostIncidents(ctx context.Context, tx *sqlitex.Tx, hostID string, c Closing) ([]IncidentRef, error) {
 	return closeIncidents(ctx, tx, "subject_type = 'host' AND host_id = ?1", hostID, c)
 }
 
-func CloseCheckIncidents(ctx context.Context, tx *sqlitex.Tx, checkID string, c Closing) ([]ClosedIncident, error) {
+func CloseCheckIncidents(ctx context.Context, tx *sqlitex.Tx, checkID string, c Closing) ([]IncidentRef, error) {
 	return closeIncidents(ctx, tx, "subject_type = 'check' AND check_id = ?1", checkID, c)
 }
 
-func CloseIncident(ctx context.Context, tx *sqlitex.Tx, id string, c Closing) ([]ClosedIncident, error) {
+func CloseIncident(ctx context.Context, tx *sqlitex.Tx, id string, c Closing) ([]IncidentRef, error) {
 	return closeIncidents(ctx, tx, "id = ?1", id, c)
 }
 
-func closeIncidents(ctx context.Context, tx *sqlitex.Tx, where, id string, c Closing) ([]ClosedIncident, error) {
+func closeIncidents(ctx context.Context, tx *sqlitex.Tx, where, id string, c Closing) ([]IncidentRef, error) {
 	if _, err := tx.ExecContext(ctx, "UPDATE incidents SET manual_latch = 0 WHERE manual_latch = 1 AND "+where, id); err != nil {
 		return nil, err
 	}
@@ -47,9 +47,9 @@ func closeIncidents(ctx context.Context, tx *sqlitex.Tx, where, id string, c Clo
 		return nil, err
 	}
 	defer rows.Close()
-	var closed []ClosedIncident
+	var closed []IncidentRef
 	for rows.Next() {
-		var i ClosedIncident
+		var i IncidentRef
 		if err := rows.Scan(&i.ID, &i.Severity, &i.Title, &i.Kind, &i.HostID, &i.CheckID); err != nil {
 			return nil, err
 		}
@@ -89,9 +89,9 @@ func (a Alarm) args(id string) []any {
 		sql.Named("host", a.HostID), sql.Named("check", a.CheckID), sql.Named("at", a.At.Unix())}
 }
 
-func OpenIncident(ctx context.Context, tx *sqlitex.Tx, a Alarm) (ClosedIncident, bool, error) {
+func OpenIncident(ctx context.Context, tx *sqlitex.Tx, a Alarm) (IncidentRef, bool, error) {
 	id := ids.New(ids.Incident, a.At)
-	out := ClosedIncident{ID: id, Title: a.Title}
+	out := IncidentRef{ID: id, Title: a.Title}
 	rows, err := tx.QueryContext(ctx, `INSERT INTO incidents (id, rule_id, rule_name, rule_kind, urgency, severity, dedup_key, subject_type,
 			host_id, host_name, check_id, check_name, title, lede, metric_key, metric_label, threshold, observed_value, note,
 			runbook_snapshot, opened_at)
@@ -126,8 +126,8 @@ func OpenIncident(ctx context.Context, tx *sqlitex.Tx, a Alarm) (ClosedIncident,
 	return out, true, err
 }
 
-func HoldBack(ctx context.Context, tx *sqlitex.Tx, holderID string, a Alarm) (ClosedIncident, bool, error) {
-	out := ClosedIncident{ID: holderID}
+func HoldBack(ctx context.Context, tx *sqlitex.Tx, holderID string, a Alarm) (IncidentRef, bool, error) {
+	out := IncidentRef{ID: holderID}
 	rows, err := tx.QueryContext(ctx, `INSERT INTO incident_events (id, incident_id, ts, type, text, actor_label, meta_json)
 		SELECT @id, i.id, @at, 'held_back', r.name || ' held back by host offline', 'system',
 			json_object('rule_id', r.id, 'rule_name', r.name, 'host_id', @host, 'check_id', nullif(@check, ''))

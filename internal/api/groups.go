@@ -157,7 +157,7 @@ func (v inventory) renameGroup(w http.ResponseWriter, r *http.Request) error {
 
 func (v inventory) deleteGroup(w http.ResponseWriter, r *http.Request) error {
 	ctx, id := r.Context(), r.PathValue("group_id")
-	var closed []storeconfig.ClosedIncident
+	var closed []storeconfig.IncidentRef
 	if err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
 		g, err := changeableGroup(ctx, tx, id)
 		if err != nil {

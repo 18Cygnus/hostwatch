@@ -246,12 +246,12 @@ func (v rules) create(w http.ResponseWriter, r *http.Request) error {
 	return respond(w, http.StatusCreated, view)
 }
 
-func (v rules) changed(ctx context.Context, ruleID, state string, closed []storeconfig.ClosedIncident) {
+func (v rules) changed(ctx context.Context, ruleID, state string, closed []storeconfig.IncidentRef) {
 	v.engine.Closed(ctx, closed)
 	v.publish("rule.state_changed", alert.RuleStateChanged{RuleID: ruleID, State: state})
 }
 
-func closeRules(ctx context.Context, tx *sqlitex.Tx, r *http.Request, ruleOrScopeID, reason, what string, now time.Time) ([]storeconfig.ClosedIncident, error) {
+func closeRules(ctx context.Context, tx *sqlitex.Tx, r *http.Request, ruleOrScopeID, reason, what string, now time.Time) ([]storeconfig.IncidentRef, error) {
 	p := principalOf(r)
 	return storeconfig.CloseRuleIncidents(ctx, tx, ruleOrScopeID, storeconfig.Closing{Reason: reason, Event: "resolved",
 		Text: "Closed because the rule was " + what, ActorUserID: p.User.ID, ActorLabel: p.Label(), At: now})
@@ -272,7 +272,7 @@ func (v rules) update(w http.ResponseWriter, r *http.Request) error {
 	in, ctx, id := body.value, r.Context(), r.PathValue("rule_id")
 	var (
 		view   ruleView
-		closed []storeconfig.ClosedIncident
+		closed []storeconfig.IncidentRef
 		fields []string
 	)
 	if err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
@@ -392,7 +392,7 @@ func (v rules) update(w http.ResponseWriter, r *http.Request) error {
 
 func (v rules) delete(w http.ResponseWriter, r *http.Request) error {
 	ctx, id := r.Context(), r.PathValue("rule_id")
-	var closed []storeconfig.ClosedIncident
+	var closed []storeconfig.IncidentRef
 	if err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
 		found, err := storeconfig.AlertRules(ctx, tx, id)
 		if err != nil {

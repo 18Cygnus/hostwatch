@@ -21,7 +21,7 @@ func (w *world) want(query string, rows ...string) {
 	}
 }
 
-func (w *world) events_(query string, args ...any) (out []string) {
+func (w *world) metricColumn(query string, args ...any) (out []string) {
 	w.t.Helper()
 	if err := w.db.Metrics.Reader.Do(context.Background(), func(tx *sqlitex.Tx) error {
 		rows, err := tx.Query(query, args...)
@@ -185,17 +185,20 @@ func escalation(w *world) (first, second string) {
 func TestFR_ALERT_07_L2_TwoOfflineRulesDoNotHoldEachOtherAndTheOldestTakesWhatItHolds(t *testing.T) {
 	w := newWorld(t)
 	first, second := escalation(w)
+	w.exec("UPDATE alert_rules SET enabled = 1, urgency = 'today' WHERE id = ?", w.rule("check_failing"))
 	h := w.host("a")
 	h.up = true
+	check := w.check("web", "a")
+	check.runs = true
 	w.wait(5 * time.Minute)
-	h.up, h.disk = false, 99
+	h.up, h.disk, check.failing = false, 99, true
 	w.metric("UPDATE host_samples SET disk_used_pct = 99")
 	w.wait(20 * time.Minute)
 	w.want(fmt.Sprintf(`SELECT (rule_id = '%s') || ' ' || (rule_id = '%s') || ' ' || urgency || ' ' || status || ' ' ||
 		(SELECT count(*) FROM incident_events WHERE incident_id = i.id AND type = 'held_back') FROM incidents i ORDER BY opened_at`, first, second),
-		"1 0 today open 0", "0 1 wake open 0")
+		"1 0 today open 1", "0 1 wake open 0")
 	w.want("SELECT count(*) FROM incidents", "2")
-	h.up, h.due = true, w.clock.Elapsed()
+	h.up, h.due, check.failing = true, w.clock.Elapsed(), false
 	w.wait(3 * time.Minute)
 	w.want("SELECT status || ' ' || count(*) FROM incidents WHERE rule_kind = 'host_offline' GROUP BY status", "resolved 2")
 	w.want("SELECT count(*) FROM incidents WHERE rule_kind = 'metric_threshold' AND status = 'open'", "1")
@@ -341,6 +344,86 @@ func TestFR_ALERT_07_L2_AFinishedCheckIsJudgedAtOnceAndIsNotAHostReport(t *testi
 	w.want("SELECT rule_kind || ' ' || coalesce(check_name, '-') FROM incidents ORDER BY 1", "check_failing public", "host_offline -")
 }
 
+func TestFR_METRIC_09_L2_AFrozenHubStartsAgainThoughItsWallClockStoodStill(t *testing.T) {
+	w := newWorld(t)
+	w.only("host_offline")
+	h := w.host("a")
+	h.up = true
+	w.wait(5 * time.Minute)
+	w.clock.Advance(4 * time.Minute)
+	w.clock.Jump(-4 * time.Minute)
+	w.evaluate(true)
+	w.want("SELECT count(*) FROM incidents", "0")
+}
+
+func TestFR_ALERT_04_L2_PushesDoNotStandInForTicks(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_almost_full")
+	h := w.host("a")
+	h.disk = 99
+	w.evaluate(true)
+	for range 20 {
+		w.clock.Advance(15 * time.Second)
+		w.push(h)
+	}
+	w.want("SELECT count(*) FROM incidents", "0")
+}
+
+func TestFR_ALERT_16_L2_AResetCancelsTheEvaluationThatIsRunning(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_almost_full")
+	w.exec("UPDATE alert_rules SET for_seconds = 0")
+	h := w.host("a")
+	h.disk = 99
+	w.sample(h)
+	w.engine.Poke(h.id)
+	w.engine.fault = func(k pairKey) error {
+		w.engine.Reset(k.rule)
+		return nil
+	}
+	w.evaluate(true)
+	w.want("SELECT count(*) FROM incidents", "0")
+	w.engine.fault = nil
+	w.evaluate(true)
+	w.want("SELECT count(*) FROM incidents", "1")
+}
+
+func TestFR_ALERT_04_L2_AHostThatLeftTheScopeForOneTickStartsAgain(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_almost_full")
+	w.exec("INSERT INTO groups (id, name) VALUES ('grp_00000000000000000000000001', 'db')")
+	w.exec("UPDATE alert_rules SET scope_type = 'group', scope_id = 'grp_00000000000000000000000001' WHERE id = ?", w.rule("disk_almost_full"))
+	h := w.host("a")
+	w.exec("UPDATE hosts SET group_id = 'grp_00000000000000000000000001'")
+	h.up, h.disk = true, 99
+	w.wait(90 * time.Second)
+	w.exec("UPDATE hosts SET group_id = 'grp_01JFSEED000000000000000101'")
+	w.wait(15 * time.Second)
+	w.exec("UPDATE hosts SET group_id = 'grp_00000000000000000000000001'")
+	w.wait(90 * time.Second)
+	w.want("SELECT count(*) FROM incidents", "0")
+	w.wait(45 * time.Second)
+	w.want("SELECT count(*) FROM incidents", "1")
+}
+
+func TestFR_ALERT_07_L2_ALatchedHolderKeepsItsChecksOutOfPending(t *testing.T) {
+	w := newWorld(t)
+	w.only("host_offline", "check_failing")
+	h := w.host("a")
+	h.up = true
+	c := w.check("web", "a")
+	c.runs = true
+	w.wait(5 * time.Minute)
+	h.up, c.failing = false, true
+	w.wait(5 * time.Minute)
+	w.resolve("host_offline", "a")
+	w.wait(time.Minute)
+	if pending, _ := w.engine.Condition(w.rule("check_failing")); pending {
+		t.Error("a check held by a closed incident counts as pending")
+	}
+	w.want("SELECT rule_kind || ' ' || status FROM incidents", "host_offline resolved")
+}
+
 func TestFR_ALERT_05_L2_HealthSaysNoData(t *testing.T) {
 	w := newWorld(t)
 	w.only("disk_will_fill", "disk_almost_full", "cpu_busy", "host_offline", "tls_expiring", "check_failing", "host_rebooted")
@@ -397,7 +480,7 @@ func TestFR_ALERT_04_L2_TheStreamAndTheEventLogFollowTheIncidents(t *testing.T) 
 		"incident_resolved ok Resolved: a disk at 95% " + incident,
 	}
 	slices.Sort(wantEvents)
-	rows := w.events_("SELECT kind || ' ' || level || ' ' || text || ' ' || incident_id FROM hub_events WHERE host_id = ?", h.id)
+	rows := w.metricColumn("SELECT kind || ' ' || level || ' ' || text || ' ' || incident_id FROM hub_events WHERE host_id = ?", h.id)
 	slices.Sort(rows)
 	if !slices.Equal(rows, wantEvents) {
 		t.Errorf("events %q\nwant %q", rows, wantEvents)

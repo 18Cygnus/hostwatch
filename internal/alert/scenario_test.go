@@ -60,7 +60,10 @@ func TestFR_ALERT_04_05_07_13_14_Scenarios(t *testing.T) {
 	}
 }
 
-func TestFR_ALERT_14_EveryScenarioEndsTheSameWithARestartBeforeAnyStep(t *testing.T) {
+func TestFR_ALERT_14_L2_02_EveryScenarioEndsTheSameWithARestartBeforeAnyStep(t *testing.T) {
+	if raceBuild {
+		t.Skip("one goroutine per database, so it runs once, without the race detector")
+	}
 	files, err := filepath.Glob("testdata/scenarios/*.txt")
 	if err != nil {
 		t.Fatal(err)

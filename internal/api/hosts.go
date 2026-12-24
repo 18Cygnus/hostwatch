@@ -176,7 +176,7 @@ func (v inventory) updateHost(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
-	var closed []storeconfig.ClosedIncident
+	var closed []storeconfig.IncidentRef
 	err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
 		name, paused, err := storeconfig.HostState(ctx, tx, id)
 		if err != nil {
@@ -234,7 +234,7 @@ func (v inventory) updateHost(w http.ResponseWriter, r *http.Request) error {
 	return v.sendHost(w, r)
 }
 
-func closeHost(ctx context.Context, tx *sqlitex.Tx, r *http.Request, hostID, reason, event, text string, now time.Time) ([]storeconfig.ClosedIncident, error) {
+func closeHost(ctx context.Context, tx *sqlitex.Tx, r *http.Request, hostID, reason, event, text string, now time.Time) ([]storeconfig.IncidentRef, error) {
 	p := principalOf(r)
 	return storeconfig.CloseHostIncidents(ctx, tx, hostID, storeconfig.Closing{Reason: reason, Event: event, Text: text,
 		ActorUserID: p.User.ID, ActorLabel: p.Label(), At: now})
@@ -244,7 +244,7 @@ func (v inventory) deleteHost(w http.ResponseWriter, r *http.Request) error {
 	id := r.PathValue("host_id")
 	ctx := context.WithoutCancel(r.Context())
 	v.ingest.Revoke(id)
-	var closed []storeconfig.ClosedIncident
+	var closed []storeconfig.IncidentRef
 	err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
 		own, err := closeHost(ctx, tx, r, id, "host_deleted", "host_deleted", "Closed because the host was deleted", now)
 		if err != nil {

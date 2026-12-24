@@ -19,7 +19,7 @@ const (
 	tickEvery  = 15 * time.Second
 	gapLimit   = 30 * time.Second
 	graceFloor = 60 * time.Second
-	gateLimit  = 300 * time.Second
+	maxAwaited = 300 * time.Second
 )
 
 type IncidentChanged struct {
@@ -62,14 +62,14 @@ func (s span) lasted(now, long time.Duration) bool { return s.on && now-s.from >
 
 type pair struct {
 	condition
-	dedup                string
-	judged               time.Duration
-	breach, calm         span
-	breachEval           uint64
-	reports              int
-	failBase, passBase   int
-	based, held, waiting bool
-	counted              uint64
+	dedup                         string
+	judged                        time.Duration
+	breach, calm                  span
+	breachEval                    uint64
+	reports                       int
+	failBase, passBase            int
+	baselined, held, awaitingHost bool
+	countedEval                   uint64
 }
 
 type Engine struct {
@@ -174,7 +174,7 @@ func (e *Engine) cancelled(key pairKey) bool {
 	return e.reset[key.rule] || e.reset[key.subject]
 }
 
-func (e *Engine) take() (poked, checked map[string]bool) {
+func (e *Engine) drain() (poked, checked map[string]bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for key := range e.pairs {
@@ -215,7 +215,7 @@ func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 	now, wall := e.timers.Elapsed(), e.clock.Now().Round(0)
 	e.eval++
 	p := &pass{ctx: ctx, now: now, wall: wall, all: tick, covered: map[string]string{}, touched: map[string]bool{}}
-	p.poked, p.checked = e.take()
+	p.poked, p.checked = e.drain()
 	for id := range p.poked {
 		h := e.hosts[id]
 		h.at, h.eval = now, e.eval
@@ -239,7 +239,7 @@ func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 				e.judgeRule(p, r)
 			}
 		}
-		e.sweep(p, offline)
+		e.closeUncovered(p, offline)
 	}
 	if p.all {
 		e.forget(p)
@@ -281,7 +281,7 @@ func (e *Engine) read(p *pass) error {
 	})
 }
 
-func (e *Engine) sweep(p *pass, offline bool) {
+func (e *Engine) closeUncovered(p *pass, offline bool) {
 	checkHosts := map[string]string{}
 	for _, c := range p.view.Checks {
 		checkHosts[c.ID] = c.HostID
@@ -393,7 +393,7 @@ func (e *Engine) write(ctx context.Context, key pairKey, fn func(*sqlitex.Tx) er
 }
 
 func (e *Engine) close(p *pass, key pairKey, id, reason, event, text string) error {
-	var closed []storeconfig.ClosedIncident
+	var closed []storeconfig.IncidentRef
 	p.touched[key.rule] = true
 	err := e.write(p.ctx, key, func(tx *sqlitex.Tx) (err error) {
 		closed, err = storeconfig.CloseIncident(p.ctx, tx, id, storeconfig.Closing{Reason: reason, Event: event, Text: text,
@@ -406,7 +406,7 @@ func (e *Engine) close(p *pass, key pairKey, id, reason, event, text string) err
 	return err
 }
 
-func (e *Engine) Closed(ctx context.Context, closed []storeconfig.ClosedIncident) {
+func (e *Engine) Closed(ctx context.Context, closed []storeconfig.IncidentRef) {
 	for _, i := range closed {
 		e.send("incident.changed", IncidentChanged{i.ID, "resolved", "resolved", i.Severity, i.HostID, i.CheckID})
 		e.event(ctx, "incident_resolved", "ok", "Resolved: "+i.Title, i)
@@ -416,7 +416,7 @@ func (e *Engine) Closed(ctx context.Context, closed []storeconfig.ClosedIncident
 	}
 }
 
-func (e *Engine) opened(ctx context.Context, i storeconfig.ClosedIncident) {
+func (e *Engine) opened(ctx context.Context, i storeconfig.IncidentRef) {
 	e.send("incident.changed", IncidentChanged{i.ID, "opened", "open", i.Severity, i.HostID, i.CheckID})
 	e.event(ctx, "incident_opened", i.Severity, i.Title, i)
 	if i.Kind == string(HostOffline) {
@@ -424,7 +424,7 @@ func (e *Engine) opened(ctx context.Context, i storeconfig.ClosedIncident) {
 	}
 }
 
-func (e *Engine) event(ctx context.Context, kind, level, text string, i storeconfig.ClosedIncident) {
+func (e *Engine) event(ctx context.Context, kind, level, text string, i storeconfig.IncidentRef) {
 	ctx = context.WithoutCancel(ctx)
 	if err := e.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
 		return storemetrics.AlertEvent(ctx, tx, kind, level, i.HostID, i.CheckID, i.ID, text, e.clock.Now().Unix())

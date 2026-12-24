@@ -190,7 +190,7 @@ func (o *oracle) push(host string, values map[string]string) {
 	o.evaluate(false)
 }
 
-func (o *oracle) act(fn func(*sqlitex.Tx) ([]storeconfig.ClosedIncident, error)) {
+func (o *oracle) act(fn func(*sqlitex.Tx) ([]storeconfig.IncidentRef, error)) {
 	o.t.Helper()
 	o.admin(fn)
 }
@@ -201,7 +201,7 @@ func (o *oracle) ruleAction(name, action string) {
 	if enabled == "" || action == "off" && enabled == "0" || action == "on" && enabled == "1" {
 		return
 	}
-	o.act(func(tx *sqlitex.Tx) (closed []storeconfig.ClosedIncident, err error) {
+	o.act(func(tx *sqlitex.Tx) (closed []storeconfig.IncidentRef, err error) {
 		defer o.engine.Reset(id)
 		switch action {
 		case "on":
@@ -226,7 +226,7 @@ func (o *oracle) subjectAction(table, name, action string) {
 		return
 	}
 	host := table == "hosts"
-	o.act(func(tx *sqlitex.Tx) (closed []storeconfig.ClosedIncident, err error) {
+	o.act(func(tx *sqlitex.Tx) (closed []storeconfig.IncidentRef, err error) {
 		closeSubject, noun := storeconfig.CloseCheckIncidents, "check"
 		if host {
 			closeSubject, noun = storeconfig.CloseHostIncidents, "host"
@@ -247,7 +247,7 @@ func (o *oracle) subjectAction(table, name, action string) {
 		default:
 			closed, err = closeSubject(ctx, tx, id, o.closing(noun+"_deleted", noun+"_deleted"))
 			if err == nil {
-				var scoped []storeconfig.ClosedIncident
+				var scoped []storeconfig.IncidentRef
 				scoped, err = storeconfig.CloseRuleIncidents(ctx, tx, id, o.closing("rule_disabled", "resolved"))
 				closed = append(closed, scoped...)
 			}
