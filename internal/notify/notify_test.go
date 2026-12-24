@@ -95,8 +95,8 @@ func TestFR_NOTIF_05_1_06_1_NtfyGolden(t *testing.T) {
 }
 
 func TestFR_NOTIF_05_EveryEventHasItsLabelAndRecoveryItsDuration(t *testing.T) {
-	for event, want := range map[notify.Event]string{notify.Firing: "Disk full", notify.Reminder: "Still firing: Disk full",
-		notify.Recovered: "Recovered: Disk full", notify.Summary: "Disk full", notify.Test: "Disk full"} {
+	for event, want := range map[notify.Event]string{notify.Firing: "Disk full", notify.Repeat: "Still firing: Disk full",
+		notify.Resolved: "Recovered: Disk full", notify.MuteExpired: "Mute ended: Disk full", notify.Digest: "Disk full", notify.Test: "Disk full"} {
 		r := receive(t, nil)
 		m := notify.Message{Event: event, Urgency: "today", Title: "Disk full", Alerts: []notify.Alert{{Title: "Other", Seconds: 90061, Link: "https://hw.example/x"}}}
 		if _, err := send(&notify.Ntfy{BaseURL: r.URL, Topic: "t"}, m); err != nil {
@@ -108,7 +108,7 @@ func TestFR_NOTIF_05_EveryEventHasItsLabelAndRecoveryItsDuration(t *testing.T) {
 		}
 		head, duration := "Severity: warning", "Duration: 1d 1h"
 		switch event {
-		case notify.Recovered:
+		case notify.Resolved:
 			duration = "Recovered after 1d 1h"
 		case notify.Test:
 			head = "This is a test. Nothing is wrong."

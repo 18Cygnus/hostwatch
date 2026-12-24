@@ -1,6 +1,7 @@
 package notify_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -25,5 +26,28 @@ func TestFR_ALERT_06_EveryAlertComesBeforeAnyRunbook(t *testing.T) {
 	m.Alerts[0].Runbook = strings.Repeat("é", 4000)
 	if got := body(t, m); !strings.Contains(got, "\n\nsecond\n\né") {
 		t.Errorf("a long runbook hides the second alert: %.80q", got)
+	}
+}
+
+func TestFR_NOTIF_05_EventsAreNamedAsTheOutboxNamesThem(t *testing.T) {
+	got := []notify.Event{notify.Firing, notify.Repeat, notify.Resolved, notify.MuteExpired, notify.Digest, notify.Test}
+	if want := []notify.Event{"firing", "repeat", "resolved", "mute_expired", "digest", "test"}; !slices.Equal(got, want) {
+		t.Error(got)
+	}
+	r := receive(t, nil)
+	if _, err := send(&notify.Ntfy{BaseURL: r.URL, Topic: "t"}, notify.Message{Event: notify.MuteExpired, Urgency: "today", Title: "Disk full"}); err != nil {
+		t.Fatal(err)
+	}
+	if title := r.only(t).header.Get("Title"); title != "Mute ended: Disk full" {
+		t.Error(title)
+	}
+}
+
+func TestFR_ALERT_10_1_ARecoveredAlertOfADigestIsMarked(t *testing.T) {
+	m := notify.Message{Event: notify.Digest, Urgency: "today", Title: "2 alerts overnight", Alerts: []notify.Alert{
+		{Title: "was fixed", Seconds: 600, Recovered: true}, {Title: "still broken", Seconds: 600}, {Title: "fixed at once", Recovered: true}}}
+	want := "Severity: warning\n\nwas fixed\nRecovered after 10m\n\nstill broken\nDuration: 10m\n\nfixed at once\nRecovered"
+	if got := body(t, m); got != want {
+		t.Errorf("%q", got)
 	}
 }

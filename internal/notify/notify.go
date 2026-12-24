@@ -20,11 +20,12 @@ import (
 type Event string
 
 const (
-	Firing    Event = "firing"
-	Reminder  Event = "reminder"
-	Recovered Event = "recovered"
-	Summary   Event = "summary"
-	Test      Event = "test"
+	Firing      Event = "firing"
+	Repeat      Event = "repeat"
+	Resolved    Event = "resolved"
+	MuteExpired Event = "mute_expired"
+	Digest      Event = "digest"
+	Test        Event = "test"
 )
 
 type Message struct {
@@ -41,6 +42,7 @@ type Alert struct {
 	Value     string `json:"value,omitzero"`
 	Threshold string `json:"threshold,omitzero"`
 	Seconds   int64  `json:"duration_seconds,omitzero"`
+	Recovered bool   `json:"recovered,omitzero"`
 	Link      string `json:"link,omitzero"`
 	Runbook   string `json:"runbook,omitzero"`
 }
@@ -111,7 +113,7 @@ func Send(ctx context.Context, client Client, c Config, m Message) (Result, erro
 
 const maxTitle = 120
 
-var prefixes = map[Event]string{Reminder: "Still firing: ", Recovered: "Recovered: "}
+var prefixes = map[Event]string{Repeat: "Still firing: ", Resolved: "Recovered: ", MuteExpired: "Mute ended: "}
 
 func title(m Message) string {
 	line := strings.Map(func(r rune) rune {
@@ -145,11 +147,13 @@ func text(m Message) string {
 			value += " (threshold " + a.Threshold + ")"
 		}
 		if a.Seconds > 0 {
-			label := "Duration: "
-			if m.Event == Recovered {
-				label = "Recovered after "
+			lasted = "Duration: " + duration(a.Seconds)
+		}
+		if a.Recovered || m.Event == Resolved {
+			lasted = "Recovered"
+			if a.Seconds > 0 {
+				lasted += " after " + duration(a.Seconds)
 			}
-			lasted = label + duration(a.Seconds)
 		}
 		blocks, runbooks = append(blocks, join("\n", heading, host, value, lasted, a.Link)), append(runbooks, a.Runbook)
 	}
