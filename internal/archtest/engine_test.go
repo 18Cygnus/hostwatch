@@ -53,9 +53,12 @@ var thirdParty = map[string][]string{
 var testOnlyModules = []string{"github.com/getkin/kin-openapi", "github.com/stretchr/testify"}
 
 var dialers = map[string][]string{
-	"net/http":   {"DefaultClient", "DefaultTransport", "Get", "Post", "Head", "PostForm"},
-	"net":        {"Dial", "DialTimeout", "DialTCP", "DialUDP", "DialIP", "DialUnix"},
-	"crypto/tls": {"Dial", "DialWithDialer"},
+	"net/http":          {"DefaultClient", "DefaultTransport", "Get", "Post", "Head", "PostForm"},
+	"net":               {"Dial", "DialTimeout", "DialTCP", "DialUDP", "DialIP", "DialUnix", "ListenPacket", "ListenUDP", "ListenMulticastUDP", "ListenIP", "ListenConfig"},
+	"crypto/tls":        {"Dial", "DialWithDialer"},
+	"net/http/httputil": {"ReverseProxy", "NewSingleHostReverseProxy"},
+	"net/smtp":          {"Dial", "SendMail"},
+	"net/rpc":           {"Dial", "DialHTTP", "DialHTTPPath"},
 }
 
 var outbound = map[string][]string{
@@ -284,6 +287,9 @@ func scanFiles(dir string, p listed, rel string, add func(int, string, ...any)) 
 				name = spec.Name.Name
 			}
 			imports[name] = ipath
+			if name == "." && rel != "netguard" && rel != "agent/client" && (dialers[ipath] != nil || outbound[ipath] != nil) {
+				add(7, "%s dot-imports %s", at(spec), ipath)
+			}
 		}
 		allowedLines := map[int]bool{}
 		for _, group := range file.Comments {
@@ -317,6 +323,9 @@ func scanFiles(dir string, p listed, rel string, add func(int, string, ...any)) 
 				}
 				if used(dialers) && rel != "netguard" && rel != "agent/client" {
 					add(7, "%s uses %s.%s outside netguard and agent/client", at(n), id.Name, n.Sel.Name)
+				}
+				if pkgPath == "golang.org/x/net/icmp" && n.Sel.Name == "ListenPacket" && rel != "check" {
+					add(7, "%s opens an ICMP socket outside check", at(n))
 				}
 				if used(clients) && !within(rel, "netguard", "agent/client", "devtools") {
 					add(7, "%s builds its own client with %s.%s", at(n), id.Name, n.Sel.Name)

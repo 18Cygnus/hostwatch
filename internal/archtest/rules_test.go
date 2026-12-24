@@ -281,6 +281,50 @@ func TestFR_CHECK_12_NoOutboundClientOutsideNetguard(t *testing.T) {
 	}
 }
 
+func TestFR_CHECK_12_NoOtherWayOutBesideNetguard(t *testing.T) {
+	cases := map[string]string{
+		"dot import of net":        "import . \"net\"\n\nfunc F() { Dial(\"tcp\", \"x\") }\n",
+		"dot import of net/http":   "import . \"net/http\"\n\nfunc F() { Get(\"x\") }\n",
+		"dot import of crypto/tls": "import . \"crypto/tls\"\n\nfunc F() { Dial(\"tcp\", \"x\", nil) }\n",
+		"dot import of net/smtp":   "import . \"net/smtp\"\n\nfunc F() { Dial(\"x\") }\n",
+		"httputil.ReverseProxy":    "import \"net/http/httputil\"\n\nvar P httputil.ReverseProxy\n",
+		"httputil.NewSingleHost":   "import \"net/http/httputil\"\n\nvar F = httputil.NewSingleHostReverseProxy\n",
+		"smtp.Dial":                "import \"net/smtp\"\n\nvar F = smtp.Dial\n",
+		"smtp.SendMail":            "import \"net/smtp\"\n\nvar F = smtp.SendMail\n",
+		"rpc.Dial":                 "import \"net/rpc\"\n\nvar F = rpc.Dial\n",
+		"rpc.DialHTTP":             "import \"net/rpc\"\n\nvar F = rpc.DialHTTP\n",
+		"rpc.DialHTTPPath":         "import \"net/rpc\"\n\nvar F = rpc.DialHTTPPath\n",
+		"net.DialUDP":              "import \"net\"\n\nvar F = net.DialUDP\n",
+		"net.ListenUDP":            "import \"net\"\n\nvar F = net.ListenUDP\n",
+		"net.ListenMulticastUDP":   "import \"net\"\n\nvar F = net.ListenMulticastUDP\n",
+		"net.ListenIP":             "import \"net\"\n\nvar F = net.ListenIP\n",
+		"net.ListenPacket":         "import \"net\"\n\nvar F = net.ListenPacket\n",
+		"net.ListenConfig":         "import \"net\"\n\nvar C net.ListenConfig\n",
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			wantRule(t, 7, findings(t, map[string]string{"internal/notify/notify.go": "package notify\n\n" + body}))
+		})
+	}
+	t.Run("UDP stays refused in check", func(t *testing.T) {
+		wantRule(t, 7, findings(t, map[string]string{"internal/check/check.go": "package check\n\n" + cases["net.ListenPacket"]}))
+	})
+}
+
+func TestFR_CHECK_05_OnlyCheckOpensICMPSockets(t *testing.T) {
+	send := func(pkg string) map[string]string {
+		return merge(fakeModule("golang.org/x/net", "package net\n"), map[string]string{
+			"third_party/golang.org/x/net/icmp/x.go": "package icmp\n\nfunc ListenPacket(a, b string) {}\n",
+			"internal/" + pkg + "/x.go":              "package " + filepath.Base(pkg) + "\n\nimport \"golang.org/x/net/icmp\"\n\nvar F = icmp.ListenPacket\n",
+			"docs/privacy.md":                        "# Privacy\n\n```outbound\ninternal/" + pkg + "\n```\n",
+		})
+	}
+	wantClean(t, findings(t, send("check")))
+	for _, pkg := range []string{"netguard", "notify", "devtools"} {
+		t.Run(pkg, func(t *testing.T) { wantRule(t, 7, findings(t, send(pkg))) })
+	}
+}
+
 func TestFR_CHECK_12_OnlyTestkitLoosensTheGuard(t *testing.T) {
 	guard := map[string]string{"internal/netguard/netguard.go": "package netguard\n\nfunc PermitLoopback() {}\n"}
 	use := "\n\nimport " + imp("internal/netguard") + "\n\nvar F = netguard.PermitLoopback\n"
