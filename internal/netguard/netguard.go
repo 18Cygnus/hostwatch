@@ -154,7 +154,7 @@ func (g *Guard) permits(a netip.Addr) bool {
 		a = netip.AddrFrom4([4]byte(b[2:6]))
 	}
 	switch {
-	case a.Is4() && in(never4, a):
+	case in(never4, a):
 		return false
 	case translated || in(private, a):
 		return g.allowPrivate()
@@ -265,15 +265,12 @@ type Options struct {
 	SkipTLSVerify bool
 }
 
-func admit(req *http.Request) error {
-	if _, ok := req.Context().Deadline(); !ok {
-		return errNoDeadline
-	}
-	return checkURL(req.URL)
-}
-
 func (g *Guard) Do(req *http.Request, o Options) (*http.Response, error) {
-	if err := admit(req); err != nil {
+	err := errNoDeadline
+	if _, ok := req.Context().Deadline(); ok {
+		err = checkURL(req.URL)
+	}
+	if err != nil {
 		if req.Body != nil {
 			req.Body.Close()
 		}
