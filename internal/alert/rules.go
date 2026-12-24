@@ -51,12 +51,27 @@ func (k Kind) Scope() string { return kindScopes[k][0] }
 
 func (k Kind) Scopes(scope string) bool { return slices.Contains(kindScopes[k], scope) }
 
+func (p *MetricThresholdParams) value(latest *readmodel.Latest) *float64 {
+	return map[string]*float64{"cpu": latest.CPUPct, "disk": latest.DiskUsedPct, "mem_available": latest.MemAvailPct}[p.Metric]
+}
+
 func (p *MetricThresholdParams) Breach(latest *readmodel.Latest) (value float64, breached bool) {
-	read := map[string]*float64{"cpu": latest.CPUPct, "disk": latest.DiskUsedPct, "mem_available": latest.MemAvailPct}[p.Metric]
+	read := p.value(latest)
 	if read == nil {
 		return 0, false
 	}
 	return *read, p.Op == "gt" && *read > p.Threshold || p.Op == "lt" && *read < p.Threshold
+}
+
+func (p *MetricThresholdParams) Cleared(latest *readmodel.Latest) (value float64, cleared bool) {
+	read, level := p.value(latest), p.Threshold
+	if p.Clear != nil {
+		level = *p.Clear
+	}
+	if read == nil {
+		return 0, false
+	}
+	return *read, p.Op == "gt" && *read <= level || p.Op == "lt" && *read >= level
 }
 
 type Preset struct {
