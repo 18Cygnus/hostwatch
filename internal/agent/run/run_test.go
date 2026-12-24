@@ -153,11 +153,14 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 type source struct {
-	mu    sync.Mutex
-	stuck bool
-	cores int
-	last  time.Time
+	mu      sync.Mutex
+	machine string
+	stuck   bool
+	cores   int
+	last    time.Time
 }
+
+func (s *source) MachineID() string { return s.machine }
 
 func (s *source) Collect(ctx context.Context) proto.Sample {
 	s.mu.Lock()

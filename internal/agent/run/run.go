@@ -37,6 +37,7 @@ const (
 type Source interface {
 	Collect(context.Context) proto.Sample
 	Host(proto.Sample) proto.HostInfo
+	MachineID() string
 }
 
 type Options struct {

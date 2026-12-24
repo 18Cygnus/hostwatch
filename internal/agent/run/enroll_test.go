@@ -2,6 +2,7 @@ package run
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"os"
 	"path/filepath"
@@ -405,4 +406,37 @@ func TestFR_AGENT_03_E1_02_CredentialsThatMayNotSurviveAPowerCutKeepTheSecret(t 
 			t.Fatal(left, p)
 		}
 	})
+}
+
+func TestFR_AGENT_02_E1_02_ACopyOfAMachineThatNeverEnrolledMakesItsOwnSecret(t *testing.T) {
+	const here, there = "c0ffee00c0ffee00c0ffee00c0ffee00", "f00dbabef00dbabef00dbabef00dbabe"
+	for _, c := range []struct {
+		first, second string
+		same          bool
+	}{{here, here, true}, {here, there, false}, {"", "", true}, {"", there, false}, {here, "", false}} {
+		synctest.Test(t, func(t *testing.T) {
+			r := once(t)
+			r.hub.enroll = func() reply { return reply{status: 401, code: "invalid_credentials"} }
+			r.source.machine = c.first
+			exit(t, Enroll(t.Context(), r.opts, false), 1)
+			r.source.machine = c.second
+			exit(t, Enroll(t.Context(), r.opts, false), 1)
+			if got := r.hub.enrolls[0].AgentSecret == r.hub.enrolls[1].AgentSecret; got != c.same {
+				t.Fatalf("machine %q then %q: same secret %t", c.first, c.second, got)
+			}
+			said := r.logs.String() + r.out.String() + string(sent(t, r.hub.enrolls))
+			if strings.Contains(said, here) || strings.Contains(said, there) {
+				t.Fatal("the machine id left the pending file: ", said)
+			}
+		})
+	}
+}
+
+func sent(t *testing.T, requests []proto.EnrollRequest) []byte {
+	t.Helper()
+	data, err := json.Marshal(requests)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }

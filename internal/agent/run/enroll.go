@@ -52,8 +52,9 @@ func proposeSecret(o Options, current creds.Credentials) (proto.Secret, error) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
-	if hub := hubKey(o.HubURL); p.HubURL != hub || !p.AgentSecret.Valid() || string(p.AgentSecret) == current.AgentSecret {
-		p = creds.Pending{HubURL: hub, AgentSecret: proto.NewSecret()}
+	hub, machine := hubKey(o.HubURL), o.Source.MachineID()
+	if p.HubURL != hub || p.MachineID != machine || !p.AgentSecret.Valid() || string(p.AgentSecret) == current.AgentSecret {
+		p = creds.Pending{HubURL: hub, MachineID: machine, AgentSecret: proto.NewSecret()}
 	}
 	return p.AgentSecret, creds.SavePending(path, p)
 }

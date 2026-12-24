@@ -40,6 +40,7 @@ type Credentials struct {
 type Pending struct {
 	HubURL      string       `json:"hub_url"`
 	AgentSecret proto.Secret `json:"agent_secret"`
+	MachineID   string       `json:"machine_id,omitzero"`
 }
 
 type State struct {

@@ -54,6 +54,11 @@ func (c *Collector) Host(s proto.Sample) proto.HostInfo {
 	return h
 }
 
+func (c *Collector) MachineID() string {
+	data, _ := os.ReadFile(filepath.Join(c.RootFS, "etc", "machine-id"))
+	return strings.TrimSpace(string(data))
+}
+
 func arch() string {
 	switch runtime.GOARCH {
 	case "amd64", "arm64":

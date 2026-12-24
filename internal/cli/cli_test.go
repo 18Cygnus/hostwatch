@@ -5,6 +5,8 @@ import (
 	"encoding/json/v2"
 	"io"
 	"log"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -157,5 +159,28 @@ func TestFR_AGENT_09_AgentVersionPrintsCommitAndProtocol(t *testing.T) {
 	if code := Run([]string{"agent", "version"}, &out, &errb); code != 0 || !strings.HasPrefix(out.String(), "hw agent dev commit=") ||
 		!strings.HasSuffix(out.String(), " protocol_version=1\n") {
 		t.Fatalf("%d %q", code, out.String())
+	}
+}
+
+func TestFR_AGENT_02_E1_02_ThePendingSecretIsTiedToTheMachineUnderHWRootFS(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "etc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "etc", "machine-id"), []byte("c0ffee00c0ffee00c0ffee00c0ffee00\n"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) }))
+	defer hub.Close()
+	t.Setenv("HW_ROOT_FS", root)
+	creds := filepath.Join(t.TempDir(), "credentials.json")
+	var out, errb bytes.Buffer
+	code := Run([]string{"agent", "enroll", "--hub", hub.URL, "--token", "hwe_TESTTESTTEST", "--creds-file", creds, "--allow-insecure-http"}, &out, &errb)
+	pending, err := os.ReadFile(creds + ".pending")
+	if code != 1 || err != nil || !strings.Contains(string(pending), `"machine_id":"c0ffee00c0ffee00c0ffee00c0ffee00"`) {
+		t.Fatal(code, err, string(pending), errb.String())
+	}
+	if strings.Contains(out.String()+errb.String(), "c0ffee00") {
+		t.Fatal("the machine id is printed: ", errb.String())
 	}
 }
