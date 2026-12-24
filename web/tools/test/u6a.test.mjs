@@ -1,0 +1,747 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { release, until } from './harness.mjs';
+import { at, channel, fakeHub, host, problem, rule } from './fakehub.mjs';
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const calls = (hub, key) => hub.calls.filter((c) => c.key === key);
+const writes = (hub) => hub.calls.filter((c) => !c.key.startsWith('GET') && !c.key.endsWith('/preview'));
+const ref = ({ id, name, type }) => ({ id, name, type });
+const status = (more) => ({ ...rule('x').status, ...more });
+const EVIL = '<img src=x onerror=alert(1)>';
+
+async function open(t, { rules = [], channels = [], values = {}, hash = '#/alerts', ...more } = {}) {
+  const hub = fakeHub(more);
+  hub.values = values;
+  hub.rules = rules;
+  hub.channels = channels;
+  const app = await release(t, hub);
+  app.window.Date = Date;
+  const $ = (selector) => app.document.querySelector(selector);
+  const all = (selector) => [...app.document.querySelectorAll(selector)];
+  const text = (selector) => $(selector)?.textContent ?? '';
+  const type = (selector, value, event = 'input') => {
+    const input = $(selector);
+    input.value = value;
+    input.dispatchEvent(new app.window.Event(event, { bubbles: true }));
+  };
+  const pick = (selector, value) => {
+    $(`${selector} .msel-btn`).click();
+    app.document.querySelector(`.msel-opt[data-v="${value}"]`).click();
+  };
+  const press = async (selector) => {
+    await until(() => $(selector) && !$(selector).disabled, selector);
+    $(selector).click();
+  };
+  await until(() => $('tr.row, .empty-page'), 'the overview');
+  await app.go(hash);
+  await until(() => $('.apage'), 'the alerts page');
+  const channelsTab = async () => {
+    await press('[data-act=atab][data-arg=channels]');
+    await until(() => $('.a-pagehead'), 'the channels tab');
+  };
+  const modal = () => text('#modal-scrim:not([hidden]):not([data-leave]) .modal');
+  return { hub, app, $, all, text, type, pick, press, channelsTab, modal };
+}
+
+const seeded = (more = {}) => rule('offline', { name: 'Host offline', kind: 'host_offline', urgency: 'wake', params: {}, for_seconds: 180, ...more });
+const disk = (more = {}) => rule('disk', { name: 'Disk almost full', ...more });
+const phone = (more = {}) => channel('phone', { name: 'Phone', default_urgencies: ['wake', 'today'], ...more });
+
+test('FR_ALERT_11 FR_NOTIF_02 U6a_1 a new hub gets ntfy on a phone, sees the topic once and a test arrives', async (t) => {
+  const a = await open(t, { rules: [seeded()] });
+  assert.match(a.text('.arow'), /No channel/);
+  assert.match(a.text('#astat'), /1 rule with no channel/);
+  await a.channelsTab();
+  assert.match(a.text('.a-page'), /nobody is told.*ntfy on your phone/);
+  await a.press('[data-act=newchan]');
+  await until(() => a.$('#ch-save'), 'the form');
+  assert.equal(a.$('#ch-name').value, 'Phone');
+  assert.equal(a.$('#ch-base_url').value, 'https://ntfy.sh');
+  assert.deepEqual(a.all('#ch-def input').map((i) => i.checked), [true, true]);
+  a.$('#ch-save').click();
+  await until(() => a.$('#ch-topic-shown'), 'the topic');
+  assert.deepEqual(calls(a.hub, 'POST /api/v1/channels')[0].body, { name: 'Phone', type: 'ntfy', default_urgencies: ['wake', 'today'], config: { base_url: 'https://ntfy.sh' } });
+  assert.equal(a.text('#ch-topic-shown'), 'TESTTESTTESTTEST');
+  assert.match(a.modal(), /ntfy app.*Play.*F-Droid.*App Store/);
+  assert.match(a.modal(), /works like a password/);
+  assert.match(a.modal(), /1 rule sends to it/);
+  assert.doesNotMatch(a.modal(), /Use another server/);
+  const copied = [];
+  a.app.window.navigator.clipboard = undefined;
+  a.app.window.document.execCommand = () => copied.push(a.app.window.getSelection().toString()) > 0;
+  a.$('#ch-copy').click();
+  await until(() => a.text('#ch-copy') === 'Copied', 'copied');
+  assert.deepEqual(copied, ['TESTTESTTESTTEST']);
+  a.$('#ch-test').click();
+  await until(() => a.text('#ch-result').includes('Delivered'), 'the result');
+  assert.match(a.text('#ch-result'), /phone stays quiet/);
+  assert.equal(calls(a.hub, 'POST /api/v1/channels/chn_new1/test').length, 1);
+  a.$('#ch-done').click();
+  await until(() => a.text('.a-chan').includes('Delivered') && a.$('#modal-scrim').hidden, 'the row');
+  assert.doesNotMatch(a.app.document.body.textContent, /TESTTESTTESTTEST/);
+  assert.match(a.text('.a-chan'), /Phone.*ntfy.*ntfy\.sh.*Default for Wake me up, Tell me today · 1 rule/);
+  await a.press('[data-act=atab][data-arg=rules]');
+  await until(() => !a.text('.arow').includes('No channel'), 'the rule routed');
+  assert.match(a.text('.agrp'), /Phone · pushes day or night/);
+});
+
+test('FR_NOTIF_01 U6a_1 a second channel is a default for nothing until the admin says so, and an own ntfy server is named', async (t) => {
+  const a = await open(t, { channels: [phone()] });
+  await a.channelsTab();
+  await a.press('[data-act=newchan]');
+  await until(() => a.$('#ch-save'), 'the form');
+  assert.deepEqual(a.all('#ch-def input').map((i) => i.checked), [false, false]);
+  a.type('#ch-name', 'Office');
+  a.type('#ch-base_url', 'https://ntfy.example.net');
+  a.type('#ch-topic', 'my_topic');
+  a.$('#ch-save').click();
+  await until(() => a.$('#ch-topic-shown'), 'the topic');
+  assert.deepEqual(calls(a.hub, 'POST /api/v1/channels')[0].body.config, { base_url: 'https://ntfy.example.net', topic: 'my_topic' });
+  assert.equal(a.text('#ch-topic-shown'), 'my_topic');
+  assert.match(a.modal(), /Use another server set to https:\/\/ntfy\.example\.net/);
+});
+
+test('FR_NOTIF_01 U6a_2 each service asks only for what it needs', async (t) => {
+  const a = await open(t);
+  await a.channelsTab();
+  const add = async (kind, filled) => {
+    await a.press('[data-act=newchan]');
+    await until(() => a.$('#ch-type'), 'the form');
+    a.pick('#ch-type', kind);
+    const inputs = a.all('#ch-fields input').map((i) => i.id.slice(3));
+    for (const [key, value] of Object.entries(filled)) a.type(`#ch-${key}`, value);
+    a.$('#ch-save').click();
+    return inputs;
+  };
+  assert.deepEqual(await add('telegram', {}), ['bot_token', 'chat_id']);
+  assert.match(a.text('#ch-bot_token-err') + a.text('#ch-chat_id-err'), /Required.*Required/);
+  assert.equal(calls(a.hub, 'POST /api/v1/channels').length, 0);
+  assert.equal(a.$('#ch-bot_token').type, 'password');
+  a.type('#ch-bot_token', '123:abcTESTTEST');
+  a.type('#ch-chat_id', '-100');
+  a.$('#ch-save').click();
+  await until(() => calls(a.hub, 'POST /api/v1/channels').length === 1, 'telegram');
+  assert.deepEqual(calls(a.hub, 'POST /api/v1/channels')[0].body, { name: 'Telegram', type: 'telegram', default_urgencies: ['wake', 'today'], config: { bot_token: '123:abcTESTTEST', chat_id: '-100' } });
+  await a.press('#ch-done');
+  assert.deepEqual(await add('discord', { url: 'https://discord.example/hook' }), ['url']);
+  await until(() => calls(a.hub, 'POST /api/v1/channels').length === 2, 'discord');
+  assert.deepEqual(calls(a.hub, 'POST /api/v1/channels')[1].body.config, { url: 'https://discord.example/hook', format: 'discord' });
+  assert.equal(calls(a.hub, 'POST /api/v1/channels')[1].body.type, 'webhook');
+  await a.press('#ch-done');
+  assert.deepEqual(await add('slack', { url: 'https://slack.example/hook' }), ['url']);
+  await until(() => calls(a.hub, 'POST /api/v1/channels').length === 3, 'slack');
+  assert.equal(calls(a.hub, 'POST /api/v1/channels')[2].body.config.format, 'slack');
+  await a.press('#ch-done');
+  assert.deepEqual(await add('json', { url: 'https://hooks.example/x', header_name: 'Authorization', header_value: 'Bearer TEST' }), ['url', 'header_name', 'header_value']);
+  await until(() => calls(a.hub, 'POST /api/v1/channels').length === 4, 'json');
+  assert.deepEqual(calls(a.hub, 'POST /api/v1/channels')[3].body.config, { url: 'https://hooks.example/x', header_name: 'Authorization', header_value: 'Bearer TEST', format: 'json' });
+});
+
+test('FR_NOTIF_02 U6a_2 editing sends only what changed, with the address beside every new secret', async (t) => {
+  const a = await open(t, { channels: [phone({ secret_hints: { topic: 'WXYZ', access_token: 'oken' }, config: { base_url: 'https://ntfy.example.net' } })] });
+  await a.channelsTab();
+  const edit = async (fill) => {
+    await a.press('[data-act=chedit]');
+    await until(() => a.$('#ch-fields'), 'the form');
+    fill();
+    const before = calls(a.hub, 'PATCH /api/v1/channels/chn_phone').length;
+    a.$('#ch-save').click();
+    await pause(20);
+    return calls(a.hub, 'PATCH /api/v1/channels/chn_phone').slice(before).map((c) => c.body);
+  };
+  await a.press('[data-act=chedit]');
+  await until(() => a.$('#ch-fields'), 'the form');
+  assert.equal(a.$('#ch-topic').value + a.$('#ch-access_token').value, '');
+  assert.equal(a.$('#ch-topic').placeholder, 'Unchanged, ends WXYZ');
+  assert.equal(a.$('#ch-base_url').value, 'https://ntfy.example.net');
+  a.$('#ch-cancel').click();
+  assert.deepEqual(await edit(() => {}), []);
+  assert.deepEqual(await edit(() => a.type('#ch-name', 'Pocket')), [{ name: 'Pocket' }]);
+  await until(() => a.text('.a-chan b') === 'Pocket', 'renamed');
+  assert.deepEqual(await edit(() => a.type('#ch-access_token', 'tk_TEST')), [{ config: { access_token: 'tk_TEST', base_url: 'https://ntfy.example.net' } }]);
+  assert.deepEqual(await edit(() => a.$('#ch-enabled').click()), [{ enabled: false }]);
+  await until(() => a.text('.a-chan').includes('Switched off'), 'off');
+  assert.deepEqual(await edit(() => a.all('#ch-def input')[0].click()), [{ default_urgencies: ['today'] }]);
+  assert.deepEqual(await edit(() => a.type('#ch-base_url', 'https://other.example')), []);
+  assert.match(a.text('#ch-topic-err'), /address changed/);
+  assert.match(a.text('#ch-access_token-err'), /address changed/);
+  a.type('#ch-topic', 'new_topic');
+  a.type('#ch-access_token', 'tk_NEW');
+  a.$('#ch-save').click();
+  await until(() => a.$('#ch-topic-shown'), 'the new topic');
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/channels/chn_phone').at(-1).body, { config: { base_url: 'https://other.example', topic: 'new_topic', access_token: 'tk_NEW' } });
+  assert.equal(a.text('#ch-topic-shown'), 'new_topic');
+});
+
+test('FR_NOTIF_02 U6a_2 a webhook keeps its format in every change, and a new address needs its header again', async (t) => {
+  const hook = channel('hook', { type: 'webhook', summary: 'Discord', config: { format: 'discord', url_host: 'discord.example', header_name: 'X-Key' }, secret_hints: { url: 'abcd', header_value: '' } });
+  const a = await open(t, { channels: [hook] });
+  await a.channelsTab();
+  await a.press('[data-act=chedit]');
+  await until(() => a.$('#ch-format'), 'the form');
+  assert.equal(a.$('#ch-url').placeholder, 'Unchanged, on discord.example');
+  assert.equal(a.$('#ch-header_value').placeholder, 'Unchanged');
+  a.type('#ch-header_name', 'X-Other');
+  a.$('#ch-save').click();
+  await until(() => calls(a.hub, 'PATCH /api/v1/channels/chn_hook').length === 1, 'the header');
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/channels/chn_hook')[0].body, { config: { header_name: 'X-Other', format: 'discord' } });
+  await until(() => !a.$('#ch-save'), 'closed');
+  await a.press('[data-act=chedit]');
+  await until(() => a.$('#ch-format'), 'the form');
+  a.type('#ch-url', 'https://discord.example/new');
+  a.$('#ch-save').click();
+  assert.match(a.text('#ch-header_value-err'), /address changed/);
+  a.type('#ch-header_value', 'Bearer TEST');
+  a.pick('#ch-format', 'slack');
+  a.type('#ch-url', 'https://discord.example/new');
+  a.type('#ch-header_value', 'Bearer TEST');
+  a.$('#ch-save').click();
+  await until(() => calls(a.hub, 'PATCH /api/v1/channels/chn_hook').length === 2, 'the address');
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/channels/chn_hook')[1].body, { config: { url: 'https://discord.example/new', header_value: 'Bearer TEST', format: 'slack' } });
+});
+
+test('FR_NOTIF_02 U6a_2 after the key is lost every saved secret is typed again, with its address', async (t) => {
+  const lost = { needs_reentry: true, config: undefined };
+  const a = await open(t, { channels: [
+    channel('ntfy', { ...lost, secret_hints: { topic: 'WXYZ', access_token: 'oken' } }),
+    channel('tg', { ...lost, type: 'telegram', summary: 'Telegram', secret_hints: { bot_token: 'abcd' } }),
+    channel('web', { ...lost, type: 'webhook', summary: 'Slack', secret_hints: { url: 'abcd', header_value: 'TEST' } }),
+  ] });
+  await a.channelsTab();
+  assert.equal(a.all('.a-chan').filter((e) => /cannot be read/.test(e.textContent)).length, 3);
+  for (const [id, fields, sent] of [
+    ['ntfy', { base_url: 'https://ntfy.sh', topic: 'again', access_token: 'tk_TEST' }, { base_url: 'https://ntfy.sh', topic: 'again', access_token: 'tk_TEST' }],
+    ['tg', { bot_token: '1:TEST', chat_id: '7' }, { bot_token: '1:TEST', chat_id: '7' }],
+    ['web', { url: 'https://hooks.example/x', header_name: 'X-Key', header_value: 'v' }, { url: 'https://hooks.example/x', header_value: 'v', header_name: 'X-Key', format: 'slack' }],
+  ]) {
+    await a.press(`[data-act=chedit][data-arg=chn_${id}]`);
+    await until(() => a.$('#ch-fields'), 'the form');
+    assert.equal(a.all('#ch-fields input').map((i) => i.value).join(''), '');
+    const [first] = Object.keys(fields);
+    a.type(`#ch-${first}`, fields[first]);
+    a.$('#ch-save').click();
+    assert.match(a.text('#modal-scrim .modal'), /cannot be read/, id);
+    assert.equal(calls(a.hub, `PATCH /api/v1/channels/chn_${id}`).length, 0, id);
+    for (const [key, value] of Object.entries(fields)) a.type(`#ch-${key}`, value);
+    a.$('#ch-save').click();
+    await until(() => calls(a.hub, `PATCH /api/v1/channels/chn_${id}`).length === 1, id);
+    assert.deepEqual(calls(a.hub, `PATCH /api/v1/channels/chn_${id}`)[0].body, { config: sent });
+    if (a.$('#ch-done')) a.$('#ch-done').click();
+    await pause(20);
+  }
+});
+
+test('FR_NOTIF_01 U6a_2 what the hub refuses is shown beside the field it is about', async (t) => {
+  const a = await open(t, { channels: [phone()] });
+  await a.channelsTab();
+  await a.press('[data-act=newchan]');
+  await until(() => a.$('#ch-save'), 'the form');
+  a.$('#ch-save').click();
+  await until(() => a.text('#ch-name-err') === 'Another channel has this name.', 'the name');
+  a.type('#ch-name', 'Second');
+  a.hub.routes['POST /api/v1/channels'] = () => problem(422, 'target_blocked', { errors: [{ field: 'config.base_url', code: 'invalid_format', message: 'The hub does not connect to this address.' }] });
+  a.$('#ch-save').click();
+  await until(() => a.text('#ch-base_url-err') === 'The hub does not connect to this address.', 'the address');
+  assert.equal(a.$('#ch-save').disabled, false);
+});
+
+test('FR_NOTIF_03 FR_NOTIF_09 U6a_3 a test says what happened and what to do next', async (t) => {
+  const a = await open(t, { channels: [phone(), channel('tg', { type: 'telegram', summary: 'Telegram' }), channel('web', { type: 'webhook', summary: 'Webhook' })] });
+  await a.channelsTab();
+  const row = (id) => a.text(`.a-chan[data-ch=chn_${id}] .a-res`);
+  const cases = [
+    ['phone', 'dns_failed', /server name was not found.*Check the address/],
+    ['phone', 'connect_failed', /Could not connect.*server is up/],
+    ['phone', 'timeout', /No answer within 10 seconds.*test again/],
+    ['phone', 'tls_failed', /certificate/],
+    ['phone', 'blocked_target', /does not connect to this address/],
+    ['phone', 'http_3xx (301)', /redirects.*final address.*HTTP 301/],
+    ['phone', 'http_4xx (403)', /ntfy refused it.*access token.*HTTP 403/],
+    ['tg', 'http_4xx (400)', /Telegram refused it.*chat ID/],
+    ['web', 'http_4xx (404)', /receiver refused it.*URL/],
+    ['web', 'http_4xx (429)', /too many messages.*Wait a minute/],
+    ['web', 'http_5xx (502)', /had an error.*Test again later/],
+    ['web', 'mystery', /not sent: mystery/],
+  ];
+  for (const [id, error, expected] of cases) {
+    a.hub.testResult = { ok: false, latency_ms: 5, http_status: null, error };
+    await a.press(`[data-act=atest][data-arg=chn_${id}]`);
+    await until(() => expected.test(row(id)), `${error} on ${id}: ${row(id)}`);
+    assert.match(row(id), /Failed/);
+  }
+  for (const [refusal, expected] of [
+    [() => problem(429, 'rate_limited', {}, { 'Retry-After': '12' }), /Too many requests\. Try again in 12 s/],
+    [() => problem(409, 'channel_disabled'), /channel is off\. Switch it on in Edit/],
+    [() => problem(409, 'secret_needs_reentry'), /cannot be read\. Open Edit/],
+    [() => { throw new TypeError('lost'); }, /Lost the connection.*Reload/],
+  ]) {
+    a.hub.routes['POST /api/v1/channels/chn_phone/test'] = refusal;
+    await a.press('[data-act=atest][data-arg=chn_phone]');
+    await until(() => expected.test(row('phone')), `${expected}: ${row('phone')}`);
+  }
+  delete a.hub.routes['POST /api/v1/channels/chn_phone/test'];
+  a.hub.channels[0].last_test_at = at(1000);
+  a.hub.channels[0].last_test_ok = true;
+  a.hub.push('hub.status_changed', {});
+  await until(() => row('phone').includes('Delivered'), 'the newer result from elsewhere replaces the refusal');
+});
+
+test('FR_NOTIF_03 U6a_3 a slow test cannot be pressed twice, and its answer is there after leaving the page', async (t) => {
+  const a = await open(t, { channels: [phone()] });
+  await a.channelsTab();
+  let answer;
+  a.hub.routes['POST /api/v1/channels/chn_phone/test'] = () => new Promise((resolve) => {
+    answer = () => {
+      Object.assign(a.hub.channels[0], { last_test_at: at(), last_test_ok: true });
+      resolve(new Response(JSON.stringify({ ok: true, tested_at: at(), error: null })));
+    };
+  });
+  await a.press('[data-act=atest]');
+  await until(() => a.text('.a-test') === 'Sending…', 'sending');
+  assert.equal(a.$('.a-test').getAttribute('aria-busy'), 'true');
+  a.$('.a-test').click();
+  a.$('.a-test').click();
+  await a.app.go('#/overview');
+  await a.app.go('#/alerts');
+  await a.channelsTab();
+  assert.equal(a.text('.a-test'), 'Sending…');
+  assert.equal(calls(a.hub, 'POST /api/v1/channels/chn_phone/test').length, 1);
+  answer();
+  await until(() => a.text('.a-res').includes('Delivered'), 'the answer');
+  assert.equal(a.text('.a-test'), 'Send test');
+});
+
+test('FR_ALERT_11 U6a_4 deleting the only channel of a wake rule names the rule, then says it has none', async (t) => {
+  const ch = phone();
+  const other = channel('other');
+  const a = await open(t, { channels: [ch, other], rules: [seeded({ channels: [ref(ch)] }), disk({ channels: [ref(ch), ref(other)] })] });
+  await a.channelsTab();
+  await a.press('[data-act=chedit][data-arg=chn_phone]');
+  await a.press('#ch-delete');
+  assert.match(a.modal(), /Delete Phone\?.*send only to it.*Host offline \(Wake me up\)/);
+  assert.doesNotMatch(a.modal(), /Disk almost full/);
+  assert.equal(calls(a.hub, 'DELETE /api/v1/channels/chn_phone').length, 0);
+  a.$('#ch-delete-keep').click();
+  assert.ok(a.$('#ch-save'));
+  a.$('#ch-delete').click();
+  a.hub.warnings = ['wake_channels_failing'];
+  a.hub.routes['GET /api/v1/hub/status'] = () => new Response(JSON.stringify({ now: at(), version: a.hub.version, onboarding: a.hub.onboarding, warnings: a.hub.warnings }));
+  a.$('#ch-delete-yes').click();
+  await until(() => a.text('#toasts').includes('No channel now: Host offline'), 'the toast');
+  await until(() => a.app.document.activeElement.dataset.act === 'newchan', 'focus on Add channel');
+  await until(() => a.text('#sysbar').includes('has no working channel'), 'the banner');
+  await a.press('[data-act=atab][data-arg=rules]');
+  await until(() => a.text('.arow[data-arg=rul_offline]').includes('No channel'), 'the row');
+  await a.app.go('#/alerts/rul_offline');
+  await until(() => a.text('#adest').includes('nobody is told'), 'the detail');
+});
+
+test('FR_ALERT_03 U6a_5 a rule from nothing, one from the suggestion, a switch, a copy and a delete', async (t) => {
+  const ch = phone();
+  const a = await open(t, { channels: [ch], hosts: [host('web-1'), host('db-1')] });
+  await a.press('[data-act=newrule]');
+  await until(() => a.$('#re-save'), 'the editor');
+  assert.deepEqual(a.all('#re-ch input').map((i) => i.checked), [true]);
+  a.type('#re-name', 'Web CPU');
+  a.pick('#re-metric', 'cpu');
+  a.pick('#re-scope', 'host:hst_web-1');
+  a.type('#re-th', '80');
+  a.type('#re-cl', '70');
+  a.type('#re-dur', '5');
+  a.$('#re-save').click();
+  await until(() => a.text('.udet h2') === 'Web CPU', 'the new rule selected');
+  assert.deepEqual(calls(a.hub, 'POST /api/v1/alert-rules')[0].body, { kind: 'metric_threshold', name: 'Web CPU', urgency: 'today', runbook: '', scope: { type: 'host', id: 'hst_web-1' }, params: { metric: 'cpu', operator: 'above', threshold: 80, clear_threshold: 70 }, for_seconds: 300, channel_ids: ['chn_phone'] });
+  assert.match(a.text('.arow[aria-current=true]'), /Web CPU.*web-1/);
+  assert.match(a.app.window.location.hash, /alerts\/rul_new1/);
+
+  await a.press('[data-act=apreset]');
+  await until(() => a.text('.udet h2') === 'RAM running out', 'the preset');
+  assert.deepEqual(calls(a.hub, 'POST /api/v1/alert-rules')[1].body, { preset_key: 'ram_low', kind: 'metric_threshold', name: 'RAM running out' });
+  await until(() => !a.$('[data-act=apreset]'), 'the suggestion gone');
+
+  await a.press('.arow[data-arg=rul_new1] .a-sw');
+  assert.equal(a.$('.arow[data-arg=rul_new1] .a-sw').getAttribute('aria-checked'), 'false');
+  await until(() => a.text('.arow[data-arg=rul_new1] .a-last') === 'Off', 'off');
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/alert-rules/rul_new1').at(-1).body, { enabled: false });
+
+  await a.app.go('#/alerts/rul_new1');
+  await until(() => a.text('.udet h2') === 'Web CPU', 'back');
+  await a.press('[data-act=adup]');
+  await a.press('#re-save');
+  await until(() => a.text('.udet h2') === 'Web CPU (copy)', 'the copy');
+  const copy = calls(a.hub, 'POST /api/v1/alert-rules')[2].body;
+  assert.equal(copy.name, 'Web CPU (copy)');
+  assert.equal(copy.params.threshold, 80);
+  assert.deepEqual(copy.scope, { type: 'host', id: 'hst_web-1' });
+
+  await a.press('[data-act=aedit]');
+  await a.press('#re-delete');
+  assert.match(a.modal(), /Delete Web CPU \(copy\)\?/);
+  a.$('#re-delete-yes').click();
+  await until(() => !a.text('.ulist').includes('Web CPU (copy)'), 'deleted');
+  await until(() => a.app.document.activeElement.dataset.act === 'newrule', 'focus on New rule');
+  assert.equal(calls(a.hub, 'DELETE /api/v1/alert-rules/rul_new3').length, 1);
+});
+
+test('FR_ALERT_02 U6a_5 the RAM rule a new hub ships switched off is a suggestion until it is turned on', async (t) => {
+  const made = at(-86_400_000);
+  const ram = rule('ram', { name: 'RAM running out', preset_key: 'ram_low', enabled: false, created_at: made, updated_at: made, params: { metric: 'mem_available', operator: 'below', threshold: 10, clear_threshold: 15 }, status: status({ state: 'off' }) });
+  const a = await open(t, { rules: [ram, disk()] });
+  a.hub.presets = [{ ...a.hub.presets[0], installed_rule_id: 'rul_ram' }];
+  a.hub.push('rule.state_changed', { rule_id: 'rul_ram', state: 'off' });
+  await until(() => a.$('[data-act=apreset]'), 'the card');
+  assert.equal(a.$('.arow[data-arg=rul_ram]'), null);
+  assert.match(a.text('.apre'), /Suggested, off.*RAM running out.*Tell me today/);
+  assert.match(a.text('[data-act=afilter][data-arg=off]'), /Off0/);
+  await a.press('[data-act=apreset]');
+  await until(() => a.$('.arow[data-arg=rul_ram]') && !a.$('[data-act=apreset]'), 'turned on');
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/alert-rules/rul_ram')[0].body, { enabled: true });
+  assert.equal(calls(a.hub, 'POST /api/v1/alert-rules').length, 0);
+  await until(() => a.text('.udet h2') === 'RAM running out', 'opened');
+  a.hub.rules[0].updated_at = at();
+  await a.press('.arow[data-arg=rul_ram] .a-sw');
+  await until(() => a.text('.arow[data-arg=rul_ram] .a-last') === 'Off', 'off');
+  await pause(300);
+  assert.equal(a.$('[data-act=apreset]'), null);
+});
+
+test('FR_ALERT_11 U6a_5 a preset with no channel to go to says so and offers one', async (t) => {
+  const a = await open(t);
+  await a.press('[data-act=apreset]');
+  await until(() => a.text('#toasts').includes('Add one first'), 'the toast');
+  a.$('#toasts .t-act').click();
+  await until(() => a.$('#ch-save'), 'the channel form');
+});
+
+test('FR_ALERT_03 U6a_5 the editor sends only the fields that changed, so another admin keeps theirs', async (t) => {
+  const ch = phone();
+  const other = channel('other', { name: 'Other' });
+  const a = await open(t, { channels: [ch, other], rules: [disk({ channels: [ref(ch)], runbook: 'first' })] });
+  const patches = () => calls(a.hub, 'PATCH /api/v1/alert-rules/rul_disk').map((c) => c.body);
+  const edit = async (fill) => {
+    await a.press('[data-act=aedit]');
+    await until(() => a.$('#re-save'), 'the editor');
+    fill();
+    const before = patches().length;
+    a.$('#re-save').click();
+    await until(() => !a.$('#re-save'), 'closed');
+    return patches().slice(before);
+  };
+  assert.deepEqual(await edit(() => {}), []);
+  assert.deepEqual(await edit(() => {
+    Object.assign(a.hub.rules[0], { name: 'Renamed elsewhere', urgency: 'wake', for_seconds: 600 });
+    a.hub.rules[0].params.clear_threshold = 70;
+    a.hub.push('rule.state_changed', { rule_id: 'rul_disk', state: 'ok' });
+    a.type('#re-th', '85');
+  }), [{ params: { threshold: 85 } }]);
+  await until(() => a.text('.udet h2') === 'Renamed elsewhere', 'the other change shown');
+  assert.equal(a.hub.rules[0].for_seconds, 600);
+  assert.deepEqual(await edit(() => a.type('#re-todo', 'second')), [{ runbook: 'second' }]);
+  assert.deepEqual(await edit(() => a.type('#re-dur', '3')), [{ for_seconds: 180 }]);
+  assert.deepEqual(await edit(() => a.all('#re-ch input').find((i) => i.value === 'chn_other').click()), [{ channel_ids: ['chn_phone', 'chn_other'] }]);
+  assert.deepEqual(await edit(() => a.type('#re-cl', '')), [{ params: { clear_threshold: null } }]);
+  assert.deepEqual(await edit(() => {
+    a.pick('#re-metric', 'mem_available');
+    a.type('#re-th', '10');
+    a.type('#re-cl', '15');
+  }), [{ params: { metric: 'mem_available', operator: 'below', threshold: 10, clear_threshold: 15 } }]);
+});
+
+test('FR_ALERT_03 U6a_5 the editor refuses what the hub would refuse, before sending it', async (t) => {
+  const ch = phone();
+  const a = await open(t, { channels: [ch] });
+  await a.press('[data-act=newrule]');
+  await until(() => a.$('#re-save'), 'the editor');
+  const refused = (fill, message, box = '#re-err') => {
+    fill();
+    assert.equal(a.$('#re-save').disabled, true, String(message));
+    assert.match(a.text(box), message);
+  };
+  refused(() => a.type('#re-th', '100'), /Above must be 1–99/);
+  refused(() => a.type('#re-th', ''), /Above must be 1–99/);
+  a.type('#re-th', '90');
+  refused(() => a.type('#re-cl', '95'), /below must be 1–90/);
+  a.type('#re-cl', '90');
+  assert.equal(a.$('#re-save').disabled, false);
+  assert.match(a.text('#re-guards'), /switch on and off/);
+  refused(() => a.type('#re-dur', '121'), /For must be 0–120/);
+  a.type('#re-dur', '0');
+  a.pick('#re-metric', 'mem_available');
+  a.type('#re-th', '10');
+  refused(() => a.type('#re-cl', '5'), /above must be 10–100/);
+  a.type('#re-cl', '15');
+  refused(() => a.type('#re-name', '  '), /Give the rule a name/, '#re-nerr');
+  a.type('#re-name', 'x');
+  refused(() => a.all('#re-ch input')[0].click(), /Pick at least one channel/, '#re-cherr');
+  a.$('#re-urg [data-u=log]').click();
+  assert.equal(a.$('#re-save').disabled, false);
+  assert.equal(a.$('#re-channels').hidden, true);
+  a.$('#re-urg [data-u=wake]').click();
+  assert.match(a.text('#re-guards'), /single spike wakes you.*No runbook yet/s);
+  assert.equal(writes(a.hub).length, 0);
+});
+
+test('FR_ALERT_15 U6a_6 fires right now is the list of POST preview, and typing does not ask again', async (t) => {
+  const a = await open(t, { rules: [disk()], values: { disk: [['db-1', 90.04], ['web-1', 97.4], ['mail', 50]] } });
+  await until(() => /Fires right now/.test(a.text('#aguard')), 'the guard');
+  assert.equal(a.text('#aguard'), 'Fires right now on db-1 (90.04 %), web-1 (97 %).');
+  const asked = () => calls(a.hub, 'POST /api/v1/alert-rules/preview');
+  assert.deepEqual(asked().at(-1).body, { kind: 'metric_threshold', scope: { type: 'all' }, params: { metric: 'disk', operator: 'above', threshold: 1 } });
+  const before = asked().length;
+  for (const [value, expected] of [['95', 'Fires right now on web-1 (97 %).'], ['98', 'Nothing in scope is over the line right now.'], ['40', 'Fires right now on db-1 (90 %), web-1 (97 %), mail (50 %).'], ['90.04', 'Fires right now on web-1 (97 %).']]) {
+    a.type('#asent input[data-chip=threshold]', value);
+    assert.equal(a.text('#aguard'), expected, value);
+  }
+  for (let i = 1; i < 60; i++) a.type('#asent input[data-chip=threshold]', String(i));
+  assert.equal(asked().length, before);
+  await a.press('[data-act=aedit]');
+  await until(() => a.$('#re-save'), 'the editor');
+  for (let i = 1; i < 60; i++) a.type('#re-th', String(i));
+  await pause(20);
+  assert.equal(asked().length, before);
+  a.type('#re-th', '96');
+  assert.match(a.text('#re-guards'), /Fires right now on web-1 \(97 %\)\./);
+});
+
+test('FR_ALERT_15 U6a_6 memory counts under the line, and only metric rules are previewed', async (t) => {
+  const ram = rule('ram', { name: 'RAM', params: { metric: 'mem_available', operator: 'below', threshold: 10, clear_threshold: 15 } });
+  const a = await open(t, { rules: [ram, seeded()], values: { mem_available: [['db-1', 9.97], ['web-1', 40]] } });
+  await a.app.go('#/alerts/rul_ram');
+  await until(() => /Fires right now/.test(a.text('#aguard')), 'the guard');
+  assert.equal(a.text('#aguard'), 'Fires right now on db-1 (9.97 %).');
+  const before = calls(a.hub, 'POST /api/v1/alert-rules/preview').length;
+  await a.app.go('#/alerts/rul_offline');
+  await until(() => a.text('.udet h2') === 'Host offline', 'the event rule');
+  assert.equal(a.$('#aguard'), null);
+  await a.press('[data-act=aedit]');
+  await until(() => a.$('#re-save'), 'the editor');
+  assert.equal(a.$('#re-th'), null);
+  assert.equal(calls(a.hub, 'POST /api/v1/alert-rules/preview').length, before);
+});
+
+test('FR_ALERT_03 U6a_5 a value typed into the sentence is saved alone, and a refusal stays in view', async (t) => {
+  const a = await open(t, { rules: [disk({ params: { metric: 'disk', operator: 'above', threshold: 90, clear_threshold: 80 } }), rule('tls', { name: 'TLS', kind: 'cert_expiry', params: { days_below: 14 } }), rule('boot', { name: 'Reboot', kind: 'host_rebooted', params: { uptime_below_seconds: 180 } })] });
+  await a.app.go('#/alerts/rul_disk');
+  await until(() => a.$('#chip-threshold'), 'the sentence');
+  const commit = (key, value) => {
+    a.type(`#chip-${key}`, value);
+    a.type(`#chip-${key}`, value, 'change');
+  };
+  const patches = (id) => calls(a.hub, `PATCH /api/v1/alert-rules/rul_${id}`).map((c) => c.body);
+  a.type('#chip-threshold', '85');
+  a.hub.push('rule.state_changed', { rule_id: 'rul_disk', state: 'ok' });
+  await pause(400);
+  assert.equal(a.$('#chip-threshold').value, '85');
+  assert.equal(patches('disk').length, 0);
+  commit('threshold', '85');
+  await until(() => patches('disk').length === 1, 'saved');
+  assert.deepEqual(patches('disk')[0], { params: { threshold: 85 } });
+  commit('for', '1.5');
+  await until(() => patches('disk').length === 2, 'saved');
+  assert.deepEqual(patches('disk')[1], { for_seconds: 90 });
+  await until(() => a.$('#chip-for').value === '1.5', 'kept');
+  commit('threshold', '250');
+  assert.match(a.text('#aerr'), /from 1 to 100/);
+  assert.equal(patches('disk').length, 2);
+  a.hub.routes['PATCH /api/v1/alert-rules/rul_disk'] = () => problem(422, 'invalid_params', { errors: [{ field: 'params.clear_threshold', code: 'out_of_range', message: 'Must be on the safe side of threshold or equal to it.' }] });
+  commit('threshold', '50');
+  await until(() => a.text('#aerr').includes('clear level'), 'the refusal');
+  assert.equal(a.$('#chip-threshold').value, '50');
+  await a.app.go('#/alerts/rul_tls');
+  await until(() => a.$('#chip-days_below'), 'tls');
+  assert.equal(a.$('#aerr').hidden, true);
+  commit('days_below', '30');
+  await until(() => patches('tls').length === 1, 'saved');
+  assert.deepEqual(patches('tls')[0], { params: { days_below: 30 } });
+  await a.app.go('#/alerts/rul_boot');
+  await until(() => a.$('#chip-uptime_below_minutes'), 'reboot');
+  commit('uptime_below_minutes', '5');
+  await until(() => patches('boot').length === 1, 'saved');
+  assert.deepEqual(patches('boot')[0], { params: { uptime_below_seconds: 300 } });
+});
+
+test('FR_ALERT_01 U6a_7 every state is told in words, not only in colour', async (t) => {
+  const ch = phone();
+  const refs = [ref(ch)];
+  const states = [
+    ['firing', { channels: refs, status: status({ state: 'firing', firing: [{ subject_type: 'host', subject_name: 'db-1', since: at(-420_000), value: 90.04 }, { subject_type: 'host', subject_name: 'web-1', since: at(-60_000), value: 97 }], last_fired_at: at(-420_000), fired_slots_7d: [27] }) }, 'Firing · db-1 +1 · 7 min', /Firingdb-1 \(90\.04 %\), web-1 \(97 %\) · since/],
+    ['pending', { channels: refs, status: status({ state: 'pending' }) }, 'Pending', /Pending.*stays there for 2 min/],
+    ['broken', { channels: refs, enabled: false, params: {}, status: status({ state: 'off', health: 'broken', health_message: 'invalid stored parameters' }) }, 'Broken', /Broken.*cannot be read/],
+    ['gone', { channels: refs, enabled: false, scope: { type: 'host', id: 'hst_gone' }, status: status({ state: 'off', health: 'broken', health_message: 'scope host deleted' }) }, 'Broken', /Its host was deleted.*new scope/],
+    ['nodata', { channels: refs, status: status({ health: 'no_data' }) }, 'No data', /No data.*reports what this rule watches/],
+    ['quiet', { channels: refs, status: status({ last_fired_at: at(-7_200_000), fired_slots_7d: [27] }) }, '2 h ago', /Quietlast fired 2 h ago/],
+    ['never', { channels: [] }, 'Never', /Quietnever fired/],
+  ];
+  const a = await open(t, { channels: [ch], rules: states.map(([id, more]) => rule(id, more)) });
+  for (const [id, , last, kick] of states) {
+    await a.app.go(`#/alerts/rul_${id}`);
+    await until(() => a.text('.udet h2') === id, id);
+    assert.equal(a.text(`.arow[data-arg=rul_${id}] .a-last`), last, id);
+    assert.match(a.text('#akick'), kick, id);
+  }
+  const label = (id) => a.$(`.arow[data-arg=rul_${id}] .a-name .si`)?.getAttribute('aria-label') ?? '';
+  assert.deepEqual(['pending', 'broken', 'nodata'].map(label), ['Pending', 'Warning', 'No data']);
+  assert.match(a.text('#astat'), /1 firing.*1 rule with no channel.*1 rule broken or without data/s);
+  assert.match(a.text('.arow[data-arg=rul_never] .a-sent'), /^No channel · /);
+});
+
+test('FR_ALERT_01 U6a_7 only a metric rule reads its firing values as percent', async (t) => {
+  const firing = (value) => status({ state: 'firing', firing: [{ subject_type: 'host', subject_name: 'db-1', since: at(-60_000), value }] });
+  const a = await open(t, { rules: [rule('tls', { kind: 'cert_expiry', params: { days_below: 14 }, status: firing(9) })] });
+  assert.match(a.text('#akick'), /Firingdb-1 · since/);
+});
+
+test('FR_ALERT_11 U6a_5 a level with channels but no default says how to give it one', async (t) => {
+  const a = await open(t, { channels: [channel('spare')], rules: [disk({ urgency: 'log' })] });
+  await a.press('[data-act=aurg][data-arg=wake]');
+  await until(() => a.text('#toasts').includes('Default for'), 'the toast');
+  assert.equal(a.$('#toasts .t-act'), null);
+});
+
+test('FR_ALERT_11 U6a_5 raising a logged rule binds the default channels of its new level', async (t) => {
+  const ch = phone();
+  const a = await open(t, { channels: [ch, channel('spare')], rules: [disk({ urgency: 'log' })] });
+  await a.press('[data-act=aurg][data-arg=wake]');
+  await until(() => a.text('#adest').includes('Phone'), 'bound');
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/alert-rules/rul_disk')[0].body, { urgency: 'wake', channel_ids: ['chn_phone'] });
+  await a.press('[data-act=aurg][data-arg=today]');
+  await until(() => a.$('[data-act=aurg][data-arg=today]').getAttribute('aria-pressed') === 'true', 'today');
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/alert-rules/rul_disk')[1].body, { urgency: 'today' });
+});
+
+test('FR_ALERT_07 an alert held back by a host that is down is listed under its rule', async (t) => {
+  const a = await open(t, { rules: [seeded({ status: status({ suppressed: [{ rule_id: 'rul_cpu', rule_name: 'CPU busy', host: { id: 'hst_db-1', name: 'db-1' }, check: null, reason: 'host_offline' }, { rule_id: 'rul_chk', rule_name: 'Check failing', host: { id: 'hst_db-1', name: 'db-1' }, check: { id: 'chk_1', name: 'shop' }, reason: 'host_offline' }] }) })] });
+  assert.match(a.text('.asupp'), /2 alerts held back/);
+  assert.equal(a.$('.asupp-list').hidden, true);
+  a.$('.asupp .btn').click();
+  assert.equal(a.$('.asupp-list').hidden, false);
+  assert.equal(a.text('.asupp-list'), 'db-1 CPU busy · db-1 Check failing (shop)');
+});
+
+test('FR_ALERT_01 U6a_7 a rule another admin deletes while it is edited closes the editor with a reason', async (t) => {
+  const ch = phone();
+  const a = await open(t, { channels: [ch], rules: [disk({ channels: [ref(ch)] }), seeded({ channels: [ref(ch)] })] });
+  await a.app.go('#/alerts/rul_disk');
+  await a.press('[data-act=aedit]');
+  await until(() => a.$('#re-save'), 'the editor');
+  a.hub.rules = a.hub.rules.filter((r) => r.id !== 'rul_disk');
+  a.hub.push('rule.state_changed', { rule_id: 'rul_disk', state: 'off' });
+  await until(() => !a.$('.arow[data-arg=rul_disk]'), 'the row gone');
+  a.type('#re-name', 'late');
+  a.$('#re-save').click();
+  await until(() => a.text('#toasts').includes('deleted meanwhile'), 'the reason');
+  await until(() => !a.$('#re-save'), 'closed');
+});
+
+test('FR_HUB_07 U6a_5 a change seen from another tab redraws the list, the status line and the banner', async (t) => {
+  const ch = phone();
+  const a = await open(t, { channels: [ch], rules: [disk({ channels: [ref(ch)] })] });
+  const before = calls(a.hub, 'GET /api/v1/hub/status').length;
+  a.hub.rules[0].status.state = 'firing';
+  a.hub.rules[0].status.firing = [{ subject_type: 'host', subject_name: 'db-1', since: at() }];
+  a.hub.push('rule.state_changed', { rule_id: 'rul_disk', state: 'firing' });
+  await until(() => a.text('#astat').includes('1 firing'), 'the status line');
+  await until(() => calls(a.hub, 'GET /api/v1/hub/status').length > before, 'the hub status');
+  await a.channelsTab();
+  a.hub.channels[0].name = 'Renamed';
+  a.hub.push('hub.status_changed', {});
+  await until(() => a.text('.a-chan b') === 'Renamed', 'the channel');
+});
+
+test('FR_UI_02 FR_NOTIF_02 U6a_8 a viewer reads rules and channel names, with nothing to change and no channel contents', async (t) => {
+  const ch = phone();
+  const a = await open(t, { role: 'viewer', channels: [ch], rules: [disk({ channels: [ref(ch)] })] });
+  await until(() => a.$('#abt'), 'the detail');
+  const none = '[data-act=newrule],[data-act=aedit],[data-act=adup],[data-act=atoggle],[data-act=aurg],[data-act=apreset],[data-act=newchan],[data-act=chedit],[data-act=atest]';
+  assert.equal(a.$(none), null);
+  assert.equal(a.$('#chip-threshold').readOnly, true);
+  assert.match(a.text('.udet'), /Tell me today.*Phone/s);
+  await a.channelsTab();
+  assert.equal(a.$(none), null);
+  assert.match(a.text('.a-chan'), /Phone.*ntfy/);
+  assert.doesNotMatch(a.app.document.body.innerHTML, /WXYZ|https:\/\/ntfy\.sh/);
+});
+
+test('FR_UI_01 Q_4 no button of the alerts page reaches a demo hook that a release leaves empty', async (t) => {
+  const ch = phone();
+  const a = await open(t, { channels: [ch], rules: [disk({ channels: [ref(ch)] })] });
+  a.app.run("saveAlerts = () => { throw new Error('a demo write'); }; sendTest = saveAlerts");
+  for (const selector of ['.arow .a-sw', '[data-act=aurg][data-arg=wake]', '[data-act=apreset]']) {
+    await a.press(selector);
+    await pause(30);
+  }
+  await a.channelsTab();
+  await a.press('[data-act=atest]');
+  await until(() => calls(a.hub, 'POST /api/v1/channels/chn_phone/test').length === 1, 'sent');
+  assert.equal(writes(a.hub).length, 4);
+});
+
+test('FR_UI_03 U6a_7 without a connection nothing can be changed and the reason is on screen', async (t) => {
+  const ch = phone();
+  const a = await open(t, { channels: [ch], rules: [disk({ channels: [ref(ch)] })] });
+  await until(() => a.$('#abt'), 'the detail');
+  a.app.run("LIVE.state = 'offline'; render()");
+  for (const selector of ['.arow .a-sw', '[data-act=aurg]', '[data-act=aedit]', '[data-act=newrule]']) assert.equal(a.$(selector).getAttribute('aria-disabled'), 'true', selector);
+  assert.equal(a.$('#chip-threshold').readOnly, true);
+  a.$('.arow .a-sw').click();
+  assert.equal(writes(a.hub).length, 0);
+});
+
+test('FR_UI_10 FR_UI_14 AC_SEC_05 rule and channel strings from the hub are shown as text', async (t) => {
+  const ch = phone({ name: `${EVIL}c`, summary: EVIL, secret_hints: { topic: EVIL }, config: { base_url: EVIL }, last_test_at: at(), last_test_ok: false, last_error: EVIL });
+  const a = await open(t, { channels: [ch], values: { disk: [[EVIL, 99]] }, rules: [disk({ name: `${EVIL}r`, runbook: `${EVIL} \`${EVIL}\``, channels: [ref(ch)], status: status({ state: 'firing', firing: [{ subject_type: 'host', subject_name: EVIL, since: at() }] }) })] });
+  a.hub.episodes = { rul_disk: [{ subject_type: 'host', subject_name: EVIL, started_at: at(-1000), ended_at: null }] };
+  a.hub.push('rule.state_changed', { rule_id: 'rul_disk', state: 'firing' });
+  await until(() => a.text('#abt').includes('still firing'), 'the history');
+  await a.press('[data-act=aedit]');
+  await until(() => a.$('#re-save'), 'the editor');
+  assert.equal(a.$('img'), null);
+  a.$('#re-cancel').click();
+  await a.channelsTab();
+  await a.press('[data-act=chedit]');
+  await until(() => a.$('#ch-save'), 'the form');
+  a.$('#ch-delete').click();
+  assert.equal(a.$('img'), null);
+});
+
+test('FR_UI_13 a long list keeps its place when the stream redraws it', async (t) => {
+  const a = await open(t, { rules: Array.from({ length: 30 }, (_, i) => rule(`r${i}`)) });
+  a.$('.ulist').scrollTop = 300;
+  a.hub.rules[0].name = 'changed';
+  a.hub.push('rule.state_changed', { rule_id: 'rul_r0', state: 'ok' });
+  await until(() => a.text('.ulist').includes('changed'), 'redrawn');
+  assert.equal(a.$('.ulist').scrollTop, 300);
+});
+
+test('FR_UI_04 a hub that fails to list the rules says so and tries again', async (t) => {
+  const hub = fakeHub();
+  hub.routes['GET /api/v1/alert-rules'] = () => problem(500, 'internal');
+  const app = await release(t, hub);
+  app.window.Date = Date;
+  await until(() => app.document.querySelector('tr.row'), 'the overview');
+  await app.go('#/alerts');
+  await until(() => app.view().includes('request req_TEST'), 'the failure');
+  delete hub.routes['GET /api/v1/alert-rules'];
+  app.run('STORE.retry()');
+  await until(() => app.document.querySelector('.apage'), 'the page');
+});
+
+test('FR_SETUP_06 FR_METRIC_06 the first step and Create alert on a host open the forms from where they are', async (t) => {
+  const hub = fakeHub();
+  const app = await release(t, hub);
+  app.window.Date = Date;
+  const $ = (s) => app.document.querySelector(s);
+  await until(() => $('[data-act=newchan]'), 'the step');
+  $('[data-act=newchan]').click();
+  await until(() => $('#ch-save'), 'the channel form');
+  app.run('closeModal({instant: true})');
+  await app.go('#/overview/hst_web-1');
+  await until(() => $('[data-act=chartalert]'), 'the chart');
+  $('[data-act=chartalert]').click();
+  await until(() => $('#re-save'), 'the editor');
+  assert.equal($('#re-name').value, 'High CPU on web-1');
+  assert.equal($('#re-scope').dataset.value, 'host:hst_web-1');
+  assert.equal($('#re-metric').dataset.value, 'cpu');
+  assert.equal($('#re-th').value, '85');
+});

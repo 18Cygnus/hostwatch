@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { release, until } from './harness.mjs';
-import { fakeHub, host, problem } from './fakehub.mjs';
+import { at, channel, fakeHub, host, problem, rule } from './fakehub.mjs';
 
-const ABSENT = /invit|back ?ups?\b|quiet hours|maintenance|\bS3\b|\bphase \d|\balerts?\b|incident|notif|channel|heartbeat url|uptime check/i;
+const ABSENT = /invit|back ?ups?\b|quiet hours|maintenance|\bS3\b|\bphase \d|incident|heartbeat (url|to)|healthchecks|uptime check|\bmuted?\b|unmute|backtest|would have fired|simulat|(as|only) yaml|too hot|log line/i;
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 function words(app) {
@@ -91,6 +91,42 @@ test('FR_UI_01 R0_Q1 no screen, dialog or menu of a signed-in release build name
   await seen('the command', () => $('#ah-code'));
   $('#ah-seg [data-m=docker_compose]').click();
   await seen('the Compose tab', () => $('#ah-code'));
+  app.run('closeModal({instant: true})');
+  hub.channels = [channel('phone', { default_urgencies: ['wake', 'today'] }), channel('team', { type: 'webhook', summary: 'Slack', needs_reentry: true, last_test_at: at(), last_test_ok: false, last_error: 'http_4xx (403)' })];
+  const refs = hub.channels.slice(0, 1).map(({ id, name, type }) => ({ id, name, type }));
+  hub.rules = [
+    rule('disk', { name: 'Disk almost full', channels: refs }),
+    rule('offline', { name: 'Host offline', kind: 'host_offline', params: {}, urgency: 'wake', channels: refs, status: { ...rule('x').status, state: 'firing', firing: [{ subject_type: 'host', subject_name: 'db-1', since: at(-600_000) }], suppressed: [{ rule_id: 'rul_x', rule_name: 'CPU busy', host: { id: 'hst_db-1', name: 'db-1' }, check: null, reason: 'host_offline' }] } }),
+    rule('cpu', { name: 'CPU busy', urgency: 'log', scope: { type: 'host', id: 'hst_web-1' } }),
+  ];
+  await app.go('#/alerts');
+  await seen('the rules', () => $('#aguard') && $('.arow'));
+  $('.asupp .btn').click();
+  for (const row of hub.rules) {
+    await app.go(`#/alerts/${row.id}`);
+    await seen(`the rule ${row.name}`, () => $('.udet h2')?.textContent === row.name && $('#abt'));
+  }
+  app.run('ACT.newrule()');
+  await seen('a new rule', () => $('#re-save'));
+  app.run('closeModal({instant: true}); ACT.aedit("rul_offline")');
+  await seen('an event rule', () => $('#re-delete'));
+  $('#re-delete').click();
+  await seen('delete rule', () => $('#re-delete-yes'));
+  app.run('closeModal({instant: true})');
+  await app.go('#/alerts');
+  $('[data-act=atab][data-arg=channels]').click();
+  await seen('the channels', () => $('[data-act=chedit]'));
+  app.run('ACT.newchan()');
+  await seen('add channel', () => $('#ch-save'));
+  $('#ch-name').value = 'Pocket';
+  $('#ch-save').click();
+  await seen('subscribe', () => $('#ch-topic-shown'));
+  app.run('closeModal({instant: true}); ACT.chedit("chn_phone")');
+  await seen('edit channel', () => $('#ch-delete'));
+  $('#ch-delete').click();
+  await seen('delete channel', () => $('#ch-delete-yes'));
+  app.run('closeModal({instant: true}); openCmdk()');
+  await seen('commands with rules', () => $('#cmdk-q'));
 });
 
 test('FR_UI_01 R0_Q1 a release build with no hosts names nothing it does not have', async (t) => {

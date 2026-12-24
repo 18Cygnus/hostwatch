@@ -31,16 +31,16 @@ test('FR_UI_01 U2_8 a release build shows the hub and hides what has no backend 
   assert.deepEqual(rows(app), ['web-1']);
   assert.match(app.view(), /web-1 is back/);
   assert.match(app.document.getElementById('side').textContent, /v1\.0\.0.*Ada Lovelace.*admin/s);
-  assert.doesNotMatch(app.document.body.textContent, /Incidents|Uptime checks|Alert rules|Logs|Data state|Pause live|State:|First steps/);
-  assert.equal(app.document.querySelector('[data-arg=incidents], [data-arg=uptime], [data-arg=alerts], [data-arg=logs], [data-act=setstate], [data-act=cyclestate]'), null);
+  assert.doesNotMatch(app.document.body.textContent, /Incidents|Uptime checks|Logs|Data state|Pause live|State:/);
+  assert.equal(app.document.querySelector('[data-arg=incidents], [data-arg=uptime], [data-arg=logs], [data-act=setstate], [data-act=cyclestate]'), null);
   const commands = await palette(app);
-  assert.doesNotMatch(commands, /alert rule|uptime check|Quiet hours|Simulate|live metric|Logs|Incidents/i);
+  assert.doesNotMatch(commands, /uptime check|Quiet hours|Simulate|live metric|Logs|Incidents/i);
   assert.match(commands, /Add host.*web-1/s);
   assert.match(commands, /Switch to/);
   app.run('closeCmdk(); openMobileSheet()');
-  assert.equal(app.document.querySelector('[data-ms-nav=logs], [data-ms-nav=alerts], #ms-st'), null);
+  assert.equal(app.document.querySelector('[data-ms-nav=logs], #ms-st'), null);
   app.run('closeMobileSheet({instant: true})');
-  for (const route of ['incidents/inc-1', 'uptime', 'logs', 'alerts', 'overview/web-1']) {
+  for (const route of ['incidents/inc-1', 'uptime', 'logs', 'overview/web-1']) {
     await app.go(`#/${route}`);
     assert.equal(app.window.location.hash, '#/overview', route);
   }
@@ -57,8 +57,9 @@ test('FR_UI_01 O4 a release build with every page shown and nothing to show runs
   const app = await release(t, fakeHub({ hosts: [] }));
   await until(() => app.view().includes('No hosts yet'), 'the empty state');
   app.run('PENDING.clear(); render()');
-  for (const [route, clicks] of [['incidents', []], ['uptime', []], ['logs', []], ['alerts', ['[data-act=atab][data-arg=maintenance]', '[data-act=atab][data-arg=channels]', '[data-act=atab][data-arg=rules]', '[data-act=apreset]', '[data-act=aurg]', '[data-act=atoggle]', '[data-act=amenu]', '[data-act=amute]']], ['overview', ['[data-act=addhost]']]]) {
+  for (const [route, clicks] of [['incidents', []], ['uptime', []], ['logs', []], ['alerts', ['[data-act=atab][data-arg=maintenance]', '[data-act=atab][data-arg=channels]', '[data-act=newchan]', '#m-x', '[data-act=atab][data-arg=rules]', '[data-act=apreset]', '[data-act=newrule]', '#m-x']], ['overview', ['[data-act=addhost]']]]) {
     await app.go(`#/${route}`);
+    if (route === 'alerts') await until(() => app.document.querySelector('.apage'), 'the alerts page');
     for (const selector of clicks) await app.click(selector);
   }
   await palette(app, 'add host');
@@ -566,14 +567,6 @@ test('FR_HUB_07 a host that changes status brings its event line, and more than 
   hub.events = [{ id: 1, ts: at(), kind: 'host_offline', level: 'crit', host: { id: 'hst_web-1', name: 'web-1' }, text: 'web-1 stopped reporting' }];
   hub.push('host.updated', { host_id: 'hst_web-1', status: 'crit', status_reason: 'No heartbeat', presence_state: 'offline', latest: null });
   await until(() => app.view().includes('web-1 stopped reporting'), 'the event line');
-});
-
-test('FR_UI_01 Q_4 no page leaves PENDING while a hook of its buttons is still empty', async (t) => {
-  const app = await release(t, fakeHub());
-  const empty = () => app.run("PENDING.has('alerts') ? 0 : [saveAlerts, resetAlerts, aSavedHTML].filter((hook) => /=> ({}|'')$/.test(String(hook))).length");
-  assert.equal(empty(), 0);
-  app.run("PENDING.delete('alerts')");
-  assert.equal(empty(), 3);
 });
 
 test('FR_UI_03 Q_1 a reconnect under way is not announced as due in zero seconds', async (t) => {
