@@ -54,7 +54,7 @@ func TestFR_NOTIF_05_1_06_2_TelegramGolden(t *testing.T) {
 		got := r.only(t)
 		severity := map[string]string{"wake": "critical", "today": "warning"}[urgency]
 		want := `{"chat_id":"-1001234","text":"Still firing: <b>x</b> *y* _z_ & \"q\" 🔥\n\nHost: db-1\nSeverity: ` + severity +
-			`\nhttps://hw.example/i\n\nValue: 93%","disable_notification":` + silent + `}`
+			`\nhttps://hw.example/i\n\nValue: 93%","disable_notification":` + silent + `,"link_preview_options":{"is_disabled":true}}`
 		if got.method != "POST" || got.header.Get("Content-Type") != "application/json" || got.body != want {
 			t.Errorf("%s\n%s\nwant\n%s", got.header, got.body, want)
 		}

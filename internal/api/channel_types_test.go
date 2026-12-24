@@ -76,7 +76,7 @@ func TestFR_NOTIF_01_1_02_2_3_L5_1_TelegramChannelLifecycle(t *testing.T) {
 	}
 	got := w.phone.received()
 	if len(got) != 1 || got[0].path != "/bot123456:SECRETBOTTOKEN/sendMessage" ||
-		got[0].body != `{"chat_id":"@alerts","text":"hostwatch test: tg\n\nThis is a test. Nothing is wrong.\n`+hubURL+`","disable_notification":true}` {
+		got[0].body != `{"chat_id":"@alerts","text":"hostwatch test: tg\n\nThis is a test. Nothing is wrong.\n`+hubURL+`","disable_notification":true,"link_preview_options":{"is_disabled":true}}` {
 		t.Errorf("%+v", got)
 	}
 	w.phone.answer(401)
