@@ -2,10 +2,12 @@ package check
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
 	"net"
+	"net/netip"
 	"os"
 	"time"
 
@@ -20,12 +22,21 @@ func listenICMP(network, address string) (net.PacketConn, error) {
 	return icmp.ListenPacket(network, address)
 }
 
-func (p *Prober) ping(ctx context.Context, host string) (time.Duration, error) {
-	addrs, err := p.guard.Resolve(ctx, host)
-	if err != nil {
-		return 0, err
+func (p *Prober) ping(ctx context.Context, s Spec) (took time.Duration, err error) {
+	addrs, err := p.guard.Resolve(ctx, s.Target)
+	for _, to := range addrs {
+		share, cancel := context.WithTimeout(ctx, s.Timeout/time.Duration(len(addrs)))
+		rtt, failed := p.echo(share, to)
+		cancel()
+		if failed == nil {
+			return rtt, nil
+		}
+		err = cmp.Or(err, failed)
 	}
-	to := addrs[0]
+	return 0, err
+}
+
+func (p *Prober) echo(ctx context.Context, to netip.Addr) (time.Duration, error) {
 	datagram, raw, local := "udp4", "ip4:icmp", "0.0.0.0"
 	var request, reply icmp.Type = ipv4.ICMPTypeEcho, ipv4.ICMPTypeEchoReply
 	if to.Is6() {

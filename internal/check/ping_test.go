@@ -69,6 +69,11 @@ func ip(a net.Addr) netip.Addr {
 
 func (s *socket) ReadFrom(b []byte) (int, net.Addr, error) {
 	select {
+	case <-s.expired:
+		return 0, nil, os.ErrDeadlineExceeded
+	default:
+	}
+	select {
 	case p := <-s.replies:
 		return copy(b, p.data), p.from, nil
 	case <-s.expired:
@@ -176,6 +181,59 @@ func TestFR_CHECK_05_1_TheTimeIsTheRoundTrip(t *testing.T) {
 	expect(t, got, "", 0)
 	if got.LatencyMS != nil && *got.LatencyMS < int(trip.Milliseconds()) {
 		t.Error("latency", *got.LatencyMS, "ms for a round trip of", trip)
+	}
+}
+
+func TestFR_CHECK_05_1_ADeadFirstAddressDoesNotFailThePing(t *testing.T) {
+	resolving(t, map[string][]string{
+		"dual.test": {"::1", "203.0.113.9"},
+		"two.test":  {"203.0.113.9", "203.0.113.10"},
+	}, 0)
+	for name, c := range map[string]struct {
+		host   string
+		dead   func(first, to netip.Addr) bool
+		refuse map[string]error
+		reason Code
+		tried  int
+	}{
+		"dead IPv6, healthy IPv4": {"dual.test", func(_, to netip.Addr) bool { return to.Is6() }, nil, "", 2},
+		"silent first A":          {"two.test", func(first, to netip.Addr) bool { return to == first }, nil, "", 2},
+		"healthy first":           {"two.test", func(_, _ netip.Addr) bool { return false }, nil, "", 1},
+		"all silent":              {"two.test", func(_, _ netip.Addr) bool { return true }, nil, Timeout, 2},
+		"the first reason stays":  {"dual.test", func(_, _ netip.Addr) bool { return true }, map[string]error{"udp4": syscall.EMFILE, "ip4:icmp": syscall.EMFILE}, Timeout, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var first netip.Addr
+			n := &network{refuse: c.refuse, answer: func(m *icmp.Message, to net.Addr) []packet {
+				if !first.IsValid() {
+					first = ip(to)
+				}
+				if c.dead(first, ip(to)) {
+					return nil
+				}
+				time.Sleep(20 * time.Millisecond)
+				kind := icmp.Type(ipv4.ICMPTypeEchoReply)
+				if ip(to).Is6() {
+					kind = ipv6.ICMPTypeEchoReply
+				}
+				return echoBack(kind)(m, to)
+			}}
+			s := pingSpec(c.host)
+			s.Timeout = 400 * time.Millisecond
+			start := time.Now()
+			expect(t, pinging(n).Probe(t.Context(), s), c.reason, 0)
+			if took := time.Since(start); took > s.Timeout+time.Second {
+				t.Error("took", took)
+			}
+			if len(n.socks) != c.tried {
+				t.Error("opened", n.opened, "want", c.tried, "sockets")
+			}
+			for _, sock := range n.socks {
+				if !sock.closed {
+					t.Error(sock.network, "left open")
+				}
+			}
+		})
 	}
 }
 

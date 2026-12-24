@@ -94,7 +94,7 @@ func (p *Prober) Probe(ctx context.Context, s Spec) Result {
 		err = p.tcp(ctx, s.Target)
 		took = elapsed()
 	case ICMP:
-		took, err = p.ping(ctx, s.Target)
+		took, err = p.ping(ctx, s)
 	default:
 		err = Internal
 	}
