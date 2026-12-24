@@ -376,7 +376,14 @@ func (v rules) update(w http.ResponseWriter, r *http.Request) error {
 		if view, err = v.view(ctx, tx, id, now); err != nil {
 			return err
 		}
-		return audited(tx, r, now, "alert_rule.update", "alert_rule", id, map[string]any{"fields": fields, "incidents_closed": len(closed)})
+		meta := map[string]any{"fields": fields, "incidents_closed": len(closed)}
+		if rule.Enabled != old.Enabled {
+			meta["enabled"] = rule.Enabled
+		}
+		if rebound {
+			meta["channel_ids"] = channels
+		}
+		return audited(tx, r, now, "alert_rule.update", "alert_rule", id, meta)
 	}); err != nil {
 		return err
 	}
