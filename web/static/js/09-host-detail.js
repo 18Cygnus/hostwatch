@@ -51,7 +51,6 @@ function renderHost(){
   const hostChecks = CHECKS.filter(c => c.host === h.id);
   const events = hostEvents(h);
   const facts = [h.role, h.os, h.region, [h.cores && `${h.cores} vCPU`, h.ram && `${h.ram} GB`].filter(Boolean).join(' · ')].filter(Boolean);
-  const alerting = !PENDING.has('alerts');
   const W = 800, H = 140;
   return html`<div class="split ${enterSplit ? 'enter' : ''}">
     <div class="hlist">
@@ -77,12 +76,12 @@ function renderHost(){
         ${card('Network', ...(h.net == null ? ['—', ''] : rate(h.net)), h.net == null ? h.note || 'No data' : html`<span data-live="hd-net-hint">${h.netHint}</span>`, history.net, 'var(--c-mem)', false, 'hd-net')}
       </div>
       <div class="card chart-card"><div class="chart-top"><h3>CPU and memory · ${RANGES[history.range].title}</h3>
-        <div class="legend"><span><i style="background:${cpuC}"></i>CPU</span><span><i style="background:var(--c-mem)"></i>Memory</span>${alerting ? html`<span><i style="background:var(--crit);opacity:.6"></i>Alert at 85%</span>` : ''}${history.lost ? html`<span><i class="lg-zone"></i>No data since ${history.lost.at}</span>` : ''}${alerting ? html`<button class="chart-act btn" data-act="chartalert" data-arg="${h.id}">${I.bell}Create alert</button>` : ''}</div></div>
+        <div class="legend"><span><i style="background:${cpuC}"></i>CPU</span><span><i style="background:var(--c-mem)"></i>Memory</span>${DEMO ? html`<span><i style="background:var(--crit);opacity:.6"></i>Alert at 85%</span>` : ''}${history.lost ? html`<span><i class="lg-zone"></i>No data since ${history.lost.at}</span>` : ''}<button class="chart-act btn" data-act="chartalert" data-arg="${h.id}">${I.bell}Create alert</button></div></div>
         ${history.note ? html`<p class="ch-note">${history.note}</p>` : ''}
         <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="CPU and memory chart">
           ${[25,50,75].map(y => html`<line x1="0" x2="${W}" y1="${H - y / 100 * H}" y2="${H - y / 100 * H}" style="stroke:var(--line)" vector-effect="non-scaling-stroke"/>`)}
           ${history.lost ? html`<rect data-m-fade x="${(history.lost.x * W).toFixed(1)}" y="0" width="${((1 - history.lost.x) * W).toFixed(1)}" height="${H}" style="fill:var(--crit);opacity:.08"/><line data-m-fade x1="${(history.lost.x * W).toFixed(1)}" x2="${(history.lost.x * W).toFixed(1)}" y1="0" y2="${H}" style="stroke:var(--crit)" stroke-opacity=".5" vector-effect="non-scaling-stroke"/>` : ''}
-          ${alerting ? html`<line x1="0" x2="${W}" y1="${(H * .15).toFixed(0)}" y2="${(H * .15).toFixed(0)}" style="stroke:var(--crit)" stroke-opacity=".55" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>` : ''}
+          ${DEMO ? html`<line x1="0" x2="${W}" y1="${(H * .15).toFixed(0)}" y2="${(H * .15).toFixed(0)}" style="stroke:var(--crit)" stroke-opacity=".55" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>` : ''}
           <g class="draw"><path data-m="cpu-area" d="${areaPath(history.cpu, W, H)}" style="fill:${cpuC};opacity:.08"/>
           <path data-m="mem-line" d="${linePath(history.mem, W, H)}" fill="none" style="stroke:var(--c-mem)" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
           <path data-m="cpu-line" d="${linePath(history.cpu, W, H)}" fill="none" style="stroke:${cpuC}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></g>

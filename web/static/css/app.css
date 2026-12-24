@@ -751,7 +751,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .u-run[aria-busy=true]{cursor:progress;color:var(--muted)}
 .udet .facts.u-facts{margin:0;gap:28px}
 .u-facts .fact .v{font-variant-numeric:tabular-nums;white-space:nowrap}
-.u-sec .warn-ink{color:var(--warn-ink)}
+.warn-ink{color:var(--warn-ink)}.a-mrow .warn-ink{font-size:12px}
 .u-chart .row{flex-direction:column;align-items:flex-start;gap:6px}
 .u-chart .legend{display:flex;gap:16px;font-size:12px;color:var(--muted);white-space:nowrap}
 .u-chart .legend span{display:flex;align-items:center;gap:6px}
@@ -906,7 +906,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .a-urg{width:100%}.a-urg .btn{flex:1}
 .a-dest{display:flex;flex-direction:column;gap:3px;margin-top:10px;font-size:13px}.a-dest .mu{font-size:12px}
 .a-opts{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:12.5px;color:var(--muted)}
-.a-todo{font-size:13px;line-height:1.6;color:var(--body);padding:10px 12px;border-radius:10px;background:var(--raise)}
+.a-todo{white-space:pre-wrap;font-size:13px;line-height:1.6;color:var(--body);padding:10px 12px;border-radius:10px;background:var(--raise)}
 .a-todo .mono{font-size:12px;color:var(--text)}
 .u-sec h3 .mu{font-weight:400;font-size:12px;margin-left:6px}
 /* Maintenance and Channels */
@@ -1237,6 +1237,8 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
   .top .crumb{font-size:13.5px}
   .top-acts{gap:6px}
   .top-acts .seg{display:none}
+  .top:has(.atabs){flex-wrap:wrap}.top:has(.atabs) .crumb{margin-right:auto}.top:has(.atabs) .top-acts{display:contents}
+  .top-acts .seg.atabs{display:flex;order:1;flex:1 0 100%;margin-bottom:8px}.top-acts .seg.atabs .btn{flex:1}
   .mnav{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--side);padding:4px 6px calc(6px + env(safe-area-inset-bottom,0px));z-index:30}
   .mnav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:46px;border-radius:10px;font-size:10.5px;color:var(--muted);position:relative}
   .mnav button[aria-current=page]{color:var(--accent);font-weight:600}
