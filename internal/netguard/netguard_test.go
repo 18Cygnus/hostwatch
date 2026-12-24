@@ -472,10 +472,10 @@ func TestFR_CHECK_12_AtMostFiveRedirects(t *testing.T) {
 }
 
 func TestFR_NOTIF_10_SecretsStayOnTheFirstOrigin(t *testing.T) {
-	type seen struct{ auth, custom, referer, cookie string }
+	type seen struct{ auth, custom, referer, cookie, agent string }
 	var got sync.Map
 	record := func(key string, r *http.Request) {
-		got.Store(key, seen{r.Header.Get("Authorization"), r.Header.Get("X-Key"), r.Referer(), r.Header.Get("Cookie")})
+		got.Store(key, seen{r.Header.Get("Authorization"), r.Header.Get("X-Key"), r.Referer(), r.Header.Get("Cookie"), r.UserAgent()})
 	}
 	other := serve(t, publicHost, func(w http.ResponseWriter, r *http.Request) { record("other", r) })
 	s := serve(t, publicHost, func(w http.ResponseWriter, r *http.Request) {
@@ -491,6 +491,7 @@ func TestFR_NOTIF_10_SecretsStayOnTheFirstOrigin(t *testing.T) {
 		req.Header.Set("Authorization", secret)
 		req.Header.Set("X-Key", secret)
 		req.Header.Set("Cookie", "a="+secret)
+		req.Header.Set("User-Agent", "hostwatch/test")
 		resp, err := g.Do(req, Options{MaxRedirects: 5})
 		if err != nil {
 			t.Fatal(err)
@@ -498,12 +499,19 @@ func TestFR_NOTIF_10_SecretsStayOnTheFirstOrigin(t *testing.T) {
 		resp.Body.Close()
 	}
 	same, _ := got.Load("same")
-	if v := same.(seen); v.auth != secret || v.custom != secret {
+	if v := same.(seen); v.auth != secret || v.custom != secret || v.agent != "hostwatch/test" {
 		t.Error("headers lost on the same origin", v)
 	}
 	cross, _ := got.Load("other")
-	if v := cross.(seen); v != (seen{}) {
+	if v := cross.(seen); v != (seen{agent: "hostwatch/test"}) {
 		t.Errorf("another origin got %+v", v)
+	}
+	resp, err := get(t, g, s.URL+"/?to="+other.URL+"/", Options{MaxRedirects: 1})
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatal(resp, err)
+	}
+	if cross, _ = got.Load("other"); cross.(seen).agent != "Go-http-client/1.1" {
+		t.Error("a request without a User-Agent of its own sent", cross.(seen).agent)
 	}
 }
 

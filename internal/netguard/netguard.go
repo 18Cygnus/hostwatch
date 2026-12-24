@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptrace"
@@ -291,7 +292,7 @@ func (g *Guard) Do(req *http.Request, o Options) (*http.Response, error) {
 			case len(via) > min(o.MaxRedirects, maxRedirects):
 				return &Error{Code: HTTP3xx, Status: next.Response.StatusCode}
 			case next.URL.Scheme != first.URL.Scheme || next.URL.Host != first.URL.Host:
-				next.Header = http.Header{}
+				maps.DeleteFunc(next.Header, func(name string, _ []string) bool { return name != "User-Agent" })
 			}
 			return checkURL(next.URL)
 		},
