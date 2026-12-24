@@ -40,32 +40,30 @@ type ruleScope struct {
 	ID   *string `json:"id"`
 }
 
-type channelRef struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Type string `json:"type"`
+type ruleSettings struct {
+	Name               string         `json:"name"`
+	Kind               string         `json:"kind"`
+	PresetKey          *string        `json:"preset_key"`
+	Urgency            string         `json:"urgency"`
+	Enabled            bool           `json:"enabled"`
+	Scope              ruleScope      `json:"scope"`
+	Params             map[string]any `json:"params"`
+	ForSeconds         int            `json:"for_seconds"`
+	RemindEverySeconds int            `json:"remind_every_seconds"`
+	NotifyOnClear      bool           `json:"notify_on_clear"`
+	IgnoreNoData       bool           `json:"ignore_no_data"`
+	Runbook            string         `json:"runbook"`
 }
 
 type ruleView struct {
-	ID                 string                `json:"id"`
-	PresetKey          *string               `json:"preset_key"`
-	Kind               string                `json:"kind"`
-	IsSystem           bool                  `json:"is_system"`
-	Safety             bool                  `json:"safety"`
-	Name               string                `json:"name"`
-	Urgency            string                `json:"urgency"`
-	Enabled            bool                  `json:"enabled"`
-	Scope              ruleScope             `json:"scope"`
-	Params             map[string]any        `json:"params"`
-	ForSeconds         int                   `json:"for_seconds"`
-	RemindEverySeconds int                   `json:"remind_every_seconds"`
-	NotifyOnClear      bool                  `json:"notify_on_clear"`
-	IgnoreNoData       bool                  `json:"ignore_no_data"`
-	Runbook            string                `json:"runbook"`
-	Channels           []channelRef          `json:"channels"`
-	Status             *readmodel.RuleStatus `json:"status"`
-	CreatedAt          time.Time             `json:"created_at"`
-	UpdatedAt          time.Time             `json:"updated_at"`
+	ID       string `json:"id"`
+	IsSystem bool   `json:"is_system"`
+	Safety   bool   `json:"safety"`
+	ruleSettings
+	Channels  []storeconfig.RuleChannel `json:"channels"`
+	Status    *readmodel.RuleStatus     `json:"status"`
+	CreatedAt time.Time                 `json:"created_at"`
+	UpdatedAt time.Time                 `json:"updated_at"`
 }
 
 func (v rules) views(ctx context.Context, tx *sqlitex.Tx, id string, now time.Time) ([]ruleView, error) {
@@ -89,14 +87,12 @@ func (v rules) views(ctx context.Context, tx *sqlitex.Tx, id string, now time.Ti
 		} else {
 			status.Health, status.HealthMessage = r.Health, optional(r.HealthMessage)
 		}
-		out[i] = ruleView{ID: r.ID, PresetKey: optional(r.PresetKey), Kind: r.Kind, IsSystem: r.System, Safety: r.Safety,
-			Name: r.Name, Urgency: r.Urgency, Enabled: r.Enabled, Scope: ruleScope{r.ScopeType, optional(r.ScopeID)},
-			Params: params, ForSeconds: r.ForSeconds, RemindEverySeconds: r.RemindEverySeconds,
-			NotifyOnClear: r.NotifyOnClear, IgnoreNoData: r.IgnoreNoData, Runbook: r.Runbook, Channels: []channelRef{},
-			Status: status, CreatedAt: utc(r.CreatedAt), UpdatedAt: utc(r.UpdatedAt)}
-		for _, c := range channels[r.ID] {
-			out[i].Channels = append(out[i].Channels, channelRef(c))
-		}
+		out[i] = ruleView{ID: r.ID, IsSystem: r.System, Safety: r.Safety, ruleSettings: ruleSettings{
+			Name: r.Name, Kind: r.Kind, PresetKey: optional(r.PresetKey), Urgency: r.Urgency, Enabled: r.Enabled,
+			Scope: ruleScope{r.ScopeType, optional(r.ScopeID)}, Params: params, ForSeconds: r.ForSeconds,
+			RemindEverySeconds: r.RemindEverySeconds, NotifyOnClear: r.NotifyOnClear, IgnoreNoData: r.IgnoreNoData, Runbook: r.Runbook},
+			Channels: append([]storeconfig.RuleChannel{}, channels[r.ID]...), Status: status,
+			CreatedAt: utc(r.CreatedAt), UpdatedAt: utc(r.UpdatedAt)}
 	}
 	return out, nil
 }
@@ -179,30 +175,15 @@ func (v rules) get(w http.ResponseWriter, r *http.Request) error {
 	return respond(w, http.StatusOK, view)
 }
 
-type presetRule struct {
-	Name               string         `json:"name"`
-	Kind               alert.Kind     `json:"kind"`
-	PresetKey          string         `json:"preset_key"`
-	Urgency            string         `json:"urgency"`
-	Enabled            bool           `json:"enabled"`
-	Scope              ruleScope      `json:"scope"`
-	Params             map[string]any `json:"params"`
-	ForSeconds         int            `json:"for_seconds"`
-	RemindEverySeconds int            `json:"remind_every_seconds"`
-	NotifyOnClear      bool           `json:"notify_on_clear"`
-	IgnoreNoData       bool           `json:"ignore_no_data"`
-	Runbook            string         `json:"runbook"`
-}
-
 type presetView struct {
-	Key               string      `json:"key"`
-	Name              string      `json:"name"`
-	Description       string      `json:"description"`
-	DefaultEnabled    bool        `json:"default_enabled"`
-	Available         bool        `json:"available"`
-	UnavailableReason *string     `json:"unavailable_reason"`
-	InstalledRuleID   *string     `json:"installed_rule_id"`
-	Rule              *presetRule `json:"rule,omitzero"`
+	Key               string        `json:"key"`
+	Name              string        `json:"name"`
+	Description       string        `json:"description"`
+	DefaultEnabled    bool          `json:"default_enabled"`
+	Available         bool          `json:"available"`
+	UnavailableReason *string       `json:"unavailable_reason"`
+	InstalledRuleID   *string       `json:"installed_rule_id"`
+	Rule              *ruleSettings `json:"rule,omitzero"`
 }
 
 func (v rules) presets(w http.ResponseWriter, r *http.Request) error {
@@ -230,7 +211,7 @@ func (v rules) presets(w http.ResponseWriter, r *http.Request) error {
 			if p.Kind == alert.BackupStale {
 				scope = "hub"
 			}
-			view.Rule = &presetRule{Name: p.Name, Kind: p.Kind, PresetKey: p.Key, Urgency: p.Urgency, Enabled: p.Enabled,
+			view.Rule = &ruleSettings{Name: p.Name, Kind: string(p.Kind), PresetKey: &p.Key, Urgency: p.Urgency, Enabled: p.Enabled,
 				Scope: ruleScope{Type: scope}, Params: params.View(), ForSeconds: p.ForSeconds, RemindEverySeconds: defaultRemind,
 				NotifyOnClear: true, Runbook: p.Runbook}
 		}
