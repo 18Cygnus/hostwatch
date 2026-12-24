@@ -85,11 +85,11 @@ func alarm(p *pass, r Rule, s subject, observed *float64) storeconfig.Alarm {
 		}
 	case *CheckFailingParams:
 		a.Title = name + " is failing"
-		a.Lede = fmt.Sprintf("%s failed %d checks in a row.", name, int(seen))
+		a.Lede = fmt.Sprintf("Failed checks of %s in a row: %d.", name, int(seen))
 		a.Observed = nil
 	case *CertExpiryParams:
 		threshold(float64(params.DaysLeft))
-		a.Title = fmt.Sprintf("%s certificate expires in %d days", name, int(seen))
+		a.Title = fmt.Sprintf("%s certificate expiring, days left: %d", name, int(seen))
 		a.Lede = fmt.Sprintf("The TLS certificate of %s has fewer than %d days left.", name, params.DaysLeft)
 	case *HostRebootedParams:
 		threshold(float64(params.UptimeBelowSeconds))

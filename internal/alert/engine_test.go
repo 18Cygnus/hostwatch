@@ -1,0 +1,565 @@
+package alert
+
+import (
+	"context"
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+)
+
+func (w *world) want(query string, rows ...string) {
+	w.t.Helper()
+	if got := w.column(query); !slices.Equal(got, rows) {
+		w.t.Errorf("%s:\ngot  %q\nwant %q", query, got, rows)
+	}
+}
+
+func (w *world) events_(query string, args ...any) (out []string) {
+	w.t.Helper()
+	if err := w.db.Metrics.Reader.Do(context.Background(), func(tx *sqlitex.Tx) error {
+		rows, err := tx.Query(query, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var s string
+			if err := rows.Scan(&s); err != nil {
+				return err
+			}
+			out = append(out, s)
+		}
+		return rows.Err()
+	}); err != nil {
+		w.t.Fatal(query, err)
+	}
+	return out
+}
+
+const incidentsByTitle = `SELECT title || ' | ' || severity || ' | ' || status FROM incidents ORDER BY title`
+
+func TestFR_INC_01_L2_TitlesCarryTheNameAndTheNumber(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_almost_full", "cpu_busy", "ram_low", "check_failing", "tls_expiring", "host_rebooted", "backup_stale")
+	c := w.check("storefront", "")
+	c.runs, c.failing = true, true
+	h := w.host("db-1")
+	h.up, h.disk, h.cpu, h.mem = true, 91.25, 97, 8
+	w.wait(12 * time.Minute)
+	w.metric("UPDATE check_state SET tls_days_left = 3")
+	w.exec("UPDATE backup_settings SET last_success_at = 1")
+	h.booted, h.due = w.clock.Elapsed()-44*time.Second, w.clock.Elapsed()
+	w.wait(time.Minute)
+	w.want(incidentsByTitle,
+		"Backups are stale | warn | open",
+		"db-1 CPU at 97% | warn | open",
+		"db-1 disk at 91.3% | warn | open",
+		"db-1 has 8% memory available | warn | open",
+		"db-1 rebooted | warn | open",
+		"storefront certificate expiring, days left: 3 | warn | open",
+		"storefront is failing | crit | open")
+	w.want(`SELECT coalesce(metric_key, '-') || ' ' || coalesce(threshold, '-') || ' ' || coalesce(observed_value, '-') || ' ' ||
+		coalesce(note, '-') || ' ' || coalesce(host_name, '-') || ' ' || coalesce(check_name, '-') || ' ' || (check_id IS NOT NULL)
+		FROM incidents ORDER BY title`,
+		"backup_age 36.0 - - - - 0",
+		"cpu 85.0 97.0 - db-1 - 0",
+		"disk 90.0 91.25 Fullest mount: /var db-1 - 0",
+		"mem_available 10.0 8.0 - db-1 - 0",
+		"uptime 180.0 45.0 - db-1 - 0",
+		"tls_days_left 14.0 3.0 - - storefront 1",
+		"check_latency_ms - - - - storefront 1")
+	w.want(`SELECT lede FROM incidents ORDER BY title`,
+		"There has been no successful backup for more than 36 hours.",
+		"CPU on db-1 is above 85%.",
+		"The fullest disk on db-1 is above 90% used.",
+		"Available memory on db-1 is below 10%.",
+		"db-1 restarted and had been up for 45s.",
+		"The TLS certificate of storefront has fewer than 14 days left.",
+		"Failed checks of storefront in a row: 2.")
+	w.want(`SELECT type || ' ' || hot || ' ' || actor_label FROM incident_events GROUP BY 1`, "opened 1 system")
+}
+
+func TestFR_INC_01_L2_ALongCheckNameKeepsTheTitleWithinItsLimit(t *testing.T) {
+	w := newWorld(t)
+	w.only("check_failing")
+	w.host("a")
+	c := w.check(strings.Repeat("é", 100), "")
+	c.runs, c.failing = true, true
+	w.wait(5 * time.Minute)
+	w.want("SELECT length(title) FROM incidents", "111")
+	w.exec("DELETE FROM incidents")
+	long := w.check(strings.Repeat("x", 100)+strings.Repeat("y", 0), "")
+	w.exec("UPDATE checks SET name = ? WHERE id = ?", strings.Repeat("z", 100), long.id)
+	long.runs, long.failing = true, true
+	w.wait(5 * time.Minute)
+	w.want("SELECT max(length(title)) <= 120 FROM incidents", "1")
+}
+
+func TestFR_ALERT_07_L2_04_ThirtyHostsDieAndReturn(t *testing.T) {
+	w := newWorld(t)
+	for i := range 30 {
+		name := fmt.Sprintf("h%02d", i)
+		h := w.host(name)
+		h.up = true
+		c := w.check("chk-"+name, name)
+		c.runs = true
+	}
+	w.wait(10 * time.Minute)
+	for _, h := range w.hosts {
+		h.up, h.cpu, h.disk = false, 99, 99
+	}
+	for _, c := range w.checks {
+		c.failing = true
+	}
+	w.wait(20 * time.Minute)
+	w.want("SELECT rule_kind || ' ' || count(*) || ' ' || status FROM incidents GROUP BY rule_kind, status", "host_offline 30 open")
+	w.want("SELECT count(*) || ' ' || count(DISTINCT incident_id) FROM incident_events WHERE type = 'held_back'", "30 30")
+	for _, h := range w.hosts {
+		h.up, h.cpu, h.disk, h.due = true, 10, 20, w.clock.Elapsed()
+	}
+	for _, c := range w.checks {
+		c.failing = false
+	}
+	w.wait(10 * time.Minute)
+	w.want("SELECT rule_kind || ' ' || count(*) || ' ' || status || ' ' || resolve_reason FROM incidents GROUP BY rule_kind, status, resolve_reason",
+		"host_offline 30 resolved recovered")
+}
+
+func TestFR_ALERT_04_L2_08_ABacklogIsJudgedByItsNewestSampleAndOpensNothingBackwards(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_almost_full")
+	w.exec("UPDATE alert_rules SET for_seconds = 0")
+	h := w.host("a")
+	h.up = true
+	w.wait(5 * time.Minute)
+	batch := func(last time.Duration, disks ...float64) {
+		now := w.clock.Now()
+		for i, disk := range disks {
+			ts := now.Add(-last - time.Duration(len(disks)-1-i)*15*time.Second).Unix()
+			w.metric("INSERT OR REPLACE INTO host_samples (host_id, ts, agent_ts, disk_used_pct) VALUES (?1, ?2, ?2, ?3)", h.id, ts, disk)
+		}
+		w.engine.Poke(h.id)
+		w.evaluate(false)
+	}
+	h.up = false
+	batch(0, append(slices.Repeat([]float64{99}, 19), 20)...)
+	w.want("SELECT count(*) FROM incidents", "0")
+	w.wait(time.Hour)
+	w.metric("DELETE FROM host_samples")
+	batch(11*time.Minute, slices.Repeat([]float64{99}, 20)...)
+	w.evaluate(true)
+	w.want("SELECT count(*) FROM incidents", "0")
+	if _, noData := w.engine.Condition(w.rule("disk_almost_full")); !noData {
+		t.Error("an old sample was taken for the current value")
+	}
+	batch(9*time.Minute, 99)
+	w.want("SELECT observed_value FROM incidents", "99")
+}
+
+func TestFR_ALERT_04_L2_09_ANewThresholdAppliesAtTheNextEvaluationWithoutASecondIncident(t *testing.T) {
+	w := newWorld(t)
+	w.only("cpu_busy")
+	h := w.host("a")
+	h.up, h.cpu = true, 90
+	w.wait(12 * time.Minute)
+	w.want("SELECT status FROM incidents", "open")
+	w.exec(`UPDATE alert_rules SET params_json = '{"metric":"cpu","op":"gt","threshold":95,"clear":93,"recover_for_seconds":120}' WHERE id = ?`, w.rule("cpu_busy"))
+	w.wait(3 * time.Minute)
+	w.want("SELECT status || ' ' || coalesce(resolve_reason, '-') FROM incidents", "resolved recovered")
+}
+
+func escalation(w *world) (first, second string) {
+	w.only("disk_almost_full")
+	first = w.newRule("host_offline", "today", `{"recover_samples":2}`, 180)
+	second = w.newRule("host_offline", "wake", `{"recover_samples":2}`, 600)
+	return first, second
+}
+
+func TestFR_ALERT_07_L2_TwoOfflineRulesDoNotHoldEachOtherAndTheOldestTakesWhatItHolds(t *testing.T) {
+	w := newWorld(t)
+	first, second := escalation(w)
+	h := w.host("a")
+	h.up = true
+	w.wait(5 * time.Minute)
+	h.up, h.disk = false, 99
+	w.metric("UPDATE host_samples SET disk_used_pct = 99")
+	w.wait(20 * time.Minute)
+	w.want(fmt.Sprintf(`SELECT (rule_id = '%s') || ' ' || (rule_id = '%s') || ' ' || urgency || ' ' || status || ' ' ||
+		(SELECT count(*) FROM incident_events WHERE incident_id = i.id AND type = 'held_back') FROM incidents i ORDER BY opened_at`, first, second),
+		"1 0 today open 0", "0 1 wake open 0")
+	w.want("SELECT count(*) FROM incidents", "2")
+	h.up, h.due = true, w.clock.Elapsed()
+	w.wait(3 * time.Minute)
+	w.want("SELECT status || ' ' || count(*) FROM incidents WHERE rule_kind = 'host_offline' GROUP BY status", "resolved 2")
+	w.want("SELECT count(*) FROM incidents WHERE rule_kind = 'metric_threshold' AND status = 'open'", "1")
+}
+
+func TestFR_ALERT_07_L2_OnlyAHolderOfAtLeastTheSameUrgencyHolds(t *testing.T) {
+	for urgency, want := range map[string][]string{"log": {"host_offline open", "metric_threshold open"}, "today": {"host_offline open"}} {
+		w := newWorld(t)
+		w.only("host_offline", "cpu_busy")
+		w.exec("UPDATE alert_rules SET urgency = ? WHERE id = ?", urgency, w.rule("host_offline"))
+		w.exec("UPDATE alert_rules SET urgency = 'today', for_seconds = 600 WHERE id = ?", w.rule("cpu_busy"))
+		w.exec(`UPDATE alert_rules SET kind = 'check_failing', params_json = '{"fail_count":2,"recover_count":2}', for_seconds = 600 WHERE id = ?`, w.rule("cpu_busy"))
+		if urgency == "log" {
+			want = []string{"check_failing open", "host_offline open"}
+		}
+		w.host("a").up = true
+		c := w.check("web", "a")
+		c.runs = true
+		w.wait(5 * time.Minute)
+		w.host("a").up, c.failing = false, true
+		w.wait(20 * time.Minute)
+		w.want("SELECT rule_kind || ' ' || status FROM incidents ORDER BY 1", want...)
+	}
+}
+
+func TestFR_ALERT_07_L2_ACheckWaitsOnlyForAnOfflineRuleThatWouldHoldItInTime(t *testing.T) {
+	for name, c := range map[string]struct {
+		urgency string
+		seconds int
+		opens   bool
+	}{"same urgency at 300 seconds": {"wake", 300, false}, "slower than 300 seconds": {"wake", 301, true},
+		"lower urgency": {"today", 180, true}} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.only("host_offline", "check_failing")
+			w.exec("UPDATE alert_rules SET urgency = ?, for_seconds = ? WHERE id = ?", c.urgency, c.seconds, w.rule("host_offline"))
+			h := w.host("a")
+			h.up = true
+			check := w.check("web", "a")
+			check.runs = true
+			w.wait(5 * time.Minute)
+			h.up, check.failing = false, true
+			w.wait(2 * time.Minute)
+			w.want("SELECT count(*) FROM incidents", map[bool]string{true: "1", false: "0"}[c.opens])
+		})
+	}
+}
+
+func TestFR_METRIC_09_L2_AfterARestoreAHostThatNeverReportedSinceIsJudged(t *testing.T) {
+	for name, c := range map[string]struct {
+		created, restored time.Duration
+		want              string
+	}{"created before the restore": {-time.Hour, 0, "1"}, "created after the restore": {time.Hour, 0, "0"}, "never restored": {-time.Hour, -1, "0"}} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.only("host_offline")
+			if c.restored == 0 {
+				w.exec("UPDATE hub_settings SET restored_at = ?", w.clock.Now().Unix())
+			}
+			h := w.host("a")
+			w.exec("UPDATE hosts SET created_at = ? WHERE id = ?", w.clock.Now().Add(c.created).Unix(), h.id)
+			w.restart()
+			wait := 10*time.Minute + 165*time.Second
+			if c.restored != 0 {
+				wait = time.Hour
+			}
+			w.wait(wait)
+			w.want("SELECT count(*) FROM incidents", "0")
+			w.wait(30 * time.Second)
+			w.want("SELECT count(*) FROM incidents", c.want)
+		})
+	}
+}
+
+func TestFR_METRIC_09_L2_TheGraceFollowsTheLongestIntervalAndNeverGoesUnderAMinute(t *testing.T) {
+	for name, c := range map[string]struct {
+		factor int
+		every  time.Duration
+		grace  time.Duration
+	}{"four long intervals": {4, time.Minute, 4 * time.Minute}, "no grace factor": {0, 15 * time.Second, time.Minute}} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.only("host_offline")
+			w.exec("UPDATE hub_settings SET startup_grace_intervals = ?", c.factor)
+			h := w.host("a")
+			h.every, h.up = c.every, true
+			w.wait(10 * time.Minute)
+			h.up = false
+			w.restart()
+			threshold := max(3*time.Minute, 3*c.every)
+			w.wait(c.grace + threshold - 15*time.Second)
+			w.want("SELECT count(*) FROM incidents", "0")
+			w.wait(30 * time.Second)
+			w.want("SELECT count(*) FROM incidents", "1")
+		})
+	}
+}
+
+func TestFR_ALERT_05_3_L2_AnOfflineRuleThatIgnoresMissingDataNeverFires(t *testing.T) {
+	w := newWorld(t)
+	w.only("host_offline", "check_failing")
+	w.exec("UPDATE alert_rules SET ignore_no_data = 1 WHERE id = ?", w.rule("host_offline"))
+	h := w.host("a")
+	h.up = true
+	c := w.check("web", "a")
+	c.runs = true
+	w.wait(5 * time.Minute)
+	h.up, c.failing = false, true
+	w.wait(10 * time.Minute)
+	w.want("SELECT rule_kind || ' ' || status FROM incidents", "check_failing open")
+	w.exec("UPDATE alert_rules SET ignore_no_data = 0 WHERE id = ?", w.rule("host_offline"))
+	w.wait(30 * time.Second)
+	w.want("SELECT rule_kind FROM incidents ORDER BY 1", "check_failing", "host_offline")
+	w.exec("UPDATE alert_rules SET ignore_no_data = 1 WHERE id = ?", w.rule("host_offline"))
+	w.wait(30 * time.Second)
+	w.want("SELECT resolve_reason FROM incidents WHERE rule_kind = 'host_offline'", "out_of_scope")
+}
+
+func TestFR_ALERT_05_L2_HealthSaysNoData(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_will_fill", "disk_almost_full", "cpu_busy", "host_offline", "tls_expiring", "check_failing", "host_rebooted")
+	w.exec("UPDATE alert_rules SET ignore_no_data = 1 WHERE id = ?", w.rule("cpu_busy"))
+	w.host("a")
+	w.check("web", "")
+	w.wait(30 * time.Second)
+	for preset, noData := range map[string]bool{"disk_will_fill": true, "disk_almost_full": true, "cpu_busy": false,
+		"host_offline": false, "tls_expiring": true, "check_failing": true, "host_rebooted": true} {
+		if _, got := w.engine.Condition(w.rule(preset)); got != noData {
+			t.Error(preset, "no data", got)
+		}
+	}
+	w.want("SELECT count(*) FROM incidents", "0")
+}
+
+func TestFR_ALERT_04_L2_TheStreamAndTheEventLogFollowTheIncidents(t *testing.T) {
+	w := newWorld(t)
+	w.only("host_offline", "disk_almost_full")
+	h := w.host("a")
+	h.up = true
+	w.wait(5 * time.Minute)
+	h.disk = 95
+	w.wait(30 * time.Second)
+	offline, disk := w.rule("host_offline"), w.rule("disk_almost_full")
+	if got := w.published(); !slices.Equal(got, []string{`rule.state_changed {"rule_id":"` + disk + `","state":"pending"}`}) {
+		t.Error("pending", got)
+	}
+	w.wait(3 * time.Minute)
+	incident := w.column("SELECT id FROM incidents")[0]
+	want := []string{`incident.changed {"incident_id":"` + incident + `","change":"opened","status":"open","severity":"warn","host_id":"` + h.id + `","check_id":null}`,
+		`rule.state_changed {"rule_id":"` + disk + `","state":"firing"}`}
+	if got := w.published(); !slices.Equal(got, want) {
+		t.Error("opened", got)
+	}
+	h.up = false
+	w.wait(4 * time.Minute)
+	host := w.column("SELECT id FROM incidents WHERE rule_kind = 'host_offline'")[0]
+	got := w.published()
+	if len(got) != 3 || got[0] != `rule.state_changed {"rule_id":"`+disk+`","state":"firing"}` ||
+		!strings.Contains(got[1], `"change":"opened","status":"open","severity":"crit"`) ||
+		got[2] != `rule.state_changed {"rule_id":"`+offline+`","state":"firing"}` {
+		t.Error("host offline", got)
+	}
+	h.up, h.due, h.disk = true, w.clock.Elapsed(), 20
+	w.wait(5 * time.Minute)
+	wantEvents := []string{
+		"incident_opened warn a disk at 95% " + incident,
+		"host_offline crit a stopped reporting " + host,
+		"incident_opened crit a stopped reporting " + host,
+		"host_online ok Resolved: a stopped reporting " + host,
+		"incident_resolved ok Resolved: a stopped reporting " + host,
+		"incident_resolved ok Resolved: a disk at 95% " + incident,
+	}
+	slices.Sort(wantEvents)
+	rows := w.events_("SELECT kind || ' ' || level || ' ' || text || ' ' || incident_id FROM hub_events WHERE host_id = ?", h.id)
+	slices.Sort(rows)
+	if !slices.Equal(rows, wantEvents) {
+		t.Errorf("events %q\nwant %q", rows, wantEvents)
+	}
+	w.want("SELECT text FROM incident_events WHERE type = 'recovered' ORDER BY text", "Recovered after 1m 30s", "Recovered after 7m 45s")
+}
+
+func TestFR_ALERT_04_L2_10_ARuleWithOneBrokenPairKeepsJudgingTheOthers(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_almost_full")
+	for i := range 30 {
+		h := w.host(fmt.Sprintf("h%02d", i))
+		h.up = true
+	}
+	broken := w.host("h07")
+	w.exec(fmt.Sprintf("CREATE TRIGGER poison BEFORE INSERT ON incidents WHEN new.host_id = '%s' BEGIN SELECT RAISE(ABORT, 'poison'); END", broken.id))
+	for _, h := range w.hosts {
+		h.disk = 99
+	}
+	w.wait(10 * time.Minute)
+	w.want("SELECT count(*) || ' ' || count(DISTINCT host_id) FROM incidents", "29 29")
+	w.exec("DROP TRIGGER poison")
+	w.wait(100 * time.Second)
+	w.want("SELECT count(*) FROM incidents", "29")
+	w.wait(45 * time.Second)
+	w.want("SELECT count(*) FROM incidents", "30")
+}
+
+func TestFR_ALERT_14_L2_AnOutageOfTheDatabaseDoesNotCountAsAContinuousCondition(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_almost_full")
+	h := w.host("a")
+	h.up = true
+	w.wait(time.Minute)
+	h.disk = 99
+	w.wait(time.Minute)
+	w.engine.fault = func(pairKey) error { return context.DeadlineExceeded }
+	w.wait(5 * time.Minute)
+	w.engine.fault = nil
+	w.wait(100 * time.Second)
+	w.want("SELECT count(*) FROM incidents", "0")
+	w.wait(45 * time.Second)
+	w.want("SELECT count(*) FROM incidents", "1")
+}
+
+func (w *world) invariants(tx *sqlitex.Tx) (broken []string, err error) {
+	rows, err := tx.Query(`SELECT i.dedup_key || ' ' || coalesce(r.enabled, 'deleted') FROM incidents i LEFT JOIN alert_rules r ON r.id = i.rule_id
+		LEFT JOIN hosts h ON h.id = i.host_id LEFT JOIN checks c ON c.id = i.check_id
+		WHERE i.status IN ('open', 'ack') AND (r.enabled IS NOT 1 OR i.subject_type = 'host' AND (h.id IS NULL OR h.paused_at IS NOT NULL)
+			OR i.subject_type = 'check' AND (c.id IS NULL OR c.paused_at IS NOT NULL))
+		UNION ALL SELECT dedup_key || ' twice' FROM incidents WHERE status IN ('open', 'ack') GROUP BY dedup_key HAVING count(*) > 1`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, err
+		}
+		broken = append(broken, s)
+	}
+	return broken, rows.Err()
+}
+
+func TestFR_ALERT_16_L2_06_NothingStaysActiveForWhatAnAdminStoppedWhileTheEngineRuns(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_almost_full", "check_failing")
+	w.exec("UPDATE alert_rules SET for_seconds = 0")
+	for i := range 4 {
+		name := fmt.Sprintf("h%d", i)
+		h := w.host(name)
+		h.disk = 99
+		w.sample(h)
+		w.check("c"+name, name)
+		w.checks["c"+name].fails = 5
+		w.storeCheck(w.checks["c"+name])
+	}
+	ctx := context.Background()
+	stop := make(chan struct{})
+	var engine sync.WaitGroup
+	engine.Go(func() {
+		for {
+			for _, h := range sorted(w.hosts) {
+				w.engine.Poke(h.id)
+			}
+			if err := w.engine.Evaluate(ctx, true); err != nil {
+				t.Error(err)
+			}
+			select {
+			case <-stop:
+				return
+			default:
+			}
+		}
+	})
+	rules := []string{w.rule("disk_almost_full"), w.rule("check_failing")}
+	rounds, opened := 1000, 0
+	if raceBuild {
+		rounds = 300
+	}
+	for range rounds {
+		rule, host := rules[rand.N(2)], w.host(fmt.Sprintf("h%d", rand.N(4)))
+		actions := []func(*sqlitex.Tx) error{
+			func(tx *sqlitex.Tx) error {
+				if _, err := storeconfig.CloseRuleIncidents(ctx, tx, rule, w.closing("rule_disabled", "resolved")); err != nil {
+					return err
+				}
+				w.engine.Reset(rule)
+				_, err := tx.Exec("UPDATE alert_rules SET enabled = 0 WHERE id = ?", rule)
+				return err
+			},
+			func(tx *sqlitex.Tx) error {
+				if _, err := storeconfig.CloseHostIncidents(ctx, tx, host.id, w.closing("host_paused", "resolved")); err != nil {
+					return err
+				}
+				w.engine.Reset(host.id)
+				_, err := tx.Exec("UPDATE hosts SET paused_at = 1 WHERE id = ?", host.id)
+				return err
+			},
+		}
+		var broken []string
+		if err := w.db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+			if broken, err = w.invariants(tx); err != nil || len(broken) > 0 {
+				return err
+			}
+			var active int
+			if err := tx.QueryRow("SELECT count(*) FROM incidents WHERE status = 'open'").Scan(&active); err != nil {
+				return err
+			}
+			opened += active
+			if err := actions[rand.N(2)](tx); err != nil {
+				return err
+			}
+			broken, err = w.invariants(tx)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if len(broken) > 0 {
+			t.Fatal(broken)
+		}
+		time.Sleep(rand.N(3 * time.Millisecond))
+		if err := w.db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+			w.engine.Reset(rule)
+			w.engine.Resume(host.id)
+			if _, err := tx.Exec("UPDATE alert_rules SET enabled = 1 WHERE id = ?", rule); err != nil {
+				return err
+			}
+			_, err := tx.Exec("UPDATE hosts SET paused_at = NULL WHERE id = ?", host.id)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(rand.N(3 * time.Millisecond))
+	}
+	close(stop)
+	engine.Wait()
+	if opened < rounds/2 {
+		t.Error("the engine opened too little for the race to mean anything", opened)
+	}
+}
+
+func TestFR_ALERT_04_L2_TheLoopTicksEveryFifteenSecondsWhileHostsKeepPoking(t *testing.T) {
+	w := newWorld(t)
+	w.only("host_offline")
+	h := w.host("a")
+	ctx, cancel := context.WithCancel(context.Background())
+	var loop sync.WaitGroup
+	loop.Go(func() { w.engine.Run(ctx) })
+	defer func() {
+		cancel()
+		loop.Wait()
+	}()
+	w.sample(h)
+	w.engine.Poke(h.id)
+	opened := func() bool { return len(w.column("SELECT id FROM incidents")) > 0 }
+	for range 100 {
+		for range 3 {
+			w.engine.Poke("hst_nobody")
+			time.Sleep(time.Millisecond)
+		}
+		w.clock.Advance(5 * time.Second)
+	}
+	for end := time.Now().Add(10 * time.Second); !opened() && time.Now().Before(end); {
+		w.engine.Poke("hst_nobody")
+		time.Sleep(5 * time.Millisecond)
+		w.clock.Advance(5 * time.Second)
+	}
+	if !opened() {
+		t.Error("the pokes starved the tick")
+	}
+}

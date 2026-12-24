@@ -79,6 +79,9 @@ func subjects(r Rule, v readmodel.EngineView) (out []subject) {
 	for i := range v.Hosts {
 		hosts[v.Hosts[i].ID] = &v.Hosts[i]
 	}
+	if r.Kind == string(HostOffline) && r.IgnoreNoData {
+		return nil
+	}
 	switch p := r.Params.(type) {
 	case *BackupStaleParams:
 		if p.BackupsEnabled {
@@ -118,7 +121,7 @@ func (e *Engine) gated(p *pass, r Rule, s subject) bool {
 		return false
 	}
 	return slices.ContainsFunc(p.rules, func(o Rule) bool {
-		return o.Kind == string(HostOffline) && o.Enabled && o.Params != nil && rank(o.Urgency) <= rank(r.Urgency) &&
+		return o.Kind == string(HostOffline) && o.Enabled && o.Params != nil && !o.IgnoreNoData && rank(o.Urgency) <= rank(r.Urgency) &&
 			offlineAfter(o, s.host) <= gateLimit && covers(o, subject{kind: "host", id: s.host.ID, host: s.host})
 	})
 }
