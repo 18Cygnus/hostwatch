@@ -305,19 +305,10 @@ func (o *oracle) play(line string) {
 		o.clock.Advance(seconds())
 		o.boot()
 	case "tick":
-		broken := map[pairKey]bool{}
-		for _, arg := range f[1:] {
-			rule, subject, _ := strings.Cut(strings.TrimPrefix(arg, "fail="), ":")
-			broken[pairKey{oracleID(rule), oracleID(subject)}] = true
-		}
-		o.engine.fault = func(k pairKey) error {
-			if broken[k] {
-				return context.DeadlineExceeded
-			}
-			return nil
+		if len(f) > 1 {
+			o.t.Fatal("traces with failing judgements need a hook the engine does not have", line)
 		}
 		o.evaluate(true)
-		o.engine.fault = nil
 	case "push":
 		values := map[string]string{}
 		for _, arg := range f[2:] {

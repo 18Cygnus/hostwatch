@@ -238,18 +238,8 @@ func (e *Engine) judgeRule(p *pass, r Rule) {
 	}
 }
 
-func (e *Engine) injected(key pairKey) error {
-	if e.fault == nil {
-		return nil
-	}
-	return e.fault(key)
-}
-
 func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 	key, dedup := pairKey{r.ID, s.id}, s.key(r.ID)
-	if err := e.injected(key); err != nil {
-		return err
-	}
 	var active, latched, holder *readmodel.EngineIncident
 	held := false
 	for i := range p.view.Incidents {

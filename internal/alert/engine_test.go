@@ -371,16 +371,8 @@ func TestFR_ALERT_16_L2_AResetCancelsTheEvaluationThatIsRunning(t *testing.T) {
 	w := newWorld(t)
 	w.only("disk_almost_full")
 	w.exec("UPDATE alert_rules SET for_seconds = 0")
-	h := w.host("a")
-	h.disk = 99
-	w.engine.Poke(h.id, w.sample(h))
-	w.engine.fault = func(k pairKey) error {
-		w.engine.Reset(k.rule)
-		return nil
-	}
-	w.evaluate(true)
+	w.judgedAfter(func() { w.engine.Reset(w.rule("disk_almost_full")) })
 	w.want("SELECT count(*) FROM incidents", "0")
-	w.engine.fault = nil
 	w.evaluate(true)
 	w.want("SELECT count(*) FROM incidents", "1")
 }
@@ -421,6 +413,24 @@ func TestFR_ALERT_07_L2_ALatchedHolderKeepsItsChecksOutOfPending(t *testing.T) {
 	w.want("SELECT rule_kind || ' ' || status FROM incidents", "host_offline resolved")
 }
 
+func (w *world) judgedAfter(change func()) {
+	w.t.Helper()
+	h := w.host("a")
+	h.disk = 99
+	w.exec("UPDATE alert_rules SET enabled = 0")
+	w.push(h)
+	w.exec("UPDATE alert_rules SET enabled = 1 WHERE id = ?", w.rule("disk_almost_full"))
+	p := &pass{ctx: context.Background(), now: w.clock.Elapsed(), wall: w.clock.Now(), all: true, covered: map[string]string{},
+		touched: map[string]bool{}}
+	if err := w.engine.read(p); err != nil {
+		w.t.Fatal(err)
+	}
+	change()
+	for _, r := range p.rules {
+		w.engine.judgeRule(p, r)
+	}
+}
+
 func TestFR_ALERT_16_L2_05_TheOpeningTransactionLooksAgain(t *testing.T) {
 	for name, change := range map[string]string{
 		"the rule was switched off": "UPDATE alert_rules SET enabled = 0",
@@ -436,14 +446,7 @@ func TestFR_ALERT_16_L2_05_TheOpeningTransactionLooksAgain(t *testing.T) {
 			w := newWorld(t)
 			w.only("disk_almost_full")
 			w.exec("UPDATE alert_rules SET for_seconds = 0")
-			h := w.host("a")
-			h.disk = 99
-			w.engine.Poke(h.id, w.sample(h))
-			w.engine.fault = func(pairKey) error {
-				w.exec(change)
-				return nil
-			}
-			w.evaluate(true)
+			w.judgedAfter(func() { w.exec(change) })
 			w.want("SELECT count(*) FROM incidents WHERE rule_kind = 'metric_threshold' AND status = 'open'", "0")
 		})
 	}
@@ -606,9 +609,15 @@ func TestFR_ALERT_14_L2_AnOutageOfTheDatabaseDoesNotCountAsAContinuousCondition(
 	w.wait(time.Minute)
 	h.disk = 99
 	w.wait(time.Minute)
-	w.engine.fault = func(pairKey) error { return context.DeadlineExceeded }
-	w.wait(5 * time.Minute)
-	w.engine.fault = nil
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	for range 20 {
+		w.clock.Advance(15 * time.Second)
+		w.engine.Poke(h.id, w.sample(h))
+		if err := w.engine.Evaluate(cancelled, true); err == nil {
+			t.Fatal("the evaluation did not fail")
+		}
+	}
 	w.wait(100 * time.Second)
 	w.want("SELECT count(*) FROM incidents", "0")
 	w.wait(45 * time.Second)

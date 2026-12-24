@@ -98,7 +98,6 @@ type Engine struct {
 	hosts                     map[string]hostMemory
 	pairs                     map[pairKey]pair
 	failures                  clock.Tally
-	fault                     func(pairKey) error
 }
 
 func New(db *sqlitex.DB, c clock.Clock, t clock.Timers, publish func(string, any), log *slog.Logger) *Engine {
@@ -343,7 +342,7 @@ func (e *Engine) closeUncovered(p *pass, offline bool) {
 		if kind == "check" {
 			host = checkHosts[id]
 		}
-		if !p.includes(host, kind == "check") || !p.judges(i.RuleID) || e.cancelled(key) || e.injected(key) != nil {
+		if !p.includes(host, kind == "check") || !p.judges(i.RuleID) || e.cancelled(key) {
 			continue
 		}
 		var err error
