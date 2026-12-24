@@ -8279,6 +8279,19 @@ components:
           type: string
         host:
           $ref: '#/components/schemas/HostRef'
+        check:
+          description: The check of the held back alert, null for an alert about the host itself.
+          oneOf:
+          - type: object
+            properties:
+              id:
+                $ref: '#/components/schemas/CheckId'
+              name:
+                type: string
+            required:
+            - id
+            - name
+          - type: 'null'
         reason:
           type: string
           enum:
@@ -8287,6 +8300,7 @@ components:
       - rule_id
       - rule_name
       - host
+      - check
       - reason
     FiringSubject:
       type: object

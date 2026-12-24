@@ -243,7 +243,7 @@ func TestFR_ALERT_01_RuleStatusAndHistoryComeFromIncidentsAndSilences(t *testing
 	if !s.LastFiredAt.Equal(now.Add(-time.Hour)) || !slices.Equal(s.FiredSlots7d, []int{19, 23, 27}) {
 		t.Error(s.LastFiredAt, s.FiredSlots7d)
 	}
-	if got := asText(s.Suppressed); got != `[{"rule_id":"`+ruleCPU+`","rule_name":"CPU busy","host":{"id":"`+hostID+`","name":"edge"},"reason":"host_offline"}]` {
+	if got := asText(s.Suppressed); got != `[{"rule_id":"`+ruleCPU+`","rule_name":"CPU busy","host":{"id":"`+hostID+`","name":"edge"},"check":null,"reason":"host_offline"}]` {
 		t.Error(got)
 	}
 	if other := w.rule(t, ruleCPU).Status; other.State != "ok" || other.LastFiredAt != nil || len(other.FiredSlots7d)+len(other.Suppressed) != 0 {
@@ -377,5 +377,30 @@ func TestFR_ALERT_01_A6_HistoryHoldsWhatOpenedInTheStripOrIsStillOpen(t *testing
 	}
 	if !slices.Equal(got, []string{inside, old}) {
 		t.Error(got, "want", inside, old)
+	}
+}
+
+func TestFR_ALERT_07_3_A5_EveryHeldBackSubjectIsListedWithItsCheck(t *testing.T) {
+	w := newRuleWorld(t)
+	host := w.enroll(t, w.invite(t, ""), "edge").HostID
+	shop, api := "chk_00000000000000000000000001", "chk_00000000000000000000000002"
+	w.exec(t, "INSERT INTO checks (id, name, type, target) VALUES (?, 'storefront', 'tcp', 'a.test:443'), (?, 'api', 'tcp', 'b.test:443')", shop, api)
+	open := w.ruleIncident(t, "a", ruleOffline, "open", w.clock.Now())
+	for i, meta := range []string{
+		`"rule_id":"` + ruleCheck + `","rule_name":"Uptime check failing","check_id":"` + shop + `"`,
+		`"rule_id":"` + ruleCheck + `","rule_name":"Uptime check failing","check_id":"` + api + `"`,
+		`"rule_id":"` + ruleCPU + `","rule_name":"CPU busy","check_id":null`,
+	} {
+		w.exec(t, "INSERT INTO incident_events (id, incident_id, type, text, meta_json) VALUES (?, ?, 'held_back', 'h', ?)",
+			fmt.Sprintf("iev_%026d", i), open, `{"host_id":"`+host+`",`+meta+`}`)
+	}
+	ref := func(rule, name, check string) string {
+		return `{"rule_id":"` + rule + `","rule_name":"` + name + `","host":{"id":"` + host + `","name":"edge"},"check":` + check + `,"reason":"host_offline"}`
+	}
+	want := "[" + ref(ruleCPU, "CPU busy", "null") + "," +
+		ref(ruleCheck, "Uptime check failing", `{"id":"`+api+`","name":"api"}`) + "," +
+		ref(ruleCheck, "Uptime check failing", `{"id":"`+shop+`","name":"storefront"}`) + "]"
+	if got := asText(w.rule(t, ruleOffline).Status.Suppressed); got != want {
+		t.Error(got, "want", want)
 	}
 }

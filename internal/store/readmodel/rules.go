@@ -29,11 +29,17 @@ type HostRef struct {
 	Name string `json:"name"`
 }
 
+type CheckRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 type Suppressed struct {
-	RuleID   string  `json:"rule_id"`
-	RuleName string  `json:"rule_name"`
-	Host     HostRef `json:"host"`
-	Reason   string  `json:"reason"`
+	RuleID   string    `json:"rule_id"`
+	RuleName string    `json:"rule_name"`
+	Host     HostRef   `json:"host"`
+	Check    *CheckRef `json:"check"`
+	Reason   string    `json:"reason"`
 }
 
 type RuleStatus struct {
@@ -148,18 +154,23 @@ func RuleStatuses(ctx context.Context, tx *sqlitex.Tx, ruleID string, now time.T
 	err = each(ctx, tx, func(rows *sql.Rows) error {
 		var id string
 		held := Suppressed{Reason: "host_offline"}
-		if err := rows.Scan(&id, &held.RuleID, &held.RuleName, &held.Host.ID, &held.Host.Name); err != nil {
+		var checkID, checkName *string
+		if err := rows.Scan(&id, &held.RuleID, &held.RuleName, &held.Host.ID, &held.Host.Name, &checkID, &checkName); err != nil {
 			return err
+		}
+		if checkID != nil {
+			held.Check = &CheckRef{*checkID, *checkName}
 		}
 		if s := out[id]; s != nil {
 			s.Suppressed = append(s.Suppressed, held)
 		}
 		return nil
-	}, `SELECT DISTINCT i.rule_id, e.meta_json ->> 'rule_id', coalesce(e.meta_json ->> 'rule_name', ''), h.id, h.name
+	}, `SELECT i.rule_id, e.meta_json ->> 'rule_id', coalesce(e.meta_json ->> 'rule_name', ''), h.id, h.name, c.id, c.name
 		FROM incidents i
 		JOIN incident_events e ON e.incident_id = i.id AND e.type = 'held_back' AND e.meta_json ->> 'rule_id' IS NOT NULL
 		JOIN hosts h ON h.id = e.meta_json ->> 'host_id'
+		LEFT JOIN checks c ON c.id = e.meta_json ->> 'check_id'
 		WHERE i.status IN ('open', 'ack') AND i.rule_id IS NOT NULL AND (?1 = '' OR i.rule_id = ?1)
-		ORDER BY h.name, 3`, ruleID)
+		ORDER BY h.name, 3, c.name, e.id`, ruleID)
 	return out, err
 }
