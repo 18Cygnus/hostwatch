@@ -35,7 +35,7 @@ func TestFR_NOTIF_05_1_DiscordGolden(t *testing.T) {
 func TestFR_NOTIF_05_1_SlackGolden(t *testing.T) {
 	want := `{"text":"&lt;b&gt;x&lt;/b&gt; &amp; &lt;!channel&gt; &lt;@1&gt; @everyone *y* _z_ ~s~ ||p|| ` + "`c`" + ` # [a](http://evil.example/a_b) 🔥 مرحبا` +
 		`\n\nHost: db\\1\nSeverity: critical\nhttps://hw.example/#/incidents/inc_1\n\na_b\nValue: &gt; 9 (threshold -1)` +
-		`\n\n# read https://docs.example/a_b_c?d=*e then ` + "`run`" + `","mrkdwn":false}`
+		`\n\n# read https://docs.example/a_b_c?d=*e then ` + "`run`" + `","mrkdwn":false,"unfurl_links":false}`
 	if got := chat(t, "slack", chatty); got != want {
 		t.Errorf("%s\nwant\n%s", got, want)
 	}

@@ -147,6 +147,7 @@ func slack(m Message) any {
 	return struct {
 		Text     string `json:"text"`
 		Markdown bool   `json:"mrkdwn"`
+		Previews bool   `json:"unfurl_links"`
 	}{Text: strings.NewReplacer("&", entities['&'], "<", entities['<'], ">", entities['>']).Replace(whole)}
 }
 
