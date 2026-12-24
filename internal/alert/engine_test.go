@@ -839,3 +839,37 @@ func TestFR_ALERT_05_L2_19_OnlyAnHTTPSCheckHasACertificate(t *testing.T) {
 	w.wait(30 * time.Second)
 	w.want("SELECT resolve_reason FROM incidents", "out_of_scope")
 }
+
+func TestFR_ALERT_16_L2_AnEvaluationThatStartsBeforeTheChangeCommitsOpensNothingForIt(t *testing.T) {
+	for name, change := range map[string]string{
+		"the scope changed":  `UPDATE alert_rules SET scope_type = 'host', scope_id = 'hst_00000000000000000000000002'`,
+		"the metric changed": `UPDATE alert_rules SET params_json = '{"metric":"cpu","op":"gt","threshold":90,"clear":80,"recover_for_seconds":0}'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.only("disk_almost_full")
+			w.exec("UPDATE alert_rules SET for_seconds = 0")
+			a, b := w.host("a"), w.host("b")
+			a.up, b.up = true, true
+			w.wait(100 * time.Second)
+			rule, done := w.rule("disk_almost_full"), make(chan error, 1)
+			a.disk = 99
+			w.engine.Poke(a.id, w.sample(a))
+			if err := w.db.Hostwatch.Writer.Do(context.Background(), func(tx *sqlitex.Tx) error {
+				if _, err := tx.Exec(change+" WHERE id = ?", rule); err != nil {
+					return err
+				}
+				w.engine.Reset(rule)
+				go func() { done <- w.engine.Evaluate(context.Background(), true) }()
+				time.Sleep(200 * time.Millisecond)
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			w.want("SELECT status FROM incidents")
+		})
+	}
+}

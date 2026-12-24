@@ -186,7 +186,17 @@ func (e *Engine) cancelled(key pairKey) bool {
 	return e.reset[key.rule] || e.reset[key.subject]
 }
 
-func (e *Engine) drain() (poked map[string]*proto.Sample, checked map[string]bool) {
+func (e *Engine) settle(ctx context.Context) error {
+	e.mu.Lock()
+	waiting := len(e.reset) > 0
+	e.mu.Unlock()
+	if !waiting {
+		return nil
+	}
+	return e.db.Hostwatch.Writer.Do(ctx, func(*sqlitex.Tx) error { e.forgetReset(); return nil })
+}
+
+func (e *Engine) forgetReset() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for key := range e.pairs {
@@ -201,6 +211,11 @@ func (e *Engine) drain() (poked map[string]*proto.Sample, checked map[string]boo
 		e.hosts[id] = h
 	}
 	clear(e.resumed)
+}
+
+func (e *Engine) drain() (poked map[string]*proto.Sample, checked map[string]bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	poked, e.poked = e.poked, map[string]*proto.Sample{}
 	checked, e.checked = e.checked, map[string]bool{}
 	return poked, checked
@@ -225,6 +240,9 @@ func (p *pass) includes(hostID string, check bool) bool {
 }
 
 func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
+	if err := e.settle(ctx); err != nil {
+		return err
+	}
 	now, wall := e.timers.Elapsed(), e.clock.Now().Round(0)
 	e.eval++
 	p := &pass{ctx: ctx, now: now, wall: wall, all: tick, covered: map[string]string{}, touched: map[string]bool{}}
