@@ -714,6 +714,10 @@ func TestFR_AGENT_11_ExitCodes(t *testing.T) {
 			if c.label == "other system" && shell[0] == "busybox" || c.label == "not root" && os.Geteuid() == 0 {
 				continue
 			}
+			if c.label == "32 bit" && runtime.GOARCH != "amd64" {
+				t.Run(c.label, func(t *testing.T) { t.Skipf("setarch i686 runs only on x86, this machine is %s", runtime.GOARCH) })
+				continue
+			}
 			b := newBox(t, shell, h)
 			b.env["HW_DOWNLOAD_BASE"] = base
 			if c.label == "download" {
