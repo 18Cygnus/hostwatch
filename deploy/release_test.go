@@ -26,7 +26,7 @@ func released(t *testing.T) string {
 
 func TestNFR_12_R0_01_DocsAndComposeNameTheNewestRelease(t *testing.T) {
 	want := released(t)
-	versions := regexp.MustCompile(`\b\d+\.\d+\.\d+-alpha\.\d+\b`)
+	versions := regexp.MustCompile(`\d+\.\d+\.\d+-alpha\.\d+\b`)
 	for _, file := range []string{"docker/compose.hub.yaml", "../README.md"} {
 		data, err := os.ReadFile(file)
 		if err != nil {
