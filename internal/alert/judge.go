@@ -228,7 +228,7 @@ func (e *Engine) judgeRule(p *pass, r Rule) {
 		return
 	}
 	for _, s := range subjects(r, p.view) {
-		p.covered[s.key(r.ID)] = metricKey(r)
+		p.covered[s.key(r.ID)] = seriesOf(r).key
 		if _, offline := r.Params.(*HostOfflineParams); offline && !eligible(p.view, s.host) || !p.includes(s.hostID(), s.check != nil) {
 			continue
 		}
@@ -245,7 +245,7 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 	for i := range p.view.Incidents {
 		o := &p.view.Incidents[i]
 		switch {
-		case o.Key == dedup && (r.Kind != string(MetricThreshold) || o.Metric == metricKey(r)):
+		case o.Key == dedup && (r.Kind != string(MetricThreshold) || o.Metric == seriesOf(r).key):
 			if o.Status == "resolved" {
 				latched = o
 			} else {

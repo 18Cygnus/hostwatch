@@ -12,7 +12,9 @@ import (
 
 const titleLimit = 120
 
-var chart = map[string]struct{ key, label string }{
+type series struct{ key, label string }
+
+var chart = map[string]series{
 	"cpu":                {"cpu", "CPU %"},
 	"disk":               {"disk", "Disk used %"},
 	"mem_available":      {"mem_available", "Available memory %"},
@@ -23,11 +25,11 @@ var chart = map[string]struct{ key, label string }{
 	string(BackupStale):  {"backup_age", "Hours since the last backup"},
 }
 
-func metricKey(r Rule) string {
+func seriesOf(r Rule) series {
 	if p, ok := r.Params.(*MetricThresholdParams); ok {
-		return p.Metric
+		return chart[p.Metric]
 	}
-	return chart[r.Kind].key
+	return chart[r.Kind]
 }
 
 func shortDuration(d time.Duration) string {
@@ -53,11 +55,7 @@ func percent(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) + "%
 func alarm(p *pass, r Rule, s subject, observed *float64) storeconfig.Alarm {
 	name := s.name()
 	a := storeconfig.Alarm{RuleID: r.ID, Key: s.key(r.ID), SubjectType: s.kind, HostID: s.hostID(), CheckID: s.checkID(),
-		MetricKey: metricKey(r), Observed: observed, At: p.wall}
-	a.MetricLabel = chart[a.MetricKey].label
-	if a.MetricKey == "" {
-		a.MetricLabel = ""
-	}
+		MetricKey: seriesOf(r).key, MetricLabel: seriesOf(r).label, Observed: observed, At: p.wall}
 	seen := 0.0
 	if observed != nil {
 		seen = *observed

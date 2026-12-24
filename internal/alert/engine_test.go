@@ -84,6 +84,14 @@ func TestFR_INC_01_L2_TitlesCarryTheNameAndTheNumber(t *testing.T) {
 		"db-1 restarted and had been up for 45s.",
 		"The TLS certificate of storefront has fewer than 14 days left.",
 		"Failed checks of storefront in a row: 2.")
+	w.want(`SELECT metric_label FROM incidents ORDER BY title`,
+		"Hours since the last backup",
+		"CPU %",
+		"Disk used %",
+		"Available memory %",
+		"Uptime (seconds)",
+		"Days left on the certificate",
+		"Response time (ms)")
 	w.want(`SELECT type || ' ' || hot || ' ' || actor_label FROM incident_events GROUP BY 1`, "opened 1 system")
 }
 
