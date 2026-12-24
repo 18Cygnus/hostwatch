@@ -51,3 +51,21 @@ func TestFR_ALERT_10_1_ARecoveredAlertOfADigestIsMarked(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+func TestFR_INC_01_NOTIF_05_TheFirstLineSaysWhere(t *testing.T) {
+	one := notify.Alert{Title: "Disk", Host: "db-primary", Value: "91%"}
+	for name, c := range map[string]struct {
+		alerts []notify.Alert
+		want   string
+	}{
+		"one":                {[]notify.Alert{one}, "Host: db-primary\nSeverity: critical\nhttps://hw.example/i\n\nValue: 91%"},
+		"two of one host":    {[]notify.Alert{one, {Title: "CPU", Host: "db-primary"}}, "Host: db-primary\nSeverity: critical\nhttps://hw.example/i\n\nValue: 91%\n\nCPU"},
+		"two hosts":          {[]notify.Alert{one, {Title: "CPU", Host: "web-1"}}, "Severity: critical\nhttps://hw.example/i\n\nHost: db-primary\nValue: 91%\n\nCPU\nHost: web-1"},
+		"one without a host": {[]notify.Alert{one, {Title: "Backup"}}, "Severity: critical\nhttps://hw.example/i\n\nHost: db-primary\nValue: 91%\n\nBackup"},
+	} {
+		m := notify.Message{Event: notify.Firing, Urgency: "wake", Title: "Disk", Link: "https://hw.example/i", Alerts: c.alerts}
+		if got := body(t, m); got != c.want {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}

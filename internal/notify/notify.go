@@ -130,15 +130,25 @@ func text(m Message) string {
 	if m.Event != Test {
 		head = "Severity: " + map[string]string{"wake": "critical", "today": "warning"}[m.Urgency]
 	}
-	blocks := []string{join("\n", head, m.Link)}
+	shared := ""
+	if len(m.Alerts) > 0 && !slices.ContainsFunc(m.Alerts, func(a Alert) bool { return a.Host != m.Alerts[0].Host }) {
+		shared = m.Alerts[0].Host
+	}
+	at := func(host string) string {
+		if host == "" {
+			return ""
+		}
+		return "Host: " + host
+	}
+	blocks := []string{join("\n", at(shared), head, m.Link)}
 	var runbooks []string
 	for _, a := range m.Alerts {
 		heading, host, value, lasted := a.Title, "", "", ""
 		if heading == m.Title {
 			heading = ""
 		}
-		if a.Host != "" {
-			host = "Host: " + a.Host
+		if shared == "" {
+			host = at(a.Host)
 		}
 		if a.Value != "" {
 			value = "Value: " + a.Value

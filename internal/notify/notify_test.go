@@ -88,7 +88,7 @@ func TestFR_NOTIF_05_1_06_1_NtfyGolden(t *testing.T) {
 	if err != nil || title != markup {
 		t.Errorf("title %q %v", title, err)
 	}
-	want := "Severity: critical\nhttps://hw.example/#/incidents/inc_1\n\nHost: db-1\nValue: 93% (threshold 90%)\nDuration: 1h 5m\n\n- check the disk\n- " + markup
+	want := "Host: db-1\nSeverity: critical\nhttps://hw.example/#/incidents/inc_1\n\nValue: 93% (threshold 90%)\nDuration: 1h 5m\n\n- check the disk\n- " + markup
 	if got.body != want {
 		t.Errorf("body:\n%q\nwant:\n%q", got.body, want)
 	}
