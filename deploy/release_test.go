@@ -122,3 +122,21 @@ func TestNFR_12_R0_01_AFailedChecksumUnpacksNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestNFR_15_R0_02_OnlyCaddyPublishesPorts(t *testing.T) {
+	compose, err := os.ReadFile("docker/compose.hub.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, services, ok := strings.Cut(string(compose), "\nservices:\n")
+	hub, caddy, both := strings.Cut(services, "\n  caddy:\n")
+	if !ok || !both || !strings.HasPrefix(hub, "  hub:\n") {
+		t.Fatal("want the services hub and caddy")
+	}
+	if strings.Contains(hub, "ports:") || strings.Contains(hub, "network_mode") {
+		t.Errorf("the hub is reachable without the proxy, over plain HTTP:\n%s", hub)
+	}
+	if !strings.Contains(caddy, "\n    ports:\n      - \"80:80\"\n      - \"443:443\"\n    volumes:\n") {
+		t.Errorf("caddy publishes other ports than 80 and 443:\n%s", caddy)
+	}
+}

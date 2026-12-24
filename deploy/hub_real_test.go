@@ -115,14 +115,20 @@ func TestFR_HUB_02_R0_05_HubDockerImageAndCompose(t *testing.T) {
 	m := realMachine(t)
 	image, version := m.image("hub", "hostwatch")
 	dir := t.TempDir()
-	rewritten := func(path, old, new string) []byte {
+	rewritten := func(path string, oldNew ...string) []byte {
 		data, err := os.ReadFile(path)
-		if err != nil || strings.Count(string(data), old) != 1 {
-			t.Fatalf("%s does not name %s once: %v", path, old, err)
+		if err != nil {
+			t.Fatal(err)
 		}
-		return []byte(strings.Replace(string(data), old, new, 1))
+		for i := 0; i < len(oldNew); i += 2 {
+			if strings.Count(string(data), oldNew[i]) != 1 {
+				t.Fatalf("%s does not name %s once", path, oldNew[i])
+			}
+		}
+		return []byte(strings.NewReplacer(oldNew...).Replace(string(data)))
 	}
-	write(t, filepath.Join(dir, "compose.yaml"), rewritten("docker/compose.hub.yaml", "ghcr.io/18cygnus/hostwatch:"+released(t), image), 0o644)
+	write(t, filepath.Join(dir, "compose.yaml"), rewritten("docker/compose.hub.yaml", "ghcr.io/18cygnus/hostwatch:"+released(t), image,
+		`"80:80"`, `"127.0.0.1:80:80"`, `"443:443"`, `"127.0.0.1:443:443"`), 0o644)
 	write(t, filepath.Join(dir, "Caddyfile"), rewritten("docker/Caddyfile", "hub.example.net", "localhost"), 0o644)
 	do := func(args ...string) string {
 		return m.command("docker", append([]string{"compose", "-p", "hwhub", "-f", dir + "/compose.yaml"}, args...)...)
@@ -170,6 +176,9 @@ func TestFR_HUB_02_R0_05_HubDockerImageAndCompose(t *testing.T) {
 		return got
 	}
 	hub := up()
+	if published := strings.TrimSpace(m.command("docker", "inspect", "-f", "{{len .HostConfig.PortBindings}}", hub)); published != "0" {
+		t.Errorf("the hub publishes %s ports of its own", published)
+	}
 	if got := setup(); got["needs_setup"] != true || got["https"] != true || got["version"] != version {
 		t.Fatalf("a new hub behind Caddy, which the hub must trust for HTTPS: %v", got)
 	}
