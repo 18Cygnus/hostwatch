@@ -76,6 +76,16 @@ func SaveCheck(ctx context.Context, tx *sqlitex.Tx, c Check) error {
 	return err
 }
 
+func DeleteCheck(ctx context.Context, tx *sqlitex.Tx, id string) error {
+	_, err := tx.ExecContext(ctx, "DELETE FROM checks WHERE id = ?", id)
+	return err
+}
+
+func HostGroup(ctx context.Context, tx *sqlitex.Tx, hostID string) (groupID string, err error) {
+	err = tx.QueryRowContext(ctx, "SELECT group_id FROM hosts WHERE id = ?", hostID).Scan(&groupID)
+	return groupID, missing(err)
+}
+
 func CountCheckIncidents(ctx context.Context, tx *sqlitex.Tx, groupID string, since int64) (n int, err error) {
 	err = tx.QueryRowContext(ctx, `SELECT count(*) FROM incidents i JOIN checks c ON c.id = i.check_id
 		WHERE (?1 = '' OR c.group_id = ?1) AND i.opened_at >= ?2`, groupID, since).Scan(&n)
