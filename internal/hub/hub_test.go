@@ -198,7 +198,7 @@ func TestFR_HUB_11_H1_01_ServesUIAndHealthOnAnEmptyDirectory(t *testing.T) {
 			t.Errorf("%s: %d %q %v", path, res.StatusCode, body, res.Header)
 		}
 	}
-	if res, _ := get(t, h.url+"/api/v1/checks"); res.StatusCode != 404 {
+	if res, _ := get(t, h.url+"/api/v1/backups"); res.StatusCode != 404 {
 		t.Errorf("pending route: %d", res.StatusCode)
 	}
 	h.stop()
