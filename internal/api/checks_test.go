@@ -380,3 +380,21 @@ func TestFR_CHECK_08_C2_06_TheWindowStartsOnAWholeHourAndCountsOnlyItsIncidents(
 		t.Fatal(got.Incidents)
 	}
 }
+
+func TestFR_CHECK_06_C2_05_AHubWithoutARouteIsShownAsAConfigurationError(t *testing.T) {
+	w := newCheckWorld(t)
+	c := w.add(t, "a")
+	w.cycle(t, c.ID, w.clock.Now(), true, 5, false)
+	w.metrics(t, "UPDATE check_state SET last_error = 'hub_offline'")
+	got := w.check(t, c.ID).Check
+	if got.ConfigError == nil || *got.ConfigError != "hub_offline" || got.Status != "ok" {
+		t.Fatal(got.ConfigError, got.Status)
+	}
+	if listed := w.listed(t, "").Items[0]; listed.ConfigError == nil || *listed.ConfigError != "hub_offline" {
+		t.Fatal(listed.ConfigError)
+	}
+	w.metrics(t, "UPDATE check_state SET last_error = 'timeout'")
+	if got := w.check(t, c.ID).Check; got.ConfigError != nil {
+		t.Fatal("a failed target is not a configuration error", *got.ConfigError)
+	}
+}

@@ -7985,7 +7985,7 @@ components:
           type:
           - string
           - 'null'
-          description: For example icmp_not_permitted. A configuration problem, not a down state.
+          description: "icmp_not_permitted (ping needs a permission on the hub's machine) or hub_offline (the hub has no route out; the state and counters stay as the last cycle left them). A problem on the hub's side, not a down state."
         paused:
           type: boolean
         paused_at:
