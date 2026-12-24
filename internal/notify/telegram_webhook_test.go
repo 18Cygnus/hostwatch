@@ -61,6 +61,22 @@ func TestFR_NOTIF_05_1_06_2_TelegramGolden(t *testing.T) {
 	}
 }
 
+func TestFR_NOTIF_06_2_AResolvedWakeAlertArrivesSilently(t *testing.T) {
+	r := receive(t, nil)
+	m := notify.Message{Event: notify.Resolved, Urgency: "wake", Title: "Disk full", Alerts: []notify.Alert{{Title: "Disk full", Host: "db-1"}}}
+	if _, err := telegram(t, r, &notify.Telegram{BotToken: "1:T", ChatID: "1"}, m); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Text   string
+		Silent bool `json:"disable_notification"`
+	}
+	unmarshal(t, r.only(t).body, &got)
+	if !got.Silent || got.Text != "Recovered: Disk full\n\nHost: db-1\n\nRecovered" {
+		t.Errorf("%+v", got)
+	}
+}
+
 func TestFR_NOTIF_05_3_L5_4_TelegramTextIsAtMost4096Units(t *testing.T) {
 	r := receive(t, nil)
 	m := notify.Message{Event: notify.Firing, Urgency: "wake", Title: strings.Repeat("🔥", 200),

@@ -44,5 +44,5 @@ func (c *Telegram) request(ctx context.Context, m Message) (*http.Request, error
 		ChatID string `json:"chat_id"`
 		Text   string `json:"text"`
 		Silent bool   `json:"disable_notification"`
-	}{c.ChatID, clip(title(m)+"\n\n"+text(m), 4096, utf16.RuneLen), m.Urgency != "wake"})
+	}{c.ChatID, clip(title(m)+"\n\n"+text(m), 4096, utf16.RuneLen), !m.wakes()})
 }
