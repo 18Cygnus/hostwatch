@@ -33,8 +33,7 @@ type inventory struct {
 
 func InventoryHandlers(db *sqlitex.DB, s *ingest.Service, incidents IncidentCloser, c clock.Clock, log *slog.Logger) map[string]http.Handler {
 	v := inventory{db, s, incidents, c, log}
-	out := map[string]http.Handler{}
-	for id, fn := range map[string]func(http.ResponseWriter, *http.Request) error{
+	return jsonHandlers(log, map[string]func(http.ResponseWriter, *http.Request) error{
 		"listHosts":             v.listHosts,
 		"getHost":               v.sendHost,
 		"updateHost":            v.updateHost,
@@ -53,7 +52,12 @@ func InventoryHandlers(db *sqlitex.DB, s *ingest.Service, incidents IncidentClos
 		"getHostSeries":         asJSON(v.series),
 		"getHostSparklines":     asJSON(v.sparklines),
 		"getHostsSummary":       asJSON(v.summary),
-	} {
+	})
+}
+
+func jsonHandlers(log *slog.Logger, fns map[string]func(http.ResponseWriter, *http.Request) error) map[string]http.Handler {
+	out := map[string]http.Handler{}
+	for id, fn := range fns {
 		out[id] = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			err := fn(w, r)
 			if errors.Is(err, storeconfig.ErrNotFound) {
@@ -64,7 +68,7 @@ func InventoryHandlers(db *sqlitex.DB, s *ingest.Service, incidents IncidentClos
 			case errors.As(err, &known):
 				httpx.WriteProblem(w, r, httpx.Problem(known))
 			case err != nil:
-				account{log: v.log}.fail(w, r, err)
+				account{log: log}.fail(w, r, err)
 			}
 		})
 	}

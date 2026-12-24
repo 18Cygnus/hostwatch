@@ -8212,14 +8212,17 @@ components:
           description: cpu and disk use above, mem_available uses below.
         threshold:
           type: number
-          description: Percent, 1 to 100.
+          description: Percent, 1 to 100, at most 99 for above.
           minimum: 1
           maximum: 100
         clear_threshold:
           type:
           - number
           - 'null'
-          description: Hysteresis level. For above it must be at or below threshold. Null = same as threshold (no hysteresis).
+          minimum: 1
+          maximum: 100
+          description: Hysteresis level. For above it must be at or below threshold, for below at or above it. Null = same as threshold
+            (no hysteresis).
         recover_for_seconds:
           type: integer
           minimum: 0
@@ -8230,6 +8233,17 @@ components:
       - operator
       - threshold
       additionalProperties: false
+      allOf:
+      - if:
+          properties:
+            operator:
+              const: above
+          required:
+          - operator
+        then:
+          properties:
+            threshold:
+              maximum: 99
     DiskForecastParams:
       type: object
       properties:
@@ -8280,6 +8294,19 @@ components:
           type: string
         host:
           $ref: '#/components/schemas/HostRef'
+        check:
+          description: The check of the held back alert, null for an alert about the host itself.
+          oneOf:
+          - type: object
+            properties:
+              id:
+                $ref: '#/components/schemas/CheckId'
+              name:
+                type: string
+            required:
+            - id
+            - name
+          - type: 'null'
         reason:
           type: string
           enum:
@@ -8288,6 +8315,7 @@ components:
       - rule_id
       - rule_name
       - host
+      - check
       - reason
     FiringSubject:
       type: object
@@ -8403,7 +8431,8 @@ components:
           $ref: '#/components/schemas/RuleScope'
         params:
           type: object
-          description: Shape depends on kind. See the *Params schemas.
+          description: Shape depends on kind. See the *Params schemas. Empty when the stored parameters are invalid (status.health
+            is broken).
         for_seconds:
           type: integer
           description: Pending period, 0 to 7200. 0 with urgency wake is allowed with a warning.
@@ -8486,7 +8515,10 @@ components:
         then:
           properties:
             params:
-              $ref: '#/components/schemas/MetricThresholdParams'
+              anyOf:
+              - $ref: '#/components/schemas/MetricThresholdParams'
+              - type: object
+                maxProperties: 0
       - if:
           properties:
             kind:
@@ -8653,8 +8685,8 @@ components:
               $ref: '#/components/schemas/BackupStaleParams'
     AlertRulePatch:
       type: object
-      description: kind cannot change. System rules accept only name, urgency, enabled, channel_ids, params, for_seconds, remind_every_seconds,
-        notify_on_clear, runbook.
+      description: kind cannot change. The system rule (backup_stale) accepts only urgency and channel_ids; any other field is 422
+        validation_failed naming it.
       properties:
         name:
           type: string
