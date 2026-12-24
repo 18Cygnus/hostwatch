@@ -47,15 +47,20 @@ func Checks(ctx context.Context, tx *sqlitex.Tx, id string) ([]Check, error) {
 	return out, rows.Err()
 }
 
+func OneCheck(ctx context.Context, tx *sqlitex.Tx, id string) (Check, error) {
+	found, err := Checks(ctx, tx, id)
+	if err == nil && (id == "" || len(found) == 0) {
+		err = ErrNotFound
+	}
+	if err != nil {
+		return Check{}, err
+	}
+	return found[0], nil
+}
+
 func CheckByID(ctx context.Context, r *sqlitex.Reader, id string) (c Check, err error) {
-	err = r.Do(ctx, func(tx *sqlitex.Tx) error {
-		found, err := Checks(ctx, tx, id)
-		if err == nil && (id == "" || len(found) == 0) {
-			return ErrNotFound
-		}
-		if err == nil {
-			c = found[0]
-		}
+	err = r.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+		c, err = OneCheck(ctx, tx, id)
 		return err
 	})
 	return c, err

@@ -477,3 +477,27 @@ func TestFR_CHECK_01_03_C2_09_AKeywordNeedsGet(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestFR_CHECK_10_C2_08_AClientThatLeavesAfterTheCommitStillGetsItsChangeOnTheStream(t *testing.T) {
+	w := newCheckWorld(t)
+	c := w.tcp(t, "db")
+	w.cycle(t, c.ID, w.clock.Now(), false, 0, false)
+	w.checkIncident(t, "a", ruleCheck, c.ID, "open")
+	w.published()
+	ctx, leave := context.WithCancel(t.Context())
+	w.heard = func(name string) {
+		if name == "incident.changed" {
+			leave()
+		}
+	}
+	req := httptest.NewRequestWithContext(ctx, "PATCH", "/api/v1/checks/"+c.ID, strings.NewReader(`{"paused":true}`))
+	req.Host, req.RemoteAddr = "hub.example.test", "203.0.113.9:1234"
+	for name, value := range map[string]string{"Content-Type": "application/json", "Origin": hubURL, "X-CSRF-Token": w.admin.csrf,
+		"Cookie": "hw_session=" + w.admin.cookie} {
+		req.Header.Set(name, value)
+	}
+	w.handler.ServeHTTP(httptest.NewRecorder(), req)
+	if got := w.published(); len(got) != 2 || !strings.HasPrefix(got[1], `check.updated {"check_id":"`+c.ID+`","status":"paused"`) {
+		t.Fatal(got)
+	}
+}

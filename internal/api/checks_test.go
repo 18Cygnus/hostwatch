@@ -26,6 +26,7 @@ type checkWorld struct {
 	gives     func() uptime.Result
 	probes    int
 	probing   sync.Mutex
+	heard     func(string)
 }
 
 func newCheckWorld(t *testing.T) *checkWorld {
@@ -47,7 +48,12 @@ func newCheckWorld(t *testing.T) *checkWorld {
 		}})
 	handlers := AccountHandlers(w.auth, w.clock, log)
 	maps.Copy(handlers, InventoryHandlers(w.db, w.agents, w.closer, w.clock, log))
-	maps.Copy(handlers, CheckHandlers(w.db, w.scheduler, guard, w.publish, w.clock, log))
+	maps.Copy(handlers, CheckHandlers(w.db, w.scheduler, guard, func(name string, data any) {
+		w.publish(name, data)
+		if w.heard != nil {
+			w.heard(name)
+		}
+	}, w.clock, log))
 	production := maps.Clone(classes)
 	for name, class := range production {
 		class.burst = 1 << 20

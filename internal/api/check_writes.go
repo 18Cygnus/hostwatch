@@ -18,7 +18,6 @@ import (
 	"github.com/18cygnus/hostwatch/internal/ids"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
-	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
@@ -162,18 +161,8 @@ func (v checksAPI) targetAllowed(ctx context.Context, c storeconfig.Check) error
 		Errors: []httpx.FieldError{{Field: "target", Code: "invalid_format", Message: message}}}
 }
 
-func (v checksAPI) announce(ctx context.Context, id string, status readmodel.Status) {
-	update := uptime.Updated{CheckID: id, Status: status}
-	if err := v.db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) error {
-		last, err := v.newest(ctx, tx, id, 1)
-		if len(last) > 0 {
-			update.LastResult = &last[0]
-		}
-		return err
-	}); err != nil {
-		v.log.Warn("the last result of a check was not read", "check_id", id, "error", err)
-	}
-	v.publish("check.updated", update)
+func (v checksAPI) updated(c checkView) {
+	v.publish("check.updated", uptime.Updated{CheckID: c.ID, Status: c.Status, LastResult: c.LastResult})
 }
 
 func (v checksAPI) closed(incidents []storeconfig.ClosedIncident) {
@@ -224,11 +213,11 @@ func (v checksAPI) create(w http.ResponseWriter, r *http.Request) error {
 	}); err != nil {
 		return err
 	}
-	v.announce(ctx, c.ID, uptime.StatusOf(c.PausedAt != nil, ""))
-	view, err := v.view(ctx, c.ID)
+	view, err := v.view(context.WithoutCancel(ctx), c.ID)
 	if err != nil {
 		return err
 	}
+	v.updated(view)
 	return respond(w, http.StatusCreated, view)
 }
 
@@ -255,14 +244,10 @@ func (v checksAPI) update(w http.ResponseWriter, r *http.Request) error {
 	var closed []storeconfig.ClosedIncident
 	var moved bool
 	if err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
-		found, err := storeconfig.Checks(ctx, tx, id)
-		if err != nil {
+		var err error
+		if c, err = storeconfig.OneCheck(ctx, tx, id); err != nil {
 			return err
 		}
-		if len(found) == 0 {
-			return storeconfig.ErrNotFound
-		}
-		c = found[0]
 		before := c.Target
 		if err := in.apply(&c); err != nil {
 			return err
@@ -300,11 +285,11 @@ func (v checksAPI) update(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	v.closed(closed)
-	view, err := v.view(ctx, id)
+	view, err := v.view(context.WithoutCancel(ctx), id)
 	if err != nil {
 		return err
 	}
-	v.announce(ctx, id, view.Status)
+	v.updated(view)
 	return respond(w, http.StatusOK, view)
 }
 
@@ -316,12 +301,9 @@ func (v checksAPI) delete(w http.ResponseWriter, r *http.Request) error {
 	}
 	var closed []storeconfig.ClosedIncident
 	if err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
-		found, err := storeconfig.Checks(ctx, tx, id)
+		c, err := storeconfig.OneCheck(ctx, tx, id)
 		if err != nil {
 			return err
-		}
-		if len(found) == 0 {
-			return storeconfig.ErrNotFound
 		}
 		p := principalOf(r)
 		if closed, err = storeconfig.CloseCheckIncidents(ctx, tx, id, storeconfig.Closing{Reason: "check_deleted", Event: "check_deleted",
@@ -331,12 +313,12 @@ func (v checksAPI) delete(w http.ResponseWriter, r *http.Request) error {
 		if err := storeconfig.DeleteCheck(ctx, tx, id); err != nil {
 			return err
 		}
-		return audited(tx, r, now, "check.delete", "check", id, map[string]any{"name": found[0].Name})
+		return audited(tx, r, now, "check.delete", "check", id, map[string]any{"name": c.Name})
 	}); err != nil {
 		return err
 	}
 	v.closed(closed)
-	v.announce(ctx, id, view.Status)
+	v.updated(view)
 	return noContent(w)
 }
 
