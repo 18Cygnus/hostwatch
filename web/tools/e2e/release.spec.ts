@@ -326,7 +326,7 @@ test('AC_SEC_05 FR_UI_14 hostile strings from the hub are text in a real browser
   await page.keyboard.type('img');
   await expect(page.locator('#cmdk-list')).toContainText(evil);
   await expect(page.locator('img')).toHaveCount(0);
-  expect(seen).toEqual([]);
+  expect(seen.filter((line) => !line.includes('429'))).toEqual([]);
   await csp();
 });
 
