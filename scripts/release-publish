@@ -8,6 +8,7 @@ case $registry in localhost:*) tls=--dest-tls-verify=false ;; esac
 	echo "release: v$version is already published, release a new version" >&2
 	exit 1
 }
+(cd dist/release && sha256sum -c checksums.txt)
 for name in hostwatch hostwatch-agent; do
 	skopeo copy --all --preserve-digests $tls "oci-archive:dist/$name.tar" "docker://$registry/18cygnus/$name:$version"
 done

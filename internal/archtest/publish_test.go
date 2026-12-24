@@ -147,3 +147,10 @@ func TestNFR_12_R0_04_APublishedVersionIsNotPushedOver(t *testing.T) {
 		t.Errorf("a draft that was left behind blocks the release: %v %q %s", err, calls, out)
 	}
 }
+
+func TestNFR_12_R0_04_AnArchiveThatDoesNotMatchItsChecksumIsNotPublished(t *testing.T) {
+	calls, out, err := publishing{version: "0.1.0-alpha.1", changes: map[string]string{"dist/release/hostwatch_0.1.0-alpha.1_linux_arm64.tar.gz": "changed"}}.run(t)
+	if err == nil || len(starting(calls, "skopeo ")) != 0 || len(starting(calls, "gh release create")) != 0 {
+		t.Errorf("%v %q %s", err, calls, out)
+	}
+}
