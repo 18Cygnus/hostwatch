@@ -886,3 +886,19 @@ func TestFR_ALERT_04_L2_OnlyARecoveredHostIsSaidToBeOnline(t *testing.T) {
 		t.Error("a host that is still dead", got)
 	}
 }
+
+func certificate(t *testing.T, name string, days int) *world {
+	w := newWorld(t)
+	w.only("tls_expiring")
+	c := w.check(name, "")
+	w.exec("UPDATE checks SET type = 'http', target = 'https://example.test'")
+	w.storeCheck(c)
+	w.metric("UPDATE check_state SET tls_days_left = ?", days)
+	w.wait(30 * time.Second)
+	return w
+}
+
+func TestFR_INC_01_L2_AnExpiredCertificateIsSaidToBeExpired(t *testing.T) {
+	certificate(t, "shop", -3).want("SELECT title || ' | ' || lede FROM incidents",
+		"shop certificate expired, days ago: 3 | The TLS certificate of shop has expired.")
+}

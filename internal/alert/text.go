@@ -89,6 +89,10 @@ func alarm(p *pass, r Rule, s subject, observed *float64) storeconfig.Alarm {
 		threshold(float64(params.DaysLeft))
 		a.Title = fmt.Sprintf("%s certificate expiring, days left: %d", name, int(seen))
 		a.Lede = fmt.Sprintf("The TLS certificate of %s has fewer than %d days left.", name, params.DaysLeft)
+		if seen < 0 {
+			a.Title = fmt.Sprintf("%s certificate expired, days ago: %d", name, -int(seen))
+			a.Lede = "The TLS certificate of " + name + " has expired."
+		}
 	case *HostRebootedParams:
 		threshold(float64(params.UptimeBelowSeconds))
 		a.Title = name + " rebooted"
