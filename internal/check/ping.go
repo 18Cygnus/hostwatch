@@ -23,9 +23,10 @@ func listenICMP(network, address string) (net.PacketConn, error) {
 }
 
 func (p *Prober) ping(ctx context.Context, s Spec) (took time.Duration, err error) {
+	elapsed := clock.Stopwatch()
 	addrs, err := p.guard.Resolve(ctx, s.Target)
-	for _, to := range addrs {
-		share, cancel := context.WithTimeout(ctx, s.Timeout/time.Duration(len(addrs)))
+	for i, to := range addrs {
+		share, cancel := context.WithTimeout(ctx, (s.Timeout-elapsed())/time.Duration(len(addrs)-i))
 		rtt, failed := p.echo(share, to)
 		cancel()
 		if failed == nil {

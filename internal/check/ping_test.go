@@ -240,6 +240,20 @@ func TestFR_CHECK_05_1_ADeadFirstAddressDoesNotFailThePing(t *testing.T) {
 	}
 }
 
+func TestFR_CHECK_05_1_ASlowLookupLeavesTimeForTheSecondAddress(t *testing.T) {
+	resolving(t, map[string][]string{"slow.test": {"::1", "203.0.113.9"}}, 1200*time.Millisecond)
+	n := &network{answer: func(m *icmp.Message, to net.Addr) []packet {
+		if ip(to).Is6() {
+			return nil
+		}
+		time.Sleep(20 * time.Millisecond)
+		return echoBack(ipv4.ICMPTypeEchoReply)(m, to)
+	}}
+	s := pingSpec("slow.test")
+	s.Timeout = 2 * time.Second
+	expect(t, pinging(n).Probe(t.Context(), s), "", 0)
+}
+
 func TestFR_CHECK_05_EveryPingCarriesItsOwnData(t *testing.T) {
 	n := &network{answer: echoBack(ipv4.ICMPTypeEchoReply)}
 	p := pinging(n)
