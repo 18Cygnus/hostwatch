@@ -129,6 +129,7 @@ func text(m Message) string {
 		head = "Severity: " + map[string]string{"wake": "critical", "today": "warning"}[m.Urgency]
 	}
 	blocks := []string{join("\n", head, m.Link)}
+	var runbooks []string
 	for _, a := range m.Alerts {
 		heading, host, value, lasted := a.Title, "", "", ""
 		if heading == m.Title {
@@ -150,14 +151,14 @@ func text(m Message) string {
 			}
 			lasted = label + duration(a.Seconds)
 		}
-		blocks = append(blocks, join("\n", heading, host, value, lasted, a.Link), a.Runbook)
+		blocks, runbooks = append(blocks, join("\n", heading, host, value, lasted, a.Link)), append(runbooks, a.Runbook)
 	}
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) && r != '\n' && r != '\t' {
 			return -1
 		}
 		return r
-	}, strings.TrimRight(strings.ToValidUTF8(join("\n\n", blocks...), "�"), "\n"))
+	}, strings.TrimRight(strings.ToValidUTF8(join("\n\n", append(blocks, runbooks...)...), "�"), "\n"))
 }
 
 func join(separator string, parts ...string) string {
