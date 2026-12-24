@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/proto"
 )
 
 const (
@@ -36,6 +37,11 @@ type Credentials struct {
 	EnrolledAt  time.Time `json:"enrolled_at"`
 }
 
+type Pending struct {
+	HubURL      string       `json:"hub_url"`
+	AgentSecret proto.Secret `json:"agent_secret"`
+}
+
 type State struct {
 	Version     int       `json:"version"`
 	State       string    `json:"state"`
@@ -47,6 +53,8 @@ type State struct {
 }
 
 func StatePath(credsPath string) string { return filepath.Join(filepath.Dir(credsPath), "state.json") }
+
+func PendingPath(credsPath string) string { return credsPath + ".pending" }
 
 func Open(path string, log *slog.Logger) (Credentials, error) {
 	f, err := os.Open(path)
@@ -106,6 +114,21 @@ func ReadState(path string) (State, error) {
 	return s, err
 }
 
+func ReadPending(path string) (Pending, error) {
+	data, err := os.ReadFile(path)
+	var p Pending
+	if json.Unmarshal(data, &p) != nil {
+		p = Pending{}
+	}
+	return p, err
+}
+
+func DropPending(path, secret string) {
+	if p, err := ReadPending(path); err == nil && string(p.AgentSecret) == secret {
+		os.Remove(path)
+	}
+}
+
 func Lock(ctx context.Context, path string) (func(), error) {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -146,8 +169,12 @@ func Prepare(path string) error {
 	return cmp.Or(err, f.Sync(), f.Close(), os.Remove(f.Name()))
 }
 
-func Save(path string, c Credentials) error {
-	if err := replace(path, c, (*os.File).Sync); err != nil {
+func Save(path string, c Credentials) error { return durable(path, c) }
+
+func SavePending(path string, p Pending) error { return durable(path, p) }
+
+func durable(path string, v any) error {
+	if err := replace(path, v, (*os.File).Sync); err != nil {
 		return err
 	}
 	dir, err := os.Open(filepath.Dir(path))

@@ -1131,7 +1131,7 @@ func TestFR_AGENT_02_EnrollRetriesThenGivesUp(t *testing.T) {
 				return
 			}
 			exit(t, err, c.code)
-			if c.code == ExitUnavailable && !strings.Contains(err.Error(), "may have created a host") {
+			if c.code == ExitUnavailable && !strings.Contains(err.Error(), "returns that same host") {
 				t.Fatal(err)
 			}
 			if !strings.Contains(err.Error(), c.message) || strings.Contains(err.Error(), "hwe_") {
@@ -1159,7 +1159,7 @@ func TestFR_AGENT_03_AFailedCredentialWriteNamesTheCreatedHost(t *testing.T) {
 		}
 		err := Enroll(t.Context(), r.opts, false)
 		exit(t, err, ExitWrite)
-		for _, want := range []string{"app-2", "hst_NEW1", "Delete the host", "--force"} {
+		for _, want := range []string{"app-2", "hst_NEW1", "run the same command again"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Fatalf("%q lacks %q", err, want)
 			}

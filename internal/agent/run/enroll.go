@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io/fs"
 	"math/rand/v2"
+	"net/url"
+	"strings"
 	"syscall"
 	"time"
 
@@ -20,7 +22,7 @@ const (
 	enrollRetries = 5
 	rateRetries   = 3
 	maxEnrollWait = time.Minute
-	maybeCreated  = "The hub may have created a host already, check Hosts in the hub."
+	maybeCreated  = "If the hub already created the host, running this again returns that same host."
 )
 
 var save = creds.Save
@@ -33,6 +35,27 @@ func alreadyEnrolled(c creds.Credentials, err error, force bool) error {
 		return &Error{ExitConfig, err}
 	}
 	return fail(1, "already enrolled as %q (%s), use --force to enroll as a new host", c.Name, c.HostID)
+}
+
+func hubKey(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	defaultPort := map[string]string{"http": ":80", "https": ":443"}[u.Scheme]
+	return u.Scheme + "://" + strings.TrimSuffix(strings.ToLower(u.Host), defaultPort) + strings.TrimRight(u.EscapedPath(), "/")
+}
+
+func proposeSecret(o Options, current creds.Credentials) (proto.Secret, error) {
+	path := creds.PendingPath(o.CredsFile)
+	p, err := creds.ReadPending(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	if hub := hubKey(o.HubURL); p.HubURL != hub || !p.AgentSecret.Valid() || string(p.AgentSecret) == current.AgentSecret {
+		p = creds.Pending{HubURL: hub, AgentSecret: proto.NewSecret()}
+	}
+	return p.AgentSecret, creds.SavePending(path, p)
 }
 
 func Enroll(ctx context.Context, o Options, force bool) error {
@@ -62,6 +85,10 @@ func Enroll(ctx context.Context, o Options, force bool) error {
 	if err := creds.Prepare(o.CredsFile); err != nil {
 		return fail(ExitWrite, "cannot write the credentials, no host was created: %w", err)
 	}
+	secret, err := proposeSecret(o, current)
+	if err != nil {
+		return fail(ExitWrite, "cannot keep the agent secret, no host was created: %w", err)
+	}
 	optional := func(s string) *string {
 		if s == "" {
 			return nil
@@ -75,6 +102,7 @@ func Enroll(ctx context.Context, o Options, force bool) error {
 		Group:           optional(o.Group),
 		Provider:        optional(o.Provider),
 		Region:          optional(o.Region),
+		AgentSecret:     secret,
 		Host:            o.Source.Host(o.Source.Collect(ctx)),
 	}
 	if err := req.Validate(); err != nil {
@@ -84,15 +112,20 @@ func Enroll(ctx context.Context, o Options, force bool) error {
 	if err != nil {
 		return err
 	}
+	if resp.AgentSecret != string(secret) {
+		o.Log.Warn("the hub is older than this agent and made its own secret, an interrupted enrollment can leave a second host: update the hub")
+	}
 	now := o.Clock.Now().UTC()
 	err = save(o.CredsFile, creds.Credentials{
 		Version: creds.Version, HubURL: o.HubURL, HostID: resp.HostID, AgentSecret: resp.AgentSecret, Name: resp.Name, EnrolledAt: now,
 	})
-	if stored, readErr := creds.Read(o.CredsFile); err != nil && readErr == nil && stored.AgentSecret == resp.AgentSecret {
+	if stored, readErr := creds.Read(o.CredsFile); err == nil {
+		creds.DropPending(creds.PendingPath(o.CredsFile), string(secret))
+	} else if readErr == nil && stored.AgentSecret == resp.AgentSecret {
 		o.Log.Warn("the credentials are on disk but may not survive a power cut", "error", err)
-	} else if err != nil {
+	} else {
 		return fail(ExitWrite, "host %q (%s) was created on the hub but its credential could not be saved: %w. "+
-			"Delete the host in the hub, fix the permissions or free space for %s, then run hw agent enroll --force with a valid token",
+			"Fix the permissions or free space for %s, then run the same command again with a valid token: the hub returns this host",
 			resp.Name, resp.HostID, err, o.CredsFile)
 	}
 	state := creds.State{Version: creds.Version, State: string(client.Retrying), Since: now}
@@ -106,7 +139,11 @@ func Enroll(ctx context.Context, o Options, force bool) error {
 func enroll(ctx context.Context, hub *client.Client, o Options, req proto.EnrollRequest) (proto.EnrollResponse, error) {
 	failures, limited := 0, 0
 	for {
+		stopNotice := context.AfterFunc(ctx, func() {
+			o.Log.Warn("waiting for the hub to answer the enrollment, press Ctrl+C again to stop now")
+		})
 		resp, out := hub.Enroll(context.WithoutCancel(ctx), o.Token, req)
+		stopNotice()
 		var wait time.Duration
 		switch {
 		case out.Kind == client.Acked:
@@ -143,6 +180,9 @@ func refusal(o Options, out client.Outcome) error {
 		return fail(1, "%s", message)
 	case out.Status/100 == 2:
 		return fail(1, "%s. %s", out.Detail, maybeCreated)
+	case out.Kind == client.Rejected:
+		return fail(1, "the hub refused the enrollment (status %d %s, request_id %s) %s. The hub may be older than this agent (%s): update the hub, then try again",
+			out.Status, out.Code, out.RequestID, out.Detail, version.Version)
 	case unreachable(out.Status):
 		return fail(ExitUnavailable, "the hub at %s is not available (status %d) %s. %s", o.HubURL, out.Status, out.Detail, maybeCreated)
 	}
