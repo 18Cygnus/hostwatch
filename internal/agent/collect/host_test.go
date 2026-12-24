@@ -55,3 +55,27 @@ func TestFR_AGENT_02_HostFactsSurviveAnUnreadableHost(t *testing.T) {
 		t.Fatalf("%v: %+v", err, req.Host)
 	}
 }
+
+func TestFR_AGENT_02_E1_02_TheMachineIDIsReadUnderTheRootOfTheHost(t *testing.T) {
+	root := t.TempDir()
+	c := New(Options{RootFS: root})
+	if got := c.MachineID(); got != "" {
+		t.Fatal("a root without a machine id: ", got)
+	}
+	path := filepath.Join(root, "etc", "machine-id")
+	if err := os.MkdirAll(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.MachineID(); got != "" {
+		t.Fatal("a machine id that cannot be read: ", got)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("c0ffee00c0ffee00c0ffee00c0ffee00\n"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.MachineID(); got != "c0ffee00c0ffee00c0ffee00c0ffee00" {
+		t.Fatalf("%q", got)
+	}
+}

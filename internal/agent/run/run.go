@@ -37,6 +37,7 @@ const (
 type Source interface {
 	Collect(context.Context) proto.Sample
 	Host(proto.Sample) proto.HostInfo
+	MachineID() string
 }
 
 type Options struct {
@@ -114,6 +115,7 @@ func Run(ctx context.Context, o Options) error {
 	if err != nil {
 		return &Error{ExitConfig, err}
 	}
+	creds.DropPending(creds.PendingPath(o.CredsFile), cred.AgentSecret)
 	hub, err := o.client(cred.HubURL)
 	if err != nil {
 		return err

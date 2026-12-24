@@ -81,7 +81,7 @@ type EnrollRequest struct {
 	Group           *string  `json:"group,omitzero"`
 	Provider        *string  `json:"provider,omitzero"`
 	Region          *string  `json:"region,omitzero"`
-	AgentSecret     string   `json:"agent_secret,omitzero"`
+	AgentSecret     Secret   `json:"agent_secret,omitzero"`
 	Host            HostInfo `json:"host"`
 }
 

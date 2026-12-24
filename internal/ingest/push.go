@@ -27,13 +27,17 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 	var settings storeconfig.AgentSettings
 	var facts storeconfig.Facts
 	var paused bool
-	err := s.db.Hostwatch.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+	read := func(tx *sqlitex.Tx) (err error) {
 		if settings, err = storeconfig.ReadAgentSettings(ctx, tx); err != nil {
 			return err
 		}
 		facts, paused, err = storeconfig.HostFacts(ctx, tx, hostID)
 		return err
-	})
+	}
+	err := s.db.Hostwatch.Reader.Do(ctx, read)
+	if errors.Is(err, storeconfig.ErrNotFound) {
+		err = s.db.Hostwatch.Writer.Do(ctx, read)
+	}
 	if errors.Is(err, storeconfig.ErrNotFound) {
 		s.Revoke(hostID)
 		err = ErrUnknownHost
