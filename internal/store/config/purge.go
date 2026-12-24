@@ -37,8 +37,8 @@ func IDs(ctx context.Context, r *sqlitex.Reader) (hosts, checks []string, err er
 	return hosts, checks, err
 }
 
-func column(ctx context.Context, tx *sqlitex.Tx, query string) (values []string, err error) {
-	rows, err := tx.QueryContext(ctx, query)
+func column(ctx context.Context, tx *sqlitex.Tx, query string, args ...any) (values []string, err error) {
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

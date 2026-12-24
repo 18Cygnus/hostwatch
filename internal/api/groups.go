@@ -165,6 +165,17 @@ func (v inventory) deleteGroup(w http.ResponseWriter, r *http.Request) error {
 		if g.Hosts > 0 || g.Checks > 0 {
 			return refuse(http.StatusConflict, "group_not_empty")
 		}
+		scoped, err := storeconfig.AlertRules(ctx, tx, "")
+		if err != nil {
+			return err
+		}
+		for _, rule := range scoped {
+			if rule.ScopeID == id {
+				if _, err := disableIncidents(ctx, tx, r, rule.ID, now); err != nil {
+					return err
+				}
+			}
+		}
 		if err := storeconfig.DeleteGroup(ctx, tx, id); err != nil {
 			return err
 		}

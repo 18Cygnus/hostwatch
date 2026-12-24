@@ -23,13 +23,20 @@ var (
 	ruleStates  = []string{"", "ok", "pending", "firing", "muted", "off"}
 )
 
-type rules struct{ inventory }
+type rules struct {
+	inventory
+	publish func(string, any)
+}
 
-func RuleHandlers(db *sqlitex.DB, c clock.Clock, log *slog.Logger) map[string]http.Handler {
-	v := rules{inventory{db: db, clock: c, log: log}}
+func RuleHandlers(db *sqlitex.DB, publish func(string, any), c clock.Clock, log *slog.Logger) map[string]http.Handler {
+	v := rules{inventory{db: db, clock: c, log: log}, publish}
 	return jsonHandlers(log, map[string]func(http.ResponseWriter, *http.Request) error{
 		"listAlertRules":      v.list,
 		"getAlertRule":        v.get,
+		"createAlertRule":     v.create,
+		"updateAlertRule":     v.update,
+		"deleteAlertRule":     v.delete,
+		"previewAlertRule":    v.preview,
 		"listRulePresets":     v.presets,
 		"getAlertRuleHistory": v.history,
 	})

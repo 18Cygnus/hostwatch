@@ -1,6 +1,10 @@
 package alert
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/18cygnus/hostwatch/internal/store/readmodel"
+)
 
 var kindScopes = map[Kind][]string{
 	HostOffline:     {"all", "group", "host"},
@@ -15,6 +19,14 @@ var kindScopes = map[Kind][]string{
 func (k Kind) Valid() bool { return kindScopes[k] != nil }
 
 func (k Kind) Scopes(scope string) bool { return slices.Contains(kindScopes[k], scope) }
+
+func (p *MetricThresholdParams) Breach(latest *readmodel.Latest) (value float64, breached bool) {
+	read := map[string]*float64{"cpu": latest.CPUPct, "disk": latest.DiskUsedPct, "mem_available": latest.MemAvailPct}[p.Metric]
+	if read == nil {
+		return 0, false
+	}
+	return *read, p.Op == "gt" && *read > p.Threshold || p.Op == "lt" && *read < p.Threshold
+}
 
 type Preset struct {
 	Key, Name, Description string
