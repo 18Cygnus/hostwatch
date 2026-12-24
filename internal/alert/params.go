@@ -239,6 +239,10 @@ func (p *MetricThresholdParams) read(r *reader) {
 		r.fail("operator", "invalid_format", "Must be "+want+" for "+p.Metric+".")
 		return
 	}
+	if p.Op == "gt" && p.Threshold > 99 {
+		r.fail("threshold", "out_of_range", "Must be at most 99 for above.")
+		return
+	}
 	if p.Clear != nil && (p.Op == "gt" && *p.Clear > p.Threshold || p.Op == "lt" && *p.Clear < p.Threshold) {
 		r.fail("clear_threshold", "out_of_range", "Must be on the safe side of threshold or equal to it.")
 	}
