@@ -2,6 +2,7 @@ package notify_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"mime"
@@ -287,5 +288,12 @@ func TestFR_NOTIF_01_1_NtfyConfigIsChecked(t *testing.T) {
 	c.Normalize()
 	if field, to := c.Destination(); c.BaseURL != "https://ntfy.sh" || c.Summary() != "ntfy.sh" || field != "base_url" || to != "https://ntfy.sh" {
 		t.Error(c.BaseURL, c.Summary())
+	}
+}
+
+func unmarshal(t *testing.T, body string, into any) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(body), into); err != nil {
+		t.Fatal(err, body)
 	}
 }

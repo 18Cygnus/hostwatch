@@ -70,7 +70,7 @@ type channelWorld struct {
 	phone *phone
 }
 
-func newChannelWorld(t *testing.T, guard *netguard.Guard) *channelWorld {
+func newChannelWorld(t *testing.T, guard outbound) *channelWorld {
 	t.Helper()
 	w := &channelWorld{ruleWorld: &ruleWorld{fleet: newFleet(t)}, phone: newPhone(t)}
 	var err error

@@ -57,6 +57,10 @@ func New(kind string) (Config, bool) {
 	switch kind {
 	case "ntfy":
 		return &Ntfy{}, true
+	case "telegram":
+		return &Telegram{}, true
+	case "webhook":
+		return &Webhook{}, true
 	}
 	return nil, false
 }
@@ -86,15 +90,17 @@ const maxTitle = 120
 
 var prefixes = map[Event]string{Reminder: "Still firing: ", Recovered: "Recovered: "}
 
-func title(m Message) string {
+func heading(s string) string {
 	line := strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return ' '
 		}
 		return r
-	}, strings.ToValidUTF8(prefixes[m.Event]+m.Title, "�"))
+	}, strings.ToValidUTF8(s, "�"))
 	return clip(line, maxTitle, func(rune) int { return 1 })
 }
+
+func title(m Message) string { return heading(prefixes[m.Event] + m.Title) }
 
 func text(m Message) string {
 	head := "This is a test. Nothing is wrong."
