@@ -106,3 +106,18 @@ func TestFR_HOST_07_2_AHostRevokedBeforeItsEnrollReachesMetricsLeavesNoRows(t *t
 		t.Errorf("host %q left %d metric rows", id, rows)
 	}
 }
+
+func TestFR_AGENT_02_E1_04_ARolledBackEnrollmentLeavesTheSecretOfTheNextOne(t *testing.T) {
+	s, _, _ := enrollable(t)
+	const secret = "hwa_TESTTEST"
+	s.remember(digest(secret), "hst_rolled_back")
+	s.remember(digest(secret), "hst_committed")
+	s.Revoke("hst_rolled_back")
+	if id, ok := s.Host(secret); !ok || id != "hst_committed" || !s.alive("hst_committed") || s.alive("hst_rolled_back") {
+		t.Fatal("the rollback took the secret of the other host: ", id, ok)
+	}
+	s.Revoke("hst_committed")
+	if _, ok := s.Host(secret); ok || s.alive("hst_committed") {
+		t.Fatal("a deleted host keeps its secret")
+	}
+}
