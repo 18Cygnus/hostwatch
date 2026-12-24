@@ -357,7 +357,7 @@ func (v checksAPI) run(w http.ResponseWriter, r *http.Request) error {
 		return refusal{Status: http.StatusConflict, Code: "check_paused", Detail: "Resume the check to run it."}
 	case errors.Is(err, uptime.ErrStopped):
 		return refuse(http.StatusServiceUnavailable, "unavailable")
-	case err != nil && !errors.Is(err, uptime.ICMPNotPermitted):
+	case err != nil && !errors.Is(err, uptime.ICMPNotPermitted) && !errors.Is(err, uptime.HubOffline):
 		return err
 	}
 	ctx := context.WithoutCancel(r.Context())
@@ -366,7 +366,10 @@ func (v checksAPI) run(w http.ResponseWriter, r *http.Request) error {
 	}); auditErr != nil {
 		return auditErr
 	}
-	if err != nil {
+	switch {
+	case errors.Is(err, uptime.HubOffline):
+		return refusal{Status: http.StatusConflict, Code: "hub_offline", Detail: "The hub has no route out. Check the network of its machine."}
+	case err != nil:
 		return refusal{Status: http.StatusConflict, Code: "icmp_not_permitted",
 			Detail: "Ping is not permitted on this machine. Add the group of the hub to net.ipv4.ping_group_range, or give the hub CAP_NET_RAW."}
 	}

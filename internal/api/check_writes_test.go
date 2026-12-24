@@ -432,3 +432,19 @@ func TestFR_CHECK_13_1_2_3_C2_11_PingThisHost(t *testing.T) {
 		t.Fatalf("%+v", list[1])
 	}
 }
+
+func TestFR_CHECK_06_09_C2_07_RunNowWithoutARouteOutStoresNoResult(t *testing.T) {
+	w := newCheckWorld(t)
+	c := w.tcp(t, "db")
+	w.gives = func() uptime.Result { return uptime.Result{Error: uptime.HubOffline} }
+	if rec := w.run(t, c.ID); rec.Code != 409 || code(rec) != "hub_offline" {
+		t.Fatal(rec.Code, rec.Body)
+	}
+	after := w.check(t, c.ID)
+	if after.Check.ConfigError == nil || *after.Check.ConfigError != "hub_offline" || after.Check.LastResult != nil || len(after.Recent) != 0 {
+		t.Fatalf("%+v", after.Check)
+	}
+	if got := w.strings(t, "SELECT action FROM audit_events WHERE action = 'check.run'"); len(got) != 1 {
+		t.Fatal(got)
+	}
+}
