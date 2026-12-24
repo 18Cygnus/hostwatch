@@ -42,7 +42,7 @@ func newHubWorld(t *testing.T) *hubWorld {
 		t.Fatal(err)
 	}
 	log := slog.New(slog.NewTextHandler(lockedWriter{w.logs, make(chan struct{}, 1)}, nil))
-	feed := NewFeed(w.db, w.auth, w.clock, log)
+	feed := NewFeed(w.db, w.auth, w.clock, clock.RealTimers(), log)
 	feed.observe, feed.keepalive = 10*time.Millisecond, time.Hour
 	handlers := HubHandlers(w.db, w.auth, key, w.clock, log)
 	for id, h := range AccountHandlers(w.auth, w.clock, log) {

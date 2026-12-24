@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+version=$1
+for image in hub:hostwatch agent:hostwatch-agent; do
+	docker buildx build -f deploy/docker/Dockerfile --target "${image%:*}" --build-context bin=dist \
+		--platform linux/amd64,linux/arm64 -t "ghcr.io/18cygnus/${image#*:}:$version" \
+		--output "type=oci,dest=dist/${image#*:}.tar" .
+done

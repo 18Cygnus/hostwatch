@@ -31,12 +31,12 @@ const rollupConflict = ` ON CONFLICT (host_id, ts) DO UPDATE SET
 	uptime_min_seconds = excluded.uptime_min_seconds WHERE excluded.n > n`
 
 type tier struct {
-	mark        string
-	size, width int64
-	roll        func(ctx context.Context, tx *sqlitex.Tx, from, to int64, host string) error
+	mark, source string
+	size, width  int64
+	roll         func(ctx context.Context, tx *sqlitex.Tx, from, to int64, host string) error
 }
 
-var minuteTier = tier{minuteMark, 60, 5, statement("INSERT INTO host_rollups_1m " + rollupColumns + `
+var minuteTier = tier{minuteMark, "host_samples", 60, 5, statement("INSERT INTO host_rollups_1m " + rollupColumns + `
 	SELECT s.host_id, s.ts / 60 * 60, count(*), count(cpu_pct), count(mem_used_pct), count(load1), count(net_rx_bps), count(net_tx_bps),
 		avg(cpu_pct), max(cpu_pct), avg(mem_used_pct), max(mem_used_pct), min(mem_avail_pct),
 		avg(load1), max(load1), avg(net_rx_bps), max(net_rx_bps), avg(net_tx_bps), max(net_tx_bps), max(disk_used_pct),
@@ -44,7 +44,7 @@ var minuteTier = tier{minuteMark, 60, 5, statement("INSERT INTO host_rollups_1m 
 	FROM host_presence p CROSS JOIN host_samples s ON s.host_id = p.host_id AND s.ts >= ?1 AND s.ts < ?2
 	WHERE ?3 IN ('', p.host_id) GROUP BY s.host_id, s.ts / 60` + rollupConflict)}
 
-var hourTier = tier{hourMark, 3600, 1, statement("INSERT INTO host_rollups_1h " + rollupColumns + `
+var hourTier = tier{hourMark, "host_rollups_1m", 3600, 1, statement("INSERT INTO host_rollups_1h " + rollupColumns + `
 	SELECT s.host_id, s.ts / 3600 * 3600, sum(n), sum(cpu_n), sum(mem_n), sum(load1_n), sum(net_rx_n), sum(net_tx_n),
 		sum(cpu_avg * cpu_n) / sum(cpu_n), max(cpu_max),
 		sum(mem_used_avg * mem_n) / sum(mem_n), max(mem_used_max), min(mem_avail_pct_min),
@@ -55,7 +55,7 @@ var hourTier = tier{hourMark, 3600, 1, statement("INSERT INTO host_rollups_1h " 
 	FROM host_presence p CROSS JOIN host_rollups_1m s ON s.host_id = p.host_id AND s.ts >= ?1 AND s.ts < ?2
 	WHERE ?3 IN ('', p.host_id) GROUP BY s.host_id, s.ts / 3600` + rollupConflict)}
 
-var checkTier = tier{checkMark, 3600, 1, rollChecks}
+var checkTier = tier{checkMark, "check_results", 3600, 1, rollChecks}
 
 func statement(query string) func(context.Context, *sqlitex.Tx, int64, int64, string) error {
 	return func(ctx context.Context, tx *sqlitex.Tx, from, to int64, host string) error {
@@ -96,6 +96,15 @@ func catchUp(ctx context.Context, w *sqlitex.Writer, t tier, now, floor int64, c
 			return false, err
 		}
 		limit -= limit % t.size
+		if !ok {
+			empty := false
+			if err := tx.QueryRowContext(ctx, "SELECT NOT EXISTS (SELECT 1 FROM "+t.source+")").Scan(&empty); err != nil {
+				return false, err
+			}
+			if empty {
+				from = limit
+			}
+		}
 		if limit == 0 {
 			return true, nil
 		}

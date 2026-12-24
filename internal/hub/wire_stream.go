@@ -11,7 +11,7 @@ import (
 )
 
 func wireStream(ctx context.Context, db *sqlitex.DB, accounts *auth.Service, account map[string]http.Handler, key secrets.Key, o Options) (map[string]http.Handler, error) {
-	feed := api.NewFeed(db, accounts, o.Clock, o.Log)
+	feed := api.NewFeed(db, accounts, o.Clock, o.Timers, o.Log)
 	handlers := api.HubHandlers(db, accounts, key, o.Clock, o.Log)
 	handlers["getStream"] = feed
 	handlers["updateHubSettings"] = feed.Announce(handlers["updateHubSettings"])

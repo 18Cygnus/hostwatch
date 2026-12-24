@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"cmp"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -23,7 +24,7 @@ type machineTest struct {
 	bases map[string]string
 }
 
-func onARealMachine(t *testing.T) *machineTest {
+func realMachine(t *testing.T) *machineTest {
 	t.Helper()
 	if os.Getenv("HW_REAL_INSTALL") == "" {
 		t.Skip("installs on this machine: run only on a disposable one, as root, with HW_REAL_INSTALL=1")
@@ -32,20 +33,6 @@ func onARealMachine(t *testing.T) *machineTest {
 		t.Fatal("HW_REAL_INSTALL needs root")
 	}
 	m := &machineTest{t, newHub(t), map[string]string{}}
-	for _, version := range []string{"0.0.1", "0.0.2"} {
-		out := filepath.Join(t.TempDir(), "hw")
-		m.command("env", "CGO_ENABLED=0", "go", "build", "-buildvcs=false",
-			"-ldflags", "-s -w -X github.com/18cygnus/hostwatch/internal/version.Version="+version, "-o", out, "../cmd/hw")
-		if got := m.command("file", out); !strings.Contains(got, "statically linked") {
-			t.Fatalf("not static: %s", got)
-		}
-		binary, err := os.ReadFile(out)
-		if err != nil {
-			t.Fatal(err)
-		}
-		m.bases[version] = m.hub.release(t, version, binary)
-		m.hub.files["/"+version+"/install.sh"] = content([]byte(InstallScript(m.hub.URL, version)))
-	}
 	const ca = "/usr/local/share/ca-certificates/hostwatch-test.crt"
 	write(t, ca, m.hub.ca(), 0o644)
 	t.Cleanup(func() {
@@ -54,6 +41,72 @@ func onARealMachine(t *testing.T) *machineTest {
 	})
 	m.command("update-ca-certificates")
 	return m
+}
+
+func onARealMachine(t *testing.T) *machineTest {
+	t.Helper()
+	m := realMachine(t)
+	for _, version := range []string{"0.0.1", "0.0.2"} {
+		binary := m.build(version)
+		m.bases[version] = m.hub.release(t, version, binary)
+		m.hub.files["/"+version+"/install.sh"] = content([]byte(InstallScript(m.hub.URL, version)))
+	}
+	return m
+}
+
+func (m *machineTest) build(version string) []byte {
+	m.Helper()
+	out := filepath.Join(m.TempDir(), "hw")
+	m.command("env", "CGO_ENABLED=0", "go", "build", "-buildvcs=false",
+		"-ldflags", "-s -w -X github.com/18cygnus/hostwatch/internal/version.Version="+version, "-o", out, "../cmd/hw")
+	if got := m.command("file", out); !strings.Contains(got, "statically linked") {
+		m.Fatalf("not static: %s", got)
+	}
+	binary, err := os.ReadFile(out)
+	if err != nil {
+		m.Fatal(err)
+	}
+	return binary
+}
+
+func (m *machineTest) image(target, name string) (image, version string) {
+	m.Helper()
+	version = os.Getenv("HW_IMAGE_VERSION")
+	built := version != ""
+	version = cmp.Or(version, "0.0.1")
+	image = "ghcr.io/18cygnus/" + name + ":" + version
+	if !built {
+		m.command("docker", "build", "-q", "-f", "docker/Dockerfile", "--target", target, "--build-arg", "VERSION="+version, "-t", image, "..")
+	}
+	if user := m.command("docker", "image", "inspect", "-f", "{{.Config.User}}", image); user != "65532:65532\n" {
+		m.Errorf("%s: user %q", image, user)
+	}
+	for _, shell := range []string{"/bin/sh", "/bin/bash", "/busybox/sh"} {
+		if out, err := exec.Command("docker", "run", "--rm", "--entrypoint", shell, image, "-c", "true").CombinedOutput(); err == nil {
+			m.Errorf("%s has %s: %s", image, shell, out)
+		}
+	}
+	container := strings.TrimSpace(m.command("docker", "create", image))
+	for _, path := range []string{"/THIRD_PARTY_LICENSES", "/usr/share/doc/ca-certificates/copyright"} {
+		m.command("docker", "cp", container+":"+path, filepath.Join(m.TempDir(), "notice"))
+	}
+	m.command("docker", "rm", container)
+	if got := m.command("docker", "run", "--rm", image, "--version"); got != "hw "+version+" protocol_version=1\n" {
+		m.Errorf("%s: %q", image, got)
+	}
+	return image, version
+}
+
+func (m *machineTest) healthy(container string) {
+	m.Helper()
+	status := ""
+	for range 180 {
+		if status = strings.TrimSpace(m.command("docker", "inspect", "-f", "{{.State.Health.Status}}", container)); status == "healthy" {
+			return
+		}
+		time.Sleep(time.Second)
+	}
+	m.Fatalf("%s is %s:\n%s", container, status, m.command("docker", "inspect", "-f", "{{json .State.Health}}", container))
 }
 
 func (m *machineTest) command(name string, args ...string) string {
@@ -397,18 +450,9 @@ func TestAC_AGENT_30_OnARealMachine(t *testing.T) {
 }
 
 func TestFR_AGENT_11_DockerImageAndCompose(t *testing.T) {
-	m := onARealMachine(t)
+	m := realMachine(t)
 	m.separateHome()
-	const image = "ghcr.io/18cygnus/hostwatch-agent:0.0.1"
-	m.command("docker", "build", "-q", "-f", "docker/Dockerfile.agent", "--build-arg", "VERSION=0.0.1", "-t", image, "..")
-	if user := m.command("docker", "image", "inspect", "-f", "{{.Config.User}}", image); user != "65532:65532\n" {
-		t.Errorf("image user %q", user)
-	}
-	for _, shell := range []string{"/bin/sh", "/bin/bash", "/busybox/sh"} {
-		if out, err := exec.Command("docker", "run", "--rm", "--entrypoint", shell, image, "-c", "true").CombinedOutput(); err == nil {
-			t.Errorf("the image has %s: %s", shell, out)
-		}
-	}
+	image, version := m.image("agent", "hostwatch-agent")
 	for _, path := range []string{"../dist/probe", "../web/tools/node_modules/probe"} {
 		m.command("mkdir", "-p", filepath.Dir(path))
 		write(t, path, []byte("x"), 0o644)
@@ -428,7 +472,7 @@ func TestFR_AGENT_11_DockerImageAndCompose(t *testing.T) {
 		t.Errorf("no CA bundle in the image: %v", err)
 	}
 
-	compose := AgentCompose(m.hub.URL, "0.0.1", "hwe_TESTSECRET")
+	compose := AgentCompose(m.hub.URL, version, "hwe_TESTSECRET")
 	write(t, dir+"/compose.yaml", []byte(compose), 0o600)
 	write(t, dir+"/test-ca.yaml", []byte("services:\n  hostwatch-agent:\n    volumes:\n      - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro\n"), 0o600)
 	up := []string{"compose", "-p", "hwtest", "-f", dir + "/compose.yaml", "-f", dir + "/test-ca.yaml"}
@@ -444,6 +488,7 @@ func TestFR_AGENT_11_DockerImageAndCompose(t *testing.T) {
 	if len(enrolls) != 1 || enrolls[0].Host.Hostname == "" || len(pushes) == 0 {
 		t.Errorf("enrolls %+v", enrolls)
 	}
+	m.healthy(strings.TrimSpace(do("ps", "-q")))
 	do("restart")
 	m.nextDisks(m.pushCount())
 	if enrolls, _ := m.hub.seen(); len(enrolls) != 1 {

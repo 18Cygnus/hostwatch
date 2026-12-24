@@ -24,6 +24,8 @@ const (
 	exitUsage  = 2
 	exitIO     = 74
 	exitConfig = 78
+
+	folderHint = "this user may not use those folders: pass --data-dir DIR and --config-dir DIR that it can write, or run as the hub's own user"
 )
 
 func runHub(args []string, stdout, stderr io.Writer) int {
@@ -43,6 +45,7 @@ func runHub(args []string, stdout, stderr io.Writer) int {
 	context.AfterFunc(ctx, stop)
 	if err := hub.Run(ctx, hub.Options{Config: cfg, Log: log, UI: web.FS, AppJS: web.AppJS}); err != nil {
 		fmt.Fprintln(stderr, "hw hub:", err)
+		hintFolders(stderr, err)
 		return exitCode(err)
 	}
 	return 0
@@ -59,9 +62,17 @@ func loadConfig(command, usage string, args []string, stdout, stderr io.Writer) 
 		return cfg, exitUsage, false
 	case err != nil:
 		fmt.Fprintln(stderr, command+":", err)
+		hintFolders(stderr, err)
 		return cfg, exitConfig, false
 	}
 	return cfg, 0, true
+}
+
+func hintFolders(stderr io.Writer, err error) {
+	var network *net.OpError
+	if errors.Is(err, fs.ErrPermission) && !errors.As(err, &network) {
+		fmt.Fprintln(stderr, "hw:", folderHint)
+	}
 }
 
 func exitCode(err error) int {
