@@ -4,6 +4,7 @@ import (
 	"io"
 	"net"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -53,6 +54,22 @@ func TestFR_CHECK_04_OneDeadAddressDoesNotFailTheCheck(t *testing.T) {
 		s.Timeout = 4 * time.Second
 		expect(t, probe(t, s), "", 0)
 	}
+}
+
+func TestFR_CHECK_03_ASilentFirstAddressDoesNotFailAnHTTPCheck(t *testing.T) {
+	_, port, err := net.SplitHostPort(strings.TrimPrefix(web(t, answer(200, "")), "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	number, err := strconv.Atoi(port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	silentPort(t, "127.0.0.2", number)
+	resolving(t, map[string][]string{"silent.test": {"127.0.0.2", "127.0.0.1"}}, 0)
+	s := httpSpec("http://" + net.JoinHostPort("silent.test", port))
+	s.Timeout = 4 * time.Second
+	expect(t, probe(t, s), "", 200)
 }
 
 func TestFR_CHECK_04_ALookupWithoutAnAnswerIsDNS(t *testing.T) {
