@@ -800,3 +800,28 @@ func TestFR_ALERT_16_FR_HOST_07_P2_1_DeletingAHostClosesTheIncidentsOfTheRulesSc
 		t.Error("the host closer runs first, while the host is still there", w.closer.calls)
 	}
 }
+
+func TestFR_AUTH_09_FR_ALERT_16_P3_1_ATokenThatSwitchesARuleOffIsNamedAndTheHostOfEachIncidentIsSent(t *testing.T) {
+	w := newRuleWorld(t)
+	host := w.enroll(t, w.invite(t, ""), "edge").HostID
+	incident := w.ruleIncident(t, "a", ruleOffline, "open", w.clock.Now())
+	w.exec(t, "UPDATE incidents SET host_id = ? WHERE id = ?", host, incident)
+	token := w.tokenFor(t, w.admin, "write")
+	w.ruleAudit(t)
+	w.clock.Advance(time.Second)
+	rec := w.call(t, "/api/v1/alert-rules/{rule_id}", request{method: "PATCH", url: "/api/v1/alert-rules/" + ruleOffline, body: `{"enabled":false}`, as: token})
+	if rec.Code != 200 {
+		t.Fatal(rec.Code, rec.Body)
+	}
+	if got := w.ruleAudit(t); !slices.Equal(got, []string{`alert_rule.update 1 alert_rule {"enabled":false,"fields":["enabled"],"incidents_closed":1}`}) {
+		t.Error("audit", got)
+	}
+	want := `incident.changed {"incident_id":"` + incident + `","change":"resolved","status":"resolved","severity":"crit","host_id":"` + host + `","check_id":null}`
+	if got := w.published(); len(got) != 2 || got[0] != want {
+		t.Error(got, "want", want)
+	}
+	label := w.strings(t, "SELECT actor_label FROM incident_events")[0]
+	if !strings.HasPrefix(label, "token:hwt_") {
+		t.Error("the timeline does not name the token", label)
+	}
+}
