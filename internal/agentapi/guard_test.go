@@ -120,7 +120,7 @@ type pokes []string
 
 func (p *pokes) Poke(hostID string) { *p = append(*p, hostID) }
 
-func TestFR_METRIC_05_AStoredPushPokesTheAlertEngine(t *testing.T) {
+func TestFR_METRIC_05_EveryAuthenticatedPushPokesTheAlertEngine(t *testing.T) {
 	h := newHub(t)
 	a := h.enroll("app")
 	var got pokes
@@ -130,7 +130,7 @@ func TestFR_METRIC_05_AStoredPushPokesTheAlertEngine(t *testing.T) {
 	body := a.body(0)
 	body["interval_seconds"] = 0
 	refused(h, a.send(encode(body)), 422, "validation_failed")
-	if !slices.Equal(got, []string{a.id}) {
+	if !slices.Equal(got, []string{a.id, a.id, a.id}) {
 		t.Fatalf("poked %q", got)
 	}
 }

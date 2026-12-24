@@ -28,8 +28,8 @@ type rules struct {
 	publish func(string, any)
 }
 
-func RuleHandlers(db *sqlitex.DB, publish func(string, any), c clock.Clock, log *slog.Logger) map[string]http.Handler {
-	v := rules{inventory{db: db, clock: c, log: log}, publish}
+func RuleHandlers(db *sqlitex.DB, publish func(string, any), engine *alert.Engine, c clock.Clock, log *slog.Logger) map[string]http.Handler {
+	v := rules{inventory{db: db, engine: engine, clock: c, log: log}, publish}
 	return jsonHandlers(log, map[string]func(http.ResponseWriter, *http.Request) error{
 		"listAlertRules":      v.list,
 		"getAlertRule":        v.get,
@@ -93,6 +93,13 @@ func (v rules) views(ctx context.Context, tx *sqlitex.Tx, id string, now time.Ti
 			params = r.Params.View()
 		} else {
 			status.Health, status.HealthMessage = "broken", optional("invalid stored parameters")
+		}
+		pending, noData := v.engine.Condition(r.ID)
+		if pending && status.State == "ok" {
+			status.State = "pending"
+		}
+		if noData && status.Health == "ok" {
+			status.Health = "no_data"
 		}
 		out[i] = ruleView{ID: r.ID, IsSystem: r.System, Safety: r.Safety, ruleSettings: ruleSettings{
 			Name: r.Name, Kind: r.Kind, PresetKey: optional(r.PresetKey), Urgency: r.Urgency, Enabled: r.Enabled,

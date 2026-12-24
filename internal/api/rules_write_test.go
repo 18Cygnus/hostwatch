@@ -18,6 +18,7 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 
+	"github.com/18cygnus/hostwatch/internal/alert"
 	"github.com/18cygnus/hostwatch/internal/proto"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -424,7 +425,8 @@ func TestFR_ALERT_16_L1_04_KilledWhileSwitchingARuleOff(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		handler := RuleHandlers(db, func(string, any) {}, testkit.NewClock(), slog.Default())["updateAlertRule"]
+		engine := alert.New(db, testkit.NewClock(), testkit.NewClock(), func(string, any) {}, slog.Default())
+		handler := RuleHandlers(db, func(string, any) {}, engine, testkit.NewClock(), slog.Default())["updateAlertRule"]
 		r := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(`{"enabled":false}`))
 		r.SetPathValue("rule_id", ruleOffline)
 		fmt.Println("patching")
@@ -792,12 +794,9 @@ func TestFR_ALERT_16_FR_HOST_07_P2_1_DeletingAHostClosesTheIncidentsOfTheRulesSc
 	left := []string{w.ruleIncident(t, "c", other, "open", w.clock.Now()), w.ruleIncident(t, "d", ruleOffline, "open", w.clock.Now())}
 	w.send(t, "DELETE", "/api/v1/hosts/{host_id}", "/api/v1/hosts/"+gone, "", 204)
 	got := w.strings(t, "SELECT id || ' ' || status || ' ' || coalesce(resolve_reason, '-') FROM incidents ORDER BY id")
-	want := []string{closed[0] + " resolved rule_disabled", closed[1] + " resolved rule_disabled", left[0] + " open -", left[1] + " open -"}
+	want := []string{closed[0] + " resolved host_deleted", closed[1] + " resolved rule_disabled", left[0] + " open -", left[1] + " open -"}
 	if !slices.Equal(got, want) {
 		t.Error(got, "want", want)
-	}
-	if len(w.closer.calls) != 1 || !strings.HasPrefix(w.closer.calls[0], "host_deleted "+gone+" true") {
-		t.Error("the host closer runs first, while the host is still there", w.closer.calls)
 	}
 }
 

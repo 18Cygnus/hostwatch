@@ -176,8 +176,9 @@ func (v inventory) updateHost(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
+	var closed []storeconfig.ClosedIncident
 	err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
-		name, paused, err := storeconfig.HostState(ctx, tx, id)
+		name, group, paused, err := storeconfig.HostState(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -209,46 +210,65 @@ func (v inventory) updateHost(w http.ResponseWriter, r *http.Request) error {
 		if err := storeconfig.UpdateHost(ctx, tx, id, change, now.Unix()); err != nil {
 			return err
 		}
-		if pause := p.Paused.value; pause != nil && *pause && !paused {
-			if err := v.closeIncidents(tx, id, "host_paused", now); err != nil {
+		pause := p.Paused.value
+		if pause != nil && *pause && !paused {
+			if closed, err = closeHost(ctx, tx, r, id, "host_paused", "resolved", "Closed because the host was paused", now); err != nil {
 				return err
 			}
 		}
-		return audited(tx, r, now, "host.update", "host", id, p.audit())
+		if err := audited(tx, r, now, "host.update", "host", id, p.audit()); err != nil {
+			return err
+		}
+		switch {
+		case pause != nil && !*pause && paused:
+			v.engine.Resume(id)
+		case pause != nil && *pause != paused || p.GroupID.value != nil && *p.GroupID.value != group:
+			v.engine.Reset(id)
+		}
+		return nil
 	})
 	if err != nil {
 		return err
 	}
+	v.engine.Closed(ctx, closed)
 	return v.sendHost(w, r)
 }
 
-func (v inventory) closeIncidents(tx *sqlitex.Tx, hostID, reason string, now time.Time) error {
-	if v.incidents == nil {
-		return nil
-	}
-	return v.incidents.CloseHost(tx, hostID, reason, now)
+func closeHost(ctx context.Context, tx *sqlitex.Tx, r *http.Request, hostID, reason, event, text string, now time.Time) ([]storeconfig.ClosedIncident, error) {
+	p := principalOf(r)
+	return storeconfig.CloseHostIncidents(ctx, tx, hostID, storeconfig.Closing{Reason: reason, Event: event, Text: text,
+		ActorUserID: p.User.ID, ActorLabel: p.Label(), At: now})
 }
 
 func (v inventory) deleteHost(w http.ResponseWriter, r *http.Request) error {
 	id := r.PathValue("host_id")
 	ctx := context.WithoutCancel(r.Context())
 	v.ingest.Revoke(id)
+	var closed []storeconfig.ClosedIncident
 	err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
-		if err := v.closeIncidents(tx, id, "host_deleted", now); err != nil {
+		own, err := closeHost(ctx, tx, r, id, "host_deleted", "host_deleted", "Closed because the host was deleted", now)
+		if err != nil {
 			return err
 		}
-		if _, err := closeRules(ctx, tx, r, id, "rule_disabled", "switched off", now); err != nil {
+		scoped, err := closeRules(ctx, tx, r, id, "rule_disabled", "switched off", now)
+		if err != nil {
 			return err
 		}
+		closed = append(own, scoped...)
 		name, err := storeconfig.DeleteHost(ctx, tx, id)
 		if err != nil {
 			return err
 		}
-		return audited(tx, r, now, "host.delete", "host", id, map[string]any{"name": name})
+		if err := audited(tx, r, now, "host.delete", "host", id, map[string]any{"name": name}); err != nil {
+			return err
+		}
+		v.engine.Reset(id)
+		return nil
 	})
 	if err != nil {
 		return err
 	}
+	v.engine.Closed(ctx, closed)
 	if err := v.ingest.Sweep(ctx, id); err != nil {
 		v.log.Error("metrics of a deleted host not swept", "host_id", id, "error", err)
 	}

@@ -1,0 +1,18 @@
+package hub
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/18cygnus/hostwatch/internal/alert"
+	"github.com/18cygnus/hostwatch/internal/api"
+	"github.com/18cygnus/hostwatch/internal/ingest"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+)
+
+func wireAlert(ctx context.Context, db *sqlitex.DB, stream map[string]http.Handler, service *ingest.Service, o Options) *alert.Engine {
+	engine := alert.New(db, o.Clock, o.Timers, stream["getStream"].(*api.Feed).Publish, o.Log)
+	service.Alerts = engine
+	o.background.Go(func() { engine.Run(ctx) })
+	return engine
+}

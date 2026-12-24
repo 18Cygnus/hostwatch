@@ -13,6 +13,7 @@ import (
 
 	"github.com/18cygnus/hostwatch/internal/proto"
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
 func (f *fleet) reporting(t *testing.T, name string, change ...func(*proto.PushRequest)) string {
@@ -166,7 +167,18 @@ func TestFR_HOST_07_A3_ADeleteFinishesAfterTheClientHangsUp(t *testing.T) {
 	f := newFleet(t)
 	id := f.reporting(t, "app")
 	ctx, hangUp := context.WithCancel(t.Context())
-	f.closer.during = hangUp
+	held, release := make(chan struct{}), make(chan struct{})
+	go f.db.Hostwatch.Writer.Do(context.Background(), func(*sqlitex.Tx) error {
+		close(held)
+		<-release
+		return nil
+	})
+	<-held
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		hangUp()
+		close(release)
+	}()
 	req := httptest.NewRequest(http.MethodDelete, "/api/v1/hosts/"+id, nil).WithContext(ctx)
 	req.AddCookie(&http.Cookie{Name: "hw_session", Value: f.admin.cookie})
 	req.Header.Set("X-CSRF-Token", f.admin.csrf)

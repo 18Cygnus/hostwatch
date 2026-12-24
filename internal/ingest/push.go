@@ -121,10 +121,13 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 	if err := s.setFacts(ctx, hostID, facts, hostFacts(r.AgentVersion, &r.Host)); err != nil {
 		s.log.Error("host facts not updated", "host_id", hostID, "error", err)
 	}
+	return response, nil
+}
+
+func (s *Service) Poke(hostID string) {
 	if s.Alerts != nil {
 		s.Alerts.Poke(hostID)
 	}
-	return response, nil
 }
 
 func ahead(received time.Time, r *proto.PushRequest) bool {
