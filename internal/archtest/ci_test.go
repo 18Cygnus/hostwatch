@@ -190,3 +190,29 @@ func TestCI_HeavyRunsOnlyByHandAsAnotherUserAndSavesNoCache(t *testing.T) {
 		}
 	}
 }
+
+func TestCI_R0_09_BlockedUnshareStopsWithOneLineNamingTheWayOut(t *testing.T) {
+	makeOffline := func(args ...string) (string, error) {
+		cmd := exec.Command("make", append([]string{"-s", "GO=true"}, args...)...)
+		cmd.Dir = filepath.Join("..", "..")
+		cmd.Env = append(os.Environ(), "MAKEFLAGS=")
+		var stdout strings.Builder
+		cmd.Stdout = &stdout
+		err := cmd.Run()
+		return stdout.String(), err
+	}
+	for _, target := range []string{"test-race", "test-extra"} {
+		out, err := makeOffline(target, "OFFLINE=false")
+		if err == nil || strings.Count(out, "\n") != 1 {
+			t.Errorf("%s: %v %q", target, err, out)
+		}
+		for _, way := range []string{"kernel.apparmor_restrict_unprivileged_userns=0", "OFFLINE="} {
+			if !strings.Contains(out, way) {
+				t.Errorf("%s: %q does not name %s", target, out, way)
+			}
+		}
+		if out, err := makeOffline(target, "OFFLINE="); err != nil || out != "" {
+			t.Errorf("%s without a namespace: %v %q", target, err, out)
+		}
+	}
+}

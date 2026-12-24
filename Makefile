@@ -16,7 +16,7 @@ SHARD_e2e    = ./internal/testkit/e2e
 SHARD_rest   = $(filter-out $(shell $(GO) list $(SHARD_api) $(SHARD_hub) $(SHARD_store) $(SHARD_agent) $(SHARD_e2e)),$(shell $(GO) list ./...))
 TEST_PKGS    = $(if $(TEST_SHARD),$(SHARD_$(TEST_SHARD)),./...)
 
-.PHONY: check fmt tidy vet staticcheck vuln test test-race test-extra ui-diff ui-check ui-lint ui-types ui-test ui-e2e benchcmp spec-sync spec-check build build-dev build-all
+.PHONY: check fmt tidy vet staticcheck vuln test offline test-race test-extra ui-diff ui-check ui-lint ui-types ui-test ui-e2e benchcmp spec-sync spec-check build build-dev build-all
 
 check: fmt tidy vet staticcheck vuln test ui-diff spec-check build-all
 
@@ -40,11 +40,14 @@ vuln:
 
 test: test-race test-extra
 
-test-race:
+offline:
+	@$(OFFLINE) true 2>/dev/null || { echo "make: the tests run without network through 'unshare -rn', which fails here (stock Ubuntu blocks it): run 'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0', or test with network with 'make check OFFLINE='"; exit 1; }
+
+test-race: offline
 	$(GO) mod download
 	$(OFFLINE) $(GO) test -race -count=1 $(TEST_PKGS)
 
-test-extra:
+test-extra: offline
 	$(GO) mod download
 	$(OFFLINE) $(GO) test -race -count=1 -tags dev $(DEV_PACKAGES)
 	$(OFFLINE) $(GO) test -count=1 -run '^TestFR_AUTH_05_S1_08_BurstPeakRSS$$' ./internal/auth
