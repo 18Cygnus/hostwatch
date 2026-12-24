@@ -1,0 +1,312 @@
+package netguard
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptrace"
+	"net/netip"
+	"net/url"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"syscall"
+)
+
+const (
+	maxRedirects   = 5
+	maxBodyBytes   = 1 << 20
+	maxHeaderBytes = 64 << 10
+)
+
+type Code string
+
+const (
+	Timeout       Code = "timeout"
+	DNSFailed     Code = "dns_failed"
+	ConnectFailed Code = "connect_failed"
+	TLSFailed     Code = "tls_failed"
+	HTTP3xx       Code = "http_3xx"
+	HTTP4xx       Code = "http_4xx"
+	HTTP5xx       Code = "http_5xx"
+	BlockedTarget Code = "blocked_target"
+)
+
+var (
+	ErrCredentials   = errors.New("target URL has credentials")
+	ErrInvalidTarget = errors.New("target is not a URL or a host and port")
+	errNoDeadline    = errors.New("netguard: the context needs a deadline")
+)
+
+type Error struct {
+	Code   Code
+	Status int
+	cause  error
+}
+
+func (e *Error) Error() string {
+	if e.Status != 0 {
+		return fmt.Sprintf("%s (%d)", e.Code, e.Status)
+	}
+	return string(e.Code)
+}
+
+func (e *Error) Unwrap() error { return e.cause }
+
+func StatusError(status int) error {
+	code := ConnectFailed
+	switch status / 100 {
+	case 2:
+		return nil
+	case 3:
+		code = HTTP3xx
+	case 4:
+		code = HTTP4xx
+	case 5:
+		code = HTTP5xx
+	}
+	return &Error{Code: code, Status: status}
+}
+
+func classify(ctx context.Context, err error, inHandshake bool) error {
+	var known *Error
+	var dns *net.DNSError
+	var timeout net.Error
+	var errno syscall.Errno
+	var cert *tls.CertificateVerificationError
+	out := &Error{Code: ConnectFailed}
+	switch {
+	case errors.As(err, &known):
+		return known
+	case errors.As(err, &dns) && !dns.IsTimeout:
+		out.Code = DNSFailed
+	case ctx.Err() != nil || errors.As(err, &timeout) && timeout.Timeout():
+		out.Code = Timeout
+	case inHandshake:
+		out.Code = TLSFailed
+	}
+	switch {
+	case ctx.Err() == context.Canceled:
+		out.cause = context.Canceled
+	case errors.As(err, &cert):
+		out.cause = cert
+	case errors.As(err, &errno):
+		out.cause = errno
+	}
+	return out
+}
+
+var (
+	nat64     = netip.MustParsePrefix("64:ff9b::/96")
+	sixToFour = netip.MustParsePrefix("2002::/16")
+	global6   = netip.MustParsePrefix("2000::/3")
+	never4    = prefixes("0.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "224.0.0.0/3")
+	private   = prefixes("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7")
+)
+
+func prefixes(list ...string) (out []netip.Prefix) {
+	for _, s := range list {
+		out = append(out, netip.MustParsePrefix(s))
+	}
+	return out
+}
+
+func in(list []netip.Prefix, a netip.Addr) bool {
+	return slices.ContainsFunc(list, func(p netip.Prefix) bool { return p.Contains(a) })
+}
+
+type Guard struct {
+	allowPrivate func() bool
+	resolver     *net.Resolver
+	seenAs       func(netip.Addr) netip.Addr
+}
+
+func New(allowPrivate func() bool) *Guard {
+	return &Guard{allowPrivate: allowPrivate, resolver: net.DefaultResolver, seenAs: func(a netip.Addr) netip.Addr { return a }}
+}
+
+func PermitLoopback() *Guard {
+	g := New(func() bool { return false })
+	g.seenAs = func(a netip.Addr) netip.Addr {
+		if a.IsLoopback() {
+			return netip.MustParseAddr("192.0.2.1")
+		}
+		return a
+	}
+	return g
+}
+
+func (g *Guard) permits(a netip.Addr) bool {
+	a = g.seenAs(a).Unmap()
+	translated := nat64.Contains(a)
+	if b := a.As16(); translated {
+		a = netip.AddrFrom4([4]byte(b[12:]))
+	} else if sixToFour.Contains(a) {
+		a = netip.AddrFrom4([4]byte(b[2:6]))
+	}
+	switch {
+	case a.Is4() && in(never4, a):
+		return false
+	case translated || in(private, a):
+		return g.allowPrivate()
+	}
+	return a.Is4() || global6.Contains(a)
+}
+
+func (g *Guard) control(_, address string, _ syscall.RawConn) error {
+	ap, err := netip.ParseAddrPort(address)
+	if err != nil || !g.permits(ap.Addr()) {
+		return &Error{Code: BlockedTarget}
+	}
+	return nil
+}
+
+func (g *Guard) dialer() *net.Dialer {
+	return &net.Dialer{Resolver: g.resolver, Control: g.control}
+}
+
+func checkHost(host string) error {
+	if host == "" {
+		return &Error{Code: BlockedTarget, cause: ErrInvalidTarget}
+	}
+	if _, err := netip.ParseAddr(host); err == nil {
+		return nil
+	}
+	labels := strings.Split(strings.ToLower(strings.TrimSuffix(host, ".")), ".")
+	last, digits := labels[len(labels)-1], "0123456789"
+	if hex, ok := strings.CutPrefix(last, "0x"); ok {
+		last, digits = "0"+hex, "0123456789abcdef"
+	}
+	if last != "" && strings.Trim(last, digits) == "" {
+		return &Error{Code: BlockedTarget}
+	}
+	return nil
+}
+
+func checkURL(u *url.URL) error {
+	switch {
+	case u.Scheme != "http" && u.Scheme != "https":
+		return &Error{Code: BlockedTarget}
+	case u.User != nil:
+		return &Error{Code: BlockedTarget, cause: ErrCredentials}
+	}
+	return checkHost(u.Hostname())
+}
+
+func (g *Guard) CheckURL(ctx context.Context, rawURL string) error {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return &Error{Code: BlockedTarget, cause: ErrInvalidTarget}
+	}
+	if err := checkURL(u); err != nil {
+		return err
+	}
+	_, err = g.Resolve(ctx, u.Hostname())
+	return err
+}
+
+func (g *Guard) Resolve(ctx context.Context, host string) ([]netip.Addr, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		return nil, errNoDeadline
+	}
+	if err := checkHost(host); err != nil {
+		return nil, err
+	}
+	addrs, err := g.resolver.LookupNetIP(ctx, "ip", host)
+	if err != nil {
+		return nil, classify(ctx, err, false)
+	}
+	for i, a := range addrs {
+		if !g.permits(a) {
+			return nil, &Error{Code: BlockedTarget}
+		}
+		addrs[i] = a.Unmap()
+	}
+	return addrs, nil
+}
+
+func (g *Guard) Dial(ctx context.Context, address string) (net.Conn, error) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return nil, errNoDeadline
+	}
+	host, _, _ := net.SplitHostPort(address)
+	if err := checkHost(host); err != nil {
+		return nil, err
+	}
+	c, err := g.dialer().DialContext(ctx, "tcp", address)
+	if err != nil {
+		return nil, classify(ctx, err, false)
+	}
+	return c, c.SetDeadline(deadline)
+}
+
+type Options struct {
+	MaxRedirects  int
+	SkipTLSVerify bool
+}
+
+func admit(req *http.Request) error {
+	if _, ok := req.Context().Deadline(); !ok {
+		return errNoDeadline
+	}
+	return checkURL(req.URL)
+}
+
+func (g *Guard) Do(req *http.Request, o Options) (*http.Response, error) {
+	if err := admit(req); err != nil {
+		if req.Body != nil {
+			req.Body.Close()
+		}
+		return nil, err
+	}
+	var handshakeFailed atomic.Bool
+	transport := &http.Transport{
+		DialContext:            g.dialer().DialContext,
+		TLSClientConfig:        &tls.Config{InsecureSkipVerify: o.SkipTLSVerify},
+		DisableKeepAlives:      true,
+		DisableCompression:     true,
+		MaxResponseHeaderBytes: maxHeaderBytes,
+	}
+	defer transport.CloseIdleConnections()
+	client := http.Client{
+		Transport: transport,
+		CheckRedirect: func(next *http.Request, via []*http.Request) error {
+			switch first := via[0]; {
+			case o.MaxRedirects <= 0 || (first.Method != http.MethodGet && first.Method != http.MethodHead):
+				return http.ErrUseLastResponse
+			case len(via) > min(o.MaxRedirects, maxRedirects):
+				return &Error{Code: HTTP3xx, Status: next.Response.StatusCode}
+			case next.URL.Scheme != first.URL.Scheme || next.URL.Host != first.URL.Host:
+				next.Header = http.Header{}
+			}
+			return checkURL(next.URL)
+		},
+	}
+	resp, err := client.Do(req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{
+		TLSHandshakeDone: func(_ tls.ConnectionState, err error) { handshakeFailed.Store(err != nil) },
+	})))
+	if err != nil {
+		return nil, classify(req.Context(), err, handshakeFailed.Load())
+	}
+	resp.Body = body{req.Context(), io.LimitReader(resp.Body, maxBodyBytes), resp.Body}
+	return resp, nil
+}
+
+type body struct {
+	ctx     context.Context
+	limited io.Reader
+	io.Closer
+}
+
+func (b body) Read(p []byte) (int, error) {
+	n, err := b.limited.Read(p)
+	if err != nil && err != io.EOF {
+		err = classify(b.ctx, err, false)
+	}
+	return n, err
+}
