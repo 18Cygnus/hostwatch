@@ -163,7 +163,7 @@ func text(m Message, lead string, escape func(string) string, most int, size fun
 	var alerts, runbooks []string
 	for _, a := range m.Alerts {
 		name, host, value, lasted := escape(heading(a.Title)), "", "", ""
-		if a.Title == m.Title {
+		if a.Title == m.Title && strings.HasSuffix(title(m), heading(a.Title)) {
 			name = ""
 		}
 		if shared == "" {

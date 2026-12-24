@@ -148,6 +148,15 @@ func TestFR_NOTIF_05_3_AFieldOfAnAlertStaysOnItsLineAndWithin120Characters(t *te
 	}
 }
 
+func TestFR_NOTIF_05_3_ATitleThatThePrefixCutsIsWholeInTheBody(t *testing.T) {
+	long := strings.Repeat("a", 110) + " on db-1"
+	for event, want := range map[notify.Event]string{notify.Firing: "Severity: critical", notify.Repeat: "Severity: critical\n\n" + long} {
+		if got := body(t, notify.Message{Event: event, Urgency: "wake", Title: long, Alerts: []notify.Alert{{Title: long}}}); got != want {
+			t.Errorf("%s: %q", event, got)
+		}
+	}
+}
+
 func TestFR_NOTIF_06_GoodNewsOfAWakeRuleDoesNotWakeAnyone(t *testing.T) {
 	r := receive(t, nil)
 	m := notify.Message{Event: notify.Resolved, Urgency: "wake", Title: "Disk full", Link: "https://hw.example/i",
