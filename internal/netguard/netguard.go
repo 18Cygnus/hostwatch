@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"syscall"
+	"time"
 	"unicode"
 )
 
@@ -169,8 +170,8 @@ func (g *Guard) control(_, address string, _ syscall.RawConn) error {
 	return nil
 }
 
-func (g *Guard) dialer() *net.Dialer {
-	return &net.Dialer{Resolver: g.resolver, Control: g.control}
+func (g *Guard) dialer(deadline time.Time) *net.Dialer {
+	return &net.Dialer{Deadline: deadline, Resolver: g.resolver, Control: g.control}
 }
 
 func checkHost(host string) error {
@@ -189,7 +190,7 @@ func checkHost(host string) error {
 		last, digits = "0"+hex, "0123456789abcdef"
 	}
 	if last != "" && strings.Trim(last, digits) == "" {
-		return &Error{Code: BlockedTarget}
+		return &Error{Code: BlockedTarget, cause: ErrInvalidTarget}
 	}
 	return nil
 }
@@ -252,7 +253,7 @@ func (g *Guard) Dial(ctx context.Context, address string) (net.Conn, error) {
 	if err := checkTarget(host, port); err != nil {
 		return nil, err
 	}
-	c, err := g.dialer().DialContext(ctx, "tcp", address)
+	c, err := g.dialer(deadline).DialContext(ctx, "tcp", address)
 	if err != nil {
 		return nil, classify(ctx, err, false)
 	}
@@ -266,7 +267,8 @@ type Options struct {
 
 func (g *Guard) Do(req *http.Request, o Options) (*http.Response, error) {
 	err := errNoDeadline
-	if _, ok := req.Context().Deadline(); ok {
+	deadline, ok := req.Context().Deadline()
+	if ok {
 		err = checkURL(req.URL)
 	}
 	if err != nil {
@@ -277,7 +279,7 @@ func (g *Guard) Do(req *http.Request, o Options) (*http.Response, error) {
 	}
 	var handshakeFailed atomic.Bool
 	transport := &http.Transport{
-		DialContext:            g.dialer().DialContext,
+		DialContext:            g.dialer(deadline).DialContext,
 		TLSClientConfig:        &tls.Config{InsecureSkipVerify: o.SkipTLSVerify},
 		DisableKeepAlives:      true,
 		DisableCompression:     true,

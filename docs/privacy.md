@@ -1,6 +1,6 @@
 # Privacy
 
-hostwatch has no telemetry, no analytics and no phone-home. The hub contacts only the destinations an admin configures: uptime check targets, notification channels, the optional heartbeat URL and the optional S3 backup endpoint. All of those calls go through `netguard`.
+hostwatch has no telemetry, no analytics and no phone-home. The hub contacts only the destinations an admin configures: uptime check targets, notification channels, the optional heartbeat URL and the optional S3 backup endpoint. All of those calls go through `netguard`; for a ping check `netguard` picks the address and `check` sends the echo request.
 
 `install.sh`, run by an admin on a monitored host, downloads the agent release and its checksums over HTTPS from the project's release page, or from `HW_DOWNLOAD_BASE`.
 
@@ -16,6 +16,7 @@ The packages that make outbound connections are listed below. `go test ./interna
 
 ```outbound
 internal/agent/client
+internal/check
 internal/cli
 internal/devtools
 internal/netguard

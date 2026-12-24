@@ -110,6 +110,19 @@ The commands in the README remove the hub and its data. These stay until you del
 
 `hw healthcheck` asks that address and exits 0 or 1. It takes the port from `listen`; `--url` names another address. The container image runs it as its health check. On a systemd machine run it as the hub user, which can read `hub.toml`: `sudo -u hostwatch hw healthcheck`.
 
+## Ping checks
+
+From the next version on, ping checks need permission to send ICMP echo requests. The Compose file already gives it. With systemd, run once:
+
+```sh
+echo 'net.ipv4.ping_group_range = 0 2147483647' | sudo tee /etc/sysctl.d/60-hostwatch-ping.conf
+sudo sysctl --system
+```
+
+This lets every group on the machine open ping sockets. Without it a ping check reports that ping is not permitted on this machine, not that the target is down. Delete the file when you remove the hub.
+
+A DNS server that does not answer the question for the IPv6 address (AAAA) of a name makes every check of that name fail. Give such a check the IP address instead.
+
 ## Logs
 
 The hub writes one line for every request, so a flood of requests can grow the log quickly. The Compose file caps it. With systemd, cap journald, for example in `/etc/systemd/journald.conf.d/hostwatch.conf`, and run `sudo systemctl restart systemd-journald`:

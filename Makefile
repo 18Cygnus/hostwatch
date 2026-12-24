@@ -53,7 +53,7 @@ test-extra: offline
 	$(GO) mod download
 	$(GOTEST) $(RACE) -count=1 -tags dev $(DEV_PACKAGES)
 	$(GOTEST) -count=1 -run '^TestFR_AUTH_05_S1_08_BurstPeakRSS$$' ./internal/auth
-	$(GOTEST) -count=1 -p 1 -run '_Timing_|_H3_02_|_L2_02_' ./internal/alert ./internal/api ./internal/hub
+	$(GOTEST) -count=1 -p 1 -run '_Timing_|_H3_02_|_L2_02_' ./internal/alert ./internal/api ./internal/check ./internal/hub
 
 ui-diff:
 	scripts/ui-diff

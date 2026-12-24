@@ -1164,3 +1164,18 @@ func TestFR_CHECK_04_DialFailuresAreFixedCodes(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestFR_CHECK_12_ANumericTypoIsAnInvalidTarget(t *testing.T) {
+	g := guard(on)
+	ctx := deadline(t, time.Second)
+	for _, host := range []string{"192.168.1.300", "192.168.1", "10.0.0.256", "2130706433", "0x7f.1"} {
+		_, resolveErr := g.Resolve(ctx, host)
+		_, dialErr := g.Dial(ctx, host+":80")
+		for door, err := range map[string]error{"save": g.CheckURL(ctx, "http://"+host+"/"), "resolve": resolveErr, "dial": dialErr} {
+			wantCode(t, err, BlockedTarget)
+			if !errors.Is(err, ErrInvalidTarget) {
+				t.Errorf("%s %q: %v is not an invalid target", door, host, errors.Unwrap(err))
+			}
+		}
+	}
+}
