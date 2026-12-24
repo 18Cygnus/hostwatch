@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -57,6 +58,20 @@ func TestFR_HUB_02_R0_06_HealthcheckExitCodeFollowsTheHub(t *testing.T) {
 		if code != c.code || out != "" || !strings.Contains(errb, c.says) || (c.code == 0 && errb != "") {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q", name, code, out, errb)
 		}
+	}
+}
+
+func TestFR_HUB_02_R0_06_HealthcheckFollowsNoRedirect(t *testing.T) {
+	var asked atomic.Int32
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked.Add(1) }))
+	t.Cleanup(elsewhere.Close)
+	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL+"/healthz", http.StatusFound)
+	}))
+	t.Cleanup(hub.Close)
+	code, _, errb := hw("healthcheck", "--url", hub.URL+"/healthz")
+	if code != 1 || !strings.Contains(errb, "302") || asked.Load() != 0 {
+		t.Errorf("exit %d, %d requests to the other host: %s", code, asked.Load(), errb)
 	}
 }
 

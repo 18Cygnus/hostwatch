@@ -45,7 +45,8 @@ func healthcheck(args []string, stdout, stderr io.Writer) int {
 		_, port, _ := net.SplitHostPort(cfg.Listen)
 		*url = "http://127.0.0.1:" + port + "/healthz"
 	}
-	resp, err := (&http.Client{Timeout: healthcheckTimeout}).Get(*url)
+	client := &http.Client{Timeout: healthcheckTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Get(*url)
 	if err == nil {
 		resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {

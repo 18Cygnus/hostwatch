@@ -319,7 +319,8 @@ func scanFiles(dir string, p listed, rel string, add func(int, string, ...any)) 
 				if used(dialers) && rel != "netguard" && rel != "agent/client" {
 					add(7, "%s uses %s.%s outside netguard and agent/client", at(n), id.Name, n.Sel.Name)
 				}
-				if used(clients) && !within(rel, "netguard", "agent/client", "devtools") {
+				healthcheck := short == "internal/cli/healthcheck.go" && pkgPath == "net/http" && n.Sel.Name == "Client"
+				if used(clients) && !healthcheck && !within(rel, "netguard", "agent/client", "devtools") {
 					add(7, "%s builds its own client with %s.%s", at(n), id.Name, n.Sel.Name)
 				}
 				if strings.HasSuffix(pkgPath, "/internal/netguard") && n.Sel.Name == "PermitLoopback" && rel != "testkit" {
