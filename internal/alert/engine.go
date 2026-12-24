@@ -3,6 +3,7 @@ package alert
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -35,19 +36,7 @@ type RuleStateChanged struct {
 	State  string `json:"state"`
 }
 
-type condition struct {
-	firing, pending, noData bool
-}
-
-func (c condition) state() string {
-	switch {
-	case c.firing:
-		return "firing"
-	case c.pending:
-		return "pending"
-	}
-	return "ok"
-}
+type condition struct{ pending, noData bool }
 
 type hostMemory struct {
 	at, resumed time.Duration
@@ -72,13 +61,15 @@ func (s *span) mark(on bool, now time.Duration) {
 func (s span) lasted(now, long time.Duration) bool { return s.on && now-s.from >= long }
 
 type pair struct {
-	judged, opened         time.Duration
-	breach, calm           span
-	breachEval             uint64
-	reports                int
-	failBase, passBase     int
-	fails, passes          int
-	counted, waiting, held bool
+	condition
+	dedup                string
+	judged               time.Duration
+	breach, calm         span
+	breachEval           uint64
+	reports              int
+	failBase, passBase   int
+	based, held, waiting bool
+	counted              uint64
 }
 
 type Engine struct {
@@ -95,19 +86,22 @@ type Engine struct {
 	resumed    map[string]time.Duration
 	conditions map[string]condition
 
-	tickAt, graceEnd time.Duration
-	tickWall         time.Time
-	graceDue         bool
-	eval             uint64
-	hosts            map[string]hostMemory
-	pairs            map[pairKey]pair
-	failures         clock.Tally
+	startAt, tickAt, graceEnd time.Duration
+	tickWall                  time.Time
+	graceDue                  bool
+	eval                      uint64
+	hosts                     map[string]hostMemory
+	pairs                     map[pairKey]pair
+	failures                  clock.Tally
+	fault                     func(pairKey) error
 }
 
 func New(db *sqlitex.DB, c clock.Clock, t clock.Timers, publish func(string, any), log *slog.Logger) *Engine {
-	return &Engine{db: db, clock: c, timers: t, send: publish, log: log, wake: make(chan struct{}, 1),
+	e := &Engine{db: db, clock: c, timers: t, send: publish, log: log, wake: make(chan struct{}, 1),
 		poked: map[string]bool{}, reset: map[string]bool{}, resumed: map[string]time.Duration{}, conditions: map[string]condition{},
-		tickAt: t.Elapsed(), tickWall: c.Now().Round(0), graceDue: true, hosts: map[string]hostMemory{}, pairs: map[pairKey]pair{}}
+		hosts: map[string]hostMemory{}, pairs: map[pairKey]pair{}}
+	e.restart(t.Elapsed(), c.Now().Round(0))
+	return e
 }
 
 func (e *Engine) Run(ctx context.Context) {
@@ -195,51 +189,56 @@ func (e *Engine) take() (poked map[string]bool) {
 }
 
 type pass struct {
-	ctx        context.Context
-	now        time.Duration
-	wall       time.Time
-	rules      []Rule
-	view       readmodel.EngineView
-	covered    map[string]string
-	conditions map[string]condition
+	ctx     context.Context
+	now     time.Duration
+	wall    time.Time
+	all     bool
+	poked   map[string]bool
+	rules   []Rule
+	view    readmodel.EngineView
+	covered map[string]string
+	touched map[string]bool
 }
+
+func (p *pass) includes(hostID string) bool { return p.all || p.poked[hostID] }
 
 func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 	now, wall := e.timers.Elapsed(), e.clock.Now().Round(0)
-	if now-e.tickAt > gapLimit || wall.Sub(e.tickWall).Abs() > gapLimit {
-		e.restart()
-		e.tickAt, e.tickWall = now, wall
-	}
-	if tick {
-		e.tickAt, e.tickWall = now, wall
-	}
 	e.eval++
-	for id := range e.take() {
+	p := &pass{ctx: ctx, now: now, wall: wall, all: tick, poked: e.take(), covered: map[string]string{}, touched: map[string]bool{}}
+	for id := range p.poked {
 		h := e.hosts[id]
 		h.at, h.eval = now, e.eval
 		e.hosts[id] = h
 	}
-	p := &pass{ctx: ctx, now: now, wall: wall, covered: map[string]string{}, conditions: map[string]condition{}}
+	if now-e.tickAt > gapLimit || wall.Sub(e.tickWall).Abs() > gapLimit {
+		e.restart(now, wall)
+	}
+	if tick {
+		e.tickAt, e.tickWall = now, wall
+	}
 	for _, offline := range []bool{true, false} {
 		if err := e.read(p); err != nil {
 			return err
 		}
 		if e.graceDue {
-			e.graceEnd, e.graceDue = now+grace(p.view, wall), false
+			e.graceEnd, e.graceDue = e.startAt+grace(p.view, wall), false
 		}
 		for _, r := range p.rules {
 			if (r.Kind == string(HostOffline)) == offline {
 				e.judgeRule(p, r)
 			}
 		}
+		e.sweep(p, offline)
 	}
-	e.sweep(p)
-	e.forget(p)
+	if p.all {
+		e.forget(p)
+	}
 	return e.report(p)
 }
 
-func (e *Engine) restart() {
-	e.graceDue = true
+func (e *Engine) restart(now time.Duration, wall time.Time) {
+	e.startAt, e.tickAt, e.tickWall, e.graceDue = now, now, wall, true
 	clear(e.pairs)
 	for id, h := range e.hosts {
 		h.eval = 0
@@ -272,19 +271,26 @@ func (e *Engine) read(p *pass) error {
 	})
 }
 
-func (e *Engine) sweep(p *pass) {
+func (e *Engine) sweep(p *pass, offline bool) {
+	checkHosts := map[string]string{}
+	for _, c := range p.view.Checks {
+		checkHosts[c.ID] = c.HostID
+	}
 	for _, i := range p.view.Incidents {
 		metric, covered := p.covered[i.Key]
-		if covered && (i.Kind != string(MetricThreshold) || i.Metric == metric) {
+		if (i.Kind == string(HostOffline)) != offline || covered && (i.Kind != string(MetricThreshold) || i.Metric == metric) {
 			continue
 		}
 		_, subject, _ := strings.Cut(i.Key, "|")
-		_, subject, found := strings.Cut(subject, ":")
-		if !found {
-			subject = "hub"
+		kind, id, _ := strings.Cut(subject, ":")
+		if id == "" {
+			id = subject
 		}
-		key := pairKey{i.RuleID, subject}
-		if !p.judges(i.RuleID) || e.cancelled(key) {
+		key, host := pairKey{i.RuleID, id}, id
+		if kind == "check" {
+			host = checkHosts[id]
+		}
+		if !p.includes(host) || !p.judges(i.RuleID) || e.cancelled(key) || e.injected(key) != nil {
 			continue
 		}
 		var err error
@@ -300,17 +306,12 @@ func (e *Engine) sweep(p *pass) {
 }
 
 func (p *pass) judges(ruleID string) bool {
-	for _, r := range p.rules {
-		if r.ID == ruleID {
-			return r.Enabled && r.Params != nil
-		}
-	}
-	return false
+	return slices.ContainsFunc(p.rules, func(r Rule) bool { return r.ID == ruleID && r.Enabled && r.Params != nil })
 }
 
 func (e *Engine) forget(p *pass) {
-	for key := range e.pairs {
-		if _, ok := p.conditions[key.rule]; !ok {
+	for key, m := range e.pairs {
+		if _, ok := p.covered[m.dedup]; !ok {
 			delete(e.pairs, key)
 		}
 	}
@@ -326,16 +327,27 @@ func (e *Engine) forget(p *pass) {
 }
 
 func (e *Engine) report(p *pass) error {
+	next := map[string]condition{}
+	for _, r := range p.rules {
+		if !r.Enabled || r.Params == nil {
+			continue
+		}
+		_, unknown := r.Params.(*DiskForecastParams)
+		c := condition{noData: unknown}
+		for key, m := range e.pairs {
+			if key.rule == r.ID {
+				c.pending = c.pending || m.pending
+				c.noData = c.noData || m.noData && !r.IgnoreNoData
+			}
+		}
+		next[r.ID] = c
+	}
 	e.mu.Lock()
 	var changed []string
 	for _, r := range p.rules {
-		next, judged := p.conditions[r.ID]
-		old := e.conditions[r.ID]
-		if judged && !e.reset[r.ID] && (next.state() != old.state() || next.noData != old.noData) {
+		if !e.reset[r.ID] && (next[r.ID] != e.conditions[r.ID] || p.touched[r.ID]) {
 			changed = append(changed, r.ID)
-		}
-		if !e.reset[r.ID] {
-			e.conditions[r.ID] = next
+			e.conditions[r.ID] = next[r.ID]
 		}
 	}
 	e.mu.Unlock()
@@ -372,6 +384,7 @@ func (e *Engine) write(ctx context.Context, key pairKey, fn func(*sqlitex.Tx) er
 
 func (e *Engine) close(p *pass, key pairKey, id, reason, event, text string) error {
 	var closed []storeconfig.ClosedIncident
+	p.touched[key.rule] = true
 	err := e.write(p.ctx, key, func(tx *sqlitex.Tx) (err error) {
 		closed, err = storeconfig.CloseIncident(p.ctx, tx, id, storeconfig.Closing{Reason: reason, Event: event, Text: text,
 			ActorLabel: "system", At: p.wall})

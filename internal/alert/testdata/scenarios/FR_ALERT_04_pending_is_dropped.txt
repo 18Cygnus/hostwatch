@@ -1,0 +1,15 @@
+only cpu_busy
+up a
+wait 2m
+cpu a 90
+wait 5m
+expect state cpu_busy pending
+cpu a 50
+wait 30s
+expect state cpu_busy ok
+cpu a 90
+wait 6m
+expect cpu_busy a none
+cpu a 50
+wait 15m
+expect cpu_busy a none

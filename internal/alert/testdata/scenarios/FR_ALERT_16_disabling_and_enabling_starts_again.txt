@@ -1,0 +1,19 @@
+only cpu_busy
+up a
+cpu a 90
+wait 9m
+disable cpu_busy
+enable cpu_busy
+wait 9m
+expect cpu_busy a none
+wait 2m
+expect cpu_busy a open
+disable cpu_busy
+expect cpu_busy a resolved rule_disabled
+wait 20m
+expect cpu_busy a resolved rule_disabled
+enable cpu_busy
+wait 9m
+expect cpu_busy a resolved rule_disabled
+wait 2m
+expect cpu_busy a resolved rule_disabled; open

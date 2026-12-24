@@ -1,0 +1,17 @@
+only tls_expiring
+check web a
+up a
+wait 1m
+expect state tls_expiring ok no_data
+cert web 14
+wait 1m
+expect tls_expiring web none
+cert web 13
+wait 30s
+expect tls_expiring web open
+cert web 14
+wait 1m
+expect tls_expiring web open
+cert web 90
+wait 30s
+expect tls_expiring web resolved recovered

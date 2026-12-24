@@ -140,8 +140,8 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, firing bool) (verd
 	switch params := r.Params.(type) {
 	case *HostOfflineParams:
 		h := e.hosts[s.id]
-		if h.eval == e.eval {
-			m.reports++
+		if h.eval != m.counted {
+			m.reports, m.counted = m.reports+1, h.eval
 		}
 		since := max(e.graceEnd, h.resumed)
 		if h.eval > 0 {
@@ -171,10 +171,10 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, firing bool) (verd
 		switch {
 		case !s.check.Ran:
 			return noData, nil
-		case m.fails-m.failBase >= params.FailCount:
-			value := float64(m.fails - m.failBase)
+		case s.check.Failures-m.failBase >= params.FailCount:
+			value := float64(s.check.Failures - m.failBase)
 			return breach, &value
-		case m.passes-m.passBase >= params.RecoverCount:
+		case s.check.Successes-m.passBase >= params.RecoverCount:
 			return calm, nil
 		}
 		return between, nil
@@ -224,28 +224,30 @@ func (e *Engine) judgeRule(p *pass, r Rule) {
 	if !r.Enabled || r.Params == nil {
 		return
 	}
-	found := p.conditions[r.ID]
-	_, found.noData = r.Params.(*DiskForecastParams)
 	for _, s := range subjects(r, p.view) {
 		p.covered[s.key(r.ID)] = metricKey(r)
-		if _, offline := r.Params.(*HostOfflineParams); offline && !eligible(p.view, s.host) {
+		if _, offline := r.Params.(*HostOfflineParams); offline && !eligible(p.view, s.host) || !p.includes(s.hostID()) {
 			continue
 		}
-		one, err := e.judgePair(p, r, s)
-		if err != nil {
+		if err := e.judgePair(p, r, s); err != nil {
 			e.failed(p.ctx, "alert not judged", err, "rule_id", r.ID, "subject", s.id)
 		}
-		found.firing = found.firing || one.firing
-		found.pending = found.pending || one.pending
-		found.noData = found.noData || one.noData && !r.IgnoreNoData
 	}
-	p.conditions[r.ID] = found
 }
 
-func (e *Engine) judgePair(p *pass, r Rule, s subject) (out condition, err error) {
+func (e *Engine) injected(key pairKey) error {
+	if e.fault == nil {
+		return nil
+	}
+	return e.fault(key)
+}
+
+func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 	key, dedup := pairKey{r.ID, s.id}, s.key(r.ID)
-	var active, latched *readmodel.EngineIncident
-	var holders []readmodel.EngineIncident
+	if err := e.injected(key); err != nil {
+		return err
+	}
+	var active, latched, holder *readmodel.EngineIncident
 	held := false
 	for i := range p.view.Incidents {
 		o := &p.view.Incidents[i]
@@ -258,8 +260,8 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (out condition, err error
 			}
 		case r.Kind != string(HostOffline) && o.Kind == string(HostOffline) && o.HostID != "" && o.HostID == s.hostID() && rank(o.Urgency) <= rank(r.Urgency):
 			held = true
-			if o.Status != "resolved" {
-				holders = append(holders, *o)
+			if o.Status != "resolved" && holder == nil {
+				holder = o
 			}
 		}
 	}
@@ -271,25 +273,25 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (out condition, err error
 	gate := e.gated(p, r, s)
 	online := s.host != nil && e.online(s.host, p.now)
 	switch {
-	case !gate || active != nil:
+	case held:
 		m.waiting = false
-	case !online:
+	case gate && !online:
 		m.waiting = true
 	case m.waiting:
-		m = pair{held: held}
+		m = pair{}
 	}
 	if c := s.check; c != nil {
-		if !m.counted {
-			m.failBase, m.passBase, m.counted = c.Failures, c.Successes, true
+		if !m.based {
+			m.failBase, m.passBase, m.based = c.Failures, c.Successes, true
 		}
-		if c.Failures < m.fails {
+		if c.Failures < m.failBase {
 			m.failBase = 0
 		}
-		if c.Successes < m.passes {
+		if c.Successes < m.passBase {
 			m.passBase = 0
 		}
-		m.fails, m.passes = c.Failures, c.Successes
 	}
+	m.dedup = dedup
 	v, observed := e.verdict(p, r, s, &m, active != nil)
 	if v == breach && !m.breach.on {
 		m.breachEval = e.eval
@@ -298,10 +300,10 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (out condition, err error
 	m.calm.mark(v == calm, p.now)
 	m.judged = p.now
 	holdFor, recoverFor := periods(r)
-	out.firing, out.noData = active != nil, v == noData
 	released := !gate || online && e.hosts[s.host.ID].eval > m.breachEval
-	due := v == breach && active == nil && latched == nil && m.breach.lasted(p.now, holdFor)
-	out.pending = v == breach && active == nil && latched == nil && !held && (!due || !released)
+	idle := v == breach && active == nil && latched == nil
+	due := idle && m.breach.lasted(p.now, holdFor)
+	m.pending, m.noData = idle && !held && (!due || !released), v == noData
 	switch {
 	case v == calm:
 		if latched != nil {
@@ -310,35 +312,32 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (out condition, err error
 		if err == nil && active != nil && m.calm.lasted(p.now, recoverFor) {
 			err = e.close(p, key, active.ID, "recovered", "recovered",
 				"Recovered after "+spoken(p.wall.Sub(time.Unix(active.OpenedAt, 0))))
-			out.firing = err != nil
 		}
-	case due && held:
-		for _, h := range holders {
-			if !p.view.Held[readmodel.Held{IncidentID: h.ID, RuleID: r.ID, HostID: s.hostID(), CheckID: s.checkID()}] && err == nil {
-				err = e.holdBack(p, key, h, alarm(p, r, s, observed))
-			}
+	case due && holder != nil:
+		if !p.view.Held[readmodel.Held{IncidentID: holder.ID, RuleID: r.ID, HostID: s.hostID(), CheckID: s.checkID()}] {
+			err = e.holdBack(p, key, *holder, alarm(p, r, s, observed))
 		}
-	case due && released:
-		out.firing, err = e.open(p, key, alarm(p, r, s, observed))
+	case due && !held && released:
+		err = e.open(p, key, alarm(p, r, s, observed))
 	}
 	if err == nil {
 		e.pairs[key] = m
 	}
-	return out, err
+	return err
 }
 
-func (e *Engine) open(p *pass, key pairKey, a storeconfig.Alarm) (bool, error) {
+func (e *Engine) open(p *pass, key pairKey, a storeconfig.Alarm) error {
 	var incident storeconfig.ClosedIncident
 	var opened bool
 	err := e.write(p.ctx, key, func(tx *sqlitex.Tx) (err error) {
 		incident, opened, err = storeconfig.OpenIncident(p.ctx, tx, a)
 		return err
 	})
-	if err != nil || !opened {
-		return false, err
+	if err == nil && opened {
+		p.touched[key.rule] = true
+		e.opened(p.ctx, incident)
 	}
-	e.opened(p.ctx, incident)
-	return true, nil
+	return err
 }
 
 func (e *Engine) holdBack(p *pass, key pairKey, holder readmodel.EngineIncident, a storeconfig.Alarm) error {

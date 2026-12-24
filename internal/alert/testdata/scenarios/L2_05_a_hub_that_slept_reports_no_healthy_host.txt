@@ -1,0 +1,20 @@
+only host_offline cpu_busy
+up a
+up b
+wait 10m
+cpu a 90
+wait 9m
+sleep 8h
+wait 2m
+expect host_offline a none
+expect host_offline b none
+expect cpu_busy a none
+wait 9m
+expect cpu_busy a open
+expect host_offline a none
+down b
+sleep -6h
+wait 3m45s
+expect host_offline b none
+wait 30s
+expect host_offline b open

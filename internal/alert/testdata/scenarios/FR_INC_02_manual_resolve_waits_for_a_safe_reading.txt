@@ -1,0 +1,22 @@
+only cpu_busy
+up a
+cpu a 90
+wait 12m
+expect cpu_busy a open
+resolve cpu_busy a
+wait 20m
+expect cpu_busy a resolved manual
+cpu a 80
+wait 20m
+expect cpu_busy a resolved manual
+down a
+wait 5m
+up a
+cpu a 90
+wait 20m
+expect cpu_busy a resolved manual
+cpu a 60
+wait 1m
+cpu a 90
+wait 12m
+expect cpu_busy a resolved manual; open
