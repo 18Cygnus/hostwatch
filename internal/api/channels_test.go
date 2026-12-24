@@ -701,6 +701,41 @@ func TestFR_NOTIF_02_5_L5_3_ReentryNeedsTheAddressAndEverySecretItHad(t *testing
 	}
 }
 
+func TestFR_HUB_04_EnteringOrDeletingTheLastLostChannelClearsTheKeyState(t *testing.T) {
+	w := newChannelWorld(t, testkit.Guard())
+	first, second := w.ntfy(t, "first", "", "[]"), w.ntfy(t, "second", "", "[]")
+	state := func() string {
+		t.Helper()
+		return into[struct {
+			Secrets struct{ State string }
+		}](t, w.fleet.get(t, "/api/v1/hub/status", "", w.admin), 200).Secrets.State
+	}
+	enter := func(id string) {
+		t.Helper()
+		w.edit(t, id, `{"config":{"base_url":"`+w.phone.URL+`","topic":"hostwatch-AGAIN"}}`, 200)
+	}
+	w.lose(t, first.ID)
+	w.lose(t, second.ID)
+	enter(first.ID)
+	if got := state(); got != "mismatch" {
+		t.Error("one channel is still lost", got)
+	}
+	w.send(t, "DELETE", "/api/v1/channels/{channel_id}", "/api/v1/channels/"+second.ID, "", 200)
+	if got := state(); got != "ok" {
+		t.Error("after deleting the last lost channel", got)
+	}
+	w.lose(t, first.ID)
+	enter(first.ID)
+	if got := state(); got != "ok" {
+		t.Error("after entering the last lost channel again", got)
+	}
+	w.published()
+	w.edit(t, first.ID, `{"default_urgencies":["wake"]}`, 200)
+	if events := w.published(); !slices.Contains(events, "hub.status_changed {}") {
+		t.Error("a change is not announced", events)
+	}
+}
+
 func TestFR_NOTIF_10_1_2_AC_SEC_09_AC_API_21_ForbiddenAddressesAreRefusedOnSave(t *testing.T) {
 	private := false
 	w := newChannelWorld(t, netguard.New(func() bool { return private }))
