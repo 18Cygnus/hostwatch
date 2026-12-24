@@ -14,7 +14,9 @@ import (
 
 	uptime "github.com/18cygnus/hostwatch/internal/check"
 	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/httpx"
 	"github.com/18cygnus/hostwatch/internal/ids"
+	"github.com/18cygnus/hostwatch/internal/netguard"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
@@ -25,6 +27,8 @@ const (
 	day            = 24 * time.Hour
 	historyDays    = 90
 	recentResults  = 20
+	runsPerTarget  = 5
+	runEvery       = time.Minute / runsPerTarget
 	sparklinePoint = 40
 )
 
@@ -33,13 +37,23 @@ var (
 	seriesSteps  = map[string]struct{ step, points int64 }{"6h": {300, 72}, "24h": {900, 96}}
 )
 
-type checksAPI struct{ inventory }
+type checksAPI struct {
+	inventory
+	scheduler *uptime.Scheduler
+	guard     *netguard.Guard
+	publish   func(string, any)
+	perTarget *httpx.Limiter
+}
 
-func CheckHandlers(db *sqlitex.DB, c clock.Clock, log *slog.Logger) map[string]http.Handler {
-	v := checksAPI{inventory{db: db, clock: c, log: log}}
+func CheckHandlers(db *sqlitex.DB, s *uptime.Scheduler, guard *netguard.Guard, publish func(string, any), c clock.Clock, log *slog.Logger) map[string]http.Handler {
+	v := checksAPI{inventory{db: db, clock: c, log: log}, s, guard, publish, httpx.NewLimiter(c, runEvery, runsPerTarget, limiterSize)}
 	return jsonHandlers(log, map[string]func(http.ResponseWriter, *http.Request) error{
 		"listChecks":         v.list,
+		"createCheck":        v.create,
 		"getCheck":           v.get,
+		"updateCheck":        v.update,
+		"deleteCheck":        v.delete,
+		"runCheckNow":        v.run,
 		"listCheckResults":   v.results,
 		"getCheckSeries":     asJSON(v.checkSeries),
 		"getCheckSparklines": asJSON(v.checkSparklines),

@@ -32,22 +32,28 @@ func (w *world) checks(n int, target func(int) string) {
 	}
 }
 
-func TestFR_CHECK_02_06_07_C2_TheHubRunsItsChecksOnItsOwnTimers(t *testing.T) {
+func TestFR_CHECK_02_06_07_10_C2_TheHubRunsItsChecksOnItsOwnTimers(t *testing.T) {
 	w := newWorld(t)
 	w.checks(3, func(i int) string { return fmt.Sprintf("127.0.0.1:%d", 9+i) })
 	w.start()
-	live := w.admin().stream()
+	b := w.admin()
+	live := b.stream()
 	w.pass(70 * time.Second)
+	id := fmt.Sprintf("chk_%026d", 0)
+	detail := b.want(200, "GET", "/api/v1/checks/"+id, "")
+	if detail.at("check", "status") != "crit" || detail.at("check", "last_result", "error") != "blocked" {
+		t.Fatal(detail.raw)
+	}
 	w.eventually("check.updated on the stream", func() bool { return len(live.events("check.updated")) >= 3 })
-	w.pass(time.Minute)
+	b.want(200, "PATCH", "/api/v1/checks/"+id, `{"paused":true}`)
+	before := len(b.want(200, "GET", "/api/v1/checks/"+id+"/results", "").at("items").([]any))
+	w.pass(3 * time.Minute)
+	after := len(b.want(200, "GET", "/api/v1/checks/"+id+"/results", "").at("items").([]any))
+	other := len(b.want(200, "GET", "/api/v1/checks/"+fmt.Sprintf("chk_%026d", 1)+"/results", "").at("items").([]any))
+	if before < 1 || after != before || other < before+2 {
+		t.Fatal("a paused check ran, or the others did not", before, after, other)
+	}
 	w.terminate()
-	got := w.database(true, "SELECT state, consecutive_failures >= 2, last_error FROM check_state ORDER BY check_id")
-	if got != "crit|1|blocked\ncrit|1|blocked\ncrit|1|blocked" {
-		t.Fatal(got)
-	}
-	if got := w.database(true, "SELECT count(*) >= 6 FROM check_results"); got != "1" {
-		t.Fatal("the checks did not run again", got)
-	}
 }
 
 func TestFR_CHECK_02_C2_02_AHubStoppedOrKilledWithSixteenProbesOutWritesNoFailure(t *testing.T) {
@@ -68,4 +74,16 @@ func TestFR_CHECK_02_C2_02_AHubStoppedOrKilledWithSixteenProbesOutWritesNoFailur
 		}
 		w.intact()
 	}
+}
+
+func TestFR_CHECK_12_2_TheWiredHubReadsAllowPrivateTargets(t *testing.T) {
+	w := newWorld(t)
+	w.start()
+	b := w.admin()
+	body := `{"name":"lan","type":"tcp","target":"10.0.0.5:22"}`
+	if got := b.want(422, "POST", "/api/v1/checks", body); got.at("code") != "target_blocked" {
+		t.Fatal(got.raw)
+	}
+	b.want(200, "PATCH", "/api/v1/hub/settings", `{"allow_private_targets":true}`)
+	b.want(201, "POST", "/api/v1/checks", body)
 }
