@@ -121,6 +121,11 @@ func TestFR_ALERT_07_L2_04_ThirtyHostsDieAndReturn(t *testing.T) {
 	w.wait(20 * time.Minute)
 	w.want("SELECT rule_kind || ' ' || count(*) || ' ' || status FROM incidents GROUP BY rule_kind, status", "host_offline 30 open")
 	w.want("SELECT count(*) || ' ' || count(DISTINCT incident_id) FROM incident_events WHERE type = 'held_back'", "30 30")
+	quiet := w.db.Hostwatch.Writer.Commits()
+	w.wait(5 * time.Minute)
+	if after := w.db.Hostwatch.Writer.Commits(); after != quiet {
+		t.Error("a hub with nothing new to say wrote", after-quiet, "transactions")
+	}
 	for _, h := range w.hosts {
 		h.up, h.cpu, h.disk, h.due = true, 10, 20, w.clock.Elapsed()
 	}
@@ -422,6 +427,99 @@ func TestFR_ALERT_07_L2_ALatchedHolderKeepsItsChecksOutOfPending(t *testing.T) {
 		t.Error("a check held by a closed incident counts as pending")
 	}
 	w.want("SELECT rule_kind || ' ' || status FROM incidents", "host_offline resolved")
+}
+
+func TestFR_ALERT_16_L2_05_TheOpeningTransactionLooksAgain(t *testing.T) {
+	for name, change := range map[string]string{
+		"the rule was switched off": "UPDATE alert_rules SET enabled = 0",
+		"the host was paused":       "UPDATE hosts SET paused_at = 1",
+		"the pair was latched": `INSERT INTO incidents (id, rule_name, rule_kind, urgency, severity, dedup_key, subject_type, status,
+			title, resolved_at, resolve_reason, manual_latch)
+			SELECT 'inc_00000000000000000000000001', 'r', kind, urgency, 'warn', id || '|host:hst_00000000000000000000000001', 'host',
+			'resolved', 't', 1, 'manual', 1 FROM alert_rules WHERE preset_key = 'disk_almost_full'`,
+		"a holder appeared": `INSERT INTO incidents (id, rule_name, rule_kind, urgency, severity, dedup_key, subject_type, host_id, title)
+			VALUES ('inc_00000000000000000000000001', 'r', 'host_offline', 'wake', 'crit', 'x', 'host', 'hst_00000000000000000000000001', 't')`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.only("disk_almost_full")
+			w.exec("UPDATE alert_rules SET for_seconds = 0")
+			h := w.host("a")
+			h.disk = 99
+			w.sample(h)
+			w.engine.Poke(h.id)
+			w.engine.fault = func(pairKey) error {
+				w.exec(change)
+				return nil
+			}
+			w.evaluate(true)
+			w.want("SELECT count(*) FROM incidents WHERE rule_kind = 'metric_threshold' AND status = 'open'", "0")
+		})
+	}
+}
+
+func TestFR_ALERT_04_L2_TheOfflineThresholdNeverGoesUnderAMinute(t *testing.T) {
+	w := newWorld(t)
+	w.only("host_offline")
+	w.exec("UPDATE alert_rules SET for_seconds = 0")
+	h := w.host("a")
+	h.up = true
+	w.wait(5 * time.Minute)
+	h.up = false
+	w.wait(45 * time.Second)
+	w.want("SELECT count(*) FROM incidents", "0")
+	w.wait(30 * time.Second)
+	w.want("SELECT count(*) FROM incidents", "1")
+}
+
+func TestFR_ALERT_16_L2_AnIncidentOfTheOldMetricIsOutOfScopeAndNotRecovered(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_almost_full")
+	h := w.host("a")
+	h.up, h.disk = true, 99
+	w.wait(5 * time.Minute)
+	w.exec(`UPDATE alert_rules SET params_json = '{"metric":"cpu","op":"gt","threshold":85,"clear":75,"recover_for_seconds":0}' WHERE enabled`)
+	w.wait(30 * time.Second)
+	w.want("SELECT status || ' ' || resolve_reason FROM incidents", "resolved out_of_scope")
+}
+
+func TestFR_ALERT_04_L2_ARebootIsReportedOnceEvenWhenItResolvesWhileTheUptimeIsStillLow(t *testing.T) {
+	w := newWorld(t)
+	w.only("host_rebooted")
+	w.exec(`UPDATE alert_rules SET params_json = '{"uptime_below_seconds":3600,"auto_resolve_seconds":60}' WHERE enabled`)
+	h := w.host("a")
+	h.up = true
+	w.wait(2 * time.Minute)
+	h.booted = w.clock.Elapsed()
+	w.wait(20 * time.Minute)
+	w.want("SELECT status FROM incidents", "resolved")
+}
+
+func TestFR_ALERT_13_3_L2_AHubThatNeverMadeABackupIsStaleOnlyOnceItIsOldEnough(t *testing.T) {
+	for age, want := range map[time.Duration]string{2 * time.Hour: "0", 37 * time.Hour: "1"} {
+		w := newWorld(t)
+		w.only("backup_stale")
+		w.exec("UPDATE hub_settings SET created_at = ?", w.clock.Now().Add(-age).Unix())
+		w.exec("UPDATE backup_settings SET last_success_at = NULL")
+		w.wait(time.Minute)
+		w.want("SELECT count(*) FROM incidents", want)
+		w.exec("UPDATE backup_settings SET enabled = 0")
+		w.wait(30 * time.Second)
+		w.want("SELECT count(*) FROM incidents WHERE status = 'open'", "0")
+	}
+}
+
+func TestFR_HOST_06_1_L2_APausedHostIsNeitherPendingNorMissingData(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_almost_full")
+	h := w.host("a")
+	w.exec("UPDATE hosts SET paused_at = 1")
+	w.wait(30 * time.Second)
+	h.up, h.disk = true, 99
+	w.wait(30 * time.Second)
+	if pending, noData := w.engine.Condition(w.rule("disk_almost_full")); pending || noData {
+		t.Error("pending", pending, "no data", noData)
+	}
 }
 
 func TestFR_ALERT_05_L2_HealthSaysNoData(t *testing.T) {
