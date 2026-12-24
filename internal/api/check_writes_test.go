@@ -418,6 +418,23 @@ func TestFR_CHECK_13_1_2_3_C2_11_PingThisHost(t *testing.T) {
 	enrolled(true, "bare")
 	enrolled(true, "junk", "not-an-address", "")
 	six := enrolled(true, "six", "2001:db8::17")
+	enrolled(true, "refused", "192.0.0.4", "168.63.129.16", "240.0.0.1", "2002:a9fe:a9fe::1", "64:ff9b::a00:5", "fec0::1")
+	var events []string
+	if err := w.db.Metrics.Reader.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		rows, err := tx.Query("SELECT text FROM hub_events WHERE kind = 'host_enrolled' ORDER BY id")
+		for err == nil && rows.Next() {
+			var text string
+			err = rows.Scan(&text)
+			events = append(events, text)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const none = " enrolled without a ping check, it has no public address"
+	if want := []string{"quiet enrolled", "public enrolled", "private" + none, "bare" + none, "junk" + none, "six enrolled", "refused" + none}; !slices.Equal(events, want) {
+		t.Fatalf("%q", events)
+	}
 	list := w.listed(t, "").Items
 	if len(list) != 2 {
 		t.Fatal(list)
