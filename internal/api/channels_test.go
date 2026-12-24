@@ -76,7 +76,7 @@ type channelWorld struct {
 	phone *phone
 }
 
-func newChannelWorld(t *testing.T, guard *netguard.Guard) *channelWorld {
+func newChannelWorld(t *testing.T, guard outbound) *channelWorld {
 	t.Helper()
 	w := &channelWorld{ruleWorld: &ruleWorld{fleet: newFleet(t)}, phone: newPhone(t)}
 	var err error
@@ -741,6 +741,48 @@ func TestFR_HUB_04_EnteringOrDeletingTheLastLostChannelClearsTheKeyState(t *test
 	w.edit(t, first.ID, `{"default_urgencies":["wake"]}`, 200)
 	if events := w.published(); !slices.Contains(events, "hub.status_changed {}") {
 		t.Error("a change is not announced", events)
+	}
+}
+
+type deadlines struct {
+	*netguard.Guard
+	send, resolve time.Duration
+}
+
+func (d *deadlines) Do(req *http.Request, o netguard.Options) (*http.Response, error) {
+	until, _ := req.Context().Deadline()
+	d.send = time.Until(until)
+	return d.Guard.Do(req, o)
+}
+
+func (d *deadlines) CheckURL(ctx context.Context, url string) error {
+	until, _ := ctx.Deadline()
+	d.resolve = time.Until(until)
+	return d.Guard.CheckURL(ctx, url)
+}
+
+func TestFR_NOTIF_03_10_ASendHasTenSecondsAndALookupFive(t *testing.T) {
+	guard := &deadlines{Guard: testkit.Guard()}
+	w := newChannelWorld(t, guard)
+	channel := w.ntfy(t, "phone", "", "[]")
+	w.tested(t, channel.ID)
+	if guard.send > sendTimeout || guard.send < 9*time.Second || guard.resolve > 5*time.Second || guard.resolve < 4*time.Second || sendTimeout != 10*time.Second {
+		t.Error(guard.send, guard.resolve)
+	}
+}
+
+func TestFR_NOTIF_02_AnUpdateRecordsTheKeyAndTheRulesItBound(t *testing.T) {
+	w := newChannelWorld(t, testkit.Guard())
+	channel := w.ntfy(t, "phone", "", "[]")
+	w.lose(t, channel.ID)
+	w.exec(t, "UPDATE notification_channels SET key_id = 'stale' WHERE id = ?", channel.ID)
+	w.edit(t, channel.ID, `{"default_urgencies":["today"],"config":{"base_url":"`+w.phone.URL+`","topic":"hostwatch-AGAIN"}}`, 200)
+	if got := w.stored(t, channel.ID); got.Topic != "hostwatch-AGAIN" {
+		t.Error(got)
+	}
+	if got := w.strings(t, "SELECT meta_json FROM audit_events WHERE action = 'channel.update'"); len(got) != 1 ||
+		got[0] != `{"fields":["config","default_urgencies"],"rules_bound":4}` {
+		t.Error(got)
 	}
 }
 

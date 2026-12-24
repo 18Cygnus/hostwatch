@@ -32,16 +32,21 @@ const (
 	testBurst      = 5
 )
 
+type outbound interface {
+	notify.Client
+	CheckURL(context.Context, string) error
+}
+
 type channels struct {
 	inventory
 	auth    *auth.Service
 	key     secrets.Key
-	guard   *netguard.Guard
+	guard   outbound
 	publish func(string, any)
 	tests   *httpx.Limiter
 }
 
-func ChannelHandlers(db *sqlitex.DB, s *auth.Service, key secrets.Key, guard *netguard.Guard, publish func(string, any), c clock.Clock, log *slog.Logger) map[string]http.Handler {
+func ChannelHandlers(db *sqlitex.DB, s *auth.Service, key secrets.Key, guard outbound, publish func(string, any), c clock.Clock, log *slog.Logger) map[string]http.Handler {
 	v := channels{inventory{db: db, clock: c, log: log}, s, key, guard, publish, httpx.NewLimiter(c, testEvery, testBurst, limiterSize)}
 	return jsonHandlers(log, map[string]func(http.ResponseWriter, *http.Request) error{
 		"listChannels":  v.list,
