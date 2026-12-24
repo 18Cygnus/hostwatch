@@ -181,6 +181,25 @@ func TestFR_ALERT_04_L2_A_ThePokeCarriesTheNewestSampleOfThePushInHubTime(t *tes
 	}
 }
 
+func TestFR_ALERT_04_L2_08_ABufferSentAfterAnOutageCarriesNoOldValue(t *testing.T) {
+	h := newHub(t)
+	a := h.enroll("app")
+	h.clock.Advance(2 * time.Hour)
+	var got carried
+	h.service.Alerts = &got
+	for _, c := range []struct {
+		skew, age time.Duration
+		carries   bool
+	}{{0, 10 * time.Minute, true}, {0, 10*time.Minute + time.Second, false}, {-time.Hour, 10 * time.Minute, true}, {-time.Hour, 11 * time.Minute, false}} {
+		got.samples = nil
+		newest := h.clock.Now().Add(2*time.Second + c.skew - c.age)
+		counts(h, a.accept(c.skew, sample(newest.Add(-20*time.Minute)), sample(newest)), 2, 0, 0)
+		if len(got.samples) != 1 || (got.samples[0] != nil) != c.carries {
+			t.Errorf("clock %s off, newest sample %s old: poked with %v", c.skew, c.age, got.samples)
+		}
+	}
+}
+
 func TestFR_AGENT_12_TheShiftThresholdsAreExactAndTheShiftIsRounded(t *testing.T) {
 	h := newHub(t)
 	ms := func(n int) time.Duration { return time.Duration(n) * time.Millisecond }

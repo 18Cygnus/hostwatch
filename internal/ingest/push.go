@@ -15,6 +15,7 @@ import (
 
 const (
 	maxAhead   = 600 * time.Second
+	judgedAge  = 10 * time.Minute
 	shiftReuse = 30_000
 )
 
@@ -126,6 +127,9 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 	}
 	if err := s.setFacts(ctx, hostID, facts, hostFacts(r.AgentVersion, &r.Host)); err != nil {
 		s.log.Error("host facts not updated", "host_id", hostID, "error", err)
+	}
+	if newest != nil && received.Sub(newest.TS) > judgedAge {
+		newest = nil
 	}
 	s.Poke(hostID, newest)
 	return response, nil
