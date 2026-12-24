@@ -10,8 +10,8 @@ import (
 )
 
 type Subject struct {
-	Status, Severity string
-	HostID, CheckID  *string
+	Status, Severity, Told string
+	HostID, CheckID        *string
 }
 
 func Subjects(ctx context.Context, tx *sqlitex.Tx, incidentIDs []string) (map[string]Subject, error) {
@@ -19,7 +19,8 @@ func Subjects(ctx context.Context, tx *sqlitex.Tx, incidentIDs []string) (map[st
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id, status, severity, host_id, check_id FROM incidents
+	rows, err := tx.QueryContext(ctx, `SELECT id, status, severity, host_id, check_id, coalesce((SELECT group_concat(channel_id)
+		FROM incident_events WHERE incident_id = incidents.id AND type IN ('notified', 'repeated')), '') FROM incidents
 		WHERE id IN (SELECT value FROM json_each(?))`, string(wanted))
 	if err != nil {
 		return nil, err
@@ -29,34 +30,10 @@ func Subjects(ctx context.Context, tx *sqlitex.Tx, incidentIDs []string) (map[st
 	for rows.Next() {
 		var id string
 		var s Subject
-		if err := rows.Scan(&id, &s.Status, &s.Severity, &s.HostID, &s.CheckID); err != nil {
+		if err := rows.Scan(&id, &s.Status, &s.Severity, &s.HostID, &s.CheckID, &s.Told); err != nil {
 			return nil, err
 		}
 		out[id] = s
-	}
-	return out, rows.Err()
-}
-
-type Told struct{ IncidentID, ChannelID string }
-
-func ToldOf(ctx context.Context, tx *sqlitex.Tx, incidentIDs []string) (map[Told]bool, error) {
-	wanted, err := json.Marshal(incidentIDs)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT incident_id, channel_id FROM incident_events
-		WHERE incident_id IN (SELECT value FROM json_each(?)) AND type IN ('notified', 'repeated') AND channel_id IS NOT NULL`, string(wanted))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[Told]bool{}
-	for rows.Next() {
-		var t Told
-		if err := rows.Scan(&t.IncidentID, &t.ChannelID); err != nil {
-			return nil, err
-		}
-		out[t] = true
 	}
 	return out, rows.Err()
 }

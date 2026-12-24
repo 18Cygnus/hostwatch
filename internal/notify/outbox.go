@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -150,7 +151,6 @@ func (o *Outbox) recall(ctx context.Context, elapsed time.Duration) {
 type queue struct {
 	channels []storeconfig.Channel
 	subjects map[string]storeconfig.Subject
-	told     map[storeconfig.Told]bool
 }
 
 func (o *Outbox) pass(ctx context.Context, elapsed time.Duration) {
@@ -194,10 +194,7 @@ func (o *Outbox) pass(ctx context.Context, elapsed time.Duration) {
 		if state.channels, err = storeconfig.Channels(ctx, tx, ""); err != nil {
 			return err
 		}
-		if state.subjects, err = storeconfig.Subjects(ctx, tx, incidents); err != nil {
-			return err
-		}
-		state.told, err = storeconfig.ToldOf(ctx, tx, incidents)
+		state.subjects, err = storeconfig.Subjects(ctx, tx, incidents)
 		return err
 	}); err != nil {
 		if ctx.Err() == nil {
@@ -240,7 +237,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		case !exists:
 			why = "the incident no longer exists"
 		case q.Kind == string(Resolved):
-			if !state.told[storeconfig.Told{IncidentID: q.IncidentID, ChannelID: channelID}] {
+			if !strings.Contains(subject.Told, channelID) {
 				why = "no earlier message about this incident reached the channel"
 			} else if subject.Status != "resolved" {
 				why = "the incident was reopened"
@@ -280,7 +277,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	size := 1
 	switch head := live[0]; {
 	case head.Attempts > 0:
-		for size < len(live) && live[size].Attempts == head.Attempts && live[size].NextAttemptAt == head.NextAttemptAt {
+		for size < len(live) && live[size].Attempts == head.Attempts {
 			size++
 		}
 	case waits(head).heldBack:
