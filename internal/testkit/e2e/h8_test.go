@@ -1,0 +1,120 @@
+package e2e
+
+import (
+	"database/sql"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/clock"
+)
+
+func (w *world) beside() *sql.DB {
+	w.t.Helper()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(w.data, "metrics.db")+"?_txlock=immediate&_pragma=busy_timeout(5000)")
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.t.Cleanup(func() { db.Close() })
+	return db
+}
+
+func (w *world) meta(db *sql.DB, key string) (value string) {
+	w.t.Helper()
+	if err := db.QueryRow("SELECT value FROM metrics_meta WHERE key = ?", key).Scan(&value); err != nil {
+		w.t.Fatal(key, err)
+	}
+	return value
+}
+
+func (w *world) caughtUp(db *sql.DB, when string) {
+	w.t.Helper()
+	got := w.meta(db, "rollup_1m.watermark")
+	if want := strconv.FormatInt(w.hubTime().Unix()/60*60-120, 10); got != want {
+		w.t.Fatalf("%s: the minute watermark is %q, want %s", when, got, want)
+	}
+}
+
+func TestNFR_18_H8_01_TenMinuteJumpsLeaveNoRollupLag(t *testing.T) {
+	w := newWorld(t)
+	w.start()
+	a := w.agent("a", w.admin().token()).start()
+	a.reports(time.Minute)
+	db := w.beside()
+	for jump := range 20 {
+		w.advance(10 * time.Minute)
+		w.caughtUp(db, "jump "+strconv.Itoa(jump))
+	}
+}
+
+func TestNFR_18_H8_01_TheStreamAndItsKeepaliveWaitOnTheFakeClock(t *testing.T) {
+	w := newWorld(t)
+	w.start()
+	b := w.admin()
+	live := b.stream()
+	for beat := range 3 {
+		w.advance(15 * time.Second)
+		w.eventually("keepalive "+strconv.Itoa(beat+1), func() bool { return strings.Count(live.lines.String(), ":keepalive") > beat })
+	}
+	w.agent("a", b.token()).start()
+	w.until("host.created", time.Minute, func() bool { return len(live.events("host.created")) == 1 })
+}
+
+func TestNFR_18_H8_02_AdvanceWaitsForASlowBackgroundJob(t *testing.T) {
+	w := newWorld(t)
+	w.start()
+	w.advance(time.Minute)
+	db := w.beside()
+	held, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	released := make(chan error, 1)
+	since := clock.Stopwatch()
+	go func() {
+		<-clock.After(200 * time.Millisecond)
+		released <- held.Rollback()
+	}()
+	w.advance(10 * time.Minute)
+	if took := since(); took < 200*time.Millisecond {
+		t.Fatalf("advance returned after %v, while the job was still blocked", took)
+	}
+	w.caughtUp(db, "after a slow job")
+	if err := <-released; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNFR_18_H8_03_AHubWhoseJobsWaitOnTheFakeClockStops(t *testing.T) {
+	w := newWorld(t)
+	w.start()
+	w.admin().stream()
+	w.advance(time.Minute)
+	w.terminate()
+	if log := w.log.String(); strings.Contains(log, "did not close in time") || strings.Contains(log, "did not finish in time") {
+		t.Fatal(tail(log, 30))
+	}
+}
+
+func TestNFR_18_H8_05_AFailingJobHoldsNeitherAdvanceNorTheJobDueWithIt(t *testing.T) {
+	w := newWorld(t)
+	w.start()
+	w.advance(time.Minute)
+	db := w.beside()
+	if _, err := db.Exec(`CREATE TRIGGER h8_broken_job BEFORE INSERT ON metrics_meta WHEN NEW.key = 'rollup_1m.watermark'
+		BEGIN SELECT RAISE(ABORT, 'broken job'); END`); err != nil {
+		t.Fatal(err)
+	}
+	for round := range 2 {
+		w.advance(10 * time.Minute)
+		got := w.meta(db, "job.retention_raw.last_run_at")
+		if want := strconv.FormatInt(w.hubTime().Unix(), 10); got != want {
+			t.Fatalf("round %d: retention_raw last ran at %q, want %s", round, got, want)
+		}
+		w.eventually("the broken job is logged", func() bool {
+			return strings.Count(w.log.String(), `msg="background job failed" job=rollup_1m `) > round
+		})
+	}
+}
