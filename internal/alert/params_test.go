@@ -131,7 +131,7 @@ func TestFR_ALERT_01_1_L1_03_AKindRefusesTheParametersOfAnother(t *testing.T) {
 }
 
 func TestFR_ALERT_01_3_ParametersReadBackWithoutChange(t *testing.T) {
-	for _, stored := range []struct {
+	for _, saved := range []struct {
 		kind Kind
 		data string
 	}{
@@ -143,7 +143,7 @@ func TestFR_ALERT_01_3_ParametersReadBackWithoutChange(t *testing.T) {
 		{CertExpiry, `{"days_left":30}`},
 		{HostRebooted, `{"uptime_below_seconds":60,"auto_resolve_seconds":900}`},
 	} {
-		p, err := Stored(stored.kind, stored.data)
+		p, err := stored(saved.kind, saved.data)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -151,22 +151,22 @@ func TestFR_ALERT_01_3_ParametersReadBackWithoutChange(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if bad := apply(t, p, string(view)); bad != nil && stored.kind != DiskForecast {
-			t.Error(stored.kind, bad)
+		if bad := apply(t, p, string(view)); bad != nil && saved.kind != DiskForecast {
+			t.Error(saved.kind, bad)
 		}
 		again, err := jsonv2.Marshal(p)
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := stored.data
-		if stored.kind == DiskForecast {
+		want := saved.data
+		if saved.kind == DiskForecast {
 			want = `{"horizon_seconds":7200,"min_used_pct":80,"lookback_seconds":3600,"clear_horizon_seconds":14400}`
 		}
 		if string(again) != want {
-			t.Error(stored.kind, string(again), "want", want)
+			t.Error(saved.kind, string(again), "want", want)
 		}
 	}
-	if _, err := Stored("load", `{}`); err == nil {
+	if _, err := stored("load", `{}`); err == nil {
 		t.Error("an unknown kind was read")
 	}
 }

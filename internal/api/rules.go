@@ -68,16 +68,8 @@ type ruleView struct {
 	UpdatedAt          time.Time             `json:"updated_at"`
 }
 
-func ruleParams(ctx context.Context, tx *sqlitex.Tx, r storeconfig.AlertRule) (alert.Params, error) {
-	params, err := alert.Stored(alert.Kind(r.Kind), r.ParamsJSON)
-	if backup, ok := params.(*alert.BackupStaleParams); ok && err == nil {
-		backup.MaxAgeHours, err = storeconfig.StaleAfterHours(ctx, tx)
-	}
-	return params, err
-}
-
 func (v rules) views(ctx context.Context, tx *sqlitex.Tx, id string, now time.Time) ([]ruleView, error) {
-	stored, err := storeconfig.AlertRules(ctx, tx, id)
+	stored, err := alert.Rules(ctx, tx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -91,13 +83,9 @@ func (v rules) views(ctx context.Context, tx *sqlitex.Tx, id string, now time.Ti
 	}
 	out := make([]ruleView, len(stored))
 	for i, r := range stored {
-		params, err := ruleParams(ctx, tx, r)
-		if err != nil {
-			return nil, err
-		}
 		out[i] = ruleView{ID: r.ID, PresetKey: optional(r.PresetKey), Kind: r.Kind, IsSystem: r.System, Safety: r.Safety,
 			Name: r.Name, Urgency: r.Urgency, Enabled: r.Enabled, Scope: ruleScope{r.ScopeType, optional(r.ScopeID)},
-			Params: params.View(), ForSeconds: r.ForSeconds, RemindEverySeconds: r.RemindEverySeconds,
+			Params: r.Params.View(), ForSeconds: r.ForSeconds, RemindEverySeconds: r.RemindEverySeconds,
 			NotifyOnClear: r.NotifyOnClear, IgnoreNoData: r.IgnoreNoData, Runbook: r.Runbook, Channels: []channelRef{},
 			Status: statuses[r.ID], CreatedAt: utc(r.CreatedAt), UpdatedAt: utc(r.UpdatedAt)}
 		for _, c := range channels[r.ID] {
@@ -228,7 +216,7 @@ func (v rules) presets(w http.ResponseWriter, r *http.Request) error {
 		view := presetView{Key: p.Key, Name: p.Name, Description: p.Description, DefaultEnabled: p.Enabled,
 			Available: p.Unavailable == "", UnavailableReason: optional(p.Unavailable), InstalledRuleID: installed[p.Key]}
 		if view.Available {
-			params, err := alert.Stored(p.Kind, p.Params)
+			params, err := p.Decode()
 			if err != nil {
 				return err
 			}

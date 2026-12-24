@@ -1,6 +1,38 @@
 package alert
 
-import "slices"
+import (
+	"context"
+	"slices"
+
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+)
+
+type Rule struct {
+	storeconfig.AlertRule
+	Params Params
+}
+
+func Rules(ctx context.Context, tx *sqlitex.Tx, id string) ([]Rule, error) {
+	rows, err := storeconfig.AlertRules(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Rule, len(rows))
+	for i, row := range rows {
+		params, err := stored(Kind(row.Kind), row.ParamsJSON)
+		if err != nil {
+			return nil, err
+		}
+		if backup, ok := params.(*BackupStaleParams); ok {
+			if backup.BackupsEnabled, backup.MaxAgeHours, err = storeconfig.BackupRule(ctx, tx); err != nil {
+				return nil, err
+			}
+		}
+		out[i] = Rule{row, params}
+	}
+	return out, nil
+}
 
 var kindScopes = map[Kind][]string{
 	HostOffline:     {"all", "group", "host"},
@@ -63,6 +95,8 @@ var Presets = []Preset{
 	{Key: "too_hot", Name: "Too hot", Description: "Above the sensor's own limit.",
 		Unavailable: "The agent does not read temperatures in v0.1."},
 }
+
+func (p Preset) Decode() (Params, error) { return stored(p.Kind, p.Params) }
 
 func PresetFor(key string) (Preset, bool) {
 	i := slices.IndexFunc(Presets, func(p Preset) bool { return p.Key == key && p.Unavailable == "" })

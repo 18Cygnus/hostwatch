@@ -63,7 +63,8 @@ type HostRebootedParams struct {
 }
 
 type BackupStaleParams struct {
-	MaxAgeHours int `json:"-"`
+	MaxAgeHours    int  `json:"-"`
+	BackupsEnabled bool `json:"-"`
 }
 
 var operators = map[string]string{"above": "gt", "below": "lt"}
@@ -90,7 +91,7 @@ func Defaults(k Kind) Params {
 	return nil
 }
 
-func Stored(k Kind, data string) (Params, error) {
+func stored(k Kind, data string) (Params, error) {
 	p := Defaults(k)
 	if p == nil {
 		return nil, fmt.Errorf("alert: unknown rule kind %q", k)
