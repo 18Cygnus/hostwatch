@@ -422,7 +422,7 @@ func TestFR_ALERT_07_L2_ALatchedHolderKeepsItsChecksOutOfPending(t *testing.T) {
 	h.up, c.failing = false, true
 	w.wait(5 * time.Minute)
 	w.resolve("host_offline", "a")
-	w.wait(time.Minute)
+	w.wait(3 * time.Minute)
 	if pending, _ := w.engine.Condition(w.rule("check_failing")); pending {
 		t.Error("a check held by a closed incident counts as pending")
 	}
