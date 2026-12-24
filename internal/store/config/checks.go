@@ -75,10 +75,3 @@ func SaveCheck(ctx context.Context, tx *sqlitex.Tx, c Check) error {
 		c.CreatedAt, c.UpdatedAt)
 	return err
 }
-
-func AllowPrivateTargets(ctx context.Context, r *sqlitex.Reader) (allowed bool, err error) {
-	err = r.Do(ctx, func(tx *sqlitex.Tx) error {
-		return tx.QueryRowContext(ctx, "SELECT allow_private_targets FROM hub_settings").Scan(&allowed)
-	})
-	return allowed, err
-}

@@ -258,8 +258,8 @@ func (s *Scheduler) RunNow(id string) (row storemetrics.CheckResult, err error) 
 	if errors.Is(err, errStale) {
 		err = nil
 	}
-	if err == nil && result.Error == ICMPNotPermitted {
-		err = ICMPNotPermitted
+	if err == nil && (result.Error == ICMPNotPermitted || result.Error == HubOffline) {
+		err = result.Error
 	}
 	return row, err
 }

@@ -75,13 +75,18 @@ func (s *Scheduler) record(ctx context.Context, job storeconfig.Check, r Result,
 		before := cmp.Or(state.State, unknown)
 		state.CheckID, state.State, state.Since = job.ID, before, cmp.Or(state.Since, now.Unix())
 		row.TS, row.InMaintenance = now.UTC().Truncate(time.Second), s.InMaintenance(current.HostID, now)
-		if r.Error == ICMPNotPermitted {
+		switch r.Error {
+		case ICMPNotPermitted:
 			state.LastError = string(ICMPNotPermitted)
 			if !manual {
 				state.State, state.Failures, state.Successes = unknown, 0, 0
 			}
-		} else if err := observe(ctx, tx, &state, row, manual); err != nil {
-			return err
+		case HubOffline:
+			state.LastError = string(HubOffline)
+		default:
+			if err := observe(ctx, tx, &state, row, manual); err != nil {
+				return err
+			}
 		}
 		if state.State != before {
 			state.Since = now.Unix()
@@ -125,7 +130,7 @@ func observe(ctx context.Context, tx *sqlitex.Tx, state *storemetrics.CheckState
 		state.LastFailAt = &at
 	}
 	if manual {
-		if state.LastError == string(ICMPNotPermitted) {
+		if state.LastError == string(ICMPNotPermitted) || state.LastError == string(HubOffline) {
 			state.LastError = ""
 		}
 		return nil

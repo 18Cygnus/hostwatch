@@ -959,3 +959,39 @@ func TestFR_CHECK_01_03_TheProbeGetsEverySettingOfTheCheck(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestFR_CHECK_06_C2_05_AHubWithNoRouteStoresNoResultAndKeepsStateAndCounters(t *testing.T) {
+	w := newSched(t, 4)
+	id := w.add(1, func(c *storeconfig.Check) { c.IntervalSeconds, c.Retries = 30, 0 })
+	w.probing(failing)
+	w.turn()
+	since := w.state(id).Since
+	offline := func(Spec) Result { return Result{Error: HubOffline} }
+	w.probing(offline)
+	for range 3 {
+		w.after(30 * time.Second)
+	}
+	if w.standing(id) != `crit f1 s0 "hub_offline" rows 1` || w.state(id).Since != since {
+		t.Fatal(w.standing(id))
+	}
+	if last := w.events[len(w.events)-1]; last.Status != "crit" || *last.LastResult.Error != "refused" {
+		t.Fatalf("%+v", last)
+	}
+	if _, err := w.RunNow(id); err != HubOffline || w.standing(id) != `crit f1 s0 "hub_offline" rows 1` {
+		t.Fatal(err, w.standing(id))
+	}
+	w.probing(passing)
+	w.advance(time.Second)
+	if _, err := w.RunNow(id); err != nil || w.state(id).LastError != "" {
+		t.Fatal("a run that reaches the target clears it", err, w.state(id).LastError)
+	}
+	w.after(30 * time.Second)
+	w.probing(offline)
+	w.after(30 * time.Second)
+	if w.standing(id) != `ok f0 s1 "hub_offline" rows 3` {
+		t.Fatal(w.standing(id))
+	}
+	if got := w.rows("SELECT level FROM hub_events ORDER BY id"); !slices.Equal(got, []string{"crit", "ok"}) {
+		t.Fatal("a hub with no route is not a change of the check", got)
+	}
+}
