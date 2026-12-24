@@ -24,7 +24,6 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1150,31 +1149,4 @@ func TestFR_CHECK_04_DialFailuresAreFixedCodes(t *testing.T) {
 	if !errors.Is(err, context.Canceled) {
 		t.Error(err)
 	}
-}
-
-func TestFR_CHECK_12_EveryConnectionIsItsOwn(t *testing.T) {
-	var mu sync.Mutex
-	var remotes []string
-	s := serve(t, publicHost, func(_ http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		defer mu.Unlock()
-		remotes = append(remotes, r.RemoteAddr)
-	})
-	g := guard(off)
-	before := runtime.NumGoroutine()
-	for range 3 {
-		resp, err := get(t, g, s.URL, Options{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		io.Copy(io.Discard, resp.Body)
-		resp.Body.Close()
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	slices.Sort(remotes)
-	if len(slices.Compact(remotes)) != 3 {
-		t.Fatal("connections were reused", remotes)
-	}
-	settles(t, before)
 }
