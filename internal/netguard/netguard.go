@@ -109,7 +109,7 @@ var (
 	nat64     = netip.MustParsePrefix("64:ff9b::/96")
 	sixToFour = netip.MustParsePrefix("2002::/16")
 	global6   = netip.MustParsePrefix("2000::/3")
-	never4    = prefixes("0.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "192.0.0.0/24", "168.63.129.16/32", "224.0.0.0/3")
+	never     = prefixes("0.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "192.0.0.0/24", "224.0.0.0/3", "168.63.129.16/32", "100.100.100.200/32", "fd00:ec2::254/128")
 	private   = prefixes("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7")
 )
 
@@ -153,7 +153,7 @@ func (g *Guard) permits(a netip.Addr) bool {
 		a = netip.AddrFrom4([4]byte(b[2:6]))
 	}
 	switch {
-	case in(never4, a):
+	case in(never, a):
 		return false
 	case in(private, a):
 		return g.allowPrivate()
