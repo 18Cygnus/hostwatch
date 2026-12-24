@@ -234,7 +234,6 @@ func (o *oracle) deliver(host string, request *proto.PushRequest, want error) {
 	if err != nil {
 		o.ingest.Poke(oracleID(host), nil)
 	}
-	o.evaluate(false)
 }
 
 func (o *oracle) report(host string) {
@@ -367,15 +366,23 @@ func (o *oracle) play(line string) {
 			o.t.Fatal("traces with failing judgements need a hook the engine does not have", line)
 		}
 		o.evaluate(true)
-	case "push":
+	case "push", "send":
 		values := map[string]string{}
 		for _, arg := range f[2:] {
 			key, value, _ := strings.Cut(arg, "=")
 			values[key] = value
 		}
-		o.push(f[1], values)
+		if slices.Contains(f, "old") {
+			o.report(f[1])
+		} else {
+			o.push(f[1], values)
+		}
+		if f[0] == "push" {
+			o.evaluate(false)
+		}
 	case "report":
 		o.report(f[1])
+		o.evaluate(false)
 	case "ignore":
 		o.exec("UPDATE alert_rules SET ignore_no_data = ? WHERE id = ?", f[2] == "on", oracleID(f[1]))
 	case "target":
