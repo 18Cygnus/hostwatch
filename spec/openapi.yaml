@@ -8402,7 +8402,8 @@ components:
           $ref: '#/components/schemas/RuleScope'
         params:
           type: object
-          description: Shape depends on kind. See the *Params schemas.
+          description: Shape depends on kind. See the *Params schemas. Empty when the stored parameters are invalid (status.health
+            is broken).
         for_seconds:
           type: integer
           description: Pending period, 0 to 7200. 0 with urgency wake is allowed with a warning.
@@ -8485,7 +8486,10 @@ components:
         then:
           properties:
             params:
-              $ref: '#/components/schemas/MetricThresholdParams'
+              anyOf:
+              - $ref: '#/components/schemas/MetricThresholdParams'
+              - type: object
+                maxProperties: 0
       - if:
           properties:
             kind:

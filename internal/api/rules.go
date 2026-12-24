@@ -83,11 +83,17 @@ func (v rules) views(ctx context.Context, tx *sqlitex.Tx, id string, now time.Ti
 	}
 	out := make([]ruleView, len(stored))
 	for i, r := range stored {
+		params, status := map[string]any{}, statuses[r.ID]
+		if r.Params != nil {
+			params = r.Params.View()
+		} else {
+			status.Health, status.HealthMessage = r.Health, optional(r.HealthMessage)
+		}
 		out[i] = ruleView{ID: r.ID, PresetKey: optional(r.PresetKey), Kind: r.Kind, IsSystem: r.System, Safety: r.Safety,
 			Name: r.Name, Urgency: r.Urgency, Enabled: r.Enabled, Scope: ruleScope{r.ScopeType, optional(r.ScopeID)},
-			Params: r.Params.View(), ForSeconds: r.ForSeconds, RemindEverySeconds: r.RemindEverySeconds,
+			Params: params, ForSeconds: r.ForSeconds, RemindEverySeconds: r.RemindEverySeconds,
 			NotifyOnClear: r.NotifyOnClear, IgnoreNoData: r.IgnoreNoData, Runbook: r.Runbook, Channels: []channelRef{},
-			Status: statuses[r.ID], CreatedAt: utc(r.CreatedAt), UpdatedAt: utc(r.UpdatedAt)}
+			Status: status, CreatedAt: utc(r.CreatedAt), UpdatedAt: utc(r.UpdatedAt)}
 		for _, c := range channels[r.ID] {
 			out[i].Channels = append(out[i].Channels, channelRef(c))
 		}

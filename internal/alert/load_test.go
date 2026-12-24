@@ -51,3 +51,36 @@ func TestFR_ALERT_13_TheBackupRuleIsReadWithItsBackupSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestFR_ALERT_03_A1_AStoredRuleOutsideItsLimitsIsBrokenAndTheOthersAreRead(t *testing.T) {
+	for preset, broken := range map[string][]string{
+		"check_failing": {`{"fail_count":"3"}`, `{"fail_count":2.5}`, `{"fail_count":2,"fail_count":3}`, `{"fail_count":null}`,
+			`{"fail_count":0}`, `{"recover_count":11}`},
+		"disk_almost_full": {`{}`, `{"metric":"mem_available","threshold":10}`, `{"metric":"cpu","threshold":50}`,
+			`{"metric":"cpu","op":"ge","threshold":50}`, `{"metric":"cpu","op":"lt","threshold":50}`},
+		"disk_will_fill": {`{"horizon_seconds":0}`, `{"min_used_pct":100}`},
+		"tls_expiring":   {`{"days_left":91}`},
+		"host_rebooted":  {`{"uptime_below_seconds":1}`},
+	} {
+		for _, data := range broken {
+			rules := loaded(t, "UPDATE alert_rules SET params_json = '"+data+"' WHERE preset_key = '"+preset+"'")
+			for _, r := range rules {
+				want := r.PresetKey == preset
+				if got := r.Params == nil; got != want || (r.Health == "broken") != want {
+					t.Error(preset, data, r.PresetKey, "broken", got, r.Health)
+				}
+				if want && r.HealthMessage != "invalid stored parameters" {
+					t.Error(preset, data, r.HealthMessage)
+				}
+			}
+			if len(rules) != 9 {
+				t.Error(len(rules))
+			}
+		}
+	}
+	for preset, sound := range map[string]string{"check_failing": `{}`, "host_offline": `{}`, "disk_will_fill": `{}`} {
+		if byPreset(t, loaded(t, "UPDATE alert_rules SET params_json = '"+sound+"' WHERE preset_key = '"+preset+"'"), preset).Params == nil {
+			t.Error(preset, sound, "takes the defaults")
+		}
+	}
+}

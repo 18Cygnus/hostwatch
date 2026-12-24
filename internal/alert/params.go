@@ -96,7 +96,21 @@ func stored(k Kind, data string) (Params, error) {
 	if p == nil {
 		return nil, fmt.Errorf("alert: unknown rule kind %q", k)
 	}
-	return p, json.Unmarshal([]byte(data), p)
+	if err := json.Unmarshal([]byte(data), p); err != nil {
+		return nil, err
+	}
+	view, err := json.Marshal(p.View())
+	if err != nil {
+		return nil, err
+	}
+	var shown map[string]jsontext.Value
+	if err := json.Unmarshal(view, &shown); err != nil {
+		return nil, err
+	}
+	if bad := Apply(Defaults(k), shown); bad != nil {
+		return nil, fmt.Errorf("alert: %s %s", bad[0].Field, bad[0].Code)
+	}
+	return p, nil
 }
 
 func Apply(p Params, sent map[string]jsontext.Value) []FieldError {
@@ -188,10 +202,7 @@ func (p *CheckFailingParams) View() map[string]any {
 }
 
 func (p *MetricThresholdParams) operator() string {
-	if p.Op == "lt" {
-		return "below"
-	}
-	return "above"
+	return map[string]string{"gt": "above", "lt": "below"}[p.Op]
 }
 
 func (p *MetricThresholdParams) read(r *reader) {

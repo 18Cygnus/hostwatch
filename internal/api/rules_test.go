@@ -299,3 +299,25 @@ func presetsByKey(key string) []alert.Preset {
 	}
 	return []alert.Preset{p}
 }
+
+func TestFR_ALERT_01_A1_OneBrokenRuleIsShownAsBrokenAndTheListStillAnswers(t *testing.T) {
+	w := newRuleWorld(t)
+	w.exec(t, "UPDATE alert_rules SET params_json = ? WHERE id = ?", `{"fail_count":"3"}`, ruleCheck)
+	w.exec(t, "UPDATE alert_rules SET params_json = ? WHERE id = ?", `{"metric":"disk","threshold":90}`, ruleDisk)
+	list := w.list(t, "")
+	if len(list.Items) != 9 {
+		t.Fatal(len(list.Items))
+	}
+	for _, r := range list.Items {
+		broken := r.ID == ruleCheck || r.ID == ruleDisk
+		if (r.Status.Health == "broken") != broken || (asText(r.Params) == "{}") != (broken || r.ID == ruleOffline) {
+			t.Error(r.Name, asText(r.Params), asText(r.Status))
+		}
+	}
+	for _, id := range []string{ruleCheck, ruleDisk} {
+		got := w.rule(t, id)
+		if asText(got.Params) != "{}" || got.Status.Health != "broken" || *got.Status.HealthMessage != "invalid stored parameters" || got.Status.State != "ok" {
+			t.Error(asText(got))
+		}
+	}
+}
