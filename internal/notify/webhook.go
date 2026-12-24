@@ -87,7 +87,9 @@ func (c *Webhook) request(ctx context.Context, m Message) (*http.Request, error)
 func structured(m Message) any {
 	m.Title, m.Alerts = heading(m.Title), slices.Clone(m.Alerts)
 	for i := range m.Alerts {
-		m.Alerts[i].Title = heading(m.Alerts[i].Title)
+		a := &m.Alerts[i]
+		a.Title, a.Host, a.Value, a.Threshold = heading(a.Title), heading(a.Host), heading(a.Value), heading(a.Threshold)
+		a.Recovered = a.Recovered || m.Event == Resolved
 	}
 	return m
 }

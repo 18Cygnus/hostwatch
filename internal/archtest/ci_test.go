@@ -1,6 +1,7 @@
 package archtest
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,9 +31,14 @@ func submatches(pattern, s string) []string {
 
 func ciJobs(t *testing.T) map[string]string {
 	t.Helper()
-	_, body, ok := strings.Cut(repoFile(t, ".github/workflows/ci.yml"), "\njobs:\n")
+	return workflowJobs(t, "ci.yml")
+}
+
+func workflowJobs(t *testing.T, workflow string) map[string]string {
+	t.Helper()
+	_, body, ok := strings.Cut(repoFile(t, ".github/workflows/"+workflow), "\njobs:\n")
 	if !ok {
-		t.Fatal("ci.yml has no jobs")
+		t.Fatal(workflow, "has no jobs")
 	}
 	jobs, name := map[string]string{}, ""
 	for line := range strings.Lines(body) {
@@ -152,7 +158,11 @@ func TestCI_WorkflowsAreSafeForAPublicRepository(t *testing.T) {
 				t.Errorf("%s: %s, which a fork controls or runs with our token", file, banned)
 			}
 		}
-		if strings.Contains(file, "workflows") && (!strings.Contains(text, "\npermissions:\n  contents: read\n") || regexp.MustCompile(`: write\b|write-all`).MatchString(text)) {
+		tokens := text
+		if strings.HasSuffix(file, "release.yml") {
+			tokens = strings.Replace(text, workflowJobs(t, "release.yml")["publish"], "", 1)
+		}
+		if strings.Contains(file, "workflows") && (!strings.Contains(text, "\npermissions:\n  contents: read\n") || regexp.MustCompile(`: write\b|write-all`).MatchString(tokens)) {
 			t.Errorf("%s: the token must only read contents", file)
 		}
 		script := -1
@@ -187,6 +197,190 @@ func TestCI_HeavyRunsOnlyByHandAsAnotherUserAndSavesNoCache(t *testing.T) {
 	for _, want := range []string{"persist-credentials: false", "--uid=heavy", "--property=ProtectSystem=strict", "--expand-environment=no", `bash -eo pipefail -c "$COMMAND"`, "! -type f ! -type d -delete"} {
 		if !strings.Contains(heavy, want) {
 			t.Errorf("heavy.yml lacks %s", want)
+		}
+	}
+}
+
+func TestCI_R0_09_BlockedUnshareStopsWithOneLineNamingTheWayOut(t *testing.T) {
+	makeOffline := func(args ...string) (string, error) {
+		cmd := exec.Command("make", append([]string{"-s", "GO=echo"}, args...)...)
+		cmd.Dir = filepath.Join("..", "..")
+		cmd.Env = append(os.Environ(), "MAKEFLAGS=")
+		var stdout strings.Builder
+		cmd.Stdout = &stdout
+		err := cmd.Run()
+		return stdout.String(), err
+	}
+	for _, target := range []string{"test-race", "test-extra"} {
+		out, err := makeOffline(target, "OFFLINE=false")
+		if err == nil || strings.Count(out, "\n") != 1 {
+			t.Errorf("%s: %v %q", target, err, out)
+		}
+		for _, way := range []string{"kernel.apparmor_restrict_unprivileged_userns=0", "OFFLINE="} {
+			if !strings.Contains(out, way) {
+				t.Errorf("%s: %q does not name %s", target, out, way)
+			}
+		}
+		if out, err := makeOffline(target, "OFFLINE="); err != nil || !strings.Contains(out, "0 tests skipped") || strings.Contains(out, "apparmor") {
+			t.Errorf("%s without a namespace: %v %q", target, err, out)
+		}
+	}
+}
+
+func TestNFR_12_R0_04_OnlyThePublishJobCanPublish(t *testing.T) {
+	release := repoFile(t, ".github/workflows/release.yml")
+	_, on, _ := strings.Cut(release, "\non:\n")
+	on, _, _ = strings.Cut(on, "\npermissions:")
+	if !strings.Contains(on, "  push:\n    tags: ['v*']\n") || strings.Contains(on, "branches") {
+		t.Errorf("release.yml is triggered by\n%s", on)
+	}
+	jobs := workflowJobs(t, "release.yml")
+	publish := jobs["publish"]
+	for _, want := range []string{
+		"needs: [version, ci, build, smoke]\n",
+		"if: github.event_name == 'push' && github.repository == '18Cygnus/hostwatch'\n",
+		"contents: write\n", "packages: write\n", "environment: release\n",
+	} {
+		if !strings.Contains(publish, want) {
+			t.Errorf("publish lacks %q", want)
+		}
+	}
+	if !strings.Contains(jobs["version"], "github.repository == '18Cygnus/hostwatch' && !github.event.pull_request.head.repo.fork\n") {
+		t.Errorf("a fork runs the workflow:\n%s", jobs["version"])
+	}
+	for name, job := range jobs {
+		if name != "version" && !strings.Contains(job, "needs: [version") {
+			t.Errorf("%s runs without the version job", name)
+		}
+		if name != "publish" && regexp.MustCompile(`docker login|skopeo login|gh release|GH_TOKEN|secrets\.`).MatchString(job) {
+			t.Errorf("%s can publish:\n%s", name, job)
+		}
+	}
+	if !strings.Contains(jobs["ci"], "uses: ./.github/workflows/ci.yml\n") || !strings.Contains(repoFile(t, ".github/workflows/ci.yml"), "\n  workflow_call:\n") {
+		t.Error("the release does not run CI")
+	}
+}
+
+func TestNFR_12_R0_04_OnlyAWellFormedTagOnMainIsReleased(t *testing.T) {
+	script, err := filepath.Abs("../../scripts/release-version")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	run := func(name string, args ...string) (string, error) {
+		cmd := exec.Command(name, args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
+			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.test", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.test")
+		out, err := cmd.Output()
+		return string(out), err
+	}
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := run("git", args...); err != nil {
+			t.Fatal(args, out, err)
+		}
+	}
+	changelog := func(versions ...string) {
+		t.Helper()
+		body := "# Changelog\n"
+		for _, version := range versions {
+			body += "\n## " + version + "\n"
+		}
+		if err := os.WriteFile(filepath.Join(dir, "CHANGELOG.md"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	accepted := func(version string, tag ...string) {
+		t.Helper()
+		if out, err := run(script, tag...); err != nil || out != version+"\n" {
+			t.Errorf("%q: %q %v", tag, out, err)
+		}
+	}
+	refused := func(tag string) {
+		t.Helper()
+		if out, err := run(script, tag); err == nil || out != "" {
+			t.Errorf("%q was accepted: %q", tag, out)
+		}
+	}
+	changelog("1.2.3")
+	git("init", "-q")
+	git("add", "CHANGELOG.md")
+	git("commit", "-qm", "main")
+	git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+	accepted("1.2.3")
+	for _, version := range []string{"1.2.3", "0.1.0-alpha.1", "0.1.0-alpha.10", "10.20.30"} {
+		changelog(version, "0.0.1")
+		accepted(version, "v"+version)
+		refused(version)
+		refused("v0.0.1")
+		refused("v" + version + "\nx")
+		refused("x\nv" + version)
+		refused("v" + version + " ")
+	}
+	for _, tag := range []string{"v1.2", "v1.2.3.4", "v01.2.3", "v0.1.0-beta.1", "v0.1.0-alpha", "v0.1.0-alpha.0", "v1.2.3-rc.1", "vdev", "v1x2x3", "xv1.2.3", "v1.2.3+build"} {
+		changelog(strings.TrimPrefix(tag, "v"))
+		refused(tag)
+	}
+	changelog("0.1.0-alpha.2", "0.1.0-alpha.1")
+	refused("v0.1.0-alpha.1")
+	refused("v0.1.0-alpha.3")
+	accepted("0.1.0-alpha.2", "v0.1.0-alpha.2")
+	git("commit", "-q", "--allow-empty", "-m", "not merged")
+	refused("v0.1.0-alpha.2")
+}
+
+func TestCI_R0_09_TestsWithNetworkSayWhatTheySkipped(t *testing.T) {
+	script, err := filepath.Abs("../../scripts/test-counting-skips")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := func(exit string) string {
+		path := filepath.Join(t.TempDir(), "go")
+		body := "#!/bin/sh\necho \"$@\"\ncat <<'END'\n=== RUN   TestA\n--- PASS: TestA (0.00s)\n=== RUN   TestB\n    b_test.go:1: no user namespaces\n" +
+			"--- SKIP: TestB (0.00s)\n    --- SKIP: TestC/0 (0.00s)\nok  \texample.test/a\t0.1s\nEND\nexit " + exit + "\n"
+		if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	out, err := exec.Command(script, fake("0"), "test", "./...").Output()
+	if err != nil || string(out) != "ok  \texample.test/a\t0.1s\n--- SKIP: TestB (0.00s)\n    --- SKIP: TestC/0 (0.00s)\n2 tests skipped\n" {
+		t.Errorf("passing: %v\n%q", err, out)
+	}
+	out, err = exec.Command(script, fake("3"), "test", "./...").Output()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 3 {
+		t.Errorf("a failing run: %v", err)
+	}
+	for _, want := range []string{"test ./... -v\n", "b_test.go:1: no user namespaces", "--- SKIP: TestB", "2 tests skipped"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("a failing run hides %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestCI_OnlyPushesToMainSaveTheGoCaches(t *testing.T) {
+	action := repoFile(t, ".github/actions/go/action.yml")
+	const onMain = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+	for _, want := range []string{"- if: " + onMain + "\n      uses: actions/cache@", "- if: ${{ !(" + onMain + ") }}\n      uses: actions/cache/restore@"} {
+		if !strings.Contains(action, want) {
+			t.Errorf("the go action lacks %q", want)
+		}
+	}
+}
+
+func TestCI_WorkflowsRunContainerImagesByDigest(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("..", "..", ".github", "workflows", "*.yml"))
+	if err != nil || len(files) == 0 {
+		t.Fatal(files, err)
+	}
+	for _, file := range files {
+		for _, image := range submatches(`docker run (?:(?:-d|--rm|-p \S+) )*(\S+)`, repoFile(t, strings.TrimPrefix(file, "../../"))) {
+			if !regexp.MustCompile(`@sha256:[0-9a-f]{64}$`).MatchString(image) {
+				t.Errorf("%s runs %s without a digest", file, image)
+			}
 		}
 	}
 }

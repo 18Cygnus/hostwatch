@@ -40,9 +40,13 @@ func (c *Telegram) Public() map[string]string { return map[string]string{"chat_i
 func (c *Telegram) Summary() string { return "Telegram" }
 
 func (c *Telegram) request(ctx context.Context, m Message) (*http.Request, error) {
+	type preview struct {
+		Disabled bool `json:"is_disabled"`
+	}
 	return post(ctx, "https://api.telegram.org/bot"+c.BotToken+"/sendMessage", struct {
-		ChatID string `json:"chat_id"`
-		Text   string `json:"text"`
-		Silent bool   `json:"disable_notification"`
-	}{c.ChatID, clip(title(m)+"\n\n"+text(m, plain), 4096, utf16.RuneLen), m.Urgency != "wake"})
+		ChatID  string  `json:"chat_id"`
+		Text    string  `json:"text"`
+		Silent  bool    `json:"disable_notification"`
+		Preview preview `json:"link_preview_options"`
+	}{c.ChatID, clip(title(m)+"\n\n"+text(m, plain), 4096, utf16.RuneLen), !m.wakes(), preview{true}})
 }

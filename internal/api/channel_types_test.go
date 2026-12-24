@@ -76,7 +76,7 @@ func TestFR_NOTIF_01_1_02_2_3_L5_1_TelegramChannelLifecycle(t *testing.T) {
 	}
 	got := w.phone.received()
 	if len(got) != 1 || got[0].path != "/bot123456:SECRETBOTTOKEN/sendMessage" ||
-		got[0].body != `{"chat_id":"@alerts","text":"hostwatch test: tg\n\nThis is a test. Nothing is wrong.\n`+hubURL+`","disable_notification":true}` {
+		got[0].body != `{"chat_id":"@alerts","text":"hostwatch test: tg\n\nThis is a test. Nothing is wrong.\n`+hubURL+`","disable_notification":true,"link_preview_options":{"is_disabled":true}}` {
 		t.Errorf("%+v", got)
 	}
 	w.phone.answer(401)
@@ -178,6 +178,31 @@ func TestFR_NOTIF_01_1_L5_1_DiscordAndSlackAreWebhookFormats(t *testing.T) {
 		if changed.Summary != "Webhook" || w.sealed(t, created.ID)["url"] != w.phone.URL+"/"+format {
 			t.Error("changing the format alone", asText(changed))
 		}
+	}
+}
+
+func TestFR_NOTIF_02_AWebhookEnteredAgainNeedsItsURLAndHeaderSecret(t *testing.T) {
+	w := newTypesWorld(t)
+	hook := w.new(t, `{"name":"hook","type":"webhook","config":{"url":"`+w.phone.URL+`/a","header_name":"X-Key","header_value":"SECRETHEADERVALUE"}}`)
+	tg := w.new(t, `{"name":"tg","type":"telegram","config":{"bot_token":"1:SECRETBOTTOKEN","chat_id":"1"}}`)
+	w.lose(t, hook.ID)
+	w.lose(t, tg.ID)
+	for body, want := range map[string]string{
+		`{"config":{"url":"` + w.phone.URL + `/a"}}`: "422 secret_required config.header_value",
+		`{"config":{"header_value":"v"}}`:            "422 secret_required config.url",
+		`{"config":{}}`:                              "422 secret_required config.header_value config.url",
+	} {
+		if got := w.refusal(t, "PATCH", hook.ID, body, w.admin); got != want {
+			t.Error(body, got)
+		}
+	}
+	if got := w.refusal(t, "PATCH", tg.ID, `{"config":{"chat_id":"1"}}`, w.admin); got != "422 secret_required config.bot_token" {
+		t.Error(got)
+	}
+	w.edit(t, hook.ID, `{"config":{"url":"`+w.phone.URL+`/a","header_name":"X-Key","header_value":"SECRETHEADERVALUE"}}`, 200)
+	w.edit(t, tg.ID, `{"config":{"bot_token":"1:SECRETBOTTOKEN","chat_id":"1"}}`, 200)
+	if got := w.sealed(t, hook.ID); got["header_value"] != "SECRETHEADERVALUE" {
+		t.Error(got)
 	}
 }
 

@@ -185,7 +185,7 @@ func TestFR_SETUP_05_2_S2_09_BootstrapTokenRefusesOnceThereIsAUser(t *testing.T)
 		return err
 	})
 	exit, out, errb := bootstrapTokenRun(t, "--config-dir", config, "--data-dir", data)
-	if exit != 1 || out != "" || !strings.Contains(errb, "hw user create-admin") {
+	if exit != 1 || out != "" || !strings.Contains(errb, "cannot reset a password") || strings.Contains(errb, "hw user") {
 		t.Fatalf("exit %d stdout %q stderr %q", exit, out, errb)
 	}
 	if got := column(t, data, storedCode); got != "none" {

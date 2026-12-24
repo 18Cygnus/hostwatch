@@ -1,0 +1,152 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/workflows/ci.yml
+      - scripts/release-*
+      - deploy/**
+      - internal/version/**
+      - .dockerignore
+      - Makefile
+      - go.mod
+      - CHANGELOG.md
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  version:
+    if: github.repository == '18Cygnus/hostwatch' && !github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: version
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: |
+          version=$(scripts/release-version "$TAG")
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+
+  ci:
+    needs: [version]
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: [version]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: shellcheck scripts/release-* deploy/install.sh
+      - run: scripts/release-build "$VERSION"
+      - name: the same commit gives the same archives
+        run: |
+          cp dist/release/checksums.txt "$RUNNER_TEMP/first"
+          touch LICENSE deploy/systemd/hostwatch-hub.service
+          scripts/release-build "$VERSION"
+          diff "$RUNNER_TEMP/first" dist/release/checksums.txt
+      - run: docker buildx create --use && scripts/release-images "$VERSION"
+      - name: publish everything to a registry that dies with this job
+        run: |
+          docker run -d -p 127.0.0.1:5000:5000 registry@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+          gh=$RUNNER_TEMP/gh
+          printf '%s\n' '#!/bin/sh' 'echo "$*" >>"$0.log"' >"$gh"
+          chmod +x "$gh"
+          REGISTRY=localhost:5000 GH="$gh" scripts/release-publish "$VERSION"
+          cat "$gh.log"
+          grep -q ' dist/release/checksums.txt ' "$gh.log"
+          case $VERSION in *-*) grep -q ' --prerelease ' "$gh.log" ;; esac
+          for name in hostwatch hostwatch-agent; do
+            pushed=$(skopeo inspect --raw --tls-verify=false "docker://localhost:5000/18cygnus/$name:$VERSION" | tee "$RUNNER_TEMP/$name.json" | sha256sum)
+            [ "$(tar -xOf "dist/$name.tar" index.json | jq -r '.manifests[0].digest')" = "sha256:${pushed%% *}" ]
+            jq -r '.manifests[].platform | .os + "/" + .architecture' "$RUNNER_TEMP/$name.json" | tee "$RUNNER_TEMP/$name.platforms"
+            grep -qx linux/amd64 "$RUNNER_TEMP/$name.platforms"
+            grep -qx linux/arm64 "$RUNNER_TEMP/$name.platforms"
+          done
+          cat dist/release/checksums.txt
+          for archive in dist/release/*.tar.gz; do tar -tvzf "$archive"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release
+          path: dist
+          if-no-files-found: error
+
+  smoke:
+    needs: [version, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: release
+          path: dist
+      - run: cd dist/release && sha256sum -c checksums.txt
+      - name: load the images of the build job
+        run: |
+          for name in hostwatch hostwatch-agent; do
+            skopeo copy "oci-archive:dist/$name.tar" "docker-archive:$RUNNER_TEMP/$name.tar:ghcr.io/18cygnus/$name:$VERSION"
+            docker load -i "$RUNNER_TEMP/$name.tar"
+          done
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: install from the archive, the systemd unit, both Compose files
+        run: >
+          sudo env "PATH=$PATH" "HOME=$HOME" HW_REAL_INSTALL=1 HW_IMAGE_VERSION="$VERSION" HW_RELEASE_DIR="$PWD/dist/release"
+          go test -count=1 -v -run 'OnARealMachine|DockerImageAndCompose' ./deploy
+
+  publish:
+    needs: [version, ci, build, smoke]
+    if: github.event_name == 'push' && github.repository == '18Cygnus/hostwatch'
+    environment: release
+    permissions:
+      contents: write
+      packages: write
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: release
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "$GH_TOKEN" | skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          scripts/release-publish "$VERSION"

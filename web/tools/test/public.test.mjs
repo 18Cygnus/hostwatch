@@ -74,7 +74,7 @@ test('FR_SETUP_03 U7_1 an empty hub goes through code, recovery key and admin to
   const app = await release(t, hub);
   await says(app, 'Set up hostwatch');
   assert.match(gate(app).textContent, /Step 1 of 3/);
-  assert.match(shown(app), /hub log.*setup_code=.*sudo journalctl -u hostwatch-hub.*docker compose logs hub.*sudo systemctl restart hostwatch-hub/);
+  assert.match(shown(app), /hub log.*setup_code=.*sudo journalctl -u hostwatch-hub --no-pager.*docker compose logs hub.*sudo systemctl restart hostwatch-hub/);
   assert.equal(submitButton(app).disabled, true);
   assert.ok([...app.document.forms].every((form) => form.method === 'post'));
   await toKey(app);
@@ -464,7 +464,7 @@ test('FR_HUB_03 U7_6 a viewer sees only what a viewer can act on', async (t) => 
   assert.match(app.document.getElementById('sysbar').textContent, /Offline alerts are paused/);
 });
 
-for (const [path, text] of [['/nowhere', 'Page not found'], ['/invite', 'This invite link does not work']]) {
+for (const [path, text] of [['/nowhere', 'Page not found'], ['/invite', 'This link does not work']]) {
   test(`FR_UI_04 U7 ${path} is an error page that loads nothing`, async (t) => {
     const hub = fakeHub();
     const app = await release(t, hub, { url: `http://hub.test${path}` });

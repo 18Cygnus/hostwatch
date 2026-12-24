@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -19,6 +20,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/netguard"
 	"github.com/18cygnus/hostwatch/internal/notify"
 	"github.com/18cygnus/hostwatch/internal/secrets"
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
@@ -32,6 +34,7 @@ type phone struct {
 	mu     sync.Mutex
 	got    []pushed
 	status int
+	during func()
 }
 
 func newPhone(t *testing.T) *phone {
@@ -41,8 +44,11 @@ func newPhone(t *testing.T) *phone {
 		body, _ := io.ReadAll(r.Body)
 		p.mu.Lock()
 		p.got = append(p.got, pushed{r.URL.Path, r.Header.Get("Title"), r.Header.Get("Priority"), r.Header.Get("Authorization"), string(body)})
-		status := p.status
+		status, during := p.status, p.during
 		p.mu.Unlock()
+		if during != nil {
+			during()
+		}
 		w.WriteHeader(status)
 		io.WriteString(w, "body-from-the-receiver")
 	}))
@@ -242,9 +248,6 @@ func TestFR_NOTIF_02_1_2_3_6_SecretsAreSealedAndNeverReadBack(t *testing.T) {
 	if got := w.stored(t, created.ID); got.Topic != "hostwatch-TOPICVALUE" || got.AccessToken != "tk_TOKENVALUE12" || got.BaseURL != w.phone.URL {
 		t.Error(asText(got))
 	}
-	if got := w.strings(t, "SELECT master_key_id || key_state FROM secret_meta"); got[0] != w.key.ID()+"ok" {
-		t.Error("the write did not scan the secrets", got)
-	}
 	shown := w.show(t, created.ID, w.admin)
 	if shown.RevealedTopic != "" || shown.Config["base_url"] != w.phone.URL || shown.SecretHints["topic"] != "ALUE" {
 		t.Error(asText(shown))
@@ -425,6 +428,60 @@ func TestFR_ALERT_12_NOTIF_06_SendTestUsesTheLoudestUrgencyTheChannelServes(t *t
 	}
 }
 
+func (w *channelWorld) while(t *testing.T, ctx context.Context, id string, during func()) *httptest.ResponseRecorder {
+	t.Helper()
+	arrived, released := make(chan struct{}), make(chan struct{})
+	w.phone.mu.Lock()
+	w.phone.during = func() {
+		close(arrived)
+		<-released
+	}
+	w.phone.mu.Unlock()
+	req := httptest.NewRequestWithContext(ctx, "POST", "/api/v1/channels/"+id+"/test", nil)
+	req.Header.Set("Origin", hubURL)
+	req.Header.Set("X-CSRF-Token", w.admin.csrf)
+	req.AddCookie(&http.Cookie{Name: "hw_session", Value: w.admin.cookie})
+	rec, done := httptest.NewRecorder(), make(chan struct{})
+	go func() {
+		defer close(done)
+		w.handler.ServeHTTP(rec, req)
+	}()
+	<-arrived
+	w.phone.mu.Lock()
+	w.phone.during = nil
+	w.phone.mu.Unlock()
+	during()
+	close(released)
+	<-done
+	return rec
+}
+
+func TestFR_NOTIF_03_ASendTestIsRecordedWhenTheAdminLeavesThePage(t *testing.T) {
+	w := newChannelWorld(t, testkit.Guard())
+	channel := w.ntfy(t, "phone", "", "[]")
+	ctx, leave := context.WithCancel(t.Context())
+	w.while(t, ctx, channel.ID, leave)
+	shown := w.show(t, channel.ID, w.admin)
+	if shown.LastTestOK == nil || !*shown.LastTestOK || len(w.phone.received()) != 1 ||
+		len(w.strings(t, "SELECT id FROM audit_events WHERE action = 'channel.test'")) != 1 {
+		t.Error(asText(shown), w.logs.String())
+	}
+}
+
+func TestFR_NOTIF_03_TheResultOfTheOldConfigIsNotPutOnTheNewOne(t *testing.T) {
+	w := newChannelWorld(t, testkit.Guard())
+	channel := w.ntfy(t, "phone", `,"topic":"hostwatch-TOPICVALUE"`, "[]")
+	rec := w.while(t, t.Context(), channel.ID, func() {
+		w.edit(t, channel.ID, `{"config":{"base_url":"http://192.0.2.9","topic":"hostwatch-TOPICVALUE"}}`, 200)
+	})
+	if result := into[testResult](t, rec, 200); !result.OK {
+		t.Error("the answer is about what was sent", asText(result))
+	}
+	if shown := w.show(t, channel.ID, w.admin); shown.LastTestOK != nil || shown.LastTestAt != nil || shown.LastSuccessAt != nil {
+		t.Error(asText(shown))
+	}
+}
+
 func TestL5_9_SendTestPressedTwentyTimesStopsAtFive(t *testing.T) {
 	w := newChannelWorld(t, testkit.Guard())
 	first, second := w.ntfy(t, "first", "", "[]"), w.ntfy(t, "second", "", "[]")
@@ -465,8 +522,7 @@ func TestFR_ALERT_11_1_2_DefaultForBindsTheRulesOfThatUrgency(t *testing.T) {
 	if got := bound(wake.ID); !slices.Equal(got, wakeRules) || wake.RuleCount != 3 {
 		t.Error(got, wake.RuleCount)
 	}
-	events := w.published()
-	if len(events) != 4 || !slices.Contains(events, `rule.state_changed {"rule_id":"`+ruleOffline+`","state":"ok"}`) || events[3] != "hub.status_changed {}" {
+	if events := w.published(); !slices.Equal(events, []string{"hub.status_changed {}"}) {
 		t.Error(events)
 	}
 	today := w.ntfy(t, "today", "", `["today"]`)
@@ -504,8 +560,9 @@ func TestFR_ALERT_11_3_L5_7_DeletingTheLastChannelWarnsAboutTheRulesLeftBehind(t
 	w := newChannelWorld(t, testkit.Guard())
 	failing := func() bool { return slices.Contains(w.status(t).Warnings, "wake_channels_failing") }
 	if failing() {
-		t.Fatal("a new hub without a channel warns")
+		t.Fatal("a new hub without a host warns")
 	}
+	w.enroll(t, w.invite(t, ""), "db-1")
 	only := w.ntfy(t, "only", "", `["wake"]`)
 	other := w.ntfy(t, "other", "", `["today"]`)
 	w.patchRule(t, ruleDisk, `{"channel_ids":["`+only.ID+`","`+other.ID+`"]}`, 200)
@@ -530,24 +587,26 @@ func TestFR_ALERT_11_3_L5_7_DeletingTheLastChannelWarnsAboutTheRulesLeftBehind(t
 	if got := remove(only.ID); !slices.Equal(got, want) {
 		t.Error(got)
 	}
-	if events := w.published(); len(events) != 5 || events[4] != "hub.status_changed {}" {
+	if events := w.published(); !slices.Equal(events, []string{"hub.status_changed {}"}) {
 		t.Error(events)
 	}
 	if !failing() || len(w.rule(t, ruleOffline).Channels) != 0 {
 		t.Error("wake rules lost their last channel and nothing says so")
 	}
 	remove(other.ID)
+	if got := w.strings(t, `SELECT meta_json FROM audit_events WHERE action = 'channel.delete' AND target_id = '`+only.ID+`'`); len(got) != 1 ||
+		got[0] != `{"name":"only","rules_unbound":4,"type":"ntfy"}` {
+		t.Error(got)
+	}
+	w.exec(t, "DELETE FROM audit_events WHERE target_type = 'channel'")
 	if !failing() || len(w.strings(t, "SELECT rule_id FROM alert_rule_channels")) != 0 {
 		t.Error("with no channel left the warning goes away")
 	}
+	w.ntfy(t, "gone", "", "[]")
 	for _, id := range []string{other.ID, "chn_00000000000000000000000000"} {
 		if got := w.refusal(t, "DELETE", id, "", w.admin); got != "404 not_found" {
 			t.Error(got)
 		}
-	}
-	if got := w.strings(t, `SELECT meta_json FROM audit_events WHERE action = 'channel.delete' AND target_id = '`+only.ID+`'`); len(got) != 1 ||
-		got[0] != `{"name":"only","rules_unbound":4,"type":"ntfy"}` {
-		t.Error(got)
 	}
 	w.ntfy(t, "back", "", `["wake"]`)
 	if failing() {
@@ -555,11 +614,20 @@ func TestFR_ALERT_11_3_L5_7_DeletingTheLastChannelWarnsAboutTheRulesLeftBehind(t
 	}
 }
 
-func TestFR_ALERT_11_3_AChannelForTodayOnlyLeavesWakeRulesWarned(t *testing.T) {
+func TestFR_ALERT_11_3_TheBannerNeedsAHostAndAWakeRuleWithoutAChannel(t *testing.T) {
 	w := newChannelWorld(t, testkit.Guard())
+	failing := func() bool { return slices.Contains(w.status(t).Warnings, "wake_channels_failing") }
 	w.ntfy(t, "today", "", `["today"]`)
-	if !slices.Contains(w.status(t).Warnings, "wake_channels_failing") {
-		t.Error("wake rules have nowhere to go")
+	if failing() {
+		t.Error("a hub without a host has nothing to wake anyone about")
+	}
+	w.enroll(t, w.invite(t, ""), "db-1")
+	if !failing() {
+		t.Error("the wake rules have nowhere to go")
+	}
+	w.ntfy(t, "wake", "", `["wake"]`)
+	if failing() {
+		t.Error("every wake rule has a channel")
 	}
 }
 
@@ -589,8 +657,8 @@ func TestFR_HUB_04_L5_6_AChannelSealedWithALostKeyNeedsReentryAndTheOthersWork(t
 	w.exec(t, "UPDATE notification_channels SET needs_reentry = 1 WHERE id = ?", lost.ID)
 	check()
 	for body, want := range map[string]string{
-		`{"config":{"base_url":"` + w.phone.URL + `"}}`: "422 invalid_config config.topic",
-		`{"config":{"access_token":"tk_x"}}`:            "422 invalid_config config.topic",
+		`{"config":{"base_url":"` + w.phone.URL + `"}}`: "422 secret_required config.topic",
+		`{"config":{"access_token":"tk_x"}}`:            "422 secret_required config.base_url config.topic",
 	} {
 		if got := w.refusal(t, "PATCH", lost.ID, body, w.admin); got != want {
 			t.Error(body, got)
@@ -602,6 +670,119 @@ func TestFR_HUB_04_L5_6_AChannelSealedWithALostKeyNeedsReentryAndTheOthersWork(t
 	again := w.edit(t, lost.ID, `{"config":{"base_url":"`+w.phone.URL+`","topic":"hostwatch-AGAIN"}}`, 200)
 	if again.NeedsReentry || again.RevealedTopic != "hostwatch-AGAIN" || !w.tested(t, lost.ID).OK || w.stored(t, lost.ID).Topic != "hostwatch-AGAIN" {
 		t.Error(asText(again))
+	}
+}
+
+func (w *channelWorld) lose(t *testing.T, id string) {
+	t.Helper()
+	other, err := secrets.Create(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.exec(t, "UPDATE notification_channels SET config_enc = ? WHERE id = ?",
+		other.Seal(secrets.ChannelConfig(id), []byte(`{"base_url":"http://x","topic":"t"}`)), id)
+	if err := w.db.Hostwatch.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		_, _, err := storeconfig.ScanSecrets(tx, w.key.ID())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFR_NOTIF_02_5_L5_3_ReentryNeedsTheAddressAndEverySecretItHad(t *testing.T) {
+	w := newChannelWorld(t, testkit.Guard())
+	private := w.ntfy(t, "private", `,"topic":"hostwatch-TOPICVALUE","access_token":"tk_PRIVATESERVERTOKEN"`, "[]")
+	w.lose(t, private.ID)
+	for body, want := range map[string]string{
+		`{"config":{"topic":"hostwatch-TOPICVALUE","access_token":"tk_PRIVATESERVERTOKEN"}}`: "422 secret_required config.base_url",
+		`{"config":{"base_url":"` + w.phone.URL + `"}}`:                                      "422 secret_required config.access_token config.topic",
+		`{"config":{"base_url":"` + w.phone.URL + `","topic":"hostwatch-TOPICVALUE"}}`:       "422 secret_required config.access_token",
+		`{"config":{}}`: "422 secret_required config.access_token config.base_url config.topic",
+	} {
+		if got := w.refusal(t, "PATCH", private.ID, body, w.admin); got != want {
+			t.Errorf("%s: %s", body, got)
+		}
+	}
+	again := w.edit(t, private.ID, `{"config":{"base_url":"`+w.phone.URL+`","topic":"hostwatch-TOPICVALUE","access_token":""}}`, 200)
+	if got := w.stored(t, private.ID); got.BaseURL != w.phone.URL || got.AccessToken != "" || again.NeedsReentry {
+		t.Error(asText(got))
+	}
+}
+
+func TestFR_HUB_04_EnteringOrDeletingTheLastLostChannelClearsTheKeyState(t *testing.T) {
+	w := newChannelWorld(t, testkit.Guard())
+	first, second := w.ntfy(t, "first", "", "[]"), w.ntfy(t, "second", "", "[]")
+	state := func() string {
+		t.Helper()
+		return into[struct {
+			Secrets struct{ State string }
+		}](t, w.fleet.get(t, "/api/v1/hub/status", "", w.admin), 200).Secrets.State
+	}
+	enter := func(id string) {
+		t.Helper()
+		w.edit(t, id, `{"config":{"base_url":"`+w.phone.URL+`","topic":"hostwatch-AGAIN"}}`, 200)
+	}
+	w.lose(t, first.ID)
+	w.lose(t, second.ID)
+	enter(first.ID)
+	if got := state(); got != "mismatch" {
+		t.Error("one channel is still lost", got)
+	}
+	w.send(t, "DELETE", "/api/v1/channels/{channel_id}", "/api/v1/channels/"+second.ID, "", 200)
+	if got := state(); got != "ok" {
+		t.Error("after deleting the last lost channel", got)
+	}
+	w.lose(t, first.ID)
+	enter(first.ID)
+	if got := state(); got != "ok" {
+		t.Error("after entering the last lost channel again", got)
+	}
+	w.published()
+	w.edit(t, first.ID, `{"default_urgencies":["wake"]}`, 200)
+	if events := w.published(); !slices.Contains(events, "hub.status_changed {}") {
+		t.Error("a change is not announced", events)
+	}
+}
+
+type deadlines struct {
+	*netguard.Guard
+	send, resolve time.Duration
+}
+
+func (d *deadlines) Do(req *http.Request, o netguard.Options) (*http.Response, error) {
+	until, _ := req.Context().Deadline()
+	d.send = time.Until(until)
+	return d.Guard.Do(req, o)
+}
+
+func (d *deadlines) CheckURL(ctx context.Context, url string) error {
+	until, _ := ctx.Deadline()
+	d.resolve = time.Until(until)
+	return d.Guard.CheckURL(ctx, url)
+}
+
+func TestFR_NOTIF_03_10_ASendHasTenSecondsAndALookupFive(t *testing.T) {
+	guard := &deadlines{Guard: testkit.Guard()}
+	w := newChannelWorld(t, guard)
+	channel := w.ntfy(t, "phone", "", "[]")
+	w.tested(t, channel.ID)
+	if guard.send > sendTimeout || guard.send < 9*time.Second || guard.resolve > 5*time.Second || guard.resolve < 4*time.Second || sendTimeout != 10*time.Second {
+		t.Error(guard.send, guard.resolve)
+	}
+}
+
+func TestFR_NOTIF_02_AnUpdateRecordsTheKeyAndTheRulesItBound(t *testing.T) {
+	w := newChannelWorld(t, testkit.Guard())
+	channel := w.ntfy(t, "phone", "", "[]")
+	w.lose(t, channel.ID)
+	w.exec(t, "UPDATE notification_channels SET key_id = 'stale' WHERE id = ?", channel.ID)
+	w.edit(t, channel.ID, `{"default_urgencies":["today"],"config":{"base_url":"`+w.phone.URL+`","topic":"hostwatch-AGAIN"}}`, 200)
+	if got := w.stored(t, channel.ID); got.Topic != "hostwatch-AGAIN" {
+		t.Error(got)
+	}
+	if got := w.strings(t, "SELECT meta_json FROM audit_events WHERE action = 'channel.update'"); len(got) != 1 ||
+		got[0] != `{"fields":["config","default_urgencies"],"rules_bound":4}` {
+		t.Error(got)
 	}
 }
 
@@ -667,6 +848,46 @@ func TestFR_AUTH_07_S1_09_SessionRevokedWhileTheBodyIsSentChangesNoChannel(t *te
 			t.Error(attack.method, attack.url, rec.Code, rec.Body)
 		}
 	}
+}
+
+func TestFR_NOTIF_01_AChannelChangeNeverWaitsForAReaderWhileItHoldsTheWriter(t *testing.T) {
+	w := newChannelWorld(t, testkit.Guard())
+	channel := w.ntfy(t, "phone", "", "[]")
+	release, held := make(chan struct{}), make(chan struct{})
+	var readers sync.WaitGroup
+	body := &whileReading{strings.NewReader(`{"enabled":false}`), func() {
+		for range 2 {
+			readers.Go(func() {
+				w.db.Hostwatch.Reader.Do(context.Background(), func(*sqlitex.Tx) error {
+					held <- struct{}{}
+					<-release
+					return nil
+				})
+			})
+			<-held
+		}
+	}}
+	req := httptest.NewRequest("PATCH", "/api/v1/channels/"+channel.ID, body)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", hubURL)
+	req.Header.Set("X-CSRF-Token", w.admin.csrf)
+	req.AddCookie(&http.Cookie{Name: "hw_session", Value: w.admin.cookie})
+	rec, done := httptest.NewRecorder(), make(chan struct{})
+	go func() {
+		defer close(done)
+		w.handler.ServeHTTP(rec, req)
+	}()
+	select {
+	case <-done:
+		if rec.Code != 200 {
+			t.Error(rec.Code, rec.Body)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the change waits for a reader while it holds the writer")
+	}
+	close(release)
+	readers.Wait()
+	<-done
 }
 
 func TestAC_SEC_06_22_L5_2_NoSecretLeavesTheHub(t *testing.T) {

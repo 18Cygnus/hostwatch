@@ -2,25 +2,31 @@ package notify
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/18cygnus/hostwatch/internal/netguard"
+	"github.com/18cygnus/hostwatch/internal/secrets"
+	"github.com/18cygnus/hostwatch/internal/version"
 )
 
 type Event string
 
 const (
-	Firing    Event = "firing"
-	Reminder  Event = "reminder"
-	Recovered Event = "recovered"
-	Summary   Event = "summary"
-	Test      Event = "test"
+	Firing      Event = "firing"
+	Repeat      Event = "repeat"
+	Resolved    Event = "resolved"
+	MuteExpired Event = "mute_expired"
+	Digest      Event = "digest"
+	Test        Event = "test"
 )
 
 type Message struct {
@@ -37,6 +43,7 @@ type Alert struct {
 	Value     string `json:"value,omitzero"`
 	Threshold string `json:"threshold,omitzero"`
 	Seconds   int64  `json:"duration_seconds,omitzero"`
+	Recovered bool   `json:"recovered,omitzero"`
 	Link      string `json:"link,omitzero"`
 	Runbook   string `json:"runbook,omitzero"`
 }
@@ -65,35 +72,66 @@ func New(kind string) (Config, bool) {
 	return nil, false
 }
 
+func Open(key secrets.Key, channelID, kind string, sealed []byte) (Config, bool) {
+	config, known := New(kind)
+	if !known {
+		return nil, false
+	}
+	data, err := key.Open(secrets.ChannelConfig(channelID), sealed)
+	return config, err == nil && json.Unmarshal(data, config) == nil
+}
+
 type Client interface {
 	Do(*http.Request, netguard.Options) (*http.Response, error)
 }
 
-func Send(ctx context.Context, client Client, c Config, m Message) (status int, err error) {
+type Result struct {
+	Status     int
+	RetryAfter time.Duration
+	Final      bool
+}
+
+const maxRetryAfter = time.Hour
+
+func Send(ctx context.Context, client Client, c Config, m Message) (Result, error) {
 	req, err := c.request(ctx, m)
 	if err != nil {
-		return 0, &netguard.Error{Code: netguard.ConnectFailed}
+		return Result{Final: true}, &netguard.Error{Code: netguard.ConnectFailed}
+	}
+	if req.Header.Get("User-Agent") == "" {
+		req.Header.Set("User-Agent", "hostwatch/"+version.Version)
 	}
 	resp, err := client.Do(req, netguard.Options{})
 	var failed *netguard.Error
 	if errors.As(err, &failed) {
-		return failed.Status, err
+		return Result{Status: failed.Status}, err
 	}
 	if err != nil {
-		return 0, err
+		return Result{}, err
 	}
 	resp.Body.Close()
-	return resp.StatusCode, netguard.StatusError(resp.StatusCode)
+	status := resp.StatusCode
+	after, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
+	return Result{
+		Status:     status,
+		RetryAfter: time.Duration(max(0, min(after, int(maxRetryAfter/time.Second)))) * time.Second,
+		Final:      status >= 300 && status < 500 && status != http.StatusRequestTimeout && status != http.StatusTooManyRequests,
+	}, netguard.StatusError(status)
 }
 
 const maxTitle = 120
 
-var prefixes = map[Event]string{Reminder: "Still firing: ", Recovered: "Recovered: "}
+var prefixes = map[Event]string{Repeat: "Still firing: ", Resolved: "Recovered: ", MuteExpired: "Mute ended: "}
+
+func (m Message) wakes() bool { return m.Urgency == "wake" && m.Event != Resolved }
 
 func heading(s string) string {
 	line := strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
+		switch {
+		case unicode.IsControl(r) || r == '\u2028' || r == '\u2029':
 			return ' '
+		case r >= '\u202a' && r <= '\u202e' || r >= '\u2066' && r <= '\u2069':
+			return -1
 		}
 		return r
 	}, strings.ToValidUTF8(s, "�"))
@@ -105,40 +143,56 @@ func title(m Message) string { return heading(prefixes[m.Event] + m.Title) }
 func plain(s string) string { return s }
 
 func text(m Message, escape func(string) string) string {
-	head := "This is a test. Nothing is wrong."
-	if m.Event != Test {
-		head = "Severity: " + map[string]string{"wake": "critical", "today": "warning"}[m.Urgency]
+	head := "Severity: " + map[string]string{"wake": "critical", "today": "warning"}[m.Urgency]
+	switch m.Event {
+	case Test:
+		head = "This is a test. Nothing is wrong."
+	case Resolved:
+		head = ""
 	}
-	blocks := []string{join("\n", head, m.Link)}
-	for _, a := range m.Alerts {
-		heading, host, value, lasted := escape(a.Title), "", "", ""
-		if a.Title == m.Title {
-			heading = ""
+	shared := ""
+	if len(m.Alerts) > 0 && !slices.ContainsFunc(m.Alerts, func(a Alert) bool { return a.Host != m.Alerts[0].Host }) {
+		shared = m.Alerts[0].Host
+	}
+	at := func(host string) string {
+		if host == "" {
+			return ""
 		}
-		if a.Host != "" {
-			host = "Host: " + escape(a.Host)
+		return "Host: " + escape(heading(host))
+	}
+	blocks := []string{join("\n", at(shared), head, m.Link)}
+	var runbooks []string
+	for _, a := range m.Alerts {
+		name, host, value, lasted := escape(heading(a.Title)), "", "", ""
+		if a.Title == m.Title {
+			name = ""
+		}
+		if shared == "" {
+			host = at(a.Host)
 		}
 		if a.Value != "" {
-			value = "Value: " + escape(a.Value)
+			value = "Value: " + escape(heading(a.Value))
 		}
 		if a.Value != "" && a.Threshold != "" {
-			value += " (threshold " + escape(a.Threshold) + ")"
+			value += " (threshold " + escape(heading(a.Threshold)) + ")"
 		}
 		if a.Seconds > 0 {
-			label := "Duration: "
-			if m.Event == Recovered {
-				label = "Recovered after "
-			}
-			lasted = label + duration(a.Seconds)
+			lasted = "Duration: " + duration(a.Seconds)
 		}
-		blocks = append(blocks, join("\n", heading, host, value, lasted, a.Link), escape(a.Runbook))
+		if a.Recovered || m.Event == Resolved {
+			lasted = "Recovered"
+			if a.Seconds > 0 {
+				lasted += " after " + duration(a.Seconds)
+			}
+		}
+		blocks, runbooks = append(blocks, join("\n", name, host, value, lasted, a.Link)), append(runbooks, escape(a.Runbook))
 	}
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) && r != '\n' && r != '\t' {
 			return -1
 		}
 		return r
-	}, strings.TrimRight(strings.ToValidUTF8(join("\n\n", blocks...), "�"), "\n"))
+	}, strings.ToValidUTF8(join("\n\n", append(blocks, runbooks...)...), "�"))
 }
 
 func join(separator string, parts ...string) string {

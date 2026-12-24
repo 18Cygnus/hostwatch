@@ -113,10 +113,10 @@ func ChannelRules(ctx context.Context, tx *sqlitex.Tx, channelID string) ([]Boun
 	return out, rows.Err()
 }
 
-func RecordChannelTest(ctx context.Context, tx *sqlitex.Tx, id, failure string, now int64) error {
+func RecordChannelTest(ctx context.Context, tx *sqlitex.Tx, tested Channel, failure string, now int64) error {
 	_, err := tx.ExecContext(ctx, `UPDATE notification_channels SET last_test_at = ?2, last_test_ok = ?3 = '',
 		last_success_at = iif(?3 = '', ?2, last_success_at), last_error = nullif(?3, ''), last_error_at = iif(?3 = '', NULL, ?2)
-		WHERE id = ?1`, id, now, failure)
+		WHERE id = ?1 AND config_enc = ?4`, tested.ID, now, failure, tested.ConfigEnc)
 	return err
 }
 

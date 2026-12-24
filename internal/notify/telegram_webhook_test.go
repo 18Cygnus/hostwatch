@@ -42,7 +42,7 @@ func telegram(t *testing.T, r *receiver, c *notify.Telegram, m notify.Message) (
 func TestFR_NOTIF_05_1_06_2_TelegramGolden(t *testing.T) {
 	for urgency, silent := range map[string]string{"wake": "false", "today": "true"} {
 		r := receive(t, nil)
-		m := notify.Message{Event: notify.Reminder, Urgency: urgency, Title: `<b>x</b> *y* _z_ & "q" 🔥`, Link: "https://hw.example/i",
+		m := notify.Message{Event: notify.Repeat, Urgency: urgency, Title: `<b>x</b> *y* _z_ & "q" 🔥`, Link: "https://hw.example/i",
 			Alerts: []notify.Alert{{Title: `<b>x</b> *y* _z_ & "q" 🔥`, Host: "db-1", Value: "93%"}}}
 		client, err := telegram(t, r, &notify.Telegram{BotToken: "123456:TESTTESTTEST", ChatID: "-1001234"}, m)
 		if err != nil {
@@ -53,11 +53,27 @@ func TestFR_NOTIF_05_1_06_2_TelegramGolden(t *testing.T) {
 		}
 		got := r.only(t)
 		severity := map[string]string{"wake": "critical", "today": "warning"}[urgency]
-		want := `{"chat_id":"-1001234","text":"Still firing: <b>x</b> *y* _z_ & \"q\" 🔥\n\nSeverity: ` + severity +
-			`\nhttps://hw.example/i\n\nHost: db-1\nValue: 93%","disable_notification":` + silent + `}`
+		want := `{"chat_id":"-1001234","text":"Still firing: <b>x</b> *y* _z_ & \"q\" 🔥\n\nHost: db-1\nSeverity: ` + severity +
+			`\nhttps://hw.example/i\n\nValue: 93%","disable_notification":` + silent + `,"link_preview_options":{"is_disabled":true}}`
 		if got.method != "POST" || got.header.Get("Content-Type") != "application/json" || got.body != want {
 			t.Errorf("%s\n%s\nwant\n%s", got.header, got.body, want)
 		}
+	}
+}
+
+func TestFR_NOTIF_06_2_AResolvedWakeAlertArrivesSilently(t *testing.T) {
+	r := receive(t, nil)
+	m := notify.Message{Event: notify.Resolved, Urgency: "wake", Title: "Disk full", Alerts: []notify.Alert{{Title: "Disk full", Host: "db-1"}}}
+	if _, err := telegram(t, r, &notify.Telegram{BotToken: "1:T", ChatID: "1"}, m); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Text   string
+		Silent bool `json:"disable_notification"`
+	}
+	unmarshal(t, r.only(t).body, &got)
+	if !got.Silent || got.Text != "Recovered: Disk full\n\nHost: db-1\n\nRecovered" {
+		t.Errorf("%+v", got)
 	}
 }
 
@@ -116,7 +132,7 @@ func TestFR_NOTIF_05_1_06_3_WebhookJSONGolden(t *testing.T) {
 func TestFR_NOTIF_05_3_WebhookTitlesAreCutAndBrokenTextStillSends(t *testing.T) {
 	r := receive(t, nil)
 	long := "a\nb\xff" + strings.Repeat("é", 200)
-	m := notify.Message{Event: notify.Recovered, Urgency: "today", Title: long, Alerts: []notify.Alert{{Title: long, Host: "h\xff"}}}
+	m := notify.Message{Event: notify.Resolved, Urgency: "today", Title: long, Alerts: []notify.Alert{{Title: long, Host: "h\xff"}}}
 	if _, err := send(&notify.Webhook{URL: r.URL, Format: "json"}, m); err != nil {
 		t.Fatal(err)
 	}
@@ -129,6 +145,26 @@ func TestFR_NOTIF_05_3_WebhookTitlesAreCutAndBrokenTextStillSends(t *testing.T) 
 	}
 	if m.Alerts[0].Title != long {
 		t.Error("the caller's message was changed")
+	}
+}
+
+func TestFR_NOTIF_05_3_WebhookKeepsEveryFieldOfAnAlertOnOneLineAndMarksRecovery(t *testing.T) {
+	r := receive(t, nil)
+	long := strings.Repeat("a", 500)
+	m := notify.Message{Event: notify.Resolved, Urgency: "wake", Title: "t", Alerts: []notify.Alert{{Title: long, Host: "h\n" + long, Value: "v\nw", Threshold: long}}}
+	if _, err := send(&notify.Webhook{URL: r.URL, Format: "json"}, m); err != nil {
+		t.Fatal(err)
+	}
+	var got notify.Message
+	unmarshal(t, r.only(t).body, &got)
+	alert := got.Alerts[0]
+	for _, field := range []string{alert.Title, alert.Host, alert.Threshold} {
+		if utf8.RuneCountInString(field) != 120 || strings.Contains(field, "\n") {
+			t.Errorf("%d %q", utf8.RuneCountInString(field), field)
+		}
+	}
+	if alert.Value != "v w" || !alert.Recovered || got.Urgency != "wake" || m.Alerts[0].Recovered {
+		t.Errorf("%+v", alert)
 	}
 }
 

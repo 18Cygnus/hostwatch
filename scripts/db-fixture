@@ -1,0 +1,29 @@
+#!/bin/sh
+set -eu
+version=0.1.0-alpha.1
+out=internal/store/migrations/testdata/hostwatch-$version.db
+hub=http://127.0.0.1:18099
+work=$(mktemp -d)
+pid=
+trap '[ -z "$pid" ] || kill "$pid"; find "$work" -delete' EXIT
+make build VERSION="$version"
+env -i PATH="$PATH" bin/hw hub --listen "${hub#http://}" --config-dir "$work/config" --data-dir "$work/data" >"$work/log" 2>&1 &
+pid=$!
+curl -fs --retry 20 --retry-delay 1 --retry-connrefused "$hub/healthz" >/dev/null
+code=$(sed -n 's/.*setup_code=\([0-9A-Z-]*\).*/\1/p' "$work/log")
+post() {
+	path=$1 body=$2
+	shift 2
+	curl -fsS -b "$work/cookies" -c "$work/cookies" -H "Origin: $hub" -H 'Content-Type: application/json' "$@" -d "$body" "$hub$path"
+}
+csrf=$(post /api/v1/setup/bootstrap "{\"setup_code\":\"$code\",\"recovery_key_saved\":true,\"email\":\"admin@example.test\",\"display_name\":\"Admin\",\"password\":\"not-a-real-password\",\"public_url\":\"$hub\",\"timezone\":\"UTC\"}" |
+	sed -n 's/.*"csrf_token":"\([^"]*\)".*/\1/p')
+token=$(post /api/v1/enrollment-tokens '{"label":"fixture","ttl_seconds":3600}' -H "X-CSRF-Token: $csrf" |
+	sed -n 's/.*"secret":"\([^"]*\)".*/\1/p')
+post /agent/v1/enroll "{\"protocol_version\":1,\"agent_version\":\"$version\",\"host\":{\"hostname\":\"app-01\",\"os_name\":\"Debian GNU/Linux 13\",\"arch\":\"amd64\",\"cores\":2,\"ram_total_bytes\":2147483648,\"disk_total_bytes\":21474836480,\"addresses\":[\"192.0.2.10\"]}}" \
+	-H "Authorization: Bearer $token" >/dev/null
+kill "$pid"
+wait "$pid"
+pid=
+[ ! -s "$work/data/hostwatch.db-wal" ]
+cp "$work/data/hostwatch.db" "$out"

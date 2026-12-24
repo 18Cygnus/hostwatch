@@ -18,6 +18,7 @@ import (
 
 	"github.com/18cygnus/hostwatch/internal/netguard"
 	"github.com/18cygnus/hostwatch/internal/notify"
+	"github.com/18cygnus/hostwatch/internal/secrets"
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
 
@@ -61,7 +62,8 @@ func (r *receiver) only(t *testing.T) hit {
 func send(c notify.Config, m notify.Message) (int, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return notify.Send(ctx, testkit.Guard(), c, m)
+	got, err := notify.Send(ctx, testkit.Guard(), c, m)
+	return got.Status, err
 }
 
 const markup = `<b>db</b> *x* _y_ & @everyone [a](http://evil.example) "q" 🔥 مرحبا`
@@ -87,15 +89,15 @@ func TestFR_NOTIF_05_1_06_1_NtfyGolden(t *testing.T) {
 	if err != nil || title != markup {
 		t.Errorf("title %q %v", title, err)
 	}
-	want := "Severity: critical\nhttps://hw.example/#/incidents/inc_1\n\nHost: db-1\nValue: 93% (threshold 90%)\nDuration: 1h 5m\n\n- check the disk\n- " + markup
+	want := "Host: db-1\nSeverity: critical\nhttps://hw.example/#/incidents/inc_1\n\nValue: 93% (threshold 90%)\nDuration: 1h 5m\n\n- check the disk\n- " + markup
 	if got.body != want {
 		t.Errorf("body:\n%q\nwant:\n%q", got.body, want)
 	}
 }
 
 func TestFR_NOTIF_05_EveryEventHasItsLabelAndRecoveryItsDuration(t *testing.T) {
-	for event, want := range map[notify.Event]string{notify.Firing: "Disk full", notify.Reminder: "Still firing: Disk full",
-		notify.Recovered: "Recovered: Disk full", notify.Summary: "Disk full", notify.Test: "Disk full"} {
+	for event, want := range map[notify.Event]string{notify.Firing: "Disk full", notify.Repeat: "Still firing: Disk full",
+		notify.Resolved: "Recovered: Disk full", notify.MuteExpired: "Mute ended: Disk full", notify.Digest: "Disk full", notify.Test: "Disk full"} {
 		r := receive(t, nil)
 		m := notify.Message{Event: event, Urgency: "today", Title: "Disk full", Alerts: []notify.Alert{{Title: "Other", Seconds: 90061, Link: "https://hw.example/x"}}}
 		if _, err := send(&notify.Ntfy{BaseURL: r.URL, Topic: "t"}, m); err != nil {
@@ -107,12 +109,12 @@ func TestFR_NOTIF_05_EveryEventHasItsLabelAndRecoveryItsDuration(t *testing.T) {
 		}
 		head, duration := "Severity: warning", "Duration: 1d 1h"
 		switch event {
-		case notify.Recovered:
-			duration = "Recovered after 1d 1h"
+		case notify.Resolved:
+			head, duration = "", "Recovered after 1d 1h"
 		case notify.Test:
 			head = "This is a test. Nothing is wrong."
 		}
-		if got.body != head+"\n\nOther\n"+duration+"\nhttps://hw.example/x" {
+		if got.body != strings.TrimPrefix(head+"\n\nOther\n"+duration+"\nhttps://hw.example/x", "\n\n") {
 			t.Errorf("%s: %q", event, got.body)
 		}
 	}
@@ -197,9 +199,9 @@ func TestFR_NOTIF_03_AC_SEC_22_SlowAndDeadReceivers(t *testing.T) {
 	defer close(release)
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	status, err := notify.Send(ctx, testkit.Guard(), &notify.Ntfy{BaseURL: r.URL, Topic: "SECRETTOPIC"}, firing)
-	if status != 0 || err == nil || err.Error() != "timeout" {
-		t.Error(status, err)
+	got, err := notify.Send(ctx, testkit.Guard(), &notify.Ntfy{BaseURL: r.URL, Topic: "SECRETTOPIC"}, firing)
+	if got.Status != 0 || err == nil || err.Error() != "timeout" {
+		t.Error(got, err)
 	}
 	l, listenErr := net.Listen("tcp", "127.0.0.1:0")
 	if listenErr != nil {
@@ -295,5 +297,30 @@ func unmarshal(t *testing.T, body string, into any) {
 	t.Helper()
 	if err := json.Unmarshal([]byte(body), into); err != nil {
 		t.Fatal(err, body)
+	}
+}
+
+func TestFR_NOTIF_02_ASealedConfigOpensOnlyWithItsKeyChannelAndType(t *testing.T) {
+	key, err := secrets.Create(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := secrets.Create(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "chn_00000000000000000000000000"
+	sealed := key.Seal(secrets.ChannelConfig(id), []byte(`{"base_url":"https://ntfy.example","topic":"t"}`))
+	got, ok := notify.Open(key, id, "ntfy", sealed)
+	if ntfy, is := got.(*notify.Ntfy); !ok || !is || ntfy.Topic != "t" || ntfy.BaseURL != "https://ntfy.example" {
+		t.Error(got, ok)
+	}
+	if empty, ok := notify.Open(other, id, "ntfy", sealed); ok || empty.Secrets()["topic"] != "" {
+		t.Error("another key opened it", empty)
+	}
+	for _, bad := range []struct{ id, kind string }{{"chn_00000000000000000000000001", "ntfy"}, {id, "email"}} {
+		if _, ok := notify.Open(key, bad.id, bad.kind, sealed); ok {
+			t.Error(bad, "opened")
+		}
 	}
 }

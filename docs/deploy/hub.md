@@ -1,8 +1,206 @@
 # Hub
 
+The install steps are in the [README](../../README.md). This page holds what comes after them.
+
+## Settings
+
+Every setting has a flag, an environment variable and, except the config folder, a key in `<config_dir>/hub.toml`. A flag wins over the environment, the environment over the file. `hw hub --help` lists the settings and their defaults.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `listen` | `127.0.0.1:8080` | where the hub serves plain HTTP. The Compose file sets `0.0.0.0:8080`, and publishes no port of the hub |
+| `config_dir` | `/etc/hostwatch` | holds `hub.toml` and `master.key` |
+| `data_dir` | `/var/lib/hostwatch` | holds the databases |
+| `public_url` | empty | only pre-fills the setup wizard |
+| `trusted_proxies` | empty | addresses of the proxy, as CIDR. Only these may say which client and which scheme a request has |
+| `log_level`, `log_format` | `info`, `text` | `debug`, `info`, `warn`, `error`; `text` or `json` |
+
+`trusted_proxies` matters. Without it the hub believes it is reached over plain HTTP: it does not show the recovery key in the browser, and all agents count as one address for the rate limits. Keep the list as narrow as the proxy: `127.0.0.1/32` for a proxy on the same machine, `172.30.0.0/24` in the Compose file.
+
+```toml
+trusted_proxies = ["127.0.0.1/32"]
+log_level = "info"
+```
+
+## Files and keys
+
+| Path | Mode | Content |
+|---|---|---|
+| `/etc/hostwatch/master.key` | `0600` | the key that encrypts secrets in the database. Created at the first start |
+| `/var/lib/hostwatch/hostwatch.db` | `0600` | accounts, hosts, settings |
+| `/var/lib/hostwatch/metrics.db` | `0600` | samples and charts. May be lost without losing the setup |
+
+With Docker these are the volumes `hostwatch_hostwatch-config` and `hostwatch_hostwatch-data`, owned by UID 65532. The data folder has to be on a local disk, not on NFS or SMB.
+
+The key and the data are in two folders on purpose, so a copy of the data does not carry the key. Keep the recovery key in a password manager. To print it again with systemd:
+
+```sh
+sudo -u hostwatch hw master-key show
+```
+
+With Docker:
+
+```sh
+docker compose exec hub /hw master-key show
+```
+
+## Backing up by hand
+
+There is no built-in backup yet. Stop the hub, so the databases are complete, copy both folders, and move the copies to another machine. Treat them like a password: the config copy holds the master key.
+
+With systemd:
+
+```sh
+sudo systemctl stop hostwatch-hub
+sudo sh -c 'umask 077 && tar -czf hostwatch-data.tar.gz -C / var/lib/hostwatch && tar -czf hostwatch-config.tar.gz -C / etc/hostwatch'
+sudo systemctl start hostwatch-hub
+```
+
+The two files belong to root and only root can read them.
+
+With Docker, in the folder that holds `compose.yaml`. Move an older copy away first, or the new one lands inside it:
+
+```sh
+docker compose stop hub
+docker compose cp hub:/var/lib/hostwatch ./hostwatch-data
+docker compose cp hub:/etc/hostwatch ./hostwatch-config
+docker compose start hub
+```
+
+## Restoring a copy
+
+**This deletes what the hub holds now.** Hosts added after the copy was made have to be added again.
+
+With systemd, in the folder that holds the two files. On a new machine, install the hub first, and point the same name at it: sign-in and agents only work at the public URL saved in the copy.
+
+```sh
+sudo systemctl stop hostwatch-hub
+sudo rm -rf /var/lib/hostwatch /etc/hostwatch
+sudo tar -xzf hostwatch-data.tar.gz -C /
+sudo tar -xzf hostwatch-config.tar.gz -C /
+sudo systemctl start hostwatch-hub
+```
+
+With Docker, in the folder that holds `compose.yaml` and the two copies. Use exactly these commands: files copied into an existing volume can end up owned by another user, and the hub then does not start.
+
+```sh
+docker compose down
+docker volume rm hostwatch_hostwatch-data hostwatch_hostwatch-config
+docker compose create hub
+docker compose cp -a ./hostwatch-data/. hub:/var/lib/hostwatch
+docker compose cp -a ./hostwatch-config/. hub:/etc/hostwatch
+docker compose up -d
+```
+
+## Going back to an older version
+
+A newer version may change the database so that the older one refuses to start. To go back, install the older version the way you [update](../../README.md#update), with the older version number, and then restore the copy you made before the update.
+
+## What removing leaves behind
+
+The commands in the README remove the hub and its data. These stay until you delete them yourself:
+
+- the downloaded archive, `hw`, `checksums.txt` and the other files of the release, and any backup you made, **with a copy of the master key in it**;
+- with systemd: Caddy, still serving on ports 80 and 443, with its `Caddyfile` and certificates. Remove the hub's block from the `Caddyfile`, or `sudo apt-get remove --purge caddy` if it served nothing else;
+- with Docker: the images and the `hostwatch` folder with `compose.yaml` and the `Caddyfile`.
+
+## Health
+
+`GET /healthz` answers `200 {"status":"ok"}` when the hub can write its databases, and `503` when it cannot. It needs no sign-in.
+
+`hw healthcheck` asks that address and exits 0 or 1. It takes the port from `listen`; `--url` names another address. The container image runs it as its health check. On a systemd machine run it as the hub user, which can read `hub.toml`: `sudo -u hostwatch hw healthcheck`.
+
+## Logs
+
+The hub writes one line for every request, so a flood of requests can grow the log quickly. The Compose file caps it. With systemd, cap journald, for example in `/etc/systemd/journald.conf.d/hostwatch.conf`, and run `sudo systemctl restart systemd-journald`:
+
+```ini
+[Journal]
+SystemMaxUse=500M
+RateLimitIntervalSec=30s
+RateLimitBurst=1000
+```
+
+`SystemMaxUse` applies to the whole journal of the machine.
+
+## Firewall
+
+With the proxy on the hub machine, open ports 22, 80 and 443 only. Port 8080 stays closed: the hub listens on loopback.
+
+## Other ways to get HTTPS
+
+Agents verify the certificate against the system's certificate store and have no switch to turn that off, so a self-signed certificate does not work. Whatever sits in front of the hub has to:
+
+- use a certificate from a public CA, under a name that does not change (agents remember the address they were given);
+- pass request bodies of 256 KiB, and the `Authorization` and `Origin` headers;
+- send `text/event-stream` responses on at once, without buffering, and allow idle connections for more than 45 seconds;
+- set `X-Forwarded-For` and `X-Forwarded-Proto`, from an address listed in `trusted_proxies`;
+- not put its own login in front of `/agent/` or `/install.sh`.
+
+Options that can meet this, not tested by this project:
+
+- **Caddy with a free dynamic DNS name**, when you have a public address and no domain.
+- **Tailscale Serve** (`tailscale serve --bg 8080`) keeps the hub inside your tailnet; every server you watch has to join it. **Tailscale Funnel** (`tailscale funnel --bg 8080`) makes it public without a domain.
+- **Cloudflare Tunnel** with a domain at Cloudflare. TLS ends at Cloudflare, so Cloudflare can read the traffic, agent secrets included. Quick tunnels change their address and do not fit.
+
+On a private network you can do without HTTPS, see [Problems](#problems).
+
+## Behind a proxy you already run
+
+A machine that already serves websites keeps its web server. Skip the Caddy step and add the hub to that server.
+
+With Caddy, add this block to your own `Caddyfile` and run `sudo systemctl reload caddy`:
+
+```caddyfile
+hub.example.net {
+    reverse_proxy 127.0.0.1:8080 {
+        flush_interval -1
+    }
+}
+```
+
+With nginx, add a site with your certificate for the name, then `sudo nginx -t && sudo systemctl reload nginx`:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name hub.example.net;
+    ssl_certificate /etc/letsencrypt/live/hub.example.net/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/hub.example.net/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+        client_max_body_size 512k;
+    }
+}
+```
+
+Keep `$http_host`: `$host` drops the port, and a hub at `https://name:8443` then refuses sign-in. Do not add basic auth to the proxy; it blocks the agents and the API.
+
+With Docker Compose, delete the whole `caddy` service from `compose.yaml`, and point the proxy at `http://172.30.0.10:8080` instead of `127.0.0.1:8080`. Delete the service, do not only leave it stopped, or the next `docker compose up -d` starts it again. Then run `docker compose up -d --remove-orphans`, which also removes a Caddy that is already running and holds ports 80 and 443.
+
+## Problems
+
+| What you see | What to do |
+|---|---|
+| The page does not open | Check that the name points to this machine, then `sudo ufw allow 80,443/tcp` if `ufw` is on. Read `sudo journalctl -u caddy --no-pager` or `docker compose logs caddy` |
+| `address already in use` on port 80 or 443 | Another web server has the port: see [Behind a proxy you already run](#behind-a-proxy-you-already-run) |
+| `address already in use` on port 8080 | Set `listen` in `hub.toml` to a free port and use that port in the proxy |
+| `Pool overlaps` from Docker | Another network uses `172.30.0.0/24`: change the subnet, `ipv4_address` and `HOSTWATCH_TRUSTED_PROXIES` in `compose.yaml` together |
+| You changed the `Caddyfile` of a running Compose setup | `docker compose restart caddy` |
+| A private network without HTTPS | With systemd, set `listen = "0.0.0.0:8080"` and remove `trusted_proxies`. With Compose, delete the `caddy` service, add `ports: ["8080:8080"]` to `hub`, delete the `HOSTWATCH_TRUSTED_PROXIES` line and run `docker compose up -d --remove-orphans`. Anyone on that network can then read the traffic, and agents need `--allow-insecure-http` |
+| The hub is behind a home router | Forward ports 80 and 443 to it, or use Tailscale or Cloudflare Tunnel. The hub server itself often cannot reach its own public name: point the name at its local address in `/etc/hosts` |
+
 ## A mistyped public URL
 
-The hub accepts sign-in and changes only from its public URL, so a typo there locks you out of the address you meant. Change it with `curl` on the hub machine, or on the Docker host with the published port. `WRONG` is the address that was saved, `RIGHT` the one you meant:
+The hub accepts sign-in and changes only from its public URL, so a typo there locks you out of the address you meant. Change it with `curl`. `WRONG` is the address that was saved, `RIGHT` the one you meant. `HUB` is where `curl` reaches the hub: `http://127.0.0.1:8080` on the hub machine with systemd. The Compose file publishes no port of the hub, so with Docker use `http://172.30.0.10:8080` on the Docker host, or the address Caddy serves.
 
 ```sh
 WRONG=https://hub.exmaple.net
@@ -21,4 +219,6 @@ rm headers login
 
 The last command prints the new settings. A `"` or `\` in the password needs a backslash in front of it.
 
-To only get in, run `ssh -L 8080:127.0.0.1:8080 user@server` on your own computer and open `http://localhost:8080` in Chrome or Firefox. If a proxy runs on the hub machine, first remove `trusted_proxies` from `/etc/hostwatch/hub.toml` (or `HOSTWATCH_TRUSTED_PROXIES`) and restart the hub. The tunnel does not work with Docker.
+To only get in, with systemd, run `ssh -L 8080:127.0.0.1:8080 user@server` on your own computer and open `http://localhost:8080`. This works only while the hub does not trust loopback as a proxy: first remove `trusted_proxies` from `/etc/hostwatch/hub.toml` (or `HOSTWATCH_TRUSTED_PROXIES`), restart the hub, and put it back afterwards. If the wrong address starts with `https`, use Chrome or Firefox, not Safari. The tunnel does not work with Docker.
+
+Agents that are already enrolled keep the address they were given.
