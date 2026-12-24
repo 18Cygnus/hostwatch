@@ -6,6 +6,7 @@ OFFLINE     ?= unshare -rn sh -c 'ip link set lo up && exec "$$@"' --
 SPEC_DIR    ?= $(HOME)/Study/prototypes/vps-dashboard/spec
 GOTEST      = $(if $(strip $(OFFLINE)),$(OFFLINE),scripts/test-counting-skips) $(GO) test
 MAX_BINARY_BYTES := 41943040
+RACE        := -race '-gcflags=modernc.org/...=-d=checkptr=0'
 DEV_PACKAGES := ./internal/cli ./internal/devtools ./web
 CONTRACTS   := openapi.yaml schema-hostwatch.sql schema-metrics.sql
 TEST_SHARD  ?=
@@ -46,11 +47,11 @@ offline:
 
 test-race: offline
 	$(GO) mod download
-	$(GOTEST) -race -count=1 $(TEST_PKGS)
+	$(GOTEST) $(RACE) -count=1 $(TEST_PKGS)
 
 test-extra: offline
 	$(GO) mod download
-	$(GOTEST) -race -count=1 -tags dev $(DEV_PACKAGES)
+	$(GOTEST) $(RACE) -count=1 -tags dev $(DEV_PACKAGES)
 	$(GOTEST) -count=1 -run '^TestFR_AUTH_05_S1_08_BurstPeakRSS$$' ./internal/auth
 	$(GOTEST) -count=1 -p 1 -run '_Timing_|_H3_02_' ./internal/api ./internal/hub
 

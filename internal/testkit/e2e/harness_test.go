@@ -66,28 +66,32 @@ func runHub(text string) int {
 	fake := clock.NewFake(time.Unix(0, spec.Now))
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	defer stop()
+	timers, ready := &hubTimers{Fake: fake}, &readiness{}
+	log := slog.New(slog.NewTextHandler(ready, nil))
+	slog.SetDefault(log)
 	go func() {
 		for lines := bufio.NewScanner(os.Stdin); lines.Scan(); {
 			at, err := strconv.ParseInt(lines.Text(), 10, 64)
 			if err != nil {
 				os.Exit(3)
 			}
-			fake.Advance(time.Unix(0, at).Sub(fake.Now()))
+			timers.settle(ctx, ready)
+			timers.Advance(time.Unix(0, at).Sub(fake.Now()))
+			timers.settle(ctx, ready)
 			fmt.Println("ok")
 		}
 	}()
-	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	slog.SetDefault(log)
 	err := hub.Run(ctx, hub.Options{
 		Config: config.Hub{Listen: spec.Listen, DataDir: spec.Data, ConfigDir: spec.Config, DBReaders: 2,
 			TrustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}},
-		Log: log, Clock: fake, UI: web.FS, AppJS: web.AppJS,
+		Log: log, Clock: fake, Timers: timers, UI: web.FS, AppJS: web.AppJS,
 		Listening: func(l net.Listener) { fmt.Println("listening", l.Addr()) },
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hw hub:", err)
 		return 1
 	}
+	stopped()
 	return 0
 }
 
@@ -317,17 +321,19 @@ func (w *world) settle() {
 	}
 }
 
-func agentsParked() bool {
+func goroutines() []string {
 	stacks := make([]byte, 1<<20)
 	for n := runtime.Stack(stacks, true); ; n = runtime.Stack(stacks, true) {
 		if n < len(stacks) {
-			stacks = stacks[:n]
-			break
+			return strings.Split(string(stacks[:n]), "\n\n")
 		}
 		stacks = make([]byte, 2*len(stacks))
 	}
+}
+
+func agentsParked() bool {
 	const agentPackage = "github.com/18cygnus/hostwatch/internal/agent/run."
-	for _, goroutine := range strings.Split(string(stacks), "\n\n") {
+	for _, goroutine := range goroutines() {
 		if !strings.Contains(goroutine, agentPackage) && !strings.Contains(goroutine, "e2e.(*agent).start.func") {
 			continue
 		}

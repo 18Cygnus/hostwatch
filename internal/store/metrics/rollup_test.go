@@ -337,3 +337,79 @@ func TestFR_METRIC_03_3_CatchesUpAfterAGapOfThreeHours(t *testing.T) {
 		t.Fatal("1h watermark", got-base)
 	}
 }
+
+func rollupAll(t testing.TB, db *sqlitex.DB, now int64) {
+	t.Helper()
+	rollup(t, db, now)
+	if err := metrics.RollupChecks(context.Background(), db.Metrics.Writer, now, now-7*86400); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checked(t testing.TB, db *sqlitex.DB, at int64) {
+	t.Helper()
+	exec(t, db, "INSERT INTO check_state (check_id, state_since) VALUES ('chk_a', 1)")
+	exec(t, db, "INSERT INTO check_results (check_id, ts, ok) VALUES ('chk_a', ?, 1)", at)
+}
+
+func buckets(t testing.TB, db *sqlitex.DB, from string) []string {
+	t.Helper()
+	return table(t, db, "SELECT ts - ? FROM "+from+" ORDER BY ts", base)
+}
+
+func TestFR_METRIC_03_AnEmptyHubRollsFromTheCurrentBoundaryAndStillRollsLateSamples(t *testing.T) {
+	db, now := open(t), base+10*3600+90
+	before := db.Metrics.Writer.Commits()
+	rollupAll(t, db, now)
+	if got := db.Metrics.Writer.Commits() - before; got != 3 {
+		t.Fatalf("%d transactions to roll up an empty database, want one a tier", got)
+	}
+	marks := []int64{mark(t, db, "rollup_1m.watermark") - base, mark(t, db, "rollup_1h.watermark") - base, mark(t, db, "check_rollup_1h.watermark") - base}
+	if want := []int64{10*3600 - 60, 9 * 3600, 9 * 3600}; !slices.Equal(marks, want) {
+		t.Fatal("watermarks", marks, "want", want)
+	}
+	late := base + 3*3600
+	write(t, db, func(tx *sqlitex.Tx) error {
+		insertSample(t, tx, "hst_a", late, randomSample(rand.New(rand.NewPCG(1, 1)), late))
+		return metrics.RollLate(context.Background(), tx, "hst_a", []int64{late}, now-48*3600, now-14*86400)
+	})
+	checked(t, db, now)
+	rollupAll(t, db, now+2*3600)
+	for from, want := range map[string]string{"host_rollups_1m": "10800", "host_rollups_1h": "10800", "check_rollups_1h": "36000"} {
+		if got := buckets(t, db, from); !slices.Equal(got, []string{want}) {
+			t.Error(from, got, "want", want)
+		}
+	}
+}
+
+func TestFR_METRIC_03_RowsWithoutAWatermarkAreRolledFromTheStart(t *testing.T) {
+	now, old := base+10*86400, base+9*86400
+	cases := map[string]struct {
+		seed         func(*testing.T, *sqlitex.DB)
+		rolled, want string
+	}{
+		"samples into minutes": {func(t *testing.T, db *sqlitex.DB) {
+			write(t, db, func(tx *sqlitex.Tx) error {
+				insertSample(t, tx, "hst_a", old, randomSample(rand.New(rand.NewPCG(1, 1)), old))
+				return nil
+			})
+		}, "host_rollups_1m", "777600"},
+		"minutes whose samples are pruned into hours": {func(t *testing.T, db *sqlitex.DB) {
+			write(t, db, func(tx *sqlitex.Tx) error { return metrics.EnsurePresence(context.Background(), tx, "hst_a", base) })
+			exec(t, db, "INSERT INTO host_rollups_1m (host_id, ts, n) VALUES ('hst_a', ?, 1)", old)
+		}, "host_rollups_1h", "777600"},
+		"check results into hours": {func(t *testing.T, db *sqlitex.DB) {
+			checked(t, db, old)
+		}, "check_rollups_1h", "777600"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			db := open(t)
+			c.seed(t, db)
+			rollupAll(t, db, now)
+			if got := buckets(t, db, c.rolled); !slices.Equal(got, []string{c.want}) {
+				t.Fatal(got, "want", c.want)
+			}
+		})
+	}
+}

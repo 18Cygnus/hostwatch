@@ -36,6 +36,7 @@ type Feed struct {
 	db                 *sqlitex.DB
 	auth               *auth.Service
 	clock              clock.Clock
+	timers             clock.Timers
 	log                *slog.Logger
 	keepalive, observe time.Duration
 
@@ -46,9 +47,9 @@ type Feed struct {
 	open               map[string]int
 }
 
-func NewFeed(db *sqlitex.DB, s *auth.Service, c clock.Clock, log *slog.Logger) *Feed {
+func NewFeed(db *sqlitex.DB, s *auth.Service, c clock.Clock, t clock.Timers, log *slog.Logger) *Feed {
 	first := c.Now().UnixMicro()
-	return &Feed{db: db, auth: s, clock: c, log: log, keepalive: keepaliveEvery, observe: observeEvery,
+	return &Feed{db: db, auth: s, clock: c, timers: t, log: log, keepalive: keepaliveEvery, observe: observeEvery,
 		first: first, floor: first, last: first, changed: make(chan struct{}), open: map[string]int{}}
 }
 
@@ -191,12 +192,12 @@ func (f *Feed) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if reason != "" {
 		opening = append(opening, resync(cursor, reason)...)
 	}
+	beat := f.timers.After(f.keepalive)
 	if !send(opening) {
 		return
 	}
 
 	g := standing{feed: f, principal: p}
-	beat := clock.After(f.keepalive)
 	for {
 		next, lost, changed := f.after(cursor)
 		if !g.valid(r.Context()) {
@@ -223,7 +224,7 @@ func (f *Feed) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if !send([]byte(":keepalive\n\n")) {
 				return
 			}
-			beat = clock.After(f.keepalive)
+			beat = f.timers.After(f.keepalive)
 		}
 	}
 }
