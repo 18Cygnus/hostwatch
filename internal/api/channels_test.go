@@ -248,9 +248,6 @@ func TestFR_NOTIF_02_1_2_3_6_SecretsAreSealedAndNeverReadBack(t *testing.T) {
 	if got := w.stored(t, created.ID); got.Topic != "hostwatch-TOPICVALUE" || got.AccessToken != "tk_TOKENVALUE12" || got.BaseURL != w.phone.URL {
 		t.Error(asText(got))
 	}
-	if got := w.strings(t, "SELECT master_key_id || key_state FROM secret_meta"); got[0] != w.key.ID()+"ok" {
-		t.Error("the write did not scan the secrets", got)
-	}
 	shown := w.show(t, created.ID, w.admin)
 	if shown.RevealedTopic != "" || shown.Config["base_url"] != w.phone.URL || shown.SecretHints["topic"] != "ALUE" {
 		t.Error(asText(shown))
@@ -525,8 +522,7 @@ func TestFR_ALERT_11_1_2_DefaultForBindsTheRulesOfThatUrgency(t *testing.T) {
 	if got := bound(wake.ID); !slices.Equal(got, wakeRules) || wake.RuleCount != 3 {
 		t.Error(got, wake.RuleCount)
 	}
-	events := w.published()
-	if len(events) != 4 || !slices.Contains(events, `rule.state_changed {"rule_id":"`+ruleOffline+`","state":"ok"}`) || events[3] != "hub.status_changed {}" {
+	if events := w.published(); !slices.Equal(events, []string{"hub.status_changed {}"}) {
 		t.Error(events)
 	}
 	today := w.ntfy(t, "today", "", `["today"]`)
@@ -591,7 +587,7 @@ func TestFR_ALERT_11_3_L5_7_DeletingTheLastChannelWarnsAboutTheRulesLeftBehind(t
 	if got := remove(only.ID); !slices.Equal(got, want) {
 		t.Error(got)
 	}
-	if events := w.published(); len(events) != 5 || events[4] != "hub.status_changed {}" {
+	if events := w.published(); !slices.Equal(events, []string{"hub.status_changed {}"}) {
 		t.Error(events)
 	}
 	if !failing() || len(w.rule(t, ruleOffline).Channels) != 0 {

@@ -22,7 +22,6 @@ import (
 	"github.com/18cygnus/hostwatch/internal/notify"
 	"github.com/18cygnus/hostwatch/internal/secrets"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
-	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
@@ -248,23 +247,7 @@ func stillValid(valid bool, err error) error {
 	return err
 }
 
-type rulesBound struct {
-	ids      []string
-	statuses map[string]*readmodel.RuleStatus
-}
-
-func (b *rulesBound) read(ctx context.Context, tx *sqlitex.Tx, now time.Time, ids []string) (err error) {
-	b.ids = ids
-	b.statuses, err = readmodel.RuleStatuses(ctx, tx, "", now)
-	return err
-}
-
-func (v channels) changed(rules rulesBound) {
-	for _, id := range rules.ids {
-		v.publish("rule.state_changed", ruleStateChanged{id, rules.statuses[id].State})
-	}
-	v.publish("hub.status_changed", struct{}{})
-}
+func (v channels) changed() { v.publish("hub.status_changed", struct{}{}) }
 
 func (v channels) create(w http.ResponseWriter, r *http.Request) error {
 	var body notNull[struct {
@@ -305,7 +288,6 @@ func (v channels) create(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var view channelView
-	var rules rulesBound
 	if err := v.authorized(r, func(tx *sqlitex.Tx, now time.Time) error {
 		if err := freeChannelName(ctx, tx, stored); err != nil {
 			return err
@@ -316,12 +298,6 @@ func (v channels) create(w http.ResponseWriter, r *http.Request) error {
 		}
 		bound, err := storeconfig.BindUrgencies(ctx, tx, stored.ID, stored.DefaultUrgencies, now.Unix())
 		if err != nil {
-			return err
-		}
-		if _, _, err := storeconfig.ScanSecrets(tx, v.key.ID()); err != nil {
-			return err
-		}
-		if err := rules.read(ctx, tx, now, bound); err != nil {
 			return err
 		}
 		saved, err := v.one(ctx, tx, stored.ID)
@@ -337,16 +313,13 @@ func (v channels) create(w http.ResponseWriter, r *http.Request) error {
 	if isNtfy {
 		view.RevealedTopic = ntfy.Topic
 	}
-	v.changed(rules)
+	v.changed()
 	return respond(w, http.StatusCreated, view)
 }
 
 func (v channels) reconfigure(c *storeconfig.Channel, patch channelBody) (revealed string, changed bool, err error) {
 	old, readable := v.open(*c)
-	config, _ := notify.New(c.Type)
-	if readable {
-		config, _ = v.open(*c)
-	}
+	config, _ := v.open(*c)
 	sent, err := patch.config(config)
 	if err != nil {
 		return "", false, err
@@ -415,7 +388,6 @@ func (v channels) update(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	var view channelView
-	var rules rulesBound
 	var fields []string
 	var revealed string
 	if err := v.authorized(r, func(tx *sqlitex.Tx, now time.Time) error {
@@ -461,9 +433,6 @@ func (v channels) update(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
-		if err := rules.read(ctx, tx, now, bound); err != nil {
-			return err
-		}
 		saved, err := v.one(ctx, tx, id)
 		if err != nil {
 			return err
@@ -474,7 +443,7 @@ func (v channels) update(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if len(fields) > 0 {
-		v.changed(rules)
+		v.changed()
 	}
 	view.RevealedTopic = revealed
 	return respond(w, http.StatusOK, view)
@@ -483,7 +452,6 @@ func (v channels) update(w http.ResponseWriter, r *http.Request) error {
 func (v channels) delete(w http.ResponseWriter, r *http.Request) error {
 	ctx, id := r.Context(), r.PathValue("channel_id")
 	var affected []storeconfig.BoundRule
-	var rules rulesBound
 	if err := v.authorized(r, func(tx *sqlitex.Tx, now time.Time) error {
 		stored, err := v.one(ctx, tx, id)
 		if err != nil {
@@ -498,19 +466,12 @@ func (v channels) delete(w http.ResponseWriter, r *http.Request) error {
 		if _, _, err := storeconfig.ScanSecrets(tx, v.key.ID()); err != nil {
 			return err
 		}
-		var bound []string
-		for _, rule := range affected {
-			bound = append(bound, rule.ID)
-		}
-		if err := rules.read(ctx, tx, now, bound); err != nil {
-			return err
-		}
 		return audited(tx, r, now, "channel.delete", "channel", id,
-			map[string]any{"name": stored.Name, "type": stored.Type, "rules_unbound": len(bound)})
+			map[string]any{"name": stored.Name, "type": stored.Type, "rules_unbound": len(affected)})
 	}); err != nil {
 		return err
 	}
-	v.changed(rules)
+	v.changed()
 	return respond(w, http.StatusOK, map[string]any{"affected_rules": affected})
 }
 
@@ -577,6 +538,6 @@ func (v channels) test(w http.ResponseWriter, r *http.Request) error {
 	}); err != nil {
 		return err
 	}
-	v.publish("hub.status_changed", struct{}{})
+	v.changed()
 	return respond(w, http.StatusOK, result)
 }
