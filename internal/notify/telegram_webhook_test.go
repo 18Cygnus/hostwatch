@@ -168,6 +168,20 @@ func TestFR_NOTIF_05_AC_SEC_22_L5_2_BrokenTelegramAndWebhookSecretsNeverAppearIn
 	}
 }
 
+func TestFR_NOTIF_02_OnlyTheHostOfAWebhookURLIsReadable(t *testing.T) {
+	for raw, host := range map[string]string{
+		"https://hooks.example/services/SECRET":                    "hooks.example",
+		"https://user:SECRET@hooks.example:8443/SECRET?key=SECRET": "hooks.example",
+		"http://[2001:db8::1]:8080/SECRET":                         "2001:db8::1",
+		"https://hooks.example?SECRET":                             "hooks.example",
+	} {
+		c := &notify.Webhook{URL: raw, Format: "json"}
+		if got := c.Public(); len(got) != 2 || got["url_host"] != host || got["format"] != "json" {
+			t.Error(raw, got)
+		}
+	}
+}
+
 func TestFR_NOTIF_01_1_TelegramAndWebhookConfigsAreChecked(t *testing.T) {
 	fields := func(c notify.Config) string {
 		c.Normalize()

@@ -56,7 +56,11 @@ func (c *Webhook) Secrets() map[string]string {
 }
 
 func (c *Webhook) Public() map[string]string {
-	return present(map[string]string{"format": c.Format, "header_name": c.HeaderName})
+	host := ""
+	if u, ok := webURL(c.URL); ok {
+		host = u.Hostname()
+	}
+	return present(map[string]string{"format": c.Format, "header_name": c.HeaderName, "url_host": host})
 }
 
 func (c *Webhook) Summary() string { return "Webhook" }

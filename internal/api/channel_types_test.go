@@ -107,12 +107,12 @@ func TestFR_NOTIF_01_1_02_5_L5_1_3_WebhookChannelLifecycle(t *testing.T) {
 	elsewhere := newPhone(t)
 	hook := w.phone.URL + "/hooks/SECRETPATHVALUE"
 	created := w.new(t, `{"name":"hook","type":"webhook","default_urgencies":["wake"],"config":{"url":"`+hook+`","header_name":"X-Api-Key","header_value":"SECRETHEADERVALUE"}}`)
-	if created.Summary != "Webhook" || asText(created.Config) != `{"format":"json","header_name":"X-Api-Key"}` ||
+	if created.Summary != "Webhook" || asText(created.Config) != `{"format":"json","header_name":"X-Api-Key","url_host":"127.0.0.1"}` ||
 		created.SecretHints["url"] != "ALUE" || created.SecretHints["header_value"] != "ALUE" || created.RuleCount != 3 {
 		t.Fatal(asText(created))
 	}
 	plain := w.new(t, `{"name":"plain","type":"webhook","config":{"url":"`+hook+`","header_name":null,"header_value":null}}`)
-	if asText(plain.Config) != `{"format":"json"}` || len(plain.SecretHints) != 1 {
+	if asText(plain.Config) != `{"format":"json","url_host":"127.0.0.1"}` || len(plain.SecretHints) != 1 {
 		t.Error(asText(plain))
 	}
 	move := `{"config":{"url":"` + elsewhere.URL + `"}}`
