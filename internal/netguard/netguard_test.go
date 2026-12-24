@@ -318,6 +318,13 @@ func TestFR_CHECK_12_AddressPolicy(t *testing.T) {
 	}
 }
 
+func TestFR_CHECK_05_ResolveGivesAnIPv4LiteralAsIPv4(t *testing.T) {
+	addrs, err := guard(off).Resolve(deadline(t, time.Second), "8.8.8.8")
+	if err != nil || len(addrs) != 1 || addrs[0] != netip.MustParseAddr("8.8.8.8") {
+		t.Fatal(addrs, err)
+	}
+}
+
 func TestFR_CHECK_12_ControlRefusesWhatItCannotParse(t *testing.T) {
 	for _, address := range []string{"", "example.test:80", "93.184.216.34"} {
 		wantCode(t, New(on).control("tcp4", address, nil), BlockedTarget)
