@@ -78,6 +78,22 @@ func TestFR_NOTIF_05_3_L5_4_TelegramTextIsAtMost4096Units(t *testing.T) {
 	}
 }
 
+func TestFR_NOTIF_05_3_TelegramTextOf4096UnitsIsWholeAndOneMoreIsCut(t *testing.T) {
+	head := len("t\n\nSeverity: critical\n\n")
+	for extra := range 2 {
+		r := receive(t, nil)
+		m := notify.Message{Event: notify.Firing, Urgency: "wake", Title: "t", Alerts: []notify.Alert{{Title: "t", Runbook: strings.Repeat("a", 4096-head+extra)}}}
+		if _, err := telegram(t, r, &notify.Telegram{BotToken: "1:T", ChatID: "1"}, m); err != nil {
+			t.Fatal(err)
+		}
+		var body struct{ Text string }
+		unmarshal(t, r.only(t).body, &body)
+		if n := utf8.RuneCountInString(body.Text); n != 4096 || strings.HasSuffix(body.Text, "…") != (extra > 0) {
+			t.Error(extra, n)
+		}
+	}
+}
+
 func TestFR_NOTIF_05_1_06_3_WebhookJSONGolden(t *testing.T) {
 	r := receive(t, nil)
 	c := &notify.Webhook{URL: r.URL + "/hook?key=abc", Format: "json", HeaderName: "X-Api-Key", HeaderValue: "Bearer TESTTEST"}
