@@ -4,10 +4,14 @@ version=$1
 registry=${REGISTRY:-ghcr.io}
 tls=
 case $registry in localhost:*) tls=--dest-tls-verify=false ;; esac
-[ "$(${GH:-gh} release view "v$version" --json isDraft -q .isDraft 2>/dev/null)" != false ] || {
-	echo "release: v$version is already published, release a new version" >&2
+published=$(${GH:-gh} release list --limit 1000 --json tagName,isDraft -q '.[] | select(.isDraft | not) | .tagName') || {
+	echo "release: cannot ask GitHub whether v$version is published, nothing was pushed" >&2
 	exit 1
 }
+if echo "$published" | grep -qxF "v$version"; then
+	echo "release: v$version is already published, release a new version" >&2
+	exit 1
+fi
 (cd dist/release && sha256sum -c checksums.txt)
 for name in hostwatch hostwatch-agent; do
 	skopeo copy --all --preserve-digests $tls "oci-archive:dist/$name.tar" "docker://$registry/18cygnus/$name:$version"

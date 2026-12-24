@@ -32,7 +32,7 @@ func (p publishing) run(t *testing.T) (calls []string, output string, err error)
 		"dist/release/checksums.txt": fmt.Sprintf("%x  %s\n%x  %s\n",
 			sha256.Sum256([]byte("amd64")), archive("amd64"), sha256.Sum256([]byte("arm64")), archive("arm64")),
 	}
-	stubs := map[string]string{"skopeo": "", "gh": `case $2 in view) exit 1 ;; create) while [ "$1" != --notes-file ]; do shift; done; cat "$2" >>"$CALLS.notes" ;; esac`}
+	stubs := map[string]string{"skopeo": "", "gh": `case $2 in create) while [ "$1" != --notes-file ]; do shift; done; cat "$2" >>"$CALLS.notes" ;; esac`}
 	for name, body := range p.changes {
 		files[name] = body
 	}
@@ -132,19 +132,26 @@ func TestNFR_12_R0_04_ThePublishJobBuildsNothing(t *testing.T) {
 }
 
 func TestNFR_12_R0_04_APublishedVersionIsNotPushedOver(t *testing.T) {
-	answer := func(isDraft string) map[string]string {
-		return map[string]string{"gh": `[ "$2" != view ] || echo ` + isDraft}
+	listing := func(body string) map[string]string {
+		return map[string]string{"gh": `[ "$2" != list ] || { ` + body + `; }`}
 	}
-	calls, out, err := publishing{version: "0.1.0-alpha.1", stubs: answer("false")}.run(t)
-	if err == nil || !strings.Contains(out, "already published") || len(starting(calls, "skopeo ")) != 0 || len(starting(calls, "gh release create")) != 0 {
-		t.Errorf("published: %v %q %s", err, calls, out)
+	refused := func(name, why string, stubs map[string]string) {
+		t.Helper()
+		calls, out, err := publishing{version: "0.1.0-alpha.1", stubs: stubs}.run(t)
+		if err == nil || !strings.Contains(out, why) || len(starting(calls, "skopeo ")) != 0 || len(starting(calls, "gh release create")) != 0 {
+			t.Errorf("%s: %v %q %s", name, err, calls, out)
+		}
 	}
-	if view := starting(calls, "gh release view "); !slices.Equal(view, []string{"gh release view v0.1.0-alpha.1 --json isDraft -q .isDraft"}) {
-		t.Errorf("asked %q", view)
-	}
-	calls, out, err = publishing{version: "0.1.0-alpha.1", stubs: answer("true")}.run(t)
+	refused("published", "already published", listing(`echo v0.1.0-alpha.2; echo v0.1.0-alpha.1`))
+	refused("GitHub answers 502", "cannot ask GitHub", listing(`echo "HTTP 502: Bad Gateway" >&2; exit 1`))
+	refused("GitHub fails after a partial answer", "cannot ask GitHub", listing(`echo v0.0.9; exit 1`))
+	calls, out, err := publishing{version: "0.1.0-alpha.1", stubs: listing(`echo v0.1.0-alpha.10; echo v0.1.0-alpha.1-rc; echo xv0.1.0-alpha.1`)}.run(t)
 	if err != nil || len(starting(calls, "skopeo copy")) != 2 || len(starting(calls, "gh release create")) != 1 {
-		t.Errorf("a draft that was left behind blocks the release: %v %q %s", err, calls, out)
+		t.Errorf("another version blocks the release: %v %q %s", err, calls, out)
+	}
+	want := []string{"gh release list --limit 1000 --json tagName,isDraft -q .[] | select(.isDraft | not) | .tagName"}
+	if asked := starting(calls, "gh release list"); !slices.Equal(asked, want) {
+		t.Errorf("asked %q, a draft that was left behind must not count", asked)
 	}
 }
 

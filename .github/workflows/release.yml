@@ -71,7 +71,7 @@ jobs:
         run: |
           docker run -d -p 127.0.0.1:5000:5000 registry@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
           gh=$RUNNER_TEMP/gh
-          printf '%s\n' '#!/bin/sh' 'echo "$*" >>"$0.log"' '[ "$2" != view ]' >"$gh"
+          printf '%s\n' '#!/bin/sh' 'echo "$*" >>"$0.log"' >"$gh"
           chmod +x "$gh"
           REGISTRY=localhost:5000 GH="$gh" scripts/release-publish "$VERSION"
           cat "$gh.log"
