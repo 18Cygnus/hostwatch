@@ -568,6 +568,63 @@ func TestFR_NOTIF_08_N6_EveryMinuteHasAtMostThirtyAlsoAcrossARestart(t *testing.
 	}
 }
 
+func TestFR_NOTIF_08_N6_TheWindowOpensSixtySecondsAfterTheFirstMessage(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	var first string
+	for i := range 33 {
+		incident := w.alert(phone)
+		if i == 30 {
+			first = incident
+		}
+	}
+	w.step()
+	w.resolve(first)
+	w.run(59*time.Second, time.Second)
+	if got := len(w.net.received()); got != 30 {
+		t.Fatal(got)
+	}
+	w.advance(time.Second)
+	got := w.net.received()
+	if len(got) != 31 || got[30].title != "2 more alerts, open the dashboard" {
+		t.Fatal("what was held stays held when its head is gone:", got[30:])
+	}
+}
+
+func TestFR_INC_05_NOTIF_04_AReminderIsRecordedAsRepeatedAndOpensTheWayForTheRecovery(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	incident := w.incident("wake")
+	w.enqueue(phone, incident, "repeat", 0)
+	w.step()
+	want(t, "timeline", w.timeline(incident), []string{"repeated: Notified phone"})
+	w.resolve(incident)
+	w.enqueue(phone, incident, "resolved", 0)
+	w.step()
+	want(t, "rows", w.queue(), []string{"sent 1 -", "sent 1 -"})
+}
+
+func TestFR_NOTIF_08_N6_ARunningHubRemembersWhatItSentBeforeItStarted(t *testing.T) {
+	w := newQueueWorld(t)
+	phone, pager := w.channel("phone"), w.channel("pager")
+	flood(w, phone, "wake", 30)
+	w.alert(phone)
+	w.alert(pager)
+	out := notify.NewOutbox(w.db, w.key, w.net, w.publish, w.clock, discard)
+	ctx, cancel := context.WithCancel(t.Context())
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		out.Run(ctx, w.clock)
+	}()
+	eventually(t, "the other channel", func() bool { return len(w.net.times("pager")) == 1 })
+	cancel()
+	<-stopped
+	if got := len(w.net.times("phone")); got != 30 {
+		t.Fatal(got)
+	}
+}
+
 func TestFR_NOTIF_08_OnlyWhatTheLimitHeldBackIsSummarized(t *testing.T) {
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
