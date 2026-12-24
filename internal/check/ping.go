@@ -1,0 +1,73 @@
+package check
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"errors"
+	"net"
+	"os"
+	"time"
+
+	"golang.org/x/net/icmp"
+	"golang.org/x/net/ipv4"
+	"golang.org/x/net/ipv6"
+
+	"github.com/18cygnus/hostwatch/internal/clock"
+)
+
+func listenICMP(network, address string) (net.PacketConn, error) {
+	return icmp.ListenPacket(network, address)
+}
+
+func (p *Prober) ping(ctx context.Context, host string) (time.Duration, error) {
+	addrs, err := p.guard.Resolve(ctx, host)
+	if err != nil {
+		return 0, err
+	}
+	to := addrs[0]
+	datagram, raw, local := "udp4", "ip4:icmp", "0.0.0.0"
+	var request, reply icmp.Type = ipv4.ICMPTypeEcho, ipv4.ICMPTypeEchoReply
+	if to.Is6() {
+		datagram, raw, local = "udp6", "ip6:ipv6-icmp", "::"
+		request, reply = ipv6.ICMPTypeEchoRequest, ipv6.ICMPTypeEchoReply
+	}
+	conn, err := p.listen(datagram, local)
+	var target net.Addr = &net.UDPAddr{IP: to.AsSlice()}
+	if err != nil {
+		conn, err = p.listen(raw, local)
+		target = &net.IPAddr{IP: to.AsSlice()}
+	}
+	if errors.Is(err, os.ErrPermission) {
+		return 0, ICMPNotPermitted
+	}
+	if err != nil {
+		return 0, err
+	}
+	defer conn.Close()
+	defer context.AfterFunc(ctx, func() { conn.SetDeadline(time.Unix(1, 0)) })()
+
+	nonce := []byte(rand.Text())
+	echo, err := (&icmp.Message{Type: request, Body: &icmp.Echo{Seq: 1, Data: nonce}}).Marshal(nil)
+	if err != nil {
+		return 0, err
+	}
+	elapsed := clock.Stopwatch()
+	if _, err := conn.WriteTo(echo, target); err != nil {
+		return 0, Unreachable
+	}
+	packet := make([]byte, 1500)
+	for {
+		n, from, err := conn.ReadFrom(packet)
+		if err != nil {
+			return 0, err
+		}
+		message, err := icmp.ParseMessage(reply.Protocol(), packet[:n])
+		if err != nil || message.Type != reply || from.String() != target.String() {
+			continue
+		}
+		if body, ok := message.Body.(*icmp.Echo); ok && bytes.Equal(body.Data, nonce) {
+			return elapsed(), nil
+		}
+	}
+}
