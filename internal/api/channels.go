@@ -571,7 +571,7 @@ func (v channels) test(w http.ResponseWriter, r *http.Request) error {
 		result.Error = &reason
 	}
 	if err := v.write(detached, func(tx *sqlitex.Tx, now time.Time) error {
-		if err := storeconfig.RecordChannelTest(detached, tx, id, reason, finished.Unix()); err != nil {
+		if err := storeconfig.RecordChannelTest(detached, tx, stored, reason, finished.Unix()); err != nil {
 			return err
 		}
 		return audited(tx, r, now, "channel.test", "channel", id, map[string]any{"ok": result.OK, "error": reason})

@@ -471,6 +471,20 @@ func TestFR_NOTIF_03_ASendTestIsRecordedWhenTheAdminLeavesThePage(t *testing.T) 
 	}
 }
 
+func TestFR_NOTIF_03_TheResultOfTheOldConfigIsNotPutOnTheNewOne(t *testing.T) {
+	w := newChannelWorld(t, testkit.Guard())
+	channel := w.ntfy(t, "phone", `,"topic":"hostwatch-TOPICVALUE"`, "[]")
+	rec := w.while(t, t.Context(), channel.ID, func() {
+		w.edit(t, channel.ID, `{"config":{"base_url":"http://192.0.2.9","topic":"hostwatch-TOPICVALUE"}}`, 200)
+	})
+	if result := into[testResult](t, rec, 200); !result.OK {
+		t.Error("the answer is about what was sent", asText(result))
+	}
+	if shown := w.show(t, channel.ID, w.admin); shown.LastTestOK != nil || shown.LastTestAt != nil || shown.LastSuccessAt != nil {
+		t.Error(asText(shown))
+	}
+}
+
 func TestL5_9_SendTestPressedTwentyTimesStopsAtFive(t *testing.T) {
 	w := newChannelWorld(t, testkit.Guard())
 	first, second := w.ntfy(t, "first", "", "[]"), w.ntfy(t, "second", "", "[]")
