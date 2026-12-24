@@ -72,6 +72,8 @@ function createStore({client, connect, onChange, reload}) {
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let screenGathering;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let statusGathering;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
   let opening;
   let openedAt = 0;
 
@@ -159,6 +161,24 @@ function createStore({client, connect, onChange, reload}) {
     }, GATHER_MS);
   }
 
+  function pullSoon() {
+    screenGathering ??= setTimeout(() => {
+      screenGathering = undefined;
+      pull();
+    }, GATHER_MS);
+  }
+
+  function statusSoon() {
+    statusGathering ??= setTimeout(async () => {
+      statusGathering = undefined;
+      const mine = session;
+      const hub = await client.get('/hub/status').catch(() => null);
+      if (mine !== session || !hub) return;
+      state.hub = hub;
+      update();
+    }, GATHER_MS);
+  }
+
   async function load() {
     const mine = session;
     if (state.phase !== 'failed') state.phase = 'loading';
@@ -228,12 +248,7 @@ function createStore({client, connect, onChange, reload}) {
     if (Number(id) <= applied) return;
     applied = Number(id);
     const host = state.hosts.get(body.host_id);
-    if (shown?.spec.stale?.(name, body)) {
-      screenGathering ??= setTimeout(() => {
-        screenGathering = undefined;
-        pull();
-      }, GATHER_MS);
-    }
+    if (shown?.spec.stale?.(name, body)) pullSoon();
     if (name === 'host.deleted') state.hosts.delete(body.host_id);
     else if (name === 'host.updated' && host) {
       const changed = host.status !== body.status || host.presence.state !== body.presence_state;
@@ -246,6 +261,7 @@ function createStore({client, connect, onChange, reload}) {
       });
       if (changed || body.edited) refreshSoon();
     } else if (['host.updated', 'host.created', 'hub.status_changed', 'incident.changed'].includes(name)) refreshSoon();
+    else if (name === 'rule.state_changed') statusSoon();
     update();
   }
 
@@ -294,6 +310,12 @@ function createStore({client, connect, onChange, reload}) {
       const answer = await client.request(method, path, body);
       await refresh();
       pull();
+      return answer;
+    },
+    /** @param {string} method @param {string} path @param {unknown} [body] */
+    async submit(method, path, body) {
+      const answer = await client.request(method, path, body);
+      pullSoon();
       return answer;
     },
     /** @param {string} email @param {string} password */
