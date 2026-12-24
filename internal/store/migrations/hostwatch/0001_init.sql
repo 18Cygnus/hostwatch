@@ -286,7 +286,7 @@ CREATE TABLE checks (
   http_method        TEXT NOT NULL DEFAULT 'GET' CHECK (http_method IN ('GET', 'HEAD')),
   expected_status    TEXT NOT NULL DEFAULT '200-399',  -- 'a-b' or comma list such as '200,204'
   keyword            TEXT CHECK (keyword IS NULL OR length(keyword) <= 200), -- must appear in the first 1 MiB of the body
-  max_redirects      INTEGER NOT NULL DEFAULT 5 CHECK (max_redirects BETWEEN 0 AND 10),
+  max_redirects      INTEGER NOT NULL DEFAULT 5 CHECK (max_redirects BETWEEN 0 AND 5),
   verify_tls         INTEGER NOT NULL DEFAULT 1 CHECK (verify_tls IN (0, 1)),
   slow_ms            INTEGER CHECK (slow_ms IS NULL OR slow_ms > 0),  -- slower than this = 'slow' (UI warn)
   auto_created       INTEGER NOT NULL DEFAULT 0 CHECK (auto_created IN (0, 1)), -- made by the enrollment token's auto_ping

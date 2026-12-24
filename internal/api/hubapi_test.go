@@ -613,3 +613,19 @@ func TestFR_HUB_06_V3_ATooLargeBodyIsAnsweredAsTheContractSays(t *testing.T) {
 		t.Fatal(rec.Code, rec.Body)
 	}
 }
+
+func TestFR_BACKUP_11_StatusSaysHowOldTheRestoredBackupIs(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	read := func() (any, bool) {
+		value, ok := into[map[string]any](t, w.call(t, "/api/v1/hub/status", request{method: "GET", as: admin}), 200)["restored_backup_at"]
+		return value, ok
+	}
+	if value, ok := read(); !ok || value != nil {
+		t.Fatal("a hub that was never restored: ", value, ok)
+	}
+	w.exec(t, "UPDATE hub_settings SET restored_at = 1800000000, restored_backup_at = 1700000000")
+	if value, _ := read(); value != "2023-11-14T22:13:20Z" {
+		t.Fatal(value)
+	}
+}
