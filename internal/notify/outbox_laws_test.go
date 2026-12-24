@@ -27,6 +27,8 @@ type storm struct {
 	modes      map[string]int
 	queued     int
 	crashes    int
+	remembered map[string]int
+	rebooted   time.Duration
 	broken     string
 	violations []string
 }
@@ -90,6 +92,18 @@ func (s *storm) leaving(topic, title string) {
 		}
 	}
 	s.fail("N5: a recovery left for %s, which never heard of the incident", topic)
+}
+
+func (s *storm) reboot() {
+	now := s.clock.Now().Unix()
+	s.remembered, s.rebooted = map[string]int{}, s.clock.Elapsed()
+	for _, row := range s.queueWorld.rows(s.db.Metrics, `SELECT channel_id || ' ' || count(*) FROM notification_outbox
+		WHERE state = 'sent' AND sent_at > ? AND sent_at <= ? GROUP BY channel_id`, now-60, now) {
+		channel, count, _ := strings.Cut(row, " ")
+		s.remembered[channel], _ = strconv.Atoi(count)
+	}
+	s.restart()
+	s.net.life++
 }
 
 func (s *storm) channelAdd() {
@@ -171,13 +185,11 @@ func (s *storm) move() {
 		if s.broken != "" {
 			s.crashes++
 		}
-		s.restart()
-		s.net.life++
+		s.reboot()
 	case op == 13 && s.broken == "":
 		s.out.SendAndForget(s.ctx, s.clock.Elapsed())
 		s.crashes++
-		s.restart()
-		s.net.life++
+		s.reboot()
 	case op == 14:
 		s.heal()
 		if s.r.IntN(2) == 0 {
@@ -232,12 +244,10 @@ func (s *storm) progress() {
 				recent++
 			}
 		}
-		remembered, err := strconv.Atoi(s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE channel_id = ? AND state = 'sent' AND sent_at > ? AND sent_at <= ?",
-			channel, now-60, now))
-		if err != nil {
-			s.t.Fatal(err)
+		if s.clock.Elapsed()-s.rebooted < time.Minute+2*time.Second {
+			recent += s.remembered[channel]
 		}
-		if at <= now && recent < 30 && (s.net.life == 0 || remembered < 30) {
+		if at <= now && recent < 30 {
 			s.fail("N4: a due message waits on %s (%d sent in the last minute)", s.names[channel], recent)
 		}
 	}
