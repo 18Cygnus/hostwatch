@@ -77,8 +77,11 @@ func ruleIncidents(ctx context.Context, tx *sqlitex.Tx, ruleID string, now time.
 	}, `SELECT i.rule_id, i.id, i.subject_type, CASE i.subject_type WHEN 'host' THEN i.host_id WHEN 'check' THEN i.check_id END,
 			coalesce(CASE i.subject_type WHEN 'host' THEN i.host_name WHEN 'check' THEN i.check_name ELSE 'Hub' END, ''),
 			i.status <> 'resolved', i.opened_at, i.resolved_at, i.observed_value
-		FROM alert_rules r CROSS JOIN incidents i ON i.rule_id = r.id AND (i.status <> 'resolved' OR i.resolved_at > ?2)
-		WHERE ?1 = '' OR r.id = ?1 ORDER BY i.opened_at DESC, i.id DESC`, ruleID, now.Add(-ruleWindow).Unix())
+		FROM incidents i WHERE i.id IN (
+			SELECT id FROM incidents WHERE status IN ('open', 'ack')
+			UNION SELECT n.id FROM alert_rules r CROSS JOIN incidents n ON n.rule_id = r.id AND n.opened_at > ?2)
+			AND i.rule_id IS NOT NULL AND (?1 = '' OR i.rule_id = ?1)
+		ORDER BY i.opened_at DESC, i.id DESC`, ruleID, now.Add(-ruleWindow).Unix())
 	return out, err
 }
 

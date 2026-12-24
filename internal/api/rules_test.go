@@ -360,3 +360,22 @@ func TestFR_ALERT_01_08_A3_AcknowledgedCheckAndHubIncidentsCountAndASilenceEndsA
 		t.Error("a silence still covers at its end", asText(s), w.clock.Now())
 	}
 }
+
+func TestFR_ALERT_01_A6_HistoryHoldsWhatOpenedInTheStripOrIsStillOpen(t *testing.T) {
+	w := newRuleWorld(t)
+	now := w.clock.Now()
+	before := w.ruleIncident(t, "a", ruleDisk, "resolved", now.Add(-8*24*time.Hour))
+	w.exec(t, "UPDATE incidents SET resolved_at = ? WHERE id = ?", now.Add(-time.Hour).Unix(), before)
+	inside := w.ruleIncident(t, "b", ruleDisk, "resolved", now.Add(-6*24*time.Hour))
+	old := w.ruleIncident(t, "c", ruleDisk, "ack", now.Add(-30*24*time.Hour))
+	history := into[struct {
+		Episodes []readmodel.Episode `json:"episodes"`
+	}](t, w.get(t, "/api/v1/alert-rules/{rule_id}/history", "/api/v1/alert-rules/"+ruleDisk+"/history", w.viewer), 200)
+	var got []string
+	for _, e := range history.Episodes {
+		got = append(got, e.IncidentID)
+	}
+	if !slices.Equal(got, []string{inside, old}) {
+		t.Error(got, "want", inside, old)
+	}
+}
