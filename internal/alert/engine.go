@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/proto"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
@@ -16,10 +17,11 @@ import (
 )
 
 const (
-	tickEvery  = 15 * time.Second
-	gapLimit   = 30 * time.Second
-	graceFloor = 60 * time.Second
-	maxAwaited = 300 * time.Second
+	tickEvery    = 15 * time.Second
+	gapLimit     = 30 * time.Second
+	sampleMaxAge = 10 * time.Minute
+	graceFloor   = 60 * time.Second
+	maxAwaited   = 300 * time.Second
 )
 
 type IncidentChanged struct {
@@ -39,8 +41,9 @@ type RuleStateChanged struct {
 type condition struct{ pending, noData bool }
 
 type hostMemory struct {
-	at, resumed time.Duration
-	eval        uint64
+	at, resumed, received time.Duration
+	eval                  uint64
+	latest                *readmodel.Latest
 }
 
 type pairKey struct{ rule, subject string }
@@ -81,7 +84,7 @@ type Engine struct {
 	wake   chan struct{}
 
 	mu         sync.Mutex
-	poked      map[string]bool
+	poked      map[string]*proto.Sample
 	checked    map[string]bool
 	reset      map[string]bool
 	resumed    map[string]time.Duration
@@ -99,7 +102,7 @@ type Engine struct {
 
 func New(db *sqlitex.DB, c clock.Clock, t clock.Timers, publish func(string, any), log *slog.Logger) *Engine {
 	e := &Engine{db: db, clock: c, timers: t, send: publish, log: log, wake: make(chan struct{}, 1),
-		poked: map[string]bool{}, checked: map[string]bool{}, reset: map[string]bool{}, resumed: map[string]time.Duration{}, conditions: map[string]condition{},
+		poked: map[string]*proto.Sample{}, checked: map[string]bool{}, reset: map[string]bool{}, resumed: map[string]time.Duration{}, conditions: map[string]condition{},
 		hosts: map[string]hostMemory{}, pairs: map[pairKey]pair{}}
 	e.restart(t.Elapsed(), c.Now().Round(0))
 	return e
@@ -130,14 +133,23 @@ func (e *Engine) failed(ctx context.Context, what string, err error, args ...any
 	}
 }
 
-func (e *Engine) Poke(hostID string) { e.asked(&e.poked, hostID) }
-
-func (e *Engine) Checked(hostID string) { e.asked(&e.checked, hostID) }
-
-func (e *Engine) asked(set *map[string]bool, hostID string) {
+func (e *Engine) Poke(hostID string, newest *proto.Sample) {
 	e.mu.Lock()
-	(*set)[hostID] = true
+	if newest != nil || e.poked[hostID] == nil {
+		e.poked[hostID] = newest
+	}
 	e.mu.Unlock()
+	e.rouse()
+}
+
+func (e *Engine) Checked(hostID string) {
+	e.mu.Lock()
+	e.checked[hostID] = true
+	e.mu.Unlock()
+	e.rouse()
+}
+
+func (e *Engine) rouse() {
 	select {
 	case e.wake <- struct{}{}:
 	default:
@@ -174,7 +186,7 @@ func (e *Engine) cancelled(key pairKey) bool {
 	return e.reset[key.rule] || e.reset[key.subject]
 }
 
-func (e *Engine) drain() (poked, checked map[string]bool) {
+func (e *Engine) drain() (poked map[string]*proto.Sample, checked map[string]bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for key := range e.pairs {
@@ -189,7 +201,7 @@ func (e *Engine) drain() (poked, checked map[string]bool) {
 		e.hosts[id] = h
 	}
 	clear(e.resumed)
-	poked, e.poked = e.poked, map[string]bool{}
+	poked, e.poked = e.poked, map[string]*proto.Sample{}
 	checked, e.checked = e.checked, map[string]bool{}
 	return poked, checked
 }
@@ -199,7 +211,7 @@ type pass struct {
 	now     time.Duration
 	wall    time.Time
 	all     bool
-	poked   map[string]bool
+	poked   map[string]*proto.Sample
 	checked map[string]bool
 	rules   []Rule
 	view    readmodel.EngineView
@@ -208,7 +220,8 @@ type pass struct {
 }
 
 func (p *pass) includes(hostID string, check bool) bool {
-	return p.all || p.poked[hostID] || check && p.checked[hostID]
+	_, poked := p.poked[hostID]
+	return p.all || poked || check && p.checked[hostID]
 }
 
 func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
@@ -216,9 +229,12 @@ func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 	e.eval++
 	p := &pass{ctx: ctx, now: now, wall: wall, all: tick, covered: map[string]string{}, touched: map[string]bool{}}
 	p.poked, p.checked = e.drain()
-	for id := range p.poked {
+	for id, newest := range p.poked {
 		h := e.hosts[id]
 		h.at, h.eval = now, e.eval
+		if newest != nil {
+			h.latest, h.received = reading(newest), now
+		}
 		e.hosts[id] = h
 	}
 	if now-e.tickAt > gapLimit || wall.Sub(e.tickWall).Abs() > gapLimit {
@@ -251,7 +267,7 @@ func (e *Engine) restart(now time.Duration, wall time.Time) {
 	e.startAt, e.tickAt, e.tickWall, e.graceDue = now, now, wall, true
 	clear(e.pairs)
 	for id, h := range e.hosts {
-		h.eval = 0
+		h.eval, h.latest = 0, nil
 		e.hosts[id] = h
 	}
 }
@@ -272,13 +288,39 @@ func grace(v readmodel.EngineView, wall time.Time) time.Duration {
 }
 
 func (e *Engine) read(p *pass) error {
-	return e.db.Hostwatch.Reader.Do(p.ctx, func(tx *sqlitex.Tx) (err error) {
+	uptimes, latest := map[string]int64{}, map[string]*readmodel.Latest{}
+	for id, h := range e.hosts {
+		if h.latest == nil || p.now-h.received > sampleMaxAge {
+			continue
+		}
+		latest[id] = h.latest
+		if up := h.latest.UptimeSeconds; up != nil && *up <= int64(readmodel.RebootWindow/time.Second) {
+			uptimes[id] = *up
+		}
+	}
+	err := e.db.Hostwatch.Reader.Do(p.ctx, func(tx *sqlitex.Tx) (err error) {
 		if p.rules, err = Rules(p.ctx, tx, ""); err != nil {
 			return err
 		}
-		p.view, err = readmodel.ReadEngine(p.ctx, tx, p.wall)
+		p.view, err = readmodel.ReadEngine(p.ctx, tx, p.wall, uptimes)
 		return err
 	})
+	for i := range p.view.Hosts {
+		p.view.Hosts[i].Latest = latest[p.view.Hosts[i].ID]
+	}
+	return err
+}
+
+func reading(s *proto.Sample) *readmodel.Latest {
+	out := &readmodel.Latest{SampledAt: s.TS, CPUPct: s.CPUPct, UptimeSeconds: s.UptimeSeconds}
+	if s.MemTotalBytes != nil && *s.MemTotalBytes > 0 && s.MemAvailableBytes != nil {
+		available := 100 * float64(*s.MemAvailableBytes) / float64(*s.MemTotalBytes)
+		out.MemAvailPct = &available
+	}
+	if disk, used := storemetrics.Fullest(s.Disks); disk != nil {
+		out.DiskUsedPct, out.DiskWorstMount = &used, &disk.Mount
+	}
+	return out
 }
 
 func (e *Engine) closeUncovered(p *pass, offline bool) {

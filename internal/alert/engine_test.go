@@ -137,35 +137,28 @@ func TestFR_ALERT_07_L2_04_ThirtyHostsDieAndReturn(t *testing.T) {
 		"host_offline 30 resolved recovered")
 }
 
-func TestFR_ALERT_04_L2_08_ABacklogIsJudgedByItsNewestSampleAndOpensNothingBackwards(t *testing.T) {
+func TestFR_ALERT_04_L2_08_AValueReceivedMoreThanTenMinutesAgoIsNoData(t *testing.T) {
 	w := newWorld(t)
 	w.only("disk_almost_full")
-	w.exec("UPDATE alert_rules SET for_seconds = 0")
 	h := w.host("a")
-	h.up = true
+	h.up, h.disk = true, 99
 	w.wait(5 * time.Minute)
-	batch := func(last time.Duration, disks ...float64) {
-		now := w.clock.Now()
-		for i, disk := range disks {
-			ts := now.Add(-last - time.Duration(len(disks)-1-i)*15*time.Second).Unix()
-			w.metric("INSERT OR REPLACE INTO host_samples (host_id, ts, agent_ts, disk_used_pct) VALUES (?1, ?2, ?2, ?3)", h.id, ts, disk)
-		}
-		w.engine.Poke(h.id)
-		w.evaluate(false)
-	}
+	w.want("SELECT status FROM incidents", "open")
+	w.exec("DELETE FROM incidents")
 	h.up = false
-	batch(0, append(slices.Repeat([]float64{99}, 19), 20)...)
-	w.want("SELECT count(*) FROM incidents", "0")
-	w.wait(time.Hour)
-	w.metric("DELETE FROM host_samples")
-	batch(11*time.Minute, slices.Repeat([]float64{99}, 20)...)
-	w.evaluate(true)
-	w.want("SELECT count(*) FROM incidents", "0")
-	if _, noData := w.engine.Condition(w.rule("disk_almost_full")); !noData {
-		t.Error("an old sample was taken for the current value")
+	rejected := func(minutes int) {
+		for range minutes * 4 {
+			w.clock.Advance(15 * time.Second)
+			w.engine.Poke(h.id, nil)
+			w.evaluate(true)
+		}
 	}
-	batch(9*time.Minute, 99)
-	w.want("SELECT observed_value FROM incidents", "99")
+	rejected(9)
+	w.want("SELECT status FROM incidents", "open")
+	rejected(2)
+	if _, noData := w.engine.Condition(w.rule("disk_almost_full")); !noData {
+		t.Error("an old value is still judged")
+	}
 }
 
 func TestFR_ALERT_04_L2_09_ANewThresholdAppliesAtTheNextEvaluationWithoutASecondIncident(t *testing.T) {
@@ -197,7 +190,6 @@ func TestFR_ALERT_07_L2_TwoOfflineRulesDoNotHoldEachOtherAndTheOldestTakesWhatIt
 	check.runs = true
 	w.wait(5 * time.Minute)
 	h.up, h.disk, check.failing = false, 99, true
-	w.metric("UPDATE host_samples SET disk_used_pct = 99")
 	w.wait(20 * time.Minute)
 	w.want(fmt.Sprintf(`SELECT (rule_id = '%s') || ' ' || (rule_id = '%s') || ' ' || urgency || ' ' || status || ' ' ||
 		(SELECT count(*) FROM incident_events WHERE incident_id = i.id AND type = 'held_back') FROM incidents i ORDER BY opened_at`, first, second),
@@ -380,8 +372,7 @@ func TestFR_ALERT_16_L2_AResetCancelsTheEvaluationThatIsRunning(t *testing.T) {
 	w.exec("UPDATE alert_rules SET for_seconds = 0")
 	h := w.host("a")
 	h.disk = 99
-	w.sample(h)
-	w.engine.Poke(h.id)
+	w.engine.Poke(h.id, w.sample(h))
 	w.engine.fault = func(k pairKey) error {
 		w.engine.Reset(k.rule)
 		return nil
@@ -446,8 +437,7 @@ func TestFR_ALERT_16_L2_05_TheOpeningTransactionLooksAgain(t *testing.T) {
 			w.exec("UPDATE alert_rules SET for_seconds = 0")
 			h := w.host("a")
 			h.disk = 99
-			w.sample(h)
-			w.engine.Poke(h.id)
+			w.engine.Poke(h.id, w.sample(h))
 			w.engine.fault = func(pairKey) error {
 				w.exec(change)
 				return nil
@@ -663,7 +653,7 @@ func TestFR_ALERT_16_L2_06_NothingStaysActiveForWhatAnAdminStoppedWhileTheEngine
 	engine.Go(func() {
 		for {
 			for _, h := range sorted(w.hosts) {
-				w.engine.Poke(h.id)
+				w.engine.Poke(h.id, w.reading(h))
 			}
 			if err := w.engine.Evaluate(ctx, true); err != nil {
 				t.Error(err)
@@ -753,22 +743,35 @@ func TestFR_ALERT_04_L2_TheLoopTicksEveryFifteenSecondsWhileHostsKeepPoking(t *t
 		cancel()
 		loop.Wait()
 	}()
-	w.sample(h)
-	w.engine.Poke(h.id)
+	w.engine.Poke(h.id, w.sample(h))
 	opened := func() bool { return len(w.column("SELECT id FROM incidents")) > 0 }
 	for range 100 {
 		for range 3 {
-			w.engine.Poke("hst_nobody")
+			w.engine.Poke("hst_nobody", nil)
 			time.Sleep(time.Millisecond)
 		}
 		w.clock.Advance(5 * time.Second)
 	}
 	for end := time.Now().Add(10 * time.Second); !opened() && time.Now().Before(end); {
-		w.engine.Poke("hst_nobody")
+		w.engine.Poke("hst_nobody", nil)
 		time.Sleep(5 * time.Millisecond)
 		w.clock.Advance(5 * time.Second)
 	}
 	if !opened() {
 		t.Error("the pokes starved the tick")
 	}
+}
+
+func TestFR_ALERT_04_L2_AClockThatWasAheadLeavesNoOldValueToJudge(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_almost_full")
+	h := w.host("a")
+	h.up = true
+	w.wait(5 * time.Minute)
+	w.clock.Jump(9 * time.Minute)
+	w.wait(2 * time.Minute)
+	w.clock.Jump(-9 * time.Minute)
+	h.disk = 99
+	w.wait(3 * time.Minute)
+	w.want("SELECT status FROM incidents", "open")
 }

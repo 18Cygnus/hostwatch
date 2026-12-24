@@ -15,7 +15,9 @@ import (
 
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/ids"
+	"github.com/18cygnus/hostwatch/internal/proto"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
@@ -171,20 +173,31 @@ func (w *world) check(name, host string) *simCheck {
 
 func (w *world) push(h *simHost) {
 	w.t.Helper()
-	w.sample(h)
-	w.engine.Poke(h.id)
+	w.engine.Poke(h.id, w.sample(h))
 	w.evaluate(false)
 }
 
-func (w *world) sample(h *simHost) {
+func (w *world) reading(h *simHost) *proto.Sample {
+	total, available, used := int64(1000), int64(h.mem*10), int64(h.disk*100)
+	uptime, cpu := int64((w.clock.Elapsed()-h.booted)/time.Second), h.cpu
+	return &proto.Sample{TS: w.clock.Now().Truncate(time.Second), CPUPct: &cpu, MemTotalBytes: &total, MemAvailableBytes: &available,
+		UptimeSeconds: &uptime, Disks: []proto.Disk{{Mount: "/var", TotalBytes: 10000, UsedBytes: &used}}}
+}
+
+func (w *world) sample(h *simHost) *proto.Sample {
 	w.t.Helper()
+	s := w.reading(h)
+	if err := w.db.Metrics.Writer.Do(context.Background(), func(tx *sqlitex.Tx) error {
+		_, err := storemetrics.InsertSample(context.Background(), tx, h.id, s.TS.Unix(), s)
+		return err
+	}); err != nil {
+		w.t.Fatal(err)
+	}
 	now := w.clock.Now().Unix()
-	w.metric(`INSERT OR REPLACE INTO host_samples (host_id, ts, agent_ts, cpu_pct, mem_total_bytes, mem_available_bytes, disk_used_pct,
-		disk_worst_mount, uptime_seconds) VALUES (?1, ?2, ?2, ?3, 1000, ?4, ?5, '/var', ?6)`,
-		h.id, now, h.cpu, int(h.mem*10), h.disk, int((w.clock.Elapsed()-h.booted)/time.Second))
 	w.metric(`INSERT INTO host_presence (host_id, first_seen_at, last_seen_at, reported_interval_seconds) VALUES (?1, ?2, ?2, ?3)
 		ON CONFLICT (host_id) DO UPDATE SET first_seen_at = coalesce(first_seen_at, ?2), last_seen_at = ?2, reported_interval_seconds = ?3`,
 		h.id, now, int(h.every/time.Second))
+	return s
 }
 
 func (w *world) probe(c *simCheck) {

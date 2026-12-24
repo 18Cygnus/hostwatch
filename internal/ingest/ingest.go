@@ -16,7 +16,9 @@ import (
 	"github.com/18cygnus/hostwatch/internal/version"
 )
 
-type Poker interface{ Poke(hostID string) }
+type Poker interface {
+	Poke(hostID string, newest *proto.Sample)
+}
 
 type Service struct {
 	Alerts Poker

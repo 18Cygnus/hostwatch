@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/proto"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
@@ -118,7 +119,7 @@ func TestAC_AGENT_20_ARevokedSecretNeverReachesTheDatabaseAgain(t *testing.T) {
 
 type pokes []string
 
-func (p *pokes) Poke(hostID string) { *p = append(*p, hostID) }
+func (p *pokes) Poke(hostID string, _ *proto.Sample) { *p = append(*p, hostID) }
 
 func TestFR_METRIC_05_EveryAuthenticatedPushPokesTheAlertEngine(t *testing.T) {
 	h := newHub(t)
@@ -132,6 +133,31 @@ func TestFR_METRIC_05_EveryAuthenticatedPushPokesTheAlertEngine(t *testing.T) {
 	refused(h, a.send(encode(body)), 422, "validation_failed")
 	if !slices.Equal(got, []string{a.id, a.id, a.id}) {
 		t.Fatalf("poked %q", got)
+	}
+}
+
+type carried struct{ samples []*proto.Sample }
+
+func (c *carried) Poke(_ string, newest *proto.Sample) { c.samples = append(c.samples, newest) }
+
+func TestFR_ALERT_04_L2_A_ThePokeCarriesTheNewestSampleOfThePushInHubTime(t *testing.T) {
+	h := newHub(t)
+	a := h.enroll("app")
+	h.clock.Advance(time.Hour)
+	var got carried
+	h.service.Alerts = &got
+	skew := 10 * time.Minute
+	batch := a.batch(skew, 3)
+	batch[0], batch[2] = batch[2], batch[0]
+	batch[0]["cpu_pct"] = 77
+	a.accept(skew, batch...)
+	a.accept(0)
+	refused(h, a.push(0, sample(h.clock.Now().Add(time.Hour))), 400, "invalid_timestamp")
+	if len(got.samples) != 3 || got.samples[1] != nil || got.samples[2] != nil {
+		t.Fatalf("%d pokes: %v", len(got.samples), got.samples)
+	}
+	if newest := got.samples[0]; newest == nil || *newest.CPUPct != 77 || newest.TS.Sub(h.clock.Now()).Abs() > 10*time.Second {
+		t.Fatalf("poked with %+v at %s", newest, h.clock.Now())
 	}
 }
 

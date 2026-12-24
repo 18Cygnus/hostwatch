@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/proto"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
@@ -41,12 +42,16 @@ func (w *world) outage(sick bool) {
 	}
 }
 
-func (w *world) round(alive int) {
+func (w *world) round(alive int, sick bool) {
 	w.t.Helper()
+	used := int64(20)
+	if sick {
+		used = 99
+	}
 	for range 24 {
 		w.clock.Advance(15 * time.Second)
 		for n := range alive {
-			w.engine.Poke(testkit.HostID(n))
+			w.engine.Poke(testkit.HostID(n), &proto.Sample{TS: w.clock.Now(), Disks: []proto.Disk{{Mount: "/", TotalBytes: 100, UsedBytes: &used}}})
 		}
 		w.evaluate(true)
 	}
@@ -74,7 +79,7 @@ func TestFR_ALERT_14_L2_H3_02_ChildThatRunsTheEngine(t *testing.T) {
 	if sick {
 		alive = 4
 	}
-	w.round(alive)
+	w.round(alive, sick)
 	fmt.Println("done")
 }
 

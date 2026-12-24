@@ -21,6 +21,7 @@ func newWatched(t *testing.T, rules ...string) *watched {
 	for _, id := range rules {
 		w.exec(t, "UPDATE alert_rules SET enabled = 1 WHERE id = ?", id)
 	}
+	w.agents.Alerts = w.engine
 	return w
 }
 
@@ -29,7 +30,6 @@ func (w *watched) report(t *testing.T, id string) {
 	if err := w.push(t, id); err != nil {
 		t.Fatal(err)
 	}
-	w.engine.Poke(id)
 }
 
 func (w *watched) watch(t *testing.T, d time.Duration) {

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/proto"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/testkit"
@@ -180,13 +181,18 @@ func (o *oracle) totals() string {
 
 func (o *oracle) push(host string, values map[string]string) {
 	o.t.Helper()
-	number := map[string]any{"cpu=bad": 95, "cpu=mid": 85, "cpu=safe": 70, "mem=bad": 50, "mem=mid": 120, "mem=safe": 500}
+	number := map[string]float64{"cpu=bad": 95, "cpu=mid": 85, "cpu=safe": 70, "mem=bad": 50, "mem=mid": 120, "mem=safe": 500}
 	now := o.clock.Now().Unix()
-	o.metric("DELETE FROM host_samples WHERE host_id = ?", oracleID(host))
-	o.metric(`INSERT INTO host_samples (host_id, ts, agent_ts, cpu_pct, mem_total_bytes, mem_available_bytes) VALUES (?1, ?2, ?2, ?3, 1000, ?4)`,
-		oracleID(host), now, number["cpu="+values["cpu"]], number["mem="+values["mem"]])
 	o.metric("UPDATE host_presence SET first_seen_at = coalesce(first_seen_at, ?), last_seen_at = ? WHERE host_id = ?", now, now, oracleID(host))
-	o.engine.Poke(oracleID(host))
+	sample := &proto.Sample{TS: o.clock.Now()}
+	if cpu, ok := number["cpu="+values["cpu"]]; ok {
+		sample.CPUPct = &cpu
+	}
+	if available, ok := number["mem="+values["mem"]]; ok {
+		total, free := int64(1000), int64(available)
+		sample.MemTotalBytes, sample.MemAvailableBytes = &total, &free
+	}
+	o.engine.Poke(oracleID(host), sample)
 	o.evaluate(false)
 }
 

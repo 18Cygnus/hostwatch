@@ -29,7 +29,7 @@ func TestNFR_07_L2_07_Timing_AnEvaluationOfThirtyHostsAndFiftyChecksStaysUnderTw
 	for name, tick := range map[string]bool{"tick": true, "poke": false} {
 		var took []float64
 		for range 200 {
-			w.engine.Poke(w.hosts["h01"].id)
+			w.engine.Poke(w.hosts["h01"].id, w.reading(w.hosts["h01"]))
 			since := clock.Stopwatch()
 			if err := w.engine.Evaluate(context.Background(), tick); err != nil {
 				t.Fatal(err)

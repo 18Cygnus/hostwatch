@@ -69,7 +69,12 @@ func (a *API) push(w http.ResponseWriter, r *http.Request) {
 	received := a.clock.Now()
 	hostID, _ := r.Context().Value(hostKey{}).(string)
 	a.ingest.Touch(r.Context(), hostID, received)
-	defer a.ingest.Poke(hostID)
+	reported := false
+	defer func() {
+		if !reported {
+			a.ingest.Poke(hostID, nil)
+		}
+	}()
 	var request proto.PushRequest
 	if problem := a.decode(w, r, &request); problem != nil {
 		httpx.WriteProblem(w, r, *problem)
@@ -80,6 +85,7 @@ func (a *API) push(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteProblem(w, r, a.problem(w, r, err))
 		return
 	}
+	reported = true
 	respond(w, http.StatusOK, response)
 }
 

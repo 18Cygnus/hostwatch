@@ -58,6 +58,7 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 	}
 	rolledSince := received.Add(-time.Duration(settings.RetentionRollup1mDays) * 24 * time.Hour).Unix()
 	gone := false
+	var newest *proto.Sample
 	write := context.WithoutCancel(ctx)
 	done, err := s.queue.Add(len(r.Samples), func(tx *sqlitex.Tx) error {
 		if gone = !s.alive(hostID); gone {
@@ -84,6 +85,11 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 			if ts < oldest {
 				response.TooOld++
 				continue
+			}
+			if newest == nil || ts > newest.TS.Unix() {
+				latest := *sample
+				latest.TS = time.Unix(ts, 0).UTC()
+				newest = &latest
 			}
 			inserted, err := storemetrics.InsertSample(write, tx, hostID, ts, sample)
 			if err != nil {
@@ -121,12 +127,13 @@ func (s *Service) Push(ctx context.Context, hostID, remoteIP string, received ti
 	if err := s.setFacts(ctx, hostID, facts, hostFacts(r.AgentVersion, &r.Host)); err != nil {
 		s.log.Error("host facts not updated", "host_id", hostID, "error", err)
 	}
+	s.Poke(hostID, newest)
 	return response, nil
 }
 
-func (s *Service) Poke(hostID string) {
+func (s *Service) Poke(hostID string, newest *proto.Sample) {
 	if s.Alerts != nil {
-		s.Alerts.Poke(hostID)
+		s.Alerts.Poke(hostID, newest)
 	}
 }
 
