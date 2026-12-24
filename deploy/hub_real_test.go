@@ -51,10 +51,19 @@ func TestFR_HUB_12_R0_07_HubUnitOnARealMachine(t *testing.T) {
 		m.command("sh", "-c", "systemctl disable --now hostwatch-hub; rm -rf /etc/hostwatch /var/lib/hostwatch "+unit+
 			" /usr/local/bin/hw; userdel hostwatch; systemctl daemon-reload")
 	})
-	write(t, "/usr/local/bin/hw", m.build("0.0.2"), 0o755)
+	unitSource := "systemd/hostwatch-hub.service"
+	if dir := os.Getenv("HW_RELEASE_DIR"); dir != "" {
+		unpacked := t.TempDir()
+		m.command("tar", "-xzf", filepath.Join(dir, archiveName(os.Getenv("HW_IMAGE_VERSION"))), "-C", unpacked)
+		unitSource = unpacked + "/hostwatch-hub.service"
+		m.command("cmp", unitSource, "systemd/hostwatch-hub.service")
+		m.command("install", "-m", "0755", unpacked+"/hw", "/usr/local/bin/hw")
+	} else {
+		write(t, "/usr/local/bin/hw", m.build("0.0.2"), 0o755)
+	}
 	m.command("useradd", "--system", "--home-dir", "/var/lib/hostwatch", "--shell", "/usr/sbin/nologin", "hostwatch")
 	m.command("install", "-d", "-o", "hostwatch", "-g", "hostwatch", "-m", "0700", "/etc/hostwatch", "/var/lib/hostwatch")
-	m.command("install", "-m", "0644", "systemd/hostwatch-hub.service", unit)
+	m.command("install", "-m", "0644", unitSource, unit)
 	m.command("systemctl", "daemon-reload")
 	m.command("systemctl", "enable", "--now", service)
 	healthy := func() {
