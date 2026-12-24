@@ -83,6 +83,7 @@ func (b checkBody) apply(c *storeconfig.Check) error {
 	bad.require(utf8.RuneCountInString(c.Keyword) <= 200, "keyword", "too_long", "Must be at most 200 characters.")
 	bad.noNUL("keyword", c.Keyword)
 	bad.require(c.Method == http.MethodGet || c.Method == http.MethodHead, "http_method", "invalid_format", "Must be GET or HEAD.")
+	bad.require(c.Keyword == "" || c.Method != http.MethodHead, "keyword", "invalid_format", "Needs GET: a HEAD answer has no body.")
 	bad.require(len(c.ExpectedStatus) <= 200 && uptime.ValidStatusRule(c.ExpectedStatus), "expected_status", "invalid_format",
 		"Must be codes from 100 to 599 as a range a-b or a comma list.")
 	for _, n := range []struct {

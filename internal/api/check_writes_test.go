@@ -133,6 +133,7 @@ func TestFR_CHECK_01_2_C2_09_LimitsTargetsAndOddValuesAreRefused(t *testing.T) {
 		with(`"keyword":"` + long(201) + `"`):                                "422 validation_failed keyword",
 		with(`"keyword":"\u0000"`):                                           "422 validation_failed keyword",
 		with(`"http_method":"POST"`):                                         "422 validation_failed http_method",
+		with(`"http_method":"HEAD","keyword":"up"`):                          "422 validation_failed keyword",
 		with(`"http_method":null`):                                           "400 bad_request",
 		with(`"verify_tls":null`):                                            "400 bad_request",
 		with(`"nope":1`):                                                     "400 bad_request",
@@ -463,5 +464,16 @@ func TestFR_CHECK_06_09_C2_07_RunNowWithoutARouteOutStoresNoResult(t *testing.T)
 	}
 	if got := w.strings(t, "SELECT action FROM audit_events WHERE action = 'check.run'"); len(got) != 1 {
 		t.Fatal(got)
+	}
+}
+
+func TestFR_CHECK_01_03_C2_09_AKeywordNeedsGet(t *testing.T) {
+	w := newCheckWorld(t)
+	head := w.create(t, `{"name":"a","type":"http","target":"http://203.0.113.5","http_method":"HEAD"}`)
+	word := w.create(t, `{"name":"b","type":"http","target":"http://203.0.113.5","keyword":"up"}`)
+	w.refuses(t, "PATCH", head.ID, `{"keyword":"up"}`, "422 validation_failed keyword")
+	w.refuses(t, "PATCH", word.ID, `{"http_method":"HEAD"}`, "422 validation_failed keyword")
+	if got := w.change(t, word.ID, `{"http_method":"HEAD","keyword":null}`); got.Keyword != nil || *got.HTTPMethod != "HEAD" {
+		t.Fatalf("%+v", got)
 	}
 }
