@@ -16,4 +16,5 @@ The packages that make outbound connections are listed below. `go test ./interna
 internal/agent/client
 internal/cli
 internal/devtools
+internal/netguard
 ```

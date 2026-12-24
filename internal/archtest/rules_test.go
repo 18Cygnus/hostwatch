@@ -268,6 +268,30 @@ func TestRule07_OutboundCallsOnlyThroughNetguard(t *testing.T) {
 	}
 }
 
+func TestFR_CHECK_12_NoOutboundClientOutsideNetguard(t *testing.T) {
+	for name, body := range map[string]string{
+		"http.Client":    "import \"net/http\"\n\nvar C = &http.Client{}\n",
+		"http.Transport": "import \"net/http\"\n\nvar T http.Transport\n",
+		"net.Dialer":     "import \"net\"\n\nvar D = net.Dialer{}\n",
+		"tls.Dialer":     "import \"crypto/tls\"\n\nvar D = new(tls.Dialer)\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			wantRule(t, 7, findings(t, map[string]string{"internal/notify/notify.go": "package notify\n\n" + body}))
+		})
+	}
+}
+
+func TestFR_CHECK_12_OnlyTestkitLoosensTheGuard(t *testing.T) {
+	guard := map[string]string{"internal/netguard/netguard.go": "package netguard\n\nfunc PermitLoopback() {}\n"}
+	use := "\n\nimport " + imp("internal/netguard") + "\n\nvar F = netguard.PermitLoopback\n"
+	for _, pkg := range []string{"hub", "devtools"} {
+		t.Run(pkg, func(t *testing.T) {
+			wantRule(t, 7, findings(t, guard, map[string]string{"internal/" + pkg + "/x.go": "package " + pkg + use}))
+		})
+	}
+	wantClean(t, findings(t, guard, map[string]string{"internal/testkit/x.go": "package testkit" + use}))
+}
+
 func TestRule07_NetguardAndAgentClientMayDial(t *testing.T) {
 	wantClean(t, findings(t, map[string]string{
 		"internal/netguard/netguard.go":   "package netguard\n\nimport \"net/http\"\n\nfunc F() { http.Get(\"x\") }\n",

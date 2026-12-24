@@ -271,6 +271,11 @@ test('FR_UI_03 FR_HUB_07 O3 seven tabs over plain HTTP: tabs hidden for a minute
       document.dispatchEvent(new Event('visibilitychange'));
     }, hidden);
   const live = (tab: Page) => expect(tab.locator('#sb-live')).toHaveAttribute('data-tip', 'Live');
+  const connected = (tab: Page) => tab.waitForResponse((response) => response.url().endsWith('/api/v1/stream') && response.ok());
+  const open = async (tab: Page) => {
+    await Promise.all([connected(tab), tab.goto('/', { timeout: 10_000 })]);
+    await live(tab);
+  };
   const streams = new Set<Request>();
   context.on('request', (request) => request.url().endsWith('/api/v1/stream') && streams.add(request));
   context.on('requestfinished', (request) => streams.delete(request));
@@ -279,8 +284,7 @@ test('FR_UI_03 FR_HUB_07 O3 seven tabs over plain HTTP: tabs hidden for a minute
   for (let i = 0; i < 6; i += 1) {
     const tab = await context.newPage();
     await tab.clock.install();
-    await tab.goto('/');
-    await live(tab);
+    await open(tab);
     await turn(tab, true);
     tabs.push(tab);
   }
@@ -288,14 +292,13 @@ test('FR_UI_03 FR_HUB_07 O3 seven tabs over plain HTTP: tabs hidden for a minute
   await expect(hung.goto('/', { timeout: 3000 })).rejects.toThrow(/Timeout/);
   await hung.close();
   expect(streams.size).toBe(6);
-  for (const tab of tabs) await tab.clock.fastForward(61_000);
+  await context.clock.fastForward(61_000);
   await expect.poll(() => streams.size).toBe(0);
   const seventh = await context.newPage();
-  await seventh.goto('/', { timeout: 10_000 });
-  await live(seventh);
+  await open(seventh);
   await expect.poll(() => streams.size).toBe(1);
   const read = tabs[0].waitForResponse((response) => response.url().includes('/api/v1/hosts') && response.ok());
-  const streamed = tabs[0].waitForResponse((response) => response.url().endsWith('/api/v1/stream') && response.ok());
+  const streamed = connected(tabs[0]);
   await turn(tabs[0], false);
   await Promise.all([read, streamed]);
   await live(tabs[0]);
