@@ -378,19 +378,38 @@ func TestFR_NOTIF_04_3_N3_N4_ADeadChannelHoldsOnlyItsOwnLine(t *testing.T) {
 	want(t, "order", titles, []string{"firing " + first, "firing " + first, "firing " + first, "firing " + second})
 }
 
-func TestFR_NOTIF_04_N3_ARowNotYetDueHoldsTheRowsBehindIt(t *testing.T) {
+func TestFR_ALERT_06_NOTIF_04_ARowNotYetDueHoldsNoOther(t *testing.T) {
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
-	first, second := w.incident("wake"), w.incident("wake")
-	w.enqueue(phone, first, "firing", 30*time.Second)
+	first, second, third := w.incident("wake"), w.incident("wake"), w.incident("wake")
+	w.enqueue(phone, first, "firing", 5*time.Minute)
 	w.enqueue(phone, second, "firing", 0)
-	w.run(29*time.Second, time.Second)
-	want(t, "before group_wait ends", w.net.times("phone"), nil)
+	w.enqueue(phone, third, "firing", 0)
+	w.run(5*time.Minute-time.Second, time.Second)
+	want(t, "before its time", w.net.times("phone"), seconds(0, 0))
 	w.advance(time.Second)
 	got := w.net.received()
-	if len(got) != 2 || got[0].title != "firing "+first || got[1].title != "firing "+second {
+	if len(got) != 3 || got[0].title != "firing "+second || got[1].title != "firing "+third || got[2].title != "firing "+first {
 		t.Fatal(got)
 	}
+}
+
+func TestFR_NOTIF_04_N3_AfterABlockageTheRowDueFirstGoesFirst(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	w.net.status(500)
+	head := w.alert(phone)
+	w.step()
+	delayed, ready := w.incident("wake"), w.incident("wake")
+	w.enqueue(phone, delayed, "firing", 5*time.Second)
+	w.enqueue(phone, ready, "firing", 0)
+	w.net.status(200)
+	w.run(10*time.Second, time.Second)
+	var titles []string
+	for _, p := range w.net.received()[1:] {
+		titles = append(titles, p.title)
+	}
+	want(t, "due order", titles, []string{"firing " + head, "firing " + ready, "firing " + delayed})
 }
 
 func TestFR_NOTIF_04_L6_3_RetryAfterWinsWhenItIsLongerAndAHopelessAnswerEndsAtOnce(t *testing.T) {

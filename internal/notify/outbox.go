@@ -2,6 +2,7 @@ package notify
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"fmt"
@@ -254,16 +255,17 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	}
 	now := o.clock.Now().Unix()
 	waits := func(q storemetrics.Queued) *wait { return o.armed[attempt{q.ID, q.NextAttemptAt}] }
-	due := 0
-	for due < len(live) && (live[due].NextAttemptAt <= now || waits(live[due]).over <= elapsed) {
-		due++
-	}
-	if due == 0 {
+	due := func(q storemetrics.Queued) bool { return q.NextAttemptAt <= now || waits(q).over <= elapsed }
+	live = slices.DeleteFunc(live, func(q storemetrics.Queued) bool { return q.Attempts == 0 && !due(q) })
+	slices.SortStableFunc(live, func(a, b storemetrics.Queued) int {
+		return cmp.Or(cmp.Compare(min(b.Attempts, 1), min(a.Attempts, 1)), cmp.Compare(a.NextAttemptAt, b.NextAttemptAt))
+	})
+	if len(live) == 0 || !due(live[0]) {
 		return
 	}
 	l.sent = slices.DeleteFunc(l.sent, func(at time.Duration) bool { return elapsed-at >= window })
 	if len(l.sent) >= maxPerWindow {
-		for _, q := range live[:due] {
+		for _, q := range live {
 			waits(q).heldBack = true
 		}
 		return
@@ -271,11 +273,11 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	size := 1
 	switch head := live[0]; {
 	case head.Attempts > 0:
-		for size < due && live[size].Attempts == head.Attempts && live[size].NextAttemptAt == head.NextAttemptAt {
+		for size < len(live) && live[size].Attempts == head.Attempts && live[size].NextAttemptAt == head.NextAttemptAt {
 			size++
 		}
 	case waits(head).heldBack:
-		size = due
+		size = len(live)
 	}
 	o.send(ctx, l, channel, config, live[:size])
 }

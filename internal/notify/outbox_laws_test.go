@@ -62,6 +62,14 @@ func (s *storm) leaving(topic, title string) {
 	kind, incident := fields[1], fields[2]
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if number, err := strconv.Atoi(fields[0]); err == nil {
+		if early := s.scalar(s.db.Metrics, `SELECT count(*) FROM notification_outbox x JOIN notification_outbox y
+			ON y.channel_id = x.channel_id AND y.id <> x.id AND y.state = 'pending'
+			WHERE x.id = ?1 AND x.attempts = 0 AND (y.attempts > 0
+			OR y.next_attempt_at <= ?2 AND (y.next_attempt_at, y.id) < (x.next_attempt_at, x.id))`, number, s.clock.Now().Unix()); early != "0" {
+			s.fail("N3: row %d left for %s ahead of %s rows", number, topic, early)
+		}
+	}
 	if kind != "resolved" {
 		if s.status(incident) == "resolved" {
 			s.fail("N5: %s of a closed incident left for %s", kind, topic)
@@ -186,8 +194,10 @@ func (s *storm) progress() {
 		return
 	}
 	now := s.clock.Now().Unix()
-	for _, head := range s.queueWorld.rows(s.db.Metrics, `SELECT channel_id || ' ' || next_attempt_at FROM notification_outbox
-		WHERE id IN (SELECT min(id) FROM notification_outbox WHERE state = 'pending' GROUP BY channel_id)`) {
+	for _, head := range s.queueWorld.rows(s.db.Metrics, `SELECT channel_id || ' ' || min(next_attempt_at) FROM notification_outbox o
+		WHERE state = 'pending' AND (attempts > 0 OR next_attempt_at <= ? AND NOT EXISTS (SELECT 1 FROM notification_outbox r
+			WHERE r.state = 'pending' AND r.attempts > 0 AND r.channel_id = o.channel_id))
+		GROUP BY channel_id`, now) {
 		channel, next, _ := strings.Cut(head, " ")
 		at, err := strconv.ParseInt(next, 10, 64)
 		if err != nil {
@@ -224,7 +234,6 @@ func (s *storm) judge() {
 	got := s.net.received()
 	for _, topic := range s.names {
 		var accepted []pushed
-		last := 0
 		for _, message := range got {
 			if message.to != topic {
 				continue
@@ -236,10 +245,6 @@ func (s *storm) judge() {
 			if err != nil || strings.Contains(message.title, " more alert") {
 				continue
 			}
-			if number < last {
-				s.fail("N3: %s sent row %d after row %d", topic, number, last)
-			}
-			last = number
 			if message.status == 200 {
 				delivered[number]++
 			}
