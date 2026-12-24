@@ -19,6 +19,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/netguard"
 	"github.com/18cygnus/hostwatch/internal/notify"
 	"github.com/18cygnus/hostwatch/internal/secrets"
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
@@ -589,8 +590,8 @@ func TestFR_HUB_04_L5_6_AChannelSealedWithALostKeyNeedsReentryAndTheOthersWork(t
 	w.exec(t, "UPDATE notification_channels SET needs_reentry = 1 WHERE id = ?", lost.ID)
 	check()
 	for body, want := range map[string]string{
-		`{"config":{"base_url":"` + w.phone.URL + `"}}`: "422 invalid_config config.topic",
-		`{"config":{"access_token":"tk_x"}}`:            "422 invalid_config config.topic",
+		`{"config":{"base_url":"` + w.phone.URL + `"}}`: "422 secret_required config.topic",
+		`{"config":{"access_token":"tk_x"}}`:            "422 secret_required config.base_url config.topic",
 	} {
 		if got := w.refusal(t, "PATCH", lost.ID, body, w.admin); got != want {
 			t.Error(body, got)
@@ -602,6 +603,42 @@ func TestFR_HUB_04_L5_6_AChannelSealedWithALostKeyNeedsReentryAndTheOthersWork(t
 	again := w.edit(t, lost.ID, `{"config":{"base_url":"`+w.phone.URL+`","topic":"hostwatch-AGAIN"}}`, 200)
 	if again.NeedsReentry || again.RevealedTopic != "hostwatch-AGAIN" || !w.tested(t, lost.ID).OK || w.stored(t, lost.ID).Topic != "hostwatch-AGAIN" {
 		t.Error(asText(again))
+	}
+}
+
+func (w *channelWorld) lose(t *testing.T, id string) {
+	t.Helper()
+	other, err := secrets.Create(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.exec(t, "UPDATE notification_channels SET config_enc = ? WHERE id = ?",
+		other.Seal(secrets.ChannelConfig(id), []byte(`{"base_url":"http://x","topic":"t"}`)), id)
+	if err := w.db.Hostwatch.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		_, _, err := storeconfig.ScanSecrets(tx, w.key.ID())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFR_NOTIF_02_5_L5_3_ReentryNeedsTheAddressAndEverySecretItHad(t *testing.T) {
+	w := newChannelWorld(t, testkit.Guard())
+	private := w.ntfy(t, "private", `,"topic":"hostwatch-TOPICVALUE","access_token":"tk_PRIVATESERVERTOKEN"`, "[]")
+	w.lose(t, private.ID)
+	for body, want := range map[string]string{
+		`{"config":{"topic":"hostwatch-TOPICVALUE","access_token":"tk_PRIVATESERVERTOKEN"}}`: "422 secret_required config.base_url",
+		`{"config":{"base_url":"` + w.phone.URL + `"}}`:                                      "422 secret_required config.access_token config.topic",
+		`{"config":{"base_url":"` + w.phone.URL + `","topic":"hostwatch-TOPICVALUE"}}`:       "422 secret_required config.access_token",
+		`{"config":{}}`: "422 secret_required config.access_token config.base_url config.topic",
+	} {
+		if got := w.refusal(t, "PATCH", private.ID, body, w.admin); got != want {
+			t.Errorf("%s: %s", body, got)
+		}
+	}
+	again := w.edit(t, private.ID, `{"config":{"base_url":"`+w.phone.URL+`","topic":"hostwatch-TOPICVALUE","access_token":""}}`, 200)
+	if got := w.stored(t, private.ID); got.BaseURL != w.phone.URL || got.AccessToken != "" || again.NeedsReentry {
+		t.Error(asText(got))
 	}
 }
 

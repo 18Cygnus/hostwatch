@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -351,24 +352,28 @@ func (v channels) reconfigure(c *storeconfig.Channel, patch channelBody) (reveal
 	if err != nil {
 		return "", false, err
 	}
+	field, to := config.Destination()
+	if _, from := old.Destination(); !readable || from != to {
+		required := slices.Collect(maps.Keys(c.Hints))
+		if field != "" {
+			required = append(required, field)
+		}
+		slices.Sort(required)
+		var again []notify.Issue
+		for _, name := range slices.Compact(required) {
+			if _, ok := sent[name]; !ok {
+				again = append(again, notify.Issue{Field: name, Code: "required", Message: "Send it again: the address changed or the stored secrets cannot be read."})
+			}
+		}
+		if len(again) > 0 {
+			return "", false, unusable("secret_required", again...)
+		}
+	}
 	var before []byte
 	topic := ""
 	if readable {
 		if ntfy, ok := old.(*notify.Ntfy); ok {
 			topic = ntfy.Topic
-		}
-		_, from := old.Destination()
-		if _, to := config.Destination(); from != to {
-			var again []notify.Issue
-			for name := range old.Secrets() {
-				if _, ok := sent[name]; !ok {
-					again = append(again, notify.Issue{Field: name, Code: "required", Message: "Send it again: the destination changed."})
-				}
-			}
-			if len(again) > 0 {
-				slices.SortFunc(again, func(a, b notify.Issue) int { return strings.Compare(a.Field, b.Field) })
-				return "", false, unusable("secret_required", again...)
-			}
 		}
 		if before, err = json.Marshal(old); err != nil {
 			return "", false, err
