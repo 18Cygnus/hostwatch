@@ -106,12 +106,17 @@ func (b ruleBody) apply(r *storeconfig.AlertRule, params alert.Params) error {
 	if b.Params.value != nil {
 		sent = *b.Params.value
 	}
-	for _, f := range alert.Apply(params, sent) {
-		problem = "invalid_params"
-		bad = append(bad, httpx.FieldError(f))
+	if params != nil {
+		for _, f := range alert.Apply(params, sent) {
+			problem = "invalid_params"
+			bad = append(bad, httpx.FieldError(f))
+		}
 	}
 	if len(bad) > 0 {
 		return refusal{Status: http.StatusUnprocessableEntity, Code: problem, Errors: bad}
+	}
+	if params == nil {
+		return nil
 	}
 	data, err := json.Marshal(params)
 	r.ParamsJSON = string(data)
@@ -306,9 +311,16 @@ func (v rules) update(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
-		before, err := json.Marshal(params)
-		if err != nil {
-			return err
+		before := old.ParamsJSON
+		switch {
+		case params != nil:
+			data, err := json.Marshal(params)
+			if err != nil {
+				return err
+			}
+			before = string(data)
+		case in.Params.value != nil:
+			params = alert.Defaults(alert.Kind(old.Kind))
 		}
 		rule := old
 		if err := in.apply(&rule, params); err != nil {
@@ -343,7 +355,7 @@ func (v rules) update(w http.ResponseWriter, r *http.Request) error {
 		rebound := !slices.Equal(slices.Sorted(slices.Values(current)), slices.Sorted(slices.Values(channels)))
 		for field, changed := range map[string]bool{"name": rule.Name != old.Name, "urgency": rule.Urgency != old.Urgency,
 			"enabled": rule.Enabled != old.Enabled, "scope": rule.ScopeType != old.ScopeType || rule.ScopeID != old.ScopeID,
-			"params": rule.ParamsJSON != string(before), "for_seconds": rule.ForSeconds != old.ForSeconds,
+			"params": rule.ParamsJSON != before, "for_seconds": rule.ForSeconds != old.ForSeconds,
 			"remind_every_seconds": rule.RemindEverySeconds != old.RemindEverySeconds,
 			"notify_on_clear":      rule.NotifyOnClear != old.NotifyOnClear, "ignore_no_data": rule.IgnoreNoData != old.IgnoreNoData,
 			"runbook": rule.Runbook != old.Runbook, "channel_ids": rebound} {

@@ -742,3 +742,36 @@ func TestFR_AUTH_09_L1_10_EveryChangeLeavesOneAuditRowAndOneRuleEvent(t *testing
 		t.Error(events)
 	}
 }
+
+func TestFR_ALERT_01_03_A1_ABrokenRuleCanBeSwitchedRenamedAndRepaired(t *testing.T) {
+	w := newRuleWorld(t)
+	for id, data := range map[string]string{ruleCheck: `{"fail_count":"3"}`, ruleDisk: `{"metric":"disk","threshold":90}`, ruleCPU: `{}`} {
+		w.exec(t, "UPDATE alert_rules SET params_json = ? WHERE id = ?", data, id)
+	}
+	stored := func(id string) string {
+		return w.strings(t, "SELECT params_json || ' ' || health FROM alert_rules WHERE id = '"+id+"'")[0]
+	}
+	for _, body := range []string{`{"name":"Checks"}`, `{"enabled":false}`, `{"enabled":true}`} {
+		if got := w.patchRule(t, ruleCheck, body, 200); asText(got.Params) != "{}" || got.Status.Health != "broken" {
+			t.Error(body, asText(got))
+		}
+		if got := stored(ruleCheck); got != `{"fail_count":"3"} ok` {
+			t.Error(body, "rewrote the row", got)
+		}
+	}
+	got := w.patchRule(t, ruleCheck, `{"params":{"consecutive_failures":3}}`, 200)
+	if asText(got.Params) != `{"consecutive_failures":3,"recover_passes":2}` || got.Status.Health != "ok" || got.Status.HealthMessage != nil {
+		t.Error(asText(got))
+	}
+	if got := stored(ruleCheck); got != `{"fail_count":3,"recover_count":2} ok` {
+		t.Error(got)
+	}
+	w.refused(t, "PATCH", ruleDisk, `{"params":{"threshold":95}}`, "422 invalid_params params.metric params.operator")
+	w.refused(t, "PATCH", ruleCPU, `{"params":{}}`, "422 invalid_params params.metric params.operator params.threshold")
+	repaired := w.patchRule(t, ruleDisk, `{"params":{"metric":"disk","operator":"above","threshold":95}}`, 200)
+	if repaired.Status.Health != "ok" || !strings.Contains(asText(repaired.Params), `"threshold":95`) {
+		t.Error(asText(repaired))
+	}
+	w.ruleAudit(t)
+	w.send(t, "DELETE", "/api/v1/alert-rules/{rule_id}", "/api/v1/alert-rules/"+ruleCPU, "", 204)
+}
