@@ -5097,6 +5097,8 @@ paths:
       description: |-
         Exchanges an enrollment token for a per-host agent_secret. The token only creates hosts. The name gets a suffix (-2, -3) on a clash. 409 `max_hosts_reached` when hub_settings.max_hosts is hit. Limits: 10 per minute per IP. Details in 04-agent-protocol.md.
 
+        With `agent_secret` in the request the enrollment can be repeated safely. The token is checked first: unknown, expired or revoked is refused. When the secret already belongs to a host, the answer is 201 with that host, nothing is changed and no token use is counted, also when the token has no use left, the host limit is reached or the requested group is gone.
+
         Specific error codes: `invalid_credentials`, `enrollment_token_expired`, `enrollment_token_revoked`, `group_not_found`, `max_hosts_reached`, `payload_too_large`, `unsupported_protocol`.
       requestBody:
         required: true
@@ -6755,6 +6757,12 @@ components:
           - string
           - 'null'
           description: Set after a CLI restore. Offline alerts are held back until then.
+          format: date-time
+        restored_backup_at:
+          type:
+          - string
+          - 'null'
+          description: When the restored backup was made (RFC 3339, UTC). null when the hub was never restored.
           format: date-time
         startup_grace_until:
           type:
@@ -10669,6 +10677,10 @@ components:
           - string
           - 'null'
           maxLength: 60
+        agent_secret:
+          type: string
+          pattern: ^hwa_[A-Za-z0-9_-]{43}$
+          description: 'Optional secret made by the agent: hwa_ + 43 base64url characters (256 random bits). The agent saves it before the first attempt and sends it on every retry, so a repeated enrollment returns the same host. The hub stores only its SHA-256. Without it the hub makes the secret. null or an empty string is 422.'
         host:
           $ref: '#/components/schemas/AgentHostInfo'
       required:
@@ -10704,7 +10716,7 @@ components:
           $ref: '#/components/schemas/GroupRef'
         agent_secret:
           type: string
-          description: hwa_ + 43 chars. Returned once. The hub stores only its SHA-256.
+          description: hwa_ + 43 chars. The secret the agent sent, or one made by the hub and returned only here. The hub stores only its SHA-256.
         server_time:
           type: string
           description: RFC 3339 timestamp in UTC (suffix Z).

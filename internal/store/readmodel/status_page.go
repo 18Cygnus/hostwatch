@@ -47,6 +47,7 @@ func HubStatus(ctx context.Context, tx *sqlitex.Tx, in StatusInput) (status json
 		'started_at', `+at("@started")+`, 'uptime_seconds', @uptime,
 		'public_url', coalesce(h.public_url, ''), 'https', json(iif(h.public_url GLOB 'https://*', 'true', 'false')),
 		'restored_at', `+at("h.restored_at")+`,
+		'restored_backup_at', `+at("h.restored_backup_at")+`,
 		'restore_grace_until', `+at("iif(h.restored_at + h.restore_grace_seconds > @now, h.restored_at + h.restore_grace_seconds, NULL)")+`,
 		'startup_grace_until', `+at(`(SELECT CAST(value AS INTEGER) FROM metrics.metrics_meta
 			WHERE key = 'startup.grace_until' AND CAST(value AS INTEGER) > @now)`)+`,
