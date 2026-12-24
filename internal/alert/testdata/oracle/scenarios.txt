@@ -5062,3 +5062,91 @@ push h3
 tick
 end | 2/2 0/0 0/0 0/0 2/2 0/0 0/0 0/0 0/0 0/0 0/0 0/0
 
+seq latched_pair_is_not_pending (corpus 448)
+host h3 resume | 0 0 0 0 0 0 0 0 0 0 0 0
+host h3 resume
+rule cpu on
+wait 15
+probe c2 ok
+push h1 cpu=bad mem=safe
+push h3
+tick
+wait 15
+probe c2 ok
+push h1 cpu=bad mem=safe
+push h2 cpu=safe mem=safe
+push h3
+tick
+wait 15
+probe c1 fail
+probe c2 fail
+probe c3 fail
+probe c4 fail
+push h1 cpu=bad mem=safe | 0 1open 0 0 0 0 0 0 0 0 0 0
+push h3
+tick
+wait 15
+probe c1 fail
+probe c2 fail
+probe c3 fail
+probe c4 fail
+push h1 cpu=bad mem=safe | 0 1open 0 0 1open 0 0 0 0 0 0 0
+push h2 cpu=bad mem=safe
+push h3 | 0 1open 0 0 1open 0 0 0 0 0 1open 0
+tick | 0 1open 0 0 1open 0 0 0 0 0 1open 1open
+wait 15
+probe c1 ok
+probe c3 ok
+push h1 cpu=bad mem=safe
+push h3
+tick
+wait 15
+push h1 cpu=bad mem=safe
+push h2 cpu=bad mem=safe | 0 1open 0 0 1open 0 1open 0 1open 0 1open 1open
+push h3
+tick
+wait 15
+probe c2 ok
+push h1 cpu=bad mem=safe
+push h3
+tick
+wait 15
+probe c1 fail
+probe c2 fail
+probe c3 fail
+probe c4 fail
+push h1 cpu=bad mem=safe
+push h2 cpu=bad mem=safe
+push h3
+tick
+wait 15
+probe c1 fail
+probe c2 fail
+probe c3 fail
+probe c4 fail
+push h1 cpu=bad mem=mid
+push h3
+tick
+wait 15
+push h1 cpu=mid mem=mid | 0 1open 0 1open 1open 0 1open 0 1open 0 1open 1open
+tick
+wait 15
+probe c2 fail
+push h1 cpu=bad mem=mid
+tick
+wait 15
+probe c1 fail
+probe c3 fail
+push h1 cpu=bad mem=mid
+tick
+wait 15
+push h1 cpu=bad mem=mid
+tick
+close probe:c2 | 0 1open 0 1open 1open 0 1open 0 1manual! 0 1open 1open
+wait 15
+probe c2 fail
+push h3
+tick | 0 1open 0 1open 1open 1open 1open 0 1manual! 0 1open 1open
+kill 0
+kill 0
+end | 0/0 1/0 0/0 1/0 1/0 1/0 1/0 0/0 1/0 0/0 1/0 1/0

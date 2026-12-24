@@ -420,11 +420,7 @@ func TestFR_ALERT_04_L2_02_TheEngineFollowsTheModelTraces(t *testing.T) {
 	}
 	var all []sequence
 	for _, path := range paths {
-		found := sequences(t, path)
-		if raceBuild && strings.HasSuffix(path, "corpus-repo.txt") {
-			found = found[:100]
-		}
-		all = append(all, found...)
+		all = append(all, sequences(t, path)...)
 	}
 	workers := runtime.GOMAXPROCS(0)
 	for w := range workers {
