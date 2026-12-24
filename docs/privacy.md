@@ -6,11 +6,14 @@ hostwatch has no telemetry, no analytics and no phone-home. The hub contacts onl
 
 The agent contacts only the hub URL it was enrolled with. It sends the host name, operating system, architecture, core count, memory and disk size, boot time, IP addresses and the metric samples. It never follows a redirect.
 
+`hw healthcheck` requests `/healthz` of the hub on the same machine, or of the address given with `--url`. The container images run it, or `hw agent status`, which reads local files only, as their health check.
+
 `hw dev` exists only in binaries built with `-tags dev`. It contacts only the hub given with `--hub`.
 
 The packages that make outbound connections are listed below. `go test ./internal/archtest` fails when code makes an outbound call from a package that is not listed, and `go test ./internal/archtest -update` rewrites the list.
 
 ```outbound
 internal/agent/client
+internal/cli
 internal/devtools
 ```

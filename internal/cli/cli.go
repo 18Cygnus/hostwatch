@@ -10,10 +10,31 @@ import (
 	"github.com/18cygnus/hostwatch/internal/version"
 )
 
+const usage = `hw is the hostwatch hub and agent in one program.
+
+usage: hw <command> [flags]
+
+commands:
+  hub              run the hub: web UI, API and databases (hw hub --help)
+  agent            monitor this machine and report to a hub (hw agent --help)
+  healthcheck      exit 0 when the hub on this machine is healthy
+  bootstrap-token  print a new setup code, before the first user exists
+  master-key show  print the recovery key
+  version          print the version, also --version
+
+To start: run a hub with 'hw hub --data-dir DIR --config-dir DIR', or add this
+server to a running hub with the command that Add host shows there.
+`
+
 var devCommand func(args []string, stdout, stderr io.Writer) int
 
 func Run(args []string, stdout, stderr io.Writer) int {
 	switch {
+	case len(args) == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "help"):
+		fmt.Fprint(stdout, usage)
+		return 0
+	case len(args) > 0 && args[0] == "healthcheck":
+		return healthcheck(args[1:], stdout, stderr)
 	case len(args) > 0 && args[0] == "dev" && devCommand != nil:
 		return devCommand(args[1:], stdout, stderr)
 	case len(args) == 1 && (args[0] == "--version" || args[0] == "version"):
@@ -28,8 +49,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case len(args) >= 2 && args[0] == "master-key" && args[1] == "show":
 		return showMasterKey(args[2:], stdout, stderr)
 	}
-	fmt.Fprintln(stderr, "usage: hw hub [flags] | hw agent collect --once | hw agent --help | hw bootstrap-token [flags] | hw master-key show [flags] | hw --version")
-	return 2
+	fmt.Fprint(stderr, usage)
+	return exitUsage
 }
 
 func collectOnce(stdout, stderr io.Writer) int {
