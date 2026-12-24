@@ -280,36 +280,52 @@ func TestNFR_12_R0_04_OnlyAWellFormedTagOnMainIsReleased(t *testing.T) {
 			t.Fatal(args, out, err)
 		}
 	}
-	wellFormed := map[string]string{"": "1.2.3", "v1.2.3": "1.2.3", "v0.1.0-alpha.1": "0.1.0-alpha.1", "v0.1.0-alpha.10": "0.1.0-alpha.10"}
-	malformed := []string{"1.2.3", "v1.2", "v1.2.3.4", "v01.2.3", "v0.1.0-beta.1", "v0.1.0-alpha", "v0.1.0-alpha.0", "v1.2.3-rc.1", "vdev", "v1x2x3", "xv1.2.3"}
-	changelog := "# Changelog\n\n## 1.2.3\n\n## 0.1.0-alpha.10\n\n## 0.1.0-alpha.1\n"
-	for _, tag := range malformed {
-		changelog += "\n## " + strings.TrimPrefix(tag, "v") + "\n"
+	changelog := func(versions ...string) {
+		t.Helper()
+		body := "# Changelog\n"
+		for _, version := range versions {
+			body += "\n## " + version + "\n"
+		}
+		if err := os.WriteFile(filepath.Join(dir, "CHANGELOG.md"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := os.WriteFile(filepath.Join(dir, "CHANGELOG.md"), []byte(changelog), 0o644); err != nil {
-		t.Fatal(err)
+	accepted := func(version string, tag ...string) {
+		t.Helper()
+		if out, err := run(script, tag...); err != nil || out != version+"\n" {
+			t.Errorf("%q: %q %v", tag, out, err)
+		}
 	}
+	refused := func(tag string) {
+		t.Helper()
+		if out, err := run(script, tag); err == nil || out != "" {
+			t.Errorf("%q was accepted: %q", tag, out)
+		}
+	}
+	changelog("1.2.3")
 	git("init", "-q")
 	git("add", "CHANGELOG.md")
 	git("commit", "-qm", "main")
 	git("update-ref", "refs/remotes/origin/main", "HEAD")
 
-	for tag, want := range wellFormed {
-		args := []string{}
-		if tag != "" {
-			args = append(args, tag)
-		}
-		if out, err := run(script, args...); err != nil || out != want+"\n" {
-			t.Errorf("%q: %q %v", tag, out, err)
-		}
+	accepted("1.2.3")
+	for _, version := range []string{"1.2.3", "0.1.0-alpha.1", "0.1.0-alpha.10", "10.20.30"} {
+		changelog(version, "0.0.1")
+		accepted(version, "v"+version)
+		refused(version)
+		refused("v0.0.1")
+		refused("v" + version + "\nx")
+		refused("x\nv" + version)
+		refused("v" + version + " ")
 	}
-	for _, tag := range append(malformed, "v1.2.3 ", "v9.9.9", "v0.1.0-alpha.2") {
-		if out, err := run(script, tag); err == nil || out != "" {
-			t.Errorf("%q was accepted: %q", tag, out)
-		}
+	for _, tag := range []string{"v1.2", "v1.2.3.4", "v01.2.3", "v0.1.0-beta.1", "v0.1.0-alpha", "v0.1.0-alpha.0", "v1.2.3-rc.1", "vdev", "v1x2x3", "xv1.2.3", "v1.2.3+build"} {
+		changelog(strings.TrimPrefix(tag, "v"))
+		refused(tag)
 	}
+	changelog("0.1.0-alpha.2", "0.1.0-alpha.1")
+	refused("v0.1.0-alpha.1")
+	refused("v0.1.0-alpha.3")
+	accepted("0.1.0-alpha.2", "v0.1.0-alpha.2")
 	git("commit", "-q", "--allow-empty", "-m", "not merged")
-	if out, err := run(script, "v1.2.3"); err == nil || out != "" {
-		t.Errorf("a commit that is not on main was accepted: %q", out)
-	}
+	refused("v0.1.0-alpha.2")
 }
