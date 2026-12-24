@@ -114,6 +114,8 @@ func (h *fakeHost) Collect(context.Context) proto.Sample {
 	return sample(h.Now().UTC().Truncate(time.Second), *r)
 }
 
+func (h *fakeHost) MachineID() string { return "" }
+
 func (h *fakeHost) Host(proto.Sample) proto.HostInfo {
 	ram, osName := int64(8)<<30, "Simulated Linux"
 	return proto.HostInfo{Hostname: h.name, OSName: &osName, Arch: "amd64", Cores: 4, RAMTotalBytes: &ram}

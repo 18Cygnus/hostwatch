@@ -82,6 +82,11 @@ func DeleteHost(ctx context.Context, tx *sqlitex.Tx, id string) (name string, er
 	return name, missing(err)
 }
 
+func HostBySecretHash(ctx context.Context, tx *sqlitex.Tx, hash string, id, name, groupID, groupName *string) error {
+	return missing(tx.QueryRowContext(ctx, `SELECT h.id, h.name, g.id, g.name FROM hosts h JOIN groups g ON g.id = h.group_id
+		WHERE h.agent_secret_hash = ?`, hash).Scan(id, name, groupID, groupName))
+}
+
 func AgentSecretHashes(ctx context.Context, tx *sqlitex.Tx) (map[string]string, error) {
 	rows, err := tx.QueryContext(ctx, "SELECT agent_secret_hash, id FROM hosts")
 	if err != nil {

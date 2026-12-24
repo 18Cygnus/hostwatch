@@ -6,6 +6,8 @@ hostwatch has no telemetry, no analytics and no phone-home. The hub contacts onl
 
 The agent contacts only the hub URL it was enrolled with. It sends the host name, operating system, architecture, core count, memory and disk size, boot time, IP addresses and the metric samples. It never follows a redirect.
 
+While it enrolls, the agent reads `etc/machine-id` under the same root it reads the disks from (`/etc/machine-id`, or the host's file in a container), so that a copy of a machine does not reuse an unfinished enrollment. The value is kept in a `0600` file next to the credentials and is never sent or logged.
+
 `hw healthcheck` requests `/healthz` of the hub on the same machine, or of the address given with `--url`. It follows no redirect, and it is the one request of `hw` that does not go through `netguard` although it is not the agent's: its target is this machine or what an admin typed. The container images run it, or `hw agent status`, which reads local files only, as their health check.
 
 `hw dev` exists only in binaries built with `-tags dev`. It contacts only the hub given with `--hub`.

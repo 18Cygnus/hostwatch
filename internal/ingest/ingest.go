@@ -2,9 +2,7 @@ package ingest
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"log/slog"
 	"sync"
@@ -64,9 +62,7 @@ func digest(secret string) string {
 }
 
 func NewSecret(prefix string) (secret, hash string) {
-	random := make([]byte, 32)
-	rand.Read(random)
-	secret = prefix + base64.RawURLEncoding.EncodeToString(random)
+	secret = proto.NewSecret(prefix)
 	return secret, digest(secret)
 }
 
@@ -98,7 +94,9 @@ func (s *Service) alive(id string) bool {
 func (s *Service) Revoke(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.bySecret, s.byHost[id])
+	if hash := s.byHost[id]; s.bySecret[hash] == id {
+		delete(s.bySecret, hash)
+	}
 	delete(s.byHost, id)
 }
 

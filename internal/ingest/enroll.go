@@ -49,7 +49,8 @@ func usableToken(ctx context.Context, tx *sqlitex.Tx, token string, now time.Tim
 
 func (s *Service) Enroll(ctx context.Context, token, remoteIP string, r *proto.EnrollRequest) (proto.EnrollResponse, error) {
 	now := s.clock.Now()
-	secret, hash := NewSecret("hwa_")
+	secret := cmp.Or(string(r.AgentSecret), proto.NewSecret("hwa_"))
+	hash := digest(secret)
 	host := storeconfig.Host{
 		ID:         ids.New(ids.Host, now),
 		SecretHash: hash,
@@ -65,6 +66,11 @@ func (s *Service) Enroll(ctx context.Context, token, remoteIP string, r *proto.E
 		}
 		settings, err := storeconfig.ReadAgentSettings(ctx, tx)
 		if err != nil {
+			return err
+		}
+		response.HubPublicURL, response.Hints = settings.PublicURL, s.hints(settings)
+		err = storeconfig.HostBySecretHash(ctx, tx, hash, &response.HostID, &response.Name, &response.Group.ID, &response.Group.Name)
+		if !errors.Is(err, storeconfig.ErrNotFound) {
 			return err
 		}
 		count, err := storeconfig.CountHosts(ctx, tx)
@@ -95,7 +101,7 @@ func (s *Service) Enroll(ctx context.Context, token, remoteIP string, r *proto.E
 		if err := storeconfig.UseEnrollmentToken(ctx, tx, t.ID, now.Unix()); err != nil {
 			return err
 		}
-		response.Name, response.HubPublicURL, response.Hints = host.Name, settings.PublicURL, s.hints(settings)
+		response.Name = host.Name
 		s.remember(host.SecretHash, host.ID)
 		return audit.Write(tx, now, audit.Entry{ActorLabel: "agent:" + host.ID, Action: "host.enroll", TargetType: "host", TargetID: host.ID,
 			IP: remoteIP, Meta: map[string]any{"name": host.Name, "token_prefix": t.Prefix}})
@@ -103,6 +109,9 @@ func (s *Service) Enroll(ctx context.Context, token, remoteIP string, r *proto.E
 	if err != nil {
 		s.Revoke(host.ID)
 		return proto.EnrollResponse{}, err
+	}
+	if response.HostID != host.ID {
+		return response, nil
 	}
 	ctx = context.WithoutCancel(ctx)
 	err = s.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {

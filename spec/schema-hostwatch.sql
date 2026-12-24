@@ -412,7 +412,7 @@ CREATE TABLE incidents (
   resolved_by        TEXT REFERENCES users(id) ON DELETE SET NULL,  -- NULL when the system resolved it
   resolve_reason     TEXT CHECK (resolve_reason IS NULL OR resolve_reason IN
                      ('recovered', 'manual', 'host_deleted', 'check_deleted', 'host_paused',
-                      'check_paused', 'rule_disabled', 'rule_deleted')),
+                      'check_paused', 'rule_disabled', 'rule_deleted', 'out_of_scope')),
   -- 1: closed by hand while the condition was still true. The engine must see the
   -- condition clear once before it may open a new incident for this dedup_key.
   manual_latch       INTEGER NOT NULL DEFAULT 0 CHECK (manual_latch IN (0, 1)),
