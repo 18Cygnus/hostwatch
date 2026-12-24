@@ -4580,6 +4580,7 @@ paths:
       summary: Edit a channel
       description: |-
         Omitted secret fields keep their value. This is how a secret is entered again after a master key loss (clears needs_reentry).
+        Adding an urgency to default_urgencies binds the channel to the existing rules of that urgency. Removing one unbinds nothing.
 
         Specific error codes: `target_blocked`, `invalid_config`, `channel_name_taken`.
       parameters:
@@ -9811,8 +9812,9 @@ components:
           description: Non-secret hint, for example "ntfy.sh". The only description viewers get.
         config:
           type: object
-          description: Admins only. Non-secret fields (base_url, chat_id, url, format). Never the ntfy topic, a token, a bot token or a header
-            value, because the ntfy topic is a secret (01-prd.md 4.3, FR-NOTIF-02).
+          description: Admins only. Non-secret fields (base_url, chat_id, format, header_name, url_host). url_host is the host name of a webhook
+            url without port, path, query or user info. Never the ntfy topic, a token, a bot token, a webhook url or a header value, because the
+            ntfy topic and the webhook url are secrets (01-prd.md 4.3, FR-NOTIF-02).
         revealed_topic:
           type:
           - string
