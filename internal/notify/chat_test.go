@@ -23,9 +23,9 @@ func chat(t *testing.T, format string, m notify.Message) string {
 }
 
 func TestFR_NOTIF_05_1_DiscordGolden(t *testing.T) {
-	want := `{"content":"\\<b\\>x\\</b\\> & \\<!channel\\> \\<@1\\> @everyone \\*y\\* \\_z\\_ \\~s\\~ \\|\\|p\\|\\| \\` + "`c\\\\`" + ` \\# \\[a\\]\\(http://evil.example/a_b\\) 🔥 مرحبا` +
+	want := `{"content":"\\<b\\>x\\</b\\> & \\<!channel\\> \\<@1\\> @everyone \\*y\\* \\_z\\_ \\~s\\~ \\|\\|p\\|\\| \\` + "`c\\\\`" + ` \\# \\[a\\]\\(<http://evil.example/a_b>\\) 🔥 مرحبا` +
 		`\n\nHost: db\\\\1\nSeverity: critical\nhttps://hw.example/#/incidents/inc_1\n\na\\_b\nValue: \\> 9 (threshold \\-1)` +
-		`\n\n\\# read https://docs.example/a_b_c?d=*e then \\` + "`run\\\\`" + `","allowed_mentions":{"parse":[]}}`
+		`\n\n\\# read <https://docs.example/a_b_c?d=*e> then \\` + "`run\\\\`" + `","allowed_mentions":{"parse":[]}}`
 	if got := chat(t, "discord", chatty); got != want {
 		t.Errorf("%s\nwant\n%s", got, want)
 	}
@@ -37,6 +37,27 @@ func TestFR_NOTIF_05_1_SlackGolden(t *testing.T) {
 		`\n\n# read https://docs.example/a_b_c?d=*e then ` + "`run`" + `","mrkdwn":false}`
 	if got := chat(t, "slack", chatty); got != want {
 		t.Errorf("%s\nwant\n%s", got, want)
+	}
+}
+
+func TestFR_NOTIF_05_1_DiscordLinksKeepTheirTargetAndNothingAroundThem(t *testing.T) {
+	for runbook, want := range map[string]string{
+		"see (https://docs.example/runbook_db)":          `see \(<https://docs.example/runbook_db>\)`,
+		"https://en.wikipedia.org/wiki/Foo_(bar)":        "<https://en.wikipedia.org/wiki/Foo_(bar)>",
+		"(https://en.wikipedia.org/wiki/Foo_(bar)).":     `\(<https://en.wikipedia.org/wiki/Foo_(bar)>\).`,
+		"read https://docs.example/x.":                   "read <https://docs.example/x>.",
+		"**https://docs.example/x**, then":               `\*\*<https://docs.example/x>\*\*, then`,
+		"http://[2001:db8::1]:80/a?b[]=1":                "<http://[2001:db8::1]:80/a?b[]=1>",
+		"[https://docs.example]":                         `\[<https://docs.example>\]`,
+		"`https://docs.example/a`: 'https://b.example'!": "\\`<https://docs.example/a>\\`: '<https://b.example>'!",
+		"<https://docs.example/a>":                       `\<<https://docs.example/a>\>`,
+	} {
+		var got struct{ Content string }
+		unmarshal(t, chat(t, "discord", notify.Message{Event: notify.Firing, Urgency: "wake", Title: "t",
+			Alerts: []notify.Alert{{Title: "t", Runbook: runbook}}}), &got)
+		if _, sent, _ := strings.Cut(got.Content, "critical\n\n"); sent != want {
+			t.Errorf("%q: %q, want %q", runbook, sent, want)
+		}
 	}
 }
 

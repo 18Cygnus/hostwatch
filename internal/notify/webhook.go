@@ -94,15 +94,29 @@ func structured(m Message) any {
 	return m
 }
 
-var markdown = regexp.MustCompile("https?://[^\\s\\[\\]()<>]+|[\\\\*_~`|<>#\\-\\[\\]()]")
+var markdown = regexp.MustCompile("https?://[^\\s<>]+|[\\\\*_~`|<>#\\-\\[\\]()]")
 
 func escapeMarkdown(s string) string {
 	return markdown.ReplaceAllStringFunc(s, func(found string) string {
-		if len(found) > 1 {
-			return found
+		if len(found) == 1 {
+			return `\` + found
 		}
-		return `\` + found
+		link := trimLink(found)
+		return "<" + link + ">" + escapeMarkdown(found[len(link):])
 	})
+}
+
+func trimLink(s string) string {
+	for {
+		switch last := s[len(s)-1]; {
+		case strings.IndexByte(".,:;!?'\"*~|`", last) >= 0,
+			last == ')' && strings.Count(s, "(") < strings.Count(s, ")"),
+			last == ']' && strings.Count(s, "[") < strings.Count(s, "]"):
+			s = s[:len(s)-1]
+		default:
+			return s
+		}
+	}
 }
 
 func discord(m Message) any {
