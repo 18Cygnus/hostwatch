@@ -564,8 +564,9 @@ func TestFR_ALERT_11_3_L5_7_DeletingTheLastChannelWarnsAboutTheRulesLeftBehind(t
 	w := newChannelWorld(t, testkit.Guard())
 	failing := func() bool { return slices.Contains(w.status(t).Warnings, "wake_channels_failing") }
 	if failing() {
-		t.Fatal("a new hub without a channel warns")
+		t.Fatal("a new hub without a host warns")
 	}
+	w.enroll(t, w.invite(t, ""), "db-1")
 	only := w.ntfy(t, "only", "", `["wake"]`)
 	other := w.ntfy(t, "other", "", `["today"]`)
 	w.patchRule(t, ruleDisk, `{"channel_ids":["`+only.ID+`","`+other.ID+`"]}`, 200)
@@ -597,17 +598,19 @@ func TestFR_ALERT_11_3_L5_7_DeletingTheLastChannelWarnsAboutTheRulesLeftBehind(t
 		t.Error("wake rules lost their last channel and nothing says so")
 	}
 	remove(other.ID)
+	if got := w.strings(t, `SELECT meta_json FROM audit_events WHERE action = 'channel.delete' AND target_id = '`+only.ID+`'`); len(got) != 1 ||
+		got[0] != `{"name":"only","rules_unbound":4,"type":"ntfy"}` {
+		t.Error(got)
+	}
+	w.exec(t, "DELETE FROM audit_events WHERE target_type = 'channel'")
 	if !failing() || len(w.strings(t, "SELECT rule_id FROM alert_rule_channels")) != 0 {
 		t.Error("with no channel left the warning goes away")
 	}
+	w.ntfy(t, "gone", "", "[]")
 	for _, id := range []string{other.ID, "chn_00000000000000000000000000"} {
 		if got := w.refusal(t, "DELETE", id, "", w.admin); got != "404 not_found" {
 			t.Error(got)
 		}
-	}
-	if got := w.strings(t, `SELECT meta_json FROM audit_events WHERE action = 'channel.delete' AND target_id = '`+only.ID+`'`); len(got) != 1 ||
-		got[0] != `{"name":"only","rules_unbound":4,"type":"ntfy"}` {
-		t.Error(got)
 	}
 	w.ntfy(t, "back", "", `["wake"]`)
 	if failing() {
@@ -615,11 +618,20 @@ func TestFR_ALERT_11_3_L5_7_DeletingTheLastChannelWarnsAboutTheRulesLeftBehind(t
 	}
 }
 
-func TestFR_ALERT_11_3_AChannelForTodayOnlyLeavesWakeRulesWarned(t *testing.T) {
+func TestFR_ALERT_11_3_TheBannerNeedsAHostAndAWakeRuleWithoutAChannel(t *testing.T) {
 	w := newChannelWorld(t, testkit.Guard())
+	failing := func() bool { return slices.Contains(w.status(t).Warnings, "wake_channels_failing") }
 	w.ntfy(t, "today", "", `["today"]`)
-	if !slices.Contains(w.status(t).Warnings, "wake_channels_failing") {
-		t.Error("wake rules have nowhere to go")
+	if failing() {
+		t.Error("a hub without a host has nothing to wake anyone about")
+	}
+	w.enroll(t, w.invite(t, ""), "db-1")
+	if !failing() {
+		t.Error("the wake rules have nowhere to go")
+	}
+	w.ntfy(t, "wake", "", `["wake"]`)
+	if failing() {
+		t.Error("every wake rule has a channel")
 	}
 }
 
