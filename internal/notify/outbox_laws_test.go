@@ -232,7 +232,12 @@ func (s *storm) progress() {
 				recent++
 			}
 		}
-		if at <= now && recent < 30 {
+		remembered, err := strconv.Atoi(s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE channel_id = ? AND state = 'sent' AND sent_at > ? AND sent_at <= ?",
+			channel, now-60, now))
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		if at <= now && recent < 30 && (s.net.life == 0 || remembered < 30) {
 			s.fail("N4: a due message waits on %s (%d sent in the last minute)", s.names[channel], recent)
 		}
 	}

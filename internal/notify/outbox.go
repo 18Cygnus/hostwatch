@@ -286,7 +286,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 			size++
 		}
 	case waits(head).heldBack:
-		for size < len(live) && live[size].Attempts == 0 && live[size].Wakes == head.Wakes {
+		for size < len(live) && live[size].Wakes == head.Wakes {
 			size++
 		}
 	}
