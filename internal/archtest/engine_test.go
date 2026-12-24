@@ -46,6 +46,7 @@ var thirdParty = map[string][]string{
 	"golang.org/x/net/ipv6":           {"check"},
 	"golang.org/x/crypto":             {"secrets"},
 	"golang.org/x/crypto/argon2":      {"auth"},
+	"golang.org/x/mod/semver":         {"version"},
 	"golang.org/x/sys/unix":           {"agent"},
 	"modernc.org/sqlite":              {"store/sqlitex"},
 }
