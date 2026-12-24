@@ -1057,3 +1057,30 @@ func TestFR_CHECK_07_09_RunNowNeverReplacesTheCycleResultOfTheSameSecond(t *test
 		t.Fatalf("a cycle replaces a manual run of the same second %+v", rows[0])
 	}
 }
+
+func TestFR_CHECK_02_C2_04_ALateStartSaysHowManySlotsAreTaken(t *testing.T) {
+	w := newSched(t, 16)
+	id := w.add(1, func(c *storeconfig.Check) { c.IntervalSeconds = 30 })
+	release, entered := make(chan struct{}), make(chan struct{}, 2)
+	w.probing(func(Spec) Result {
+		entered <- struct{}{}
+		<-release
+		return Result{OK: true}
+	})
+	w.loaded()
+	done := make(chan struct{})
+	go func() { defer close(done); w.RunNow(id) }()
+	<-entered
+	w.advance(10 * time.Second)
+	if len(w.start()) != 0 {
+		t.Fatal("the cycle ran beside the manual probe")
+	}
+	close(release)
+	<-done
+	if len(w.start()) != 1 {
+		t.Fatal("the cycle did not start")
+	}
+	if got := w.log.String(); !strings.Contains(got, `msg="checks start late" late=1 in_use=1 slots=16`) {
+		t.Fatal(got)
+	}
+}
