@@ -16,6 +16,7 @@ type IncidentRef struct {
 
 type Closing struct {
 	Reason, Event, Text, ActorUserID, ActorLabel string
+	Hot                                          bool
 	At                                           time.Time
 }
 
@@ -59,13 +60,73 @@ func closeIncidents(ctx context.Context, tx *sqlitex.Tx, where, id string, c Clo
 		return nil, err
 	}
 	for _, i := range closed {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO incident_events (id, incident_id, ts, type, text, actor_user_id, actor_label)
-			VALUES (?, ?, ?, ?, ?, nullif(?, ''), ?)`,
-			ids.New(ids.IncidentEvent, c.At), i.ID, c.At.Unix(), c.Event, c.Text, c.ActorUserID, c.ActorLabel); err != nil {
+		if err := AddIncidentEvent(ctx, tx, i.ID, c); err != nil {
 			return nil, err
 		}
 	}
 	return closed, nil
+}
+
+func AddIncidentEvent(ctx context.Context, tx *sqlitex.Tx, incidentID string, c Closing) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO incident_events (id, incident_id, ts, type, text, hot, actor_user_id, actor_label)
+		VALUES (?, ?, ?, ?, ?, ?, nullif(?, ''), ?)`,
+		ids.New(ids.IncidentEvent, c.At), incidentID, c.At.Unix(), c.Event, c.Text, c.Hot, c.ActorUserID, c.ActorLabel)
+	return err
+}
+
+type Incident struct {
+	IncidentRef
+	Status, Key, Metric, Runbook, Checked string
+	Superseded                            bool
+}
+
+func IncidentByID(ctx context.Context, tx *sqlitex.Tx, id string) (i Incident, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT i.id, coalesce(i.rule_id, ''), i.severity, i.title, i.rule_kind, i.host_id, i.check_id,
+			i.status, i.dedup_key, coalesce(i.metric_key, ''), i.runbook_snapshot, i.runbook_checked_json,
+			EXISTS (SELECT 1 FROM incidents o WHERE o.dedup_key = i.dedup_key AND o.status IN ('open', 'ack') AND o.id <> i.id)
+		FROM incidents i WHERE i.id = ?`, id).
+		Scan(&i.ID, &i.RuleID, &i.Severity, &i.Title, &i.Kind, &i.HostID, &i.CheckID,
+			&i.Status, &i.Key, &i.Metric, &i.Runbook, &i.Checked, &i.Superseded)
+	return i, missing(err)
+}
+
+func AcknowledgeIncident(ctx context.Context, tx *sqlitex.Tx, id, userID string, at time.Time) (bool, error) {
+	return changedOne(tx.ExecContext(ctx, `UPDATE incidents SET status = 'ack', acked_at = ?2, acked_by = ?3,
+		next_repeat_at = NULL, held_since = NULL WHERE id = ?1 AND status = 'open'`, id, at.Unix(), userID))
+}
+
+func ResolveIncident(ctx context.Context, tx *sqlitex.Tx, id string, c Closing) ([]IncidentRef, error) {
+	closed, err := CloseIncident(ctx, tx, id, c)
+	if err != nil || len(closed) == 0 {
+		return nil, err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE incidents SET manual_latch = 1, resolved_by = ? WHERE id = ?", c.ActorUserID, id)
+	return closed, err
+}
+
+func ReopenIncident(ctx context.Context, tx *sqlitex.Tx, i Incident, at time.Time) (bool, error) {
+	reopened, err := changedOne(tx.ExecContext(ctx, `UPDATE incidents SET status = 'open', acked_at = NULL, acked_by = NULL,
+		resolved_at = NULL, resolved_by = NULL, resolve_reason = NULL, held_since = NULL, reopened_count = reopened_count + 1,
+		next_repeat_at = (SELECT ?2 + r.remind_every_seconds FROM alert_rules r
+			WHERE r.id = incidents.rule_id AND r.remind_every_seconds > 0 AND incidents.urgency <> 'log')
+		WHERE id = ?1 AND status = 'resolved'`, i.ID, at.Unix()))
+	if err != nil || !reopened {
+		return false, err
+	}
+	return true, ClearLatch(ctx, tx, i.Key)
+}
+
+func SetRunbookChecked(ctx context.Context, tx *sqlitex.Tx, id, checkedJSON string) error {
+	_, err := tx.ExecContext(ctx, "UPDATE incidents SET runbook_checked_json = ? WHERE id = ?", checkedJSON, id)
+	return err
+}
+
+func changedOne(result sql.Result, err error) (bool, error) {
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
 }
 
 func ClearLatch(ctx context.Context, tx *sqlitex.Tx, key string) error {
@@ -134,9 +195,5 @@ func HoldBack(ctx context.Context, tx *sqlitex.Tx, holderID string, a Alarm) (bo
 			AND NOT EXISTS (SELECT 1 FROM incident_events e WHERE e.incident_id = i.id AND e.type = 'held_back'
 				AND e.meta_json ->> 'rule_id' = r.id AND coalesce(e.meta_json ->> 'check_id', '') = @check)`,
 		append(a.args(ids.New(ids.IncidentEvent, a.At)), sql.Named("holder", holderID))...)
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
-	return n > 0, err
+	return changedOne(res, err)
 }

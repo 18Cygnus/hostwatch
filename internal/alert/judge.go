@@ -1,6 +1,7 @@
 package alert
 
 import (
+	"context"
 	"slices"
 	"time"
 
@@ -101,6 +102,22 @@ func subjects(r Rule, v readmodel.EngineView) (out []subject) {
 		}
 	}
 	return slices.DeleteFunc(out, func(s subject) bool { return !covers(r, s) })
+}
+
+func Judges(ctx context.Context, tx *sqlitex.Tx, i storeconfig.Incident) (bool, error) {
+	if i.RuleID == "" {
+		return false, nil
+	}
+	rules, err := Rules(ctx, tx, i.RuleID)
+	if err != nil || len(rules) == 0 {
+		return false, err
+	}
+	r := rules[0]
+	if !r.Enabled || r.Params == nil || r.Kind == string(MetricThreshold) && seriesOf(r).key != i.Metric {
+		return false, nil
+	}
+	view, err := readmodel.ReadSubjects(ctx, tx, i.HostID, i.CheckID)
+	return slices.ContainsFunc(subjects(r, view), func(s subject) bool { return s.key(r.ID) == i.Key }), err
 }
 
 func offlineAfter(r Rule, h *readmodel.EngineHost) time.Duration {

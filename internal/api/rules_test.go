@@ -40,6 +40,7 @@ func newRuleWorld(t *testing.T) *ruleWorld {
 	handlers := AccountHandlers(w.auth, w.clock, log)
 	maps.Copy(handlers, InventoryHandlers(w.db, w.agents, w.engine, w.clock, log))
 	maps.Copy(handlers, RuleHandlers(w.db, w.publish, w.engine, w.clock, log))
+	maps.Copy(handlers, IncidentHandlers(w.db, w.auth, w.engine, w.clock, log))
 	production := maps.Clone(classes)
 	for name, class := range production {
 		class.burst = 1 << 20

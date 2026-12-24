@@ -487,7 +487,7 @@ func (e *Engine) Closed(ctx context.Context, closed []storeconfig.IncidentRef) {
 	var lines []logged
 	for _, i := range closed {
 		e.touch(i.RuleID)
-		e.send("incident.changed", IncidentChanged{i.ID, "resolved", "resolved", i.Severity, i.HostID, i.CheckID})
+		e.Changed("resolved", "resolved", i)
 		lines = append(lines, logged{"incident_resolved", "ok", "Resolved: " + i.Title, i})
 		if i.Kind == string(HostOffline) && i.Reason == "recovered" {
 			lines = append(lines, logged{"host_online", "ok", "Resolved: " + i.Title, i})
@@ -498,12 +498,22 @@ func (e *Engine) Closed(ctx context.Context, closed []storeconfig.IncidentRef) {
 
 func (e *Engine) opened(ctx context.Context, i storeconfig.IncidentRef) {
 	e.touch(i.RuleID)
-	e.send("incident.changed", IncidentChanged{i.ID, "opened", "open", i.Severity, i.HostID, i.CheckID})
+	e.Changed("opened", "open", i)
 	lines := []logged{{"incident_opened", i.Severity, i.Title, i}}
 	if i.Kind == string(HostOffline) {
 		lines = append(lines, logged{"host_offline", i.Severity, i.Title, i})
 	}
 	e.record(ctx, lines)
+}
+
+func (e *Engine) Changed(change, status string, i storeconfig.IncidentRef) {
+	e.send("incident.changed", IncidentChanged{i.ID, change, status, i.Severity, i.HostID, i.CheckID})
+}
+
+func (e *Engine) Reopened(ctx context.Context, i storeconfig.IncidentRef) {
+	e.touch(i.RuleID)
+	e.Changed("reopened", "open", i)
+	e.record(ctx, []logged{{"incident_opened", i.Severity, "Reopened: " + i.Title, i}})
 }
 
 func (e *Engine) record(ctx context.Context, lines []logged) {

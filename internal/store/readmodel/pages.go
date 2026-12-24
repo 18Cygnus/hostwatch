@@ -38,6 +38,8 @@ func (w *where) add(clause string, args ...any) {
 	w.clauses, w.args = append(w.clauses, clause), append(w.args, args...)
 }
 
+func (w *where) and() string { return strings.Join(w.clauses, " AND ") }
+
 func (w *where) equal(column, value string) {
 	if value != "" {
 		w.add(column+" = ?", value)
@@ -94,7 +96,7 @@ func statement(p Page, w where, ts, id, object, from string) (string, []any) {
 	}
 	query := "SELECT " + ts + ", " + id + ", " + object + " FROM " + from
 	if len(w.clauses) > 0 {
-		query += " WHERE " + strings.Join(w.clauses, " AND ")
+		query += " WHERE " + w.and()
 	}
 	return query + " ORDER BY " + ts + " DESC, " + id + " DESC LIMIT ?", append(w.args, p.Limit+1)
 }

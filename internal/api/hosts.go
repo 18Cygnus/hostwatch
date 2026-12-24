@@ -232,7 +232,7 @@ func (v inventory) updateHost(w http.ResponseWriter, r *http.Request) error {
 
 func closeHost(ctx context.Context, tx *sqlitex.Tx, r *http.Request, hostID, reason, event, text string, now time.Time) ([]storeconfig.IncidentRef, error) {
 	return storeconfig.CloseHostIncidents(ctx, tx, hostID, storeconfig.Closing{Reason: reason, Event: event, Text: text,
-		ActorUserID: principalOf(r).User.ID, ActorLabel: principalOf(r).Label(), At: now})
+		ActorUserID: principalOf(r).User.ID, ActorLabel: actorName(r), At: now})
 }
 
 func (v inventory) deleteHost(w http.ResponseWriter, r *http.Request) error {

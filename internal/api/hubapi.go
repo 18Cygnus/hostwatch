@@ -360,12 +360,17 @@ func prefixed(p ids.Prefix) func(string) bool {
 }
 
 func (h hubAPI) list(w http.ResponseWriter, r *http.Request, bad bool, read func(*sqlitex.Tx) ([]jsontext.Value, *readmodel.Position, error)) error {
+	return newestPage(w, r, h.db, bad, read)
+}
+
+func newestPage(w http.ResponseWriter, r *http.Request, db *sqlitex.DB, bad bool,
+	read func(*sqlitex.Tx) ([]jsontext.Value, *readmodel.Position, error)) error {
 	if bad {
 		return errBody
 	}
 	var items []jsontext.Value
 	var next *readmodel.Position
-	err := h.db.Hostwatch.Reader.Do(r.Context(), func(tx *sqlitex.Tx) (err error) {
+	err := db.Hostwatch.Reader.Do(r.Context(), func(tx *sqlitex.Tx) (err error) {
 		items, next, err = read(tx)
 		return err
 	})
