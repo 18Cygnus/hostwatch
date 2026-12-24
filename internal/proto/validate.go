@@ -63,6 +63,7 @@ func (r *EnrollRequest) Validate() error {
 		optionalLength("group", r.Group, 60),
 		optionalLength("provider", r.Provider, 60),
 		optionalLength("region", r.Region, 60),
+		require("agent_secret", "invalid_format", r.AgentSecret == "" || r.AgentSecret.Valid()),
 		r.Host.validate(),
 	)
 }
