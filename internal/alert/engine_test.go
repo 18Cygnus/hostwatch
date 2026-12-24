@@ -1052,3 +1052,30 @@ func TestFR_METRIC_09_L2_HubStatusShowsTheGraceOfAStartAndOfAHubThatSlept(t *tes
 		w.wait(15 * time.Second)
 	}
 }
+
+func TestFR_ALERT_04_L2_AValueFromBeforeAStartAgainIsNotJudged(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_almost_full")
+	w.exec("UPDATE alert_rules SET for_seconds = 0, enabled = 0")
+	h := w.host("a")
+	h.disk = 99
+	w.push(h)
+	w.clock.Jump(time.Hour)
+	w.evaluate(true)
+	w.exec("UPDATE alert_rules SET enabled = 1 WHERE preset_key = 'disk_almost_full'")
+	w.engine.Poke(h.id, nil)
+	w.evaluate(false)
+	w.want("SELECT status FROM incidents")
+}
+
+func TestFR_ALERT_04_L2_ARejectedPushDoesNotDropTheValueNotYetJudged(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_almost_full")
+	w.exec("UPDATE alert_rules SET for_seconds = 0")
+	h := w.host("a")
+	h.disk = 99
+	w.engine.Poke(h.id, w.sample(h))
+	w.engine.Poke(h.id, nil)
+	w.evaluate(false)
+	w.want("SELECT status FROM incidents", "open")
+}
