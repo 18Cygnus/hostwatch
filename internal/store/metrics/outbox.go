@@ -32,11 +32,11 @@ type Queued struct {
 	Kind, IncidentID, ChannelID string
 	Held                        bool
 	Attempts                    int
-	NextAttemptAt               int64
+	NextAttemptAt, CreatedAt    int64
 }
 
 func Waiting(ctx context.Context, tx *sqlitex.Tx) ([]Queued, error) {
-	const columns = "SELECT id, kind, coalesce(incident_id, ''), channel_id, state = 'held', attempts, next_attempt_at FROM notification_outbox"
+	const columns = "SELECT id, kind, coalesce(incident_id, ''), channel_id, state = 'held', attempts, next_attempt_at, created_at FROM notification_outbox"
 	rows, err := tx.QueryContext(ctx, columns+" WHERE state = 'pending' UNION ALL "+columns+" WHERE state = 'held' ORDER BY 1")
 	if err != nil {
 		return nil, err
@@ -45,7 +45,7 @@ func Waiting(ctx context.Context, tx *sqlitex.Tx) ([]Queued, error) {
 	var out []Queued
 	for rows.Next() {
 		var q Queued
-		if err := rows.Scan(&q.ID, &q.Kind, &q.IncidentID, &q.ChannelID, &q.Held, &q.Attempts, &q.NextAttemptAt); err != nil {
+		if err := rows.Scan(&q.ID, &q.Kind, &q.IncidentID, &q.ChannelID, &q.Held, &q.Attempts, &q.NextAttemptAt, &q.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, q)

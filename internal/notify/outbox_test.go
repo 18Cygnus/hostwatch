@@ -394,6 +394,28 @@ func TestFR_ALERT_06_NOTIF_04_ARowNotYetDueHoldsNoOther(t *testing.T) {
 	}
 }
 
+func TestFR_ALERT_06_NOTIF_04_ADelayLongerThanAnHourIsKept(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	w.enqueue(phone, w.incident("wake"), "firing", 6*time.Hour)
+	w.run(6*time.Hour-time.Minute, time.Minute)
+	want(t, "before its time", w.net.times("phone"), nil)
+	w.advance(time.Minute)
+	want(t, "on time", w.net.times("phone"), []time.Duration{6 * time.Hour})
+}
+
+func TestFR_NOTIF_04_L6_7_AfterAClockSetBackARowNotYetTriedWaitsOnlyItsOwnDelay(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	w.enqueue(phone, w.incident("wake"), "firing", 30*time.Second)
+	w.clock.jump(-48 * time.Hour)
+	w.restart()
+	w.run(29*time.Second, time.Second)
+	want(t, "waiting", w.net.times("phone"), nil)
+	w.advance(time.Second)
+	want(t, "after its own delay", w.net.times("phone"), seconds(30))
+}
+
 func TestFR_NOTIF_04_N3_AfterABlockageTheRowDueFirstGoesFirst(t *testing.T) {
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
@@ -977,9 +999,9 @@ func TestFR_NOTIF_04_ExtremeRowsNeitherStallNorOverflow(t *testing.T) {
 	w.alert(phone)
 	w.metrics("UPDATE notification_outbox SET next_attempt_at = ? WHERE state = 'pending'", int64(math.MaxInt64))
 	before := len(w.net.received())
-	w.run(time.Hour, time.Minute)
+	w.run(24*time.Hour, time.Hour)
 	if len(w.net.received()) == before {
-		t.Fatal("a time far in the future holds the line for more than an hour")
+		t.Fatal("a time far in the future holds the message for more than a day")
 	}
 }
 

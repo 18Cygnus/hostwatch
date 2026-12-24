@@ -25,6 +25,7 @@ const (
 	recordTimeout = 3 * time.Second
 	maxPerWindow  = 30
 	window        = time.Minute
+	maxNotBefore  = 24 * time.Hour
 )
 
 var retryDelays = []time.Duration{10 * time.Second, 30 * time.Second, 2 * time.Minute, 10 * time.Minute, 30 * time.Minute}
@@ -173,7 +174,11 @@ func (o *Outbox) pass(ctx context.Context, elapsed time.Duration) {
 	for _, q := range waiting {
 		key := attempt{q.ID, q.NextAttemptAt}
 		if armed[key] = o.armed[key]; armed[key] == nil {
-			armed[key] = &wait{over: elapsed + time.Duration(min(q.NextAttemptAt-now, int64(maxRetryAfter/time.Second)))*time.Second}
+			longest := int64(maxRetryAfter / time.Second)
+			if q.Attempts == 0 {
+				longest = min(q.NextAttemptAt-q.CreatedAt, int64(maxNotBefore/time.Second))
+			}
+			armed[key] = &wait{over: elapsed + time.Duration(min(q.NextAttemptAt-now, longest))*time.Second}
 		}
 		rows[q.ChannelID] = append(rows[q.ChannelID], q)
 		if q.IncidentID != "" {
