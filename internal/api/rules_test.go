@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,6 +28,8 @@ const (
 
 type ruleWorld struct {
 	*fleet
+	mu     sync.Mutex
+	events []string
 }
 
 func newRuleWorld(t *testing.T) *ruleWorld {
@@ -35,7 +38,7 @@ func newRuleWorld(t *testing.T) *ruleWorld {
 	log := slog.New(slog.NewTextHandler(lockedWriter{w.logs, make(chan struct{}, 1)}, nil))
 	handlers := AccountHandlers(w.auth, w.clock, log)
 	maps.Copy(handlers, InventoryHandlers(w.db, w.agents, w.closer, w.clock, log))
-	maps.Copy(handlers, RuleHandlers(w.db, w.clock, log))
+	maps.Copy(handlers, RuleHandlers(w.db, w.publish, w.clock, log))
 	production := maps.Clone(classes)
 	for name, class := range production {
 		class.burst = 1 << 20
@@ -44,6 +47,24 @@ func newRuleWorld(t *testing.T) *ruleWorld {
 	w.handler = w.serve(log, handlers)
 	maps.Copy(classes, production)
 	return w
+}
+
+func (w *ruleWorld) publish(name string, data any) {
+	body, err := json.Marshal(data)
+	if err != nil {
+		panic(err)
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.events = append(w.events, name+" "+string(body))
+}
+
+func (w *ruleWorld) published() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := w.events
+	w.events = nil
+	return out
 }
 
 func (w *ruleWorld) rule(t *testing.T, id string) ruleView {

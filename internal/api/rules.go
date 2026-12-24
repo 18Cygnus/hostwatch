@@ -23,13 +23,20 @@ var (
 	ruleStates  = []string{"", "ok", "pending", "firing", "muted", "off"}
 )
 
-type rules struct{ inventory }
+type rules struct {
+	inventory
+	publish func(string, any)
+}
 
-func RuleHandlers(db *sqlitex.DB, c clock.Clock, log *slog.Logger) map[string]http.Handler {
-	v := rules{inventory{db: db, clock: c, log: log}}
+func RuleHandlers(db *sqlitex.DB, publish func(string, any), c clock.Clock, log *slog.Logger) map[string]http.Handler {
+	v := rules{inventory{db: db, clock: c, log: log}, publish}
 	return jsonHandlers(log, map[string]func(http.ResponseWriter, *http.Request) error{
 		"listAlertRules":      v.list,
 		"getAlertRule":        v.get,
+		"createAlertRule":     v.create,
+		"updateAlertRule":     v.update,
+		"deleteAlertRule":     v.delete,
+		"previewAlertRule":    v.preview,
 		"listRulePresets":     v.presets,
 		"getAlertRuleHistory": v.history,
 	})
@@ -207,12 +214,8 @@ func (v rules) presets(w http.ResponseWriter, r *http.Request) error {
 			if err != nil {
 				return err
 			}
-			scope := "all"
-			if p.Kind == alert.BackupStale {
-				scope = "hub"
-			}
 			view.Rule = &ruleSettings{Name: p.Name, Kind: string(p.Kind), PresetKey: &p.Key, Urgency: p.Urgency, Enabled: p.Enabled,
-				Scope: ruleScope{Type: scope}, Params: params.View(), ForSeconds: p.ForSeconds, RemindEverySeconds: defaultRemind,
+				Scope: ruleScope{Type: p.Kind.Scope()}, Params: params.View(), ForSeconds: p.ForSeconds, RemindEverySeconds: defaultRemind,
 				NotifyOnClear: true, Runbook: p.Runbook}
 		}
 		items = append(items, view)

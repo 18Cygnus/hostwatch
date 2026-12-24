@@ -68,6 +68,7 @@ func operations(t *testing.T) (out []operation) {
 
 type world struct {
 	db      *sqlitex.DB
+	dbDir   string
 	clock   *clock.Fake
 	auth    *auth.Service
 	logs    *strings.Builder
@@ -88,12 +89,13 @@ func (l lockedWriter) Write(p []byte) (int, error) {
 
 func newWorld(t *testing.T, publicURL string, trusted ...string) *world {
 	t.Helper()
-	db, err := sqlitex.Open(t.Context(), sqlitex.Options{Dir: t.TempDir(), Readers: 2})
+	dir := t.TempDir()
+	db, err := sqlitex.Open(t.Context(), sqlitex.Options{Dir: dir, Readers: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	w := &world{db: db, clock: testkit.NewClock(), logs: &strings.Builder{}}
+	w := &world{db: db, dbDir: dir, clock: testkit.NewClock(), logs: &strings.Builder{}}
 	for _, p := range trusted {
 		w.trusted = append(w.trusted, netip.MustParsePrefix(p))
 	}

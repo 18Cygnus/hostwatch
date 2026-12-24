@@ -165,6 +165,9 @@ func (v inventory) deleteGroup(w http.ResponseWriter, r *http.Request) error {
 		if g.Hosts > 0 || g.Checks > 0 {
 			return refuse(http.StatusConflict, "group_not_empty")
 		}
+		if _, err := closeRules(ctx, tx, r, id, "rule_disabled", "switched off", now); err != nil {
+			return err
+		}
 		if err := storeconfig.DeleteGroup(ctx, tx, id); err != nil {
 			return err
 		}
