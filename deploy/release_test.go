@@ -1,7 +1,10 @@
 package deploy
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -80,5 +83,42 @@ func TestNFR_12_R0_02_VolumeNamesDoNotDependOnTheFolder(t *testing.T) {
 	}
 	if !strings.HasPrefix(string(compose), "name: hostwatch\n") {
 		t.Errorf("the Compose file names no project, so its volumes take the name of the folder:\n%.80s", compose)
+	}
+}
+
+func TestNFR_12_R0_01_AFailedChecksumUnpacksNothing(t *testing.T) {
+	readme, err := os.ReadFile("../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := regexp.MustCompile(`(?m)^sha256sum .*$`).FindString(string(readme))
+	if line == "" {
+		t.Fatal("README.md checks no checksum")
+	}
+	for _, intact := range []bool{true, false} {
+		dir := t.TempDir()
+		const archive = "hostwatch_1.2.3_linux_amd64.tar.gz"
+		write(t, filepath.Join(dir, "hw"), []byte("binary"), 0o755)
+		if out, err := exec.Command("tar", "-C", dir, "-czf", filepath.Join(dir, archive), "hw").CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
+		data, err := os.ReadFile(filepath.Join(dir, archive))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !intact {
+			data = append(data, 'x')
+		}
+		write(t, filepath.Join(dir, "checksums.txt"), fmt.Appendf(nil, "%x  %s\n", sha256.Sum256(data), archive), 0o644)
+		if err := os.Remove(filepath.Join(dir, "hw")); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("sh", "-c", line)
+		cmd.Dir, cmd.Env = dir, append(os.Environ(), "VERSION=1.2.3", "ARCH=amd64")
+		out, runErr := cmd.CombinedOutput()
+		_, statErr := os.Stat(filepath.Join(dir, "hw"))
+		if (runErr == nil) != intact || (statErr == nil) != intact {
+			t.Errorf("intact %v: exit %v, unpacked %v: %s", intact, runErr, statErr == nil, out)
+		}
 	}
 }

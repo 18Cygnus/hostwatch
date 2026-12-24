@@ -35,8 +35,7 @@ VERSION=0.1.0-alpha.1
 ARCH=amd64
 curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/hostwatch_${VERSION}_linux_$ARCH.tar.gz
 curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/checksums.txt
-sha256sum -c --ignore-missing checksums.txt
-tar -xzf hostwatch_${VERSION}_linux_$ARCH.tar.gz
+sha256sum -c --ignore-missing checksums.txt && tar -xzf hostwatch_${VERSION}_linux_$ARCH.tar.gz
 ```
 
 Then install the hub as its own user and start it:
