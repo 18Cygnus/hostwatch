@@ -242,6 +242,8 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		case q.Kind == string(Resolved):
 			if !state.told[storeconfig.Told{IncidentID: q.IncidentID, ChannelID: channelID}] {
 				why = "no earlier message about this incident reached the channel"
+			} else if subject.Status != "resolved" {
+				why = "the incident was reopened"
 			}
 		case subject.Status == "resolved":
 			why = "the incident was already resolved"

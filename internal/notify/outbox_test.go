@@ -258,6 +258,10 @@ func (w *queueWorld) resolve(incident string) {
 	w.config("UPDATE incidents SET status = 'resolved', resolved_at = 1, resolve_reason = 'recovered', next_repeat_at = NULL WHERE id = ?", incident)
 }
 
+func (w *queueWorld) reopen(incident string) {
+	w.config("UPDATE incidents SET status = 'open', resolved_at = NULL, resolve_reason = NULL WHERE id = ?", incident)
+}
+
 func (w *queueWorld) ack(incident string) {
 	w.config("UPDATE incidents SET status = 'ack', acked_at = 1, next_repeat_at = NULL WHERE id = ?", incident)
 }
@@ -718,6 +722,21 @@ func TestFR_NOTIF_04_N1_WhenTheChannelsCannotBeReadNothingIsDropped(t *testing.T
 	w.config("UPDATE notification_channels SET default_urgencies = '[]'")
 	w.step()
 	want(t, "sent", w.queue(), []string{"sent 1 -"})
+}
+
+func TestFR_NOTIF_04_N5_ARecoveryOfAReopenedIncidentIsNotSent(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	incident := w.alert(phone)
+	w.step()
+	w.net.status(500)
+	w.resolve(incident)
+	w.enqueue(phone, incident, "resolved", 0)
+	w.step()
+	w.reopen(incident)
+	w.net.status(200)
+	w.run(time.Minute, time.Second)
+	want(t, "row", w.queue(), []string{"sent 1 -", "dropped 1 the incident was reopened"})
 }
 
 func TestFR_NOTIF_02_N5_L6_4_WhatCannotOrMustNotBeSentIsDroppedWithATrace(t *testing.T) {
