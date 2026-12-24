@@ -54,8 +54,8 @@ With Docker:
 
 ```sh
 docker compose stop hub
-docker compose cp -a hub:/var/lib/hostwatch ./hostwatch-data
-docker compose cp -a hub:/etc/hostwatch ./hostwatch-config
+docker compose cp hub:/var/lib/hostwatch ./hostwatch-data
+docker compose cp hub:/etc/hostwatch ./hostwatch-config
 docker compose start hub
 ```
 
