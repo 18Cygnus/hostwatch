@@ -32,11 +32,16 @@ log_level = "info"
 
 With Docker these are the volumes `hostwatch_hostwatch-config` and `hostwatch_hostwatch-data`, owned by UID 65532. The data folder has to be on a local disk, not on NFS or SMB.
 
-The key and the data are in two folders on purpose, so a copy of the data does not carry the key. Keep the recovery key in a password manager. To print it again:
+The key and the data are in two folders on purpose, so a copy of the data does not carry the key. Keep the recovery key in a password manager. To print it again with systemd:
 
 ```sh
-sudo -u hostwatch hw master-key show        # systemd
-docker compose exec hub /hw master-key show # Docker
+sudo -u hostwatch hw master-key show
+```
+
+With Docker:
+
+```sh
+docker compose exec hub /hw master-key show
 ```
 
 ## Backing up by hand
