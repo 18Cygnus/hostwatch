@@ -3,6 +3,7 @@ package e2e
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"maps"
 	"os"
 	"runtime"
@@ -90,7 +91,8 @@ func stopped() {
 func await(failure string, done func() bool) {
 	for since := clock.Stopwatch(); !done(); time.Sleep(50 * time.Microsecond) {
 		if since() > 20*time.Second {
-			panic(failure + ":\n" + strings.Join(goroutines(), "\n\n"))
+			fmt.Fprintln(os.Stderr, strings.Join(goroutines(), "\n\n"))
+			panic(failure)
 		}
 	}
 }

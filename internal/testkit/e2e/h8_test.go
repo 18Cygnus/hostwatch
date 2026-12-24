@@ -53,19 +53,27 @@ func TestNFR_18_H8_01_TheStreamAndItsKeepaliveWaitOnTheFakeClock(t *testing.T) {
 	w := newWorld(t)
 	w.start()
 	b := w.admin()
-	live := b.stream()
+	live, since := b.stream(), clock.Stopwatch()
 	for beat := range 3 {
 		w.advance(15 * time.Second)
 		w.eventually("keepalive "+strconv.Itoa(beat+1), func() bool { return strings.Count(live.lines.String(), ":keepalive") > beat })
 	}
+	if took := since(); took > 10*time.Second {
+		t.Fatalf("three keepalives took %v of real time", took)
+	}
 	w.agent("a", b.token()).start()
 	w.until("host.created", time.Minute, func() bool { return len(live.events("host.created")) == 1 })
+	b.want(204, "POST", "/api/v1/auth/logout", "")
+	w.until("bye", time.Minute, func() bool { return len(live.events("bye")) == 1 })
+	w.advance(15 * time.Second)
+	w.advance(15 * time.Second)
 }
 
 func TestNFR_18_H8_02_AdvanceWaitsForASlowBackgroundJob(t *testing.T) {
 	w := newWorld(t)
 	w.start()
-	w.advance(time.Minute)
+	now := w.hubTime()
+	w.advance(now.Truncate(time.Minute).Add(time.Minute + 4*time.Second).Sub(now))
 	db := w.beside()
 	held, err := db.Begin()
 	if err != nil {
@@ -77,7 +85,7 @@ func TestNFR_18_H8_02_AdvanceWaitsForASlowBackgroundJob(t *testing.T) {
 		<-clock.After(200 * time.Millisecond)
 		released <- held.Rollback()
 	}()
-	w.advance(10 * time.Minute)
+	w.advance(time.Second)
 	if took := since(); took < 200*time.Millisecond {
 		t.Fatalf("advance returned after %v, while the job was still blocked", took)
 	}
