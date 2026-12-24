@@ -38,10 +38,12 @@ var oracleRules = []struct {
 	{"page", "check_failing", "wake", "check", "c1", `{"fail_count":2,"recover_count":2}`, 0},
 }
 
+const holdsTheModelGraceAt120s = "h4"
+
 var oracleHosts = []struct {
 	name, group string
 	interval    int
-}{{"h1", "main", 15}, {"h2", "main", 30}, {"h3", "slow", 15}, {"h4", "away", 30}}
+}{{"h1", "main", 15}, {"h2", "main", 30}, {"h3", "slow", 15}, {holdsTheModelGraceAt120s, "away", 30}}
 
 var oracleChecks = []struct{ name, host string }{{"c1", "h1"}, {"c2", "h2"}, {"c3", "h3"}, {"c4", ""}}
 
