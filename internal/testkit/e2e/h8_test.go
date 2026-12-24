@@ -100,6 +100,17 @@ func TestNFR_18_H8_02_AdvanceWaitsForASlowBackgroundJob(t *testing.T) {
 	}
 }
 
+func TestNFR_18_H8_02_AnAdvanceWaitsForTheJobsAHubIsStillRunning(t *testing.T) {
+	w := newWorld(t)
+	w.start()
+	w.terminate()
+	w.alter(true, "DELETE FROM metrics_meta")
+	w.alter(true, "INSERT INTO host_samples (host_id, ts, agent_ts) VALUES ('hst_gone', 0, 0)")
+	w.start()
+	w.advance(10 * time.Minute)
+	w.caughtUp(w.beside(), "after a start that was still rolling up")
+}
+
 func TestNFR_18_H8_03_AHubWhoseJobsWaitOnTheFakeClockStops(t *testing.T) {
 	w := newWorld(t)
 	w.start()
@@ -174,7 +185,11 @@ func TestNFR_18_H8_02_ALoopIsWaitingOnlyInItsOwnSelect(t *testing.T) {
 	}
 	go l.run(timers)
 	await("the loop never waited", waiting)
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	l.wake <- struct{}{}
+	if waiting() {
+		t.Fatal("a loop that was woken and has not run yet counts as waiting")
+	}
 	<-l.working
 	if waiting() {
 		t.Fatal("a loop woken by a channel counts as waiting while it works")
