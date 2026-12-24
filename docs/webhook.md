@@ -13,12 +13,12 @@ A webhook channel with format `json` sends each message as one HTTP `POST` to yo
 | Field | Meaning |
 |---|---|
 | `event` | Why the message was sent. See the list below. |
-| `urgency` | `wake` or `today`: the urgency of the alert rule. A `resolved` message keeps it, so do not page anyone for it. |
+| `urgency` | `wake` or `today`: the urgency of the alert rule. A `resolved` message keeps it, so do not page anyone for it. A `test` message has `wake` when a rule that wakes you uses the channel. |
 | `title` | One line, at most 120 characters. |
 | `link` | A page of your hub. Left out when the hub has no public URL. |
 | `alerts` | The alerts in this message. Left out when there are none. |
 
-Each entry of `alerts` has a `title` and may have these:
+Each entry of `alerts` has a `title` and may have the fields below. Its `title`, `host`, `value` and `threshold` are one line of at most 120 characters each. All alerts are in the JSON; only the chat formats leave some out, and say how many, when a message is too long for the service.
 
 | Field | Meaning |
 |---|---|
