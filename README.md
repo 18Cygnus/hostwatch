@@ -189,7 +189,7 @@ make build      # bin/hw, CGO disabled
 make build-all  # linux/amd64 and linux/arm64 into dist/
 ```
 
-`make check` runs the tests without network through `unshare -rn`. Stock Ubuntu blocks that: run `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` (until the next reboot), or `make check OFFLINE=` to run them with network.
+`make check` runs the tests without network through `unshare -rn`. Stock Ubuntu blocks that: run `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` (until the next reboot), or `make check OFFLINE=` to run them with network. The tests that need such a namespace are then skipped, and the output counts them.
 
 `go run -tags dev ./cmd/hw hub --data-dir /tmp/hw --config-dir /tmp/hw-config` starts a hub that shows the whole UI with demo data.
 

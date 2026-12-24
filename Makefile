@@ -4,6 +4,7 @@ PKG         := $(shell $(GO) list -m)
 LDFLAGS     := -s -w -X $(PKG)/internal/version.Version=$(VERSION)
 OFFLINE     ?= unshare -rn sh -c 'ip link set lo up && exec "$$@"' --
 SPEC_DIR    ?= $(HOME)/Study/prototypes/vps-dashboard/spec
+GOTEST      = $(if $(strip $(OFFLINE)),$(OFFLINE),scripts/test-counting-skips) $(GO) test
 MAX_BINARY_BYTES := 41943040
 DEV_PACKAGES := ./internal/cli ./internal/devtools ./web
 CONTRACTS   := openapi.yaml schema-hostwatch.sql schema-metrics.sql
@@ -45,13 +46,13 @@ offline:
 
 test-race: offline
 	$(GO) mod download
-	$(OFFLINE) $(GO) test -race -count=1 $(TEST_PKGS)
+	$(GOTEST) -race -count=1 $(TEST_PKGS)
 
 test-extra: offline
 	$(GO) mod download
-	$(OFFLINE) $(GO) test -race -count=1 -tags dev $(DEV_PACKAGES)
-	$(OFFLINE) $(GO) test -count=1 -run '^TestFR_AUTH_05_S1_08_BurstPeakRSS$$' ./internal/auth
-	$(OFFLINE) $(GO) test -count=1 -p 1 -run '_Timing_|_H3_02_' ./internal/api ./internal/hub
+	$(GOTEST) -race -count=1 -tags dev $(DEV_PACKAGES)
+	$(GOTEST) -count=1 -run '^TestFR_AUTH_05_S1_08_BurstPeakRSS$$' ./internal/auth
+	$(GOTEST) -count=1 -p 1 -run '_Timing_|_H3_02_' ./internal/api ./internal/hub
 
 ui-diff:
 	scripts/ui-diff

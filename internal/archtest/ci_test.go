@@ -1,6 +1,7 @@
 package archtest
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -220,7 +221,7 @@ func TestCI_R0_09_BlockedUnshareStopsWithOneLineNamingTheWayOut(t *testing.T) {
 				t.Errorf("%s: %q does not name %s", target, out, way)
 			}
 		}
-		if out, err := makeOffline(target, "OFFLINE="); err != nil || !strings.Contains(out, "test -race") || strings.Contains(out, "apparmor") {
+		if out, err := makeOffline(target, "OFFLINE="); err != nil || !strings.Contains(out, "0 tests skipped") || strings.Contains(out, "apparmor") {
 			t.Errorf("%s without a namespace: %v %q", target, err, out)
 		}
 	}
@@ -328,4 +329,34 @@ func TestNFR_12_R0_04_OnlyAWellFormedTagOnMainIsReleased(t *testing.T) {
 	accepted("0.1.0-alpha.2", "v0.1.0-alpha.2")
 	git("commit", "-q", "--allow-empty", "-m", "not merged")
 	refused("v0.1.0-alpha.2")
+}
+
+func TestCI_R0_09_TestsWithNetworkSayWhatTheySkipped(t *testing.T) {
+	script, err := filepath.Abs("../../scripts/test-counting-skips")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := func(exit string) string {
+		path := filepath.Join(t.TempDir(), "go")
+		body := "#!/bin/sh\necho \"$@\"\ncat <<'END'\n=== RUN   TestA\n--- PASS: TestA (0.00s)\n=== RUN   TestB\n    b_test.go:1: no user namespaces\n" +
+			"--- SKIP: TestB (0.00s)\n    --- SKIP: TestC/0 (0.00s)\nok  \texample.test/a\t0.1s\nEND\nexit " + exit + "\n"
+		if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	out, err := exec.Command(script, fake("0"), "test", "./...").Output()
+	if err != nil || string(out) != "ok  \texample.test/a\t0.1s\n--- SKIP: TestB (0.00s)\n    --- SKIP: TestC/0 (0.00s)\n2 tests skipped\n" {
+		t.Errorf("passing: %v\n%q", err, out)
+	}
+	out, err = exec.Command(script, fake("3"), "test", "./...").Output()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 3 {
+		t.Errorf("a failing run: %v", err)
+	}
+	for _, want := range []string{"test ./... -v\n", "b_test.go:1: no user namespaces", "--- SKIP: TestB", "2 tests skipped"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("a failing run hides %q:\n%s", want, out)
+		}
+	}
 }
