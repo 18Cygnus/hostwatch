@@ -17,6 +17,7 @@ import (
 
 	"github.com/18cygnus/hostwatch/internal/netguard"
 	"github.com/18cygnus/hostwatch/internal/notify"
+	"github.com/18cygnus/hostwatch/internal/secrets"
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
 
@@ -287,5 +288,30 @@ func TestFR_NOTIF_01_1_NtfyConfigIsChecked(t *testing.T) {
 	c.Normalize()
 	if field, to := c.Destination(); c.BaseURL != "https://ntfy.sh" || c.Summary() != "ntfy.sh" || field != "base_url" || to != "https://ntfy.sh" {
 		t.Error(c.BaseURL, c.Summary())
+	}
+}
+
+func TestFR_NOTIF_02_ASealedConfigOpensOnlyWithItsKeyChannelAndType(t *testing.T) {
+	key, err := secrets.Create(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := secrets.Create(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "chn_00000000000000000000000000"
+	sealed := key.Seal(secrets.ChannelConfig(id), []byte(`{"base_url":"https://ntfy.example","topic":"t"}`))
+	got, ok := notify.Open(key, id, "ntfy", sealed)
+	if ntfy, is := got.(*notify.Ntfy); !ok || !is || ntfy.Topic != "t" || ntfy.BaseURL != "https://ntfy.example" {
+		t.Error(got, ok)
+	}
+	if empty, ok := notify.Open(other, id, "ntfy", sealed); ok || empty.Secrets()["topic"] != "" {
+		t.Error("another key opened it", empty)
+	}
+	for _, bad := range []struct{ id, kind string }{{"chn_00000000000000000000000001", "ntfy"}, {id, "email"}} {
+		if _, ok := notify.Open(key, bad.id, bad.kind, sealed); ok {
+			t.Error(bad, "opened")
+		}
 	}
 }

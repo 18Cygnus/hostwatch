@@ -2,6 +2,7 @@ package notify
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/18cygnus/hostwatch/internal/netguard"
+	"github.com/18cygnus/hostwatch/internal/secrets"
 )
 
 type Event string
@@ -59,6 +61,15 @@ func New(kind string) (Config, bool) {
 		return &Ntfy{}, true
 	}
 	return nil, false
+}
+
+func Open(key secrets.Key, channelID, kind string, sealed []byte) (Config, bool) {
+	config, known := New(kind)
+	if !known {
+		return nil, false
+	}
+	data, err := key.Open(secrets.ChannelConfig(channelID), sealed)
+	return config, err == nil && json.Unmarshal(data, config) == nil
 }
 
 type Client interface {

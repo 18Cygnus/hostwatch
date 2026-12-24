@@ -83,12 +83,7 @@ func instant(seconds int64) *time.Time {
 }
 
 func (v channels) open(c storeconfig.Channel) (notify.Config, bool) {
-	config, known := notify.New(c.Type)
-	if !known {
-		return nil, false
-	}
-	data, err := v.key.Open(secrets.ChannelConfig(c.ID), c.ConfigEnc)
-	return config, err == nil && json.Unmarshal(data, config) == nil
+	return notify.Open(v.key, c.ID, c.Type, c.ConfigEnc)
 }
 
 func (v channels) view(r *http.Request, c storeconfig.Channel) channelView {
