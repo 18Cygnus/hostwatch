@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -94,6 +95,21 @@ func TestFR_CHECK_03_1_HEADIsSentAsHEAD(t *testing.T) {
 	}
 	s.Keyword = "needle"
 	expect(t, probe(t, s), Keyword, 200)
+}
+
+func TestFR_CHECK_03_TheTargetSeesWhoIsAsking(t *testing.T) {
+	var seen sync.Map
+	target := web(t, func(_ http.ResponseWriter, r *http.Request) { seen.Store("after the redirect", r.UserAgent()) })
+	url := web(t, func(w http.ResponseWriter, r *http.Request) {
+		seen.Store("first", r.UserAgent())
+		http.Redirect(w, r, target, http.StatusFound)
+	})
+	expect(t, probe(t, httpSpec(url)), "", 200)
+	for _, hop := range []string{"first", "after the redirect"} {
+		if agent, _ := seen.Load(hop); agent != "hostwatch" {
+			t.Error(hop, "User-Agent", agent)
+		}
+	}
 }
 
 func TestFR_CHECK_03_3_AtMostFiveRedirects(t *testing.T) {

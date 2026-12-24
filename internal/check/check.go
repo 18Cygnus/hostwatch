@@ -121,6 +121,7 @@ func (p *Prober) http(ctx context.Context, s Spec, r *Result) error {
 	if err != nil {
 		return err
 	}
+	req.Header.Set("User-Agent", "hostwatch")
 	var leaf atomic.Pointer[x509.Certificate]
 	if req.URL.Scheme == "https" {
 		req = req.WithContext(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
