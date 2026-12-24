@@ -126,3 +126,57 @@ func TestNFR_18_H8_05_AFailingJobHoldsNeitherAdvanceNorTheJobDueWithIt(t *testin
 		})
 	}
 }
+
+type looper struct{ wake, working, release, never chan struct{} }
+
+func (l *looper) run(timers clock.Timers) {
+	beat := timers.After(time.Hour)
+	for {
+		select {
+		case _, open := <-l.wake:
+			if !open {
+				return
+			}
+			l.work()
+		case <-beat:
+		}
+	}
+}
+
+func (l *looper) work() {
+	l.working <- struct{}{}
+	select {
+	case <-l.release:
+	case <-l.never:
+	}
+}
+
+func TestNFR_18_H8_02_ALoopIsWaitingOnlyInItsOwnSelectWithItsTimerStillToCome(t *testing.T) {
+	const name = internal + "testkit/e2e.(*looper).run"
+	hubWaiters[name] = true
+	defer delete(hubWaiters, name)
+	timers := &hubTimers{Fake: clock.NewFake(time.Unix(0, 0)), waits: map[string]wait{}}
+	l := &looper{wake: make(chan struct{}), working: make(chan struct{}), release: make(chan struct{})}
+	waiting := func() bool { return timers.parked(false, true) }
+	if timers.parked(true, true) {
+		t.Fatal("a ready hub whose loop has not started counts as waiting")
+	}
+	go l.run(timers)
+	await("the loop never waited", waiting)
+	l.wake <- struct{}{}
+	<-l.working
+	if waiting() {
+		t.Fatal("a loop woken by a channel counts as waiting while it works")
+	}
+	l.release <- struct{}{}
+	await("the loop never waited again", waiting)
+	timers.Advance(time.Hour)
+	for range 200 {
+		if waiting() {
+			t.Fatal("a loop whose timer fired and was not armed again counts as waiting")
+		}
+		time.Sleep(50 * time.Microsecond)
+	}
+	close(l.wake)
+	await("a loop that returned is still waited for", waiting)
+}

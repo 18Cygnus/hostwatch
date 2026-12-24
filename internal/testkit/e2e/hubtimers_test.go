@@ -55,22 +55,36 @@ func (h *hubTimers) parked(ready, lookForExits bool) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	missing := maps.Clone(hubWaiters)
+	var fired []string
 	for id, w := range h.waits {
-		if w.due > h.Elapsed() {
+		switch {
+		case w.due > h.Elapsed():
 			delete(missing, w.in)
-			continue
-		}
-		if !lookForExits || slices.ContainsFunc(goroutines(), func(g string) bool {
-			return strings.HasPrefix(g, id) && strings.Contains(g, "\n"+w.in+"(")
-		}) {
+		case lookForExits:
+			fired = append(fired, id)
+		default:
 			return false
 		}
-		delete(h.waits, id)
 	}
 	for _, loop := range missing {
 		if ready && loop {
 			return false
 		}
+	}
+	for _, g := range goroutines() {
+		state, frames, _ := strings.Cut(g, "\n")
+		for name := range hubWaiters {
+			if !strings.Contains(frames, name+"(") {
+				continue
+			}
+			selecting := strings.HasPrefix(frames, name+"(") && strings.Contains(state, "[select")
+			if !selecting || slices.ContainsFunc(fired, func(id string) bool { return strings.HasPrefix(g, id) }) {
+				return false
+			}
+		}
+	}
+	for _, id := range fired {
+		delete(h.waits, id)
 	}
 	return true
 }
