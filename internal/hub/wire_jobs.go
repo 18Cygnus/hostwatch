@@ -137,12 +137,12 @@ func newJobs(db *sqlitex.DB, c clock.Clock, log *slog.Logger) *jobs {
 	return &jobs{db, c, log, map[string]time.Time{}}
 }
 
-func (j *jobs) run(ctx context.Context) {
+func (j *jobs) run(ctx context.Context, timers clock.Timers) {
 	for ctx.Err() == nil {
 		j.tick(ctx)
 		select {
 		case <-ctx.Done():
-		case <-clock.After(jobTick):
+		case <-timers.After(jobTick):
 		}
 	}
 	last, cancel := context.WithTimeout(context.Background(), finalRun)
