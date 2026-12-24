@@ -71,7 +71,7 @@ docker compose start hub
 
 **This deletes what the hub holds now.** Hosts added after the copy was made have to be added again.
 
-With systemd, in the folder that holds the two files. On a new machine, install the hub first.
+With systemd, in the folder that holds the two files. On a new machine, install the hub first, and point the same name at it: sign-in and agents only work at the public URL saved in the copy.
 
 ```sh
 sudo systemctl stop hostwatch-hub
@@ -184,7 +184,7 @@ server {
 
 Keep `$http_host`: `$host` drops the port, and a hub at `https://name:8443` then refuses sign-in. Do not add basic auth to the proxy; it blocks the agents and the API.
 
-With Docker Compose, delete the whole `caddy` service from `compose.yaml`, and point the proxy at `http://172.30.0.10:8080` instead of `127.0.0.1:8080`. Delete the service, do not only leave it stopped: the next `docker compose up -d` would start it again.
+With Docker Compose, delete the whole `caddy` service from `compose.yaml`, and point the proxy at `http://172.30.0.10:8080` instead of `127.0.0.1:8080`. Delete the service, do not only leave it stopped, or the next `docker compose up -d` starts it again. Then run `docker compose up -d --remove-orphans`, which also removes a Caddy that is already running and holds ports 80 and 443.
 
 ## Problems
 
@@ -195,7 +195,7 @@ With Docker Compose, delete the whole `caddy` service from `compose.yaml`, and p
 | `address already in use` on port 8080 | Set `listen` in `hub.toml` to a free port and use that port in the proxy |
 | `Pool overlaps` from Docker | Another network uses `172.30.0.0/24`: change the subnet, `ipv4_address` and `HOSTWATCH_TRUSTED_PROXIES` in `compose.yaml` together |
 | You changed the `Caddyfile` of a running Compose setup | `docker compose restart caddy` |
-| A private network without HTTPS | With systemd, set `listen = "0.0.0.0:8080"` and remove `trusted_proxies`. With Compose, delete the `caddy` service, add `ports: ["8080:8080"]` to `hub` and delete the `HOSTWATCH_TRUSTED_PROXIES` line. Anyone on that network can then read the traffic, and agents need `--allow-insecure-http` |
+| A private network without HTTPS | With systemd, set `listen = "0.0.0.0:8080"` and remove `trusted_proxies`. With Compose, delete the `caddy` service, add `ports: ["8080:8080"]` to `hub`, delete the `HOSTWATCH_TRUSTED_PROXIES` line and run `docker compose up -d --remove-orphans`. Anyone on that network can then read the traffic, and agents need `--allow-insecure-http` |
 | The hub is behind a home router | Forward ports 80 and 443 to it, or use Tailscale or Cloudflare Tunnel. The hub server itself often cannot reach its own public name: point the name at its local address in `/etc/hosts` |
 
 ## A mistyped public URL

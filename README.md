@@ -18,7 +18,7 @@ Releases are not signed. A later alpha may need a fresh install; [CHANGELOG.md](
 ## What you need
 
 - For the hub: a Linux server (amd64 or arm64) with a public IP address, ports 80 and 443 open, and a DNS name that points to it. The examples use `hub.example.net`; put your own name in its place.
-- For each server you watch: Linux with systemd, or Docker, and outgoing HTTPS to the hub.
+- For each server you watch: Linux with systemd, or Docker, outgoing HTTPS to the hub, and to github.com to download the agent (ghcr.io with Docker).
 
 Agents need HTTPS with a certificate their system trusts, so the hub sits behind a proxy. The examples use [Caddy](https://caddyserver.com/), which gets the certificate by itself. No public address or no domain? See [other ways to get HTTPS](docs/deploy/hub.md#other-ways-to-get-https).
 
