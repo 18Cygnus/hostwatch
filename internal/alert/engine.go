@@ -342,7 +342,7 @@ func (e *Engine) closeUncovered(p *pass, offline bool) {
 		if kind == "check" {
 			host = checkHosts[id]
 		}
-		if !p.includes(host, kind == "check") || !p.judges(i.RuleID) || e.cancelled(key) {
+		if !p.includes(host, kind == "check") || !p.judges(i.RuleID) {
 			continue
 		}
 		var err error
