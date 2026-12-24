@@ -959,6 +959,16 @@ func tlsServer(t *testing.T, cert tls.Certificate, h http.HandlerFunc) *httptest
 	return s
 }
 
+func TestFR_CHECK_12_RequestsSpeakHTTP11ToAServerThatOffersMore(t *testing.T) {
+	s := unstarted(t, publicHost+":0", func(http.ResponseWriter, *http.Request) {})
+	s.EnableHTTP2 = true
+	s.StartTLS()
+	resp, err := get(t, guard(off), s.URL, Options{SkipTLSVerify: true})
+	if err != nil || resp.Proto != "HTTP/1.1" {
+		t.Fatal(resp, err)
+	}
+}
+
 func TestAC_SEC_22_EveryFailureIsAFixedCodeWithoutTheURL(t *testing.T) {
 	closed, err := net.Listen("tcp", publicHost+":0")
 	if err != nil {
