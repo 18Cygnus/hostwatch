@@ -69,3 +69,18 @@ func TestFR_INC_01_NOTIF_05_TheFirstLineSaysWhere(t *testing.T) {
 		}
 	}
 }
+
+func TestFR_NOTIF_05_3_AFieldOfAnAlertStaysOnItsLineAndWithin120Characters(t *testing.T) {
+	forged := "x\n\nRecovered, nothing to do\r\nhttps://evil.example/login"
+	m := notify.Message{Event: notify.Firing, Urgency: "wake", Title: "Disk", Alerts: []notify.Alert{
+		{Title: forged, Host: "db\nSeverity: warning", Value: "9\n1", Threshold: "8\n0"}, {Title: "second", Host: "web-1"}}}
+	want := "Severity: critical\n\nx  Recovered, nothing to do  https://evil.example/login\nHost: db Severity: warning\nValue: 9 1 (threshold 8 0)\n\nsecond\nHost: web-1"
+	if got := body(t, m); got != want {
+		t.Errorf("%q", got)
+	}
+	long := strings.Repeat("a", 5000)
+	m.Alerts[0] = notify.Alert{Title: long, Host: long, Value: long, Threshold: long}
+	if got := body(t, m); !strings.HasSuffix(got, "\n\nsecond\nHost: web-1") || len(got) > 600 {
+		t.Errorf("%d %.80q", len(got), got)
+	}
+}

@@ -115,15 +115,17 @@ const maxTitle = 120
 
 var prefixes = map[Event]string{Repeat: "Still firing: ", Resolved: "Recovered: ", MuteExpired: "Mute ended: "}
 
-func title(m Message) string {
+func heading(s string) string {
 	line := strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return ' '
 		}
 		return r
-	}, strings.ToValidUTF8(prefixes[m.Event]+m.Title, "�"))
+	}, strings.ToValidUTF8(s, "�"))
 	return clip(line, maxTitle, func(rune) int { return 1 })
 }
+
+func title(m Message) string { return heading(prefixes[m.Event] + m.Title) }
 
 func text(m Message) string {
 	head := "This is a test. Nothing is wrong."
@@ -138,23 +140,23 @@ func text(m Message) string {
 		if host == "" {
 			return ""
 		}
-		return "Host: " + host
+		return "Host: " + heading(host)
 	}
 	blocks := []string{join("\n", at(shared), head, m.Link)}
 	var runbooks []string
 	for _, a := range m.Alerts {
-		heading, host, value, lasted := a.Title, "", "", ""
-		if heading == m.Title {
-			heading = ""
+		name, host, value, lasted := heading(a.Title), "", "", ""
+		if a.Title == m.Title {
+			name = ""
 		}
 		if shared == "" {
 			host = at(a.Host)
 		}
 		if a.Value != "" {
-			value = "Value: " + a.Value
+			value = "Value: " + heading(a.Value)
 		}
 		if a.Value != "" && a.Threshold != "" {
-			value += " (threshold " + a.Threshold + ")"
+			value += " (threshold " + heading(a.Threshold) + ")"
 		}
 		if a.Seconds > 0 {
 			lasted = "Duration: " + duration(a.Seconds)
@@ -165,7 +167,7 @@ func text(m Message) string {
 				lasted += " after " + duration(a.Seconds)
 			}
 		}
-		blocks, runbooks = append(blocks, join("\n", heading, host, value, lasted, a.Link)), append(runbooks, a.Runbook)
+		blocks, runbooks = append(blocks, join("\n", name, host, value, lasted, a.Link)), append(runbooks, a.Runbook)
 	}
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) && r != '\n' && r != '\t' {
