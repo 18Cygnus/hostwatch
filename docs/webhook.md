@@ -1,6 +1,6 @@
 # Webhook messages
 
-A webhook channel with format `json` sends each message as one HTTP `POST` to your URL.
+A webhook channel with format `json` sends each message as one HTTP `POST` to your URL. The formats `discord` and `slack` send a chat message in the shape those services expect, not the JSON below.
 
 - The body is JSON and `Content-Type` is `application/json`.
 - `User-Agent` is `hostwatch/` followed by the hub's version.

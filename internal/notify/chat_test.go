@@ -123,7 +123,8 @@ func TestFR_NOTIF_01_1_WebhookFormatsAreJSONDiscordAndSlack(t *testing.T) {
 		}
 	}
 	r := receive(t, nil)
-	if _, err := send(&notify.Webhook{URL: r.URL, Format: "teams"}, chatty); err == nil || err.Error() != "connect_failed" || len(r.hits) != 0 {
-		t.Error("an unknown format was sent", err)
+	got, err := result(t, &notify.Webhook{URL: r.URL, Format: "teams"})
+	if got != (notify.Result{Final: true}) || err == nil || err.Error() != "connect_failed" || len(r.hits) != 0 {
+		t.Error("an unknown format was sent", got, err)
 	}
 }
