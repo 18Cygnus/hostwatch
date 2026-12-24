@@ -38,7 +38,7 @@ func bootstrapToken(args []string, stdout, stderr io.Writer) int {
 	defer db.Close()
 	setupCode, expires, err := auth.New(db.Hostwatch, clock.Real{}, slog.New(slog.NewTextHandler(stderr, nil)), nil).RotateSetupCode(ctx)
 	if errors.Is(err, auth.ErrSetupCompleted) {
-		return fail(errors.New("a user already exists, so there is no setup code; use hw user create-admin"))
+		return fail(errors.New("a user already exists, so there is no setup code. This alpha cannot reset a password yet"))
 	}
 	if err != nil {
 		return fail(err)

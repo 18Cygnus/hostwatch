@@ -178,7 +178,7 @@ test('FR_UI_01 O_5 host detail holds no sample text, no restart and nothing that
   const { hub, app } = await openHost(t, { events });
   await until(() => app.view().includes('web-1 is back'), 'the events');
   assert.match(calls(hub, 'GET /api/v1/events').at(-1).search, /host_id=hst_web-1&since=/);
-  assert.match(app.view(), /Needs the process collector/);
+  assert.match(app.view(), /hostwatch does not collect processes/);
   assert.doesNotMatch(app.view(), /13:55|WIB|a day · full|All checks passing|Restart|Create alert|Add check|Alert at/);
   assert.equal($(app, '[data-act=restartpop], [data-act=chartalert], [data-act=newcheck]'), null);
 });
@@ -213,7 +213,7 @@ test('FR_HOST_06 U3_9 pause, edit and delete go to the hub and show at once; del
   $(app, '[data-act=hostpause]').click();
   await until(() => $(app, '[data-act=hostpause]').textContent === 'Resume', 'paused');
   assert.deepEqual(calls(hub, 'PATCH /api/v1/hosts/hst_web-1')[0].body, { paused: true });
-  await until(() => /Paused web-1\. Its agent keeps reporting and raises no alerts; values are hidden meanwhile\./.test($(app, '#toasts').textContent), 'what pausing does');
+  await until(() => /Paused web-1\. Its agent keeps reporting; values are hidden meanwhile\./.test($(app, '#toasts').textContent), 'what pausing does');
   $(app, '[data-act=hostedit]').click();
   await until(() => $(app, '#he-name'), 'the form');
   $(app, '#he-name').value = 'db-9';

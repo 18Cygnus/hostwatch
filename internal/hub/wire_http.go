@@ -49,7 +49,7 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 		wireChannels(db, accounts, key, stream, o),
 		map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))}, agents.Handlers())
 	jobs := newJobs(db, o.Clock, o.Log)
-	o.background.Go(func() { jobs.run(ctx) })
+	o.background.Go(func() { jobs.run(ctx, o.Timers) })
 	return wrap(o, routes, currentPublicURL(ctx, db.Hostwatch, o.Log)), nil
 }
 

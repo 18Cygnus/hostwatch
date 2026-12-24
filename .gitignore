@@ -13,3 +13,4 @@ web/tools/node_modules/
 web/tools/test-results/
 web/tools/test-results-hub/
 web/tools/api.d.ts
+!internal/store/migrations/testdata/*.db

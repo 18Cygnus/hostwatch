@@ -13,7 +13,7 @@ The local spec is the source of the three contracts: `make spec-sync` copies the
 ## Source of truth
 
 - The design spec is the contract. Read the FR and AC entries for your task before writing code.
-- Code packages never edit the in-repo `spec/`, and never edit `spec/openapi.yaml`. The one exception is the schema: until the first tagged release, `spec/schema-hostwatch.sql` or `spec/schema-metrics.sql` change in the same PR as the matching `0001_init.sql` edit, with lead approval (build plan 2.4). Any other spec change is reviewed by the owner.
+- Code packages never edit the in-repo `spec/`, and never edit `spec/openapi.yaml`. The one exception is the schema, with lead approval (build plan 2.4). Since `v0.1.0-alpha.1` both `0001_init.sql` are frozen and a test compares their hashes: a schema change is a new migration, in the same PR as the matching change of `spec/schema-hostwatch.sql` or `spec/schema-metrics.sql`. A `hostwatch.db` migration also needs the backup before upgrade, or a set-up hub refuses to start; `scripts/db-fixture` made the `alpha.1` database that the test opens. Any other spec change is reviewed by the owner.
 - If a requirement contradicts another or cannot be tested, stop on that part and ask the coordinator, naming the requirement ID. Do not pick an answer silently.
 - Do not cut features on your own. If you run out of time, report it.
 
@@ -24,6 +24,7 @@ The local spec is the source of the three contracts: `make spec-sync` copies the
 - `make ui-check` must also pass before a commit that changes `web/`, `scripts/ui-*`, `scripts/gen-api-types` or `spec/openapi.yaml`. It runs `scripts/ui-lint`, the types of `web/static/js/api` (`scripts/gen-api-types` and `tsc`), `scripts/ui-names` (no release script may use a name only a dev build has) and the node tests in `web/tools/test`. It needs Node 24 and runs `npm ci` in `web/tools`. CI runs both targets on every PR.
 - CI splits the two targets into the jobs `lint`, `test` (one per `SHARD_*` in the Makefile), `build` and `ui`, gated by `check`; a new package lands in shard `rest`. Only pushes to `main` save the Go caches.
 - Long or heavy tests: `gh workflow run heavy.yml -f ref=<branch or full sha> -f command='<bash>' [-f minutes=30]`, then `gh run watch <id> --exit-status` and `gh run download <id> -n out`. The command runs as an unprivileged user; `out/` and the log are public.
+- A tag `vX.Y.Z` or `vX.Y.Z-alpha.N` on `main` releases through `.github/workflows/release.yml`; only the owner or lead pushes tags. The version needs a `## X.Y.Z` heading in `CHANGELOG.md` and the same number in `README.md` and `deploy/docker/compose.hub.yaml`.
 - `hw dev` (`make build-dev`) exists only under the `dev` build tag. `make check` tests the whole module without the tag, as it is released, and `DEV_PACKAGES` once more with it.
 - A performance claim (faster, fewer allocations) comes with `benchstat` output: save two `go test -bench` runs to files and compare them with `make benchcmp OLD=old.txt NEW=new.txt`.
 - Before opening or updating a PR, run the pstack `no-comments` skill (Comment Sicko) on the diff and fix what it accepts.

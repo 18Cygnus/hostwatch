@@ -1,0 +1,5 @@
+hub.example.net {
+	reverse_proxy hub:8080 {
+		flush_interval -1
+	}
+}
