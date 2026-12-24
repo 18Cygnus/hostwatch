@@ -1277,3 +1277,22 @@ func TestFR_AGENT_11_H6_07_AReinstallOnAnHTTPHubWithoutTheFlagSaysWhy(t *testing
 		b.ok("--version", "0.1.0", "--allow-insecure-http")
 	})
 }
+
+func TestFR_AGENT_11_R0_10_APrereleaseIsDownloadedFromItsOwnTag(t *testing.T) {
+	eachShell(t, func(t *testing.T, shell []string) {
+		h := newHub(t)
+		const version = "0.1.0-alpha.1"
+		b := newBox(t, shell, h)
+		b.script, b.env["https_proxy"] = InstallScript(h.URL, version), "http://127.0.0.1:1"
+		want := "https://github.com/18Cygnus/hostwatch/releases/download/v" + version + "/" + archiveName(version)
+		if r := b.run("--token", "hwe_TESTSECRET"); r.code != 4 || !strings.Contains(r.stderr, want) {
+			t.Fatalf("exit %d %q", r.code, r.stderr)
+		}
+		delete(b.env, "https_proxy")
+		b.env["HW_DOWNLOAD_BASE"] = h.release(t, version, fakeBinary(version))
+		b.ok("--token", "hwe_TESTSECRET", "--version", "v"+version)
+		if b.read("bin/hw") != string(fakeBinary(version)) {
+			t.Fatal(b.read("calls"))
+		}
+	})
+}

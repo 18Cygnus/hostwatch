@@ -1,0 +1,54 @@
+services:
+  hub:
+    image: ghcr.io/18cygnus/hostwatch:0.1.0-alpha.1
+    command: ["hub"]
+    restart: unless-stopped
+    user: "65532:65532"
+    stop_grace_period: 20s
+    environment:
+      HOSTWATCH_LISTEN: "0.0.0.0:8080"
+      HOSTWATCH_TRUSTED_PROXIES: "172.30.0.0/24"
+    volumes:
+      - hostwatch-config:/etc/hostwatch
+      - hostwatch-data:/var/lib/hostwatch
+    sysctls:
+      net.ipv4.ping_group_range: "0 2147483647"
+    healthcheck:
+      test: ["CMD", "/hw", "healthcheck", "--url", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks:
+      default:
+        ipv4_address: 172.30.0.10
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - hub
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  hostwatch-config:
+  hostwatch-data:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,34 @@
+FROM --platform=$BUILDPLATFORM golang:1.27 AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+ARG TARGETOS TARGETARCH VERSION=dev
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
+    -ldflags "-s -w -X github.com/18cygnus/hostwatch/internal/version.Version=$VERSION" -o /out/hw-linux-$TARGETARCH ./cmd/hw
+
+FROM scratch AS bin
+COPY --from=build /out/ /
+
+FROM --platform=$BUILDPLATFORM golang:1.27 AS files
+RUN mkdir /empty
+
+FROM scratch AS image
+ARG TARGETARCH
+LABEL org.opencontainers.image.source=https://github.com/18Cygnus/hostwatch
+LABEL org.opencontainers.image.licenses=MIT
+COPY --from=files /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=bin --chmod=0755 /hw-linux-$TARGETARCH /hw
+USER 65532:65532
+ENTRYPOINT ["/hw"]
+
+FROM image AS agent
+COPY --from=files --chown=65532:65532 --chmod=0700 /empty /var/lib/hostwatch-agent
+HEALTHCHECK --start-period=30s CMD ["/hw", "agent", "status"]
+CMD ["agent", "run"]
+
+FROM image AS hub
+COPY --from=files --chown=65532:65532 --chmod=0700 /empty /etc/hostwatch
+COPY --from=files --chown=65532:65532 --chmod=0700 /empty /var/lib/hostwatch
+HEALTHCHECK --start-period=20s CMD ["/hw", "healthcheck"]
+CMD ["hub"]
