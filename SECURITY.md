@@ -8,4 +8,4 @@ Include what you found, how to reproduce it, and the version or commit you teste
 
 ## Supported versions
 
-None yet. hostwatch is pre-alpha and there are no releases. Once there is a tagged release, this section will list which versions get security fixes.
+hostwatch is an alpha. Only the newest release gets security fixes.

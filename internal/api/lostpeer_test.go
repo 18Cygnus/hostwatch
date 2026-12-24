@@ -18,6 +18,9 @@ const lostPeerChild = "HW_LOST_PEER_CHILD"
 
 func TestFR_HUB_07_V2_AStreamLostWithoutResetFreesItsSlot(t *testing.T) {
 	if os.Getenv(lostPeerChild) == "" {
+		if out, err := exec.Command("unshare", "-rn", "true").CombinedOutput(); err != nil && os.Getenv("CI") == "" {
+			t.Skipf("no user namespaces: %v %s", err, out)
+		}
 		child := exec.Command("unshare", "-rn", os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v", "-test.timeout=1m")
 		child.Env = append(os.Environ(), lostPeerChild+"=1")
 		out, err := child.CombinedOutput()

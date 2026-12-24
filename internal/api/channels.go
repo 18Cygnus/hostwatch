@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -21,7 +22,6 @@ import (
 	"github.com/18cygnus/hostwatch/internal/notify"
 	"github.com/18cygnus/hostwatch/internal/secrets"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
-	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
@@ -88,12 +88,7 @@ func instant(seconds int64) *time.Time {
 }
 
 func (v channels) open(c storeconfig.Channel) (notify.Config, bool) {
-	config, known := notify.New(c.Type)
-	if !known {
-		return nil, false
-	}
-	data, err := v.key.Open(secrets.ChannelConfig(c.ID), c.ConfigEnc)
-	return config, err == nil && json.Unmarshal(data, config) == nil
+	return notify.Open(v.key, c.ID, c.Type, c.ConfigEnc)
 }
 
 func (v channels) view(r *http.Request, c storeconfig.Channel) channelView {
@@ -238,38 +233,21 @@ func freeChannelName(ctx context.Context, tx *sqlitex.Tx, c storeconfig.Channel)
 func (v channels) authorized(r *http.Request, fn func(*sqlitex.Tx, time.Time) error) error {
 	ctx := r.Context()
 	return v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
-		if err := v.stillSignedIn(r); err != nil {
+		if err := stillValid(v.auth.ValidIn(ctx, tx, principalOf(r))); err != nil {
 			return err
 		}
 		return fn(tx, now)
 	})
 }
 
-func (v channels) stillSignedIn(r *http.Request) error {
-	valid, err := v.auth.Valid(r.Context(), principalOf(r))
+func stillValid(valid bool, err error) error {
 	if err == nil && !valid {
 		err = auth.ErrUnauthenticated
 	}
 	return err
 }
 
-type rulesBound struct {
-	ids      []string
-	statuses map[string]*readmodel.RuleStatus
-}
-
-func (b *rulesBound) read(ctx context.Context, tx *sqlitex.Tx, now time.Time, ids []string) (err error) {
-	b.ids = ids
-	b.statuses, err = readmodel.RuleStatuses(ctx, tx, "", now)
-	return err
-}
-
-func (v channels) changed(rules rulesBound) {
-	for _, id := range rules.ids {
-		v.publish("rule.state_changed", ruleStateChanged{id, rules.statuses[id].State})
-	}
-	v.publish("hub.status_changed", struct{}{})
-}
+func (v channels) changed() { v.publish("hub.status_changed", struct{}{}) }
 
 func (v channels) create(w http.ResponseWriter, r *http.Request) error {
 	var body notNull[struct {
@@ -310,7 +288,6 @@ func (v channels) create(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var view channelView
-	var rules rulesBound
 	if err := v.authorized(r, func(tx *sqlitex.Tx, now time.Time) error {
 		if err := freeChannelName(ctx, tx, stored); err != nil {
 			return err
@@ -321,12 +298,6 @@ func (v channels) create(w http.ResponseWriter, r *http.Request) error {
 		}
 		bound, err := storeconfig.BindUrgencies(ctx, tx, stored.ID, stored.DefaultUrgencies, now.Unix())
 		if err != nil {
-			return err
-		}
-		if _, _, err := storeconfig.ScanSecrets(tx, v.key.ID()); err != nil {
-			return err
-		}
-		if err := rules.read(ctx, tx, now, bound); err != nil {
 			return err
 		}
 		saved, err := v.one(ctx, tx, stored.ID)
@@ -342,38 +313,39 @@ func (v channels) create(w http.ResponseWriter, r *http.Request) error {
 	if isNtfy {
 		view.RevealedTopic = ntfy.Topic
 	}
-	v.changed(rules)
+	v.changed()
 	return respond(w, http.StatusCreated, view)
 }
 
 func (v channels) reconfigure(c *storeconfig.Channel, patch channelBody) (revealed string, changed bool, err error) {
 	old, readable := v.open(*c)
-	config, _ := notify.New(c.Type)
-	if readable {
-		config, _ = v.open(*c)
-	}
+	config, _ := v.open(*c)
 	sent, err := patch.config(config)
 	if err != nil {
 		return "", false, err
+	}
+	field, to := config.Destination()
+	if _, from := old.Destination(); !readable || from != to {
+		required := slices.Collect(maps.Keys(c.Hints))
+		if field != "" {
+			required = append(required, field)
+		}
+		slices.Sort(required)
+		var again []notify.Issue
+		for _, name := range slices.Compact(required) {
+			if _, ok := sent[name]; !ok {
+				again = append(again, notify.Issue{Field: name, Code: "required", Message: "Send it again: the address changed or the stored secrets cannot be read."})
+			}
+		}
+		if len(again) > 0 {
+			return "", false, unusable("secret_required", again...)
+		}
 	}
 	var before []byte
 	topic := ""
 	if readable {
 		if ntfy, ok := old.(*notify.Ntfy); ok {
 			topic = ntfy.Topic
-		}
-		_, from := old.Destination()
-		if _, to := config.Destination(); from != to {
-			var again []notify.Issue
-			for name := range old.Secrets() {
-				if _, ok := sent[name]; !ok {
-					again = append(again, notify.Issue{Field: name, Code: "required", Message: "Send it again: the destination changed."})
-				}
-			}
-			if len(again) > 0 {
-				slices.SortFunc(again, func(a, b notify.Issue) int { return strings.Compare(a.Field, b.Field) })
-				return "", false, unusable("secret_required", again...)
-			}
 		}
 		if before, err = json.Marshal(old); err != nil {
 			return "", false, err
@@ -416,7 +388,6 @@ func (v channels) update(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	var view channelView
-	var rules rulesBound
 	var fields []string
 	var revealed string
 	if err := v.authorized(r, func(tx *sqlitex.Tx, now time.Time) error {
@@ -462,9 +433,6 @@ func (v channels) update(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
-		if err := rules.read(ctx, tx, now, bound); err != nil {
-			return err
-		}
 		saved, err := v.one(ctx, tx, id)
 		if err != nil {
 			return err
@@ -475,7 +443,7 @@ func (v channels) update(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if len(fields) > 0 {
-		v.changed(rules)
+		v.changed()
 	}
 	view.RevealedTopic = revealed
 	return respond(w, http.StatusOK, view)
@@ -484,7 +452,6 @@ func (v channels) update(w http.ResponseWriter, r *http.Request) error {
 func (v channels) delete(w http.ResponseWriter, r *http.Request) error {
 	ctx, id := r.Context(), r.PathValue("channel_id")
 	var affected []storeconfig.BoundRule
-	var rules rulesBound
 	if err := v.authorized(r, func(tx *sqlitex.Tx, now time.Time) error {
 		stored, err := v.one(ctx, tx, id)
 		if err != nil {
@@ -499,19 +466,12 @@ func (v channels) delete(w http.ResponseWriter, r *http.Request) error {
 		if _, _, err := storeconfig.ScanSecrets(tx, v.key.ID()); err != nil {
 			return err
 		}
-		var bound []string
-		for _, rule := range affected {
-			bound = append(bound, rule.ID)
-		}
-		if err := rules.read(ctx, tx, now, bound); err != nil {
-			return err
-		}
 		return audited(tx, r, now, "channel.delete", "channel", id,
-			map[string]any{"name": stored.Name, "type": stored.Type, "rules_unbound": len(bound)})
+			map[string]any{"name": stored.Name, "type": stored.Type, "rules_unbound": len(affected)})
 	}); err != nil {
 		return err
 	}
-	v.changed(rules)
+	v.changed()
 	return respond(w, http.StatusOK, map[string]any{"affected_rules": affected})
 }
 
@@ -543,7 +503,7 @@ func (v channels) test(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if err := v.stillSignedIn(r); err != nil {
+	if err := stillValid(v.auth.Valid(ctx, principalOf(r))); err != nil {
 		return err
 	}
 	if quota := v.tests.Take(id); !quota.OK {
@@ -555,28 +515,29 @@ func (v channels) test(w http.ResponseWriter, r *http.Request) error {
 	if stored.Wakes {
 		message.Urgency = "wake"
 	}
-	sending, cancel := context.WithTimeout(context.WithoutCancel(ctx), sendTimeout)
+	detached := context.WithoutCancel(ctx)
+	sending, cancel := context.WithTimeout(detached, sendTimeout)
 	defer cancel()
 	started := v.clock.Now()
-	status, failure := notify.Send(sending, v.guard, config, message)
+	sent, failure := notify.Send(sending, v.guard, config, message)
 	finished := v.clock.Now()
 	result := testResult{OK: failure == nil, LatencyMS: finished.Sub(started).Milliseconds(), TestedAt: stamp(finished)}
-	if status != 0 {
-		result.HTTPStatus = &status
+	if sent.Status != 0 {
+		result.HTTPStatus = &sent.Status
 	}
 	reason := ""
 	if failure != nil {
 		reason = failure.Error()
 		result.Error = &reason
 	}
-	if err := v.write(context.WithoutCancel(ctx), func(tx *sqlitex.Tx, now time.Time) error {
-		if err := storeconfig.RecordChannelTest(ctx, tx, id, reason, finished.Unix()); err != nil {
+	if err := v.write(detached, func(tx *sqlitex.Tx, now time.Time) error {
+		if err := storeconfig.RecordChannelTest(detached, tx, stored, reason, finished.Unix()); err != nil {
 			return err
 		}
 		return audited(tx, r, now, "channel.test", "channel", id, map[string]any{"ok": result.OK, "error": reason})
 	}); err != nil {
 		return err
 	}
-	v.publish("hub.status_changed", struct{}{})
+	v.changed()
 	return respond(w, http.StatusOK, result)
 }

@@ -1,8 +1,8 @@
 let gateScreen = '', signInNote = '', wasSignedIn = false, onStepBack = null;
-const GATE_TITLES = {setup: 'Set up', login: 'Sign in', 404: 'Page not found', 410: 'Invite'};
+const GATE_TITLES = {setup: 'Set up', login: 'Sign in', 404: 'Page not found', 410: 'Link'};
 const ERROR_PAGES = {
   404: ['Page not found', 'There is nothing at this address.', 'Open hostwatch'],
-  410: ['This invite link does not work', 'Ask an admin for a new link.', 'Go to sign-in'],
+  410: ['This link does not work', 'There is nothing to open with it.', 'Go to sign-in'],
 };
 const SETUP_SAYS = {
   invalid_setup_code: 'That code did not work. It may be wrong, expired or cancelled. Copy the newest code from the hub log. For a new one, restart the hub.',
@@ -82,7 +82,7 @@ function addressRisks(text){
 function recoveryStep({delivery, recovery_key: key, key_id: id}){
   const shown = delivery === 'shown';
   return html`<h1 tabindex="-1">${shown ? 'Save your recovery key' : 'Store your recovery key'}</h1>
-    <p>hostwatch encrypts channel tokens, the S3 secret and the heartbeat URL with this key. It is not stored in the database or in backups, and you need it to restore on a new machine.</p>
+    <p>hostwatch encrypts the secrets it stores with this key. The key is not stored in the database, and a hub on a new machine needs it to read them.</p>
     ${shown ? html`<code class="m-code gate-key">${key}</code>
       <div class="gate-row"><button type="button" class="ghost" data-copy>Copy key</button><button type="button" class="ghost" data-save>Download</button></div>
       <p>Put it in a password manager now. Later, <code>sudo -u hostwatch hw master-key show</code> on the hub machine prints it again.</p>`
@@ -120,19 +120,19 @@ function setupPage(el){
       <h1>Set up hostwatch</h1>
       <p>Enter the setup code from the hub log. It proves you control the machine this hub runs on.</p>
       ${gateForm(html`${gateField({name: 'setup_code', label: 'Setup code', hint: '12 characters, valid for 60 minutes.'})}
-        <p class="m-info">It is in the hub log, on the line with <code>setup_code=</code>. With systemd: <code>sudo journalctl -u hostwatch-hub</code>. With Docker: <code>docker compose logs hub</code>. A restart, such as <code>sudo systemctl restart hostwatch-hub</code>, prints a new code.</p>`, 'Continue')}
+        <p class="m-info">It is in the hub log, on the line with <code>setup_code=</code>. With systemd: <code>sudo journalctl -u hostwatch-hub --no-pager</code>. With Docker: <code>docker compose logs hub</code>. A restart, such as <code>sudo systemctl restart hostwatch-hub</code>, prints a new code.</p>`, 'Continue')}
     </section>
     <section data-step="2" hidden></section>
     <section data-step="3" hidden>
       <h1>Create the first admin</h1>
-      <p>This account can change everything. Others join later by invite.</p>
+      <p>This account can change everything.</p>
       ${gateForm(html`${gateField({name: 'email', label: 'Email', type: 'email', complete: 'username'})}
         ${gateField({name: 'display_name', label: 'Display name', complete: 'name'})}
         ${gateField({name: 'password', label: 'Password', type: 'password', complete: 'new-password', hint: '12 to 128 characters.'})}
         ${gateField({name: 'public_url', label: 'Public URL of this hub', type: 'url', value: suggested, hint: 'The address your servers use to reach this hub. Every agent stores it, so choose one that will not change. No domain? Tailscale HTTPS, Cloudflare Tunnel, dynamic DNS or your provider’s URL work.'})}
         <p class="m-warn gate-loopback" hidden>${LOOPBACK_WARNING}</p>
         <p class="m-warn gate-http" hidden>This address uses http://. Passwords and agent tokens would travel unencrypted. Put the hub behind HTTPS, or continue if this is a trial on a network you trust.</p>
-        <div class="m-sec"><label class="m-lbl" for="g-timezone">Timezone</label><select class="m-inp" id="g-timezone" name="timezone">${zones.map(z => html`<option>${z}</option>`)}</select><p>Backups, quiet hours and maintenance windows follow this timezone.</p></div>`, 'Create admin and sign in')}
+        <div class="m-sec"><label class="m-lbl" for="g-timezone">Timezone</label><select class="m-inp" id="g-timezone" name="timezone">${zones.map(z => html`<option>${z}</option>`)}</select><p>hostwatch shows times in this timezone.</p></div>`, 'Create admin and sign in')}
     </section>`));
   const [first, second, third] = el.querySelectorAll('[data-step]');
   const show = (wanted, message) => {
@@ -198,7 +198,7 @@ function loginPage(el){
   setHTML(el, gateCard(html`<h1>Sign in</h1>
     ${signInNote ? html`<p role="status">${signInNote}</p>` : ''}
     ${gateForm(html`${gateField({name: 'email', label: 'Email', type: 'email', complete: 'username'})}${gateField({name: 'password', label: 'Password', type: 'password', complete: 'current-password'})}`, 'Sign in')}
-    <p>Accounts are created by invitation. Ask an admin for a link.</p>`));
+    <p>This version has one account, the admin made at setup.</p>`));
   const form = el.querySelector('form');
   onSubmit(form, 'Signing in…', LOGIN_SAYS, async () => {
     const {email, password} = Object.fromEntries(new FormData(form));

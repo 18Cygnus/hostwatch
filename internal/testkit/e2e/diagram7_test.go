@@ -131,6 +131,7 @@ func TestDiagram7_EnrollHost(t *testing.T) {
 		}
 	})
 	w.step(t, "HTTP sends host.created with status pending on the stream", func(t *testing.T) {
+		w.pass(2 * time.Second)
 		w.eventually("host.created", func() bool { return len(live.events("host.created")) == 1 })
 		got := live.events("host.created")[0]
 		if got["host_id"] != a.credentials().HostID || got["name"] != "app" || got["status"] != "pending" {

@@ -62,7 +62,7 @@ func (f *Feed) run(ctx context.Context, before observed) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-clock.After(f.observe):
+		case <-f.timers.After(f.observe):
 		}
 		now, events, err := f.look(ctx, before)
 		if err != nil {

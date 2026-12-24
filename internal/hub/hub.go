@@ -24,6 +24,7 @@ type Options struct {
 	Config          config.Hub
 	Log             *slog.Logger
 	Clock           clock.Clock
+	Timers          clock.Timers
 	UI              fs.FS
 	AppJS           func() []byte
 	Listening       func(net.Listener)
@@ -38,6 +39,9 @@ func Run(ctx context.Context, o Options) error { return run(ctx, o, wireHTTP) }
 func run(ctx context.Context, o Options, build builder) error {
 	if o.Clock == nil {
 		o.Clock = clock.Real{}
+	}
+	if o.Timers == nil {
+		o.Timers = clock.RealTimers()
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -59,7 +63,7 @@ func run(ctx context.Context, o Options, build builder) error {
 		o.Listening(ln)
 	}
 
-	db, err := sqlitex.Open(ctx, sqlitex.Options{Dir: o.Config.DataDir, Readers: o.Config.DBReaders, ResetMetrics: o.Config.ResetMetrics})
+	db, err := sqlitex.Open(ctx, sqlitex.Options{Dir: o.Config.DataDir, Readers: o.Config.DBReaders, ResetMetrics: o.Config.ResetMetrics, PreUpgrade: noUpgradeBackup})
 	if err == nil {
 		var h http.Handler
 		if h, err = build(ctx, db, o); err == nil {

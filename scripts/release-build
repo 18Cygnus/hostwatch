@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+version=$1
+make build-all VERSION="$version"
+mkdir -p dist/release
+scripts/release-notices dist/hw-linux-* >dist/THIRD_PARTY_LICENSES
+committed=$(git log -1 --format=%ct)
+for arch in amd64 arm64; do
+	tar -czf "dist/release/hostwatch_${version}_linux_$arch.tar.gz" --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX --mtime="@$committed" \
+		--transform="s,^hw-linux-$arch\$,hw," -C dist "hw-linux-$arch" THIRD_PARTY_LICENSES \
+		-C ../deploy/systemd hostwatch-hub.service -C ../.. LICENSE
+done
+cd dist/release
+sha256sum hostwatch_*.tar.gz >checksums.txt

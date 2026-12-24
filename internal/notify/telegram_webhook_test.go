@@ -42,7 +42,7 @@ func telegram(t *testing.T, r *receiver, c *notify.Telegram, m notify.Message) (
 func TestFR_NOTIF_05_1_06_2_TelegramGolden(t *testing.T) {
 	for urgency, silent := range map[string]string{"wake": "false", "today": "true"} {
 		r := receive(t, nil)
-		m := notify.Message{Event: notify.Reminder, Urgency: urgency, Title: `<b>x</b> *y* _z_ & "q" 🔥`, Link: "https://hw.example/i",
+		m := notify.Message{Event: notify.Repeat, Urgency: urgency, Title: `<b>x</b> *y* _z_ & "q" 🔥`, Link: "https://hw.example/i",
 			Alerts: []notify.Alert{{Title: `<b>x</b> *y* _z_ & "q" 🔥`, Host: "db-1", Value: "93%"}}}
 		client, err := telegram(t, r, &notify.Telegram{BotToken: "123456:TESTTESTTEST", ChatID: "-1001234"}, m)
 		if err != nil {
@@ -53,8 +53,8 @@ func TestFR_NOTIF_05_1_06_2_TelegramGolden(t *testing.T) {
 		}
 		got := r.only(t)
 		severity := map[string]string{"wake": "critical", "today": "warning"}[urgency]
-		want := `{"chat_id":"-1001234","text":"Still firing: <b>x</b> *y* _z_ & \"q\" 🔥\n\nSeverity: ` + severity +
-			`\nhttps://hw.example/i\n\nHost: db-1\nValue: 93%","disable_notification":` + silent + `}`
+		want := `{"chat_id":"-1001234","text":"Still firing: <b>x</b> *y* _z_ & \"q\" 🔥\n\nHost: db-1\nSeverity: ` + severity +
+			`\nhttps://hw.example/i\n\nValue: 93%","disable_notification":` + silent + `}`
 		if got.method != "POST" || got.header.Get("Content-Type") != "application/json" || got.body != want {
 			t.Errorf("%s\n%s\nwant\n%s", got.header, got.body, want)
 		}
@@ -116,7 +116,7 @@ func TestFR_NOTIF_05_1_06_3_WebhookJSONGolden(t *testing.T) {
 func TestFR_NOTIF_05_3_WebhookTitlesAreCutAndBrokenTextStillSends(t *testing.T) {
 	r := receive(t, nil)
 	long := "a\nb\xff" + strings.Repeat("é", 200)
-	m := notify.Message{Event: notify.Recovered, Urgency: "today", Title: long, Alerts: []notify.Alert{{Title: long, Host: "h\xff"}}}
+	m := notify.Message{Event: notify.Resolved, Urgency: "today", Title: long, Alerts: []notify.Alert{{Title: long, Host: "h\xff"}}}
 	if _, err := send(&notify.Webhook{URL: r.URL, Format: "json"}, m); err != nil {
 		t.Fatal(err)
 	}

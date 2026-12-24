@@ -26,8 +26,9 @@ func TestFR_NOTIF_10_2_AC_API_21_TheRunningHubReadsTheTargetSettingPerRequest(t 
 	if got := send(t, r, "PATCH", "/api/v1/hub/settings", `{"allow_private_targets":true}`, admin.header()); got.status != 200 {
 		t.Fatal(got.status, got.raw)
 	}
+	stream.until(t, "event: hub.status_changed", time.Second)
 	created := create(201)
-	stream.until(t, "event: rule.state_changed", time.Second)
+	stream.until(t, "event: hub.status_changed", time.Second)
 	r.shutdown(t)
 	r = serveHub(t, o)
 	admin = sessionOf(t, send(t, r, "POST", "/api/v1/auth/login", adminLogin, nil), 200)

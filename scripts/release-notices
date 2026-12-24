@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+notice() {
+	printf '\n===== %s: %s =====\n\n' "$1" "${2##*/}"
+	cat "$2"
+}
+notice "Go $(go env GOVERSION)" "$(go env GOROOT)/LICENSE"
+for font in web/static/fonts/*-OFL.txt; do notice font "$font"; done
+notice icons web/static/Lucide-LICENSE.txt
+modules=$(go version -m "$@" | awk '$1 == "dep" { print $2 }' | sort -u)
+[ -n "$modules" ]
+for module in $modules; do
+	dir=$(go list -m -f '{{.Dir}}' "$module")
+	ls "$dir"/LICENSE* >/dev/null
+	for file in "$dir"/LICENSE* "$dir"/NOTICE* "$dir"/PATENTS*; do
+		[ ! -f "$file" ] || notice "$(go list -m "$module")" "$file"
+	done
+done

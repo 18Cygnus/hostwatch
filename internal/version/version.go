@@ -1,18 +1,19 @@
 package version
 
 import (
-	"go/version"
 	"strings"
+
+	"golang.org/x/mod/semver"
 )
 
 const (
 	ProtocolVersion = 1
-	MinAgent        = "0.1.0"
+	MinAgent        = "0.1.0-alpha.1"
 )
 
 var Version = "dev"
 
 func Older(have, than string) bool {
-	h, t := "go"+strings.TrimPrefix(have, "v"), "go"+strings.TrimPrefix(than, "v")
-	return version.IsValid(h) && version.IsValid(t) && version.Compare(h, t) < 0
+	h, t := "v"+strings.TrimPrefix(have, "v"), "v"+strings.TrimPrefix(than, "v")
+	return semver.IsValid(h) && semver.Compare(h, t) < 0
 }

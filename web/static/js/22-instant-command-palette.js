@@ -96,7 +96,7 @@ function renderCmdkList(q){
   inp?.setAttribute('aria-expanded', String(!!cmdkItems.length));   // nothing listed: the listbox is not "expanded" (C23)
   const cnt = document.getElementById('cmdk-cnt'), n = cmdkItems.filter(x => !x.more).length;
   if (cnt) setHTML(cnt, html`${n} ${n === 1 ? 'result' : 'results'}<span class="ms"> · 0ms</span>`);
-  if (!cmdkItems.length){ setHTML(list, html`<div class="cmdk-empty">No matches for “${q}”. Try a host name, incident, check, or action like “dark” or “stale”.</div>`); inp?.removeAttribute('aria-activedescendant'); return; }
+  if (!cmdkItems.length){ setHTML(list, html`<div class="cmdk-empty">No matches for “${q}”. Try a host name, or an action like “dark”.</div>`); inp?.removeAttribute('aria-activedescendant'); return; }
   const parts = [];
   cmdkItems.forEach((it, i) => {
     if (it.group !== cmdkItems[i - 1]?.group) parts.push(html`${i ? html`</div>` : ''}<div role="group" aria-label="${it.group}"><div class="cmdk-g" aria-hidden="true">${it.group}</div>`);
@@ -115,7 +115,7 @@ function openCmdk(){
   closeMobileSheet({instant: true});   // one layer at a time: the palette replaces the More sheet
   cmdkPrevFocus = document.activeElement;
   // Combobox pattern: focus never leaves the input; ↑/↓ move aria-activedescendant over the options (C23).
-  setHTML(cmdkScrim, html`<div class="cmdk"><div class="cmdk-in">${I.search}<input id="cmdk-q" type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="Search commands" placeholder="Jump to host, incident, check, alert rule, or command…" autocomplete="off" spellcheck="false" enterkeyhint="go"><span class="kbd">Esc</span></div><div class="cmdk-list" id="cmdk-list" role="listbox" aria-label="Commands"></div><div class="cmdk-ft"><span class="hint"><span class="kbd">↑↓</span> move</span><span class="hint"><span class="kbd">↵</span> run</span><span class="hint"><span class="kbd">Ctrl+K</span> close</span><span class="sp"></span><span id="cmdk-cnt"></span></div></div>`);
+  setHTML(cmdkScrim, html`<div class="cmdk"><div class="cmdk-in">${I.search}<input id="cmdk-q" type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="Search commands" placeholder="Jump to a host or a command…" autocomplete="off" spellcheck="false" enterkeyhint="go"><span class="kbd">Esc</span></div><div class="cmdk-list" id="cmdk-list" role="listbox" aria-label="Commands"></div><div class="cmdk-ft"><span class="hint"><span class="kbd">↑↓</span> move</span><span class="hint"><span class="kbd">↵</span> run</span><span class="hint"><span class="kbd">Ctrl+K</span> close</span><span class="sp"></span><span id="cmdk-cnt"></span></div></div>`);
   cmdkScrim.hidden = false;
   renderCmdkList('');
   const inp = document.getElementById('cmdk-q'); inp.focus();

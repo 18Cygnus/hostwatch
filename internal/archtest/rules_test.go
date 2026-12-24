@@ -281,6 +281,21 @@ func TestFR_CHECK_12_NoOutboundClientOutsideNetguard(t *testing.T) {
 	}
 }
 
+func TestFR_HUB_02_OnlyHealthcheckMayBuildItsOwnHTTPClient(t *testing.T) {
+	const client = "import \"net/http\"\n\nvar C = &http.Client{}\n"
+	listed := map[string]string{"docs/privacy.md": "# Privacy\n\n```outbound\ninternal/cli\n```\n"}
+	wantClean(t, findings(t, listed, map[string]string{"internal/cli/healthcheck.go": "package cli\n\n" + client}))
+	for name, files := range map[string]map[string]string{
+		"another file of cli":           {"internal/cli/status.go": "package cli\n\n" + client},
+		"a file of that name elsewhere": {"internal/notify/healthcheck.go": "package notify\n\n" + client},
+		"its own transport":             {"internal/cli/healthcheck.go": "package cli\n\nimport \"net/http\"\n\nvar T http.Transport\n"},
+		"its own dialer":                {"internal/cli/healthcheck.go": "package cli\n\nimport \"net\"\n\nvar D net.Dialer\n"},
+		"the shared client":             {"internal/cli/healthcheck.go": "package cli\n\nimport \"net/http\"\n\nfunc F() { http.Get(\"x\") }\n"},
+	} {
+		t.Run(name, func(t *testing.T) { wantRule(t, 7, findings(t, files)) })
+	}
+}
+
 func TestFR_CHECK_12_OnlyTestkitLoosensTheGuard(t *testing.T) {
 	guard := map[string]string{"internal/netguard/netguard.go": "package netguard\n\nfunc PermitLoopback() {}\n"}
 	use := "\n\nimport " + imp("internal/netguard") + "\n\nvar F = netguard.PermitLoopback\n"

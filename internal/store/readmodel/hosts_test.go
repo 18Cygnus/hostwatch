@@ -81,3 +81,13 @@ func TestFR_METRIC_05_NoLatestFromASampleOlderThanTenMinutes(t *testing.T) {
 		}
 	}
 }
+
+func TestFR_AGENT_09_R0_10_OnlyOlderAgentsAreOutdated(t *testing.T) {
+	db := oneHost(t)
+	for agent, outdated := range map[string]bool{"0.0.9": true, "0.1.0-alpha.1": false, "0.1.0-alpha.2": false, "0.1.0": false, "dev": false} {
+		exec(t, db.Hostwatch.Writer, "UPDATE hosts SET agent_version = ?", agent)
+		if got := read(t, db, now); got.AgentOutdated != outdated {
+			t.Errorf("agent %s: outdated %v", agent, got.AgentOutdated)
+		}
+	}
+}
