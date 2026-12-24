@@ -471,7 +471,12 @@ func (w *world) judgedAfter(change func()) {
 	h.disk = 99
 	w.exec("UPDATE alert_rules SET enabled = 0")
 	w.push(h)
-	w.exec("UPDATE alert_rules SET enabled = 1 WHERE id = ?", w.rule("disk_almost_full"))
+	w.changedUnderWay("disk_almost_full", change)
+}
+
+func (w *world) changedUnderWay(preset string, change func()) {
+	w.t.Helper()
+	w.exec("UPDATE alert_rules SET enabled = 1 WHERE id = ?", w.rule(preset))
 	p := &pass{ctx: context.Background(), now: w.clock.Elapsed(), wall: w.clock.Now(), all: true, covered: map[string]string{}}
 	if err := w.engine.read(p); err != nil {
 		w.t.Fatal(err)
@@ -500,6 +505,19 @@ func TestFR_ALERT_16_L2_05_TheOpeningTransactionLooksAgain(t *testing.T) {
 			w.judgedAfter(func() { w.exec(change) })
 			w.want("SELECT count(*) FROM incidents WHERE rule_kind = 'metric_threshold' AND status = 'open'", "0")
 		})
+	}
+}
+
+func TestFR_ALERT_16_L2_05_ACheckPausedOrDeletedUnderAnEvaluationOpensNothing(t *testing.T) {
+	for change, want := range map[string]string{"SELECT 1": "1", "UPDATE checks SET paused_at = 1": "0", "DELETE FROM checks": "0"} {
+		w := newWorld(t)
+		w.only()
+		w.check("web", "")
+		w.step("https web", true)
+		w.probe(w.checks["web"])
+		w.step("cert web 3", true)
+		w.changedUnderWay("tls_expiring", func() { w.exec(change) })
+		w.want("SELECT count(*) FROM incidents", want)
 	}
 }
 
