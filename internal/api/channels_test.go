@@ -827,6 +827,11 @@ func TestFR_AUTH_07_S1_09_SessionRevokedWhileTheBodyIsSentChangesNoChannel(t *te
 	w := newChannelWorld(t, testkit.Guard())
 	channel := w.ntfy(t, "phone", "", `["wake"]`)
 	before := w.rows(t)
+	used, err := w.auth.Session(t.Context(), w.admin.cookie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.sessionFor(t, "ada@example.test", "admin")
 	for _, attack := range []struct{ method, url, body string }{
 		{"POST", "/api/v1/channels", `{"name":"late","type":"ntfy","default_urgencies":["wake"],"config":{"base_url":"` + w.phone.URL + `"}}`},
 		{"PATCH", "/api/v1/channels/" + channel.ID, `{"enabled":false}`},
@@ -835,7 +840,7 @@ func TestFR_AUTH_07_S1_09_SessionRevokedWhileTheBodyIsSentChangesNoChannel(t *te
 	} {
 		w.exec(t, "UPDATE sessions SET revoked_at = NULL, revoked_reason = NULL")
 		body := &whileReading{strings.NewReader(attack.body), func() {
-			w.exec(t, "UPDATE sessions SET revoked_at = 1, revoked_reason = 'password_change'")
+			w.exec(t, "UPDATE sessions SET revoked_at = 1, revoked_reason = 'admin' WHERE id = ?", used.Session.ID)
 		}}
 		req := httptest.NewRequest(attack.method, attack.url, body)
 		req.Header.Set("Content-Type", "application/json")
