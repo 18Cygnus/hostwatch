@@ -328,7 +328,7 @@ func (o *oracle) play(line string) {
 		}
 		o.fails[f[1]] = n
 		if o.one("SELECT 1 FROM checks WHERE id = ?", oracleID(f[1])) != "" {
-			o.metric(`INSERT INTO check_state (check_id, state_since, consecutive_failures, consecutive_successes) VALUES (?1, 0, ?2, ?3)
+			o.metric(`INSERT INTO check_state (check_id, state_since, consecutive_failures, consecutive_successes, last_result_at) VALUES (?1, 0, ?2, ?3, 1)
 				ON CONFLICT (check_id) DO UPDATE SET consecutive_failures = ?2, consecutive_successes = ?3`, oracleID(f[1]), n[0], n[1])
 		}
 	case "rule":

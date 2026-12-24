@@ -180,7 +180,7 @@ func TestFR_ALERT_04_L2_10_TheRuleListShowsPendingAndNoDataAsTheStreamSaidIt(t *
 
 func failing(failures int) func(*sqlitex.Tx) error {
 	return func(tx *sqlitex.Tx) error {
-		_, err := tx.Exec(`INSERT INTO check_state (check_id, state_since, consecutive_failures) VALUES ('chk_00000000000000000000000001', 0, ?1)
+		_, err := tx.Exec(`INSERT INTO check_state (check_id, state_since, consecutive_failures, last_result_at) VALUES ('chk_00000000000000000000000001', 0, ?1, 1)
 			ON CONFLICT (check_id) DO UPDATE SET consecutive_failures = ?1`, failures)
 		return err
 	}

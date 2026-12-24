@@ -82,7 +82,7 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time) (v EngineVie
 		}
 		v.Checks = append(v.Checks, c)
 		return nil
-	}, `SELECT c.id, c.name, c.group_id, coalesce(c.host_id, ''), c.paused_at IS NOT NULL, s.check_id IS NOT NULL,
+	}, `SELECT c.id, c.name, c.group_id, coalesce(c.host_id, ''), c.paused_at IS NOT NULL, s.last_result_at IS NOT NULL,
 			coalesce(s.consecutive_failures, 0), coalesce(s.consecutive_successes, 0), s.tls_days_left
 		FROM checks c LEFT JOIN metrics.check_state s ON s.check_id = c.id`); err != nil {
 		return v, err

@@ -82,6 +82,7 @@ type Engine struct {
 
 	mu         sync.Mutex
 	poked      map[string]bool
+	checked    map[string]bool
 	reset      map[string]bool
 	resumed    map[string]time.Duration
 	conditions map[string]condition
@@ -98,7 +99,7 @@ type Engine struct {
 
 func New(db *sqlitex.DB, c clock.Clock, t clock.Timers, publish func(string, any), log *slog.Logger) *Engine {
 	e := &Engine{db: db, clock: c, timers: t, send: publish, log: log, wake: make(chan struct{}, 1),
-		poked: map[string]bool{}, reset: map[string]bool{}, resumed: map[string]time.Duration{}, conditions: map[string]condition{},
+		poked: map[string]bool{}, checked: map[string]bool{}, reset: map[string]bool{}, resumed: map[string]time.Duration{}, conditions: map[string]condition{},
 		hosts: map[string]hostMemory{}, pairs: map[pairKey]pair{}}
 	e.restart(t.Elapsed(), c.Now().Round(0))
 	return e
@@ -129,9 +130,13 @@ func (e *Engine) failed(ctx context.Context, what string, err error, args ...any
 	}
 }
 
-func (e *Engine) Poke(hostID string) {
+func (e *Engine) Poke(hostID string) { e.asked(&e.poked, hostID) }
+
+func (e *Engine) Checked(hostID string) { e.asked(&e.checked, hostID) }
+
+func (e *Engine) asked(set *map[string]bool, hostID string) {
 	e.mu.Lock()
-	e.poked[hostID] = true
+	(*set)[hostID] = true
 	e.mu.Unlock()
 	select {
 	case e.wake <- struct{}{}:
@@ -169,7 +174,7 @@ func (e *Engine) cancelled(key pairKey) bool {
 	return e.reset[key.rule] || e.reset[key.subject]
 }
 
-func (e *Engine) take() (poked map[string]bool) {
+func (e *Engine) take() (poked, checked map[string]bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for key := range e.pairs {
@@ -185,7 +190,8 @@ func (e *Engine) take() (poked map[string]bool) {
 	}
 	clear(e.resumed)
 	poked, e.poked = e.poked, map[string]bool{}
-	return poked
+	checked, e.checked = e.checked, map[string]bool{}
+	return poked, checked
 }
 
 type pass struct {
@@ -194,18 +200,22 @@ type pass struct {
 	wall    time.Time
 	all     bool
 	poked   map[string]bool
+	checked map[string]bool
 	rules   []Rule
 	view    readmodel.EngineView
 	covered map[string]string
 	touched map[string]bool
 }
 
-func (p *pass) includes(hostID string) bool { return p.all || p.poked[hostID] }
+func (p *pass) includes(hostID string, check bool) bool {
+	return p.all || p.poked[hostID] || check && p.checked[hostID]
+}
 
 func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 	now, wall := e.timers.Elapsed(), e.clock.Now().Round(0)
 	e.eval++
-	p := &pass{ctx: ctx, now: now, wall: wall, all: tick, poked: e.take(), covered: map[string]string{}, touched: map[string]bool{}}
+	p := &pass{ctx: ctx, now: now, wall: wall, all: tick, covered: map[string]string{}, touched: map[string]bool{}}
+	p.poked, p.checked = e.take()
 	for id := range p.poked {
 		h := e.hosts[id]
 		h.at, h.eval = now, e.eval
@@ -290,7 +300,7 @@ func (e *Engine) sweep(p *pass, offline bool) {
 		if kind == "check" {
 			host = checkHosts[id]
 		}
-		if !p.includes(host) || !p.judges(i.RuleID) || e.cancelled(key) || e.injected(key) != nil {
+		if !p.includes(host, kind == "check") || !p.judges(i.RuleID) || e.cancelled(key) || e.injected(key) != nil {
 			continue
 		}
 		var err error

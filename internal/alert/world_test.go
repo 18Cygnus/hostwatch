@@ -197,8 +197,8 @@ func (w *world) probe(c *simCheck) {
 }
 
 func (w *world) storeCheck(c *simCheck) {
-	w.metric(`INSERT INTO check_state (check_id, state_since, consecutive_failures, consecutive_successes) VALUES (?1, ?2, ?3, ?4)
-		ON CONFLICT (check_id) DO UPDATE SET consecutive_failures = ?3, consecutive_successes = ?4`,
+	w.metric(`INSERT INTO check_state (check_id, state_since, consecutive_failures, consecutive_successes, last_result_at) VALUES (?1, ?2, ?3, ?4, ?2)
+		ON CONFLICT (check_id) DO UPDATE SET consecutive_failures = ?3, consecutive_successes = ?4, last_result_at = ?2`,
 		c.id, w.clock.Now().Unix(), c.fails, c.passes)
 }
 

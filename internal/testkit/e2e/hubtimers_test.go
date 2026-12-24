@@ -20,6 +20,7 @@ const internal = "github.com/18cygnus/hostwatch/internal/"
 
 var hubWaiters = map[string]bool{
 	internal + "hub.(*jobs).run":       true,
+	internal + "alert.(*Engine).Run":   true,
 	internal + "api.(*Feed).run":       true,
 	internal + "api.(*Feed).ServeHTTP": false,
 }

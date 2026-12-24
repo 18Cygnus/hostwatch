@@ -229,7 +229,7 @@ func (e *Engine) judgeRule(p *pass, r Rule) {
 	}
 	for _, s := range subjects(r, p.view) {
 		p.covered[s.key(r.ID)] = metricKey(r)
-		if _, offline := r.Params.(*HostOfflineParams); offline && !eligible(p.view, s.host) || !p.includes(s.hostID()) {
+		if _, offline := r.Params.(*HostOfflineParams); offline && !eligible(p.view, s.host) || !p.includes(s.hostID(), s.check != nil) {
 			continue
 		}
 		if err := e.judgePair(p, r, s); err != nil {

@@ -314,12 +314,40 @@ func TestFR_ALERT_05_3_L2_AnOfflineRuleThatIgnoresMissingDataNeverFires(t *testi
 	w.want("SELECT resolve_reason FROM incidents WHERE rule_kind = 'host_offline'", "out_of_scope")
 }
 
+func TestFR_ALERT_07_L2_AFinishedCheckIsJudgedAtOnceAndIsNotAHostReport(t *testing.T) {
+	w := newWorld(t)
+	w.only("host_offline", "check_failing")
+	h := w.host("a")
+	h.up = true
+	bound, alone := w.check("web", "a"), w.check("public", "")
+	w.storeCheck(bound)
+	w.storeCheck(alone)
+	w.wait(5 * time.Minute)
+	finished := func(c *simCheck, host string) {
+		c.failing = true
+		w.probe(c)
+		w.probe(c)
+		w.engine.Checked(host)
+		w.evaluate(false)
+	}
+	finished(alone, "")
+	w.want("SELECT check_name FROM incidents", "public")
+	h.up = false
+	for range 24 {
+		w.clock.Advance(15 * time.Second)
+		finished(bound, h.id)
+		w.evaluate(true)
+	}
+	w.want("SELECT rule_kind || ' ' || coalesce(check_name, '-') FROM incidents ORDER BY 1", "check_failing public", "host_offline -")
+}
+
 func TestFR_ALERT_05_L2_HealthSaysNoData(t *testing.T) {
 	w := newWorld(t)
 	w.only("disk_will_fill", "disk_almost_full", "cpu_busy", "host_offline", "tls_expiring", "check_failing", "host_rebooted")
 	w.exec("UPDATE alert_rules SET ignore_no_data = 1 WHERE id = ?", w.rule("cpu_busy"))
 	w.host("a")
-	w.check("web", "")
+	refused := w.check("web", "")
+	w.metric("INSERT INTO check_state (check_id, state_since, last_error) VALUES (?, 0, 'icmp_not_permitted')", refused.id)
 	w.wait(30 * time.Second)
 	for preset, noData := range map[string]bool{"disk_will_fill": true, "disk_almost_full": true, "cpu_busy": false,
 		"host_offline": false, "tls_expiring": true, "check_failing": true, "host_rebooted": true} {
