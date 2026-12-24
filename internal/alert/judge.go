@@ -1,0 +1,355 @@
+package alert
+
+import (
+	"slices"
+	"time"
+
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	"github.com/18cygnus/hostwatch/internal/store/readmodel"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+)
+
+type verdict int
+
+const (
+	noData verdict = iota
+	between
+	breach
+	calm
+)
+
+var urgencies = []string{"wake", "today", "log"}
+
+func rank(urgency string) int { return slices.Index(urgencies, urgency) }
+
+type subject struct {
+	kind, id string
+	host     *readmodel.EngineHost
+	check    *readmodel.EngineCheck
+}
+
+func (s subject) hostID() string {
+	switch {
+	case s.check != nil:
+		return s.check.HostID
+	case s.host != nil:
+		return s.host.ID
+	}
+	return ""
+}
+
+func (s subject) checkID() string {
+	if s.check == nil {
+		return ""
+	}
+	return s.check.ID
+}
+
+func (s subject) key(rule string) string {
+	if s.kind == "hub" {
+		return rule + "|hub"
+	}
+	return rule + "|" + s.kind + ":" + s.id
+}
+
+func (s subject) name() string {
+	switch {
+	case s.check != nil:
+		return s.check.Name
+	case s.host != nil:
+		return s.host.Name
+	}
+	return "Hub"
+}
+
+func covers(r Rule, s subject) bool {
+	switch r.ScopeType {
+	case "all", "hub":
+		return true
+	case "host":
+		return s.hostID() == r.ScopeID
+	case "group":
+		return s.check != nil && s.check.GroupID == r.ScopeID || s.check == nil && s.host.GroupID == r.ScopeID
+	}
+	return s.checkID() == r.ScopeID
+}
+
+func subjects(r Rule, v readmodel.EngineView) (out []subject) {
+	hosts := map[string]*readmodel.EngineHost{}
+	for i := range v.Hosts {
+		hosts[v.Hosts[i].ID] = &v.Hosts[i]
+	}
+	switch p := r.Params.(type) {
+	case *BackupStaleParams:
+		if p.BackupsEnabled {
+			out = []subject{{kind: "hub", id: "hub"}}
+		}
+	case *CheckFailingParams, *CertExpiryParams:
+		for i := range v.Checks {
+			if c := &v.Checks[i]; !c.Paused {
+				out = append(out, subject{"check", c.ID, hosts[c.HostID], c})
+			}
+		}
+	default:
+		for i := range v.Hosts {
+			if h := &v.Hosts[i]; !h.Paused {
+				out = append(out, subject{kind: "host", id: h.ID, host: h})
+			}
+		}
+	}
+	return slices.DeleteFunc(out, func(s subject) bool { return !covers(r, s) })
+}
+
+func offlineAfter(r Rule, h *readmodel.EngineHost) time.Duration {
+	return max(time.Duration(r.ForSeconds)*time.Second, 3*time.Duration(h.IntervalSeconds)*time.Second, graceFloor)
+}
+
+func eligible(v readmodel.EngineView, h *readmodel.EngineHost) bool {
+	return h.Seen || h.CreatedAt < v.RestoredAt
+}
+
+func (e *Engine) online(h *readmodel.EngineHost, now time.Duration) bool {
+	m := e.hosts[h.ID]
+	return m.eval > 0 && now-m.at <= 3*time.Duration(h.IntervalSeconds)*time.Second
+}
+
+func (e *Engine) gated(p *pass, r Rule, s subject) bool {
+	if r.Kind != string(CheckFailing) || s.host == nil || s.host.Paused || !eligible(p.view, s.host) {
+		return false
+	}
+	return slices.ContainsFunc(p.rules, func(o Rule) bool {
+		return o.Kind == string(HostOffline) && o.Enabled && o.Params != nil && rank(o.Urgency) <= rank(r.Urgency) &&
+			offlineAfter(o, s.host) <= gateLimit && covers(o, subject{kind: "host", id: s.host.ID, host: s.host})
+	})
+}
+
+func periods(r Rule) (holdFor, recoverFor time.Duration) {
+	holdFor = time.Duration(r.ForSeconds) * time.Second
+	switch p := r.Params.(type) {
+	case *HostOfflineParams:
+		holdFor = 0
+	case *HostRebootedParams:
+		holdFor, recoverFor = 0, time.Duration(p.AutoResolveSeconds)*time.Second
+	case *MetricThresholdParams:
+		recoverFor = time.Duration(p.RecoverForSeconds) * time.Second
+	}
+	return holdFor, recoverFor
+}
+
+func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, firing bool) (verdict, *float64) {
+	switch params := r.Params.(type) {
+	case *HostOfflineParams:
+		h := e.hosts[s.id]
+		if h.eval == e.eval {
+			m.reports++
+		}
+		since := max(e.graceEnd, h.resumed)
+		if h.eval > 0 {
+			since = max(since, h.at)
+		}
+		switch {
+		case p.now-since >= offlineAfter(r, s.host):
+			m.reports = 0
+			return breach, nil
+		case m.reports >= params.RecoverSamples:
+			return calm, nil
+		}
+		return between, nil
+	case *MetricThresholdParams:
+		if !e.online(s.host, p.now) || s.host.Latest == nil || params.value(s.host.Latest) == nil {
+			return noData, nil
+		}
+		value, high := params.Breach(s.host.Latest)
+		if high {
+			return breach, &value
+		}
+		if _, safe := params.Cleared(s.host.Latest); safe {
+			return calm, &value
+		}
+		return between, &value
+	case *CheckFailingParams:
+		switch {
+		case !s.check.Ran:
+			return noData, nil
+		case m.fails-m.failBase >= params.FailCount:
+			value := float64(m.fails - m.failBase)
+			return breach, &value
+		case m.passes-m.passBase >= params.RecoverCount:
+			return calm, nil
+		}
+		return between, nil
+	case *CertExpiryParams:
+		if s.check.CertDays == nil {
+			return noData, nil
+		}
+		value := float64(*s.check.CertDays)
+		switch {
+		case *s.check.CertDays < params.DaysLeft:
+			return breach, &value
+		case *s.check.CertDays > params.DaysLeft:
+			return calm, &value
+		}
+		return between, &value
+	case *HostRebootedParams:
+		switch {
+		case firing:
+			return calm, nil
+		case !e.online(s.host, p.now) || s.host.Latest == nil || s.host.Latest.UptimeSeconds == nil:
+			return noData, nil
+		}
+		uptime := *s.host.Latest.UptimeSeconds
+		boot := s.host.Latest.SampledAt.Unix() - uptime
+		if opened, reported := p.view.Reboots[s.key(r.ID)]; uptime >= int64(params.UptimeBelowSeconds) || !s.host.Rebooted || reported && opened >= boot {
+			return calm, nil
+		}
+		value := float64(uptime)
+		return breach, &value
+	case *BackupStaleParams:
+		since := p.view.LastBackupAt
+		if since == 0 {
+			since = p.view.HubCreatedAt
+		}
+		switch {
+		case p.wall.Unix()-since > int64(params.MaxAgeHours)*3600:
+			return breach, nil
+		case p.view.LastBackupAt > 0:
+			return calm, nil
+		}
+		return between, nil
+	}
+	return noData, nil
+}
+
+func (e *Engine) judgeRule(p *pass, r Rule) {
+	if !r.Enabled || r.Params == nil {
+		return
+	}
+	found := p.conditions[r.ID]
+	_, found.noData = r.Params.(*DiskForecastParams)
+	for _, s := range subjects(r, p.view) {
+		p.covered[s.key(r.ID)] = metricKey(r)
+		if _, offline := r.Params.(*HostOfflineParams); offline && !eligible(p.view, s.host) {
+			continue
+		}
+		one, err := e.judgePair(p, r, s)
+		if err != nil {
+			e.failed(p.ctx, "alert not judged", err, "rule_id", r.ID, "subject", s.id)
+		}
+		found.firing = found.firing || one.firing
+		found.pending = found.pending || one.pending
+		found.noData = found.noData || one.noData && !r.IgnoreNoData
+	}
+	p.conditions[r.ID] = found
+}
+
+func (e *Engine) judgePair(p *pass, r Rule, s subject) (out condition, err error) {
+	key, dedup := pairKey{r.ID, s.id}, s.key(r.ID)
+	var active, latched *readmodel.EngineIncident
+	var holders []readmodel.EngineIncident
+	held := false
+	for i := range p.view.Incidents {
+		o := &p.view.Incidents[i]
+		switch {
+		case o.Key == dedup && (r.Kind != string(MetricThreshold) || o.Metric == metricKey(r)):
+			if o.Status == "resolved" {
+				latched = o
+			} else {
+				active = o
+			}
+		case r.Kind != string(HostOffline) && o.Kind == string(HostOffline) && o.HostID != "" && o.HostID == s.hostID() && rank(o.Urgency) <= rank(r.Urgency):
+			held = true
+			if o.Status != "resolved" {
+				holders = append(holders, *o)
+			}
+		}
+	}
+	m := e.pairs[key]
+	if p.now-m.judged > gapLimit || m.held && !held {
+		m = pair{}
+	}
+	m.held = held
+	gate := e.gated(p, r, s)
+	online := s.host != nil && e.online(s.host, p.now)
+	switch {
+	case !gate || active != nil:
+		m.waiting = false
+	case !online:
+		m.waiting = true
+	case m.waiting:
+		m = pair{held: held}
+	}
+	if c := s.check; c != nil {
+		if !m.counted {
+			m.failBase, m.passBase, m.counted = c.Failures, c.Successes, true
+		}
+		if c.Failures < m.fails {
+			m.failBase = 0
+		}
+		if c.Successes < m.passes {
+			m.passBase = 0
+		}
+		m.fails, m.passes = c.Failures, c.Successes
+	}
+	v, observed := e.verdict(p, r, s, &m, active != nil)
+	if v == breach && !m.breach.on {
+		m.breachEval = e.eval
+	}
+	m.breach.mark(v == breach, p.now)
+	m.calm.mark(v == calm, p.now)
+	m.judged = p.now
+	holdFor, recoverFor := periods(r)
+	out.firing, out.noData = active != nil, v == noData
+	released := !gate || online && e.hosts[s.host.ID].eval > m.breachEval
+	due := v == breach && active == nil && latched == nil && m.breach.lasted(p.now, holdFor)
+	out.pending = v == breach && active == nil && latched == nil && !held && (!due || !released)
+	switch {
+	case v == calm:
+		if latched != nil {
+			err = e.write(p.ctx, key, func(tx *sqlitex.Tx) error { return storeconfig.ClearLatch(p.ctx, tx, dedup) })
+		}
+		if err == nil && active != nil && m.calm.lasted(p.now, recoverFor) {
+			err = e.close(p, key, active.ID, "recovered", "recovered",
+				"Recovered after "+spoken(p.wall.Sub(time.Unix(active.OpenedAt, 0))))
+			out.firing = err != nil
+		}
+	case due && held:
+		for _, h := range holders {
+			if !p.view.Held[readmodel.Held{IncidentID: h.ID, RuleID: r.ID, HostID: s.hostID(), CheckID: s.checkID()}] && err == nil {
+				err = e.holdBack(p, key, h, alarm(p, r, s, observed))
+			}
+		}
+	case due && released:
+		out.firing, err = e.open(p, key, alarm(p, r, s, observed))
+	}
+	if err == nil {
+		e.pairs[key] = m
+	}
+	return out, err
+}
+
+func (e *Engine) open(p *pass, key pairKey, a storeconfig.Alarm) (bool, error) {
+	var incident storeconfig.ClosedIncident
+	var opened bool
+	err := e.write(p.ctx, key, func(tx *sqlitex.Tx) (err error) {
+		incident, opened, err = storeconfig.OpenIncident(p.ctx, tx, a)
+		return err
+	})
+	if err != nil || !opened {
+		return false, err
+	}
+	e.opened(p.ctx, incident)
+	return true, nil
+}
+
+func (e *Engine) holdBack(p *pass, key pairKey, holder readmodel.EngineIncident, a storeconfig.Alarm) error {
+	var incident storeconfig.ClosedIncident
+	var added bool
+	err := e.write(p.ctx, key, func(tx *sqlitex.Tx) (err error) {
+		incident, added, err = storeconfig.HoldBack(p.ctx, tx, holder.ID, a)
+		return err
+	})
+	if err == nil && added {
+		e.send("incident.changed", IncidentChanged{holder.ID, "updated", holder.Status, incident.Severity, incident.HostID, nil})
+	}
+	return err
+}
