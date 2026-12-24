@@ -96,6 +96,14 @@ docker compose up -d
 
 A newer version may change the database so that the older one refuses to start. To go back, install the older version the way you [update](../../README.md#update), with the older version number, and then restore the copy you made before the update.
 
+## What removing leaves behind
+
+The commands in the README remove the hub and its data. These stay until you delete them yourself:
+
+- the downloaded archive, `hw`, `checksums.txt` and the other files of the release, and any backup you made, **with a copy of the master key in it**;
+- with systemd: Caddy, still serving on ports 80 and 443, with its `Caddyfile` and certificates. Remove the hub's block from the `Caddyfile`, or `sudo apt-get remove --purge caddy` if it served nothing else;
+- with Docker: the images and the `hostwatch` folder with `compose.yaml` and the `Caddyfile`.
+
 ## Health
 
 `GET /healthz` answers `200 {"status":"ok"}` when the hub can write its databases, and `503` when it cannot. It needs no sign-in.

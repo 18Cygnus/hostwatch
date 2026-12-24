@@ -168,6 +168,8 @@ The hub with Docker. `-v` deletes all data.
 docker compose down -v
 ```
 
+A few things stay on the machine, among them your copies of the master key: see [What removing leaves behind](docs/deploy/hub.md#what-removing-leaves-behind).
+
 ## Documentation
 
 - [docs/deploy/hub.md](docs/deploy/hub.md): settings, files, other ways to get HTTPS, problems.
