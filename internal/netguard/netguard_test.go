@@ -314,6 +314,15 @@ func TestFR_CHECK_12_NonASCIIHostsAreRefusedAtEveryDoor(t *testing.T) {
 	}
 }
 
+func TestFR_CHECK_12_ADNS64AnswerDoesNotBlockAPublicName(t *testing.T) {
+	g := guard(off)
+	g.resolver = names(map[string][]string{"dual.test": {"8.8.8.8", "64:ff9b::808:808"}, "inside.test": {"8.8.8.8", "64:ff9b::a00:5"}})
+	if err := g.CheckURL(deadline(t, time.Second), "http://dual.test/"); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, g.CheckURL(deadline(t, time.Second), "http://inside.test/"), BlockedTarget)
+}
+
 func TestFR_CHECK_12_AddressPolicy(t *testing.T) {
 	const (
 		never = iota
@@ -327,7 +336,8 @@ func TestFR_CHECK_12_AddressPolicy(t *testing.T) {
 		"2001:4860:4860::8888": public, "2606:4700::1111": public, "3fff::1": public,
 		"10.0.0.5": private, "172.16.0.1": private, "172.31.255.255": private, "192.168.1.1": private,
 		"100.64.0.0": private, "100.100.100.200": private, "100.127.255.255": private,
-		"fc00::1": private, "fd00:ec2::254": private, "64:ff9b::808:808": private, "64:ff9b::a00:5": private,
+		"fc00::1": private, "fd00:ec2::254": private, "64:ff9b::808:808": public, "64:ff9b::a00:5": private,
+		"64:ff9b::6464:64c8": private, "64:ff9b::c0a8:101": private,
 		"::ffff:10.0.0.5": private, "2002:a00:5::1": private, "::ffff:100.100.1.1": private,
 		"0.0.0.0": never, "0.255.255.255": never, "127.0.0.1": never, "127.255.255.255": never,
 		"169.254.0.1": never, "169.254.169.254": never, "224.0.0.251": never, "240.0.0.1": never, "255.255.255.255": never,

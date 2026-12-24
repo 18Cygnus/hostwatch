@@ -147,8 +147,7 @@ func PermitLoopback() *Guard {
 
 func (g *Guard) permits(a netip.Addr) bool {
 	a = g.seenAs(a).Unmap()
-	translated := nat64.Contains(a)
-	if b := a.As16(); translated {
+	if b := a.As16(); nat64.Contains(a) {
 		a = netip.AddrFrom4([4]byte(b[12:]))
 	} else if sixToFour.Contains(a) {
 		a = netip.AddrFrom4([4]byte(b[2:6]))
@@ -156,7 +155,7 @@ func (g *Guard) permits(a netip.Addr) bool {
 	switch {
 	case in(never4, a):
 		return false
-	case translated || in(private, a):
+	case in(private, a):
 		return g.allowPrivate()
 	}
 	return a.Is4() || global6.Contains(a)
