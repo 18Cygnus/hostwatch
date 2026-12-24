@@ -1024,3 +1024,36 @@ func TestFR_CHECK_06_4_C2_08_SlowCyclesOfAnOldTargetDoNotWarnAboutTheNewOne(t *t
 		}
 	}
 }
+
+func TestFR_CHECK_07_09_RunNowNeverReplacesTheCycleResultOfTheSameSecond(t *testing.T) {
+	w := newSched(t, 4)
+	id := w.add(1, func(c *storeconfig.Check) { c.IntervalSeconds, c.Retries = 30, 0 })
+	w.probing(failing)
+	w.turn()
+	w.probing(passing)
+	got, err := w.RunNow(id)
+	if err != nil || !got.OK {
+		t.Fatal(got, err)
+	}
+	rows := w.results(id)
+	if len(rows) != 1 || rows[0].OK || rows[0].Trigger != "scheduled" {
+		t.Fatalf("%+v", rows)
+	}
+	if last := w.events[len(w.events)-1].LastResult; last.OK || last.Trigger != "scheduled" {
+		t.Fatalf("%+v", last)
+	}
+	w.advance(time.Second)
+	w.RunNow(id)
+	w.probing(failing)
+	w.RunNow(id)
+	if rows := w.results(id); len(rows) != 2 || rows[0].OK || rows[0].Trigger != "manual" {
+		t.Fatalf("a manual run replaces a manual one %+v", rows)
+	}
+	w.advance(30 * time.Second)
+	w.RunNow(id)
+	w.probing(passing)
+	w.turn()
+	if rows := w.results(id); !rows[0].OK || rows[0].Trigger != "scheduled" {
+		t.Fatalf("a cycle replaces a manual run of the same second %+v", rows[0])
+	}
+}
