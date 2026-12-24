@@ -902,3 +902,10 @@ func TestFR_INC_01_L2_AnExpiredCertificateIsSaidToBeExpired(t *testing.T) {
 	certificate(t, "shop", -3).want("SELECT title || ' | ' || lede FROM incidents",
 		"shop certificate expired, days ago: 3 | The TLS certificate of shop has expired.")
 }
+
+func TestFR_INC_01_L2_ALongNameIsCutSoTheTitleKeepsItsNumber(t *testing.T) {
+	for days, suffix := range map[int]string{3: " certificate expiring, days left: 3", -3: " certificate expired, days ago: 3"} {
+		certificate(t, strings.Repeat("é", 100), days).want("SELECT title FROM incidents",
+			strings.Repeat("é", 120-len(suffix))+suffix)
+	}
+}

@@ -61,9 +61,13 @@ func alarm(p *pass, r Rule, s subject, observed *float64) storeconfig.Alarm {
 		seen = *observed
 	}
 	threshold := func(v float64) { a.Threshold = &v }
+	titled := func(rest string) {
+		kept := []rune(name)
+		a.Title = string(kept[:min(len(kept), titleLimit-utf8.RuneCountInString(rest))]) + rest
+	}
 	switch params := r.Params.(type) {
 	case *HostOfflineParams:
-		a.Title = name + " stopped reporting"
+		titled(" stopped reporting")
 		a.Lede = "No data from " + name + " for " + shortDuration(offlineAfter(r, s.host)) + ", so nothing on it can be checked."
 		a.Note = fmt.Sprintf("Expected %d per minute", 60/s.host.IntervalSeconds)
 	case *MetricThresholdParams:
@@ -72,38 +76,38 @@ func alarm(p *pass, r Rule, s subject, observed *float64) storeconfig.Alarm {
 		side := map[string]string{"gt": "above ", "lt": "below "}[params.Op] + percent(params.Threshold)
 		switch params.Metric {
 		case "cpu":
-			a.Title, a.Lede = name+" CPU at "+shown, "CPU on "+name+" is "+side+"."
+			titled(" CPU at " + shown)
+			a.Lede = "CPU on " + name + " is " + side + "."
 		case "disk":
-			a.Title, a.Lede = name+" disk at "+shown, "The fullest disk on "+name+" is "+side+" used."
+			titled(" disk at " + shown)
+			a.Lede = "The fullest disk on " + name + " is " + side + " used."
 			if mount := s.host.Latest.DiskWorstMount; mount != nil {
 				a.Note = "Fullest mount: " + *mount
 			}
 		default:
-			a.Title, a.Lede = name+" has "+shown+" memory available", "Available memory on "+name+" is "+side+"."
+			titled(" has " + shown + " memory available")
+			a.Lede = "Available memory on " + name + " is " + side + "."
 		}
 	case *CheckFailingParams:
-		a.Title = name + " is failing"
+		titled(" is failing")
 		a.Lede = fmt.Sprintf("Failed checks of %s in a row: %d.", name, int(seen))
 		a.Observed = nil
 	case *CertExpiryParams:
 		threshold(float64(params.DaysLeft))
-		a.Title = fmt.Sprintf("%s certificate expiring, days left: %d", name, int(seen))
+		titled(fmt.Sprintf(" certificate expiring, days left: %d", int(seen)))
 		a.Lede = fmt.Sprintf("The TLS certificate of %s has fewer than %d days left.", name, params.DaysLeft)
 		if seen < 0 {
-			a.Title = fmt.Sprintf("%s certificate expired, days ago: %d", name, -int(seen))
+			titled(fmt.Sprintf(" certificate expired, days ago: %d", -int(seen)))
 			a.Lede = "The TLS certificate of " + name + " has expired."
 		}
 	case *HostRebootedParams:
 		threshold(float64(params.UptimeBelowSeconds))
-		a.Title = name + " rebooted"
+		titled(" rebooted")
 		a.Lede = name + " restarted and had been up for " + shortDuration(time.Duration(seen)*time.Second) + "."
 	case *BackupStaleParams:
 		threshold(float64(params.MaxAgeHours))
 		a.Title = "Backups are stale"
 		a.Lede = fmt.Sprintf("There has been no successful backup for more than %d hours.", params.MaxAgeHours)
-	}
-	if utf8.RuneCountInString(a.Title) > titleLimit {
-		a.Title = string([]rune(a.Title)[:titleLimit])
 	}
 	return a
 }
