@@ -20,7 +20,7 @@ func rolledBefore(ctx context.Context, tx *sqlitex.Tx, now int64) (int64, error)
 const checkHours = `WITH h(ts, ok, fail, latency) AS (
 	SELECT ts, ok_runs, fail_runs, latency_avg_ms FROM check_rollups_1h WHERE check_id = ?1 AND probe = 'hub' AND ts >= ?2 AND ts < ?3
 	UNION ALL SELECT ts / 3600 * 3600, sum(ok AND NOT in_maintenance), sum(NOT ok AND NOT in_maintenance), avg(latency_ms)
-	FROM check_results WHERE check_id = ?1 AND probe = 'hub' AND ts >= max(?2, ?3) AND ts <= ?4 GROUP BY ts / 3600) `
+	FROM check_results WHERE check_id = ?1 AND probe = 'hub' AND ts >= max(?2, ?3) AND ts <= ?4 AND trigger = 'scheduled' GROUP BY ts / 3600) `
 
 func Uptime(ctx context.Context, tx *sqlitex.Tx, checkID string, now int64, since [3]int64) (out [3]Runs, err error) {
 	rolled, err := rolledBefore(ctx, tx, now)
