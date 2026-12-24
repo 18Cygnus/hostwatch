@@ -317,11 +317,14 @@ CREATE TABLE notification_outbox (
   attempts        INTEGER NOT NULL DEFAULT 0,
   next_attempt_at INTEGER NOT NULL,
   hold_until      INTEGER,                    -- state='held': release time (digest_time)
+  held_since      INTEGER,                    -- kind='mute_expired': the incidents.held_since being released
   created_at      INTEGER NOT NULL DEFAULT (unixepoch()),
   sent_at         INTEGER,
   last_error      TEXT,
-  CHECK (state <> 'held' OR hold_until IS NOT NULL)
+  CHECK (state <> 'held' OR hold_until IS NOT NULL),
+  CHECK ((kind = 'mute_expired') = (held_since IS NOT NULL) AND (kind <> 'mute_expired' OR incident_id IS NOT NULL))
 ) STRICT;
 CREATE INDEX idx_outbox_due  ON notification_outbox(next_attempt_at) WHERE state = 'pending';
 CREATE INDEX idx_outbox_held ON notification_outbox(hold_until)      WHERE state = 'held';
 CREATE INDEX idx_outbox_done ON notification_outbox(created_at)      WHERE state IN ('sent', 'failed', 'dropped');
+CREATE UNIQUE INDEX uq_outbox_mute_expired ON notification_outbox(incident_id, channel_id, held_since) WHERE kind = 'mute_expired';
