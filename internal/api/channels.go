@@ -195,7 +195,7 @@ func (v channels) reachable(ctx context.Context, config notify.Config) error {
 	case errors.Is(err, netguard.ErrCredentials):
 		return unusable("target_has_credentials", notify.Issue{Field: field, Code: "invalid_format", Message: "Must not carry a user name or password."})
 	case errors.Is(err, netguard.ErrInvalidTarget):
-		return unusable("invalid_config", notify.Issue{Field: field, Code: "invalid_format", Message: "Must be an http or https URL with an ASCII host name."})
+		return unusable("invalid_config", notify.Issue{Field: field, Code: "invalid_format", Message: "Must be an http or https URL with an ASCII host name or a whole IP address."})
 	case errors.As(err, &refused) && refused.Code == netguard.BlockedTarget:
 		return unusable("target_blocked", notify.Issue{Field: field, Code: "invalid_format", Message: "The hub does not connect to this address."})
 	}

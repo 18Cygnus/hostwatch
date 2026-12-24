@@ -792,8 +792,8 @@ func TestFR_NOTIF_10_1_2_AC_SEC_09_AC_API_21_ForbiddenAddressesAreRefusedOnSave(
 	existing := w.new(t, `{"name":"public","type":"ntfy","config":{"base_url":"http://192.0.2.1","topic":"hostwatch-TOPICVALUE"}}`)
 	for base, want := range map[string]string{
 		"http://127.0.0.1": "target_blocked", "http://[::1]": "target_blocked", "http://0.0.0.0": "target_blocked",
-		"http://169.254.169.254": "target_blocked", "http://[::ffff:127.0.0.1]": "target_blocked", "http://2130706433": "target_blocked",
-		"http://0x7f.1": "target_blocked", "http://localhost": "target_blocked", "http://10.0.0.5": "target_blocked",
+		"http://169.254.169.254": "target_blocked", "http://[::ffff:127.0.0.1]": "target_blocked", "http://2130706433": "invalid_config",
+		"http://0x7f.1": "invalid_config", "http://192.168.1.300": "invalid_config", "http://localhost": "target_blocked", "http://10.0.0.5": "target_blocked",
 		"http://192.168.1.1:8080/ntfy": "target_blocked",
 		"http://user:pw@ntfy.example":  "target_has_credentials", "file:///etc/passwd": "invalid_config", "gopher://ntfy.example": "invalid_config",
 	} {
