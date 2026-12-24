@@ -1965,13 +1965,164 @@ push h2 cpu=safe mem=mid
 push h3
 tick
 wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick | 0 0 0 0 0 0 1open 0 0 0 0 0 0 0
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick | 0 0 0 0 0 0 1open 0 0 0 1open 0 0 0
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
 push h1 cpu=safe mem=safe
 push h3
 tick
 wait 15
 probe c2 fail
 push h1 cpu=safe mem=safe
-push h2 cpu=none mem=mid
+push h2 cpu=none mem=mid | 0 0 0 0 0 0 1open 0 0 0+1 1open 0 0 0
+push h3 | 0 0 0 0 0 0 1open 0 0 0+1 1recovered 0 0 0
+tick
+wait 15
+probe c1 fail
+probe c2 fail
+probe c3 fail
+probe c4 fail
+push h1 cpu=safe mem=safe | 0 0 0 0 1open 0 1open 0 0 0+1 1recovered 0 0 0
+push h3
+tick | 0 0 0 0 1open 0 1open 0 0 0+1 1recovered 0 1open 0
+wait 15
+probe c2 fail
+push h1 cpu=safe mem=safe | 0 0 0 1open 1open 0 1open 0 0 0+1 1recovered 0 1open 0
+push h2 cpu=bad mem=mid | 0 0 0 1open 1open 0 1recovered 0 0 0+1 1recovered 0 1open 0
+push h3
+tick
+wait 15
+probe c2 fail
+push h1 cpu=safe mem=safe
 push h3
 tick
 wait 15
@@ -1979,68 +2130,181 @@ probe c1 fail
 probe c2 fail
 probe c3 fail
 probe c4 fail
-push h1 cpu=safe mem=safe | 0 0 0 0 1open 0 0 0 0 0 0 0 0 0
-push h3 | 0 0 0 0 1open 0 0 0 0 0 0 1open 0 0
-tick | 0 0 0 0 1open 0 0 0 0 0 0 1open 1open 0
+push h1 cpu=bad mem=safe
+push h2 cpu=safe mem=mid
+push h3 | 0 0 0 1open 1open 0 1recovered 0 0 0+1 1recovered 1open 1open 0
+tick
+wait 15
+probe c1 fail
+probe c3 fail
+push h1 cpu=bad mem=safe
+push h3
+tick
+wait 15
+report h2 | 0 0 0 1open 1open 0 1recovered 0 0 1open+1 1recovered 1open 1open 0
+tick | 0 1open 0 1open 1open 0 1recovered 0 0 1open+1 1recovered 1open 1open 0
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick | 1open 1open 0 1open 1open 0 1recovered 0 0 1open+1 1recovered 1open 1open 0
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick | 1open 1open 0 1open 1open 0 1recovered 0 0 1open+1 2open 1open 1open 0
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
 wait 15
 probe c2 fail
-push h1 cpu=safe mem=safe | 0 0 0 1open 1open 0 0 0 0 0 0 1open 1open 0
-push h2 cpu=bad mem=mid | 0 0 0 1open 1open 0 0 0 0 1open 0 1open 1open 0
+push h1 cpu=bad mem=mid
+push h2 cpu=safe mem=mid
+push h3
+tick
+wait 15
+push h1 cpu=bad mem=safe | 1recovered 1open 0 1open 1open 0 1recovered 0 0 1open+1 2open 1open 1open 0
+push h3 | 1recovered 1open 0 1open 1open 0 1recovered 0 0 1open+1 2recovered 1open 1open 0
+tick
+wait 15
+probe c1 fail
+probe c3 fail
+push h1 cpu=bad mem=safe
+push h2 cpu=safe mem=mid
+push h3
+tick
+wait 15
+probe c1 fail
+probe c3 fail
+push h1 cpu=safe mem=safe
 push h3
 tick
 wait 15
 probe c2 fail
 push h1 cpu=safe mem=safe
-push h3
-tick
-wait 15
-probe c1 fail
-probe c2 fail
-probe c3 fail
-probe c4 fail
-push h1 cpu=bad mem=safe
 push h2 cpu=safe mem=mid
 push h3
 tick
 wait 15
 probe c1 fail
 probe c3 fail
-push h1 cpu=bad mem=safe
-push h3
-tick
-wait 15
-probe c2 fail
-push h1 cpu=bad mem=mid | 0 1open 0 1open 1open 0 0 0 0 1open 0 1open 1open 0
-push h2 cpu=safe mem=mid
-push h3
-tick
-wait 15
-push h1 cpu=bad mem=safe
-push h3
-tick
-wait 15
-probe c1 fail
-probe c3 fail
-push h1 cpu=bad mem=safe
-push h2 cpu=safe mem=mid
-push h3
-tick
-wait 15
-probe c1 fail
-probe c3 fail
-push h1 cpu=safe mem=safe
-push h3
-tick
-wait 15
-probe c2 fail
-push h1 cpu=safe mem=safe
-push h2 cpu=safe mem=mid
-push h3
-tick
-wait 15
-probe c1 fail
-probe c3 fail
-push h1 cpu=safe mem=safe | 0 1recovered 0 1open 1open 0 0 0 0 1open 0 1open 1open 0
+push h1 cpu=safe mem=safe | 1recovered 1recovered 0 1open 1open 0 1recovered 0 0 1open+1 2recovered 1open 1open 0
 tick
 wait 15
 probe c2 fail
@@ -2056,7 +2320,7 @@ push h1 cpu=bad mem=safe
 tick
 wait 15
 tick
-end | 0/0 1/1 0/0 1/0 1/0 0/0 0/0 0/0 0/0 1/0 0/0 1/0 1/0 0/0
+end | 1/1 1/1 0/0 1/0 1/0 0/0 1/1 0/0 0/0 1/0 2/2 1/0 1/0 0/0
 seq 23
 wait 15 | 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 probe c2 ok
@@ -5367,13 +5631,145 @@ report h2
 push h3 | 0 1recovered 0 1recovered 1recovered 0 0 0 0 1open 0 1recovered 0 0
 tick
 wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick | 1open 1recovered 0 1recovered 1recovered 0 0 0 0 1open 0 1recovered 0 0
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick | 1open 1recovered 0 1recovered 1recovered 0 0 0 0 1open 1open 1recovered 0 0
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
 push h1 cpu=safe mem=safe
 push h3
 tick
 wait 15
-push h1 cpu=none mem=safe
+push h1 cpu=none mem=safe | 1recovered 1recovered 0 1recovered 1recovered 0 0 0 0 1open 1open 1recovered 0 0
 report h2
-push h3
+push h3 | 1recovered 1recovered 0 1recovered 1recovered 0 0 0 0 1open 1recovered 1recovered 0 0
 tick
 wait 15
 probe c1 fail
@@ -5386,13 +5782,13 @@ probe c1 fail
 probe c2 fail
 probe c3 fail
 probe c4 fail
-report h1 | 0 1recovered 0 1recovered 2open 0 0 0 0 1open 0 1recovered 0 0
+report h1 | 1recovered 1recovered 0 1recovered 2open 0 0 0 0 1open 1recovered 1recovered 0 0
 report h2
-push h3 | 0 1recovered 0 1recovered 2open 0 0 0 0 1open 0 2open 0 0
-tick | 0 1recovered 0 1recovered 2open 0 0 0 0 1open 0 2open 1open 0
+push h3 | 1recovered 1recovered 0 1recovered 2open 0 0 0 0 1open 1recovered 2open 0 0
+tick | 1recovered 1recovered 0 1recovered 2open 0 0 0 0 1open 1recovered 2open 1open 0
 wait 15
 probe c2 fail
-report h1 | 0 1recovered 0 2open 2open 0 0 0 0 1open 0 2open 1open 0
+report h1 | 1recovered 1recovered 0 2open 2open 0 0 0 0 1open 1recovered 2open 1open 0
 push h3
 tick
 wait 15
@@ -5419,7 +5815,7 @@ probe c3 ok
 report h1
 push h3
 tick
-end | 0/0 1/1 0/0 2/1 2/1 0/0 0/0 0/0 0/0 1/0 0/0 2/1 1/0 0/0
+end | 1/1 1/1 0/0 2/1 2/1 0/0 0/0 0/0 0/0 1/0 1/1 2/1 1/0 0/0
 seq 58
 wait 15 | 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 probe c1 ok
@@ -7533,6 +7929,138 @@ push h1 cpu=safe mem=safe
 push h3
 tick
 wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick | 1open 0 0 0 0 0 0 0 0 0 0 0 0 0
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
 probe c2 fail
 push h1 cpu=safe mem=mid
 push h3
@@ -7540,7 +8068,7 @@ tick
 wait 15
 probe c1 ok
 probe c3 ok
-push h1 cpu=safe mem=mid
+push h1 cpu=safe mem=mid | 1recovered 0 0 0 0 0 0 0 0 0 0 0 0 0
 push h3
 tick
 wait 15
@@ -7560,6 +8088,21 @@ tick
 wait 15
 probe c2 fail
 push h3
+tick | 2open 0 0 0 0 0 1open 0 0 0+1 0 0 0 0
+wait 15
+push h3
+tick
+wait 15
+probe c1 fail
+probe c3 ok
+push h3
+tick | 2open 0 0 0+1 1open 0 1open 0 0 0+1 0 0 0 0
+wait 15
+probe c1 fail
+probe c2 fail
+probe c3 ok
+probe c4 ok
+push h3
 tick
 wait 15
 push h3
@@ -7568,7 +8111,7 @@ wait 15
 probe c1 fail
 probe c3 ok
 push h3
-tick | 0 0 0 0 1open 0 0 0 0 0 0 0 0 0
+tick
 wait 15
 probe c1 fail
 probe c2 fail
@@ -7576,22 +8119,7 @@ probe c3 ok
 probe c4 ok
 push h3
 tick
-wait 15
-push h3
-tick | 1open 0 0 0+1 1open 0 0 0 0 0 0 0 0 0
-wait 15
-probe c1 fail
-probe c3 ok
-push h3
-tick
-wait 15
-probe c1 fail
-probe c2 fail
-probe c3 ok
-probe c4 ok
-push h3
-tick | 1open 0 0 0+1 1open 0 1open 0 0 0+1 0 0 0 0
-close offline:h2 | 1open 0 0 0+1 1open 0 1manual! 0 0 0+1 0 0 0 0
+close offline:h2 | 2open 0 0 0+1 1open 0 1manual! 0 0 0+1 0 0 0 0
 close cert:c1
 wait 15
 probe c2 fail
@@ -7600,11 +8128,11 @@ tick
 move h1 away
 wait 15
 push h3
-tick | 1scope 0 0 0+1 1open 0 1manual! 0 0 0+1 0 0 0 0
+tick | 2scope 0 0 0+1 1open 0 1manual! 0 0 0+1 0 0 0 0
 wait 15
 push h3
 tick
-end | 1/0 0/0 0/0 0/0 1/0 0/0 1/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0
+end | 2/1 0/0 0/0 0/0 1/0 0/0 1/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0
 seq 82
 wait 15 | 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 probe c2 ok
@@ -8402,18 +8930,150 @@ push h1 cpu=safe mem=safe
 push h3
 tick
 wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick | 0 0 0 0 0 0 1open 0 0 0 0 0 0 0
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick | 0 0 0 0 0 0 1open 0 0 0 1open 0 0 0
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
 push h1 cpu=bad mem=safe
 push h2 cpu=safe mem=safe
 push h3
 tick
 wait 15
 push h1 cpu=bad mem=safe
-push h3
+push h3 | 0 0 0 0 0 0 1open 0 0 0 1recovered 0 0 0
 tick
 wait 15
 wait 15
 probe c2 fail
-push h1 cpu=bad mem=none | 0 1open 0 0 0 0 0 0 0 0 0 0 0 0
+push h1 cpu=bad mem=none | 0 1open 0 0 0 0 1open 0 0 0 1recovered 0 0 0
 push h3
 tick
 reopen cert:c4
@@ -8428,7 +9088,7 @@ host h3 resume
 wait 15
 probe c2 fail
 push h3
-tick
+tick | 0 1open 0 0 0 0 1open 0 0 0+1 1recovered 0 0 0
 report h1
 wait 15
 probe c1 ok
@@ -8461,7 +9121,7 @@ probe c3 ok
 probe c4 ok
 push h1 cpu=bad mem=safe
 push h3
-tick | 0 1open 0 0 0 0 1open 0 0 0+1 0 0 0 0
+tick
 wait 15
 probe c1 ok
 probe c3 ok
@@ -8475,7 +9135,7 @@ probe c3 fail
 probe c4 ok
 push h1 cpu=bad mem=safe
 tick
-end | 0/0 1/0 0/0 0/0 0/0 0/0 1/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0
+end | 0/0 1/0 0/0 0/0 0/0 0/0 1/0 0/0 0/0 0/0 1/1 0/0 0/0 0/0
 seq 91
 wait 15 | 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 probe c1 ok
@@ -10270,20 +10930,152 @@ probe c2 fail
 push h1 cpu=safe mem=bad
 tick
 wait 15
-probe c2 fail
-push h1 cpu=safe mem=bad
-tick
-wait 15
-probe c2 fail
-push h1 cpu=safe mem=bad
-tick
-wait 15
-push h1 cpu=safe mem=bad
-tick
-wait 15
-probe c2 fail
-push h1 cpu=safe mem=bad
 report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick | 1open 0 1open 0 0 0 0 0 0 0 0 0 0 0
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick | 1open 0 1open 0 0 0 0 0 0 0 1open 0 0 0
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+report h2
+tick
+wait 15
+probe c2 fail
+push h1 cpu=safe mem=bad
+tick
+wait 15
+probe c2 fail
+push h1 cpu=safe mem=bad | 1recovered 0 1open 0 0 0 0 0 0 0 1open 0 0 0
+tick
+wait 15
+push h1 cpu=safe mem=bad
+tick
+wait 15
+probe c2 fail
+push h1 cpu=safe mem=bad
+report h2 | 1recovered 0 1open 0 0 0 0 0 0 1open 1open 0 0 0
 tick
 wait 15
 probe c2 fail
@@ -10299,11 +11091,11 @@ tick
 wait 15
 probe c1 fail
 probe c3 fail
-push h1 cpu=safe mem=bad | 0 0 1open 0 1open 0 0 0 0 0 0 0 0 0
-tick | 0 0 1open 0 1open 0 0 0 0 0 0 1open 0 0
+push h1 cpu=safe mem=bad | 1recovered 0 1open 0 1open 0 0 0 0 1open 1open 0 0 0
+tick | 1recovered 0 1open 0 1open 0 0 0 0 1open 1open 0+1 0 0
 wait 15
-push h1 cpu=safe mem=bad | 0 0 1open 1open 1open 0 0 0 0 0 0 1open 0 0
-report h2 | 0 0 1open 1open 1open 0 0 0 0 1open 0 1open 0 0
+push h1 cpu=safe mem=bad | 1recovered 0 1open 1open 1open 0 0 0 0 1open 1open 0+1 0 0
+report h2
 tick
 wait 15
 probe c1 fail
@@ -10325,10 +11117,10 @@ report h2
 tick
 wait 15
 probe c2 ok
-push h1 cpu=safe mem=safe | 0 0 1recovered 1open 1open 0 0 0 0 1open 0 1open 0 0
+push h1 cpu=safe mem=safe | 1recovered 0 1recovered 1open 1open 0 0 0 0 1open 1open 0+1 0 0
 push h3
 tick
-end | 0/0 0/0 1/1 1/0 1/0 0/0 0/0 0/0 0/0 1/0 0/0 1/0 0/0 0/0
+end | 1/1 0/0 1/1 1/0 1/0 0/0 0/0 0/0 0/0 1/0 1/0 0/0 0/0 0/0
 seq 112
 wait 15 | 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 probe c2 ok
@@ -11440,14 +12232,146 @@ probe c4 ok
 push h1 cpu=none mem=safe
 push h3
 tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick | 0 0 0 0 0 0 1open 0 0 0+1 0 0 0 0
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick | 0 0 0 0 0 0 1open 0 0 0+1 1open 0 0 0
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
 report h1
 wait 15
-push h1 cpu=none mem=bad | 0 0 1open 0 0 0 0 0 0 0 0 0 0 0
+push h1 cpu=none mem=bad | 0 0 1open 0 0 0 1open 0 0 0+1 1open 0 0 0
 push h3
 tick
 wait 15
 push h1 cpu=none mem=bad
-push h3
+push h3 | 0 0 1open 0 0 0 1open 0 0 0+1 1recovered 0 0 0
 tick
 wait 15
 push h1 cpu=none mem=bad
@@ -11470,14 +12394,14 @@ wait 15
 probe c1 ok
 probe c3 fail
 push h1 cpu=none mem=mid
-tick | 0 0 1open 0 0 0 0 0 0 0 0 1open 0 0
+tick | 0 0 1open 0 0 0 1open 0 0 0+1 1recovered 1open 0 0
 wait 15
 probe c1 ok
 probe c2 fail
 probe c3 fail
 probe c4 ok
 push h1 cpu=none mem=mid
-tick | 0 0 1open 0 0 0 1open 0 0 0+1 0 1open 0 0
+tick
 wait 15
 probe c2 fail
 push h1 cpu=none mem=mid
@@ -11504,7 +12428,7 @@ probe c3 fail
 probe c4 ok
 push h1 cpu=none mem=bad
 tick
-end | 0/0 0/0 1/0 0/0 0/0 0/0 1/0 0/0 0/0 0/0 0/0 1/0 0/0 0/0
+end | 0/0 0/0 1/0 0/0 0/0 0/0 1/0 0/0 0/0 0/0 1/1 1/0 0/0 0/0
 seq 124
 wait 15 | 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 probe c1 ok
@@ -14126,6 +15050,138 @@ push h2 cpu=safe mem=safe
 push h3
 tick
 wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick | 0 0 0 0 0 0 1open 0 0 0 0 0 0 0
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick | 0 0 0 0 0 0 1open 0 0 0 1open 0 0 0
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
 probe c1 ok
 probe c3 ok
 report h1
@@ -14134,7 +15190,7 @@ tick
 wait 15
 report h1
 push h2 cpu=safe mem=safe
-push h3
+push h3 | 0 0 0 0 0 0 1open 0 0 0 1recovered 0 0 0
 tick
 wait 15
 probe c1 ok
@@ -14146,7 +15202,7 @@ push h3
 tick
 wait 15
 report h1
-push h2 cpu=safe mem=safe
+push h2 cpu=safe mem=safe | 0 0 0 0 0 0 1recovered 0 0 0 1recovered 0 0 0
 push h3
 tick
 wait 15
@@ -14163,7 +15219,7 @@ push h3
 tick
 wait 15
 report h1
-push h2 cpu=safe mem=bad | 0 0 0 0 0 0 0 0 1open 0 0 0 0 0
+push h2 cpu=safe mem=bad | 0 0 0 0 0 0 1recovered 0 1open 0 1recovered 0 0 0
 push h3
 tick
 wait 15
@@ -14210,7 +15266,7 @@ tick
 wait 15
 push h1 cpu=none mem=safe
 tick
-end | 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 1/0 0/0 0/0 0/0 0/0 0/0
+end | 0/0 0/0 0/0 0/0 0/0 0/0 1/1 0/0 1/0 0/0 1/1 0/0 0/0 0/0
 seq 153
 wait 15 | 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 probe c1 ok
@@ -16628,7 +17684,139 @@ wait 15
 probe c2 ok
 push h1 cpu=bad mem=mid
 tick
-end | 0/0 0/0 0/0 1/0 1/0 0/0 0/0 1/0 0/0 1/0 0/0 1/0 0/0 0/0
+wait 15
+report h1 | 0 1open 0 1open 1open 0 0 1open 0 1open 0 1open 0 0
+tick | 0 1open 0 1open 1open 0 0 1recovered 0 1open 0 1open 0 0
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick | 0 1open 0 1open 1open 0 1open 1recovered 0 1open 0 1open 0 0
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+end | 0/0 1/0 0/0 1/0 1/0 0/0 1/0 1/1 0/0 1/0 0/0 1/0 0/0 0/0
 seq 179
 wait 15 | 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 push h1 cpu=safe mem=safe
@@ -16743,14 +17931,146 @@ report h1
 push h2 cpu=bad mem=safe
 tick
 wait 15
+report h1
+tick
+wait 15
+report h1
+tick | 0 0 0 0 0 0 0 1open 0 0 0 1open 0 0
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick | 0 0 0 0 0 0 1open 1open 0 0 0 1open 0 0
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick | 0 0 0 0 0 0 1open 1open 0 0 1open 1open 0 0
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
+report h1
+tick
+wait 15
 probe c1 fail
 probe c2 fail
 probe c3 fail
 probe c4 fail
-tick
+tick | 0 0 0 0 0 0 1open 1open 0 0+1 1open 1open 0 0
 wait 15
 probe c2 fail
-tick | 0 0 0 0 0 0 0 1open 0 0 0 1open 0 0
+tick
 wait 15
 probe c2 fail
 tick
@@ -16759,13 +18079,13 @@ probe c1 fail
 probe c2 fail
 probe c3 fail
 probe c4 ok
-tick | 1open 0 0 0+1 1open 0 0 1open 0 0 0 1open 0 0
-push h2 cpu=safe mem=none | 1open 0 0 0+1 1open 0 0 1open 0 1open 0 1open 0 0
+tick | 1open 0 0 0+1 1open 0 1open 1open 0 0+1 1open 1open 0 0
+push h2 cpu=safe mem=none
 wait 15
 tick
 target c1 https
 wait 15
-tick | 1open 0 0 0+1 1open 0 0 1recovered 0 1open 0 1open 0 0
+tick | 1open 0 0 0+1 1open 0 1open 1recovered 0 0+1 1open 1open 0 0
 move h3 home
 wait 15
 probe c1 ok
@@ -16773,9 +18093,9 @@ probe c3 fail
 push h1 cpu=none mem=none
 tick
 wait 15
-push h1 cpu=none mem=none | 1recovered 0 0 0+1 1open 0 0 1recovered 0 1open 0 1open 0 0
+push h1 cpu=none mem=none | 1recovered 0 0 0+1 1open 0 1open 1recovered 0 0+1 1open 1open 0 0
 tick
-end | 1/1 0/0 0/0 0/0 1/0 0/0 0/0 1/1 0/0 1/0 0/0 1/0 0/0 0/0
+end | 1/1 0/0 0/0 0/0 1/0 0/0 1/0 1/1 0/0 0/0 1/0 1/0 0/0 0/0
 seq 181
 wait 15 | 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 push h1 cpu=safe mem=safe
