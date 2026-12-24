@@ -8,6 +8,7 @@ import (
 
 	"github.com/18cygnus/hostwatch/internal/notify"
 	"github.com/18cygnus/hostwatch/internal/testkit"
+	"github.com/18cygnus/hostwatch/internal/version"
 )
 
 func result(t *testing.T, c notify.Config) (notify.Result, error) {
@@ -66,5 +67,15 @@ func TestFR_NOTIF_04_ARequestThatCannotBeBuiltIsNotWorthRetryingAndADeadNetworkI
 	r.Close()
 	if got, err = result(t, &notify.Ntfy{BaseURL: r.URL, Topic: "t"}); got != (notify.Result{}) || err == nil {
 		t.Error(got, err)
+	}
+}
+
+func TestFR_NOTIF_05_TheHubNamesItselfToTheReceiver(t *testing.T) {
+	r := receive(t, nil)
+	if _, err := result(t, &notify.Ntfy{BaseURL: r.URL, Topic: "t"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.only(t).header.Get("User-Agent"); got != "hostwatch/"+version.Version {
+		t.Error(got)
 	}
 }

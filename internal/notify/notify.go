@@ -15,6 +15,7 @@ import (
 
 	"github.com/18cygnus/hostwatch/internal/netguard"
 	"github.com/18cygnus/hostwatch/internal/secrets"
+	"github.com/18cygnus/hostwatch/internal/version"
 )
 
 type Event string
@@ -92,6 +93,9 @@ func Send(ctx context.Context, client Client, c Config, m Message) (Result, erro
 	req, err := c.request(ctx, m)
 	if err != nil {
 		return Result{Final: true}, &netguard.Error{Code: netguard.ConnectFailed}
+	}
+	if req.Header.Get("User-Agent") == "" {
+		req.Header.Set("User-Agent", "hostwatch/"+version.Version)
 	}
 	resp, err := client.Do(req, netguard.Options{})
 	var failed *netguard.Error
