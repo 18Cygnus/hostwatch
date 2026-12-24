@@ -1,8 +1,11 @@
 package check
 
 import (
+	"crypto/tls"
 	"io"
+	"log"
 	"net/http"
+	"net/http/httptest"
 	"runtime"
 	"strconv"
 	"strings"
@@ -235,6 +238,19 @@ func deref(p *int) any {
 func TestFR_CHECK_11_ACertificateThatIsNotYetValidIsNotExpired(t *testing.T) {
 	cert := trusted.issueBetween(t, time.Now().Add(time.Hour), time.Now().Add(48*time.Hour), "127.0.0.1")
 	expect(t, probe(t, httpSpec(secureWeb(t, cert, answer(200, "")))), TLS, 0)
+}
+
+func TestFR_CHECK_11_AHandshakeWithoutACertificateHasNoDays(t *testing.T) {
+	server := httptest.NewUnstartedServer(answer(200, ""))
+	server.TLS = &tls.Config{MaxVersion: tls.VersionTLS11}
+	server.Config.ErrorLog = log.New(io.Discard, "", 0)
+	server.StartTLS()
+	defer server.Close()
+	got := probe(t, httpSpec(server.URL))
+	expect(t, got, TLS, 0)
+	if got.TLSDaysLeft != nil {
+		t.Error("days left", *got.TLSDaysLeft)
+	}
 }
 
 func TestNFR_23_ABodyNobodySearchesIsNotKept(t *testing.T) {
