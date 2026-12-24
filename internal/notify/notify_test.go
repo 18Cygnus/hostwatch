@@ -109,11 +109,11 @@ func TestFR_NOTIF_05_EveryEventHasItsLabelAndRecoveryItsDuration(t *testing.T) {
 		head, duration := "Severity: warning", "Duration: 1d 1h"
 		switch event {
 		case notify.Resolved:
-			duration = "Recovered after 1d 1h"
+			head, duration = "", "Recovered after 1d 1h"
 		case notify.Test:
 			head = "This is a test. Nothing is wrong."
 		}
-		if got.body != head+"\n\nOther\n"+duration+"\nhttps://hw.example/x" {
+		if got.body != strings.TrimPrefix(head+"\n\nOther\n"+duration+"\nhttps://hw.example/x", "\n\n") {
 			t.Errorf("%s: %q", event, got.body)
 		}
 	}

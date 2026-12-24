@@ -115,6 +115,8 @@ const maxTitle = 120
 
 var prefixes = map[Event]string{Repeat: "Still firing: ", Resolved: "Recovered: ", MuteExpired: "Mute ended: "}
 
+func (m Message) wakes() bool { return m.Urgency == "wake" && m.Event != Resolved }
+
 func heading(s string) string {
 	line := strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
@@ -128,9 +130,12 @@ func heading(s string) string {
 func title(m Message) string { return heading(prefixes[m.Event] + m.Title) }
 
 func text(m Message) string {
-	head := "This is a test. Nothing is wrong."
-	if m.Event != Test {
-		head = "Severity: " + map[string]string{"wake": "critical", "today": "warning"}[m.Urgency]
+	head := "Severity: " + map[string]string{"wake": "critical", "today": "warning"}[m.Urgency]
+	switch m.Event {
+	case Test:
+		head = "This is a test. Nothing is wrong."
+	case Resolved:
+		head = ""
 	}
 	shared := ""
 	if len(m.Alerts) > 0 && !slices.ContainsFunc(m.Alerts, func(a Alert) bool { return a.Host != m.Alerts[0].Host }) {

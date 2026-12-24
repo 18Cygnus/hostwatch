@@ -84,3 +84,16 @@ func TestFR_NOTIF_05_3_AFieldOfAnAlertStaysOnItsLineAndWithin120Characters(t *te
 		t.Errorf("%d %.80q", len(got), got)
 	}
 }
+
+func TestFR_NOTIF_06_GoodNewsOfAWakeRuleDoesNotWakeAnyone(t *testing.T) {
+	r := receive(t, nil)
+	m := notify.Message{Event: notify.Resolved, Urgency: "wake", Title: "Disk full", Link: "https://hw.example/i",
+		Alerts: []notify.Alert{{Title: "Disk full", Host: "db-1", Seconds: 120}}}
+	if _, err := send(&notify.Ntfy{BaseURL: r.URL, Topic: "t"}, m); err != nil {
+		t.Fatal(err)
+	}
+	got := r.only(t)
+	if got.header.Get("Priority") != "3" || got.body != "Host: db-1\nhttps://hw.example/i\n\nRecovered after 2m" {
+		t.Errorf("%s %q", got.header.Get("Priority"), got.body)
+	}
+}
