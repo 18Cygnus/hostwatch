@@ -280,6 +280,35 @@ func TestAC_SEC_09_SchemesCredentialsAndMalformedTargets(t *testing.T) {
 	}
 }
 
+func TestFR_CHECK_12_NonASCIIHostsAreRefusedAtEveryDoor(t *testing.T) {
+	g := guard(on)
+	g.resolver = fakeDNS(func(string) []string { return []string{publicHost} })
+	s := serve(t, publicHost, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://"+r.URL.Query().Get("to"), http.StatusFound)
+	})
+	ctx := deadline(t, 5*time.Second)
+	for _, host := range []string{"münchen.test", "①②⑦.0.0.1", "ⓛⓞⓒⓐⓛⓗⓞⓢⓣ"} {
+		_, resolved := g.Resolve(ctx, host)
+		_, dialed := g.Dial(ctx, host+":80")
+		_, done := g.Do(request(t, ctx, "GET", "http://"+host+"/", nil), Options{})
+		_, redirected := g.Do(request(t, ctx, "GET", s.URL+"/?to="+host, nil), Options{MaxRedirects: 1})
+		for door, err := range map[string]error{"save": g.CheckURL(ctx, "http://"+host+"/"), "resolve": resolved, "dial": dialed, "do": done, "redirect": redirected} {
+			wantCode(t, err, BlockedTarget)
+			if !errors.Is(err, ErrInvalidTarget) || !strings.Contains(errors.Unwrap(err).Error(), "xn--") {
+				t.Errorf("%s %q: %v", door, host, errors.Unwrap(err))
+			}
+		}
+	}
+	for _, url := range []string{"http://m%C3%BCnchen.test/", "http://münchen.test:8080/path"} {
+		if err := g.CheckURL(ctx, url); !errors.Is(err, ErrInvalidTarget) {
+			t.Error(url, err)
+		}
+	}
+	if err := g.CheckURL(ctx, "http://xn--mnchen-3ya.test/gr%C3%BC%C3%9Fe?q=ü"); err != nil {
+		t.Error("the punycode form:", err)
+	}
+}
+
 func TestFR_CHECK_12_AddressPolicy(t *testing.T) {
 	const (
 		never = iota

@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"syscall"
+	"unicode"
 )
 
 const (
@@ -42,6 +43,7 @@ const (
 var (
 	ErrCredentials   = errors.New("target URL has credentials")
 	ErrInvalidTarget = errors.New("target is not a URL or a host and port")
+	errNonASCII      = fmt.Errorf("%w: write a non-ASCII host name in its xn-- form", ErrInvalidTarget)
 	errNoDeadline    = errors.New("netguard: the context needs a deadline")
 )
 
@@ -175,6 +177,9 @@ func (g *Guard) dialer() *net.Dialer {
 func checkHost(host string) error {
 	if host == "" {
 		return &Error{Code: BlockedTarget, cause: ErrInvalidTarget}
+	}
+	if strings.ContainsFunc(host, func(r rune) bool { return r > unicode.MaxASCII }) {
+		return &Error{Code: BlockedTarget, cause: errNonASCII}
 	}
 	if _, err := netip.ParseAddr(host); err == nil {
 		return nil
