@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -271,7 +273,7 @@ func TestFR_AGENT_02_E1_02_ADamagedPendingFileIsReplaced(t *testing.T) {
 
 func TestFR_AGENT_02_E1_09_AFolderThatCannotHoldTheSecretStopsBeforeThePost(t *testing.T) {
 	for name, block := range map[string]func(path string) error{
-		"unreadable": func(path string) error {
+		"a read error": func(path string) error {
 			return errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.Symlink(path, path))
 		},
 		"a directory": func(path string) error { return os.MkdirAll(path, 0o700) },
@@ -439,4 +441,25 @@ func sent(t *testing.T, requests []proto.EnrollRequest) []byte {
 		t.Fatal(err)
 	}
 	return data
+}
+
+func TestFR_AGENT_02_E1_02_APendingFileTheAgentMayNotReadIsReplaced(t *testing.T) {
+	old := readPending
+	t.Cleanup(func() { readPending = old })
+	readPending = func(path string) (creds.Pending, error) {
+		return creds.Pending{}, &fs.PathError{Op: "open", Path: path, Err: syscall.EACCES}
+	}
+	synctest.Test(t, func(t *testing.T) {
+		r := once(t)
+		r.propose(hubURL, waitingSecret)
+		if err := Enroll(t.Context(), r.opts, false); err != nil {
+			t.Fatal(err)
+		}
+		if sent := r.hub.enrolls[0].AgentSecret; !sent.Valid() || sent == waitingSecret {
+			t.Fatal(sent)
+		}
+		if _, left := r.pending(); left {
+			t.Fatal("the replaced file stays")
+		}
+	})
 }

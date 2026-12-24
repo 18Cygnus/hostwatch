@@ -25,7 +25,10 @@ const (
 	maybeCreated  = "If the hub already created the host, running this again returns that same host."
 )
 
-var save = creds.Save
+var (
+	save        = creds.Save
+	readPending = creds.ReadPending
+)
 
 func alreadyEnrolled(c creds.Credentials, err error, force bool) error {
 	switch {
@@ -48,8 +51,8 @@ func hubKey(raw string) string {
 
 func proposeSecret(o Options, current creds.Credentials) (proto.Secret, error) {
 	path := creds.PendingPath(o.CredsFile)
-	p, err := creds.ReadPending(path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	p, err := readPending(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) {
 		return "", err
 	}
 	hub, machine := hubKey(o.HubURL), o.Source.MachineID()
