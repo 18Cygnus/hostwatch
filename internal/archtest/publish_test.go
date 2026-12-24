@@ -130,3 +130,20 @@ func TestNFR_12_R0_04_ThePublishJobBuildsNothing(t *testing.T) {
 		t.Error("smoke builds its own images instead of testing the archives of build")
 	}
 }
+
+func TestNFR_12_R0_04_APublishedVersionIsNotPushedOver(t *testing.T) {
+	answer := func(isDraft string) map[string]string {
+		return map[string]string{"gh": `[ "$2" != view ] || echo ` + isDraft}
+	}
+	calls, out, err := publishing{version: "0.1.0-alpha.1", stubs: answer("false")}.run(t)
+	if err == nil || !strings.Contains(out, "already published") || len(starting(calls, "skopeo ")) != 0 || len(starting(calls, "gh release create")) != 0 {
+		t.Errorf("published: %v %q %s", err, calls, out)
+	}
+	if view := starting(calls, "gh release view "); !slices.Equal(view, []string{"gh release view v0.1.0-alpha.1 --json isDraft -q .isDraft"}) {
+		t.Errorf("asked %q", view)
+	}
+	calls, out, err = publishing{version: "0.1.0-alpha.1", stubs: answer("true")}.run(t)
+	if err != nil || len(starting(calls, "skopeo copy")) != 2 || len(starting(calls, "gh release create")) != 1 {
+		t.Errorf("a draft that was left behind blocks the release: %v %q %s", err, calls, out)
+	}
+}

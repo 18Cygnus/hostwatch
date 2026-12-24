@@ -4,6 +4,10 @@ version=$1
 registry=${REGISTRY:-ghcr.io}
 tls=
 case $registry in localhost:*) tls=--dest-tls-verify=false ;; esac
+[ "$(${GH:-gh} release view "v$version" --json isDraft -q .isDraft 2>/dev/null)" != false ] || {
+	echo "release: v$version is already published, release a new version" >&2
+	exit 1
+}
 for name in hostwatch hostwatch-agent; do
 	skopeo copy --all --preserve-digests $tls "oci-archive:dist/$name.tar" "docker://$registry/18cygnus/$name:$version"
 done

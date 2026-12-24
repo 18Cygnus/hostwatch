@@ -60,6 +60,12 @@ jobs:
           cache: false
       - run: shellcheck scripts/release-* deploy/install.sh
       - run: scripts/release-build "$VERSION"
+      - name: the same commit gives the same archives
+        run: |
+          cp dist/release/checksums.txt "$RUNNER_TEMP/first"
+          touch LICENSE deploy/systemd/hostwatch-hub.service
+          scripts/release-build "$VERSION"
+          diff "$RUNNER_TEMP/first" dist/release/checksums.txt
       - run: docker buildx create --use && scripts/release-images "$VERSION"
       - name: publish everything to a registry that dies with this job
         run: |
