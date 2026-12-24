@@ -30,9 +30,14 @@ func submatches(pattern, s string) []string {
 
 func ciJobs(t *testing.T) map[string]string {
 	t.Helper()
-	_, body, ok := strings.Cut(repoFile(t, ".github/workflows/ci.yml"), "\njobs:\n")
+	return workflowJobs(t, "ci.yml")
+}
+
+func workflowJobs(t *testing.T, workflow string) map[string]string {
+	t.Helper()
+	_, body, ok := strings.Cut(repoFile(t, ".github/workflows/"+workflow), "\njobs:\n")
 	if !ok {
-		t.Fatal("ci.yml has no jobs")
+		t.Fatal(workflow, "has no jobs")
 	}
 	jobs, name := map[string]string{}, ""
 	for line := range strings.Lines(body) {
@@ -152,7 +157,11 @@ func TestCI_WorkflowsAreSafeForAPublicRepository(t *testing.T) {
 				t.Errorf("%s: %s, which a fork controls or runs with our token", file, banned)
 			}
 		}
-		if strings.Contains(file, "workflows") && (!strings.Contains(text, "\npermissions:\n  contents: read\n") || regexp.MustCompile(`: write\b|write-all`).MatchString(text)) {
+		tokens := text
+		if strings.HasSuffix(file, "release.yml") {
+			tokens = strings.Replace(text, workflowJobs(t, "release.yml")["publish"], "", 1)
+		}
+		if strings.Contains(file, "workflows") && (!strings.Contains(text, "\npermissions:\n  contents: read\n") || regexp.MustCompile(`: write\b|write-all`).MatchString(tokens)) {
 			t.Errorf("%s: the token must only read contents", file)
 		}
 		script := -1
@@ -214,5 +223,89 @@ func TestCI_R0_09_BlockedUnshareStopsWithOneLineNamingTheWayOut(t *testing.T) {
 		if out, err := makeOffline(target, "OFFLINE="); err != nil || out != "" {
 			t.Errorf("%s without a namespace: %v %q", target, err, out)
 		}
+	}
+}
+
+func TestNFR_12_R0_04_OnlyThePublishJobCanPublish(t *testing.T) {
+	release := repoFile(t, ".github/workflows/release.yml")
+	_, on, _ := strings.Cut(release, "\non:\n")
+	on, _, _ = strings.Cut(on, "\npermissions:")
+	if !strings.Contains(on, "  push:\n    tags: ['v*']\n") || strings.Contains(on, "branches") {
+		t.Errorf("release.yml is triggered by\n%s", on)
+	}
+	jobs := workflowJobs(t, "release.yml")
+	publish := jobs["publish"]
+	for _, want := range []string{
+		"needs: [version, ci, build, smoke]\n",
+		"if: github.event_name == 'push' && github.repository == '18Cygnus/hostwatch'\n",
+		"contents: write\n", "packages: write\n",
+	} {
+		if !strings.Contains(publish, want) {
+			t.Errorf("publish lacks %q", want)
+		}
+	}
+	if !strings.Contains(jobs["version"], "github.repository == '18Cygnus/hostwatch' && !github.event.pull_request.head.repo.fork\n") {
+		t.Errorf("a fork runs the workflow:\n%s", jobs["version"])
+	}
+	for name, job := range jobs {
+		if name != "version" && !strings.Contains(job, "needs: [version") {
+			t.Errorf("%s runs without the version job", name)
+		}
+		if name != "publish" && regexp.MustCompile(`docker login|gh release|GH_TOKEN|secrets\.`).MatchString(job) {
+			t.Errorf("%s can publish:\n%s", name, job)
+		}
+	}
+	if !strings.Contains(jobs["ci"], "uses: ./.github/workflows/ci.yml\n") || !strings.Contains(repoFile(t, ".github/workflows/ci.yml"), "\n  workflow_call:\n") {
+		t.Error("the release does not run CI")
+	}
+}
+
+func TestNFR_12_R0_04_OnlyAWellFormedTagOnMainIsReleased(t *testing.T) {
+	script, err := filepath.Abs("../../scripts/release-version")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	run := func(name string, args ...string) (string, error) {
+		cmd := exec.Command(name, args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
+			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.test", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.test")
+		out, err := cmd.Output()
+		return string(out), err
+	}
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := run("git", args...); err != nil {
+			t.Fatal(args, out, err)
+		}
+	}
+	changelog := "# Changelog\n\n## 1.2.3\n\n## 0.1.0-alpha.10\n\n## 0.1.0-alpha.1\n\n## 0.1.0-beta.1\n\n## 01.2.3\n"
+	if err := os.WriteFile(filepath.Join(dir, "CHANGELOG.md"), []byte(changelog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git("init", "-q")
+	git("add", "CHANGELOG.md")
+	git("commit", "-qm", "main")
+	git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+	for tag, want := range map[string]string{"": "1.2.3", "v1.2.3": "1.2.3", "v0.1.0-alpha.1": "0.1.0-alpha.1", "v0.1.0-alpha.10": "0.1.0-alpha.10"} {
+		args := []string{}
+		if tag != "" {
+			args = append(args, tag)
+		}
+		if out, err := run(script, args...); err != nil || out != want+"\n" {
+			t.Errorf("%q: %q %v", tag, out, err)
+		}
+	}
+	for _, tag := range []string{"1.2.3", "v1.2", "v1.2.3.4", "v01.2.3", "v0.1.0-beta.1", "v0.1.0-alpha", "v0.1.0-alpha.0", "v1.2.3 ", "v1.2.3-rc.1",
+		"vdev", "v1x2x3", "v9.9.9", "v0.1.0-alpha.2"} {
+		if out, err := run(script, tag); err == nil || out != "" {
+			t.Errorf("%q was accepted: %q", tag, out)
+		}
+	}
+	git("commit", "-q", "--allow-empty", "-m", "not merged")
+	if out, err := run(script, "v1.2.3"); err == nil || out != "" {
+		t.Errorf("a commit that is not on main was accepted: %q", out)
 	}
 }

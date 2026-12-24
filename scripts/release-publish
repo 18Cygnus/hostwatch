@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+version=$1
+scripts/release-images "$version" "${REGISTRY:-ghcr.io}" --platform linux/amd64,linux/arm64 --push
+prerelease=
+case $version in *-*) prerelease=--prerelease ;; esac
+notes=$(mktemp)
+awk -v heading="## $version" '$0 == heading { found = 1; next } /^## / { found = 0 } found' CHANGELOG.md >"$notes"
+${GH:-gh} release create "v$version" --verify-tag --title "v$version" --notes-file "$notes" $prerelease \
+	dist/release/checksums.txt dist/release/hostwatch_"$version"_linux_amd64.tar.gz dist/release/hostwatch_"$version"_linux_arm64.tar.gz

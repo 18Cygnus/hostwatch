@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+version=$1
+registry=$2
+shift 2
+for target in hub agent; do
+	name=hostwatch
+	[ "$target" = hub ] || name=hostwatch-agent
+	docker buildx build -f deploy/docker/Dockerfile --target "$target" --build-context bin=dist \
+		-t "$registry/18cygnus/$name:$version" "$@" .
+done

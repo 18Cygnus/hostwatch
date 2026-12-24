@@ -1,0 +1,135 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/workflows/ci.yml
+      - scripts/release-*
+      - deploy/**
+      - internal/version/**
+      - .dockerignore
+      - Makefile
+      - go.mod
+      - CHANGELOG.md
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  version:
+    if: github.repository == '18Cygnus/hostwatch' && !github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: version
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: |
+          version=$(scripts/release-version "$TAG")
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+
+  ci:
+    needs: [version]
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: [version]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: shellcheck scripts/release-* deploy/install.sh
+      - run: scripts/release-build "$VERSION"
+      - name: publish everything to a registry that dies with this job
+        run: |
+          docker buildx create --use --driver-opt network=host
+          docker run -d -p 127.0.0.1:5000:5000 registry:2
+          REGISTRY=localhost:5000 GH=echo scripts/release-publish "$VERSION"
+          for name in hostwatch hostwatch-agent; do
+            platforms=$(docker buildx imagetools inspect "localhost:5000/18cygnus/$name:$VERSION")
+            echo "$platforms"
+            grep -q 'linux/amd64' <<<"$platforms"
+            grep -q 'linux/arm64' <<<"$platforms"
+          done
+          cat dist/release/checksums.txt
+          for archive in dist/release/*.tar.gz; do tar -tvzf "$archive"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release
+          path: dist
+          if-no-files-found: error
+
+  smoke:
+    needs: [version, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: release
+          path: dist
+      - run: cd dist/release && sha256sum -c checksums.txt
+      - run: chmod +x dist/hw-linux-* && scripts/release-images "$VERSION" ghcr.io --load
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: install from the archive, the systemd unit, both Compose files
+        run: >
+          sudo env "PATH=$PATH" "HOME=$HOME" HW_REAL_INSTALL=1 HW_IMAGE_VERSION="$VERSION" HW_RELEASE_DIR="$PWD/dist/release"
+          go test -count=1 -v -run 'OnARealMachine|DockerImageAndCompose' ./deploy
+
+  publish:
+    needs: [version, ci, build, smoke]
+    if: github.event_name == 'push' && github.repository == '18Cygnus/hostwatch'
+    permissions:
+      contents: write
+      packages: write
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: release
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use
+          chmod +x dist/hw-linux-*
+          scripts/release-publish "$VERSION"
