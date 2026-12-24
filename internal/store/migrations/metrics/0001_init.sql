@@ -227,7 +227,7 @@ CREATE TABLE check_results (
   latency_ms      INTEGER,              -- NULL on timeout or refusal
   status_code     INTEGER,              -- http only
   error           TEXT CHECK (error IS NULL OR error IN
-                  ('timeout', 'dns', 'refused', 'unreachable', 'tls', 'status', 'keyword', 'blocked', 'internal')),
+                  ('timeout', 'dns', 'refused', 'unreachable', 'tls', 'cert_expired', 'status', 'keyword', 'blocked', 'internal')),
   tls_days_left   INTEGER,              -- https only, from the leaf certificate
   in_maintenance  INTEGER NOT NULL DEFAULT 0 CHECK (in_maintenance IN (0, 1)), -- excluded from uptime %
   trigger         TEXT NOT NULL DEFAULT 'scheduled' CHECK (trigger IN ('scheduled', 'manual')),
