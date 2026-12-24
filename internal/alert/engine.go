@@ -19,6 +19,7 @@ import (
 const (
 	tickEvery    = 15 * time.Second
 	gapLimit     = 30 * time.Second
+	pairGap      = 37 * time.Second
 	sampleMaxAge = 10 * time.Minute
 	graceFloor   = 60 * time.Second
 	maxAwaited   = 300 * time.Second

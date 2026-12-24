@@ -775,3 +775,23 @@ func TestFR_ALERT_04_L2_AClockThatWasAheadLeavesNoOldValueToJudge(t *testing.T) 
 	w.wait(3 * time.Minute)
 	w.want("SELECT status FROM incidents", "open")
 }
+
+func TestFR_ALERT_04_L2_E10_OneFailedEvaluationDoesNotStartThePairAgain(t *testing.T) {
+	w := newWorld(t)
+	w.only("check_failing")
+	c := w.check("public", "")
+	w.storeCheck(c)
+	w.evaluate(true)
+	c.failing = true
+	w.probe(c)
+	w.probe(c)
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	w.clock.Advance(15*time.Second + 3*time.Millisecond)
+	if err := w.engine.Evaluate(cancelled, true); err == nil {
+		t.Fatal("the evaluation did not fail")
+	}
+	w.clock.Advance(15*time.Second + 3*time.Millisecond)
+	w.evaluate(true)
+	w.want("SELECT status FROM incidents", "open")
+}

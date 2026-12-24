@@ -269,7 +269,7 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 		}
 	}
 	m := e.pairs[key]
-	if p.now-m.judged > gapLimit || m.held && !held {
+	if p.now-m.judged > pairGap || m.held && !held {
 		m = pair{}
 	}
 	m.held = held
