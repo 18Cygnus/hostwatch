@@ -578,12 +578,11 @@ func TestFR_NOTIF_08_N6_TheWindowOpensSixtySecondsAfterTheFirstMessage(t *testin
 			first = incident
 		}
 	}
-	w.step()
-	w.resolve(first)
 	w.run(59*time.Second, time.Second)
 	if got := len(w.net.received()); got != 30 {
 		t.Fatal(got)
 	}
+	w.resolve(first)
 	w.advance(time.Second)
 	got := w.net.received()
 	if len(got) != 31 || got[30].title != "2 more alerts, open the dashboard" {
