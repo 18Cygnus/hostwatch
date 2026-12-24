@@ -872,3 +872,17 @@ func TestFR_ALERT_16_L2_AnEvaluationThatStartsBeforeTheChangeCommitsOpensNothing
 		})
 	}
 }
+
+func TestFR_ALERT_04_L2_OnlyARecoveredHostIsSaidToBeOnline(t *testing.T) {
+	w := newWorld(t)
+	w.only("host_offline")
+	h := w.host("a")
+	h.up = true
+	w.wait(5 * time.Minute)
+	h.up = false
+	w.wait(5 * time.Minute)
+	w.enable("host_offline", false)
+	if got := w.metricColumn("SELECT kind FROM hub_events WHERE kind LIKE 'host_o%' ORDER BY id"); !slices.Equal(got, []string{"host_offline"}) {
+		t.Error("a host that is still dead", got)
+	}
+}

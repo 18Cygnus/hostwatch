@@ -10,8 +10,8 @@ import (
 )
 
 type IncidentRef struct {
-	ID, RuleID, Severity, Title, Kind string
-	HostID, CheckID                   *string
+	ID, RuleID, Severity, Title, Kind, Reason string
+	HostID, CheckID                           *string
 }
 
 type Closing struct {
@@ -49,7 +49,7 @@ func closeIncidents(ctx context.Context, tx *sqlitex.Tx, where, id string, c Clo
 	defer rows.Close()
 	var closed []IncidentRef
 	for rows.Next() {
-		var i IncidentRef
+		i := IncidentRef{Reason: c.Reason}
 		if err := rows.Scan(&i.ID, &i.RuleID, &i.Severity, &i.Title, &i.Kind, &i.HostID, &i.CheckID); err != nil {
 			return nil, err
 		}

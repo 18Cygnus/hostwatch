@@ -482,7 +482,7 @@ func (e *Engine) Closed(ctx context.Context, closed []storeconfig.IncidentRef) {
 		e.touch(i.RuleID)
 		e.send("incident.changed", IncidentChanged{i.ID, "resolved", "resolved", i.Severity, i.HostID, i.CheckID})
 		e.event(ctx, "incident_resolved", "ok", "Resolved: "+i.Title, i)
-		if i.Kind == string(HostOffline) {
+		if i.Kind == string(HostOffline) && i.Reason == "recovered" {
 			e.event(ctx, "host_online", "ok", "Resolved: "+i.Title, i)
 		}
 	}
