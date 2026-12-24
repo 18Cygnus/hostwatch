@@ -141,7 +141,7 @@ function openAddHost(){
 
 function setPaused(id){
   const h = byId(id); if (!h) return;
-  hubSend('PATCH', `/hosts/${id}`, {paused: !h.paused}).then(() => toast(h.paused ? `Resumed ${h.name}` : `Paused ${h.name}. Its agent keeps reporting and raises no alerts; values are hidden meanwhile.`), showError);
+  hubSend('PATCH', `/hosts/${id}`, {paused: !h.paused}).then(() => toast(h.paused ? `Resumed ${h.name}` : `Paused ${h.name}. Its agent keeps reporting; values are hidden meanwhile.`), showError);
 }
 async function openHostEdit(id){
   const host = STORE.state.hosts.get(id); if (!host) return;

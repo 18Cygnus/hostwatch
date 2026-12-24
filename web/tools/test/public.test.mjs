@@ -464,7 +464,7 @@ test('FR_HUB_03 U7_6 a viewer sees only what a viewer can act on', async (t) => 
   assert.match(app.document.getElementById('sysbar').textContent, /Offline alerts are paused/);
 });
 
-for (const [path, text] of [['/nowhere', 'Page not found'], ['/invite', 'This invite link does not work']]) {
+for (const [path, text] of [['/nowhere', 'Page not found'], ['/invite', 'This link does not work']]) {
   test(`FR_UI_04 U7 ${path} is an error page that loads nothing`, async (t) => {
     const hub = fakeHub();
     const app = await release(t, hub, { url: `http://hub.test${path}` });
