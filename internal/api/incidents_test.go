@@ -318,6 +318,8 @@ func TestFR_INC_02_L3_01_RefusedActionBodiesChangeNothing(t *testing.T) {
 	if after := w.events(t); !slices.Equal(before, after) {
 		t.Error(after)
 	}
+	w.exec(t, "UPDATE alert_rules SET enabled = 0")
+	w.done(t, id, "reopen", 409, "invalid_transition")
 	for _, body := range []string{`{"note":null}`, `{"note":"` + strings.Repeat("é", 500) + `"}`} {
 		w.exec(t, "UPDATE incidents SET status = 'open', acked_at = NULL")
 		if rec := w.act(t, id, "acknowledge", body, w.admin); rec.Code != 200 {
@@ -765,6 +767,50 @@ func TestFR_INC_05_FR_INC_06_L3_02_DetailHasTimelineSuppressedAndRunbook(t *test
 	}
 	if got.Timeline[1].Channel != nil {
 		t.Error("a deleted channel", asText(got.Timeline[1]))
+	}
+}
+
+func TestFR_INC_07_L3_02_MutedUntilIsTheLastSilenceThatStillCoversTheIncident(t *testing.T) {
+	w := newWatched(t)
+	host := w.enroll(t, w.invite(t, ""), "app").HostID
+	other := w.enroll(t, w.invite(t, ""), "other").HostID
+	id := w.seed(t, 1, map[string]any{"subject_type": "host", "host_id": host, "rule_id": ruleDisk})
+	now := w.clock.Now().Unix()
+	silence := func(n int, rule, host, incident any, starts, ends int64, ended any) {
+		t.Helper()
+		w.exec(t, "INSERT INTO silences (id, rule_id, host_id, incident_id, starts_at, ends_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+			fmt.Sprintf("sil_%026d", n), rule, host, incident, starts, ends, ended)
+	}
+	muted := func() string {
+		t.Helper()
+		got := w.incidents(t, "").Items[0].MutedUntil
+		if got == nil {
+			return ""
+		}
+		return *got
+	}
+	at := func(seconds int64) string { return time.Unix(now+seconds, 0).UTC().Format(time.RFC3339) }
+	silence(1, ruleCPU, nil, nil, 1, now+9000, nil)
+	silence(2, nil, other, nil, 1, now+9000, nil)
+	silence(3, ruleDisk, other, nil, 1, now+9000, nil)
+	silence(4, ruleDisk, nil, nil, now+8000, now+9000, nil)
+	silence(5, ruleDisk, nil, nil, 1, now-1, nil)
+	silence(6, ruleDisk, nil, nil, 1, now+9000, now-1)
+	if got := muted(); got != "" {
+		t.Error("none of these covers it", got)
+	}
+	silence(7, nil, host, nil, 1, now+100, nil)
+	silence(8, ruleDisk, host, id, 1, now+200, nil)
+	if got := muted(); got != at(200) {
+		t.Error(got, at(200))
+	}
+	silence(9, ruleDisk, nil, nil, 1, now+300, nil)
+	if got := muted(); got != at(300) {
+		t.Error(got, at(300))
+	}
+	w.exec(t, "UPDATE incidents SET status = 'resolved', resolved_at = 1, resolve_reason = 'manual'")
+	if got := muted(); got != "" {
+		t.Error("a resolved incident is not muted", got)
 	}
 }
 
