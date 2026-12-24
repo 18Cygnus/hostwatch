@@ -136,6 +136,26 @@ func TestFR_METRIC_05_EveryAuthenticatedPushPokesTheAlertEngine(t *testing.T) {
 	}
 }
 
+type atPoke struct {
+	h    *hub
+	seen []string
+}
+
+func (a *atPoke) Poke(hostID string, _ *proto.Sample) {
+	a.seen = append(a.seen, a.h.metrics("SELECT count(*) FROM host_samples WHERE host_id = ?", hostID)...)
+}
+
+func TestFR_ALERT_04_L2_ThePokeComesAfterTheSampleIsStored(t *testing.T) {
+	h := newHub(t)
+	a := h.enroll("app")
+	got := &atPoke{h: h}
+	h.service.Alerts = got
+	a.accept(0, sample(h.clock.Now()))
+	if !slices.Equal(got.seen, []string{"1"}) {
+		t.Fatalf("samples stored when the engine was told: %q", got.seen)
+	}
+}
+
 type carried struct{ samples []*proto.Sample }
 
 func (c *carried) Poke(_ string, newest *proto.Sample) { c.samples = append(c.samples, newest) }

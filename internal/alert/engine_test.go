@@ -962,3 +962,15 @@ func TestFR_ALERT_04_L2_TheStreamDoesNotWaitForTheEventLog(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestFR_INC_06_L2_AnIncidentKeepsTheRunbookOfItsRuleAsItWas(t *testing.T) {
+	w := newWorld(t)
+	w.only("host_offline")
+	h := w.host("a")
+	h.up = true
+	w.wait(5 * time.Minute)
+	h.up = false
+	w.wait(5 * time.Minute)
+	w.exec("UPDATE alert_rules SET runbook = 'changed'")
+	w.want("SELECT runbook_snapshot FROM incidents", Presets[0].Runbook)
+}
