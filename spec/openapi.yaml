@@ -5097,7 +5097,7 @@ paths:
       description: |-
         Exchanges an enrollment token for a per-host agent_secret. The token only creates hosts. The name gets a suffix (-2, -3) on a clash. 409 `max_hosts_reached` when hub_settings.max_hosts is hit. Limits: 10 per minute per IP. Details in 04-agent-protocol.md.
 
-        With `agent_secret` in the request the enrollment can be repeated safely. The token is checked first: unknown, expired or revoked is refused. When the secret already belongs to a host, the answer is 201 with that host, nothing is changed and no token use is counted, also when the token has no use left, the host limit is reached or the requested group is gone.
+        With `agent_secret` in the request the enrollment can be repeated safely. The token is checked first: unknown, expired or revoked is refused. When the secret already belongs to a host, the answer is 201 with that host, nothing is changed and no token use is counted, also when the host limit is reached or the requested group is gone.
 
         Specific error codes: `invalid_credentials`, `enrollment_token_expired`, `enrollment_token_revoked`, `group_not_found`, `max_hosts_reached`, `payload_too_large`, `unsupported_protocol`.
       requestBody:
