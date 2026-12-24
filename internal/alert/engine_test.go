@@ -1079,3 +1079,19 @@ func TestFR_ALERT_04_L2_ARejectedPushDoesNotDropTheValueNotYetJudged(t *testing.
 	w.evaluate(false)
 	w.want("SELECT status FROM incidents", "open")
 }
+
+func TestFR_ALERT_07_L2_AHolderClosedBeforeTheWriteIsNotAnnounced(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_almost_full")
+	w.exec("UPDATE alert_rules SET for_seconds = 0")
+	w.host("a")
+	w.exec(`INSERT INTO incidents (id, rule_name, rule_kind, urgency, severity, dedup_key, subject_type, host_id, title)
+		VALUES ('inc_00000000000000000000000001', 'r', 'host_offline', 'wake', 'crit', 'x', 'host', 'hst_00000000000000000000000001', 't')`)
+	w.judgedAfter(func() {
+		w.published()
+		w.exec("UPDATE incidents SET status = 'resolved', resolve_reason = 'manual', resolved_at = 1")
+	})
+	if got := w.published(); len(got) != 0 {
+		t.Error("a held-back line that was not written is announced", got)
+	}
+}
