@@ -172,14 +172,17 @@ func echoBack(kind icmp.Type) func(*icmp.Message, net.Addr) []packet {
 }
 
 func TestFR_CHECK_05_1_TheTimeIsTheRoundTrip(t *testing.T) {
-	const trip = 40 * time.Millisecond
+	const trip, lookup = 40 * time.Millisecond, 200 * time.Millisecond
+	resolving(t, map[string][]string{"slow.test": {"203.0.113.9"}}, lookup)
 	n := &network{answer: func(m *icmp.Message, to net.Addr) []packet {
 		time.Sleep(trip)
 		return echoBack(ipv4.ICMPTypeEchoReply)(m, to)
 	}}
-	got := pinging(n).Probe(t.Context(), pingSpec("203.0.113.9"))
+	s := pingSpec("slow.test")
+	s.Timeout = 2 * time.Second
+	got := pinging(n).Probe(t.Context(), s)
 	expect(t, got, "", 0)
-	if got.LatencyMS != nil && *got.LatencyMS < int(trip.Milliseconds()) {
+	if got.LatencyMS != nil && (*got.LatencyMS < int(trip.Milliseconds()) || *got.LatencyMS >= int(lookup.Milliseconds())) {
 		t.Error("latency", *got.LatencyMS, "ms for a round trip of", trip)
 	}
 }
