@@ -60,16 +60,23 @@ jobs:
           cache: false
       - run: shellcheck scripts/release-* deploy/install.sh
       - run: scripts/release-build "$VERSION"
+      - run: docker buildx create --use && scripts/release-images "$VERSION"
       - name: publish everything to a registry that dies with this job
         run: |
-          docker buildx create --use --driver-opt network=host
-          docker run -d -p 127.0.0.1:5000:5000 registry:2
-          REGISTRY=localhost:5000 GH=echo scripts/release-publish "$VERSION"
+          docker run -d -p 127.0.0.1:5000:5000 registry@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+          gh=$RUNNER_TEMP/gh
+          printf '%s\n' '#!/bin/sh' 'echo "$*" >>"$0.log"' '[ "$2" != view ]' >"$gh"
+          chmod +x "$gh"
+          REGISTRY=localhost:5000 GH="$gh" scripts/release-publish "$VERSION"
+          cat "$gh.log"
+          grep -q ' dist/release/checksums.txt ' "$gh.log"
+          case $VERSION in *-*) grep -q ' --prerelease ' "$gh.log" ;; esac
           for name in hostwatch hostwatch-agent; do
-            platforms=$(docker buildx imagetools inspect "localhost:5000/18cygnus/$name:$VERSION")
-            echo "$platforms"
-            grep -q 'linux/amd64' <<<"$platforms"
-            grep -q 'linux/arm64' <<<"$platforms"
+            pushed=$(skopeo inspect --raw --tls-verify=false "docker://localhost:5000/18cygnus/$name:$VERSION" | tee "$RUNNER_TEMP/$name.json" | sha256sum)
+            [ "$(tar -xOf "dist/$name.tar" index.json | jq -r '.manifests[0].digest')" = "sha256:${pushed%% *}" ]
+            jq -r '.manifests[].platform | .os + "/" + .architecture' "$RUNNER_TEMP/$name.json" | tee "$RUNNER_TEMP/$name.platforms"
+            grep -qx linux/amd64 "$RUNNER_TEMP/$name.platforms"
+            grep -qx linux/arm64 "$RUNNER_TEMP/$name.platforms"
           done
           cat dist/release/checksums.txt
           for archive in dist/release/*.tar.gz; do tar -tvzf "$archive"; done
@@ -101,7 +108,12 @@ jobs:
           name: release
           path: dist
       - run: cd dist/release && sha256sum -c checksums.txt
-      - run: chmod +x dist/hw-linux-* && scripts/release-images "$VERSION" ghcr.io --load
+      - name: load the images of the build job
+        run: |
+          for name in hostwatch hostwatch-agent; do
+            skopeo copy "oci-archive:dist/$name.tar" "docker-archive:$RUNNER_TEMP/$name.tar:ghcr.io/18cygnus/$name:$VERSION"
+            docker load -i "$RUNNER_TEMP/$name.tar"
+          done
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: install from the archive, the systemd unit, both Compose files
         run: >
@@ -129,7 +141,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker buildx create --use
-          chmod +x dist/hw-linux-*
+          echo "$GH_TOKEN" | skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           scripts/release-publish "$VERSION"

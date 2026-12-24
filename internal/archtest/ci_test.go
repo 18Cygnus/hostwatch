@@ -251,7 +251,7 @@ func TestNFR_12_R0_04_OnlyThePublishJobCanPublish(t *testing.T) {
 		if name != "version" && !strings.Contains(job, "needs: [version") {
 			t.Errorf("%s runs without the version job", name)
 		}
-		if name != "publish" && regexp.MustCompile(`docker login|gh release|GH_TOKEN|secrets\.`).MatchString(job) {
+		if name != "publish" && regexp.MustCompile(`docker login|skopeo login|gh release|GH_TOKEN|secrets\.`).MatchString(job) {
 			t.Errorf("%s can publish:\n%s", name, job)
 		}
 	}

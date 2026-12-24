@@ -1,7 +1,12 @@
 #!/bin/sh
 set -eu
 version=$1
-scripts/release-images "$version" "${REGISTRY:-ghcr.io}" --platform linux/amd64,linux/arm64 --push
+registry=${REGISTRY:-ghcr.io}
+tls=
+case $registry in localhost:*) tls=--dest-tls-verify=false ;; esac
+for name in hostwatch hostwatch-agent; do
+	skopeo copy --all --preserve-digests $tls "oci-archive:dist/$name.tar" "docker://$registry/18cygnus/$name:$version"
+done
 prerelease=
 case $version in *-*) prerelease=--prerelease ;; esac
 notes=$(mktemp)

@@ -8,9 +8,11 @@ A tag has to produce two archives and `checksums.txt` with the names `install.sh
 
 ## Decision
 
-The release is `make build-all`, `tar`, `sha256sum`, `docker buildx` and `gh release create`, in `scripts/release-*` and `.github/workflows/release.yml`. GoReleaser is not used: it would add a tool to pin, its own configuration language and its own idea of the build, next to `make build-all`, which `make check` already runs. It would not remove the parts that are specific to this project, namely the tag and branch check, the CI gate and the checks of the archives and images.
+The release is `make build-all`, `tar`, `sha256sum`, `docker buildx`, `skopeo` and `gh release create`, in `scripts/release-*` and `.github/workflows/release.yml`. GoReleaser is not used: it would add a tool to pin, its own configuration language and its own idea of the build, next to `make build-all`, which `make check` already runs. It would not remove the parts that are specific to this project, namely the tag and branch check, the CI gate and the checks of the archives and images.
 
 One `deploy/docker/Dockerfile` has the targets `hub` and `agent`. Built from a checkout it compiles the binary; a release replaces that stage with `--build-context bin=dist`, so the images carry the bytes of the archives.
+
+The images are built once, in the `build` job, into two OCI archives. `smoke` loads those files into Docker and tests them, and `publish` copies the same files to the registry with `skopeo copy --all --preserve-digests`. `publish` therefore builds nothing and runs no image from a public registry while it holds a token that can write.
 
 `golang.org/x/mod/semver` (BSD-3-Clause) compares versions. It was already in the module graph through the `tool` directives. It replaces `go/version`.
 
