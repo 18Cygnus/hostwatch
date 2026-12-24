@@ -316,6 +316,7 @@ func TestH5_08_GracePeriodsBackupAndARuleWithAWorkingChannel(t *testing.T) {
 	broken, working := ids.New(ids.Channel, w.clock.Now()), ids.New(ids.Channel, w.clock.Now())
 	w.exec(t, addChannel, broken, "broken", 0)
 	w.exec(t, addChannel, working, "working", 0)
+	w.exec(t, `INSERT INTO hosts (id, name, agent_secret_hash) VALUES (?, 'db-1', ?)`, ids.New(ids.Host, w.clock.Now()), strings.Repeat("b", 64))
 	w.exec(t, "UPDATE notification_channels SET last_error = 'timeout' WHERE id = ?", broken)
 	w.exec(t, "INSERT INTO alert_rule_channels (rule_id, channel_id) SELECT r.id, c.id FROM alert_rules r, notification_channels c WHERE r.urgency = 'wake'")
 	got := w.status(t, admin)

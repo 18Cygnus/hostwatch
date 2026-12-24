@@ -278,6 +278,7 @@ func TestAC_API_19_FR_HUB_07_1_3_H5_05_TwoStreamsGetTheSameEventWithin2s(t *test
 func TestFR_HUB_07_H5_05_HostEventsFollowCommittedStateAndCarryNoSecret(t *testing.T) {
 	w := newHubWorld(t)
 	_, viewer := w.people(t)
+	w.exec(t, "UPDATE alert_rules SET enabled = 0 WHERE urgency = 'wake'")
 	w.start(t)
 	srv := w.listen(t)
 	r := subscribe(t, srv.Client(), srv.URL, viewer, "")
@@ -340,6 +341,7 @@ func TestFR_HUB_07_H5_05_HostEventsFollowCommittedStateAndCarryNoSecret(t *testi
 
 func TestFR_HUB_07_H5_06_NothingIsSentBeforeACommitAndAFailedCommitSendsNothing(t *testing.T) {
 	w := newHubWorld(t)
+	w.exec(t, "UPDATE alert_rules SET enabled = 0 WHERE urgency = 'wake'")
 	ctx := context.Background()
 	before, _, err := w.feed.look(ctx, observed{})
 	if err != nil {
