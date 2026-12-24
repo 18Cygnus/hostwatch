@@ -519,11 +519,11 @@ func (v channels) test(w http.ResponseWriter, r *http.Request) error {
 	sending, cancel := context.WithTimeout(detached, sendTimeout)
 	defer cancel()
 	started := v.clock.Now()
-	status, failure := notify.Send(sending, v.guard, config, message)
+	sent, failure := notify.Send(sending, v.guard, config, message)
 	finished := v.clock.Now()
 	result := testResult{OK: failure == nil, LatencyMS: finished.Sub(started).Milliseconds(), TestedAt: stamp(finished)}
-	if status != 0 {
-		result.HTTPStatus = &status
+	if sent.Status != 0 {
+		result.HTTPStatus = &sent.Status
 	}
 	reason := ""
 	if failure != nil {

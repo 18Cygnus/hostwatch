@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -76,21 +78,35 @@ type Client interface {
 	Do(*http.Request, netguard.Options) (*http.Response, error)
 }
 
-func Send(ctx context.Context, client Client, c Config, m Message) (status int, err error) {
+type Result struct {
+	Status     int
+	RetryAfter time.Duration
+	Final      bool
+}
+
+const maxRetryAfter = time.Hour
+
+func Send(ctx context.Context, client Client, c Config, m Message) (Result, error) {
 	req, err := c.request(ctx, m)
 	if err != nil {
-		return 0, &netguard.Error{Code: netguard.ConnectFailed}
+		return Result{Final: true}, &netguard.Error{Code: netguard.ConnectFailed}
 	}
 	resp, err := client.Do(req, netguard.Options{})
 	var failed *netguard.Error
 	if errors.As(err, &failed) {
-		return failed.Status, err
+		return Result{Status: failed.Status}, err
 	}
 	if err != nil {
-		return 0, err
+		return Result{}, err
 	}
 	resp.Body.Close()
-	return resp.StatusCode, netguard.StatusError(resp.StatusCode)
+	status := resp.StatusCode
+	after, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
+	return Result{
+		Status:     status,
+		RetryAfter: time.Duration(max(0, min(after, int(maxRetryAfter/time.Second)))) * time.Second,
+		Final:      status >= 300 && status < 500 && status != http.StatusRequestTimeout && status != http.StatusTooManyRequests,
+	}, netguard.StatusError(status)
 }
 
 const maxTitle = 120

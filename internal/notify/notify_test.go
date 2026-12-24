@@ -61,7 +61,8 @@ func (r *receiver) only(t *testing.T) hit {
 func send(c notify.Config, m notify.Message) (int, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return notify.Send(ctx, testkit.Guard(), c, m)
+	got, err := notify.Send(ctx, testkit.Guard(), c, m)
+	return got.Status, err
 }
 
 const markup = `<b>db</b> *x* _y_ & @everyone [a](http://evil.example) "q" 🔥 مرحبا`
@@ -197,9 +198,9 @@ func TestFR_NOTIF_03_AC_SEC_22_SlowAndDeadReceivers(t *testing.T) {
 	defer close(release)
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	status, err := notify.Send(ctx, testkit.Guard(), &notify.Ntfy{BaseURL: r.URL, Topic: "SECRETTOPIC"}, firing)
-	if status != 0 || err == nil || err.Error() != "timeout" {
-		t.Error(status, err)
+	got, err := notify.Send(ctx, testkit.Guard(), &notify.Ntfy{BaseURL: r.URL, Topic: "SECRETTOPIC"}, firing)
+	if got.Status != 0 || err == nil || err.Error() != "timeout" {
+		t.Error(got, err)
 	}
 	l, listenErr := net.Listen("tcp", "127.0.0.1:0")
 	if listenErr != nil {
