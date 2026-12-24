@@ -85,7 +85,7 @@ func (v rules) views(ctx context.Context, tx *sqlitex.Tx, id string, now time.Ti
 		if r.Params != nil {
 			params = r.Params.View()
 		} else {
-			status.Health, status.HealthMessage = r.Health, optional(r.HealthMessage)
+			status.Health, status.HealthMessage = "broken", optional("invalid stored parameters")
 		}
 		out[i] = ruleView{ID: r.ID, IsSystem: r.System, Safety: r.Safety, ruleSettings: ruleSettings{
 			Name: r.Name, Kind: r.Kind, PresetKey: optional(r.PresetKey), Urgency: r.Urgency, Enabled: r.Enabled,

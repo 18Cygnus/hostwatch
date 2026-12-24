@@ -22,7 +22,7 @@ func Rules(ctx context.Context, tx *sqlitex.Tx, id string) ([]Rule, error) {
 	for i, row := range rows {
 		params, err := stored(Kind(row.Kind), row.ParamsJSON)
 		if err != nil {
-			row.Health, row.HealthMessage = "broken", "invalid stored parameters"
+			params = nil
 		}
 		if backup, ok := params.(*BackupStaleParams); ok {
 			if backup.BackupsEnabled, backup.MaxAgeHours, err = storeconfig.BackupRule(ctx, tx); err != nil {

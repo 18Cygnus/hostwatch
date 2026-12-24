@@ -65,12 +65,8 @@ func TestFR_ALERT_03_A1_AStoredRuleOutsideItsLimitsIsBrokenAndTheOthersAreRead(t
 		for _, data := range broken {
 			rules := loaded(t, "UPDATE alert_rules SET params_json = '"+data+"' WHERE preset_key = '"+preset+"'")
 			for _, r := range rules {
-				want := r.PresetKey == preset
-				if got := r.Params == nil; got != want || (r.Health == "broken") != want {
-					t.Error(preset, data, r.PresetKey, "broken", got, r.Health)
-				}
-				if want && r.HealthMessage != "invalid stored parameters" {
-					t.Error(preset, data, r.HealthMessage)
+				if got := r.Params == nil; got != (r.PresetKey == preset) || r.Health != "ok" || r.HealthMessage != "" {
+					t.Error(preset, data, r.PresetKey, "unreadable", got, "stored health", r.Health, r.HealthMessage)
 				}
 			}
 			if len(rules) != 9 {
