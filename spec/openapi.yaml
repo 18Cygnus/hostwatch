@@ -3879,7 +3879,7 @@ paths:
       description: |-
         resolved to open.
 
-        Specific error codes: `invalid_transition`.
+        Specific error codes: `invalid_transition`, `subject_not_evaluated`.
       parameters:
       - $ref: '#/components/parameters/IncidentIdPath'
       requestBody:
@@ -3930,6 +3930,7 @@ paths:
       x-hw-screen: Incidents · Reopen
       x-hw-error-codes:
       - invalid_transition
+      - subject_not_evaluated
   /api/v1/incidents/{incident_id}/mute:
     post:
       operationId: muteIncident
