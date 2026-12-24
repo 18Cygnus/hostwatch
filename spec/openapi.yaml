@@ -7866,6 +7866,7 @@ components:
             - refused
             - unreachable
             - tls
+            - cert_expired
             - status
             - keyword
             - blocked
