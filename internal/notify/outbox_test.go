@@ -708,6 +708,18 @@ func TestFR_NOTIF_08_RowNumbersUsedAgainAfterRetentionAreNotHeldBack(t *testing.
 	}
 }
 
+func TestFR_NOTIF_04_N1_WhenTheChannelsCannotBeReadNothingIsDropped(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	w.alert(phone)
+	w.config("UPDATE notification_channels SET default_urgencies = '[1]'")
+	w.run(time.Minute, time.Second)
+	want(t, "waiting", w.queue(), []string{"pending 0 -"})
+	w.config("UPDATE notification_channels SET default_urgencies = '[]'")
+	w.step()
+	want(t, "sent", w.queue(), []string{"sent 1 -"})
+}
+
 func TestFR_NOTIF_02_N5_L6_4_WhatCannotOrMustNotBeSentIsDroppedWithATrace(t *testing.T) {
 	for _, c := range []struct {
 		name, kind, why string
