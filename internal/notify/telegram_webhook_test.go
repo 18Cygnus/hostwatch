@@ -132,6 +132,26 @@ func TestFR_NOTIF_05_3_WebhookTitlesAreCutAndBrokenTextStillSends(t *testing.T) 
 	}
 }
 
+func TestFR_NOTIF_05_3_WebhookKeepsEveryFieldOfAnAlertOnOneLineAndMarksRecovery(t *testing.T) {
+	r := receive(t, nil)
+	long := strings.Repeat("a", 500)
+	m := notify.Message{Event: notify.Resolved, Urgency: "wake", Title: "t", Alerts: []notify.Alert{{Title: long, Host: "h\n" + long, Value: "v\nw", Threshold: long}}}
+	if _, err := send(&notify.Webhook{URL: r.URL, Format: "json"}, m); err != nil {
+		t.Fatal(err)
+	}
+	var got notify.Message
+	unmarshal(t, r.only(t).body, &got)
+	alert := got.Alerts[0]
+	for _, field := range []string{alert.Title, alert.Host, alert.Threshold} {
+		if utf8.RuneCountInString(field) != 120 || strings.Contains(field, "\n") {
+			t.Errorf("%d %q", utf8.RuneCountInString(field), field)
+		}
+	}
+	if alert.Value != "v w" || !alert.Recovered || got.Urgency != "wake" || m.Alerts[0].Recovered {
+		t.Errorf("%+v", alert)
+	}
+}
+
 func TestFR_NOTIF_05_AC_SEC_22_L5_2_BrokenTelegramAndWebhookSecretsNeverAppearInAnError(t *testing.T) {
 	r := receive(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(404) })
 	for _, secret := range brokenTokens("123456:SECRETVALUE") {
