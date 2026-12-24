@@ -19,6 +19,10 @@ type Closing struct {
 }
 
 func CloseRuleIncidents(ctx context.Context, tx *sqlitex.Tx, ruleOrScopeID string, c Closing) ([]ClosedIncident, error) {
+	if _, err := tx.ExecContext(ctx, `UPDATE incidents SET manual_latch = 0
+		WHERE rule_id IN (SELECT id FROM alert_rules WHERE ?1 IN (id, scope_id)) AND manual_latch = 1`, ruleOrScopeID); err != nil {
+		return nil, err
+	}
 	rows, err := tx.QueryContext(ctx, `UPDATE incidents SET status = 'resolved', resolved_at = ?2, resolve_reason = ?3,
 			next_repeat_at = NULL, held_since = NULL
 		WHERE rule_id IN (SELECT id FROM alert_rules WHERE ?1 IN (id, scope_id)) AND status IN ('open', 'ack')

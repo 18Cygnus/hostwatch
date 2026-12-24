@@ -825,3 +825,23 @@ func TestFR_AUTH_09_FR_ALERT_16_P3_1_ATokenThatSwitchesARuleOffIsNamedAndTheHost
 		t.Error("the timeline does not name the token", label)
 	}
 }
+
+func TestFR_ALERT_16_P3_2_SwitchingARuleOffForgetsItsManualLatches(t *testing.T) {
+	w := newRuleWorld(t)
+	latched := w.ruleIncident(t, "a", ruleOffline, "resolved", w.clock.Now())
+	other := w.ruleIncident(t, "b", ruleCPU, "resolved", w.clock.Now())
+	w.exec(t, "UPDATE incidents SET resolve_reason = 'manual', manual_latch = 1")
+	latches := func() []string {
+		return w.strings(t, "SELECT id || ' ' || manual_latch FROM incidents ORDER BY id")
+	}
+	w.patchRule(t, ruleOffline, `{"name":"Down"}`, 200)
+	if got := latches(); !slices.Equal(got, []string{latched + " 1", other + " 1"}) {
+		t.Fatal("a rename cleared a latch", got)
+	}
+	for _, body := range []string{`{"enabled":false}`, `{"enabled":true}`} {
+		w.patchRule(t, ruleOffline, body, 200)
+		if got := latches(); !slices.Equal(got, []string{latched + " 0", other + " 1"}) {
+			t.Error(body, got)
+		}
+	}
+}
