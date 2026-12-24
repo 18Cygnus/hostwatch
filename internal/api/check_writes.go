@@ -9,7 +9,9 @@ import (
 	"math"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/18cygnus/hostwatch/internal/alert"
@@ -76,7 +78,7 @@ func (b checkBody) apply(c *storeconfig.Check) error {
 		}
 	}
 	bad.length("name", c.Name, 100)
-	bad.noNUL("name", c.Name)
+	bad.require(!strings.ContainsFunc(c.Name, unicode.IsControl), "name", "invalid_format", "Must not contain a control character.")
 	bad.length("target", c.Target, 2048)
 	bad.noNUL("target", c.Target)
 	bad.require(utf8.RuneCountInString(c.Keyword) <= 200, "keyword", "too_long", "Must be at most 200 characters.")

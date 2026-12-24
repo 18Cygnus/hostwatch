@@ -501,3 +501,15 @@ func TestFR_CHECK_10_C2_08_AClientThatLeavesAfterTheCommitStillGetsItsChangeOnTh
 		t.Fatal(got)
 	}
 }
+
+func TestFR_CHECK_01_C2_09_ANameHoldsNoControlCharacter(t *testing.T) {
+	w := newCheckWorld(t)
+	c := w.tcp(t, "db")
+	for _, escaped := range []string{`\n`, `\r`, `\t`, `\u0000`, `\u001b`, `\u007f`, `\u0085`, `\u009f`} {
+		w.refuses(t, "POST", "", `{"name":"a`+escaped+`b","type":"tcp","target":"203.0.113.5:22"}`, "422 validation_failed name")
+		w.refuses(t, "PATCH", c.ID, `{"name":"a`+escaped+`b"}`, "422 validation_failed name")
+	}
+	if got := w.create(t, `{"name":"Zürich 東京 🚀 · api","type":"tcp","target":"203.0.113.5:22"}`); got.Name != "Zürich 東京 🚀 · api" {
+		t.Fatal(got.Name)
+	}
+}
