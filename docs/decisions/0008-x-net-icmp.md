@@ -1,4 +1,4 @@
-# 0007 golang.org/x/net/icmp for ping checks
+# 0008 golang.org/x/net/icmp for ping checks
 
 Status: accepted.
 
@@ -18,6 +18,6 @@ Nothing calls `internal/check` yet, so the released binary does not change. With
 
 ## Consequences
 
-- The architecture test allows `icmp.ListenPacket` in `internal/check` only.
+- The architecture test lets `internal/check` alone import `golang.org/x/net/icmp`.
 - A ping check needs `net.ipv4.ping_group_range` to include the group of the hub, or `CAP_NET_RAW`.
 - `govulncheck` covers the module in `make check`.
