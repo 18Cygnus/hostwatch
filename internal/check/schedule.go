@@ -1,0 +1,265 @@
+package check
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"log/slog"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/clock"
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+)
+
+const (
+	retryGap    = 2 * time.Second
+	reloadEvery = time.Second
+	freshSpread = 5 * time.Second
+	lateAfter   = 5 * time.Second
+)
+
+var (
+	ErrRunning = errors.New("check: a run of this check is in progress")
+	ErrPaused  = errors.New("check: the check is paused")
+	ErrStopped = errors.New("check: the hub is stopping")
+)
+
+type Judge interface{ Checked(hostID string) }
+
+type Options struct {
+	DB            *sqlitex.DB
+	Probe         func(context.Context, Spec) Result
+	Clock         clock.Clock
+	Timers        clock.Timers
+	Publish       func(string, any)
+	Log           *slog.Logger
+	Slots         int
+	Judge         Judge
+	InMaintenance func(hostID string, at time.Time) bool
+}
+
+type slot struct {
+	check      storeconfig.Check
+	due, ready time.Duration
+	attempt    int
+}
+
+type job struct {
+	slot    *slot
+	check   storeconfig.Check
+	attempt int
+}
+
+type Scheduler struct {
+	Options
+	ctx    context.Context
+	jitter func(time.Duration) time.Duration
+	wake   chan struct{}
+	late   clock.Tally
+	failed clock.Tally
+
+	mu      sync.Mutex
+	plan    map[string]*slot
+	probing map[string]bool
+	workers int
+}
+
+func NewScheduler(ctx context.Context, o Options) *Scheduler {
+	if o.InMaintenance == nil {
+		o.InMaintenance = func(string, time.Time) bool { return false }
+	}
+	o.Slots = max(o.Slots, 1)
+	return &Scheduler{Options: o, ctx: ctx, jitter: rand.N[time.Duration], wake: make(chan struct{}, 1),
+		plan: map[string]*slot{}, probing: map[string]bool{}}
+}
+
+func SpecOf(c storeconfig.Check) Spec {
+	s := Spec{Type: Type(c.Type), Target: c.Target, Timeout: time.Duration(c.TimeoutSeconds) * time.Second, Method: c.Method,
+		ExpectedStatus: c.ExpectedStatus, Keyword: c.Keyword, MaxRedirects: c.MaxRedirects, SkipTLSVerify: !c.VerifyTLS}
+	if c.SlowMS != nil {
+		s.SlowAfter = time.Duration(*c.SlowMS) * time.Millisecond
+	}
+	return s
+}
+
+func every(c storeconfig.Check) time.Duration { return time.Duration(c.IntervalSeconds) * time.Second }
+
+func (s *Scheduler) Run(ctx context.Context) {
+	var workers sync.WaitGroup
+	defer workers.Wait()
+	var seen uint64
+	for first := true; ctx.Err() == nil; {
+		if commits := s.DB.Hostwatch.Writer.Commits(); first || commits != seen {
+			if err := s.load(ctx, first); err != nil {
+				s.report(ctx, "checks were not read", err)
+			} else {
+				seen, first = commits, false
+			}
+		}
+		for _, j := range s.start() {
+			workers.Go(func() { s.work(ctx, j) })
+		}
+		select {
+		case <-ctx.Done():
+		case <-s.wake:
+		case <-s.Timers.After(s.idle()):
+		}
+	}
+}
+
+func (s *Scheduler) report(ctx context.Context, what string, err error, args ...any) {
+	if n := s.failed.Add(s.Clock.Now(), 1); n > 0 && ctx.Err() == nil {
+		s.Log.Error(what, append(args, "failures", n, "error", err)...)
+	}
+}
+
+func (s *Scheduler) load(ctx context.Context, starting bool) error {
+	var checks []storeconfig.Check
+	if err := s.DB.Hostwatch.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+		checks, err = storeconfig.Checks(ctx, tx, "")
+		return err
+	}); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now, next := s.Timers.Elapsed(), map[string]*slot{}
+	for _, c := range checks {
+		if c.PausedAt != nil {
+			continue
+		}
+		if old := s.plan[c.ID]; old != nil && old.check.IntervalSeconds == c.IntervalSeconds && SpecOf(old.check) == SpecOf(c) {
+			old.check, next[c.ID] = c, old
+			continue
+		}
+		spread := every(c)
+		if !starting {
+			spread = min(spread, freshSpread)
+		}
+		due := now + s.jitter(spread)
+		next[c.ID] = &slot{check: c, due: due, ready: due}
+	}
+	s.plan = next
+	return nil
+}
+
+func (s *Scheduler) start() (jobs []job) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.Timers.Elapsed()
+	var ready []*slot
+	for id, sl := range s.plan {
+		if !s.probing[id] && sl.ready <= now {
+			ready = append(ready, sl)
+		}
+	}
+	slices.SortFunc(ready, func(a, b *slot) int {
+		return cmp.Or(cmp.Compare(a.ready, b.ready), strings.Compare(a.check.ID, b.check.ID))
+	})
+	late := 0
+	for _, sl := range ready[:min(len(ready), s.Slots-s.workers)] {
+		s.probing[sl.check.ID], s.workers = true, s.workers+1
+		if sl.attempt == 0 && now-sl.due > lateAfter {
+			late++
+		}
+		jobs = append(jobs, job{sl, sl.check, sl.attempt})
+	}
+	if n := s.late.Add(s.Clock.Now(), late); n > 0 {
+		s.Log.Warn("checks start late, every probe slot is taken", "late", n, "slots", s.Slots)
+	}
+	return jobs
+}
+
+func (s *Scheduler) idle() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now, wait := s.Timers.Elapsed(), reloadEvery
+	for _, sl := range s.plan {
+		if sl.ready > now {
+			wait = min(wait, sl.ready-now)
+		}
+	}
+	return wait
+}
+
+func (s *Scheduler) work(ctx context.Context, j job) {
+	result := s.Probe(ctx, SpecOf(j.check))
+	again := !result.OK && result.Error != ICMPNotPermitted && j.attempt < j.check.Retries
+	if ctx.Err() == nil && !again {
+		if _, err := s.record(ctx, j.check, result, false); err != nil && !errors.Is(err, errStale) && !errors.Is(err, storeconfig.ErrNotFound) {
+			s.report(ctx, "a check result was not stored", err, "check_id", j.check.ID)
+		}
+	}
+	s.finish(j, again)
+}
+
+func (s *Scheduler) finish(j job, again bool) {
+	s.mu.Lock()
+	s.workers--
+	if sl := s.plan[j.check.ID]; sl == j.slot {
+		now := s.Timers.Elapsed()
+		if again {
+			sl.attempt, sl.ready = j.attempt+1, now+retryGap
+		} else {
+			step := every(sl.check)
+			if sl.due += step; sl.due <= now {
+				sl.due += (now-sl.due)/step*step + step
+			}
+			sl.attempt, sl.ready = 0, sl.due
+		}
+	}
+	s.mu.Unlock()
+	s.release(j.check.ID)
+}
+
+func (s *Scheduler) claim(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if sl := s.plan[id]; s.probing[id] || sl != nil && sl.attempt > 0 {
+		return false
+	}
+	s.probing[id] = true
+	return true
+}
+
+func (s *Scheduler) release(id string) {
+	s.mu.Lock()
+	delete(s.probing, id)
+	s.mu.Unlock()
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Scheduler) RunNow(id string) (row storemetrics.CheckResult, err error) {
+	if !s.claim(id) {
+		return row, ErrRunning
+	}
+	defer s.release(id)
+	c, err := storeconfig.CheckByID(s.ctx, s.DB.Hostwatch.Reader, id)
+	if err != nil {
+		return row, err
+	}
+	if c.PausedAt != nil {
+		return row, ErrPaused
+	}
+	result := s.Probe(s.ctx, SpecOf(c))
+	if s.ctx.Err() != nil {
+		return row, ErrStopped
+	}
+	row, err = s.record(s.ctx, c, result, true)
+	if errors.Is(err, errStale) {
+		err = nil
+	}
+	if err == nil && result.Error == ICMPNotPermitted {
+		err = ICMPNotPermitted
+	}
+	return row, err
+}
