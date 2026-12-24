@@ -78,10 +78,18 @@ func (c *Webhook) request(ctx context.Context, m Message) (*http.Request, error)
 		return nil, errors.New("notify: unknown webhook format")
 	}
 	req, err := post(ctx, c.URL, format.body(m))
-	if err == nil && c.HeaderName != "" {
+	if err != nil {
+		return nil, err
+	}
+	if c.Format == "discord" {
+		query := req.URL.Query()
+		query.Set("wait", "true")
+		req.URL.RawQuery = query.Encode()
+	}
+	if c.HeaderName != "" {
 		req.Header.Set(c.HeaderName, c.HeaderValue)
 	}
-	return req, err
+	return req, nil
 }
 
 func structured(m Message) any {

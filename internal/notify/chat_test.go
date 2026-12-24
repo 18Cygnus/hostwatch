@@ -61,6 +61,18 @@ func TestFR_NOTIF_05_1_DiscordLinksKeepTheirTargetAndNothingAroundThem(t *testin
 	}
 }
 
+func TestFR_NOTIF_03_DiscordIsAskedToConfirmTheMessage(t *testing.T) {
+	for format, want := range map[string]string{"discord": "/hook?thread_id=5&wait=true", "slack": "/hook?thread_id=5&wait=false", "json": "/hook?thread_id=5&wait=false"} {
+		r := receive(t, nil)
+		if _, err := send(&notify.Webhook{URL: r.URL + "/hook?thread_id=5&wait=false", Format: format}, chatty); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.only(t).path; got != want {
+			t.Error(format, got)
+		}
+	}
+}
+
 func TestFR_NOTIF_05_3_L5_4_ChatFormatsAreCutToTheirLimits(t *testing.T) {
 	long := notify.Message{Event: notify.Firing, Urgency: "wake", Title: strings.Repeat("*", 500),
 		Alerts: []notify.Alert{{Runbook: strings.Repeat("🔥é_", 4000)}}}
