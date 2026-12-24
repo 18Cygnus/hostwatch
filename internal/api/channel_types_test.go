@@ -159,6 +159,28 @@ func TestFR_NOTIF_01_1_02_5_L5_1_3_WebhookChannelLifecycle(t *testing.T) {
 	}
 }
 
+func TestFR_NOTIF_01_1_L5_1_DiscordAndSlackAreWebhookFormats(t *testing.T) {
+	w := newTypesWorld(t)
+	for format, want := range map[string]struct{ summary, start string }{"discord": {"Discord", `{"content":"hostwatch test: discord`},
+		"slack": {"Slack", `{"text":"hostwatch test: slack`}} {
+		created := w.new(t, `{"name":"`+format+`","type":"webhook","config":{"url":"`+w.phone.URL+`/`+format+`","format":"`+format+`"}}`)
+		if created.Summary != want.summary || created.Config["format"] != format {
+			t.Error(asText(created))
+		}
+		w.phone.answer(204)
+		if !w.tested(t, created.ID).OK {
+			t.Error(format)
+		}
+		if got := w.phone.received(); len(got) != 1 || !strings.HasPrefix(got[0].body, want.start) {
+			t.Error(asText(got), got)
+		}
+		changed := w.edit(t, created.ID, `{"config":{"format":"json"}}`, 200)
+		if changed.Summary != "Webhook" || w.sealed(t, created.ID)["url"] != w.phone.URL+"/"+format {
+			t.Error("changing the format alone", asText(changed))
+		}
+	}
+}
+
 func TestFR_NOTIF_10_1_AC_SEC_09_AC_API_21_ForbiddenWebhookAddressesAreRefused(t *testing.T) {
 	private := false
 	w := newChannelWorld(t, netguard.New(func() bool { return private }))

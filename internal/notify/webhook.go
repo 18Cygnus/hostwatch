@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"net/http"
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf16"
 )
 
 const maxHeaderValue = 2048
@@ -19,6 +21,11 @@ type Webhook struct {
 	HeaderName  string `json:"header_name"`
 	HeaderValue string `json:"header_value"`
 }
+
+var formats = map[string]struct {
+	summary string
+	body    func(Message) any
+}{"json": {"Webhook", structured}, "discord": {"Discord", discord}, "slack": {"Slack", slack}}
 
 var (
 	headerName = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}$")
@@ -35,8 +42,8 @@ func (c *Webhook) Check() (bad []Issue) {
 	if _, ok := webURL(c.URL); !ok {
 		bad = append(bad, Issue{"url", "invalid_format", "Must be an http or https URL."})
 	}
-	if c.Format != "json" {
-		bad = append(bad, Issue{"format", "invalid_format", "Must be json."})
+	if _, known := formats[c.Format]; !known {
+		bad = append(bad, Issue{"format", "invalid_format", "Must be json, discord or slack."})
 	}
 	switch {
 	case c.HeaderName == "" && c.HeaderValue == "":
@@ -63,18 +70,57 @@ func (c *Webhook) Public() map[string]string {
 	return present(map[string]string{"format": c.Format, "header_name": c.HeaderName, "url_host": host})
 }
 
-func (c *Webhook) Summary() string { return "Webhook" }
+func (c *Webhook) Summary() string { return formats[c.Format].summary }
 
 func (c *Webhook) request(ctx context.Context, m Message) (*http.Request, error) {
-	m.Title, m.Alerts = heading(m.Title), slices.Clone(m.Alerts)
-	for i := range m.Alerts {
-		m.Alerts[i].Title = heading(m.Alerts[i].Title)
+	format, known := formats[c.Format]
+	if !known {
+		return nil, errors.New("notify: unknown webhook format")
 	}
-	req, err := post(ctx, c.URL, m)
+	req, err := post(ctx, c.URL, format.body(m))
 	if err == nil && c.HeaderName != "" {
 		req.Header.Set(c.HeaderName, c.HeaderValue)
 	}
 	return req, err
+}
+
+func structured(m Message) any {
+	m.Title, m.Alerts = heading(m.Title), slices.Clone(m.Alerts)
+	for i := range m.Alerts {
+		m.Alerts[i].Title = heading(m.Alerts[i].Title)
+	}
+	return m
+}
+
+var markdown = regexp.MustCompile("https?://[^\\s\\[\\]()<>]+|[\\\\*_~`|<>#\\-\\[\\]()]")
+
+func escapeMarkdown(s string) string {
+	return markdown.ReplaceAllStringFunc(s, func(found string) string {
+		if len(found) > 1 {
+			return found
+		}
+		return `\` + found
+	})
+}
+
+func discord(m Message) any {
+	type mentions struct {
+		Parse []string `json:"parse"`
+	}
+	return struct {
+		Content  string   `json:"content"`
+		Mentions mentions `json:"allowed_mentions"`
+	}{Content: clip(escapeMarkdown(title(m))+"\n\n"+text(m, escapeMarkdown), 2000, utf16.RuneLen)}
+}
+
+var entities = map[rune]string{'&': "&amp;", '<': "&lt;", '>': "&gt;"}
+
+func slack(m Message) any {
+	whole := clip(title(m)+"\n\n"+text(m, plain), 4000, func(r rune) int { return max(1, len(entities[r])) })
+	return struct {
+		Text     string `json:"text"`
+		Markdown bool   `json:"mrkdwn"`
+	}{Text: strings.NewReplacer("&", entities['&'], "<", entities['<'], ">", entities['>']).Replace(whole)}
 }
 
 func post(ctx context.Context, to string, body any) (*http.Request, error) {

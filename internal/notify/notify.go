@@ -102,25 +102,27 @@ func heading(s string) string {
 
 func title(m Message) string { return heading(prefixes[m.Event] + m.Title) }
 
-func text(m Message) string {
+func plain(s string) string { return s }
+
+func text(m Message, escape func(string) string) string {
 	head := "This is a test. Nothing is wrong."
 	if m.Event != Test {
 		head = "Severity: " + map[string]string{"wake": "critical", "today": "warning"}[m.Urgency]
 	}
 	blocks := []string{join("\n", head, m.Link)}
 	for _, a := range m.Alerts {
-		heading, host, value, lasted := a.Title, "", "", ""
-		if heading == m.Title {
+		heading, host, value, lasted := escape(a.Title), "", "", ""
+		if a.Title == m.Title {
 			heading = ""
 		}
 		if a.Host != "" {
-			host = "Host: " + a.Host
+			host = "Host: " + escape(a.Host)
 		}
 		if a.Value != "" {
-			value = "Value: " + a.Value
+			value = "Value: " + escape(a.Value)
 		}
 		if a.Value != "" && a.Threshold != "" {
-			value += " (threshold " + a.Threshold + ")"
+			value += " (threshold " + escape(a.Threshold) + ")"
 		}
 		if a.Seconds > 0 {
 			label := "Duration: "
@@ -129,7 +131,7 @@ func text(m Message) string {
 			}
 			lasted = label + duration(a.Seconds)
 		}
-		blocks = append(blocks, join("\n", heading, host, value, lasted, a.Link), a.Runbook)
+		blocks = append(blocks, join("\n", heading, host, value, lasted, a.Link), escape(a.Runbook))
 	}
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) && r != '\n' && r != '\t' {
