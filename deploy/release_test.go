@@ -140,3 +140,25 @@ func TestNFR_15_R0_02_OnlyCaddyPublishesPorts(t *testing.T) {
 		t.Errorf("caddy publishes other ports than 80 and 443:\n%s", caddy)
 	}
 }
+
+func TestNFR_19_R0_01_EveryBlockThatStartsTheHubEndsByAskingIt(t *testing.T) {
+	readme, err := os.ReadFile("../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const ask = "curl -fs --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:8080/healthz"
+	starts := 0
+	for _, block := range regexp.MustCompile("(?sm)^ *```sh\n(.*?)^ *```").FindAllStringSubmatch(string(readme), -1) {
+		code := strings.TrimSpace(block[1])
+		if !strings.Contains(code, "systemctl enable --now hostwatch-hub") && !strings.Contains(code, "systemctl restart hostwatch-hub") {
+			continue
+		}
+		starts++
+		if lines := strings.Split(code, "\n"); strings.TrimSpace(lines[len(lines)-1]) != ask {
+			t.Errorf("a block starts the hub and does not end with %q:\n%s", ask, code)
+		}
+	}
+	if starts != 2 {
+		t.Errorf("want the install and the update block, got %d", starts)
+	}
+}

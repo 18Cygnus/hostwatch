@@ -49,7 +49,7 @@ sudo install -m 0755 hw /usr/local/bin/hw
 sudo install -m 0644 hostwatch-hub.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now hostwatch-hub
-curl -fs --retry 10 --retry-connrefused http://127.0.0.1:8080/healthz
+curl -fs --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:8080/healthz
 ```
 
 The last line prints `{"status":"ok"}`. If it prints nothing, look at `sudo journalctl -u hostwatch-hub --no-pager`. Then put Caddy in front, with your name in the first line. **This replaces `/etc/caddy/Caddyfile`.** If Caddy already serves something on this machine, add only the `hub.example.net { ... }` block to your own file and run `sudo systemctl reload caddy`. If nginx or another program already uses ports 80 and 443, do not install Caddy: see [Behind a proxy you already run](docs/deploy/hub.md#behind-a-proxy-you-already-run).
@@ -133,9 +133,12 @@ Read [CHANGELOG.md](CHANGELOG.md), then update the hub first and the agents afte
   sudo install -m 0644 hostwatch-hub.service /etc/systemd/system/
   sudo systemctl daemon-reload
   sudo systemctl restart hostwatch-hub
+  curl -fs --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:8080/healthz
   ```
 
-- **Hub with Docker:** change the version in the `image:` line of `compose.yaml`, then `docker compose pull && docker compose up -d`.
+  It prints `{"status":"ok"}`. If it prints nothing, look at `sudo journalctl -u hostwatch-hub --no-pager`.
+
+- **Hub with Docker:** change the version in the `image:` line of `compose.yaml`, then `docker compose pull && docker compose up -d`. [Check it](#check-it) afterwards.
 - **Agents with systemd:** `curl -fsSL https://hub.example.net/install.sh | sudo sh` on each server. It keeps the identity of the host.
 - **Agents with Docker:** change the version in the `image:` line, then `docker compose pull && docker compose up -d`.
 
