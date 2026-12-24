@@ -229,39 +229,53 @@ func TestAC_SEC_09_SchemesCredentialsAndMalformedTargets(t *testing.T) {
 	g := guard(on)
 	ctx := deadline(t, time.Second)
 	for url, want := range map[string]error{
-		"file:///etc/passwd":              nil,
-		"gopher://93.184.216.34/":         nil,
-		"ftp://93.184.216.34/":            nil,
-		"//93.184.216.34/":                nil,
-		"http://user:pw@93.184.216.34/":   ErrCredentials,
-		"https://user@93.184.216.34/":     ErrCredentials,
-		"http://" + secret + "@host.test": ErrCredentials,
-		"http:///path":                    ErrInvalidTarget,
-		"http://:80/":                     ErrInvalidTarget,
-		"http://[::1":                     ErrInvalidTarget,
-		"http://a b/":                     ErrInvalidTarget,
-		"":                                nil,
+		"file:///etc/passwd":               ErrInvalidTarget,
+		"gopher://93.184.216.34/":          ErrInvalidTarget,
+		"ftp://93.184.216.34/":             ErrInvalidTarget,
+		"htps://93.184.216.34/":            ErrInvalidTarget,
+		"//93.184.216.34/":                 ErrInvalidTarget,
+		"93.184.216.34/health":             ErrInvalidTarget,
+		"example.test:8080/health":         ErrInvalidTarget,
+		"localhost:3000":                   ErrInvalidTarget,
+		"":                                 ErrInvalidTarget,
+		"http://93.184.216.34:0/":          ErrInvalidTarget,
+		"http://93.184.216.34:65536/":      ErrInvalidTarget,
+		"https://93.184.216.34:99999/":     ErrInvalidTarget,
+		"http:///path":                     ErrInvalidTarget,
+		"http://:80/":                      ErrInvalidTarget,
+		"http://[::1":                      ErrInvalidTarget,
+		"http://a b/":                      ErrInvalidTarget,
+		"http://user:pw@93.184.216.34/":    ErrCredentials,
+		"https://user@93.184.216.34/":      ErrCredentials,
+		"http://" + secret + "@host.test/": ErrCredentials,
 	} {
 		err := g.CheckURL(ctx, url)
 		e := wantCode(t, err, BlockedTarget)
-		if want != nil && !errors.Is(err, want) {
-			t.Errorf("%q: got %v, want %v", url, errors.Unwrap(err), want)
+		other := ErrCredentials
+		if want == ErrCredentials {
+			other = ErrInvalidTarget
 		}
-		if want == nil && (errors.Is(err, ErrCredentials) || errors.Is(err, ErrInvalidTarget)) {
-			t.Errorf("%q: got %v", url, errors.Unwrap(err))
+		if !errors.Is(err, want) || errors.Is(err, other) {
+			t.Errorf("%q: got %v, want %v", url, errors.Unwrap(err), want)
 		}
 		if e.Error() != "blocked_target" {
 			t.Errorf("%q: message %q", url, e.Error())
 		}
 	}
-	for _, url := range []string{"file:///etc/passwd", "gopher://93.184.216.34/", "http://user:pw@" + publicHost + "/"} {
+	for _, url := range []string{"http://93.184.216.34/", "http://93.184.216.34:1/", "https://93.184.216.34:65535/"} {
+		if err := g.CheckURL(ctx, url); err != nil {
+			t.Errorf("%q: %v", url, err)
+		}
+	}
+	for _, url := range []string{"file:///etc/passwd", "gopher://93.184.216.34/", "http://user:pw@" + publicHost + "/", "http://" + publicHost + ":99999/"} {
 		_, err := g.Do(request(t, ctx, "GET", url, nil), Options{})
 		wantCode(t, err, BlockedTarget)
 	}
-	for _, address := range []string{":80", "no-port", "[::1]"} {
+	for _, address := range []string{":80", "no-port", "[::1]", publicHost + ":", publicHost + ":0", publicHost + ":65536", publicHost + ":abc", publicHost + ":http"} {
 		_, err := g.Dial(ctx, address)
+		wantCode(t, err, BlockedTarget)
 		if !errors.Is(err, ErrInvalidTarget) {
-			t.Errorf("Dial(%q) = %v", address, err)
+			t.Errorf("Dial(%q) = %v", address, errors.Unwrap(err))
 		}
 	}
 }

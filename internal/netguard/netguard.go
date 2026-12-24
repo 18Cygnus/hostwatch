@@ -1,6 +1,7 @@
 package netguard
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -187,14 +189,21 @@ func checkHost(host string) error {
 	return nil
 }
 
+func checkTarget(host, port string) error {
+	if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+		return &Error{Code: BlockedTarget, cause: ErrInvalidTarget}
+	}
+	return checkHost(host)
+}
+
 func checkURL(u *url.URL) error {
 	switch {
 	case u.Scheme != "http" && u.Scheme != "https":
-		return &Error{Code: BlockedTarget}
+		return &Error{Code: BlockedTarget, cause: ErrInvalidTarget}
 	case u.User != nil:
 		return &Error{Code: BlockedTarget, cause: ErrCredentials}
 	}
-	return checkHost(u.Hostname())
+	return checkTarget(u.Hostname(), cmp.Or(u.Port(), "80"))
 }
 
 func (g *Guard) CheckURL(ctx context.Context, rawURL string) error {
@@ -234,8 +243,8 @@ func (g *Guard) Dial(ctx context.Context, address string) (net.Conn, error) {
 	if !ok {
 		return nil, errNoDeadline
 	}
-	host, _, _ := net.SplitHostPort(address)
-	if err := checkHost(host); err != nil {
+	host, port, _ := net.SplitHostPort(address)
+	if err := checkTarget(host, port); err != nil {
 		return nil, err
 	}
 	c, err := g.dialer().DialContext(ctx, "tcp", address)
