@@ -289,6 +289,7 @@ func TestFR_CHECK_05_2_WithoutPermissionItIsAConfigurationError(t *testing.T) {
 		"neither, v6":                   {"2001:db8::1", map[string]error{"udp6": denied, "ip6:ipv6-icmp": refused}, nil, ICMPNotPermitted, []string{"udp6", "ip6:ipv6-icmp"}},
 		"no more files":                 {"203.0.113.9", map[string]error{"udp4": syscall.EMFILE, "ip4:icmp": syscall.EMFILE}, nil, Internal, []string{"udp4", "ip4:icmp"}},
 		"the send is refused":           {"203.0.113.9", nil, os.NewSyscallError("sendto", syscall.ENETUNREACH), Unreachable, []string{"udp4"}},
+		"the time ends before the send": {"203.0.113.9", nil, os.ErrDeadlineExceeded, Timeout, []string{"udp4"}},
 		"the firewall refuses the send": {"203.0.113.9", nil, os.NewSyscallError("sendto", syscall.EPERM), Unreachable, []string{"udp4"}},
 	} {
 		t.Run(name, func(t *testing.T) {

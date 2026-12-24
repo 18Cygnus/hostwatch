@@ -65,7 +65,7 @@ func (p *Prober) echo(ctx context.Context, to netip.Addr) (time.Duration, error)
 		return 0, err
 	}
 	elapsed := clock.Stopwatch()
-	if _, err := conn.WriteTo(echo, target); err != nil {
+	if _, err := conn.WriteTo(echo, target); err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
 		return 0, Unreachable
 	}
 	packet := make([]byte, 1500)
