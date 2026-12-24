@@ -267,6 +267,9 @@ func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 		}
 		if e.graceDue {
 			e.graceEnd, e.graceDue = e.startAt+grace(p.view, wall), false
+			if err := storemetrics.SetStartupGrace(ctx, e.db.Metrics.Writer, wall.Add(e.graceEnd-now).Unix(), wall.Unix()); err != nil {
+				e.failed(ctx, "the startup grace is not shown", err)
+			}
 		}
 		for _, r := range p.rules {
 			if (r.Kind == string(HostOffline)) == offline {

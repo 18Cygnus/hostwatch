@@ -2,6 +2,7 @@ package alert
 
 import (
 	"context"
+	"encoding/json/v2"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
@@ -973,4 +975,36 @@ func TestFR_INC_06_L2_AnIncidentKeepsTheRunbookOfItsRuleAsItWas(t *testing.T) {
 	w.wait(5 * time.Minute)
 	w.exec("UPDATE alert_rules SET runbook = 'changed'")
 	w.want("SELECT runbook_snapshot FROM incidents", Presets[0].Runbook)
+}
+
+func TestFR_METRIC_09_L2_HubStatusShowsTheGraceOfAStartAndOfAHubThatSlept(t *testing.T) {
+	w := newWorld(t)
+	until := func() any {
+		t.Helper()
+		var out map[string]any
+		if err := w.db.Hostwatch.Reader.Do(context.Background(), func(tx *sqlitex.Tx) error {
+			status, err := readmodel.HubStatus(context.Background(), tx, readmodel.StatusInput{Now: w.clock.Now().Unix()})
+			if err != nil {
+				return err
+			}
+			return json.Unmarshal(status, &out)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return out["startup_grace_until"]
+	}
+	w.host("a")
+	for _, jump := range []time.Duration{0, time.Hour} {
+		w.clock.Jump(jump)
+		w.evaluate(true)
+		want := w.clock.Now().Add(time.Minute).UTC().Format(time.RFC3339)
+		if got := until(); got != want {
+			t.Error("after a jump of", jump, got, want)
+		}
+		w.clock.Advance(2 * time.Minute)
+		if got := until(); got != nil {
+			t.Error("the grace is over", got)
+		}
+		w.wait(15 * time.Second)
+	}
 }
