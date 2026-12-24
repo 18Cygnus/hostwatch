@@ -142,7 +142,7 @@ func title(m Message) string { return heading(prefixes[m.Event] + m.Title) }
 
 func plain(s string) string { return s }
 
-func text(m Message, escape func(string) string) string {
+func text(m Message, lead string, escape func(string) string, most int, size func(rune) int) string {
 	head := "Severity: " + map[string]string{"wake": "critical", "today": "warning"}[m.Urgency]
 	switch m.Event {
 	case Test:
@@ -160,8 +160,7 @@ func text(m Message, escape func(string) string) string {
 		}
 		return "Host: " + escape(heading(host))
 	}
-	blocks := []string{join("\n", at(shared), head, m.Link)}
-	var runbooks []string
+	var alerts, runbooks []string
 	for _, a := range m.Alerts {
 		name, host, value, lasted := escape(heading(a.Title)), "", "", ""
 		if a.Title == m.Title {
@@ -185,14 +184,30 @@ func text(m Message, escape func(string) string) string {
 				lasted += " after " + duration(a.Seconds)
 			}
 		}
-		blocks, runbooks = append(blocks, join("\n", name, host, value, lasted, a.Link)), append(runbooks, escape(a.Runbook))
+		alerts, runbooks = append(alerts, join("\n", name, host, value, lasted, a.Link)), append(runbooks, escape(a.Runbook))
 	}
-	return strings.Map(func(r rune) rune {
+	whole := join("\n\n", lead, join("\n", at(shared), head, m.Link))
+	for i, alert := range alerts {
+		longer := join("\n\n", whole, alert)
+		if full := join("\n\n", longer, unshown(len(alerts)-i-1)); clip(full, most, size) != full {
+			whole, runbooks = join("\n\n", whole, unshown(len(alerts)-i)), nil
+			break
+		}
+		whole = longer
+	}
+	return clip(strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) && r != '\n' && r != '\t' {
 			return -1
 		}
 		return r
-	}, strings.ToValidUTF8(join("\n\n", append(blocks, runbooks...)...), "�"))
+	}, strings.ToValidUTF8(join("\n\n", append([]string{whole}, runbooks...)...), "�")), most, size)
+}
+
+func unshown(alerts int) string {
+	if alerts == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d more not shown, open the dashboard", alerts)
 }
 
 func join(separator string, parts ...string) string {

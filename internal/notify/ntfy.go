@@ -78,7 +78,7 @@ func (c *Ntfy) Summary() string {
 }
 
 func (c *Ntfy) request(ctx context.Context, m Message) (*http.Request, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/"+c.Topic, strings.NewReader(clip(text(m, plain), 4096, utf8.RuneLen)))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/"+c.Topic, strings.NewReader(text(m, "", plain, 4096, utf8.RuneLen)))
 	if err != nil {
 		return nil, err
 	}

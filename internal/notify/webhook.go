@@ -137,13 +137,13 @@ func discord(m Message) any {
 	return struct {
 		Content  string   `json:"content"`
 		Mentions mentions `json:"allowed_mentions"`
-	}{Content: clip(escapeMarkdown(title(m))+"\n\n"+text(m, escapeMarkdown), 2000, utf16.RuneLen)}
+	}{Content: text(m, escapeMarkdown(title(m)), escapeMarkdown, 2000, utf16.RuneLen)}
 }
 
 var entities = map[rune]string{'&': "&amp;", '<': "&lt;", '>': "&gt;"}
 
 func slack(m Message) any {
-	whole := clip(title(m)+"\n\n"+text(m, plain), 4000, func(r rune) int { return max(1, len(entities[r])) })
+	whole := text(m, title(m), plain, 4000, func(r rune) int { return max(1, len(entities[r])) })
 	return struct {
 		Text     string `json:"text"`
 		Markdown bool   `json:"mrkdwn"`
