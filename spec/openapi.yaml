@@ -8218,7 +8218,10 @@ components:
           type:
           - number
           - 'null'
-          description: Hysteresis level. For above it must be at or below threshold. Null = same as threshold (no hysteresis).
+          minimum: 1
+          maximum: 100
+          description: Hysteresis level. For above it must be at or below threshold, for below at or above it. Null = same as threshold
+            (no hysteresis).
         recover_for_seconds:
           type: integer
           minimum: 0
