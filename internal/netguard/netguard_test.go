@@ -124,17 +124,23 @@ func (r *receiver) port() string {
 	return port
 }
 
-func serve(t *testing.T, host string, h http.HandlerFunc) *httptest.Server {
+func unstarted(t *testing.T, address string, h http.HandlerFunc) *httptest.Server {
 	t.Helper()
-	l, err := net.Listen("tcp", host+":0")
+	l, err := net.Listen("tcp", address)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := httptest.NewUnstartedServer(h)
 	s.Listener.Close()
 	s.Listener = l
-	s.Start()
 	t.Cleanup(s.Close)
+	return s
+}
+
+func serve(t *testing.T, host string, h http.HandlerFunc) *httptest.Server {
+	t.Helper()
+	s := unstarted(t, host+":0", h)
+	s.Start()
 	return s
 }
 
@@ -414,9 +420,9 @@ func TestFR_CHECK_12_RebindingBetweenSaveAndConnect(t *testing.T) {
 
 func TestFR_CHECK_12_MixedAnswerConnectsOnlyToTheCheckedAddress(t *testing.T) {
 	var reached atomic.Int32
-	s := serve(t, publicHost, func(http.ResponseWriter, *http.Request) { reached.Add(1) })
-	port := s.URL[strings.LastIndex(s.URL, ":")+1:]
-	forbidden := listen(t, "127.0.0.1:"+port)
+	forbidden := listen(t, "127.0.0.1:0")
+	port := forbidden.port()
+	unstarted(t, publicHost+":"+port, func(http.ResponseWriter, *http.Request) { reached.Add(1) }).Start()
 	g := guard(off)
 	g.resolver = names(map[string][]string{"mixed.test": {"127.0.0.1", publicHost}})
 	wantCode(t, g.CheckURL(deadline(t, time.Second), "http://mixed.test:"+port), BlockedTarget)
