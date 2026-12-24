@@ -237,6 +237,9 @@ func (v inventory) deleteHost(w http.ResponseWriter, r *http.Request) error {
 		if err := v.closeIncidents(tx, id, "host_deleted", now); err != nil {
 			return err
 		}
+		if _, err := closeRules(ctx, tx, r, id, "rule_disabled", "switched off", now); err != nil {
+			return err
+		}
 		name, err := storeconfig.DeleteHost(ctx, tx, id)
 		if err != nil {
 			return err
