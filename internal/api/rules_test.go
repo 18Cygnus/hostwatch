@@ -321,3 +321,42 @@ func TestFR_ALERT_01_A1_OneBrokenRuleIsShownAsBrokenAndTheListStillAnswers(t *te
 		}
 	}
 }
+
+func TestFR_ALERT_01_08_A3_AcknowledgedCheckAndHubIncidentsCountAndASilenceEndsAtItsSecond(t *testing.T) {
+	w := newRuleWorld(t)
+	now := w.clock.Now()
+	host := w.enroll(t, w.invite(t, ""), "edge").HostID
+	check := "chk_00000000000000000000000001"
+	w.exec(t, "INSERT INTO checks (id, name, type, target) VALUES (?, 'storefront', 'tcp', 'example.test:443')", check)
+	acked := w.ruleIncident(t, "a", ruleOffline, "ack", now.Add(-time.Hour))
+	w.exec(t, `INSERT INTO incident_events (id, incident_id, type, text, meta_json) VALUES ('iev_00000000000000000000000001', ?, 'held_back', 'h', ?)`,
+		acked, `{"rule_id":"`+ruleCPU+`","rule_name":"CPU busy","host_id":"`+host+`"}`)
+	onCheck := w.ruleIncident(t, "b", ruleCheck, "open", now.Add(-time.Hour))
+	w.exec(t, "UPDATE incidents SET subject_type = 'check', check_id = ?, check_name = 'storefront', host_name = NULL WHERE id = ?", check, onCheck)
+	onHub := w.ruleIncident(t, "c", ruleBackup, "open", now.Add(-time.Hour))
+	w.exec(t, "UPDATE incidents SET subject_type = 'hub', host_name = NULL WHERE id = ?", onHub)
+
+	got := w.rule(t, ruleOffline).Status
+	if got.State != "firing" || len(got.Firing) != 1 || len(got.Suppressed) != 1 {
+		t.Error("an acknowledged incident", asText(got))
+	}
+	for rule, want := range map[string]string{ruleCheck: "check " + check + " storefront", ruleBackup: "hub - Hub"} {
+		firing := w.rule(t, rule).Status.Firing
+		if len(firing) != 1 {
+			t.Fatal(rule, asText(firing))
+		}
+		id := "-"
+		if firing[0].SubjectID != nil {
+			id = *firing[0].SubjectID
+		}
+		if text := firing[0].SubjectType + " " + id + " " + firing[0].SubjectName; text != want {
+			t.Error(text, "want", want)
+		}
+	}
+	w.clock.Advance(time.Minute)
+	ends := w.clock.Now().Add(time.Second)
+	w.exec(t, `INSERT INTO silences (id, rule_id, starts_at, ends_at) VALUES ('sil_00000000000000000000000001', ?, ?, ?)`, ruleDisk, now.Unix(), ends.Unix())
+	if s := w.rule(t, ruleDisk).Status; s.State != "ok" || s.MutedUntil != nil || !w.clock.Now().Equal(ends) {
+		t.Error("a silence still covers at its end", asText(s), w.clock.Now())
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
+	"maps"
 	"slices"
 	"testing"
 )
@@ -151,7 +152,7 @@ func TestFR_ALERT_01_3_ParametersReadBackWithoutChange(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if bad := apply(t, p, string(view)); bad != nil && saved.kind != DiskForecast {
+		if bad := apply(t, p, string(view)); bad != nil {
 			t.Error(saved.kind, bad)
 		}
 		again, err := jsonv2.Marshal(p)
@@ -168,5 +169,27 @@ func TestFR_ALERT_01_3_ParametersReadBackWithoutChange(t *testing.T) {
 	}
 	if _, err := stored("load", `{}`); err == nil {
 		t.Error("an unknown kind was read")
+	}
+}
+
+func TestFR_ALERT_01_A3_APresetStartsFromTheDefaultsOfItsKind(t *testing.T) {
+	for _, preset := range Presets {
+		if preset.Unavailable != "" || preset.Kind == MetricThreshold {
+			continue
+		}
+		seeded, err := preset.Decode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := Defaults(preset.Kind).View(), seeded.View(); !maps.Equal(got, want) {
+			t.Error(preset.Key, got, "want", want)
+		}
+		got, err := jsonv2.Marshal(Defaults(preset.Kind))
+		if err != nil || string(got) != preset.Params {
+			t.Error(preset.Key, string(got), "want", preset.Params, err)
+		}
+	}
+	if got := Defaults(MetricThreshold).(*MetricThresholdParams).RecoverForSeconds; got != 120 {
+		t.Error("recover_for_seconds starts at", got)
 	}
 }
