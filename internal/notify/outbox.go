@@ -40,18 +40,22 @@ type Outbox struct {
 	done    chan *delivery
 	workers sync.WaitGroup
 	lanes   map[string]*lane
-	armed   map[attempt]time.Duration
+	armed   map[attempt]*wait
 	flying  int
 	trouble clock.Tally
 }
 
 type attempt struct{ id, at int64 }
 
+type wait struct {
+	over     time.Duration
+	heldBack bool
+}
+
 type lane struct {
 	sending    bool
 	unrecorded *delivery
 	sent       []time.Duration
-	heldBack   int64
 }
 
 type delivery struct {
@@ -164,14 +168,12 @@ func (o *Outbox) pass(ctx context.Context, elapsed time.Duration) {
 		return
 	}
 	now := o.clock.Now().Unix()
-	armed, rows, incidents := map[attempt]time.Duration{}, map[string][]storemetrics.Queued{}, []string{}
+	armed, rows, incidents := map[attempt]*wait{}, map[string][]storemetrics.Queued{}, []string{}
 	for _, q := range waiting {
 		key := attempt{q.ID, q.NextAttemptAt}
-		due, known := o.armed[key]
-		if !known {
-			due = elapsed + time.Duration(min(q.NextAttemptAt-now, int64(maxRetryAfter/time.Second)))*time.Second
+		if armed[key] = o.armed[key]; armed[key] == nil {
+			armed[key] = &wait{over: elapsed + time.Duration(min(q.NextAttemptAt-now, int64(maxRetryAfter/time.Second)))*time.Second}
 		}
-		armed[key] = due
 		rows[q.ChannelID] = append(rows[q.ChannelID], q)
 		if q.IncidentID != "" {
 			incidents = append(incidents, q.IncidentID)
@@ -251,8 +253,9 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		return
 	}
 	now := o.clock.Now().Unix()
+	waits := func(q storemetrics.Queued) *wait { return o.armed[attempt{q.ID, q.NextAttemptAt}] }
 	due := 0
-	for due < len(live) && (live[due].NextAttemptAt <= now || o.armed[attempt{live[due].ID, live[due].NextAttemptAt}] <= elapsed) {
+	for due < len(live) && (live[due].NextAttemptAt <= now || waits(live[due]).over <= elapsed) {
 		due++
 	}
 	if due == 0 {
@@ -260,7 +263,9 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	}
 	l.sent = slices.DeleteFunc(l.sent, func(at time.Duration) bool { return elapsed-at >= window })
 	if len(l.sent) >= maxPerWindow {
-		l.heldBack = live[due-1].ID
+		for _, q := range live[:due] {
+			waits(q).heldBack = true
+		}
 		return
 	}
 	size := 1
@@ -269,7 +274,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		for size < due && live[size].Attempts == head.Attempts && live[size].NextAttemptAt == head.NextAttemptAt {
 			size++
 		}
-	case head.ID <= l.heldBack:
+	case waits(head).heldBack:
 		size = due
 	}
 	o.send(ctx, l, channel, config, live[:size])

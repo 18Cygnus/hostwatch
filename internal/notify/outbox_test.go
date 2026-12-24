@@ -652,6 +652,21 @@ func TestFR_NOTIF_08_ARowThatArrivesWhileTheLimitHoldsJoinsTheSummary(t *testing
 	}
 }
 
+func TestFR_NOTIF_08_RowNumbersUsedAgainAfterRetentionAreNotHeldBack(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	flood(w, phone, "wake", 40)
+	w.run(2*time.Minute, time.Second)
+	w.metrics("DELETE FROM notification_outbox")
+	w.advance(time.Hour)
+	w.alert(phone)
+	w.alert(phone)
+	w.step()
+	if got := w.net.received(); len(got) != 33 || strings.Contains(got[31].title+got[32].title, " more alert") {
+		t.Fatal(len(got), got[31:])
+	}
+}
+
 func TestFR_NOTIF_02_N5_L6_4_WhatCannotOrMustNotBeSentIsDroppedWithATrace(t *testing.T) {
 	for _, c := range []struct {
 		name, kind, why string
