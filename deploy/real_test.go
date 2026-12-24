@@ -86,6 +86,11 @@ func (m *machineTest) image(target, name string) (image, version string) {
 			m.Errorf("%s has %s: %s", image, shell, out)
 		}
 	}
+	container := strings.TrimSpace(m.command("docker", "create", image))
+	for _, path := range []string{"/THIRD_PARTY_LICENSES", "/usr/share/doc/ca-certificates/copyright"} {
+		m.command("docker", "cp", container+":"+path, filepath.Join(m.TempDir(), "notice"))
+	}
+	m.command("docker", "rm", container)
 	if got := m.command("docker", "run", "--rm", image, "--version"); got != "hw "+version+" protocol_version=1\n" {
 		m.Errorf("%s: %q", image, got)
 	}

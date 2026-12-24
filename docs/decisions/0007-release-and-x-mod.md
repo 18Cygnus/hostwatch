@@ -16,6 +16,8 @@ The images are built once, in the `build` job, into two OCI archives. `smoke` lo
 
 `golang.org/x/mod/semver` (BSD-3-Clause) compares versions. It was already in the module graph through the `tool` directives. It replaces `go/version`.
 
+`scripts/release-notices` collects the license of Go, of the two fonts and of every module that `go version -m` lists in the built binaries into `THIRD_PARTY_LICENSES`, which the archives and the images carry. A module without a license file stops the build.
+
 Binary size: less than 0.1 MiB, both builds stay near 14 MiB.
 
 ## Consequences
