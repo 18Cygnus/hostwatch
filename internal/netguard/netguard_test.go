@@ -204,7 +204,7 @@ func TestAC_SEC_09_ForbiddenTargetsAreRefusedOnSaveAndOnConnect(t *testing.T) {
 		g.resolver = names(map[string][]string{"meta.test": {"169.254.169.254"}, "loop.test": {"127.0.0.1", "::1"}})
 		for _, host := range []string{
 			"127.0.0.1", "127.9.9.9", "[::1]", "0.0.0.0", "[::]", "0.1.2.3",
-			"169.254.169.254", "[fe80::1]", "224.0.0.1", "[ff02::1]", "239.1.1.1", "255.255.255.255", "240.0.0.1",
+			"169.254.169.254", "192.0.0.192", "168.63.129.16", "[fe80::1]", "224.0.0.1", "[ff02::1]", "239.1.1.1", "255.255.255.255", "240.0.0.1",
 			"[::ffff:127.0.0.1]", "[::ffff:169.254.169.254]",
 			"2130706433", "0x7f.1", "0X7F000001", "127.1", "0177.0.0.1", "127.0.0.1.", "example.0x",
 			"localhost", "meta.test", "loop.test",
@@ -338,6 +338,9 @@ func TestFR_CHECK_12_AddressPolicy(t *testing.T) {
 		"100.64.0.0": private, "100.100.100.200": private, "100.127.255.255": private,
 		"fc00::1": private, "fd00:ec2::254": private, "64:ff9b::808:808": public, "64:ff9b::a00:5": private,
 		"64:ff9b::6464:64c8": private, "64:ff9b::c0a8:101": private,
+		"192.0.0.0": never, "192.0.0.192": never, "192.0.0.255": never, "191.255.255.255": public, "192.0.1.0": public,
+		"168.63.129.16": never, "168.63.129.15": public, "168.63.129.17": public,
+		"::ffff:168.63.129.16": never, "64:ff9b::a83f:8110": never, "2002:c000:c0::": never,
 		"::ffff:10.0.0.5": private, "2002:a00:5::1": private, "::ffff:100.100.1.1": private,
 		"0.0.0.0": never, "0.255.255.255": never, "127.0.0.1": never, "127.255.255.255": never,
 		"169.254.0.1": never, "169.254.169.254": never, "224.0.0.251": never, "240.0.0.1": never, "255.255.255.255": never,
