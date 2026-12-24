@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -102,6 +104,11 @@ func (s *Service) Enroll(ctx context.Context, token, remoteIP string, r *proto.E
 			return err
 		}
 		response.Name = host.Name
+		if t.AutoPing {
+			if err := autoPing(ctx, tx, host, r.Host.Addresses, now); err != nil {
+				return err
+			}
+		}
 		s.remember(host.SecretHash, host.ID)
 		return audit.Write(tx, now, audit.Entry{ActorLabel: "agent:" + host.ID, Action: "host.enroll", TargetType: "host", TargetID: host.ID,
 			IP: remoteIP, Meta: map[string]any{"name": host.Name, "token_prefix": t.Prefix}})
@@ -127,6 +134,25 @@ func (s *Service) Enroll(ctx context.Context, token, remoteIP string, r *proto.E
 		s.log.Error("enrolled host has no presence row or event yet", "host_id", host.ID, "error", err)
 	}
 	return response, nil
+}
+
+var sharedSpace = netip.MustParsePrefix("100.64.0.0/10")
+
+func public(address string) bool {
+	a, err := netip.ParseAddr(address)
+	a = a.Unmap()
+	return err == nil && a.IsGlobalUnicast() && !a.IsPrivate() && !sharedSpace.Contains(a)
+}
+
+func autoPing(ctx context.Context, tx *sqlitex.Tx, h storeconfig.Host, addresses []string, now time.Time) error {
+	i := slices.IndexFunc(addresses, public)
+	if i < 0 {
+		return nil
+	}
+	c := storeconfig.NewCheck(now.Unix())
+	c.ID, c.Name, c.Type, c.Target = ids.New(ids.Check, now), h.Name, "icmp", addresses[i]
+	c.HostID, c.GroupID, c.AutoCreated = h.ID, h.GroupID, true
+	return storeconfig.SaveCheck(ctx, tx, c)
 }
 
 func (s *Service) EnrollRefused(ctx context.Context, remoteIP, code string) error {
