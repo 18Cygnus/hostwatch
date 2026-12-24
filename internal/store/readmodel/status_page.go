@@ -15,7 +15,8 @@ const warnings = `(SELECT json_group_array(w) FROM (
 	UNION ALL SELECT 'secrets_need_reentry' WHERE EXISTS (SELECT 1 FROM notification_channels WHERE needs_reentry)
 		OR (SELECT s3_needs_reentry FROM backup_settings) OR (SELECT heartbeat_needs_reentry FROM hub_settings)
 	UNION ALL SELECT 'wake_channels_failing' WHERE EXISTS (SELECT 1 FROM alert_rules r WHERE r.enabled AND r.urgency = 'wake'
-		AND EXISTS (SELECT 1 FROM alert_rule_channels WHERE rule_id = r.id)
+		AND (EXISTS (SELECT 1 FROM alert_rule_channels WHERE rule_id = r.id) OR EXISTS (SELECT 1 FROM notification_channels)
+			OR EXISTS (SELECT 1 FROM audit_events WHERE target_type = 'channel' AND action = 'channel.delete'))
 		AND NOT EXISTS (SELECT 1 FROM alert_rule_channels a JOIN notification_channels c ON c.id = a.channel_id
 			WHERE a.rule_id = r.id AND c.enabled AND c.last_error IS NULL AND NOT c.needs_reentry))
 	UNION ALL SELECT 'backup_stale' WHERE ` + backupStale + `
