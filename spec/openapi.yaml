@@ -8684,8 +8684,8 @@ components:
               $ref: '#/components/schemas/BackupStaleParams'
     AlertRulePatch:
       type: object
-      description: kind cannot change. System rules accept only name, urgency, enabled, channel_ids, params, for_seconds, remind_every_seconds,
-        notify_on_clear, runbook.
+      description: kind cannot change. The system rule (backup_stale) accepts only urgency and channel_ids; any other field is 422
+        validation_failed naming it.
       properties:
         name:
           type: string
