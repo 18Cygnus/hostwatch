@@ -41,10 +41,7 @@ func alreadyEnrolled(c creds.Credentials, err error, force bool) error {
 }
 
 func hubKey(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return raw
-	}
+	u, _ := url.Parse(raw)
 	defaultPort := map[string]string{"http": ":80", "https": ":443"}[u.Scheme]
 	return u.Scheme + "://" + strings.TrimSuffix(strings.ToLower(u.Host), defaultPort) + strings.TrimRight(u.EscapedPath(), "/")
 }
@@ -57,7 +54,7 @@ func proposeSecret(o Options, current creds.Credentials) (proto.Secret, error) {
 	}
 	hub, machine := hubKey(o.HubURL), o.Source.MachineID()
 	if p.HubURL != hub || p.MachineID != machine || !p.AgentSecret.Valid() || string(p.AgentSecret) == current.AgentSecret {
-		p = creds.Pending{HubURL: hub, MachineID: machine, AgentSecret: proto.NewSecret()}
+		p = creds.Pending{HubURL: hub, MachineID: machine, AgentSecret: proto.Secret(proto.NewSecret("hwa_"))}
 	}
 	return p.AgentSecret, creds.SavePending(path, p)
 }

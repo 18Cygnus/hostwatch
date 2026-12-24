@@ -20,7 +20,7 @@ func TestFR_AGENT_02_E1_06_TheProposedSecretFollowsThePatternOfOpenAPI(t *testin
 	}
 	seen := map[Secret]bool{}
 	for range 100 {
-		s := NewSecret()
+		s := Secret(NewSecret("hwa_"))
 		if !s.Valid() || !pattern.MatchString(string(s)) || seen[s] {
 			t.Fatal(s)
 		}

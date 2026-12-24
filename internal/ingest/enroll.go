@@ -49,8 +49,8 @@ func usableToken(ctx context.Context, tx *sqlitex.Tx, token string, now time.Tim
 
 func (s *Service) Enroll(ctx context.Context, token, remoteIP string, r *proto.EnrollRequest) (proto.EnrollResponse, error) {
 	now := s.clock.Now()
-	secret := cmp.Or(r.AgentSecret, proto.NewSecret())
-	hash := digest(string(secret))
+	secret := cmp.Or(string(r.AgentSecret), proto.NewSecret("hwa_"))
+	hash := digest(secret)
 	host := storeconfig.Host{
 		ID:         ids.New(ids.Host, now),
 		SecretHash: hash,
@@ -58,7 +58,7 @@ func (s *Service) Enroll(ctx context.Context, token, remoteIP string, r *proto.E
 		Region:     *cmp.Or(r.Region, new(string)),
 		Facts:      hostFacts(r.AgentVersion, &r.Host),
 	}
-	response := proto.EnrollResponse{HostID: host.ID, AgentSecret: string(secret), ServerTime: now.UTC().Truncate(time.Second)}
+	response := proto.EnrollResponse{HostID: host.ID, AgentSecret: secret, ServerTime: now.UTC().Truncate(time.Second)}
 	err := s.db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
 		t, err := usableToken(ctx, tx, token, now)
 		if err != nil {

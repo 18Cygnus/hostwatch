@@ -118,9 +118,7 @@ func ReadState(path string) (State, error) {
 func ReadPending(path string) (Pending, error) {
 	data, err := os.ReadFile(path)
 	var p Pending
-	if json.Unmarshal(data, &p) != nil {
-		p = Pending{}
-	}
+	_ = json.Unmarshal(data, &p)
 	return p, err
 }
 

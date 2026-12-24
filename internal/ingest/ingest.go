@@ -2,9 +2,7 @@ package ingest
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"log/slog"
 	"sync"
@@ -64,9 +62,7 @@ func digest(secret string) string {
 }
 
 func NewSecret(prefix string) (secret, hash string) {
-	random := make([]byte, 32)
-	rand.Read(random)
-	secret = prefix + base64.RawURLEncoding.EncodeToString(random)
+	secret = proto.NewSecret(prefix)
 	return secret, digest(secret)
 }
 
