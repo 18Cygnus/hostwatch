@@ -39,7 +39,7 @@ type RuleStateChanged struct {
 	State  string `json:"state"`
 }
 
-type condition struct{ pending, noData bool }
+type condition struct{ pending, noData, off bool }
 
 type hostMemory struct {
 	at, resumed, received time.Duration
@@ -90,6 +90,7 @@ type Engine struct {
 	reset      map[string]bool
 	resumed    map[string]time.Duration
 	conditions map[string]condition
+	touched    map[string]bool
 
 	startAt, tickAt, graceEnd time.Duration
 	tickWall                  time.Time
@@ -102,7 +103,7 @@ type Engine struct {
 
 func New(db *sqlitex.DB, c clock.Clock, t clock.Timers, publish func(string, any), log *slog.Logger) *Engine {
 	e := &Engine{db: db, clock: c, timers: t, send: publish, log: log, wake: make(chan struct{}, 1),
-		poked: map[string]*proto.Sample{}, checked: map[string]bool{}, reset: map[string]bool{}, resumed: map[string]time.Duration{}, conditions: map[string]condition{},
+		poked: map[string]*proto.Sample{}, checked: map[string]bool{}, reset: map[string]bool{}, resumed: map[string]time.Duration{}, conditions: map[string]condition{}, touched: map[string]bool{},
 		hosts: map[string]hostMemory{}, pairs: map[pairKey]pair{}}
 	e.restart(t.Elapsed(), c.Now().Round(0))
 	return e
@@ -231,7 +232,6 @@ type pass struct {
 	rules   []Rule
 	view    readmodel.EngineView
 	covered map[string]string
-	touched map[string]bool
 }
 
 func (p *pass) includes(hostID string, check bool) bool {
@@ -245,7 +245,7 @@ func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 	}
 	now, wall := e.timers.Elapsed(), e.clock.Now().Round(0)
 	e.eval++
-	p := &pass{ctx: ctx, now: now, wall: wall, all: tick, covered: map[string]string{}, touched: map[string]bool{}}
+	p := &pass{ctx: ctx, now: now, wall: wall, all: tick, covered: map[string]string{}}
 	p.poked, p.checked = e.drain()
 	for id, newest := range p.poked {
 		h := e.hosts[id]
@@ -399,15 +399,14 @@ func (e *Engine) forget(p *pass) {
 func (e *Engine) report(p *pass) error {
 	next := map[string]condition{}
 	for _, r := range p.rules {
-		if !r.Enabled || r.Params == nil {
-			continue
-		}
-		_, unknown := r.Params.(*DiskForecastParams)
-		c := condition{noData: unknown}
-		for key, m := range e.pairs {
-			if key.rule == r.ID {
-				c.pending = c.pending || m.pending
-				c.noData = c.noData || m.noData && !r.IgnoreNoData
+		c := condition{off: !r.Enabled}
+		if r.Enabled && r.Params != nil {
+			_, c.noData = r.Params.(*DiskForecastParams)
+			for key, m := range e.pairs {
+				if key.rule == r.ID {
+					c.pending = c.pending || m.pending
+					c.noData = c.noData || m.noData && !r.IgnoreNoData
+				}
 			}
 		}
 		next[r.ID] = c
@@ -415,11 +414,18 @@ func (e *Engine) report(p *pass) error {
 	e.mu.Lock()
 	var changed []string
 	for _, r := range p.rules {
-		if !e.reset[r.ID] && (next[r.ID] != e.conditions[r.ID] || p.touched[r.ID]) {
-			changed = append(changed, r.ID)
+		old, known := e.conditions[r.ID]
+		if !known {
+			old = condition{off: next[r.ID].off}
+		}
+		if !e.reset[r.ID] {
+			if next[r.ID] != old || e.touched[r.ID] {
+				changed = append(changed, r.ID)
+			}
 			e.conditions[r.ID] = next[r.ID]
 		}
 	}
+	clear(e.touched)
 	e.mu.Unlock()
 	if len(changed) == 0 {
 		return nil
@@ -454,7 +460,6 @@ func (e *Engine) write(ctx context.Context, key pairKey, fn func(*sqlitex.Tx) er
 
 func (e *Engine) close(p *pass, key pairKey, id, reason, event, text string) error {
 	var closed []storeconfig.IncidentRef
-	p.touched[key.rule] = true
 	err := e.write(p.ctx, key, func(tx *sqlitex.Tx) (err error) {
 		closed, err = storeconfig.CloseIncident(p.ctx, tx, id, storeconfig.Closing{Reason: reason, Event: event, Text: text,
 			ActorLabel: "system", At: p.wall})
@@ -466,8 +471,15 @@ func (e *Engine) close(p *pass, key pairKey, id, reason, event, text string) err
 	return err
 }
 
+func (e *Engine) touch(ruleID string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.touched[ruleID] = true
+}
+
 func (e *Engine) Closed(ctx context.Context, closed []storeconfig.IncidentRef) {
 	for _, i := range closed {
+		e.touch(i.RuleID)
 		e.send("incident.changed", IncidentChanged{i.ID, "resolved", "resolved", i.Severity, i.HostID, i.CheckID})
 		e.event(ctx, "incident_resolved", "ok", "Resolved: "+i.Title, i)
 		if i.Kind == string(HostOffline) {
@@ -477,6 +489,7 @@ func (e *Engine) Closed(ctx context.Context, closed []storeconfig.IncidentRef) {
 }
 
 func (e *Engine) opened(ctx context.Context, i storeconfig.IncidentRef) {
+	e.touch(i.RuleID)
 	e.send("incident.changed", IncidentChanged{i.ID, "opened", "open", i.Severity, i.HostID, i.CheckID})
 	e.event(ctx, "incident_opened", i.Severity, i.Title, i)
 	if i.Kind == string(HostOffline) {

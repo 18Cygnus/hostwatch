@@ -327,7 +327,6 @@ func (e *Engine) open(p *pass, key pairKey, a storeconfig.Alarm) error {
 		return err
 	})
 	if err == nil && opened {
-		p.touched[key.rule] = true
 		e.opened(p.ctx, incident)
 	}
 	return err

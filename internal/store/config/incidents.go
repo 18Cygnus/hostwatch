@@ -10,8 +10,8 @@ import (
 )
 
 type IncidentRef struct {
-	ID, Severity, Title, Kind string
-	HostID, CheckID           *string
+	ID, RuleID, Severity, Title, Kind string
+	HostID, CheckID                   *string
 }
 
 type Closing struct {
@@ -41,7 +41,7 @@ func closeIncidents(ctx context.Context, tx *sqlitex.Tx, where, id string, c Clo
 	}
 	rows, err := tx.QueryContext(ctx, `UPDATE incidents SET status = 'resolved', resolved_at = ?2, resolve_reason = ?3,
 			next_repeat_at = NULL, held_since = NULL
-		WHERE status IN ('open', 'ack') AND `+where+` RETURNING id, severity, title, rule_kind, host_id, check_id`,
+		WHERE status IN ('open', 'ack') AND `+where+` RETURNING id, coalesce(rule_id, ''), severity, title, rule_kind, host_id, check_id`,
 		id, c.At.Unix(), c.Reason)
 	if err != nil {
 		return nil, err
@@ -50,7 +50,7 @@ func closeIncidents(ctx context.Context, tx *sqlitex.Tx, where, id string, c Clo
 	var closed []IncidentRef
 	for rows.Next() {
 		var i IncidentRef
-		if err := rows.Scan(&i.ID, &i.Severity, &i.Title, &i.Kind, &i.HostID, &i.CheckID); err != nil {
+		if err := rows.Scan(&i.ID, &i.RuleID, &i.Severity, &i.Title, &i.Kind, &i.HostID, &i.CheckID); err != nil {
 			return nil, err
 		}
 		closed = append(closed, i)
@@ -91,7 +91,7 @@ func (a Alarm) args(id string) []any {
 
 func OpenIncident(ctx context.Context, tx *sqlitex.Tx, a Alarm) (IncidentRef, bool, error) {
 	id := ids.New(ids.Incident, a.At)
-	out := IncidentRef{ID: id, Title: a.Title}
+	out := IncidentRef{ID: id, RuleID: a.RuleID, Title: a.Title}
 	rows, err := tx.QueryContext(ctx, `INSERT INTO incidents (id, rule_id, rule_name, rule_kind, urgency, severity, dedup_key, subject_type,
 			host_id, host_name, check_id, check_name, title, lede, metric_key, metric_label, threshold, observed_value, note,
 			runbook_snapshot, opened_at)

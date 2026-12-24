@@ -197,3 +197,26 @@ func TestFR_ALERT_04_L2_10_APatchThatEndsAPendingRuleSaysOkAtOnce(t *testing.T) 
 		t.Error(got.Status.State, events)
 	}
 }
+
+func TestFR_ALERT_04_L2_10_AnAdminChangeThatEndsOrSwitchesOffAlertsIsOnTheStream(t *testing.T) {
+	w := newWatched(t, ruleDisk)
+	w.exec(t, `UPDATE alert_rules SET params_json = '{"metric":"disk","op":"gt","threshold":10,"clear":5,"recover_for_seconds":0}', for_seconds = 0 WHERE id = ?`, ruleDisk)
+	id := w.app(t)
+	w.channel(t, "a", `["wake"]`)
+	scoped := w.createRule(t, `{"name":"mine","kind":"host_offline","scope":{"type":"host","id":"`+id+`"}}`).ID
+	w.watch(t, time.Minute)
+	said := func(rule, state string) bool {
+		return slices.Contains(w.published(), `rule.state_changed {"rule_id":"`+rule+`","state":"`+state+`"}`)
+	}
+	w.patch(t, id, `{"paused":true}`, 200)
+	w.watch(t, 30*time.Second)
+	if !said(ruleDisk, "ok") {
+		t.Error("the pause left the rule firing on the stream")
+	}
+	w.reporting = nil
+	w.send(t, "DELETE", "/api/v1/hosts/{host_id}", "/api/v1/hosts/"+id, "", 204)
+	w.watch(t, 30*time.Second)
+	if !said(scoped, "off") {
+		t.Error("the rule of the deleted host was not said to be off")
+	}
+}

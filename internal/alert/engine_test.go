@@ -428,8 +428,7 @@ func (w *world) judgedAfter(change func()) {
 	w.exec("UPDATE alert_rules SET enabled = 0")
 	w.push(h)
 	w.exec("UPDATE alert_rules SET enabled = 1 WHERE id = ?", w.rule("disk_almost_full"))
-	p := &pass{ctx: context.Background(), now: w.clock.Elapsed(), wall: w.clock.Now(), all: true, covered: map[string]string{},
-		touched: map[string]bool{}}
+	p := &pass{ctx: context.Background(), now: w.clock.Elapsed(), wall: w.clock.Now(), all: true, covered: map[string]string{}}
 	if err := w.engine.read(p); err != nil {
 		w.t.Fatal(err)
 	}
