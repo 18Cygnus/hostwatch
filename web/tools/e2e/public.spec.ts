@@ -337,7 +337,7 @@ for (const [size, viewport] of [['390 px', { width: 390, height: 844 }], ['200% 
     await page.reload();
     await fits('Sign in');
     await page.goto(`http://${lan}:4175/invite`);
-    await fits('This invite link does not work');
+    await fits('This link does not work');
     await page.goto(`http://${lan}:4175/nowhere`);
     await fits('Page not found');
   });

@@ -1,0 +1,16 @@
+#!/bin/sh
+set -u
+log=$(mktemp)
+{
+	"$@" -v 2>&1
+	echo $? >"$log.status"
+} | tee "$log" | grep --line-buffered -E '^(ok|FAIL)'
+status=$(cat "$log.status")
+if [ "$status" -ne 0 ]; then
+	grep -vE '^ *(=== |--- PASS)' "$log"
+else
+	grep -E '^ *--- SKIP' "$log"
+fi
+echo "$(grep -cE '^ *--- SKIP' "$log") tests skipped"
+rm -f "$log" "$log.status"
+exit "$status"
