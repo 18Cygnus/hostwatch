@@ -370,3 +370,17 @@ func TestCI_OnlyPushesToMainSaveTheGoCaches(t *testing.T) {
 		}
 	}
 }
+
+func TestCI_WorkflowsRunContainerImagesByDigest(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("..", "..", ".github", "workflows", "*.yml"))
+	if err != nil || len(files) == 0 {
+		t.Fatal(files, err)
+	}
+	for _, file := range files {
+		for _, image := range submatches(`docker run (?:(?:-d|--rm|-p \S+) )*(\S+)`, repoFile(t, strings.TrimPrefix(file, "../../"))) {
+			if !regexp.MustCompile(`@sha256:[0-9a-f]{64}$`).MatchString(image) {
+				t.Errorf("%s runs %s without a digest", file, image)
+			}
+		}
+	}
+}
