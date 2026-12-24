@@ -7744,7 +7744,7 @@ components:
         max_redirects:
           type: integer
           minimum: 0
-          maximum: 10
+          maximum: 5
           default: 5
         verify_tls:
           type: boolean
@@ -7820,7 +7820,7 @@ components:
         max_redirects:
           type: integer
           minimum: 0
-          maximum: 10
+          maximum: 5
           default: 5
         verify_tls:
           type: boolean
