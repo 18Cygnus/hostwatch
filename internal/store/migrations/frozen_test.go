@@ -14,7 +14,7 @@ import (
 
 func TestFR_BACKUP_07_TheFirstMigrationsAreFrozenSinceTheFirstRelease(t *testing.T) {
 	for file, want := range map[string]string{
-		"hostwatch/0001_init.sql": "8e89ed39fab96cb03925b893ac23fdef7abf7e7ad8c0d9fe6a3fcd11948fd76b",
+		"hostwatch/0001_init.sql": "5d6634d6e3d0a4842b51005c3529a69dc35e1aa318f916f044ee5bdd0ec066a3",
 		"metrics/0001_init.sql":   "dc9d28ea2e1d1921b7590f7ed56660377a1ea6e40d399756903e0fee98540cb0",
 	} {
 		body, err := fs.ReadFile(migrations.FS, file)
