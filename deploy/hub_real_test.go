@@ -19,6 +19,15 @@ import (
 
 var setupCode = regexp.MustCompile(`setup_code\W+([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})`)
 
+func (m *machineTest) stdout(name string, args ...string) string {
+	m.Helper()
+	out, err := exec.Command(name, args...).Output()
+	if err != nil || len(out) == 0 {
+		m.Fatalf("%s %q: %d bytes on stdout: %v", name, args, len(out), err)
+	}
+	return string(out)
+}
+
 func (m *machineTest) eventually(within time.Duration, what string, ok func() error) {
 	m.Helper()
 	var err error
@@ -78,7 +87,10 @@ func TestFR_HUB_12_R0_07_HubUnitOnARealMachine(t *testing.T) {
 	}
 	t.Log(m.command("systemd-analyze", "security", "--no-pager", service))
 
-	key := m.command("sudo", "-u", "hostwatch", "/usr/local/bin/hw", "master-key", "show")
+	recoveryKey := func() string {
+		return m.stdout("sudo", "-u", "hostwatch", "/usr/local/bin/hw", "master-key", "show")
+	}
+	key := recoveryKey()
 	pid := show("MainPID")
 	m.command("systemctl", "kill", "-s", "KILL", service)
 	m.eventually(30*time.Second, "not restarted", func() error {
@@ -94,7 +106,7 @@ func TestFR_HUB_12_R0_07_HubUnitOnARealMachine(t *testing.T) {
 	}
 	m.command("systemctl", "start", service)
 	healthy()
-	if again := m.command("sudo", "-u", "hostwatch", "/usr/local/bin/hw", "master-key", "show"); again != key {
+	if recoveryKey() != key {
 		t.Error("the master key changed across restarts")
 	}
 }
@@ -173,10 +185,15 @@ func TestFR_HUB_02_R0_05_HubDockerImageAndCompose(t *testing.T) {
 	if status, got, err := call("POST", "/api/v1/setup/bootstrap", string(body)); err != nil || status >= 300 {
 		t.Fatalf("setup: %d %v %v", status, got, err)
 	}
-	key := do("exec", "-T", "hub", "/hw", "master-key", "show")
-	listing := m.command("sh", "-c", `docker cp "$0":/var/lib/hostwatch - | tar -tvf - --numeric-owner`, hub)
-	if !strings.Contains(listing, "drwx------ 65532/65532") || !strings.Contains(listing, "-rw------- 65532/65532") {
-		t.Errorf("data volume:\n%s", listing)
+	recoveryKey := func() string {
+		return m.stdout("docker", "compose", "-p", "hwhub", "-f", dir+"/compose.yaml", "exec", "-T", "hub", "/hw", "master-key", "show")
+	}
+	key := recoveryKey()
+	for _, volume := range []string{"/var/lib/hostwatch", "/etc/hostwatch"} {
+		listing := m.command("sh", "-c", `docker cp "$0":"$1" - | tar -tvf - --numeric-owner`, hub, volume)
+		if !strings.Contains(listing, "drwx------ 65532/65532") || !strings.Contains(listing, "-rw------- 65532/65532") {
+			t.Errorf("volume %s:\n%s", volume, listing)
+		}
 	}
 
 	do("down")
@@ -184,7 +201,7 @@ func TestFR_HUB_02_R0_05_HubDockerImageAndCompose(t *testing.T) {
 	if got := setup(); got["needs_setup"] != false {
 		t.Errorf("the hub forgot its admin after down and up: %v", got)
 	}
-	if again := do("exec", "-T", "hub", "/hw", "master-key", "show"); again != key {
+	if recoveryKey() != key {
 		t.Error("the master key changed across down and up")
 	}
 	if strings.Contains(do("logs", "hub"), "level=ERROR") {

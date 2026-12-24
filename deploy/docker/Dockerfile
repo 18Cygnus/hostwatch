@@ -11,7 +11,8 @@ FROM scratch AS bin
 COPY --from=build /out/ /
 
 FROM --platform=$BUILDPLATFORM golang:1.27 AS files
-RUN mkdir /empty
+RUN mkdir -p /state/agent /state/hub-config /state/hub-data && \
+    mkdir -m 0700 /state/agent/hostwatch-agent /state/hub-config/hostwatch /state/hub-data/hostwatch
 
 FROM scratch AS image
 ARG TARGETARCH
@@ -23,12 +24,12 @@ USER 65532:65532
 ENTRYPOINT ["/hw"]
 
 FROM image AS agent
-COPY --from=files --chown=65532:65532 --chmod=0700 /empty /var/lib/hostwatch-agent
+COPY --from=files --chown=65532:65532 /state/agent/ /var/lib/
 HEALTHCHECK --start-period=30s CMD ["/hw", "agent", "status"]
 CMD ["agent", "run"]
 
 FROM image AS hub
-COPY --from=files --chown=65532:65532 --chmod=0700 /empty /etc/hostwatch
-COPY --from=files --chown=65532:65532 --chmod=0700 /empty /var/lib/hostwatch
+COPY --from=files --chown=65532:65532 /state/hub-config/ /etc/
+COPY --from=files --chown=65532:65532 /state/hub-data/ /var/lib/
 HEALTHCHECK --start-period=20s CMD ["/hw", "healthcheck"]
 CMD ["hub"]
