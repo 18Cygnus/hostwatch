@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"os"
@@ -77,7 +78,7 @@ func (p *Prober) echo(ctx context.Context, to netip.Addr) (time.Duration, error)
 		}
 		sent = append(sent, clock.Stopwatch())
 		if _, err := conn.WriteTo(echo, target); err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
-			return 0, Unreachable
+			return 0, fmt.Errorf("%w: %w", Unreachable, err)
 		}
 		for {
 			n, from, err := conn.ReadFrom(packet)

@@ -4492,7 +4492,7 @@ paths:
       description: |-
         Config is encrypted with the master key. URLs follow the target policy. default_urgencies binds the channel to existing rules of those urgencies. For ntfy the hub generates a random topic when none is given. Does not send anything: use /test.
 
-        Specific error codes: `target_blocked`, `invalid_config`, `channel_name_taken`.
+        Specific error codes: `target_blocked`, `target_has_credentials`, `invalid_config`, `channel_name_taken`.
       requestBody:
         required: true
         content:
@@ -4538,6 +4538,7 @@ paths:
       x-hw-error-codes:
       - session_required
       - target_blocked
+      - target_has_credentials
       - invalid_config
       - channel_name_taken
   /api/v1/channels/{channel_id}:
@@ -4581,9 +4582,10 @@ paths:
       - channels
       summary: Edit a channel
       description: |-
-        Omitted secret fields keep their value. This is how a secret is entered again after a master key loss (clears needs_reentry).
+        Omitted secret fields keep their value, except when the destination changes or the channel needs re-entry: then the destination and every secret the channel had must be sent, or the answer is 422 secret_required. This is how a secret is entered again after a master key loss (clears needs_reentry).
+        Adding an urgency to default_urgencies binds the channel to the existing rules of that urgency. Removing one unbinds nothing.
 
-        Specific error codes: `target_blocked`, `invalid_config`, `channel_name_taken`.
+        Specific error codes: `secret_required`, `target_blocked`, `target_has_credentials`, `invalid_config`, `channel_name_taken`.
       parameters:
       - $ref: '#/components/parameters/ChannelIdPath'
       requestBody:
@@ -4634,6 +4636,7 @@ paths:
       - secret_required
       - session_required
       - target_blocked
+      - target_has_credentials
       - invalid_config
       - channel_name_taken
     delete:
@@ -7984,7 +7987,7 @@ components:
           type:
           - string
           - 'null'
-          description: For example icmp_not_permitted. A configuration problem, not a down state.
+          description: "icmp_not_permitted (ping needs a permission on the hub's machine) or hub_offline (the hub has no route out; the state and counters stay as the last cycle left them). A problem on the hub's side, not a down state."
         paused:
           type: boolean
         paused_at:
@@ -9813,8 +9816,9 @@ components:
           description: Non-secret hint, for example "ntfy.sh". The only description viewers get.
         config:
           type: object
-          description: Admins only. Non-secret fields (base_url, chat_id, url, format). Never the ntfy topic, a token, a bot token or a header
-            value, because the ntfy topic is a secret (01-prd.md 4.3, FR-NOTIF-02).
+          description: Admins only. Non-secret fields (base_url, chat_id, format, header_name, url_host). url_host is the host name of a webhook
+            url without port, path, query or user info. Never the ntfy topic, a token, a bot token, a webhook url or a header value, because the
+            ntfy topic and the webhook url are secrets (01-prd.md 4.3, FR-NOTIF-02).
         revealed_topic:
           type:
           - string

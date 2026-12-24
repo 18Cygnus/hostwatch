@@ -19,6 +19,7 @@ type checkHour struct {
 func rollChecks(ctx context.Context, tx *sqlitex.Tx, from, to int64, _ string) error {
 	rows, err := tx.QueryContext(ctx, `SELECT r.check_id, r.probe, r.ts / 3600 * 3600, r.ok, r.slow, r.in_maintenance, r.latency_ms, r.tls_days_left
 		FROM check_state c CROSS JOIN check_results r ON r.check_id = c.check_id AND r.probe = 'hub' AND r.ts >= ?1 AND r.ts < ?2
+			AND r.trigger = 'scheduled'
 		ORDER BY r.check_id, r.ts`, from, to)
 	if err != nil {
 		return err

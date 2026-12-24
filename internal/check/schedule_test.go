@@ -959,3 +959,128 @@ func TestFR_CHECK_01_03_TheProbeGetsEverySettingOfTheCheck(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestFR_CHECK_06_C2_05_AHubWithNoRouteStoresNoResultAndKeepsStateAndCounters(t *testing.T) {
+	w := newSched(t, 4)
+	id := w.add(1, func(c *storeconfig.Check) { c.IntervalSeconds, c.Retries = 30, 0 })
+	w.probing(failing)
+	w.turn()
+	since := w.state(id).Since
+	offline := func(Spec) Result { return Result{Error: HubOffline} }
+	w.probing(offline)
+	for range 3 {
+		w.after(30 * time.Second)
+	}
+	if w.standing(id) != `crit f1 s0 "hub_offline" rows 1` || w.state(id).Since != since {
+		t.Fatal(w.standing(id))
+	}
+	if last := w.events[len(w.events)-1]; last.Status != "crit" || *last.LastResult.Error != "refused" {
+		t.Fatalf("%+v", last)
+	}
+	if _, err := w.RunNow(id); err != HubOffline || w.standing(id) != `crit f1 s0 "hub_offline" rows 1` {
+		t.Fatal(err, w.standing(id))
+	}
+	w.probing(passing)
+	w.advance(time.Second)
+	if _, err := w.RunNow(id); err != nil || w.state(id).LastError != "" {
+		t.Fatal("a run that reaches the target clears it", err, w.state(id).LastError)
+	}
+	w.after(30 * time.Second)
+	w.probing(offline)
+	w.after(30 * time.Second)
+	if w.standing(id) != `ok f0 s1 "hub_offline" rows 3` {
+		t.Fatal(w.standing(id))
+	}
+	if got := w.rows("SELECT level FROM hub_events ORDER BY id"); !slices.Equal(got, []string{"crit", "ok"}) {
+		t.Fatal("a hub with no route is not a change of the check", got)
+	}
+}
+
+func TestFR_CHECK_06_4_C2_08_SlowCyclesOfAnOldTargetDoNotWarnAboutTheNewOne(t *testing.T) {
+	w := newSched(t, 16)
+	id := w.add(1, func(c *storeconfig.Check) { c.IntervalSeconds, c.SlowMS, c.Retries = 30, ms(100), 0 })
+	cycle := func() string {
+		w.turn()
+		w.advance(30 * time.Second)
+		return w.state(id).State
+	}
+	w.probing(slow)
+	cycle()
+	cycle()
+	if got := cycle(); got != "warn" {
+		t.Fatal(got)
+	}
+	c := w.stored(id)
+	c.Target = "new.test:80"
+	w.save(c)
+	if err := w.DB.Metrics.Writer.Do(w.ctx, func(tx *sqlitex.Tx) error {
+		return storemetrics.SaveCheckState(w.ctx, tx, storemetrics.CheckState{CheckID: id, State: "unknown", Since: 1})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"ok", "ok", "warn"} {
+		if got := cycle(); got != want {
+			t.Fatal(i, got, "want", want, w.standing(id))
+		}
+	}
+}
+
+func TestFR_CHECK_07_09_RunNowNeverReplacesTheCycleResultOfTheSameSecond(t *testing.T) {
+	w := newSched(t, 4)
+	id := w.add(1, func(c *storeconfig.Check) { c.IntervalSeconds, c.Retries = 30, 0 })
+	w.probing(failing)
+	w.turn()
+	w.probing(passing)
+	got, err := w.RunNow(id)
+	if err != nil || !got.OK {
+		t.Fatal(got, err)
+	}
+	rows := w.results(id)
+	if len(rows) != 1 || rows[0].OK || rows[0].Trigger != "scheduled" {
+		t.Fatalf("%+v", rows)
+	}
+	if last := w.events[len(w.events)-1].LastResult; last.OK || last.Trigger != "scheduled" {
+		t.Fatalf("%+v", last)
+	}
+	w.advance(time.Second)
+	w.RunNow(id)
+	w.probing(failing)
+	w.RunNow(id)
+	if rows := w.results(id); len(rows) != 2 || rows[0].OK || rows[0].Trigger != "manual" {
+		t.Fatalf("a manual run replaces a manual one %+v", rows)
+	}
+	w.advance(30 * time.Second)
+	w.RunNow(id)
+	w.probing(passing)
+	w.turn()
+	if rows := w.results(id); !rows[0].OK || rows[0].Trigger != "scheduled" {
+		t.Fatalf("a cycle replaces a manual run of the same second %+v", rows[0])
+	}
+}
+
+func TestFR_CHECK_02_C2_04_ALateStartSaysHowManySlotsAreTaken(t *testing.T) {
+	w := newSched(t, 16)
+	id := w.add(1, func(c *storeconfig.Check) { c.IntervalSeconds = 30 })
+	release, entered := make(chan struct{}), make(chan struct{}, 2)
+	w.probing(func(Spec) Result {
+		entered <- struct{}{}
+		<-release
+		return Result{OK: true}
+	})
+	w.loaded()
+	done := make(chan struct{})
+	go func() { defer close(done); w.RunNow(id) }()
+	<-entered
+	w.advance(10 * time.Second)
+	if len(w.start()) != 0 {
+		t.Fatal("the cycle ran beside the manual probe")
+	}
+	close(release)
+	<-done
+	if len(w.start()) != 1 {
+		t.Fatal("the cycle did not start")
+	}
+	if got := w.log.String(); !strings.Contains(got, `msg="checks start late" late=1 in_use=1 slots=16`) {
+		t.Fatal(got)
+	}
+}

@@ -174,6 +174,16 @@ func (g *Guard) dialer(deadline time.Time) *net.Dialer {
 	return &net.Dialer{Deadline: deadline, Resolver: g.resolver, Control: g.control}
 }
 
+func Routed() bool {
+	for _, to := range []string{"192.0.2.1:9", "[2001:db8::1]:9"} {
+		if c, err := net.Dial("udp", to); err == nil {
+			c.Close()
+			return true
+		}
+	}
+	return false
+}
+
 func checkHost(host string) error {
 	if host == "" {
 		return &Error{Code: BlockedTarget, cause: ErrInvalidTarget}

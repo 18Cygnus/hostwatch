@@ -171,7 +171,7 @@ func (s *Scheduler) start() (jobs []job) {
 		jobs = append(jobs, job{sl, sl.check, sl.attempt})
 	}
 	if n := s.late.Add(s.Clock.Now(), late); n > 0 {
-		s.Log.Warn("checks start late, every probe slot is taken", "late", n, "slots", s.Slots)
+		s.Log.Warn("checks start late", "late", n, "in_use", s.workers, "slots", s.Slots)
 	}
 	return jobs
 }
@@ -258,8 +258,8 @@ func (s *Scheduler) RunNow(id string) (row storemetrics.CheckResult, err error) 
 	if errors.Is(err, errStale) {
 		err = nil
 	}
-	if err == nil && result.Error == ICMPNotPermitted {
-		err = ICMPNotPermitted
+	if err == nil && (result.Error == ICMPNotPermitted || result.Error == HubOffline) {
+		err = result.Error
 	}
 	return row, err
 }

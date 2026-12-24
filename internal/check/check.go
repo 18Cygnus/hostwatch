@@ -44,6 +44,7 @@ const (
 	Blocked          Code = "blocked"
 	Internal         Code = "internal"
 	ICMPNotPermitted Code = "icmp_not_permitted"
+	HubOffline       Code = "hub_offline"
 )
 
 func (c Code) Error() string { return string(c) }
@@ -73,10 +74,11 @@ type Prober struct {
 	guard  *netguard.Guard
 	clock  clock.Clock
 	listen func(network, address string) (net.PacketConn, error)
+	routed func() bool
 }
 
 func New(guard *netguard.Guard, c clock.Clock) *Prober {
-	return &Prober{guard: guard, clock: c, listen: listenICMP}
+	return &Prober{guard: guard, clock: c, listen: listenICMP, routed: netguard.Routed}
 }
 
 func (p *Prober) Probe(ctx context.Context, s Spec) Result {
@@ -99,6 +101,9 @@ func (p *Prober) Probe(ctx context.Context, s Spec) Result {
 		err = Internal
 	}
 	r.Error = p.reason(err)
+	if (r.Error == DNS || errors.Is(err, syscall.ENETUNREACH)) && !p.routed() {
+		r.Error = HubOffline
+	}
 	r.OK = r.Error == ""
 	r.Slow = r.OK && s.SlowAfter > 0 && took > s.SlowAfter
 	if r.OK || r.Error == Status || r.Error == Keyword {

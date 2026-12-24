@@ -110,7 +110,7 @@ func viewCheck(c storeconfig.Check, s storemetrics.CheckState) checkView {
 	if c.Type == string(uptime.HTTP) {
 		out.HTTPMethod, out.ExpectedStatus, out.Keyword, out.MaxRedirects = &c.Method, &c.ExpectedStatus, optional(c.Keyword), &c.MaxRedirects
 	}
-	if s.LastError == string(uptime.ICMPNotPermitted) {
+	if s.LastError == string(uptime.ICMPNotPermitted) || s.LastError == string(uptime.HubOffline) {
 		out.ConfigError = &s.LastError
 	}
 	return out

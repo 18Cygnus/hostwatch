@@ -404,3 +404,48 @@ func TestFR_CHECK_08_C2_06_TheWindowStartsOnAWholeHourAndCountsOnlyItsIncidents(
 		t.Fatal(got.Incidents)
 	}
 }
+
+func TestFR_CHECK_06_C2_05_AHubWithoutARouteIsShownAsAConfigurationError(t *testing.T) {
+	w := newCheckWorld(t)
+	c := w.add(t, "a")
+	w.cycle(t, c.ID, w.clock.Now(), true, 5, false)
+	w.metrics(t, "UPDATE check_state SET last_error = 'hub_offline'")
+	got := w.check(t, c.ID).Check
+	if got.ConfigError == nil || *got.ConfigError != "hub_offline" || got.Status != "ok" {
+		t.Fatal(got.ConfigError, got.Status)
+	}
+	if listed := w.listed(t, "").Items[0]; listed.ConfigError == nil || *listed.ConfigError != "hub_offline" {
+		t.Fatal(listed.ConfigError)
+	}
+	w.metrics(t, "UPDATE check_state SET last_error = 'timeout'")
+	if got := w.check(t, c.ID).Check; got.ConfigError != nil {
+		t.Fatal("a failed target is not a configuration error", *got.ConfigError)
+	}
+}
+
+func TestFR_CHECK_08_09_C2_06_RunNowIsNotCountedInUptimeOrTheBar(t *testing.T) {
+	w := newCheckWorld(t)
+	w.clock.Advance(day)
+	w.signIn(t)
+	c := w.add(t, "a")
+	now := w.clock.Now().Truncate(time.Hour).Add(30 * time.Minute)
+	w.clock.Advance(now.Sub(w.clock.Now()))
+	for i := range 100 {
+		w.cycle(t, c.ID, now.Add(-time.Duration(i)*time.Second*10), true, 5, false)
+	}
+	for i := range 6 {
+		w.metrics(t, "INSERT INTO check_results (check_id, ts, ok, latency_ms, error, trigger) VALUES (?, ?, 0, 900, 'timeout', 'manual')",
+			c.ID, now.Add(-time.Duration(i)*time.Second*10-time.Second).Unix())
+	}
+	got := w.check(t, c.ID)
+	if *got.Check.Uptime.Pct24h != 100 || *got.Check.Uptime.Pct90d != 100 || got.History[len(got.History)-1].State != "ok" {
+		t.Fatal(*got.Check.Uptime.Pct24h, *got.Check.Uptime.Pct90d, got.History)
+	}
+	if got.Recent[0].Trigger != "scheduled" || len(got.Recent) != 20 || got.Recent[1].Trigger != "manual" {
+		t.Fatal("manual results stay in the recent ones", got.Recent[:2])
+	}
+	summary := into[checkSummaryView](t, w.get(t, "/api/v1/checks/summary", "/api/v1/checks/summary", w.viewer), 200)
+	if *summary.UptimePct != 100 || *summary.ResponseMS != 5 {
+		t.Fatal(*summary.UptimePct, *summary.ResponseMS)
+	}
+}

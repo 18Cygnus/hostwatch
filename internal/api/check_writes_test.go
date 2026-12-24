@@ -328,7 +328,7 @@ func TestFR_CHECK_09_1_2_3_C2_07_RunNow(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	if after := w.check(t, c.ID); after.Check.LastResult == nil || after.Check.Status != "pending" || len(after.Recent) != 1 ||
-		*after.Check.Uptime.Pct24h != 100 {
+		after.Check.Uptime.Pct24h != nil {
 		t.Fatalf("%+v", after)
 	}
 	w.gives = func() uptime.Result { return uptime.Result{Error: uptime.ICMPNotPermitted} }

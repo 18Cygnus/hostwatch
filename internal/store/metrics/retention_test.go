@@ -210,3 +210,20 @@ func TestFR_METRIC_04_VacuumReturnsFreePages(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestFR_CHECK_07_08_AManualRunIsNotInTheHourlyRollup(t *testing.T) {
+	db := open(t)
+	exec(t, db, "INSERT INTO check_state (check_id, state_since) VALUES ('chk_a', 1), ('chk_b', 1)")
+	write(t, db, func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec(`INSERT INTO check_results (check_id, ts, ok, latency_ms, tls_days_left, trigger) VALUES
+			('chk_a', ?1, 1, 10, 30, 'scheduled'), ('chk_a', ?1 + 1, 0, 900, 2, 'manual'), ('chk_b', ?1, 0, 5, 1, 'manual')`, base)
+		return err
+	})
+	if err := metrics.RollupChecks(context.Background(), db.Metrics.Writer, base+3720, base-7*86400); err != nil {
+		t.Fatal(err)
+	}
+	got := table(t, db, `SELECT check_id, runs, ok_runs, fail_runs, latency_max_ms, tls_days_left_min FROM check_rollups_1h ORDER BY check_id`)
+	if !slices.Equal(got, []string{"chk_a1 1 0 10 30"}) {
+		t.Fatalf("%q", got)
+	}
+}
