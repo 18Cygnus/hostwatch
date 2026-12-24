@@ -45,14 +45,15 @@ Then install the hub as its own user and start it:
 sudo useradd --system --home-dir /var/lib/hostwatch --shell /usr/sbin/nologin hostwatch
 sudo install -d -o hostwatch -g hostwatch -m 0700 /etc/hostwatch /var/lib/hostwatch
 printf 'trusted_proxies = ["127.0.0.1/32"]\n' | sudo -u hostwatch tee /etc/hostwatch/hub.toml >/dev/null
+sudo chmod 0600 /etc/hostwatch/hub.toml
 sudo install -m 0755 hw /usr/local/bin/hw
 sudo install -m 0644 hostwatch-hub.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now hostwatch-hub
-curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8080/healthz
+curl -fs --retry 10 --retry-connrefused http://127.0.0.1:8080/healthz
 ```
 
-The last line prints `{"status":"ok"}`. Then put Caddy in front, with your name in the first line:
+The last line prints `{"status":"ok"}`. If it prints nothing, look at `sudo journalctl -u hostwatch-hub`. Then put Caddy in front, with your name in the first line:
 
 ```sh
 sudo apt-get update && sudo apt-get install -y caddy
@@ -70,7 +71,7 @@ The hub starts again by itself after a reboot.
 
 ### With Docker Compose
 
-You need Docker with the Compose plugin.
+You need Docker with the Compose plugin. If your user may not run `docker`, put `sudo` in front of the `docker` commands.
 
 ```sh
 mkdir hostwatch && cd hostwatch
