@@ -81,10 +81,3 @@ func CountCheckIncidents(ctx context.Context, tx *sqlitex.Tx, groupID string, si
 		WHERE (?1 = '' OR c.group_id = ?1) AND i.opened_at >= ?2`, groupID, since).Scan(&n)
 	return n, err
 }
-
-func AllowPrivateTargets(ctx context.Context, r *sqlitex.Reader) (allowed bool, err error) {
-	err = r.Do(ctx, func(tx *sqlitex.Tx) error {
-		return tx.QueryRowContext(ctx, "SELECT allow_private_targets FROM hub_settings").Scan(&allowed)
-	})
-	return allowed, err
-}

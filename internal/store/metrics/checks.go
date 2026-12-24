@@ -23,7 +23,8 @@ type CheckResult struct {
 
 func SaveCheckResult(ctx context.Context, tx *sqlitex.Tx, checkID string, r CheckResult) error {
 	_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO check_results (check_id, probe, ts, ok, slow, latency_ms, status_code, error,
-		tls_days_left, in_maintenance, trigger) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		tls_days_left, in_maintenance, trigger) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11 WHERE ?11 = 'scheduled'
+		OR NOT EXISTS (SELECT 1 FROM check_results WHERE check_id = ?1 AND probe = ?2 AND ts = ?3 AND trigger = 'scheduled')`,
 		checkID, r.Probe, r.TS.Unix(), r.OK, r.Slow, r.LatencyMS, r.StatusCode, r.Error, r.TLSDaysLeft, r.InMaintenance, r.Trigger)
 	return err
 }
