@@ -82,7 +82,7 @@ func (c *Ntfy) request(ctx context.Context, m Message) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Title", mime.BEncoding.Encode("utf-8", title(m)))
+	req.Header.Set("Title", mime.BEncoding.Encode("utf-8", strings.ReplaceAll(title(m), "=?", "= ?")))
 	priority := "3"
 	if m.wakes() {
 		priority = "5"

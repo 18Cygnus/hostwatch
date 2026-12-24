@@ -1,6 +1,7 @@
 package notify_test
 
 import (
+	"mime"
 	"slices"
 	"strings"
 	"testing"
@@ -95,5 +96,24 @@ func TestFR_NOTIF_06_GoodNewsOfAWakeRuleDoesNotWakeAnyone(t *testing.T) {
 	got := r.only(t)
 	if got.header.Get("Priority") != "3" || got.body != "Host: db-1\nhttps://hw.example/i\n\nRecovered after 2m" {
 		t.Errorf("%s %q", got.header.Get("Priority"), got.body)
+	}
+}
+
+func TestFR_NOTIF_05_ATitleCannotSmuggleInLineBreaksOrTurnTheTextAround(t *testing.T) {
+	for in, want := range map[string]string{
+		"=?UTF-8?B?YQpJbmplY3RlZA==?=":    "= ?UTF-8?B?YQpJbmplY3RlZA== ?=",
+		"a\u2028b\u2029c":                 "a b c",
+		"disk \u202egnp.exe\u2066x\u2069": "disk gnp.exex",
+		"مرحبا \u200f(db)":                "مرحبا \u200f(db)",
+	} {
+		r := receive(t, nil)
+		m := notify.Message{Event: notify.Firing, Urgency: "wake", Title: in}
+		if _, err := send(&notify.Ntfy{BaseURL: r.URL, Topic: "t"}, m); err != nil {
+			t.Fatal(err)
+		}
+		got, err := new(mime.WordDecoder).DecodeHeader(r.only(t).header.Get("Title"))
+		if err != nil || got != want {
+			t.Errorf("%q: %q %v", in, got, err)
+		}
 	}
 }
