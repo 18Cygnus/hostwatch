@@ -1,0 +1,158 @@
+# Webhook messages
+
+A webhook channel with format `json` sends each message as one HTTP `POST` to your URL.
+
+- The body is JSON and `Content-Type` is `application/json`.
+- `User-Agent` is `hostwatch/` followed by the hub's version.
+- If the channel has a header name and value, the hub sends that header too.
+- Answer with any `2xx` status. Any other status counts as a failure. The hub does not follow redirects.
+- The hub waits at most 10 seconds. It does not read your answer's body.
+
+## Fields
+
+| Field | Meaning |
+|---|---|
+| `event` | Why the message was sent. See the list below. |
+| `urgency` | `wake` or `today`: the urgency of the alert rule. A `resolved` message keeps it, so do not page anyone for it. |
+| `title` | One line, at most 120 characters. |
+| `link` | A page of your hub. Left out when the hub has no public URL. |
+| `alerts` | The alerts in this message. Left out when there are none. |
+
+Each entry of `alerts` has a `title` and may have these:
+
+| Field | Meaning |
+|---|---|
+| `host` | The host the alert is about. |
+| `value`, `threshold` | What was measured, and the limit of the rule. Both are text. |
+| `duration_seconds` | How long the alert has lasted, or lasted before it recovered. |
+| `recovered` | `true` when the alert is over. |
+| `link` | The incident page. |
+| `runbook` | The runbook of the rule, as written, with line breaks. |
+
+A field that has no value is left out. New fields and new events may be added later, so ignore what you do not know.
+
+## Events
+
+### `firing`
+
+An alert started.
+
+```json
+{
+  "event": "firing",
+  "urgency": "wake",
+  "title": "Database disk at 91% and rising",
+  "link": "https://hw.example.org/#/incidents/inc_01JXEXAMPLE",
+  "alerts": [
+    {
+      "title": "Database disk at 91% and rising",
+      "host": "db-primary",
+      "value": "91%",
+      "threshold": "90%",
+      "duration_seconds": 120,
+      "link": "https://hw.example.org/#/incidents/inc_01JXEXAMPLE",
+      "runbook": "- Remove old archives\n- Grow the volume"
+    }
+  ]
+}
+```
+
+### `repeat`
+
+The alert is still firing and nobody has acknowledged it.
+
+```json
+{
+  "event": "repeat",
+  "urgency": "wake",
+  "title": "web-1 stopped reporting",
+  "link": "https://hw.example.org/#/incidents/inc_01JXEXAMPLE",
+  "alerts": [
+    {
+      "title": "web-1 stopped reporting",
+      "host": "web-1",
+      "duration_seconds": 14400
+    }
+  ]
+}
+```
+
+### `resolved`
+
+The alert is over.
+
+```json
+{
+  "event": "resolved",
+  "urgency": "wake",
+  "title": "web-1 stopped reporting",
+  "link": "https://hw.example.org/#/incidents/inc_01JXEXAMPLE",
+  "alerts": [
+    {
+      "title": "web-1 stopped reporting",
+      "host": "web-1",
+      "duration_seconds": 900,
+      "recovered": true
+    }
+  ]
+}
+```
+
+### `mute_expired`
+
+A mute ended and the alert is still firing.
+
+```json
+{
+  "event": "mute_expired",
+  "urgency": "today",
+  "title": "TLS certificate of shop expires in 9 days",
+  "link": "https://hw.example.org/#/incidents/inc_01JXEXAMPLE",
+  "alerts": [
+    {
+      "title": "TLS certificate of shop expires in 9 days",
+      "value": "9 days",
+      "threshold": "14 days",
+      "duration_seconds": 3600
+    }
+  ]
+}
+```
+
+### `digest`
+
+Several alerts in one message, for example those held back during quiet hours. Some may already be over.
+
+```json
+{
+  "event": "digest",
+  "urgency": "today",
+  "title": "2 alerts overnight",
+  "link": "https://hw.example.org/#/incidents",
+  "alerts": [
+    {
+      "title": "Disk almost full on db-primary",
+      "host": "db-primary",
+      "duration_seconds": 600,
+      "recovered": true
+    },
+    {
+      "title": "Backup is 40 hours old",
+      "duration_seconds": 14400
+    }
+  ]
+}
+```
+
+### `test`
+
+An admin pressed Send test.
+
+```json
+{
+  "event": "test",
+  "urgency": "today",
+  "title": "hostwatch test: ops",
+  "link": "https://hw.example.org"
+}
+```

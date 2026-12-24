@@ -64,6 +64,10 @@ func New(kind string) (Config, bool) {
 	switch kind {
 	case "ntfy":
 		return &Ntfy{}, true
+	case "telegram":
+		return &Telegram{}, true
+	case "webhook":
+		return &Webhook{}, true
 	}
 	return nil, false
 }
