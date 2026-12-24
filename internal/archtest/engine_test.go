@@ -65,6 +65,12 @@ var outbound = map[string][]string{
 	"golang.org/x/net/icmp": {"ListenPacket"},
 }
 
+var clients = map[string][]string{
+	"net/http":   {"Client", "Transport"},
+	"net":        {"Dialer"},
+	"crypto/tls": {"Dialer"},
+}
+
 var sqlHandles = []string{"DB", "Conn", "Open", "OpenDB"}
 
 var listeners = []string{"Listen", "ListenTCP", "ListenUDP", "ListenUnix", "ListenPacket", "ListenAndServe", "ListenAndServeTLS", "ListenIP", "ListenMulticastUDP", "ListenUnixgram"}
@@ -311,6 +317,12 @@ func scanFiles(dir string, p listed, rel string, add func(int, string, ...any)) 
 				}
 				if used(dialers) && rel != "netguard" && rel != "agent/client" {
 					add(7, "%s uses %s.%s outside netguard and agent/client", at(n), id.Name, n.Sel.Name)
+				}
+				if used(clients) && !within(rel, "netguard", "agent/client", "devtools") {
+					add(7, "%s builds its own client with %s.%s", at(n), id.Name, n.Sel.Name)
+				}
+				if strings.HasSuffix(pkgPath, "/internal/netguard") && n.Sel.Name == "PermitLoopback" && rel != "testkit" {
+					add(7, "%s loosens netguard outside testkit", at(n))
 				}
 				if used(dialers) || used(outbound) {
 					hasOutbound = true
