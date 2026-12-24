@@ -1,6 +1,7 @@
 package notify_test
 
 import (
+	"fmt"
 	"mime"
 	"slices"
 	"strings"
@@ -28,6 +29,67 @@ func TestFR_ALERT_06_EveryAlertComesBeforeAnyRunbook(t *testing.T) {
 	if got := body(t, m); !strings.Contains(got, "\n\nsecond\n\né") {
 		t.Errorf("a long runbook hides the second alert: %.80q", got)
 	}
+}
+
+func crowd(count int) notify.Message {
+	m := notify.Message{Event: notify.Digest, Urgency: "today", Title: fmt.Sprint(count, " alerts overnight"), Link: "https://hw.example/#/incidents"}
+	for i := range count {
+		m.Alerts = append(m.Alerts, notify.Alert{Title: fmt.Sprintf("Disk %02d almost full", i), Host: fmt.Sprintf("host-%02d", i), Value: "91%", Threshold: "85%",
+			Seconds: 600, Link: "https://hw.example/#/incidents/inc_01JXEXAMPLEEXAMPLEEXAMPL", Runbook: "- grow it"})
+	}
+	return m
+}
+
+func unnamed(t *testing.T, text string, alerts int) (missing int) {
+	t.Helper()
+	for i := range alerts {
+		if !strings.Contains(text, fmt.Sprintf("Disk %02d almost full", i)) {
+			missing++
+		}
+	}
+	if note := fmt.Sprintf("\n\n%d more not shown, open the dashboard", missing); missing > 0 && !strings.HasSuffix(text, note) {
+		t.Errorf("%d of %d alerts are missing without a word: %q", missing, alerts, text[max(0, len(text)-120):])
+	}
+	return missing
+}
+
+func TestFR_ALERT_06_5_10_ALongMessageSaysHowManyAlertsDidNotFit(t *testing.T) {
+	bot := &notify.Telegram{BotToken: "123456:TESTTESTTEST", ChatID: "1"}
+	for name, text := range map[string]func(notify.Message) string{
+		"ntfy": func(m notify.Message) string { return body(t, m) },
+		"telegram": func(m notify.Message) string {
+			r := receive(t, nil)
+			if _, err := telegram(t, r, bot, m); err != nil {
+				t.Fatal(err)
+			}
+			return words(t, r.only(t).body)
+		},
+		"discord": func(m notify.Message) string { return words(t, chat(t, "discord", m)) },
+		"slack":   func(m notify.Message) string { return words(t, chat(t, "slack", m)) },
+	} {
+		shown, whole := 0, 0
+		for count := 1; count <= 50; count++ {
+			missing := unnamed(t, text(crowd(count)), count)
+			if missing == 0 {
+				whole = count
+			} else if shown == 0 {
+				shown = count - missing
+			}
+			if missing > 0 && count-missing < shown-1 {
+				t.Errorf("%s: %d of %d alerts named, although %d fit before", name, count-missing, count, shown)
+			}
+		}
+		if whole < 10 || shown < whole-1 || shown > 40 {
+			t.Errorf("%s: whole up to %d alerts, then %d named", name, whole, shown)
+		}
+	}
+}
+
+func words(t *testing.T, body string) string {
+	t.Helper()
+	var sent struct{ Text, Content string }
+	unmarshal(t, body, &sent)
+	return sent.Text + sent.Content
 }
 
 func TestFR_NOTIF_05_EventsAreNamedAsTheOutboxNamesThem(t *testing.T) {
@@ -83,6 +145,15 @@ func TestFR_NOTIF_05_3_AFieldOfAnAlertStaysOnItsLineAndWithin120Characters(t *te
 	m.Alerts[0] = notify.Alert{Title: long, Host: long, Value: long, Threshold: long}
 	if got := body(t, m); !strings.HasSuffix(got, "\n\nsecond\nHost: web-1") || len(got) > 600 {
 		t.Errorf("%d %.80q", len(got), got)
+	}
+}
+
+func TestFR_NOTIF_05_3_ATitleThatThePrefixCutsIsWholeInTheBody(t *testing.T) {
+	long := strings.Repeat("a", 110) + " on db-1"
+	for event, want := range map[notify.Event]string{notify.Firing: "Severity: critical", notify.Repeat: "Severity: critical\n\n" + long} {
+		if got := body(t, notify.Message{Event: event, Urgency: "wake", Title: long, Alerts: []notify.Alert{{Title: long}}}); got != want {
+			t.Errorf("%s: %q", event, got)
+		}
 	}
 }
 
