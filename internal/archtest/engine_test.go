@@ -40,7 +40,6 @@ var agentMayImport = []string{"proto", "version", "clock"}
 var thirdParty = map[string][]string{
 	"github.com/oklog/ulid/v2":        {"ids"},
 	"github.com/pelletier/go-toml/v2": {"config"},
-	"golang.org/x/net":                {"netguard"},
 	"golang.org/x/net/icmp":           {"check"},
 	"golang.org/x/net/ipv4":           {"check"},
 	"golang.org/x/net/ipv6":           {"check"},
@@ -323,9 +322,6 @@ func scanFiles(dir string, p listed, rel string, add func(int, string, ...any)) 
 				}
 				if used(dialers) && rel != "netguard" && rel != "agent/client" {
 					add(7, "%s uses %s.%s outside netguard and agent/client", at(n), id.Name, n.Sel.Name)
-				}
-				if pkgPath == "golang.org/x/net/icmp" && n.Sel.Name == "ListenPacket" && rel != "check" {
-					add(7, "%s opens an ICMP socket outside check", at(n))
 				}
 				if used(clients) && !within(rel, "netguard", "agent/client", "devtools") {
 					add(7, "%s builds its own client with %s.%s", at(n), id.Name, n.Sel.Name)

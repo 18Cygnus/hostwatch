@@ -121,6 +121,8 @@ func TestRule01_Layers(t *testing.T) {
 			map[string]string{"internal/hub/hub.go": "package hub\n\nimport _ \"golang.org/x/crypto\"\n"}),
 		"check imports x/net beyond icmp": merge(fakeModule("golang.org/x/net", "package net\n"),
 			map[string]string{"third_party/golang.org/x/net/http2/x.go": "package http2\n", "internal/check/check.go": "package check\n\nimport _ \"golang.org/x/net/http2\"\n"}),
+		"netguard imports icmp": merge(fakeModule("golang.org/x/net", "package net\n"),
+			map[string]string{"third_party/golang.org/x/net/icmp/x.go": "package icmp\n", "internal/netguard/netguard.go": "package netguard\n\nimport _ \"golang.org/x/net/icmp\"\n"}),
 		"auth imports x/crypto beyond argon2": merge(fakeModule("golang.org/x/crypto", "package crypto\n"),
 			map[string]string{"third_party/golang.org/x/crypto/chacha20poly1305/x.go": "package chacha20poly1305\n", "internal/auth/auth.go": "package auth\n\nimport _ \"golang.org/x/crypto/chacha20poly1305\"\n"}),
 	}
@@ -141,7 +143,6 @@ func TestRule01_AllowedImports(t *testing.T) {
 		"internal/httpx/httpx.go":                     "package httpx\n",
 		"internal/api/api.go":                         "package api\n\nimport _ " + imp("internal/httpx") + "\n",
 		"internal/agentapi/agentapi.go":               "package agentapi\n\nimport _ " + imp("internal/httpx") + "\n",
-		"internal/netguard/netguard.go":               "package netguard\n\nimport _ \"golang.org/x/net\"\n",
 		"internal/check/check.go":                     "package check\n\nimport _ \"golang.org/x/net/icmp\"\n",
 		"internal/auth/auth.go":                       "package auth\n\nimport _ \"golang.org/x/crypto/argon2\"\n",
 		"internal/secrets/secrets.go":                 "package secrets\n\nimport _ \"golang.org/x/crypto\"\n",
@@ -309,20 +310,6 @@ func TestFR_CHECK_12_NoOtherWayOutBesideNetguard(t *testing.T) {
 	t.Run("UDP stays refused in check", func(t *testing.T) {
 		wantRule(t, 7, findings(t, map[string]string{"internal/check/check.go": "package check\n\n" + cases["net.ListenPacket"]}))
 	})
-}
-
-func TestFR_CHECK_05_OnlyCheckOpensICMPSockets(t *testing.T) {
-	send := func(pkg string) map[string]string {
-		return merge(fakeModule("golang.org/x/net", "package net\n"), map[string]string{
-			"third_party/golang.org/x/net/icmp/x.go": "package icmp\n\nfunc ListenPacket(a, b string) {}\n",
-			"internal/" + pkg + "/x.go":              "package " + filepath.Base(pkg) + "\n\nimport \"golang.org/x/net/icmp\"\n\nvar F = icmp.ListenPacket\n",
-			"docs/privacy.md":                        "# Privacy\n\n```outbound\ninternal/" + pkg + "\n```\n",
-		})
-	}
-	wantClean(t, findings(t, send("check")))
-	for _, pkg := range []string{"netguard", "notify", "devtools"} {
-		t.Run(pkg, func(t *testing.T) { wantRule(t, 7, findings(t, send(pkg))) })
-	}
 }
 
 func TestFR_CHECK_12_OnlyTestkitLoosensTheGuard(t *testing.T) {
