@@ -24,46 +24,60 @@ var hubWaiters = map[string]bool{
 	internal + "api.(*Feed).ServeHTTP": false,
 }
 
-type wait struct {
-	in  string
-	due time.Duration
-}
-
 type hubTimers struct {
 	*clock.Fake
-	mu    sync.Mutex
-	waits map[string]wait
+	mu   sync.Mutex
+	dues []time.Duration
+	owed int
 }
 
 func (h *hubTimers) After(d time.Duration) <-chan time.Time {
 	pc, _, _, _ := runtime.Caller(1)
-	name := runtime.FuncForPC(pc).Name()
-	if _, known := hubWaiters[name]; !known {
+	if name := runtime.FuncForPC(pc).Name(); !known(name) {
 		panic("add " + name + " to hubWaiters")
 	}
-	header := make([]byte, 32)
-	runtime.Stack(header, false)
-	id, _, _ := bytes.Cut(header, []byte("["))
-	fire := h.Fake.After(d)
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.waits[string(id)] = wait{name, h.Elapsed() + d}
-	return fire
+	h.owed--
+	h.dues = append(h.dues, h.Elapsed()+d)
+	return h.Fake.After(d)
 }
 
-func (h *hubTimers) parked(ready, lookForExits bool) bool {
+func (h *hubTimers) Advance(d time.Duration) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	armed := len(h.dues)
+	h.Fake.Advance(d)
+	h.dues = slices.DeleteFunc(h.dues, func(due time.Duration) bool { return due <= h.Elapsed() })
+	h.owed = armed - len(h.dues)
+}
+
+func (h *hubTimers) rearmed() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.owed <= 0
+}
+
+func known(name string) bool {
+	_, listed := hubWaiters[name]
+	return listed
+}
+
+func parked(ready bool) bool {
 	missing := maps.Clone(hubWaiters)
-	var fired []string
-	for id, w := range h.waits {
-		switch {
-		case w.due > h.Elapsed():
-			delete(missing, w.in)
-		case lookForExits:
-			fired = append(fired, id)
-		default:
+	for _, g := range goroutines() {
+		state, frames, _ := strings.Cut(g, "\n")
+		if strings.HasPrefix(frames, "sync.(*WaitGroup).Go.func1(") {
 			return false
+		}
+		for name := range hubWaiters {
+			if !strings.Contains(frames, name+"(") {
+				continue
+			}
+			if !strings.HasPrefix(frames, name+"(") || !strings.Contains(state, "[select") {
+				return false
+			}
+			delete(missing, name)
 		}
 	}
 	for _, loop := range missing {
@@ -71,27 +85,14 @@ func (h *hubTimers) parked(ready, lookForExits bool) bool {
 			return false
 		}
 	}
-	for _, g := range goroutines() {
-		state, frames, _ := strings.Cut(g, "\n")
-		for name := range hubWaiters {
-			if !strings.Contains(frames, name+"(") {
-				continue
-			}
-			selecting := strings.HasPrefix(frames, name+"(") && strings.Contains(state, "[select")
-			if !selecting || slices.ContainsFunc(fired, func(id string) bool { return strings.HasPrefix(g, id) }) {
-				return false
-			}
-		}
-	}
-	for _, id := range fired {
-		delete(h.waits, id)
-	}
 	return true
 }
 
 func (h *hubTimers) settle(ctx context.Context, ready *readiness) {
 	since := clock.Stopwatch()
-	await("a hub job never waited again", func() bool { return h.parked(ready.Load() && ctx.Err() == nil, since() > 100*time.Millisecond) })
+	await("a hub job never waited again", func() bool {
+		return (h.rearmed() || since() > 5*time.Millisecond) && parked(ready.Load() && ctx.Err() == nil)
+	})
 }
 
 func stopped() {
@@ -103,7 +104,9 @@ func stopped() {
 }
 
 func await(failure string, done func() bool) {
-	for since := clock.Stopwatch(); !done(); time.Sleep(50 * time.Microsecond) {
+	pause := 50 * time.Microsecond
+	for since := clock.Stopwatch(); !done(); pause = min(2*pause, 500*time.Microsecond) {
+		time.Sleep(pause)
 		if since() > 20*time.Second {
 			fmt.Fprintln(os.Stderr, strings.Join(goroutines(), "\n\n"))
 			panic(failure)

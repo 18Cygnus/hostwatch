@@ -66,7 +66,7 @@ func runHub(text string) int {
 	fake := clock.NewFake(time.Unix(0, spec.Now))
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	defer stop()
-	timers, ready := &hubTimers{Fake: fake, waits: map[string]wait{}}, &readiness{}
+	timers, ready := &hubTimers{Fake: fake}, &readiness{}
 	log := slog.New(slog.NewTextHandler(ready, nil))
 	slog.SetDefault(log)
 	go func() {
@@ -76,7 +76,7 @@ func runHub(text string) int {
 				os.Exit(3)
 			}
 			timers.settle(ctx, ready)
-			fake.Advance(time.Unix(0, at).Sub(fake.Now()))
+			timers.Advance(time.Unix(0, at).Sub(fake.Now()))
 			timers.settle(ctx, ready)
 			fmt.Println("ok")
 		}

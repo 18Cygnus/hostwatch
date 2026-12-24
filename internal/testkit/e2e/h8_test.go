@@ -3,8 +3,10 @@ package e2e
 import (
 	"database/sql"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -151,14 +153,14 @@ func (l *looper) work() {
 	}
 }
 
-func TestNFR_18_H8_02_ALoopIsWaitingOnlyInItsOwnSelectWithItsTimerStillToCome(t *testing.T) {
+func TestNFR_18_H8_02_ALoopIsWaitingOnlyInItsOwnSelect(t *testing.T) {
 	const name = internal + "testkit/e2e.(*looper).run"
 	hubWaiters[name] = true
 	defer delete(hubWaiters, name)
-	timers := &hubTimers{Fake: clock.NewFake(time.Unix(0, 0)), waits: map[string]wait{}}
+	timers := &hubTimers{Fake: clock.NewFake(time.Unix(0, 0))}
 	l := &looper{wake: make(chan struct{}), working: make(chan struct{}), release: make(chan struct{})}
-	waiting := func() bool { return timers.parked(false, true) }
-	if timers.parked(true, true) {
+	waiting := func() bool { return parked(false) }
+	if parked(true) {
 		t.Fatal("a ready hub whose loop has not started counts as waiting")
 	}
 	go l.run(timers)
@@ -170,13 +172,52 @@ func TestNFR_18_H8_02_ALoopIsWaitingOnlyInItsOwnSelectWithItsTimerStillToCome(t 
 	}
 	l.release <- struct{}{}
 	await("the loop never waited again", waiting)
-	timers.Advance(time.Hour)
-	for range 200 {
-		if waiting() {
-			t.Fatal("a loop whose timer fired and was not armed again counts as waiting")
-		}
-		time.Sleep(50 * time.Microsecond)
-	}
 	close(l.wake)
 	await("a loop that returned is still waited for", waiting)
+}
+
+type twoTimers struct{ poke, done chan struct{} }
+
+func (l *twoTimers) run(timers clock.Timers) {
+	tick := timers.After(5 * time.Second)
+	var retry <-chan time.Time
+	for {
+		select {
+		case <-l.poke:
+			retry = timers.After(2 * time.Second)
+		case <-retry:
+			retry = nil
+		case <-tick:
+			tick = timers.After(5 * time.Second)
+		case <-l.done:
+			return
+		}
+	}
+}
+
+func TestNFR_18_H8_02_ALoopWhoseSecondTimerFiredStillCountsAsWaiting(t *testing.T) {
+	const name = internal + "testkit/e2e.(*twoTimers).run"
+	hubWaiters[name] = true
+	defer delete(hubWaiters, name)
+	timers := &hubTimers{Fake: clock.NewFake(time.Unix(0, 0))}
+	l := &twoTimers{make(chan struct{}), make(chan struct{})}
+	defer close(l.done)
+	go l.run(timers)
+	l.poke <- struct{}{}
+	timers.settle(t.Context(), &readiness{})
+	timers.Advance(2 * time.Second)
+	timers.settle(t.Context(), &readiness{})
+}
+
+func TestNFR_18_H8_02_AGoroutineThatHasNotStartedIsNotWaiting(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	var started sync.WaitGroup
+	release := make(chan struct{})
+	started.Go(func() { <-release })
+	early := parked(false)
+	close(release)
+	started.Wait()
+	if early {
+		t.Fatal("a goroutine that has not run yet counts as waiting")
+	}
 }
