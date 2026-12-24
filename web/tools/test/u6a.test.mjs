@@ -219,7 +219,7 @@ test('FR_NOTIF_02 U6a_2 after the key is lost every saved secret is typed again,
     await until(() => a.$('#ch-fields'), 'the form');
     assert.equal(a.all('#ch-fields input').map((i) => i.value).join(''), '');
     const [first] = Object.keys(fields);
-    a.type(`#ch-${first}`, fields[first]);
+    for (const [key, value] of Object.entries(fields)) if (key === first || key === 'header_value') a.type(`#ch-${key}`, value);
     a.$('#ch-save').click();
     assert.match(a.text('#modal-scrim .modal'), /cannot be read/, id);
     assert.equal(calls(a.hub, `PATCH /api/v1/channels/chn_${id}`).length, 0, id);
@@ -316,6 +316,7 @@ test('FR_ALERT_11 U6a_4 deleting the only channel of a wake rule names the rule,
   const ch = phone();
   const other = channel('other');
   const a = await open(t, { channels: [ch, other], rules: [seeded({ channels: [ref(ch)] }), disk({ channels: [ref(ch), ref(other)] })] });
+  assert.deepEqual(a.all('#achips .chip').map((c) => c.textContent), ['All2', 'Firing0', 'Off0']);
   await a.channelsTab();
   await a.press('[data-act=chedit][data-arg=chn_phone]');
   await a.press('#ch-delete');
@@ -329,6 +330,7 @@ test('FR_ALERT_11 U6a_4 deleting the only channel of a wake rule names the rule,
   a.hub.routes['GET /api/v1/hub/status'] = () => new Response(JSON.stringify({ now: at(), version: a.hub.version, onboarding: a.hub.onboarding, warnings: a.hub.warnings }));
   a.$('#ch-delete-yes').click();
   await until(() => a.text('#toasts').includes('No channel now: Host offline'), 'the toast');
+  assert.doesNotMatch(a.text('#toasts'), /Disk almost full/);
   await until(() => a.app.document.activeElement.dataset.act === 'newchan', 'focus on Add channel');
   await until(() => a.text('#sysbar').includes('has no working channel'), 'the banner');
   await a.press('[data-act=atab][data-arg=rules]');
@@ -608,6 +610,80 @@ test('FR_ALERT_11 U6a_5 raising a logged rule binds the default channels of its 
   await a.press('[data-act=aurg][data-arg=today]');
   await until(() => a.$('[data-act=aurg][data-arg=today]').getAttribute('aria-pressed') === 'true', 'today');
   assert.deepEqual(calls(a.hub, 'PATCH /api/v1/alert-rules/rul_disk')[1].body, { urgency: 'today' });
+});
+
+test('FR_ALERT_01 U6a_7 the sentence follows the operator and the clear level', async (t) => {
+  const a = await open(t, { rules: [rule('ram', { params: { metric: 'mem_available', operator: 'below', threshold: 10, clear_threshold: null } }), disk()] });
+  await a.app.go('#/alerts/rul_ram');
+  await until(() => a.text('.udet h2') === 'ram', 'the rule');
+  assert.match(a.text('#asent'), /When available memory is under.*Clears as soon as it is back\./s);
+  assert.equal(a.$('#chip-clear_threshold'), null);
+  await a.app.go('#/alerts/rul_disk');
+  await until(() => a.text('.udet h2') === 'Disk almost full', 'the rule');
+  assert.match(a.text('#asent'), /When disk used is above.*Clears below/s);
+  assert.equal(a.$('#chip-clear_threshold').value, '80');
+});
+
+test('FR_HUB_07 U6a_5 a rule that stops or starts reaching anyone changes the banner without a reload', async (t) => {
+  const a = await open(t, { rules: [seeded()] });
+  let warnings = [];
+  a.hub.routes['GET /api/v1/hub/status'] = () => new Response(JSON.stringify({ now: at(), version: a.hub.version, onboarding: a.hub.onboarding, warnings }));
+  warnings = ['wake_channels_failing'];
+  a.hub.push('rule.state_changed', { rule_id: 'rul_offline', state: 'ok' });
+  await until(() => a.text('#sysbar').includes('has no working channel'), 'the banner');
+  warnings = [];
+  a.hub.push('rule.state_changed', { rule_id: 'rul_offline', state: 'off' });
+  await until(() => !a.text('#sysbar').includes('has no working channel'), 'the banner gone');
+});
+
+test('FR_HUB_07 U6a_5 a renamed host is renamed in the rules about it, and the selected rule keeps its own history', async (t) => {
+  const scoped = rule('one', { scope: { type: 'host', id: 'hst_web-1' } });
+  const a = await open(t, { rules: [disk(), scoped] });
+  a.hub.episodes = { rul_one: [{ subject_type: 'host', subject_name: 'web-1', started_at: at(-60_000), ended_at: at() }] };
+  await a.app.go('#/alerts/rul_one');
+  await until(() => a.text('#abt').includes('Fired 1 time'), 'its history');
+  a.hub.hosts[0].name = 'renamed';
+  a.hub.rules[1].name = 'fetched again';
+  a.hub.push('host.updated', { host_id: 'hst_web-1', status: 'ok', presence_state: 'online', edited: true });
+  await until(() => a.text('.arow[data-arg=rul_one] .a-scope') === 'renamed' && a.text('.udet h2') === 'fetched again', 'the new name');
+});
+
+test('FR_AUTH_02 U6a_8 a lost session forgets the channels it had read', async (t) => {
+  const a = await open(t, { channels: [phone()], rules: [disk()] });
+  assert.equal(a.app.run('CHANNELS.length + RULES.length'), 2);
+  a.hub.signedIn = false;
+  a.hub.push('bye', {});
+  await until(() => a.app.run('CHANNELS.length + RULES.length') === 0, 'forgotten');
+});
+
+test('FR_ALERT_15 U6a_6 a scope without hosts says so, and a value left as it was is not sent', async (t) => {
+  const a = await open(t, { rules: [disk()] });
+  a.hub.routes['POST /api/v1/alert-rules/preview'] = () => new Response(JSON.stringify({ firing_now: [], no_hosts_in_scope: true }));
+  await a.press('[data-act=newrule]');
+  await until(() => a.$('#re-save'), 'the editor');
+  a.pick('#re-metric', 'cpu');
+  await until(() => a.text('#re-guards').includes('No host in this scope yet.'), 'the guard');
+  a.$('#re-cancel').click();
+  a.type('#chip-threshold', '90');
+  a.type('#chip-threshold', '90', 'change');
+  await pause(30);
+  assert.equal(writes(a.hub).length, 0);
+});
+
+test('FR_ALERT_11 U6a_5 the editor offers the default channels of the level picked, and a logged rule names none', async (t) => {
+  const siren = channel('siren', { default_urgencies: ['wake'] });
+  const day = channel('day', { default_urgencies: ['today'] });
+  const a = await open(t, { channels: [siren, day] });
+  const picked = () => a.all('#re-ch input').filter((i) => i.checked).map((i) => i.value);
+  await a.press('[data-act=newrule]');
+  await until(() => a.$('#re-save'), 'the editor');
+  assert.deepEqual(picked(), ['chn_day']);
+  a.$('#re-urg [data-u=wake]').click();
+  assert.deepEqual(picked(), ['chn_siren']);
+  a.$('#re-urg [data-u=log]').click();
+  a.$('#re-save').click();
+  await until(() => calls(a.hub, 'POST /api/v1/alert-rules').length === 1, 'created');
+  assert.equal('channel_ids' in calls(a.hub, 'POST /api/v1/alert-rules')[0].body, false);
 });
 
 test('FR_ALERT_07 an alert held back by a host that is down is listed under its rule', async (t) => {
