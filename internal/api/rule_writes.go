@@ -1,7 +1,6 @@
 package api
 
 import (
-	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -18,11 +17,6 @@ import (
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
-)
-
-const (
-	maxRemind  = 604800
-	maxPending = 7200
 )
 
 type ruleBody struct {
@@ -78,7 +72,7 @@ func (b ruleBody) apply(r *storeconfig.AlertRule, params alert.Params) error {
 		raw   jsontext.Value
 		into  *int
 		most  int
-	}{{"for_seconds", b.ForSeconds, &r.ForSeconds, maxPending}, {"remind_every_seconds", b.RemindEverySeconds, &r.RemindEverySeconds, maxRemind}} {
+	}{{"for_seconds", b.ForSeconds, &r.ForSeconds, 7200}, {"remind_every_seconds", b.RemindEverySeconds, &r.RemindEverySeconds, 604800}} {
 		if n.raw == nil {
 			continue
 		}
@@ -273,13 +267,10 @@ func (v rules) changed(ruleID, state string, closed []storeconfig.ClosedIncident
 	v.publish("rule.state_changed", ruleStateChanged{ruleID, state})
 }
 
-func closing(r *http.Request, reason, text string, now time.Time) storeconfig.Closing {
+func closeRules(ctx context.Context, tx *sqlitex.Tx, r *http.Request, ruleOrScopeID, reason, what string, now time.Time) ([]storeconfig.ClosedIncident, error) {
 	p := principalOf(r)
-	return storeconfig.Closing{Reason: reason, Text: text, ActorUserID: p.User.ID, ActorLabel: p.Label(), At: now}
-}
-
-func disableIncidents(ctx context.Context, tx *sqlitex.Tx, r *http.Request, ruleID string, now time.Time) ([]storeconfig.ClosedIncident, error) {
-	return storeconfig.CloseRuleIncidents(ctx, tx, ruleID, closing(r, "rule_disabled", "Closed because the rule was switched off", now))
+	return storeconfig.CloseRuleIncidents(ctx, tx, ruleOrScopeID, storeconfig.Closing{Reason: reason,
+		Text: "Closed because the rule was " + what, ActorUserID: p.User.ID, ActorLabel: p.Label(), At: now})
 }
 
 func (v rules) update(w http.ResponseWriter, r *http.Request) error {
@@ -369,7 +360,7 @@ func (v rules) update(w http.ResponseWriter, r *http.Request) error {
 		}
 		slices.Sort(fields)
 		if old.Enabled && !rule.Enabled {
-			if closed, err = disableIncidents(ctx, tx, r, id, now); err != nil {
+			if closed, err = closeRules(ctx, tx, r, id, "rule_disabled", "switched off", now); err != nil {
 				return err
 			}
 		}
@@ -409,7 +400,7 @@ func (v rules) delete(w http.ResponseWriter, r *http.Request) error {
 		if found[0].System {
 			return refuse(http.StatusConflict, "system_rule")
 		}
-		closed, err = storeconfig.CloseRuleIncidents(ctx, tx, id, closing(r, "rule_deleted", "Closed because the rule was deleted", now))
+		closed, err = closeRules(ctx, tx, r, id, "rule_deleted", "deleted", now)
 		if err != nil {
 			return err
 		}
@@ -451,10 +442,7 @@ func (v rules) preview(w http.ResponseWriter, r *http.Request) error {
 	if !kind.Valid() {
 		return fieldRefused("kind", "invalid_format", "No such kind.")
 	}
-	rule := storeconfig.AlertRule{Name: "preview", Kind: string(kind), Urgency: kind.Default().Urgency, ScopeType: "all"}
-	if kind == alert.BackupStale {
-		rule.ScopeType = "hub"
-	}
+	rule := storeconfig.AlertRule{Name: "preview", Kind: string(kind), Urgency: kind.Default().Urgency, ScopeType: kind.Scope()}
 	params := alert.Defaults(kind)
 	draft := ruleBody{Scope: in.Scope, Params: in.Params, ForSeconds: in.ForSeconds, Urgency: in.Urgency}
 	if err := draft.apply(&rule, params); err != nil {
@@ -467,13 +455,11 @@ func (v rules) preview(w http.ResponseWriter, r *http.Request) error {
 	}); err != nil {
 		return err
 	}
-	slices.SortFunc(hosts, func(a, b *readmodel.Host) int {
-		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.ID, b.ID))
-	})
+	slices.SortFunc(hosts, func(a, b *readmodel.Host) int { return strings.Compare(a.Name, b.Name) })
 	metric, _ := params.(*alert.MetricThresholdParams)
 	firing, inScope := []firingHost{}, 0
 	for _, h := range hosts {
-		if !(rule.ScopeType == "all" || rule.ScopeType == "group" && h.Group.ID == rule.ScopeID || rule.ScopeType == "host" && h.ID == rule.ScopeID) {
+		if rule.ScopeType != "all" && rule.ScopeID != h.ID && rule.ScopeID != h.Group.ID {
 			continue
 		}
 		inScope++

@@ -47,6 +47,8 @@ var kindScopes = map[Kind][]string{
 
 func (k Kind) Valid() bool { return kindScopes[k] != nil }
 
+func (k Kind) Scope() string { return kindScopes[k][0] }
+
 func (k Kind) Scopes(scope string) bool { return slices.Contains(kindScopes[k], scope) }
 
 func (p *MetricThresholdParams) Breach(latest *readmodel.Latest) (value float64, breached bool) {

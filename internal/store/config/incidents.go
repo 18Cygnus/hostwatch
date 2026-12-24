@@ -18,10 +18,11 @@ type Closing struct {
 	At                                    time.Time
 }
 
-func CloseRuleIncidents(ctx context.Context, tx *sqlitex.Tx, ruleID string, c Closing) ([]ClosedIncident, error) {
+func CloseRuleIncidents(ctx context.Context, tx *sqlitex.Tx, ruleOrScopeID string, c Closing) ([]ClosedIncident, error) {
 	rows, err := tx.QueryContext(ctx, `UPDATE incidents SET status = 'resolved', resolved_at = ?2, resolve_reason = ?3,
 			next_repeat_at = NULL, held_since = NULL
-		WHERE rule_id = ?1 AND status IN ('open', 'ack') RETURNING id, severity, host_id, check_id`, ruleID, c.At.Unix(), c.Reason)
+		WHERE rule_id IN (SELECT id FROM alert_rules WHERE ?1 IN (id, scope_id)) AND status IN ('open', 'ack')
+		RETURNING id, severity, host_id, check_id`, ruleOrScopeID, c.At.Unix(), c.Reason)
 	if err != nil {
 		return nil, err
 	}
