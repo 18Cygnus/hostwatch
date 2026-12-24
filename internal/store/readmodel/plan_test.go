@@ -97,7 +97,7 @@ func TestNFR_06_H3_06_NoReadQueryScansATimeSeries(t *testing.T) {
 		t.Fatal("the queries were not found", written)
 	}
 	all := []string{"samples", "cpu_pct", "mem_used_pct", "mem_avail_pct", "load1", "net_rx_bps", "net_tx_bps", "disk_used_pct", "disk_used_bytes"}
-	configured := []string{"h", "hosts", "hub_settings", "ht", "g", "t", "json_each", "m"}
+	configured := []string{"h", "hosts", "hub_settings", "ht", "g", "t", "json_each", "m", "r"}
 	check := func(stage string) {
 		reads := map[*sqlitex.Reader][]string{
 			db.Metrics.Reader:   {Samples.query(all), MinuteRollups.query(all), HourRollups.query(all)},
