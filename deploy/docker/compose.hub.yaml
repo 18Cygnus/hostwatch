@@ -1,3 +1,4 @@
+name: hostwatch
 services:
   hub:
     image: ghcr.io/18cygnus/hostwatch:0.1.0-alpha.1

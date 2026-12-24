@@ -72,3 +72,13 @@ func TestNFR_19_R0_01_LinksIntoTheGuidesReachAHeading(t *testing.T) {
 		}
 	}
 }
+
+func TestNFR_12_R0_02_VolumeNamesDoNotDependOnTheFolder(t *testing.T) {
+	compose, err := os.ReadFile("docker/compose.hub.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(compose), "name: hostwatch\n") {
+		t.Errorf("the Compose file names no project, so its volumes take the name of the folder:\n%.80s", compose)
+	}
+}
