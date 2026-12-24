@@ -189,7 +189,7 @@ func checkHost(host string) error {
 		last, digits = "0"+hex, "0123456789abcdef"
 	}
 	if last != "" && strings.Trim(last, digits) == "" {
-		return &Error{Code: BlockedTarget}
+		return &Error{Code: BlockedTarget, cause: ErrInvalidTarget}
 	}
 	return nil
 }
