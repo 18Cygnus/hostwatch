@@ -186,7 +186,7 @@ func text(m Message) string {
 			return -1
 		}
 		return r
-	}, strings.TrimRight(strings.ToValidUTF8(join("\n\n", append(blocks, runbooks...)...), "�"), "\n"))
+	}, strings.ToValidUTF8(join("\n\n", append(blocks, runbooks...)...), "�"))
 }
 
 func join(separator string, parts ...string) string {

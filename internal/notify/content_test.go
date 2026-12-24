@@ -117,3 +117,12 @@ func TestFR_NOTIF_05_ATitleCannotSmuggleInLineBreaksOrTurnTheTextAround(t *testi
 		}
 	}
 }
+
+func TestFR_NOTIF_05_DurationsAreWrittenInTheirLargestTwoUnitsAndTabsStay(t *testing.T) {
+	for seconds, want := range map[int64]string{1: "1s", 59: "59s", 60: "1m", 3599: "59m", 3600: "1h 0m", 86399: "23h 59m", 86400: "1d 0h"} {
+		m := notify.Message{Event: notify.Firing, Urgency: "today", Title: "t", Alerts: []notify.Alert{{Title: "t", Seconds: seconds, Runbook: "-\tstep"}}}
+		if got := body(t, m); got != "Severity: warning\n\nDuration: "+want+"\n\n-\tstep" {
+			t.Errorf("%d: %q", seconds, got)
+		}
+	}
+}

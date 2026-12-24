@@ -2,10 +2,12 @@ package notify_test
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"testing"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/netguard"
 	"github.com/18cygnus/hostwatch/internal/notify"
 	"github.com/18cygnus/hostwatch/internal/testkit"
 	"github.com/18cygnus/hostwatch/internal/version"
@@ -77,5 +79,25 @@ func TestFR_NOTIF_05_TheHubNamesItselfToTheReceiver(t *testing.T) {
 	}
 	if got := r.only(t).header.Get("User-Agent"); got != "hostwatch/"+version.Version {
 		t.Error(got)
+	}
+}
+
+type answered struct{ closed bool }
+
+func (a *answered) Do(*http.Request, netguard.Options) (*http.Response, error) {
+	return &http.Response{StatusCode: 200, Header: http.Header{}, Body: a}, nil
+}
+
+func (a *answered) Read([]byte) (int, error) { return 0, io.EOF }
+
+func (a *answered) Close() error {
+	a.closed = true
+	return nil
+}
+
+func TestNFR_23_TheAnswerOfASendIsClosed(t *testing.T) {
+	client := &answered{}
+	if _, err := notify.Send(t.Context(), client, &notify.Ntfy{BaseURL: "http://192.0.2.1", Topic: "t"}, firing); err != nil || !client.closed {
+		t.Error(err, client.closed)
 	}
 }
