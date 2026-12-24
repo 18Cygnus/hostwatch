@@ -1,10 +1,14 @@
 package cli
 
 import (
+	"bytes"
+	"errors"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -93,5 +97,22 @@ func TestFR_HUB_01_R0_08_OtherStartFailuresDoNotBlameTheFolders(t *testing.T) {
 	code, _, errb := hw("hub", "--listen", busy.Addr().String(), "--config-dir", t.TempDir(), "--data-dir", t.TempDir())
 	if code != 1 || strings.Contains(errb, "--data-dir") {
 		t.Errorf("exit %d %s", code, errb)
+	}
+}
+
+func TestFR_HUB_01_R0_08_OnlyAForbiddenFileAsksForOtherFolders(t *testing.T) {
+	for name, c := range map[string]struct {
+		err    error
+		hinted bool
+	}{
+		"forbidden file": {&fs.PathError{Op: "mkdir", Path: "/var/lib/hostwatch", Err: syscall.EACCES}, true},
+		"forbidden port": {&net.OpError{Op: "listen", Err: os.NewSyscallError("bind", syscall.EACCES)}, false},
+		"full disk":      {&fs.PathError{Op: "write", Path: "x", Err: syscall.ENOSPC}, false},
+		"anything else":  {errors.New("metrics.db: database was written by a newer hostwatch"), false},
+	} {
+		var out bytes.Buffer
+		if hintFolders(&out, c.err); (out.Len() > 0) != c.hinted {
+			t.Errorf("%s: %q", name, out.String())
+		}
 	}
 }

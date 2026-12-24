@@ -202,7 +202,7 @@ func TestCI_HeavyRunsOnlyByHandAsAnotherUserAndSavesNoCache(t *testing.T) {
 
 func TestCI_R0_09_BlockedUnshareStopsWithOneLineNamingTheWayOut(t *testing.T) {
 	makeOffline := func(args ...string) (string, error) {
-		cmd := exec.Command("make", append([]string{"-s", "GO=true"}, args...)...)
+		cmd := exec.Command("make", append([]string{"-s", "GO=echo"}, args...)...)
 		cmd.Dir = filepath.Join("..", "..")
 		cmd.Env = append(os.Environ(), "MAKEFLAGS=")
 		var stdout strings.Builder
@@ -220,7 +220,7 @@ func TestCI_R0_09_BlockedUnshareStopsWithOneLineNamingTheWayOut(t *testing.T) {
 				t.Errorf("%s: %q does not name %s", target, out, way)
 			}
 		}
-		if out, err := makeOffline(target, "OFFLINE="); err != nil || out != "" {
+		if out, err := makeOffline(target, "OFFLINE="); err != nil || !strings.Contains(out, "test -race") || strings.Contains(out, "apparmor") {
 			t.Errorf("%s without a namespace: %v %q", target, err, out)
 		}
 	}
@@ -280,7 +280,12 @@ func TestNFR_12_R0_04_OnlyAWellFormedTagOnMainIsReleased(t *testing.T) {
 			t.Fatal(args, out, err)
 		}
 	}
-	changelog := "# Changelog\n\n## 1.2.3\n\n## 0.1.0-alpha.10\n\n## 0.1.0-alpha.1\n\n## 0.1.0-beta.1\n\n## 01.2.3\n"
+	wellFormed := map[string]string{"": "1.2.3", "v1.2.3": "1.2.3", "v0.1.0-alpha.1": "0.1.0-alpha.1", "v0.1.0-alpha.10": "0.1.0-alpha.10"}
+	malformed := []string{"1.2.3", "v1.2", "v1.2.3.4", "v01.2.3", "v0.1.0-beta.1", "v0.1.0-alpha", "v0.1.0-alpha.0", "v1.2.3-rc.1", "vdev", "v1x2x3", "xv1.2.3"}
+	changelog := "# Changelog\n\n## 1.2.3\n\n## 0.1.0-alpha.10\n\n## 0.1.0-alpha.1\n"
+	for _, tag := range malformed {
+		changelog += "\n## " + strings.TrimPrefix(tag, "v") + "\n"
+	}
 	if err := os.WriteFile(filepath.Join(dir, "CHANGELOG.md"), []byte(changelog), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +294,7 @@ func TestNFR_12_R0_04_OnlyAWellFormedTagOnMainIsReleased(t *testing.T) {
 	git("commit", "-qm", "main")
 	git("update-ref", "refs/remotes/origin/main", "HEAD")
 
-	for tag, want := range map[string]string{"": "1.2.3", "v1.2.3": "1.2.3", "v0.1.0-alpha.1": "0.1.0-alpha.1", "v0.1.0-alpha.10": "0.1.0-alpha.10"} {
+	for tag, want := range wellFormed {
 		args := []string{}
 		if tag != "" {
 			args = append(args, tag)
@@ -298,8 +303,7 @@ func TestNFR_12_R0_04_OnlyAWellFormedTagOnMainIsReleased(t *testing.T) {
 			t.Errorf("%q: %q %v", tag, out, err)
 		}
 	}
-	for _, tag := range []string{"1.2.3", "v1.2", "v1.2.3.4", "v01.2.3", "v0.1.0-beta.1", "v0.1.0-alpha", "v0.1.0-alpha.0", "v1.2.3 ", "v1.2.3-rc.1",
-		"vdev", "v1x2x3", "v9.9.9", "v0.1.0-alpha.2"} {
+	for _, tag := range append(malformed, "v1.2.3 ", "v9.9.9", "v0.1.0-alpha.2") {
 		if out, err := run(script, tag); err == nil || out != "" {
 			t.Errorf("%q was accepted: %q", tag, out)
 		}

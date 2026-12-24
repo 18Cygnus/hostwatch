@@ -15,5 +15,5 @@ var Version = "dev"
 
 func Older(have, than string) bool {
 	h, t := "v"+strings.TrimPrefix(have, "v"), "v"+strings.TrimPrefix(than, "v")
-	return semver.IsValid(h) && semver.IsValid(t) && semver.Compare(h, t) < 0
+	return semver.IsValid(h) && semver.Compare(h, t) < 0
 }
