@@ -4,13 +4,16 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
+	"log/slog"
 	"math/rand/v2"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/clock"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -668,14 +671,20 @@ func TestFR_ALERT_16_L2_06_NothingStaysActiveForWhatAnAdminStoppedWhileTheEngine
 	}
 	ctx := context.Background()
 	stop := make(chan struct{})
+	evaluated := make(chan time.Duration, 1)
 	var engine sync.WaitGroup
 	engine.Go(func() {
 		for {
 			for _, h := range sorted(w.hosts) {
 				w.engine.Poke(h.id, w.reading(h))
 			}
+			since := clock.Stopwatch()
 			if err := w.engine.Evaluate(ctx, true); err != nil {
 				t.Error(err)
+			}
+			select {
+			case evaluated <- since():
+			default:
 			}
 			select {
 			case <-stop:
@@ -684,6 +693,11 @@ func TestFR_ALERT_16_L2_06_NothingStaysActiveForWhatAnAdminStoppedWhileTheEngine
 			}
 		}
 	})
+	midway := func() {
+		<-evaluated
+		<-evaluated
+		time.Sleep(rand.N(<-evaluated + 1))
+	}
 	rules := []string{w.rule("disk_almost_full"), w.rule("check_failing")}
 	rounds, opened := 1000, 0
 	if raceBuild {
@@ -742,7 +756,7 @@ func TestFR_ALERT_16_L2_06_NothingStaysActiveForWhatAnAdminStoppedWhileTheEngine
 		}); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(rand.N(3 * time.Millisecond))
+		midway()
 	}
 	close(stop)
 	engine.Wait()
@@ -751,10 +765,41 @@ func TestFR_ALERT_16_L2_06_NothingStaysActiveForWhatAnAdminStoppedWhileTheEngine
 	}
 }
 
+type armed struct {
+	*clock.Fake
+	mu   sync.Mutex
+	last <-chan time.Time
+}
+
+func (a *armed) After(d time.Duration) <-chan time.Time {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.last = a.Fake.After(d)
+	return a.last
+}
+
+func (a *armed) pending() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return len(a.last)
+}
+
+func waitingInItsSelect() bool {
+	stacks := make([]byte, 1<<20)
+	for _, goroutine := range strings.Split(string(stacks[:runtime.Stack(stacks, true)]), "\n\n") {
+		state, frames, _ := strings.Cut(goroutine, "\n")
+		if strings.HasPrefix(frames, "github.com/18cygnus/hostwatch/internal/alert.(*Engine).Run(") {
+			return strings.Contains(state, "[select")
+		}
+	}
+	return false
+}
+
 func TestFR_ALERT_04_L2_TheLoopTicksEveryFifteenSecondsWhileHostsKeepPoking(t *testing.T) {
 	w := newWorld(t)
-	w.only("host_offline")
-	h := w.host("a")
+	w.only("backup_stale")
+	timers := &armed{Fake: w.clock}
+	w.engine = New(w.db, w.clock, timers, w.publish, slog.New(slog.DiscardHandler))
 	ctx, cancel := context.WithCancel(context.Background())
 	var loop sync.WaitGroup
 	loop.Go(func() { w.engine.Run(ctx) })
@@ -762,23 +807,22 @@ func TestFR_ALERT_04_L2_TheLoopTicksEveryFifteenSecondsWhileHostsKeepPoking(t *t
 		cancel()
 		loop.Wait()
 	}()
-	w.engine.Poke(h.id, w.sample(h))
-	opened := func() bool { return len(w.column("SELECT id FROM incidents")) > 0 }
-	for range 100 {
-		for range 3 {
-			w.engine.Poke("hst_nobody", nil)
-			time.Sleep(time.Millisecond)
+	settle := func() {
+		for end := time.Now().Add(time.Minute); len(w.engine.wake) > 0 || timers.pending() > 0 || !waitingInItsSelect(); time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("the loop does not come to rest")
+			}
 		}
-		w.clock.Advance(5 * time.Second)
 	}
-	for end := time.Now().Add(10 * time.Second); !opened() && time.Now().Before(end); {
+	settle()
+	w.exec("UPDATE backup_settings SET last_success_at = 1")
+	for range 5 {
 		w.engine.Poke("hst_nobody", nil)
-		time.Sleep(5 * time.Millisecond)
+		settle()
 		w.clock.Advance(5 * time.Second)
+		settle()
 	}
-	if !opened() {
-		t.Error("the pokes starved the tick")
-	}
+	w.want("SELECT rule_kind FROM incidents", "backup_stale")
 }
 
 func TestFR_ALERT_04_L2_AClockThatWasAheadLeavesNoOldValueToJudge(t *testing.T) {
