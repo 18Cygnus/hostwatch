@@ -1,0 +1,15 @@
+only disk_almost_full
+move a db
+scope disk_almost_full db
+up a
+disk a 95
+wait 3m
+expect disk_almost_full a open
+resolve disk_almost_full a
+wait 3m
+expect disk_almost_full a resolved manual
+move a other
+wait 30s
+move a db
+wait 3m
+expect disk_almost_full a resolved manual; open

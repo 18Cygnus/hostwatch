@@ -258,6 +258,13 @@ func (w *world) wait(d time.Duration) {
 	}
 }
 
+func (w *world) group(name string) string {
+	w.t.Helper()
+	id := "grp_" + strings.Repeat("0", 26-len(name)) + name
+	w.exec("INSERT INTO groups (id, name) VALUES (?, ?) ON CONFLICT DO NOTHING", id, name)
+	return id
+}
+
 func (w *world) rule(preset string) string {
 	w.t.Helper()
 	found := w.column("SELECT id FROM alert_rules WHERE preset_key = ?1 OR id = ?1", preset)
@@ -456,6 +463,10 @@ func (w *world) step(line string, check bool) {
 		w.checks[f[1]].failing = true
 	case "passing":
 		w.checks[f[1]].failing = false
+	case "move":
+		w.exec("UPDATE hosts SET group_id = ? WHERE id = ?", w.group(f[2]), w.host(f[1]).id)
+	case "scope":
+		w.exec("UPDATE alert_rules SET scope_type = 'group', scope_id = ? WHERE id = ?", w.group(f[2]), w.rule(f[1]))
 	case "https":
 		w.exec("UPDATE checks SET type = 'http', target = 'https://example.test' WHERE id = ?", w.checks[f[1]].id)
 	case "cert":
