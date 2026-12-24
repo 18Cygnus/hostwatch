@@ -1,5 +1,6 @@
 only tls_expiring
 check web a
+https web
 up a
 wait 1m
 expect state tls_expiring ok no_data

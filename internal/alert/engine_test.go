@@ -53,6 +53,7 @@ func TestFR_INC_01_L2_TitlesCarryTheNameAndTheNumber(t *testing.T) {
 	h := w.host("db-1")
 	h.up, h.disk, h.cpu, h.mem = true, 91.25, 97, 8
 	w.wait(12 * time.Minute)
+	w.exec("UPDATE checks SET type = 'http', target = 'https://example.test'")
 	w.metric("UPDATE check_state SET tls_days_left = 3")
 	w.exec("UPDATE backup_settings SET last_success_at = 1")
 	h.booted, h.due = w.clock.Elapsed()-44*time.Second, w.clock.Elapsed()
@@ -521,7 +522,7 @@ func TestFR_ALERT_05_L2_HealthSaysNoData(t *testing.T) {
 	w.metric("INSERT INTO check_state (check_id, state_since, last_error) VALUES (?, 0, 'icmp_not_permitted')", refused.id)
 	w.wait(30 * time.Second)
 	for preset, noData := range map[string]bool{"disk_will_fill": true, "disk_almost_full": true, "cpu_busy": false,
-		"host_offline": false, "tls_expiring": true, "check_failing": true, "host_rebooted": true} {
+		"host_offline": false, "tls_expiring": false, "check_failing": true, "host_rebooted": true} {
 		if _, got := w.engine.Condition(w.rule(preset)); got != noData {
 			t.Error(preset, "no data", got)
 		}
@@ -794,4 +795,30 @@ func TestFR_ALERT_04_L2_E10_OneFailedEvaluationDoesNotStartThePairAgain(t *testi
 	w.clock.Advance(15*time.Second + 3*time.Millisecond)
 	w.evaluate(true)
 	w.want("SELECT status FROM incidents", "open")
+}
+
+func TestFR_ALERT_05_L2_19_OnlyAnHTTPSCheckHasACertificate(t *testing.T) {
+	w := newWorld(t)
+	w.only("tls_expiring")
+	ping, web := w.check("ping", ""), w.check("web", "")
+	w.exec("UPDATE checks SET type = 'http', target = 'https://example.test' WHERE id = ?", web.id)
+	w.storeCheck(ping)
+	w.wait(time.Minute)
+	if _, noData := w.engine.Condition(w.rule("tls_expiring")); !noData {
+		t.Error("an HTTPS check without a certificate yet has no data")
+	}
+	w.exec("DELETE FROM checks WHERE id = ?", web.id)
+	w.wait(30 * time.Second)
+	if _, noData := w.engine.Condition(w.rule("tls_expiring")); noData {
+		t.Error("a ping check counts for the certificate rule")
+	}
+	web = w.check("web2", "")
+	w.exec("UPDATE checks SET type = 'http', target = 'https://example.test' WHERE id = ?", web.id)
+	w.storeCheck(web)
+	w.metric("UPDATE check_state SET tls_days_left = 3 WHERE check_id = ?", web.id)
+	w.wait(30 * time.Second)
+	w.want("SELECT status FROM incidents", "open")
+	w.exec("UPDATE checks SET target = 'http://example.test' WHERE id = ?", web.id)
+	w.wait(30 * time.Second)
+	w.want("SELECT resolve_reason FROM incidents", "out_of_scope")
 }

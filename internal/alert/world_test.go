@@ -456,6 +456,8 @@ func (w *world) step(line string, check bool) {
 		w.checks[f[1]].failing = true
 	case "passing":
 		w.checks[f[1]].failing = false
+	case "https":
+		w.exec("UPDATE checks SET type = 'http', target = 'https://example.test' WHERE id = ?", w.checks[f[1]].id)
 	case "cert":
 		w.metric("UPDATE check_state SET tls_days_left = ? WHERE check_id = ?", int(number(w.t, f[2])), w.checks[f[1]].id)
 	case "backup":

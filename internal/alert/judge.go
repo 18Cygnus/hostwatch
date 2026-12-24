@@ -89,7 +89,7 @@ func subjects(r Rule, v readmodel.EngineView) (out []subject) {
 		}
 	case *CheckFailingParams, *CertExpiryParams:
 		for i := range v.Checks {
-			if c := &v.Checks[i]; !c.Paused {
+			if c := &v.Checks[i]; !c.Paused && (r.Kind != string(CertExpiry) || c.HTTPS) {
 				out = append(out, subject{"check", c.ID, hosts[c.HostID], c})
 			}
 		}

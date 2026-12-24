@@ -22,7 +22,7 @@ type EngineHost struct {
 
 type EngineCheck struct {
 	ID, Name, GroupID, HostID string
-	Paused, Ran               bool
+	Paused, Ran, HTTPS        bool
 	Failures, Successes       int
 	CertDays                  *int
 }
@@ -72,12 +72,13 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 	}
 	if err = each(ctx, tx, func(rows *sql.Rows) error {
 		var c EngineCheck
-		if err := rows.Scan(&c.ID, &c.Name, &c.GroupID, &c.HostID, &c.Paused, &c.Ran, &c.Failures, &c.Successes, &c.CertDays); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.GroupID, &c.HostID, &c.Paused, &c.HTTPS, &c.Ran, &c.Failures, &c.Successes, &c.CertDays); err != nil {
 			return err
 		}
 		v.Checks = append(v.Checks, c)
 		return nil
-	}, `SELECT c.id, c.name, c.group_id, coalesce(c.host_id, ''), c.paused_at IS NOT NULL, s.last_result_at IS NOT NULL,
+	}, `SELECT c.id, c.name, c.group_id, coalesce(c.host_id, ''), c.paused_at IS NOT NULL, c.type = 'http' AND c.target GLOB 'https://*',
+			s.last_result_at IS NOT NULL,
 			coalesce(s.consecutive_failures, 0), coalesce(s.consecutive_successes, 0), s.tls_days_left
 		FROM checks c LEFT JOIN metrics.check_state s ON s.check_id = c.id`); err != nil {
 		return v, err
