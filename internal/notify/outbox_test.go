@@ -739,6 +739,41 @@ func TestFR_NOTIF_04_N5_ARecoveryOfAReopenedIncidentIsNotSent(t *testing.T) {
 	want(t, "row", w.queue(), []string{"sent 1 -", "dropped 1 the incident was reopened"})
 }
 
+func TestFR_NOTIF_08_N6_ARestartStillCountsWhatWasSentAlmostAMinuteAgo(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	for range 30 {
+		w.alert(phone)
+	}
+	w.step()
+	w.clock.Advance(50 * time.Second)
+	w.restart()
+	w.alert(phone)
+	w.step()
+	if got := len(w.net.received()); got != 30 {
+		t.Fatal(got)
+	}
+}
+
+func TestFR_NOTIF_08_N1_AnUnreadableRowTakesNoOtherOutOfTheSummary(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	flood(w, phone, "wake", 33)
+	w.metrics("UPDATE notification_outbox SET payload_json = '[]' WHERE id = 32")
+	w.run(2*time.Minute, time.Second)
+	want(t, "states", w.rows(w.db.Metrics, "SELECT state || ' ' || (sent_at IS NOT NULL) FROM notification_outbox WHERE id > 30 ORDER BY id"),
+		[]string{"sent 1", "failed 0", "sent 1"})
+}
+
+func TestD_B23_ARowThatBreaksTheSchemaIsAnError(t *testing.T) {
+	w := newQueueWorld(t)
+	if err := w.db.Metrics.Writer.Do(w.ctx, func(tx *sqlitex.Tx) error {
+		return storemetrics.Enqueue(w.ctx, tx, storemetrics.Notice{Kind: "mute_expired", IncidentID: "inc_x", ChannelID: "chn_x", Payload: []byte("{}")})
+	}); err == nil {
+		t.Fatal("a mute_expired row without held_since was swallowed")
+	}
+}
+
 func TestFR_NOTIF_02_N5_L6_4_WhatCannotOrMustNotBeSentIsDroppedWithATrace(t *testing.T) {
 	for _, c := range []struct {
 		name, kind, why string
