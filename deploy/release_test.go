@@ -2,7 +2,9 @@ package deploy
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -34,6 +36,38 @@ func TestNFR_12_R0_01_DocsAndComposeNameTheNewestRelease(t *testing.T) {
 		for _, got := range found {
 			if got != want {
 				t.Errorf("%s names %s, CHANGELOG.md starts with %s", file, got, want)
+			}
+		}
+	}
+}
+
+func TestNFR_19_R0_01_LinksIntoTheGuidesReachAHeading(t *testing.T) {
+	heading := regexp.MustCompile(`(?m)^#{1,6} (.+)$`)
+	notInSlug := regexp.MustCompile(`[^a-z0-9 -]`)
+	anchors := func(file string) map[string]bool {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]bool{}
+		for _, m := range heading.FindAllStringSubmatch(string(data), -1) {
+			out[strings.ReplaceAll(notInSlug.ReplaceAllString(strings.ToLower(m[1]), ""), " ", "-")] = true
+		}
+		return out
+	}
+	link := regexp.MustCompile(`\]\(([^)#:]*)#([^)]+)\)`)
+	for _, from := range []string{"../README.md", "../docs/deploy/hub.md", "../docs/deploy/agent.md"} {
+		data, err := os.ReadFile(from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range link.FindAllStringSubmatch(string(data), -1) {
+			target := from
+			if m[1] != "" {
+				target = filepath.Join(filepath.Dir(from), m[1])
+			}
+			if !anchors(target)[m[2]] {
+				t.Errorf("%s links to %s#%s, which is not a heading there", from, m[1], m[2])
 			}
 		}
 	}

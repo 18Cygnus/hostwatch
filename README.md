@@ -28,7 +28,7 @@ Choose one of the two ways.
 
 ### With systemd
 
-On Debian or Ubuntu. Download the release, check it and unpack it. Use `ARCH=arm64` on an ARM server.
+On Debian 12, Ubuntu 24.04 or newer. On an older version, install Caddy from [its own packages](https://caddyserver.com/docs/install). Download the release, check it and unpack it. Use `ARCH=arm64` on an ARM server.
 
 ```sh
 VERSION=0.1.0-alpha.1
@@ -87,6 +87,16 @@ docker compose up -d
 ```
 
 The data is in the Docker volumes `hostwatch_hostwatch-data` and `hostwatch_hostwatch-config`. It stays when you run `docker compose down`. The containers start again after a reboot.
+
+### Check it
+
+From another computer:
+
+```sh
+curl https://hub.example.net/healthz
+```
+
+It prints `{"status":"ok"}`. If it does not, see [Problems](docs/deploy/hub.md#problems).
 
 ## Create the admin account
 

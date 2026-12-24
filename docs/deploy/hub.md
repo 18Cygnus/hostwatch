@@ -103,25 +103,60 @@ Options that can meet this, not tested by this project:
 - **Tailscale Serve** (`tailscale serve --bg 8080`) keeps the hub inside your tailnet; every server you watch has to join it. **Tailscale Funnel** (`tailscale funnel --bg 8080`) makes it public without a domain.
 - **Cloudflare Tunnel** with a domain at Cloudflare. TLS ends at Cloudflare, so Cloudflare can read the traffic, agent secrets included. Quick tunnels change their address and do not fit.
 
-With nginx:
+On a private network you can do without HTTPS, see [Problems](#problems).
+
+## Behind a proxy you already run
+
+A machine that already serves websites keeps its web server. Skip the Caddy step and add the hub to that server.
+
+With Caddy, add this block to your own `Caddyfile` and run `sudo systemctl reload caddy`:
+
+```caddyfile
+hub.example.net {
+    reverse_proxy 127.0.0.1:8080 {
+        flush_interval -1
+    }
+}
+```
+
+With nginx, add a site with your certificate for the name, then `sudo nginx -t && sudo systemctl reload nginx`:
 
 ```nginx
-location / {
-    proxy_pass http://127.0.0.1:8080;
-    proxy_http_version 1.1;
-    proxy_set_header Connection "";
-    proxy_set_header Host $http_host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_buffering off;
-    proxy_read_timeout 3600s;
-    client_max_body_size 512k;
+server {
+    listen 443 ssl;
+    server_name hub.example.net;
+    ssl_certificate /etc/letsencrypt/live/hub.example.net/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/hub.example.net/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+        client_max_body_size 512k;
+    }
 }
 ```
 
 Keep `$http_host`: `$host` drops the port, and a hub at `https://name:8443` then refuses sign-in. Do not add basic auth to the proxy; it blocks the agents and the API.
 
-On a private network without HTTPS you can use `http://`. Then anyone on that network can read the traffic, and agents need `--allow-insecure-http`.
+With Docker Compose, delete the whole `caddy` service from `compose.yaml`, and point the proxy at `http://172.30.0.10:8080` instead of `127.0.0.1:8080`. Delete the service, do not only leave it stopped: the next `docker compose up -d` would start it again.
+
+## Problems
+
+| What you see | What to do |
+|---|---|
+| The page does not open | Check that the name points to this machine, then `sudo ufw allow 80,443/tcp` if `ufw` is on. Read `sudo journalctl -u caddy --no-pager` or `docker compose logs caddy` |
+| `address already in use` on port 80 or 443 | Another web server has the port: see [Behind a proxy you already run](#behind-a-proxy-you-already-run) |
+| `address already in use` on port 8080 | Set `listen` in `hub.toml` to a free port and use that port in the proxy |
+| `Pool overlaps` from Docker | Another network uses `172.30.0.0/24`: change the subnet, `ipv4_address` and `HOSTWATCH_TRUSTED_PROXIES` in `compose.yaml` together |
+| You changed the `Caddyfile` of a running Compose setup | `docker compose restart caddy` |
+| A private network without HTTPS | With systemd, set `listen = "0.0.0.0:8080"` and remove `trusted_proxies`. With Compose, delete the `caddy` service, add `ports: ["8080:8080"]` to `hub` and delete the `HOSTWATCH_TRUSTED_PROXIES` line. Anyone on that network can then read the traffic, and agents need `--allow-insecure-http` |
+| The hub is behind a home router | Forward ports 80 and 443 to it, or use Tailscale or Cloudflare Tunnel. The hub server itself often cannot reach its own public name: point the name at its local address in `/etc/hosts` |
 
 ## A mistyped public URL
 
