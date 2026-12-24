@@ -53,7 +53,7 @@ sudo systemctl enable --now hostwatch-hub
 curl -fs --retry 10 --retry-connrefused http://127.0.0.1:8080/healthz
 ```
 
-The last line prints `{"status":"ok"}`. If it prints nothing, look at `sudo journalctl -u hostwatch-hub`. Then put Caddy in front, with your name in the first line:
+The last line prints `{"status":"ok"}`. If it prints nothing, look at `sudo journalctl -u hostwatch-hub`. Then put Caddy in front, with your name in the first line. **This replaces `/etc/caddy/Caddyfile`.** If Caddy already serves something on this machine, add only the `hub.example.net { ... }` block to your own file and run `sudo systemctl reload caddy`. If nginx or another program already uses ports 80 and 443, do not install Caddy: see [Behind a proxy you already run](docs/deploy/hub.md#behind-a-proxy-you-already-run).
 
 ```sh
 sudo apt-get update && sudo apt-get install -y caddy
