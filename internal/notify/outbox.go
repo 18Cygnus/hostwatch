@@ -128,7 +128,7 @@ func (o *Outbox) troubled(message string, err error) {
 func (o *Outbox) recall(ctx context.Context, elapsed time.Duration) {
 	now := o.clock.Now()
 	err := o.db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) error {
-		recent, err := storemetrics.SentSince(ctx, tx, now.Add(-window).Unix())
+		recent, err := storemetrics.SentBetween(ctx, tx, now.Add(-window).Unix(), now.Unix())
 		for channel, times := range recent {
 			for _, at := range times {
 				o.lane(channel).sent = append(o.lane(channel).sent, elapsed-max(0, now.Sub(time.Unix(at+1, 0))))

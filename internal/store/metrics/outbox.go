@@ -71,8 +71,8 @@ func Settle(ctx context.Context, tx *sqlitex.Tx, id int64, s Settlement, now int
 	return err
 }
 
-func SentSince(ctx context.Context, tx *sqlitex.Tx, since int64) (map[string][]int64, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT channel_id, sent_at FROM notification_outbox WHERE state = 'sent' AND sent_at > ?", since)
+func SentBetween(ctx context.Context, tx *sqlitex.Tx, after, upTo int64) (map[string][]int64, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT channel_id, sent_at FROM notification_outbox WHERE state = 'sent' AND sent_at > ? AND sent_at <= ?", after, upTo)
 	if err != nil {
 		return nil, err
 	}

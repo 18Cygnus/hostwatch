@@ -783,6 +783,19 @@ func TestFR_NOTIF_04_L6_7_AfterARestartNoMessageWaitsForHours(t *testing.T) {
 	want(t, "due after at most an hour", w.net.times("phone")[:2], seconds(0, 3600))
 }
 
+func TestFR_NOTIF_04_L6_7_WhatWasSentBeforeTheClockWentBackDoesNotCountAsJustSent(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	flood(w, phone, "wake", 30)
+	w.clock.jump(-2 * time.Hour)
+	w.restart()
+	w.alert(phone)
+	w.step()
+	if got := len(w.net.received()); got != 31 {
+		t.Fatal(got)
+	}
+}
+
 func TestFR_NOTIF_04_L6_5_ARestartSendsNothingTwiceAndAFullQueueDoesNotFlood(t *testing.T) {
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
