@@ -34,6 +34,7 @@ type socket struct {
 	once    sync.Once
 	sent    []*icmp.Message
 	closed  bool
+	until   time.Time
 }
 
 func (s *socket) WriteTo(b []byte, to net.Addr) (int, error) {
@@ -78,7 +79,14 @@ func (s *socket) ReadFrom(b []byte) (int, net.Addr, error) {
 		return copy(b, p.data), p.from, nil
 	case <-s.expired:
 		return 0, nil, os.ErrDeadlineExceeded
+	case <-time.After(time.Until(s.until)):
+		return 0, nil, os.ErrDeadlineExceeded
 	}
+}
+
+func (s *socket) SetReadDeadline(t time.Time) error {
+	s.until = t
+	return nil
 }
 
 func (s *socket) SetDeadline(time.Time) error {
@@ -252,6 +260,38 @@ func TestFR_CHECK_05_1_ASlowLookupLeavesTimeForTheSecondAddress(t *testing.T) {
 	s := pingSpec("slow.test")
 	s.Timeout = 2 * time.Second
 	expect(t, pinging(n).Probe(t.Context(), s), "", 0)
+}
+
+func TestFR_CHECK_05_1_ALostEchoIsSentAgain(t *testing.T) {
+	for name, c := range map[string]struct {
+		answered int
+		late     time.Duration
+		low, top int
+	}{
+		"the second is answered":        {1, 20 * time.Millisecond, 20, 900},
+		"the first is answered so late": {0, 1300 * time.Millisecond, 1300, 1900},
+	} {
+		t.Run(name, func(t *testing.T) {
+			n := &network{}
+			n.answer = func(m *icmp.Message, to net.Addr) []packet {
+				if m.Body.(*icmp.Echo).Seq == c.answered {
+					sock := n.socks[0]
+					time.AfterFunc(c.late, func() { sock.replies <- echoBack(ipv4.ICMPTypeEchoReply)(m, to)[0] })
+				}
+				return nil
+			}
+			s := pingSpec("203.0.113.9")
+			s.Timeout = 3 * time.Second
+			got := pinging(n).Probe(t.Context(), s)
+			expect(t, got, "", 0)
+			if got.LatencyMS != nil && (*got.LatencyMS < c.low || *got.LatencyMS > c.top) {
+				t.Error("latency", *got.LatencyMS)
+			}
+			if len(n.socks) != 1 || len(n.socks[0].sent) != 2 {
+				t.Error("want one socket that sent twice, opened", n.opened)
+			}
+		})
+	}
 }
 
 func TestFR_CHECK_05_EveryPingCarriesItsOwnData(t *testing.T) {

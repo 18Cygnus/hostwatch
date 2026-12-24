@@ -60,26 +60,40 @@ func (p *Prober) echo(ctx context.Context, to netip.Addr) (time.Duration, error)
 	defer context.AfterFunc(ctx, func() { conn.SetDeadline(time.Unix(1, 0)) })()
 
 	nonce := []byte(rand.Text())
-	echo, err := (&icmp.Message{Type: request, Body: &icmp.Echo{Seq: 1, Data: nonce}}).Marshal(nil)
-	if err != nil {
-		return 0, err
-	}
-	elapsed := clock.Stopwatch()
-	if _, err := conn.WriteTo(echo, target); err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
-		return 0, Unreachable
-	}
 	packet := make([]byte, 1500)
+	var sent []func() time.Duration
+	deadline, _ := ctx.Deadline()
 	for {
-		n, from, err := conn.ReadFrom(packet)
+		turn, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		until, _ := turn.Deadline()
+		conn.SetReadDeadline(until)
+		if ctx.Err() != nil {
+			return 0, os.ErrDeadlineExceeded
+		}
+		echo, err := (&icmp.Message{Type: request, Body: &icmp.Echo{Seq: len(sent), Data: nonce}}).Marshal(nil)
 		if err != nil {
 			return 0, err
 		}
-		message, err := icmp.ParseMessage(reply.Protocol(), packet[:n])
-		if err != nil || message.Type != reply || from.String() != target.String() {
-			continue
+		sent = append(sent, clock.Stopwatch())
+		if _, err := conn.WriteTo(echo, target); err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
+			return 0, Unreachable
 		}
-		if body, ok := message.Body.(*icmp.Echo); ok && bytes.Equal(body.Data, nonce) {
-			return elapsed(), nil
+		for {
+			n, from, err := conn.ReadFrom(packet)
+			if errors.Is(err, os.ErrDeadlineExceeded) && until.Before(deadline) {
+				break
+			}
+			if err != nil {
+				return 0, err
+			}
+			message, err := icmp.ParseMessage(reply.Protocol(), packet[:n])
+			if err != nil || message.Type != reply || from.String() != target.String() {
+				continue
+			}
+			if body, ok := message.Body.(*icmp.Echo); ok && bytes.Equal(body.Data, nonce) && body.Seq < len(sent) {
+				return sent[body.Seq](), nil
+			}
 		}
 	}
 }
