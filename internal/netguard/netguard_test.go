@@ -742,6 +742,33 @@ func TestNFR_23_SlowReceiversStopAtTheDeadline(t *testing.T) {
 	settles(t, before)
 }
 
+func TestNFR_23_SwitchingProtocolsCannotOutliveTheDeadline(t *testing.T) {
+	url := raw(t, func(c net.Conn) {
+		io.WriteString(c, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n")
+		drain(c)
+	})
+	before := runtime.NumGoroutine()
+	req := request(t, deadline(t, 300*time.Millisecond), "GET", url, nil)
+	done := make(chan error, 1)
+	go func() {
+		resp, err := guard(off).Do(req, Options{})
+		if err == nil {
+			_, err = io.ReadAll(resp.Body)
+			resp.Body.Close()
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if e := wantCode(t, err, ConnectFailed); e.Status != 101 {
+			t.Error(e)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the call outlived its deadline")
+	}
+	settles(t, before)
+}
+
 func TestNFR_23_CancelEndsTheCallAndKeepsItsCause(t *testing.T) {
 	url := raw(t, drain)
 	before := runtime.NumGoroutine()

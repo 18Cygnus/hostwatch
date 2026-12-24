@@ -293,6 +293,10 @@ func (g *Guard) Do(req *http.Request, o Options) (*http.Response, error) {
 	if err != nil {
 		return nil, classify(req.Context(), err, handshakeFailed.Load())
 	}
+	if resp.StatusCode == http.StatusSwitchingProtocols {
+		resp.Body.Close()
+		return nil, StatusError(resp.StatusCode)
+	}
 	resp.Body = body{req.Context(), io.LimitReader(resp.Body, maxBodyBytes), resp.Body}
 	return resp, nil
 }
