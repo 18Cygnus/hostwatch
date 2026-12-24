@@ -68,7 +68,7 @@ func alarm(p *pass, r Rule, s subject, observed *float64) storeconfig.Alarm {
 	switch params := r.Params.(type) {
 	case *HostOfflineParams:
 		titled(" stopped reporting")
-		a.Lede = "No data from " + name + " for " + shortDuration(offlineAfter(r, s.host)) + ", so nothing on it can be checked."
+		a.Lede = "No data from " + name + " for " + shortDuration(offlineAfter(r, s.host)) + ", so its metrics are unknown."
 		a.Note = fmt.Sprintf("Expected %d per minute", 60/s.host.IntervalSeconds)
 	case *MetricThresholdParams:
 		threshold(params.Threshold)

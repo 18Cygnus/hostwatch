@@ -923,3 +923,15 @@ func TestFR_INC_01_L2_TheLedeCountsEveryFailureInARow(t *testing.T) {
 	w.wait(30 * time.Second)
 	w.want("SELECT lede FROM incidents", "Failed checks of web in a row: 52.")
 }
+
+func TestFR_INC_01_L2_TheOfflineLedeClaimsNoMoreThanTheHubKnows(t *testing.T) {
+	w := newWorld(t)
+	w.only("host_offline")
+	h := w.host("a")
+	h.up = true
+	w.wait(5 * time.Minute)
+	h.up = false
+	w.wait(5 * time.Minute)
+	w.want("SELECT title || ' | ' || lede || ' | ' || note FROM incidents",
+		"a stopped reporting | No data from a for 3m, so its metrics are unknown. | Expected 4 per minute")
+}
