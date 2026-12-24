@@ -520,17 +520,26 @@ func TestFR_HOST_07_AFailedDeleteKeepsTheHistoryAndCanBeRepeated(t *testing.T) {
 	if rec := f.send(t, "DELETE", "/api/v1/hosts/{host_id}", url, "", 500); strings.Contains(rec.Body.String(), "refused") {
 		t.Error(rec.Body)
 	}
-	if _, ok := f.agents.Host(host.AgentSecret); ok {
-		t.Error("revoked before the row delete, and stays revoked")
+	if _, ok := f.agents.Host(host.AgentSecret); !ok {
+		t.Error("the secret of a host that is still there was revoked")
 	}
 	if n := f.metricRows(t, host.HostID); n != before || n == 0 {
 		t.Error("metric rows went from", before, "to", n)
+	}
+	if err := f.push(t, host.HostID); err != nil {
+		t.Error("a host that was not deleted cannot report", err)
 	}
 	if got := f.host(t, host.HostID); got.Status != "ok" || got.Latest == nil {
 		t.Errorf("%+v", got)
 	}
 	f.exec(t, "DROP TRIGGER refuse")
 	f.send(t, "DELETE", "/api/v1/hosts/{host_id}", url, "", 204)
+	if _, ok := f.agents.Host(host.AgentSecret); ok {
+		t.Error("a deleted host keeps its secret")
+	}
+	if err := f.push(t, host.HostID); !errors.Is(err, ingest.ErrUnknownHost) {
+		t.Error("a deleted host still reports", err)
+	}
 	if n := f.metricRows(t, host.HostID); n != 0 {
 		t.Error(n, "metric rows left")
 	}
