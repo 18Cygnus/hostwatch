@@ -284,7 +284,7 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 			m.passBase = 0
 		}
 	}
-	m.dedup = dedup
+	m.dedup, m.host, m.check = dedup, s.hostID(), s.check != nil
 	v, observed := e.verdict(p, r, s, &m, active != nil)
 	if v == breach && !m.breach.on {
 		m.breachEval = e.eval

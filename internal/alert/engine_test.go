@@ -215,6 +215,23 @@ func TestFR_ALERT_07_L2_TwoOfflineRulesDoNotHoldEachOtherAndTheOldestTakesWhatIt
 	w.want("SELECT count(*) FROM incidents WHERE rule_kind = 'metric_threshold' AND status = 'open'", "1")
 }
 
+func TestFR_ALERT_16_L2_LeavingTheScopeBetweenTwoTicksStartsTheWindowAgain(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_almost_full")
+	h := w.host("a")
+	h.up, h.disk = true, 99
+	w.wait(105 * time.Second)
+	home := w.column("SELECT group_id FROM hosts WHERE id = ?", h.id)[0]
+	w.exec("UPDATE alert_rules SET scope_type = 'group', scope_id = ? WHERE id = ?", home, w.rule("disk_almost_full"))
+	w.step("move a away", true)
+	w.push(h)
+	w.exec("UPDATE hosts SET group_id = ? WHERE id = ?", home, h.id)
+	w.wait(105 * time.Second)
+	w.want("SELECT status FROM incidents")
+	w.wait(45 * time.Second)
+	w.want("SELECT status FROM incidents", "open")
+}
+
 func TestFR_ALERT_07_L2_OnlyAHolderOfAtLeastTheSameUrgencyHolds(t *testing.T) {
 	for urgency, want := range map[string][]string{"log": {"host_offline open", "metric_threshold open"}, "today": {"host_offline open"}} {
 		w := newWorld(t)

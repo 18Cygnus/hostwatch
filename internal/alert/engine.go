@@ -66,14 +66,14 @@ func (s span) lasted(now, long time.Duration) bool { return s.on && now-s.from >
 
 type pair struct {
 	condition
-	dedup                         string
-	judged                        time.Duration
-	breach, calm                  span
-	breachEval                    uint64
-	reports                       int
-	failBase, passBase            int
-	baselined, held, awaitingHost bool
-	countedEval                   uint64
+	dedup, host                          string
+	judged                               time.Duration
+	breach, calm                         span
+	breachEval                           uint64
+	reports                              int
+	failBase, passBase                   int
+	check, baselined, held, awaitingHost bool
+	countedEval                          uint64
 }
 
 type Engine struct {
@@ -278,9 +278,7 @@ func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 		}
 		e.closeUncovered(p, offline)
 	}
-	if p.all {
-		e.forget(p)
-	}
+	e.forget(p)
 	return e.report(p)
 }
 
@@ -384,7 +382,7 @@ func (p *pass) judges(ruleID string) bool {
 
 func (e *Engine) forget(p *pass) {
 	for key, m := range e.pairs {
-		if _, ok := p.covered[m.dedup]; !ok {
+		if _, ok := p.covered[m.dedup]; !ok && p.includes(m.host, m.check) {
 			delete(e.pairs, key)
 		}
 	}
