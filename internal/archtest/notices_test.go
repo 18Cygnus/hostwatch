@@ -22,6 +22,7 @@ func TestNFR_12_R0_03_EveryDependencyShipsItsLicense(t *testing.T) {
 		"dep/LICENSE":                   "the license of dep\n",
 		"dep/NOTICE":                    "the notice of dep\n",
 		"web/static/fonts/Face-OFL.txt": "the license of a font\n",
+		"web/static/Lucide-LICENSE.txt": "the license of the icons\n",
 	} {
 		path := filepath.Join(dir, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -42,7 +43,7 @@ func TestNFR_12_R0_03_EveryDependencyShipsItsLicense(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	out, err := run(script, "app")
-	for _, want := range []string{"the license of dep", "the notice of dep", "the license of a font", "example.test/dep v0.0.0", "The Go Authors"} {
+	for _, want := range []string{"the license of dep", "the notice of dep", "the license of a font", "the license of the icons", "example.test/dep v0.0.0", "The Go Authors"} {
 		if err != nil || !strings.Contains(out, want) {
 			t.Errorf("notices lack %q: %v\n%s", want, err, out)
 		}
@@ -55,5 +56,14 @@ func TestNFR_12_R0_03_EveryDependencyShipsItsLicense(t *testing.T) {
 	}
 	if out, err := run(script, "app"); err == nil {
 		t.Errorf("a dependency without a license does not stop the build:\n%s", out)
+	}
+}
+
+func TestNFR_20_R0_Q7_TheIconNoticeCoversLucideAndItsFeatherIcons(t *testing.T) {
+	notice := repoFile(t, "web/static/Lucide-LICENSE.txt")
+	for _, want := range []string{"ISC License", "Lucide Icons and Contributors", "corner-down-right", "corner-up-left", "The MIT License (MIT)", "Cole Bemis"} {
+		if !strings.Contains(notice, want) {
+			t.Errorf("the notice lacks %q", want)
+		}
 	}
 }

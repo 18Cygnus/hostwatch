@@ -6,6 +6,7 @@ notice() {
 }
 notice "Go $(go env GOVERSION)" "$(go env GOROOT)/LICENSE"
 for font in web/static/fonts/*-OFL.txt; do notice font "$font"; done
+notice icons web/static/Lucide-LICENSE.txt
 modules=$(go version -m "$@" | awk '$1 == "dep" { print $2 }' | sort -u)
 [ -n "$modules" ]
 for module in $modules; do
