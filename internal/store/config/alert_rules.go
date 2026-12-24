@@ -16,7 +16,11 @@ type AlertRule struct {
 	CreatedAt, UpdatedAt                         int64
 }
 
-type RuleChannel struct{ ID, Name, Type string }
+type RuleChannel struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
 
 func AlertRules(ctx context.Context, tx *sqlitex.Tx, id string) ([]AlertRule, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id, coalesce(preset_key, ''), name, kind, urgency, enabled, is_system, safety,

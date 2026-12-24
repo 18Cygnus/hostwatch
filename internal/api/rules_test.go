@@ -264,7 +264,7 @@ func TestFR_ALERT_01_RuleStatusAndHistoryComeFromIncidentsAndSilences(t *testing
 	if !s.LastFiredAt.Equal(now.Add(-time.Hour)) || !slices.Equal(s.FiredSlots7d, []int{19, 23, 27}) {
 		t.Error(s.LastFiredAt, s.FiredSlots7d)
 	}
-	if got := asText(s.Suppressed); got != `[{"rule_id":"`+ruleCPU+`","rule_name":"CPU busy","host":{"id":"`+hostID+`","name":"edge"},"reason":"host_offline"}]` {
+	if got := asText(s.Suppressed); got != `[{"rule_id":"`+ruleCPU+`","rule_name":"CPU busy","host":{"id":"`+hostID+`","name":"edge"},"check":null,"reason":"host_offline"}]` {
 		t.Error(got)
 	}
 	if other := w.rule(t, ruleCPU).Status; other.State != "ok" || other.LastFiredAt != nil || len(other.FiredSlots7d)+len(other.Suppressed) != 0 {
@@ -319,4 +319,109 @@ func presetsByKey(key string) []alert.Preset {
 		return nil
 	}
 	return []alert.Preset{p}
+}
+
+func TestFR_ALERT_01_A1_OneBrokenRuleIsShownAsBrokenAndTheListStillAnswers(t *testing.T) {
+	w := newRuleWorld(t)
+	w.exec(t, "UPDATE alert_rules SET params_json = ? WHERE id = ?", `{"fail_count":"3"}`, ruleCheck)
+	w.exec(t, "UPDATE alert_rules SET params_json = ? WHERE id = ?", `{"metric":"disk","threshold":90}`, ruleDisk)
+	list := w.list(t, "")
+	if len(list.Items) != 9 {
+		t.Fatal(len(list.Items))
+	}
+	for _, r := range list.Items {
+		broken := r.ID == ruleCheck || r.ID == ruleDisk
+		if (r.Status.Health == "broken") != broken || (asText(r.Params) == "{}") != (broken || r.ID == ruleOffline) {
+			t.Error(r.Name, asText(r.Params), asText(r.Status))
+		}
+	}
+	for _, id := range []string{ruleCheck, ruleDisk} {
+		got := w.rule(t, id)
+		if asText(got.Params) != "{}" || got.Status.Health != "broken" || *got.Status.HealthMessage != "invalid stored parameters" || got.Status.State != "ok" {
+			t.Error(asText(got))
+		}
+	}
+}
+
+func TestFR_ALERT_01_08_A3_AcknowledgedCheckAndHubIncidentsCountAndASilenceEndsAtItsSecond(t *testing.T) {
+	w := newRuleWorld(t)
+	now := w.clock.Now()
+	host := w.enroll(t, w.invite(t, ""), "edge").HostID
+	check := "chk_00000000000000000000000001"
+	w.exec(t, "INSERT INTO checks (id, name, type, target) VALUES (?, 'storefront', 'tcp', 'example.test:443')", check)
+	acked := w.ruleIncident(t, "a", ruleOffline, "ack", now.Add(-time.Hour))
+	w.exec(t, `INSERT INTO incident_events (id, incident_id, type, text, meta_json) VALUES ('iev_00000000000000000000000001', ?, 'held_back', 'h', ?)`,
+		acked, `{"rule_id":"`+ruleCPU+`","rule_name":"CPU busy","host_id":"`+host+`"}`)
+	onCheck := w.ruleIncident(t, "b", ruleCheck, "open", now.Add(-time.Hour))
+	w.exec(t, "UPDATE incidents SET subject_type = 'check', check_id = ?, check_name = 'storefront', host_name = NULL WHERE id = ?", check, onCheck)
+	onHub := w.ruleIncident(t, "c", ruleBackup, "open", now.Add(-time.Hour))
+	w.exec(t, "UPDATE incidents SET subject_type = 'hub', host_name = NULL WHERE id = ?", onHub)
+
+	got := w.rule(t, ruleOffline).Status
+	if got.State != "firing" || len(got.Firing) != 1 || len(got.Suppressed) != 1 {
+		t.Error("an acknowledged incident", asText(got))
+	}
+	for rule, want := range map[string]string{ruleCheck: "check " + check + " storefront", ruleBackup: "hub - Hub"} {
+		firing := w.rule(t, rule).Status.Firing
+		if len(firing) != 1 {
+			t.Fatal(rule, asText(firing))
+		}
+		id := "-"
+		if firing[0].SubjectID != nil {
+			id = *firing[0].SubjectID
+		}
+		if text := firing[0].SubjectType + " " + id + " " + firing[0].SubjectName; text != want {
+			t.Error(text, "want", want)
+		}
+	}
+	w.clock.Advance(time.Minute)
+	ends := w.clock.Now().Add(time.Second)
+	w.exec(t, `INSERT INTO silences (id, rule_id, starts_at, ends_at) VALUES ('sil_00000000000000000000000001', ?, ?, ?)`, ruleDisk, now.Unix(), ends.Unix())
+	if s := w.rule(t, ruleDisk).Status; s.State != "ok" || s.MutedUntil != nil || !w.clock.Now().Equal(ends) {
+		t.Error("a silence still covers at its end", asText(s), w.clock.Now())
+	}
+}
+
+func TestFR_ALERT_01_A6_HistoryHoldsWhatOpenedInTheStripOrIsStillOpen(t *testing.T) {
+	w := newRuleWorld(t)
+	now := w.clock.Now()
+	before := w.ruleIncident(t, "a", ruleDisk, "resolved", now.Add(-8*24*time.Hour))
+	w.exec(t, "UPDATE incidents SET resolved_at = ? WHERE id = ?", now.Add(-time.Hour).Unix(), before)
+	inside := w.ruleIncident(t, "b", ruleDisk, "resolved", now.Add(-6*24*time.Hour))
+	old := w.ruleIncident(t, "c", ruleDisk, "ack", now.Add(-30*24*time.Hour))
+	history := into[struct {
+		Episodes []readmodel.Episode `json:"episodes"`
+	}](t, w.get(t, "/api/v1/alert-rules/{rule_id}/history", "/api/v1/alert-rules/"+ruleDisk+"/history", w.viewer), 200)
+	var got []string
+	for _, e := range history.Episodes {
+		got = append(got, e.IncidentID)
+	}
+	if !slices.Equal(got, []string{inside, old}) {
+		t.Error(got, "want", inside, old)
+	}
+}
+
+func TestFR_ALERT_07_3_A5_EveryHeldBackSubjectIsListedWithItsCheck(t *testing.T) {
+	w := newRuleWorld(t)
+	host := w.enroll(t, w.invite(t, ""), "edge").HostID
+	shop, api := "chk_00000000000000000000000001", "chk_00000000000000000000000002"
+	w.exec(t, "INSERT INTO checks (id, name, type, target) VALUES (?, 'storefront', 'tcp', 'a.test:443'), (?, 'api', 'tcp', 'b.test:443')", shop, api)
+	open := w.ruleIncident(t, "a", ruleOffline, "open", w.clock.Now())
+	for i, meta := range []string{
+		`"rule_id":"` + ruleCheck + `","rule_name":"Uptime check failing","check_id":"` + shop + `"`,
+		`"rule_id":"` + ruleCheck + `","rule_name":"Uptime check failing","check_id":"` + api + `"`,
+		`"rule_id":"` + ruleCPU + `","rule_name":"CPU busy","check_id":null`,
+	} {
+		w.exec(t, "INSERT INTO incident_events (id, incident_id, type, text, meta_json) VALUES (?, ?, 'held_back', 'h', ?)",
+			fmt.Sprintf("iev_%026d", i), open, `{"host_id":"`+host+`",`+meta+`}`)
+	}
+	ref := func(rule, name, check string) string {
+		return `{"rule_id":"` + rule + `","rule_name":"` + name + `","host":{"id":"` + host + `","name":"edge"},"check":` + check + `,"reason":"host_offline"}`
+	}
+	want := "[" + ref(ruleCPU, "CPU busy", "null") + "," +
+		ref(ruleCheck, "Uptime check failing", `{"id":"`+api+`","name":"api"}`) + "," +
+		ref(ruleCheck, "Uptime check failing", `{"id":"`+shop+`","name":"storefront"}`) + "]"
+	if got := asText(w.rule(t, ruleOffline).Status.Suppressed); got != want {
+		t.Error(got, "want", want)
+	}
 }

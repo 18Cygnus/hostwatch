@@ -188,7 +188,7 @@ func (v rules) create(w http.ResponseWriter, r *http.Request) error {
 		if preset.Kind != kind {
 			return fieldRefused("kind", "invalid_format", "The preset has another kind.")
 		}
-		stored, err := alert.Stored(kind, preset.Params)
+		stored, err := preset.Decode()
 		if err != nil {
 			return err
 		}
@@ -289,14 +289,14 @@ func (v rules) update(w http.ResponseWriter, r *http.Request) error {
 		fields []string
 	)
 	if err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
-		found, err := storeconfig.AlertRules(ctx, tx, id)
+		found, err := alert.Rules(ctx, tx, id)
 		if err != nil {
 			return err
 		}
 		if len(found) == 0 {
 			return storeconfig.ErrNotFound
 		}
-		old := found[0]
+		old, params := found[0].AlertRule, found[0].Params
 		if old.System {
 			var bad invalid
 			for _, field := range in.sent() {
@@ -305,10 +305,6 @@ func (v rules) update(w http.ResponseWriter, r *http.Request) error {
 			if err := bad.err(); err != nil {
 				return err
 			}
-		}
-		params, err := ruleParams(ctx, tx, old)
-		if err != nil {
-			return err
 		}
 		before, err := json.Marshal(params)
 		if err != nil {

@@ -10,6 +10,7 @@ func BackupLocalDir(tx *sqlitex.Tx) (dir string, err error) {
 	return dir, tx.QueryRow("SELECT local_dir FROM backup_settings").Scan(&dir)
 }
 
-func StaleAfterHours(ctx context.Context, tx *sqlitex.Tx) (hours int, err error) {
-	return hours, tx.QueryRowContext(ctx, "SELECT stale_after_hours FROM backup_settings").Scan(&hours)
+func BackupRule(ctx context.Context, tx *sqlitex.Tx) (enabled bool, staleAfterHours int, err error) {
+	err = tx.QueryRowContext(ctx, "SELECT enabled, stale_after_hours FROM backup_settings").Scan(&enabled, &staleAfterHours)
+	return enabled, staleAfterHours, err
 }

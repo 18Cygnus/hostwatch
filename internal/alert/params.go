@@ -63,7 +63,8 @@ type HostRebootedParams struct {
 }
 
 type BackupStaleParams struct {
-	MaxAgeHours int `json:"-"`
+	MaxAgeHours    int  `json:"-"`
+	BackupsEnabled bool `json:"-"`
 }
 
 var operators = map[string]string{"above": "gt", "below": "lt"}
@@ -90,12 +91,26 @@ func Defaults(k Kind) Params {
 	return nil
 }
 
-func Stored(k Kind, data string) (Params, error) {
+func stored(k Kind, data string) (Params, error) {
 	p := Defaults(k)
 	if p == nil {
 		return nil, fmt.Errorf("alert: unknown rule kind %q", k)
 	}
-	return p, json.Unmarshal([]byte(data), p)
+	if err := json.Unmarshal([]byte(data), p); err != nil {
+		return nil, err
+	}
+	view, err := json.Marshal(p.View())
+	if err != nil {
+		return nil, err
+	}
+	var shown map[string]jsontext.Value
+	if err := json.Unmarshal(view, &shown); err != nil {
+		return nil, err
+	}
+	if bad := Apply(Defaults(k), shown); bad != nil {
+		return nil, fmt.Errorf("alert: %s %s", bad[0].Field, bad[0].Code)
+	}
+	return p, nil
 }
 
 func Apply(p Params, sent map[string]jsontext.Value) []FieldError {
@@ -187,10 +202,7 @@ func (p *CheckFailingParams) View() map[string]any {
 }
 
 func (p *MetricThresholdParams) operator() string {
-	if p.Op == "lt" {
-		return "below"
-	}
-	return "above"
+	return map[string]string{"gt": "above", "lt": "below"}[p.Op]
 }
 
 func (p *MetricThresholdParams) read(r *reader) {
@@ -225,6 +237,10 @@ func (p *MetricThresholdParams) read(r *reader) {
 	}
 	if want := metricOperator[p.Metric]; p.operator() != want {
 		r.fail("operator", "invalid_format", "Must be "+want+" for "+p.Metric+".")
+		return
+	}
+	if p.Op == "gt" && p.Threshold > 99 {
+		r.fail("threshold", "out_of_range", "Must be at most 99 for above.")
 		return
 	}
 	if p.Clear != nil && (p.Op == "gt" && *p.Clear > p.Threshold || p.Op == "lt" && *p.Clear < p.Threshold) {

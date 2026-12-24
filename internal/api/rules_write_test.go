@@ -19,6 +19,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/18cygnus/hostwatch/internal/proto"
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
@@ -96,7 +97,7 @@ func TestFR_ALERT_03_1_4_L1_02_LimitsAreCheckedOnCreateAndOnPatch(t *testing.T) 
 	for _, ok := range []string{
 		`{"name":"x","kind":"host_offline","for_seconds":0,"remind_every_seconds":0}`,
 		`{"name":"` + long(100) + `","kind":"host_offline","for_seconds":7200,"remind_every_seconds":604800,"runbook":"` + long(4000) + `"}`,
-		`{"name":"x","kind":"metric_threshold","params":{"metric":"cpu","operator":"above","threshold":100,"clear_threshold":100}}`,
+		`{"name":"x","kind":"metric_threshold","params":{"metric":"cpu","operator":"above","threshold":99,"clear_threshold":99}}`,
 		`{"name":"x","kind":"check_failing","params":{"consecutive_failures":10,"recover_passes":10}}`,
 		`{"name":"x","kind":"cert_expiry","params":{"days_below":90}}`,
 	} {
@@ -233,7 +234,7 @@ func TestFR_ALERT_02_L1_05_CreateFromAPreset(t *testing.T) {
 	w.refused(t, "POST", "", `{"name":"RAM","kind":"host_offline","preset_key":"ram_low"}`, "422 validation_failed kind")
 	got := w.createRule(t, `{"name":"RAM","kind":"metric_threshold","preset_key":"ram_low","params":{"threshold":5}}`)
 	if *got.PresetKey != "ram_low" || !got.Enabled || got.Urgency != "today" || got.ForSeconds != 300 || got.RemindEverySeconds != 14400 ||
-		!got.NotifyOnClear || got.Safety || got.IsSystem || len(got.Channels) != 1 || got.Channels[0] != (channelRef{channel, "channel a", "ntfy"}) ||
+		!got.NotifyOnClear || got.Safety || got.IsSystem || len(got.Channels) != 1 || got.Channels[0] != (storeconfig.RuleChannel{ID: channel, Name: "channel a", Type: "ntfy"}) ||
 		asText(got.Params) != `{"clear_threshold":15,"metric":"mem_available","operator":"below","recover_for_seconds":120,"threshold":5}` {
 		t.Error(asText(got))
 	}
@@ -658,7 +659,7 @@ func TestFR_AUTH_08_L1_08_ConcurrentAdminsKeepBothChangesAndReadersCannotWrite(t
 	for i := range 20 {
 		var wg sync.WaitGroup
 		for as, body := range map[cred]string{
-			w.admin: fmt.Sprintf(`{"name":"n%d","params":{"threshold":%d}}`, i, 81+i),
+			w.admin: fmt.Sprintf(`{"name":"n%d","params":{"threshold":%d}}`, i, 79+i),
 			bea:     fmt.Sprintf(`{"runbook":"r%d","params":{"clear_threshold":%d}}`, i, 50+i),
 		} {
 			wg.Go(func() {
@@ -669,7 +670,7 @@ func TestFR_AUTH_08_L1_08_ConcurrentAdminsKeepBothChangesAndReadersCannotWrite(t
 		}
 		wg.Wait()
 		got := w.rule(t, ruleDisk)
-		want := fmt.Sprintf(`n%d r%d {"clear_threshold":%d,"metric":"disk","operator":"above","recover_for_seconds":120,"threshold":%d}`, i, i, 50+i, 81+i)
+		want := fmt.Sprintf(`n%d r%d {"clear_threshold":%d,"metric":"disk","operator":"above","recover_for_seconds":120,"threshold":%d}`, i, i, 50+i, 79+i)
 		if text := got.Name + " " + got.Runbook + " " + asText(got.Params); text != want {
 			t.Fatal("a change was lost:", text, "want", want)
 		}

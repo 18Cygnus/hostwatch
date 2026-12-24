@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
+	"maps"
 	"slices"
 	"testing"
 )
@@ -62,7 +63,10 @@ func TestFR_ALERT_03_L1_02_EveryParameterAtItsLimitAndOneBeyond(t *testing.T) {
 		{BackupStale, `{"max_age_hours":1}`, "params.max_age_hours out_of_range"},
 		{BackupStale, `{"max_age_hours":721}`, "params.max_age_hours out_of_range"},
 		{MetricThreshold, `{"metric":"cpu","operator":"above","threshold":1}`, ""},
-		{MetricThreshold, `{"metric":"cpu","operator":"above","threshold":100,"clear_threshold":100}`, ""},
+		{MetricThreshold, `{"metric":"cpu","operator":"above","threshold":99,"clear_threshold":99}`, ""},
+		{MetricThreshold, `{"metric":"cpu","operator":"above","threshold":99.1}`, "params.threshold out_of_range"},
+		{MetricThreshold, `{"metric":"disk","operator":"above","threshold":100}`, "params.threshold out_of_range"},
+		{MetricThreshold, `{"metric":"mem_available","operator":"below","threshold":100}`, ""},
 		{MetricThreshold, `{"metric":"cpu","operator":"above","threshold":90.5,"clear_threshold":1}`, ""},
 		{MetricThreshold, `{"metric":"disk","operator":"above","threshold":0.9}`, "params.threshold out_of_range"},
 		{MetricThreshold, `{"metric":"disk","operator":"above","threshold":100.1}`, "params.threshold out_of_range"},
@@ -131,7 +135,7 @@ func TestFR_ALERT_01_1_L1_03_AKindRefusesTheParametersOfAnother(t *testing.T) {
 }
 
 func TestFR_ALERT_01_3_ParametersReadBackWithoutChange(t *testing.T) {
-	for _, stored := range []struct {
+	for _, saved := range []struct {
 		kind Kind
 		data string
 	}{
@@ -143,7 +147,7 @@ func TestFR_ALERT_01_3_ParametersReadBackWithoutChange(t *testing.T) {
 		{CertExpiry, `{"days_left":30}`},
 		{HostRebooted, `{"uptime_below_seconds":60,"auto_resolve_seconds":900}`},
 	} {
-		p, err := Stored(stored.kind, stored.data)
+		p, err := stored(saved.kind, saved.data)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -151,22 +155,44 @@ func TestFR_ALERT_01_3_ParametersReadBackWithoutChange(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if bad := apply(t, p, string(view)); bad != nil && stored.kind != DiskForecast {
-			t.Error(stored.kind, bad)
+		if bad := apply(t, p, string(view)); bad != nil {
+			t.Error(saved.kind, bad)
 		}
 		again, err := jsonv2.Marshal(p)
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := stored.data
-		if stored.kind == DiskForecast {
+		want := saved.data
+		if saved.kind == DiskForecast {
 			want = `{"horizon_seconds":7200,"min_used_pct":80,"lookback_seconds":3600,"clear_horizon_seconds":14400}`
 		}
 		if string(again) != want {
-			t.Error(stored.kind, string(again), "want", want)
+			t.Error(saved.kind, string(again), "want", want)
 		}
 	}
-	if _, err := Stored("load", `{}`); err == nil {
+	if _, err := stored("load", `{}`); err == nil {
 		t.Error("an unknown kind was read")
+	}
+}
+
+func TestFR_ALERT_01_A3_APresetStartsFromTheDefaultsOfItsKind(t *testing.T) {
+	for _, preset := range Presets {
+		if preset.Unavailable != "" || preset.Kind == MetricThreshold {
+			continue
+		}
+		seeded, err := preset.Decode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := Defaults(preset.Kind).View(), seeded.View(); !maps.Equal(got, want) {
+			t.Error(preset.Key, got, "want", want)
+		}
+		got, err := jsonv2.Marshal(Defaults(preset.Kind))
+		if err != nil || string(got) != preset.Params {
+			t.Error(preset.Key, string(got), "want", preset.Params, err)
+		}
+	}
+	if got := Defaults(MetricThreshold).(*MetricThresholdParams).RecoverForSeconds; got != 120 {
+		t.Error("recover_for_seconds starts at", got)
 	}
 }
