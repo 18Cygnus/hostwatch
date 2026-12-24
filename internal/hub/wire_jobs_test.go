@@ -181,6 +181,39 @@ func TestFR_METRIC_04_OldHostwatchRowsAreRemovedAndOpenIncidentsKept(t *testing.
 	}
 }
 
+func TestFR_INC_09_1_2_L3_10_OldResolvedIncidentsLeaveWithTheirTimelineAndOpenAndLatchedOnesStay(t *testing.T) {
+	db, fake := openAt(t, t.TempDir()), testkit.NewClock()
+	for n, row := range []struct {
+		days    int64
+		latched bool
+		open    bool
+	}{{366, false, false}, {364, false, false}, {28, false, false}, {730, false, true}, {730, true, false}} {
+		id := fmt.Sprintf("inc_%026d", n)
+		status, resolved, reason := "resolved", fmt.Sprint(testkit.Epoch.Unix()-row.days*86400), "'recovered'"
+		if row.open {
+			status, resolved, reason = "open", "NULL", "NULL"
+		}
+		statements(t, db.Hostwatch.Writer, fmt.Sprintf(`INSERT INTO incidents (id, rule_name, rule_kind, urgency, severity, dedup_key, subject_type, title, status, opened_at, resolved_at, resolve_reason, manual_latch)
+			VALUES ('%s', 'r', 'k', 'wake', 'crit', '%s', 'hub', '%d', '%s', 1, %s, %s, %t)`, id, id, row.days, status, resolved, reason, row.latched),
+			fmt.Sprintf("INSERT INTO incident_events (id, incident_id, ts, type, text) VALUES ('iev_%026d', '%s', 1, 'opened', '%d')", n, id, row.days))
+	}
+	left := func(want ...string) {
+		t.Helper()
+		for _, query := range []string{"SELECT title FROM incidents ORDER BY id", "SELECT text FROM incident_events ORDER BY id"} {
+			if got := dump(t, db.Hostwatch.Reader, query); !slices.Equal(got, want) {
+				t.Error(query, got, want)
+			}
+		}
+	}
+	jobs := newJobs(db, fake, slog.New(slog.DiscardHandler))
+	jobs.tick(t.Context())
+	left("364", "28", "730", "730")
+	statements(t, db.Hostwatch.Writer, "UPDATE hub_settings SET retention_incident_days = 30")
+	fake.Advance(25 * time.Hour)
+	jobs.tick(t.Context())
+	left("28", "730", "730")
+}
+
 func TestFR_HOST_07_2_H3_08_TheSweepRunsWhenTheHubStarts(t *testing.T) {
 	o, logs := options(t)
 	db, err := sqlitex.Open(t.Context(), sqlitex.Options{Dir: o.Config.DataDir})
