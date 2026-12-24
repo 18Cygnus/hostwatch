@@ -143,6 +143,10 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, firing bool) (verd
 	switch params := r.Params.(type) {
 	case *HostOfflineParams:
 		h := e.hosts[s.id]
+		if !m.baselined && h.eval != e.eval {
+			m.countedEval = h.eval
+		}
+		m.baselined = true
 		if h.eval != m.countedEval {
 			m.reports, m.countedEval = m.reports+1, h.eval
 		}

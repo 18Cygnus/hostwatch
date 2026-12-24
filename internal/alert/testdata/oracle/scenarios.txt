@@ -6282,6 +6282,274 @@ push h2 cpu=safe mem=safe
 push h3
 tick
 end | 1/0 0/0 0/0 0/0 1/1 1/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0
+seq reports_before_a_reset_do_not_bring_a_host_back (E4, decision 7)
+wait 15 | 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+push h1 cpu=safe mem=safe
+push h3
+tick
+wait 15
+probe c1 ok
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h1 cpu=safe mem=safe
+push h2 cpu=safe mem=safe
+push h3
+tick
+wait 15
+push h1 cpu=safe mem=safe
+push h3
+tick
+wait 15
+probe c1 ok
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h1 cpu=safe mem=safe
+push h2 cpu=safe mem=safe
+push h3
+tick
+wait 15
+push h1 cpu=safe mem=safe
+push h3
+tick
+wait 15
+probe c1 ok
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h1 cpu=safe mem=safe
+push h2 cpu=safe mem=safe
+push h3
+tick
+wait 15
+push h1 cpu=safe mem=safe
+push h3
+tick
+wait 15
+probe c1 ok
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h1 cpu=safe mem=safe
+push h2 cpu=safe mem=safe
+push h3
+tick
+wait 15
+push h1 cpu=safe mem=safe
+push h3
+tick
+wait 15
+probe c1 ok
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h1 cpu=safe mem=safe
+push h2 cpu=safe mem=safe
+push h3
+tick
+wait 15
+push h1 cpu=safe mem=safe
+push h3
+tick
+wait 15
+probe c1 ok
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h1 cpu=safe mem=safe
+push h2 cpu=safe mem=safe
+push h3
+tick
+wait 15
+push h3
+tick
+wait 15
+probe c1 fail
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h2 cpu=safe mem=safe
+push h3
+tick
+wait 15
+push h3
+tick
+wait 15
+probe c1 fail
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h2 cpu=safe mem=safe
+push h3
+tick | 1open 0 0 0+1 1open 0 0 0 0 0 0 0 0 0
+wait 15
+push h3
+tick
+wait 15
+probe c1 fail
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h2 cpu=safe mem=safe
+push h3
+tick
+wait 15
+push h3
+tick
+wait 15
+probe c1 fail
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h2 cpu=safe mem=safe
+push h3
+tick
+wait 15
+push h3
+tick
+wait 15
+probe c1 fail
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h2 cpu=safe mem=safe
+push h3
+tick
+wait 15
+push h3
+tick
+wait 15
+probe c1 fail
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h2 cpu=safe mem=safe
+push h3
+tick
+wait 15
+push h3
+tick
+wait 15
+probe c1 fail
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h2 cpu=safe mem=safe
+push h3
+tick
+wait 15
+push h3
+tick
+wait 15
+probe c1 fail
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h2 cpu=safe mem=safe
+push h3
+tick
+wait 15
+push h3
+tick
+wait 15
+probe c1 fail
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h2 cpu=safe mem=safe
+push h3
+tick
+wait 15
+push h3
+tick
+wait 15
+probe c1 fail
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h2 cpu=safe mem=safe
+push h3
+tick
+wait 15
+push h1 cpu=safe mem=safe
+push h3
+tick
+wait 15
+probe c1 ok
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h1 cpu=safe mem=safe | 1recovered 0 0 0+1 1open 0 0 0 0 0 0 0 0 0
+push h2 cpu=safe mem=safe
+push h3
+tick
+wait 15
+push h1 cpu=safe mem=safe
+push h3
+tick
+wait 15
+probe c1 ok
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h1 cpu=safe mem=safe | 1recovered 0 0 0+1 1recovered 0 0 0 0 0 0 0 0 0
+push h2 cpu=safe mem=safe
+push h3
+tick
+rule offline off
+rule offline on
+reopen offline:h1 | 1open 0 0 0+1 1recovered 0 0 0 0 0 0 0 0 0
+tick
+wait 15
+probe c1 ok
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h1 cpu=safe mem=safe
+push h2 cpu=safe mem=safe
+push h3
+tick
+wait 15
+push h1 cpu=safe mem=safe | 1recovered 0 0 0+1 1recovered 0 0 0 0 0 0 0 0 0
+push h3
+tick
+wait 15
+probe c1 ok
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h1 cpu=safe mem=safe
+push h2 cpu=safe mem=safe
+push h3
+tick
+move h1 away
+tick
+move h1 home
+reopen offline:h1 | 1open 0 0 0+1 1recovered 0 0 0 0 0 0 0 0 0
+wait 15
+probe c1 ok
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h1 cpu=safe mem=safe
+push h2 cpu=safe mem=safe
+push h3
+tick
+wait 15
+push h1 cpu=safe mem=safe | 1recovered 0 0 0+1 1recovered 0 0 0 0 0 0 0 0 0
+push h3
+tick
+wait 15
+probe c1 ok
+probe c2 ok
+probe c3 ok
+probe c4 ok
+push h1 cpu=safe mem=safe
+push h2 cpu=safe mem=safe
+push h3
+tick
+end | 1/3 0/0 0/0 0/0 1/1 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0 0/0
 seq out_and_back_between_two_ticks (decision 7)
 wait 15 | 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 push h1 cpu=safe mem=safe

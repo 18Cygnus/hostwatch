@@ -232,6 +232,28 @@ func TestFR_ALERT_16_L2_LeavingTheScopeBetweenTwoTicksStartsTheWindowAgain(t *te
 	w.want("SELECT status FROM incidents", "open")
 }
 
+func TestFR_ALERT_16_L2_AReportFromBeforeAResetDoesNotBringAHostBack(t *testing.T) {
+	w := newWorld(t)
+	w.only("host_offline")
+	h := w.host("a")
+	h.up = true
+	w.wait(5 * time.Minute)
+	h.up = false
+	w.wait(4 * time.Minute)
+	h.up, h.due = true, w.clock.Elapsed()
+	w.wait(time.Minute)
+	h.up = false
+	w.enable("host_offline", false)
+	w.enable("host_offline", true)
+	w.reopen("host_offline", "a")
+	w.evaluate(true)
+	w.push(h)
+	w.want("SELECT status FROM incidents", "open")
+	w.clock.Advance(15 * time.Second)
+	w.push(h)
+	w.want("SELECT status || ' ' || resolve_reason FROM incidents", "resolved recovered")
+}
+
 func TestFR_ALERT_07_L2_OnlyAHolderOfAtLeastTheSameUrgencyHolds(t *testing.T) {
 	for urgency, want := range map[string][]string{"log": {"host_offline open", "metric_threshold open"}, "today": {"host_offline open"}} {
 		w := newWorld(t)
