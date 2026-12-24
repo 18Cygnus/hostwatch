@@ -52,7 +52,7 @@ sudo systemctl enable --now hostwatch-hub
 curl -fs --retry 10 --retry-connrefused http://127.0.0.1:8080/healthz
 ```
 
-The last line prints `{"status":"ok"}`. If it prints nothing, look at `sudo journalctl -u hostwatch-hub`. Then put Caddy in front, with your name in the first line. **This replaces `/etc/caddy/Caddyfile`.** If Caddy already serves something on this machine, add only the `hub.example.net { ... }` block to your own file and run `sudo systemctl reload caddy`. If nginx or another program already uses ports 80 and 443, do not install Caddy: see [Behind a proxy you already run](docs/deploy/hub.md#behind-a-proxy-you-already-run).
+The last line prints `{"status":"ok"}`. If it prints nothing, look at `sudo journalctl -u hostwatch-hub --no-pager`. Then put Caddy in front, with your name in the first line. **This replaces `/etc/caddy/Caddyfile`.** If Caddy already serves something on this machine, add only the `hub.example.net { ... }` block to your own file and run `sudo systemctl reload caddy`. If nginx or another program already uses ports 80 and 443, do not install Caddy: see [Behind a proxy you already run](docs/deploy/hub.md#behind-a-proxy-you-already-run).
 
 ```sh
 sudo apt-get update && sudo apt-get install -y caddy
@@ -100,7 +100,7 @@ It prints `{"status":"ok"}`. If it does not, see [Problems](docs/deploy/hub.md#p
 ## Create the admin account
 
 1. Read the setup code from the hub log, on the line with `setup_code=`. It is valid for 60 minutes; a restart prints a new one.
-   - systemd: `sudo journalctl -u hostwatch-hub`
+   - systemd: `sudo journalctl -u hostwatch-hub --no-pager`
    - Docker: `docker compose logs hub`
 2. Open `https://hub.example.net` and enter the code.
 3. Save the recovery key in your password manager. It is the key that encrypts the secrets in the database.

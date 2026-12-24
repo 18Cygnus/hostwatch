@@ -24,7 +24,7 @@ The host downloads the release from `github.com`. To use a mirror, pass the addr
 | 3 | unsupported system or architecture, use Docker |
 | 4 | download or checksum failed, or the new binary does not run here; the installed agent is unchanged |
 | 5 | enrollment failed |
-| 6 | the service did not start, see `journalctl -u hostwatch-agent` |
+| 6 | the service did not start, see `journalctl -u hostwatch-agent --no-pager` |
 | 7 | no push acknowledged within 60 seconds: the message says whether the hub refuses the credentials, otherwise check hub URL, port, architecture or clock |
 
 `--interval` and `--allow-insecure-http` are kept in `/etc/systemd/system/hostwatch-agent.service.d/`, in `interval.conf` and `insecure-http.conf`, and survive updates. To go back to the default, delete the file and run `sudo systemctl daemon-reload && sudo systemctl restart hostwatch-agent`.

@@ -120,7 +120,7 @@ function setupPage(el){
       <h1>Set up hostwatch</h1>
       <p>Enter the setup code from the hub log. It proves you control the machine this hub runs on.</p>
       ${gateForm(html`${gateField({name: 'setup_code', label: 'Setup code', hint: '12 characters, valid for 60 minutes.'})}
-        <p class="m-info">It is in the hub log, on the line with <code>setup_code=</code>. With systemd: <code>sudo journalctl -u hostwatch-hub</code>. With Docker: <code>docker compose logs hub</code>. A restart, such as <code>sudo systemctl restart hostwatch-hub</code>, prints a new code.</p>`, 'Continue')}
+        <p class="m-info">It is in the hub log, on the line with <code>setup_code=</code>. With systemd: <code>sudo journalctl -u hostwatch-hub --no-pager</code>. With Docker: <code>docker compose logs hub</code>. A restart, such as <code>sudo systemctl restart hostwatch-hub</code>, prints a new code.</p>`, 'Continue')}
     </section>
     <section data-step="2" hidden></section>
     <section data-step="3" hidden>

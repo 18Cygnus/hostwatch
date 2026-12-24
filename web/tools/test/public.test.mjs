@@ -74,7 +74,7 @@ test('FR_SETUP_03 U7_1 an empty hub goes through code, recovery key and admin to
   const app = await release(t, hub);
   await says(app, 'Set up hostwatch');
   assert.match(gate(app).textContent, /Step 1 of 3/);
-  assert.match(shown(app), /hub log.*setup_code=.*sudo journalctl -u hostwatch-hub.*docker compose logs hub.*sudo systemctl restart hostwatch-hub/);
+  assert.match(shown(app), /hub log.*setup_code=.*sudo journalctl -u hostwatch-hub --no-pager.*docker compose logs hub.*sudo systemctl restart hostwatch-hub/);
   assert.equal(submitButton(app).disabled, true);
   assert.ok([...app.document.forms].every((form) => form.method === 'post'));
   await toKey(app);
