@@ -364,6 +364,9 @@ func (v rules) update(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
+		if rule.Enabled != old.Enabled || rule.ScopeType != old.ScopeType || rule.ScopeID != old.ScopeID || metricOf(params) != metric {
+			v.engine.Reset(id)
+		}
 		if view, err = v.view(ctx, tx, id, now); err != nil {
 			return err
 		}
@@ -374,13 +377,7 @@ func (v rules) update(w http.ResponseWriter, r *http.Request) error {
 		if rebound {
 			meta["channel_ids"] = channels
 		}
-		if err := audited(tx, r, now, "alert_rule.update", "alert_rule", id, meta); err != nil {
-			return err
-		}
-		if rule.Enabled != old.Enabled || rule.ScopeType != old.ScopeType || rule.ScopeID != old.ScopeID || metricOf(params) != metric {
-			v.engine.Reset(id)
-		}
-		return nil
+		return audited(tx, r, now, "alert_rule.update", "alert_rule", id, meta)
 	}); err != nil {
 		return err
 	}

@@ -185,3 +185,15 @@ func failing(failures int) func(*sqlitex.Tx) error {
 		return err
 	}
 }
+
+func TestFR_ALERT_04_L2_10_APatchThatEndsAPendingRuleSaysOkAtOnce(t *testing.T) {
+	w := newWatched(t, ruleCPU)
+	w.exec(t, `UPDATE alert_rules SET params_json = '{"metric":"cpu","op":"gt","threshold":10,"clear":5,"recover_for_seconds":0}', for_seconds = 300 WHERE id = ?`, ruleCPU)
+	w.app(t)
+	w.watch(t, time.Minute)
+	w.published()
+	got := w.patchRule(t, ruleCPU, `{"params":{"metric":"disk","operator":"above","threshold":99,"clear_threshold":98}}`, 200)
+	if events := w.published(); got.Status.State != "ok" || len(events) != 1 || events[0] != `rule.state_changed {"rule_id":"`+ruleCPU+`","state":"ok"}` {
+		t.Error(got.Status.State, events)
+	}
+}
