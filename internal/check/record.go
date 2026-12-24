@@ -142,6 +142,9 @@ func observe(ctx context.Context, tx *sqlitex.Tx, state *storemetrics.CheckState
 	}
 	state.State, state.LastError = ok, ""
 	state.Failures, state.Successes = 0, state.Successes+1
+	if state.Successes < slowCycles {
+		return nil
+	}
 	slow, err := storemetrics.LastCyclesSlow(ctx, tx, state.CheckID, slowCycles, at)
 	if slow {
 		state.State = warn

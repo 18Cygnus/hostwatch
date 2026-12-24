@@ -995,3 +995,32 @@ func TestFR_CHECK_06_C2_05_AHubWithNoRouteStoresNoResultAndKeepsStateAndCounters
 		t.Fatal("a hub with no route is not a change of the check", got)
 	}
 }
+
+func TestFR_CHECK_06_4_C2_08_SlowCyclesOfAnOldTargetDoNotWarnAboutTheNewOne(t *testing.T) {
+	w := newSched(t, 16)
+	id := w.add(1, func(c *storeconfig.Check) { c.IntervalSeconds, c.SlowMS, c.Retries = 30, ms(100), 0 })
+	cycle := func() string {
+		w.turn()
+		w.advance(30 * time.Second)
+		return w.state(id).State
+	}
+	w.probing(slow)
+	cycle()
+	cycle()
+	if got := cycle(); got != "warn" {
+		t.Fatal(got)
+	}
+	c := w.stored(id)
+	c.Target = "new.test:80"
+	w.save(c)
+	if err := w.DB.Metrics.Writer.Do(w.ctx, func(tx *sqlitex.Tx) error {
+		return storemetrics.SaveCheckState(w.ctx, tx, storemetrics.CheckState{CheckID: id, State: "unknown", Since: 1})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"ok", "ok", "warn"} {
+		if got := cycle(); got != want {
+			t.Fatal(i, got, "want", want, w.standing(id))
+		}
+	}
+}
