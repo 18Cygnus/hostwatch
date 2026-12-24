@@ -90,7 +90,7 @@ func alarm(p *pass, r Rule, s subject, observed *float64) storeconfig.Alarm {
 		}
 	case *CheckFailingParams:
 		titled(" is failing")
-		a.Lede = fmt.Sprintf("Failed checks of %s in a row: %d.", name, int(seen))
+		a.Lede = fmt.Sprintf("Failed checks of %s in a row: %d.", name, s.check.Failures)
 		a.Observed = nil
 	case *CertExpiryParams:
 		threshold(float64(params.DaysLeft))

@@ -83,7 +83,7 @@ func TestFR_INC_01_L2_TitlesCarryTheNameAndTheNumber(t *testing.T) {
 		"Available memory on db-1 is below 10%.",
 		"db-1 restarted and had been up for 45s.",
 		"The TLS certificate of storefront has fewer than 14 days left.",
-		"Failed checks of storefront in a row: 2.")
+		"Failed checks of storefront in a row: 3.")
 	w.want(`SELECT metric_label FROM incidents ORDER BY title`,
 		"Hours since the last backup",
 		"CPU %",
@@ -908,4 +908,18 @@ func TestFR_INC_01_L2_ALongNameIsCutSoTheTitleKeepsItsNumber(t *testing.T) {
 		certificate(t, strings.Repeat("é", 100), days).want("SELECT title FROM incidents",
 			strings.Repeat("é", 120-len(suffix))+suffix)
 	}
+}
+
+func TestFR_INC_01_L2_TheLedeCountsEveryFailureInARow(t *testing.T) {
+	w := newWorld(t)
+	w.only("check_failing")
+	c := w.check("web", "")
+	c.fails = 50
+	w.storeCheck(c)
+	w.evaluate(true)
+	c.failing = true
+	w.probe(c)
+	w.probe(c)
+	w.wait(30 * time.Second)
+	w.want("SELECT lede FROM incidents", "Failed checks of web in a row: 52.")
 }
