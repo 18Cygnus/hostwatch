@@ -121,6 +121,8 @@ func TestRule01_Layers(t *testing.T) {
 			map[string]string{"internal/hub/hub.go": "package hub\n\nimport _ \"golang.org/x/crypto\"\n"}),
 		"check imports x/net beyond icmp": merge(fakeModule("golang.org/x/net", "package net\n"),
 			map[string]string{"third_party/golang.org/x/net/http2/x.go": "package http2\n", "internal/check/check.go": "package check\n\nimport _ \"golang.org/x/net/http2\"\n"}),
+		"netguard imports icmp": merge(fakeModule("golang.org/x/net", "package net\n"),
+			map[string]string{"third_party/golang.org/x/net/icmp/x.go": "package icmp\n", "internal/netguard/netguard.go": "package netguard\n\nimport _ \"golang.org/x/net/icmp\"\n"}),
 		"auth imports x/crypto beyond argon2": merge(fakeModule("golang.org/x/crypto", "package crypto\n"),
 			map[string]string{"third_party/golang.org/x/crypto/chacha20poly1305/x.go": "package chacha20poly1305\n", "internal/auth/auth.go": "package auth\n\nimport _ \"golang.org/x/crypto/chacha20poly1305\"\n"}),
 	}
@@ -141,7 +143,6 @@ func TestRule01_AllowedImports(t *testing.T) {
 		"internal/httpx/httpx.go":                     "package httpx\n",
 		"internal/api/api.go":                         "package api\n\nimport _ " + imp("internal/httpx") + "\n",
 		"internal/agentapi/agentapi.go":               "package agentapi\n\nimport _ " + imp("internal/httpx") + "\n",
-		"internal/netguard/netguard.go":               "package netguard\n\nimport _ \"golang.org/x/net\"\n",
 		"internal/check/check.go":                     "package check\n\nimport _ \"golang.org/x/net/icmp\"\n",
 		"internal/auth/auth.go":                       "package auth\n\nimport _ \"golang.org/x/crypto/argon2\"\n",
 		"internal/secrets/secrets.go":                 "package secrets\n\nimport _ \"golang.org/x/crypto\"\n",
@@ -279,6 +280,36 @@ func TestFR_CHECK_12_NoOutboundClientOutsideNetguard(t *testing.T) {
 			wantRule(t, 7, findings(t, map[string]string{"internal/notify/notify.go": "package notify\n\n" + body}))
 		})
 	}
+}
+
+func TestFR_CHECK_12_NoOtherWayOutBesideNetguard(t *testing.T) {
+	cases := map[string]string{
+		"dot import of net":        "import . \"net\"\n\nfunc F() { Dial(\"tcp\", \"x\") }\n",
+		"dot import of net/http":   "import . \"net/http\"\n\nfunc F() { Get(\"x\") }\n",
+		"dot import of crypto/tls": "import . \"crypto/tls\"\n\nfunc F() { Dial(\"tcp\", \"x\", nil) }\n",
+		"dot import of net/smtp":   "import . \"net/smtp\"\n\nfunc F() { Dial(\"x\") }\n",
+		"httputil.ReverseProxy":    "import \"net/http/httputil\"\n\nvar P httputil.ReverseProxy\n",
+		"httputil.NewSingleHost":   "import \"net/http/httputil\"\n\nvar F = httputil.NewSingleHostReverseProxy\n",
+		"smtp.Dial":                "import \"net/smtp\"\n\nvar F = smtp.Dial\n",
+		"smtp.SendMail":            "import \"net/smtp\"\n\nvar F = smtp.SendMail\n",
+		"rpc.Dial":                 "import \"net/rpc\"\n\nvar F = rpc.Dial\n",
+		"rpc.DialHTTP":             "import \"net/rpc\"\n\nvar F = rpc.DialHTTP\n",
+		"rpc.DialHTTPPath":         "import \"net/rpc\"\n\nvar F = rpc.DialHTTPPath\n",
+		"net.DialUDP":              "import \"net\"\n\nvar F = net.DialUDP\n",
+		"net.ListenUDP":            "import \"net\"\n\nvar F = net.ListenUDP\n",
+		"net.ListenMulticastUDP":   "import \"net\"\n\nvar F = net.ListenMulticastUDP\n",
+		"net.ListenIP":             "import \"net\"\n\nvar F = net.ListenIP\n",
+		"net.ListenPacket":         "import \"net\"\n\nvar F = net.ListenPacket\n",
+		"net.ListenConfig":         "import \"net\"\n\nvar C net.ListenConfig\n",
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			wantRule(t, 7, findings(t, map[string]string{"internal/notify/notify.go": "package notify\n\n" + body}))
+		})
+	}
+	t.Run("UDP stays refused in check", func(t *testing.T) {
+		wantRule(t, 7, findings(t, map[string]string{"internal/check/check.go": "package check\n\n" + cases["net.ListenPacket"]}))
+	})
 }
 
 func TestFR_HUB_02_OnlyHealthcheckMayBuildItsOwnHTTPClient(t *testing.T) {

@@ -1,6 +1,6 @@
 # Privacy
 
-hostwatch has no telemetry, no analytics and no phone-home. The hub contacts only the destinations an admin configures: uptime check targets, notification channels, the optional heartbeat URL and the optional S3 backup endpoint. All of those calls go through `netguard`.
+hostwatch has no telemetry, no analytics and no phone-home. The hub contacts only the destinations an admin configures: uptime check targets, notification channels, the optional heartbeat URL and the optional S3 backup endpoint. All of those calls go through `netguard`; for a ping check `netguard` picks the address and `check` sends the echo request.
 
 A notification carries host names, rule titles, measured values, runbook text and links to the hub, and the request names the hub's version. The hub sends it only to the channels an admin added, when a rule fires or an admin presses Send test. The operator of that service can read it: for an ntfy channel without its own server that is `ntfy.sh`.
 
@@ -18,6 +18,7 @@ The packages that make outbound connections are listed below. `go test ./interna
 
 ```outbound
 internal/agent/client
+internal/check
 internal/cli
 internal/devtools
 internal/netguard
