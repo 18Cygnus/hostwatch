@@ -9090,7 +9090,9 @@ components:
             - check_paused
             - rule_disabled
             - rule_deleted
+            - out_of_scope
           - type: 'null'
+          description: 'out_of_scope: the rule no longer covers the subject, because its scope or metric or the group of the host changed. The alert engine closes the incident at its next evaluation, without a recovery message.'
         muted_until:
           type:
           - string
