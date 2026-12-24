@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf16"
+
+	"github.com/18cygnus/hostwatch/internal/version"
 )
 
 const maxHeaderValue = 2048
@@ -85,6 +87,7 @@ func (c *Webhook) request(ctx context.Context, m Message) (*http.Request, error)
 		query := req.URL.Query()
 		query.Set("wait", "true")
 		req.URL.RawQuery = query.Encode()
+		req.Header.Set("User-Agent", "DiscordBot (https://github.com/18cygnus/hostwatch, "+version.Version+")")
 	}
 	if c.HeaderName != "" {
 		req.Header.Set(c.HeaderName, c.HeaderValue)

@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/18cygnus/hostwatch/internal/notify"
+	"github.com/18cygnus/hostwatch/internal/version"
 )
 
 var chatty = notify.Message{Event: notify.Firing, Urgency: "wake", Title: `<b>x</b> & <!channel> <@1> @everyone *y* _z_ ~s~ ||p|| ` + "`c`" + ` # [a](http://evil.example/a_b) 🔥 مرحبا`,
@@ -69,6 +70,28 @@ func TestFR_NOTIF_03_DiscordIsAskedToConfirmTheMessage(t *testing.T) {
 		}
 		if got := r.only(t).path; got != want {
 			t.Error(format, got)
+		}
+	}
+}
+
+func TestFR_NOTIF_05_DiscordIsToldWhoAsksUnlessTheAdminSaysOtherwise(t *testing.T) {
+	for format, want := range map[string]string{
+		"discord": "DiscordBot (https://github.com/18cygnus/hostwatch, " + version.Version + ")",
+		"slack":   "hostwatch/" + version.Version,
+		"json":    "hostwatch/" + version.Version,
+	} {
+		for header, sent := range map[string]string{"": want, "user-agent": "mine"} {
+			r := receive(t, nil)
+			c := &notify.Webhook{URL: r.URL, Format: format, HeaderName: header}
+			if header != "" {
+				c.HeaderValue = sent
+			}
+			if _, err := send(c, chatty); err != nil {
+				t.Fatal(err)
+			}
+			if got := r.only(t).header.Get("User-Agent"); got != sent {
+				t.Error(format, header, got)
+			}
 		}
 	}
 }
