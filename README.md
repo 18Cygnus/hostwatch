@@ -124,9 +124,9 @@ More options, exit codes and Docker details are in [docs/deploy/agent.md](docs/d
 
 ## Update
 
-Read [CHANGELOG.md](CHANGELOG.md), then update the hub first and the agents after it. Set `VERSION` to the new release.
+Read [CHANGELOG.md](CHANGELOG.md), then update the hub first and the agents after it. Set `VERSION` to the new release. Copy the hub's folders before you update: [going back](docs/deploy/hub.md#going-back-to-an-older-version) needs that copy.
 
-- **Hub with systemd:** stop the hub and [copy its folders](docs/deploy/hub.md#backing-up-by-hand). Run the download commands, the first block of [With systemd](#with-systemd), again with the new `VERSION`, then:
+- **Hub with systemd:** [copy its folders](docs/deploy/hub.md#backing-up-by-hand). Run the download commands, the first block of [With systemd](#with-systemd), again with the new `VERSION`, then:
 
   ```sh
   sudo install -m 0755 hw /usr/local/bin/hw

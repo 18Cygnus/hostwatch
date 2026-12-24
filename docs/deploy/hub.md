@@ -46,16 +46,19 @@ docker compose exec hub /hw master-key show
 
 ## Backing up by hand
 
-There is no built-in backup yet. Stop the hub, so the databases are complete, and copy both folders to another machine. Treat the copy of the config folder like a password.
+There is no built-in backup yet. Stop the hub, so the databases are complete, copy both folders, and move the copies to another machine. Treat them like a password: the config copy holds the master key.
+
+With systemd:
 
 ```sh
 sudo systemctl stop hostwatch-hub
-sudo tar -czf hostwatch-data.tar.gz -C / var/lib/hostwatch
-sudo tar -czf hostwatch-config.tar.gz -C / etc/hostwatch
+sudo sh -c 'umask 077 && tar -czf hostwatch-data.tar.gz -C / var/lib/hostwatch && tar -czf hostwatch-config.tar.gz -C / etc/hostwatch'
 sudo systemctl start hostwatch-hub
 ```
 
-With Docker:
+The two files belong to root and only root can read them.
+
+With Docker, in the folder that holds `compose.yaml`. Move an older copy away first, or the new one lands inside it:
 
 ```sh
 docker compose stop hub
@@ -63,6 +66,35 @@ docker compose cp hub:/var/lib/hostwatch ./hostwatch-data
 docker compose cp hub:/etc/hostwatch ./hostwatch-config
 docker compose start hub
 ```
+
+## Restoring a copy
+
+**This deletes what the hub holds now.** Hosts added after the copy was made have to be added again.
+
+With systemd, in the folder that holds the two files. On a new machine, install the hub first.
+
+```sh
+sudo systemctl stop hostwatch-hub
+sudo rm -rf /var/lib/hostwatch /etc/hostwatch
+sudo tar -xzf hostwatch-data.tar.gz -C /
+sudo tar -xzf hostwatch-config.tar.gz -C /
+sudo systemctl start hostwatch-hub
+```
+
+With Docker, in the folder that holds `compose.yaml` and the two copies. Use exactly these commands: files copied into an existing volume can end up owned by another user, and the hub then does not start.
+
+```sh
+docker compose down
+docker volume rm hostwatch_hostwatch-data hostwatch_hostwatch-config
+docker compose create hub
+docker compose cp -a ./hostwatch-data/. hub:/var/lib/hostwatch
+docker compose cp -a ./hostwatch-config/. hub:/etc/hostwatch
+docker compose up -d
+```
+
+## Going back to an older version
+
+A newer version may change the database so that the older one refuses to start. To go back, install the older version the way you [update](../../README.md#update), with the older version number, and then restore the copy you made before the update.
 
 ## Health
 
