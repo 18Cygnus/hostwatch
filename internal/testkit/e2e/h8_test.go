@@ -55,13 +55,16 @@ func TestNFR_18_H8_01_TheStreamAndItsKeepaliveWaitOnTheFakeClock(t *testing.T) {
 	w := newWorld(t)
 	w.start()
 	b := w.admin()
-	live, since := b.stream(), clock.Stopwatch()
+	live := b.stream()
 	for beat := range 3 {
-		w.advance(15 * time.Second)
-		w.eventually("keepalive "+strconv.Itoa(beat+1), func() bool { return strings.Count(live.lines.String(), ":keepalive") > beat })
-	}
-	if took := since(); took > 10*time.Second {
-		t.Fatalf("three keepalives took %v of real time", took)
+		w.advance(8 * time.Second)
+		w.advance(7 * time.Second)
+		changes := len(live.events("hub.status_changed"))
+		b.want(200, "PATCH", "/api/v1/me", `{"display_name":"Ada"}`)
+		w.eventually("the change made after the period", func() bool { return len(live.events("hub.status_changed")) > changes })
+		if got := strings.Count(live.lines.String(), ":keepalive"); got != beat+1 {
+			t.Fatalf("%d keepalives after %d periods", got, beat+1)
+		}
 	}
 	w.agent("a", b.token()).start()
 	w.until("host.created", time.Minute, func() bool { return len(live.events("host.created")) == 1 })
@@ -126,6 +129,12 @@ func TestNFR_18_H8_05_AFailingJobHoldsNeitherAdvanceNorTheJobDueWithIt(t *testin
 		w.eventually("the broken job is logged", func() bool {
 			return strings.Count(w.log.String(), `msg="background job failed" job=rollup_1m `) > round
 		})
+	}
+	w.pass(time.Minute)
+	failures := func() int { return strings.Count(w.log.String(), `msg="background job failed" job=rollup_1m `) }
+	w.eventually("the third failure", func() bool { return failures() >= 3 })
+	if got := failures(); got != 3 {
+		t.Fatalf("the broken job failed %d times, want 3", got)
 	}
 }
 
