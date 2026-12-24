@@ -659,7 +659,7 @@ func TestFR_AUTH_08_L1_08_ConcurrentAdminsKeepBothChangesAndReadersCannotWrite(t
 	for i := range 20 {
 		var wg sync.WaitGroup
 		for as, body := range map[cred]string{
-			w.admin: fmt.Sprintf(`{"name":"n%d","params":{"threshold":%d}}`, i, 79+i),
+			w.admin: fmt.Sprintf(`{"name":"n%d","params":{"threshold":%d}}`, i, 80+i),
 			bea:     fmt.Sprintf(`{"runbook":"r%d","params":{"clear_threshold":%d}}`, i, 50+i),
 		} {
 			wg.Go(func() {
@@ -670,7 +670,7 @@ func TestFR_AUTH_08_L1_08_ConcurrentAdminsKeepBothChangesAndReadersCannotWrite(t
 		}
 		wg.Wait()
 		got := w.rule(t, ruleDisk)
-		want := fmt.Sprintf(`n%d r%d {"clear_threshold":%d,"metric":"disk","operator":"above","recover_for_seconds":120,"threshold":%d}`, i, i, 50+i, 79+i)
+		want := fmt.Sprintf(`n%d r%d {"clear_threshold":%d,"metric":"disk","operator":"above","recover_for_seconds":120,"threshold":%d}`, i, i, 50+i, 80+i)
 		if text := got.Name + " " + got.Runbook + " " + asText(got.Params); text != want {
 			t.Fatal("a change was lost:", text, "want", want)
 		}
