@@ -240,7 +240,7 @@ function incidentsHTML(c){
 function resultsHTML(c, detail){
   const results = detail?.recent_results, api = c.api;
   const cell = r => !r.ok ? html`<td class="crit-ink">${errorSentence(r)}</td>` : html`<td class="mono ${r.slow ? 'warn-ink' : 'mu'}">${replyText(api.type, r)}${r.slow ? ' · slow' : ''}</td>`;
-  return html`<div class="u-sec"><h3>Recent results</h3>${!results ? html`<p class="mu">Loading…</p>` : !results.length ? html`<p class="mu u-none-yet">No result yet.</p>` : html`${api.status === 'pending' && !api.last_checked_at ? html`<p class="mu">From before the last change.</p>` : ''}<table class="plain"><thead><tr><th>Time</th><th>Result</th><th class="r">Run by</th></tr></thead><tbody>${results.map(r => html`<tr><td class="mono">${resultTime(r.ts)}</td>${cell(r)}<td class="r mu">${r.trigger === 'manual' ? 'Run now' : 'Schedule'}</td></tr>`)}</tbody></table>`}</div>`;
+  return html`<div class="u-sec"><h3>Recent results</h3>${!results ? html`<p class="mu">Loading…</p>` : !results.length ? html`<p class="mu u-none-yet">No result yet.</p>` : html`${api.status === 'pending' && !api.last_checked_at ? html`<p class="mu">From before the last change.</p>` : ''}<table class="plain"><thead><tr><th>Time</th><th>Result</th><th class="r">Run by</th></tr></thead><tbody>${results.map(r => html`<tr><td class="mono" style="padding-right:12px">${resultTime(r.ts)}</td>${cell(r)}<td class="r mu">${r.trigger === 'manual' ? 'Run now' : 'Schedule'}</td></tr>`)}</tbody></table>`}</div>`;
 }
 const emptyHTML = (title, text, action = '') => html`<div class="empty-page"><div class="empty-card"><h2>${title}</h2><p>${text}</p>${action}</div></div>`;
 function retargetedHTML(c){

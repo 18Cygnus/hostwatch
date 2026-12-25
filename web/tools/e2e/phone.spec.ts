@@ -734,6 +734,35 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     }
   });
 
+  test('FR_UI_01 W3 the time of a result and what it found stay apart', async ({ browser }) => {
+    for (const width of [1440, 1024, 414, 360]) {
+      const page = await open(browser, width, 900, width <= 640);
+      await signIn(page);
+      await page.route(/\/api\/v1\/checks\/chk_[^/?]+$/, async (route) => {
+        const answer = await route.fetch();
+        if (!answer.ok()) return route.fulfill({ response: answer });
+        const detail = await answer.json();
+        detail.recent_results = [{ ts: now(), probe: 'hub', ok: false, slow: false, latency_ms: null, status_code: null, error: 'tls', tls_days_left: null, in_maintenance: false, trigger: 'scheduled' }];
+        await route.fulfill({ json: detail });
+      });
+      await visit(page, 'uptime');
+      await page.locator('.urow', { hasText: failing[0] }).click({ timeout: 30_000 });
+      const row = page.locator('.udet table tbody tr', { hasText: 'certificate' });
+      await expect(row).toBeVisible({ timeout: 30_000 });
+      const gap = await row.evaluate((tr) => {
+        const text = (cell: Element) => {
+          const range = document.createRange();
+          range.selectNodeContents(cell);
+          return [...range.getClientRects()];
+        };
+        const [time, said] = [...tr.children];
+        return Math.round(Math.min(...text(said).map((r) => r.left)) - Math.max(...text(time).map((r) => r.right)));
+      });
+      expect.soft(gap, `${width}`).toBeGreaterThanOrEqual(12);
+      await page.context().close();
+    }
+  });
+
   test('FR_UI_08 Y10 Y11 the toast buttons and More options are 44 px', async ({ browser }) => {
     const page = await phonePage(browser);
     await visit(page, 'uptime');
