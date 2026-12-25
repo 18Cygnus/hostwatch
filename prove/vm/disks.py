@@ -2,7 +2,7 @@
 """Real ext4 and xfs volumes on loop devices, real agents, two hubs side by side (old and new hw), a real receiver.
 sudo unshare -nm python3 disks.py <hw old> <hw new>. The hour before the start is written into metrics.db on the same
 line the volume is filled on; everything after it is real."""
-import email.header, http.server, json, os, sqlite3, subprocess, sys, threading, time
+import email.header, http.server, json, os, sqlite3, subprocess, sys, threading, time, urllib.error, urllib.request
 os.environ.setdefault('HOME', '/root')
 import l2real
 from l2real import Hub, Agent, say, check
@@ -21,14 +21,18 @@ class Phone(http.server.BaseHTTPRequestHandler):
         self.send_response(200); self.send_header('Content-Length', '0'); self.end_headers()
 class Server(http.server.ThreadingHTTPServer): daemon_threads = True
 threading.Thread(target=Server((RX, 9000), Phone).serve_forever, daemon=True).start()
-SIZE = 4 << 30
+FAKE = os.environ.get('FAKE')
+SIZE = 40 << 20 if FAKE else 4 << 30
 LAB = sh('mktemp -d /var/tmp/l8.XXXXXX')
 class Vol:
     def __init__(self, name, fs, pct, perMin, opts=''):
         self.name, self.img, self.root = name, f'{LAB}/{name}.img', f'{LAB}/{name}'
         self.dir, self.rate, self.n, self.on = self.root + '/data', perMin / 100 * SIZE / 60, 0, True
         os.makedirs(self.dir); os.makedirs(self.root + '/etc'); open(self.root + '/etc/machine-id', 'w').write(os.urandom(16).hex() + '\n')
-        sh(f'truncate -s {SIZE} {self.img}; mkfs.{fs} {opts} -q {self.img}; mount -o loop {self.img} {self.dir}')
+        sh(f'truncate -s {SIZE} {self.img}')
+        if not FAKE: sh(f'mkfs.{fs} {opts} -q {self.img}')
+        self.mnt = f'mount -t tmpfs -o size={SIZE} none {self.dir}' if FAKE else f'mount -o loop {self.img} {self.dir}'
+        sh(self.mnt)
         s = self.df(); self.write(int(pct / 100 * s['size'] - s['used']))
     def df(self):
         size, used, avail = map(int, sh(f'df -B1 --output=size,used,avail {self.dir} | tail -1').split())
@@ -42,7 +46,7 @@ class Vol:
         sh(f'sync -f {self.dir}')
         if self.df()['pct'] < left - 3: self.write(int((left - self.df()['pct']) / 100 * SIZE))
     def umount(self): sh(f'umount {self.dir}'); say('  ', self.name, 'unmounted')
-    def mount(self): sh(f'mount -o loop {self.img} {self.dir}'); say('  ', self.name, 'mounted', self.df())
+    def mount(self): sh(self.mnt); say('  ', self.name, 'mounted', self.df())
 class Real(Agent):
     def __init__(self, hub, hw, vol):
         self.hub, self.hw, self.name, self.up, self.shift, self.last, self.replies = hub, hw, vol.name, True, 0, None, []
@@ -50,12 +54,17 @@ class Real(Agent):
         env = dict(os.environ, HW_HUB_URL=hub.url, HW_TOKEN=hub.enroll_token, HW_NAME=vol.name, HW_ALLOW_INSECURE_HTTP='1',
                    HW_CREDS_FILE=self.dir + '/creds.json', HW_ROOT_FS=vol.root)
         self.proc = subprocess.Popen([hw, 'agent', 'run'], env=env, stdout=open(self.dir + '/log', 'a'), stderr=subprocess.STDOUT)
-vols = {v.name: v for v in [Vol('ext4-steady', 'ext4', 78, 1.2), Vol('xfs-steady', 'xfs', 78, 1.2), Vol('xfs-slow', 'xfs', 80, 20 / 180),
-                            Vol('ext4-slow', 'ext4', 80, 15 / 210), Vol('ext4-quiet', 'ext4', 88, 0), Vol('ext4-gone', 'ext4', 78, 1.2)]}
+vols = {v.name: v for v in [Vol('ext4-steady', 'ext4', 82, 1.2), Vol('xfs-steady', 'xfs', 82, 1.2), Vol('xfs-slow', 'xfs', 80, 20 / 180),
+                            Vol('ext4-slow', 'ext4', 80, 15 / 210), Vol('ext4-quiet', 'ext4', 88, 0), Vol('ext4-gone', 'ext4', 82, 1.2)]}
+def session(h, path, body):
+    r = urllib.request.Request(h.url + '/api/v1' + path, method='POST', data=json.dumps(body).encode(),
+                               headers={'Content-Type': 'application/json', 'Cookie': h.cookie, 'X-CSRF-Token': h.csrf, 'Origin': h.url})
+    try: return json.loads(urllib.request.urlopen(r, timeout=20).read())
+    except urllib.error.HTTPError as e: raise SystemExit(f'{path} {e.code} {e.read()}')
 hubs = {k: Hub(os.path.abspath(p)) for k, p in zip(('old', 'new'), sys.argv[1:3])}
 for k, h in hubs.items():
     h.kind = k
-    h.api('POST', '/channels', dict(name=k, type='ntfy', default_urgencies=['wake', 'today'], config=dict(base_url=f'http://{RX}:9000', topic=k)))
+    session(h, '/channels', dict(name=k, type='ntfy', default_urgencies=['wake', 'today'], config=dict(base_url=f'http://{RX}:9000', topic=k)))
     h.agents = [Real(h, os.path.abspath(sys.argv[1 if k == 'old' else 2]), v) for v in vols.values()]
 time.sleep(20)
 for h in hubs.values():
@@ -82,10 +91,10 @@ while minute() < END:
     for v in vols.values():
         if v.rate and v.on and v.write(int(v.rate * span)): v.on = False; say('  ', v.name, 'no space left on device', v.df()); at[v.name] = minute()
     for n in ('ext4-steady', 'ext4-gone', 'xfs-steady'):
-        if n in at and once(n + ' unmounted', minute() > at[n] + 3): vols[n].umount()
+        if n in at and once(n + ' unmounted', minute() > at[n] + 2): vols[n].umount()
     for n in ('ext4-steady', 'xfs-steady'):
-        if once(n + ' mounted', since(n + ' unmounted') > 13): vols[n].mount()
-        if once(n + ' cleaned', since(n + ' mounted') > 4): vols[n].clean(50); say('  ', n, vols[n].df())
+        if once(n + ' mounted', since(n + ' unmounted') > 11): vols[n].mount()
+        if once(n + ' cleaned', since(n + ' mounted') > 2): vols[n].clean(50); say('  ', n, vols[n].df())
     if once('xfs-slow filled', minute() > 11):
         v = vols['xfs-slow']; v.on = False; v.write(v.df()['avail'] - (2 << 20)); say('  ', v.name, v.df())
     if once('xfs-slow cleaned', since('xfs-slow filled') > 5): vols['xfs-slow'].clean(50); say('  ', vols['xfs-slow'].df())
