@@ -61,7 +61,9 @@ test('FR_UI_03 U5_9 loaded data is not Live until the stream has said something'
   hub.routes['GET /api/v1/stream'] = () => new Promise(() => {});
   const app = await release(t, hub);
   await until(() => app.run('STORE.state.phase') === 'ready', 'the load');
+  await app.settle();
   assert.equal(app.run('LIVE.state'), 'loading');
+  assert.ok(app.document.querySelector('tr.row'), 'what was read is on screen');
   await until(() => app.run('LIVE.state') === 'stale', 'the silent stream', 8000);
   assert.match(app.document.getElementById('dstate').textContent, /Data last updated/);
 });

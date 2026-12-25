@@ -99,13 +99,13 @@ function render(){
   const panes = new Map([...document.querySelectorAll(paneHost === S.host ? '#view :is(.hlist, .detail, .ulist, .udet, .a-page)' : '#view .hlist')].map(e => [paneKey(e), e.scrollTop]));
   paneHost = S.host;
   renderSide(); renderTop(); renderMobileNav(); syncStatusBar(); syncBanner();
-  const v = document.getElementById('view');
+  const v = document.getElementById('view'), skeleton = LIVE.state === 'loading' && STORE?.state.phase !== 'ready';
   const prevCharts = snapMorph(v);
   v.classList.toggle('is-stale', LIVE.state === 'stale');
   v.classList.toggle('is-offline', LIVE.state === 'offline');
   if (NOTICE){
     setHTML(v, html`<p class="mu u-none">${NOTICE}</p>`);
-  } else if (LIVE.state === 'loading'){
+  } else if (skeleton){
     setHTML(v, renderSkeleton());
   } else {
     const body = S.route === 'overview' ? (S.host ? renderHost() : renderOverview()) : S.route === 'incidents' ? renderIncidents() : S.route === 'uptime' ? renderUptime() : S.route === 'logs' ? renderLogs() : S.route === 'alerts' ? renderAlerts() : renderSettings();
@@ -119,9 +119,9 @@ function render(){
   if (!enterSplit) v.querySelectorAll('.hlist, .detail, .ulist, .udet, .a-page').forEach(pane => { if (panes.has(paneKey(pane))) pane.scrollTop = panes.get(paneKey(pane)); });
   if (![...v.querySelectorAll('h1')].some(h => h.offsetParent)) addHTML(v, 'afterbegin', html`<h1 class="sr">${sec}</h1>`);
   liveEls = null; renderedSig = dataSig();
-  if (LIVE.state !== 'loading' && S.route === 'logs'){ logsAfterRender(v); syncLiveWidth(); }
-  if (LIVE.state !== 'loading' && S.route === 'alerts') syncQuietWidth();
-  if (LIVE.state !== 'loading'){ playMorph(prevCharts, v); playEntrance(v); }
+  if (!skeleton && S.route === 'logs'){ logsAfterRender(v); syncLiveWidth(); }
+  if (!skeleton && S.route === 'alerts') syncQuietWidth();
+  if (!skeleton){ playMorph(prevCharts, v); playEntrance(v); }
   enterSplit &&= !!S.host && STORE?.state.screen?.data === undefined; enterInc = false; enterUp = false; enterLogs = false; enterAl = false; iconSwap = false;
   applySearch(); syncTune(); placePills(document.getElementById('top'), prevPills); placePills(v, prevPills);
   const cur = v.querySelector('.host[aria-current=true], .urow[aria-current=true], .arow[aria-current=true]'), row = `${S.route}/${cur?.dataset.arg}`;
