@@ -591,3 +591,28 @@ func TestFR_ALERT_04_L8_AMountThatStopsReportingIsNotARecovery(t *testing.T) {
 	w.wait(8 * time.Minute)
 	w.want("SELECT status || ' ' || note FROM incidents ORDER BY rowid", "resolved Mount: /data", "open Mount: /srv")
 }
+
+func TestFR_ALERT_05_L8_8_ANewHostWithAFullDiskIsReportedBeforeItHasSixtyPoints(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		pct, reserved float64
+		noFree        bool
+		want          []string
+	}{
+		"ext4 at its reserve":   {95, 5, false, []string{"a disk full"}},
+		"an agent with no free": {99.5, 0, true, []string{"a disk full"}},
+		"nearly full":           {98.5, 0, false, nil},
+	} {
+		w := newWorld(t)
+		w.only("disk_will_fill")
+		h := w.host("a")
+		h.up, h.disk, h.reserved, h.noFree, w.fitting = true, c.pct, c.reserved, c.noFree, true
+		w.wait(8 * time.Minute)
+		if got := w.column("SELECT title FROM incidents"); !slices.Equal(got, c.want) {
+			t.Error(name, got)
+		}
+		if c.want == nil && !w.noData() {
+			t.Error(name, "eight points are a forecast")
+		}
+	}
+}

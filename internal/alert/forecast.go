@@ -41,6 +41,7 @@ type Fill struct {
 	Trusted bool
 	Growing bool
 	Stale   bool
+	Pushed  bool
 	rate    float64
 	pace    float64
 }
@@ -55,8 +56,8 @@ type pushed struct {
 func spaces(s *proto.Sample) map[string]space {
 	out := map[string]space{}
 	for _, d := range s.Disks {
-		if d.UsedBytes != nil && d.FreeBytes != nil {
-			out[d.Mount] = space{*d.UsedBytes, *d.FreeBytes}
+		if d.UsedBytes != nil {
+			out[d.Mount] = space{*d.UsedBytes, *cmp.Or(d.FreeBytes, new(d.TotalBytes-*d.UsedBytes))}
 		}
 	}
 	return out
@@ -196,6 +197,7 @@ func (e *Engine) fills(hostID string) []Fill {
 	if now-last.at <= sampleMaxAge {
 		for i := range fills {
 			if s, ok := last.mounts[fills[i].Mount]; ok {
+				fills[i].Pushed = true
 				fills[i].measure(s.used, s.free)
 			}
 		}
@@ -216,8 +218,10 @@ func (e *Engine) FullIn(hostID, mount string) *int64 {
 	return nil
 }
 
+func (f Fill) judged() bool { return !f.Stale || f.Full && f.Pushed }
+
 func (p *DiskForecastParams) judge(fills []Fill, held string) (v verdict, soonest Fill) {
-	if !slices.ContainsFunc(fills, func(f Fill) bool { return !f.Stale }) {
+	if !slices.ContainsFunc(fills, Fill.judged) {
 		return noData, Fill{}
 	}
 	v = calm
@@ -227,7 +231,7 @@ func (p *DiskForecastParams) judge(fills []Fill, held string) (v verdict, soones
 			f.Soon = 0
 		}
 		switch {
-		case !f.Stale && (f.Full || f.Trusted && f.Growing && f.UsedPct > float64(p.MinUsedPct) && f.Left <= horizon):
+		case f.judged() && (f.Full || f.Trusted && f.Growing && f.UsedPct > float64(p.MinUsedPct) && f.Left <= horizon):
 			if v != breach || f.Soon < soonest.Soon {
 				v, soonest = breach, f
 			}
