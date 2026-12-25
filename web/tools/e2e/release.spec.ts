@@ -302,6 +302,7 @@ test('FR_UI_03 FR_HUB_07 O3 seven tabs over plain HTTP: tabs hidden for a minute
   await turn(tabs[0], false);
   await Promise.all([read, streamed]);
   await live(tabs[0]);
+  await expect.poll(() => tabs[1].evaluate('STORE.state.error === null'), { message: 'a read refused for its rate is read again', timeout: 30_000 }).toBe(true);
   await turn(tabs[1], true);
   await tabs[1].clock.fastForward(61_000);
   await tabs[1].route('**/api/v1/stream', () => {});
