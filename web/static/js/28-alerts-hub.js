@@ -165,9 +165,10 @@ function hubDetHTML(r){
     <div class="u-sec"><h3>What to do when it fires <span class="mu">sent with the alert</span></h3><div class="a-todo">${todoHTML(r.todo)}</div></div>
   </div>`;
 }
+const hubChipErr = (r, t, value) => r.api.kind === 'host_offline' && !(chipNum(value) >= 1 && chipNum(value) <= 120) ? 'Enter a number from 1 to 120 min.' : chipErr(t, value);
 function hubChipInput(input, r){
   const t = r.sent.find(x => x.k === input.dataset.chip); if (!t) return;
-  const error = chipErr(t, input.value), message = document.getElementById('aerr');
+  const error = hubChipErr(r, t, input.value), message = document.getElementById('aerr');
   AL.draft = {id: r.id, k: t.k, v: input.value, error};
   input.closest('.ach').classList.toggle('bad', !!error);
   input.setAttribute('aria-invalid', String(!!error));
@@ -175,7 +176,7 @@ function hubChipInput(input, r){
   paintGuards();
 }
 function hubChipSave(input){
-  const r = rById(AL.rule), t = r?.sent.find(x => x.k === input.dataset.chip); if (!t || chipErr(t, input.value)) return;
+  const r = rById(AL.rule), t = r?.sent.find(x => x.k === input.dataset.chip); if (!t || hubChipErr(r, t, input.value)) return;
   const n = chipNum(input.value), k = t.k;
   if (n === t.v){ AL.draft = null; return; }
   const patch = k === 'for' ? {for_seconds: Math.round(n * 60)} : {params: k === 'uptime_below_minutes' ? {uptime_below_seconds: Math.round(n * 60)} : {[k]: n}};
@@ -273,7 +274,7 @@ function hubChanResHTML(c){
 function hubChanRowHTML(c){
   const level = URG_ORDER.filter(u => c.default_urgencies.includes(u)).map(u => URG[u].name).join(', ');
   const trouble = c.needs_reentry ? 'Its saved secrets cannot be read. Edit it and type them again.' : c.enabled ? '' : 'Switched off';
-  return html`<div class="a-mrow a-chan" data-ch="${c.id}"><div><b>${c.name}</b><span class="mu">${CHANNEL_KINDS[c.kind].name}${c.type === 'ntfy' && c.summary ? html` · <span class="mono">${c.summary}</span>` : ''}</span><span class="mu">${level ? `Default for ${level}` : 'No default'} · ${c.rule_count} ${c.rule_count === 1 ? 'rule' : 'rules'}</span>${trouble ? html`<span class="warn-ink">${trouble}</span>` : ''}</div><div class="a-res" role="status">${hubChanResHTML(c)}</div><div>${CAN_WRITE ? html`<span class="u-acts"><button class="ghost btn" data-act="chedit" data-arg="${c.id}" aria-label="Edit ${c.name}">Edit</button><button class="ghost btn a-test" data-act="atest" data-arg="${c.id}" aria-label="Send test to ${c.name}"${AL.send[c.id] ? html` data-busy aria-busy="true"` : ''}>${AL.send[c.id] ? 'Sending…' : 'Send test'}</button></span>` : ''}</div></div>`;
+  return html`<div class="a-mrow a-chan" data-ch="${c.id}"><div><b>${c.name}</b><span class="mu">${CHANNEL_KINDS[c.kind]?.name ?? c.type}${c.type === 'ntfy' && c.summary ? html` · <span class="mono">${c.summary}</span>` : ''}</span><span class="mu">${level ? `Default for ${level}` : 'No default'} · ${c.rule_count} ${c.rule_count === 1 ? 'rule' : 'rules'}</span>${trouble ? html`<span class="warn-ink">${trouble}</span>` : ''}</div><div class="a-res" role="status">${hubChanResHTML(c)}</div><div>${CAN_WRITE ? html`<span class="u-acts">${CHANNEL_KINDS[c.kind] ? html`<button class="ghost btn" data-act="chedit" data-arg="${c.id}" aria-label="Edit ${c.name}">Edit</button>` : ''}<button class="ghost btn a-test" data-act="atest" data-arg="${c.id}" aria-label="Send test to ${c.name}"${AL.send[c.id] ? html` data-busy aria-busy="true"` : ''}>${AL.send[c.id] ? 'Sending…' : 'Send test'}</button></span>` : ''}</div></div>`;
 }
 function hubChanHTML(){
   return html`<div class="a-page"><div class="a-pagehead"><div><h2>Channels</h2><p class="mu">Where alerts go. A channel that is the default for a level is connected to the rules of that level.</p></div>${CAN_WRITE ? html`<button class="ghost btn" data-act="newchan">${I.plus}Add channel</button>` : ''}</div>

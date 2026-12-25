@@ -1324,3 +1324,33 @@ test('FR_NOTIF_01 U6a_2 Enter in a channel field saves, and a chat webhook is no
   await pause(100);
   assert.equal(calls(a.hub, 'POST /api/v1/channels').length, 1);
 });
+
+test('FR_ALERT_03 FR_ALERT_05 U6a_5 Host offline is not set to less than one minute', async (t) => {
+  const a = await open(t, { rules: [seeded(), disk()] });
+  await a.app.go('#/alerts/rul_offline');
+  await until(() => a.$('#chip-for'), 'the sentence');
+  const commit = (value) => {
+    a.type('#chip-for', value);
+    a.type('#chip-for', value, 'change');
+  };
+  commit('0');
+  await pause(50);
+  assert.match(a.text('#aerr'), /from 1 to 120 min/);
+  assert.equal(writes(a.hub).length, 0);
+  commit('1');
+  await until(() => writes(a.hub).length === 1, 'saved');
+  assert.deepEqual(writes(a.hub)[0].body, { for_seconds: 60 });
+  await a.app.go('#/alerts/rul_disk');
+  await until(() => a.text('.udet h2') === 'Disk almost full', 'the metric rule');
+  commit('0');
+  await until(() => writes(a.hub).length === 2, 'a metric rule may fire at once');
+});
+
+test('FR_UI_04 U6a_7 a channel of a kind this page does not know is listed, not a blank page', async (t) => {
+  const a = await open(t, { channels: [channel('pager', { name: 'Pager', type: 'pagerduty', summary: 'PagerDuty' }), phone()] });
+  await a.channelsTab();
+  assert.match(a.text('.a-chan[data-ch=chn_pager]'), /Pager.*pagerduty/);
+  assert.equal(a.$('[data-act=chedit][data-arg=chn_pager]'), null);
+  assert.ok(a.$('[data-act=atest][data-arg=chn_pager]'));
+  assert.ok(a.$('[data-act=chedit][data-arg=chn_phone]'));
+});
