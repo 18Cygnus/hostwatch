@@ -605,4 +605,36 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       await page.context().close();
     }
   });
+
+  const target = (locator: Locator) =>
+    locator.evaluate((e) => {
+      const box = e.getBoundingClientRect();
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      let reach = 0;
+      for (let d = -30; d <= 30; d += 1) reach += Number(e.contains(document.elementFromPoint(x, y + d)));
+      return reach;
+    });
+
+  test('FR_UI_08 Y9 Y12 the numbers and urgency of a rule are easy to tap', async ({ browser }) => {
+    for (const width of [390, 360]) {
+      const page = await phonePage(browser, width);
+      await visit(page, 'alerts');
+      await page.locator('.arow', { hasText: ruleName }).click();
+      await expect(drawer(page)).toBeVisible();
+      await page.waitForTimeout(500);
+      const chip = page.locator('.udet .ach.ed').first();
+      const lines = await page.locator('.udet .a-urg .btn').evaluateAll((all) =>
+        Math.max(...all.map((e) => {
+          const range = document.createRange();
+          range.selectNodeContents(e);
+          return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+        })),
+      );
+      const got = { chip: await target(chip), urgencyLines: lines };
+      measured(`Y9 Y12 ${width}`, got);
+      expect.soft(got.chip).toBeGreaterThanOrEqual(44);
+      expect.soft(got.urgencyLines).toBe(1);
+      await page.context().close();
+    }
+  });
 });
