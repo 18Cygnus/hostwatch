@@ -232,7 +232,7 @@ func (d *Dispatcher) recovered(ctx context.Context, p *pass, n storeconfig.Notif
 		}
 		for _, e := range slices.Backward(history) {
 			if e.ChannelID == channel {
-				return e.Kind == string(storemetrics.Resolved) && (e.State != "dropped" || e.CreatedAt >= n.ResolvedAt)
+				return e.Kind == string(storemetrics.Resolved) && e.Reason != storemetrics.Reopened
 			}
 		}
 		return false

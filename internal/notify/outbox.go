@@ -285,7 +285,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 			if !strings.Contains(subject.Told, channelID) {
 				why = "no earlier message about this incident reached the channel"
 			} else if subject.Reason != "recovered" {
-				why = "the incident was reopened"
+				why = storemetrics.Reopened
 			}
 		case subject.Status == "resolved":
 			why = "the incident was already resolved"

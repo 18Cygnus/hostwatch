@@ -115,15 +115,17 @@ func GroupsSent(ctx context.Context, tx *sqlitex.Tx, after, upTo int64) ([]Group
 	return out, rows.Err()
 }
 
+const Reopened = "the incident was reopened"
+
 type Earlier struct {
-	ChannelID, Kind, State, Urgency string
-	CreatedAt                       int64
+	ChannelID, Kind, State, Urgency, Reason string
+	CreatedAt                               int64
 }
 
 func (e Earlier) Waiting() bool { return e.State == "pending" || e.State == "held" }
 
 func History(ctx context.Context, tx *sqlitex.Tx) (map[string][]Earlier, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT incident_id, channel_id, kind, state, coalesce(payload_json ->> 'urgency', ''), created_at
+	rows, err := tx.QueryContext(ctx, `SELECT incident_id, channel_id, kind, state, coalesce(payload_json ->> 'urgency', ''), coalesce(last_error, ''), created_at
 		FROM notification_outbox WHERE incident_id IS NOT NULL ORDER BY id`)
 	if err != nil {
 		return nil, err
@@ -133,7 +135,7 @@ func History(ctx context.Context, tx *sqlitex.Tx) (map[string][]Earlier, error) 
 	for rows.Next() {
 		var incident string
 		var e Earlier
-		if err := rows.Scan(&incident, &e.ChannelID, &e.Kind, &e.State, &e.Urgency, &e.CreatedAt); err != nil {
+		if err := rows.Scan(&incident, &e.ChannelID, &e.Kind, &e.State, &e.Urgency, &e.Reason, &e.CreatedAt); err != nil {
 			return nil, err
 		}
 		out[incident] = append(out[incident], e)

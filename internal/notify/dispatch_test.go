@@ -886,8 +886,12 @@ func TestFR_HUB_04_D4_ARecoveryAChannelCannotSendIsDroppedOnce(t *testing.T) {
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.elapse(time.Minute, time.Second)
 	s.config("UPDATE notification_channels SET needs_reentry = 1 WHERE id = ?", phone)
-	s.recover(incident)
+	s.config(`UPDATE incidents SET status = 'resolved', resolved_at = ?, resolve_reason = 'recovered', next_repeat_at = NULL
+		WHERE id = ?`, s.clock.Now().Unix(), incident)
+	s.clock.jump(-10 * time.Minute)
 	s.elapse(time.Hour, 15*time.Second)
-	want(t, "timeline", s.timeline(incident), []string{"notified: Alert sent to phone",
-		"note: Recovery not sent to phone: the channel needs its settings entered again"})
+	got := s.timeline(incident)
+	slices.Sort(got)
+	want(t, "timeline", got, []string{"note: Recovery not sent to phone: the channel needs its settings entered again",
+		"notified: Alert sent to phone"})
 }
