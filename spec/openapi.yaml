@@ -792,7 +792,7 @@ paths:
       - users
       summary: Change role, disable or enable a user
       description: |-
-        Role changes apply on the next request. Disabling revokes all sessions and API tokens of the user. The last active admin cannot be demoted or disabled (409 `last_admin`). Session only (FR-AUTH-07). There is no delete in v0.1.
+        Role changes apply on the next request. Disabling revokes all sessions and API tokens of the user. Disabling or demoting an admin also cancels their unused invites and enrollment tokens. The answer counts what the change cancelled among those that still worked. The last active admin cannot be demoted or disabled (409 `last_admin`). Session only (FR-AUTH-07). There is no delete in v0.1.
 
         Specific error codes: `last_admin`.
       parameters:
@@ -813,7 +813,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/UserUpdated'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -6211,6 +6211,24 @@ components:
       required:
       - token
       - secret
+    UserUpdated:
+      allOf:
+      - $ref: '#/components/schemas/User'
+      - type: object
+        properties:
+          revoked_invites:
+            type: integer
+            description: Unused invites of this user that the change cancelled.
+          revoked_api_tokens:
+            type: integer
+            description: API tokens of this user that the change revoked.
+          revoked_enrollment_tokens:
+            type: integer
+            description: Enrollment tokens made by this user that the change revoked.
+        required:
+        - revoked_invites
+        - revoked_api_tokens
+        - revoked_enrollment_tokens
     UserPatch:
       type: object
       properties:
