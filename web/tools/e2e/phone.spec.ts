@@ -335,6 +335,7 @@ for (const [name, sheet] of Object.entries(SHEETS)) {
         await page.evaluate(() => (window as any).closeModal({ instant: true }));
         await sheet.open(page);
         await expect(primary).toBeAttached({ timeout: 3000 });
+        await expect(page.locator('.toast')).toHaveCount(0, { timeout: 500 });
       }).toPass({ timeout: 40_000, intervals: [2000] });
       await page.waitForTimeout(400);
       const got: Record<string, unknown> = { primary: await whole(primary) };
@@ -422,7 +423,7 @@ test('FR_UI_01 the pages above run under the content security policy', async ({ 
 
 test.describe('the screens of alerts, checks and incidents on a phone', () => {
   test.describe.configure({ timeout: 90_000 });
-  const failing = ['Payment gateway of the shop in Singapore', 'Blog of the marketing team in Frankfurt'];
+  const failing = ['Shop', 'Blog'];
   const ruleName = 'A check of a public page is failing and somebody of the payment platform team should look at it now';
 
   test.beforeAll(async ({ playwright }) => {
