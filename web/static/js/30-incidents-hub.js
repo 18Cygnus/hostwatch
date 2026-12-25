@@ -136,7 +136,7 @@ function detailHTML(detail){
       <h1>${i.title}</h1><p class="lede">${i.lede}</p>
       <div class="facts">
         ${i.host ? fact('Host', host ? factLink('tohost', i.host.id, i.host.name) : `${i.host.name} (deleted)`) : ''}
-        ${i.check ? fact('Check', i.resolve_reason === 'check_deleted' ? `${i.check.name} (deleted)` : PENDING.has('uptime') ? i.check.name : factLink('ucheck', i.check.id, i.check.name)) : ''}
+        ${i.check ? fact('Check', i.resolve_reason === 'check_deleted' ? `${i.check.name} (deleted)` : PENDING.has('uptime') ? i.check.name : factLink('inccheck', i.check.id, i.check.name)) : ''}
         ${host?.address ? fact('Address', host.address, true) : ''}
         ${where ? fact('Where', where) : ''}
         ${fact('Alert rule', i.rule.id ? factLink('incrule', i.rule.id, CAN_WRITE ? 'Edit rule' : 'View rule') : `${i.rule.name} (deleted)`)}</div>
@@ -255,6 +255,7 @@ const HUB_INC_ACTS = {
   move: hubMove,
   check: n => hubStep(+n),
   incrule: goRule,
+  inccheck: id => { Object.assign(S, {scope: 'All', utab: 'all', utype: null}); ACT.ucheck(id); },
   incmore: () => { INB.want += INC_PAGE; render(); },
   mincback: () => {
     if (HUB_INC?.detail?.gone && HUB_INC.detail.id === S.inc) S.inc = null;

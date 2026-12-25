@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { release, until } from './harness.mjs';
-import { at, fakeHub, host, problem } from './fakehub.mjs';
+import { at, check, fakeHub, host, problem } from './fakehub.mjs';
 import { incident, withIncidents } from './fakeincidents.mjs';
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -709,4 +709,14 @@ test('FR_UI_13 U4_8 the list follows the selection when it moves, and only then'
   a.hub.open(incident('fresh', { title: 'fresh', opened_at: at() }));
   await until(() => a.rows()[0] === 'fresh', 'new data');
   assert.deepEqual(scrolled, ['inc_n0001']);
+});
+
+test('FR_INC_08 U4_4 the check of an incident opens, whatever the tab of the Uptime page was', async (t) => {
+  const failing = incident('api', { title: 'api is failing', subject_type: 'check', host: null, check: { id: 'chk_api', name: 'api' } });
+  const a = await open(t, { incidents: [failing], before: (hub) => { hub.checks = [check('shop'), check('api')]; } });
+  await a.story('api is failing');
+  a.app.run("Object.assign(S, {scope: 'All', utab: 'failing', utype: 'TCP'})");
+  await a.press('.story .facts [data-arg=chk_api]');
+  await until(() => a.text('.udet h2') === 'api', 'the check');
+  assert.equal(a.app.window.location.hash, '#/uptime/chk_api');
 });
