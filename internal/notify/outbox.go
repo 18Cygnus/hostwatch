@@ -369,7 +369,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		}
 	}
 	for _, q := range all {
-		if fresh(q) {
+		if head.Wakes == 1 && fresh(q) {
 			waits(q).known = true
 		}
 	}

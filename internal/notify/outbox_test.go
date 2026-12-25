@@ -1338,6 +1338,19 @@ func TestFR_NOTIF_04_N3_ANewWakeAlertTriesTheWaitingOneAtOnce(t *testing.T) {
 	want(t, "order", []string{got[0].title, got[1].title}, []string{"firing " + first, "firing " + second})
 }
 
+func TestFR_NOTIF_04_N3_ATodayMessageThatLeavesFirstDoesNotSpendTheAttemptOfANewWakeAlert(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	w.net.status(500)
+	w.alert(phone)
+	w.run(765*time.Second, time.Second)
+	w.net.status(200)
+	w.alert(phone)
+	w.enqueue(phone, w.incident("today"), "firing", 0)
+	w.run(10*time.Second, time.Second)
+	want(t, "sends", w.net.times("phone")[5:], seconds(765, 770, 770))
+}
+
 func TestFR_NOTIF_04_AnAttemptBroughtForwardIsNotCountedAndKeepsTenSecondsApart(t *testing.T) {
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
