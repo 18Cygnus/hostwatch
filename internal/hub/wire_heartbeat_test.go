@@ -184,6 +184,10 @@ func TestFR_HUB_14_AHubThatCanReadNoneOfItsChannelsIsNotHealthy(t *testing.T) {
 	check(true, "one of two")
 	statements(t, db.Hostwatch.Writer, "UPDATE notification_channels SET last_error = 'timeout'")
 	check(true, "a channel that failed last can still be tried")
+	statements(t, db.Hostwatch.Writer, "ALTER TABLE notification_channels RENAME TO broken")
+	if code, err := health(t.Context()); code != "database_failing" || err == nil {
+		t.Fatal("channels that cannot be read: ", code, err)
+	}
 }
 
 type stoppable struct {
@@ -239,12 +243,15 @@ func TestAC_SEC_17_FR_HUB_14_TheCallsStopWithinTwoMinutesOfAFrozenEvaluator(t *t
 			time.Sleep(5 * time.Millisecond)
 		}
 	}
+	stream := openStream(t, r, admin, "")
 	for end := time.Now().Add(30 * time.Second); calls.Load() < 3; {
 		if time.Now().After(end) {
 			t.Fatalf("a healthy hub made %d calls\n%s", calls.Load(), logs)
 		}
 		pass(time.Second)
 	}
+	stream.until(t, "event: hub.status_changed", 5*time.Second)
+	stream.body.Body.Close()
 	if os.Getuid() != 0 {
 		if err := os.Chmod(o.Config.DataDir, 0o500); err != nil {
 			t.Fatal(err)

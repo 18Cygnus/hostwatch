@@ -428,3 +428,20 @@ func (c *counted) After(d time.Duration) <-chan time.Time {
 	c.armed.Add(1)
 	return fire
 }
+
+func TestFR_HUB_05_B4_07_AFailedCallReachesTheStreamAndARecoveryIsLoggedOnce(t *testing.T) {
+	w := newWorld(t)
+	w.store(t, w.url)
+	w.respond(func(rw http.ResponseWriter, _ *http.Request) { rw.WriteHeader(500) })
+	w.sender.Beat(t.Context())
+	if w.published.Load() != 1 {
+		t.Fatal("published ", w.published.Load())
+	}
+	w.respond(func(http.ResponseWriter, *http.Request) {})
+	for range 3 {
+		w.sender.Beat(t.Context())
+	}
+	if n := strings.Count(w.logs.String(), "heartbeat works again"); n != 1 {
+		t.Fatal(n, w.logs)
+	}
+}

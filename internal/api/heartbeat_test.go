@@ -276,6 +276,55 @@ func TestFR_HUB_05_AnAdminRevokedWhileTheTestIsSentCallsNothing(t *testing.T) {
 	}
 }
 
+func TestFR_HUB_05_ATestIsAuditedAlthoughTheBrowserLeft(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	ctx, leave := context.WithCancel(t.Context())
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { leave() }))
+	t.Cleanup(server.Close)
+	w.patch(t, admin, `{"heartbeat_url":"`+server.URL+`"}`)
+	p, err := w.auth.Session(t.Context(), admin.cookie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := HubHandlers(w.db, w.auth, w.key, testkit.Guard(), nil, w.clock, slog.New(slog.DiscardHandler))["testHeartbeat"]
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(context.WithValue(ctx, principalKey{}, p), "POST", heartbeatTest, nil))
+	if n := w.strings(t, "SELECT count(*) || '' FROM audit_events WHERE action = 'hub.heartbeat_test'")[0]; n != "1" {
+		t.Fatal(n)
+	}
+}
+
+func TestFR_HUB_05_B4_07_TheOldResultIsForgottenAlthoughTheBrowserLeft(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	url, _, _ := w.receiver(t)
+	w.metrics(t, `INSERT INTO metrics_meta (key, value) VALUES ('heartbeat.last_error', 'timeout')`)
+	p, err := w.auth.Session(t.Context(), admin.cookie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, leave := context.WithCancel(context.WithValue(t.Context(), principalKey{}, p))
+	handler := HubHandlers(w.db, w.auth, w.key, testkit.Guard(), nil, w.clock, slog.New(slog.DiscardHandler))["updateHubSettings"]
+	release := w.holdMetrics(t)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, "PATCH", settingsPath, strings.NewReader(`{"heartbeat_url":"`+url+`"}`)))
+	}()
+	for end := time.Now().Add(10 * time.Second); w.strings(t, "SELECT quote(heartbeat_url_enc) FROM hub_settings")[0] == "NULL"; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("not saved")
+		}
+	}
+	leave()
+	time.Sleep(100 * time.Millisecond)
+	release()
+	<-done
+	if n := w.meta(t); n != 0 {
+		t.Fatal("the result of the previous URL stays: ", n)
+	}
+}
+
 type whileResolving struct {
 	outbound
 	meanwhile func()
