@@ -22,7 +22,7 @@ const server = createServer((request, response) => {
 function missing(page: Page) {
   const paths: string[] = [];
   page.on('response', (response) => response.status() === 404 && paths.push(new URL(response.url()).pathname));
-  return () => paths.filter((url) => url !== '/api/v1/incidents');
+  return () => paths;
 }
 
 test.use({ baseURL: origin });
@@ -115,7 +115,7 @@ test('FR_UI_01 FR_CHECK_09 FR_CHECK_10 U5_1 U5_4 U5_5 a first check from an empt
   await expect(other.locator('.udet')).toContainText('This check was deleted');
   await other.close();
   expect(seen.filter((line) => !/422|429|404/.test(line))).toEqual([]);
-  expect(lost()).toEqual([]);
+  expect(lost().filter((url) => !url.startsWith('/api/v1/checks/'))).toEqual([]);
   await csp();
 });
 
@@ -165,6 +165,23 @@ test('FR_UI_01 U5_10 long names and addresses stay inside their boxes at every w
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.urow[aria-current=true]')).toBeFocused();
   await page.keyboard.press('Tab');
-  expect(seen.filter((line) => !line.includes('404'))).toEqual([]);
+  expect(seen).toEqual([]);
   expect(lost()).toEqual([]);
+});
+
+test('FR_INC_08 U5_11 an outage of a real check is listed on that check and counted', async ({ page }) => {
+  test.setTimeout(180_000);
+  const seen = errors(page);
+  expect((await page.request.post('/api/v1/auth/login', { headers: { Origin: origin }, data: admin })).status()).toBe(200);
+  const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
+  const headers = { Origin: origin, 'X-CSRF-Token': csrf_token };
+  const down = await (await page.request.post('/api/v1/checks', { headers, data: { name: 'Closed port', type: 'tcp', target: `${lan}:4185`, interval_seconds: 30, retries: 0 } })).json();
+  const up = await (await page.request.post('/api/v1/checks', { headers, data: { name: 'Open port', type: 'tcp', target: `${lan}:4184` } })).json();
+  await page.goto(`/#/uptime/${down.id}`);
+  await expect(page.locator('.udet .u-inc')).toContainText(/Open · /, { timeout: 90_000 });
+  await expect(page.locator('.udet .u-inc')).toContainText('Closed port');
+  await expect(page.locator('.ustrip .stat', { hasText: 'Incidents' }).locator('.v')).toHaveText('1');
+  await page.locator(`.urow[data-arg="${up.id}"]`).click();
+  await expect(page.locator('.udet')).toContainText('None so far.');
+  expect(seen).toEqual([]);
 });

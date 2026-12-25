@@ -69,7 +69,7 @@ test('FR_UI_03 U5_9 loaded data is not Live until the stream has said something'
 test('FR_UI_01 U5_1 the first check of an empty hub is made from the empty page and says it has no result yet', async (t) => {
   const a = await open(t);
   await until(() => /No checks yet/.test(a.text('.udet')), 'the empty state');
-  assert.deepEqual(a.all('.ustrip .v').map((e) => e.textContent), ['—', '—', '—']);
+  assert.deepEqual(a.all('.ustrip .v').map((e) => e.textContent), ['—', '—', '—', '—']);
   a.$('.udet [data-act=newcheck]').click();
   await until(() => a.$('#nc-save'), 'the form');
   a.$('#nc-save').click();
@@ -208,7 +208,7 @@ test('FR_CHECK_08 U5_3 the bar draws each day as it was, and a day without data 
 
 test('FR_CHECK_08 U5_3 the range changes every uptime number, and the strip asks for the scope', async (t) => {
   const grp = { id: 'grp_1', name: 'Production' };
-  const a = await open(t, { checks: [check('shop', { group: grp }), check('out')], hash: '#/uptime/chk_shop', setup: (hub) => { hub.incidents = []; } });
+  const a = await open(t, { checks: [check('shop', { group: grp }), check('out')], hash: '#/uptime/chk_shop' });
   const numbers = () => [a.all('.ustrip .stat .l').map((e) => e.textContent.trim()), a.all('.ustrip .v').map((e) => e.textContent), a.text('.urow[data-arg=chk_shop] .u-up'), a.text('.u-facts .fact .v')];
   await until(() => a.all('.ustrip .v')[0].textContent === '99.50%', 'the strip');
   assert.deepEqual(numbers(), [['Uptime · 7d', 'Median response · 7d', 'Failing now', 'Incidents · 7d'], ['99.50%', '55ms', '0', '1'], '99.50%', '99.50%']);
@@ -527,14 +527,11 @@ test('FR_INC_08 U5_11 the detail lists only the incidents of this check', async 
   await until(() => /None so far/.test(a.text('.udet')), 'read again', 5000);
 });
 
-test('FR_INC_08 U5_11 a hub that cannot list incidents yet shows no section, not an empty one', async (t) => {
-  const a = await open(t, { checks: [check('shop')] });
-  await paneReady(a, 'shop');
-  assert.doesNotMatch(a.text('#view'), /incident/i);
-  assert.equal(a.all('.ustrip .stat').length, 3);
-  a.hub.push('check.updated', { check_id: 'chk_shop', status: 'crit' });
-  await pause(2500);
-  assert.equal(calls(a.hub, 'GET /api/v1/incidents').length, 1);
+test('FR_INC_08 U5_11 the incidents are read from their route, and a refusal of it is not taken for no incidents', async (t) => {
+  const a = await open(t, { checks: [check('shop')], hash: '#/overview', setup: (hub) => { hub.routes['GET /api/v1/incidents'] = () => problem(404, 'not_found'); } });
+  await a.app.go('#/uptime');
+  await until(() => /Trying again/.test(a.app.view()), 'the refusal');
+  assert.equal(a.$('.upage'), null);
 });
 
 test('FR_UI_01 FR_CHECK_13 U5 the host detail lists its checks, and Add host offers to ping', async (t) => {

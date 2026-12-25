@@ -1,4 +1,4 @@
-let HUB_CHECKS = [], HUB_UPTIME = null, fillingDays = false, daysRedraw = 0, incidentsUnsupported = false;
+let HUB_CHECKS = [], HUB_UPTIME = null, fillingDays = false, daysRedraw = 0;
 const DAYS = new Map(), RUNNING = new Set(), PAUSING = new Set(), HELD = new Map(), PAUSE_TOASTS = new Map();
 const TYPE_NAMES = {http: 'HTTP', tcp: 'TCP', icmp: 'Ping'};
 const CHECK_ERRORS = {
@@ -54,20 +54,20 @@ function uptimeData(){
       const fresh = part => !had || due.has('all') || due.has(part);
       const list = fresh('list') ? await pages(get, '/checks') : had.list;
       const rows = list.map(checkRow), id = pickedRow(rows)?.id, key = summaryKey(rows);
-      const own = (part, held, path) => id ? !fresh(part) && held?.id === id ? held : orNull(get(path)).then(body => body && {id, ...body}) : null;
+      const own = (part, held, ask) => id ? !fresh(part) && held?.id === id ? held : ask().then(body => body && {id, ...body}) : null;
       const [sparks, summary, detail, series, incidents] = await Promise.all([
         fresh('sparks') ? get('/checks/sparklines?points=40') : had.sparks,
         !key ? null : !fresh('summary') && had.summary?.key === key ? had.summary : get(`/checks/summary?${key}`).then(body => ({key, ...body})),
-        own('detail', had?.detail, `/checks/${id}`),
-        own('detail', had?.series, `/checks/${id}/series?range=24h`),
-        incidentsUnsupported ? null : !fresh('incidents') && had.incidents?.id === id ? had.incidents : orNull(get(id ? `/incidents?check_id=${id}&limit=20` : '/incidents?limit=1')).then(body => { incidentsUnsupported = !body; return body && {id, items: body.items}; }),
+        own('detail', had?.detail, () => orNull(get(`/checks/${id}`))),
+        own('detail', had?.series, () => orNull(get(`/checks/${id}/series?range=24h`))),
+        own('incidents', had?.incidents, () => get(`/incidents?check_id=${id}&limit=20`)),
       ]);
       if (detail) keepDays(id, detail.check.status, detail.history_90d);
       return {list, sparks, summary, detail, series, incidents};
     }};
 }
 function paintUptime(s){
-  if (!s.me){ HUB_CHECKS = []; HUB_UPTIME = null; incidentsUnsupported = false; DAYS.clear(); HELD.clear(); }
+  if (!s.me){ HUB_CHECKS = []; HUB_UPTIME = null; DAYS.clear(); HELD.clear(); }
   else if (s.screen?.data && s.screen.key.startsWith('uptime/')){ HUB_UPTIME = s.screen.data; HUB_CHECKS = HUB_UPTIME.list; }
   else if (s.screen?.data && s.screen.key.startsWith('host/')) HUB_CHECKS = [...HUB_CHECKS.filter(c => c.host?.id !== s.screen.key.split('/')[1]), ...s.screen.data.checks];
   listRows();
@@ -272,11 +272,11 @@ function hubUptimeHTML(){
   const summary = HUB_UPTIME.summary?.key === summaryKey(CHECKS) ? HUB_UPTIME.summary : null;
   const value = read => !scoped.length ? '—' : summary ? read(summary) : '…';
   const [median_, unit] = value(s => s.median_response_ms == null ? '—' : fmtMs(Math.round(s.median_response_ms))).split(' ');
-  const stats = [[`Uptime · ${S.urange}`, value(s => fmtUp(s.uptime_pct))], [`Median response · ${S.urange}`, median_, unit], ['Failing now', active.length ? failing : '—', '', failing ? 'crit' : ''], ...(HUB_UPTIME.incidents ? [[`Incidents · ${S.urange}`, value(s => s.incidents)]] : [])];
+  const stats = [[`Uptime · ${S.urange}`, value(s => fmtUp(s.uptime_pct))], [`Median response · ${S.urange}`, median_, unit], ['Failing now', active.length ? failing : '—', '', failing ? 'crit' : ''], [`Incidents · ${S.urange}`, value(s => s.incidents)]];
   const tabs = [['all', 'All'], ['failing', 'Failing'], ['slow', 'Slow'], ['paused', 'Paused']];
   if (U.anim && c) openDrawerNextFrame();
   return html`<div class="upage">
-    <div class="strip ustrip" style="grid-template-columns:repeat(${stats.length},minmax(0,1fr))">${stats.map(([label, v, small, st]) => html`<div class="stat"><div class="l">${st ? ICON[st] : ''}${label}</div><div class="v mono ${st ?? ''}"><span class="dr">${v}</span>${small ? html`<small>${small}</small>` : ''}</div></div>`)}</div>
+    <div class="strip ustrip">${stats.map(([label, v, small, st]) => html`<div class="stat"><div class="l">${st ? ICON[st] : ''}${label}</div><div class="v mono ${st ?? ''}"><span class="dr">${v}</span>${small ? html`<small>${small}</small>` : ''}</div></div>`)}</div>
     <div class="usplit" ${U.drawer && c && !U.anim ? 'data-open' : ''}>
       <div class="ulist">
         <div class="utools"><div class="tabs">${tabs.map(([key, label]) => html`<button class="btn" data-act="utab" data-arg="${key}" aria-pressed="${S.utab === key}">${label}<span class="c num">${scoped.filter(x => inTab(x, key)).length}</span></button>`)}</div>

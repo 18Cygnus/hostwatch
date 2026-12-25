@@ -38,7 +38,7 @@ export const check = (id, more = {}) => ({
 
 export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', name = 'Ada Lovelace', settings = {}, version = '1.0.0', tested = false } = {}) {
   const hub = { down: false, signedIn: true, hosts, events, role, name, settings: { timezone: 'Asia/Tokyo', quiet_enabled: true, ...settings }, version, calls: [], streams: [], routes: {}, groups: [{ id: 'grp_0', name: 'Ungrouped', is_system: true }, { id: 'grp_1', name: 'Production', is_system: false }, { id: 'grp_x', name: 'External', is_system: true }], tags: [{ id: 'tag_1', name: 'db' }], tokens: [], onboarding: { host_added: hosts.length > 0, channel_tested: tested, heartbeat_configured: false, s3_configured: false, backup_succeeded: false }, dismissed: null };
-  Object.assign(hub, { checks: [], history: {}, recent: {}, series: null, incidents: null, runResult: result({ trigger: 'manual' }) });
+  Object.assign(hub, { checks: [], history: {}, recent: {}, series: null, incidents: [], runResult: result({ trigger: 'manual' }) });
   Object.assign(hub, { rules: [], channels: [], presets: [preset('ram_low', 'RAM running out')], episodes: {}, values: {}, testResult: { ok: true, latency_ms: 42, http_status: 200, error: null } });
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const none = () => new Response(null, { status: 204 });
@@ -178,7 +178,7 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
   };
   const checks = (method, pathname, body, url) => {
     const [, , , kind, id, leaf] = pathname.split('/');
-    if (kind === 'incidents' && !id) return hub.incidents && page(hub.incidents.filter((i) => i.check?.id === url.searchParams.get('check_id')));
+    if (kind === 'incidents' && !id) return page(hub.incidents.filter((i) => i.check?.id === url.searchParams.get('check_id')));
     if (kind !== 'checks') return;
     const found = hub.checks.find((c) => c.id === id);
     const scoped = () => hub.checks.filter((c) => !url.searchParams.get('group_id') || c.group.id === url.searchParams.get('group_id'));
