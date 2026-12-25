@@ -104,7 +104,7 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +.a-todo{white-space:pre-wrap;font-size:13px;line-height:1.6;color:var(--body);padding:10px 12px;border-radius:10px;background:var(--raise)}
 ```
 ```diff css/app.css
-+.a-guard,.a-dest,.m-warn,.m-err,.m-info{overflow-wrap:anywhere}.m-chk,.m-chk span,.set-lbl{min-width:0;overflow-wrap:anywhere}.set-row>.ghost{flex:none;white-space:nowrap}
++.a-guard,.a-dest,.m-warn,.m-err,.m-info{overflow-wrap:anywhere}.m-chk,.m-chk span,.set-lbl{min-width:0;overflow-wrap:anywhere}.set-row>.ghost{flex:none;white-space:nowrap}@container ulist (max-width: 520px){.arow{height:auto;min-height:50px;padding-block:7px}.a-name b{white-space:normal}.a-nm,.a-last{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}}
 ```
 ```diff css/app.css
 -.confirm-wrap{position:relative;display:inline-flex}
@@ -242,6 +242,7 @@ Small repairs of screens that exist, found on a phone. The prototype has none of
 - A long role or region on host detail wraps instead of being cut, so a viewer can read it all.
 - On touch, inputs, selects and checkbox rows of a form are 44 px tall (FR-UI-08).
 - On a phone the detail of a check takes the height of the screen, and a phone on its side leaves the figures of all checks out.
+- A narrow rule list gives a rule name and how long it has been firing two lines each.
 
 ## New files
 

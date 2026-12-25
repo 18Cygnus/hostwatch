@@ -588,4 +588,21 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     }
     await page.context().close();
   });
+
+  test('FR_UI_08 Y8 the rule list shows how long a rule has been firing', async ({ browser }) => {
+    for (const width of [414, 360]) {
+      const page = await phonePage(browser, width);
+      await visit(page, 'alerts');
+      const row = page.locator('.arow', { hasText: ruleName });
+      await expect(row).toContainText('Firing');
+      const got = await row.evaluate((e) => {
+        const last = e.querySelector('.a-last') as HTMLElement;
+        return { row: Math.round(e.getBoundingClientRect().height), lastShown: !!last.offsetParent, cut: last.scrollWidth - last.clientWidth + Math.max(0, last.scrollHeight - last.clientHeight) };
+      });
+      measured(`Y8 ${width}`, got);
+      if (width === 414) expect.soft(got.cut).toBeLessThanOrEqual(1);
+      else expect.soft(got.lastShown).toBe(false);
+      await page.context().close();
+    }
+  });
 });
