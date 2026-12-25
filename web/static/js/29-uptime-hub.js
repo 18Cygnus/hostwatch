@@ -244,7 +244,7 @@ const emptyHTML = (title, text, action = '') => html`<div class="empty-page"><di
 function hubDetailHTML(c, gone){
   if (gone) return emptyHTML('This check was deleted', 'It is no longer in the hub. Pick another check from the list.');
   if (!c) return !CHECKS.length
-    ? emptyHTML('No checks yet', 'A check asks a website, a port or a server from the hub, again and again, and keeps the answers.', CAN_WRITE ? html`<button class="ghost primary btn" data-act="newcheck">${I.plus}New check</button>` : '')
+    ? emptyHTML('No checks yet', 'A check asks a website, a port or a server from the hub, again and again, and keeps the answers.', CAN_WRITE ? html`<button class="ghost primary btn" data-act="newcheck" style="align-self:center">${I.plus}New check</button>` : '')
     : emptyHTML('No checks here', S.utab === 'paused' ? 'Nothing is paused.' : 'Try another filter or scope.');
   const detail = HUB_UPTIME.detail?.id === c.id ? HUB_UPTIME.detail : null, series = HUB_UPTIME.series?.id === c.id ? HUB_UPTIME.series : null;
   return html`<div class="udet-in">
