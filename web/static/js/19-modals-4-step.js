@@ -14,6 +14,7 @@ function openModal(content, {drawer = false, label = 'Dialog'} = {}){
   const anim = !pillStill();
   s.classList.toggle('drawer-mode', drawer);
   s.setAttribute('aria-label', label);
+  delete s.dataset.hold;
   unwatchPin(s.querySelector('.modal'));
   if (leaving){ const m = s.querySelector('.modal'); m.hwA?.cancel(); m.removeAttribute('style'); setHTML(m, content); } else setHTML(s, html`<div class="modal">${content}</div>`);
   s.toggleAttribute('data-enter', anim && !leaving);
@@ -44,7 +45,7 @@ function trapTab(e, root = document.querySelector('#modal-scrim .modal')){
   const i = f.indexOf(document.activeElement);
   if (e.shiftKey ? i <= 0 : i === f.length - 1 || i < 0){ e.preventDefault(); (e.shiftKey ? f.at(-1) : f[0]).focus(); }
 }
-document.getElementById('modal-scrim').addEventListener('click', e => { if (e.target.id === 'modal-scrim') closeModal(); });
+document.getElementById('modal-scrim').addEventListener('click', e => { if (e.target.id === 'modal-scrim' && !e.target.dataset.hold) closeModal(); });
 
 /* Feedback for a control inside a modal stays in the modal (B5, c13): a copy button says "Copied" in place with its
    width held, and a missing or clashing field gets its own message under it. A toast there would cover the drawer body

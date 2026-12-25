@@ -408,12 +408,13 @@ function openHubChannel(id, back = closeModal){
       <p class="m-note" id="ch-bound"></p>
       <div class="m-foot">${topic ? html`<button class="ghost btn" id="ch-copy">Copy topic</button>` : ''}<span class="sp"></span><button class="ghost btn" id="ch-done">Done</button><button class="ghost primary btn" id="ch-test">Send test</button></div>`, topic ? '#ch-copy' : '#ch-test');
     $('#ch-done').onclick = back;
+    if (topic) ui.scrim.dataset.hold = '1';
     const bound = $('#ch-bound');
     pages(hubGet, '/alert-rules').then(rules => {
       const n = rules.filter(r => r.enabled && !hidden(r) && r.channels.some(c => c.id === channel.id)).length;
       bound.textContent = n ? `${n} ${n === 1 ? 'rule sends' : 'rules send'} to it.` : 'No rule sends to it yet.';
     }, () => {});
-    if (topic) $('#ch-copy').onclick = e => { const b = e.currentTarget; copyText(topic, $('#ch-topic-shown')).then(copied => saidIn(b, copied ? 'Copied' : /Mac|iP/.test(navigator.platform) ? 'Press ⌘C' : 'Press Ctrl+C')); };
+    if (topic) $('#ch-copy').onclick = e => { const b = e.currentTarget; copyText(topic, $('#ch-topic-shown')).then(copied => { if (copied) delete ui.scrim.dataset.hold; saidIn(b, copied ? 'Copied' : /Mac|iP/.test(navigator.platform) ? 'Press ⌘C' : 'Press Ctrl+C'); }); };
     $('#ch-test').onclick = async e => {
       const button = e.currentTarget, result = $('#ch-result');
       if (button.dataset.busy) return;

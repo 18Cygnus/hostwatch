@@ -195,7 +195,7 @@ document.addEventListener('keydown', e => {
   if (modalOpen()){
     if (activeSelect && e.key !== 'Tab'){ handleSelectKey(e); return; }
     closeSelectMenus(false);   // Tab leaves the menu like a native select (B20)
-    if (e.key === 'Escape'){ e.preventDefault(); closeModal(); }
+    if (e.key === 'Escape'){ e.preventDefault(); if (!document.getElementById('modal-scrim').dataset.hold) closeModal(); }
     if (e.key === 'Tab') trapTab(e);
     return;
   }

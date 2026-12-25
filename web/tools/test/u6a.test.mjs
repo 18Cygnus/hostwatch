@@ -1217,3 +1217,29 @@ test('FR_NOTIF_02 U6a_2 an optional secret can be removed: empty on a new addres
     a.type('#ch-topic', 'again');
   }), { config: { base_url: 'https://ntfy.sh', topic: 'again', access_token: '' } });
 });
+
+test('FR_NOTIF_02 U6a_1 the only showing of a topic survives Escape and a click outside until it is copied', async (t) => {
+  const a = await open(t);
+  await a.channelsTab();
+  await a.press('[data-act=newchan]');
+  await until(() => a.$('#ch-save'), 'the form');
+  a.$('#ch-save').click();
+  await until(() => a.$('#ch-topic-shown'), 'the topic');
+  const escape = () => a.app.document.body.dispatchEvent(new a.app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  const outside = () => a.$('#modal-scrim').click();
+  const shown = () => !!a.$('#modal-scrim:not([hidden]):not([data-leave]) #ch-topic-shown');
+  escape();
+  outside();
+  await pause(300);
+  assert.equal(shown(), true);
+  a.app.window.navigator.clipboard = undefined;
+  a.app.window.document.execCommand = () => true;
+  a.$('#ch-copy').click();
+  await until(() => a.text('#ch-copy') === 'Copied', 'copied');
+  escape();
+  await until(() => a.$('#modal-scrim').hidden, 'closed once copied');
+  await a.press('[data-act=newchan]');
+  await until(() => a.$('#ch-save'), 'the form');
+  outside();
+  await until(() => a.$('#modal-scrim').hidden, 'a form without a secret closes');
+});
