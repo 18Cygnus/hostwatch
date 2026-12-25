@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/backup"
+	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/httpx"
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
@@ -38,9 +39,21 @@ type backupWorld struct {
 	events        []string
 }
 
+type armed struct {
+	*clock.Fake
+	once  sync.Once
+	ready chan struct{}
+}
+
+func (a *armed) After(d time.Duration) <-chan time.Time {
+	a.once.Do(func() { close(a.ready) })
+	return a.Fake.After(d)
+}
+
 func newBackupWorld(t *testing.T) *backupWorld {
 	t.Helper()
 	w := &backupWorld{world: newWorld(t, hubURL), config: t.TempDir()}
+	w.exec(t, "UPDATE hub_settings SET instance_id = '00112233445566778899aabbccddeeff'")
 	log := slog.New(slog.NewTextHandler(lockedWriter{w.logs, make(chan struct{}, 1)}, nil))
 	w.backups = backup.New(w.db.Hostwatch, w.dbDir, w.clock, log)
 	publish := func(name string, _ any) {
@@ -51,7 +64,9 @@ func newBackupWorld(t *testing.T) *backupWorld {
 	w.backups.Changed = func() { publish("hub.status_changed", nil) }
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { defer close(done); w.backups.Run(ctx, testkit.NewClock()) }()
+	timers := &armed{Fake: testkit.NewClock(), ready: make(chan struct{})}
+	go func() { defer close(done); w.backups.Run(ctx, timers) }()
+	<-timers.ready
 	t.Cleanup(func() { cancel(); <-done })
 	handlers := AccountHandlers(w.auth, w.clock, log)
 	maps.Copy(handlers, BackupHandlers(w.db, w.backups, w.config, func(string) (string, bool) { return "", false }, publish, w.clock, log))
@@ -118,7 +133,7 @@ func (w *backupWorld) backUp(t *testing.T) backupView {
 }
 
 func (w *backupWorld) archive(run backupView) string {
-	return filepath.Join(w.dbDir, "backups", "backup-"+run.StartedAt.Format("20060102T150405Z")+".tar.gz")
+	return filepath.Join(w.dbDir, "backups", "backup-"+run.StartedAt.Format("20060102T150405Z")+"-00112233.tar.gz")
 }
 
 func (w *backupWorld) audits(t *testing.T, action string) []string {
@@ -545,7 +560,8 @@ func TestFR_BACKUP_09_1_3_B1_10_VerifySaysWhatIsWrongAndChangesNothing(t *testin
 		"a manifest of words":    {packed(t, database, entry{tar.Header{Name: "manifest.json"}, []byte("words")}), []string{foreign}},
 		"a link for a database":  {packed(t, entry{tar.Header{Name: "hostwatch.db", Typeflag: tar.TypeSymlink, Linkname: "/etc/passwd"}, nil}, manifest), []string{foreign}},
 		"a manifest of 1 MiB":    {packed(t, database, entry{tar.Header{Name: "manifest.json"}, bytes.Repeat([]byte(" "), 1<<20)}), []string{foreign}},
-		"a manifest of the past": {packed(t, database, entry{tar.Header{Name: "manifest.json"}, []byte(`{"sha256":"00"}`)}), []string{another}},
+		"a manifest of the past": {packed(t, database, entry{tar.Header{Name: "manifest.json"}, []byte(`{"sha256":"00"}`)}), []string{foreign}},
+		"a newer format":         {packed(t, database, entry{tar.Header{Name: "manifest.json"}, bytes.Replace(content["manifest.json"], []byte(`"format_version":1`), []byte(`"format_version":2`), 1)}), []string{foreign}},
 	} {
 		if err := os.WriteFile(path, c.file, 0o600); err != nil {
 			t.Fatal(err)
@@ -554,7 +570,7 @@ func TestFR_BACKUP_09_1_3_B1_10_VerifySaysWhatIsWrongAndChangesNothing(t *testin
 		if got.OK || got.IntegrityCheck == nil || !slices.Contains(c.want, *got.IntegrityCheck) {
 			t.Errorf("%s: %+v %v", name, got, *got.IntegrityCheck)
 		}
-		left, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "*"))
+		left, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "backup-*"))
 		if !slices.Equal(left, []string{path}) {
 			t.Fatal(name, left)
 		}
@@ -705,8 +721,9 @@ func TestFR_BACKUP_01_4_AC_SEC_20_B1_08_WhereTheBackupsMayGo(t *testing.T) {
 	for _, dir := range []string{filepath.Join(root, "good"), "relative", "backups"} {
 		body, _ := json.Marshal(map[string]string{"local_dir": dir})
 		w.patch(t, string(body), 200)
-		if left, _ := filepath.Glob(filepath.Join(w.backups.Folder(dir), "*")); len(left) != 0 {
-			t.Fatal("the probe stayed", left)
+		marked, err := os.Stat(filepath.Join(w.backups.Folder(dir), ".hostwatch"))
+		if left, _ := filepath.Glob(filepath.Join(w.backups.Folder(dir), ".hostwatch-*")); len(left) != 0 || err != nil || marked.Mode().Perm() != 0o600 {
+			t.Fatal("saving the folder left the probe or no mark", left, err)
 		}
 		if got := w.backUp(t); got.Status != "ok" || !got.Downloadable {
 			t.Fatal(dir, got)
@@ -732,5 +749,27 @@ func TestFR_BACKUP_01_S3CannotBeSwitchedOnYet(t *testing.T) {
 	}
 	if strings.Contains(w.logs.String(), "very-secret-value") {
 		t.Fatal("the secret is in the log")
+	}
+}
+
+func TestFR_BACKUP_01_4_AFolderWhoseDiskIsMissingCannotBeSavedBack(t *testing.T) {
+	w := newBackupWorld(t)
+	disk := t.TempDir()
+	w.patch(t, `{"local_dir":"`+disk+`"}`, 200)
+	w.backUp(t)
+	w.patch(t, `{"local_dir":"backups"}`, 200)
+	if err := os.Rename(disk, disk+".unplugged"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(disk, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	rec := w.patch(t, `{"local_dir":"`+disk+`/","keep_count":3}`, 422)
+	if !strings.Contains(rec.Body.String(), "create an empty .hostwatch file") || w.settings(t).KeepCount != 14 {
+		t.Fatal(rec.Body)
+	}
+	w.patch(t, `{"local_dir":"`+disk+`","keep_count":0}`, 422)
+	if left, _ := filepath.Glob(filepath.Join(disk, "*")); len(left) != 0 {
+		t.Fatal("a refused request wrote", left)
 	}
 }

@@ -78,7 +78,11 @@ func (s *Service) Verify(ctx context.Context, run storeconfig.BackupRun) (v Veri
 		v.Integrity = "not checked: the database in the archive is not the one this backup recorded"
 		return v, nil
 	}
-	unpacked, err := os.CreateTemp(filepath.Dir(path), "backup-verify-*.tmp")
+	plan, err := s.plan(ctx)
+	if err != nil {
+		return v, err
+	}
+	unpacked, err := os.CreateTemp(filepath.Dir(path), "backup-verify-"+tag(plan.InstanceID)+"-*.tmp")
 	if err != nil {
 		return refused(err)
 	}
@@ -94,13 +98,14 @@ func (s *Service) Verify(ctx context.Context, run storeconfig.BackupRun) (v Veri
 	return v, nil
 }
 
-func (s *Service) CheckFolder(folder, configDir string, lookup func(string) (string, bool)) (problem string) {
+func (s *Service) CheckFolder(ctx context.Context, folder, configDir string, lookup func(string) (string, bool)) (problem string) {
+	dir, fresh := filepath.Clean(s.resolve(folder)), false
 	if folder == defaultFolder {
-		if err := os.MkdirAll(s.resolve(folder), 0o700); err != nil {
+		var err error
+		if fresh, err = s.makeDefault(dir); err != nil {
 			return "The folder cannot be created."
 		}
 	}
-	dir := s.resolve(folder)
 	info, err := os.Stat(dir)
 	if err != nil || !info.IsDir() {
 		return "The folder does not exist."
@@ -122,11 +127,17 @@ func (s *Service) CheckFolder(folder, configDir string, lookup func(string) (str
 	if err := secrets.CheckOutside(real, configDir, lookup); err != nil {
 		return "Must not hold the config folder or the master key."
 	}
-	probe, err := os.CreateTemp(real, "backup-verify-*.tmp")
+	probe, err := os.CreateTemp(real, ".hostwatch-probe-*")
 	if err != nil {
 		return "The hub cannot write to this folder."
 	}
 	if err := errors.Join(probe.Close(), os.Remove(probe.Name())); err != nil {
+		return "The hub cannot write to this folder."
+	}
+	switch err := s.mark(ctx, dir, fresh); {
+	case errors.Is(err, errUnmarked):
+		return "Cannot be used, " + errUnmarked.Error() + "."
+	case err != nil:
 		return "The hub cannot write to this folder."
 	}
 	return ""

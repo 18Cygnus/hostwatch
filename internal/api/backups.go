@@ -360,8 +360,8 @@ func (v backupsAPI) updateSettings(w http.ResponseWriter, r *http.Request) error
 		bad.require(!strings.HasPrefix(field, "s3_"), field, "invalid_format", "Copying backups to S3 is not available in this version of hostwatch.")
 		columns[field] = values[field]
 	}
-	if dir, ok := columns["local_dir"].(string); ok {
-		problem := v.backups.CheckFolder(dir, v.configDir, v.lookup)
+	if dir, ok := columns["local_dir"].(string); ok && len(bad) == 0 {
+		problem := v.backups.CheckFolder(r.Context(), dir, v.configDir, v.lookup)
 		bad.require(problem == "", "local_dir", "invalid_format", problem)
 	}
 	if err := bad.err(); err != nil {
