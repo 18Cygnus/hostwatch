@@ -1136,6 +1136,30 @@ func TestNFR_10_N2_AResultThatCannotBeWrittenIsKeptAndNotSentAgain(t *testing.T)
 	}
 }
 
+func TestFR_NOTIF_04_L6_7_ARetryDueInTheSameSecondAsTheAttemptBeforeItStillWaits(t *testing.T) {
+	w := newQueueWorld(t)
+	w.alert(w.channel("phone"))
+	w.net.status(500)
+	w.net.during = func(string, string) {
+		w.net.during = nil
+		w.clock.jump(-10 * time.Second)
+	}
+	w.run(39*time.Second, time.Second)
+	want(t, "sends", w.net.times("phone"), seconds(0, 10))
+}
+
+func TestFR_INC_05_AFailureRecordedLateNamesNoTimeInThePast(t *testing.T) {
+	w := newQueueWorld(t)
+	incident := w.alert(w.channel("phone"))
+	w.net.status(500)
+	w.metrics(refuse("UPDATE ON notification_outbox"))
+	w.config(refuse("INSERT ON incident_events"))
+	w.run(time.Minute, time.Second)
+	w.config("DROP TRIGGER refused")
+	w.advance(time.Second)
+	want(t, "timeline", w.timeline(incident), []string{"note: Sending to phone failed (http_5xx (500)), next try in 0s"})
+}
+
 func TestNFR_10_N4_OneChannelThatCannotBeRecordedHoldsNoOther(t *testing.T) {
 	w := newQueueWorld(t)
 	var channels []string

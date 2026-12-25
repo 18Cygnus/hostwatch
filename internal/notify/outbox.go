@@ -48,7 +48,10 @@ type Outbox struct {
 	trouble clock.Tally
 }
 
-type attempt struct{ id, at int64 }
+type attempt struct {
+	id, at int64
+	tries  int
+}
 
 type wait struct {
 	over     time.Duration
@@ -172,7 +175,7 @@ func (o *Outbox) pass(ctx context.Context, elapsed time.Duration) {
 	now := o.clock.Now().Unix()
 	armed, rows, incidents := map[attempt]*wait{}, map[string][]storemetrics.Queued{}, []string{}
 	for _, q := range waiting {
-		key := attempt{q.ID, q.NextAttemptAt}
+		key := attempt{q.ID, q.NextAttemptAt, q.Attempts}
 		if armed[key] = o.armed[key]; armed[key] == nil {
 			longest := int64(maxRetryAfter / time.Second)
 			if q.Attempts == 0 {
@@ -258,7 +261,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		return
 	}
 	now := o.clock.Now().Unix()
-	waits := func(q storemetrics.Queued) *wait { return o.armed[attempt{q.ID, q.NextAttemptAt}] }
+	waits := func(q storemetrics.Queued) *wait { return o.armed[attempt{q.ID, q.NextAttemptAt, q.Attempts}] }
 	due := func(q storemetrics.Queued) bool { return q.NextAttemptAt <= now || waits(q).over <= elapsed }
 	rank := func(q storemetrics.Queued) int { return min(q.Attempts, 1) + 2*q.Wakes }
 	slices.SortStableFunc(live, func(a, b storemetrics.Queued) int {
@@ -482,7 +485,7 @@ func (d *delivery) note(ctx context.Context, tx *sqlitex.Tx, now time.Time) erro
 			}
 		case "pending":
 			event.Text = fmt.Sprintf("Sending to %s failed (%s), next try in %s", d.name, r.Reason,
-				duration(r.Settlement.NextAttemptAt-now.Unix()))
+				duration(max(0, r.Settlement.NextAttemptAt-now.Unix())))
 		case "failed":
 			event.Type, event.Text = "notification_failed", fmt.Sprintf("Sending to %s failed (%s), gave up", d.name, r.Reason)
 		case "dropped":
