@@ -631,3 +631,44 @@ test('FR_UI_13 U5_8 a new reading does not scroll back to the open row, choosing
   await until(() => a.$('.urow[aria-current=true]'), 'the page again');
   assert.ok(pulled.includes('chk_b'));
 });
+
+async function readInFlight(a, id) {
+  const lag = { reading: 0 };
+  a.hub.routes['GET /api/v1/checks'] = async () => {
+    const body = JSON.stringify({ items: a.hub.checks, next_cursor: null });
+    lag.reading++;
+    await pause(300);
+    lag.reading--;
+    return new Response(body, { headers: { 'Content-Type': 'application/json' } });
+  };
+  await pause(2100);
+  a.hub.push('check.updated', { check_id: `chk_${id}`, status: 'ok' });
+  await until(() => lag.reading, 'a read in flight', 5000);
+}
+const held = async (read, ms = 1500) => {
+  for (const end = Date.now() + ms; Date.now() < end; await pause(10)) assert.ok(read(), 'an older read came back on screen');
+};
+
+test('FR_CHECK_10 U5_5 a read that began before an action does not bring the old state back', async (t) => {
+  const a = await open(t, { checks: [check('shop'), check('api')], hash: '#/uptime/chk_shop' });
+  await paneReady(a, 'shop');
+  await readInFlight(a, 'shop');
+  a.hub.runResult = result({ latency_ms: 777, trigger: 'manual' });
+  a.hub.routes['POST /api/v1/checks/chk_shop/run'] = () => {
+    a.hub.checks[0] = { ...a.hub.checks[0], last_result: a.hub.runResult, last_checked_at: a.hub.runResult.ts };
+    return new Response(JSON.stringify(a.hub.runResult), { headers: { 'Content-Type': 'application/json' } });
+  };
+  a.$('[data-act=urun]').click();
+  await until(() => /777 ms/.test(a.row('shop')), 'the run');
+  await held(() => /777 ms/.test(a.row('shop')));
+  await readInFlight(a, 'shop');
+  a.$('[data-act=upause]').click();
+  await until(() => a.text('[data-act=upause]') === 'Resume', 'paused');
+  await held(() => a.text('[data-act=upause]') === 'Resume');
+  await a.press('[data-act=uedit]');
+  await a.press('#nc-delete');
+  await readInFlight(a, 'shop');
+  a.$('#nc-delete-yes').click();
+  await until(() => !a.names().includes('shop'), 'deleted');
+  await held(() => !a.names().includes('shop'));
+});

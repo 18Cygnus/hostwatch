@@ -73,6 +73,7 @@ function createStore({client, connect, onChange, reload}) {
   let reachable = true, polledAt = 0, askedAt = 0, paintedAt = 0, heardAt = 0, tickedAt = Date.now(), session = 0, applied = 0, again = false;
   /** @type {Promise<unknown> | null} */
   let running = null;
+  let writes = 0;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let gathering;
   /** @type {[string, any, string][] | null} */
@@ -115,6 +116,13 @@ function createStore({client, connect, onChange, reload}) {
       downSince ??= Date.now();
     },
   });
+
+  /** @param {Parameters<typeof client.request>} ask */
+  async function request(...ask) {
+    const answer = await client.request(...ask);
+    if (ask[0] !== 'GET') writes++;
+    return answer;
+  }
 
   async function allHosts() {
     /** @type {StoredHost[]} */
@@ -226,6 +234,7 @@ function createStore({client, connect, onChange, reload}) {
       const {key} = view.spec;
       view.taken = view.due;
       view.due = new Set();
+      const written = writes;
       let next;
       try {
         next = {key, data: await view.spec.load((path) => client.get(path, view.abort.signal), state.screen?.data, view.taken), error: null};
@@ -233,8 +242,13 @@ function createStore({client, connect, onChange, reload}) {
         view.taken.forEach((part) => view.due.add(part));
         next = {key, data: state.screen?.data, error: asApiError(error)};
       }
-      view.taken = new Set();
       if (view !== shown) return;
+      if (written !== writes) {
+        view.taken.forEach((part) => view.due.add(part));
+        view.again = true;
+        continue;
+      }
+      view.taken = new Set();
       state.screen = next;
       update();
     } while (view.again);
@@ -333,10 +347,10 @@ function createStore({client, connect, onChange, reload}) {
     load,
     signedOut,
     show,
-    request: client.request,
+    request,
     /** @param {string} method @param {string} path @param {unknown} [body] */
     async send(method, path, body) {
-      const answer = await client.request(method, path, body);
+      const answer = await request(method, path, body);
       await refresh();
       pull();
       return answer;
@@ -344,7 +358,7 @@ function createStore({client, connect, onChange, reload}) {
     pull: pullSoon,
     /** @param {string} method @param {string} path @param {unknown} [body] */
     async submit(method, path, body) {
-      const answer = await client.request(method, path, body);
+      const answer = await request(method, path, body);
       pullSoon(['rules', 'channels']);
       return answer;
     },
