@@ -100,3 +100,9 @@ test('FR_UI_04 X3 a proxy that starts answering 502 while the page runs ends in 
   assert.equal(states.at(-1), 'offline', states.join(' '));
   assert.ok(!states.slice(1).includes('live'), states.join(' '));
 });
+
+test('FR_UI_08 X4 a waiting host says one word on a phone and the sentence elsewhere', async (t) => {
+  const { app } = await open(t, { hosts: [host('p', { status: 'pending', presence: { state: 'never_seen' }, latest: null })] });
+  assert.equal(app.$('.nohb').textContent, 'Waiting for first heartbeat');
+  assert.equal(app.$('.nohb .sa-w')?.textContent, ' for first heartbeat');
+});

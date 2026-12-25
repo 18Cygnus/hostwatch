@@ -105,3 +105,17 @@ test('FR_UI_11 X1 a phone has no dead Customize button in Settings', async ({ br
     await page.context().close();
   }
 });
+
+test('FR_UI_08 X4 one waiting host does not widen the table at 360 px', async ({ browser }) => {
+  for (const width of [390, 360]) {
+    const page = await open(browser, width);
+    await signIn(page);
+    await fleetOf(page, [host('db-primary'), host('edge-sg-01'), waiting('new-server')]);
+    await visit(page, 'overview');
+    await expect(page.locator('tr.row')).toHaveCount(3);
+    const extra = await overflow(page, '.tablewrap');
+    measured(`X4 ${width}`, { extra });
+    expect.soft(extra).toBe(0);
+    await page.context().close();
+  }
+});
