@@ -632,6 +632,26 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     }
   });
 
+  test('FR_UI_08 A5 a tap puts the caret where it lands in a number of a rule', async ({ browser }) => {
+    const page = await phonePage(browser);
+    await visit(page, 'alerts');
+    await page.locator('.arow', { hasText: ruleName }).click();
+    await expect(drawer(page)).toBeVisible();
+    await page.waitForTimeout(500);
+    const input = page.locator('.udet .ach.ed input').first();
+    await input.evaluate((e: HTMLInputElement) => (e.value = '8500'));
+    const box = (await input.boundingBox())!;
+    const carets: number[] = [];
+    for (const x of [box.x + 1, box.x + box.width - 1]) {
+      await input.evaluate((e: HTMLInputElement) => e.blur());
+      await page.touchscreen.tap(x, box.y + box.height / 2);
+      await page.waitForTimeout(400);
+      carets.push(await input.evaluate((e: HTMLInputElement) => e.selectionStart!));
+    }
+    expect.soft(carets).toEqual([0, 4]);
+    await page.context().close();
+  });
+
   test('FR_UI_08 Y10 Y11 the toast buttons and More options are 44 px', async ({ browser }) => {
     const page = await phonePage(browser);
     await visit(page, 'uptime');
