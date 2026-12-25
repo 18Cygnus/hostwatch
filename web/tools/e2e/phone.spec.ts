@@ -507,4 +507,38 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     }
     await page.context().close();
   });
+
+  test('FR_UI_01 Y2 Y3 a wide screen keeps its two columns and its history', async ({ browser }) => {
+    const page = await open(browser, 1440, 900, false);
+    await signIn(page);
+    await visit(page, 'alerts');
+    const entries = () => page.evaluate(() => history.length);
+    const before = await entries();
+    await page.locator('.arow', { hasText: ruleName }).click();
+    await expect(page.locator('.udet')).toContainText(ruleName);
+    expect(await page.evaluate(() => history.state)).toBeNull();
+    expect((await entries()) - before).toBeLessThanOrEqual(1);
+    await story(page);
+    await page.locator('[data-act=incrule]').click();
+    await expect(page.locator('.udet')).toContainText(ruleName);
+    expect(await page.evaluate(() => history.state)).toBeNull();
+    await page.context().close();
+  });
+
+  test('FR_UI_01 Y3 Edit rule, Turn on and Create rule open the rule itself on a phone', async ({ browser }) => {
+    const page = await phonePage(browser);
+    await story(page);
+    await page.locator('[data-act=incrule]').click();
+    await redrawn(page);
+    measured('Y3 edit rule', await drawer(page).count());
+    await expect.soft(drawer(page)).toContainText(ruleName, { timeout: 1000 });
+    await page.goBack();
+    await expect.soft(page.locator('.story h1')).toContainText(failing[0], { timeout: 2000 });
+    await visit(page, 'alerts');
+    await page.locator('[data-act=apreset]').first().click();
+    await redrawn(page);
+    measured('Y3 preset', await drawer(page).count());
+    await expect.soft(drawer(page)).toHaveCount(1, { timeout: 1000 });
+    await page.context().close();
+  });
 });

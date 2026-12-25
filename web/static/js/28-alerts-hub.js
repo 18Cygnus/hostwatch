@@ -202,7 +202,7 @@ const refusedRule = error => {
   else if (CHANNELS.length) toast('No channel is the default for that level. Edit a channel and tick the level under Default for.', {duration: 8000});
   else toast('No channel yet. Add one first.', {action: 'Add channel', onAction: () => openHubChannel()});
 };
-const goRule = id => { AL.tab = 'rules'; AL.filter = 'all'; AL.rule = AL.fresh = id; go('#/alerts/' + id); };
+const goRule = id => { AL.tab = 'rules'; AL.filter = 'all'; AL.rule = AL.fresh = id; narrow() ? openDetail('alerts', id) : go('#/alerts/' + id); };
 const HUB_ACTS = {
   atoggle: async id => {
     const r = rById(id); if (!r) return;
