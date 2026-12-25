@@ -702,3 +702,16 @@ test('FR_UI_13 U5_7 the open check stays open when it leaves the tab by itself, 
   await a.press('[data-act=utab][data-arg=failing]');
   assert.deepEqual(a.names(), ['a']);
 });
+
+test('FR_UI_03 U5 a list that could not be read again says so until it can', async (t) => {
+  const a = await open(t, { checks: [check('ping')] });
+  await until(() => a.names().length === 1, 'the list');
+  assert.doesNotMatch(a.text('.utools'), /Not up to date/);
+  a.hub.routes['GET /api/v1/checks'] = () => problem(500, 'internal');
+  await pause(2100);
+  a.hub.push('check.updated', { check_id: 'chk_ping', status: 'ok' });
+  await until(() => /Not up to date\. Trying again\./.test(a.text('.utools')), 'the notice', 5000);
+  assert.equal(a.names().length, 1);
+  delete a.hub.routes['GET /api/v1/checks'];
+  await until(() => !/Not up to date/.test(a.text('.utools')), 'read again', 12000);
+});

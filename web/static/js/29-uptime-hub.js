@@ -283,7 +283,7 @@ function hubUptimeHTML(){
     <div class="usplit" ${U.drawer && c && !U.anim ? 'data-open' : ''}>
       <div class="ulist">
         <div class="utools"><div class="tabs">${tabs.map(([key, label]) => html`<button class="btn" data-act="utab" data-arg="${key}" aria-pressed="${S.utab === key}">${label}<span class="c num">${scoped.filter(x => inTab(x, key)).length}</span></button>`)}</div>
-          <div class="chips">${Object.values(TYPE_NAMES).map(t => html`<button class="chip btn" data-act="utype" data-arg="${t}" aria-pressed="${S.utype === t}">${t}</button>`)}</div></div>
+          <div class="chips">${Object.values(TYPE_NAMES).map(t => html`<button class="chip btn" data-act="utype" data-arg="${t}" aria-pressed="${S.utype === t}">${t}</button>`)}</div>${STORE.state.screen?.error ? html`<span class="as-i mu" style="font-size:12px">${ICON.warn}Not up to date. Trying again.</span>` : ''}</div>
         <div class="uhead"><span>Check</span><span>Response<span class="u-h24"> · 24h</span></span><span>Last 90 days</span><span class="r">Uptime</span><span>Checked</span></div>
         ${list.length ? groupsOf(list).map(g => [html`<div class="ugrp">${g}</div>`, list.filter(x => x.group === g).map(checkRowHTML)]) : html`<p class="mu u-none">${CHECKS.length ? 'No checks match.' : 'No checks yet.'}</p>`}
       </div>
