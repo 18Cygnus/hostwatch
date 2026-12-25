@@ -151,11 +151,12 @@ function aStatHTML(){
     ${PENDING.has('heartbeat') ? '' : html`<span class="as-hb mu" title="hostwatch pings healthchecks.io every 5 min. If the pings stop, healthchecks.io emails you: that is how you hear about hostwatch itself going down.">Heartbeat to healthchecks.io · <span class="mono">14:09</span></span>`}
   </div>`;
 }
+const CHIP_SAY = {threshold: 'Trigger level, percent', clear_threshold: 'Clear level, percent', th: 'Trigger level, percent', clear: 'Clear level, percent', for: 'How long, minutes', consecutive_failures: 'Failed checks in a row', recover_passes: 'Passes to recover', fills_within_hours: 'Full within, hours', only_above_pct: 'Only above, percent', days_below: 'Days left on the certificate', uptime_below_minutes: 'Uptime under, minutes'};
 function chipHTML(t){
   if (t === '\n') return html`<br>`;
   if (typeof t === 'string') return html`<span class="s-w">${t}</span>`;
   if (t.t) return html`<span class="ach${t.m ? ' mono' : ''}">${t.t}</span>`;
-  return html`<label class="ach ed"><input data-chip="${t.k}" id="chip-${t.k}" type="text" inputmode="decimal" value="${t.v}" size="${String(t.v).length}" aria-label="${unitOf(t, 2)}" spellcheck="false" autocomplete="off"${readOnly() || !CAN_WRITE ? ' readonly' : ''}><span>${unitOf(t)}</span></label>`;
+  return html`<label class="ach ed"><input data-chip="${t.k}" id="chip-${t.k}" type="text" inputmode="decimal" value="${t.v}" size="${String(t.v).length}" aria-label="${CHIP_SAY[t.k] ?? unitOf(t, 2)}" spellcheck="false" autocomplete="off"${readOnly() || !CAN_WRITE ? ' readonly' : ''}><span>${unitOf(t)}</span></label>`;
 }
 function btHTML(r){
   if (r.logq){

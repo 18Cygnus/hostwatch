@@ -1293,3 +1293,15 @@ test('FR_UI_13 U6a_9 a drag that ends without a click still lets the page redraw
   mouse('pointerup');
   await until(() => a.text('.arow .a-nm') === 'renamed', 'redrawn');
 });
+
+test('FR_UI_01 U6a_9 every value in the sentence has its own name for a screen reader', async (t) => {
+  const rules = [disk(), rule('boot', { kind: 'host_rebooted', params: { uptime_below_seconds: 180 } }), rule('checks', { kind: 'check_failing', params: { consecutive_failures: 2, recover_passes: 2 } }), rule('fill', { kind: 'disk_forecast', params: { fills_within_hours: 4, only_above_pct: 70 } }), rule('tls', { kind: 'cert_expiry', params: { days_below: 14 } })];
+  const a = await open(t, { rules });
+  for (const { id, name } of rules) {
+    await a.app.go(`#/alerts/${id}`);
+    await until(() => a.text('.udet h2') === name && a.$('#asent input'), id);
+    const names = a.all('#asent input').map((i) => i.getAttribute('aria-label'));
+    assert.equal(new Set(names).size, names.length, `${id}: ${names}`);
+    assert.ok(names.every((n) => n.length > 4), `${id}: ${names}`);
+  }
+});
