@@ -762,3 +762,14 @@ test('FR_INC_05 U4_4 the chart of an incident from days ago names the day it sta
   assert.match(ticks[0], new RegExp(`^${day}, \\d\\d:\\d\\d$`));
   assert.match(ticks[4], /^\d\d:\d\d$/);
 });
+
+test('FR_AUTH_02 U4_7 a link left before it loaded moves nothing later', async (t) => {
+  const a = await open(t, { incidents: [incident('here'), incident('far', { status: 'resolved', resolve_reason: 'manual', resolved_at: at() })] });
+  await a.story('here title');
+  a.hub.routes['GET /api/v1/incidents/inc_far'] = () => new Promise(() => {});
+  await a.app.go('#/incidents/inc_far');
+  await until(() => a.rows().length === 1, 'the open list');
+  await a.press('.inbox [data-arg=inc_here]');
+  await a.story('here title');
+  assert.equal(a.app.run('INB.follow'), null);
+});
