@@ -1,0 +1,46 @@
+//go:build !race
+
+package alert
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/18cygnus/hostwatch/internal/clock"
+)
+
+func TestNFR_07_L2_07_Timing_AnEvaluationOfThirtyHostsAndFiftyChecksStaysUnderTwentyMilliseconds(t *testing.T) {
+	w := newWorld(t)
+	w.exec("UPDATE alert_rules SET enabled = 1")
+	for i := range 30 {
+		h := w.host(fmt.Sprintf("h%02d", i))
+		h.up = true
+		if i%2 == 0 {
+			h.disk, h.cpu = 99, 99
+		}
+	}
+	for i := range 50 {
+		c := w.check(fmt.Sprintf("c%02d", i), fmt.Sprintf("h%02d", i%30))
+		c.runs, c.failing = true, i%2 == 0
+	}
+	w.wait(30 * 60e9)
+	for name, tick := range map[string]bool{"tick": true, "poke": false} {
+		var took []float64
+		for range 200 {
+			w.engine.Poke(w.hosts["h01"].id, w.reading(w.hosts["h01"]))
+			since := clock.Stopwatch()
+			if err := w.engine.Evaluate(context.Background(), tick); err != nil {
+				t.Fatal(err)
+			}
+			took = append(took, since().Seconds()*1000)
+		}
+		slices.Sort(took)
+		t.Logf("%s: median %.2f ms, p95 %.2f ms, worst %.2f ms, with %s incidents", name, took[100], took[190], took[199],
+			w.column("SELECT count(*) FROM incidents")[0])
+		if took[190] > 20 {
+			t.Error(name, "p95 above 20 ms:", took[190])
+		}
+	}
+}

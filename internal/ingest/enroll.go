@@ -61,7 +61,7 @@ func (s *Service) Enroll(ctx context.Context, token, remoteIP string, r *proto.E
 		Region:     *cmp.Or(r.Region, new(string)),
 		Facts:      hostFacts(r.AgentVersion, &r.Host),
 	}
-	event := " enrolled"
+	event, pinged := " enrolled", false
 	response := proto.EnrollResponse{HostID: host.ID, AgentSecret: secret, ServerTime: now.UTC().Truncate(time.Second)}
 	err := s.db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
 		t, err := usableToken(ctx, tx, token, now)
@@ -107,11 +107,10 @@ func (s *Service) Enroll(ctx context.Context, token, remoteIP string, r *proto.E
 		}
 		response.Name = host.Name
 		if t.AutoPing {
-			made, err := autoPing(ctx, tx, host, r.Host.Addresses, now)
-			if err != nil {
+			if pinged, err = autoPing(ctx, tx, host, r.Host.Addresses, now); err != nil {
 				return err
 			}
-			if !made {
+			if !pinged {
 				event = " enrolled without a ping check, it has no public address"
 			}
 		}
@@ -125,6 +124,9 @@ func (s *Service) Enroll(ctx context.Context, token, remoteIP string, r *proto.E
 	}
 	if response.HostID != host.ID {
 		return response, nil
+	}
+	if pinged && s.Alerts != nil {
+		s.Alerts.Checked(host.ID)
 	}
 	ctx = context.WithoutCancel(ctx)
 	err = s.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {

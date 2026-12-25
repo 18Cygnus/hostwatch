@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/alert"
 	uptime "github.com/18cygnus/hostwatch/internal/check"
 	"github.com/18cygnus/hostwatch/internal/ids"
 	"github.com/18cygnus/hostwatch/internal/netguard"
@@ -34,11 +35,12 @@ func newCheckWorld(t *testing.T) *checkWorld {
 	w := &checkWorld{ruleWorld: &ruleWorld{fleet: newFleet(t)}}
 	w.gives = func() uptime.Result { return uptime.Result{OK: true, LatencyMS: intp(12), StatusCode: 200} }
 	log := slog.New(slog.NewTextHandler(lockedWriter{w.logs, make(chan struct{}, 1)}, nil))
+	w.engine = alert.New(w.db, w.clock, w.clock, w.publish, log)
 	guard := netguard.New(func() bool {
 		allowed, err := storeconfig.AllowPrivateTargets(context.Background(), w.db.Hostwatch.Reader)
 		return allowed && err == nil
 	})
-	w.scheduler = uptime.NewScheduler(context.Background(), uptime.Options{DB: w.db, Clock: w.clock, Timers: w.clock, Publish: w.publish, Log: log,
+	w.scheduler = uptime.NewScheduler(context.Background(), uptime.Options{DB: w.db, Clock: w.clock, Timers: w.clock, Publish: w.publish, Judge: w.engine, Log: log,
 		Probe: func(context.Context, uptime.Spec) uptime.Result {
 			w.probing.Lock()
 			w.probes++
@@ -47,13 +49,13 @@ func newCheckWorld(t *testing.T) *checkWorld {
 			return gives()
 		}})
 	handlers := AccountHandlers(w.auth, w.clock, log)
-	maps.Copy(handlers, InventoryHandlers(w.db, w.agents, w.closer, w.clock, log))
+	maps.Copy(handlers, InventoryHandlers(w.db, w.agents, w.engine, w.clock, log))
 	maps.Copy(handlers, CheckHandlers(w.db, w.scheduler, guard, func(name string, data any) {
 		w.publish(name, data)
 		if w.heard != nil {
 			w.heard(name)
 		}
-	}, w.clock, log))
+	}, w.engine, w.clock, log))
 	production := maps.Clone(classes)
 	for name, class := range production {
 		class.burst = 1 << 20

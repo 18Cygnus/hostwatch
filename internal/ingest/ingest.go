@@ -16,10 +16,13 @@ import (
 	"github.com/18cygnus/hostwatch/internal/version"
 )
 
-type Poker interface{ Poke(hostID string) }
+type Alerter interface {
+	Poke(hostID string, newest *proto.Sample)
+	Checked(hostID string)
+}
 
 type Service struct {
-	Alerts Poker
+	Alerts Alerter
 
 	db    *sqlitex.DB
 	clock clock.Clock

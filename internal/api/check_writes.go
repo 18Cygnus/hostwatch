@@ -167,12 +167,6 @@ func (v checksAPI) updated(c checkView) {
 	v.publish("check.updated", uptime.Updated{CheckID: c.ID, Status: c.Status, LastResult: c.LastResult})
 }
 
-func (v checksAPI) closed(incidents []storeconfig.ClosedIncident) {
-	for _, i := range incidents {
-		v.publish("incident.changed", incidentChanged{i.ID, "resolved", "resolved", i.Severity, i.HostID, i.CheckID})
-	}
-}
-
 func (v checksAPI) create(w http.ResponseWriter, r *http.Request) error {
 	var body notNull[struct {
 		checkBody
@@ -215,6 +209,7 @@ func (v checksAPI) create(w http.ResponseWriter, r *http.Request) error {
 	}); err != nil {
 		return err
 	}
+	v.engine.Checked(c.HostID)
 	view, err := v.view(context.WithoutCancel(ctx), c.ID)
 	if err != nil {
 		return err
@@ -243,7 +238,7 @@ func (v checksAPI) update(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	var c storeconfig.Check
-	var closed []storeconfig.ClosedIncident
+	var closed []storeconfig.IncidentRef
 	var moved bool
 	if err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
 		var err error
@@ -277,7 +272,13 @@ func (v checksAPI) update(w http.ResponseWriter, r *http.Request) error {
 		if in.Paused.value != nil {
 			meta["paused"] = *in.Paused.value
 		}
-		return audited(tx, r, now, "check.update", "check", id, meta)
+		if err := audited(tx, r, now, "check.update", "check", id, meta); err != nil {
+			return err
+		}
+		if moved || in.Paused.value != nil {
+			v.engine.Reset(id)
+		}
+		return nil
 	}); err != nil {
 		return err
 	}
@@ -286,7 +287,8 @@ func (v checksAPI) update(w http.ResponseWriter, r *http.Request) error {
 			v.log.Error("the state of a check with a new target was not reset", "check_id", id, "error", err)
 		}
 	}
-	v.closed(closed)
+	v.engine.Closed(ctx, closed)
+	v.engine.Checked(c.HostID)
 	view, err := v.view(context.WithoutCancel(ctx), id)
 	if err != nil {
 		return err
@@ -301,7 +303,7 @@ func (v checksAPI) delete(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	var closed []storeconfig.ClosedIncident
+	var closed []storeconfig.IncidentRef
 	if err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
 		c, err := storeconfig.OneCheck(ctx, tx, id)
 		if err != nil {
@@ -315,11 +317,15 @@ func (v checksAPI) delete(w http.ResponseWriter, r *http.Request) error {
 		if err := storeconfig.DeleteCheck(ctx, tx, id); err != nil {
 			return err
 		}
-		return audited(tx, r, now, "check.delete", "check", id, map[string]any{"name": c.Name})
+		if err := audited(tx, r, now, "check.delete", "check", id, map[string]any{"name": c.Name}); err != nil {
+			return err
+		}
+		v.engine.Reset(id)
+		return nil
 	}); err != nil {
 		return err
 	}
-	v.closed(closed)
+	v.engine.Closed(ctx, closed)
 	v.updated(view)
 	return noContent(w)
 }

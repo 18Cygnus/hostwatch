@@ -1,0 +1,12 @@
+only cpu_busy
+up a
+cpu a 90
+wait 12m
+cpu a 50
+wait 10m
+expect cpu_busy a resolved recovered
+reopen cpu_busy a
+wait 15s
+expect cpu_busy a resolved recovered
+expect events cpu_busy a opened,recovered,recovered
+wait 3m

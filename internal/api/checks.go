@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/alert"
 	uptime "github.com/18cygnus/hostwatch/internal/check"
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/httpx"
@@ -45,8 +46,8 @@ type checksAPI struct {
 	perTarget *httpx.Limiter
 }
 
-func CheckHandlers(db *sqlitex.DB, s *uptime.Scheduler, guard *netguard.Guard, publish func(string, any), c clock.Clock, log *slog.Logger) map[string]http.Handler {
-	v := checksAPI{inventory{db: db, clock: c, log: log}, s, guard, publish, httpx.NewLimiter(c, runEvery, runsPerTarget, limiterSize)}
+func CheckHandlers(db *sqlitex.DB, s *uptime.Scheduler, guard *netguard.Guard, publish func(string, any), engine *alert.Engine, c clock.Clock, log *slog.Logger) map[string]http.Handler {
+	v := checksAPI{inventory{db: db, engine: engine, clock: c, log: log}, s, guard, publish, httpx.NewLimiter(c, runEvery, runsPerTarget, limiterSize)}
 	return jsonHandlers(log, map[string]func(http.ResponseWriter, *http.Request) error{
 		"listChecks":         v.list,
 		"createCheck":        v.create,

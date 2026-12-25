@@ -1,0 +1,24 @@
+only host_offline
+up a
+wait 5m
+pause a
+down a
+wait 10m
+expect host_offline a none
+resume a
+wait 2m45s
+expect host_offline a none
+wait 30s
+expect host_offline a open
+wait 2m
+pause a
+expect host_offline a resolved host_paused
+resume a
+wait 1s
+pause a
+resume a
+wait 2m45s
+expect host_offline a resolved host_paused
+wait 30s
+expect host_offline a resolved host_paused; open
+wait 2m

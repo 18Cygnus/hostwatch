@@ -36,9 +36,10 @@ func newRuleWorld(t *testing.T) *ruleWorld {
 	t.Helper()
 	w := &ruleWorld{fleet: newFleet(t)}
 	log := slog.New(slog.NewTextHandler(lockedWriter{w.logs, make(chan struct{}, 1)}, nil))
+	w.engine = alert.New(w.db, w.clock, w.clock, w.publish, log)
 	handlers := AccountHandlers(w.auth, w.clock, log)
-	maps.Copy(handlers, InventoryHandlers(w.db, w.agents, w.closer, w.clock, log))
-	maps.Copy(handlers, RuleHandlers(w.db, w.publish, w.clock, log))
+	maps.Copy(handlers, InventoryHandlers(w.db, w.agents, w.engine, w.clock, log))
+	maps.Copy(handlers, RuleHandlers(w.db, w.publish, w.engine, w.clock, log))
 	production := maps.Clone(classes)
 	for name, class := range production {
 		class.burst = 1 << 20

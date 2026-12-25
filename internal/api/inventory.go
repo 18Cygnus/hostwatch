@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/alert"
 	"github.com/18cygnus/hostwatch/internal/audit"
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/httpx"
@@ -19,20 +20,16 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-type IncidentCloser interface {
-	CloseHost(tx *sqlitex.Tx, hostID, reason string, now time.Time) error
-}
-
 type inventory struct {
-	db        *sqlitex.DB
-	ingest    *ingest.Service
-	incidents IncidentCloser
-	clock     clock.Clock
-	log       *slog.Logger
+	db     *sqlitex.DB
+	ingest *ingest.Service
+	engine *alert.Engine
+	clock  clock.Clock
+	log    *slog.Logger
 }
 
-func InventoryHandlers(db *sqlitex.DB, s *ingest.Service, incidents IncidentCloser, c clock.Clock, log *slog.Logger) map[string]http.Handler {
-	v := inventory{db, s, incidents, c, log}
+func InventoryHandlers(db *sqlitex.DB, s *ingest.Service, engine *alert.Engine, c clock.Clock, log *slog.Logger) map[string]http.Handler {
+	v := inventory{db, s, engine, c, log}
 	return jsonHandlers(log, map[string]func(http.ResponseWriter, *http.Request) error{
 		"listHosts":             v.listHosts,
 		"getHost":               v.sendHost,
