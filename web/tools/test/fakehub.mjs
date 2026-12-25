@@ -27,8 +27,18 @@ export const channel = (id, more = {}) => ({
 
 export const preset = (key, name, more = {}) => ({ key, name, description: 'Available memory under 10 % for 5 minutes, clears above 15 %.', default_enabled: false, available: true, unavailable_reason: null, installed_rule_id: null, rule: { kind: 'metric_threshold', urgency: 'today' }, ...more });
 
+export const result = (more = {}) => ({ ts: at(-5000), probe: 'hub', ok: true, slow: false, latency_ms: 42, status_code: 200, error: null, tls_days_left: null, in_maintenance: false, trigger: 'scheduled', ...more });
+
+export const check = (id, more = {}) => ({
+  id: `chk_${id}`, name: id, type: 'http', target: `https://${id}.example.net/health`, host: null, removed_host_name: null, group: { id: 'grp_x', name: 'External' },
+  interval_seconds: 60, timeout_seconds: 10, retries: 2, http_method: 'GET', expected_status: '200-399', keyword: null, max_redirects: 5, verify_tls: true, slow_ms: null,
+  auto_created: false, status: 'ok', config_error: null, paused: false, paused_at: null, state_since: at(-420000), last_checked_at: at(-5000), last_result: result(),
+  uptime: { pct_24h: 100, pct_7d: 99.5, pct_90d: 98.25 }, tls_days_left: null, created_at: at(-86400000), ...more,
+});
+
 export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', name = 'Ada Lovelace', settings = {}, version = '1.0.0', tested = false } = {}) {
-  const hub = { down: false, signedIn: true, hosts, events, role, name, settings: { timezone: 'Asia/Tokyo', quiet_enabled: true, ...settings }, version, calls: [], streams: [], routes: {}, groups: [{ id: 'grp_0', name: 'Ungrouped', is_system: true }, { id: 'grp_1', name: 'Production', is_system: false }, { id: 'grp_x', name: 'External', is_system: true }], tags: [{ id: 'tag_1', name: 'db' }], tokens: [], onboarding: { host_added: hosts.length > 0, channel_tested: tested, heartbeat_configured: false, s3_configured: false, backup_succeeded: false }, dismissed: null };
+  const hub = { down: false, signedIn: true, hosts, events, role, name, settings: { timezone: 'Asia/Tokyo', quiet_enabled: true, allow_private_targets: false, ...settings }, version, calls: [], streams: [], routes: {}, groups: [{ id: 'grp_0', name: 'Ungrouped', is_system: true }, { id: 'grp_1', name: 'Production', is_system: false }, { id: 'grp_x', name: 'External', is_system: true }], tags: [{ id: 'tag_1', name: 'db' }], tokens: [], onboarding: { host_added: hosts.length > 0, channel_tested: tested, heartbeat_configured: false, s3_configured: false, backup_succeeded: false }, dismissed: null };
+  Object.assign(hub, { checks: [], history: {}, recent: {}, series: null, incidents: [], runResult: result({ trigger: 'manual' }) });
   Object.assign(hub, { rules: [], channels: [], presets: [preset('ram_low', 'RAM running out')], episodes: {}, values: {}, testResult: { ok: true, latency_ms: 42, http_status: 200, error: null } });
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const none = () => new Response(null, { status: 204 });
@@ -125,12 +135,13 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
     'POST /api/v1/enrollment-tokens': (body) => {
       const id = `ent_${hub.tokens.length + 1}`;
       const secret = `hwe_TESTTESTTEST${hub.tokens.length + 1}`;
-      const token = { id, status: 'active', expires_at: at(body.ttl_seconds * 1000), use_count: 0, hosts: [], asked: body };
+      const token = { id, auto_ping: !!body.auto_ping, status: 'active', expires_at: at(body.ttl_seconds * 1000), use_count: 0, hosts: [], asked: body };
       hub.tokens.push(token);
       const url = hub.publicUrl ?? 'https://hub.example.net';
       return json({ token, secret, install: { hub_url: url, install_script_url: `${url}/install.sh`, one_liner: `curl -fsSL ${url}/install.sh | sudo sh -s -- --token ${secret}`, docker_compose: `services:\n  agent:\n    environment:\n      HW_TOKEN: ${secret}\n` } });
     },
     'GET /api/v1/hub/settings': () => json(hub.settings),
+    'PATCH /api/v1/hub/settings': (body) => json(Object.assign(hub.settings, body)),
     'GET /api/v1/hosts': () => json({ items: hub.hosts, next_cursor: null }),
     'GET /api/v1/events': () => json({ items: hub.events, next_cursor: null }),
   };
@@ -165,6 +176,48 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
       }
       return json(token);
     }
+  };
+  const checks = (method, pathname, body, url) => {
+    const [, , , kind, id, leaf] = pathname.split('/');
+    if (kind === 'audit-events') return page((hub.audit ?? []).filter((e) => e.target_id === url.searchParams.get('target_id')));
+    if (kind === 'incidents' && !id) return page(hub.incidents.filter((i) => i.check?.id === url.searchParams.get('check_id')));
+    if (kind !== 'checks') return;
+    const found = hub.checks.find((c) => c.id === id);
+    const scoped = () => hub.checks.filter((c) => !url.searchParams.get('group_id') || c.group.id === url.searchParams.get('group_id'));
+    const times = (n, step) => Array.from({ length: n }, (_, i) => at((i - n + 1) * step * 1000));
+    if (method === 'GET' && !id) return page(hub.checks.filter((c) => !url.searchParams.get('host_id') || c.host?.id === url.searchParams.get('host_id')));
+    if (id === 'summary') {
+      const range = url.searchParams.get('range');
+      return json({ range, checks: scoped().length, uptime_pct: { '24h': 99.9, '7d': 99.5, '90d': 98.25 }[range], median_response_ms: { '24h': 40, '7d': 55, '90d': 70 }[range], failing_now: scoped().filter((c) => c.status === 'crit').length, incidents: { '24h': 0, '7d': 1, '90d': 4 }[range] });
+    }
+    if (id === 'sparklines') return json({ from: at(-86400000), to: at(), points: 40, step_seconds: 2160, checks: Object.fromEntries(scoped().map((c) => [c.id, [null, 30, 40, 35]])) });
+    if (method === 'POST' && !id) {
+      const made = check(`new${hub.checks.length + 1}`, { ...body, status: 'pending', last_checked_at: null, last_result: null, uptime: { pct_24h: null, pct_7d: null, pct_90d: null }, host: body.host_id ? { id: body.host_id, name: hub.hosts.find((h) => h.id === body.host_id).name } : null, group: hub.groups.find((g) => g.id === body.group_id) ?? { id: 'grp_x', name: 'External' }, created_at: at() });
+      delete made.host_id;
+      delete made.group_id;
+      hub.checks.push(made);
+      return json(made, 201);
+    }
+    if (!found) return problem(404, 'not_found');
+    if (leaf === 'series') return json({ check_id: id, range: url.searchParams.get('range'), from: at(-86400000), to: at(), step_seconds: 900, buckets: times(96, 900), probes: [{ probe: 'hub', avg_ms: hub.series?.[id] ?? Array.from({ length: 96 }, (_, i) => 20 + (i % 7)), max_ms: hub.series?.[id] ?? Array.from({ length: 96 }, (_, i) => 30 + (i % 7)) }], down_since: found.status === 'crit' ? found.state_since : null });
+    if (leaf === 'run') {
+      if (hub.runResult.latency_ms !== undefined) hub.recent[id] = [hub.runResult, ...(hub.recent[id] ?? [])];
+      return json(hub.runResult);
+    }
+    if (method === 'DELETE') {
+      hub.checks = hub.checks.filter((c) => c !== found);
+      return none();
+    }
+    if (method === 'PATCH') {
+      const { host_id, group_id, ...rest } = body;
+      Object.assign(found, rest);
+      if (rest.paused !== undefined) Object.assign(found, { status: rest.paused ? 'paused' : 'ok', paused_at: rest.paused ? at() : null });
+      if (host_id !== undefined) found.host = host_id ? { id: host_id, name: hub.hosts.find((h) => h.id === host_id).name } : null;
+      if (group_id) found.group = hub.groups.find((g) => g.id === group_id);
+      if (rest.target) Object.assign(found, { status: 'pending', last_checked_at: null });
+      return json(found);
+    }
+    return json({ check: found, history_90d: hub.history[id] ?? [{ day: at().slice(0, 10), state: 'ok' }], recent_results: hub.recent[id] ?? (found.last_result ? [found.last_result] : []) });
   };
   const stream = (init) => {
     const encoder = new TextEncoder();
@@ -201,8 +254,8 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
     if (hub.routes[key]) return hub.routes[key](init);
     if (!hub.signedIn && !key.includes('/auth/') && !key.includes('/setup/')) return problem(401, 'unauthenticated');
     if (pathname === '/api/v1/stream') return stream(init);
-    const answer = routes[key]?.(body) ?? alerts(method, pathname, body);
-    const changed = method !== 'GET' && answer?.ok && !pathname.endsWith('/preview') && { 'alert-rules': ['rule.state_changed', { rule_id: 'rul_x', state: 'ok' }], channels: ['hub.status_changed', {}] }[pathname.split('/')[3]];
+    const answer = routes[key]?.(body) ?? alerts(method, pathname, body) ?? checks(method, pathname, body, parsed);
+    const changed = method !== 'GET' && answer?.ok && !pathname.endsWith('/preview') && { 'alert-rules': ['rule.state_changed', { rule_id: 'rul_x', state: 'ok' }], channels: ['hub.status_changed', {}], checks: ['check.updated', { check_id: pathname.split('/')[4] ?? 'chk_new', status: 'ok' }] }[pathname.split('/')[3]];
     if (changed && hub.streams.at(-1)?.open) hub.push(...changed);
     return answer ?? byPath(method, pathname, body, parsed) ?? problem(404, 'not_found');
   };

@@ -10,7 +10,7 @@ The current version is `0.1.0-alpha.1`. You can install a hub, add servers and w
 
 - **No alerts and no notifications.** Nothing tells you when a server is down or a disk is full. High values are coloured, but a host that still reports stays Healthy.
 - **No backups.** Copy the two hub folders yourself, see [backing up by hand](docs/deploy/hub.md#backing-up-by-hand).
-- No uptime checks, incidents or logs.
+- No incidents or logs. Uptime checks come with the next release.
 - One admin account. No invitations and no password reset.
 
 Releases are not signed. A later alpha may need a fresh install; [CHANGELOG.md](CHANGELOG.md) says so when it does.
@@ -38,7 +38,7 @@ curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/ch
 sha256sum -c --ignore-missing checksums.txt && tar -xzf hostwatch_${VERSION}_linux_$ARCH.tar.gz
 ```
 
-Then install the hub as its own user and start it:
+Then install the hub as its own user and start it. The `ping_group_range` lines let the hub send pings for [ping checks](docs/deploy/hub.md#ping-checks), from the next release on; the Compose file does this by itself.
 
 ```sh
 sudo useradd --system --home-dir /var/lib/hostwatch --shell /usr/sbin/nologin hostwatch
@@ -47,6 +47,8 @@ printf 'trusted_proxies = ["127.0.0.1/32"]\n' | sudo -u hostwatch tee /etc/hostw
 sudo chmod 0600 /etc/hostwatch/hub.toml
 sudo install -m 0755 hw /usr/local/bin/hw
 sudo install -m 0644 hostwatch-hub.service /etc/systemd/system/
+echo 'net.ipv4.ping_group_range = 0 2147483647' | sudo tee /etc/sysctl.d/60-hostwatch-ping.conf
+sudo sysctl --system
 sudo systemctl daemon-reload
 sudo systemctl enable --now hostwatch-hub
 curl -fs --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:8080/healthz
@@ -126,7 +128,7 @@ More options, exit codes and Docker details are in [docs/deploy/agent.md](docs/d
 
 Read [CHANGELOG.md](CHANGELOG.md), then update the hub first and the agents after it. Set `VERSION` to the new release. Copy the hub's folders before you update: [going back](docs/deploy/hub.md#going-back-to-an-older-version) needs that copy.
 
-- **Hub with systemd:** [copy its folders](docs/deploy/hub.md#backing-up-by-hand). Run the download commands, the first block of [With systemd](#with-systemd), again with the new `VERSION`, then:
+- **Hub with systemd:** [copy its folders](docs/deploy/hub.md#backing-up-by-hand). Coming from 0.1.0-alpha.1, run the two `ping_group_range` lines from [With systemd](#with-systemd) once. Run the download commands, the first block of [With systemd](#with-systemd), again with the new `VERSION`, then:
 
   ```sh
   sudo install -m 0755 hw /usr/local/bin/hw
@@ -156,7 +158,7 @@ The hub with systemd. **The last two lines delete all data.**
 
 ```sh
 sudo systemctl disable --now hostwatch-hub
-sudo rm /etc/systemd/system/hostwatch-hub.service /usr/local/bin/hw
+sudo rm /etc/systemd/system/hostwatch-hub.service /usr/local/bin/hw /etc/sysctl.d/60-hostwatch-ping.conf
 sudo systemctl daemon-reload
 sudo rm -rf /etc/hostwatch /var/lib/hostwatch
 sudo userdel hostwatch

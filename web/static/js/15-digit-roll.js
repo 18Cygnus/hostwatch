@@ -70,6 +70,8 @@ function paintLive(){
     }
     onScreen.forEach(id => paintHost(byId(id)));
     CHECKS.forEach(c => { if (c.host === S.host && !c.paused && fin(c.ms)) put('hc-ms-' + c.id, fmtMs(c.ms)); });
+  } else if (S.route === 'uptime' && !DEMO){
+    HUB_CHECKS.forEach(c => put('uc-last-' + c.id, checkedText(c)));
   } else if (S.route === 'uptime'){
     // the newest sample of each check is its live value, so the range's median can move; it is computed exactly as
     // the render computes it, so strip, list and detail keep agreeing

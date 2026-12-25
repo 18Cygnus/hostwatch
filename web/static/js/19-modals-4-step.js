@@ -120,6 +120,7 @@ function slugId(name, taken, fallback){
   return id;
 }
 function openCheckModal(existing, preHost){
+  if (!DEMO) return openHubCheck(existing?.id, preHost);
   const isEdit = !!existing;
   const f = existing ? {...existing} : {type:'HTTP', name:'', target:'', every:'60 s', retries:2, host: preHost || '', group: preHost ? (byId(preHost)?.group || 'Production') : 'External'};
   const hostOpts = [{value: '', label: 'Standalone (External)'}, {group: 'Fleet hosts'}, ...HOSTS.map(h => ({value: h.id, label: h.name, sub: h.group}))];

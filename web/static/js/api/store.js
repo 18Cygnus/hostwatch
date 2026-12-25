@@ -21,7 +21,7 @@ const CHANGED_BY = {
   'rule.state_changed': ['hub'],
 };
 
-/** @typedef {{key: string, keep?: string, everyMs?: number, stale?: (event: string, body: any) => boolean | string[] | undefined, load: (get: (path: string) => Promise<any>, had: any, due: Set<string>) => Promise<unknown>}} ScreenData */
+/** @typedef {{key: string, keep?: string, everyMs?: number, gapMs?: number, stale?: (event: string, body: any) => boolean | string[] | undefined, load: (get: (path: string) => Promise<any>, had: any, due: Set<string>) => Promise<unknown>}} ScreenData */
 
 /** @param {unknown} error */
 const asApiError = (error) => error instanceof ApiError ? error : new ApiError('bad_response', 'The hub did not answer properly.', {status: 200});
@@ -43,7 +43,7 @@ function createStore({client, connect, onChange, reload}) {
     answered: false,
     /** @type {'loading' | 'ready' | 'failed' | 'signedOut' | 'needsSetup'} */
     phase: 'loading',
-    /** @type {'loading' | 'live' | 'stale' | 'offline'} */
+    /** @type {'loading' | 'live' | 'polling' | 'stale' | 'offline'} */
     connection: 'loading',
     /** @type {StoredMe | null} */
     me: null,
@@ -69,9 +69,11 @@ function createStore({client, connect, onChange, reload}) {
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let silence;
   let parked = false;
+  let streamed = false;
   let reachable = true, polledAt = 0, askedAt = 0, paintedAt = 0, heardAt = 0, tickedAt = Date.now(), session = 0, applied = 0, again = false;
   /** @type {Promise<unknown> | null} */
   let running = null;
+  let writes = 0;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let gathering;
   /** @type {[string, any, string][] | null} */
@@ -86,9 +88,13 @@ function createStore({client, connect, onChange, reload}) {
   let opening;
   let openedAt = 0;
 
-  const connection = () => state.phase === 'ready'
-    ? connectionState({reachable, downSince, freshAt: Math.max(state.freshAt, heardAt), intervalMs: (state.settings?.agent_interval_seconds ?? 15) * 1000, now: Date.now()})
-    : state.phase !== 'failed' ? 'loading' : reachable ? 'live' : 'offline';
+  const connection = () => {
+    if (state.phase !== 'ready') return state.phase === 'failed' && !reachable ? 'offline' : 'loading';
+    const seen = connectionState({reachable, downSince, freshAt: Math.max(state.freshAt, heardAt), intervalMs: (state.settings?.agent_interval_seconds ?? 15) * 1000, now: Date.now()});
+    if (seen !== 'live') return seen;
+    if (downSince !== null && Date.now() - downSince >= OFFLINE_AFTER_MS) return 'polling';
+    return streamed ? 'live' : 'loading';
+  };
   let painting = false;
   const update = () => {
     state.connection = connection();
@@ -104,11 +110,19 @@ function createStore({client, connect, onChange, reload}) {
     onFrame: receive,
     onBeat() {
       heardAt = Date.now();
+      streamed = true;
     },
     onDown() {
       downSince ??= Date.now();
     },
   });
+
+  /** @param {Parameters<typeof client.request>} ask */
+  async function request(...ask) {
+    const answer = await client.request(...ask);
+    if (ask[0] !== 'GET') writes++;
+    return answer;
+  }
 
   async function allHosts() {
     /** @type {StoredHost[]} */
@@ -188,7 +202,7 @@ function createStore({client, connect, onChange, reload}) {
     screenGathering ??= setTimeout(() => {
       screenGathering = undefined;
       pull([]);
-    }, GATHER_MS);
+    }, Math.max(GATHER_MS, (shown?.askedAt ?? 0) + (shown?.spec.gapMs ?? 0) - Date.now()));
   }
 
   async function load() {
@@ -199,7 +213,10 @@ function createStore({client, connect, onChange, reload}) {
     if (mine !== session) return;
     state.phase = state.hub ? 'ready' : 'failed';
     update();
-    if (state.hub && !parked) stream.open();
+    if (state.hub && !parked) {
+      stream.open();
+      expectData();
+    }
   }
 
   async function pull(parts = ['all']) {
@@ -217,6 +234,7 @@ function createStore({client, connect, onChange, reload}) {
       const {key} = view.spec;
       view.taken = view.due;
       view.due = new Set();
+      const written = writes;
       let next;
       try {
         next = {key, data: await view.spec.load((path) => client.get(path, view.abort.signal), state.screen?.data, view.taken), error: null};
@@ -224,8 +242,13 @@ function createStore({client, connect, onChange, reload}) {
         view.taken.forEach((part) => view.due.add(part));
         next = {key, data: state.screen?.data, error: asApiError(error)};
       }
-      view.taken = new Set();
       if (view !== shown) return;
+      if (written !== writes) {
+        view.taken.forEach((part) => view.due.add(part));
+        view.again = true;
+        continue;
+      }
+      view.taken = new Set();
       state.screen = next;
       update();
     } while (view.again);
@@ -249,6 +272,7 @@ function createStore({client, connect, onChange, reload}) {
   function receive({event, data, id}) {
     downSince = null;
     reachable = true;
+    streamed = true;
     state.freshAt = Date.now();
     if (event === 'bye') return client.expire();
     if (event === 'hello' || event === 'resync') {
@@ -289,6 +313,7 @@ function createStore({client, connect, onChange, reload}) {
     show(null);
     buffered = null;
     downSince = null;
+    streamed = false;
     applied = 0;
     Object.assign(state, {phase: 'loading', answered: false, me: null, hub: null, settings: null, events: [], error: null, freshAt: 0, hosts: new Map()});
     update();
@@ -309,7 +334,7 @@ function createStore({client, connect, onChange, reload}) {
     const since = Date.now();
     clearTimeout(silence);
     silence = setTimeout(() => {
-      if (parked || state.phase !== 'ready' || heardAt >= since || state.freshAt >= since) return;
+      if (parked || state.phase !== 'ready' || heardAt >= since) return;
       downSince ??= since;
       update();
     }, SILENCE_MS);
@@ -322,17 +347,18 @@ function createStore({client, connect, onChange, reload}) {
     load,
     signedOut,
     show,
-    request: client.request,
+    request,
     /** @param {string} method @param {string} path @param {unknown} [body] */
     async send(method, path, body) {
-      const answer = await client.request(method, path, body);
+      const answer = await request(method, path, body);
       await refresh();
       pull();
       return answer;
     },
+    pull: pullSoon,
     /** @param {string} method @param {string} path @param {unknown} [body] */
     async submit(method, path, body) {
-      const answer = await client.request(method, path, body);
+      const answer = await request(method, path, body);
       pullSoon(['rules', 'channels']);
       return answer;
     },
@@ -381,7 +407,7 @@ function createStore({client, connect, onChange, reload}) {
         load().finally(() => { polledAt = Date.now(); });
       }
       if (state.phase !== 'ready') return;
-      if (shown && !parked && now - shown.askedAt >= (state.screen?.error ? POLL_MS : shown.spec.everyMs ?? Infinity)) pull(state.screen?.error ? [] : undefined);
+      if (shown && !parked && now - shown.askedAt >= (state.screen?.error || state.connection === 'polling' ? POLL_MS : shown.spec.everyMs ?? Infinity)) pull(state.screen?.error ? [] : undefined);
       if (due && (state.error || (downSince !== null && now - downSince >= GRACE_MS) || now - askedAt >= RENEW_MS)) {
         polledAt = now;
         const gone = !reachable;

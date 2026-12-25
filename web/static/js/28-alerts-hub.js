@@ -46,15 +46,16 @@ function alertsData(){
       const fresh = part => !had || due.has('all') || due.has(part);
       const read = (part, path) => fresh(part) ? pages(get, path) : had[part];
       const [rules, channels, groups, presets] = await Promise.all([read('rules', '/alert-rules'), read('channels', '/channels'), read('groups', '/groups'), had?.presets ?? get('/alert-rules/presets').then(list => list.items)]);
+      const checks = !rules.some(r => r.scope.type === 'check') ? [] : fresh('rules') || !had.checks.length ? await pages(get, '/checks') : had.checks;
       const picked = rules.some(r => r.id === AL.rule && !hidden(r)) || AL.rule === AL.fresh ? AL.rule : rules.find(r => !hidden(r))?.id;
       const history = had?.history?.id === picked && !fresh('rules') ? had.history : picked ? {id: picked, episodes: (await get(`/alert-rules/${picked}/history`)).episodes} : null;
-      return {rules, presets, channels, groups, history};
+      return {rules, presets, channels, groups, checks, history};
     }};
 }
 function paintAlerts(s){
   if (!s.me) HUB_ALERTS = null;
   else if (s.screen?.key.startsWith('alerts/') && s.screen.data) HUB_ALERTS = s.screen.data;
-  const data = HUB_ALERTS, context = {now: hubNow(), hosts: s.hosts, groups: data?.groups ?? [], silent: new Set((data?.channels ?? []).filter(c => !c.enabled || c.needs_reentry).map(c => c.id))};
+  const data = HUB_ALERTS, context = {now: hubNow(), hosts: s.hosts, groups: data?.groups ?? [], checks: new Map((data?.checks ?? []).map(c => [c.id, c])), silent: new Set((data?.channels ?? []).filter(c => !c.enabled || c.needs_reentry).map(c => c.id))};
   const offered = (data?.rules ?? []).find(untouched);
   RULES.splice(0, RULES.length, ...(data?.rules ?? []).filter(r => !hidden(r)).map(r => ({...ruleRow(r, context), ...(AL.busy.has(r.id) ? {on: AL.busy.get(r.id)} : {})})));
   CHANNELS.splice(0, CHANNELS.length, ...(data?.channels ?? []).map(c => ({...c, kind: channelKind(c), rule_count: RULES.filter(r => r.api.channels.some(x => x.id === c.id)).length})));
@@ -446,14 +447,15 @@ function openHubChannel(id, back = closeModal){
 
 function openHubRule(rule, preset = {}, copy = false, typed = {}){
   const edit = !!rule && !copy, kind = rule?.kind ?? 'metric_threshold', metric = kind === 'metric_threshold', system = !!rule?.is_system;
-  const scoped = metric || edit && rule.status.health === 'broken' && !system;
+  const perCheck = kind === 'check_failing' || kind === 'cert_expiry';
+  const scoped = metric || perCheck || edit && rule.status.health === 'broken' && !system;
   const title = edit ? 'Edit alert rule' : copy ? 'Duplicate alert rule' : 'New alert rule';
   const ui = sheet(title, metric ? 'What to watch, when to alert, who to tell.' : 'The values are edited in the sentence on the rule page.', {drawer: true}), {$, alive} = ui;
-  let channels = [], groups = [], start, urgency, orphan = '', touched = false, saving = false;
+  let channels = [], groups = [], targets = [], start, urgency, orphan = '', touched = false, saving = false;
   const scopeValue = scope => scope.id ? `${scope.type}:${scope.id}` : scope.type;
   const scopeOf = value => { const [type, id] = value.split(':'); return id ? {type, id} : {type}; };
   const byDefault = level => channels.filter(c => c.default_urgencies.includes(level)).map(c => c.id);
-  loadInto(ui, async () => { [channels, groups] = await Promise.all([pages(hubGet, '/channels'), pages(hubGet, '/groups')]); }, form);
+  loadInto(ui, async () => { [channels, groups, targets] = await Promise.all([pages(hubGet, '/channels'), pages(hubGet, '/groups'), perCheck ? pages(hubGet, '/checks') : []]); }, form);
 
   function form(){
     const p = rule?.params ?? {}, host = preset.host ? STORE.state.hosts.get(preset.host) : null;
@@ -473,7 +475,8 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
     urgency = shown.urgency;
     const everything = {check_failing: 'All checks', cert_expiry: 'All HTTPS checks'}[kind] ?? 'All hosts';
     const options = [{value: 'all', label: everything}, {group: 'Groups'}, ...groups.filter(g => !(g.is_system && g.name === 'External')).map(g => ({value: `group:${g.id}`, label: `Group: ${g.name}`})),
-      {group: 'Hosts'}, ...[...STORE.state.hosts.values()].map(h => ({value: `host:${h.id}`, label: h.name})), ...(start.scope.startsWith('check:') ? [{value: start.scope, label: 'One check'}] : [])];
+      {group: 'Hosts'}, ...[...STORE.state.hosts.values()].map(h => ({value: `host:${h.id}`, label: h.name})),
+      ...(perCheck ? [{group: 'One check'}, ...targets.filter(c => kind === 'check_failing' || /^https:/i.test(c.target)).map(c => ({value: `check:${c.id}`, label: c.name}))] : [])];
     orphan = options.some(o => o.value === start.scope) ? '' : start.scope;
     if (orphan) options.push({value: orphan, label: `A deleted ${orphan.split(':')[0]}`});
     const number = (id, label, value, unit, min, max) => html`<div><label class="mu" for="${id}" style="display:block;font-size:11.5px;margin-bottom:5px">${label}</label><div class="m-num"><input class="m-inp mono" id="${id}" type="number" min="${min}" max="${max}" step="any" value="${value}" aria-describedby="re-err"><span class="m-u">${unit}</span></div></div>`;
