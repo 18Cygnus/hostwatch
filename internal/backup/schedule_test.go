@@ -171,6 +171,17 @@ func TestFR_BACKUP_03_AClockThatWasWrongStopsNothing(t *testing.T) {
 	}
 }
 
+func TestFR_BACKUP_03_ABackupDatedInTheFutureDoesNotPutOffALateOne(t *testing.T) {
+	w := newWorld(t)
+	w.at(day(1, 2, 9, 0).Add(365 * 24 * time.Hour))
+	w.must(w.backup())
+	w.at(day(1, 2, 9, 0))
+	w.wake()
+	if got := w.scheduled(time.UTC); !slices.Equal(got, []string{"01-02 09:00"}) {
+		t.Fatal(got)
+	}
+}
+
 func TestFR_BACKUP_03_AFailedRunIsNotRepeatedButAnInterruptedOneIs(t *testing.T) {
 	w := newWorld(t)
 	w.exec("UPDATE backup_settings SET local_dir = '/nowhere/at/all'")

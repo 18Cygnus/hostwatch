@@ -96,7 +96,16 @@ func TestFR_BACKUP_02_03_AC_SEC_20_B7_TheNightlyArchiveOpensInASecondHubAndHolds
 	if len(w.archives()) != 0 {
 		t.Fatal(w.archives())
 	}
+	live, err := b.client.Do(b.request("GET", "/api/v1/stream", "", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { live.Body.Close() })
+	heard := &text{}
+	go io.Copy(heard, live.Body)
+	w.eventually("the stream is open", func() bool { return strings.Contains(heard.String(), "event: hello") })
 	w.past(3)
+	w.eventually("the screen is told about the backup", func() bool { return strings.Contains(heard.String(), "event: hub.status_changed") })
 	w.eventually("the 03:00 backup is made", func() bool {
 		return len(w.archives()) == 1 && strings.HasSuffix(w.archives()[0], ".tar.gz") &&
 			strings.Contains(w.log.String(), `msg="backup made"`)
