@@ -651,3 +651,16 @@ test('FR_UI_03 U4_2 a read that began before an action never brings the old stat
   await until(() => a.badge() === '1' && a.buttons()[0] === 'Acknowledge', 'the answer');
   for (const end = Date.now() + 1200; Date.now() < end; await pause(10)) assert.deepEqual([a.badge(), a.buttons()[0]], ['1', 'Acknowledge']);
 });
+
+test('FR_INC_03 U4_1 an age counts from the last change of state, rounded down', async (t) => {
+  const day = 86400000;
+  const a = await open(t, { incidents: [incident('again', { opened_at: at(-90 * day), reopened_at: at(-5 * 60000), reopened_count: 1 }), incident('half', { opened_at: at(-100 * 60000) }), incident('over', { status: 'resolved', opened_at: at(-3 * day), resolved_at: at(-4 * 60000), resolve_reason: 'recovered' })], hash: '#/incidents/inc_again' });
+  await a.story('again title');
+  assert.deepEqual(a.all('.inbox [data-inc-ago]').map((x) => x.textContent), ['1 h ago', '5 min ago']);
+  assert.match(a.text('.story .kicker'), /Reopened .* · 5 min ago/);
+  await a.press('.ilist .tabs [data-arg=resolved]');
+  await a.story('over title');
+  assert.equal(a.text('.inbox [data-inc-ago]'), '4 min ago');
+  assert.match(a.text('.story .kicker'), /Resolved .* · 4 min ago/);
+  assert.doesNotMatch(a.all('.story .kicker > span').find((s) => s.textContent.startsWith('Opened')).textContent, /ago/);
+});

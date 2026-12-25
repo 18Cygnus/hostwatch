@@ -39,9 +39,8 @@ function incidentsData(){
 }
 
 function incidentRow(i){
-  const zone = hubZone(), openedAt = wallTime(Date.parse(i.opened_at), zone);
   return {id: i.id, status: i.status, sev: i.severity, title: i.title, host: i.host?.id, subject: i.check?.name || i.host?.name || 'This hub',
-    city: STORE.state.hosts.get(i.host?.id)?.region ?? '', openedAt, get ago(){ return sinceText(appNow() - openedAt); }};
+    city: STORE.state.hosts.get(i.host?.id)?.region ?? '', get ago(){ return agoOf(i.resolved_at ?? i.reopened_at ?? i.opened_at); }};
 }
 function paintIncidents(s){
   if (!s.me){ HUB_INC = null; STEP_WANT.clear(); Object.assign(INB, {q: '', typed: '', want: INC_PAGE}); }
@@ -131,7 +130,7 @@ function detailHTML(detail){
   const i = detail.incident, row = incidentRow(i), [cls, label] = sevOf(row);
   const host = i.host && STORE.state.hosts.get(i.host.id), where = host && [host.region, host.provider].filter(Boolean).join(' · ');
   return html`<div class="doc inc-live">
-      <div class="kicker"><span class="sevline ${cls}">${sevIcon(row)}${label}</span><span>Opened ${stamp(i.opened_at)} · <span data-inc-ago="${i.id}">${row.ago}</span></span>${i.reopened_at ? html`<span>Reopened ${stamp(i.reopened_at)}</span>` : ''}${i.resolved_at ? html`<span>Resolved ${stamp(i.resolved_at)}</span>` : ''}${i.in_maintenance ? html`<span>During maintenance</span>` : ''}</div>
+      <div class="kicker"><span class="sevline ${cls}">${sevIcon(row)}${label}</span>${[['Opened', i.opened_at], ['Reopened', i.reopened_at], ['Resolved', i.resolved_at]].filter(([, at]) => at).map(([word, at], n, all) => html`<span>${word} ${stamp(at)}${n === all.length - 1 ? html` · <span data-inc-ago="${i.id}">${row.ago}</span>` : ''}</span>`)}${i.in_maintenance ? html`<span>During maintenance</span>` : ''}</div>
       <h1>${i.title}</h1><p class="lede">${i.lede}</p>
       <div class="facts">
         ${i.host ? fact('Host', host ? factLink('tohost', i.host.id, i.host.name) : `${i.host.name} (deleted)`) : ''}
