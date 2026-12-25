@@ -106,3 +106,41 @@ test('FR_UI_08 X4 a waiting host says one word on a phone and the sentence elsew
   assert.equal(app.$('.nohb').textContent, 'Waiting for first heartbeat');
   assert.equal(app.$('.nohb .sa-w')?.textContent, ' for first heartbeat');
 });
+
+test('FR_SETUP_03 X5 a browser that refuses the session cookie ends on Sign in with the account ready', async (t) => {
+  const { app, hub } = await open(t, {}, {
+    prepare: (made) => {
+      made.signedIn = false;
+      made.fresh = true;
+      made.routes['GET /api/v1/setup/status'] = () => json({ needs_setup: made.fresh, version: '1.0.0', suggested_public_url: 'http://hub.test' });
+      made.routes['POST /api/v1/setup/recovery-key'] = () => json({ delivery: 'shown', recovery_key: 'AAAA', key_id: 'f' });
+      made.routes['POST /api/v1/setup/bootstrap'] = () => {
+        made.fresh = false;
+        return json({ csrf_token: 'csrf-TEST' }, 201);
+      };
+    },
+  });
+  const gate = app.$('#gate');
+  const step = () => gate.querySelector('[data-step]:not([hidden])');
+  const type = (name, value) => {
+    const input = step().querySelector(`[name=${name}]`);
+    input.value = value;
+    input.dispatchEvent(new app.window.Event('input', { bubbles: true }));
+  };
+  const next = () => step().querySelector('[type=submit]').click();
+  await until(() => step()?.dataset.step === '1', 'step 1');
+  type('setup_code', 'abcd efgh jkmn');
+  next();
+  await until(() => step().dataset.step === '2', 'step 2');
+  step().querySelector('[type=checkbox]').click();
+  next();
+  await until(() => step().dataset.step === '3', 'step 3');
+  type('email', 'ada@example.com');
+  type('display_name', 'Ada');
+  type('password', 'correct horse battery');
+  next();
+  await until(() => gate.querySelector('h1')?.textContent === 'Sign in' || app.run('STORE.state.phase') === 'failed', 'the answer');
+  assert.equal(gate.querySelector('h1')?.textContent, 'Sign in');
+  assert.equal(gate.querySelector('[role=status]')?.textContent, 'Your account is ready. Sign in.');
+  assert.equal(hub.signedIn, false);
+});

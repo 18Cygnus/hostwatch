@@ -172,7 +172,7 @@ function setupPage(el){
   url.addEventListener('input', warn); warn();
   onSubmit(admin, 'Creating account…', SETUP_SAYS, async () => {
     const body = {setup_code: code, recovery_key_saved: true, ...Object.fromEntries(new FormData(admin))};
-    await STORE.client.request('POST', '/setup/bootstrap', body);
+    await STORE.client.bootstrap(body);
     signedUp(el, new URL(body.public_url).origin);
   });
   show(1);

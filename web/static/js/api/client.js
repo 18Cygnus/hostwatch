@@ -94,6 +94,11 @@ function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
       csrf = login.csrf_token;
       signedOut = false;
     },
+    /** @param {unknown} body */
+    async bootstrap(body) {
+      await request('POST', '/setup/bootstrap', body);
+      signedOut = false;
+    },
     async logout() {
       await request('POST', '/auth/logout');
       csrf = '';
