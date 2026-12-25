@@ -751,6 +751,8 @@ func TestFR_ALERT_12_2_ARuleRaisedToWakeSendsAtTheHighestPriority(t *testing.T) 
 func TestFR_ALERT_06_TheDispatcherRunsAsSoonAsItIsWoken(t *testing.T) {
 	s := newSender(t)
 	s.channel("phone")
+	var told atomic.Int32
+	s.d = dispatch.New(s.db, s.clock, s.muted, func() { told.Add(1) }, s.publish, discard)
 	ctx, cancel := context.WithCancel(s.ctx)
 	stopped := make(chan struct{})
 	go func() {
@@ -762,8 +764,6 @@ func TestFR_ALERT_06_TheDispatcherRunsAsSoonAsItIsWoken(t *testing.T) {
 		<-stopped
 	}()
 	queued := func() string { return s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox") }
-	var told atomic.Int32
-	s.d = dispatch.New(s.db, s.clock, s.muted, func() { told.Add(1) }, s.publish, discard)
 	for _, urgent := range []string{"1", "2"} {
 		s.config(`INSERT INTO incidents (id, rule_id, rule_name, rule_kind, urgency, severity, dedup_key, subject_type, title, opened_at)
 			VALUES (?1, ?2, 'Host offline', 'host_offline', 'wake', 'crit', ?1, 'hub', 'title', 0)`, ids.New(ids.Incident, s.clock.Now()), hostOffline)
