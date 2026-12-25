@@ -1093,3 +1093,18 @@ test('FR_NOTIF_09 U6a_3 a channel row shows the latest outcome, and says when a 
   assert.match(row('edited'), /^Delivered3 d ago, before the last edit/);
   assert.match(row('sending'), /^Delivered1 min ago(?!, before)/);
 });
+
+test('FR_ALERT_02 U6a_5 a rule that came with hostwatch can be added again after it was deleted', async (t) => {
+  const a = await open(t, { rules: [disk()], channels: [phone()] });
+  a.hub.presets.push({ ...a.hub.presets[0], key: 'host_offline', name: 'Host offline', rule: { kind: 'host_offline', urgency: 'wake' } });
+  a.hub.presets.push({ ...a.hub.presets[0], key: 'too_hot', name: 'Too hot', available: false, rule: undefined });
+  await a.app.go('#/overview');
+  await a.app.go('#/alerts');
+  await until(() => a.$('[data-act=apreset][data-arg=host_offline]'), 'the suggestion');
+  assert.equal(a.$('[data-act=apreset][data-arg=too_hot]'), null);
+  assert.match(a.text('.apre'), /Host offline.*Wake me up/);
+  await a.press('[data-act=apreset][data-arg=host_offline]');
+  await until(() => calls(a.hub, 'POST /api/v1/alert-rules').length === 1, 'added');
+  assert.deepEqual(calls(a.hub, 'POST /api/v1/alert-rules')[0].body, { preset_key: 'host_offline', kind: 'host_offline', name: 'Host offline' });
+  await until(() => !a.$('[data-act=apreset][data-arg=host_offline]'), 'no longer suggested');
+});

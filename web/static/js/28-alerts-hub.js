@@ -57,8 +57,8 @@ function paintAlerts(s){
   const offered = (data?.rules ?? []).find(untouched);
   RULES.splice(0, RULES.length, ...(data?.rules ?? []).filter(r => r !== offered).map(r => ({...ruleRow(r, context), ...(AL.busy.has(r.id) ? {on: AL.busy.get(r.id)} : {})})));
   CHANNELS.splice(0, CHANNELS.length, ...(data?.channels ?? []).map(c => ({...c, kind: channelKind(c), rule_count: RULES.filter(r => r.api.channels.some(x => x.id === c.id)).length})));
-  PRESETS.splice(0, PRESETS.length, ...(data?.presets ?? []).filter(p => p.key === 'ram_low' && p.available && (offered || !data.rules.some(r => r.preset_key === p.key)))
-    .map(p => ({id: p.key, name: p.name, sub: `${p.description.replace(/\.$/, '')} · ${URG.today.name}`})));
+  PRESETS.splice(0, PRESETS.length, ...(data?.presets ?? []).filter(p => p.available && (offered?.preset_key === p.key || !data.rules.some(r => r.preset_key === p.key)))
+    .map(p => ({id: p.key, name: p.name, kind: p.rule.kind, sub: `${p.description.replace(/\.$/, '')} · ${URG[p.rule.urgency].name}`})));
 }
 const untouched = r => r.preset_key === 'ram_low' && !r.enabled && r.updated_at === r.created_at;
 function hubWaitingHTML(){
@@ -217,8 +217,8 @@ const HUB_ACTS = {
   },
   apreset: key => {
     const preset = PRESETS.find(p => p.id === key); if (!preset) return;
-    const seeded = HUB_ALERTS.rules.find(untouched);
-    (seeded ? hubWrite('PATCH', `/alert-rules/${seeded.id}`, {enabled: true}) : hubWrite('POST', '/alert-rules', {preset_key: key, kind: 'metric_threshold', name: preset.name}))
+    const seeded = HUB_ALERTS.rules.find(r => untouched(r) && r.preset_key === key);
+    (seeded ? hubWrite('PATCH', `/alert-rules/${seeded.id}`, {enabled: true}) : hubWrite('POST', '/alert-rules', {preset_key: key, kind: preset.kind, name: preset.name}))
       .then(rule => goRule(rule.id), refusedRule);
   },
   aedit: id => openHubRule(rById(id).api),
