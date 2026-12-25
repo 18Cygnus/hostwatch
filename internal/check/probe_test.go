@@ -1,6 +1,7 @@
 package check
 
 import (
+	"context"
 	"io"
 	"net"
 	"net/http"
@@ -88,8 +89,7 @@ func openFiles(t *testing.T) int {
 
 func TestNFR_23_AThousandBrokenProbesLeaveNothingBehind(t *testing.T) {
 	url := broken(t)
-	closed := listen(t, "127.0.0.1:0")
-	closed.Close()
+	_, refusing := heldPort(t, "127.0.0.1", 0)
 	untrusted := secureWeb(t, authority{}.issue(t, time.Now().Add(time.Hour), "127.0.0.1"), answer(200, ""))
 	silent := silentPort(t, "127.0.0.1", 0)
 	resolving(t, nil, 0)
@@ -102,7 +102,7 @@ func TestNFR_23_AThousandBrokenProbesLeaveNothingBehind(t *testing.T) {
 	quiet := tcpSpec(silent)
 	quiet.Timeout = 30 * time.Millisecond
 	ping := pingSpec("127.0.0.1")
-	specs = append(specs, quiet, ping, tcpSpec(closed.Addr().String()), tcpSpec("gone.test:80"), httpSpec("http://gone.test/"),
+	specs = append(specs, quiet, ping, tcpSpec(refusing), tcpSpec("gone.test:80"), httpSpec("http://gone.test/"),
 		httpSpec(untrusted), httpSpec("http://169.254.169.254/"), pingSpec("10.0.0.5"))
 	p := prober()
 	round := func(n int) {
@@ -149,18 +149,24 @@ func TestFR_CHECK_12_AHubWithNoWayOutSaysWhy(t *testing.T) {
 		}
 	}
 	ip("link", "set", "lo", "up")
+	var nameserver string
+	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, network, nameserver)
+	}}
 	p := New(netguard.New(func() bool { return false }), clock.Real{})
-	for name, spec := range map[string]Spec{
-		"http to an address": httpSpec("http://192.0.2.1/"),
-		"tcp to an address":  tcpSpec(net.JoinHostPort("192.0.2.1", "443")),
-		"tcp to IPv6":        tcpSpec("[2001:db8::1]:443"),
-		"ping to an address": pingSpec("192.0.2.1"),
-		"http to a name":     httpSpec("https://nothing.example.com/"),
-		"tcp to a name":      tcpSpec("nothing.example.com:443"),
-		"ping to a name":     pingSpec("nothing.example.com"),
-	} {
-		if got := p.Probe(t.Context(), spec); got.OK || got.Error != HubOffline {
-			t.Error(name, "ok", got.OK, "error", got.Error, "want", HubOffline)
+	for _, nameserver = range []string{"192.0.2.53:53", "127.0.0.1:53"} {
+		for name, spec := range map[string]Spec{
+			"http to an address": httpSpec("http://192.0.2.1/"),
+			"tcp to an address":  tcpSpec(net.JoinHostPort("192.0.2.1", "443")),
+			"tcp to IPv6":        tcpSpec("[2001:db8::1]:443"),
+			"ping to an address": pingSpec("192.0.2.1"),
+			"http to a name":     httpSpec("https://nothing.example.com/"),
+			"tcp to a name":      tcpSpec("nothing.example.com:443"),
+			"ping to a name":     pingSpec("nothing.example.com"),
+		} {
+			if got := p.Probe(t.Context(), spec); got.OK || got.Error != HubOffline {
+				t.Error(nameserver, name, "ok", got.OK, "error", got.Error, "want", HubOffline)
+			}
 		}
 	}
 	ip("route", "add", "default", "dev", "lo")
