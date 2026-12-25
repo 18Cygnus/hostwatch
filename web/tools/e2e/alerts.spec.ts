@@ -96,7 +96,7 @@ test('FR_ALERT_11 FR_NOTIF_03 FR_UI_01 U6a_1 ntfy from nothing to a delivered te
     await page.locator('#re-save').click();
     await expect(page.locator('.udet h2')).toHaveText('E2E memory');
     await expect(page.locator('#asent')).toContainText('available memory');
-    await expect(page.locator('#aguard')).toContainText(/No host in this scope|Nothing in scope|Fires right now/);
+    await expect(page.locator('#aguard')).toContainText(/No host in this scope|Nothing in scope|right now on/);
     await expect(other.locator('.arow', { hasText: 'E2E memory' })).toBeVisible();
     await page.locator('#chip-threshold').fill('12');
     await page.locator('#chip-threshold').press('Enter');

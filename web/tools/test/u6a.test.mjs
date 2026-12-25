@@ -486,12 +486,12 @@ test('FR_ALERT_03 U6a_5 the editor refuses what the hub would refuse, before sen
 
 test('FR_ALERT_15 U6a_6 fires right now is the list of POST preview, and typing does not ask again', async (t) => {
   const a = await open(t, { rules: [disk()], values: { disk: [['db-1', 90.04], ['web-1', 97.4], ['mail', 50]] } });
-  await until(() => /Fires right now/.test(a.text('#aguard')), 'the guard');
-  assert.equal(a.text('#aguard'), 'Fires right now on db-1 (90.04 %), web-1 (97 %).');
+  await until(() => /right now on/.test(a.text('#aguard')), 'the guard');
+  assert.equal(a.text('#aguard'), 'Over the line right now on db-1 (90.04 %), web-1 (97 %).');
   const asked = () => calls(a.hub, 'POST /api/v1/alert-rules/preview');
   assert.deepEqual(asked().at(-1).body, { kind: 'metric_threshold', scope: { type: 'all' }, params: { metric: 'disk', operator: 'above', threshold: 1 } });
   const before = asked().length;
-  for (const [value, expected] of [['95', 'Fires right now on web-1 (97 %).'], ['98', 'Nothing in scope is over the line right now.'], ['40', 'Fires right now on db-1 (90 %), web-1 (97 %), mail (50 %).'], ['90.04', 'Fires right now on web-1 (97 %).']]) {
+  for (const [value, expected] of [['95', 'Over the line right now on web-1 (97 %).'], ['98', 'Nothing in scope is over the line right now.'], ['40', 'Over the line right now on db-1 (90 %), web-1 (97 %), mail (50 %).'], ['90.04', 'Over the line right now on web-1 (97 %).']]) {
     a.type('#asent input[data-chip=threshold]', value);
     assert.equal(a.text('#aguard'), expected, value);
   }
@@ -503,15 +503,15 @@ test('FR_ALERT_15 U6a_6 fires right now is the list of POST preview, and typing 
   await pause(20);
   assert.equal(asked().length, before);
   a.type('#re-th', '96');
-  assert.match(a.text('#re-guards'), /Fires right now on web-1 \(97 %\)\./);
+  assert.match(a.text('#re-guards'), /Over the line right now on web-1 \(97 %\)\./);
 });
 
 test('FR_ALERT_15 U6a_6 memory counts under the line, and only metric rules are previewed', async (t) => {
   const ram = rule('ram', { name: 'RAM', params: { metric: 'mem_available', operator: 'below', threshold: 10, clear_threshold: 15 } });
   const a = await open(t, { rules: [ram, seeded()], values: { mem_available: [['db-1', 9.97], ['web-1', 40]] } });
   await a.app.go('#/alerts/rul_ram');
-  await until(() => /Fires right now/.test(a.text('#aguard')), 'the guard');
-  assert.equal(a.text('#aguard'), 'Fires right now on db-1 (9.97 %).');
+  await until(() => /right now on/.test(a.text('#aguard')), 'the guard');
+  assert.equal(a.text('#aguard'), 'Over the line right now on db-1 (9.97 %).');
   const before = calls(a.hub, 'POST /api/v1/alert-rules/preview').length;
   await a.app.go('#/alerts/rul_offline');
   await until(() => a.text('.udet h2') === 'Host offline', 'the event rule');
@@ -1056,4 +1056,18 @@ test('FR_ALERT_03 U6a_5 Create rule is sent once however long the hub takes', as
   a.$('#re-save').click();
   await pause(50);
   assert.equal(calls(a.hub, 'POST /api/v1/alert-rules').length, 1);
+});
+
+test('FR_ALERT_15 FR_ALERT_04 U6a_6 only a rule without a wait says it fires right now, and a rule that is off says would', async (t) => {
+  const now = rule('now', { for_seconds: 0 });
+  const off = rule('off', { enabled: false, status: status({ state: 'off' }) });
+  const a = await open(t, { rules: [disk(), now, off], values: { disk: [['db-1', 97]] } });
+  const guard = async (id, expected) => {
+    await a.app.go(`#/alerts/rul_${id}`);
+    await until(() => a.text('.udet h2') === a.hub.rules.find((r) => r.id === `rul_${id}`).name && /db-1/.test(a.text('#aguard')), id);
+    assert.equal(a.text('#aguard'), expected);
+  };
+  await guard('disk', 'Over the line right now on db-1 (97 %).');
+  await guard('now', 'Fires right now on db-1 (97 %).');
+  await guard('off', 'Would be over the line right now on db-1 (97 %).');
 });

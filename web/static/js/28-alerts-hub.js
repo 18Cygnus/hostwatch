@@ -92,7 +92,8 @@ function previewOf(metric, {type, id}){
   }
   return p;
 }
-function fireHTML(metric, scope, threshold, verb = 'Fires right now on'){
+const nowVerb = minutes => minutes ? 'Over the line right now on' : 'Fires right now on';
+function fireHTML(metric, scope, threshold, verb){
   const p = previewOf(metric, scope);
   if (!p.data) return {hot: false, text: p.error ? `Could not check what fires now. ${p.error}` : 'Checking what fires right now…'};
   if (p.data.no_hosts_in_scope) return {hot: false, text: 'No host in this scope yet.'};
@@ -105,7 +106,7 @@ function hubGuardHTML(r){
   if (kind !== 'metric_threshold' || !params.metric) return '';
   const draft = draftOf(r, 'threshold'), threshold = draft ? chipNum(draft.v) : params.threshold;
   if (!(threshold >= 1 && threshold <= 100)) return html`<p class="a-guard" id="aguard" hidden></p>`;
-  const {hot, text} = fireHTML(params.metric, scope, threshold, r.on ? 'Fires right now on' : 'Would fire right now on');
+  const {hot, text} = fireHTML(params.metric, scope, threshold, r.on ? nowVerb(r.api.for_seconds) : 'Would be over the line right now on');
   return html`<p class="a-guard${hot ? ' warn' : ''}" id="aguard">${text}</p>`;
 }
 function paintGuards(){
@@ -507,7 +508,7 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
     $('#re-cherr').hidden = !(unrouted && channels.length); $('#re-cherr').textContent = 'Pick at least one channel, or choose Just log it.';
     const notes = [];
     if (metric && !bad.length){
-      const {hot, text} = fireHTML(v.metric, scopeOf(v.scope), v.threshold);
+      const {hot, text} = fireHTML(v.metric, scopeOf(v.scope), v.threshold, nowVerb(v.minutes));
       notes.push(html`<div class="${hot ? 'm-warn' : 'm-info'}">${text}</div>`);
       if (v.urgency === 'wake' && v.minutes === 0) notes.push(html`<div class="m-warn">With 0 min a single spike wakes you. 2 to 5 min is usual.</div>`);
       if (v.clear === '' || v.clear === v.threshold) notes.push(html`<div class="m-warn">No gap between firing and clearing, so the alert may switch on and off.</div>`);
