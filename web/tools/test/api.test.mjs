@@ -383,6 +383,23 @@ test('FR_UI_03 a hub that answers 500 on the first load is not offline, and is a
   assert.equal(made.state.phase, 'ready');
 });
 
+test('FR_HUB_07 U5_9 a stream that never speaks ends in polling, not in an empty page or Live', async (t) => {
+  const { made, seen, tick } = store(t, { screen: () => Promise.resolve('x') });
+  seen.opens = 1;
+  await made.load();
+  made.show(screen('a'));
+  assert.equal(made.state.connection, 'loading');
+  const states = [];
+  for (let second = 1; second <= 70; second++) {
+    await tick(1000);
+    if (states.at(-1) !== made.state.connection) states.push(made.state.connection);
+  }
+  assert.deepEqual(states, ['loading', 'stale', 'polling']);
+  const before = asked(seen, '/screen/a');
+  for (let second = 1; second <= 20; second++) await tick(1000);
+  assert.equal(asked(seen, '/screen/a') - before, 4);
+});
+
 test('FR_HUB_07 a first load that keeps failing asks one round at a time and opens no stream', async (t) => {
   let release;
   const hub = { fail: true, hang: new Promise((resolve) => { release = resolve; }) };

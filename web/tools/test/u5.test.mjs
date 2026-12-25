@@ -66,6 +66,23 @@ test('FR_UI_03 U5_9 loaded data is not Live until the stream has said something'
   assert.match(app.document.getElementById('dstate').textContent, /Data last updated/);
 });
 
+test('FR_UI_03 U5_9 a minute without the stream shows what is read, says how often and never says Live', async (t) => {
+  const hub = fakeHub();
+  hub.routes['GET /api/v1/stream'] = () => new Promise(() => {});
+  const app = await release(t, hub);
+  app.window.Date = Date;
+  await until(() => app.run('LIVE.state') === 'stale', 'the silent stream', 8000);
+  assert.equal(app.document.getElementById('sb-note').hidden, true);
+  app.window.Date = class extends Date { static now() { return Date.now() + 61_000; } };
+  await until(() => app.run('LIVE.state') === 'polling', 'polling', 9000);
+  assert.ok(app.document.querySelector('tr.row'));
+  assert.equal(app.document.getElementById('sb-note').hidden, false);
+  assert.equal(app.document.getElementById('sb-note').textContent, 'Updating every 5 s');
+  assert.equal(app.document.getElementById('sb-live').dataset.tip, 'Updating every 5 s');
+  assert.doesNotMatch(app.document.getElementById('dstate-say').textContent, /Live/);
+  assert.equal(app.document.getElementById('dstate').hidden, true);
+});
+
 test('FR_UI_01 U5_1 the first check of an empty hub is made from the empty page and says it has no result yet', async (t) => {
   const a = await open(t);
   await until(() => /No checks yet/.test(a.text('.udet')), 'the empty state');

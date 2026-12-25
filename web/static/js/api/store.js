@@ -43,7 +43,7 @@ function createStore({client, connect, onChange, reload}) {
     answered: false,
     /** @type {'loading' | 'ready' | 'failed' | 'signedOut' | 'needsSetup'} */
     phase: 'loading',
-    /** @type {'loading' | 'live' | 'stale' | 'offline'} */
+    /** @type {'loading' | 'live' | 'polling' | 'stale' | 'offline'} */
     connection: 'loading',
     /** @type {StoredMe | null} */
     me: null,
@@ -90,7 +90,9 @@ function createStore({client, connect, onChange, reload}) {
   const connection = () => {
     if (state.phase !== 'ready') return state.phase === 'failed' && !reachable ? 'offline' : 'loading';
     const seen = connectionState({reachable, downSince, freshAt: Math.max(state.freshAt, heardAt), intervalMs: (state.settings?.agent_interval_seconds ?? 15) * 1000, now: Date.now()});
-    return seen === 'live' && !streamed ? 'loading' : seen;
+    if (seen !== 'live') return seen;
+    if (downSince !== null && Date.now() - downSince >= OFFLINE_AFTER_MS) return 'polling';
+    return streamed ? 'live' : 'loading';
   };
   let painting = false;
   const update = () => {
@@ -318,7 +320,7 @@ function createStore({client, connect, onChange, reload}) {
     const since = Date.now();
     clearTimeout(silence);
     silence = setTimeout(() => {
-      if (parked || state.phase !== 'ready' || heardAt >= since || state.freshAt >= since) return;
+      if (parked || state.phase !== 'ready' || heardAt >= since) return;
       downSince ??= since;
       update();
     }, SILENCE_MS);
@@ -391,7 +393,7 @@ function createStore({client, connect, onChange, reload}) {
         load().finally(() => { polledAt = Date.now(); });
       }
       if (state.phase !== 'ready') return;
-      if (shown && !parked && now - shown.askedAt >= (state.screen?.error ? POLL_MS : shown.spec.everyMs ?? Infinity)) pull(state.screen?.error ? [] : undefined);
+      if (shown && !parked && now - shown.askedAt >= (state.screen?.error || state.connection === 'polling' ? POLL_MS : shown.spec.everyMs ?? Infinity)) pull(state.screen?.error ? [] : undefined);
       if (due && (state.error || (downSince !== null && now - downSince >= GRACE_MS) || now - askedAt >= RENEW_MS)) {
         polledAt = now;
         const gone = !reachable;
