@@ -420,7 +420,7 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
   const scoped = metric || edit && rule.status.health === 'broken' && !system;
   const title = edit ? 'Edit alert rule' : copy ? 'Duplicate alert rule' : 'New alert rule';
   const ui = sheet(title, metric ? 'What to watch, when to alert, who to tell.' : 'The values are edited in the sentence on the rule page.', {drawer: true}), {$, alive} = ui;
-  let channels = [], groups = [], start, urgency, touched = false;
+  let channels = [], groups = [], start, urgency, touched = false, saving = false;
   const scopeValue = scope => scope.id ? `${scope.type}:${scope.id}` : scope.type;
   const scopeOf = value => { const [type, id] = value.split(':'); return id ? {type, id} : {type}; };
   const byDefault = level => channels.filter(c => c.default_urgencies.includes(level)).map(c => c.id);
@@ -515,7 +515,7 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
     if (v.urgency === 'wake' && !v.runbook.trim()) notes.push(html`<div class="m-warn">No runbook yet. A short first step helps at 3 AM.</div>`);
     if (v.urgency !== 'log' && !channels.length) notes.push(html`<div class="m-err">No channel yet, so nobody would be told. <button class="chart-act btn" id="re-newchan">Add channel</button></div>`);
     setHTML($('#re-guards'), notes);
-    $('#re-save').disabled = !!bad.length || !v.name || unrouted;
+    $('#re-save').disabled = saving || !!bad.length || !v.name || unrouted;
   }
   function request(){
     const v = values(), sameChannels = String([...v.channel_ids].sort()) === String([...start.channel_ids].sort());
@@ -546,12 +546,12 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
   async function save(button){
     const body = request();
     if (edit && !Object.keys(body).length) return closeModal();
-    button.disabled = true;
+    button.disabled = saving = true;
     let saved;
     try { saved = await hubWrite(edit ? 'PATCH' : 'POST', edit ? `/alert-rules/${rule.id}` : '/alert-rules', body); }
     catch (error) {
       if (!alive() || edit && gone(error)) return;
-      button.disabled = false;
+      button.disabled = saving = false;
       if (error.code === 'no_destination'){ $('#re-cherr').hidden = false; $('#re-cherr').textContent = 'Pick at least one channel, or choose Just log it.'; return; }
       const numbers = (error.fields ?? []).filter(f => /^(params\.|for_seconds)/.test(f.field));
       if (metric && numbers.length){ $('#re-err').hidden = false; $('#re-err').textContent = numbers.map(f => f.message).join(' '); return; }

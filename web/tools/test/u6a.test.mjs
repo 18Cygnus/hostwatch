@@ -1045,3 +1045,15 @@ test('FR_UI_03 U6a_7 a hub that changes version waits for the open form before r
   a.$('#re-cancel').click();
   await until(() => reloads.some((text) => /navigation/.test(text)), 'the reload');
 });
+
+test('FR_ALERT_03 U6a_5 Create rule is sent once however long the hub takes', async (t) => {
+  const a = await open(t, { rules: [disk()], channels: [phone()] });
+  await a.press('[data-act=newrule]');
+  await until(() => a.$('#re-save'), 'the editor');
+  a.hub.routes['POST /api/v1/alert-rules'] = () => new Promise(() => {});
+  a.$('#re-save').click();
+  a.type('#re-todo', 'More');
+  a.$('#re-save').click();
+  await pause(50);
+  assert.equal(calls(a.hub, 'POST /api/v1/alert-rules').length, 1);
+});
