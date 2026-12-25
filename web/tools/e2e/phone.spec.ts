@@ -38,8 +38,16 @@ test.afterAll(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+let spent = 0, countedAt = Date.now();
+async function withinTheLimit() {
+  spent = Math.max(0, spent - (Date.now() - countedAt) / 100);
+  countedAt = Date.now();
+  if (spent > 40) await new Promise((done) => setTimeout(done, (spent - 40) * 100));
+}
+
 async function open(browser: Browser, width: number, height = 844, touch = width <= 640) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, baseURL: origin });
+  context.on('request', (request) => { spent += Number(request.url().includes('/api/v1/')); });
   return context.newPage();
 }
 
@@ -72,6 +80,7 @@ const asUser = (page: Page, more: { email?: string; viewer?: boolean }) =>
   });
 
 async function visit(page: Page, hash: string) {
+  await withinTheLimit();
   await page.goto('about:blank');
   await page.goto(`/?still#/${hash}`);
   await page.evaluate(() => document.fonts.ready);
@@ -115,6 +124,10 @@ test('FR_SETUP_03 X9 X15 X5 the wizard shows the whole public URL, and a browser
   await url.fill(publicURL);
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect.soft(full).toHaveCount((await cut()) > 0 ? 1 : 0, { timeout: 1000 });
+  await url.fill('https://hub.tail1a2b3c.ts.net');
+  await expect.soft(full).toBeHidden({ timeout: 1000 });
+  await page.setViewportSize({ width: 360, height: 844 });
+  await expect.soft(full).toBeVisible({ timeout: 1000 });
   await page.setViewportSize({ width: 390, height: 844 });
   await url.fill(freshOrigin);
   await page.getByLabel('Email').fill(admin.email);
@@ -172,8 +185,9 @@ test('FR_UI_08 X8 Sign out stays one line inside the screen with a long email, a
       const pressed = await button.evaluate((e) => getComputedStyle(e).transform);
       await page.mouse.move(0, 0);
       await page.mouse.up();
-      const got = { height: Math.round(box.height), left: Math.round(box.x), right: Math.round(box.x + box.width), pressed: pressed !== 'none', needs: await overflow(page, '[data-act=signout]'), page: await overflow(page, '#view') };
-      expect.soft(got.height).toBeLessThanOrEqual(36);
+      const lines = await button.evaluate((e) => { const range = document.createRange(); range.selectNodeContents(e); return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size; });
+      const got = { lines, height: Math.round(box.height), left: Math.round(box.x), right: Math.round(box.x + box.width), pressed: pressed !== 'none', needs: await overflow(page, '[data-act=signout]'), page: await overflow(page, '#view') };
+      expect.soft(got.lines).toBe(1);
       expect.soft(got.needs).toBeLessThanOrEqual(0);
       expect.soft(got.right).toBeLessThanOrEqual(width);
       expect.soft(got.page).toBe(0);
@@ -370,6 +384,12 @@ for (const [name, sheet] of Object.entries(SHEETS)) {
         await page.keyboard.press('Escape');
         expect.soft(got.option as number, `option at ${width}x${tall}`).toBeGreaterThanOrEqual(44);
       }
+      const band = async (top: number) => {
+        await page.locator('#modal-scrim .modal').evaluate((m, y) => { (document.activeElement as HTMLElement)?.blur(); m.scrollTop = y; }, top);
+        const [foot, modal] = [(await page.locator('#modal-scrim .m-foot').boundingBox())!, (await page.locator('#modal-scrim .modal').boundingBox())!];
+        return (await page.screenshot({ clip: { x: modal.x + 24, y: foot.y + foot.height + 1, width: modal.width - 48, height: modal.y + modal.height - foot.y - foot.height - 3 } })).toString('base64');
+      };
+      if (width <= 640) expect.soft(new Set([await band(0), await band(40), await band(80)]).size, `below the footer at ${width}x${tall}`).toBe(1);
       const { seen: shown, of } = got.primary as { seen: number; of: number };
       expect.soft(shown, `primary at ${width}x${tall}`).toBeGreaterThanOrEqual(of - 2);
       expect.soft(worst, `covered at ${width}x${tall}`).toBeLessThanOrEqual(2);
@@ -480,6 +500,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await page.locator('[data-act=inccheck]').click();
     await redrawn(page);
     await expect.soft(drawer(page)).toContainText(failing[0], { timeout: 1000 });
+    await withinTheLimit();
     await page.reload();
     await expect.soft(drawer(page)).toContainText(failing[0], { timeout: 30_000 });
     await page.goBack();
@@ -504,6 +525,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       expect.soft(got).toEqual({ drawer: 0, hash: 'alerts' });
       await page.goForward();
       await expect.soft(drawer(page)).toBeVisible({ timeout: 2000 });
+      await withinTheLimit();
       await page.reload();
       await expect.soft(drawer(page)).toBeVisible({ timeout: 30_000 });
       await page.locator('.u-close').click({ timeout: 3000 }).catch(() => {});
@@ -542,6 +564,13 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await page.goBack();
     await expect.soft(page.locator('.story h1')).toContainText(failing[0], { timeout: 2000 });
     await visit(page, 'alerts');
+    await page.locator('.arow', { hasText: 'Disk almost full' }).click();
+    await page.locator('.udet [data-act=adup]').click();
+    await page.locator('#re-save').click();
+    await expect.soft(drawer(page)).toContainText('(copy)', { timeout: 5000 });
+    await page.goBack();
+    await expect.soft(drawer(page)).toHaveCount(0, { timeout: 2000 });
+    expect.soft(await page.evaluate(() => location.hash.split('/')[1])).toBe('alerts');
     await page.locator('[data-act=apreset]').first().click();
     await redrawn(page);
     await expect.soft(drawer(page)).toHaveCount(1, { timeout: 1000 });
@@ -570,6 +599,12 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       const box = (await drawer(page).boundingBox())!;
       const got = { top: Math.round(box.y), height: Math.round(box.height) };
       expect.soft(got.height).toBeGreaterThanOrEqual(least);
+      if (width === 414) {
+        await visit(page, 'alerts');
+        await page.locator('.arow', { hasText: ruleName }).click();
+        await page.waitForTimeout(500);
+        expect.soft((await drawer(page).boundingBox())!.y).toBeGreaterThan(120);
+      }
       await page.context().close();
     }
   });
@@ -645,10 +680,12 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
   const target = (locator: Locator) =>
     locator.evaluate((e) => {
       const box = e.getBoundingClientRect();
-      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-      let reach = 0;
-      for (let d = -30; d <= 30; d += 1) reach += Number(e.contains(document.elementFromPoint(x, y + d)));
-      return reach;
+      const y = box.y + box.height / 2;
+      return Math.min(...[0.1, 0.5, 0.9].map((part) => {
+        let reach = 0;
+        for (let d = -30; d <= 30; d += 1) reach += Number(e.contains(document.elementFromPoint(box.x + box.width * part, y + d)));
+        return reach;
+      }));
     });
 
   test('FR_UI_08 Y9 Y12 the numbers and urgency of a rule are easy to tap', async ({ browser }) => {
@@ -658,7 +695,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       await page.locator('.arow', { hasText: ruleName }).click();
       await expect(drawer(page)).toBeVisible();
       await page.waitForTimeout(500);
-      const chip = page.locator('.udet .ach.ed').first();
+      const chips = await page.locator('.udet .ach.ed').all();
       const lines = await page.locator('.udet .a-urg .btn').evaluateAll((all) =>
         Math.max(...all.map((e) => {
           const range = document.createRange();
@@ -666,7 +703,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
           return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
         })),
       );
-      const got = { chip: await target(chip), urgencyLines: lines };
+      const got = { chip: Math.min(...(await Promise.all(chips.map(target)))), urgencyLines: lines };
       expect.soft(got.chip).toBeGreaterThanOrEqual(44);
       expect.soft(got.urgencyLines).toBe(1);
       await page.context().close();
