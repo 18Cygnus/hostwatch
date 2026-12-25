@@ -194,15 +194,12 @@ func (d *Dispatcher) remind(ctx context.Context, p *pass, n storeconfig.Notifiab
 		return d.schedule(ctx, n, new(now+storeconfig.MinRemindSeconds))
 	}
 	var last int64
-	seen := func(at int64) {
-		if at <= now {
-			last = max(last, at)
-		}
+	if n.LastNotifiedAt <= now {
+		last = n.LastNotifiedAt
 	}
-	seen(n.LastNotifiedAt)
 	for _, e := range history {
-		if e.Kind != string(storemetrics.Resolved) {
-			seen(e.CreatedAt)
+		if e.CreatedAt <= now {
+			last = max(last, e.CreatedAt)
 		}
 	}
 	next := last + every

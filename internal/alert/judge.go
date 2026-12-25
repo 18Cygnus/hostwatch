@@ -198,13 +198,13 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, firing bool) (verd
 			m.countedEval = h.eval
 		}
 		m.baselined = true
-		since := max(e.graceEnd, h.resumed)
 		if h.eval != m.countedEval {
-			if h.at-max(m.countedAt, since) >= offlineAfter(r, s.host) {
+			if h.at-m.countedAt >= offlineAfter(r, s.host) {
 				m.reports = 0
 			}
 			m.reports, m.countedEval, m.countedAt = m.reports+1, h.eval, h.at
 		}
+		since := max(e.graceEnd, h.resumed)
 		if h.eval > 0 {
 			since = max(since, h.at)
 		}
