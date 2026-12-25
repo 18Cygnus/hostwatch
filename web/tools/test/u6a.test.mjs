@@ -584,7 +584,7 @@ test('FR_ALERT_01 U6a_7 every state is told in words, not only in colour', async
   }
   const label = (id) => a.$(`.arow[data-arg=rul_${id}] .a-name .si`)?.getAttribute('aria-label') ?? '';
   assert.deepEqual(['pending', 'broken', 'nodata'].map(label), ['Pending', 'Warning', 'No data']);
-  assert.match(a.text('#astat'), /1 firing.*1 rule with no working channel.*1 rule broken or without data/s);
+  assert.match(a.text('#astat'), /1 firing.*1 rule with no working channel.*2 rules broken/s);
   assert.match(a.text('.arow[data-arg=rul_never] .a-sent'), /^No channel · /);
 });
 
@@ -1070,4 +1070,12 @@ test('FR_ALERT_15 FR_ALERT_04 U6a_6 only a rule without a wait says it fires rig
   await guard('disk', 'Over the line right now on db-1 (97 %).');
   await guard('now', 'Fires right now on db-1 (97 %).');
   await guard('off', 'Would be over the line right now on db-1 (97 %).');
+});
+
+test('FR_ALERT_01 U6a_7 the status line counts broken rules even though the hub switched them off, and not rules that only lack data', async (t) => {
+  const broken = rule('gone', { enabled: false, scope: { type: 'host', id: 'hst_gone' }, status: status({ state: 'off', health: 'broken', health_message: 'scope host deleted' }) });
+  const quiet = rule('quiet', { status: status({ health: 'no_data' }) });
+  const a = await open(t, { rules: [broken, quiet], channels: [phone()] });
+  assert.match(a.text('#astat'), /1 rule broken/);
+  assert.doesNotMatch(a.text('#astat'), /without data/);
 });
