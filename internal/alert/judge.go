@@ -199,7 +199,7 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, firing bool) (verd
 		}
 		m.baselined = true
 		if h.eval != m.countedEval {
-			if h.at-m.countedAt >= offlineAfter(r, s.host) {
+			if e.before-max(m.countedAt, e.graceEnd, h.resumed) >= offlineAfter(r, s.host) {
 				m.reports = 0
 			}
 			m.reports, m.countedEval, m.countedAt = m.reports+1, h.eval, h.at

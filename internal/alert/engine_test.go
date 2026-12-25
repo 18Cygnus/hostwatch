@@ -1306,3 +1306,22 @@ func TestFR_INC_01_ACheckIncidentUsesTheWordsOfTheUptimeScreen(t *testing.T) {
 		t.Fatal(said, reasons)
 	}
 }
+
+func TestFR_ALERT_04_E4_AReportNoJudgementFoundSilentStillCounts(t *testing.T) {
+	w := newWorld(t)
+	w.only("host_offline")
+	h := w.host("h1")
+	h.up = true
+	w.wait(2 * time.Minute)
+	h.up = false
+	w.wait(5 * time.Minute)
+	w.push(h)
+	for range 11 {
+		w.clock.Advance(15 * time.Second)
+		w.evaluate(true)
+	}
+	w.want("SELECT status FROM incidents", "open")
+	w.clock.Advance(20 * time.Second)
+	w.push(h)
+	w.want("SELECT status FROM incidents", "resolved")
+}

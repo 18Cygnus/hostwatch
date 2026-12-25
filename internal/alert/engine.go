@@ -96,6 +96,7 @@ type Engine struct {
 	touched    map[string]bool
 
 	startAt, tickAt, graceEnd time.Duration
+	before                    time.Duration
 	tickWall                  time.Time
 	graceDue                  bool
 	eval                      uint64
@@ -261,6 +262,7 @@ func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 	if now-e.tickAt > gapLimit || wall.Sub(e.tickWall).Abs() > gapLimit {
 		e.restart(now, wall)
 	}
+	e.before = e.tickAt
 	if tick {
 		e.tickAt, e.tickWall = now, wall
 	}
