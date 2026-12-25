@@ -31,7 +31,7 @@ function overviewRail(state, host, anim){
   return [btn, html`<button class="rail-host btn${anim.includes('nest-in') ? ' nest-in' : ''}" data-act="host" data-arg="${host}" ${here ? html`aria-current="page"` : ''} data-tip="${nameOf(host)}" data-tip-mono data-tip-sub="${here ? 'Open now' : 'Return · O'}" aria-label="${nameOf(host)}${h && h.status !== 'ok' ? (h.status === 'crit' ? ', critical' : ', warning') : ''}${here ? ', open' : ', return (O)'}">${I.server}${st}</button>`];
 }
 function renderSide(){   // also called on its own (sidebar toggle): it keeps focus the same way render() does
-  const f = focusSnap(), open = INC.filter(i => i.status === 'open').length;
+  const f = focusSnap(), open = openIncidents();
   const openHost = currentOpenHost();
   const state = S.route === 'overview' ? (S.host ? 'active' : 'root') : (openHost ? 'idle' : 'none');
   const anim = iconSwap ? (openHost ? ' nest-in' : HINT === 4 ? ' nest-out' : '') : '';
@@ -44,7 +44,7 @@ function renderSide(){   // also called on its own (sidebar toggle): it keeps fo
     <div class="sec">Observe</div><nav class="nav">${SECTIONS.observe.filter(([k]) => !PENDING.has(k)).map(item)}</nav>
     <div class="sec">Configure</div><nav class="nav">${SECTIONS.configure.filter(([k]) => !PENDING.has(k)).map(item)}</nav>
     <div class="sec">Scope</div><nav class="nav">${rail ? html`<button class="nav-i btn scope-btn" data-act="scopemenu" aria-haspopup="menu" aria-expanded="${flyOpen()}" ${S.scope !== 'All' ? 'data-filtered' : ''} data-tip="Scope" data-tip-sub="${scopeName(S.scope)} · ${fmtN(groups.find(g => g[0] === S.scope)?.[1] ?? 0)}" aria-label="Scope: ${scopeName(S.scope)}">${I.layers}<span class="lbl">Scope</span></button>` : groups.map(g => html`<button class="scope-i btn" data-act="scope" data-arg="${g[0]}" aria-pressed="${S.scope === g[0]}" title="${scopeName(g[0])}"><span class="sl">${scopeName(g[0])}</span><span class="n num">${fmtN(g[1])}</span></button>`)}</nav>
-    <div class="side-foot"><span class="av" aria-hidden="true">${TEAM.initials}</span><div class="who" title="${TEAM.name}${TEAM.oncall ? ` · on call: ${TEAM.oncall}` : TEAM.role ? ` · ${TEAM.role}` : ' · no one on call'}"><b class="team">${TEAM.name}</b>${TEAM.oncall ? html`<span>on call: ${TEAM.oncall}</span>` : TEAM.role ? html`<span>${TEAM.role}</span>` : TEAM.name ? html`<span class="nobody">No on-call</span>` : ''}</div>
+    <div class="side-foot"><span class="av" aria-hidden="true">${TEAM.initials}</span><div class="who" title="${TEAM.name}${TEAM.oncall ? ` · on call: ${TEAM.oncall}` : TEAM.role ? ` · ${TEAM.role}` : TEAM.name ? ' · no one on call' : ''}"><b class="team">${TEAM.name}</b>${TEAM.oncall ? html`<span>on call: ${TEAM.oncall}</span>` : TEAM.role ? html`<span>${TEAM.role}</span>` : TEAM.name ? html`<span class="nobody">No on-call</span>` : ''}</div>
       <button class="theme-btn tune-btn btn" data-act="tune" aria-expanded="${tuneOpen()}" aria-controls="tune" aria-label="Customize (,)" title="Customize (,)">${I.sliders}</button>
       <button class="theme-btn btn" data-act="theme" aria-label="Switch theme" title="Switch theme"><span class="i-sun">${I.sun}</span><span class="i-moon">${I.moon}</span></button></div>`);
   focusRestore(f);

@@ -44,7 +44,7 @@ function cmdkScore(q, it){
 }
 function buildCmdkCatalog(){
   const items = [];
-  INC.filter(i => i.status === 'open').forEach(i => items.push({need:'incidents', id:'inc:'+i.id, group:'Triage & Incidents', title:i.title, sub:`Open ${i.sev} incident · ${i.host} · ${i.ago}`, tag:'Incident', icon:sevIcon(i), kw:`incident triage ack acknowledge resolve ${i.host} ${i.sev}`, run:() => go('#/incidents/' + i.id)}));
+  INC.filter(i => i.status === 'open').forEach(i => items.push({need:'incidents', id:'inc:'+i.id, group:'Triage & Incidents', title:i.title, sub:`Open ${i.sev} incident · ${i.subject ?? i.host} · ${i.ago}`, tag:'Incident', icon:sevIcon(i), kw:`incident triage ack acknowledge resolve ${i.subject ?? i.host} ${i.sev}`, run:() => go('#/incidents/' + i.id)}));
   items.push(
     {need:'addhost', id:'act:addhost', srv:true, group:'Quick Actions', title:'Add host (agent one-liner)', sub:'Get the command that installs the agent', tag:'Action', kw:'new server install agent docker', run:() => openAddHost()},
     {need:'alerts', id:'act:newrule', srv:true, group:'Quick Actions', title:'New alert rule', sub:'Open the rule editor', tag:'Action', kw:'create alert threshold rule', run:() => ACT.newrule()},

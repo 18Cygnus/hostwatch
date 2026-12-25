@@ -263,7 +263,7 @@ const WARNINGS = {
   max_hosts_reached: () => ['warn', 'The host limit is reached.', 'New hosts are refused. Delete a host you no longer use, or raise the limit.'],
 };
 
-function systemBanners({phase, hub, me, settings, offset}){
+function systemBanners({phase, hub, me, settings, offset, connection}){
   if (phase !== 'ready' || !hub) return [];
   const zone = settings?.timezone ?? 'UTC', now = Date.now() + offset, admin = me.user.role === 'admin';
   const banners = (hub.warnings ?? []).map(w => WARNINGS[w]?.(hub)).filter(Boolean);
@@ -273,7 +273,8 @@ function systemBanners({phase, hub, me, settings, offset}){
     banners.push(['warn', `Restored from a backup on ${new Intl.DateTimeFormat('en-GB', {timeZone: zone, day: 'numeric', month: 'short'}).format(Date.parse(hub.restored_at))}.`, 'Credentials revoked after that backup may be active again. Review users, API tokens and hosts.']);
   const grace = Date.parse(hub.restore_grace_until);
   if (grace > now) banners.push(['warn', 'Offline alerts are paused', `after a restore, until ${clockText(grace, zone).slice(0, 5)} ${zoneName(zone)}.`]);
-  return banners.sort(([a], [b]) => (b === 'crit') - (a === 'crit'));
+  banners.sort(([a], [b]) => (b === 'crit') - (a === 'crit'));
+  return connection === 'polling' ? [['poll', 'Updating every 5 s'], ...banners] : banners;
 }
 
 let bannersShown = '';

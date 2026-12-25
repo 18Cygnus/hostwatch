@@ -7,6 +7,9 @@ function incSeries(inc){
 }
 const sevOf = i => i.status === 'resolved' ? ['ok','Resolved'] : i.status === 'ack' ? ['ack','Acknowledged'] : i.sev === 'crit' ? ['crit','Critical'] : ['warn','Warning'];
 const sevIcon = i => i.status === 'resolved' ? ICON.ok : ICON[i.sev];
+const openIncidents = () => DEMO ? INC.filter(i => i.status === 'open').length : STORE.state.incidents?.counts.open ?? 0;
+const incRows = () => DEMO ? INC : hubRows();
+const incLabel = () => DEMO ? html`<span class="mono">${S.inc || ''}</span>` : hubLabel();
 /* Incidents live in memory on the app clock. "7 min ago" is worked out from the opening time, so it moves with the
    clock, and Mute 1h ends by itself: the story and the inbox count it down, and when it runs out the timeline says so.
    Copies made by ?data= share one timeline array, so each gets its own (acting on one wrote into all of them). */
@@ -31,13 +34,28 @@ function incClockTick(){
   });
   if (S.route !== 'incidents' || LIVE.state === 'loading') return;
   if (ended){ render(); return; }
-  const by = new Map(INC.map(i => [i.id, i])), put = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+  const by = new Map(incRows().map(i => [i.id, i])), put = (el, t) => { if (el.textContent !== t) el.textContent = t; };
   document.querySelectorAll('#view [data-inc-left]').forEach(el => { const i = by.get(el.dataset.incLeft); if (i?.mutedUntil) put(el, incMuteLeft(i)); });
   document.querySelectorAll('#view [data-inc-ago]').forEach(el => { const i = by.get(el.dataset.incAgo); if (i) put(el, i.ago); });
 }
 setInterval(incClockTick, 1000);
 const stepHTML = st => st.split(/`([^`]+)`/).map((t, i) => i % 2 ? html`<code>${t}</code>` : t);
+function healthHTML(){
+  const hs = HOSTS.filter(inScope), ok = hs.filter(h => h.status === 'ok').length, w = hs.filter(h => h.status === 'warn').length, c = hs.filter(h => h.status === 'crit').length;
+  return html`<div class="health"><div class="row"><span>Fleet health</span><b class="num">${ok} of ${hs.filter(h => !h.paused).length} healthy</b></div>
+    <div class="segbar"><div class="segs"><i data-m="seg-ok" class="s-ok" style="flex:${ok}"></i>${w ? html`<i data-m="seg-warn" class="s-warn" style="flex:${w}"></i>` : ''}${c ? html`<i data-m="seg-crit" class="s-crit" style="flex:${c}"></i>` : ''}</div></div>
+    <div class="lg num"><span style="display:flex;align-items:center;gap:6px"><i class="sw s-ok"></i>${ok} healthy</span>${w ? html`<button data-act="tohost" data-arg="${hs.find(h => h.status === 'warn').id}"><i class="sw s-warn"></i>${w} warning</button>` : ''}${c ? html`<button data-act="tohost" data-arg="${hs.find(h => h.status === 'crit').id}"><i class="sw s-crit"></i>${c} down</button>` : ''}</div></div>`;
+}
+function incTabsHTML(count){
+  const tabs = [['open','Open'],['ack',html`<span class="t-l">Acknowledged</span><span class="t-s">Acked</span>`],['resolved','Resolved']];   // the short word only where the inbox is narrow
+  return html`<div class="tabs${tabs.some(t => count(t[0]) > 999) ? ' tight' : ''}">${tabs.map(t => html`<button class="btn" data-act="tab" data-arg="${t[0]}" aria-pressed="${S.tab === t[0]}">${t[1]}<span class="c num">${count(t[0])}</span></button>`)}</div>`;
+}
+function inboxRowHTML(i, where){
+  const [cls, label] = sevOf(i);
+  return html`<button class="inc btn" data-act="inc" data-arg="${i.id}" ${i.id === S.inc ? html`aria-current="true"` : ''}><div class="t1">${sevIcon(i)}<span class="sev ${cls}">${label}</span><span>· <span data-inc-ago="${i.id}">${i.ago}</span></span>${muteHTML(i, true)}</div><div class="ttl">${i.title}</div><div class="h">${where}</div></button>`;
+}
 function renderIncidents(){
+  if (!DEMO) return hubIncidentsHTML();
   const scoped = INC.filter(i => inScope(byId(i.host)));
   const inTab = scoped.filter(i => i.status === S.tab);
   if (!inTab.find(i => i.id === S.inc)) S.inc = inTab[0]?.id || null;
@@ -47,11 +65,7 @@ function renderIncidents(){
   const want = mIncOpen || !isMobile() ? LAST.incidents : '#/incidents';
   if (location.hash !== want) history.replaceState(null, '', want);
   const inc = INC.find(i => i.id === S.inc);
-  const hs = HOSTS.filter(inScope), ok = hs.filter(h => h.status === 'ok').length, w = hs.filter(h => h.status === 'warn').length, c = hs.filter(h => h.status === 'crit').length;
-  const health = html`<div class="health"><div class="row"><span>Fleet health</span><b class="num">${ok} of ${hs.length} healthy</b></div>
-    <div class="segbar"><div class="segs"><i data-m="seg-ok" class="s-ok" style="flex:${ok}"></i>${w ? html`<i data-m="seg-warn" class="s-warn" style="flex:${w}"></i>` : ''}${c ? html`<i data-m="seg-crit" class="s-crit" style="flex:${c}"></i>` : ''}</div></div>
-    <div class="lg num"><span style="display:flex;align-items:center;gap:6px"><i class="sw s-ok"></i>${ok} healthy</span>${w ? html`<button data-act="tohost" data-arg="${hs.find(h => h.status === 'warn').id}"><i class="sw s-warn"></i>${w} warning</button>` : ''}${c ? html`<button data-act="tohost" data-arg="${hs.find(h => h.status === 'crit').id}"><i class="sw s-crit"></i>${c} down</button>` : ''}</div></div>`;
-  const tabs = [['open','Open'],['ack',html`<span class="t-l">Acknowledged</span><span class="t-s">Acked</span>`],['resolved','Resolved']];   // the short word only where the inbox is narrow
+  const hs = HOSTS.filter(inScope);
   let body;
   if (!inc) body = html`<div class="empty-page"><div class="empty-card"><h2>Nothing here right now</h2><p>${hs.length} hosts are reporting. Pick another tab to see the rest.</p></div></div>`;
   else {
@@ -81,9 +95,9 @@ function renderIncidents(){
       <div class="actbar"><span class="who">${inc.status === 'resolved' ? 'Closed. Kept for the weekly review.' : html`On call: <b>${TEAM.oncall || 'Unassigned'}</b> · ${checks.length} of ${inc.steps.length} steps done`}</span>
         <div class="btns">${inc.status !== 'resolved' ? html`<button class="sec-btn btn" data-act="incmute" data-arg="${inc.id}">${inc.mutedUntil ? 'Unmute' : 'Mute 1h'}</button>` : ''}${inc.status === 'open' ? html`<button class="sec-btn btn" data-act="move" data-arg="ack">Acknowledge</button>` : ''}${inc.status !== 'resolved' ? html`<button class="pri-btn btn" data-act="move" data-arg="resolved">Mark resolved</button>` : html`<button class="sec-btn btn" data-act="move" data-arg="open">Reopen</button>`}</div></div>`;
   }
-  return html`<div class="split2${mIncOpen ? ' m-story' : ''}"><div class="ilist">${health}
-    <div class="tabs">${tabs.map(t => html`<button class="btn" data-act="tab" data-arg="${t[0]}" aria-pressed="${S.tab === t[0]}">${t[1]}<span class="c num">${scoped.filter(i => i.status === t[0]).length}</span></button>`)}</div>
-    <div class="inbox">${inTab.length ? inTab.map(i => { const [c2, l] = sevOf(i); return html`<button class="inc btn" data-act="inc" data-arg="${i.id}" ${i.id === S.inc ? html`aria-current="true"` : ''}><div class="t1">${sevIcon(i)}<span class="sev ${c2}">${l}</span><span>· <span data-inc-ago="${i.id}">${i.ago}</span></span>${muteHTML(i, true)}</div><div class="ttl">${i.title}</div><div class="h">${i.host} · ${byId(i.host)?.region.split(' · ')[0] || ''}</div></button>`; }) : html`<div class="none">Nothing here.</div>`}</div>
+  return html`<div class="split2${mIncOpen ? ' m-story' : ''}"><div class="ilist">${healthHTML()}
+    ${incTabsHTML(status => scoped.filter(i => i.status === status).length)}
+    <div class="inbox">${inTab.length ? inTab.map(i => inboxRowHTML(i, `${i.host} · ${byId(i.host)?.region.split(' · ')[0] || ''}`)) : html`<div class="none">Nothing here.</div>`}</div>
   </div><div class="story">${body}</div></div>`;
 }
 

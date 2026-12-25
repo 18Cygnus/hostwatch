@@ -83,6 +83,7 @@ test('FR_UI_03 U5_9 a minute without the stream shows what is read, says how oft
   assert.equal(app.document.getElementById('sb-live').dataset.tip, 'Updating every 5 s');
   assert.doesNotMatch(app.document.getElementById('dstate-say').textContent, /Live/);
   assert.equal(app.document.getElementById('dstate').hidden, true);
+  await until(() => app.document.querySelector('#sysbar .sys.poll')?.textContent.trim() === 'Updating every 5 s', 'the line for a phone');
 });
 
 test('FR_UI_01 U5_1 the first check of an empty hub is made from the empty page and says it has no result yet', async (t) => {
@@ -845,12 +846,6 @@ test('FR_CHECK_01 U5_2 a timeout above the interval is explained with the words 
   a.type('#nc-target', 'https://shop.example.net');
   a.$('#nc-save').click();
   await until(() => a.text('#nc-timeout-err') === 'Must be shorter than the time under Check every.', a.text('#nc-timeout-err'));
-});
-
-test('FR_UI_01 U5_1 the button of an empty page stands under its words', async (t) => {
-  const a = await open(t);
-  await until(() => a.$('.empty-card [data-act=newcheck]'), 'the button');
-  assert.equal(a.$('.empty-card [data-act=newcheck]').style.alignSelf, 'center');
 });
 
 test('FR_CHECK_09 U5_4 a paused check is not offered a run', async (t) => {

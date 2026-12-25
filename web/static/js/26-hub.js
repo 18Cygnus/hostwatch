@@ -11,6 +11,7 @@ function showError(error, {button, inputs = {}} = {}){
 }
 const HOST_METRICS = 'cpu_pct,mem_used_pct,disk_used_pct,net_rx_bps,net_tx_bps';
 function pageData(){
+  if (S.route === 'incidents') return incidentsData();
   if (S.route === 'alerts') return alertsData();
   if (S.route === 'uptime') return uptimeData();
   if (S.route !== 'overview') return null;
@@ -41,11 +42,12 @@ function paintStore(){
   const openHost = currentOpenHost(), deleted = openHost && s.phase === 'ready' && !s.hosts.has(openHost) ? nameOf(openHost) : '';
   HOSTS.splice(0, HOSTS.length, ...[...s.hosts.values()].map(h => hostRow(h, {now: hubNow, zone})));
   RECENT.splice(0, RECENT.length, ...s.events.map(e => eventRow(e, zone)));
+  paintIncidents(s);
   paintAlerts(s);
   paintUptime(s);
   Object.assign(TEAM, s.me ? teamOf(s.me.user) : {name: '', oncall: '', role: '', initials: ''});
   Object.assign(LIVE, {state: s.connection, attempt: STORE.stream.attempt, dataAt: s.freshAt && wallTime(s.freshAt + s.offset, zone), retryAt: STORE.stream.retryAt && appNow() + STORE.stream.retryAt - Date.now()});
-  const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role, JSON.stringify(ONBOARDING)].join('|');
+  const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role, JSON.stringify(ONBOARDING), openIncidents(), JSON.stringify(INC.map(i => [i.id, i.status, i.title, i.subject])), s.error?.message].join('|');
   if (frame === painted && (s.screen === paintedScreen || picksText()) && !deleted){ syncStatusBar(); paintLive(); return; }
   painted = frame;
   if (deleted){ LAST.overview = '#/overview'; toast(`${deleted} was deleted`); }

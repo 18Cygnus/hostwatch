@@ -200,7 +200,7 @@ func IncidentChart(ctx context.Context, tx *sqlitex.Tx, now time.Time, incidentI
 			err := rows.Scan(&bucket, &latency)
 			c.Values[bucket] = finite(latency)
 			return err
-		}, `SELECT (ts - ?2) / ?3, avg(latency_ms) FROM check_results WHERE check_id = ?1 AND probe = 'hub' AND ts >= ?2 AND ts < ?4 GROUP BY 1`,
+		}, `SELECT (ts - ?2) / ?3, avg(iif(ok, latency_ms, NULL)) FROM check_results WHERE check_id = ?1 AND probe = 'hub' AND ts >= ?2 AND ts < ?4 GROUP BY 1`,
 			check, from, chartStep, from+chartPoints*chartStep)
 	}
 	for _, v := range c.Values {

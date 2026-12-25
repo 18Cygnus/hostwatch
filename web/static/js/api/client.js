@@ -3,13 +3,14 @@
 /** @typedef {import('../../../tools/api').components['schemas']['LoginResponse']} LoginResponse */
 
 class ApiError extends Error {
-  /** @param {string} code @param {string} message @param {{status?: number, fields?: Problem['errors'], retryAfter?: number}} [more] */
-  constructor(code, message, {status = 0, fields = [], retryAfter = 0} = {}) {
+  /** @param {string} code @param {string} message @param {{status?: number, fields?: Problem['errors'], retryAfter?: number, incidentId?: string}} [more] */
+  constructor(code, message, {status = 0, fields = [], retryAfter = 0, incidentId = ''} = {}) {
     super(message);
     this.code = code;
     this.status = status;
     this.fields = fields;
     this.retryAfter = retryAfter;
+    this.incidentId = incidentId;
   }
   
   get unreachable() { return this.status === 0; }
@@ -72,7 +73,7 @@ function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
     const problem = /** @type {Partial<Problem>} */ (json?.request_id ? json : {});
     const retryAfter = Number(response.headers.get('Retry-After') ?? problem.retry_after_seconds) || 0;
     if (status === 401 && problem.code !== 'invalid_credentials') expire();
-    throw new ApiError(problem.code ?? 'bad_response', problemText(status, problem, retryAfter), {status, fields: problem.errors, retryAfter});
+    throw new ApiError(problem.code ?? 'bad_response', problemText(status, problem, retryAfter), {status, fields: problem.errors, retryAfter, incidentId: problem.incident_id});
   }
 
   return {

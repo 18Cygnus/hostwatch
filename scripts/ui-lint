@@ -90,7 +90,9 @@ const sources = dirs
   .flatMap((dir) => fs.readdirSync(dir, { recursive: true }).filter((name) => name.endsWith('.js')).map((name) => parse(path.join(dir, name))));
 for (const statement of sources.flatMap((source) => [...source.statements]).filter(ts.isVariableStatement))
   for (const declaration of statement.declarationList.declarations) shared.set(declaration.name.getText(), declaration);
-const found = sources.flatMap(lint);
+const functions = sources.flatMap((source) => [...source.statements]).filter(ts.isFunctionDeclaration);
+const twice = functions.filter((one, n) => functions.findIndex((other) => other.name.text === one.name.text) < n);
+const found = [...sources.flatMap(lint), ...twice.map((one) => `${path.relative(root, one.getSourceFile().fileName)}: ${one.name.text} is already a function of another script`)];
 if (found.length) {
   console.error(found.join('\n'));
   process.exit(1);

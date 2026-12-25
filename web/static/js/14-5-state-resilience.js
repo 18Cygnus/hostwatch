@@ -100,7 +100,7 @@ function setDataState(st){
 }
 function renderMobileNav(){
   const nav = document.getElementById('mnav'); if (!nav) return;
-  const open = INC.filter(i => i.status === 'open').length;
+  const open = openIncidents();
   const moreActive = ['logs','alerts','settings'].includes(S.route);
   setHTML(nav, html`
     <button class="btn" data-act="nav" data-arg="overview" ${S.route === 'overview' ? html`aria-current="page"` : ''}>${I.grid}<span>Overview</span></button>

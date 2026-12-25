@@ -95,9 +95,10 @@ function render(){
   owed = !!held; if (owed) return;
   pageShown();
   const prevPills = snapPills(), prevFocus = focusSnap();
-  const paneKey = e => e.classList[0] + (e.dataset.rule ?? '');
-  const panes = new Map([...document.querySelectorAll(paneHost === S.host ? '#view :is(.hlist, .detail, .ulist, .udet, .a-page)' : '#view .hlist')].map(e => [paneKey(e), e.scrollTop]));
+  const paneKey = e => e.classList[0] + (e.dataset.rule ?? e.dataset.of ?? '');
+  const panes = new Map([...document.querySelectorAll(paneHost === S.host ? '#view :is(.hlist, .detail, .ulist, .udet, .a-page, .ilist, .story)' : '#view :is(.hlist, .ilist, .story)')].map(e => [paneKey(e), e.scrollTop]));
   paneHost = S.host;
+  const holdStill = !DEMO && S.route === 'incidents' && holdRows();
   renderSide(); renderTop(); renderMobileNav(); syncStatusBar(); syncBanner();
   const v = document.getElementById('view'), skeleton = LIVE.state === 'loading' && STORE?.state.phase !== 'ready';
   const prevCharts = snapMorph(v);
@@ -116,7 +117,8 @@ function render(){
   const sec = {overview: 'Overview', incidents: 'Incidents', uptime: 'Uptime checks', logs: 'Logs', alerts: 'Alert rules', settings: 'Settings'}[S.route] || 'hostwatch';
   const sub = S.route === 'overview' ? (S.host && nameOf(S.host)) : S.route === 'incidents' ? INC.find(i => i.id === S.inc && (mIncOpen || !isMobile()))?.title : S.route === 'uptime' ? cById(S.check)?.name : S.route === 'alerts' ? rById(AL.rule)?.name : '';
   document.title = `${sub ? sub + ' · ' : ''}${sec} · hostwatch`;
-  if (!enterSplit) v.querySelectorAll('.hlist, .detail, .ulist, .udet, .a-page').forEach(pane => { if (panes.has(paneKey(pane))) pane.scrollTop = panes.get(paneKey(pane)); });
+  if (!enterSplit) v.querySelectorAll('.hlist, .detail, .ulist, .udet, .a-page, .ilist, .story').forEach(pane => { if (panes.has(paneKey(pane))) pane.scrollTop = panes.get(paneKey(pane)); });
+  if (holdStill) holdStill();
   if (![...v.querySelectorAll('h1')].some(h => h.offsetParent)) addHTML(v, 'afterbegin', html`<h1 class="sr">${sec}</h1>`);
   liveEls = null; renderedSig = dataSig();
   if (!skeleton && S.route === 'logs'){ logsAfterRender(v); syncLiveWidth(); }
@@ -124,7 +126,7 @@ function render(){
   if (!skeleton){ playMorph(prevCharts, v); playEntrance(v); }
   enterSplit &&= !!S.host && STORE?.state.screen?.data === undefined; enterInc = false; enterUp = false; enterLogs = false; enterAl = false; iconSwap = false;
   applySearch(); syncTune(); placePills(document.getElementById('top'), prevPills); placePills(v, prevPills);
-  const cur = v.querySelector('.host[aria-current=true], .urow[aria-current=true], .arow[aria-current=true]'), row = `${S.route}/${cur?.dataset.arg}`;
+  const cur = v.querySelector('.host[aria-current=true], .urow[aria-current=true], .arow[aria-current=true], .inc[aria-current=true]'), row = `${S.route}/${cur?.dataset.arg}`;
   if (row !== rowSeen || !panes.size) cur?.scrollIntoView({block:'nearest'});
   rowSeen = row;
   if (pendingFocus){ const el = document.querySelector(pendingFocus); pendingFocus = null; if (el && document.activeElement === document.body) el.focus({preventScroll: true}); }

@@ -144,6 +144,7 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
     'PATCH /api/v1/hub/settings': (body) => json(Object.assign(hub.settings, body)),
     'GET /api/v1/hosts': () => json({ items: hub.hosts, next_cursor: null }),
     'GET /api/v1/events': () => json({ items: hub.events, next_cursor: null }),
+    'GET /api/v1/incidents/summary': () => json({ open: 0, ack: 0, resolved: 0 }),
   };
   const series = (id, url) => {
     const range = url.searchParams.get('range');

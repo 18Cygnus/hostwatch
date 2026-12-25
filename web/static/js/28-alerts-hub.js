@@ -37,6 +37,7 @@ const hubNow = () => Date.now() + STORE.state.offset;
 const hubZone = () => STORE.state.settings?.timezone ?? 'UTC';
 const mergedList = (now, before, after) => [...now.filter(x => after.includes(x) || !before.includes(x)), ...after.filter(x => !before.includes(x) && !now.includes(x))];
 const agoOf = iso => `${durationText(hubNow() - Date.parse(iso))} ago`;
+const dayText = (at, more) => new Intl.DateTimeFormat('en-GB', {timeZone: hubZone(), day: 'numeric', month: 'short', ...more}).format(at);
 
 const ALERTS_CHANGED_BY = {'rule.state_changed': ['rules'], 'incident.changed': ['rules'], 'host.deleted': ['rules'], 'hub.status_changed': ['rules', 'channels']};
 function alertsData(){
@@ -137,9 +138,8 @@ function hubKickHTML(r){
 }
 function hubHistoryHTML(r){
   const episodes = HUB_ALERTS?.history?.id === r.id ? HUB_ALERTS.history.episodes : null, n = episodes?.length;
-  const day = at => new Intl.DateTimeFormat('en-GB', {timeZone: hubZone(), day: 'numeric', month: 'short'}).format(at);
-  const when = iso => `${day(Date.parse(iso))} ${clockText(Date.parse(iso), hubZone()).slice(0, 5)}`;
-  return html`<div class="a-card a-hist" id="abt"><div class="a-ch"><b>${episodes == null ? 'Loading the last 7 days…' : n ? `Fired ${n} ${n === 1 ? 'time' : 'times'} in the last 7 days` : 'Has not fired in the last 7 days'}</b></div>${strip7(r, ruleState(r), ' big')}<div class="xaxis mono">${[7, 14 / 3, 7 / 3].map(days => html`<span>${day(hubNow() - days * 86400000)}</span>`)}<span>now</span></div>${(episodes ?? []).slice(0, 8).map(e => html`<div class="a-ll"><span class="mono">${when(e.started_at)}</span><span class="mono">${e.subject_name}</span><span>${e.ended_at ? durationText(Date.parse(e.ended_at) - Date.parse(e.started_at)) : 'still firing'}</span></div>`)}</div>`;
+  const when = iso => `${dayText(Date.parse(iso))} ${clockText(Date.parse(iso), hubZone()).slice(0, 5)}`;
+  return html`<div class="a-card a-hist" id="abt"><div class="a-ch"><b>${episodes == null ? 'Loading the last 7 days…' : n ? `Fired ${n} ${n === 1 ? 'time' : 'times'} in the last 7 days` : 'Has not fired in the last 7 days'}</b></div>${strip7(r, ruleState(r), ' big')}<div class="xaxis mono">${[7, 14 / 3, 7 / 3].map(days => html`<span>${dayText(hubNow() - days * 86400000)}</span>`)}<span>now</span></div>${(episodes ?? []).slice(0, 8).map(e => html`<div class="a-ll"><span class="mono">${when(e.started_at)}</span><span class="mono">${e.subject_name}</span><span>${e.ended_at ? durationText(Date.parse(e.ended_at) - Date.parse(e.started_at)) : 'still firing'}</span></div>`)}</div>`;
 }
 function hubWhoHTML(r){
   const {urgency, remind_every_seconds, notify_on_clear} = r.api;
@@ -151,7 +151,7 @@ function hubWhoHTML(r){
     ${urgency === 'log' ? '' : html`<div class="a-opts"><span>${remind_every_seconds ? `Reminds every ${durationText(remind_every_seconds * 1000)} while firing` : 'No reminders'}</span><span>${notify_on_clear ? 'Tells you when it clears' : 'Says nothing when it clears'}</span></div>`}</div>`;
 }
 function hubDetHTML(r){
-  if (!r) return html`<div class="empty-page"><div class="empty-card"><h2>No rules here</h2><p>Try another filter.</p></div></div>`;
+  if (!r) return emptyHTML('No rules here', 'Try another filter.');
   const draft = AL.draft?.id === r.id ? AL.draft : null;
   const sent = r.sent.map(t => AL.draft && t.k === AL.draft.k && r.id === AL.draft.id ? {...t, v: AL.draft.v} : t), error = AL.draft?.id === r.id ? AL.draft.error : '';
   return html`<button class="u-close btn" data-act="uclose" aria-label="Close detail">${I.x}</button><div class="udet-in adet">

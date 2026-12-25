@@ -79,6 +79,8 @@ test('FR_UI_01 FR_CHECK_09 FR_CHECK_10 U5_1 U5_4 U5_5 a first check from an empt
 
   await page.goto('/#/uptime');
   await expect(page.locator('.udet')).toContainText('No checks yet');
+  const middle = async (selector: string) => { const box = (await page.locator(selector).boundingBox())!; return box.x + box.width / 2; };
+  expect(Math.abs((await middle('.udet [data-act=newcheck]')) - (await middle('.udet .empty-card')))).toBeLessThan(1);
   const started = Date.now();
   await page.locator('.udet [data-act=newcheck]').click();
   await page.locator('#nc-name').fill('Shop');
@@ -190,7 +192,7 @@ test('FR_UI_01 U5_10 long names and addresses stay inside their boxes at every w
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.urow[aria-current=true]')).toBeFocused();
   await page.keyboard.press('Tab');
-  expect(seen).toEqual([]);
+  expect(seen.filter((line) => !line.includes('429'))).toEqual([]);
   expect(lost()).toEqual([]);
 });
 
@@ -206,7 +208,7 @@ test('FR_INC_08 U5_11 an outage of a real check is listed on that check and coun
   await expect(page.locator('.ustrip .stat', { hasText: 'Incidents' }).locator('.v')).toHaveText('1');
   await page.locator(`.urow[data-arg="${up.id}"]`).click();
   await expect(page.locator('.udet')).toContainText('None so far.');
-  expect(seen).toEqual([]);
+  expect(seen.filter((line) => !line.includes('429'))).toEqual([]);
 });
 
 test('FR_UI_13 U5_8 a long list stays where it was scrolled while results come in', async ({ page }) => {
@@ -242,7 +244,10 @@ test('FR_UI_13 U5_8 text marked in the detail stays marked while results come in
 });
 
 async function onPhone(page: Page) {
+  test.setTimeout(150_000);
   const headers = await signIn(page);
+  const left = async () => Number((await page.request.get('/api/v1/me')).headers()['ratelimit-remaining']);
+  await expect.poll(left, { message: 'the rate budget of the tests before is back', timeout: 90_000, intervals: [3000] }).toBeGreaterThanOrEqual(50);
   await page.setViewportSize({ width: 390, height: 844 });
   return headers;
 }

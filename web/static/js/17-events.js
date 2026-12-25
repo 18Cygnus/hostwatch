@@ -147,11 +147,8 @@ const ACT = {
     }});
     UPT.set(id, document.querySelector('#toasts .toast:last-child'));
   },
-  ssh: id => {
-    const h = byId(id); if (!h) return;
-    const cmd = `ssh ${h.ip}`;
-    copyText(cmd).then(copied => toast(copied ? `Copied: ${cmd}` : `Could not copy. Type it by hand: ${cmd}`, {duration: copied ? 3600 : 15000}));
-  },
+  ssh: id => { const h = byId(id); if (h) ACT.copycmd(`ssh ${h.ip}`); },
+  copycmd: cmd => { copyText(cmd).then(copied => toast(copied ? `Copied: ${cmd}` : `Could not copy. Type it by hand: ${cmd}`, {duration: copied ? 3600 : 15000})); },
   hostpause: id => setPaused(id),
   hostedit: id => openHostEdit(id),
   dismisssteps: () => hubSend('PATCH', '/me', {onboarding_dismissed: true}).catch(showError),

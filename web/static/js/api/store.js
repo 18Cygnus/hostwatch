@@ -12,12 +12,12 @@ const GATHER_MS = 200;
 const HIDDEN_MS = 60000;
 const SILENCE_MS = 1000;
 
-const EVERYTHING = ['me', 'hub', 'settings', 'hosts', 'events'];
+const EVERYTHING = ['me', 'hub', 'settings', 'hosts', 'events', 'incidents'];
 /** @type {Record<string, string[]>} */
 const CHANGED_BY = {
   'host.created': ['hub', 'hosts', 'events'],
   'hub.status_changed': ['me', 'hub', 'settings'],
-  'incident.changed': ['hub', 'hosts', 'events'],
+  'incident.changed': ['hub', 'hosts', 'events', 'incidents'],
   'rule.state_changed': ['hub'],
 };
 
@@ -55,6 +55,8 @@ function createStore({client, connect, onChange, reload}) {
     hosts: new Map(),
     /** @type {import('../../../tools/api').components['schemas']['HubEvent'][]} */
     events: [],
+    /** @type {{counts: import('../../../tools/api').components['schemas']['IncidentCounts'], items: import('../../../tools/api').components['schemas']['Incident'][]} | null} */
+    incidents: null,
     /** @type {ApiError | null} */
     error: null,
     /** @type {{key: string, data: any, error: ApiError | null} | null} */
@@ -136,8 +138,14 @@ function createStore({client, connect, onChange, reload}) {
     return hosts;
   }
 
+  async function activeIncidents() {
+    const counts = await client.get('/incidents/summary');
+    const pages = await Promise.all(['open', 'ack'].filter((status) => counts[status]).map((status) => client.get(`/incidents?status=${status}&limit=200`)));
+    return {counts, items: pages.flatMap((page) => page.items)};
+  }
+
   async function snapshot() {
-    const mine = session, parts = new Set(wanted);
+    const mine = session, written = writes, parts = new Set(wanted);
     const read = (/** @type {string} */ part, /** @type {() => Promise<any>} */ ask, /** @type {any} */ had) => parts.has(part) ? ask() : had;
     wanted.clear();
     askedAt = Date.now();
@@ -149,15 +157,21 @@ function createStore({client, connect, onChange, reload}) {
         state.answered = true;
         update();
       }
-      const [hub, settings, hosts, events] = await Promise.all([
+      const [hub, settings, hosts, events, incidents] = await Promise.all([
         read('hub', () => client.get('/hub/status'), state.hub),
         read('settings', () => client.get('/hub/settings'), state.settings),
         read('hosts', allHosts, null),
         read('events', () => client.get('/events?limit=6'), {items: state.events}),
+        read('incidents', activeIncidents, state.incidents),
       ]);
       if (mine !== session) return;
       if (state.hub && state.hub.version !== hub.version) return reload();
-      Object.assign(state, {me, hub, settings, events: events.items, error: null, freshAt: Date.now()});
+      if (written !== writes) {
+        parts.forEach((part) => wanted.add(part));
+        again = true;
+        return;
+      }
+      Object.assign(state, {me, hub, settings, events: events.items, incidents, error: null, freshAt: Date.now()});
       if (parts.has('hub')) state.offset = Date.parse(hub.now) - Date.now();
       if (hosts) state.hosts = new Map(hosts.map((/** @type {StoredHost} */ host) => [host.id, host]));
       reachable = true;
@@ -291,7 +305,8 @@ function createStore({client, connect, onChange, reload}) {
     const host = state.hosts.get(body.host_id);
     const due = shown?.spec.stale?.(name, body);
     if (due) pullSoon(due === true ? ['all'] : due);
-    if (CHANGED_BY[name]) refreshSoon(CHANGED_BY[name]);
+    const parts = /** @type {Record<string, string[]>} */ ({updated: [], acknowledged: ['incidents']})[body.change] ?? CHANGED_BY[name];
+    if (parts?.length) refreshSoon(parts);
     if (name === 'host.deleted') state.hosts.delete(body.host_id);
     else if (name === 'host.updated' && host) {
       const changed = host.status !== body.status || host.presence.state !== body.presence_state;
@@ -302,7 +317,7 @@ function createStore({client, connect, onChange, reload}) {
         presence: {...host.presence, state: body.presence_state, last_seen_at: body.latest?.sampled_at ?? host.presence.last_seen_at},
         latest: body.latest ?? host.latest,
       });
-      if (changed || body.edited) refreshSoon(body.edited ? ['hosts', 'events'] : ['events']);
+      if (changed || body.edited) refreshSoon(body.edited ? ['hosts', 'events', 'incidents'] : ['events']);
     } else if (name === 'host.updated') refreshSoon(['hosts']);
     update();
   }
@@ -315,7 +330,7 @@ function createStore({client, connect, onChange, reload}) {
     downSince = null;
     streamed = false;
     applied = 0;
-    Object.assign(state, {phase: 'loading', answered: false, me: null, hub: null, settings: null, events: [], error: null, freshAt: 0, hosts: new Map()});
+    Object.assign(state, {phase: 'loading', answered: false, me: null, hub: null, settings: null, events: [], incidents: null, error: null, freshAt: 0, hosts: new Map()});
     update();
     const setup = await client.get('/setup/status').catch(() => null);
     if (mine !== session) return;

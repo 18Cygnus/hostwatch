@@ -840,7 +840,7 @@ test('FR_HUB_07 NFR_01 U6a_5 an event reads only what it can have changed', asyn
   assert.deepEqual(await asked(a, () => a.hub.push('rule.state_changed', { rule_id: 'rul_offline', state: 'ok' })), ['alert-rules', history, 'hub/status']);
   assert.deepEqual(await asked(a, () => a.hub.push('hub.status_changed', {})), ['alert-rules', history, 'channels', 'hub/settings', 'hub/status', 'me']);
   assert.deepEqual(await asked(a, () => a.hub.push('host.updated', { host_id: 'hst_web-1', status: 'crit', presence_state: 'offline' })), ['events']);
-  assert.deepEqual(await asked(a, () => { for (let i = 0; i < 30; i++) a.hub.push('incident.changed', { incident_id: `inc_${i}` }); }), ['alert-rules', history, 'events', 'hosts', 'hub/status']);
+  assert.deepEqual(await asked(a, () => { for (let i = 0; i < 30; i++) a.hub.push('incident.changed', { incident_id: `inc_${i}` }); }), ['alert-rules', history, 'events', 'hosts', 'hub/status', 'incidents/summary']);
 });
 
 test('FR_HUB_07 U6a_5 what a failed read left out is read again', async (t) => {

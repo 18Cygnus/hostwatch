@@ -140,8 +140,8 @@ function checkedText(c){
   return seconds < 10 ? 'just now' : seconds < 60 ? `${Math.floor(seconds)} s ago` : agoOf(c.last_checked_at);
 }
 function resultTime(iso){
-  const at = Date.parse(iso), day = t => new Intl.DateTimeFormat('en-GB', {timeZone: hubZone(), day: 'numeric', month: 'short'}).format(t);
-  return `${day(at) === day(hubNow()) ? '' : `${day(at)} `}${clockText(at, hubZone())}`;
+  const at = Date.parse(iso), day = dayText(at);
+  return `${day === dayText(hubNow()) ? '' : `${day} `}${clockText(at, hubZone())}`;
 }
 const unsetIcon = html`<svg class="si warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" aria-label="Not checked"><circle cx="12" cy="12" r="9" stroke-dasharray="4 3.1"/><path d="M12 8v5M12 16h.01"/></svg>`;
 const warnIcon = label => html`<svg class="si warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-label="${label}"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17h.01"/></svg>`;
@@ -250,7 +250,7 @@ function retargetedHTML(c){
 function hubDetailHTML(c, gone){
   if (gone) return emptyHTML('This check was deleted', 'It is no longer in the hub. Pick another check from the list.');
   if (!c) return !CHECKS.length
-    ? emptyHTML('No checks yet', 'A check asks a website, a port or a server from the hub, again and again, and keeps the answers.', CAN_WRITE ? html`<button class="ghost primary btn" data-act="newcheck" style="align-self:center">${I.plus}New check</button>` : '')
+    ? emptyHTML('No checks yet', 'A check asks a website, a port or a server from the hub, again and again, and keeps the answers.', CAN_WRITE ? html`<div style="display:flex;justify-content:center;margin-top:16px"><button class="ghost primary btn" data-act="newcheck">${I.plus}New check</button></div>` : '')
     : emptyHTML('No checks here', S.utab === 'paused' ? 'Nothing is paused.' : 'Try another filter or scope.');
   const detail = HUB_UPTIME.detail?.id === c.id ? HUB_UPTIME.detail : null, series = HUB_UPTIME.series?.id === c.id ? HUB_UPTIME.series : null;
   return html`<div class="udet-in">

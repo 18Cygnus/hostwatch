@@ -1159,7 +1159,7 @@ func TestFR_INC_05_L3_02_TheChartShowsTheHoursAroundTheAlert(t *testing.T) {
 	w.exec(t, "INSERT INTO checks (id, name, type, target) VALUES (?, 'web', 'icmp', 'example.test')", check)
 	w.exec(t, "UPDATE incidents SET metric_key = 'check_latency_ms', check_id = ?, opened_at = ?", check, w.clock.Now().Unix())
 	if err := w.db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
-		_, err := tx.Exec("INSERT INTO check_results (check_id, ts, ok, latency_ms) VALUES (?1, ?2, 1, 10), (?1, ?2 + 1, 1, 30), (?1, ?2 + 2, 0, NULL), (?1, ?2 + 7200, 1, 99)",
+		_, err := tx.Exec("INSERT INTO check_results (check_id, ts, ok, latency_ms) VALUES (?1, ?2, 1, 10), (?1, ?2 + 1, 1, 30), (?1, ?2 + 2, 0, NULL), (?1, ?2 + 3, 0, 0), (?1, ?2 + 300, 0, 0), (?1, ?2 + 7200, 1, 99)",
 			check, w.clock.Now().Unix()-600)
 		return err
 	}); err != nil {

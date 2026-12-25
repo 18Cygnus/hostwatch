@@ -22,7 +22,7 @@ Every template that builds markup is tagged `html` (`js/api/html.js`), which esc
 
 - `js/api/` is new: `client.js` (requests, problem errors, CSRF, 401), `stream.js` (server-sent events over `fetch`, so keepalive comments and `Last-Event-ID` are the page's own), `store.js` (session, snapshot, events, the five states, and the one function every screen uses for its own data: `show`), `adapters.js` (API objects to what the render functions read). `js/26-hub.js` puts the store into the arrays the pages already render. IDs: FR-UI-03, FR-HUB-07.
 - Demo data, the simulation, the state switcher, the pause button and `?state=`, `?data=`, `?hover=`, `?tune=` moved to `web/dev`, embedded only with `-tags dev`. `?data=hub` in a dev build reads the hub instead. IDs: FR-UI-01.
-- Outside a dev build, Incidents, Uptime, Logs and the backup step are hidden until their backends merge (`PENDING`).
+- Outside a dev build, Logs and the backup step are hidden until their backends merge (`PENDING`).
 - A tab hidden for 60 seconds closes its stream, so tabs over plain HTTP do not use up the browser's six connections. Seen again, it opens the stream and reads everything (FR-UI-03, FR-HUB-07).
 - A viewer is not shown write controls (FR-UI-02). Quiet hours are no longer kept in `localStorage` (FR-UI-12).
 
@@ -159,6 +159,32 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.sys b{color:var(--text);font-weight:600}
 +.sys.crit{border-bottom-color:var(--crit-edge);background:color-mix(in srgb,var(--crit) 11%,var(--bg))}
 +@media (max-width:640px){.sys{padding:8px 14px}}
++.ilist .inc-search{flex:none;margin:0 16px 4px}
++.inc-more{width:100%;justify-content:center;margin-top:6px}
++.rb-p{font-size:13.5px;line-height:1.5;padding:4px 0;color:var(--body)}
++.inc-live :is(h1,.lede,.fact .v,.step .s,.rb-p,.tli),.inbox .inc :is(.ttl,.h){overflow-wrap:anywhere}
++.inc-live :is(.fact,.step .s,.cols>.block){min-width:0}
++@container story (max-width: 600px){
++  .inc-live{display:flex;flex-direction:column}
++  .inc-live .cols{display:contents}
++  .inc-live .cols>.block:first-child{order:1;margin-top:18px}
++  .inc-live :is(.facts,.chart),.inc-live .cols>.block+.block{order:2}
++  .inc-live .cols>.block+.block{margin-top:22px}}
++.step{position:relative}
++.step-tick{display:flex}
++button.step-tick::after{content:"";position:absolute;inset:0}
++.step:has(>[aria-checked=true]) .box{background:var(--text);box-shadow:none;color:var(--bg)}
++.step:has(>[aria-checked=true]) .box .n{display:none}
++.step:has(>[aria-checked=true]) .box svg{display:block}
++.step:has(>[aria-checked=true]) .s{color:var(--faint);text-decoration:line-through}
++.cmd{position:relative;z-index:1;max-width:100%;padding:0;text-align:left;vertical-align:baseline}
++.cmd::after{content:"";position:absolute;inset:-10px -4px}
++.cmd code{overflow-wrap:anywhere}
++@media (hover:hover) and (pointer:fine){.cmd:hover code{color:var(--accent)}}
++.cmd:active code{background:var(--line)}
++.sys.poll{display:none;border-bottom-color:var(--line);background:var(--bg);color:var(--muted)}
++@media (max-width:640px){.sys.poll{display:block}.sys.poll b{color:inherit;font-weight:400}}
++@container ilist (max-width: 370px){.ilist .tabs.tight button{padding:0 6px;gap:5px}.ilist .tabs.tight .t-l{display:none}.ilist .tabs.tight .t-s{display:inline}}
 ```
 
 ## Alert rules and channels (U6, first part)
@@ -180,6 +206,28 @@ IDs: FR-UI-01, FR-UI-13, FR-ALERT-02, FR-ALERT-11, FR-ALERT-13, FR-ALERT-15, FR-
 ## Public pages and system banners (U7)
 
 `js/27-public-pages.js` adds what the prototype has no screen for. The setup wizard, the sign-in page and the two error pages live in `#gate`, which hides everything else while it is open; the address does not change, so signing in returns to the page that was open. The banners in `#sysbar` sit between the top bar and the page and push it down, so they cover nothing. They come from `GET /hub/status`; a viewer gets only the pause of offline alerts after a restore. The stale-backup banner waits in `PENDING` (`backups`) until the hub can run a backup. A loopback public URL is allowed with a warning, and a sign-in refused for its address points to an SSH tunnel. The app shell stays hidden until `GET /me` answers, so a signed-out visitor never sees it; while it is hidden, one line appears after two seconds saying the hub cannot be reached. A change refused for its address, such as signing out, gets the same explanation as sign-in, in a toast that stays for half a minute. Settings has an Account section with Sign out. A signed-out tab reads the session again when it is seen, so a sign-in in another tab reaches it, and its status bar does not say Live. The public pages use no press scale (`.ghost` without `.btn`), only a change of opacity. Their styles are the second half of the hunk above. IDs: FR-SETUP-03, FR-SETUP-07, FR-AUTH-01, FR-AUTH-02, FR-AUTH-04, FR-HUB-03, FR-HUB-04, FR-UI-04.
+
+## Incidents (U4)
+
+`js/30-incidents-hub.js` draws the inbox, the story and the action bar of a release build with the pieces of the prototype (Fleet health, tabs, inbox row, step, timeline, action bar), which `js/10-incidents.js` now shares. The dev build keeps the prototype's own screen. The added styles are at the end of the last `app.css` hunk above. Differences from the prototype:
+
+- "On call" and "Mute 1h" are left out. The action bar says who acknowledged or closed the incident and how many steps are done.
+- The inbox loads 50 incidents and "Show older" loads more. A search by title appears once a tab has more than 50.
+- A runbook keeps its lines that are not steps as plain text between the steps.
+- The chart covers the hub's window around the alert, with the times of that window, and is left out when the hub has no samples.
+- Where the story is narrow (phone, tablet rail) the runbook comes before the facts and the chart, so what broke, since when and what to do are on the first screen.
+- A change made elsewhere updates the story on screen and never swaps the incident or the tab under the reader. New incidents do not move the rows of a scrolled inbox. Coming back to the page shows the tab and row of the incident it holds.
+- After an action its buttons stay dimmed for 600 ms and a held Enter does nothing, because Mark resolved takes the place Acknowledge had.
+- An age ("5 min ago") counts from the last change of state: opened, reopened or resolved.
+- A chart with one reading says so in words. A check's response time averages the tries that answered.
+- The top bar of a phone shows a host name in monospace and a check name in plain text.
+- A link to an incident that no longer exists says so.
+- Counts of a thousand or more shorten "Acknowledged" to "Acked" where the inbox is narrow, so the tabs stay inside their frame.
+- On a phone, which has no status bar, "Updating every 5 s" is a line under the top bar while the stream is held.
+- A command between backticks in a runbook step is copied by a tap or Enter, and the step stays as it was. The tick is the number in front, and the rest of the row ticks too.
+- While an incident is open, Acknowledge is the main button and Mark resolved the second one. Once it is acknowledged Mark resolved is the main button. The prototype has Mark resolved as the main button all along. Place and order are the same.
+
+IDs: FR-INC-02, FR-INC-06, FR-INC-07, FR-UI-01.
 
 ## New files
 

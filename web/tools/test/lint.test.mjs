@@ -15,6 +15,7 @@ const refused = [
   'setHTML(el, html`<a href="${h.url}">x</a>`);',
   'setHTML(el, html`<a class=${h.name}>x</a>`);',
   'setHTML(el, html`<b onclick="${h.name}">x</b>`);',
+  'function same() {}\nfunction same() {}',
 ];
 
 test('FR_UI_14 ui-lint refuses every way around the html tag', (t) => {
