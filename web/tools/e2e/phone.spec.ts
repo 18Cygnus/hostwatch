@@ -51,6 +51,11 @@ async function open(browser: Browser, width: number, height = 844, touch = width
   return context.newPage();
 }
 
+async function close(page: Page) {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.context().close();
+}
+
 async function signIn(page: Page) {
   for (;;) {
     const answer = await page.request.post('/api/v1/auth/login', { headers: { Origin: origin }, data: admin });
@@ -192,7 +197,7 @@ test('FR_UI_08 X8 Sign out stays one line inside the screen with a long email, a
       expect.soft(got.right).toBeLessThanOrEqual(width);
       expect.soft(got.page).toBe(0);
       expect.soft(got.pressed).toBe(true);
-      await page.context().close();
+      await close(page);
     }
   }
 });
@@ -418,7 +423,7 @@ test('FR_UI_05 X12 the "is reporting" line of a 63 character name is one tidy bl
       return { height: Math.round(e.getBoundingClientRect().height), iconBeside: icon.right <= text.left && icon.top < text.top + 20, buttonBeside: button.left >= text.right && button.top < text.top + 20 };
     });
     expect.soft(got.iconBeside && got.buttonBeside).toBe(true);
-    await page.context().close();
+    await close(page);
   }
 });
 
@@ -437,7 +442,7 @@ test('FR_UI_01 X14 a viewer reads a long role and region in full', async ({ brow
     const sideways = await overflow(page, '.detail');
     expect.soft(cut).toBe(0);
     expect.soft(sideways).toBe(0);
-    await page.context().close();
+    await close(page);
   }
 });
 
@@ -799,7 +804,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
         return Math.round(Math.min(...text(said).map((r) => r.left)) - Math.max(...text(time).map((r) => r.right)));
       });
       expect.soft(gap, `${width}`).toBeGreaterThanOrEqual(12);
-      await page.context().close();
+      await close(page);
     }
   });
 
@@ -852,7 +857,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     const got = { wider: await overflow(page, '.actbar .who'), page: await overflow(page, '#view'), height: await height(said) };
     expect.soft(got.wider).toBeLessThanOrEqual(0);
     expect.soft(got.page).toBe(0);
-    await page.context().close();
+    await close(page);
   });
 
   test('FR_INC_07 Z3 quick switching between tabs seen before never draws a skeleton', async ({ browser }) => {
