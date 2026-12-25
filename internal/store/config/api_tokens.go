@@ -64,6 +64,6 @@ func RevokeToken(ctx context.Context, tx *sqlitex.Tx, id string, now time.Time) 
 }
 
 func RevokeTokensOf(ctx context.Context, tx *sqlitex.Tx, userID string, now time.Time) (int64, error) {
-	return affected(tx.ExecContext(ctx, `UPDATE api_tokens SET revoked_at = ?1 WHERE user_id = ?2 AND revoked_at IS NULL
-		AND (expires_at IS NULL OR expires_at > ?1)`, now.Unix(), userID))
+	return countLive(tx.QueryContext(ctx, `UPDATE api_tokens SET revoked_at = ?1 WHERE user_id = ?2 AND revoked_at IS NULL
+		RETURNING expires_at IS NULL OR expires_at > ?1`, now.Unix(), userID))
 }

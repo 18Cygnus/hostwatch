@@ -61,6 +61,6 @@ func RevokeInvite(ctx context.Context, tx *sqlitex.Tx, id string, now time.Time)
 }
 
 func RevokeInvitesBy(ctx context.Context, tx *sqlitex.Tx, userID string, now time.Time) (int64, error) {
-	return affected(tx.ExecContext(ctx, `UPDATE invites SET revoked_at = ?1 WHERE created_by = ?2 AND used_at IS NULL AND revoked_at IS NULL
-		AND expires_at > ?1`, now.Unix(), userID))
+	return countLive(tx.QueryContext(ctx, `UPDATE invites SET revoked_at = ?1 WHERE created_by = ?2 AND used_at IS NULL AND revoked_at IS NULL
+		RETURNING expires_at > ?1`, now.Unix(), userID))
 }

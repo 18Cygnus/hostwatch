@@ -710,3 +710,27 @@ func TestFR_USER_03_AC_A2_AnEnrollmentTokenIsNotMadeForSomeoneJustSwitchedOff(t 
 		t.Error(rows)
 	}
 }
+
+func TestFR_USER_03_AC_A2_WhatHadExpiredByAFastClockStaysDeadWhenTheClockIsSetRight(t *testing.T) {
+	w := newWorld(t, hubURL)
+	admin, _ := w.people(t)
+	w.addUser(t, "bob@example.test", "admin")
+	bob := w.sessionFor(t, "bob@example.test", "admin")
+	bobID := w.userID(t, "bob@example.test")
+	link := w.invite(t, bob, `{"role":"admin","ttl_hours":1}`)
+	w.enrolmentBy(t, bobID, "hwe_of_bob")
+	token := into[struct {
+		Secret string `json:"secret"`
+	}](t, w.call(t, "/api/v1/me/tokens", request{method: "POST", as: bob, body: `{"name":"n","scope":"write","expires_in_days":1}`}), 201)
+	w.clock.Advance(25 * time.Hour)
+	if got := into[patched](t, w.patchUser(t, admin, bobID, `{"disabled":true}`), 200); got.Invites+got.APITokens+got.Enrollments != 0 {
+		t.Error("counted what had expired: ", got)
+	}
+	w.clock.Advance(-25 * time.Hour)
+	w.exec(t, "UPDATE users SET disabled_at = NULL")
+	refusedWith(t, w.preview(t, link.Secret), 410, "invite_gone")
+	refusedWith(t, w.me(t, cred{bearer: token.Secret}), 401, "unauthenticated")
+	if got := w.strings(t, "SELECT id FROM enrollment_tokens WHERE revoked_at IS NULL"); len(got) != 0 {
+		t.Error("enrollment tokens left: ", got)
+	}
+}

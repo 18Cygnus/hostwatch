@@ -64,6 +64,6 @@ func UseEnrollmentToken(ctx context.Context, tx *sqlitex.Tx, id string, now int6
 }
 
 func RevokeEnrollmentTokensBy(ctx context.Context, tx *sqlitex.Tx, userID string, now int64) (int64, error) {
-	return affected(tx.ExecContext(ctx, "UPDATE enrollment_tokens SET revoked_at = ?1 WHERE created_by = ?2 AND revoked_at IS NULL AND expires_at > ?1",
+	return countLive(tx.QueryContext(ctx, "UPDATE enrollment_tokens SET revoked_at = ?1 WHERE created_by = ?2 AND revoked_at IS NULL RETURNING expires_at > ?1",
 		now, userID))
 }
