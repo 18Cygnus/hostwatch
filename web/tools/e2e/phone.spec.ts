@@ -292,10 +292,10 @@ const fiveTags = async (page: Page) => {
 const SHEETS: Record<string, { open: (page: Page) => Promise<void>; primary: string }> = {
   'Edit host': { open: async (page) => { await page.evaluate(() => (window as any).openHostEdit('hst_db-primary')); }, primary: '#he-save' },
   'Add host': { open: async (page) => { await page.evaluate(() => (window as any).openAddHost()); }, primary: '#ah-create' },
-  'Add host command': { open: async (page) => { await page.evaluate(() => (window as any).openAddHost()); await page.locator('#ah-create').click(); }, primary: '#ah-done' },
+  'Add host command': { open: async (page) => { await page.evaluate(() => (window as any).openAddHost()); await page.locator('#ah-create').click({ timeout: 3000 }); }, primary: '#ah-done' },
   'Add channel': { open: async (page) => { await page.evaluate(() => (window as any).openHubChannel()); }, primary: '#ch-save' },
   'New check': { open: async (page) => { await page.evaluate(() => (window as any).openHubCheck()); }, primary: '#nc-save' },
-  'New check, more options': { open: async (page) => { await page.evaluate(() => (window as any).openHubCheck()); await page.locator('#nc-more summary').click(); }, primary: '#nc-save' },
+  'New check, more options': { open: async (page) => { await page.evaluate(() => (window as any).openHubCheck()); await page.locator('#nc-more summary').click({ timeout: 3000 }); }, primary: '#nc-save' },
   'New rule': { open: async (page) => { await page.evaluate(() => (window as any).openHubRule(null)); }, primary: '#re-save' },
 };
 
