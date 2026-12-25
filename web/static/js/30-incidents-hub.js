@@ -99,6 +99,7 @@ function holdRows(){
   };
 }
 function hubRouteIncident(id){
+  if (!id && S.backTab){ S.tab = S.backTab; S.backTab = null; }
   const view = document.getElementById('view');
   if (id && (id !== S.inc || !mIncOpen || enterInc)){
     INB.follow = view.querySelector(`.inbox [data-arg="${CSS.escape(id)}"]`) ? null : id;

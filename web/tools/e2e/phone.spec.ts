@@ -541,4 +541,17 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await expect.soft(drawer(page)).toHaveCount(1, { timeout: 1000 });
     await page.context().close();
   });
+
+  test('FR_UI_01 Y4 Back after Acknowledge returns to the tab it left', async ({ browser }) => {
+    const page = await phonePage(browser);
+    await story(page, failing[1]);
+    await page.locator('.actbar [data-act=move]', { hasText: 'Acknowledge' }).click();
+    await expect(page.locator('.actbar')).toContainText('Acknowledged');
+    await page.goBack();
+    const tab = page.locator('[data-act=tab][aria-pressed=true]');
+    await page.waitForTimeout(500);
+    measured('Y4', await tab.textContent());
+    await expect.soft(tab).toContainText('Open', { timeout: 1000 });
+    await page.context().close();
+  });
 });
