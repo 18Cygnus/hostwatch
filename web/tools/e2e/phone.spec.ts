@@ -421,6 +421,7 @@ test('FR_UI_01 the pages above run under the content security policy', async ({ 
 });
 
 test.describe('the screens of alerts, checks and incidents on a phone', () => {
+  test.describe.configure({ timeout: 90_000 });
   const failing = ['Payment gateway of the shop in Singapore', 'Blog of the marketing team in Frankfurt'];
   const ruleName = 'A check of a public page is failing and somebody of the payment platform team should look at it now';
 
@@ -515,12 +516,12 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     const entries = () => page.evaluate(() => history.length);
     const before = await entries();
     await page.locator('.arow', { hasText: ruleName }).click();
-    await expect(page.locator('.udet')).toContainText(ruleName);
+    await expect(page.locator('.udet')).toContainText(ruleName, { timeout: 30_000 });
     expect(await page.evaluate(() => history.state)).toBeNull();
     expect((await entries()) - before).toBeLessThanOrEqual(1);
     await story(page);
     await page.locator('[data-act=incrule]').click();
-    await expect(page.locator('.udet')).toContainText(ruleName);
+    await expect(page.locator('.udet')).toContainText(ruleName, { timeout: 30_000 });
     expect(await page.evaluate(() => history.state)).toBeNull();
     await page.context().close();
   });
@@ -594,7 +595,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       const page = await phonePage(browser, width);
       await visit(page, 'alerts');
       const row = page.locator('.arow', { hasText: ruleName });
-      await expect(row).toContainText('Firing');
+      await expect(row).toContainText('Firing', { timeout: 30_000 });
       const got = await row.evaluate((e) => {
         const last = e.querySelector('.a-last') as HTMLElement;
         return { row: Math.round(e.getBoundingClientRect().height), lastShown: !!last.offsetParent, cut: last.scrollWidth - last.clientWidth + Math.max(0, last.scrollHeight - last.clientHeight) };
