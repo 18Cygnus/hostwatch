@@ -494,6 +494,9 @@ func TestFR_INC_02_5_L3_05_ReopenOfAPairThatIsNotJudgedIsRefused(t *testing.T) {
 		"check paused":         {ruleCheck, "UPDATE checks SET paused_at = 1", 409},
 		"check deleted":        {ruleCheck, "DELETE FROM checks", 409},
 		"check of another one": {ruleCheck, "UPDATE alert_rules SET scope_type = 'check', scope_id = 'chk_00000000000000000000000002' WHERE kind = 'check_failing'", 409},
+		"check on the host of the scope": {ruleCheck, `INSERT INTO hosts (id, name, agent_secret_hash) VALUES ('hst_00000000000000000000000001', 'h', printf('%064d', 1));
+			UPDATE checks SET host_id = 'hst_00000000000000000000000001';
+			UPDATE alert_rules SET scope_type = 'host', scope_id = 'hst_00000000000000000000000001' WHERE kind = 'check_failing'`, 200},
 		"certificate":          {"rul_01JFSEED000000000000000005", "SELECT 1", 200},
 		"certificate on http":  {"rul_01JFSEED000000000000000005", "UPDATE checks SET target = 'http://example.test'", 409},
 		"backups":              {ruleBackup, "SELECT 1", 200},
@@ -529,6 +532,11 @@ func TestFR_INC_02_L3_05_ReopenNeverMakesASecondActiveIncident(t *testing.T) {
 	w.used(t, host, 80)
 	w.expect(t, "a second one opened", "metric_threshold resolved recovered 0", "metric_threshold open - 0")
 	w.done(t, first, "reopen", 409, "conflict")
+	w.done(t, w.strings(t, "SELECT id FROM incidents ORDER BY rowid")[1], "acknowledge", 200, "")
+	w.done(t, first, "reopen", 409, "conflict")
+	w.done(t, w.strings(t, "SELECT id FROM incidents ORDER BY rowid")[1], "resolve", 200, "")
+	w.done(t, first, "reopen", 200, "")
+	w.expect(t, "the latch of the later incident is lifted too", "metric_threshold open - 0", "metric_threshold resolved manual 0")
 	w.patchRule(t, ruleDisk, `{"enabled":false}`, 200)
 	w.done(t, first, "reopen", 409, "subject_not_evaluated")
 	w.patchRule(t, ruleDisk, `{"enabled":true}`, 200)
@@ -755,7 +763,11 @@ func TestFR_INC_05_FR_INC_06_L3_02_DetailHasTimelineSuppressedAndRunbook(t *test
 		t.Error(asText(got.Incident))
 	}
 	w.send(t, "DELETE", "/api/v1/alert-rules/{rule_id}", "/api/v1/alert-rules/"+ruleOffline, "", 204)
+	own := w.seed(t, 2, map[string]any{"subject_type": "check", "check_id": check, "check_name": "web", "rule_kind": "check_failing", "dedup_key": ruleCheck + "|check:" + check})
 	w.exec(t, "DELETE FROM checks")
+	if i := w.detail(t, own).Incident; i.Check == nil || *i.Check != (ref{check, "web"}) || i.Host != nil {
+		t.Error("a deleted check keeps its name", asText(i))
+	}
 	w.send(t, "DELETE", "/api/v1/hosts/{host_id}", "/api/v1/hosts/"+host, "", 204)
 	w.exec(t, "DELETE FROM notification_channels")
 	got = w.detail(t, id)
@@ -857,6 +869,13 @@ func TestFR_INC_06_1_2_3_4_L3_09_RunbookStepsAreCheckedPerIncident(t *testing.T)
 	if got := w.published(); !slices.Equal(got, []string{updated, updated, updated}) {
 		t.Error(got)
 	}
+	w.exec(t, "UPDATE incidents SET status = 'ack', acked_at = 1")
+	checked("0", false, "[]")
+	checked("0", true, "[0]")
+	acked := strings.Replace(updated, "open", "ack", 1)
+	if got := w.published(); !slices.Equal(got, []string{acked, acked}) {
+		t.Error(got)
+	}
 	for _, step := range []string{"200", "-1", "x", "99999999999999999999"} {
 		if rec := put(step, `{"checked":true}`, w.admin); rec.Code != 422 || code(rec) != "invalid_step" {
 			t.Error(step, rec.Code, rec.Body)
@@ -870,7 +889,7 @@ func TestFR_INC_06_1_2_3_4_L3_09_RunbookStepsAreCheckedPerIncident(t *testing.T)
 	if rec := put("1", `{"checked":true}`, w.viewer); rec.Code != 403 {
 		t.Error(rec.Code, rec.Body)
 	}
-	if got := w.events(t); len(got) != 3 {
+	if got := w.events(t); len(got) != 5 {
 		t.Error("a refused step was written", got)
 	}
 	missing := w.call(t, incidentPath+"/runbook/{step}", request{method: "PUT", url: "/api/v1/incidents/inc_00000000000000000000000000/runbook/0", body: `{"checked":true}`, as: w.admin})
@@ -931,7 +950,7 @@ func TestFR_INC_05_L3_02_TheChartShowsTheHoursAroundTheAlert(t *testing.T) {
 	w.exec(t, "INSERT INTO checks (id, name, type, target) VALUES (?, 'web', 'icmp', 'example.test')", check)
 	w.exec(t, "UPDATE incidents SET metric_key = 'check_latency_ms', check_id = ?, opened_at = ?", check, w.clock.Now().Unix())
 	if err := w.db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
-		_, err := tx.Exec("INSERT INTO check_results (check_id, ts, ok, latency_ms) VALUES (?1, ?2, 1, 10), (?1, ?2 + 1, 1, 30), (?1, ?2 + 2, 0, NULL)",
+		_, err := tx.Exec("INSERT INTO check_results (check_id, ts, ok, latency_ms) VALUES (?1, ?2, 1, 10), (?1, ?2 + 1, 1, 30), (?1, ?2 + 2, 0, NULL), (?1, ?2 + 7200, 1, 99)",
 			check, w.clock.Now().Unix()-600)
 		return err
 	}); err != nil {

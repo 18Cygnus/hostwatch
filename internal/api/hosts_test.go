@@ -493,6 +493,9 @@ func TestFR_HOST_07_1_2_4_DeleteHost(t *testing.T) {
 	if f.metricRows(t, kept.HostID) != before || before == 0 {
 		t.Error("another host lost rows")
 	}
+	if got := f.strings(t, "SELECT DISTINCT actor_label FROM incident_events"); !slices.Equal(got, []string{"admin"}) {
+		t.Error("viewers read the timeline, so it names no email", got)
+	}
 	if got := f.strings(t, "SELECT coalesce(host_id, '-') || ' ' || removed_host_name FROM checks"); !slices.Equal(got, []string{"- gone"}) {
 		t.Error("the bound check did not become standalone", got)
 	}
