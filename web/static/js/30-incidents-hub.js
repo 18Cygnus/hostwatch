@@ -67,7 +67,7 @@ function paintIncidents(s){
   if (s.screen?.data && !s.screen.last && detail && INB.follow === detail.id){
     INB.follow = null;
     if (detail.incident){
-      S.tab = detail.incident.status;
+      S.backTab ||= S.tab; S.tab = detail.incident.status;
       const group = STORE.state.hosts.get(detail.incident.host?.id)?.group.name;
       if (group && S.scope !== 'All' && group !== S.scope) S.scope = 'All';
     }

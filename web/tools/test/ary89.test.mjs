@@ -492,3 +492,31 @@ test('FR_INC_02 A6 a tab picked after Acknowledge is still the tab on return', a
   await new Promise((resolve) => setTimeout(resolve, 100));
   assert.equal(a.$('.ilist .tabs [aria-pressed=true]').dataset.arg, 'resolved');
 });
+
+test('FR_INC_07 B1 on a phone Back after Acknowledge returns to the same tab however often one goes forth and back', async (t) => {
+  const a = await inbox(t);
+  a.app.window.matchMedia = (query) => ({ matches: query === '(max-width: 640px)', addEventListener() {}, removeEventListener() {} });
+  await a.app.go('#/overview');
+  await a.app.go('#/incidents');
+  const pressed = () => a.$('.ilist .tabs [aria-pressed=true]')?.dataset.arg;
+  const story = () => a.$('.split2.m-story') && a.$('.story h1')?.textContent === 'open one';
+  const listed = () => a.$('.split2:not(.m-story)');
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 100));
+  await until(() => a.$('.inbox .inc'), 'the inbox');
+  a.$('.inbox .inc').click();
+  await until(story, 'the story');
+  await until(() => a.$('.actbar [data-arg=ack]:not([aria-disabled])'), 'the button');
+  a.$('.actbar [data-arg=ack]').click();
+  await until(() => pressed() === 'ack', 'acknowledged');
+  const seen = [];
+  for (let round = 0; round < 3; round += 1) {
+    a.app.window.history.back();
+    await until(listed, 'the list');
+    await pause();
+    seen.push(pressed());
+    a.app.window.history.forward();
+    await until(() => a.$('.split2.m-story'), 'the story again');
+    await pause();
+  }
+  assert.deepEqual(seen, ['open', 'open', 'open']);
+});
