@@ -170,7 +170,10 @@ func text(m Message, lead string, escape func(string) string, most int, size fun
 				lasted += " after " + duration(a.Seconds)
 			}
 		}
-		alerts, runbooks = append(alerts, join("\n", name, host, value, lasted, a.Link)), append(runbooks, escape(a.Runbook))
+		alerts = append(alerts, join("\n", name, host, value, lasted, a.Link))
+		if runbook := escape(a.Runbook); !slices.Contains(runbooks, runbook) {
+			runbooks = append(runbooks, runbook)
+		}
 	}
 	whole := join("\n\n", lead, join("\n", at(shared), head, m.Link))
 	for i, alert := range alerts {

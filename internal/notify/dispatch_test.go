@@ -895,3 +895,14 @@ func TestFR_HUB_04_D4_ARecoveryAChannelCannotSendIsDroppedOnce(t *testing.T) {
 	want(t, "timeline", got, []string{"note: Recovery not sent to phone: the channel needs its settings entered again",
 		"notified: Alert sent to phone"})
 }
+
+func TestFR_NOTIF_05_ARunbookSharedByTheAlertsOfAMessageIsWrittenOnce(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.fire(hostOffline, "web", "first")
+	s.fire(hostOffline, "web", "second")
+	s.elapse(time.Minute, time.Second)
+	if body := s.net.received()[0].body; strings.Count(body, "- Open the provider console") != 1 {
+		t.Fatal(body)
+	}
+}
