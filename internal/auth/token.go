@@ -35,7 +35,7 @@ func (s *Service) Token(ctx context.Context, secret string) (Principal, error) {
 		return Principal{}, ErrUnauthenticated
 	case err != nil:
 		return Principal{}, err
-	case !token.RevokedAt.IsZero() || !token.ExpiresAt.IsZero() && !now.Before(token.ExpiresAt) || !user.DisabledAt.IsZero():
+	case !works(token, user, now):
 		return Principal{}, ErrUnauthenticated
 	}
 	if now.Sub(token.LastUsedAt) >= tokenTouchPeriod {
@@ -44,6 +44,10 @@ func (s *Service) Token(ctx context.Context, secret string) (Principal, error) {
 		}
 	}
 	return Principal{User: user, Token: &token}, nil
+}
+
+func works(t storeconfig.Token, owner storeconfig.User, now time.Time) bool {
+	return t.RevokedAt.IsZero() && (t.ExpiresAt.IsZero() || now.Before(t.ExpiresAt)) && owner.DisabledAt.IsZero()
 }
 
 func (s *Service) Tokens(ctx context.Context, p Principal) (out []storeconfig.Token, err error) {
