@@ -807,3 +807,14 @@ test('FR_INC_08 U5_11 a resolved incident says when it was resolved, not when it
   await until(() => a.$('.u-inc'), 'the incident');
   assert.match(a.text('.u-inc'), /Resolved · 3 min ago/);
 });
+
+test('FR_CHECK_08 U5_1 one reading is not drawn as an empty chart', async (t) => {
+  const one = Array.from({ length: 96 }, (_, i) => (i === 95 ? 42 : null));
+  const a = await open(t, { checks: [check('a'), check('b')], setup: (hub) => { hub.series = { chk_a: one, chk_b: one.map(() => null) }; } });
+  await paneReady(a, 'a');
+  await until(() => /Too few results yet to draw a line/.test(a.text('.u-chart')), a.text('.u-chart'));
+  assert.equal(a.$('.u-chart svg'), null);
+  a.$('.urow[data-arg=chk_b]').click();
+  await paneReady(a, 'b');
+  await until(() => /No answer in the last 24 hours/.test(a.text('.u-chart')), 'the empty chart');
+});

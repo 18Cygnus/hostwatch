@@ -222,7 +222,7 @@ function chartHTML(c, series){
   const lost = series?.down_since ? Math.min(W - 2, Math.max(0, (Date.parse(series.down_since) - from) / (to - from) * W)) : null;
   const latest = c.ms == null ? '' : html` <b class="mono">${fmtMs(c.ms)}</b>`;
   return html`<div class="chart u-chart"><div class="row"><h3>Response time · last 24 hours</h3><span class="legend"><span><i style="background:var(--c-cpu)"></i>From the hub${latest}</span></span></div>
-    ${!series ? html`<p class="mu">Loading…</p>` : !known.length ? html`<p class="mu">No answer in the last 24 hours to draw.</p>` : html`<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" aria-label="Response time, last 24 hours">
+    ${!series ? html`<p class="mu">Loading…</p>` : known.length < 2 ? html`<p class="mu">${known.length ? 'Too few results yet to draw a line.' : 'No answer in the last 24 hours to draw.'}</p>` : html`<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" aria-label="Response time, last 24 hours">
       ${[30, 60, 90].map(y => html`<line x1="0" x2="${W}" y1="${y}" y2="${y}" style="stroke:var(--line)" vector-effect="non-scaling-stroke"/>`)}
       ${lost == null ? '' : html`<rect data-m-fade x="${lost.toFixed(1)}" y="0" width="${(W - lost).toFixed(1)}" height="${H}" style="fill:var(--crit);opacity:.08"/>`}
       <g class="draw"><path data-m="probe-area" d="${areaPath(line, W, H)}" style="fill:var(--c-cpu);opacity:.08"/><path data-m="probe-line" d="${linePath(line, W, H)}" fill="none" style="stroke:var(--c-cpu)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></g>
