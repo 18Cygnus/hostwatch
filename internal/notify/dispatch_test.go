@@ -130,7 +130,7 @@ func TestFR_ALERT_06_1_D5_AlertsOfOneHostWithinGroupWaitAreOneMessage(t *testing
 	want(t, "messages", s.sent(), []string{"30s phone p5 2 alerts on web: web stopped reporting", "50s phone p5 db stopped reporting"})
 	body := s.net.received()[0].body
 	for _, part := range []string{"Host: web\nSeverity: critical\nhttps://hub.example/#/incidents\n\n",
-		"web stopped reporting\nDuration: 30s\nhttps://hub.example/#/incidents/" + offline, "web disk at 91%", "https://hub.example/#/incidents/" + disk,
+		"web stopped reporting\nhttps://hub.example/#/incidents/" + offline, "web disk at 91%", "https://hub.example/#/incidents/" + disk,
 		"- Open the provider console"} {
 		if !strings.Contains(body, part) {
 			t.Fatalf("no %q in\n%s", part, body)
@@ -705,7 +705,7 @@ func TestFR_NOTIF_08_L7_4_AStormOfHostsIsSummedUpPastTheLimit(t *testing.T) {
 	want(t, "timeline", s.timeline(incidents[44]), []string{"notified: Alert included in a summary sent to phone"})
 	summary := s.net.received()[30].body
 	for i, id := range incidents[30:] {
-		if part := fmt.Sprintf("\n\nhost%d stopped reporting\nHost: host%d\nDuration: 1m\nhttps://hub.example/#/incidents/%s\n", i+30, i+30, id); !strings.Contains(summary, part) {
+		if part := fmt.Sprintf("\n\nhost%d stopped reporting\nHost: host%d\nhttps://hub.example/#/incidents/%s\n", i+30, i+30, id); !strings.Contains(summary, part) {
 			t.Fatalf("no %q in\n%s", part, summary)
 		}
 	}
@@ -726,7 +726,7 @@ func TestFR_NOTIF_05_L7_8_TheMessageSaysWhatWhereAndHowBadAndLinksTheIncident(t 
 	s.elapse(time.Minute, time.Second)
 	link := "https://hub.example/#/incidents/" + incident
 	want(t, "bodies", []string{s.net.received()[0].body, s.net.received()[1].body}, []string{
-		"Host: web\nSeverity: warning\n" + link + "\n\nValue: 91.5% (threshold 90%)\nDuration: 30s\n\n- Delete old logs",
+		"Host: web\nSeverity: warning\n" + link + "\n\nValue: 91.5% (threshold 90%)\n\n- Delete old logs",
 		"Host: web\n" + link + "\n\nValue: 91.5% (threshold 90%)\nRecovered after 1m"})
 }
 
@@ -920,4 +920,17 @@ func TestFR_NOTIF_05_ARunbookSharedByTheAlertsOfAMessageIsWrittenOnce(t *testing
 func TestFR_NOTIF_06_MergedRecoveriesKeepTheUrgencyOfTheirRule(t *testing.T) {
 	got := notify.Together([]notify.Message{{Event: notify.Resolved, Urgency: "today"}, {Event: notify.Resolved, Urgency: "wake"}}, false)
 	want(t, "urgency and event", []string{got.Urgency, string(got.Event)}, []string{"wake", "resolved"})
+}
+
+func TestFR_NOTIF_05_AReminderMergedWithANewAlertReadsAsNew(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.fire(hostOffline, "web", "old")
+	s.elapse(4*time.Hour+30*time.Second, 15*time.Second)
+	s.fire(diskFull, "web", "new")
+	s.elapse(time.Minute, time.Second)
+	want(t, "messages", s.sent()[1:], []string{"4h1m0s phone p5 2 alerts on web: old"})
+	if body := s.net.received()[1].body; strings.Count(body, "Duration: ") != 1 || !strings.Contains(body, "old\nDuration: 4h 1m\n") {
+		t.Fatal(body)
+	}
 }

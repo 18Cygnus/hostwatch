@@ -25,7 +25,7 @@ Each entry of `alerts` has a `title` and may have the fields below. Its `title`,
 |---|---|
 | `host` | The host the alert is about. |
 | `value`, `threshold` | What was measured, and the limit of the rule. Both are text. |
-| `duration_seconds` | How long the alert has lasted, or lasted before it recovered. |
+| `duration_seconds` | How long the alert has lasted, or lasted before it recovered. A `firing` alert has none. |
 | `recovered` | `true` when the alert is over. |
 | `link` | The incident page. |
 | `runbook` | The runbook of the rule, as written, with line breaks. |
@@ -54,7 +54,6 @@ An alert started.
       "host": "db-primary",
       "value": "91%",
       "threshold": "90%",
-      "duration_seconds": 120,
       "link": "https://hw.example.org/#/incidents/inc_01JXEXAMPLE",
       "runbook": "- Remove old archives\n- Grow the volume"
     }

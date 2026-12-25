@@ -372,7 +372,7 @@ func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel,
 				d.rows = []fate{{q, storemetrics.Settlement{State: "failed", Reason: "the message cannot be read", Attempts: q.Attempts, NextAttemptAt: q.NextAttemptAt}}}
 				return nil
 			}
-			if m.Event != Resolved {
+			if m.Event != Resolved && m.Event != Firing {
 				for i := range m.Alerts {
 					m.Alerts[i].Seconds += max(0, o.clock.Now().Unix()-q.CreatedAt)
 				}

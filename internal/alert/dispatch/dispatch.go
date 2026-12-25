@@ -281,7 +281,7 @@ func compose(p *pass, n storeconfig.Notifiable, kind storemetrics.Event) storeme
 	if p.PublicURL != "" {
 		link = p.PublicURL + "/#/incidents/" + n.ID
 	}
-	alert := storemetrics.Alert{Title: n.Title, Host: n.HostName, Runbook: n.Runbook}
+	told := storemetrics.Alert{Title: n.Title, Host: n.HostName, Runbook: n.Runbook}
 	if unit, known := units[n.Metric]; known {
 		written := func(v *float64, suffix string) string {
 			if v == nil {
@@ -289,12 +289,13 @@ func compose(p *pass, n storeconfig.Notifiable, kind storemetrics.Event) storeme
 			}
 			return strconv.FormatFloat(math.Round(*v*10)/10, 'f', -1, 64) + suffix
 		}
-		alert.Value, alert.Threshold = written(n.Observed, unit.value), written(n.Threshold, unit.threshold)
+		told.Value, told.Threshold = written(n.Observed, unit.value), written(n.Threshold, unit.threshold)
 	}
-	until := p.now.Unix()
-	if kind == storemetrics.Resolved {
-		until, alert.Runbook, alert.Recovered = n.ResolvedAt, "", true
+	switch kind {
+	case storemetrics.Resolved:
+		told.Seconds, told.Runbook, told.Recovered = max(0, n.ResolvedAt-n.Since), "", true
+	case storemetrics.Repeat:
+		told.Seconds = max(0, p.now.Unix()-n.Since)
 	}
-	alert.Seconds = max(0, until-n.Since)
-	return storemetrics.Message{Event: kind, Urgency: n.Urgency, Title: n.Title, Link: link, Alerts: []storemetrics.Alert{alert}}
+	return storemetrics.Message{Event: kind, Urgency: n.Urgency, Title: n.Title, Link: link, Alerts: []storemetrics.Alert{told}}
 }
