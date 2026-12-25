@@ -133,8 +133,41 @@ func TestFR_HUB_14_ARestartBetweenTwoTicksIsNotABeat(t *testing.T) {
 	if beats != 0 {
 		t.Fatal("every count was cleared by a pass between the ticks: ", beats)
 	}
-	round(15*time.Second, true)
-	if beats != 1 {
-		t.Fatal("steady again: ", beats)
+	for range 20 {
+		round(15*time.Second, true)
+	}
+	if beats == 0 {
+		t.Fatal("steady again for five minutes, and no beat")
+	}
+}
+
+func TestFR_HUB_14_AnEngineThatKeepsStartingItsCountsAgainDoesNotBeat(t *testing.T) {
+	for ticks, opens := range map[int]bool{8: false, 24: true} {
+		w := newWorld(t)
+		h := w.host("web-1")
+		w.metric("UPDATE host_presence SET first_seen_at = last_seen_at WHERE host_id = ?", h.id)
+		beats, after := 0, 0
+		w.engine.Beat = func() { beats++ }
+		round := func(d time.Duration) {
+			w.clock.Advance(d)
+			w.engine.round(t.Context(), true)
+		}
+		for cycle := range 15 {
+			round(40 * time.Second)
+			beats = 0
+			for range ticks {
+				round(15 * time.Second)
+			}
+			if cycle == 0 && beats != ticks {
+				t.Fatal("one jump holds back more than one beat: ", beats, " of ", ticks)
+			}
+			if cycle > 0 {
+				after = max(after, beats)
+			}
+		}
+		opened := len(w.column("SELECT id FROM incidents WHERE rule_kind = 'host_offline'")) == 1
+		if opened != opens || (after > 0) != opens {
+			t.Fatalf("a gap every %d ticks: opened %v, %d beats", ticks, opened, after)
+		}
 	}
 }

@@ -23,6 +23,7 @@ const (
 	pairGap      = 37 * time.Second
 	sampleMaxAge = 10 * time.Minute
 	graceFloor   = 60 * time.Second
+	steadyAfter  = 5 * time.Minute
 	maxAwaited   = 300 * time.Second
 )
 
@@ -100,6 +101,7 @@ type Engine struct {
 	before                    time.Duration
 	tickWall                  time.Time
 	graceDue, restarted       bool
+	jumped, unsteady          bool
 	eval                      uint64
 	hosts                     map[string]hostMemory
 	pairs                     map[pairKey]pair
@@ -140,7 +142,7 @@ func (e *Engine) round(ctx context.Context, tick bool) {
 	if !tick {
 		return
 	}
-	if e.faults.Load() == faults && !e.restarted {
+	if e.faults.Load() == faults && !e.restarted && !(e.unsteady && e.tickAt-e.startAt < steadyAfter) {
 		e.Beat()
 	}
 	e.restarted = false
@@ -275,6 +277,7 @@ func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 		e.hosts[id] = h
 	}
 	if now-e.tickAt > gapLimit || wall.Sub(e.tickWall).Abs() > gapLimit {
+		e.jumped, e.unsteady = true, e.jumped && now-e.startAt < steadyAfter
 		e.restart(now, wall)
 	}
 	e.before = e.tickAt
