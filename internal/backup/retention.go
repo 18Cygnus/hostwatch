@@ -29,13 +29,14 @@ func (s *Service) prune(ctx context.Context, keep int) error {
 	}
 	var doomed []string
 	upgrades := map[upgrade][]string{}
-	kept := 0
+	kept := map[bool]int{}
 	for _, row := range rows {
 		if info, err := os.Lstat(s.resolve(row.Path)); err != nil || !info.Mode().IsRegular() {
 			continue
 		}
-		kept++
-		if keep > 0 && kept > keep && !row.Held {
+		nightly := row.Trigger == "scheduled"
+		kept[nightly]++
+		if keep > 0 && kept[nightly] > keep && !row.Held {
 			doomed = append(doomed, row.ID)
 		} else if row.Trigger == "pre_upgrade" {
 			key := upgrade{row.SchemaVersion, row.AppVersion}

@@ -215,7 +215,7 @@ func TestFR_BACKUP_07_B6_TheArchiveStaysUntilTheNewVersionHasMadeAScheduledBacku
 	if w.last().Trigger != "scheduled" || w.last().SchemaVersion != 2 {
 		t.Fatalf("%+v", w.last())
 	}
-	if got := files(t, w.folder()); slices.Contains(got, archive) || len(got) != 1 {
+	if got := files(t, w.folder()); slices.Contains(got, archive) || len(got) != 2 {
 		t.Fatal("it was not released", got)
 	}
 }
