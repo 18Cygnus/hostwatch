@@ -514,6 +514,10 @@ func TestFR_USER_03_A2_A4_ADemotedAdminKeepsNoInviteEnrollmentOrAdminPower(t *te
 	if got := w.me(t, write); got.Code != 200 || !strings.Contains(got.Body.String(), `"can_write":false`) {
 		t.Error(got.Code, got.Body)
 	}
+	listed := w.call(t, "/api/v1/admin/api-tokens", request{method: "GET", url: "/api/v1/admin/api-tokens?user_id=" + bobID, as: admin})
+	if !strings.Contains(listed.Body.String(), `"scope":"write","effective_scope":"read"`) {
+		t.Error("the list does not say what the token still does: ", listed.Body)
+	}
 	got = into[patched](t, w.patchUser(t, admin, bobID, `{"role":"admin"}`), 200)
 	if got.Invites+got.Enrollments != 0 {
 		t.Fatal(got)
@@ -753,4 +757,35 @@ func TestFR_USER_03_AC_A2_WhatHadExpiredByAFastClockStaysDeadWhenTheClockIsSetRi
 	if got := w.strings(t, "SELECT id FROM enrollment_tokens WHERE revoked_at IS NULL"); len(got) != 0 {
 		t.Error("enrollment tokens left: ", got)
 	}
+}
+
+func TestFR_USER_01_2_TheStatusFilterShowsThoseInvitesOnly(t *testing.T) {
+	w := newWorld(t, hubURL)
+	admin, _ := w.people(t)
+	expired := w.invite(t, admin, `{"role":"viewer","ttl_hours":1}`)
+	w.clock.Advance(time.Hour)
+	used := w.invite(t, admin, `{"role":"viewer"}`)
+	into[loginReply](t, w.accept(t, acceptance(used.Secret, "grace@example.test")), 201)
+	revoked := w.invite(t, admin, `{"role":"viewer"}`)
+	w.exec(t, "UPDATE invites SET revoked_at = 1 WHERE id = ?", revoked.Invite.ID)
+	pending := w.invite(t, admin, `{"role":"viewer"}`)
+	listed := func(query string) (out []string) {
+		for _, i := range into[struct {
+			Items []struct{ ID, Status string } `json:"items"`
+		}](t, w.call(t, "/api/v1/invites", request{method: "GET", url: "/api/v1/invites" + query, as: admin}), 200).Items {
+			out = append(out, i.Status+" "+i.ID)
+		}
+		return slices.Sorted(slices.Values(out))
+	}
+	var all []string
+	for status, id := range map[string]string{"pending": pending.Invite.ID, "used": used.Invite.ID, "expired": expired.Invite.ID, "revoked": revoked.Invite.ID} {
+		if got := listed("?status=" + status); !slices.Equal(got, []string{status + " " + id}) {
+			t.Error(status, got)
+		}
+		all = append(all, status+" "+id)
+	}
+	if got := listed(""); !slices.Equal(got, slices.Sorted(slices.Values(all))) {
+		t.Error(got)
+	}
+	refusedWith(t, w.do(request{method: "GET", url: "/api/v1/invites?status=live", as: admin}), 400, "bad_request")
 }
