@@ -472,7 +472,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     const { csrf_token } = await send('GET', '/me');
     const channel = await send('POST', '/channels', { name: 'Phone', type: 'ntfy', config: { base_url: 'https://ntfy.invalid' }, default_urgencies: ['wake', 'today'] }, csrf_token);
     const rules = (await send('GET', '/alert-rules')).items as { id: string; kind: string }[];
-    await send('PATCH', `/alert-rules/${rules.find((r) => r.kind === 'check_failing')!.id}`, { name: ruleName, params: { consecutive_failures: 1, recover_passes: 1 }, channel_ids: [channel.id] }, csrf_token);
+    await send('PATCH', `/alert-rules/${rules.find((r) => r.kind === 'check_failing')!.id}`, { name: ruleName, params: { consecutive_failures: 1, recover_passes: 1 }, channel_ids: [channel.id], runbook: '- Open the page\n- Restart it' }, csrf_token);
     for (const [i, name] of failing.entries()) await send('POST', '/checks', { name, type: 'http', target: `https://page-${i}.invalid/health`, interval_seconds: 30, retries: 0 }, csrf_token);
     await expect.poll(async () => (await send('GET', '/incidents?status=open')).items.length, { timeout: 120_000, intervals: [2000] }).toBe(2);
   });
@@ -877,6 +877,39 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     }
     const drawn = await page.evaluate(() => (window as any).drawn);
     expect(drawn).toBe(0);
+    await page.context().close();
+  });
+
+  test('FR_UI_01 C5 Back closes a dialog over an open rule or check, and the drawer with it', async ({ browser }) => {
+    for (const [hash, row, edit] of [['alerts', '.arow', 'aedit'], ['uptime', '.urow', 'uedit']] as const) {
+      const page = await phonePage(browser);
+      await visit(page, hash);
+      await page.locator(row).first().click({ timeout: 30_000 });
+      await page.locator(`.udet [data-act=${edit}]`).click();
+      await expect(page.locator('#modal-scrim .modal')).toBeVisible();
+      await withinTheLimit();
+      await page.goBack();
+      await expect.soft(page.locator('#modal-scrim'), hash).toBeHidden({ timeout: 3000 });
+      await expect.soft(drawer(page), hash).toHaveCount(0, { timeout: 3000 });
+      await page.context().close();
+    }
+  });
+
+  test('FR_INC_06 C4 a step can be ticked right after Acknowledge', async ({ browser }) => {
+    const page = await open(browser, 1440, 900, false);
+    await signIn(page);
+    await story(page);
+    await page.route(/\/api\/v1\/(?!stream)/, async (route) => {
+      await new Promise((done) => setTimeout(done, 300));
+      await route.continue();
+    });
+    const step = page.locator('.story .step-tick').first();
+    await page.locator('.actbar [data-act=move]', { hasText: 'Acknowledge' }).click();
+    await page.waitForFunction(() => document.querySelector('.ilist .tabs [data-arg=ack]')?.getAttribute('aria-pressed') === 'true', null, { polling: 'raf' });
+    await page.waitForTimeout(60);
+    const box = (await step.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect.soft(step).toHaveAttribute('aria-checked', 'true', { timeout: 4000 });
     await page.context().close();
   });
 });

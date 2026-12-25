@@ -232,12 +232,12 @@ function hubIncidentsHTML(){
   if (location.hash === INB.hash && want !== INB.hash) history.replaceState(null, '', INB.hash = want);
   const list = listOf(HUB_INC?.list), group = groupIdOf(S.scope), counts = list?.base.split('|')[1] === group ? list.counts : null;
   const searchable = INB.q || INB.typed || counts?.[S.tab] > INC_PAGE;
-  const waits = switching(), none = list?.base !== listBase() && !INB.q && counts?.[S.tab] === 0, held = waits && !none ? html`inert` : '';
+  const waits = switching(), away = list?.base !== listBase(), none = away && !INB.q && counts?.[S.tab] === 0, held = waits && !none ? html`inert` : '';
   return html`<div class="split2${mIncOpen ? ' m-story' : ''}"><div class="ilist" data-of="${listBase()}">${healthHTML()}
     ${incTabsHTML(status => counts?.[status] ?? '')}
     ${searchable ? html`<label class="search inc-search">${I.search}<input id="iq" type="search" placeholder="Search incident titles" value="${INB.typed}" autocomplete="off" aria-label="Search incident titles"></label>` : ''}
-    ${mIncOpen ? '' : staleHTML()}<div class="inbox" ${held}>${hubInboxHTML(waits, none)}</div>
-  </div><div class="story" data-of="${S.inc ?? ''}" ${held}>${hubStoryHTML(waits, none)}</div></div>`;
+    ${mIncOpen ? '' : staleHTML()}<div class="inbox" ${away ? held : ''}>${hubInboxHTML(waits, none)}</div>
+  </div><div class="story" data-of="${S.inc ?? ''}" ${HUB_INC?.detail?.id === S.inc ? '' : held}>${hubStoryHTML(waits, none)}</div></div>`;
 }
 
 function keepIncident(incident){
