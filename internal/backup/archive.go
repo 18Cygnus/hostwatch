@@ -89,7 +89,7 @@ func write(ctx context.Context, path, database string, m Manifest) (sum string, 
 	if err := errors.Join(tarred.Close(), zipped.Close()); err != nil {
 		return "", 0, err
 	}
-	if err := out.Sync(); err != nil {
+	if err := syncFile(out); err != nil {
 		return "", 0, err
 	}
 	if size, err = out.Seek(0, io.SeekCurrent); err != nil {

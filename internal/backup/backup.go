@@ -29,7 +29,12 @@ const (
 	interrupted   = "interrupted"
 )
 
-var ErrBusy = errors.New("backup: a backup is already running")
+var (
+	ErrBusy = errors.New("backup: a backup is already running")
+
+	syncFile = (*os.File).Sync
+	inspect  = sqlitex.Inspect
+)
 
 type Service struct {
 	Changed func()
@@ -277,7 +282,7 @@ func (s *Service) archive(ctx context.Context, run storeconfig.BackupRun) (sum s
 	if err := s.db.Reader.VacuumInto(ctx, database); err != nil {
 		return "", 0, 0, err
 	}
-	schema, err := sqlitex.Inspect(ctx, database)
+	schema, err := inspect(ctx, database)
 	if err != nil {
 		return "", 0, 0, err
 	}
@@ -320,7 +325,7 @@ func syncFolder(dir string) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(f.Sync(), f.Close())
+	return errors.Join(syncFile(f), f.Close())
 }
 
 func reason(err error) string {
