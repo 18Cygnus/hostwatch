@@ -102,6 +102,7 @@ func (v incidents) get(w http.ResponseWriter, r *http.Request) error {
 	ctx, id := r.Context(), r.PathValue("incident_id")
 	var out struct {
 		Incident     jsontext.Value         `json:"incident"`
+		Runbook      string                 `json:"runbook"`
 		RunbookSteps []string               `json:"runbook_steps"`
 		CheckedSteps []int                  `json:"checked_steps"`
 		Timeline     []jsontext.Value       `json:"timeline"`
@@ -115,7 +116,7 @@ func (v incidents) get(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		now := v.clock.Now()
-		out.RunbookSteps = runbookSteps(i.Runbook)
+		out.Runbook, out.RunbookSteps = i.Runbook, runbookSteps(i.Runbook)
 		if out.CheckedSteps, err = checkedSteps(i.Checked); err != nil {
 			return err
 		}

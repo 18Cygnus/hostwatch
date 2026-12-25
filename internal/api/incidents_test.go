@@ -62,6 +62,7 @@ type incidentPage struct {
 
 type detailBody struct {
 	Incident     incidentBody `json:"incident"`
+	Runbook      string       `json:"runbook"`
 	RunbookSteps []string     `json:"runbook_steps"`
 	CheckedSteps []int        `json:"checked_steps"`
 	Timeline     []struct {
@@ -799,6 +800,9 @@ func TestFR_INC_05_FR_INC_06_L3_02_DetailHasTimelineSuppressedAndRunbook(t *test
 	if !slices.Equal(got.RunbookSteps, []string{"one `df -h`", "<b>two</b>", ""}) || len(got.CheckedSteps) != 0 {
 		t.Error(asText(got.RunbookSteps), got.CheckedSteps)
 	}
+	if got.Runbook != "Read first\r\n- one `df -h`\r\n-not a step\n - nor this\n- <b>two</b>\n- " {
+		t.Errorf("the whole text, lines without a step mark too: %q", got.Runbook)
+	}
 	held := asText(got.Suppressed)
 	want := `[{"rule_id":"` + ruleCheck + `","rule_name":"Uptime check failing","host":{"id":"` + host + `","name":"app"},"check":{"id":"` + check + `","name":"web"},"reason":"host_offline"},` +
 		`{"rule_id":"` + ruleDisk + `","rule_name":"Disk almost full","host":{"id":"` + host + `","name":"app"},"check":null,"reason":"host_offline"}]`
@@ -1095,6 +1099,15 @@ func TestFR_INC_09_L3_10_LatchedRowsLeaveOnlyWhenTheLatchDoes(t *testing.T) {
 	}
 }
 
+func TestFR_INC_06_L3_09_ARunbookWrittenAsAParagraphIsReadWhole(t *testing.T) {
+	w := newWatched(t)
+	text := "Call the provider.\nRestart nothing before reading the log."
+	got := w.detail(t, w.seed(t, 1, map[string]any{"runbook_snapshot": text}))
+	if got.Runbook != text || len(got.RunbookSteps) != 0 {
+		t.Errorf("%q %v", got.Runbook, got.RunbookSteps)
+	}
+}
+
 func TestFR_INC_06_2_L3_09_EveryReaderSeesTheSameSteps(t *testing.T) {
 	w, _, id := newWatched(t, ruleDisk).diskHost(t)
 	w.exec(t, "UPDATE incidents SET runbook_snapshot = '- a\n- b'")
@@ -1111,7 +1124,7 @@ func TestFR_INC_06_2_L3_09_EveryReaderSeesTheSameSteps(t *testing.T) {
 		}
 	}
 	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(w.get(t, incidentPath, "/api/v1/incidents/"+id, w.viewer).Body.Bytes(), &raw); err != nil || len(raw) != 7 {
+	if err := json.Unmarshal(w.get(t, incidentPath, "/api/v1/incidents/"+id, w.viewer).Body.Bytes(), &raw); err != nil || len(raw) != 8 {
 		t.Error(err, len(raw))
 	}
 }

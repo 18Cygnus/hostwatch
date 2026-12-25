@@ -9213,6 +9213,9 @@ components:
       properties:
         incident:
           $ref: '#/components/schemas/Incident'
+        runbook:
+          type: string
+          description: The whole rule runbook as it was when the incident opened, lines that are not steps included.
         runbook_steps:
           type: array
           items:
@@ -9242,6 +9245,7 @@ components:
           - type: 'null'
       required:
       - incident
+      - runbook
       - runbook_steps
       - checked_steps
       - timeline
