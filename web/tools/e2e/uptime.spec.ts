@@ -222,3 +222,23 @@ test('FR_UI_13 U5_8 text marked in the detail stays marked while results come in
   await page.waitForTimeout(3000);
   expect(await page.evaluate(() => getSelection()!.toString())).toBe(marked);
 });
+
+async function onPhone(page: Page) {
+  const headers = await signIn(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  return headers;
+}
+
+test('FR_UI_01 U5_10 on a phone a name takes two lines, the time leaves the row and the address says no http', async ({ page }) => {
+  const headers = await onPhone(page);
+  const made = await (await page.request.post('/api/v1/checks', { headers, data: { name: 'From the phone to the shop front', type: 'http', target } })).json();
+  await page.goto('/#/uptime');
+  const row = page.locator(`.urow[data-arg="${made.id}"]`);
+  const name = await row.locator('.u-name b').boundingBox();
+  expect(name!.width).toBeGreaterThan(140);
+  expect(name!.height).toBeGreaterThan(24);
+  expect(await row.locator('.u-name b').evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
+  await expect(row.locator('.u-last')).toBeHidden();
+  await expect(row).not.toContainText('http://');
+  await expect(row.locator('.u-name .mono')).toContainText(`${lan}:4184`);
+});

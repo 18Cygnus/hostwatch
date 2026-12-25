@@ -775,8 +775,11 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
   .uhead span:nth-child(3),.u-90{display:none}
 }
 @container ulist (max-width: 520px){
-  .uhead,.urow{grid-template-columns:minmax(0,1fr) 64px 58px 70px}
-  .u-resp .u-sp,.u-flat,.u-h24{display:none}
+  .uhead,.urow{grid-template-columns:minmax(0,1fr) 72px 58px}
+  .u-resp .u-sp,.u-flat,.u-h24,.uhead span:nth-child(5),.u-last{display:none}
+  .urow{height:auto;min-height:50px;padding-block:7px}
+  .u-name b{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+  .u-resp{white-space:normal;min-width:0;overflow-wrap:anywhere}
 }
 /* Below 760px of page width the detail no longer fits beside the list: it becomes a drawer over the list's right
    edge. Drawer curve, 280ms in; closing is the same transition run back, so a click mid-slide reverses it. */

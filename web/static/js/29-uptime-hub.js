@@ -165,7 +165,7 @@ function responseHTML(c){
 function checkRowHTML(c){
   const current = c.id === S.check, failing = cFails(c) && !c.paused && !isBlocked(c.api);
   return html`<button class="urow btn" data-act="ucheck" data-arg="${c.id}" ${current ? html`aria-current="true"` : ''} tabindex="${current ? 0 : -1}" style="${c.paused ? 'opacity:.65' : ''}">
-    <span class="u-name">${checkIcon(c)}<span><b>${c.name}</b><span class="mono">${c.type} · ${c.target}</span></span></span>
+    <span class="u-name">${checkIcon(c)}<span><b>${c.name}</b><span class="mono">${c.type} · ${c.target.replace(/^http:\/\//, '')}</span></span></span>
     <span class="u-resp">${responseHTML(c)}</span>
     <span class="u-90">${dayBar(c.id)}</span>
     <span class="u-up mono ${failing ? 'crit-ink' : ''}">${fmtUp(c.api.uptime[`pct_${S.urange}`])}</span>

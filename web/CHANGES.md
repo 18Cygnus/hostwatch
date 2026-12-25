@@ -78,6 +78,15 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +.warn-ink{color:var(--warn-ink)}.a-mrow .warn-ink{font-size:12px}
 ```
 ```diff css/app.css
+-  .uhead,.urow{grid-template-columns:minmax(0,1fr) 64px 58px 70px}
+-  .u-resp .u-sp,.u-flat,.u-h24{display:none}
++  .uhead,.urow{grid-template-columns:minmax(0,1fr) 72px 58px}
++  .u-resp .u-sp,.u-flat,.u-h24,.uhead span:nth-child(5),.u-last{display:none}
++  .urow{height:auto;min-height:50px;padding-block:7px}
++  .u-name b{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
++  .u-resp{white-space:normal;min-width:0;overflow-wrap:anywhere}
+```
+```diff css/app.css
 +.a-sent-ed .ach:not(.ed){height:auto;min-height:24px;max-width:100%;line-height:24px;overflow-wrap:anywhere}
 ```
 ```diff css/app.css
@@ -183,4 +192,4 @@ The union of the subsets Google served for the prototype's font URL. The local f
 
 ## Uptime checks on real data (U5)
 
-The page reads the hub (`js/29-uptime-hub.js`); the demo keeps the prototype's simulation. Differences from the prototype, all forced by what the hub knows: one probe, the hub, instead of Jakarta and Singapore; the bar is always the last 90 days, one tick a day, with a short grey tick for a day without data, and only the numbers follow 24h, 7d and 90d; the chart always shows 24 hours; the facts are uptime, median and slowest of 24 hours and the certificate, since the hub keeps no downtime minutes; a Slow tab; no Paused badge beside the name, the icon and the words say it. New and Edit gained the timeout, retries, slow limit and HTTP fields in a folded "More options", and Delete. Incidents of a check and the Incidents number appear only when the hub can list incidents. IDs: FR-CHECK-08, FR-CHECK-09, FR-CHECK-10, FR-INC-08, FR-UI-01.
+The page reads the hub (`js/29-uptime-hub.js`); the demo keeps the prototype's simulation. Differences from the prototype, all forced by what the hub knows: one probe, the hub, instead of Jakarta and Singapore; the bar is always the last 90 days, one tick a day, with a short grey tick for a day without data, and only the numbers follow 24h, 7d and 90d; the chart always shows 24 hours; the facts are uptime, median and slowest of 24 hours and the certificate, since the hub keeps no downtime minutes; a Slow tab; no Paused badge beside the name, the icon and the words say it. New and Edit gained the timeout, retries, slow limit and HTTP fields in a folded "More options", and Delete. The list no longer repeats `http://` before a target, and in a narrow list a name takes two lines and the Checked column leaves. IDs: FR-CHECK-08, FR-CHECK-09, FR-CHECK-10, FR-INC-08, FR-UI-01.
