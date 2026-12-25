@@ -183,3 +183,12 @@ func TestFR_METRIC_08_3_L8_2_TooFewPointsIsNoForecast(t *testing.T) {
 		}
 	}
 }
+
+func TestFR_ALERT_05_L8_8_TheTimeLeftIsSaidInHoursThenDays(t *testing.T) {
+	for left, want := range map[time.Duration]string{0: "under an hour", 59 * time.Minute: "under an hour", time.Hour: "about 1 hour",
+		150 * time.Minute: "about 3 hours", 47 * time.Hour: "about 47 hours", 48 * time.Hour: "about 2 days", 720 * time.Hour: "about 30 days"} {
+		if got := roughly(left); got != want {
+			t.Errorf("%v: %q, want %q", left, got, want)
+		}
+	}
+}
