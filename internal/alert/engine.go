@@ -99,7 +99,7 @@ type Engine struct {
 	startAt, tickAt, graceEnd time.Duration
 	before                    time.Duration
 	tickWall                  time.Time
-	graceDue                  bool
+	graceDue, restarted       bool
 	eval                      uint64
 	hosts                     map[string]hostMemory
 	pairs                     map[pairKey]pair
@@ -118,13 +118,7 @@ func New(db *sqlitex.DB, c clock.Clock, t clock.Timers, publish func(string, any
 func (e *Engine) Run(ctx context.Context) {
 	var next <-chan time.Time
 	for tick := true; ctx.Err() == nil; {
-		faults := e.faults.Load()
-		if err := e.Evaluate(ctx, tick); err != nil {
-			e.failed(ctx, "alerts were not evaluated", err)
-		}
-		if tick && e.faults.Load() == faults {
-			e.Beat()
-		}
+		e.round(ctx, tick)
 		if tick {
 			next = e.timers.After(tickEvery)
 		}
@@ -136,6 +130,20 @@ func (e *Engine) Run(ctx context.Context) {
 			tick = false
 		}
 	}
+}
+
+func (e *Engine) round(ctx context.Context, tick bool) {
+	faults := e.faults.Load()
+	if err := e.Evaluate(ctx, tick); err != nil {
+		e.failed(ctx, "alerts were not evaluated", err)
+	}
+	if !tick {
+		return
+	}
+	if e.faults.Load() == faults && !e.restarted {
+		e.Beat()
+	}
+	e.restarted = false
 }
 
 func (e *Engine) failed(ctx context.Context, what string, err error, args ...any) {
@@ -295,7 +303,7 @@ func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 }
 
 func (e *Engine) restart(now time.Duration, wall time.Time) {
-	e.startAt, e.tickAt, e.tickWall, e.graceDue = now, now, wall, true
+	e.startAt, e.tickAt, e.tickWall, e.graceDue, e.restarted = now, now, wall, true, true
 	clear(e.pairs)
 	for id, h := range e.hosts {
 		h.eval, h.latest = 0, nil

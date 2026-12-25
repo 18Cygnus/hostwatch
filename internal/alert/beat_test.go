@@ -72,3 +72,69 @@ func TestFR_HUB_14_TheEngineBeatsOnlyAfterATickThatJudgedEverything(t *testing.T
 		t.Fatal("a pass between two ticks is not a beat: ", n)
 	}
 }
+
+type slowly struct {
+	*ticking
+	took time.Duration
+}
+
+func (s *slowly) After(d time.Duration) <-chan time.Time {
+	s.Advance(s.took)
+	return s.ticking.After(d)
+}
+
+func TestFR_HUB_14_AnEngineTooSlowToHoldAConditionDoesNotBeat(t *testing.T) {
+	for took, opens := range map[time.Duration]bool{10 * time.Second: true, 20 * time.Second: false} {
+		w := newWorld(t)
+		h := w.host("web-1")
+		w.metric("UPDATE host_presence SET first_seen_at = last_seen_at WHERE host_id = ?", h.id)
+		ctx, cancel := context.WithCancel(t.Context())
+		done, beats := make(chan struct{}), 0
+		timers := &slowly{&ticking{Fake: w.clock, after: make(chan struct{}, 64)}, took}
+		w.engine = New(w.db, w.clock, timers, w.publish, slog.New(slog.DiscardHandler))
+		w.engine.Beat = func() { beats++ }
+		go func() {
+			defer close(done)
+			w.engine.Run(ctx)
+		}()
+		<-timers.after
+		for range 40 {
+			w.clock.Advance(15 * time.Second)
+			<-timers.after
+		}
+		cancel()
+		<-done
+		opened := len(w.column("SELECT id FROM incidents WHERE rule_kind = 'host_offline'")) == 1
+		if opened != opens || (beats > 30) != opens {
+			t.Fatalf("a tick takes %s: opened %v, %d beats", took, opened, beats)
+		}
+	}
+}
+
+func TestFR_HUB_14_ARestartBetweenTwoTicksIsNotABeat(t *testing.T) {
+	w := newWorld(t)
+	beats := 0
+	w.engine.Beat = func() { beats++ }
+	round := func(after time.Duration, tick bool) {
+		w.clock.Advance(after)
+		w.engine.round(t.Context(), tick)
+	}
+	round(15*time.Second, true)
+	round(15*time.Second, true)
+	if beats == 0 {
+		t.Fatal("a steady engine beats")
+	}
+	beats = 0
+	for range 5 {
+		round(20*time.Second, false)
+		round(20*time.Second, false)
+		round(20*time.Second, true)
+	}
+	if beats != 0 {
+		t.Fatal("every count was cleared by a pass between the ticks: ", beats)
+	}
+	round(15*time.Second, true)
+	if beats != 1 {
+		t.Fatal("steady again: ", beats)
+	}
+}
