@@ -121,7 +121,7 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 		v.Reopened[id] = at
 		return nil
 	}, `SELECT i.id, e.ts FROM incidents i JOIN incident_events e ON e.incident_id = i.id AND e.type = 'reopened'
-		WHERE i.status IN ('open', 'ack') ORDER BY e.rowid`); err != nil {
+		WHERE i.status IN ('open', 'ack') AND i.reopened_count > 0 ORDER BY e.rowid`); err != nil {
 		return v, err
 	}
 	v.Reboots = map[string]int64{}
