@@ -1137,3 +1137,9 @@ test('FR_ALERT_01 U6a_7 a rule whose scope is gone says so in the editor and sav
   }
   assert.equal(a.app.document.body.textContent.includes('x_disk'), false);
 });
+
+test('FR_ALERT_11 U6a_2 the levels of a default are named in the same order everywhere', async (t) => {
+  const a = await open(t, { channels: [phone({ default_urgencies: ['today', 'wake'] })] });
+  await a.channelsTab();
+  assert.match(a.text('.a-chan'), /Default for Wake me up, Tell me today/);
+});

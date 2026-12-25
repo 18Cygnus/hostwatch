@@ -266,7 +266,7 @@ function hubChanResHTML(c){
   return resultHTML(true, agoOf(new Date(sent).toISOString()) + (Date.parse(c.updated_at) > sent ? ', before the last edit' : ''), deliveredText(c.type));
 }
 function hubChanRowHTML(c){
-  const level = c.default_urgencies.map(u => URG[u].name).join(', ');
+  const level = URG_ORDER.filter(u => c.default_urgencies.includes(u)).map(u => URG[u].name).join(', ');
   const trouble = c.needs_reentry ? 'Its saved secrets cannot be read. Edit it and type them again.' : c.enabled ? '' : 'Switched off';
   return html`<div class="a-mrow a-chan" data-ch="${c.id}"><div><b>${c.name}</b><span class="mu">${CHANNEL_KINDS[c.kind].name}${c.type === 'ntfy' && c.summary ? html` · <span class="mono">${c.summary}</span>` : ''}</span><span class="mu">${level ? `Default for ${level}` : 'No default'} · ${c.rule_count} ${c.rule_count === 1 ? 'rule' : 'rules'}</span>${trouble ? html`<span class="warn-ink">${trouble}</span>` : ''}</div><div class="a-res" role="status">${hubChanResHTML(c)}</div><div>${CAN_WRITE ? html`<span class="u-acts"><button class="ghost btn" data-act="chedit" data-arg="${c.id}" aria-label="Edit ${c.name}">Edit</button><button class="ghost btn a-test" data-act="atest" data-arg="${c.id}" aria-label="Send test to ${c.name}"${AL.send[c.id] ? html` data-busy aria-busy="true"` : ''}>${AL.send[c.id] ? 'Sending…' : 'Send test'}</button></span>` : ''}</div></div>`;
 }
