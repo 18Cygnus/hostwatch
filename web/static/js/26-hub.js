@@ -12,23 +12,27 @@ function showError(error, {button, inputs = {}} = {}){
 const HOST_METRICS = 'cpu_pct,mem_used_pct,disk_used_pct,net_rx_bps,net_tx_bps';
 function pageData(){
   if (S.route === 'alerts') return alertsData();
+  if (S.route === 'uptime') return uptimeData();
   if (S.route !== 'overview') return null;
   const id = S.host, range = S.range;
   if (!id) return {key: 'overview', everyMs: 300000, stale: name => name === 'host.created', load: get => get('/metrics/sparklines?metric=cpu_pct&range=24h&points=40')};
-  return {key: `host/${id}/${range}`, keep: id, everyMs: range === '1h' ? 30000 : 60000,
-    stale: (name, body) => name === 'host.updated' && body.host_id === id && body.status !== STORE.state.hosts.get(id)?.status,
-    load: async get => {
+  return {key: `host/${id}/${range}`, keep: id, everyMs: range === '1h' ? 30000 : 60000, gapMs: 2000,
+    stale: (name, body) => name === 'check.updated' ? HUB_CHECKS.some(c => c.id === body.check_id && c.host?.id === id) && ['checks']
+      : name === 'host.updated' && body.host_id === id && body.status !== STORE.state.hosts.get(id)?.status,
+    load: async (get, had, due) => {
       const now = Date.now() + STORE.state.offset, today = new Date(now - wallTime(now, STORE.state.settings?.timezone ?? 'UTC') % DAY).toISOString();
-      const [series, events] = await Promise.all([get(`/hosts/${id}/series?metric=${HOST_METRICS}&range=${range}`), get(`/events?host_id=${id}&since=${today}&limit=50`)]);
-      return {series, events: events.items};
+      const kept = due.size === 1 && due.has('checks') ? had : null;
+      const [series, events, checks] = await Promise.all([kept?.series ?? get(`/hosts/${id}/series?metric=${HOST_METRICS}&range=${range}`), kept?.events ?? get(`/events?host_id=${id}&since=${today}&limit=50`).then(page => page.items), get(`/checks?host_id=${id}&limit=200`).then(page => page.items)]);
+      return {series, events, checks};
     }};
 }
+const picksText = () => { const s = getSelection(); return !s.isCollapsed && document.getElementById('view').contains(s.anchorNode); };
 let reloading = 0, painted = '', paintedPhase = '', paintedScreen = null;
 function paintStore(){
   const s = STORE.state, zone = s.settings?.timezone ?? 'UTC', hubNow = () => Date.now() + s.offset;
   ZONE = zoneName(zone);
   appNow = () => wallTime(hubNow(), zone);
-  NOTICE = s.phase === 'failed' || !s.hosts.size && S.route !== 'alerts' ? s.error?.message ?? '' : '';
+  NOTICE = s.phase === 'failed' || !s.hosts.size && !['alerts', 'uptime'].includes(S.route) ? s.error?.message ?? '' : '';
   CAN_WRITE = s.me?.permissions.can_write ?? false;
   HUB_VERSION = s.hub?.version ?? '';
   AL.quiet = !!s.settings?.quiet_enabled;
@@ -38,10 +42,11 @@ function paintStore(){
   HOSTS.splice(0, HOSTS.length, ...[...s.hosts.values()].map(h => hostRow(h, {now: hubNow, zone})));
   RECENT.splice(0, RECENT.length, ...s.events.map(e => eventRow(e, zone)));
   paintAlerts(s);
+  paintUptime(s);
   Object.assign(TEAM, s.me ? teamOf(s.me.user) : {name: '', oncall: '', role: '', initials: ''});
   Object.assign(LIVE, {state: s.connection, attempt: STORE.stream.attempt, dataAt: s.freshAt && wallTime(s.freshAt + s.offset, zone), retryAt: STORE.stream.retryAt && appNow() + STORE.stream.retryAt - Date.now()});
   const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role, JSON.stringify(ONBOARDING)].join('|');
-  if (frame === painted && s.screen === paintedScreen && !deleted){ syncStatusBar(); paintLive(); return; }
+  if (frame === painted && (s.screen === paintedScreen || picksText()) && !deleted){ syncStatusBar(); paintLive(); return; }
   painted = frame;
   if (deleted){ LAST.overview = '#/overview'; toast(`${deleted} was deleted`); }
   deleted && S.route === 'overview' || s.phase === 'ready' && paintedPhase !== 'ready' ? route() : render();
