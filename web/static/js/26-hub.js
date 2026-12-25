@@ -23,7 +23,7 @@ function pageData(){
       return {series, events: events.items};
     }};
 }
-let painted = '', paintedPhase = '', paintedScreen = null;
+let reloading = 0, painted = '', paintedPhase = '', paintedScreen = null;
 function paintStore(){
   const s = STORE.state, zone = s.settings?.timezone ?? 'UTC', hubNow = () => Date.now() + s.offset;
   ZONE = zoneName(zone);
@@ -48,9 +48,13 @@ function paintStore(){
   paintedPhase = s.phase;
   paintedScreen = s.screen;
 }
+function reloadWhenClosed(){
+  clearTimeout(reloading);
+  modalOpen() ? reloading = setTimeout(reloadWhenClosed, 1000) : location.reload();
+}
 function createHub(){
   const request = window.fetch.bind(window);
   const client = createClient({fetch: request, onUnauthenticated: () => STORE.signedOut()});
-  return createStore({client, onChange: () => { paintStore(); syncPublic(); }, reload: () => location.reload(),
+  return createStore({client, onChange: () => { paintStore(); syncPublic(); }, reload: reloadWhenClosed,
     connect: handlers => createStream({fetch: request, onUnauthenticated: client.expire, ...handlers})});
 }

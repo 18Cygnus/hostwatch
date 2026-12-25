@@ -1029,3 +1029,19 @@ test('FR_ALERT_11 U6a_1 Add channel from a half written rule comes back to the r
   assert.equal(a.$('#re-urg [data-u=wake]').getAttribute('aria-pressed'), 'true');
   assert.deepEqual(a.all('#re-ch input').map((i) => i.checked), [true]);
 });
+
+test('FR_UI_03 U6a_7 a hub that changes version waits for the open form before reloading', async (t) => {
+  const reloads = [];
+  t.mock.method(console, 'error', (error) => reloads.push(String(error?.message ?? error)));
+  const a = await open(t, { rules: [disk()] });
+  await a.press('[data-act=newrule]');
+  await until(() => a.$('#re-save'), 'the editor');
+  a.type('#re-name', 'kept');
+  a.hub.version = '1.0.1';
+  a.hub.push('incident.changed', { incident_id: 'inc_1' });
+  await pause(700);
+  assert.deepEqual(reloads, []);
+  assert.equal(a.$('#re-name').value, 'kept');
+  a.$('#re-cancel').click();
+  await until(() => reloads.some((text) => /navigation/.test(text)), 'the reload');
+});
