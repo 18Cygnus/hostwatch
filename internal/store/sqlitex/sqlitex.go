@@ -70,9 +70,8 @@ func Inspect(ctx context.Context, path string) (version int, err error) {
 	}
 	defer db.Close()
 	defer func() {
-		var failed *sqlite.Error
-		if errors.As(err, &failed) && (failed.Code()&0xff == sqliteCorrupt || failed.Code()&0xff == sqliteNotADB) {
-			err = fmt.Errorf("%w: %w", ErrIntegrity, err)
+		if damage := corrupted(err); damage != nil {
+			err = damage
 		}
 		err = withCause(ctx, err)
 	}()
@@ -272,7 +271,32 @@ func (r *Reader) VacuumInto(ctx context.Context, path string) error {
 		return err
 	}
 	if err := r.vacuum(ctx, path); err != nil {
-		return errors.Join(withCause(ctx, err), os.Remove(path))
+		err = withCause(ctx, err)
+		if ctx.Err() == nil {
+			if source := r.damage(ctx); source != nil {
+				err = fmt.Errorf("%w: %w", source, err)
+			}
+		}
+		return errors.Join(err, os.Remove(path))
+	}
+	return nil
+}
+
+func (r *Reader) damage(ctx context.Context) error {
+	var result string
+	if err := r.db.QueryRowContext(ctx, "PRAGMA quick_check(1)").Scan(&result); err != nil {
+		return corrupted(err)
+	}
+	if result != "ok" {
+		return fmt.Errorf("%w: %s", ErrIntegrity, result)
+	}
+	return nil
+}
+
+func corrupted(err error) error {
+	var failed *sqlite.Error
+	if errors.As(err, &failed) && (failed.Code()&0xff == sqliteCorrupt || failed.Code()&0xff == sqliteNotADB) {
+		return fmt.Errorf("%w: %w", ErrIntegrity, err)
 	}
 	return nil
 }
