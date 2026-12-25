@@ -660,4 +660,23 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     for (const size of Object.values(got)) expect.soft(size).toBeGreaterThanOrEqual(44);
     await page.context().close();
   });
+
+  test('FR_INC_02 Z2 the proof of a recovery wraps a 63 character name inside a 360 px screen', async ({ browser }) => {
+    const page = await phonePage(browser, 360, 740);
+    await page.route(/\/api\/v1\/incidents\/inc_[^/?]+$/, async (route) => {
+      const answer = await route.fetch();
+      if (!answer.ok()) return route.fulfill({ response: answer });
+      const detail = await answer.json();
+      Object.assign(detail.incident, { status: 'resolved', resolve_reason: 'recovered', resolved_at: now(), check: null, host: { id: 'hst_long', name: long }, rule: { ...detail.incident.rule, kind: 'host_offline' } });
+      await route.fulfill({ json: detail });
+    });
+    await story(page);
+    const said = page.locator('.actbar .who');
+    await expect(said).toContainText(`Recovered: ${long} is reporting again.`);
+    const got = { wider: await overflow(page, '.actbar .who'), page: await overflow(page, '#view'), height: await height(said) };
+    measured('Z2 360', got);
+    expect.soft(got.wider).toBeLessThanOrEqual(0);
+    expect.soft(got.page).toBe(0);
+    await page.context().close();
+  });
 });
