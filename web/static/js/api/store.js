@@ -55,7 +55,7 @@ function createStore({client, connect, onChange, reload}) {
     hosts: new Map(),
     /** @type {import('../../../tools/api').components['schemas']['HubEvent'][]} */
     events: [],
-    /** @type {{open: number, items: import('../../../tools/api').components['schemas']['Incident'][]} | null} */
+    /** @type {{counts: import('../../../tools/api').components['schemas']['IncidentCounts'], items: import('../../../tools/api').components['schemas']['Incident'][]} | null} */
     incidents: null,
     /** @type {ApiError | null} */
     error: null,
@@ -141,7 +141,7 @@ function createStore({client, connect, onChange, reload}) {
   async function activeIncidents() {
     const counts = await client.get('/incidents/summary');
     const pages = await Promise.all(['open', 'ack'].filter((status) => counts[status]).map((status) => client.get(`/incidents?status=${status}&limit=200`)));
-    return {open: counts.open, items: pages.flatMap((page) => page.items)};
+    return {counts, items: pages.flatMap((page) => page.items)};
   }
 
   async function snapshot() {

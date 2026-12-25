@@ -687,7 +687,7 @@ test('FR_UI_03 U4_3 a tick or a sent message reads the open story only, an ackno
     return a.hub.calls.slice(before).map((c) => c.key.replace('GET /api/v1/', '')).sort();
   };
   assert.deepEqual(await since(() => { a.hub.incidentChanged(first); a.hub.incidentChanged(a.hub.incidents[1]); }), ['incidents/inc_disk']);
-  assert.deepEqual(await since(() => a.hub.move(a.hub.incidents[1], 'ack')), ['incidents', 'incidents', 'incidents', 'incidents/summary', 'incidents/summary']);
+  assert.deepEqual(await since(() => a.hub.move(a.hub.incidents[1], 'ack')), ['incidents', 'incidents', 'incidents/summary']);
 });
 
 test('FR_INC_07 U4_7 a story that cannot be read leaves the list on screen', async (t) => {
@@ -785,4 +785,15 @@ test('FR_UI_01 U4_8 the top bar of a phone uses monospace for a host name only',
   await a.press('.inbox [data-arg=inc_shop]');
   await until(() => a.text('#top .crumb').includes('shop'), 'the check');
   assert.equal(a.$('#top .crumb .mono'), null);
+});
+
+test('FR_UI_03 U4_6 the counts and the open list are read once for the badge and the screen', async (t) => {
+  const a = await open(t, { incidents: [incident('disk')] });
+  await a.story('disk title');
+  await pause(600);
+  const before = a.hub.calls.length;
+  a.hub.open(incident('fresh', { title: 'fresh', opened_at: at() }));
+  await until(() => a.rows().join() === 'fresh,disk title', 'the new one');
+  await pause(400);
+  assert.deepEqual(a.hub.calls.slice(before).map((c) => c.key.replace('GET /api/v1/', '')).filter((key) => key.startsWith('incidents')).sort(), ['incidents', 'incidents/summary']);
 });

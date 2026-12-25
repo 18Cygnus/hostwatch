@@ -7,7 +7,7 @@ function incSeries(inc){
 }
 const sevOf = i => i.status === 'resolved' ? ['ok','Resolved'] : i.status === 'ack' ? ['ack','Acknowledged'] : i.sev === 'crit' ? ['crit','Critical'] : ['warn','Warning'];
 const sevIcon = i => i.status === 'resolved' ? ICON.ok : ICON[i.sev];
-const openIncidents = () => DEMO ? INC.filter(i => i.status === 'open').length : STORE.state.incidents?.open ?? 0;
+const openIncidents = () => DEMO ? INC.filter(i => i.status === 'open').length : STORE.state.incidents?.counts.open ?? 0;
 const incRows = () => DEMO ? INC : hubRows();
 const incLabel = () => DEMO ? html`<span class="mono">${S.inc || ''}</span>` : hubLabel();
 /* Incidents live in memory on the app clock. "7 min ago" is worked out from the opening time, so it moves with the

@@ -5,6 +5,11 @@ let HUB_INC = null;
 
 const groupIdOf = name => name === 'All' ? '' : [...STORE.state.hosts.values()].find(h => h.group.name === name)?.group.id ?? '';
 const listBase = () => `${S.tab}|${groupIdOf(S.scope)}|${INB.q}`;
+function listOf(list){
+  if (!list?.shared) return list;
+  const {counts, items} = STORE.state.incidents;
+  return {...list, counts, items: items.filter(i => i.status === 'open').slice(0, list.want), more: counts.open > list.want};
+}
 
 async function readList(get, base, want){
   const [status, group_id, q] = [S.tab, groupIdOf(S.scope), INB.q], scope = group_id && {group_id};
@@ -35,8 +40,9 @@ function incidentsData(){
     stale: (name, body) => name === 'incident.changed' ? [...body.change === 'updated' ? [] : ['list'], ...body.incident_id === id ? ['detail'] : []] : name === 'host.updated' && body.edited && ['list', 'detail'],
     load: async (get, had, due) => {
       const fresh = part => due.has('all') || due.has(part);
-      const list = had?.list.base === base && had.list.want === want && !fresh('list') ? had.list : await readList(get, base, want);
-      const pick = id ?? list.items[0]?.id;
+      const list = base === 'open||' && want <= 200 && STORE.state.incidents ? {base, want, shared: true}
+        : had?.list.base === base && had.list.want === want && !fresh('list') ? had.list : await readList(get, base, want);
+      const pick = id ?? listOf(list).items[0]?.id;
       const detail = !pick ? null : had?.detail?.id === pick && !fresh('detail') ? had.detail : await readDetail(get, pick).catch(error => { HUB_INC = {list, detail: HUB_INC?.detail}; throw error; });
       return {list, detail};
     }};
@@ -59,12 +65,12 @@ function paintIncidents(s){
     }
   }
   if (S.route === 'incidents' && s.phase === 'ready' && S.scope !== 'All' && !groupIdOf(S.scope)) S.scope = 'All';
-  if (S.route === 'incidents' && !S.inc && HUB_INC?.list.base === listBase()) S.inc = HUB_INC.list.items[0]?.id ?? null;
+  if (S.route === 'incidents' && !S.inc && HUB_INC?.list.base === listBase()) S.inc = listOf(HUB_INC.list).items[0]?.id ?? null;
   const shown = new Map((s.incidents?.items ?? []).map(i => [i.id, i]));
   if (S.route === 'incidents' && detail?.incident) shown.set(detail.id, detail.incident);
   INC.splice(0, INC.length, ...[...shown.values()].map(incidentRow));
 }
-const hubRows = () => [...(HUB_INC?.list.items ?? []).map(incidentRow), ...INC];
+const hubRows = () => [...(listOf(HUB_INC?.list)?.items ?? []).map(incidentRow), ...INC];
 function hubLabel(){
   const row = INC.find(i => i.id === S.inc);
   return html`<span class="${row?.isHost ? 'mono' : ''}">${row?.subject ?? ''}</span>`;
@@ -157,7 +163,7 @@ function detailHTML(detail){
 }
 const incBars = (...sizes) => sizes.map(([height, width]) => html`<i class="sk-b" style="height:${height}px;width:${width}%"></i>`);
 function staleHTML(){
-  const error = STORE.state.screen?.error;
+  const error = STORE.state.screen?.error ?? (HUB_INC?.list.shared ? STORE.state.error : null);
   return error && !error.unreachable ? html`<p class="mu u-none">Not up to date. ${error.message} Trying again.</p>` : '';
 }
 function hubStoryHTML(){
@@ -173,7 +179,7 @@ function hubStoryHTML(){
   return html`${mIncOpen ? staleHTML() : ''}${detailHTML(detail)}`;
 }
 function hubInboxHTML(){
-  const list = HUB_INC?.list;
+  const list = listOf(HUB_INC?.list);
   if (list?.base !== listBase()) return html`<div class="sk-page" aria-busy="true" aria-label="Loading">${Array.from({length: 3}, () => html`<div class="sk-li">${incBars([13, 62], [10, 40])}</div>`)}</div>`;
   if (!list.items.length) return html`<div class="none">${INB.q ? 'No incident title matches.' : 'Nothing here.'}</div>`;
   return [list.items.map(incidentRow).map(i => inboxRowHTML(i, [i.subject, i.city].filter(Boolean).join(' · '))),
@@ -183,7 +189,7 @@ function hubIncidentsHTML(){
   LAST.incidents = '#/incidents' + (S.inc ? '/' + S.inc : '');
   const want = mIncOpen || !isMobile() ? LAST.incidents : '#/incidents';
   if (location.hash === INB.hash && want !== INB.hash) history.replaceState(null, '', INB.hash = want);
-  const list = HUB_INC?.list, group = groupIdOf(S.scope), counts = list?.base.split('|')[1] === group ? list.counts : null;
+  const list = listOf(HUB_INC?.list), group = groupIdOf(S.scope), counts = list?.base.split('|')[1] === group ? list.counts : null;
   const searchable = INB.q || INB.typed || counts?.[S.tab] > INC_PAGE;
   return html`<div class="split2${mIncOpen ? ' m-story' : ''}"><div class="ilist" data-of="${listBase()}">${healthHTML()}
     ${incTabsHTML(status => counts?.[status] ?? '')}
@@ -193,15 +199,13 @@ function hubIncidentsHTML(){
 }
 
 function keepIncident(incident){
-  const s = STORE.state, {detail, list} = HUB_INC ?? {}, row = list?.items.findIndex(i => i.id === incident.id) ?? -1;
-  const had = detail?.id === incident.id ? detail.incident : list?.items[row] ?? s.incidents?.items.find(i => i.id === incident.id);
+  const s = STORE.state, {detail, list} = HUB_INC ?? {};
+  const had = detail?.id === incident.id ? detail.incident : listOf(list)?.items.find(i => i.id === incident.id) ?? s.incidents?.items.find(i => i.id === incident.id);
+  const replace = items => items.map(i => i.id === incident.id ? incident : i);
+  const recount = counts => { if (had && had.status !== incident.status){ counts[had.status]--; counts[incident.status]++; } };
   if (detail?.id === incident.id) detail.incident = incident;
-  if (row >= 0) list.items[row] = incident;
-  if (had && had.status !== incident.status){
-    if (list){ list.counts[had.status]--; list.counts[incident.status]++; }
-    if (s.incidents) s.incidents.open += (incident.status === 'open') - (had.status === 'open');
-  }
-  if (s.incidents) s.incidents.items = s.incidents.items.map(i => i.id === incident.id ? incident : i);
+  if (list && !list.shared){ list.items = replace(list.items); recount(list.counts); }
+  if (s.incidents){ s.incidents.items = replace(s.incidents.items); recount(s.incidents.counts); }
   paintIncidents(s);
 }
 const readIncident = id => STORE.request('GET', `/incidents/${id}`).then(detail => detail.incident, () => null);
