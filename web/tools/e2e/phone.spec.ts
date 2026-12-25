@@ -106,6 +106,36 @@ test('FR_UI_11 X1 a phone has no dead Customize button in Settings', async ({ br
   }
 });
 
+test('FR_UI_08 X8 Sign out stays one line inside the screen with a long email, and answers a press', async ({ browser }) => {
+  for (const width of [390, 360]) {
+    for (const length of [27, 45, 62]) {
+      const email = `${'n'.repeat(length - 12)}@example.com`;
+      const page = await open(browser, width);
+      await signIn(page);
+      await asUser(page, { email });
+      await visit(page, 'settings');
+      await expect(page.locator('.set-lbl', { hasText: email })).toBeVisible();
+      const button = page.locator('[data-act=signout]');
+      await button.scrollIntoViewIfNeeded();
+      const box = (await button.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(300);
+      const pressed = await button.evaluate((e) => getComputedStyle(e).transform);
+      await page.mouse.move(0, 0);
+      await page.mouse.up();
+      const got = { height: Math.round(box.height), left: Math.round(box.x), right: Math.round(box.x + box.width), pressed: pressed !== 'none', needs: await overflow(page, '[data-act=signout]'), page: await overflow(page, '#view') };
+      measured(`X8 ${width} email ${length}`, got);
+      expect.soft(got.height).toBeLessThanOrEqual(36);
+      expect.soft(got.needs).toBeLessThanOrEqual(0);
+      expect.soft(got.right).toBeLessThanOrEqual(width);
+      expect.soft(got.page).toBe(0);
+      expect.soft(got.pressed).toBe(true);
+      await page.context().close();
+    }
+  }
+});
+
 test('FR_UI_08 X4 one waiting host does not widen the table at 360 px', async ({ browser }) => {
   for (const width of [390, 360]) {
     const page = await open(browser, width);

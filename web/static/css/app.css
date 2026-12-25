@@ -914,7 +914,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .a-opts{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:12.5px;color:var(--muted)}
 .a-todo{white-space:pre-wrap;font-size:13px;line-height:1.6;color:var(--body);padding:10px 12px;border-radius:10px;background:var(--raise)}
 .a-todo .mono{font-size:12px;color:var(--text)}
-.a-guard,.a-dest,.m-warn,.m-err,.m-info{overflow-wrap:anywhere}.m-chk,.m-chk span{min-width:0;overflow-wrap:anywhere}
+.a-guard,.a-dest,.m-warn,.m-err,.m-info{overflow-wrap:anywhere}.m-chk,.m-chk span,.set-lbl{min-width:0;overflow-wrap:anywhere}.set-row>.ghost{flex:none;white-space:nowrap}
 .u-sec h3 .mu{font-weight:400;font-size:12px;margin-left:6px}
 /* Maintenance and Channels */
 .a-page{flex:1;min-height:0;overflow:auto;padding:22px 24px 40px;max-width:980px}

@@ -104,7 +104,7 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +.a-todo{white-space:pre-wrap;font-size:13px;line-height:1.6;color:var(--body);padding:10px 12px;border-radius:10px;background:var(--raise)}
 ```
 ```diff css/app.css
-+.a-guard,.a-dest,.m-warn,.m-err,.m-info{overflow-wrap:anywhere}.m-chk,.m-chk span{min-width:0;overflow-wrap:anywhere}
++.a-guard,.a-dest,.m-warn,.m-err,.m-info{overflow-wrap:anywhere}.m-chk,.m-chk span,.set-lbl{min-width:0;overflow-wrap:anywhere}.set-row>.ghost{flex:none;white-space:nowrap}
 ```
 ```diff css/app.css
 -.confirm-wrap{position:relative;display:inline-flex}
@@ -236,6 +236,7 @@ Small repairs of screens that exist, found on a phone. The prototype has none of
 - A phone has no Customize button in Settings: the panel is not drawn there and Settings holds the same controls (FR-UI-11).
 - The buttons of a dialog stay at its bottom edge while the form scrolls, and a focused field is scrolled clear of them (FR-UI-08).
 - On a phone a long host name is cut in the middle, so hosts that share a prefix differ; a screen reader reads it whole.
+- A long name or email wraps in its Settings row instead of squeezing the button beside it, and Sign out answers a press.
 
 ## New files
 

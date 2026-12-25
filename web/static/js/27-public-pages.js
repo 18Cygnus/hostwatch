@@ -287,7 +287,7 @@ function syncBanners(){
 
 function accountSection(){
   const user = STORE?.state.me?.user;
-  return user ? html`<section class="set-sec"><h2>Account</h2><div class="set-row"><div class="set-lbl"><b>${user.display_name}</b><span>Signed in as ${user.email}, ${user.role}.</span></div><button class="ghost" data-act="signout">Sign out</button></div></section>` : '';
+  return user ? html`<section class="set-sec"><h2>Account</h2><div class="set-row"><div class="set-lbl"><b>${user.display_name}</b><span>Signed in as ${user.email}, ${user.role}.</span></div><button class="ghost btn" data-act="signout">Sign out</button></div></section>` : '';
 }
 
 ACT.signout = async () => {
