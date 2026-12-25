@@ -794,3 +794,9 @@ test('FR_CHECK_08 U5_3 an uptime of two decimals is shown as the hub sent it', a
   await until(() => a.$('.urow'), 'the list');
   assert.equal(a.text('.urow .u-up'), '81.85%');
 });
+
+test('FR_UI_01 U5_10 the status line of a check wraps under its words', async (t) => {
+  const a = await open(t, { checks: [check('a')] });
+  await paneReady(a, 'a');
+  assert.equal(a.$('.u-kick').style.flexWrap, 'wrap');
+});

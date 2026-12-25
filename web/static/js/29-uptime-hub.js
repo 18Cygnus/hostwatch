@@ -197,7 +197,7 @@ function kickHTMLOf(c){
     : api.status === 'warn' ? html`<span class="sevline warn">${warnIcon('Slow')}Slow${api.slow_ms ? ` · the last 3 checks took over ${fmtMs(api.slow_ms)}` : ''}</span>`
     : api.status === 'pending' ? html`<span class="u-okline">Waiting for the first result</span>`
     : html`<span class="u-okline">Up</span>`;
-  return html`<div class="u-kick">${state}<span>every ${INTERVALS.find(([s]) => s === api.interval_seconds)?.[1] ?? `${api.interval_seconds} s`} from the hub</span></div>`;
+  return html`<div class="u-kick" style="flex-wrap:wrap;row-gap:2px">${state}<span>every ${INTERVALS.find(([s]) => s === api.interval_seconds)?.[1] ?? `${api.interval_seconds} s`} from the hub</span></div>`;
 }
 function actionsHTML(c){
   const api = c.api, held = (HELD.get(c.id)?.until ?? 0) > Date.now() ? HELD.get(c.id) : null;
