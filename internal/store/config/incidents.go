@@ -189,7 +189,7 @@ func OpenIncident(ctx context.Context, tx *sqlitex.Tx, a Alarm) (IncidentRef, bo
 
 func HoldBack(ctx context.Context, tx *sqlitex.Tx, holderID string, a Alarm) (bool, error) {
 	res, err := tx.ExecContext(ctx, `INSERT INTO incident_events (id, incident_id, ts, type, text, actor_label, meta_json)
-		SELECT @id, i.id, @at, 'held_back', r.name || ' held back by host offline', 'system',
+		SELECT @id, i.id, @at, 'held_back', r.name || coalesce(' for ' || (SELECT name FROM checks WHERE id = @check), '') || ' held back by host offline', 'system',
 			json_object('rule_id', r.id, 'rule_name', r.name, 'host_id', @host, 'check_id', nullif(@check, ''))
 		FROM incidents i, alert_rules r WHERE i.id = @holder AND i.status IN ('open', 'ack') AND `+stillJudged+`
 			AND NOT EXISTS (SELECT 1 FROM incident_events e WHERE e.incident_id = i.id AND e.type = 'held_back'

@@ -1272,3 +1272,16 @@ func TestFR_INC_01_OneFailedCheckIsCountedInTheSingular(t *testing.T) {
 	w.wait(30 * time.Second)
 	w.want("SELECT lede FROM incidents", "example.test: it failed, 1 check in a row.")
 }
+
+func TestFR_ALERT_07_AHeldBackCheckIsNamed(t *testing.T) {
+	w := newWorld(t)
+	w.only("host_offline", "check_failing")
+	h := w.host("web")
+	h.up = true
+	c := w.check("Database port", "web")
+	c.runs = true
+	w.wait(2 * time.Minute)
+	h.up, c.failing = false, true
+	w.wait(6 * time.Minute)
+	w.want("SELECT text FROM incident_events WHERE type = 'held_back'", "Uptime check failing for Database port held back by host offline")
+}
