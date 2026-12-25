@@ -664,6 +664,22 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await page.context().close();
   });
 
+  test('FR_UI_01 B3 Back still closes a rule after the filter was changed with it closed', async ({ browser }) => {
+    const page = await phonePage(browser);
+    await visit(page, 'alerts');
+    await page.locator('.arow', { hasText: ruleName }).click({ timeout: 30_000 });
+    await expect(drawer(page)).toBeVisible();
+    await page.locator('.u-close').click();
+    await expect(drawer(page)).toHaveCount(0);
+    await page.locator('[data-act=afilter][data-arg=off]').click();
+    await page.locator('[data-act=afilter][data-arg=all]').click();
+    await page.goForward();
+    await expect(drawer(page)).toBeVisible();
+    await page.goBack();
+    await expect.soft(drawer(page)).toHaveCount(0, { timeout: 2000 });
+    await page.context().close();
+  });
+
   test('FR_UI_01 A7 closing a rule or a check with its button slides it out', async ({ browser }) => {
     for (const [hash, row] of [['alerts', '.arow'], ['uptime', '.urow']] as const) {
       const page = await phonePage(browser);

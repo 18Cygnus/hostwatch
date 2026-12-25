@@ -51,7 +51,7 @@ const ACT = {
     AL.filter = k;
     if (k === 'all' && AL.lastRule && rById(AL.lastRule)) AL.rule = AL.lastRule;
     render();
-    if (AL.rule) history.replaceState(null, '', '#/alerts/' + AL.rule);
+    if (AL.rule) history.replaceState(history.state, '', '#/alerts/' + AL.rule);
   },
   atab: k => { AL.tab = k; AL.menu = false; render(); },
   aurg: u => { const r = rById(AL.rule); if (!r || r.urg === u) return; r.urg = u; saveAlerts(); render(); },
