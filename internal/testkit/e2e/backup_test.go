@@ -34,7 +34,7 @@ func (w *world) past(hour int) {
 
 func (w *world) archives() []string {
 	w.t.Helper()
-	got, err := filepath.Glob(filepath.Join(w.data, "backups", "*"))
+	got, err := filepath.Glob(filepath.Join(w.data, "backups", "backup-*"))
 	if err != nil {
 		w.t.Fatal(err)
 	}

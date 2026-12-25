@@ -28,11 +28,13 @@ const (
 	stampLayout   = "20060102T150405Z"
 	interrupted   = "interrupted"
 	damaged       = "integrity_check_failed"
+	marker        = ".hostwatch"
 	missing       = "folder_missing"
 )
 
 var (
 	ErrBusy     = errors.New("backup: a backup is already running")
+	errUnmarked = errors.New("the folder has no " + marker + " file although earlier backups should be in it: is its disk mounted? If this is the right folder, create an empty " + marker + " file in it")
 	errTooLarge = errors.New("backup: hostwatch.db is over 2 GiB, more than a restore accepts")
 
 	syncFile = (*os.File).Sync
@@ -286,10 +288,14 @@ func (s *Service) archive(ctx context.Context, run storeconfig.BackupRun) (sum s
 	}
 	final := s.resolve(*run.LocalPath)
 	dir := filepath.Dir(final)
+	fresh := false
 	if dir == filepath.Join(s.dataDir, defaultFolder) {
-		if err := s.makeDefault(dir); err != nil {
+		if fresh, err = s.makeDefault(dir); err != nil {
 			return "", 0, 0, err
 		}
+	}
+	if err := s.mark(ctx, dir, fresh); err != nil {
+		return "", 0, 0, err
 	}
 	stem := strings.TrimSuffix(final, ".tar.gz")
 	database, packed := stem+".db.tmp", stem+".tar.gz.tmp"
@@ -317,22 +323,44 @@ func (s *Service) archive(ctx context.Context, run storeconfig.BackupRun) (sum s
 	return sum, size, plan.KeepCount, nil
 }
 
-func (s *Service) makeDefault(dir string) error {
+func (s *Service) makeDefault(dir string) (fresh bool, err error) {
 	if err := os.Mkdir(dir, 0o700); err == nil {
-		return syncFolder(s.dataDir)
+		return true, syncFolder(s.dataDir)
 	} else if !errors.Is(err, fs.ErrExist) {
-		return err
+		return false, err
 	}
 	info, err := os.Lstat(dir)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if info.IsDir() && info.Mode().Perm() != 0o700 {
 		if err := os.Chmod(dir, 0o700); err != nil {
 			s.log.Warn("other users of this machine may read the names of the backups", "error", err)
 		}
 	}
-	return nil
+	return false, nil
+}
+
+func (s *Service) mark(ctx context.Context, dir string, fresh bool) error {
+	path := filepath.Join(dir, marker)
+	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if !fresh {
+		var rows []storeconfig.KeptBackup
+		if err := s.db.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+			rows, err = storeconfig.KeptBackups(ctx, tx)
+			return err
+		}); err != nil {
+			return err
+		}
+		for _, row := range rows {
+			if filepath.Dir(s.resolve(row.Path)) == dir {
+				return fmt.Errorf("%s: %w", dir, errUnmarked)
+			}
+		}
+	}
+	return os.WriteFile(path, nil, 0o600)
 }
 
 func tag(instance string) string { return instance[:min(8, len(instance))] }
@@ -373,7 +401,7 @@ func reason(err error) string {
 		return "disk_full"
 	case errors.Is(err, fs.ErrPermission), errors.Is(err, syscall.EROFS):
 		return "folder_not_writable"
-	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR), errors.Is(err, errUnmarked):
 		return missing
 	}
 	return "backup_failed"

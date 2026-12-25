@@ -168,7 +168,9 @@ func files(t testing.TB, dir string) []string {
 	}
 	names := []string{}
 	for _, e := range entries {
-		names = append(names, e.Name())
+		if e.Name() != ".hostwatch" {
+			names = append(names, e.Name())
+		}
 	}
 	return names
 }
