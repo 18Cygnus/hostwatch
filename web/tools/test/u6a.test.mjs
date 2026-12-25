@@ -51,7 +51,7 @@ const phone = (more = {}) => channel('phone', { name: 'Phone', default_urgencies
 test('FR_ALERT_11 FR_NOTIF_02 U6a_1 a new hub gets ntfy on a phone, sees the topic once and a test arrives', async (t) => {
   const a = await open(t, { rules: [seeded()] });
   assert.match(a.text('.arow'), /No channel/);
-  assert.match(a.text('#astat'), /1 rule with no channel/);
+  assert.match(a.text('#astat'), /1 rule with no working channel/);
   await a.channelsTab();
   assert.match(a.text('.a-page'), /nobody is told.*ntfy on your phone/);
   await a.press('[data-act=newchan]');
@@ -584,7 +584,7 @@ test('FR_ALERT_01 U6a_7 every state is told in words, not only in colour', async
   }
   const label = (id) => a.$(`.arow[data-arg=rul_${id}] .a-name .si`)?.getAttribute('aria-label') ?? '';
   assert.deepEqual(['pending', 'broken', 'nodata'].map(label), ['Pending', 'Warning', 'No data']);
-  assert.match(a.text('#astat'), /1 firing.*1 rule with no channel.*1 rule broken or without data/s);
+  assert.match(a.text('#astat'), /1 firing.*1 rule with no working channel.*1 rule broken or without data/s);
   assert.match(a.text('.arow[data-arg=rul_never] .a-sent'), /^No channel · /);
 });
 
@@ -948,4 +948,19 @@ test('FR_ALERT_03 U6a_5 a typed value gives way to what the hub holds, however i
   delete a.hub.routes['PATCH /api/v1/alert-rules/rul_disk'];
   commit('for', '2.255');
   await until(() => a.$('#chip-for').value === '2.25', 'what was stored');
+});
+
+test('FR_ALERT_11 FR_NOTIF_09 U6a_7 a channel that is off or unreadable reaches nobody, and nothing says it does', async (t) => {
+  const off = phone({ enabled: false });
+  const lost = channel('lost', { name: 'Lost', needs_reentry: true, config: undefined });
+  const a = await open(t, { rules: [seeded({ channels: [ref(off)] }), disk({ channels: [ref(lost)] })], channels: [off, lost] });
+  assert.deepEqual(a.all('.agrp span').map((e) => e.textContent), ['No working channel', 'No working channel']);
+  assert.match(a.text('#astat'), /2 rules with no working channel/);
+  assert.match(a.text('.arow[data-arg=rul_offline] .a-sent'), /^No working channel · /);
+  await a.app.go('#/alerts/rul_offline');
+  await until(() => a.text('#adest').includes('No working channel: nobody is told'), 'the detail');
+  assert.doesNotMatch(a.text('#adest'), /Pushes the moment/);
+  await a.press('[data-act=aedit]');
+  await until(() => a.$('#re-ch'), 'the editor');
+  assert.match(a.text('#re-ch'), /Phone \(switched off\)/);
 });

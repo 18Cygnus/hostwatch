@@ -52,7 +52,7 @@ function alertsData(){
 function paintAlerts(s){
   if (!s.me) HUB_ALERTS = null;
   else if (s.screen?.key.startsWith('alerts/') && s.screen.data) HUB_ALERTS = s.screen.data;
-  const data = HUB_ALERTS, context = {now: hubNow(), hosts: s.hosts, groups: data?.groups ?? []};
+  const data = HUB_ALERTS, context = {now: hubNow(), hosts: s.hosts, groups: data?.groups ?? [], silent: new Set((data?.channels ?? []).filter(c => !c.enabled || c.needs_reentry).map(c => c.id))};
   const offered = (data?.rules ?? []).find(untouched);
   RULES.splice(0, RULES.length, ...(data?.rules ?? []).filter(r => r !== offered).map(r => ({...ruleRow(r, context), ...(AL.busy.has(r.id) ? {on: AL.busy.get(r.id)} : {})})));
   CHANNELS.splice(0, CHANNELS.length, ...(data?.channels ?? []).map(c => ({...c, kind: channelKind(c), rule_count: RULES.filter(r => r.api.channels.some(x => x.id === c.id)).length})));
@@ -68,8 +68,9 @@ function hubWaitingHTML(){
 
 const hubRouteLine = u => {
   if (u === 'log') return 'Timeline and dashboard only · never pushes';
-  const names = [...new Set(RULES.filter(r => r.urg === u).flatMap(r => r.api.channels.map(c => c.name)))];
-  return names.length ? `${names.join(', ')} · pushes ${u === 'wake' ? 'day or night' : 'right away'}` : 'No channel yet';
+  const group = RULES.filter(r => r.urg === u), on = group.filter(r => r.on);
+  const names = [...new Set((on.length ? on : group).flatMap(r => r.reached))];
+  return names.length ? `${names.join(', ')} · pushes ${u === 'wake' ? 'day or night' : 'right away'}` : 'No working channel';
 };
 const hubHeldHTML = r => r.held?.length ? html`<div class="asupp"><span>↳ ${r.held.length} ${r.held.length === 1 ? 'alert' : 'alerts'} held back while a host is down</span><button class="btn" data-act="asupp">Show</button></div><div class="asupp-list" hidden>${joinHTML(r.held.map(h => html`<span class="mono">${h.host.name}</span> ${h.rule_name}${h.check ? ` (${h.check.name})` : ''}`), ' · ')}</div>` : '';
 
@@ -133,11 +134,11 @@ function hubHistoryHTML(r){
   return html`<div class="a-card a-hist" id="abt"><div class="a-ch"><b>${episodes == null ? 'Loading the last 7 days…' : n ? `Fired ${n} ${n === 1 ? 'time' : 'times'} in the last 7 days` : 'Has not fired in the last 7 days'}</b></div>${strip7(r, ruleState(r), ' big')}<div class="xaxis mono">${[7, 14 / 3, 7 / 3].map(days => html`<span>${day(hubNow() - days * 86400000)}</span>`)}<span>now</span></div>${(episodes ?? []).slice(0, 8).map(e => html`<div class="a-ll"><span class="mono">${when(e.started_at)}</span><span class="mono">${e.subject_name}</span><span>${e.ended_at ? durationText(Date.parse(e.ended_at) - Date.parse(e.started_at)) : 'still firing'}</span></div>`)}</div>`;
 }
 function hubWhoHTML(r){
-  const {urgency, channels, remind_every_seconds, notify_on_clear} = r.api;
+  const {urgency, remind_every_seconds, notify_on_clear} = r.api;
   const seg = CAN_WRITE ? html`<div class="seg a-urg" role="group" aria-label="Urgency">${URG_ORDER.map(u => html`<button class="btn" data-act="aurg" data-arg="${u}" aria-pressed="${urgency === u}">${URG[u].name}</button>`)}</div>` : html`<p class="a-dest">${URG[urgency].name}</p>`;
   const where = urgency === 'log' ? html`<span>Timeline only</span><span class="mu">Shows on the dashboard and in the host’s timeline. Never pushes.</span>`
-    : channels.length ? html`<span>${channels.map(c => c.name).join(', ')}</span><span class="mu">Pushes the moment it fires${urgency === 'wake' ? ', day or night' : ''}.</span>`
-    : html`<span class="warn-ink">No channel: nobody is told when this fires.</span>${CAN_WRITE ? CHANNELS.length ? html`<span><button class="chart-act btn" data-act="aedit" data-arg="${r.id}">Choose channels</button></span>` : html`<span><button class="chart-act btn" data-act="newchan">Add channel</button></span>` : ''}`;
+    : r.reached.length ? html`<span>${r.reached.join(', ')}</span><span class="mu">Pushes the moment it fires${urgency === 'wake' ? ', day or night' : ''}.</span>`
+    : html`<span class="warn-ink">${r.noChannel}: nobody is told when this fires.</span>${CAN_WRITE ? CHANNELS.length ? html`<span><button class="chart-act btn" data-act="aedit" data-arg="${r.id}">Choose channels</button></span>` : html`<span><button class="chart-act btn" data-act="newchan">Add channel</button></span>` : ''}`;
   return html`<div class="u-sec"><h3>Who hears about it</h3>${seg}<div id="adest" class="a-dest">${where}</div>
     ${urgency === 'log' ? '' : html`<div class="a-opts"><span>${remind_every_seconds ? `Reminds every ${durationText(remind_every_seconds * 1000)} while firing` : 'No reminders'}</span><span>${notify_on_clear ? 'Tells you when it clears' : 'Says nothing when it clears'}</span></div>`}</div>`;
 }
@@ -447,7 +448,7 @@ function openHubRule(rule, preset = {}, copy = false){
       : scoped ? html`<div class="m-sec"><label>Scope</label>${hwSelectHTML('re-scope', options, start.scope)}</div>` : ''}
       <div class="m-sec"><label>${metric ? '3. ' : ''}Who to notify</label><div class="seg" id="re-urg" role="group" aria-label="Urgency">${URG_ORDER.map(u => html`<button class="btn" data-u="${u}" aria-pressed="${urgency === u}">${URG[u].name}</button>`)}</div>
         <span class="mu" id="re-route" style="font-size:12px"></span></div>
-      <div id="re-channels">${channels.length ? checks('re-ch', 'Send to', channels.map(c => [c.id, c.name]), start.channel_ids) : ''}</div>
+      <div id="re-channels">${channels.length ? checks('re-ch', 'Send to', channels.map(c => [c.id, c.enabled ? c.name : `${c.name} (switched off)`]), start.channel_ids) : ''}</div>
       <p class="m-ferr" id="re-cherr" role="alert" hidden></p>
       <div id="re-guards" style="display:flex;flex-direction:column;gap:8px"></div>
       <div class="m-sec"><label for="re-name">${metric ? '4. ' : ''}Name and runbook</label>

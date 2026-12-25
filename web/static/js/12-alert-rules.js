@@ -119,7 +119,7 @@ const AL_RANK = {firing: 0, pending: 1, muted: 2, ok: 3, off: 4};
 const MAINT_WINS = [];
 const CHANNELS = [];
 /* The name truncates before the badge, Last fired or the switch give way; the full name is in the tooltip (C6). */
-const aNameHTML = (r, st) => html`${ruleIcon(r, st)}<span><b><span class="a-nm" title="${r.name}">${r.name}</span>${r.badge && st !== 'off' ? html`<span class="a-badge">${r.badge}</span>` : ''}</b><span class="a-sent">${r.noChannel ? html`<span class="warn-ink">No channel</span> · ` : ''}${sentText(r)}</span></span>`;
+const aNameHTML = (r, st) => html`${ruleIcon(r, st)}<span><b><span class="a-nm" title="${r.name}">${r.name}</span>${r.badge && st !== 'off' ? html`<span class="a-badge">${r.badge}</span>` : ''}</b><span class="a-sent">${r.noChannel ? html`<span class="warn-ink">${r.noChannel}</span> · ` : ''}${sentText(r)}</span></span>`;
 function aRowHTML(r){
   const st = ruleState(r);
   return html`<div class="arow${st === 'off' ? ' off' : ''}" data-act="arule" data-arg="${r.id}" role="button" tabindex="0" ${r.id === AL.rule ? html`aria-current="true"` : ''}>
@@ -140,7 +140,7 @@ function qChars(word){ let d = 0; return [...word].map((c, i) => html`<i style="
 function aStatHTML(){
   const live = RULES.filter(r => ruleState(r) === 'firing'), muted = RULES.filter(r => ruleState(r) === 'muted');
   const pushes = live.filter(r => r.urg !== 'log').length, allOff = RULES.length > 0 && RULES.every(r => !r.on);
-  const troubles = [[r => r.noChannel, 'with no channel'], [r => r.sick, 'broken or without data']].map(([is, say]) => [RULES.filter(r => r.on && is(r)).length, say]).filter(([n]) => n);
+  const troubles = [[r => r.noChannel, 'with no working channel'], [r => r.sick, 'broken or without data']].map(([is, say]) => [RULES.filter(r => r.on && is(r)).length, say]).filter(([n]) => n);
   // "Nothing firing" in green would be a false all-clear when nothing is being evaluated (C19)
   return html`<div class="astat" id="astat">
     <span class="as-i">${live.length ? ICON.crit : allOff ? ICON.warn : html`<span class="si a-okdot"></span>`}<b>${live.length ? `${live.length} firing` : allOff ? `All ${RULES.length} rules off` : 'Nothing firing'}</b>${allOff ? html`<span class="mu">· nothing is watched</span>` : ''}${live.length && pushes < live.length ? html`<span class="mu">· ${live.length - pushes} log only</span>` : ''}</span>

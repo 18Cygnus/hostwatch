@@ -90,7 +90,7 @@ const teamOf = (user) => ({name: user.display_name, oncall: '', role: user.role,
 /** @typedef {import('../../../tools/api').components['schemas']['AlertRule']} AlertRule */
 /** @typedef {import('../../../tools/api').components['schemas']['Channel']} Channel */
 /** @typedef {string | {t: string} | {k: string, v: number, u: string}} Token */
-/** @typedef {{now: number, hosts: Map<string, {name: string}>, groups: {id: string, name: string}[]}} RuleContext */
+/** @typedef {{now: number, hosts: Map<string, {name: string}>, groups: {id: string, name: string}[], silent: Set<string>}} RuleContext */
 
 const METRIC_WORDS = {cpu: 'CPU', disk: 'disk used', mem_available: 'available memory'};
 
@@ -150,6 +150,7 @@ function ruleRow(rule, context) {
   const ago = (/** @type {string} */ at) => durationText(context.now - Date.parse(at));
   const scope = scopeText(rule.scope, rule.kind, context);
   const threshold = /** @type {any} */ (rule.params).threshold;
+  const reached = rule.channels.filter((c) => !context.silent.has(c.id)).map((c) => c.name);
   return {
     id: rule.id,
     name: rule.name,
@@ -164,7 +165,8 @@ function ruleRow(rule, context) {
     subjects: firing.map((f) => f.value == null || rule.kind !== 'metric_threshold' ? f.subject_name : `${f.subject_name} (${nearText(f.value, threshold)} %)`),
     todo: rule.runbook,
     sick: health === 'broken' ? 'Broken' : health === 'no_data' ? 'No data' : '',
-    noChannel: rule.urgency !== 'log' && !rule.channels.length,
+    reached,
+    noChannel: rule.urgency === 'log' || reached.length ? '' : rule.channels.length ? 'No working channel' : 'No channel',
     held: suppressed,
     api: rule,
   };
