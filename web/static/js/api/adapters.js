@@ -90,7 +90,7 @@ const teamOf = (user) => ({name: user.display_name, oncall: '', role: user.role,
 /** @typedef {import('../../../tools/api').components['schemas']['AlertRule']} AlertRule */
 /** @typedef {import('../../../tools/api').components['schemas']['Channel']} Channel */
 /** @typedef {string | {t: string} | {k: string, v: number, u: string}} Token */
-/** @typedef {{now: number, hosts: Map<string, {name: string}>, groups: {id: string, name: string}[], silent: Set<string>}} RuleContext */
+/** @typedef {{now: number, hosts: Map<string, {name: string}>, checks: Map<string, {name: string}>, groups: {id: string, name: string}[], silent: Set<string>}} RuleContext */
 
 const METRIC_WORDS = {cpu: 'CPU', disk: 'disk used', mem_available: 'available memory'};
 
@@ -107,15 +107,16 @@ function nearText(value, threshold) {
 }
 
 /** @param {AlertRule['scope']} scope @param {string} kind @param {RuleContext} context */
-function scopeText(scope, kind, {hosts, groups}) {
+function scopeText(scope, kind, {hosts, groups, checks}) {
   const everything = kind === 'check_failing' ? ['All checks', 'any check'] : kind === 'cert_expiry' ? ['All HTTPS checks', 'any HTTPS check'] : ['All hosts', 'any host'];
   if (scope.type === 'all') return {label: everything[0], said: everything[1]};
   if (scope.type === 'group') {
     const name = groups.find((g) => g.id === scope.id)?.name ?? 'A deleted group';
     return {label: name, said: `group ${name}`};
   }
-  const label = scope.type === 'host' ? hosts.get(scope.id ?? '')?.name ?? 'A deleted host' : scope.type === 'check' ? 'One check' : 'This hub';
-  return {label, said: scope.type === 'host' ? label : label.toLowerCase()};
+  const named = scope.type === 'check' ? checks.get(scope.id ?? '')?.name : undefined;
+  const label = scope.type === 'host' ? hosts.get(scope.id ?? '')?.name ?? 'A deleted host' : scope.type === 'check' ? named ?? 'One check' : 'This hub';
+  return {label, said: scope.type === 'host' || named ? label : label.toLowerCase()};
 }
 
 /** @param {AlertRule} rule @param {string} scope @returns {Token[]} */
