@@ -21,10 +21,14 @@ async function readList(get, base, want){
   const [list, counts] = await Promise.all([rows(), get(`/incidents/summary?${new URLSearchParams(scope || {})}`)]);
   return {base, want, counts, ...list};
 }
-const readDetail = (get, id) => get(`/incidents/${encodeURIComponent(id)}`).then(detail => ({...detail, id}), error => {
-  if (error.status === 404) return {id, gone: true};
-  throw error;
-});
+async function readDetail(get, id){
+  if (!id.startsWith('inc_')) return {id, gone: true};
+  try { return {...await get(`/incidents/${encodeURIComponent(id)}`), id}; }
+  catch (error) {
+    if (error.status === 404) return {id, gone: true};
+    throw error;
+  }
+}
 function incidentsData(){
   const id = S.inc, base = listBase(), want = INB.want;
   return {key: `incidents/${base}|${want}/${id}`, keep: 'incidents', everyMs: 60000,

@@ -720,3 +720,11 @@ test('FR_INC_08 U4_4 the check of an incident opens, whatever the tab of the Upt
   await until(() => a.text('.udet h2') === 'api', 'the check');
   assert.equal(a.app.window.location.hash, '#/uptime/chk_api');
 });
+
+test('FR_INC_09 U4_7 a wrong address that the API answers is explained, not an error', async (t) => {
+  const a = await open(t, { incidents: [incident('one')] });
+  await a.story('one title');
+  await a.app.go('#/incidents/summary');
+  await until(() => a.text('.story').includes('This incident is not here'), 'the explanation');
+  assert.equal(a.rows().length, 1);
+});
