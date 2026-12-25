@@ -201,7 +201,7 @@ func (d *Dispatcher) remind(ctx context.Context, p *pass, n storeconfig.Notifiab
 		last = n.LastNotifiedAt
 	}
 	for _, e := range history {
-		if e.CreatedAt <= now && (e.State != "failed" || e.CreatedAt >= *n.NextRepeatAt) {
+		if e.CreatedAt <= now && (e.Waiting() || e.CreatedAt >= *n.NextRepeatAt) {
 			last = max(last, e.CreatedAt)
 		}
 	}

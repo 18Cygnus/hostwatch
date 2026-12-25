@@ -199,6 +199,44 @@ func TestFR_ALERT_06_D3_AnAlertNamedInAMessageThatNeverArrivedKeepsItsOwnTime(t 
 	want(t, "reminders", s.repeats(), []string{"4h1m0s phone disk", "8h1m30s phone disk"})
 }
 
+func TestFR_ALERT_06_D3_AnAlertNamedInAMessageThatWasDroppedKeepsItsOwnTime(t *testing.T) {
+	s := newSender(t)
+	phone := s.channel("phone")
+	s.remindEvery(1800)
+	s.config("UPDATE alert_rules SET urgency = 'wake', remind_every_seconds = 14400 WHERE id = ?", diskFull)
+	slow := s.apart(diskFull, "web", "disk", 150*time.Minute)
+	fast := s.apart(hostOffline, "web", "gone", 20*time.Minute)
+	s.net.status(500)
+	s.elapse(15*time.Minute, 15*time.Second)
+	want(t, "reminders queued", []string{s.queuedReminders(slow)}, []string{"1"})
+	s.config("DELETE FROM notification_channels WHERE id = ?", phone)
+	s.elapse(time.Minute, 15*time.Second)
+	s.channel("new phone")
+	s.net.status(200)
+	s.recover(fast)
+	s.elapse(6*time.Hour, 15*time.Second)
+	want(t, "reminders", s.repeats(), []string{"4h1m0s new phone disk", "8h1m30s new phone disk"})
+}
+
+func TestFR_ALERT_06_D3_L6_7_AClockSetBackCountsNoReminderOfTheTimeThatComesAgain(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.remindEvery(1800)
+	s.config("UPDATE alert_rules SET urgency = 'wake', remind_every_seconds = 900 WHERE id = ?", certEnds)
+	s.apart(hostOffline, "web", "gone", time.Minute)
+	other := s.apart(certEnds, "web", "cert", 6*time.Hour)
+	s.ack(other)
+	s.clock.jump(-6 * time.Hour)
+	before, back := len(s.arrivals()), s.clock.Elapsed()
+	for s.clock.Elapsed() < back+40*time.Minute {
+		s.clock.Advance(15 * time.Second)
+		s.dispatch()
+	}
+	if got := s.arrivals()[before:]; len(got) != 1 {
+		t.Fatal("reminders in the 40 minutes after the clock went back:", got)
+	}
+}
+
 func TestFR_ALERT_06_D3_D7_ARefusedReminderIsNotQueuedAgainWhenItsScheduleCannotBeWritten(t *testing.T) {
 	s := newSender(t)
 	s.channel("phone")
