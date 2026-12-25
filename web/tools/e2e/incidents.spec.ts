@@ -275,3 +275,25 @@ test('FR_UI_01 U4_8 the status tabs stay inside their frame at 390 px with five-
   const spill = await page.locator('.ilist .tabs').evaluate((tabs) => [...tabs.querySelectorAll('button')].at(-1)!.getBoundingClientRect().right - (tabs.getBoundingClientRect().right - parseFloat(getComputedStyle(tabs).paddingRight)));
   expect(spill).toBeLessThanOrEqual(0.5);
 });
+
+for (const [width, height] of [[390, 700], [1440, 700]] as const) {
+  test(`FR_UI_13 U4_6 new incidents do not push the rows of a scrolled inbox at ${width} px`, async ({ page }) => {
+    await signIn(page);
+    const real = (await incidents('?limit=1'))[0] as any;
+    const made = (n: number) => ({ ...real, id: `inc_${String(n).padStart(26, '0')}`, status: 'open', title: `incident ${n}`, opened_at: new Date(Date.now() - n * 60_000).toISOString(), resolved_at: null, resolve_reason: null });
+    let items = Array.from({ length: 30 }, (_, i) => made(i + 10));
+    await page.route('**/api/v1/incidents/summary*', (route) => route.fulfill({ json: { open: items.length, ack: 0, resolved: 0 } }));
+    await page.route('**/api/v1/incidents?*', (route) => route.fulfill({ json: { items, next_cursor: null } }));
+    await page.route('**/api/v1/incidents/inc_0*', (route) => route.fulfill({ json: { incident: items[0], runbook: '', runbook_steps: [], checked_steps: [], timeline: [], timeline_truncated: false, suppressed: [], chart: null } }));
+    await page.setViewportSize({ width, height });
+    await page.goto('/#/incidents');
+    await expect(page.locator('.inbox .inc')).toHaveCount(30);
+    const row = page.locator('.inbox .inc', { hasText: 'incident 25' });
+    await row.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    const before = (await row.boundingBox())!.y;
+    items = [made(1), made(2), ...items];
+    await page.evaluate('STORE.retry()');
+    await expect(page.locator('.inbox .inc')).toHaveCount(32);
+    await expect.poll(async () => Math.abs((await row.boundingBox())!.y - before)).toBeLessThan(1);
+  });
+}
