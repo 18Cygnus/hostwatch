@@ -140,6 +140,17 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.sys b{color:var(--text);font-weight:600}
 +.sys.crit{border-bottom-color:var(--crit-edge);background:color-mix(in srgb,var(--crit) 11%,var(--bg))}
 +@media (max-width:640px){.sys{padding:8px 14px}}
++.ilist .inc-search{flex:none;margin:0 16px 4px}
++.inc-more{width:100%;justify-content:center;margin-top:6px}
++.rb-p{font-size:13.5px;line-height:1.5;padding:4px 0}
++.inc-live :is(h1,.lede,.fact .v,.step .s,.rb-p,.tli),.inbox .inc :is(.ttl,.h){overflow-wrap:anywhere}
++.inc-live :is(.fact,.step .s,.cols>.block){min-width:0}
++@container story (max-width: 600px){
++  .inc-live{display:flex;flex-direction:column}
++  .inc-live .cols{display:contents}
++  .inc-live .cols>.block:first-child{order:1;margin-top:18px}
++  .inc-live :is(.facts,.chart),.inc-live .cols>.block+.block{order:2}
++  .inc-live .cols>.block+.block{margin-top:22px}}
 ```
 
 ## Alert rules and channels (U6, first part)
@@ -161,6 +172,20 @@ IDs: FR-UI-01, FR-UI-13, FR-ALERT-02, FR-ALERT-11, FR-ALERT-13, FR-ALERT-15, FR-
 ## Public pages and system banners (U7)
 
 `js/27-public-pages.js` adds what the prototype has no screen for. The setup wizard, the sign-in page and the two error pages live in `#gate`, which hides everything else while it is open; the address does not change, so signing in returns to the page that was open. The banners in `#sysbar` sit between the top bar and the page and push it down, so they cover nothing. They come from `GET /hub/status`; a viewer gets only the pause of offline alerts after a restore. The stale-backup banner waits in `PENDING` (`backups`) until the hub can run a backup. A loopback public URL is allowed with a warning, and a sign-in refused for its address points to an SSH tunnel. The app shell stays hidden until `GET /me` answers, so a signed-out visitor never sees it; while it is hidden, one line appears after two seconds saying the hub cannot be reached. A change refused for its address, such as signing out, gets the same explanation as sign-in, in a toast that stays for half a minute. Settings has an Account section with Sign out. A signed-out tab reads the session again when it is seen, so a sign-in in another tab reaches it, and its status bar does not say Live. The public pages use no press scale (`.ghost` without `.btn`), only a change of opacity. Their styles are the second half of the hunk above. IDs: FR-SETUP-03, FR-SETUP-07, FR-AUTH-01, FR-AUTH-02, FR-AUTH-04, FR-HUB-03, FR-HUB-04, FR-UI-04.
+
+## Incidents (U4)
+
+`js/30-incidents-hub.js` draws the inbox, the story and the action bar of a release build with the pieces of the prototype (Fleet health, tabs, inbox row, step, timeline, action bar), which `js/10-incidents.js` now shares. The dev build keeps the prototype's own screen. The added styles are at the end of the last `app.css` hunk above. Differences from the prototype:
+
+- "On call" and "Mute 1h" are left out. The action bar says who acknowledged or closed the incident and how many steps are done.
+- The inbox loads 50 incidents and "Show older" loads more. A search by title appears once there is more than one page.
+- A runbook keeps its lines that are not steps as plain text between the steps.
+- The chart covers the hub's window around the alert, with the times of that window, and is left out when the hub has no samples.
+- Where the story is narrow (phone, tablet rail) the runbook comes before the facts and the chart, so what broke, since when and what to do are on the first screen.
+- A change made elsewhere updates the story on screen and never swaps the incident or the tab under the reader.
+- A link to an incident that no longer exists says so.
+
+IDs: FR-INC-02, FR-INC-06, FR-INC-07, FR-UI-01.
 
 ## New files
 

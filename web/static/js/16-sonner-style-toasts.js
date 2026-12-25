@@ -95,8 +95,8 @@ function render(){
   owed = !!held; if (owed) return;
   pageShown();
   const prevPills = snapPills(), prevFocus = focusSnap();
-  const paneKey = e => e.classList[0] + (e.dataset.rule ?? '');
-  const panes = new Map([...document.querySelectorAll(paneHost === S.host ? '#view :is(.hlist, .detail, .ulist, .udet, .a-page)' : '#view .hlist')].map(e => [paneKey(e), e.scrollTop]));
+  const paneKey = e => e.classList[0] + (e.dataset.rule ?? e.dataset.of ?? '');
+  const panes = new Map([...document.querySelectorAll(paneHost === S.host ? '#view :is(.hlist, .detail, .ulist, .udet, .a-page, .ilist, .story)' : '#view :is(.hlist, .ilist, .story)')].map(e => [paneKey(e), e.scrollTop]));
   paneHost = S.host;
   renderSide(); renderTop(); renderMobileNav(); syncStatusBar(); syncBanner();
   const v = document.getElementById('view');
@@ -116,7 +116,7 @@ function render(){
   const sec = {overview: 'Overview', incidents: 'Incidents', uptime: 'Uptime checks', logs: 'Logs', alerts: 'Alert rules', settings: 'Settings'}[S.route] || 'hostwatch';
   const sub = S.route === 'overview' ? (S.host && nameOf(S.host)) : S.route === 'incidents' ? INC.find(i => i.id === S.inc && (mIncOpen || !isMobile()))?.title : S.route === 'uptime' ? cById(S.check)?.name : S.route === 'alerts' ? rById(AL.rule)?.name : '';
   document.title = `${sub ? sub + ' · ' : ''}${sec} · hostwatch`;
-  if (!enterSplit) v.querySelectorAll('.hlist, .detail, .ulist, .udet, .a-page').forEach(pane => { if (panes.has(paneKey(pane))) pane.scrollTop = panes.get(paneKey(pane)); });
+  if (!enterSplit) v.querySelectorAll('.hlist, .detail, .ulist, .udet, .a-page, .ilist, .story').forEach(pane => { if (panes.has(paneKey(pane))) pane.scrollTop = panes.get(paneKey(pane)); });
   if (![...v.querySelectorAll('h1')].some(h => h.offsetParent)) addHTML(v, 'afterbegin', html`<h1 class="sr">${sec}</h1>`);
   liveEls = null; renderedSig = dataSig();
   if (LIVE.state !== 'loading' && S.route === 'logs'){ logsAfterRender(v); syncLiveWidth(); }

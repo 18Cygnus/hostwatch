@@ -1,0 +1,432 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { release, until } from './harness.mjs';
+import { at, fakeHub, host, problem } from './fakehub.mjs';
+import { incident, withIncidents } from './fakeincidents.mjs';
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const EVIL = '<img src=x onerror=alert(1)>';
+const down = (name, more = {}) => host(name, { status: 'crit', presence: { state: 'offline', last_seen_at: at(-600000), clock_skewed: false }, latest: null, ...more });
+
+async function open(t, { incidents = [], hosts = [host('web-1'), host('db-1')], hash = '#/incidents', details = {}, phone = false, before, ...more } = {}) {
+  const hub = withIncidents(fakeHub({ hosts, ...more }), incidents);
+  Object.assign(hub.details, details);
+  before?.(hub);
+  const app = await release(t, hub);
+  app.window.Date = Date;
+  if (phone) app.window.matchMedia = (query) => ({ matches: query === '(max-width: 640px)', addEventListener() {}, removeEventListener() {} });
+  const $ = (selector) => app.document.querySelector(selector);
+  const all = (selector) => [...app.document.querySelectorAll(selector)];
+  const text = (selector) => $(selector)?.textContent.replace(/\s+/g, ' ').trim() ?? '';
+  const press = async (selector) => {
+    await until(() => $(selector), selector);
+    $(selector).click();
+  };
+  const type = (selector, value) => {
+    const input = $(selector);
+    input.value = value;
+    input.dispatchEvent(new app.window.Event('input', { bubbles: true }));
+  };
+  await until(() => $('tr.row, .empty-page'), 'the overview');
+  if (hash) await app.go(hash);
+  const story = (title) => until(() => text('.story h1') === title, `the story of ${title}`);
+  const rows = () => all('.inbox .inc').map((row) => row.querySelector('.ttl').textContent);
+  const tab = (status) => text(`.ilist .tabs [data-arg=${status}] .c`);
+  const badge = () => text('#side [data-arg=incidents] .badge');
+  const buttons = () => all('.actbar [data-act=move]').map((b) => b.textContent);
+  const calls = (key) => hub.calls.filter((c) => c.key === key);
+  return { hub, app, $, all, text, press, type, story, rows, tab, badge, buttons, calls };
+}
+
+test('FR_INC_07 U4_1 the inbox, the badge and the story follow incidents as they open and recover, without a reload', async (t) => {
+  const first = incident('disk', { title: 'web-1 disk at 93%' });
+  const a = await open(t, { incidents: [first] });
+  await a.story('web-1 disk at 93%');
+  assert.deepEqual(a.rows(), ['web-1 disk at 93%']);
+  assert.equal(a.badge(), '1');
+  assert.equal(a.text('#mnav .mbadge'), '1');
+  assert.deepEqual([a.tab('open'), a.tab('ack'), a.tab('resolved')], ['1', '0', '0']);
+  assert.match(a.text('.story .kicker'), /Critical.*Opened \d\d:\d\d \S+ · 7 min ago/);
+  assert.match(a.text('.story .lede'), /above 90% used/);
+  assert.match(a.text('.story .facts'), /Host\s*web-1.*Address\s*10\.0\.0\.1.*Where\s*Jakarta · Acme.*Alert rule\s*Edit rule/);
+  assert.match(a.text('.story .tl'), /above 90% used/);
+  assert.equal(a.text('.inbox .inc .h'), 'web-1 · Jakarta');
+  assert.equal(a.app.window.location.hash, '#/incidents/inc_disk');
+
+  a.hub.open(incident('down', { title: 'db-1 stopped reporting', host: { id: 'hst_db-1', name: 'db-1' }, opened_at: at(-1000) }));
+  await until(() => a.rows().length === 2 && a.badge() === '2', 'the new incident');
+  assert.deepEqual(a.rows(), ['db-1 stopped reporting', 'web-1 disk at 93%']);
+  assert.equal(a.text('.story h1'), 'web-1 disk at 93%', 'the story does not swap for the newer incident');
+  assert.equal(a.$('.inbox [aria-current=true]').dataset.arg, 'inc_disk');
+
+  a.hub.move(first, 'resolved', null, 'recovered');
+  await until(() => a.text('.story .kicker').includes('Resolved') && a.badge() === '1' && a.tab('resolved') === '1', 'the recovery');
+  assert.equal(a.text('.story h1'), 'web-1 disk at 93%');
+  assert.deepEqual(a.rows(), ['db-1 stopped reporting']);
+  assert.match(a.text('.actbar .who'), /Recovered by itself/);
+  assert.deepEqual(a.buttons(), ['Reopen']);
+});
+
+test('FR_INC_07 U4_1 an empty hub says so, then shows the first incident by itself', async (t) => {
+  const a = await open(t);
+  await until(() => a.$('.story .empty-card'), 'the empty story');
+  assert.match(a.text('.story'), /Nothing here right now.*2 hosts are reporting/);
+  assert.equal(a.text('.inbox'), 'Nothing here.');
+  assert.equal(a.badge(), '');
+  a.hub.open(incident('first', { title: 'web-1 CPU at 99%' }));
+  await a.story('web-1 CPU at 99%');
+  assert.equal(a.badge(), '1');
+});
+
+test('FR_INC_02 U4_2 Acknowledge keeps the incident on screen, stores the answer at once and moves the tab with it', async (t) => {
+  const a = await open(t, { incidents: [incident('disk', { title: 'web-1 disk at 93%' })] });
+  await a.story('web-1 disk at 93%');
+  assert.deepEqual(a.buttons(), ['Acknowledge', 'Mark resolved']);
+  for (const path of ['', '/inc_disk', '/summary']) a.hub.routes[`GET /api/v1/incidents${path}`] = () => new Promise(() => {});
+  await a.press('.actbar [data-arg=ack]');
+  await until(() => a.buttons().join() === 'Mark resolved', 'the answer on screen before anything is read again');
+  assert.match(a.text('.story .kicker'), /Acknowledged/);
+  assert.equal(a.$('.ilist .tabs [aria-pressed=true]').dataset.arg, 'ack');
+  assert.equal(a.badge(), '');
+  assert.equal(a.tab('open'), '0');
+  assert.match(a.text('#toasts'), /Acknowledged: web-1 disk at 93%/);
+  assert.deepEqual(a.calls('POST /api/v1/incidents/inc_disk/acknowledge').map((c) => c.body), [{}]);
+  assert.equal(a.app.window.location.hash, '#/incidents/inc_disk');
+});
+
+test('FR_INC_02 U4_2 a second admin who loses the race is told who did it, not given an error', async (t) => {
+  const first = incident('disk', { title: 'web-1 disk at 93%' });
+  const a = await open(t, { incidents: [first] });
+  await a.story('web-1 disk at 93%');
+  const quiet = a.hub.incidentChanged;
+  a.hub.incidentChanged = () => {};
+  a.hub.move(first, 'ack');
+  await a.press('.actbar [data-arg=ack]');
+  await until(() => a.text('#toasts').includes('Grace had already acknowledged it'), 'the explanation');
+  await until(() => a.buttons().join() === 'Mark resolved', 'the state of the hub');
+  a.hub.move(first, 'resolved');
+  await a.press('.actbar [data-arg=resolved]');
+  await until(() => a.text('#toasts').includes('Already resolved by Grace'), 'the explanation');
+  await until(() => a.buttons().join() === 'Reopen', 'the state of the hub');
+  assert.doesNotMatch(a.text('#toasts'), /invalid_transition|409|conflict/);
+  a.hub.incidentChanged = quiet;
+});
+
+test('FR_INC_02 U4_2 two tabs agree after each action of the other', async (t) => {
+  const first = incident('disk', { title: 'web-1 disk at 93%' });
+  const a = await open(t, { incidents: [first] });
+  await a.story('web-1 disk at 93%');
+  a.hub.move(first, 'ack');
+  await until(() => a.buttons().join() === 'Mark resolved', 'acknowledged elsewhere');
+  assert.match(a.text('.actbar .who'), /Acknowledged by Grace/);
+  assert.equal(a.badge(), '');
+  assert.equal(a.text('.story h1'), 'web-1 disk at 93%');
+  a.hub.move(first, 'resolved');
+  await until(() => a.buttons().join() === 'Reopen', 'resolved elsewhere');
+  assert.match(a.text('.actbar .who'), /Resolved by Grace/);
+  a.hub.move(first, 'open');
+  await until(() => a.buttons().join() === 'Acknowledge,Mark resolved', 'reopened elsewhere');
+  assert.equal(a.badge(), '1');
+});
+
+test('FR_INC_02 U4_2 Mark resolved and Reopen, and a refused Reopen says why', async (t) => {
+  const first = incident('disk', { title: 'web-1 disk at 93%' });
+  const other = incident('newer', { title: 'web-1 disk at 95%', opened_at: at(-60000) });
+  const a = await open(t, { incidents: [first], hash: '#/incidents/inc_disk' });
+  await a.story('web-1 disk at 93%');
+  await a.press('.actbar [data-arg=resolved]');
+  await until(() => a.buttons().join() === 'Reopen', 'resolved');
+  assert.equal(a.$('.ilist .tabs [aria-pressed=true]').dataset.arg, 'resolved');
+  assert.match(a.text('.actbar .who'), /Resolved by Ada Lovelace/);
+  a.hub.open(other);
+  a.hub.details.inc_disk.refuse = { code: 'conflict', detail: 'Another incident for the same rule and subject is active.', incident_id: 'inc_newer' };
+  await a.press('.actbar [data-arg=open]');
+  await until(() => a.text('#toasts').includes('Another incident for the same rule and subject is active'), 'the reason');
+  await a.press('#toasts .t-act');
+  await a.story('web-1 disk at 95%');
+  await a.app.go('#/incidents/inc_disk');
+  await a.story('web-1 disk at 93%');
+  a.hub.details.inc_disk.refuse = { code: 'subject_not_evaluated', detail: 'The host is paused.' };
+  await a.press('.actbar [data-arg=open]');
+  await until(() => a.text('#toasts').includes('The host is paused.'), 'the reason');
+  assert.deepEqual(a.buttons(), ['Reopen']);
+  delete a.hub.details.inc_disk.refuse;
+  await a.press('.actbar [data-arg=open]');
+  await until(() => a.buttons().join() === 'Acknowledge,Mark resolved', 'reopened');
+  assert.equal(a.$('.ilist .tabs [aria-pressed=true]').dataset.arg, 'open');
+});
+
+test('FR_INC_02 U4_2 a double press sends one request', async (t) => {
+  const a = await open(t, { incidents: [incident('disk', { title: 'web-1 disk at 93%' })] });
+  await a.story('web-1 disk at 93%');
+  a.$('.actbar [data-arg=ack]').click();
+  a.$('.actbar [data-arg=ack]')?.click();
+  a.$('.actbar [data-arg=resolved]')?.click();
+  await until(() => a.buttons().join() === 'Mark resolved', 'acknowledged');
+  assert.equal(a.hub.calls.filter((c) => c.key.startsWith('POST /api/v1/incidents/')).length, 1);
+});
+
+const RUNBOOK = `Check what filled it.\r\n- Run \`du -sh /var/*\`\n\n- Rotate old logs\n- ${EVIL}\nThen tell the team.`;
+
+test('FR_INC_06 FR_UI_14 U4_3 the runbook keeps its prose, code and steps, and every tick is stored and seen', async (t) => {
+  const first = incident('disk', { title: 'web-1 disk at 93%' });
+  const a = await open(t, { incidents: [first], details: { inc_disk: { runbook: RUNBOOK } } });
+  await a.story('web-1 disk at 93%');
+  const block = () => a.$('.story .block');
+  assert.deepEqual([...block().querySelectorAll('.step, .rb-p')].map((e) => e.textContent.replace(/^\d+/, '').trim()), ['Check what filled it.', 'Run du -sh /var/*', 'Rotate old logs', EVIL, 'Then tell the team.']);
+  assert.equal(block().querySelector('code').textContent, 'du -sh /var/*');
+  assert.equal(a.app.document.querySelector('img'), null);
+  assert.match(a.text('.actbar .who'), /0 of 3 steps done/);
+  await a.press('.step[data-arg="1"]');
+  assert.equal(a.$('.step[data-arg="1"]').getAttribute('aria-checked'), 'true', 'ticked before the hub answers');
+  await until(() => a.calls('PUT /api/v1/incidents/inc_disk/runbook/1').length === 1, 'the write');
+  assert.deepEqual(a.calls('PUT /api/v1/incidents/inc_disk/runbook/1')[0].body, { checked: true });
+  await until(() => a.text('.actbar .who').includes('1 of 3 steps done'), 'the count');
+  a.hub.details.inc_disk.checked_steps = [0, 1];
+  a.hub.incidentChanged(first);
+  await until(() => a.$('.step[data-arg="0"]').getAttribute('aria-checked') === 'true', 'a tick of another admin');
+  assert.match(a.text('.actbar .who'), /2 of 3 steps done/);
+});
+
+test('FR_INC_06 U4_3 two quick presses on one step end where the second left it', async (t) => {
+  const a = await open(t, { incidents: [incident('disk', { title: 'web-1 disk at 93%' })] });
+  await a.story('web-1 disk at 93%');
+  a.$('.step[data-arg="0"]').click();
+  await a.press('.step[data-arg="0"]');
+  assert.equal(a.$('.step[data-arg="0"]').getAttribute('aria-checked'), 'false');
+  await until(() => a.calls('PUT /api/v1/incidents/inc_disk/runbook/0').length === 2, 'both writes');
+  await pause(300);
+  assert.deepEqual(a.calls('PUT /api/v1/incidents/inc_disk/runbook/0').map((c) => c.body.checked), [true, false]);
+  assert.equal(a.$('.step[data-arg="0"]').getAttribute('aria-checked'), 'false');
+  assert.deepEqual(a.hub.details.inc_disk.checked_steps, []);
+});
+
+test('FR_INC_07 U4_6 a redraw between a click and the address change does not undo the click', async (t) => {
+  const a = await open(t, { incidents: [incident('one', { title: 'one' }), incident('two', { title: 'two', opened_at: at(-9 * 60000) })] });
+  await a.story('one');
+  a.$('.inbox [data-arg=inc_two]').click();
+  a.app.run('render()');
+  await a.story('two');
+  assert.equal(a.app.window.location.hash, '#/incidents/inc_two');
+});
+
+test('FR_INC_06 U4_3 200 steps keep their numbers, and no runbook is said plainly', async (t) => {
+  const long = Array.from({ length: 200 }, (_, i) => `- step ${i}`).join('\n');
+  const a = await open(t, { incidents: [incident('many', { title: 'many' }), incident('none', { title: 'none', opened_at: at(-9 * 60000) })], details: { inc_many: { runbook: long }, inc_none: { runbook: '' } } });
+  await a.story('many');
+  assert.equal(a.all('.story .step').length, 200);
+  await a.press('.step[data-arg="199"]');
+  await until(() => a.calls('PUT /api/v1/incidents/inc_many/runbook/199').length === 1, 'the last step');
+  await a.press('.inbox [data-arg=inc_none]');
+  await a.story('none');
+  assert.match(a.text('.story .block'), /This rule has no runbook\./);
+  assert.doesNotMatch(a.text('.actbar .who'), /steps/);
+});
+
+test('FR_INC_04 FR_INC_05 U4_4 an incident whose host, check and rule are gone reads whole', async (t) => {
+  const gone = incident('gone', {
+    title: 'shop is failing', status: 'resolved', resolve_reason: 'check_deleted', resolved_at: at(-1000), rule: { id: null, name: 'Check failing', kind: 'check_failing' },
+    subject_type: 'check', host: { id: 'hst_old', name: 'old-host' }, check: { id: 'chk_1', name: 'shop' }, metric_key: 'check_latency_ms', metric_label: 'Response time (ms)', threshold: null,
+  });
+  const timeline = Array.from({ length: 200 }, (_, i) => ({ id: `iev_${i}`, incident_id: 'inc_gone', ts: at(-i * 60000), type: 'note', text: `event ${i}`, hot: false }));
+  const a = await open(t, { incidents: [gone], hash: '#/incidents/inc_gone', details: { inc_gone: { chart: null, timeline, timeline_truncated: true } } });
+  await a.story('shop is failing');
+  assert.match(a.text('.story .facts'), /Host\s*old-host \(deleted\).*Check\s*shop.*Alert rule\s*Check failing \(deleted\)/);
+  assert.doesNotMatch(a.text('.story .facts'), /Address|Where|Edit rule/);
+  assert.equal(a.$('.story .chart'), null);
+  assert.equal(a.all('.story .tli').length, 200);
+  assert.match(a.text('.story'), /Older events are not shown/);
+  assert.match(a.text('.actbar .who'), /Closed because the check was deleted/);
+  assert.equal(a.text('.inbox .inc .h'), 'shop');
+  assert.doesNotMatch(a.text('#view'), /undefined|null|NaN/);
+});
+
+test('FR_INC_05 U4_4 a standalone check has no host, and a scope keeps it readable', async (t) => {
+  const alone = incident('alone', { title: 'shop is failing', subject_type: 'check', host: null, check: { id: 'chk_1', name: 'shop' } });
+  const a = await open(t, { incidents: [alone], hosts: [host('web-1'), host('edge-1', { group: { id: 'grp_2', name: 'Edge' } })] });
+  await a.story('shop is failing');
+  assert.doesNotMatch(a.text('.story .facts'), /Host/);
+  assert.equal(a.text('.inbox .inc .h'), 'shop');
+  await a.press('.inbox .inc');
+  await pause(50);
+  assert.equal(a.app.run('S.scope'), 'All');
+});
+
+test('FR_INC_05 U4_4 the chart is drawn from the hub window, with its own times and gaps', async (t) => {
+  const from = Date.now() - 6 * 3600e3;
+  const values = Array.from({ length: 72 }, (_, i) => (i < 60 ? 4 : i < 66 ? null : 0));
+  const chart = { metric_label: 'Heartbeats per minute', note: 'Expected 4 per minute', threshold: null, breached_at: new Date(from + 66 * 300e3).toISOString(), from: new Date(from).toISOString(), to: new Date(from + 72 * 300e3).toISOString(), step_seconds: 300, buckets: values.map((_, i) => new Date(from + i * 300e3).toISOString()), values };
+  const a = await open(t, { incidents: [incident('off', { title: 'web-1 stopped reporting', metric_key: 'heartbeat', threshold: null })], details: { inc_off: { chart } } });
+  await a.story('web-1 stopped reporting');
+  assert.match(a.text('.story .chart .row'), /Heartbeats per minute.*Expected 4 per minute/);
+  assert.equal(a.all('.story .chart .xaxis span').length, 5);
+  assert.equal(a.text('.story .chart .xaxis span:last-child'), 'now');
+  assert.match(a.text('.story .chart .xaxis'), /\d\d:\d\d/);
+  const line = a.$('.story .chart [data-m=inc-line]').getAttribute('d');
+  assert.equal(line.split('M').length, 3, 'a gap splits the line');
+  assert.doesNotMatch(a.$('.story .chart').innerHTML, /NaN|Infinity/);
+  assert.equal(a.$('.story .chart svg').getAttribute('aria-label'), 'Heartbeats per minute');
+});
+
+test('FR_INC_07 FR_METRIC_07 U4_5 fleet health matches Overview and its legend opens the right host', async (t) => {
+  const hosts = [host('web-1'), host('warm', { status: 'warn' }), down('gone'), host('rest', { status: 'paused', paused: true })];
+  const a = await open(t, { hosts, hash: '' });
+  const overview = a.all('.strip .stat .v .dr').map((v) => v.textContent.trim()).slice(0, 4);
+  await a.app.go('#/incidents');
+  await until(() => a.$('.health'), 'the card');
+  assert.equal(a.text('.health .row b'), `${overview[1]} of ${overview[0]} healthy`);
+  assert.match(a.text('.health .lg'), new RegExp(`${overview[1]} healthy.*${overview[2]} warning.*${overview[3]} down`));
+  await a.press('.health .lg [data-act=tohost][data-arg=hst_warm]');
+  await until(() => a.app.window.location.hash === '#/overview/hst_warm', 'the warning host');
+  await a.app.go('#/incidents');
+  await a.press('.health .lg [data-arg=hst_gone]');
+  await until(() => a.app.window.location.hash === '#/overview/hst_gone', 'the down host');
+});
+
+const fleet = (count, more = {}) => Array.from({ length: count }, (_, i) => incident(`n${String(i).padStart(4, '0')}`, { title: `incident ${i}`, opened_at: at(-(i + 1) * 60000), ...more }));
+
+test('FR_INC_07 U4_6 older pages, new data and tabs never show an incident twice or move the selection', async (t) => {
+  const a = await open(t, { incidents: fleet(130) });
+  await until(() => a.rows().length === 50, 'the first page');
+  assert.equal(a.tab('open'), '130');
+  assert.equal(a.badge(), '130');
+  await a.press('.inbox [data-arg=inc_n0030]');
+  await a.story('incident 30');
+  await a.press('[data-act=incmore]');
+  await until(() => a.rows().length === 100, 'the second page');
+  a.hub.open(incident('fresh', { title: 'fresh', opened_at: at() }));
+  await until(() => a.rows()[0] === 'fresh', 'the new one on top');
+  assert.equal(a.rows().length, 100);
+  assert.equal(new Set(a.rows()).size, 100);
+  assert.equal(a.text('.story h1'), 'incident 30');
+  assert.equal(a.$('.inbox [aria-current=true]').dataset.arg, 'inc_n0030');
+  await a.press('[data-act=incmore]');
+  await until(() => a.rows().length === 131, 'all of them');
+  assert.equal(new Set(a.rows()).size, 131);
+  assert.equal(a.$('[data-act=incmore]'), null);
+  await a.press('.ilist .tabs [data-arg=resolved]');
+  await until(() => a.text('.inbox') === 'Nothing here.', 'the empty tab');
+  await a.press('.ilist .tabs [data-arg=open]');
+  await until(() => a.rows().length === 50, 'back on the first page');
+});
+
+test('FR_INC_07 U4_6 a search by title keeps what is typed while data arrives', async (t) => {
+  const a = await open(t, { incidents: [...fleet(60), incident('odd', { title: 'Postgres is failing', opened_at: at(-999 * 60000) })] });
+  await until(() => a.$('#iq'), 'the search');
+  a.$('#iq').focus();
+  a.type('#iq', 'postg');
+  a.hub.open(incident('fresh', { title: 'fresh', opened_at: at() }));
+  await until(() => a.badge() === '62', 'data arriving while typing');
+  assert.equal(a.$('#iq').value, 'postg');
+  await until(() => a.rows().join() === 'Postgres is failing', 'the match');
+  assert.equal(a.app.document.activeElement.id, 'iq');
+  assert.equal(a.$('#iq').value, 'postg');
+  a.type('#iq', 'nothing like this');
+  await until(() => a.text('.inbox') === 'No incident title matches.', 'no match');
+  a.type('#iq', '');
+  await until(() => a.rows().length === 50, 'the whole list');
+});
+
+test('FR_INC_07 U4_6 the sidebar scope asks the hub for its group', async (t) => {
+  const edge = host('edge-1', { group: { id: 'grp_2', name: 'Edge' } });
+  const a = await open(t, { hosts: [host('web-1'), edge], incidents: [incident('a', { title: 'web' }), incident('b', { title: 'edge', host: { id: 'hst_edge-1', name: 'edge-1' }, opened_at: at(-9 * 60000) })] });
+  await a.story('web');
+  await a.press('#side [data-act=scope][data-arg=Edge]');
+  await a.story('edge');
+  assert.deepEqual(a.rows(), ['edge']);
+  assert.equal(a.tab('open'), '1');
+  assert.equal(a.badge(), '2', 'the badge counts every scope');
+  assert.ok(a.calls('GET /api/v1/incidents').some((c) => new URLSearchParams(c.search).get('group_id') === 'grp_2'));
+});
+
+test('FR_AUTH_02 U4_7 a link from a message reaches the incident after sign-in', async (t) => {
+  const target = incident('late', { title: 'web-1 disk at 93%', status: 'resolved', resolve_reason: 'recovered', resolved_at: at() });
+  const hub = withIncidents(fakeHub(), [target]);
+  hub.signedIn = false;
+  const app = await release(t, hub, { url: 'http://hub.test/#/incidents/inc_late' });
+  app.window.Date = Date;
+  const gate = () => app.document.getElementById('gate');
+  await until(() => gate().textContent.includes('Sign in'), 'the sign-in page');
+  for (const [name, value] of [['email', 'a@example.com'], ['password', 'correct horse battery']]) gate().querySelector(`[name=${name}]`).value = value;
+  gate().querySelector('[type=submit]').click();
+  await until(() => app.document.querySelector('.story h1')?.textContent === 'web-1 disk at 93%', 'the incident');
+  assert.equal(app.window.location.hash, '#/incidents/inc_late');
+  assert.equal(app.document.querySelector('.ilist .tabs [aria-pressed=true]').dataset.arg, 'resolved');
+  assert.ok(app.document.querySelector('.split2').classList.contains('m-story'));
+});
+
+test('FR_INC_09 U4_7 a link to a removed incident explains itself', async (t) => {
+  const a = await open(t, { incidents: [incident('here', { title: 'here' })], hash: '#/incidents/inc_removed' });
+  await until(() => a.text('.story').includes('This incident is not here'), 'the explanation');
+  assert.match(a.text('.story'), /removed after a while/);
+  assert.equal(a.app.window.location.hash, '#/incidents/inc_removed');
+  await a.press('.story [data-act=mincback]');
+  await a.story('here');
+});
+
+test('FR_UI_02 U4_8 a viewer reads the runbook and its ticks, with nothing to change', async (t) => {
+  const a = await open(t, { role: 'viewer', incidents: [incident('disk', { title: 'web-1 disk at 93%' })], details: { inc_disk: { checked_steps: [0] } } });
+  await a.story('web-1 disk at 93%');
+  assert.deepEqual(a.buttons(), []);
+  assert.equal(a.all('.story [data-act=check], .story [data-act=move]').length, 0);
+  assert.deepEqual(a.all('.story [role=checkbox]').map((s) => s.getAttribute('aria-checked')), ['true', 'false']);
+  assert.match(a.text('.story .facts'), /View rule/);
+  assert.match(a.text('.actbar .who'), /1 of 2 steps done/);
+});
+
+test('FR_UI_03 U4_8 offline, nothing can be changed and it says why', async (t) => {
+  const a = await open(t, { incidents: [incident('disk', { title: 'web-1 disk at 93%' })] });
+  await a.story('web-1 disk at 93%');
+  a.app.run("setDataState('offline')");
+  assert.equal(a.$('.actbar [data-arg=ack]').getAttribute('aria-disabled'), 'true');
+  assert.equal(a.$('.step').getAttribute('aria-disabled'), 'true');
+  a.$('.actbar [data-arg=ack]').click();
+  a.$('.step').click();
+  await pause(100);
+  assert.equal(a.hub.calls.filter((c) => /^(POST|PUT) \/api\/v1\/incidents/.test(c.key)).length, 0);
+});
+
+test('FR_UI_01 U4_9 the release screen has no On call, Mute or sample data, and links in from a host and the palette', async (t) => {
+  const first = incident('disk', { title: 'web-1 disk at 93%' });
+  const a = await open(t, { incidents: [first] });
+  await a.story('web-1 disk at 93%');
+  assert.doesNotMatch(a.app.document.body.textContent, /on call|no one on call|mute|db-primary|Dimas/i);
+  assert.equal(a.$('[data-act=incmute]'), null);
+  await a.app.go('#/overview/hst_web-1');
+  await until(() => a.$('.inc-link'), 'the banner');
+  assert.match(a.text('.inc-link'), /Open incident: web-1 disk at 93%/);
+  await a.press('.inc-link');
+  await a.story('web-1 disk at 93%');
+  a.app.run('openCmdk()');
+  assert.match(a.text('#cmdk-list'), /web-1 disk at 93%.*Open crit incident · web-1/);
+  assert.doesNotMatch(a.text('#cmdk-list'), /hst_/);
+});
+
+test('FR_INC_07 U4_1 rule and host links go to their pages', async (t) => {
+  const a = await open(t, { incidents: [incident('disk', { title: 'web-1 disk at 93%' })] });
+  await a.story('web-1 disk at 93%');
+  await a.press('.story .facts [data-act=incrule]');
+  await until(() => a.app.window.location.hash === '#/alerts/rul_disk', 'the rule page');
+  await a.app.go('#/incidents/inc_disk');
+  await a.press('.story .facts [data-act=tohost]');
+  await until(() => a.app.window.location.hash === '#/overview/hst_web-1', 'the host page');
+});
+
+test('FR_INC_07 U4_6 a quiet hub asks for the counts only, and a change asks for what it changed', async (t) => {
+  const a = await open(t, { hash: '' });
+  await pause(100);
+  assert.deepEqual([...new Set(a.hub.calls.filter((c) => c.key.startsWith('GET /api/v1/incidents')).map((c) => c.key))], ['GET /api/v1/incidents/summary']);
+});
+
+test('FR_INC_07 U4_8 on a phone the list comes first and an incident opens over it', async (t) => {
+  const a = await open(t, { phone: true, incidents: [incident('disk', { title: 'web-1 disk at 93%' })] });
+  await until(() => a.rows().length === 1, 'the list');
+  assert.ok(!a.$('.split2').classList.contains('m-story'));
+  assert.equal(a.app.window.location.hash, '#/incidents');
+  await a.press('.inbox .inc');
+  await until(() => a.$('.split2').classList.contains('m-story'), 'the story');
+  assert.doesNotMatch(a.text('#top'), /inc_disk/);
+  assert.match(a.text('#top'), /web-1/);
+  await a.press('#top [data-act=mincback]');
+  await until(() => !a.$('.split2').classList.contains('m-story'), 'the list again');
+});

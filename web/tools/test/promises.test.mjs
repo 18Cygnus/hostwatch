@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { release, until } from './harness.mjs';
 import { at, channel, fakeHub, host, problem, rule } from './fakehub.mjs';
 
-const ABSENT = /invit|back ?ups?\b|quiet hours|maintenance|\bS3\b|\bphase \d|incident|heartbeat (url|to)|healthchecks|uptime check|\bmuted?\b|unmute|backtest|would have fired|simulat|(as|only) yaml|too hot|log line/i;
+const ABSENT = /invit|back ?ups?\b|quiet hours|maintenance|\bS3\b|\bphase \d|on.call|heartbeat (url|to)|healthchecks|uptime check|\bmuted?\b|unmute|backtest|would have fired|simulat|(as|only) yaml|too hot|log line/i;
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 function words(app) {

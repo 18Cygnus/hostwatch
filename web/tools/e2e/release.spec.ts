@@ -69,7 +69,7 @@ test('FR_UI_01 U2_8 a release build shows the hub and no demo data', async ({ pa
   await expect(view(page)).toContainText('No hosts yet');
   await expect(view(page)).toContainText('0 of 2 done');
   await expect(page.locator('#sb-live')).toHaveClass('sb-live');
-  await expect(page.locator('#side .nav-i')).toHaveText(['Overview', 'Alert rules', 'Settings']);
+  await expect(page.locator('#side .nav-i')).toHaveText(['Overview', 'Incidents', 'Alert rules', 'Settings']);
   await expect(page.locator('#side .side-foot')).toContainText('Ada Lovelace');
   expect(await page.locator('body').innerText()).not.toMatch(demo);
   await page.keyboard.press('Control+k');

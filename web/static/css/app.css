@@ -1299,3 +1299,14 @@ body:has(>.gate:not([hidden]))>:not(.gate){display:none!important}
 .sys b{color:var(--text);font-weight:600}
 .sys.crit{border-bottom-color:var(--crit-edge);background:color-mix(in srgb,var(--crit) 11%,var(--bg))}
 @media (max-width:640px){.sys{padding:8px 14px}}
+.ilist .inc-search{flex:none;margin:0 16px 4px}
+.inc-more{width:100%;justify-content:center;margin-top:6px}
+.rb-p{font-size:13.5px;line-height:1.5;padding:4px 0}
+.inc-live :is(h1,.lede,.fact .v,.step .s,.rb-p,.tli),.inbox .inc :is(.ttl,.h){overflow-wrap:anywhere}
+.inc-live :is(.fact,.step .s,.cols>.block){min-width:0}
+@container story (max-width: 600px){
+  .inc-live{display:flex;flex-direction:column}
+  .inc-live .cols{display:contents}
+  .inc-live .cols>.block:first-child{order:1;margin-top:18px}
+  .inc-live :is(.facts,.chart),.inc-live .cols>.block+.block{order:2}
+  .inc-live .cols>.block+.block{margin-top:22px}}
