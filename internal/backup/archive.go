@@ -147,6 +147,9 @@ func read(ctx context.Context, path string, database io.Writer) (m Manifest, sum
 	if !seen[databaseEntry] || !seen[manifestEntry] || rest > maxPadding {
 		return m, "", 0, fmt.Errorf("%w: want %s and %s only", errArchive, databaseEntry, manifestEntry)
 	}
+	if m.FormatVersion != 1 {
+		return m, "", 0, fmt.Errorf("%w: format %d needs a newer hostwatch", errArchive, m.FormatVersion)
+	}
 	return m, sum, size, nil
 }
 
