@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
@@ -161,6 +162,21 @@ func TestFR_BACKUP_02_4_ARestartTidiesWhatWasLeftAndKeepsWhatIsWhole(t *testing.
 	w.must(err)
 	w.must(os.Truncate(w.s.resolve(*cut.LocalPath), 100))
 	w.clock.Advance(time.Hour)
+	var damaged []storeconfig.BackupRun
+	for _, damage := range []func([]byte) []byte{
+		func(data []byte) []byte { data[len(data)-6] ^= 1; return data },
+		func([]byte) []byte { return repack(t, w.s.resolve(*whole.LocalPath)) },
+	} {
+		run, err := w.s.begin(context.Background(), "manual", nil, nil)
+		w.must(err)
+		_, _, _, err = w.s.archive(context.Background(), run)
+		w.must(err)
+		data, err := os.ReadFile(w.s.resolve(*run.LocalPath))
+		w.must(err)
+		w.must(os.WriteFile(w.s.resolve(*run.LocalPath), damage(data), 0o600))
+		damaged = append(damaged, run)
+		w.clock.Advance(time.Second)
+	}
 	never, err := w.s.begin(context.Background(), "manual", nil, nil)
 	w.must(err)
 	for _, name := range []string{"backup-20270102T020000Z.db.tmp", "backup-20270102T020000Z.db.tmp-journal", "backup-20270102T020000Z.tar.gz.tmp",
@@ -170,8 +186,14 @@ func TestFR_BACKUP_02_4_ARestartTidiesWhatWasLeftAndKeepsWhatIsWhole(t *testing.
 	w.clock.Advance(time.Hour)
 	w.restart()
 	runs := w.runs()
-	if runs[1].Status != "ok" || runs[2].Status != "failed" || *runs[2].Error != "interrupted" || runs[3].Status != "failed" || runs[3].ID != never.ID {
+	if runs[1].Status != "ok" || runs[2].Status != "failed" || *runs[2].Error != "interrupted" || runs[5].Status != "failed" || runs[5].ID != never.ID {
 		t.Fatalf("%+v", runs)
+	}
+	for i, run := range damaged {
+		if got := runs[3+i]; got.ID != run.ID || got.Status != "failed" {
+			t.Fatalf("a damaged archive is listed as good: %d %+v", i, got)
+		}
+		w.must(os.Remove(w.s.resolve(*run.LocalPath)))
 	}
 	if got := scalar[int64](w, "SELECT last_success_at FROM backup_settings"); got != whole.StartedAt {
 		t.Fatal("an adopted backup is as old as its content, not as the restart", got, whole.StartedAt)
@@ -201,4 +223,11 @@ func TestFR_BACKUP_02_ARestoredDatabaseDoesNotRemoveTheArchiveItCameFrom(t *test
 	if status != "ok" {
 		t.Fatal(status)
 	}
+}
+
+func repack(t *testing.T, path string) []byte {
+	t.Helper()
+	content := entries(t, path)
+	content["hostwatch.db"][len(content["hostwatch.db"])-1] ^= 1
+	return pack(t, []string{"hostwatch.db", "manifest.json"}, content)
 }

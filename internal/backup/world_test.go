@@ -205,6 +205,25 @@ func entries(t testing.TB, path string) map[string][]byte {
 	return out
 }
 
+func pack(t testing.TB, names []string, content map[string][]byte) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	zipped := gzip.NewWriter(&out)
+	tarred := tar.NewWriter(zipped)
+	for _, name := range names {
+		if err := tarred.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: name, Size: int64(len(content[name])), Mode: 0o600}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tarred.Write(content[name]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(tarred.Close(), zipped.Close()); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
 func manifestOf(t testing.TB, content map[string][]byte) (m Manifest) {
 	t.Helper()
 	if err := json.Unmarshal(content["manifest.json"], &m, json.RejectUnknownMembers(true)); err != nil {

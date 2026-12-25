@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -260,5 +261,23 @@ func TestFR_BACKUP_03_B1_05_ExactlyOneBackupADayThroughSleepRestartsAndClockJump
 			}
 			w.laws()
 		})
+	}
+}
+
+func TestFR_BACKUP_03_AScheduleThatCannotBeReadIsNotTriedOnEveryTick(t *testing.T) {
+	w := newWorld(t)
+	w.exec("UPDATE backup_settings SET schedule_time = '29:59'")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); w.s.Run(ctx, w.clock) }()
+	failures := func() int { return strings.Count(w.log.String(), "scheduled backup failed") }
+	for passed := time.Duration(0); passed < 25*time.Minute; passed += tick {
+		w.clock.Advance(tick)
+		time.Sleep(2 * time.Millisecond)
+	}
+	cancel()
+	<-done
+	if got := failures(); got < 1 || got > 3 {
+		t.Fatal(got, "failures in 25 minutes")
 	}
 }
