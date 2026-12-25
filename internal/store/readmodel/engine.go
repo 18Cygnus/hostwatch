@@ -107,7 +107,7 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 		return nil
 	}, `SELECT i.id, coalesce(e.meta_json ->> 'rule_id', ''), coalesce(e.meta_json ->> 'host_id', ''), coalesce(e.meta_json ->> 'check_id', '')
 		FROM incidents i JOIN incident_events e ON e.incident_id = i.id AND e.type = 'held_back'
-		WHERE i.status IN ('open', 'ack')`); err != nil {
+		WHERE i.status IN ('open', 'ack') AND i.rule_kind = 'host_offline'`); err != nil {
 		return v, err
 	}
 	v.Reboots = map[string]int64{}
