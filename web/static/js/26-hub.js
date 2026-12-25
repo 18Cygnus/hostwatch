@@ -26,6 +26,7 @@ function pageData(){
       return {series, events, checks};
     }};
 }
+const picksText = () => { const s = getSelection(); return !s.isCollapsed && document.getElementById('view').contains(s.anchorNode); };
 let reloading = 0, painted = '', paintedPhase = '', paintedScreen = null;
 function paintStore(){
   const s = STORE.state, zone = s.settings?.timezone ?? 'UTC', hubNow = () => Date.now() + s.offset;
@@ -45,7 +46,7 @@ function paintStore(){
   Object.assign(TEAM, s.me ? teamOf(s.me.user) : {name: '', oncall: '', role: '', initials: ''});
   Object.assign(LIVE, {state: s.connection, attempt: STORE.stream.attempt, dataAt: s.freshAt && wallTime(s.freshAt + s.offset, zone), retryAt: STORE.stream.retryAt && appNow() + STORE.stream.retryAt - Date.now()});
   const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role, JSON.stringify(ONBOARDING)].join('|');
-  if (frame === painted && s.screen === paintedScreen && !deleted){ syncStatusBar(); paintLive(); return; }
+  if (frame === painted && (s.screen === paintedScreen || picksText()) && !deleted){ syncStatusBar(); paintLive(); return; }
   painted = frame;
   if (deleted){ LAST.overview = '#/overview'; toast(`${deleted} was deleted`); }
   deleted && S.route === 'overview' || s.phase === 'ready' && paintedPhase !== 'ready' ? route() : render();

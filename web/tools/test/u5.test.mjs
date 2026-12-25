@@ -715,3 +715,20 @@ test('FR_UI_03 U5 a list that could not be read again says so until it can', asy
   delete a.hub.routes['GET /api/v1/checks'];
   await until(() => !/Not up to date/.test(a.text('.utools')), 'read again', 12000);
 });
+
+test('FR_UI_13 U5_8 marked text stays marked while results come in, and the page catches up once it is let go', async (t) => {
+  const a = await open(t, { checks: [check('a'), check('b')] });
+  await paneReady(a, 'a');
+  const marked = a.$('.udet .u-target');
+  const range = a.app.document.createRange();
+  range.selectNodeContents(marked);
+  a.app.window.getSelection().addRange(range);
+  Object.assign(a.hub.checks[1], { name: 'renamed' });
+  a.hub.push('check.updated', { check_id: 'chk_b', status: 'ok' });
+  await until(() => calls(a.hub, 'GET /api/v1/checks').length >= 2, 'the list read again', 5000);
+  await pause(500);
+  assert.equal(a.$('.udet .u-target'), marked);
+  assert.match(String(a.app.window.getSelection()), /example\.net/);
+  a.app.window.getSelection().removeAllRanges();
+  await until(() => a.names().includes('renamed'), 'the new name', 15000);
+});
