@@ -619,3 +619,54 @@ func TestFR_ALERT_05_L8_8_ANewHostWithAFullDiskIsReportedBeforeItHasSixtyPoints(
 		}
 	}
 }
+
+func TestFR_METRIC_08_L8_2_PointsOfAnAgentAFewMinutesAheadCount(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.host("a")
+	for i := range 60 {
+		used := int64(5000 + i*10)
+		w.metric("INSERT INTO host_disks_1m (host_id, mount, ts, used_bytes, total_bytes) VALUES (?, '/var', ?, ?, 10000)",
+			h.id, w.clock.Now().Unix()+int64(i-54)*60, used)
+	}
+	w.forecast()
+	if w.engine.FullIn(h.id, "/var") == nil {
+		t.Error("six of sixty points are ahead of the hub clock and were dropped")
+	}
+}
+
+func TestFR_ALERT_05_L8_AForecastThatCannotBeReadKeepsTheLastOne(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.filling("a", 80, 6)
+	w.forecast()
+	w.metric("ALTER TABLE host_disks_1m RENAME TO elsewhere")
+	if err := w.engine.Forecast(context.Background()); err == nil {
+		t.Fatal("no error")
+	}
+	if w.engine.FullIn(h.id, "/var") == nil {
+		t.Error("one failed read drops the forecast")
+	}
+}
+
+func TestFR_ALERT_05_L8_NothingIsKeptAboutADeletedHostAndReadersGetTheirOwnCopy(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.filling("a", 80, 6)
+	w.wait(90 * time.Second)
+	read := w.engine.fills(h.id)
+	read[0].Mount = "changed"
+	if got := w.engine.fills(h.id)[0].Mount; got != "/var" {
+		t.Error("a reader changed the stored forecast to", got)
+	}
+	w.deleteHost("a")
+	w.forecast()
+	w.engine.mu.Lock()
+	defer w.engine.mu.Unlock()
+	if len(w.engine.spaces) != 0 || len(w.engine.forecasts) != 0 {
+		t.Error("kept after the host was deleted", len(w.engine.spaces), len(w.engine.forecasts))
+	}
+}

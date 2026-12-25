@@ -19,8 +19,7 @@ func TestFR_METRIC_08_L8_TheWiredHubForecastsInTheBackgroundAndShowsIt(t *testin
 	o.Clock, o.Timers = fake, fake
 	seedToken(t, o.Config.DataDir)
 	db := openAt(t, o.Config.DataDir)
-	statements(t, db.Hostwatch.Writer, "UPDATE enrollment_tokens SET expires_at = expires_at + 1000000000",
-		`UPDATE alert_rules SET for_seconds = 0 WHERE preset_key = 'disk_will_fill'`)
+	statements(t, db.Hostwatch.Writer, "UPDATE enrollment_tokens SET expires_at = expires_at + 1000000000")
 	db.Close()
 	var held *sqlitex.DB
 	r := boot(t, o, func(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, error) {
@@ -43,9 +42,10 @@ func TestFR_METRIC_08_L8_TheWiredHubForecastsInTheBackgroundAndShowsIt(t *testin
 		SELECT '`+enrolled["host_id"].(string)+`', '/', `+strconv.FormatInt(now, 10)+` - i * 60, 8000 - i * 10, 10000 FROM n`)
 	beat := func() {
 		t.Helper()
+		used := 8000 + 10*int(fake.Now().Sub(testkit.Epoch)/time.Minute)
 		push := pushOf(fake.Now(), 1)
 		push["sent_at"] = fake.Now().UTC().Format(time.RFC3339)
-		push["samples"] = []map[string]any{{"ts": fake.Now().UTC().Format(time.RFC3339), "disks": []map[string]any{{"mount": "/", "total_bytes": 10000, "used_bytes": 8000}}}}
+		push["samples"] = []map[string]any{{"ts": fake.Now().UTC().Format(time.RFC3339), "disks": []map[string]any{{"mount": "/", "total_bytes": 10000, "used_bytes": used}}}}
 		if status, answer := call(t, r.url+"/agent/v1/push", enrolled["agent_secret"].(string), push); status != http.StatusOK {
 			t.Fatalf("%d %v\n%s", status, answer, logs)
 		}

@@ -215,3 +215,28 @@ func TestFR_METRIC_08_L8_FullIsOnePercentButNeverMoreThanAGigabyte(t *testing.T)
 		}
 	}
 }
+
+func TestFR_METRIC_08_L8_1_AJumpAcrossAHoleInTheDataIsStillAJump(t *testing.T) {
+	var points []storemetrics.DiskPoint
+	for i, p := range line(360, linear(70, 0.1)) {
+		switch {
+		case i >= 180 && i < 240:
+		case i >= 240:
+			p.Used += 10 * gb
+			points = append(points, p)
+		default:
+			points = append(points, p)
+		}
+	}
+	if fit("/", points).Trusted {
+		t.Error("ten points of growth between two readings an hour apart are trusted")
+	}
+}
+
+func TestFR_ALERT_05_L8_8_TheUsageSaidIsRoundedNotCut(t *testing.T) {
+	for v, want := range map[float64]string{76.54: "76.5%", 76.55001: "76.6%", 99.96: "100%"} {
+		if got := rounded(v); got != want {
+			t.Error(v, got)
+		}
+	}
+}
