@@ -126,3 +126,57 @@ test('FR_ALERT_11 FR_NOTIF_03 FR_UI_01 U6a_1 ntfy from nothing to a delivered te
   expect(seen).toEqual([]);
   await csp();
 });
+
+test('FR_UI_01 U6a_9 long names without spaces stay inside their boxes, and a phone keeps its tabs and button', async ({ page }) => {
+  test.setTimeout(120_000);
+  const seen = errors(page);
+  expect((await page.request.post('/api/v1/auth/login', { headers: { Origin: origin }, data: admin })).status()).toBe(200);
+  const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
+  const api = async (url: string, data: object) => (await page.request.post(url, { headers: { Origin: origin, 'X-CSRF-Token': csrf_token }, data })).json();
+  const { secret } = await api('/api/v1/enrollment-tokens', {});
+  const info = { hostname: 'h'.repeat(63), cores: 2, ram_total_bytes: 2 ** 31 };
+  const version = { protocol_version: 1, agent_version: '0.1.0', host: info };
+  const enrolled = await (await page.request.post('/agent/v1/enroll', { headers: { Authorization: `Bearer ${secret}` }, data: version })).json();
+  const ts = new Date().toISOString();
+  expect((await page.request.post('/agent/v1/push', { headers: { Authorization: `Bearer ${enrolled.agent_secret}` }, data: { ...version, sent_at: ts, interval_seconds: 15, samples: [{ ts, cpu_pct: 99 }] } })).status()).toBe(200);
+  const channel = await api('/api/v1/channels', { name: 'K'.repeat(100), type: 'ntfy', default_urgencies: ['today'], config: {} });
+  const made = await api('/api/v1/alert-rules', { name: 'R'.repeat(100), kind: 'metric_threshold', urgency: 'today', scope: { type: 'host', id: enrolled.host_id }, params: { metric: 'cpu', operator: 'above', threshold: 80 }, channel_ids: [channel.id] });
+
+  const spilled = (box: string) =>
+    page.locator(box).evaluate((root) => {
+      const edge = root.getBoundingClientRect().right;
+      return [...root.querySelectorAll('*')].filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > edge + 1).map((e) => `${e.tagName}.${e.className}`);
+    });
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('about:blank');
+    await page.goto(`/?still#/alerts/${made.id}`);
+    await expect(page.locator('.arow').first()).toBeAttached();
+    const row = page.locator(`.arow[data-arg="${made.id}"]`);
+    if (width < 800) await row.click();
+    await expect(page.locator('#aguard')).toContainText('right now on');
+    expect.soft(await spilled('.udet'), `detail ${width}`).toEqual([]);
+    await page.locator('.udet [data-act=aedit]').click();
+    await expect(page.locator('#re-save')).toBeVisible();
+    await expect(page.locator('#re-guards')).toContainText('right now on');
+    expect.soft(await spilled('#modal-scrim .modal'), `editor ${width}`).toEqual([]);
+    await page.locator('#re-cancel').click();
+    await page.goto('about:blank');
+    await page.goto('/?still#/alerts');
+    await page.locator('[data-act=atab][data-arg=channels]').click();
+    await page.locator('[data-act=chedit]').click();
+    await page.locator('#ch-delete').click();
+    expect.soft(await spilled('#modal-scrim .modal'), `delete ${width}`).toEqual([]);
+    await page.keyboard.press('Escape');
+    if (width === 390) {
+      await expect(page.locator('#top .atabs')).toBeVisible();
+      const top = await page.locator('#top [data-act=newrule]').evaluate((e) => e.getBoundingClientRect().top);
+      expect.soft(top, 'New rule below the edge').toBeGreaterThanOrEqual(6);
+      for (const button of await page.locator('#top .atabs .btn').all()) await expect.soft(button).toHaveCSS('text-align', 'center');
+      await page.locator('[data-act=atab][data-arg=rules]').click();
+      await row.click();
+      for (const button of await page.locator('.a-urg .btn').all()) await expect.soft(button).toHaveCSS('text-align', 'center');
+    }
+  }
+  expect(seen.filter((line) => !line.includes('429'))).toEqual([]);
+});

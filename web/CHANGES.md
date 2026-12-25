@@ -78,8 +78,18 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +.warn-ink{color:var(--warn-ink)}.a-mrow .warn-ink{font-size:12px}
 ```
 ```diff css/app.css
++.ach:not(.ed){height:auto;min-height:24px;max-width:100%;line-height:24px;overflow-wrap:anywhere}
+```
+```diff css/app.css
+-.a-urg{width:100%}.a-urg .btn{flex:1}
++.a-urg{width:100%}.a-urg .btn{flex:1;justify-content:center;text-align:center}
+```
+```diff css/app.css
 -.a-todo{font-size:13px;line-height:1.6;color:var(--body);padding:10px 12px;border-radius:10px;background:var(--raise)}
 +.a-todo{white-space:pre-wrap;font-size:13px;line-height:1.6;color:var(--body);padding:10px 12px;border-radius:10px;background:var(--raise)}
+```
+```diff css/app.css
++.a-guard,.a-dest,.m-warn,.m-err,.m-info{overflow-wrap:anywhere}.m-chk,.m-chk span{min-width:0;overflow-wrap:anywhere}
 ```
 ```diff css/app.css
 -.confirm-wrap{position:relative;display:inline-flex}
@@ -97,8 +107,8 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 Reason: a script or the stylesheet that fails to load must not leave a blank or unstyled page without a word. `index.html` carries one sentence; `boot.js` removes it once everything before it ran and the styles applied, and the stylesheet keeps it invisible for the first 4 seconds. IDs: FR-UI-04.
 
 ```diff css/app.css
-+  .top:has(.atabs){flex-wrap:wrap}.top:has(.atabs) .crumb{margin-right:auto}.top:has(.atabs) .top-acts{display:contents}
-+  .top-acts .seg.atabs{display:flex;order:1;flex:1 0 100%;margin-bottom:8px}.top-acts .seg.atabs .btn{flex:1}
++  .top:has(.atabs){flex-wrap:wrap;padding-top:calc(env(safe-area-inset-top,0px) + 7px)}.top:has(.atabs) .crumb{margin-right:auto}.top:has(.atabs) .top-acts{display:contents}
++  .top-acts .seg.atabs{display:flex;order:1;flex:1 0 100%;margin-bottom:8px}.top-acts .seg.atabs .btn{flex:1;justify-content:center;text-align:center}
 ```
 ```diff css/app.css
 +.boot-fail{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;z-index:200;visibility:hidden;animation:boot-fail 0s 4s forwards}
