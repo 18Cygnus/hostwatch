@@ -24,6 +24,8 @@ var hubWaiters = map[string]bool{
 	internal + "api.(*Feed).ServeHTTP":    false,
 	internal + "notify.(*Outbox).Run":     true,
 	internal + "notify.(*Outbox).deliver": false,
+	internal + "check.(*Scheduler).Run":   true,
+	internal + "check.(*Scheduler).work":  false,
 }
 
 type hubTimers struct {
@@ -100,7 +102,7 @@ func (h *hubTimers) settle(ctx context.Context, ready *readiness) {
 func stopped() {
 	await("a hub goroutine outlived the stop", func() bool {
 		return !slices.ContainsFunc(goroutines(), func(g string) bool {
-			return slices.ContainsFunc([]string{"hub.", "api.", "notify.", "store/"}, func(p string) bool { return strings.Contains(g, "\n"+internal+p) })
+			return slices.ContainsFunc([]string{"hub.", "api.", "check.", "notify.", "store/"}, func(p string) bool { return strings.Contains(g, "\n"+internal+p) })
 		})
 	})
 }

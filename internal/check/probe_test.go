@@ -142,21 +142,29 @@ func TestFR_CHECK_12_AHubWithNoWayOutSaysWhy(t *testing.T) {
 	if out, err := exec.Command("ip", "route", "show").CombinedOutput(); err == nil && len(out) > 0 {
 		t.Fatalf("this namespace has a route out: %s", out)
 	}
-	p := New(netguard.New(func() bool { return false }), clock.Real{})
-	for name, c := range map[string]struct {
-		spec   Spec
-		reason Code
-	}{
-		"http to an address": {httpSpec("http://192.0.2.1/"), Unreachable},
-		"tcp to an address":  {tcpSpec(net.JoinHostPort("192.0.2.1", "443")), Unreachable},
-		"tcp to IPv6":        {tcpSpec("[2001:db8::1]:443"), Unreachable},
-		"ping to an address": {pingSpec("192.0.2.1"), Unreachable},
-		"http to a name":     {httpSpec("https://nothing.example.com/"), DNS},
-		"tcp to a name":      {tcpSpec("nothing.example.com:443"), DNS},
-		"ping to a name":     {pingSpec("nothing.example.com"), DNS},
-	} {
-		if got := p.Probe(t.Context(), c.spec); got.OK || got.Error != c.reason {
-			t.Error(name, "ok", got.OK, "error", got.Error, "want", c.reason)
+	ip := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("ip", args...).CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
 		}
+	}
+	ip("link", "set", "lo", "up")
+	p := New(netguard.New(func() bool { return false }), clock.Real{})
+	for name, spec := range map[string]Spec{
+		"http to an address": httpSpec("http://192.0.2.1/"),
+		"tcp to an address":  tcpSpec(net.JoinHostPort("192.0.2.1", "443")),
+		"tcp to IPv6":        tcpSpec("[2001:db8::1]:443"),
+		"ping to an address": pingSpec("192.0.2.1"),
+		"http to a name":     httpSpec("https://nothing.example.com/"),
+		"tcp to a name":      tcpSpec("nothing.example.com:443"),
+		"ping to a name":     pingSpec("nothing.example.com"),
+	} {
+		if got := p.Probe(t.Context(), spec); got.OK || got.Error != HubOffline {
+			t.Error(name, "ok", got.OK, "error", got.Error, "want", HubOffline)
+		}
+	}
+	ip("route", "add", "default", "dev", "lo")
+	if got := p.Probe(t.Context(), tcpSpec("nothing.example.com:443")); got.Error != DNS {
+		t.Error("with a route out an unknown name is the target's problem", got.Error)
 	}
 }

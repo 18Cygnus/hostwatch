@@ -4,12 +4,15 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/audit"
 	"github.com/18cygnus/hostwatch/internal/ids"
+	"github.com/18cygnus/hostwatch/internal/netguard"
 	"github.com/18cygnus/hostwatch/internal/proto"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
@@ -58,6 +61,7 @@ func (s *Service) Enroll(ctx context.Context, token, remoteIP string, r *proto.E
 		Region:     *cmp.Or(r.Region, new(string)),
 		Facts:      hostFacts(r.AgentVersion, &r.Host),
 	}
+	event := " enrolled"
 	response := proto.EnrollResponse{HostID: host.ID, AgentSecret: secret, ServerTime: now.UTC().Truncate(time.Second)}
 	err := s.db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
 		t, err := usableToken(ctx, tx, token, now)
@@ -102,6 +106,15 @@ func (s *Service) Enroll(ctx context.Context, token, remoteIP string, r *proto.E
 			return err
 		}
 		response.Name = host.Name
+		if t.AutoPing {
+			made, err := autoPing(ctx, tx, host, r.Host.Addresses, now)
+			if err != nil {
+				return err
+			}
+			if !made {
+				event = " enrolled without a ping check, it has no public address"
+			}
+		}
 		s.remember(host.SecretHash, host.ID)
 		return audit.Write(tx, now, audit.Entry{ActorLabel: "agent:" + host.ID, Action: "host.enroll", TargetType: "host", TargetID: host.ID,
 			IP: remoteIP, Meta: map[string]any{"name": host.Name, "token_prefix": t.Prefix}})
@@ -121,12 +134,33 @@ func (s *Service) Enroll(ctx context.Context, token, remoteIP string, r *proto.E
 		if err := storemetrics.EnsurePresence(ctx, tx, host.ID, now.Unix()); err != nil {
 			return err
 		}
-		return storemetrics.HostEnrolled(ctx, tx, host.ID, response.Name+" enrolled", now.Unix())
+		return storemetrics.HostEnrolled(ctx, tx, host.ID, response.Name+event, now.Unix())
 	})
 	if err != nil {
 		s.log.Error("enrolled host has no presence row or event yet", "host_id", host.ID, "error", err)
 	}
 	return response, nil
+}
+
+var publicOnly = netguard.New(func() bool { return false })
+
+func autoPing(ctx context.Context, tx *sqlitex.Tx, h storeconfig.Host, addresses []string, now time.Time) (made bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	i := slices.IndexFunc(addresses, func(address string) bool {
+		if _, err := netip.ParseAddr(address); err != nil {
+			return false
+		}
+		_, err := publicOnly.Resolve(ctx, address)
+		return err == nil
+	})
+	if i < 0 {
+		return false, nil
+	}
+	c := storeconfig.NewCheck(now.Unix())
+	c.ID, c.Name, c.Type, c.Target = ids.New(ids.Check, now), h.Name, "icmp", addresses[i]
+	c.HostID, c.GroupID, c.AutoCreated = h.ID, h.GroupID, true
+	return true, storeconfig.SaveCheck(ctx, tx, c)
 }
 
 func (s *Service) EnrollRefused(ctx context.Context, remoteIP, code string) error {

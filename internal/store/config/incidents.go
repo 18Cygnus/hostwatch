@@ -14,19 +14,25 @@ type ClosedIncident struct {
 }
 
 type Closing struct {
-	Reason, Text, ActorUserID, ActorLabel string
-	At                                    time.Time
+	Reason, Event, Text, ActorUserID, ActorLabel string
+	At                                           time.Time
 }
 
 func CloseRuleIncidents(ctx context.Context, tx *sqlitex.Tx, ruleOrScopeID string, c Closing) ([]ClosedIncident, error) {
-	if _, err := tx.ExecContext(ctx, `UPDATE incidents SET manual_latch = 0
-		WHERE rule_id IN (SELECT id FROM alert_rules WHERE ?1 IN (id, scope_id)) AND manual_latch = 1`, ruleOrScopeID); err != nil {
+	return closeIncidents(ctx, tx, "rule_id IN (SELECT id FROM alert_rules WHERE ?1 IN (id, scope_id))", ruleOrScopeID, c)
+}
+
+func CloseCheckIncidents(ctx context.Context, tx *sqlitex.Tx, checkID string, c Closing) ([]ClosedIncident, error) {
+	return closeIncidents(ctx, tx, "subject_type = 'check' AND check_id = ?1", checkID, c)
+}
+
+func closeIncidents(ctx context.Context, tx *sqlitex.Tx, where, id string, c Closing) ([]ClosedIncident, error) {
+	if _, err := tx.ExecContext(ctx, "UPDATE incidents SET manual_latch = 0 WHERE manual_latch = 1 AND "+where, id); err != nil {
 		return nil, err
 	}
 	rows, err := tx.QueryContext(ctx, `UPDATE incidents SET status = 'resolved', resolved_at = ?2, resolve_reason = ?3,
 			next_repeat_at = NULL, held_since = NULL
-		WHERE rule_id IN (SELECT id FROM alert_rules WHERE ?1 IN (id, scope_id)) AND status IN ('open', 'ack')
-		RETURNING id, severity, host_id, check_id`, ruleOrScopeID, c.At.Unix(), c.Reason)
+		WHERE status IN ('open', 'ack') AND `+where+` RETURNING id, severity, host_id, check_id`, id, c.At.Unix(), c.Reason)
 	if err != nil {
 		return nil, err
 	}
@@ -44,8 +50,8 @@ func CloseRuleIncidents(ctx context.Context, tx *sqlitex.Tx, ruleOrScopeID strin
 	}
 	for _, i := range closed {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO incident_events (id, incident_id, ts, type, text, actor_user_id, actor_label)
-			VALUES (?, ?, ?, 'resolved', ?, nullif(?, ''), ?)`,
-			ids.New(ids.IncidentEvent, c.At), i.ID, c.At.Unix(), c.Text, c.ActorUserID, c.ActorLabel); err != nil {
+			VALUES (?, ?, ?, ?, ?, nullif(?, ''), ?)`,
+			ids.New(ids.IncidentEvent, c.At), i.ID, c.At.Unix(), c.Event, c.Text, c.ActorUserID, c.ActorLabel); err != nil {
 			return nil, err
 		}
 	}

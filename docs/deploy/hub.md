@@ -121,7 +121,7 @@ sudo sysctl --system
 
 This lets every group on the machine open ping sockets. Without it a ping check reports that ping is not permitted on this machine, not that the target is down. Delete the file when you remove the hub.
 
-A DNS server that does not answer the question for the IPv6 address (AAAA) of a name makes every check of that name fail. Give such a check the IP address instead.
+A DNS server that does not answer the question for the IPv6 address (AAAA) of a name makes every check of that name fail. Give a ping or TCP check the IP address instead. An HTTPS check of the address fails with a TLS error, because the certificate is for the name, so there the DNS server has to answer.
 
 ## Logs
 

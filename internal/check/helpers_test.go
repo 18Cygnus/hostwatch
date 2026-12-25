@@ -205,7 +205,11 @@ func answerDNS(c net.Conn, table map[string][]string, delay time.Duration) {
 	c.Write(out)
 }
 
-func prober() *Prober { return New(testkit.Guard(), clock.Real{}) }
+func prober() *Prober {
+	p := New(testkit.Guard(), clock.Real{})
+	p.routed = func() bool { return true }
+	return p
+}
 
 func httpSpec(url string) Spec {
 	return Spec{Type: HTTP, Target: url, Timeout: 5 * time.Second, Method: "GET", ExpectedStatus: "200-399", MaxRedirects: 5}
