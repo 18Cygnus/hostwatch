@@ -1260,3 +1260,36 @@ test('FR_ALERT_15 U6a_6 what is over the line is asked again every 30 s while it
   await until(() => a.text('#aguard').includes('web-9'), 'the new host');
   assert.equal(later.length, 1);
 });
+
+test('FR_UI_13 U6a_9 a redraw waits while a button is held down, so the click is not lost, on any page', async (t) => {
+  const a = await open(t, { rules: [disk(), seeded()] });
+  const mouse = (element, type) => element.dispatchEvent(new a.app.window.MouseEvent(type, { bubbles: true, button: 0 }));
+  const press = async (selector, event, shown) => {
+    const held = a.$(selector);
+    mouse(held, 'pointerdown');
+    event();
+    await pause(500);
+    assert.equal(a.$(selector), held, selector);
+    mouse(held, 'pointerup');
+    mouse(held, 'click');
+    await until(shown, `the click on ${selector}`);
+  };
+  await a.app.go('#/alerts/rul_offline');
+  await until(() => a.text('.udet h2') === 'Host offline', 'the rule');
+  await press('.arow[data-arg=rul_disk] .a-name', () => { a.hub.rules[1].name = 'Host gone'; a.hub.push('rule.state_changed', { rule_id: 'rul_offline', state: 'ok' }); }, () => a.text('.udet h2') === 'Disk almost full' && a.text('.arow[data-arg=rul_offline] .a-nm') === 'Host gone');
+  await a.app.go('#/overview');
+  await until(() => a.$('tr.row'), 'the overview');
+  const down = { host_id: 'hst_web-1', status: 'crit', status_reason: 'No heartbeat', presence_state: 'offline', latest: null };
+  await press('tr.row .hn-t', () => a.hub.push('host.updated', down), () => !!a.$('.detail h1'));
+});
+
+test('FR_UI_13 U6a_9 a drag that ends without a click still lets the page redraw', async (t) => {
+  const a = await open(t, { rules: [disk()] });
+  const mouse = (type) => a.$('.ulist').dispatchEvent(new a.app.window.MouseEvent(type, { bubbles: true, button: 0 }));
+  mouse('pointerdown');
+  a.hub.rules[0].name = 'renamed';
+  a.hub.push('rule.state_changed', { rule_id: 'rul_disk', state: 'ok' });
+  await pause(400);
+  mouse('pointerup');
+  await until(() => a.text('.arow .a-nm') === 'renamed', 'redrawn');
+});
