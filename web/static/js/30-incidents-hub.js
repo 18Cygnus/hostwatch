@@ -1,5 +1,5 @@
 const INC_PAGE = 50;
-const INB = {q: '', typed: '', want: INC_PAGE, follow: null, busy: false, acted: 0, timer: 0, scroll: 0, hash: ''};
+const INB = {q: '', typed: '', want: INC_PAGE, follow: null, busy: false, timer: 0, scroll: 0, hash: ''};
 const STEP_WANT = new Map();
 let HUB_INC = null;
 
@@ -29,12 +29,12 @@ function incidentsData(){
   const id = S.inc, base = listBase(), want = INB.want;
   return {key: `incidents/${base}|${want}/${id}`, keep: 'incidents', everyMs: 60000,
     stale: (name, body) => name === 'incident.changed' ? (body.incident_id === id ? ['list', 'detail'] : ['list']) : name === 'host.updated' && body.edited && ['list', 'detail'],
-    load: async function load(get, had, due){
-      const acted = INB.acted, fresh = part => due.has('all') || due.has(part);
+    load: async (get, had, due) => {
+      const fresh = part => due.has('all') || due.has(part);
       const list = had?.list.base === base && had.list.want === want && !fresh('list') ? had.list : await readList(get, base, want);
       const pick = id ?? list.items[0]?.id;
       const detail = !pick ? null : had?.detail?.id === pick && !fresh('detail') ? had.detail : await readDetail(get, pick);
-      return acted === INB.acted ? {list, detail} : load(get, had, due);
+      return {list, detail};
     }};
 }
 
@@ -52,7 +52,7 @@ function paintIncidents(s){
     if (detail.incident){
       S.tab = detail.incident.status;
       const group = STORE.state.hosts.get(detail.incident.host?.id)?.group.name;
-      if (group && S.scope !== 'All' && group !== S.scope && !HUB_INC.list.items.some(i => i.id === detail.id)) S.scope = 'All';
+      if (group && S.scope !== 'All' && group !== S.scope) S.scope = 'All';
     }
   }
   if (S.route === 'incidents' && !S.inc && HUB_INC?.list.base === listBase()) S.inc = HUB_INC.list.items[0]?.id ?? null;
@@ -63,9 +63,9 @@ function paintIncidents(s){
 const hubRows = () => [...(HUB_INC?.list.items ?? []).map(incidentRow), ...INC];
 
 function hubRouteIncident(id){
-  const view = document.getElementById('view'), opening = !!id && id !== S.inc;
-  if (id){
-    if (opening || !mIncOpen) INB.follow = id;
+  const view = document.getElementById('view');
+  if (id && (id !== S.inc || !mIncOpen)){
+    if (!view.querySelector(`.inbox [data-arg="${CSS.escape(id)}"]`)) INB.follow = id;
     if (isMobile()){ if (view.querySelector('.split2:not(.m-story)')) INB.scroll = view.scrollTop; queueMicrotask(() => view.scrollTop = 0); }
     S.inc = id; mIncOpen = true;
   } else if (view.querySelector('.split2.m-story')) queueMicrotask(() => view.scrollTop = INB.scroll);
@@ -146,6 +146,10 @@ function detailHTML(detail){
       </div></div>${actionsHTML(detail)}`;
 }
 const incBars = (...sizes) => sizes.map(([height, width]) => html`<i class="sk-b" style="height:${height}px;width:${width}%"></i>`);
+function staleHTML(){
+  const error = STORE.state.screen?.error;
+  return error && !error.unreachable ? html`<p class="mu u-none">Not up to date. ${error.message} Trying again.</p>` : '';
+}
 function hubStoryHTML(){
   const error = STORE.state.screen?.error, detail = HUB_INC?.detail;
   const waiting = () => error ? html`<p class="mu u-none">${error.message} Trying again.</p>` : html`<div class="doc sk-page" aria-busy="true" aria-label="Loading">${incBars([12, 18], [24, 52], [14, 86], [14, 70], [160, 100])}</div>`;
@@ -156,7 +160,7 @@ function hubStoryHTML(){
   }
   if (detail?.id !== S.inc) return waiting();
   if (detail.gone) return html`<div class="empty-page"><div class="empty-card"><h2>This incident is not here</h2><p>Resolved incidents are removed after a while. The link may also be wrong.</p><p><button class="chart-act btn" data-act="mincback">Show incidents</button></p></div></div>`;
-  return html`${error && !error.unreachable ? html`<p class="mu u-none">Not up to date. ${error.message} Trying again.</p>` : ''}${detailHTML(detail)}`;
+  return html`${mIncOpen ? staleHTML() : ''}${detailHTML(detail)}`;
 }
 function hubInboxHTML(){
   const list = HUB_INC?.list;
@@ -174,7 +178,7 @@ function hubIncidentsHTML(){
   return html`<div class="split2${mIncOpen ? ' m-story' : ''}"><div class="ilist" data-of="${listBase()}">${healthHTML()}
     ${incTabsHTML(status => counts?.[status] ?? '')}
     ${searchable ? html`<label class="search inc-search">${I.search}<input id="iq" type="search" placeholder="Search incident titles" value="${INB.typed}" autocomplete="off" aria-label="Search incident titles"></label>` : ''}
-    <div class="inbox">${hubInboxHTML()}</div>
+    ${mIncOpen ? '' : staleHTML()}<div class="inbox">${hubInboxHTML()}</div>
   </div><div class="story" data-of="${S.inc ?? ''}">${hubStoryHTML()}</div></div>`;
 }
 
@@ -188,7 +192,6 @@ function keepIncident(incident){
     if (s.incidents) s.incidents.open += (incident.status === 'open') - (had.status === 'open');
   }
   if (s.incidents) s.incidents.items = s.incidents.items.map(i => i.id === incident.id ? incident : i);
-  INB.acted++;
   paintIncidents(s);
 }
 const readIncident = id => STORE.request('GET', `/incidents/${id}`).then(detail => detail.incident, () => null);
@@ -236,7 +239,6 @@ async function hubStep(n){
       answer = await STORE.request('PUT', `/incidents/${detail.id}/runbook/${n}`, {checked: sent});
     } while (STEP_WANT.get(key) !== sent);
     const kept = HUB_INC?.detail;
-    INB.acted++;
     STORE.pull(['detail']);
     if (kept?.id === detail.id) kept.checked_steps = [...kept.checked_steps.filter(x => x !== n), ...answer.checked_steps.includes(n) ? [n] : []];
   } catch (error) { showError(error); }

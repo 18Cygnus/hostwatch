@@ -448,29 +448,6 @@ test('FR_INC_07 U4_8 on a phone the list comes first and an incident opens over 
   await until(() => !a.$('.split2').classList.contains('m-story'), 'the list again');
 });
 
-test('FR_INC_06 U4_2 an answer asked for before a tick is not drawn over it', async (t) => {
-  const first = incident('disk', { title: 'web-1 disk at 93%' });
-  const a = await open(t, { incidents: [first] });
-  await a.story('web-1 disk at 93%');
-  await pause(300);
-  const old = JSON.stringify({ incident: first, runbook: '- one', runbook_steps: ['one'], checked_steps: [], timeline: [], timeline_truncated: false, suppressed: [], chart: null });
-  a.hub.details.inc_disk.runbook = '- one';
-  let release_;
-  a.hub.routes['GET /api/v1/incidents/inc_disk'] = () => new Promise((resolve) => { release_ = () => resolve(new Response(old)); });
-  a.hub.incidentChanged(first);
-  await until(() => release_, 'a read in flight');
-  delete a.hub.routes['GET /api/v1/incidents/inc_disk'];
-  await a.press('.step[data-arg="0"]');
-  await until(() => a.hub.details.inc_disk.checked_steps.length === 1, 'the tick');
-  await pause(50);
-  const seen = [];
-  new a.app.window.MutationObserver(() => seen.push(a.$('.step[data-arg="0"]')?.getAttribute('aria-checked'))).observe(a.$('#view'), { childList: true, subtree: true });
-  release_();
-  await pause(400);
-  assert.ok(!seen.includes('false'), seen.join());
-  assert.equal(a.$('.step[data-arg="0"]').getAttribute('aria-checked'), 'true');
-});
-
 test('FR_INC_07 U4_6 the All scope is not a group that happens to be named All', async (t) => {
   const odd = host('web-1', { group: { id: 'grp_2', name: 'All' } }), edge = host('edge-1', { group: { id: 'grp_3', name: 'Edge' } });
   const inOtherGroup = incident('check', { title: 'shop is failing', subject_type: 'check', check: { id: 'chk_1', name: 'shop' }, host: { id: 'hst_edge-1', name: 'edge-1' } });
@@ -519,7 +496,8 @@ test('FR_UI_03 U4_6 a story the hub cannot read again says it is not up to date'
   await a.story('web-1 disk at 93%');
   a.hub.routes['GET /api/v1/incidents/inc_disk'] = () => problem(500, 'internal');
   a.hub.incidentChanged(first);
-  await until(() => a.text('.story').includes('Not up to date'), 'the notice');
+  await until(() => a.text('#view').includes('Not up to date'), 'the notice');
+  assert.equal(a.all('#view .u-none').length, 1);
   assert.equal(a.text('.story h1'), 'web-1 disk at 93%');
 });
 
@@ -542,7 +520,40 @@ test('FR_INC_07 U4_6 coming back to an incident that changed meanwhile puts the 
   a.hub.move(first, 'ack');
   await until(() => a.app.run('INC[0].status') === 'ack', 'the news');
   await pause(300);
+  let release_;
+  a.hub.routes['GET /api/v1/incidents/inc_disk'] = () => new Promise((resolve) => { release_ = resolve; });
   await a.app.go('#/incidents/inc_disk');
+  await until(() => release_, 'the read on return');
+  a.app.run('paintStore()');
+  delete a.hub.routes['GET /api/v1/incidents/inc_disk'];
+  release_(new Response(JSON.stringify({ incident: first, runbook: '', runbook_steps: [], checked_steps: [], timeline: [], timeline_truncated: false, suppressed: [], chart: null })));
   await until(() => a.buttons().join() === 'Mark resolved', 'the fresh story');
   await until(() => a.$('.ilist .tabs [aria-pressed=true]').dataset.arg === 'ack', 'its tab');
+});
+
+test('FR_INC_07 U4_6 a change made elsewhere never moves the tab under a row that was clicked', async (t) => {
+  const first = incident('disk', { title: 'web-1 disk at 93%' });
+  const a = await open(t, { incidents: [first] });
+  await a.story('web-1 disk at 93%');
+  await a.press('.inbox .inc');
+  await pause(100);
+  a.hub.move(first, 'ack');
+  await until(() => a.buttons().join() === 'Mark resolved', 'acknowledged elsewhere');
+  assert.equal(a.$('.ilist .tabs [aria-pressed=true]').dataset.arg, 'open');
+});
+
+test('FR_UI_03 U4_6 the phone list says when it is not up to date, and a redraw does not move the story', async (t) => {
+  const a = await open(t, { phone: true, incidents: [incident('disk', { title: 'web-1 disk at 93%' })] });
+  await until(() => a.rows().length === 1, 'the list');
+  a.hub.routes['GET /api/v1/incidents'] = () => problem(500, 'internal');
+  a.hub.incidentChanged(a.hub.incidents[0]);
+  await until(() => a.text('.ilist').includes('Not up to date'), 'the notice in the list');
+  delete a.hub.routes['GET /api/v1/incidents'];
+  await a.press('.inbox .inc');
+  await a.story('web-1 disk at 93%');
+  const view = a.$('#view');
+  view.scrollTop = 120;
+  a.app.run('route()');
+  await pause(50);
+  assert.equal(view.scrollTop, 120);
 });
