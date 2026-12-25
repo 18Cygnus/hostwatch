@@ -170,6 +170,18 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +  .inc-live .cols>.block:first-child{order:1;margin-top:18px}
 +  .inc-live :is(.facts,.chart),.inc-live .cols>.block+.block{order:2}
 +  .inc-live .cols>.block+.block{margin-top:22px}}
++.step{position:relative}
++.step-tick{display:flex}
++button.step-tick::after{content:"";position:absolute;inset:0}
++.step:has(>[aria-checked=true]) .box{background:var(--text);box-shadow:none;color:var(--bg)}
++.step:has(>[aria-checked=true]) .box .n{display:none}
++.step:has(>[aria-checked=true]) .box svg{display:block}
++.step:has(>[aria-checked=true]) .s{color:var(--faint);text-decoration:line-through}
++.cmd{position:relative;z-index:1;max-width:100%;padding:0;text-align:left;vertical-align:baseline}
++.cmd::after{content:"";position:absolute;inset:-10px -4px}
++.cmd code{overflow-wrap:anywhere}
++@media (hover:hover) and (pointer:fine){.cmd:hover code{color:var(--accent)}}
++.cmd:active code{background:var(--line)}
 ```
 
 ## Alert rules and channels (U6, first part)
@@ -203,6 +215,7 @@ IDs: FR-UI-01, FR-UI-13, FR-ALERT-02, FR-ALERT-11, FR-ALERT-13, FR-ALERT-15, FR-
 - Where the story is narrow (phone, tablet rail) the runbook comes before the facts and the chart, so what broke, since when and what to do are on the first screen.
 - A change made elsewhere updates the story on screen and never swaps the incident or the tab under the reader.
 - A link to an incident that no longer exists says so.
+- A command between backticks in a runbook step is copied by a tap or Enter, and the step stays as it was. The tick is the number in front, and the rest of the row ticks too.
 - While an incident is open, Acknowledge is the main button and Mark resolved the second one. Once it is acknowledged Mark resolved is the main button. The prototype has Mark resolved as the main button all along. Place and order are the same.
 
 IDs: FR-INC-02, FR-INC-06, FR-INC-07, FR-UI-01.

@@ -181,27 +181,27 @@ test('FR_INC_06 FR_UI_14 U4_3 the runbook keeps its prose, code and steps, and e
   assert.equal(block().querySelector('code').textContent, 'du -sh /var/*');
   assert.equal(a.app.document.querySelector('img'), null);
   assert.match(a.text('.actbar .who'), /0 of 3 steps done/);
-  await a.press('.step[data-arg="1"]');
-  assert.equal(a.$('.step[data-arg="1"]').getAttribute('aria-checked'), 'true', 'ticked before the hub answers');
+  await a.press('[data-act=check][data-arg="1"]');
+  assert.equal(a.$('[data-act=check][data-arg="1"]').getAttribute('aria-checked'), 'true', 'ticked before the hub answers');
   await until(() => a.calls('PUT /api/v1/incidents/inc_disk/runbook/1').length === 1, 'the write');
   assert.deepEqual(a.calls('PUT /api/v1/incidents/inc_disk/runbook/1')[0].body, { checked: true });
   await until(() => a.text('.actbar .who').includes('1 of 3 steps done'), 'the count');
   a.hub.details.inc_disk.checked_steps = [0, 1];
   a.hub.incidentChanged(first);
-  await until(() => a.$('.step[data-arg="0"]').getAttribute('aria-checked') === 'true', 'a tick of another admin');
+  await until(() => a.$('[data-act=check][data-arg="0"]').getAttribute('aria-checked') === 'true', 'a tick of another admin');
   assert.match(a.text('.actbar .who'), /2 of 3 steps done/);
 });
 
 test('FR_INC_06 U4_3 two quick presses on one step end where the second left it', async (t) => {
   const a = await open(t, { incidents: [incident('disk', { title: 'web-1 disk at 93%' })] });
   await a.story('web-1 disk at 93%');
-  a.$('.step[data-arg="0"]').click();
-  await a.press('.step[data-arg="0"]');
-  assert.equal(a.$('.step[data-arg="0"]').getAttribute('aria-checked'), 'false');
+  a.$('[data-act=check][data-arg="0"]').click();
+  await a.press('[data-act=check][data-arg="0"]');
+  assert.equal(a.$('[data-act=check][data-arg="0"]').getAttribute('aria-checked'), 'false');
   await until(() => a.calls('PUT /api/v1/incidents/inc_disk/runbook/0').length === 2, 'both writes');
   await pause(300);
   assert.deepEqual(a.calls('PUT /api/v1/incidents/inc_disk/runbook/0').map((c) => c.body.checked), [true, false]);
-  assert.equal(a.$('.step[data-arg="0"]').getAttribute('aria-checked'), 'false');
+  assert.equal(a.$('[data-act=check][data-arg="0"]').getAttribute('aria-checked'), 'false');
   assert.deepEqual(a.hub.details.inc_disk.checked_steps, []);
 });
 
@@ -219,7 +219,7 @@ test('FR_INC_06 U4_3 200 steps keep their numbers, and no runbook is said plainl
   const a = await open(t, { incidents: [incident('many', { title: 'many' }), incident('none', { title: 'none', opened_at: at(-9 * 60000) })], details: { inc_many: { runbook: long }, inc_none: { runbook: '' } } });
   await a.story('many');
   assert.equal(a.all('.story .step').length, 200);
-  await a.press('.step[data-arg="199"]');
+  await a.press('[data-act=check][data-arg="199"]');
   await until(() => a.calls('PUT /api/v1/incidents/inc_many/runbook/199').length === 1, 'the last step');
   await a.press('.inbox [data-arg=inc_none]');
   await a.story('none');
@@ -392,9 +392,9 @@ test('FR_UI_03 U4_8 offline, nothing can be changed and it says why', async (t) 
   await a.story('web-1 disk at 93%');
   a.app.run("setDataState('offline')");
   assert.equal(a.$('.actbar [data-arg=ack]').getAttribute('aria-disabled'), 'true');
-  assert.equal(a.$('.step').getAttribute('aria-disabled'), 'true');
+  assert.equal(a.$('[data-act=check]').getAttribute('aria-disabled'), 'true');
   a.$('.actbar [data-arg=ack]').click();
-  a.$('.step').click();
+  a.$('[data-act=check]').click();
   await pause(100);
   assert.equal(a.hub.calls.filter((c) => /^(POST|PUT) \/api\/v1\/incidents/.test(c.key)).length, 0);
 });
@@ -857,4 +857,23 @@ test('FR_INC_07 U4_2 the badge follows the answer of an action at once', async (
   await until(() => a.buttons().join() === 'Mark resolved', 'the answer');
   assert.equal(a.badge(), '1');
   assert.equal(a.tab('ack'), '1');
+});
+
+test('FR_INC_06 U4_3 a command in a step is copied by a tap, and the step stays unticked', async (t) => {
+  for (const role of ['admin', 'viewer']) {
+    const a = await open(t, { role, incidents: [incident('disk')] });
+    await a.story('disk title');
+    const copied = [];
+    a.app.window.document.execCommand = () => copied.push(a.app.window.getSelection().toString()) > 0;
+    const command = a.$('.story .step .cmd');
+    assert.equal(command.tagName, 'BUTTON');
+    assert.equal(command.textContent, 'df -h');
+    assert.equal(a.$('.story .step [role=checkbox] .cmd'), null, 'the command is not inside the tick');
+    command.click();
+    await until(() => a.text('#toasts').includes('Copied: df -h'), 'the feedback');
+    assert.deepEqual(copied, ['df -h']);
+    await pause(100);
+    assert.equal(a.calls('PUT /api/v1/incidents/inc_disk/runbook/0').length, 0);
+    assert.equal(a.$('.story .step [role=checkbox]').getAttribute('aria-checked'), 'false');
+  }
 });

@@ -136,8 +136,8 @@ test('FR_INC_02 FR_INC_06 FR_INC_07 U4_1 U4_2 U4_3 a host that stops and a faili
   await expect(buttons(page)).toHaveText(['Mark resolved']);
   await expect(page.locator('#side [data-arg=incidents] .badge')).toHaveText('2');
 
-  await page.locator('.step').first().click();
-  await expect(other.locator('.step[aria-checked=true]')).toHaveCount(1);
+  await page.locator('[data-act=check]').first().click();
+  await expect(other.locator('[data-act=check][aria-checked=true]')).toHaveCount(1);
   await Promise.all([page.locator('.actbar [data-arg=resolved]').click(), other.locator('.actbar [data-arg=resolved]').tap()]);
   await expect(buttons(page)).toHaveText(['Reopen']);
   await expect(buttons(other)).toHaveText(['Reopen']);
@@ -219,7 +219,7 @@ test('FR_UI_02 U4_8 the keyboard alone reads, moves between incidents, ticks a s
   await expect(heading(page)).toHaveText(titles[0]);
   await page.locator('.ilist .tabs [data-arg=open]').click();
   await expect(heading(page)).toHaveText(open[0].title);
-  const step = page.locator('.step').first();
+  const step = page.locator('[data-act=check]').first();
   await step.focus();
   await page.keyboard.press('Space');
   await expect(step).toHaveAttribute('aria-checked', 'true');

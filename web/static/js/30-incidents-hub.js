@@ -135,14 +135,16 @@ function hubChartHTML(chart, incident){
     <div class="xaxis mono">${ticks.map(t => html`<span>${t}</span>`)}</div></div>`;
 }
 const tickedSteps = detail => detail.runbook_steps.map((_, n) => STEP_WANT.get(`${detail.id}/${n}`) ?? detail.checked_steps.includes(n));
+const commandsHTML = text => text.split(/`([^`]+)`/).map((t, i) => i % 2 ? html`<button class="cmd" data-act="copycmd" data-arg="${t}" title="Copy"><code>${t}</code></button>` : t);
 function runbookHTML(detail){
   const ticked = tickedSteps(detail), held = readOnly() ? html`aria-disabled="true" title="${RO_WHY}"` : '';
   let n = 0;
   const lines = detail.runbook.split('\n').map(line => {
     if (!line.startsWith('- ')) return line.trim() ? html`<p class="rb-p">${stepHTML(line)}</p>` : '';
-    const at = n++, inner = html`<span class="box"><span class="n num">${at + 1}</span>${I.check}</span><span class="s">${stepHTML(line.slice(2))}</span>`;
-    return CAN_WRITE ? html`<button class="step btn" role="checkbox" aria-checked="${ticked[at]}" data-act="check" data-arg="${at}" ${held}>${inner}</button>`
-      : html`<div class="step" role="checkbox" aria-readonly="true" aria-checked="${ticked[at]}">${inner}</div>`;
+    const at = n++, box = html`<span class="box"><span class="n num">${at + 1}</span>${I.check}</span>`;
+    const tick = CAN_WRITE ? html`<button class="step-tick" role="checkbox" aria-checked="${ticked[at]}" aria-labelledby="step-${at}" data-act="check" data-arg="${at}" ${held}>${box}</button>`
+      : html`<span class="step-tick" role="checkbox" aria-readonly="true" aria-checked="${ticked[at]}" aria-labelledby="step-${at}">${box}</span>`;
+    return html`<div class="step">${tick}<span class="s" id="step-${at}">${commandsHTML(line.slice(2))}</span></div>`;
   });
   return detail.runbook.trim() ? lines : html`<p class="mu p-soon">This rule has no runbook.</p>`;
 }
