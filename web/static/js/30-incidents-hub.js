@@ -1,6 +1,6 @@
 const INC_PAGE = 50;
-const INB = {q: '', typed: '', want: INC_PAGE, follow: null, busy: false, timer: 0, scroll: 0, hash: ''};
-const STEP_WANT = new Map();
+const INB = {q: '', typed: '', want: INC_PAGE, follow: null, timer: 0, scroll: 0, hash: ''};
+const STEP_WANT = new Map(), MOVING = new Set();
 let HUB_INC = null;
 
 const groupIdOf = name => name === 'All' ? '' : [...STORE.state.hosts.values()].find(h => h.group.name === name)?.group.id ?? '';
@@ -44,7 +44,7 @@ function incidentRow(i){
     city: STORE.state.hosts.get(i.host?.id)?.region ?? '', openedAt, get ago(){ return sinceText(appNow() - openedAt); }};
 }
 function paintIncidents(s){
-  if (!s.me){ HUB_INC = null; STEP_WANT.clear(); Object.assign(INB, {q: '', typed: '', want: INC_PAGE, busy: false}); }
+  if (!s.me){ HUB_INC = null; STEP_WANT.clear(); Object.assign(INB, {q: '', typed: '', want: INC_PAGE}); }
   else if (s.screen?.key.startsWith('incidents/') && s.screen.data) HUB_INC = s.screen.data;
   const detail = HUB_INC?.detail;
   if (s.screen?.data && detail && INB.follow === detail.id){
@@ -122,7 +122,7 @@ function incidentActionsHTML(detail){
   const i = detail.incident, steps = detail.runbook_steps.length;
   const done = steps ? `${tickedSteps(detail).filter(Boolean).length} of ${steps} steps done` : '';
   const who = i.status === 'resolved' ? closedText(i) : [i.status === 'ack' && `Acknowledged by ${i.acked_by?.display_name ?? 'an admin'}`, done].filter(Boolean).join(' · ');
-  const button = (to, kind, label) => html`<button class="${kind} btn" data-act="move" data-arg="${to}" ${INB.busy ? html`data-held="1" aria-disabled="true" aria-busy="true"` : ''}>${label}</button>`;
+  const button = (to, kind, label) => html`<button class="${kind} btn" data-act="move" data-arg="${to}" ${MOVING.has(i.id) ? html`data-held="1" aria-disabled="true" aria-busy="true"` : ''}>${label}</button>`;
   const buttons = !CAN_WRITE ? '' : i.status === 'resolved' ? button('open', 'sec-btn', 'Reopen')
     : [i.status === 'open' ? button('ack', 'sec-btn', 'Acknowledge') : '', button('resolved', 'pri-btn', 'Mark resolved')];
   return who || buttons ? html`<div class="actbar"><span class="who">${who}</span><div class="btns">${buttons}</div></div>` : '';
@@ -204,7 +204,7 @@ async function hubMove(to){
   const id = S.inc;
   if (HUB_INC?.detail?.id !== id) return;
   const [verb, done] = MOVES[to];
-  INB.busy = true; render();
+  MOVING.add(id); render();
   try {
     const answer = await STORE.request('POST', `/incidents/${id}/${verb}`, {});
     STORE.pull(['list', 'detail']);
@@ -221,8 +221,8 @@ async function hubMove(to){
     } else if (error.incidentId) toast(error.message, {action: 'Open it', onAction: () => go('#/incidents/' + error.incidentId), duration: 12000});
     else toast(error.status === 404 ? 'This incident was removed.' : error.message);
   }
-  INB.busy = false;
-  pendingFocus = '#view .actbar [data-act=move]';
+  MOVING.delete(id);
+  if (document.activeElement?.closest('.actbar') && S.inc === id) pendingFocus = '#view .actbar [data-act=move]';
   render();
 }
 async function hubStep(n){

@@ -566,3 +566,33 @@ test('FR_UI_03 U4_6 the phone list says when it is not up to date, and a redraw 
   await a.press('#top [data-act=mincback]');
   await until(() => !a.$('.split2.m-story') && view.scrollTop === 80, 'the list where it was left');
 });
+
+test('FR_INC_02 U4_2 an answer for one incident leaves the next one free and does not take the focus', async (t) => {
+  const first = incident('one'), second = incident('two', { opened_at: at(-900000) });
+  const a = await open(t, { incidents: [first, second] });
+  await a.story('one title');
+  let answer;
+  a.hub.routes['POST /api/v1/incidents/inc_one/acknowledge'] = () => new Promise((resolve) => { answer = resolve; });
+  await a.press('.actbar [data-arg=ack]');
+  await a.press('.inbox [data-arg=inc_two]');
+  await a.story('two title');
+  a.$('.inbox [data-arg=inc_two]').focus();
+  a.hub.move(first, 'ack', a.hub.people.me);
+  answer(new Response(JSON.stringify(first)));
+  await until(() => a.text('#toasts').includes('Acknowledged: one title'), 'the answer');
+  await pause(800);
+  assert.equal(a.app.document.activeElement.dataset.arg, 'inc_two');
+});
+
+test('FR_INC_02 U4_2 while one incident waits for its answer, another can be acted on', async (t) => {
+  const first = incident('one'), second = incident('two', { opened_at: at(-900000) });
+  const a = await open(t, { incidents: [first, second] });
+  await a.story('one title');
+  a.hub.routes['POST /api/v1/incidents/inc_one/acknowledge'] = () => new Promise(() => {});
+  await a.press('.actbar [data-arg=ack]');
+  await a.press('.inbox [data-arg=inc_two]');
+  await a.story('two title');
+  assert.equal(a.$('.actbar [data-arg=ack]').getAttribute('aria-disabled'), null);
+  await a.press('.actbar [data-arg=ack]');
+  await until(() => a.calls('POST /api/v1/incidents/inc_two/acknowledge').length === 1, 'the second incident');
+});
