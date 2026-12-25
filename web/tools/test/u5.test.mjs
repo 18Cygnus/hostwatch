@@ -685,3 +685,20 @@ test('FR_CHECK_08 U5_8 bars are read slower after the first twenty, and each fil
   await until(() => a.all('.urow .b90 .d-run').length === 40, 'every bar', 15000);
   assert.equal(a.$('.ulist'), pane);
 });
+
+test('FR_UI_13 U5_7 the open check stays open when it leaves the tab by itself, until a tab or another check is chosen', async (t) => {
+  const down = (id) => check(id, { status: 'crit', last_result: result({ ok: false, error: 'timeout', latency_ms: null, status_code: null }) });
+  const a = await open(t, { checks: [down('a'), down('b')] });
+  await a.press('[data-act=utab][data-arg=failing]');
+  a.$('.urow[data-arg=chk_b]').click();
+  await paneReady(a, 'b');
+  Object.assign(a.hub.checks[1], { status: 'ok', last_result: result() });
+  a.hub.push('check.updated', { check_id: 'chk_b', status: 'ok' });
+  await until(() => a.text('.u-kick').startsWith('Up'), 'the recovery', 5000);
+  assert.equal(a.text('.udet h2'), 'b');
+  assert.deepEqual(a.names(), ['a', 'b']);
+  assert.match(a.text('[data-act=utab][data-arg=failing]'), /1$/);
+  await a.press('[data-act=utab][data-arg=all]');
+  await a.press('[data-act=utab][data-arg=failing]');
+  assert.deepEqual(a.names(), ['a']);
+});

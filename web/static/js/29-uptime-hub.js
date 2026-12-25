@@ -1,4 +1,4 @@
-let HUB_CHECKS = [], HUB_UPTIME = null, fillingDays = false;
+let HUB_CHECKS = [], HUB_UPTIME = null, fillingDays = false, stay = '';
 const DAYS = new Map(), RUNNING = new Set(), PAUSING = new Set(), HELD = new Map(), PAUSE_TOASTS = new Map();
 const TYPE_NAMES = {http: 'HTTP', tcp: 'TCP', icmp: 'Ping'};
 const CHECK_ERRORS = {
@@ -29,8 +29,9 @@ function checkRow(c){
   return {id: c.id, name: c.name, type: TYPE_NAMES[c.type] ?? c.type, target: c.target, host: c.host?.id ?? null, group: c.group.name, st: c.status, paused: c.paused, word, ms: word ? null : resultOf(c).latency_ms, api: c};
 }
 const inTab = (c, tab = S.utab) => tab === 'failing' ? !c.paused && cFails(c) : tab === 'slow' ? c.st === 'warn' : tab === 'paused' ? c.paused : true;
+const filterOf = id => [id, S.scope, S.utab, S.utype].join();
 function shownRows(rows){
-  const list = rows.filter(c => cInScope(c) && inTab(c) && (!S.utype || c.type === S.utype));
+  const list = rows.filter(c => cInScope(c) && (inTab(c) && (!S.utype || c.type === S.utype) || c.id === S.check && stay === filterOf(c.id)));
   return groupsOf(list).flatMap(g => list.filter(c => c.group === g));
 }
 function pickedRow(rows){
@@ -267,6 +268,7 @@ function hubUptimeHTML(){
   const missing = !!S.check && !cById(S.check), gone = missing && STORE.state.screen?.data != null;
   const c = missing ? null : pickedRow(CHECKS);
   if (!missing) S.check = c?.id ?? null;
+  stay = filterOf(S.check);
   const want = '#/uptime' + (S.check ? '/' + S.check : '');
   if (location.hash !== want && location.hash === routedHash){ history.replaceState(null, '', want); LAST.uptime = routedHash = want; }
   const failing = active.filter(cFails).length;
