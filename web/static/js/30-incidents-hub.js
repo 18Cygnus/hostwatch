@@ -124,7 +124,7 @@ function incidentActionsHTML(detail){
   const who = i.status === 'resolved' ? closedText(i) : [i.status === 'ack' && `Acknowledged by ${i.acked_by?.display_name ?? 'an admin'}`, done].filter(Boolean).join(' · ');
   const button = (to, kind, label) => html`<button class="${kind} btn" data-act="move" data-arg="${to}" ${MOVING.has(i.id) ? html`data-held="1" aria-disabled="true" aria-busy="true"` : ''}>${label}</button>`;
   const buttons = !CAN_WRITE ? '' : i.status === 'resolved' ? button('open', 'sec-btn', 'Reopen')
-    : [i.status === 'open' ? button('ack', 'sec-btn', 'Acknowledge') : '', button('resolved', 'pri-btn', 'Mark resolved')];
+    : i.status === 'open' ? [button('ack', 'pri-btn', 'Acknowledge'), button('resolved', 'sec-btn', 'Mark resolved')] : button('resolved', 'pri-btn', 'Mark resolved');
   return who || buttons ? html`<div class="actbar"><span class="who">${who}</span><div class="btns">${buttons}</div></div>` : '';
 }
 function detailHTML(detail){

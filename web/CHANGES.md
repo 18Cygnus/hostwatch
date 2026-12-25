@@ -203,6 +203,7 @@ IDs: FR-UI-01, FR-UI-13, FR-ALERT-02, FR-ALERT-11, FR-ALERT-13, FR-ALERT-15, FR-
 - Where the story is narrow (phone, tablet rail) the runbook comes before the facts and the chart, so what broke, since when and what to do are on the first screen.
 - A change made elsewhere updates the story on screen and never swaps the incident or the tab under the reader.
 - A link to an incident that no longer exists says so.
+- While an incident is open, Acknowledge is the main button and Mark resolved the second one. Once it is acknowledged Mark resolved is the main button. The prototype has Mark resolved as the main button all along. Place and order are the same.
 
 IDs: FR-INC-02, FR-INC-06, FR-INC-07, FR-UI-01.
 

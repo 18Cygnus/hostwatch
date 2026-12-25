@@ -618,3 +618,13 @@ test('FR_INC_02 U4_2 a press that lands just after the answer does not press the
   await a.press('.actbar [data-arg=resolved]');
   await until(() => a.buttons().join() === 'Reopen', 'a press of its own');
 });
+
+test('FR_INC_02 U4_2 Acknowledge is the main button until the incident is acknowledged, then Mark resolved', async (t) => {
+  const a = await open(t, { incidents: [incident('disk')] });
+  await a.story('disk title');
+  const styles = () => a.all('.actbar [data-act=move]').map((b) => `${b.textContent}:${b.classList.contains('pri-btn') ? 'main' : b.classList.contains('sec-btn') ? 'second' : '?'}`);
+  assert.deepEqual(styles(), ['Acknowledge:main', 'Mark resolved:second']);
+  await a.press('.actbar [data-arg=ack]');
+  await until(() => a.buttons().join() === 'Mark resolved', 'acknowledged');
+  assert.deepEqual(styles(), ['Mark resolved:main']);
+});
