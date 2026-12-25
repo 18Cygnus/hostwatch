@@ -4,7 +4,7 @@
 
 - Uptime checks: the hub asks a website (HTTP and HTTPS), a TCP port or a server (ping) on a schedule, and the Uptime checks page shows uptime over 24 hours, 7 and 90 days, response times, certificate expiry and a Run now button.
 - **Add host** can ping the new host from the hub.
-- Ping needs the permission to open ping sockets. **Updating a hub with systemd:** run once on the hub's machine, then restart the hub.
+- Ping needs the permission to open ping sockets. **Updating a hub with systemd:** run once on the hub's machine. The hub needs no restart.
 
   ```sh
   echo 'net.ipv4.ping_group_range = 0 2147483647' | sudo tee /etc/sysctl.d/60-hostwatch-ping.conf
