@@ -323,6 +323,13 @@ func TestNFR_12_R0_04_OnlyAWellFormedTagOnMainIsReleased(t *testing.T) {
 		changelog(strings.TrimPrefix(tag, "v"))
 		refused(tag)
 	}
+	changelog("Unreleased", "0.1.0-alpha.1")
+	accepted("0.1.0-alpha.1")
+	refused("v0.1.0-alpha.1")
+	var exit *exec.ExitError
+	if _, err := run(script, "v0.1.0-alpha.1"); !errors.As(err, &exit) || !strings.Contains(string(exit.Stderr), "starts with ## Unreleased, put the version there before tagging") {
+		t.Errorf("a tag under an unreleased heading is not explained: %v", err)
+	}
 	changelog("0.1.0-alpha.2", "0.1.0-alpha.1")
 	refused("v0.1.0-alpha.1")
 	refused("v0.1.0-alpha.3")

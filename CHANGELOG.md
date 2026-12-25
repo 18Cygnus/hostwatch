@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0-alpha.2
+## Unreleased
 
 - Uptime checks: the hub asks a website (HTTP and HTTPS), a TCP port or a server (ping) on a schedule, and the Uptime checks page shows uptime over 24 hours, 7 and 90 days, response times, certificate expiry and a Run now button.
 - **Add host** can ping the new host from the hub.

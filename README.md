@@ -10,7 +10,7 @@ The current version is `0.1.0-alpha.1`. You can install a hub, add servers and w
 
 - **No alerts and no notifications.** Nothing tells you when a server is down or a disk is full. High values are coloured, but a host that still reports stays Healthy.
 - **No backups.** Copy the two hub folders yourself, see [backing up by hand](docs/deploy/hub.md#backing-up-by-hand).
-- No incidents or logs. Uptime checks come with 0.1.0-alpha.2.
+- No incidents or logs. Uptime checks come with the next release.
 - One admin account. No invitations and no password reset.
 
 Releases are not signed. A later alpha may need a fresh install; [CHANGELOG.md](CHANGELOG.md) says so when it does.
@@ -38,7 +38,7 @@ curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/ch
 sha256sum -c --ignore-missing checksums.txt && tar -xzf hostwatch_${VERSION}_linux_$ARCH.tar.gz
 ```
 
-Then install the hub as its own user and start it. The `ping_group_range` lines let the hub send pings for [ping checks](docs/deploy/hub.md#ping-checks), from 0.1.0-alpha.2 on; the Compose file does this by itself.
+Then install the hub as its own user and start it. The `ping_group_range` lines let the hub send pings for [ping checks](docs/deploy/hub.md#ping-checks), from the next release on; the Compose file does this by itself.
 
 ```sh
 sudo useradd --system --home-dir /var/lib/hostwatch --shell /usr/sbin/nologin hostwatch
