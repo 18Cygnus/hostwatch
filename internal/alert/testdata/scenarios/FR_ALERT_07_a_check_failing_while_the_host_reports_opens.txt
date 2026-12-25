@@ -1,0 +1,10 @@
+only host_offline check_failing
+check web a
+up a
+wait 2m
+failing web
+wait 90s
+expect check_failing web open
+passing web
+wait 90s
+expect check_failing web resolved recovered

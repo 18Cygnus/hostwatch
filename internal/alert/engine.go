@@ -1,0 +1,525 @@
+package alert
+
+import (
+	"context"
+	"log/slog"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/proto"
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
+	"github.com/18cygnus/hostwatch/internal/store/readmodel"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+)
+
+const (
+	tickEvery    = 15 * time.Second
+	gapLimit     = 30 * time.Second
+	pairGap      = 37 * time.Second
+	sampleMaxAge = 10 * time.Minute
+	graceFloor   = 60 * time.Second
+	maxAwaited   = 300 * time.Second
+)
+
+type IncidentChanged struct {
+	IncidentID string  `json:"incident_id"`
+	Change     string  `json:"change"`
+	Status     string  `json:"status"`
+	Severity   string  `json:"severity"`
+	HostID     *string `json:"host_id"`
+	CheckID    *string `json:"check_id"`
+}
+
+type RuleStateChanged struct {
+	RuleID string `json:"rule_id"`
+	State  string `json:"state"`
+}
+
+type condition struct{ pending, noData, off bool }
+
+type hostMemory struct {
+	at, resumed, received time.Duration
+	eval                  uint64
+	latest                *readmodel.Latest
+}
+
+type pairKey struct{ rule, subject string }
+
+type span struct {
+	on   bool
+	from time.Duration
+}
+
+func (s *span) mark(on bool, now time.Duration) {
+	if !on {
+		*s = span{}
+	} else if !s.on {
+		*s = span{true, now}
+	}
+}
+
+func (s span) lasted(now, long time.Duration) bool { return s.on && now-s.from >= long }
+
+type pair struct {
+	condition
+	dedup, host                          string
+	judged                               time.Duration
+	breach, calm                         span
+	breachEval                           uint64
+	reports                              int
+	failBase, passBase                   int
+	check, baselined, held, awaitingHost bool
+	countedEval                          uint64
+}
+
+type Engine struct {
+	db     *sqlitex.DB
+	clock  clock.Clock
+	timers clock.Timers
+	send   func(string, any)
+	log    *slog.Logger
+	wake   chan struct{}
+
+	mu         sync.Mutex
+	poked      map[string]*proto.Sample
+	checked    map[string]bool
+	reset      map[string]bool
+	resumed    map[string]time.Duration
+	conditions map[string]condition
+	touched    map[string]bool
+
+	startAt, tickAt, graceEnd time.Duration
+	tickWall                  time.Time
+	graceDue                  bool
+	eval                      uint64
+	hosts                     map[string]hostMemory
+	pairs                     map[pairKey]pair
+	failures                  clock.Tally
+}
+
+func New(db *sqlitex.DB, c clock.Clock, t clock.Timers, publish func(string, any), log *slog.Logger) *Engine {
+	e := &Engine{db: db, clock: c, timers: t, send: publish, log: log, wake: make(chan struct{}, 1),
+		poked: map[string]*proto.Sample{}, checked: map[string]bool{}, reset: map[string]bool{}, resumed: map[string]time.Duration{}, conditions: map[string]condition{}, touched: map[string]bool{},
+		hosts: map[string]hostMemory{}, pairs: map[pairKey]pair{}}
+	e.restart(t.Elapsed(), c.Now().Round(0))
+	return e
+}
+
+func (e *Engine) Run(ctx context.Context) {
+	var next <-chan time.Time
+	for tick := true; ctx.Err() == nil; {
+		if err := e.Evaluate(ctx, tick); err != nil {
+			e.failed(ctx, "alerts were not evaluated", err)
+		}
+		if tick {
+			next = e.timers.After(tickEvery)
+		}
+		select {
+		case <-ctx.Done():
+		case <-next:
+			tick = true
+		case <-e.wake:
+			tick = false
+		}
+	}
+}
+
+func (e *Engine) failed(ctx context.Context, what string, err error, args ...any) {
+	if n := e.failures.Add(e.clock.Now(), 1); n > 0 && ctx.Err() == nil {
+		e.log.Error(what, append(args, "failures", n, "error", err)...)
+	}
+}
+
+func (e *Engine) Poke(hostID string, newest *proto.Sample) {
+	e.mu.Lock()
+	if newest != nil || e.poked[hostID] == nil {
+		e.poked[hostID] = newest
+	}
+	e.mu.Unlock()
+	e.rouse()
+}
+
+func (e *Engine) Checked(hostID string) {
+	e.mu.Lock()
+	e.checked[hostID] = true
+	e.mu.Unlock()
+	e.rouse()
+}
+
+func (e *Engine) rouse() {
+	select {
+	case e.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (e *Engine) Reset(ids ...string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, id := range ids {
+		e.reset[id] = true
+		delete(e.conditions, id)
+	}
+}
+
+func (e *Engine) Resume(hostID string) {
+	e.Reset(hostID)
+	at := e.timers.Elapsed()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.resumed[hostID] = at
+}
+
+func (e *Engine) Condition(ruleID string) (pending, noData bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	c := e.conditions[ruleID]
+	return c.pending, c.noData
+}
+
+func (e *Engine) cancelled(key pairKey) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.reset[key.rule] || e.reset[key.subject]
+}
+
+func (e *Engine) settle(ctx context.Context) error {
+	e.mu.Lock()
+	waiting := len(e.reset) > 0
+	e.mu.Unlock()
+	if !waiting {
+		return nil
+	}
+	return e.db.Hostwatch.Writer.Do(ctx, func(*sqlitex.Tx) error { e.forgetReset(); return nil })
+}
+
+func (e *Engine) forgetReset() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for key := range e.pairs {
+		if e.reset[key.rule] || e.reset[key.subject] {
+			delete(e.pairs, key)
+		}
+	}
+	clear(e.reset)
+	for id, at := range e.resumed {
+		h := e.hosts[id]
+		h.resumed = at
+		e.hosts[id] = h
+	}
+	clear(e.resumed)
+}
+
+func (e *Engine) drain() (poked map[string]*proto.Sample, checked map[string]bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	poked, e.poked = e.poked, map[string]*proto.Sample{}
+	checked, e.checked = e.checked, map[string]bool{}
+	return poked, checked
+}
+
+type pass struct {
+	ctx     context.Context
+	now     time.Duration
+	wall    time.Time
+	all     bool
+	poked   map[string]*proto.Sample
+	checked map[string]bool
+	rules   []Rule
+	view    readmodel.EngineView
+	covered map[string]string
+}
+
+func (p *pass) includes(hostID string, check bool) bool {
+	_, poked := p.poked[hostID]
+	return p.all || poked || check && p.checked[hostID]
+}
+
+func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
+	if err := e.settle(ctx); err != nil {
+		return err
+	}
+	now, wall := e.timers.Elapsed(), e.clock.Now().Round(0)
+	e.eval++
+	p := &pass{ctx: ctx, now: now, wall: wall, all: tick, covered: map[string]string{}}
+	p.poked, p.checked = e.drain()
+	for id, newest := range p.poked {
+		h := e.hosts[id]
+		h.at, h.eval = now, e.eval
+		if newest != nil {
+			h.latest, h.received = reading(newest), now
+		}
+		e.hosts[id] = h
+	}
+	if now-e.tickAt > gapLimit || wall.Sub(e.tickWall).Abs() > gapLimit {
+		e.restart(now, wall)
+	}
+	if tick {
+		e.tickAt, e.tickWall = now, wall
+	}
+	for _, offline := range []bool{true, false} {
+		if err := e.read(p); err != nil {
+			return err
+		}
+		if e.graceDue {
+			e.graceEnd, e.graceDue = e.startAt+grace(p.view, wall), false
+			if err := storemetrics.SetStartupGrace(ctx, e.db.Metrics.Writer, wall.Add(e.graceEnd-now).Unix(), wall.Unix()); err != nil {
+				e.failed(ctx, "the startup grace is not shown", err)
+			}
+		}
+		for _, r := range p.rules {
+			if (r.Kind == string(HostOffline)) == offline {
+				e.judgeRule(p, r)
+			}
+		}
+		e.closeUncovered(p, offline)
+	}
+	e.forget(p)
+	return e.report(p)
+}
+
+func (e *Engine) restart(now time.Duration, wall time.Time) {
+	e.startAt, e.tickAt, e.tickWall, e.graceDue = now, now, wall, true
+	clear(e.pairs)
+	for id, h := range e.hosts {
+		h.eval, h.latest = 0, nil
+		e.hosts[id] = h
+	}
+}
+
+func grace(v readmodel.EngineView, wall time.Time) time.Duration {
+	largest := 0
+	for _, h := range v.Hosts {
+		largest = max(largest, h.IntervalSeconds)
+	}
+	if largest == 0 {
+		largest = v.IntervalSeconds
+	}
+	out := max(graceFloor, time.Duration(v.GraceFactor*largest)*time.Second)
+	if v.RestoredAt > 0 {
+		out = max(out, time.Duration(min(v.RestoredAt+v.RestoreGrace-wall.Unix(), v.RestoreGrace))*time.Second)
+	}
+	return out
+}
+
+func (e *Engine) read(p *pass) error {
+	uptimes, latest := map[string]int64{}, map[string]*readmodel.Latest{}
+	for id, h := range e.hosts {
+		if h.latest == nil || p.now-h.received > sampleMaxAge {
+			continue
+		}
+		latest[id] = h.latest
+		if up := h.latest.UptimeSeconds; up != nil && *up <= int64(readmodel.RebootWindow/time.Second) {
+			uptimes[id] = *up
+		}
+	}
+	err := e.db.Hostwatch.Reader.Do(p.ctx, func(tx *sqlitex.Tx) (err error) {
+		if p.rules, err = Rules(p.ctx, tx, ""); err != nil {
+			return err
+		}
+		p.view, err = readmodel.ReadEngine(p.ctx, tx, p.wall, uptimes)
+		return err
+	})
+	for i := range p.view.Hosts {
+		p.view.Hosts[i].Latest = latest[p.view.Hosts[i].ID]
+	}
+	return err
+}
+
+func reading(s *proto.Sample) *readmodel.Latest {
+	out := &readmodel.Latest{SampledAt: s.TS, CPUPct: s.CPUPct, UptimeSeconds: s.UptimeSeconds}
+	if s.MemTotalBytes != nil && *s.MemTotalBytes > 0 && s.MemAvailableBytes != nil {
+		available := 100 * float64(*s.MemAvailableBytes) / float64(*s.MemTotalBytes)
+		out.MemAvailPct = &available
+	}
+	if disk, used := storemetrics.Fullest(s.Disks); disk != nil {
+		out.DiskUsedPct, out.DiskWorstMount = &used, &disk.Mount
+	}
+	return out
+}
+
+func (e *Engine) closeUncovered(p *pass, offline bool) {
+	checkHosts := map[string]string{}
+	for _, c := range p.view.Checks {
+		checkHosts[c.ID] = c.HostID
+	}
+	for _, i := range p.view.Incidents {
+		metric, covered := p.covered[i.Key]
+		if (i.Kind == string(HostOffline)) != offline || covered && (i.Kind != string(MetricThreshold) || i.Metric == metric) {
+			continue
+		}
+		_, subject, _ := strings.Cut(i.Key, "|")
+		kind, id, _ := strings.Cut(subject, ":")
+		if id == "" {
+			id = subject
+		}
+		key, host := pairKey{i.RuleID, id}, id
+		if kind == "check" {
+			host = checkHosts[id]
+		}
+		if !p.includes(host, kind == "check") || !p.judges(i.RuleID) {
+			continue
+		}
+		var err error
+		if i.Status == "resolved" {
+			err = e.write(p.ctx, key, func(tx *sqlitex.Tx) error { return storeconfig.ClearLatch(p.ctx, tx, i.Key) })
+		} else {
+			err = e.close(p, key, i.ID, "out_of_scope", "resolved", "Closed because the rule no longer covers it")
+		}
+		if err != nil {
+			e.failed(p.ctx, "incident outside its rule not closed", err, "incident_id", i.ID)
+		}
+	}
+}
+
+func (p *pass) judges(ruleID string) bool {
+	return slices.ContainsFunc(p.rules, func(r Rule) bool { return r.ID == ruleID && r.Enabled && r.Params != nil })
+}
+
+func (e *Engine) forget(p *pass) {
+	for key, m := range e.pairs {
+		if _, ok := p.covered[m.dedup]; !ok && p.includes(m.host, m.check) {
+			delete(e.pairs, key)
+		}
+	}
+	present := map[string]bool{}
+	for _, h := range p.view.Hosts {
+		present[h.ID] = true
+	}
+	for id := range e.hosts {
+		if !present[id] {
+			delete(e.hosts, id)
+		}
+	}
+}
+
+func (e *Engine) report(p *pass) error {
+	next := map[string]condition{}
+	for _, r := range p.rules {
+		c := condition{off: !r.Enabled}
+		if r.Enabled && r.Params != nil {
+			_, c.noData = r.Params.(*DiskForecastParams)
+			for key, m := range e.pairs {
+				if key.rule == r.ID {
+					c.pending = c.pending || m.pending
+					c.noData = c.noData || m.noData && !r.IgnoreNoData
+				}
+			}
+		}
+		next[r.ID] = c
+	}
+	e.mu.Lock()
+	var changed []string
+	for _, r := range p.rules {
+		old, known := e.conditions[r.ID]
+		if !known {
+			old = condition{off: next[r.ID].off}
+		}
+		if !e.reset[r.ID] {
+			if next[r.ID] != old || e.touched[r.ID] {
+				changed = append(changed, r.ID)
+			}
+			e.conditions[r.ID] = next[r.ID]
+		}
+	}
+	clear(e.touched)
+	e.mu.Unlock()
+	if len(changed) == 0 {
+		return nil
+	}
+	var statuses map[string]*readmodel.RuleStatus
+	if err := e.db.Hostwatch.Reader.Do(p.ctx, func(tx *sqlitex.Tx) (err error) {
+		statuses, err = readmodel.RuleStatuses(p.ctx, tx, "", p.wall)
+		return err
+	}); err != nil {
+		return err
+	}
+	for _, id := range changed {
+		if s := statuses[id]; s != nil {
+			state := s.State
+			if pending, _ := e.Condition(id); pending && state == "ok" {
+				state = "pending"
+			}
+			e.send("rule.state_changed", RuleStateChanged{id, state})
+		}
+	}
+	return nil
+}
+
+func (e *Engine) write(ctx context.Context, key pairKey, fn func(*sqlitex.Tx) error) error {
+	return e.db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+		if e.cancelled(key) {
+			return nil
+		}
+		return fn(tx)
+	})
+}
+
+func (e *Engine) close(p *pass, key pairKey, id, reason, event, text string) error {
+	var closed []storeconfig.IncidentRef
+	err := e.write(p.ctx, key, func(tx *sqlitex.Tx) (err error) {
+		closed, err = storeconfig.CloseIncident(p.ctx, tx, id, storeconfig.Closing{Reason: reason, Event: event, Text: text,
+			ActorLabel: "system", At: p.wall})
+		return err
+	})
+	if err == nil {
+		e.Closed(p.ctx, closed)
+	}
+	return err
+}
+
+func (e *Engine) touch(ruleID string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.touched[ruleID] = true
+}
+
+type logged struct {
+	kind, level, text string
+	incident          storeconfig.IncidentRef
+}
+
+func (e *Engine) Closed(ctx context.Context, closed []storeconfig.IncidentRef) {
+	var lines []logged
+	for _, i := range closed {
+		e.touch(i.RuleID)
+		e.send("incident.changed", IncidentChanged{i.ID, "resolved", "resolved", i.Severity, i.HostID, i.CheckID})
+		lines = append(lines, logged{"incident_resolved", "ok", "Resolved: " + i.Title, i})
+		if i.Kind == string(HostOffline) && i.Reason == "recovered" {
+			lines = append(lines, logged{"host_online", "ok", "Resolved: " + i.Title, i})
+		}
+	}
+	e.record(ctx, lines)
+}
+
+func (e *Engine) opened(ctx context.Context, i storeconfig.IncidentRef) {
+	e.touch(i.RuleID)
+	e.send("incident.changed", IncidentChanged{i.ID, "opened", "open", i.Severity, i.HostID, i.CheckID})
+	lines := []logged{{"incident_opened", i.Severity, i.Title, i}}
+	if i.Kind == string(HostOffline) {
+		lines = append(lines, logged{"host_offline", i.Severity, i.Title, i})
+	}
+	e.record(ctx, lines)
+}
+
+func (e *Engine) record(ctx context.Context, lines []logged) {
+	if len(lines) == 0 {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	if err := e.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+		for _, l := range lines {
+			i := l.incident
+			if err := storemetrics.AlertEvent(ctx, tx, l.kind, l.level, i.HostID, i.CheckID, i.ID, l.text, e.clock.Now().Unix()); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		e.failed(ctx, "alerts not added to the event stream", err, "incidents", len(lines))
+	}
+}

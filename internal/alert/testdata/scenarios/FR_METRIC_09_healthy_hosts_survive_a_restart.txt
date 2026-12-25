@@ -1,0 +1,15 @@
+only host_offline
+up a
+up b
+wait 10m
+restart
+wait 30s
+expect host_offline a none
+down b
+restart
+wait 3m45s
+expect host_offline b none
+wait 30s
+expect host_offline b open
+expect host_offline a none
+wait 2m

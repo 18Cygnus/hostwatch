@@ -1,0 +1,23 @@
+only host_offline check_failing
+check ping a
+check web a
+up a
+wait 5m
+down a
+failing ping
+failing web
+wait 10m
+expect host_offline a open
+expect check_failing ping none
+expect check_failing web none
+expect events host_offline a opened,held_back,held_back
+passing web
+up a
+wait 100s
+expect host_offline a resolved recovered
+expect check_failing web none
+wait 2m
+expect check_failing ping open
+expect check_failing web none
+wait 2m
+expect events host_offline a opened,held_back,held_back,recovered

@@ -24,6 +24,7 @@ var hubWaiters = map[string]bool{
 	internal + "api.(*Feed).ServeHTTP":   false,
 	internal + "check.(*Scheduler).Run":  true,
 	internal + "check.(*Scheduler).work": false,
+	internal + "alert.(*Engine).Run":     true,
 }
 
 type hubTimers struct {

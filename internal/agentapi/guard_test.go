@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/proto"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
@@ -118,9 +119,11 @@ func TestAC_AGENT_20_ARevokedSecretNeverReachesTheDatabaseAgain(t *testing.T) {
 
 type pokes []string
 
-func (p *pokes) Poke(hostID string) { *p = append(*p, hostID) }
+func (p *pokes) Poke(hostID string, _ *proto.Sample) { *p = append(*p, hostID) }
 
-func TestFR_METRIC_05_AStoredPushPokesTheAlertEngine(t *testing.T) {
+func (*pokes) Checked(string) {}
+
+func TestFR_METRIC_05_EveryAuthenticatedPushPokesTheAlertEngine(t *testing.T) {
 	h := newHub(t)
 	a := h.enroll("app")
 	var got pokes
@@ -130,8 +133,76 @@ func TestFR_METRIC_05_AStoredPushPokesTheAlertEngine(t *testing.T) {
 	body := a.body(0)
 	body["interval_seconds"] = 0
 	refused(h, a.send(encode(body)), 422, "validation_failed")
-	if !slices.Equal(got, []string{a.id}) {
+	if !slices.Equal(got, []string{a.id, a.id, a.id}) {
 		t.Fatalf("poked %q", got)
+	}
+}
+
+type atPoke struct {
+	h    *hub
+	seen []string
+}
+
+func (*atPoke) Checked(string) {}
+
+func (a *atPoke) Poke(hostID string, _ *proto.Sample) {
+	a.seen = append(a.seen, a.h.metrics("SELECT count(*) FROM host_samples WHERE host_id = ?", hostID)...)
+}
+
+func TestFR_ALERT_04_L2_ThePokeComesAfterTheSampleIsStored(t *testing.T) {
+	h := newHub(t)
+	a := h.enroll("app")
+	got := &atPoke{h: h}
+	h.service.Alerts = got
+	a.accept(0, sample(h.clock.Now()))
+	if !slices.Equal(got.seen, []string{"1"}) {
+		t.Fatalf("samples stored when the engine was told: %q", got.seen)
+	}
+}
+
+type carried struct{ samples []*proto.Sample }
+
+func (*carried) Checked(string) {}
+
+func (c *carried) Poke(_ string, newest *proto.Sample) { c.samples = append(c.samples, newest) }
+
+func TestFR_ALERT_04_L2_A_ThePokeCarriesTheNewestSampleOfThePushInHubTime(t *testing.T) {
+	h := newHub(t)
+	a := h.enroll("app")
+	h.clock.Advance(time.Hour)
+	var got carried
+	h.service.Alerts = &got
+	skew := 10 * time.Minute
+	batch := a.batch(skew, 3)
+	batch[0], batch[2] = batch[2], batch[0]
+	batch[0]["cpu_pct"] = 77
+	a.accept(skew, batch...)
+	a.accept(0)
+	refused(h, a.push(0, sample(h.clock.Now().Add(time.Hour))), 400, "invalid_timestamp")
+	if len(got.samples) != 3 || got.samples[1] != nil || got.samples[2] != nil {
+		t.Fatalf("%d pokes: %v", len(got.samples), got.samples)
+	}
+	if newest := got.samples[0]; newest == nil || *newest.CPUPct != 77 || newest.TS.Sub(h.clock.Now()).Abs() > 10*time.Second {
+		t.Fatalf("poked with %+v at %s", newest, h.clock.Now())
+	}
+}
+
+func TestFR_ALERT_04_L2_08_ABufferSentAfterAnOutageCarriesNoOldValue(t *testing.T) {
+	h := newHub(t)
+	a := h.enroll("app")
+	h.clock.Advance(2 * time.Hour)
+	var got carried
+	h.service.Alerts = &got
+	for _, c := range []struct {
+		skew, age time.Duration
+		carries   bool
+	}{{0, 10 * time.Minute, true}, {0, 10*time.Minute + time.Second, false}, {-time.Hour, 10 * time.Minute, true}, {-time.Hour, 11 * time.Minute, false}} {
+		got.samples = nil
+		newest := h.clock.Now().Add(2*time.Second + c.skew - c.age)
+		counts(h, a.accept(c.skew, sample(newest.Add(-20*time.Minute)), sample(newest)), 2, 0, 0)
+		if len(got.samples) != 1 || (got.samples[0] != nil) != c.carries {
+			t.Errorf("clock %s off, newest sample %s old: poked with %v", c.skew, c.age, got.samples)
+		}
 	}
 }
 

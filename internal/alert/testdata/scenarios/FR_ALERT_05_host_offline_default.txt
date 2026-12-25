@@ -1,0 +1,23 @@
+only host_offline disk_almost_full
+up a
+up b
+wait 5m
+disk a 95
+down a
+wait 165s
+expect host_offline a none
+wait 30s
+expect host_offline a open
+expect host_offline b none
+expect disk_almost_full a none
+expect state disk_almost_full ok no_data
+wait 20m
+expect host_offline a open
+up a
+wait 1s
+expect host_offline a open
+wait 45s
+expect host_offline a resolved recovered
+wait 3m
+expect disk_almost_full a open
+expect events host_offline a opened,recovered

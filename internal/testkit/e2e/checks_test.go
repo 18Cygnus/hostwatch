@@ -53,6 +53,7 @@ func TestFR_CHECK_02_06_07_10_C2_TheHubRunsItsChecksOnItsOwnTimers(t *testing.T)
 	if before < 1 || after != before || other < before+2 {
 		t.Fatal("a paused check ran, or the others did not", before, after, other)
 	}
+	w.eventually("the dead checks opened incidents", func() bool { return len(live.events("incident.changed")) >= 2 })
 	w.terminate()
 }
 

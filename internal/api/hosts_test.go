@@ -16,37 +16,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/alert"
 	"github.com/18cygnus/hostwatch/internal/ingest"
 	"github.com/18cygnus/hostwatch/internal/proto"
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-type closer struct {
-	mu     sync.Mutex
-	calls  []string
-	fail   error
-	during func()
-}
-
-func (c *closer) CloseHost(tx *sqlitex.Tx, hostID, reason string, _ time.Time) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	var exists bool
-	if err := tx.QueryRow("SELECT EXISTS (SELECT 1 FROM hosts WHERE id = ?)", hostID).Scan(&exists); err != nil {
-		return err
-	}
-	c.calls = append(c.calls, fmt.Sprint(reason, " ", hostID, " ", exists))
-	if c.during != nil {
-		c.during()
-	}
-	return c.fail
-}
-
 type fleet struct {
 	*world
 	agents        *ingest.Service
-	closer        *closer
+	engine        *alert.Engine
 	admin, viewer cred
 	invited       int
 }
@@ -54,14 +34,15 @@ type fleet struct {
 func newFleet(t *testing.T) *fleet {
 	t.Helper()
 	w := newWorld(t, hubURL)
-	f := &fleet{world: w, closer: &closer{}}
+	f := &fleet{world: w}
 	log := slog.New(slog.NewTextHandler(lockedWriter{w.logs, make(chan struct{}, 1)}, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	var err error
 	if f.agents, err = ingest.New(t.Context(), w.db, w.clock, log); err != nil {
 		t.Fatal(err)
 	}
 	handlers := AccountHandlers(w.auth, w.clock, log)
-	maps.Copy(handlers, InventoryHandlers(w.db, f.agents, f.closer, w.clock, log))
+	f.engine = alert.New(w.db, w.clock, w.clock, func(string, any) {}, log)
+	maps.Copy(handlers, InventoryHandlers(w.db, f.agents, f.engine, w.clock, log))
 	w.handler = w.serve(log, handlers)
 	f.admin, f.viewer = w.people(t)
 	return f
@@ -477,11 +458,8 @@ func TestFR_HOST_06_3_4_PauseAndResume(t *testing.T) {
 	if resumed.Paused || resumed.PausedAt != nil || resumed.Status != "ok" {
 		t.Errorf("%+v", resumed)
 	}
-	if want := []string{"host_paused " + host.HostID + " true"}; !slices.Equal(f.closer.calls, want) {
-		t.Error(f.closer.calls)
-	}
-
-	f.closer.fail = errors.New("boom")
+	f.incident(t, "1", host.HostID, "wake", "open", "about app")
+	f.exec(t, "CREATE TRIGGER refuse BEFORE UPDATE ON incidents BEGIN SELECT RAISE(ABORT, 'refused'); END")
 	f.patch(t, host.HostID, `{"paused":true}`, 500)
 	if f.host(t, host.HostID).Paused {
 		t.Error("the pause was kept although closing its incidents failed")
@@ -499,6 +477,8 @@ func TestFR_HOST_07_1_2_4_DeleteHost(t *testing.T) {
 	}
 	f.exec(t, `INSERT INTO checks (id, name, type, target, host_id) VALUES ('chk_00000000000000000000000001', 'c', 'icmp', 'example.test', ?)`, gone.HostID)
 	before := f.metricRows(t, kept.HostID)
+	f.incident(t, "1", gone.HostID, "wake", "open", "about gone")
+	f.incident(t, "2", kept.HostID, "wake", "open", "about kept")
 	url := "/api/v1/hosts/" + gone.HostID
 	f.send(t, "DELETE", "/api/v1/hosts/{host_id}", url, "", 204)
 	if _, ok := f.agents.Host(gone.AgentSecret); ok {
@@ -516,8 +496,11 @@ func TestFR_HOST_07_1_2_4_DeleteHost(t *testing.T) {
 	if got := f.strings(t, "SELECT coalesce(host_id, '-') || ' ' || removed_host_name FROM checks"); !slices.Equal(got, []string{"- gone"}) {
 		t.Error("the bound check did not become standalone", got)
 	}
-	if want := []string{"host_deleted " + gone.HostID + " true"}; !slices.Equal(f.closer.calls, want) {
-		t.Error(f.closer.calls)
+	want := []string{"about gone resolved host_deleted host_deleted gone", "about kept open - - -"}
+	if got := f.strings(t, `SELECT i.title || ' ' || i.status || ' ' || coalesce(i.resolve_reason, '-') || ' ' || coalesce(e.type, '-') || ' ' ||
+		coalesce(i.host_name, iif(i.status = 'resolved', 'gone', '-')) FROM incidents i LEFT JOIN incident_events e ON e.incident_id = i.id
+		ORDER BY i.title`); !slices.Equal(got, want) {
+		t.Error(got)
 	}
 	if !slices.Contains(f.auditRows(t), "host.delete ok 1 host 1") {
 		t.Error(f.auditRows(t))

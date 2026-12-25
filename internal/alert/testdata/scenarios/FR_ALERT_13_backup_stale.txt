@@ -1,0 +1,10 @@
+only backup_stale
+backup 35h
+wait 2m
+expect backup_stale hub none
+backup 37h
+wait 30s
+expect backup_stale hub open
+backup 0s
+wait 30s
+expect backup_stale hub resolved recovered

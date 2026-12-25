@@ -1,0 +1,16 @@
+only host_rebooted
+up a
+wait 2m
+expect host_rebooted a none
+reboot a
+wait 30s
+expect host_rebooted a open
+wait 9m
+expect host_rebooted a open
+wait 2m
+expect host_rebooted a resolved recovered
+wait 10m
+expect host_rebooted a resolved recovered
+reboot a
+wait 30s
+expect host_rebooted a resolved recovered; open
