@@ -260,8 +260,10 @@ const deliveredText = type => type === 'ntfy' ? 'The server took it. If your pho
 function hubChanResHTML(c){
   if (AL.send[c.id]) return html`<span class="mu">Sending a test…</span>`;
   if (AL.note[c.id]?.seen === c.last_test_at) return html`<span class="warn-ink">${AL.note[c.id].text}</span>`;
-  if (!c.last_test_at) return html`<span class="mu">No test sent yet</span>`;
-  return resultHTML(c.last_test_ok, agoOf(c.last_test_at), c.last_test_ok ? deliveredText(c.type) : sendProblem(c.last_error ?? 'unknown', c.type));
+  if (c.last_error) return resultHTML(false, agoOf(c.last_error_at ?? c.last_test_at), sendProblem(c.last_error, c.type));
+  const sent = Math.max(Date.parse(c.last_success_at) || 0, c.last_test_ok ? Date.parse(c.last_test_at) : 0);
+  if (!sent) return html`<span class="mu">No test sent yet</span>`;
+  return resultHTML(true, agoOf(new Date(sent).toISOString()) + (Date.parse(c.updated_at) > sent ? ', before the last edit' : ''), deliveredText(c.type));
 }
 function hubChanRowHTML(c){
   const level = c.default_urgencies.map(u => URG[u].name).join(', ');

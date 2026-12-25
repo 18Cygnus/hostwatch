@@ -283,6 +283,7 @@ test('FR_NOTIF_03 FR_NOTIF_09 U6a_3 a test says what happened and what to do nex
   delete a.hub.routes['POST /api/v1/channels/chn_phone/test'];
   a.hub.channels[0].last_test_at = at(1000);
   a.hub.channels[0].last_test_ok = true;
+  a.hub.channels[0].last_error = null;
   a.hub.push('hub.status_changed', {});
   await until(() => row('phone').includes('Delivered'), 'the newer result from elsewhere replaces the refusal');
 });
@@ -1078,4 +1079,17 @@ test('FR_ALERT_01 U6a_7 the status line counts broken rules even though the hub 
   const a = await open(t, { rules: [broken, quiet], channels: [phone()] });
   assert.match(a.text('#astat'), /1 rule broken/);
   assert.doesNotMatch(a.text('#astat'), /without data/);
+});
+
+test('FR_NOTIF_09 U6a_3 a channel row shows the latest outcome, and says when a delivery predates an edit', async (t) => {
+  const day = 86_400_000;
+  const failing = channel('failing', { last_test_at: at(-3 * day), last_test_ok: true, last_success_at: at(-3 * day), last_error: 'http_5xx (500)', last_error_at: at(-60_000) });
+  const edited = channel('edited', { last_test_at: at(-3 * day), last_test_ok: true, last_success_at: at(-3 * day), updated_at: at(-day) });
+  const sending = channel('sending', { last_success_at: at(-60_000), updated_at: at(-day) });
+  const a = await open(t, { channels: [failing, edited, sending] });
+  await a.channelsTab();
+  const row = (id) => a.text(`.a-chan[data-ch=chn_${id}] .a-res`);
+  assert.match(row('failing'), /^Failed1 min ago.*had an error/);
+  assert.match(row('edited'), /^Delivered3 d ago, before the last edit/);
+  assert.match(row('sending'), /^Delivered1 min ago(?!, before)/);
 });
