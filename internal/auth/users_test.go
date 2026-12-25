@@ -28,6 +28,7 @@ func TestFR_USER_01_03_AC_A2_A4_APermissionThatEndedAfterTheRequestCheckWritesNo
 	bob := h.addUser(t, "bob@example.test", "admin", otherPw)
 	eve := h.addUser(t, "eve@example.test", "viewer", otherPw)
 	session := h.signedIn(t, "bob@example.test")
+	h.signedIn(t, "bob@example.test")
 	_, secret, err := h.CreateToken(t.Context(), session, "script", "write", 0, client)
 	if err != nil {
 		t.Fatal(err)
@@ -61,8 +62,10 @@ func TestFR_USER_01_03_AC_A2_A4_APermissionThatEndedAfterTheRequestCheckWritesNo
 		"demoted":         {"UPDATE users SET role = 'viewer' WHERE id = ?", ErrForbidden, []Principal{session, token}},
 		"disabled":        {"UPDATE users SET disabled_at = 1 WHERE id = ?", ErrUnauthenticated, []Principal{session, token}},
 		"session revoked": {"UPDATE sessions SET revoked_at = 1 WHERE user_id = ?", ErrUnauthenticated, []Principal{session}},
-		"token revoked":   {"UPDATE api_tokens SET revoked_at = 1 WHERE user_id = ?", ErrUnauthenticated, []Principal{token}},
-		"token expired":   {"UPDATE api_tokens SET expires_at = 1 WHERE user_id = ?", ErrUnauthenticated, []Principal{token}},
+		"one of two sessions revoked": {"UPDATE sessions SET revoked_at = 1 WHERE user_id = ? AND id = '" + session.Session.ID + "'",
+			ErrUnauthenticated, []Principal{session}},
+		"token revoked": {"UPDATE api_tokens SET revoked_at = 1 WHERE user_id = ?", ErrUnauthenticated, []Principal{token}},
+		"token expired": {"UPDATE api_tokens SET expires_at = 1 WHERE user_id = ?", ErrUnauthenticated, []Principal{token}},
 	} {
 		h.exec(t, "UPDATE users SET role = 'admin', disabled_at = NULL WHERE id = ?", bob.ID)
 		h.exec(t, "UPDATE sessions SET revoked_at = NULL")

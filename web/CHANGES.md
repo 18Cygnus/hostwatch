@@ -160,6 +160,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.gate-steps b{flex:1;height:3px;border-radius:2px;background:var(--line-2)}
 +.gate-steps b.on{background:var(--text)}
 +.gate-msg:empty,.gate-wait:empty{margin-top:-14px}
++.gate-checking{display:flex;flex-direction:column;gap:14px}.gate-checking .sk-b{height:14px}.gate-checking .sk-b+.sk-b{height:44px}
 +.sysbar{flex:none;max-height:35dvh;overflow:auto}
 +.sys{padding:8px 28px;font-size:12.5px;line-height:1.5;color:var(--body);border-bottom:1px solid var(--warn-edge);background:color-mix(in srgb,var(--warn) 11%,var(--bg));overflow-wrap:anywhere}
 +.sys b{color:var(--text);font-weight:600}
@@ -212,6 +213,10 @@ IDs: FR-UI-01, FR-UI-13, FR-ALERT-02, FR-ALERT-11, FR-ALERT-13, FR-ALERT-15, FR-
 ## Public pages and system banners (U7)
 
 `js/27-public-pages.js` adds what the prototype has no screen for. The setup wizard, the sign-in page and the two error pages live in `#gate`, which hides everything else while it is open; the address does not change, so signing in returns to the page that was open. The banners in `#sysbar` sit between the top bar and the page and push it down, so they cover nothing. They come from `GET /hub/status`; a viewer gets only the pause of offline alerts after a restore. The stale-backup banner waits in `PENDING` (`backups`) until the hub can run a backup. A loopback public URL is allowed with a warning, and a sign-in refused for its address points to an SSH tunnel. The app shell stays hidden until `GET /me` answers, so a signed-out visitor never sees it; while it is hidden, one line appears after two seconds saying the hub cannot be reached. A change refused for its address, such as signing out, gets the same explanation as sign-in, in a toast that stays for half a minute. Settings has an Account section with Sign out. A signed-out tab reads the session again when it is seen, so a sign-in in another tab reaches it, and its status bar does not say Live. The public pages use no press scale (`.ghost` without `.btn`), only a change of opacity. Their styles are the second half of the hunk above. IDs: FR-SETUP-03, FR-SETUP-07, FR-AUTH-01, FR-AUTH-02, FR-AUTH-04, FR-HUB-03, FR-HUB-04, FR-UI-04.
+
+## Invite page (S3)
+
+`/invite#token=…` is the third page of `#gate`, after wireframe screen B. The token is read from the fragment and removed from the address before anything is sent, and travels only in request bodies. An invite made for an email address shows that address and keeps it in a hidden `username` field, so a password manager saves the right pair. After the account is made the page loads `/`. A link that no longer works, or `/invite` without a token, shows one page. IDs: FR-USER-02, FR-AUTH-05.
 
 ## Incidents (U4)
 
