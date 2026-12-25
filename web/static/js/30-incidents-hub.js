@@ -120,11 +120,11 @@ const CLOSED_BY = {
   rule_disabled: 'the alert rule was switched off', rule_deleted: 'the alert rule was deleted', out_of_scope: 'the alert rule no longer covers it',
 };
 const RECOVERED = {
-  host_offline: i => i.host && `${i.host.name} is reporting again`,
-  check_failing: i => i.check && `${i.check.name} is passing again`,
-  metric_threshold: i => METRIC_WORDS[i.metric_key] && `${METRIC_WORDS[i.metric_key]} is back to normal`,
+  host_offline: i => i.host && `${i.host.name} reported again`,
+  check_failing: i => i.check && `${i.check.name} passed again`,
+  metric_threshold: i => METRIC_WORDS[i.metric_key] && `${METRIC_WORDS[i.metric_key]} came back within its limit`,
 };
-const closedText = i => i.resolve_reason === 'recovered' ? `Recovered: ${RECOVERED[i.rule.kind]?.(i) || 'the problem cleared'}.`
+const closedText = i => i.resolve_reason === 'recovered' ? `Recovered: ${RECOVERED[i.rule.kind]?.(i) || 'the alert condition no longer held'}.`
   : i.resolve_reason === 'manual' ? `Resolved by ${i.resolved_by?.display_name ?? 'hand'}.`
   : CLOSED_BY[i.resolve_reason] ? `Closed because ${CLOSED_BY[i.resolve_reason]}.` : 'Closed.';
 

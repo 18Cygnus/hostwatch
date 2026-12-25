@@ -672,7 +672,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     });
     await story(page);
     const said = page.locator('.actbar .who');
-    await expect(said).toContainText(`Recovered: ${long} is reporting again.`);
+    await expect(said).toContainText(`Recovered: ${long} reported again.`);
     const got = { wider: await overflow(page, '.actbar .who'), page: await overflow(page, '#view'), height: await height(said) };
     measured('Z2 360', got);
     expect.soft(got.wider).toBeLessThanOrEqual(0);

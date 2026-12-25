@@ -63,7 +63,7 @@ test('FR_INC_07 U4_1 the inbox, the badge and the story follow incidents as they
   await until(() => a.text('.story .kicker').includes('Resolved') && a.badge() === '1' && a.tab('resolved') === '1', 'the recovery');
   assert.equal(a.text('.story h1'), 'web-1 disk at 93%');
   assert.deepEqual(a.rows(), ['db-1 stopped reporting']);
-  assert.match(a.text('.actbar .who'), /Recovered: disk used is back to normal/);
+  assert.match(a.text('.actbar .who'), /Recovered: disk used came back within its limit/);
   assert.deepEqual(a.buttons(), ['Reopen']);
 });
 

@@ -252,7 +252,7 @@ Small repairs of screens that exist, found on a phone. The prototype has none of
 - The numbers inside a rule sentence are 44 px to tap, and the urgency names stay on one line on a phone.
 - Undo and close on a toast, and More options of a check, are 44 px to tap (FR-UI-08).
 - Runbook ticks one person made in a row are one timeline line with where they ended (FR-INC-06).
-- A recovered incident says what shows it, in place of "Recovered by itself" (FR-INC-02).
+- A recovered incident says what showed it, in the past tense, in place of "Recovered by itself"; a rule that was changed counts as a recovery too, so the words stay true then (FR-INC-02).
 - A view shown before (an incident tab, a rule, a check, a host) comes back with its last data while it is read again, in place of a skeleton; an incident tab never opened holds the old view, out of reach, for 250 ms first (FR-UI-01, FR-INC-07).
 
 ## New files

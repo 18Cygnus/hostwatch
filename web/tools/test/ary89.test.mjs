@@ -279,16 +279,17 @@ test('FR_INC_06 Z1 the story shows the merged line', async (t) => {
 const closed = { status: 'resolved', resolve_reason: 'recovered', resolved_at: at() };
 const long = `${'a'.repeat(30)}-${'b'.repeat(32)}`;
 for (const [kind, more, text] of [
-  ['host_offline', { host: { id: 'hst_web-1', name: 'tuf' } }, 'Recovered: tuf is reporting again.'],
-  ['check_failing', { subject_type: 'check', host: null, check: { id: 'chk_1', name: long } }, `Recovered: ${long} is passing again.`],
-  ['metric_threshold', { metric_key: 'disk' }, 'Recovered: disk used is back to normal.'],
-  ['metric_threshold', { metric_key: 'mem_available' }, 'Recovered: available memory is back to normal.'],
-  ['metric_threshold', { metric_key: 'cpu' }, 'Recovered: CPU is back to normal.'],
-  ['metric_threshold', { metric_key: null }, 'Recovered: the problem cleared.'],
-  ['disk_forecast', { metric_key: 'disk' }, 'Recovered: the problem cleared.'],
-  ['something_new', {}, 'Recovered: the problem cleared.'],
+  ['host_offline', { host: { id: 'hst_web-1', name: 'tuf' } }, 'Recovered: tuf reported again.'],
+  ['check_failing', { subject_type: 'check', host: null, check: { id: 'chk_1', name: long } }, `Recovered: ${long} passed again.`],
+  ['metric_threshold', { metric_key: 'disk' }, 'Recovered: disk used came back within its limit.'],
+  ['metric_threshold', { metric_key: 'mem_available' }, 'Recovered: available memory came back within its limit.'],
+  ['metric_threshold', { metric_key: 'cpu' }, 'Recovered: CPU came back within its limit.'],
+  ['metric_threshold', { metric_key: null }, 'Recovered: the alert condition no longer held.'],
+  ['cert_expiry', { metric_key: null }, 'Recovered: the alert condition no longer held.'],
+  ['disk_forecast', { metric_key: 'disk' }, 'Recovered: the alert condition no longer held.'],
+  ['something_new', {}, 'Recovered: the alert condition no longer held.'],
 ]) {
-  test(`FR_INC_02 Z2 a recovered ${kind} incident says what shows it (${text.slice(0, 40)})`, async (t) => {
+  test(`FR_INC_02 Z2 A2 a recovered ${kind} incident says what shows it (${text.slice(0, 40)})`, async (t) => {
     const app = await story(t, { ...closed, rule: { id: 'rul_x', name: 'x', kind }, ...more });
     assert.equal(app.document.querySelector('.actbar .who').textContent, text);
   });
