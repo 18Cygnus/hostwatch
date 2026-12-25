@@ -449,7 +449,7 @@ function openHubCheck(id, preHost){
       S.utab = 'all'; S.utype = null;
       if (S.scope !== 'All' && saved.group.name !== S.scope) S.scope = 'All';
       go('#/uptime/' + saved.id);
-      toast(`Created check “${saved.name}”. The first result comes in a few seconds.`);
+      toast(`Created check “${saved.name}”. The first result can take a minute when the target does not answer.`);
     }
     readChecksAgain();
   }

@@ -868,3 +868,14 @@ test('FR_CHECK_09 U5_4 a run that answered takes the notice of a fixed ping perm
   await until(() => /reply · 3 ms/.test(a.toasts()), 'the answer');
   assert.doesNotMatch(a.text('.udet'), /Ping is not allowed|Not checked/);
 });
+
+test('FR_CHECK_09 U5_1 the toast of a new check does not promise seconds', async (t) => {
+  const a = await open(t);
+  a.$('#top [data-act=newcheck]').click();
+  await until(() => a.$('#nc-save'), 'the form');
+  a.type('#nc-name', 'Dead');
+  a.type('#nc-target', 'https://dead.example.net');
+  a.$('#nc-save').click();
+  await until(() => /Created check “Dead”/.test(a.toasts()), 'the toast');
+  assert.match(a.toasts(), /The first result can take a minute when the target does not answer\./);
+});
