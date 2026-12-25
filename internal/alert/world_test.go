@@ -52,6 +52,7 @@ type world struct {
 	mu      sync.Mutex
 	nextRun time.Duration
 	nextFit time.Duration
+	fitting bool
 }
 
 func memoryDB(t testing.TB) *sqlitex.DB {
@@ -277,7 +278,7 @@ func (w *world) wait(d time.Duration) {
 				w.push(h)
 			}
 		}
-		if now >= w.nextFit {
+		if w.fitting && now >= w.nextFit {
 			w.nextFit = now + time.Minute
 			w.forecast()
 		}
