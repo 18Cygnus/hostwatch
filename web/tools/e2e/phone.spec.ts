@@ -85,6 +85,61 @@ const height = (target: Locator) => target.evaluate((e) => Math.round(e.getBound
 const shortest = (page: Page, selector: string) =>
   page.locator(selector).evaluateAll((all) => Math.min(...all.filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().height))));
 
+test('FR_SETUP_03 X9 X15 X5 the wizard shows the whole public URL, and a browser without cookies ends on Sign in', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, baseURL: freshOrigin });
+  const page = await context.newPage();
+  const own = mkdtempSync(path.join(dir, 'fresh-'));
+  buildHub(own);
+  const fresh = await startHub(own, freshAddress);
+  const seen = errors(page);
+  await page.goto('/');
+  await page.getByLabel('Setup code').fill(fresh.code);
+  measured('X15 setup input', await shortest(page, '#gate .m-inp'));
+  expect.soft(await shortest(page, '#gate .m-inp')).toBeGreaterThanOrEqual(44);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const saved = page.locator('#gate .m-chk');
+  await expect(saved).toBeVisible();
+  measured('X15 setup checkbox', await height(saved));
+  expect.soft(await height(saved)).toBeGreaterThanOrEqual(44);
+  await saved.click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const url = page.getByLabel('Public URL of this hub');
+  await expect(url).toBeVisible();
+  const full = page.locator('#gate code', { hasText: 'ts.net' });
+  const cut = () => url.evaluate((e: HTMLInputElement) => e.scrollWidth - e.clientWidth);
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    await url.fill(publicURL);
+    await url.blur();
+    measured(`X9 ${width}`, { cut: await cut(), shownBelow: await full.isVisible() });
+    await expect.soft(full).toHaveText(publicURL, { timeout: 1000 });
+    await expect.soft(full).toBeVisible({ timeout: 1000 });
+  }
+  await url.fill('https://hub.ts.net');
+  await expect.soft(full).toBeHidden({ timeout: 1000 });
+  await url.fill(publicURL);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.soft(full).toHaveCount((await cut()) > 0 ? 1 : 0, { timeout: 1000 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await url.fill(freshOrigin);
+  await page.getByLabel('Email').fill(admin.email);
+  await page.getByLabel('Display name').fill('Ada Lovelace');
+  await page.getByLabel('Password', { exact: true }).fill(admin.password);
+  await page.route('**/api/v1/setup/bootstrap', async (route) => {
+    const headers = { ...route.request().headers(), origin: freshOrigin };
+    const answer = await fetch(route.request().url(), { method: 'POST', headers, body: route.request().postData() });
+    await route.fulfill({ status: answer.status, json: await answer.json() });
+  });
+  await page.getByRole('button', { name: 'Create admin and sign in' }).click();
+  const signInHeading = page.getByRole('heading', { name: 'Sign in' });
+  await expect.soft(signInHeading).toBeVisible();
+  measured('X5', { signIn: await signInHeading.isVisible(), note: await page.locator('#gate [role=status]').allTextContents(), view: (await page.locator('#view').textContent())!.trim().slice(0, 40) });
+  await expect.soft(page.locator('#gate [role=status]')).toHaveText('Your account is ready. Sign in.', { timeout: 1000 });
+  expect.soft(seen.filter((line) => !/401/.test(line))).toEqual([]);
+  await context.close();
+  await fresh.stop();
+});
+
 test('FR_UI_11 X1 a phone has no dead Customize button in Settings', async ({ browser }) => {
   for (const width of [390, 360, 1440]) {
     const page = await open(browser, width);
@@ -264,7 +319,7 @@ const covered = (page: Page) =>
   });
 
 for (const [name, sheet] of Object.entries(SHEETS)) {
-  test(`FR_UI_08 X6 ${name} keeps its main button and the focused field in view`, async ({ browser }) => {
+  test(`FR_UI_08 X6 X15 ${name} keeps its main button and the focused field in view`, async ({ browser }) => {
     test.setTimeout(90_000);
     for (const [width, tall] of [...PHONES, [1440, 900] as const]) {
       const page = await open(browser, width, tall);
@@ -286,10 +341,13 @@ for (const [name, sheet] of Object.entries(SHEETS)) {
         }
       }
       got.coveredPx = worst;
+      const inputs = '#modal-scrim .m-inp, #modal-scrim .m-chk';
+      got.shortest = (await page.locator(inputs).count()) ? await shortest(page, inputs) : null;
       measured(`X6 ${name} ${width}x${tall}`, got);
       const { seen: shown, of } = got.primary as { seen: number; of: number };
       expect.soft(shown, `primary at ${width}x${tall}`).toBeGreaterThanOrEqual(of - 2);
       expect.soft(worst, `covered at ${width}x${tall}`).toBeLessThanOrEqual(2);
+      if (width <= 640 && got.shortest != null) expect.soft(got.shortest as number, `target at ${width}x${tall}`).toBeGreaterThanOrEqual(44);
       await page.context().close();
     }
   });
@@ -339,4 +397,13 @@ test('FR_UI_01 X14 a viewer reads a long role and region in full, and ordinary o
     expect.soft(sideways).toBe(0);
     await page.context().close();
   }
+});
+
+test('FR_UI_01 the pages above run under the content security policy', async ({ browser }) => {
+  const page = await open(browser, 390);
+  const csp = await guard(page);
+  await signIn(page);
+  await visit(page, 'settings');
+  await csp();
+  await page.context().close();
 });

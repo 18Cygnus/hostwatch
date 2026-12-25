@@ -146,7 +146,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.gate .m-sec{position:relative}
 +.gate-show{position:absolute;right:0;top:0;font-size:12px;line-height:16px;color:var(--muted)}
 +.gate .gate-wide{justify-content:center;width:100%;min-height:34px}
-+@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}}
++@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}}
 +.gate .ghost:not(:disabled):active{opacity:.85}
 +.gate .m-chk{align-items:flex-start;line-height:1.45}
 +.gate .m-chk input{flex:none;accent-color:var(--text)}
@@ -240,6 +240,7 @@ Small repairs of screens that exist, found on a phone. The prototype has none of
 - Rates from 1000 Mb/s are said in Gb/s, and a fleet figure may use the right padding of its cell, so the unit stays beside it on a tablet.
 - "is reporting" keeps its mark, name and button side by side when the name wraps (FR-UI-05).
 - A long role or region on host detail wraps instead of being cut, so a viewer can read it all.
+- On touch, inputs, selects and checkbox rows of a form are 44 px tall (FR-UI-08).
 
 ## New files
 
