@@ -177,3 +177,10 @@ test('FR_UI_01 X10 a host silent for a day or more says which day it stopped', (
   assert.equal(said('2026-12-20T20:10:00Z'), '21 Dec 03:10:00');
   assert.equal(said('2026-12-20T20:10:00Z', 'UTC'), '20 Dec 20:10:00');
 });
+
+test('FR_UI_01 X11 rates from 1000 Mb/s are said in Gb/s, one decimal under 10', () => {
+  const rate = api()('rate');
+  assert.deepEqual(plain([0.5, 0, 999, 999.4, 999.5, 1000, 1240, 9940, 9949.9, 9950, 12400, 99000].map((mbps) => rate(mbps).join(' '))), [
+    '500 kb/s', '0 Mb/s', '999 Mb/s', '999 Mb/s', '1 Gb/s', '1 Gb/s', '1.2 Gb/s', '9.9 Gb/s', '9.9 Gb/s', '10 Gb/s', '12 Gb/s', '99 Gb/s',
+  ]);
+});

@@ -176,6 +176,56 @@ test('FR_UI_08 X7 hosts that share a prefix are told apart on a phone', async ({
   }
 });
 
+const sized = (mbps: number, more: object = {}) =>
+  host('ip-10-120-34-217.ap-southeast-1.compute.internal', { id: 'hst_big', region: 'Frankfurt am Main', group: { id: 'grp_2', name: 'Disaster recovery' }, latest: { ...host('x').latest, load15: 12.34, net_rx_bps: 0, net_tx_bps: (mbps * 1e6) / 8, uptime_seconds: 86_400 * 400 }, ...more });
+const unit = async (page: Page, key: string) => {
+  await expect(page.locator(`[data-live=${key}]`)).toBeVisible();
+  return page.evaluate((live) => {
+    const value = document.querySelector(`[data-live=${live}]`)!;
+    const small = value.nextElementSibling!;
+    const [whole, tail] = [value.getBoundingClientRect(), small.getBoundingClientRect()];
+    const range = document.createRange();
+    range.selectNodeContents(small);
+    const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+    return { text: `${value.textContent} ${small.textContent}`, wrapped: lines > 1 || tail.top > whole.bottom - 6 };
+  }, key);
+};
+
+test('FR_UI_01 X10 X11 big rates and an old last report stay on one line', async ({ browser }) => {
+  for (const width of [1024, 800]) {
+    for (const mbps of [999, 1000, 1240, 9940, 9950, 12400, 99000]) {
+      const page = await open(browser, width, 900, false);
+      await signIn(page);
+      await fleetOf(page, [sized(mbps), dead('db-old')]);
+      await visit(page, 'overview');
+      await expect(page.locator('tr.row')).toHaveCount(2);
+      const egress = await unit(page, 'ov-egress');
+      measured('geom', await page.evaluate(() => { const s = document.querySelector('.strip .stat:last-child') as HTMLElement; const st = getComputedStyle(s); return { cell: s.clientWidth, pad: st.paddingLeft, value: s.querySelector('.dr')!.getBoundingClientRect().width, unit: s.querySelector('small')!.getBoundingClientRect().width }; }));
+      const cell = await page.locator('.netv').first().evaluate((e) => ({ text: e.textContent, height: Math.round(e.getBoundingClientRect().height) }));
+      const extra = await overflow(page, '.tablewrap');
+      await visit(page, 'overview/hst_big');
+      const card = await unit(page, 'hd-net');
+      measured(`X11 ${width} ${mbps}`, { egress, cell, card, extra });
+      expect.soft(egress.wrapped, `egress at ${width}`).toBe(false);
+      expect.soft(card.wrapped, `card at ${width}`).toBe(false);
+      expect.soft(cell.height).toBeLessThanOrEqual(22);
+      expect.soft(extra).toBe(0);
+      await page.context().close();
+    }
+  }
+  for (const width of [1440, 1024, 800]) {
+    const page = await open(browser, width, 900, false);
+    await signIn(page);
+    await fleetOf(page, [sized(1000), dead('db-old')]);
+    await visit(page, 'overview');
+    const got = { pill: await page.locator('.nohb').textContent(), extra: await overflow(page, '.tablewrap') };
+    measured(`X10 ${width}`, got);
+    expect.soft(got.pill).toContain('2 Jan 22:04:00');
+    expect.soft(got.extra).toBe(0);
+    await page.context().close();
+  }
+});
+
 const fiveTags = async (page: Page) => {
   if (tags.length) return;
   const { csrf_token } = await (await page.request.get('/api/v1/me')).json();

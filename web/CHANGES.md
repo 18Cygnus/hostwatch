@@ -41,7 +41,7 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +.tips{display:flex;height:140px;margin-top:-140px;position:relative}.tips i{flex:1}
 +@media (hover:hover) and (pointer:fine){.tips i:hover{background:var(--hover)}}
 +.p-soon{font-size:12.5px;padding:10px 0}
-+.card .hint,.ev span{overflow-wrap:anywhere;min-width:0}
++.card .hint,.ev span{overflow-wrap:anywhere;min-width:0}.stat .v{margin-right:-12px}
 +@media (max-width:640px){.downmsg{padding:0 4px}.nohb{gap:6px;padding:0 8px}.m-body .m-foot{flex-wrap:wrap}.m-body .m-foot .ghost{padding:0 9px}.top-acts .live{display:none}.set-head .ghost{display:none}.grid .hn-t{max-width:34vw}}
 +.steps{margin:0 28px 10px;flex:none}.steps .hc-head{margin-bottom:6px}
 +.step-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
@@ -237,6 +237,7 @@ Small repairs of screens that exist, found on a phone. The prototype has none of
 - The buttons of a dialog stay at its bottom edge while the form scrolls, and a focused field is scrolled clear of them (FR-UI-08).
 - On a phone a long host name is cut in the middle, so hosts that share a prefix differ; a screen reader reads it whole.
 - A long name or email wraps in its Settings row instead of squeezing the button beside it, and Sign out answers a press.
+- Rates from 1000 Mb/s are said in Gb/s, and a fleet figure may use the right padding of its cell, so the unit stays beside it on a tablet.
 
 ## New files
 
