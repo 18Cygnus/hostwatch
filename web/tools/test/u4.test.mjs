@@ -847,3 +847,14 @@ test('FR_INC_05 U4_4 every time on the screen is the hub zone, not the browser o
   assert.ok(a.text('.story .tl time').includes(clock(opened)), a.text('.story .tl time'));
   assert.equal(a.text('.story .chart .xaxis span:nth-child(2)'), clock(from + (72 * 300e3) / 4));
 });
+
+test('FR_INC_07 U4_2 the badge follows the answer of an action at once', async (t) => {
+  const a = await open(t, { incidents: [incident('disk'), incident('two')], hash: '#/incidents/inc_disk' });
+  await a.story('disk title');
+  assert.equal(a.badge(), '2');
+  for (const path of ['', '/inc_disk', '/summary']) a.hub.routes[`GET /api/v1/incidents${path}`] = () => new Promise(() => {});
+  await a.press('.actbar [data-arg=ack]');
+  await until(() => a.buttons().join() === 'Mark resolved', 'the answer');
+  assert.equal(a.badge(), '1');
+  assert.equal(a.tab('ack'), '1');
+});
