@@ -191,7 +191,7 @@ func (d *Dispatcher) remind(ctx context.Context, p *pass, n storeconfig.Notifiab
 		return d.schedule(ctx, n, nil)
 	case n.NextRepeatAt == nil || *n.NextRepeatAt > now+every:
 		return d.schedule(ctx, n, new(now+every))
-	case *n.NextRepeatAt > now:
+	case *n.NextRepeatAt > now || p.reminded[n.ID]:
 		return nil
 	case *n.NextRepeatAt < now-overdue:
 		return d.schedule(ctx, n, new(now+storeconfig.MinRemindSeconds))
@@ -201,7 +201,7 @@ func (d *Dispatcher) remind(ctx context.Context, p *pass, n storeconfig.Notifiab
 		last = n.LastNotifiedAt
 	}
 	for _, e := range history {
-		if e.CreatedAt <= now {
+		if e.CreatedAt <= now && e.State != "failed" {
 			last = max(last, e.CreatedAt)
 		}
 	}
@@ -231,7 +231,7 @@ func idle(channels []string, history []storemetrics.Earlier) []string {
 }
 
 func (d *Dispatcher) mention(ctx context.Context, p *pass, due storeconfig.Notifiable, channels []string) error {
-	for i, n := range p.incidents {
+	for _, n := range p.incidents {
 		if p.reminded[n.ID] || n.Status != "open" || n.HostID != due.HostID || n.Urgency != due.Urgency || n.RemindSeconds == 0 || n.LastNotifiedAt == 0 ||
 			slices.ContainsFunc(n.Channels, func(c string) bool { return !slices.Contains(channels, c) }) || d.suppressor.Suppressed(n.ID, p.now) {
 			continue
@@ -240,10 +240,6 @@ func (d *Dispatcher) mention(ctx context.Context, p *pass, due storeconfig.Notif
 			return err
 		}
 		p.reminded[n.ID] = true
-		p.incidents[i].NextRepeatAt = new(p.now.Unix() + n.RemindSeconds)
-		if err := d.schedule(ctx, n, p.incidents[i].NextRepeatAt); err != nil {
-			return err
-		}
 	}
 	return nil
 }

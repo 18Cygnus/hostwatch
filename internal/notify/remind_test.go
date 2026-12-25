@@ -182,16 +182,34 @@ func TestFR_ALERT_06_D3_D5_EachNamedAlertStartsItsOwnIntervalAgain(t *testing.T)
 	want(t, "four hours after it was named", []string{s.next(slow)}, []string{"16620"})
 }
 
-func TestFR_ALERT_06_D3_EachNamedAlertKeepsItsIntervalWhenTheMessageDoesNotArrive(t *testing.T) {
+func TestFR_ALERT_06_D3_AnAlertNamedInAMessageThatNeverArrivedKeepsItsOwnTime(t *testing.T) {
 	s := newSender(t)
 	s.channel("phone")
 	s.remindEvery(1800)
 	s.config("UPDATE alert_rules SET urgency = 'wake', remind_every_seconds = 14400 WHERE id = ?", diskFull)
-	slow := s.apart(diskFull, "web", "disk", 6*time.Minute)
-	s.apart(hostOffline, "web", "gone", time.Minute)
+	slow := s.apart(diskFull, "web", "disk", 150*time.Minute)
+	fast := s.apart(hostOffline, "web", "gone", 20*time.Minute)
 	s.net.status(500)
-	s.elapse(30*time.Minute, 15*time.Second)
-	want(t, "four hours after it was queued", []string{s.next(slow)}, []string{"16590"})
+	s.elapse(50*time.Minute, 15*time.Second)
+	want(t, "reminders queued", []string{s.queuedReminders(slow)}, []string{"1"})
+	s.recover(fast)
+	s.elapse(5*time.Minute, 15*time.Second)
+	s.net.status(200)
+	s.elapse(5*time.Hour, 15*time.Second)
+	want(t, "reminders", s.repeats(), []string{"4h1m0s phone disk", "8h1m30s phone disk"})
+}
+
+func TestFR_ALERT_06_D3_D8_AnAlertIsNotNamedWhileOneOfItsChannelsWouldMissIt(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	mail := s.channel("mail")
+	s.remindEvery(1800)
+	due := s.apart(hostOffline, "web", "due", time.Minute)
+	s.enqueue(mail, due, "repeat", 2*time.Hour)
+	s.elapse(5*time.Minute, 15*time.Second)
+	other := s.apart(hostOffline, "web", "other", time.Minute)
+	s.elapse(26*time.Minute, 15*time.Second)
+	want(t, "queued", []string{s.queuedReminders(due), s.queuedReminders(other)}, []string{"2", "0"})
 }
 
 func TestFR_ALERT_06_D3_AnAlertIsQueuedOnceWhenTwoRemindersFallDueTogether(t *testing.T) {
@@ -306,7 +324,6 @@ func TestFR_ALERT_06_D1_D3_AHubKilledWhileNamingTheOthersRemindsOfEachOnce(t *te
 		trigger   string
 	}{
 		"inside the queue insert of a named alert":    {false, "AFTER INSERT ON notification_outbox WHEN new.incident_id = '%[2]s'"},
-		"queued, the named alert not yet rescheduled": {true, "BEFORE UPDATE OF next_repeat_at ON incidents WHEN old.id = '%[2]s'"},
 		"one named, the other not yet queued":         {false, "BEFORE INSERT ON notification_outbox WHEN new.incident_id = '%[3]s'"},
 		"all queued, the due one not yet rescheduled": {true, "BEFORE UPDATE OF next_repeat_at ON incidents WHEN old.id = '%[1]s'"},
 	} {
