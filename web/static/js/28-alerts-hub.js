@@ -141,6 +141,10 @@ function hubHistoryHTML(r){
   const when = iso => `${dayText(Date.parse(iso))} ${clockText(Date.parse(iso), hubZone()).slice(0, 5)}`;
   return html`<div class="a-card a-hist" id="abt"><div class="a-ch"><b>${episodes == null ? 'Loading the last 7 days…' : n ? `Fired ${n} ${n === 1 ? 'time' : 'times'} in the last 7 days` : 'Has not fired in the last 7 days'}</b></div>${strip7(r, ruleState(r), ' big')}<div class="xaxis mono">${[7, 14 / 3, 7 / 3].map(days => html`<span>${dayText(hubNow() - days * 86400000)}</span>`)}<span>now</span></div>${(episodes ?? []).slice(0, 8).map(e => html`<div class="a-ll"><span class="mono">${when(e.started_at)}</span><span class="mono">${e.subject_name}</span><span>${e.ended_at ? durationText(Date.parse(e.ended_at) - Date.parse(e.started_at)) : 'still firing'}</span></div>`)}</div>`;
 }
+const spanText = seconds => [[seconds / 3600 | 0, 'h'], [seconds / 60 % 60 | 0, 'min'], [seconds % 60, 's']].filter(([n]) => n).map(([n, unit]) => `${n} ${unit}`).join(' ');
+const remindText = seconds => seconds ? `Every ${spanText(seconds)}` : 'Don’t repeat';
+const remindFor = urgency => urgency === 'wake' ? 1800 : 14400;
+const remindOptions = (...also) => [...[...new Set([900, 1800, 3600, 14400, 43200, 86400, ...also])].filter(Boolean).sort((a, b) => a - b), 0].map(seconds => ({value: String(seconds), label: remindText(seconds)}));
 function hubWhoHTML(r){
   const {urgency, remind_every_seconds, notify_on_clear} = r.api;
   const seg = CAN_WRITE ? html`<div class="seg a-urg" role="group" aria-label="Urgency">${URG_ORDER.map(u => html`<button class="btn" data-act="aurg" data-arg="${u}" aria-pressed="${urgency === u}">${URG[u].name}</button>`)}</div>` : html`<p class="a-dest">${URG[urgency].name}</p>`;
@@ -148,7 +152,7 @@ function hubWhoHTML(r){
     : r.reached.length ? html`<span>${r.reached.join(', ')}</span><span class="mu">Pushes the moment it fires${urgency === 'wake' ? ', day or night' : ''}.</span>`
     : html`<span class="warn-ink">${r.noChannel}: nobody is told when this fires.</span>${CAN_WRITE ? CHANNELS.length ? html`<span><button class="chart-act btn" data-act="aedit" data-arg="${r.id}">Choose channels</button></span>` : html`<span><button class="chart-act btn" data-act="newchan">Add channel</button></span>` : ''}`;
   return html`<div class="u-sec"><h3>Who hears about it</h3>${seg}<div id="adest" class="a-dest">${where}</div>
-    ${urgency === 'log' ? '' : html`<div class="a-opts"><span>${remind_every_seconds ? `Reminds every ${durationText(remind_every_seconds * 1000)} while firing` : 'No reminders'}</span><span>${notify_on_clear ? 'Tells you when it clears' : 'Says nothing when it clears'}</span></div>`}</div>`;
+    ${urgency === 'log' ? '' : html`<div class="a-opts"><span>${remind_every_seconds ? `Reminds every ${spanText(remind_every_seconds)} while firing` : 'No reminders'}</span><span>${notify_on_clear ? 'Tells you when it clears' : 'Says nothing when it clears'}</span></div>`}</div>`;
 }
 function hubDetHTML(r){
   if (!r) return emptyHTML('No rules here', 'Try another filter.');
@@ -452,7 +456,7 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
   const scoped = metric || perCheck || edit && rule.status.health === 'broken' && !system;
   const title = edit ? 'Edit alert rule' : copy ? 'Duplicate alert rule' : 'New alert rule';
   const ui = sheet(title, metric ? 'What to watch, when to alert, who to tell.' : 'The values are edited in the sentence on the rule page.', {drawer: true}), {$, alive} = ui;
-  let channels = [], groups = [], targets = [], start, urgency, orphan = '', touched = false, saving = false;
+  let channels = [], groups = [], targets = [], start, urgency, orphan = '', touched = false, saving = false, picked = 'remind' in typed;
   const scopeValue = scope => scope.id ? `${scope.type}:${scope.id}` : scope.type;
   const scopeOf = value => { const [type, id] = value.split(':'); return id ? {type, id} : {type}; };
   const byDefault = level => channels.filter(c => c.default_urgencies.includes(level)).map(c => c.id);
@@ -464,6 +468,7 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
     start = {
       name: rule ? rule.name + (copy ? ' (copy)' : '') : host ? `High CPU on ${host.name}` : 'New metric rule',
       urgency,
+      remind: rule?.remind_every_seconds,
       runbook: rule?.runbook ?? '',
       channel_ids: rule ? rule.channels.map(c => c.id) : byDefault(urgency),
       scope: rule ? scopeValue(rule.scope) : host ? `host:${host.id}` : 'all',
@@ -474,6 +479,7 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
     };
     const shown = {...start, ...typed};
     urgency = shown.urgency;
+    const remind = shown.remind ?? remindFor(urgency);
     const everything = {check_failing: 'All checks', cert_expiry: 'All HTTPS checks'}[kind] ?? 'All hosts';
     const options = [{value: 'all', label: everything}, {group: 'Groups'}, ...groups.filter(g => !(g.is_system && g.name === 'External')).map(g => ({value: `group:${g.id}`, label: `Group: ${g.name}`})),
       {group: 'Hosts'}, ...[...STORE.state.hosts.values()].map(h => ({value: `host:${h.id}`, label: h.name})),
@@ -489,6 +495,7 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
         <span class="mu" id="re-route" style="font-size:12px"></span></div>
       <div id="re-channels">${channels.length ? checks('re-ch', 'Send to', channels.map(c => [c.id, c.enabled ? c.name : `${c.name} (switched off)`]), rule ? start.channel_ids : byDefault(urgency)) : ''}</div>
       <p class="m-ferr" id="re-cherr" role="alert" hidden></p>
+      <div class="m-sec" id="re-remind-sec"><label>Remind again</label>${hwSelectHTML('re-remind', remindOptions(start.remind ?? 0, remind), String(remind))}<span class="mu" style="font-size:12px">Reminders stop when you acknowledge the alert.</span></div>
       <div id="re-guards" style="display:flex;flex-direction:column;gap:8px"></div>
       <div class="m-sec"><label for="re-name">${metric ? '4. ' : ''}Name and runbook</label>
         <input class="m-inp" id="re-name" maxlength="100" value="${shown.name}" ${system ? html`disabled` : ''} autocomplete="off">
@@ -496,7 +503,7 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
         <textarea class="m-ta" id="re-todo" maxlength="4000" aria-label="Runbook" ${system ? html`disabled` : ''} placeholder="What should you do when this fires? Put commands in \`backticks\`.">${shown.runbook}</textarea></div>
       <div class="m-foot">${edit && !system ? html`<button class="ghost danger btn" id="re-delete">Delete rule</button>` : ''}<span class="sp"></span><button class="ghost btn" id="re-cancel">Cancel</button><button class="ghost primary btn" id="re-save">${edit ? 'Save rule' : 'Create rule'}</button></div>`, system ? '#re-cancel' : metric ? '#re-metric .msel-btn' : '#re-name');
     hubEditorGuards = () => { if (alive() && $('#re-guards')) sync(); };
-    ['#re-metric', '#re-scope', '#re-ch'].forEach(sel => $(sel)?.addEventListener('change', () => { touched ||= sel === '#re-ch'; sync(); }));
+    ['#re-metric', '#re-scope', '#re-ch', '#re-remind'].forEach(sel => $(sel)?.addEventListener('change', () => { touched ||= sel === '#re-ch'; picked ||= sel === '#re-remind'; sync(); }));
     ['#re-th', '#re-dur', '#re-cl', '#re-name', '#re-todo'].forEach(sel => $(sel)?.addEventListener('input', sync));
     $('#re-urg').onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
@@ -504,9 +511,13 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
       ui.body.querySelectorAll('#re-urg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
       placePill($('#re-urg'), pillStill() ? 'snap' : 'live');
       if (!touched && urgency !== 'log' && (!edit || !start.channel_ids.length)) ui.body.querySelectorAll('#re-ch input').forEach(box => { box.checked = byDefault(urgency).includes(box.value); });
+      if (!picked && !rule){
+        $('#re-remind').dataset.value = remindFor(urgency);
+        $('#re-remind .msel-v').textContent = remindText(remindFor(urgency));
+      }
       sync();
     };
-    $('#re-guards').onclick = e => { if (e.target.id === 're-newchan'){ const {channel_ids, ...kept} = values(); openHubChannel(null, () => openHubRule(rule, preset, copy, kept)); } };
+    $('#re-guards').onclick = e => { if (e.target.id === 're-newchan'){ const {channel_ids, remind, ...kept} = values(); openHubChannel(null, () => openHubRule(rule, preset, copy, picked ? {...kept, remind} : kept)); } };
     $('#re-cancel').onclick = closeModal;
     $('#re-save').onclick = e => save(e.currentTarget);
     if ($('#re-delete')) $('#re-delete').onclick = remove;
@@ -516,6 +527,7 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
     name: $('#re-name').value.trim(), urgency, runbook: $('#re-todo').value,
     channel_ids: channels.length ? ticked(ui.body, 're-ch') : start.channel_ids,
     scope: $('#re-scope') ? getSelectVal(ui.body, 're-scope') : start.scope,
+    remind: Number(getSelectVal(ui.body, 're-remind')),
     ...(metric ? {metric: getSelectVal(ui.body, 're-metric'), threshold: chipNum($('#re-th').value), minutes: chipNum($('#re-dur').value), clear: $('#re-cl').value === '' ? '' : chipNum($('#re-cl').value)} : {}),
   });
   function numberProblems(v){
@@ -539,7 +551,7 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
     $('#re-nerr').hidden = !!v.name; $('#re-name').setAttribute('aria-invalid', String(!v.name));
     const lost = !!orphan && v.scope === orphan;
     if ($('#re-serr')) $('#re-serr').hidden = !lost;
-    $('#re-channels').hidden = v.urgency === 'log';
+    $('#re-channels').hidden = $('#re-remind-sec').hidden = v.urgency === 'log';
     $('#re-route').textContent = v.urgency === 'log' ? 'Timeline and dashboard only. Never pushes.' : v.urgency === 'wake' ? 'Pushes the moment it fires, day or night.' : 'Pushes the moment it fires.';
     $('#re-cherr').hidden = !(unrouted && channels.length); $('#re-cherr').textContent = 'Pick at least one channel, or choose Just log it.';
     const notes = [];
@@ -561,12 +573,13 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
       const copied = rule ? {params: rule.params, for_seconds: rule.for_seconds, remind_every_seconds: rule.remind_every_seconds, notify_on_clear: rule.notify_on_clear, ignore_no_data: rule.ignore_no_data} : {};
       return {kind, ...copied, name: v.name, urgency: v.urgency, runbook: v.runbook, scope: scopeOf(v.scope),
         ...(metric ? {params: {...rule?.params, ...params}, for_seconds: Math.round(v.minutes * 60)} : {}),
-        ...(v.urgency === 'log' ? {} : {channel_ids: v.channel_ids})};
+        ...(v.urgency === 'log' ? {} : {channel_ids: v.channel_ids, remind_every_seconds: v.remind})};
     }
     const body = {};
     for (const key of ['name', 'urgency', 'runbook']) if (v[key] !== start[key]) body[key] = v[key];
     if (!sameChannels) body.channel_ids = mergedList((rById(rule.id)?.api ?? rule).channels.map(c => c.id), start.channel_ids, v.channel_ids);
     if (v.scope !== start.scope) body.scope = scopeOf(v.scope);
+    if (v.urgency !== 'log' && v.remind !== start.remind) body.remind_every_seconds = v.remind;
     if (metric){
       const all = v.metric !== start.metric || !rule.params.metric;
       const changed = Object.fromEntries(Object.entries(params).filter(([key]) => all || key === 'threshold' && v.threshold !== start.threshold || key === 'clear_threshold' && v.clear !== start.clear));

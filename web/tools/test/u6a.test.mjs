@@ -355,7 +355,7 @@ test('FR_ALERT_03 U6a_5 a rule from nothing, one from the suggestion, a switch, 
   a.type('#re-dur', '5');
   a.$('#re-save').click();
   await until(() => a.text('.udet h2') === 'Web CPU', 'the new rule selected');
-  assert.deepEqual(calls(a.hub, 'POST /api/v1/alert-rules')[0].body, { kind: 'metric_threshold', name: 'Web CPU', urgency: 'today', runbook: '', scope: { type: 'host', id: 'hst_web-1' }, params: { metric: 'cpu', operator: 'above', threshold: 80, clear_threshold: 70 }, for_seconds: 300, channel_ids: ['chn_phone'] });
+  assert.deepEqual(calls(a.hub, 'POST /api/v1/alert-rules')[0].body, { kind: 'metric_threshold', name: 'Web CPU', urgency: 'today', runbook: '', scope: { type: 'host', id: 'hst_web-1' }, params: { metric: 'cpu', operator: 'above', threshold: 80, clear_threshold: 70 }, for_seconds: 300, channel_ids: ['chn_phone'], remind_every_seconds: 14400 });
   assert.match(a.text('.arow[aria-current=true]'), /Web CPU.*web-1/);
   assert.match(a.app.window.location.hash, /alerts\/rul_new1/);
 

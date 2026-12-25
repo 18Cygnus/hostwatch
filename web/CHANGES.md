@@ -261,6 +261,10 @@ Small repairs of screens that exist, found on a phone. The prototype has none of
 - A browser that refuses the cookie right after setup lands on Sign in with "Your account is ready" (FR-SETUP-03).
 - A channel address refused because it is private says so, and how an admin allows it (FR-UI-04).
 
+## Reminder interval (ARY-90)
+
+The rule editor has **Remind again** under **Who to notify**, after **Send to**: a select with Every 15 min, 30 min, 1 h, 4 h, 12 h, 24 h and Don’t repeat, and under it "Reminders stop when you acknowledge the alert." A stored value outside the list is listed too. A log rule shows neither. The rule page writes the exact interval, such as "Reminds every 1 h 30 min while firing". No style changed. IDs: FR-ALERT-06.
+
 ## New files
 
 | File | What it is | IDs |

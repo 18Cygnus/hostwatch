@@ -16,8 +16,6 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-const defaultRemind = 14400
-
 var (
 	urgencyRank = map[string]int{"wake": 0, "today": 1, "log": 2}
 	ruleStates  = []string{"", "ok", "pending", "firing", "muted", "off"}
@@ -222,7 +220,7 @@ func (v rules) presets(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 			view.Rule = &ruleSettings{Name: p.Name, Kind: string(p.Kind), PresetKey: &p.Key, Urgency: p.Urgency, Enabled: p.Enabled,
-				Scope: ruleScope{Type: p.Kind.Scope()}, Params: params.View(), ForSeconds: p.ForSeconds, RemindEverySeconds: defaultRemind,
+				Scope: ruleScope{Type: p.Kind.Scope()}, Params: params.View(), ForSeconds: p.ForSeconds, RemindEverySeconds: p.RemindSeconds(),
 				NotifyOnClear: true, Runbook: p.Runbook}
 		}
 		items = append(items, view)

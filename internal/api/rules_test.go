@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/alert"
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
 const (
@@ -138,6 +140,11 @@ func TestFR_ALERT_02_1_L1_01_ANewHubListsTheRulesOfThePRDTable(t *testing.T) {
 
 func TestFR_ALERT_02_L1_05_PresetsAreTheSeededRulesAndTheUnavailableOnes(t *testing.T) {
 	w := newRuleWorld(t)
+	if err := w.db.Hostwatch.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		return storeconfig.CompleteSetup(t.Context(), tx, hubURL, "Asia/Jakarta", w.clock.Now())
+	}); err != nil {
+		t.Fatal(err)
+	}
 	out := into[struct {
 		Items []presetView `json:"items"`
 	}](t, w.get(t, "/api/v1/alert-rules/presets", "", w.viewer), 200)

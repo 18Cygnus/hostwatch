@@ -4,6 +4,7 @@
 
 - Uptime checks: the hub asks a website (HTTP and HTTPS), a TCP port or a server (ping) on a schedule, and the Uptime checks page shows uptime over 24 hours, 7 and 90 days, response times, certificate expiry and a Run now button.
 - **Add host** can ping the new host from the hub.
+- Reminders: a rule that wakes you now repeats every 30 minutes until you acknowledge the alert, a "today" rule every 4 hours. The rule editor has **Remind again**: every 15 minutes, 30 minutes, 1, 4, 12 or 24 hours, or not at all. **A hub that is already set up keeps the interval of its rules** (4 hours). To change one, open **Alerts**, select the rule, press **Edit**, choose under **Remind again** and press **Save rule**. A new interval counts for the next reminder of an open incident.
 - Ping needs the permission to open ping sockets. **Updating a hub with systemd:** run once on the hub's machine. The hub needs no restart.
 
   ```sh
