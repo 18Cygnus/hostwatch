@@ -268,7 +268,7 @@ docker compose run --rm --no-deps hub public-url set https://hub.example.net
 docker compose start hub
 ```
 
-Changing between `http` and `https` signs everyone out. Agents that are already enrolled keep the address they were given.
+Changing between `http` and `https` signs everyone out. A browser that opened the hub over `https` keeps using `https` for that name for a year, so give an `http` hub another name or an IP address. Agents that are already enrolled keep the address they were given.
 
 To change it without stopping the hub, use `curl`. `WRONG` is the address that was saved, `RIGHT` the one you meant. `HUB` is where `curl` reaches the hub: `http://127.0.0.1:8080` on the hub machine with systemd. The Compose file publishes no port of the hub, so with Docker use `http://172.30.0.10:8080` on the Docker host, or the address Caddy serves.
 
