@@ -493,9 +493,15 @@ func TestFR_NOTIF_04_D3_AFirstAlertThatNeverArrivesIsRepeatedAndNeverQueuedTwice
 			t.Fatal("a floor of 300 seconds", at)
 		}
 	}
-	s.elapse(time.Second, time.Second)
-	if got := s.scalar(s.db.Hostwatch, "SELECT next_repeat_at - last_notified_at FROM incidents"); got != "300" {
-		t.Fatal("the reminder after a delivery", got)
+}
+
+func TestFR_ALERT_06_D3_ADeliveryUnderARuleStoredBelowTheFloorSchedulesTheFloor(t *testing.T) {
+	s := newSender(t)
+	s.config("UPDATE alert_rules SET remind_every_seconds = 60 WHERE id = ?", hostOffline)
+	incident := s.alert(s.channel("phone"))
+	s.step()
+	if got := s.scalar(s.db.Hostwatch, "SELECT next_repeat_at - last_notified_at FROM incidents WHERE id = ?", incident); got != "300" {
+		t.Fatal(got)
 	}
 }
 
