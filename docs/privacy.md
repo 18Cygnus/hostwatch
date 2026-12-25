@@ -21,6 +21,7 @@ internal/agent/client
 internal/check
 internal/cli
 internal/devtools
+internal/heartbeat
 internal/netguard
 internal/notify
 ```

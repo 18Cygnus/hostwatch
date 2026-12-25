@@ -68,3 +68,8 @@ func CompleteSetup(ctx context.Context, tx *sqlitex.Tx, publicURL, timezone stri
 		setup_code_hash = NULL, setup_code_expires_at = NULL, setup_failed_attempts = 0`, publicURL, timezone, now.Unix())
 	return err
 }
+
+func HeartbeatURL(ctx context.Context, tx *sqlitex.Tx) (sealed []byte, needsReentry bool, err error) {
+	err = tx.QueryRowContext(ctx, "SELECT heartbeat_url_enc, heartbeat_needs_reentry FROM hub_settings").Scan(&sealed, &needsReentry)
+	return sealed, needsReentry, err
+}

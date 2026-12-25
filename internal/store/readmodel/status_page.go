@@ -18,6 +18,8 @@ const warnings = `(SELECT json_group_array(w) FROM (
 		AND NOT EXISTS (SELECT 1 FROM alert_rule_channels a JOIN notification_channels c ON c.id = a.channel_id
 			WHERE a.rule_id = r.id AND c.enabled AND c.last_error IS NULL AND NOT c.needs_reentry))
 	UNION ALL SELECT 'backup_stale' WHERE ` + backupStale + `
+	UNION ALL SELECT 'heartbeat_failing' WHERE EXISTS (SELECT 1 FROM hub_settings WHERE heartbeat_url_enc IS NOT NULL AND NOT heartbeat_needs_reentry)
+		AND EXISTS (SELECT 1 FROM metrics.metrics_meta WHERE key = 'heartbeat.last_error')
 	UNION ALL SELECT 'max_hosts_reached' WHERE (SELECT count(*) FROM hosts) >= (SELECT max_hosts FROM hub_settings)))`
 
 const backupStale = `(SELECT enabled AND coalesce(last_success_at, (SELECT created_at FROM hub_settings)) < @now - stale_after_hours * 3600
@@ -55,7 +57,10 @@ func HubStatus(ctx context.Context, tx *sqlitex.Tx, in StatusInput) (status json
 				SELECT 'channel' AS kind, id, name AS label FROM notification_channels WHERE needs_reentry AND @admin
 				UNION ALL SELECT 'backup_s3', NULL, 'S3 backup target' FROM backup_settings WHERE s3_needs_reentry AND @admin
 				UNION ALL SELECT 'heartbeat', NULL, 'Heartbeat URL' FROM hub_settings WHERE heartbeat_needs_reentry AND @admin)))),
-		'heartbeat', json_object('configured', json(iif(h.heartbeat_url_enc IS NULL, 'false', 'true'))),
+		'heartbeat', json_object('configured', json(iif(h.heartbeat_url_enc IS NULL, 'false', 'true')),
+			'last_ok_at', `+at("(SELECT CAST(value AS INTEGER) FROM metrics.metrics_meta WHERE key = 'heartbeat.last_ok')")+`,
+			'last_error', (SELECT value FROM metrics.metrics_meta WHERE key = 'heartbeat.last_error'),
+			'last_error_at', `+at("(SELECT updated_at FROM metrics.metrics_meta WHERE key = 'heartbeat.last_error')")+`),
 		'backup', json_object(
 			'last_run_at', `+at("(SELECT max(started_at) FROM backup_runs)")+`,
 			'last_success_at', `+at("b.last_success_at")+`,
