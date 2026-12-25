@@ -568,7 +568,7 @@ test('FR_ALERT_01 U6a_7 every state is told in words, not only in colour', async
   const ch = phone();
   const refs = [ref(ch)];
   const states = [
-    ['firing', { channels: refs, status: status({ state: 'firing', firing: [{ subject_type: 'host', subject_name: 'db-1', since: at(-420_000), value: 90.04 }, { subject_type: 'host', subject_name: 'web-1', since: at(-60_000), value: 97 }], last_fired_at: at(-420_000), fired_slots_7d: [27] }) }, 'Firing · db-1 +1 · 7 min', /Firingdb-1 \(90\.04 %\), web-1 \(97 %\) · since/],
+    ['firing', { channels: refs, status: status({ state: 'firing', firing: [{ subject_type: 'host', subject_name: 'db-1', since: at(-420_000), value: 90.04 }, { subject_type: 'host', subject_name: 'web-1', since: at(-60_000), value: 97 }], last_fired_at: at(-420_000), fired_slots_7d: [27] }) }, 'Firing · db-1 +1 · 7 min', /Firingdb-1 \(90\.04 %\), web-1 \(97 %\) · started 7 min ago/],
     ['pending', { channels: refs, status: status({ state: 'pending' }) }, 'Pending', /Pending.*stays there for 2 min/],
     ['broken', { channels: refs, enabled: false, params: {}, status: status({ state: 'off', health: 'broken', health_message: 'invalid stored parameters' }) }, 'Broken', /Broken.*cannot be read/],
     ['gone', { channels: refs, enabled: false, scope: { type: 'host', id: 'hst_gone' }, status: status({ state: 'off', health: 'broken', health_message: 'scope host deleted' }) }, 'Broken', /Its host was deleted.*new scope/],
@@ -592,7 +592,7 @@ test('FR_ALERT_01 U6a_7 every state is told in words, not only in colour', async
 test('FR_ALERT_01 U6a_7 only a metric rule reads its firing values as percent', async (t) => {
   const firing = (value) => status({ state: 'firing', firing: [{ subject_type: 'host', subject_name: 'db-1', since: at(-60_000), value }] });
   const a = await open(t, { rules: [rule('tls', { kind: 'cert_expiry', params: { days_below: 14 }, status: firing(9) })] });
-  assert.match(a.text('#akick'), /Firingdb-1 · since/);
+  assert.match(a.text('#akick'), /Firingdb-1 · started 1 min ago/);
 });
 
 test('FR_ALERT_11 U6a_5 a level with channels but no default says how to give it one', async (t) => {
@@ -1107,4 +1107,10 @@ test('FR_ALERT_02 U6a_5 a rule that came with hostwatch can be added again after
   await until(() => calls(a.hub, 'POST /api/v1/alert-rules').length === 1, 'added');
   assert.deepEqual(calls(a.hub, 'POST /api/v1/alert-rules')[0].body, { preset_key: 'host_offline', kind: 'host_offline', name: 'Host offline' });
   await until(() => !a.$('[data-act=apreset][data-arg=host_offline]'), 'no longer suggested');
+});
+
+test('FR_ALERT_01 U6a_7 an alert that began days ago says how long ago, not only a time of day', async (t) => {
+  const since = at(-3 * 86_400_000);
+  const a = await open(t, { rules: [disk({ status: status({ state: 'firing', firing: [{ subject_type: 'host', subject_name: 'db-1', since }] }) })] });
+  assert.match(a.text('#akick'), /db-1 · started 3 d ago$/);
 });

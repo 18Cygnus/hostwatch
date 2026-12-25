@@ -122,7 +122,7 @@ const BROKEN_WHY = {
 };
 function hubKickHTML(r){
   const st = ruleState(r), {status, urgency, kind, for_seconds} = r.api;
-  if (st === 'firing') return html`<span class="sevline ${urgency === 'wake' ? 'crit' : urgency === 'today' ? 'warn' : 'ack'}">${ruleIcon(r, st)}Firing</span><span>${r.subjects.join(', ')} · since ${clockText(Date.parse(status.firing[0]?.since ?? status.last_fired_at), hubZone()).slice(0, 5)}</span>`;
+  if (st === 'firing') return html`<span class="sevline ${urgency === 'wake' ? 'crit' : urgency === 'today' ? 'warn' : 'ack'}">${ruleIcon(r, st)}Firing</span><span>${r.subjects.join(', ')} · started ${agoOf(status.firing[0]?.since ?? status.last_fired_at)}</span>`;
   if (status.health === 'broken') return html`<span class="sevline warn">${ruleIcon(r, st)}Broken</span><span>${BROKEN_WHY[status.health_message] ?? 'Its saved settings cannot be read. Edit the rule to set them again.'}</span>`;
   if (st === 'off') return html`<span class="u-okline">Off</span><span>not checked</span>`;
   if (status.health === 'no_data') return html`<span class="sevline ack">${ruleIcon(r, st)}No data</span><span>Nothing in scope reports what this rule watches.</span>`;
