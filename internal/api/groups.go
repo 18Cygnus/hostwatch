@@ -54,7 +54,7 @@ func unknownGroup(err error) error {
 func freeGroupName(ctx context.Context, tx *sqlitex.Tx, name, except string) error {
 	groups, err := storeconfig.Groups(ctx, tx)
 	if err == nil && slices.ContainsFunc(groups, func(g storeconfig.Group) bool { return g.ID != except && strings.EqualFold(g.Name, name) }) {
-		err = refuse(http.StatusConflict, "group_name_taken")
+		err = refusal{Status: http.StatusConflict, Code: "group_name_taken", Detail: "Another group has this name."}
 	}
 	return err
 }
@@ -122,7 +122,7 @@ func (v inventory) createGroup(w http.ResponseWriter, r *http.Request) error {
 func changeableGroup(ctx context.Context, tx *sqlitex.Tx, id string) (storeconfig.Group, error) {
 	g, err := groupByID(ctx, tx, id)
 	if err == nil && g.System {
-		err = refuse(http.StatusConflict, "system_group")
+		err = refusal{Status: http.StatusConflict, Code: "system_group", Detail: "A built-in group cannot be renamed or deleted."}
 	}
 	return g, err
 }
@@ -164,7 +164,7 @@ func (v inventory) deleteGroup(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		if g.Hosts > 0 || g.Checks > 0 {
-			return refuse(http.StatusConflict, "group_not_empty")
+			return refusal{Status: http.StatusConflict, Code: "group_not_empty", Detail: "Move its hosts and checks to another group first."}
 		}
 		if closed, err = closeRules(ctx, tx, r, id, "rule_disabled", "switched off", now); err != nil {
 			return err
@@ -254,7 +254,7 @@ func (v inventory) createTag(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		if !inserted {
-			return refuse(http.StatusConflict, "tag_name_taken")
+			return refusal{Status: http.StatusConflict, Code: "tag_name_taken", Detail: "Another tag has this name."}
 		}
 		return audited(tx, r, now, "tag.create", "tag", tag.ID, map[string]any{"name": name})
 	}); err != nil {

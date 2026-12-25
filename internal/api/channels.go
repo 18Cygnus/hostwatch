@@ -227,7 +227,7 @@ func (v channels) seal(c *storeconfig.Channel, config notify.Config) error {
 func freeChannelName(ctx context.Context, tx *sqlitex.Tx, c storeconfig.Channel) error {
 	stored, err := storeconfig.Channels(ctx, tx, "")
 	if err == nil && slices.ContainsFunc(stored, func(o storeconfig.Channel) bool { return o.ID != c.ID && strings.EqualFold(o.Name, c.Name) }) {
-		err = refuse(http.StatusConflict, "channel_name_taken")
+		err = refusal{Status: http.StatusConflict, Code: "channel_name_taken", Detail: "Another channel has this name."}
 	}
 	return err
 }

@@ -299,6 +299,10 @@ func TestFR_NOTIF_02_1_2_3_6_SecretsAreSealedAndNeverReadBack(t *testing.T) {
 	if got := w.refusal(t, "PATCH", other.ID, `{"name":"Mine"}`, w.admin); got != "409 channel_name_taken" {
 		t.Error(got)
 	}
+	w.clock.Advance(time.Second)
+	if rec := w.call(t, "/api/v1/channels/{channel_id}", request{method: "PATCH", url: "/api/v1/channels/" + other.ID, body: `{"name":"Mine"}`, as: w.admin}); !strings.Contains(rec.Body.String(), `"detail":"Another channel has this name."`) {
+		t.Error(rec.Body)
+	}
 	for _, body := range []string{`{"name":"x"}`, `{"config":{"topic":"a"}}`} {
 		if got := w.refusal(t, "PATCH", "chn_00000000000000000000000000", body, w.admin); got != "404 not_found" {
 			t.Error(body, got)
