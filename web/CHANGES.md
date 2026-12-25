@@ -152,7 +152,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.gate .m-sec{position:relative}
 +.gate-show{position:absolute;right:0;top:0;font-size:12px;line-height:16px;color:var(--muted)}
 +.gate .gate-wide{justify-content:center;width:100%;min-height:34px}
-+@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}}@media (pointer:coarse){.m-body summary{padding:14px 0}}@media (pointer:coarse){.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}}
++@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}.m-body summary{padding:14px 0}.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}}
 +.gate .ghost:not(:disabled):active{opacity:.85}
 +.gate .m-chk{align-items:flex-start;line-height:1.45}
 +.gate .m-chk input{flex:none;accent-color:var(--text)}
@@ -248,7 +248,7 @@ Small repairs of screens that exist, found on a phone. The prototype has none of
 - A long role or region on host detail wraps instead of being cut, so a viewer can read it all.
 - On touch, inputs, selects and checkbox rows of a form are 44 px tall (FR-UI-08).
 - On a phone the detail of a check takes the height of the screen, and a phone on its side leaves the figures of all checks out.
-- A narrow rule list gives a rule name and how long it has been firing two lines each.
+- On a phone the rule list gives a rule name and how long it has been firing two lines each.
 - The numbers inside a rule sentence are 44 px to tap, and the urgency names stay on one line on a phone.
 - Undo and close on a toast, and More options of a check, are 44 px to tap (FR-UI-08).
 - Runbook ticks one person made in a row are one timeline line with where they ended (FR-INC-06).

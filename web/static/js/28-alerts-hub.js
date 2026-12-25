@@ -396,7 +396,7 @@ function openHubChannel(id, back = closeModal){
     try { saved = await hubWrite(old ? 'PATCH' : 'POST', old ? `/channels/${id}` : '/channels', body); }
     catch (error) {
       button.disabled = false;
-      if (error.code === 'channel_name_taken') return fieldErr($('#ch-name'), 'Another channel has this name.');
+      if (error.code === 'channel_name_taken') return fieldErr($('#ch-name'), error.message);
       if (error.code === 'target_blocked' && STORE.state.settings?.allow_private_targets === false && refusedAs('http', $(`#ch-${address()}`)?.value.trim() ?? '') === 'private') error.fields?.forEach(f => { f.message += ` ${REFUSALS.private} ${PRIVATE_NOTE}`; });
       return showError(error, {button, inputs: Object.fromEntries(fieldsOf().map(([key]) => [`config.${key}`, $(`#ch-${key}`)]).filter(([, input]) => input))});
     }

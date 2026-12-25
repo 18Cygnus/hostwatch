@@ -86,7 +86,7 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
       if (method === 'GET' && !id) return page(hub.channels.map(view));
       if (method === 'POST' && !id) {
         const { config, type, ...rest } = body;
-        if (hub.channels.some((c) => c.name === rest.name)) return problem(409, 'channel_name_taken');
+        if (hub.channels.some((c) => c.name === rest.name)) return problem(409, 'channel_name_taken', { detail: 'Another channel has this name.' });
         const topic = config.topic ?? 'TESTTESTTESTTEST';
         const made = channel(`new${hub.channels.length + 1}`, { ...rest, type, summary: type === 'ntfy' ? new URL(config.base_url).host : type, config: type === 'ntfy' ? { base_url: config.base_url } : {} });
         hub.channels.push(made);

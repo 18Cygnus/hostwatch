@@ -38,8 +38,6 @@ test.afterAll(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const measured = (name: string, value: unknown) => console.log(name, JSON.stringify(value));
-
 async function open(browser: Browser, width: number, height = 844, touch = width <= 640) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, baseURL: origin });
   return context.newPage();
@@ -94,12 +92,10 @@ test('FR_SETUP_03 X9 X15 X5 the wizard shows the whole public URL, and a browser
   const seen = errors(page);
   await page.goto('/');
   await page.getByLabel('Setup code').fill(fresh.code);
-  measured('X15 setup input', await shortest(page, '#gate .m-inp'));
   expect.soft(await shortest(page, '#gate .m-inp')).toBeGreaterThanOrEqual(44);
   await page.getByRole('button', { name: 'Continue' }).click();
   const saved = page.locator('#gate .m-chk');
   await expect(saved).toBeVisible();
-  measured('X15 setup checkbox', await height(saved));
   expect.soft(await height(saved)).toBeGreaterThanOrEqual(44);
   await saved.click();
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -111,7 +107,6 @@ test('FR_SETUP_03 X9 X15 X5 the wizard shows the whole public URL, and a browser
     await page.setViewportSize({ width, height: 844 });
     await url.fill(publicURL);
     await url.blur();
-    measured(`X9 ${width}`, { cut: await cut(), shownBelow: await full.isVisible() });
     await expect.soft(full).toHaveText(publicURL, { timeout: 1000 });
     await expect.soft(full).toBeVisible({ timeout: 1000 });
   }
@@ -133,7 +128,6 @@ test('FR_SETUP_03 X9 X15 X5 the wizard shows the whole public URL, and a browser
   await page.getByRole('button', { name: 'Create admin and sign in' }).click();
   const signInHeading = page.getByRole('heading', { name: 'Sign in' });
   await expect.soft(signInHeading).toBeVisible();
-  measured('X5', { signIn: await signInHeading.isVisible(), note: await page.locator('#gate [role=status]').allTextContents(), view: (await page.locator('#view').textContent())!.trim().slice(0, 40) });
   await expect.soft(page.locator('#gate [role=status]')).toHaveText('Your account is ready. Sign in.', { timeout: 1000 });
   expect.soft(seen.filter((line) => !/401/.test(line))).toEqual([]);
   await context.close();
@@ -153,7 +147,6 @@ test('FR_UI_11 X1 a phone has no dead Customize button in Settings', async ({ br
       panel = await page.locator('#tune').isVisible();
     }
     const choices = await page.locator('#view').evaluate((view) => ['setmode', 'setscheme', 'sethint'].map((act) => view.querySelectorAll(`[data-act=${act}]`).length));
-    measured(`X1 ${width}`, { button: visible, opensPanel: panel, modeSchemeHint: choices });
     expect.soft(visible && !panel, `dead button at ${width}`).toBe(false);
     expect.soft(visible, `button at ${width}`).toBe(width > 640);
     expect.soft(choices.every((n) => n > 0)).toBe(true);
@@ -180,7 +173,6 @@ test('FR_UI_08 X8 Sign out stays one line inside the screen with a long email, a
       await page.mouse.move(0, 0);
       await page.mouse.up();
       const got = { height: Math.round(box.height), left: Math.round(box.x), right: Math.round(box.x + box.width), pressed: pressed !== 'none', needs: await overflow(page, '[data-act=signout]'), page: await overflow(page, '#view') };
-      measured(`X8 ${width} email ${length}`, got);
       expect.soft(got.height).toBeLessThanOrEqual(36);
       expect.soft(got.needs).toBeLessThanOrEqual(0);
       expect.soft(got.right).toBeLessThanOrEqual(width);
@@ -199,7 +191,6 @@ test('FR_UI_08 X4 one waiting host does not widen the table at 360 px', async ({
     await visit(page, 'overview');
     await expect(page.locator('tr.row')).toHaveCount(3);
     const extra = await overflow(page, '.tablewrap');
-    measured(`X4 ${width}`, { extra });
     expect.soft(extra).toBe(0);
     await page.context().close();
   }
@@ -248,12 +239,10 @@ test('FR_UI_01 X10 X11 big rates and an old last report stay on one line', async
       await visit(page, 'overview');
       await expect(page.locator('tr.row')).toHaveCount(2);
       const egress = await unit(page, 'ov-egress');
-      measured('geom', await page.evaluate(() => { const s = document.querySelector('.strip .stat:last-child') as HTMLElement; const st = getComputedStyle(s); return { cell: s.clientWidth, pad: st.paddingLeft, value: s.querySelector('.dr')!.getBoundingClientRect().width, unit: s.querySelector('small')!.getBoundingClientRect().width }; }));
       const cell = await page.locator('.netv').first().evaluate((e) => ({ text: e.textContent, height: Math.round(e.getBoundingClientRect().height) }));
       const extra = await overflow(page, '.tablewrap');
       await visit(page, 'overview/hst_big');
       const card = await unit(page, 'hd-net');
-      measured(`X11 ${width} ${mbps}`, { egress, cell, card, extra });
       expect.soft(egress.wrapped, `egress at ${width}`).toBe(false);
       expect.soft(card.wrapped, `card at ${width}`).toBe(false);
       expect.soft(cell.height).toBeLessThanOrEqual(22);
@@ -267,7 +256,6 @@ test('FR_UI_01 X10 X11 big rates and an old last report stay on one line', async
     await fleetOf(page, [sized(1000), dead('db-old')]);
     await visit(page, 'overview');
     const got = { pill: await page.locator('.nohb').textContent(), extra: await overflow(page, '.tablewrap') };
-    measured(`X10 ${width}`, got);
     expect.soft(got.pill).toContain('2 Jan 22:04:00');
     expect.soft(got.extra).toBe(0);
     await page.context().close();
@@ -348,7 +336,6 @@ for (const [name, sheet] of Object.entries(SHEETS)) {
         await page.keyboard.press('Escape');
         expect.soft(got.option as number, `option at ${width}x${tall}`).toBeGreaterThanOrEqual(44);
       }
-      measured(`X6 ${name} ${width}x${tall}`, got);
       const { seen: shown, of } = got.primary as { seen: number; of: number };
       expect.soft(shown, `primary at ${width}x${tall}`).toBeGreaterThanOrEqual(of - 2);
       expect.soft(worst, `covered at ${width}x${tall}`).toBeLessThanOrEqual(2);
@@ -376,13 +363,12 @@ test('FR_UI_05 X12 the "is reporting" line of a 63 character name is one tidy bl
       const [icon, text, button] = [...e.children].map((child) => child.getBoundingClientRect());
       return { height: Math.round(e.getBoundingClientRect().height), iconBeside: icon.right <= text.left && icon.top < text.top + 20, buttonBeside: button.left >= text.right && button.top < text.top + 20 };
     });
-    measured(`X12 ${width}`, got);
     expect.soft(got.iconBeside && got.buttonBeside).toBe(true);
     await page.context().close();
   }
 });
 
-test('FR_UI_01 X14 a viewer reads a long role and region in full, and ordinary ones do not move', async ({ browser }) => {
+test('FR_UI_01 X14 a viewer reads a long role and region in full', async ({ browser }) => {
   const role = 'primary database of the payments platform and its read replicas '.repeat(2).slice(0, 100);
   const region = 'Asia Pacific (Jakarta) availability zone ap-southeast-3a and its twin';
   for (const width of [390, 800, 1024, 1440]) {
@@ -395,9 +381,6 @@ test('FR_UI_01 X14 a viewer reads a long role and region in full, and ordinary o
     await expect(page.locator('.dhead .sub')).toContainText('primary database');
     const cut = Math.max(...(await read()).map((s) => s[1]));
     const sideways = await overflow(page, '.detail');
-    await visit(page, 'overview/hst_web-1');
-    await expect(page.locator('.dhead h1')).toHaveText('web-1');
-    measured(`X14 ${width}`, { cutPx: cut, sideways, ordinary: (await read()).map((s) => s.slice(2)) });
     expect.soft(cut).toBe(0);
     expect.soft(sideways).toBe(0);
     await page.context().close();
@@ -462,7 +445,6 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await story(page);
     await page.locator('[data-act=inccheck]').click();
     await redrawn(page);
-    measured('Y1 open', await drawer(page).count());
     await expect.soft(drawer(page)).toContainText(failing[0], { timeout: 1000 });
     await page.reload();
     await expect.soft(drawer(page)).toContainText(failing[0], { timeout: 30_000 });
@@ -485,7 +467,6 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       await page.goBack();
       await page.waitForTimeout(500);
       const got = { drawer: await drawer(page).count(), hash: await page.evaluate(() => location.hash.split('/')[1]) };
-      measured(`Y2 back ${round}`, got);
       expect.soft(got).toEqual({ drawer: 0, hash: 'alerts' });
       await page.goForward();
       await expect.soft(drawer(page)).toBeVisible({ timeout: 2000 });
@@ -496,7 +477,6 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       await page.goBack();
       await page.waitForTimeout(500);
       const after = await page.evaluate(() => location.hash.split('/')[1]);
-      measured(`Y2 back after close ${round}`, after);
       expect.soft(after).toBe('overview');
     }
     await page.context().close();
@@ -524,14 +504,12 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await story(page);
     await page.locator('[data-act=incrule]').click();
     await redrawn(page);
-    measured('Y3 edit rule', await drawer(page).count());
     await expect.soft(drawer(page)).toContainText(ruleName, { timeout: 1000 });
     await page.goBack();
     await expect.soft(page.locator('.story h1')).toContainText(failing[0], { timeout: 2000 });
     await visit(page, 'alerts');
     await page.locator('[data-act=apreset]').first().click();
     await redrawn(page);
-    measured('Y3 preset', await drawer(page).count());
     await expect.soft(drawer(page)).toHaveCount(1, { timeout: 1000 });
     await page.context().close();
   });
@@ -544,7 +522,6 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await page.goBack();
     const tab = page.locator('[data-act=tab][aria-pressed=true]');
     await page.waitForTimeout(500);
-    measured('Y4', await tab.textContent());
     await expect.soft(tab).toContainText('Open', { timeout: 1000 });
     await page.context().close();
   });
@@ -558,7 +535,6 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       await page.waitForTimeout(500);
       const box = (await drawer(page).boundingBox())!;
       const got = { top: Math.round(box.y), height: Math.round(box.height) };
-      measured(`Y5 Y6 ${width}x${tall}`, got);
       expect.soft(got.height).toBeGreaterThanOrEqual(least);
       await page.context().close();
     }
@@ -576,7 +552,6 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       await page.locator('#ch-save').click();
       const said = page.locator('#ch-base_url-err');
       await expect(said).toBeVisible();
-      measured(`Y7 ${url}`, await said.textContent());
       if (privately) await expect.soft(said).toContainText('It is on a private network. Private addresses', { timeout: 1000 });
       else await expect.soft(said).not.toContainText('private', { timeout: 1000 });
     }
@@ -615,7 +590,6 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
         const last = e.querySelector('.a-last') as HTMLElement;
         return { row: Math.round(e.getBoundingClientRect().height), lastShown: !!last.offsetParent, cut: last.scrollWidth - last.clientWidth + Math.max(0, last.scrollHeight - last.clientHeight) };
       });
-      measured(`Y8 ${width}`, got);
       if (width === 414) expect.soft(got.cut).toBeLessThanOrEqual(1);
       else expect.soft(got.lastShown).toBe(false);
       await page.context().close();
@@ -659,7 +633,6 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
         })),
       );
       const got = { chip: await target(chip), urgencyLines: lines };
-      measured(`Y9 Y12 ${width}`, got);
       expect.soft(got.chip).toBeGreaterThanOrEqual(44);
       expect.soft(got.urgencyLines).toBe(1);
       await page.context().close();
@@ -743,7 +716,6 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     }).toPass({ timeout: 30_000 });
     await page.waitForTimeout(400);
     const got = { ...toast, more: await height(page.locator('#nc-more summary')) };
-    measured('Y10 Y11', got);
     for (const size of Object.values(got)) expect.soft(size).toBeGreaterThanOrEqual(44);
     await page.context().close();
   });
@@ -761,7 +733,6 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     const said = page.locator('.actbar .who');
     await expect(said).toContainText(`Recovered: ${long} reported again.`);
     const got = { wider: await overflow(page, '.actbar .who'), page: await overflow(page, '#view'), height: await height(said) };
-    measured('Z2 360', got);
     expect.soft(got.wider).toBeLessThanOrEqual(0);
     expect.soft(got.page).toBe(0);
     await page.context().close();
@@ -791,7 +762,6 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       await page.waitForTimeout(100);
     }
     const drawn = await page.evaluate(() => (window as any).drawn);
-    measured('Z3 skeleton frames', drawn);
     expect(drawn).toBe(0);
     await page.context().close();
   });
