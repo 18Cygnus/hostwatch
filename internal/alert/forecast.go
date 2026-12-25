@@ -22,6 +22,7 @@ const (
 	forecastStale  = 3 * time.Minute
 	forecastLimit  = 365 * 24 * time.Hour
 	burstSpan      = 20 * time.Minute
+	paceSpan       = time.Hour
 	forecastCalm   = 5 * time.Minute
 	fullPct        = 99
 	fullBytes      = 1 << 30
@@ -34,10 +35,12 @@ type Fill struct {
 	Mount   string
 	UsedPct float64
 	Left    time.Duration
+	Soon    time.Duration
 	Full    bool
 	Near    bool
 	Trusted bool
 	rate    float64
+	pace    float64
 }
 
 type space struct{ used, free int64 }
@@ -76,12 +79,20 @@ func (f *Fill) measure(used, free int64) {
 	limit := min(used/fullPct, fullBytes)
 	f.Full, f.Near = used > 0 && free <= limit, used > 0 && free <= clearMargin*limit
 	f.Left = until(float64(free), f.rate)
+	f.Soon = f.Left
+	if soon := until(float64(free), f.pace); soon <= forecastWindow {
+		f.Soon = min(f.Left, soon)
+	}
+}
+
+func since(points []storemetrics.DiskPoint, ts int64) []storemetrics.DiskPoint {
+	at, _ := slices.BinarySearchFunc(points, ts, func(p storemetrics.DiskPoint, ts int64) int { return int(p.TS - ts) })
+	return points[at:]
 }
 
 func recentHalf(points []storemetrics.DiskPoint) []storemetrics.DiskPoint {
 	first, last := points[0].TS, points[len(points)-1].TS
-	at, _ := slices.BinarySearchFunc(points, first+(last-first)/2, func(p storemetrics.DiskPoint, ts int64) int { return int(p.TS - ts) })
-	return points[at:]
+	return since(points, first+(last-first)/2)
 }
 
 func judgeable(points []storemetrics.DiskPoint, now time.Time) bool {
@@ -129,7 +140,8 @@ func spreadOut(points []storemetrics.DiskPoint) bool {
 func fit(mount string, points []storemetrics.DiskPoint) Fill {
 	last := points[len(points)-1]
 	f := Fill{Mount: mount, UsedPct: 100 * float64(last.Used) / float64(last.Total), Trusted: spreadOut(points),
-		rate: min(bytesPerSecond(points), bytesPerSecond(recentHalf(points)))}
+		rate: min(bytesPerSecond(points), bytesPerSecond(recentHalf(points))),
+		pace: bytesPerSecond(since(points, last.TS-int64(paceSpan/time.Second)))}
 	f.measure(last.Used, last.Total-last.Used)
 	return f
 }
@@ -194,7 +206,7 @@ func (e *Engine) FullIn(hostID, mount string) *int64 {
 	}
 	for _, f := range e.fills(hostID) {
 		if f.Mount == mount && f.Trusted && f.Left != never {
-			seconds := int64(f.Left / time.Second)
+			seconds := int64(f.Soon / time.Second)
 			return &seconds
 		}
 	}
@@ -209,11 +221,11 @@ func (p *DiskForecastParams) judge(fills []Fill) (v verdict, soonest Fill) {
 	horizon, clearAt := time.Duration(p.HorizonSeconds)*time.Second, time.Duration(p.ClearHorizonSeconds)*time.Second
 	for _, f := range fills {
 		if f.Full {
-			f.Left = 0
+			f.Soon = 0
 		}
 		switch {
 		case f.Full || f.Trusted && f.UsedPct > float64(p.MinUsedPct) && f.Left <= horizon:
-			if v != breach || f.Left < soonest.Left {
+			if v != breach || f.Soon < soonest.Soon {
 				v, soonest = breach, f
 			}
 		case v == calm && (f.Near || f.UsedPct >= float64(p.MinUsedPct-clearMargin) && f.Left <= clearAt):

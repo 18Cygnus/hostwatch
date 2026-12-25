@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -524,4 +525,29 @@ func TestFR_ALERT_04_L8_4_ADiskThatHoversAroundFullIsOneIncident(t *testing.T) {
 	w.want("SELECT count(*) FROM incidents", "1")
 	w.follow(h, 10*time.Minute, func(int) float64 { return 90 })
 	w.want(forecastIncidents, "resolved")
+}
+
+func TestFR_ALERT_05_L8_8_TheTimeLeftFollowsTheLastHourWhenGrowthIsNew(t *testing.T) {
+	t.Parallel()
+	for perHour, started := range map[float64]float64{10: 2.9, 20: 1.6, 40: 0.9} {
+		w := newWorld(t)
+		w.only("disk_will_fill")
+		h := w.host("a")
+		h.up, h.disk = true, 50+perHour*started
+		w.history(h, "/var", 360, func(ago float64) float64 { return 50 + perHour*max(started-ago, 0) })
+		for len(w.column(forecastIncidents)) == 0 && h.disk < 100 {
+			w.grow(h, time.Minute, perHour)
+		}
+		left, want := w.engine.FullIn(h.id, "/var"), (100-h.disk)/perHour*3600
+		if left == nil {
+			t.Fatalf("%.0f%% per hour at %.1f%%: no forecast", perHour, h.disk)
+		}
+		if math.Abs(float64(*left)-want) > 120 {
+			t.Errorf("%.0f%% per hour at %.1f%%: full in %d s, want %.0f", perHour, h.disk, *left, want)
+		}
+		said := "full in " + roughly(time.Duration(want)*time.Second) + " "
+		if lede := w.column("SELECT lede FROM incidents"); len(lede) != 1 || !strings.Contains(lede[0], said) {
+			t.Errorf("%.0f%% per hour: %q does not say %q", perHour, lede, said)
+		}
+	}
 }
