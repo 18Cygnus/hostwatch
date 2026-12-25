@@ -362,6 +362,7 @@ for (const [name, page] of [['ucheck', 'uptime'], ['arule', 'alerts']]){
 }
 addEventListener('popstate', e => {
   if (DEMO || !['uptime', 'alerts'].includes(S.route)) return;
+  if (modalOpen()) closeModal({instant: true});
   if (e.state?.list && U.drawer) closeDrawer();
   else if (e.state?.drawer && !U.drawer){ U.drawer = true; render(); }
 });
