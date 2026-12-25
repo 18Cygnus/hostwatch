@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
@@ -78,7 +79,7 @@ type pair struct {
 }
 
 type Engine struct {
-	Notify func()
+	Notify, Beat func()
 
 	db     *sqlitex.DB
 	clock  clock.Clock
@@ -103,10 +104,11 @@ type Engine struct {
 	hosts                     map[string]hostMemory
 	pairs                     map[pairKey]pair
 	failures                  clock.Tally
+	faults                    atomic.Uint64
 }
 
 func New(db *sqlitex.DB, c clock.Clock, t clock.Timers, publish func(string, any), log *slog.Logger) *Engine {
-	e := &Engine{Notify: func() {}, db: db, clock: c, timers: t, send: publish, log: log, wake: make(chan struct{}, 1),
+	e := &Engine{Notify: func() {}, Beat: func() {}, db: db, clock: c, timers: t, send: publish, log: log, wake: make(chan struct{}, 1),
 		poked: map[string]*proto.Sample{}, checked: map[string]bool{}, reset: map[string]bool{}, resumed: map[string]time.Duration{}, conditions: map[string]condition{}, touched: map[string]bool{},
 		hosts: map[string]hostMemory{}, pairs: map[pairKey]pair{}}
 	e.restart(t.Elapsed(), c.Now().Round(0))
@@ -116,8 +118,12 @@ func New(db *sqlitex.DB, c clock.Clock, t clock.Timers, publish func(string, any
 func (e *Engine) Run(ctx context.Context) {
 	var next <-chan time.Time
 	for tick := true; ctx.Err() == nil; {
+		faults := e.faults.Load()
 		if err := e.Evaluate(ctx, tick); err != nil {
 			e.failed(ctx, "alerts were not evaluated", err)
+		}
+		if tick && e.faults.Load() == faults {
+			e.Beat()
 		}
 		if tick {
 			next = e.timers.After(tickEvery)
@@ -133,6 +139,7 @@ func (e *Engine) Run(ctx context.Context) {
 }
 
 func (e *Engine) failed(ctx context.Context, what string, err error, args ...any) {
+	e.faults.Add(1)
 	if n := e.failures.Add(e.clock.Now(), 1); n > 0 && ctx.Err() == nil {
 		e.log.Error(what, append(args, "failures", n, "error", err)...)
 	}

@@ -22,6 +22,7 @@ const (
 	reloadEvery = time.Second
 	freshSpread = 5 * time.Second
 	lateAfter   = 5 * time.Second
+	stuckAfter  = 90 * time.Second
 )
 
 var (
@@ -41,6 +42,7 @@ type Options struct {
 	Log           *slog.Logger
 	Slots         int
 	Judge         Judge
+	Beat          func()
 	InMaintenance func(hostID string, at time.Time) bool
 }
 
@@ -68,11 +70,15 @@ type Scheduler struct {
 	plan    map[string]*slot
 	probing map[string]bool
 	workers int
+	lost    bool
 }
 
 func NewScheduler(ctx context.Context, o Options) *Scheduler {
 	if o.InMaintenance == nil {
 		o.InMaintenance = func(string, time.Time) bool { return false }
+	}
+	if o.Beat == nil {
+		o.Beat = func() {}
 	}
 	o.Slots = max(o.Slots, 1)
 	return &Scheduler{Options: o, ctx: ctx, jitter: rand.N[time.Duration], wake: make(chan struct{}, 1),
@@ -95,8 +101,10 @@ func (s *Scheduler) Run(ctx context.Context) {
 	defer workers.Wait()
 	var seen uint64
 	for first := true; ctx.Err() == nil; {
+		current := true
 		if commits := s.DB.Hostwatch.Writer.Commits(); first || commits != seen {
 			if err := s.load(ctx, first); err != nil {
+				current = false
 				s.report(ctx, "checks were not read", err)
 			} else {
 				seen, first = commits, false
@@ -104,6 +112,9 @@ func (s *Scheduler) Run(ctx context.Context) {
 		}
 		for _, j := range s.start() {
 			workers.Go(func() { s.work(ctx, j) })
+		}
+		if current && s.moving() {
+			s.Beat()
 		}
 		select {
 		case <-ctx.Done():
@@ -176,6 +187,27 @@ func (s *Scheduler) start() (jobs []job) {
 	return jobs
 }
 
+func (s *Scheduler) moving() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.Timers.Elapsed()
+	for _, sl := range s.plan {
+		if now-sl.ready > stuckAfter {
+			return false
+		}
+	}
+	return !s.lost
+}
+
+func (s *Scheduler) stored(lost bool) {
+	s.mu.Lock()
+	s.lost = lost
+	s.mu.Unlock()
+	if !lost {
+		s.Beat()
+	}
+}
+
 func (s *Scheduler) idle() time.Duration {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -192,9 +224,12 @@ func (s *Scheduler) work(ctx context.Context, j job) {
 	result := s.Probe(ctx, SpecOf(j.check))
 	again := !result.OK && result.Error != ICMPNotPermitted && j.attempt < j.check.Retries
 	if ctx.Err() == nil && !again {
-		if _, err := s.record(ctx, j.check, result, false); err != nil && !errors.Is(err, errStale) && !errors.Is(err, storeconfig.ErrNotFound) {
+		_, err := s.record(ctx, j.check, result, false)
+		lost := err != nil && !errors.Is(err, errStale) && !errors.Is(err, storeconfig.ErrNotFound)
+		if lost {
 			s.report(ctx, "a check result was not stored", err, "check_id", j.check.ID)
 		}
+		s.stored(lost)
 	}
 	s.finish(j, again)
 }
