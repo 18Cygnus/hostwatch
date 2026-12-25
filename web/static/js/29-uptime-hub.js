@@ -300,7 +300,7 @@ async function runCheck(id){
   try {
     const r = await STORE.request('POST', `/checks/${id}/run`, undefined, undefined, (c.timeout_seconds + 20) * 1000);
     const now = HUB_CHECKS.find(x => x.id === id);
-    if (now) keepCheck({...now, last_result: r, last_checked_at: r.ts});
+    if (now) keepCheck({...now, config_error: null, last_result: r, last_checked_at: r.ts});
     if (HUB_UPTIME?.detail?.id === id) HUB_UPTIME.detail.recent_results.unshift(r);
     toast(`Run now, ${c.name}: ${r.ok ? `${replyText(c.type, r)}${r.slow ? ', slow' : ''}` : errorSentence(r)}. Status and uptime are unchanged.`, {duration: 8000});
   } catch (error) {

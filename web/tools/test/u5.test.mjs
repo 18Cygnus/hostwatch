@@ -857,3 +857,14 @@ test('FR_CHECK_09 U5_4 a paused check is not offered a run', async (t) => {
   assert.equal(a.$('[data-act=urun]'), null);
   assert.equal(a.text('[data-act=upause]'), 'Resume');
 });
+
+test('FR_CHECK_09 U5_4 a run that answered takes the notice of a fixed ping permission with it', async (t) => {
+  const a = await open(t, { checks: [check('nas', { type: 'icmp', target: 'nas.example.net', status: 'pending', config_error: 'icmp_not_permitted', last_checked_at: null, last_result: null })] });
+  await paneReady(a, 'nas');
+  assert.match(a.text('.udet'), /Ping is not allowed/);
+  a.hub.routes['GET /api/v1/checks'] = () => new Promise(() => {});
+  a.hub.runResult = result({ latency_ms: 3, status_code: null, trigger: 'manual' });
+  a.$('[data-act=urun]').click();
+  await until(() => /reply · 3 ms/.test(a.toasts()), 'the answer');
+  assert.doesNotMatch(a.text('.udet'), /Ping is not allowed|Not checked/);
+});
