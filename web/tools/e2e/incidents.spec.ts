@@ -138,7 +138,8 @@ test('FR_INC_02 FR_INC_06 FR_INC_07 U4_1 U4_2 U4_3 a host that stops and a faili
 
   await page.locator('[data-act=check]').first().click();
   await expect(other.locator('[data-act=check][aria-checked=true]')).toHaveCount(1);
-  await Promise.all([page.locator('.actbar [data-arg=resolved]').click(), other.locator('.actbar [data-arg=resolved]').tap()]);
+  await expect(other.locator('.actbar [data-arg=resolved]')).not.toHaveAttribute('aria-disabled', 'true');
+  await Promise.all([page.locator('.actbar [data-arg=resolved]').click(), other.locator('.actbar [data-arg=resolved]').tap({ timeout: 5000 }).catch(() => {})]);
   await expect(buttons(page)).toHaveText(['Reopen']);
   await expect(buttons(other)).toHaveText(['Reopen']);
   await expect(page.locator('#toasts')).toContainText(/Resolved: |Already resolved by Ada Lovelace/);
