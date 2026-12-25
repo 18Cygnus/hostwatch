@@ -14,7 +14,10 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 )
 
-const titleLimit = 120
+const (
+	titleLimit = 120
+	mountNote  = "Mount: "
+)
 
 type series struct{ key, label string }
 
@@ -154,7 +157,7 @@ func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig
 			titled(" disk is filling up")
 			a.Lede = fill.Mount + " on " + name + " is " + rounded(fill.UsedPct) + " used, and will be full in " + roughly(fill.Soon) + " at the current rate."
 		}
-		a.Note = "Mount: " + fill.Mount
+		a.Note = mountNote + fill.Mount
 	case *CheckFailingParams:
 		titled(" is failing")
 		a.Lede = failure(s.check)

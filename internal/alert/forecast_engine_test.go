@@ -577,6 +577,17 @@ func TestFR_ALERT_04_L8_AMountThatStopsReportingIsNotARecovery(t *testing.T) {
 		t.Error("a mount without readings is judged", w.noData())
 	}
 	w.metric("DELETE FROM host_disks_1m WHERE mount = '/data'")
+	w.wait(20 * time.Minute)
+	w.want(forecastIncidents, "open")
+	w.restart()
+	w.wait(20 * time.Minute)
+	w.want(forecastIncidents, "open")
+	if !w.noData() {
+		t.Error("a mount that is gone is judged again")
+	}
+	w.resolve("disk_will_fill", "a")
 	w.wait(8 * time.Minute)
-	w.want(forecastIncidents, "resolved")
+	w.history(h, "/srv", 360, func(ago float64) float64 { return 92 - 6*ago })
+	w.wait(8 * time.Minute)
+	w.want("SELECT status || ' ' || note FROM incidents ORDER BY rowid", "resolved Mount: /data", "open Mount: /srv")
 }

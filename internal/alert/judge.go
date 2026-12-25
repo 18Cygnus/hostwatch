@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
@@ -192,7 +193,7 @@ func periods(r Rule) (holdFor, recoverFor time.Duration) {
 	return holdFor, recoverFor
 }
 
-func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, firing bool) (verdict, *float64) {
+func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, active *readmodel.EngineIncident) (verdict, *float64) {
 	switch params := r.Params.(type) {
 	case *HostOfflineParams:
 		h := e.hosts[s.id]
@@ -234,7 +235,11 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, firing bool) (verd
 		if !e.online(s.host, p.now) {
 			return noData, nil
 		}
-		v, fill := params.judge(e.fills(s.id))
+		held := ""
+		if active != nil {
+			held = strings.TrimPrefix(active.Note, mountNote)
+		}
+		v, fill := params.judge(e.fills(s.id), held)
 		m.fill = fill
 		return v, &fill.UsedPct
 	case *CheckFailingParams:
@@ -262,7 +267,7 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, firing bool) (verd
 		return between, &value
 	case *HostRebootedParams:
 		switch {
-		case firing:
+		case active != nil:
 			return calm, nil
 		case !e.online(s.host, p.now) || s.host.Latest == nil || s.host.Latest.UptimeSeconds == nil:
 			return noData, nil
@@ -352,7 +357,7 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 		}
 	}
 	m.dedup, m.host, m.check = dedup, s.hostID(), s.check != nil
-	v, observed := e.verdict(p, r, s, &m, active != nil)
+	v, observed := e.verdict(p, r, s, &m, active)
 	if v == breach && !m.breach.on {
 		m.breachEval = e.eval
 	}

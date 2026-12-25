@@ -216,7 +216,7 @@ func (e *Engine) FullIn(hostID, mount string) *int64 {
 	return nil
 }
 
-func (p *DiskForecastParams) judge(fills []Fill) (v verdict, soonest Fill) {
+func (p *DiskForecastParams) judge(fills []Fill, held string) (v verdict, soonest Fill) {
 	if !slices.ContainsFunc(fills, func(f Fill) bool { return !f.Stale }) {
 		return noData, Fill{}
 	}
@@ -237,6 +237,9 @@ func (p *DiskForecastParams) judge(fills []Fill) (v verdict, soonest Fill) {
 				v = noData
 			}
 		}
+	}
+	if v != breach && held != "" && !slices.ContainsFunc(fills, func(f Fill) bool { return f.Mount == held && !f.Stale }) {
+		v = noData
 	}
 	return v, soonest
 }
