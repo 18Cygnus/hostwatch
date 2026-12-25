@@ -5675,7 +5675,8 @@ components:
       - wake
       - today
       - log
-      description: wake = Wake me up, today = Tell me today, log = Just log it (timeline only, never pushed).
+      description: wake = Wake me up, today = Tell me today, log = Just log it (timeline only, never pushed). Raising the urgency of
+        a rule does not send its open incidents again.
     Severity:
       type: string
       enum:
@@ -8308,7 +8309,7 @@ components:
         host:
           $ref: '#/components/schemas/HostRef'
         check:
-          description: The check of the held back alert, null for an alert about the host itself.
+          description: The check of the held back alert. Null for an alert about the host itself, and when that check has been deleted.
           oneOf:
           - type: object
             properties:
@@ -8453,7 +8454,7 @@ components:
           maximum: 7200
         remind_every_seconds:
           type: integer
-          description: 0 = never. Default 14400.
+          description: 0 = never. Default 14400. A stored value from 1 to 299 acts as 300.
           minimum: 0
           maximum: 604800
         notify_on_clear:
@@ -8589,7 +8590,8 @@ components:
           $ref: '#/components/schemas/RuleScope'
         params:
           type: object
-          description: Shape depends on kind. See the *Params schemas.
+          description: Shape depends on kind. See the *Params schemas. With preset_key, fields left out keep the values of the preset,
+            also the ones the schema marks as required.
         for_seconds:
           type: integer
           description: Pending period, 0 to 7200. 0 with urgency wake is allowed with a warning.
@@ -8597,7 +8599,7 @@ components:
           maximum: 7200
         remind_every_seconds:
           type: integer
-          description: 0 = never. Default 14400.
+          description: '0 = never, otherwise at least 300: 1 to 299 is 422 with field code out_of_range. Default 14400.'
           minimum: 0
           maximum: 604800
         notify_on_clear:
@@ -8699,7 +8701,8 @@ components:
     AlertRulePatch:
       type: object
       description: kind cannot change. The system rule (backup_stale) accepts only urgency and channel_ids; any other field is 422
-        validation_failed naming it.
+        validation_failed naming it. A wake or today rule that would be left without a channel, by an empty channel_ids or by leaving
+        log, is 422 no_destination.
       properties:
         name:
           type: string
@@ -8721,7 +8724,7 @@ components:
           maximum: 7200
         remind_every_seconds:
           type: integer
-          description: 0 = never. Default 14400.
+          description: '0 = never, otherwise at least 300: 1 to 299 is 422 with field code out_of_range. Default 14400.'
           minimum: 0
           maximum: 604800
         notify_on_clear:
