@@ -51,8 +51,8 @@ func runHub(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func loadConfig(command, usage string, args []string, stdout, stderr io.Writer) (config.Hub, int, bool) {
-	cfg, err := config.Load(args, os.Getenv)
+func loadConfig(command, usage string, args []string, stdout, stderr io.Writer, own ...func(*flag.FlagSet)) (config.Hub, int, bool) {
+	cfg, err := config.Load(args, os.Getenv, own...)
 	switch {
 	case errors.Is(err, flag.ErrHelp):
 		fmt.Fprint(stdout, usage)

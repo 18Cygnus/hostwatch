@@ -1,8 +1,6 @@
 package api
 
 var pending = []string{
-	"acceptInvite",
-	"createInvite",
 	"createMaintenanceWindow",
 	"createSilence",
 	"deleteMaintenanceWindow",
@@ -11,24 +9,15 @@ var pending = []string{
 	"getBackup",
 	"getBackupSettings",
 	"getMaintenanceWindow",
-	"getUser",
-	"listAllApiTokens",
 	"listBackups",
-	"listInvites",
 	"listMaintenanceWindows",
 	"listSilences",
-	"listUsers",
 	"muteAlertRule",
 	"muteIncident",
-	"previewInvite",
-	"revokeAnyApiToken",
-	"revokeInvite",
-	"revokeUserSessions",
 	"runBackupNow",
 	"testBackupTarget",
 	"unmuteAlertRule",
 	"updateBackupSettings",
 	"updateMaintenanceWindow",
-	"updateUser",
 	"verifyBackup",
 }

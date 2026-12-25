@@ -1,8 +1,8 @@
 let gateScreen = '', signInNote = '', wasSignedIn = false, onStepBack = null;
-const GATE_TITLES = {setup: 'Set up', login: 'Sign in', 404: 'Page not found', 410: 'Link'};
+const GATE_TITLES = {setup: 'Set up', login: 'Sign in', invite: 'Invite', 404: 'Page not found', 410: 'Link'};
 const ERROR_PAGES = {
   404: ['Page not found', 'There is nothing at this address.', 'Open hostwatch'],
-  410: ['This link does not work', 'There is nothing to open with it.', 'Go to sign-in'],
+  410: ['This link does not work', 'Open the whole link you were sent again. If that does not help, the invite has expired or was already used: ask the admin for a new link.', 'Go to sign-in'],
 };
 const SETUP_SAYS = {
   invalid_setup_code: 'That code did not work. It may be wrong, expired or cancelled. Copy the newest code from the hub log. For a new one, restart the hub.',
@@ -15,6 +15,11 @@ const LOGIN_SAYS = {
   invalid_credentials: 'Email or password is wrong.',
   origin_mismatch: WRONG_ADDRESS,
   rate_limited: 'Too many attempts. A correct password is also refused until the wait ends.',
+};
+const INVITE_SAYS = {
+  email_taken: html`An account with this email already exists. <a href="/">Sign in</a>, or ask the admin for an invite to another address.`,
+  origin_mismatch: 'This page is not at the address of this hub. Open the invite link exactly as it was sent to you.',
+  rate_limited: 'Too many attempts from this address.',
 };
 
 const gateBox = () => document.getElementById('gate');
@@ -201,8 +206,7 @@ function signedUp(el, origin){
 function loginPage(el){
   setHTML(el, gateCard(html`<h1>Sign in</h1>
     ${signInNote ? html`<p role="status">${signInNote}</p>` : ''}
-    ${gateForm(html`${gateField({name: 'email', label: 'Email', type: 'email', complete: 'username'})}${gateField({name: 'password', label: 'Password', type: 'password', complete: 'current-password'})}`, 'Sign in')}
-    <p>This version has one account, the admin made at setup.</p>`));
+    ${gateForm(html`${gateField({name: 'email', label: 'Email', type: 'email', complete: 'username'})}${gateField({name: 'password', label: 'Password', type: 'password', complete: 'current-password'})}`, 'Sign in')}`));
   const form = el.querySelector('form');
   onSubmit(form, 'Signing in…', LOGIN_SAYS, async () => {
     const {email, password} = Object.fromEntries(new FormData(form));
@@ -212,6 +216,47 @@ function loginPage(el){
     if (!STORE.state.me && STORE.state.phase !== 'failed') say(form, 'Signed in, but this browser did not keep the session. Open hostwatch at its https:// address.');
   });
   form.elements.namedItem('email').focus();
+}
+
+function invitePage(el){
+  const token = new URLSearchParams(location.hash.slice(1)).get('token');
+  history.replaceState(null, '', '/invite');
+  if (!token) return openGate(410);
+  const title = html`<h1>You are invited to hostwatch</h1>`;
+  const check = async () => {
+    setHTML(el, gateCard(html`${title}<div class="gate-checking" role="status" aria-label="Checking the invite"><span class="sk-b"></span><span class="sk-b"></span></div>`));
+    const card = el.firstElementChild;
+    try {
+      const invite = await STORE.client.request('POST', '/invites/preview', {token});
+      if (card.isConnected) inviteForm(el, title, token, invite);
+    } catch (error) {
+      if (!card.isConnected) return;
+      if (error.code === 'invite_gone') return openGate(410);
+      setHTML(el, gateCard(html`${title}<p class="m-err" role="alert">${INVITE_SAYS[error.code] ?? error.message}</p><button type="button" class="ghost primary gate-wide">Try again</button>`));
+      el.querySelector('button').addEventListener('click', check);
+    }
+  };
+  check();
+}
+
+function inviteForm(el, title, token, {role, email, expires_at: expires}){
+  const until = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}).format(Date.parse(expires));
+  setHTML(el, gateCard(html`${title}<p>Role: ${role}. Valid until ${until}.${email ? html`<br>Your account: <code>${email}</code>` : ''}</p>
+    ${gateForm(html`${gateField({name: 'display_name', label: 'Display name', complete: 'name'})}
+      ${email ? html`<input type="email" name="username" autocomplete="username" value="${email}" readonly hidden>`
+        : gateField({name: 'email', label: 'Email', type: 'email', complete: 'username'})}
+      ${gateField({name: 'password', label: 'Password', type: 'password', complete: 'new-password', hint: '12 to 128 characters.'})}`, 'Create account')}`));
+  const form = el.querySelector('form');
+  onSubmit(form, 'Creating account…', INVITE_SAYS, async () => {
+    const {username, ...fields} = Object.fromEntries(new FormData(form));
+    try { await STORE.client.request('POST', '/invites/accept', {token, ...fields}); }
+    catch (error) {
+      if (error.code === 'invite_gone') return openGate(410);
+      throw error;
+    }
+    await new Promise(() => location.replace('/'));
+  });
+  form.querySelector('input').focus();
 }
 
 function errorPage(el, status){
@@ -232,14 +277,15 @@ function openGate(screen){
   closeModal({instant: true});
   if (screen === 'setup') setupPage(el);
   else if (screen === 'login') loginPage(el);
+  else if (screen === 'invite') invitePage(el);
   else errorPage(el, screen);
-  document.title = `${GATE_TITLES[screen]} · hostwatch`;
+  document.title = `${GATE_TITLES[gateScreen]} · hostwatch`;
 }
 
 function openErrorPage(){
   const path = location.pathname;
   if (['/', '/index.html', '/setup', '/login'].includes(path)) return false;
-  openGate(path === '/invite' || path.startsWith('/invite/') ? 410 : 404);
+  openGate(path === '/invite' ? 'invite' : path.startsWith('/invite/') ? 410 : 404);
   return true;
 }
 
@@ -312,6 +358,9 @@ ACT.signout = async () => {
   try { await STORE.logout(); } catch (error) { showError(error); }
 };
 addEventListener('popstate', e => onStepBack?.(e.state?.step ?? 1));
+addEventListener('hashchange', () => {
+  if (location.pathname === '/invite' && location.hash.startsWith('#token=')) openGate('invite');
+});
 addEventListener('keydown', e => { if (gateScreen) e.stopImmediatePropagation(); }, true);
 gateBox().addEventListener('click', e => {
   const button = e.target.closest('[data-show]'); if (!button) return;
