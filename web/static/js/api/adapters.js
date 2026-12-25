@@ -86,3 +86,114 @@ const eventRow = (event, zone) => [clockText(Date.parse(event.ts), zone), event.
 
 /** @param {User} user */
 const teamOf = (user) => ({name: user.display_name, oncall: '', role: user.role, initials: user.display_name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase()});
+
+/** @typedef {import('../../../tools/api').components['schemas']['AlertRule']} AlertRule */
+/** @typedef {import('../../../tools/api').components['schemas']['Channel']} Channel */
+/** @typedef {string | {t: string} | {k: string, v: number, u: string}} Token */
+/** @typedef {{now: number, hosts: Map<string, {name: string}>, groups: {id: string, name: string}[], silent: Set<string>}} RuleContext */
+
+const METRIC_WORDS = {cpu: 'CPU', disk: 'disk used', mem_available: 'available memory'};
+
+/** @param {number} seconds */
+const minutesOf = (seconds) => +(seconds / 60).toFixed(2);
+
+/** @param {number} value @param {number | null | undefined} threshold */
+function nearText(value, threshold) {
+  if (threshold == null || Math.abs(value - threshold) >= 1) return String(Math.round(value));
+  if (value === threshold) return String(value);
+  let places = 1;
+  while (places < 6 && Number(value.toFixed(places)) === threshold) places++;
+  return value.toFixed(places);
+}
+
+/** @param {AlertRule['scope']} scope @param {string} kind @param {RuleContext} context */
+function scopeText(scope, kind, {hosts, groups}) {
+  const everything = kind === 'check_failing' ? ['All checks', 'any check'] : kind === 'cert_expiry' ? ['All HTTPS checks', 'any HTTPS check'] : ['All hosts', 'any host'];
+  if (scope.type === 'all') return {label: everything[0], said: everything[1]};
+  if (scope.type === 'group') {
+    const name = groups.find((g) => g.id === scope.id)?.name ?? 'A deleted group';
+    return {label: name, said: `group ${name}`};
+  }
+  const label = scope.type === 'host' ? hosts.get(scope.id ?? '')?.name ?? 'A deleted host' : scope.type === 'check' ? 'One check' : 'This hub';
+  return {label, said: scope.type === 'host' ? label : label.toLowerCase()};
+}
+
+/** @param {AlertRule} rule @param {string} scope @returns {Token[]} */
+function ruleSentence(rule, scope) {
+  const p = /** @type {any} */ (rule.params), minutes = minutesOf(rule.for_seconds);
+  if (rule.kind !== 'host_offline' && !Object.keys(p).length) return ['The saved settings of this rule cannot be read. Edit it to set them again.'];
+  switch (rule.kind) {
+    case 'host_offline':
+      return ['No data from the agent for', {k: 'for', v: minutes, u: 'min'}, 'on', {t: scope}];
+    case 'check_failing':
+      return [{k: 'consecutive_failures', v: p.consecutive_failures, u: 'failed check|failed checks'}, 'in a row on', {t: scope}, '· recovers after', {k: 'recover_passes', v: p.recover_passes, u: 'pass|passes'}];
+    case 'metric_threshold': {
+      const below = p.operator === 'below';
+      /** @type {Token[]} */
+      const clears = p.clear_threshold == null ? ['Clears as soon as it is back.'] : [below ? 'Clears above' : 'Clears below', {k: 'clear_threshold', v: p.clear_threshold, u: '%'}, '.'];
+      return ['When', {t: METRIC_WORDS[/** @type {keyof typeof METRIC_WORDS} */ (p.metric)]}, below ? 'is under' : 'is above', {k: 'threshold', v: p.threshold, u: '%'}, 'for', {k: 'for', v: minutes, u: 'min'}, 'on', {t: scope}, '.', '\n', ...clears];
+    }
+    case 'disk_forecast':
+      return ['A disk is full within', {k: 'fills_within_hours', v: p.fills_within_hours, u: 'h'}, 'at the current rate, only once it is above', {k: 'only_above_pct', v: p.only_above_pct, u: '%'}, 'on', {t: scope}];
+    case 'cert_expiry':
+      return ['Under', {k: 'days_below', v: p.days_below, u: 'day|days'}, 'left on a certificate of', {t: scope}];
+    case 'host_rebooted':
+      return ['Uptime under', {k: 'uptime_below_minutes', v: minutesOf(p.uptime_below_seconds), u: 'min'}, 'on', {t: scope}];
+    default:
+      return ['No successful backup for', {t: `${p.max_age_hours} h`}];
+  }
+}
+
+/** @param {AlertRule} rule @param {RuleContext} context */
+function ruleRow(rule, context) {
+  const {state, health, firing, fired_slots_7d, last_fired_at, suppressed} = rule.status;
+  const ago = (/** @type {string} */ at) => durationText(context.now - Date.parse(at));
+  const scope = scopeText(rule.scope, rule.kind, context);
+  const threshold = /** @type {any} */ (rule.params).threshold;
+  const reached = rule.channels.filter((c) => !context.silent.has(c.id)).map((c) => c.name);
+  return {
+    id: rule.id,
+    name: rule.name,
+    urg: rule.urgency,
+    on: rule.enabled,
+    st: state,
+    scope: scope.label,
+    sent: ruleSentence(rule, scope.said),
+    fires: fired_slots_7d,
+    last: last_fired_at ? `${ago(last_fired_at)} ago` : 'Never',
+    since: firing.length ? `${firing[0].subject_name}${firing.length > 1 ? ` +${firing.length - 1}` : ''} · ${ago(firing[0].since)}` : '',
+    subjects: firing.map((f) => f.value == null || rule.kind !== 'metric_threshold' ? f.subject_name : `${f.subject_name} (${nearText(f.value, threshold)} %)`),
+    todo: rule.runbook,
+    sick: health === 'broken' ? 'Broken' : health === 'no_data' ? 'No data' : '',
+    reached,
+    noChannel: rule.urgency === 'log' || reached.length ? '' : rule.channels.length ? 'No working channel' : 'No channel',
+    held: suppressed,
+    api: rule,
+  };
+}
+
+/** @param {Channel} channel */
+const channelKind = (channel) => channel.type !== 'webhook' ? channel.type : channel.summary === 'Discord' ? 'discord' : channel.summary === 'Slack' ? 'slack' : 'json';
+
+/** @param {string} error @param {string} kind */
+function sendProblem(error, kind) {
+  const [, code = error, status] = /^(\w+)(?: \((\d+)\))?$/.exec(error) ?? [];
+  const refused = {
+    ntfy: 'ntfy refused it. Check the access token, and that the topic may be written to.',
+    telegram: 'Telegram refused it. Check the bot token and chat ID, and send your bot one message first.',
+    json: 'The receiver refused it. Check the URL and the header.',
+    discord: 'Discord refused it. Check the webhook URL.',
+    slack: 'Slack refused it. Check the webhook URL.',
+  };
+  const said = {
+    dns_failed: 'The server name was not found. Check the address.',
+    connect_failed: 'Could not connect. Check the address and that the server is up.',
+    timeout: 'No answer within 10 seconds. Check the server, then test again.',
+    tls_failed: 'The secure connection failed. Check the server’s certificate.',
+    blocked_target: 'The hub does not connect to this address. Use one it is allowed to reach.',
+    http_3xx: 'The address redirects elsewhere. Use the final address.',
+    http_4xx: status === '429' ? 'The service is getting too many messages. Wait a minute, then test again.' : refused[/** @type {keyof typeof refused} */ (kind)],
+    http_5xx: 'The service had an error. Test again later.',
+  }[code] ?? `The message was not sent: ${code}.`;
+  return status ? `${said} (HTTP ${status})` : said;
+}

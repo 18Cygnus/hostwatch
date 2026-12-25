@@ -359,7 +359,7 @@ func TestFR_ALERT_16_1_3_L1_04_SwitchingARuleOffClosesItsIncidentsOrChangesNothi
 		t.Fatal(got)
 	}
 	if events := w.strings(t, `SELECT line || ' ' || count(DISTINCT incident_id) FROM (SELECT type || ' ' || text || ' ' ||
-		(actor_user_id IS NOT NULL) || ' ' || actor_label AS line, incident_id FROM incident_events) GROUP BY line`); !slices.Equal(events, []string{"resolved Closed because the rule was switched off 1 ada@example.test 50"}) {
+		(actor_user_id IS NOT NULL) || ' ' || actor_label AS line, incident_id FROM incident_events) GROUP BY line`); !slices.Equal(events, []string{"resolved Closed because the rule was switched off 1 admin 50"}) {
 		t.Error(events)
 	}
 	if status := w.strings(t, "SELECT status FROM incidents WHERE id IN ('"+other+"', '"+done+"') ORDER BY 1"); !slices.Equal(status, []string{"open", "resolved"}) {

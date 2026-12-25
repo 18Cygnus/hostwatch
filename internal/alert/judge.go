@@ -1,6 +1,8 @@
 package alert
 
 import (
+	"cmp"
+	"context"
 	"slices"
 	"time"
 
@@ -101,6 +103,55 @@ func subjects(r Rule, v readmodel.EngineView) (out []subject) {
 		}
 	}
 	return slices.DeleteFunc(out, func(s subject) bool { return !covers(r, s) })
+}
+
+func Unjudged(ctx context.Context, tx *sqlitex.Tx, i storeconfig.Incident) (why string, err error) {
+	var rules []Rule
+	if i.RuleID != "" {
+		if rules, err = Rules(ctx, tx, i.RuleID); err != nil {
+			return "", err
+		}
+	}
+	view, err := readmodel.ReadSubjects(ctx, tx, i.HostID, i.CheckID)
+	return unjudged(rules, view, i), err
+}
+
+func unjudged(rules []Rule, v readmodel.EngineView, i storeconfig.Incident) string {
+	host, check := i.SubjectType == "host", i.SubjectType == "check"
+	switch {
+	case host && len(v.Hosts) == 0 || check && len(v.Checks) == 0:
+		return "The " + i.SubjectType + " was deleted."
+	case len(rules) == 0:
+		return "The alert rule was deleted."
+	case !rules[0].Enabled:
+		return "The alert rule is switched off."
+	case rules[0].Params == nil:
+		return "The alert rule is broken and is not evaluated."
+	case host && v.Hosts[0].Paused || check && v.Checks[0].Paused:
+		return "The " + i.SubjectType + " is paused."
+	}
+	r := rules[0]
+	if r.Kind == string(MetricThreshold) && seriesOf(r).key != i.Metric {
+		return "The alert rule now watches another metric."
+	}
+	if slices.ContainsFunc(subjects(r, v), func(s subject) bool { return s.key(r.ID) == i.Key }) {
+		return ""
+	}
+	switch p := r.Params.(type) {
+	case *HostOfflineParams:
+		if r.IgnoreNoData {
+			return "The alert rule ignores missing data, so it never reports a host as offline."
+		}
+	case *CertExpiryParams:
+		if !v.Checks[0].HTTPS {
+			return "The check does not use HTTPS, so it has no certificate to watch."
+		}
+	case *BackupStaleParams:
+		if !p.BackupsEnabled {
+			return "Backups are switched off."
+		}
+	}
+	return "The " + i.SubjectType + " is outside the scope of the alert rule."
 }
 
 func offlineAfter(r Rule, h *readmodel.EngineHost) time.Duration {
@@ -309,8 +360,9 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 			err = e.write(p.ctx, key, func(tx *sqlitex.Tx) error { return storeconfig.ClearLatch(p.ctx, tx, dedup) })
 		}
 		if err == nil && active != nil && m.calm.lasted(p.now, recoverFor) {
+			since := cmp.Or(p.view.Reopened[active.ID], active.OpenedAt)
 			err = e.close(p, key, active.ID, "recovered", "recovered",
-				"Recovered after "+shortDuration(p.wall.Sub(time.Unix(active.OpenedAt, 0))))
+				"Recovered after "+shortDuration(p.wall.Sub(time.Unix(since, 0))))
 		}
 	case due && holder != nil:
 		if !p.view.Held[readmodel.Held{IncidentID: holder.ID, RuleID: r.ID, HostID: s.hostID(), CheckID: s.checkID()}] {

@@ -85,10 +85,18 @@ function focusRestore(f){
   el.focus({preventScroll: true});
   if (f.s != null && el.setSelectionRange) try { el.setSelectionRange(f.s, f.e, f.d); } catch (e) {}
 }
+let held = 0, owed = false;
+const letGo = () => { clearTimeout(held); held = 0; if (owed) setTimeout(render); };
+addEventListener('pointerdown', e => { if (!e.button){ clearTimeout(held); held = -1; } }, true);
+addEventListener('pointerup', () => { if (held) held = setTimeout(letGo, 50); }, true);
+for (const type of ['click', 'pointercancel', 'contextmenu']) addEventListener(type, letGo, true);
+addEventListener('blur', letGo);
 function render(){
+  owed = !!held; if (owed) return;
   pageShown();
   const prevPills = snapPills(), prevFocus = focusSnap();
-  const panes = [...document.querySelectorAll(paneHost === S.host ? '#view :is(.hlist, .detail)' : '#view .hlist')].map(e => [e.classList[0], e.scrollTop]);
+  const paneKey = e => e.classList[0] + (e.dataset.rule ?? '');
+  const panes = new Map([...document.querySelectorAll(paneHost === S.host ? '#view :is(.hlist, .detail, .ulist, .udet, .a-page)' : '#view .hlist')].map(e => [paneKey(e), e.scrollTop]));
   paneHost = S.host;
   renderSide(); renderTop(); renderMobileNav(); syncStatusBar(); syncBanner();
   const v = document.getElementById('view');
@@ -108,7 +116,7 @@ function render(){
   const sec = {overview: 'Overview', incidents: 'Incidents', uptime: 'Uptime checks', logs: 'Logs', alerts: 'Alert rules', settings: 'Settings'}[S.route] || 'hostwatch';
   const sub = S.route === 'overview' ? (S.host && nameOf(S.host)) : S.route === 'incidents' ? INC.find(i => i.id === S.inc && (mIncOpen || !isMobile()))?.title : S.route === 'uptime' ? cById(S.check)?.name : S.route === 'alerts' ? rById(AL.rule)?.name : '';
   document.title = `${sub ? sub + ' · ' : ''}${sec} · hostwatch`;
-  if (!enterSplit) panes.forEach(([name, top]) => { const pane = v.querySelector('.' + name); if (pane) pane.scrollTop = top; });
+  if (!enterSplit) v.querySelectorAll('.hlist, .detail, .ulist, .udet, .a-page').forEach(pane => { if (panes.has(paneKey(pane))) pane.scrollTop = panes.get(paneKey(pane)); });
   if (![...v.querySelectorAll('h1')].some(h => h.offsetParent)) addHTML(v, 'afterbegin', html`<h1 class="sr">${sec}</h1>`);
   liveEls = null; renderedSig = dataSig();
   if (LIVE.state !== 'loading' && S.route === 'logs'){ logsAfterRender(v); syncLiveWidth(); }

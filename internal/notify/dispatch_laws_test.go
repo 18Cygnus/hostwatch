@@ -15,6 +15,8 @@ import (
 	"github.com/18cygnus/hostwatch/internal/alert/dispatch"
 	"github.com/18cygnus/hostwatch/internal/ids"
 	"github.com/18cygnus/hostwatch/internal/proto"
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
 
@@ -380,8 +382,15 @@ func (s *law) move() {
 	case op == 12 && s.broken != "events":
 		if id := s.incident(`status = 'resolved' AND NOT EXISTS (SELECT 1 FROM incidents o
 			WHERE o.dedup_key = incidents.dedup_key AND o.status <> 'resolved')`); id != "" {
-			s.config(`UPDATE incidents SET status = 'open', acked_at = NULL, resolved_at = NULL, resolve_reason = NULL, manual_latch = 0,
-				reopened_count = reopened_count + 1, next_repeat_at = NULL WHERE id = ?`, id)
+			if err := s.db.Hostwatch.Writer.Do(s.ctx, func(tx *sqlitex.Tx) error {
+				i, err := storeconfig.IncidentByID(s.ctx, tx, id)
+				if err != nil {
+					return err
+				}
+				return storeconfig.ReopenIncident(s.ctx, tx, i, s.clock.Now())
+			}); err != nil {
+				s.t.Fatal(err)
+			}
 			s.config("INSERT INTO incident_events (id, incident_id, ts, type, text) VALUES (?, ?, ?, 'reopened', 'Reopened')",
 				ids.New(ids.IncidentEvent, s.clock.Now()), id, now)
 		}

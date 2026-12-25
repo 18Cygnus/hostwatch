@@ -11,6 +11,7 @@ function showError(error, {button, inputs = {}} = {}){
 }
 const HOST_METRICS = 'cpu_pct,mem_used_pct,disk_used_pct,net_rx_bps,net_tx_bps';
 function pageData(){
+  if (S.route === 'alerts') return alertsData();
   if (S.route !== 'overview') return null;
   const id = S.host, range = S.range;
   if (!id) return {key: 'overview', everyMs: 300000, stale: name => name === 'host.created', load: get => get('/metrics/sparklines?metric=cpu_pct&range=24h&points=40')};
@@ -22,12 +23,12 @@ function pageData(){
       return {series, events: events.items};
     }};
 }
-let painted = '', paintedPhase = '', paintedScreen = null;
+let reloading = 0, painted = '', paintedPhase = '', paintedScreen = null;
 function paintStore(){
   const s = STORE.state, zone = s.settings?.timezone ?? 'UTC', hubNow = () => Date.now() + s.offset;
   ZONE = zoneName(zone);
   appNow = () => wallTime(hubNow(), zone);
-  NOTICE = s.phase === 'failed' || !s.hosts.size ? s.error?.message ?? '' : '';
+  NOTICE = s.phase === 'failed' || !s.hosts.size && S.route !== 'alerts' ? s.error?.message ?? '' : '';
   CAN_WRITE = s.me?.permissions.can_write ?? false;
   HUB_VERSION = s.hub?.version ?? '';
   AL.quiet = !!s.settings?.quiet_enabled;
@@ -36,6 +37,7 @@ function paintStore(){
   const openHost = currentOpenHost(), deleted = openHost && s.phase === 'ready' && !s.hosts.has(openHost) ? nameOf(openHost) : '';
   HOSTS.splice(0, HOSTS.length, ...[...s.hosts.values()].map(h => hostRow(h, {now: hubNow, zone})));
   RECENT.splice(0, RECENT.length, ...s.events.map(e => eventRow(e, zone)));
+  paintAlerts(s);
   Object.assign(TEAM, s.me ? teamOf(s.me.user) : {name: '', oncall: '', role: '', initials: ''});
   Object.assign(LIVE, {state: s.connection, attempt: STORE.stream.attempt, dataAt: s.freshAt && wallTime(s.freshAt + s.offset, zone), retryAt: STORE.stream.retryAt && appNow() + STORE.stream.retryAt - Date.now()});
   const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role, JSON.stringify(ONBOARDING)].join('|');
@@ -46,9 +48,13 @@ function paintStore(){
   paintedPhase = s.phase;
   paintedScreen = s.screen;
 }
+function reloadWhenClosed(){
+  clearTimeout(reloading);
+  modalOpen() ? reloading = setTimeout(reloadWhenClosed, 1000) : location.reload();
+}
 function createHub(){
   const request = window.fetch.bind(window);
   const client = createClient({fetch: request, onUnauthenticated: () => STORE.signedOut()});
-  return createStore({client, onChange: () => { paintStore(); syncPublic(); }, reload: () => location.reload(),
+  return createStore({client, onChange: () => { paintStore(); syncPublic(); }, reload: reloadWhenClosed,
     connect: handlers => createStream({fetch: request, onUnauthenticated: client.expire, ...handlers})});
 }

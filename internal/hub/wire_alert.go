@@ -12,7 +12,7 @@ import (
 
 func wireAlert(ctx context.Context, db *sqlitex.DB, stream map[string]http.Handler, service *ingest.Service, changed func(), o Options) *alert.Engine {
 	engine := alert.New(db, o.Clock, o.Timers, stream["getStream"].(*api.Feed).Publish, o.Log)
-	engine.Changed, service.Alerts = changed, engine
+	engine.Notify, service.Alerts = changed, engine
 	o.background.Go(func() { engine.Run(ctx) })
 	return engine
 }

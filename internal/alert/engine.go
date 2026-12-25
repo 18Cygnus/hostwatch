@@ -78,7 +78,7 @@ type pair struct {
 }
 
 type Engine struct {
-	Changed func()
+	Notify func()
 
 	db     *sqlitex.DB
 	clock  clock.Clock
@@ -105,7 +105,7 @@ type Engine struct {
 }
 
 func New(db *sqlitex.DB, c clock.Clock, t clock.Timers, publish func(string, any), log *slog.Logger) *Engine {
-	e := &Engine{Changed: func() {}, db: db, clock: c, timers: t, send: publish, log: log, wake: make(chan struct{}, 1),
+	e := &Engine{Notify: func() {}, db: db, clock: c, timers: t, send: publish, log: log, wake: make(chan struct{}, 1),
 		poked: map[string]*proto.Sample{}, checked: map[string]bool{}, reset: map[string]bool{}, resumed: map[string]time.Duration{}, conditions: map[string]condition{}, touched: map[string]bool{},
 		hosts: map[string]hostMemory{}, pairs: map[pairKey]pair{}}
 	e.restart(t.Elapsed(), c.Now().Round(0))
@@ -143,17 +143,17 @@ func (e *Engine) Poke(hostID string, newest *proto.Sample) {
 		e.poked[hostID] = newest
 	}
 	e.mu.Unlock()
-	e.rouse()
+	e.Wake()
 }
 
 func (e *Engine) Checked(hostID string) {
 	e.mu.Lock()
 	e.checked[hostID] = true
 	e.mu.Unlock()
-	e.rouse()
+	e.Wake()
 }
 
-func (e *Engine) rouse() {
+func (e *Engine) Wake() {
 	select {
 	case e.wake <- struct{}{}:
 	default:
@@ -490,25 +490,35 @@ func (e *Engine) Closed(ctx context.Context, closed []storeconfig.IncidentRef) {
 	var lines []logged
 	for _, i := range closed {
 		e.touch(i.RuleID)
-		e.send("incident.changed", IncidentChanged{i.ID, "resolved", "resolved", i.Severity, i.HostID, i.CheckID})
+		e.Changed("resolved", "resolved", i)
 		lines = append(lines, logged{"incident_resolved", "ok", "Resolved: " + i.Title, i})
 		if i.Kind == string(HostOffline) && i.Reason == "recovered" {
 			lines = append(lines, logged{"host_online", "ok", "Resolved: " + i.Title, i})
 		}
 	}
 	e.record(ctx, lines)
-	e.Changed()
+	e.Notify()
 }
 
 func (e *Engine) opened(ctx context.Context, i storeconfig.IncidentRef) {
 	e.touch(i.RuleID)
-	e.send("incident.changed", IncidentChanged{i.ID, "opened", "open", i.Severity, i.HostID, i.CheckID})
+	e.Changed("opened", "open", i)
 	lines := []logged{{"incident_opened", i.Severity, i.Title, i}}
 	if i.Kind == string(HostOffline) {
 		lines = append(lines, logged{"host_offline", i.Severity, i.Title, i})
 	}
 	e.record(ctx, lines)
-	e.Changed()
+	e.Notify()
+}
+
+func (e *Engine) Changed(change, status string, i storeconfig.IncidentRef) {
+	e.send("incident.changed", IncidentChanged{i.ID, change, status, i.Severity, i.HostID, i.CheckID})
+}
+
+func (e *Engine) Reopened(ctx context.Context, i storeconfig.IncidentRef) {
+	e.touch(i.RuleID)
+	e.Changed("reopened", "open", i)
+	e.record(ctx, []logged{{"incident_opened", i.Severity, "Reopened: " + i.Title, i}})
 }
 
 func (e *Engine) record(ctx context.Context, lines []logged) {

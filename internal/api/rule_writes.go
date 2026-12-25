@@ -254,9 +254,8 @@ func (v rules) changed(ctx context.Context, ruleID, state string, closed []store
 }
 
 func closeRules(ctx context.Context, tx *sqlitex.Tx, r *http.Request, ruleOrScopeID, reason, what string, now time.Time) ([]storeconfig.IncidentRef, error) {
-	p := principalOf(r)
 	return storeconfig.CloseRuleIncidents(ctx, tx, ruleOrScopeID, storeconfig.Closing{Reason: reason, Event: "resolved",
-		Text: "Closed because the rule was " + what, ActorUserID: p.User.ID, ActorLabel: p.Label(), At: now})
+		Text: "Closed because the rule was " + what, ActorUserID: principalOf(r).User.ID, ActorLabel: actorName(r), At: now})
 }
 
 func metricOf(p alert.Params) string {

@@ -1184,7 +1184,7 @@ func TestFR_ALERT_06_TheEngineSaysSoWhenAnIncidentOpensOrCloses(t *testing.T) {
 	w := newWorld(t)
 	w.only("disk_almost_full")
 	woken := 0
-	w.engine.Changed = func() { woken++ }
+	w.engine.Notify = func() { woken++ }
 	h := w.host("h1")
 	h.up = true
 	w.wait(2 * time.Minute)

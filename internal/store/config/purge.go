@@ -74,7 +74,7 @@ func PurgeIncidents(ctx context.Context, w *sqlitex.Writer, now, days int64) err
 	if days == 0 {
 		return nil
 	}
-	return purge(ctx, w, "incidents", "status = 'resolved' AND resolved_at < ?1", now-days*86400)
+	return purge(ctx, w, "incidents", "status = 'resolved' AND manual_latch = 0 AND resolved_at < ?1", now-days*86400)
 }
 
 func purge(ctx context.Context, w *sqlitex.Writer, table, where string, before int64) error {

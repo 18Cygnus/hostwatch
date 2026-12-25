@@ -207,6 +207,9 @@ func TestFR_CHECK_10_2_3_C2_08_PauseClosesTheIncidentAndResumeRestores(t *testin
 		!strings.Contains(events[1], `"status":"paused","last_result":{`) {
 		t.Fatal(events)
 	}
+	if got := w.strings(t, "SELECT actor_label FROM incident_events"); !slices.Equal(got, []string{"admin"}) {
+		t.Fatal("viewers read the timeline, so it names no email", got)
+	}
 	again := w.change(t, c.ID, `{"paused":true}`)
 	if !again.PausedAt.Equal(*paused.PausedAt) {
 		t.Fatal("a second pause moved the time")
@@ -214,6 +217,27 @@ func TestFR_CHECK_10_2_3_C2_08_PauseClosesTheIncidentAndResumeRestores(t *testin
 	resumed := w.change(t, c.ID, `{"paused":false}`)
 	if resumed.Status != "crit" || resumed.Paused || resumed.PausedAt != nil {
 		t.Fatal("undo restores what was there", resumed.Status)
+	}
+}
+
+func TestFR_ALERT_04_FR_CHECK_10_ResumingACheckThatIsNotPausedKeepsItsFailures(t *testing.T) {
+	w := newCheckWorld(t)
+	c := w.tcp(t, "db")
+	fails := func(n int) {
+		w.clock.Advance(15 * time.Second)
+		w.metrics(t, `INSERT INTO check_state (check_id, state, state_since, consecutive_failures, last_result_at) VALUES (?1, 'crit', 1, ?2, 1)
+			ON CONFLICT DO UPDATE SET consecutive_failures = ?2`, c.ID, n)
+		if err := w.engine.Evaluate(t.Context(), true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fails(0)
+	fails(1)
+	w.change(t, c.ID, `{"paused":false}`)
+	fails(1)
+	fails(2)
+	if got := w.strings(t, "SELECT status FROM incidents WHERE rule_kind = 'check_failing'"); !slices.Equal(got, []string{"open"}) {
+		t.Fatal("the second failure opens the incident", got)
 	}
 }
 
@@ -295,6 +319,9 @@ func TestFR_CHECK_10_FR_INC_08_DeletingACheckClosesItsIncidents(t *testing.T) {
 	}
 	if got := w.strings(t, "SELECT DISTINCT type FROM incident_events"); !slices.Equal(got, []string{"check_deleted"}) {
 		t.Fatal(got)
+	}
+	if got := w.strings(t, "SELECT DISTINCT actor_label FROM incident_events"); !slices.Equal(got, []string{"admin"}) {
+		t.Fatal("viewers read the timeline, so it names no email", got)
 	}
 	if got := w.strings(t, "SELECT enabled || health FROM alert_rules WHERE name = 'only db'"); !slices.Equal(got, []string{"0broken"}) {
 		t.Fatal(got)
