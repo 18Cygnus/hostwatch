@@ -171,6 +171,9 @@ func TestFR_USER_05_AHubWithoutAUserIsSetUpByTheFirstAdmin(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d %q %q", code, out, errb)
 	}
+	if strings.Count(out, "\n") != 2 || !strings.Contains(out, "hw master-key show") || !strings.Contains(out, "time zone, now UTC") {
+		t.Errorf("the setup page was skipped and the command does not say what it would have: %q", out)
+	}
 	if got := column(t, s.data, "SELECT public_url || (setup_completed_at > 0) || coalesce(setup_code_hash, 'none') FROM hub_settings"); got != "https://hub.example.test1none" {
 		t.Fatal(got)
 	}
@@ -181,6 +184,9 @@ func TestFR_USER_05_AHubWithoutAUserIsSetUpByTheFirstAdmin(t *testing.T) {
 	code, out, errb = s.run(t, nextPw, append(createAdminArgs("lin@example.test"), "--public-url", "https://other.example.test")...)
 	if code != 0 || !strings.Contains(out, "https://hub.example.test") {
 		t.Fatalf("the saved public URL stays: exit %d %q %q", code, out, errb)
+	}
+	if strings.Count(out, "\n") != 1 {
+		t.Errorf("the hub was set up already: %q", out)
 	}
 	if got := column(t, s.data, "SELECT public_url || ' ' || setup_completed_at FROM hub_settings"); got != "https://hub.example.test 1" {
 		t.Fatal("a second admin changed the setup: ", got)

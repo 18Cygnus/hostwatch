@@ -132,6 +132,10 @@ To allow it, add the check as usual under **Uptime checks**. The form says that 
 
 This version has no button that turns it off. Use the commands of [A mistyped public URL](#a-mistyped-public-url), with your public URL as both `WRONG` and `RIGHT`, and send `-d '{"allow_private_targets":false}'` instead.
 
+## Time zone
+
+The setup page asks for the time zone. A hub whose first admin was made with `hw user create-admin` skipped that page and is on UTC. No screen changes it yet: use the commands of [A mistyped public URL](#a-mistyped-public-url), with your public URL as both `WRONG` and `RIGHT`, and send `-d '{"timezone":"Asia/Jakarta"}'` instead.
+
 ## Many dead targets
 
 A check holds one of the `check_concurrency` slots while it waits for an answer. A dead target is waited for until the timeout, once and then again for each extra try. With the defaults (every 60 seconds, 10 seconds, 2 extra tries) that is 30 seconds of every minute, so about 32 dead checks fill all 16 slots. Other checks then start late, and the hub logs `checks start late`. Pause checks whose target is gone, lower their timeout or their extra tries, or raise `check_concurrency`. Above 64, pings sent through `CAP_NET_RAW` start to lose replies.

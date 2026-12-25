@@ -52,6 +52,10 @@ func createAdmin(args []string, stdout, stderr io.Writer) int {
 			}
 			return err
 		}
+		setup := accounts.SetupOpen(ctx)
+		if setup != nil && !errors.Is(setup, auth.ErrSetupCompleted) {
+			return setup
+		}
 		settings, err := accounts.Settings(ctx)
 		if err != nil {
 			return err
@@ -71,6 +75,9 @@ func createAdmin(args []string, stdout, stderr io.Writer) int {
 			return err
 		}
 		fmt.Fprintf(stdout, "Created the admin %s. Start the hub and sign in at %s\n", email, publicURL)
+		if setup == nil {
+			fmt.Fprintln(stdout, `The setup page was skipped: save the recovery key that "hw master-key show" prints, and set the time zone, now UTC, as "Time zone" in docs/deploy/hub.md shows.`)
+		}
 		return nil
 	})
 }
