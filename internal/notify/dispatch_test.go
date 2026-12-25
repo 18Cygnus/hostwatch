@@ -1,0 +1,647 @@
+package notify_test
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/alert/dispatch"
+	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/ids"
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+	"github.com/18cygnus/hostwatch/internal/testkit"
+)
+
+const (
+	hostOffline = "rul_01JFSEED000000000000000001"
+	checkFails  = "rul_01JFSEED000000000000000002"
+	diskFull    = "rul_01JFSEED000000000000000004"
+	certEnds    = "rul_01JFSEED000000000000000005"
+)
+
+type quiet struct{ all bool }
+
+func (q *quiet) Suppressed(string, time.Time) bool { return q.all }
+
+type sender struct {
+	*queueWorld
+	d     *dispatch.Dispatcher
+	muted *quiet
+	hosts map[string]string
+}
+
+func newSender(t testing.TB) *sender {
+	t.Helper()
+	s := &sender{queueWorld: newQueueWorld(t), muted: &quiet{}, hosts: map[string]string{}}
+	s.config("UPDATE hub_settings SET public_url = 'https://hub.example'")
+	s.wire()
+	return s
+}
+
+func (s *sender) wire() {
+	s.d = dispatch.New(s.db, s.clock, s.muted, func() { s.out.Wake() }, s.publish, discard)
+}
+
+func (s *sender) dispatch() {
+	s.d.Dispatch(s.ctx)
+	s.step()
+}
+
+func (s *sender) elapse(span, every time.Duration) {
+	s.dispatch()
+	for passed := time.Duration(0); passed < span; passed += every {
+		s.clock.Advance(every)
+		if s.clock.Elapsed()%(15*time.Second) == 0 {
+			s.d.Dispatch(s.ctx)
+		}
+		s.step()
+	}
+}
+
+func (s *sender) host(name string) string {
+	s.t.Helper()
+	if s.hosts[name] == "" {
+		s.hosts[name] = testkit.HostID(len(s.hosts) + 1)
+		s.config("INSERT INTO hosts (id, name, agent_secret_hash) VALUES (?, ?, ?)", s.hosts[name], name, fmt.Sprintf("%064d", len(s.hosts)))
+	}
+	return s.hosts[name]
+}
+
+func (s *sender) fire(rule, host, title string) string {
+	s.t.Helper()
+	id := ids.New(ids.Incident, s.clock.Now())
+	var hostID, hostName any
+	subject := "hub"
+	if host != "" {
+		hostID, hostName, subject = s.host(host), host, "host"
+	}
+	s.config(`INSERT INTO incidents (id, rule_id, rule_name, rule_kind, urgency, severity, dedup_key, subject_type, host_id, host_name,
+			title, runbook_snapshot, opened_at)
+		SELECT ?1, r.id, r.name, r.kind, r.urgency, iif(r.urgency = 'wake', 'crit', 'warn'), ?1, ?2, ?3, ?4, ?5, r.runbook, ?6
+		FROM alert_rules r WHERE r.id = ?7`, id, subject, hostID, hostName, title, s.clock.Now().Unix(), rule)
+	s.d.Dispatch(s.ctx)
+	return id
+}
+
+func (s *sender) recover(incident string) {
+	s.config(`UPDATE incidents SET status = 'resolved', resolved_at = ?, resolve_reason = 'recovered', next_repeat_at = NULL
+		WHERE id = ?`, s.clock.Now().Unix(), incident)
+	s.d.Dispatch(s.ctx)
+}
+
+func (s *sender) reopenIncident(incident string) {
+	s.config(`UPDATE incidents SET status = 'open', resolved_at = NULL, resolve_reason = NULL, reopened_count = reopened_count + 1
+		WHERE id = ?`, incident)
+	s.config(`INSERT INTO incident_events (id, incident_id, ts, type, text) VALUES (?, ?, ?, 'reopened', 'Reopened')`,
+		ids.New(ids.IncidentEvent, s.clock.Now()), incident, s.clock.Now().Unix())
+	s.d.Dispatch(s.ctx)
+}
+
+func (s *sender) sent() (out []string) {
+	for _, p := range s.net.received() {
+		if p.status == 200 {
+			out = append(out, fmt.Sprintf("%s %s p%s %s", p.at, p.to, p.priority, p.title))
+		}
+	}
+	return out
+}
+
+func (s *sender) next(incident string) string {
+	return s.scalar(s.db.Hostwatch, "SELECT coalesce(next_repeat_at - ?, '-') FROM incidents WHERE id = ?", testkit.Epoch.Unix(), incident)
+}
+
+func TestFR_ALERT_06_1_D5_AlertsOfOneHostWithinGroupWaitAreOneMessage(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	offline := s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(20*time.Second, time.Second)
+	disk := s.fire(diskFull, "web", "web disk at 91%")
+	other := s.fire(hostOffline, "db", "db stopped reporting")
+	s.elapse(10*time.Minute, time.Second)
+	want(t, "messages", s.sent(), []string{"30s phone p5 2 alerts on web", "50s phone p5 db stopped reporting"})
+	body := s.net.received()[0].body
+	for _, part := range []string{"Host: web\nSeverity: critical\nhttps://hub.example/#/incidents\n\n",
+		"web stopped reporting\nDuration: 30s\nhttps://hub.example/#/incidents/" + offline, "web disk at 91%", "https://hub.example/#/incidents/" + disk,
+		"- Open the provider console"} {
+		if !strings.Contains(body, part) {
+			t.Fatalf("no %q in\n%s", part, body)
+		}
+	}
+	for _, id := range []string{offline, disk, other} {
+		want(t, "timeline", s.timeline(id), []string{"notified: Notified phone"})
+	}
+}
+
+func TestFR_ALERT_06_2_D5_ALaterAlertOfTheHostWaitsForTheGroupInterval(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.fire(hostOffline, "web", "first")
+	s.elapse(2*time.Minute, time.Second)
+	s.fire(diskFull, "web", "second")
+	s.fire(certEnds, "web", "third")
+	s.fire(diskFull, "db", "elsewhere")
+	s.elapse(10*time.Minute, time.Second)
+	want(t, "messages", s.sent(), []string{"30s phone p5 first", "2m30s phone p3 elsewhere", "5m30s phone p3 2 alerts on web"})
+}
+
+func TestFR_ALERT_06_D5_TheGroupIntervalSurvivesARestart(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.fire(hostOffline, "web", "first")
+	s.elapse(2*time.Minute, time.Second)
+	s.restart()
+	s.wire()
+	s.fire(hostOffline, "web", "second")
+	s.elapse(10*time.Minute, time.Second)
+	want(t, "messages", s.sent(), []string{"30s phone p5 first", "5m31s phone p5 second"})
+}
+
+func TestFR_ALERT_06_D6_AWakeAlertDoesNotWaitForAnIntervalATodayMessageStarted(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.fire(diskFull, "web", "today one")
+	s.elapse(time.Minute, time.Second)
+	s.fire(hostOffline, "web", "wake one")
+	s.elapse(time.Minute, time.Second)
+	s.fire(diskFull, "web", "today two")
+	s.fire(hostOffline, "web", "wake two")
+	s.elapse(10*time.Minute, time.Second)
+	want(t, "messages", s.sent(), []string{"30s phone p3 today one", "1m30s phone p5 wake one", "6m30s phone p5 2 alerts on web"})
+}
+
+func TestFR_ALERT_06_3_D3_OneReminderAfterFourHours(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(4*time.Hour+time.Minute, 15*time.Second)
+	want(t, "messages", s.sent(), []string{"30s phone p5 web stopped reporting", "4h1m0s phone p5 Still firing: web stopped reporting"})
+	if body := s.net.received()[1].body; !strings.Contains(body, "Duration: 4h 1m") {
+		t.Fatal(body)
+	}
+	want(t, "timeline", s.timeline(incident), []string{"notified: Notified phone", "repeated: Notified phone"})
+}
+
+func TestFR_ALERT_06_4_D3_AckStopsRemindersButNotTheRecovery(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(time.Hour, 15*time.Second)
+	s.ack(incident)
+	s.elapse(9*time.Hour, 15*time.Second)
+	s.recover(incident)
+	s.elapse(time.Minute, time.Second)
+	want(t, "messages", s.sent(), []string{"30s phone p5 web stopped reporting", "10h0m30s phone p3 Recovered: web stopped reporting"})
+	body := s.net.received()[1].body
+	if !strings.Contains(body, "Recovered after 10h 0m") || strings.Contains(body, "Severity") || strings.Contains(body, "provider console") {
+		t.Fatal(body)
+	}
+}
+
+func TestFR_ALERT_06_5_L7_4_FiftyAlertsOfOneHostAreOneMessage(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	for i := range 50 {
+		s.fire(diskFull, "web", fmt.Sprintf("alert %d", i))
+	}
+	s.elapse(10*time.Minute, time.Second)
+	want(t, "messages", s.sent(), []string{"30s phone p3 50 alerts on web"})
+	if rows := s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE state = 'sent'"); rows != "50" {
+		t.Fatal(rows)
+	}
+}
+
+func TestFR_ALERT_06_L7_5_ChecksWithNoHostShareOneMessageAndSayNothingOnceRecovered(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.net.status(0)
+	var incidents []string
+	for i := range 20 {
+		incidents = append(incidents, s.fire(checkFails, "", fmt.Sprintf("check %d is failing", i)))
+	}
+	s.elapse(10*time.Minute, time.Second)
+	for _, p := range s.net.received() {
+		if p.title != "20 alerts" {
+			t.Fatal(p.title)
+		}
+	}
+	for _, id := range incidents {
+		s.recover(id)
+	}
+	s.net.status(200)
+	s.elapse(time.Hour, 15*time.Second)
+	want(t, "messages", s.sent(), nil)
+}
+
+func TestFR_NOTIF_05_D4_ARecoveryGoesOnlyWhereAnEarlierMessageArrived(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	dead := s.channel("dead")
+	s.net.answers(func(to string) (int, string) {
+		if to == "dead" {
+			return 404, ""
+		}
+		return 200, ""
+	})
+	recovered, manual := s.fire(hostOffline, "web", "web stopped reporting"), s.fire(hostOffline, "db", "db stopped reporting")
+	s.elapse(time.Minute, time.Second)
+	s.recover(recovered)
+	s.config("UPDATE incidents SET status = 'resolved', resolved_at = ?, resolve_reason = 'manual' WHERE id = ?", s.clock.Now().Unix(), manual)
+	s.elapse(time.Hour, 15*time.Second)
+	want(t, "messages", s.sent(), []string{"30s phone p5 web stopped reporting", "30s phone p5 db stopped reporting",
+		"1m30s phone p3 Recovered: web stopped reporting"})
+	want(t, "rows to the dead channel", s.rows(s.db.Metrics, "SELECT kind FROM notification_outbox WHERE channel_id = ?", dead),
+		[]string{"firing", "firing"})
+}
+
+func TestFR_NOTIF_05_D4_NoRecoveryWhenTheRuleSaysNothingOnClear(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(time.Minute, time.Second)
+	s.config("UPDATE alert_rules SET notify_on_clear = 0 WHERE id = ?", hostOffline)
+	s.recover(incident)
+	s.elapse(time.Hour, 15*time.Second)
+	want(t, "messages", s.sent(), []string{"30s phone p5 web stopped reporting"})
+}
+
+func TestFR_NOTIF_05_D4_ARecoveryLostBetweenTheDatabasesIsSentOnceAndAnOldOneNever(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	recent, old := s.fire(hostOffline, "web", "web stopped reporting"), s.fire(hostOffline, "db", "db stopped reporting")
+	s.elapse(time.Minute, time.Second)
+	s.config("UPDATE incidents SET status = 'resolved', resolved_at = ?, resolve_reason = 'recovered' WHERE id = ?", s.clock.Now().Unix(), recent)
+	s.config("UPDATE incidents SET status = 'resolved', resolved_at = ?, resolve_reason = 'recovered' WHERE id = ?",
+		s.clock.Now().Add(-25*time.Hour).Unix(), old)
+	s.restart()
+	s.wire()
+	s.elapse(time.Hour, 15*time.Second)
+	want(t, "messages", s.sent()[2:], []string{"1m30s phone p3 Recovered: web stopped reporting"})
+}
+
+func TestFR_ALERT_06_D2_AReopenedIncidentOnlyGoesOnBeingReminded(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(time.Minute, time.Second)
+	s.recover(incident)
+	s.elapse(time.Minute, time.Second)
+	s.reopenIncident(incident)
+	s.elapse(time.Hour, 15*time.Second)
+	s.recover(incident)
+	s.elapse(time.Minute, time.Second)
+	s.reopenIncident(incident)
+	s.elapse(5*time.Hour, 15*time.Second)
+	s.recover(incident)
+	s.elapse(time.Minute, time.Second)
+	want(t, "messages", s.sent(), []string{"30s phone p5 web stopped reporting", "1m30s phone p3 Recovered: web stopped reporting",
+		"5h3m30s phone p5 Still firing: web stopped reporting", "6h3m30s phone p3 Recovered: web stopped reporting"})
+}
+
+func TestFR_ALERT_06_D4_ARecoveryDroppedByAReopenIsSentWhenTheIncidentRecoversAgain(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(time.Minute, time.Second)
+	s.recover(incident)
+	s.reopenIncident(incident)
+	s.elapse(time.Minute, time.Second)
+	s.recover(incident)
+	s.elapse(time.Minute, time.Second)
+	want(t, "messages", s.sent(), []string{"30s phone p5 web stopped reporting", "2m30s phone p3 Recovered: web stopped reporting"})
+}
+
+func TestFR_ALERT_11_4_L7_6_D8_AnAlertWithNoChannelIsNeverSentAsNewLater(t *testing.T) {
+	s := newSender(t)
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(time.Hour, 15*time.Second)
+	want(t, "timeline", s.timeline(incident), []string{"note: No channel to notify"})
+	want(t, "reminder", []string{s.next(incident)}, []string{"14400"})
+	s.channel("phone")
+	s.elapse(2*time.Hour, 15*time.Second)
+	want(t, "nothing old", s.sent(), nil)
+	s.elapse(2*time.Hour, 15*time.Second)
+	s.recover(incident)
+	s.elapse(time.Minute, time.Second)
+	want(t, "messages", s.sent(), []string{"4h0m30s phone p5 Still firing: web stopped reporting", "5h0m30s phone p3 Recovered: web stopped reporting"})
+}
+
+func TestFR_ALERT_06_D8_AChannelAddedLaterGetsRemindersAndRecoveryButNoOldAlert(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(time.Minute, time.Second)
+	s.channel("mail")
+	s.elapse(4*time.Hour, 15*time.Second)
+	s.recover(incident)
+	s.elapse(time.Minute, time.Second)
+	got := s.sent()[1:]
+	slices.Sort(got)
+	want(t, "messages", got, []string{"4h1m0s mail p5 Still firing: web stopped reporting", "4h1m0s phone p5 Still firing: web stopped reporting",
+		"4h1m30s mail p3 Recovered: web stopped reporting", "4h1m30s phone p3 Recovered: web stopped reporting"})
+}
+
+func TestFR_NOTIF_04_D3_AFirstAlertThatNeverArrivesIsRepeatedAndNeverQueuedTwice(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.config("UPDATE alert_rules SET remind_every_seconds = 60 WHERE id = ?", hostOffline)
+	s.net.status(500)
+	s.fire(hostOffline, "web", "web stopped reporting")
+	for range 4 * 60 {
+		s.elapse(15*time.Second, 15*time.Second)
+		if queued := s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE state = 'pending'"); queued > "1" {
+			t.Fatal(queued, s.queue())
+		}
+	}
+	if rows := s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE kind = 'repeat'"); rows == "0" {
+		t.Fatal("never repeated")
+	}
+	s.net.status(200)
+	s.elapse(2*time.Hour, 15*time.Second)
+	var at []time.Duration
+	for _, p := range s.net.received() {
+		if p.status == 200 {
+			at = append(at, p.at)
+		}
+	}
+	if len(at) < 10 {
+		t.Fatal("no reminders", at)
+	}
+	for i := 1; i < len(at); i++ {
+		if gap := at[i] - at[i-1]; gap < 5*time.Minute || gap > 6*time.Minute {
+			t.Fatal("a floor of 300 seconds", at)
+		}
+	}
+}
+
+func TestFR_ALERT_06_L6_7_AClockSetBackDoesNotPutTheReminderOffByTheJump(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.config("UPDATE alert_rules SET remind_every_seconds = 600 WHERE id = ?", hostOffline)
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(time.Minute, time.Second)
+	s.clock.jump(-48 * time.Hour)
+	s.elapse(11*time.Minute, 15*time.Second)
+	if got := s.sent(); len(got) != 2 {
+		t.Fatal(got, s.next(incident))
+	}
+}
+
+func TestFR_ALERT_06_D3_D7_AClockSetBackAndRightAgainRemindsNoSooner(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(time.Minute, time.Second)
+	s.clock.jump(-48 * time.Hour)
+	s.elapse(time.Minute, 15*time.Second)
+	s.clock.jump(48 * time.Hour)
+	s.elapse(3*time.Hour, 15*time.Second)
+	want(t, "no early reminder", s.sent()[1:], nil)
+	s.elapse(2*time.Hour, 15*time.Second)
+	want(t, "one reminder", []string{fmt.Sprint(len(s.sent()))}, []string{"2"})
+}
+
+func TestFR_ALERT_06_D7_AfterADayAsleepOneReminderPerIncidentAndOneMessagePerHost(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.fire(hostOffline, "web", "web stopped reporting")
+	s.fire(diskFull, "web", "web disk at 91%")
+	s.elapse(time.Minute, time.Second)
+	s.clock.jump(24 * time.Hour)
+	s.restart()
+	s.wire()
+	s.elapse(time.Hour, 15*time.Second)
+	want(t, "messages", s.sent()[1:], []string{"1m30s phone p5 Still firing: 2 alerts on web"})
+}
+
+func TestFR_ALERT_12_1_D1_ALogAlertIsNeverSent(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.config("UPDATE alert_rules SET urgency = 'log' WHERE id = ?", diskFull)
+	incident := s.fire(diskFull, "web", "web disk at 91%")
+	s.elapse(5*time.Hour, 15*time.Second)
+	want(t, "messages", s.sent(), nil)
+	want(t, "rows", s.queue(), nil)
+	want(t, "timeline", s.timeline(incident), nil)
+}
+
+func TestFR_NOTIF_05_L7_7_AWaitingMessageFollowsTheLatestSettings(t *testing.T) {
+	for name, c := range map[string]struct {
+		change string
+		sent   []string
+		trace  string
+	}{
+		"the rule lets the channel go": {"DELETE FROM alert_rule_channels WHERE rule_id = '" + diskFull + "'", nil,
+			"note: Not sent to phone: the rule no longer uses this channel"},
+		"the rule only logs": {"UPDATE alert_rules SET urgency = 'log' WHERE id = '" + diskFull + "'", nil,
+			"note: Not sent to phone: the rule no longer sends notifications"},
+		"the rule now wakes": {"UPDATE alert_rules SET urgency = 'wake' WHERE id = '" + diskFull + "'",
+			[]string{"30s phone p5 web disk at 91%"}, "notified: Notified phone"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSender(t)
+			s.channel("phone")
+			incident := s.fire(diskFull, "web", "web disk at 91%")
+			s.config(c.change)
+			s.elapse(time.Hour, 15*time.Second)
+			want(t, "messages", s.sent(), c.sent)
+			want(t, "timeline", s.timeline(incident), []string{c.trace})
+			want(t, "rows", []string{s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox")}, []string{"1"})
+		})
+	}
+}
+
+func TestFR_NOTIF_05_L7_7_ARecoveryWaitingWhenTheRuleTurnsItOffIsNotSent(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(time.Minute, time.Second)
+	s.recover(incident)
+	s.config("UPDATE alert_rules SET notify_on_clear = 0 WHERE id = ?", hostOffline)
+	s.elapse(time.Minute, time.Second)
+	want(t, "messages", s.sent(), []string{"30s phone p5 web stopped reporting"})
+	want(t, "timeline", s.timeline(incident), []string{"notified: Notified phone",
+		"note: Not sent to phone: recovery messages are turned off for the rule"})
+}
+
+func TestFR_ALERT_06_D1_AHubThatDiesBetweenTheDatabasesSendsEachAlertOnce(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.channel("mail")
+	s.metrics("CREATE TRIGGER refused BEFORE INSERT ON notification_outbox BEGIN SELECT RAISE(ABORT, 'full'); END")
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(time.Minute, time.Second)
+	want(t, "nothing queued", s.queue(), nil)
+	s.metrics("DROP TRIGGER refused")
+	s.config("CREATE TRIGGER refused BEFORE UPDATE OF next_repeat_at ON incidents BEGIN SELECT RAISE(ABORT, 'full'); END")
+	s.elapse(time.Minute, time.Second)
+	s.config("DROP TRIGGER refused")
+	s.elapse(time.Minute, time.Second)
+	if got := s.sent(); len(got) != 2 {
+		t.Fatal(got)
+	}
+	want(t, "rows", s.queue(), []string{"sent 1 -", "sent 1 -"})
+	if s.next(incident) == "-" {
+		t.Fatal("no reminder scheduled")
+	}
+}
+
+func TestFR_ALERT_06_AnIncidentThatCannotBeWrittenHoldsNoOther(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.metrics("CREATE TRIGGER refused BEFORE INSERT ON notification_outbox WHEN new.payload_json LIKE '%poison%' BEGIN SELECT RAISE(ABORT, 'poison'); END")
+	s.fire(hostOffline, "web", "poison")
+	s.fire(hostOffline, "db", "db stopped reporting")
+	s.elapse(time.Minute, time.Second)
+	want(t, "messages", s.sent(), []string{"30s phone p5 db stopped reporting"})
+}
+
+func TestFR_ALERT_06_ASuppressedAlertIsNotQueuedUntilItIsNoMore(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.muted.all = true
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(time.Hour, 15*time.Second)
+	want(t, "nothing queued", s.queue(), nil)
+	s.muted.all = false
+	s.elapse(time.Minute, 15*time.Second)
+	want(t, "messages", s.sent(), []string{"1h0m30s phone p5 web stopped reporting"})
+	s.muted.all = true
+	s.elapse(9*time.Hour, 15*time.Second)
+	s.recover(incident)
+	s.elapse(time.Minute, time.Second)
+	want(t, "messages", s.sent()[1:], nil)
+}
+
+func TestFR_NOTIF_04_L7_9_AHastenedMessageLeavesAtOnce(t *testing.T) {
+	s := newSender(t)
+	phone := s.channel("phone")
+	s.net.status(500)
+	s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(10*time.Minute, time.Second)
+	s.net.status(200)
+	if err := s.db.Metrics.Writer.Do(s.ctx, func(tx *sqlitex.Tx) error {
+		return storemetrics.Hasten(s.ctx, tx, phone, s.clock.Now().Unix())
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.step()
+	want(t, "messages", s.sent(), []string{"10m0s phone p5 web stopped reporting"})
+}
+
+func TestFR_ALERT_06_D5_AGroupedMessageThatFailsIsRetriedAsOne(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.net.status(500)
+	s.fire(hostOffline, "web", "first")
+	s.fire(diskFull, "web", "second")
+	s.elapse(35*time.Second, time.Second)
+	s.net.status(200)
+	s.elapse(time.Minute, time.Second)
+	want(t, "messages", s.sent(), []string{"40s phone p5 2 alerts on web"})
+	want(t, "rows", s.queue(), []string{"sent 2 -", "sent 0 -"})
+}
+
+func TestFR_NOTIF_08_L7_4_ThirtyMessagesAMinuteCountsMessagesNotRows(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	for i := range 40 {
+		s.fire(diskFull, "web", fmt.Sprintf("alert %d", i))
+	}
+	s.elapse(31*time.Second, time.Second)
+	s.restart()
+	s.wire()
+	for i := range 29 {
+		s.fire(hostOffline, fmt.Sprintf("host%d", i), "stopped reporting")
+	}
+	s.elapse(30*time.Second, time.Second)
+	want(t, "messages", []string{fmt.Sprint(len(s.sent()))}, []string{"30"})
+}
+
+func TestFR_NOTIF_08_L7_4_AStormOfHostsIsSummedUpPastTheLimit(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	var incidents []string
+	for i := range 45 {
+		incidents = append(incidents, s.fire(hostOffline, fmt.Sprintf("host%d", i), fmt.Sprintf("host%d stopped reporting", i)))
+	}
+	s.elapse(3*time.Minute, time.Second)
+	got := s.sent()
+	if len(got) != 31 || got[30] != "1m30s phone p5 15 more alerts, open the dashboard" {
+		t.Fatal(got)
+	}
+	want(t, "timeline", s.timeline(incidents[44]), []string{"notified: Included in a summary sent to phone"})
+}
+
+func TestFR_NOTIF_05_L7_8_TheMessageSaysWhatWhereAndHowBadAndLinksTheIncident(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	incident := s.fire(diskFull, "web", "web disk at 91.5%")
+	s.config("UPDATE incidents SET metric_key = 'disk', threshold = 90, observed_value = 91.46, runbook_snapshot = '- Delete old logs' WHERE id = ?", incident)
+	s.metrics("DELETE FROM notification_outbox")
+	s.config("UPDATE incidents SET next_repeat_at = NULL")
+	s.elapse(time.Minute, time.Second)
+	s.recover(incident)
+	s.elapse(time.Minute, time.Second)
+	link := "https://hub.example/#/incidents/" + incident
+	want(t, "bodies", []string{s.net.received()[0].body, s.net.received()[1].body}, []string{
+		"Host: web\nSeverity: warning\n" + link + "\n\nValue: 91.5% (threshold 90%)\nDuration: 30s\n\n- Delete old logs",
+		"Host: web\n" + link + "\n\nValue: 91.5% (threshold 90%)\nRecovered after 1m"})
+}
+
+func TestFR_NOTIF_05_ValuesCarryTheirUnit(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	for metric, line := range map[string]string{
+		"cpu": "Value: 12% (threshold 14%)", "mem_available": "Value: 12% (threshold 14%)", "tls_days_left": "Value: 12 days left (threshold 14 days)",
+		"uptime": "Value: 12s (threshold 14s)", "backup_age": "Value: 12h (threshold 14h)", "heartbeat": "",
+	} {
+		t.Run(metric, func(t *testing.T) {
+			incident := s.fire(diskFull, "", metric)
+			s.metrics("DELETE FROM notification_outbox")
+			s.config("UPDATE incidents SET metric_key = ?, threshold = 14, observed_value = 12, next_repeat_at = NULL WHERE id = ?", metric, incident)
+			s.d.Dispatch(s.ctx)
+			got := s.scalar(s.db.Metrics, `SELECT trim(iif(payload_json ->> '$.alerts[0].value' IS NULL, '', 'Value: ' || (payload_json ->> '$.alerts[0].value')
+				|| ' (threshold ' || (payload_json ->> '$.alerts[0].threshold') || ')')) FROM notification_outbox WHERE incident_id = ?`, incident)
+			want(t, "value", []string{got}, []string{line})
+		})
+	}
+}
+
+func TestFR_ALERT_12_2_ARuleRaisedToWakeSendsAtTheHighestPriority(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.config("UPDATE alert_rules SET urgency = 'wake' WHERE id = ?", cpuBusy)
+	s.fire(cpuBusy, "web", "web CPU at 99%")
+	s.elapse(time.Minute, time.Second)
+	want(t, "messages", s.sent(), []string{"30s phone p5 web CPU at 99%"})
+}
+
+func TestFR_ALERT_06_TheDispatcherRunsAsSoonAsItIsWoken(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	ctx, cancel := context.WithCancel(s.ctx)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		s.d.Run(ctx, clock.NewFake(testkit.Epoch))
+	}()
+	defer func() {
+		cancel()
+		<-stopped
+	}()
+	queued := func() string { return s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox") }
+	for _, urgent := range []string{"1", "2"} {
+		s.config(`INSERT INTO incidents (id, rule_id, rule_name, rule_kind, urgency, severity, dedup_key, subject_type, title, opened_at)
+			VALUES (?1, ?2, 'Host offline', 'host_offline', 'wake', 'crit', ?1, 'hub', 'title', 0)`, ids.New(ids.Incident, s.clock.Now()), hostOffline)
+		s.d.Wake()
+		for since := clock.Stopwatch(); queued() != urgent; time.Sleep(time.Millisecond) {
+			if since() > 5*time.Second {
+				t.Fatal("not queued", queued())
+			}
+		}
+	}
+}

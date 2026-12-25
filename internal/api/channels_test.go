@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -73,8 +74,9 @@ func (p *phone) received() []pushed {
 
 type channelWorld struct {
 	*ruleWorld
-	key   secrets.Key
-	phone *phone
+	key     secrets.Key
+	phone   *phone
+	retried atomic.Int32
 }
 
 func newChannelWorld(t *testing.T, guard outbound) *channelWorld {
@@ -88,7 +90,7 @@ func newChannelWorld(t *testing.T, guard outbound) *channelWorld {
 	handlers := AccountHandlers(w.auth, w.clock, log)
 	maps.Copy(handlers, RuleHandlers(w.db, w.publish, w.engine, w.clock, log))
 	maps.Copy(handlers, HubHandlers(w.db, w.auth, w.key, w.clock, log))
-	maps.Copy(handlers, ChannelHandlers(w.db, w.auth, w.key, guard, w.publish, w.clock, log))
+	maps.Copy(handlers, ChannelHandlers(w.db, w.auth, w.key, guard, w.publish, func() { w.retried.Add(1) }, w.clock, log))
 	production := maps.Clone(classes)
 	for name, class := range production {
 		class.burst = 1 << 20
@@ -970,5 +972,53 @@ func TestAC_SEC_06_22_L5_2_NoSecretLeavesTheHub(t *testing.T) {
 				t.Errorf("%s in %.300s", secret, text)
 			}
 		}
+	}
+}
+
+func TestFR_NOTIF_04_L7_9_ASuccessfulTestMovesTheWaitingMessagesOfTheChannelUp(t *testing.T) {
+	w := newChannelWorld(t, testkit.Guard())
+	channel := w.ntfy(t, "phone", `,"topic":"alerts"`, "[]")
+	other := w.ntfy(t, "other", `,"topic":"other"`, "[]")
+	enqueue := func(id string, attempts int) {
+		if err := w.db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+			_, err := tx.Exec(`INSERT INTO notification_outbox (kind, channel_id, payload_json, attempts, next_attempt_at)
+				VALUES ('digest', ?, '{}', ?, ?)`, id, attempts, w.clock.Now().Add(time.Hour).Unix())
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	enqueue(channel.ID, 2)
+	enqueue(channel.ID, 0)
+	enqueue(other.ID, 2)
+	due := func() (out []bool) {
+		if err := w.db.Metrics.Reader.Do(t.Context(), func(tx *sqlitex.Tx) error {
+			rows, err := tx.Query("SELECT next_attempt_at <= ? FROM notification_outbox ORDER BY id", w.clock.Now().Unix())
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var is bool
+				if err := rows.Scan(&is); err != nil {
+					return err
+				}
+				out = append(out, is)
+			}
+			return rows.Err()
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	w.phone.answer(500)
+	w.tested(t, channel.ID)
+	if got := due(); !slices.Equal(got, []bool{false, false, false}) || w.retried.Load() != 0 {
+		t.Fatal("after a failed test", got, w.retried.Load())
+	}
+	w.phone.answer(200)
+	w.tested(t, channel.ID)
+	if got := due(); !slices.Equal(got, []bool{true, false, false}) || w.retried.Load() != 1 {
+		t.Fatal("after a good test", got, w.retried.Load())
 	}
 }

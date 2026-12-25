@@ -721,7 +721,7 @@ func TestFR_AUTH_09_L1_10_EveryChangeLeavesOneAuditRowAndOneRuleEvent(t *testing
 	check([]string{id + `"ok"}`}, `alert_rule.update 1 alert_rule {"channel_ids":["`+other+`","`+channel+`"],"fields":["channel_ids"],"incidents_closed":0}`)
 	w.patchRule(t, rule.ID, `{"channel_ids":["`+channel+`","`+other+`"]}`, 200)
 	check(nil)
-	w.patchRule(t, rule.ID, `{"enabled":false,"runbook":"x","notify_on_clear":false,"ignore_no_data":true,"remind_every_seconds":60}`, 200)
+	w.patchRule(t, rule.ID, `{"enabled":false,"runbook":"x","notify_on_clear":false,"ignore_no_data":true,"remind_every_seconds":600}`, 200)
 	check([]string{id + `"off"}`}, `alert_rule.update 1 alert_rule {"enabled":false,"fields":["enabled","ignore_no_data","notify_on_clear","remind_every_seconds","runbook"],"incidents_closed":0}`)
 	w.patchRule(t, rule.ID, `{"enabled":true}`, 200)
 	check([]string{id + `"ok"}`}, `alert_rule.update 1 alert_rule {"enabled":true,"fields":["enabled"],"incidents_closed":0}`)

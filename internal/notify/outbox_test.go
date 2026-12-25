@@ -240,7 +240,13 @@ func (w *queueWorld) save(id, name, topic string) {
 	w.t.Helper()
 	c := storeconfig.Channel{ID: id, Name: name, Type: "ntfy", Enabled: true, KeyID: w.key.ID(),
 		ConfigEnc: w.key.Seal(secrets.ChannelConfig(id), []byte(`{"base_url":"https://ntfy.example","topic":"`+topic+`","access_token":"tk_TESTTESTTEST"}`))}
-	if err := w.db.Hostwatch.Writer.Do(w.ctx, func(tx *sqlitex.Tx) error { return storeconfig.SaveChannel(w.ctx, tx, c) }); err != nil {
+	if err := w.db.Hostwatch.Writer.Do(w.ctx, func(tx *sqlitex.Tx) error {
+		if err := storeconfig.SaveChannel(w.ctx, tx, c); err != nil {
+			return err
+		}
+		_, err := storeconfig.BindUrgencies(w.ctx, tx, id, []string{"wake", "today", "log"}, 0)
+		return err
+	}); err != nil {
 		w.t.Fatal(err)
 	}
 }
@@ -517,7 +523,7 @@ func TestFR_NOTIF_08_1_2_N6_AStormIsThirtyMessagesAndOneSummary(t *testing.T) {
 	for i, incident := range incidents {
 		expected := []string{"notified: Notified phone"}
 		if i >= 30 && incident != last {
-			expected = []string{"notified: Included in a summary sent to phone (more than 30 messages in a minute)"}
+			expected = []string{"notified: Included in a summary sent to phone"}
 		}
 		want(t, "trace of "+strconv.Itoa(i), w.timeline(incident), expected)
 	}
@@ -560,7 +566,7 @@ func TestFR_NOTIF_08_TheSummaryLinksToTheDashboardAndWakesOnlyForAWakeAlert(t *t
 		if len(got) != 31 || summary.title != c.title || summary.priority != c.priority || !strings.HasSuffix(summary.body, "https://hub.example") {
 			t.Fatal(c.name, len(got), summary)
 		}
-		want(t, c.name, w.timeline(old[0])[1:], []string{"notified: Included in a summary sent to phone (more than 30 messages in a minute)"})
+		want(t, c.name, w.timeline(old[0])[1:], []string{"notified: Included in a summary sent to phone"})
 	}
 }
 

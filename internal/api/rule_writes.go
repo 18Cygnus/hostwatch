@@ -78,6 +78,8 @@ func (b ruleBody) apply(r *storeconfig.AlertRule, params alert.Params) error {
 		}
 		value, code := alert.Integer(n.raw, 0, n.most)
 		bad.require(code == "", n.field, code, fmt.Sprintf("Must be a whole number from 0 to %d.", n.most))
+		bad.require(code != "" || n.field != "remind_every_seconds" || value == 0 || value >= storeconfig.MinRemindSeconds,
+			n.field, "out_of_range", fmt.Sprintf("Must be 0 or at least %d.", storeconfig.MinRemindSeconds))
 		*n.into = value
 	}
 	problem := "validation_failed"

@@ -78,6 +78,8 @@ type pair struct {
 }
 
 type Engine struct {
+	Changed func()
+
 	db     *sqlitex.DB
 	clock  clock.Clock
 	timers clock.Timers
@@ -103,7 +105,7 @@ type Engine struct {
 }
 
 func New(db *sqlitex.DB, c clock.Clock, t clock.Timers, publish func(string, any), log *slog.Logger) *Engine {
-	e := &Engine{db: db, clock: c, timers: t, send: publish, log: log, wake: make(chan struct{}, 1),
+	e := &Engine{Changed: func() {}, db: db, clock: c, timers: t, send: publish, log: log, wake: make(chan struct{}, 1),
 		poked: map[string]*proto.Sample{}, checked: map[string]bool{}, reset: map[string]bool{}, resumed: map[string]time.Duration{}, conditions: map[string]condition{}, touched: map[string]bool{},
 		hosts: map[string]hostMemory{}, pairs: map[pairKey]pair{}}
 	e.restart(t.Elapsed(), c.Now().Round(0))
@@ -495,6 +497,7 @@ func (e *Engine) Closed(ctx context.Context, closed []storeconfig.IncidentRef) {
 		}
 	}
 	e.record(ctx, lines)
+	e.Changed()
 }
 
 func (e *Engine) opened(ctx context.Context, i storeconfig.IncidentRef) {
@@ -505,6 +508,7 @@ func (e *Engine) opened(ctx context.Context, i storeconfig.IncidentRef) {
 		lines = append(lines, logged{"host_offline", i.Severity, i.Title, i})
 	}
 	e.record(ctx, lines)
+	e.Changed()
 }
 
 func (e *Engine) record(ctx context.Context, lines []logged) {

@@ -22,6 +22,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/notify"
 	"github.com/18cygnus/hostwatch/internal/secrets"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
@@ -43,11 +44,12 @@ type channels struct {
 	key     secrets.Key
 	guard   outbound
 	publish func(string, any)
+	retry   func()
 	tests   *httpx.Limiter
 }
 
-func ChannelHandlers(db *sqlitex.DB, s *auth.Service, key secrets.Key, guard outbound, publish func(string, any), c clock.Clock, log *slog.Logger) map[string]http.Handler {
-	v := channels{inventory{db: db, clock: c, log: log}, s, key, guard, publish, httpx.NewLimiter(c, testEvery, testBurst, limiterSize)}
+func ChannelHandlers(db *sqlitex.DB, s *auth.Service, key secrets.Key, guard outbound, publish func(string, any), retry func(), c clock.Clock, log *slog.Logger) map[string]http.Handler {
+	v := channels{inventory{db: db, clock: c, log: log}, s, key, guard, publish, retry, httpx.NewLimiter(c, testEvery, testBurst, limiterSize)}
 	return jsonHandlers(log, map[string]func(http.ResponseWriter, *http.Request) error{
 		"listChannels":  v.list,
 		"getChannel":    v.get,
@@ -539,5 +541,13 @@ func (v channels) test(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	v.changed()
+	if result.OK {
+		if err := v.db.Metrics.Writer.Do(detached, func(tx *sqlitex.Tx) error {
+			return storemetrics.Hasten(detached, tx, id, v.clock.Now().Unix())
+		}); err != nil {
+			v.log.Warn("waiting notifications were not moved up", "channel_id", id, "error", err)
+		}
+		v.retry()
+	}
 	return respond(w, http.StatusOK, result)
 }

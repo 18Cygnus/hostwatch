@@ -1179,3 +1179,26 @@ func TestFR_ALERT_04_E4_AFailedJudgementAsTheSilenceBeginsKeepsNoOldReports(t *t
 	w.push(h)
 	w.want("SELECT status FROM incidents", "resolved")
 }
+
+func TestFR_ALERT_06_TheEngineSaysSoWhenAnIncidentOpensOrCloses(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_almost_full")
+	woken := 0
+	w.engine.Changed = func() { woken++ }
+	h := w.host("h1")
+	h.up = true
+	w.wait(2 * time.Minute)
+	if woken != 0 {
+		t.Fatal("woken with nothing to say", woken)
+	}
+	h.disk = 99
+	w.wait(3 * time.Minute)
+	if woken != 1 {
+		t.Fatal("after it opened", woken)
+	}
+	h.disk = 20
+	w.wait(3 * time.Minute)
+	if woken != 2 {
+		t.Fatal("after it recovered", woken)
+	}
+}
