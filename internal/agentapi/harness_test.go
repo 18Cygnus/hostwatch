@@ -91,7 +91,7 @@ func (h *hub) start() {
 			return r, "", nil
 		},
 	}, api.AccountHandlers(nil, nil, nil), api.SetupHandlers(nil, nil, nil, secrets.Key{}, ""), api.InventoryHandlers(nil, nil, nil, nil, nil),
-		api.HubHandlers(nil, nil, secrets.Key{}, clock.Real{}, nil), api.RuleHandlers(nil, nil, nil, nil),
+		api.HubHandlers(nil, nil, secrets.Key{}, clock.Real{}, nil), api.RuleHandlers(nil, nil, nil, nil), api.CheckHandlers(nil, clock.Real{}, nil),
 		api.ChannelHandlers(nil, nil, secrets.Key{}, nil, nil, clock.Real{}, nil),
 		map[string]http.Handler{"getHealth": api.Health(log, writersAlive(db)), "getStream": http.NotFoundHandler()}, agents.Handlers())
 	h.db, h.service, h.agents = db, service, agents

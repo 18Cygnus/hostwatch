@@ -110,14 +110,22 @@ type listPage[T any] struct {
 	NextCursor *string `json:"next_cursor"`
 }
 
+func pageLimit(r *http.Request) (int, error) {
+	raw := r.URL.Query().Get("limit")
+	if raw == "" {
+		return 50, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 || n > 200 {
+		return 0, errBody
+	}
+	return n, nil
+}
+
 func paginate[T any](r *http.Request, all []T, key func(T) string) (listPage[T], error) {
-	limit := 50
-	if raw := r.URL.Query().Get("limit"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > 200 {
-			return listPage[T]{}, errBody
-		}
-		limit = n
+	limit, err := pageLimit(r)
+	if err != nil {
+		return listPage[T]{}, err
 	}
 	after, err := base64.RawURLEncoding.DecodeString(r.URL.Query().Get("cursor"))
 	if err != nil {

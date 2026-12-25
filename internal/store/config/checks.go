@@ -75,3 +75,9 @@ func SaveCheck(ctx context.Context, tx *sqlitex.Tx, c Check) error {
 		c.CreatedAt, c.UpdatedAt)
 	return err
 }
+
+func CountCheckIncidents(ctx context.Context, tx *sqlitex.Tx, groupID string, since int64) (n int, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT count(*) FROM incidents i JOIN checks c ON c.id = i.check_id
+		WHERE (?1 = '' OR c.group_id = ?1) AND i.opened_at >= ?2`, groupID, since).Scan(&n)
+	return n, err
+}
