@@ -325,7 +325,7 @@ function store(t, hub = {}) {
     client: api,
     connect: (handlers) => {
       seen.stream = handlers;
-      return { open: () => seen.opens++, stop: () => seen.stops++, wake: () => seen.wakes++ };
+      return { open: () => { if (!seen.opens++) handlers.onBeat(); }, stop: () => seen.stops++, wake: () => seen.wakes++ };
     },
     onChange() {},
     reload: () => seen.reloads++,
@@ -364,7 +364,7 @@ test('FR_UI_03 a hub that answers 500 on the first load is not offline, and is a
   const hub = { fail: true };
   const { made, tick } = store(t, hub);
   await made.load();
-  assert.deepEqual(plain([made.state.phase, made.state.connection]), ['failed', 'live']);
+  assert.deepEqual(plain([made.state.phase, made.state.connection]), ['failed', 'loading']);
   hub.fail = false;
   await tick(5000);
   await settle();

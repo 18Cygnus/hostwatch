@@ -21,7 +21,7 @@ const CHANGED_BY = {
   'rule.state_changed': ['hub'],
 };
 
-/** @typedef {{key: string, keep?: string, everyMs?: number, stale?: (event: string, body: any) => boolean | string[] | undefined, load: (get: (path: string) => Promise<any>, had: any, due: Set<string>) => Promise<unknown>}} ScreenData */
+/** @typedef {{key: string, keep?: string, everyMs?: number, gapMs?: number, stale?: (event: string, body: any) => boolean | string[] | undefined, load: (get: (path: string) => Promise<any>, had: any, due: Set<string>) => Promise<unknown>}} ScreenData */
 
 /** @param {unknown} error */
 const asApiError = (error) => error instanceof ApiError ? error : new ApiError('bad_response', 'The hub did not answer properly.', {status: 200});
@@ -69,6 +69,7 @@ function createStore({client, connect, onChange, reload}) {
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let silence;
   let parked = false;
+  let streamed = false;
   let reachable = true, polledAt = 0, askedAt = 0, paintedAt = 0, heardAt = 0, tickedAt = Date.now(), session = 0, applied = 0, again = false;
   /** @type {Promise<unknown> | null} */
   let running = null;
@@ -86,9 +87,11 @@ function createStore({client, connect, onChange, reload}) {
   let opening;
   let openedAt = 0;
 
-  const connection = () => state.phase === 'ready'
-    ? connectionState({reachable, downSince, freshAt: Math.max(state.freshAt, heardAt), intervalMs: (state.settings?.agent_interval_seconds ?? 15) * 1000, now: Date.now()})
-    : state.phase !== 'failed' ? 'loading' : reachable ? 'live' : 'offline';
+  const connection = () => {
+    if (state.phase !== 'ready') return state.phase === 'failed' && !reachable ? 'offline' : 'loading';
+    const seen = connectionState({reachable, downSince, freshAt: Math.max(state.freshAt, heardAt), intervalMs: (state.settings?.agent_interval_seconds ?? 15) * 1000, now: Date.now()});
+    return seen === 'live' && !streamed ? 'loading' : seen;
+  };
   let painting = false;
   const update = () => {
     state.connection = connection();
@@ -104,6 +107,7 @@ function createStore({client, connect, onChange, reload}) {
     onFrame: receive,
     onBeat() {
       heardAt = Date.now();
+      streamed = true;
     },
     onDown() {
       downSince ??= Date.now();
@@ -188,7 +192,7 @@ function createStore({client, connect, onChange, reload}) {
     screenGathering ??= setTimeout(() => {
       screenGathering = undefined;
       pull([]);
-    }, GATHER_MS);
+    }, Math.max(GATHER_MS, (shown?.askedAt ?? 0) + (shown?.spec.gapMs ?? 0) - Date.now()));
   }
 
   async function load() {
@@ -199,7 +203,10 @@ function createStore({client, connect, onChange, reload}) {
     if (mine !== session) return;
     state.phase = state.hub ? 'ready' : 'failed';
     update();
-    if (state.hub && !parked) stream.open();
+    if (state.hub && !parked) {
+      stream.open();
+      expectData();
+    }
   }
 
   async function pull(parts = ['all']) {
@@ -249,6 +256,7 @@ function createStore({client, connect, onChange, reload}) {
   function receive({event, data, id}) {
     downSince = null;
     reachable = true;
+    streamed = true;
     state.freshAt = Date.now();
     if (event === 'bye') return client.expire();
     if (event === 'hello' || event === 'resync') {
@@ -289,6 +297,7 @@ function createStore({client, connect, onChange, reload}) {
     show(null);
     buffered = null;
     downSince = null;
+    streamed = false;
     applied = 0;
     Object.assign(state, {phase: 'loading', answered: false, me: null, hub: null, settings: null, events: [], error: null, freshAt: 0, hosts: new Map()});
     update();
@@ -330,6 +339,7 @@ function createStore({client, connect, onChange, reload}) {
       pull();
       return answer;
     },
+    pull: pullSoon,
     /** @param {string} method @param {string} path @param {unknown} [body] */
     async submit(method, path, body) {
       const answer = await client.request(method, path, body);
