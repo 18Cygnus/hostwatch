@@ -231,7 +231,7 @@ function chartHTML(c, series){
 function incidentsHTML(c){
   const items = HUB_UPTIME.incidents?.id === c.id ? HUB_UPTIME.incidents.items : null;
   if (!items) return '';
-  const said = i => `${{open: 'Open', ack: 'Acknowledged', resolved: 'Resolved'}[i.status]} · ${agoOf(i.opened_at)}`;
+  const said = i => `${{open: 'Open', ack: 'Acknowledged', resolved: 'Resolved'}[i.status]} · ${agoOf(i.resolved_at ?? i.opened_at)}`;
   const inner = i => html`${i.status === 'resolved' ? ICON.ok : ICON[i.severity] ?? ICON.warn}<span><b>${i.title}</b><span>${said(i)}</span></span>`;
   return html`<div class="u-sec"><h3>Incidents from this check</h3>${items.length ? items.map(i => PENDING.has('incidents') ? html`<div class="u-inc">${inner(i)}</div>` : html`<button class="u-inc btn" data-act="toinc" data-arg="${i.id}">${inner(i)}${I.arrow}</button>`) : html`<p class="mu">None so far.</p>`}</div>`;
 }

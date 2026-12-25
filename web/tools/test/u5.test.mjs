@@ -800,3 +800,10 @@ test('FR_UI_01 U5_10 the status line of a check wraps under its words', async (t
   await paneReady(a, 'a');
   assert.equal(a.$('.u-kick').style.flexWrap, 'wrap');
 });
+
+test('FR_INC_08 U5_11 a resolved incident says when it was resolved, not when it opened', async (t) => {
+  const incident = { id: 'inc_1', title: 'shop was down', status: 'resolved', severity: 'crit', check: { id: 'chk_shop', name: 'shop' }, opened_at: at(-7_200_000), resolved_at: at(-180_000) };
+  const a = await open(t, { checks: [check('shop')], setup: (hub) => { hub.incidents = [incident]; } });
+  await until(() => a.$('.u-inc'), 'the incident');
+  assert.match(a.text('.u-inc'), /Resolved · 3 min ago/);
+});
