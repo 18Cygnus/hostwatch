@@ -314,7 +314,9 @@ func (s *Service) archive(ctx context.Context, run storeconfig.BackupRun) (sum s
 }
 
 func (s *Service) makeDefault(dir string) error {
-	if err := os.Mkdir(dir, 0o700); err == nil || !errors.Is(err, fs.ErrExist) {
+	if err := os.Mkdir(dir, 0o700); err == nil {
+		return syncFolder(s.dataDir)
+	} else if !errors.Is(err, fs.ErrExist) {
 		return err
 	}
 	info, err := os.Lstat(dir)
