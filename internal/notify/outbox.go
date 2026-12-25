@@ -76,7 +76,7 @@ type slot struct {
 }
 
 func (l *lane) told(q storemetrics.Queued, at time.Duration) {
-	if q.GroupKey == "" || q.Kind == string(Resolved) {
+	if q.GroupKey == "" || q.GroupKey == storemetrics.Hostless || q.Kind == string(Resolved) {
 		return
 	}
 	for wakes := range q.Wakes + 1 {

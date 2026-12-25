@@ -984,3 +984,13 @@ func TestFR_NOTIF_08_V3_OneMessageCarriesAtMostAThousandAlerts(t *testing.T) {
 	s.step()
 	want(t, "rows", s.rows(s.db.Metrics, "SELECT state || count(*) FROM notification_outbox GROUP BY state ORDER BY 1"), []string{"pending1", "sent1000"})
 }
+
+func TestFR_ALERT_06_D6_AChecksAlertDoesNotWaitForAnUnrelatedCheck(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.fire(checkFails, "", "shop is failing")
+	s.elapse(time.Minute, time.Second)
+	s.fire(checkFails, "", "blog is failing")
+	s.elapse(10*time.Minute, time.Second)
+	want(t, "messages", s.sent(), []string{"30s phone p5 shop is failing", "1m30s phone p5 blog is failing"})
+}

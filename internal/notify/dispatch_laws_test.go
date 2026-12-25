@@ -291,7 +291,7 @@ func (s *law) delivered() {
 			since = s.woke
 		}
 		for _, group := range groups {
-			if last, ok := since[m.to+group]; ok && !retry && m.at-last < lawInterval {
+			if last, ok := since[m.to+group]; ok && !retry && group != "hub" && m.at-last < lawInterval {
 				s.fail("D5 D6: %q to %s for %s %s after the message before", m.title, m.to, group, m.at-last)
 			}
 		}
@@ -322,7 +322,7 @@ func (s *law) progress() {
 		if f[2] == "1" {
 			since = s.woke
 		}
-		if last, ok := since[topic+f[1]]; ok && s.clock.Elapsed()-last < lawInterval+2*lawStep {
+		if last, ok := since[topic+f[1]]; ok && f[1] != "hub" && s.clock.Elapsed()-last < lawInterval+2*lawStep {
 			continue
 		}
 		recent := 0

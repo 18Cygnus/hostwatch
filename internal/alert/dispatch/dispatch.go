@@ -20,7 +20,6 @@ const (
 	tickEvery      = 15 * time.Second
 	recoveryWindow = 24 * time.Hour
 	overdue        = 60
-	hostless       = "hub"
 )
 
 type Suppressor interface {
@@ -247,7 +246,7 @@ func (d *Dispatcher) enqueue(ctx context.Context, p *pass, n storeconfig.Notifia
 	}
 	group := n.HostID
 	if group == "" {
-		group = hostless
+		group = storemetrics.Hostless
 	}
 	if err := d.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
 		for _, channel := range channels {

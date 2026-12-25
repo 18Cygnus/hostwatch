@@ -7,6 +7,8 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
+const Hostless = "hub"
+
 type Notice struct {
 	Kind, IncidentID, ChannelID, GroupKey string
 	Payload                               []byte
