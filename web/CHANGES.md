@@ -253,7 +253,7 @@ Small repairs of screens that exist, found on a phone. The prototype has none of
 - Undo and close on a toast, and More options of a check, are 44 px to tap (FR-UI-08).
 - Runbook ticks one person made in a row are one timeline line with where they ended (FR-INC-06).
 - A recovered incident says what showed it, in the past tense, in place of "Recovered by itself"; a rule that was changed counts as a recovery too, so the words stay true then (FR-INC-02).
-- A view shown before (an incident tab, a rule, a check, a host) comes back with its last data while it is read again, in place of a skeleton; an incident tab never opened holds the old view, out of reach, for 250 ms first (FR-UI-01, FR-INC-07).
+- A view shown before (an incident tab, a rule, a check, a host) comes back with its last data while it is read again, in place of a skeleton. The last 20 views are kept, and all are forgotten after a change or a sign-out; another account on the same page reloads it. A tab never opened, and on a desktop an incident never opened, holds the view shown before, out of reach, for 250 ms first. A kept view that cannot be read again says so (FR-UI-01, FR-INC-07).
 
 ## New files
 
