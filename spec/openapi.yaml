@@ -9097,6 +9097,12 @@ components:
           type: string
           description: RFC 3339 timestamp in UTC (suffix Z).
           format: date-time
+        reopened_at:
+          type:
+          - string
+          - 'null'
+          description: When the incident was last reopened, null if it never was. opened_at stays the first opening.
+          format: date-time
         acked_at:
           type:
           - string

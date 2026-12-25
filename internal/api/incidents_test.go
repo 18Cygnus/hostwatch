@@ -35,6 +35,7 @@ type incidentBody struct {
 	Title       string  `json:"title"`
 	Note        *string `json:"note"`
 	OpenedAt    string  `json:"opened_at"`
+	ReopenedAt  *string `json:"reopened_at"`
 	AckedAt     *string `json:"acked_at"`
 	AckedBy     *struct {
 		ID          string `json:"id"`
@@ -430,6 +431,38 @@ func TestFR_INC_02_FR_INC_05_L3_05_AnEpisodeAfterAReopenIsCountedFromTheLastReop
 		if err != nil || to.Before(reopened) || to.Sub(reopened) > time.Hour+5*time.Minute {
 			t.Error(pause, chart.To, reopened, err)
 		}
+	}
+}
+
+func TestFR_INC_02_FR_INC_07_L3_05_AnIncidentSaysWhenItWasLastReopened(t *testing.T) {
+	w, host, id := newWatched(t, ruleDisk).diskHost(t)
+	w.used(t, host, 1)
+	everywhere := func(want string, answer incidentBody) {
+		t.Helper()
+		said := func(at *string) string {
+			if at == nil {
+				return ""
+			}
+			return *at
+		}
+		detail := w.detail(t, id).Incident
+		for where, got := range map[string]*string{"answer": answer.ReopenedAt, "list": w.incidents(t, "").Items[0].ReopenedAt, "detail": detail.ReopenedAt} {
+			if said(got) != want {
+				t.Error(where, "reopened_at", said(got), "want", want)
+			}
+		}
+		if detail.OpenedAt >= want && want != "" {
+			t.Error("the opening time stays", detail.OpenedAt, want)
+		}
+	}
+	everywhere("", w.incidents(t, "").Items[0])
+	for range 2 {
+		w.clock.Advance(time.Hour)
+		answer := w.done(t, id, "reopen", 200, "")
+		reopened := w.clock.Now().UTC().Format("2006-01-02T15:04:05Z")
+		everywhere(reopened, answer)
+		everywhere(reopened, w.done(t, id, "acknowledge", 200, ""))
+		everywhere(reopened, w.done(t, id, "resolve", 200, ""))
 	}
 }
 

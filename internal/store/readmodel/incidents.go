@@ -23,6 +23,9 @@ const incidentHost = `coalesce(i.host_id, iif(i.subject_type = 'host' AND instr(
 const incidentCheck = `coalesce(i.check_id, iif(i.subject_type = 'check' AND instr(i.dedup_key, '|check:') > 0,
 	substr(i.dedup_key, instr(i.dedup_key, '|check:') + 7)))`
 
+const reopenedAt = `iif(i.reopened_count > 0, (SELECT e.ts FROM incident_events e WHERE e.incident_id = i.id AND e.type = 'reopened'
+	ORDER BY e.rowid DESC LIMIT 1), NULL)`
+
 const incidentObject = `json_object('id', i.id,
 	'rule', json_object('id', i.rule_id, 'name', coalesce(r.name, i.rule_name), 'kind', i.rule_kind),
 	'urgency', i.urgency, 'severity', i.severity, 'status', i.status, 'subject_type', i.subject_type,
@@ -31,6 +34,7 @@ const incidentObject = `json_object('id', i.id,
 	'title', i.title, 'lede', i.lede, 'metric_key', i.metric_key, 'metric_label', i.metric_label, 'threshold', i.threshold,
 	'observed_value', i.observed_value, 'note', i.note, 'in_maintenance', json(iif(i.in_maintenance, 'true', 'false')),
 	'opened_at', strftime(` + rfc3339 + `, i.opened_at, 'unixepoch'),
+	'reopened_at', strftime(` + rfc3339 + `, ` + reopenedAt + `, 'unixepoch'),
 	'acked_at', strftime(` + rfc3339 + `, i.acked_at, 'unixepoch'),
 	'acked_by', json(iif(a.id IS NULL, 'null', json_object('id', a.id, 'display_name', a.display_name))),
 	'resolved_at', strftime(` + rfc3339 + `, i.resolved_at, 'unixepoch'),
@@ -157,8 +161,7 @@ func IncidentChart(ctx context.Context, tx *sqlitex.Tx, now time.Time, incidentI
 	var since, sampleHours int64
 	c := &Chart{StepSeconds: chartStep, Values: make([]*float64, chartPoints)}
 	if err := tx.QueryRowContext(ctx, `SELECT coalesce(i.metric_key, ''), coalesce(i.host_id, ''), coalesce(i.check_id, ''), i.metric_label, i.note,
-			i.threshold, coalesce((SELECT e.ts FROM incident_events e WHERE e.incident_id = i.id AND e.type = 'reopened'
-				ORDER BY e.rowid DESC LIMIT 1), i.opened_at), h.retention_samples_hours FROM incidents i, hub_settings h WHERE i.id = ?`, incidentID).
+			i.threshold, coalesce(`+reopenedAt+`, i.opened_at), h.retention_samples_hours FROM incidents i, hub_settings h WHERE i.id = ?`, incidentID).
 		Scan(&metric, &host, &check, &c.MetricLabel, &c.Note, &c.Threshold, &since, &sampleHours); err != nil {
 		return nil, err
 	}
