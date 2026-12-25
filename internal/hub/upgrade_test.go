@@ -2,10 +2,12 @@ package hub
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/fstest"
 
@@ -83,4 +85,33 @@ func TestFR_BACKUP_07_2_TheHubStopsAndSaysWhatToDoWhenItCannotBackUp(t *testing.
 		}
 	}
 	configured(t, o.Config.DataDir)
+}
+
+func TestFR_BACKUP_02_AFolderThatHangsDoesNotKeepTheHubFromStarting(t *testing.T) {
+	o, _ := options(t)
+	configured(t, o.Config.DataDir)
+	db, err := sqlitex.Open(t.Context(), sqlitex.Options{Dir: o.Config.DataDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Hostwatch.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec(`INSERT INTO backup_runs (id, trigger, status, app_version, schema_version, local_path)
+			VALUES ('bkp_00000000000000000000000000', 'scheduled', 'running', 'dev', 1, 'backups/hung')`)
+		return err
+	})
+	hung := filepath.Join(o.Config.DataDir, "backups", "hung")
+	if err := errors.Join(err, db.Close(), os.Mkdir(filepath.Dir(hung), 0o700), syscall.Mkfifo(hung, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	h := boot(t, o, wireHTTP)
+	await(t, h.url+"/healthz", 200)
+	release, err := os.OpenFile(hung, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release.Close()
+	h.stop()
+	if err := h.wait(t); err != nil {
+		t.Fatal(err)
+	}
 }

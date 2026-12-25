@@ -19,7 +19,6 @@ func wireBackup(ctx context.Context, db *sqlitex.DB, stream map[string]http.Hand
 	s := backup.New(db.Hostwatch, o.Config.DataDir, o.Clock, o.Log)
 	publish := stream["getStream"].(*api.Feed).Publish
 	s.Changed = func() { publish("hub.status_changed", struct{}{}) }
-	s.Recover(ctx)
 	o.background.Go(func() { s.Run(ctx, o.Timers) })
 	return s
 }

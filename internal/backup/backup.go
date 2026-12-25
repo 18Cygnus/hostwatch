@@ -56,6 +56,12 @@ func New(db sqlitex.File, dataDir string, c clock.Clock, log *slog.Logger) *Serv
 }
 
 func (s *Service) Run(ctx context.Context, timers clock.Timers) {
+	if s.busy.CompareAndSwap(false, true) {
+		s.Recover(ctx)
+		s.busy.Store(false)
+	} else {
+		s.unsettled.Store(true)
+	}
 	var quietUntil time.Duration
 	for ctx.Err() == nil {
 		select {
