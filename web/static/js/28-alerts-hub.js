@@ -8,6 +8,7 @@ const CHANNEL_KINDS = {
 };
 const SHOWN_FIELDS = ['base_url', 'chat_id', 'header_name'];
 const HIDDEN_INPUTS = ['access_token', 'bot_token', 'header_value'];
+const REMOVABLE = ['access_token', 'header_name', 'header_value'];
 const METRICS = {cpu: 'CPU usage %', disk: 'Disk used %', mem_available: 'Available memory %'};
 
 async function pages(get, path){
@@ -309,12 +310,21 @@ function openHubChannel(id, back = closeModal){
   }, () => { if (old) kind = channelKind(old); form(); });
 
   const fieldsOf = () => CHANNEL_KINDS[old?.secret_hints?.header_value != null && CHANNEL_KINDS[kind].type === 'webhook' ? 'json' : kind].fields;
-  const fieldsHTML = () => fieldsOf().map(([key, label, hint]) => {
+  const address = () => ({ntfy: 'base_url', webhook: 'url'})[CHANNEL_KINDS[kind].type];
+  const moved = () => !!old && !!address() && (old.needs_reentry || !!$(`#ch-${address()}`) && $(`#ch-${address()}`).value.trim() !== (old.config?.[address()] ?? ''));
+  const placeholderOf = (key, hint) => {
     const kept = old?.secret_hints?.[key];
+    if (old?.needs_reentry) return REMOVABLE.includes(key) ? 'Empty removes it' : 'Type it again';
+    if (kept == null) return hint;
+    if (moved()) return REMOVABLE.includes(key) ? 'Empty removes it' : 'Type it again';
+    return key === 'url' && old.config?.url_host ? `Unchanged, on ${old.config.url_host}` : kept ? `Unchanged, ends ${kept}` : 'Unchanged';
+  };
+  const dropOf = () => CHANNEL_KINDS[kind].type === 'ntfy' ? ['access_token', 'Remove the access token'] : ['header_value', 'Remove the header'];
+  const fieldsHTML = () => [...fieldsOf().map(([key, label, hint]) => {
     const value = SHOWN_FIELDS.includes(key) ? old?.config?.[key] ?? (key === 'base_url' && !old ? 'https://ntfy.sh' : '') : '';
-    const placeholder = kept == null ? hint : key === 'url' && old.config?.url_host ? `Unchanged, on ${old.config.url_host}` : kept ? `Unchanged, ends ${kept}` : 'Unchanged';
-    return html`<div class="m-sec"><label for="ch-${key}">${label}</label><input class="m-inp mono" id="ch-${key}" type="${HIDDEN_INPUTS.includes(key) ? 'password' : 'text'}" value="${value}" placeholder="${placeholder}" autocomplete="${HIDDEN_INPUTS.includes(key) ? 'new-password' : 'off'}" spellcheck="false"></div>`;
-  });
+    return html`<div class="m-sec"><label for="ch-${key}">${label}</label><input class="m-inp mono" id="ch-${key}" type="${HIDDEN_INPUTS.includes(key) ? 'password' : 'text'}" value="${value}" placeholder="${old?.needs_reentry || old?.secret_hints?.[key] != null ? '' : hint}" autocomplete="${HIDDEN_INPUTS.includes(key) ? 'new-password' : 'off'}" spellcheck="false"></div>`;
+  }), old && !old.needs_reentry && old.secret_hints?.[dropOf()[0]] != null ? html`<label class="m-chk"><input type="checkbox" id="ch-drop"><span>${dropOf()[1]}</span></label>` : ''];
+  const relabel = () => fieldsOf().forEach(([key, , hint]) => { $(`#ch-${key}`).placeholder = placeholderOf(key, hint); });
   function form(){
     const levels = old ? old.default_urgencies : channels.length ? [] : ['wake', 'today'];
     ui.paint(html`
@@ -326,7 +336,9 @@ function openHubChannel(id, back = closeModal){
       <p class="m-note">Connects it to the rules of that level, now and new ones. Unticking does not remove it from a rule.</p>
       ${old ? html`<label class="m-chk"><input type="checkbox" id="ch-enabled" ${old.enabled ? html`checked` : ''}><span>Switched on</span></label>` : ''}
       <div class="m-foot">${old ? html`<button class="ghost danger btn" id="ch-delete">Delete channel</button>` : ''}<span class="sp"></span><button class="ghost btn" id="ch-cancel">Cancel</button><button class="ghost primary btn" id="ch-save">${old ? 'Save' : 'Add channel'}</button></div>`, '#ch-name');
-    const swap = () => { setHTML($('#ch-fields'), fieldsHTML()); };
+    const swap = () => { setHTML($('#ch-fields'), fieldsHTML()); relabel(); };
+    relabel();
+    $('#ch-fields').oninput = relabel;
     $('#ch-type')?.addEventListener('change', () => {
       const name = $('#ch-name'), was = CHANNEL_KINDS[kind].call;
       kind = getSelectVal(ui.body, 'ch-type');
@@ -348,13 +360,15 @@ function openHubChannel(id, back = closeModal){
       if (type === 'webhook') config.format = kind;
       return {missing, body: {name, type, default_urgencies: levels, config}};
     }
-    const address = type === 'ntfy' ? 'base_url' : type === 'webhook' ? 'url' : '';
-    if (address && (old.needs_reentry || address in config)){
-      const again = [address, ...Object.keys(old.secret_hints ?? {}), ...(old.needs_reentry && old.secret_hints?.header_value != null ? ['header_name'] : [])];
-      for (const key of new Set(again)) if (typed[key]) config[key] = typed[key]; else missing.push([key, old.needs_reentry ? 'Type it again: the saved one cannot be read.' : 'Type it again: the address changed.']);
+    if (address() && (old.needs_reentry || address() in config)){
+      const again = [address(), ...Object.keys(old.secret_hints ?? {}), ...(old.needs_reentry && old.secret_hints?.header_value != null ? ['header_name'] : [])];
+      for (const key of new Set(again)) if (typed[key]) config[key] = typed[key]; else if (REMOVABLE.includes(key)) config[key] = ''; else missing.push([key, old.needs_reentry ? 'Type it again: the saved one cannot be read.' : 'Type it again: the address changed.']);
     } else if (old.needs_reentry && Object.keys(config).length)
       for (const [key] of fields) if (!typed[key]) missing.push([key, 'Type it again: the saved one cannot be read.']);
-    if (config.header_name === '') config.header_value = '';
+    if (config.header_name === '' && typed.header_value) missing.push(['header_name', 'Name the header too, or leave both empty.']);
+    else if (config.header_value === '' && typed.header_name && typed.header_name !== (old.config?.header_name ?? '')) missing.push(['header_value', 'Type the value of the header, or leave both empty.']);
+    else if (config.header_name === '' || config.header_value === '') config.header_name = config.header_value = '';
+    if ($('#ch-drop')?.checked) for (const key of type === 'ntfy' ? ['access_token'] : ['header_name', 'header_value']) config[key] = '';
     if (type === 'ntfy' && ('topic' in config || 'access_token' in config)) config.base_url = typed.base_url;
     if (type === 'webhook' && (Object.keys(config).length || kind !== channelKind(old))) config.format = kind;
     const body = {};

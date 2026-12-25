@@ -165,7 +165,7 @@ test('FR_NOTIF_02 U6a_2 editing sends only what changed, with the address beside
   assert.deepEqual(await edit(() => a.all('#ch-def input')[0].click()), [{ default_urgencies: ['today'] }]);
   assert.deepEqual(await edit(() => a.type('#ch-base_url', 'https://other.example')), []);
   assert.match(a.text('#ch-topic-err'), /address changed/);
-  assert.match(a.text('#ch-access_token-err'), /address changed/);
+  assert.equal(a.$('#ch-access_token-err'), null);
   a.type('#ch-topic', 'new_topic');
   a.type('#ch-access_token', 'tk_NEW');
   a.$('#ch-save').click();
@@ -190,8 +190,9 @@ test('FR_NOTIF_02 U6a_2 a webhook keeps its format in every change, and a new ad
   await a.press('[data-act=chedit]');
   await until(() => a.$('#ch-format'), 'the form');
   a.type('#ch-url', 'https://discord.example/new');
+  a.type('#ch-header_name', 'X-New');
   a.$('#ch-save').click();
-  assert.match(a.text('#ch-header_value-err'), /address changed/);
+  assert.match(a.text('#ch-header_value-err'), /value of the header/);
   a.type('#ch-header_value', 'Bearer TEST');
   a.pick('#ch-format', 'slack');
   a.type('#ch-url', 'https://discord.example/new');
@@ -221,7 +222,7 @@ test('FR_NOTIF_02 U6a_2 after the key is lost every saved secret is typed again,
     const [first] = Object.keys(fields);
     for (const [key, value] of Object.entries(fields)) if (key === first || key === 'header_value') a.type(`#ch-${key}`, value);
     a.$('#ch-save').click();
-    assert.match(a.text('#modal-scrim .modal'), /cannot be read/, id);
+    assert.match(a.text('#modal-scrim .modal'), /cannot be read|Name the header/, id);
     assert.equal(calls(a.hub, `PATCH /api/v1/channels/chn_${id}`).length, 0, id);
     for (const [key, value] of Object.entries(fields)) a.type(`#ch-${key}`, value);
     a.$('#ch-save').click();
@@ -1177,4 +1178,42 @@ test('FR_UI_01 FR_ALERT_13 U6a_10 the backup rule waits for the Backups page, in
   await a.press('[data-act=atab][data-arg=rules]');
   await until(() => a.text('.udet h2') === 'Host offline', 'still not shown');
   assert.doesNotMatch(a.app.document.body.textContent, /[Bb]ackup/);
+});
+
+test('FR_NOTIF_02 U6a_2 an optional secret can be removed: empty on a new address, or with its own box', async (t) => {
+  const own = () => phone({ config: { base_url: 'https://ntfy.example.net' }, secret_hints: { topic: 'WXYZ', access_token: 'oken' } });
+  const hook = () => channel('hook', { type: 'webhook', summary: 'Webhook', config: { format: 'json', url_host: 'hooks.example', header_name: 'X-Key' }, secret_hints: { url: 'abcd', header_value: 'TEST' } });
+  const lost = channel('lost', { name: 'Lost', needs_reentry: true, config: undefined, secret_hints: { topic: 'WXYZ', access_token: 'oken' } });
+  const a = await open(t, { channels: [own(), hook(), lost] });
+  await a.channelsTab();
+  const edit = async (id, fill) => {
+    await a.press(`[data-act=chedit][data-arg=chn_${id}]`);
+    await until(() => a.$('#ch-fields'), 'the form');
+    fill();
+    const before = calls(a.hub, `PATCH /api/v1/channels/chn_${id}`).length;
+    a.$('#ch-save').click();
+    await until(() => calls(a.hub, `PATCH /api/v1/channels/chn_${id}`).length > before, 'saved');
+    if (a.$('#ch-done')) a.$('#ch-done').click();
+    await until(() => !a.$('#ch-save'), 'closed');
+    return calls(a.hub, `PATCH /api/v1/channels/chn_${id}`).at(-1).body;
+  };
+  assert.deepEqual(await edit('phone', () => {
+    assert.equal(a.$('#ch-access_token').placeholder, 'Unchanged, ends oken');
+    a.type('#ch-base_url', 'https://open.example');
+    assert.equal(a.$('#ch-access_token').placeholder, 'Empty removes it');
+    assert.equal(a.$('#ch-topic').placeholder, 'Type it again');
+    a.type('#ch-topic', 'again');
+  }), { config: { base_url: 'https://open.example', topic: 'again', access_token: '' } });
+  assert.deepEqual(await edit('phone', () => a.$('#ch-drop').click()), { config: { access_token: '', base_url: 'https://ntfy.example.net' } });
+  assert.deepEqual(await edit('hook', () => a.$('#ch-drop').click()), { config: { header_name: '', header_value: '', format: 'json' } });
+  assert.deepEqual(await edit('hook', () => {
+    a.type('#ch-url', 'https://hooks.example/new');
+    a.type('#ch-header_name', '');
+  }), { config: { url: 'https://hooks.example/new', header_name: '', header_value: '', format: 'json' } });
+  assert.deepEqual(await edit('lost', () => {
+    assert.deepEqual(['base_url', 'topic', 'access_token'].map((key) => a.$(`#ch-${key}`).placeholder), ['Type it again', 'Type it again', 'Empty removes it']);
+    assert.equal(a.$('#ch-drop'), null);
+    a.type('#ch-base_url', 'https://ntfy.sh');
+    a.type('#ch-topic', 'again');
+  }), { config: { base_url: 'https://ntfy.sh', topic: 'again', access_token: '' } });
 });
