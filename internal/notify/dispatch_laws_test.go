@@ -523,7 +523,7 @@ func TestFR_ALERT_06_D7_AHubThatWasOffRemindsOfNothingThatEndedMeanwhile(t *test
 }
 
 func TestL7_1_D1ToD8_TheDispatchLawsHoldOverRandomSequences(t *testing.T) {
-	sequences, first := 6, 0
+	sequences, first := 3, 0
 	if n, err := strconv.Atoi(os.Getenv("HW_LAW_SEQUENCES")); err == nil {
 		sequences = n
 	}

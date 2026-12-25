@@ -57,13 +57,21 @@ func (s *sender) dispatch() {
 
 func (s *sender) elapse(span, every time.Duration) {
 	s.dispatch()
-	for passed := time.Duration(0); passed < span; passed += every {
-		s.clock.Advance(every)
+	for end := s.clock.Elapsed() + span; s.clock.Elapsed() < end; {
+		s.clock.Advance(min(max(every, s.idle(every)), end-s.clock.Elapsed()))
 		if s.clock.Elapsed()%(15*time.Second) == 0 {
 			s.d.Dispatch(s.ctx)
 		}
 		s.step()
 	}
+}
+
+func (s *sender) idle(every time.Duration) time.Duration {
+	if every < 15*time.Second || s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE state = 'pending'") != "0" {
+		return 0
+	}
+	soon, _ := strconv.Atoi(s.scalar(s.db.Hostwatch, "SELECT coalesce(min(next_repeat_at) - ?, 3600) FROM incidents WHERE status = 'open'", s.clock.Now().Unix()))
+	return min(time.Duration(soon)*time.Second-2*every, 30*time.Minute).Truncate(every)
 }
 
 func (s *sender) host(name string) string {
@@ -416,6 +424,9 @@ func TestFR_ALERT_06_D2_AReopenedIncidentOnlyGoesOnBeingReminded(t *testing.T) {
 	s.elapse(5*time.Hour, 15*time.Second)
 	s.recover(incident)
 	s.elapse(time.Minute, time.Second)
+	if got := s.net.received(); !strings.Contains(got[len(got)-1].body, "Recovered after 5h 0m") {
+		t.Fatal(got)
+	}
 	want(t, "messages", s.sent(), []string{"30s phone p5 web stopped reporting", "1m30s phone p3 Recovered: web stopped reporting",
 		"5h3m30s phone p5 Still firing: web stopped reporting", "6h3m30s phone p3 Recovered: web stopped reporting"})
 }
@@ -435,7 +446,10 @@ func TestFR_ALERT_06_D4_ARecoveryDroppedByAReopenIsSentWhenTheIncidentRecoversAg
 
 func TestFR_ALERT_11_4_L7_6_D8_AnAlertWithNoChannelIsNeverSentAsNewLater(t *testing.T) {
 	s := newSender(t)
+	s.events = nil
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	want(t, "stream", s.events, []string{`incident.changed {"incident_id":"` + incident + `","change":"updated","status":"open","severity":"crit","host_id":"` +
+		s.host("web") + `","check_id":null}`})
 	s.elapse(time.Hour, 15*time.Second)
 	want(t, "timeline", s.timeline(incident), []string{"note: No channel to notify"})
 	want(t, "reminder", []string{s.next(incident)}, []string{"14400"})
@@ -574,11 +588,14 @@ func TestFR_NOTIF_05_L7_7_AWaitingMessageFollowsTheLatestSettings(t *testing.T) 
 			s := newSender(t)
 			s.channel("phone")
 			incident := s.fire(diskFull, "web", "web disk at 91%")
+			other := s.fire(certEnds, "db", "db certificate")
 			s.config(c.change)
 			s.elapse(time.Hour, 15*time.Second)
-			want(t, "messages", s.sent(), c.sent)
+			got := s.sent()
+			slices.Sort(got)
+			want(t, "messages", got, append([]string{"30s phone p3 db certificate"}, c.sent...))
 			want(t, "timeline", s.timeline(incident), []string{c.trace})
-			want(t, "rows", []string{s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox")}, []string{"1"})
+			want(t, "rows", []string{s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE incident_id <> ?", other)}, []string{"1"})
 		})
 	}
 }
@@ -859,6 +876,14 @@ func TestFR_ALERT_06_AReminderIsNeverSetOnAnIncidentThatIsNotOpen(t *testing.T) 
 		t.Fatal(err)
 	}
 	want(t, "reminder", []string{s.next(incident)}, []string{"-"})
+	open := s.fire(hostOffline, "db", "db stopped reporting")
+	s.config("UPDATE incidents SET next_repeat_at = ? WHERE id = ?", testkit.Epoch.Unix()+900, open)
+	if err := s.db.Hostwatch.Writer.Do(s.ctx, func(tx *sqlitex.Tx) error {
+		return storeconfig.ScheduleReminder(s.ctx, tx, open, new(int64(1)), new(int64(5)))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	want(t, "a reminder set meanwhile", []string{s.next(open)}, []string{"900"})
 }
 
 func TestFR_NOTIF_05_ARecoveryAndAnAlertThatFailedTogetherAreRetriedApart(t *testing.T) {
@@ -933,4 +958,29 @@ func TestFR_NOTIF_05_AReminderMergedWithANewAlertReadsAsNew(t *testing.T) {
 	if body := s.net.received()[1].body; strings.Count(body, "Duration: ") != 1 || !strings.Contains(body, "old\nDuration: 4h 1m\n") {
 		t.Fatal(body)
 	}
+}
+
+func TestFR_ALERT_06_D5_ARecoverySentBeforeARestartStartsNoInterval(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	over := s.fire(diskFull, "web", "over")
+	s.elapse(10*time.Minute, time.Second)
+	s.recover(over)
+	s.elapse(time.Minute, time.Second)
+	s.restart()
+	s.wire()
+	s.fire(diskFull, "web", "new")
+	s.elapse(time.Minute, time.Second)
+	want(t, "messages", s.sent()[1:], []string{"10m30s phone p3 Recovered: over", "11m30s phone p3 new"})
+}
+
+func TestFR_NOTIF_08_V3_OneMessageCarriesAtMostAThousandAlerts(t *testing.T) {
+	s := newSender(t)
+	phone := s.channel("phone")
+	incident := s.incident("today")
+	s.metrics(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1001)
+		INSERT INTO notification_outbox (kind, incident_id, channel_id, group_key, payload_json, next_attempt_at, created_at)
+		SELECT 'firing', ?, ?, 'web', '{"event":"firing","urgency":"today","title":"t"}', 0, 0 FROM n`, incident, phone)
+	s.step()
+	want(t, "rows", s.rows(s.db.Metrics, "SELECT state || count(*) FROM notification_outbox GROUP BY state ORDER BY 1"), []string{"pending1", "sent1000"})
 }
