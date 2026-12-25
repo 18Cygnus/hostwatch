@@ -85,7 +85,9 @@ func (l *lane) told(q storemetrics.Queued, at time.Duration) {
 	}
 	for wakes := range q.Wakes + 1 {
 		key := slot{q.GroupKey, wakes}
-		l.grouped[key] = max(l.grouped[key], at)
+		if last, told := l.grouped[key]; !told || at > last {
+			l.grouped[key] = at
+		}
 	}
 }
 

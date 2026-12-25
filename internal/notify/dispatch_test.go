@@ -284,6 +284,25 @@ func TestFR_ALERT_06_D5_TheGroupIntervalSurvivesARestart(t *testing.T) {
 	want(t, "messages", s.sent(), []string{"30s phone p5 first", "5m31s phone p5 second"})
 }
 
+func TestFR_ALERT_06_D5_TheGroupIntervalIsNotStartedAgainByARestart(t *testing.T) {
+	for ago, leaves := range map[time.Duration]time.Duration{100 * time.Second: 201 * time.Second, 20 * time.Hour: 30 * time.Second} {
+		s := newSender(t)
+		s.channel("phone")
+		s.fire(hostOffline, "web", "web stopped reporting")
+		s.elapse(30*time.Second, time.Second)
+		s.clock.Advance(ago)
+		boot := s.clock.Elapsed()
+		s.out = notify.NewOutbox(s.db, s.key, s.net, s.publish, s.clock, discard)
+		s.out.Recall(s.ctx, 0)
+		s.fire(diskFull, "web", "web disk at 99%")
+		for len(s.net.received()) < 2 && s.clock.Elapsed()-boot < 10*time.Minute {
+			s.clock.Advance(time.Second)
+			s.out.Step(s.ctx, s.clock.Elapsed()-boot)
+		}
+		want(t, ago.String()+" after the message", seconds(int((s.clock.Elapsed()-boot)/time.Second)), []time.Duration{leaves})
+	}
+}
+
 func TestFR_ALERT_06_D6_AWakeAlertDoesNotWaitForAnIntervalATodayMessageStarted(t *testing.T) {
 	s := newSender(t)
 	s.channel("phone")
