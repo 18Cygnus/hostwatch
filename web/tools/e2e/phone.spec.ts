@@ -318,3 +318,25 @@ test('FR_UI_05 X12 the "is reporting" line of a 63 character name is one tidy bl
     await page.context().close();
   }
 });
+
+test('FR_UI_01 X14 a viewer reads a long role and region in full, and ordinary ones do not move', async ({ browser }) => {
+  const role = 'primary database of the payments platform and its read replicas '.repeat(2).slice(0, 100);
+  const region = 'Asia Pacific (Jakarta) availability zone ap-southeast-3a and its twin';
+  for (const width of [390, 800, 1024, 1440]) {
+    const page = await open(browser, width, 900);
+    await signIn(page);
+    await asUser(page, { viewer: true });
+    await fleetOf(page, [host('db-primary', { role, region }), host('web-1', { role: 'web', region: 'Jakarta' })]);
+    const read = () => page.locator('.dhead .sub span').evaluateAll((all) => all.map((e) => [e.textContent, e.scrollWidth - e.clientWidth, Math.round(e.getBoundingClientRect().x), Math.round(e.getBoundingClientRect().y)] as const));
+    await visit(page, 'overview/hst_db-primary');
+    await expect(page.locator('.dhead .sub')).toContainText('primary database');
+    const cut = Math.max(...(await read()).map((s) => s[1]));
+    const sideways = await overflow(page, '.detail');
+    await visit(page, 'overview/hst_web-1');
+    await expect(page.locator('.dhead h1')).toHaveText('web-1');
+    measured(`X14 ${width}`, { cutPx: cut, sideways, ordinary: (await read()).map((s) => s.slice(2)) });
+    expect.soft(cut).toBe(0);
+    expect.soft(sideways).toBe(0);
+    await page.context().close();
+  }
+});

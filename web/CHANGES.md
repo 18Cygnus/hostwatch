@@ -68,7 +68,7 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 ```
 ```diff css/app.css
 -.sub span{position:relative;padding-left:17px;white-space:nowrap}
-+.sub span{position:relative;padding-left:17px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
++.sub span{position:relative;padding-left:17px;max-width:100%;overflow-wrap:anywhere}
 ```
 ```diff css/app.css
 +.dhead h1 .nb{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
@@ -239,6 +239,7 @@ Small repairs of screens that exist, found on a phone. The prototype has none of
 - A long name or email wraps in its Settings row instead of squeezing the button beside it, and Sign out answers a press.
 - Rates from 1000 Mb/s are said in Gb/s, and a fleet figure may use the right padding of its cell, so the unit stays beside it on a tablet.
 - "is reporting" keeps its mark, name and button side by side when the name wraps (FR-UI-05).
+- A long role or region on host detail wraps instead of being cut, so a viewer can read it all.
 
 ## New files
 
