@@ -26,7 +26,7 @@ const manualFailure = c => resultOf(c)?.ok === false && resultOf(c).trigger === 
 const wordOf = c => HUB_PROBLEMS[c.config_error] ?? (resultOf(c) ? resultOf(c).ok ? null : errorWord(resultOf(c)) + (manualFailure(c) ? ' on Run now' : '') : 'waiting');
 function checkRow(c){
   const word = wordOf(c);
-  return {id: c.id, name: c.name, type: TYPE_NAMES[c.type] ?? c.type, target: c.target, host: c.host?.id ?? null, group: c.group.name, st: c.status, paused: c.paused, word, ms: word ? null : resultOf(c).latency_ms, api: c};
+  return {id: c.id, name: c.name, type: TYPE_NAMES[c.type] ?? c.type, target: c.target, host: c.host?.id ?? null, group: c.group.name, st: c.config_error && !c.paused ? 'pending' : c.status, paused: c.paused, word, ms: word ? null : resultOf(c).latency_ms, api: c};
 }
 const inTab = (c, tab = S.utab) => tab === 'failing' ? !c.paused && cFails(c) : tab === 'slow' ? c.st === 'warn' : tab === 'paused' ? c.paused : true;
 const filterOf = id => [id, S.scope, S.utab, S.utype].join();
@@ -105,12 +105,12 @@ async function fillDays(){
   while (S.route === 'uptime' && STORE.state.connection !== 'offline' && (row = CHECKS.find(c => cInScope(c) && daysAreOld(c.api)))){
     try {
       const detail = await STORE.request('GET', `/checks/${row.id}`);
-      keepDays(row.id, row.st, detail.history_90d);
+      keepDays(row.id, row.api.status, detail.history_90d);
       const cell = document.querySelector(`.urow[data-arg="${CSS.escape(row.id)}"] .u-90`);
       if (cell) setHTML(cell, dayBar(row.id));
     } catch (error) {
       if (error.status === 429) await nap((error.retryAfter || 60) * 1000);
-      else keepDays(row.id, row.st, DAYS.get(row.id)?.days);
+      else keepDays(row.id, row.api.status, DAYS.get(row.id)?.days);
     }
     await nap(read++ < 20 ? 60 : 300);
   }
@@ -162,7 +162,7 @@ function responseHTML(c){
   return html`${known.length ? spark(values.map(v => fin(v) ? v / top * 100 : null), c.st === 'warn' ? 'var(--warn)' : 'var(--faint)', {w: 76, h: 22, fill: false, width: 1.5, cls: 'u-sp'}) : html`<span class="u-flat">—</span>`}<span class="mono u-ms">${fmtMs(c.ms)}</span>`;
 }
 function checkRowHTML(c){
-  const current = c.id === S.check, failing = cFails(c) && !c.paused && !c.api.config_error && !isBlocked(c.api);
+  const current = c.id === S.check, failing = cFails(c) && !c.paused && !isBlocked(c.api);
   return html`<button class="urow btn" data-act="ucheck" data-arg="${c.id}" ${current ? html`aria-current="true"` : ''} tabindex="${current ? 0 : -1}" style="${c.paused ? 'opacity:.65' : ''}">
     <span class="u-name">${checkIcon(c)}<span><b>${c.name}</b><span class="mono">${c.type} · ${c.target}</span></span></span>
     <span class="u-resp">${responseHTML(c)}</span>

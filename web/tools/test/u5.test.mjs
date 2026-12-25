@@ -732,3 +732,17 @@ test('FR_UI_13 U5_8 marked text stays marked while results come in, and the page
   a.app.window.getSelection().removeAllRanges();
   await until(() => a.names().includes('renamed'), 'the new name', 15000);
 });
+
+test('FR_CHECK_05 U5_6 a check the hub cannot run is neither failing, slow nor passing', async (t) => {
+  const on = { host: { id: 'hst_web-1', name: 'web-1' }, config_error: 'hub_offline' };
+  const down = { status: 'crit', last_result: result({ ok: false, error: 'timeout', latency_ms: null, status_code: null }) };
+  const a = await open(t, { checks: [check('slow', { ...on, status: 'warn' }), check('shop', { ...on, ...down })] });
+  await until(() => a.names().length === 2, 'the list');
+  assert.match(a.text('.ustrip'), /Failing now0/);
+  assert.deepEqual(a.all('.tabs button').map((b) => b.textContent.replace(/\s+/g, ' ')), ['All2', 'Failing0', 'Slow0', 'Paused0']);
+  assert.equal(a.$('.urow .crit-ink, .u-facts .crit-ink'), null);
+  await a.app.go('#/overview/hst_web-1');
+  await until(() => a.all('.hc-row').length === 2, 'the host');
+  assert.doesNotMatch(a.text('.dhead'), /All checks passing/);
+  assert.equal(a.$('.hc-row .crit-ink'), null);
+});
