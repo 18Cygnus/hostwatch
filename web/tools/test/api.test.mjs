@@ -64,6 +64,18 @@ test('FR_UI_03 U2_1 every kind of broken answer becomes one readable message', a
   for (const error of Object.values(got)) assert.doesNotMatch(error.message, /undefined|[{<]|SELECT/);
 });
 
+test('FR_CHECK_09 U5_4 a request that may take a minute is waited for that long, and no longer', async (t) => {
+  const { made } = client(t, (url, init) => new Promise((resolve, reject) => init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))));
+  let error;
+  made.request('POST', '/checks/chk_1/run', undefined, undefined, 80_000).catch((e) => (error = e));
+  t.mock.timers.tick(79_999);
+  await settle();
+  assert.equal(error, undefined);
+  t.mock.timers.tick(1);
+  await settle();
+  assert.equal(error.code, 'timeout');
+});
+
 test('FR_UI_03 U2_1 thirty seconds without an answer ends the request', async (t) => {
   const { made } = client(t, (url, init) => new Promise((resolve, reject) => init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))));
   let error;
