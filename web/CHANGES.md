@@ -48,7 +48,7 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +@media (hover:hover) and (pointer:fine){.tips i:hover{background:var(--hover)}}
 +.p-soon{font-size:12.5px;padding:10px 0}
 +.card .hint,.ev span{overflow-wrap:anywhere;min-width:0}.stat .v{margin-right:-12px}
-+@media (max-width:640px){.downmsg{padding:0 4px}.nohb{gap:6px;padding:0 8px}.m-body .m-foot{flex-wrap:wrap}.m-body .m-foot .ghost{padding:0 9px}.top-acts .live{display:none}.set-head .ghost{display:none}.grid .hn-t{max-width:34vw}.a-urg .btn{padding:0 4px;white-space:nowrap}.upage:not(.apage){position:relative;overflow:hidden}.upage:not(.apage) .usplit{position:static}}
++@media (max-width:640px){.downmsg{padding:0 4px}.nohb{gap:6px;padding:0 8px}.m-body .m-foot{flex-wrap:wrap}.m-body .m-foot .ghost{padding:0 9px}.top-acts .live{display:none}.set-head .ghost{display:none}.grid .hn-t{max-width:34vw;white-space:normal;overflow-wrap:anywhere;line-height:1.3}.a-urg .btn{padding:0 4px;white-space:nowrap}.upage:not(.apage){position:relative;overflow:hidden}.upage:not(.apage) .usplit{position:static}}
 +.steps{margin:0 28px 10px;flex:none}.steps .hc-head{margin-bottom:6px}
 +.step-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
 +.step-row>div{flex:1;min-width:0;display:grid;line-height:1.45}
@@ -241,7 +241,7 @@ Small repairs of screens that exist, found on a phone. The prototype has none of
 
 - A phone has no Customize button in Settings: the panel is not drawn there and Settings holds the same controls (FR-UI-11).
 - The buttons of a dialog stay at its bottom edge while the form scrolls, and a focused field is scrolled clear of them (FR-UI-08).
-- On a phone a long host name is cut in the middle, so hosts that share a prefix differ; a screen reader reads it whole.
+- On a phone a long host name wraps in its cell, so two names are told apart wherever they differ.
 - A long name or email wraps in its Settings row instead of squeezing the button beside it, and Sign out answers a press.
 - Rates from 1000 Mb/s are said in Gb/s, and a fleet figure may use the right padding of its cell, so the unit stays beside it on a tablet.
 - "is reporting" keeps its mark, name and button side by side when the name wraps (FR-UI-05).
