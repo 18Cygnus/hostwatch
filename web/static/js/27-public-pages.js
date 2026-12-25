@@ -23,6 +23,7 @@ const gateField = ({name, label, type = 'text', complete = 'off', value = '', hi
   <label class="m-lbl" for="g-${name}">${label}</label>
   <input class="m-inp" id="g-${name}" name="${name}" type="${type}" value="${value}" autocomplete="${complete}">
   ${type === 'password' ? html`<button type="button" class="gate-show" data-show="g-${name}">Show</button>` : ''}
+  ${type === 'url' ? html`<code hidden></code>` : ''}
   ${hint ? html`<p>${hint}</p>` : ''}</div>`;
 const gateForm = (body, button) => html`<form method="post" novalidate>${body}<div class="gate-msg"></div><p class="gate-wait"></p><button type="submit" class="ghost primary gate-wide">${button}</button></form>`;
 const say = (form, message, tone = 'err') => setHTML(form.querySelector('.gate-msg'), message ? html`<p class="m-${tone}" role="alert">${message}</p>` : '');
@@ -165,11 +166,14 @@ function setupPage(el){
   const admin = third.querySelector('form'), url = admin.elements.namedItem('public_url');
   url.classList.add('mono');
   const warn = () => {
+    const full = url.parentElement.querySelector('code');
+    full.textContent = url.value;
+    full.hidden = url.scrollWidth <= url.clientWidth;
     const {insecure, loopback} = addressRisks(url.value);
     admin.querySelector('.gate-http').hidden = !insecure;
     admin.querySelector('.gate-loopback').hidden = !loopback;
   };
-  url.addEventListener('input', warn); warn();
+  url.addEventListener('input', warn); new ResizeObserver(warn).observe(url); warn();
   onSubmit(admin, 'Creating account…', SETUP_SAYS, async () => {
     const body = {setup_code: code, recovery_key_saved: true, ...Object.fromEntries(new FormData(admin))};
     await STORE.client.bootstrap(body);
