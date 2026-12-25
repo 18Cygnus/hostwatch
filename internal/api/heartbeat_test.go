@@ -183,6 +183,24 @@ func (w *hubWorld) meta(t *testing.T) (n int) {
 	return n
 }
 
+func TestFR_HUB_05_AnAdminRevokedWhileTheTestIsSentCallsNothing(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	url, calls, _ := w.receiver(t)
+	w.patch(t, admin, `{"heartbeat_url":"`+url+`"}`)
+	p, err := w.auth.Session(t.Context(), admin.cookie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.exec(t, "DELETE FROM sessions")
+	handler := HubHandlers(w.db, w.auth, w.key, testkit.Guard(), w.clock, slog.New(slog.DiscardHandler))["testHeartbeat"]
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(context.WithValue(t.Context(), principalKey{}, p), "POST", heartbeatTest, nil))
+	if rec.Code != 401 || calls.Load() != 0 {
+		t.Fatal(rec.Code, rec.Body, calls.Load())
+	}
+}
+
 type whileResolving struct {
 	outbound
 	meanwhile func()

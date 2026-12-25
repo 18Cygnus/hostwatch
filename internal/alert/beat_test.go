@@ -63,4 +63,12 @@ func TestFR_HUB_14_TheEngineBeatsOnlyAfterATickThatJudgedEverything(t *testing.T
 	case <-time.After(10 * time.Second):
 		t.Fatal("no beat once the incident can be opened")
 	}
+	for range cap(beats) {
+		w.engine.Poke("hst_00000000000000000000000000", nil)
+		w.engine.Wake()
+		time.Sleep(time.Millisecond)
+	}
+	if n := len(beats); n != 0 {
+		t.Fatal("a pass between two ticks is not a beat: ", n)
+	}
 }

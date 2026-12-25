@@ -95,9 +95,6 @@ func (s *Sender) Beat(ctx context.Context) {
 		return
 	}
 	_, failure := Call(ctx, s.Client, string(url))
-	if ctx.Err() != nil {
-		return
-	}
 	reason := ""
 	if failure != nil {
 		reason = failure.Error()

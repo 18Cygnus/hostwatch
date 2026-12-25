@@ -165,7 +165,7 @@ func (o *Outbox) lane(channelID string) *lane {
 
 func (o *Outbox) wedged(elapsed time.Duration) bool {
 	for _, l := range o.lanes {
-		if l.unrecorded != nil || l.sending && elapsed-l.since > wedgedAfter {
+		if l.sending && elapsed-l.since > wedgedAfter {
 			return true
 		}
 	}

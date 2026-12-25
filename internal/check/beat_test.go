@@ -1,6 +1,8 @@
 package check
 
 import (
+	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -39,6 +41,31 @@ func TestFR_HUB_14_AStoredResultIsABeatAndALostOneIsNot(t *testing.T) {
 	full("DROP TRIGGER full")
 	if n := w.beats(t, func() { w.after(time.Minute) }); n != 2 || !w.moving() {
 		t.Fatal("stored again: ", n, w.moving())
+	}
+}
+
+func TestFR_HUB_14_ASchedulerThatCannotReadItsChecksDoesNotBeat(t *testing.T) {
+	for _, readable := range []bool{true, false} {
+		w := newSched(t, 1)
+		if !readable {
+			w.exec("ALTER TABLE checks RENAME TO broken")
+		}
+		var beats atomic.Int32
+		w.Beat = func() { beats.Add(1) }
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			w.Run(ctx)
+		}()
+		for end := time.Now().Add(10 * time.Second); w.log.String() == "" && beats.Load() == 0 && time.Now().Before(end); {
+			time.Sleep(time.Millisecond)
+		}
+		cancel()
+		<-done
+		if (beats.Load() > 0) != readable {
+			t.Fatal(readable, beats.Load(), w.log)
+		}
 	}
 }
 
