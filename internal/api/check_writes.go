@@ -245,11 +245,11 @@ func (v checksAPI) update(w http.ResponseWriter, r *http.Request) error {
 		if c, err = storeconfig.OneCheck(ctx, tx, id); err != nil {
 			return err
 		}
-		before := c.Target
+		before := c
 		if err := in.apply(&c); err != nil {
 			return err
 		}
-		moved = c.Target != before
+		moved = c.Target != before.Target
 		if err := place(ctx, tx, &c, *in); err != nil {
 			return err
 		}
@@ -274,7 +274,7 @@ func (v checksAPI) update(w http.ResponseWriter, r *http.Request) error {
 		if err := audited(tx, r, now, "check.update", "check", id, meta); err != nil {
 			return err
 		}
-		if moved || in.Paused.value != nil {
+		if moved || (c.PausedAt == nil) != (before.PausedAt == nil) {
 			v.engine.Reset(id)
 		}
 		return nil

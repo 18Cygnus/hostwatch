@@ -220,6 +220,27 @@ func TestFR_CHECK_10_2_3_C2_08_PauseClosesTheIncidentAndResumeRestores(t *testin
 	}
 }
 
+func TestFR_ALERT_04_FR_CHECK_10_ResumingACheckThatIsNotPausedKeepsItsFailures(t *testing.T) {
+	w := newCheckWorld(t)
+	c := w.tcp(t, "db")
+	fails := func(n int) {
+		w.clock.Advance(15 * time.Second)
+		w.metrics(t, `INSERT INTO check_state (check_id, state, state_since, consecutive_failures, last_result_at) VALUES (?1, 'crit', 1, ?2, 1)
+			ON CONFLICT DO UPDATE SET consecutive_failures = ?2`, c.ID, n)
+		if err := w.engine.Evaluate(t.Context(), true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fails(0)
+	fails(1)
+	w.change(t, c.ID, `{"paused":false}`)
+	fails(1)
+	fails(2)
+	if got := w.strings(t, "SELECT status FROM incidents WHERE rule_kind = 'check_failing'"); !slices.Equal(got, []string{"open"}) {
+		t.Fatal("the second failure opens the incident", got)
+	}
+}
+
 func TestFR_CHECK_10_C2_08_ANewTargetStartsWithoutTheOldState(t *testing.T) {
 	w := newCheckWorld(t)
 	c := w.create(t, `{"name":"x","type":"http","target":"https://203.0.113.5"}`)
