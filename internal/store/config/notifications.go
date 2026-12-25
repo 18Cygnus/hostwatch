@@ -13,6 +13,7 @@ const MinRemindSeconds = 300
 
 type Subject struct {
 	Status, Reason, Severity string
+	Kind                     string
 	Told                     string
 	Urgency, Bound           string
 	NotifyOnClear, RuleKnown bool
@@ -24,7 +25,7 @@ func Subjects(ctx context.Context, tx *sqlitex.Tx, incidentIDs []string) (map[st
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT i.id, i.status, coalesce(i.resolve_reason, ''), i.severity, i.host_id, i.check_id, coalesce((SELECT group_concat(channel_id)
+	rows, err := tx.QueryContext(ctx, `SELECT i.id, i.status, coalesce(i.resolve_reason, ''), i.severity, i.rule_kind, i.host_id, i.check_id, coalesce((SELECT group_concat(channel_id)
 		FROM incident_events WHERE incident_id = i.id AND type IN ('notified', 'repeated')), ''), r.id IS NOT NULL,
 		coalesce(r.urgency, ''), coalesce(r.notify_on_clear, 0),
 		coalesce((SELECT group_concat(channel_id) FROM alert_rule_channels WHERE rule_id = i.rule_id), '')
@@ -37,7 +38,7 @@ func Subjects(ctx context.Context, tx *sqlitex.Tx, incidentIDs []string) (map[st
 	for rows.Next() {
 		var id string
 		var s Subject
-		if err := rows.Scan(&id, &s.Status, &s.Reason, &s.Severity, &s.HostID, &s.CheckID, &s.Told, &s.RuleKnown, &s.Urgency, &s.NotifyOnClear, &s.Bound); err != nil {
+		if err := rows.Scan(&id, &s.Status, &s.Reason, &s.Severity, &s.Kind, &s.HostID, &s.CheckID, &s.Told, &s.RuleKnown, &s.Urgency, &s.NotifyOnClear, &s.Bound); err != nil {
 			return nil, err
 		}
 		out[id] = s
@@ -139,4 +140,9 @@ func ReadNotifySettings(ctx context.Context, tx *sqlitex.Tx) (s NotifySettings, 
 		Scan(&s.PublicURL, &wait, &interval)
 	s.GroupWait, s.GroupInterval = time.Duration(wait)*time.Second, time.Duration(interval)*time.Second
 	return s, err
+}
+
+func NoCheckPasses(ctx context.Context, tx *sqlitex.Tx) (none bool, err error) {
+	return none, tx.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT 1 FROM checks c JOIN metrics.check_state s ON s.check_id = c.id
+		WHERE c.paused_at IS NULL AND s.consecutive_successes > 0)`).Scan(&none)
 }

@@ -175,7 +175,7 @@ func text(m Message, lead string, escape func(string) string, most int, size fun
 			runbooks = append(runbooks, runbook)
 		}
 	}
-	whole := join("\n\n", lead, join("\n", at(shared), head, m.Link))
+	whole := join("\n\n", lead, escape(m.Note), join("\n", at(shared), head, m.Link))
 	for i, alert := range alerts {
 		longer := join("\n\n", whole, alert)
 		if full := join("\n\n", longer, unshown(len(alerts)-i-1)); clip(full, most, size) != full {

@@ -30,6 +30,7 @@ const (
 	maxInterval   = 24 * time.Hour
 	maxRows       = 1000
 	probeGap      = 10 * time.Second
+	hubMayBeDown  = "All checks are failing. The hub's own connection may be down."
 )
 
 var nouns = map[Event]string{Firing: "Alert", Repeat: "Reminder", Resolved: "Recovery", MuteExpired: "Mute ended message"}
@@ -188,6 +189,7 @@ type queue struct {
 	channels []storeconfig.Channel
 	subjects map[string]storeconfig.Subject
 	interval time.Duration
+	dark     bool
 }
 
 func (o *Outbox) pass(ctx context.Context, elapsed time.Duration) {
@@ -236,7 +238,10 @@ func (o *Outbox) pass(ctx context.Context, elapsed time.Duration) {
 			return err
 		}
 		state.interval = settings.GroupInterval
-		state.subjects, err = storeconfig.Subjects(ctx, tx, incidents)
+		if state.subjects, err = storeconfig.Subjects(ctx, tx, incidents); err != nil {
+			return err
+		}
+		state.dark, err = storeconfig.NoCheckPasses(ctx, tx)
 		return err
 	}); err != nil {
 		if ctx.Err() == nil {
@@ -366,10 +371,19 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 			waits(q).known = true
 		}
 	}
-	o.send(ctx, l, channel, config, !natural(head), batch)
+	note, failing := "", map[string]bool{}
+	for _, q := range batch {
+		if s := state.subjects[q.IncidentID]; q.Kind == string(Firing) && s.Kind == "check_failing" && s.CheckID != nil {
+			failing[*s.CheckID] = true
+		}
+	}
+	if state.dark && len(failing) >= 3 {
+		note = hubMayBeDown
+	}
+	o.send(ctx, l, channel, config, !natural(head), note, batch)
 }
 
-func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel, config Config, early bool, batch []storemetrics.Queued) {
+func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel, config Config, early bool, note string, batch []storemetrics.Queued) {
 	d := &delivery{channel: channel.ID, name: channel.Name, sealed: channel.ConfigEnc, sent: true, early: early,
 		summary: slices.ContainsFunc(batch, func(q storemetrics.Queued) bool { return q.GroupKey != batch[0].GroupKey }) ||
 			len(batch) > 1 && batch[0].GroupKey == ""}
@@ -410,6 +424,7 @@ func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel,
 	if len(messages) > 1 {
 		message = together(messages, d.summary)
 	}
+	message.Note = note
 	l.sending = true
 	o.flying++
 	o.workers.Go(func() { o.deliver(ctx, config, message, d) })

@@ -16,6 +16,7 @@ type Message struct {
 	Urgency string  `json:"urgency"`
 	Title   string  `json:"title"`
 	Link    string  `json:"link,omitzero"`
+	Note    string  `json:"note,omitzero"`
 	Alerts  []Alert `json:"alerts,omitzero"`
 }
 
