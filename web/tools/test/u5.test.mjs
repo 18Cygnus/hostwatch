@@ -975,3 +975,80 @@ test('FR_CHECK_13 U5 Add host says when a new host got no ping check, and why', 
   assert.doesNotMatch(said, /No ping check was made for public/);
   assert.doesNotMatch(await add(false), /No ping check/);
 });
+
+test('FR_CHECK_09 U5_4 a failed run changes neither the status nor what the status line says', async (t) => {
+  const a = await open(t, { checks: [check('shop')] });
+  await paneReady(a, 'shop');
+  a.hub.routes['GET /api/v1/checks'] = () => new Promise(() => {});
+  a.hub.runResult = result({ ok: false, latency_ms: null, status_code: null, error: 'timeout', trigger: 'manual' });
+  a.$('[data-act=urun]').click();
+  await until(() => /no answer in time/.test(a.toasts()), 'the answer');
+  assert.match(a.text('.u-kick'), /^Up/);
+  assert.equal(a.$('.urow .si.crit, .urow .crit-ink'), null);
+  assert.match(a.text('.ustrip'), /Failing now0/);
+});
+
+test('FR_CHECK_09 U5_4 the times of results are those of the hub zone', async (t) => {
+  const ts = new Date(Date.now() - 5000).toISOString();
+  const a = await open(t, { settings: { timezone: 'Pacific/Chatham' }, checks: [check('shop', { last_result: result({ ts }), last_checked_at: ts })] });
+  await paneReady(a, 'shop');
+  const there = new Intl.DateTimeFormat('en-GB', { timeZone: 'Pacific/Chatham', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(Date.parse(ts));
+  assert.match(a.text('.udet tbody tr td'), new RegExp(`${there}$`));
+});
+
+test('FR_CHECK_09 U5_4 a run of a check that may take 50 seconds is waited for that long', async (t) => {
+  const a = await open(t, { checks: [check('shop', { timeout_seconds: 50 })] });
+  await paneReady(a, 'shop');
+  const waits = [], real = a.app.window.setTimeout;
+  a.app.window.setTimeout = (fn, ms, ...rest) => { waits.push(ms); return real(fn, ms, ...rest); };
+  a.$('[data-act=urun]').click();
+  await until(() => /Run now, shop/.test(a.toasts()), 'the answer');
+  assert.ok(Math.max(...waits) >= 55_000, `waited at most ${Math.max(...waits)} ms`);
+});
+
+test('FR_UI_03 U5 a lost connection does not let a check be deleted from an open form', async (t) => {
+  const a = await open(t, { checks: [check('shop')] });
+  await paneReady(a, 'shop');
+  await a.press('[data-act=uedit]');
+  await until(() => a.$('#nc-delete'), 'the form');
+  a.hub.down = true;
+  a.hub.cut();
+  await until(() => a.app.run('LIVE.state') === 'offline', 'offline', 10000);
+  assert.equal(a.$('#nc-delete').getAttribute('aria-disabled'), 'true');
+  a.$('#nc-delete').click();
+  assert.equal(a.$('#nc-delete-yes'), null);
+});
+
+test('FR_CHECK_10 U5_2 taking a check off its host sends the group it shows', async (t) => {
+  const a = await open(t, { hosts: [host('web-1')], checks: [check('shop', { host: { id: 'hst_web-1', name: 'web-1' }, group: { id: 'grp_1', name: 'Production' } })] });
+  await a.press('[data-act=uedit]');
+  await until(() => a.$('#nc-save'), 'the form');
+  a.pick('#nc-host', '');
+  a.$('#nc-save').click();
+  await until(() => calls(a.hub, 'PATCH /api/v1/checks/chk_shop').length === 1, 'saved');
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/checks/chk_shop')[0].body, { host_id: null, group_id: 'grp_1' });
+});
+
+test('FR_CHECK_08 U5_3 the chart shades the time since the target went down', async (t) => {
+  const a = await open(t, { checks: [check('up'), check('down', { status: 'crit', state_since: at(-3_600_000) })] });
+  await paneReady(a, 'up');
+  await until(() => a.$('.u-chart svg'), 'the chart');
+  assert.equal(a.$('.u-chart rect[data-m-fade]'), null);
+  a.$('.urow[data-arg=chk_down]').click();
+  await paneReady(a, 'down');
+  await until(() => a.$('.u-chart rect[data-m-fade]'), 'the shade');
+  const x = Number(a.$('.u-chart rect[data-m-fade]').getAttribute('x'));
+  assert.ok(x > 370 && x < 390, `shaded from ${x}`);
+});
+
+test('FR_CHECK_09 U5_5 Undo of a pause goes back to the tab it was paused from', async (t) => {
+  const down = (id) => check(id, { status: 'crit', last_result: result({ ok: false, error: 'timeout', latency_ms: null, status_code: null }) });
+  const a = await open(t, { checks: [down('a')] });
+  await a.press('[data-act=utab][data-arg=failing]');
+  await paneReady(a, 'a');
+  await a.press('[data-act=upause]');
+  await until(() => a.app.run('S.utab') === 'paused', 'paused');
+  a.hub.routes['PATCH /api/v1/checks/chk_a'] = () => new Response(JSON.stringify(Object.assign(a.hub.checks[0], { paused: false, status: 'crit', paused_at: null })), { headers: { 'Content-Type': 'application/json' } });
+  a.$('.toast .t-act').click();
+  await until(() => a.app.run('S.utab') === 'failing', 'back to failing');
+});
