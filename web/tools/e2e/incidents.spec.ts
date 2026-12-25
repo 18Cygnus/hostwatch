@@ -179,7 +179,7 @@ for (const [width, scheme] of [[390, 'light'], [390, 'dark'], [768, 'light'], [1
     expect(await spilled()).toEqual([]);
     const ack = page.locator('.actbar [data-arg=ack]');
     await expect(ack).toBeInViewport({ ratio: 1 });
-    await page.locator('.step').nth(150).scrollIntoViewIfNeeded();
+    await page.locator('.step').nth(150).evaluate((step) => step.scrollIntoView({ block: 'center' }));
     await expect(ack).toBeInViewport({ ratio: 1 });
     if (width === 390) {
       await page.locator('#top [data-act=mincback]').click();
@@ -246,4 +246,22 @@ test('FR_UI_02 U4_8 a viewer reads everything and can change nothing', async ({ 
   const refused = await page.request.post(`/api/v1/incidents/${disk.id}/resolve`, { headers: { Origin: origin, 'X-CSRF-Token': csrf_token }, data: {} });
   expect(refused.status()).toBe(403);
   expect(seen).toEqual([]);
+});
+
+test('FR_UI_03 a hub whose stream is held says how often it updates, on a phone too', async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+  await page.clock.install();
+  await page.route('**/api/v1/stream', () => {});
+  await page.setViewportSize({ width: 390, height: 844 });
+  const disk = await titled('disk at');
+  await page.goto(`/#/incidents/${disk.id}`);
+  await expect(heading(page)).toHaveText(disk.title);
+  await page.waitForTimeout(3000);
+  await page.clock.fastForward(65_000);
+  await expect(page.locator('#sysbar .sys.poll')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#sysbar .sys.poll')).toHaveText('Updating every 5 s');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator('#sysbar .sys.poll')).toBeHidden();
+  await expect(page.locator('#sb-note')).toBeVisible();
 });

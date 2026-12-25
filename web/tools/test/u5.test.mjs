@@ -83,6 +83,7 @@ test('FR_UI_03 U5_9 a minute without the stream shows what is read, says how oft
   assert.equal(app.document.getElementById('sb-live').dataset.tip, 'Updating every 5 s');
   assert.doesNotMatch(app.document.getElementById('dstate-say').textContent, /Live/);
   assert.equal(app.document.getElementById('dstate').hidden, true);
+  await until(() => app.document.querySelector('#sysbar .sys.poll')?.textContent.trim() === 'Updating every 5 s', 'the line for a phone');
 });
 
 test('FR_UI_01 U5_1 the first check of an empty hub is made from the empty page and says it has no result yet', async (t) => {
