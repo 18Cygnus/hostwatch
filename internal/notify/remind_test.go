@@ -212,6 +212,17 @@ func TestFR_ALERT_06_D3_D8_AnAlertIsNotNamedWhileOneOfItsChannelsWouldMissIt(t *
 	want(t, "queued", []string{s.queuedReminders(due), s.queuedReminders(other)}, []string{"2", "0"})
 }
 
+func TestFR_ALERT_06_D3_ADueAlertThatStillWaitsNamesNobody(t *testing.T) {
+	s := newSender(t)
+	phone := s.channel("phone")
+	s.remindEvery(1800)
+	due := s.apart(hostOffline, "web", "due", time.Minute)
+	s.enqueue(phone, due, "repeat", 2*time.Hour)
+	s.elapse(6*time.Minute, 15*time.Second)
+	s.apart(hostOffline, "web", "other", 32*time.Minute)
+	want(t, "the other keeps its own time", s.repeats(), []string{"38m0s phone other"})
+}
+
 func TestFR_ALERT_06_D3_AnAlertIsQueuedOnceWhenTwoRemindersFallDueTogether(t *testing.T) {
 	s := newSender(t)
 	s.channel("phone")
