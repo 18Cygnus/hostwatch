@@ -1,0 +1,170 @@
+import { expect, test, type Page } from '@playwright/test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { networkInterfaces, tmpdir } from 'node:os';
+import path from 'node:path';
+import { buildHub, errors, guard, startHub } from './app';
+
+const address = '127.0.0.1:4178';
+const origin = `http://${address}`;
+const admin = { email: 'admin@example.com', password: 'correct horse battery' };
+const lan = Object.values(networkInterfaces()).flat().find((a) => a?.family === 'IPv4' && !a.internal && /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(a.address))!.address;
+const target = `http://${lan}:4177`;
+
+let dir = '';
+let hub: Awaited<ReturnType<typeof startHub>> | undefined;
+let status = 200;
+const server = createServer((request, response) => {
+  response.statusCode = status;
+  response.end('Welcome');
+});
+
+function missing(page: Page) {
+  const paths: string[] = [];
+  page.on('response', (response) => response.status() === 404 && paths.push(new URL(response.url()).pathname));
+  return () => paths.filter((url) => url !== '/api/v1/incidents');
+}
+
+test.use({ baseURL: origin });
+test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(async () => {
+  test.setTimeout(240_000);
+  dir = mkdtempSync(path.join(tmpdir(), 'hw-uptime-'));
+  buildHub(dir);
+  hub = await startHub(dir, address);
+  await new Promise<void>((resolve) => server.listen(4177, lan, resolve));
+});
+
+test.afterAll(async () => {
+  server.close();
+  await hub?.stop();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('FR_UI_01 FR_CHECK_09 FR_CHECK_10 U5_1 U5_4 U5_5 a first check from an empty hub, run, paused and deleted, seen in two tabs', async ({ page, context }) => {
+  test.setTimeout(180_000);
+  const seen = errors(page);
+  const lost = missing(page);
+  const csp = await guard(page);
+  const setup = await page.request.post('/api/v1/setup/bootstrap', {
+    headers: { Origin: origin },
+    data: { setup_code: hub!.code, recovery_key_saved: true, email: admin.email, display_name: 'Ada Lovelace', password: admin.password, public_url: origin, timezone: 'Asia/Jakarta' },
+  });
+  expect(setup.status()).toBeLessThan(300);
+  expect((await page.request.post('/api/v1/auth/login', { headers: { Origin: origin }, data: admin })).status()).toBe(200);
+  const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
+  expect((await page.request.patch('/api/v1/hub/settings', { headers: { Origin: origin, 'X-CSRF-Token': csrf_token }, data: { allow_private_targets: true } })).status()).toBe(200);
+
+  await page.goto('/#/uptime');
+  await expect(page.locator('.udet')).toContainText('No checks yet');
+  const started = Date.now();
+  await page.locator('.udet [data-act=newcheck]').click();
+  await page.locator('#nc-name').fill('Shop');
+  await page.locator('#nc-target').fill('http://127.0.0.1:4177');
+  await page.locator('#nc-save').click();
+  await expect(page.locator('#nc-target-err')).toContainText('loopback');
+  await page.locator('#nc-target').fill(target);
+  await page.locator('#nc-save').click();
+  const row = page.locator('.urow', { hasText: 'Shop' });
+  await expect(row).toBeVisible();
+  await expect(row.locator('.u-ms')).toContainText('ms', { timeout: 30_000 });
+  expect(Date.now() - started).toBeLessThan(60_000);
+  await expect(page.locator('.u-kick')).toContainText('Up');
+  await expect(page.locator('.udet table')).toContainText('200 ·');
+  await expect(row.locator('.b90 .d-run')).toHaveCount(1);
+  await expect(page.locator('.udet')).not.toContainText(/NaN|null|undefined/);
+
+  const other = await context.newPage();
+  await other.goto('/#/uptime');
+  await expect(other.locator('.urow', { hasText: 'Shop' })).toBeVisible();
+  status = 500;
+  await page.locator('[data-act=urun]').click();
+  await expect(page.locator('#toasts')).toContainText('unexpected status 500. Status and uptime are unchanged.');
+  await expect(page.locator('.u-kick')).toContainText('Up');
+  await expect(page.locator('.udet table')).toContainText('Run now');
+  status = 200;
+
+  await page.locator('[data-act=upause]').click();
+  await expect(page.locator('.u-kick')).toContainText('Paused');
+  await expect(other.locator('.urow', { hasText: 'Shop' })).toContainText('paused');
+  await page.locator('.toast .t-act').click();
+  await expect(page.locator('.u-kick')).toContainText('Up');
+  await expect(other.locator('.urow', { hasText: 'Shop' })).not.toContainText('paused');
+
+  await page.locator('#top [data-act=newcheck]').click();
+  await page.locator('#nc-type [data-t=tcp]').click();
+  await page.locator('#nc-name').fill('Database port');
+  await page.locator('#nc-target').fill(`${lan}:4177`);
+  await page.locator('#nc-save').click();
+  await expect(other.locator('.urow', { hasText: 'Database port' }).locator('.u-ms')).toContainText('ms', { timeout: 30_000 });
+  await page.locator('#top [data-act=newcheck]').click();
+  await page.locator('#nc-type [data-t=icmp]').click();
+  await page.locator('#nc-name').fill('Router');
+  await page.locator('#nc-target').fill(lan);
+  await page.locator('#nc-save').click();
+  await expect(page.locator('.urow', { hasText: 'Router' })).toContainText(/ms|not permitted/, { timeout: 30_000 });
+
+  await row.click();
+  await expect(page.locator('.udet h2')).toHaveText('Shop');
+  await other.locator('.urow', { hasText: 'Shop' }).click();
+  await page.locator('[data-act=uedit]').click();
+  await page.locator('#nc-delete').click();
+  await page.locator('#nc-delete-yes').click();
+  await expect(page.locator('.urow', { hasText: 'Shop' })).toHaveCount(0);
+  await expect(other.locator('.udet')).toContainText('This check was deleted');
+  await other.close();
+  expect(seen.filter((line) => !/422|429|404/.test(line))).toEqual([]);
+  expect(lost()).toEqual([]);
+  await csp();
+});
+
+test('FR_UI_01 U5_10 long names and addresses stay inside their boxes at every width', async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const seen = errors(page);
+  const lost = missing(page);
+  expect((await page.request.post('/api/v1/auth/login', { headers: { Origin: origin }, data: admin })).status()).toBe(200);
+  const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
+  const made = await (await page.request.post('/api/v1/checks', { headers: { Origin: origin, 'X-CSRF-Token': csrf_token }, data: { name: 'N'.repeat(100), type: 'http', target: `${target}/${'p'.repeat(300)}`, keyword: 'absent', retries: 0 } })).json();
+  const spilled = (box: string) =>
+    page.locator(box).evaluate((root) => {
+      const edge = root.getBoundingClientRect().right;
+      const clipped = (e: Element) => { for (let p = e.parentElement; p && p !== root; p = p.parentElement) if (['hidden', 'auto', 'scroll'].includes(getComputedStyle(p).overflowX)) return true; return false; };
+      return [...root.querySelectorAll('*')].filter((e) => e.getClientRects().length && !clipped(e) && e.getBoundingClientRect().right > edge + 1).map((e) => `${e.tagName}.${e.getAttribute('class')}`);
+    });
+  for (const [width, scheme] of [[390, 'light'], [768, 'dark'], [1440, 'light'], [1440, 'dark']] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto('about:blank');
+    await page.goto(`/?still#/uptime/${made.id}`);
+    await expect(page.locator('.urow').first()).toBeAttached();
+    const row = page.locator(`.urow[data-arg="${made.id}"]`);
+    await expect(row).toContainText('no keyword', { timeout: 30_000 });
+    await page.screenshot({ path: info.outputPath(`list-${width}-${scheme}.png`) });
+    if (width < 1000) await row.click();
+    await expect(page.locator('.udet h2')).toBeVisible();
+    await expect(page.locator('.udet table')).toContainText('keyword');
+    await page.screenshot({ path: info.outputPath(`detail-${width}-${scheme}.png`) });
+    expect.soft(await spilled('.udet'), `detail ${width}`).toEqual([]);
+    expect.soft(await page.locator('.udet').evaluate((e) => e.scrollWidth - e.clientWidth), `detail text ${width}`).toBeLessThanOrEqual(0);
+    expect.soft(await spilled('.ulist'), `list ${width}`).toEqual([]);
+    expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `page ${width}`).toBeLessThanOrEqual(0);
+    await page.locator('[data-act=uedit]').click();
+    await page.locator('#nc-more summary').click();
+    await page.screenshot({ path: info.outputPath(`edit-${width}-${scheme}.png`) });
+    expect.soft(await spilled('#modal-scrim .modal'), `editor ${width}`).toEqual([]);
+    await page.locator('#nc-delete').click();
+    expect.soft(await spilled('#modal-scrim .modal'), `delete ${width}`).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#modal-scrim')).toBeHidden();
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('about:blank');
+  await page.goto('/#/uptime');
+  await page.locator('.urow[aria-current=true]').focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.urow[aria-current=true]')).toBeFocused();
+  await page.keyboard.press('Tab');
+  expect(seen.filter((line) => !line.includes('404'))).toEqual([]);
+  expect(lost()).toEqual([]);
+});

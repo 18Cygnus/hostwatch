@@ -50,6 +50,7 @@ function renderHost(){
   const inc = INC.find(i => i.host === h.id && i.status !== 'resolved');
   const hostChecks = CHECKS.filter(c => c.host === h.id);
   const events = hostEvents(h);
+  const passing = DEMO ? !PENDING.has('uptime') : hostChecks.some(c => !c.paused) && hostChecks.every(c => c.paused || c.st === 'ok');
   const facts = [h.role, h.os, h.region, [h.cores && `${h.cores} vCPU`, h.ram && `${h.ram} GB`].filter(Boolean).join(' · ')].filter(Boolean);
   const W = 800, H = 140;
   return html`<div class="split ${enterSplit ? 'enter' : ''}">
@@ -60,7 +61,7 @@ function renderHost(){
     </div>
     <div class="detail${h.cpu >= 85 ? ' cpu-hot' : ''}">
       <div class="dhead">
-        <div class="title"><h1>${hostHTML(h.name)}</h1>${h.alert ? html`<span class="alert ${h.status}">${ICON[h.status]}${h.alert}</span>` : html`<span class="alert">${h.note || (!PENDING.has('uptime') ? 'All checks passing' : h.interval ? `Reporting every ${h.interval} s` : 'Reporting')}</span>`}</div>
+        <div class="title"><h1>${hostHTML(h.name)}</h1>${h.alert ? html`<span class="alert ${h.status}">${ICON[h.status]}${h.alert}</span>` : html`<span class="alert">${h.note || (passing ? 'All checks passing' : h.interval ? `Reporting every ${h.interval} s` : 'Reporting')}</span>`}</div>
           <div class="sub-clip"><div class="sub">${h.ip ? html`<span class="mono">${h.ip}</span>` : ''}${facts.map(f => html`<span>${f}</span>`)}<span>up ${h.uptime}</span></div></div>
         <div class="actions"><div class="seg" role="group" aria-label="Time range">${Object.keys(RANGES).map(r => html`<button class="btn" data-act="range" data-arg="${r}" aria-pressed="${S.range === r}">${r}</button>`)}</div>
           ${h.ip ? html`<button class="ghost primary btn" data-act="ssh" data-arg="${h.id}">${I.term}SSH</button>` : ''}
@@ -89,7 +90,7 @@ function renderHost(){
         <div class="tips" aria-hidden="true">${history.tips.map(([value, at]) => html`<i data-tip="${value}" data-tip-sub="${at}" data-tip-always data-tip-pos="top"></i>`)}</div>
         <div class="xaxis at mono">${history.ticks.map(([x, l]) => html`<span style="left:${(x * 100).toFixed(2)}%">${l}</span>`)}<span class="now">now</span></div></div>
       ${PENDING.has('uptime') ? '' : html`<div class="card panel hc-card"><div class="hc-head"><h3>Checks on this host</h3><button class="chart-act btn" data-act="newcheck" data-arg="${h.id}">${I.plus}Add check</button></div>
-        ${hostChecks.length ? hostChecks.map(ck => html`<button class="hc-row btn" data-act="ucheck" data-arg="${ck.id}">${sicon(ck.paused ? 'ok' : ck.st)}<b>${ck.name}</b><span class="hc-t mono">${ck.type} · ${ck.target}</span><span class="hc-r"><span class="mono ${ck.st === 'crit' && !ck.paused ? 'crit-ink' : ''}" ${ck.paused || ck.ms == null ? '' : html`data-live="hc-ms-${ck.id}"`}>${ck.paused ? 'Paused' : ck.ms == null ? 'timeout' : fmtMs(ck.ms)}</span>${I.arrow}</span></button>`) : html`<p class="mu" style="font-size:12.5px">No external uptime checks attached to this host yet.</p>`}</div>`}
+        ${hostChecks.length ? hostChecks.map(ck => html`<button class="hc-row btn" data-act="ucheck" data-arg="${ck.id}">${sicon(ck.paused ? 'ok' : ck.st)}<b>${ck.name}</b><span class="hc-t mono">${ck.type} · ${ck.target}</span><span class="hc-r"><span class="mono ${ck.st === 'crit' && !ck.paused ? 'crit-ink' : ''}" ${ck.paused || ck.ms == null ? '' : html`data-live="hc-ms-${ck.id}"`}>${ck.paused ? 'Paused' : ck.ms == null ? ck.word ?? 'timeout' : fmtMs(ck.ms)}</span>${I.arrow}</span></button>`) : html`<p class="mu" style="font-size:12.5px">No external uptime checks attached to this host yet.</p>`}</div>`}
       <div class="two">
         <div class="card panel"><h3>Top processes</h3><p class="mu p-soon">hostwatch does not collect processes.</p></div>
         <div class="card panel"><h3>Events today</h3><div style="margin-top:8px">${events.length ? events.map(e => html`<div class="ev"><time class="mono">${e[1]}</time>${sicon(e[0])}<span>${e[2]}</span></div>`) : html`<p class="mu p-soon">No events today.</p>`}</div></div>

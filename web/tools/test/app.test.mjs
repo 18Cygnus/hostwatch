@@ -31,16 +31,16 @@ test('FR_UI_01 U2_8 a release build shows the hub and hides what has no backend 
   assert.deepEqual(rows(app), ['web-1']);
   assert.match(app.view(), /web-1 is back/);
   assert.match(app.document.getElementById('side').textContent, /v1\.0\.0.*Ada Lovelace.*admin/s);
-  assert.doesNotMatch(app.document.body.textContent, /Incidents|Uptime checks|Logs|Data state|Pause live|State:/);
-  assert.equal(app.document.querySelector('[data-arg=incidents], [data-arg=uptime], [data-arg=logs], [data-act=setstate], [data-act=cyclestate]'), null);
+  assert.doesNotMatch(app.document.body.textContent, /Incidents|Logs|Data state|Pause live|State:/);
+  assert.equal(app.document.querySelector('[data-arg=incidents], [data-arg=logs], [data-act=setstate], [data-act=cyclestate]'), null);
   const commands = await palette(app);
-  assert.doesNotMatch(commands, /uptime check|Quiet hours|Simulate|live metric|Logs|Incidents/i);
+  assert.doesNotMatch(commands, /Quiet hours|Simulate|live metric|Logs|Incidents/i);
   assert.match(commands, /Add host.*web-1/s);
   assert.match(commands, /Switch to/);
   app.run('closeCmdk(); openMobileSheet()');
   assert.equal(app.document.querySelector('[data-ms-nav=logs], #ms-st'), null);
   app.run('closeMobileSheet({instant: true})');
-  for (const route of ['incidents/inc-1', 'uptime', 'logs', 'overview/web-1']) {
+  for (const route of ['incidents/inc-1', 'logs', 'overview/web-1']) {
     await app.go(`#/${route}`);
     assert.equal(app.window.location.hash, '#/overview', route);
   }

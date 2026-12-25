@@ -144,6 +144,7 @@ function uFollow(c){
   if (!fits) S.utab = c.paused ? 'paused' : 'all';
 }
 function renderUptime(){
+  if (!DEMO) return hubUptimeHTML();
   const rk = S.urange, R = URANGE[rk];
   const scoped = CHECKS.filter(cInScope);
   const pausedList = scoped.filter(c => c.paused);

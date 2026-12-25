@@ -1,0 +1,544 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { release, until } from './harness.mjs';
+import { at, check, fakeHub, host, problem, result, rule } from './fakehub.mjs';
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const calls = (hub, key) => hub.calls.filter((c) => c.key === key);
+const writes = (hub) => hub.calls.filter((c) => !c.key.startsWith('GET'));
+const EVIL = '<img src=x onerror=alert(1)>';
+
+async function open(t, { checks = [], hash = '#/uptime', setup, ...more } = {}) {
+  const hub = fakeHub(more);
+  hub.checks = checks;
+  setup?.(hub);
+  const app = await release(t, hub);
+  app.window.Date = Date;
+  const $ = (selector) => app.document.querySelector(selector);
+  const all = (selector) => [...app.document.querySelectorAll(selector)];
+  const text = (selector) => $(selector)?.textContent.replace(/\s+/g, ' ').trim() ?? '';
+  const type = (selector, value, event = 'input') => {
+    const input = $(selector);
+    input.value = value;
+    input.dispatchEvent(new app.window.Event(event, { bubbles: true }));
+  };
+  const pick = (selector, value) => {
+    $(`${selector} .msel-btn`).click();
+    app.document.querySelector(`.msel-opt[data-v="${value}"]`).click();
+  };
+  const press = async (selector) => {
+    await until(() => $(selector) && !$(selector).disabled, selector);
+    $(selector).click();
+  };
+  const row = (id) => text(`.urow[data-arg="chk_${id}"]`);
+  const names = () => all('.urow .u-name b').map((e) => e.firstChild.textContent);
+  const toasts = () => all('.toast .t-msg').map((e) => e.textContent).join(' | ');
+  const modal = () => text('#modal-scrim:not([hidden]):not([data-leave]) .modal');
+  await until(() => $('tr.row, .empty-page'), 'the overview');
+  await app.go(hash);
+  if (hash.startsWith('#/uptime')) await until(() => $('.upage'), 'the uptime page');
+  return { hub, app, $, all, text, type, pick, press, row, names, toasts, modal };
+}
+
+const paneReady = (a, id) => until(() => a.$('.udet-in') && a.$('.udet h2')?.textContent === id && a.$('.udet table, .udet .u-none-yet'), `the detail of ${id}`);
+
+test('FR_UI_03 U5_9 a first load that fails is never called Live, on any screen', async (t) => {
+  for (const [name, answer] of [['500', () => problem(500, 'internal')], ['429', () => problem(429, 'rate_limited', {}, { 'Retry-After': '30' })]]) {
+    for (const hash of ['#/overview', '#/uptime', '#/alerts']) {
+      const hub = fakeHub();
+      hub.routes['GET /api/v1/hosts'] = answer;
+      const app = await release(t, hub, { url: `http://hub.test/${hash}` });
+      await until(() => app.view().includes(name === '500' ? 'req_TEST' : 'Too many requests'), `the ${name} line`);
+      assert.notEqual(app.run('LIVE.state'), 'live', `${name} ${hash}`);
+      assert.notEqual(app.document.getElementById('sb-live').dataset.tip, 'Live', `${name} ${hash}`);
+      assert.equal(hub.streams.length, 0);
+    }
+  }
+});
+
+test('FR_UI_03 U5_9 loaded data is not Live until the stream has said something', async (t) => {
+  const hub = fakeHub();
+  hub.routes['GET /api/v1/stream'] = () => new Promise(() => {});
+  const app = await release(t, hub);
+  await until(() => app.run('STORE.state.phase') === 'ready', 'the load');
+  assert.equal(app.run('LIVE.state'), 'loading');
+  await until(() => app.run('LIVE.state') === 'stale', 'the silent stream', 8000);
+  assert.match(app.document.getElementById('dstate').textContent, /Data last updated/);
+});
+
+test('FR_UI_01 U5_1 the first check of an empty hub is made from the empty page and says it has no result yet', async (t) => {
+  const a = await open(t);
+  await until(() => /No checks yet/.test(a.text('.udet')), 'the empty state');
+  assert.deepEqual(a.all('.ustrip .v').map((e) => e.textContent), ['—', '—', '—']);
+  a.$('.udet [data-act=newcheck]').click();
+  await until(() => a.$('#nc-save'), 'the form');
+  a.$('#nc-save').click();
+  assert.match(a.text('#nc-name-err'), /name/);
+  a.type('#nc-name', 'Shop');
+  a.$('#nc-save').click();
+  assert.match(a.text('#nc-target-err'), /what to check/i);
+  assert.equal(writes(a.hub).length, 0);
+  a.type('#nc-target', 'https://shop.example.net');
+  a.$('#nc-save').click();
+  await until(() => a.$('#modal-scrim').hidden && a.$('.urow'), 'the row');
+  assert.deepEqual(calls(a.hub, 'POST /api/v1/checks')[0].body, { name: 'Shop', type: 'http', target: 'https://shop.example.net', interval_seconds: 60, timeout_seconds: 10, retries: 2, http_method: 'GET', expected_status: '200-399', max_redirects: 5, verify_tls: true });
+  assert.equal(a.app.window.location.hash, '#/uptime/chk_new1');
+  assert.match(a.row('new1'), /Shop.*waiting.*not yet/);
+  assert.match(a.text('.u-kick'), /Waiting for the first result/);
+  await until(() => a.$('.udet .u-none-yet'), 'no results');
+  assert.doesNotMatch(a.text('.udet'), /Down|100%/);
+  assert.match(a.toasts(), /Created check “Shop”/);
+  Object.assign(a.hub.checks[0], { status: 'ok', last_checked_at: at(), last_result: result({ latency_ms: 123 }) });
+  a.hub.push('check.updated', { check_id: 'chk_new1', status: 'ok' });
+  await until(() => /123 ms/.test(a.row('new1')), 'the first result');
+  await until(() => /200 · 123 ms/.test(a.text('.udet table')), 'the result in the detail');
+  assert.match(a.text('.u-kick'), /^Up.*every 60 s from the hub/);
+});
+
+test('FR_CHECK_01 U5_2 TCP and Ping ask only for what they need and send it', async (t) => {
+  const a = await open(t, { hosts: [host('web-1')] });
+  const make = async (kind, fill) => {
+    a.$('#top [data-act=newcheck]').click();
+    await until(() => a.$('#nc-type'), 'the form');
+    a.$(`#nc-type [data-t=${kind}]`).click();
+    a.type('#nc-name', kind);
+    fill();
+    const before = calls(a.hub, 'POST /api/v1/checks').length;
+    a.$('#nc-save').click();
+    await until(() => calls(a.hub, 'POST /api/v1/checks').length > before && a.$('#modal-scrim').hidden, 'created');
+    return calls(a.hub, 'POST /api/v1/checks').at(-1).body;
+  };
+  assert.deepEqual(await make('tcp', () => {
+    assert.ok(a.$('#nc-http').hidden);
+    a.type('#nc-target', 'db.example.net:5432');
+    a.type('#nc-slow', '250');
+    a.type('#nc-timeout', '5');
+    a.type('#nc-retries', '0');
+    a.pick('#nc-every', '30');
+  }), { name: 'tcp', type: 'tcp', target: 'db.example.net:5432', interval_seconds: 30, timeout_seconds: 5, retries: 0, slow_ms: 250 });
+  assert.deepEqual(await make('icmp', () => {
+    a.type('#nc-target', 'nas.example.net');
+    a.pick('#nc-host', 'hst_web-1');
+    assert.ok(a.$('#nc-group-row').hidden);
+  }), { name: 'icmp', type: 'icmp', target: 'nas.example.net', host_id: 'hst_web-1', interval_seconds: 60, timeout_seconds: 10, retries: 2 });
+  assert.deepEqual(await make('http', () => {
+    a.type('#nc-target', 'https://a.example.net');
+    a.pick('#nc-group', 'grp_1');
+    a.pick('#nc-method', 'HEAD');
+    a.type('#nc-status', '200,204');
+    a.type('#nc-redirects', '0');
+    a.$('#nc-verify').click();
+  }), { name: 'http', type: 'http', target: 'https://a.example.net', group_id: 'grp_1', interval_seconds: 60, timeout_seconds: 10, retries: 2, http_method: 'HEAD', expected_status: '200,204', max_redirects: 0, verify_tls: false });
+});
+
+test('FR_CHECK_10 U5_2 an edit sends only what changed, and a number that is not one never leaves', async (t) => {
+  const a = await open(t, { checks: [check('shop', { keyword: 'Welcome', slow_ms: 800 })] });
+  const edit = async (fill) => {
+    await a.press('[data-act=uedit]');
+    await until(() => a.$('#nc-save'), 'the form');
+    fill();
+    const before = calls(a.hub, 'PATCH /api/v1/checks/chk_shop').length;
+    a.$('#nc-save').click();
+    await pause(30);
+    return calls(a.hub, 'PATCH /api/v1/checks/chk_shop').slice(before).map((c) => c.body);
+  };
+  await a.press('[data-act=uedit]');
+  await until(() => a.$('#nc-save'), 'the form');
+  assert.equal(a.$('#nc-type'), null);
+  assert.equal(a.$('#nc-keyword').value, 'Welcome');
+  assert.equal(a.$('#nc-slow').value, '800');
+  a.$('#nc-cancel').click();
+  assert.deepEqual(await edit(() => {}), []);
+  assert.deepEqual(await edit(() => a.type('#nc-name', 'Store')), [{ name: 'Store' }]);
+  assert.deepEqual(await edit(() => a.type('#nc-keyword', '')), [{ keyword: null }]);
+  assert.deepEqual(await edit(() => a.type('#nc-slow', '')), [{ slow_ms: null }]);
+  assert.deepEqual(await edit(() => a.type('#nc-timeout', 'ten')), []);
+  assert.match(a.text('#nc-timeout-err'), /whole number/);
+  a.$('#nc-cancel').click();
+  assert.deepEqual(await edit(() => a.type('#nc-timeout', '2.5')), []);
+  a.$('#nc-cancel').click();
+  await a.press('[data-act=uedit]');
+  await until(() => a.$('#nc-save'), 'the form');
+  assert.equal(a.$('#nc-moved').hidden, true);
+  a.type('#nc-target', 'https://other.example.net');
+  assert.equal(a.$('#nc-moved').hidden, false);
+  assert.match(a.modal(), /Earlier results and uptime stay with this check, also those of the old target/);
+});
+
+test('FR_CHECK_12 U5_2 what the hub refuses is shown beside its field, also a folded one', async (t) => {
+  const a = await open(t);
+  a.$('#top [data-act=newcheck]').click();
+  await until(() => a.$('#nc-save'), 'the form');
+  a.type('#nc-name', 'Meta');
+  a.type('#nc-target', 'http://169.254.169.254');
+  const refuse = (code, field, message) => {
+    a.hub.routes['POST /api/v1/checks'] = () => problem(422, code, { errors: [{ field, code: 'invalid_format', message }] });
+  };
+  for (const [code, field, message, input, said] of [
+    ['target_blocked', 'target', 'The hub does not connect to this address.', '#nc-target', /does not connect.*loopback.*private/],
+    ['target_has_credentials', 'target', 'Remove the user name and password from the URL.', '#nc-target', /Remove the user name/],
+    ['invalid_target', 'target', 'Not a valid target for this type of check.', '#nc-target', /Not a valid target/],
+    ['validation_failed', 'timeout_seconds', 'Must be below interval_seconds.', '#nc-timeout', /below/],
+    ['validation_failed', 'retries', 'Must be a whole number from 0 to 5.', '#nc-retries', /0 to 5/],
+    ['validation_failed', 'expected_status', 'Must be codes.', '#nc-status', /codes/],
+    ['validation_failed', 'keyword', 'Needs GET: a HEAD answer has no body.', '#nc-keyword', /Needs GET/],
+    ['validation_failed', 'slow_ms', 'At least 1.', '#nc-slow', /At least/],
+    ['validation_failed', 'interval_seconds', 'Must be 30, 60 or 300.', '#nc-every', /30, 60/],
+  ]) {
+    refuse(code, field, message);
+    a.$('#nc-more').open = false;
+    await until(() => !a.$('#nc-save').disabled, 'ready');
+    a.$('#nc-save').click();
+    await until(() => said.test(a.text(`${input}-err`)), `${field}: ${a.text(`${input}-err`)}`);
+    if (a.$(input).closest('details')) assert.equal(a.$('#nc-more').open, true, field);
+  }
+});
+
+test('FR_CHECK_08 U5_3 the bar draws each day as it was, and a day without data is not drawn as fine', async (t) => {
+  const days = [{ day: '2026-01-01', state: 'ok' }, { day: '2026-01-02', state: 'no_data' }, { day: '2026-01-03', state: 'no_data' }, { day: '2026-01-04', state: 'partial' }, { day: '2026-01-05', state: 'down' }];
+  const a = await open(t, { checks: [check('shop'), check('new', { uptime: { pct_24h: null, pct_7d: null, pct_90d: null } })], setup: (hub) => Object.assign(hub, { history: { chk_shop: days, chk_new: [] } }) });
+  const marks = (id) => [...a.$(`.urow[data-arg="chk_${id}"] .b90 svg`)?.querySelectorAll(':scope > rect') ?? []].map((r) => `${r.getAttribute('class')} ${r.getAttribute('x')}`);
+  await until(() => marks('shop').length === 5, 'the bar');
+  assert.deepEqual(marks('shop'), ['d-run 255', 'd-none 258', 'd-none 261', 'd-warn 264', 'd-crit 267']);
+  assert.match(a.$('.urow[data-arg="chk_shop"] .b90 svg').getAttribute('aria-label'), /Last 90 days: 1 day down, 1 with some failures, 2 without data/);
+  assert.equal(marks('new').length, 0);
+  assert.equal(a.text('.urow[data-arg="chk_new"] .u-up'), '—');
+  assert.match(a.text('.uhead'), /Last 90 days/);
+});
+
+test('FR_CHECK_08 U5_3 the range changes every uptime number, and the strip asks for the scope', async (t) => {
+  const grp = { id: 'grp_1', name: 'Production' };
+  const a = await open(t, { checks: [check('shop', { group: grp }), check('out')], hash: '#/uptime/chk_shop', setup: (hub) => { hub.incidents = []; } });
+  const numbers = () => [a.all('.ustrip .stat .l').map((e) => e.textContent.trim()), a.all('.ustrip .v').map((e) => e.textContent), a.text('.urow[data-arg=chk_shop] .u-up'), a.text('.u-facts .fact .v')];
+  await until(() => a.all('.ustrip .v')[0].textContent === '99.50%', 'the strip');
+  assert.deepEqual(numbers(), [['Uptime · 7d', 'Median response · 7d', 'Failing now', 'Incidents · 7d'], ['99.50%', '55ms', '0', '1'], '99.50%', '99.50%']);
+  for (const [range, uptime, median, incidents, row] of [['24h', '99.90%', '40ms', '0', '100%'], ['90d', '98.25%', '70ms', '4', '98.25%']]) {
+    a.$(`#top [data-act=urange][data-arg="${range}"]`).click();
+    await until(() => a.all('.ustrip .v')[0].textContent === uptime, `the strip for ${range}`);
+    assert.deepEqual(numbers().slice(1), [[uptime, median, '0', incidents], row, row]);
+  }
+  a.app.run("ACT.scope('Production')");
+  await until(() => calls(a.hub, 'GET /api/v1/checks/summary').some((c) => c.search.includes('group_id=grp_1') && c.search.includes('range=90d')), 'the scoped summary');
+  assert.deepEqual(a.names(), ['shop']);
+});
+
+test('FR_CHECK_09 U5_4 Run now says what one try found and that nothing else changed', async (t) => {
+  const a = await open(t, { checks: [check('shop')] });
+  await paneReady(a, 'shop');
+  assert.match(a.text('.udet'), /Run now tries once\. It does not change the status and does not count toward uptime\./);
+  for (const [sent, said] of [
+    [result({ latency_ms: 87, trigger: 'manual' }), /Run now, shop: 200 · 87 ms/],
+    [result({ ok: false, latency_ms: null, status_code: null, error: 'timeout', trigger: 'manual' }), /Run now, shop: no answer in time/],
+    [result({ ok: false, status_code: 500, error: 'status', trigger: 'manual' }), /Run now, shop: unexpected status 500/],
+    [result({ slow: true, latency_ms: 2100, trigger: 'manual' }), /200 · 2\.1 s, slow/],
+  ]) {
+    a.hub.runResult = sent;
+    a.app.run("document.querySelector('#toasts').textContent = ''");
+    await a.press('[data-act=urun]');
+    await until(() => said.test(a.toasts()), a.toasts());
+  }
+  await until(() => a.all('.udet tbody tr').filter((r) => /Run now/.test(r.textContent)).length >= 1, 'marked as manual');
+  assert.match(a.text('.u-kick'), /^Up/);
+  Object.assign(a.hub.checks[0], { last_result: result({ ok: false, error: 'refused', latency_ms: null, status_code: null, trigger: 'manual' }) });
+  a.hub.push('check.updated', { check_id: 'chk_shop', status: 'ok' });
+  await until(() => /refused on Run now/.test(a.row('shop')), 'a failed try is named as one', 5000);
+  assert.equal(a.$('.urow .u-resp .crit-ink'), null);
+  assert.match(a.text('.u-kick'), /^Up/);
+  for (const [code, detail] of [['check_run_in_progress', 'This check is being run. Wait for its result.'], ['check_paused', 'Resume the check to run it.'], ['icmp_not_permitted', 'Ping is not permitted on this machine.'], ['hub_offline', 'The hub has no route out. Check the network of its machine.']]) {
+    a.hub.routes['POST /api/v1/checks/chk_shop/run'] = () => problem(409, code, { detail });
+    a.app.run("document.querySelector('#toasts').textContent = ''");
+    await a.press('[data-act=urun]');
+    await until(() => a.toasts().includes(detail), code);
+    await until(() => a.$('[data-act=urun]').getAttribute('aria-busy') === 'false', 'idle again');
+  }
+});
+
+test('FR_CHECK_09 U5_4 a slow Run now cannot be pressed twice and is told even after leaving the page', async (t) => {
+  let answer;
+  const a = await open(t, { checks: [check('shop')] });
+  await paneReady(a, 'shop');
+  a.hub.routes['POST /api/v1/checks/chk_shop/run'] = () => new Promise((resolve) => { answer = resolve; });
+  a.$('[data-act=urun]').click();
+  assert.equal(a.$('[data-act=urun]').getAttribute('aria-busy'), 'true');
+  a.$('[data-act=urun]').click();
+  a.hub.push('check.updated', { check_id: 'chk_shop', status: 'ok' });
+  await pause(2300);
+  assert.equal(a.$('[data-act=urun]').getAttribute('aria-busy'), 'true');
+  assert.equal(calls(a.hub, 'POST /api/v1/checks/chk_shop/run').length, 1);
+  await a.app.go('#/overview');
+  answer(new Response(JSON.stringify(result({ latency_ms: 9, trigger: 'manual' })), { headers: { 'Content-Type': 'application/json' } }));
+  await until(() => /Run now, shop: 200 · 9 ms/.test(a.toasts()), 'the toast');
+});
+
+test('FR_CHECK_09 U5_4 too many runs hold the button for as long as the hub says', async (t) => {
+  const a = await open(t, { checks: [check('shop')] });
+  await paneReady(a, 'shop');
+  a.hub.routes['POST /api/v1/checks/chk_shop/run'] = () => problem(429, 'rate_limited', {}, { 'Retry-After': '1' });
+  a.$('[data-act=urun]').click();
+  await until(() => /Try again in 1 s/.test(a.toasts()), 'the refusal');
+  assert.equal(a.$('[data-act=urun]').getAttribute('aria-disabled'), 'true');
+  a.$('[data-act=urun]').click();
+  assert.equal(calls(a.hub, 'POST /api/v1/checks/chk_shop/run').length, 1);
+  await until(() => a.$('[data-act=urun]').getAttribute('aria-disabled') === null, 'released', 4000);
+});
+
+test('FR_CHECK_10 U5_5 pause, undo and delete are applied at once, and a deleted check explains itself', async (t) => {
+  const a = await open(t, { checks: [check('shop'), check('api')], hash: '#/uptime/chk_shop' });
+  await paneReady(a, 'shop');
+  let release_;
+  a.hub.routes['GET /api/v1/checks'] = () => new Promise((resolve) => { release_ = resolve; });
+  await a.press('[data-act=upause]');
+  await until(() => /paused/.test(a.row('shop')) && a.text('.u-kick').startsWith('Paused'), 'applied from the answer');
+  assert.equal(a.text('[data-act=upause]'), 'Resume');
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/checks/chk_shop')[0].body, { paused: true });
+  delete a.hub.routes['GET /api/v1/checks'];
+  release_?.(new Response(JSON.stringify({ items: a.hub.checks, next_cursor: null }), { headers: { 'Content-Type': 'application/json' } }));
+  a.$('.toast .t-act').click();
+  await until(() => calls(a.hub, 'PATCH /api/v1/checks/chk_shop').length === 2, 'undo');
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/checks/chk_shop')[1].body, { paused: false });
+  await until(() => a.text('[data-act=upause]') === 'Pause', 'resumed');
+  await a.press('[data-act=uedit]');
+  await a.press('#nc-delete');
+  assert.match(a.modal(), /Delete shop\?.*closes what it is alerting about and removes its results/);
+  a.$('#nc-delete-yes').click();
+  await until(() => calls(a.hub, 'DELETE /api/v1/checks/chk_shop').length === 1 && !a.$('.urow[data-arg=chk_shop]'), 'gone at once');
+  assert.match(a.toasts(), /Deleted check “shop”/);
+  assert.equal(a.text('.udet h2'), 'api');
+  assert.equal(a.app.window.location.hash, '#/uptime/chk_api');
+});
+
+test('FR_CHECK_10 U5_5 a check deleted elsewhere says so, also while it is being edited', async (t) => {
+  const a = await open(t, { checks: [check('shop'), check('api')], hash: '#/uptime/chk_shop' });
+  await paneReady(a, 'shop');
+  await a.press('[data-act=uedit]');
+  await until(() => a.$('#nc-save'), 'the form');
+  a.type('#nc-name', 'Store');
+  a.hub.checks = a.hub.checks.filter((c) => c.id !== 'chk_shop');
+  a.hub.push('check.updated', { check_id: 'chk_shop', status: 'ok' });
+  await until(() => !a.$('.urow[data-arg=chk_shop]'), 'the row goes', 5000);
+  assert.equal(a.$('#nc-name').value, 'Store');
+  assert.match(a.text('.udet'), /This check was deleted/);
+  assert.equal(a.$('.udet [data-act=urun]'), null);
+  a.$('#nc-save').click();
+  await until(() => /deleted meanwhile/.test(a.toasts()) && a.$('#modal-scrim').hidden, 'told');
+  a.$('.urow[data-arg=chk_api]').click();
+  await until(() => a.text('.udet h2') === 'api', 'another one');
+});
+
+test('FR_CHECK_10 U5_5 a new target does not show results of the old one as its own', async (t) => {
+  const a = await open(t, { checks: [check('shop', { status: 'pending', last_checked_at: null })], setup: (hub) => { hub.recent.chk_shop = [result({ latency_ms: 321 })]; } });
+  await paneReady(a, 'shop');
+  assert.doesNotMatch(a.row('shop'), /321/);
+  assert.match(a.row('shop'), /waiting/);
+  assert.match(a.text('.udet'), /From before the last change/);
+});
+
+test('FR_CHECK_05 U5_6 a problem of the hub is not shown as a dead target', async (t) => {
+  const ping = check('nas', { type: 'icmp', target: 'nas.example.net', status: 'pending', config_error: 'icmp_not_permitted', last_checked_at: null, last_result: null });
+  const offline = check('web', { config_error: 'hub_offline' });
+  const blocked = check('meta', { status: 'crit', last_result: result({ ok: false, error: 'blocked', latency_ms: null, status_code: null }) });
+  const soon = check('soon', { tls_days_left: 5 });
+  const gone = check('gone', { status: 'crit', tls_days_left: -2, last_result: result({ ok: false, error: 'cert_expired', latency_ms: null, status_code: null }) });
+  const fine = check('fine', { tls_days_left: 60 });
+  const a = await open(t, { checks: [ping, offline, blocked, soon, gone, fine] });
+  const see = async (id) => {
+    a.$(`.urow[data-arg="chk_${id}"]`).click();
+    await paneReady(a, id);
+    return a.text('.udet');
+  };
+  const nas = await see('nas');
+  assert.match(a.row('nas'), /not permitted/);
+  assert.match(nas, /Not checked.*Ping is not allowed on the hub’s machine.*The target may well be up/);
+  assert.match(nas, /net\.ipv4\.ping_group_range = 0 2147483647.*sudo tee \/etc\/sysctl\.d\/60-hostwatch-ping\.conf.*sudo sysctl --system/);
+  assert.match(nas, /Docker Compose.*docker compose up -d.*sysctls:.*net\.ipv4\.ping_group_range: "0 2147483647"/);
+  assert.doesNotMatch(a.text('.u-kick'), /Down/);
+  const web = await see('web');
+  assert.match(a.row('web'), /hub offline/);
+  assert.match(web, /Not checked.*no way out to the network.*not counted as down/);
+  const meta = await see('meta');
+  assert.match(a.row('meta'), /blocked/);
+  assert.match(meta, /Not allowed.*The hub does not connect to the address.*Point the check at an address/);
+  assert.doesNotMatch(a.text('.u-kick'), /Down/);
+  assert.match(await see('soon'), /The certificate expires in 5 days\. Renew it/);
+  assert.match(a.text('.u-facts'), /Certificate5 days/);
+  assert.match(await see('gone'), /The certificate has expired\. Renew it/);
+  assert.match(a.row('gone'), /certificate expired/);
+  assert.match(a.text('.u-facts'), /CertificateExpired/);
+  assert.doesNotMatch(await see('fine'), /Renew it/);
+});
+
+test('FR_CHECK_06 U5_7 the tabs count what they hold, with slow apart from failing', async (t) => {
+  const a = await open(t, { checks: [check('a'), check('b', { status: 'crit', last_result: result({ ok: false, error: 'refused', latency_ms: null }) }), check('c', { status: 'warn', slow_ms: 500, last_result: result({ slow: true, latency_ms: 900 }) }), check('d', { status: 'paused', paused: true }), check('e', { type: 'tcp' })] });
+  await until(() => a.$('.urow'), 'the list');
+  assert.deepEqual(a.all('.tabs button').map((b) => b.textContent.replace(/\s+/g, ' ')), ['All5', 'Failing1', 'Slow1', 'Paused1']);
+  for (const [tab, names] of [['failing', ['b']], ['slow', ['c']], ['paused', ['d']], ['all', ['a', 'b', 'c', 'd', 'e']]]) {
+    a.$(`[data-act=utab][data-arg=${tab}]`).click();
+    assert.deepEqual(a.names(), names, tab);
+  }
+  a.$('[data-act=utype][data-arg=TCP]').click();
+  assert.deepEqual(a.names(), ['e']);
+  a.$('[data-act=utype][data-arg=TCP]').click();
+  a.$('[data-act=utype][data-arg=Ping]').click();
+  assert.match(a.text('.udet'), /No checks here.*Try another filter/);
+  assert.match(a.text('.ulist'), /No checks match/);
+  a.$('[data-act=utype][data-arg=Ping]').click();
+  assert.match(a.row('b'), /refused/);
+  a.$('.urow[data-arg=chk_c]').click();
+  await paneReady(a, 'c');
+  assert.match(a.text('.u-kick'), /^Slow · the last 3 checks took over 500 ms/);
+  assert.equal(a.all('.ustrip .v')[2].textContent, '1');
+});
+
+test('FR_UI_07 U5_7 the palette finds a check before the Uptime page was opened', async (t) => {
+  const a = await open(t, { checks: [check('billing')], hash: '#/overview' });
+  a.app.run('openCmdk()');
+  await until(() => calls(a.hub, 'GET /api/v1/checks').length === 1, 'the checks');
+  const input = a.$('#cmdk-q');
+  await until(() => {
+    input.value = 'billing';
+    input.dispatchEvent(new a.app.window.Event('input'));
+    return /billing/.test(a.text('.cmdk-r'));
+  }, 'the check in the palette');
+  a.app.run('execCmdk(0)');
+  await until(() => a.text('.udet h2') === 'billing', 'its detail');
+});
+
+test('FR_UI_13 U5_8 a hundred checks that keep changing are read calmly and never move', async (t) => {
+  const many = Array.from({ length: 100 }, (_, i) => check(`c${String(i).padStart(3, '0')}`));
+  const a = await open(t, { checks: many });
+  await until(() => a.all('.urow').length === 100, 'the list');
+  const order = a.names();
+  const lists = () => calls(a.hub, 'GET /api/v1/checks').length;
+  const before = lists(), since = Date.now();
+  let n = 0;
+  while (Date.now() - since < 4200) {
+    for (let i = 0; i < 5; i++) {
+      const c = a.hub.checks[i];
+      c.last_checked_at = at();
+      c.last_result = result({ latency_ms: 100 + n });
+      a.hub.push('check.updated', { check_id: c.id, status: 'ok' });
+    }
+    n++;
+    await pause(1000);
+  }
+  await until(() => new RegExp(`${100 + n - 1} ms`).test(a.row('c004')), 'the newest number', 5000);
+  assert.ok(lists() - before >= 1 && lists() - before <= 4, `${lists() - before} list reads in ${n} s`);
+  assert.deepEqual(a.names(), order);
+  const details = () => a.hub.calls.filter((c) => /^GET \/api\/v1\/checks\/chk_c\d+$/.test(c.key)).map((c) => c.key);
+  await until(() => new Set(details()).size === 100, 'every bar', 30000);
+  assert.ok(details().length <= 110, `${details().length} detail reads`);
+});
+
+test('FR_CHECK_08 U5_8 a bar that was refused is asked again later, not at once', async (t) => {
+  let asked = 0;
+  const a = await open(t, { checks: [check('a'), check('b')], setup: (hub) => { hub.routes['GET /api/v1/checks/chk_b'] = () => { asked++; return problem(429, 'rate_limited', {}, { 'Retry-After': '60' }); }; } });
+  await until(() => asked === 1, 'the first try');
+  await pause(800);
+  assert.equal(asked, 1);
+  assert.ok(a.$('.urow[data-arg=chk_a] .b90'));
+});
+
+test('FR_UI_02 U5_10 a viewer reads everything and is offered nothing to change', async (t) => {
+  const a = await open(t, { role: 'viewer', checks: [check('shop')] });
+  await paneReady(a, 'shop');
+  assert.equal(a.$('[data-act=newcheck],[data-act=urun],[data-act=upause],[data-act=uedit]'), null);
+  assert.doesNotMatch(a.text('.udet'), /Run now/);
+  a.app.run('openCmdk()');
+  a.$('#cmdk-q').value = 'check';
+  a.$('#cmdk-q').dispatchEvent(new a.app.window.Event('input'));
+  assert.doesNotMatch(a.text('#cmdk-list'), /New uptime check/);
+});
+
+test('FR_UI_10 U5_10 names, targets and hub words are text, never markup', async (t) => {
+  const a = await open(t, { hosts: [host('web-1')], checks: [check('evil', { name: EVIL, target: EVIL, host: { id: 'hst_web-1', name: EVIL }, group: { id: 'grp_9', name: EVIL }, last_result: result({ ok: false, error: EVIL }), status: 'crit' }), check('other', { removed_host_name: EVIL })] });
+  await until(() => a.$('.udet table'), 'the detail');
+  a.$('.urow[data-arg=chk_other]').click();
+  await paneReady(a, 'other');
+  assert.match(a.text('.udet'), /host removed/);
+  await a.app.go('#/uptime/chk_evil');
+  await paneReady(a, EVIL);
+  assert.equal(a.app.document.querySelector('img'), null);
+});
+
+test('FR_INC_08 U5_11 the detail lists only the incidents of this check', async (t) => {
+  const incident = (id, checkId, title, more = {}) => ({ id: `inc_${id}`, title, status: 'open', severity: 'crit', check: { id: checkId, name: 'x' }, opened_at: at(-300000), resolved_at: null, ...more });
+  const a = await open(t, { checks: [check('shop'), check('api')], hash: '#/uptime/chk_shop', setup: (hub) => { hub.incidents = [incident(1, 'chk_shop', 'shop is failing'), incident(2, 'chk_api', 'api is failing'), incident(3, 'chk_shop', 'shop was down', { status: 'resolved', resolved_at: at(-60000) })]; } });
+  await until(() => a.all('.u-inc').length === 2, 'the incidents');
+  assert.match(a.text('.udet'), /Incidents from this check.*shop is failing.*Open · 5 min ago.*shop was down.*Resolved/);
+  assert.doesNotMatch(a.text('.udet'), /api is failing/);
+  assert.ok(calls(a.hub, 'GET /api/v1/incidents').every((c) => c.search.includes('check_id=chk_')));
+  a.hub.incidents = [];
+  a.hub.push('incident.changed', { incident_id: 'inc_1', status: 'resolved', check_id: 'chk_shop' });
+  await until(() => /None so far/.test(a.text('.udet')), 'read again', 5000);
+});
+
+test('FR_INC_08 U5_11 a hub that cannot list incidents yet shows no section, not an empty one', async (t) => {
+  const a = await open(t, { checks: [check('shop')] });
+  await paneReady(a, 'shop');
+  assert.doesNotMatch(a.text('#view'), /incident/i);
+  assert.equal(a.all('.ustrip .stat').length, 3);
+  a.hub.push('check.updated', { check_id: 'chk_shop', status: 'crit' });
+  await pause(2500);
+  assert.equal(calls(a.hub, 'GET /api/v1/incidents').length, 1);
+});
+
+test('FR_UI_01 FR_CHECK_13 U5 the host detail lists its checks, and Add host offers to ping', async (t) => {
+  const bound = { host: { id: 'hst_web-1', name: 'web-1' } };
+  const a = await open(t, { hosts: [host('web-1')], checks: [check('here', bound), check('away')], hash: '#/overview/hst_web-1' });
+  await until(() => a.$('.hc-row'), 'the card');
+  assert.deepEqual(a.all('.hc-row b').map((e) => e.textContent), ['here']);
+  assert.match(a.text('.dhead'), /All checks passing/);
+  Object.assign(a.hub.checks[0], { status: 'crit', last_result: result({ ok: false, error: 'dns', latency_ms: null }) });
+  a.hub.push('check.updated', { check_id: 'chk_here', status: 'crit' });
+  await until(() => /DNS failed/.test(a.text('.hc-row')), 'the failure', 5000);
+  assert.doesNotMatch(a.text('.dhead'), /All checks passing/);
+  a.$('.hc-card [data-act=newcheck]').click();
+  await until(() => a.$('#nc-host'), 'the form');
+  assert.equal(a.$('#nc-host').dataset.value, 'hst_web-1');
+  a.$('#nc-cancel').click();
+  a.$('.hc-row').click();
+  await until(() => a.app.window.location.hash === '#/uptime/chk_here' && a.text('.udet h2') === 'here', 'the check');
+  a.$('[data-act=tohost]').click();
+  await until(() => a.$('.hc-row'), 'back on the host');
+  await a.app.go('#/overview');
+  a.$('[data-act=addhost]').click();
+  await until(() => a.$('#ah-grp') && a.$('#ah-ping'), 'the box');
+  a.$('#ah-ping').click();
+  await a.press('#ah-create');
+  await until(() => a.hub.tokens.length === 1, 'the token');
+  assert.equal(a.hub.tokens[0].asked.auto_ping, true);
+});
+
+test('FR_ALERT_11 U5 a failing-check rule can be narrowed to one check', async (t) => {
+  const failing = rule('fail', { name: 'Uptime check failing', kind: 'check_failing', params: { consecutive_failures: 2, recover_passes: 2 }, for_seconds: 0, scope: { type: 'check', id: 'chk_b' } });
+  const cert = rule('cert', { name: 'TLS certificate expiring', kind: 'cert_expiry', params: { days_below: 14 }, for_seconds: 0 });
+  const a = await open(t, { checks: [check('a'), check('b', { name: 'Billing API' }), check('t', { type: 'tcp', target: 'x:1' })], hash: '#/overview' });
+  a.hub.rules = [failing, cert];
+  await a.app.go('#/alerts/rul_fail');
+  await until(() => /Billing API/.test(a.text('#asent')), 'the name in the sentence');
+  assert.match(a.text(`.arow[data-arg=rul_fail]`), /Billing API/);
+  await a.press('[data-act=aedit]');
+  await until(() => a.$('#re-scope'), 'the scope');
+  a.pick('#re-scope', 'check:chk_a');
+  a.$('#re-save').click();
+  await until(() => calls(a.hub, 'PATCH /api/v1/alert-rules/rul_fail').length === 1, 'saved');
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/alert-rules/rul_fail')[0].body, { scope: { type: 'check', id: 'chk_a' } });
+  await a.app.go('#/alerts/rul_cert');
+  await until(() => a.text('.udet h2') === 'TLS certificate expiring', 'the certificate rule');
+  await a.press('[data-act=aedit]');
+  await until(() => a.$('#re-scope'), 'the scope');
+  a.$('#re-scope .msel-btn').click();
+  assert.deepEqual(a.all('.msel-opt[data-v^="check:"]').map((o) => o.dataset.v), ['check:chk_a', 'check:chk_b']);
+});
+
+test('FR_UI_03 U5 a lost connection keeps the list and stops every change', async (t) => {
+  const a = await open(t, { checks: [check('shop')] });
+  await paneReady(a, 'shop');
+  a.hub.down = true;
+  a.hub.cut();
+  await until(() => a.app.run('LIVE.state') === 'offline', 'offline', 10000);
+  assert.equal(a.$('[data-act=urun]').getAttribute('aria-disabled'), 'true');
+  a.$('[data-act=urun]').click();
+  assert.equal(calls(a.hub, 'POST /api/v1/checks/chk_shop/run').length, 0);
+  assert.ok(a.$('.urow'));
+});
