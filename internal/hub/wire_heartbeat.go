@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
@@ -60,9 +61,19 @@ func (v *vitals) silent() error {
 }
 
 func (v *vitals) health(db *sqlitex.DB, dataDir string) func(context.Context) error {
-	return func(context.Context) error {
+	return func(ctx context.Context) error {
 		if err := v.silent(); err != nil {
 			return err
+		}
+		var unreadable bool
+		if err := db.Hostwatch.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+			unreadable, err = storeconfig.EveryChannelUnreadable(ctx, tx)
+			return err
+		}); err != nil {
+			return err
+		}
+		if unreadable {
+			return errors.New("every notification channel needs its settings entered again")
 		}
 		if err := within(writeBudget, map[string]writer{"hostwatch.db": db.Hostwatch.Writer, "metrics.db": db.Metrics.Writer}, rewrite); err != nil {
 			return err

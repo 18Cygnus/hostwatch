@@ -2,6 +2,7 @@ package hub
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -134,6 +135,29 @@ func TestFR_HUB_14_TheReasonReadsTheSameEveryTime(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+func TestFR_HUB_14_AHubThatCanReadNoneOfItsChannelsIsNotHealthy(t *testing.T) {
+	db, _, health := healthy(t)
+	check := func(want bool, what string) {
+		t.Helper()
+		if err := health(t.Context()); (err == nil) != want {
+			t.Fatal(what, ": ", err)
+		}
+	}
+	add := func(n, enabled, reentry int) string {
+		return fmt.Sprintf(`INSERT INTO notification_channels (id, name, type, summary, config_enc, key_id, enabled, needs_reentry)
+			VALUES ('chn_%026d', '%d', 'ntfy', 's', x'00', 'k', %d, %d)`, n, n, enabled, reentry)
+	}
+	check(true, "no channel")
+	statements(t, db.Hostwatch.Writer, add(1, 0, 1))
+	check(true, "only a channel that is turned off")
+	statements(t, db.Hostwatch.Writer, add(2, 1, 1))
+	check(false, "the only channel that is on needs its settings")
+	statements(t, db.Hostwatch.Writer, add(3, 1, 0))
+	check(true, "one of two")
+	statements(t, db.Hostwatch.Writer, "UPDATE notification_channels SET last_error = 'timeout'")
+	check(true, "a channel that failed last can still be tried")
 }
 
 type stoppable struct {
