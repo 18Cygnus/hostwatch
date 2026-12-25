@@ -40,6 +40,7 @@ type Fill struct {
 	Near    bool
 	Trusted bool
 	Growing bool
+	Stale   bool
 	rate    float64
 	pace    float64
 }
@@ -165,9 +166,9 @@ func (e *Engine) Forecast(ctx context.Context) error {
 		}
 		var fills []Fill
 		for _, mount := range slices.Sorted(maps.Keys(mounts)) {
-			if points := mounts[mount]; judgeable(points, now) {
-				fills = append(fills, fit(mount, points))
-			}
+			f := fit(mount, mounts[mount])
+			f.Stale = !judgeable(mounts[mount], now)
+			fills = append(fills, f)
 		}
 		next[host] = forecasted{e.timers.Elapsed(), fills}
 	}
@@ -207,7 +208,7 @@ func (e *Engine) FullIn(hostID, mount string) *int64 {
 		return nil
 	}
 	for _, f := range e.fills(hostID) {
-		if f.Mount == mount && f.Trusted && f.Left != never {
+		if f.Mount == mount && f.Trusted && !f.Stale && f.Left != never {
 			seconds := int64(f.Soon / time.Second)
 			return &seconds
 		}
@@ -216,7 +217,7 @@ func (e *Engine) FullIn(hostID, mount string) *int64 {
 }
 
 func (p *DiskForecastParams) judge(fills []Fill) (v verdict, soonest Fill) {
-	if len(fills) == 0 {
+	if !slices.ContainsFunc(fills, func(f Fill) bool { return !f.Stale }) {
 		return noData, Fill{}
 	}
 	v = calm
@@ -226,12 +227,15 @@ func (p *DiskForecastParams) judge(fills []Fill) (v verdict, soonest Fill) {
 			f.Soon = 0
 		}
 		switch {
-		case f.Full || f.Trusted && f.Growing && f.UsedPct > float64(p.MinUsedPct) && f.Left <= horizon:
+		case !f.Stale && (f.Full || f.Trusted && f.Growing && f.UsedPct > float64(p.MinUsedPct) && f.Left <= horizon):
 			if v != breach || f.Soon < soonest.Soon {
 				v, soonest = breach, f
 			}
 		case v == calm && (f.Near || f.UsedPct >= float64(p.MinUsedPct-clearMargin) && f.Left <= clearAt):
 			v = between
+			if f.Stale {
+				v = noData
+			}
 		}
 	}
 	return v, soonest

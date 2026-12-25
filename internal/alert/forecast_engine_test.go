@@ -376,7 +376,7 @@ func TestFR_ALERT_05_L8_2_FewerThanSixtyPointsIsNoDataAndNotFiring(t *testing.T)
 	h.up, h.disk, w.fitting = true, 72, true
 	w.grow(h, 58*time.Minute, 8)
 	w.want(forecastIncidents)
-	if !w.noData() {
+	if !w.noData() || w.engine.FullIn(h.id, "/var") != nil {
 		t.Error("59 points is not no data")
 	}
 	w.grow(h, 3*time.Minute, 8)
@@ -561,4 +561,22 @@ func TestFR_METRIC_08_L8_1_ACopyThatFinishedDoesNotOpenAnIncident(t *testing.T) 
 	w.history(h, "/var", 360, func(ago float64) float64 { return 60 + 30*max(40.0/60-ago, 0) })
 	w.follow(h, 75*time.Minute, func(m int) float64 { return min(80+float64(m)/2, 85) })
 	w.want(forecastIncidents)
+}
+
+func TestFR_ALERT_04_L8_AMountThatStopsReportingIsNotARecovery(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.filling("a", 30, 0)
+	w.history(h, "/data", 360, func(ago float64) float64 { return 92 - 6*ago })
+	w.wait(7 * time.Minute)
+	w.want("SELECT status || ' ' || note FROM incidents", "open Mount: /data")
+	w.wait(20 * time.Minute)
+	w.want(forecastIncidents, "open")
+	if !w.noData() || w.engine.FullIn(h.id, "/data") != nil {
+		t.Error("a mount without readings is judged", w.noData())
+	}
+	w.metric("DELETE FROM host_disks_1m WHERE mount = '/data'")
+	w.wait(8 * time.Minute)
+	w.want(forecastIncidents, "resolved")
 }
