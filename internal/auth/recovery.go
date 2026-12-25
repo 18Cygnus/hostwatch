@@ -31,12 +31,6 @@ func (s *Service) CreateAdmin(ctx context.Context, email, name, password, public
 		return err
 	}
 	return s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
-		switch _, err := storeconfig.UserByEmail(ctx, tx, email); {
-		case err == nil:
-			return ErrEmailTaken
-		case !errors.Is(err, ErrNotFound):
-			return err
-		}
 		now := s.clock.Now()
 		admin := storeconfig.User{ID: ids.New(ids.User, now), Email: email, DisplayName: name, Role: "admin",
 			PasswordHash: hash, CreatedVia: "cli", CreatedAt: now}
