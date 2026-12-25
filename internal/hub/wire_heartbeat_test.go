@@ -127,6 +127,26 @@ func TestFR_HUB_14_B4_02_AFrozenWriterIsNotHealthy(t *testing.T) {
 	}
 }
 
+func TestFR_HUB_14_ADiskThatCannotBeWrittenIsNamedBeforeThePartsItStopped(t *testing.T) {
+	dir := t.TempDir()
+	db := openAt(t, dir)
+	health := newVitals(clock.NewFake(testkit.Epoch)).health(db, dir)
+	if code, err := health(t.Context()); code != engineBeat.code || err == nil {
+		t.Fatal("no part has worked: ", code, err)
+	}
+	if err := os.Rename(dir, dir+"-gone"); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Rename(dir+"-gone", dir)
+	if code, err := health(t.Context()); code != "data_folder_not_writable" || err == nil {
+		t.Fatal("no part has worked and the folder is gone: ", code, err)
+	}
+	db.Close()
+	if code, err := health(t.Context()); code != "database_failing" || err == nil {
+		t.Fatal("no part has worked and nothing can be stored: ", code, err)
+	}
+}
+
 type failingWriter struct{}
 
 func (failingWriter) Do(context.Context, func(*sqlitex.Tx) error) error { return os.ErrPermission }

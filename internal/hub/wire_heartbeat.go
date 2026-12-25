@@ -71,6 +71,12 @@ func (v *vitals) silent() (code string, err error) {
 
 func (v *vitals) health(db *sqlitex.DB, dataDir string) func(context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) {
+		if err := within(writeBudget, map[string]writer{"hostwatch.db": db.Hostwatch.Writer, "metrics.db": db.Metrics.Writer}, rewrite); err != nil {
+			return databaseFailing, err
+		}
+		if err := writable(dataDir); err != nil {
+			return folderNotWritable, err
+		}
 		if code, err := v.silent(); err != nil {
 			return code, err
 		}
@@ -83,12 +89,6 @@ func (v *vitals) health(db *sqlitex.DB, dataDir string) func(context.Context) (s
 		}
 		if unreadable {
 			return needsReentry, errors.New("every notification channel needs its settings entered again")
-		}
-		if err := within(writeBudget, map[string]writer{"hostwatch.db": db.Hostwatch.Writer, "metrics.db": db.Metrics.Writer}, rewrite); err != nil {
-			return databaseFailing, err
-		}
-		if err := writable(dataDir); err != nil {
-			return folderNotWritable, err
 		}
 		return "", nil
 	}
