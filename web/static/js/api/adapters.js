@@ -39,6 +39,25 @@ const rate = (mbps) => mbps >= 999.5 ? [+(mbps / 1000).toFixed(mbps < 9950 ? 1 :
 /** @param {number} bytes */
 const gigabytes = (bytes) => +(bytes / 2 ** 30).toFixed(1);
 
+/** @param {string} mount */
+const shortMount = (mount) => mount.length > 24 ? '…' + mount.slice(-23) : mount;
+
+/** @param {number} seconds */
+function timeLeft(seconds) {
+  if (seconds < 3600) return 'under an hour';
+  const [count, unit] = seconds < 48 * 3600 ? [Math.round(seconds / 3600), 'hour'] : [Math.round(seconds / 86400), 'day'];
+  return `~${count} ${unit}${count === 1 ? '' : 's'}`;
+}
+
+/** @param {Host['latest']} latest @param {string} shown */
+function fullHint(latest, shown) {
+  let first = null;
+  for (const disk of latest?.disks ?? []) {
+    if (disk.full_in_seconds != null && disk.full_in_seconds <= 30 * 86400 && disk.full_in_seconds < (first?.full_in_seconds ?? Infinity)) first = disk;
+  }
+  return first?.full_in_seconds == null ? '' : ` · ${first.mount === shown ? '' : `${shortMount(first.mount)} `}full in ${timeLeft(first.full_in_seconds)}`;
+}
+
 /** @param {Host} host @param {{now: () => number, zone: string}} clock */
 function hostRow(host, {now, zone}) {
   const {presence} = host;
@@ -69,7 +88,7 @@ function hostRow(host, {now, zone}) {
     net: rx == null && tx == null ? null : megabits((rx ?? 0) + (tx ?? 0)),
     egress: tx == null ? null : megabits(tx),
     netHint: rx == null && tx == null ? '' : `in ${rate(megabits(rx ?? 0)).join(' ')} · out ${rate(megabits(tx ?? 0)).join(' ')}`,
-    diskHint: used == null || !total ? '' : `${mount.length > 24 ? '…' + mount.slice(-23) : mount} · ${gigabytes(used)} of ${gigabytes(total)} GB`,
+    diskHint: used == null || !total ? '' : `${shortMount(mount)} · ${gigabytes(used)} of ${gigabytes(total)} GB${fullHint(latest, mount)}`,
     uptime: uptimeText(latest?.uptime_seconds),
     status: host.status,
     alert: host.status_reason ?? undefined,
