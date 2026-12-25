@@ -193,7 +193,7 @@ function detailHTML(detail){
 const incBars = (...sizes) => sizes.map(([height, width]) => html`<i class="sk-b" style="height:${height}px;width:${width}%"></i>`);
 function staleHTML(){
   const error = STORE.state.screen?.error ?? (HUB_INC?.list.shared ? STORE.state.error : null);
-  return error && !error.unreachable ? html`<p class="mu u-none">Not up to date. ${error.message} Trying again.</p>` : '';
+  return error && STORE.state.connection !== 'offline' ? html`<p class="mu u-none">Not up to date. ${error.message} Trying again.</p>` : '';
 }
 function switching(){
   if (INB.base !== listBase()){ INB.base = listBase(); INB.since = Date.now(); setTimeout(render, SKELETON_MS); }
