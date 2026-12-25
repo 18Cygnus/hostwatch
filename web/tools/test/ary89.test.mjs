@@ -188,6 +188,7 @@ test('FR_UI_08 X13 fields that hold machine values are left as typed by a phone 
   app.run('openHubCheck()');
   await until(() => app.$('#nc-target'), 'the check form');
   assertRaw(app, '#nc-target');
+  assert.equal(app.$('#nc-name').getAttribute('spellcheck'), 'false');
   assert.equal(app.$('#nc-target').getAttribute('inputmode'), 'url');
   for (const id of ['#nc-timeout', '#nc-retries', '#nc-slow', '#nc-redirects']) assert.equal(app.$(id).getAttribute('inputmode'), 'numeric', id);
   assert.equal(app.$('#nc-status').getAttribute('inputmode'), null);
