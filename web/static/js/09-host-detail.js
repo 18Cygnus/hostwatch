@@ -28,7 +28,7 @@ let hostHistory = h => {
   const since = s.no_data_since ? Date.parse(s.no_data_since) : null, points = cpu.filter(fin).length;
   const note = points > 1 ? '' : !h.noData && h.createdAt > Date.parse(s.from) ? `Collecting data since ${hm(wallTime(h.createdAt, zone))}.` : points ? '' : 'No data in this range.';
   return {range: s.range, cpu, mem, disk: avg('disk_used_pct'), net: net.map(v => v == null ? null : v / peak * 90), ticks: timeTicks(s.range, from, to, dayOf, t => along(instant(t))), tips, note,
-    lost: since != null && since < end ? {x: Math.max(0, along(since)), at: hm(wallTime(since, zone))} : null};
+    lost: since != null && since < end ? {x: Math.max(0, along(since)), at: `${end - since < DAY ? '' : `${dayText(since)} `}${hm(wallTime(since, zone))}`} : null};
 };
 let hostEvents = h => {
   const zone = STORE.state.settings?.timezone ?? 'UTC';

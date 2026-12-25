@@ -520,3 +520,19 @@ test('FR_INC_07 B1 on a phone Back after Acknowledge returns to the same tab how
   }
   assert.deepEqual(seen, ['open', 'open', 'open']);
 });
+
+test('FR_UI_01 B2 the chart of a host silent for days says which day it stopped', async (t) => {
+  const { app, hub } = await open(t);
+  const since = Date.now() - 3 * 86_400_000;
+  hub.noDataSince = new Date(since).toISOString();
+  app.$('tr.row').click();
+  await until(() => app.$('.legend .lg-zone'), 'the chart');
+  app.$('[data-act=range][data-arg="7d"]').click();
+  await until(() => app.document.querySelector('#view').textContent.includes('last 7 days'), 'the week');
+  const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tokyo', day: 'numeric', month: 'short' }).format(since);
+  assert.match(app.$('.legend').textContent, new RegExp(`No data since ${day} \\d\\d:\\d\\d`));
+  hub.noDataSince = new Date(Date.now() - 600_000).toISOString();
+  app.$('[data-act=range][data-arg="1h"]').click();
+  await until(() => app.document.querySelector('#view').textContent.includes('last hour'), 'the hour');
+  assert.match(app.$('.legend').textContent, /No data since \d\d:\d\d/);
+});
