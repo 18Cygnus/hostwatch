@@ -72,6 +72,7 @@ type lane struct {
 	grouped    map[slot]time.Duration
 	quiet      time.Duration
 	rush       bool
+	tested     int64
 }
 
 type slot struct {
@@ -265,6 +266,9 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	if i >= 0 {
 		channel = state.channels[i]
 		l.name = channel.Name
+		if channel.LastTestOK != nil && *channel.LastTestOK && channel.LastTestAt != l.tested {
+			l.quiet, l.tested = min(l.quiet, elapsed), channel.LastTestAt
+		}
 		if opened, readable := Open(o.key, channel.ID, channel.Type, channel.ConfigEnc); readable && !channel.NeedsReentry {
 			config = opened
 		}

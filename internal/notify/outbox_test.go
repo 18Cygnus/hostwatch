@@ -1422,3 +1422,19 @@ func TestFR_NOTIF_04_N3_ATodayRetryIsNotBroughtForwardByAWakeAlert(t *testing.T)
 	w.run(3*time.Minute, time.Second)
 	want(t, "sends", w.net.times("phone"), seconds(0, 10, 40, 50, 160))
 }
+
+func TestFR_NOTIF_04_L7_9_AGoodSendTestEndsTheRetryAfterTheChannelAskedFor(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	w.net.answers(func(string) (int, string) { return 429, "3600" })
+	w.alert(phone)
+	w.run(20*time.Second, time.Second)
+	w.net.status(500)
+	w.config("UPDATE notification_channels SET last_test_at = ?, last_test_ok = 1 WHERE id = ?", w.clock.Now().Unix(), phone)
+	w.metrics("UPDATE notification_outbox SET next_attempt_at = ?", w.clock.Now().Unix())
+	w.run(15*time.Second, time.Second)
+	want(t, "the test sends it, and it waits again", w.net.times("phone"), seconds(0, 20))
+	w.alert(phone)
+	w.step()
+	want(t, "a new alert has it tried at once", w.net.times("phone"), seconds(0, 20, 35))
+}
