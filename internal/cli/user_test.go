@@ -174,9 +174,16 @@ func TestFR_USER_05_AHubWithoutAUserIsSetUpByTheFirstAdmin(t *testing.T) {
 	if got := column(t, s.data, "SELECT public_url || (setup_completed_at > 0) || coalesce(setup_code_hash, 'none') FROM hub_settings"); got != "https://hub.example.test1none" {
 		t.Fatal(got)
 	}
+	inDatabase(t, s.data, func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec("UPDATE hub_settings SET setup_completed_at = 1")
+		return err
+	})
 	code, out, errb = s.run(t, nextPw, append(createAdminArgs("lin@example.test"), "--public-url", "https://other.example.test")...)
 	if code != 0 || !strings.Contains(out, "https://hub.example.test") {
 		t.Fatalf("the saved public URL stays: exit %d %q %q", code, out, errb)
+	}
+	if got := column(t, s.data, "SELECT public_url || ' ' || setup_completed_at FROM hub_settings"); got != "https://hub.example.test 1" {
+		t.Fatal("a second admin changed the setup: ", got)
 	}
 	hub := startChildHub(t, s.config, s.data)
 	if hub.code != "" {
@@ -598,6 +605,16 @@ func TestFR_USER_05_S3_7_S3_9_APasswordTypedOnATerminalIsNotShown(t *testing.T) 
 	p.exit(t, 1, "cancelled")
 	if !p.echoes(t) {
 		t.Error("Ctrl-C leaves the terminal silent")
+	}
+
+	p = onTerminal(t, s, resetArgs("grace@example.test")...)
+	p.expect(t, "New password: ")
+	for deadline := time.Now().Add(10 * time.Second); p.echoes(t) && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+	}
+	p.cmd.Process.Signal(syscall.SIGTERM)
+	p.exit(t, 1, "cancelled")
+	if !p.echoes(t) {
+		t.Error("SIGTERM leaves the terminal silent")
 	}
 	if after := s.everything(t); after != before {
 		t.Fatal(before, after)
