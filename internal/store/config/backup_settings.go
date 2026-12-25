@@ -2,6 +2,10 @@ package config
 
 import (
 	"context"
+	"maps"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
@@ -34,4 +38,31 @@ func ReadBackupPlan(ctx context.Context, tx *sqlitex.Tx) (p BackupPlan, err erro
 		&p.LocalDir, &p.InstanceID, &p.MasterKeyID, &p.KeepCount, &p.SchemaVersion, &p.SetupCompletedAt, &p.LastSuccessAt,
 		&p.PreviousVersion)
 	return p, err
+}
+
+type BackupSettings struct {
+	Enabled, PreUpgrade, S3Enabled, S3PathStyle, S3SecretSet, S3NeedsReentry bool
+	ScheduleTime, LocalDir, S3Prefix, Timezone                               string
+	KeepCount, StaleAfterHours                                               int
+	S3Endpoint, S3Bucket, S3Region, S3AccessKey, LastError                   *string
+	LastSuccessAt, LastErrorAt                                               *int64
+}
+
+func ReadBackupSettings(ctx context.Context, tx *sqlitex.Tx) (s BackupSettings, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT b.enabled, b.pre_upgrade_enabled, b.s3_enabled, b.s3_path_style, b.s3_secret_enc IS NOT NULL,
+			b.s3_needs_reentry, b.schedule_time, b.local_dir, b.s3_prefix, h.timezone, b.keep_count, b.stale_after_hours, b.s3_endpoint,
+			b.s3_bucket, b.s3_region, b.s3_access_key, b.last_error, b.last_success_at, b.last_error_at
+		FROM backup_settings b JOIN hub_settings h`).Scan(&s.Enabled, &s.PreUpgrade, &s.S3Enabled, &s.S3PathStyle, &s.S3SecretSet,
+		&s.S3NeedsReentry, &s.ScheduleTime, &s.LocalDir, &s.S3Prefix, &s.Timezone, &s.KeepCount, &s.StaleAfterHours, &s.S3Endpoint,
+		&s.S3Bucket, &s.S3Region, &s.S3AccessKey, &s.LastError, &s.LastSuccessAt, &s.LastErrorAt)
+	return s, err
+}
+
+func UpdateBackupSettings(ctx context.Context, tx *sqlitex.Tx, columns map[string]any, now time.Time) error {
+	set, args := []string{"updated_at = ?"}, []any{now.Unix()}
+	for _, column := range slices.Sorted(maps.Keys(columns)) {
+		set, args = append(set, column+" = ?"), append(args, columns[column])
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE backup_settings SET "+strings.Join(set, ", "), args...)
+	return err
 }

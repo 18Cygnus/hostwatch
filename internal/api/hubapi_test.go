@@ -383,7 +383,7 @@ func TestFR_SETUP_06_1_2_4_OnboardingIsComputedFromData(t *testing.T) {
 	run(100, "failed")
 	want["backup_succeeded"] = true
 	check()
-	w.exec(t, `INSERT INTO audit_events (id, ts, actor_label, action, outcome) VALUES (?, 200, 'a', 'backup.test_target', 'ok')`, ids.New(ids.Audit, w.clock.Now()))
+	w.exec(t, `INSERT INTO audit_events (id, ts, actor_label, action, outcome, target_type, target_id) VALUES (?, 200, 'a', 'backup.test_target', 'ok', 'backup_target', 's3')`, ids.New(ids.Audit, w.clock.Now()))
 	want["s3_configured"] = true
 	check()
 	run(300, "failed")

@@ -279,6 +279,15 @@ func TestFR_AUTH_08_FR_AUTH_09_FR_INC_05_NoAdminActionShowsAReaderTheAdminOrASec
 	h.act(t, "testChannel", "", hook)
 	h.act(t, "deleteChannel", "", hook)
 	h.act(t, "updateHubSettings", `{"retention_incident_days":90}`)
+	h.act(t, "updateBackupSettings", `{"keep_count":3}`)
+	backup, _ := h.act(t, "runBackupNow", "").body["id"].(string)
+	for wait := time.Now().Add(10 * time.Second); !strings.Contains(send(t, h.hub, "GET", "/api/v1/backups/"+backup, "", h.admin).raw, `"status":"ok"`); {
+		if time.Now().After(wait) {
+			t.Fatal("the backup did not finish")
+		}
+		h.clock.Advance(time.Second)
+	}
+	h.act(t, "verifyBackup", "", backup)
 	h.act(t, "renameGroup", `{"name":"live"}`, last(h.ids["group_id"]))
 	h.act(t, "deleteGroup", "", last(h.ids["group_id"]))
 	h.act(t, "deleteTag", "", last(h.ids["tag_id"]))

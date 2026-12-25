@@ -117,3 +117,24 @@ func ForgetBackupFile(ctx context.Context, tx *sqlitex.Tx, id string) error {
 	_, err := tx.ExecContext(ctx, "UPDATE backup_runs SET local_path = NULL WHERE id = ?", id)
 	return err
 }
+
+func BackupRunByID(ctx context.Context, tx *sqlitex.Tx, id string) (BackupRun, error) {
+	runs, err := queryBackupRuns(ctx, tx, "WHERE b.id = ?", id)
+	if err == nil && len(runs) == 0 {
+		err = ErrNotFound
+	}
+	if err != nil {
+		return BackupRun{}, err
+	}
+	return runs[0], nil
+}
+
+func BackupRuns(ctx context.Context, tx *sqlitex.Tx, beforeStarted int64, beforeID string, limit int) ([]BackupRun, error) {
+	return queryBackupRuns(ctx, tx, "WHERE ?1 = '' OR (b.started_at, b.id) < (?2, ?1) ORDER BY b.started_at DESC, b.id DESC LIMIT ?3",
+		beforeID, beforeStarted, limit)
+}
+
+func MarkBackupVerified(ctx context.Context, tx *sqlitex.Tx, id string, now int64) error {
+	_, err := tx.ExecContext(ctx, "UPDATE backup_runs SET verified_at = ? WHERE id = ?", now, id)
+	return err
+}
