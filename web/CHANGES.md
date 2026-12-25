@@ -110,7 +110,7 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +.a-todo{white-space:pre-wrap;font-size:13px;line-height:1.6;color:var(--body);padding:10px 12px;border-radius:10px;background:var(--raise)}
 ```
 ```diff css/app.css
-+.a-guard,.a-dest,.m-warn,.m-err,.m-info{overflow-wrap:anywhere}.m-chk,.m-chk span,.set-lbl{min-width:0;overflow-wrap:anywhere}.set-row>.ghost{flex:none;white-space:nowrap}@container ulist (max-width: 520px){.arow{height:auto;min-height:50px;padding-block:7px}.a-name b{white-space:normal}.a-nm,.a-last{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}}
++.a-guard,.a-dest,.m-warn,.m-err,.m-info{overflow-wrap:anywhere}.m-chk,.m-chk span,.set-lbl{min-width:0;overflow-wrap:anywhere}.set-row>.ghost{flex:none;white-space:nowrap}@media (max-width:640px){@container ulist (max-width: 520px){.arow{height:auto;min-height:50px;padding-block:7px}.a-name b{white-space:normal}.a-nm,.a-last{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}}}
 ```
 ```diff css/app.css
 -.confirm-wrap{position:relative;display:inline-flex}

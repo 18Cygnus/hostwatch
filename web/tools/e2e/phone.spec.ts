@@ -600,6 +600,18 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     }
   });
 
+  test('FR_UI_08 Y8 on a tablet or desktop the rows of the rule list keep their height', async ({ browser }) => {
+    for (const width of [1024, 1100]) {
+      const page = await open(browser, width, 900, false);
+      await signIn(page);
+      await visit(page, 'alerts');
+      const row = page.locator('.arow', { hasText: ruleName });
+      await expect(row).toBeVisible({ timeout: 30_000 });
+      expect.soft(await height(row), `${width}`).toBe(50);
+      await page.context().close();
+    }
+  });
+
   const target = (locator: Locator) =>
     locator.evaluate((e) => {
       const box = e.getBoundingClientRect();
