@@ -502,7 +502,7 @@ func (o *Outbox) finish(ctx context.Context, d *delivery, elapsed time.Duration)
 			}
 			if d.early && !d.result.Final {
 				q := d.rows[i].Queued
-				s.State, s.Attempts, s.NextAttemptAt = "pending", q.Attempts, max(q.NextAttemptAt, now+int64(d.result.RetryAfter/time.Second))
+				s.State, s.Attempts, s.NextAttemptAt = "pending", q.Attempts, max(q.NextAttemptAt, now+int64(max(probeGap, d.result.RetryAfter)/time.Second))
 			}
 		} else if i > 0 {
 			s.Attempts = 0

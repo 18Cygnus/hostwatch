@@ -1370,6 +1370,17 @@ func TestFR_NOTIF_04_AnAttemptBroughtForwardIsNotCountedAndKeepsTenSecondsApart(
 	want(t, "its own time", w.net.times("phone")[8:], seconds(2560, 2560, 2560, 2560))
 }
 
+func TestFR_NOTIF_04_N3_TheRetryAfterAnAttemptBroughtForwardIsTenSecondsAwayToo(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	w.net.status(500)
+	w.alert(phone)
+	w.run(2557*time.Second, time.Second)
+	w.alert(phone)
+	w.run(20*time.Second, time.Second)
+	want(t, "sends", w.net.times("phone")[5:7], seconds(2557, 2567))
+}
+
 func TestFR_NOTIF_04_L6_3_ANewWakeAlertWaitsOutARetryAfter(t *testing.T) {
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
