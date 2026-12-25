@@ -1,0 +1,191 @@
+package hub
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/netguard"
+	"github.com/18cygnus/hostwatch/internal/secrets"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+	"github.com/18cygnus/hostwatch/internal/testkit"
+)
+
+var parts = []string{engineBeat, checkBeat, dispatcherBeat, senderBeat}
+
+func TestFR_HUB_14_EveryPartMustHaveWorkedInTheLastTwoMinutes(t *testing.T) {
+	for _, quiet := range parts {
+		fake := clock.NewFake(testkit.Epoch)
+		life := newVitals(fake)
+		for _, part := range parts {
+			if part != quiet {
+				life.beat(part)()
+			}
+		}
+		if err := life.silent(); err == nil || !strings.HasSuffix(err.Error(), "from "+quiet) {
+			t.Fatal("never seen since start: ", quiet, err)
+		}
+		life.beat(quiet)()
+		fake.Advance(2 * time.Minute)
+		if err := life.silent(); err != nil {
+			t.Fatal(quiet, err)
+		}
+		for _, part := range parts {
+			if part != quiet {
+				life.beat(part)()
+			}
+		}
+		fake.Advance(time.Nanosecond)
+		if err := life.silent(); err == nil || !strings.HasSuffix(err.Error(), "from "+quiet) {
+			t.Fatal("silent too long: ", quiet, err)
+		}
+		fake.Jump(-time.Hour)
+		life.beat(quiet)()
+		if err := life.silent(); err != nil {
+			t.Fatal("the wall clock is not asked: ", err)
+		}
+	}
+}
+
+func healthy(t *testing.T) (*sqlitex.DB, string, func(context.Context) error) {
+	t.Helper()
+	dir := t.TempDir()
+	db := openAt(t, dir)
+	life := newVitals(clock.NewFake(testkit.Epoch))
+	for _, part := range parts {
+		life.beat(part)()
+	}
+	return db, dir, life.health(db, dir)
+}
+
+func TestFR_HUB_14_B4_03_TheHubWritesBothDatabasesAndItsFolderBeforeItCalls(t *testing.T) {
+	db, dir, health := healthy(t)
+	for _, w := range []*sqlitex.Writer{db.Hostwatch.Writer, db.Metrics.Writer} {
+		statements(t, w, "SELECT 1")
+	}
+	size := func(name string) int64 {
+		info, err := os.Stat(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info.Size()
+	}
+	before := []int64{size("hostwatch.db-wal"), size("metrics.db-wal")}
+	if err := health(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if size("hostwatch.db-wal") <= before[0] || size("metrics.db-wal") <= before[1] {
+		t.Fatal("a database was not written: ", before, size("hostwatch.db-wal"), size("metrics.db-wal"))
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".heartbeat-probe")); !os.IsNotExist(err) {
+		t.Fatal("the probe file stays: ", err)
+	}
+	if os.Getuid() == 0 {
+		return
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0o700)
+	if err := health(t.Context()); err == nil || !strings.Contains(err.Error(), "permission denied") {
+		t.Fatal("a read-only data folder: ", err)
+	}
+}
+
+func TestFR_HUB_14_B4_02_AFrozenWriterIsNotHealthy(t *testing.T) {
+	for _, frozen := range []string{"hostwatch.db", "metrics.db"} {
+		t.Run(frozen, func(t *testing.T) {
+			t.Parallel()
+			db, _, health := healthy(t)
+			w := map[string]*sqlitex.Writer{"hostwatch.db": db.Hostwatch.Writer, "metrics.db": db.Metrics.Writer}[frozen]
+			held, release, done := make(chan struct{}), make(chan struct{}), make(chan error)
+			go func() {
+				done <- w.Do(context.Background(), func(*sqlitex.Tx) error {
+					close(held)
+					<-release
+					return nil
+				})
+			}()
+			<-held
+			err := health(t.Context())
+			close(release)
+			if <-done != nil || err == nil || !strings.HasPrefix(err.Error(), frozen+": ") {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+type stoppable struct {
+	*clock.Fake
+	stopped atomic.Int64
+}
+
+func (s *stoppable) After(d time.Duration) <-chan time.Time {
+	if time.Duration(s.stopped.Load()) == d {
+		return nil
+	}
+	return s.Fake.After(d)
+}
+
+func TestAC_SEC_17_FR_HUB_14_TheCallsStopWithinTwoMinutesOfAFrozenEvaluator(t *testing.T) {
+	real := newGuard
+	newGuard = func(*sqlitex.DB, Options) *netguard.Guard { return testkit.Guard() }
+	t.Cleanup(func() { newGuard = real })
+	var calls atomic.Int32
+	receiver := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
+	t.Cleanup(receiver.Close)
+
+	o, logs := options(t)
+	fake := &stoppable{Fake: clock.NewFake(testkit.Epoch)}
+	o.Clock, o.Timers = fake.Fake, fake
+	key, err := secrets.Create(t.Context(), o.Config.ConfigDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := openAt(t, o.Config.DataDir)
+	if err := db.Hostwatch.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec("UPDATE hub_settings SET heartbeat_url_enc = ?, heartbeat_key_id = ?",
+			key.Seal(secrets.HeartbeatURL(), []byte(receiver.URL)), key.ID())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	r := serveHub(t, o)
+	pass := func(d time.Duration) {
+		for range int(d / time.Second) {
+			fake.Advance(time.Second)
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	for end := time.Now().Add(30 * time.Second); calls.Load() < 3; {
+		if time.Now().After(end) {
+			t.Fatalf("a healthy hub made %d calls\n%s", calls.Load(), logs)
+		}
+		pass(time.Second)
+	}
+	fake.stopped.Store(int64(15 * time.Second))
+	pass(150 * time.Second)
+	time.Sleep(200 * time.Millisecond)
+	after := calls.Load()
+	pass(5 * time.Minute)
+	time.Sleep(200 * time.Millisecond)
+	if got := calls.Load(); got != after {
+		t.Fatalf("%d calls although the evaluator is frozen\n%s", got-after, logs)
+	}
+	if res, body := get(t, r.url+"/healthz"); res.StatusCode != 200 {
+		t.Fatal(res.StatusCode, body)
+	}
+	if want := "from the alert engine, the alert dispatcher"; !strings.Contains(logs.String(), want) {
+		t.Fatalf("the log does not say %q\n%s", want, logs)
+	}
+	r.shutdown(t)
+}

@@ -26,6 +26,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/secrets"
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+	"github.com/18cygnus/hostwatch/internal/testkit"
 )
 
 type hubWorld struct {
@@ -44,7 +45,7 @@ func newHubWorld(t *testing.T) *hubWorld {
 	log := slog.New(slog.NewTextHandler(lockedWriter{w.logs, make(chan struct{}, 1)}, nil))
 	feed := NewFeed(w.db, w.auth, w.clock, clock.RealTimers(), log)
 	feed.observe, feed.keepalive = 10*time.Millisecond, time.Hour
-	handlers := HubHandlers(w.db, w.auth, key, w.clock, log)
+	handlers := HubHandlers(w.db, w.auth, key, testkit.Guard(), w.clock, log)
 	for id, h := range AccountHandlers(w.auth, w.clock, log) {
 		handlers[id] = h
 	}

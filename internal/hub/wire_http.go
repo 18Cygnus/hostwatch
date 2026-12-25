@@ -11,6 +11,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/agentapi"
 	"github.com/18cygnus/hostwatch/internal/alert/dispatch"
 	"github.com/18cygnus/hostwatch/internal/api"
+	"github.com/18cygnus/hostwatch/internal/heartbeat"
 	"github.com/18cygnus/hostwatch/internal/httpx"
 	"github.com/18cygnus/hostwatch/internal/ingest"
 	"github.com/18cygnus/hostwatch/internal/notify"
@@ -42,23 +43,28 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	if err != nil {
 		return nil, err
 	}
-	stream, err := wireStream(ctx, db, accounts, account, key, o)
+	guard := newGuard(db, o)
+	stream, err := wireStream(ctx, db, accounts, account, key, guard, o)
 	if err != nil {
 		return nil, err
 	}
-	guard, publish := newGuard(db, o), stream["getStream"].(*api.Feed).Publish
+	publish, life := stream["getStream"].(*api.Feed).Publish, newVitals(o.Timers)
 	outbox := notify.NewOutbox(db, key, guard, publish, o.Clock, o.Log)
 	dispatcher := dispatch.New(db, o.Clock, dispatch.NoSuppression{}, outbox.Wake, publish, o.Log)
-	engine := wireAlert(ctx, db, stream, service, dispatcher.Wake, o)
+	outbox.Beat, dispatcher.Beat = life.beat(senderBeat), life.beat(dispatcherBeat)
+	engine := wireAlert(ctx, db, stream, service, dispatcher.Wake, life.beat(engineBeat), o)
 	routes := newMux(api.Config{Clock: o.Clock, Closing: ctx, Fallback: httpx.UI(o.UI, o.AppJS), Authorize: authorize(agents, users)},
 		account, setup, stream, wireHosts(db, service, engine, o), wireRules(db, stream, engine, o),
 		wireChannels(db, accounts, key, guard, stream, outbox.Wake, o),
-		wireChecks(ctx, db, stream, guard, engine, o), wireIncidents(db, accounts, engine, o),
+		wireChecks(ctx, db, stream, guard, engine, life.beat(checkBeat), o), wireIncidents(db, accounts, engine, o),
 		map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))}, agents.Handlers())
 	jobs := newJobs(db, o.Clock, o.Log)
 	o.background.Go(func() { jobs.run(ctx, o.Timers) })
 	o.background.Go(func() { outbox.Run(ctx, o.Timers) })
 	o.background.Go(func() { dispatcher.Run(ctx, o.Timers) })
+	pinger := &heartbeat.Sender{DB: db, Key: key, Client: guard, Health: life.health(db, o.Config.DataDir), Publish: publish,
+		Clock: o.Clock, Log: o.Log}
+	o.background.Go(func() { pinger.Run(ctx, o.Timers) })
 	return wrap(o, routes, currentPublicURL(ctx, db.Hostwatch, o.Log)), nil
 }
 
@@ -75,13 +81,17 @@ func writersAlive(db *sqlitex.DB) func(context.Context) error {
 }
 
 func answering(writers map[string]writer) error {
-	ctx, cancel := context.WithTimeout(context.Background(), healthBudget)
+	return within(healthBudget, writers, func(*sqlitex.Tx) error { return nil })
+}
+
+func within(budget time.Duration, writers map[string]writer, write func(*sqlitex.Tx) error) error {
+	ctx, cancel := context.WithTimeout(context.Background(), budget)
 	defer cancel()
 	results := make(chan error, len(writers))
 	for name, w := range writers {
 		go func() {
 			done := make(chan error, 1)
-			go func() { done <- w.Do(ctx, func(*sqlitex.Tx) error { return nil }) }()
+			go func() { done <- w.Do(ctx, write) }()
 			var err error
 			select {
 			case err = <-done:

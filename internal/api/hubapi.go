@@ -27,6 +27,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/ids"
 	"github.com/18cygnus/hostwatch/internal/secrets"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/version"
@@ -38,18 +39,22 @@ type hubAPI struct {
 	account
 	db      *sqlitex.DB
 	key     secrets.Key
+	guard   outbound
+	tests   *httpx.Limiter
 	started time.Time
 }
 
-func HubHandlers(db *sqlitex.DB, s *auth.Service, key secrets.Key, c clock.Clock, log *slog.Logger) map[string]http.Handler {
-	h := hubAPI{account{s, c, log}, db, key, c.Now()}
-	return h.handlers(map[string]func(http.ResponseWriter, *http.Request) error{
+func HubHandlers(db *sqlitex.DB, s *auth.Service, key secrets.Key, guard outbound, c clock.Clock, log *slog.Logger) map[string]http.Handler {
+	h := hubAPI{account{s, c, log}, db, key, guard, httpx.NewLimiter(c, testEvery, testBurst, limiterSize), c.Now()}
+	out := jsonHandlers(log, map[string]func(http.ResponseWriter, *http.Request) error{"testHeartbeat": h.testHeartbeat})
+	maps.Copy(out, h.handlers(map[string]func(http.ResponseWriter, *http.Request) error{
 		"getHubStatus":      h.status,
 		"getHubSettings":    h.settings,
 		"updateHubSettings": h.updateSettings,
 		"listAuditEvents":   h.auditEvents,
 		"listEvents":        h.events,
-	})
+	}))
+	return out
 }
 
 func (h hubAPI) status(w http.ResponseWriter, r *http.Request) error {
@@ -211,6 +216,14 @@ func (h hubAPI) updateSettings(w http.ResponseWriter, r *http.Request) error {
 		}
 		columns[field] = value
 	}
+	if target, _ := columns["heartbeat_url"].(*string); target != nil && len(bad) == 0 {
+		if no := targetRefusal(r.Context(), h.guard, *target); no != nil {
+			bad.require(false, "heartbeat_url", no.code, no.message)
+			if no.problem != "invalid_config" {
+				problem = no.problem
+			}
+		}
+	}
 	if len(bad) > 0 {
 		httpx.WriteProblem(w, r, httpx.Problem{Status: http.StatusUnprocessableEntity, Code: problem, Errors: bad})
 		return nil
@@ -223,6 +236,9 @@ func (h hubAPI) updateSettings(w http.ResponseWriter, r *http.Request) error {
 		p             = principalOf(r)
 	)
 	err := h.db.Hostwatch.Writer.Do(r.Context(), func(tx *sqlitex.Tx) (err error) {
+		if err := stillValid(h.auth.ValidIn(r.Context(), tx, p)); err != nil {
+			return err
+		}
 		if settings, before, err = readSettings(r.Context(), tx); err != nil {
 			return err
 		}
@@ -267,6 +283,12 @@ func (h hubAPI) updateSettings(w http.ResponseWriter, r *http.Request) error {
 	})
 	if err != nil {
 		return err
+	}
+	if slices.Contains(changed, "heartbeat_url") {
+		ctx := context.WithoutCancel(r.Context())
+		if err := h.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return storemetrics.ForgetHeartbeat(ctx, tx) }); err != nil {
+			h.log.Warn("the result of the previous heartbeat URL stays shown until the next call", "error", err)
+		}
 	}
 	oldURL, publicURL := address(before), address(after)
 	signedOut := cookieName(oldURL) != cookieName(publicURL)

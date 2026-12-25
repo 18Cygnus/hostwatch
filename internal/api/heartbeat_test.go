@@ -1,0 +1,212 @@
+package api
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+	"github.com/18cygnus/hostwatch/internal/testkit"
+)
+
+const heartbeatTest = "/api/v1/hub/heartbeat/test"
+
+func (w *hubWorld) receiver(t *testing.T) (url string, calls, answer *atomic.Int32) {
+	t.Helper()
+	calls, answer = &atomic.Int32{}, &atomic.Int32{}
+	answer.Store(200)
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		rw.WriteHeader(int(answer.Load()))
+	}))
+	t.Cleanup(server.Close)
+	return server.URL + "/ping/TESTTESTTESTSECRET", calls, answer
+}
+
+func (w *hubWorld) test(t *testing.T, as cred) *httptest.ResponseRecorder {
+	t.Helper()
+	return w.call(t, heartbeatTest, request{method: "POST", as: as})
+}
+
+func TestFR_HUB_05_B4_06_TheTestCallsTheSavedURLAndChangesNothingElse(t *testing.T) {
+	w := newHubWorld(t)
+	admin, viewer := w.people(t)
+	url, calls, answer := w.receiver(t)
+	if rec := w.test(t, admin); rec.Code != 409 || code(rec) != "heartbeat_not_configured" {
+		t.Fatal(rec.Code, rec.Body)
+	}
+	w.patch(t, admin, `{"heartbeat_url":"`+url+`"}`)
+	for name, who := range map[string]cred{"viewer": viewer, "read token": w.tokenFor(t, admin, "read")} {
+		if rec := w.test(t, who); rec.Code != 403 {
+			t.Fatal(name, rec.Code, rec.Body)
+		}
+	}
+	got := into[map[string]any](t, w.test(t, admin), 200)
+	if got["ok"] != true || got["http_status"] != 200.0 || got["error"] != nil || calls.Load() != 1 {
+		t.Fatal(got, calls.Load())
+	}
+	answer.Store(500)
+	rec := w.test(t, w.tokenFor(t, admin, "write"))
+	got = into[map[string]any](t, rec, 200)
+	if got["ok"] != false || got["http_status"] != 500.0 || got["error"] != "http_5xx (500)" || strings.Contains(rec.Body.String(), "SECRET") {
+		t.Fatal(rec.Body)
+	}
+	status := into[map[string]any](t, w.call(t, "/api/v1/hub/status", request{method: "GET", as: admin}), 200)
+	beat := status["heartbeat"].(map[string]any)
+	if beat["last_ok_at"] != nil || beat["last_error"] != nil || slices.Contains(status["warnings"].([]any), any("heartbeat_failing")) {
+		t.Fatal("a test is not the periodic call: ", status)
+	}
+	audits := w.strings(t, "SELECT target_type || ' ' || meta_json FROM audit_events WHERE action = 'hub.heartbeat_test' ORDER BY rowid")
+	if len(audits) != 2 || !strings.HasPrefix(audits[0], "hub_settings ") || !strings.Contains(audits[1], "http_5xx") || strings.Contains(strings.Join(audits, ""), "SECRET") {
+		t.Fatal(audits)
+	}
+	for range 3 {
+		if rec := w.test(t, admin); rec.Code != 200 {
+			t.Fatal(rec.Code, rec.Body)
+		}
+	}
+	rec = w.test(t, admin)
+	if rec.Code != 429 || code(rec) != "rate_limited" || rec.Header().Get("Retry-After") == "" || calls.Load() != 5 {
+		t.Fatal(rec.Code, rec.Body, calls.Load())
+	}
+}
+
+func TestFR_HUB_04_05_AnUnreadableURLAsksToBeEnteredAgain(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	url, calls, _ := w.receiver(t)
+	w.patch(t, admin, `{"heartbeat_url":"`+url+`"}`)
+	w.exec(t, "UPDATE hub_settings SET heartbeat_needs_reentry = 1")
+	if rec := w.test(t, admin); rec.Code != 409 || code(rec) != "secret_needs_reentry" {
+		t.Fatal(rec.Code, rec.Body)
+	}
+	w.exec(t, "UPDATE hub_settings SET heartbeat_needs_reentry = 0, heartbeat_url_enc = x'0001'")
+	if rec := w.test(t, admin); rec.Code != 409 || code(rec) != "secret_needs_reentry" || calls.Load() != 0 {
+		t.Fatal(rec.Code, rec.Body)
+	}
+}
+
+func TestFR_HUB_05_B4_05_ATargetTheHubMayNotReachIsNotSaved(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	for url, want := range map[string]string{
+		"http://10.0.0.5/TESTTESTTESTSECRET":            "target_blocked",
+		"http://192.168.1.9/TESTTESTTESTSECRET":         "target_blocked",
+		"http://169.254.169.254/TESTTESTTESTSECRET":     "target_blocked",
+		"http://[fd00:ec2::254]/TESTTESTTESTSECRET":     "target_blocked",
+		"http://2130706433/TESTTESTTESTSECRET":          "validation_failed",
+		"http://hé.example.test/TESTTESTTESTSECRET":     "validation_failed",
+		"http://example.test:99999/TESTTESTTESTSECRET":  "validation_failed",
+		"http://u:p@example.test/TESTTESTTESTSECRET":    "target_has_credentials",
+		"http://example.test/\\u0000TESTTESTTESTSECRET": "validation_failed",
+	} {
+		rec := w.call(t, settingsPath, request{method: "PATCH", as: admin, body: `{"heartbeat_url":"` + url + `","max_hosts":7}`})
+		if rec.Code != 422 || code(rec) != want || !strings.Contains(rec.Body.String(), `"heartbeat_url"`) || strings.Contains(rec.Body.String(), "SECRET") {
+			t.Errorf("%s: %d %s, want %s", url, rec.Code, rec.Body, want)
+		}
+	}
+	if stored := w.strings(t, "SELECT quote(heartbeat_url_enc) || ' ' || max_hosts FROM hub_settings"); stored[0] != "NULL 200" {
+		t.Fatal(stored)
+	}
+	w.patch(t, admin, `{"heartbeat_url":"http://unknown.invalid/x"}`)
+}
+
+func TestFR_HUB_05_B4_07_TheStatusAndTheBannerFollowTheLastCall(t *testing.T) {
+	w := newHubWorld(t)
+	admin, viewer := w.people(t)
+	url, _, _ := w.receiver(t)
+	w.patch(t, admin, `{"heartbeat_url":"`+url+`"}`)
+	read := func(as cred) (map[string]any, []any) {
+		t.Helper()
+		status := into[map[string]any](t, w.call(t, "/api/v1/hub/status", request{method: "GET", as: as}), 200)
+		return status["heartbeat"].(map[string]any), status["warnings"].([]any)
+	}
+	failing := func() {
+		w.metrics(t, `INSERT INTO metrics_meta (key, value, updated_at) VALUES ('heartbeat.last_ok', '1700000000', 1700000000),
+			('heartbeat.last_error', 'timeout', 1700000060)`)
+	}
+	failing()
+	beat, warnings := read(admin)
+	if beat["configured"] != true || beat["last_ok_at"] != "2023-11-14T22:13:20Z" || beat["last_error"] != "timeout" ||
+		beat["last_error_at"] != "2023-11-14T22:14:20Z" || !slices.Contains(warnings, any("heartbeat_failing")) {
+		t.Fatal(beat, warnings)
+	}
+	if _, seen := read(viewer); len(seen) != 0 {
+		t.Fatal(seen)
+	}
+	w.setPublicURL(t, "http://hub.example.test")
+	w.exec(t, "UPDATE hub_settings SET heartbeat_needs_reentry = 1")
+	cookie := admin
+	if _, warnings = read(cookie); slices.Contains(warnings, any("heartbeat_failing")) {
+		t.Fatal("the URL is not tried: ", warnings)
+	}
+	w.exec(t, "UPDATE hub_settings SET heartbeat_needs_reentry = 0")
+	if _, warnings = read(cookie); !slices.Contains(warnings, any("heartbeat_failing")) || !slices.Contains(warnings, any("public_url_not_https")) {
+		t.Fatal("two banners at once: ", warnings)
+	}
+	w.exec(t, "UPDATE hub_settings SET heartbeat_url_enc = NULL")
+	if _, warnings = read(cookie); slices.Contains(warnings, any("heartbeat_failing")) {
+		t.Fatal("removed: ", warnings)
+	}
+}
+
+func TestFR_HUB_05_B4_07_ANewOrRemovedURLForgetsTheOldResult(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	url, _, _ := w.receiver(t)
+	for _, body := range []string{`{"heartbeat_url":"` + url + `"}`, `{"heartbeat_url":null}`} {
+		w.metrics(t, `INSERT OR REPLACE INTO metrics_meta (key, value) VALUES ('heartbeat.last_ok', '1'), ('heartbeat.last_error', 'timeout')`)
+		w.patch(t, admin, `{"max_hosts":9}`)
+		if got := w.meta(t); got != 2 {
+			t.Fatal("another setting forgot the result: ", got)
+		}
+		w.patch(t, admin, body)
+		if got := w.meta(t); got != 0 {
+			t.Fatal(body, got)
+		}
+		w.patch(t, admin, `{"max_hosts":200}`)
+	}
+}
+
+func (w *hubWorld) meta(t *testing.T) (n int) {
+	t.Helper()
+	if err := w.db.Metrics.Reader.Do(context.Background(), func(tx *sqlitex.Tx) error {
+		return tx.QueryRow("SELECT count(*) FROM metrics_meta WHERE key GLOB 'heartbeat.*'").Scan(&n)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+type whileResolving struct {
+	outbound
+	meanwhile func()
+}
+
+func (g whileResolving) CheckURL(ctx context.Context, url string) error {
+	g.meanwhile()
+	return g.outbound.CheckURL(ctx, url)
+}
+
+func TestFR_HUB_05_AnAdminRevokedWhileTheTargetIsCheckedSavesNothing(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	p, err := w.auth.Session(t.Context(), admin.cookie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	guard := whileResolving{testkit.Guard(), func() { w.exec(t, "DELETE FROM sessions WHERE user_id = ?", p.User.ID) }}
+	handler := HubHandlers(w.db, w.auth, w.key, guard, w.clock, slog.New(slog.DiscardHandler))["updateHubSettings"]
+	rec := httptest.NewRecorder()
+	r := httptest.NewRequestWithContext(context.WithValue(t.Context(), principalKey{}, p), "PATCH", settingsPath,
+		strings.NewReader(`{"heartbeat_url":"https://hc.example.test/x"}`))
+	handler.ServeHTTP(rec, r)
+	if rec.Code != 401 || w.strings(t, "SELECT quote(heartbeat_url_enc) FROM hub_settings")[0] != "NULL" {
+		t.Fatal(rec.Code, rec.Body)
+	}
+}

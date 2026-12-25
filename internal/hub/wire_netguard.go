@@ -8,7 +8,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-func newGuard(db *sqlitex.DB, o Options) *netguard.Guard {
+var newGuard = func(db *sqlitex.DB, o Options) *netguard.Guard {
 	return netguard.New(func() bool {
 		allowed, err := storeconfig.AllowPrivateTargets(context.Background(), db.Hostwatch.Reader)
 		if err != nil {

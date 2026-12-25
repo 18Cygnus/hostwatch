@@ -26,7 +26,6 @@ var pending = []string{
 	"revokeUserSessions",
 	"runBackupNow",
 	"testBackupTarget",
-	"testHeartbeat",
 	"unmuteAlertRule",
 	"updateBackupSettings",
 	"updateMaintenanceWindow",
