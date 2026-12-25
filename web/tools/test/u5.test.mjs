@@ -788,3 +788,9 @@ test('FR_UI_01 U5 the host detail says it is loading before it says there are no
   assert.match(a.text('.hc-card'), /Loading…/);
   assert.doesNotMatch(a.text('.hc-card'), /No external uptime checks/);
 });
+
+test('FR_CHECK_08 U5_3 an uptime of two decimals is shown as the hub sent it', async (t) => {
+  const a = await open(t, { checks: [check('a', { uptime: { pct_24h: 81.85, pct_7d: 81.85, pct_90d: 81.85 } })] });
+  await until(() => a.$('.urow'), 'the list');
+  assert.equal(a.text('.urow .u-up'), '81.85%');
+});
