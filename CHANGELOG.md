@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- With the hub stopped, `hw user reset-password` sets a new password for an account, `hw user create-admin` makes an admin, and `hw public-url set` puts a mistyped public URL right. See “Lost the password” in `docs/deploy/hub.md`.
 - The API can invite people as admin or viewer, list and change accounts, and switch one off (`/api/v1/invites`, `/api/v1/users`, `/api/v1/admin/api-tokens`). Switching someone off ends their sessions and API tokens. An admin who is switched off or made a viewer also loses the invites and enrollment tokens they made.
 - Uptime checks: the hub asks a website (HTTP and HTTPS), a TCP port or a server (ping) on a schedule, and the Uptime checks page shows uptime over 24 hours, 7 and 90 days, response times, certificate expiry and a Run now button.
 - **Add host** can ping the new host from the hub.
