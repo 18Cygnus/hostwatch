@@ -593,5 +593,5 @@ func TestL7_1_D1ToD8_TheDispatchLawsHoldOverRandomSequences(t *testing.T) {
 	if sent < sequences || opened < sequences {
 		t.Fatalf("the sequences exercised nothing: %d incidents, %d messages", opened, sent)
 	}
-	t.Logf("%d sequences, %d incidents, %d messages, %d alerts named before their own time", sequences, opened, sent, mentions)
+	t.Logf("%d sequences, %d incidents, %d messages, %d alerts named within 300 s of their last message", sequences, opened, sent, mentions)
 }
