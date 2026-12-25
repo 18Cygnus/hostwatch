@@ -186,7 +186,7 @@ function certNotice(c){
 function noticesHTML(c){
   if (c.config_error === 'icmp_not_permitted') return [html`<div class="m-warn"><b>Ping is not allowed on the hub’s machine.</b> The target may well be up: the hub cannot send the ping that would tell.</div>`, PING_STEPS];
   if (c.config_error === 'hub_offline') return html`<div class="m-warn"><b>The hub has no way out to the network,</b> so this check is not running and the target is not counted as down. Check the network of the hub’s machine.</div>`;
-  if (isBlocked(c)) return html`<div class="m-warn"><b>The hub does not connect to the address this target points to.</b> Point the check at an address the hub may reach. Its own address and link-local ones are always refused, private ones unless the hub allows private targets.</div>`;
+  if (isBlocked(c)) return html`<div class="m-warn"><b>The hub does not connect to the address this target points to.</b> Point the check at an address the hub may reach. ${REFUSALS.never}${STORE.state.settings?.allow_private_targets === false ? ` ${PRIVATE_NOTE}` : ''}</div>`;
   return certNotice(c);
 }
 function kickHTMLOf(c){
@@ -363,6 +363,16 @@ addEventListener('popstate', e => {
   else if (e.state?.drawer && !U.drawer){ U.drawer = true; render(); }
 });
 
+function refusedAs(type, target){
+  let host = type === 'tcp' ? target.slice(0, target.lastIndexOf(':')) : target;
+  if (type === 'http') try { host = new URL(target).hostname; } catch { return 'never'; }
+  host = host.replace(/^\[|\]$/g, '').toLowerCase();
+  if (/^(localhost$|::1?$|fe80:|fd00:ec2::254$|127\.|0\.|169\.254\.|100\.100\.100\.200$|168\.63\.129\.16$)/.test(host)) return 'never';
+  if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|f[cd][0-9a-f]{2}:)/.test(host)) return 'private';
+  return /^[\d.]+$|:/.test(host) ? 'never' : 'name';
+}
+const REFUSALS = {private: 'It is on a private network.', name: 'If it points into your own network, that has to be allowed first.', never: 'Loopback, link-local and metadata addresses are always refused.'};
+const PRIVATE_NOTE = 'Private addresses, such as 192.168.1.10, are refused until an admin allows them: see docs/deploy/hub.md.';
 const TARGET_HINTS = {http: 'https://example.com/health', tcp: 'db.example.com:5432', icmp: 'server.example.com or 192.0.2.10'};
 function openHubCheck(id, preHost){
   const old = id ? {...HUB_CHECKS.find(c => c.id === id)} : null;
@@ -383,6 +393,7 @@ function openHubCheck(id, preHost){
       <div class="m-sec"><label>Protocol</label>${old ? html`<span>${TYPE_NAMES[type]}</span>` : html`<div class="seg" id="nc-type" role="group" aria-label="Protocol">${Object.entries(TYPE_NAMES).map(([key, name]) => html`<button class="btn" data-t="${key}" aria-pressed="${type === key}">${name}</button>`)}</div>`}</div>
       ${text('nc-name', 'Check name', 'name', 'Billing API')}
       ${text('nc-target', 'Target', 'target', TARGET_HINTS[type], 'mono')}
+      <div class="m-warn" id="nc-private" hidden></div>
       <p class="m-note" id="nc-moved" hidden>Earlier results and uptime stay with this check, also those of the old target.</p>
       <div class="m-grid">
         <div class="m-sec"><label>Attach to host</label>${hwSelectHTML('nc-host', hosts, start.host_id)}</div>
@@ -413,7 +424,7 @@ function openHubCheck(id, preHost){
       sync();
     };
     $('#nc-host').addEventListener('change', sync);
-    $('#nc-target').addEventListener('input', sync);
+    $('#nc-target').addEventListener('input', () => { $('#nc-private').hidden = true; sync(); });
     ui.body.onkeydown = e => { if (e.key === 'Enter' && e.target.matches('input:not([type=checkbox])')){ e.preventDefault(); $('#nc-save').click(); } };
     $('#nc-cancel').onclick = closeModal;
     $('#nc-save').onclick = e => save(e.currentTarget);
@@ -462,7 +473,10 @@ function openHubCheck(id, preHost){
       const fields = error.fields ?? [];
       fields.forEach(f => { f.message = f.message.replace('below interval_seconds', 'shorter than the time under Check every'); });
       if (error.code === 'invalid_target') fields.forEach(f => { f.message += ` Write it like ${TARGET_HINTS[type]}.`; });
-      if (error.code === 'target_blocked') fields.forEach(f => { f.message += ' Refused are the hub’s own address (loopback), link-local ones, and private ones unless the hub allows private targets.'; });
+      const as = error.code === 'target_blocked' && refusedAs(type, $('#nc-target').value.trim());
+      const offer = as && as !== 'never' && STORE.state.settings?.allow_private_targets === false;
+      if (as) fields.forEach(f => { f.message += ` ${REFUSALS[offer ? as : 'never']}`; });
+      if (offer) offerPrivate();
       unfold(fields.map(f => f.field));
       return showError(error, {button, inputs: inputs()});
     }
@@ -480,6 +494,22 @@ function openHubCheck(id, preHost){
       toast(`Created check “${saved.name}”. The first result can take a minute when the target does not answer.`);
     }
     readChecksAgain();
+  }
+  function offerPrivate(){
+    const box = $('#nc-private');
+    setHTML(box, html`Checks and channels may then reach machines on your own network. <button class="ghost btn" id="nc-allow">Allow private addresses</button>`);
+    box.hidden = false;
+    $('#nc-allow').onclick = async e => {
+      const button = e.currentTarget;
+      button.disabled = true;
+      try { await STORE.request('PATCH', '/hub/settings', {allow_private_targets: true}); }
+      catch (error) { button.disabled = false; return showError(error); }
+      if (!alive()) return;
+      box.textContent = `Private addresses are allowed now. ${old ? 'Save' : 'Create'} the check again.`;
+      $('#nc-target-err').hidden = true;
+      $('#nc-target').setAttribute('aria-invalid', 'false');
+      $('#nc-save').focus();
+    };
   }
   function remove(){
     confirmIn(ui, {id: 'nc-delete', keep: 'Keep check', remove: 'Delete check', text: html`<b>Delete ${old.name}?</b> The hub stops checking it, closes what it is alerting about and removes its results.`,

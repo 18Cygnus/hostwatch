@@ -37,7 +37,7 @@ export const check = (id, more = {}) => ({
 });
 
 export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', name = 'Ada Lovelace', settings = {}, version = '1.0.0', tested = false } = {}) {
-  const hub = { down: false, signedIn: true, hosts, events, role, name, settings: { timezone: 'Asia/Tokyo', quiet_enabled: true, ...settings }, version, calls: [], streams: [], routes: {}, groups: [{ id: 'grp_0', name: 'Ungrouped', is_system: true }, { id: 'grp_1', name: 'Production', is_system: false }, { id: 'grp_x', name: 'External', is_system: true }], tags: [{ id: 'tag_1', name: 'db' }], tokens: [], onboarding: { host_added: hosts.length > 0, channel_tested: tested, heartbeat_configured: false, s3_configured: false, backup_succeeded: false }, dismissed: null };
+  const hub = { down: false, signedIn: true, hosts, events, role, name, settings: { timezone: 'Asia/Tokyo', quiet_enabled: true, allow_private_targets: false, ...settings }, version, calls: [], streams: [], routes: {}, groups: [{ id: 'grp_0', name: 'Ungrouped', is_system: true }, { id: 'grp_1', name: 'Production', is_system: false }, { id: 'grp_x', name: 'External', is_system: true }], tags: [{ id: 'tag_1', name: 'db' }], tokens: [], onboarding: { host_added: hosts.length > 0, channel_tested: tested, heartbeat_configured: false, s3_configured: false, backup_succeeded: false }, dismissed: null };
   Object.assign(hub, { checks: [], history: {}, recent: {}, series: null, incidents: [], runResult: result({ trigger: 'manual' }) });
   Object.assign(hub, { rules: [], channels: [], presets: [preset('ram_low', 'RAM running out')], episodes: {}, values: {}, testResult: { ok: true, latency_ms: 42, http_status: 200, error: null } });
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -135,12 +135,13 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
     'POST /api/v1/enrollment-tokens': (body) => {
       const id = `ent_${hub.tokens.length + 1}`;
       const secret = `hwe_TESTTESTTEST${hub.tokens.length + 1}`;
-      const token = { id, status: 'active', expires_at: at(body.ttl_seconds * 1000), use_count: 0, hosts: [], asked: body };
+      const token = { id, auto_ping: !!body.auto_ping, status: 'active', expires_at: at(body.ttl_seconds * 1000), use_count: 0, hosts: [], asked: body };
       hub.tokens.push(token);
       const url = hub.publicUrl ?? 'https://hub.example.net';
       return json({ token, secret, install: { hub_url: url, install_script_url: `${url}/install.sh`, one_liner: `curl -fsSL ${url}/install.sh | sudo sh -s -- --token ${secret}`, docker_compose: `services:\n  agent:\n    environment:\n      HW_TOKEN: ${secret}\n` } });
     },
     'GET /api/v1/hub/settings': () => json(hub.settings),
+    'PATCH /api/v1/hub/settings': (body) => json(Object.assign(hub.settings, body)),
     'GET /api/v1/hosts': () => json({ items: hub.hosts, next_cursor: null }),
     'GET /api/v1/events': () => json({ items: hub.events, next_cursor: null }),
   };

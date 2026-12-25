@@ -50,7 +50,7 @@ function syncBanner(){
    One list, one attribute, one click gate; the banner says "read-only" so the reason is on screen, not only on hover. */
 const readOnly = () => LIVE.state === 'stale' || LIVE.state === 'offline';
 const RO_SEL = ['hostpause', 'hostedit', 'dismisssteps', 'urun', 'upause', 'move', 'incmute', 'atoggle', 'amenu', 'amute', 'aunmute', 'aurg', 'aquiet', 'atest', 'apreset', 'addhost', 'newcheck', 'uedit', 'newrule', 'aedit', 'adup', 'chartalert', 'newwin', 'newchan', 'chedit', 'lsrc', 'lsrcall', 'areset', 'alogpick']
-  .map(a => `[data-act="${a}"]`).concat('#ah-create', '#ah-change', '#he-save', '#he-delete', '#he-delete-yes', '#nc-save', '#nc-delete', '#nc-delete-yes', '#re-save', '#re-delete', '#re-delete-yes', '#mw-save', '#ch-save', '#ch-delete', '#ch-delete-yes', '#ch-test').join(',');
+  .map(a => `[data-act="${a}"]`).concat('#ah-create', '#ah-change', '#he-save', '#he-delete', '#he-delete-yes', '#nc-save', '#nc-delete', '#nc-delete-yes', '#nc-allow', '#re-save', '#re-delete', '#re-delete-yes', '#mw-save', '#ch-save', '#ch-delete', '#ch-delete-yes', '#ch-test').join(',');
 const RO_WHY = 'Needs a connection. Reconnect first.';
 const WRITE_SEL = RO_SEL + ',[data-act=check]';
 function syncReadOnly(root = document){

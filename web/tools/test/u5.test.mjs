@@ -192,7 +192,7 @@ test('FR_CHECK_12 U5_2 what the hub refuses is shown beside its field, also a fo
     a.hub.routes['POST /api/v1/checks'] = () => problem(422, code, { errors: [{ field, code: 'invalid_format', message }] });
   };
   for (const [code, field, message, input, said] of [
-    ['target_blocked', 'target', 'The hub does not connect to this address.', '#nc-target', /does not connect.*loopback.*private/],
+    ['target_blocked', 'target', 'The hub does not connect to this address.', '#nc-target', /does not connect.*Loopback, link-local and metadata addresses are always refused/],
     ['target_has_credentials', 'target', 'Remove the user name and password from the URL.', '#nc-target', /Remove the user name/],
     ['invalid_target', 'target', 'Not a valid target for this type of check.', '#nc-target', /Not a valid target/],
     ['validation_failed', 'timeout_seconds', 'Must be below interval_seconds.', '#nc-timeout', /shorter than the time under Check every/],
@@ -904,4 +904,52 @@ test('FR_CHECK_10 U5_5 the detail says that the target was changed, to who may k
   await paneReady(viewer, 'shop');
   assert.equal(calls(viewer.hub, 'GET /api/v1/audit-events').length, 0);
   assert.doesNotMatch(viewer.text('.udet'), /target was changed/);
+});
+
+const blocked = () => problem(422, 'target_blocked', { errors: [{ field: 'target', code: 'invalid_format', message: 'The hub does not connect to this address.' }] });
+
+test('FR_CHECK_12 U5_2 a refused private address can be allowed where it was typed, and the form is saved as it stands', async (t) => {
+  const a = await open(t);
+  a.hub.routes['POST /api/v1/checks'] = blocked;
+  a.$('#top [data-act=newcheck]').click();
+  await until(() => a.$('#nc-save'), 'the form');
+  a.type('#nc-name', 'NAS');
+  for (const [kind, target, offered] of [['http', 'http://127.0.0.1:9', false], ['http', 'http://[::1]/', false], ['tcp', 'localhost:22', false], ['icmp', '169.254.169.254', false], ['icmp', 'fd00:ec2::254', false], ['tcp', '10.1.2.3:22', true], ['icmp', 'fd12::1', true], ['icmp', '100.64.0.9', true], ['tcp', 'nas.home:22', true], ['http', 'http://192.168.1.10/', true]]) {
+    a.$(`#nc-type [data-t=${kind}]`).click();
+    a.type('#nc-target', target);
+    assert.equal(a.$('#nc-private').hidden, true, `${target} before`);
+    await until(() => !a.$('#nc-save').disabled, 'ready');
+    a.$('#nc-save').click();
+    await until(() => a.text('#nc-target-err').startsWith('The hub does not connect'), target);
+    assert.equal(a.$('#nc-private').hidden, !offered, target);
+    assert.match(a.text('#nc-target-err'), offered ? /private network|your own network/ : /Loopback, link-local and metadata addresses are always refused\./, target);
+  }
+  assert.match(a.text('#nc-private'), /^Checks and channels may then reach machines on your own network\. ?Allow private addresses$/);
+  assert.equal(calls(a.hub, 'PATCH /api/v1/hub/settings').length, 0);
+  a.$('#nc-allow').click();
+  await until(() => /allowed now\. Create the check again\./.test(a.text('#nc-private')), 'the answer');
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/hub/settings')[0].body, { allow_private_targets: true });
+  assert.equal(a.$('#nc-target-err').hidden, true);
+  assert.equal(a.$('#nc-target').value, 'http://192.168.1.10/');
+  assert.equal(a.$('#nc-name').value, 'NAS');
+  delete a.hub.routes['POST /api/v1/checks'];
+  a.$('#nc-save').click();
+  await until(() => a.$('#modal-scrim').hidden && a.$('.urow'), 'saved');
+  assert.equal(calls(a.hub, 'POST /api/v1/checks').at(-1).body.target, 'http://192.168.1.10/');
+});
+
+test('FR_CHECK_12 U5_2 nothing is offered once private addresses are allowed, and the notice of a blocked check says how', async (t) => {
+  const meta = check('meta', { status: 'crit', last_result: result({ ok: false, error: 'blocked', latency_ms: null, status_code: null }) });
+  const a = await open(t, { checks: [meta] });
+  await paneReady(a, 'meta');
+  assert.match(a.text('.udet'), /Private addresses, such as 192\.168\.1\.10, are refused until an admin allows them: see docs\/deploy\/hub\.md\./);
+  const allowed = await open(t, { settings: { allow_private_targets: true } });
+  allowed.hub.routes['POST /api/v1/checks'] = blocked;
+  allowed.$('#top [data-act=newcheck]').click();
+  await until(() => allowed.$('#nc-save'), 'the form');
+  allowed.type('#nc-name', 'NAS');
+  allowed.type('#nc-target', 'http://nas.home/');
+  allowed.$('#nc-save').click();
+  await until(() => /always refused/.test(allowed.text('#nc-target-err')), 'the refusal');
+  assert.equal(allowed.$('#nc-private').hidden, true);
 });
