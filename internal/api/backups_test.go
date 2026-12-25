@@ -740,8 +740,8 @@ func TestFR_BACKUP_01_4_AC_SEC_20_B1_08_WhereTheBackupsMayGo(t *testing.T) {
 	for _, dir := range []string{filepath.Join(root, "good"), "relative", "backups"} {
 		body, _ := json.Marshal(map[string]string{"local_dir": dir})
 		w.patch(t, string(body), 200)
-		marked, err := os.Stat(filepath.Join(w.backups.Folder(dir), ".hostwatch"))
-		if left, _ := filepath.Glob(filepath.Join(w.backups.Folder(dir), ".hostwatch-*")); len(left) != 0 || err != nil || marked.Mode().Perm() != 0o600 {
+		marked, err := os.Stat(filepath.Join(folderOf(w, dir), ".hostwatch"))
+		if left, _ := filepath.Glob(filepath.Join(folderOf(w, dir), ".hostwatch-*")); len(left) != 0 || err != nil || marked.Mode().Perm() != 0o600 {
 			t.Fatal("saving the folder left the probe or no mark", left, err)
 		}
 		if got := w.backUp(t); got.Status != "ok" || !got.Downloadable {
@@ -791,4 +791,11 @@ func TestFR_BACKUP_01_4_AFolderWhoseDiskIsMissingCannotBeSavedBack(t *testing.T)
 	if left, _ := filepath.Glob(filepath.Join(disk, "*")); len(left) != 0 {
 		t.Fatal("a refused request wrote", left)
 	}
+}
+
+func folderOf(w *backupWorld, dir string) string {
+	if filepath.IsAbs(dir) {
+		return dir
+	}
+	return filepath.Join(w.dbDir, dir)
 }

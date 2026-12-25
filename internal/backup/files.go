@@ -7,17 +7,80 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
+	"time"
 
+	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/secrets"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-var ErrNotLocal = errors.New("backup: there is no local archive")
+var (
+	ErrNotLocal = errors.New("backup: there is no local archive")
+	ErrHung     = errors.New("backup: the backup folder does not answer")
 
-func (s *Service) Folder(dir string) string { return s.resolve(dir) }
+	patience = 2 * time.Second
+)
 
-func (s *Service) Local(run storeconfig.BackupRun) (path string, ok bool) {
+func answered[T any](s *Service, folder string, ask func() T) (out T, ok bool) {
+	turn, _ := s.asking.LoadOrStore(filepath.Clean(folder), make(chan struct{}, 1))
+	asking, limit := turn.(chan struct{}), clock.After(patience)
+	select {
+	case asking <- struct{}{}:
+	case <-limit:
+		return out, false
+	}
+	answer := make(chan T, 1)
+	go func() {
+		defer func() { <-asking }()
+		answer <- ask()
+	}()
+	select {
+	case out = <-answer:
+		return out, true
+	case <-limit:
+		return out, false
+	}
+}
+
+func (s *Service) Free(dir string) *int64 {
+	folder := s.resolve(dir)
+	free, _ := answered(s, folder, func() *int64 {
+		var disk syscall.Statfs_t
+		if syscall.Statfs(folder, &disk) != nil {
+			return nil
+		}
+		free := int64(disk.Bavail) * disk.Bsize
+		return &free
+	})
+	return free
+}
+
+func (s *Service) Local(runs ...storeconfig.BackupRun) []bool {
+	out, hung := make([]bool, len(runs)), map[string]bool{}
+	for i, run := range runs {
+		if run.Status != "ok" || run.LocalDeletedAt != nil || run.LocalPath == nil {
+			continue
+		}
+		folder := s.home(run)
+		if hung[folder] {
+			continue
+		}
+		local, answering := answered(s, folder, func() bool { _, ok := s.local(run); return ok })
+		out[i], hung[folder] = local, !answering
+	}
+	return out
+}
+
+func (s *Service) home(run storeconfig.BackupRun) string {
+	if run.LocalPath == nil {
+		return ""
+	}
+	return filepath.Dir(s.resolve(*run.LocalPath))
+}
+
+func (s *Service) local(run storeconfig.BackupRun) (path string, ok bool) {
 	if run.Status != "ok" || run.LocalDeletedAt != nil || run.LocalPath == nil {
 		return "", false
 	}
@@ -27,11 +90,22 @@ func (s *Service) Local(run storeconfig.BackupRun) (path string, ok bool) {
 }
 
 func (s *Service) Open(run storeconfig.BackupRun) (*os.File, error) {
-	path, ok := s.Local(run)
-	if !ok {
-		return nil, ErrNotLocal
+	type opened struct {
+		file *os.File
+		err  error
 	}
-	return os.Open(path)
+	got, answering := answered(s, s.home(run), func() opened {
+		path, ok := s.local(run)
+		if !ok {
+			return opened{err: ErrNotLocal}
+		}
+		file, err := os.Open(path)
+		return opened{file, err}
+	})
+	if !answering {
+		return nil, ErrHung
+	}
+	return got.file, got.err
 }
 
 type Verification struct {
@@ -40,10 +114,12 @@ type Verification struct {
 }
 
 func (s *Service) Verify(ctx context.Context, run storeconfig.BackupRun) (v Verification, err error) {
-	path, ok := s.Local(run)
-	if !ok {
-		return v, ErrNotLocal
+	gate, err := s.Open(run)
+	if err != nil {
+		return v, err
 	}
+	gate.Close()
+	path := gate.Name()
 	select {
 	case s.verifying <- struct{}{}:
 		defer func() { <-s.verifying }()
@@ -99,6 +175,14 @@ func (s *Service) Verify(ctx context.Context, run storeconfig.BackupRun) (v Veri
 }
 
 func (s *Service) CheckFolder(ctx context.Context, folder, configDir string, lookup func(string) (string, bool)) (problem string) {
+	problem, answering := answered(s, s.resolve(folder), func() string { return s.checkFolder(ctx, folder, configDir, lookup) })
+	if !answering {
+		return "The folder does not answer. Is its disk or network share connected?"
+	}
+	return problem
+}
+
+func (s *Service) checkFolder(ctx context.Context, folder, configDir string, lookup func(string) (string, bool)) (problem string) {
 	dir, fresh := filepath.Clean(s.resolve(folder)), false
 	if folder == defaultFolder {
 		var err error

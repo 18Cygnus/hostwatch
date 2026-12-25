@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -52,6 +53,7 @@ type Service struct {
 	unsettled atomic.Bool
 	manual    chan storeconfig.BackupRun
 	verifying chan struct{}
+	asking    sync.Map
 }
 
 func New(db sqlitex.File, dataDir string, c clock.Clock, log *slog.Logger) *Service {
@@ -238,8 +240,13 @@ func (s *Service) begin(ctx context.Context, trigger string, userID *string, als
 	now := s.clock.Now()
 	stem := "backup-" + now.UTC().Format(stampLayout) + "-" + tag(plan.InstanceID)
 	name := stem + ".tar.gz"
+	dir := s.resolve(plan.LocalDir)
 	for n := 2; ; n++ {
-		if _, err := os.Lstat(filepath.Join(s.resolve(plan.LocalDir), name)); err != nil {
+		taken, answering := answered(s, dir, func() bool {
+			_, err := os.Lstat(filepath.Join(dir, name))
+			return err == nil
+		})
+		if !answering || !taken {
 			break
 		}
 		name = fmt.Sprintf("%s-%d.tar.gz", stem, n)

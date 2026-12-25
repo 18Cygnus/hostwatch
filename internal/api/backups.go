@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/audit"
@@ -78,7 +77,10 @@ func moment(seconds *int64) *time.Time {
 }
 
 func (v backupsAPI) view(r storeconfig.BackupRun) backupView {
-	_, local := v.backups.Local(r)
+	return viewBackup(r, v.backups.Local(r)[0])
+}
+
+func viewBackup(r storeconfig.BackupRun, local bool) backupView {
 	out := backupView{ID: r.ID, Trigger: r.Trigger, Status: r.Status, StartedAt: utc(r.StartedAt), FinishedAt: moment(r.FinishedAt),
 		SizeBytes: r.SizeBytes, SHA256: r.SHA256, AppVersion: r.AppVersion, SchemaVersion: r.SchemaVersion, MasterKeyID: r.MasterKeyID,
 		LocalDeletedAt: moment(r.LocalDeletedAt), S3Status: r.S3Status, S3Key: r.S3Key, VerifiedAt: moment(r.VerifiedAt), Error: r.Error,
@@ -129,8 +131,8 @@ func (v backupsAPI) list(w http.ResponseWriter, r *http.Request) error {
 		next := base64.RawURLEncoding.EncodeToString([]byte(strconv.FormatInt(last.StartedAt, 10) + "." + last.ID))
 		page.NextCursor = &next
 	}
-	for _, run := range runs {
-		page.Items = append(page.Items, v.view(run))
+	for i, local := range v.backups.Local(runs...) {
+		page.Items = append(page.Items, viewBackup(runs[i], local))
 	}
 	return respond(w, http.StatusOK, page)
 }
@@ -158,8 +160,14 @@ func (v backupsAPI) run(w http.ResponseWriter, r *http.Request) error {
 	return respond(w, http.StatusAccepted, v.view(run))
 }
 
-func notLocal() error {
-	return refusal{Status: http.StatusNotFound, Code: "backup_not_local", Detail: "There is no local archive of this backup."}
+func unopened(err error) error {
+	switch {
+	case errors.Is(err, backup.ErrNotLocal):
+		return refusal{Status: http.StatusNotFound, Code: "backup_not_local", Detail: "There is no local archive of this backup."}
+	case errors.Is(err, backup.ErrHung):
+		return refusal{Status: http.StatusServiceUnavailable, Code: "unavailable", Detail: "The backup folder does not answer. Is its disk or network share connected?"}
+	}
+	return err
 }
 
 func (v backupsAPI) download(w http.ResponseWriter, r *http.Request) error {
@@ -168,11 +176,8 @@ func (v backupsAPI) download(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	archive, err := v.backups.Open(run)
-	if errors.Is(err, backup.ErrNotLocal) {
-		return notLocal()
-	}
 	if err != nil {
-		return err
+		return unopened(err)
 	}
 	defer archive.Close()
 	sum := sha256.New()
@@ -216,11 +221,8 @@ func (v backupsAPI) verify(w http.ResponseWriter, r *http.Request) error {
 	}
 	httpx.NoWriteDeadline(w)
 	result, err := v.backups.Verify(r.Context(), run)
-	if errors.Is(err, backup.ErrNotLocal) {
-		return notLocal()
-	}
 	if err != nil {
-		return err
+		return unopened(err)
 	}
 	var at time.Time
 	if err := v.write(r.Context(), func(tx *sqlitex.Tx, now time.Time) error {
@@ -266,25 +268,27 @@ type settingsView struct {
 	BucketWarning     string     `json:"bucket_warning"`
 }
 
-func (v backupsAPI) viewSettings(s storeconfig.BackupSettings) settingsView {
-	out := settingsView{s.Enabled, s.ScheduleTime, s.KeepCount, s.LocalDir, s.PreUpgrade, s.StaleAfterHours, s.S3Enabled, s.S3Endpoint,
+func viewSettings(s storeconfig.BackupSettings) settingsView {
+	return settingsView{s.Enabled, s.ScheduleTime, s.KeepCount, s.LocalDir, s.PreUpgrade, s.StaleAfterHours, s.S3Enabled, s.S3Endpoint,
 		s.S3Bucket, s.S3Region, s.S3Prefix, s.S3PathStyle, s.S3AccessKey, s.S3SecretSet, s.S3NeedsReentry, s.Timezone,
 		moment(s.LastSuccessAt), s.LastError, moment(s.LastErrorAt), nil, bucketWarning}
-	var disk syscall.Statfs_t
-	if syscall.Statfs(v.backups.Folder(s.LocalDir), &disk) == nil {
-		free := int64(disk.Bavail) * disk.Bsize
-		out.LocalFreeBytes = &free
-	}
+}
+
+func (v backupsAPI) viewWithSpace(s storeconfig.BackupSettings) settingsView {
+	out := viewSettings(s)
+	out.LocalFreeBytes = v.backups.Free(s.LocalDir)
 	return out
 }
 
 func (v backupsAPI) settings(r *http.Request) (any, error) {
 	var s storeconfig.BackupSettings
-	err := v.read(r, func(tx *sqlitex.Tx) (err error) {
+	if err := v.read(r, func(tx *sqlitex.Tx) (err error) {
 		s, err = storeconfig.ReadBackupSettings(r.Context(), tx)
 		return err
-	})
-	return v.viewSettings(s), err
+	}); err != nil {
+		return nil, err
+	}
+	return v.viewWithSpace(s), nil
 }
 
 var (
@@ -344,7 +348,7 @@ func (v backupsAPI) updateSettings(w http.ResponseWriter, r *http.Request) error
 	}); err != nil {
 		return err
 	}
-	stored, err := json.Marshal(v.viewSettings(before))
+	stored, err := json.Marshal(viewSettings(before))
 	if err != nil {
 		return err
 	}
@@ -382,5 +386,5 @@ func (v backupsAPI) updateSettings(w http.ResponseWriter, r *http.Request) error
 		}
 		v.publish("hub.status_changed", struct{}{})
 	}
-	return respond(w, http.StatusOK, v.viewSettings(after))
+	return respond(w, http.StatusOK, v.viewWithSpace(after))
 }
