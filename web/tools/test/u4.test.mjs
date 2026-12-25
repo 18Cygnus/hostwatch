@@ -797,3 +797,22 @@ test('FR_UI_03 U4_6 the counts and the open list are read once for the badge and
   await pause(400);
   assert.deepEqual(a.hub.calls.slice(before).map((c) => c.key.replace('GET /api/v1/', '')).filter((key) => key.startsWith('incidents')).sort(), ['incidents', 'incidents/summary']);
 });
+
+test('FR_UI_13 U4_6 a new incident does not push the rows under the finger down', async (t) => {
+  const a = await open(t, { incidents: fleet(30) });
+  await until(() => a.rows().length === 30, 'the list');
+  const ilist = () => a.$('.ilist');
+  a.app.window.Element.prototype.getBoundingClientRect = function () {
+    const rows = [...a.app.document.querySelectorAll('.inbox .inc')], n = rows.indexOf(this);
+    const top = n < 0 ? 0 : n * 100 - ilist().scrollTop;
+    return { top, bottom: top + (n < 0 ? 600 : 100), left: 0, right: 300, width: 300, height: n < 0 ? 600 : 100 };
+  };
+  ilist().scrollTop = 1000;
+  a.hub.open(incident('fresh', { title: 'fresh', opened_at: at() }));
+  await until(() => a.rows()[0] === 'fresh', 'the new one');
+  assert.equal(ilist().scrollTop, 1100);
+  ilist().scrollTop = 0;
+  a.hub.open(incident('newer', { title: 'newer', opened_at: at(1000) }));
+  await until(() => a.rows()[0] === 'newer', 'the newest');
+  assert.equal(ilist().scrollTop, 0, 'at the top the new one comes into view');
+});

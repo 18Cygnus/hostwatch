@@ -76,6 +76,20 @@ function hubLabel(){
   return html`<span class="${row?.isHost ? 'mono' : ''}">${row?.subject ?? ''}</span>`;
 }
 
+function holdRows(){
+  const view = document.getElementById('view'), scroller = () => isMobile() ? view : view.querySelector('.ilist');
+  const rows = () => [...view.querySelectorAll('.inbox .inc')], of = () => view.querySelector('.ilist')?.dataset.of, shown = of();
+  if (!scroller()?.scrollTop) return null;
+  const edge = scroller().getBoundingClientRect().top;
+  const seen = rows().map(row => [row.dataset.arg, row.getBoundingClientRect()]).filter(([, box]) => box.height && box.bottom > edge);
+  return () => {
+    if (of() !== shown) return;
+    for (const [id, box] of seen){
+      const row = rows().find(r => r.dataset.arg === id);
+      if (row){ scroller().scrollTop += row.getBoundingClientRect().top - box.top; return; }
+    }
+  };
+}
 function hubRouteIncident(id){
   const view = document.getElementById('view');
   if (id && (id !== S.inc || !mIncOpen)){
