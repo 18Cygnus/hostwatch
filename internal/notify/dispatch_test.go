@@ -542,7 +542,7 @@ func TestFR_ALERT_06_D7_AfterADayAsleepOneReminderPerIncidentAndOneMessagePerHos
 	s.restart()
 	s.wire()
 	s.elapse(time.Hour, 15*time.Second)
-	want(t, "messages", s.sent()[1:], []string{"1m30s phone p5 Still firing: 2 alerts on web"})
+	want(t, "messages", s.sent()[1:], []string{"6m30s phone p5 Still firing: 2 alerts on web"})
 }
 
 func TestFR_ALERT_12_1_D1_ALogAlertIsNeverSent(t *testing.T) {

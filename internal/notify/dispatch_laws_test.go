@@ -498,6 +498,27 @@ func (s *law) judge() {
 	}
 }
 
+func TestFR_ALERT_06_D7_AHubThatWasOffRemindsOfNothingThatEndedMeanwhile(t *testing.T) {
+	s := newLaw(t, newQueueWorld(t), 1)
+	s.elapse(3 * time.Minute)
+	disk, host, check := s.hosts[1], s.hosts[2], s.checks[1]
+	disk.disk, host.up, check.failing = 99, false, true
+	s.elapse(20 * time.Minute)
+	if got := len(s.net.received()); got < 3 {
+		t.Fatal(got)
+	}
+	s.clock.Advance(8 * time.Hour)
+	before := len(s.net.received())
+	disk.disk, host.up, check.failing = 20, true, false
+	s.boot()
+	s.elapse(20 * time.Minute)
+	for _, p := range s.net.received()[before:] {
+		if !strings.HasPrefix(p.title, "Recovered: ") {
+			t.Error(p.at, p.title)
+		}
+	}
+}
+
 func TestL7_1_D1ToD8_TheDispatchLawsHoldOverRandomSequences(t *testing.T) {
 	sequences, first := 6, 0
 	if n, err := strconv.Atoi(os.Getenv("HW_LAW_SEQUENCES")); err == nil {

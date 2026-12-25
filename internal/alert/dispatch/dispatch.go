@@ -19,6 +19,7 @@ import (
 const (
 	tickEvery      = 15 * time.Second
 	recoveryWindow = 24 * time.Hour
+	overdue        = 60
 	hostless       = "hub"
 )
 
@@ -189,6 +190,8 @@ func (d *Dispatcher) remind(ctx context.Context, p *pass, n storeconfig.Notifiab
 		return d.schedule(ctx, n, new(now+every))
 	case *n.NextRepeatAt > now:
 		return nil
+	case *n.NextRepeatAt < now-overdue:
+		return d.schedule(ctx, n, new(now+storeconfig.MinRemindSeconds))
 	}
 	var last int64
 	seen := func(at int64) {
