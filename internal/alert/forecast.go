@@ -39,6 +39,7 @@ type Fill struct {
 	Full    bool
 	Near    bool
 	Trusted bool
+	Growing bool
 	rate    float64
 	pace    float64
 }
@@ -142,6 +143,7 @@ func fit(mount string, points []storemetrics.DiskPoint) Fill {
 	f := Fill{Mount: mount, UsedPct: 100 * float64(last.Used) / float64(last.Total), Trusted: spreadOut(points),
 		rate: min(bytesPerSecond(points), bytesPerSecond(recentHalf(points))),
 		pace: bytesPerSecond(since(points, last.TS-int64(paceSpan/time.Second)))}
+	f.Growing = bytesPerSecond(since(points, last.TS-int64(burstSpan/time.Second))) >= f.rate/2
 	f.measure(last.Used, last.Total-last.Used)
 	return f
 }
@@ -224,7 +226,7 @@ func (p *DiskForecastParams) judge(fills []Fill) (v verdict, soonest Fill) {
 			f.Soon = 0
 		}
 		switch {
-		case f.Full || f.Trusted && f.UsedPct > float64(p.MinUsedPct) && f.Left <= horizon:
+		case f.Full || f.Trusted && f.Growing && f.UsedPct > float64(p.MinUsedPct) && f.Left <= horizon:
 			if v != breach || f.Soon < soonest.Soon {
 				v, soonest = breach, f
 			}

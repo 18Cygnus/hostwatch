@@ -551,3 +551,14 @@ func TestFR_ALERT_05_L8_8_TheTimeLeftFollowsTheLastHourWhenGrowthIsNew(t *testin
 		}
 	}
 }
+
+func TestFR_METRIC_08_L8_1_ACopyThatFinishedDoesNotOpenAnIncident(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.host("a")
+	h.up, h.disk = true, 80
+	w.history(h, "/var", 360, func(ago float64) float64 { return 60 + 30*max(40.0/60-ago, 0) })
+	w.follow(h, 75*time.Minute, func(m int) float64 { return min(80+float64(m)/2, 85) })
+	w.want(forecastIncidents)
+}
