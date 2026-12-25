@@ -67,7 +67,7 @@ function toast(msg, {action, onAction, duration = 3600} = {}){
   toastCtl.add(c); c.arm();
 }
 
-let paneHost = null;
+let paneHost = null, rowSeen = '';
 /* A selector to focus after the next render, when the element that had focus was rebuilt by it (focus after Save, B22). */
 let pendingFocus = null;
 /* render() rebuilds #side, #top, #mnav and #view. Whatever had focus there gets it back on its new copy, found by a
@@ -124,7 +124,9 @@ function render(){
   if (LIVE.state !== 'loading'){ playMorph(prevCharts, v); playEntrance(v); }
   enterSplit &&= !!S.host && STORE?.state.screen?.data === undefined; enterInc = false; enterUp = false; enterLogs = false; enterAl = false; iconSwap = false;
   applySearch(); syncTune(); placePills(document.getElementById('top'), prevPills); placePills(v, prevPills);
-  const cur = v.querySelector('.host[aria-current=true], .urow[aria-current=true], .arow[aria-current=true]'); cur?.scrollIntoView({block:'nearest'});
+  const cur = v.querySelector('.host[aria-current=true], .urow[aria-current=true], .arow[aria-current=true]'), row = `${S.route}/${cur?.dataset.arg}`;
+  if (row !== rowSeen || !panes.size) cur?.scrollIntoView({block:'nearest'});
+  rowSeen = row;
   if (pendingFocus){ const el = document.querySelector(pendingFocus); pendingFocus = null; if (el && document.activeElement === document.body) el.focus({preventScroll: true}); }
   focusRestore(prevFocus);
   watchRows(v); syncRove(v); syncReadOnly(); placeBanner(); placeToasts();

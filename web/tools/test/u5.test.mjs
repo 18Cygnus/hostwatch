@@ -612,3 +612,22 @@ test('FR_UI_03 U5 a lost connection keeps the list and stops every change', asyn
   assert.equal(calls(a.hub, 'POST /api/v1/checks/chk_shop/run').length, 0);
   assert.ok(a.$('.urow'));
 });
+
+test('FR_UI_13 U5_8 a new reading does not scroll back to the open row, choosing another row still does', async (t) => {
+  const a = await open(t, { checks: [check('a'), check('b')] });
+  await paneReady(a, 'a');
+  const pulled = [];
+  a.app.window.Element.prototype.scrollIntoView = function () { pulled.push(this.dataset.arg); };
+  Object.assign(a.hub.checks[0], { last_result: result({ latency_ms: 555 }) });
+  a.hub.push('check.updated', { check_id: 'chk_a', status: 'ok' });
+  await until(() => /555 ms/.test(a.row('a')), 'the new number', 5000);
+  assert.deepEqual(pulled, []);
+  a.$('.urow[data-arg=chk_b]').click();
+  await paneReady(a, 'b');
+  assert.deepEqual([...new Set(pulled)], ['chk_b']);
+  await a.app.go('#/overview');
+  pulled.length = 0;
+  await a.app.go('#/uptime');
+  await until(() => a.$('.urow[aria-current=true]'), 'the page again');
+  assert.ok(pulled.includes('chk_b'));
+});

@@ -185,3 +185,25 @@ test('FR_INC_08 U5_11 an outage of a real check is listed on that check and coun
   await expect(page.locator('.udet')).toContainText('None so far.');
   expect(seen).toEqual([]);
 });
+
+test('FR_UI_13 U5_8 a long list stays where it was scrolled while results come in', async ({ page }) => {
+  test.setTimeout(120_000);
+  expect((await page.request.post('/api/v1/auth/login', { headers: { Origin: origin }, data: admin })).status()).toBe(200);
+  const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
+  const headers = { Origin: origin, 'X-CSRF-Token': csrf_token };
+  let last = '';
+  for (let i = 10; i < 26; i++) last = (await (await page.request.post('/api/v1/checks', { headers, data: { name: `Many ${i}`, type: 'http', target, paused: true } })).json()).id;
+  await page.setViewportSize({ width: 1440, height: 520 });
+  await page.goto('/#/uptime');
+  const list = page.locator('.ulist');
+  await expect(page.locator(`.urow[data-arg="${last}"]`)).toBeAttached({ timeout: 20_000 });
+  await list.evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  const at = await list.evaluate((e) => e.scrollTop);
+  expect(at).toBeGreaterThan(200);
+  await page.request.patch(`/api/v1/checks/${last}`, { headers, data: { name: 'Many renamed' } });
+  await expect(page.locator(`.urow[data-arg="${last}"]`)).toContainText('Many renamed');
+  expect(await list.evaluate((e) => e.scrollTop)).toBe(at);
+  for (const { id, name } of (await (await page.request.get('/api/v1/checks?limit=200')).json()).items) {
+    if (name.startsWith('Many')) await page.request.delete(`/api/v1/checks/${id}`, { headers });
+  }
+});
