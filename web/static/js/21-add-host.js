@@ -161,7 +161,7 @@ async function openHostEdit(id){
   try { [groups, tags] = await groupsAndTags(); } catch (e) { showError(e); }
   if (!alive()) return;
   const TEXTS = ['role', 'provider', 'region', 'address'];
-  const field = (key, label) => html`<div class="m-sec"><label for="he-${key}">${label}</label><input class="m-inp" id="he-${key}" value="${host[key] ?? ''}" autocomplete="off"></div>`;
+  const field = (key, label) => html`<div class="m-sec"><label for="he-${key}">${label}</label><input class="m-inp" id="he-${key}" value="${host[key] ?? ''}" autocomplete="off" ${['name', 'address'].includes(key) ? AS_TYPED : ''}></div>`;
   function form(){
     ui.paint(html`
       <div class="m-grid">${field('name', 'Name')}${field('role', 'Role')}${field('provider', 'Provider')}${field('region', 'Region')}${field('address', 'Address')}

@@ -328,7 +328,7 @@ function openHubChannel(id, back = closeModal){
   const dropOf = () => CHANNEL_KINDS[kind].type === 'ntfy' ? ['access_token', 'Remove the access token'] : ['header_value', 'Remove the header'];
   const fieldsHTML = () => [...fieldsOf().map(([key, label, hint]) => {
     const value = SHOWN_FIELDS.includes(key) ? old?.config?.[key] ?? (key === 'base_url' && !old ? 'https://ntfy.sh' : '') : '';
-    return html`<div class="m-sec"><label for="ch-${key}">${label}</label><input class="m-inp mono" id="ch-${key}" type="${HIDDEN_INPUTS.includes(key) ? 'password' : 'text'}" value="${value}" placeholder="${old?.needs_reentry || old?.secret_hints?.[key] != null ? '' : hint}" autocomplete="${HIDDEN_INPUTS.includes(key) ? 'new-password' : 'off'}" spellcheck="false"></div>`;
+    return html`<div class="m-sec"><label for="ch-${key}">${label}</label><input class="m-inp mono" id="ch-${key}" type="${HIDDEN_INPUTS.includes(key) ? 'password' : 'text'}" value="${value}" placeholder="${old?.needs_reentry || old?.secret_hints?.[key] != null ? '' : hint}" autocomplete="${HIDDEN_INPUTS.includes(key) ? 'new-password' : 'off'}" ${AS_TYPED}></div>`;
   }), old && !old.needs_reentry && old.secret_hints?.[dropOf()[0]] != null ? html`<label class="m-chk"><input type="checkbox" id="ch-drop"><span>${dropOf()[1]}</span></label>` : ''];
   const relabel = () => fieldsOf().forEach(([key, , hint]) => { $(`#ch-${key}`).placeholder = placeholderOf(key, hint); });
   function form(){

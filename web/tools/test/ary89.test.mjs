@@ -184,3 +184,42 @@ test('FR_UI_01 X11 rates from 1000 Mb/s are said in Gb/s, one decimal under 10',
     '500 kb/s', '0 Mb/s', '999 Mb/s', '999 Mb/s', '1 Gb/s', '1 Gb/s', '1.2 Gb/s', '9.9 Gb/s', '9.9 Gb/s', '10 Gb/s', '12 Gb/s', '99 Gb/s',
   ]);
 });
+
+const attributes = (input, names) => Object.fromEntries(names.map((name) => [name, input.getAttribute(name)]));
+const RAW = { autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' };
+const assertRaw = (app, ...ids) => {
+  for (const id of ids) {
+    const input = app.$(id);
+    assert.ok(input, id);
+    assert.deepEqual(attributes(input, Object.keys(RAW)), RAW, id);
+  }
+};
+
+test('FR_UI_08 X13 fields that hold machine values are left as typed by a phone keyboard', async (t) => {
+  const { app } = await open(t, {}, { prepare: (hub) => { hub.channels = [channel('phone')]; } });
+  app.run("openHostEdit('hst_web-1')");
+  await until(() => app.$('#he-name'), 'the host form');
+  assertRaw(app, '#he-name', '#he-address');
+  app.run('closeModal({instant: true})');
+  app.run('openHubCheck()');
+  await until(() => app.$('#nc-target'), 'the check form');
+  assertRaw(app, '#nc-target');
+  app.run('closeModal({instant: true})');
+  for (const kind of ['ntfy', 'telegram', 'json', 'discord', 'slack']) {
+    app.run(`openHubChannel(null, {kind: '${kind}'})`);
+    await until(() => app.$('[id^=ch-][type=text].mono, [id^=ch-][type=password].mono'), `the ${kind} form`);
+    assertRaw(app, ...[...app.document.querySelectorAll('.m-body input.mono')].map((input) => `#${input.id}`));
+    app.run('closeModal({instant: true})');
+  }
+});
+
+test('FR_SETUP_03 X13 the setup code is not corrected and Enter says Go', async (t) => {
+  const { app } = await open(t, {}, {
+    prepare: (hub) => {
+      hub.signedIn = false;
+      hub.routes['GET /api/v1/setup/status'] = () => json({ needs_setup: true, version: '1.0.0' });
+    },
+  });
+  await until(() => app.$('#g-setup_code'), 'step 1');
+  assert.deepEqual(attributes(app.$('#g-setup_code'), ['autocorrect', 'enterkeyhint']), { autocorrect: 'off', enterkeyhint: 'go' });
+});

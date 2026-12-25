@@ -154,7 +154,7 @@ function setupPage(el){
   history.replaceState({step: 1}, '');
 
   const codeInput = first.querySelector('input'), codeButton = first.querySelector('[type=submit]');
-  codeInput.placeholder = 'XXXX-XXXX-XXXX'; codeInput.classList.add('mono'); codeInput.spellcheck = false; codeInput.autocapitalize = 'characters';
+  codeInput.placeholder = 'XXXX-XXXX-XXXX'; codeInput.classList.add('mono'); codeInput.spellcheck = false; codeInput.autocapitalize = 'characters'; codeInput.setAttribute('autocorrect', 'off'); codeInput.setAttribute('enterkeyhint', 'go');
   codeButton.disabled = true;
   codeInput.addEventListener('input', () => codeButton.disabled = !codeInput.value.trim() || Number(first.querySelector('form').dataset.lockedUntil) > Date.now());
   onSubmit(first.querySelector('form'), 'Checking…', SETUP_SAYS, async () => {
