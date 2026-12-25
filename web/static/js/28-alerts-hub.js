@@ -86,7 +86,10 @@ function previewOf(metric, {type, id}){
     const below = metric === 'mem_available';
     p.busy = true;
     STORE.request('POST', '/alert-rules/preview', {kind: 'metric_threshold', scope, params: {metric, operator: below ? 'below' : 'above', threshold: below ? 100 : 1}})
-      .then(data => Object.assign(p, {data, error: '', next: Date.now() + 30000}), error => {
+      .then(data => {
+        Object.assign(p, {data, error: '', next: Date.now() + 30000});
+        setTimeout(() => { if (!document.hidden) paintGuards(); }, 30001);
+      }, error => {
         Object.assign(p, {data: null, error: error.message, next: Date.now() + (error.retryAfter || 30) * 1000});
         setTimeout(paintGuards, p.next - Date.now());
       })

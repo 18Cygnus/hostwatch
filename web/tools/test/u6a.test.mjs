@@ -1243,3 +1243,20 @@ test('FR_NOTIF_02 U6a_1 the only showing of a topic survives Escape and a click 
   outside();
   await until(() => a.$('#modal-scrim').hidden, 'a form without a secret closes');
 });
+
+test('FR_ALERT_15 U6a_6 what is over the line is asked again every 30 s while it is on screen', async (t) => {
+  const a = await open(t, { rules: [disk()], values: { disk: [['db-1', 97]] } });
+  const later = [];
+  const real = a.app.window.setTimeout.bind(a.app.window);
+  let skew = 0;
+  a.app.window.setTimeout = (fn, ms, ...rest) => (ms === 30001 ? later.push(fn) : real(fn, ms, ...rest));
+  a.app.window.Date = class extends Date { static now() { return Date.now() + skew; } };
+  skew = 31_000;
+  a.hub.push('rule.state_changed', { rule_id: 'rul_disk', state: 'ok' });
+  await until(() => later.length === 1, 'the next ask is set');
+  a.hub.values = { disk: [['db-1', 97], ['web-9', 99]] };
+  skew = 62_000;
+  later.shift()();
+  await until(() => a.text('#aguard').includes('web-9'), 'the new host');
+  assert.equal(later.length, 1);
+});
