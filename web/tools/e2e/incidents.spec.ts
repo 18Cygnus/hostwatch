@@ -297,3 +297,35 @@ for (const [width, height] of [[390, 700], [1440, 700]] as const) {
     await expect.poll(async () => Math.abs((await row.boundingBox())!.y - before)).toBeLessThan(1);
   });
 }
+
+test('FR_INC_02 FR_INC_06 U4_2 U4_3 on a phone a double tap only acknowledges, a tapped command is copied and the rest of its row ticks', async ({ browser }) => {
+  const disk = await titled('disk at');
+  if ((await incidents('?status=resolved&limit=200')).every((i) => i.id !== disk.id)) await api('POST', `/incidents/${disk.id}/resolve`, {});
+  await api('POST', `/incidents/${disk.id}/reopen`, {});
+  const page = await phone(browser);
+  const seen = errors(page);
+  await page.goto(`/#/incidents/${disk.id}`);
+  const first = page.locator('.step').first();
+  const tick = first.locator('[data-act=check]');
+  await expect(tick).toHaveAttribute('aria-checked', /true|false/);
+  const was = await tick.getAttribute('aria-checked');
+  await first.locator('.cmd').tap();
+  await expect(page.locator('#toasts')).toContainText('du -sh /var/*');
+  await page.waitForTimeout(500);
+  await expect(tick).toHaveAttribute('aria-checked', was!);
+  const text = (await first.boundingBox())!;
+  await page.touchscreen.tap(text.x + text.width - 12, text.y + text.height / 2);
+  await expect(tick).toHaveAttribute('aria-checked', was === 'true' ? 'false' : 'true');
+  await expect(page.locator('#toasts .toast')).toHaveCount(0, { timeout: 10_000 });
+  const ack = (await page.locator('.actbar [data-arg=ack]').boundingBox())!;
+  if (process.env.HW_SHOTS) await page.screenshot({ path: `${process.env.HW_SHOTS}/open-390.png` });
+  await page.touchscreen.tap(ack.x + ack.width / 2, ack.y + ack.height / 2);
+  await page.waitForTimeout(250);
+  await page.touchscreen.tap(ack.x + ack.width / 2, ack.y + ack.height / 2);
+  await expect(buttons(page)).toHaveText(['Mark resolved']);
+  await page.waitForTimeout(1000);
+  if (process.env.HW_SHOTS) await page.screenshot({ path: `${process.env.HW_SHOTS}/ack-390.png` });
+  expect((await api('GET', `/incidents/${disk.id}`)).incident.status).toBe('ack');
+  expect(seen.filter((line) => !line.includes('429'))).toEqual([]);
+  await page.context().close();
+});
