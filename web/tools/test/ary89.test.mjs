@@ -10,8 +10,8 @@ import { incident, withIncidents } from './fakeincidents.mjs';
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
-function api() {
-  const context = vm.createContext({ Date, Response, TextDecoder, AbortController, Intl, setTimeout, clearTimeout, queueMicrotask });
+function api(globals = {}) {
+  const context = vm.createContext({ Date, Response, TextDecoder, AbortController, Intl, setTimeout, clearTimeout, queueMicrotask, ...globals });
   const dir = path.join(import.meta.dirname, '../../static/js/api');
   for (const file of ['adapters', 'client', 'html', 'store', 'stream']) vm.runInContext(readFileSync(path.join(dir, `${file}.js`), 'utf8'), context);
   return (code) => vm.runInContext(code, context);
@@ -71,9 +71,8 @@ for (const status of [502, 503, 504]) {
 }
 
 test('FR_UI_04 X3 a proxy that starts answering 502 while the page runs ends in Reconnect, not in a green dot', async (t) => {
-  const run = api();
   const clock = { at: 1_000_000 };
-  run('Date').now = () => clock.at;
+  const run = api({ Date: class extends Date { static now() { return clock.at; } } });
   let gateway = false, handlers;
   const client = run('createClient')({
     fetch: async (url) => {
@@ -310,4 +309,171 @@ test('FR_UI_04 Y13 a failed TLS check keeps the words of its incident and says w
   await app.go('#/uptime/chk_shop');
   await until(() => app.document.querySelector('.udet td.crit-ink'), 'the result');
   assert.equal(app.document.querySelector('.udet td.crit-ink').textContent, 'the secure connection failed, check the certificate');
+});
+
+const flush = async () => { for (let i = 0; i < 20; i += 1) await new Promise(setImmediate); };
+
+async function screens(t) {
+  const run = api();
+  const answers = new Map(), seen = { changes: 0, due: [] };
+  const client = {
+    me: async () => ({ user: { id: 'usr_1' } }),
+    get: async (url) => (url.startsWith('/screen/') ? answers.get(url.slice(8)) : url.startsWith('/hub/status') ? { now: new Date().toISOString(), version: '1' } : url.startsWith('/hub/settings') ? {} : url.startsWith('/setup') ? { needs_setup: false } : { items: [] }),
+    request: async () => ({}),
+  };
+  const store = run('createStore')({ client, reload: () => {}, onChange: () => { seen.changes += 1; }, connect: () => ({ open() {}, stop() {}, wake() {} }) });
+  await store.load();
+  const view = (key, more = {}) => ({ key, load: async (get, had, due) => { seen.due.push([...due]); return get(`/screen/${key}`); }, ...more });
+  const show = async (key, more) => {
+    store.show(view(key, more));
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await flush();
+  };
+  const data = () => plain(store.state.screen.data ?? null);
+  return { store, answers, seen, view, show, data };
+}
+
+test('FR_UI_01 Z3 a view shown before has its last data at once and reads it again', async (t) => {
+  const a = await screens(t);
+  a.answers.set('a', 'a1').set('b', 'b1');
+  await a.show('a');
+  await a.show('b');
+  let release;
+  a.answers.set('a', new Promise((resolve) => { release = resolve; }));
+  const painted = a.seen.changes;
+  a.store.show(a.view('a'));
+  assert.equal(a.data(), 'a1');
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  assert.ok(a.seen.changes > painted, 'the page is told to draw it');
+  release('a2');
+  await flush();
+  assert.equal(a.data(), 'a2');
+  assert.deepEqual(a.seen.due.at(-1), ['all']);
+});
+
+test('FR_UI_01 Z3 a view keeps the current lists and brings back only what belongs to its subject', async (t) => {
+  const a = await screens(t);
+  const more = { keep: 'alerts', own: ['history'] };
+  a.answers.set('a', { rules: 1, history: 'A' }).set('b', { rules: 2, history: 'B' });
+  await a.show('a', more);
+  await a.show('b', more);
+  a.answers.set('a', new Promise(() => {}));
+  a.store.show(a.view('a', more));
+  assert.deepEqual(a.data(), { rules: 2, history: 'A' });
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  assert.deepEqual(a.seen.due.at(-1), ['history']);
+});
+
+test('FR_UI_01 Z3 an answer for a view that was left is not kept, and a write or a sign-out forgets every view', async (t) => {
+  const a = await screens(t);
+  let release;
+  a.answers.set('a', new Promise((resolve) => { release = resolve; })).set('b', 'b1');
+  await a.show('a');
+  await a.show('b');
+  release('late');
+  await flush();
+  assert.equal(a.data(), 'b1');
+  a.answers.set('a', new Promise(() => {}));
+  a.store.show(a.view('a'));
+  assert.equal(a.data(), null);
+  a.answers.set('a', 'a1');
+  await a.show('c');
+  for (const forget of [() => a.store.request('POST', '/x'), async () => { await a.store.signedOut(); await a.store.load(); }]) {
+    await a.show('a');
+    await a.show('b');
+    await forget();
+    a.answers.set('a', new Promise(() => {}));
+    a.store.show(a.view('a'));
+    assert.equal(a.data(), null);
+    a.answers.set('a', 'a1');
+    await a.show('c');
+  }
+});
+
+const BOARD = [
+  incident('new', { title: 'open one' }),
+  incident('mine', { title: 'acknowledged one', status: 'ack', acked_by: ada, acked_at: at() }),
+  incident('old', { title: 'resolved one', status: 'resolved', resolve_reason: 'manual', resolved_by: ada, resolved_at: at() }),
+];
+
+async function inbox(t, list = BOARD) {
+  const hub = withIncidents(fakeHub(), list.map((i) => ({ ...i })));
+  const app = await release(t, hub);
+  app.window.Date = Date;
+  await until(() => app.document.querySelector('tr.row'), 'the overview');
+  await app.go('#/incidents');
+  const $ = (selector) => app.document.querySelector(selector);
+  const titles = () => [...app.document.querySelectorAll('.inbox .inc .ttl')].map((e) => e.textContent);
+  const skeleton = () => app.document.querySelectorAll('#view .sk-page').length;
+  const tab = (status) => $(`.ilist .tabs [data-arg=${status}]`).click();
+  const shows = (title) => until(() => $('.story h1')?.textContent === title, title);
+  const hang = () => {
+    for (const path of ['/api/v1/incidents', '/api/v1/incidents/summary', ...list.map((i) => `/api/v1/incidents/${i.id}`)]) hub.routes[`GET ${path}`] = () => new Promise(() => {});
+  };
+  await shows('open one');
+  return { app, hub, $, titles, skeleton, tab, shows, hang };
+}
+
+test('FR_INC_07 Z3 a tab seen before comes back at once, with no skeleton', async (t) => {
+  const a = await inbox(t);
+  a.tab('ack');
+  await a.shows('acknowledged one');
+  a.tab('resolved');
+  await a.shows('resolved one');
+  a.hang();
+  for (const [status, title] of [['open', 'open one'], ['ack', 'acknowledged one'], ['resolved', 'resolved one'], ['open', 'open one']]) {
+    a.tab(status);
+    await flush();
+    assert.deepEqual([a.titles(), a.$('.story h1')?.textContent, a.skeleton()], [[title], title, 0], status);
+    assert.equal(a.$('.inbox[inert], .story[inert]'), null);
+  }
+});
+
+test('FR_INC_07 Z3 a tab never seen with a count of zero says so at once', async (t) => {
+  const a = await inbox(t, [BOARD[0]]);
+  a.hang();
+  a.tab('ack');
+  assert.deepEqual([a.$('.inbox').textContent, a.skeleton()], ['Nothing here.', 0]);
+  assert.match(a.$('.story').textContent, /Nothing here right now/);
+});
+
+test('FR_INC_07 Z3 a tab never seen holds the old view out of reach for a moment, then draws the skeleton', async (t) => {
+  const a = await inbox(t);
+  a.hang();
+  a.tab('ack');
+  await flush();
+  assert.deepEqual([a.titles(), a.skeleton()], [['open one'], 0]);
+  assert.ok(a.$('.inbox').hasAttribute('inert') && a.$('.story').hasAttribute('inert'));
+  assert.equal(a.$('.ilist .tabs [data-arg=ack]').getAttribute('aria-pressed'), 'true');
+  await until(() => a.skeleton() === 2, 'the skeleton', 1000);
+  assert.deepEqual([a.titles(), a.$('.inbox[inert], .story[inert]')], [[], null]);
+});
+
+test('FR_INC_07 Z3 a tab seen before an action does not bring the old list back', async (t) => {
+  const a = await inbox(t, [BOARD[0]]);
+  a.tab('ack');
+  await until(() => a.app.run('STORE.state.screen.data.list.base').startsWith('ack'), 'the empty tab read');
+  a.tab('open');
+  await a.shows('open one');
+  await until(() => a.$('.actbar [data-arg=ack]:not([aria-disabled])'), 'the button');
+  a.$('.actbar [data-arg=ack]').click();
+  await until(() => a.$('.ilist .tabs [data-arg=ack] .c')?.textContent === '1', 'the count');
+  a.hang();
+  a.tab('open');
+  await flush();
+  a.tab('ack');
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  assert.deepEqual([a.skeleton() > 0, a.$('.inbox').textContent.includes('Nothing here')], [true, false]);
+});
+
+test('FR_INC_07 Z3 a refused read of a tab seen before keeps its rows and says why', async (t) => {
+  const a = await inbox(t);
+  a.tab('ack');
+  await a.shows('acknowledged one');
+  a.tab('open');
+  await a.shows('open one');
+  a.hub.routes['GET /api/v1/incidents'] = () => problem(429, 'rate_limited', {}, { 'Retry-After': '1' });
+  a.tab('ack');
+  await until(() => /Too many requests/.test(a.app.view()), 'the refusal');
+  assert.deepEqual([a.titles(), a.$('.story h1').textContent, a.skeleton(), a.$('.inbox[inert]')], [['acknowledged one'], 'acknowledged one', 0, null]);
 });

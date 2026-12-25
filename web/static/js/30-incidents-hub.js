@@ -1,6 +1,6 @@
 const INC_PAGE = 50;
 const INB = {q: '', typed: '', want: INC_PAGE, follow: null, timer: 0, scroll: 0, hash: ''};
-const STEP_WANT = new Map(), MOVING = new Set(), SHIFTED = new Set(), SETTLE_MS = 600;
+const STEP_WANT = new Map(), MOVING = new Set(), SHIFTED = new Set(), SETTLE_MS = 600, SKELETON_MS = 250;
 let HUB_INC = null;
 
 const groupIdOf = name => name === 'All' ? '' : [...STORE.state.hosts.values()].find(h => h.group.name === name)?.group.id ?? '';
@@ -64,7 +64,7 @@ function paintIncidents(s){
   else if (s.screen?.key.startsWith('incidents/') && s.screen.data) HUB_INC = s.screen.data;
   const detail = HUB_INC?.detail;
   if (detail?.incident && detail.id === S.inc) holdMoved(detail.incident);
-  if (s.screen?.data && detail && INB.follow === detail.id){
+  if (s.screen?.data && !s.screen.last && detail && INB.follow === detail.id){
     INB.follow = null;
     if (detail.incident){
       S.tab = detail.incident.status;
@@ -195,21 +195,26 @@ function staleHTML(){
   const error = STORE.state.screen?.error ?? (HUB_INC?.list.shared ? STORE.state.error : null);
   return error && !error.unreachable ? html`<p class="mu u-none">Not up to date. ${error.message} Trying again.</p>` : '';
 }
-function hubStoryHTML(){
+function switching(){
+  if (INB.base !== listBase()){ INB.base = listBase(); INB.since = Date.now(); setTimeout(render, SKELETON_MS); }
+  return HUB_INC?.list.base !== INB.base && !STORE.state.screen?.error && Date.now() - INB.since < SKELETON_MS;
+}
+function hubStoryHTML(waits, none){
   const error = STORE.state.screen?.error, detail = HUB_INC?.detail;
   const waiting = () => error ? html`<p class="mu u-none">${error.message} Trying again.</p>` : html`<div class="doc sk-page" aria-busy="true" aria-label="Loading">${incBars([12, 18], [24, 52], [14, 86], [14, 70], [160, 100])}</div>`;
+  const old = () => waits && detail?.incident ? detailHTML(detail) : waiting();
   if (!S.inc){
-    if (HUB_INC?.list.base !== listBase()) return waiting();
+    if (HUB_INC?.list.base !== listBase() && !none) return old();
     const reporting = HOSTS.filter(h => inScope(h) && !h.noData).length;
     return emptyHTML(INB.q ? 'No incident title matches' : 'Nothing here right now', `${reporting} ${reporting === 1 ? 'host is' : 'hosts are'} reporting. Pick another tab to see the rest.`);
   }
-  if (detail?.id !== S.inc) return waiting();
+  if (detail?.id !== S.inc) return old();
   if (detail.gone) return emptyHTML('This incident is not here', 'Resolved incidents are removed after a while. The link may also be wrong.', html`<p><button class="chart-act btn" data-act="mincback">Show incidents</button></p>`);
   return html`${mIncOpen ? staleHTML() : ''}${detailHTML(detail)}`;
 }
-function hubInboxHTML(){
-  const list = listOf(HUB_INC?.list);
-  if (list?.base !== listBase()) return html`<div class="sk-page" aria-busy="true" aria-label="Loading">${Array.from({length: 3}, () => html`<div class="sk-li">${incBars([13, 62], [10, 40])}</div>`)}</div>`;
+function hubInboxHTML(waits, none){
+  const list = none ? {items: []} : listOf(HUB_INC?.list);
+  if (!list || !none && !waits && list.base !== listBase()) return html`<div class="sk-page" aria-busy="true" aria-label="Loading">${Array.from({length: 3}, () => html`<div class="sk-li">${incBars([13, 62], [10, 40])}</div>`)}</div>`;
   if (!list.items.length) return html`<div class="none">${INB.q ? 'No incident title matches.' : 'Nothing here.'}</div>`;
   return [list.items.map(incidentRow).map(i => inboxRowHTML(i, [i.subject, i.city].filter(Boolean).join(' · '))),
     list.more ? html`<button class="ghost btn inc-more" data-act="incmore">Show older</button>` : ''];
@@ -220,11 +225,12 @@ function hubIncidentsHTML(){
   if (location.hash === INB.hash && want !== INB.hash) history.replaceState(null, '', INB.hash = want);
   const list = listOf(HUB_INC?.list), group = groupIdOf(S.scope), counts = list?.base.split('|')[1] === group ? list.counts : null;
   const searchable = INB.q || INB.typed || counts?.[S.tab] > INC_PAGE;
+  const waits = switching(), none = list?.base !== listBase() && !INB.q && counts?.[S.tab] === 0, held = waits && !none ? html`inert` : '';
   return html`<div class="split2${mIncOpen ? ' m-story' : ''}"><div class="ilist" data-of="${listBase()}">${healthHTML()}
     ${incTabsHTML(status => counts?.[status] ?? '')}
     ${searchable ? html`<label class="search inc-search">${I.search}<input id="iq" type="search" placeholder="Search incident titles" value="${INB.typed}" autocomplete="off" aria-label="Search incident titles"></label>` : ''}
-    ${mIncOpen ? '' : staleHTML()}<div class="inbox">${hubInboxHTML()}</div>
-  </div><div class="story" data-of="${S.inc ?? ''}">${hubStoryHTML()}</div></div>`;
+    ${mIncOpen ? '' : staleHTML()}<div class="inbox" ${held}>${hubInboxHTML(waits, none)}</div>
+  </div><div class="story" data-of="${S.inc ?? ''}" ${held}>${hubStoryHTML(waits, none)}</div></div>`;
 }
 
 function keepIncident(incident){

@@ -45,7 +45,7 @@ const summaryKey = rows => {
 const orNull = promise => promise.catch(error => { if (error.status === 404) return null; throw error; });
 
 function uptimeData(){
-  return {key: `uptime/${S.urange}/${S.scope}/${S.check}`, keep: 'uptime', everyMs: 60000, gapMs: 2000,
+  return {key: `uptime/${S.urange}/${S.scope}/${S.check}`, keep: 'uptime', own: ['summary', 'detail', 'series', 'incidents', 'updates'], everyMs: 60000, gapMs: 2000,
     stale: (name, body) => {
       if (name === 'check.updated') return ['list', ...(body.check_id === S.check ? ['detail'] : []), ...(HUB_CHECKS.find(c => c.id === body.check_id)?.status === body.status ? [] : ['summary'])];
       if (name === 'incident.changed') return ['incidents', 'summary'];

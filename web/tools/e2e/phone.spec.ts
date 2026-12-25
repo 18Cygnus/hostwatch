@@ -679,4 +679,33 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     expect.soft(got.page).toBe(0);
     await page.context().close();
   });
+
+  test('FR_INC_07 Z3 quick switching between tabs seen before never draws a skeleton', async ({ browser }) => {
+    const page = await open(browser, 1440, 900, false);
+    await signIn(page);
+    await visit(page, 'incidents');
+    const tab = (status: string) => page.locator(`[data-act=tab][data-arg=${status}]`).click();
+    for (const status of ['open', 'ack', 'resolved', 'open']) {
+      await tab(status);
+      await expect(page.locator('.inbox[inert], .view .sk-page')).toHaveCount(0, { timeout: 30_000 });
+      await page.waitForTimeout(800);
+    }
+    await page.evaluate(() => {
+      const w = window as any;
+      w.drawn = 0;
+      const tick = () => {
+        w.drawn += Number(!!document.querySelector('#view .sk-page'));
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    for (let i = 0; i < 12; i += 1) {
+      await tab(['ack', 'resolved', 'open'][i % 3]);
+      await page.waitForTimeout(100);
+    }
+    const drawn = await page.evaluate(() => (window as any).drawn);
+    measured('Z3 skeleton frames', drawn);
+    expect(drawn).toBe(0);
+    await page.context().close();
+  });
 });

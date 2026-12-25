@@ -41,7 +41,7 @@ const dayText = (at, more) => new Intl.DateTimeFormat('en-GB', {timeZone: hubZon
 
 const ALERTS_CHANGED_BY = {'rule.state_changed': ['rules'], 'incident.changed': ['rules'], 'host.deleted': ['rules'], 'hub.status_changed': ['rules', 'channels']};
 function alertsData(){
-  return {key: `alerts/${AL.rule}`, keep: 'alerts',
+  return {key: `alerts/${AL.rule}`, keep: 'alerts', own: ['history'],
     stale: (name, body) => name === 'host.updated' && body.edited ? ['rules', 'groups'] : ALERTS_CHANGED_BY[name],
     load: async (get, had, due) => {
       const fresh = part => !had || due.has('all') || due.has(part);
@@ -49,7 +49,7 @@ function alertsData(){
       const [rules, channels, groups, presets] = await Promise.all([read('rules', '/alert-rules'), read('channels', '/channels'), read('groups', '/groups'), had?.presets ?? get('/alert-rules/presets').then(list => list.items)]);
       const checks = !rules.some(r => r.scope.type === 'check') ? [] : fresh('rules') || !had.checks.length ? await pages(get, '/checks') : had.checks;
       const picked = rules.some(r => r.id === AL.rule && !hidden(r)) || AL.rule === AL.fresh ? AL.rule : rules.find(r => !hidden(r))?.id;
-      const history = had?.history?.id === picked && !fresh('rules') ? had.history : picked ? {id: picked, episodes: (await get(`/alert-rules/${picked}/history`)).episodes} : null;
+      const history = had?.history?.id === picked && !fresh('rules') && !fresh('history') ? had.history : picked ? {id: picked, episodes: (await get(`/alert-rules/${picked}/history`)).episodes} : null;
       return {rules, presets, channels, groups, checks, history};
     }};
 }
