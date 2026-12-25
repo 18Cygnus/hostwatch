@@ -5,7 +5,10 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math/rand/v2"
+	"os"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -1284,4 +1287,22 @@ func TestFR_ALERT_07_AHeldBackCheckIsNamed(t *testing.T) {
 	h.up, c.failing = false, true
 	w.wait(6 * time.Minute)
 	w.want("SELECT text FROM incident_events WHERE type = 'held_back'", "Uptime check failing for Database port held back by host offline")
+}
+
+func TestFR_INC_01_ACheckIncidentUsesTheWordsOfTheUptimeScreen(t *testing.T) {
+	screen, err := os.ReadFile("../../web/static/js/29-uptime-hub.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	block := regexp.MustCompile(`(?s)const CHECK_ERRORS = \{(.*?)\n\};`).FindStringSubmatch(string(screen))
+	if block == nil || !strings.Contains(string(screen), "?? 'it failed'") {
+		t.Fatal("the sentences of the screen were not found")
+	}
+	said := map[string]string{}
+	for _, entry := range regexp.MustCompile(`(\w+): \['[^']*', '([^']*)'\]`).FindAllStringSubmatch(block[1], -1) {
+		said[entry[1]] = entry[2]
+	}
+	if !maps.Equal(said, reasons) {
+		t.Fatal(said, reasons)
+	}
 }
