@@ -73,16 +73,17 @@ func (d *Dispatcher) Run(ctx context.Context, timers clock.Timers) {
 
 type pass struct {
 	storeconfig.NotifySettings
-	now    time.Time
-	queued bool
+	now       time.Time
+	queued    bool
+	incidents []storeconfig.Notifiable
+	history   map[string][]storemetrics.Earlier
+	reminded  map[string]bool
 }
 
 func (d *Dispatcher) Dispatch(ctx context.Context) {
-	p := &pass{now: d.clock.Now()}
-	var incidents []storeconfig.Notifiable
-	var history map[string][]storemetrics.Earlier
+	p := &pass{now: d.clock.Now(), reminded: map[string]bool{}}
 	err := d.db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
-		history, err = storemetrics.History(ctx, tx)
+		p.history, err = storemetrics.History(ctx, tx)
 		return err
 	})
 	if err == nil {
@@ -90,7 +91,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context) {
 			if p.NotifySettings, err = storeconfig.ReadNotifySettings(ctx, tx); err != nil {
 				return err
 			}
-			incidents, err = storeconfig.Notifiables(ctx, tx, p.now.Add(-recoveryWindow).Unix())
+			p.incidents, err = storeconfig.Notifiables(ctx, tx, p.now.Add(-recoveryWindow).Unix())
 			return err
 		})
 	}
@@ -98,8 +99,8 @@ func (d *Dispatcher) Dispatch(ctx context.Context) {
 		d.failed(ctx, err)
 		return
 	}
-	for _, n := range incidents {
-		if err := d.handle(ctx, p, n, history[n.ID]); err != nil {
+	for _, n := range p.incidents {
+		if err := d.handle(ctx, p, n, p.history[n.ID]); err != nil {
 			d.failed(ctx, err, "incident_id", n.ID)
 		}
 	}
@@ -208,17 +209,43 @@ func (d *Dispatcher) remind(ctx context.Context, p *pass, n storeconfig.Notifiab
 	if next <= now {
 		next = now + every
 		if !d.suppressor.Suppressed(n.ID, p.now) {
-			idle := slices.DeleteFunc(slices.Clone(n.Channels), func(channel string) bool {
-				return slices.ContainsFunc(history, func(e storemetrics.Earlier) bool {
-					return e.ChannelID == channel && e.Waiting() && e.Kind != string(storemetrics.Resolved)
-				})
-			})
-			if err := d.enqueue(ctx, p, n, storemetrics.Repeat, idle); err != nil {
+			channels := idle(n.Channels, history)
+			if err := d.enqueue(ctx, p, n, storemetrics.Repeat, channels); err != nil {
+				return err
+			}
+			p.reminded[n.ID] = true
+			if err := d.mention(ctx, p, n, channels); err != nil {
 				return err
 			}
 		}
 	}
 	return d.schedule(ctx, n, &next)
+}
+
+func idle(channels []string, history []storemetrics.Earlier) []string {
+	return slices.DeleteFunc(slices.Clone(channels), func(channel string) bool {
+		return slices.ContainsFunc(history, func(e storemetrics.Earlier) bool {
+			return e.ChannelID == channel && e.Waiting() && e.Kind != string(storemetrics.Resolved)
+		})
+	})
+}
+
+func (d *Dispatcher) mention(ctx context.Context, p *pass, due storeconfig.Notifiable, channels []string) error {
+	for i, n := range p.incidents {
+		if p.reminded[n.ID] || n.Status != "open" || n.HostID != due.HostID || n.Urgency != due.Urgency || n.RemindSeconds == 0 || n.LastNotifiedAt == 0 ||
+			slices.ContainsFunc(n.Channels, func(c string) bool { return !slices.Contains(channels, c) }) || d.suppressor.Suppressed(n.ID, p.now) {
+			continue
+		}
+		if err := d.enqueue(ctx, p, n, storemetrics.Repeat, idle(n.Channels, p.history[n.ID])); err != nil {
+			return err
+		}
+		p.reminded[n.ID] = true
+		p.incidents[i].NextRepeatAt = new(p.now.Unix() + n.RemindSeconds)
+		if err := d.schedule(ctx, n, p.incidents[i].NextRepeatAt); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (d *Dispatcher) recovered(ctx context.Context, p *pass, n storeconfig.Notifiable, history []storemetrics.Earlier) error {
