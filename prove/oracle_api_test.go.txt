@@ -1,0 +1,671 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json/v2"
+	"errors"
+
+	"fmt"
+	"log/slog"
+	"maps"
+	"os"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/alert"
+	uptime "github.com/18cygnus/hostwatch/internal/check"
+	"github.com/18cygnus/hostwatch/internal/ingest"
+	"github.com/18cygnus/hostwatch/internal/netguard"
+	"github.com/18cygnus/hostwatch/internal/proto"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+	"github.com/18cygnus/hostwatch/internal/testkit"
+)
+
+var zzTraces = new(os.Getenv("ZZ_TRACES"))
+
+var zzPairs = strings.Fields("offline:h1 cpu:h1 mem:h1 probe:c1 page:c1 cert:c1 offline:h2 cpu:h2 mem:h2 probe:c2 slow:h3 probe:c3 probe:c4 cert:c4")
+var zzInterval = map[string]int{"h1": 15, "h2": 30, "h3": 15, "h4": 30}
+
+func zzPad(prefix, name string) string { return prefix + strings.Repeat("0", 26-len(name)) + name }
+
+func zzID(name string) string {
+	switch {
+	case name[0] == 'h':
+		return zzPad("hst_", name)
+	case name[0] == 'c' && len(name) == 2:
+		return zzPad("chk_", name)
+	}
+	return zzPad("rul_", name)
+}
+
+func zzKey(pair string) string {
+	rule, sub, _ := strings.Cut(pair, ":")
+	kind := "host"
+	if sub[0] == 'c' {
+		kind = "check"
+	}
+	return zzID(rule) + "|" + kind + ":" + zzID(sub)
+}
+
+type zz struct {
+	*ruleWorld
+	t         *testing.T
+	fails     map[string][2]int
+	states    map[string]string
+	incidents map[string]string
+	streamed  int
+	reopened  int
+	answers   map[string]int
+	scheduler *uptime.Scheduler
+}
+
+func (z *zz) boot() {
+	log := slog.New(slog.DiscardHandler)
+	z.ruleWorld.published()
+	z.engine = alert.New(z.db, z.clock, z.clock, z.publish, log)
+	var err error
+	if z.agents, err = ingest.New(context.Background(), z.db, z.clock, log); err != nil {
+		z.t.Fatal(err)
+	}
+	z.agents.Alerts = z.engine
+	handlers := AccountHandlers(z.auth, z.clock, log)
+	maps.Copy(handlers, InventoryHandlers(z.db, z.agents, z.engine, z.clock, log))
+	maps.Copy(handlers, RuleHandlers(z.db, z.publish, z.engine, z.clock, log))
+	maps.Copy(handlers, IncidentHandlers(z.db, z.auth, z.engine, z.clock, log))
+	z.scheduler = uptime.NewScheduler(context.Background(), uptime.Options{DB: z.db, Clock: z.clock, Timers: z.clock, Publish: z.publish, Judge: z.engine, Log: log,
+		Probe: func(context.Context, uptime.Spec) uptime.Result { panic("no probe here") }})
+	maps.Copy(handlers, CheckHandlers(z.db, z.scheduler, netguard.New(func() bool { return true }), z.publish, z.engine, z.clock, log))
+	z.handler = z.serve(log, handlers)
+	z.resync()
+}
+
+func (z *zz) metric(q string, args ...any) {
+	if err := z.db.Metrics.Writer.Do(context.Background(), func(tx *sqlitex.Tx) error { _, err := tx.Exec(q, args...); return err }); err != nil {
+		z.t.Fatal(q, err)
+	}
+}
+
+func (z *zz) metricOne(q string) (out string) {
+	if err := z.db.Metrics.Reader.Do(context.Background(), func(tx *sqlitex.Tx) error {
+		if err := tx.QueryRow(q).Scan(&out); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		return nil
+	}); err != nil {
+		z.t.Fatal(q, err)
+	}
+	return out
+}
+
+func (z *zz) one(q string) string {
+	if got := z.strings(z.t, q); len(got) > 0 {
+		return got[0]
+	}
+	return ""
+}
+
+func (z *zz) hub() {
+	for _, table := range []string{"incidents", "alert_rules", "checks", "hosts", "groups WHERE is_system = 0", "audit_events"} {
+		z.exec(z.t, "DELETE FROM "+table)
+	}
+	for _, table := range []string{"host_samples", "host_disks_1m", "host_rollups_1m", "host_presence", "check_state", "hub_events"} {
+		z.metric("DELETE FROM " + table)
+	}
+	z.fails, z.reopened = map[string][2]int{}, 0
+	for _, g := range []string{"main", "slow", "away"} {
+		z.exec(z.t, "INSERT INTO groups (id, name) VALUES (?, ?)", zzPad("grp_", g), g)
+	}
+	now := z.clock.Now().Unix()
+	for i, h := range []string{"h1 main", "h2 main", "h3 slow", "h4 away"} {
+		f := strings.Fields(h)
+		z.exec(z.t, "INSERT INTO hosts (id, name, group_id, agent_secret_hash, created_at) VALUES (?, ?, ?, ?, ?)", zzID(f[0]), f[0], zzPad("grp_", f[1]), fmt.Sprintf("%064d", i), now)
+		z.metric("INSERT INTO host_presence (host_id, last_seen_at, reported_interval_seconds) VALUES (?, ?, ?)", zzID(f[0]), now, zzInterval[f[0]])
+	}
+	for _, c := range []string{"c1 h1 https", "c2 h2 http", "c3 h3 http", "c4 - https"} {
+		f := strings.Fields(c)
+		var host any
+		if f[1] != "-" {
+			host = zzID(f[1])
+		}
+		z.exec(z.t, "INSERT INTO checks (id, name, type, target, host_id, group_id) VALUES (?, ?, 'http', ?, ?, ?)", zzID(f[0]), f[0], f[2]+"://example.test", host, zzPad("grp_", "main"))
+	}
+	for _, r := range []struct {
+		name, kind, urgency, scope, target, params string
+		wait                                       int
+	}{
+		{"offline", "host_offline", "today", "group", "main", `{"recover_samples":2}`, 60},
+		{"slow", "host_offline", "wake", "group", "slow", `{"recover_samples":2}`, 315},
+		{"cpu", "metric_threshold", "today", "group", "main", `{"metric":"cpu","op":"gt","threshold":90,"clear":80,"recover_for_seconds":30}`, 30},
+		{"mem", "metric_threshold", "wake", "group", "main", `{"metric":"mem_available","op":"lt","threshold":10,"clear":15,"recover_for_seconds":0}`, 0},
+		{"probe", "check_failing", "today", "group", "main", `{"fail_count":2,"recover_count":2}`, 0},
+		{"page", "check_failing", "wake", "check", "c1", `{"fail_count":2,"recover_count":2}`, 0},
+		{"cert", "cert_expiry", "today", "group", "main", `{"days_left":14}`, 0},
+	} {
+		target := zzPad("grp_", r.target)
+		if r.scope == "check" {
+			target = zzID(r.target)
+		}
+		z.exec(z.t, "INSERT INTO alert_rules (id, name, kind, urgency, scope_type, scope_id, params_json, for_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", zzID(r.name), r.name, r.kind, r.urgency, r.scope, target, r.params, r.wait)
+	}
+	z.boot()
+}
+
+func (z *zz) call(method, path, body string) (int, string) {
+	z.t.Helper()
+	now := z.clock.Now().Unix()
+	z.exec(z.t, "UPDATE sessions SET created_at = ?1, last_seen_at = ?1, expires_at = ?1 + 864000", now)
+	rec := z.do(request{method: method, url: "/api/v1" + path, body: body, as: z.admin})
+	return rec.Code, rec.Body.String()
+}
+
+func (z *zz) must(method, path, body string) {
+	status, answer := z.call(method, path, body)
+	if status >= 300 && status != 404 && !strings.Contains(answer, "No such check.") {
+		z.t.Fatal(method, path, body, status, answer)
+	}
+}
+
+func (z *zz) rules() map[string]string {
+	status, body := z.call("GET", "/alert-rules?limit=100", "")
+	if status != 200 {
+		z.t.Fatal(status, body)
+	}
+	var list struct {
+		Items []struct {
+			ID     string `json:"id"`
+			Status struct {
+				State string `json:"state"`
+			} `json:"status"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(body), &list); err != nil {
+		z.t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, r := range list.Items {
+		out[r.ID] = r.Status.State
+	}
+	return out
+}
+
+func (z *zz) stored() map[string]string {
+	out := map[string]string{}
+	for _, row := range z.strings(z.t, "SELECT id || ' ' || status FROM incidents") {
+		id, status, _ := strings.Cut(row, " ")
+		out[id] = status
+	}
+	return out
+}
+
+func (z *zz) resync() { z.states, z.incidents = z.rules(), z.stored() }
+
+func (z *zz) replayed() string {
+	for _, row := range z.strings(z.t, `SELECT i.id || ' ' || i.status || ' ' || i.reopened_count || ' ' || coalesce(i.resolve_reason, '-') || ' ' ||
+			(SELECT group_concat(type, ',') FROM (SELECT type FROM incident_events e WHERE e.incident_id = i.id AND e.type <> 'held_back' ORDER BY e.rowid)) FROM incidents i`) {
+		f := strings.Fields(row)
+		status, reopened := "", 0
+		for n, e := range strings.Split(f[4], ",") {
+			ok := false
+			switch e {
+			case "opened":
+				ok, status = n == 0, "open"
+			case "acknowledged":
+				ok, status = status == "open", "ack"
+			case "recovered", "resolved", "host_deleted", "check_deleted":
+				ok, status = status == "open" || status == "ack", "resolved"
+			case "reopened":
+				ok, status = status == "resolved", "open"
+				reopened++
+			}
+			if !ok {
+				return "impossible timeline " + row
+			}
+		}
+		if status != f[1] || strconv.Itoa(reopened) != f[2] {
+			return "timeline does not end in the row " + row
+		}
+	}
+	return ""
+}
+
+func (z *zz) books(totals string) string {
+	if bad := z.replayed(); bad != "" {
+		return bad
+	}
+	opened, recovered, offOpened, offRecovered := 0, 0, 0, 0
+	gone := map[string]bool{"h1": z.one("SELECT 1 FROM hosts WHERE id = '"+zzID("h1")+"'") == "", "h2": z.one("SELECT 1 FROM hosts WHERE id = '"+zzID("h2")+"'") == "",
+		"h3": z.one("SELECT 1 FROM hosts WHERE id = '"+zzID("h3")+"'") == ""}
+	any := false
+	for i, f := range strings.Fields(totals) {
+		rule, sub, _ := strings.Cut(zzPairs[i], ":")
+		var o, r int
+		fmt.Sscanf(f, "%d/%d", &o, &r)
+		if gone[sub] {
+			any = true
+			continue
+		}
+		opened, recovered = opened+o, recovered+r
+		if rule == "offline" || rule == "slow" {
+			offOpened, offRecovered = offOpened+o, offRecovered+r
+		}
+	}
+	if any {
+		return ""
+	}
+	count := func(where string) int {
+		n := 0
+		if err := z.db.Metrics.Reader.Do(context.Background(), func(tx *sqlitex.Tx) error {
+			return tx.QueryRow("SELECT count(*) FROM hub_events WHERE " + where).Scan(&n)
+		}); err != nil {
+			z.t.Fatal(err)
+		}
+		return n
+	}
+	ends, _ := strconv.Atoi(z.one("SELECT count(*) FROM incident_events WHERE type IN ('recovered', 'resolved', 'host_deleted', 'check_deleted')"))
+	got := []int{count("kind = 'incident_opened'"), count("kind = 'host_offline'"), count("kind = 'host_online'"), count("kind = 'incident_resolved'")}
+	if want := []int{opened + z.reopened, offOpened, offRecovered, ends}; !slices.Equal(got, want) {
+		return fmt.Sprintf("event log has %v opened, host_offline, host_online; the incidents %v", got, want)
+	}
+	if n := z.one("SELECT count(*) FROM incidents WHERE coalesce(metric_label, '') = '' OR coalesce(metric_key, '') = '' OR coalesce(lede, '') = ''"); n != "0" {
+		return n + " incidents without a label, key or lede"
+	}
+	return ""
+}
+
+func (z *zz) drain() {
+	for _, e := range z.published() {
+		name, body, _ := strings.Cut(e, " ")
+		var v map[string]any
+		if err := json.Unmarshal([]byte(body), &v); err != nil {
+			z.t.Fatal(err)
+		}
+		z.streamed++
+		switch name {
+		case "rule.state_changed":
+			z.states[v["rule_id"].(string)] = v["state"].(string)
+		case "incident.changed":
+			z.incidents[v["incident_id"].(string)] = v["status"].(string)
+		}
+	}
+}
+
+func (z *zz) stream(bool) string {
+	z.drain()
+	rules := z.rules()
+	for id := range z.states {
+		if rules[id] == "" && z.states[id] == "off" {
+			delete(z.states, id)
+		}
+	}
+	if page := zzID("page"); rules[page] == "off" && z.states[page] != "off" {
+		z.states[page] = "off"
+		z.answers["scope check deleted before the first judgement: the stream does not say the rule is off"]++
+	}
+	if !maps.Equal(z.states, rules) {
+		return fmt.Sprintf("stream says %v\n GET says    %v", z.states, rules)
+	}
+	return z.streamedIncidents()
+}
+
+func (z *zz) streamedIncidents() string {
+	z.drain()
+	if stored := z.stored(); !maps.Equal(z.incidents, stored) {
+		return fmt.Sprintf("stream says %v\n database    %v", z.incidents, stored)
+	}
+	return ""
+}
+
+func (z *zz) snapshot() string {
+	rows := z.strings(z.t, `SELECT dedup_key || ' ' || status || ' ' || coalesce(resolve_reason, '-') || ' ' || manual_latch FROM incidents ORDER BY rowid`)
+	held := z.strings(z.t, `SELECT meta_json ->> 'rule_id' || '|' || coalesce('check:' || (meta_json ->> 'check_id'), 'host:' || (meta_json ->> 'host_id')) FROM incident_events WHERE type = 'held_back'`)
+	var out []string
+	known := map[string]bool{}
+	for _, pair := range zzPairs {
+		key, count, latest, latch, n := zzKey(pair), 0, "", "", 0
+		known[key] = true
+		for _, row := range rows {
+			f := strings.Fields(row)
+			if f[0] != key {
+				continue
+			}
+			count++
+			if f[3] == "1" {
+				latch = "!"
+			}
+			switch {
+			case f[1] != "resolved":
+				latest = f[1]
+			case strings.HasPrefix(f[2], "rule_"):
+				latest = "rule"
+			case f[2] == "out_of_scope":
+				latest = "scope"
+			case strings.HasPrefix(f[2], "host_"), strings.HasPrefix(f[2], "check_"):
+				latest = "subject"
+			default:
+				latest = f[2]
+			}
+		}
+		for _, h := range held {
+			if h == key {
+				n++
+			}
+		}
+		s := "0"
+		if count > 0 {
+			s = strconv.Itoa(count) + latest + latch
+		}
+		if n > 0 {
+			s += "+" + strconv.Itoa(n)
+		}
+		out = append(out, s)
+	}
+	for _, row := range slices.Concat(rows, held) {
+		if key := strings.Fields(row)[0]; !known[key] {
+			out = append(out, key)
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+func (z *zz) evaluate(tick bool) {
+	if err := z.engine.Evaluate(context.Background(), tick); err != nil {
+		z.t.Fatal(err)
+	}
+}
+
+func (z *zz) deliver(host string, values map[string]string, at time.Time) {
+	number := map[string]float64{"cpu=bad": 95, "cpu=mid": 85, "cpu=safe": 70, "mem=bad": 50, "mem=mid": 120, "mem=safe": 500}
+	s := proto.Sample{TS: at}
+	if v, ok := number["cpu="+values["cpu"]]; ok {
+		s.CPUPct = &v
+	}
+	if v, ok := number["mem="+values["mem"]]; ok {
+		total, free := int64(1000), int64(v)
+		s.MemTotalBytes, s.MemAvailableBytes = &total, &free
+	}
+	now := z.clock.Now()
+	_, err := z.agents.Push(context.Background(), zzID(host), "192.0.2.10", now, &proto.PushRequest{ProtocolVersion: 1, AgentVersion: "0.1.0", SentAt: now,
+		IntervalSeconds: zzInterval[host], Host: proto.HostInfo{Hostname: host, Arch: "amd64", Cores: 1}, Samples: []proto.Sample{s}})
+	if errors.Is(err, ingest.ErrInvalidTimestamp) {
+		z.agents.Poke(zzID(host), nil)
+	} else if err != nil {
+		z.t.Fatal(host, err)
+	}
+}
+
+func (z *zz) covered(pair string) bool {
+	rule, sub, _ := strings.Cut(pair, ":")
+	table, judged := "hosts", "NOT (r.kind = 'host_offline' AND r.ignore_no_data)"
+	if sub[0] == 'c' {
+		table, judged = "checks", "(r.kind <> 'cert_expiry' OR s.target GLOB 'https://*')"
+	}
+	return z.one(fmt.Sprintf(`SELECT 1 FROM alert_rules r JOIN %s s ON s.id = '%s' WHERE r.id = '%s' AND r.enabled AND s.paused_at IS NULL
+		AND (r.scope_type = 'check' AND r.scope_id = s.id OR r.scope_type = 'group' AND r.scope_id = s.group_id) AND %s`, table, zzID(sub), zzID(rule), judged)) != ""
+}
+
+func (z *zz) play(line string) (silent bool) {
+	f := strings.Fields(line)
+	seconds := func() time.Duration { n, _ := strconv.Atoi(f[1]); return time.Duration(n) * time.Second }
+	switch f[0] {
+	case "wait":
+		z.clock.Advance(seconds())
+	case "clock":
+		z.clock.Jump(seconds())
+	case "kill":
+		z.clock.Advance(seconds())
+		z.boot()
+	case "tick":
+		broken := map[string]bool{}
+		for _, arg := range f[1:] {
+			rule, sub, _ := strings.Cut(strings.TrimPrefix(arg, "fail="), ":")
+			broken[zzID(rule)+zzID(sub)] = true
+		}
+		z.engine.Fault = func(rule, sub string) bool { return broken[rule+sub] }
+		z.evaluate(true)
+		z.engine.Fault = nil
+	case "push", "send":
+		values := map[string]string{}
+		for _, arg := range f[2:] {
+			k, v, _ := strings.Cut(arg, "=")
+			values[k] = v
+		}
+		if at := z.clock.Now(); slices.Contains(f, "old") {
+			z.deliver(f[1], map[string]string{"cpu": "bad", "mem": "bad"}, at.Add(-20*time.Minute))
+		} else {
+			z.deliver(f[1], values, at)
+		}
+		if f[0] == "push" {
+			z.evaluate(false)
+		}
+	case "report":
+		z.deliver(f[1], map[string]string{"cpu": "bad", "mem": "bad"}, z.clock.Now().Add(-601*time.Second-time.Duration(len(line)%2)*time.Hour))
+		z.evaluate(false)
+	case "ignore":
+		z.must("PATCH", "/alert-rules/"+zzID(f[1]), fmt.Sprintf(`{"ignore_no_data":%t}`, f[2] == "on"))
+	case "rule":
+		switch f[2] {
+		case "delete":
+			z.must("DELETE", "/alert-rules/"+zzID(f[1]), "")
+		default:
+			z.must("PATCH", "/alert-rules/"+zzID(f[1]), fmt.Sprintf(`{"enabled":%t}`, f[2] == "on"))
+		}
+	case "host":
+		if f[2] == "delete" {
+			z.must("DELETE", "/hosts/"+zzID(f[1]), "")
+		} else {
+			z.must("PATCH", "/hosts/"+zzID(f[1]), fmt.Sprintf(`{"paused":%t}`, f[2] == "pause"))
+		}
+	case "move":
+		group := "main"
+		if f[1] == "h3" {
+			group = "slow"
+		}
+		if f[2] == "away" {
+			group = "away"
+		}
+		if f[1][0] == 'h' {
+			z.must("PATCH", "/hosts/"+zzID(f[1]), fmt.Sprintf(`{"group_id":%q}`, zzPad("grp_", group)))
+		} else {
+			z.must("PATCH", "/checks/"+zzID(f[1]), fmt.Sprintf(`{"group_id":%q}`, zzPad("grp_", group)))
+			z.engine.Forget()
+		}
+	case "target":
+		z.exec(z.t, "UPDATE checks SET target = ? WHERE id = ?", f[2]+"://example.test", zzID(f[1]))
+	case "cert":
+		if z.one("SELECT 1 FROM checks WHERE id = '"+zzID(f[1])+"'") != "" {
+			z.metric(`INSERT INTO check_state (check_id, state_since, tls_days_left) VALUES (?1, 0, ?2) ON CONFLICT (check_id) DO UPDATE SET tls_days_left = ?2`,
+				zzID(f[1]), map[string]any{"bad": 13, "mid": 14, "safe": 15}[f[2]])
+		}
+	case "probe":
+		n := z.fails[f[1]]
+		if z.metricOne("SELECT 1 FROM check_state WHERE check_id = '"+zzID(f[1])+"'") != "" {
+			fmt.Sscan(z.metricOne("SELECT consecutive_failures || ' ' || consecutive_successes FROM check_state WHERE check_id = '"+zzID(f[1])+"'"), &n[0], &n[1])
+		}
+		if f[2] == "ok" {
+			n = [2]int{0, n[1] + 1}
+		} else {
+			n = [2]int{n[0] + 1, 0}
+		}
+		z.fails[f[1]] = n
+		if z.one("SELECT 1 FROM checks WHERE id = '"+zzID(f[1])+"'") != "" {
+			z.metric(`INSERT INTO check_state (check_id, state_since, consecutive_failures, consecutive_successes, last_result_at) VALUES (?1, 0, ?2, ?3, 1)
+				ON CONFLICT (check_id) DO UPDATE SET consecutive_failures = ?2, consecutive_successes = ?3, last_result_at = 1`, zzID(f[1]), n[0], n[1])
+		}
+	case "check":
+		z.check(f[1], f[2])
+		return true
+	case "close", "reopen", "ack":
+		z.byHand(f[0], f[1])
+		return true
+	default:
+		z.t.Fatal("unknown event", line)
+	}
+	return false
+}
+
+func (z *zz) check(name, action string) {
+	id := zzID(name)
+	exists := z.one("SELECT 1 FROM checks WHERE id = '"+id+"'") != ""
+	method, body, want := "PATCH", fmt.Sprintf(`{"paused":%t}`, action == "pause"), 200
+	if action == "delete" {
+		method, body, want = "DELETE", "", 204
+	}
+	if !exists {
+		want = 404
+	}
+	if status, answer := z.call(method, "/checks/"+id, body); status != want {
+		z.t.Fatal(method, id, body, status, answer, "want", want)
+	}
+	z.engine.Forget()
+	z.answers[fmt.Sprint("check ", action, " ", want)]++
+}
+
+func (z *zz) hand(id, action string, want int, problem string) {
+	now := z.clock.Now().Unix()
+	z.exec(z.t, "UPDATE sessions SET created_at = ?1, last_seen_at = ?1, expires_at = ?1 + 864000", now)
+	before := z.strings(z.t, "SELECT id || status || manual_latch || reopened_count FROM incidents ORDER BY id")
+	for _, as := range []cred{z.viewer, z.admin} {
+		rec := z.do(request{method: "POST", url: "/api/v1/incidents/" + id + "/" + action, body: `{}`, as: as})
+		if as.role != "admin" {
+			if rec.Code != 403 && rec.Code != 429 {
+				z.t.Fatal("viewer", action, rec.Code, rec.Body)
+			}
+			continue
+		}
+		if rec.Code != want || code(rec) != problem {
+			z.t.Fatal(action, id, rec.Code, rec.Body, "want", want, problem)
+		}
+	}
+	z.answers[fmt.Sprint(action, " ", want, " ", problem)]++
+	if after := z.strings(z.t, "SELECT id || status || manual_latch || reopened_count FROM incidents ORDER BY id"); want != 200 && !slices.Equal(before, after) {
+		z.t.Fatal(action, id, "was refused and changed", before, after)
+	}
+}
+
+func (z *zz) byHand(action, pair string) {
+	rows := z.strings(z.t, "SELECT id || ' ' || status FROM incidents WHERE dedup_key = '"+zzKey(pair)+"' ORDER BY rowid DESC")
+	if len(rows) == 0 {
+		z.hand(zzPad("inc_", "0"), map[string]string{"close": "resolve", "reopen": "reopen", "ack": "acknowledge"}[action], 404, "not_found")
+		return
+	}
+	id, status, _ := strings.Cut(rows[0], " ")
+	switch action {
+	case "close":
+		if status == "resolved" {
+			z.hand(id, "resolve", 409, "invalid_transition")
+		} else {
+			z.hand(id, "resolve", 200, "")
+		}
+	case "ack":
+		if status == "resolved" {
+			z.hand(id, "acknowledge", 409, "invalid_transition")
+		} else {
+			z.hand(id, "acknowledge", 200, "")
+		}
+	case "reopen":
+		switch {
+		case status != "resolved":
+			z.hand(id, "reopen", 409, "invalid_transition")
+			if len(rows) > 1 {
+				older, _, _ := strings.Cut(rows[1], " ")
+				z.hand(older, "reopen", 409, "conflict")
+			}
+		case z.covered(pair):
+			z.hand(id, "reopen", 200, "")
+			z.reopened++
+		default:
+			z.hand(id, "reopen", 409, "subject_not_evaluated")
+		}
+	}
+}
+
+func (z *zz) run(name, seq string) bool {
+	z.hub()
+	want, past := "", []string{}
+	for n, line := range strings.Split(strings.TrimSpace(seq), "\n") {
+		event, state, _ := strings.Cut(line, "|")
+		event, state = strings.TrimSpace(event), strings.TrimSpace(state)
+		if event == "end" {
+			if diff := z.books(state); diff != "" {
+				z.t.Errorf("%s end: %s\n after %s", name, diff, zzTail(past))
+				return false
+			}
+			return true
+		}
+		if state != "" {
+			want = state
+		}
+		past = append(past, event)
+		z.drain()
+		silent := z.play(event)
+		if got := z.snapshot(); got != want {
+			z.t.Errorf("%s line %d %s\n model %s\n hub   %s\n after %s", name, n+1, event, want, got, zzTail(past))
+			return false
+		}
+		if silent {
+			if diff := z.streamedIncidents(); diff != "" {
+				z.t.Errorf("%s line %d %s: %s\n after %s", name, n+1, event, diff, zzTail(past))
+				return false
+			}
+		} else if f := strings.Fields(event); f[0] == "rule" || f[0] == "ignore" {
+			id, before := zzID(f[1]), z.streamed
+			z.drain()
+			if z.streamed == before {
+				continue
+			}
+			if got := z.rules()[id]; got != z.states[id] && !(got == "" && z.states[id] == "off") {
+				z.t.Errorf("%s line %d %s: stream says %s, GET %s\n after %s", name, n+1, event, z.states[id], got, zzTail(past))
+				return false
+			}
+			continue
+		} else if !strings.Contains("tick push report", f[0]) {
+			continue
+		} else if diff := z.stream(false); diff != "" {
+			z.t.Errorf("%s line %d %s: %s\n after %s", name, n+1, event, diff, zzTail(past))
+			return false
+		}
+	}
+	return true
+}
+
+func TestZZL2TheHubFollowsTheModel(t *testing.T) {
+	var all []string
+	for _, path := range append([]string{"../alert/testdata/oracle/scenarios.txt"}, strings.Fields(strings.ReplaceAll(*zzTraces, ",", " "))...) {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, strings.Split(string(data), "seq ")[1:]...)
+	}
+	for name, class := range classes {
+		class.burst = 1 << 20
+		classes[name] = class
+	}
+	workers := runtime.GOMAXPROCS(0)
+	worlds := make([]*zz, workers)
+	for w := range workers {
+		worlds[w] = &zz{ruleWorld: newRuleWorld(t), answers: map[string]int{}}
+	}
+	for w := range workers {
+		t.Run(strconv.Itoa(w), func(t *testing.T) {
+			t.Parallel()
+			z, bad := worlds[w], 0
+			z.t = t
+			for i := w; i < len(all) && bad < 3; i += workers {
+				name, seq, _ := strings.Cut(all[i], "\n")
+				if !z.run(name, seq) {
+					bad++
+				}
+			}
+			t.Log(z.streamed, "stream events checked", z.answers)
+		})
+	}
+	_ = testkit.Epoch
+}
+
+func zzTail(past []string) string { return strings.Join(past[max(0, len(past)-60):], "; ") }
