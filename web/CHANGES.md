@@ -22,7 +22,7 @@ Every template that builds markup is tagged `html` (`js/api/html.js`), which esc
 
 - `js/api/` is new: `client.js` (requests, problem errors, CSRF, 401), `stream.js` (server-sent events over `fetch`, so keepalive comments and `Last-Event-ID` are the page's own), `store.js` (session, snapshot, events, the five states, and the one function every screen uses for its own data: `show`), `adapters.js` (API objects to what the render functions read). `js/26-hub.js` puts the store into the arrays the pages already render. IDs: FR-UI-03, FR-HUB-07.
 - Demo data, the simulation, the state switcher, the pause button and `?state=`, `?data=`, `?hover=`, `?tune=` moved to `web/dev`, embedded only with `-tags dev`. `?data=hub` in a dev build reads the hub instead. IDs: FR-UI-01.
-- Outside a dev build, Incidents, Uptime, Alerts, Logs and the backup step are hidden until their backends merge (`PENDING`).
+- Outside a dev build, Incidents, Uptime, Logs and the backup step are hidden until their backends merge (`PENDING`).
 - A tab hidden for 60 seconds closes its stream, so tabs over plain HTTP do not use up the browser's six connections. Seen again, it opens the stream and reads everything (FR-UI-03, FR-HUB-07).
 - A viewer is not shown write controls (FR-UI-02). Quiet hours are no longer kept in `localStorage` (FR-UI-12).
 
@@ -74,6 +74,24 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +.dhead h1 .nb{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
 ```
 ```diff css/app.css
+-.u-sec .warn-ink{color:var(--warn-ink)}
++.warn-ink{color:var(--warn-ink)}.a-mrow .warn-ink{font-size:12px}
+```
+```diff css/app.css
++.a-sent-ed .ach:not(.ed){height:auto;min-height:24px;max-width:100%;line-height:24px;overflow-wrap:anywhere}
+```
+```diff css/app.css
+-.a-urg{width:100%}.a-urg .btn{flex:1}
++.a-urg{width:100%}.a-urg .btn{flex:1;justify-content:center;text-align:center}
+```
+```diff css/app.css
+-.a-todo{font-size:13px;line-height:1.6;color:var(--body);padding:10px 12px;border-radius:10px;background:var(--raise)}
++.a-todo{white-space:pre-wrap;font-size:13px;line-height:1.6;color:var(--body);padding:10px 12px;border-radius:10px;background:var(--raise)}
+```
+```diff css/app.css
++.a-guard,.a-dest,.m-warn,.m-err,.m-info{overflow-wrap:anywhere}.m-chk,.m-chk span{min-width:0;overflow-wrap:anywhere}
+```
+```diff css/app.css
 -.confirm-wrap{position:relative;display:inline-flex}
 -.confirm-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:256px;padding:12px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);transform-origin:top right}
 -.confirm-pop p{font-size:12.5px;line-height:1.45;color:var(--body);margin-bottom:10px}
@@ -88,6 +106,10 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 
 Reason: a script or the stylesheet that fails to load must not leave a blank or unstyled page without a word. `index.html` carries one sentence; `boot.js` removes it once everything before it ran and the styles applied, and the stylesheet keeps it invisible for the first 4 seconds. IDs: FR-UI-04.
 
+```diff css/app.css
++  .top:has(.atabs){flex-wrap:wrap;padding-top:calc(env(safe-area-inset-top,0px) + 7px)}.top:has(.atabs) .crumb{margin-right:auto}.top:has(.atabs) .top-acts{display:contents}
++  .top-acts .seg.atabs{display:flex;order:1;flex:1 0 100%;margin-bottom:8px}.top-acts .seg.atabs .btn{flex:1;justify-content:center;text-align:center}
+```
 ```diff css/app.css
 +.boot-fail{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;z-index:200;visibility:hidden;animation:boot-fail 0s 4s forwards}
 +@keyframes boot-fail{to{visibility:visible}}
@@ -119,6 +141,22 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.sys.crit{border-bottom-color:var(--crit-edge);background:color-mix(in srgb,var(--crit) 11%,var(--bg))}
 +@media (max-width:640px){.sys{padding:8px 14px}}
 ```
+
+## Alert rules and channels (U6, first part)
+
+`js/28-alerts-hub.js` draws the rule detail, the rule editor, the Channels tab and the channel forms of a release build on the styles of the prototype; the rule list, its groups and the status line are the prototype's, fed by `ruleRow` in `js/api/adapters.js`. The dev build keeps the prototype's own screens. Differences from the prototype:
+
+- Mute, the Maintenance tab, quiet hours, the heartbeat lines and "From a log line" wait in `PENDING` (`mute`, `maintenance`, `quiet`, `heartbeat`, `logrule`). The backtest card is a card of the real firings of the last 7 days, and there is no YAML view.
+- The RAM rule a new hub ships switched off is offered under "Suggested, off" until it is first switched on. A built-in rule that was deleted is offered there again.
+- The backup rule stays out of every list and count until the Backups page exists (`PENDING` `backups`).
+- "Fires right now" comes from `POST /alert-rules/preview`, asked once per metric and scope with the loosest threshold, narrowed in the page and asked again every 30 s while on screen. A rule with a wait says "Over the line right now" instead.
+- A channel that is switched off or unreadable is not named as a destination anywhere.
+- A rule is deleted from its editor, after a confirmation.
+- A new ntfy topic stays on screen against Escape and a click outside until it is copied or Done is pressed. An ntfy token and a webhook header can be removed.
+- On a phone the Rules and Channels tabs take their own row in the top bar; the prototype hid them.
+- On every page, a redraw waits while the pointer is held down, so a click is not lost.
+
+IDs: FR-UI-01, FR-UI-13, FR-ALERT-02, FR-ALERT-11, FR-ALERT-13, FR-ALERT-15, FR-NOTIF-02.
 
 ## Public pages and system banners (U7)
 
