@@ -247,13 +247,25 @@ func (s *law) delivered() {
 	got := s.net.received()
 	for _, m := range got[s.heard:] {
 		var incidents []string
-		if strings.Contains(m.title, " more alert") {
-			m.body = ""
-		}
 		for _, found := range linked.FindAllStringSubmatch(m.body, -1) {
 			if !slices.Contains(incidents, found[1]) {
 				incidents = append(incidents, found[1])
 			}
+		}
+		if strings.Contains(m.title, " more alert") {
+			for _, incident := range incidents {
+				status, _, _, group, _, _ := s.fact(incident)
+				switch {
+				case m.status != 200:
+					s.tried[m.to+incident] = true
+				case status != "resolved":
+					s.alerted[m.to+group] = m.at
+					if m.priority == "5" {
+						s.woke[m.to+group] = m.at
+					}
+				}
+			}
+			continue
 		}
 		recovery, reminder := strings.HasPrefix(m.title, "Recovered: "), strings.HasPrefix(m.title, "Still firing: ")
 		retry := slices.ContainsFunc(incidents, func(id string) bool { return s.tried[m.to+id] })
