@@ -740,3 +740,13 @@ test('FR_INC_07 U4_6 a scope whose last host is deleted falls back to All', asyn
   await until(() => a.rows().length === 2, 'its incidents');
   assert.equal(a.tab('open'), '2');
 });
+
+test('FR_INC_07 U4_6 a search that finds nothing says so in the story too', async (t) => {
+  const a = await open(t, { incidents: fleet(60) });
+  await until(() => a.$('#iq'), 'the search');
+  a.type('#iq', 'nothing like this');
+  await until(() => a.text('.inbox') === 'No incident title matches.', 'no match');
+  await a.press('.ilist .tabs [data-arg=resolved]');
+  await until(() => a.$('.story .empty-card'), 'the empty story');
+  assert.match(a.text('.story h2'), /No incident title matches/);
+});

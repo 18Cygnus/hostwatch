@@ -162,7 +162,7 @@ function hubStoryHTML(){
   if (!S.inc){
     if (HUB_INC?.list.base !== listBase()) return waiting();
     const reporting = HOSTS.filter(h => inScope(h) && !h.noData).length;
-    return html`<div class="empty-page"><div class="empty-card"><h2>Nothing here right now</h2><p>${reporting} ${reporting === 1 ? 'host is' : 'hosts are'} reporting. Pick another tab to see the rest.</p></div></div>`;
+    return html`<div class="empty-page"><div class="empty-card"><h2>${INB.q ? 'No incident title matches' : 'Nothing here right now'}</h2><p>${reporting} ${reporting === 1 ? 'host is' : 'hosts are'} reporting. Pick another tab to see the rest.</p></div></div>`;
   }
   if (detail?.id !== S.inc) return waiting();
   if (detail.gone) return html`<div class="empty-page"><div class="empty-card"><h2>This incident is not here</h2><p>Resolved incidents are removed after a while. The link may also be wrong.</p><p><button class="chart-act btn" data-act="mincback">Show incidents</button></p></div></div>`;
