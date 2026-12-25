@@ -152,7 +152,7 @@ function hubWhoHTML(r){
     : r.reached.length ? html`<span>${r.reached.join(', ')}</span><span class="mu">Pushes the moment it fires${urgency === 'wake' ? ', day or night' : ''}.</span>`
     : html`<span class="warn-ink">${r.noChannel}: nobody is told when this fires.</span>${CAN_WRITE ? CHANNELS.length ? html`<span><button class="chart-act btn" data-act="aedit" data-arg="${r.id}">Choose channels</button></span>` : html`<span><button class="chart-act btn" data-act="newchan">Add channel</button></span>` : ''}`;
   return html`<div class="u-sec"><h3>Who hears about it</h3>${seg}<div id="adest" class="a-dest">${where}</div>
-    ${urgency === 'log' ? '' : html`<div class="a-opts"><span>${remind_every_seconds ? `Reminds every ${spanText(remind_every_seconds)} while firing` : 'No reminders'}</span><span>${notify_on_clear ? 'Tells you when it clears' : 'Says nothing when it clears'}</span></div>`}</div>`;
+    ${urgency === 'log' ? '' : html`<div class="a-opts"><span>${remind_every_seconds ? `Reminds at least every ${spanText(remind_every_seconds)} until acknowledged` : 'No reminders'}</span><span>${notify_on_clear ? 'Tells you when it clears' : 'Says nothing when it clears'}</span></div>`}</div>`;
 }
 function hubDetHTML(r){
   if (!r) return emptyHTML('No rules here', 'Try another filter.');
@@ -495,7 +495,7 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
         <span class="mu" id="re-route" style="font-size:12px"></span></div>
       <div id="re-channels">${channels.length ? checks('re-ch', 'Send to', channels.map(c => [c.id, c.enabled ? c.name : `${c.name} (switched off)`]), rule ? start.channel_ids : byDefault(urgency)) : ''}</div>
       <p class="m-ferr" id="re-cherr" role="alert" hidden></p>
-      <div class="m-sec" id="re-remind-sec"><label>Remind again</label>${hwSelectHTML('re-remind', remindOptions(start.remind ?? 0, remind), String(remind))}<span class="mu" style="font-size:12px">Reminders stop when you acknowledge the alert.</span></div>
+      <div class="m-sec" id="re-remind-sec"><label>Remind again</label>${hwSelectHTML('re-remind', remindOptions(start.remind ?? 0, remind), String(remind))}<span class="mu" style="font-size:12px">Reminders stop when you acknowledge the alert. A reminder also names the server’s other open alerts at this level.</span></div>
       <div id="re-guards" style="display:flex;flex-direction:column;gap:8px"></div>
       <div class="m-sec"><label for="re-name">${metric ? '4. ' : ''}Name and runbook</label>
         <input class="m-inp" id="re-name" maxlength="100" value="${shown.name}" ${system ? html`disabled` : ''} autocomplete="off">

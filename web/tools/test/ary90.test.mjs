@@ -103,7 +103,7 @@ test('FR_ALERT_06 ARY90 a log rule shows no interval and sends none', async (t) 
 test('FR_ALERT_06 ARY90 a stored interval outside the list is shown and left alone', async (t) => {
   const a = await open(t, { rules: [stored('odd', { remind_every_seconds: 5400 }), stored('quiet', { urgency: 'wake', remind_every_seconds: 0 })] });
   await a.show('odd');
-  assert.match(a.$('.a-opts').textContent, /Reminds every 1 h 30 min while firing/);
+  assert.match(a.$('.a-opts').textContent, /Reminds at least every 1 h 30 min until acknowledged/);
   await a.editor('aedit');
   assert.equal(a.shown(), 'Every 1 h 30 min');
   assert.deepEqual(a.offered(), [...CHOICES.slice(0, 3), 'Every 1 h 30 min', ...CHOICES.slice(3)]);
@@ -149,6 +149,19 @@ test('FR_ALERT_06 ARY90 a copy keeps the interval of its source', async (t) => {
   assert.equal(a.shown(), 'Every 12 h');
   await a.save();
   assert.equal(calls(a.hub, 'POST /api/v1/alert-rules')[0].remind_every_seconds, 43200);
+});
+
+test('FR_ALERT_06 ARY90 a stored interval with seconds is written in full and stays on offer after the detour to add a channel', async (t) => {
+  const a = await open(t, { rules: [rule('odd', { remind_every_seconds: 330 })], channels: [] });
+  await a.show('odd');
+  assert.match(a.$('.a-opts').textContent, /every 5 min 30 s/);
+  await a.editor('aedit');
+  a.pick('#re-remind', '900');
+  await a.press('#re-newchan');
+  await a.press('#ch-cancel');
+  await until(() => a.$('#re-save') && a.$('#re-remind'), 'back in the editor');
+  assert.equal(a.shown(), 'Every 15 min');
+  assert.deepEqual(a.offered(), ['Every 5 min 30 s', ...CHOICES]);
 });
 
 for (const [name, picked, after] of [['a picked interval', '900', 'Every 15 min'], ['the default', null, 'Every 30 min']]) {

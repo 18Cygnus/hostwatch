@@ -263,7 +263,7 @@ Small repairs of screens that exist, found on a phone. The prototype has none of
 
 ## Reminder interval (ARY-90)
 
-The rule editor has **Remind again** under **Who to notify**, after **Send to**: a select with Every 15 min, 30 min, 1 h, 4 h, 12 h, 24 h and Don’t repeat, and under it "Reminders stop when you acknowledge the alert." A stored value outside the list is listed too. A log rule shows neither. The rule page writes the exact interval, such as "Reminds every 1 h 30 min while firing". No style changed. IDs: FR-ALERT-06.
+The rule editor has **Remind again** under **Who to notify**, after **Send to**: a select with Every 15 min, 30 min, 1 h, 4 h, 12 h, 24 h and Don’t repeat, and under it "Reminders stop when you acknowledge the alert. A reminder also names the server’s other open alerts at this level." A stored value outside the list is listed too. A log rule shows neither. The rule page writes the exact interval, such as "Reminds at least every 1 h 30 min until acknowledged". No style changed. IDs: FR-ALERT-06.
 
 ## New files
 
