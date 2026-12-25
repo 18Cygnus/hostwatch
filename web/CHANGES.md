@@ -61,7 +61,7 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +.m-body .m-code{max-height:min(200px,30dvh);overflow:auto}
 +.m-err a{text-decoration:underline}
 +.ah-warn{display:flex;gap:8px}
-+.m-body .m-foot .ghost{white-space:nowrap;justify-content:center}.m-body .m-foot{position:sticky;bottom:0;background:var(--panel);box-shadow:0 22px 0 var(--panel)}.modal:has(.m-body){scroll-padding-bottom:120px}
++.m-body .m-foot .ghost{white-space:nowrap;justify-content:center}.m-body .m-foot{position:sticky;bottom:0;background:var(--panel);box-shadow:0 22px 0 var(--panel)}.modal:has(.m-body){scroll-padding:40px 0 120px}
 +#ah-wait{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.5}
 +#ah-wait [role=status]{flex:1;min-width:0;display:grid;gap:8px;justify-items:start;overflow-wrap:anywhere}
 +.ah-host{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;justify-self:stretch;gap:8px}.ah-host>:only-child{grid-column:1/-1}
