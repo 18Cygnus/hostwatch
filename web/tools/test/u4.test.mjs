@@ -877,3 +877,17 @@ test('FR_INC_06 U4_3 a command in a step is copied by a tap, and the step stays 
     assert.equal(a.$('.story .step [role=checkbox]').getAttribute('aria-checked'), 'false');
   }
 });
+
+test('FR_INC_02 U4_2 buttons that another admin moved are dimmed for 600 ms, so a press aimed at the old one does nothing', async (t) => {
+  const first = incident('disk', { title: 'web-1 disk at 93%' });
+  const a = await open(t, { incidents: [first], phone: true, hash: '#/incidents/inc_disk' });
+  await a.story('web-1 disk at 93%');
+  a.hub.move(first, 'ack');
+  await until(() => a.buttons().join() === 'Mark resolved', 'the change of the other admin');
+  await a.press('.actbar [data-arg=resolved]');
+  await pause(100);
+  assert.deepEqual(a.calls('POST /api/v1/incidents/inc_disk/resolve'), []);
+  await until(() => !a.$('.actbar [data-arg=resolved]').hasAttribute('aria-disabled'), 'the button is live again');
+  await a.press('.actbar [data-arg=resolved]');
+  await until(() => a.buttons().join() === 'Reopen', 'a press on purpose still resolves');
+});

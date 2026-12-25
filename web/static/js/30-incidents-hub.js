@@ -1,6 +1,6 @@
 const INC_PAGE = 50;
 const INB = {q: '', typed: '', want: INC_PAGE, follow: null, timer: 0, scroll: 0, hash: ''};
-const STEP_WANT = new Map(), MOVING = new Set(), SETTLE_MS = 600;
+const STEP_WANT = new Map(), MOVING = new Set(), SHIFTED = new Set(), SETTLE_MS = 600;
 let HUB_INC = null;
 
 const groupIdOf = name => name === 'All' ? '' : [...STORE.state.hosts.values()].find(h => h.group.name === name)?.group.id ?? '';
@@ -52,10 +52,18 @@ function incidentRow(i){
   return {id: i.id, status: i.status, sev: i.severity, title: i.title, host: i.host?.id, subject: i.check?.name || i.host?.name || 'This hub', isHost: !i.check && !!i.host,
     city: STORE.state.hosts.get(i.host?.id)?.region ?? '', get ago(){ return agoOf(i.resolved_at ?? i.reopened_at ?? i.opened_at); }};
 }
+function holdMoved({id, status}){
+  const seen = `${id} ${status}`, moved = INB.seen !== seen && INB.seen?.startsWith(`${id} `);
+  INB.seen = seen;
+  if (!moved) return;
+  SHIFTED.add(id);
+  setTimeout(() => { SHIFTED.delete(id); render(); }, SETTLE_MS);
+}
 function paintIncidents(s){
   if (!s.me){ HUB_INC = null; STEP_WANT.clear(); Object.assign(INB, {q: '', typed: '', want: INC_PAGE}); }
   else if (s.screen?.key.startsWith('incidents/') && s.screen.data) HUB_INC = s.screen.data;
   const detail = HUB_INC?.detail;
+  if (detail?.incident && detail.id === S.inc) holdMoved(detail.incident);
   if (s.screen?.data && detail && INB.follow === detail.id){
     INB.follow = null;
     if (detail.incident){
@@ -153,7 +161,7 @@ function incidentActionsHTML(detail){
   const i = detail.incident, steps = detail.runbook_steps.length;
   const done = steps ? `${tickedSteps(detail).filter(Boolean).length} of ${steps} steps done` : '';
   const who = i.status === 'resolved' ? closedText(i) : [i.status === 'ack' && `Acknowledged by ${i.acked_by?.display_name ?? 'an admin'}`, done].filter(Boolean).join(' · ');
-  const button = (to, kind, label) => html`<button class="${kind} btn" data-act="move" data-arg="${to}" ${MOVING.has(i.id) ? html`data-held="1" aria-disabled="true" aria-busy="true"` : ''}>${label}</button>`;
+  const button = (to, kind, label) => html`<button class="${kind} btn" data-act="move" data-arg="${to}" ${MOVING.has(i.id) || SHIFTED.has(i.id) ? html`data-held="1" aria-disabled="true" aria-busy="true"` : ''}>${label}</button>`;
   const buttons = !CAN_WRITE ? '' : i.status === 'resolved' ? button('open', 'sec-btn', 'Reopen')
     : i.status === 'open' ? [button('ack', 'pri-btn', 'Acknowledge'), button('resolved', 'sec-btn', 'Mark resolved')] : button('resolved', 'pri-btn', 'Mark resolved');
   return who || buttons ? html`<div class="actbar"><span class="who">${who}</span><div class="btns">${buttons}</div></div>` : '';
