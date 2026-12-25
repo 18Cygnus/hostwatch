@@ -176,7 +176,7 @@ func (s *Service) Verify(ctx context.Context, run storeconfig.BackupRun) (v Veri
 	if err != nil {
 		return v, err
 	}
-	unpacked, err := os.CreateTemp(filepath.Dir(archive.Name()), "backup-verify-"+tag(plan.InstanceID)+"-*.tmp")
+	unpacked, err := os.CreateTemp(filepath.Dir(archive.Name()), "backup-verify-"+tag(plan.InstanceID)+"-"+s.process+"-*.tmp")
 	if err != nil {
 		return refused(err)
 	}

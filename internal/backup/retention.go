@@ -12,7 +12,7 @@ import (
 
 var (
 	archiveName   = regexp.MustCompile(`^backup-\d{8}T\d{6}Z-[0-9a-f]{8}(-\d+)?\.tar\.gz$`)
-	temporaryName = regexp.MustCompile(`^backup-(\d{8}T\d{6}Z-[0-9a-f]{8}(-\d+)?\.(db|tar\.gz)|verify-[0-9a-f]{8}-\d+)\.tmp(-journal|-wal|-shm)?$`)
+	temporaryName = regexp.MustCompile(`^backup-(\d{8}T\d{6}Z-[0-9a-f]{8}(-\d+)?\.(db|tar\.gz)|verify-[0-9a-f]{8}-[0-9a-f]{8}-\d+)\.tmp(-journal|-wal|-shm)?$`)
 )
 
 func (s *Service) prune(ctx context.Context, keep int) error {
