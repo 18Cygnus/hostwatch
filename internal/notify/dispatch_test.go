@@ -655,6 +655,9 @@ func TestFR_ALERT_06_ASuppressedAlertIsNotQueuedUntilItIsNoMore(t *testing.T) {
 	s.muted.all = false
 	s.elapse(time.Minute, 15*time.Second)
 	want(t, "messages", s.sent(), []string{"1h0m30s phone p5 web stopped reporting"})
+	if body := s.net.received()[0].body; strings.Contains(body, "Duration") {
+		t.Fatal("a first alert sent late", body)
+	}
 	s.muted.all = true
 	s.elapse(9*time.Hour, 15*time.Second)
 	s.recover(incident)
@@ -735,7 +738,8 @@ func TestFR_NOTIF_05_L7_8_TheMessageSaysWhatWhereAndHowBadAndLinksTheIncident(t 
 	s := newSender(t)
 	s.channel("phone")
 	incident := s.fire(diskFull, "web", "web disk at 91.5%")
-	s.config("UPDATE incidents SET metric_key = 'disk', threshold = 90, observed_value = 91.46, runbook_snapshot = '- Delete old logs' WHERE id = ?", incident)
+	s.config(`UPDATE incidents SET metric_key = 'disk', threshold = 90, observed_value = 91.46, runbook_snapshot = '- Delete old logs',
+		lede = 'The fullest disk on web is above 90% used.' WHERE id = ?`, incident)
 	s.metrics("DELETE FROM notification_outbox")
 	s.config("UPDATE incidents SET next_repeat_at = NULL")
 	s.elapse(time.Minute, time.Second)
@@ -945,6 +949,8 @@ func TestFR_NOTIF_05_ARunbookSharedByTheAlertsOfAMessageIsWrittenOnce(t *testing
 func TestFR_NOTIF_06_MergedRecoveriesKeepTheUrgencyOfTheirRule(t *testing.T) {
 	got := notify.Together([]notify.Message{{Event: notify.Resolved, Urgency: "today"}, {Event: notify.Resolved, Urgency: "wake"}}, false)
 	want(t, "urgency and event", []string{got.Urgency, string(got.Event)}, []string{"wake", "resolved"})
+	mixed := notify.Together([]notify.Message{{Event: notify.Resolved, Urgency: "today"}, {Event: notify.Repeat, Urgency: "today"}}, true)
+	want(t, "a summary with a recovery first", []string{mixed.Urgency, string(mixed.Event)}, []string{"today", "repeat"})
 }
 
 func TestFR_NOTIF_05_AReminderMergedWithANewAlertReadsAsNew(t *testing.T) {
