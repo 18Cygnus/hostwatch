@@ -1157,3 +1157,24 @@ test('FR_ALERT_11 U6a_4 what the delete warning names is what the toast names', 
   await until(() => a.text('#toasts').includes('No channel now: Host offline'), 'the toast');
   assert.doesNotMatch(a.text('#toasts'), /RAM/);
 });
+
+test('FR_UI_01 FR_ALERT_13 U6a_10 the backup rule waits for the Backups page, in every list and count', async (t) => {
+  const backup = rule('backup', { name: 'Backup stale', kind: 'backup_stale', preset_key: 'backup_stale', is_system: true, scope: { type: 'hub', id: null }, params: { max_age_hours: 36 }, status: status({ state: 'firing', firing: [{ subject_type: 'hub', subject_name: 'hub', since: at() }] }) });
+  const a = await open(t, { rules: [backup, seeded()] });
+  assert.equal(a.$('.arow[data-arg=rul_backup]'), null);
+  assert.deepEqual(a.all('#achips .chip').map((c) => c.textContent), ['All1', 'Firing0', 'Off0']);
+  assert.match(a.text('#astat'), /Nothing firing.*1 rule with no working channel/s);
+  await until(() => a.text('.udet h2') === 'Host offline', 'the first rule shown');
+  assert.equal(calls(a.hub, 'GET /api/v1/alert-rules/rul_backup/history').length, 0);
+  await a.channelsTab();
+  await a.press('[data-act=newchan]');
+  await until(() => a.$('#ch-save'), 'the form');
+  a.$('#ch-save').click();
+  await until(() => a.text('#modal-scrim .modal').includes('1 rule sends to it'), 'the count');
+  await a.press('#ch-done');
+  await until(() => /· 1 rule(?!s)/.test(a.text('.a-chan')), 'the row');
+  await a.app.go('#/alerts/rul_backup');
+  await a.press('[data-act=atab][data-arg=rules]');
+  await until(() => a.text('.udet h2') === 'Host offline', 'still not shown');
+  assert.doesNotMatch(a.app.document.body.textContent, /[Bb]ackup/);
+});

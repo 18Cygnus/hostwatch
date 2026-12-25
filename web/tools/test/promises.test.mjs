@@ -97,12 +97,13 @@ test('FR_UI_01 R0_Q1 no screen, dialog or menu of a signed-in release build name
   hub.rules = [
     rule('disk', { name: 'Disk almost full', channels: refs }),
     rule('offline', { name: 'Host offline', kind: 'host_offline', params: {}, urgency: 'wake', channels: refs, status: { ...rule('x').status, state: 'firing', firing: [{ subject_type: 'host', subject_name: 'db-1', since: at(-600_000) }], suppressed: [{ rule_id: 'rul_x', rule_name: 'CPU busy', host: { id: 'hst_db-1', name: 'db-1' }, check: null, reason: 'host_offline' }] } }),
+    rule('backup', { name: 'Backup stale', kind: 'backup_stale', preset_key: 'backup_stale', is_system: true, params: { max_age_hours: 36 }, channels: refs }),
     rule('cpu', { name: 'CPU busy', urgency: 'log', scope: { type: 'host', id: 'hst_web-1' } }),
   ];
   await app.go('#/alerts');
   await seen('the rules', () => $('#aguard') && $('.arow'));
   $('.asupp .btn').click();
-  for (const row of hub.rules) {
+  for (const row of hub.rules.filter((r) => r.kind !== 'backup_stale')) {
     await app.go(`#/alerts/${row.id}`);
     await seen(`the rule ${row.name}`, () => $('.udet h2')?.textContent === row.name && $('#abt'));
   }

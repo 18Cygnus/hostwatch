@@ -45,7 +45,7 @@ function alertsData(){
       const fresh = part => !had || due.has('all') || due.has(part);
       const read = (part, path) => fresh(part) ? pages(get, path) : had[part];
       const [rules, channels, groups, presets] = await Promise.all([read('rules', '/alert-rules'), read('channels', '/channels'), read('groups', '/groups'), had?.presets ?? get('/alert-rules/presets').then(list => list.items)]);
-      const picked = rules.some(r => r.id === AL.rule && !untouched(r)) || AL.rule === AL.fresh ? AL.rule : rules.find(r => !untouched(r))?.id;
+      const picked = rules.some(r => r.id === AL.rule && !hidden(r)) || AL.rule === AL.fresh ? AL.rule : rules.find(r => !hidden(r))?.id;
       const history = had?.history?.id === picked && !fresh('rules') ? had.history : picked ? {id: picked, episodes: (await get(`/alert-rules/${picked}/history`)).episodes} : null;
       return {rules, presets, channels, groups, history};
     }};
@@ -55,12 +55,13 @@ function paintAlerts(s){
   else if (s.screen?.key.startsWith('alerts/') && s.screen.data) HUB_ALERTS = s.screen.data;
   const data = HUB_ALERTS, context = {now: hubNow(), hosts: s.hosts, groups: data?.groups ?? [], silent: new Set((data?.channels ?? []).filter(c => !c.enabled || c.needs_reentry).map(c => c.id))};
   const offered = (data?.rules ?? []).find(untouched);
-  RULES.splice(0, RULES.length, ...(data?.rules ?? []).filter(r => r !== offered).map(r => ({...ruleRow(r, context), ...(AL.busy.has(r.id) ? {on: AL.busy.get(r.id)} : {})})));
+  RULES.splice(0, RULES.length, ...(data?.rules ?? []).filter(r => !hidden(r)).map(r => ({...ruleRow(r, context), ...(AL.busy.has(r.id) ? {on: AL.busy.get(r.id)} : {})})));
   CHANNELS.splice(0, CHANNELS.length, ...(data?.channels ?? []).map(c => ({...c, kind: channelKind(c), rule_count: RULES.filter(r => r.api.channels.some(x => x.id === c.id)).length})));
   PRESETS.splice(0, PRESETS.length, ...(data?.presets ?? []).filter(p => p.available && (offered?.preset_key === p.key || !data.rules.some(r => r.preset_key === p.key)))
     .map(p => ({id: p.key, name: p.name, kind: p.rule.kind, sub: `${p.description.replace(/\.$/, '')} · ${URG[p.rule.urgency].name}`})));
 }
 const untouched = r => r.preset_key === 'ram_low' && !r.enabled && r.updated_at === r.created_at;
+const hidden = r => untouched(r) || r.kind === 'backup_stale' && PENDING.has('backups');
 function hubWaitingHTML(){
   if (HUB_ALERTS) return '';
   const error = STORE.state.screen?.error;
@@ -390,9 +391,14 @@ function openHubChannel(id, back = closeModal){
       <p class="m-info">The topic works like a password: anyone who knows it can read your alerts. It is shown only now.</p>`
       : html`<p class="m-note">Send a test and look for it in ${CHANNEL_KINDS[channelKind(channel)].call}.</p>`}
       <div class="a-dest" id="ch-result" role="status"></div>
-      <p class="m-note">${channel.rule_count ? `${channel.rule_count} ${channel.rule_count === 1 ? 'rule sends' : 'rules send'} to it.` : 'No rule sends to it yet.'}</p>
+      <p class="m-note" id="ch-bound"></p>
       <div class="m-foot">${topic ? html`<button class="ghost btn" id="ch-copy">Copy topic</button>` : ''}<span class="sp"></span><button class="ghost btn" id="ch-done">Done</button><button class="ghost primary btn" id="ch-test">Send test</button></div>`, topic ? '#ch-copy' : '#ch-test');
     $('#ch-done').onclick = back;
+    const bound = $('#ch-bound');
+    pages(hubGet, '/alert-rules').then(rules => {
+      const n = rules.filter(r => r.enabled && !hidden(r) && r.channels.some(c => c.id === channel.id)).length;
+      bound.textContent = n ? `${n} ${n === 1 ? 'rule sends' : 'rules send'} to it.` : 'No rule sends to it yet.';
+    }, () => {});
     if (topic) $('#ch-copy').onclick = e => { const b = e.currentTarget; copyText(topic, $('#ch-topic-shown')).then(copied => saidIn(b, copied ? 'Copied' : /Mac|iP/.test(navigator.platform) ? 'Press ⌘C' : 'Press Ctrl+C')); };
     $('#ch-test').onclick = async e => {
       const button = e.currentTarget, result = $('#ch-result');
