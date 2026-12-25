@@ -1,9 +1,11 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -428,6 +430,10 @@ func TestFR_USER_03_2_AC_A2_ADisabledUserKeepsNothingAndEnablingBringsNothingBac
 	kept := w.invite(t, admin, `{"role":"viewer"}`)
 	w.enrolmentBy(t, bobID, "hwe_of_bob")
 	w.enrolmentBy(t, w.userID(t, "ada@example.test"), "hwe_of_ada")
+	stale := w.invite(t, bob, `{"role":"viewer","ttl_hours":1}`)
+	w.tokenFor(t, bob, "read")
+	w.exec(t, "UPDATE api_tokens SET revoked_at = 1 WHERE id = (SELECT max(id) FROM api_tokens)")
+	w.exec(t, "UPDATE invites SET expires_at = 1 WHERE id = ?", stale.Invite.ID)
 	w.exec(t, "INSERT INTO hosts (id, name, agent_secret_hash) VALUES ('hst_00000000000000000000000000', 'web', ?)", strings.Repeat("a", 64))
 
 	got := into[patched](t, w.patchUser(t, admin, bobID, `{"disabled":true}`), 200)
@@ -680,5 +686,27 @@ func TestFR_HUB_07_H5_04_A4_DemotingThroughTheAPIClosesTheOpenStream(t *testing.
 		if got := stream.next(t); got.event != "bye" {
 			t.Fatal(body, got)
 		}
+	}
+}
+
+func TestFR_USER_03_AC_A2_AnEnrollmentTokenIsNotMadeForSomeoneJustSwitchedOff(t *testing.T) {
+	w := newWorld(t, hubURL)
+	admin, _ := w.people(t)
+	w.addUser(t, "bob@example.test", "admin")
+	p, err := w.auth.Session(t.Context(), admin.cookie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	create := InventoryHandlers(w.db, nil, nil, w.clock, slog.New(slog.DiscardHandler))["createEnrollmentToken"]
+	for _, change := range []string{"UPDATE users SET role = 'viewer' WHERE email = 'ada@example.test'",
+		"UPDATE users SET role = 'admin', disabled_at = 1 WHERE email = 'ada@example.test'"} {
+		w.exec(t, change)
+		req := httptest.NewRequest("POST", "/api/v1/enrollment-tokens", strings.NewReader(`{}`))
+		rec := httptest.NewRecorder()
+		create.ServeHTTP(rec, req.WithContext(context.WithValue(req.Context(), principalKey{}, p)))
+		refusedWith(t, rec, 403, "forbidden")
+	}
+	if rows := w.strings(t, "SELECT id FROM enrollment_tokens"); len(rows) != 0 {
+		t.Error(rows)
 	}
 }
