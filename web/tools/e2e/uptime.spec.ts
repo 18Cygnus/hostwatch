@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIResponse, type Page } from '@playwright/test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { networkInterfaces, tmpdir } from 'node:os';
@@ -28,13 +28,26 @@ function missing(page: Page) {
 test.use({ baseURL: origin });
 test.describe.configure({ mode: 'serial' });
 
+async function patient(page: Page, send: () => Promise<APIResponse>, status = 200) {
+  for (;;) {
+    const answer = await send();
+    if (answer.status() !== 429) {
+      expect(answer.status()).toBe(status);
+      return answer.json();
+    }
+    await page.waitForTimeout(Number(answer.headers()['retry-after'] ?? 1) * 1000);
+  }
+}
+
 async function signIn(page: Page, settings: object = { allow_private_targets: true }) {
-  expect((await page.request.post('/api/v1/auth/login', { headers: { Origin: origin }, data: admin })).status()).toBe(200);
-  const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
+  await patient(page, () => page.request.post('/api/v1/auth/login', { headers: { Origin: origin }, data: admin }));
+  const { csrf_token } = await patient(page, () => page.request.get('/api/v1/me'));
   const headers = { Origin: origin, 'X-CSRF-Token': csrf_token };
-  expect((await page.request.patch('/api/v1/hub/settings', { headers, data: settings })).status()).toBe(200);
+  await patient(page, () => page.request.patch('/api/v1/hub/settings', { headers, data: settings }));
   return headers;
 }
+
+const makeCheck = (page: Page, headers: Record<string, string>, data: object) => patient(page, () => page.request.post('/api/v1/checks', { headers, data }), 201);
 
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(240_000);
@@ -137,7 +150,7 @@ test('FR_UI_01 U5_10 long names and addresses stay inside their boxes at every w
   const seen = errors(page);
   const lost = missing(page);
   const headers = await signIn(page);
-  const made = await (await page.request.post('/api/v1/checks', { headers, data: { name: 'N'.repeat(100), type: 'http', target: `${target}/${'p'.repeat(300)}`, keyword: 'absent', retries: 0 } })).json();
+  const made = await makeCheck(page, headers, { name: 'N'.repeat(100), type: 'http', target: `${target}/${'p'.repeat(300)}`, keyword: 'absent', retries: 0 });
   const spilled = (box: string) =>
     page.locator(box).evaluate((root) => {
       const edge = root.getBoundingClientRect().right;
@@ -185,8 +198,8 @@ test('FR_INC_08 U5_11 an outage of a real check is listed on that check and coun
   test.setTimeout(180_000);
   const seen = errors(page);
   const headers = await signIn(page);
-  const down = await (await page.request.post('/api/v1/checks', { headers, data: { name: 'Closed port', type: 'tcp', target: `${lan}:4185`, interval_seconds: 30, retries: 0 } })).json();
-  const up = await (await page.request.post('/api/v1/checks', { headers, data: { name: 'Open port', type: 'tcp', target: `${lan}:4184` } })).json();
+  const down = await makeCheck(page, headers, { name: 'Closed port', type: 'tcp', target: `${lan}:4185`, interval_seconds: 30, retries: 0 });
+  const up = await makeCheck(page, headers, { name: 'Open port', type: 'tcp', target: `${lan}:4184` });
   await page.goto(`/#/uptime/${down.id}`);
   await expect(page.locator('.udet .u-inc')).toContainText(/Open · /, { timeout: 90_000 });
   await expect(page.locator('.udet .u-inc')).toContainText('Closed port');
@@ -200,7 +213,7 @@ test('FR_UI_13 U5_8 a long list stays where it was scrolled while results come i
   test.setTimeout(120_000);
   const headers = await signIn(page);
   let last = '';
-  for (let i = 10; i < 26; i++) last = (await (await page.request.post('/api/v1/checks', { headers, data: { name: `Many ${i}`, type: 'http', target, paused: true } })).json()).id;
+  for (let i = 10; i < 26; i++) last = (await makeCheck(page, headers, { name: `Many ${i}`, type: 'http', target, paused: true })).id;
   await page.setViewportSize({ width: 1440, height: 520 });
   await page.goto('/#/uptime');
   const list = page.locator('.ulist');
@@ -218,7 +231,7 @@ test('FR_UI_13 U5_8 a long list stays where it was scrolled while results come i
 
 test('FR_UI_13 U5_8 text marked in the detail stays marked while results come in', async ({ page }) => {
   const headers = await signIn(page);
-  const made = await (await page.request.post('/api/v1/checks', { headers, data: { name: 'Marked', type: 'http', target, paused: true } })).json();
+  const made = await makeCheck(page, headers, { name: 'Marked', type: 'http', target, paused: true });
   await page.goto(`/#/uptime/${made.id}`);
   await page.locator('.udet .u-target').selectText();
   const marked = await page.evaluate(() => getSelection()!.toString());
@@ -236,7 +249,7 @@ async function onPhone(page: Page) {
 
 test('FR_UI_01 U5_10 on a phone a name takes two lines, the time leaves the row and the address says no http', async ({ page }) => {
   const headers = await onPhone(page);
-  const made = await (await page.request.post('/api/v1/checks', { headers, data: { name: 'From the phone to the shop front', type: 'http', target } })).json();
+  const made = await makeCheck(page, headers, { name: 'From the phone to the shop front', type: 'http', target });
   await page.goto('/#/uptime');
   const row = page.locator(`.urow[data-arg="${made.id}"]`);
   const name = await row.locator('.u-name b').boundingBox();
@@ -261,7 +274,7 @@ test('FR_UI_01 U5_10 on a phone the four numbers stand two by two', async ({ pag
 
 test('FR_UI_01 U5_1 on a phone a new check opens its detail, and Back closes it instead of going to another check', async ({ page }) => {
   const headers = await onPhone(page);
-  await page.request.post('/api/v1/checks', { headers, data: { name: 'Already there', type: 'http', target, paused: true } });
+  await makeCheck(page, headers, { name: 'Already there', type: 'http', target, paused: true });
   await page.goto('/#/uptime');
   const sheet = page.locator('.usplit');
   await page.locator('#top [data-act=newcheck]').click();
@@ -294,7 +307,7 @@ test('FR_UI_01 U5_1 on a phone a new check opens its detail, and Back closes it 
 
 test('FR_CHECK_08 U5_3 on a phone the detail holds the 90 days and the ranges', async ({ page }) => {
   const headers = await onPhone(page);
-  const made = await (await page.request.post('/api/v1/checks', { headers, data: { name: 'Ninety days', type: 'http', target, paused: true } })).json();
+  const made = await makeCheck(page, headers, { name: 'Ninety days', type: 'http', target, paused: true });
   await page.goto('/#/uptime');
   await page.locator(`.urow[data-arg="${made.id}"]`).click();
   await expect(page.locator('.udet .u-narrow .b90')).toBeVisible();
