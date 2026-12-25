@@ -1,0 +1,33 @@
+name: l8-vm
+on:
+  push:
+    branches: [verify/l8-vm]
+permissions:
+  contents: read
+jobs:
+  disks:
+    strategy:
+      fail-fast: false
+      matrix:
+        minutes: ["1.5", "46"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: |
+          CGO_ENABLED=0 go build -o hw-new ./cmd/hw
+          git checkout -q 46fe55a -- internal
+          CGO_ENABLED=0 go build -o hw-old ./cmd/hw
+          MINUTES=${{ matrix.minutes }} bash prove/vm/vm.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() }}
+        with:
+          name: out-${{ matrix.minutes }}
+          path: out
