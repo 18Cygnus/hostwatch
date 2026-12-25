@@ -39,6 +39,7 @@ type EngineView struct {
 	Checks                       []EngineCheck
 	Incidents                    []EngineIncident
 	Held                         map[Held]bool
+	Reopened                     map[string]int64
 	Reboots                      map[string]int64
 	IntervalSeconds, GraceFactor int
 	RestoredAt, RestoreGrace     int64
@@ -110,6 +111,19 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 		WHERE i.status IN ('open', 'ack')`); err != nil {
 		return v, err
 	}
+	v.Reopened = map[string]int64{}
+	if err = each(ctx, tx, func(rows *sql.Rows) error {
+		var id string
+		var at int64
+		if err := rows.Scan(&id, &at); err != nil {
+			return err
+		}
+		v.Reopened[id] = at
+		return nil
+	}, `SELECT i.id, e.ts FROM incidents i JOIN incident_events e ON e.incident_id = i.id AND e.type = 'reopened'
+		WHERE i.status IN ('open', 'ack') AND i.reopened_count > 0 ORDER BY e.rowid`); err != nil {
+		return v, err
+	}
 	v.Reboots = map[string]int64{}
 	err = each(ctx, tx, func(rows *sql.Rows) error {
 		var key string
@@ -121,5 +135,28 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 		return nil
 	}, `SELECT i.dedup_key, max(i.opened_at) FROM alert_rules r CROSS JOIN incidents i ON i.rule_id = r.id AND i.opened_at >= ?
 		WHERE r.kind = 'host_rebooted' GROUP BY i.dedup_key`, now.Add(-2*RebootWindow).Unix())
+	return v, err
+}
+
+func ReadSubjects(ctx context.Context, tx *sqlitex.Tx, hostID, checkID *string) (v EngineView, err error) {
+	if err = each(ctx, tx, func(rows *sql.Rows) error {
+		var h EngineHost
+		if err := rows.Scan(&h.ID, &h.GroupID, &h.Paused); err != nil {
+			return err
+		}
+		v.Hosts = append(v.Hosts, h)
+		return nil
+	}, "SELECT id, group_id, paused_at IS NOT NULL FROM hosts WHERE id = ?", hostID); err != nil {
+		return v, err
+	}
+	err = each(ctx, tx, func(rows *sql.Rows) error {
+		var c EngineCheck
+		if err := rows.Scan(&c.ID, &c.GroupID, &c.HostID, &c.Paused, &c.HTTPS); err != nil {
+			return err
+		}
+		v.Checks = append(v.Checks, c)
+		return nil
+	}, `SELECT id, group_id, coalesce(host_id, ''), paused_at IS NOT NULL, type = 'http' AND target GLOB 'https://*'
+		FROM checks WHERE id = ?`, checkID)
 	return v, err
 }
