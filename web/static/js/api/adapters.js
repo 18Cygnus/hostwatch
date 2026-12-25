@@ -115,7 +115,7 @@ function scopeText(scope, kind, {hosts, groups, checks}) {
     return {label: name, said: `group ${name}`};
   }
   const named = scope.type === 'check' ? checks.get(scope.id ?? '')?.name : undefined;
-  const label = scope.type === 'host' ? hosts.get(scope.id ?? '')?.name ?? 'A deleted host' : scope.type === 'check' ? named ?? 'One check' : 'This hub';
+  const label = scope.type === 'host' ? hosts.get(scope.id ?? '')?.name ?? 'A deleted host' : scope.type === 'check' ? named ?? 'A deleted check' : 'This hub';
   return {label, said: scope.type === 'host' || named ? label : label.toLowerCase()};
 }
 

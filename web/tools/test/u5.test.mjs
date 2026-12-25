@@ -879,3 +879,13 @@ test('FR_CHECK_09 U5_1 the toast of a new check does not promise seconds', async
   await until(() => /Created check “Dead”/.test(a.toasts()), 'the toast');
   assert.match(a.toasts(), /The first result can take a minute when the target does not answer\./);
 });
+
+test('FR_ALERT_11 U5 a rule whose check is gone says so in its sentence', async (t) => {
+  const failing = rule('fail', { name: 'Uptime check failing', kind: 'check_failing', params: { consecutive_failures: 2, recover_passes: 2 }, for_seconds: 0, scope: { type: 'check', id: 'chk_gone' } });
+  const a = await open(t, { checks: [check('a')], hash: '#/overview' });
+  a.hub.rules = [failing];
+  await a.app.go('#/alerts/rul_fail');
+  await until(() => a.$('#asent'), 'the sentence');
+  assert.match(a.text('#asent'), /a deleted check/);
+  assert.match(a.text('.arow[data-arg=rul_fail]'), /A deleted check/);
+});
