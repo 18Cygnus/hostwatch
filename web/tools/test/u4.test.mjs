@@ -832,3 +832,18 @@ test('FR_INC_07 U4_6 coming back through the menu after the incident resolved pu
   await until(() => a.rows().join() === 'disk title', 'its row');
   assert.equal(a.text('.story h1'), 'disk title');
 });
+
+test('FR_INC_05 U4_4 every time on the screen is the hub zone, not the browser one', async (t) => {
+  const zone = 'Pacific/Chatham';
+  const opened = Date.now() - 7 * 60000;
+  const from = opened - 5 * 3600e3;
+  const values = Array.from({ length: 72 }, () => 4);
+  const chart = { metric_label: 'CPU %', note: null, threshold: 85, breached_at: new Date(opened).toISOString(), from: new Date(from).toISOString(), to: new Date(from + 72 * 300e3).toISOString(), step_seconds: 300, buckets: values.map((_, i) => new Date(from + i * 300e3).toISOString()), values };
+  const first = incident('disk', { metric_key: 'cpu', opened_at: new Date(opened).toISOString() });
+  const a = await open(t, { incidents: [first], details: { inc_disk: { chart } }, settings: { timezone: zone } });
+  await a.story('disk title');
+  const clock = (at) => new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
+  assert.ok(a.text('.story .kicker').includes(clock(opened)), a.text('.story .kicker'));
+  assert.ok(a.text('.story .tl time').includes(clock(opened)), a.text('.story .tl time'));
+  assert.equal(a.text('.story .chart .xaxis span:nth-child(2)'), clock(from + (72 * 300e3) / 4));
+});
