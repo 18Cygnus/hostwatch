@@ -99,13 +99,21 @@ func (s *Service) Open(run storeconfig.BackupRun) (*os.File, error) {
 		if !ok {
 			return opened{err: ErrNotLocal}
 		}
-		file, err := os.Open(path)
+		file, err := openArchive(path)
 		return opened{file, err}
 	})
 	if !answering {
 		return nil, ErrHung
 	}
 	return got.file, got.err
+}
+
+func openArchive(path string) (*os.File, error) {
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ELOOP) {
+		err = ErrNotLocal
+	}
+	return file, err
 }
 
 type Verification struct {
