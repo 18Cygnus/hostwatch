@@ -206,6 +206,7 @@ type Problem struct {
 	Status       int
 	Code, Detail string
 	Errors       []FieldError
+	IncidentID   string
 }
 
 func WriteProblem(w http.ResponseWriter, r *http.Request, p Problem) {
@@ -223,5 +224,6 @@ func WriteProblem(w http.ResponseWriter, r *http.Request, p Problem) {
 		RequestID  string       `json:"request_id"`
 		RetryAfter int          `json:"retry_after_seconds,omitempty"`
 		Errors     []FieldError `json:"errors,omitempty"`
-	}{"about:blank", http.StatusText(p.Status), p.Status, p.Code, p.Detail, RequestID(r.Context()), retry, p.Errors})
+		IncidentID string       `json:"incident_id,omitempty"`
+	}{"about:blank", http.StatusText(p.Status), p.Status, p.Code, p.Detail, RequestID(r.Context()), retry, p.Errors, p.IncidentID})
 }

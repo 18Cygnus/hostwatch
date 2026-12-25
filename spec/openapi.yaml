@@ -3879,7 +3879,9 @@ paths:
       description: |-
         resolved to open.
 
-        Specific error codes: `invalid_transition`.
+        While another incident of the same rule and subject is open or acknowledged the answer is 409 `conflict` and `incident_id` names it. `subject_not_evaluated` says the cause in `detail`.
+
+        Specific error codes: `invalid_transition`, `subject_not_evaluated`, `conflict`.
       parameters:
       - $ref: '#/components/parameters/IncidentIdPath'
       requestBody:
@@ -3930,6 +3932,8 @@ paths:
       x-hw-screen: Incidents · Reopen
       x-hw-error-codes:
       - invalid_transition
+      - subject_not_evaluated
+      - conflict
   /api/v1/incidents/{incident_id}/mute:
     post:
       operationId: muteIncident
@@ -5776,6 +5780,9 @@ components:
           items:
             $ref: '#/components/schemas/FieldError'
           description: Per-field problems, on 400 and 422.
+        incident_id:
+          $ref: '#/components/schemas/IncidentId'
+          description: On 409 conflict from reopen, the incident that is active for the same rule and subject.
       required:
       - type
       - title
@@ -9096,6 +9103,12 @@ components:
           type: string
           description: RFC 3339 timestamp in UTC (suffix Z).
           format: date-time
+        reopened_at:
+          type:
+          - string
+          - 'null'
+          description: When the incident was last reopened, null if it never was. opened_at stays the first opening.
+          format: date-time
         acked_at:
           type:
           - string
@@ -9212,6 +9225,9 @@ components:
       properties:
         incident:
           $ref: '#/components/schemas/Incident'
+        runbook:
+          type: string
+          description: The whole rule runbook as it was when the incident opened, lines that are not steps included.
         runbook_steps:
           type: array
           items:
@@ -9227,7 +9243,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/IncidentEvent'
-          description: Newest first.
+          description: Newest first. The newest 200 events, and the opening and the last acknowledged, resolved and reopened events even when they are older.
+        timeline_truncated:
+          type: boolean
+          description: True when some older events are left out of timeline.
         suppressed:
           type: array
           items:
@@ -9238,9 +9257,11 @@ components:
           - type: 'null'
       required:
       - incident
+      - runbook
       - runbook_steps
       - checked_steps
       - timeline
+      - timeline_truncated
       - suppressed
     IncidentCounts:
       type: object

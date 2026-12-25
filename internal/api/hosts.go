@@ -231,15 +231,13 @@ func (v inventory) updateHost(w http.ResponseWriter, r *http.Request) error {
 }
 
 func closeHost(ctx context.Context, tx *sqlitex.Tx, r *http.Request, hostID, reason, event, text string, now time.Time) ([]storeconfig.IncidentRef, error) {
-	p := principalOf(r)
 	return storeconfig.CloseHostIncidents(ctx, tx, hostID, storeconfig.Closing{Reason: reason, Event: event, Text: text,
-		ActorUserID: p.User.ID, ActorLabel: p.Label(), At: now})
+		ActorUserID: principalOf(r).User.ID, ActorLabel: actorName(r), At: now})
 }
 
 func (v inventory) deleteHost(w http.ResponseWriter, r *http.Request) error {
 	id := r.PathValue("host_id")
 	ctx := context.WithoutCancel(r.Context())
-	v.ingest.Revoke(id)
 	var closed []storeconfig.IncidentRef
 	err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
 		own, err := closeHost(ctx, tx, r, id, "host_deleted", "host_deleted", "Closed because the host was deleted", now)
@@ -264,6 +262,7 @@ func (v inventory) deleteHost(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	v.ingest.Revoke(id)
 	v.engine.Closed(ctx, closed)
 	if err := v.ingest.Sweep(ctx, id); err != nil {
 		v.log.Error("metrics of a deleted host not swept", "host_id", id, "error", err)
