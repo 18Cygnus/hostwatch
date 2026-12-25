@@ -125,7 +125,7 @@ function createStore({client, connect, onChange, reload}) {
   /** @param {Parameters<typeof client.request>} ask */
   async function request(...ask) {
     const answer = await client.request(...ask);
-    if (ask[0] !== 'GET') {
+    if (ask[0] !== 'GET' && !ask[1].endsWith('/preview')) {
       writes++;
       seen.clear();
     }
