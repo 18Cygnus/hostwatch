@@ -6,7 +6,7 @@ const CHECK_ERRORS = {
   dns: ['DNS failed', 'the name was not found'],
   refused: ['refused', 'the connection was refused'],
   unreachable: ['unreachable', 'the address could not be reached'],
-  tls: ['TLS failed', 'check the certificate'],
+  tls: ['TLS failed', 'the secure connection failed'],
   cert_expired: ['certificate expired', 'the certificate has expired'],
   status: ['bad status', 'unexpected status'],
   keyword: ['no keyword', 'the keyword was not in the page'],
@@ -20,7 +20,7 @@ const CERT_SOON_DAYS = 14;
 const resultOf = c => c.last_checked_at ? c.last_result : null;
 const isBlocked = c => !c.paused && resultOf(c)?.error === 'blocked';
 const errorWord = r => r.error === 'status' && r.status_code ? `status ${r.status_code}` : CHECK_ERRORS[r.error]?.[0] ?? 'failed';
-const errorSentence = r => r.error === 'status' && r.status_code ? `unexpected status ${r.status_code}` : CHECK_ERRORS[r.error]?.[1] ?? 'it failed';
+const errorSentence = r => r.error === 'status' && r.status_code ? `unexpected status ${r.status_code}` : r.error === 'tls' ? `${CHECK_ERRORS.tls[1]}, check the certificate` : CHECK_ERRORS[r.error]?.[1] ?? 'it failed';
 const replyText = (type, r) => `${type === 'http' ? r.status_code : type === 'tcp' ? 'connected' : 'reply'} · ${fmtMs(r.latency_ms)}`;
 const manualFailure = c => resultOf(c)?.ok === false && resultOf(c).trigger === 'manual';
 const wordOf = c => HUB_PROBLEMS[c.config_error] ?? (resultOf(c) ? resultOf(c).ok ? null : errorWord(resultOf(c)) + (manualFailure(c) ? ' on Run now' : '') : 'waiting');

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { boot, release, until } from './harness.mjs';
-import { at, channel, fakeHub, host, problem } from './fakehub.mjs';
+import { at, channel, check, fakeHub, host, problem, result } from './fakehub.mjs';
 import { incident, withIncidents } from './fakeincidents.mjs';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -298,4 +298,16 @@ for (const [kind, more, text] of [
 test('FR_INC_02 Z2 the other ways of closing keep their words', async (t) => {
   const manual = await story(t, { ...closed, resolve_reason: 'manual', resolved_by: ada });
   assert.equal(manual.document.querySelector('.actbar .who').textContent, 'Resolved by Ada.');
+});
+
+test('FR_UI_04 Y13 a failed TLS check keeps the words of its incident and says what to look at', async (t) => {
+  const failed = result({ ok: false, error: 'tls', status_code: null, latency_ms: null });
+  const hub = fakeHub();
+  hub.checks = [check('shop', { status: 'crit', last_result: failed })];
+  const app = await release(t, hub);
+  app.window.Date = Date;
+  await until(() => app.document.querySelector('tr.row'), 'the overview');
+  await app.go('#/uptime/chk_shop');
+  await until(() => app.document.querySelector('.udet td.crit-ink'), 'the result');
+  assert.equal(app.document.querySelector('.udet td.crit-ink').textContent, 'the secure connection failed, check the certificate');
 });
