@@ -321,8 +321,10 @@ async function pauseCheck(id, paused, undone){
   try {
     const saved = await STORE.request('PATCH', `/checks/${id}`, {paused});
     keepCheck(saved);
-    if (undone) S.utab = undone;
-    if (id === S.check && !inTab(checkRow(saved))) S.utab = saved.paused ? 'paused' : 'all';
+    if (id === S.check){
+      S.utab = undone ?? S.utab;
+      if (!inTab(checkRow(saved))) S.utab = saved.paused ? 'paused' : 'all';
+    }
     render();
     PAUSE_TOASTS.get(id)?.hwClose?.();
     toast(`${paused ? 'Paused' : 'Resumed'} check “${saved.name}”`, undone ? {} : {action: 'Undo', onAction: () => pauseCheck(id, !paused, tab)});

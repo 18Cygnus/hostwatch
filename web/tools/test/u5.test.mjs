@@ -758,3 +758,19 @@ test('FR_CHECK_08 U5_3 a bar that could not be read says it is not loaded and is
   a.hub.push('check.updated', { check_id: 'chk_a', status: 'ok' });
   await until(() => asked >= 2, 'another try', 5000);
 });
+
+test('FR_CHECK_09 U5_5 Undo of a pause leaves the view alone once another check is open', async (t) => {
+  const down = (id) => check(id, { status: 'crit', last_result: result({ ok: false, error: 'timeout', latency_ms: null, status_code: null }) });
+  const a = await open(t, { checks: [down('a'), check('b')] });
+  await a.press('[data-act=utab][data-arg=failing]');
+  await paneReady(a, 'a');
+  await a.press('[data-act=upause]');
+  await until(() => a.$('.toast .t-act'), 'undo');
+  await a.press('[data-act=utab][data-arg=all]');
+  a.$('.urow[data-arg=chk_b]').click();
+  await paneReady(a, 'b');
+  a.$('.toast .t-act').click();
+  await until(() => calls(a.hub, 'PATCH /api/v1/checks/chk_a').length === 2, 'undone');
+  await pause(100);
+  assert.equal(a.app.run('S.utab'), 'all');
+});
