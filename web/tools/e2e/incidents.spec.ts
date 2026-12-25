@@ -153,7 +153,7 @@ test('FR_INC_02 FR_INC_06 FR_INC_07 U4_1 U4_2 U4_3 a host that stops and a faili
   await expect(buttons(other)).toHaveText(['Acknowledge', 'Mark resolved']);
 
   runAgent();
-  await expect(page.locator('.story .actbar .who')).toContainText('Recovered by itself', { timeout: 60_000 });
+  await expect(page.locator('.story .actbar .who')).toContainText(`Recovered: ${host} is reporting again.`, { timeout: 60_000 });
   await expect(other.locator('.story .kicker')).toContainText('Resolved');
   await expect(row(page, 'stopped reporting')).toHaveCount(0);
   await listen();

@@ -276,3 +276,26 @@ test('FR_INC_06 Z1 the story shows the merged line', async (t) => {
   const app = await story(t, {}, { timeline });
   assert.deepEqual([...app.document.querySelectorAll('.story .tli')].map((line) => line.lastChild.textContent), ['Step 1 checked by Ada', 'Disk is full']);
 });
+
+const closed = { status: 'resolved', resolve_reason: 'recovered', resolved_at: at() };
+const long = `${'a'.repeat(30)}-${'b'.repeat(32)}`;
+for (const [kind, more, text] of [
+  ['host_offline', { host: { id: 'hst_web-1', name: 'tuf' } }, 'Recovered: tuf is reporting again.'],
+  ['check_failing', { subject_type: 'check', host: null, check: { id: 'chk_1', name: long } }, `Recovered: ${long} is passing again.`],
+  ['metric_threshold', { metric_key: 'disk' }, 'Recovered: disk used is back to normal.'],
+  ['metric_threshold', { metric_key: 'mem_available' }, 'Recovered: available memory is back to normal.'],
+  ['metric_threshold', { metric_key: 'cpu' }, 'Recovered: CPU is back to normal.'],
+  ['metric_threshold', { metric_key: null }, 'Recovered: the problem cleared.'],
+  ['disk_forecast', { metric_key: 'disk' }, 'Recovered: the problem cleared.'],
+  ['something_new', {}, 'Recovered: the problem cleared.'],
+]) {
+  test(`FR_INC_02 Z2 a recovered ${kind} incident says what shows it (${text.slice(0, 40)})`, async (t) => {
+    const app = await story(t, { ...closed, rule: { id: 'rul_x', name: 'x', kind }, ...more });
+    assert.equal(app.document.querySelector('.actbar .who').textContent, text);
+  });
+}
+
+test('FR_INC_02 Z2 the other ways of closing keep their words', async (t) => {
+  const manual = await story(t, { ...closed, resolve_reason: 'manual', resolved_by: ada });
+  assert.equal(manual.document.querySelector('.actbar .who').textContent, 'Resolved by Ada.');
+});
