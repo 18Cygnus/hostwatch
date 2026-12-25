@@ -214,6 +214,40 @@ test('FR_UI_08 X7 A3 a phone shows every host name whole, however much two names
   }
 });
 
+test('FR_UI_08 W1 a long list scrolls inside the page, never the page shell', async ({ browser }) => {
+  for (const width of [390, 414]) {
+    const page = await open(browser, width);
+    await signIn(page);
+    await fleetOf(page, Array.from({ length: 200 }, (_, i) => host(`gke-prod-cluster-pool-${String(i + 1).padStart(4, '0')}`)));
+    await visit(page, 'overview');
+    await expect(page.locator('tr.row')).toHaveCount(200);
+    expect.soft(await page.locator('.main').evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0);
+    await page.context().close();
+  }
+});
+
+test('FR_UI_08 W2 a waiting host says its sentence without a gap in the middle', async ({ browser }) => {
+  for (const width of [1440, 360]) {
+    const page = await open(browser, width);
+    await signIn(page);
+    await fleetOf(page, [host('db-primary'), waiting('new-server')]);
+    await visit(page, 'overview');
+    const gap = await page.locator('.nohb').evaluate((pill) => {
+      const walker = document.createTreeWalker(pill, NodeFilter.SHOW_TEXT);
+      const boxes: DOMRect[] = [];
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        if (node.textContent!.trim()) boxes.push(...range.getClientRects());
+      }
+      return Math.round(Math.max(0, ...boxes.slice(1).map((box, i) => box.left - boxes[i].right)));
+    });
+    expect.soft(gap, `${width}`).toBeLessThanOrEqual(1);
+    expect.soft(await overflow(page, '.tablewrap')).toBe(0);
+    await page.context().close();
+  }
+});
+
 const sized = (mbps: number, more: object = {}) =>
   host('ip-10-120-34-217.ap-southeast-1.compute.internal', { id: 'hst_big', region: 'Frankfurt am Main', group: { id: 'grp_2', name: 'Disaster recovery' }, latest: { ...host('x').latest, load15: 12.34, net_rx_bps: 0, net_tx_bps: (mbps * 1e6) / 8, uptime_seconds: 86_400 * 400 }, ...more });
 const unit = async (page: Page, key: string) => {
