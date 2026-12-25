@@ -5,11 +5,11 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import path from 'node:path';
 import { buildHub, errors, guard, startHub } from './app';
 
-const address = '127.0.0.1:4178';
+const address = '127.0.0.1:4183';
 const origin = `http://${address}`;
 const admin = { email: 'admin@example.com', password: 'correct horse battery' };
 const lan = Object.values(networkInterfaces()).flat().find((a) => a?.family === 'IPv4' && !a.internal && /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(a.address))!.address;
-const target = `http://${lan}:4177`;
+const target = `http://${lan}:4184`;
 
 let dir = '';
 let hub: Awaited<ReturnType<typeof startHub>> | undefined;
@@ -33,7 +33,7 @@ test.beforeAll(async () => {
   dir = mkdtempSync(path.join(tmpdir(), 'hw-uptime-'));
   buildHub(dir);
   hub = await startHub(dir, address);
-  await new Promise<void>((resolve) => server.listen(4177, lan, resolve));
+  await new Promise<void>((resolve) => server.listen(4184, lan, resolve));
 });
 
 test.afterAll(async () => {
@@ -61,7 +61,7 @@ test('FR_UI_01 FR_CHECK_09 FR_CHECK_10 U5_1 U5_4 U5_5 a first check from an empt
   const started = Date.now();
   await page.locator('.udet [data-act=newcheck]').click();
   await page.locator('#nc-name').fill('Shop');
-  await page.locator('#nc-target').fill('http://127.0.0.1:4177');
+  await page.locator('#nc-target').fill('http://127.0.0.1:4184');
   await page.locator('#nc-save').click();
   await expect(page.locator('#nc-target-err')).toContainText('loopback');
   await page.locator('#nc-target').fill(target);
@@ -95,7 +95,7 @@ test('FR_UI_01 FR_CHECK_09 FR_CHECK_10 U5_1 U5_4 U5_5 a first check from an empt
   await page.locator('#top [data-act=newcheck]').click();
   await page.locator('#nc-type [data-t=tcp]').click();
   await page.locator('#nc-name').fill('Database port');
-  await page.locator('#nc-target').fill(`${lan}:4177`);
+  await page.locator('#nc-target').fill(`${lan}:4184`);
   await page.locator('#nc-save').click();
   await expect(other.locator('.urow', { hasText: 'Database port' }).locator('.u-ms')).toContainText('ms', { timeout: 30_000 });
   await page.locator('#top [data-act=newcheck]').click();
