@@ -145,6 +145,7 @@ function aStatHTML(){
   return html`<div class="astat" id="astat">
     <span class="as-i">${live.length ? ICON.crit : allOff ? ICON.warn : html`<span class="si a-okdot"></span>`}<b>${live.length ? `${live.length} firing` : allOff ? `All ${RULES.length} rules off` : 'Nothing firing'}</b>${allOff ? html`<span class="mu">· nothing is watched</span>` : ''}${live.length && pushes < live.length ? html`<span class="mu">· ${live.length - pushes} log only</span>` : ''}</span>
     ${troubles.map(([n, say]) => html`<span class="as-i">${ICON.warn}${n} ${n === 1 ? 'rule' : 'rules'} ${say}</span>`)}
+    ${!DEMO && STORE.state.screen?.error ? html`<span class="as-i">${ICON.warn}Not up to date. Trying again.</span>` : ''}
     ${muted.length ? html`<span class="as-i"><span class="si a-mute">${I.belloff}</span>${muted.length} muted${muted.length === 1 ? ` until ${clockLbl(muted[0].mute)}` : ''}</span>` : ''}
     ${PENDING.has('quiet') ? '' : html`<button class="as-q btn" data-act="aquiet" aria-pressed="${AL.quiet}" title="${AL.quiet ? 'Turn quiet hours off' : 'Turn quiet hours on'}"><span class="a-sw sm" aria-hidden="true"><i></i></span>Quiet hours<span class="q-t"><span class="q-on">${qChars('23:00–07:00')}</span><span class="q-off">${qChars('off')}</span></span></button>`}
     ${PENDING.has('heartbeat') ? '' : html`<span class="as-hb mu" title="hostwatch pings healthchecks.io every 5 min. If the pings stop, healthchecks.io emails you: that is how you hear about hostwatch itself going down.">Heartbeat to healthchecks.io · <span class="mono">14:09</span></span>`}

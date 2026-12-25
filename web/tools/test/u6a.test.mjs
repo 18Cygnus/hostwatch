@@ -848,9 +848,9 @@ test('FR_HUB_07 U6a_5 what a failed read left out is read again', async (t) => {
   a.hub.rules[0].name = 'renamed elsewhere';
   a.hub.routes['GET /api/v1/alert-rules'] = () => problem(429, 'rate_limited');
   a.hub.push('rule.state_changed', { rule_id: 'rul_disk', state: 'ok' });
-  await pause(500);
+  await until(() => a.text('#astat').includes('Not up to date'), 'the notice');
   delete a.hub.routes['GET /api/v1/alert-rules'];
-  await until(() => a.text('.arow').includes('renamed elsewhere'), 'the retry');
+  await until(() => a.text('.arow').includes('renamed elsewhere') && !a.text('#astat').includes('Not up to date'), 'the retry');
 });
 
 test('FR_HUB_07 U6a_5 a change that arrives while the screen is being read is read too', async (t) => {
