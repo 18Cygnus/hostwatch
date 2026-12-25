@@ -38,7 +38,7 @@ curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/ch
 sha256sum -c --ignore-missing checksums.txt && tar -xzf hostwatch_${VERSION}_linux_$ARCH.tar.gz
 ```
 
-Then install the hub as its own user and start it:
+Then install the hub as its own user and start it. The `ping_group_range` lines let the hub send pings for [ping checks](docs/deploy/hub.md#ping-checks), from 0.1.0-alpha.2 on; the Compose file does this by itself.
 
 ```sh
 sudo useradd --system --home-dir /var/lib/hostwatch --shell /usr/sbin/nologin hostwatch
@@ -54,7 +54,7 @@ sudo systemctl enable --now hostwatch-hub
 curl -fs --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:8080/healthz
 ```
 
-The last line prints `{"status":"ok"}`. The `ping_group_range` lines let the hub send pings for [ping checks](docs/deploy/hub.md#ping-checks), from 0.1.0-alpha.2 on; the Compose file does the same by itself. If it prints nothing, look at `sudo journalctl -u hostwatch-hub --no-pager`. Then put Caddy in front, with your name in the first line. **This replaces `/etc/caddy/Caddyfile`.** If Caddy already serves something on this machine, add only the `hub.example.net { ... }` block to your own file and run `sudo systemctl reload caddy`. If nginx or another program already uses ports 80 and 443, do not install Caddy: see [Behind a proxy you already run](docs/deploy/hub.md#behind-a-proxy-you-already-run).
+The last line prints `{"status":"ok"}`. If it prints nothing, look at `sudo journalctl -u hostwatch-hub --no-pager`. Then put Caddy in front, with your name in the first line. **This replaces `/etc/caddy/Caddyfile`.** If Caddy already serves something on this machine, add only the `hub.example.net { ... }` block to your own file and run `sudo systemctl reload caddy`. If nginx or another program already uses ports 80 and 443, do not install Caddy: see [Behind a proxy you already run](docs/deploy/hub.md#behind-a-proxy-you-already-run).
 
 ```sh
 sudo apt-get update && sudo apt-get install -y caddy
