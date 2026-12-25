@@ -1400,3 +1400,16 @@ test('FR_HUB_07 U6a_5 a deleted host refreshes the rules that spoke of it', asyn
   a.hub.push('host.deleted', { host_id: 'hst_web-1' });
   await until(() => a.text('.arow').includes('closed with its host'), 'read again');
 });
+
+test('FR_HUB_07 U6a_5 picking another rule while the list is being read does not lose that read', async (t) => {
+  const a = await open(t, { rules: [disk(), seeded()] });
+  await pause(500);
+  let asked = false;
+  a.hub.routes['GET /api/v1/alert-rules'] = () => new Promise(() => { asked = true; });
+  a.hub.rules[0].name = 'renamed elsewhere';
+  a.hub.push('rule.state_changed', { rule_id: 'rul_disk', state: 'ok' });
+  await until(() => asked, 'the read');
+  delete a.hub.routes['GET /api/v1/alert-rules'];
+  await a.app.go('#/alerts/rul_offline');
+  await until(() => a.text('.arow[data-arg=rul_disk] .a-nm') === 'renamed elsewhere', 'the change');
+});
