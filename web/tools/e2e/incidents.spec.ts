@@ -265,3 +265,13 @@ test('FR_UI_03 a hub whose stream is held says how often it updates, on a phone 
   await expect(page.locator('#sysbar .sys.poll')).toBeHidden();
   await expect(page.locator('#sb-note')).toBeVisible();
 });
+
+test('FR_UI_01 U4_8 the status tabs stay inside their frame at 390 px with five-digit counts', async ({ page }) => {
+  await signIn(page);
+  await page.route('**/api/v1/incidents/summary*', (route) => route.fulfill({ json: { open: 10000, ack: 10000, resolved: 10000 } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/incidents');
+  await expect(page.locator('.ilist .tabs .c').first()).toHaveText('10000');
+  const spill = await page.locator('.ilist .tabs').evaluate((tabs) => [...tabs.querySelectorAll('button')].at(-1)!.getBoundingClientRect().right - (tabs.getBoundingClientRect().right - parseFloat(getComputedStyle(tabs).paddingRight)));
+  expect(spill).toBeLessThanOrEqual(0.5);
+});

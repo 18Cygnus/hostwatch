@@ -48,7 +48,7 @@ function healthHTML(){
 }
 function incTabsHTML(count){
   const tabs = [['open','Open'],['ack',html`<span class="t-l">Acknowledged</span><span class="t-s">Acked</span>`],['resolved','Resolved']];   // the short word only where the inbox is narrow
-  return html`<div class="tabs">${tabs.map(t => html`<button class="btn" data-act="tab" data-arg="${t[0]}" aria-pressed="${S.tab === t[0]}">${t[1]}<span class="c num">${count(t[0])}</span></button>`)}</div>`;
+  return html`<div class="tabs${tabs.some(t => count(t[0]) > 999) ? ' tight' : ''}">${tabs.map(t => html`<button class="btn" data-act="tab" data-arg="${t[0]}" aria-pressed="${S.tab === t[0]}">${t[1]}<span class="c num">${count(t[0])}</span></button>`)}</div>`;
 }
 function inboxRowHTML(i, where){
   const [cls, label] = sevOf(i);
