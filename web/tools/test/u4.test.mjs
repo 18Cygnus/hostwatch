@@ -728,3 +728,15 @@ test('FR_INC_09 U4_7 a wrong address that the API answers is explained, not an e
   await until(() => a.text('.story').includes('This incident is not here'), 'the explanation');
   assert.equal(a.rows().length, 1);
 });
+
+test('FR_INC_07 U4_6 a scope whose last host is deleted falls back to All', async (t) => {
+  const edge = host('edge-1', { group: { id: 'grp_2', name: 'Edge' } });
+  const a = await open(t, { hosts: [host('web-1'), edge], incidents: [incident('a', { title: 'web' }), incident('b', { title: 'edge', host: { id: 'hst_edge-1', name: 'edge-1' } })] });
+  await a.press('#side [data-act=scope][data-arg=Edge]');
+  await a.story('edge');
+  a.hub.hosts = a.hub.hosts.filter((h) => h.id !== 'hst_edge-1');
+  a.hub.push('host.deleted', { host_id: 'hst_edge-1' });
+  await until(() => a.app.run('S.scope') === 'All', 'the whole fleet');
+  await until(() => a.rows().length === 2, 'its incidents');
+  assert.equal(a.tab('open'), '2');
+});

@@ -58,6 +58,7 @@ function paintIncidents(s){
       if (group && S.scope !== 'All' && group !== S.scope) S.scope = 'All';
     }
   }
+  if (S.route === 'incidents' && s.phase === 'ready' && S.scope !== 'All' && !groupIdOf(S.scope)) S.scope = 'All';
   if (S.route === 'incidents' && !S.inc && HUB_INC?.list.base === listBase()) S.inc = HUB_INC.list.items[0]?.id ?? null;
   const shown = new Map((s.incidents?.items ?? []).map(i => [i.id, i]));
   if (S.route === 'incidents' && detail?.incident) shown.set(detail.id, detail.incident);
