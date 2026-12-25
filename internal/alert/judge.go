@@ -210,6 +210,7 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, firing bool) (verd
 		}
 		switch {
 		case p.now-since >= offlineAfter(r, s.host):
+			m.reports = 0
 			return breach, nil
 		case m.reports >= params.RecoverSamples:
 			return calm, nil

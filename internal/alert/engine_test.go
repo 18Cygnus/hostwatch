@@ -1202,3 +1202,16 @@ func TestFR_ALERT_06_TheEngineSaysSoWhenAnIncidentOpensOrCloses(t *testing.T) {
 		t.Fatal("after it recovered", woken)
 	}
 }
+
+func TestFR_ALERT_04_L2_09_ALongerThresholdDoesNotBringASilentHostBack(t *testing.T) {
+	w := newWorld(t)
+	w.only("host_offline")
+	h := w.host("h1")
+	h.up = true
+	w.wait(2 * time.Minute)
+	h.up = false
+	w.wait(5 * time.Minute)
+	w.exec("UPDATE alert_rules SET for_seconds = 900 WHERE id = ?", w.rule("host_offline"))
+	w.wait(time.Minute)
+	w.want("SELECT status FROM incidents", "open")
+}
