@@ -118,8 +118,16 @@ func Timeline(ctx context.Context, tx *sqlitex.Tx, incidentID string) (out []jso
 			'actor', json(iif(u.id IS NULL, 'null', json_object('id', u.id, 'display_name', u.display_name))), 'actor_label', e.actor_label,
 			'channel', json(iif(n.id IS NULL, 'null', json_object('id', n.id, 'name', n.name, 'type', n.type))), 'meta', json(e.meta_json))
 		FROM incident_events e LEFT JOIN users u ON u.id = e.actor_user_id LEFT JOIN notification_channels n ON n.id = e.channel_id
-		WHERE e.incident_id = ? ORDER BY e.ts DESC, e.rowid DESC LIMIT ?`, incidentID, timelineLimit+1)
-	return out[:min(len(out), timelineLimit)], len(out) > timelineLimit, err
+		WHERE e.rowid IN (SELECT rowid FROM incident_events WHERE incident_id = ?1 ORDER BY ts DESC, rowid DESC LIMIT ?2)
+			OR e.rowid IN (SELECT max(rowid) FROM incident_events
+				WHERE incident_id = ?1 AND type IN ('opened', 'acknowledged', 'resolved', 'reopened') GROUP BY type)
+		ORDER BY e.ts DESC, e.rowid DESC`, incidentID, timelineLimit)
+	if err != nil {
+		return nil, false, err
+	}
+	var total int
+	err = tx.QueryRowContext(ctx, "SELECT count(*) FROM incident_events WHERE incident_id = ?", incidentID).Scan(&total)
+	return out, total > len(out), err
 }
 
 func HeldBack(ctx context.Context, tx *sqlitex.Tx, incidentID string) (out []Suppressed, err error) {

@@ -951,6 +951,46 @@ func TestFR_INC_05_L3_02_TheTimelineHoldsTheNewest200EventsAndSaysWhenThereAreOl
 	}
 }
 
+func TestFR_INC_05_L3_02_TheOpeningAndTheLastAdminActionsStayOnALongTimeline(t *testing.T) {
+	w := newWatched(t)
+	id := w.seed(t, 1, nil)
+	n := 0
+	add := func(kind, text string) {
+		t.Helper()
+		n++
+		w.exec(t, "INSERT INTO incident_events (id, incident_id, ts, type, text) VALUES (?, ?, ?, ?, ?)", fmt.Sprintf("iev_%026d", n), id, n, kind, text)
+	}
+	shown := func() (old []string, total int, truncated bool) {
+		t.Helper()
+		got := w.detail(t, id)
+		for _, e := range got.Timeline {
+			if e.Type != "repeated" {
+				old = append(old, e.Text)
+			}
+		}
+		return old, len(got.Timeline), got.TimelineTruncated
+	}
+	add("opened", "opened")
+	for range 200 {
+		add("repeated", "r")
+	}
+	if old, total, truncated := shown(); !slices.Equal(old, []string{"opened"}) || total != 201 || truncated {
+		t.Error("nothing is left out", old, total, truncated)
+	}
+	add("acknowledged", "first ack")
+	add("resolved", "resolve")
+	add("reopened", "reopen")
+	add("acknowledged", "second ack")
+	add("runbook_checked", "step")
+	for range 250 {
+		add("repeated", "r")
+	}
+	old, total, truncated := shown()
+	if !slices.Equal(old, []string{"second ack", "reopen", "resolve", "opened"}) || total != 204 || !truncated {
+		t.Error(old, total, truncated)
+	}
+}
+
 func TestFR_INC_07_L3_02_MutedUntilIsTheLastSilenceThatStillCoversTheIncident(t *testing.T) {
 	w := newWatched(t)
 	host := w.enroll(t, w.invite(t, ""), "app").HostID

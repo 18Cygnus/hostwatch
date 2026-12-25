@@ -9243,10 +9243,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/IncidentEvent'
-          description: Newest first, at most the newest 200 events.
+          description: Newest first. The newest 200 events, and the opening and the last acknowledged, resolved and reopened events even when they are older.
         timeline_truncated:
           type: boolean
-          description: True when the incident has older events than those in timeline.
+          description: True when some older events are left out of timeline.
         suppressed:
           type: array
           items:
