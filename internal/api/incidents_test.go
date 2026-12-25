@@ -524,7 +524,7 @@ func TestFR_INC_02_L3_05_ReopenPreparesRemindersAndSendsNoFiringMessage(t *testi
 		urgency string
 		every   int
 		due     bool
-	}{{"today", 3600, true}, {"wake", 0, false}, {"log", 3600, false}} {
+	}{{"today", 3600, true}, {"wake", 0, false}, {"log", 3600, false}, {"wake", 60, true}} {
 		w.exec(t, "UPDATE alert_rules SET remind_every_seconds = ?", c.every)
 		w.exec(t, "UPDATE incidents SET urgency = ?1, severity = iif(?1 = 'wake', 'crit', 'warn')", c.urgency)
 		w.exec(t, "UPDATE incidents SET status = 'open', resolved_at = NULL, resolve_reason = NULL, next_repeat_at = 99, held_since = 99, notify_count = 3")
@@ -541,7 +541,7 @@ func TestFR_INC_02_L3_05_ReopenPreparesRemindersAndSendsNoFiringMessage(t *testi
 		w.done(t, id, "reopen", 200, "")
 		due := int64(0)
 		if c.due {
-			due = w.clock.Now().Unix() + int64(c.every)
+			due = w.clock.Now().Unix() + int64(max(c.every, 300))
 		}
 		if got := columns(); got != fmt.Sprint(due, " 0  0 3 0") {
 			t.Error(c.urgency, c.every, "reopened", got, due)

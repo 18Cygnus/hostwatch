@@ -25,7 +25,9 @@ func TestFR_ALERT_04_L2_03_AHostThatStopsReportingIsFiringWithinThreeMinutesAndA
 	state := func() string { return b.want(200, "GET", offline, "").text("status", "state") }
 	changes := func() (out []string) {
 		for _, e := range live.events("incident.changed") {
-			out = append(out, e["change"].(string))
+			if change := e["change"].(string); change != "updated" {
+				out = append(out, change)
+			}
 		}
 		return out
 	}

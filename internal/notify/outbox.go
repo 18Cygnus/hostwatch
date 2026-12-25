@@ -27,7 +27,13 @@ const (
 	maxPerWindow  = 30
 	window        = time.Minute
 	maxNotBefore  = 24 * time.Hour
+	maxInterval   = 24 * time.Hour
+	maxRows       = 1000
+	probeGap      = 10 * time.Second
+	hubMayBeDown  = "All checks are failing. The hub's own connection may be down."
 )
+
+var nouns = map[Event]string{Firing: "Alert", Repeat: "Reminder", Resolved: "Recovery", MuteExpired: "Mute ended message"}
 
 var retryDelays = []time.Duration{10 * time.Second, 30 * time.Second, 2 * time.Minute, 10 * time.Minute, 30 * time.Minute}
 
@@ -54,20 +60,43 @@ type attempt struct {
 }
 
 type wait struct {
-	over     time.Duration
-	heldBack bool
+	over            time.Duration
+	heldBack, known bool
 }
 
 type lane struct {
+	name       string
 	sending    bool
 	unrecorded *delivery
 	sent       []time.Duration
+	grouped    map[slot]time.Duration
+	quiet      time.Duration
+	rush       bool
+	tested     int64
+}
+
+type slot struct {
+	group string
+	wakes int
+}
+
+func (l *lane) told(q storemetrics.Queued, at time.Duration) {
+	if q.GroupKey == "" || q.GroupKey == storemetrics.Hostless || q.Kind == string(Resolved) {
+		return
+	}
+	for wakes := range q.Wakes + 1 {
+		key := slot{q.GroupKey, wakes}
+		if last, told := l.grouped[key]; !told || at > last {
+			l.grouped[key] = at
+		}
+	}
 }
 
 type delivery struct {
 	channel, name string
 	sealed        []byte
 	rows          []fate
+	early         bool
 	sent, summary bool
 	noted, void   bool
 	result        Result
@@ -124,7 +153,7 @@ func (o *Outbox) Run(ctx context.Context, timers clock.Timers) {
 
 func (o *Outbox) lane(channelID string) *lane {
 	if o.lanes[channelID] == nil {
-		o.lanes[channelID] = &lane{}
+		o.lanes[channelID] = &lane{grouped: map[slot]time.Duration{}}
 	}
 	return o.lanes[channelID]
 }
@@ -137,12 +166,20 @@ func (o *Outbox) troubled(message string, err error) {
 
 func (o *Outbox) recall(ctx context.Context, elapsed time.Duration) {
 	now := o.clock.Now()
+	then := func(at int64) time.Duration { return elapsed - max(0, now.Sub(time.Unix(at+1, 0))) }
 	err := o.db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) error {
 		recent, err := storemetrics.SentBetween(ctx, tx, now.Add(-window).Unix(), now.Unix())
+		if err != nil {
+			return err
+		}
 		for channel, times := range recent {
 			for _, at := range times {
-				o.lane(channel).sent = append(o.lane(channel).sent, elapsed-max(0, now.Sub(time.Unix(at+1, 0))))
+				o.lane(channel).sent = append(o.lane(channel).sent, then(at))
 			}
+		}
+		groups, err := storemetrics.GroupsSent(ctx, tx, now.Add(-maxInterval).Unix(), now.Unix())
+		for _, g := range groups {
+			o.lane(g.ChannelID).told(storemetrics.Queued{GroupKey: g.GroupKey, Wakes: g.Wakes}, then(g.At))
 		}
 		return err
 	})
@@ -154,6 +191,8 @@ func (o *Outbox) recall(ctx context.Context, elapsed time.Duration) {
 type queue struct {
 	channels []storeconfig.Channel
 	subjects map[string]storeconfig.Subject
+	interval time.Duration
+	dark     bool
 }
 
 func (o *Outbox) pass(ctx context.Context, elapsed time.Duration) {
@@ -197,7 +236,15 @@ func (o *Outbox) pass(ctx context.Context, elapsed time.Duration) {
 		if state.channels, err = storeconfig.Channels(ctx, tx, ""); err != nil {
 			return err
 		}
-		state.subjects, err = storeconfig.Subjects(ctx, tx, incidents)
+		settings, err := storeconfig.ReadNotifySettings(ctx, tx)
+		if err != nil {
+			return err
+		}
+		state.interval = settings.GroupInterval
+		if state.subjects, err = storeconfig.Subjects(ctx, tx, incidents); err != nil {
+			return err
+		}
+		state.dark, err = storeconfig.NoCheckPasses(ctx, tx)
 		return err
 	}); err != nil {
 		if ctx.Err() == nil {
@@ -218,11 +265,15 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	i := slices.IndexFunc(state.channels, func(c storeconfig.Channel) bool { return c.ID == channelID })
 	if i >= 0 {
 		channel = state.channels[i]
+		l.name = channel.Name
+		if channel.LastTestOK != nil && *channel.LastTestOK && channel.LastTestAt != l.tested {
+			l.quiet, l.tested = min(l.quiet, elapsed), channel.LastTestAt
+		}
 		if opened, readable := Open(o.key, channel.ID, channel.Type, channel.ConfigEnc); readable && !channel.NeedsReentry {
 			config = opened
 		}
 	}
-	dropped := &delivery{channel: channelID, name: channel.Name}
+	dropped := &delivery{channel: channelID, name: l.name}
 	var live []storemetrics.Queued
 	for _, q := range queued {
 		subject, exists := state.subjects[q.IncidentID]
@@ -239,11 +290,17 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		case q.IncidentID == "":
 		case !exists:
 			why = "the incident no longer exists"
+		case subject.RuleKnown && subject.Urgency == "log":
+			why = "the rule no longer sends notifications"
+		case subject.RuleKnown && !strings.Contains(subject.Bound, channelID):
+			why = "the rule no longer uses this channel"
+		case q.Kind == string(Resolved) && subject.RuleKnown && !subject.NotifyOnClear:
+			why = "recovery messages are turned off for the rule"
 		case q.Kind == string(Resolved):
 			if !strings.Contains(subject.Told, channelID) {
 				why = "no earlier message about this incident reached the channel"
-			} else if subject.Status != "resolved" {
-				why = "the incident was reopened"
+			} else if subject.Reason != "recovered" {
+				why = storemetrics.Reopened
 			}
 		case subject.Status == "resolved":
 			why = "the incident was already resolved"
@@ -262,12 +319,24 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	}
 	now := o.clock.Now().Unix()
 	waits := func(q storemetrics.Queued) *wait { return o.armed[attempt{q.ID, q.NextAttemptAt, q.Attempts}] }
-	due := func(q storemetrics.Queued) bool { return q.NextAttemptAt <= now || waits(q).over <= elapsed }
+	natural := func(q storemetrics.Queued) bool { return q.NextAttemptAt <= now || waits(q).over <= elapsed }
+	due := func(q storemetrics.Queued) bool {
+		if q.Attempts == 0 && q.GroupKey != "" && q.Kind != string(Resolved) {
+			if last, told := l.grouped[slot{q.GroupKey, q.Wakes}]; told && elapsed-last < state.interval {
+				return false
+			}
+		}
+		return natural(q) || l.rush && q.Wakes == 1 && q.Attempts > 0
+	}
+	fresh := func(q storemetrics.Queued) bool { return q.Wakes == 1 && q.Attempts == 0 && due(q) }
+	if l.quiet > 0 && elapsed >= l.quiet && slices.ContainsFunc(live, func(q storemetrics.Queued) bool { return fresh(q) && !waits(q).known }) {
+		l.rush = true
+	}
 	rank := func(q storemetrics.Queued) int { return min(q.Attempts, 1) + 2*q.Wakes }
 	slices.SortStableFunc(live, func(a, b storemetrics.Queued) int {
 		return cmp.Or(cmp.Compare(rank(b), rank(a)), cmp.Compare(a.NextAttemptAt, b.NextAttemptAt))
 	})
-	held := map[int]bool{}
+	all, held := slices.Clone(live), map[int]bool{}
 	live = slices.DeleteFunc(live, func(q storemetrics.Queued) bool {
 		held[q.Wakes] = held[q.Wakes] || q.Attempts > 0 && !due(q)
 		return held[q.Wakes] || !due(q)
@@ -282,24 +351,49 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		}
 		return
 	}
-	size := 1
-	switch head := live[0]; {
+	head, from, belongs := live[0], live, func(storemetrics.Queued) bool { return false }
+	switch {
 	case head.Attempts > 0:
-		for size < len(live) && live[size].Attempts == head.Attempts && live[size].Wakes == head.Wakes {
-			size++
+		belongs = func(q storemetrics.Queued) bool {
+			together := head.GroupKey != "" && q.GroupKey == head.GroupKey && q.NextAttemptAt == head.NextAttemptAt
+			return q.Attempts == head.Attempts && (q.Wakes == head.Wakes || together)
 		}
 	case waits(head).heldBack:
-		for size < len(live) && live[size].Wakes == head.Wakes {
-			size++
+		belongs = func(q storemetrics.Queued) bool { return q.Wakes == head.Wakes }
+	case head.GroupKey != "":
+		from, belongs = all, func(q storemetrics.Queued) bool {
+			return q.Attempts == 0 && q.GroupKey == head.GroupKey && !held[q.Wakes]
 		}
 	}
-	o.send(ctx, l, channel, config, live[:size])
+	batch := []storemetrics.Queued{head}
+	for _, q := range from {
+		mixed := head.GroupKey != "" && q.GroupKey == head.GroupKey && (q.Kind == string(Resolved)) != (head.Kind == string(Resolved))
+		if q.ID != head.ID && len(batch) < maxRows && belongs(q) && !mixed {
+			batch = append(batch, q)
+		}
+	}
+	for _, q := range all {
+		if head.Wakes == 1 && fresh(q) {
+			waits(q).known = true
+		}
+	}
+	note, failing := "", map[string]bool{}
+	for _, q := range batch {
+		if s := state.subjects[q.IncidentID]; q.Kind == string(Firing) && s.Kind == "check_failing" && s.CheckID != nil {
+			failing[*s.CheckID] = true
+		}
+	}
+	if state.dark && len(failing) >= 3 {
+		note = hubMayBeDown
+	}
+	o.send(ctx, l, channel, config, !natural(head), note, batch)
 }
 
-func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel, config Config, batch []storemetrics.Queued) {
-	d := &delivery{channel: channel.ID, name: channel.Name, sealed: channel.ConfigEnc, sent: true, summary: len(batch) > 1}
+func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel, config Config, early bool, note string, batch []storemetrics.Queued) {
+	d := &delivery{channel: channel.ID, name: channel.Name, sealed: channel.ConfigEnc, sent: true, early: early,
+		summary: slices.ContainsFunc(batch, func(q storemetrics.Queued) bool { return q.GroupKey != batch[0].GroupKey }) ||
+			len(batch) > 1 && batch[0].GroupKey == ""}
 	var messages []Message
-	var link string
 	err := o.db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) error {
 		for _, q := range batch {
 			payload, err := storemetrics.Payload(ctx, tx, q.ID)
@@ -312,14 +406,16 @@ func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel,
 				d.rows = []fate{{q, storemetrics.Settlement{State: "failed", Reason: "the message cannot be read", Attempts: q.Attempts, NextAttemptAt: q.NextAttemptAt}}}
 				return nil
 			}
+			if m.Event != Resolved && m.Event != Firing {
+				for i := range m.Alerts {
+					m.Alerts[i].Seconds += max(0, o.clock.Now().Unix()-q.CreatedAt)
+				}
+			}
 			messages = append(messages, m)
 			d.rows = append(d.rows, fate{Queued: q})
 		}
 		return nil
 	})
-	if err == nil && d.summary {
-		link, err = storeconfig.PublicURL(ctx, o.db.Hostwatch.Reader)
-	}
 	if err != nil {
 		if ctx.Err() == nil {
 			o.troubled("notification not read", err)
@@ -331,33 +427,50 @@ func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel,
 		return
 	}
 	message := messages[0]
-	if d.summary {
-		message = summarize(batch, link)
+	if len(messages) > 1 {
+		message = together(messages, d.summary)
 	}
+	message.Note = note
 	l.sending = true
 	o.flying++
 	o.workers.Go(func() { o.deliver(ctx, config, message, d) })
 }
 
-func summarize(batch []storemetrics.Queued, link string) Message {
-	out := Message{Event: Resolved, Urgency: "today", Link: link}
-	if batch[0].Wakes == 1 {
-		out.Urgency = "wake"
-	}
-	alerts := 0
-	for _, q := range batch {
-		if q.Kind != string(Resolved) {
-			out.Event, alerts = Firing, alerts+1
+func together(messages []Message, summary bool) Message {
+	loud := map[bool]int{true: 1}
+	slices.SortStableFunc(messages, func(a, b Message) int { return cmp.Compare(loud[wakes(b)], loud[wakes(a)]) })
+	out, unresolved := messages[0], 0
+	out.Urgency, out.Alerts = "today", nil
+	for _, m := range messages {
+		if wakes(m) || !summary && m.Event == Resolved && m.Urgency == "wake" {
+			out.Urgency = "wake"
+		}
+		if m.Event != Resolved {
+			unresolved++
+		}
+		if m.Event == Firing || out.Event == Resolved {
+			out.Event = m.Event
+		}
+		for _, a := range m.Alerts {
+			a.Link = m.Link
+			out.Alerts = append(out.Alerts, a)
 		}
 	}
-	if alerts == 0 {
-		alerts = len(batch)
+	if i := strings.LastIndex(out.Link, "/"); i >= 0 {
+		out.Link = out.Link[:i]
 	}
-	noun := "alerts"
-	if alerts == 1 {
-		noun = "alert"
+	n, where := cmp.Or(unresolved, len(messages)), ""
+	if len(out.Alerts) > 0 && out.Alerts[0].Host != "" {
+		where = " on " + out.Alerts[0].Host
 	}
-	out.Title = fmt.Sprintf("%d more %s, open the dashboard", alerts, noun)
+	switch {
+	case !summary:
+		out.Title = fmt.Sprintf("%d alerts%s: %s", n, where, out.Title)
+	case n == 1:
+		out.Title = "1 more alert, open the dashboard"
+	default:
+		out.Title = fmt.Sprintf("%d more alerts, open the dashboard", n)
+	}
 	return out
 }
 
@@ -371,6 +484,13 @@ func (o *Outbox) deliver(ctx context.Context, config Config, message Message, d 
 func (o *Outbox) finish(ctx context.Context, d *delivery, elapsed time.Duration) {
 	l := o.lanes[d.channel]
 	l.sending, l.unrecorded, l.sent = false, d, append(l.sent, elapsed)
+	if d.failure == nil {
+		for _, r := range d.rows {
+			l.told(r.Queued, elapsed)
+		}
+	} else {
+		l.rush, l.quiet = false, max(l.quiet, elapsed+max(probeGap, d.result.RetryAfter))
+	}
 	o.flying--
 	tried := 1
 	for _, r := range d.rows {
@@ -384,6 +504,12 @@ func (o *Outbox) finish(ctx context.Context, d *delivery, elapsed time.Duration)
 			if !d.result.Final && tried <= len(retryDelays) {
 				s.State, s.NextAttemptAt = "pending", now+int64(max(retryDelays[tried-1], d.result.RetryAfter)/time.Second)
 			}
+			if d.early && !d.result.Final {
+				q := d.rows[i].Queued
+				s.State, s.Attempts, s.NextAttemptAt = "pending", q.Attempts, max(q.NextAttemptAt, now+int64(max(probeGap, d.result.RetryAfter)/time.Second))
+			}
+		} else if i > 0 {
+			s.Attempts = 0
 		}
 		d.rows[i].Settlement = s
 	}
@@ -471,27 +597,28 @@ func (d *delivery) note(ctx context.Context, tx *sqlitex.Tx, now time.Time) erro
 			continue
 		}
 		event := storeconfig.DeliveryEvent{IncidentID: r.IncidentID, ChannelID: d.channel, Type: "note", At: now}
+		noun := nouns[Event(r.Kind)]
 		switch r.State {
 		case "sent":
-			event.Type, event.Text = "notified", "Notified "+d.name
+			event.Type, event.Text = "notified", noun+" sent to "+d.name
 			if r.Kind == string(Repeat) {
 				event.Type = "repeated"
 			}
 			if d.summary {
-				event.Text = "Included in a summary sent to " + d.name + " (more than 30 messages in a minute)"
+				event.Text = noun + " included in a summary sent to " + d.name
 			}
 			if err := storeconfig.CountNotification(ctx, tx, r.IncidentID, now.Unix()); err != nil {
 				return err
 			}
 		case "pending":
-			event.Text = fmt.Sprintf("Sending to %s failed (%s), next try in %s", d.name, r.Reason,
-				duration(max(0, r.Settlement.NextAttemptAt-now.Unix())))
+			event.Text = fmt.Sprintf("Sending the %s to %s failed (%s), next try in %s", strings.ToLower(noun), d.name, r.Reason,
+				pause(max(0, r.Settlement.NextAttemptAt-now.Unix())))
 		case "failed":
-			event.Type, event.Text = "notification_failed", fmt.Sprintf("Sending to %s failed (%s), gave up", d.name, r.Reason)
+			event.Type, event.Text = "notification_failed", fmt.Sprintf("Sending the %s to %s failed (%s), gave up", strings.ToLower(noun), d.name, r.Reason)
 		case "dropped":
-			event.Text = "Not sent: " + r.Reason
+			event.Text = noun + " not sent: " + r.Reason
 			if d.name != "" {
-				event.Text = "Not sent to " + d.name + ": " + r.Reason
+				event.Text = noun + " not sent to " + d.name + ": " + r.Reason
 			}
 		}
 		if err := storeconfig.AddDeliveryEvent(ctx, tx, event); err != nil {
@@ -499,4 +626,11 @@ func (d *delivery) note(ctx context.Context, tx *sqlitex.Tx, now time.Time) erro
 		}
 	}
 	return nil
+}
+
+func pause(seconds int64) string {
+	if seconds > 60 && seconds%60 > 0 {
+		return fmt.Sprintf("%dm %ds", seconds/60, seconds%60)
+	}
+	return duration(seconds)
 }

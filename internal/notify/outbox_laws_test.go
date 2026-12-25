@@ -263,7 +263,7 @@ func (s *storm) judge() {
 		incident, count, _ := strings.Cut(line, " ")
 		expected, _ := strconv.Atoi(count)
 		traces, _ := strconv.Atoi(s.scalar(s.db.Hostwatch, `SELECT count(*) FROM incident_events WHERE incident_id = ?
-			AND (type IN ('notified', 'repeated', 'notification_failed') OR (type = 'note' AND text LIKE 'Not sent%'))`, incident))
+			AND (type IN ('notified', 'repeated', 'notification_failed') OR (type = 'note' AND text LIKE '% not sent%'))`, incident))
 		if traces < expected {
 			s.fail("N1: %d rows and %d endings in the timeline of %s", expected, traces, incident)
 		}

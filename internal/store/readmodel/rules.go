@@ -170,7 +170,7 @@ func RuleStatuses(ctx context.Context, tx *sqlitex.Tx, ruleID string, now time.T
 		JOIN incident_events e ON e.incident_id = i.id AND e.type = 'held_back' AND e.meta_json ->> 'rule_id' IS NOT NULL
 		JOIN hosts h ON h.id = e.meta_json ->> 'host_id'
 		LEFT JOIN checks c ON c.id = e.meta_json ->> 'check_id'
-		WHERE i.status IN ('open', 'ack') AND i.rule_id IS NOT NULL AND (?1 = '' OR i.rule_id = ?1)
+		WHERE i.status IN ('open', 'ack') AND i.rule_kind = 'host_offline' AND i.rule_id IS NOT NULL AND (?1 = '' OR i.rule_id = ?1)
 		ORDER BY h.name, 3, c.name, e.id`, ruleID)
 	return out, err
 }

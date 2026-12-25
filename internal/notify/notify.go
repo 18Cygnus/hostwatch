@@ -15,38 +15,24 @@ import (
 
 	"github.com/18cygnus/hostwatch/internal/netguard"
 	"github.com/18cygnus/hostwatch/internal/secrets"
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/version"
 )
 
-type Event string
-
-const (
-	Firing      Event = "firing"
-	Repeat      Event = "repeat"
-	Resolved    Event = "resolved"
-	MuteExpired Event = "mute_expired"
-	Digest      Event = "digest"
-	Test        Event = "test"
+type (
+	Event   = storemetrics.Event
+	Message = storemetrics.Message
+	Alert   = storemetrics.Alert
 )
 
-type Message struct {
-	Event   Event   `json:"event"`
-	Urgency string  `json:"urgency"`
-	Title   string  `json:"title"`
-	Link    string  `json:"link,omitzero"`
-	Alerts  []Alert `json:"alerts,omitzero"`
-}
-
-type Alert struct {
-	Title     string `json:"title"`
-	Host      string `json:"host,omitzero"`
-	Value     string `json:"value,omitzero"`
-	Threshold string `json:"threshold,omitzero"`
-	Seconds   int64  `json:"duration_seconds,omitzero"`
-	Recovered bool   `json:"recovered,omitzero"`
-	Link      string `json:"link,omitzero"`
-	Runbook   string `json:"runbook,omitzero"`
-}
+const (
+	Firing      = storemetrics.Firing
+	Repeat      = storemetrics.Repeat
+	Resolved    = storemetrics.Resolved
+	MuteExpired = storemetrics.MuteExpired
+	Digest      = storemetrics.Digest
+	Test        = storemetrics.Test
+)
 
 type Issue struct{ Field, Code, Message string }
 
@@ -123,7 +109,7 @@ const maxTitle = 120
 
 var prefixes = map[Event]string{Repeat: "Still firing: ", Resolved: "Recovered: ", MuteExpired: "Mute ended: "}
 
-func (m Message) wakes() bool { return m.Urgency == "wake" && m.Event != Resolved }
+func wakes(m Message) bool { return m.Urgency == "wake" && m.Event != Resolved }
 
 func heading(s string) string {
 	line := strings.Map(func(r rune) rune {
@@ -161,6 +147,7 @@ func text(m Message, lead string, escape func(string) string, most int, size fun
 		return "Host: " + escape(heading(host))
 	}
 	var alerts, runbooks []string
+	under := ""
 	for _, a := range m.Alerts {
 		name, host, value, lasted := escape(heading(a.Title)), "", "", ""
 		if a.Title == m.Title && strings.HasSuffix(title(m), heading(a.Title)) {
@@ -184,9 +171,16 @@ func text(m Message, lead string, escape func(string) string, most int, size fun
 				lasted += " after " + duration(a.Seconds)
 			}
 		}
-		alerts, runbooks = append(alerts, join("\n", name, host, value, lasted, a.Link)), append(runbooks, escape(a.Runbook))
+		detail := escape(a.Detail)
+		if len(m.Alerts) == 1 && shared != "" {
+			under, detail = detail, ""
+		}
+		alerts = append(alerts, join("\n", name, host, detail, value, lasted, a.Link))
+		if runbook := escape(a.Runbook); !slices.Contains(runbooks, runbook) {
+			runbooks = append(runbooks, runbook)
+		}
 	}
-	whole := join("\n\n", lead, join("\n", at(shared), head, m.Link))
+	whole := join("\n\n", lead, escape(m.Note), join("\n", at(shared), under, head, m.Link))
 	for i, alert := range alerts {
 		longer := join("\n\n", whole, alert)
 		if full := join("\n\n", longer, unshown(len(alerts)-i-1)); clip(full, most, size) != full {

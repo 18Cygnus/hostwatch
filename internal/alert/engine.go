@@ -70,6 +70,7 @@ type pair struct {
 	judged                               time.Duration
 	breach, calm                         span
 	breachEval                           uint64
+	countedAt                            time.Duration
 	reports                              int
 	failBase, passBase                   int
 	check, baselined, held, awaitingHost bool
@@ -77,6 +78,8 @@ type pair struct {
 }
 
 type Engine struct {
+	Notify func()
+
 	db     *sqlitex.DB
 	clock  clock.Clock
 	timers clock.Timers
@@ -93,6 +96,7 @@ type Engine struct {
 	touched    map[string]bool
 
 	startAt, tickAt, graceEnd time.Duration
+	before                    time.Duration
 	tickWall                  time.Time
 	graceDue                  bool
 	eval                      uint64
@@ -102,7 +106,7 @@ type Engine struct {
 }
 
 func New(db *sqlitex.DB, c clock.Clock, t clock.Timers, publish func(string, any), log *slog.Logger) *Engine {
-	e := &Engine{db: db, clock: c, timers: t, send: publish, log: log, wake: make(chan struct{}, 1),
+	e := &Engine{Notify: func() {}, db: db, clock: c, timers: t, send: publish, log: log, wake: make(chan struct{}, 1),
 		poked: map[string]*proto.Sample{}, checked: map[string]bool{}, reset: map[string]bool{}, resumed: map[string]time.Duration{}, conditions: map[string]condition{}, touched: map[string]bool{},
 		hosts: map[string]hostMemory{}, pairs: map[pairKey]pair{}}
 	e.restart(t.Elapsed(), c.Now().Round(0))
@@ -258,6 +262,7 @@ func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 	if now-e.tickAt > gapLimit || wall.Sub(e.tickWall).Abs() > gapLimit {
 		e.restart(now, wall)
 	}
+	e.before = e.tickAt
 	if tick {
 		e.tickAt, e.tickWall = now, wall
 	}
@@ -494,6 +499,7 @@ func (e *Engine) Closed(ctx context.Context, closed []storeconfig.IncidentRef) {
 		}
 	}
 	e.record(ctx, lines)
+	e.Notify()
 }
 
 func (e *Engine) opened(ctx context.Context, i storeconfig.IncidentRef) {
@@ -504,6 +510,7 @@ func (e *Engine) opened(ctx context.Context, i storeconfig.IncidentRef) {
 		lines = append(lines, logged{"host_offline", i.Severity, i.Title, i})
 	}
 	e.record(ctx, lines)
+	e.Notify()
 }
 
 func (e *Engine) Changed(change, status string, i storeconfig.IncidentRef) {

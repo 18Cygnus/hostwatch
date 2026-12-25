@@ -108,9 +108,9 @@ func ResolveIncident(ctx context.Context, tx *sqlitex.Tx, id string, c Closing) 
 func ReopenIncident(ctx context.Context, tx *sqlitex.Tx, i Incident, at time.Time) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE incidents SET status = 'open', acked_at = NULL, acked_by = NULL,
 		resolved_at = NULL, resolved_by = NULL, resolve_reason = NULL, held_since = NULL, reopened_count = reopened_count + 1,
-		next_repeat_at = (SELECT ?2 + r.remind_every_seconds FROM alert_rules r
+		next_repeat_at = (SELECT ?2 + max(r.remind_every_seconds, ?3) FROM alert_rules r
 			WHERE r.id = incidents.rule_id AND r.remind_every_seconds > 0 AND incidents.urgency <> 'log')
-		WHERE id = ?1`, i.ID, at.Unix()); err != nil {
+		WHERE id = ?1`, i.ID, at.Unix(), MinRemindSeconds); err != nil {
 		return err
 	}
 	return ClearLatch(ctx, tx, i.Key)
@@ -189,7 +189,7 @@ func OpenIncident(ctx context.Context, tx *sqlitex.Tx, a Alarm) (IncidentRef, bo
 
 func HoldBack(ctx context.Context, tx *sqlitex.Tx, holderID string, a Alarm) (bool, error) {
 	res, err := tx.ExecContext(ctx, `INSERT INTO incident_events (id, incident_id, ts, type, text, actor_label, meta_json)
-		SELECT @id, i.id, @at, 'held_back', r.name || ' held back by host offline', 'system',
+		SELECT @id, i.id, @at, 'held_back', r.name || coalesce(' for ' || (SELECT name FROM checks WHERE id = @check), '') || ' held back by host offline', 'system',
 			json_object('rule_id', r.id, 'rule_name', r.name, 'host_id', @host, 'check_id', nullif(@check, ''))
 		FROM incidents i, alert_rules r WHERE i.id = @holder AND i.status IN ('open', 'ack') AND `+stillJudged+`
 			AND NOT EXISTS (SELECT 1 FROM incident_events e WHERE e.incident_id = i.id AND e.type = 'held_back'

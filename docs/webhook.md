@@ -17,6 +17,7 @@ A webhook channel with format `json` sends each message as one HTTP `POST` to yo
 | `urgency` | `wake` or `today`: the urgency of the alert rule. A `resolved` message keeps it, so do not page anyone for it. A `test` message has `wake` when a rule that wakes you uses the channel. |
 | `title` | One line, at most 120 characters. |
 | `link` | A page of your hub. Left out when the hub has no public URL. |
+| `note` | A sentence about the whole message, left out otherwise. It reads `All checks are failing. The hub's own connection may be down.` when a `firing` message holds three or more failing checks and no active check passed its last cycle. |
 | `alerts` | The alerts in this message. Left out when there are none. |
 
 Each entry of `alerts` has a `title` and may have the fields below. Its `title`, `host`, `value` and `threshold` are one line of at most 120 characters each. All alerts are in the JSON; only the chat formats leave some out, and say how many, when a message is too long for the service.
@@ -24,8 +25,9 @@ Each entry of `alerts` has a `title` and may have the fields below. Its `title`,
 | Field | Meaning |
 |---|---|
 | `host` | The host the alert is about. |
-| `value`, `threshold` | What was measured, and the limit of the rule. Both are text. |
-| `duration_seconds` | How long the alert has lasted, or lasted before it recovered. |
+| `detail` | For a failing check: what was checked (host and port only) and why it failed; a `firing` alert also says how many checks in a row. Not on a `resolved` message. |
+| `value`, `threshold` | What was measured, and the limit of the rule. Both are text. Not on a `resolved` message. |
+| `duration_seconds` | How long the alert has lasted, or lasted before it recovered. A `firing` alert has none. |
 | `recovered` | `true` when the alert is over. |
 | `link` | The incident page. |
 | `runbook` | The runbook of the rule, as written, with line breaks. |
@@ -36,7 +38,7 @@ A field that has no value is left out. New fields and new events may be added la
 
 Queued messages of one urgency arrive in the order they are due. An alert with `urgency` `wake` goes ahead of everything else on its channel, and a message that waits for another try holds back only its own urgency. A recovery goes with `today` here.
 
-One channel gets at most 30 queued messages a minute. The rest then arrive as one message without `alerts` for each urgency, `wake` first, whose `title` is like `70 more alerts, open the dashboard`. Its `event` is `firing`, or `resolved` when every one of them is a recovery.
+One channel gets at most 30 queued messages a minute. The rest then arrive as one message for each urgency, `wake` first, whose `title` is like `70 more alerts, open the dashboard` and whose `alerts` are the ones it stands for. Its `event` is `firing`, or `resolved` when every one of them is a recovery.
 
 ### `firing`
 
@@ -54,7 +56,6 @@ An alert started.
       "host": "db-primary",
       "value": "91%",
       "threshold": "90%",
-      "duration_seconds": 120,
       "link": "https://hw.example.org/#/incidents/inc_01JXEXAMPLE",
       "runbook": "- Remove old archives\n- Grow the volume"
     }
