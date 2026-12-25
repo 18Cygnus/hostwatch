@@ -23,7 +23,7 @@ const errorWord = r => r.error === 'status' && r.status_code ? `status ${r.statu
 const errorSentence = r => r.error === 'status' && r.status_code ? `unexpected status ${r.status_code}` : CHECK_ERRORS[r.error]?.[1] ?? 'it failed';
 const replyText = (type, r) => `${type === 'http' ? r.status_code : type === 'tcp' ? 'connected' : 'reply'} · ${fmtMs(r.latency_ms)}`;
 const manualFailure = c => resultOf(c)?.ok === false && resultOf(c).trigger === 'manual';
-const wordOf = c => c.paused ? 'paused' : HUB_PROBLEMS[c.config_error] ?? (resultOf(c) ? resultOf(c).ok ? null : errorWord(resultOf(c)) + (manualFailure(c) ? ' on Run now' : '') : 'waiting');
+const wordOf = c => HUB_PROBLEMS[c.config_error] ?? (resultOf(c) ? resultOf(c).ok ? null : errorWord(resultOf(c)) + (manualFailure(c) ? ' on Run now' : '') : 'waiting');
 function checkRow(c){
   const word = wordOf(c);
   return {id: c.id, name: c.name, type: TYPE_NAMES[c.type] ?? c.type, target: c.target, host: c.host?.id ?? null, group: c.group.name, st: c.status, paused: c.paused, word, ms: word ? null : resultOf(c).latency_ms, api: c};
@@ -34,7 +34,6 @@ function shownRows(rows){
   return groupsOf(list).flatMap(g => list.filter(c => c.group === g));
 }
 function pickedRow(rows){
-  if (S.check && !rows.some(c => c.id === S.check)) return null;
   const list = shownRows(rows);
   return list.find(c => c.id === S.check) ?? list[0] ?? null;
 }
@@ -71,30 +70,21 @@ function paintUptime(s){
   if (!s.me){ HUB_CHECKS = []; HUB_UPTIME = null; noIncidents = false; DAYS.clear(); HELD.clear(); }
   else if (s.screen?.data && s.screen.key.startsWith('uptime/')){ HUB_UPTIME = s.screen.data; HUB_CHECKS = HUB_UPTIME.list; }
   else if (s.screen?.data?.checks) HUB_CHECKS = [...HUB_CHECKS.filter(c => c.host?.id !== s.screen.key.split('/')[1]), ...s.screen.data.checks];
-  CHECKS.splice(0, CHECKS.length, ...HUB_CHECKS.map(checkRow));
+  listRows();
   if (s.phase === 'ready') fillDays();
 }
+const listRows = () => CHECKS.splice(0, CHECKS.length, ...HUB_CHECKS.map(checkRow));
 function keepCheck(saved){
-  for (const list of new Set([HUB_CHECKS, HUB_UPTIME?.list ?? HUB_CHECKS])){
-    const old = list.find(c => c.id === saved.id);
-    old ? Object.assign(old, saved) : list.push(saved);
-  }
-  if (HUB_UPTIME?.detail?.id === saved.id) HUB_UPTIME.detail.check = saved;
-  CHECKS.splice(0, CHECKS.length, ...HUB_CHECKS.map(checkRow));
-}
-function dropCheck(id){
-  for (const list of new Set([HUB_CHECKS, HUB_UPTIME?.list ?? HUB_CHECKS])){
-    const at = list.findIndex(c => c.id === id);
-    if (at >= 0) list.splice(at, 1);
-  }
-  CHECKS.splice(0, CHECKS.length, ...HUB_CHECKS.map(checkRow));
+  const old = HUB_CHECKS.find(c => c.id === saved.id);
+  old ? Object.assign(old, saved) : HUB_CHECKS.push(saved);
+  listRows();
 }
 const readChecksAgain = () => STORE.pull(['list', 'detail', 'summary']);
 async function hubPaletteChecks(){
   const list = await pages(hubGet, '/checks').catch(() => null);
   if (!list || list.map(c => c.id + c.status).join() === CHECKS.map(c => c.id + c.st).join()) return;
   HUB_CHECKS = list;
-  CHECKS.splice(0, CHECKS.length, ...list.map(checkRow));
+  listRows();
   const input = document.getElementById('cmdk-q');
   if (input) renderCmdkList(input.value);
 }
@@ -210,7 +200,7 @@ function kickHTMLOf(c){
 function actionsHTML(c){
   const api = c.api, held = (HELD.get(c.id)?.until ?? 0) > Date.now() ? HELD.get(c.id) : null;
   const host = api.host ? html`<button class="hostlink btn" data-act="tohost" data-arg="${api.host.id}">${api.host.name}${I.arrow}</button>` : api.removed_host_name ? html`<span class="hostgone" title="${api.removed_host_name} is no longer in hostwatch. The check still runs against its target.">${api.removed_host_name} · host removed</span>` : '';
-  const buttons = CAN_WRITE ? html`<button class="ghost btn u-run" data-act="urun" data-arg="${c.id}" aria-busy="${RUNNING.has(c.id)}" ${held ? html`data-held="1" aria-disabled="true" title="${held.why}"` : ''}><span>Run now</span><span aria-hidden="${!RUNNING.has(c.id)}">Running…</span></button><button class="ghost btn" data-act="upause" data-arg="${c.id}">${api.paused ? 'Resume' : 'Pause'}</button><button class="ghost btn" data-act="uedit" data-arg="${c.id}">Edit</button>` : '';
+  const buttons = html`<button class="ghost btn u-run" data-act="urun" data-arg="${c.id}" aria-busy="${RUNNING.has(c.id)}" ${held ? html`data-held="1" aria-disabled="true" title="${held.why}"` : ''}><span>Run now</span><span aria-hidden="${!RUNNING.has(c.id)}">Running…</span></button><button class="ghost btn" data-act="upause" data-arg="${c.id}">${api.paused ? 'Resume' : 'Pause'}</button><button class="ghost btn" data-act="uedit" data-arg="${c.id}">Edit</button>`;
   return html`${CAN_WRITE || host ? html`<div class="u-acts">${buttons}${host}</div>` : ''}${CAN_WRITE && !api.paused ? html`<p class="mu" style="font-size:12px;margin-top:-10px">Run now tries once. It does not change the status and does not count toward uptime.</p>` : ''}`;
 }
 function factsHTML(c, series){
@@ -460,7 +450,8 @@ function openHubCheck(id, preHost){
       run: async () => {
         try { await STORE.request('DELETE', `/checks/${id}`); }
         catch (error) { if (gone(error)) return; throw error; }
-        dropCheck(id);
+        HUB_CHECKS.splice(0, HUB_CHECKS.length, ...HUB_CHECKS.filter(c => c.id !== id));
+        listRows();
         if (S.check === id) S.check = null;
         closeModal({focus: '#top [data-act=newcheck]'});
         toast(`Deleted check “${old.name}”`);

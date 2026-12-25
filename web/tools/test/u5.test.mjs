@@ -383,6 +383,7 @@ test('FR_CHECK_06 U5_7 the tabs count what they hold, with slow apart from faili
   assert.match(a.text('.ulist'), /No checks match/);
   a.$('[data-act=utype][data-arg=Ping]').click();
   assert.match(a.row('b'), /refused/);
+  assert.match(a.row('d'), /paused.*Paused/);
   a.$('.urow[data-arg=chk_c]').click();
   await paneReady(a, 'c');
   assert.match(a.text('.u-kick'), /^Slow · the last 3 checks took over 500 ms/);
@@ -421,8 +422,8 @@ test('FR_UI_13 U5_8 a hundred checks that keep changing are read calmly and neve
     n++;
     await pause(1000);
   }
+  assert.ok(lists() - before >= 1 && lists() - before <= 3, `${lists() - before} list reads in ${n} s`);
   await until(() => new RegExp(`${100 + n - 1} ms`).test(a.row('c004')), 'the newest number', 5000);
-  assert.ok(lists() - before >= 1 && lists() - before <= 4, `${lists() - before} list reads in ${n} s`);
   assert.deepEqual(a.names(), order);
   const details = () => a.hub.calls.filter((c) => /^GET \/api\/v1\/checks\/chk_c\d+$/.test(c.key)).map((c) => c.key);
   await until(() => new Set(details()).size === 100, 'every bar', 30000);
@@ -436,6 +437,60 @@ test('FR_CHECK_08 U5_8 a bar that was refused is asked again later, not at once'
   await pause(800);
   assert.equal(asked, 1);
   assert.ok(a.$('.urow[data-arg=chk_a] .b90'));
+});
+
+test('FR_CHECK_08 U5_3 a bar is read again when its check changes state', async (t) => {
+  const a = await open(t, { checks: [check('a'), check('b')], setup: (hub) => { hub.history.chk_b = [{ day: '2026-01-01', state: 'ok' }]; } });
+  await until(() => a.$('.urow[data-arg=chk_b] .b90 .d-run'), 'the bar');
+  a.hub.history.chk_b = [{ day: '2026-01-01', state: 'down' }];
+  a.hub.checks[1].status = 'crit';
+  a.hub.push('check.updated', { check_id: 'chk_b', status: 'crit' });
+  await until(() => a.$('.urow[data-arg=chk_b] .b90 .d-crit'), 'the new bar', 5000);
+});
+
+test('FR_CHECK_10 U5_5 what an action answered is on screen before the list is read again', async (t) => {
+  const a = await open(t, { hosts: [host('web-1')], checks: [check('shop'), check('api')], hash: '#/uptime/chk_api' });
+  await paneReady(a, 'api');
+  const hang = () => { a.hub.routes['GET /api/v1/checks'] = () => new Promise(() => {}); };
+  hang();
+  a.hub.runResult = result({ latency_ms: 777, trigger: 'manual' });
+  await a.press('[data-act=urun]');
+  await until(() => /777 ms/.test(a.row('api')), 'the run in the list');
+  delete a.hub.routes['GET /api/v1/checks'];
+  await a.app.go('#/overview/hst_web-1');
+  await until(() => a.$('.hc-card'), 'the host');
+  hang();
+  a.$('.hc-card [data-act=newcheck]').click();
+  await until(() => a.$('#nc-save'), 'the form');
+  a.type('#nc-name', 'On web');
+  a.type('#nc-target', 'https://web.example.net');
+  a.$('#nc-save').click();
+  await until(() => /On web/.test(a.text('.ulist')), 'the new row');
+});
+
+test('FR_CHECK_01 U5_7 a new check is in view whatever the scope and tab were', async (t) => {
+  const a = await open(t, { hosts: [host('web-1')], checks: [check('shop', { group: { id: 'grp_1', name: 'Production' } })] });
+  await until(() => a.$('.urow'), 'the list');
+  a.app.run("ACT.scope('Production')");
+  a.$('[data-act=utab][data-arg=paused]').click();
+  assert.match(a.text('.udet'), /Nothing is paused/);
+  a.$('#top [data-act=newcheck]').click();
+  await until(() => a.$('#nc-save'), 'the form');
+  a.type('#nc-name', 'Outside');
+  a.type('#nc-target', 'https://out.example.net');
+  a.$('#nc-save').click();
+  await until(() => a.text('.udet h2') === 'Outside', 'its detail');
+  assert.equal(a.app.run('S.scope + S.utab'), 'Allall');
+  assert.deepEqual(a.names().sort(), ['Outside', 'shop']);
+});
+
+test('FR_CHECK_08 U5_3 numbers of another range are not shown while the new ones are on the way', async (t) => {
+  const a = await open(t, { checks: [check('shop')] });
+  await until(() => a.all('.ustrip .v')[0]?.textContent === '99.50%', 'the strip');
+  a.hub.routes['GET /api/v1/checks/summary'] = () => new Promise(() => {});
+  a.$('#top [data-act=urange][data-arg="24h"]').click();
+  await pause(100);
+  assert.equal(a.all('.ustrip .v')[0].textContent, '…');
 });
 
 test('FR_UI_02 U5_10 a viewer reads everything and is offered nothing to change', async (t) => {
