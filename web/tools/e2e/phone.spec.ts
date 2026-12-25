@@ -120,6 +120,32 @@ test('FR_UI_08 X4 one waiting host does not widen the table at 360 px', async ({
   }
 });
 
+test('FR_UI_08 X7 hosts that share a prefix are told apart on a phone', async ({ browser }) => {
+  const hosts = Array.from({ length: 200 }, (_, i) => host(`gke-prod-cluster-pool-${String(i + 1).padStart(4, '0')}`));
+  for (const width of [390, 360]) {
+    const page = await open(browser, width);
+    await signIn(page);
+    await fleetOf(page, [...hosts.slice(0, 199), dead(hosts[199].name), waiting('zz-new')]);
+    await visit(page, 'overview');
+    await expect(page.locator('tr.row')).toHaveCount(201);
+    const texts = await page.locator('tr.row .hn-t').evaluateAll((all) =>
+      all.map((cell: HTMLElement) => {
+        const shown = (cell.querySelector('[aria-hidden]') ?? cell) as HTMLElement;
+        const range = document.createRange();
+        range.selectNodeContents(shown);
+        const clipped = shown.getBoundingClientRect().right > cell.getBoundingClientRect().right + 0.5 || range.getBoundingClientRect().width > cell.getBoundingClientRect().width + 0.5;
+        return clipped ? shown.textContent!.slice(0, Math.floor((shown.textContent!.length * cell.clientWidth) / cell.scrollWidth) - 1) + '…' : shown.textContent!;
+      }),
+    );
+    const got = { distinct: new Set(texts).size, sample: texts.find((t) => /01$/.test(t)) ?? texts[0], extra: await overflow(page, '.tablewrap') };
+    measured(`X7 ${width}`, got);
+    expect.soft(got.distinct).toBe(201);
+    expect.soft(got.extra).toBe(0);
+    await expect.soft(page.getByRole('cell', { name: 'gke-prod-cluster-pool-0001' })).toHaveCount(1);
+    await page.context().close();
+  }
+});
+
 const fiveTags = async (page: Page) => {
   if (tags.length) return;
   const { csrf_token } = await (await page.request.get('/api/v1/me')).json();

@@ -42,6 +42,10 @@ function firstSteps(){
     ${steps.map(s => html`<div class="step-row"><span class="si" aria-hidden="true">${s.done(ONBOARDING) ? I.check : ''}</span><div><b>${s.title}</b><span class="mu">${s.sub}</span></div>${s.done(ONBOARDING) ? html`<span class="mu">Done</span>` : html`<button class="ghost btn" data-act="${s.act}" data-arg="${s.arg ?? ''}">${s.label}</button>`}</div>`)}
     <div class="step-foot"><span class="mu">Steps tick themselves when done.</span><button class="chart-act btn" data-act="dismisssteps">${all ? 'Close list' : 'Hide this list'}</button></div></section>`;
 }
+function hostLabel(name){
+  const short = shortHost(name), cut = isMobile() ? midCut(short, 13) : short;
+  return cut === short ? short : html`<span aria-hidden="true">${cut}</span><span class="sr">${name}</span>`;
+}
 function renderOverview(){
   const {rows, moved} = orderedHosts();
   const {avg, egress} = fleetKpi(rows), [sent, sentUnit] = egress == null ? ['—', ''] : rate(egress);
@@ -66,7 +70,7 @@ function renderOverview(){
     ${steps}<div class="tablewrap"><table class="grid"><caption class="sr">${caption}</caption>
       <thead><tr>${col('name','Host', '', sortAt ? html`<button class="sort-at" data-act="resort" title="Row order is from ${sortAt}${readOnly() ? ', the cached snapshot' : ''}, so rows don't move while values update. Click to sort again with current values."><span class="sa-w">sorted </span>at <span class="mono">${sortAt}</span></button>` : '')}${col('group','Group')}<th><button tabindex="-1">Region</button></th>${col('cpu','CPU',1)}${col('mem','Memory',1)}${col('disk','Disk',1)}${col('load','Load 15m',1)}${col('net','Net',1)}<th class="r"><button tabindex="-1">Uptime</button></th><th><button tabindex="-1">CPU · 24h</button></th></tr></thead>
       <tbody>${rows.map(h => html`<tr class="row ${h.id === HOVER ? 'is-hover' : ''}" data-act="open" data-arg="${h.id}" tabindex="-1">
-        <td><span class="hn">${sicon(h.status)}<span class="hn-t" title="${h.name}">${shortHost(h.name)}</span></span></td>
+        <td><span class="hn">${sicon(h.status)}<span class="hn-t" title="${h.name}">${hostLabel(h.name)}</span></span></td>
         <td class="mu"><span class="cl" title="${h.group}">${h.group}</span></td><td class="mu"><span class="cl" title="${h.city ?? h.region}">${h.city ?? h.region.split(' · ')[0]}</span></td>
         ${h.noData ? html`<td colspan="6" class="downmsg${h.note ? ' quiet' : ''}"><span class="nohb${h.note ? ' quiet' : ''}">${I.pulse}${h.note === 'Waiting for first heartbeat' ? html`Waiting<span class="sa-w"> for first heartbeat</span>` : h.note || `No heartbeat · ${h.silentFor}`}${h.lastReport ? html`<span class="sep"></span><span class="last">last report <span class="mono">${h.lastReport}</span></span>` : ''}</span></td>` : html`
         <td class="r">${heat(h.cpu, 70, 85, 'h-cpu-' + h.id)}</td><td class="r">${heat(h.mem, 75, 90, 'h-mem-' + h.id)}</td><td class="r">${heat(h.disk, 75, 85, 'h-disk-' + h.id)}</td>

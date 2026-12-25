@@ -144,3 +144,26 @@ test('FR_SETUP_03 X5 a browser that refuses the session cookie ends on Sign in w
   assert.equal(gate.querySelector('[role=status]')?.textContent, 'Your account is ready. Sign in.');
   assert.equal(hub.signedIn, false);
 });
+
+const fleet = (n) => Array.from({ length: n }, (_, i) => host(`gke-prod-cluster-pool-${String(i + 1).padStart(4, '0')}`));
+const visible = (cell) => [...cell.childNodes].filter((node) => !node.classList?.contains('sr')).map((node) => node.textContent).join('');
+
+test('FR_UI_08 X7 on a phone 200 hosts with one prefix read as 200 different names, and a screen reader hears them whole', async (t) => {
+  const short = ['web-1', 'db-primary', 'edge-sg-0001'];
+  const { app } = await open(t, { hosts: [...fleet(200), ...short.map((name) => host(name))] }, { globals: phone });
+  await until(() => app.document.querySelectorAll('tr.row').length === 203, 'the rows');
+  const cells = [...app.document.querySelectorAll('tr.row .hn-t')];
+  assert.equal(new Set(cells.map(visible)).size, 203);
+  assert.ok(cells.every((cell) => visible(cell).length <= 13));
+  for (const cell of cells) {
+    const name = cell.title;
+    const read = [...cell.childNodes].filter((node) => node.getAttribute?.('aria-hidden') !== 'true').map((node) => node.textContent).join('');
+    assert.equal(read, name);
+    if (short.includes(name)) assert.equal(cell.textContent, name);
+  }
+});
+
+test('FR_UI_08 X7 a wide screen shows the whole first label', async (t) => {
+  const { app } = await open(t, { hosts: fleet(2) });
+  assert.equal(app.$('tr.row .hn-t').textContent, 'gke-prod-cluster-pool-0001');
+});
