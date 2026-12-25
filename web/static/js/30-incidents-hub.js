@@ -73,7 +73,14 @@ function paintIncidents(s){
     }
   }
   if (S.route === 'incidents' && s.phase === 'ready' && S.scope !== 'All' && !groupIdOf(S.scope)) S.scope = 'All';
-  if (S.route === 'incidents' && !S.inc && HUB_INC?.list.base === listBase()) S.inc = listOf(HUB_INC.list).items[0]?.id ?? null;
+  if (INB.guess && s.screen?.data && s.screen.last === undefined){
+    if (S.inc === INB.guess && !listOf(HUB_INC.list).items.some(i => i.id === S.inc)) S.inc = null;
+    INB.guess = null;
+  }
+  if (S.route === 'incidents' && !S.inc && HUB_INC?.list.base === listBase()){
+    S.inc = listOf(HUB_INC.list).items[0]?.id ?? null;
+    INB.guess = s.screen?.last ? S.inc : null;
+  }
   const shown = new Map((s.incidents?.items ?? []).map(i => [i.id, i]));
   if (S.route === 'incidents' && detail?.incident) shown.set(detail.id, detail.incident);
   INC.splice(0, INC.length, ...[...shown.values()].map(incidentRow));
