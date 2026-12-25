@@ -816,3 +816,19 @@ test('FR_UI_13 U4_6 a new incident does not push the rows under the finger down'
   await until(() => a.rows()[0] === 'newer', 'the newest');
   assert.equal(ilist().scrollTop, 0, 'at the top the new one comes into view');
 });
+
+test('FR_INC_07 U4_6 coming back through the menu after the incident resolved puts its tab and row on screen', async (t) => {
+  const first = incident('disk');
+  const a = await open(t, { incidents: [first] });
+  await a.story('disk title');
+  await a.press('.inbox .inc');
+  await a.press('#side [data-arg=overview]');
+  await until(() => a.$('tr.row'), 'the overview');
+  a.hub.move(first, 'resolved', null, 'recovered');
+  await until(() => a.badge() === '', 'the news');
+  await pause(300);
+  await a.press('#side [data-arg=incidents]');
+  await until(() => a.$('.ilist .tabs [aria-pressed=true]')?.dataset.arg === 'resolved', 'its tab');
+  await until(() => a.rows().join() === 'disk title', 'its row');
+  assert.equal(a.text('.story h1'), 'disk title');
+});

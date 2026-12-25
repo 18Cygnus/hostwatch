@@ -92,7 +92,7 @@ function holdRows(){
 }
 function hubRouteIncident(id){
   const view = document.getElementById('view');
-  if (id && (id !== S.inc || !mIncOpen)){
+  if (id && (id !== S.inc || !mIncOpen || enterInc)){
     INB.follow = view.querySelector(`.inbox [data-arg="${CSS.escape(id)}"]`) ? null : id;
     if (isMobile()){ if (view.querySelector('.split2:not(.m-story)')) INB.scroll = view.scrollTop; queueMicrotask(() => view.scrollTop = 0); }
     S.inc = id; mIncOpen = true;
