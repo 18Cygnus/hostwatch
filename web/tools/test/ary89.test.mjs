@@ -477,3 +477,18 @@ test('FR_UI_04 A4 a gateway error on the incident while the stream stays open sa
   assert.equal(a.$('#dstate').hidden, true);
   assert.equal(a.$('.story h1').textContent, 'open one');
 });
+
+test('FR_INC_02 A6 a tab picked after Acknowledge is still the tab on return', async (t) => {
+  const a = await inbox(t, [BOARD[0]]);
+  await until(() => a.$('.actbar [data-arg=ack]:not([aria-disabled])'), 'the button');
+  a.$('.actbar [data-arg=ack]').click();
+  await until(() => a.$('.ilist .tabs [aria-pressed=true]').dataset.arg === 'ack', 'acknowledged');
+  a.tab('resolved');
+  await until(() => a.$('.inbox').textContent === 'Nothing here.', 'the empty tab');
+  a.$('#side [data-arg=overview]').click();
+  await until(() => a.$('tr.row'), 'the overview');
+  a.$('#side [data-arg=incidents]').click();
+  await until(() => a.$('.ilist .tabs'), 'the inbox');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(a.$('.ilist .tabs [aria-pressed=true]').dataset.arg, 'resolved');
+});

@@ -309,7 +309,7 @@ const HUB_INC_ACTS = {
     if (HUB_INC?.detail?.gone && HUB_INC.detail.id === S.inc) S.inc = null;
     DEMO_INC_ACTS.mincback();
   },
-  tab: tab => { S.tab = tab; S.inc = null; INB.want = INC_PAGE; render(); },
+  tab: tab => { S.tab = tab; S.inc = S.backTab = null; INB.want = INC_PAGE; render(); },
   scope: group => {
     if (S.route === 'incidents' && group !== S.scope){ S.inc = null; mIncOpen = false; INB.want = INC_PAGE; }
     DEMO_INC_ACTS.scope(group);
