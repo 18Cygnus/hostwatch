@@ -904,6 +904,11 @@ func TestFR_INC_05_L3_02_TheChartShowsTheHoursAroundTheAlert(t *testing.T) {
 	if len(v) < 6 || v[len(v)-1] != 0 || slices.Max(v) < 1 || slices.Max(v) > 4 || *got.Note != "Expected 4 per minute" || got.Values[0] != nil {
 		t.Error("a silent host drops to zero", asText(v))
 	}
+	w.clock.Advance(time.Duration(300-w.clock.Now().Unix()%300) * time.Second)
+	w.report(t, got0)
+	if started := measured(w.detail(t, id).Chart.Values); slices.Max(started) > 4 {
+		t.Error("a bucket that has just begun is not a full minute", asText(started))
+	}
 	if err := storemetrics.RollupMinutes(t.Context(), w.db.Metrics.Writer, w.clock.Now().Unix(), w.clock.Now().Add(-6*time.Hour).Unix()); err != nil {
 		t.Fatal(err)
 	}

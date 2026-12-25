@@ -201,7 +201,7 @@ func perMinute(counts []*float64, from, now int64) {
 	seen := false
 	for i, count := range counts {
 		elapsed := min(chartStep, now-from-int64(i)*chartStep)
-		if elapsed <= 0 {
+		if elapsed < 60 {
 			counts[i] = nil
 			continue
 		}
