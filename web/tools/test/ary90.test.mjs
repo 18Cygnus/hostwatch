@@ -178,3 +178,86 @@ for (const [name, picked, after] of [['a picked interval', '900', 'Every 15 min'
     assert.equal(a.shown(), picked ? after : 'Every 4 h');
   });
 }
+
+const toasts = (a) => [...a.app.document.querySelectorAll('.toast .t-msg')].map((e) => e.textContent).filter((text) => text.startsWith('Reminds'));
+const level = async (a, urgency) => {
+  await a.press(`[data-act=aurg][data-arg=${urgency}]`);
+  await until(() => a.$(`[data-act=aurg][data-arg=${urgency}]`)?.getAttribute('aria-pressed') === 'true', urgency);
+};
+
+test('FR_ALERT_06 ARY90 on the rule page a default interval follows the urgency and the toast names it', async (t) => {
+  const a = await open(t, { rules: [stored('disk', { urgency: 'wake', remind_every_seconds: 1800 })] });
+  const patches = () => calls(a.hub, 'PATCH /api/v1/alert-rules/rul_disk');
+  await a.show('disk');
+  await level(a, 'today');
+  await until(() => toasts(a).length === 1, 'the toast');
+  await level(a, 'wake');
+  await until(() => toasts(a).length === 2, 'the toast');
+  assert.deepEqual(patches(), [{ urgency: 'today', remind_every_seconds: 14400 }, { urgency: 'wake', remind_every_seconds: 1800 }]);
+  assert.deepEqual(toasts(a).sort(), ['Reminds at least every 30 min until acknowledged', 'Reminds at least every 4 h until acknowledged']);
+  await level(a, 'log');
+  await level(a, 'today');
+  await level(a, 'log');
+  await level(a, 'wake');
+  assert.deepEqual(patches().slice(2), [{ urgency: 'log', remind_every_seconds: 14400 }, { urgency: 'today' }, { urgency: 'log' }, { urgency: 'wake', remind_every_seconds: 1800 }]);
+  assert.match(a.$('.a-opts').textContent, /every 30 min/);
+});
+
+for (const [name, seconds] of [['an interval someone chose', 3600], ['Don’t repeat', 0], ['the other level’s default', 14400]]) {
+  test(`FR_ALERT_06 ARY90 on the rule page ${name} stays when the urgency changes`, async (t) => {
+    const a = await open(t, { rules: [stored('disk', { urgency: 'wake', remind_every_seconds: seconds })] });
+    await a.show('disk');
+    await level(a, 'today');
+    await level(a, 'log');
+    await level(a, 'today');
+    assert.deepEqual(calls(a.hub, 'PATCH /api/v1/alert-rules/rul_disk'), [{ urgency: 'today' }, { urgency: 'log' }, { urgency: 'today' }]);
+    assert.deepEqual(toasts(a), []);
+  });
+}
+
+test('FR_ALERT_06 ARY90 Edit and Duplicate move a default interval with the urgency and no other', async (t) => {
+  const a = await open(t, { rules: [stored('disk', { urgency: 'wake', remind_every_seconds: 1800 }), stored('own', { remind_every_seconds: 1800 })] });
+  await a.show('disk');
+  await a.editor('adup');
+  a.urgency('today');
+  assert.equal(a.shown(), 'Every 4 h');
+  await a.save();
+  assert.equal(calls(a.hub, 'POST /api/v1/alert-rules')[0].remind_every_seconds, 14400);
+  await a.show('disk');
+  await a.editor('adup');
+  a.urgency('log');
+  await a.save();
+  assert.equal(calls(a.hub, 'POST /api/v1/alert-rules')[1].remind_every_seconds, 14400);
+  await a.show('disk');
+  await a.editor('aedit');
+  a.urgency('today');
+  assert.equal(a.shown(), 'Every 4 h');
+  a.urgency('wake');
+  assert.equal(a.shown(), 'Every 30 min');
+  a.urgency('log');
+  await a.save();
+  await a.editor('aedit');
+  a.urgency('today');
+  await a.save();
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/alert-rules/rul_disk'), [{ urgency: 'log', remind_every_seconds: 14400 }, { urgency: 'today' }]);
+  await a.show('own');
+  await a.editor('aedit');
+  a.urgency('wake');
+  a.urgency('today');
+  assert.equal(a.shown(), 'Every 30 min');
+  await a.save();
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/alert-rules/rul_own'), []);
+});
+
+test('FR_ALERT_06 ARY90 Edit keeps following the urgency after the detour to add a channel', async (t) => {
+  const a = await open(t, { rules: [rule('disk', { urgency: 'wake', remind_every_seconds: 1800 })], channels: [] });
+  await a.show('disk');
+  await a.editor('aedit');
+  a.urgency('today');
+  await a.press('#re-newchan');
+  await a.press('#ch-cancel');
+  await until(() => a.$('#re-save') && a.$('#re-remind'), 'back in the editor');
+  assert.equal(a.shown(), 'Every 4 h');
+  a.urgency('wake');
+  assert.equal(a.shown(), 'Every 30 min');
+});

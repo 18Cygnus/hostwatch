@@ -144,6 +144,8 @@ function hubHistoryHTML(r){
 const spanText = seconds => [[seconds / 3600 | 0, 'h'], [seconds / 60 % 60 | 0, 'min'], [seconds % 60, 's']].filter(([n]) => n).map(([n, unit]) => `${n} ${unit}`).join(' ');
 const remindText = seconds => seconds ? `Every ${spanText(seconds)}` : 'Don’t repeat';
 const remindFor = urgency => urgency === 'wake' ? 1800 : 14400;
+const remindAfter = (seconds, from, to) => seconds === remindFor(from) ? remindFor(to) : seconds;
+const remindsText = seconds => `Reminds at least every ${spanText(seconds)} until acknowledged`;
 const remindOptions = (...also) => [...[...new Set([900, 1800, 3600, 14400, 43200, 86400, ...also])].filter(Boolean).sort((a, b) => a - b), 0].map(seconds => ({value: String(seconds), label: remindText(seconds)}));
 function hubWhoHTML(r){
   const {urgency, remind_every_seconds, notify_on_clear} = r.api;
@@ -152,7 +154,7 @@ function hubWhoHTML(r){
     : r.reached.length ? html`<span>${r.reached.join(', ')}</span><span class="mu">Pushes the moment it fires${urgency === 'wake' ? ', day or night' : ''}.</span>`
     : html`<span class="warn-ink">${r.noChannel}: nobody is told when this fires.</span>${CAN_WRITE ? CHANNELS.length ? html`<span><button class="chart-act btn" data-act="aedit" data-arg="${r.id}">Choose channels</button></span>` : html`<span><button class="chart-act btn" data-act="newchan">Add channel</button></span>` : ''}`;
   return html`<div class="u-sec"><h3>Who hears about it</h3>${seg}<div id="adest" class="a-dest">${where}</div>
-    ${urgency === 'log' ? '' : html`<div class="a-opts"><span>${remind_every_seconds ? `Reminds at least every ${spanText(remind_every_seconds)} until acknowledged` : 'No reminders'}</span><span>${notify_on_clear ? 'Tells you when it clears' : 'Says nothing when it clears'}</span></div>`}</div>`;
+    ${urgency === 'log' ? '' : html`<div class="a-opts"><span>${remind_every_seconds ? remindsText(remind_every_seconds) : 'No reminders'}</span><span>${notify_on_clear ? 'Tells you when it clears' : 'Says nothing when it clears'}</span></div>`}</div>`;
 }
 function hubDetHTML(r){
   if (!r) return emptyHTML('No rules here', 'Try another filter.');
@@ -224,7 +226,9 @@ const HUB_ACTS = {
   aurg: urgency => {
     const r = rById(AL.rule); if (!r || r.urg === urgency) return;
     const ids = urgency === 'log' || r.api.channels.length ? [] : CHANNELS.filter(c => c.default_urgencies.includes(urgency)).map(c => c.id);
-    hubWrite('PATCH', `/alert-rules/${r.id}`, {urgency, ...(ids.length ? {channel_ids: ids} : {})}).catch(refusedRule);
+    const was = r.api.remind_every_seconds, remind = remindAfter(was, r.urg, urgency);
+    hubWrite('PATCH', `/alert-rules/${r.id}`, {urgency, ...(remind === was ? {} : {remind_every_seconds: remind}), ...(ids.length ? {channel_ids: ids} : {})})
+      .then(() => { if (remind !== was && urgency !== 'log') toast(remindsText(remind)); }, refusedRule);
   },
   apreset: key => {
     const preset = PRESETS.find(p => p.id === key); if (!preset) return;
@@ -468,7 +472,7 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
     start = {
       name: rule ? rule.name + (copy ? ' (copy)' : '') : host ? `High CPU on ${host.name}` : 'New metric rule',
       urgency,
-      remind: rule?.remind_every_seconds,
+      remind: rule?.remind_every_seconds ?? remindFor(urgency),
       runbook: rule?.runbook ?? '',
       channel_ids: rule ? rule.channels.map(c => c.id) : byDefault(urgency),
       scope: rule ? scopeValue(rule.scope) : host ? `host:${host.id}` : 'all',
@@ -479,7 +483,8 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
     };
     const shown = {...start, ...typed};
     urgency = shown.urgency;
-    const remind = shown.remind ?? remindFor(urgency);
+    const followed = level => remindAfter(start.remind, start.urgency, level);
+    const remind = typed.remind ?? followed(urgency);
     const everything = {check_failing: 'All checks', cert_expiry: 'All HTTPS checks'}[kind] ?? 'All hosts';
     const options = [{value: 'all', label: everything}, {group: 'Groups'}, ...groups.filter(g => !(g.is_system && g.name === 'External')).map(g => ({value: `group:${g.id}`, label: `Group: ${g.name}`})),
       {group: 'Hosts'}, ...[...STORE.state.hosts.values()].map(h => ({value: `host:${h.id}`, label: h.name})),
@@ -495,7 +500,7 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
         <span class="mu" id="re-route" style="font-size:12px"></span></div>
       <div id="re-channels">${channels.length ? checks('re-ch', 'Send to', channels.map(c => [c.id, c.enabled ? c.name : `${c.name} (switched off)`]), rule ? start.channel_ids : byDefault(urgency)) : ''}</div>
       <p class="m-ferr" id="re-cherr" role="alert" hidden></p>
-      <div class="m-sec" id="re-remind-sec"><label>Remind again</label>${hwSelectHTML('re-remind', remindOptions(start.remind ?? 0, remind), String(remind))}<span class="mu" style="font-size:12px">Reminders stop when you acknowledge the alert. A reminder also names the server’s other open alerts at this level.</span></div>
+      <div class="m-sec" id="re-remind-sec"><label>Remind again</label>${hwSelectHTML('re-remind', remindOptions(start.remind, remind), String(remind))}<span class="mu" style="font-size:12px">Reminders stop when you acknowledge the alert. A reminder also names the server’s other open alerts at this level.</span></div>
       <div id="re-guards" style="display:flex;flex-direction:column;gap:8px"></div>
       <div class="m-sec"><label for="re-name">${metric ? '4. ' : ''}Name and runbook</label>
         <input class="m-inp" id="re-name" maxlength="100" value="${shown.name}" ${system ? html`disabled` : ''} autocomplete="off">
@@ -511,9 +516,9 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
       ui.body.querySelectorAll('#re-urg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
       placePill($('#re-urg'), pillStill() ? 'snap' : 'live');
       if (!touched && urgency !== 'log' && (!edit || !start.channel_ids.length)) ui.body.querySelectorAll('#re-ch input').forEach(box => { box.checked = byDefault(urgency).includes(box.value); });
-      if (!picked && !rule){
-        $('#re-remind').dataset.value = remindFor(urgency);
-        $('#re-remind .msel-v').textContent = remindText(remindFor(urgency));
+      if (!picked){
+        $('#re-remind').dataset.value = followed(urgency);
+        $('#re-remind .msel-v').textContent = remindText(followed(urgency));
       }
       sync();
     };
@@ -570,7 +575,7 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
     const v = values(), sameChannels = String([...v.channel_ids].sort()) === String([...start.channel_ids].sort());
     const params = metric ? {metric: v.metric, operator: v.metric === 'mem_available' ? 'below' : 'above', threshold: v.threshold, clear_threshold: v.clear === '' ? null : v.clear} : null;
     if (!edit){
-      const copied = rule ? {params: rule.params, for_seconds: rule.for_seconds, remind_every_seconds: rule.remind_every_seconds, notify_on_clear: rule.notify_on_clear, ignore_no_data: rule.ignore_no_data} : {};
+      const copied = rule ? {params: rule.params, for_seconds: rule.for_seconds, remind_every_seconds: picked ? rule.remind_every_seconds : v.remind, notify_on_clear: rule.notify_on_clear, ignore_no_data: rule.ignore_no_data} : {};
       return {kind, ...copied, name: v.name, urgency: v.urgency, runbook: v.runbook, scope: scopeOf(v.scope),
         ...(metric ? {params: {...rule?.params, ...params}, for_seconds: Math.round(v.minutes * 60)} : {}),
         ...(v.urgency === 'log' ? {} : {channel_ids: v.channel_ids, remind_every_seconds: v.remind})};
@@ -579,7 +584,7 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
     for (const key of ['name', 'urgency', 'runbook']) if (v[key] !== start[key]) body[key] = v[key];
     if (!sameChannels) body.channel_ids = mergedList((rById(rule.id)?.api ?? rule).channels.map(c => c.id), start.channel_ids, v.channel_ids);
     if (v.scope !== start.scope) body.scope = scopeOf(v.scope);
-    if (v.urgency !== 'log' && v.remind !== start.remind) body.remind_every_seconds = v.remind;
+    if ((v.urgency !== 'log' || !picked) && v.remind !== start.remind) body.remind_every_seconds = v.remind;
     if (metric){
       const all = v.metric !== start.metric || !rule.params.metric;
       const changed = Object.fromEntries(Object.entries(params).filter(([key]) => all || key === 'threshold' && v.threshold !== start.threshold || key === 'clear_threshold' && v.clear !== start.clear));
