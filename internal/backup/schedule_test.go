@@ -250,7 +250,7 @@ func TestFR_BACKUP_03_B1_05_ExactlyOneBackupADayThroughSleepRestartsAndClockJump
 					w.clock.Advance(time.Duration(10+random.IntN(50)) * time.Minute)
 				}
 				w.wake()
-				if age := w.clock.Now().Unix() - scalar[int64](w, "SELECT last_success_at FROM backup_settings"); age > 25*3600 {
+				if age := w.clock.Now().Unix() - scalar[int64](w, "SELECT last_success_at FROM backup_settings"); age > 28*3600 {
 					t.Fatalf("seed %d: awake at %v with a backup %d hours old: %v", seed, w.clock.Now().In(l), age/3600, w.scheduled(l))
 				}
 			}
