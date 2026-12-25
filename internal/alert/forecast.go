@@ -24,6 +24,7 @@ const (
 	burstSpan      = 20 * time.Minute
 	forecastCalm   = 5 * time.Minute
 	fullPct        = 99
+	fullBytes      = 1 << 30
 	clearMargin    = 5
 
 	never = time.Duration(math.MaxInt64)
@@ -72,7 +73,7 @@ type forecasted struct {
 }
 
 func (f *Fill) measure(used, free int64) {
-	limit := used / fullPct
+	limit := min(used/fullPct, fullBytes)
 	f.Full, f.Near = used > 0 && free <= limit, used > 0 && free <= clearMargin*limit
 	f.Left = until(float64(free), f.rate)
 }

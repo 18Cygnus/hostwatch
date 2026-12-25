@@ -239,7 +239,7 @@ func boolean(b bool) float64 {
 func TestFR_ALERT_05_L8_8_ADiskAlreadyFullIsReportedAsFull(t *testing.T) {
 	t.Parallel()
 	full := func(pct string) []string {
-		return []string{"a disk full | /var on a has no space left to write (" + pct + " used). | Mount: /var"}
+		return []string{"a disk full | /var on a has almost no space left (" + pct + " used). | Mount: /var"}
 	}
 	for name, c := range map[string]struct {
 		pct, reserved float64

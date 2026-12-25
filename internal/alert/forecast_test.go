@@ -192,3 +192,26 @@ func TestFR_ALERT_05_L8_8_TheTimeLeftIsSaidInHoursThenDays(t *testing.T) {
 		}
 	}
 }
+
+func TestFR_METRIC_08_L8_FullIsOnePercentButNeverMoreThanAGigabyte(t *testing.T) {
+	for _, c := range []struct {
+		used, free int64
+		full, near bool
+	}{
+		{99 * gb, 1 * gb, true, true},
+		{99*gb - 1, 1*gb + 1, false, true},
+		{95 * gb, 5 * gb, false, false},
+		{96 * gb, 4 * gb, false, true},
+		{10000 * gb, 1 * gb, true, true},
+		{10000 * gb, 1*gb + 1, false, true},
+		{10000 * gb, 5 * gb, false, true},
+		{10000 * gb, 5*gb + 1, false, false},
+		{10000 * gb, 90 * gb, false, false},
+		{0, 0, false, false},
+	} {
+		var f Fill
+		if f.measure(c.used, c.free); f.Full != c.full || f.Near != c.near {
+			t.Error(c, f.Full, f.Near)
+		}
+	}
+}

@@ -150,7 +150,7 @@ func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig
 		outlook, coming := " disk full in "+roughly(fill.Left), " used and will be full in "+roughly(fill.Left)+" at the current rate."
 		lede := fill.Mount + " on " + name + " is " + rounded(fill.UsedPct) + coming
 		if fill.Full {
-			outlook, lede = " disk full", fill.Mount+" on "+name+" has no space left to write ("+rounded(fill.UsedPct)+" used)."
+			outlook, lede = " disk full", fill.Mount+" on "+name+" has almost no space left ("+rounded(fill.UsedPct)+" used)."
 		}
 		titled(outlook)
 		a.Lede = lede
