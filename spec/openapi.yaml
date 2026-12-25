@@ -3879,7 +3879,9 @@ paths:
       description: |-
         resolved to open.
 
-        Specific error codes: `invalid_transition`, `subject_not_evaluated`.
+        While another incident of the same rule and subject is open or acknowledged the answer is 409 `conflict` and `incident_id` names it. `subject_not_evaluated` says the cause in `detail`.
+
+        Specific error codes: `invalid_transition`, `subject_not_evaluated`, `conflict`.
       parameters:
       - $ref: '#/components/parameters/IncidentIdPath'
       requestBody:
@@ -3931,6 +3933,7 @@ paths:
       x-hw-error-codes:
       - invalid_transition
       - subject_not_evaluated
+      - conflict
   /api/v1/incidents/{incident_id}/mute:
     post:
       operationId: muteIncident
@@ -5777,6 +5780,9 @@ components:
           items:
             $ref: '#/components/schemas/FieldError'
           description: Per-field problems, on 400 and 422.
+        incident_id:
+          $ref: '#/components/schemas/IncidentId'
+          description: On 409 conflict from reopen, the incident that is active for the same rule and subject.
       required:
       - type
       - title

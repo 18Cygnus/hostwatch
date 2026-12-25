@@ -253,12 +253,16 @@ func (v incidents) reopen(w http.ResponseWriter, r *http.Request) error {
 		switch {
 		case i.Status != "resolved":
 			return errTransition
-		case i.Superseded:
-			return refuse(http.StatusConflict, "conflict")
+		case i.Other != "":
+			return refusal{Status: http.StatusConflict, Code: "conflict", IncidentID: i.Other,
+				Detail: "Another incident for the same rule and subject is active."}
 		}
-		judged, err := alert.Judges(ctx, tx, i)
-		if err != nil || !judged {
-			return cmp.Or(err, refuse(http.StatusConflict, "subject_not_evaluated"))
+		why, err := alert.Unjudged(ctx, tx, i)
+		if err != nil {
+			return err
+		}
+		if why != "" {
+			return refusal{Status: http.StatusConflict, Code: "subject_not_evaluated", Detail: why}
 		}
 		if err := storeconfig.ReopenIncident(ctx, tx, i, now); err != nil {
 			return err

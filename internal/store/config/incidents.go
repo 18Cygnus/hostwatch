@@ -77,16 +77,17 @@ func AddIncidentEvent(ctx context.Context, tx *sqlitex.Tx, incidentID string, c 
 type Incident struct {
 	IncidentRef
 	Status, Key, Metric, Runbook, Checked string
-	Superseded                            bool
+	SubjectType, Other                    string
 }
 
 func IncidentByID(ctx context.Context, tx *sqlitex.Tx, id string) (i Incident, err error) {
 	err = tx.QueryRowContext(ctx, `SELECT i.id, coalesce(i.rule_id, ''), i.severity, i.title, i.rule_kind, i.host_id, i.check_id,
 			i.status, i.dedup_key, coalesce(i.metric_key, ''), i.runbook_snapshot, i.runbook_checked_json,
-			EXISTS (SELECT 1 FROM incidents o WHERE o.dedup_key = i.dedup_key AND o.status IN ('open', 'ack') AND o.id <> i.id)
+			i.subject_type,
+			coalesce((SELECT o.id FROM incidents o WHERE o.dedup_key = i.dedup_key AND o.status IN ('open', 'ack') AND o.id <> i.id), '')
 		FROM incidents i WHERE i.id = ?`, id).
 		Scan(&i.ID, &i.RuleID, &i.Severity, &i.Title, &i.Kind, &i.HostID, &i.CheckID,
-			&i.Status, &i.Key, &i.Metric, &i.Runbook, &i.Checked, &i.Superseded)
+			&i.Status, &i.Key, &i.Metric, &i.Runbook, &i.Checked, &i.SubjectType, &i.Other)
 	return i, missing(err)
 }
 

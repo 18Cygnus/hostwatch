@@ -116,6 +116,20 @@ func (w *watched) done(t *testing.T, id, action string, status int, problem stri
 	return out
 }
 
+type problem struct {
+	Code       string `json:"code"`
+	Detail     string `json:"detail"`
+	IncidentID string `json:"incident_id"`
+}
+
+func (w *watched) unjudged(t *testing.T, id, why string) {
+	t.Helper()
+	rec := w.act(t, id, "reopen", `{}`, w.admin)
+	if got := into[problem](t, rec, 409); got.Code != "subject_not_evaluated" || got.Detail != why || got.IncidentID != "" {
+		t.Error(rec.Body, "want", why)
+	}
+}
+
 func (w *watched) detail(t *testing.T, id string) detailBody {
 	t.Helper()
 	return into[detailBody](t, w.get(t, incidentPath, "/api/v1/incidents/"+id, w.viewer), 200)
@@ -514,6 +528,16 @@ func TestFR_INC_02_L3_05_ReopenPreparesRemindersAndSendsNoFiringMessage(t *testi
 
 func TestFR_INC_02_5_L3_05_ReopenOfAPairThatIsNotJudgedIsRefused(t *testing.T) {
 	check := "chk_00000000000000000000000001"
+	causes := map[string]string{
+		"rule off":                    "The alert rule is switched off.",
+		"rule deleted":                "The alert rule was deleted.",
+		"rule broken":                 "The alert rule is broken and is not evaluated.",
+		"another metric":              "The alert rule now watches another metric.",
+		"another scope":               "The host is outside the scope of the alert rule.",
+		"host moved out of the group": "The host is outside the scope of the alert rule.",
+		"host paused":                 "The host is paused.",
+		"host deleted":                "The host was deleted.",
+	}
 	for name, change := range map[string]func(t *testing.T, w *watched, host string){
 		"rule off": func(t *testing.T, w *watched, _ string) { w.patchRule(t, ruleDisk, `{"enabled":false}`, 200) },
 		"rule deleted": func(t *testing.T, w *watched, _ string) {
@@ -544,27 +568,26 @@ func TestFR_INC_02_5_L3_05_ReopenOfAPairThatIsNotJudgedIsRefused(t *testing.T) {
 			change(t, w, host)
 			w.published()
 			before := w.events(t)
-			w.done(t, id, "reopen", 409, "subject_not_evaluated")
+			w.unjudged(t, id, causes[name])
 			if after := w.events(t); !slices.Equal(before, after) || len(w.published()) != 0 {
 				t.Error("a refused reopen left a trace", after)
 			}
 		})
 	}
 	for name, c := range map[string]struct {
-		rule, change string
-		status       int
+		rule, change, why string
 	}{
-		"check":                {ruleCheck, "SELECT 1", 200},
-		"check paused":         {ruleCheck, "UPDATE checks SET paused_at = 1", 409},
-		"check deleted":        {ruleCheck, "DELETE FROM checks", 409},
-		"check of another one": {ruleCheck, "UPDATE alert_rules SET scope_type = 'check', scope_id = 'chk_00000000000000000000000002' WHERE kind = 'check_failing'", 409},
+		"check":                {ruleCheck, "SELECT 1", ""},
+		"check paused":         {ruleCheck, "UPDATE checks SET paused_at = 1", "The check is paused."},
+		"check deleted":        {ruleCheck, "DELETE FROM checks", "The check was deleted."},
+		"check of another one": {ruleCheck, "UPDATE alert_rules SET scope_type = 'check', scope_id = 'chk_00000000000000000000000002' WHERE kind = 'check_failing'", "The check is outside the scope of the alert rule."},
 		"check on the host of the scope": {ruleCheck, `INSERT INTO hosts (id, name, agent_secret_hash) VALUES ('hst_00000000000000000000000001', 'h', printf('%064d', 1));
 			UPDATE checks SET host_id = 'hst_00000000000000000000000001';
-			UPDATE alert_rules SET scope_type = 'host', scope_id = 'hst_00000000000000000000000001' WHERE kind = 'check_failing'`, 200},
-		"certificate":          {"rul_01JFSEED000000000000000005", "SELECT 1", 200},
-		"certificate on http":  {"rul_01JFSEED000000000000000005", "UPDATE checks SET target = 'http://example.test'", 409},
-		"backups":              {ruleBackup, "SELECT 1", 200},
-		"backups switched off": {ruleBackup, "UPDATE backup_settings SET enabled = 0", 409},
+			UPDATE alert_rules SET scope_type = 'host', scope_id = 'hst_00000000000000000000000001' WHERE kind = 'check_failing'`, ""},
+		"certificate":          {"rul_01JFSEED000000000000000005", "SELECT 1", ""},
+		"certificate on http":  {"rul_01JFSEED000000000000000005", "UPDATE checks SET target = 'http://example.test'", "The check does not use HTTPS, so it has no certificate to watch."},
+		"backups":              {ruleBackup, "SELECT 1", ""},
+		"backups switched off": {ruleBackup, "UPDATE backup_settings SET enabled = 0", "Backups are switched off."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWatched(t, c.rule)
@@ -581,11 +604,11 @@ func TestFR_INC_02_5_L3_05_ReopenOfAPairThatIsNotJudgedIsRefused(t *testing.T) {
 				VALUES (?, ?, 'r', ?, 'today', 'warn', ? || '|' || ?, ?, iif(? = 'check', ?, NULL), 't', 'resolved', 1, 'recovered')`,
 				id, c.rule, kind, c.rule, subject, column, column, check)
 			w.exec(t, c.change)
-			problem := ""
-			if c.status == 409 {
-				problem = "subject_not_evaluated"
+			if c.why == "" {
+				w.done(t, id, "reopen", 200, "")
+				return
 			}
-			w.done(t, id, "reopen", c.status, problem)
+			w.unjudged(t, id, c.why)
 		})
 	}
 }
@@ -598,11 +621,11 @@ func TestFR_INC_02_5_L3_05_ReopenOfASilentHostWhoseRuleIgnoresNoDataIsRefused(t 
 		id := w.seed(t, 1, map[string]any{"subject_type": "host", "host_id": host, "rule_id": ruleOffline, "rule_kind": "host_offline",
 			"urgency": "wake", "severity": "crit", "dedup_key": ruleOffline + "|host:" + host, "status": "resolved"})
 		w.exec(t, "UPDATE alert_rules SET ignore_no_data = ?", ignore)
-		problem := ""
-		if status == 409 {
-			problem = "subject_not_evaluated"
+		if status == 200 {
+			w.done(t, id, "reopen", 200, "")
+			continue
 		}
-		w.done(t, id, "reopen", status, problem)
+		w.unjudged(t, id, "The alert rule ignores missing data, so it never reports a host as offline.")
 	}
 }
 
@@ -611,9 +634,17 @@ func TestFR_INC_02_L3_05_ReopenNeverMakesASecondActiveIncident(t *testing.T) {
 	w.used(t, host, 1)
 	w.used(t, host, 80)
 	w.expect(t, "a second one opened", "metric_threshold resolved recovered 0", "metric_threshold open - 0")
-	w.done(t, first, "reopen", 409, "conflict")
+	blocked := func() {
+		t.Helper()
+		rec := w.act(t, first, "reopen", `{}`, w.admin)
+		got, want := into[problem](t, rec, 409), w.strings(t, "SELECT id FROM incidents ORDER BY rowid")[1]
+		if got.Code != "conflict" || got.IncidentID != want || got.Detail != "Another incident for the same rule and subject is active." {
+			t.Error(rec.Body, want)
+		}
+	}
+	blocked()
 	w.done(t, w.strings(t, "SELECT id FROM incidents ORDER BY rowid")[1], "acknowledge", 200, "")
-	w.done(t, first, "reopen", 409, "conflict")
+	blocked()
 	w.done(t, w.strings(t, "SELECT id FROM incidents ORDER BY rowid")[1], "resolve", 200, "")
 	w.done(t, first, "reopen", 200, "")
 	w.expect(t, "the latch of the later incident is lifted too", "metric_threshold open - 0", "metric_threshold resolved manual 0")
