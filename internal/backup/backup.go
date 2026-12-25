@@ -28,6 +28,7 @@ const (
 	stampLayout   = "20060102T150405Z"
 	interrupted   = "interrupted"
 	damaged       = "integrity_check_failed"
+	missing       = "folder_missing"
 )
 
 var (
@@ -134,10 +135,13 @@ func (s *Service) PreUpgrade(ctx context.Context) error {
 }
 
 func (s *Service) advice(err error, folder string) string {
-	if reason(err) == damaged {
+	switch reason(err) {
+	case damaged:
 		return "hostwatch.db itself is damaged: keep a copy of " + s.dataDir + " and restore your newest backup from " + folder
+	case missing:
+		return "connect the disk that holds " + folder + " or create that folder and start this version again, or run the version you had before"
 	}
-	return "free space in " + folder + " or make it writable and start this version again, or run the version you had before"
+	return fmt.Sprintf("free space in %s and %s or make them writable and start this version again, or run the version you had before", s.dataDir, folder)
 }
 
 func (s *Service) Recover(ctx context.Context) {
@@ -370,7 +374,7 @@ func reason(err error) string {
 	case errors.Is(err, fs.ErrPermission), errors.Is(err, syscall.EROFS):
 		return "folder_not_writable"
 	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
-		return "folder_missing"
+		return missing
 	}
 	return "backup_failed"
 }

@@ -105,7 +105,7 @@ func TestFR_BACKUP_07_2_NoMigrationWithoutAnArchive(t *testing.T) {
 			for range 5 {
 				err := upgrade(t, w.data, w.log, newer(t, addTable))
 				if err == nil || !strings.Contains(err.Error(), "no migration applied") || !strings.Contains(err.Error(), c.want) ||
-					!strings.Contains(err.Error(), "make it writable") || !strings.Contains(err.Error(), "the version you had before") {
+					!strings.Contains(err.Error(), "connect the disk") || !strings.Contains(err.Error(), "the version you had before") {
 					t.Fatal(err)
 				}
 			}
@@ -127,7 +127,8 @@ func TestFR_BACKUP_07_2_NoMigrationOnAFullBackupDisk(t *testing.T) {
 	w.stop()
 	fill(t, dir, 8<<10)
 	err := upgrade(t, w.data, w.log, newer(t, addTable))
-	if err == nil || !strings.Contains(err.Error(), "disk_full") || !errors.Is(err, syscall.ENOSPC) {
+	if err == nil || !strings.Contains(err.Error(), "disk_full") || !errors.Is(err, syscall.ENOSPC) ||
+		!strings.Contains(err.Error(), "free space in "+w.data+" and "+dir) {
 		t.Fatal(err)
 	}
 	w.open()
