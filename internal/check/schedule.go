@@ -22,7 +22,7 @@ const (
 	reloadEvery = time.Second
 	freshSpread = 5 * time.Second
 	lateAfter   = 5 * time.Second
-	stuckAfter  = 90 * time.Second
+	stuckAfter  = 5 * time.Second
 )
 
 var (
@@ -67,10 +67,11 @@ type Scheduler struct {
 	late   clock.Tally
 	failed clock.Tally
 
-	mu      sync.Mutex
-	plan    map[string]*slot
-	probing map[string]bool
-	workers int
+	mu       sync.Mutex
+	plan     map[string]*slot
+	probing  map[string]bool
+	workers  int
+	finished time.Duration
 }
 
 func NewScheduler(ctx context.Context, o Options) *Scheduler {
@@ -192,7 +193,7 @@ func (s *Scheduler) moving() bool {
 	defer s.mu.Unlock()
 	now := s.Timers.Elapsed()
 	for _, sl := range s.plan {
-		if sl.lost || now-sl.ready > stuckAfter {
+		if sl.lost || now-max(sl.ready, s.finished) > stuckAfter {
 			return false
 		}
 	}
@@ -227,9 +228,9 @@ func (s *Scheduler) work(ctx context.Context, j job) {
 
 func (s *Scheduler) finish(j job, again, lost bool) {
 	s.mu.Lock()
-	s.workers--
+	now := s.Timers.Elapsed()
+	s.workers, s.finished = s.workers-1, now
 	if sl := s.plan[j.check.ID]; sl == j.slot {
-		now := s.Timers.Elapsed()
 		if again {
 			sl.attempt, sl.ready = j.attempt+1, now+retryGap
 		} else {
