@@ -234,6 +234,12 @@ func manifestOf(t testing.TB, content map[string][]byte) (m Manifest) {
 
 func secondHub(t testing.TB, archive string) *sqlitex.DB {
 	t.Helper()
+	db, _ := secondHubIn(t, archive)
+	return db
+}
+
+func secondHubIn(t testing.TB, archive string) (*sqlitex.DB, string) {
+	t.Helper()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "hostwatch.db"), entries(t, archive)["hostwatch.db"], 0o600); err != nil {
 		t.Fatal(err)
@@ -246,7 +252,7 @@ func secondHub(t testing.TB, archive string) *sqlitex.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	return db
+	return db, dir
 }
 
 func (w *world) laws() {

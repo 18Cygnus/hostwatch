@@ -44,8 +44,11 @@ const wholePairs = `SELECT (SELECT count(*) FROM tags) || ' ' || (SELECT count(*
 
 func pairsIn(t testing.TB, archive string) int {
 	t.Helper()
-	db := secondHub(t, archive)
-	defer db.Close()
+	db, dir := secondHubIn(t, archive)
+	defer func() {
+		db.Close()
+		os.RemoveAll(dir)
+	}()
 	var got string
 	if err := db.Hostwatch.Reader.Do(context.Background(), func(tx *sqlitex.Tx) error {
 		return tx.QueryRow(wholePairs).Scan(&got)
@@ -74,7 +77,15 @@ func (w *world) newest() (path string, ok bool) {
 	return "", false
 }
 
+const mostPairs = 300
+
 func TestFR_BACKUP_02_04_B1_01_TheLawsHoldThroughRandomSequencesWithWritesGoingOn(t *testing.T) {
+	disk, inside := onTmpfs(t, "size=256m")
+	if !inside {
+		return
+	}
+	t.Setenv("TMPDIR", disk)
+	t.Setenv("GOTMPDIR", disk)
 	seed := rand.Uint64()
 	random := rand.New(rand.NewPCG(seed, 0))
 	sequences := setting("HW_BACKUP_SEQUENCES", 40)
@@ -98,6 +109,10 @@ func TestFR_BACKUP_02_04_B1_01_TheLawsHoldThroughRandomSequencesWithWritesGoingO
 					return
 				case <-time.After(time.Millisecond):
 				}
+				if n == mostPairs {
+					w.exec("UPDATE hub_settings SET updated_at = updated_at + 1")
+					continue
+				}
 				if err := w.pair(n + 1); err != nil {
 					t.Error(err)
 				}
@@ -109,6 +124,10 @@ func TestFR_BACKUP_02_04_B1_01_TheLawsHoldThroughRandomSequencesWithWritesGoingO
 	for sequence := range sequences {
 		if sequence%10 == 0 {
 			halt()
+			if w != nil {
+				w.stop()
+				w.must(os.RemoveAll(filepath.Dir(w.data)))
+			}
 			w, committed = newWorld(t), 0
 			write()
 		}
