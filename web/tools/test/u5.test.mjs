@@ -443,7 +443,7 @@ test('FR_UI_13 U5_8 a hundred checks that keep changing are read calmly and neve
   await until(() => new RegExp(`${100 + n - 1} ms`).test(a.row('c004')), 'the newest number', 5000);
   assert.deepEqual(a.names(), order);
   const details = () => a.hub.calls.filter((c) => /^GET \/api\/v1\/checks\/chk_c\d+$/.test(c.key)).map((c) => c.key);
-  await until(() => new Set(details()).size === 100, 'every bar', 30000);
+  await until(() => new Set(details()).size === 100, 'every bar', 60000);
   assert.ok(details().length <= 110, `${details().length} detail reads`);
 });
 
@@ -671,4 +671,17 @@ test('FR_CHECK_10 U5_5 a read that began before an action does not bring the old
   a.$('#nc-delete-yes').click();
   await until(() => !a.names().includes('shop'), 'deleted');
   await held(() => !a.names().includes('shop'));
+});
+
+test('FR_CHECK_08 U5_8 bars are read slower after the first twenty, and each fills its own cell', async (t) => {
+  const many = Array.from({ length: 40 }, (_, i) => check(`c${String(i).padStart(2, '0')}`));
+  const a = await open(t, { checks: many });
+  await until(() => a.all('.urow').length === 40, 'the list');
+  const reads = () => new Set(a.hub.calls.filter((c) => /^GET \/api\/v1\/checks\/chk_c\d+$/.test(c.key)).map((c) => c.key)).size;
+  await until(() => reads() >= 22, 'the first bars');
+  const pane = a.$('.ulist'), before = reads();
+  await pause(1500);
+  assert.ok(reads() - before <= 7, `${reads() - before} bars in 1.5 s`);
+  await until(() => a.all('.urow .b90 .d-run').length === 40, 'every bar', 15000);
+  assert.equal(a.$('.ulist'), pane);
 });

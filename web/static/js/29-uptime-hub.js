@@ -1,4 +1,4 @@
-let HUB_CHECKS = [], HUB_UPTIME = null, fillingDays = false, daysRedraw = 0;
+let HUB_CHECKS = [], HUB_UPTIME = null, fillingDays = false;
 const DAYS = new Map(), RUNNING = new Set(), PAUSING = new Set(), HELD = new Map(), PAUSE_TOASTS = new Map();
 const TYPE_NAMES = {http: 'HTTP', tcp: 'TCP', icmp: 'Ping'};
 const CHECK_ERRORS = {
@@ -100,17 +100,18 @@ const nap = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function fillDays(){
   if (fillingDays) return;
   fillingDays = true;
-  let row;
+  let row, read = 0;
   while (S.route === 'uptime' && STORE.state.connection !== 'offline' && (row = CHECKS.find(c => cInScope(c) && daysAreOld(c.api)))){
     try {
       const detail = await STORE.request('GET', `/checks/${row.id}`);
       keepDays(row.id, row.st, detail.history_90d);
-      daysRedraw ||= setTimeout(() => { daysRedraw = 0; if (S.route === 'uptime') render(); }, 250);
+      const cell = document.querySelector(`.urow[data-arg="${CSS.escape(row.id)}"] .u-90`);
+      if (cell) setHTML(cell, dayBar(row.id));
     } catch (error) {
       if (error.status === 429) await nap((error.retryAfter || 60) * 1000);
       else keepDays(row.id, row.st, DAYS.get(row.id)?.days);
     }
-    await nap(120);
+    await nap(read++ < 20 ? 60 : 300);
   }
   fillingDays = false;
 }
