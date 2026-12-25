@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/testkit"
@@ -170,6 +171,40 @@ func TestFR_HUB_05_B4_07_ANewOrRemovedURLForgetsTheOldResult(t *testing.T) {
 			t.Fatal(body, got)
 		}
 		w.patch(t, admin, `{"max_hosts":200}`)
+	}
+}
+
+func TestFR_HUB_05_AStuckMetricsWriterDoesNotHoldTheAnswerOfASavedURL(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	release := w.holdMetrics(t)
+	free := time.AfterFunc(20*time.Second, release)
+	started := time.Now()
+	w.patch(t, admin, `{"heartbeat_url":"http://unknown.invalid/x"}`)
+	if took := time.Since(started); took > 15*time.Second {
+		t.Error("the answer waited ", took)
+	}
+	if free.Stop() {
+		release()
+	}
+}
+
+func (w *hubWorld) holdMetrics(t *testing.T) (release func()) {
+	t.Helper()
+	held, let, done := make(chan struct{}), make(chan struct{}), make(chan error)
+	go func() {
+		done <- w.db.Metrics.Writer.Do(context.Background(), func(*sqlitex.Tx) error {
+			close(held)
+			<-let
+			return nil
+		})
+	}()
+	<-held
+	return func() {
+		close(let)
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
 	}
 }
 

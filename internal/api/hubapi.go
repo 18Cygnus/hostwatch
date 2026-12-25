@@ -35,6 +35,8 @@ import (
 
 const maxPage = 200
 
+const forgetTimeout = 2 * time.Second
+
 type hubAPI struct {
 	account
 	db      *sqlitex.DB
@@ -285,7 +287,8 @@ func (h hubAPI) updateSettings(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if slices.Contains(changed, "heartbeat_url") {
-		ctx := context.WithoutCancel(r.Context())
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), forgetTimeout)
+		defer cancel()
 		if err := h.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return storemetrics.ForgetHeartbeat(ctx, tx) }); err != nil {
 			h.log.Warn("the result of the previous heartbeat URL stays shown until the next call", "error", err)
 		}
