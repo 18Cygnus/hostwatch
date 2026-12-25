@@ -847,12 +847,6 @@ test('FR_CHECK_01 U5_2 a timeout above the interval is explained with the words 
   await until(() => a.text('#nc-timeout-err') === 'Must be shorter than the time under Check every.', a.text('#nc-timeout-err'));
 });
 
-test('FR_UI_01 U5_1 the button of an empty page stands under its words', async (t) => {
-  const a = await open(t);
-  await until(() => a.$('.empty-card [data-act=newcheck]'), 'the button');
-  assert.equal(a.$('.empty-card [data-act=newcheck]').style.alignSelf, 'center');
-});
-
 test('FR_CHECK_09 U5_4 a paused check is not offered a run', async (t) => {
   const a = await open(t, { checks: [check('shop', { status: 'paused', paused: true })] });
   await paneReady(a, 'shop');

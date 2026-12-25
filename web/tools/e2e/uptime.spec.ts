@@ -79,6 +79,8 @@ test('FR_UI_01 FR_CHECK_09 FR_CHECK_10 U5_1 U5_4 U5_5 a first check from an empt
 
   await page.goto('/#/uptime');
   await expect(page.locator('.udet')).toContainText('No checks yet');
+  const middle = async (selector: string) => { const box = (await page.locator(selector).boundingBox())!; return box.x + box.width / 2; };
+  expect(Math.abs((await middle('.udet [data-act=newcheck]')) - (await middle('.udet .empty-card')))).toBeLessThan(1);
   const started = Date.now();
   await page.locator('.udet [data-act=newcheck]').click();
   await page.locator('#nc-name').fill('Shop');
