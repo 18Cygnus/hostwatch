@@ -186,7 +186,12 @@ func TestFR_BACKUP_09_TheListIsPagedNewestFirst(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatal(got)
 	}
-	for _, bad := range []string{"cursor=!!", "cursor=eA", "cursor=eC5ia3BfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMEE", "limit=0", "limit=201", "limit=x"} {
+	for _, limit := range []string{"5", "6"} {
+		if page := into[listPage[backupView]](t, w.do_(t, "GET", "/api/v1/backups", "/api/v1/backups?limit="+limit, "", 200), 200); page.NextCursor != nil || len(page.Items) != 5 {
+			t.Fatal("a full page that is the last one names a next one", limit, len(page.Items), page.NextCursor)
+		}
+	}
+	for _, bad := range []string{"cursor=NS5ub3Bl", "cursor=!!", "cursor=eA", "cursor=eC5ia3BfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMEE", "limit=0", "limit=201", "limit=x"} {
 		w.do_(t, "GET", "/api/v1/backups", "/api/v1/backups?"+bad, "", 400)
 	}
 }
@@ -419,7 +424,7 @@ func TestFR_BACKUP_06_B1_09_AClientThatStopsReadingIsLetGo(t *testing.T) {
 	}
 	select {
 	case <-finished:
-	case <-time.After(60 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("the download still holds its goroutine")
 	}
 }

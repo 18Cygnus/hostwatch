@@ -16,7 +16,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unicode/utf8"
 
 	"github.com/18cygnus/hostwatch/internal/audit"
 	"github.com/18cygnus/hostwatch/internal/backup"
@@ -297,8 +296,8 @@ var (
 		"pre_upgrade_enabled": flag,
 		"stale_after_hours":   number(2, 720),
 		"local_dir": typed(`"`, func(dir string) (any, *rejection) {
-			if dir == "" || utf8.RuneCountInString(dir) > 4096 || strings.ContainsRune(dir, 0) {
-				return nil, &rejection{code: "invalid_format", message: "Must be a folder of 1 to 4096 characters."}
+			if dir == "" {
+				return nil, &rejection{code: "invalid_format", message: "Must name a folder."}
 			}
 			return dir, nil
 		}),
@@ -353,7 +352,6 @@ func (v backupsAPI) updateSettings(w http.ResponseWriter, r *http.Request) error
 	if err := json.Unmarshal(stored, &old); err != nil {
 		return err
 	}
-	old["s3_secret_key"] = nil
 	columns := map[string]any{}
 	for _, field := range fields {
 		if unchanged(values[field], old[field]) {
