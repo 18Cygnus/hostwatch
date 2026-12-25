@@ -122,7 +122,7 @@ func listen(t *testing.T, address string) *net.TCPListener {
 	return l.(*net.TCPListener)
 }
 
-func silentPort(t *testing.T, ip string, port int) string {
+func heldPort(t *testing.T, ip string, port int) (int, string) {
 	t.Helper()
 	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
 	if err != nil {
@@ -132,14 +132,19 @@ func silentPort(t *testing.T, ip string, port int) string {
 	if err := syscall.Bind(fd, &syscall.SockaddrInet4{Addr: netip.MustParseAddr(ip).As4(), Port: port}); err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Listen(fd, 0); err != nil {
-		t.Fatal(err)
-	}
 	bound, err := syscall.Getsockname(fd)
 	if err != nil {
 		t.Fatal(err)
 	}
-	address := netip.AddrPortFrom(netip.MustParseAddr(ip), uint16(bound.(*syscall.SockaddrInet4).Port)).String()
+	return fd, netip.AddrPortFrom(netip.MustParseAddr(ip), uint16(bound.(*syscall.SockaddrInet4).Port)).String()
+}
+
+func silentPort(t *testing.T, ip string, port int) string {
+	t.Helper()
+	fd, address := heldPort(t, ip, port)
+	if err := syscall.Listen(fd, 0); err != nil {
+		t.Fatal(err)
+	}
 	for range 8 {
 		c, err := net.DialTimeout("tcp", address, 100*time.Millisecond)
 		if err != nil {
