@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -298,6 +299,17 @@ func TestFR_USER_02_4_GuessingIsLimitedPerAddress(t *testing.T) {
 	}
 }
 
+func TestFR_USER_02_S3_5_AnUnknownTokenCostsNoPasswordHash(t *testing.T) {
+	w := newWorld(t, hubURL)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	refusedWith(t, w.accept(t, acceptance("hwi_TESTTESTTEST", "a@example.test")), 410, "invite_gone")
+	runtime.ReadMemStats(&after)
+	if used := after.TotalAlloc - before.TotalAlloc; used > 10<<20 {
+		t.Errorf("%d MiB for a token nobody was given", used>>20)
+	}
+}
+
 func TestFR_USER_02_2_AC_A3_TwoAcceptsAtOnceMakeOneAccount(t *testing.T) {
 	w := newWorld(t, hubURL)
 	admin, _ := w.people(t)
@@ -451,6 +463,10 @@ func TestFR_USER_03_2_AC_A2_ADisabledUserKeepsNothingAndEnablingBringsNothingBac
 		}
 	}
 	dead()
+	w.clock.Advance(time.Minute)
+	if again := into[patched](t, w.patchUser(t, admin, bobID, `{"disabled":true}`), 200); !again.DisabledAt.Equal(*got.DisabledAt) {
+		t.Error("switching off again moves the time: ", again.DisabledAt, got.DisabledAt)
+	}
 	refusedWith(t, w.call(t, "/api/v1/auth/login", request{method: "POST", body: credentials("bob@example.test", password)}), 401, "invalid_credentials")
 	got = into[patched](t, w.patchUser(t, admin, bobID, `{"disabled":false}`), 200)
 	if got.DisabledAt != nil || got.Invites+got.APITokens+got.Enrollments != 0 {
@@ -662,6 +678,10 @@ func TestFR_AUTH_09_1_2_UserAndInviteActionsAreAuditedWithoutSecrets(t *testing.
 	}
 	if !slices.Equal(got, want) {
 		t.Error(got)
+	}
+	if got := w.strings(t, "SELECT meta_json FROM audit_events WHERE action = 'user.update'"); !slices.Equal(got, []string{
+		`{"disabled":false,"revoked_api_tokens":0,"revoked_enrollment_tokens":0,"revoked_invites":0,"role":"admin"}`}) {
+		t.Error("the audit does not say what changed: ", got)
 	}
 	for _, meta := range w.strings(t, "SELECT meta_json || actor_label FROM audit_events") {
 		for _, secret := range []string{"hwi_", newPw, password, "argon2"} {
