@@ -11,6 +11,7 @@ const REPAINT_MS = 10000;
 const GATHER_MS = 200;
 const HIDDEN_MS = 60000;
 const SILENCE_MS = 1000;
+const SEEN_MAX = 20;
 
 const EVERYTHING = ['me', 'hub', 'settings', 'hosts', 'events', 'incidents'];
 /** @type {Record<string, string[]>} */
@@ -269,7 +270,11 @@ function createStore({client, connect, onChange, reload}) {
       }
       view.taken = new Set();
       state.screen = next;
-      if (!next.error) seen.set(key, next.data);
+      if (!next.error) {
+        seen.delete(key);
+        seen.set(key, next.data);
+        if (seen.size > SEEN_MAX) seen.delete([...seen.keys()][0]);
+      }
       update();
     } while (view.again);
     view.busy = false;
