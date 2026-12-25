@@ -818,3 +818,18 @@ test('FR_CHECK_08 U5_1 one reading is not drawn as an empty chart', async (t) =>
   await paneReady(a, 'b');
   await until(() => /No answer in the last 24 hours/.test(a.text('.u-chart')), 'the empty chart');
 });
+
+test('FR_CHECK_12 U5_2 a target that cannot be read is answered with an example of its type', async (t) => {
+  const a = await open(t);
+  a.hub.routes['POST /api/v1/checks'] = () => problem(422, 'invalid_target', { errors: [{ field: 'target', code: 'invalid_format', message: 'Not a valid target for this type of check.' }] });
+  a.$('#top [data-act=newcheck]').click();
+  await until(() => a.$('#nc-save'), 'the form');
+  a.type('#nc-name', 'Shop');
+  for (const [kind, example] of [['http', 'https://example.com/health'], ['tcp', 'db.example.com:5432'], ['icmp', 'server.example.com or 192.0.2.10']]) {
+    a.$(`#nc-type [data-t=${kind}]`).click();
+    a.type('#nc-target', 'shop');
+    await until(() => !a.$('#nc-save').disabled, 'ready');
+    a.$('#nc-save').click();
+    await until(() => a.text('#nc-target-err') === `Not a valid target for this type of check. Write it like ${example}.`, a.text('#nc-target-err'));
+  }
+});
