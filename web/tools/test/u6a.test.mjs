@@ -1143,3 +1143,17 @@ test('FR_ALERT_11 U6a_2 the levels of a default are named in the same order ever
   await a.channelsTab();
   assert.match(a.text('.a-chan'), /Default for Wake me up, Tell me today/);
 });
+
+test('FR_ALERT_11 U6a_4 what the delete warning names is what the toast names', async (t) => {
+  const ch = phone();
+  const made = at(-86_400_000);
+  const ram = rule('ram', { name: 'RAM running out', preset_key: 'ram_low', enabled: false, created_at: made, updated_at: made, channels: [ref(ch)], status: status({ state: 'off' }) });
+  const a = await open(t, { channels: [ch], rules: [seeded({ channels: [ref(ch)] }), ram] });
+  await a.channelsTab();
+  await a.press('[data-act=chedit]');
+  await a.press('#ch-delete');
+  assert.doesNotMatch(a.modal(), /RAM/);
+  await a.press('#ch-delete-yes');
+  await until(() => a.text('#toasts').includes('No channel now: Host offline'), 'the toast');
+  assert.doesNotMatch(a.text('#toasts'), /RAM/);
+});

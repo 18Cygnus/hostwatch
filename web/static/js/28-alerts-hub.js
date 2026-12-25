@@ -411,7 +411,7 @@ function openHubChannel(id, back = closeModal){
       text: html`<b>Delete ${old.name}?</b> ${alone.length ? html`These rules send only to it and will tell nobody: ${joinHTML(alone.map(r => html`<b>${r.name}</b> (${URG[r.urg].name})`), ', ')}.` : 'No rule is left without a destination.'}`,
       run: async () => {
         const {affected_rules} = await hubWrite('DELETE', `/channels/${id}`);
-        const lost = affected_rules.filter(r => r.left_without_channel);
+        const lost = affected_rules.filter(r => r.left_without_channel && alone.some(a => a.id === r.id));
         closeModal({focus: '#view [data-act=newchan]'});
         toast(lost.length ? `Deleted ${old.name}. No channel now: ${lost.map(r => r.name).join(', ')}` : `Deleted ${old.name}`, {duration: lost.length ? 12000 : 3600});
       }});
