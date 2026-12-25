@@ -202,7 +202,8 @@ function kickHTMLOf(c){
 function actionsHTML(c){
   const api = c.api, held = (HELD.get(c.id)?.until ?? 0) > Date.now() ? HELD.get(c.id) : null;
   const host = api.host ? html`<button class="hostlink btn" data-act="tohost" data-arg="${api.host.id}">${api.host.name}${I.arrow}</button>` : api.removed_host_name ? html`<span class="hostgone" title="${api.removed_host_name} is no longer in hostwatch. The check still runs against its target.">${api.removed_host_name} · host removed</span>` : '';
-  const buttons = html`<button class="ghost btn u-run" data-act="urun" data-arg="${c.id}" aria-busy="${RUNNING.has(c.id)}" ${held ? html`data-held="1" aria-disabled="true" title="${held.why}"` : ''}><span>Run now</span><span aria-hidden="${!RUNNING.has(c.id)}">Running…</span></button><button class="ghost btn" data-act="upause" data-arg="${c.id}">${api.paused ? 'Resume' : 'Pause'}</button><button class="ghost btn" data-act="uedit" data-arg="${c.id}">Edit</button>`;
+  const run = api.paused ? '' : html`<button class="ghost btn u-run" data-act="urun" data-arg="${c.id}" aria-busy="${RUNNING.has(c.id)}" ${held ? html`data-held="1" aria-disabled="true" title="${held.why}"` : ''}><span>Run now</span><span aria-hidden="${!RUNNING.has(c.id)}">Running…</span></button>`;
+  const buttons = html`${run}<button class="ghost btn" data-act="upause" data-arg="${c.id}">${api.paused ? 'Resume' : 'Pause'}</button><button class="ghost btn" data-act="uedit" data-arg="${c.id}">Edit</button>`;
   return html`${CAN_WRITE || host ? html`<div class="u-acts">${buttons}${host}</div>` : ''}${CAN_WRITE && !api.paused ? html`<p class="mu" style="font-size:12px;margin-top:-10px">Run now tries once. It does not change the status and does not count toward uptime.</p>` : ''}`;
 }
 function factsHTML(c, series){

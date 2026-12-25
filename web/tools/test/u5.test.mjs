@@ -850,3 +850,10 @@ test('FR_UI_01 U5_1 the button of an empty page stands under its words', async (
   await until(() => a.$('.empty-card [data-act=newcheck]'), 'the button');
   assert.equal(a.$('.empty-card [data-act=newcheck]').style.alignSelf, 'center');
 });
+
+test('FR_CHECK_09 U5_4 a paused check is not offered a run', async (t) => {
+  const a = await open(t, { checks: [check('shop', { status: 'paused', paused: true })] });
+  await paneReady(a, 'shop');
+  assert.equal(a.$('[data-act=urun]'), null);
+  assert.equal(a.text('[data-act=upause]'), 'Resume');
+});
