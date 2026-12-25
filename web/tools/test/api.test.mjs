@@ -64,6 +64,18 @@ test('FR_UI_03 U2_1 every kind of broken answer becomes one readable message', a
   for (const error of Object.values(got)) assert.doesNotMatch(error.message, /undefined|[{<]|SELECT/);
 });
 
+test('FR_CHECK_09 U5_4 a request that may take a minute is waited for that long, and no longer', async (t) => {
+  const { made } = client(t, (url, init) => new Promise((resolve, reject) => init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))));
+  let error;
+  made.request('POST', '/checks/chk_1/run', undefined, undefined, 80_000).catch((e) => (error = e));
+  t.mock.timers.tick(79_999);
+  await settle();
+  assert.equal(error, undefined);
+  t.mock.timers.tick(1);
+  await settle();
+  assert.equal(error.code, 'timeout');
+});
+
 test('FR_UI_03 U2_1 thirty seconds without an answer ends the request', async (t) => {
   const { made } = client(t, (url, init) => new Promise((resolve, reject) => init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))));
   let error;
@@ -325,7 +337,7 @@ function store(t, hub = {}) {
     client: api,
     connect: (handlers) => {
       seen.stream = handlers;
-      return { open: () => seen.opens++, stop: () => seen.stops++, wake: () => seen.wakes++ };
+      return { open: () => { if (!seen.opens++) handlers.onBeat(); }, stop: () => seen.stops++, wake: () => seen.wakes++ };
     },
     onChange() {},
     reload: () => seen.reloads++,
@@ -364,11 +376,28 @@ test('FR_UI_03 a hub that answers 500 on the first load is not offline, and is a
   const hub = { fail: true };
   const { made, tick } = store(t, hub);
   await made.load();
-  assert.deepEqual(plain([made.state.phase, made.state.connection]), ['failed', 'live']);
+  assert.deepEqual(plain([made.state.phase, made.state.connection]), ['failed', 'loading']);
   hub.fail = false;
   await tick(5000);
   await settle();
   assert.equal(made.state.phase, 'ready');
+});
+
+test('FR_HUB_07 U5_9 a stream that never speaks ends in polling, not in an empty page or Live', async (t) => {
+  const { made, seen, tick } = store(t, { screen: () => Promise.resolve('x') });
+  seen.opens = 1;
+  await made.load();
+  made.show(screen('a'));
+  assert.equal(made.state.connection, 'loading');
+  const states = [];
+  for (let second = 1; second <= 70; second++) {
+    await tick(1000);
+    if (states.at(-1) !== made.state.connection) states.push(made.state.connection);
+  }
+  assert.deepEqual(states, ['loading', 'stale', 'polling']);
+  const before = asked(seen, '/screen/a');
+  for (let second = 1; second <= 20; second++) await tick(1000);
+  assert.equal(asked(seen, '/screen/a') - before, 4);
 });
 
 test('FR_HUB_07 a first load that keeps failing asks one round at a time and opens no stream', async (t) => {

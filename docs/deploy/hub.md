@@ -12,6 +12,7 @@ Every setting has a flag, an environment variable and, except the config folder,
 | `config_dir` | `/etc/hostwatch` | holds `hub.toml` and `master.key` |
 | `data_dir` | `/var/lib/hostwatch` | holds the databases |
 | `public_url` | empty | only pre-fills the setup wizard |
+| `check_concurrency` | `16` | how many uptime checks run at once. See [Many dead targets](#many-dead-targets) |
 | `trusted_proxies` | empty | addresses of the proxy, as CIDR. Only these may say which client and which scheme a request has |
 | `log_level`, `log_format` | `info`, `text` | `debug`, `info`, `warn`, `error`; `text` or `json` |
 
@@ -122,6 +123,18 @@ sudo sysctl --system
 This lets every group on the machine open ping sockets. Without it a ping check reports that ping is not permitted on this machine, not that the target is down. Delete the file when you remove the hub.
 
 A DNS server that does not answer the question for the IPv6 address (AAAA) of a name makes every check of that name fail. Give a ping or TCP check the IP address instead. An HTTPS check of the address fails with a TLS error, because the certificate is for the name, so there the DNS server has to answer.
+
+## Checks on your own network
+
+The hub does not connect to private addresses, such as `192.168.1.10` or a Tailscale address, until an admin allows it. Loopback, link-local and cloud metadata addresses are always refused.
+
+To allow it, add the check as usual under **Uptime checks**. The form says that the address was refused and offers **Allow private addresses**. From then on, uptime checks and notification channels may reach machines on your own network.
+
+This version has no button that turns it off. Use the commands of [A mistyped public URL](#a-mistyped-public-url), with your public URL as both `WRONG` and `RIGHT`, and send `-d '{"allow_private_targets":false}'` instead.
+
+## Many dead targets
+
+A check holds one of the `check_concurrency` slots while it waits for an answer. A dead target is waited for until the timeout, once and then again for each extra try. With the defaults (every 60 seconds, 10 seconds, 2 extra tries) that is 30 seconds of every minute, so about 32 dead checks fill all 16 slots. Other checks then start late, and the hub logs `checks start late`. Pause checks whose target is gone, lower their timeout or their extra tries, or raise `check_concurrency`. Above 64, pings sent through `CAP_NET_RAW` start to lose replies.
 
 ## Logs
 

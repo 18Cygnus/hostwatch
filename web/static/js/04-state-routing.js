@@ -2,7 +2,6 @@
 const S = {route:'overview', host:null, inc:null, scope:'All', sort:'sev', dir:'asc', tab:'open', checks:{}, range:'24h', q:'', check:null, utab:'all', utype:null, urange:'7d', lq:'', llevel:'all', lrange:'1h'};
 const LAST = {overview:'#/overview', incidents:'#/incidents', uptime:'#/uptime'};
 const PENDING = new Set([
-  'uptime',
   'logs',
   'backups',
   'mute',
@@ -60,8 +59,10 @@ const LIVE = {on: true, state: 'loading', dataAt: 0, retryAt: 0, attempt: 0};   
 let mIncOpen = false;
 const isMobile = () => matchMedia('(max-width: 640px)').matches;
 function go(hash){ if (location.hash === hash) route(); else location.hash = hash; }
+let routedHash = '';
 function route(){
   if (!routable()){ render(); return; }
+  routedHash = location.hash;
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   const r = parts[0] || 'overview';
   const prevHost = S.host, prevRoute = S.route;
@@ -84,7 +85,7 @@ function route(){
   enterLogs = S.route === 'logs' && prevRoute !== 'logs';
   enterAl = S.route === 'alerts' && prevRoute !== 'alerts';
   if (enterAl){ U.drawer = false; AL.menu = false; }
-  if (S.route === 'uptime'){ if (parts[1] && cById(parts[1])) S.check = parts[1]; LAST.uptime = '#/uptime/' + S.check; }
+  if (S.route === 'uptime'){ if (parts[1] && (!DEMO || cById(parts[1]))) S.check = parts[1]; LAST.uptime = '#/uptime' + (S.check ? '/' + S.check : ''); }
   if (S.route === 'alerts'){ if (parts[1] && (!DEMO || rById(parts[1]))){ if (!enterAl) AL.lastRule = null; AL.rule = parts[1]; } LAST.alerts = '#/alerts/' + AL.rule; }   // a rule picked under a filter is the one All comes back to (C20)
   if (S.route === 'incidents' && !DEMO) hubRouteIncident(parts[1]);
   else if (S.route === 'incidents'){ if (parts[1] && INC.find(i => i.id === parts[1])){ S.inc = parts[1]; mIncOpen = true; if (!inScope(byId(INC.find(i => i.id === parts[1]).host))) S.scope = 'All'; } const inc = INC.find(i => i.id === S.inc); if (inc && (parts[1] || !isMobile())) S.tab = inc.status; LAST.incidents = '#/incidents/' + S.inc; }   // the phone inbox keeps the tab it was left on (b6)

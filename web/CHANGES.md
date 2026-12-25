@@ -78,6 +78,21 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +.warn-ink{color:var(--warn-ink)}.a-mrow .warn-ink{font-size:12px}
 ```
 ```diff css/app.css
+-  .uhead,.urow{grid-template-columns:minmax(0,1fr) 64px 58px 70px}
+-  .u-resp .u-sp,.u-flat,.u-h24{display:none}
++  .uhead,.urow{grid-template-columns:minmax(0,1fr) 72px 58px}
++  .u-resp .u-sp,.u-flat,.u-h24,.uhead span:nth-child(5),.u-last{display:none}
++  .urow{height:auto;min-height:50px;padding-block:7px}
++  .u-name b{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
++  .u-resp{white-space:normal;min-width:0;overflow-wrap:anywhere}
+```
+```diff css/app.css
++  .udet .u-narrow{display:flex;flex-direction:column;align-items:flex-start;gap:8px;font-size:12px}.u-narrow .b90{align-self:stretch}
+```
+```diff css/app.css
++.u-narrow{display:none}
+```
+```diff css/app.css
 +.a-sent-ed .ach:not(.ed){height:auto;min-height:24px;max-width:100%;line-height:24px;overflow-wrap:anywhere}
 ```
 ```diff css/app.css
@@ -109,6 +124,10 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 ```diff css/app.css
 +  .top:has(.atabs){flex-wrap:wrap;padding-top:calc(env(safe-area-inset-top,0px) + 7px)}.top:has(.atabs) .crumb{margin-right:auto}.top:has(.atabs) .top-acts{display:contents}
 +  .top-acts .seg.atabs{display:flex;order:1;flex:1 0 100%;margin-bottom:8px}.top-acts .seg.atabs .btn{flex:1;justify-content:center;text-align:center}
+```
+```diff css/app.css
+-  .strip.ustrip{grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 14px}
++  .strip.ustrip{grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 14px}.ustrip .stat:nth-child(2n){border-right:0}.ustrip .stat:nth-child(-n+2){border-bottom:1px solid var(--line)}
 ```
 ```diff css/app.css
 +.boot-fail{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;z-index:200;visibility:hidden;animation:boot-fail 0s 4s forwards}
@@ -205,3 +224,7 @@ The union of the subsets Google served for the prototype's font URL. The local f
 |---|---|
 | Geist | `U+0000-02CC,U+02CE-02D7,U+02DA,U+02DC-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+0400-052F,U+1C80-1C8A,U+1D00-1DBF,U+1E00-1EFF,U+2000-206F,U+20A0-20C4,U+2113,U+2116,U+2122,U+2191,U+2193,U+2212,U+2215,U+2C60-2C7F,U+2DE0-2DFF,U+A640-A69F,U+A720-A7FF,U+FE2E-FE2F,U+FEFF,U+FFFD` |
 | JetBrains Mono | `U+0000-02CC,U+02CE-02D7,U+02DA,U+02DC-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+0370-0377,U+037A-037F,U+0384-038A,U+038C,U+038E-03A1,U+03A3-052F,U+1C80-1C8A,U+1D00-1DBF,U+1E00-1EFF,U+2000-206F,U+20A0-20C4,U+2113,U+2116,U+2122,U+2191,U+2193,U+2212,U+2215,U+2C60-2C7F,U+2DE0-2DFF,U+A640-A69F,U+A720-A7FF,U+FE2E-FE2F,U+FEFF,U+FFFD` |
+
+## Uptime checks on real data (U5)
+
+The page reads the hub (`js/29-uptime-hub.js`); the demo keeps the prototype's simulation. Differences from the prototype, all forced by what the hub knows: one probe, the hub, instead of Jakarta and Singapore; the bar is always the last 90 days, one tick a day, with a short grey tick for a day without data, and only the numbers follow 24h, 7d and 90d; the chart always shows 24 hours; the facts are uptime, median and slowest of 24 hours and the certificate, since the hub keeps no downtime minutes; a Slow tab; no Paused badge beside the name, the icon and the words say it. New and Edit gained the timeout, retries, slow limit and HTTP fields in a folded "More options", and Delete. The list no longer repeats `http://` before a target, and in a narrow list a name takes two lines and the Checked column leaves. Where the detail is a sheet it holds the range choice and the 90-day bar, and the four numbers of the strip stand two by two on a phone. On a phone the detail is a step in the browser history, so Back closes it. A minute without the live stream, the status bar says Updating every 5 s instead of Live, and what was read stays on screen. Every list scrolls to its open row only when that row changes, the page is not drawn again under marked text, and a read that began before an action is made again. IDs: FR-CHECK-08, FR-CHECK-09, FR-CHECK-10, FR-INC-08, FR-UI-01.

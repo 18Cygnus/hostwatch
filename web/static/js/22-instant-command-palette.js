@@ -58,7 +58,7 @@ function buildCmdkCatalog(){
     ...[['overview','Overview'],['incidents','Incidents'],['uptime','Uptime checks'],['logs','Logs'],['alerts','Alert rules'],['settings','Settings']].map(([k, l]) => ({need:k, id:'pg:'+k, group:'Pages', title:`Go to ${l}`, sub:`Navigate to ${l}`, tag:'Page', kw:`page nav ${k} ${l}`, run:() => navTo(k)})),
     ...scopeGroups().map(([g, n]) => ({id:'sc:'+g, group:'Scopes', title:`Scope: ${scopeName(g)}`, sub:`${fmtN(n)} hosts`, tag:'Scope', kw:`scope filter group ${g}`, run:() => ACT.scope(g)})),
     ...HOSTS.map(h => ({id:'h:'+h.id, group:'Hosts', title:h.name, sub:[h.ip, h.group, h.role].filter(Boolean).join(' · '), tag:'Host', icon:sicon(h.status), monoSub:true, kw:`host server ${h.name} ${h.ip} ${h.group} ${h.role} ${h.region}`, run:() => go('#/overview/' + h.id)})),
-    ...CHECKS.map(c => ({need:'uptime', id:'ck:'+c.id, group:'Uptime checks', title:c.name, sub:`${c.type} · ${c.target} · ${c.paused ? 'Paused' : c.ms == null ? 'timeout' : fmtMs(c.ms)}`, tag:'Check', icon:sicon(c.paused ? 'ok' : c.st), monoSub:true, kw:`uptime check ${c.name} ${c.target} ${c.type} ${c.group}`, run:() => go('#/uptime/' + c.id)})),
+    ...CHECKS.map(c => ({need:'uptime', id:'ck:'+c.id, group:'Uptime checks', title:c.name, sub:`${c.type} · ${c.target} · ${c.paused ? 'Paused' : c.ms == null ? c.word ?? 'timeout' : fmtMs(c.ms)}`, tag:'Check', icon:sicon(c.paused ? 'ok' : c.st), monoSub:true, kw:`uptime check ${c.name} ${c.target} ${c.type} ${c.group}`, run:() => go('#/uptime/' + c.id)})),
     ...RULES.map(r => ({need:'alerts', id:'rl:'+r.id, group:'Alert rules', title:r.name, sub:`${URG[r.urg].name} · ${sentText(r)}`, tag:'Rule', icon:ruleIcon(r, ruleState(r)), kw:`alert rule ${r.name} ${r.scope} ${URG[r.urg].name}${r.mute ? ' muted' : ''}`, run:() => { AL.tab = 'rules'; go('#/alerts/' + r.id); }}))
   );
   return items.filter(x => (x.need === 'demo' ? DEMO : !PENDING.has(x.need)) && (CAN_WRITE || !x.srv));
@@ -118,6 +118,7 @@ function openCmdk(){
   setHTML(cmdkScrim, html`<div class="cmdk"><div class="cmdk-in">${I.search}<input id="cmdk-q" type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="Search commands" placeholder="Jump to a host or a command…" autocomplete="off" spellcheck="false" enterkeyhint="go"><span class="kbd">Esc</span></div><div class="cmdk-list" id="cmdk-list" role="listbox" aria-label="Commands"></div><div class="cmdk-ft"><span class="hint"><span class="kbd">↑↓</span> move</span><span class="hint"><span class="kbd">↵</span> run</span><span class="hint"><span class="kbd">Ctrl+K</span> close</span><span class="sp"></span><span id="cmdk-cnt"></span></div></div>`);
   cmdkScrim.hidden = false;
   renderCmdkList('');
+  if (!DEMO && !PENDING.has('uptime')) hubPaletteChecks();
   const inp = document.getElementById('cmdk-q'); inp.focus();
   inp.addEventListener('input', () => renderCmdkList(inp.value));
 }

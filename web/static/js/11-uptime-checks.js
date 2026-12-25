@@ -8,6 +8,7 @@ const cById = id => CHECKS.find(c => c.id === id);
    right edge it lives on; opened or closed from the keyboard it just appears, like everything else here. */
 const U = {drawer: false, anim: false};
 function closeDrawer(){
+  if (history.state?.drawer) return history.back();
   const sp = document.querySelector('.usplit'); U.drawer = false; if (!sp) return;
   const instant = lastInput === 'key' || reduced() || ROOT.classList.contains('still');
   const back = !sp.querySelector('.udet')?.contains(document.activeElement) && document.activeElement !== document.body ? null : sp.querySelector('.urow[aria-current=true], .arow[aria-current=true]');
@@ -85,7 +86,7 @@ function uStats(c, rk){
   return {up: cover > 0 ? Math.max(0, 100 * (1 - down / cover)) : 100, down, nb, bars, j, s,
     med: all.length ? Math.round(median(all)) : null, p95: all.length ? all[Math.ceil(all.length * .95) - 1] : null};
 }
-const fmtUp = v => v == null ? '—' : v >= 100 ? '100%' : (Math.floor(v * 100) / 100).toFixed(2).replace(/\.00$/, '') + '%';   // floored: any downtime stays under 100%
+const fmtUp = v => v == null ? '—' : v >= 100 ? '100%' : (Math.floor(v * 100 + 1e-6) / 100).toFixed(2).replace(/\.00$/, '') + '%';   // floored: any downtime stays under 100%
 const fmtDown = m => m < .5 ? 'none' : m < 1 ? '<1 min' : m < 60 ? `${Math.round(m)} min` : m < MIN_DAY ? `${m / 60 | 0} h${Math.round(m % 60) ? ` ${Math.round(m % 60)} min` : ''}` : `${m / MIN_DAY | 0} d${Math.round(m % MIN_DAY / 60) ? ` ${Math.round(m % MIN_DAY / 60)} h` : ''}`;
 const uAgo = ms => { const s = Math.max(0, ms / 1000 | 0); return s < 10 ? 'just now' : s < 60 ? `${s} s ago` : `${s / 60 | 0} min ago`; };
 const uLast = c => URUN.has(c.id) ? 'checking…' : c.lastAt != null ? uAgo(appNow() - c.lastAt) : c.last;
@@ -144,6 +145,7 @@ function uFollow(c){
   if (!fits) S.utab = c.paused ? 'paused' : 'all';
 }
 function renderUptime(){
+  if (!DEMO) return hubUptimeHTML();
   const rk = S.urange, R = URANGE[rk];
   const scoped = CHECKS.filter(cInScope);
   const pausedList = scoped.filter(c => c.paused);

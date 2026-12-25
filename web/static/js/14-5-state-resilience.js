@@ -35,7 +35,7 @@ function syncBanner(){
     setHTML(box, st === 'stale' ? html`${ICON.warn}<span class="sb-m"><b>Data last updated <span class="ds-ago"></span></b><span class="ds-sub"><i class="ds-dot"> · </i><span class="ds-next"></span> Read-only until then.</span></span><button class="ghost btn" data-act="retryconn">Retry now</button>`
       : st === 'offline' ? html`${ICON.crit}<span class="sb-m"><b>Connection lost</b><span class="ds-sub"><i class="ds-dot"> · </i>${LIVE.dataAt ? html`Cached snapshot from <span class="mono">${hms(LIVE.dataAt)}</span>. Read-only until reconnected.` : 'Nothing has been loaded yet.'}</span></span><button class="ghost primary btn" data-act="retryconn">Reconnect</button>` : '');
     const say = document.getElementById('dstate-say');
-    if (say) say.textContent = st === 'stale' ? `Data is stale. Last update ${hms(LIVE.dataAt)}. Reconnecting automatically. Read-only until then.` : st === 'offline' ? `Connection lost. Showing cached snapshot from ${hms(LIVE.dataAt)}. Read-only until reconnected.` : st === 'loading' ? 'Loading data.' : was === 'loading' ? 'Data loaded.' : 'Live data restored.';
+    if (say) say.textContent = st === 'stale' ? `Data is stale. Last update ${hms(LIVE.dataAt)}. Reconnecting automatically. Read-only until then.` : st === 'offline' ? `Connection lost. Showing cached snapshot from ${hms(LIVE.dataAt)}. Read-only until reconnected.` : st === 'loading' ? 'Loading data.' : st === 'polling' ? 'Updating every 5 s.' : was === 'loading' ? 'Data loaded.' : 'Live data restored.';
   }
   if (st === 'stale'){
     const now = appNow();
@@ -50,7 +50,7 @@ function syncBanner(){
    One list, one attribute, one click gate; the banner says "read-only" so the reason is on screen, not only on hover. */
 const readOnly = () => LIVE.state === 'stale' || LIVE.state === 'offline';
 const RO_SEL = ['hostpause', 'hostedit', 'dismisssteps', 'urun', 'upause', 'move', 'incmute', 'atoggle', 'amenu', 'amute', 'aunmute', 'aurg', 'aquiet', 'atest', 'apreset', 'addhost', 'newcheck', 'uedit', 'newrule', 'aedit', 'adup', 'chartalert', 'newwin', 'newchan', 'chedit', 'lsrc', 'lsrcall', 'areset', 'alogpick']
-  .map(a => `[data-act="${a}"]`).concat('#ah-create', '#ah-change', '#he-save', '#he-delete', '#he-delete-yes', '#nc-save', '#re-save', '#re-delete', '#re-delete-yes', '#mw-save', '#ch-save', '#ch-delete', '#ch-delete-yes', '#ch-test').join(',');
+  .map(a => `[data-act="${a}"]`).concat('#ah-create', '#ah-change', '#he-save', '#he-delete', '#he-delete-yes', '#nc-save', '#nc-delete', '#nc-delete-yes', '#nc-allow', '#re-save', '#re-delete', '#re-delete-yes', '#mw-save', '#ch-save', '#ch-delete', '#ch-delete-yes', '#ch-test').join(',');
 const RO_WHY = 'Needs a connection. Reconnect first.';
 const WRITE_SEL = RO_SEL + ',[data-act=check]';
 function syncReadOnly(root = document){
@@ -74,13 +74,15 @@ function syncStatusBar(){
   const liveEl = document.getElementById('sb-live'), lbl = document.getElementById('sb-state-lbl'), pb = document.getElementById('sb-pause-btn');
   if (lbl) lbl.textContent = LIVE.state[0].toUpperCase() + LIVE.state.slice(1);
   if (pb) pb.textContent = LIVE.on ? 'Pause live' : 'Resume live';
+  const note = document.getElementById('sb-note'), polling = LIVE.state === 'polling';
+  if (note) note.hidden = !polling;
   if (liveEl){
     liveEl.classList.remove('paused', 'stale', 'offline', 'loading');
-    if (LIVE.state !== 'live') liveEl.classList.add(LIVE.state);
+    if (LIVE.state !== 'live') liveEl.classList.add(polling ? 'paused' : LIVE.state);
     else if (!LIVE.on) liveEl.classList.add('paused');
     const t = freshAt() ? hms(freshAt()) : '--:--:--', el = document.getElementById('sb-time');
     if (el && el.textContent !== t) el.textContent = t;
-    liveEl.dataset.tip = LIVE.state === 'live' ? (LIVE.on ? 'Live' : 'Paused') : LIVE.state[0].toUpperCase() + LIVE.state.slice(1);
+    liveEl.dataset.tip = LIVE.state === 'live' ? (LIVE.on ? 'Live' : 'Paused') : polling ? note.textContent : LIVE.state[0].toUpperCase() + LIVE.state.slice(1);
     liveEl.dataset.tipSub = LIVE.state === 'offline' ? `Cached snapshot ${t} ${ZONE}` : `Last update ${t} ${ZONE}`;
   }
 }

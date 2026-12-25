@@ -183,8 +183,9 @@ test('FR_UI_01 O_5 host detail holds no sample text, no restart and nothing that
   await until(() => app.view().includes('web-1 is back'), 'the events');
   assert.match(calls(hub, 'GET /api/v1/events').at(-1).search, /host_id=hst_web-1&since=/);
   assert.match(app.view(), /hostwatch does not collect processes/);
-  assert.doesNotMatch(app.view(), /13:55|WIB|a day · full|All checks passing|Restart|Add check|Alert at/);
-  assert.equal($(app, '[data-act=restartpop], [data-act=newcheck]'), null);
+  assert.doesNotMatch(app.view(), /13:55|WIB|a day · full|All checks passing|Restart|Alert at/);
+  assert.equal($(app, '[data-act=restartpop]'), null);
+  assert.match(app.view(), /No external uptime checks attached to this host yet/);
   assert.equal($(app, '[data-act=chartalert]').textContent, 'Create alert');
 });
 
@@ -337,7 +338,8 @@ const create = async (app) => {
 test('FR_UI_05 U3_1 options first, then one command; nothing is asked of the hub before Create', async (t) => {
   const { hub, app } = await addHost(t);
   assert.equal(calls(hub, 'POST /api/v1/enrollment-tokens').length, 0);
-  assert.doesNotMatch(modalText(app), /Hostname|Simulate|External|Ping/);
+  assert.doesNotMatch(modalText(app), /Hostname|Simulate|External/);
+  assert.equal($(app, '#ah-ping').checked, false);
   assert.equal($(app, '#ah-grp').dataset.value, 'grp_0');
   $(app, '#ah-ttl [data-v="86400"]').click();
   $(app, '#ah-tags input').checked = true;

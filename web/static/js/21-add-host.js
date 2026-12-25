@@ -104,12 +104,21 @@ function openAddHost(){
   function wait(){
     const {token: {id}} = made;
     let drawn = '', beat = 0;
+    const pinged = new Map();
+    const lookForPings = () => {
+      for (const h of made.token.auto_ping ? made.token.hosts : []) if (!pinged.has(h.id)){
+        pinged.set(h.id, true);
+        hubRequest('GET', `/checks?host_id=${h.id}`).then(list => { pinged.set(h.id, list.items.length > 0); }, () => pinged.delete(h.id));
+      }
+    };
     const status = $('#ah-wait [role=status]'), elapsed = $('#ah-elapsed');
     const draw = () => {
       const {token} = made, seconds = Math.floor((Date.now() - made.shownAt) / 1000), up = token.hosts.filter(h => h.first_seen_at), silent = token.hosts.filter(h => !h.first_seen_at);
       const dead = token.status !== 'active' && !token.hosts.length, late = seconds >= 60 && !up.length && !dead;
       elapsed.textContent = up.length || dead ? '' : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-      const key = JSON.stringify([token.status, token.use_count, token.hosts, late]);
+      lookForPings();
+      const unpinged = token.hosts.filter(h => pinged.get(h.id) === false);
+      const key = JSON.stringify([token.status, token.use_count, token.hosts, late, unpinged]);
       if (key === drawn) return;
       drawn = key;
       if (token.status !== 'active'){
@@ -120,6 +129,7 @@ function openAddHost(){
         ${up.map(h => html`<p class="ah-host"><span aria-hidden="true">${ICON.ok}</span><span><b>${h.name}</b> is reporting</span><button class="chart-act btn" data-open="${h.id}">Open host</button></p>`)}
         ${dead ? html`<p>${token.status === 'expired' ? `This command expired at ${hubClock(token.expires_at)}` : 'This command was revoked'} before any server used it.</p><button class="ghost btn" id="ah-again">Create a new command</button>`
           : silent.map(h => html`<p class="ah-host"><span><b>${h.name}</b> enrolled. Waiting for first heartbeat</span></p>`)}
+        ${unpinged.map(h => html`<p>No ping check was made for <b>${h.name}</b>: it reports no public address, and the automatic ping only goes to one. Add one with Add check on its page.</p>`)}
         ${token.status !== 'active' && !dead ? html`<p>This command no longer works.</p>` : ''}
         ${!token.hosts.length && !dead ? html`<p>${late ? 'Nothing has connected yet. Still listening. The installer says what went wrong on its last lines. The usual causes:' : 'Waiting for agent heartbeat'}</p>` : ''}
         ${late ? html`<ol class="ah-causes">${(token.use_count || silent.length ? CAUSES.silent : CAUSES.unreached)(made.install.hub_url).map(c => html`<li>${c}</li>`)}</ol>` : ''}`);
