@@ -414,3 +414,23 @@ func TestFR_CHECK_12_ForbiddenTargetsNeverReachTheSender(t *testing.T) {
 		t.Error("metadata with private targets allowed opened", n.opened)
 	}
 }
+
+func TestFR_CHECK_05_06_ASendRefusedForWantOfARouteIsTheHubsProblem(t *testing.T) {
+	for name, c := range map[string]struct {
+		send   error
+		routed bool
+		reason Code
+	}{
+		"no route":            {os.NewSyscallError("sendto", syscall.ENETUNREACH), false, HubOffline},
+		"a route after all":   {os.NewSyscallError("sendto", syscall.ENETUNREACH), true, Unreachable},
+		"the firewall":        {os.NewSyscallError("sendto", syscall.EPERM), false, Unreachable},
+		"an answer is enough": {nil, false, ""},
+	} {
+		n := &network{send: c.send, answer: echoBack(ipv4.ICMPTypeEchoReply)}
+		p := pinging(n)
+		p.routed = func() bool { return c.routed }
+		if got := p.Probe(t.Context(), pingSpec("203.0.113.9")); got.Error != c.reason {
+			t.Error(name, got.Error, "want", c.reason)
+		}
+	}
+}
