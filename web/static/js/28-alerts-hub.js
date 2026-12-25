@@ -26,14 +26,17 @@ const hubNow = () => Date.now() + STORE.state.offset;
 const hubZone = () => STORE.state.settings?.timezone ?? 'UTC';
 const agoOf = iso => `${durationText(hubNow() - Date.parse(iso))} ago`;
 
+const ALERTS_CHANGED_BY = {'rule.state_changed': ['rules'], 'incident.changed': ['rules'], 'host.deleted': ['rules'], 'hub.status_changed': ['rules', 'channels']};
 function alertsData(){
   return {key: `alerts/${AL.rule}`, keep: 'alerts',
-    stale: (name, body) => ['rule.state_changed', 'hub.status_changed', 'incident.changed', 'host.deleted'].includes(name) || name === 'host.updated' && !!body.edited,
-    load: async get => {
-      const [rules, presets, channels, groups] = await Promise.all([pages(get, '/alert-rules'), get('/alert-rules/presets'), pages(get, '/channels'), pages(get, '/groups')]);
+    stale: (name, body) => name === 'host.updated' && body.edited ? ['rules', 'groups'] : ALERTS_CHANGED_BY[name],
+    load: async (get, had, due) => {
+      const fresh = part => !had || due.has('all') || due.has(part);
+      const read = (part, path) => fresh(part) ? pages(get, path) : had[part];
+      const [rules, channels, groups, presets] = await Promise.all([read('rules', '/alert-rules'), read('channels', '/channels'), read('groups', '/groups'), had?.presets ?? get('/alert-rules/presets').then(list => list.items)]);
       const picked = rules.some(r => r.id === AL.rule && !untouched(r)) || AL.rule === AL.fresh ? AL.rule : rules.find(r => !untouched(r))?.id;
-      const history = picked ? await get(`/alert-rules/${picked}/history`) : null;
-      return {rules, presets: presets.items, channels, groups, history: history && {id: picked, episodes: history.episodes}};
+      const history = had?.history?.id === picked && !fresh('rules') ? had.history : picked ? {id: picked, episodes: (await get(`/alert-rules/${picked}/history`)).episodes} : null;
+      return {rules, presets, channels, groups, history};
     }};
 }
 function paintAlerts(s){
@@ -42,8 +45,8 @@ function paintAlerts(s){
   const data = HUB_ALERTS, context = {now: hubNow(), hosts: s.hosts, groups: data?.groups ?? []};
   const offered = (data?.rules ?? []).find(untouched);
   RULES.splice(0, RULES.length, ...(data?.rules ?? []).filter(r => r !== offered).map(r => ruleRow(r, context)));
-  CHANNELS.splice(0, CHANNELS.length, ...(data?.channels ?? []).map(c => ({...c, kind: channelKind(c)})));
-  PRESETS.splice(0, PRESETS.length, ...(data?.presets ?? []).filter(p => p.key === 'ram_low' && p.available && (offered || !p.installed_rule_id))
+  CHANNELS.splice(0, CHANNELS.length, ...(data?.channels ?? []).map(c => ({...c, kind: channelKind(c), rule_count: RULES.filter(r => r.api.channels.some(x => x.id === c.id)).length})));
+  PRESETS.splice(0, PRESETS.length, ...(data?.presets ?? []).filter(p => p.key === 'ram_low' && p.available && (offered || !data.rules.some(r => r.preset_key === p.key)))
     .map(p => ({id: p.key, name: p.name, sub: `${p.description.replace(/\.$/, '')} · ${URG.today.name}`})));
 }
 const untouched = r => r.preset_key === 'ram_low' && !r.enabled && r.updated_at === r.created_at;

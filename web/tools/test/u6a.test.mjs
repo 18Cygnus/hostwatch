@@ -821,3 +821,59 @@ test('FR_SETUP_06 FR_METRIC_06 the first step and Create alert on a host open th
   assert.equal($('#re-metric').dataset.value, 'cpu');
   assert.equal($('#re-th').value, '85');
 });
+
+const asked = async (a, act) => {
+  await pause(500);
+  a.hub.calls.length = 0;
+  await act();
+  await pause(600);
+  return a.hub.calls.map((c) => c.key.replace(/^GET \/api\/v1\//, '')).sort();
+};
+
+test('FR_HUB_07 NFR_01 U6a_5 an event reads only what it can have changed', async (t) => {
+  const p = phone();
+  const a = await open(t, { rules: [disk({ channels: [ref(p)] }), seeded({ channels: [ref(p)] })], channels: [p] });
+  const history = 'alert-rules/rul_offline/history';
+  assert.deepEqual(await asked(a, () => a.app.go('#/alerts/rul_offline')), [history]);
+  assert.deepEqual(await asked(a, () => a.hub.push('rule.state_changed', { rule_id: 'rul_offline', state: 'ok' })), ['alert-rules', history, 'hub/status']);
+  assert.deepEqual(await asked(a, () => a.hub.push('hub.status_changed', {})), ['alert-rules', history, 'channels', 'hub/settings', 'hub/status', 'me']);
+  assert.deepEqual(await asked(a, () => a.hub.push('host.updated', { host_id: 'hst_web-1', status: 'crit', presence_state: 'offline' })), ['events']);
+  assert.deepEqual(await asked(a, () => { for (let i = 0; i < 30; i++) a.hub.push('incident.changed', { incident_id: `inc_${i}` }); }), ['alert-rules', history, 'events', 'hosts', 'hub/status']);
+});
+
+test('FR_HUB_07 U6a_5 what a failed read left out is read again', async (t) => {
+  const a = await open(t, { rules: [disk()] });
+  await pause(500);
+  a.hub.rules[0].name = 'renamed elsewhere';
+  a.hub.routes['GET /api/v1/alert-rules'] = () => problem(429, 'rate_limited');
+  a.hub.push('rule.state_changed', { rule_id: 'rul_disk', state: 'ok' });
+  await pause(500);
+  delete a.hub.routes['GET /api/v1/alert-rules'];
+  await until(() => a.text('.arow').includes('renamed elsewhere'), 'the retry');
+});
+
+test('FR_HUB_07 U6a_5 a change that arrives while the screen is being read is read too', async (t) => {
+  const a = await open(t, { rules: [disk()] });
+  await pause(500);
+  let answer;
+  const first = JSON.stringify({ items: [{ ...a.hub.rules[0], name: 'first' }], next_cursor: null });
+  a.hub.routes['GET /api/v1/alert-rules'] = () => new Promise((resolve) => { answer = () => resolve(new Response(first)); });
+  a.hub.push('rule.state_changed', { rule_id: 'rul_disk', state: 'ok' });
+  await until(() => answer, 'the read');
+  delete a.hub.routes['GET /api/v1/alert-rules'];
+  a.hub.rules[0].name = 'second';
+  a.hub.push('rule.state_changed', { rule_id: 'rul_disk', state: 'ok' });
+  await pause(20);
+  answer();
+  await until(() => a.text('.arow').includes('second'), 'the second change');
+});
+
+test('FR_NOTIF_02 U6a_5 a channel counts the rules the list shows, after another tab changes them', async (t) => {
+  const p = phone();
+  const a = await open(t, { channels: [{ ...p, rule_count: 9 }], rules: [disk({ channels: [ref(p)] }), seeded()] });
+  await a.channelsTab();
+  assert.match(a.text('.a-chan'), /· 1 rule$|· 1 rule(?!s)/);
+  a.hub.rules[1].channels = [ref(p)];
+  a.hub.push('rule.state_changed', { rule_id: 'rul_offline', state: 'ok' });
+  await until(() => a.text('.a-chan').includes('2 rules'), 'the count');
+});

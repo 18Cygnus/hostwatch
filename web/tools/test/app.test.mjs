@@ -526,7 +526,7 @@ test('FR_HUB_07 an event that arrives while the hosts are fetched wins over the 
   await new Promise((resolve) => setTimeout(resolve, 100));
   let answer;
   hub.routes['GET /api/v1/hosts'] = () => new Promise((resolve) => { answer = () => resolve(new Response(JSON.stringify({ items: [host('web-1')], next_cursor: null }))); });
-  hub.push('hub.status_changed', {});
+  hub.push('incident.changed', {});
   await until(() => answer, 'the request');
   hub.push('host.updated', { host_id: 'hst_web-1', status: 'ok', presence_state: 'online', latest: { ...hub.hosts[0].latest, cpu_pct: 66 } });
   await app.settle();
