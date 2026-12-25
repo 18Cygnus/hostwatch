@@ -84,7 +84,7 @@ function route(){
   if (enterUp) U.drawer = !!history.state?.drawer;
   enterLogs = S.route === 'logs' && prevRoute !== 'logs';
   enterAl = S.route === 'alerts' && prevRoute !== 'alerts';
-  if (enterAl){ U.drawer = false; AL.menu = false; }
+  if (enterAl){ U.drawer = !!history.state?.drawer; AL.menu = false; }
   if (S.route === 'uptime'){ if (parts[1] && (!DEMO || cById(parts[1]))) S.check = parts[1]; LAST.uptime = '#/uptime' + (S.check ? '/' + S.check : ''); }
   if (S.route === 'alerts'){ if (parts[1] && (!DEMO || rById(parts[1]))){ if (!enterAl) AL.lastRule = null; AL.rule = parts[1]; } LAST.alerts = '#/alerts/' + AL.rule; }   // a rule picked under a filter is the one All comes back to (C20)
   if (S.route === 'incidents' && !DEMO) hubRouteIncident(parts[1]);

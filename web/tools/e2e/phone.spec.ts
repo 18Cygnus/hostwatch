@@ -478,4 +478,33 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await expect.soft(drawer(page)).toContainText(failing[0], { timeout: 2000 });
     await page.context().close();
   });
+
+  test('FR_UI_01 Y2 Back closes the rule, Forward and reload bring it back, and after the close button Back is not dead', async ({ browser }) => {
+    const page = await phonePage(browser);
+    await visit(page, 'overview');
+    for (const round of [1, 2]) {
+      await page.locator('#mnav [data-act=mmore]').click();
+      await page.locator('.msheet [data-ms-nav=alerts]').click();
+      const row = page.locator('.arow', { hasText: ruleName });
+      await row.click();
+      await expect(drawer(page)).toBeVisible();
+      await page.goBack();
+      await page.waitForTimeout(500);
+      const got = { drawer: await drawer(page).count(), hash: await page.evaluate(() => location.hash.split('/')[1]) };
+      measured(`Y2 back ${round}`, got);
+      expect.soft(got).toEqual({ drawer: 0, hash: 'alerts' });
+      await page.goForward();
+      await expect.soft(drawer(page)).toBeVisible({ timeout: 2000 });
+      await page.reload();
+      await expect.soft(drawer(page)).toBeVisible({ timeout: 5000 });
+      await page.locator('.u-close').click({ timeout: 3000 }).catch(() => {});
+      await expect.soft(drawer(page)).toHaveCount(0, { timeout: 2000 });
+      await page.goBack();
+      await page.waitForTimeout(500);
+      const after = await page.evaluate(() => location.hash.split('/')[1]);
+      measured(`Y2 back after close ${round}`, after);
+      expect.soft(after).toBe('overview');
+    }
+    await page.context().close();
+  });
 });

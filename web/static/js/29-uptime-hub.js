@@ -345,20 +345,23 @@ for (const [name, hub] of Object.entries({urun: runCheck, upause: id => pauseChe
   const demo = ACT[name];
   ACT[name] = arg => (DEMO ? demo : hub)(arg);
 }
-const openRow = ACT.ucheck;
-ACT.ucheck = id => {
-  const width = document.getElementById('view').clientWidth;
-  if (DEMO || !width || width > 760) return openRow(id);
+const narrow = () => { const width = document.getElementById('view').clientWidth; return width > 0 && width <= 760; };
+function openDetail(page, id){
+  const hash = `#/${page}/${id}`;
   if (!history.state?.drawer){
     history.replaceState({list: true}, '', location.hash);
-    history.pushState({drawer: true}, '', '#/uptime/' + id);
-  } else history.replaceState({drawer: true}, '', '#/uptime/' + id);
+    history.pushState({drawer: true}, '', hash);
+  } else history.replaceState({drawer: true}, '', hash);
   U.anim = !document.querySelector('.usplit[data-open]') && lastInput !== 'key' && !reduced() && !ROOT.classList.contains('still');
   U.drawer = true;
   route();
-};
+}
+for (const [name, page] of [['ucheck', 'uptime'], ['arule', 'alerts']]){
+  const openRow = ACT[name];
+  ACT[name] = id => DEMO || !narrow() ? openRow(id) : openDetail(page, id);
+}
 addEventListener('popstate', e => {
-  if (DEMO || S.route !== 'uptime') return;
+  if (DEMO || !['uptime', 'alerts'].includes(S.route)) return;
   if (e.state?.list && U.drawer) closeDrawer();
   else if (e.state?.drawer && !U.drawer){ U.drawer = true; render(); }
 });
