@@ -386,6 +386,10 @@ test('FR_USER_02 an invited person joins in the browser and the token stays out 
   await guest.goto(url);
   await expect(heading(guest, 'This link does not work')).toBeVisible();
   expect(guest.url()).toBe(`${origin}/invite`);
+  const again = await page.request.post(`${origin}/api/v1/invites`, { headers: { ...headers, 'X-CSRF-Token': csrf_token }, data: { role: 'admin', email: 'lin@example.com' } });
+  await guest.goto((await again.json()).url);
+  await expect(guest.getByText('lin@example.com')).toBeVisible();
+  expect(guest.url()).toBe(`${origin}/invite`);
   expect(seen.filter((line) => !line.includes('Failed to load resource'))).toEqual([]);
   await csp();
   await context.close();

@@ -345,11 +345,9 @@ ACT.signout = async () => {
   try { await STORE.logout(); } catch (error) { showError(error); }
 };
 addEventListener('popstate', e => onStepBack?.(e.state?.step ?? 1));
-addEventListener('hashchange', e => {
-  if (location.pathname !== '/invite') return;
-  e.stopImmediatePropagation();
-  if (location.hash.startsWith('#token=')) openGate('invite');
-}, true);
+addEventListener('hashchange', () => {
+  if (location.pathname === '/invite' && location.hash.startsWith('#token=')) openGate('invite');
+});
 addEventListener('keydown', e => { if (gateScreen) e.stopImmediatePropagation(); }, true);
 gateBox().addEventListener('click', e => {
   const button = e.target.closest('[data-show]'); if (!button) return;
