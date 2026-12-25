@@ -33,7 +33,7 @@ function incidentsData(){
       const fresh = part => due.has('all') || due.has(part);
       const list = had?.list.base === base && had.list.want === want && !fresh('list') ? had.list : await readList(get, base, want);
       const pick = id ?? list.items[0]?.id;
-      const detail = !pick ? null : had?.detail?.id === pick && !fresh('detail') ? had.detail : await readDetail(get, pick);
+      const detail = !pick ? null : had?.detail?.id === pick && !fresh('detail') ? had.detail : await readDetail(get, pick).catch(error => { HUB_INC = {list, detail: HUB_INC?.detail}; throw error; });
       return {list, detail};
     }};
 }

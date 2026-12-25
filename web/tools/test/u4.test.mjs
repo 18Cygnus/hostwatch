@@ -689,3 +689,11 @@ test('FR_UI_03 U4_3 a tick or a sent message reads the open story only, an ackno
   assert.deepEqual(await since(() => { a.hub.incidentChanged(first); a.hub.incidentChanged(a.hub.incidents[1]); }), ['incidents/inc_disk']);
   assert.deepEqual(await since(() => a.hub.move(a.hub.incidents[1], 'ack')), ['incidents', 'incidents', 'incidents', 'incidents/summary', 'incidents/summary']);
 });
+
+test('FR_INC_07 U4_7 a story that cannot be read leaves the list on screen', async (t) => {
+  const a = await open(t, { incidents: [incident('one'), incident('two')], hash: '', before: (hub) => { hub.routes['GET /api/v1/incidents/inc_one'] = () => problem(500, 'internal'); } });
+  await a.app.go('#/incidents/inc_one');
+  await until(() => a.text('.story').includes('Trying again'), 'the reason');
+  assert.equal(a.rows().length, 2);
+  assert.equal(a.tab('open'), '2');
+});
