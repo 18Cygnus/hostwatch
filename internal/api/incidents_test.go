@@ -555,6 +555,22 @@ func TestFR_INC_02_5_L3_05_ReopenOfAPairThatIsNotJudgedIsRefused(t *testing.T) {
 	}
 }
 
+func TestFR_INC_02_5_L3_05_ReopenOfASilentHostWhoseRuleIgnoresNoDataIsRefused(t *testing.T) {
+	for ignore, status := range map[bool]int{false: 200, true: 409} {
+		w := newWatched(t, ruleOffline)
+		host := w.enroll(t, w.invite(t, ""), "app").HostID
+		w.report(t, host)
+		id := w.seed(t, 1, map[string]any{"subject_type": "host", "host_id": host, "rule_id": ruleOffline, "rule_kind": "host_offline",
+			"urgency": "wake", "severity": "crit", "dedup_key": ruleOffline + "|host:" + host, "status": "resolved"})
+		w.exec(t, "UPDATE alert_rules SET ignore_no_data = ?", ignore)
+		problem := ""
+		if status == 409 {
+			problem = "subject_not_evaluated"
+		}
+		w.done(t, id, "reopen", status, problem)
+	}
+}
+
 func TestFR_INC_02_L3_05_ReopenNeverMakesASecondActiveIncident(t *testing.T) {
 	w, host, first := newWatched(t, ruleDisk).diskHost(t)
 	w.used(t, host, 1)
