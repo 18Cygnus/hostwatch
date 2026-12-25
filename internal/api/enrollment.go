@@ -4,8 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json/v2"
-	"fmt"
-	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -132,11 +130,7 @@ func (v inventory) listEnrollmentTokens(w http.ResponseWriter, r *http.Request) 
 	if status != "" {
 		views = slices.DeleteFunc(views, func(t enrollmentView) bool { return t.Status != status })
 	}
-	out, err := paginate(r, views, func(t enrollmentView) string { return fmt.Sprintf("%020d%s", math.MaxInt64-t.CreatedAt.Unix(), t.ID) })
-	if err != nil {
-		return err
-	}
-	return respond(w, http.StatusOK, out)
+	return sendPage(w, r, views, func(t enrollmentView) string { return newestFirst(t.CreatedAt, t.ID) })
 }
 
 func (v inventory) getEnrollmentToken(w http.ResponseWriter, r *http.Request) error {
