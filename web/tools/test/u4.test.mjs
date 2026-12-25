@@ -536,7 +536,7 @@ test('FR_INC_07 U4_6 a change made elsewhere never moves the tab under a row tha
   const a = await open(t, { incidents: [first] });
   await a.story('web-1 disk at 93%');
   await a.press('.inbox .inc');
-  await pause(100);
+  await until(() => a.$('.split2.m-story'), 'the click');
   a.hub.move(first, 'ack');
   await until(() => a.buttons().join() === 'Mark resolved', 'acknowledged elsewhere');
   assert.equal(a.$('.ilist .tabs [aria-pressed=true]').dataset.arg, 'open');
@@ -549,11 +549,16 @@ test('FR_UI_03 U4_6 the phone list says when it is not up to date, and a redraw 
   a.hub.incidentChanged(a.hub.incidents[0]);
   await until(() => a.text('.ilist').includes('Not up to date'), 'the notice in the list');
   delete a.hub.routes['GET /api/v1/incidents'];
-  await a.press('.inbox .inc');
-  await a.story('web-1 disk at 93%');
   const view = a.$('#view');
+  view.scrollTop = 80;
+  await a.press('.inbox .inc');
+  await until(() => a.$('.split2.m-story') && view.scrollTop === 0, 'the top of the story');
+  await a.story('web-1 disk at 93%');
   view.scrollTop = 120;
   a.app.run('route()');
   await pause(50);
   assert.equal(view.scrollTop, 120);
+  a.hub.routes['GET /api/v1/incidents/inc_disk'] = () => problem(500, 'internal');
+  a.hub.incidentChanged(a.hub.incidents[0]);
+  await until(() => a.text('.story').includes('Not up to date'), 'the notice over the story');
 });

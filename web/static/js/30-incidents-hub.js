@@ -68,7 +68,7 @@ function hubRouteIncident(id){
     if (!view.querySelector(`.inbox [data-arg="${CSS.escape(id)}"]`)) INB.follow = id;
     if (isMobile()){ if (view.querySelector('.split2:not(.m-story)')) INB.scroll = view.scrollTop; queueMicrotask(() => view.scrollTop = 0); }
     S.inc = id; mIncOpen = true;
-  } else if (view.querySelector('.split2.m-story')) queueMicrotask(() => view.scrollTop = INB.scroll);
+  } else if (!id && view.querySelector('.split2.m-story')) queueMicrotask(() => view.scrollTop = INB.scroll);
   LAST.incidents = '#/incidents' + (S.inc ? '/' + S.inc : '');
   INB.hash = location.hash;
 }
