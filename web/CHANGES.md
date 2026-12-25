@@ -142,7 +142,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +@media (max-width:640px){.sys{padding:8px 14px}}
 +.ilist .inc-search{flex:none;margin:0 16px 4px}
 +.inc-more{width:100%;justify-content:center;margin-top:6px}
-+.rb-p{font-size:13.5px;line-height:1.5;padding:4px 0}
++.rb-p{font-size:13.5px;line-height:1.5;padding:4px 0;color:var(--body)}
 +.inc-live :is(h1,.lede,.fact .v,.step .s,.rb-p,.tli),.inbox .inc :is(.ttl,.h){overflow-wrap:anywhere}
 +.inc-live :is(.fact,.step .s,.cols>.block){min-width:0}
 +@container story (max-width: 600px){

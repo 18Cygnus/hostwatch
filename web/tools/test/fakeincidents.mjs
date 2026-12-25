@@ -14,7 +14,7 @@ export function withIncidents(hub, list = []) {
   hub.details = {};
   hub.people = { me: { id: 'usr_1', display_name: hub.name }, other: { id: 'usr_2', display_name: 'Grace' } };
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-  const groupOf = (i) => hub.hosts.find((h) => h.id === i.host?.id)?.group.id;
+  const groupOf = (i) => i.group_id ?? hub.hosts.find((h) => h.id === i.host?.id)?.group.id;
   const scoped = (query) => hub.incidents.filter((i) => i.urgency !== 'log' && (!query.get('group_id') || groupOf(i) === query.get('group_id')));
   hub.incidentChanged = (i, change = 'updated') => hub.streams.at(-1)?.open && hub.push('incident.changed', { incident_id: i.id, change, status: i.status, severity: i.severity, host_id: i.host?.id ?? null, check_id: i.check?.id ?? null });
   hub.open = (i) => {

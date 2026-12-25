@@ -1,9 +1,9 @@
 const INC_PAGE = 50;
-const INB = {q: '', typed: '', want: INC_PAGE, follow: null, busy: false, timer: 0, scroll: 0, hash: ''};
+const INB = {q: '', typed: '', want: INC_PAGE, follow: null, busy: false, acted: 0, timer: 0, scroll: 0, hash: ''};
 const STEP_WANT = new Map();
 let HUB_INC = null;
 
-const groupIdOf = name => [...STORE.state.hosts.values()].find(h => h.group.name === name)?.group.id ?? '';
+const groupIdOf = name => name === 'All' ? '' : [...STORE.state.hosts.values()].find(h => h.group.name === name)?.group.id ?? '';
 const listBase = () => `${S.tab}|${groupIdOf(S.scope)}|${INB.q}`;
 
 async function readList(get, base, want){
@@ -28,13 +28,13 @@ const readDetail = (get, id) => get(`/incidents/${encodeURIComponent(id)}`).then
 function incidentsData(){
   const id = S.inc, base = listBase(), want = INB.want;
   return {key: `incidents/${base}|${want}/${id}`, keep: 'incidents', everyMs: 60000,
-    stale: (name, body) => name === 'incident.changed' ? (body.incident_id === id ? ['list', 'detail'] : ['list']) : (name === 'host.deleted' || name === 'host.updated' && body.edited) && ['list', 'detail'],
-    load: async (get, had, due) => {
-      const fresh = part => due.has('all') || due.has(part);
+    stale: (name, body) => name === 'incident.changed' ? (body.incident_id === id ? ['list', 'detail'] : ['list']) : name === 'host.updated' && body.edited && ['list', 'detail'],
+    load: async function load(get, had, due){
+      const acted = INB.acted, fresh = part => due.has('all') || due.has(part);
       const list = had?.list.base === base && had.list.want === want && !fresh('list') ? had.list : await readList(get, base, want);
       const pick = id ?? list.items[0]?.id;
       const detail = !pick ? null : had?.detail?.id === pick && !fresh('detail') ? had.detail : await readDetail(get, pick);
-      return {list, detail};
+      return acted === INB.acted ? {list, detail} : load(get, had, due);
     }};
 }
 
@@ -47,17 +47,17 @@ function paintIncidents(s){
   if (!s.me){ HUB_INC = null; STEP_WANT.clear(); Object.assign(INB, {q: '', typed: '', want: INC_PAGE, busy: false}); }
   else if (s.screen?.key.startsWith('incidents/') && s.screen.data) HUB_INC = s.screen.data;
   const detail = HUB_INC?.detail;
-  if (detail && INB.follow === detail.id){
+  if (s.screen?.data && detail && INB.follow === detail.id){
     INB.follow = null;
     if (detail.incident){
       S.tab = detail.incident.status;
       const group = STORE.state.hosts.get(detail.incident.host?.id)?.group.name;
-      if (group && S.scope !== 'All' && group !== S.scope) S.scope = 'All';
+      if (group && S.scope !== 'All' && group !== S.scope && !HUB_INC.list.items.some(i => i.id === detail.id)) S.scope = 'All';
     }
   }
   if (S.route === 'incidents' && !S.inc && HUB_INC?.list.base === listBase()) S.inc = HUB_INC.list.items[0]?.id ?? null;
   const shown = new Map((s.incidents?.items ?? []).map(i => [i.id, i]));
-  if (detail?.incident) shown.set(detail.id, detail.incident);
+  if (S.route === 'incidents' && detail?.incident) shown.set(detail.id, detail.incident);
   INC.splice(0, INC.length, ...[...shown.values()].map(incidentRow));
 }
 const hubRows = () => [...(HUB_INC?.list.items ?? []).map(incidentRow), ...INC];
@@ -88,7 +88,7 @@ const closedText = i => i.resolve_reason === 'recovered' ? 'Recovered by itself.
   : CLOSED_BY[i.resolve_reason] ? `Closed because ${CLOSED_BY[i.resolve_reason]}.` : 'Closed.';
 
 function hubChartHTML(chart, incident){
-  if (!chart?.values.some(fin)) return '';
+  if (!chart) return '';
   const W = 760, H = 130, percent = ['cpu', 'disk', 'mem_available'].includes(incident.metric_key), threshold = chart.threshold;
   const max = percent ? 100 : Math.max(1, ...chart.values.filter(fin), threshold ?? 0) * 1.15;
   const from = Date.parse(chart.from), to = Date.parse(chart.to), zone = hubZone();
@@ -108,13 +108,13 @@ const tickedSteps = detail => detail.runbook_steps.map((_, n) => STEP_WANT.get(`
 function runbookHTML(detail){
   const ticked = tickedSteps(detail), held = readOnly() ? html`aria-disabled="true" title="${RO_WHY}"` : '';
   let n = 0;
-  const lines = detail.runbook.split('\n').map(line => line.replace(/\r+$/, '')).map(line => {
+  const lines = detail.runbook.split('\n').map(line => {
     if (!line.startsWith('- ')) return line.trim() ? html`<p class="rb-p">${stepHTML(line)}</p>` : '';
     const at = n++, inner = html`<span class="box"><span class="n num">${at + 1}</span>${I.check}</span><span class="s">${stepHTML(line.slice(2))}</span>`;
     return CAN_WRITE ? html`<button class="step btn" role="checkbox" aria-checked="${ticked[at]}" data-act="check" data-arg="${at}" ${held}>${inner}</button>`
       : html`<div class="step" role="checkbox" aria-readonly="true" aria-checked="${ticked[at]}">${inner}</div>`;
   });
-  return detail.runbook.trim() ? lines : html`<p class="mu rb-p">This rule has no runbook.</p>`;
+  return detail.runbook.trim() ? lines : html`<p class="mu p-soon">This rule has no runbook.</p>`;
 }
 const fact = (label, value, mono) => html`<div class="fact"><div class="l">${label}</div><div class="v${mono ? ' mono' : ''}">${value}</div></div>`;
 const factLink = (act, arg, text) => html`<button class="hostlink" data-act="${act}" data-arg="${arg}">${text}${I.arrow}</button>`;
@@ -135,7 +135,7 @@ function detailHTML(detail){
       <h1>${i.title}</h1><p class="lede">${i.lede}</p>
       <div class="facts">
         ${i.host ? fact('Host', host ? factLink('tohost', i.host.id, i.host.name) : `${i.host.name} (deleted)`) : ''}
-        ${i.check ? fact('Check', PENDING.has('uptime') || i.resolve_reason === 'check_deleted' ? i.check.name : factLink('ucheck', i.check.id, i.check.name)) : ''}
+        ${i.check ? fact('Check', i.resolve_reason === 'check_deleted' ? `${i.check.name} (deleted)` : PENDING.has('uptime') ? i.check.name : factLink('ucheck', i.check.id, i.check.name)) : ''}
         ${host?.address ? fact('Address', host.address, true) : ''}
         ${where ? fact('Where', where) : ''}
         ${fact('Alert rule', i.rule.id ? factLink('incrule', i.rule.id, CAN_WRITE ? 'Edit rule' : 'View rule') : `${i.rule.name} (deleted)`)}</div>
@@ -170,7 +170,7 @@ function hubIncidentsHTML(){
   const want = mIncOpen || !isMobile() ? LAST.incidents : '#/incidents';
   if (location.hash === INB.hash && want !== INB.hash) history.replaceState(null, '', INB.hash = want);
   const list = HUB_INC?.list, group = groupIdOf(S.scope), counts = list?.base.split('|')[1] === group ? list.counts : null;
-  const searchable = INB.q || INB.typed || list?.more || counts?.[S.tab] > INC_PAGE;
+  const searchable = INB.q || INB.typed || counts?.[S.tab] > INC_PAGE;
   return html`<div class="split2${mIncOpen ? ' m-story' : ''}"><div class="ilist" data-of="${listBase()}">${healthHTML()}
     ${incTabsHTML(status => counts?.[status] ?? '')}
     ${searchable ? html`<label class="search inc-search">${I.search}<input id="iq" type="search" placeholder="Search incident titles" value="${INB.typed}" autocomplete="off" aria-label="Search incident titles"></label>` : ''}
@@ -188,6 +188,7 @@ function keepIncident(incident){
     if (s.incidents) s.incidents.open += (incident.status === 'open') - (had.status === 'open');
   }
   if (s.incidents) s.incidents.items = s.incidents.items.map(i => i.id === incident.id ? incident : i);
+  INB.acted++;
   paintIncidents(s);
 }
 const readIncident = id => STORE.request('GET', `/incidents/${id}`).then(detail => detail.incident, () => null);
@@ -198,7 +199,7 @@ const MOVES = {ack: ['acknowledge', 'Acknowledged'], resolved: ['resolve', 'Reso
 
 async function hubMove(to){
   const id = S.inc;
-  if (INB.busy || !MOVES[to] || HUB_INC?.detail?.id !== id) return;
+  if (HUB_INC?.detail?.id !== id) return;
   const [verb, done] = MOVES[to];
   INB.busy = true; render();
   try {
@@ -223,7 +224,7 @@ async function hubMove(to){
 }
 async function hubStep(n){
   const detail = HUB_INC?.detail;
-  if (readOnly() || detail?.id !== S.inc) return;
+  if (detail?.id !== S.inc) return;
   const key = `${detail.id}/${n}`, sending = STEP_WANT.has(key);
   STEP_WANT.set(key, !tickedSteps(detail)[n]);
   render();
@@ -235,6 +236,7 @@ async function hubStep(n){
       answer = await STORE.request('PUT', `/incidents/${detail.id}/runbook/${n}`, {checked: sent});
     } while (STEP_WANT.get(key) !== sent);
     const kept = HUB_INC?.detail;
+    INB.acted++;
     STORE.pull(['detail']);
     if (kept?.id === detail.id) kept.checked_steps = [...kept.checked_steps.filter(x => x !== n), ...answer.checked_steps.includes(n) ? [n] : []];
   } catch (error) { showError(error); }

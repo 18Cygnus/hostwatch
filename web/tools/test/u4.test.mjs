@@ -166,14 +166,14 @@ test('FR_INC_02 U4_2 a double press sends one request', async (t) => {
   assert.equal(a.hub.calls.filter((c) => c.key.startsWith('POST /api/v1/incidents/')).length, 1);
 });
 
-const RUNBOOK = `Check what filled it.\r\n- Run \`du -sh /var/*\`\n\n- Rotate old logs\n- ${EVIL}\nThen tell the team.`;
+const RUNBOOK = `Check what filled it.\r\n- Run \`du -sh /var/*\`\r\n\n- Rotate old logs\n- ${EVIL}\n-not a step\nThen tell the team.`;
 
 test('FR_INC_06 FR_UI_14 U4_3 the runbook keeps its prose, code and steps, and every tick is stored and seen', async (t) => {
   const first = incident('disk', { title: 'web-1 disk at 93%' });
   const a = await open(t, { incidents: [first], details: { inc_disk: { runbook: RUNBOOK } } });
   await a.story('web-1 disk at 93%');
   const block = () => a.$('.story .block');
-  assert.deepEqual([...block().querySelectorAll('.step, .rb-p')].map((e) => e.textContent.replace(/^\d+/, '').trim()), ['Check what filled it.', 'Run du -sh /var/*', 'Rotate old logs', EVIL, 'Then tell the team.']);
+  assert.deepEqual([...block().querySelectorAll('.step, .rb-p')].map((e) => e.textContent.replace(/^\d+/, '').trim()), ['Check what filled it.', 'Run du -sh /var/*', 'Rotate old logs', EVIL, '-not a step', 'Then tell the team.']);
   assert.equal(block().querySelector('code').textContent, 'du -sh /var/*');
   assert.equal(a.app.document.querySelector('img'), null);
   assert.match(a.text('.actbar .who'), /0 of 3 steps done/);
@@ -231,7 +231,7 @@ test('FR_INC_04 FR_INC_05 U4_4 an incident whose host, check and rule are gone r
   const timeline = Array.from({ length: 200 }, (_, i) => ({ id: `iev_${i}`, incident_id: 'inc_gone', ts: at(-i * 60000), type: 'note', text: `event ${i}`, hot: false }));
   const a = await open(t, { incidents: [gone], hash: '#/incidents/inc_gone', details: { inc_gone: { chart: null, timeline, timeline_truncated: true } } });
   await a.story('shop is failing');
-  assert.match(a.text('.story .facts'), /Host\s*old-host \(deleted\).*Check\s*shop.*Alert rule\s*Check failing \(deleted\)/);
+  assert.match(a.text('.story .facts'), /Host\s*old-host \(deleted\).*Check\s*shop \(deleted\).*Alert rule\s*Check failing \(deleted\)/);
   assert.doesNotMatch(a.text('.story .facts'), /Address|Where|Edit rule/);
   assert.equal(a.$('.story .chart'), null);
   assert.equal(a.all('.story .tli').length, 200);
@@ -266,6 +266,10 @@ test('FR_INC_05 U4_4 the chart is drawn from the hub window, with its own times 
   assert.equal(line.split('M').length, 3, 'a gap splits the line');
   assert.doesNotMatch(a.$('.story .chart').innerHTML, /NaN|Infinity/);
   assert.equal(a.$('.story .chart svg').getAttribute('aria-label'), 'Heartbeats per minute');
+  assert.ok(a.$('.story .chart rect'), 'the time since it broke is shaded');
+  a.hub.move(a.hub.incidents[0], 'resolved', null, 'recovered');
+  await until(() => a.text('.story .kicker').includes('Resolved'), 'the recovery');
+  assert.equal(a.$('.story .chart rect'), null);
 });
 
 test('FR_INC_07 FR_METRIC_07 U4_5 fleet health matches Overview and its legend opens the right host', async (t) => {
@@ -351,6 +355,7 @@ test('FR_AUTH_02 U4_7 a link from a message reaches the incident after sign-in',
   gate().querySelector('[type=submit]').click();
   await until(() => app.document.querySelector('.story h1')?.textContent === 'web-1 disk at 93%', 'the incident');
   assert.equal(app.window.location.hash, '#/incidents/inc_late');
+  assert.match(app.window.document.title, /^web-1 disk at 93% · Incidents/);
   assert.equal(app.document.querySelector('.ilist .tabs [aria-pressed=true]').dataset.arg, 'resolved');
   assert.ok(app.document.querySelector('.split2').classList.contains('m-story'));
 });
@@ -372,6 +377,10 @@ test('FR_UI_02 U4_8 a viewer reads the runbook and its ticks, with nothing to ch
   assert.deepEqual(a.all('.story [role=checkbox]').map((s) => s.getAttribute('aria-checked')), ['true', 'false']);
   assert.match(a.text('.story .facts'), /View rule/);
   assert.match(a.text('.actbar .who'), /1 of 2 steps done/);
+  a.hub.details.inc_disk.runbook = '';
+  a.hub.incidentChanged(a.hub.incidents[0]);
+  await until(() => a.text('.story .block').includes('no runbook'), 'the empty runbook');
+  assert.equal(a.$('.actbar'), null);
 });
 
 test('FR_UI_03 U4_8 offline, nothing can be changed and it says why', async (t) => {
@@ -395,10 +404,18 @@ test('FR_UI_01 U4_9 the release screen has no On call, Mute or sample data, and 
   await a.app.go('#/overview/hst_web-1');
   await until(() => a.$('.inc-link'), 'the banner');
   assert.match(a.text('.inc-link'), /Open incident: web-1 disk at 93%/);
+  a.hub.move(first, 'ack');
+  await until(() => a.text('.inc-link').includes('Acknowledged incident'), 'the acknowledged banner');
+  first.host = { id: 'hst_web-1', name: 'renamed' };
+  a.hub.hosts[0].name = 'renamed';
+  a.hub.push('host.updated', { host_id: 'hst_web-1', status: 'ok', presence_state: 'online', edited: true });
+  await until(() => a.app.run('INC[0].subject') === 'renamed', 'the new name');
+  a.hub.move(first, 'open');
+  await until(() => a.text('.inc-link').includes('Open incident'), 'open again');
   await a.press('.inc-link');
   await a.story('web-1 disk at 93%');
   a.app.run('openCmdk()');
-  assert.match(a.text('#cmdk-list'), /web-1 disk at 93%.*Open crit incident · web-1/);
+  assert.match(a.text('#cmdk-list'), /web-1 disk at 93%.*Open crit incident · renamed/);
   assert.doesNotMatch(a.text('#cmdk-list'), /hst_/);
 });
 
@@ -429,4 +446,103 @@ test('FR_INC_07 U4_8 on a phone the list comes first and an incident opens over 
   assert.match(a.text('#top'), /web-1/);
   await a.press('#top [data-act=mincback]');
   await until(() => !a.$('.split2').classList.contains('m-story'), 'the list again');
+});
+
+test('FR_INC_06 U4_2 an answer asked for before a tick is not drawn over it', async (t) => {
+  const first = incident('disk', { title: 'web-1 disk at 93%' });
+  const a = await open(t, { incidents: [first] });
+  await a.story('web-1 disk at 93%');
+  await pause(300);
+  const old = JSON.stringify({ incident: first, runbook: '- one', runbook_steps: ['one'], checked_steps: [], timeline: [], timeline_truncated: false, suppressed: [], chart: null });
+  a.hub.details.inc_disk.runbook = '- one';
+  let release_;
+  a.hub.routes['GET /api/v1/incidents/inc_disk'] = () => new Promise((resolve) => { release_ = () => resolve(new Response(old)); });
+  a.hub.incidentChanged(first);
+  await until(() => release_, 'a read in flight');
+  delete a.hub.routes['GET /api/v1/incidents/inc_disk'];
+  await a.press('.step[data-arg="0"]');
+  await until(() => a.hub.details.inc_disk.checked_steps.length === 1, 'the tick');
+  await pause(50);
+  const seen = [];
+  new a.app.window.MutationObserver(() => seen.push(a.$('.step[data-arg="0"]')?.getAttribute('aria-checked'))).observe(a.$('#view'), { childList: true, subtree: true });
+  release_();
+  await pause(400);
+  assert.ok(!seen.includes('false'), seen.join());
+  assert.equal(a.$('.step[data-arg="0"]').getAttribute('aria-checked'), 'true');
+});
+
+test('FR_INC_07 U4_6 the All scope is not a group that happens to be named All', async (t) => {
+  const odd = host('web-1', { group: { id: 'grp_2', name: 'All' } }), edge = host('edge-1', { group: { id: 'grp_3', name: 'Edge' } });
+  const inOtherGroup = incident('check', { title: 'shop is failing', subject_type: 'check', check: { id: 'chk_1', name: 'shop' }, host: { id: 'hst_edge-1', name: 'edge-1' } });
+  const a = await open(t, { hosts: [odd, edge], incidents: [inOtherGroup, incident('web', { title: 'web', opened_at: at(-9 * 60000) })] });
+  await until(() => a.rows().length === 2, 'both groups');
+  assert.ok(a.calls('GET /api/v1/incidents').every((c) => !new URLSearchParams(c.search).has('group_id')));
+});
+
+test('FR_AUTH_02 U4_7 a link to an incident outside the scope widens it', async (t) => {
+  const edge = host('edge-1', { group: { id: 'grp_2', name: 'Edge' } });
+  const a = await open(t, { hosts: [host('web-1'), edge], incidents: [incident('web', { title: 'web' })] });
+  await a.story('web');
+  await a.press('#side [data-act=scope][data-arg=Edge]');
+  await until(() => a.text('.inbox') === 'Nothing here.', 'the empty scope');
+  await a.app.go('#/incidents/inc_web');
+  await a.story('web');
+  await until(() => a.app.run('S.scope') === 'All', 'the wider scope');
+});
+
+test('FR_INC_07 U4_6 more than one page of the hub is read in turns, and the badge counts past 200', async (t) => {
+  const a = await open(t, { incidents: fleet(230) });
+  await until(() => a.rows().length === 50, 'the first page');
+  assert.equal(a.badge(), '230');
+  for (const count of [100, 150, 200, 230]) {
+    await a.press('[data-act=incmore]');
+    await until(() => a.rows().length === count, `${count} rows`);
+  }
+  assert.equal(new Set(a.rows()).size, 230);
+});
+
+test('FR_INC_07 U4_6 a row of the scoped list keeps the scope, whatever group its host is in', async (t) => {
+  const edge = host('edge-1', { group: { id: 'grp_2', name: 'Edge' } });
+  const shop = incident('shop', { title: 'shop is failing', group_id: 'grp_2', subject_type: 'check', check: { id: 'chk_1', name: 'shop' } });
+  const a = await open(t, { hosts: [host('web-1'), edge], incidents: [shop], hash: '' });
+  await a.press('#side [data-act=scope][data-arg=Edge]');
+  await a.app.go('#/incidents');
+  await a.story('shop is failing');
+  await a.press('.inbox .inc');
+  await pause(100);
+  assert.equal(a.app.run('S.scope'), 'Edge');
+});
+
+test('FR_UI_03 U4_6 a story the hub cannot read again says it is not up to date', async (t) => {
+  const first = incident('disk', { title: 'web-1 disk at 93%' });
+  const a = await open(t, { incidents: [first] });
+  await a.story('web-1 disk at 93%');
+  a.hub.routes['GET /api/v1/incidents/inc_disk'] = () => problem(500, 'internal');
+  a.hub.incidentChanged(first);
+  await until(() => a.text('.story').includes('Not up to date'), 'the notice');
+  assert.equal(a.text('.story h1'), 'web-1 disk at 93%');
+});
+
+test('FR_AUTH_02 U4_8 a lost session forgets the incidents it had read', async (t) => {
+  const a = await open(t, { incidents: [incident('disk', { title: 'web-1 disk at 93%' })] });
+  await a.story('web-1 disk at 93%');
+  a.hub.signedIn = false;
+  a.hub.push('bye', {});
+  await until(() => a.app.document.getElementById('gate').textContent.includes('Sign in'), 'the sign-in page');
+  assert.equal(a.app.run('HUB_INC'), null);
+  assert.equal(a.app.run('INC.length'), 0);
+});
+
+test('FR_INC_07 U4_6 coming back to an incident that changed meanwhile puts the tab where it is now', async (t) => {
+  const first = incident('disk', { title: 'web-1 disk at 93%' });
+  const a = await open(t, { incidents: [first] });
+  await a.story('web-1 disk at 93%');
+  await a.app.go('#/overview');
+  await pause(300);
+  a.hub.move(first, 'ack');
+  await until(() => a.app.run('INC[0].status') === 'ack', 'the news');
+  await pause(300);
+  await a.app.go('#/incidents/inc_disk');
+  await until(() => a.buttons().join() === 'Mark resolved', 'the fresh story');
+  await until(() => a.$('.ilist .tabs [aria-pressed=true]').dataset.arg === 'ack', 'its tab');
 });
