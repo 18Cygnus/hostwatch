@@ -143,7 +143,7 @@ function detailHTML(detail){
       ${hubChartHTML(detail.chart, i)}
       <div class="cols">
         <div class="block"><h3>Runbook</h3>${runbookHTML(detail)}</div>
-        <div class="block"><h3>Timeline</h3><div class="tl">${detail.timeline.map(e => html`<div class="tli ${e.hot ? 'hot' : ''}"><time class="mono">${hubWhen(e.ts)}</time>${e.text}</div>`)}</div>${detail.timeline_truncated ? html`<p class="mu">Older events are not shown.</p>` : ''}</div>
+        <div class="block"><h3>Timeline</h3><div class="tl">${detail.timeline.map(e => html`<div class="tli ${e.hot ? 'hot' : ''}"><time class="mono">${hubWhen(e.ts)}</time>${e.text}</div>`)}</div>${detail.timeline_truncated ? html`<p class="mu">Some events between the opening and the latest ones are not shown.</p>` : ''}</div>
       </div></div>${incidentActionsHTML(detail)}`;
 }
 const incBars = (...sizes) => sizes.map(([height, width]) => html`<i class="sk-b" style="height:${height}px;width:${width}%"></i>`);
