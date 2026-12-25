@@ -545,3 +545,115 @@ test('FR_UI_01 B5 a host silent for more than a year says which year it stopped'
   assert.equal(said('2025-12-23T09:00:00Z'), '23 Dec 09:00:00');
   assert.equal(said('2025-01-02T15:04:00Z'), '2 Jan 2025 15:04:00');
 });
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('FR_UI_03 C1 a host chart kept from before says when it could not be read again', async (t) => {
+  const { app, hub } = await open(t);
+  app.$('tr.row').click();
+  await until(() => app.$('.detail path[data-m="cpu-line"][d^="M"]'), 'the chart');
+  await app.go('#/overview');
+  await sleep(300);
+  hub.routes['GET /api/v1/hosts/hst_web-1/series'] = () => new Response('<html>504</html>', { status: 504 });
+  app.$('tr.row').click();
+  await until(() => app.$('.detail .ch-note')?.textContent === 'Not up to date. Trying again.', 'the note', 3000);
+  assert.ok(app.$('.detail path[data-m="cpu-line"]').getAttribute('d').startsWith('M'));
+});
+
+const two = () => [
+  BOARD[0],
+  incident('a', { title: 'first ack', status: 'ack', acked_by: ada, acked_at: at(), opened_at: at(-60_000) }),
+  incident('b', { title: 'second ack', status: 'ack', acked_by: ada, acked_at: at(), opened_at: at(-120_000) }),
+];
+
+test('FR_INC_07 C2 a row picked from kept data gives way when the fresh list no longer has it', async (t) => {
+  const a = await inbox(t, two());
+  a.tab('ack');
+  await a.shows('first ack');
+  await sleep(200);
+  a.tab('open');
+  await a.shows('open one');
+  a.hub.move(a.hub.incidents[1], 'resolved', ada);
+  await sleep(400);
+  a.tab('ack');
+  await until(() => a.titles().join() === 'second ack', 'the fresh list');
+  await until(() => a.$('.story h1')?.textContent === 'second ack', 'its story', 3000);
+  assert.equal(a.$('.inbox [aria-current=true] .ttl').textContent, 'second ack');
+});
+
+test('FR_INC_07 C3 opening a row again does not bring back the list kept with it', async (t) => {
+  const resolved = (id, minutes) => incident(id, { title: `${id} done`, status: 'resolved', resolve_reason: 'manual', resolved_by: ada, resolved_at: at(), opened_at: at(-minutes * 60_000) });
+  const a = await inbox(t, [BOARD[0], resolved('one', 3), resolved('two', 2)]);
+  a.tab('resolved');
+  await a.shows('two done');
+  a.$('.inbox [data-arg=inc_one]').click();
+  await a.shows('one done');
+  a.hub.open(resolved('three', 1));
+  await until(() => a.titles().length === 3, 'the third');
+  for (const path of ['/api/v1/incidents', '/api/v1/incidents/summary', '/api/v1/incidents/inc_two']) a.hub.routes[`GET ${path}`] = () => new Promise(() => {});
+  a.$('.inbox [data-arg=inc_two]').click();
+  await flush();
+  assert.deepEqual(a.titles(), ['three done', 'two done', 'one done']);
+  assert.equal(a.$('.story h1').textContent, 'two done');
+});
+
+test('FR_UI_03 C6 only the last twenty views are kept', async (t) => {
+  const a = await screens(t);
+  for (let i = 0; i < 22; i += 1) a.answers.set(`v${i}`, `data ${i}`);
+  for (let i = 0; i < 22; i += 1) await a.show(`v${i}`);
+  const kept = (key) => {
+    a.answers.set(key, new Promise(() => {}));
+    a.store.show(a.view(key));
+    return a.data() !== null;
+  };
+  assert.deepEqual([kept('v0'), kept('v1'), kept('v2'), kept('v20')], [false, false, true, true]);
+});
+
+test('FR_AUTH_04 D1 another account on the same page reloads it', async () => {
+  const run = api();
+  let id = 'usr_1', reloads = 0;
+  const client = { me: async () => ({ user: { id } }), get: async (url) => (url === '/hub/status' ? { now: new Date().toISOString(), version: '1' } : { items: [] }) };
+  const store = run('createStore')({ client, reload: () => { reloads += 1; }, onChange: () => {}, connect: () => ({ open() {}, stop() {}, wake() {} }) });
+  await store.load();
+  await store.retry();
+  assert.equal(reloads, 0);
+  id = 'usr_2';
+  await store.retry();
+  assert.equal(reloads, 1);
+});
+
+test('FR_ALERT_04 D2 asking for a preview keeps the views shown before', async (t) => {
+  const a = await screens(t);
+  a.answers.set('a', 'a1').set('b', 'b1');
+  await a.show('a');
+  await a.show('b');
+  await a.store.request('POST', '/alert-rules/preview', {});
+  a.answers.set('a', new Promise(() => {}));
+  a.store.show(a.view('a'));
+  assert.equal(a.data(), 'a1');
+});
+
+test('FR_UI_13 D3 the arrow keys do not pick a row of the tab that was just left', async (t) => {
+  const a = await inbox(t);
+  a.hang();
+  a.tab('ack');
+  await flush();
+  assert.ok(a.$('.inbox[inert]'));
+  a.app.document.body.dispatchEvent(new a.app.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+  await flush();
+  assert.equal(a.app.window.location.hash.includes('inc_new'), false);
+  assert.equal(a.app.run('S.inc'), null);
+});
+
+test('FR_INC_07 Z3 a row never opened holds the story shown before on a desktop, and draws the skeleton at once on a phone', async (t) => {
+  const open2 = [BOARD[0], incident('next', { title: 'next open', opened_at: at(-600_000) })];
+  for (const narrow of [false, true]) {
+    const a = await inbox(t, open2);
+    if (narrow) a.app.window.matchMedia = (query) => ({ matches: query === '(max-width: 640px)', addEventListener() {}, removeEventListener() {} });
+    a.hang();
+    a.$('.inbox [data-arg=inc_next]').click();
+    await flush();
+    assert.deepEqual([a.$('.story h1')?.textContent ?? null, !!a.$('.story[inert]'), a.$('.inbox[inert]')], narrow ? [null, false, null] : ['open one', true, null], `narrow ${narrow}`);
+    await until(() => a.$('.story .sk-page') && !a.$('.story[inert]'), 'the skeleton', 1000);
+  }
+});
