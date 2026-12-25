@@ -571,6 +571,7 @@ test('FR_ALERT_11 U5 a failing-check rule can be narrowed to one check', async (
   a.hub.rules = [failing, cert];
   await a.app.go('#/alerts/rul_fail');
   await until(() => /Billing API/.test(a.text('#asent')), 'the name in the sentence');
+  assert.equal(a.app.run('CHECKS.length'), 0);
   assert.match(a.text(`.arow[data-arg=rul_fail]`), /Billing API/);
   await a.press('[data-act=aedit]');
   await until(() => a.$('#re-scope'), 'the scope');

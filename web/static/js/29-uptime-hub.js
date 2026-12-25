@@ -1,4 +1,4 @@
-let HUB_CHECKS = [], HUB_UPTIME = null, fillingDays = false, daysRedraw = 0, noIncidents = false;
+let HUB_CHECKS = [], HUB_UPTIME = null, fillingDays = false, daysRedraw = 0, incidentsUnsupported = false;
 const DAYS = new Map(), RUNNING = new Set(), PAUSING = new Set(), HELD = new Map(), PAUSE_TOASTS = new Map();
 const TYPE_NAMES = {http: 'HTTP', tcp: 'TCP', icmp: 'Ping'};
 const CHECK_ERRORS = {
@@ -60,16 +60,16 @@ function uptimeData(){
         !key ? null : !fresh('summary') && had.summary?.key === key ? had.summary : get(`/checks/summary?${key}`).then(body => ({key, ...body})),
         own('detail', had?.detail, `/checks/${id}`),
         own('detail', had?.series, `/checks/${id}/series?range=24h`),
-        noIncidents ? null : !fresh('incidents') && had.incidents?.id === id ? had.incidents : orNull(get(id ? `/incidents?check_id=${id}&limit=20` : '/incidents?limit=1')).then(body => { noIncidents = !body; return body && {id, items: body.items}; }),
+        incidentsUnsupported ? null : !fresh('incidents') && had.incidents?.id === id ? had.incidents : orNull(get(id ? `/incidents?check_id=${id}&limit=20` : '/incidents?limit=1')).then(body => { incidentsUnsupported = !body; return body && {id, items: body.items}; }),
       ]);
       if (detail) keepDays(id, detail.check.status, detail.history_90d);
       return {list, sparks, summary, detail, series, incidents};
     }};
 }
 function paintUptime(s){
-  if (!s.me){ HUB_CHECKS = []; HUB_UPTIME = null; noIncidents = false; DAYS.clear(); HELD.clear(); }
+  if (!s.me){ HUB_CHECKS = []; HUB_UPTIME = null; incidentsUnsupported = false; DAYS.clear(); HELD.clear(); }
   else if (s.screen?.data && s.screen.key.startsWith('uptime/')){ HUB_UPTIME = s.screen.data; HUB_CHECKS = HUB_UPTIME.list; }
-  else if (s.screen?.data?.checks) HUB_CHECKS = [...HUB_CHECKS.filter(c => c.host?.id !== s.screen.key.split('/')[1]), ...s.screen.data.checks];
+  else if (s.screen?.data && s.screen.key.startsWith('host/')) HUB_CHECKS = [...HUB_CHECKS.filter(c => c.host?.id !== s.screen.key.split('/')[1]), ...s.screen.data.checks];
   listRows();
   if (s.phase === 'ready') fillDays();
 }
@@ -263,9 +263,9 @@ function hubUptimeHTML(){
     return error ? html`<p class="mu u-none">${error.message} Trying again.</p>` : renderSkeleton();
   }
   const scoped = CHECKS.filter(cInScope), list = shownRows(CHECKS), active = scoped.filter(c => !c.paused);
-  const loaded = STORE.state.screen?.data != null, gone = loaded && !!S.check && !cById(S.check);
-  const c = gone || S.check && !cById(S.check) ? null : pickedRow(CHECKS);
-  if (c || cById(S.check)) S.check = c?.id ?? null;
+  const missing = !!S.check && !cById(S.check), gone = missing && STORE.state.screen?.data != null;
+  const c = missing ? null : pickedRow(CHECKS);
+  if (!missing) S.check = c?.id ?? null;
   const want = '#/uptime' + (S.check ? '/' + S.check : '');
   if (location.hash !== want && location.hash === routedHash){ history.replaceState(null, '', want); LAST.uptime = routedHash = want; }
   const failing = active.filter(cFails).length;
@@ -284,7 +284,7 @@ function hubUptimeHTML(){
         <div class="uhead"><span>Check</span><span>Response<span class="u-h24"> · 24h</span></span><span>Last 90 days</span><span class="r">Uptime</span><span>Checked</span></div>
         ${list.length ? groupsOf(list).map(g => [html`<div class="ugrp">${g}</div>`, list.filter(x => x.group === g).map(checkRowHTML)]) : html`<p class="mu u-none">${CHECKS.length ? 'No checks match.' : 'No checks yet.'}</p>`}
       </div>
-      <div class="udet" role="region" aria-label="Check detail">${c || gone ? html`<button class="u-close btn" data-act="uclose" aria-label="Close detail">${I.x}</button>` : ''}${S.check && !c && !gone ? html`<p class="mu u-none">Loading…</p>` : hubDetailHTML(c, gone)}</div>
+      <div class="udet" role="region" aria-label="Check detail">${c || gone ? html`<button class="u-close btn" data-act="uclose" aria-label="Close detail">${I.x}</button>` : ''}${missing && !gone ? html`<p class="mu u-none">Loading…</p>` : hubDetailHTML(c, gone)}</div>
     </div></div>`;
 }
 
@@ -402,9 +402,9 @@ function openHubCheck(id, preHost){
     if (!now.target) wrong.push(['target', 'Enter what to check: a web address, host:port or a server.']);
     for (const key of ['timeout_seconds', 'retries', 'slow_ms', 'max_redirects']) if (key in now && !/^\d{1,9}$/.test(now[key]) && !(key === 'slow_ms' && !now[key])) wrong.push([key, 'Enter a whole number.']);
     const sent = (key, value) => ['interval_seconds', 'timeout_seconds', 'retries', 'slow_ms', 'max_redirects'].includes(key) ? value === '' ? null : Number(value) : ['host_id', 'keyword'].includes(key) ? value || null : value;
-    const body = old ? {} : {type};
+    const body = old ? {} : {type}, detached = !!old && !!start.host_id;
     for (const [key, value] of Object.entries(now)){
-      if (key === 'group_id'){ if (!now.host_id && (value !== start.group_id || old && start.host_id)) body.group_id = value; }
+      if (key === 'group_id'){ if (!now.host_id && (value !== start.group_id || detached)) body.group_id = value; }
       else if (old ? value !== start[key] : value !== '') body[key] = sent(key, value);
     }
     return {wrong, body};
