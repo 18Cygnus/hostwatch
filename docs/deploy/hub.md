@@ -111,6 +111,32 @@ The commands in the README remove the hub and its data. These stay until you del
 
 `hw healthcheck` asks that address and exits 0 or 1. It takes the port from `listen`; `--url` names another address. The container image runs it as its health check. On a systemd machine run it as the hub user, which can read `hub.toml`: `sudo -u hostwatch hw healthcheck`.
 
+## Disk will fill
+
+The **Disk will fill** rule wakes you in two cases:
+
+- a mount keeps growing, is more than 70 % used and will be full within 4 hours;
+- a mount has almost no space left: 1 % or less, and at most 1 GiB.
+
+The forecast is a straight line through the last 6 hours and needs an hour of readings. A full disk is reported without waiting for them. On Linux a full disk can show about 95 % used, because some space is kept for root; the alert takes this into account.
+
+### A large nightly job can set it off
+
+A backup or another job that takes more than about a quarter of the disk and runs for an hour or longer looks like a disk that is filling up, so it can wake you every night. Under **Alerts**, open **Disk will fill** and either:
+
+- raise the number in **only once it is above**, to more than the disk reaches during the job; or
+- choose **Tell me today** or **Just log it** instead of **Wake me up**.
+
+Both change the rule for every server it watches.
+
+### Other limits
+
+- A disk that was quiet and starts to grow is reported later than 4 hours ahead: about 2 hours at 10 % an hour, minutes at 40 % an hour or more. **Disk almost full** (90 %) stays on for this.
+- After a large clean-up there can be no forecast for up to 6 hours.
+- On a server added a short while ago, a cycle longer than the readings (a log rotated every few hours) looks like growth.
+- A disk that grows in steps, for example once an hour, may never alert if the rule waits longer than 20 minutes.
+- If a mount with an open alert can no longer be read, because it was unmounted or hangs, the alert stays open until the mount is read again or you press **Mark resolved**.
+
 ## Ping checks
 
 From the next version on, ping checks need permission to send ICMP echo requests. The Compose file already gives it. With systemd, run once:
