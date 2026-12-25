@@ -62,7 +62,7 @@ test('FR_UI_01 FR_CHECK_09 FR_CHECK_10 U5_1 U5_4 U5_5 a first check from an empt
   const seen = errors(page);
   const lost = missing(page);
   const csp = await guard(page);
-  await signIn(page);
+  await signIn(page, { allow_private_targets: false });
 
   await page.goto('/#/uptime');
   await expect(page.locator('.udet')).toContainText('No checks yet');
@@ -71,8 +71,13 @@ test('FR_UI_01 FR_CHECK_09 FR_CHECK_10 U5_1 U5_4 U5_5 a first check from an empt
   await page.locator('#nc-name').fill('Shop');
   await page.locator('#nc-target').fill('http://127.0.0.1:4184');
   await page.locator('#nc-save').click();
-  await expect(page.locator('#nc-target-err')).toContainText('loopback');
+  await expect(page.locator('#nc-target-err')).toContainText('Loopback');
   await page.locator('#nc-target').fill(target);
+  await page.locator('#nc-save').click();
+  await expect(page.locator('#nc-private')).toContainText('Checks and channels may then reach machines on your own network.');
+  await page.locator('#nc-allow').click();
+  await expect(page.locator('#nc-private')).toContainText('allowed now');
+  await expect(page.locator('#nc-target')).toHaveValue(target);
   await page.locator('#nc-save').click();
   const row = page.locator('.urow', { hasText: 'Shop' });
   await expect(row).toBeVisible();
