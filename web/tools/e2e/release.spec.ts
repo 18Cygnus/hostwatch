@@ -408,8 +408,13 @@ for (const width of [390, 768, 1440]) {
     await expect(page.locator('tr.row')).toHaveCount(hosts.length);
     await expect(view(page)).not.toContainText(/NaN|null|undefined|Infinity/);
     expect.soft(await overflow(), 'overview').toEqual([]);
-    const heights = await page.locator('tr.row').evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height));
-    expect(new Set(heights.map(Math.round)).size).toBe(1);
+    const rows = await page.locator('tr.row').evaluateAll((all) => all.map((r) => {
+      const name = r.querySelector('.hn-t')!;
+      return { name: name.textContent!, height: Math.round(r.getBoundingClientRect().height), cut: name.scrollWidth > name.clientWidth + 1 || name.scrollHeight > name.clientHeight + 1 };
+    }));
+    const level = width === 390 ? rows.filter((r) => r.name.length <= 13) : rows;
+    expect(new Set(level.map((r) => r.height)).size).toBe(1);
+    if (width === 390) expect(rows.filter((r) => r.cut)).toEqual([]);
     if (process.env.HW_SHOTS) await page.screenshot({ path: `${process.env.HW_SHOTS}/overview-${width}.png` });
     for (const host of hosts) {
       await page.goto(`/#/overview/${host.id}`);

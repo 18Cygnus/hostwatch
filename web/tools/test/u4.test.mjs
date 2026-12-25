@@ -63,7 +63,7 @@ test('FR_INC_07 U4_1 the inbox, the badge and the story follow incidents as they
   await until(() => a.text('.story .kicker').includes('Resolved') && a.badge() === '1' && a.tab('resolved') === '1', 'the recovery');
   assert.equal(a.text('.story h1'), 'web-1 disk at 93%');
   assert.deepEqual(a.rows(), ['db-1 stopped reporting']);
-  assert.match(a.text('.actbar .who'), /Recovered by itself/);
+  assert.match(a.text('.actbar .who'), /Recovered: disk used came back within its limit/);
   assert.deepEqual(a.buttons(), ['Reopen']);
 });
 
@@ -771,7 +771,7 @@ test('FR_AUTH_02 U4_7 a link left before it loaded moves nothing later', async (
   await until(() => a.rows().length === 1, 'the open list');
   await a.press('.inbox [data-arg=inc_here]');
   await a.story('here title');
-  assert.equal(a.app.run('INB.follow'), null);
+  await until(() => a.app.run('INB.follow') === null, 'the link forgotten');
 });
 
 test('FR_UI_01 U4_8 the top bar of a phone uses monospace for a host name only', async (t) => {

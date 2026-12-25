@@ -167,6 +167,29 @@ func (f *fleet) metricRows(t *testing.T, hostID string) (n int) {
 	return n
 }
 
+func TestFR_UI_04_X2_ATakenNameOrABlockedGroupSaysWhy(t *testing.T) {
+	f := newFleet(t)
+	f.group(t, "Production")
+	spare := f.group(t, "Spare")
+	app := f.enroll(t, f.invite(t, spare.ID), "app")
+	f.enroll(t, f.invite(t, spare.ID), "db")
+	f.send(t, "POST", "/api/v1/tags", "/api/v1/tags", `{"name":"web"}`, 201)
+	groups := into[listPage[groupView]](t, f.get(t, "/api/v1/groups", "", f.viewer), 200)
+	system := groups.Items[slices.IndexFunc(groups.Items, func(g groupView) bool { return g.IsSystem })]
+	for _, c := range []struct{ rec, want string }{
+		{f.patch(t, app.HostID, `{"name":"db"}`, 409).Body.String(), "Another host has this name."},
+		{f.send(t, "POST", "/api/v1/groups", "/api/v1/groups", `{"name":"production"}`, 409).Body.String(), "Another group has this name."},
+		{f.send(t, "PATCH", "/api/v1/groups/{group_id}", "/api/v1/groups/"+spare.ID, `{"name":"Production"}`, 409).Body.String(), "Another group has this name."},
+		{f.send(t, "POST", "/api/v1/tags", "/api/v1/tags", `{"name":"web"}`, 409).Body.String(), "Another tag has this name."},
+		{f.send(t, "DELETE", "/api/v1/groups/{group_id}", "/api/v1/groups/"+spare.ID, "", 409).Body.String(), "Move its hosts and checks to another group first."},
+		{f.send(t, "DELETE", "/api/v1/groups/{group_id}", "/api/v1/groups/"+system.ID, "", 409).Body.String(), "A built-in group cannot be renamed or deleted."},
+	} {
+		if !strings.Contains(c.rec, `"detail":"`+c.want+`"`) {
+			t.Errorf("want %q in %s", c.want, c.rec)
+		}
+	}
+}
+
 func TestFR_HOST_01_1_2_4_H4_4_GroupsKeepTheirHostsAndSystemGroupsStay(t *testing.T) {
 	f := newFleet(t)
 	list := into[listPage[groupView]](t, f.get(t, "/api/v1/groups", "", f.viewer), 200)

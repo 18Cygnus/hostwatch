@@ -40,7 +40,7 @@ function closeModal({instant = false, focus = null} = {}){
   placeToasts();
 }
 function trapTab(e, root = document.querySelector('#modal-scrim .modal')){
-  const f = [...root.querySelectorAll(':is(button,input,textarea,[tabindex]):not([tabindex="-1"]):not(:disabled)')].filter(x => x.offsetParent);
+  const f = [...root.querySelectorAll(':is(button,input,textarea,summary,[tabindex]):not([tabindex="-1"]):not(:disabled)')].filter(x => x.offsetParent);
   if (!f.length) return;
   const i = f.indexOf(document.activeElement);
   if (e.shiftKey ? i <= 0 : i === f.length - 1 || i < 0){ e.preventDefault(); (e.shiftKey ? f.at(-1) : f[0]).focus(); }
@@ -58,7 +58,7 @@ function saidIn(btn, text, ms = 1600){
 function fieldErr(inp, msg){
   let p = document.getElementById(inp.id + '-err');
   if (!p){ p = document.createElement('p'); p.className = 'm-ferr'; p.id = inp.id + '-err'; inp.after(p); inp.setAttribute('aria-describedby', p.id); inp.addEventListener('input', () => { p.hidden = true; inp.setAttribute('aria-invalid', 'false'); }); }
-  p.textContent = msg; p.hidden = false; inp.setAttribute('aria-invalid', 'true'); inp.focus();
+  p.textContent = msg; p.hidden = false; inp.setAttribute('aria-invalid', 'true'); inp.focus(); p.scrollIntoView({block: 'nearest'});
 }
 /* Height morph: a box and what is inside it change as one object. mutate() swaps the content. The box animates its height
    from where it is now (a click mid-flight retargets, no snap) to the new natural height. The old content leaves layout at

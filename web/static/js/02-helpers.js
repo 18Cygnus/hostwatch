@@ -20,6 +20,7 @@ function spark(vals, color, {w = 200, h = 36, fill = true, width = 1.75, cls = '
   const d = linePath(vals, w, h);
   return html`<svg class="${cls}" viewBox="0 0 ${w} ${h}" width="${cls ? w : '100%'}" height="${h}" preserveAspectRatio="none" aria-hidden="true">${fill ? html`<path${m('area')} d="${areaPath(vals, w, h)}" style="fill:${color};opacity:.1"/>` : ''}<path${m('line')} d="${d}" fill="none" style="stroke:${color}" stroke-width="${width}" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 }
+const AS_TYPED = html`autocapitalize="none" autocorrect="off" spellcheck="false"`;
 const pct = v => v == null ? '—' : Math.round(v) + '%';
 function copyText(text, shown){
   const select = () => {

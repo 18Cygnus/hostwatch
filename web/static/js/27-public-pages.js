@@ -23,6 +23,7 @@ const gateField = ({name, label, type = 'text', complete = 'off', value = '', hi
   <label class="m-lbl" for="g-${name}">${label}</label>
   <input class="m-inp" id="g-${name}" name="${name}" type="${type}" value="${value}" autocomplete="${complete}">
   ${type === 'password' ? html`<button type="button" class="gate-show" data-show="g-${name}">Show</button>` : ''}
+  ${type === 'url' ? html`<code hidden></code>` : ''}
   ${hint ? html`<p>${hint}</p>` : ''}</div>`;
 const gateForm = (body, button) => html`<form method="post" novalidate>${body}<div class="gate-msg"></div><p class="gate-wait"></p><button type="submit" class="ghost primary gate-wide">${button}</button></form>`;
 const say = (form, message, tone = 'err') => setHTML(form.querySelector('.gate-msg'), message ? html`<p class="m-${tone}" role="alert">${message}</p>` : '');
@@ -153,7 +154,7 @@ function setupPage(el){
   history.replaceState({step: 1}, '');
 
   const codeInput = first.querySelector('input'), codeButton = first.querySelector('[type=submit]');
-  codeInput.placeholder = 'XXXX-XXXX-XXXX'; codeInput.classList.add('mono'); codeInput.spellcheck = false; codeInput.autocapitalize = 'characters';
+  codeInput.placeholder = 'XXXX-XXXX-XXXX'; codeInput.classList.add('mono'); codeInput.spellcheck = false; codeInput.autocapitalize = 'characters'; codeInput.setAttribute('autocorrect', 'off'); codeInput.setAttribute('enterkeyhint', 'go');
   codeButton.disabled = true;
   codeInput.addEventListener('input', () => codeButton.disabled = !codeInput.value.trim() || Number(first.querySelector('form').dataset.lockedUntil) > Date.now());
   onSubmit(first.querySelector('form'), 'Checking…', SETUP_SAYS, async () => {
@@ -165,14 +166,17 @@ function setupPage(el){
   const admin = third.querySelector('form'), url = admin.elements.namedItem('public_url');
   url.classList.add('mono');
   const warn = () => {
+    const full = url.parentElement.querySelector('code');
+    full.textContent = url.value;
+    full.hidden = url.scrollWidth <= url.clientWidth;
     const {insecure, loopback} = addressRisks(url.value);
     admin.querySelector('.gate-http').hidden = !insecure;
     admin.querySelector('.gate-loopback').hidden = !loopback;
   };
-  url.addEventListener('input', warn); warn();
+  url.addEventListener('input', warn); new ResizeObserver(warn).observe(url); warn();
   onSubmit(admin, 'Creating account…', SETUP_SAYS, async () => {
     const body = {setup_code: code, recovery_key_saved: true, ...Object.fromEntries(new FormData(admin))};
-    await STORE.client.request('POST', '/setup/bootstrap', body);
+    await STORE.client.bootstrap(body);
     signedUp(el, new URL(body.public_url).origin);
   });
   show(1);
@@ -287,7 +291,7 @@ function syncBanners(){
 
 function accountSection(){
   const user = STORE?.state.me?.user;
-  return user ? html`<section class="set-sec"><h2>Account</h2><div class="set-row"><div class="set-lbl"><b>${user.display_name}</b><span>Signed in as ${user.email}, ${user.role}.</span></div><button class="ghost" data-act="signout">Sign out</button></div></section>` : '';
+  return user ? html`<section class="set-sec"><h2>Account</h2><div class="set-row"><div class="set-lbl"><b>${user.display_name}</b><span>Signed in as ${user.email}, ${user.role}.</span></div><button class="ghost btn" data-act="signout">Sign out</button></div></section>` : '';
 }
 
 ACT.signout = async () => {

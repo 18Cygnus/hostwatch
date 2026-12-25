@@ -188,7 +188,7 @@ func (v inventory) updateHost(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 			if taken {
-				return refuse(http.StatusConflict, "host_name_taken")
+				return refusal{Status: http.StatusConflict, Code: "host_name_taken", Detail: "Another host has this name."}
 			}
 		}
 		if group := p.GroupID.value; group != nil {

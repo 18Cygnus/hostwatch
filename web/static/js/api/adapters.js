@@ -34,7 +34,7 @@ const uptimeText = (seconds) => seconds == null ? '—' : `${Math.floor(seconds 
 const megabits = (bytes) => bytes * 8 / 1e6;
 
 /** @param {number} mbps @returns {[number, string]} */
-const rate = (mbps) => mbps > 0 && mbps < 0.9995 ? [Math.round(mbps * 1000), 'kb/s'] : [Math.round(mbps), 'Mb/s'];
+const rate = (mbps) => mbps >= 999.5 ? [+(mbps / 1000).toFixed(mbps < 9950 ? 1 : 0), 'Gb/s'] : mbps > 0 && mbps < 0.9995 ? [Math.round(mbps * 1000), 'kb/s'] : [Math.round(mbps), 'Mb/s'];
 
 /** @param {number} bytes */
 const gigabytes = (bytes) => +(bytes / 2 ** 30).toFixed(1);
@@ -76,7 +76,7 @@ function hostRow(host, {now, zone}) {
     noData: !latest,
     note: silent,
     get silentFor() { return seen == null ? '' : durationText(now() - seen); },
-    lastReport: seen == null ? '' : clockText(seen, zone),
+    lastReport: seen == null ? '' : `${now() - seen < 86_400_000 ? '' : `${new Intl.DateTimeFormat('en-GB', {timeZone: zone, day: 'numeric', month: 'short', ...now() - seen > 365 * 86_400_000 && {year: 'numeric'}}).format(seen)} `}${clockText(seen, zone)}`,
     skew: presence.clock_skewed && presence.clock_skew_ms ? {ahead: presence.clock_skew_ms > 0, by: durationText(Math.abs(presence.clock_skew_ms)), refused: presence.clock_skew_ms > 600000} : null,
   };
 }
@@ -86,6 +86,39 @@ const eventRow = (event, zone) => [clockText(Date.parse(event.ts), zone), event.
 
 /** @param {User} user */
 const teamOf = (user) => ({name: user.display_name, oncall: '', role: user.role, initials: user.display_name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase()});
+
+/** @typedef {import('../../../tools/api').components['schemas']['IncidentEvent']} IncidentEvent */
+
+const TICKS = {runbook_checked: 'checked', runbook_unchecked: 'unchecked'};
+
+/** @param {IncidentEvent[]} run @returns {IncidentEvent[]} */
+function tickedLine(run) {
+  if (run.length === 1) return run;
+  const newest = new Map(), oldest = new Map();
+  for (const event of run) {
+    const step = Number(/\d+/.exec(event.text ?? '')?.[0]);
+    if (!newest.has(step)) newest.set(step, event.type);
+    oldest.set(step, event.type);
+  }
+  const said = Object.entries(TICKS).flatMap(([type, word]) => {
+    const steps = [...newest.keys()].filter((step) => newest.get(step) === type && oldest.get(step) === type).sort((a, b) => a - b);
+    return steps.length ? [`step${steps.length > 1 ? 's' : ''} ${steps.join(', ')} ${word}`] : [];
+  }).join(', ');
+  return said ? [{...run[0], text: `S${said.slice(1)} by ${run[0].actor_label}`}] : [];
+}
+
+/** @param {IncidentEvent[]} events */
+function timelineRows(events) {
+  /** @type {{by: string | null | undefined, run: IncidentEvent[]}[]} */
+  const runs = [];
+  for (const event of events) {
+    const by = event.type && event.type in TICKS ? `${event.actor?.id} ${event.actor_label}` : null;
+    const last = runs.at(-1);
+    if (by && last?.by === by) last.run.push(event);
+    else runs.push({by, run: [event]});
+  }
+  return runs.flatMap(({run}) => tickedLine(run));
+}
 
 /** @typedef {import('../../../tools/api').components['schemas']['AlertRule']} AlertRule */
 /** @typedef {import('../../../tools/api').components['schemas']['Channel']} Channel */

@@ -31,6 +31,12 @@ Every template that builds markup is tagged `html` (`js/api/html.js`), which esc
 Reasons, in the order of the hunks below: the sidebar theme button keeps its size next to a long user name; a waiting or paused host is not styled like a dead one; long host names, roles and group names are cut or wrapped instead of widening the page; the chart has a readout per bucket; the first steps card, the Add host and Edit host dialogs, and the Top processes placeholder are new; the Restart confirmation is gone with the button (the agent takes no commands); a phone no longer shows the arrow key and Esc hint in the top bar. IDs: FR-UI-01, FR-UI-05, FR-UI-13, FR-SETUP-06, FR-METRIC-06.
 
 ```diff css/app.css
+-  :where(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn){position:relative}   /* :where: zero specificity, so anything already positioned keeps its own value */
+-  :is(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.lq-x,.u-close,.sort-at)::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
++  :where(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.t-act,.t-x,.ach.ed){position:relative}   /* :where: zero specificity, so anything already positioned keeps its own value */
++  :is(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.lq-x,.u-close,.sort-at,.t-act,.t-x,.ach.ed)::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+```
+```diff css/app.css
 -.theme-btn{margin-left:auto;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
 +.theme-btn{flex:none;margin-left:auto;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
 ```
@@ -41,8 +47,8 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +.tips{display:flex;height:140px;margin-top:-140px;position:relative}.tips i{flex:1}
 +@media (hover:hover) and (pointer:fine){.tips i:hover{background:var(--hover)}}
 +.p-soon{font-size:12.5px;padding:10px 0}
-+.card .hint,.ev span{overflow-wrap:anywhere;min-width:0}
-+@media (max-width:640px){.downmsg{padding:0 4px}.nohb{gap:6px;padding:0 8px}.m-body .m-foot{flex-wrap:wrap}.m-body .m-foot .ghost{padding:0 9px}.top-acts .live{display:none}}
++.card .hint,.ev span{overflow-wrap:anywhere;min-width:0}.stat .v{margin-right:-12px}
++@media (max-width:640px){.downmsg{padding:0 4px}.nohb{gap:6px;padding:0 8px}.m-body .m-foot{flex-wrap:wrap}.m-body .m-foot .ghost{padding:0 9px}.top-acts .live{display:none}.set-head .ghost{display:none}.grid .hn-t{max-width:34vw;white-space:normal;overflow-wrap:anywhere;line-height:1.3}.a-urg .btn{padding:0 4px;white-space:nowrap}.upage:not(.apage){position:relative;overflow:hidden}.upage:not(.apage) .usplit{position:static}}
 +.steps{margin:0 28px 10px;flex:none}.steps .hc-head{margin-bottom:6px}
 +.step-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
 +.step-row>div{flex:1;min-width:0;display:grid;line-height:1.45}
@@ -55,10 +61,10 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +.m-body .m-code{max-height:min(200px,30dvh);overflow:auto}
 +.m-err a{text-decoration:underline}
 +.ah-warn{display:flex;gap:8px}
-+.m-body .m-foot .ghost{white-space:nowrap;justify-content:center}
++.m-body .m-foot .ghost{white-space:nowrap;justify-content:center}.m-body .m-foot{position:sticky;bottom:0;background:var(--panel);box-shadow:0 22px 0 var(--panel)}.modal:has(.m-body){scroll-padding:40px 0 120px}
 +#ah-wait{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.5}
 +#ah-wait [role=status]{flex:1;min-width:0;display:grid;gap:8px;justify-items:start;overflow-wrap:anywhere}
-+.ah-host{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
++.ah-host{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;justify-self:stretch;gap:8px}.ah-host>:only-child{grid-column:1/-1}
 +.ah-causes{padding-left:18px;display:grid;gap:6px;font-size:12.5px;color:var(--body)}
 +.ah-causes code,.ah-warn code{font-family:'JetBrains Mono',monospace;font-size:11.5px;overflow-wrap:anywhere}
 ```
@@ -68,7 +74,7 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 ```
 ```diff css/app.css
 -.sub span{position:relative;padding-left:17px;white-space:nowrap}
-+.sub span{position:relative;padding-left:17px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
++.sub span{position:relative;padding-left:17px;max-width:100%;overflow-wrap:anywhere}
 ```
 ```diff css/app.css
 +.dhead h1 .nb{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
@@ -104,7 +110,7 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +.a-todo{white-space:pre-wrap;font-size:13px;line-height:1.6;color:var(--body);padding:10px 12px;border-radius:10px;background:var(--raise)}
 ```
 ```diff css/app.css
-+.a-guard,.a-dest,.m-warn,.m-err,.m-info{overflow-wrap:anywhere}.m-chk,.m-chk span{min-width:0;overflow-wrap:anywhere}
++.a-guard,.a-dest,.m-warn,.m-err,.m-info{overflow-wrap:anywhere}.m-chk,.m-chk span,.set-lbl{min-width:0;overflow-wrap:anywhere}.set-row>.ghost{flex:none;white-space:nowrap}@media (max-width:640px){@container ulist (max-width: 520px){.arow{height:auto;min-height:50px;padding-block:7px}.a-name b{white-space:normal}.a-nm,.a-last{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}}}
 ```
 ```diff css/app.css
 -.confirm-wrap{position:relative;display:inline-flex}
@@ -146,7 +152,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.gate .m-sec{position:relative}
 +.gate-show{position:absolute;right:0;top:0;font-size:12px;line-height:16px;color:var(--muted)}
 +.gate .gate-wide{justify-content:center;width:100%;min-height:34px}
-+@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}}
++@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}.m-body summary{padding:14px 0}.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}}
 +.gate .ghost:not(:disabled):active{opacity:.85}
 +.gate .m-chk{align-items:flex-start;line-height:1.45}
 +.gate .m-chk input{flex:none;accent-color:var(--text)}
@@ -228,6 +234,32 @@ IDs: FR-UI-01, FR-UI-13, FR-ALERT-02, FR-ALERT-11, FR-ALERT-13, FR-ALERT-15, FR-
 - While an incident is open, Acknowledge is the main button and Mark resolved the second one. Once it is acknowledged Mark resolved is the main button. The prototype has Mark resolved as the main button all along. Place and order are the same.
 
 IDs: FR-INC-02, FR-INC-06, FR-INC-07, FR-UI-01.
+
+## Phone fixes (ARY-89)
+
+Small repairs of screens that exist, found on a phone. The prototype has none of these cases; the styles sit in the recorded hunks above.
+
+- A phone has no Customize button in Settings: the panel is not drawn there and Settings holds the same controls (FR-UI-11).
+- The buttons of a dialog stay at its bottom edge while the form scrolls, and a focused field is scrolled clear of them (FR-UI-08).
+- On a phone a long host name wraps in its cell, so two names are told apart wherever they differ.
+- A long name or email wraps in its Settings row instead of squeezing the button beside it, and Sign out answers a press.
+- Rates from 1000 Mb/s are said in Gb/s, and a fleet figure may use the right padding of its cell, so the unit stays beside it on a tablet.
+- "is reporting" keeps its mark, name and button side by side when the name wraps (FR-UI-05).
+- A long role or region on host detail wraps instead of being cut, so a viewer can read it all.
+- On touch, inputs, selects and checkbox rows of a form are 44 px tall (FR-UI-08).
+- On a phone the detail of a check takes the height of the screen, and a phone on its side leaves the figures of all checks out.
+- On a phone the rule list gives a rule name and how long it has been firing two lines each.
+- The numbers inside a rule sentence are 44 px to tap, and the urgency names stay on one line on a phone.
+- Undo and close on a toast, and More options of a check, are 44 px to tap (FR-UI-08).
+- Runbook ticks one person made in a row are one timeline line with where they ended (FR-INC-06).
+- A recovered incident says what showed it, in the past tense, in place of "Recovered by itself"; a rule that was changed counts as a recovery too, so the words stay true then (FR-INC-02).
+- A view shown before (an incident tab, a rule, a check, a host) comes back with its last data while it is read again, in place of a skeleton. The last 20 views are kept, and all are forgotten after a change or a sign-out; another account on the same page reloads it. A tab never opened, and on a desktop an incident never opened, holds the view shown before, out of reach, for 250 ms first. A kept view that cannot be read again says so (FR-UI-01, FR-INC-07).
+- From a day of silence the last report of a host carries its date, and after a year the year, on Overview and host detail; the chart legend says the day of "No data since" too (FR-UI-01).
+- The time of a recent result of a check has 12 px before what it found, so the columns of that table sit a few pixels further right (FR-UI-04).
+- A failed TLS check says to check the certificate, after the same words its incident uses (FR-UI-04).
+- A 502, 503 or 504 that the hub did not write shows Connection lost with Reconnect, in place of one sentence and a green dot (FR-UI-04).
+- A browser that refuses the cookie right after setup lands on Sign in with "Your account is ready" (FR-SETUP-03).
+- A channel address refused because it is private says so, and how an admin allows it (FR-UI-04).
 
 ## New files
 

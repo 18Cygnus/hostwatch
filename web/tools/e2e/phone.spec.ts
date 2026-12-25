@@ -1,0 +1,918 @@
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { buildHub, errors, guard, startHub } from './app';
+
+const address = '127.0.0.1:4195';
+const origin = `http://${address}`;
+const admin = { email: 'admin@example.com', password: 'correct horse battery' };
+const freshAddress = '127.0.0.1:4196';
+const freshOrigin = `http://${freshAddress}`;
+const long = `${'a'.repeat(30)}-${'b'.repeat(32)}`;
+const publicURL = 'https://hostwatch-hub.tail1a2b3c4d5e.ts.net';
+const PHONES = [[390, 844], [390, 664], [360, 640], [320, 640]] as const;
+
+let dir = '';
+let hub: Awaited<ReturnType<typeof startHub>> | undefined;
+let tags: { id: string; name: string }[] = [];
+
+test.use({ baseURL: origin });
+test.skip(({ browserName }) => browserName !== 'chromium', 'measures a touch phone, which only Chromium emulates');
+
+test.beforeAll(async ({ playwright }) => {
+  test.setTimeout(240_000);
+  dir = mkdtempSync(path.join(tmpdir(), 'hw-phone-'));
+  buildHub(dir);
+  hub = await startHub(dir, address);
+  const api = await playwright.request.newContext({ baseURL: origin });
+  const setup = await api.post('/api/v1/setup/bootstrap', {
+    headers: { Origin: origin },
+    data: { setup_code: hub.code, recovery_key_saved: true, email: admin.email, display_name: 'Ada Lovelace', password: admin.password, public_url: origin, timezone: 'Asia/Jakarta' },
+  });
+  expect(setup.status()).toBeLessThan(300);
+});
+
+test.afterAll(async () => {
+  await hub?.stop();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+let spent = 0, countedAt = Date.now();
+async function withinTheLimit() {
+  spent = Math.max(0, spent - (Date.now() - countedAt) / 100);
+  countedAt = Date.now();
+  if (spent > 40) await new Promise((done) => setTimeout(done, (spent - 40) * 100));
+}
+
+async function open(browser: Browser, width: number, height = 844, touch = width <= 640) {
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, baseURL: origin });
+  context.on('request', (request) => { spent += Number(request.url().includes('/api/v1/')); });
+  return context.newPage();
+}
+
+async function signIn(page: Page) {
+  for (;;) {
+    const answer = await page.request.post('/api/v1/auth/login', { headers: { Origin: origin }, data: admin });
+    if (answer.status() !== 429) return expect(answer.status()).toBe(200);
+    await page.waitForTimeout(Number(answer.headers()['retry-after'] ?? 1) * 1000);
+  }
+}
+
+const now = () => new Date().toISOString();
+const host = (name: string, more: object = {}) => ({
+  id: `hst_${name}`, name, group: { id: 'grp_1', name: 'Production' }, tags: [], status: 'ok', paused: false, role: 'web', region: 'Jakarta', provider: 'Acme', address: '10.0.0.1', os: 'Debian 12', cores: 4, ram_total_bytes: 8 * 2 ** 30,
+  presence: { state: 'online', last_seen_at: now(), clock_skewed: false },
+  latest: { sampled_at: now(), cpu_pct: 12, mem_used_pct: 40, disk_used_pct: 50, load15: 0.5, net_rx_bps: 1e6, net_tx_bps: 1e6, uptime_seconds: 90000 },
+  open_incident_count: 0, created_at: now(), ...more,
+});
+const waiting = (name: string) => host(name, { status: 'pending', presence: { state: 'never_seen', clock_skewed: false }, latest: null });
+const dead = (name: string) => host(name, { status: 'crit', status_reason: 'No heartbeat since 2 Jan 15:04', presence: { state: 'offline', last_seen_at: '2026-01-02T15:04:00Z', clock_skewed: false }, latest: null });
+const fleetOf = (page: Page, hosts: object[]) => page.route('**/api/v1/hosts?*', (route) => route.fulfill({ json: { items: hosts, next_cursor: null } }));
+const asUser = (page: Page, more: { email?: string; viewer?: boolean }) =>
+  page.route('**/api/v1/me', async (route) => {
+    const answer = await route.fetch();
+    if (!answer.ok()) return route.fulfill({ response: answer });
+    const me = await answer.json();
+    if (more.email) me.user.email = more.email;
+    if (more.viewer) Object.assign(me, { permissions: { role: 'viewer', can_write: false } }), (me.user.role = 'viewer');
+    await route.fulfill({ json: me });
+  });
+
+async function visit(page: Page, hash: string) {
+  await withinTheLimit();
+  await page.goto('about:blank');
+  await page.goto(`/?still#/${hash}`);
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator('#view > :not(.sk-page)').first()).toBeAttached();
+}
+
+const overflow = (page: Page, selector: string) => page.locator(selector).evaluate((e) => e.scrollWidth - e.clientWidth);
+const height = (target: Locator) => target.evaluate((e) => Math.round(e.getBoundingClientRect().height));
+const shortest = (page: Page, selector: string) =>
+  page.locator(selector).evaluateAll((all) => Math.min(...all.filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().height))));
+
+test('FR_SETUP_03 X9 X15 X5 the wizard shows the whole public URL, and a browser without cookies ends on Sign in', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, baseURL: freshOrigin });
+  const page = await context.newPage();
+  const own = mkdtempSync(path.join(dir, 'fresh-'));
+  buildHub(own);
+  const fresh = await startHub(own, freshAddress);
+  const seen = errors(page);
+  await page.goto('/');
+  await page.getByLabel('Setup code').fill(fresh.code);
+  expect.soft(await shortest(page, '#gate .m-inp')).toBeGreaterThanOrEqual(44);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const saved = page.locator('#gate .m-chk');
+  await expect(saved).toBeVisible();
+  expect.soft(await height(saved)).toBeGreaterThanOrEqual(44);
+  await saved.click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const url = page.getByLabel('Public URL of this hub');
+  await expect(url).toBeVisible();
+  const full = page.locator('#gate code', { hasText: 'ts.net' });
+  const cut = () => url.evaluate((e: HTMLInputElement) => e.scrollWidth - e.clientWidth);
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    await url.fill(publicURL);
+    await url.blur();
+    await expect.soft(full).toHaveText(publicURL, { timeout: 1000 });
+    await expect.soft(full).toBeVisible({ timeout: 1000 });
+  }
+  await url.fill('https://hub.ts.net');
+  await expect.soft(full).toBeHidden({ timeout: 1000 });
+  await url.fill(publicURL);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.soft(full).toHaveCount((await cut()) > 0 ? 1 : 0, { timeout: 1000 });
+  await url.fill('https://hub.tail1a2b3c.ts.net');
+  await expect.soft(full).toBeHidden({ timeout: 1000 });
+  await page.setViewportSize({ width: 360, height: 844 });
+  await expect.soft(full).toBeVisible({ timeout: 1000 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await url.fill(freshOrigin);
+  await page.getByLabel('Email').fill(admin.email);
+  await page.getByLabel('Display name').fill('Ada Lovelace');
+  await page.getByLabel('Password', { exact: true }).fill(admin.password);
+  await page.route('**/api/v1/setup/bootstrap', async (route) => {
+    const headers = { ...route.request().headers(), origin: freshOrigin };
+    const answer = await fetch(route.request().url(), { method: 'POST', headers, body: route.request().postData() });
+    await route.fulfill({ status: answer.status, json: await answer.json() });
+  });
+  await page.getByRole('button', { name: 'Create admin and sign in' }).click();
+  const signInHeading = page.getByRole('heading', { name: 'Sign in' });
+  await expect.soft(signInHeading).toBeVisible();
+  await expect.soft(page.locator('#gate [role=status]')).toHaveText('Your account is ready. Sign in.', { timeout: 1000 });
+  expect.soft(seen.filter((line) => !/401/.test(line))).toEqual([]);
+  await context.close();
+  await fresh.stop();
+});
+
+test('FR_UI_11 X1 a phone has no dead Customize button in Settings', async ({ browser }) => {
+  for (const width of [390, 360, 1440]) {
+    const page = await open(browser, width);
+    await signIn(page);
+    await visit(page, 'settings');
+    const buttons = page.locator('.set-head [data-act=tune]');
+    const visible = await buttons.isVisible();
+    let panel = false;
+    if (visible) {
+      await buttons.click();
+      panel = await page.locator('#tune').isVisible();
+    }
+    const choices = await page.locator('#view').evaluate((view) => ['setmode', 'setscheme', 'sethint'].map((act) => view.querySelectorAll(`[data-act=${act}]`).length));
+    expect.soft(visible && !panel, `dead button at ${width}`).toBe(false);
+    expect.soft(visible, `button at ${width}`).toBe(width > 640);
+    expect.soft(choices.every((n) => n > 0)).toBe(true);
+    await page.context().close();
+  }
+});
+
+test('FR_UI_08 X8 Sign out stays one line inside the screen with a long email, and answers a press', async ({ browser }) => {
+  for (const width of [390, 360]) {
+    for (const length of [27, 45, 62]) {
+      const email = `${'n'.repeat(length - 12)}@example.com`;
+      const page = await open(browser, width);
+      await signIn(page);
+      await asUser(page, { email });
+      await visit(page, 'settings');
+      await expect(page.locator('.set-lbl', { hasText: email })).toBeVisible();
+      const button = page.locator('[data-act=signout]');
+      await button.scrollIntoViewIfNeeded();
+      const box = (await button.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(300);
+      const pressed = await button.evaluate((e) => getComputedStyle(e).transform);
+      await page.mouse.move(0, 0);
+      await page.mouse.up();
+      const lines = await button.evaluate((e) => { const range = document.createRange(); range.selectNodeContents(e); return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size; });
+      const got = { lines, height: Math.round(box.height), left: Math.round(box.x), right: Math.round(box.x + box.width), pressed: pressed !== 'none', needs: await overflow(page, '[data-act=signout]'), page: await overflow(page, '#view') };
+      expect.soft(got.lines).toBe(1);
+      expect.soft(got.needs).toBeLessThanOrEqual(0);
+      expect.soft(got.right).toBeLessThanOrEqual(width);
+      expect.soft(got.page).toBe(0);
+      expect.soft(got.pressed).toBe(true);
+      await page.context().close();
+    }
+  }
+});
+
+test('FR_UI_08 X4 one waiting host does not widen the table at 360 px', async ({ browser }) => {
+  for (const width of [390, 360]) {
+    const page = await open(browser, width);
+    await signIn(page);
+    await fleetOf(page, [host('db-primary'), host('edge-sg-01'), waiting('new-server')]);
+    await visit(page, 'overview');
+    await expect(page.locator('tr.row')).toHaveCount(3);
+    const extra = await overflow(page, '.tablewrap');
+    expect.soft(extra).toBe(0);
+    await page.context().close();
+  }
+});
+
+test('FR_UI_08 X7 A3 a phone shows every host name whole, however much two names share', async ({ browser }) => {
+  const names = [...Array.from({ length: 200 }, (_, i) => `gke-prod-cluster-pool-${String(i + 1).padStart(4, '0')}`), 'prod-eu-west-web-0001', 'prod-us-west-web-0001', 'web-jakarta-production', 'web-bandung-production', long];
+  for (const width of [390, 360]) {
+    const page = await open(browser, width);
+    await signIn(page);
+    await fleetOf(page, [...names.map((name) => host(name)), dead('proxmox-node-12'), waiting('zz-new')]);
+    await visit(page, 'overview');
+    await expect(page.locator('tr.row')).toHaveCount(names.length + 2);
+    const got = await page.locator('tr.row .hn-t').evaluateAll((all) => ({
+      distinct: new Set(all.map((e) => e.textContent)).size,
+      cut: all.filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 || e.querySelector('[aria-hidden]')).length,
+    }));
+    expect.soft(got).toEqual({ distinct: names.length + 2, cut: 0 });
+    expect.soft(await overflow(page, '.tablewrap')).toBe(0);
+    await page.context().close();
+  }
+});
+
+test('FR_UI_08 W1 a long list scrolls inside the page, never the page shell', async ({ browser }) => {
+  for (const width of [390, 414]) {
+    const page = await open(browser, width);
+    await signIn(page);
+    await fleetOf(page, Array.from({ length: 200 }, (_, i) => host(`gke-prod-cluster-pool-${String(i + 1).padStart(4, '0')}`)));
+    await visit(page, 'overview');
+    await expect(page.locator('tr.row')).toHaveCount(200);
+    expect.soft(await page.locator('.main').evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0);
+    await page.context().close();
+  }
+});
+
+test('FR_UI_08 W2 a waiting host says its sentence without a gap in the middle', async ({ browser }) => {
+  for (const width of [1440, 360]) {
+    const page = await open(browser, width);
+    await signIn(page);
+    await fleetOf(page, [host('db-primary'), waiting('new-server')]);
+    await visit(page, 'overview');
+    const gap = await page.locator('.nohb').evaluate((pill) => {
+      const walker = document.createTreeWalker(pill, NodeFilter.SHOW_TEXT);
+      const boxes: DOMRect[] = [];
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        if (node.textContent!.trim()) boxes.push(...range.getClientRects());
+      }
+      return Math.round(Math.max(0, ...boxes.slice(1).map((box, i) => box.left - boxes[i].right)));
+    });
+    expect.soft(gap, `${width}`).toBeLessThanOrEqual(1);
+    expect.soft(await overflow(page, '.tablewrap')).toBe(0);
+    await page.context().close();
+  }
+});
+
+const sized = (mbps: number, more: object = {}) =>
+  host('ip-10-120-34-217.ap-southeast-1.compute.internal', { id: 'hst_big', region: 'Frankfurt am Main', group: { id: 'grp_2', name: 'Disaster recovery' }, latest: { ...host('x').latest, load15: 12.34, net_rx_bps: 0, net_tx_bps: (mbps * 1e6) / 8, uptime_seconds: 86_400 * 400 }, ...more });
+const unit = async (page: Page, key: string) => {
+  await expect(page.locator(`[data-live=${key}]`)).toBeVisible();
+  return page.evaluate((live) => {
+    const value = document.querySelector(`[data-live=${live}]`)!;
+    const small = value.nextElementSibling!;
+    const [whole, tail] = [value.getBoundingClientRect(), small.getBoundingClientRect()];
+    const range = document.createRange();
+    range.selectNodeContents(small);
+    const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+    return { text: `${value.textContent} ${small.textContent}`, wrapped: lines > 1 || tail.top > whole.bottom - 6 };
+  }, key);
+};
+
+test('FR_UI_01 X10 X11 big rates and an old last report stay on one line', async ({ browser }) => {
+  test.setTimeout(150_000);
+  for (const width of [1024, 800]) {
+    for (const mbps of [999, 1000, 1240, 9940, 9950, 12400, 99000]) {
+      const page = await open(browser, width, 900, false);
+      await signIn(page);
+      await fleetOf(page, [sized(mbps), dead('db-old')]);
+      await visit(page, 'overview');
+      await expect(page.locator('tr.row')).toHaveCount(2);
+      const egress = await unit(page, 'ov-egress');
+      const cell = await page.locator('.netv').first().evaluate((e) => ({ text: e.textContent, height: Math.round(e.getBoundingClientRect().height) }));
+      const extra = await overflow(page, '.tablewrap');
+      await visit(page, 'overview/hst_big');
+      const card = await unit(page, 'hd-net');
+      expect.soft(egress.wrapped, `egress at ${width}`).toBe(false);
+      expect.soft(card.wrapped, `card at ${width}`).toBe(false);
+      expect.soft(cell.height).toBeLessThanOrEqual(22);
+      expect.soft(extra).toBe(0);
+      await page.context().close();
+    }
+  }
+  for (const width of [1440, 1024, 800]) {
+    const page = await open(browser, width, 900, false);
+    await signIn(page);
+    await fleetOf(page, [sized(1000), dead('db-old')]);
+    await visit(page, 'overview');
+    const got = { pill: await page.locator('.nohb').textContent(), extra: await overflow(page, '.tablewrap') };
+    expect.soft(got.pill).toContain('2 Jan 22:04:00');
+    expect.soft(got.extra).toBe(0);
+    await page.context().close();
+  }
+});
+
+const fiveTags = async (page: Page) => {
+  if (tags.length) return;
+  const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
+  const headers = { Origin: origin, 'X-CSRF-Token': csrf_token };
+  for (const name of ['database', 'frontend', 'singapore', 'staging', 'critical']) tags.push(await (await page.request.post('/api/v1/tags', { headers, data: { name: `${name}-servers-of-team-alpha`.slice(0, 32) } })).json());
+};
+
+const SHEETS: Record<string, { open: (page: Page) => Promise<void>; primary: string }> = {
+  'Edit host': { open: async (page) => { await page.evaluate(() => (window as any).openHostEdit('hst_db-primary')); }, primary: '#he-save' },
+  'Add host': { open: async (page) => { await page.evaluate(() => (window as any).openAddHost()); }, primary: '#ah-create' },
+  'Add host command': { open: async (page) => { await page.evaluate(() => (window as any).openAddHost()); await page.locator('#ah-create').click({ timeout: 3000 }); }, primary: '#ah-done' },
+  'Add channel': { open: async (page) => { await page.evaluate(() => (window as any).openHubChannel()); }, primary: '#ch-save' },
+  'New check': { open: async (page) => { await page.evaluate(() => (window as any).openHubCheck()); }, primary: '#nc-save' },
+  'New check, more options': { open: async (page) => { await page.evaluate(() => (window as any).openHubCheck()); await page.locator('#nc-more summary').click({ timeout: 3000 }); }, primary: '#nc-save' },
+  'New rule': { open: async (page) => { await page.evaluate(() => (window as any).openHubRule(null)); }, primary: '#re-save' },
+};
+
+const whole = (target: Locator) =>
+  target.evaluate((e) => {
+    const box = e.getBoundingClientRect();
+    const hit = (y: number) => e.contains(document.elementFromPoint(box.x + box.width / 2, y));
+    let seen = 0;
+    for (let y = box.top + 0.5; y < box.bottom; y += 1) seen += Number(y >= 0 && y < innerHeight && hit(y));
+    return { seen, of: Math.round(box.height) };
+  });
+
+const covered = (page: Page) =>
+  page.evaluate(() => {
+    const focused = document.activeElement as HTMLElement;
+    const foot = document.querySelector('#modal-scrim .m-foot');
+    if (!foot || foot.contains(focused) || !focused.closest('.modal')) return 0;
+    const box = focused.getBoundingClientRect();
+    if (box.height > 120) return 0;
+    let hidden = 0;
+    for (let y = box.top + 0.5; y < box.bottom; y += 1) hidden += Number(!focused.contains(document.elementFromPoint(box.x + Math.min(box.width / 2, 40), y)) && !focused.closest('label')?.contains(document.elementFromPoint(box.x + Math.min(box.width / 2, 40), y)));
+    return hidden;
+  });
+
+for (const [name, sheet] of Object.entries(SHEETS)) {
+  test(`FR_UI_08 X6 X15 ${name} keeps its main button and the focused field in view`, async ({ browser }) => {
+    test.setTimeout(90_000);
+    for (const [width, tall] of [...PHONES, [1440, 900] as const]) {
+      const page = await open(browser, width, tall);
+      await signIn(page);
+      await fiveTags(page);
+      await fleetOf(page, [host('db-primary', { tags })]);
+      await visit(page, 'overview');
+      await expect(page.locator('tr.row')).toHaveCount(1);
+      const primary = page.locator(sheet.primary);
+      await expect(async () => {
+        await page.evaluate(() => (window as any).closeModal({ instant: true }));
+        await sheet.open(page);
+        await expect(primary).toBeAttached({ timeout: 3000 });
+        await expect(page.locator('.toast')).toHaveCount(0, { timeout: 500 });
+      }).toPass({ timeout: 40_000, intervals: [2000] });
+      await page.waitForTimeout(400);
+      const got: Record<string, unknown> = { primary: await whole(primary) };
+      const count = await page.locator('#modal-scrim .modal').evaluate((m) => [...m.querySelectorAll('button,input,textarea,[tabindex]:not([tabindex="-1"])')].filter((e: any) => e.offsetParent).length);
+      let worst = 0;
+      for (const key of ['Tab', 'Shift+Tab']) {
+        for (let i = 0; i < count + 1; i += 1) {
+          await page.keyboard.press(key);
+          worst = Math.max(worst, await covered(page));
+        }
+      }
+      got.coveredPx = worst;
+      const inputs = '#modal-scrim .m-inp, #modal-scrim .m-chk, #modal-scrim .msel-btn';
+      got.shortest = (await page.locator(inputs).count()) ? await shortest(page, inputs) : null;
+      if (width <= 640 && (await page.locator('#modal-scrim .msel-btn').count())) {
+        await page.locator('#modal-scrim .msel-btn').first().click();
+        got.option = await shortest(page, '.msel-opt');
+        await page.keyboard.press('Escape');
+        expect.soft(got.option as number, `option at ${width}x${tall}`).toBeGreaterThanOrEqual(44);
+      }
+      const band = async (top: number) => {
+        await page.locator('#modal-scrim .modal').evaluate((m, y) => { (document.activeElement as HTMLElement)?.blur(); m.scrollTop = y; }, top);
+        const [foot, modal] = [(await page.locator('#modal-scrim .m-foot').boundingBox())!, (await page.locator('#modal-scrim .modal').boundingBox())!];
+        return (await page.screenshot({ clip: { x: modal.x + 24, y: foot.y + foot.height + 1, width: modal.width - 48, height: modal.y + modal.height - foot.y - foot.height - 3 } })).toString('base64');
+      };
+      if (width <= 640) expect.soft(new Set([await band(0), await band(40), await band(80)]).size, `below the footer at ${width}x${tall}`).toBe(1);
+      const { seen: shown, of } = got.primary as { seen: number; of: number };
+      expect.soft(shown, `primary at ${width}x${tall}`).toBeGreaterThanOrEqual(of - 2);
+      expect.soft(worst, `covered at ${width}x${tall}`).toBeLessThanOrEqual(2);
+      if (width <= 640 && got.shortest != null) expect.soft(got.shortest as number, `target at ${width}x${tall}`).toBeGreaterThanOrEqual(44);
+      await page.context().close();
+    }
+  });
+}
+
+test('FR_UI_05 X12 the "is reporting" line of a 63 character name is one tidy block', async ({ browser }) => {
+  for (const width of [390, 1440]) {
+    const page = await open(browser, width, 900);
+    await signIn(page);
+    await page.route('**/api/v1/enrollment-tokens/*', async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      const token = await (await route.fetch()).json();
+      await route.fulfill({ json: { ...token, use_count: 1, hosts: [{ id: 'hst_long', name: long, first_seen_at: now() }] } });
+    });
+    await visit(page, 'overview');
+    await page.evaluate(() => (window as any).openAddHost());
+    await page.locator('#ah-create').click();
+    const line = page.locator('.ah-host');
+    await expect(line).toContainText('is reporting', { timeout: 10_000 });
+    const got = await line.evaluate((e) => {
+      const [icon, text, button] = [...e.children].map((child) => child.getBoundingClientRect());
+      return { height: Math.round(e.getBoundingClientRect().height), iconBeside: icon.right <= text.left && icon.top < text.top + 20, buttonBeside: button.left >= text.right && button.top < text.top + 20 };
+    });
+    expect.soft(got.iconBeside && got.buttonBeside).toBe(true);
+    await page.context().close();
+  }
+});
+
+test('FR_UI_01 X14 a viewer reads a long role and region in full', async ({ browser }) => {
+  const role = 'primary database of the payments platform and its read replicas '.repeat(2).slice(0, 100);
+  const region = 'Asia Pacific (Jakarta) availability zone ap-southeast-3a and its twin';
+  for (const width of [390, 800, 1024, 1440]) {
+    const page = await open(browser, width, 900);
+    await signIn(page);
+    await asUser(page, { viewer: true });
+    await fleetOf(page, [host('db-primary', { role, region }), host('web-1', { role: 'web', region: 'Jakarta' })]);
+    const read = () => page.locator('.dhead .sub span').evaluateAll((all) => all.map((e) => [e.textContent, e.scrollWidth - e.clientWidth, Math.round(e.getBoundingClientRect().x), Math.round(e.getBoundingClientRect().y)] as const));
+    await visit(page, 'overview/hst_db-primary');
+    await expect(page.locator('.dhead .sub')).toContainText('primary database');
+    const cut = Math.max(...(await read()).map((s) => s[1]));
+    const sideways = await overflow(page, '.detail');
+    expect.soft(cut).toBe(0);
+    expect.soft(sideways).toBe(0);
+    await page.context().close();
+  }
+});
+
+test('FR_UI_01 the pages above run under the content security policy', async ({ browser }) => {
+  const page = await open(browser, 390);
+  const csp = await guard(page);
+  await signIn(page);
+  await visit(page, 'settings');
+  await csp();
+  await page.context().close();
+});
+
+test.describe('the screens of alerts, checks and incidents on a phone', () => {
+  test.describe.configure({ timeout: 90_000 });
+  const failing = ['Shop', 'Blog'];
+  const ruleName = 'A check of a public page is failing and somebody of the payment platform team should look at it now';
+
+  test.beforeAll(async ({ playwright }) => {
+    test.setTimeout(240_000);
+    const api = await playwright.request.newContext({ baseURL: origin });
+    const send = async (method: string, url: string, data?: object, csrf = '') => {
+      for (;;) {
+        const answer = await api.fetch(`/api/v1${url}`, { method, headers: { Origin: origin, 'X-CSRF-Token': csrf }, data });
+        if (answer.status() !== 429) {
+          expect(answer.status(), `${method} ${url} ${await answer.text()}`).toBeLessThan(300);
+          return answer.status() === 204 ? null : answer.json();
+        }
+        await new Promise((done) => setTimeout(done, Number(answer.headers()['retry-after'] ?? 1) * 1000));
+      }
+    };
+    await send('POST', '/auth/login', admin);
+    const { csrf_token } = await send('GET', '/me');
+    const channel = await send('POST', '/channels', { name: 'Phone', type: 'ntfy', config: { base_url: 'https://ntfy.invalid' }, default_urgencies: ['wake', 'today'] }, csrf_token);
+    const rules = (await send('GET', '/alert-rules')).items as { id: string; kind: string }[];
+    await send('PATCH', `/alert-rules/${rules.find((r) => r.kind === 'check_failing')!.id}`, { name: ruleName, params: { consecutive_failures: 1, recover_passes: 1 }, channel_ids: [channel.id], runbook: '- Open the page\n- Restart it' }, csrf_token);
+    for (const [i, name] of failing.entries()) await send('POST', '/checks', { name, type: 'http', target: `https://page-${i}.invalid/health`, interval_seconds: 30, retries: 0 }, csrf_token);
+    await expect.poll(async () => (await send('GET', '/incidents?status=open')).items.length, { timeout: 120_000, intervals: [2000] }).toBe(2);
+  });
+
+  const phonePage = async (browser: Browser, width = 390, tall = 844) => {
+    const page = await open(browser, width, tall, true);
+    await signIn(page);
+    return page;
+  };
+  const drawer = (page: Page) => page.locator('.usplit[data-open] .udet');
+  const redrawn = async (page: Page) => {
+    await page.waitForTimeout(600);
+    await page.evaluate(() => (window as any).render());
+    await page.waitForTimeout(400);
+  };
+  const story = async (page: Page, name = failing[0]) => {
+    await visit(page, 'incidents');
+    await page.locator('.inbox .inc', { hasText: name }).click();
+    await expect(page.locator('.story h1')).toContainText(name);
+  };
+
+  test('FR_UI_01 Y1 the check opened from its incident stays open, and Back, Forward and reload keep their word', async ({ browser }) => {
+    const page = await phonePage(browser);
+    await story(page);
+    await page.locator('[data-act=inccheck]').click();
+    await redrawn(page);
+    await expect.soft(drawer(page)).toContainText(failing[0], { timeout: 1000 });
+    await withinTheLimit();
+    await page.reload();
+    await expect.soft(drawer(page)).toContainText(failing[0], { timeout: 30_000 });
+    await page.goBack();
+    await expect.soft(page.locator('.story h1')).toContainText(failing[0], { timeout: 2000 });
+    await page.goForward();
+    await expect.soft(drawer(page)).toContainText(failing[0], { timeout: 2000 });
+    await page.context().close();
+  });
+
+  test('FR_UI_01 Y2 Back closes the rule, Forward and reload bring it back, and after the close button Back is not dead', async ({ browser }) => {
+    const page = await phonePage(browser);
+    await visit(page, 'overview');
+    for (const round of [1, 2]) {
+      await page.locator('#mnav [data-act=mmore]').click();
+      await page.locator('.msheet [data-ms-nav=alerts]').click();
+      const row = page.locator('.arow', { hasText: ruleName });
+      await row.click();
+      await expect(drawer(page)).toBeVisible();
+      await page.goBack();
+      await page.waitForTimeout(500);
+      const got = { drawer: await drawer(page).count(), hash: await page.evaluate(() => location.hash.split('/')[1]) };
+      expect.soft(got).toEqual({ drawer: 0, hash: 'alerts' });
+      await page.goForward();
+      await expect.soft(drawer(page)).toBeVisible({ timeout: 2000 });
+      await withinTheLimit();
+      await page.reload();
+      await expect.soft(drawer(page)).toBeVisible({ timeout: 30_000 });
+      await page.locator('.u-close').click({ timeout: 3000 }).catch(() => {});
+      await expect.soft(drawer(page)).toHaveCount(0, { timeout: 2000 });
+      await page.goBack();
+      await page.waitForTimeout(500);
+      const after = await page.evaluate(() => location.hash.split('/')[1]);
+      expect.soft(after).toBe('overview');
+    }
+    await page.context().close();
+  });
+
+  test('FR_UI_01 Y2 Y3 a wide screen keeps its two columns and its history', async ({ browser }) => {
+    const page = await open(browser, 1440, 900, false);
+    await signIn(page);
+    await visit(page, 'alerts');
+    const entries = () => page.evaluate(() => history.length);
+    const before = await entries();
+    await page.locator('.arow', { hasText: ruleName }).click();
+    await expect(page.locator('.udet')).toContainText(ruleName, { timeout: 30_000 });
+    expect(await page.evaluate(() => history.state)).toBeNull();
+    expect((await entries()) - before).toBeLessThanOrEqual(1);
+    await story(page);
+    await page.locator('[data-act=incrule]').click();
+    await expect(page.locator('.udet')).toContainText(ruleName, { timeout: 30_000 });
+    expect(await page.evaluate(() => history.state)).toBeNull();
+    await page.context().close();
+  });
+
+  test('FR_UI_01 Y3 Edit rule, Turn on and Create rule open the rule itself on a phone', async ({ browser }) => {
+    const page = await phonePage(browser);
+    await story(page);
+    await page.locator('[data-act=incrule]').click();
+    await redrawn(page);
+    await expect.soft(drawer(page)).toContainText(ruleName, { timeout: 1000 });
+    await page.goBack();
+    await expect.soft(page.locator('.story h1')).toContainText(failing[0], { timeout: 2000 });
+    await visit(page, 'alerts');
+    await page.locator('.arow', { hasText: 'Disk almost full' }).click();
+    await page.locator('.udet [data-act=adup]').click();
+    await page.locator('#re-save').click();
+    await expect.soft(drawer(page)).toContainText('(copy)', { timeout: 5000 });
+    await page.goBack();
+    await expect.soft(drawer(page)).toHaveCount(0, { timeout: 2000 });
+    expect.soft(await page.evaluate(() => location.hash.split('/')[1])).toBe('alerts');
+    await page.locator('[data-act=apreset]').first().click();
+    await redrawn(page);
+    await expect.soft(drawer(page)).toHaveCount(1, { timeout: 1000 });
+    await page.context().close();
+  });
+
+  test('FR_UI_01 Y4 Back after Acknowledge returns to the tab it left', async ({ browser }) => {
+    const page = await phonePage(browser);
+    await story(page, failing[1]);
+    await page.locator('.actbar [data-act=move]', { hasText: 'Acknowledge' }).click();
+    await expect(page.locator('.actbar')).toContainText('Acknowledged');
+    await page.goBack();
+    const tab = page.locator('[data-act=tab][aria-pressed=true]');
+    await page.waitForTimeout(500);
+    await expect.soft(tab).toContainText('Open', { timeout: 1000 });
+    await page.context().close();
+  });
+
+  test('FR_UI_08 Y5 Y6 the check detail has the height of the screen', async ({ browser }) => {
+    for (const [width, tall, least] of [[414, 719, 560], [896, 370, 260]] as const) {
+      const page = await phonePage(browser, width, tall);
+      await visit(page, 'uptime');
+      await page.locator('.urow', { hasText: failing[0] }).click();
+      await expect(drawer(page)).toBeVisible();
+      await page.waitForTimeout(500);
+      const box = (await drawer(page).boundingBox())!;
+      const got = { top: Math.round(box.y), height: Math.round(box.height) };
+      expect.soft(got.height).toBeGreaterThanOrEqual(least);
+      if (width === 414) {
+        await visit(page, 'alerts');
+        await page.locator('.arow', { hasText: ruleName }).click();
+        await page.waitForTimeout(500);
+        expect.soft((await drawer(page).boundingBox())!.y).toBeGreaterThan(120);
+      }
+      await page.context().close();
+    }
+  });
+
+  test('FR_UI_04 Y7 a private address of a channel is refused with its reason', async ({ browser }) => {
+    const page = await phonePage(browser);
+    await visit(page, 'overview');
+    for (const [url, privately] of [['http://100.101.102.103', true], ['http://127.0.0.1:9', false]] as const) {
+      await expect(async () => {
+        await page.evaluate(() => (window as any).closeModal({ instant: true }));
+        await page.evaluate(() => (window as any).openHubChannel());
+        await page.locator('#ch-base_url').fill(url, { timeout: 3000 });
+      }).toPass({ timeout: 30_000 });
+      await page.locator('#ch-save').click();
+      const said = page.locator('#ch-base_url-err');
+      await expect(said).toBeVisible();
+      if (privately) await expect.soft(said).toContainText('It is on a private network. Private addresses', { timeout: 1000 });
+      else await expect.soft(said).not.toContainText('private', { timeout: 1000 });
+    }
+    await page.context().close();
+  });
+
+  test('FR_UI_04 B4 the whole reason of a refused address is above the buttons when the keyboard is up', async ({ browser }) => {
+    const page = await phonePage(browser, 390, 400);
+    await visit(page, 'overview');
+    await expect(async () => {
+      await page.evaluate(() => (window as any).closeModal({ instant: true }));
+      await page.evaluate(() => (window as any).openHubChannel());
+      await page.locator('#ch-base_url').fill('http://100.101.102.103', { timeout: 3000 });
+    }).toPass({ timeout: 30_000 });
+    await page.locator('#ch-base_url').press('Enter');
+    const said = page.locator('#ch-base_url-err');
+    await expect(said).toContainText('private network');
+    await page.waitForTimeout(500);
+    const hidden = await said.evaluate((e) => {
+      const box = e.getBoundingClientRect();
+      let covered = 0;
+      for (let y = box.top + 0.5; y < box.bottom; y += 1) covered += Number(document.elementFromPoint(box.x + 20, y) !== e);
+      return covered;
+    });
+    expect.soft(hidden).toBeLessThanOrEqual(2);
+    await page.context().close();
+  });
+
+  test('FR_UI_08 Y8 the rule list shows how long a rule has been firing', async ({ browser }) => {
+    for (const width of [414, 360]) {
+      const page = await phonePage(browser, width);
+      await visit(page, 'alerts');
+      const row = page.locator('.arow', { hasText: ruleName });
+      await expect(row).toContainText('Firing', { timeout: 30_000 });
+      const got = await row.evaluate((e) => {
+        const last = e.querySelector('.a-last') as HTMLElement;
+        return { row: Math.round(e.getBoundingClientRect().height), lastShown: !!last.offsetParent, cut: last.scrollWidth - last.clientWidth + Math.max(0, last.scrollHeight - last.clientHeight) };
+      });
+      if (width === 414) expect.soft(got.cut).toBeLessThanOrEqual(1);
+      else expect.soft(got.lastShown).toBe(false);
+      await page.context().close();
+    }
+  });
+
+  test('FR_UI_08 Y8 on a tablet or desktop the rows of the rule list keep their height', async ({ browser }) => {
+    for (const width of [1024, 1100]) {
+      const page = await open(browser, width, 900, false);
+      await signIn(page);
+      await visit(page, 'alerts');
+      const row = page.locator('.arow', { hasText: ruleName });
+      await expect(row).toBeVisible({ timeout: 30_000 });
+      expect.soft(await height(row), `${width}`).toBe(50);
+      await page.context().close();
+    }
+  });
+
+  const target = (locator: Locator) =>
+    locator.evaluate((e) => {
+      const box = e.getBoundingClientRect();
+      const y = box.y + box.height / 2;
+      return Math.min(...[0.1, 0.5, 0.9].map((part) => {
+        let reach = 0;
+        for (let d = -30; d <= 30; d += 1) reach += Number(e.contains(document.elementFromPoint(box.x + box.width * part, y + d)));
+        return reach;
+      }));
+    });
+
+  test('FR_UI_08 Y9 Y12 the numbers and urgency of a rule are easy to tap', async ({ browser }) => {
+    for (const width of [390, 360]) {
+      const page = await phonePage(browser, width);
+      await visit(page, 'alerts');
+      await page.locator('.arow', { hasText: ruleName }).click();
+      await expect(drawer(page)).toBeVisible();
+      await page.waitForTimeout(500);
+      const chips = await page.locator('.udet .ach.ed').all();
+      const lines = await page.locator('.udet .a-urg .btn').evaluateAll((all) =>
+        Math.max(...all.map((e) => {
+          const range = document.createRange();
+          range.selectNodeContents(e);
+          return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+        })),
+      );
+      const got = { chip: Math.min(...(await Promise.all(chips.map(target)))), urgencyLines: lines };
+      expect.soft(got.chip).toBeGreaterThanOrEqual(44);
+      expect.soft(got.urgencyLines).toBe(1);
+      await page.context().close();
+    }
+  });
+
+  test('FR_UI_08 A5 a tap puts the caret where it lands in a number of a rule', async ({ browser }) => {
+    const page = await phonePage(browser);
+    await visit(page, 'alerts');
+    await page.locator('.arow', { hasText: ruleName }).click();
+    await expect(drawer(page)).toBeVisible();
+    await page.waitForTimeout(500);
+    const input = page.locator('.udet .ach.ed input').first();
+    const carets: number[] = [];
+    for (const side of [0, 1]) {
+      await input.evaluate((e: HTMLInputElement) => {
+        e.blur();
+        e.value = '8500';
+        e.setSelectionRange(2, 2);
+      });
+      const box = (await input.boundingBox())!;
+      await page.mouse.click(side ? box.x + box.width - 2 : box.x + 2, box.y + box.height / 2);
+      await page.waitForTimeout(400);
+      carets.push(await input.evaluate((e: HTMLInputElement) => e.selectionStart!));
+    }
+    expect.soft(carets).toEqual([0, 4]);
+    await page.context().close();
+  });
+
+  test('FR_UI_01 B3 Back still closes a rule after the filter was changed with it closed', async ({ browser }) => {
+    const page = await phonePage(browser);
+    await visit(page, 'alerts');
+    await page.locator('.arow', { hasText: ruleName }).click({ timeout: 30_000 });
+    await expect(drawer(page)).toBeVisible();
+    await page.locator('.u-close').click();
+    await expect(drawer(page)).toHaveCount(0);
+    await page.locator('[data-act=afilter][data-arg=off]').click();
+    await page.locator('[data-act=afilter][data-arg=all]').click();
+    await page.goForward();
+    await expect(drawer(page)).toBeVisible();
+    await page.goBack();
+    await expect.soft(drawer(page)).toHaveCount(0, { timeout: 2000 });
+    await page.context().close();
+  });
+
+  test('FR_UI_01 A7 closing a rule or a check with its button slides it out', async ({ browser }) => {
+    for (const [hash, row] of [['alerts', '.arow'], ['uptime', '.urow']] as const) {
+      const page = await phonePage(browser);
+      await page.goto(`/#/${hash}`);
+      await page.locator(row).first().click();
+      await expect(drawer(page)).toBeVisible();
+      await page.waitForTimeout(800);
+      await page.evaluate(() => {
+        const w = window as any;
+        w.seen = [];
+        const tick = () => {
+          const pane = document.querySelector('.udet');
+          if (pane) w.seen.push(Math.round(pane.getBoundingClientRect().x));
+          if (w.seen.length < 40) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      await page.locator('.u-close').click();
+      await page.waitForTimeout(900);
+      const between = await page.evaluate(() => new Set((window as any).seen.filter((x: number) => x > 1 && x < innerWidth - 1)).size);
+      expect.soft(between, hash).toBeGreaterThanOrEqual(3);
+      await page.context().close();
+    }
+  });
+
+  test('FR_UI_01 W3 the time of a result and what it found stay apart', async ({ browser }) => {
+    for (const width of [1440, 1024, 414, 360]) {
+      const page = await open(browser, width, 900, width <= 640);
+      await signIn(page);
+      await page.route(/\/api\/v1\/checks\/chk_[^/?]+$/, async (route) => {
+        const answer = await route.fetch();
+        if (!answer.ok()) return route.fulfill({ response: answer });
+        const detail = await answer.json();
+        detail.recent_results = [{ ts: now(), probe: 'hub', ok: false, slow: false, latency_ms: null, status_code: null, error: 'tls', tls_days_left: null, in_maintenance: false, trigger: 'scheduled' }];
+        await route.fulfill({ json: detail });
+      });
+      await visit(page, 'uptime');
+      await page.locator('.urow', { hasText: failing[0] }).click({ timeout: 30_000 });
+      const row = page.locator('.udet table tbody tr', { hasText: 'certificate' });
+      await expect(row).toBeVisible({ timeout: 30_000 });
+      const gap = await row.evaluate((tr) => {
+        const text = (cell: Element) => {
+          const range = document.createRange();
+          range.selectNodeContents(cell);
+          return [...range.getClientRects()];
+        };
+        const [time, said] = [...tr.children];
+        return Math.round(Math.min(...text(said).map((r) => r.left)) - Math.max(...text(time).map((r) => r.right)));
+      });
+      expect.soft(gap, `${width}`).toBeGreaterThanOrEqual(12);
+      await page.context().close();
+    }
+  });
+
+  test('FR_UI_08 Tab goes on into More options of a check', async ({ browser }) => {
+    const page = await open(browser, 1440, 900, false);
+    await signIn(page);
+    await visit(page, 'uptime');
+    await expect(async () => {
+      await page.evaluate(() => (window as any).closeModal({ instant: true }));
+      await page.evaluate(() => (window as any).openHubCheck());
+      await page.locator('#nc-more summary').click({ timeout: 3000 });
+    }).toPass({ timeout: 30_000 });
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#nc-timeout')).toBeFocused();
+    await page.context().close();
+  });
+
+  test('FR_UI_08 Y10 Y11 the toast buttons and More options are 44 px', async ({ browser }) => {
+    const page = await phonePage(browser);
+    await visit(page, 'uptime');
+    await page.locator('.urow', { hasText: failing[0] }).click();
+    await page.locator('.udet [data-act=upause]').click();
+    await expect(page.locator('.toast .t-act')).toBeVisible();
+    await page.waitForTimeout(600);
+    const toast = { undo: await target(page.locator('.toast .t-act')), close: await target(page.locator('.toast .t-x')) };
+    await page.locator('.toast .t-act').click();
+    await expect(async () => {
+      await page.evaluate(() => (window as any).closeModal({ instant: true }));
+      await page.evaluate(() => (window as any).openHubCheck());
+      await expect(page.locator('#nc-more summary')).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 30_000 });
+    await page.waitForTimeout(400);
+    const got = { ...toast, more: await height(page.locator('#nc-more summary')) };
+    for (const size of Object.values(got)) expect.soft(size).toBeGreaterThanOrEqual(44);
+    await page.context().close();
+  });
+
+  test('FR_INC_02 Z2 the proof of a recovery wraps a 63 character name inside a 360 px screen', async ({ browser }) => {
+    const page = await phonePage(browser, 360, 740);
+    await page.route(/\/api\/v1\/incidents\/inc_[^/?]+$/, async (route) => {
+      const answer = await route.fetch();
+      if (!answer.ok()) return route.fulfill({ response: answer });
+      const detail = await answer.json();
+      Object.assign(detail.incident, { status: 'resolved', resolve_reason: 'recovered', resolved_at: now(), check: null, host: { id: 'hst_long', name: long }, rule: { ...detail.incident.rule, kind: 'host_offline' } });
+      await route.fulfill({ json: detail });
+    });
+    await story(page);
+    const said = page.locator('.actbar .who');
+    await expect(said).toContainText(`Recovered: ${long} reported again.`);
+    const got = { wider: await overflow(page, '.actbar .who'), page: await overflow(page, '#view'), height: await height(said) };
+    expect.soft(got.wider).toBeLessThanOrEqual(0);
+    expect.soft(got.page).toBe(0);
+    await page.context().close();
+  });
+
+  test('FR_INC_07 Z3 quick switching between tabs seen before never draws a skeleton', async ({ browser }) => {
+    const page = await open(browser, 1440, 900, false);
+    await signIn(page);
+    await visit(page, 'incidents');
+    const tab = (status: string) => page.locator(`[data-act=tab][data-arg=${status}]`).click();
+    for (const status of ['open', 'ack', 'resolved', 'open']) {
+      await tab(status);
+      await expect(page.locator('.inbox[inert], .view .sk-page')).toHaveCount(0, { timeout: 30_000 });
+      await page.waitForTimeout(800);
+    }
+    await page.evaluate(() => {
+      const w = window as any;
+      w.drawn = 0;
+      const tick = () => {
+        w.drawn += Number(!!document.querySelector('#view .sk-page'));
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    for (let i = 0; i < 12; i += 1) {
+      await tab(['ack', 'resolved', 'open'][i % 3]);
+      await page.waitForTimeout(100);
+    }
+    const drawn = await page.evaluate(() => (window as any).drawn);
+    expect(drawn).toBe(0);
+    await page.context().close();
+  });
+
+  test('FR_UI_01 C5 Back closes a dialog over an open rule or check, and the drawer with it', async ({ browser }) => {
+    for (const [hash, row, edit] of [['alerts', '.arow', 'aedit'], ['uptime', '.urow', 'uedit']] as const) {
+      const page = await phonePage(browser);
+      await visit(page, hash);
+      await page.locator(row).first().click({ timeout: 30_000 });
+      await page.locator(`.udet [data-act=${edit}]`).click();
+      await expect(page.locator('#modal-scrim .modal')).toBeVisible();
+      await withinTheLimit();
+      await page.goBack();
+      await expect.soft(page.locator('#modal-scrim'), hash).toBeHidden({ timeout: 3000 });
+      await expect.soft(drawer(page), hash).toHaveCount(0, { timeout: 3000 });
+      await page.context().close();
+    }
+  });
+
+  test('FR_INC_06 C4 a step can be ticked right after Acknowledge', async ({ browser }) => {
+    const page = await open(browser, 1440, 900, false);
+    await signIn(page);
+    await story(page);
+    await page.route(/\/api\/v1\/(?!stream)/, async (route) => {
+      await new Promise((done) => setTimeout(done, 300));
+      await route.continue();
+    });
+    const step = page.locator('.story .step-tick').first();
+    await page.locator('.actbar [data-act=move]', { hasText: 'Acknowledge' }).click();
+    await page.waitForFunction(() => document.querySelector('.ilist .tabs [data-arg=ack]')?.getAttribute('aria-pressed') === 'true', null, { polling: 'raf' });
+    await page.waitForTimeout(60);
+    const box = (await step.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect.soft(step).toHaveAttribute('aria-checked', 'true', { timeout: 4000 });
+    await page.context().close();
+  });
+});

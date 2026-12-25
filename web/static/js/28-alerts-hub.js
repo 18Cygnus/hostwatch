@@ -41,7 +41,7 @@ const dayText = (at, more) => new Intl.DateTimeFormat('en-GB', {timeZone: hubZon
 
 const ALERTS_CHANGED_BY = {'rule.state_changed': ['rules'], 'incident.changed': ['rules'], 'host.deleted': ['rules'], 'hub.status_changed': ['rules', 'channels']};
 function alertsData(){
-  return {key: `alerts/${AL.rule}`, keep: 'alerts',
+  return {key: `alerts/${AL.rule}`, keep: 'alerts', own: ['history'],
     stale: (name, body) => name === 'host.updated' && body.edited ? ['rules', 'groups'] : ALERTS_CHANGED_BY[name],
     load: async (get, had, due) => {
       const fresh = part => !had || due.has('all') || due.has(part);
@@ -49,7 +49,7 @@ function alertsData(){
       const [rules, channels, groups, presets] = await Promise.all([read('rules', '/alert-rules'), read('channels', '/channels'), read('groups', '/groups'), had?.presets ?? get('/alert-rules/presets').then(list => list.items)]);
       const checks = !rules.some(r => r.scope.type === 'check') ? [] : fresh('rules') || !had.checks.length ? await pages(get, '/checks') : had.checks;
       const picked = rules.some(r => r.id === AL.rule && !hidden(r)) || AL.rule === AL.fresh ? AL.rule : rules.find(r => !hidden(r))?.id;
-      const history = had?.history?.id === picked && !fresh('rules') ? had.history : picked ? {id: picked, episodes: (await get(`/alert-rules/${picked}/history`)).episodes} : null;
+      const history = had?.history?.id === picked && !fresh('rules') && !fresh('history') ? had.history : picked ? {id: picked, episodes: (await get(`/alert-rules/${picked}/history`)).episodes} : null;
       return {rules, presets, channels, groups, checks, history};
     }};
 }
@@ -202,7 +202,7 @@ const refusedRule = error => {
   else if (CHANNELS.length) toast('No channel is the default for that level. Edit a channel and tick the level under Default for.', {duration: 8000});
   else toast('No channel yet. Add one first.', {action: 'Add channel', onAction: () => openHubChannel()});
 };
-const goRule = id => { AL.tab = 'rules'; AL.filter = 'all'; AL.rule = AL.fresh = id; go('#/alerts/' + id); };
+const goRule = id => { AL.tab = 'rules'; AL.filter = 'all'; AL.rule = AL.fresh = id; narrow() ? openDetail('alerts', id) : go('#/alerts/' + id); };
 const HUB_ACTS = {
   atoggle: async id => {
     const r = rById(id); if (!r) return;
@@ -328,7 +328,7 @@ function openHubChannel(id, back = closeModal){
   const dropOf = () => CHANNEL_KINDS[kind].type === 'ntfy' ? ['access_token', 'Remove the access token'] : ['header_value', 'Remove the header'];
   const fieldsHTML = () => [...fieldsOf().map(([key, label, hint]) => {
     const value = SHOWN_FIELDS.includes(key) ? old?.config?.[key] ?? (key === 'base_url' && !old ? 'https://ntfy.sh' : '') : '';
-    return html`<div class="m-sec"><label for="ch-${key}">${label}</label><input class="m-inp mono" id="ch-${key}" type="${HIDDEN_INPUTS.includes(key) ? 'password' : 'text'}" value="${value}" placeholder="${old?.needs_reentry || old?.secret_hints?.[key] != null ? '' : hint}" autocomplete="${HIDDEN_INPUTS.includes(key) ? 'new-password' : 'off'}" spellcheck="false"></div>`;
+    return html`<div class="m-sec"><label for="ch-${key}">${label}</label><input class="m-inp mono" id="ch-${key}" type="${HIDDEN_INPUTS.includes(key) ? 'password' : 'text'}" value="${value}" placeholder="${old?.needs_reentry || old?.secret_hints?.[key] != null ? '' : hint}" autocomplete="${HIDDEN_INPUTS.includes(key) ? 'new-password' : 'off'}" ${AS_TYPED}></div>`;
   }), old && !old.needs_reentry && old.secret_hints?.[dropOf()[0]] != null ? html`<label class="m-chk"><input type="checkbox" id="ch-drop"><span>${dropOf()[1]}</span></label>` : ''];
   const relabel = () => fieldsOf().forEach(([key, , hint]) => { $(`#ch-${key}`).placeholder = placeholderOf(key, hint); });
   function form(){
@@ -396,7 +396,8 @@ function openHubChannel(id, back = closeModal){
     try { saved = await hubWrite(old ? 'PATCH' : 'POST', old ? `/channels/${id}` : '/channels', body); }
     catch (error) {
       button.disabled = false;
-      if (error.code === 'channel_name_taken') return fieldErr($('#ch-name'), 'Another channel has this name.');
+      if (error.code === 'channel_name_taken') return fieldErr($('#ch-name'), error.message);
+      if (error.code === 'target_blocked' && STORE.state.settings?.allow_private_targets === false && refusedAs('http', $(`#ch-${address()}`)?.value.trim() ?? '') === 'private') error.fields?.forEach(f => { f.message += ` ${REFUSALS.private} ${PRIVATE_NOTE}`; });
       return showError(error, {button, inputs: Object.fromEntries(fieldsOf().map(([key]) => [`config.${key}`, $(`#ch-${key}`)]).filter(([, input]) => input))});
     }
     if (!alive()) return toast(saved.revealed_topic ? `Saved ${saved.name}. To see its topic again, edit the channel and set a new one.` : `Saved ${saved.name}`);

@@ -20,7 +20,7 @@ const CERT_SOON_DAYS = 14;
 const resultOf = c => c.last_checked_at ? c.last_result : null;
 const isBlocked = c => !c.paused && resultOf(c)?.error === 'blocked';
 const errorWord = r => r.error === 'status' && r.status_code ? `status ${r.status_code}` : CHECK_ERRORS[r.error]?.[0] ?? 'failed';
-const errorSentence = r => r.error === 'status' && r.status_code ? `unexpected status ${r.status_code}` : CHECK_ERRORS[r.error]?.[1] ?? 'it failed';
+const errorSentence = r => r.error === 'status' && r.status_code ? `unexpected status ${r.status_code}` : r.error === 'tls' ? `${CHECK_ERRORS.tls[1]}, check the certificate` : CHECK_ERRORS[r.error]?.[1] ?? 'it failed';
 const replyText = (type, r) => `${type === 'http' ? r.status_code : type === 'tcp' ? 'connected' : 'reply'} · ${fmtMs(r.latency_ms)}`;
 const manualFailure = c => resultOf(c)?.ok === false && resultOf(c).trigger === 'manual';
 const wordOf = c => HUB_PROBLEMS[c.config_error] ?? (resultOf(c) ? resultOf(c).ok ? null : errorWord(resultOf(c)) + (manualFailure(c) ? ' on Run now' : '') : 'waiting');
@@ -45,7 +45,7 @@ const summaryKey = rows => {
 const orNull = promise => promise.catch(error => { if (error.status === 404) return null; throw error; });
 
 function uptimeData(){
-  return {key: `uptime/${S.urange}/${S.scope}/${S.check}`, keep: 'uptime', everyMs: 60000, gapMs: 2000,
+  return {key: `uptime/${S.urange}/${S.scope}/${S.check}`, keep: 'uptime', own: ['summary', 'detail', 'series', 'incidents', 'updates'], everyMs: 60000, gapMs: 2000,
     stale: (name, body) => {
       if (name === 'check.updated') return ['list', ...(body.check_id === S.check ? ['detail'] : []), ...(HUB_CHECKS.find(c => c.id === body.check_id)?.status === body.status ? [] : ['summary'])];
       if (name === 'incident.changed') return ['incidents', 'summary'];
@@ -240,7 +240,7 @@ function incidentsHTML(c){
 function resultsHTML(c, detail){
   const results = detail?.recent_results, api = c.api;
   const cell = r => !r.ok ? html`<td class="crit-ink">${errorSentence(r)}</td>` : html`<td class="mono ${r.slow ? 'warn-ink' : 'mu'}">${replyText(api.type, r)}${r.slow ? ' · slow' : ''}</td>`;
-  return html`<div class="u-sec"><h3>Recent results</h3>${!results ? html`<p class="mu">Loading…</p>` : !results.length ? html`<p class="mu u-none-yet">No result yet.</p>` : html`${api.status === 'pending' && !api.last_checked_at ? html`<p class="mu">From before the last change.</p>` : ''}<table class="plain"><thead><tr><th>Time</th><th>Result</th><th class="r">Run by</th></tr></thead><tbody>${results.map(r => html`<tr><td class="mono">${resultTime(r.ts)}</td>${cell(r)}<td class="r mu">${r.trigger === 'manual' ? 'Run now' : 'Schedule'}</td></tr>`)}</tbody></table>`}</div>`;
+  return html`<div class="u-sec"><h3>Recent results</h3>${!results ? html`<p class="mu">Loading…</p>` : !results.length ? html`<p class="mu u-none-yet">No result yet.</p>` : html`${api.status === 'pending' && !api.last_checked_at ? html`<p class="mu">From before the last change.</p>` : ''}<table class="plain"><thead><tr><th>Time</th><th>Result</th><th class="r">Run by</th></tr></thead><tbody>${results.map(r => html`<tr><td class="mono" style="padding-right:12px">${resultTime(r.ts)}</td>${cell(r)}<td class="r mu">${r.trigger === 'manual' ? 'Run now' : 'Schedule'}</td></tr>`)}</tbody></table>`}</div>`;
 }
 const emptyHTML = (title, text, action = '') => html`<div class="empty-page"><div class="empty-card"><h2>${title}</h2><p>${text}</p>${action}</div></div>`;
 function retargetedHTML(c){
@@ -345,20 +345,24 @@ for (const [name, hub] of Object.entries({urun: runCheck, upause: id => pauseChe
   const demo = ACT[name];
   ACT[name] = arg => (DEMO ? demo : hub)(arg);
 }
-const openRow = ACT.ucheck;
-ACT.ucheck = id => {
-  const width = document.getElementById('view').clientWidth;
-  if (DEMO || !width || width > 760) return openRow(id);
+const narrow = () => { const width = document.getElementById('view').clientWidth; return width > 0 && width <= 760; };
+function openDetail(page, id){
+  const hash = `#/${page}/${id}`;
   if (!history.state?.drawer){
-    history.replaceState({list: true}, '', location.hash);
-    history.pushState({drawer: true}, '', '#/uptime/' + id);
-  } else history.replaceState({drawer: true}, '', '#/uptime/' + id);
+    history.replaceState({list: true}, '', S.route === page ? hash : location.hash);
+    history.pushState({drawer: true}, '', hash);
+  } else history.replaceState({drawer: true}, '', hash);
   U.anim = !document.querySelector('.usplit[data-open]') && lastInput !== 'key' && !reduced() && !ROOT.classList.contains('still');
   U.drawer = true;
   route();
-};
+}
+for (const [name, page] of [['ucheck', 'uptime'], ['arule', 'alerts']]){
+  const openRow = ACT[name];
+  ACT[name] = id => DEMO || !narrow() ? openRow(id) : openDetail(page, id);
+}
 addEventListener('popstate', e => {
-  if (DEMO || S.route !== 'uptime') return;
+  if (DEMO || !['uptime', 'alerts'].includes(S.route)) return;
+  if (modalOpen()) closeModal({instant: true});
   if (e.state?.list && U.drawer) closeDrawer();
   else if (e.state?.drawer && !U.drawer){ U.drawer = true; render(); }
 });
@@ -387,7 +391,7 @@ function openHubCheck(id, preHost){
       interval_seconds: String(old?.interval_seconds ?? 60), timeout_seconds: String(old?.timeout_seconds ?? 10), retries: String(old?.retries ?? 2), slow_ms: String(old?.slow_ms ?? ''),
       http_method: old?.http_method ?? 'GET', expected_status: old?.expected_status ?? '200-399', keyword: old?.keyword ?? '', max_redirects: String(old?.max_redirects ?? 5), verify_tls: old?.verify_tls ?? true,
     };
-    const text = (key, label, field, hint = '', more = '') => html`<div class="m-sec"><label for="${key}">${label}</label><input class="m-inp ${more}" id="${key}" value="${start[field]}" placeholder="${hint}" autocomplete="off" spellcheck="false"></div>`;
+    const text = (key, label, field, hint = '', more = '') => html`<div class="m-sec"><label for="${key}">${label}</label><input class="m-inp ${more}" id="${key}" value="${start[field]}" placeholder="${hint}" autocomplete="off" ${key === 'nc-name' ? html`spellcheck="false"` : AS_TYPED} ${key === 'nc-target' ? html`inputmode="url"` : ['nc-timeout', 'nc-retries', 'nc-slow', 'nc-redirects'].includes(key) ? html`inputmode="numeric"` : ''}></div>`;
     const hosts = [{value: '', label: 'No host'}, {group: 'Hosts'}, ...[...STORE.state.hosts.values()].map(h => ({value: h.id, label: h.name}))];
     ui.paint(html`
       <div class="m-sec"><label>Protocol</label>${old ? html`<span>${TYPE_NAMES[type]}</span>` : html`<div class="seg" id="nc-type" role="group" aria-label="Protocol">${Object.entries(TYPE_NAMES).map(([key, name]) => html`<button class="btn" data-t="${key}" aria-pressed="${type === key}">${name}</button>`)}</div>`}</div>

@@ -13,14 +13,14 @@ class ApiError extends Error {
     this.incidentId = incidentId;
   }
   
-  get unreachable() { return this.status === 0; }
+  get unreachable() { return this.status === 0 || this.code === 'bad_response' && this.status >= 502; }
 }
 
 /** @param {number} status @param {Partial<Problem>} problem @param {number} retryAfter */
 function problemText(status, problem, retryAfter) {
   if (status === 429) return `Too many requests. Try again in ${retryAfter || 60} s.`;
-  if (status === 503) return 'The hub is busy. Try again in a moment.';
   if (!problem.request_id) return `The hub did not answer properly (HTTP ${status}).`;
+  if (status === 503) return 'The hub is busy. Try again in a moment.';
   if (status >= 500) return `The hub could not complete that (request ${problem.request_id}).`;
   if (problem.code === 'csrf_failed' || problem.code === 'origin_mismatch') return 'This page is out of date or was opened from another address. Reload and try again.';
   if (status === 403) return 'You do not have permission to do that.';
@@ -92,6 +92,11 @@ function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
       /** @type {LoginResponse} */
       const login = await request('POST', '/auth/login', {email, password});
       csrf = login.csrf_token;
+      signedOut = false;
+    },
+    /** @param {unknown} body */
+    async bootstrap(body) {
+      await request('POST', '/setup/bootstrap', body);
       signedOut = false;
     },
     async logout() {

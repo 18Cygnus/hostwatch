@@ -68,7 +68,7 @@ function renderOverview(){
       <tbody>${rows.map(h => html`<tr class="row ${h.id === HOVER ? 'is-hover' : ''}" data-act="open" data-arg="${h.id}" tabindex="-1">
         <td><span class="hn">${sicon(h.status)}<span class="hn-t" title="${h.name}">${shortHost(h.name)}</span></span></td>
         <td class="mu"><span class="cl" title="${h.group}">${h.group}</span></td><td class="mu"><span class="cl" title="${h.city ?? h.region}">${h.city ?? h.region.split(' · ')[0]}</span></td>
-        ${h.noData ? html`<td colspan="6" class="downmsg${h.note ? ' quiet' : ''}"><span class="nohb${h.note ? ' quiet' : ''}">${I.pulse}${h.note || `No heartbeat · ${h.silentFor}`}${h.lastReport ? html`<span class="sep"></span><span class="last">last report <span class="mono">${h.lastReport}</span></span>` : ''}</span></td>` : html`
+        ${h.noData ? html`<td colspan="6" class="downmsg${h.note ? ' quiet' : ''}"><span class="nohb${h.note ? ' quiet' : ''}">${I.pulse}${h.note === 'Waiting for first heartbeat' ? html`<span>Waiting<span class="sa-w"> for first heartbeat</span></span>` : h.note || `No heartbeat · ${h.silentFor}`}${h.lastReport ? html`<span class="sep"></span><span class="last">last report <span class="mono">${h.lastReport}</span></span>` : ''}</span></td>` : html`
         <td class="r">${heat(h.cpu, 70, 85, 'h-cpu-' + h.id)}</td><td class="r">${heat(h.mem, 75, 90, 'h-mem-' + h.id)}</td><td class="r">${heat(h.disk, 75, 85, 'h-disk-' + h.id)}</td>
         <td class="r"><span class="${loadCls(h)}" data-live="h-load-${h.id}">${fNum(h.load, 2)}</span></td>
         <td class="r mono"><span class="netv" data-live="h-net-${h.id}">${fMbps(h.net)}</span></td><td class="r mono mu" data-live="h-up-${h.id}">${h.uptime}</td>`}

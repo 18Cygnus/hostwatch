@@ -1,6 +1,6 @@
 const INC_PAGE = 50;
 const INB = {q: '', typed: '', want: INC_PAGE, follow: null, timer: 0, scroll: 0, hash: ''};
-const STEP_WANT = new Map(), MOVING = new Set(), SHIFTED = new Set(), SETTLE_MS = 600;
+const STEP_WANT = new Map(), MOVING = new Set(), SHIFTED = new Set(), SETTLE_MS = 600, SKELETON_MS = 250;
 let HUB_INC = null;
 
 const groupIdOf = name => name === 'All' ? '' : [...STORE.state.hosts.values()].find(h => h.group.name === name)?.group.id ?? '';
@@ -36,14 +36,14 @@ async function readDetail(get, id){
 }
 function incidentsData(){
   const id = S.inc, base = listBase(), want = INB.want;
-  return {key: `incidents/${base}|${want}/${id}`, keep: 'incidents', everyMs: 60000,
+  return {key: `incidents/${base}|${want}/${id}`, keep: 'incidents', own: HUB_INC?.list.base !== base ? undefined : HUB_INC.detail?.id === id ? [] : ['detail'], everyMs: 60000,
     stale: (name, body) => name === 'incident.changed' ? [...body.change === 'updated' ? [] : ['list'], ...body.incident_id === id ? ['detail'] : []] : name === 'host.updated' && body.edited && ['list', 'detail'],
     load: async (get, had, due) => {
       const fresh = part => due.has('all') || due.has(part);
       const list = base === 'open||' && want <= 200 && STORE.state.incidents ? {base, want, shared: true}
         : had?.list.base === base && had.list.want === want && !fresh('list') ? had.list : await readList(get, base, want);
       const pick = id ?? listOf(list).items[0]?.id;
-      const detail = !pick ? null : had?.detail?.id === pick && !fresh('detail') ? had.detail : await readDetail(get, pick).catch(error => { HUB_INC = {list, detail: HUB_INC?.detail}; throw error; });
+      const detail = !pick ? null : had?.detail?.id === pick && !fresh('detail') ? had.detail : await readDetail(get, pick).catch(error => { if (base === listBase()) HUB_INC = {list, detail: HUB_INC?.detail}; throw error; });
       return {list, detail};
     }};
 }
@@ -60,20 +60,27 @@ function holdMoved({id, status}){
   setTimeout(() => { SHIFTED.delete(id); render(); }, SETTLE_MS);
 }
 function paintIncidents(s){
-  if (!s.me){ HUB_INC = null; STEP_WANT.clear(); Object.assign(INB, {q: '', typed: '', want: INC_PAGE}); }
+  if (!s.me){ HUB_INC = null; STEP_WANT.clear(); Object.assign(INB, {q: '', typed: '', want: INC_PAGE, guess: null}); }
   else if (s.screen?.key.startsWith('incidents/') && s.screen.data) HUB_INC = s.screen.data;
   const detail = HUB_INC?.detail;
   if (detail?.incident && detail.id === S.inc) holdMoved(detail.incident);
-  if (s.screen?.data && detail && INB.follow === detail.id){
+  if (s.screen?.data && !s.screen.last && detail && INB.follow === detail.id){
     INB.follow = null;
     if (detail.incident){
-      S.tab = detail.incident.status;
+      S.backTab ||= S.tab; S.tab = detail.incident.status;
       const group = STORE.state.hosts.get(detail.incident.host?.id)?.group.name;
       if (group && S.scope !== 'All' && group !== S.scope) S.scope = 'All';
     }
   }
   if (S.route === 'incidents' && s.phase === 'ready' && S.scope !== 'All' && !groupIdOf(S.scope)) S.scope = 'All';
-  if (S.route === 'incidents' && !S.inc && HUB_INC?.list.base === listBase()) S.inc = listOf(HUB_INC.list).items[0]?.id ?? null;
+  if (INB.guess && s.screen?.data && !s.screen.error && s.screen.last === undefined){
+    if (S.inc === INB.guess && !listOf(HUB_INC.list).items.some(i => i.id === S.inc)) S.inc = null;
+    INB.guess = null;
+  }
+  if (S.route === 'incidents' && !S.inc && HUB_INC?.list.base === listBase()){
+    S.inc = listOf(HUB_INC.list).items[0]?.id ?? null;
+    INB.guess = s.screen?.last ? S.inc : null;
+  }
   const shown = new Map((s.incidents?.items ?? []).map(i => [i.id, i]));
   if (S.route === 'incidents' && detail?.incident) shown.set(detail.id, detail.incident);
   INC.splice(0, INC.length, ...[...shown.values()].map(incidentRow));
@@ -99,6 +106,8 @@ function holdRows(){
   };
 }
 function hubRouteIncident(id){
+  if (id) INB.guess = null;
+  if (!id && S.backTab){ S.tab = S.backTab; S.backTab = null; }
   const view = document.getElementById('view');
   if (id && (id !== S.inc || !mIncOpen || enterInc)){
     INB.follow = view.querySelector(`.inbox [data-arg="${CSS.escape(id)}"]`) ? null : id;
@@ -118,7 +127,12 @@ const CLOSED_BY = {
   host_deleted: 'the host was deleted', check_deleted: 'the check was deleted', host_paused: 'the host was paused', check_paused: 'the check was paused',
   rule_disabled: 'the alert rule was switched off', rule_deleted: 'the alert rule was deleted', out_of_scope: 'the alert rule no longer covers it',
 };
-const closedText = i => i.resolve_reason === 'recovered' ? 'Recovered by itself.'
+const RECOVERED = {
+  host_offline: i => i.host && `${i.host.name} reported again`,
+  check_failing: i => i.check && `${i.check.name} passed again`,
+  metric_threshold: i => METRIC_WORDS[i.metric_key] && `${METRIC_WORDS[i.metric_key]} came back within its limit`,
+};
+const closedText = i => i.resolve_reason === 'recovered' ? `Recovered: ${RECOVERED[i.rule.kind]?.(i) || 'the alert condition no longer held'}.`
   : i.resolve_reason === 'manual' ? `Resolved by ${i.resolved_by?.display_name ?? 'hand'}.`
   : CLOSED_BY[i.resolve_reason] ? `Closed because ${CLOSED_BY[i.resolve_reason]}.` : 'Closed.';
 
@@ -181,29 +195,35 @@ function detailHTML(detail){
       ${hubChartHTML(detail.chart, i)}
       <div class="cols">
         <div class="block"><h3>Runbook</h3>${runbookHTML(detail)}</div>
-        <div class="block"><h3>Timeline</h3><div class="tl">${detail.timeline.map(e => html`<div class="tli ${e.hot ? 'hot' : ''}"><time class="mono">${hubWhen(e.ts)}</time>${e.text}</div>`)}</div>${detail.timeline_truncated ? html`<p class="mu">Some events between the opening and the latest ones are not shown.</p>` : ''}</div>
+        <div class="block"><h3>Timeline</h3><div class="tl">${timelineRows(detail.timeline).map(e => html`<div class="tli ${e.hot ? 'hot' : ''}"><time class="mono">${hubWhen(e.ts)}</time>${e.text}</div>`)}</div>${detail.timeline_truncated ? html`<p class="mu">Some events between the opening and the latest ones are not shown.</p>` : ''}</div>
       </div></div>${incidentActionsHTML(detail)}`;
 }
 const incBars = (...sizes) => sizes.map(([height, width]) => html`<i class="sk-b" style="height:${height}px;width:${width}%"></i>`);
 function staleHTML(){
   const error = STORE.state.screen?.error ?? (HUB_INC?.list.shared ? STORE.state.error : null);
-  return error && !error.unreachable ? html`<p class="mu u-none">Not up to date. ${error.message} Trying again.</p>` : '';
+  return error && STORE.state.connection !== 'offline' ? html`<p class="mu u-none">Not up to date. ${error.message} Trying again.</p>` : '';
 }
-function hubStoryHTML(){
+function switching(){
+  const want = `${listBase()}/${S.inc}`;
+  if (INB.shows !== want){ INB.shows = want; INB.since = Date.now(); setTimeout(render, SKELETON_MS); }
+  return !STORE.state.screen?.error && Date.now() - INB.since < SKELETON_MS;
+}
+function hubStoryHTML(waits, none){
   const error = STORE.state.screen?.error, detail = HUB_INC?.detail;
   const waiting = () => error ? html`<p class="mu u-none">${error.message} Trying again.</p>` : html`<div class="doc sk-page" aria-busy="true" aria-label="Loading">${incBars([12, 18], [24, 52], [14, 86], [14, 70], [160, 100])}</div>`;
+  const old = () => waits && detail?.incident && !isMobile() ? detailHTML(detail) : waiting();
   if (!S.inc){
-    if (HUB_INC?.list.base !== listBase()) return waiting();
+    if (HUB_INC?.list.base !== listBase() && !none) return old();
     const reporting = HOSTS.filter(h => inScope(h) && !h.noData).length;
     return emptyHTML(INB.q ? 'No incident title matches' : 'Nothing here right now', `${reporting} ${reporting === 1 ? 'host is' : 'hosts are'} reporting. Pick another tab to see the rest.`);
   }
-  if (detail?.id !== S.inc) return waiting();
+  if (detail?.id !== S.inc) return old();
   if (detail.gone) return emptyHTML('This incident is not here', 'Resolved incidents are removed after a while. The link may also be wrong.', html`<p><button class="chart-act btn" data-act="mincback">Show incidents</button></p>`);
   return html`${mIncOpen ? staleHTML() : ''}${detailHTML(detail)}`;
 }
-function hubInboxHTML(){
-  const list = listOf(HUB_INC?.list);
-  if (list?.base !== listBase()) return html`<div class="sk-page" aria-busy="true" aria-label="Loading">${Array.from({length: 3}, () => html`<div class="sk-li">${incBars([13, 62], [10, 40])}</div>`)}</div>`;
+function hubInboxHTML(waits, none){
+  const list = none ? {items: []} : listOf(HUB_INC?.list);
+  if (!list || !none && !waits && list.base !== listBase()) return html`<div class="sk-page" aria-busy="true" aria-label="Loading">${Array.from({length: 3}, () => html`<div class="sk-li">${incBars([13, 62], [10, 40])}</div>`)}</div>`;
   if (!list.items.length) return html`<div class="none">${INB.q ? 'No incident title matches.' : 'Nothing here.'}</div>`;
   return [list.items.map(incidentRow).map(i => inboxRowHTML(i, [i.subject, i.city].filter(Boolean).join(' · '))),
     list.more ? html`<button class="ghost btn inc-more" data-act="incmore">Show older</button>` : ''];
@@ -214,11 +234,12 @@ function hubIncidentsHTML(){
   if (location.hash === INB.hash && want !== INB.hash) history.replaceState(null, '', INB.hash = want);
   const list = listOf(HUB_INC?.list), group = groupIdOf(S.scope), counts = list?.base.split('|')[1] === group ? list.counts : null;
   const searchable = INB.q || INB.typed || counts?.[S.tab] > INC_PAGE;
+  const waits = switching(), away = list?.base !== listBase(), none = away && !INB.q && counts?.[S.tab] === 0, held = waits && !none ? html`inert` : '';
   return html`<div class="split2${mIncOpen ? ' m-story' : ''}"><div class="ilist" data-of="${listBase()}">${healthHTML()}
     ${incTabsHTML(status => counts?.[status] ?? '')}
     ${searchable ? html`<label class="search inc-search">${I.search}<input id="iq" type="search" placeholder="Search incident titles" value="${INB.typed}" autocomplete="off" aria-label="Search incident titles"></label>` : ''}
-    ${mIncOpen ? '' : staleHTML()}<div class="inbox">${hubInboxHTML()}</div>
-  </div><div class="story" data-of="${S.inc ?? ''}">${hubStoryHTML()}</div></div>`;
+    ${mIncOpen ? '' : staleHTML()}<div class="inbox" ${away ? held : ''}>${hubInboxHTML(waits, none)}</div>
+  </div><div class="story" data-of="${S.inc ?? ''}" ${HUB_INC?.detail?.id === S.inc ? '' : held}>${hubStoryHTML(waits, none)}</div></div>`;
 }
 
 function keepIncident(incident){
@@ -297,7 +318,7 @@ const HUB_INC_ACTS = {
     if (HUB_INC?.detail?.gone && HUB_INC.detail.id === S.inc) S.inc = null;
     DEMO_INC_ACTS.mincback();
   },
-  tab: tab => { S.tab = tab; S.inc = null; INB.want = INC_PAGE; render(); },
+  tab: tab => { S.tab = tab; S.inc = S.backTab = null; INB.want = INC_PAGE; render(); },
   scope: group => {
     if (S.route === 'incidents' && group !== S.scope){ S.inc = null; mIncOpen = false; INB.want = INC_PAGE; }
     DEMO_INC_ACTS.scope(group);

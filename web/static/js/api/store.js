@@ -11,6 +11,7 @@ const REPAINT_MS = 10000;
 const GATHER_MS = 200;
 const HIDDEN_MS = 60000;
 const SILENCE_MS = 1000;
+const SEEN_MAX = 20;
 
 const EVERYTHING = ['me', 'hub', 'settings', 'hosts', 'events', 'incidents'];
 /** @type {Record<string, string[]>} */
@@ -21,7 +22,7 @@ const CHANGED_BY = {
   'rule.state_changed': ['hub'],
 };
 
-/** @typedef {{key: string, keep?: string, everyMs?: number, gapMs?: number, stale?: (event: string, body: any) => boolean | string[] | undefined, load: (get: (path: string) => Promise<any>, had: any, due: Set<string>) => Promise<unknown>}} ScreenData */
+/** @typedef {{key: string, keep?: string, own?: string[], everyMs?: number, gapMs?: number, stale?: (event: string, body: any) => boolean | string[] | undefined, load: (get: (path: string) => Promise<any>, had: any, due: Set<string>) => Promise<unknown>}} ScreenData */
 
 /** @param {unknown} error */
 const asApiError = (error) => error instanceof ApiError ? error : new ApiError('bad_response', 'The hub did not answer properly.', {status: 200});
@@ -59,7 +60,7 @@ function createStore({client, connect, onChange, reload}) {
     incidents: null,
     /** @type {ApiError | null} */
     error: null,
-    /** @type {{key: string, data: any, error: ApiError | null} | null} */
+    /** @type {{key: string, data: any, error: ApiError | null, last?: boolean} | null} */
     screen: null,
     offset: 0,
     freshAt: 0,
@@ -82,6 +83,8 @@ function createStore({client, connect, onChange, reload}) {
   let buffered = null;
   /** @type {Set<string>} */
   const wanted = new Set();
+  /** @type {Map<string, any>} */
+  const seen = new Map();
   /** @type {{spec: ScreenData, abort: AbortController, askedAt: number, busy: boolean, again: boolean, due: Set<string>, taken: Set<string>} | null} */
   let shown = null;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
@@ -122,7 +125,10 @@ function createStore({client, connect, onChange, reload}) {
   /** @param {Parameters<typeof client.request>} ask */
   async function request(...ask) {
     const answer = await client.request(...ask);
-    if (ask[0] !== 'GET') writes++;
+    if (ask[0] !== 'GET' && !ask[1].endsWith('/preview')) {
+      writes++;
+      seen.clear();
+    }
     return answer;
   }
 
@@ -165,7 +171,7 @@ function createStore({client, connect, onChange, reload}) {
         read('incidents', activeIncidents, state.incidents),
       ]);
       if (mine !== session) return;
-      if (state.hub && state.hub.version !== hub.version) return reload();
+      if (state.hub && (state.hub.version !== hub.version || state.me?.user.id !== me.user.id)) return reload();
       if (written !== writes) {
         parts.forEach((part) => wanted.add(part));
         again = true;
@@ -264,6 +270,11 @@ function createStore({client, connect, onChange, reload}) {
       }
       view.taken = new Set();
       state.screen = next;
+      if (!next.error) {
+        seen.delete(key);
+        seen.set(key, next.data);
+        if (seen.size > SEEN_MAX) seen.delete([...seen.keys()][0]);
+      }
       update();
     } while (view.again);
     view.busy = false;
@@ -273,9 +284,12 @@ function createStore({client, connect, onChange, reload}) {
   function show(spec) {
     if (spec?.key === shown?.spec.key) return;
     shown?.abort.abort();
-    const kept = spec?.keep && spec.keep === shown?.spec.keep ? shown : null, data = kept ? state.screen?.data : undefined;
-    shown = spec && {spec, abort: new AbortController(), askedAt: 0, busy: false, again: false, due: new Set(kept ? [...kept.due, ...kept.taken] : ['all']), taken: new Set()};
-    state.screen = spec && {key: spec.key, data, error: null};
+    const kept = spec?.keep && spec.keep === shown?.spec.keep ? shown : null, had = kept ? state.screen?.data : undefined;
+    const last = spec && seen.get(spec.key);
+    const data = last && had && spec.own ? {...had, ...Object.fromEntries(spec.own.map((part) => [part, last[part]]))} : last ?? had;
+    shown = spec && {spec, abort: new AbortController(), askedAt: 0, busy: false, again: false, due: new Set(kept ? [...kept.due, ...kept.taken, ...last ? spec.own ?? ['all'] : []] : ['all']), taken: new Set()};
+    state.screen = spec && {key: spec.key, data, error: null, last: !!last};
+    if (last) update();
     clearTimeout(opening);
     if (Date.now() - openedAt < GATHER_MS) opening = setTimeout(pull, GATHER_MS, []);
     else pull([]);
@@ -326,6 +340,7 @@ function createStore({client, connect, onChange, reload}) {
     const mine = ++session;
     stream.stop();
     show(null);
+    seen.clear();
     buffered = null;
     downSince = null;
     streamed = false;
