@@ -46,12 +46,14 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	if err != nil {
 		return nil, err
 	}
-	guard := newGuard(db, o)
-	stream, err := wireStream(ctx, db, accounts, account, key, guard, o)
+	guard, life := newGuard(db, o), newVitals(o.Timers)
+	pinger := &heartbeat.Sender{DB: db, Key: key, Client: guard, Health: life.health(db, o.Config.DataDir), Clock: o.Clock, Log: o.Log}
+	stream, err := wireStream(ctx, db, accounts, account, key, guard, pinger.Held, o)
 	if err != nil {
 		return nil, err
 	}
-	publish, life := stream["getStream"].(*api.Feed).Publish, newVitals(o.Timers)
+	publish := stream["getStream"].(*api.Feed).Publish
+	pinger.Publish = publish
 	outbox := notify.NewOutbox(db, key, guard, publish, o.Clock, o.Log)
 	dispatcher := dispatch.New(db, o.Clock, dispatch.NoSuppression{}, outbox.Wake, publish, o.Log)
 	outbox.Beat, dispatcher.Beat = life.beat(senderBeat), life.beat(dispatcherBeat)
@@ -65,8 +67,6 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	o.background.Go(func() { jobs.run(ctx, o.Timers) })
 	o.background.Go(func() { outbox.Run(ctx, o.Timers) })
 	o.background.Go(func() { dispatcher.Run(ctx, o.Timers) })
-	pinger := &heartbeat.Sender{DB: db, Key: key, Client: guard, Health: life.health(db, o.Config.DataDir), Publish: publish,
-		Clock: o.Clock, Log: o.Log}
 	o.background.Go(func() { pinger.Run(ctx, o.Timers) })
 	return wrap(o, routes, currentPublicURL(ctx, db.Hostwatch, o.Log)), nil
 }

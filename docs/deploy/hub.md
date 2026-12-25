@@ -115,7 +115,7 @@ The commands in the README remove the hub and its data. These stay until you del
 
 A hub that is down, or cut off from the internet, cannot tell you so. Someone outside has to notice. Give the hub the address of a heartbeat service and it calls that address every 60 seconds. When the calls stop, the service tells you. Pick one that runs outside your hub's provider and home, and reaches your phone without the hub.
 
-The hub calls only while it can still do its job: in the last 2 minutes the alert engine, the check scheduler, the alert dispatcher and the notification sender did their work, and right now both databases and the data folder can be written. Otherwise it stays quiet, even when the page and `/healthz` still answer, and logs `heartbeat not sent, the hub is not healthy` with the reason. One notification channel that fails does not stop the calls. They stop when every channel that is turned on needs its settings entered again.
+The hub calls only while it can still do its job: in the last 2 minutes the alert engine, the check scheduler, the alert dispatcher and the notification sender did their work, and right now both databases and the data folder can be written. Otherwise it stays quiet, even when the page and `/healthz` still answer, logs `heartbeat not sent, the hub is not healthy` with the reason, and shows admins a banner that says why. One notification channel that fails does not stop the calls. They stop when every channel that is turned on needs its settings entered again.
 
 With [healthchecks.io](https://healthchecks.io), which has a free plan: add a check with a period of 1 minute and a grace time of 5 minutes, set how it reaches you, and copy its ping URL. A Push monitor of [Uptime Kuma](https://github.com/louislam/uptime-kuma) on a machine somewhere else works too.
 
@@ -148,7 +148,7 @@ What you see on the service:
 |---|---|---|
 | The hub or its machine is off | Down after the grace time | Nothing |
 | The internet of the hub is cut, for example a home router that is up while the line is down | Down after the grace time, and up again when the line returns | A banner says the heartbeat URL is not answering until a call gets through. Messages about alerts raised meanwhile are retried for about 45 minutes and then given up; the incidents stay on the dashboard |
-| The hub runs but cannot do its job: full disk, read-only folder, a stuck part | Down after the grace time | The log says why. The page may still load |
+| The hub runs but cannot do its job: full disk, read-only folder, a stuck part | Down after the grace time | A banner and the log say why. The page may still load |
 | The service or the URL is at fault | No calls arrive, or it rejects them | A banner says the heartbeat URL is not answering |
 
 With Docker the cut line in particular is something the hub cannot see by itself: the container keeps its default route. The heartbeat is the signal you have, and it is meant to stop then.

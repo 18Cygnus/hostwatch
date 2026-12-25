@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
@@ -45,12 +46,24 @@ type Sender struct {
 	DB      *sqlitex.DB
 	Key     secrets.Key
 	Client  Client
-	Health  func(context.Context) error
+	Health  func(context.Context) (code string, err error)
 	Publish func(string, any)
 	Clock   clock.Clock
 	Log     *slog.Logger
 
 	trouble string
+	held    atomic.Value
+}
+
+func (s *Sender) Held() string {
+	code, _ := s.held.Load().(string)
+	return code
+}
+
+func (s *Sender) hold(code string) {
+	if before, _ := s.held.Swap(code).(string); before != code {
+		s.Publish("hub.status_changed", struct{}{})
+	}
 }
 
 func (s *Sender) Run(ctx context.Context, timers clock.Timers) {
@@ -85,13 +98,13 @@ func (s *Sender) Beat(ctx context.Context) {
 	}
 	url, err := s.Key.Open(secrets.HeartbeatURL(), sealed)
 	if err != nil {
+		s.hold("")
 		return
 	}
-	if sick := s.Health(ctx); sick != nil {
+	code, sick := s.Health(ctx)
+	s.hold(code)
+	if sick != nil {
 		s.report(ctx, "heartbeat not sent, the hub is not healthy", sick.Error())
-		_ = s.record(ctx, sealed, func(tx *sqlitex.Tx, now int64) error {
-			return storemetrics.HeartbeatSkipped(ctx, tx, sick.Error(), now)
-		})
 		return
 	}
 	_, failure := Call(ctx, s.Client, string(url))
@@ -103,9 +116,7 @@ func (s *Sender) Beat(ctx context.Context) {
 		s.trouble = ""
 		s.Log.Info("heartbeat works again")
 	}
-	if err := s.record(ctx, sealed, func(tx *sqlitex.Tx, now int64) error {
-		return storemetrics.HeartbeatCalled(ctx, tx, reason, now)
-	}); err != nil {
+	if err := s.record(ctx, sealed, reason); err != nil {
 		s.report(ctx, "heartbeat result not stored", err.Error())
 	}
 }
@@ -117,13 +128,13 @@ func (s *Sender) report(ctx context.Context, what, why string) {
 	}
 }
 
-func (s *Sender) record(ctx context.Context, sealed []byte, write func(*sqlitex.Tx, int64) error) error {
+func (s *Sender) record(ctx context.Context, sealed []byte, failure string) error {
 	err := s.DB.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
 		current, err := s.stored(ctx)
 		if err != nil || !bytes.Equal(current, sealed) {
 			return err
 		}
-		return write(tx, s.Clock.Now().Unix())
+		return storemetrics.HeartbeatCalled(ctx, tx, failure, s.Clock.Now().Unix())
 	})
 	if err == nil {
 		s.Publish("hub.status_changed", struct{}{})

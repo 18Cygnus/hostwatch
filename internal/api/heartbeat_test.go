@@ -156,6 +156,46 @@ func TestFR_HUB_05_B4_07_TheStatusAndTheBannerFollowTheLastCall(t *testing.T) {
 	}
 }
 
+func TestFR_HUB_14_B4_07_AnAdminReadsWhyTheCallIsHeld(t *testing.T) {
+	w := newHubWorld(t)
+	admin, viewer := w.people(t)
+	read := func(as cred) any {
+		t.Helper()
+		status := into[map[string]any](t, w.call(t, "/api/v1/hub/status", request{method: "GET", as: as}), 200)
+		reason, sent := status["heartbeat"].(map[string]any)["skipped_reason"]
+		if !sent {
+			t.Fatal("the field is missing: ", status["heartbeat"])
+		}
+		return reason
+	}
+	w.held.Store("database_failing")
+	if got := read(admin); got != nil {
+		t.Fatal("no URL: ", got)
+	}
+	url, _, _ := w.receiver(t)
+	w.patch(t, admin, `{"heartbeat_url":"`+url+`"}`)
+	codes := contract.Components.Schemas["HubStatus"].Value.Properties["heartbeat"].Value.Properties["skipped_reason"].Value.Enum
+	if len(codes) < 2 {
+		t.Fatal("the contract lists no codes: ", codes)
+	}
+	for _, code := range codes {
+		if code == nil {
+			continue
+		}
+		w.held.Store(code)
+		if got := read(admin); got != code {
+			t.Fatal(got, code)
+		}
+		if got := read(viewer); got != nil {
+			t.Fatal("a viewer reads ", got)
+		}
+	}
+	w.held.Store("")
+	if got := read(admin); got != nil {
+		t.Fatal("calls are made: ", got)
+	}
+}
+
 func TestFR_HUB_05_B4_07_ANewOrRemovedURLForgetsTheOldResult(t *testing.T) {
 	w := newHubWorld(t)
 	admin, _ := w.people(t)
@@ -228,7 +268,7 @@ func TestFR_HUB_05_AnAdminRevokedWhileTheTestIsSentCallsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.exec(t, "DELETE FROM sessions")
-	handler := HubHandlers(w.db, w.auth, w.key, testkit.Guard(), w.clock, slog.New(slog.DiscardHandler))["testHeartbeat"]
+	handler := HubHandlers(w.db, w.auth, w.key, testkit.Guard(), nil, w.clock, slog.New(slog.DiscardHandler))["testHeartbeat"]
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequestWithContext(context.WithValue(t.Context(), principalKey{}, p), "POST", heartbeatTest, nil))
 	if rec.Code != 401 || calls.Load() != 0 {
@@ -254,7 +294,7 @@ func TestFR_HUB_05_AnAdminRevokedWhileTheTargetIsCheckedSavesNothing(t *testing.
 		t.Fatal(err)
 	}
 	guard := whileResolving{testkit.Guard(), func() { w.exec(t, "DELETE FROM sessions WHERE user_id = ?", p.User.ID) }}
-	handler := HubHandlers(w.db, w.auth, w.key, guard, w.clock, slog.New(slog.DiscardHandler))["updateHubSettings"]
+	handler := HubHandlers(w.db, w.auth, w.key, guard, nil, w.clock, slog.New(slog.DiscardHandler))["updateHubSettings"]
 	rec := httptest.NewRecorder()
 	r := httptest.NewRequestWithContext(context.WithValue(t.Context(), principalKey{}, p), "PATCH", settingsPath,
 		strings.NewReader(`{"heartbeat_url":"https://hc.example.test/x"}`))

@@ -30,11 +30,12 @@ type StatusInput struct {
 	Uptime          int64
 	Version         string
 	Insecure, Admin bool
+	Held            string
 }
 
 func (in StatusInput) args() []any {
 	return []any{sql.Named("now", in.Now), sql.Named("started", in.StartedAt), sql.Named("uptime", in.Uptime), sql.Named("version", in.Version),
-		sql.Named("insecure", in.Insecure), sql.Named("admin", in.Admin)}
+		sql.Named("insecure", in.Insecure), sql.Named("admin", in.Admin), sql.Named("held", in.Held)}
 }
 
 func Warnings(ctx context.Context, tx *sqlitex.Tx, in StatusInput) (list jsontext.Value, err error) {
@@ -58,6 +59,7 @@ func HubStatus(ctx context.Context, tx *sqlitex.Tx, in StatusInput) (status json
 				UNION ALL SELECT 'backup_s3', NULL, 'S3 backup target' FROM backup_settings WHERE s3_needs_reentry AND @admin
 				UNION ALL SELECT 'heartbeat', NULL, 'Heartbeat URL' FROM hub_settings WHERE heartbeat_needs_reentry AND @admin)))),
 		'heartbeat', json_object('configured', json(iif(h.heartbeat_url_enc IS NULL, 'false', 'true')),
+			'skipped_reason', iif(@admin AND h.heartbeat_url_enc IS NOT NULL, nullif(@held, ''), NULL),
 			'last_ok_at', `+at("(SELECT CAST(value AS INTEGER) FROM metrics.metrics_meta WHERE key = 'heartbeat.last_ok')")+`,
 			'last_error', (SELECT value FROM metrics.metrics_meta WHERE key = 'heartbeat.last_error'),
 			'last_error_at', `+at("(SELECT updated_at FROM metrics.metrics_meta WHERE key = 'heartbeat.last_error')")+`),

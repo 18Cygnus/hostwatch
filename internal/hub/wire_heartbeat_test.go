@@ -7,10 +7,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/netguard"
@@ -19,7 +22,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
 
-var parts = []string{engineBeat, checkBeat, dispatcherBeat, senderBeat}
+var parts = []part{engineBeat, checkBeat, dispatcherBeat, senderBeat}
 
 func TestFR_HUB_14_EveryPartMustHaveWorkedInTheLastTwoMinutes(t *testing.T) {
 	for _, quiet := range parts {
@@ -30,13 +33,13 @@ func TestFR_HUB_14_EveryPartMustHaveWorkedInTheLastTwoMinutes(t *testing.T) {
 				life.beat(part)()
 			}
 		}
-		if err := life.silent(); err == nil || !strings.HasSuffix(err.Error(), "from "+quiet) {
-			t.Fatal("never seen since start: ", quiet, err)
+		if code, err := life.silent(); code != quiet.code || err == nil || !strings.HasSuffix(err.Error(), "from "+quiet.name) {
+			t.Fatal("never seen since start: ", quiet, code, err)
 		}
 		life.beat(quiet)()
 		fake.Advance(2 * time.Minute)
-		if err := life.silent(); err != nil {
-			t.Fatal(quiet, err)
+		if code, err := life.silent(); code != "" || err != nil {
+			t.Fatal(quiet, code, err)
 		}
 		for _, part := range parts {
 			if part != quiet {
@@ -44,18 +47,18 @@ func TestFR_HUB_14_EveryPartMustHaveWorkedInTheLastTwoMinutes(t *testing.T) {
 			}
 		}
 		fake.Advance(time.Nanosecond)
-		if err := life.silent(); err == nil || !strings.HasSuffix(err.Error(), "from "+quiet) {
+		if _, err := life.silent(); err == nil || !strings.HasSuffix(err.Error(), "from "+quiet.name) {
 			t.Fatal("silent too long: ", quiet, err)
 		}
 		fake.Jump(-time.Hour)
 		life.beat(quiet)()
-		if err := life.silent(); err != nil {
+		if _, err := life.silent(); err != nil {
 			t.Fatal("the wall clock is not asked: ", err)
 		}
 	}
 }
 
-func healthy(t *testing.T) (*sqlitex.DB, string, func(context.Context) error) {
+func healthy(t *testing.T) (*sqlitex.DB, string, func(context.Context) (string, error)) {
 	t.Helper()
 	dir := t.TempDir()
 	db := openAt(t, dir)
@@ -79,8 +82,8 @@ func TestFR_HUB_14_B4_03_TheHubWritesBothDatabasesAndItsFolderBeforeItCalls(t *t
 		return info.Size()
 	}
 	before := []int64{size("hostwatch.db-wal"), size("metrics.db-wal")}
-	if err := health(t.Context()); err != nil {
-		t.Fatal(err)
+	if code, err := health(t.Context()); code != "" || err != nil {
+		t.Fatal(code, err)
 	}
 	if size("hostwatch.db-wal") <= before[0] || size("metrics.db-wal") <= before[1] {
 		t.Fatal("a database was not written: ", before, size("hostwatch.db-wal"), size("metrics.db-wal"))
@@ -95,8 +98,8 @@ func TestFR_HUB_14_B4_03_TheHubWritesBothDatabasesAndItsFolderBeforeItCalls(t *t
 		t.Fatal(err)
 	}
 	defer os.Chmod(dir, 0o700)
-	if err := health(t.Context()); err == nil || !strings.Contains(err.Error(), "permission denied") {
-		t.Fatal("a read-only data folder: ", err)
+	if code, err := health(t.Context()); code != "data_folder_not_writable" || err == nil || !strings.Contains(err.Error(), "permission denied") {
+		t.Fatal("a read-only data folder: ", code, err)
 	}
 }
 
@@ -115,10 +118,10 @@ func TestFR_HUB_14_B4_02_AFrozenWriterIsNotHealthy(t *testing.T) {
 				})
 			}()
 			<-held
-			err := health(t.Context())
+			code, err := health(t.Context())
 			close(release)
-			if <-done != nil || err == nil || !strings.HasPrefix(err.Error(), frozen+": ") {
-				t.Fatal(err)
+			if <-done != nil || code != "database_failing" || err == nil || !strings.HasPrefix(err.Error(), frozen+": ") {
+				t.Fatal(code, err)
 			}
 		})
 	}
@@ -137,12 +140,35 @@ func TestFR_HUB_14_TheReasonReadsTheSameEveryTime(t *testing.T) {
 	}
 }
 
+func TestFR_HUB_14_B4_07_TheCodesAreThoseOfTheContract(t *testing.T) {
+	doc, err := openapi3.NewLoader().LoadFromFile("../../spec/openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, code := range doc.Components.Schemas["HubStatus"].Value.Properties["heartbeat"].Value.Properties["skipped_reason"].Value.Enum {
+		if code != nil {
+			want = append(want, code.(string))
+		}
+	}
+	got := []string{needsReentry, databaseFailing, folderNotWritable}
+	for _, part := range parts {
+		got = append(got, part.code)
+	}
+	slices.Sort(want)
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Fatal(got, want)
+	}
+}
+
 func TestFR_HUB_14_AHubThatCanReadNoneOfItsChannelsIsNotHealthy(t *testing.T) {
 	db, _, health := healthy(t)
 	check := func(want bool, what string) {
 		t.Helper()
-		if err := health(t.Context()); (err == nil) != want {
-			t.Fatal(what, ": ", err)
+		code, err := health(t.Context())
+		if (err == nil) != want || (code == "channels_need_reentry") == want {
+			t.Fatal(what, ": ", code, err)
 		}
 	}
 	add := func(n, enabled, reentry int) string {
@@ -197,6 +223,16 @@ func TestAC_SEC_17_FR_HUB_14_TheCallsStopWithinTwoMinutesOfAFrozenEvaluator(t *t
 	}
 	db.Close()
 	r := serveHub(t, o)
+	admin := setUp(t, r, logs, r.url)
+	held := func() any {
+		t.Helper()
+		got := send(t, r, "GET", "/api/v1/hub/status", "", admin.header())
+		beat, _ := got.body["heartbeat"].(map[string]any)
+		if got.status != 200 || beat == nil {
+			t.Fatal(got.status, got.raw)
+		}
+		return beat["skipped_reason"]
+	}
 	pass := func(d time.Duration) {
 		for range int(d / time.Second) {
 			fake.Advance(time.Second)
@@ -219,15 +255,15 @@ func TestAC_SEC_17_FR_HUB_14_TheCallsStopWithinTwoMinutesOfAFrozenEvaluator(t *t
 		sick := calls.Load()
 		pass(3 * time.Minute)
 		time.Sleep(200 * time.Millisecond)
-		if got := calls.Load(); got != sick || !strings.Contains(logs.String(), "permission denied") {
-			t.Fatalf("%d calls from a read-only folder\n%s", got-sick, logs)
+		if got := calls.Load(); got != sick || !strings.Contains(logs.String(), "permission denied") || held() != "data_folder_not_writable" {
+			t.Fatalf("%d calls from a read-only folder, the status says %v\n%s", got-sick, held(), logs)
 		}
 		if err := os.Chmod(o.Config.DataDir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		for end := time.Now().Add(30 * time.Second); calls.Load() == sick; pass(time.Second) {
+		for end := time.Now().Add(30 * time.Second); calls.Load() == sick || held() != nil; pass(time.Second) {
 			if time.Now().After(end) {
-				t.Fatalf("no call after the folder can be written again\n%s", logs)
+				t.Fatalf("no call after the folder can be written again, the status says %v\n%s", held(), logs)
 			}
 		}
 	}
@@ -239,6 +275,9 @@ func TestAC_SEC_17_FR_HUB_14_TheCallsStopWithinTwoMinutesOfAFrozenEvaluator(t *t
 	time.Sleep(200 * time.Millisecond)
 	if got := calls.Load(); got != after {
 		t.Fatalf("%d calls although the evaluator is frozen\n%s", got-after, logs)
+	}
+	if got := held(); got != "alert_engine_stalled" {
+		t.Fatal("the status says ", got)
 	}
 	if res, body := get(t, r.url+"/healthz"); res.StatusCode != 200 {
 		t.Fatal(res.StatusCode, body)

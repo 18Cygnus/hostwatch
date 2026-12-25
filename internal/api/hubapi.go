@@ -43,11 +43,12 @@ type hubAPI struct {
 	key     secrets.Key
 	guard   outbound
 	tests   *httpx.Limiter
+	held    func() string
 	started time.Time
 }
 
-func HubHandlers(db *sqlitex.DB, s *auth.Service, key secrets.Key, guard outbound, c clock.Clock, log *slog.Logger) map[string]http.Handler {
-	h := hubAPI{account{s, c, log}, db, key, guard, httpx.NewLimiter(c, testEvery, testBurst, limiterSize), c.Now()}
+func HubHandlers(db *sqlitex.DB, s *auth.Service, key secrets.Key, guard outbound, held func() string, c clock.Clock, log *slog.Logger) map[string]http.Handler {
+	h := hubAPI{account{s, c, log}, db, key, guard, httpx.NewLimiter(c, testEvery, testBurst, limiterSize), held, c.Now()}
 	out := jsonHandlers(log, map[string]func(http.ResponseWriter, *http.Request) error{"testHeartbeat": h.testHeartbeat})
 	maps.Copy(out, h.handlers(map[string]func(http.ResponseWriter, *http.Request) error{
 		"getHubStatus":      h.status,
@@ -69,7 +70,7 @@ func (h hubAPI) status(w http.ResponseWriter, r *http.Request) error {
 		now := h.clock.Now()
 		out, err = readmodel.HubStatus(r.Context(), tx, readmodel.StatusInput{Now: now.Unix(), StartedAt: h.started.Unix(),
 			Uptime:  int64(now.Sub(h.started) / time.Second),
-			Version: version.Version, Insecure: InsecurePublicURL(publicURL), Admin: principalOf(r).User.Role == "admin"})
+			Version: version.Version, Insecure: InsecurePublicURL(publicURL), Admin: principalOf(r).User.Role == "admin", Held: h.held()})
 		return err
 	})
 	if err != nil {

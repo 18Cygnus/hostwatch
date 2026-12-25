@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { release, until } from './harness.mjs';
 import { at, fakeHub, host, problem } from './fakehub.mjs';
 
@@ -451,6 +452,22 @@ test('FR_HUB_03 FR_HUB_04 FR_NOTIF_09 FR_ALERT_13 U7_6 an admin sees every syste
   status.heartbeat.last_error = 'blocked_target';
   hub.push('hub.status_changed', {});
   await until(() => /does not connect to this address.*private addresses/.test(bars().join('\n')), 'what to do about a blocked address');
+  const spec = readFileSync(new URL('../../../spec/openapi.yaml', import.meta.url), 'utf8');
+  const codes = [...spec.match(/skipped_reason:[\s\S]*?- null/)[0].matchAll(/- (\w+_\w+)/g)].map((m) => m[1]);
+  assert.ok(codes.length > 1, 'the contract lists no codes');
+  const said = new Set();
+  for (const code of codes) {
+    status.heartbeat.skipped_reason = code;
+    hub.push('hub.status_changed', {});
+    await until(() => bars().some((b) => b.startsWith('The hub is holding back its heartbeat.') && !said.has(b)), `a reason for ${code}`);
+    const bar = bars().find((b) => b.startsWith('The hub is holding back its heartbeat.'));
+    assert.doesNotMatch(bar, /undefined|_/);
+    said.add(bar);
+  }
+  assert.equal(app.document.querySelector('#sysbar .sys.crit') !== null, true);
+  status.heartbeat.skipped_reason = null;
+  hub.push('hub.status_changed', {});
+  await until(() => !bars().some((b) => b.includes('holding back')), 'nothing is held');
   status.warnings = [];
   status.secrets = { state: 'ok', needs_reentry: [] };
   delete status.restored_at;

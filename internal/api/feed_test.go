@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,6 +34,7 @@ type hubWorld struct {
 	*world
 	feed *Feed
 	key  secrets.Key
+	held *atomic.Value
 }
 
 func newHubWorld(t *testing.T) *hubWorld {
@@ -45,7 +47,9 @@ func newHubWorld(t *testing.T) *hubWorld {
 	log := slog.New(slog.NewTextHandler(lockedWriter{w.logs, make(chan struct{}, 1)}, nil))
 	feed := NewFeed(w.db, w.auth, w.clock, clock.RealTimers(), log)
 	feed.observe, feed.keepalive = 10*time.Millisecond, time.Hour
-	handlers := HubHandlers(w.db, w.auth, key, testkit.Guard(), w.clock, log)
+	held := &atomic.Value{}
+	held.Store("")
+	handlers := HubHandlers(w.db, w.auth, key, testkit.Guard(), func() string { return held.Load().(string) }, w.clock, log)
 	for id, h := range AccountHandlers(w.auth, w.clock, log) {
 		handlers[id] = h
 	}
@@ -57,7 +61,7 @@ func newHubWorld(t *testing.T) *hubWorld {
 	}
 	w.handler = w.serve(log, handlers)
 	maps.Copy(classes, production)
-	return &hubWorld{w, feed, key}
+	return &hubWorld{w, feed, key, held}
 }
 
 func (w *hubWorld) metrics(t *testing.T, query string, args ...any) {

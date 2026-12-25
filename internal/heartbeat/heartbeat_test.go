@@ -43,13 +43,18 @@ func (l *locked) String() string {
 	return l.out.String()
 }
 
+type sickness struct {
+	code string
+	why  error
+}
+
 type world struct {
 	sender    *Sender
 	db        *sqlitex.DB
 	key       secrets.Key
 	clock     *clock.Fake
 	logs      *locked
-	sick      atomic.Pointer[error]
+	sick      atomic.Pointer[sickness]
 	published atomic.Int32
 	calls     atomic.Int32
 	answer    atomic.Pointer[http.HandlerFunc]
@@ -82,11 +87,11 @@ func newWorld(t *testing.T) *world {
 				w.published.Add(1)
 			}
 		},
-		Health: func(context.Context) error {
+		Health: func(context.Context) (string, error) {
 			if sick := w.sick.Load(); sick != nil {
-				return *sick
+				return (*sick).code, (*sick).why
 			}
-			return nil
+			return "", nil
 		}}
 	return w
 }
@@ -160,26 +165,45 @@ func TestFR_HUB_14_AC_SEC_17_AnUnhealthyHubDoesNotCall(t *testing.T) {
 	w := newWorld(t)
 	w.store(t, w.url)
 	why := errors.New("alert engine not seen for 2 minutes")
-	w.sick.Store(&why)
+	if w.sender.Held() != "" {
+		t.Fatal(w.sender.Held())
+	}
+	w.sick.Store(&sickness{"alert_engine_stalled", why})
 	for range 3 {
 		w.sender.Beat(t.Context())
 	}
 	got := w.meta(t)
-	if w.calls.Load() != 0 || got["heartbeat.skipped_reason"] != why.Error() || got["heartbeat.last_ping_at"] != "" {
-		t.Fatal(w.calls.Load(), got)
+	if w.calls.Load() != 0 || len(got) != 0 || w.sender.Held() != "alert_engine_stalled" || w.published.Load() != 1 {
+		t.Fatal(w.calls.Load(), got, w.sender.Held(), w.published.Load())
 	}
 	if n := strings.Count(w.logs.String(), why.Error()); n != 1 {
 		t.Fatal("the same reason is logged once, got ", n, w.logs)
 	}
+	w.sick.Store(&sickness{"database_failing", errors.New("database is full")})
+	w.sender.Beat(t.Context())
+	if w.sender.Held() != "database_failing" || w.published.Load() != 2 {
+		t.Fatal("another reason: ", w.sender.Held(), w.published.Load())
+	}
 	w.sick.Store(nil)
 	w.sender.Beat(t.Context())
-	got = w.meta(t)
-	if w.calls.Load() != 1 || got["heartbeat.skipped_reason"] != "" || !strings.Contains(w.logs.String(), "heartbeat works again") {
-		t.Fatal(w.calls.Load(), got, w.logs)
+	if w.calls.Load() != 1 || w.sender.Held() != "" || !strings.Contains(w.logs.String(), "heartbeat works again") {
+		t.Fatal(w.calls.Load(), w.sender.Held(), w.logs)
 	}
 }
 
-func TestFR_HUB_14_ASkipThatCannotBeStoredIsStillLoggedOnce(t *testing.T) {
+func TestFR_HUB_14_B4_07_ARemovedURLHoldsNothingBack(t *testing.T) {
+	w := newWorld(t)
+	w.store(t, w.url)
+	w.sick.Store(&sickness{"database_failing", errors.New("database is full")})
+	w.sender.Beat(t.Context())
+	w.exec(t, "UPDATE hub_settings SET heartbeat_url_enc = NULL")
+	w.sender.Beat(t.Context())
+	if w.sender.Held() != "" || w.published.Load() != 2 {
+		t.Fatal(w.sender.Held(), w.published.Load())
+	}
+}
+
+func TestFR_HUB_14_AHubThatCannotStoreStillSaysWhyItHoldsTheCall(t *testing.T) {
 	w := newWorld(t)
 	w.store(t, w.url)
 	if err := w.db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
@@ -188,18 +212,17 @@ func TestFR_HUB_14_ASkipThatCannotBeStoredIsStillLoggedOnce(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	why := errors.New("metrics.db: no space left on device")
-	w.sick.Store(&why)
+	w.sick.Store(&sickness{"database_failing", errors.New("metrics.db: no space left on device")})
 	for range 3 {
 		w.sender.Beat(t.Context())
 	}
-	if n := strings.Count(w.logs.String(), "level=WARN"); n != 1 || w.published.Load() != 0 {
-		t.Fatal(n, w.logs)
+	if n := strings.Count(w.logs.String(), "level=WARN"); n != 1 || w.published.Load() != 1 || w.sender.Held() != "database_failing" {
+		t.Fatal(n, w.published.Load(), w.sender.Held(), w.logs)
 	}
 	w.sick.Store(nil)
 	w.sender.Beat(t.Context())
-	if w.calls.Load() != 1 || !strings.Contains(w.logs.String(), "heartbeat result not stored") || w.published.Load() != 0 {
-		t.Fatal(w.calls.Load(), w.logs)
+	if w.calls.Load() != 1 || !strings.Contains(w.logs.String(), "heartbeat result not stored") || w.sender.Held() != "" {
+		t.Fatal(w.calls.Load(), w.sender.Held(), w.logs)
 	}
 }
 
@@ -329,9 +352,9 @@ func TestFR_HUB_05_AResultForAReplacedURLIsDropped(t *testing.T) {
 
 func TestFR_HUB_04_05_NoURLOrAnUnreadableOneMeansNoCall(t *testing.T) {
 	w := newWorld(t)
-	w.sender.Health = func(context.Context) error {
+	w.sender.Health = func(context.Context) (string, error) {
 		t.Error("health was checked with nothing to call")
-		return nil
+		return "", nil
 	}
 	w.sender.Beat(t.Context())
 	w.store(t, w.url)

@@ -23,11 +23,7 @@ func HeartbeatCalled(ctx context.Context, tx *sqlitex.Tx, failure string, now in
 	if failure == "" {
 		outcome = errors.Join(dropMeta(ctx, tx, "heartbeat.last_error"), setMeta(ctx, tx, "heartbeat.last_ok", now, now))
 	}
-	return errors.Join(outcome, setMeta(ctx, tx, "heartbeat.last_ping_at", now, now), dropMeta(ctx, tx, "heartbeat.skipped_reason"))
-}
-
-func HeartbeatSkipped(ctx context.Context, tx *sqlitex.Tx, reason string, now int64) error {
-	return setMeta(ctx, tx, "heartbeat.skipped_reason", reason, now)
+	return errors.Join(outcome, setMeta(ctx, tx, "heartbeat.last_ping_at", now, now))
 }
 
 func ForgetHeartbeat(ctx context.Context, tx *sqlitex.Tx) error {
