@@ -71,7 +71,7 @@ func CompleteSetup(ctx context.Context, tx *sqlitex.Tx, publicURL, timezone stri
 }
 
 func CompleteSetupFromCLI(ctx context.Context, tx *sqlitex.Tx, publicURL string, now time.Time) error {
-	_, err := tx.ExecContext(ctx, `UPDATE hub_settings SET public_url = coalesce(public_url, ?1),
+	_, err := tx.ExecContext(ctx, `UPDATE hub_settings SET public_url = ?1,
 		setup_completed_at = coalesce(setup_completed_at, ?2), updated_at = ?2,
 		setup_code_hash = NULL, setup_code_expires_at = NULL, setup_failed_attempts = 0`, publicURL, now.Unix())
 	return err
