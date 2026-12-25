@@ -209,6 +209,28 @@ func TestAC_SEC_17_FR_HUB_14_TheCallsStopWithinTwoMinutesOfAFrozenEvaluator(t *t
 		}
 		pass(time.Second)
 	}
+	if os.Getuid() != 0 {
+		if err := os.Chmod(o.Config.DataDir, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.Chmod(o.Config.DataDir, 0o700) })
+		pass(time.Minute)
+		time.Sleep(200 * time.Millisecond)
+		sick := calls.Load()
+		pass(3 * time.Minute)
+		time.Sleep(200 * time.Millisecond)
+		if got := calls.Load(); got != sick || !strings.Contains(logs.String(), "permission denied") {
+			t.Fatalf("%d calls from a read-only folder\n%s", got-sick, logs)
+		}
+		if err := os.Chmod(o.Config.DataDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for end := time.Now().Add(30 * time.Second); calls.Load() == sick; pass(time.Second) {
+			if time.Now().After(end) {
+				t.Fatalf("no call after the folder can be written again\n%s", logs)
+			}
+		}
+	}
 	fake.stopped.Store(int64(15 * time.Second))
 	pass(150 * time.Second)
 	time.Sleep(200 * time.Millisecond)
