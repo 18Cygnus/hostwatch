@@ -42,7 +42,7 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +@media (hover:hover) and (pointer:fine){.tips i:hover{background:var(--hover)}}
 +.p-soon{font-size:12.5px;padding:10px 0}
 +.card .hint,.ev span{overflow-wrap:anywhere;min-width:0}
-+@media (max-width:640px){.downmsg{padding:0 4px}.nohb{gap:6px;padding:0 8px}.m-body .m-foot{flex-wrap:wrap}.m-body .m-foot .ghost{padding:0 9px}.top-acts .live{display:none}}
++@media (max-width:640px){.downmsg{padding:0 4px}.nohb{gap:6px;padding:0 8px}.m-body .m-foot{flex-wrap:wrap}.m-body .m-foot .ghost{padding:0 9px}.top-acts .live{display:none}.set-head .ghost{display:none}}
 +.steps{margin:0 28px 10px;flex:none}.steps .hc-head{margin-bottom:6px}
 +.step-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
 +.step-row>div{flex:1;min-width:0;display:grid;line-height:1.45}
@@ -228,6 +228,12 @@ IDs: FR-UI-01, FR-UI-13, FR-ALERT-02, FR-ALERT-11, FR-ALERT-13, FR-ALERT-15, FR-
 - While an incident is open, Acknowledge is the main button and Mark resolved the second one. Once it is acknowledged Mark resolved is the main button. The prototype has Mark resolved as the main button all along. Place and order are the same.
 
 IDs: FR-INC-02, FR-INC-06, FR-INC-07, FR-UI-01.
+
+## Phone fixes (ARY-89)
+
+Small repairs of screens that exist, found on a phone. The prototype has none of these cases; the styles sit in the recorded hunks above.
+
+- A phone has no Customize button in Settings: the panel is not drawn there and Settings holds the same controls (FR-UI-11).
 
 ## New files
 
