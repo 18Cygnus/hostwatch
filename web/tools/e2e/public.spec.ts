@@ -342,3 +342,51 @@ for (const [size, viewport] of [['390 px', { width: 390, height: 844 }], ['200% 
     await fits('Page not found');
   });
 }
+
+test('FR_USER_02 an invited person joins in the browser and the token stays out of the address', async ({ page, browser }) => {
+  const origin = `http://${lan}:4175`;
+  const { code } = await fresh(`${lan}:4175`);
+  const headers = { Origin: origin };
+  const setup = await page.request.post(`${origin}/api/v1/setup/bootstrap`, {
+    headers,
+    data: { setup_code: code, recovery_key_saved: true, email, display_name: 'Ada Lovelace', password, public_url: origin, timezone: 'UTC' },
+  });
+  const { csrf_token } = await setup.json();
+  const made = await page.request.post(`${origin}/api/v1/invites`, { headers: { ...headers, 'X-CSRF-Token': csrf_token }, data: { role: 'viewer' } });
+  const { url, secret } = await made.json();
+  expect(url).toBe(`${origin}/invite#token=${secret}`);
+
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const guest = await context.newPage();
+  const csp = await guard(guest);
+  const seen = errors(guest);
+  const sent: string[] = [];
+  guest.on('request', (request) => sent.push(request.url() + JSON.stringify(request.headers())));
+  await guest.goto(url);
+  await expect(heading(guest, 'You are invited to hostwatch')).toBeVisible();
+  await expect(guest.getByLabel('Display name')).toBeFocused();
+  expect(guest.url()).toBe(`${origin}/invite`);
+  expect(sent.join('\n')).not.toContain(secret);
+  expect(await guest.locator('#gate').evaluate((gate) => [gate.scrollWidth - gate.clientWidth, document.documentElement.scrollWidth - innerWidth])).toEqual([0, 0]);
+  await guest.getByLabel('Display name').fill('Grace');
+  await guest.getByLabel('Email').fill('grace@example.com');
+  await guest.getByLabel('Password', { exact: true }).fill('short');
+  await guest.getByRole('button', { name: 'Create account' }).click();
+  await expect(guest.locator('#g-password-err')).toHaveText('Must be 12 to 128 characters.');
+  await guest.getByLabel('Password', { exact: true }).fill(password);
+  await guest.getByRole('button', { name: 'Create account' }).click();
+  await overview(guest);
+  await expect(guest).toHaveURL(new RegExp(`^${origin}/(#/overview)?$`));
+  await expect(guest.getByRole('button', { name: 'Add host' })).toHaveCount(0);
+  expect(await stored(guest)).not.toContain(secret);
+  expect(await stored(guest)).not.toContain(password);
+  await guest.goBack();
+  expect(guest.url()).not.toContain(secret);
+
+  await guest.goto(url);
+  await expect(heading(guest, 'This link does not work')).toBeVisible();
+  expect(guest.url()).toBe(`${origin}/invite`);
+  expect(seen.filter((line) => !line.includes('Failed to load resource'))).toEqual([]);
+  await csp();
+  await context.close();
+});
