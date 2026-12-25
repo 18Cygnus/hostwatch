@@ -359,10 +359,6 @@ func prefixed(p ids.Prefix) func(string) bool {
 	return func(id string) bool { return ids.Valid(p, id) }
 }
 
-func (h hubAPI) list(w http.ResponseWriter, r *http.Request, bad bool, read func(*sqlitex.Tx) ([]jsontext.Value, *readmodel.Position, error)) error {
-	return newestPage(w, r, h.db, bad, read)
-}
-
 func newestPage(w http.ResponseWriter, r *http.Request, db *sqlitex.DB, bad bool,
 	read func(*sqlitex.Tx) ([]jsontext.Value, *readmodel.Position, error)) error {
 	if bad {
@@ -399,7 +395,7 @@ func (h hubAPI) auditEvents(w http.ResponseWriter, r *http.Request) error {
 		Outcome:     q.oneOf("outcome", func(v string) bool { return v == "ok" || v == "denied" || v == "error" }),
 	}
 	filter.From, filter.To = q.instant("from"), q.instant("to")
-	return h.list(w, r, q.bad, func(tx *sqlitex.Tx) ([]jsontext.Value, *readmodel.Position, error) {
+	return newestPage(w, r, h.db, q.bad, func(tx *sqlitex.Tx) ([]jsontext.Value, *readmodel.Position, error) {
 		return readmodel.AuditEvents(r.Context(), tx, filter)
 	})
 }
@@ -412,7 +408,7 @@ func (h hubAPI) events(w http.ResponseWriter, r *http.Request) error {
 		GroupID: q.oneOf("group_id", prefixed(ids.Group)),
 	}
 	filter.From = q.instant("since")
-	return h.list(w, r, q.bad, func(tx *sqlitex.Tx) ([]jsontext.Value, *readmodel.Position, error) {
+	return newestPage(w, r, h.db, q.bad, func(tx *sqlitex.Tx) ([]jsontext.Value, *readmodel.Position, error) {
 		return readmodel.Events(r.Context(), tx, filter)
 	})
 }

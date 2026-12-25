@@ -104,16 +104,15 @@ func ResolveIncident(ctx context.Context, tx *sqlitex.Tx, id string, c Closing) 
 	return closed, err
 }
 
-func ReopenIncident(ctx context.Context, tx *sqlitex.Tx, i Incident, at time.Time) (bool, error) {
-	reopened, err := changedOne(tx.ExecContext(ctx, `UPDATE incidents SET status = 'open', acked_at = NULL, acked_by = NULL,
+func ReopenIncident(ctx context.Context, tx *sqlitex.Tx, i Incident, at time.Time) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE incidents SET status = 'open', acked_at = NULL, acked_by = NULL,
 		resolved_at = NULL, resolved_by = NULL, resolve_reason = NULL, held_since = NULL, reopened_count = reopened_count + 1,
 		next_repeat_at = (SELECT ?2 + r.remind_every_seconds FROM alert_rules r
 			WHERE r.id = incidents.rule_id AND r.remind_every_seconds > 0 AND incidents.urgency <> 'log')
-		WHERE id = ?1 AND status = 'resolved'`, i.ID, at.Unix()))
-	if err != nil || !reopened {
-		return false, err
+		WHERE id = ?1`, i.ID, at.Unix()); err != nil {
+		return err
 	}
-	return true, ClearLatch(ctx, tx, i.Key)
+	return ClearLatch(ctx, tx, i.Key)
 }
 
 func SetRunbookChecked(ctx context.Context, tx *sqlitex.Tx, id, checkedJSON string) error {

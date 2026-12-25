@@ -258,8 +258,8 @@ func (v incidents) reopen(w http.ResponseWriter, r *http.Request) error {
 		if err != nil || !judged {
 			return cmp.Or(err, refuse(http.StatusConflict, "subject_not_evaluated"))
 		}
-		if reopened, err := storeconfig.ReopenIncident(ctx, tx, i, now); err != nil || !reopened {
-			return cmp.Or(err, errTransition)
+		if err := storeconfig.ReopenIncident(ctx, tx, i, now); err != nil {
+			return err
 		}
 		if err := storeconfig.AddIncidentEvent(ctx, tx, i.ID, byActor(r, "reopened", "Reopened", note, now)); err != nil {
 			return err
