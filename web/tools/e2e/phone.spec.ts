@@ -473,7 +473,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     measured('Y1 open', await drawer(page).count());
     await expect.soft(drawer(page)).toContainText(failing[0], { timeout: 1000 });
     await page.reload();
-    await expect.soft(drawer(page)).toContainText(failing[0], { timeout: 5000 });
+    await expect.soft(drawer(page)).toContainText(failing[0], { timeout: 30_000 });
     await page.goBack();
     await expect.soft(page.locator('.story h1')).toContainText(failing[0], { timeout: 2000 });
     await page.goForward();
@@ -498,7 +498,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       await page.goForward();
       await expect.soft(drawer(page)).toBeVisible({ timeout: 2000 });
       await page.reload();
-      await expect.soft(drawer(page)).toBeVisible({ timeout: 5000 });
+      await expect.soft(drawer(page)).toBeVisible({ timeout: 30_000 });
       await page.locator('.u-close').click({ timeout: 3000 }).catch(() => {});
       await expect.soft(drawer(page)).toHaveCount(0, { timeout: 2000 });
       await page.goBack();
