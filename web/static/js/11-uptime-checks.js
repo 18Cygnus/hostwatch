@@ -8,6 +8,7 @@ const cById = id => CHECKS.find(c => c.id === id);
    right edge it lives on; opened or closed from the keyboard it just appears, like everything else here. */
 const U = {drawer: false, anim: false};
 function closeDrawer(){
+  if (history.state?.drawer) return history.back();
   const sp = document.querySelector('.usplit'); U.drawer = false; if (!sp) return;
   const instant = lastInput === 'key' || reduced() || ROOT.classList.contains('still');
   const back = !sp.querySelector('.udet')?.contains(document.activeElement) && document.activeElement !== document.body ? null : sp.querySelector('.urow[aria-current=true], .arow[aria-current=true]');

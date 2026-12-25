@@ -277,7 +277,7 @@ function hubUptimeHTML(){
   if (!missing) S.check = c?.id ?? null;
   stay = filterOf(S.check);
   const want = '#/uptime' + (S.check ? '/' + S.check : '');
-  if (location.hash !== want && location.hash === routedHash){ history.replaceState(null, '', want); LAST.uptime = routedHash = want; }
+  if (location.hash !== want && location.hash === routedHash){ history.replaceState(history.state, '', want); LAST.uptime = routedHash = want; }
   const failing = active.filter(cFails).length;
   const summary = HUB_UPTIME.summary?.key === summaryKey(CHECKS) ? HUB_UPTIME.summary : null;
   const value = read => !scoped.length ? '—' : summary ? read(summary) : '…';
@@ -344,6 +344,23 @@ for (const [name, hub] of Object.entries({urun: runCheck, upause: id => pauseChe
   const demo = ACT[name];
   ACT[name] = arg => (DEMO ? demo : hub)(arg);
 }
+const openRow = ACT.ucheck;
+ACT.ucheck = id => {
+  const width = document.getElementById('view').clientWidth;
+  if (DEMO || !width || width > 760) return openRow(id);
+  if (!history.state?.drawer){
+    history.replaceState({list: true}, '', location.hash);
+    history.pushState({drawer: true}, '', '#/uptime/' + id);
+  } else history.replaceState({drawer: true}, '', '#/uptime/' + id);
+  U.anim = !document.querySelector('.usplit[data-open]') && lastInput !== 'key' && !reduced() && !ROOT.classList.contains('still');
+  U.drawer = true;
+  route();
+};
+addEventListener('popstate', e => {
+  if (DEMO || S.route !== 'uptime') return;
+  if (e.state?.list && U.drawer) closeDrawer();
+  else if (e.state?.drawer && !U.drawer){ U.drawer = true; render(); }
+});
 
 const TARGET_HINTS = {http: 'https://example.com/health', tcp: 'db.example.com:5432', icmp: 'server.example.com or 192.0.2.10'};
 function openHubCheck(id, preHost){
@@ -454,7 +471,11 @@ function openHubCheck(id, preHost){
     else {
       S.utab = 'all'; S.utype = null;
       if (S.scope !== 'All' && saved.group.name !== S.scope) S.scope = 'All';
-      go('#/uptime/' + saved.id);
+      if (S.route === 'uptime') ACT.ucheck(saved.id);
+      else {
+        addEventListener('hashchange', () => ACT.ucheck(saved.id), {once: true});
+        go('#/uptime/' + saved.id);
+      }
       toast(`Created check “${saved.name}”. The first result can take a minute when the target does not answer.`);
     }
     readChecksAgain();

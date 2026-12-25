@@ -253,3 +253,36 @@ test('FR_UI_01 U5_10 on a phone the four numbers stand two by two', async ({ pag
   expect(third!.y).toBeGreaterThanOrEqual(first!.y + first!.height);
   expect(third!.x).toBe(first!.x);
 });
+
+test('FR_UI_01 U5_1 on a phone a new check opens its detail, and Back closes it instead of going to another check', async ({ page }) => {
+  const headers = await onPhone(page);
+  await page.request.post('/api/v1/checks', { headers, data: { name: 'Already there', type: 'http', target, paused: true } });
+  await page.goto('/#/uptime');
+  const sheet = page.locator('.usplit');
+  await page.locator('#top [data-act=newcheck]').click();
+  await page.locator('#nc-name').fill('Made on the phone');
+  await page.locator('#nc-target').fill(target);
+  await page.locator('#nc-save').click();
+  await expect(sheet).toHaveAttribute('data-open', '');
+  await expect(page.locator('.udet h2')).toHaveText('Made on the phone');
+  await page.goBack();
+  await expect(sheet).not.toHaveAttribute('data-open', '');
+  await expect(page).toHaveURL(/#\/uptime\/chk_/);
+  const other = page.locator('.urow').filter({ hasNotText: 'Made on the phone' }).first();
+  await other.click();
+  await expect(sheet).toHaveAttribute('data-open', '');
+  const opened = await page.locator('.udet h2').innerText();
+  await page.goBack();
+  await expect(sheet).not.toHaveAttribute('data-open', '');
+  await other.click();
+  await expect(page.locator('.udet h2')).toHaveText(opened);
+  await page.locator('.udet [data-act=uclose]').click();
+  await expect(sheet).not.toHaveAttribute('data-open', '');
+  await other.click();
+  await page.keyboard.press('Escape');
+  await expect(sheet).not.toHaveAttribute('data-open', '');
+  await page.goForward();
+  await expect(sheet).toHaveAttribute('data-open', '');
+  await page.goBack();
+  await expect(sheet).not.toHaveAttribute('data-open', '');
+});
