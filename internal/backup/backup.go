@@ -319,6 +319,9 @@ func (s *Service) archive(ctx context.Context, run storeconfig.BackupRun) (sum s
 	}
 	m := Manifest{FormatVersion: 1, CreatedAt: time.Unix(run.StartedAt, 0).UTC(), AppVersion: run.AppVersion, SchemaVersion: schema,
 		InstanceID: plan.InstanceID, MasterKeyID: plan.MasterKeyID, Trigger: run.Trigger}
+	if run.Trigger == "pre_upgrade" && plan.PreviousVersion != run.AppVersion {
+		m.Previous = plan.PreviousVersion
+	}
 	sum, size, err = write(ctx, packed, database, m)
 	if err != nil {
 		return "", 0, 0, err

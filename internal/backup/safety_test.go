@@ -268,3 +268,30 @@ func TestFR_BACKUP_02_4_AWholeArchiveFoundOnceItsDiskIsThereIsListedAgain(t *tes
 	}
 	w.laws()
 }
+
+func TestFR_BACKUP_07_TheManifestBeforeAnUpgradeNamesTheHubThatHadTheData(t *testing.T) {
+	for name, c := range map[string]struct {
+		history func(w *world)
+		want    string
+	}{
+		"from the last backup the old hub made": {func(w *world) {
+			w.must(w.backup())
+			w.exec("UPDATE backup_runs SET app_version = '0.2.1'")
+			w.exec("UPDATE schema_migrations SET app_version = '0.2.0'")
+		}, "0.2.1"},
+		"from the last migration when it made none":      {func(w *world) { w.exec("UPDATE schema_migrations SET app_version = '0.2.0'") }, "0.2.0"},
+		"left out when the database only knows this one": {func(w *world) {}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			c.history(w)
+			w.stop()
+			w.must(upgrade(t, w.data, w.log, newer(t, addTable)))
+			w.reopen(addTable)
+			m := manifestOf(t, entries(t, w.s.resolve(*w.last().LocalPath)))
+			if w.last().Trigger != "pre_upgrade" || m.Previous != c.want {
+				t.Fatal(m.Previous, w.runs())
+			}
+		})
+	}
+}

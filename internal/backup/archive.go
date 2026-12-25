@@ -34,6 +34,7 @@ type Manifest struct {
 	SHA256        string    `json:"sha256"`
 	SizeBytes     int64     `json:"size_bytes"`
 	Trigger       string    `json:"trigger"`
+	Previous      string    `json:"previous_app_version,omitzero"`
 }
 
 type interruptible struct {
