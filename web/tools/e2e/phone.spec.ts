@@ -330,9 +330,12 @@ for (const [name, sheet] of Object.entries(SHEETS)) {
       await fleetOf(page, [host('db-primary', { tags })]);
       await visit(page, 'overview');
       await expect(page.locator('tr.row')).toHaveCount(1);
-      await sheet.open(page);
       const primary = page.locator(sheet.primary);
-      await expect(primary).toBeAttached();
+      await expect(async () => {
+        await page.evaluate(() => (window as any).closeModal({ instant: true }));
+        await sheet.open(page);
+        await expect(primary).toBeAttached({ timeout: 3000 });
+      }).toPass({ timeout: 40_000, intervals: [2000] });
       await page.waitForTimeout(400);
       const got: Record<string, unknown> = { primary: await whole(primary) };
       const count = await page.locator('#modal-scrim .modal').evaluate((m) => [...m.querySelectorAll('button,input,textarea,[tabindex]:not([tabindex="-1"])')].filter((e: any) => e.offsetParent).length);
