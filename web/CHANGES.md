@@ -254,6 +254,12 @@ Small repairs of screens that exist, found on a phone. The prototype has none of
 - Runbook ticks one person made in a row are one timeline line with where they ended (FR-INC-06).
 - A recovered incident says what showed it, in the past tense, in place of "Recovered by itself"; a rule that was changed counts as a recovery too, so the words stay true then (FR-INC-02).
 - A view shown before (an incident tab, a rule, a check, a host) comes back with its last data while it is read again, in place of a skeleton. The last 20 views are kept, and all are forgotten after a change or a sign-out; another account on the same page reloads it. A tab never opened, and on a desktop an incident never opened, holds the view shown before, out of reach, for 250 ms first. A kept view that cannot be read again says so (FR-UI-01, FR-INC-07).
+- From a day of silence the last report of a host carries its date, and after a year the year, on Overview and host detail; the chart legend says the day of "No data since" too (FR-UI-01).
+- The time of a recent result of a check has 12 px before what it found, so the columns of that table sit a few pixels further right (FR-UI-04).
+- A failed TLS check says to check the certificate, after the same words its incident uses (FR-UI-04).
+- A 502, 503 or 504 that the hub did not write shows Connection lost with Reconnect, in place of one sentence and a green dot (FR-UI-04).
+- A browser that refuses the cookie right after setup lands on Sign in with "Your account is ready" (FR-SETUP-03).
+- A channel address refused because it is private says so, and how an admin allows it (FR-UI-04).
 
 ## New files
 
