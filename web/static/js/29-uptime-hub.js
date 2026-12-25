@@ -110,7 +110,7 @@ async function fillDays(){
       if (cell) setHTML(cell, dayBar(row.id));
     } catch (error) {
       if (error.status === 429) await nap((error.retryAfter || 60) * 1000);
-      else keepDays(row.id, row.api.status, DAYS.get(row.id)?.days);
+      else DAYS.set(row.id, {at: Date.now() - 570000, status: row.api.status, days: DAYS.get(row.id)?.days});
     }
     await nap(read++ < 20 ? 60 : 300);
   }
@@ -124,7 +124,7 @@ function dayBar(id){
   });
   const count = state => days.filter(d => d.state === state).length;
   const down = count('down'), partial = count('partial'), blank = count('no_data');
-  const said = !days.length ? 'no results yet' : [down && `${down} ${down === 1 ? 'day' : 'days'} down`, partial && `${partial} with some failures`, blank && `${blank} without data`].filter(Boolean).join(', ') || 'no failures';
+  const said = !days.length ? 'not loaded yet' : [down && `${down} ${down === 1 ? 'day' : 'days'} down`, partial && `${partial} with some failures`, blank && `${blank} without data`].filter(Boolean).join(', ') || 'no failures';
   const mark = ({state, x, n}) => state === 'ok' ? html`<rect class="d-run" x="${x}" width="${n * 3}" height="16" fill="url(#tk-${id})"/>`
     : state === 'down' ? html`<rect class="d-crit" x="${x}" width="2" height="16" rx="1"/>`
     : state === 'partial' ? html`<rect class="d-warn" x="${x}" y="8" width="2" height="8" rx="1"/>`

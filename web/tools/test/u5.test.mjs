@@ -746,3 +746,15 @@ test('FR_CHECK_05 U5_6 a check the hub cannot run is neither failing, slow nor p
   assert.doesNotMatch(a.text('.dhead'), /All checks passing/);
   assert.equal(a.$('.hc-row .crit-ink'), null);
 });
+
+test('FR_CHECK_08 U5_3 a bar that could not be read says it is not loaded and is asked again', async (t) => {
+  let asked = 0;
+  const a = await open(t, { checks: [check('a'), check('b')], setup: (hub) => { hub.routes['GET /api/v1/checks/chk_b'] = () => { asked++; return problem(500, 'internal'); }; } });
+  await until(() => asked === 1, 'the first try');
+  await pause(500);
+  assert.match(a.$('.urow[data-arg=chk_b] .b90 svg').getAttribute('aria-label'), /not loaded yet/);
+  assert.equal(asked, 1);
+  a.app.window.Date = class extends Date { static now() { return Date.now() + 31_000; } };
+  a.hub.push('check.updated', { check_id: 'chk_a', status: 'ok' });
+  await until(() => asked >= 2, 'another try', 5000);
+});
