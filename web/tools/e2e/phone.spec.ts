@@ -569,4 +569,23 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       await page.context().close();
     }
   });
+
+  test('FR_UI_04 Y7 a private address of a channel is refused with its reason', async ({ browser }) => {
+    const page = await phonePage(browser);
+    await visit(page, 'overview');
+    for (const [url, privately] of [['http://100.101.102.103', true], ['http://127.0.0.1:9', false]] as const) {
+      await expect(async () => {
+        await page.evaluate(() => (window as any).closeModal({ instant: true }));
+        await page.evaluate(() => (window as any).openHubChannel());
+        await page.locator('#ch-base_url').fill(url, { timeout: 3000 });
+      }).toPass({ timeout: 30_000 });
+      await page.locator('#ch-save').click();
+      const said = page.locator('#ch-base_url-err');
+      await expect(said).toBeVisible();
+      measured(`Y7 ${url}`, await said.textContent());
+      if (privately) await expect.soft(said).toContainText('It is on a private network. Private addresses', { timeout: 1000 });
+      else await expect.soft(said).not.toContainText('private', { timeout: 1000 });
+    }
+    await page.context().close();
+  });
 });
