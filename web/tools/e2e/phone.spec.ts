@@ -119,3 +119,72 @@ test('FR_UI_08 X4 one waiting host does not widen the table at 360 px', async ({
     await page.context().close();
   }
 });
+
+const fiveTags = async (page: Page) => {
+  if (tags.length) return;
+  const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
+  const headers = { Origin: origin, 'X-CSRF-Token': csrf_token };
+  for (const name of ['database', 'frontend', 'singapore', 'staging', 'critical']) tags.push(await (await page.request.post('/api/v1/tags', { headers, data: { name: `${name}-servers-of-team-alpha`.slice(0, 32) } })).json());
+};
+
+const SHEETS: Record<string, { open: (page: Page) => Promise<void>; primary: string }> = {
+  'Edit host': { open: async (page) => { await page.evaluate(() => (window as any).openHostEdit('hst_db-primary')); }, primary: '#he-save' },
+  'Add host': { open: async (page) => { await page.evaluate(() => (window as any).openAddHost()); }, primary: '#ah-create' },
+  'Add host command': { open: async (page) => { await page.evaluate(() => (window as any).openAddHost()); await page.locator('#ah-create').click(); }, primary: '#ah-done' },
+  'Add channel': { open: async (page) => { await page.evaluate(() => (window as any).openHubChannel()); }, primary: '#ch-save' },
+  'New check': { open: async (page) => { await page.evaluate(() => (window as any).openHubCheck()); }, primary: '#nc-save' },
+  'New rule': { open: async (page) => { await page.evaluate(() => (window as any).openHubRule(null)); }, primary: '#re-save' },
+};
+
+const whole = (target: Locator) =>
+  target.evaluate((e) => {
+    const box = e.getBoundingClientRect();
+    const hit = (y: number) => e.contains(document.elementFromPoint(box.x + box.width / 2, y));
+    let seen = 0;
+    for (let y = box.top + 0.5; y < box.bottom; y += 1) seen += Number(y >= 0 && y < innerHeight && hit(y));
+    return { seen, of: Math.round(box.height) };
+  });
+
+const covered = (page: Page) =>
+  page.evaluate(() => {
+    const focused = document.activeElement as HTMLElement;
+    const foot = document.querySelector('#modal-scrim .m-foot');
+    if (!foot || foot.contains(focused) || !focused.closest('.modal')) return 0;
+    const box = focused.getBoundingClientRect();
+    if (box.height > 120) return 0;
+    let hidden = 0;
+    for (let y = box.top + 0.5; y < box.bottom; y += 1) hidden += Number(!focused.contains(document.elementFromPoint(box.x + Math.min(box.width / 2, 40), y)) && !focused.closest('label')?.contains(document.elementFromPoint(box.x + Math.min(box.width / 2, 40), y)));
+    return hidden;
+  });
+
+for (const [name, sheet] of Object.entries(SHEETS)) {
+  test(`FR_UI_08 X6 ${name} keeps its main button and the focused field in view`, async ({ browser }) => {
+    test.setTimeout(90_000);
+    for (const [width, tall] of [...PHONES, [1440, 900] as const]) {
+      const page = await open(browser, width, tall);
+      await signIn(page);
+      await fiveTags(page);
+      await fleetOf(page, [host('db-primary', { tags })]);
+      await visit(page, 'overview');
+      await sheet.open(page);
+      const primary = page.locator(sheet.primary);
+      await expect(primary).toBeAttached();
+      await page.waitForTimeout(400);
+      const got: Record<string, unknown> = { primary: await whole(primary) };
+      const count = await page.locator('#modal-scrim .modal').evaluate((m) => [...m.querySelectorAll('button,input,textarea,[tabindex]:not([tabindex="-1"])')].filter((e: any) => e.offsetParent).length);
+      let worst = 0;
+      for (const key of ['Tab', 'Shift+Tab']) {
+        for (let i = 0; i < count + 1; i += 1) {
+          await page.keyboard.press(key);
+          worst = Math.max(worst, await covered(page));
+        }
+      }
+      got.coveredPx = worst;
+      measured(`X6 ${name} ${width}x${tall}`, got);
+      const { seen: shown, of } = got.primary as { seen: number; of: number };
+      expect.soft(shown, `primary at ${width}x${tall}`).toBeGreaterThanOrEqual(of - 2);
+      expect.soft(worst, `covered at ${width}x${tall}`).toBeLessThanOrEqual(2);
+      await page.context().close();
+    }
+  });
+}

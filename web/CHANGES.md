@@ -55,7 +55,7 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +.m-body .m-code{max-height:min(200px,30dvh);overflow:auto}
 +.m-err a{text-decoration:underline}
 +.ah-warn{display:flex;gap:8px}
-+.m-body .m-foot .ghost{white-space:nowrap;justify-content:center}
++.m-body .m-foot .ghost{white-space:nowrap;justify-content:center}.m-body .m-foot{position:sticky;bottom:0;background:var(--panel);box-shadow:0 22px 0 var(--panel)}.modal:has(.m-body){scroll-padding-bottom:80px}
 +#ah-wait{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.5}
 +#ah-wait [role=status]{flex:1;min-width:0;display:grid;gap:8px;justify-items:start;overflow-wrap:anywhere}
 +.ah-host{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -234,6 +234,7 @@ IDs: FR-INC-02, FR-INC-06, FR-INC-07, FR-UI-01.
 Small repairs of screens that exist, found on a phone. The prototype has none of these cases; the styles sit in the recorded hunks above.
 
 - A phone has no Customize button in Settings: the panel is not drawn there and Settings holds the same controls (FR-UI-11).
+- The buttons of a dialog stay at its bottom edge while the form scrolls, and a focused field is scrolled clear of them (FR-UI-08).
 
 ## New files
 
