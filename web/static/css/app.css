@@ -793,7 +793,9 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
   .u-kick{padding-right:36px}
   .u-close{display:grid;place-items:center;position:absolute;top:16px;right:16px;width:28px;height:28px;border-radius:8px;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line);background:var(--bg);z-index:1}
   .u-close svg{width:14px;height:14px}
+  .udet .u-narrow{display:flex;flex-direction:column;align-items:flex-start;gap:8px;font-size:12px}.u-narrow .b90{align-self:stretch}
 }
+.u-narrow{display:none}
 @media (hover:hover) and (pointer:fine){.u-close:hover{color:var(--text)}}
 
 /* ───────── Alert rules ───────── */

@@ -286,3 +286,17 @@ test('FR_UI_01 U5_1 on a phone a new check opens its detail, and Back closes it 
   await page.goBack();
   await expect(sheet).not.toHaveAttribute('data-open', '');
 });
+
+test('FR_CHECK_08 U5_3 on a phone the detail holds the 90 days and the ranges', async ({ page }) => {
+  const headers = await onPhone(page);
+  const made = await (await page.request.post('/api/v1/checks', { headers, data: { name: 'Ninety days', type: 'http', target, paused: true } })).json();
+  await page.goto('/#/uptime');
+  await page.locator(`.urow[data-arg="${made.id}"]`).click();
+  await expect(page.locator('.udet .u-narrow .b90')).toBeVisible();
+  await expect(page.locator('.udet .u-facts .l').first()).toHaveText('Uptime · 7d');
+  await page.locator('.udet .u-narrow [data-arg="24h"]').click();
+  await expect(page.locator('.udet .u-facts .l').first()).toHaveText('Uptime · 24h');
+  await expect(page.locator('.udet .u-narrow [data-arg="24h"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator('.udet .u-narrow')).toBeHidden();
+});

@@ -87,6 +87,12 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +  .u-resp{white-space:normal;min-width:0;overflow-wrap:anywhere}
 ```
 ```diff css/app.css
++  .udet .u-narrow{display:flex;flex-direction:column;align-items:flex-start;gap:8px;font-size:12px}.u-narrow .b90{align-self:stretch}
+```
+```diff css/app.css
++.u-narrow{display:none}
+```
+```diff css/app.css
 +.a-sent-ed .ach:not(.ed){height:auto;min-height:24px;max-width:100%;line-height:24px;overflow-wrap:anywhere}
 ```
 ```diff css/app.css
@@ -196,4 +202,4 @@ The union of the subsets Google served for the prototype's font URL. The local f
 
 ## Uptime checks on real data (U5)
 
-The page reads the hub (`js/29-uptime-hub.js`); the demo keeps the prototype's simulation. Differences from the prototype, all forced by what the hub knows: one probe, the hub, instead of Jakarta and Singapore; the bar is always the last 90 days, one tick a day, with a short grey tick for a day without data, and only the numbers follow 24h, 7d and 90d; the chart always shows 24 hours; the facts are uptime, median and slowest of 24 hours and the certificate, since the hub keeps no downtime minutes; a Slow tab; no Paused badge beside the name, the icon and the words say it. New and Edit gained the timeout, retries, slow limit and HTTP fields in a folded "More options", and Delete. The list no longer repeats `http://` before a target, and in a narrow list a name takes two lines and the Checked column leaves. IDs: FR-CHECK-08, FR-CHECK-09, FR-CHECK-10, FR-INC-08, FR-UI-01.
+The page reads the hub (`js/29-uptime-hub.js`); the demo keeps the prototype's simulation. Differences from the prototype, all forced by what the hub knows: one probe, the hub, instead of Jakarta and Singapore; the bar is always the last 90 days, one tick a day, with a short grey tick for a day without data, and only the numbers follow 24h, 7d and 90d; the chart always shows 24 hours; the facts are uptime, median and slowest of 24 hours and the certificate, since the hub keeps no downtime minutes; a Slow tab; no Paused badge beside the name, the icon and the words say it. New and Edit gained the timeout, retries, slow limit and HTTP fields in a folded "More options", and Delete. The list no longer repeats `http://` before a target, and in a narrow list a name takes two lines and the Checked column leaves. Where the detail is a sheet it holds the range choice and the 90-day bar, and the four numbers of the strip stand two by two on a phone. IDs: FR-CHECK-08, FR-CHECK-09, FR-CHECK-10, FR-INC-08, FR-UI-01.

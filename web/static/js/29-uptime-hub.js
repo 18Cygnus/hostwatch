@@ -117,7 +117,7 @@ async function fillDays(){
   }
   fillingDays = false;
 }
-function dayBar(id){
+function dayBar(id, at = ''){
   const days = DAYS.get(id)?.days ?? [], x0 = (90 - days.length) * 3, runs = [];
   days.forEach(({state}, i) => {
     const last = runs.at(-1);
@@ -126,11 +126,11 @@ function dayBar(id){
   const count = state => days.filter(d => d.state === state).length;
   const down = count('down'), partial = count('partial'), blank = count('no_data');
   const said = !days.length ? 'not loaded yet' : [down && `${down} ${down === 1 ? 'day' : 'days'} down`, partial && `${partial} with some failures`, blank && `${blank} without data`].filter(Boolean).join(', ') || 'no failures';
-  const mark = ({state, x, n}) => state === 'ok' ? html`<rect class="d-run" x="${x}" width="${n * 3}" height="16" fill="url(#tk-${id})"/>`
+  const mark = ({state, x, n}) => state === 'ok' ? html`<rect class="d-run" x="${x}" width="${n * 3}" height="16" fill="url(#tk${at}-${id})"/>`
     : state === 'down' ? html`<rect class="d-crit" x="${x}" width="2" height="16" rx="1"/>`
     : state === 'partial' ? html`<rect class="d-warn" x="${x}" y="8" width="2" height="8" rx="1"/>`
     : html`<rect class="d-none" x="${x}" y="13" width="2" height="3" rx="1" style="fill:var(--line-2)"/>`;
-  return html`<span class="b90"><svg viewBox="0 0 269 16" preserveAspectRatio="none" role="img" aria-label="Last 90 days: ${said}"><defs><pattern id="tk-${id}" width="3" height="16" patternUnits="userSpaceOnUse"><rect width="2" height="16" rx="1" class="d-ok"/></pattern></defs>${runs.map(mark)}</svg></span>`;
+  return html`<span class="b90"><svg viewBox="0 0 269 16" preserveAspectRatio="none" role="img" aria-label="Last 90 days: ${said}"><defs><pattern id="tk${at}-${id}" width="3" height="16" patternUnits="userSpaceOnUse"><rect width="2" height="16" rx="1" class="d-ok"/></pattern></defs>${runs.map(mark)}</svg></span>`;
 }
 
 function checkedText(c){
@@ -260,6 +260,7 @@ function hubDetailHTML(c, gone){
     ${retargetedHTML(c)}
     ${actionsHTML(c)}
     ${noticesHTML(c.api)}
+    <div class="u-narrow"><div class="seg" role="group" aria-label="Range">${['24h', '7d', '90d'].map(r => html`<button class="btn" data-act="urange" data-arg="${r}" aria-pressed="${S.urange === r}">${r}</button>`)}</div><span class="mu">Last 90 days</span>${dayBar(c.id, '-detail')}</div>
     ${factsHTML(c, series)}
     ${chartHTML(c, series)}
     ${incidentsHTML(c)}
