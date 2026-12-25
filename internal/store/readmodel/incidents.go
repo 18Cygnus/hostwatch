@@ -152,16 +152,17 @@ var chartColumns = map[string]string{"cpu": "cpu_pct", "disk": "disk_used_pct", 
 
 func IncidentChart(ctx context.Context, tx *sqlitex.Tx, now time.Time, incidentID string) (*Chart, error) {
 	var metric, host, check string
-	var opened, sampleHours int64
+	var since, sampleHours int64
 	c := &Chart{StepSeconds: chartStep, Values: make([]*float64, chartPoints)}
 	if err := tx.QueryRowContext(ctx, `SELECT coalesce(i.metric_key, ''), coalesce(i.host_id, ''), coalesce(i.check_id, ''), i.metric_label, i.note,
-			i.threshold, i.opened_at, h.retention_samples_hours FROM incidents i, hub_settings h WHERE i.id = ?`, incidentID).
-		Scan(&metric, &host, &check, &c.MetricLabel, &c.Note, &c.Threshold, &opened, &sampleHours); err != nil {
+			i.threshold, coalesce((SELECT e.ts FROM incident_events e WHERE e.incident_id = i.id AND e.type = 'reopened'
+				ORDER BY e.rowid DESC LIMIT 1), i.opened_at), h.retention_samples_hours FROM incidents i, hub_settings h WHERE i.id = ?`, incidentID).
+		Scan(&metric, &host, &check, &c.MetricLabel, &c.Note, &c.Threshold, &since, &sampleHours); err != nil {
 		return nil, err
 	}
-	end := min(now.Unix(), opened+chartAfter)
+	end := min(now.Unix(), since+chartAfter)
 	from := end/chartStep*chartStep + chartStep - chartPoints*chartStep
-	c.BreachedAt, c.From, c.To = time.Unix(opened, 0).UTC(), time.Unix(from, 0).UTC(), time.Unix(from+chartPoints*chartStep, 0).UTC()
+	c.BreachedAt, c.From, c.To = time.Unix(since, 0).UTC(), time.Unix(from, 0).UTC(), time.Unix(from+chartPoints*chartStep, 0).UTC()
 	for i := range int64(chartPoints) {
 		c.Buckets = append(c.Buckets, time.Unix(from+i*chartStep, 0).UTC())
 	}

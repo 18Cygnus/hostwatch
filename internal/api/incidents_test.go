@@ -402,6 +402,35 @@ func TestFR_INC_02_L3_05_ReopenAfterTheConditionClearedClosesAtTheNextEvaluation
 	}
 }
 
+func TestFR_INC_02_FR_INC_05_L3_05_AnEpisodeAfterAReopenIsCountedFromTheLastReopen(t *testing.T) {
+	w, host, id := newWatched(t, ruleDisk).diskHost(t)
+	opened := w.detail(t, id).Incident.OpenedAt
+	w.done(t, id, "resolve", 200, "")
+	for _, pause := range []time.Duration{90 * 24 * time.Hour, 48 * time.Hour} {
+		w.clock.Advance(pause)
+		w.evaluate(t)
+		w.admin, w.viewer = w.sessionFor(t, "ada@example.test", "admin"), w.sessionFor(t, "eve@example.test", "viewer")
+		w.done(t, id, "reopen", 200, "")
+		reopened := w.clock.Now().UTC().Truncate(time.Second)
+		w.used(t, host, 1)
+		got := w.detail(t, id)
+		if got.Incident.Status != "resolved" || got.Timeline[0].Text != "Recovered after 15s" {
+			t.Error(pause, got.Incident.Status, got.Timeline[0].Text)
+		}
+		if got.Incident.OpenedAt != opened {
+			t.Error("the incident is still shown as opened when it first opened", got.Incident.OpenedAt, opened)
+		}
+		chart := got.Chart
+		if chart == nil || chart.BreachedAt == nil || *chart.BreachedAt != reopened.Format(time.RFC3339) {
+			t.Fatal(pause, "the chart is around the reopen", asText(chart), reopened)
+		}
+		to, err := time.Parse(time.RFC3339, chart.To)
+		if err != nil || to.Before(reopened) || to.Sub(reopened) > time.Hour+5*time.Minute {
+			t.Error(pause, chart.To, reopened, err)
+		}
+	}
+}
+
 func TestFR_INC_02_L3_05_ReopenPreparesRemindersAndSendsNoFiringMessage(t *testing.T) {
 	w, _, id := newWatched(t, ruleDisk).diskHost(t)
 	columns := func() string {

@@ -39,6 +39,7 @@ type EngineView struct {
 	Checks                       []EngineCheck
 	Incidents                    []EngineIncident
 	Held                         map[Held]bool
+	Reopened                     map[string]int64
 	Reboots                      map[string]int64
 	IntervalSeconds, GraceFactor int
 	RestoredAt, RestoreGrace     int64
@@ -108,6 +109,19 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 	}, `SELECT i.id, coalesce(e.meta_json ->> 'rule_id', ''), coalesce(e.meta_json ->> 'host_id', ''), coalesce(e.meta_json ->> 'check_id', '')
 		FROM incidents i JOIN incident_events e ON e.incident_id = i.id AND e.type = 'held_back'
 		WHERE i.status IN ('open', 'ack')`); err != nil {
+		return v, err
+	}
+	v.Reopened = map[string]int64{}
+	if err = each(ctx, tx, func(rows *sql.Rows) error {
+		var id string
+		var at int64
+		if err := rows.Scan(&id, &at); err != nil {
+			return err
+		}
+		v.Reopened[id] = at
+		return nil
+	}, `SELECT i.id, e.ts FROM incidents i JOIN incident_events e ON e.incident_id = i.id AND e.type = 'reopened'
+		WHERE i.status IN ('open', 'ack') ORDER BY e.rowid`); err != nil {
 		return v, err
 	}
 	v.Reboots = map[string]int64{}
