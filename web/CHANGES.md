@@ -22,7 +22,7 @@ Every template that builds markup is tagged `html` (`js/api/html.js`), which esc
 
 - `js/api/` is new: `client.js` (requests, problem errors, CSRF, 401), `stream.js` (server-sent events over `fetch`, so keepalive comments and `Last-Event-ID` are the page's own), `store.js` (session, snapshot, events, the five states, and the one function every screen uses for its own data: `show`), `adapters.js` (API objects to what the render functions read). `js/26-hub.js` puts the store into the arrays the pages already render. IDs: FR-UI-03, FR-HUB-07.
 - Demo data, the simulation, the state switcher, the pause button and `?state=`, `?data=`, `?hover=`, `?tune=` moved to `web/dev`, embedded only with `-tags dev`. `?data=hub` in a dev build reads the hub instead. IDs: FR-UI-01.
-- Outside a dev build, Incidents, Uptime, Logs and the backup step are hidden until their backends merge (`PENDING`).
+- Outside a dev build, Logs and the backup step are hidden until their backends merge (`PENDING`).
 - A tab hidden for 60 seconds closes its stream, so tabs over plain HTTP do not use up the browser's six connections. Seen again, it opens the stream and reads everything (FR-UI-03, FR-HUB-07).
 - A viewer is not shown write controls (FR-UI-02). Quiet hours are no longer kept in `localStorage` (FR-UI-12).
 
@@ -212,11 +212,15 @@ IDs: FR-UI-01, FR-UI-13, FR-ALERT-02, FR-ALERT-11, FR-ALERT-13, FR-ALERT-15, FR-
 `js/30-incidents-hub.js` draws the inbox, the story and the action bar of a release build with the pieces of the prototype (Fleet health, tabs, inbox row, step, timeline, action bar), which `js/10-incidents.js` now shares. The dev build keeps the prototype's own screen. The added styles are at the end of the last `app.css` hunk above. Differences from the prototype:
 
 - "On call" and "Mute 1h" are left out. The action bar says who acknowledged or closed the incident and how many steps are done.
-- The inbox loads 50 incidents and "Show older" loads more. A search by title appears once there is more than one page.
+- The inbox loads 50 incidents and "Show older" loads more. A search by title appears once a tab has more than 50.
 - A runbook keeps its lines that are not steps as plain text between the steps.
 - The chart covers the hub's window around the alert, with the times of that window, and is left out when the hub has no samples.
 - Where the story is narrow (phone, tablet rail) the runbook comes before the facts and the chart, so what broke, since when and what to do are on the first screen.
-- A change made elsewhere updates the story on screen and never swaps the incident or the tab under the reader.
+- A change made elsewhere updates the story on screen and never swaps the incident or the tab under the reader. New incidents do not move the rows of a scrolled inbox. Coming back to the page shows the tab and row of the incident it holds.
+- After an action its buttons stay dimmed for 600 ms and a held Enter does nothing, because Mark resolved takes the place Acknowledge had.
+- An age ("5 min ago") counts from the last change of state: opened, reopened or resolved.
+- A chart with one reading says so in words. A check's response time averages the tries that answered.
+- The top bar of a phone shows a host name in monospace and a check name in plain text.
 - A link to an incident that no longer exists says so.
 - Counts of a thousand or more shorten "Acknowledged" to "Acked" where the inbox is narrow, so the tabs stay inside their frame.
 - On a phone, which has no status bar, "Updating every 5 s" is a line under the top bar while the stream is held.
