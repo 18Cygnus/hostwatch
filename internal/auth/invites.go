@@ -32,6 +32,17 @@ func InviteStatus(i storeconfig.Invite, now time.Time) string {
 	return "pending"
 }
 
+func unclaimed(ctx context.Context, tx *sqlitex.Tx, email string) error {
+	_, err := storeconfig.UserByEmail(ctx, tx, email)
+	switch {
+	case err == nil:
+		return ErrEmailTaken
+	case errors.Is(err, ErrNotFound):
+		return nil
+	}
+	return err
+}
+
 type NewInvite struct {
 	Invite            storeconfig.Invite
 	Secret, PublicURL string
@@ -46,6 +57,11 @@ func (s *Service) CreateInvite(ctx context.Context, p Principal, role, email str
 		}
 		if out.PublicURL = settings.PublicURL; out.PublicURL == "" {
 			return ErrNoPublicURL
+		}
+		if email != "" {
+			if err := unclaimed(ctx, tx, email); err != nil {
+				return err
+			}
 		}
 		if ttl == 0 {
 			ttl = settings.InviteTTL
@@ -122,10 +138,7 @@ func (s *Service) Accept(ctx context.Context, in Acceptance, c Client) (Issued, 
 		if err != nil {
 			return err
 		}
-		switch _, err := storeconfig.UserByEmail(ctx, tx, in.Email); {
-		case err == nil:
-			return ErrEmailTaken
-		case !errors.Is(err, ErrNotFound):
+		if err := unclaimed(ctx, tx, in.Email); err != nil {
 			return err
 		}
 		now := s.clock.Now()

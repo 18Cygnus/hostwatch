@@ -789,3 +789,20 @@ func TestFR_USER_01_2_TheStatusFilterShowsThoseInvitesOnly(t *testing.T) {
 	}
 	refusedWith(t, w.do(request{method: "GET", url: "/api/v1/invites?status=live", as: admin}), 400, "bad_request")
 }
+
+func TestFR_USER_01_02_3_NoInviteIsMadeForAnEmailThatHasAnAccount(t *testing.T) {
+	w := newWorld(t, hubURL)
+	admin, _ := w.people(t)
+	w.exec(t, "UPDATE users SET disabled_at = 1 WHERE email = 'eve@example.test'")
+	for _, email := range []string{"ADA@example.test", " eve@example.test"} {
+		rec := w.call(t, "/api/v1/invites", request{method: "POST", as: admin, body: jsonOf("role", "viewer", "email", email)})
+		refusedWith(t, rec, 409, "email_taken")
+		if strings.Contains(rec.Body.String(), "@") || strings.Contains(rec.Body.String(), "hwi_") {
+			t.Error(rec.Body)
+		}
+	}
+	if rows := w.strings(t, "SELECT id FROM invites UNION ALL SELECT id FROM audit_events WHERE action = 'invite.create'"); len(rows) != 0 {
+		t.Error("a link that can never work was stored: ", rows)
+	}
+	w.invite(t, admin, `{"role":"viewer","email":"grace@example.test"}`)
+}
