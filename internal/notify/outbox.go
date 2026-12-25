@@ -409,6 +409,8 @@ func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel,
 }
 
 func together(messages []Message) Message {
+	loud := map[bool]int{true: 1}
+	slices.SortStableFunc(messages, func(a, b Message) int { return cmp.Compare(loud[wakes(b)], loud[wakes(a)]) })
 	out := messages[0]
 	out.Alerts = nil
 	for _, m := range messages {
@@ -426,10 +428,11 @@ func together(messages []Message) Message {
 	if len(out.Alerts) == 0 {
 		return out
 	}
-	out.Title = fmt.Sprintf("%d alerts", len(messages))
+	where := ""
 	if host := out.Alerts[0].Host; host != "" {
-		out.Title += " on " + host
+		where = " on " + host
 	}
+	out.Title = fmt.Sprintf("%d alerts%s: %s", len(messages), where, out.Title)
 	if i := strings.LastIndex(out.Link, "/"); i >= 0 {
 		out.Link = out.Link[:i]
 	}

@@ -126,7 +126,7 @@ func TestFR_ALERT_06_1_D5_AlertsOfOneHostWithinGroupWaitAreOneMessage(t *testing
 	disk := s.fire(diskFull, "web", "web disk at 91%")
 	other := s.fire(hostOffline, "db", "db stopped reporting")
 	s.elapse(10*time.Minute, time.Second)
-	want(t, "messages", s.sent(), []string{"30s phone p5 2 alerts on web", "50s phone p5 db stopped reporting"})
+	want(t, "messages", s.sent(), []string{"30s phone p5 2 alerts on web: web stopped reporting", "50s phone p5 db stopped reporting"})
 	body := s.net.received()[0].body
 	for _, part := range []string{"Host: web\nSeverity: critical\nhttps://hub.example/#/incidents\n\n",
 		"web stopped reporting\nDuration: 30s\nhttps://hub.example/#/incidents/" + offline, "web disk at 91%", "https://hub.example/#/incidents/" + disk,
@@ -147,7 +147,7 @@ func TestFR_ALERT_06_D5_AWakeAlertThatJoinsAWaitingTodayOneRings(t *testing.T) {
 	s.elapse(20*time.Second, time.Second)
 	s.fire(hostOffline, "web", "wake")
 	s.elapse(time.Minute, time.Second)
-	want(t, "messages", s.sent(), []string{"30s phone p5 2 alerts on web"})
+	want(t, "messages", s.sent(), []string{"30s phone p5 2 alerts on web: wake"})
 }
 
 func TestFR_ALERT_06_D4_ARecoveryAndANewAlertOfOneHostStayTwoMessages(t *testing.T) {
@@ -260,7 +260,7 @@ func TestFR_ALERT_06_2_D5_ALaterAlertOfTheHostWaitsForTheGroupInterval(t *testin
 	s.fire(certEnds, "web", "third")
 	s.fire(diskFull, "db", "elsewhere")
 	s.elapse(10*time.Minute, time.Second)
-	want(t, "messages", s.sent(), []string{"30s phone p5 first", "2m30s phone p3 elsewhere", "5m30s phone p3 2 alerts on web"})
+	want(t, "messages", s.sent(), []string{"30s phone p5 first", "2m30s phone p3 elsewhere", "5m30s phone p3 2 alerts on web: second"})
 }
 
 func TestFR_ALERT_06_D5_TheGroupIntervalSurvivesARestart(t *testing.T) {
@@ -285,7 +285,7 @@ func TestFR_ALERT_06_D6_AWakeAlertDoesNotWaitForAnIntervalATodayMessageStarted(t
 	s.fire(diskFull, "web", "today two")
 	s.fire(hostOffline, "web", "wake two")
 	s.elapse(10*time.Minute, time.Second)
-	want(t, "messages", s.sent(), []string{"30s phone p3 today one", "1m30s phone p5 wake one", "6m30s phone p5 2 alerts on web"})
+	want(t, "messages", s.sent(), []string{"30s phone p3 today one", "1m30s phone p5 wake one", "6m30s phone p5 2 alerts on web: wake two"})
 }
 
 func TestFR_ALERT_06_3_D3_OneReminderAfterFourHours(t *testing.T) {
@@ -324,7 +324,7 @@ func TestFR_ALERT_06_5_L7_4_FiftyAlertsOfOneHostAreOneMessage(t *testing.T) {
 		s.fire(diskFull, "web", fmt.Sprintf("alert %d", i))
 	}
 	s.elapse(10*time.Minute, time.Second)
-	want(t, "messages", s.sent(), []string{"30s phone p3 50 alerts on web"})
+	want(t, "messages", s.sent(), []string{"30s phone p3 50 alerts on web: alert 0"})
 	if rows := s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE state = 'sent'"); rows != "50" {
 		t.Fatal(rows)
 	}
@@ -340,7 +340,7 @@ func TestFR_ALERT_06_L7_5_ChecksWithNoHostShareOneMessageAndSayNothingOnceRecove
 	}
 	s.elapse(10*time.Minute, time.Second)
 	for _, p := range s.net.received() {
-		if p.title != "20 alerts" {
+		if p.title != "20 alerts: check 0 is failing" {
 			t.Fatal(p.title)
 		}
 	}
@@ -542,7 +542,7 @@ func TestFR_ALERT_06_D7_AfterADayAsleepOneReminderPerIncidentAndOneMessagePerHos
 	s.restart()
 	s.wire()
 	s.elapse(time.Hour, 15*time.Second)
-	want(t, "messages", s.sent()[1:], []string{"6m30s phone p5 Still firing: 2 alerts on web"})
+	want(t, "messages", s.sent()[1:], []string{"6m30s phone p5 Still firing: 2 alerts on web: web stopped reporting"})
 }
 
 func TestFR_ALERT_12_1_D1_ALogAlertIsNeverSent(t *testing.T) {
@@ -669,7 +669,7 @@ func TestFR_ALERT_06_D5_AGroupedMessageThatFailsIsRetriedAsOne(t *testing.T) {
 	s.elapse(35*time.Second, time.Second)
 	s.net.status(200)
 	s.elapse(time.Minute, time.Second)
-	want(t, "messages", s.sent(), []string{"40s phone p5 2 alerts on web"})
+	want(t, "messages", s.sent(), []string{"40s phone p5 2 alerts on web: first"})
 	want(t, "rows", s.queue(), []string{"sent 2 -", "sent 0 -"})
 }
 
