@@ -102,9 +102,8 @@ function hubRouteIncident(id){
 }
 
 const hubWhen = iso => {
-  const at = Date.parse(iso), zone = hubZone(), day = t => new Intl.DateTimeFormat('en-GB', {timeZone: zone, day: 'numeric', month: 'short', year: 'numeric'}).format(t);
-  const date = day(at), today = day(hubNow());
-  return `${date === today ? '' : `${date.slice(-4) === today.slice(-4) ? date.slice(0, -5) : date}, `}${clockText(at, zone).slice(0, 5)}`;
+  const at = Date.parse(iso), date = dayText(at, {year: 'numeric'}), today = dayText(hubNow(), {year: 'numeric'});
+  return `${date === today ? '' : `${date.slice(-4) === today.slice(-4) ? date.slice(0, -5) : date}, `}${clockText(at, hubZone()).slice(0, 5)}`;
 };
 const stamp = iso => `${hubWhen(iso)} ${ZONE}`;
 const CLOSED_BY = {
@@ -188,10 +187,10 @@ function hubStoryHTML(){
   if (!S.inc){
     if (HUB_INC?.list.base !== listBase()) return waiting();
     const reporting = HOSTS.filter(h => inScope(h) && !h.noData).length;
-    return html`<div class="empty-page"><div class="empty-card"><h2>${INB.q ? 'No incident title matches' : 'Nothing here right now'}</h2><p>${reporting} ${reporting === 1 ? 'host is' : 'hosts are'} reporting. Pick another tab to see the rest.</p></div></div>`;
+    return emptyHTML(INB.q ? 'No incident title matches' : 'Nothing here right now', `${reporting} ${reporting === 1 ? 'host is' : 'hosts are'} reporting. Pick another tab to see the rest.`);
   }
   if (detail?.id !== S.inc) return waiting();
-  if (detail.gone) return html`<div class="empty-page"><div class="empty-card"><h2>This incident is not here</h2><p>Resolved incidents are removed after a while. The link may also be wrong.</p><p><button class="chart-act btn" data-act="mincback">Show incidents</button></p></div></div>`;
+  if (detail.gone) return emptyHTML('This incident is not here', 'Resolved incidents are removed after a while. The link may also be wrong.', html`<p><button class="chart-act btn" data-act="mincback">Show incidents</button></p>`);
   return html`${mIncOpen ? staleHTML() : ''}${detailHTML(detail)}`;
 }
 function hubInboxHTML(){
