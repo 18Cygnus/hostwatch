@@ -170,8 +170,7 @@ test('FR_UI_01 U6a_9 long names without spaces stay inside their boxes, and a ph
     await page.keyboard.press('Escape');
     if (width === 390) {
       await expect(page.locator('#top .atabs')).toBeVisible();
-      const top = await page.locator('#top [data-act=newrule]').evaluate((e) => e.getBoundingClientRect().top);
-      expect.soft(top, 'New rule below the edge').toBeGreaterThanOrEqual(6);
+      await expect.poll(async () => (await page.locator('#top [data-act=newrule]').boundingBox())?.y, { message: 'New rule below the edge' }).toBeGreaterThanOrEqual(6);
       for (const button of await page.locator('#top .atabs .btn').all()) await expect.soft(button).toHaveCSS('text-align', 'center');
       await page.locator('[data-act=atab][data-arg=rules]').click();
       await row.click();
