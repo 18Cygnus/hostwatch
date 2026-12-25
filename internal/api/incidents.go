@@ -240,6 +240,7 @@ func (v incidents) resolve(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	v.engine.Closed(r.Context(), closed)
+	v.engine.Wake()
 	return v.respondIncident(w, r, i.ID)
 }
 
@@ -276,6 +277,7 @@ func (v incidents) reopen(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	v.engine.Reopened(ctx, i.IncidentRef)
+	v.engine.Wake()
 	return v.respondIncident(w, r, i.ID)
 }
 

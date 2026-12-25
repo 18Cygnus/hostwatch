@@ -140,17 +140,17 @@ func (e *Engine) Poke(hostID string, newest *proto.Sample) {
 		e.poked[hostID] = newest
 	}
 	e.mu.Unlock()
-	e.rouse()
+	e.Wake()
 }
 
 func (e *Engine) Checked(hostID string) {
 	e.mu.Lock()
 	e.checked[hostID] = true
 	e.mu.Unlock()
-	e.rouse()
+	e.Wake()
 }
 
-func (e *Engine) rouse() {
+func (e *Engine) Wake() {
 	select {
 	case e.wake <- struct{}{}:
 	default:

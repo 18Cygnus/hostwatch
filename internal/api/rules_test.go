@@ -37,6 +37,11 @@ func newRuleWorld(t *testing.T) *ruleWorld {
 	w := &ruleWorld{fleet: newFleet(t)}
 	log := slog.New(slog.NewTextHandler(lockedWriter{w.logs, make(chan struct{}, 1)}, nil))
 	w.engine = alert.New(w.db, w.clock, w.clock, w.publish, log)
+	w.wire(log)
+	return w
+}
+
+func (w *ruleWorld) wire(log *slog.Logger) {
 	handlers := AccountHandlers(w.auth, w.clock, log)
 	maps.Copy(handlers, InventoryHandlers(w.db, w.agents, w.engine, w.clock, log))
 	maps.Copy(handlers, RuleHandlers(w.db, w.publish, w.engine, w.clock, log))
@@ -48,7 +53,6 @@ func newRuleWorld(t *testing.T) *ruleWorld {
 	}
 	w.handler = w.serve(log, handlers)
 	maps.Copy(classes, production)
-	return w
 }
 
 func (w *ruleWorld) publish(name string, data any) {

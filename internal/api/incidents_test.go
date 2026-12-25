@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/alert"
+	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/proto"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
@@ -300,6 +302,30 @@ func TestFR_INC_02_L3_01_TheRuleStateOnTheStreamFollowsAnAdminAction(t *testing.
 	want := []string{"incident_opened warn " + title, "incident_resolved ok Resolved: " + title, "incident_opened warn Reopened: " + title}
 	if !slices.Equal(lines, want) {
 		t.Error(lines)
+	}
+}
+
+func TestFR_ALERT_04_FR_INC_02_L3_01_TheRuleStateFollowsAnAdminActionWithoutWaitingForATick(t *testing.T) {
+	w, _, id := newWatched(t, ruleDisk).diskHost(t)
+	timers := ticked{w.clock, make(chan struct{}, 4)}
+	w.replaceEngine(timers)
+	ctx, stop := context.WithCancel(t.Context())
+	var running sync.WaitGroup
+	running.Go(func() { w.engine.Run(ctx) })
+	defer running.Wait()
+	defer stop()
+	<-timers.ticks
+	for _, c := range []struct{ action, state string }{{"resolve", "ok"}, {"reopen", "firing"}} {
+		w.published()
+		w.done(t, id, c.action, 200, "")
+		want := `rule.state_changed {"rule_id":"` + ruleDisk + `","state":"` + c.state + `"}`
+		var heard []string
+		for end := time.Now().Add(5 * time.Second); !slices.Contains(heard, want); time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal(c.action, "the stream still waits for the next tick", heard)
+			}
+			heard = append(heard, w.published()...)
+		}
 	}
 }
 
@@ -1201,6 +1227,23 @@ func disk(used int64) func(*proto.PushRequest) {
 
 func (w *watched) restart(t *testing.T) {
 	t.Helper()
-	w.engine = alert.New(w.db, w.clock, w.clock, w.publish, slog.New(slog.DiscardHandler))
+	w.replaceEngine(w.clock)
+}
+
+func (w *watched) replaceEngine(timers clock.Timers) {
+	log := slog.New(slog.DiscardHandler)
+	w.engine = alert.New(w.db, w.clock, timers, w.publish, log)
 	w.agents.Alerts = w.engine
+	w.wire(log)
+}
+
+type ticked struct {
+	*clock.Fake
+	ticks chan struct{}
+}
+
+func (c ticked) After(d time.Duration) <-chan time.Time {
+	out := c.Fake.After(d)
+	c.ticks <- struct{}{}
+	return out
 }
