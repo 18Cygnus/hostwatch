@@ -118,7 +118,7 @@ function runbookHTML(detail){
 }
 const fact = (label, value, mono) => html`<div class="fact"><div class="l">${label}</div><div class="v${mono ? ' mono' : ''}">${value}</div></div>`;
 const factLink = (act, arg, text) => html`<button class="hostlink" data-act="${act}" data-arg="${arg}">${text}${I.arrow}</button>`;
-function actionsHTML(detail){
+function incidentActionsHTML(detail){
   const i = detail.incident, steps = detail.runbook_steps.length;
   const done = steps ? `${tickedSteps(detail).filter(Boolean).length} of ${steps} steps done` : '';
   const who = i.status === 'resolved' ? closedText(i) : [i.status === 'ack' && `Acknowledged by ${i.acked_by?.display_name ?? 'an admin'}`, done].filter(Boolean).join(' · ');
@@ -143,7 +143,7 @@ function detailHTML(detail){
       <div class="cols">
         <div class="block"><h3>Runbook</h3>${runbookHTML(detail)}</div>
         <div class="block"><h3>Timeline</h3><div class="tl">${detail.timeline.map(e => html`<div class="tli ${e.hot ? 'hot' : ''}"><time class="mono">${hubWhen(e.ts)}</time>${e.text}</div>`)}</div>${detail.timeline_truncated ? html`<p class="mu">Older events are not shown.</p>` : ''}</div>
-      </div></div>${actionsHTML(detail)}`;
+      </div></div>${incidentActionsHTML(detail)}`;
 }
 const incBars = (...sizes) => sizes.map(([height, width]) => html`<i class="sk-b" style="height:${height}px;width:${width}%"></i>`);
 function staleHTML(){
