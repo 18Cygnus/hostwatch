@@ -953,3 +953,25 @@ test('FR_CHECK_12 U5_2 nothing is offered once private addresses are allowed, an
   await until(() => /always refused/.test(allowed.text('#nc-target-err')), 'the refusal');
   assert.equal(allowed.$('#nc-private').hidden, true);
 });
+
+test('FR_CHECK_13 U5 Add host says when a new host got no ping check, and why', async (t) => {
+  const enrolled = (name) => ({ id: `hst_${name}`, name, enrolled_at: at(), first_seen_at: at(), status: 'ok' });
+  const a = await open(t, { checks: [check('b', { type: 'icmp', target: '93.184.216.34', host: { id: 'hst_public', name: 'public' } })], hash: '#/overview' });
+  const add = async (ping) => {
+    a.$('[data-act=addhost]').click();
+    await until(() => a.$('#ah-grp') && a.$('#ah-ping'), 'the options');
+    if (a.$('#ah-ping').checked !== ping) a.$('#ah-ping').click();
+    await a.press('#ah-create');
+    await until(() => a.$('#ah-wait'), 'the command');
+    a.hub.tokens.at(-1).hosts = [enrolled('home'), enrolled('public')];
+    await until(() => /home is reporting/.test(a.modal()), 'the hosts', 6000);
+    await pause(1500);
+    const said = a.modal();
+    a.$('#ah-done').click();
+    return said;
+  };
+  const said = await add(true);
+  assert.match(said, /No ping check was made for home: it reports no public address, and the automatic ping only goes to one\. Add one with Add check on its page\./);
+  assert.doesNotMatch(said, /No ping check was made for public/);
+  assert.doesNotMatch(await add(false), /No ping check/);
+});
