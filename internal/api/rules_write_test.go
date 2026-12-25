@@ -97,6 +97,7 @@ func TestFR_ALERT_03_1_4_L1_02_LimitsAreCheckedOnCreateAndOnPatch(t *testing.T) 
 	long := func(n int) string { return strings.Repeat("é", n) }
 	for _, ok := range []string{
 		`{"name":"x","kind":"host_offline","for_seconds":0,"remind_every_seconds":0}`,
+		`{"name":"x","kind":"host_offline","remind_every_seconds":300}`,
 		`{"name":"` + long(100) + `","kind":"host_offline","for_seconds":7200,"remind_every_seconds":604800,"runbook":"` + long(4000) + `"}`,
 		`{"name":"x","kind":"metric_threshold","params":{"metric":"cpu","operator":"above","threshold":99,"clear_threshold":99}}`,
 		`{"name":"x","kind":"check_failing","params":{"consecutive_failures":10,"recover_passes":10}}`,
@@ -117,6 +118,7 @@ func TestFR_ALERT_03_1_4_L1_02_LimitsAreCheckedOnCreateAndOnPatch(t *testing.T) 
 		`{"name":"x","kind":"host_offline","for_seconds":null}`:                               "422 validation_failed for_seconds",
 		`{"name":"x","kind":"host_offline","remind_every_seconds":604801}`:                    "422 validation_failed remind_every_seconds",
 		`{"name":"x","kind":"host_offline","remind_every_seconds":-1}`:                        "422 validation_failed remind_every_seconds",
+		`{"name":"x","kind":"host_offline","remind_every_seconds":299}`:                       "422 validation_failed remind_every_seconds",
 		`{"name":"x","kind":"host_offline","urgency":"now"}`:                                  "422 validation_failed urgency",
 		`{"name":"x","kind":"load"}`:                                                          "422 validation_failed kind",
 		`{"name":"x","kind":"backup_stale"}`:                                                  "422 validation_failed kind",

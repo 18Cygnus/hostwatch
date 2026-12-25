@@ -4,13 +4,16 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/alert/dispatch"
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/ids"
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/testkit"
@@ -118,6 +121,7 @@ func TestFR_ALERT_06_1_D5_AlertsOfOneHostWithinGroupWaitAreOneMessage(t *testing
 	s := newSender(t)
 	s.channel("phone")
 	offline := s.fire(hostOffline, "web", "web stopped reporting")
+	want(t, "the reminder is set when the alert is queued", []string{s.next(offline)}, []string{"14400"})
 	s.elapse(20*time.Second, time.Second)
 	disk := s.fire(diskFull, "web", "web disk at 91%")
 	other := s.fire(hostOffline, "db", "db stopped reporting")
@@ -132,8 +136,119 @@ func TestFR_ALERT_06_1_D5_AlertsOfOneHostWithinGroupWaitAreOneMessage(t *testing
 		}
 	}
 	for _, id := range []string{offline, disk, other} {
-		want(t, "timeline", s.timeline(id), []string{"notified: Notified phone"})
+		want(t, "timeline", s.timeline(id), []string{"notified: Alert sent to phone"})
 	}
+}
+
+func TestFR_ALERT_06_D5_AWakeAlertThatJoinsAWaitingTodayOneRings(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.fire(diskFull, "web", "today")
+	s.elapse(20*time.Second, time.Second)
+	s.fire(hostOffline, "web", "wake")
+	s.elapse(time.Minute, time.Second)
+	want(t, "messages", s.sent(), []string{"30s phone p5 2 alerts on web"})
+}
+
+func TestFR_ALERT_06_D4_ARecoveryAndANewAlertOfOneHostStayTwoMessages(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	over := s.fire(diskFull, "web", "over")
+	s.elapse(10*time.Minute, time.Second)
+	s.recover(over)
+	s.fire(diskFull, "web", "new")
+	s.elapse(time.Minute, time.Second)
+	got := s.sent()[1:]
+	slices.Sort(got)
+	want(t, "messages", got, []string{"10m30s phone p3 Recovered: over", "10m30s phone p3 new"})
+}
+
+func TestFR_ALERT_06_D5_ARetryDoesNotWaitForTheGroupInterval(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.net.status(500)
+	s.fire(diskFull, "web", "today")
+	s.elapse(31*time.Second, time.Second)
+	s.fire(hostOffline, "web", "wake")
+	s.elapse(10*time.Second, time.Second)
+	s.net.status(200)
+	s.elapse(2*time.Minute, time.Second)
+	want(t, "messages", s.sent(), []string{"1m1s phone p5 wake", "1m10s phone p3 today"})
+}
+
+func TestFR_ALERT_06_D5_AMessageThatDidNotArriveStartsNoInterval(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.net.status(404)
+	s.fire(hostOffline, "web", "refused")
+	s.elapse(time.Minute, time.Second)
+	s.net.status(200)
+	s.fire(hostOffline, "web", "next")
+	s.elapse(time.Minute, time.Second)
+	want(t, "messages", s.sent(), []string{"1m30s phone p5 next"})
+}
+
+func TestFR_ALERT_06_D3_AnAcknowledgedAlertNeverSentStaysUnsent(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.muted.all = true
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.ack(incident)
+	s.muted.all = false
+	s.elapse(5*time.Hour, 15*time.Second)
+	want(t, "messages", s.sent(), nil)
+	want(t, "rows", s.queue(), nil)
+}
+
+func TestFR_ALERT_06_D3_ARuleThatNeverRemindsSaysItOnce(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.config("UPDATE alert_rules SET remind_every_seconds = 0 WHERE id = ?", hostOffline)
+	s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(9*time.Hour, 15*time.Second)
+	want(t, "messages", s.sent(), []string{"30s phone p5 web stopped reporting"})
+}
+
+func TestFR_ALERT_06_D3_ASuppressedReminderIsSkippedNotPutOff(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(time.Hour, 15*time.Second)
+	s.muted.all = true
+	s.elapse(4*time.Hour, 15*time.Second)
+	s.muted.all = false
+	s.elapse(2*time.Hour, 15*time.Second)
+	want(t, "messages", s.sent(), []string{"30s phone p5 web stopped reporting"})
+	s.elapse(2*time.Hour, 15*time.Second)
+	if got := s.sent(); len(got) != 2 {
+		t.Fatal(got)
+	}
+}
+
+func TestFR_ALERT_06_D3_TheIntervalRunsFromTheLastMessageThatArrived(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.config("UPDATE alert_rules SET remind_every_seconds = 3600 WHERE id = ?", hostOffline)
+	s.net.status(500)
+	s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(5*time.Minute, time.Second)
+	s.net.status(200)
+	s.elapse(9*time.Minute, time.Second)
+	want(t, "arrived late", s.sent(), []string{"13m10s phone p5 web stopped reporting"})
+	s.clock.jump(-48 * time.Hour)
+	s.elapse(time.Minute, 15*time.Second)
+	s.clock.jump(48 * time.Hour)
+	s.elapse(56*time.Minute, 15*time.Second)
+	want(t, "no reminder within the hour of the arrival", s.sent()[1:], nil)
+}
+
+func TestFR_NOTIF_04_Q3_ADelayOfNinetySecondsIsNotWrittenAsOneMinute(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.net.answers(func(string) (int, string) { return 429, "90" })
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(time.Minute, time.Second)
+	want(t, "timeline", s.timeline(incident), []string{"note: Sending the alert to phone failed (http_4xx (429)), next try in 1m 30s"})
 }
 
 func TestFR_ALERT_06_2_D5_ALaterAlertOfTheHostWaitsForTheGroupInterval(t *testing.T) {
@@ -182,7 +297,7 @@ func TestFR_ALERT_06_3_D3_OneReminderAfterFourHours(t *testing.T) {
 	if body := s.net.received()[1].body; !strings.Contains(body, "Duration: 4h 1m") {
 		t.Fatal(body)
 	}
-	want(t, "timeline", s.timeline(incident), []string{"notified: Notified phone", "repeated: Notified phone"})
+	want(t, "timeline", s.timeline(incident), []string{"notified: Alert sent to phone", "repeated: Reminder sent to phone"})
 }
 
 func TestFR_ALERT_06_4_D3_AckStopsRemindersButNotTheRecovery(t *testing.T) {
@@ -195,6 +310,7 @@ func TestFR_ALERT_06_4_D3_AckStopsRemindersButNotTheRecovery(t *testing.T) {
 	s.recover(incident)
 	s.elapse(time.Minute, time.Second)
 	want(t, "messages", s.sent(), []string{"30s phone p5 web stopped reporting", "10h0m30s phone p3 Recovered: web stopped reporting"})
+	want(t, "timeline", s.timeline(incident), []string{"notified: Alert sent to phone", "notified: Recovery sent to phone"})
 	body := s.net.received()[1].body
 	if !strings.Contains(body, "Recovered after 10h 0m") || strings.Contains(body, "Severity") || strings.Contains(body, "provider console") {
 		t.Fatal(body)
@@ -266,6 +382,8 @@ func TestFR_NOTIF_05_D4_NoRecoveryWhenTheRuleSaysNothingOnClear(t *testing.T) {
 	s.recover(incident)
 	s.elapse(time.Hour, 15*time.Second)
 	want(t, "messages", s.sent(), []string{"30s phone p5 web stopped reporting"})
+	want(t, "timeline", s.timeline(incident), []string{"notified: Alert sent to phone"})
+	want(t, "rows", s.queue(), []string{"sent 1 -"})
 }
 
 func TestFR_NOTIF_05_D4_ARecoveryLostBetweenTheDatabasesIsSentOnceAndAnOldOneNever(t *testing.T) {
@@ -375,6 +493,10 @@ func TestFR_NOTIF_04_D3_AFirstAlertThatNeverArrivesIsRepeatedAndNeverQueuedTwice
 			t.Fatal("a floor of 300 seconds", at)
 		}
 	}
+	s.elapse(time.Second, time.Second)
+	if got := s.scalar(s.db.Hostwatch, "SELECT next_repeat_at - last_notified_at FROM incidents"); got != "300" {
+		t.Fatal("the reminder after a delivery", got)
+	}
 }
 
 func TestFR_ALERT_06_L6_7_AClockSetBackDoesNotPutTheReminderOffByTheJump(t *testing.T) {
@@ -435,11 +557,11 @@ func TestFR_NOTIF_05_L7_7_AWaitingMessageFollowsTheLatestSettings(t *testing.T) 
 		trace  string
 	}{
 		"the rule lets the channel go": {"DELETE FROM alert_rule_channels WHERE rule_id = '" + diskFull + "'", nil,
-			"note: Not sent to phone: the rule no longer uses this channel"},
+			"note: Alert not sent to phone: the rule no longer uses this channel"},
 		"the rule only logs": {"UPDATE alert_rules SET urgency = 'log' WHERE id = '" + diskFull + "'", nil,
-			"note: Not sent to phone: the rule no longer sends notifications"},
+			"note: Alert not sent to phone: the rule no longer sends notifications"},
 		"the rule now wakes": {"UPDATE alert_rules SET urgency = 'wake' WHERE id = '" + diskFull + "'",
-			[]string{"30s phone p5 web disk at 91%"}, "notified: Notified phone"},
+			[]string{"30s phone p5 web disk at 91%"}, "notified: Alert sent to phone"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newSender(t)
@@ -463,8 +585,8 @@ func TestFR_NOTIF_05_L7_7_ARecoveryWaitingWhenTheRuleTurnsItOffIsNotSent(t *test
 	s.config("UPDATE alert_rules SET notify_on_clear = 0 WHERE id = ?", hostOffline)
 	s.elapse(time.Minute, time.Second)
 	want(t, "messages", s.sent(), []string{"30s phone p5 web stopped reporting"})
-	want(t, "timeline", s.timeline(incident), []string{"notified: Notified phone",
-		"note: Not sent to phone: recovery messages are turned off for the rule"})
+	want(t, "timeline", s.timeline(incident), []string{"notified: Alert sent to phone",
+		"note: Recovery not sent to phone: recovery messages are turned off for the rule"})
 }
 
 func TestFR_ALERT_06_D1_AHubThatDiesBetweenTheDatabasesSendsEachAlertOnce(t *testing.T) {
@@ -573,7 +695,7 @@ func TestFR_NOTIF_08_L7_4_AStormOfHostsIsSummedUpPastTheLimit(t *testing.T) {
 	if len(got) != 31 || got[30] != "1m30s phone p5 15 more alerts, open the dashboard" {
 		t.Fatal(got)
 	}
-	want(t, "timeline", s.timeline(incidents[44]), []string{"notified: Included in a summary sent to phone"})
+	want(t, "timeline", s.timeline(incidents[44]), []string{"notified: Alert included in a summary sent to phone"})
 }
 
 func TestFR_NOTIF_05_L7_8_TheMessageSaysWhatWhereAndHowBadAndLinksTheIncident(t *testing.T) {
@@ -634,13 +756,15 @@ func TestFR_ALERT_06_TheDispatcherRunsAsSoonAsItIsWoken(t *testing.T) {
 		<-stopped
 	}()
 	queued := func() string { return s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox") }
+	var told atomic.Int32
+	s.d = dispatch.New(s.db, s.clock, s.muted, func() { told.Add(1) }, s.publish, discard)
 	for _, urgent := range []string{"1", "2"} {
 		s.config(`INSERT INTO incidents (id, rule_id, rule_name, rule_kind, urgency, severity, dedup_key, subject_type, title, opened_at)
 			VALUES (?1, ?2, 'Host offline', 'host_offline', 'wake', 'crit', ?1, 'hub', 'title', 0)`, ids.New(ids.Incident, s.clock.Now()), hostOffline)
 		s.d.Wake()
-		for since := clock.Stopwatch(); queued() != urgent; time.Sleep(time.Millisecond) {
+		for since := clock.Stopwatch(); queued() != urgent || strconv.Itoa(int(told.Load())) != urgent; time.Sleep(time.Millisecond) {
 			if since() > 5*time.Second {
-				t.Fatal("not queued", queued())
+				t.Fatal("not queued, or the sender not told", queued(), told.Load())
 			}
 		}
 	}
@@ -665,4 +789,56 @@ func TestFR_NOTIF_06_ARecoveryMergedWithATodayAlertDoesNotRaiseItsPriority(t *te
 	if len(got) != 31 || got[30].priority != "3" {
 		t.Fatal(len(got), got[len(got)-1])
 	}
+}
+
+func TestFR_ALERT_06_D1_OnlyLiveChannelsGetARow(t *testing.T) {
+	s := newSender(t)
+	phone, off, lost := s.channel("phone"), s.channel("off"), s.channel("lost")
+	s.config("UPDATE notification_channels SET enabled = 0 WHERE id = ?", off)
+	s.config("UPDATE notification_channels SET needs_reentry = 1 WHERE id = ?", lost)
+	s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(time.Minute, time.Second)
+	want(t, "rows", s.rows(s.db.Metrics, "SELECT channel_id FROM notification_outbox"), []string{phone})
+}
+
+func TestFR_ALERT_06_D2_AnIncidentReopenedBeforeItWasEverToldSendsNoFiring(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.muted.all = true
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.config("UPDATE incidents SET status = 'resolved', resolved_at = 1, resolve_reason = 'manual' WHERE id = ?", incident)
+	s.reopenIncident(incident)
+	s.muted.all = false
+	s.elapse(time.Hour, 15*time.Second)
+	want(t, "messages", s.sent(), nil)
+	s.elapse(4*time.Hour, 15*time.Second)
+	want(t, "messages", s.sent(), []string{"4h0m30s phone p5 Still firing: web stopped reporting"})
+}
+
+func TestFR_ALERT_06_N3_AWakeMessageDoesNotPullATodayAlertPastOneStillWaiting(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.net.status(500)
+	s.fire(diskFull, "db", "first today")
+	s.elapse(31*time.Second, time.Second)
+	s.net.status(200)
+	s.fire(diskFull, "web", "second today")
+	s.elapse(5*time.Second, time.Second)
+	s.metrics("UPDATE notification_outbox SET next_attempt_at = next_attempt_at + 3600 WHERE attempts > 0")
+	s.fire(hostOffline, "web", "wake")
+	s.elapse(time.Minute, time.Second)
+	want(t, "messages", s.sent(), []string{"1m6s phone p5 wake"})
+}
+
+func TestFR_ALERT_06_AReminderIsNeverSetOnAnIncidentThatIsNotOpen(t *testing.T) {
+	s := newSender(t)
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.ack(incident)
+	s.config("UPDATE incidents SET next_repeat_at = NULL WHERE id = ?", incident)
+	if err := s.db.Hostwatch.Writer.Do(s.ctx, func(tx *sqlitex.Tx) error {
+		return storeconfig.ScheduleReminder(s.ctx, tx, incident, nil, new(int64(5)))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	want(t, "reminder", []string{s.next(incident)}, []string{"-"})
 }

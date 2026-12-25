@@ -70,8 +70,6 @@ func RecordChannelDelivery(ctx context.Context, tx *sqlitex.Tx, channelID, failu
 	return err
 }
 
-const NoChannelNote = "No channel to notify"
-
 type Notifiable struct {
 	ID, Status, Severity, Urgency, Title, HostID, HostName, Metric, Runbook string
 	CheckID                                                                 *string
@@ -90,8 +88,7 @@ func Notifiables(ctx context.Context, tx *sqlitex.Tx, recoveredAfter int64) ([]N
 			coalesce(i.resolved_at, 0), coalesce(i.last_notified_at, 0), i.next_repeat_at,
 			coalesce(iif(r.remind_every_seconds > 0, max(r.remind_every_seconds, ?2), 0), 0), coalesce(r.notify_on_clear, 0),
 			i.reopened_count = 0 AND i.notify_count = 0 AND i.held_since IS NULL AND NOT EXISTS (SELECT 1 FROM incident_events e
-				WHERE e.incident_id = i.id AND (e.type IN ('notified', 'repeated', 'notification_failed')
-					OR e.type = 'note' AND (e.channel_id IS NOT NULL OR e.text = ?3 OR e.text GLOB 'Not sent*'))),
+				WHERE e.incident_id = i.id AND e.type IN ('notified', 'repeated', 'notification_failed', 'note')),
 			(SELECT json_group_array(c.id) FROM alert_rule_channels a JOIN notification_channels c ON c.id = a.channel_id
 				WHERE a.rule_id = i.rule_id AND c.enabled AND NOT c.needs_reentry),
 			(SELECT json_group_array(DISTINCT channel_id) FROM incident_events
@@ -99,7 +96,7 @@ func Notifiables(ctx context.Context, tx *sqlitex.Tx, recoveredAfter int64) ([]N
 		FROM incidents i LEFT JOIN alert_rules r ON r.id = i.rule_id
 		WHERE i.urgency <> 'log' AND (i.status IN ('open', 'ack')
 			OR i.status = 'resolved' AND i.resolve_reason = 'recovered' AND i.notify_count > 0 AND i.resolved_at > ?1)
-		ORDER BY i.opened_at, i.id`, recoveredAfter, MinRemindSeconds, NoChannelNote)
+		ORDER BY i.opened_at, i.id`, recoveredAfter, MinRemindSeconds)
 	if err != nil {
 		return nil, err
 	}

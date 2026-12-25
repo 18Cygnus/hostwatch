@@ -31,6 +31,8 @@ const (
 	maxRows       = 1000
 )
 
+var nouns = map[Event]string{Firing: "Alert", Repeat: "Reminder", Resolved: "Recovery", MuteExpired: "Mute ended message"}
+
 var retryDelays = []time.Duration{10 * time.Second, 30 * time.Second, 2 * time.Minute, 10 * time.Minute, 30 * time.Minute}
 
 type Outbox struct {
@@ -61,6 +63,7 @@ type wait struct {
 }
 
 type lane struct {
+	name       string
 	sending    bool
 	unrecorded *delivery
 	sent       []time.Duration
@@ -250,11 +253,12 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	i := slices.IndexFunc(state.channels, func(c storeconfig.Channel) bool { return c.ID == channelID })
 	if i >= 0 {
 		channel = state.channels[i]
+		l.name = channel.Name
 		if opened, readable := Open(o.key, channel.ID, channel.Type, channel.ConfigEnc); readable && !channel.NeedsReentry {
 			config = opened
 		}
 	}
-	dropped := &delivery{channel: channelID, name: channel.Name}
+	dropped := &delivery{channel: channelID, name: l.name}
 	var live []storemetrics.Queued
 	for _, q := range queued {
 		subject, exists := state.subjects[q.IncidentID]
@@ -571,27 +575,28 @@ func (d *delivery) note(ctx context.Context, tx *sqlitex.Tx, now time.Time) erro
 			continue
 		}
 		event := storeconfig.DeliveryEvent{IncidentID: r.IncidentID, ChannelID: d.channel, Type: "note", At: now}
+		noun := nouns[Event(r.Kind)]
 		switch r.State {
 		case "sent":
-			event.Type, event.Text = "notified", "Notified "+d.name
+			event.Type, event.Text = "notified", noun+" sent to "+d.name
 			if r.Kind == string(Repeat) {
 				event.Type = "repeated"
 			}
 			if d.summary {
-				event.Text = "Included in a summary sent to " + d.name
+				event.Text = noun + " included in a summary sent to " + d.name
 			}
 			if err := storeconfig.CountNotification(ctx, tx, r.IncidentID, now.Unix()); err != nil {
 				return err
 			}
 		case "pending":
-			event.Text = fmt.Sprintf("Sending to %s failed (%s), next try in %s", d.name, r.Reason,
-				duration(max(0, r.Settlement.NextAttemptAt-now.Unix())))
+			event.Text = fmt.Sprintf("Sending the %s to %s failed (%s), next try in %s", strings.ToLower(noun), d.name, r.Reason,
+				pause(max(0, r.Settlement.NextAttemptAt-now.Unix())))
 		case "failed":
-			event.Type, event.Text = "notification_failed", fmt.Sprintf("Sending to %s failed (%s), gave up", d.name, r.Reason)
+			event.Type, event.Text = "notification_failed", fmt.Sprintf("Sending the %s to %s failed (%s), gave up", strings.ToLower(noun), d.name, r.Reason)
 		case "dropped":
-			event.Text = "Not sent: " + r.Reason
+			event.Text = noun + " not sent: " + r.Reason
 			if d.name != "" {
-				event.Text = "Not sent to " + d.name + ": " + r.Reason
+				event.Text = noun + " not sent to " + d.name + ": " + r.Reason
 			}
 		}
 		if err := storeconfig.AddDeliveryEvent(ctx, tx, event); err != nil {
@@ -599,4 +604,11 @@ func (d *delivery) note(ctx context.Context, tx *sqlitex.Tx, now time.Time) erro
 		}
 	}
 	return nil
+}
+
+func pause(seconds int64) string {
+	if seconds > 60 && seconds%60 > 0 {
+		return fmt.Sprintf("%dm %ds", seconds/60, seconds%60)
+	}
+	return duration(seconds)
 }

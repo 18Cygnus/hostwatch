@@ -328,10 +328,10 @@ func TestFR_NOTIF_04_1_L6_2_ThreeFailuresThenOneDelivery(t *testing.T) {
 	want(t, "sends", w.net.times("phone"), seconds(0, 10, 40, 160))
 	want(t, "row", w.queue(), []string{"sent 4 -"})
 	want(t, "timeline", w.timeline(incident), []string{
-		"note: Sending to phone failed (http_5xx (500)), next try in 10s",
-		"note: Sending to phone failed (http_5xx (500)), next try in 30s",
-		"note: Sending to phone failed (http_5xx (500)), next try in 2m",
-		"notified: Notified phone",
+		"note: Sending the alert to phone failed (http_5xx (500)), next try in 10s",
+		"note: Sending the alert to phone failed (http_5xx (500)), next try in 30s",
+		"note: Sending the alert to phone failed (http_5xx (500)), next try in 2m",
+		"notified: Alert sent to phone",
 	})
 	want(t, "incident", []string{w.scalar(w.db.Hostwatch, "SELECT notify_count || ' ' || (last_notified_at - ?1) || ' ' || (next_repeat_at - ?1) FROM incidents WHERE id = ?2",
 		testkit.Epoch.Unix(), incident)}, []string{"1 160 14560"})
@@ -349,7 +349,7 @@ func TestFR_NOTIF_04_2_L6_2_GivesUpAfterTheLadder(t *testing.T) {
 	want(t, "sends", w.net.times("phone"), seconds(0, 10, 40, 160, 760, 2560))
 	want(t, "row", w.queue(), []string{"failed 6 http_5xx (500)"})
 	got := w.timeline(incident)
-	if len(got) != 6 || got[5] != "notification_failed: Sending to phone failed (http_5xx (500)), gave up" {
+	if len(got) != 6 || got[5] != "notification_failed: Sending the alert to phone failed (http_5xx (500)), gave up" {
 		t.Fatal(got)
 	}
 	want(t, "hot", w.rows(w.db.Hostwatch, "SELECT type FROM incident_events WHERE hot"), []string{"notification_failed"})
@@ -486,7 +486,7 @@ func TestFR_NOTIF_04_AMessageThatCannotBeReadFailsAndTheLineGoesOn(t *testing.T)
 	w.alert(phone)
 	w.step()
 	want(t, "rows", w.queue(), []string{"failed 0 the message cannot be read", "sent 1 -"})
-	want(t, "timeline", w.timeline(broken), []string{"notification_failed: Sending to phone failed (the message cannot be read), gave up"})
+	want(t, "timeline", w.timeline(broken), []string{"notification_failed: Sending the alert to phone failed (the message cannot be read), gave up"})
 	want(t, "channel", []string{w.scalar(w.db.Hostwatch, "SELECT coalesce(last_error, '-') FROM notification_channels")}, []string{"-"})
 }
 
@@ -521,9 +521,9 @@ func TestFR_NOTIF_08_1_2_N6_AStormIsThirtyMessagesAndOneSummary(t *testing.T) {
 		t.Fatal(got[0])
 	}
 	for i, incident := range incidents {
-		expected := []string{"notified: Notified phone"}
+		expected := []string{"notified: Alert sent to phone"}
 		if i >= 30 && incident != last {
-			expected = []string{"notified: Included in a summary sent to phone"}
+			expected = []string{"notified: Alert included in a summary sent to phone"}
 		}
 		want(t, "trace of "+strconv.Itoa(i), w.timeline(incident), expected)
 	}
@@ -566,7 +566,7 @@ func TestFR_NOTIF_08_TheSummaryLinksToTheDashboardAndWakesOnlyForAWakeAlert(t *t
 		if len(got) != 31 || summary.title != c.title || summary.priority != c.priority || !strings.HasSuffix(summary.body, "https://hub.example") {
 			t.Fatal(c.name, len(got), summary)
 		}
-		want(t, c.name, w.timeline(old[0])[1:], []string{"notified: Included in a summary sent to phone"})
+		want(t, c.name, w.timeline(old[0])[1:], []string{"notified: Recovery included in a summary sent to phone"})
 	}
 }
 
@@ -648,7 +648,7 @@ func TestFR_INC_05_NOTIF_04_AReminderIsRecordedAsRepeatedAndOpensTheWayForTheRec
 	incident := w.incident("wake")
 	w.enqueue(phone, incident, "repeat", 0)
 	w.step()
-	want(t, "timeline", w.timeline(incident), []string{"repeated: Notified phone"})
+	want(t, "timeline", w.timeline(incident), []string{"repeated: Reminder sent to phone"})
 	w.resolve(incident)
 	w.enqueue(phone, incident, "resolved", 0)
 	w.step()
@@ -885,28 +885,28 @@ func TestFR_NOTIF_02_N5_L6_4_WhatCannotOrMustNotBeSentIsDroppedWithATrace(t *tes
 		name, kind, why string
 		change          func(w *queueWorld, channel, incident string)
 	}{
-		{"deleted channel", "firing", "Not sent: its channel was deleted", func(w *queueWorld, channel, _ string) {
+		{"deleted channel", "firing", "Alert not sent: its channel was deleted", func(w *queueWorld, channel, _ string) {
 			w.config("DELETE FROM notification_channels WHERE id = ?", channel)
 		}},
-		{"disabled channel", "firing", "Not sent to phone: the channel is turned off", func(w *queueWorld, channel, _ string) {
+		{"disabled channel", "firing", "Alert not sent to phone: the channel is turned off", func(w *queueWorld, channel, _ string) {
 			w.config("UPDATE notification_channels SET enabled = 0 WHERE id = ?", channel)
 		}},
-		{"secrets lost", "firing", "Not sent to phone: the channel needs its settings entered again", func(w *queueWorld, channel, _ string) {
+		{"secrets lost", "firing", "Alert not sent to phone: the channel needs its settings entered again", func(w *queueWorld, channel, _ string) {
 			w.config("UPDATE notification_channels SET needs_reentry = 1, config_enc = NULL WHERE id = ?", channel)
 		}},
-		{"marked for reentry", "firing", "Not sent to phone: the channel needs its settings entered again", func(w *queueWorld, channel, _ string) {
+		{"marked for reentry", "firing", "Alert not sent to phone: the channel needs its settings entered again", func(w *queueWorld, channel, _ string) {
 			w.config("UPDATE notification_channels SET needs_reentry = 1 WHERE id = ?", channel)
 		}},
-		{"unreadable config", "firing", "Not sent to phone: the channel needs its settings entered again", func(w *queueWorld, channel, _ string) {
+		{"unreadable config", "firing", "Alert not sent to phone: the channel needs its settings entered again", func(w *queueWorld, channel, _ string) {
 			w.config("UPDATE notification_channels SET config_enc = x'00' WHERE id = ?", channel)
 		}},
-		{"firing after recovery", "firing", "Not sent to phone: the incident was already resolved", func(w *queueWorld, _, incident string) { w.resolve(incident) }},
-		{"reminder after recovery", "repeat", "Not sent to phone: the incident was already resolved", func(w *queueWorld, _, incident string) { w.resolve(incident) }},
-		{"mute ended after recovery", "mute_expired", "Not sent to phone: the incident was already resolved", func(w *queueWorld, _, incident string) { w.resolve(incident) }},
-		{"reminder after ack", "repeat", "Not sent to phone: the incident was acknowledged", func(w *queueWorld, _, incident string) {
+		{"firing after recovery", "firing", "Alert not sent to phone: the incident was already resolved", func(w *queueWorld, _, incident string) { w.resolve(incident) }},
+		{"reminder after recovery", "repeat", "Reminder not sent to phone: the incident was already resolved", func(w *queueWorld, _, incident string) { w.resolve(incident) }},
+		{"mute ended after recovery", "mute_expired", "Mute ended message not sent to phone: the incident was already resolved", func(w *queueWorld, _, incident string) { w.resolve(incident) }},
+		{"reminder after ack", "repeat", "Reminder not sent to phone: the incident was acknowledged", func(w *queueWorld, _, incident string) {
 			w.ack(incident)
 		}},
-		{"recovery of an alert never heard", "resolved", "Not sent to phone: no earlier message about this incident reached the channel", func(w *queueWorld, _, incident string) { w.resolve(incident) }},
+		{"recovery of an alert never heard", "resolved", "Recovery not sent to phone: no earlier message about this incident reached the channel", func(w *queueWorld, _, incident string) { w.resolve(incident) }},
 	} {
 		w := newQueueWorld(t)
 		phone := w.channel("phone")
@@ -957,7 +957,7 @@ func TestFR_NOTIF_04_ADigestNeedsNoIncidentAndAHeldRowWaits(t *testing.T) {
 	w.config("DELETE FROM notification_channels WHERE id = ?", phone)
 	w.step()
 	want(t, "rows", w.queue(), []string{"dropped 0 its channel was deleted", "dropped 0 its channel was deleted", "sent 1 -"})
-	want(t, "timeline", w.timeline(quiet), []string{"note: Not sent: its channel was deleted"})
+	want(t, "timeline", w.timeline(quiet), []string{"note: Alert not sent to phone: its channel was deleted"})
 }
 
 func TestFR_ALERT_08_TheSameMuteReleaseIsQueuedOnce(t *testing.T) {
@@ -1019,7 +1019,7 @@ func TestFR_NOTIF_04_AChannelDeletedWhileItsMessageIsOutStillLeavesATrace(t *tes
 	w.net.during = func(string, string) { w.config("DELETE FROM notification_channels WHERE id = ?", phone) }
 	w.step()
 	want(t, "row", w.queue(), []string{"sent 1 -"})
-	want(t, "timeline", w.timeline(incident), []string{"notified: Notified phone"})
+	want(t, "timeline", w.timeline(incident), []string{"notified: Alert sent to phone"})
 	want(t, "count", []string{w.scalar(w.db.Hostwatch, "SELECT notify_count FROM incidents")}, []string{"1"})
 }
 
@@ -1108,7 +1108,7 @@ func TestN2_AHubThatDiesBeforeItRecordsSendsAgain(t *testing.T) {
 	w.run(time.Minute, time.Second)
 	want(t, "twice", w.net.times("phone"), seconds(0, 0))
 	want(t, "row", w.queue(), []string{"sent 1 -"})
-	want(t, "timeline", w.timeline(incident), []string{"notified: Notified phone"})
+	want(t, "timeline", w.timeline(incident), []string{"notified: Alert sent to phone"})
 }
 
 func refuse(table string) string {
@@ -1123,7 +1123,7 @@ func TestNFR_10_N2_AResultThatCannotBeWrittenIsKeptAndNotSentAgain(t *testing.T)
 		written []string
 	}{
 		{"hostwatch.db refuses", func(w *queueWorld) sqlitex.File { return w.db.Hostwatch }, "INSERT ON incident_events", nil},
-		{"metrics.db refuses", func(w *queueWorld) sqlitex.File { return w.db.Metrics }, "UPDATE ON notification_outbox", []string{"notified: Notified phone"}},
+		{"metrics.db refuses", func(w *queueWorld) sqlitex.File { return w.db.Metrics }, "UPDATE ON notification_outbox", []string{"notified: Alert sent to phone"}},
 	} {
 		w := newQueueWorld(t)
 		phone := w.channel("phone")
@@ -1137,7 +1137,7 @@ func TestNFR_10_N2_AResultThatCannotBeWrittenIsKeptAndNotSentAgain(t *testing.T)
 		w.exec(c.file(w), "DROP TRIGGER refused")
 		w.advance(time.Second)
 		want(t, c.name+": settled", w.queue(), []string{"sent 1 -", "sent 1 -"})
-		want(t, c.name+": once", w.timeline(incident), []string{"notified: Notified phone"})
+		want(t, c.name+": once", w.timeline(incident), []string{"notified: Alert sent to phone"})
 		want(t, c.name+": count", w.rows(w.db.Hostwatch, "SELECT notify_count FROM incidents"), []string{"1", "1"})
 	}
 }
@@ -1163,7 +1163,7 @@ func TestFR_INC_05_AFailureRecordedLateNamesNoTimeInThePast(t *testing.T) {
 	w.run(time.Minute, time.Second)
 	w.config("DROP TRIGGER refused")
 	w.advance(time.Second)
-	want(t, "timeline", w.timeline(incident), []string{"note: Sending to phone failed (http_5xx (500)), next try in 0s"})
+	want(t, "timeline", w.timeline(incident), []string{"note: Sending the alert to phone failed (http_5xx (500)), next try in 0s"})
 }
 
 func TestNFR_10_N4_OneChannelThatCannotBeRecordedHoldsNoOther(t *testing.T) {
@@ -1208,7 +1208,7 @@ func TestNFR_10_ADropThatCannotBeWrittenDoesNotSpin(t *testing.T) {
 	w.resolve(incident)
 	w.metrics(refuse("UPDATE ON notification_outbox"))
 	w.run(time.Minute, time.Second)
-	want(t, "one trace", w.timeline(incident), []string{"note: Not sent to phone: the incident was already resolved"})
+	want(t, "one trace", w.timeline(incident), []string{"note: Alert not sent to phone: the incident was already resolved"})
 }
 
 func TestFR_NOTIF_09_HUB_07_ScreensAreToldAfterEveryResult(t *testing.T) {

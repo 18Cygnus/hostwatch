@@ -149,7 +149,7 @@ func (d *Dispatcher) first(ctx context.Context, p *pass, n storeconfig.Notifiabl
 	}
 	if err := d.db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
 		if err := storeconfig.AddDeliveryEvent(ctx, tx, storeconfig.DeliveryEvent{IncidentID: n.ID, Type: "note",
-			Text: storeconfig.NoChannelNote, At: p.now}); err != nil {
+			Text: "No channel to notify", At: p.now}); err != nil {
 			return err
 		}
 		return storeconfig.ScheduleReminder(ctx, tx, n.ID, n.NextRepeatAt, next)
