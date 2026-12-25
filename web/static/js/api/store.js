@@ -305,7 +305,8 @@ function createStore({client, connect, onChange, reload}) {
     const host = state.hosts.get(body.host_id);
     const due = shown?.spec.stale?.(name, body);
     if (due) pullSoon(due === true ? ['all'] : due);
-    if (CHANGED_BY[name]) refreshSoon(CHANGED_BY[name]);
+    const parts = /** @type {Record<string, string[]>} */ ({updated: [], acknowledged: ['incidents']})[body.change] ?? CHANGED_BY[name];
+    if (parts?.length) refreshSoon(parts);
     if (name === 'host.deleted') state.hosts.delete(body.host_id);
     else if (name === 'host.updated' && host) {
       const changed = host.status !== body.status || host.presence.state !== body.presence_state;

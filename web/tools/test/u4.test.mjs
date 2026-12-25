@@ -552,7 +552,7 @@ test('FR_UI_03 U4_6 the phone list says when it is not up to date, and a redraw 
   const a = await open(t, { phone: true, incidents: [incident('disk', { title: 'web-1 disk at 93%' })] });
   await until(() => a.rows().length === 1, 'the list');
   a.hub.routes['GET /api/v1/incidents'] = () => problem(500, 'internal');
-  a.hub.incidentChanged(a.hub.incidents[0]);
+  a.hub.incidentChanged(a.hub.incidents[0], 'opened');
   await until(() => a.text('.ilist').includes('Not up to date'), 'the notice in the list');
   delete a.hub.routes['GET /api/v1/incidents'];
   const view = a.$('#view');
@@ -673,4 +673,19 @@ test('FR_INC_05 U4_4 one reading is not drawn as an empty chart', async (t) => {
   await a.story('one title');
   assert.match(a.text('.story .chart'), /Response time \(ms\).*Too few results yet to draw a line\./);
   assert.equal(a.$('.story .chart svg'), null);
+});
+
+test('FR_UI_03 U4_3 a tick or a sent message reads the open story only, an acknowledgement only the incidents', async (t) => {
+  const first = incident('disk');
+  const a = await open(t, { incidents: [first, incident('two')], hash: '#/incidents/inc_disk' });
+  await a.story('disk title');
+  await pause(600);
+  const since = async (change) => {
+    const before = a.hub.calls.length;
+    change();
+    await pause(600);
+    return a.hub.calls.slice(before).map((c) => c.key.replace('GET /api/v1/', '')).sort();
+  };
+  assert.deepEqual(await since(() => { a.hub.incidentChanged(first); a.hub.incidentChanged(a.hub.incidents[1]); }), ['incidents/inc_disk']);
+  assert.deepEqual(await since(() => a.hub.move(a.hub.incidents[1], 'ack')), ['incidents', 'incidents', 'incidents', 'incidents/summary', 'incidents/summary']);
 });

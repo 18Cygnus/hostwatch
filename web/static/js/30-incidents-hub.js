@@ -28,7 +28,7 @@ const readDetail = (get, id) => get(`/incidents/${encodeURIComponent(id)}`).then
 function incidentsData(){
   const id = S.inc, base = listBase(), want = INB.want;
   return {key: `incidents/${base}|${want}/${id}`, keep: 'incidents', everyMs: 60000,
-    stale: (name, body) => name === 'incident.changed' ? (body.incident_id === id ? ['list', 'detail'] : ['list']) : name === 'host.updated' && body.edited && ['list', 'detail'],
+    stale: (name, body) => name === 'incident.changed' ? [...body.change === 'updated' ? [] : ['list'], ...body.incident_id === id ? ['detail'] : []] : name === 'host.updated' && body.edited && ['list', 'detail'],
     load: async (get, had, due) => {
       const fresh = part => due.has('all') || due.has(part);
       const list = had?.list.base === base && had.list.want === want && !fresh('list') ? had.list : await readList(get, base, want);
@@ -208,7 +208,7 @@ async function hubMove(to){
   MOVING.add(id); render();
   try {
     const answer = await STORE.request('POST', `/incidents/${id}/${verb}`, {});
-    STORE.pull(['list', 'detail']);
+    STORE.pull(['detail']);
     if (S.inc === id){ S.backTab ||= S.tab; S.tab = answer.status; }
     keepIncident(answer);
     const other = to === 'ack' && answer.acked_by && answer.acked_by.id !== STORE.state.me.user.id;
