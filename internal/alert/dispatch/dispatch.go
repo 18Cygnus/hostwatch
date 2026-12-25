@@ -196,6 +196,10 @@ func (d *Dispatcher) remind(ctx context.Context, p *pass, n storeconfig.Notifiab
 	case *n.NextRepeatAt < now-overdue:
 		return d.schedule(ctx, n, new(now+storeconfig.MinRemindSeconds))
 	}
+	channels := idle(n.Channels, history)
+	if len(channels) == 0 && len(n.Channels) > 0 {
+		return d.schedule(ctx, n, new(now+storeconfig.MinRemindSeconds))
+	}
 	var last int64
 	if n.LastNotifiedAt <= now {
 		last = n.LastNotifiedAt
@@ -209,7 +213,6 @@ func (d *Dispatcher) remind(ctx context.Context, p *pass, n storeconfig.Notifiab
 	if next <= now {
 		next = now + every
 		if !d.suppressor.Suppressed(n.ID, p.now) {
-			channels := idle(n.Channels, history)
 			if err := d.enqueue(ctx, p, n, storemetrics.Repeat, channels); err != nil {
 				return err
 			}

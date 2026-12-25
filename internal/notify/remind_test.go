@@ -237,6 +237,22 @@ func TestFR_ALERT_06_D3_L6_7_AClockSetBackCountsNoReminderOfTheTimeThatComesAgai
 	}
 }
 
+func TestFR_ALERT_06_D3_AnAlertThatFallsDueWhileItsMessageIsRetriedWaitsOnlyForThatMessage(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.remindEvery(1800)
+	s.config("UPDATE alert_rules SET urgency = 'wake', remind_every_seconds = 14400 WHERE id = ?", diskFull)
+	s.apart(diskFull, "web", "disk", 190*time.Minute)
+	fast := s.apart(hostOffline, "web", "gone", 20*time.Minute)
+	s.net.status(500)
+	s.elapse(15*time.Minute, 15*time.Second)
+	s.recover(fast)
+	s.elapse(41*time.Minute, 15*time.Second)
+	s.net.status(200)
+	s.elapse(time.Hour, 15*time.Second)
+	want(t, "reminders", s.repeats(), []string{"4h26m15s phone disk"})
+}
+
 func TestFR_ALERT_06_D3_D7_ARefusedReminderIsNotQueuedAgainWhenItsScheduleCannotBeWritten(t *testing.T) {
 	s := newSender(t)
 	s.channel("phone")
