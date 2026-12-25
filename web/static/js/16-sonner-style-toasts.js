@@ -124,7 +124,7 @@ function render(){
   if (!skeleton){ playMorph(prevCharts, v); playEntrance(v); }
   enterSplit &&= !!S.host && STORE?.state.screen?.data === undefined; enterInc = false; enterUp = false; enterLogs = false; enterAl = false; iconSwap = false;
   applySearch(); syncTune(); placePills(document.getElementById('top'), prevPills); placePills(v, prevPills);
-  const cur = v.querySelector('.host[aria-current=true], .urow[aria-current=true], .arow[aria-current=true]'), row = `${S.route}/${cur?.dataset.arg}`;
+  const cur = v.querySelector('.host[aria-current=true], .urow[aria-current=true], .arow[aria-current=true], .inc[aria-current=true]'), row = `${S.route}/${cur?.dataset.arg}`;
   if (row !== rowSeen || !panes.size) cur?.scrollIntoView({block:'nearest'});
   rowSeen = row;
   if (pendingFocus){ const el = document.querySelector(pendingFocus); pendingFocus = null; if (el && document.activeElement === document.body) el.focus({preventScroll: true}); }

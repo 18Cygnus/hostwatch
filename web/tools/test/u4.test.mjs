@@ -697,3 +697,16 @@ test('FR_INC_07 U4_7 a story that cannot be read leaves the list on screen', asy
   assert.equal(a.rows().length, 2);
   assert.equal(a.tab('open'), '2');
 });
+
+test('FR_UI_13 U4_8 the list follows the selection when it moves, and only then', async (t) => {
+  const a = await open(t, { incidents: fleet(30) });
+  await until(() => a.rows().length === 30, 'the list');
+  const scrolled = [];
+  a.app.window.Element.prototype.scrollIntoView = function () { if (this.classList.contains('inc')) scrolled.push(this.dataset.arg); };
+  a.app.document.body.dispatchEvent(new a.app.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+  await a.story('incident 1');
+  assert.deepEqual(scrolled, ['inc_n0001']);
+  a.hub.open(incident('fresh', { title: 'fresh', opened_at: at() }));
+  await until(() => a.rows()[0] === 'fresh', 'new data');
+  assert.deepEqual(scrolled, ['inc_n0001']);
+});
