@@ -536,3 +536,11 @@ test('FR_UI_01 B2 the chart of a host silent for days says which day it stopped'
   await until(() => app.document.querySelector('#view').textContent.includes('last hour'), 'the hour');
   assert.match(app.$('.legend').textContent, /No data since \d\d:\d\d/);
 });
+
+test('FR_UI_01 B5 a host silent for more than a year says which year it stopped', () => {
+  const row = api()('hostRow');
+  const now = Date.parse('2026-12-23T09:00:00Z');
+  const said = (lastSeen) => row(host('db', { presence: { state: 'offline', last_seen_at: lastSeen }, latest: null }), { now: () => now, zone: 'UTC' }).lastReport;
+  assert.equal(said('2025-12-23T09:00:00Z'), '23 Dec 09:00:00');
+  assert.equal(said('2025-01-02T15:04:00Z'), '2 Jan 2025 15:04:00');
+});

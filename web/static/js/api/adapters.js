@@ -76,7 +76,7 @@ function hostRow(host, {now, zone}) {
     noData: !latest,
     note: silent,
     get silentFor() { return seen == null ? '' : durationText(now() - seen); },
-    lastReport: seen == null ? '' : `${now() - seen < 86_400_000 ? '' : `${new Intl.DateTimeFormat('en-GB', {timeZone: zone, day: 'numeric', month: 'short'}).format(seen)} `}${clockText(seen, zone)}`,
+    lastReport: seen == null ? '' : `${now() - seen < 86_400_000 ? '' : `${new Intl.DateTimeFormat('en-GB', {timeZone: zone, day: 'numeric', month: 'short', ...now() - seen > 365 * 86_400_000 && {year: 'numeric'}}).format(seen)} `}${clockText(seen, zone)}`,
     skew: presence.clock_skewed && presence.clock_skew_ms ? {ahead: presence.clock_skew_ms > 0, by: durationText(Math.abs(presence.clock_skew_ms)), refused: presence.clock_skew_ms > 600000} : null,
   };
 }
