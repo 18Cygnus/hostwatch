@@ -583,6 +583,28 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await page.context().close();
   });
 
+  test('FR_UI_04 B4 the whole reason of a refused address is above the buttons when the keyboard is up', async ({ browser }) => {
+    const page = await phonePage(browser, 390, 400);
+    await visit(page, 'overview');
+    await expect(async () => {
+      await page.evaluate(() => (window as any).closeModal({ instant: true }));
+      await page.evaluate(() => (window as any).openHubChannel());
+      await page.locator('#ch-base_url').fill('http://100.101.102.103', { timeout: 3000 });
+    }).toPass({ timeout: 30_000 });
+    await page.locator('#ch-base_url').press('Enter');
+    const said = page.locator('#ch-base_url-err');
+    await expect(said).toContainText('private network');
+    await page.waitForTimeout(500);
+    const hidden = await said.evaluate((e) => {
+      const box = e.getBoundingClientRect();
+      let covered = 0;
+      for (let y = box.top + 0.5; y < box.bottom; y += 1) covered += Number(document.elementFromPoint(box.x + 20, y) !== e);
+      return covered;
+    });
+    expect.soft(hidden).toBeLessThanOrEqual(2);
+    await page.context().close();
+  });
+
   test('FR_UI_08 Y8 the rule list shows how long a rule has been firing', async ({ browser }) => {
     for (const width of [414, 360]) {
       const page = await phonePage(browser, width);

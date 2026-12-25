@@ -58,7 +58,7 @@ function saidIn(btn, text, ms = 1600){
 function fieldErr(inp, msg){
   let p = document.getElementById(inp.id + '-err');
   if (!p){ p = document.createElement('p'); p.className = 'm-ferr'; p.id = inp.id + '-err'; inp.after(p); inp.setAttribute('aria-describedby', p.id); inp.addEventListener('input', () => { p.hidden = true; inp.setAttribute('aria-invalid', 'false'); }); }
-  p.textContent = msg; p.hidden = false; inp.setAttribute('aria-invalid', 'true'); inp.focus();
+  p.textContent = msg; p.hidden = false; inp.setAttribute('aria-invalid', 'true'); inp.focus(); p.scrollIntoView({block: 'nearest'});
 }
 /* Height morph: a box and what is inside it change as one object. mutate() swaps the content. The box animates its height
    from where it is now (a click mid-flight retargets, no snap) to the new natural height. The old content leaves layout at
