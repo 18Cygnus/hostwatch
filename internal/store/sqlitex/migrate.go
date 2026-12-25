@@ -89,7 +89,14 @@ func migrate(ctx context.Context, db *sql.DB, all []migration, preUpgrade func()
 	}
 	for i := applied; i < len(all); i++ {
 		if err := apply(ctx, db, i+1, all[i]); err != nil {
-			return fmt.Errorf("migration %04d_%s: %w", i+1, all[i].name, err)
+			err = fmt.Errorf("migration %04d_%s: %w", i+1, all[i].name, err)
+			switch {
+			case applied == 0 || preUpgrade == nil:
+				return err
+			case i == applied:
+				return fmt.Errorf("%w; nothing was changed: run the version you had before", err)
+			}
+			return fmt.Errorf("%w; the upgrade stopped halfway: start this version again, or restore a backup from before it", err)
 		}
 	}
 	return nil

@@ -264,7 +264,7 @@ func (s *Service) finish(ctx context.Context, run storeconfig.BackupRun) error {
 	if err := s.prune(record, keep); err != nil {
 		s.log.Error("old backups were not removed", "error", err)
 	}
-	s.log.Info("backup made", "backup_id", run.ID, "trigger", run.Trigger, "size_bytes", size)
+	s.log.Info("backup made", "backup_id", run.ID, "trigger", run.Trigger, "path", s.resolve(*run.LocalPath), "size_bytes", size)
 	return nil
 }
 
