@@ -486,7 +486,9 @@ test('FR_INC_07 U4_6 a row of the scoped list keeps the scope, whatever group it
   await a.app.go('#/incidents');
   await a.story('shop is failing');
   await a.press('.inbox .inc');
-  await pause(100);
+  await until(() => a.$('.split2.m-story'), 'the click');
+  a.hub.incidentChanged(shop);
+  await pause(400);
   assert.equal(a.app.run('S.scope'), 'Edge');
 });
 
@@ -561,4 +563,6 @@ test('FR_UI_03 U4_6 the phone list says when it is not up to date, and a redraw 
   a.hub.routes['GET /api/v1/incidents/inc_disk'] = () => problem(500, 'internal');
   a.hub.incidentChanged(a.hub.incidents[0]);
   await until(() => a.text('.story').includes('Not up to date'), 'the notice over the story');
+  await a.press('#top [data-act=mincback]');
+  await until(() => !a.$('.split2.m-story') && view.scrollTop === 80, 'the list where it was left');
 });
