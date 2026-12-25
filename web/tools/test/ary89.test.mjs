@@ -5,6 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { boot, release, until } from './harness.mjs';
 import { at, channel, fakeHub, host, problem } from './fakehub.mjs';
+import { incident, withIncidents } from './fakeincidents.mjs';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -225,4 +226,53 @@ test('FR_SETUP_03 X13 the setup code is not corrected and Enter says Go', async 
   });
   await until(() => app.$('#g-setup_code'), 'step 1');
   assert.deepEqual(attributes(app.$('#g-setup_code'), ['autocorrect', 'enterkeyhint']), { autocorrect: 'off', enterkeyhint: 'go' });
+});
+
+const ada = { id: 'usr_1', display_name: 'Ada' };
+const grace = { id: 'usr_2', display_name: 'Grace' };
+let events = 0;
+const event = (type, text, actor = ada) => ({ id: `iev_${(events += 1)}`, ts: at(events * 1000), type, text, actor, actor_label: actor?.display_name ?? null, hot: false });
+const tick = (step, on = true, actor = ada) => event(on ? 'runbook_checked' : 'runbook_unchecked', `Step ${step} ${on ? 'checked' : 'unchecked'} by ${actor.display_name}`, actor);
+const newestFirst = (...oldestFirst) => oldestFirst.reverse();
+const said = (rows) => plain(rows.map((row) => row.text));
+
+test('FR_INC_06 Z1 one person ticking runbook steps in a row is one line with where it ended', () => {
+  const rows = api()('timelineRows');
+  const flapping = (times) => newestFirst(...Array.from({ length: times }, (_, i) => tick(1, i % 2 === 0)));
+  assert.deepEqual(said(rows(flapping(45))), ['Step 1 checked by Ada']);
+  assert.deepEqual(said(rows(flapping(44))), []);
+  const one = newestFirst(tick(2));
+  assert.equal(rows(one)[0], one[0]);
+  assert.deepEqual(said(rows(newestFirst(tick(1), tick(3), tick(2), tick(1, false)))), ['Steps 2, 3 checked by Ada']);
+  assert.deepEqual(said(rows(newestFirst(tick(1, false), tick(2), tick(3)))), ['Steps 2, 3 checked, step 1 unchecked by Ada']);
+  const last = newestFirst(tick(1), tick(2));
+  assert.equal(rows(last)[0].ts, last[0].ts);
+});
+
+test('FR_INC_06 Z1 another person or another event ends the run', () => {
+  const rows = api()('timelineRows');
+  assert.deepEqual(said(rows(newestFirst(tick(1), tick(2), tick(3, true, grace), tick(4, true, grace), tick(5)))),
+    ['Step 5 checked by Ada', 'Steps 3, 4 checked by Grace', 'Steps 1, 2 checked by Ada']);
+  const mixed = newestFirst(event('opened', 'Disk is full', null), event('notified', 'Alert sent to Phone', null), tick(1), event('acknowledged', 'Acknowledged by Ada'), tick(2), tick(2, false));
+  assert.deepEqual(said(rows(mixed)), ['Acknowledged by Ada', 'Step 1 checked by Ada', 'Alert sent to Phone', 'Disk is full']);
+  const tokens = newestFirst(...[1, 2].map((step) => ({ ...tick(step), actor: null, actor_label: 'token ci' })), { ...tick(3), actor: null, actor_label: 'token backup' });
+  assert.deepEqual(said(rows(tokens)), ['Step 3 checked by Ada', 'Steps 1, 2 checked by token ci']);
+});
+
+async function story(t, more, detail = {}) {
+  const i = incident('x', more);
+  const hub = withIncidents(fakeHub(), [i]);
+  hub.details[i.id] = detail;
+  const app = await release(t, hub);
+  app.window.Date = Date;
+  await until(() => app.document.querySelector('tr.row'), 'the overview');
+  await app.go(`#/incidents/${i.id}`);
+  await until(() => app.document.querySelector('.story h1'), 'the story');
+  return app;
+}
+
+test('FR_INC_06 Z1 the story shows the merged line', async (t) => {
+  const timeline = newestFirst(event('opened', 'Disk is full', null), ...Array.from({ length: 45 }, (_, n) => tick(1, n % 2 === 0)));
+  const app = await story(t, {}, { timeline });
+  assert.deepEqual([...app.document.querySelectorAll('.story .tli')].map((line) => line.lastChild.textContent), ['Step 1 checked by Ada', 'Disk is full']);
 });
