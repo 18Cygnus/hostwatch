@@ -104,6 +104,7 @@ test('FR_INC_02 U4_2 a second admin who loses the race is told who did it, not g
   await a.press('.actbar [data-arg=ack]');
   await until(() => a.text('#toasts').includes('Grace had already acknowledged it'), 'the explanation');
   await until(() => a.buttons().join() === 'Mark resolved', 'the state of the hub');
+  await pause(650);
   a.hub.move(first, 'resolved');
   await a.press('.actbar [data-arg=resolved]');
   await until(() => a.text('#toasts').includes('Already resolved by Grace'), 'the explanation');
@@ -138,6 +139,7 @@ test('FR_INC_02 U4_2 Mark resolved and Reopen, and a refused Reopen says why', a
   await until(() => a.buttons().join() === 'Reopen', 'resolved');
   assert.equal(a.$('.ilist .tabs [aria-pressed=true]').dataset.arg, 'resolved');
   assert.match(a.text('.actbar .who'), /Resolved by Ada Lovelace/);
+  await pause(650);
   a.hub.open(other);
   a.hub.details.inc_disk.refuse = { code: 'conflict', detail: 'Another incident for the same rule and subject is active.', incident_id: 'inc_newer' };
   await a.press('.actbar [data-arg=open]');
@@ -146,11 +148,13 @@ test('FR_INC_02 U4_2 Mark resolved and Reopen, and a refused Reopen says why', a
   await a.story('web-1 disk at 95%');
   await a.app.go('#/incidents/inc_disk');
   await a.story('web-1 disk at 93%');
+  await pause(650);
   a.hub.details.inc_disk.refuse = { code: 'subject_not_evaluated', detail: 'The host is paused.' };
   await a.press('.actbar [data-arg=open]');
   await until(() => a.text('#toasts').includes('The host is paused.'), 'the reason');
   assert.deepEqual(a.buttons(), ['Reopen']);
   delete a.hub.details.inc_disk.refuse;
+  await pause(650);
   await a.press('.actbar [data-arg=open]');
   await until(() => a.buttons().join() === 'Acknowledge,Mark resolved', 'reopened');
   assert.equal(a.$('.ilist .tabs [aria-pressed=true]').dataset.arg, 'open');
@@ -595,4 +599,22 @@ test('FR_INC_02 U4_2 while one incident waits for its answer, another can be act
   assert.equal(a.$('.actbar [data-arg=ack]').getAttribute('aria-disabled'), null);
   await a.press('.actbar [data-arg=ack]');
   await until(() => a.calls('POST /api/v1/incidents/inc_two/acknowledge').length === 1, 'the second incident');
+});
+
+test('FR_INC_02 U4_2 a press that lands just after the answer does not press the button that took its place', async (t) => {
+  const a = await open(t, { incidents: [incident('disk')] });
+  await a.story('disk title');
+  a.$('.actbar [data-arg=ack]').focus();
+  await a.press('.actbar [data-arg=ack]');
+  await until(() => a.buttons().join() === 'Mark resolved', 'acknowledged');
+  a.$('.actbar [data-act=move]').click();
+  const again = new a.app.window.KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+  a.$('.actbar [data-act=move]').dispatchEvent(again);
+  assert.ok(again.defaultPrevented);
+  await pause(300);
+  assert.equal(a.calls('POST /api/v1/incidents/inc_disk/resolve').length, 0);
+  await until(() => a.app.document.activeElement.dataset.arg === 'resolved', 'the focus on the next step');
+  assert.deepEqual(a.buttons(), ['Mark resolved']);
+  await a.press('.actbar [data-arg=resolved]');
+  await until(() => a.buttons().join() === 'Reopen', 'a press of its own');
 });

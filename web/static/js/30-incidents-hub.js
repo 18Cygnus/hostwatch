@@ -1,6 +1,6 @@
 const INC_PAGE = 50;
 const INB = {q: '', typed: '', want: INC_PAGE, follow: null, timer: 0, scroll: 0, hash: ''};
-const STEP_WANT = new Map(), MOVING = new Set();
+const STEP_WANT = new Map(), MOVING = new Set(), SETTLE_MS = 600;
 let HUB_INC = null;
 
 const groupIdOf = name => name === 'All' ? '' : [...STORE.state.hosts.values()].find(h => h.group.name === name)?.group.id ?? '';
@@ -221,9 +221,13 @@ async function hubMove(to){
     } else if (error.incidentId) toast(error.message, {action: 'Open it', onAction: () => go('#/incidents/' + error.incidentId), duration: 12000});
     else toast(error.status === 404 ? 'This incident was removed.' : error.message);
   }
-  MOVING.delete(id);
-  if (document.activeElement?.closest('.actbar') && S.inc === id) pendingFocus = '#view .actbar [data-act=move]';
+  const focused = document.activeElement?.closest('.actbar');
   render();
+  setTimeout(() => {
+    MOVING.delete(id);
+    if (focused && S.inc === id) pendingFocus = '#view .actbar [data-act=move]';
+    render();
+  }, SETTLE_MS);
 }
 async function hubStep(n){
   const detail = HUB_INC?.detail;
@@ -266,6 +270,7 @@ for (const [name, hub] of Object.entries(HUB_INC_ACTS)){
   const demo = DEMO_INC_ACTS[name] = ACT[name];
   ACT[name] = arg => (DEMO ? demo : hub)(arg);
 }
+document.addEventListener('keydown', e => { if (!DEMO && e.repeat && e.target.dataset?.act === 'move') e.preventDefault(); }, true);
 document.addEventListener('input', e => {
   if (e.target.id !== 'iq') return;
   INB.typed = e.target.value;
