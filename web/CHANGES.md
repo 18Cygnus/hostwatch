@@ -58,7 +58,7 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +.m-body .m-foot .ghost{white-space:nowrap;justify-content:center}.m-body .m-foot{position:sticky;bottom:0;background:var(--panel);box-shadow:0 22px 0 var(--panel)}.modal:has(.m-body){scroll-padding-bottom:80px}
 +#ah-wait{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.5}
 +#ah-wait [role=status]{flex:1;min-width:0;display:grid;gap:8px;justify-items:start;overflow-wrap:anywhere}
-+.ah-host{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
++.ah-host{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;justify-self:stretch;gap:8px}.ah-host>:only-child{grid-column:1/-1}
 +.ah-causes{padding-left:18px;display:grid;gap:6px;font-size:12.5px;color:var(--body)}
 +.ah-causes code,.ah-warn code{font-family:'JetBrains Mono',monospace;font-size:11.5px;overflow-wrap:anywhere}
 ```
@@ -238,6 +238,7 @@ Small repairs of screens that exist, found on a phone. The prototype has none of
 - On a phone a long host name is cut in the middle, so hosts that share a prefix differ; a screen reader reads it whole.
 - A long name or email wraps in its Settings row instead of squeezing the button beside it, and Sign out answers a press.
 - Rates from 1000 Mb/s are said in Gb/s, and a fleet figure may use the right padding of its cell, so the unit stays beside it on a tablet.
+- "is reporting" keeps its mark, name and button side by side when the name wraps (FR-UI-05).
 
 ## New files
 

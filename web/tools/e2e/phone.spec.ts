@@ -294,3 +294,27 @@ for (const [name, sheet] of Object.entries(SHEETS)) {
     }
   });
 }
+
+test('FR_UI_05 X12 the "is reporting" line of a 63 character name is one tidy block', async ({ browser }) => {
+  for (const width of [390, 1440]) {
+    const page = await open(browser, width, 900);
+    await signIn(page);
+    await page.route('**/api/v1/enrollment-tokens/*', async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      const token = await (await route.fetch()).json();
+      await route.fulfill({ json: { ...token, use_count: 1, hosts: [{ id: 'hst_long', name: long, first_seen_at: now() }] } });
+    });
+    await visit(page, 'overview');
+    await page.evaluate(() => (window as any).openAddHost());
+    await page.locator('#ah-create').click();
+    const line = page.locator('.ah-host');
+    await expect(line).toContainText('is reporting', { timeout: 10_000 });
+    const got = await line.evaluate((e) => {
+      const [icon, text, button] = [...e.children].map((child) => child.getBoundingClientRect());
+      return { height: Math.round(e.getBoundingClientRect().height), iconBeside: icon.right <= text.left && icon.top < text.top + 20, buttonBeside: button.left >= text.right && button.top < text.top + 20 };
+    });
+    measured(`X12 ${width}`, got);
+    expect.soft(got.iconBeside && got.buttonBeside).toBe(true);
+    await page.context().close();
+  }
+});
