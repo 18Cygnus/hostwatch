@@ -6,7 +6,7 @@ const CHECK_ERRORS = {
   dns: ['DNS failed', 'the name was not found'],
   refused: ['refused', 'the connection was refused'],
   unreachable: ['unreachable', 'the address could not be reached'],
-  tls: ['TLS failed', 'the secure connection failed'],
+  tls: ['TLS failed', 'check the certificate'],
   cert_expired: ['certificate expired', 'the certificate has expired'],
   status: ['bad status', 'unexpected status'],
   keyword: ['no keyword', 'the keyword was not in the page'],
