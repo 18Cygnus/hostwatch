@@ -2,15 +2,85 @@ package hub
 
 import (
 	"context"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
+	"github.com/18cygnus/hostwatch/internal/store/migrations"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-func TestFR_BACKUP_07_TheHubDoesNotAskToBeStarted(t *testing.T) {
-	err := noUpgradeBackup(context.Background(), sqlitex.File{})
-	if err == nil || strings.Contains(err.Error(), "start the hub") || !strings.Contains(err.Error(), "the version you had before") {
-		t.Errorf("a hub that cannot upgrade says %v", err)
+func withUpgrade(t *testing.T) fs.FS {
+	t.Helper()
+	out := fstest.MapFS{"hostwatch/0002_test.sql": {Data: []byte("CREATE TABLE upgraded (n INTEGER) STRICT;\n")}}
+	for _, name := range []string{"hostwatch/0001_init.sql", "metrics/0001_init.sql"} {
+		data, err := fs.ReadFile(migrations.FS, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[name] = &fstest.MapFile{Data: data}
 	}
+	return out
+}
+
+func configured(t *testing.T, data string) {
+	t.Helper()
+	db, err := sqlitex.Open(t.Context(), sqlitex.Options{Dir: data})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.Hostwatch.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec("UPDATE hub_settings SET setup_completed_at = 1")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFR_BACKUP_07_1_B6_TheHubBacksItselfUpBeforeItMigrates(t *testing.T) {
+	o, _ := options(t)
+	configured(t, o.Config.DataDir)
+	o.migrations = withUpgrade(t)
+	h := boot(t, o, wireHTTP)
+	await(t, h.url+"/healthz", 200)
+	h.stop()
+	if err := h.wait(t); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sqlitex.Open(context.Background(), sqlitex.Options{Dir: o.Config.DataDir, Migrations: o.migrations})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var got string
+	if err := db.Hostwatch.Reader.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		return tx.QueryRow(`SELECT (SELECT group_concat(trigger || ' ' || status || ' ' || schema_version) FROM backup_runs)
+			|| ', schema ' || (SELECT max(version) FROM schema_migrations)`).Scan(&got)
+	}); err != nil || got != "pre_upgrade ok 1, schema 2" {
+		t.Fatal(got, err)
+	}
+}
+
+func TestFR_BACKUP_07_2_TheHubStopsAndSaysWhatToDoWhenItCannotBackUp(t *testing.T) {
+	o, _ := options(t)
+	configured(t, o.Config.DataDir)
+	folder := filepath.Join(o.Config.DataDir, "backups")
+	if err := os.WriteFile(folder, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o.migrations = withUpgrade(t)
+	err := boot(t, o, wireHTTP).wait(t)
+	if err == nil {
+		t.Fatal("the hub started")
+	}
+	for _, part := range []string{"hostwatch.db: pre-upgrade backup, no migration applied", "folder_missing", folder, "run the version you had before"} {
+		if !strings.Contains(err.Error(), part) {
+			t.Errorf("no %q in %v", part, err)
+		}
+	}
+	configured(t, o.Config.DataDir)
 }

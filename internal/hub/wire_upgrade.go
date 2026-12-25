@@ -2,11 +2,24 @@ package hub
 
 import (
 	"context"
-	"errors"
+	"net/http"
 
+	"github.com/18cygnus/hostwatch/internal/api"
+	"github.com/18cygnus/hostwatch/internal/backup"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-func noUpgradeBackup(context.Context, sqlitex.File) error {
-	return errors.New("this version of hostwatch cannot make that backup: your data is unchanged, run the version you had before")
+func upgradeBackup(o Options) func(context.Context, sqlitex.File) error {
+	return func(ctx context.Context, db sqlitex.File) error {
+		return backup.New(db, o.Config.DataDir, o.Clock, o.Log).PreUpgrade(ctx)
+	}
+}
+
+func wireBackup(ctx context.Context, db *sqlitex.DB, stream map[string]http.Handler, o Options) *backup.Service {
+	s := backup.New(db.Hostwatch, o.Config.DataDir, o.Clock, o.Log)
+	publish := stream["getStream"].(*api.Feed).Publish
+	s.Changed = func() { publish("hub.status_changed", struct{}{}) }
+	s.Recover(ctx)
+	o.background.Go(func() { s.Run(ctx, o.Timers) })
+	return s
 }

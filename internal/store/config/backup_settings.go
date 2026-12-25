@@ -14,3 +14,20 @@ func BackupRule(ctx context.Context, tx *sqlitex.Tx) (enabled bool, staleAfterHo
 	err = tx.QueryRowContext(ctx, "SELECT enabled, stale_after_hours FROM backup_settings").Scan(&enabled, &staleAfterHours)
 	return enabled, staleAfterHours, err
 }
+
+type BackupPlan struct {
+	Enabled, PreUpgrade              bool
+	ScheduleTime, Timezone, LocalDir string
+	InstanceID, MasterKeyID          string
+	KeepCount, SchemaVersion         int
+	SetupCompletedAt, LastSuccessAt  int64
+}
+
+func ReadBackupPlan(ctx context.Context, tx *sqlitex.Tx) (p BackupPlan, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT b.enabled, b.pre_upgrade_enabled, b.schedule_time, h.timezone, b.local_dir, h.instance_id,
+			coalesce(m.master_key_id, ''), b.keep_count, (SELECT max(version) FROM schema_migrations),
+			coalesce(h.setup_completed_at, 0), coalesce(b.last_success_at, 0)
+		FROM backup_settings b JOIN hub_settings h JOIN secret_meta m`).Scan(&p.Enabled, &p.PreUpgrade, &p.ScheduleTime, &p.Timezone,
+		&p.LocalDir, &p.InstanceID, &p.MasterKeyID, &p.KeepCount, &p.SchemaVersion, &p.SetupCompletedAt, &p.LastSuccessAt)
+	return p, err
+}

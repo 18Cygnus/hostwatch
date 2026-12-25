@@ -1,0 +1,337 @@
+package backup
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/ids"
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+	"github.com/18cygnus/hostwatch/internal/version"
+)
+
+const (
+	tick          = 5 * time.Second
+	backoff       = 10 * time.Minute
+	recordTimeout = 10 * time.Second
+	defaultFolder = "backups"
+	stampLayout   = "20060102T150405Z"
+	interrupted   = "interrupted"
+)
+
+var ErrBusy = errors.New("backup: a backup is already running")
+
+type Service struct {
+	Changed func()
+
+	db        sqlitex.File
+	dataDir   string
+	clock     clock.Clock
+	log       *slog.Logger
+	busy      atomic.Bool
+	unsettled atomic.Bool
+	manual    chan storeconfig.BackupRun
+	verifying chan struct{}
+}
+
+func New(db sqlitex.File, dataDir string, c clock.Clock, log *slog.Logger) *Service {
+	return &Service{Changed: func() {}, db: db, dataDir: dataDir, clock: c, log: log,
+		manual: make(chan storeconfig.BackupRun, 1), verifying: make(chan struct{}, 1)}
+}
+
+func (s *Service) Run(ctx context.Context, timers clock.Timers) {
+	var quietUntil time.Duration
+	for ctx.Err() == nil {
+		select {
+		case <-ctx.Done():
+		case run := <-s.manual:
+			s.finish(ctx, run)
+			s.busy.Store(false)
+		case <-timers.After(tick):
+			if timers.Elapsed() < quietUntil || !s.busy.CompareAndSwap(false, true) {
+				continue
+			}
+			if err := s.scheduled(ctx); err != nil && ctx.Err() == nil {
+				s.log.Error("scheduled backup failed", "error", err)
+				quietUntil = timers.Elapsed() + backoff
+			}
+			s.busy.Store(false)
+		}
+	}
+}
+
+func (s *Service) scheduled(ctx context.Context) error {
+	if s.unsettled.Load() {
+		if err := s.settle(ctx); err != nil {
+			return err
+		}
+	}
+	due, err := s.due(ctx)
+	if err != nil || !due {
+		return err
+	}
+	run, err := s.begin(ctx, "scheduled", nil, nil)
+	if err != nil {
+		return err
+	}
+	return s.finish(ctx, run)
+}
+
+func (s *Service) Start(ctx context.Context, userID string, also func(*sqlitex.Tx, storeconfig.BackupRun) error) (storeconfig.BackupRun, error) {
+	if !s.busy.CompareAndSwap(false, true) {
+		return storeconfig.BackupRun{}, ErrBusy
+	}
+	run, err := s.begin(ctx, "manual", &userID, also)
+	if err != nil {
+		s.busy.Store(false)
+		return run, err
+	}
+	s.manual <- run
+	return run, nil
+}
+
+func (s *Service) PreUpgrade(ctx context.Context) error {
+	s.Recover(ctx)
+	plan, err := s.plan(ctx)
+	if err != nil {
+		return err
+	}
+	if !plan.PreUpgrade {
+		s.log.Warn("the backup before an upgrade is switched off, migrating without it")
+		return nil
+	}
+	run, err := s.begin(ctx, "pre_upgrade", nil, nil)
+	if err == nil {
+		err = s.finish(ctx, run)
+	}
+	if err != nil {
+		return fmt.Errorf("%w; free space in %s or make it writable and start this version again, or run the version you had before",
+			err, s.resolve(plan.LocalDir))
+	}
+	return nil
+}
+
+func (s *Service) Recover(ctx context.Context) {
+	if err := s.settle(ctx); err != nil && ctx.Err() == nil {
+		s.log.Error("interrupted backups were not tidied up", "error", err)
+	}
+	plan, err := s.plan(ctx)
+	if err != nil {
+		return
+	}
+	dir := s.resolve(plan.LocalDir)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if temporaryName.MatchString(entry.Name()) {
+			s.remove(filepath.Join(dir, entry.Name()))
+		}
+	}
+}
+
+func (s *Service) settle(ctx context.Context) error {
+	var running []storeconfig.BackupRun
+	if err := s.db.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+		running, err = storeconfig.RunningBackups(ctx, tx)
+		return err
+	}); err != nil {
+		return err
+	}
+	for _, run := range running {
+		var sum string
+		var size int64
+		whole := false
+		if run.LocalPath != nil {
+			path := s.resolve(*run.LocalPath)
+			s.removeTemporaries(path)
+			var err error
+			sum, size, err = check(ctx, path)
+			whole = err == nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		record := func(tx *sqlitex.Tx) error {
+			return storeconfig.BackupSucceeded(ctx, tx, run.ID, sum, size, run.StartedAt)
+		}
+		if !whole {
+			record = func(tx *sqlitex.Tx) error {
+				return storeconfig.BackupFailed(ctx, tx, run.ID, interrupted, s.clock.Now().Unix())
+			}
+		}
+		if err := s.db.Writer.Do(ctx, record); err != nil {
+			return err
+		}
+	}
+	s.unsettled.Store(false)
+	return s.sweep(ctx)
+}
+
+func (s *Service) plan(ctx context.Context) (plan storeconfig.BackupPlan, err error) {
+	err = s.db.Reader.Do(ctx, func(tx *sqlitex.Tx) error {
+		plan, err = storeconfig.ReadBackupPlan(ctx, tx)
+		return err
+	})
+	return plan, err
+}
+
+func (s *Service) resolve(path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(s.dataDir, path)
+}
+
+func (s *Service) begin(ctx context.Context, trigger string, userID *string, also func(*sqlitex.Tx, storeconfig.BackupRun) error) (storeconfig.BackupRun, error) {
+	plan, err := s.plan(ctx)
+	if err != nil {
+		return storeconfig.BackupRun{}, err
+	}
+	now := s.clock.Now()
+	stem := "backup-" + now.UTC().Format(stampLayout)
+	name := stem + ".tar.gz"
+	for n := 2; ; n++ {
+		if _, err := os.Lstat(filepath.Join(s.resolve(plan.LocalDir), name)); err != nil {
+			break
+		}
+		name = fmt.Sprintf("%s-%d.tar.gz", stem, n)
+	}
+	path := filepath.Join(plan.LocalDir, name)
+	run := storeconfig.BackupRun{ID: ids.New(ids.Backup, now), Trigger: trigger, Status: "running", AppVersion: version.Version, S3Status: "none",
+		StartedAt: now.Unix(), SchemaVersion: plan.SchemaVersion, LocalPath: &path, RequestedBy: userID}
+	if plan.MasterKeyID != "" {
+		run.MasterKeyID = &plan.MasterKeyID
+	}
+	err = s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+		if err := storeconfig.InsertBackupRun(ctx, tx, run); err != nil || also == nil {
+			return err
+		}
+		return also(tx, run)
+	})
+	return run, err
+}
+
+func (s *Service) finish(ctx context.Context, run storeconfig.BackupRun) error {
+	defer s.Changed()
+	sum, size, keep, err := s.archive(ctx, run)
+	record, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
+	defer cancel()
+	if err != nil {
+		reason := reason(err)
+		s.log.Error("backup failed", "backup_id", run.ID, "trigger", run.Trigger, "reason", reason, "error", err)
+		if failed := s.db.Writer.Do(record, func(tx *sqlitex.Tx) error {
+			return storeconfig.BackupFailed(record, tx, run.ID, reason, s.clock.Now().Unix())
+		}); failed != nil {
+			s.unsettled.Store(true)
+			s.log.Error("the failed backup was not recorded", "backup_id", run.ID, "error", failed)
+		}
+		return fmt.Errorf("backup failed (%s): %w", reason, err)
+	}
+	if err := s.db.Writer.Do(record, func(tx *sqlitex.Tx) error {
+		return storeconfig.BackupSucceeded(record, tx, run.ID, sum, size, s.clock.Now().Unix())
+	}); err != nil {
+		s.unsettled.Store(true)
+		return fmt.Errorf("the backup was written but not recorded: %w", err)
+	}
+	if run.Trigger == "pre_upgrade" {
+		keep = 0
+	}
+	if err := s.prune(record, keep); err != nil {
+		s.log.Error("old backups were not removed", "error", err)
+	}
+	s.log.Info("backup made", "backup_id", run.ID, "trigger", run.Trigger, "size_bytes", size)
+	return nil
+}
+
+func (s *Service) archive(ctx context.Context, run storeconfig.BackupRun) (sum string, size int64, keep int, err error) {
+	plan, err := s.plan(ctx)
+	if err != nil {
+		return "", 0, 0, err
+	}
+	final := s.resolve(*run.LocalPath)
+	dir := filepath.Dir(final)
+	if dir == filepath.Join(s.dataDir, defaultFolder) {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return "", 0, 0, err
+		}
+		if err := os.Chmod(dir, 0o700); err != nil {
+			return "", 0, 0, err
+		}
+	}
+	stem := strings.TrimSuffix(final, ".tar.gz")
+	database, packed := stem+".db.tmp", stem+".tar.gz.tmp"
+	defer s.removeTemporaries(final)
+	if err := s.db.Reader.VacuumInto(ctx, database); err != nil {
+		return "", 0, 0, err
+	}
+	schema, err := sqlitex.Inspect(ctx, database)
+	if err != nil {
+		return "", 0, 0, err
+	}
+	m := Manifest{FormatVersion: 1, CreatedAt: time.Unix(run.StartedAt, 0).UTC(), AppVersion: run.AppVersion, SchemaVersion: schema,
+		InstanceID: plan.InstanceID, MasterKeyID: plan.MasterKeyID, Trigger: run.Trigger}
+	sum, size, err = write(ctx, packed, database, m)
+	if err != nil {
+		return "", 0, 0, err
+	}
+	if err := os.Rename(packed, final); err != nil {
+		return "", 0, 0, err
+	}
+	if err := syncFolder(dir); err != nil {
+		s.remove(final)
+		return "", 0, 0, err
+	}
+	return sum, size, plan.KeepCount, nil
+}
+
+func (s *Service) removeTemporaries(final string) {
+	stem := strings.TrimSuffix(final, ".tar.gz")
+	for _, suffix := range []string{".db.tmp", ".db.tmp-journal", ".db.tmp-wal", ".db.tmp-shm", ".tar.gz.tmp"} {
+		s.remove(stem + suffix)
+	}
+}
+
+func (s *Service) remove(path string) bool {
+	err := os.Remove(path)
+	if err == nil || errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return true
+	}
+	s.log.Warn("a file in the backup folder was not removed", "path", path, "error", err)
+	return false
+}
+
+func syncFolder(dir string) error {
+	f, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	return errors.Join(f.Sync(), f.Close())
+}
+
+func reason(err error) string {
+	switch {
+	case errors.Is(err, context.Canceled):
+		return interrupted
+	case errors.Is(err, syscall.ENOSPC), errors.Is(err, syscall.EDQUOT):
+		return "disk_full"
+	case errors.Is(err, fs.ErrPermission), errors.Is(err, syscall.EROFS):
+		return "folder_not_writable"
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
+		return "folder_missing"
+	case errors.Is(err, sqlitex.ErrIntegrity):
+		return "integrity_check_failed"
+	}
+	return "backup_failed"
+}

@@ -3,6 +3,7 @@ package sqlitex
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -26,7 +27,9 @@ const (
 )
 
 const (
+	sqliteCorrupt      = 11
 	sqliteFull         = 13
+	sqliteNotADB       = 26
 	sqliteIOErrShmSize = 4874
 )
 
@@ -37,6 +40,7 @@ type Options struct {
 	Readers      int
 	ResetMetrics bool
 	PreUpgrade   func(context.Context, File) error
+	Migrations   fs.FS
 }
 
 type DB struct {
@@ -51,7 +55,42 @@ type File struct {
 }
 
 func Open(ctx context.Context, o Options) (*DB, error) {
-	return open(ctx, o, migrations.FS)
+	if o.Migrations == nil {
+		o.Migrations = migrations.FS
+	}
+	return open(ctx, o, o.Migrations)
+}
+
+var ErrIntegrity = errors.New("sqlitex: the database is damaged")
+
+func Inspect(ctx context.Context, path string) (version int, err error) {
+	db, err := openPool(path, "?mode=ro&immutable=1", 1, func(context.Context, driver.Conn) error { return nil })
+	if err != nil {
+		return 0, err
+	}
+	defer db.Close()
+	defer func() {
+		var failed *sqlite.Error
+		if errors.As(err, &failed) && (failed.Code()&0xff == sqliteCorrupt || failed.Code()&0xff == sqliteNotADB) {
+			err = fmt.Errorf("%w: %w", ErrIntegrity, err)
+		}
+		err = withCause(ctx, err)
+	}()
+	var owner int
+	var result string
+	if err := db.QueryRowContext(ctx, "PRAGMA application_id").Scan(&owner); err != nil {
+		return 0, err
+	}
+	if owner != hostwatchAppID {
+		return 0, fmt.Errorf("%w: it is not a hostwatch.db, application_id is %d", ErrIntegrity, owner)
+	}
+	if err := db.QueryRowContext(ctx, "PRAGMA integrity_check(1)").Scan(&result); err != nil {
+		return 0, err
+	}
+	if result != "ok" {
+		return 0, fmt.Errorf("%w: %s", ErrIntegrity, result)
+	}
+	return version, db.QueryRowContext(ctx, "SELECT max(version) FROM schema_migrations").Scan(&version)
 }
 
 func open(ctx context.Context, o Options, fsys fs.FS) (_ *DB, err error) {
@@ -232,10 +271,23 @@ func (r *Reader) VacuumInto(ctx context.Context, path string) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	if _, err := r.db.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
-		return errors.Join(err, os.Remove(path))
+	if err := r.vacuum(ctx, path); err != nil {
+		return errors.Join(withCause(ctx, err), os.Remove(path))
 	}
 	return nil
+}
+
+func (r *Reader) vacuum(ctx context.Context, path string) error {
+	conn, err := r.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "PRAGMA synchronous = OFF"); err != nil {
+		return err
+	}
+	_, err = conn.ExecContext(ctx, "VACUUM INTO ?", path)
+	return err
 }
 
 func inTx(ctx context.Context, db *sql.DB, opts *sql.TxOptions, fn func(*Tx) error) (err error) {

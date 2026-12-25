@@ -47,6 +47,7 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 		return nil, err
 	}
 	guard, publish := newGuard(db, o), stream["getStream"].(*api.Feed).Publish
+	wireBackup(ctx, db, stream, o)
 	outbox := notify.NewOutbox(db, key, guard, publish, o.Clock, o.Log)
 	dispatcher := dispatch.New(db, o.Clock, dispatch.NoSuppression{}, outbox.Wake, publish, o.Log)
 	engine := wireAlert(ctx, db, stream, service, dispatcher.Wake, o)
