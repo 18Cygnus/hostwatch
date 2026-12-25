@@ -1322,3 +1322,79 @@ func ExampleOutbox_Wake() {
 	out.Wake()
 	fmt.Println("a wake never blocks")
 }
+
+func TestFR_NOTIF_04_N3_ANewWakeAlertTriesTheWaitingOneAtOnce(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	w.net.status(500)
+	first := w.alert(phone)
+	w.run(800*time.Second, time.Second)
+	want(t, "the ladder", w.net.times("phone"), seconds(0, 10, 40, 160, 760))
+	w.net.status(200)
+	second := w.alert(phone)
+	w.step()
+	want(t, "sends", w.net.times("phone")[5:], seconds(800, 800))
+	got := w.net.received()[5:]
+	want(t, "order", []string{got[0].title, got[1].title}, []string{"firing " + first, "firing " + second})
+}
+
+func TestFR_NOTIF_04_AnAttemptBroughtForwardIsNotCountedAndKeepsTenSecondsApart(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	w.net.status(500)
+	w.alert(phone)
+	w.run(800*time.Second, time.Second)
+	w.alert(phone)
+	w.run(100*time.Second, time.Second)
+	w.alert(phone)
+	w.run(5*time.Second, time.Second)
+	w.alert(phone)
+	w.run(1500*time.Second, time.Second)
+	want(t, "one attempt for each new alert", w.net.times("phone"), seconds(0, 10, 40, 160, 760, 800, 900, 910))
+	want(t, "the ladder is untouched", w.queue()[:1], []string{"pending 5 http_5xx (500)"})
+	w.net.status(200)
+	w.run(200*time.Second, time.Second)
+	want(t, "its own time", w.net.times("phone")[8:], seconds(2560, 2560, 2560, 2560))
+}
+
+func TestFR_NOTIF_04_L6_3_ANewWakeAlertWaitsOutARetryAfter(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	w.net.answers(func(string) (int, string) { return 429, "600" })
+	w.alert(phone)
+	w.run(100*time.Second, time.Second)
+	w.alert(phone)
+	w.run(400*time.Second, time.Second)
+	w.net.status(200)
+	w.run(200*time.Second, time.Second)
+	want(t, "sends", w.net.times("phone"), seconds(0, 600, 600))
+}
+
+func TestFR_NOTIF_04_L6_3_ARetryAfterOnAnAttemptBroughtForwardPutsTheRetryOff(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	w.net.status(500)
+	w.alert(phone)
+	w.run(800*time.Second, time.Second)
+	w.net.answers(func(string) (int, string) { return 429, "3600" })
+	w.alert(phone)
+	w.run(100*time.Second, time.Second)
+	w.alert(phone)
+	w.run(3400*time.Second, time.Second)
+	want(t, "before", w.net.times("phone")[5:], seconds(800))
+	w.net.status(200)
+	w.run(200*time.Second, time.Second)
+	want(t, "after", w.net.times("phone")[6:], seconds(4400, 4400, 4400))
+}
+
+func TestFR_NOTIF_04_N3_ATodayRetryIsNotBroughtForwardByAWakeAlert(t *testing.T) {
+	w := newQueueWorld(t)
+	phone := w.channel("phone")
+	w.net.status(500)
+	w.enqueue(phone, w.incident("today"), "firing", 0)
+	w.run(50*time.Second, time.Second)
+	w.net.status(200)
+	w.alert(phone)
+	w.run(3*time.Minute, time.Second)
+	want(t, "sends", w.net.times("phone"), seconds(0, 10, 40, 50, 160))
+}

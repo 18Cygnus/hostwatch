@@ -29,6 +29,7 @@ const (
 	maxNotBefore  = 24 * time.Hour
 	maxInterval   = 24 * time.Hour
 	maxRows       = 1000
+	probeGap      = 10 * time.Second
 )
 
 var nouns = map[Event]string{Firing: "Alert", Repeat: "Reminder", Resolved: "Recovery", MuteExpired: "Mute ended message"}
@@ -58,8 +59,8 @@ type attempt struct {
 }
 
 type wait struct {
-	over     time.Duration
-	heldBack bool
+	over            time.Duration
+	heldBack, known bool
 }
 
 type lane struct {
@@ -68,6 +69,8 @@ type lane struct {
 	unrecorded *delivery
 	sent       []time.Duration
 	grouped    map[slot]time.Duration
+	quiet      time.Duration
+	rush       bool
 }
 
 type slot struct {
@@ -89,6 +92,7 @@ type delivery struct {
 	channel, name string
 	sealed        []byte
 	rows          []fate
+	early         bool
 	sent, summary bool
 	noted, void   bool
 	result        Result
@@ -304,13 +308,18 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	}
 	now := o.clock.Now().Unix()
 	waits := func(q storemetrics.Queued) *wait { return o.armed[attempt{q.ID, q.NextAttemptAt, q.Attempts}] }
+	natural := func(q storemetrics.Queued) bool { return q.NextAttemptAt <= now || waits(q).over <= elapsed }
 	due := func(q storemetrics.Queued) bool {
 		if q.Attempts == 0 && q.GroupKey != "" && q.Kind != string(Resolved) {
 			if last, told := l.grouped[slot{q.GroupKey, q.Wakes}]; told && elapsed-last < state.interval {
 				return false
 			}
 		}
-		return q.NextAttemptAt <= now || waits(q).over <= elapsed
+		return natural(q) || l.rush && q.Wakes == 1 && q.Attempts > 0
+	}
+	fresh := func(q storemetrics.Queued) bool { return q.Wakes == 1 && q.Attempts == 0 && due(q) }
+	if l.quiet > 0 && elapsed >= l.quiet && slices.ContainsFunc(live, func(q storemetrics.Queued) bool { return fresh(q) && !waits(q).known }) {
+		l.rush = true
 	}
 	rank := func(q storemetrics.Queued) int { return min(q.Attempts, 1) + 2*q.Wakes }
 	slices.SortStableFunc(live, func(a, b storemetrics.Queued) int {
@@ -352,11 +361,16 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 			batch = append(batch, q)
 		}
 	}
-	o.send(ctx, l, channel, config, batch)
+	for _, q := range all {
+		if fresh(q) {
+			waits(q).known = true
+		}
+	}
+	o.send(ctx, l, channel, config, !natural(head), batch)
 }
 
-func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel, config Config, batch []storemetrics.Queued) {
-	d := &delivery{channel: channel.ID, name: channel.Name, sealed: channel.ConfigEnc, sent: true,
+func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel, config Config, early bool, batch []storemetrics.Queued) {
+	d := &delivery{channel: channel.ID, name: channel.Name, sealed: channel.ConfigEnc, sent: true, early: early,
 		summary: slices.ContainsFunc(batch, func(q storemetrics.Queued) bool { return q.GroupKey != batch[0].GroupKey }) ||
 			len(batch) > 1 && batch[0].GroupKey == ""}
 	var messages []Message
@@ -453,6 +467,8 @@ func (o *Outbox) finish(ctx context.Context, d *delivery, elapsed time.Duration)
 		for _, r := range d.rows {
 			l.told(r.Queued, elapsed)
 		}
+	} else {
+		l.rush, l.quiet = false, max(l.quiet, elapsed+max(probeGap, d.result.RetryAfter))
 	}
 	o.flying--
 	tried := 1
@@ -466,6 +482,10 @@ func (o *Outbox) finish(ctx context.Context, d *delivery, elapsed time.Duration)
 			s.State, s.Reason = "failed", d.failure.Error()
 			if !d.result.Final && tried <= len(retryDelays) {
 				s.State, s.NextAttemptAt = "pending", now+int64(max(retryDelays[tried-1], d.result.RetryAfter)/time.Second)
+			}
+			if d.early && !d.result.Final {
+				q := d.rows[i].Queued
+				s.State, s.Attempts, s.NextAttemptAt = "pending", q.Attempts, max(q.NextAttemptAt, now+int64(d.result.RetryAfter/time.Second))
 			}
 		} else if i > 0 {
 			s.Attempts = 0
