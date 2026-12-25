@@ -59,9 +59,14 @@ test.beforeAll(async ({ browser }) => {
   await signIn(page);
   const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
   api = async (method, url, data) => {
-    const answer = await page.request.fetch(`/api/v1${url}`, { method, headers: { Origin: origin, 'X-CSRF-Token': csrf_token }, data });
-    expect(answer.status(), `${method} ${url}`).toBeLessThan(300);
-    return answer.json();
+    for (;;) {
+      const answer = await page.request.fetch(`/api/v1${url}`, { method, headers: { Origin: origin, 'X-CSRF-Token': csrf_token }, data });
+      if (answer.status() !== 429) {
+        expect(answer.status(), `${method} ${url}`).toBeLessThan(300);
+        return answer.json();
+      }
+      await page.waitForTimeout(Number(answer.headers()['retry-after'] ?? 1) * 1000);
+    }
   };
   await api('PATCH', '/hub/settings', { allow_private_targets: true });
   const rules = (await api('GET', '/alert-rules')).items as { id: string; kind: string; params: { metric?: string } }[];
