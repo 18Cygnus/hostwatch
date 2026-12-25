@@ -194,7 +194,7 @@ function kickHTMLOf(c){
     : api.config_error ? html`<span class="sevline warn">${unsetIcon}Not checked</span>`
     : isBlocked(api) ? html`<span class="sevline warn">${warnIcon('Not allowed')}Not allowed</span>`
     : api.status === 'crit' ? html`<span class="sevline crit">${ICON.crit}Down${api.state_since ? ` · ${durationText(hubNow() - Date.parse(api.state_since))}` : ''}</span>`
-    : api.status === 'warn' ? html`<span class="sevline warn">${warnIcon('Slow')}Slow · the last 3 checks took over ${fmtMs(api.slow_ms)}</span>`
+    : api.status === 'warn' ? html`<span class="sevline warn">${warnIcon('Slow')}Slow${api.slow_ms ? ` · the last 3 checks took over ${fmtMs(api.slow_ms)}` : ''}</span>`
     : api.status === 'pending' ? html`<span class="u-okline">Waiting for the first result</span>`
     : html`<span class="u-okline">Up</span>`;
   return html`<div class="u-kick">${state}<span>every ${INTERVALS.find(([s]) => s === api.interval_seconds)?.[1] ?? `${api.interval_seconds} s`} from the hub</span></div>`;

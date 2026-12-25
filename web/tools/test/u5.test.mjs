@@ -774,3 +774,9 @@ test('FR_CHECK_09 U5_5 Undo of a pause leaves the view alone once another check 
   await pause(100);
   assert.equal(a.app.run('S.utab'), 'all');
 });
+
+test('FR_CHECK_06 U5_7 a slow check whose limit was removed does not name an empty one', async (t) => {
+  const a = await open(t, { checks: [check('a', { status: 'warn', slow_ms: null, last_result: result({ slow: true, latency_ms: 900 }) })] });
+  await paneReady(a, 'a');
+  assert.match(a.text('.u-kick'), /^Slow ?every/);
+});
