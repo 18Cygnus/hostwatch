@@ -73,7 +73,8 @@ type detailBody struct {
 		Channel    *ref                 `json:"channel"`
 		Meta       map[string]any       `json:"meta"`
 	} `json:"timeline"`
-	Suppressed []struct {
+	TimelineTruncated bool `json:"timeline_truncated"`
+	Suppressed        []struct {
 		RuleID   string `json:"rule_id"`
 		RuleName string `json:"rule_name"`
 		Host     ref    `json:"host"`
@@ -827,6 +828,35 @@ func TestFR_INC_05_FR_INC_06_L3_02_DetailHasTimelineSuppressedAndRunbook(t *test
 	}
 }
 
+func TestFR_INC_05_L3_02_TheTimelineHoldsTheNewest200EventsAndSaysWhenThereAreOlderOnes(t *testing.T) {
+	w := newWatched(t)
+	id := w.seed(t, 1, nil)
+	w.seed(t, 2, nil)
+	add := func(from, to int) {
+		t.Helper()
+		w.exec(t, `WITH RECURSIVE n(i) AS (VALUES (?) UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+			INSERT INTO incident_events (id, incident_id, ts, type, text) SELECT printf('iev_%026d', i), ?, i / 3, 'repeated', i FROM n`, from, to, id)
+	}
+	for _, c := range []struct {
+		from, to, shown int
+		truncated       bool
+	}{{1, 200, 200, false}, {201, 201, 200, true}, {202, 450, 200, true}} {
+		add(c.from, c.to)
+		got := w.detail(t, id)
+		var texts []string
+		for _, e := range got.Timeline {
+			texts = append(texts, e.Text)
+		}
+		var want []string
+		for n := c.to; n > c.to-c.shown; n-- {
+			want = append(want, fmt.Sprint(n))
+		}
+		if !slices.Equal(texts, want) || got.TimelineTruncated != c.truncated {
+			t.Error(c.to, len(texts), texts[0], texts[len(texts)-1], got.TimelineTruncated)
+		}
+	}
+}
+
 func TestFR_INC_07_L3_02_MutedUntilIsTheLastSilenceThatStillCoversTheIncident(t *testing.T) {
 	w := newWatched(t)
 	host := w.enroll(t, w.invite(t, ""), "app").HostID
@@ -1081,7 +1111,7 @@ func TestFR_INC_06_2_L3_09_EveryReaderSeesTheSameSteps(t *testing.T) {
 		}
 	}
 	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(w.get(t, incidentPath, "/api/v1/incidents/"+id, w.viewer).Body.Bytes(), &raw); err != nil || len(raw) != 6 {
+	if err := json.Unmarshal(w.get(t, incidentPath, "/api/v1/incidents/"+id, w.viewer).Body.Bytes(), &raw); err != nil || len(raw) != 7 {
 		t.Error(err, len(raw))
 	}
 }

@@ -9228,7 +9228,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/IncidentEvent'
-          description: Newest first.
+          description: Newest first, at most the newest 200 events.
+        timeline_truncated:
+          type: boolean
+          description: True when the incident has older events than those in timeline.
         suppressed:
           type: array
           items:
@@ -9242,6 +9245,7 @@ components:
       - runbook_steps
       - checked_steps
       - timeline
+      - timeline_truncated
       - suppressed
     IncidentCounts:
       type: object

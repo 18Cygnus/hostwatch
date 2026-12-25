@@ -105,6 +105,7 @@ func (v incidents) get(w http.ResponseWriter, r *http.Request) error {
 		RunbookSteps []string               `json:"runbook_steps"`
 		CheckedSteps []int                  `json:"checked_steps"`
 		Timeline     []jsontext.Value       `json:"timeline"`
+		Truncated    bool                   `json:"timeline_truncated"`
 		Suppressed   []readmodel.Suppressed `json:"suppressed"`
 		Chart        *readmodel.Chart       `json:"chart"`
 	}
@@ -121,7 +122,7 @@ func (v incidents) get(w http.ResponseWriter, r *http.Request) error {
 		if out.Incident, err = readmodel.Incident(ctx, tx, now, id); err != nil {
 			return err
 		}
-		if out.Timeline, err = readmodel.Timeline(ctx, tx, id); err != nil {
+		if out.Timeline, out.Truncated, err = readmodel.Timeline(ctx, tx, id); err != nil {
 			return err
 		}
 		if out.Suppressed, err = readmodel.HeldBack(ctx, tx, id); err != nil {

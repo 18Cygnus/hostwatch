@@ -13,6 +13,8 @@ const (
 	chartStep   = 300
 	chartPoints = 72
 	chartAfter  = 3600
+
+	timelineLimit = 200
 )
 
 const incidentHost = `coalesce(i.host_id, iif(i.subject_type = 'host' AND instr(i.dedup_key, '|host:') > 0,
@@ -101,7 +103,7 @@ func CountIncidents(ctx context.Context, tx *sqlitex.Tx, f IncidentFilter) (out 
 	return out, err
 }
 
-func Timeline(ctx context.Context, tx *sqlitex.Tx, incidentID string) (out []jsontext.Value, err error) {
+func Timeline(ctx context.Context, tx *sqlitex.Tx, incidentID string) (out []jsontext.Value, truncated bool, err error) {
 	err = each(ctx, tx, func(rows *sql.Rows) error {
 		var item []byte
 		err := rows.Scan(&item)
@@ -112,8 +114,8 @@ func Timeline(ctx context.Context, tx *sqlitex.Tx, incidentID string) (out []jso
 			'actor', json(iif(u.id IS NULL, 'null', json_object('id', u.id, 'display_name', u.display_name))), 'actor_label', e.actor_label,
 			'channel', json(iif(n.id IS NULL, 'null', json_object('id', n.id, 'name', n.name, 'type', n.type))), 'meta', json(e.meta_json))
 		FROM incident_events e LEFT JOIN users u ON u.id = e.actor_user_id LEFT JOIN notification_channels n ON n.id = e.channel_id
-		WHERE e.incident_id = ? ORDER BY e.ts DESC, e.rowid DESC`, incidentID)
-	return out, err
+		WHERE e.incident_id = ? ORDER BY e.ts DESC, e.rowid DESC LIMIT ?`, incidentID, timelineLimit+1)
+	return out[:min(len(out), timelineLimit)], len(out) > timelineLimit, err
 }
 
 func HeldBack(ctx context.Context, tx *sqlitex.Tx, incidentID string) (out []Suppressed, err error) {
