@@ -30,7 +30,7 @@ const (
 	maxInterval   = 24 * time.Hour
 	maxRows       = 1000
 	probeGap      = 10 * time.Second
-	wedgedAfter   = time.Minute
+	wedgedAfter   = 2 * sendTimeout
 	hubMayBeDown  = "All checks are failing. The hub's own connection may be down."
 )
 

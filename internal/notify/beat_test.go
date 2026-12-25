@@ -33,11 +33,11 @@ func TestFR_HUB_14_B4_02_ASendThatNeverReturnsStopsTheBeat(t *testing.T) {
 	})
 	w.alert(w.channel("phone"))
 	w.out.Pass(w.ctx, w.clock.Elapsed())
-	w.clock.Advance(time.Minute)
+	w.clock.Advance(20 * time.Second)
 	beats = 0
 	w.out.Pass(w.ctx, w.clock.Elapsed())
 	if beats != 1 {
-		t.Fatal("a minute is not yet stuck: ", beats)
+		t.Fatal("20 seconds is not yet stuck: ", beats)
 	}
 	w.clock.Advance(time.Second)
 	beats = 0
