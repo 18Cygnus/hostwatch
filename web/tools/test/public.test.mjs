@@ -434,6 +434,7 @@ test('FR_HUB_03 FR_HUB_04 FR_NOTIF_09 FR_ALERT_13 U7_6 an admin sees every syste
     warnings: ['public_url_not_https', 'secrets_need_reentry', 'wake_channels_failing', 'backup_stale', 'heartbeat_failing', 'max_hosts_reached'],
     secrets: { state: 'mismatch', needs_reentry: [{ kind: 'channel', id: 'chn_1', label: 'Phone <b>' }, { kind: 'heartbeat', id: null, label: 'Heartbeat URL' }] },
     backup: { stale: true, stale_after_hours: 36, last_status: 'failed' },
+    heartbeat: { configured: true, last_error: 'http_4xx (404)' },
   };
   hub.routes['GET /api/v1/hub/status'] = () => json(status);
   const app = await release(t, hub);
@@ -445,8 +446,11 @@ test('FR_HUB_03 FR_HUB_04 FR_NOTIF_09 FR_ALERT_13 U7_6 an admin sees every syste
   await until(() => bars().length === 9, 'the backup banners once backups are built');
   const all = bars().join('\n');
   assert.deepEqual([...app.document.querySelectorAll('#sysbar .sys')].map((e) => e.classList.contains('crit')).slice(0, 3), [true, true, false]);
-  for (const text of [/plain HTTP.*behind HTTPS/, /master\.key.*Phone <b>, Heartbeat URL/, /Wake alerts cannot be delivered.*send a test/, /36 hours.*hub log/, /heartbeat URL is not answering.*Check/, /host limit.*Delete a host/i, /Restored from a backup.*Review users, API tokens and hosts/, /Offline alerts are paused.*until/, /last backup failed.*run a backup/])
+  for (const text of [/plain HTTP.*behind HTTPS/, /master\.key.*Phone <b>, Heartbeat URL/, /Wake alerts cannot be delivered.*send a test/, /36 hours.*hub log/, /heartbeat URL is not answering.*http_4xx \(404\).*Check/, /host limit.*Delete a host/i, /Restored from a backup.*Review users, API tokens and hosts/, /Offline alerts are paused.*until/, /last backup failed.*run a backup/])
     assert.match(all, text);
+  status.heartbeat.last_error = 'blocked_target';
+  hub.push('hub.status_changed', {});
+  await until(() => /does not connect to this address.*private addresses/.test(bars().join('\n')), 'what to do about a blocked address');
   status.warnings = [];
   status.secrets = { state: 'ok', needs_reentry: [] };
   delete status.restored_at;
