@@ -1152,3 +1152,30 @@ func TestFR_ALERT_07_L2_AHolderClosedBeforeTheWriteIsNotAnnounced(t *testing.T) 
 		t.Error("a held-back line that was not written is announced", got)
 	}
 }
+
+func TestFR_ALERT_04_E4_AFailedJudgementAsTheSilenceBeginsKeepsNoOldReports(t *testing.T) {
+	w := newWorld(t)
+	w.only("host_offline")
+	h := w.host("h1")
+	h.up = true
+	w.wait(2 * time.Minute)
+	h.up = false
+	w.wait(5 * time.Minute)
+	w.push(h)
+	for range 11 {
+		w.clock.Advance(15 * time.Second)
+		w.evaluate(true)
+	}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	w.clock.Advance(15 * time.Second)
+	if err := w.engine.Evaluate(cancelled, true); err == nil {
+		t.Fatal("the evaluation did not fail")
+	}
+	w.clock.Advance(5 * time.Second)
+	w.push(h)
+	w.want("SELECT status FROM incidents", "open")
+	w.clock.Advance(15 * time.Second)
+	w.push(h)
+	w.want("SELECT status FROM incidents", "resolved")
+}

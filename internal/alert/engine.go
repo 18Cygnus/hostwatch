@@ -70,6 +70,7 @@ type pair struct {
 	judged                               time.Duration
 	breach, calm                         span
 	breachEval                           uint64
+	countedAt                            time.Duration
 	reports                              int
 	failBase, passBase                   int
 	check, baselined, held, awaitingHost bool

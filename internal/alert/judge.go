@@ -147,16 +147,18 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, firing bool) (verd
 			m.countedEval = h.eval
 		}
 		m.baselined = true
-		if h.eval != m.countedEval {
-			m.reports, m.countedEval = m.reports+1, h.eval
-		}
 		since := max(e.graceEnd, h.resumed)
+		if h.eval != m.countedEval {
+			if h.at-max(m.countedAt, since) >= offlineAfter(r, s.host) {
+				m.reports = 0
+			}
+			m.reports, m.countedEval, m.countedAt = m.reports+1, h.eval, h.at
+		}
 		if h.eval > 0 {
 			since = max(since, h.at)
 		}
 		switch {
 		case p.now-since >= offlineAfter(r, s.host):
-			m.reports = 0
 			return breach, nil
 		case m.reports >= params.RecoverSamples:
 			return calm, nil
