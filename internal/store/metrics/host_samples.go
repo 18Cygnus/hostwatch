@@ -10,8 +10,8 @@ import (
 
 func InsertSample(ctx context.Context, tx *sqlitex.Tx, hostID string, ts int64, s *proto.Sample) (bool, error) {
 	var usedPct, mount, used, total any
-	if d := fullest(s.Disks); d != nil {
-		usedPct, mount, used, total = 100*ratio(d), d.Mount, d.UsedBytes, d.TotalBytes
+	if d, pct := Fullest(s.Disks); d != nil {
+		usedPct, mount, used, total = pct, d.Mount, d.UsedBytes, d.TotalBytes
 	}
 	result, err := tx.ExecContext(ctx, `INSERT INTO host_samples (host_id, ts, agent_ts, cpu_pct, load1, load5, load15,
 		mem_total_bytes, mem_available_bytes, swap_total_bytes, swap_used_bytes, net_rx_bps, net_tx_bps,
@@ -29,13 +29,16 @@ func InsertSample(ctx context.Context, tx *sqlitex.Tx, hostID string, ts int64, 
 
 func ratio(d *proto.Disk) float64 { return float64(*d.UsedBytes) / float64(d.TotalBytes) }
 
-func fullest(disks []proto.Disk) (worst *proto.Disk) {
+func Fullest(disks []proto.Disk) (worst *proto.Disk, usedPct float64) {
 	for i := range disks {
 		if worst == nil || ratio(&disks[i]) > ratio(worst) {
 			worst = &disks[i]
 		}
 	}
-	return worst
+	if worst != nil {
+		usedPct = 100 * ratio(worst)
+	}
+	return worst, usedPct
 }
 
 func rounded(v *float64) any {

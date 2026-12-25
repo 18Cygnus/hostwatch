@@ -1,0 +1,15 @@
+only disk_almost_full
+up a
+disk a 95
+wait 5m
+expect disk_almost_full a open
+down a
+wait 20m
+expect disk_almost_full a open
+expect state disk_almost_full firing no_data
+disk a 50
+up a
+wait 100s
+expect disk_almost_full a open
+wait 40s
+expect disk_almost_full a resolved recovered

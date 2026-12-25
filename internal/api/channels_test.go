@@ -86,7 +86,7 @@ func newChannelWorld(t *testing.T, guard outbound) *channelWorld {
 	}
 	log := slog.New(slog.NewTextHandler(lockedWriter{w.logs, make(chan struct{}, 1)}, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	handlers := AccountHandlers(w.auth, w.clock, log)
-	maps.Copy(handlers, RuleHandlers(w.db, w.publish, w.clock, log))
+	maps.Copy(handlers, RuleHandlers(w.db, w.publish, w.engine, w.clock, log))
 	maps.Copy(handlers, HubHandlers(w.db, w.auth, w.key, w.clock, log))
 	maps.Copy(handlers, ChannelHandlers(w.db, w.auth, w.key, guard, w.publish, w.clock, log))
 	production := maps.Clone(classes)

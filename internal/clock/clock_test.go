@@ -61,3 +61,21 @@ func TestNFR_18_H6_FakeTimersFireWhenTheFakeTimePassesThem(t *testing.T) {
 		t.Fatal("the late timer did not fire")
 	}
 }
+
+func TestNFR_18_L2_AJumpMovesTheWallClockAlone(t *testing.T) {
+	f := NewFake(time.Unix(1000, 0))
+	due := f.After(time.Second)
+	f.Jump(time.Hour)
+	select {
+	case <-due:
+		t.Fatal("a jump fired a timer")
+	default:
+	}
+	if !f.Now().Equal(time.Unix(4600, 0)) || f.Elapsed() != 0 {
+		t.Fatal(f.Now(), f.Elapsed())
+	}
+	f.Jump(-2 * time.Hour)
+	if !f.Now().Equal(time.Unix(-2600, 0)) || f.Elapsed() != 0 {
+		t.Fatal(f.Now(), f.Elapsed())
+	}
+}

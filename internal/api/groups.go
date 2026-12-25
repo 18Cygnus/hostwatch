@@ -157,6 +157,7 @@ func (v inventory) renameGroup(w http.ResponseWriter, r *http.Request) error {
 
 func (v inventory) deleteGroup(w http.ResponseWriter, r *http.Request) error {
 	ctx, id := r.Context(), r.PathValue("group_id")
+	var closed []storeconfig.IncidentRef
 	if err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
 		g, err := changeableGroup(ctx, tx, id)
 		if err != nil {
@@ -165,7 +166,7 @@ func (v inventory) deleteGroup(w http.ResponseWriter, r *http.Request) error {
 		if g.Hosts > 0 || g.Checks > 0 {
 			return refuse(http.StatusConflict, "group_not_empty")
 		}
-		if _, err := closeRules(ctx, tx, r, id, "rule_disabled", "switched off", now); err != nil {
+		if closed, err = closeRules(ctx, tx, r, id, "rule_disabled", "switched off", now); err != nil {
 			return err
 		}
 		if err := storeconfig.DeleteGroup(ctx, tx, id); err != nil {
@@ -175,6 +176,7 @@ func (v inventory) deleteGroup(w http.ResponseWriter, r *http.Request) error {
 	}); err != nil {
 		return err
 	}
+	v.engine.Closed(ctx, closed)
 	return noContent(w)
 }
 

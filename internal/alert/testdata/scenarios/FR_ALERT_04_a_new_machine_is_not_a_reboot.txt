@@ -1,0 +1,9 @@
+only host_rebooted
+reboot a
+up a
+wait 2m
+expect host_rebooted a none
+wait 20m
+reboot a
+wait 30s
+expect host_rebooted a open

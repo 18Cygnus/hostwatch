@@ -242,35 +242,26 @@ func (v rules) create(w http.ResponseWriter, r *http.Request) error {
 	}); err != nil {
 		return err
 	}
-	v.changed(view.ID, view.Status.State, nil)
+	v.changed(ctx, view.ID, view.Status.State, nil)
 	return respond(w, http.StatusCreated, view)
 }
 
-type ruleStateChanged struct {
-	RuleID string `json:"rule_id"`
-	State  string `json:"state"`
+func (v rules) changed(ctx context.Context, ruleID, state string, closed []storeconfig.IncidentRef) {
+	v.engine.Closed(ctx, closed)
+	v.publish("rule.state_changed", alert.RuleStateChanged{RuleID: ruleID, State: state})
 }
 
-type incidentChanged struct {
-	IncidentID string  `json:"incident_id"`
-	Change     string  `json:"change"`
-	Status     string  `json:"status"`
-	Severity   string  `json:"severity"`
-	HostID     *string `json:"host_id"`
-	CheckID    *string `json:"check_id"`
-}
-
-func (v rules) changed(ruleID, state string, closed []storeconfig.ClosedIncident) {
-	for _, i := range closed {
-		v.publish("incident.changed", incidentChanged{i.ID, "resolved", "resolved", i.Severity, i.HostID, i.CheckID})
-	}
-	v.publish("rule.state_changed", ruleStateChanged{ruleID, state})
-}
-
-func closeRules(ctx context.Context, tx *sqlitex.Tx, r *http.Request, ruleOrScopeID, reason, what string, now time.Time) ([]storeconfig.ClosedIncident, error) {
+func closeRules(ctx context.Context, tx *sqlitex.Tx, r *http.Request, ruleOrScopeID, reason, what string, now time.Time) ([]storeconfig.IncidentRef, error) {
 	p := principalOf(r)
 	return storeconfig.CloseRuleIncidents(ctx, tx, ruleOrScopeID, storeconfig.Closing{Reason: reason, Event: "resolved",
 		Text: "Closed because the rule was " + what, ActorUserID: p.User.ID, ActorLabel: p.Label(), At: now})
+}
+
+func metricOf(p alert.Params) string {
+	if metric, ok := p.(*alert.MetricThresholdParams); ok {
+		return metric.Metric
+	}
+	return ""
 }
 
 func (v rules) update(w http.ResponseWriter, r *http.Request) error {
@@ -281,7 +272,7 @@ func (v rules) update(w http.ResponseWriter, r *http.Request) error {
 	in, ctx, id := body.value, r.Context(), r.PathValue("rule_id")
 	var (
 		view   ruleView
-		closed []storeconfig.ClosedIncident
+		closed []storeconfig.IncidentRef
 		fields []string
 	)
 	if err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
@@ -313,7 +304,7 @@ func (v rules) update(w http.ResponseWriter, r *http.Request) error {
 		case in.Params.value != nil:
 			params = alert.Defaults(alert.Kind(old.Kind))
 		}
-		rule := old
+		rule, metric := old, metricOf(params)
 		if err := in.apply(&rule, params); err != nil {
 			return err
 		}
@@ -373,6 +364,9 @@ func (v rules) update(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
+		if rule.Enabled != old.Enabled || rule.ScopeType != old.ScopeType || rule.ScopeID != old.ScopeID || metricOf(params) != metric {
+			v.engine.Reset(id)
+		}
 		if view, err = v.view(ctx, tx, id, now); err != nil {
 			return err
 		}
@@ -388,14 +382,14 @@ func (v rules) update(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if len(fields) > 0 {
-		v.changed(id, view.Status.State, closed)
+		v.changed(ctx, id, view.Status.State, closed)
 	}
 	return respond(w, http.StatusOK, view)
 }
 
 func (v rules) delete(w http.ResponseWriter, r *http.Request) error {
 	ctx, id := r.Context(), r.PathValue("rule_id")
-	var closed []storeconfig.ClosedIncident
+	var closed []storeconfig.IncidentRef
 	if err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
 		found, err := storeconfig.AlertRules(ctx, tx, id)
 		if err != nil {
@@ -414,11 +408,15 @@ func (v rules) delete(w http.ResponseWriter, r *http.Request) error {
 		if err := storeconfig.DeleteAlertRule(ctx, tx, id); err != nil {
 			return err
 		}
-		return audited(tx, r, now, "alert_rule.delete", "alert_rule", id, map[string]any{"name": found[0].Name, "incidents_closed": len(closed)})
+		if err := audited(tx, r, now, "alert_rule.delete", "alert_rule", id, map[string]any{"name": found[0].Name, "incidents_closed": len(closed)}); err != nil {
+			return err
+		}
+		v.engine.Reset(id)
+		return nil
 	}); err != nil {
 		return err
 	}
-	v.changed(id, "off", closed)
+	v.changed(ctx, id, "off", closed)
 	return noContent(w)
 }
 
