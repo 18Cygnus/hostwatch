@@ -95,7 +95,9 @@ function hubChartHTML(chart, incident){
   const zoneInk = incident.severity === 'crit' ? 'var(--crit)' : 'var(--warn)';
   const note = [chart.note, percent && threshold != null ? `Alert ${incident.metric_key === 'mem_available' ? 'under' : 'above'} ${threshold}%` : ''].filter(Boolean).join(' · ');
   const ticks = [0, 1, 2, 3, 4].map(n => n === 4 && to >= hubNow() - chart.step_seconds * 1000 ? 'now' : clockText(from + (to - from) * n / 4, zone).slice(0, 5));
-  return html`<div class="chart"><div class="row"><h3>${chart.metric_label}</h3><span class="note">${note}</span></div>
+  const head = html`<div class="row"><h3>${chart.metric_label}</h3><span class="note">${note}</span></div>`;
+  if (chart.values.filter(fin).length < 2) return html`<div class="chart">${head}<p class="mu">Too few results yet to draw a line.</p></div>`;
+  return html`<div class="chart">${head}
     <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" aria-label="${chart.metric_label}">
       ${incident.status !== 'resolved' ? html`<rect data-m-fade x="${breach.toFixed(0)}" y="0" width="${(W - breach).toFixed(0)}" height="${H}" style="fill:${zoneInk};opacity:.08"/>` : ''}
       ${threshold != null ? html`<line data-m-fade x1="0" x2="${W}" y1="${(H - threshold / max * H).toFixed(0)}" y2="${(H - threshold / max * H).toFixed(0)}" style="stroke:${zoneInk}" stroke-dasharray="4 4" vector-effect="non-scaling-stroke" opacity=".7"/>` : ''}

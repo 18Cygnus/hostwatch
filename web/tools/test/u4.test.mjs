@@ -664,3 +664,13 @@ test('FR_INC_03 U4_1 an age counts from the last change of state, rounded down',
   assert.match(a.text('.story .kicker'), /Resolved .* · 4 min ago/);
   assert.doesNotMatch(a.all('.story .kicker > span').find((s) => s.textContent.startsWith('Opened')).textContent, /ago/);
 });
+
+test('FR_INC_05 U4_4 one reading is not drawn as an empty chart', async (t) => {
+  const from = Date.now() - 6 * 3600e3;
+  const values = Array.from({ length: 72 }, (_, i) => (i === 71 ? 12 : null));
+  const chart = { metric_label: 'Response time (ms)', note: null, threshold: null, breached_at: new Date().toISOString(), from: new Date(from).toISOString(), to: at(), step_seconds: 300, buckets: values.map((_, i) => new Date(from + i * 300e3).toISOString()), values };
+  const a = await open(t, { incidents: [incident('one')], details: { inc_one: { chart } } });
+  await a.story('one title');
+  assert.match(a.text('.story .chart'), /Response time \(ms\).*Too few results yet to draw a line\./);
+  assert.equal(a.$('.story .chart svg'), null);
+});
