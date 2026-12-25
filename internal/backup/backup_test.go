@@ -57,6 +57,27 @@ func TestFR_BACKUP_02_1_2_5_AnArchiveHoldsTheWholeConfigurationDatabaseAndItsMan
 	}
 }
 
+func TestNFR_17_AC_SEC_20_TheDefaultFolderIsClosedAlsoWhenItWasOpen(t *testing.T) {
+	w := newWorld(t)
+	w.must(os.MkdirAll(w.folder(), 0o700))
+	w.must(os.Chmod(w.folder(), 0o755))
+	w.must(w.backup())
+	if info, err := os.Stat(w.folder()); err != nil || info.Mode().Perm() != 0o700 {
+		t.Fatal(info.Mode(), err)
+	}
+	open := t.TempDir()
+	w.must(os.Chmod(open, 0o755))
+	w.exec("UPDATE backup_settings SET local_dir = ?", open)
+	w.must(w.backup())
+	info, err := os.Stat(open)
+	w.must(err)
+	archive, err := os.Stat(w.s.resolve(*w.last().LocalPath))
+	w.must(err)
+	if info.Mode().Perm() != 0o755 || archive.Mode().Perm() != 0o600 {
+		t.Fatal("a folder the admin chose keeps its mode, its archives are private:", info.Mode(), archive.Mode())
+	}
+}
+
 func TestFR_BACKUP_02_TwoBackupsOfTheSameSecondKeepTheirOwnFiles(t *testing.T) {
 	w := newWorld(t)
 	w.must(w.backup())

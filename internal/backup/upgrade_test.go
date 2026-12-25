@@ -172,22 +172,29 @@ func TestFR_BACKUP_07_B6_AnUpgradeThatFailsAgainAndAgainKeepsTwoArchives(t *test
 	w := newWorld(t)
 	w.exec("UPDATE backup_settings SET keep_count = 1")
 	w.daily(1)
-	w.stop()
-	for i := range 6 {
+	var first string
+	for attempt := range 6 {
+		w.stop()
 		if err := upgrade(t, w.data, w.log, newer(t, failing)); err == nil {
-			t.Fatal("the migration did not fail", i)
+			t.Fatal("the migration did not fail", attempt)
 		}
-	}
-	w.open()
-	var upgrades []string
-	for _, r := range w.runs() {
-		if r.Trigger == "pre_upgrade" && r.LocalDeletedAt == nil {
-			upgrades = append(upgrades, filepath.Base(*r.LocalPath))
+		w.open()
+		var upgrades []string
+		for _, r := range w.runs() {
+			if r.Trigger == "pre_upgrade" && r.LocalDeletedAt == nil {
+				upgrades = append(upgrades, r.ID)
+			}
 		}
-	}
-	want := []string{"backup-20270101T000000Z.tar.gz", "backup-20270101T000000Z-2.tar.gz"}
-	if len(upgrades) != 2 || upgrades[0] != want[0] || len(files(t, w.folder())) != 3 {
-		t.Fatal(upgrades, files(t, w.folder()))
+		if attempt == 0 {
+			first = w.last().ID
+		}
+		want := []string{first, w.last().ID}
+		if attempt == 0 {
+			want = want[:1]
+		}
+		if !slices.Equal(upgrades, want) || len(files(t, w.folder())) != 1+len(want) {
+			t.Fatal(attempt, upgrades, want, files(t, w.folder()))
+		}
 	}
 	w.laws()
 }
