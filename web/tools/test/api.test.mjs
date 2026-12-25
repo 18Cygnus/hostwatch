@@ -321,7 +321,9 @@ test('FR_METRIC_08 L8_7 the Disk card says when the first mount will be full, or
   const card = '/ · 80 of 100 GB';
   assert.equal(hint(['/', null]), card);
   assert.equal(hint(), card);
-  assert.equal(hint(['/', 0]), `${card} · full in under an hour`);
+  assert.equal(hint(['/', 0]), `${card} · almost no space left`);
+  assert.equal(hint(['/', 1]), `${card} · full in under an hour`);
+  assert.equal(hint(['/', 7200], ['/data', 0]), `${card} · /data almost no space left`);
   assert.equal(hint(['/', 3599]), `${card} · full in under an hour`);
   assert.equal(hint(['/', 3600]), `${card} · full in ~1 hour`);
   assert.equal(hint(['/', 3.6 * 3600]), `${card} · full in ~4 hours`);

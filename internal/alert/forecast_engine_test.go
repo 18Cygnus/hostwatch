@@ -265,6 +265,9 @@ func TestFR_ALERT_05_L8_8_ADiskAlreadyFullIsReportedAsFull(t *testing.T) {
 		if got := w.column("SELECT title || ' | ' || lede || ' | ' || note FROM incidents"); !slices.Equal(got, c.want) {
 			t.Error(name, got)
 		}
+		if left := w.engine.FullIn(h.id, "/var"); (left != nil) != (c.want != nil) || left != nil && *left != 0 {
+			t.Error(name, "the card is told", left)
+		}
 	}
 }
 

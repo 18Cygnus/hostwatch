@@ -210,9 +210,12 @@ func (e *Engine) FullIn(hostID, mount string) *int64 {
 		return nil
 	}
 	for _, f := range e.fills(hostID) {
-		if f.Mount == mount && f.Trusted && !f.Stale && f.Left != never {
-			seconds := int64(f.Soon / time.Second)
-			return &seconds
+		switch {
+		case f.Mount != mount:
+		case f.Full && f.judged():
+			return new(int64(0))
+		case f.Trusted && !f.Stale && f.Left != never:
+			return new(max(1, int64(f.Soon/time.Second)))
 		}
 	}
 	return nil

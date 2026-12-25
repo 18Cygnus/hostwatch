@@ -6962,7 +6962,7 @@ components:
           - integer
           - 'null'
           minimum: 0
-          description: Seconds until this mount is full at the current rate. Null when there is no trustworthy forecast.
+          description: Seconds until this mount is full at the current rate, 0 when it has almost no space left. Null when there is no trustworthy forecast.
       required:
       - mount
       - total_bytes

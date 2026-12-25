@@ -55,7 +55,9 @@ function fullHint(latest, shown) {
   for (const disk of latest?.disks ?? []) {
     if (disk.full_in_seconds != null && disk.full_in_seconds <= 30 * 86400 && disk.full_in_seconds < (first?.full_in_seconds ?? Infinity)) first = disk;
   }
-  return first?.full_in_seconds == null ? '' : ` · ${first.mount === shown ? '' : `${shortMount(first.mount)} `}full in ${timeLeft(first.full_in_seconds)}`;
+  if (first?.full_in_seconds == null) return '';
+  const left = first.full_in_seconds === 0 ? 'almost no space left' : `full in ${timeLeft(first.full_in_seconds)}`;
+  return ` · ${first.mount === shown ? '' : `${shortMount(first.mount)} `}${left}`;
 }
 
 /** @param {Host} host @param {{now: () => number, zone: string}} clock */
