@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/agentapi"
@@ -87,9 +90,12 @@ func answering(writers map[string]writer) error {
 func within(budget time.Duration, writers map[string]writer, write func(*sqlitex.Tx) error) error {
 	ctx, cancel := context.WithTimeout(context.Background(), budget)
 	defer cancel()
-	results := make(chan error, len(writers))
-	for name, w := range writers {
-		go func() {
+	names := slices.Sorted(maps.Keys(writers))
+	errs := make([]error, len(names))
+	var all sync.WaitGroup
+	for i, name := range names {
+		w := writers[name]
+		all.Go(func() {
 			done := make(chan error, 1)
 			go func() { done <- w.Do(ctx, write) }()
 			var err error
@@ -99,14 +105,10 @@ func within(budget time.Duration, writers map[string]writer, write func(*sqlitex
 				err = ctx.Err()
 			}
 			if err != nil {
-				err = fmt.Errorf("%s: %w", name, err)
+				errs[i] = fmt.Errorf("%s: %w", name, err)
 			}
-			results <- err
-		}()
+		})
 	}
-	var errs []error
-	for range writers {
-		errs = append(errs, <-results)
-	}
+	all.Wait()
 	return errors.Join(errs...)
 }

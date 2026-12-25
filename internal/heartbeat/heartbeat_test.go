@@ -179,6 +179,30 @@ func TestFR_HUB_14_AC_SEC_17_AnUnhealthyHubDoesNotCall(t *testing.T) {
 	}
 }
 
+func TestFR_HUB_14_ASkipThatCannotBeStoredIsStillLoggedOnce(t *testing.T) {
+	w := newWorld(t)
+	w.store(t, w.url)
+	if err := w.db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec("CREATE TRIGGER full BEFORE INSERT ON metrics_meta BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	why := errors.New("metrics.db: no space left on device")
+	w.sick.Store(&why)
+	for range 3 {
+		w.sender.Beat(t.Context())
+	}
+	if n := strings.Count(w.logs.String(), "level=WARN"); n != 1 || w.published.Load() != 0 {
+		t.Fatal(n, w.logs)
+	}
+	w.sick.Store(nil)
+	w.sender.Beat(t.Context())
+	if w.calls.Load() != 1 || !strings.Contains(w.logs.String(), "heartbeat result not stored") || w.published.Load() != 0 {
+		t.Fatal(w.calls.Load(), w.logs)
+	}
+}
+
 func TestFR_HUB_05_AFailedCallIsRecordedAndForgottenWhenItWorksAgain(t *testing.T) {
 	w := newWorld(t)
 	w.store(t, w.url)

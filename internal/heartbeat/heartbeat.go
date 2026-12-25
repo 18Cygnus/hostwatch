@@ -89,7 +89,7 @@ func (s *Sender) Beat(ctx context.Context) {
 	}
 	if sick := s.Health(ctx); sick != nil {
 		s.report(ctx, "heartbeat not sent, the hub is not healthy", sick.Error())
-		s.record(ctx, sealed, func(tx *sqlitex.Tx, now int64) error {
+		_ = s.record(ctx, sealed, func(tx *sqlitex.Tx, now int64) error {
 			return storemetrics.HeartbeatSkipped(ctx, tx, sick.Error(), now)
 		})
 		return
@@ -103,9 +103,11 @@ func (s *Sender) Beat(ctx context.Context) {
 		s.trouble = ""
 		s.Log.Info("heartbeat works again")
 	}
-	s.record(ctx, sealed, func(tx *sqlitex.Tx, now int64) error {
+	if err := s.record(ctx, sealed, func(tx *sqlitex.Tx, now int64) error {
 		return storemetrics.HeartbeatCalled(ctx, tx, reason, now)
-	})
+	}); err != nil {
+		s.report(ctx, "heartbeat result not stored", err.Error())
+	}
 }
 
 func (s *Sender) report(ctx context.Context, what, why string) {
@@ -115,7 +117,7 @@ func (s *Sender) report(ctx context.Context, what, why string) {
 	}
 }
 
-func (s *Sender) record(ctx context.Context, sealed []byte, write func(*sqlitex.Tx, int64) error) {
+func (s *Sender) record(ctx context.Context, sealed []byte, write func(*sqlitex.Tx, int64) error) error {
 	err := s.DB.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
 		current, err := s.stored(ctx)
 		if err != nil || !bytes.Equal(current, sealed) {
@@ -123,9 +125,8 @@ func (s *Sender) record(ctx context.Context, sealed []byte, write func(*sqlitex.
 		}
 		return write(tx, s.Clock.Now().Unix())
 	})
-	if err != nil {
-		s.report(ctx, "heartbeat result not stored", err.Error())
-		return
+	if err == nil {
+		s.Publish("hub.status_changed", struct{}{})
 	}
-	s.Publish("hub.status_changed", struct{}{})
+	return err
 }

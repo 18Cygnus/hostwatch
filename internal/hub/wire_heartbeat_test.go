@@ -123,6 +123,19 @@ func TestFR_HUB_14_B4_02_AFrozenWriterIsNotHealthy(t *testing.T) {
 	}
 }
 
+type failingWriter struct{}
+
+func (failingWriter) Do(context.Context, func(*sqlitex.Tx) error) error { return os.ErrPermission }
+
+func TestFR_HUB_14_TheReasonReadsTheSameEveryTime(t *testing.T) {
+	for range 50 {
+		err := within(time.Second, map[string]writer{"metrics.db": failingWriter{}, "hostwatch.db": failingWriter{}}, rewrite)
+		if want := "hostwatch.db: permission denied\nmetrics.db: permission denied"; err == nil || err.Error() != want {
+			t.Fatal(err)
+		}
+	}
+}
+
 type stoppable struct {
 	*clock.Fake
 	stopped atomic.Int64
