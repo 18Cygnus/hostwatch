@@ -43,7 +43,7 @@ function incidentsData(){
       const list = base === 'open||' && want <= 200 && STORE.state.incidents ? {base, want, shared: true}
         : had?.list.base === base && had.list.want === want && !fresh('list') ? had.list : await readList(get, base, want);
       const pick = id ?? listOf(list).items[0]?.id;
-      const detail = !pick ? null : had?.detail?.id === pick && !fresh('detail') ? had.detail : await readDetail(get, pick).catch(error => { HUB_INC = {list, detail: HUB_INC?.detail}; throw error; });
+      const detail = !pick ? null : had?.detail?.id === pick && !fresh('detail') ? had.detail : await readDetail(get, pick).catch(error => { if (base === listBase()) HUB_INC = {list, detail: HUB_INC?.detail}; throw error; });
       return {list, detail};
     }};
 }
@@ -60,7 +60,7 @@ function holdMoved({id, status}){
   setTimeout(() => { SHIFTED.delete(id); render(); }, SETTLE_MS);
 }
 function paintIncidents(s){
-  if (!s.me){ HUB_INC = null; STEP_WANT.clear(); Object.assign(INB, {q: '', typed: '', want: INC_PAGE}); }
+  if (!s.me){ HUB_INC = null; STEP_WANT.clear(); Object.assign(INB, {q: '', typed: '', want: INC_PAGE, guess: null}); }
   else if (s.screen?.key.startsWith('incidents/') && s.screen.data) HUB_INC = s.screen.data;
   const detail = HUB_INC?.detail;
   if (detail?.incident && detail.id === S.inc) holdMoved(detail.incident);
@@ -73,7 +73,7 @@ function paintIncidents(s){
     }
   }
   if (S.route === 'incidents' && s.phase === 'ready' && S.scope !== 'All' && !groupIdOf(S.scope)) S.scope = 'All';
-  if (INB.guess && s.screen?.data && s.screen.last === undefined){
+  if (INB.guess && s.screen?.data && !s.screen.error && s.screen.last === undefined){
     if (S.inc === INB.guess && !listOf(HUB_INC.list).items.some(i => i.id === S.inc)) S.inc = null;
     INB.guess = null;
   }
@@ -106,6 +106,7 @@ function holdRows(){
   };
 }
 function hubRouteIncident(id){
+  if (id) INB.guess = null;
   if (!id && S.backTab){ S.tab = S.backTab; S.backTab = null; }
   const view = document.getElementById('view');
   if (id && (id !== S.inc || !mIncOpen || enterInc)){

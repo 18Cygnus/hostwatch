@@ -658,3 +658,99 @@ test('FR_INC_07 Z3 a row never opened holds the story shown before on a desktop,
     await until(() => a.$('.story .sk-page') && !a.$('.story[inert]'), 'the skeleton', 1000);
   }
 });
+
+for (const status of [429, 504]) {
+  test(`FR_INC_07 Q1 a ${status} on the fresh read does not leave the guessed row on screen for good`, async (t) => {
+    const a = await inbox(t, two());
+    a.tab('ack');
+    await a.shows('first ack');
+    await sleep(200);
+    a.tab('open');
+    await a.shows('open one');
+    a.hub.move(a.hub.incidents[1], 'resolved', ada);
+    await sleep(400);
+    a.hub.routes['GET /api/v1/incidents/summary'] = () => (status === 429 ? problem(429, 'rate_limited', {}, { 'Retry-After': '1' }) : new Response('<html>504</html>', { status }));
+    a.tab('ack');
+    await until(() => a.app.run('!!STORE.state.screen.error'), 'the refusal', 4000);
+    delete a.hub.routes['GET /api/v1/incidents/summary'];
+    await until(() => a.titles().join() === 'second ack' && a.$('.story h1')?.textContent === 'second ack', 'the fresh list and its story', 9000);
+    assert.equal(a.$('.inbox [aria-current=true] .ttl').textContent, 'second ack');
+  });
+}
+
+test('FR_INC_07 Q2 a row tapped on a phone before the fresh list arrives stays on screen', async (t) => {
+  const a = await inbox(t, two());
+  a.app.window.matchMedia = (query) => ({ matches: query === '(max-width: 640px)', addEventListener() {}, removeEventListener() {} });
+  await a.app.go('#/overview');
+  await a.app.go('#/incidents');
+  await sleep(200);
+  a.tab('ack');
+  await until(() => a.titles().join() === 'first ack,second ack', 'the acknowledged tab');
+  await sleep(200);
+  a.tab('open');
+  await until(() => a.titles().join() === 'open one', 'the open tab');
+  await sleep(200);
+  a.hub.move(a.hub.incidents[1], 'resolved', ada);
+  await sleep(400);
+  let release_;
+  const gate = new Promise((resolve) => { release_ = resolve; });
+  a.hub.routes['GET /api/v1/incidents'] = async (init) => {
+    await gate;
+    delete a.hub.routes['GET /api/v1/incidents'];
+    return a.hub.fetch('/api/v1/incidents?status=ack&limit=50', init);
+  };
+  a.tab('ack');
+  await flush();
+  a.$('.inbox [data-arg=inc_a]').click();
+  await flush();
+  assert.equal(a.$('.story h1').textContent, 'first ack');
+  release_();
+  await until(() => a.titles().join() === 'second ack', 'the fresh list');
+  await sleep(300);
+  assert.equal(a.$('.story h1').textContent, 'first ack');
+  assert.equal(a.app.window.location.hash, '#/incidents/inc_a');
+});
+
+test('FR_INC_07 Q3 a read given up for a tab already left does not overwrite the list on screen', async (t) => {
+  const a = await inbox(t);
+  a.tab('ack');
+  await a.shows('acknowledged one');
+  a.tab('resolved');
+  await a.shows('resolved one');
+  a.tab('open');
+  await a.shows('open one');
+  let asked = 0;
+  const held = (init) => {
+    asked += 1;
+    return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
+  };
+  for (const id of ['inc_new', 'inc_mine', 'inc_old']) a.hub.routes[`GET /api/v1/incidents/${id}`] = held;
+  a.tab('ack');
+  await sleep(300);
+  assert.equal(asked, 1);
+  a.tab('resolved');
+  await sleep(600);
+  assert.deepEqual([a.titles(), a.skeleton()], [['resolved one'], 0]);
+});
+
+test('FR_UI_03 SHOULD a row still guessed at sign-out does not stop the page after signing in again', async (t) => {
+  const a = await inbox(t, two());
+  a.tab('ack');
+  await a.shows('first ack');
+  await sleep(200);
+  a.tab('open');
+  await a.shows('open one');
+  await sleep(200);
+  a.hang();
+  a.tab('ack');
+  await flush();
+  await a.app.go('#/settings');
+  await sleep(200);
+  await a.app.run('STORE.signedOut()');
+  for (const path of Object.keys(a.hub.routes)) if (path.includes('incidents')) delete a.hub.routes[path];
+  a.hub.signedIn = true;
+  await a.app.run('STORE.load()');
+  await a.app.go('#/alerts');
+  await sleep(300);
+  a.app.run('paintStore()');
+});
