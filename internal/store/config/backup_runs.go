@@ -72,7 +72,7 @@ func BackupFailed(ctx context.Context, tx *sqlitex.Tx, id, code string, now int6
 }
 
 func ScheduledBackups(ctx context.Context, tx *sqlitex.Tx, from, to int64) (done, attempts int, err error) {
-	err = tx.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE status <> 'failed' OR error IS NOT 'interrupted'), count(*)
+	err = tx.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE status <> 'failed'), count(*)
 		FROM backup_runs WHERE trigger = 'scheduled' AND started_at >= ? AND started_at < ?`, from, to).Scan(&done, &attempts)
 	return done, attempts, err
 }

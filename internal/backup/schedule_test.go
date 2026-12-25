@@ -182,19 +182,19 @@ func TestFR_BACKUP_03_ABackupDatedInTheFutureDoesNotPutOffALateOne(t *testing.T)
 	}
 }
 
-func TestFR_BACKUP_03_AFailedRunIsNotRepeatedButAnInterruptedOneIs(t *testing.T) {
+func TestFR_BACKUP_03_AFailedOrInterruptedRunIsMadeAgainThreeTimesAtMost(t *testing.T) {
 	w := newWorld(t)
 	w.exec("UPDATE backup_settings SET local_dir = '/nowhere/at/all'")
 	w.at(day(1, 2, 3, 0))
 	if err := w.s.scheduled(context.Background()); err == nil {
 		t.Fatal("no error")
 	}
-	w.at(day(1, 2, 3, 5))
-	w.wake()
-	if len(w.runs()) != 1 {
-		t.Fatal(len(w.runs()))
-	}
 	w.exec("UPDATE backup_settings SET local_dir = 'backups'")
+	w.at(day(1, 2, 3, 10))
+	w.wake()
+	if len(w.runs()) != 2 || w.last().Status != "ok" {
+		t.Fatal("the disk is back, the backup is not", w.runs())
+	}
 	for i := range 3 {
 		w.at(day(1, 3, 3, i))
 		run, err := w.s.begin(context.Background(), "scheduled", nil, nil)
@@ -207,7 +207,7 @@ func TestFR_BACKUP_03_AFailedRunIsNotRepeatedButAnInterruptedOneIs(t *testing.T)
 	}
 	w.at(day(1, 3, 4, 0))
 	w.wake()
-	if len(w.runs()) != 4 {
+	if len(w.runs()) != 5 {
 		t.Fatal("a backup that was interrupted three times is tried again the same day", len(w.runs()))
 	}
 	w.at(day(1, 4, 3, 0))
@@ -218,7 +218,7 @@ func TestFR_BACKUP_03_AFailedRunIsNotRepeatedButAnInterruptedOneIs(t *testing.T)
 	w.s.finish(cancelled, run)
 	w.at(day(1, 4, 3, 10))
 	w.wake()
-	if w.last().Status != "ok" || len(w.runs()) != 6 {
+	if w.last().Status != "ok" || len(w.runs()) != 7 {
 		t.Fatal("an interrupted backup was not made again", w.last().Status, len(w.runs()))
 	}
 }
