@@ -50,6 +50,7 @@ type slot struct {
 	check      storeconfig.Check
 	due, ready time.Duration
 	attempt    int
+	lost       bool
 }
 
 type job struct {
@@ -70,7 +71,6 @@ type Scheduler struct {
 	plan    map[string]*slot
 	probing map[string]bool
 	workers int
-	lost    bool
 }
 
 func NewScheduler(ctx context.Context, o Options) *Scheduler {
@@ -192,20 +192,11 @@ func (s *Scheduler) moving() bool {
 	defer s.mu.Unlock()
 	now := s.Timers.Elapsed()
 	for _, sl := range s.plan {
-		if now-sl.ready > stuckAfter {
+		if sl.lost || now-sl.ready > stuckAfter {
 			return false
 		}
 	}
-	return !s.lost
-}
-
-func (s *Scheduler) stored(lost bool) {
-	s.mu.Lock()
-	s.lost = lost
-	s.mu.Unlock()
-	if !lost {
-		s.Beat()
-	}
+	return true
 }
 
 func (s *Scheduler) idle() time.Duration {
@@ -223,18 +214,18 @@ func (s *Scheduler) idle() time.Duration {
 func (s *Scheduler) work(ctx context.Context, j job) {
 	result := s.Probe(ctx, SpecOf(j.check))
 	again := !result.OK && result.Error != ICMPNotPermitted && j.attempt < j.check.Retries
+	lost := false
 	if ctx.Err() == nil && !again {
 		_, err := s.record(ctx, j.check, result, false)
-		lost := err != nil && !errors.Is(err, errStale) && !errors.Is(err, storeconfig.ErrNotFound)
+		lost = err != nil && !errors.Is(err, errStale) && !errors.Is(err, storeconfig.ErrNotFound)
 		if lost {
 			s.report(ctx, "a check result was not stored", err, "check_id", j.check.ID)
 		}
-		s.stored(lost)
 	}
-	s.finish(j, again)
+	s.finish(j, again, lost)
 }
 
-func (s *Scheduler) finish(j job, again bool) {
+func (s *Scheduler) finish(j job, again, lost bool) {
 	s.mu.Lock()
 	s.workers--
 	if sl := s.plan[j.check.ID]; sl == j.slot {
@@ -246,7 +237,7 @@ func (s *Scheduler) finish(j job, again bool) {
 			if sl.due += step; sl.due <= now {
 				sl.due += (now-sl.due)/step*step + step
 			}
-			sl.attempt, sl.ready = 0, sl.due
+			sl.attempt, sl.ready, sl.lost = 0, sl.due, lost
 		}
 	}
 	s.mu.Unlock()

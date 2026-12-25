@@ -9,20 +9,12 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-func (w *sched) beats(t *testing.T, during func()) int {
-	t.Helper()
-	n := 0
-	w.Beat = func() { n++ }
-	during()
-	return n
-}
-
-func TestFR_HUB_14_AStoredResultIsABeatAndALostOneIsNot(t *testing.T) {
+func TestFR_HUB_14_ALostResultIsNoWorkUntilItIsStored(t *testing.T) {
 	w := newSched(t, 4)
 	w.add(1)
 	w.add(2)
-	if n := w.beats(t, func() { w.turn() }); n != 2 || !w.moving() {
-		t.Fatal("two stored results: ", n, w.moving())
+	if w.turn(); !w.moving() {
+		t.Fatal("two stored results")
 	}
 	w.exec("UPDATE checks SET name = name")
 	full := func(sql string) {
@@ -35,12 +27,36 @@ func TestFR_HUB_14_AStoredResultIsABeatAndALostOneIsNot(t *testing.T) {
 		}
 	}
 	full("CREATE TRIGGER full BEFORE INSERT ON check_results BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END")
-	if n := w.beats(t, func() { w.after(time.Minute) }); n != 0 || w.moving() {
-		t.Fatal("nothing can be stored: ", n, w.moving())
+	if w.after(time.Minute); w.moving() {
+		t.Fatal("nothing can be stored")
 	}
 	full("DROP TRIGGER full")
-	if n := w.beats(t, func() { w.after(time.Minute) }); n != 2 || !w.moving() {
-		t.Fatal("stored again: ", n, w.moving())
+	if w.after(time.Minute); !w.moving() {
+		t.Fatal("stored again")
+	}
+}
+
+func TestFR_HUB_14_ALostResultGoesWithItsCheckAndOnlyWithIt(t *testing.T) {
+	w := newSched(t, 4)
+	lost := w.add(1)
+	full := func(sql string) {
+		t.Helper()
+		if err := w.DB.Metrics.Writer.Do(w.ctx, func(tx *sqlitex.Tx) error {
+			_, err := tx.Exec(sql)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	full("CREATE TRIGGER full BEFORE INSERT ON check_results WHEN NEW.check_id = '" + lost + "' BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END")
+	w.turn()
+	w.add(2)
+	if w.after(time.Minute); w.moving() {
+		t.Fatal("another check stored its result, this one still cannot")
+	}
+	w.exec("UPDATE checks SET paused_at = 1 WHERE id = ?", lost)
+	if w.after(time.Minute); !w.moving() {
+		t.Fatal("the check whose result was lost is paused")
 	}
 }
 
