@@ -13,6 +13,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/alert/dispatch"
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/ids"
+	"github.com/18cygnus/hostwatch/internal/notify"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -702,6 +703,15 @@ func TestFR_NOTIF_08_L7_4_AStormOfHostsIsSummedUpPastTheLimit(t *testing.T) {
 		t.Fatal(got)
 	}
 	want(t, "timeline", s.timeline(incidents[44]), []string{"notified: Alert included in a summary sent to phone"})
+	summary := s.net.received()[30].body
+	for i, id := range incidents[30:] {
+		if part := fmt.Sprintf("\n\nhost%d stopped reporting\nHost: host%d\nDuration: 1m\nhttps://hub.example/#/incidents/%s\n", i+30, i+30, id); !strings.Contains(summary, part) {
+			t.Fatalf("no %q in\n%s", part, summary)
+		}
+	}
+	if !strings.HasPrefix(summary, "Severity: critical\nhttps://hub.example/#/incidents\n") || strings.Count(summary, "- Open the provider console") != 1 {
+		t.Fatal(summary)
+	}
 }
 
 func TestFR_NOTIF_05_L7_8_TheMessageSaysWhatWhereAndHowBadAndLinksTheIncident(t *testing.T) {
@@ -905,4 +915,9 @@ func TestFR_NOTIF_05_ARunbookSharedByTheAlertsOfAMessageIsWrittenOnce(t *testing
 	if body := s.net.received()[0].body; strings.Count(body, "- Open the provider console") != 1 {
 		t.Fatal(body)
 	}
+}
+
+func TestFR_NOTIF_06_MergedRecoveriesKeepTheUrgencyOfTheirRule(t *testing.T) {
+	got := notify.Together([]notify.Message{{Event: notify.Resolved, Urgency: "today"}, {Event: notify.Resolved, Urgency: "wake"}}, false)
+	want(t, "urgency and event", []string{got.Urgency, string(got.Event)}, []string{"wake", "resolved"})
 }

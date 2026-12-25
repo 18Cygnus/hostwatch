@@ -36,3 +36,5 @@ func (o *Outbox) Finish(ctx context.Context, elapsed time.Duration) {
 }
 
 func (o *Outbox) Recall(ctx context.Context, elapsed time.Duration) { o.recall(ctx, elapsed) }
+
+var Together = together

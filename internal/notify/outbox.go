@@ -360,7 +360,6 @@ func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel,
 		summary: slices.ContainsFunc(batch, func(q storemetrics.Queued) bool { return q.GroupKey != batch[0].GroupKey }) ||
 			len(batch) > 1 && batch[0].GroupKey == ""}
 	var messages []Message
-	var link string
 	err := o.db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) error {
 		for _, q := range batch {
 			payload, err := storemetrics.Payload(ctx, tx, q.ID)
@@ -383,9 +382,6 @@ func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel,
 		}
 		return nil
 	})
-	if err == nil && d.summary {
-		link, err = storeconfig.PublicURL(ctx, o.db.Hostwatch.Reader)
-	}
 	if err != nil {
 		if ctx.Err() == nil {
 			o.troubled("notification not read", err)
@@ -397,27 +393,27 @@ func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel,
 		return
 	}
 	message := messages[0]
-	switch {
-	case d.summary:
-		message = summarize(batch, link)
-	case len(messages) > 1:
-		message = together(messages)
+	if len(messages) > 1 {
+		message = together(messages, d.summary)
 	}
 	l.sending = true
 	o.flying++
 	o.workers.Go(func() { o.deliver(ctx, config, message, d) })
 }
 
-func together(messages []Message) Message {
+func together(messages []Message, summary bool) Message {
 	loud := map[bool]int{true: 1}
 	slices.SortStableFunc(messages, func(a, b Message) int { return cmp.Compare(loud[wakes(b)], loud[wakes(a)]) })
-	out := messages[0]
-	out.Alerts = nil
+	out, unresolved := messages[0], 0
+	out.Urgency, out.Alerts = "today", nil
 	for _, m := range messages {
-		if m.Urgency == "wake" {
-			out.Urgency = m.Urgency
+		if wakes(m) || !summary && m.Event == Resolved && m.Urgency == "wake" {
+			out.Urgency = "wake"
 		}
-		if m.Event == Firing {
+		if m.Event != Resolved {
+			unresolved++
+		}
+		if m.Event == Firing || out.Event == Resolved {
 			out.Event = m.Event
 		}
 		for _, a := range m.Alerts {
@@ -425,39 +421,21 @@ func together(messages []Message) Message {
 			out.Alerts = append(out.Alerts, a)
 		}
 	}
-	if len(out.Alerts) == 0 {
-		return out
-	}
-	where := ""
-	if host := out.Alerts[0].Host; host != "" {
-		where = " on " + host
-	}
-	out.Title = fmt.Sprintf("%d alerts%s: %s", len(messages), where, out.Title)
 	if i := strings.LastIndex(out.Link, "/"); i >= 0 {
 		out.Link = out.Link[:i]
 	}
-	return out
-}
-
-func summarize(batch []storemetrics.Queued, link string) Message {
-	out := Message{Event: Resolved, Urgency: "today", Link: link}
-	if batch[0].Wakes == 1 {
-		out.Urgency = "wake"
+	n, where := cmp.Or(unresolved, len(messages)), ""
+	if len(out.Alerts) > 0 && out.Alerts[0].Host != "" {
+		where = " on " + out.Alerts[0].Host
 	}
-	alerts := 0
-	for _, q := range batch {
-		if q.Kind != string(Resolved) {
-			out.Event, alerts = Firing, alerts+1
-		}
+	switch {
+	case !summary:
+		out.Title = fmt.Sprintf("%d alerts%s: %s", n, where, out.Title)
+	case n == 1:
+		out.Title = "1 more alert, open the dashboard"
+	default:
+		out.Title = fmt.Sprintf("%d more alerts, open the dashboard", n)
 	}
-	if alerts == 0 {
-		alerts = len(batch)
-	}
-	noun := "alerts"
-	if alerts == 1 {
-		noun = "alert"
-	}
-	out.Title = fmt.Sprintf("%d more %s, open the dashboard", alerts, noun)
 	return out
 }
 

@@ -247,6 +247,9 @@ func (s *law) delivered() {
 	got := s.net.received()
 	for _, m := range got[s.heard:] {
 		var incidents []string
+		if strings.Contains(m.title, " more alert") {
+			m.body = ""
+		}
 		for _, found := range linked.FindAllStringSubmatch(m.body, -1) {
 			if !slices.Contains(incidents, found[1]) {
 				incidents = append(incidents, found[1])

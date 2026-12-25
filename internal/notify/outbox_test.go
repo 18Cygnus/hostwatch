@@ -543,7 +543,9 @@ func TestFR_NOTIF_08_TheSummaryLinksToTheDashboardAndWakesOnlyForAWakeAlert(t *t
 		{"one alert", "today", 1, 3, "1 more alert, open the dashboard", "3", false},
 	} {
 		w := newQueueWorld(t)
-		w.config("UPDATE hub_settings SET public_url = 'https://hub.example'")
+		linked := func(n *storemetrics.Notice) {
+			n.Payload = append(n.Payload[:len(n.Payload)-1], `,"link":"https://hub.example/#/incidents/inc_1"}`...)
+		}
 		phone := w.channel("phone")
 		var old []string
 		for range c.over {
@@ -555,15 +557,15 @@ func TestFR_NOTIF_08_TheSummaryLinksToTheDashboardAndWakesOnlyForAWakeAlert(t *t
 		flood(w, phone, "today", 30-c.over)
 		for _, incident := range old {
 			w.resolve(incident)
-			w.enqueue(phone, incident, "resolved", 0)
+			w.enqueue(phone, incident, "resolved", 0, linked)
 		}
 		for range c.firing {
-			w.enqueue(phone, w.incident(c.urgency), "firing", 0)
+			w.enqueue(phone, w.incident(c.urgency), "firing", 0, linked)
 		}
 		w.run(2*time.Minute, time.Second)
 		got := w.net.received()
 		summary := got[len(got)-1]
-		if len(got) != 31 || summary.title != c.title || summary.priority != c.priority || !strings.HasSuffix(summary.body, "https://hub.example") {
+		if len(got) != 31 || summary.title != c.title || summary.priority != c.priority || !strings.HasSuffix(summary.body, "https://hub.example/#/incidents") {
 			t.Fatal(c.name, len(got), summary)
 		}
 		want(t, c.name, w.timeline(old[0])[1:], []string{"notified: Recovery included in a summary sent to phone"})
