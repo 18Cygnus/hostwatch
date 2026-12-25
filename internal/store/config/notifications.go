@@ -91,7 +91,7 @@ func Notifiables(ctx context.Context, tx *sqlitex.Tx, recoveredAfter int64) ([]N
 			i.reopened_count = 0 AND i.notify_count = 0 AND i.held_since IS NULL AND NOT EXISTS (SELECT 1 FROM incident_events e
 				WHERE e.incident_id = i.id AND e.type IN ('notified', 'repeated', 'notification_failed', 'note')),
 			(SELECT json_group_array(c.id) FROM alert_rule_channels a JOIN notification_channels c ON c.id = a.channel_id
-				WHERE a.rule_id = i.rule_id AND c.enabled AND NOT c.needs_reentry),
+				WHERE a.rule_id = i.rule_id AND c.enabled),
 			(SELECT json_group_array(DISTINCT channel_id) FROM incident_events
 				WHERE incident_id = i.id AND type IN ('notified', 'repeated') AND channel_id IS NOT NULL)
 		FROM incidents i LEFT JOIN alert_rules r ON r.id = i.rule_id

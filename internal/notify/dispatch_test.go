@@ -797,14 +797,16 @@ func TestFR_NOTIF_06_ARecoveryHeldBackByTheLimitStaysItsOwnMessage(t *testing.T)
 	}
 }
 
-func TestFR_ALERT_06_D1_OnlyLiveChannelsGetARow(t *testing.T) {
+func TestFR_HUB_04_D1_AChannelThatNeedsReentryLeavesATraceAndOneTurnedOffIsLeftOut(t *testing.T) {
 	s := newSender(t)
 	phone, off, lost := s.channel("phone"), s.channel("off"), s.channel("lost")
 	s.config("UPDATE notification_channels SET enabled = 0 WHERE id = ?", off)
 	s.config("UPDATE notification_channels SET needs_reentry = 1 WHERE id = ?", lost)
-	s.fire(hostOffline, "web", "web stopped reporting")
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.elapse(time.Minute, time.Second)
-	want(t, "rows", s.rows(s.db.Metrics, "SELECT channel_id FROM notification_outbox"), []string{phone})
+	want(t, "rows", s.rows(s.db.Metrics, "SELECT channel_id FROM notification_outbox"), []string{phone, lost})
+	want(t, "timeline", s.timeline(incident), []string{"note: Alert not sent to lost: the channel needs its settings entered again",
+		"notified: Alert sent to phone"})
 }
 
 func TestFR_ALERT_06_D2_AnIncidentReopenedBeforeItWasEverToldSendsNoFiring(t *testing.T) {
@@ -876,4 +878,16 @@ func TestFR_NOTIF_05_D4_ARecoveryWaitingWhenTheIncidentIsClosedByHandIsNotSent(t
 	s.elapse(time.Minute, time.Second)
 	want(t, "messages", s.sent(), []string{"30s phone p5 web stopped reporting"})
 	want(t, "timeline", s.timeline(incident)[1:], []string{"reopened: Reopened", "note: Recovery not sent to phone: the incident was reopened"})
+}
+
+func TestFR_HUB_04_D4_ARecoveryAChannelCannotSendIsDroppedOnce(t *testing.T) {
+	s := newSender(t)
+	phone := s.channel("phone")
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(time.Minute, time.Second)
+	s.config("UPDATE notification_channels SET needs_reentry = 1 WHERE id = ?", phone)
+	s.recover(incident)
+	s.elapse(time.Hour, 15*time.Second)
+	want(t, "timeline", s.timeline(incident), []string{"notified: Alert sent to phone",
+		"note: Recovery not sent to phone: the channel needs its settings entered again"})
 }
