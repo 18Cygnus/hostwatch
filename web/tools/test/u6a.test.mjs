@@ -1354,3 +1354,49 @@ test('FR_UI_04 U6a_7 a channel of a kind this page does not know is listed, not 
   assert.ok(a.$('[data-act=atest][data-arg=chn_pager]'));
   assert.ok(a.$('[data-act=chedit][data-arg=chn_phone]'));
 });
+
+test('FR_NOTIF_03 U6a_3 a failure is marked as one, in the row and in the step after adding, with its own reason', async (t) => {
+  const a = await open(t);
+  a.hub.testResult = { ok: false, latency_ms: 5, http_status: 403, error: 'http_4xx (403)' };
+  await a.channelsTab();
+  await a.press('[data-act=newchan]');
+  await until(() => a.$('#ch-save'), 'the form');
+  a.$('#ch-save').click();
+  await a.press('#ch-test');
+  await until(() => a.text('#ch-result').includes('Failed'), 'the result');
+  assert.match(a.text('#ch-result'), /ntfy refused it.*HTTP 403/);
+  assert.ok(a.$('#ch-result .si.crit'));
+  assert.equal(a.$('#ch-result .si.ok'), null);
+  await a.press('#ch-done');
+  await until(() => a.text('.a-res').includes('Failed'), 'the row');
+  assert.ok(a.$('.a-res .si.crit'));
+  assert.equal(a.$('.a-res .si.ok'), null);
+});
+
+test('FR_ALERT_15 U6a_6 a value exactly at the threshold is not over the line, above or below', async (t) => {
+  const ram = rule('ram', { for_seconds: 0, params: { metric: 'mem_available', operator: 'below', threshold: 10, clear_threshold: 15 } });
+  const a = await open(t, { rules: [disk(), ram], values: { disk: [['db-1', 90]], mem_available: [['db-1', 10]] } });
+  for (const [id, name] of [['disk', 'Disk almost full'], ['ram', 'ram']]) {
+    await a.app.go(`#/alerts/rul_${id}`);
+    await until(() => a.text('.udet h2') === name && a.text('#aguard').includes('Nothing in scope'), id);
+  }
+});
+
+test('FR_NOTIF_02 U6a_2 a new ntfy topic is sent beside its server', async (t) => {
+  const a = await open(t, { channels: [phone({ config: { base_url: 'https://ntfy.example.net' } })] });
+  await a.channelsTab();
+  await a.press('[data-act=chedit]');
+  await until(() => a.$('#ch-topic'), 'the form');
+  a.type('#ch-topic', 'other_topic');
+  a.$('#ch-save').click();
+  await until(() => calls(a.hub, 'PATCH /api/v1/channels/chn_phone').length === 1, 'saved');
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/channels/chn_phone')[0].body, { config: { topic: 'other_topic', base_url: 'https://ntfy.example.net' } });
+});
+
+test('FR_HUB_07 U6a_5 a deleted host refreshes the rules that spoke of it', async (t) => {
+  const a = await open(t, { rules: [disk()] });
+  await pause(500);
+  a.hub.rules[0].name = 'closed with its host';
+  a.hub.push('host.deleted', { host_id: 'hst_web-1' });
+  await until(() => a.text('.arow').includes('closed with its host'), 'read again');
+});

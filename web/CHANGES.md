@@ -147,12 +147,16 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 `js/28-alerts-hub.js` draws the rule detail, the rule editor, the Channels tab and the channel forms of a release build on the styles of the prototype; the rule list, its groups and the status line are the prototype's, fed by `ruleRow` in `js/api/adapters.js`. The dev build keeps the prototype's own screens. Differences from the prototype:
 
 - Mute, the Maintenance tab, quiet hours, the heartbeat lines and "From a log line" wait in `PENDING` (`mute`, `maintenance`, `quiet`, `heartbeat`, `logrule`). The backtest card is a card of the real firings of the last 7 days, and there is no YAML view.
-- The RAM rule a new hub ships switched off is offered under "Suggested, off" until it is first switched on.
-- "Fires right now" comes from `POST /alert-rules/preview`, asked once per metric and scope with the loosest threshold and narrowed in the page, so typing does not meet the rate limit.
+- The RAM rule a new hub ships switched off is offered under "Suggested, off" until it is first switched on. A built-in rule that was deleted is offered there again.
+- The backup rule stays out of every list and count until the Backups page exists (`PENDING` `backups`).
+- "Fires right now" comes from `POST /alert-rules/preview`, asked once per metric and scope with the loosest threshold, narrowed in the page and asked again every 30 s while on screen. A rule with a wait says "Over the line right now" instead.
+- A channel that is switched off or unreadable is not named as a destination anywhere.
 - A rule is deleted from its editor, after a confirmation.
+- A new ntfy topic stays on screen against Escape and a click outside until it is copied or Done is pressed. An ntfy token and a webhook header can be removed.
 - On a phone the Rules and Channels tabs take their own row in the top bar; the prototype hid them.
+- On every page, a redraw waits while the pointer is held down, so a click is not lost.
 
-IDs: FR-UI-01, FR-ALERT-11, FR-ALERT-15.
+IDs: FR-UI-01, FR-UI-13, FR-ALERT-02, FR-ALERT-11, FR-ALERT-13, FR-ALERT-15, FR-NOTIF-02.
 
 ## Public pages and system banners (U7)
 
