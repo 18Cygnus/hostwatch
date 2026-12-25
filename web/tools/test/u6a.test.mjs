@@ -990,3 +990,15 @@ test('FR_ALERT_03 U6a_5 ticking a channel keeps what another admin added, in a r
   await until(() => calls(a.hub, 'PATCH /api/v1/channels/chn_mail').length === 1, 'saved');
   assert.deepEqual(calls(a.hub, 'PATCH /api/v1/channels/chn_mail')[0].body, { default_urgencies: ['wake', 'today'] });
 });
+
+test('FR_NOTIF_02 AC_SEC_06 U6a_2 no channel field takes a saved password from a password manager', async (t) => {
+  const a = await open(t);
+  await a.channelsTab();
+  await a.press('[data-act=newchan]');
+  await until(() => a.$('#ch-type'), 'the form');
+  for (const kind of ['ntfy', 'telegram', 'json']) {
+    a.pick('#ch-type', kind);
+    for (const input of a.all('#ch-fields input[type=password]')) assert.equal(input.getAttribute('autocomplete'), 'new-password', input.id);
+  }
+  assert.ok(a.$('#ch-header_value[type=password]'));
+});

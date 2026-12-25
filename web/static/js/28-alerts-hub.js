@@ -308,7 +308,7 @@ function openHubChannel(id){
     const kept = old?.secret_hints?.[key];
     const value = SHOWN_FIELDS.includes(key) ? old?.config?.[key] ?? (key === 'base_url' && !old ? 'https://ntfy.sh' : '') : '';
     const placeholder = kept == null ? hint : key === 'url' && old.config?.url_host ? `Unchanged, on ${old.config.url_host}` : kept ? `Unchanged, ends ${kept}` : 'Unchanged';
-    return html`<div class="m-sec"><label for="ch-${key}">${label}</label><input class="m-inp mono" id="ch-${key}" type="${HIDDEN_INPUTS.includes(key) ? 'password' : 'text'}" value="${value}" placeholder="${placeholder}" autocomplete="off" spellcheck="false"></div>`;
+    return html`<div class="m-sec"><label for="ch-${key}">${label}</label><input class="m-inp mono" id="ch-${key}" type="${HIDDEN_INPUTS.includes(key) ? 'password' : 'text'}" value="${value}" placeholder="${placeholder}" autocomplete="${HIDDEN_INPUTS.includes(key) ? 'new-password' : 'off'}" spellcheck="false"></div>`;
   });
   function form(){
     const levels = old ? old.default_urgencies : channels.length ? [] : ['wake', 'today'];
