@@ -167,3 +167,13 @@ test('FR_UI_08 X7 a wide screen shows the whole first label', async (t) => {
   const { app } = await open(t, { hosts: fleet(2) });
   assert.equal(app.$('tr.row .hn-t').textContent, 'gke-prod-cluster-pool-0001');
 });
+
+test('FR_UI_01 X10 a host silent for a day or more says which day it stopped', () => {
+  const row = api()('hostRow');
+  const now = Date.parse('2026-12-23T09:00:00Z');
+  const said = (lastSeen, zone = 'Asia/Jakarta') => row(host('db', { presence: { state: 'offline', last_seen_at: lastSeen }, latest: null }), { now: () => now, zone }).lastReport;
+  assert.equal(said('2026-12-22T09:00:01Z'), '16:00:01');
+  assert.equal(said('2026-12-22T09:00:00Z'), '22 Dec 16:00:00');
+  assert.equal(said('2026-12-20T20:10:00Z'), '21 Dec 03:10:00');
+  assert.equal(said('2026-12-20T20:10:00Z', 'UTC'), '20 Dec 20:10:00');
+});
