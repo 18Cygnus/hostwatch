@@ -419,3 +419,63 @@ test('FR_UI_01 the pages above run under the content security policy', async ({ 
   await csp();
   await page.context().close();
 });
+
+test.describe('the screens of alerts, checks and incidents on a phone', () => {
+  const failing = ['Payment gateway of the shop in Singapore', 'Blog of the marketing team in Frankfurt'];
+  const ruleName = 'A check of a public page is failing and somebody of the payment platform team should look at it now';
+
+  test.beforeAll(async ({ playwright }) => {
+    test.setTimeout(240_000);
+    const api = await playwright.request.newContext({ baseURL: origin });
+    const send = async (method: string, url: string, data?: object, csrf = '') => {
+      for (;;) {
+        const answer = await api.fetch(`/api/v1${url}`, { method, headers: { Origin: origin, 'X-CSRF-Token': csrf }, data });
+        if (answer.status() !== 429) {
+          expect(answer.status(), `${method} ${url} ${await answer.text()}`).toBeLessThan(300);
+          return answer.status() === 204 ? null : answer.json();
+        }
+        await new Promise((done) => setTimeout(done, Number(answer.headers()['retry-after'] ?? 1) * 1000));
+      }
+    };
+    await send('POST', '/auth/login', admin);
+    const { csrf_token } = await send('GET', '/me');
+    const channel = await send('POST', '/channels', { name: 'Phone', type: 'ntfy', config: { base_url: 'https://ntfy.invalid' }, default_urgencies: ['wake', 'today'] }, csrf_token);
+    const rules = (await send('GET', '/alert-rules')).items as { id: string; kind: string }[];
+    await send('PATCH', `/alert-rules/${rules.find((r) => r.kind === 'check_failing')!.id}`, { name: ruleName, params: { consecutive_failures: 1, recover_passes: 1 }, channel_ids: [channel.id] }, csrf_token);
+    for (const [i, name] of failing.entries()) await send('POST', '/checks', { name, type: 'http', target: `https://page-${i}.invalid/health`, interval_seconds: 30, retries: 0 }, csrf_token);
+    await expect.poll(async () => (await send('GET', '/incidents?status=open')).items.length, { timeout: 120_000, intervals: [2000] }).toBe(2);
+  });
+
+  const phonePage = async (browser: Browser, width = 390, tall = 844) => {
+    const page = await open(browser, width, tall, true);
+    await signIn(page);
+    return page;
+  };
+  const drawer = (page: Page) => page.locator('.usplit[data-open] .udet');
+  const redrawn = async (page: Page) => {
+    await page.waitForTimeout(600);
+    await page.evaluate(() => (window as any).render());
+    await page.waitForTimeout(400);
+  };
+  const story = async (page: Page, name = failing[0]) => {
+    await visit(page, 'incidents');
+    await page.locator('.inbox .inc', { hasText: name }).click();
+    await expect(page.locator('.story h1')).toContainText(name);
+  };
+
+  test('FR_UI_01 Y1 the check opened from its incident stays open, and Back, Forward and reload keep their word', async ({ browser }) => {
+    const page = await phonePage(browser);
+    await story(page);
+    await page.locator('[data-act=inccheck]').click();
+    await redrawn(page);
+    measured('Y1 open', await drawer(page).count());
+    await expect.soft(drawer(page)).toContainText(failing[0], { timeout: 1000 });
+    await page.reload();
+    await expect.soft(drawer(page)).toContainText(failing[0], { timeout: 5000 });
+    await page.goBack();
+    await expect.soft(page.locator('.story h1')).toContainText(failing[0], { timeout: 2000 });
+    await page.goForward();
+    await expect.soft(drawer(page)).toContainText(failing[0], { timeout: 2000 });
+    await page.context().close();
+  });
+});

@@ -81,7 +81,7 @@ function route(){
   enterInc = S.route === 'incidents' && prevRoute !== 'incidents';
   if (S.route === 'incidents' && !parts[1]) mIncOpen = false;   // #/incidents is the inbox (phone); an id opens the story
   enterUp = S.route === 'uptime' && prevRoute !== 'uptime';
-  if (enterUp) U.drawer = false;   // coming back to Uptime shows the list, not a drawer left open earlier
+  if (enterUp) U.drawer = !!history.state?.drawer;
   enterLogs = S.route === 'logs' && prevRoute !== 'logs';
   enterAl = S.route === 'alerts' && prevRoute !== 'alerts';
   if (enterAl){ U.drawer = false; AL.menu = false; }
