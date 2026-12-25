@@ -103,6 +103,15 @@ func SaveCheckState(ctx context.Context, tx *sqlitex.Tx, s CheckState) error {
 	return err
 }
 
+func ResetCheckState(ctx context.Context, w *sqlitex.Writer, checkID string, at int64) error {
+	return w.Do(ctx, func(tx *sqlitex.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE check_state SET state = 'unknown', state_since = ?2, consecutive_failures = 0,
+			consecutive_successes = 0, last_result_at = NULL, last_ok_at = NULL, last_fail_at = NULL, last_latency_ms = NULL,
+			last_error = NULL, tls_days_left = NULL WHERE check_id = ?1`, checkID, at)
+		return err
+	})
+}
+
 func CheckEvent(ctx context.Context, tx *sqlitex.Tx, level, hostID, checkID, text string, at int64) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO hub_events (ts, kind, level, host_id, check_id, text)
 		VALUES (?, 'check_state', ?, nullif(?, ''), ?, substr(?, 1, 300))`, at, level, hostID, checkID, text)

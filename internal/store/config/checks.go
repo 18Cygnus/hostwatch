@@ -47,15 +47,20 @@ func Checks(ctx context.Context, tx *sqlitex.Tx, id string) ([]Check, error) {
 	return out, rows.Err()
 }
 
+func OneCheck(ctx context.Context, tx *sqlitex.Tx, id string) (Check, error) {
+	found, err := Checks(ctx, tx, id)
+	if err == nil && (id == "" || len(found) == 0) {
+		err = ErrNotFound
+	}
+	if err != nil {
+		return Check{}, err
+	}
+	return found[0], nil
+}
+
 func CheckByID(ctx context.Context, r *sqlitex.Reader, id string) (c Check, err error) {
-	err = r.Do(ctx, func(tx *sqlitex.Tx) error {
-		found, err := Checks(ctx, tx, id)
-		if err == nil && (id == "" || len(found) == 0) {
-			return ErrNotFound
-		}
-		if err == nil {
-			c = found[0]
-		}
+	err = r.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+		c, err = OneCheck(ctx, tx, id)
 		return err
 	})
 	return c, err
@@ -74,6 +79,16 @@ func SaveCheck(ctx context.Context, tx *sqlitex.Tx, c Check) error {
 		c.Method, c.ExpectedStatus, c.Keyword, c.MaxRedirects, c.VerifyTLS, c.SlowMS, c.AutoCreated, c.PausedAt, c.CreatedBy,
 		c.CreatedAt, c.UpdatedAt)
 	return err
+}
+
+func DeleteCheck(ctx context.Context, tx *sqlitex.Tx, id string) error {
+	_, err := tx.ExecContext(ctx, "DELETE FROM checks WHERE id = ?", id)
+	return err
+}
+
+func HostGroup(ctx context.Context, tx *sqlitex.Tx, hostID string) (groupID string, err error) {
+	err = tx.QueryRowContext(ctx, "SELECT group_id FROM hosts WHERE id = ?", hostID).Scan(&groupID)
+	return groupID, missing(err)
 }
 
 func CountCheckIncidents(ctx context.Context, tx *sqlitex.Tx, groupID string, since int64) (n int, err error) {

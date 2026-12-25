@@ -178,18 +178,32 @@ func (p *Prober) http(ctx context.Context, s Spec, r *Result) error {
 
 func expects(rule string, status int) (found bool, err error) {
 	for item := range strings.SplitSeq(rule, ",") {
-		low, high, ranged := strings.Cut(strings.TrimSpace(item), "-")
-		if !ranged {
-			high = low
-		}
-		from, fromErr := strconv.Atoi(low)
-		to, toErr := strconv.Atoi(high)
-		if err := errors.Join(fromErr, toErr); err != nil {
+		from, to, err := statusRange(item)
+		if err != nil {
 			return false, err
 		}
 		found = found || from <= status && status <= to
 	}
 	return found, nil
+}
+
+func statusRange(item string) (from, to int, err error) {
+	low, high, ranged := strings.Cut(strings.TrimSpace(item), "-")
+	if !ranged {
+		high = low
+	}
+	from, fromErr := strconv.Atoi(low)
+	to, toErr := strconv.Atoi(high)
+	return from, to, errors.Join(fromErr, toErr)
+}
+
+func ValidStatusRule(rule string) bool {
+	for item := range strings.SplitSeq(rule, ",") {
+		if from, to, err := statusRange(item); err != nil || from < 100 || to > 599 || from > to {
+			return false
+		}
+	}
+	return true
 }
 
 func (p *Prober) reason(err error) Code {

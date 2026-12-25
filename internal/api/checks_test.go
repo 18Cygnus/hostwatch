@@ -8,24 +8,52 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	uptime "github.com/18cygnus/hostwatch/internal/check"
 	"github.com/18cygnus/hostwatch/internal/ids"
+	"github.com/18cygnus/hostwatch/internal/netguard"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-type checkWorld struct{ *ruleWorld }
+type checkWorld struct {
+	*ruleWorld
+	scheduler *uptime.Scheduler
+	gives     func() uptime.Result
+	probes    int
+	probing   sync.Mutex
+	heard     func(string)
+}
 
 func newCheckWorld(t *testing.T) *checkWorld {
 	t.Helper()
 	w := &checkWorld{ruleWorld: &ruleWorld{fleet: newFleet(t)}}
+	w.gives = func() uptime.Result { return uptime.Result{OK: true, LatencyMS: intp(12), StatusCode: 200} }
 	log := slog.New(slog.NewTextHandler(lockedWriter{w.logs, make(chan struct{}, 1)}, nil))
+	guard := netguard.New(func() bool {
+		allowed, err := storeconfig.AllowPrivateTargets(context.Background(), w.db.Hostwatch.Reader)
+		return allowed && err == nil
+	})
+	w.scheduler = uptime.NewScheduler(context.Background(), uptime.Options{DB: w.db, Clock: w.clock, Timers: w.clock, Publish: w.publish, Log: log,
+		Probe: func(context.Context, uptime.Spec) uptime.Result {
+			w.probing.Lock()
+			w.probes++
+			gives := w.gives
+			w.probing.Unlock()
+			return gives()
+		}})
 	handlers := AccountHandlers(w.auth, w.clock, log)
 	maps.Copy(handlers, InventoryHandlers(w.db, w.agents, w.closer, w.clock, log))
-	maps.Copy(handlers, CheckHandlers(w.db, w.clock, log))
+	maps.Copy(handlers, CheckHandlers(w.db, w.scheduler, guard, func(name string, data any) {
+		w.publish(name, data)
+		if w.heard != nil {
+			w.heard(name)
+		}
+	}, w.clock, log))
 	production := maps.Clone(classes)
 	for name, class := range production {
 		class.burst = 1 << 20
@@ -35,6 +63,8 @@ func newCheckWorld(t *testing.T) *checkWorld {
 	maps.Copy(classes, production)
 	return w
 }
+
+func intp(n int) *int { return &n }
 
 func (w *checkWorld) signIn(t *testing.T) {
 	t.Helper()
