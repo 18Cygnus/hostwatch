@@ -628,3 +628,26 @@ test('FR_INC_02 U4_2 Acknowledge is the main button until the incident is acknow
   await until(() => a.buttons().join() === 'Mark resolved', 'acknowledged');
   assert.deepEqual(styles(), ['Mark resolved:main']);
 });
+
+test('FR_UI_03 U4_2 a read that began before an action never brings the old state back', async (t) => {
+  const first = incident('disk');
+  const a = await open(t, { incidents: [first] });
+  await a.story('disk title');
+  a.hub.move(first, 'resolved');
+  await until(() => a.buttons().join() === 'Reopen' && a.badge() === '', 'resolved elsewhere');
+  await pause(400);
+  const slow = (path, body) => {
+    a.hub.routes[`GET /api/v1/incidents${path}`] = async () => {
+      await pause(500);
+      delete a.hub.routes[`GET /api/v1/incidents${path}`];
+      return new Response(body);
+    };
+  };
+  slow('/summary', JSON.stringify({ open: 0, ack: 0, resolved: 1 }));
+  slow('/inc_disk', JSON.stringify({ incident: { ...first }, runbook: '', runbook_steps: [], checked_steps: [], timeline: [], timeline_truncated: false, suppressed: [], chart: null }));
+  a.hub.incidentChanged(first, 'resolved');
+  await pause(300);
+  await a.press('.actbar [data-arg=open]');
+  await until(() => a.badge() === '1' && a.buttons()[0] === 'Acknowledge', 'the answer');
+  for (const end = Date.now() + 1200; Date.now() < end; await pause(10)) assert.deepEqual([a.badge(), a.buttons()[0]], ['1', 'Acknowledge']);
+});

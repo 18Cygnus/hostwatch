@@ -145,7 +145,7 @@ function createStore({client, connect, onChange, reload}) {
   }
 
   async function snapshot() {
-    const mine = session, parts = new Set(wanted);
+    const mine = session, written = writes, parts = new Set(wanted);
     const read = (/** @type {string} */ part, /** @type {() => Promise<any>} */ ask, /** @type {any} */ had) => parts.has(part) ? ask() : had;
     wanted.clear();
     askedAt = Date.now();
@@ -166,6 +166,11 @@ function createStore({client, connect, onChange, reload}) {
       ]);
       if (mine !== session) return;
       if (state.hub && state.hub.version !== hub.version) return reload();
+      if (written !== writes) {
+        parts.forEach((part) => wanted.add(part));
+        again = true;
+        return;
+      }
       Object.assign(state, {me, hub, settings, events: events.items, incidents, error: null, freshAt: Date.now()});
       if (parts.has('hub')) state.offset = Date.parse(hub.now) - Date.now();
       if (hosts) state.hosts = new Map(hosts.map((/** @type {StoredHost} */ host) => [host.id, host]));
