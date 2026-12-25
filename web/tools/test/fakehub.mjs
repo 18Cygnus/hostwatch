@@ -178,6 +178,7 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
   };
   const checks = (method, pathname, body, url) => {
     const [, , , kind, id, leaf] = pathname.split('/');
+    if (kind === 'audit-events') return page((hub.audit ?? []).filter((e) => e.target_id === url.searchParams.get('target_id')));
     if (kind === 'incidents' && !id) return page(hub.incidents.filter((i) => i.check?.id === url.searchParams.get('check_id')));
     if (kind !== 'checks') return;
     const found = hub.checks.find((c) => c.id === id);

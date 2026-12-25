@@ -889,3 +889,19 @@ test('FR_ALERT_11 U5 a rule whose check is gone says so in its sentence', async 
   assert.match(a.text('#asent'), /a deleted check/);
   assert.match(a.text('.arow[data-arg=rul_fail]'), /A deleted check/);
 });
+
+test('FR_CHECK_10 U5_5 the detail says that the target was changed, to who may know it', async (t) => {
+  const entry = (fields, ts) => ({ id: 'aud_1', ts, actor_label: 'a@example.com', action: 'check.update', target_type: 'check', target_id: 'chk_shop', outcome: 'ok', meta: { fields } });
+  const audit = [entry(['name'], at(-60_000)), entry(['target'], at(-180_000))];
+  const a = await open(t, { checks: [check('shop'), check('api')], hash: '#/uptime/chk_shop', setup: (hub) => { hub.audit = audit; } });
+  await paneReady(a, 'shop');
+  await until(() => /The target was changed 3 min ago\. Earlier results and uptime belong to the old one\./.test(a.text('.udet')), a.text('.udet'));
+  assert.ok(calls(a.hub, 'GET /api/v1/audit-events').every((c) => c.search.includes('target_id=chk_') && c.search.includes('action=check.update')));
+  a.$('.urow[data-arg=chk_api]').click();
+  await paneReady(a, 'api');
+  assert.doesNotMatch(a.text('.udet'), /target was changed/);
+  const viewer = await open(t, { role: 'viewer', checks: [check('shop')], setup: (hub) => { hub.audit = audit; } });
+  await paneReady(viewer, 'shop');
+  assert.equal(calls(viewer.hub, 'GET /api/v1/audit-events').length, 0);
+  assert.doesNotMatch(viewer.text('.udet'), /target was changed/);
+});

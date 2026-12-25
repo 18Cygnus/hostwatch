@@ -56,15 +56,16 @@ function uptimeData(){
       const list = fresh('list') ? await pages(get, '/checks') : had.list;
       const rows = list.map(checkRow), id = pickedRow(rows)?.id, key = summaryKey(rows);
       const own = (part, held, ask) => id ? !fresh(part) && held?.id === id ? held : ask().then(body => body && {id, ...body}) : null;
-      const [sparks, summary, detail, series, incidents] = await Promise.all([
+      const [sparks, summary, detail, series, incidents, updates] = await Promise.all([
         fresh('sparks') ? get('/checks/sparklines?points=40') : had.sparks,
         !key ? null : !fresh('summary') && had.summary?.key === key ? had.summary : get(`/checks/summary?${key}`).then(body => ({key, ...body})),
         own('detail', had?.detail, () => orNull(get(`/checks/${id}`))),
         own('detail', had?.series, () => orNull(get(`/checks/${id}/series?range=24h`))),
         own('incidents', had?.incidents, () => get(`/incidents?check_id=${id}&limit=20`)),
+        CAN_WRITE ? own('detail', had?.updates, () => get(`/audit-events?target_type=check&target_id=${id}&action=check.update&limit=100`)) : null,
       ]);
       if (detail) keepDays(id, detail.check.status, detail.history_90d);
-      return {list, sparks, summary, detail, series, incidents};
+      return {list, sparks, summary, detail, series, incidents, updates};
     }};
 }
 function paintUptime(s){
@@ -242,6 +243,10 @@ function resultsHTML(c, detail){
   return html`<div class="u-sec"><h3>Recent results</h3>${!results ? html`<p class="mu">Loading…</p>` : !results.length ? html`<p class="mu u-none-yet">No result yet.</p>` : html`${api.status === 'pending' && !api.last_checked_at ? html`<p class="mu">From before the last change.</p>` : ''}<table class="plain"><thead><tr><th>Time</th><th>Result</th><th class="r">Run by</th></tr></thead><tbody>${results.map(r => html`<tr><td class="mono">${resultTime(r.ts)}</td>${cell(r)}<td class="r mu">${r.trigger === 'manual' ? 'Run now' : 'Schedule'}</td></tr>`)}</tbody></table>`}</div>`;
 }
 const emptyHTML = (title, text, action = '') => html`<div class="empty-page"><div class="empty-card"><h2>${title}</h2><p>${text}</p>${action}</div></div>`;
+function retargetedHTML(c){
+  const updates = HUB_UPTIME.updates?.id === c.id ? HUB_UPTIME.updates.items : [], moved = updates.find(e => e.outcome === 'ok' && e.meta?.fields?.includes('target'));
+  return moved ? html`<p class="mu" style="font-size:12px;margin-top:-10px">The target was changed ${agoOf(moved.ts)}. Earlier results and uptime belong to the old one.</p>` : '';
+}
 function hubDetailHTML(c, gone){
   if (gone) return emptyHTML('This check was deleted', 'It is no longer in the hub. Pick another check from the list.');
   if (!c) return !CHECKS.length
@@ -252,6 +257,7 @@ function hubDetailHTML(c, gone){
     ${kickHTMLOf(c)}
     <h2>${c.name}</h2>
     <div class="u-target mono" style="overflow-wrap:anywhere">${c.type} · ${c.target}</div>
+    ${retargetedHTML(c)}
     ${actionsHTML(c)}
     ${noticesHTML(c.api)}
     ${factsHTML(c, series)}
