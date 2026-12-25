@@ -11,9 +11,97 @@ export const host = (name, more = {}) => ({
 export const problem = (status, code, more = {}, headers = {}) =>
   new Response(JSON.stringify({ type: 'about:blank', title: code, status, code, request_id: 'req_TEST', ...more }), { status, headers: { 'Content-Type': 'application/problem+json', ...headers } });
 
-export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', name = 'Ada Lovelace', settings = {}, version = '1.0.0' } = {}) {
-  const hub = { down: false, signedIn: true, hosts, events, role, name, settings: { timezone: 'Asia/Tokyo', quiet_enabled: true, ...settings }, version, calls: [], streams: [], routes: {}, groups: [{ id: 'grp_0', name: 'Ungrouped', is_system: true }, { id: 'grp_1', name: 'Production', is_system: false }, { id: 'grp_x', name: 'External', is_system: true }], tags: [{ id: 'tag_1', name: 'db' }], tokens: [], onboarding: { host_added: hosts.length > 0, channel_tested: false, heartbeat_configured: false, s3_configured: false, backup_succeeded: false }, dismissed: null };
-  const json = (body) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+export const rule = (id, more = {}) => ({
+  id: `rul_${id}`, kind: 'metric_threshold', name: id, urgency: 'today', enabled: true, is_system: false, safety: false, preset_key: null,
+  scope: { type: 'all', id: null }, params: { metric: 'disk', operator: 'above', threshold: 90, clear_threshold: 80, recover_for_seconds: 120 },
+  for_seconds: 120, remind_every_seconds: 14400, notify_on_clear: true, ignore_no_data: false, runbook: '', channels: [],
+  status: { state: 'ok', health: 'ok', health_message: null, firing: [], muted_until: null, last_fired_at: null, fired_slots_7d: [], suppressed: [] },
+  created_at: at(), updated_at: at(), ...more,
+});
+
+export const channel = (id, more = {}) => ({
+  id: `chn_${id}`, name: id, type: 'ntfy', enabled: true, default_urgencies: [], needs_reentry: false, summary: 'ntfy.sh',
+  config: { base_url: 'https://ntfy.sh' }, secret_hints: { topic: 'WXYZ' }, last_test_at: null, last_test_ok: null, last_success_at: null,
+  last_error: null, last_error_at: null, rule_count: 0, created_at: at(), updated_at: at(), ...more,
+});
+
+export const preset = (key, name, more = {}) => ({ key, name, description: 'Available memory under 10 % for 5 minutes, clears above 15 %.', default_enabled: false, available: true, unavailable_reason: null, installed_rule_id: null, rule: { kind: 'metric_threshold', urgency: 'today' }, ...more });
+
+export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', name = 'Ada Lovelace', settings = {}, version = '1.0.0', tested = false } = {}) {
+  const hub = { down: false, signedIn: true, hosts, events, role, name, settings: { timezone: 'Asia/Tokyo', quiet_enabled: true, ...settings }, version, calls: [], streams: [], routes: {}, groups: [{ id: 'grp_0', name: 'Ungrouped', is_system: true }, { id: 'grp_1', name: 'Production', is_system: false }, { id: 'grp_x', name: 'External', is_system: true }], tags: [{ id: 'tag_1', name: 'db' }], tokens: [], onboarding: { host_added: hosts.length > 0, channel_tested: tested, heartbeat_configured: false, s3_configured: false, backup_succeeded: false }, dismissed: null };
+  Object.assign(hub, { rules: [], channels: [], presets: [preset('ram_low', 'RAM running out')], episodes: {}, values: {}, testResult: { ok: true, latency_ms: 42, http_status: 200, error: null } });
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  const none = () => new Response(null, { status: 204 });
+  const page = (items) => json({ items, next_cursor: null });
+  const refs = (ids) => hub.channels.filter((c) => ids.includes(c.id)).map(({ id, name, type }) => ({ id, name, type }));
+  const defaults = (urgency) => hub.channels.filter((c) => c.default_urgencies.includes(urgency)).map((c) => c.id);
+  const view = (c) => (hub.role === 'admin' ? c : Object.fromEntries(Object.entries(c).filter(([k]) => !['config', 'secret_hints'].includes(k))));
+  const bind = (c, urgencies) => hub.rules.filter((r) => urgencies.includes(r.urgency) && !r.channels.some((x) => x.id === c.id)).forEach((r) => r.channels.push({ id: c.id, name: c.name, type: c.type }));
+  const count = () => hub.channels.forEach((c) => { c.rule_count = hub.rules.filter((r) => r.channels.some((x) => x.id === c.id)).length; });
+  const alerts = (method, pathname, body) => {
+    const [, , , kind, id, leaf] = pathname.split('/');
+    if (kind === 'alert-rules') {
+      const found = hub.rules.find((r) => r.id === id);
+      if (method === 'GET' && !id) return page(hub.rules);
+      if (id === 'presets') return json({ items: hub.presets });
+      if (id === 'preview') {
+        const { metric, operator, threshold } = body.params;
+        const hits = (hub.values[metric] ?? []).filter(([, v]) => (operator === 'below' ? v < threshold : v > threshold));
+        return json({ firing_now: hits.map(([name, value]) => ({ host: { id: `hst_${name}`, name }, value })), no_hosts_in_scope: false });
+      }
+      if (method === 'POST') {
+        const channel_ids = body.channel_ids ?? (body.urgency === 'log' ? [] : defaults(body.urgency ?? 'today'));
+        if ((body.urgency ?? 'today') !== 'log' && !channel_ids.length) return problem(422, 'no_destination');
+        const made = rule(`new${hub.rules.length + 1}`, { ...body, params: body.params ?? rule('x').params, channels: refs(channel_ids) });
+        delete made.channel_ids;
+        hub.rules.push(made);
+        hub.presets = hub.presets.map((p) => (p.key === body.preset_key ? { ...p, installed_rule_id: made.id } : p));
+        return json(made, 201);
+      }
+      if (!found) return problem(404, 'not_found');
+      if (leaf === 'history') return json({ episodes: hub.episodes[id] ?? [], fired_slots_7d: found.status.fired_slots_7d });
+      if (method === 'DELETE') {
+        hub.rules = hub.rules.filter((r) => r !== found);
+        return none();
+      }
+      const { params, channel_ids, ...rest } = body;
+      if ((rest.urgency ?? found.urgency) !== 'log' && !(channel_ids ?? found.channels).length && (found.urgency === 'log' || channel_ids)) return problem(422, 'no_destination');
+      Object.assign(found, rest, params ? { params: { ...found.params, ...params } } : {}, channel_ids ? { channels: refs(channel_ids) } : {});
+      if (rest.enabled !== undefined) found.status.state = rest.enabled ? 'ok' : 'off';
+      return json(found);
+    }
+    if (kind === 'channels') {
+      const found = hub.channels.find((c) => c.id === id);
+      count();
+      if (method === 'GET' && !id) return page(hub.channels.map(view));
+      if (method === 'POST' && !id) {
+        const { config, type, ...rest } = body;
+        if (hub.channels.some((c) => c.name === rest.name)) return problem(409, 'channel_name_taken');
+        const topic = config.topic ?? 'TESTTESTTESTTEST';
+        const made = channel(`new${hub.channels.length + 1}`, { ...rest, type, summary: type === 'ntfy' ? new URL(config.base_url).host : type, config: type === 'ntfy' ? { base_url: config.base_url } : {} });
+        hub.channels.push(made);
+        bind(made, rest.default_urgencies);
+        count();
+        return json({ ...made, ...(type === 'ntfy' ? { revealed_topic: topic } : {}) }, 201);
+      }
+      if (!found) return problem(404, 'not_found');
+      if (leaf === 'test') {
+        const when = at(-1000);
+        Object.assign(found, { last_test_at: when, last_test_ok: hub.testResult.ok, last_error: hub.testResult.error, ...(hub.testResult.ok ? { last_success_at: when } : { last_error_at: when }) });
+        return json({ ...hub.testResult, tested_at: when });
+      }
+      if (method === 'DELETE') {
+        const affected = hub.rules.filter((r) => r.channels.some((c) => c.id === id));
+        affected.forEach((r) => { r.channels = r.channels.filter((c) => c.id !== id); });
+        hub.channels = hub.channels.filter((c) => c !== found);
+        return json({ affected_rules: affected.map((r) => ({ id: r.id, name: r.name, urgency: r.urgency, left_without_channel: !r.channels.length })) });
+      }
+      const { config, ...rest } = body;
+      bind(found, rest.default_urgencies ?? []);
+      Object.assign(found, rest);
+      return json({ ...found, ...(config?.topic ? { revealed_topic: config.topic } : {}) });
+    }
+  };
   const me = () => ({ user: { id: 'usr_1', email: 'a@example.com', display_name: hub.name, role: hub.role, created_via: 'bootstrap', created_at: at(), onboarding_dismissed_at: hub.dismissed }, permissions: { role: hub.role, can_write: hub.role === 'admin' }, csrf_token: 'csrf-TEST' });
   const routes = {
     'GET /api/v1/me': () => json(me()),
@@ -113,7 +201,10 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
     if (hub.routes[key]) return hub.routes[key](init);
     if (!hub.signedIn && !key.includes('/auth/') && !key.includes('/setup/')) return problem(401, 'unauthenticated');
     if (pathname === '/api/v1/stream') return stream(init);
-    return routes[key]?.(body) ?? byPath(method, pathname, body, parsed) ?? problem(404, 'not_found');
+    const answer = routes[key]?.(body) ?? alerts(method, pathname, body);
+    const changed = method !== 'GET' && answer?.ok && !pathname.endsWith('/preview') && { 'alert-rules': ['rule.state_changed', { rule_id: 'rul_x', state: 'ok' }], channels: ['hub.status_changed', {}] }[pathname.split('/')[3]];
+    if (changed && hub.streams.at(-1)?.open) hub.push(...changed);
+    return answer ?? byPath(method, pathname, body, parsed) ?? problem(404, 'not_found');
   };
   return hub;
 }

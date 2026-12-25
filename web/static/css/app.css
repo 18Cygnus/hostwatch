@@ -751,7 +751,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .u-run[aria-busy=true]{cursor:progress;color:var(--muted)}
 .udet .facts.u-facts{margin:0;gap:28px}
 .u-facts .fact .v{font-variant-numeric:tabular-nums;white-space:nowrap}
-.u-sec .warn-ink{color:var(--warn-ink)}
+.warn-ink{color:var(--warn-ink)}.a-mrow .warn-ink{font-size:12px}
 .u-chart .row{flex-direction:column;align-items:flex-start;gap:6px}
 .u-chart .legend{display:flex;gap:16px;font-size:12px;color:var(--muted);white-space:nowrap}
 .u-chart .legend span{display:flex;align-items:center;gap:6px}
@@ -891,6 +891,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .a-sent-ed{font-size:14px;line-height:30px;color:var(--body)}
 .a-sent-ed .s-w{margin-right:1px}
 .ach{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:7px;background:var(--raise);box-shadow:inset 0 0 0 1px var(--line-2);font-size:13px;font-weight:500;color:var(--text);vertical-align:1px}
+.a-sent-ed .ach:not(.ed){height:auto;min-height:24px;max-width:100%;line-height:24px;overflow-wrap:anywhere}
 .ach.ed{cursor:text;transition:box-shadow 120ms ease}
 .ach.ed input{width:auto;min-width:1ch;padding:0;border:0;background:none;font:inherit;font-family:var(--mono,'JetBrains Mono',ui-monospace,monospace);font-size:12.5px;color:var(--text);outline:none;text-align:right;field-sizing:content}
 .ach.ed span{color:var(--muted);font-weight:400}
@@ -903,11 +904,12 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .a-card svg{display:block}
 .a-key{display:flex;gap:16px;margin-top:6px;font-size:11.5px}.a-key span{display:inline-flex;align-items:center;gap:6px}
 .a-key i{display:inline-block;width:12px;height:2px;border-radius:1px}.a-key .k-cl{background:repeating-linear-gradient(90deg,var(--faint) 0 4px,transparent 4px 7px)}
-.a-urg{width:100%}.a-urg .btn{flex:1}
+.a-urg{width:100%}.a-urg .btn{flex:1;justify-content:center;text-align:center}
 .a-dest{display:flex;flex-direction:column;gap:3px;margin-top:10px;font-size:13px}.a-dest .mu{font-size:12px}
 .a-opts{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:12.5px;color:var(--muted)}
-.a-todo{font-size:13px;line-height:1.6;color:var(--body);padding:10px 12px;border-radius:10px;background:var(--raise)}
+.a-todo{white-space:pre-wrap;font-size:13px;line-height:1.6;color:var(--body);padding:10px 12px;border-radius:10px;background:var(--raise)}
 .a-todo .mono{font-size:12px;color:var(--text)}
+.a-guard,.a-dest,.m-warn,.m-err,.m-info{overflow-wrap:anywhere}.m-chk,.m-chk span{min-width:0;overflow-wrap:anywhere}
 .u-sec h3 .mu{font-weight:400;font-size:12px;margin-left:6px}
 /* Maintenance and Channels */
 .a-page{flex:1;min-height:0;overflow:auto;padding:22px 24px 40px;max-width:980px}
@@ -1237,6 +1239,8 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
   .top .crumb{font-size:13.5px}
   .top-acts{gap:6px}
   .top-acts .seg{display:none}
+  .top:has(.atabs){flex-wrap:wrap;padding-top:calc(env(safe-area-inset-top,0px) + 7px)}.top:has(.atabs) .crumb{margin-right:auto}.top:has(.atabs) .top-acts{display:contents}
+  .top-acts .seg.atabs{display:flex;order:1;flex:1 0 100%;margin-bottom:8px}.top-acts .seg.atabs .btn{flex:1;justify-content:center;text-align:center}
   .mnav{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--side);padding:4px 6px calc(6px + env(safe-area-inset-bottom,0px));z-index:30}
   .mnav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:46px;border-radius:10px;font-size:10.5px;color:var(--muted);position:relative}
   .mnav button[aria-current=page]{color:var(--accent);font-weight:600}

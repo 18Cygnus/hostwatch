@@ -62,12 +62,16 @@ test('FR_UI_13 U3_5 the order never moves by itself, and a button sorts again', 
 test('FR_SETUP_06 U3_8 the first steps of a release show only what can be done, and dismissing is kept by the hub', async (t) => {
   const { hub, app } = await open(t, { hosts: [] });
   assert.match(app.view(), /No hosts yet/);
-  assert.match(app.view(), /First steps0 of 1 done/);
-  assert.doesNotMatch(app.view(), /channel|heartbeat URL|S3/i);
+  assert.match(app.view(), /First steps0 of 2 done/);
+  assert.match(app.view(), /Set up a channel and send a test/);
+  assert.doesNotMatch(app.view(), /heartbeat URL|S3/i);
   assert.equal(app.document.querySelectorAll('[data-act=addhost]').length, 2);
   hub.hosts = [host('web-1')];
   hub.onboarding.host_added = true;
   hub.push('host.created', { host_id: 'hst_web-1', name: 'web-1', status: 'ok' });
+  await until(() => app.view().includes('1 of 2 done'), 'the host ticked');
+  hub.onboarding.channel_tested = true;
+  hub.push('hub.status_changed', {});
   await until(() => app.view().includes('All set'), 'all set');
   $(app, '[data-act=dismisssteps]').click();
   await until(() => !app.view().includes('All set'), 'the card gone');
@@ -75,7 +79,7 @@ test('FR_SETUP_06 U3_8 the first steps of a release show only what can be done, 
 });
 
 test('FR_SETUP_06 a finished list is not shown on a later load, and a viewer never sees it', async (t) => {
-  const done = await open(t);
+  const done = await open(t, { tested: true });
   assert.equal($(done.app, '.steps'), null);
   const viewer = await open(t, { hosts: [], role: 'viewer' });
   assert.equal($(viewer.app, '.steps, [data-act=addhost]'), null);
@@ -179,8 +183,9 @@ test('FR_UI_01 O_5 host detail holds no sample text, no restart and nothing that
   await until(() => app.view().includes('web-1 is back'), 'the events');
   assert.match(calls(hub, 'GET /api/v1/events').at(-1).search, /host_id=hst_web-1&since=/);
   assert.match(app.view(), /hostwatch does not collect processes/);
-  assert.doesNotMatch(app.view(), /13:55|WIB|a day · full|All checks passing|Restart|Create alert|Add check|Alert at/);
-  assert.equal($(app, '[data-act=restartpop], [data-act=chartalert], [data-act=newcheck]'), null);
+  assert.doesNotMatch(app.view(), /13:55|WIB|a day · full|All checks passing|Restart|Add check|Alert at/);
+  assert.equal($(app, '[data-act=restartpop], [data-act=newcheck]'), null);
+  assert.equal($(app, '[data-act=chartalert]').textContent, 'Create alert');
 });
 
 test('FR_UI_01 an offline host says since when, from its last report', async (t) => {

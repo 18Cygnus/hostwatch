@@ -18,8 +18,8 @@ const CAUSES = {
   ],
 };
 const hubClock = iso => clockText(Date.parse(iso), STORE?.state.settings?.timezone ?? 'UTC').slice(0, 5);
-function sheet(title, lead){
-  openModal(html`<div class="m-head"><div><h2>${title}</h2><p>${lead}</p></div><button class="tw-x btn" id="m-x" aria-label="Close">${I.x}</button></div><div class="m-body"></div>`, {label: title});
+function sheet(title, lead, options = {}){
+  openModal(html`<div class="m-head"><div><h2>${title}</h2><p>${lead}</p></div><button class="tw-x btn" id="m-x" aria-label="Close">${I.x}</button></div><div class="m-body"></div>`, {label: title, ...options});
   const scrim = document.getElementById('modal-scrim'), body = scrim.querySelector('.m-body'), $ = sel => body.querySelector(sel);
   scrim.querySelector('#m-x').onclick = closeModal;
   return {scrim, body, $, alive: () => body.isConnected && modalOpen(),
