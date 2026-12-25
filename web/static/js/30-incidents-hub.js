@@ -99,7 +99,7 @@ function hubChartHTML(chart, incident){
   const breach = Math.min(W, Math.max(0, (Date.parse(chart.breached_at) - from) / (chart.step_seconds * 1000) / (chart.values.length - 1) * W));
   const zoneInk = incident.severity === 'crit' ? 'var(--crit)' : 'var(--warn)';
   const note = [chart.note, percent && threshold != null ? `Alert ${incident.metric_key === 'mem_available' ? 'under' : 'above'} ${threshold}%` : ''].filter(Boolean).join(' · ');
-  const ticks = [0, 1, 2, 3, 4].map(n => n === 4 && to >= hubNow() - chart.step_seconds * 1000 ? 'now' : clockText(from + (to - from) * n / 4, zone).slice(0, 5));
+  const ticks = [0, 1, 2, 3, 4].map(n => n === 4 && to >= hubNow() - chart.step_seconds * 1000 ? 'now' : !n ? hubWhen(chart.from) : clockText(from + (to - from) * n / 4, zone).slice(0, 5));
   const head = html`<div class="row"><h3>${chart.metric_label}</h3><span class="note">${note}</span></div>`;
   if (chart.values.filter(fin).length < 2) return html`<div class="chart">${head}<p class="mu">Too few results yet to draw a line.</p></div>`;
   return html`<div class="chart">${head}

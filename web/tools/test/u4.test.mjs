@@ -750,3 +750,15 @@ test('FR_INC_07 U4_6 a search that finds nothing says so in the story too', asyn
   await until(() => a.$('.story .empty-card'), 'the empty story');
   assert.match(a.text('.story h2'), /No incident title matches/);
 });
+
+test('FR_INC_05 U4_4 the chart of an incident from days ago names the day it starts on', async (t) => {
+  const from = Date.now() - 3 * 86400000;
+  const values = Array.from({ length: 72 }, () => 4);
+  const chart = { metric_label: 'CPU %', note: null, threshold: 85, breached_at: new Date(from + 3 * 3600e3).toISOString(), from: new Date(from).toISOString(), to: new Date(from + 72 * 300e3).toISOString(), step_seconds: 300, buckets: values.map((_, i) => new Date(from + i * 300e3).toISOString()), values };
+  const a = await open(t, { incidents: [incident('old', { metric_key: 'cpu' })], details: { inc_old: { chart } } });
+  await a.story('old title');
+  const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tokyo', day: 'numeric', month: 'short' }).format(from);
+  const ticks = a.all('.story .chart .xaxis span').map((s) => s.textContent);
+  assert.match(ticks[0], new RegExp(`^${day}, \\d\\d:\\d\\d$`));
+  assert.match(ticks[4], /^\d\d:\d\d$/);
+});
