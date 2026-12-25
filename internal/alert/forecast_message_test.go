@@ -34,8 +34,13 @@ func TestFR_ALERT_06_L8_8_TheMessageNamesTheMountAndAReminderDropsTheOldEstimate
 	w.metric("UPDATE notification_outbox SET state = 'sent'")
 	w.clock.Advance(4*time.Hour + time.Second)
 	d.Dispatch(context.Background())
-	payload := w.metricColumn("SELECT payload_json FROM notification_outbox WHERE kind = 'firing'")
-	if len(payload) != 1 || !strings.Contains(payload[0], "/var on web is 76.5% used") || !strings.Contains(payload[0], "full in about 4 hours") {
-		t.Error("the message names no mount or no estimate", payload)
+	for kind, detail := range map[string]string{
+		"firing": `"detail":"/var on web is 76.5% used, and will be full in about 4 hours at the current rate."`,
+		"repeat": `"detail":"/var on web is 76.5% used."`,
+	} {
+		payload := w.metricColumn("SELECT payload_json FROM notification_outbox WHERE kind = ?", kind)
+		if len(payload) != 1 || !strings.Contains(payload[0], `"title":"web disk is filling up"`) || !strings.Contains(payload[0], detail) {
+			t.Error(kind, payload)
+		}
 	}
 }

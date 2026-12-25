@@ -77,7 +77,7 @@ func TestFR_ALERT_05_L8_8_ADiskThatWillFillOpensOneIncidentThatNamesTheMount(t *
 	w.grow(h, 4*time.Minute, 6)
 	w.want(forecastIncidents, "open")
 	w.want(`SELECT title || ' | ' || lede || ' | ' || metric_key || ' | ' || metric_label || ' | ' || note || ' | ' || coalesce(threshold, 'none') || ' | ' || severity
-		FROM incidents`, "web disk full in about 4 hours | /var on web is 76.5% used and will be full in about 4 hours at the current rate. | disk | Fullest disk used % | Mount: /var | none | crit")
+		FROM incidents`, "web disk is filling up | /var on web is 76.5% used, and will be full in about 4 hours at the current rate. | disk | Fullest disk used % | Mount: /var | none | crit")
 	if v := number(t, w.column("SELECT observed_value FROM incidents")[0]); v < 76 || v > 77 {
 		t.Error("observed", v)
 	}
@@ -208,18 +208,18 @@ func TestFR_METRIC_08_L8_TheDiskIsFullWhenNothingIsLeftToWriteNotAtItsSize(t *te
 	for name, c := range map[string]struct {
 		reserved float64
 		noFree   bool
-		title    string
+		when     string
 	}{
-		"ext4 with five percent reserved": {5, false, "a disk full in about 2 hours"},
-		"xfs":                             {0, false, "a disk full in about 3 hours"},
-		"an agent that sends no free":     {5, true, "a disk full in about 3 hours"},
+		"ext4 with five percent reserved": {5, false, "about 2 hours"},
+		"xfs":                             {0, false, "about 3 hours"},
+		"an agent that sends no free":     {5, true, "about 3 hours"},
 	} {
 		w := newWorld(t)
 		w.only("disk_will_fill")
 		h := w.filling("a", 82, 6)
 		h.reserved, h.noFree = c.reserved, c.noFree
 		w.wait(7 * time.Minute)
-		if got := w.column("SELECT title FROM incidents"); !slices.Equal(got, []string{c.title}) {
+		if got := w.column("SELECT lede FROM incidents"); !slices.Equal(got, []string{"/var on a is 82% used, and will be full in " + c.when + " at the current rate."}) {
 			t.Error(name, got)
 		}
 		left := w.engine.FullIn(h.id, "/var")

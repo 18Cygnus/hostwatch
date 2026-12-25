@@ -147,13 +147,13 @@ func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig
 			a.Lede = "Available memory on " + name + " is " + side + "."
 		}
 	case *DiskForecastParams:
-		outlook, coming := " disk full in "+roughly(fill.Soon), " used and will be full in "+roughly(fill.Soon)+" at the current rate."
-		lede := fill.Mount + " on " + name + " is " + rounded(fill.UsedPct) + coming
 		if fill.Full {
-			outlook, lede = " disk full", fill.Mount+" on "+name+" has almost no space left ("+rounded(fill.UsedPct)+" used)."
+			titled(" disk full")
+			a.Lede = fill.Mount + " on " + name + " has almost no space left (" + rounded(fill.UsedPct) + " used)."
+		} else {
+			titled(" disk is filling up")
+			a.Lede = fill.Mount + " on " + name + " is " + rounded(fill.UsedPct) + " used, and will be full in " + roughly(fill.Soon) + " at the current rate."
 		}
-		titled(outlook)
-		a.Lede = lede
 		a.Note = "Mount: " + fill.Mount
 	case *CheckFailingParams:
 		titled(" is failing")
