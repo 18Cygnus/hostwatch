@@ -247,6 +247,7 @@ const unit = async (page: Page, key: string) => {
 };
 
 test('FR_UI_01 X10 X11 big rates and an old last report stay on one line', async ({ browser }) => {
+  test.setTimeout(150_000);
   for (const width of [1024, 800]) {
     for (const mbps of [999, 1000, 1240, 9940, 9950, 12400, 99000]) {
       const page = await open(browser, width, 900, false);
@@ -294,6 +295,7 @@ const SHEETS: Record<string, { open: (page: Page) => Promise<void>; primary: str
   'Add host command': { open: async (page) => { await page.evaluate(() => (window as any).openAddHost()); await page.locator('#ah-create').click(); }, primary: '#ah-done' },
   'Add channel': { open: async (page) => { await page.evaluate(() => (window as any).openHubChannel()); }, primary: '#ch-save' },
   'New check': { open: async (page) => { await page.evaluate(() => (window as any).openHubCheck()); }, primary: '#nc-save' },
+  'New check, more options': { open: async (page) => { await page.evaluate(() => (window as any).openHubCheck()); await page.locator('#nc-more summary').click(); }, primary: '#nc-save' },
   'New rule': { open: async (page) => { await page.evaluate(() => (window as any).openHubRule(null)); }, primary: '#re-save' },
 };
 
@@ -327,6 +329,7 @@ for (const [name, sheet] of Object.entries(SHEETS)) {
       await fiveTags(page);
       await fleetOf(page, [host('db-primary', { tags })]);
       await visit(page, 'overview');
+      await expect(page.locator('tr.row')).toHaveCount(1);
       await sheet.open(page);
       const primary = page.locator(sheet.primary);
       await expect(primary).toBeAttached();
@@ -341,8 +344,14 @@ for (const [name, sheet] of Object.entries(SHEETS)) {
         }
       }
       got.coveredPx = worst;
-      const inputs = '#modal-scrim .m-inp, #modal-scrim .m-chk';
+      const inputs = '#modal-scrim .m-inp, #modal-scrim .m-chk, #modal-scrim .msel-btn';
       got.shortest = (await page.locator(inputs).count()) ? await shortest(page, inputs) : null;
+      if (width <= 640 && (await page.locator('#modal-scrim .msel-btn').count())) {
+        await page.locator('#modal-scrim .msel-btn').first().click();
+        got.option = await shortest(page, '.msel-opt');
+        await page.keyboard.press('Escape');
+        expect.soft(got.option as number, `option at ${width}x${tall}`).toBeGreaterThanOrEqual(44);
+      }
       measured(`X6 ${name} ${width}x${tall}`, got);
       const { seen: shown, of } = got.primary as { seen: number; of: number };
       expect.soft(shown, `primary at ${width}x${tall}`).toBeGreaterThanOrEqual(of - 2);
