@@ -54,7 +54,7 @@ function paintAlerts(s){
   else if (s.screen?.key.startsWith('alerts/') && s.screen.data) HUB_ALERTS = s.screen.data;
   const data = HUB_ALERTS, context = {now: hubNow(), hosts: s.hosts, groups: data?.groups ?? []};
   const offered = (data?.rules ?? []).find(untouched);
-  RULES.splice(0, RULES.length, ...(data?.rules ?? []).filter(r => r !== offered).map(r => ruleRow(r, context)));
+  RULES.splice(0, RULES.length, ...(data?.rules ?? []).filter(r => r !== offered).map(r => ({...ruleRow(r, context), ...(AL.busy.has(r.id) ? {on: AL.busy.get(r.id)} : {})})));
   CHANNELS.splice(0, CHANNELS.length, ...(data?.channels ?? []).map(c => ({...c, kind: channelKind(c), rule_count: RULES.filter(r => r.api.channels.some(x => x.id === c.id)).length})));
   PRESETS.splice(0, PRESETS.length, ...(data?.presets ?? []).filter(p => p.key === 'ram_low' && p.available && (offered || !data.rules.some(r => r.preset_key === p.key)))
     .map(p => ({id: p.key, name: p.name, sub: `${p.description.replace(/\.$/, '')} · ${URG.today.name}`})));
@@ -191,10 +191,18 @@ const refusedRule = error => {
 };
 const goRule = id => { AL.tab = 'rules'; AL.filter = 'all'; AL.rule = AL.fresh = id; go('#/alerts/' + id); };
 const HUB_ACTS = {
-  atoggle: id => {
-    const r = rById(id); if (!r || AL.busy.has(id)) return;
-    AL.busy.add(id); r.on = !r.on; paintRule(r);
-    hubWrite('PATCH', `/alert-rules/${id}`, {enabled: r.on}).catch(error => { r.on = !r.on; paintRule(r); showError(error); }).finally(() => AL.busy.delete(id));
+  atoggle: async id => {
+    const r = rById(id); if (!r) return;
+    const pending = AL.busy.has(id), on = !(AL.busy.get(id) ?? r.on);
+    AL.busy.set(id, on); r.on = on; paintRule(r);
+    if (pending) return;
+    try {
+      let sent;
+      do { sent = AL.busy.get(id); await hubWrite('PATCH', `/alert-rules/${id}`, {enabled: sent}); } while (AL.busy.get(id) !== sent);
+    } catch (error) { showError(error); }
+    AL.busy.delete(id);
+    paintAlerts(STORE.state);
+    if (rById(id)) paintRule(rById(id));
   },
   aurg: urgency => {
     const r = rById(AL.rule); if (!r || r.urg === urgency) return;

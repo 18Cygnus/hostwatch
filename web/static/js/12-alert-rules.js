@@ -20,7 +20,7 @@ const PRESETS = [
   {id: 'ram', name: 'RAM running out', urg: 'today', sub: 'Available under 10 % · Tell me today', sent: ['Available memory under', {k: 'th', v: 10, u: '%'}, 'for', {k: 'for', v: 5, u: 'min'}], todo: 'Find the biggest process with `ps aux --sort=-rss | head`. Page cache does not count: this rule watches available memory.'},
   {id: 'hot', name: 'Too hot', urg: 'log', sub: 'Above the sensor’s own limit · Just log it', sent: ['Above the sensor’s own limit for', {k: 'for', v: 5, u: 'min'}], todo: 'Check fans and airflow. Sustained heat shortens drive life.'},
 ];
-const AL = {rule: 'disk-full', filter: 'all', tab: 'rules', menu: false, quiet: false, send: {}, note: {}, busy: new Set(), draft: null, fresh: undefined};   // send: channel ids with a test on its way
+const AL = {rule: 'disk-full', filter: 'all', tab: 'rules', menu: false, quiet: false, send: {}, note: {}, busy: new Map(), draft: null, fresh: undefined};   // send: channel ids with a test on its way
 const rById = id => RULES.find(r => r.id === id);
 /* Metric rules decide their own state from the hosts in scope, so editing the threshold changes the row live. */
 /* A rule's own scope (all hosts, a group or one host) narrows the hosts it watches, on top of the page scope (C7). */

@@ -890,3 +890,43 @@ test('FR_NOTIF_03 U6a_3 the answer of a test is shown at once, never the result 
   await until(() => a.text('.a-res').includes('Failed'), 'the failure');
   assert.deepEqual(seen.filter((text) => text.includes('Delivered')), []);
 });
+
+test('FR_ALERT_16 U6a_5 two presses of a switch are both sent, in order, however slow the hub', async (t) => {
+  const a = await open(t, { rules: [disk()] });
+  const sent = [];
+  let answer;
+  a.hub.routes['PATCH /api/v1/alert-rules/rul_disk'] = (init) => {
+    const { enabled } = JSON.parse(init.body);
+    sent.push(enabled);
+    return new Promise((resolve) => {
+      answer = () => {
+        Object.assign(a.hub.rules[0], { enabled, status: status({ state: enabled ? 'ok' : 'off' }) });
+        resolve(new Response(JSON.stringify(a.hub.rules[0])));
+      };
+    });
+  };
+  const checked = () => a.$('.arow .a-sw').getAttribute('aria-checked');
+  a.$('.arow .a-sw').click();
+  await until(() => sent.length === 1, 'the first');
+  a.hub.push('rule.state_changed', { rule_id: 'rul_disk', state: 'ok' });
+  await pause(500);
+  assert.equal(checked(), 'false');
+  a.$('.arow .a-sw').click();
+  assert.equal(checked(), 'true');
+  answer();
+  await until(() => sent.length === 2, 'the second');
+  assert.equal(checked(), 'true');
+  answer();
+  await pause(500);
+  assert.deepEqual(sent, [false, true]);
+  assert.equal(checked(), 'true');
+  assert.equal(a.text('.arow .a-last'), 'Never');
+});
+
+test('FR_ALERT_16 U6a_5 a switch the hub refuses goes back, and says why', async (t) => {
+  const a = await open(t, { rules: [disk()] });
+  a.hub.routes['PATCH /api/v1/alert-rules/rul_disk'] = () => problem(429, 'rate_limited');
+  a.$('.arow .a-sw').click();
+  await until(() => a.text('#toasts').includes('Too many requests'), 'the reason');
+  await until(() => a.$('.arow .a-sw').getAttribute('aria-checked') === 'true', 'back');
+});
