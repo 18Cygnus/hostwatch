@@ -144,7 +144,6 @@ function hubWhoHTML(r){
 function hubDetHTML(r){
   if (!r) return html`<div class="empty-page"><div class="empty-card"><h2>No rules here</h2><p>Try another filter.</p></div></div>`;
   const draft = AL.draft?.id === r.id ? AL.draft : null;
-  if (draft && r.sent.some(t => t.k === draft.k && t.v === chipNum(draft.v))) AL.draft = null;
   const sent = r.sent.map(t => AL.draft && t.k === AL.draft.k && r.id === AL.draft.id ? {...t, v: AL.draft.v} : t), error = AL.draft?.id === r.id ? AL.draft.error : '';
   return html`<button class="u-close btn" data-act="uclose" aria-label="Close detail">${I.x}</button><div class="udet-in adet">
     <div class="u-kick" id="akick">${hubKickHTML(r)}</div>
@@ -173,7 +172,11 @@ function hubChipSave(input){
   if (n === t.v){ AL.draft = null; return; }
   const patch = k === 'for' ? {for_seconds: Math.round(n * 60)} : {params: k === 'uptime_below_minutes' ? {uptime_below_seconds: Math.round(n * 60)} : {[k]: n}};
   const draft = AL.draft = {id: r.id, k, v: input.value, error: ''};
-  hubWrite('PATCH', `/alert-rules/${r.id}`, patch).catch(error => {
+  hubWrite('PATCH', `/alert-rules/${r.id}`, patch).then(() => {
+    if (AL.draft !== draft) return;
+    AL.draft = null;
+    render();
+  }, error => {
     if (AL.draft !== draft) return;
     draft.error = error.fields?.some(f => f.field === 'params.clear_threshold') ? 'The clear level has to stay on the safe side of the line. Change it too.' : error.fields?.[0]?.message ?? error.message;
     render();

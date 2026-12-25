@@ -930,3 +930,22 @@ test('FR_ALERT_16 U6a_5 a switch the hub refuses goes back, and says why', async
   await until(() => a.text('#toasts').includes('Too many requests'), 'the reason');
   await until(() => a.$('.arow .a-sw').getAttribute('aria-checked') === 'true', 'back');
 });
+
+test('FR_ALERT_03 U6a_5 a typed value gives way to what the hub holds, however it rounds or changes', async (t) => {
+  const d = disk();
+  const a = await open(t, { rules: [d] });
+  const commit = (key, value) => {
+    a.type(`#chip-${key}`, value);
+    a.type(`#chip-${key}`, value, 'change');
+  };
+  a.hub.routes['PATCH /api/v1/alert-rules/rul_disk'] = () => {
+    const answer = new Response(JSON.stringify({ ...d, params: { ...d.params, threshold: 85 } }));
+    d.params = { ...d.params, threshold: 70 };
+    return answer;
+  };
+  commit('threshold', '85');
+  await until(() => a.$('#chip-threshold').value === '70', 'the later value');
+  delete a.hub.routes['PATCH /api/v1/alert-rules/rul_disk'];
+  commit('for', '2.255');
+  await until(() => a.$('#chip-for').value === '2.25', 'what was stored');
+});
