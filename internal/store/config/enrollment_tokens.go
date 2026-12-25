@@ -62,3 +62,8 @@ func UseEnrollmentToken(ctx context.Context, tx *sqlitex.Tx, id string, now int6
 	_, err := tx.ExecContext(ctx, "UPDATE enrollment_tokens SET use_count = use_count + 1, last_used_at = ? WHERE id = ?", now, id)
 	return err
 }
+
+func RevokeEnrollmentTokensBy(ctx context.Context, tx *sqlitex.Tx, userID string, now int64) (int64, error) {
+	return affected(tx.ExecContext(ctx, "UPDATE enrollment_tokens SET revoked_at = ?1 WHERE created_by = ?2 AND revoked_at IS NULL AND expires_at > ?1",
+		now, userID))
+}

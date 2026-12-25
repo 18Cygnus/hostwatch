@@ -30,3 +30,10 @@ func seconds(t time.Time) any {
 	}
 	return t.Unix()
 }
+
+func affected(res sql.Result, err error) (int64, error) {
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}

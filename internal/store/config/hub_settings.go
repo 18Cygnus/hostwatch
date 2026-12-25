@@ -15,15 +15,16 @@ func PublicURL(ctx context.Context, r *sqlitex.Reader) (publicURL string, err er
 }
 
 type AuthSettings struct {
-	PublicURL                    string
-	SessionIdle, SessionAbsolute time.Duration
+	PublicURL                               string
+	SessionIdle, SessionAbsolute, InviteTTL time.Duration
 }
 
 func ReadAuthSettings(ctx context.Context, tx *sqlitex.Tx) (s AuthSettings, err error) {
-	var idle, absolute int
-	err = tx.QueryRowContext(ctx, "SELECT coalesce(public_url, ''), session_idle_hours, session_absolute_hours FROM hub_settings").
-		Scan(&s.PublicURL, &idle, &absolute)
+	var idle, absolute, invite int
+	err = tx.QueryRowContext(ctx, "SELECT coalesce(public_url, ''), session_idle_hours, session_absolute_hours, invite_ttl_hours FROM hub_settings").
+		Scan(&s.PublicURL, &idle, &absolute, &invite)
 	s.SessionIdle, s.SessionAbsolute = time.Duration(idle)*time.Hour, time.Duration(absolute)*time.Hour
+	s.InviteTTL = time.Duration(invite) * time.Hour
 	return s, err
 }
 

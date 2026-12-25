@@ -33,11 +33,12 @@ func TokenByHash(ctx context.Context, tx *sqlitex.Tx, hash string) (t Token, u U
 }
 
 func TokenByID(ctx context.Context, tx *sqlitex.Tx, userID, id string) (t Token, err error) {
-	return t, scanOne(tx.QueryRowContext(ctx, "SELECT "+tokenColumns+" FROM api_tokens t WHERE t.id = ? AND t.user_id = ?", id, userID), t.fields()...)
+	row := tx.QueryRowContext(ctx, "SELECT "+tokenColumns+" FROM api_tokens t WHERE t.id = ?1 AND ?2 IN ('', t.user_id)", id, userID)
+	return t, scanOne(row, t.fields()...)
 }
 
 func Tokens(ctx context.Context, tx *sqlitex.Tx, userID string) (out []Token, err error) {
-	rows, err := tx.QueryContext(ctx, "SELECT "+tokenColumns+" FROM api_tokens t WHERE t.user_id = ? ORDER BY t.created_at DESC, t.id DESC", userID)
+	rows, err := tx.QueryContext(ctx, "SELECT "+tokenColumns+" FROM api_tokens t WHERE ?1 IN ('', t.user_id) ORDER BY t.created_at DESC, t.id DESC", userID)
 	if err != nil {
 		return nil, err
 	}
@@ -60,4 +61,9 @@ func TouchToken(ctx context.Context, tx *sqlitex.Tx, id string, now time.Time) e
 func RevokeToken(ctx context.Context, tx *sqlitex.Tx, id string, now time.Time) error {
 	_, err := tx.ExecContext(ctx, "UPDATE api_tokens SET revoked_at = ? WHERE id = ?", now.Unix(), id)
 	return err
+}
+
+func RevokeTokensOf(ctx context.Context, tx *sqlitex.Tx, userID string, now time.Time) (int64, error) {
+	return affected(tx.ExecContext(ctx, `UPDATE api_tokens SET revoked_at = ?1 WHERE user_id = ?2 AND revoked_at IS NULL
+		AND (expires_at IS NULL OR expires_at > ?1)`, now.Unix(), userID))
 }
