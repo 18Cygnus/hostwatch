@@ -2,7 +2,6 @@ package metrics
 
 import (
 	"context"
-	"encoding/json/v2"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -123,13 +122,9 @@ type Earlier struct {
 
 func (e Earlier) Waiting() bool { return e.State == "pending" || e.State == "held" }
 
-func History(ctx context.Context, tx *sqlitex.Tx, incidentIDs []string) (map[string][]Earlier, error) {
-	wanted, err := json.Marshal(incidentIDs)
-	if err != nil {
-		return nil, err
-	}
+func History(ctx context.Context, tx *sqlitex.Tx) (map[string][]Earlier, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT incident_id, channel_id, kind, state, coalesce(payload_json ->> 'urgency', ''), created_at
-		FROM notification_outbox WHERE incident_id IN (SELECT value FROM json_each(?)) ORDER BY id`, string(wanted))
+		FROM notification_outbox WHERE incident_id IS NOT NULL ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}

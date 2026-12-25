@@ -405,10 +405,10 @@ func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel,
 }
 
 func together(messages []Message) Message {
-	out := messages[0]
+	out := messages[max(0, slices.IndexFunc(messages, func(m Message) bool { return m.Event != Resolved }))]
 	out.Alerts = nil
 	for _, m := range messages {
-		if m.Urgency == "wake" {
+		if wakes(m) {
 			out.Urgency = m.Urgency
 		}
 		if m.Event == Firing || m.Event == Repeat && out.Event != Firing {

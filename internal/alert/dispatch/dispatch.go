@@ -78,20 +78,16 @@ func (d *Dispatcher) Dispatch(ctx context.Context) {
 	p := &pass{now: d.clock.Now()}
 	var incidents []storeconfig.Notifiable
 	var history map[string][]storemetrics.Earlier
-	err := d.db.Hostwatch.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
-		if p.NotifySettings, err = storeconfig.ReadNotifySettings(ctx, tx); err != nil {
-			return err
-		}
-		incidents, err = storeconfig.Notifiables(ctx, tx, p.now.Add(-recoveryWindow).Unix())
+	err := d.db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+		history, err = storemetrics.History(ctx, tx)
 		return err
 	})
 	if err == nil {
-		ids := make([]string, len(incidents))
-		for i, n := range incidents {
-			ids[i] = n.ID
-		}
-		err = d.db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
-			history, err = storemetrics.History(ctx, tx, ids)
+		err = d.db.Hostwatch.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+			if p.NotifySettings, err = storeconfig.ReadNotifySettings(ctx, tx); err != nil {
+				return err
+			}
+			incidents, err = storeconfig.Notifiables(ctx, tx, p.now.Add(-recoveryWindow).Unix())
 			return err
 		})
 	}

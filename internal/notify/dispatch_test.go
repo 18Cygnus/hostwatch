@@ -645,3 +645,24 @@ func TestFR_ALERT_06_TheDispatcherRunsAsSoonAsItIsWoken(t *testing.T) {
 		}
 	}
 }
+
+func TestFR_NOTIF_06_ARecoveryMergedWithATodayAlertDoesNotRaiseItsPriority(t *testing.T) {
+	s := newSender(t)
+	phone := s.channel("phone")
+	over := s.alert(phone)
+	for range 29 {
+		s.alert(phone)
+	}
+	s.step()
+	s.resolve(over)
+	later := s.incident("today")
+	hosted := func(n *storemetrics.Notice) { n.GroupKey = "web" }
+	s.enqueue(phone, over, "resolved", 0, hosted)
+	s.enqueue(phone, later, "firing", 0, hosted)
+	s.step()
+	s.run(time.Minute, time.Second)
+	got := s.net.received()
+	if len(got) != 31 || got[30].priority != "3" {
+		t.Fatal(len(got), got[len(got)-1])
+	}
+}
