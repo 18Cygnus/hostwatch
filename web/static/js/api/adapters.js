@@ -175,13 +175,15 @@ function ruleRow(rule, context) {
 /** @param {Channel} channel */
 const channelKind = (channel) => channel.type !== 'webhook' ? channel.type : channel.summary === 'Discord' ? 'discord' : channel.summary === 'Slack' ? 'slack' : 'json';
 
-/** @param {string} error @param {string} type */
-function sendProblem(error, type) {
+/** @param {string} error @param {string} kind */
+function sendProblem(error, kind) {
   const [, code = error, status] = /^(\w+)(?: \((\d+)\))?$/.exec(error) ?? [];
   const refused = {
     ntfy: 'ntfy refused it. Check the access token, and that the topic may be written to.',
     telegram: 'Telegram refused it. Check the bot token and chat ID, and send your bot one message first.',
-    webhook: 'The receiver refused it. Check the URL and the header.',
+    json: 'The receiver refused it. Check the URL and the header.',
+    discord: 'Discord refused it. Check the webhook URL.',
+    slack: 'Slack refused it. Check the webhook URL.',
   };
   const said = {
     dns_failed: 'The server name was not found. Check the address.',
@@ -190,7 +192,7 @@ function sendProblem(error, type) {
     tls_failed: 'The secure connection failed. Check the server’s certificate.',
     blocked_target: 'The hub does not connect to this address. Use one it is allowed to reach.',
     http_3xx: 'The address redirects elsewhere. Use the final address.',
-    http_4xx: status === '429' ? 'The service is getting too many messages. Wait a minute, then test again.' : refused[/** @type {keyof typeof refused} */ (type)],
+    http_4xx: status === '429' ? 'The service is getting too many messages. Wait a minute, then test again.' : refused[/** @type {keyof typeof refused} */ (kind)],
     http_5xx: 'The service had an error. Test again later.',
   }[code] ?? `The message was not sent: ${code}.`;
   return status ? `${said} (HTTP ${status})` : said;

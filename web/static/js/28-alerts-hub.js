@@ -265,7 +265,7 @@ const deliveredText = type => type === 'ntfy' ? 'The server took it. If your pho
 function hubChanResHTML(c){
   if (AL.send[c.id]) return html`<span class="mu">Sending a test…</span>`;
   if (AL.note[c.id]?.seen === c.last_test_at) return html`<span class="warn-ink">${AL.note[c.id].text}</span>`;
-  if (c.last_error) return resultHTML(false, agoOf(c.last_error_at ?? c.last_test_at), sendProblem(c.last_error, c.type));
+  if (c.last_error) return resultHTML(false, agoOf(c.last_error_at ?? c.last_test_at), sendProblem(c.last_error, c.kind));
   const sent = Math.max(Date.parse(c.last_success_at) || 0, c.last_test_ok ? Date.parse(c.last_test_at) : 0);
   if (!sent) return html`<span class="mu">No test sent yet</span>`;
   return resultHTML(true, agoOf(new Date(sent).toISOString()) + (Date.parse(c.updated_at) > sent ? ', before the last edit' : ''), deliveredText(c.type));
@@ -306,6 +306,7 @@ function openHubChannel(id, back = closeModal){
   const ui = sheet(id ? 'Edit channel' : 'Add channel', id ? 'Secrets stay as they are unless you type new ones.' : 'Where alerts go. Your phone first.'), {$, alive} = ui;
   let channels = [], old = null, kind = 'ntfy';
   ui.scrim.querySelector('#m-x').onclick = back;
+  ui.body.onkeydown = e => { if (e.key === 'Enter' && e.target.matches('input:not([type=checkbox])')){ e.preventDefault(); $('#ch-save')?.click(); } };
   loadInto(ui, async () => {
     channels = await pages(hubGet, '/channels');
     old = channels.find(c => c.id === id) ?? null;
@@ -426,7 +427,7 @@ function openHubChannel(id, back = closeModal){
       const outcome = await hubTest(channel.id);
       if (!alive() || !button.isConnected || !outcome) return;
       delete button.dataset.busy; button.removeAttribute('aria-busy'); button.textContent = 'Send test';
-      setHTML(result, outcome.refused ? html`<span class="warn-ink">${outcome.refused}</span>` : resultHTML(outcome.ok, 'just now', outcome.ok ? deliveredText(channel.type) : sendProblem(outcome.error ?? 'unknown', channel.type)));
+      setHTML(result, outcome.refused ? html`<span class="warn-ink">${outcome.refused}</span>` : resultHTML(outcome.ok, 'just now', outcome.ok ? deliveredText(channel.type) : sendProblem(outcome.error ?? 'unknown', channelKind(channel))));
     };
   }
   function remove(){

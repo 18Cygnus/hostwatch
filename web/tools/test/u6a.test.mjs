@@ -1305,3 +1305,22 @@ test('FR_UI_01 U6a_9 every value in the sentence has its own name for a screen r
     assert.ok(names.every((n) => n.length > 4), `${id}: ${names}`);
   }
 });
+
+test('FR_NOTIF_01 U6a_2 Enter in a channel field saves, and a chat webhook is not told about a header', async (t) => {
+  const a = await open(t, { channels: [channel('slack', { type: 'webhook', summary: 'Slack', last_test_at: at(), last_test_ok: false, last_error: 'http_4xx (404)', last_error_at: at() }), channel('discord', { type: 'webhook', summary: 'Discord', last_error: 'http_4xx (404)', last_error_at: at() })] });
+  await a.channelsTab();
+  for (const id of ['slack', 'discord']) {
+    const row = a.text(`.a-chan[data-ch=chn_${id}] .a-res`);
+    assert.match(row, /refused it\. Check the webhook URL\./);
+    assert.doesNotMatch(row, /header/);
+  }
+  await a.press('[data-act=newchan]');
+  await until(() => a.$('#ch-save'), 'the form');
+  const enter = (selector) => a.$(selector).dispatchEvent(new a.app.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  enter('#ch-name');
+  await until(() => calls(a.hub, 'POST /api/v1/channels').length === 1, 'saved');
+  await until(() => a.$('#ch-done'), 'the next step');
+  a.$('#ch-done').dispatchEvent(new a.app.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  await pause(100);
+  assert.equal(calls(a.hub, 'POST /api/v1/channels').length, 1);
+});
