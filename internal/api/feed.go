@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/alert"
 	"github.com/18cygnus/hostwatch/internal/auth"
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/httpx"
@@ -38,6 +39,7 @@ type Feed struct {
 	clock              clock.Clock
 	timers             clock.Timers
 	log                *slog.Logger
+	fullIn             func(hostID, mount string) *int64
 	keepalive, observe time.Duration
 
 	mu                 sync.Mutex
@@ -49,12 +51,24 @@ type Feed struct {
 
 func NewFeed(db *sqlitex.DB, s *auth.Service, c clock.Clock, t clock.Timers, log *slog.Logger) *Feed {
 	first := c.Now().UnixMicro()
-	return &Feed{db: db, auth: s, clock: c, timers: t, log: log, keepalive: keepaliveEvery, observe: observeEvery,
+	return &Feed{db: db, auth: s, clock: c, timers: t, log: log, fullIn: (*alert.Engine)(nil).FullIn, keepalive: keepaliveEvery, observe: observeEvery,
 		first: first, floor: first, last: first, changed: make(chan struct{}), open: map[string]int{}}
 }
 
 func render(id int64, name string, data []byte) []byte {
 	return fmt.Appendf(nil, "id: %d\nevent: %s\ndata: %s\n\n", id, name, data)
+}
+
+func (f *Feed) ShowForecasts(fullIn func(hostID, mount string) *int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.fullIn = fullIn
+}
+
+func (f *Feed) forecasts() func(hostID, mount string) *int64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.fullIn
 }
 
 func (f *Feed) Publish(name string, data any) {

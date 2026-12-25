@@ -6957,11 +6957,18 @@ components:
           type: number
           minimum: 0
           maximum: 100
+        full_in_seconds:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          description: Seconds until this mount is full at the current rate. Null when there is no trustworthy forecast.
       required:
       - mount
       - total_bytes
       - used_bytes
       - used_pct
+      - full_in_seconds
     HostLatest:
       type: object
       properties:

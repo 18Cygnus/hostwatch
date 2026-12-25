@@ -136,7 +136,7 @@ func (f *Feed) look(ctx context.Context, before observed) (now observed, events 
 				changed = append(changed, h)
 			}
 		}
-		if err := readmodel.Disks(ctx, tx, changed); err != nil {
+		if err := readmodel.Disks(ctx, tx, changed, f.forecasts()); err != nil {
 			return err
 		}
 		for _, h := range changed {
