@@ -128,6 +128,7 @@ func TestFR_BACKUP_02_04_B1_01_TheLawsHoldThroughRandomSequencesWithWritesGoingO
 				succeeded = w.s.finish(ctx, run) == nil
 				cancel()
 			case 3:
+				w.must(os.MkdirAll(w.folder(), 0o700))
 				w.must(os.Rename(w.folder(), w.folder()+".aside"))
 				w.must(os.WriteFile(w.folder(), nil, 0o600))
 				if err := w.backup(); err == nil {
