@@ -282,10 +282,7 @@ func (s *Service) archive(ctx context.Context, run storeconfig.BackupRun) (sum s
 	final := s.resolve(*run.LocalPath)
 	dir := filepath.Dir(final)
 	if dir == filepath.Join(s.dataDir, defaultFolder) {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return "", 0, 0, err
-		}
-		if err := os.Chmod(dir, 0o700); err != nil {
+		if err := s.makeDefault(dir); err != nil {
 			return "", 0, 0, err
 		}
 	}
@@ -313,6 +310,22 @@ func (s *Service) archive(ctx context.Context, run storeconfig.BackupRun) (sum s
 		return "", 0, 0, err
 	}
 	return sum, size, plan.KeepCount, nil
+}
+
+func (s *Service) makeDefault(dir string) error {
+	if err := os.Mkdir(dir, 0o700); err == nil || !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	if info.IsDir() && info.Mode().Perm() != 0o700 {
+		if err := os.Chmod(dir, 0o700); err != nil {
+			s.log.Warn("other users of this machine may read the names of the backups", "error", err)
+		}
+	}
+	return nil
 }
 
 func tag(instance string) string { return instance[:min(8, len(instance))] }
