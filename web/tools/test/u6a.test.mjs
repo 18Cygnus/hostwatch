@@ -964,3 +964,29 @@ test('FR_ALERT_11 FR_NOTIF_09 U6a_7 a channel that is off or unreadable reaches 
   await until(() => a.$('#re-ch'), 'the editor');
   assert.match(a.text('#re-ch'), /Phone \(switched off\)/);
 });
+
+test('FR_ALERT_03 U6a_5 ticking a channel keeps what another admin added, in a rule and in a default', async (t) => {
+  const p = phone({ default_urgencies: [] }), slack = channel('slack', { name: 'Slack' }), mail = channel('mail', { name: 'Mail' });
+  const d = disk({ channels: [ref(p)] });
+  const a = await open(t, { rules: [d], channels: [p, slack, mail] });
+  await a.press('[data-act=aedit]');
+  await until(() => a.$('#re-ch'), 'the editor');
+  d.channels = [ref(p), ref(slack)];
+  a.hub.push('rule.state_changed', { rule_id: d.id, state: 'ok' });
+  await until(() => a.text('.a-dest').includes('Slack'), 'the other change');
+  a.$('#re-ch input[value=chn_mail]').click();
+  a.$('#re-save').click();
+  await until(() => writes(a.hub).length === 1, 'saved');
+  assert.deepEqual(writes(a.hub)[0].body, { channel_ids: ['chn_phone', 'chn_slack', 'chn_mail'] });
+  await until(() => !a.$('#re-save'), 'closed');
+  await a.channelsTab();
+  await a.press('[data-act=chedit][data-arg=chn_mail]');
+  await until(() => a.$('#ch-def'), 'the form');
+  a.hub.channels[2].default_urgencies = ['wake'];
+  a.hub.push('hub.status_changed', {});
+  await until(() => a.text('.a-chan[data-ch=chn_mail]').includes('Default for Wake me up'), 'the other default');
+  a.$('#ch-def input[value=today]').click();
+  a.$('#ch-save').click();
+  await until(() => calls(a.hub, 'PATCH /api/v1/channels/chn_mail').length === 1, 'saved');
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/channels/chn_mail')[0].body, { default_urgencies: ['wake', 'today'] });
+});

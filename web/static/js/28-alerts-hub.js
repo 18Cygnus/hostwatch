@@ -34,6 +34,7 @@ function keepRow(list, row){
 }
 const hubNow = () => Date.now() + STORE.state.offset;
 const hubZone = () => STORE.state.settings?.timezone ?? 'UTC';
+const mergedList = (now, before, after) => [...now.filter(x => after.includes(x) || !before.includes(x)), ...after.filter(x => !before.includes(x) && !now.includes(x))];
 const agoOf = iso => `${durationText(hubNow() - Date.parse(iso))} ago`;
 
 const ALERTS_CHANGED_BY = {'rule.state_changed': ['rules'], 'incident.changed': ['rules'], 'host.deleted': ['rules'], 'hub.status_changed': ['rules', 'channels']};
@@ -353,7 +354,7 @@ function openHubChannel(id){
     if (type === 'webhook' && (Object.keys(config).length || kind !== channelKind(old))) config.format = kind;
     const body = {};
     if (name !== old.name) body.name = name;
-    if (String([...levels].sort()) !== String([...old.default_urgencies].sort())) body.default_urgencies = levels;
+    if (String([...levels].sort()) !== String([...old.default_urgencies].sort())) body.default_urgencies = mergedList(CHANNELS.find(c => c.id === id)?.default_urgencies ?? old.default_urgencies, old.default_urgencies, levels);
     if ($('#ch-enabled').checked !== old.enabled) body.enabled = $('#ch-enabled').checked;
     if (Object.keys(config).length) body.config = config;
     return {missing, body};
@@ -523,7 +524,7 @@ function openHubRule(rule, preset = {}, copy = false){
     }
     const broken = rule.status.health === 'broken', body = {};
     for (const key of ['name', 'urgency', 'runbook']) if (v[key] !== start[key]) body[key] = v[key];
-    if (!sameChannels) body.channel_ids = v.channel_ids;
+    if (!sameChannels) body.channel_ids = mergedList((rById(rule.id)?.api ?? rule).channels.map(c => c.id), start.channel_ids, v.channel_ids);
     if (scoped && (v.scope !== start.scope || broken)) body.scope = scopeOf(v.scope);
     if (metric){
       const all = v.metric !== start.metric || !rule.params.metric;
