@@ -273,6 +273,9 @@ func (w *world) wait(d time.Duration) {
 			}
 		}
 		for _, h := range sorted(w.hosts) {
+			if w.fitting {
+				h.every = time.Minute
+			}
 			if h.up && now >= h.due {
 				h.due = now + h.every
 				w.push(h)
@@ -284,6 +287,9 @@ func (w *world) wait(d time.Duration) {
 		}
 		if now >= w.nextRun {
 			w.nextRun = now + 15*time.Second
+			if w.fitting {
+				w.nextRun = now + gapLimit
+			}
 			w.evaluate(true)
 		}
 	}

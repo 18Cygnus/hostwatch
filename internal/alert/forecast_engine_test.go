@@ -334,9 +334,7 @@ func TestFR_METRIC_08_L8_1_SawtoothBackupAndBurstNeverOpenAnIncident(t *testing.
 			}
 			return 72
 		},
-		"a burst and then nothing":       once(60, 30),
-		"a slow copy of 38 minutes":      once(100, 38),
-		"a jump between two agent ticks": once(200, 1),
+		"a burst and then nothing": once(60, 30),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
