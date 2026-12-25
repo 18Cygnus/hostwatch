@@ -31,7 +31,7 @@ type simHost struct {
 	booted         time.Duration
 	behind         time.Duration
 	reserved       float64
-	noFree         bool
+	noFree, hung   bool
 }
 
 type simCheck struct {
@@ -198,8 +198,12 @@ func (h *simHost) volume(used int64) proto.Disk {
 func (w *world) reading(h *simHost) *proto.Sample {
 	total, available, used := int64(1000), int64(h.mem*10), int64(h.disk*100)
 	uptime, cpu := int64((w.clock.Elapsed()-h.booted)/time.Second), h.cpu
+	disks := []proto.Disk{h.volume(used)}
+	if h.hung {
+		disks = nil
+	}
 	return &proto.Sample{TS: w.clock.Now().Add(-h.behind).Truncate(time.Second), CPUPct: &cpu, MemTotalBytes: &total, MemAvailableBytes: &available,
-		UptimeSeconds: &uptime, Disks: []proto.Disk{h.volume(used)}}
+		UptimeSeconds: &uptime, Disks: disks}
 }
 
 func (w *world) sample(h *simHost) *proto.Sample {

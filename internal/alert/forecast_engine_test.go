@@ -752,3 +752,35 @@ func TestFR_METRIC_08_L8_7_AFullMountThatCannotBeReadIsNotOnTheCard(t *testing.T
 		t.Error("a mount nobody can read is told as", *left)
 	}
 }
+
+func TestFR_ALERT_04_L8_AFullDiskWithSpaceKeptForRootThatCannotBeReadIsStillFull(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.filling("a", 95, 0)
+	h.reserved = 5
+	w.history(h, "/home", 360, func(float64) float64 { return 30 })
+	w.wait(3 * time.Minute)
+	h.hung = true
+	w.wait(time.Minute)
+	h.hung = false
+	w.wait(3 * time.Minute)
+	w.want(forecastIncidents, "open")
+	h.hung = true
+	w.wait(30 * time.Minute)
+	w.want(forecastIncidents, "open")
+	h.hung, h.disk = false, 40
+	w.wait(4 * time.Minute)
+	h.hung = true
+	w.wait(5 * time.Minute)
+	w.want(forecastIncidents, "open")
+	h.hung = false
+	w.wait(8 * time.Minute)
+	w.want(forecastIncidents, "resolved")
+	w.metric("DELETE FROM host_disks_1m WHERE mount = '/var'")
+	h.hung = true
+	w.wait(2 * time.Minute)
+	if left := w.engine.spaces[h.id].mounts; len(left) != 0 {
+		t.Error("a mount that is no longer in any forecast is kept", left)
+	}
+}

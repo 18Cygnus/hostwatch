@@ -147,7 +147,7 @@ func (e *Engine) Poke(hostID string, newest *proto.Sample) {
 		e.poked[hostID] = newest
 	}
 	if newest != nil {
-		e.spaces[hostID] = pushed{e.timers.Elapsed(), spaces(newest)}
+		e.spaces[hostID] = pushed{e.timers.Elapsed(), spaces(newest, e.spaces[hostID].mounts)}
 	}
 	e.mu.Unlock()
 	e.Wake()
