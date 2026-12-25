@@ -46,18 +46,24 @@ type Fill struct {
 	pace    float64
 }
 
-type space struct{ used, free int64 }
+type space struct {
+	used, free int64
+	gone       bool
+}
 
 type pushed struct {
 	at     time.Duration
 	mounts map[string]space
 }
 
-func spaces(s *proto.Sample) map[string]space {
+func spaces(s *proto.Sample, before map[string]space) map[string]space {
 	out := map[string]space{}
+	for mount, last := range before {
+		out[mount] = space{last.used, last.free, true}
+	}
 	for _, d := range s.Disks {
 		if d.UsedBytes != nil {
-			out[d.Mount] = space{*d.UsedBytes, *cmp.Or(d.FreeBytes, new(d.TotalBytes-*d.UsedBytes))}
+			out[d.Mount] = space{*d.UsedBytes, *cmp.Or(d.FreeBytes, new(d.TotalBytes-*d.UsedBytes)), false}
 		}
 	}
 	return out
@@ -181,6 +187,11 @@ func (e *Engine) Forecast(ctx context.Context) error {
 		}
 	}
 	e.forecasts = next
+	for host, last := range e.spaces {
+		maps.DeleteFunc(last.mounts, func(mount string, s space) bool {
+			return s.gone && !slices.ContainsFunc(next[host].fills, func(f Fill) bool { return f.Mount == mount })
+		})
+	}
 	maps.DeleteFunc(e.spaces, func(host string, _ pushed) bool { _, known := next[host]; return !known })
 	return err
 }
@@ -197,7 +208,7 @@ func (e *Engine) fills(hostID string) []Fill {
 	if now-last.at <= sampleMaxAge {
 		for i := range fills {
 			if s, ok := last.mounts[fills[i].Mount]; ok {
-				fills[i].Pushed = true
+				fills[i].Pushed = !s.gone
 				fills[i].measure(s.used, s.free)
 			}
 		}
@@ -245,7 +256,7 @@ func (p *DiskForecastParams) judge(fills []Fill, held string) (v verdict, soones
 			}
 		}
 	}
-	if v != breach && held != "" && !slices.ContainsFunc(fills, func(f Fill) bool { return f.Mount == held && !f.Stale }) {
+	if v != breach && held != "" && !slices.ContainsFunc(fills, func(f Fill) bool { return f.Mount == held && f.Pushed && !f.Stale }) {
 		v = noData
 	}
 	return v, soonest
