@@ -199,6 +199,18 @@ func TestFR_ALERT_06_D3_AnAlertNamedInAMessageThatNeverArrivedKeepsItsOwnTime(t 
 	want(t, "reminders", s.repeats(), []string{"4h1m0s phone disk", "8h1m30s phone disk"})
 }
 
+func TestFR_ALERT_06_D3_D7_ARefusedReminderIsNotQueuedAgainWhenItsScheduleCannotBeWritten(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.remindEvery(1800)
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(time.Minute, time.Second)
+	s.net.status(404)
+	s.config(refuseWrite("UPDATE OF next_repeat_at ON incidents"))
+	s.elapse(35*time.Minute, 15*time.Second)
+	want(t, "reminders queued", []string{s.queuedReminders(incident)}, []string{"1"})
+}
+
 func TestFR_ALERT_06_D3_D8_AnAlertIsNotNamedWhileOneOfItsChannelsWouldMissIt(t *testing.T) {
 	s := newSender(t)
 	s.channel("phone")
