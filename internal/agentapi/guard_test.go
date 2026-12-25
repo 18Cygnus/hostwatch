@@ -121,6 +121,8 @@ type pokes []string
 
 func (p *pokes) Poke(hostID string, _ *proto.Sample) { *p = append(*p, hostID) }
 
+func (*pokes) Checked(string) {}
+
 func TestFR_METRIC_05_EveryAuthenticatedPushPokesTheAlertEngine(t *testing.T) {
 	h := newHub(t)
 	a := h.enroll("app")
@@ -141,6 +143,8 @@ type atPoke struct {
 	seen []string
 }
 
+func (*atPoke) Checked(string) {}
+
 func (a *atPoke) Poke(hostID string, _ *proto.Sample) {
 	a.seen = append(a.seen, a.h.metrics("SELECT count(*) FROM host_samples WHERE host_id = ?", hostID)...)
 }
@@ -157,6 +161,8 @@ func TestFR_ALERT_04_L2_ThePokeComesAfterTheSampleIsStored(t *testing.T) {
 }
 
 type carried struct{ samples []*proto.Sample }
+
+func (*carried) Checked(string) {}
 
 func (c *carried) Poke(_ string, newest *proto.Sample) { c.samples = append(c.samples, newest) }
 

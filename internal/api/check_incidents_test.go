@@ -15,7 +15,10 @@ import (
 	"github.com/18cygnus/hostwatch/internal/alert"
 	uptime "github.com/18cygnus/hostwatch/internal/check"
 	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/ids"
+	"github.com/18cygnus/hostwatch/internal/ingest"
 	"github.com/18cygnus/hostwatch/internal/netguard"
+	"github.com/18cygnus/hostwatch/internal/proto"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
@@ -58,29 +61,7 @@ func TestFR_ALERT_04_FR_CHECK_10_FR_INC_08_ADeadCheckOpensAnIncidentAfterTwoCycl
 		}
 		expect := func(after time.Duration, want ...string) {
 			t.Helper()
-			time.Sleep(after)
-			synctest.Wait()
-			var got []string
-			if err := db.Hostwatch.Reader.Do(t.Context(), func(tx *sqlitex.Tx) error {
-				rows, err := tx.Query("SELECT coalesce(resolve_reason, status) FROM incidents WHERE rule_kind = 'check_failing' ORDER BY opened_at")
-				if err != nil {
-					return err
-				}
-				defer rows.Close()
-				for rows.Next() {
-					var line string
-					if err := rows.Scan(&line); err != nil {
-						return err
-					}
-					got = append(got, line)
-				}
-				return rows.Err()
-			}); err != nil {
-				t.Fatal(err)
-			}
-			if !slices.Equal(got, want) {
-				t.Fatalf("incidents %q, want %q", got, want)
-			}
+			checkIncidents(t, db, after, want...)
 		}
 		time.Sleep(time.Second)
 		id := call("createCheck", "", `{"name":"web","type":"tcp","target":"203.0.113.5:80","interval_seconds":30,"retries":0}`).ID
@@ -111,5 +92,72 @@ func TestFR_ALERT_04_FR_CHECK_10_FR_INC_08_ADeadCheckOpensAnIncidentAfterTwoCycl
 		}); err != nil || opened != 4 || resolved != 4 {
 			t.Fatal("events", opened, resolved, err)
 		}
+	})
+}
+
+func checkIncidents(t *testing.T, db *sqlitex.DB, after time.Duration, want ...string) {
+	t.Helper()
+	time.Sleep(after)
+	synctest.Wait()
+	var got []string
+	if err := db.Hostwatch.Reader.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		rows, err := tx.Query("SELECT coalesce(resolve_reason, status) FROM incidents WHERE rule_kind = 'check_failing' ORDER BY opened_at")
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var line string
+			if err := rows.Scan(&line); err != nil {
+				return err
+			}
+			got = append(got, line)
+		}
+		return rows.Err()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("incidents %q, want %q", got, want)
+	}
+}
+
+func TestFR_ALERT_04_FR_CHECK_01_ThePingCheckMadeByEnrollmentOpensAtItsSecondFailure(t *testing.T) {
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		db, err := sqlitex.Open(t.Context(), sqlitex.Options{Dir: dir, Readers: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		ctx, stop := context.WithCancel(t.Context())
+		c, timers, log, publish := clock.Real{}, clock.RealTimers(), slog.New(slog.DiscardHandler), func(string, any) {}
+		engine := alert.New(db, c, timers, publish, log)
+		scheduler := uptime.NewScheduler(ctx, uptime.Options{DB: db, Clock: c, Timers: timers, Publish: publish, Log: log, Slots: 16, Judge: engine,
+			Probe: func(context.Context, uptime.Spec) uptime.Result { return uptime.Result{Error: uptime.Timeout} }})
+		service, err := ingest.New(ctx, db, c, log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		service.Alerts = engine
+		secret, hash := ingest.NewSecret("hwe_")
+		if err := db.Hostwatch.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+			_, err := tx.Exec("INSERT INTO enrollment_tokens (id, token_hash, token_prefix, auto_ping, expires_at) VALUES (?, ?, ?, 1, ?)",
+				ids.New(ids.Token, c.Now()), hash, secret[:8], c.Now().Unix()+3600)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		go engine.Run(ctx)
+		go scheduler.Run(ctx)
+		defer synctest.Wait()
+		defer stop()
+		time.Sleep(time.Second)
+		if _, err := service.Enroll(t.Context(), secret, "198.51.100.7",
+			&proto.EnrollRequest{Host: proto.HostInfo{Hostname: "app", Arch: "arm64", Cores: 4, Addresses: []string{"203.0.113.17"}}}); err != nil {
+			t.Fatal(err)
+		}
+		checkIncidents(t, db, 10*time.Second)
+		checkIncidents(t, db, time.Minute, "open")
 	})
 }
