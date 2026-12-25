@@ -554,4 +554,19 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await expect.soft(tab).toContainText('Open', { timeout: 1000 });
     await page.context().close();
   });
+
+  test('FR_UI_08 Y5 Y6 the check detail has the height of the screen', async ({ browser }) => {
+    for (const [width, tall, least] of [[414, 719, 560], [896, 370, 260]] as const) {
+      const page = await phonePage(browser, width, tall);
+      await visit(page, 'uptime');
+      await page.locator('.urow', { hasText: failing[0] }).click();
+      await expect(drawer(page)).toBeVisible();
+      await page.waitForTimeout(500);
+      const box = (await drawer(page).boundingBox())!;
+      const got = { top: Math.round(box.y), height: Math.round(box.height) };
+      measured(`Y5 Y6 ${width}x${tall}`, got);
+      expect.soft(got.height).toBeGreaterThanOrEqual(least);
+      await page.context().close();
+    }
+  });
 });

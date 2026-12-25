@@ -42,7 +42,7 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +@media (hover:hover) and (pointer:fine){.tips i:hover{background:var(--hover)}}
 +.p-soon{font-size:12.5px;padding:10px 0}
 +.card .hint,.ev span{overflow-wrap:anywhere;min-width:0}.stat .v{margin-right:-12px}
-+@media (max-width:640px){.downmsg{padding:0 4px}.nohb{gap:6px;padding:0 8px}.m-body .m-foot{flex-wrap:wrap}.m-body .m-foot .ghost{padding:0 9px}.top-acts .live{display:none}.set-head .ghost{display:none}.grid .hn-t{max-width:34vw}}
++@media (max-width:640px){.downmsg{padding:0 4px}.nohb{gap:6px;padding:0 8px}.m-body .m-foot{flex-wrap:wrap}.m-body .m-foot .ghost{padding:0 9px}.top-acts .live{display:none}.set-head .ghost{display:none}.grid .hn-t{max-width:34vw}.upage:not(.apage){position:relative;overflow:hidden}.upage:not(.apage) .usplit{position:static}}
 +.steps{margin:0 28px 10px;flex:none}.steps .hc-head{margin-bottom:6px}
 +.step-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
 +.step-row>div{flex:1;min-width:0;display:grid;line-height:1.45}
@@ -146,7 +146,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.gate .m-sec{position:relative}
 +.gate-show{position:absolute;right:0;top:0;font-size:12px;line-height:16px;color:var(--muted)}
 +.gate .gate-wide{justify-content:center;width:100%;min-height:34px}
-+@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}}
++@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}}
 +.gate .ghost:not(:disabled):active{opacity:.85}
 +.gate .m-chk{align-items:flex-start;line-height:1.45}
 +.gate .m-chk input{flex:none;accent-color:var(--text)}
@@ -241,6 +241,7 @@ Small repairs of screens that exist, found on a phone. The prototype has none of
 - "is reporting" keeps its mark, name and button side by side when the name wraps (FR-UI-05).
 - A long role or region on host detail wraps instead of being cut, so a viewer can read it all.
 - On touch, inputs, selects and checkbox rows of a form are 44 px tall (FR-UI-08).
+- On a phone the detail of a check takes the height of the screen, and a phone on its side leaves the figures of all checks out.
 
 ## New files
 
