@@ -362,6 +362,23 @@ func TestFR_USER_05_S3_7_AWrongFolderOrABrokenDatabaseMakesNothing(t *testing.T)
 	}
 }
 
+func TestFR_USER_05_AnotherUsersFolderIsAnsweredWithHowToRunTheCommand(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root may read anywhere")
+	}
+	locked := filepath.Join(t.TempDir(), "locked")
+	if err := os.Mkdir(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	s := stopped{t.TempDir(), filepath.Join(locked, "data")}
+	for _, args := range append(writers, []string{"bootstrap-token"}) {
+		code, out, errb := s.run(t, nextPw, args...)
+		if code != exitIO || out != "" || !strings.Contains(errb, "the hub's own user") {
+			t.Errorf("%q: exit %d %q %q", args, code, out, errb)
+		}
+	}
+}
+
 func TestFR_USER_05_S3_8_PublicURLIsSetRightAfterATypo(t *testing.T) {
 	s := setUpHub(t)
 	code, out, errb := s.run(t, "", "public-url", "set", "https://Right.example.test/")

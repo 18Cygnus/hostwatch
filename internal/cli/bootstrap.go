@@ -42,6 +42,7 @@ func bootstrapToken(args []string, stdout, stderr io.Writer) int {
 func stoppedHub(command string, cfg config.Hub, stderr io.Writer, run func(context.Context, *auth.Service) error) int {
 	fail := func(err error) int {
 		fmt.Fprintln(stderr, command+":", err)
+		hintFolders(stderr, err)
 		return exitCode(err)
 	}
 	if err := ownsDatabase(cfg.DataDir, os.Geteuid()); err != nil {
