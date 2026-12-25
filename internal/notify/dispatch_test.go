@@ -767,7 +767,7 @@ func TestFR_NOTIF_05_L7_8_TheMessageSaysWhatWhereAndHowBadAndLinksTheIncident(t 
 	link := "https://hub.example/#/incidents/" + incident
 	want(t, "bodies", []string{s.net.received()[0].body, s.net.received()[1].body}, []string{
 		"Host: web\nSeverity: warning\n" + link + "\n\nValue: 91.5% (threshold 90%)\n\n- Delete old logs",
-		"Host: web\n" + link + "\n\nValue: 91.5% (threshold 90%)\nRecovered after 1m"})
+		"Host: web\n" + link + "\n\nRecovered after 1m"})
 }
 
 func TestFR_NOTIF_05_ValuesCarryTheirUnit(t *testing.T) {
@@ -1106,6 +1106,10 @@ func TestFR_NOTIF_05_ACheckMessageSaysWhatFailedUnderTheHostWithoutThePathOfItsT
 				if !strings.Contains(m.body, c.under+c.said) || strings.Contains(m.body, "TESTTEST") || strings.Contains(m.body, "/health") {
 					t.Fatal(m.body)
 				}
+				c.said = strings.Replace(c.said, ", 2 checks in a row.", ".", 1)
+			}
+			if body := got[1].body; strings.Contains(body, "in a row") {
+				t.Fatal("a reminder repeats the count of the first alert", body)
 			}
 			if body := got[2].body; strings.Contains(body, "in a row") {
 				t.Fatal(body)
@@ -1130,5 +1134,35 @@ func TestFR_NOTIF_05_EachCheckOfAMergedMessageKeepsItsOwnSentence(t *testing.T) 
 		if !strings.Contains(body, part) {
 			t.Fatalf("no %q in\n%s", part, body)
 		}
+	}
+}
+
+func TestFR_NOTIF_05_ARecoveryNamesWhatRecoveredWithoutTheNumberItOpenedWith(t *testing.T) {
+	for _, c := range []struct{ metric, host, check, opened, recovered string }{
+		{"disk", "web-00", "", "web-00 disk at 97%", "web-00 disk"},
+		{"cpu", "web-00", "", "web-00 CPU at 99%", "web-00 CPU"},
+		{"mem_available", "web-00", "", "web-00 has 4% memory available", "web-00 memory"},
+		{"tls_days_left", "web-00", "shop", "shop certificate expiring, days left: 3", "shop certificate"},
+		{"tls_days_left", "", "blog", "blog certificate expired, days ago: 2", "blog certificate"},
+		{"heartbeat", "web-00", "", "web-00 stopped reporting", "web-00 stopped reporting"},
+		{"check_latency_ms", "", "api", "api is failing", "api is failing"},
+		{"uptime", "web-00", "", "web-00 rebooted", "web-00 rebooted"},
+		{"backup_age", "", "", "Backups are stale", "Backups are stale"},
+	} {
+		t.Run(c.opened, func(t *testing.T) {
+			s := newSender(t)
+			s.channel("phone")
+			incident := s.fire(diskFull, c.host, c.opened)
+			s.config(`UPDATE incidents SET metric_key = ?, check_name = nullif(?, ''), threshold = 14, observed_value = 12 WHERE id = ?`,
+				c.metric, c.check, incident)
+			s.elapse(time.Minute, time.Second)
+			s.recover(incident)
+			s.elapse(time.Minute, time.Second)
+			got := s.net.received()
+			if len(got) != 2 || got[1].title != "Recovered: "+c.recovered || strings.Contains(got[1].body, "threshold") ||
+				strings.Contains(got[1].body, "Value") {
+				t.Fatal(got)
+			}
+		})
 	}
 }

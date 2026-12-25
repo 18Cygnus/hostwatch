@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -265,13 +266,13 @@ func (d *Dispatcher) enqueue(ctx context.Context, p *pass, n storeconfig.Notifia
 	return nil
 }
 
-var units = map[string]struct{ value, threshold string }{
-	"cpu":           {"%", "%"},
-	"disk":          {"%", "%"},
-	"mem_available": {"%", "%"},
-	"tls_days_left": {" days left", " days"},
-	"uptime":        {"s", "s"},
-	"backup_age":    {"h", "h"},
+var units = map[string]struct{ value, threshold, recovered string }{
+	"cpu":           {"%", "%", "CPU"},
+	"disk":          {"%", "%", "disk"},
+	"mem_available": {"%", "%", "memory"},
+	"tls_days_left": {" days left", " days", "certificate"},
+	"uptime":        {"s", "s", ""},
+	"backup_age":    {"h", "h", ""},
 }
 
 func compose(p *pass, n storeconfig.Notifiable, kind storemetrics.Event) storemetrics.Message {
@@ -279,8 +280,13 @@ func compose(p *pass, n storeconfig.Notifiable, kind storemetrics.Event) storeme
 	if p.PublicURL != "" {
 		link = p.PublicURL + "/#/incidents/" + n.ID
 	}
-	told := storemetrics.Alert{Title: n.Title, Host: n.HostName, Runbook: n.Runbook}
-	if unit, known := units[n.Metric]; known {
+	title := n.Title
+	told := storemetrics.Alert{Host: n.HostName, Runbook: n.Runbook}
+	if unit, known := units[n.Metric]; known && kind == storemetrics.Resolved {
+		if unit.recovered != "" {
+			title = cmp.Or(n.CheckName, n.HostName) + " " + unit.recovered
+		}
+	} else if known {
 		written := func(v *float64, suffix string) string {
 			if v == nil {
 				return ""
@@ -296,8 +302,12 @@ func compose(p *pass, n storeconfig.Notifiable, kind storemetrics.Event) storeme
 	}
 	if kind == storemetrics.Repeat {
 		told.Seconds = max(0, p.now.Unix()-n.Since)
+		if counted := strings.LastIndex(told.Detail, ", "); counted >= 0 {
+			told.Detail = told.Detail[:counted] + "."
+		}
 	}
-	return storemetrics.Message{Event: kind, Urgency: n.Urgency, Title: n.Title, Link: link, Alerts: []storemetrics.Alert{told}}
+	told.Title = title
+	return storemetrics.Message{Event: kind, Urgency: n.Urgency, Title: title, Link: link, Alerts: []storemetrics.Alert{told}}
 }
 
 func withoutPath(said string) string {
