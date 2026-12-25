@@ -1,6 +1,9 @@
 package backup
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
@@ -305,5 +308,44 @@ func TestFR_BACKUP_04_3_B3_ASuccessThatWasNotRecordedRemovesNothing(t *testing.T
 	w.clock.Advance(time.Hour)
 	if err := w.backup(); err == nil || len(files(t, w.folder())) != len(before)+1 || w.last().Status != "running" {
 		t.Fatal(err, files(t, w.folder()), w.last().Status)
+	}
+}
+
+func TestFR_BACKUP_02_4_AFailureThatWasNotRecordedIsSettledLater(t *testing.T) {
+	w := newWorld(t)
+	w.exec("CREATE TRIGGER refuse BEFORE UPDATE ON backup_runs BEGIN SELECT RAISE(ABORT, 'no'); END")
+	w.into(filepath.Join(w.data, "unplugged"))
+	if err := w.backup(); err == nil || w.last().Status != "running" {
+		t.Fatal(err, w.last().Status)
+	}
+	w.exec("DROP TRIGGER refuse")
+	w.exec("UPDATE backup_settings SET enabled = 0")
+	w.wake()
+	if w.last().Status != "failed" {
+		t.Fatal(w.last().Status)
+	}
+}
+
+func TestFR_BACKUP_09_AnArchiveThatIsTooBigIsRefusedBeforeItIsRead(t *testing.T) {
+	w := newWorld(t)
+	w.must(w.backup())
+	good := entries(t, w.s.resolve(*w.last().LocalPath))
+	both := []string{databaseEntry, manifestEntry}
+	padded := map[string][]byte{databaseEntry: good[databaseEntry],
+		manifestEntry: append(slices.Clone(good[manifestEntry]), bytes.Repeat([]byte(" "), maxManifest)...)}
+	var huge bytes.Buffer
+	zipped := gzip.NewWriter(&huge)
+	w.must(tar.NewWriter(zipped).WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: databaseEntry, Size: maxDatabase + 1, Mode: 0o600}))
+	w.must(zipped.Close())
+	tail := bytes.NewBuffer(pack(t, both, good))
+	zipped = gzip.NewWriter(tail)
+	_, err := zipped.Write(make([]byte, 2*maxPadding))
+	w.must(errors.Join(err, zipped.Close()))
+	for name, data := range map[string][]byte{"manifest": pack(t, both, padded), "database": huge.Bytes(), "tail": tail.Bytes()} {
+		path := filepath.Join(t.TempDir(), "a.tar.gz")
+		w.must(os.WriteFile(path, data, 0o600))
+		if _, _, err := check(t.Context(), path); !errors.Is(err, errArchive) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
