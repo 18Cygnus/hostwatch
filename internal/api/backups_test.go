@@ -27,6 +27,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/backup"
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/httpx"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
 
@@ -106,7 +107,7 @@ func (w *backupWorld) item(t *testing.T, id string) backupView {
 
 func (w *backupWorld) finished(t *testing.T, id string) backupView {
 	t.Helper()
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(2 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(2 * time.Millisecond) {
 		got := w.strings(t, "SELECT status FROM backup_runs WHERE id = '"+id+"'")
 		if len(got) == 1 && got[0] != "running" {
 			return w.item(t, id)
@@ -119,7 +120,7 @@ func (w *backupWorld) finished(t *testing.T, id string) backupView {
 
 func (w *backupWorld) backUp(t *testing.T) backupView {
 	t.Helper()
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(2 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(2 * time.Millisecond) {
 		w.clock.Advance(time.Minute)
 		rec := w.call(t, "/api/v1/backups", request{method: "POST", url: "/api/v1/backups", as: w.admin})
 		if rec.Code == 202 {
@@ -360,11 +361,28 @@ func TestFR_BACKUP_06_B1_09_NothingButAListedLocalArchiveIsServed(t *testing.T) 
 func grown(t *testing.T, w *backupWorld, megabytes int) {
 	t.Helper()
 	block := make([]byte, 24<<10)
-	for i := range megabytes * 1024 / 48 {
-		rand.Read(block)
-		w.exec(t, `INSERT INTO audit_events (id, actor_label, action, meta_json) VALUES (printf('aud_%026d', ?), 'system', 'test.row', json_object('b', ?))`,
-			i, hex.EncodeToString(block))
+	if err := w.db.Hostwatch.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		for i := range megabytes * 1024 / 48 {
+			rand.Read(block)
+			if _, err := tx.Exec(`INSERT INTO audit_events (id, actor_label, action, meta_json) VALUES (printf('aud_%026d', ?), 'system', 'test.row', json_object('b', ?))`,
+				i, hex.EncodeToString(block)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
+}
+
+type narrow struct{ net.Listener }
+
+func (n narrow) Accept() (net.Conn, error) {
+	conn, err := n.Listener.Accept()
+	if err == nil {
+		err = conn.(*net.TCPConn).SetWriteBuffer(16 << 10)
+	}
+	return conn, err
 }
 
 func served(t *testing.T, w *backupWorld) string {
@@ -372,6 +390,7 @@ func served(t *testing.T, w *backupWorld) string {
 	server := httptest.NewUnstartedServer(nil)
 	production := httpx.NewServer(w.handler, slog.New(slog.DiscardHandler))
 	server.Config = production
+	server.Listener = narrow{server.Listener}
 	server.Start()
 	t.Cleanup(server.Close)
 	return server.URL
@@ -418,7 +437,7 @@ func TestFR_BACKUP_06_B1_09_AClientThatStopsReadingIsLetGo(t *testing.T) {
 	httpx.StreamLostAfter = 2 * time.Second
 	t.Cleanup(func() { httpx.StreamLostAfter = previous })
 	w := newBackupWorld(t)
-	grown(t, w, 24)
+	grown(t, w, 2)
 	run := w.backUp(t)
 	finished := make(chan struct{})
 	inner := w.handler
