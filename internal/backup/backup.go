@@ -96,6 +96,9 @@ func (s *Service) scheduled(ctx context.Context) error {
 	if err != nil || !due {
 		return err
 	}
+	if err := s.settle(ctx); err != nil {
+		return err
+	}
 	run, err := s.begin(ctx, "scheduled", nil, nil)
 	if err != nil {
 		return err
@@ -168,14 +171,14 @@ func (s *Service) Recover(ctx context.Context) {
 }
 
 func (s *Service) settle(ctx context.Context) error {
-	var running []storeconfig.BackupRun
+	var unsettled []storeconfig.BackupRun
 	if err := s.db.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
-		running, err = storeconfig.RunningBackups(ctx, tx)
+		unsettled, err = storeconfig.UnsettledBackups(ctx, tx)
 		return err
 	}); err != nil {
 		return err
 	}
-	for _, run := range running {
+	for _, run := range unsettled {
 		var sum string
 		var size int64
 		whole := false
@@ -189,8 +192,15 @@ func (s *Service) settle(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		if !whole && run.Status != "running" {
+			continue
+		}
+		plan, err := s.plan(ctx)
+		if err != nil {
+			return err
+		}
 		record := func(tx *sqlitex.Tx) error {
-			return storeconfig.BackupSucceeded(ctx, tx, run.ID, sum, size, run.StartedAt)
+			return storeconfig.BackupSucceeded(ctx, tx, run.ID, sum, size, max(run.StartedAt, plan.LastSuccessAt))
 		}
 		if !whole {
 			record = func(tx *sqlitex.Tx) error {

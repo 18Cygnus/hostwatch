@@ -39,8 +39,9 @@ func queryBackupRuns(ctx context.Context, tx *sqlitex.Tx, where string, args ...
 	return out, rows.Err()
 }
 
-func RunningBackups(ctx context.Context, tx *sqlitex.Tx) ([]BackupRun, error) {
-	return queryBackupRuns(ctx, tx, "WHERE b.status = 'running'")
+func UnsettledBackups(ctx context.Context, tx *sqlitex.Tx) ([]BackupRun, error) {
+	return queryBackupRuns(ctx, tx, `WHERE b.status = 'running' OR b.status = 'failed' AND b.error = 'interrupted' AND b.local_path IS NOT NULL
+		AND NOT EXISTS (SELECT 1 FROM backup_runs o WHERE o.local_path = b.local_path AND o.id <> b.id)`)
 }
 
 func InsertBackupRun(ctx context.Context, tx *sqlitex.Tx, r BackupRun) error {

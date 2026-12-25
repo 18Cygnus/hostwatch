@@ -239,3 +239,32 @@ func TestFR_BACKUP_02_AnAdminWhoRemovesEveryArchiveIsNotHeldUp(t *testing.T) {
 		t.Fatal(got, w.last())
 	}
 }
+
+func TestFR_BACKUP_02_4_AWholeArchiveFoundOnceItsDiskIsThereIsListedAgain(t *testing.T) {
+	w := newWorld(t)
+	disk := t.TempDir()
+	w.into(disk)
+	w.daily(1)
+	cut, err := w.s.begin(t.Context(), "manual", nil, nil)
+	w.must(err)
+	_, _, _, err = w.s.archive(t.Context(), cut)
+	w.must(err)
+	w.clock.Advance(time.Hour)
+	w.daily(1)
+	newest := scalar[int64](w, "SELECT last_success_at FROM backup_settings")
+	w.must(os.Rename(disk, disk+".unplugged"))
+	w.restart()
+	if got := w.runs()[1]; got.Status != "failed" || *got.Error != "interrupted" {
+		t.Fatalf("%+v", got)
+	}
+	w.must(os.Rename(disk+".unplugged", disk))
+	w.clock.Advance(27 * time.Hour)
+	w.wake()
+	if got := w.runs()[1]; got.Status != "ok" {
+		t.Fatalf("a whole archive stays unlisted, so it is never removed: %+v", got)
+	}
+	if got := scalar[int64](w, "SELECT last_success_at FROM backup_settings"); got <= newest {
+		t.Fatal("finding an old archive moved the last success back", got, newest)
+	}
+	w.laws()
+}
