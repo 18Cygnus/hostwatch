@@ -773,3 +773,16 @@ test('FR_AUTH_02 U4_7 a link left before it loaded moves nothing later', async (
   await a.story('here title');
   assert.equal(a.app.run('INB.follow'), null);
 });
+
+test('FR_UI_01 U4_8 the top bar of a phone uses monospace for a host name only', async (t) => {
+  const shop = incident('shop', { subject_type: 'check', host: null, check: { id: 'chk_1', name: 'shop' }, title: 'shop is failing', opened_at: at(-9 * 60000) });
+  const a = await open(t, { phone: true, incidents: [incident('disk'), shop] });
+  await until(() => a.rows().length === 2, 'the list');
+  await a.press('.inbox [data-arg=inc_disk]');
+  await until(() => a.text('#top .crumb').includes('web-1'), 'the host');
+  assert.equal(a.$('#top .crumb .mono')?.textContent, 'web-1');
+  await a.press('#top [data-act=mincback]');
+  await a.press('.inbox [data-arg=inc_shop]');
+  await until(() => a.text('#top .crumb').includes('shop'), 'the check');
+  assert.equal(a.$('#top .crumb .mono'), null);
+});

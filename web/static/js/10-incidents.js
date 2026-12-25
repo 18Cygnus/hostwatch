@@ -9,7 +9,7 @@ const sevOf = i => i.status === 'resolved' ? ['ok','Resolved'] : i.status === 'a
 const sevIcon = i => i.status === 'resolved' ? ICON.ok : ICON[i.sev];
 const openIncidents = () => DEMO ? INC.filter(i => i.status === 'open').length : STORE.state.incidents?.open ?? 0;
 const incRows = () => DEMO ? INC : hubRows();
-const incLabel = () => DEMO ? S.inc : INC.find(i => i.id === S.inc)?.subject ?? '';
+const incLabel = () => DEMO ? html`<span class="mono">${S.inc || ''}</span>` : hubLabel();
 /* Incidents live in memory on the app clock. "7 min ago" is worked out from the opening time, so it moves with the
    clock, and Mute 1h ends by itself: the story and the inbox count it down, and when it runs out the timeline says so.
    Copies made by ?data= share one timeline array, so each gets its own (acting on one wrote into all of them). */

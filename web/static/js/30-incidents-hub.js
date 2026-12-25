@@ -43,7 +43,7 @@ function incidentsData(){
 }
 
 function incidentRow(i){
-  return {id: i.id, status: i.status, sev: i.severity, title: i.title, host: i.host?.id, subject: i.check?.name || i.host?.name || 'This hub',
+  return {id: i.id, status: i.status, sev: i.severity, title: i.title, host: i.host?.id, subject: i.check?.name || i.host?.name || 'This hub', isHost: !i.check && !!i.host,
     city: STORE.state.hosts.get(i.host?.id)?.region ?? '', get ago(){ return agoOf(i.resolved_at ?? i.reopened_at ?? i.opened_at); }};
 }
 function paintIncidents(s){
@@ -65,6 +65,10 @@ function paintIncidents(s){
   INC.splice(0, INC.length, ...[...shown.values()].map(incidentRow));
 }
 const hubRows = () => [...(HUB_INC?.list.items ?? []).map(incidentRow), ...INC];
+function hubLabel(){
+  const row = INC.find(i => i.id === S.inc);
+  return html`<span class="${row?.isHost ? 'mono' : ''}">${row?.subject ?? ''}</span>`;
+}
 
 function hubRouteIncident(id){
   const view = document.getElementById('view');

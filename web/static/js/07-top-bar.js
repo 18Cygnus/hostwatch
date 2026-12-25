@@ -4,7 +4,7 @@ function renderTop(){
   let left;
   if (S.route === 'overview' && S.host) left = html`<button class="back btn" data-act="close" aria-label="Back to all hosts (Esc)">${I.back}</button><button data-act="close">Overview</button><span class="sep">/</span><b>${nameOf(S.host)}</b>`;
   else if (S.route === 'overview') left = html`<span>Overview</span><span class="sep">/</span><b>${scope}</b>`;
-  else if (S.route === 'incidents' && mIncOpen && isMobile()) left = html`<button class="back btn" data-act="mincback" aria-label="Back to incidents">${I.back}</button><b>Incidents</b><span class="sep">/</span><span class="mono">${incLabel()}</span>`;
+  else if (S.route === 'incidents' && mIncOpen && isMobile()) left = html`<button class="back btn" data-act="mincback" aria-label="Back to incidents">${I.back}</button><b>Incidents</b><span class="sep">/</span>${incLabel()}`;
   else if (S.route === 'incidents') left = html`<b>Incidents</b><span class="sep">/</span><span>${scope}</span>`;
   else if (S.route === 'logs') left = html`<b>Logs</b><span class="sep">/</span><span>${scope}</span>`;
   else if (S.route === 'uptime') left = html`<b>Uptime checks</b><span class="sep">/</span><span>${scope}</span>`;
