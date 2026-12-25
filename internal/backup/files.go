@@ -114,12 +114,11 @@ type Verification struct {
 }
 
 func (s *Service) Verify(ctx context.Context, run storeconfig.BackupRun) (v Verification, err error) {
-	gate, err := s.Open(run)
+	archive, err := s.Open(run)
 	if err != nil {
 		return v, err
 	}
-	gate.Close()
-	path := gate.Name()
+	defer archive.Close()
 	select {
 	case s.verifying <- struct{}{}:
 		defer func() { <-s.verifying }()
@@ -144,7 +143,7 @@ func (s *Service) Verify(ctx context.Context, run storeconfig.BackupRun) (v Veri
 		}
 		return v, nil
 	}
-	m, sum, _, err := read(ctx, path, io.Discard)
+	m, sum, _, err := read(ctx, archive, io.Discard)
 	if err != nil {
 		return refused(err)
 	}
@@ -158,13 +157,16 @@ func (s *Service) Verify(ctx context.Context, run storeconfig.BackupRun) (v Veri
 	if err != nil {
 		return v, err
 	}
-	unpacked, err := os.CreateTemp(filepath.Dir(path), "backup-verify-"+tag(plan.InstanceID)+"-*.tmp")
+	unpacked, err := os.CreateTemp(filepath.Dir(archive.Name()), "backup-verify-"+tag(plan.InstanceID)+"-*.tmp")
 	if err != nil {
 		return refused(err)
 	}
 	defer os.Remove(unpacked.Name())
 	defer unpacked.Close()
-	if _, _, _, err := read(ctx, path, unpacked); err != nil {
+	if _, err := archive.Seek(0, io.SeekStart); err != nil {
+		return refused(err)
+	}
+	if _, _, _, err := read(ctx, archive, unpacked); err != nil {
 		return refused(err)
 	}
 	if _, err := sqlitex.Inspect(ctx, unpacked.Name()); err != nil {
