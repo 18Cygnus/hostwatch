@@ -207,6 +207,9 @@ func TestFR_CHECK_10_2_3_C2_08_PauseClosesTheIncidentAndResumeRestores(t *testin
 		!strings.Contains(events[1], `"status":"paused","last_result":{`) {
 		t.Fatal(events)
 	}
+	if got := w.strings(t, "SELECT actor_label FROM incident_events"); !slices.Equal(got, []string{"admin"}) {
+		t.Fatal("viewers read the timeline, so it names no email", got)
+	}
 	again := w.change(t, c.ID, `{"paused":true}`)
 	if !again.PausedAt.Equal(*paused.PausedAt) {
 		t.Fatal("a second pause moved the time")
@@ -295,6 +298,9 @@ func TestFR_CHECK_10_FR_INC_08_DeletingACheckClosesItsIncidents(t *testing.T) {
 	}
 	if got := w.strings(t, "SELECT DISTINCT type FROM incident_events"); !slices.Equal(got, []string{"check_deleted"}) {
 		t.Fatal(got)
+	}
+	if got := w.strings(t, "SELECT DISTINCT actor_label FROM incident_events"); !slices.Equal(got, []string{"admin"}) {
+		t.Fatal("viewers read the timeline, so it names no email", got)
 	}
 	if got := w.strings(t, "SELECT enabled || health FROM alert_rules WHERE name = 'only db'"); !slices.Equal(got, []string{"0broken"}) {
 		t.Fatal(got)

@@ -258,9 +258,8 @@ func (v checksAPI) update(w http.ResponseWriter, r *http.Request) error {
 		} else if pause != nil && c.PausedAt == nil {
 			at := now.Unix()
 			c.PausedAt = &at
-			p := principalOf(r)
 			if closed, err = storeconfig.CloseCheckIncidents(ctx, tx, id, storeconfig.Closing{Reason: "check_paused", Event: "resolved",
-				Text: "Closed because the check was paused", ActorUserID: p.User.ID, ActorLabel: p.Label(), At: now}); err != nil {
+				Text: "Closed because the check was paused", ActorUserID: principalOf(r).User.ID, ActorLabel: actorName(r), At: now}); err != nil {
 				return err
 			}
 		}
@@ -309,9 +308,8 @@ func (v checksAPI) delete(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		p := principalOf(r)
 		if closed, err = storeconfig.CloseCheckIncidents(ctx, tx, id, storeconfig.Closing{Reason: "check_deleted", Event: "check_deleted",
-			Text: "Closed because the check was deleted", ActorUserID: p.User.ID, ActorLabel: p.Label(), At: now}); err != nil {
+			Text: "Closed because the check was deleted", ActorUserID: principalOf(r).User.ID, ActorLabel: actorName(r), At: now}); err != nil {
 			return err
 		}
 		if err := storeconfig.DeleteCheck(ctx, tx, id); err != nil {
