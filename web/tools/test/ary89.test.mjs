@@ -653,7 +653,8 @@ test('FR_INC_07 Z3 a row never opened holds the story shown before on a desktop,
     a.hang();
     a.$('.inbox [data-arg=inc_next]').click();
     await flush();
-    assert.deepEqual([a.$('.story h1')?.textContent ?? null, !!a.$('.story[inert]'), a.$('.inbox[inert]')], narrow ? [null, false, null] : ['open one', true, null], `narrow ${narrow}`);
+    assert.deepEqual([a.$('.story h1')?.textContent ?? null, !!a.$('.story .sk-page'), a.$('.inbox[inert]')], narrow ? [null, true, null] : ['open one', false, null], `narrow ${narrow}`);
+    if (!narrow) assert.ok(a.$('.story[inert]'));
     await until(() => a.$('.story .sk-page') && !a.$('.story[inert]'), 'the skeleton', 1000);
   }
 });

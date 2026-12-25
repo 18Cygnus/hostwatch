@@ -771,7 +771,7 @@ test('FR_AUTH_02 U4_7 a link left before it loaded moves nothing later', async (
   await until(() => a.rows().length === 1, 'the open list');
   await a.press('.inbox [data-arg=inc_here]');
   await a.story('here title');
-  assert.equal(a.app.run('INB.follow'), null);
+  await until(() => a.app.run('INB.follow') === null, 'the link forgotten');
 });
 
 test('FR_UI_01 U4_8 the top bar of a phone uses monospace for a host name only', async (t) => {

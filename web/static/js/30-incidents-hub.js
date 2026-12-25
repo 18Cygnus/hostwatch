@@ -203,13 +203,14 @@ function staleHTML(){
   return error && STORE.state.connection !== 'offline' ? html`<p class="mu u-none">Not up to date. ${error.message} Trying again.</p>` : '';
 }
 function switching(){
-  if (INB.base !== listBase()){ INB.base = listBase(); INB.since = Date.now(); setTimeout(render, SKELETON_MS); }
-  return HUB_INC?.list.base !== INB.base && !STORE.state.screen?.error && Date.now() - INB.since < SKELETON_MS;
+  const want = `${listBase()}/${S.inc}`;
+  if (INB.shows !== want){ INB.shows = want; INB.since = Date.now(); setTimeout(render, SKELETON_MS); }
+  return !STORE.state.screen?.error && Date.now() - INB.since < SKELETON_MS;
 }
 function hubStoryHTML(waits, none){
   const error = STORE.state.screen?.error, detail = HUB_INC?.detail;
   const waiting = () => error ? html`<p class="mu u-none">${error.message} Trying again.</p>` : html`<div class="doc sk-page" aria-busy="true" aria-label="Loading">${incBars([12, 18], [24, 52], [14, 86], [14, 70], [160, 100])}</div>`;
-  const old = () => waits && detail?.incident ? detailHTML(detail) : waiting();
+  const old = () => waits && detail?.incident && !isMobile() ? detailHTML(detail) : waiting();
   if (!S.inc){
     if (HUB_INC?.list.base !== listBase() && !none) return old();
     const reporting = HOSTS.filter(h => inScope(h) && !h.noData).length;
