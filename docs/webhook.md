@@ -25,6 +25,7 @@ Each entry of `alerts` has a `title` and may have the fields below. Its `title`,
 | Field | Meaning |
 |---|---|
 | `host` | The host the alert is about. |
+| `detail` | For a failing check: what was checked (host and port only) and why it failed. Not on a `resolved` message. |
 | `value`, `threshold` | What was measured, and the limit of the rule. Both are text. |
 | `duration_seconds` | How long the alert has lasted, or lasted before it recovered. A `firing` alert has none. |
 | `recovered` | `true` when the alert is over. |

@@ -147,6 +147,7 @@ func text(m Message, lead string, escape func(string) string, most int, size fun
 		return "Host: " + escape(heading(host))
 	}
 	var alerts, runbooks []string
+	under := ""
 	for _, a := range m.Alerts {
 		name, host, value, lasted := escape(heading(a.Title)), "", "", ""
 		if a.Title == m.Title && strings.HasSuffix(title(m), heading(a.Title)) {
@@ -170,12 +171,16 @@ func text(m Message, lead string, escape func(string) string, most int, size fun
 				lasted += " after " + duration(a.Seconds)
 			}
 		}
-		alerts = append(alerts, join("\n", name, host, value, lasted, a.Link))
+		detail := escape(a.Detail)
+		if len(m.Alerts) == 1 && shared != "" {
+			under, detail = detail, ""
+		}
+		alerts = append(alerts, join("\n", name, host, detail, value, lasted, a.Link))
 		if runbook := escape(a.Runbook); !slices.Contains(runbooks, runbook) {
 			runbooks = append(runbooks, runbook)
 		}
 	}
-	whole := join("\n\n", lead, escape(m.Note), join("\n", at(shared), head, m.Link))
+	whole := join("\n\n", lead, escape(m.Note), join("\n", at(shared), under, head, m.Link))
 	for i, alert := range alerts {
 		longer := join("\n\n", whole, alert)
 		if full := join("\n\n", longer, unshown(len(alerts)-i-1)); clip(full, most, size) != full {

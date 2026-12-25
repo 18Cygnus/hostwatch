@@ -1054,3 +1054,56 @@ func TestFR_NOTIF_05_AlertsThatAreNotFailingChecksDoNotBlameTheHub(t *testing.T)
 		t.Fatal(body)
 	}
 }
+
+func TestFR_NOTIF_05_ACheckMessageSaysWhatFailedUnderTheHostWithoutThePathOfItsTarget(t *testing.T) {
+	for name, c := range map[string]struct{ host, lede, said, under string }{
+		"a url on a host": {"web", "https://shop.example.com:8443/hooks/TESTTESTTEST: unexpected status 503, 2 checks in a row.",
+			"shop.example.com:8443: unexpected status 503, 2 checks in a row.", "Host: web\n"},
+		"a url without a port": {"", "http://blog.example.com/health: no answer in time, 2 checks in a row.",
+			"blog.example.com: no answer in time, 2 checks in a row.", "\n\n"},
+		"a port": {"", "db.example.net:5432: the connection was refused, 2 checks in a row.",
+			"db.example.net:5432: the connection was refused, 2 checks in a row.", "\n\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSender(t)
+			s.channel("phone")
+			incident := s.fire(checkFails, c.host, "shop is failing")
+			s.config("UPDATE incidents SET lede = ?, next_repeat_at = NULL WHERE id = ?", c.lede, incident)
+			s.metrics("DELETE FROM notification_outbox")
+			s.elapse(4*time.Hour+2*time.Minute, 15*time.Second)
+			s.recover(incident)
+			s.elapse(time.Minute, time.Second)
+			got := s.net.received()
+			if len(got) != 3 {
+				t.Fatal(got)
+			}
+			for _, m := range got[:2] {
+				if !strings.Contains(m.body, c.under+c.said) || strings.Contains(m.body, "TESTTEST") || strings.Contains(m.body, "/health") {
+					t.Fatal(m.body)
+				}
+			}
+			if body := got[2].body; strings.Contains(body, "in a row") {
+				t.Fatal(body)
+			}
+		})
+	}
+}
+
+func TestFR_NOTIF_05_EachCheckOfAMergedMessageKeepsItsOwnSentence(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	for _, target := range []string{"a.example.net:22", "b.example.net:25"} {
+		incident := s.fire(checkFails, "web", target+" is failing")
+		s.config("UPDATE incidents SET lede = ? WHERE id = ?", target+": the connection was refused, 2 checks in a row.", incident)
+	}
+	s.metrics("DELETE FROM notification_outbox")
+	s.config("UPDATE incidents SET next_repeat_at = NULL")
+	s.elapse(time.Minute, time.Second)
+	body := s.net.received()[0].body
+	for _, part := range []string{"a.example.net:22 is failing\na.example.net:22: the connection was refused, 2 checks in a row.\n",
+		"b.example.net:25 is failing\nb.example.net:25: the connection was refused, 2 checks in a row.\n"} {
+		if !strings.Contains(body, part) {
+			t.Fatalf("no %q in\n%s", part, body)
+		}
+	}
+}

@@ -74,6 +74,7 @@ func RecordChannelDelivery(ctx context.Context, tx *sqlitex.Tx, channelID, failu
 
 type Notifiable struct {
 	ID, Status, Severity, Urgency, Title, HostID, HostName, Metric, Runbook string
+	Detail                                                                  string
 	CheckID                                                                 *string
 	Threshold, Observed                                                     *float64
 	Since, ResolvedAt, LastNotifiedAt                                       int64
@@ -87,7 +88,7 @@ func Notifiables(ctx context.Context, tx *sqlitex.Tx, recoveredAfter int64) ([]N
 	rows, err := tx.QueryContext(ctx, `SELECT i.id, i.status, i.severity, coalesce(r.urgency, i.urgency), i.title, coalesce(i.host_id, ''),
 			coalesce(i.host_name, ''), coalesce(i.metric_key, ''), i.runbook_snapshot, i.check_id, i.threshold, i.observed_value,
 			coalesce((SELECT max(ts) FROM incident_events WHERE incident_id = i.id AND type = 'reopened' AND i.reopened_count > 0), i.opened_at),
-			coalesce(i.resolved_at, 0), coalesce(i.last_notified_at, 0), i.next_repeat_at,
+			coalesce(i.resolved_at, 0), coalesce(i.last_notified_at, 0), i.next_repeat_at, iif(i.rule_kind = 'check_failing', i.lede, ''),
 			coalesce(iif(r.remind_every_seconds > 0, max(r.remind_every_seconds, ?2), 0), 0), coalesce(r.notify_on_clear, 0),
 			i.reopened_count = 0 AND i.notify_count = 0 AND i.held_since IS NULL AND NOT EXISTS (SELECT 1 FROM incident_events e
 				WHERE e.incident_id = i.id AND e.type IN ('notified', 'repeated', 'notification_failed', 'note')),
@@ -108,7 +109,7 @@ func Notifiables(ctx context.Context, tx *sqlitex.Tx, recoveredAfter int64) ([]N
 		var n Notifiable
 		var channels, told []byte
 		if err := rows.Scan(&n.ID, &n.Status, &n.Severity, &n.Urgency, &n.Title, &n.HostID, &n.HostName, &n.Metric, &n.Runbook, &n.CheckID,
-			&n.Threshold, &n.Observed, &n.Since, &n.ResolvedAt, &n.LastNotifiedAt, &n.NextRepeatAt, &n.RemindSeconds, &n.NotifyOnClear,
+			&n.Threshold, &n.Observed, &n.Since, &n.ResolvedAt, &n.LastNotifiedAt, &n.NextRepeatAt, &n.Detail, &n.RemindSeconds, &n.NotifyOnClear,
 			&n.Untold, &channels, &told); err != nil {
 			return nil, err
 		}

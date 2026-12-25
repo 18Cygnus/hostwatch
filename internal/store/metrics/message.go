@@ -23,6 +23,7 @@ type Message struct {
 type Alert struct {
 	Title     string `json:"title"`
 	Host      string `json:"host,omitzero"`
+	Detail    string `json:"detail,omitzero"`
 	Value     string `json:"value,omitzero"`
 	Threshold string `json:"threshold,omitzero"`
 	Seconds   int64  `json:"duration_seconds,omitzero"`

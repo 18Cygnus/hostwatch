@@ -6,8 +6,10 @@ import (
 	"encoding/json/v2"
 	"log/slog"
 	"math"
+	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
@@ -287,11 +289,21 @@ func compose(p *pass, n storeconfig.Notifiable, kind storemetrics.Event) storeme
 		}
 		told.Value, told.Threshold = written(n.Observed, unit.value), written(n.Threshold, unit.threshold)
 	}
-	switch kind {
-	case storemetrics.Resolved:
+	if kind == storemetrics.Resolved {
 		told.Seconds, told.Runbook, told.Recovered = max(0, n.ResolvedAt-n.Since), "", true
-	case storemetrics.Repeat:
+	} else {
+		told.Detail = withoutPath(n.Detail)
+	}
+	if kind == storemetrics.Repeat {
 		told.Seconds = max(0, p.now.Unix()-n.Since)
 	}
 	return storemetrics.Message{Event: kind, Urgency: n.Urgency, Title: n.Title, Link: link, Alerts: []storemetrics.Alert{told}}
+}
+
+func withoutPath(said string) string {
+	target, rest, _ := strings.Cut(said, ": ")
+	if u, err := url.Parse(target); err == nil && u.Host != "" {
+		return u.Host + ": " + rest
+	}
+	return said
 }
