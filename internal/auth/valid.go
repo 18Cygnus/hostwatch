@@ -20,23 +20,28 @@ func (s *Service) Valid(ctx context.Context, p Principal) (valid bool, err error
 }
 
 func (s *Service) ValidIn(ctx context.Context, tx *sqlitex.Tx, p Principal) (valid bool, err error) {
+	user, err := s.current(ctx, tx, p)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return err == nil && user.Role == p.User.Role, err
+}
+
+func (s *Service) current(ctx context.Context, tx *sqlitex.Tx, p Principal) (storeconfig.User, error) {
 	now := s.clock.Now()
 	if p.Token != nil {
 		token, user, err := storeconfig.TokenByHash(ctx, tx, p.Token.Hash)
-		return err == nil && works(token, user, now) && user.Role == p.User.Role, unlessGone(err)
+		if err == nil && !works(token, user, now) {
+			err = ErrNotFound
+		}
+		return user, err
 	}
 	sessions, err := storeconfig.LiveSessions(ctx, tx, p.User.ID, now)
 	if err != nil {
-		return false, unlessGone(err)
+		return storeconfig.User{}, err
 	}
-	user, err := storeconfig.UserByID(ctx, tx, p.User.ID)
-	return err == nil && user.Role == p.User.Role &&
-		slices.ContainsFunc(sessions, func(live storeconfig.Session) bool { return live.ID == p.Session.ID }), unlessGone(err)
-}
-
-func unlessGone(err error) error {
-	if errors.Is(err, ErrNotFound) {
-		return nil
+	if !slices.ContainsFunc(sessions, func(live storeconfig.Session) bool { return live.ID == p.Session.ID }) {
+		return storeconfig.User{}, ErrNotFound
 	}
-	return err
+	return storeconfig.UserByID(ctx, tx, p.User.ID)
 }

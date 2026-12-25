@@ -18,21 +18,12 @@ var (
 func ActiveAdmin(u storeconfig.User) bool { return u.Role == "admin" && u.DisabledAt.IsZero() }
 
 func (s *Service) stillAdmin(ctx context.Context, tx *sqlitex.Tx, p Principal) error {
-	var (
-		user storeconfig.User
-		err  error
-	)
-	if p.Token == nil {
-		_, user, err = s.live(ctx, tx, p.Session.TokenHash)
-	} else {
-		var token storeconfig.Token
-		token, user, err = storeconfig.TokenByHash(ctx, tx, p.Token.Hash)
-		if errors.Is(err, ErrNotFound) || err == nil && !works(token, user, s.clock.Now()) {
-			err = ErrUnauthenticated
-		}
-	}
-	if err == nil && user.Role != "admin" {
-		err = ErrForbidden
+	user, err := s.current(ctx, tx, p)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return ErrUnauthenticated
+	case err == nil && user.Role != "admin":
+		return ErrForbidden
 	}
 	return err
 }
