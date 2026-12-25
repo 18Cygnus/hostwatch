@@ -877,3 +877,16 @@ test('FR_NOTIF_02 U6a_5 a channel counts the rules the list shows, after another
   a.hub.push('rule.state_changed', { rule_id: 'rul_offline', state: 'ok' });
   await until(() => a.text('.a-chan').includes('2 rules'), 'the count');
 });
+
+test('FR_NOTIF_03 U6a_3 the answer of a test is shown at once, never the result before it', async (t) => {
+  const a = await open(t, { channels: [phone({ last_test_at: at(-3_600_000), last_test_ok: true })] });
+  await a.channelsTab();
+  await pause(500);
+  a.hub.routes['GET /api/v1/channels'] = () => new Promise(() => {});
+  a.hub.testResult = { ok: false, latency_ms: 5, http_status: 500, error: 'http_5xx (500)' };
+  const seen = [];
+  new a.app.window.MutationObserver(() => seen.push(a.text('.a-res'))).observe(a.$('#view'), { childList: true, subtree: true });
+  a.$('[data-act=atest]').click();
+  await until(() => a.text('.a-res').includes('Failed'), 'the failure');
+  assert.deepEqual(seen.filter((text) => text.includes('Delivered')), []);
+});

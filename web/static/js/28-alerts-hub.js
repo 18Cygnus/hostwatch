@@ -21,7 +21,17 @@ async function pages(get, path){
   return items;
 }
 const hubGet = path => STORE.request('GET', path);
-const hubWrite = (method, path, body) => STORE.submit(method, path, body);
+const hubWrite = async (method, path, body) => {
+  const answer = await STORE.submit(method, path, body);
+  keepRow(path.startsWith('/channels') ? 'channels' : 'rules', answer);
+  return answer;
+};
+function keepRow(list, row){
+  const old = HUB_ALERTS?.[list].find(r => r.id === row?.id);
+  if (!old) return;
+  Object.assign(old, row);
+  paintAlerts(STORE.state);
+}
 const hubNow = () => Date.now() + STORE.state.offset;
 const hubZone = () => STORE.state.settings?.timezone ?? 'UTC';
 const agoOf = iso => `${durationText(hubNow() - Date.parse(iso))} ago`;
@@ -218,6 +228,8 @@ async function hubTest(id){
   let outcome;
   try {
     const result = await hubWrite('POST', `/channels/${id}/test`);
+    const now = new Date(hubNow()).toISOString();
+    keepRow('channels', {id, last_test_at: now, last_test_ok: result.ok, last_error: result.ok ? null : result.error, ...(result.ok ? {last_success_at: now} : {last_error_at: now})});
     outcome = {ok: result.ok, error: result.error};
   } catch (error) {
     const why = {channel_disabled: 'This channel is off. Switch it on in Edit first.', secret_needs_reentry: 'Its secrets cannot be read. Open Edit and type them again.'};
