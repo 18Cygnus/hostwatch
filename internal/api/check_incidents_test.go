@@ -1,12 +1,14 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -160,4 +162,69 @@ func TestFR_ALERT_04_FR_CHECK_01_ThePingCheckMadeByEnrollmentOpensAtItsSecondFai
 		checkIncidents(t, db, 10*time.Second)
 		checkIncidents(t, db, time.Minute, "open")
 	})
+}
+
+func TestFR_ALERT_16_FR_CHECK_10_AnEvaluationThatReadTheCheckBeforeAPauseANewTargetOrADeleteOpensNothing(t *testing.T) {
+	for name, change := range map[string]struct{ operation, body string }{
+		"pause":      {"updateCheck", `{"paused":true}`},
+		"new target": {"updateCheck", `{"target":"203.0.113.6:80"}`},
+		"delete":     {"deleteCheck", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			synctest.Test(t, func(t *testing.T) {
+				db, err := sqlitex.Open(t.Context(), sqlitex.Options{Dir: dir, Readers: 2})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer db.Close()
+				var logged bytes.Buffer
+				c, timers, publish := clock.Real{}, clock.RealTimers(), func(string, any) {}
+				log := slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelError}))
+				engine := alert.New(db, c, timers, publish, log)
+				scheduler := uptime.NewScheduler(t.Context(), uptime.Options{DB: db, Clock: c, Timers: timers, Publish: publish, Log: log})
+				handlers := CheckHandlers(db, scheduler, netguard.New(func() bool { return false }), publish, engine, c, log)
+				call := func(operation, id, body string) (made struct{ ID string }) {
+					r := httptest.NewRequest("POST", "/", strings.NewReader(body))
+					r.SetPathValue("check_id", id)
+					rec := httptest.NewRecorder()
+					handlers[operation].ServeHTTP(rec, r)
+					if rec.Code >= 300 {
+						t.Error(operation, body, rec.Code, rec.Body)
+					}
+					json.Unmarshal(rec.Body.Bytes(), &made)
+					return made
+				}
+				evaluate := func() {
+					if err := engine.Evaluate(t.Context(), true); err != nil {
+						t.Error(err)
+					}
+				}
+				id := call("createCheck", "", `{"name":"web","type":"tcp","target":"203.0.113.5:80"}`).ID
+				evaluate()
+				if err := db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+					_, err := tx.Exec("INSERT INTO check_state (check_id, state, state_since, consecutive_failures, last_result_at) VALUES (?, 'crit', 1, 2, 1)", id)
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+				release := make(chan struct{})
+				var all sync.WaitGroup
+				for _, queued := range []func(){
+					func() { db.Hostwatch.Writer.Do(t.Context(), func(*sqlitex.Tx) error { <-release; return nil }) },
+					func() { call(change.operation, id, change.body) },
+					evaluate,
+				} {
+					all.Go(queued)
+					synctest.Wait()
+				}
+				close(release)
+				all.Wait()
+				checkIncidents(t, db, 0)
+				if logged.Len() > 0 {
+					t.Error(logged.String())
+				}
+			})
+		})
+	}
 }
