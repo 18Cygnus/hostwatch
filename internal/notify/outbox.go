@@ -284,7 +284,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		case q.Kind == string(Resolved):
 			if !strings.Contains(subject.Told, channelID) {
 				why = "no earlier message about this incident reached the channel"
-			} else if subject.Status != "resolved" {
+			} else if subject.Reason != "recovered" {
 				why = "the incident was reopened"
 			}
 		case subject.Status == "resolved":
@@ -342,13 +342,13 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		belongs = func(q storemetrics.Queued) bool { return q.Wakes == head.Wakes }
 	case head.GroupKey != "":
 		from, belongs = all, func(q storemetrics.Queued) bool {
-			alike := (q.Kind == string(Resolved)) == (head.Kind == string(Resolved))
-			return q.Attempts == 0 && q.GroupKey == head.GroupKey && alike && !held[q.Wakes]
+			return q.Attempts == 0 && q.GroupKey == head.GroupKey && !held[q.Wakes]
 		}
 	}
 	batch := []storemetrics.Queued{head}
 	for _, q := range from {
-		if q.ID != head.ID && len(batch) < maxRows && belongs(q) {
+		mixed := head.GroupKey != "" && q.GroupKey == head.GroupKey && (q.Kind == string(Resolved)) != (head.Kind == string(Resolved))
+		if q.ID != head.ID && len(batch) < maxRows && belongs(q) && !mixed {
 			batch = append(batch, q)
 		}
 	}
@@ -409,13 +409,13 @@ func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel,
 }
 
 func together(messages []Message) Message {
-	out := messages[max(0, slices.IndexFunc(messages, func(m Message) bool { return m.Event != Resolved }))]
+	out := messages[0]
 	out.Alerts = nil
 	for _, m := range messages {
-		if wakes(m) {
+		if m.Urgency == "wake" {
 			out.Urgency = m.Urgency
 		}
-		if m.Event == Firing || m.Event == Repeat && out.Event != Firing {
+		if m.Event == Firing {
 			out.Event = m.Event
 		}
 		for _, a := range m.Alerts {

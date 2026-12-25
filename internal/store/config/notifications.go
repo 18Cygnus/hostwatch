@@ -12,7 +12,8 @@ import (
 const MinRemindSeconds = 300
 
 type Subject struct {
-	Status, Severity, Told   string
+	Status, Reason, Severity string
+	Told                     string
 	Urgency, Bound           string
 	NotifyOnClear, RuleKnown bool
 	HostID, CheckID          *string
@@ -23,7 +24,7 @@ func Subjects(ctx context.Context, tx *sqlitex.Tx, incidentIDs []string) (map[st
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT i.id, i.status, i.severity, i.host_id, i.check_id, coalesce((SELECT group_concat(channel_id)
+	rows, err := tx.QueryContext(ctx, `SELECT i.id, i.status, coalesce(i.resolve_reason, ''), i.severity, i.host_id, i.check_id, coalesce((SELECT group_concat(channel_id)
 		FROM incident_events WHERE incident_id = i.id AND type IN ('notified', 'repeated')), ''), r.id IS NOT NULL,
 		coalesce(r.urgency, ''), coalesce(r.notify_on_clear, 0),
 		coalesce((SELECT group_concat(channel_id) FROM alert_rule_channels WHERE rule_id = i.rule_id), '')
@@ -36,7 +37,7 @@ func Subjects(ctx context.Context, tx *sqlitex.Tx, incidentIDs []string) (map[st
 	for rows.Next() {
 		var id string
 		var s Subject
-		if err := rows.Scan(&id, &s.Status, &s.Severity, &s.HostID, &s.CheckID, &s.Told, &s.RuleKnown, &s.Urgency, &s.NotifyOnClear, &s.Bound); err != nil {
+		if err := rows.Scan(&id, &s.Status, &s.Reason, &s.Severity, &s.HostID, &s.CheckID, &s.Told, &s.RuleKnown, &s.Urgency, &s.NotifyOnClear, &s.Bound); err != nil {
 			return nil, err
 		}
 		out[id] = s

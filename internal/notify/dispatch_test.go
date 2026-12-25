@@ -770,7 +770,7 @@ func TestFR_ALERT_06_TheDispatcherRunsAsSoonAsItIsWoken(t *testing.T) {
 	}
 }
 
-func TestFR_NOTIF_06_ARecoveryMergedWithATodayAlertDoesNotRaiseItsPriority(t *testing.T) {
+func TestFR_NOTIF_06_ARecoveryHeldBackByTheLimitStaysItsOwnMessage(t *testing.T) {
 	s := newSender(t)
 	phone := s.channel("phone")
 	over := s.alert(phone)
@@ -784,10 +784,10 @@ func TestFR_NOTIF_06_ARecoveryMergedWithATodayAlertDoesNotRaiseItsPriority(t *te
 	s.enqueue(phone, over, "resolved", 0, hosted)
 	s.enqueue(phone, later, "firing", 0, hosted)
 	s.step()
-	s.run(time.Minute, time.Second)
+	s.run(2*time.Minute, time.Second)
 	got := s.net.received()
-	if len(got) != 31 || got[30].priority != "3" {
-		t.Fatal(len(got), got[len(got)-1])
+	if len(got) != 32 || got[30].priority != "3" || got[31].priority != "3" || !strings.HasPrefix(got[30].title, "Recovered: ") {
+		t.Fatal(len(got), got[30:])
 	}
 }
 
@@ -841,4 +841,33 @@ func TestFR_ALERT_06_AReminderIsNeverSetOnAnIncidentThatIsNotOpen(t *testing.T) 
 		t.Fatal(err)
 	}
 	want(t, "reminder", []string{s.next(incident)}, []string{"-"})
+}
+
+func TestFR_NOTIF_05_ARecoveryAndAnAlertThatFailedTogetherAreRetriedApart(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	over := s.fire(diskFull, "web", "over")
+	s.elapse(10*time.Minute, time.Second)
+	s.net.status(500)
+	s.recover(over)
+	s.fire(hostOffline, "web", "new")
+	s.elapse(31*time.Second, time.Second)
+	s.net.status(200)
+	s.elapse(time.Minute, time.Second)
+	got := s.sent()[1:]
+	slices.Sort(got)
+	want(t, "messages", got, []string{"10m40s phone p3 Recovered: over", "10m40s phone p5 new"})
+}
+
+func TestFR_NOTIF_05_D4_ARecoveryWaitingWhenTheIncidentIsClosedByHandIsNotSent(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(time.Minute, time.Second)
+	s.recover(incident)
+	s.reopenIncident(incident)
+	s.config("UPDATE incidents SET status = 'resolved', resolved_at = ?, resolve_reason = 'manual' WHERE id = ?", s.clock.Now().Unix(), incident)
+	s.elapse(time.Minute, time.Second)
+	want(t, "messages", s.sent(), []string{"30s phone p5 web stopped reporting"})
+	want(t, "timeline", s.timeline(incident)[1:], []string{"reopened: Reopened", "note: Recovery not sent to phone: the incident was reopened"})
 }

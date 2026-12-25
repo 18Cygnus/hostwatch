@@ -57,6 +57,7 @@ type law struct {
 	channels   []string
 	topics     map[string]string
 	broken     string
+	jumped     bool
 	seenRow    int64
 	rows       map[string][]lawRow
 	heard      int
@@ -419,8 +420,9 @@ func (s *law) move() {
 		}
 	case op == 22 && s.r.IntN(2) == 0:
 		s.clock.jump(time.Duration(s.r.IntN(5)-2) * time.Hour)
+		s.jumped = true
 	case op == 23:
-		if s.broken == "" {
+		if s.broken == "" && !s.jumped {
 			s.boot()
 		} else {
 			s.crash()
