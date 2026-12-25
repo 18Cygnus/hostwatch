@@ -349,7 +349,7 @@ const narrow = () => { const width = document.getElementById('view').clientWidth
 function openDetail(page, id){
   const hash = `#/${page}/${id}`;
   if (!history.state?.drawer){
-    history.replaceState({list: true}, '', location.hash);
+    history.replaceState({list: true}, '', S.route === page ? hash : location.hash);
     history.pushState({drawer: true}, '', hash);
   } else history.replaceState({drawer: true}, '', hash);
   U.anim = !document.querySelector('.usplit[data-open]') && lastInput !== 'key' && !reduced() && !ROOT.classList.contains('still');

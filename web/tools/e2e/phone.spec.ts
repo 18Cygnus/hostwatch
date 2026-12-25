@@ -652,6 +652,31 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await page.context().close();
   });
 
+  test('FR_UI_01 A7 closing a rule or a check with its button slides it out', async ({ browser }) => {
+    for (const [hash, row] of [['alerts', '.arow'], ['uptime', '.urow']] as const) {
+      const page = await phonePage(browser);
+      await page.goto(`/#/${hash}`);
+      await page.locator(row).first().click();
+      await expect(drawer(page)).toBeVisible();
+      await page.waitForTimeout(800);
+      await page.evaluate(() => {
+        const w = window as any;
+        w.seen = [];
+        const tick = () => {
+          const pane = document.querySelector('.udet');
+          if (pane) w.seen.push(Math.round(pane.getBoundingClientRect().x));
+          if (w.seen.length < 40) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      await page.locator('.u-close').click();
+      await page.waitForTimeout(900);
+      const between = await page.evaluate(() => new Set((window as any).seen.filter((x: number) => x > 1 && x < innerWidth - 1)).size);
+      expect.soft(between, hash).toBeGreaterThanOrEqual(3);
+      await page.context().close();
+    }
+  });
+
   test('FR_UI_08 Y10 Y11 the toast buttons and More options are 44 px', async ({ browser }) => {
     const page = await phonePage(browser);
     await visit(page, 'uptime');
