@@ -78,7 +78,7 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +.warn-ink{color:var(--warn-ink)}.a-mrow .warn-ink{font-size:12px}
 ```
 ```diff css/app.css
-+.ach:not(.ed){height:auto;min-height:24px;max-width:100%;line-height:24px;overflow-wrap:anywhere}
++.a-sent-ed .ach:not(.ed){height:auto;min-height:24px;max-width:100%;line-height:24px;overflow-wrap:anywhere}
 ```
 ```diff css/app.css
 -.a-urg{width:100%}.a-urg .btn{flex:1}
