@@ -19,10 +19,12 @@ import (
 const internal = "github.com/18cygnus/hostwatch/internal/"
 
 var hubWaiters = map[string]bool{
-	internal + "hub.(*jobs).run":       true,
-	internal + "alert.(*Engine).Run":   true,
-	internal + "api.(*Feed).run":       true,
-	internal + "api.(*Feed).ServeHTTP": false,
+	internal + "hub.(*jobs).run":         true,
+	internal + "api.(*Feed).run":         true,
+	internal + "api.(*Feed).ServeHTTP":   false,
+	internal + "check.(*Scheduler).Run":  true,
+	internal + "check.(*Scheduler).work": false,
+	internal + "alert.(*Engine).Run":     true,
 }
 
 type hubTimers struct {
@@ -99,7 +101,7 @@ func (h *hubTimers) settle(ctx context.Context, ready *readiness) {
 func stopped() {
 	await("a hub goroutine outlived the stop", func() bool {
 		return !slices.ContainsFunc(goroutines(), func(g string) bool {
-			return slices.ContainsFunc([]string{"hub.", "api.", "store/"}, func(p string) bool { return strings.Contains(g, "\n"+internal+p) })
+			return slices.ContainsFunc([]string{"hub.", "api.", "check.", "store/"}, func(p string) bool { return strings.Contains(g, "\n"+internal+p) })
 		})
 	})
 }

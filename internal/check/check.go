@@ -44,6 +44,7 @@ const (
 	Blocked          Code = "blocked"
 	Internal         Code = "internal"
 	ICMPNotPermitted Code = "icmp_not_permitted"
+	HubOffline       Code = "hub_offline"
 )
 
 func (c Code) Error() string { return string(c) }
@@ -73,10 +74,11 @@ type Prober struct {
 	guard  *netguard.Guard
 	clock  clock.Clock
 	listen func(network, address string) (net.PacketConn, error)
+	routed func() bool
 }
 
 func New(guard *netguard.Guard, c clock.Clock) *Prober {
-	return &Prober{guard: guard, clock: c, listen: listenICMP}
+	return &Prober{guard: guard, clock: c, listen: listenICMP, routed: netguard.Routed}
 }
 
 func (p *Prober) Probe(ctx context.Context, s Spec) Result {
@@ -99,6 +101,9 @@ func (p *Prober) Probe(ctx context.Context, s Spec) Result {
 		err = Internal
 	}
 	r.Error = p.reason(err)
+	if (r.Error == DNS || errors.Is(err, syscall.ENETUNREACH)) && !p.routed() {
+		r.Error = HubOffline
+	}
 	r.OK = r.Error == ""
 	r.Slow = r.OK && s.SlowAfter > 0 && took > s.SlowAfter
 	if r.OK || r.Error == Status || r.Error == Keyword {
@@ -173,18 +178,32 @@ func (p *Prober) http(ctx context.Context, s Spec, r *Result) error {
 
 func expects(rule string, status int) (found bool, err error) {
 	for item := range strings.SplitSeq(rule, ",") {
-		low, high, ranged := strings.Cut(strings.TrimSpace(item), "-")
-		if !ranged {
-			high = low
-		}
-		from, fromErr := strconv.Atoi(low)
-		to, toErr := strconv.Atoi(high)
-		if err := errors.Join(fromErr, toErr); err != nil {
+		from, to, err := statusRange(item)
+		if err != nil {
 			return false, err
 		}
 		found = found || from <= status && status <= to
 	}
 	return found, nil
+}
+
+func statusRange(item string) (from, to int, err error) {
+	low, high, ranged := strings.Cut(strings.TrimSpace(item), "-")
+	if !ranged {
+		high = low
+	}
+	from, fromErr := strconv.Atoi(low)
+	to, toErr := strconv.Atoi(high)
+	return from, to, errors.Join(fromErr, toErr)
+}
+
+func ValidStatusRule(rule string) bool {
+	for item := range strings.SplitSeq(rule, ",") {
+		if from, to, err := statusRange(item); err != nil || from < 100 || to > 599 || from > to {
+			return false
+		}
+	}
+	return true
 }
 
 func (p *Prober) reason(err error) Code {

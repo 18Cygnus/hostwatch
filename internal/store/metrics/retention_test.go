@@ -156,7 +156,7 @@ func TestFR_HOST_07_2_H3_08_RowsOfOwnersThatAreGoneAreRemoved(t *testing.T) {
 	}
 }
 
-func TestFR_CHECK_07_1_SixtyProbesMakeOneHourlyRow(t *testing.T) {
+func TestFR_CHECK_07_1_FR_CHECK_08_2_SixtyProbesMakeOneHourlyRowWithMaintenanceApart(t *testing.T) {
 	db := open(t)
 	exec(t, db, "INSERT INTO check_state (check_id, state_since) VALUES ('chk_a', 1), ('chk_b', 1)")
 	write(t, db, func(tx *sqlitex.Tx) error {
@@ -182,7 +182,7 @@ func TestFR_CHECK_07_1_SixtyProbesMakeOneHourlyRow(t *testing.T) {
 	roll()
 	got := table(t, db, `SELECT check_id, ts - ?, runs, ok_runs, fail_runs, slow_runs, maint_runs, round(latency_avg_ms, 3),
 		latency_min_ms, latency_max_ms, latency_p95_ms, tls_days_left_min FROM check_rollups_1h ORDER BY check_id`, base)
-	want := []string{"chk_a0 60 54 6 30 30 70.5 41 100 97 31", "chk_b0 1 0 1 0 0 <nil> <nil> <nil> <nil> <nil>"}
+	want := []string{"chk_a0 60 27 3 30 30 70.5 41 100 97 31", "chk_b0 1 0 1 0 0 <nil> <nil> <nil> <nil> <nil>"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("%q", got)
 	}
@@ -208,5 +208,22 @@ func TestFR_METRIC_04_VacuumReturnsFreePages(t *testing.T) {
 	}
 	if err := metrics.Optimize(context.Background(), db.Metrics.Writer); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestFR_CHECK_07_08_AManualRunIsNotInTheHourlyRollup(t *testing.T) {
+	db := open(t)
+	exec(t, db, "INSERT INTO check_state (check_id, state_since) VALUES ('chk_a', 1), ('chk_b', 1)")
+	write(t, db, func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec(`INSERT INTO check_results (check_id, ts, ok, latency_ms, tls_days_left, trigger) VALUES
+			('chk_a', ?1, 1, 10, 30, 'scheduled'), ('chk_a', ?1 + 1, 0, 900, 2, 'manual'), ('chk_b', ?1, 0, 5, 1, 'manual')`, base)
+		return err
+	})
+	if err := metrics.RollupChecks(context.Background(), db.Metrics.Writer, base+3720, base-7*86400); err != nil {
+		t.Fatal(err)
+	}
+	got := table(t, db, `SELECT check_id, runs, ok_runs, fail_runs, latency_max_ms, tls_days_left_min FROM check_rollups_1h ORDER BY check_id`)
+	if !slices.Equal(got, []string{"chk_a1 1 0 10 30"}) {
+		t.Fatalf("%q", got)
 	}
 }
