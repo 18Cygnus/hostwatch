@@ -104,7 +104,7 @@ function tickedLine(run) {
     const steps = [...newest.keys()].filter((step) => newest.get(step) === type && oldest.get(step) === type).sort((a, b) => a - b);
     return steps.length ? [`step${steps.length > 1 ? 's' : ''} ${steps.join(', ')} ${word}`] : [];
   }).join(', ');
-  return said ? [{...run[0], text: `S${said.slice(1)} by ${run[0].actor?.display_name ?? run[0].actor_label}`}] : [];
+  return said ? [{...run[0], text: `S${said.slice(1)} by ${run[0].actor_label}`}] : [];
 }
 
 /** @param {IncidentEvent[]} events */
@@ -112,7 +112,7 @@ function timelineRows(events) {
   /** @type {{by: string | null | undefined, run: IncidentEvent[]}[]} */
   const runs = [];
   for (const event of events) {
-    const by = event.type && event.type in TICKS ? event.actor?.id ?? event.actor_label : null;
+    const by = event.type && event.type in TICKS ? `${event.actor?.id} ${event.actor_label}` : null;
     const last = runs.at(-1);
     if (by && last?.by === by) last.run.push(event);
     else runs.push({by, run: [event]});

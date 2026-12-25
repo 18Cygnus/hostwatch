@@ -477,3 +477,9 @@ test('FR_INC_07 Z3 a refused read of a tab seen before keeps its rows and says w
   await until(() => /Too many requests/.test(a.app.view()), 'the refusal');
   assert.deepEqual([a.titles(), a.$('.story h1').textContent, a.skeleton(), a.$('.inbox[inert]')], [['acknowledged one'], 'acknowledged one', 0, null]);
 });
+
+test('FR_INC_06 A1 ticks of a token are never written as ticks of its owner', () => {
+  const rows = api()('timelineRows');
+  const byToken = (step) => ({ ...event('runbook_checked', `Step ${step} checked by token:hwt_TEST`), actor: ada, actor_label: 'token:hwt_TEST' });
+  assert.deepEqual(said(rows(newestFirst(tick(1), byToken(2), byToken(3)))), ['Steps 2, 3 checked by token:hwt_TEST', 'Step 1 checked by Ada']);
+});
