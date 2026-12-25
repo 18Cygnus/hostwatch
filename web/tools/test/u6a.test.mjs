@@ -1114,3 +1114,26 @@ test('FR_ALERT_01 U6a_7 an alert that began days ago says how long ago, not only
   const a = await open(t, { rules: [disk({ status: status({ state: 'firing', firing: [{ subject_type: 'host', subject_name: 'db-1', since }] }) })] });
   assert.match(a.text('#akick'), /db-1 · started 3 d ago$/);
 });
+
+test('FR_ALERT_01 U6a_7 a rule whose scope is gone says so in the editor and saves only a new scope', async (t) => {
+  const gone = (id, type, message) => rule(id, { enabled: false, scope: { type, id: `x_${id}` }, status: status({ state: 'off', health: 'broken', health_message: message }) });
+  const boot = { ...gone('boot', 'host', 'scope host deleted'), kind: 'host_rebooted', params: { uptime_below_seconds: 180 } };
+  const a = await open(t, { rules: [gone('disk', 'group', 'scope group deleted'), boot], channels: [phone()] });
+  for (const [id, label] of [['disk', 'A deleted group'], ['boot', 'A deleted host']]) {
+    await a.app.go(`#/alerts/rul_${id}`);
+    await until(() => a.text('.udet h2') === id, id);
+    await a.press('[data-act=aedit]');
+    await until(() => a.$('#re-scope'), 'the editor');
+    assert.equal(a.text('#re-scope-v'), label);
+    assert.equal(a.text('#re-serr'), 'Pick a new scope.');
+    assert.equal(a.$('#re-serr').hidden, false);
+    assert.equal(a.$('#re-save').disabled, true);
+    a.pick('#re-scope', 'all');
+    assert.equal(a.$('#re-serr').hidden, true);
+    a.$('#re-save').click();
+    await until(() => calls(a.hub, `PATCH /api/v1/alert-rules/rul_${id}`).length === 1, 'saved');
+    assert.deepEqual(calls(a.hub, `PATCH /api/v1/alert-rules/rul_${id}`)[0].body, { scope: { type: 'all' } });
+    await until(() => !a.$('#re-save'), 'closed');
+  }
+  assert.equal(a.app.document.body.textContent.includes('x_disk'), false);
+});

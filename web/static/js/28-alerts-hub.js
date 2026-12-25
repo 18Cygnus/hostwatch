@@ -423,7 +423,7 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
   const scoped = metric || edit && rule.status.health === 'broken' && !system;
   const title = edit ? 'Edit alert rule' : copy ? 'Duplicate alert rule' : 'New alert rule';
   const ui = sheet(title, metric ? 'What to watch, when to alert, who to tell.' : 'The values are edited in the sentence on the rule page.', {drawer: true}), {$, alive} = ui;
-  let channels = [], groups = [], start, urgency, touched = false, saving = false;
+  let channels = [], groups = [], start, urgency, orphan = '', touched = false, saving = false;
   const scopeValue = scope => scope.id ? `${scope.type}:${scope.id}` : scope.type;
   const scopeOf = value => { const [type, id] = value.split(':'); return id ? {type, id} : {type}; };
   const byDefault = level => channels.filter(c => c.default_urgencies.includes(level)).map(c => c.id);
@@ -448,11 +448,13 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
     const everything = {check_failing: 'All checks', cert_expiry: 'All HTTPS checks'}[kind] ?? 'All hosts';
     const options = [{value: 'all', label: everything}, {group: 'Groups'}, ...groups.filter(g => !(g.is_system && g.name === 'External')).map(g => ({value: `group:${g.id}`, label: `Group: ${g.name}`})),
       {group: 'Hosts'}, ...[...STORE.state.hosts.values()].map(h => ({value: `host:${h.id}`, label: h.name})), ...(start.scope.startsWith('check:') ? [{value: start.scope, label: 'One check'}] : [])];
+    orphan = options.some(o => o.value === start.scope) ? '' : start.scope;
+    if (orphan) options.push({value: orphan, label: `A deleted ${orphan.split(':')[0]}`});
     const number = (id, label, value, unit, min, max) => html`<div><label class="mu" for="${id}" style="display:block;font-size:11.5px;margin-bottom:5px">${label}</label><div class="m-num"><input class="m-inp mono" id="${id}" type="number" min="${min}" max="${max}" step="any" value="${value}" aria-describedby="re-err"><span class="m-u">${unit}</span></div></div>`;
     ui.paint(html`
-      ${metric ? html`<div class="m-sec"><label>1. What to watch</label><div class="m-grid">${hwSelectHTML('re-metric', Object.entries(METRICS).map(([value, label]) => ({value, label})), shown.metric, 'Metric')}${hwSelectHTML('re-scope', options, shown.scope, 'Scope')}</div></div>
+      ${metric ? html`<div class="m-sec"><label>1. What to watch</label><div class="m-grid">${hwSelectHTML('re-metric', Object.entries(METRICS).map(([value, label]) => ({value, label})), shown.metric, 'Metric')}${hwSelectHTML('re-scope', options, shown.scope, 'Scope')}</div><p class="m-ferr" id="re-serr" hidden>Pick a new scope.</p></div>
       <div class="m-sec"><label>2. When to alert</label><div class="m-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">${number('re-th', 'Above', shown.threshold, '%', 1, 100)}${number('re-dur', 'For', shown.minutes, 'min', 0, 120)}${number('re-cl', 'Clears below', shown.clear, '%', 1, 100)}</div><p class="m-ferr" id="re-err" hidden></p></div>`
-      : scoped ? html`<div class="m-sec"><label>Scope</label>${hwSelectHTML('re-scope', options, shown.scope)}</div>` : ''}
+      : scoped ? html`<div class="m-sec"><label>Scope</label>${hwSelectHTML('re-scope', options, shown.scope)}<p class="m-ferr" id="re-serr" hidden>Pick a new scope.</p></div>` : ''}
       <div class="m-sec"><label>${metric ? '3. ' : ''}Who to notify</label><div class="seg" id="re-urg" role="group" aria-label="Urgency">${URG_ORDER.map(u => html`<button class="btn" data-u="${u}" aria-pressed="${urgency === u}">${URG[u].name}</button>`)}</div>
         <span class="mu" id="re-route" style="font-size:12px"></span></div>
       <div id="re-channels">${channels.length ? checks('re-ch', 'Send to', channels.map(c => [c.id, c.enabled ? c.name : `${c.name} (switched off)`]), rule ? start.channel_ids : byDefault(urgency)) : ''}</div>
@@ -505,6 +507,8 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
       $('#re-err').hidden = !bad.length; $('#re-err').textContent = bad.map(([, text]) => text).join(' ');
     }
     $('#re-nerr').hidden = !!v.name; $('#re-name').setAttribute('aria-invalid', String(!v.name));
+    const lost = !!orphan && v.scope === orphan;
+    if ($('#re-serr')) $('#re-serr').hidden = !lost;
     $('#re-channels').hidden = v.urgency === 'log';
     $('#re-route').textContent = v.urgency === 'log' ? 'Timeline and dashboard only. Never pushes.' : v.urgency === 'wake' ? 'Pushes the moment it fires, day or night.' : 'Pushes the moment it fires.';
     $('#re-cherr').hidden = !(unrouted && channels.length); $('#re-cherr').textContent = 'Pick at least one channel, or choose Just log it.';
@@ -518,7 +522,7 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
     if (v.urgency === 'wake' && !v.runbook.trim()) notes.push(html`<div class="m-warn">No runbook yet. A short first step helps at 3 AM.</div>`);
     if (v.urgency !== 'log' && !channels.length) notes.push(html`<div class="m-err">No channel yet, so nobody would be told. <button class="chart-act btn" id="re-newchan">Add channel</button></div>`);
     setHTML($('#re-guards'), notes);
-    $('#re-save').disabled = saving || !!bad.length || !v.name || unrouted;
+    $('#re-save').disabled = saving || lost || !!bad.length || !v.name || unrouted;
   }
   function request(){
     const v = values(), sameChannels = String([...v.channel_ids].sort()) === String([...start.channel_ids].sort());
@@ -529,10 +533,10 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
         ...(metric ? {params: {...rule?.params, ...params}, for_seconds: Math.round(v.minutes * 60)} : {}),
         ...(v.urgency === 'log' ? {} : {channel_ids: v.channel_ids})};
     }
-    const broken = rule.status.health === 'broken', body = {};
+    const body = {};
     for (const key of ['name', 'urgency', 'runbook']) if (v[key] !== start[key]) body[key] = v[key];
     if (!sameChannels) body.channel_ids = mergedList((rById(rule.id)?.api ?? rule).channels.map(c => c.id), start.channel_ids, v.channel_ids);
-    if (scoped && (v.scope !== start.scope || broken)) body.scope = scopeOf(v.scope);
+    if (v.scope !== start.scope) body.scope = scopeOf(v.scope);
     if (metric){
       const all = v.metric !== start.metric || !rule.params.metric;
       const changed = Object.fromEntries(Object.entries(params).filter(([key]) => all || key === 'threshold' && v.threshold !== start.threshold || key === 'clear_threshold' && v.clear !== start.clear));
