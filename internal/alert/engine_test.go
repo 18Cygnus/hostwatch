@@ -88,7 +88,7 @@ func TestFR_INC_01_L2_TitlesCarryTheNameAndTheNumber(t *testing.T) {
 		"Available memory on db-1 is below 10%.",
 		"db-1 restarted and had been up for 45s.",
 		"The TLS certificate of storefront has fewer than 14 days left.",
-		"Failed checks of storefront in a row: 3.")
+		"example.test: it failed, 3 checks in a row.")
 	w.want(`SELECT metric_label FROM incidents ORDER BY title`,
 		"Hours since the last backup",
 		"CPU %",
@@ -1024,7 +1024,7 @@ func TestFR_INC_01_L2_TheLedeCountsEveryFailureInARow(t *testing.T) {
 	w.probe(c)
 	w.probe(c)
 	w.wait(30 * time.Second)
-	w.want("SELECT lede FROM incidents", "Failed checks of web in a row: 52.")
+	w.want("SELECT lede FROM incidents", "example.test: it failed, 52 checks in a row.")
 }
 
 func TestFR_INC_01_L2_TheOfflineLedeClaimsNoMoreThanTheHubKnows(t *testing.T) {
@@ -1214,4 +1214,61 @@ func TestFR_ALERT_04_L2_09_ALongerThresholdDoesNotBringASilentHostBack(t *testin
 	w.exec("UPDATE alert_rules SET for_seconds = 900 WHERE id = ?", w.rule("host_offline"))
 	w.wait(time.Minute)
 	w.want("SELECT status FROM incidents", "open")
+}
+
+func TestFR_INC_01_ACheckIncidentSaysWhatIsCheckedAndWhyItFailed(t *testing.T) {
+	const tcp = "db.example.net:5432"
+	cases := []struct {
+		name, kind, target, code, said string
+		status                         int
+	}{
+		{"a", "tcp", tcp, "timeout", tcp + ": no answer in time", 0},
+		{"b", "tcp", tcp, "dns", tcp + ": the name was not found", 0},
+		{"c", "tcp", tcp, "refused", tcp + ": the connection was refused", 0},
+		{"d", "icmp", "host.example.net", "unreachable", "host.example.net: the address could not be reached", 0},
+		{"e", "tcp", tcp, "tls", tcp + ": the secure connection failed", 0},
+		{"f", "tcp", tcp, "cert_expired", tcp + ": the certificate has expired", 0},
+		{"g", "tcp", tcp, "keyword", tcp + ": the keyword was not in the page", 0},
+		{"h", "tcp", tcp, "blocked", tcp + ": the hub does not connect to this address", 0},
+		{"i", "tcp", tcp, "internal", tcp + ": the hub could not run the check", 0},
+		{"j", "tcp", tcp, "", tcp + ": it failed", 0},
+		{"k", "http", "https://user:secret@shop.example.com:8443/health?key=secret#part", "status", "https://shop.example.com:8443/health: unexpected status 503", 503},
+		{"l", "http", "http://shop.example.com/?", "status", "http://shop.example.com/: unexpected status", 0},
+	}
+	w := newWorld(t)
+	w.only("check_failing")
+	for _, c := range cases {
+		w.check(c.name, "")
+		w.exec("UPDATE checks SET type = ?, target = ? WHERE id = ?", c.kind, c.target, w.checks[c.name].id)
+	}
+	w.evaluate(true)
+	for _, c := range cases {
+		check := w.checks[c.name]
+		check.failing = true
+		w.probe(check)
+		w.probe(check)
+		w.metric("UPDATE check_state SET last_error = nullif(?, '') WHERE check_id = ?", c.code, check.id)
+		if c.status > 0 {
+			for at, status := range []int{500, c.status} {
+				w.metric("INSERT INTO check_results (check_id, ts, ok, status_code, error) VALUES (?, ?, 0, ?, 'status')", check.id, at, status)
+			}
+			w.metric("INSERT INTO check_results (check_id, ts, ok, status_code, error, trigger) VALUES (?, 9, 0, 599, 'status', 'manual')", check.id)
+		}
+	}
+	w.wait(30 * time.Second)
+	for _, c := range cases {
+		w.want("SELECT lede FROM incidents WHERE check_name = '"+c.name+"'", c.said+", 2 checks in a row.")
+	}
+}
+
+func TestFR_INC_01_OneFailedCheckIsCountedInTheSingular(t *testing.T) {
+	w := newWorld(t)
+	w.only("check_failing")
+	w.exec(`UPDATE alert_rules SET params_json = '{"fail_count":1,"recover_count":2}'`)
+	c := w.check("web", "")
+	w.evaluate(true)
+	c.failing = true
+	w.probe(c)
+	w.wait(30 * time.Second)
+	w.want("SELECT lede FROM incidents", "example.test: it failed, 1 check in a row.")
 }

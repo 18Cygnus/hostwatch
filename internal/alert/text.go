@@ -1,13 +1,16 @@
 package alert
 
 import (
+	"cmp"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 )
 
 const titleLimit = 120
@@ -50,6 +53,43 @@ func shortDuration(d time.Duration) string {
 	return strings.Join(parts, " ")
 }
 
+var reasons = map[string]string{
+	"timeout":      "no answer in time",
+	"dns":          "the name was not found",
+	"refused":      "the connection was refused",
+	"unreachable":  "the address could not be reached",
+	"tls":          "the secure connection failed",
+	"cert_expired": "the certificate has expired",
+	"status":       "unexpected status",
+	"keyword":      "the keyword was not in the page",
+	"blocked":      "the hub does not connect to this address",
+	"internal":     "the hub could not run the check",
+}
+
+func failure(c *readmodel.EngineCheck) string {
+	why := cmp.Or(reasons[c.Error], "it failed")
+	if c.StatusCode > 0 {
+		why += " " + strconv.Itoa(c.StatusCode)
+	}
+	counted := "checks"
+	if c.Failures == 1 {
+		counted = "check"
+	}
+	return fmt.Sprintf("%s: %s, %d %s in a row.", cmp.Or(bare(c.Target), c.Name), why, c.Failures, counted)
+}
+
+func bare(target string) string {
+	if !strings.Contains(target, "://") {
+		return target
+	}
+	u, err := url.Parse(target)
+	if err != nil {
+		return ""
+	}
+	u.User, u.RawQuery, u.ForceQuery, u.Fragment, u.RawFragment = nil, "", false, "", ""
+	return u.String()
+}
+
 func percent(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) + "%" }
 
 func alarm(p *pass, r Rule, s subject, observed *float64) storeconfig.Alarm {
@@ -90,7 +130,7 @@ func alarm(p *pass, r Rule, s subject, observed *float64) storeconfig.Alarm {
 		}
 	case *CheckFailingParams:
 		titled(" is failing")
-		a.Lede = fmt.Sprintf("Failed checks of %s in a row: %d.", name, s.check.Failures)
+		a.Lede = failure(s.check)
 		a.Observed = nil
 	case *CertExpiryParams:
 		threshold(float64(params.DaysLeft))

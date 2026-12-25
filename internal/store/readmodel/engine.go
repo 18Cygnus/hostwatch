@@ -22,8 +22,10 @@ type EngineHost struct {
 
 type EngineCheck struct {
 	ID, Name, GroupID, HostID string
+	Target, Error             string
 	Paused, Ran, HTTPS        bool
 	Failures, Successes       int
+	StatusCode                int
 	CertDays                  *int
 }
 
@@ -73,14 +75,17 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 	}
 	if err = each(ctx, tx, func(rows *sql.Rows) error {
 		var c EngineCheck
-		if err := rows.Scan(&c.ID, &c.Name, &c.GroupID, &c.HostID, &c.Paused, &c.HTTPS, &c.Ran, &c.Failures, &c.Successes, &c.CertDays); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.GroupID, &c.HostID, &c.Paused, &c.HTTPS, &c.Ran, &c.Failures, &c.Successes, &c.CertDays,
+			&c.Target, &c.Error, &c.StatusCode); err != nil {
 			return err
 		}
 		v.Checks = append(v.Checks, c)
 		return nil
 	}, `SELECT c.id, c.name, c.group_id, coalesce(c.host_id, ''), c.paused_at IS NOT NULL, c.type = 'http' AND c.target GLOB 'https://*',
 			s.last_result_at IS NOT NULL,
-			coalesce(s.consecutive_failures, 0), coalesce(s.consecutive_successes, 0), s.tls_days_left
+			coalesce(s.consecutive_failures, 0), coalesce(s.consecutive_successes, 0), s.tls_days_left, c.target, coalesce(s.last_error, ''),
+			iif(s.last_error = 'status', coalesce((SELECT status_code FROM metrics.check_results WHERE check_id = c.id AND probe = 'hub'
+				AND error = 'status' AND trigger = 'scheduled' ORDER BY ts DESC LIMIT 1), 0), 0)
 		FROM checks c LEFT JOIN metrics.check_state s ON s.check_id = c.id`); err != nil {
 		return v, err
 	}
