@@ -295,3 +295,15 @@ func TestFR_BACKUP_07_TheManifestBeforeAnUpgradeNamesTheHubThatHadTheData(t *tes
 		})
 	}
 }
+
+func TestFR_BACKUP_04_3_B3_ASuccessThatWasNotRecordedRemovesNothing(t *testing.T) {
+	w := newWorld(t)
+	w.daily(3)
+	before := files(t, w.folder())
+	w.exec("UPDATE backup_settings SET keep_count = 1")
+	w.exec("CREATE TRIGGER refuse BEFORE UPDATE ON backup_runs WHEN NEW.status = 'ok' BEGIN SELECT RAISE(ABORT, 'no'); END")
+	w.clock.Advance(time.Hour)
+	if err := w.backup(); err == nil || len(files(t, w.folder())) != len(before)+1 || w.last().Status != "running" {
+		t.Fatal(err, files(t, w.folder()), w.last().Status)
+	}
+}
