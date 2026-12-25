@@ -605,6 +605,7 @@ func TestFR_ALERT_05_L8_8_ANewHostWithAFullDiskIsReportedBeforeItHasSixtyPoints(
 		"ext4 at its reserve":   {95, 5, false, []string{"a disk full"}},
 		"an agent with no free": {99.5, 0, true, []string{"a disk full"}},
 		"nearly full":           {98.5, 0, false, nil},
+		"quiet and half empty":  {20, 0, false, nil},
 	} {
 		w := newWorld(t)
 		w.only("disk_will_fill")
@@ -668,5 +669,88 @@ func TestFR_ALERT_05_L8_NothingIsKeptAboutADeletedHostAndReadersGetTheirOwnCopy(
 	defer w.engine.mu.Unlock()
 	if len(w.engine.spaces) != 0 || len(w.engine.forecasts) != 0 {
 		t.Error("kept after the host was deleted", len(w.engine.spaces), len(w.engine.forecasts))
+	}
+}
+
+func TestFR_METRIC_08_L8_7_TheTimeSaidIsNeverLongerThanTheLineNorTakenFromAQuietHour(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.host("a")
+	h.up, h.disk = true, 80
+	w.history(h, "/var", 360, func(ago float64) float64 { return 80 - 8*max(ago-1, 0) - 4*min(ago, 1) })
+	w.history(h, "/slow", 360, func(ago float64) float64 { return 80 - 0.5*max(ago-1, 0) - 1.5*min(ago, 1) })
+	w.forecast()
+	if left := w.engine.FullIn(h.id, "/var"); left == nil || *left > 3*3600 {
+		t.Error("growth that slows is told the longer time of its last hour", left)
+	}
+	if left := w.engine.FullIn(h.id, "/slow"); left == nil || *left < 20*3600 {
+		t.Error("a disk that is a day from full is told the pace of one hour", left)
+	}
+}
+
+func TestFR_METRIC_08_L8_7_ADiskThatFillsWithinASecondIsNotCalledFull(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.host("a")
+	const step = int64(200) << 30
+	for i := range int64(120) {
+		w.metric("INSERT INTO host_disks_1m (host_id, mount, ts, used_bytes, total_bytes) VALUES (?, '/var', ?, ?, ?)",
+			h.id, w.clock.Now().Unix()-(119-i)*60, (i+1)*step, 120*step+2<<30)
+	}
+	w.forecast()
+	if left := w.engine.FullIn(h.id, "/var"); left == nil || *left != 1 {
+		t.Error("two gigabytes left is told as", left)
+	}
+}
+
+func TestFR_ALERT_05_L8_AnUnreadableMountThatWasWorryingMakesTheRuleSayNoData(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.filling("a", 30, 0)
+	w.history(h, "/data", 360, func(ago float64) float64 { return 80 - 3*ago })
+	w.wait(90 * time.Second)
+	if w.noData() {
+		t.Error("readable mounts are no data")
+	}
+	w.wait(20 * time.Minute)
+	if !w.noData() {
+		t.Error("an unreadable mount that would be full in seven hours is not missed")
+	}
+	w.want(forecastIncidents)
+}
+
+func TestFR_ALERT_04_L8_AnUnreadableMountKeepsItsIncidentWhateverItsLastLineSaid(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.filling("a", 30, 0)
+	w.history(h, "/data", 360, func(ago float64) float64 { return 92 - 6*ago })
+	w.wait(7 * time.Minute)
+	w.want(forecastIncidents, "open")
+	w.metric("DELETE FROM host_disks_1m WHERE mount = '/data'")
+	w.history(h, "/data", 360, func(float64) float64 { return 40 })
+	w.metric("DELETE FROM host_disks_1m WHERE mount = '/data' AND ts > ?", w.clock.Now().Add(-15*time.Minute).Unix())
+	w.wait(8 * time.Minute)
+	w.want(forecastIncidents, "open")
+	w.history(h, "/srv", 360, func(ago float64) float64 { return 92 - 6*ago })
+	w.wait(2 * time.Minute)
+	if w.noData() {
+		t.Error("another mount that is filling is judged while the named one is unreadable")
+	}
+}
+
+func TestFR_METRIC_08_L8_7_AFullMountThatCannotBeReadIsNotOnTheCard(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.filling("a", 30, 0)
+	w.history(h, "/data", 360, func(float64) float64 { return 100 })
+	w.metric("DELETE FROM host_disks_1m WHERE mount = '/data' AND ts > ?", w.clock.Now().Add(-15*time.Minute).Unix())
+	w.wait(90 * time.Second)
+	if left := w.engine.FullIn(h.id, "/data"); left != nil {
+		t.Error("a mount nobody can read is told as", *left)
 	}
 }
