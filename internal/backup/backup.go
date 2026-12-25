@@ -180,16 +180,22 @@ func (s *Service) settle(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
+	there := s.folders().ask
 	for _, run := range unsettled {
 		var sum string
 		var size int64
 		whole := false
 		if run.LocalPath != nil {
 			path := s.resolve(*run.LocalPath)
-			s.removeTemporaries(path)
-			var err error
-			sum, size, err = check(ctx, path)
-			whole = err == nil
+			if there(path, func() bool {
+				s.removeTemporaries(path)
+				_, err := os.Lstat(path)
+				return err == nil
+			}) {
+				var err error
+				sum, size, err = check(ctx, path)
+				whole = err == nil
+			}
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()

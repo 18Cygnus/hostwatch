@@ -44,6 +44,23 @@ func answered[T any](s *Service, folder string, ask func() T) (out T, ok bool) {
 	}
 }
 
+type folders struct {
+	s    *Service
+	hung map[string]bool
+}
+
+func (s *Service) folders() folders { return folders{s, map[string]bool{}} }
+
+func (f folders) ask(path string, question func() bool) bool {
+	dir := filepath.Dir(path)
+	if f.hung[dir] {
+		return false
+	}
+	yes, answering := answered(f.s, dir, question)
+	f.hung[dir] = !answering
+	return yes
+}
+
 func (s *Service) Free(dir string) *int64 {
 	folder := s.resolve(dir)
 	free, _ := answered(s, folder, func() *int64 {
@@ -58,17 +75,11 @@ func (s *Service) Free(dir string) *int64 {
 }
 
 func (s *Service) Local(runs ...storeconfig.BackupRun) []bool {
-	out, hung := make([]bool, len(runs)), map[string]bool{}
+	out, ask := make([]bool, len(runs)), s.folders().ask
 	for i, run := range runs {
-		if run.Status != "ok" || run.LocalDeletedAt != nil || run.LocalPath == nil {
-			continue
+		if run.Status == "ok" && run.LocalDeletedAt == nil && run.LocalPath != nil {
+			out[i] = ask(s.resolve(*run.LocalPath), func() bool { _, ok := s.local(run); return ok })
 		}
-		folder := s.home(run)
-		if hung[folder] {
-			continue
-		}
-		local, answering := answered(s, folder, func() bool { _, ok := s.local(run); return ok })
-		out[i], hung[folder] = local, !answering
 	}
 	return out
 }

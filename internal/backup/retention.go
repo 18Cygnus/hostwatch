@@ -30,8 +30,13 @@ func (s *Service) prune(ctx context.Context, keep int) error {
 	var doomed []string
 	upgrades := map[upgrade][]string{}
 	kept := map[bool]int{}
+	there := s.folders().ask
 	for _, row := range rows {
-		if info, err := os.Lstat(s.resolve(row.Path)); err != nil || !info.Mode().IsRegular() {
+		path := s.resolve(row.Path)
+		if !there(path, func() bool {
+			info, err := os.Lstat(path)
+			return err == nil && info.Mode().IsRegular()
+		}) {
 			continue
 		}
 		nightly := row.Trigger == "scheduled"
@@ -71,9 +76,10 @@ func (s *Service) sweep(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
+	removed := s.folders().ask
 	for _, run := range pruned {
 		path := s.resolve(*run.LocalPath)
-		if !archiveName.MatchString(filepath.Base(path)) || !s.remove(path) {
+		if !archiveName.MatchString(filepath.Base(path)) || !removed(path, func() bool { return s.remove(path) }) {
 			continue
 		}
 		if err := s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return storeconfig.ForgetBackupFile(ctx, tx, run.ID) }); err != nil {
