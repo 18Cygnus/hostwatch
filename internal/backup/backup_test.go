@@ -23,11 +23,11 @@ func TestFR_BACKUP_02_1_2_5_AnArchiveHoldsTheWholeConfigurationDatabaseAndItsMan
 	w.exec("INSERT INTO tags (id, name) VALUES ('tag_00000000000000000000000000', 'kept-across')")
 	w.must(w.backup())
 	run := w.last()
-	if run.Status != "ok" || run.Trigger != "manual" || *run.LocalPath != "backups/backup-20270101T000000Z.tar.gz" ||
+	if run.Status != "ok" || run.Trigger != "manual" || *run.LocalPath != "backups/backup-20270101T000000Z-00112233.tar.gz" ||
 		*run.MasterKeyID != "00112233aabbccdd" || run.SchemaVersion != 1 {
 		t.Fatalf("%+v", run)
 	}
-	if got := files(t, w.folder()); !slices.Equal(got, []string{"backup-20270101T000000Z.tar.gz"}) {
+	if got := files(t, w.folder()); !slices.Equal(got, []string{"backup-20270101T000000Z-00112233.tar.gz"}) {
 		t.Fatal(got)
 	}
 	if info, err := os.Stat(w.folder()); err != nil || info.Mode().Perm() != 0o700 {
@@ -83,7 +83,7 @@ func TestFR_BACKUP_02_TwoBackupsOfTheSameSecondKeepTheirOwnFiles(t *testing.T) {
 	w.must(w.backup())
 	w.must(w.backup())
 	w.must(w.backup())
-	want := []string{"backup-20270101T000000Z-2.tar.gz", "backup-20270101T000000Z-3.tar.gz", "backup-20270101T000000Z.tar.gz"}
+	want := []string{"backup-20270101T000000Z-00112233-2.tar.gz", "backup-20270101T000000Z-00112233-3.tar.gz", "backup-20270101T000000Z-00112233.tar.gz"}
 	if got := files(t, w.folder()); !slices.Equal(got, want) {
 		t.Fatal(got)
 	}

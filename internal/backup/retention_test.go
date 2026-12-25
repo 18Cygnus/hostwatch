@@ -42,13 +42,13 @@ func deref(s *string) string {
 func TestFR_BACKUP_04_1_2_FifteenBackupsLeaveFourteenAndNothingElseIsTouched(t *testing.T) {
 	w := newWorld(t)
 	w.must(os.MkdirAll(w.folder(), 0o700))
-	others := []string{"notes.txt", "backup-20200101T000000Z.tar.gz", "backup-old.tar.gz", "hostwatch.db"}
+	others := []string{"notes.txt", "backup-20200101T000000Z-00112233.tar.gz", "backup-old.tar.gz", "hostwatch.db"}
 	for _, name := range others {
 		w.must(os.WriteFile(filepath.Join(w.folder(), name), []byte(name), 0o600))
 	}
 	w.daily(15)
 	got := without(files(t, w.folder()), others...)
-	if len(got) != 14 || got[0] != "backup-20270103T000000Z.tar.gz" || !slices.Equal(got, w.listed()) || len(files(t, w.folder())) != 14+len(others) {
+	if len(got) != 14 || got[0] != "backup-20270103T000000Z-00112233.tar.gz" || !slices.Equal(got, w.listed()) || len(files(t, w.folder())) != 14+len(others) {
 		t.Fatal(files(t, w.folder()))
 	}
 	first := w.runs()[0]
@@ -87,7 +87,7 @@ func TestFR_BACKUP_04_B3_TheNewestBackupStaysWhenTheClockWasSetBack(t *testing.T
 	w.daily(1)
 	w.clock.Jump(-30 * 24 * time.Hour)
 	w.must(w.backup())
-	if got := files(t, w.folder()); !slices.Equal(got, []string{"backup-20261203T000000Z.tar.gz"}) || !slices.Equal(got, w.listed()) {
+	if got := files(t, w.folder()); !slices.Equal(got, []string{"backup-20261203T000000Z-00112233.tar.gz"}) || !slices.Equal(got, w.listed()) {
 		t.Fatal(got)
 	}
 }
@@ -96,9 +96,9 @@ func TestFR_BACKUP_04_AnArchiveThatWasRemovedByHandDoesNotCount(t *testing.T) {
 	w := newWorld(t)
 	w.exec("UPDATE backup_settings SET keep_count = 3")
 	w.daily(3)
-	w.must(os.Remove(filepath.Join(w.folder(), "backup-20270103T000000Z.tar.gz")))
+	w.must(os.Remove(filepath.Join(w.folder(), "backup-20270103T000000Z-00112233.tar.gz")))
 	w.daily(1)
-	want := []string{"backup-20270102T000000Z.tar.gz", "backup-20270104T000000Z.tar.gz", "backup-20270105T000000Z.tar.gz"}
+	want := []string{"backup-20270102T000000Z-00112233.tar.gz", "backup-20270104T000000Z-00112233.tar.gz", "backup-20270105T000000Z-00112233.tar.gz"}
 	if got := files(t, w.folder()); !slices.Equal(got, want) {
 		t.Fatal(got)
 	}
@@ -120,7 +120,7 @@ func TestFR_BACKUP_04_ARemovalThatFailedIsTriedAgain(t *testing.T) {
 	w := newWorld(t)
 	w.exec("UPDATE backup_settings SET keep_count = 1")
 	w.daily(1)
-	stuck := filepath.Join(w.folder(), "backup-20270102T000000Z.tar.gz")
+	stuck := filepath.Join(w.folder(), "backup-20270102T000000Z-00112233.tar.gz")
 	w.exec("UPDATE backup_runs SET local_deleted_at = 1")
 	w.must(os.Rename(stuck, stuck+".kept"))
 	w.must(os.MkdirAll(filepath.Join(stuck, "full"), 0o700))
@@ -179,8 +179,8 @@ func TestFR_BACKUP_02_4_ARestartTidiesWhatWasLeftAndKeepsWhatIsWhole(t *testing.
 	}
 	never, err := w.s.begin(context.Background(), "manual", nil, nil)
 	w.must(err)
-	for _, name := range []string{"backup-20270102T020000Z.db.tmp", "backup-20270102T020000Z.db.tmp-journal", "backup-20270102T020000Z.tar.gz.tmp",
-		"backup-20250101T000000Z-7.tar.gz.tmp", "mine.tmp"} {
+	for _, name := range []string{"backup-20270102T020000Z-00112233.db.tmp", "backup-20270102T020000Z-00112233.db.tmp-journal", "backup-20270102T020000Z-00112233.tar.gz.tmp",
+		"backup-20250101T000000Z-00112233-7.tar.gz.tmp", "mine.tmp"} {
 		w.must(os.WriteFile(filepath.Join(w.folder(), name), []byte("half"), 0o600))
 	}
 	w.clock.Advance(time.Hour)
@@ -199,7 +199,7 @@ func TestFR_BACKUP_02_4_ARestartTidiesWhatWasLeftAndKeepsWhatIsWhole(t *testing.
 		t.Fatal("an adopted backup is as old as its content, not as the restart", got, whole.StartedAt)
 	}
 	got := files(t, w.folder())
-	want := []string{"backup-20270102T000000Z.tar.gz", "backup-20270102T000000Z-2.tar.gz", "backup-20270102T010000Z.tar.gz", "mine.tmp"}
+	want := []string{"backup-20270102T000000Z-00112233.tar.gz", "backup-20270102T000000Z-00112233-2.tar.gz", "backup-20270102T010000Z-00112233.tar.gz", "mine.tmp"}
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Fatal(got)

@@ -67,6 +67,7 @@ func newWorldIn(t testing.TB, data string) *world {
 	w := &world{t: t, data: data, clock: testkit.NewClock(), log: &text{}}
 	w.open()
 	w.exec("UPDATE hub_settings SET setup_completed_at = ?", testkit.Epoch.Add(-30*24*time.Hour).Unix())
+	w.exec("UPDATE hub_settings SET instance_id = '00112233445566778899aabbccddeeff'")
 	w.exec("UPDATE secret_meta SET master_key_id = '00112233aabbccdd'")
 	return w
 }

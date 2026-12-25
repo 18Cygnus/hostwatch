@@ -134,8 +134,9 @@ func (s *Service) Recover(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	mine := "-" + tag(plan.InstanceID)
 	for _, entry := range entries {
-		if temporaryName.MatchString(entry.Name()) {
+		if temporaryName.MatchString(entry.Name()) && strings.Contains(entry.Name(), mine) {
 			s.remove(filepath.Join(dir, entry.Name()))
 		}
 	}
@@ -200,7 +201,7 @@ func (s *Service) begin(ctx context.Context, trigger string, userID *string, als
 		return storeconfig.BackupRun{}, err
 	}
 	now := s.clock.Now()
-	stem := "backup-" + now.UTC().Format(stampLayout)
+	stem := "backup-" + now.UTC().Format(stampLayout) + "-" + tag(plan.InstanceID)
 	name := stem + ".tar.gz"
 	for n := 2; ; n++ {
 		if _, err := os.Lstat(filepath.Join(s.resolve(plan.LocalDir), name)); err != nil {
@@ -295,6 +296,8 @@ func (s *Service) archive(ctx context.Context, run storeconfig.BackupRun) (sum s
 	}
 	return sum, size, plan.KeepCount, nil
 }
+
+func tag(instance string) string { return instance[:min(8, len(instance))] }
 
 func (s *Service) removeTemporaries(final string) {
 	stem := strings.TrimSuffix(final, ".tar.gz")
