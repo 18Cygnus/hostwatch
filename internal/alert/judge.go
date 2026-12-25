@@ -182,6 +182,8 @@ func periods(r Rule) (holdFor, recoverFor time.Duration) {
 	switch p := r.Params.(type) {
 	case *HostOfflineParams:
 		holdFor = 0
+	case *DiskForecastParams:
+		recoverFor = max(holdFor, forecastCalm)
 	case *HostRebootedParams:
 		holdFor, recoverFor = 0, time.Duration(p.AutoResolveSeconds)*time.Second
 	case *MetricThresholdParams:
@@ -228,6 +230,13 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, firing bool) (verd
 			return calm, &value
 		}
 		return between, &value
+	case *DiskForecastParams:
+		if !e.online(s.host, p.now) {
+			return noData, nil
+		}
+		v, fill := params.judge(e.fills(s.id))
+		m.fill = fill
+		return v, &fill.UsedPct
 	case *CheckFailingParams:
 		switch {
 		case !s.check.Ran:
@@ -367,10 +376,10 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 		}
 	case due && holder != nil:
 		if !p.view.Held[readmodel.Held{IncidentID: holder.ID, RuleID: r.ID, HostID: s.hostID(), CheckID: s.checkID()}] {
-			err = e.holdBack(p, key, *holder, alarm(p, r, s, observed))
+			err = e.holdBack(p, key, *holder, alarm(p, r, s, observed, m.fill))
 		}
 	case due && !held && heard:
-		err = e.open(p, key, alarm(p, r, s, observed))
+		err = e.open(p, key, alarm(p, r, s, observed, m.fill))
 	}
 	if err == nil {
 		e.pairs[key] = m

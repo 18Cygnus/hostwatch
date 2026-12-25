@@ -1,0 +1,456 @@
+package alert
+
+import (
+	"context"
+	"math"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/proto"
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+)
+
+func (w *world) history(h *simHost, mount string, minutes int, pct func(ago float64) float64) {
+	w.t.Helper()
+	if err := w.db.Metrics.Writer.Do(context.Background(), func(tx *sqlitex.Tx) error {
+		for i := minutes; i > 0; i-- {
+			used := int64(pct(float64(i)/60) * 100)
+			if err := storemetrics.InsertDisks(context.Background(), tx, h.id, w.clock.Now().Unix()-int64(i)*60,
+				[]proto.Disk{{Mount: mount, TotalBytes: 10000, UsedBytes: &used}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func (w *world) filling(name string, pct, perHour float64) *simHost {
+	w.t.Helper()
+	h := w.host(name)
+	h.up, h.disk = true, pct
+	w.history(h, "/var", 360, func(ago float64) float64 { return pct - perHour*ago })
+	return h
+}
+
+func (w *world) follow(h *simHost, long time.Duration, pct func(minute int) float64) {
+	w.t.Helper()
+	for i := range int(long / time.Minute) {
+		h.disk = pct(i + 1)
+		w.wait(time.Minute)
+	}
+}
+
+func (w *world) grow(h *simHost, long time.Duration, perHour float64) {
+	w.t.Helper()
+	from := h.disk
+	w.follow(h, long, func(m int) float64 { return min(from+perHour*float64(m)/60, 100) })
+}
+
+const forecastIncidents = "SELECT status FROM incidents WHERE rule_kind = 'disk_forecast' ORDER BY opened_at, id"
+
+func (w *world) noData() bool {
+	_, noData := w.engine.Condition(w.rule("disk_will_fill"))
+	return noData
+}
+
+func TestFR_ALERT_05_L8_8_ADiskThatWillFillOpensOneIncidentThatNamesTheMount(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.filling("web", 76, 6)
+	w.grow(h, 4*time.Minute, 6)
+	w.want(forecastIncidents)
+	w.grow(h, 4*time.Minute, 6)
+	w.want(forecastIncidents, "open")
+	w.want(`SELECT title || ' | ' || lede || ' | ' || metric_key || ' | ' || metric_label || ' | ' || note || ' | ' || coalesce(threshold, 'none') || ' | ' || severity
+		FROM incidents`, "web disk full in about 4 hours | /var on web is 76.5% used and will be full in about 4 hours at the current rate. | disk | Fullest disk used % | Mount: /var | none | crit")
+	if v := number(t, w.column("SELECT observed_value FROM incidents")[0]); v < 76 || v > 77 {
+		t.Error("observed", v)
+	}
+	w.grow(h, 30*time.Minute, 6)
+	w.want(forecastIncidents, "open")
+}
+
+func TestFR_METRIC_08_L8_3_OnlyAboveSeventyPercent(t *testing.T) {
+	for pct, opened := range map[float64][]string{69: nil, 70: nil, 71: {"open"}} {
+		w := newWorld(t)
+		w.only("disk_will_fill")
+		w.filling("a", pct, (100-pct)/3)
+		w.wait(9 * time.Minute)
+		if got := w.column(forecastIncidents); !slices.Equal(got, opened) {
+			t.Error(pct, "percent:", got, "want", opened)
+		}
+	}
+}
+
+func TestFR_ALERT_04_L8_4_ItRecoversWhenTheSpaceComesBackOrGrowthStopsAndDoesNotFlicker(t *testing.T) {
+	open := func() (*world, *simHost) {
+		w := newWorld(t)
+		w.only("disk_will_fill")
+		h := w.filling("a", 80, 6)
+		w.grow(h, 8*time.Minute, 6)
+		w.want(forecastIncidents, "open")
+		return w, h
+	}
+	t.Run("files removed to below the floor", func(t *testing.T) {
+		w, h := open()
+		h.disk = 40
+		w.wait(4 * time.Minute)
+		w.want(forecastIncidents, "open")
+		w.wait(3 * time.Minute)
+		w.want("SELECT status || ' ' || resolve_reason FROM incidents", "resolved recovered")
+		w.wait(30 * time.Minute)
+		w.want(forecastIncidents, "resolved")
+	})
+	t.Run("a short dip is not a recovery, whatever for_seconds is", func(t *testing.T) {
+		for _, held := range []int{0, 300} {
+			w := newWorld(t)
+			w.only("disk_will_fill")
+			w.exec("UPDATE alert_rules SET for_seconds = ?", held)
+			h := w.filling("a", 74, 8)
+			w.grow(h, 7*time.Minute, 8)
+			w.want(forecastIncidents, "open")
+			at := h.disk
+			for range 4 {
+				h.disk = 40
+				w.wait(3 * time.Minute)
+				h.disk = at
+				w.wait(10 * time.Minute)
+			}
+			w.want("SELECT count(*) FROM incident_events WHERE type IN ('opened', 'recovered')", "1")
+		}
+	})
+	t.Run("usage has to fall five points below the floor", func(t *testing.T) {
+		w := newWorld(t)
+		w.only("disk_will_fill")
+		h := w.filling("a", 71, 8)
+		w.grow(h, 7*time.Minute, 8)
+		w.want(forecastIncidents, "open")
+		for _, near := range []float64{69.8, 65} {
+			h.disk = near
+			w.wait(8 * time.Minute)
+			w.want(forecastIncidents, "open")
+		}
+		h.disk = 64.9
+		w.wait(8 * time.Minute)
+		w.want(forecastIncidents, "resolved")
+	})
+	t.Run("files removed but still above the floor", func(t *testing.T) {
+		w, h := open()
+		h.disk = 71
+		w.wait(30 * time.Minute)
+		w.want(forecastIncidents, "resolved")
+		w.wait(2 * time.Hour)
+		w.want(forecastIncidents, "resolved")
+	})
+	t.Run("growth slows to between four and eight hours", func(t *testing.T) {
+		w, h := open()
+		w.grow(h, 30*time.Minute, 2.8)
+		w.want(forecastIncidents, "open")
+		w.grow(h, 90*time.Minute, 1.8)
+		w.want(forecastIncidents, "open")
+		w.want("SELECT count(*) FROM incident_events WHERE type IN ('opened', 'recovered')", "1")
+	})
+	t.Run("growth stops", func(t *testing.T) {
+		w, h := open()
+		w.grow(h, 4*time.Hour, 0)
+		w.want(forecastIncidents, "resolved")
+		w.want("SELECT count(*) FROM incident_events WHERE type IN ('opened', 'recovered')", "2")
+	})
+}
+
+func TestFR_ALERT_04_L8_4_AFullDiskThatStopsGrowingDoesNotRecover(t *testing.T) {
+	for name, disk := range map[string]struct {
+		reserved float64
+		noFree   bool
+		full     float64
+	}{
+		"ext4 with five percent reserved": {5, false, 95},
+		"xfs":                             {0, false, 100},
+		"an agent that sends no free":     {0, true, 100},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.only("disk_will_fill")
+			h := w.filling("a", disk.full-15, 6)
+			h.reserved, h.noFree = disk.reserved, disk.noFree
+			from := h.disk
+			w.follow(h, 4*time.Hour+30*time.Minute, func(m int) float64 { return min(from+6*float64(m)/60, disk.full) })
+			if h.disk != disk.full {
+				t.Fatal(h.disk)
+			}
+			w.want(forecastIncidents, "open")
+			w.want("SELECT count(*) FROM incident_events WHERE type IN ('opened', 'recovered')", "1")
+		})
+	}
+}
+
+func TestFR_METRIC_08_L8_TheDiskIsFullWhenNothingIsLeftToWriteNotAtItsSize(t *testing.T) {
+	for name, c := range map[string]struct {
+		reserved float64
+		noFree   bool
+		title    string
+	}{
+		"ext4 with five percent reserved": {5, false, "a disk full in about 2 hours"},
+		"xfs":                             {0, false, "a disk full in about 3 hours"},
+		"an agent that sends no free":     {5, true, "a disk full in about 3 hours"},
+	} {
+		w := newWorld(t)
+		w.only("disk_will_fill")
+		h := w.filling("a", 82, 6)
+		h.reserved, h.noFree = c.reserved, c.noFree
+		w.wait(7 * time.Minute)
+		if got := w.column("SELECT title FROM incidents"); !slices.Equal(got, []string{c.title}) {
+			t.Error(name, got)
+		}
+		left := w.engine.FullIn(h.id, "/var")
+		want := (100 - 82 - h.reserved*boolean(!c.noFree)) / 6 * 3600
+		if left == nil || math.Abs(float64(*left)-want) > 600 {
+			t.Error(name, "full in", left, "want", want)
+		}
+	}
+}
+
+func boolean(b bool) float64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func TestFR_ALERT_05_L8_8_ADiskAlreadyFullIsReportedAsFull(t *testing.T) {
+	full := func(pct string) []string {
+		return []string{"a disk full | /var on a has no space left to write (" + pct + " used). | Mount: /var"}
+	}
+	for name, c := range map[string]struct {
+		pct, reserved float64
+		noFree        bool
+		want          []string
+	}{
+		"ext4 at its reserve":               {95, 5, false, full("95%")},
+		"ext4 with just over one percent":   {93.9, 5, false, nil},
+		"ext4 with just under one percent":  {94.1, 5, false, full("94.1%")},
+		"xfs just over one percent":         {98.9, 0, false, nil},
+		"xfs one percent":                   {99, 0, false, full("99%")},
+		"no free just below 99":             {98.9, 0, true, nil},
+		"no free at 99":                     {99, 0, true, full("99%")},
+		"no free on a full ext4 looks used": {95, 5, true, nil},
+		"an empty volume with no room":      {0, 100, false, nil},
+	} {
+		w := newWorld(t)
+		w.only("disk_will_fill")
+		h := w.filling("a", c.pct, 0)
+		h.reserved, h.noFree = c.reserved, c.noFree
+		w.wait(7 * time.Minute)
+		if got := w.column("SELECT title || ' | ' || lede || ' | ' || note FROM incidents"); !slices.Equal(got, c.want) {
+			t.Error(name, got)
+		}
+	}
+}
+
+func TestFR_ALERT_05_L8_APushWithoutValuesKeepsTheLastRoomAndAnOldOneIsDropped(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.filling("a", 80, 6)
+	h.reserved = 5
+	w.wait(90 * time.Second)
+	near := func(want int64) {
+		t.Helper()
+		if left := w.engine.FullIn(h.id, "/var"); left == nil || math.Abs(float64(*left-want)) > 600 {
+			t.Error("full in", left, "want", want)
+		}
+	}
+	near(9000)
+	h.up = false
+	w.engine.Poke(h.id, nil)
+	near(9000)
+	w.wait(11 * time.Minute)
+	w.forecast()
+	if left := w.engine.FullIn(h.id, "/var"); left != nil && *left < 11000 {
+		t.Error("a reading of eleven minutes ago still sets the room", *left)
+	}
+}
+
+func TestFR_METRIC_08_L8_1_SawtoothBackupAndBurstNeverOpenAnIncident(t *testing.T) {
+	rotated := func(every int) func(int) float64 {
+		return func(m int) float64 { return 72 + 26*float64((m%every+every)%every)/float64(every) }
+	}
+	once := func(start, long int) func(int) float64 {
+		return func(m int) float64 { return 72 + 26*min(float64(max(m-start, 0))/float64(long), 1) }
+	}
+	for name, pct := range map[string]func(minute int) float64{
+		"a log rotated every hour":      rotated(60),
+		"a log rotated every two hours": rotated(120),
+		"a backup removed after it was written": func(m int) float64 {
+			if at := (m%300 + 300) % 300; m > 0 && at < 35 {
+				return once(0, 30)(at)
+			}
+			return 72
+		},
+		"a burst and then nothing":       once(60, 30),
+		"a slow copy of 38 minutes":      once(100, 38),
+		"a jump between two agent ticks": once(200, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			w.only("disk_will_fill")
+			h := w.host("a")
+			h.up, h.disk = true, pct(0)
+			w.history(h, "/var", 360, func(ago float64) float64 { return pct(-int(ago * 60)) })
+			w.follow(h, 11*time.Hour, pct)
+			w.want("SELECT title FROM incidents")
+		})
+	}
+}
+
+func TestFR_METRIC_08_L8_1_GrowthFromAQuietDiskOpensBeforeItIsFull(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.filling("a", 50, 0)
+	for range 300 {
+		w.grow(h, time.Minute, 10)
+		if len(w.column(forecastIncidents)) > 0 {
+			break
+		}
+	}
+	w.want(forecastIncidents, "open")
+	if h.disk > 85 {
+		t.Errorf("opened at %.1f%%, later than 85%%", h.disk)
+	}
+	t.Logf("10%%/h from a quiet disk at 50%%: opened at %.1f%%", h.disk)
+}
+
+func TestFR_ALERT_05_L8_2_FewerThanSixtyPointsIsNoDataAndNotFiring(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.host("a")
+	h.up, h.disk = true, 72
+	w.grow(h, 58*time.Minute, 8)
+	w.want(forecastIncidents)
+	if !w.noData() {
+		t.Error("59 points is not no data")
+	}
+	w.grow(h, 3*time.Minute, 8)
+	if w.noData() {
+		t.Error("61 points is still no data")
+	}
+	w.grow(h, 6*time.Minute, 8)
+	w.want(forecastIncidents, "open")
+}
+
+func TestFR_ALERT_05_L8_2_AnAgentClockThatWentBackGivesNoDataNotANumber(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.filling("a", 80, 6)
+	w.grow(h, 8*time.Minute, 6)
+	w.want(forecastIncidents, "open")
+	h.behind, h.disk = 3*time.Hour, 30
+	w.wait(30 * time.Minute)
+	w.want(forecastIncidents, "open")
+	if !w.noData() || w.engine.FullIn(h.id, "/var") != nil {
+		t.Error("points that stopped arriving are still a forecast", w.noData(), w.engine.FullIn(h.id, "/var"))
+	}
+}
+
+func TestFR_ALERT_05_L8_NoDataNeitherOpensNorRecovers(t *testing.T) {
+	open := func() (*world, *simHost) {
+		w := newWorld(t)
+		w.only("disk_will_fill")
+		h := w.filling("a", 80, 6)
+		w.grow(h, 8*time.Minute, 6)
+		w.want(forecastIncidents, "open")
+		return w, h
+	}
+	t.Run("the host stops reporting", func(t *testing.T) {
+		w, h := open()
+		h.up = false
+		w.wait(30 * time.Minute)
+		w.want(forecastIncidents, "open")
+		if !w.noData() {
+			t.Error("not no data")
+		}
+	})
+	t.Run("the forecast job stops", func(t *testing.T) {
+		w, h := open()
+		w.nextFit = 1 << 62
+		w.wait(2 * time.Minute)
+		if w.noData() {
+			t.Error("a forecast of two minutes ago is already dropped")
+		}
+		w.wait(2 * time.Minute)
+		h.disk = 30
+		w.wait(10 * time.Minute)
+		w.want(forecastIncidents, "open")
+		if !w.noData() {
+			t.Error("a stale forecast is still judged")
+		}
+	})
+	for name, jump := range map[string]time.Duration{"the hub clock jumps ahead": 9 * time.Hour, "the hub clock jumps back": -9 * time.Hour} {
+		t.Run(name, func(t *testing.T) {
+			w, h := open()
+			h.up = false
+			w.clock.Jump(jump)
+			w.wait(10 * time.Minute)
+			w.want(forecastIncidents, "open")
+			h.up, h.due = true, w.clock.Elapsed()
+			w.wait(10 * time.Minute)
+			w.want(forecastIncidents, "open")
+			w.clock.Jump(-jump)
+			w.wait(10 * time.Minute)
+			w.want("SELECT count(*) FROM incident_events WHERE type = 'opened'", "1")
+		})
+	}
+	t.Run("the hub restarts", func(t *testing.T) {
+		w, h := open()
+		w.restart()
+		w.evaluate(true)
+		if !w.noData() {
+			t.Error("a new engine has a forecast it never made")
+		}
+		w.grow(h, 20*time.Minute, 6)
+		w.want(forecastIncidents, "open")
+		w.want("SELECT count(*) FROM incident_events WHERE type IN ('opened', 'recovered')", "1")
+	})
+}
+
+func TestFR_ALERT_05_L8_TheForecastStartsAgainAfterTheClockMoved(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.filling("a", 80, 6)
+	w.wait(90 * time.Second)
+	if w.engine.FullIn(h.id, "/var") == nil {
+		t.Fatal("no forecast")
+	}
+	w.clock.Jump(time.Hour)
+	w.evaluate(true)
+	if got := w.engine.FullIn(h.id, "/var"); got != nil {
+		t.Error("a forecast made before the jump is still shown", *got)
+	}
+}
+
+func TestFR_ALERT_03_L8_TheRuleSettingsAreTheOnesJudged(t *testing.T) {
+	w := newWorld(t)
+	w.only()
+	id := w.newRule("disk_forecast", "today", `{"horizon_seconds":36000,"min_used_pct":40,"clear_horizon_seconds":72000}`, 0)
+	h := w.filling("a", 50, 6)
+	other := w.filling("b", 30, 8)
+	w.grow(h, 2*time.Minute, 6)
+	w.grow(other, 0, 0)
+	w.want("SELECT host_name || ' ' || urgency FROM incidents WHERE rule_id = '"+id+"'", "a today")
+}
+
+func TestFR_METRIC_08_L8_TheMountThatFillsFirstIsTheOneNamed(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.host("a")
+	h.up = true
+	w.history(h, "/", 360, func(ago float64) float64 { return 75 - 1*ago })
+	w.history(h, "/data", 360, func(ago float64) float64 { return 90 - 9*ago })
+	w.history(h, "/srv", 360, func(ago float64) float64 { return 80 - 6*ago })
+	w.wait(6 * time.Minute)
+	w.want("SELECT note FROM incidents", "Mount: /data")
+}

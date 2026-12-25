@@ -1,0 +1,217 @@
+package alert
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"math"
+	"slices"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/proto"
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+)
+
+const (
+	forecastWindow = 6 * time.Hour
+	forecastPoints = 60
+	forecastStale  = 3 * time.Minute
+	forecastLimit  = 365 * 24 * time.Hour
+	burstSpan      = 20 * time.Minute
+	forecastCalm   = 5 * time.Minute
+	fullPct        = 99
+	clearMargin    = 5
+
+	never = time.Duration(math.MaxInt64)
+)
+
+type Fill struct {
+	Mount   string
+	UsedPct float64
+	Left    time.Duration
+	Full    bool
+	Trusted bool
+	rate    float64
+}
+
+type space struct{ used, free int64 }
+
+type pushed struct {
+	at     time.Duration
+	mounts map[string]space
+}
+
+func spaces(s *proto.Sample) map[string]space {
+	out := map[string]space{}
+	for _, d := range s.Disks {
+		if d.UsedBytes != nil && d.FreeBytes != nil {
+			out[d.Mount] = space{*d.UsedBytes, *d.FreeBytes}
+		}
+	}
+	return out
+}
+
+func until(free, rate float64) time.Duration {
+	switch {
+	case free <= 0:
+		return 0
+	case rate > 0 && free/rate <= forecastLimit.Seconds():
+		return time.Duration(free / rate * float64(time.Second))
+	}
+	return never
+}
+
+type forecasted struct {
+	at    time.Duration
+	fills []Fill
+}
+
+func recentHalf(points []storemetrics.DiskPoint) []storemetrics.DiskPoint {
+	first, last := points[0].TS, points[len(points)-1].TS
+	at, _ := slices.BinarySearchFunc(points, first+(last-first)/2, func(p storemetrics.DiskPoint, ts int64) int { return int(p.TS - ts) })
+	return points[at:]
+}
+
+func judgeable(points []storemetrics.DiskPoint, now time.Time) bool {
+	return len(points) >= forecastPoints && now.Unix()-points[len(points)-1].TS <= int64(sampleMaxAge/time.Second) &&
+		len(recentHalf(points)) >= forecastPoints/2
+}
+
+func bytesPerSecond(points []storemetrics.DiskPoint) float64 {
+	var ts, used, spread, along float64
+	for _, p := range points {
+		ts += float64(p.TS - points[0].TS)
+		used += float64(p.Used)
+	}
+	ts, used = ts/float64(len(points)), used/float64(len(points))
+	for _, p := range points {
+		from := float64(p.TS-points[0].TS) - ts
+		spread += from * from
+		along += from * (float64(p.Used) - used)
+	}
+	if spread == 0 {
+		return 0
+	}
+	return along / spread
+}
+
+func spreadOut(points []storemetrics.DiskPoint) bool {
+	gained := points[len(points)-1].Used - points[0].Used
+	if gained <= 0 {
+		return false
+	}
+	peak, from := points[0].Used, 0
+	for i, p := range points {
+		for from < i-1 && p.TS-points[from].TS > int64(burstSpan/time.Second) {
+			from++
+		}
+		low := slices.MinFunc(points[from:i+1], func(a, b storemetrics.DiskPoint) int { return cmp.Compare(a.Used, b.Used) }).Used
+		peak = max(peak, p.Used)
+		if p.Used-low > gained/2 || peak-p.Used > gained/2 {
+			return false
+		}
+	}
+	return true
+}
+
+func fit(mount string, points []storemetrics.DiskPoint) Fill {
+	last := points[len(points)-1]
+	f := Fill{Mount: mount, UsedPct: 100 * float64(last.Used) / float64(last.Total), Trusted: spreadOut(points),
+		rate: min(bytesPerSecond(points), bytesPerSecond(recentHalf(points)))}
+	f.Full, f.Left = f.UsedPct >= fullPct, until(float64(last.Total)-float64(last.Used), f.rate)
+	return f
+}
+
+func (e *Engine) Forecast(ctx context.Context) error {
+	hosts, _, err := storeconfig.IDs(ctx, e.db.Hostwatch.Reader)
+	if err != nil {
+		return err
+	}
+	now, next := e.clock.Now(), map[string]forecasted{}
+	for _, host := range hosts {
+		var mounts map[string][]storemetrics.DiskPoint
+		if failed := e.db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) (failed error) {
+			mounts, failed = storemetrics.DiskHistory(ctx, tx, host, now.Add(-forecastWindow).Unix(), now.Add(sampleMaxAge).Unix())
+			return failed
+		}); failed != nil {
+			err = errors.Join(err, fmt.Errorf("%s: %w", host, failed))
+			continue
+		}
+		var fills []Fill
+		for _, mount := range slices.Sorted(maps.Keys(mounts)) {
+			if points := mounts[mount]; judgeable(points, now) {
+				fills = append(fills, fit(mount, points))
+			}
+		}
+		next[host] = forecasted{e.timers.Elapsed(), fills}
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, host := range hosts {
+		if _, ok := next[host]; !ok {
+			next[host] = e.forecasts[host]
+		}
+	}
+	e.forecasts = next
+	maps.DeleteFunc(e.spaces, func(host string, _ pushed) bool { _, known := next[host]; return !known })
+	return err
+}
+
+func (e *Engine) fills(hostID string) []Fill {
+	now := e.timers.Elapsed()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	f, last := e.forecasts[hostID], e.spaces[hostID]
+	if now-f.at > forecastStale {
+		return nil
+	}
+	fills := slices.Clone(f.fills)
+	if now-last.at <= sampleMaxAge {
+		for i := range fills {
+			if s, ok := last.mounts[fills[i].Mount]; ok {
+				fills[i].Full = s.used > 0 && s.free <= s.used/fullPct
+				fills[i].Left = until(float64(s.free), fills[i].rate)
+			}
+		}
+	}
+	return fills
+}
+
+func (e *Engine) FullIn(hostID, mount string) *int64 {
+	if e == nil {
+		return nil
+	}
+	for _, f := range e.fills(hostID) {
+		if f.Mount == mount && f.Trusted && f.Left != never {
+			seconds := int64(f.Left / time.Second)
+			return &seconds
+		}
+	}
+	return nil
+}
+
+func (p *DiskForecastParams) judge(fills []Fill) (v verdict, soonest Fill) {
+	if len(fills) == 0 {
+		return noData, Fill{}
+	}
+	v = calm
+	horizon, clearAt := time.Duration(p.HorizonSeconds)*time.Second, time.Duration(p.ClearHorizonSeconds)*time.Second
+	for _, f := range fills {
+		if f.Full {
+			f.Left = 0
+		}
+		switch {
+		case f.Full || f.Trusted && f.UsedPct > float64(p.MinUsedPct) && f.Left <= horizon:
+			if v != breach || f.Left < soonest.Left {
+				v, soonest = breach, f
+			}
+		case f.UsedPct >= float64(p.MinUsedPct-clearMargin) && f.Left <= clearAt && v == calm:
+			v = between
+		}
+	}
+	return v, soonest
+}
