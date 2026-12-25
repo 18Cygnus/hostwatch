@@ -800,6 +800,20 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     }
   });
 
+  test('FR_UI_08 Tab goes on into More options of a check', async ({ browser }) => {
+    const page = await open(browser, 1440, 900, false);
+    await signIn(page);
+    await visit(page, 'uptime');
+    await expect(async () => {
+      await page.evaluate(() => (window as any).closeModal({ instant: true }));
+      await page.evaluate(() => (window as any).openHubCheck());
+      await page.locator('#nc-more summary').click({ timeout: 3000 });
+    }).toPass({ timeout: 30_000 });
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#nc-timeout')).toBeFocused();
+    await page.context().close();
+  });
+
   test('FR_UI_08 Y10 Y11 the toast buttons and More options are 44 px', async ({ browser }) => {
     const page = await phonePage(browser);
     await visit(page, 'uptime');

@@ -40,7 +40,7 @@ function closeModal({instant = false, focus = null} = {}){
   placeToasts();
 }
 function trapTab(e, root = document.querySelector('#modal-scrim .modal')){
-  const f = [...root.querySelectorAll(':is(button,input,textarea,[tabindex]):not([tabindex="-1"]):not(:disabled)')].filter(x => x.offsetParent);
+  const f = [...root.querySelectorAll(':is(button,input,textarea,summary,[tabindex]):not([tabindex="-1"]):not(:disabled)')].filter(x => x.offsetParent);
   if (!f.length) return;
   const i = f.indexOf(document.activeElement);
   if (e.shiftKey ? i <= 0 : i === f.length - 1 || i < 0){ e.preventDefault(); (e.shiftKey ? f.at(-1) : f[0]).focus(); }
