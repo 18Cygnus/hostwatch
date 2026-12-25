@@ -2928,9 +2928,9 @@ paths:
       - checks
       summary: Run a check now
       description: |-
-        Real probe from the hub, waits for the result (at most timeout plus 1 s). Stored like a scheduled run with trigger manual. A call while one is running returns 409 `check_run_in_progress`.
+        Real probe from the hub, waits for the result (at most timeout plus 1 s). One attempt without retries, stored like a scheduled result with trigger manual; the check's state and consecutive counters stay as the last cycle left them. A call while one is running returns 409 `check_run_in_progress`. A paused check is not probed and returns 409 `check_paused`. When ping is not permitted on this machine the answer is 409 `icmp_not_permitted`, no result is stored and config_error is set. When the hub has no route out the answer is 409 `hub_offline`, likewise.
 
-        Specific error codes: `check_run_in_progress`.
+        Specific error codes: `check_run_in_progress`, `check_paused`, `icmp_not_permitted`, `hub_offline`.
       parameters:
       - $ref: '#/components/parameters/CheckIdPath'
       security:
@@ -2967,6 +2967,9 @@ paths:
       x-hw-screen: Uptime detail · Run now
       x-hw-error-codes:
       - check_run_in_progress
+      - check_paused
+      - icmp_not_permitted
+      - hub_offline
   /api/v1/checks/{check_id}/results:
     get:
       operationId: listCheckResults
@@ -7985,7 +7988,7 @@ components:
           type:
           - string
           - 'null'
-          description: For example icmp_not_permitted. A configuration problem, not a down state.
+          description: "icmp_not_permitted (ping needs a permission on the hub's machine) or hub_offline (the hub has no route out; the state and counters stay as the last cycle left them). A problem on the hub's side, not a down state."
         paused:
           type: boolean
         paused_at:

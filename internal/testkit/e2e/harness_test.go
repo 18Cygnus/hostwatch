@@ -42,6 +42,7 @@ import (
 
 const (
 	childEnv = "HW_E2E_HUB"
+	hangDNS  = "HW_E2E_HANG_DNS"
 	password = "correct horse battery"
 	email    = "ada@example.test"
 )
@@ -63,6 +64,13 @@ func runHub(text string) int {
 	if err := json.Unmarshal([]byte(text), &spec); err != nil {
 		return 3
 	}
+	if os.Getenv(hangDNS) != "" {
+		net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			fmt.Fprintln(os.Stderr, "e2e: a lookup hangs")
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}}
+	}
 	fake := clock.NewFake(time.Unix(0, spec.Now))
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	defer stop()
@@ -82,7 +90,7 @@ func runHub(text string) int {
 		}
 	}()
 	err := hub.Run(ctx, hub.Options{
-		Config: config.Hub{Listen: spec.Listen, DataDir: spec.Data, ConfigDir: spec.Config, DBReaders: 2,
+		Config: config.Hub{Listen: spec.Listen, DataDir: spec.Data, ConfigDir: spec.Config, DBReaders: 2, CheckConcurrency: 16,
 			TrustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}},
 		Log: log, Clock: fake, Timers: timers, UI: web.FS, AppJS: web.AppJS,
 		Listening: func(l net.Listener) { fmt.Println("listening", l.Addr()) },

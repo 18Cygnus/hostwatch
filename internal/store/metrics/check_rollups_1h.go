@@ -9,16 +9,17 @@ import (
 )
 
 type checkHour struct {
-	check, probe                string
-	ts                          int64
-	runs, ok, slow, maintenance int
-	latencies                   []int64
-	tlsDaysLeft                 sql.Null[int64]
+	check, probe                      string
+	ts                                int64
+	runs, ok, fail, slow, maintenance int
+	latencies                         []int64
+	tlsDaysLeft                       sql.Null[int64]
 }
 
 func rollChecks(ctx context.Context, tx *sqlitex.Tx, from, to int64, _ string) error {
 	rows, err := tx.QueryContext(ctx, `SELECT r.check_id, r.probe, r.ts / 3600 * 3600, r.ok, r.slow, r.in_maintenance, r.latency_ms, r.tls_days_left
 		FROM check_state c CROSS JOIN check_results r ON r.check_id = c.check_id AND r.probe = 'hub' AND r.ts >= ?1 AND r.ts < ?2
+			AND r.trigger = 'scheduled'
 		ORDER BY r.check_id, r.ts`, from, to)
 	if err != nil {
 		return err
@@ -36,7 +37,10 @@ func rollChecks(ctx context.Context, tx *sqlitex.Tx, from, to int64, _ string) e
 			hours = append(hours, h)
 		}
 		last := &hours[len(hours)-1]
-		last.runs, last.ok, last.slow, last.maintenance = last.runs+1, last.ok+ok, last.slow+slow, last.maintenance+maintenance
+		last.runs, last.slow, last.maintenance = last.runs+1, last.slow+slow, last.maintenance+maintenance
+		if maintenance == 0 {
+			last.ok, last.fail = last.ok+ok, last.fail+1-ok
+		}
 		if latency.Valid {
 			last.latencies = append(last.latencies, latency.V)
 		}
@@ -68,6 +72,6 @@ func (h checkHour) upsert(ctx context.Context, tx *sqlitex.Tx) error {
 	_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO check_rollups_1h (check_id, probe, ts, runs, ok_runs, fail_runs, slow_runs,
 		maint_runs, latency_avg_ms, latency_min_ms, latency_max_ms, latency_p95_ms, tls_days_left_min)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		h.check, h.probe, h.ts, h.runs, h.ok, h.runs-h.ok, h.slow, h.maintenance, avg, least, most, p95, h.tlsDaysLeft)
+		h.check, h.probe, h.ts, h.runs, h.ok, h.fail, h.slow, h.maintenance, avg, least, most, p95, h.tlsDaysLeft)
 	return err
 }

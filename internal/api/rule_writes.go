@@ -269,7 +269,7 @@ func (v rules) changed(ruleID, state string, closed []storeconfig.ClosedIncident
 
 func closeRules(ctx context.Context, tx *sqlitex.Tx, r *http.Request, ruleOrScopeID, reason, what string, now time.Time) ([]storeconfig.ClosedIncident, error) {
 	p := principalOf(r)
-	return storeconfig.CloseRuleIncidents(ctx, tx, ruleOrScopeID, storeconfig.Closing{Reason: reason,
+	return storeconfig.CloseRuleIncidents(ctx, tx, ruleOrScopeID, storeconfig.Closing{Reason: reason, Event: "resolved",
 		Text: "Closed because the rule was " + what, ActorUserID: p.User.ID, ActorLabel: p.Label(), At: now})
 }
 
