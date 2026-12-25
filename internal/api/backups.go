@@ -363,9 +363,8 @@ func (v backupsAPI) updateSettings(w http.ResponseWriter, r *http.Request) error
 		columns[field] = values[field]
 	}
 	if dir, ok := columns["local_dir"].(string); ok {
-		if err := v.backups.CheckFolder(dir, v.configDir, v.lookup); err != nil {
-			bad.require(false, "local_dir", "invalid_format", err.Error())
-		}
+		problem := v.backups.CheckFolder(dir, v.configDir, v.lookup)
+		bad.require(problem == "", "local_dir", "invalid_format", problem)
 	}
 	if err := bad.err(); err != nil {
 		return err

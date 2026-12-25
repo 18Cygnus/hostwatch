@@ -94,37 +94,40 @@ func (s *Service) Verify(ctx context.Context, run storeconfig.BackupRun) (v Veri
 	return v, nil
 }
 
-func (s *Service) CheckFolder(folder, configDir string, lookup func(string) (string, bool)) error {
+func (s *Service) CheckFolder(folder, configDir string, lookup func(string) (string, bool)) (problem string) {
 	if folder == defaultFolder {
 		if err := os.MkdirAll(s.resolve(folder), 0o700); err != nil {
-			return errors.New("The folder cannot be created.")
+			return "The folder cannot be created."
 		}
 	}
 	dir := s.resolve(folder)
 	info, err := os.Stat(dir)
 	if err != nil || !info.IsDir() {
-		return errors.New("The folder does not exist.")
+		return "The folder does not exist."
 	}
 	real, err := filepath.EvalSymlinks(dir)
 	if err != nil {
-		return errors.New("The folder does not exist.")
+		return "The folder does not exist."
 	}
 	config, err := filepath.EvalSymlinks(configDir)
 	if err != nil {
 		config = configDir
 	}
 	if config, err = filepath.Abs(config); err != nil {
-		return err
+		return "The config folder cannot be found."
 	}
 	if rel, err := filepath.Rel(config, real); err == nil && filepath.IsLocal(rel) {
-		return errors.New("Must not be the config folder or a folder in it.")
+		return "Must not be the config folder or a folder in it."
 	}
 	if err := secrets.CheckOutside(real, configDir, lookup); err != nil {
-		return errors.New("Must not hold the config folder or the master key.")
+		return "Must not hold the config folder or the master key."
 	}
 	probe, err := os.CreateTemp(real, "backup-verify-*.tmp")
 	if err != nil {
-		return errors.New("The hub cannot write to this folder.")
+		return "The hub cannot write to this folder."
 	}
-	return errors.Join(probe.Close(), os.Remove(probe.Name()))
+	if err := errors.Join(probe.Close(), os.Remove(probe.Name())); err != nil {
+		return "The hub cannot write to this folder."
+	}
+	return ""
 }
