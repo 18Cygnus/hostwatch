@@ -1413,3 +1413,18 @@ test('FR_HUB_07 U6a_5 picking another rule while the list is being read does not
   await a.app.go('#/alerts/rul_offline');
   await until(() => a.text('.arow[data-arg=rul_disk] .a-nm') === 'renamed elsewhere', 'the change');
 });
+
+test('FR_NOTIF_03 U6a_3 a refusal stays on the row when the list is read again after an earlier test', async (t) => {
+  const a = await open(t, { channels: [phone()] });
+  await a.channelsTab();
+  await a.press('[data-act=atest]');
+  await until(() => a.text('.a-res').includes('Delivered'), 'the first test');
+  a.hub.routes['POST /api/v1/channels/chn_phone/test'] = () => problem(429, 'rate_limited', {}, { 'Retry-After': '12' });
+  await a.press('[data-act=atest]');
+  await until(() => a.text('.a-res').includes('Try again in 12 s'), 'the refusal');
+  await pause(600);
+  a.hub.channels[0].name = 'read again';
+  a.hub.push('hub.status_changed', {});
+  await until(() => a.text('.a-chan b') === 'read again', 'the list');
+  assert.match(a.text('.a-res'), /Try again in 12 s/);
+});

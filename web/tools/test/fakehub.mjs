@@ -86,8 +86,9 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
       }
       if (!found) return problem(404, 'not_found');
       if (leaf === 'test') {
-        Object.assign(found, { last_test_at: at(), last_test_ok: hub.testResult.ok, last_error: hub.testResult.error });
-        return json({ ...hub.testResult, tested_at: at() });
+        const when = at(-1000);
+        Object.assign(found, { last_test_at: when, last_test_ok: hub.testResult.ok, last_error: hub.testResult.error, ...(hub.testResult.ok ? { last_success_at: when } : { last_error_at: when }) });
+        return json({ ...hub.testResult, tested_at: when });
       }
       if (method === 'DELETE') {
         const affected = hub.rules.filter((r) => r.channels.some((c) => c.id === id));

@@ -248,8 +248,8 @@ async function hubTest(id){
   let outcome;
   try {
     const result = await hubWrite('POST', `/channels/${id}/test`);
-    const now = new Date(hubNow()).toISOString();
-    keepRow('channels', {id, last_test_at: now, last_test_ok: result.ok, last_error: result.ok ? null : result.error, ...(result.ok ? {last_success_at: now} : {last_error_at: now})});
+    const at = result.tested_at;
+    keepRow('channels', {id, last_test_at: at, last_test_ok: result.ok, last_error: result.ok ? null : result.error, ...(result.ok ? {last_success_at: at} : {last_error_at: at})});
     outcome = {ok: result.ok, error: result.error};
   } catch (error) {
     const why = {channel_disabled: 'This channel is off. Switch it on in Edit first.', secret_needs_reentry: 'Its secrets cannot be read. Open Edit and type them again.'};
