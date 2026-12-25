@@ -435,6 +435,7 @@ function openHubCheck(id, preHost){
       if (!alive() || old && gone(error)) return;
       button.disabled = false;
       const fields = error.fields ?? [];
+      fields.forEach(f => { f.message = f.message.replace('below interval_seconds', 'shorter than the time under Check every'); });
       if (error.code === 'invalid_target') fields.forEach(f => { f.message += ` Write it like ${TARGET_HINTS[type]}.`; });
       if (error.code === 'target_blocked') fields.forEach(f => { f.message += ' Refused are the hub’s own address (loopback), link-local ones, and private ones unless the hub allows private targets.'; });
       unfold(fields.map(f => f.field));

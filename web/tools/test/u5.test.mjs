@@ -195,7 +195,7 @@ test('FR_CHECK_12 U5_2 what the hub refuses is shown beside its field, also a fo
     ['target_blocked', 'target', 'The hub does not connect to this address.', '#nc-target', /does not connect.*loopback.*private/],
     ['target_has_credentials', 'target', 'Remove the user name and password from the URL.', '#nc-target', /Remove the user name/],
     ['invalid_target', 'target', 'Not a valid target for this type of check.', '#nc-target', /Not a valid target/],
-    ['validation_failed', 'timeout_seconds', 'Must be below interval_seconds.', '#nc-timeout', /below/],
+    ['validation_failed', 'timeout_seconds', 'Must be below interval_seconds.', '#nc-timeout', /shorter than the time under Check every/],
     ['validation_failed', 'retries', 'Must be a whole number from 0 to 5.', '#nc-retries', /0 to 5/],
     ['validation_failed', 'expected_status', 'Must be codes.', '#nc-status', /codes/],
     ['validation_failed', 'keyword', 'Needs GET: a HEAD answer has no body.', '#nc-keyword', /Needs GET/],
@@ -832,4 +832,15 @@ test('FR_CHECK_12 U5_2 a target that cannot be read is answered with an example 
     a.$('#nc-save').click();
     await until(() => a.text('#nc-target-err') === `Not a valid target for this type of check. Write it like ${example}.`, a.text('#nc-target-err'));
   }
+});
+
+test('FR_CHECK_01 U5_2 a timeout above the interval is explained with the words of the form', async (t) => {
+  const a = await open(t);
+  a.hub.routes['POST /api/v1/checks'] = () => problem(422, 'validation_failed', { errors: [{ field: 'timeout_seconds', code: 'out_of_range', message: 'Must be below interval_seconds.' }] });
+  a.$('#top [data-act=newcheck]').click();
+  await until(() => a.$('#nc-save'), 'the form');
+  a.type('#nc-name', 'Shop');
+  a.type('#nc-target', 'https://shop.example.net');
+  a.$('#nc-save').click();
+  await until(() => a.text('#nc-timeout-err') === 'Must be shorter than the time under Check every.', a.text('#nc-timeout-err'));
 });
