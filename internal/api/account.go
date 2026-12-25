@@ -36,6 +36,17 @@ func AccountHandlers(s *auth.Service, c clock.Clock, log *slog.Logger) map[strin
 		"listMyTokens":          a.listTokens,
 		"createMyToken":         a.createToken,
 		"revokeMyToken":         a.revokeToken,
+		"listUsers":             a.listUsers,
+		"getUser":               a.getUser,
+		"updateUser":            a.updateUser,
+		"revokeUserSessions":    a.revokeUserSessions,
+		"listInvites":           a.listInvites,
+		"createInvite":          a.createInvite,
+		"revokeInvite":          a.revokeInvite,
+		"previewInvite":         a.previewInvite,
+		"acceptInvite":          a.acceptInvite,
+		"listAllApiTokens":      a.listAllTokens,
+		"revokeAnyApiToken":     a.revokeAnyToken,
 	})
 }
 
@@ -72,6 +83,11 @@ func (f *invalid) length(field, value string, most int) {
 	f.require(n >= 1 && n <= most, field, "out_of_range", fmt.Sprintf("Must be 1 to %d characters.", most))
 }
 
+func (f *invalid) displayName(value string) {
+	f.length("display_name", value, 100)
+	f.noNUL("display_name", value)
+}
+
 func (f invalid) err() error {
 	if len(f) == 0 {
 		return nil
@@ -89,6 +105,12 @@ var problems = map[error]httpx.Problem{
 	auth.ErrBusy:               {Status: http.StatusServiceUnavailable, Code: "unavailable"},
 	auth.ErrInvalidSetupCode:   {Status: http.StatusUnauthorized, Code: "invalid_setup_code"},
 	auth.ErrSetupCompleted:     {Status: http.StatusNotFound, Code: "setup_completed"},
+	auth.ErrForbidden:          {Status: http.StatusForbidden, Code: "forbidden"},
+	auth.ErrLastAdmin:          {Status: http.StatusConflict, Code: "last_admin", Detail: "The hub needs at least one active admin."},
+	auth.ErrInviteGone:         {Status: http.StatusGone, Code: "invite_gone"},
+	auth.ErrInviteUsed:         {Status: http.StatusConflict, Code: "invite_already_used"},
+	auth.ErrEmailTaken:         {Status: http.StatusConflict, Code: "email_taken"},
+	auth.ErrNoPublicURL:        {Status: http.StatusUnprocessableEntity, Code: "invalid_config", Detail: "Set public_url in Settings before you invite anyone."},
 }
 
 func (a account) fail(w http.ResponseWriter, r *http.Request, err error) {
@@ -297,7 +319,7 @@ func (a account) updateMe(w http.ResponseWriter, r *http.Request) error {
 	name, dismissed := body.value.DisplayName.value, body.value.OnboardingDismissed.value
 	var bad invalid
 	if name != nil {
-		bad.length("display_name", *name, 100)
+		bad.displayName(*name)
 	}
 	if err := bad.err(); err != nil {
 		return err

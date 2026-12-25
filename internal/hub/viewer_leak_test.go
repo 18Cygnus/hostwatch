@@ -189,7 +189,7 @@ func (h *leakHunt) make(t *testing.T, id, param, body string) reply {
 		t.Fatal(id, got.status, got.raw)
 	}
 	made := got.body
-	for _, inner := range []string{"token", "channel", "enrollment_token"} {
+	for _, inner := range []string{"token", "channel", "enrollment_token", "invite"} {
 		if v, ok := made[inner].(map[string]any); ok {
 			made = v
 		}
@@ -283,6 +283,21 @@ func TestFR_AUTH_08_FR_AUTH_09_FR_INC_05_NoAdminActionShowsAReaderTheAdminOrASec
 	h.act(t, "deleteGroup", "", last(h.ids["group_id"]))
 	h.act(t, "deleteTag", "", last(h.ids["tag_id"]))
 	h.act(t, "revokeEnrollmentToken", "", last(h.ids["enrollment_token_id"]))
+	h.secrets["invited email"] = "grace@example.test"
+	invite := h.make(t, "createInvite", "invite_id", `{"role":"admin","email":"grace@example.test"}`)
+	h.secrets["invite token"] = invite.body["secret"].(string)
+	joined := send(t, h.hub, "POST", "/api/v1/invites/accept",
+		`{"token":"`+h.secrets["invite token"]+`","display_name":"Grace","password":"`+adminPassword+`"}`, map[string]string{"Origin": h.hub.url})
+	if joined.status != 201 {
+		t.Fatal(joined.raw)
+	}
+	h.done["acceptInvite"], h.done["previewInvite"] = true, true
+	grace := joined.body["user"].(map[string]any)["id"].(string)
+	h.act(t, "updateUser", `{"role":"viewer"}`, grace)
+	h.act(t, "revokeUserSessions", "", grace)
+	h.make(t, "createInvite", "invite_id", `{"role":"viewer"}`)
+	h.act(t, "revokeInvite", "", last(h.ids["invite_id"]))
+	h.act(t, "revokeAnyApiToken", "", last(h.ids["token_id"]))
 	h.act(t, "revokeMyToken", "", last(h.ids["token_id"]))
 	h.act(t, "updateMe", `{"display_name":"Ada L."}`)
 	h.act(t, "revokeMyOtherSessions", "")
