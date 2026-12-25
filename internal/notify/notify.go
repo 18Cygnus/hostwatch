@@ -15,38 +15,24 @@ import (
 
 	"github.com/18cygnus/hostwatch/internal/netguard"
 	"github.com/18cygnus/hostwatch/internal/secrets"
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/version"
 )
 
-type Event string
-
-const (
-	Firing      Event = "firing"
-	Repeat      Event = "repeat"
-	Resolved    Event = "resolved"
-	MuteExpired Event = "mute_expired"
-	Digest      Event = "digest"
-	Test        Event = "test"
+type (
+	Event   = storemetrics.Event
+	Message = storemetrics.Message
+	Alert   = storemetrics.Alert
 )
 
-type Message struct {
-	Event   Event   `json:"event"`
-	Urgency string  `json:"urgency"`
-	Title   string  `json:"title"`
-	Link    string  `json:"link,omitzero"`
-	Alerts  []Alert `json:"alerts,omitzero"`
-}
-
-type Alert struct {
-	Title     string `json:"title"`
-	Host      string `json:"host,omitzero"`
-	Value     string `json:"value,omitzero"`
-	Threshold string `json:"threshold,omitzero"`
-	Seconds   int64  `json:"duration_seconds,omitzero"`
-	Recovered bool   `json:"recovered,omitzero"`
-	Link      string `json:"link,omitzero"`
-	Runbook   string `json:"runbook,omitzero"`
-}
+const (
+	Firing      = storemetrics.Firing
+	Repeat      = storemetrics.Repeat
+	Resolved    = storemetrics.Resolved
+	MuteExpired = storemetrics.MuteExpired
+	Digest      = storemetrics.Digest
+	Test        = storemetrics.Test
+)
 
 type Issue struct{ Field, Code, Message string }
 
@@ -123,7 +109,7 @@ const maxTitle = 120
 
 var prefixes = map[Event]string{Repeat: "Still firing: ", Resolved: "Recovered: ", MuteExpired: "Mute ended: "}
 
-func (m Message) wakes() bool { return m.Urgency == "wake" && m.Event != Resolved }
+func wakes(m Message) bool { return m.Urgency == "wake" && m.Event != Resolved }
 
 func heading(s string) string {
 	line := strings.Map(func(r rune) rune {

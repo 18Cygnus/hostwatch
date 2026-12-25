@@ -48,5 +48,5 @@ func (c *Telegram) request(ctx context.Context, m Message) (*http.Request, error
 		Text    string  `json:"text"`
 		Silent  bool    `json:"disable_notification"`
 		Preview preview `json:"link_preview_options"`
-	}{c.ChatID, text(m, title(m), plain, 4096, utf16.RuneLen), !m.wakes(), preview{true}})
+	}{c.ChatID, text(m, title(m), plain, 4096, utf16.RuneLen), !wakes(m), preview{true}})
 }
