@@ -31,7 +31,8 @@ const (
 )
 
 var (
-	ErrBusy = errors.New("backup: a backup is already running")
+	ErrBusy     = errors.New("backup: a backup is already running")
+	errTooLarge = errors.New("backup: hostwatch.db is over 2 GiB, more than a restore accepts")
 
 	syncFile = (*os.File).Sync
 	inspect  = sqlitex.Inspect
@@ -360,6 +361,8 @@ func reason(err error) string {
 		return interrupted
 	case errors.Is(err, sqlitex.ErrIntegrity):
 		return damaged
+	case errors.Is(err, errTooLarge):
+		return "database_too_large"
 	case errors.Is(err, syscall.ENOSPC), errors.Is(err, syscall.EDQUOT):
 		return "disk_full"
 	case errors.Is(err, fs.ErrPermission), errors.Is(err, syscall.EROFS):

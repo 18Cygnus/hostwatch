@@ -58,6 +58,9 @@ func write(ctx context.Context, path, database string, m Manifest) (sum string, 
 	if err != nil {
 		return "", 0, err
 	}
+	if info.Size() > maxDatabase {
+		return "", 0, errTooLarge
+	}
 	out, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return "", 0, err
