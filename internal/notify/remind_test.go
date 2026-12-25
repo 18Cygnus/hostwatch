@@ -144,6 +144,10 @@ func (s *sender) repeats() (out []string) {
 	return out
 }
 
+func (s *sender) queuedReminders(incident string) string {
+	return s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE incident_id = ? AND kind = 'repeat'", incident)
+}
+
 func (s *sender) onlyFor(rule, channel string) {
 	s.config("DELETE FROM alert_rule_channels WHERE channel_id = ?1 AND rule_id <> ?2", s.channel(channel), rule)
 }
@@ -178,6 +182,47 @@ func TestFR_ALERT_06_D3_D5_EachNamedAlertStartsItsOwnIntervalAgain(t *testing.T)
 	want(t, "four hours after it was named", []string{s.next(slow)}, []string{"16620"})
 }
 
+func TestFR_ALERT_06_D3_EachNamedAlertKeepsItsIntervalWhenTheMessageDoesNotArrive(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.remindEvery(1800)
+	s.config("UPDATE alert_rules SET urgency = 'wake', remind_every_seconds = 14400 WHERE id = ?", diskFull)
+	slow := s.apart(diskFull, "web", "disk", 6*time.Minute)
+	s.apart(hostOffline, "web", "gone", time.Minute)
+	s.net.status(500)
+	s.elapse(30*time.Minute, 15*time.Second)
+	want(t, "four hours after it was queued", []string{s.next(slow)}, []string{"16590"})
+}
+
+func TestFR_ALERT_06_D3_AnAlertIsQueuedOnceWhenTwoRemindersFallDueTogether(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.remindEvery(1800)
+	s.config("UPDATE alert_rules SET urgency = 'wake', remind_every_seconds = 1800 WHERE id = ?", certEnds)
+	s.onlyFor(certEnds, "mail")
+	first := s.fire(hostOffline, "web", "one")
+	second := s.fire(certEnds, "web", "two")
+	named := s.apart(hostOffline, "web", "three", 6*time.Minute)
+	s.config("UPDATE incidents SET next_repeat_at = ? WHERE id = ?", testkit.Epoch.Unix()+7200, named)
+	s.elapse(27*time.Minute, 15*time.Second)
+	for _, id := range []string{first, second, named} {
+		if got := s.queuedReminders(id); (id == second && got != "2") || (id != second && got != "1") {
+			t.Error(id, "queued", got, s.repeats())
+		}
+	}
+}
+
+func TestFR_ALERT_06_D3_ANamedAlertGetsNoSecondReminderBesideAWaitingOne(t *testing.T) {
+	s := newSender(t)
+	phone := s.channel("phone")
+	s.remindEvery(1800)
+	s.apart(hostOffline, "web", "due", 6*time.Minute)
+	waiting := s.apart(hostOffline, "web", "waiting", time.Minute)
+	s.enqueue(phone, waiting, "repeat", 2*time.Hour)
+	s.elapse(26*time.Minute, 15*time.Second)
+	want(t, "queued", []string{s.queuedReminders(waiting)}, []string{"1"})
+}
+
 func TestFR_ALERT_06_D2_D3_ADueReminderLeavesOutWhatMustStayOut(t *testing.T) {
 	for name, c := range map[string]struct {
 		rule, host string
@@ -192,7 +237,8 @@ func TestFR_ALERT_06_D2_D3_ADueReminderLeavesOutWhatMustStayOut(t *testing.T) {
 		"never told": {hostOffline, "web", func(s *sender, i string) {
 			s.config("UPDATE incidents SET last_notified_at = NULL, notify_count = 0 WHERE id = ?", i)
 		}},
-		"muted": {hostOffline, "web", func(s *sender, i string) { s.muted.only = i }},
+		"muted":    {hostOffline, "web", func(s *sender, i string) { s.muted.only = i }},
+		"resolved": {hostOffline, "web", func(s *sender, i string) { s.recover(i) }},
 		"one channel more": {certEnds, "web", func(s *sender, _ string) {
 			s.config("UPDATE alert_rules SET urgency = 'wake' WHERE id = ?", certEnds)
 			s.onlyFor(certEnds, "mail")
@@ -209,6 +255,7 @@ func TestFR_ALERT_06_D2_D3_ADueReminderLeavesOutWhatMustStayOut(t *testing.T) {
 			}
 			s.elapse(20*time.Minute, 15*time.Second)
 			want(t, "reminders", s.repeats(), []string{"31m0s phone due"})
+			want(t, "reminders queued for the other", []string{s.queuedReminders(other)}, []string{"0"})
 		})
 	}
 }
