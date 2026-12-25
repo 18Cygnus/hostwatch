@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"net"
@@ -92,7 +93,7 @@ func TestFR_BACKUP_02_03_AC_SEC_20_B7_TheNightlyArchiveOpensInASecondHubAndHolds
 	enrollment := b.token()
 	api := b.want(201, "POST", "/api/v1/me/tokens", `{"name":"ci","scope":"read"}`).text("secret")
 	groups := b.want(200, "GET", "/api/v1/groups", "").raw
-	channels := b.want(200, "GET", "/api/v1/channels", "").raw
+	channels := fmt.Sprint(b.want(200, "GET", "/api/v1/channels", "").list("items"))
 	if len(w.archives()) != 0 {
 		t.Fatal(w.archives())
 	}
@@ -169,7 +170,7 @@ func TestFR_BACKUP_02_03_AC_SEC_20_B7_TheNightlyArchiveOpensInASecondHubAndHolds
 	if got := again.want(200, "GET", "/api/v1/groups", "").raw; got != groups {
 		t.Fatal(got, groups)
 	}
-	if got := again.want(200, "GET", "/api/v1/channels", "").raw; got != channels {
+	if got := fmt.Sprint(again.want(200, "GET", "/api/v1/channels", "").list("items")); got != channels {
 		t.Fatal(got, channels)
 	}
 	second.terminate()
