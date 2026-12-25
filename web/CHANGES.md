@@ -31,6 +31,12 @@ Every template that builds markup is tagged `html` (`js/api/html.js`), which esc
 Reasons, in the order of the hunks below: the sidebar theme button keeps its size next to a long user name; a waiting or paused host is not styled like a dead one; long host names, roles and group names are cut or wrapped instead of widening the page; the chart has a readout per bucket; the first steps card, the Add host and Edit host dialogs, and the Top processes placeholder are new; the Restart confirmation is gone with the button (the agent takes no commands); a phone no longer shows the arrow key and Esc hint in the top bar. IDs: FR-UI-01, FR-UI-05, FR-UI-13, FR-SETUP-06, FR-METRIC-06.
 
 ```diff css/app.css
+-  :where(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn){position:relative}   /* :where: zero specificity, so anything already positioned keeps its own value */
+-  :is(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.lq-x,.u-close,.sort-at)::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
++  :where(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.t-act,.t-x){position:relative}   /* :where: zero specificity, so anything already positioned keeps its own value */
++  :is(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.lq-x,.u-close,.sort-at,.t-act,.t-x)::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+```
+```diff css/app.css
 -.theme-btn{margin-left:auto;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
 +.theme-btn{flex:none;margin-left:auto;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
 ```
@@ -146,7 +152,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.gate .m-sec{position:relative}
 +.gate-show{position:absolute;right:0;top:0;font-size:12px;line-height:16px;color:var(--muted)}
 +.gate .gate-wide{justify-content:center;width:100%;min-height:34px}
-+@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}}@media (pointer:coarse){.ach.ed{position:relative}.ach.ed::after{content:"";position:absolute;inset:-10px 0}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}}
++@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}}@media (pointer:coarse){.m-body summary{padding:13px 0}}@media (pointer:coarse){.ach.ed{position:relative}.ach.ed::after{content:"";position:absolute;inset:-10px 0}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}}
 +.gate .ghost:not(:disabled):active{opacity:.85}
 +.gate .m-chk{align-items:flex-start;line-height:1.45}
 +.gate .m-chk input{flex:none;accent-color:var(--text)}
@@ -244,6 +250,7 @@ Small repairs of screens that exist, found on a phone. The prototype has none of
 - On a phone the detail of a check takes the height of the screen, and a phone on its side leaves the figures of all checks out.
 - A narrow rule list gives a rule name and how long it has been firing two lines each.
 - The numbers inside a rule sentence are 44 px to tap, and the urgency names stay on one line on a phone.
+- Undo and close on a toast, and More options of a check, are 44 px to tap (FR-UI-08).
 
 ## New files
 

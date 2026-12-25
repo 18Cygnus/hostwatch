@@ -637,4 +637,25 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       await page.context().close();
     }
   });
+
+  test('FR_UI_08 Y10 Y11 the toast buttons and More options are 44 px', async ({ browser }) => {
+    const page = await phonePage(browser);
+    await visit(page, 'uptime');
+    await page.locator('.urow', { hasText: failing[0] }).click();
+    await page.locator('.udet [data-act=upause]').click();
+    await expect(page.locator('.toast .t-act')).toBeVisible();
+    await page.waitForTimeout(600);
+    const toast = { undo: await target(page.locator('.toast .t-act')), close: await target(page.locator('.toast .t-x')) };
+    await page.locator('.toast .t-act').click();
+    await expect(async () => {
+      await page.evaluate(() => (window as any).closeModal({ instant: true }));
+      await page.evaluate(() => (window as any).openHubCheck());
+      await expect(page.locator('#nc-more summary')).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 30_000 });
+    await page.waitForTimeout(400);
+    const got = { ...toast, more: await height(page.locator('#nc-more summary')) };
+    measured('Y10 Y11', got);
+    for (const size of Object.values(got)) expect.soft(size).toBeGreaterThanOrEqual(44);
+    await page.context().close();
+  });
 });
