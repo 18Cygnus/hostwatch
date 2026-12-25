@@ -294,9 +294,10 @@ function confirmIn(ui, {text, keep, remove, id, run}){
   ui.$(`#${id}-yes`).onclick = e => { e.currentTarget.disabled = true; run().catch(error => { showError(error); if (ui.alive()) back(); }); };
 }
 
-function openHubChannel(id){
+function openHubChannel(id, back = closeModal){
   const ui = sheet(id ? 'Edit channel' : 'Add channel', id ? 'Secrets stay as they are unless you type new ones.' : 'Where alerts go. Your phone first.'), {$, alive} = ui;
   let channels = [], old = null, kind = 'ntfy';
+  ui.scrim.querySelector('#m-x').onclick = back;
   loadInto(ui, async () => {
     channels = await pages(hubGet, '/channels');
     old = channels.find(c => c.id === id) ?? null;
@@ -329,7 +330,7 @@ function openHubChannel(id){
       swap();
     });
     $('#ch-format')?.addEventListener('change', () => { kind = getSelectVal(ui.body, 'ch-format'); swap(); });
-    $('#ch-cancel').onclick = closeModal;
+    $('#ch-cancel').onclick = back;
     $('#ch-save').onclick = e => save(e.currentTarget);
     if (old) $('#ch-delete').onclick = remove;
   }
@@ -388,7 +389,7 @@ function openHubChannel(id){
       <div class="a-dest" id="ch-result" role="status"></div>
       <p class="m-note">${channel.rule_count ? `${channel.rule_count} ${channel.rule_count === 1 ? 'rule sends' : 'rules send'} to it.` : 'No rule sends to it yet.'}</p>
       <div class="m-foot">${topic ? html`<button class="ghost btn" id="ch-copy">Copy topic</button>` : ''}<span class="sp"></span><button class="ghost btn" id="ch-done">Done</button><button class="ghost primary btn" id="ch-test">Send test</button></div>`, topic ? '#ch-copy' : '#ch-test');
-    $('#ch-done').onclick = closeModal;
+    $('#ch-done').onclick = back;
     if (topic) $('#ch-copy').onclick = e => { const b = e.currentTarget; copyText(topic, $('#ch-topic-shown')).then(copied => saidIn(b, copied ? 'Copied' : /Mac|iP/.test(navigator.platform) ? 'Press ⌘C' : 'Press Ctrl+C')); };
     $('#ch-test').onclick = async e => {
       const button = e.currentTarget, result = $('#ch-result');
@@ -414,7 +415,7 @@ function openHubChannel(id){
   }
 }
 
-function openHubRule(rule, preset = {}, copy = false){
+function openHubRule(rule, preset = {}, copy = false, typed = {}){
   const edit = !!rule && !copy, kind = rule?.kind ?? 'metric_threshold', metric = kind === 'metric_threshold', system = !!rule?.is_system;
   const scoped = metric || edit && rule.status.health === 'broken' && !system;
   const title = edit ? 'Edit alert rule' : copy ? 'Duplicate alert rule' : 'New alert rule';
@@ -439,23 +440,25 @@ function openHubRule(rule, preset = {}, copy = false){
       clear: rule ? p.clear_threshold ?? '' : host ? 75 : 80,
       minutes: rule ? minutesOf(rule.for_seconds) : 2,
     };
+    const shown = {...start, ...typed};
+    urgency = shown.urgency;
     const everything = {check_failing: 'All checks', cert_expiry: 'All HTTPS checks'}[kind] ?? 'All hosts';
     const options = [{value: 'all', label: everything}, {group: 'Groups'}, ...groups.filter(g => !(g.is_system && g.name === 'External')).map(g => ({value: `group:${g.id}`, label: `Group: ${g.name}`})),
       {group: 'Hosts'}, ...[...STORE.state.hosts.values()].map(h => ({value: `host:${h.id}`, label: h.name})), ...(start.scope.startsWith('check:') ? [{value: start.scope, label: 'One check'}] : [])];
     const number = (id, label, value, unit, min, max) => html`<div><label class="mu" for="${id}" style="display:block;font-size:11.5px;margin-bottom:5px">${label}</label><div class="m-num"><input class="m-inp mono" id="${id}" type="number" min="${min}" max="${max}" step="any" value="${value}" aria-describedby="re-err"><span class="m-u">${unit}</span></div></div>`;
     ui.paint(html`
-      ${metric ? html`<div class="m-sec"><label>1. What to watch</label><div class="m-grid">${hwSelectHTML('re-metric', Object.entries(METRICS).map(([value, label]) => ({value, label})), start.metric, 'Metric')}${hwSelectHTML('re-scope', options, start.scope, 'Scope')}</div></div>
-      <div class="m-sec"><label>2. When to alert</label><div class="m-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">${number('re-th', 'Above', start.threshold, '%', 1, 100)}${number('re-dur', 'For', start.minutes, 'min', 0, 120)}${number('re-cl', 'Clears below', start.clear, '%', 1, 100)}</div><p class="m-ferr" id="re-err" hidden></p></div>`
-      : scoped ? html`<div class="m-sec"><label>Scope</label>${hwSelectHTML('re-scope', options, start.scope)}</div>` : ''}
+      ${metric ? html`<div class="m-sec"><label>1. What to watch</label><div class="m-grid">${hwSelectHTML('re-metric', Object.entries(METRICS).map(([value, label]) => ({value, label})), shown.metric, 'Metric')}${hwSelectHTML('re-scope', options, shown.scope, 'Scope')}</div></div>
+      <div class="m-sec"><label>2. When to alert</label><div class="m-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">${number('re-th', 'Above', shown.threshold, '%', 1, 100)}${number('re-dur', 'For', shown.minutes, 'min', 0, 120)}${number('re-cl', 'Clears below', shown.clear, '%', 1, 100)}</div><p class="m-ferr" id="re-err" hidden></p></div>`
+      : scoped ? html`<div class="m-sec"><label>Scope</label>${hwSelectHTML('re-scope', options, shown.scope)}</div>` : ''}
       <div class="m-sec"><label>${metric ? '3. ' : ''}Who to notify</label><div class="seg" id="re-urg" role="group" aria-label="Urgency">${URG_ORDER.map(u => html`<button class="btn" data-u="${u}" aria-pressed="${urgency === u}">${URG[u].name}</button>`)}</div>
         <span class="mu" id="re-route" style="font-size:12px"></span></div>
-      <div id="re-channels">${channels.length ? checks('re-ch', 'Send to', channels.map(c => [c.id, c.enabled ? c.name : `${c.name} (switched off)`]), start.channel_ids) : ''}</div>
+      <div id="re-channels">${channels.length ? checks('re-ch', 'Send to', channels.map(c => [c.id, c.enabled ? c.name : `${c.name} (switched off)`]), rule ? start.channel_ids : byDefault(urgency)) : ''}</div>
       <p class="m-ferr" id="re-cherr" role="alert" hidden></p>
       <div id="re-guards" style="display:flex;flex-direction:column;gap:8px"></div>
       <div class="m-sec"><label for="re-name">${metric ? '4. ' : ''}Name and runbook</label>
-        <input class="m-inp" id="re-name" maxlength="100" value="${start.name}" ${system ? html`disabled` : ''} autocomplete="off">
+        <input class="m-inp" id="re-name" maxlength="100" value="${shown.name}" ${system ? html`disabled` : ''} autocomplete="off">
         <p class="m-ferr" id="re-nerr" hidden>Give the rule a name: it is the title of the alert.</p>
-        <textarea class="m-ta" id="re-todo" maxlength="4000" aria-label="Runbook" ${system ? html`disabled` : ''} placeholder="What should you do when this fires? Put commands in \`backticks\`.">${start.runbook}</textarea></div>
+        <textarea class="m-ta" id="re-todo" maxlength="4000" aria-label="Runbook" ${system ? html`disabled` : ''} placeholder="What should you do when this fires? Put commands in \`backticks\`.">${shown.runbook}</textarea></div>
       <div class="m-foot">${edit && !system ? html`<button class="ghost danger btn" id="re-delete">Delete rule</button>` : ''}<span class="sp"></span><button class="ghost btn" id="re-cancel">Cancel</button><button class="ghost primary btn" id="re-save">${edit ? 'Save rule' : 'Create rule'}</button></div>`, system ? '#re-cancel' : metric ? '#re-metric .msel-btn' : '#re-name');
     hubEditorGuards = () => { if (alive() && $('#re-guards')) sync(); };
     ['#re-metric', '#re-scope', '#re-ch'].forEach(sel => $(sel)?.addEventListener('change', () => { touched ||= sel === '#re-ch'; sync(); }));
@@ -468,6 +471,7 @@ function openHubRule(rule, preset = {}, copy = false){
       if (!touched && urgency !== 'log' && (!edit || !start.channel_ids.length)) ui.body.querySelectorAll('#re-ch input').forEach(box => { box.checked = byDefault(urgency).includes(box.value); });
       sync();
     };
+    $('#re-guards').onclick = e => { if (e.target.id === 're-newchan'){ const {channel_ids, ...kept} = values(); openHubChannel(null, () => openHubRule(rule, preset, copy, kept)); } };
     $('#re-cancel').onclick = closeModal;
     $('#re-save').onclick = e => save(e.currentTarget);
     if ($('#re-delete')) $('#re-delete').onclick = remove;
@@ -509,7 +513,7 @@ function openHubRule(rule, preset = {}, copy = false){
       if (v.clear === '' || v.clear === v.threshold) notes.push(html`<div class="m-warn">No gap between firing and clearing, so the alert may switch on and off.</div>`);
     }
     if (v.urgency === 'wake' && !v.runbook.trim()) notes.push(html`<div class="m-warn">No runbook yet. A short first step helps at 3 AM.</div>`);
-    if (v.urgency !== 'log' && !channels.length) notes.push(html`<div class="m-err">No channel yet, so nobody would be told. <button class="chart-act btn" data-act="newchan">Add channel</button></div>`);
+    if (v.urgency !== 'log' && !channels.length) notes.push(html`<div class="m-err">No channel yet, so nobody would be told. <button class="chart-act btn" id="re-newchan">Add channel</button></div>`);
     setHTML($('#re-guards'), notes);
     $('#re-save').disabled = !!bad.length || !v.name || unrouted;
   }

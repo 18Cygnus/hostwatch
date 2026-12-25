@@ -1002,3 +1002,30 @@ test('FR_NOTIF_02 AC_SEC_06 U6a_2 no channel field takes a saved password from a
   }
   assert.ok(a.$('#ch-header_value[type=password]'));
 });
+
+test('FR_ALERT_11 U6a_1 Add channel from a half written rule comes back to the rule as it was', async (t) => {
+  const a = await open(t, { rules: [disk()] });
+  await a.press('[data-act=newrule]');
+  await until(() => a.$('#re-newchan'), 'the editor');
+  a.type('#re-name', 'Half written');
+  a.type('#re-todo', 'First step');
+  a.pick('#re-metric', 'cpu');
+  a.type('#re-th', '70');
+  a.$('#re-urg [data-u=wake]').click();
+  a.$('#re-newchan').click();
+  await until(() => a.$('#ch-cancel'), 'the channel form');
+  a.$('#ch-cancel').click();
+  await until(() => a.$('#re-newchan'), 'the rule after Cancel');
+  assert.equal(a.$('#re-name').value, 'Half written');
+  a.$('#re-newchan').click();
+  await until(() => a.$('#ch-save'), 'the channel form');
+  a.$('#modal-scrim #m-x').click();
+  await until(() => a.$('#re-newchan'), 'the rule after closing the channel form');
+  a.$('#re-newchan').click();
+  await a.press('#ch-save');
+  await a.press('#ch-done');
+  await until(() => a.$('#re-save'), 'the rule again');
+  assert.deepEqual([a.$('#re-name').value, a.$('#re-todo').value, a.$('#re-metric').dataset.value, a.$('#re-th').value], ['Half written', 'First step', 'cpu', '70']);
+  assert.equal(a.$('#re-urg [data-u=wake]').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(a.all('#re-ch input').map((i) => i.checked), [true]);
+});
