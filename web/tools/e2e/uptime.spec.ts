@@ -28,11 +28,26 @@ function missing(page: Page) {
 test.use({ baseURL: origin });
 test.describe.configure({ mode: 'serial' });
 
-test.beforeAll(async () => {
+async function signIn(page: Page, settings: object = { allow_private_targets: true }) {
+  expect((await page.request.post('/api/v1/auth/login', { headers: { Origin: origin }, data: admin })).status()).toBe(200);
+  const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
+  const headers = { Origin: origin, 'X-CSRF-Token': csrf_token };
+  expect((await page.request.patch('/api/v1/hub/settings', { headers, data: settings })).status()).toBe(200);
+  return headers;
+}
+
+test.beforeAll(async ({ playwright }) => {
   test.setTimeout(240_000);
   dir = mkdtempSync(path.join(tmpdir(), 'hw-uptime-'));
   buildHub(dir);
   hub = await startHub(dir, address);
+  const api = await playwright.request.newContext({ baseURL: origin });
+  const setup = await api.post('/api/v1/setup/bootstrap', {
+    headers: { Origin: origin },
+    data: { setup_code: hub.code, recovery_key_saved: true, email: admin.email, display_name: 'Ada Lovelace', password: admin.password, public_url: origin, timezone: 'Asia/Jakarta' },
+  });
+  expect(setup.status()).toBeLessThan(300);
+  await api.dispose();
   await new Promise<void>((resolve) => server.listen(4184, lan, resolve));
 });
 
@@ -47,14 +62,7 @@ test('FR_UI_01 FR_CHECK_09 FR_CHECK_10 U5_1 U5_4 U5_5 a first check from an empt
   const seen = errors(page);
   const lost = missing(page);
   const csp = await guard(page);
-  const setup = await page.request.post('/api/v1/setup/bootstrap', {
-    headers: { Origin: origin },
-    data: { setup_code: hub!.code, recovery_key_saved: true, email: admin.email, display_name: 'Ada Lovelace', password: admin.password, public_url: origin, timezone: 'Asia/Jakarta' },
-  });
-  expect(setup.status()).toBeLessThan(300);
-  expect((await page.request.post('/api/v1/auth/login', { headers: { Origin: origin }, data: admin })).status()).toBe(200);
-  const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
-  expect((await page.request.patch('/api/v1/hub/settings', { headers: { Origin: origin, 'X-CSRF-Token': csrf_token }, data: { allow_private_targets: true } })).status()).toBe(200);
+  await signIn(page);
 
   await page.goto('/#/uptime');
   await expect(page.locator('.udet')).toContainText('No checks yet');
@@ -123,9 +131,8 @@ test('FR_UI_01 U5_10 long names and addresses stay inside their boxes at every w
   test.setTimeout(180_000);
   const seen = errors(page);
   const lost = missing(page);
-  expect((await page.request.post('/api/v1/auth/login', { headers: { Origin: origin }, data: admin })).status()).toBe(200);
-  const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
-  const made = await (await page.request.post('/api/v1/checks', { headers: { Origin: origin, 'X-CSRF-Token': csrf_token }, data: { name: 'N'.repeat(100), type: 'http', target: `${target}/${'p'.repeat(300)}`, keyword: 'absent', retries: 0 } })).json();
+  const headers = await signIn(page);
+  const made = await (await page.request.post('/api/v1/checks', { headers, data: { name: 'N'.repeat(100), type: 'http', target: `${target}/${'p'.repeat(300)}`, keyword: 'absent', retries: 0 } })).json();
   const spilled = (box: string) =>
     page.locator(box).evaluate((root) => {
       const edge = root.getBoundingClientRect().right;
@@ -172,9 +179,7 @@ test('FR_UI_01 U5_10 long names and addresses stay inside their boxes at every w
 test('FR_INC_08 U5_11 an outage of a real check is listed on that check and counted', async ({ page }) => {
   test.setTimeout(180_000);
   const seen = errors(page);
-  expect((await page.request.post('/api/v1/auth/login', { headers: { Origin: origin }, data: admin })).status()).toBe(200);
-  const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
-  const headers = { Origin: origin, 'X-CSRF-Token': csrf_token };
+  const headers = await signIn(page);
   const down = await (await page.request.post('/api/v1/checks', { headers, data: { name: 'Closed port', type: 'tcp', target: `${lan}:4185`, interval_seconds: 30, retries: 0 } })).json();
   const up = await (await page.request.post('/api/v1/checks', { headers, data: { name: 'Open port', type: 'tcp', target: `${lan}:4184` } })).json();
   await page.goto(`/#/uptime/${down.id}`);
@@ -188,9 +193,7 @@ test('FR_INC_08 U5_11 an outage of a real check is listed on that check and coun
 
 test('FR_UI_13 U5_8 a long list stays where it was scrolled while results come in', async ({ page }) => {
   test.setTimeout(120_000);
-  expect((await page.request.post('/api/v1/auth/login', { headers: { Origin: origin }, data: admin })).status()).toBe(200);
-  const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
-  const headers = { Origin: origin, 'X-CSRF-Token': csrf_token };
+  const headers = await signIn(page);
   let last = '';
   for (let i = 10; i < 26; i++) last = (await (await page.request.post('/api/v1/checks', { headers, data: { name: `Many ${i}`, type: 'http', target, paused: true } })).json()).id;
   await page.setViewportSize({ width: 1440, height: 520 });
@@ -209,9 +212,7 @@ test('FR_UI_13 U5_8 a long list stays where it was scrolled while results come i
 });
 
 test('FR_UI_13 U5_8 text marked in the detail stays marked while results come in', async ({ page }) => {
-  expect((await page.request.post('/api/v1/auth/login', { headers: { Origin: origin }, data: admin })).status()).toBe(200);
-  const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
-  const headers = { Origin: origin, 'X-CSRF-Token': csrf_token };
+  const headers = await signIn(page);
   const made = await (await page.request.post('/api/v1/checks', { headers, data: { name: 'Marked', type: 'http', target, paused: true } })).json();
   await page.goto(`/#/uptime/${made.id}`);
   await page.locator('.udet .u-target').selectText();
