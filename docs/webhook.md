@@ -6,6 +6,7 @@ A webhook channel with format `json` sends each message as one HTTP `POST` to yo
 - `User-Agent` is `hostwatch/` followed by the hub's version.
 - If the channel has a header name and value, the hub sends that header too.
 - Answer with any `2xx` status. Any other status counts as a failure. The hub does not follow redirects.
+- A queued message that fails is tried again after 10 seconds, 30 seconds, 2 minutes, 10 minutes and 30 minutes, or later when you send `Retry-After` in seconds, at most an hour. A `3xx` or `4xx` status other than `408` and `429` is not tried again. A message can arrive twice when the hub stops right after you answered.
 - The hub waits at most 10 seconds. It does not read your answer's body.
 
 ## Fields
@@ -32,6 +33,10 @@ Each entry of `alerts` has a `title` and may have the fields below. Its `title`,
 A field that has no value is left out. New fields and new events may be added later, so ignore what you do not know.
 
 ## Events
+
+Queued messages of one urgency arrive in the order they are due. An alert with `urgency` `wake` goes ahead of everything else on its channel, and a message that waits for another try holds back only its own urgency. A recovery goes with `today` here.
+
+One channel gets at most 30 queued messages a minute. The rest then arrive as one message without `alerts` for each urgency, `wake` first, whose `title` is like `70 more alerts, open the dashboard`. Its `event` is `firing`, or `resolved` when every one of them is a recovery.
 
 ### `firing`
 

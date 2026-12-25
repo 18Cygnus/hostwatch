@@ -66,7 +66,9 @@ func SaveChannel(ctx context.Context, tx *sqlitex.Tx, c Channel) error {
 			secret_hints_json, enabled, default_urgencies, created_by, created_at, updated_at)
 		VALUES (?1, ?2, ?3, ?4, nullif(?5, ''), ?6, ?7, ?8, ?9, ?10, nullif(?11, ''), ?12, ?13)
 		ON CONFLICT (id) DO UPDATE SET name = ?2, config_enc = ?4, key_id = nullif(?5, ''), needs_reentry = ?6, summary = ?7,
-			secret_hints_json = ?8, enabled = ?9, default_urgencies = ?10, updated_at = ?13`,
+			secret_hints_json = ?8, enabled = ?9, default_urgencies = ?10, updated_at = ?13,
+			last_test_at = iif(config_enc IS ?4, last_test_at, NULL), last_test_ok = iif(config_enc IS ?4, last_test_ok, NULL),
+			last_error = iif(config_enc IS ?4, last_error, NULL), last_error_at = iif(config_enc IS ?4, last_error_at, NULL)`,
 		c.ID, c.Name, c.Type, c.ConfigEnc, c.KeyID, c.NeedsReentry, c.Summary, string(hints), c.Enabled, string(urgencies),
 		c.CreatedBy, c.CreatedAt, c.UpdatedAt)
 	return err
