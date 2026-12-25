@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.0-alpha.2
+
+- Uptime checks: the hub asks a website (HTTP and HTTPS), a TCP port or a server (ping) on a schedule, and the Uptime checks page shows uptime over 24 hours, 7 and 90 days, response times, certificate expiry and a Run now button.
+- **Add host** can ping the new host from the hub.
+- Ping needs the permission to open ping sockets. **Updating a hub with systemd:** run once on the hub's machine, then restart the hub.
+
+  ```sh
+  echo 'net.ipv4.ping_group_range = 0 2147483647' | sudo tee /etc/sysctl.d/60-hostwatch-ping.conf
+  sudo sysctl --system
+  ```
+
+  **With Docker Compose** the `compose.yaml` of 0.1.0-alpha.1 already has it under `sysctls`. A file you wrote yourself needs `net.ipv4.ping_group_range: "0 2147483647"` there.
+
 ## 0.1.0-alpha.1
 
 The first release you can install. It is an alpha: **there are no alerts, no notifications, no uptime checks and no backups yet**, and the next version may need a fresh install.
