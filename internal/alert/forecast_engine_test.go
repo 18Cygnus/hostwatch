@@ -514,3 +514,14 @@ func TestFR_METRIC_08_L8_TheMountThatFillsFirstIsTheOneNamed(t *testing.T) {
 	full.wait(6 * time.Minute)
 	full.want("SELECT note FROM incidents", "Mount: /srv")
 }
+
+func TestFR_ALERT_04_L8_4_ADiskThatHoversAroundFullIsOneIncident(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.filling("a", 98.5, 0)
+	w.follow(h, 100*time.Minute, func(m int) float64 { return 98.85 + 0.35*math.Sin(float64(m)/40*2*math.Pi) })
+	w.want("SELECT count(*) FROM incidents", "1")
+	w.follow(h, 10*time.Minute, func(int) float64 { return 90 })
+	w.want(forecastIncidents, "resolved")
+}

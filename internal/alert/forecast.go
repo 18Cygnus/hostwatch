@@ -34,6 +34,7 @@ type Fill struct {
 	UsedPct float64
 	Left    time.Duration
 	Full    bool
+	Near    bool
 	Trusted bool
 	rate    float64
 }
@@ -68,6 +69,12 @@ func until(free, rate float64) time.Duration {
 type forecasted struct {
 	at    time.Duration
 	fills []Fill
+}
+
+func (f *Fill) measure(used, free int64) {
+	limit := used / fullPct
+	f.Full, f.Near = used > 0 && free <= limit, used > 0 && free <= clearMargin*limit
+	f.Left = until(float64(free), f.rate)
 }
 
 func recentHalf(points []storemetrics.DiskPoint) []storemetrics.DiskPoint {
@@ -122,7 +129,7 @@ func fit(mount string, points []storemetrics.DiskPoint) Fill {
 	last := points[len(points)-1]
 	f := Fill{Mount: mount, UsedPct: 100 * float64(last.Used) / float64(last.Total), Trusted: spreadOut(points),
 		rate: min(bytesPerSecond(points), bytesPerSecond(recentHalf(points)))}
-	f.Full, f.Left = f.UsedPct >= fullPct, until(float64(last.Total)-float64(last.Used), f.rate)
+	f.measure(last.Used, last.Total-last.Used)
 	return f
 }
 
@@ -173,8 +180,7 @@ func (e *Engine) fills(hostID string) []Fill {
 	if now-last.at <= sampleMaxAge {
 		for i := range fills {
 			if s, ok := last.mounts[fills[i].Mount]; ok {
-				fills[i].Full = s.used > 0 && s.free <= s.used/fullPct
-				fills[i].Left = until(float64(s.free), fills[i].rate)
+				fills[i].measure(s.used, s.free)
 			}
 		}
 	}
@@ -209,7 +215,7 @@ func (p *DiskForecastParams) judge(fills []Fill) (v verdict, soonest Fill) {
 			if v != breach || f.Left < soonest.Left {
 				v, soonest = breach, f
 			}
-		case f.UsedPct >= float64(p.MinUsedPct-clearMargin) && f.Left <= clearAt && v == calm:
+		case v == calm && (f.Near || f.UsedPct >= float64(p.MinUsedPct-clearMargin) && f.Left <= clearAt):
 			v = between
 		}
 	}
