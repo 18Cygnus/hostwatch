@@ -248,7 +248,7 @@ If no admin can sign in at all, make a new one with `user create-admin --email y
 
 From a script, give the password as one line on standard input, from a file only you can read: `hw user reset-password --email you@example.net < password-file`. With Docker add `-T` after `run`. There is no flag for the password, so it cannot end up in your shell history or in the process list.
 
-Both commands refuse to run while the hub runs. After an update, start the new version once before using them. If they say `metrics.db` cannot be opened, start `hw hub --reset-metrics` once, which throws the charts away.
+Both commands refuse to run while the hub runs; with Docker, `Address already in use` from `docker compose run` means the hub was not stopped. After an update, start the new version once before using them. If they say `metrics.db` cannot be opened, start `hw hub --reset-metrics` once, which throws the charts away.
 
 ## A mistyped public URL
 
