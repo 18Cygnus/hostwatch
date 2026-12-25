@@ -120,6 +120,10 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +  .top-acts .seg.atabs{display:flex;order:1;flex:1 0 100%;margin-bottom:8px}.top-acts .seg.atabs .btn{flex:1;justify-content:center;text-align:center}
 ```
 ```diff css/app.css
+-  .strip.ustrip{grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 14px}
++  .strip.ustrip{grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 14px}.ustrip .stat:nth-child(2n){border-right:0}.ustrip .stat:nth-child(-n+2){border-bottom:1px solid var(--line)}
+```
+```diff css/app.css
 +.boot-fail{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;z-index:200;visibility:hidden;animation:boot-fail 0s 4s forwards}
 +@keyframes boot-fail{to{visibility:visible}}
 +.hub-wait{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;color:var(--muted);visibility:hidden;animation:boot-fail 0s 2s forwards}

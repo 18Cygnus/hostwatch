@@ -242,3 +242,14 @@ test('FR_UI_01 U5_10 on a phone a name takes two lines, the time leaves the row 
   await expect(row).not.toContainText('http://');
   await expect(row.locator('.u-name .mono')).toContainText(`${lan}:4184`);
 });
+
+test('FR_UI_01 U5_10 on a phone the four numbers stand two by two', async ({ page }) => {
+  await onPhone(page);
+  await page.goto('/#/uptime');
+  const stats = page.locator('.ustrip .stat');
+  await expect(stats).toHaveCount(4);
+  const [first, second, third] = await Promise.all([0, 1, 2].map((i) => stats.nth(i).boundingBox()));
+  expect(second!.y).toBe(first!.y);
+  expect(third!.y).toBeGreaterThanOrEqual(first!.y + first!.height);
+  expect(third!.x).toBe(first!.x);
+});
