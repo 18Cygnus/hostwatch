@@ -780,3 +780,11 @@ test('FR_CHECK_06 U5_7 a slow check whose limit was removed does not name an emp
   await paneReady(a, 'a');
   assert.match(a.text('.u-kick'), /^Slow ?every/);
 });
+
+test('FR_UI_01 U5 the host detail says it is loading before it says there are no checks', async (t) => {
+  const a = await open(t, { hosts: [host('web-1')], hash: '#/overview', setup: (hub) => { hub.routes['GET /api/v1/hosts/hst_web-1/series'] = () => new Promise(() => {}); } });
+  await a.app.go('#/overview/hst_web-1');
+  await until(() => a.$('.hc-card'), 'the card');
+  assert.match(a.text('.hc-card'), /Loading…/);
+  assert.doesNotMatch(a.text('.hc-card'), /No external uptime checks/);
+});
