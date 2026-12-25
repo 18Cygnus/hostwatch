@@ -717,12 +717,15 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await expect(drawer(page)).toBeVisible();
     await page.waitForTimeout(500);
     const input = page.locator('.udet .ach.ed input').first();
-    await input.evaluate((e: HTMLInputElement) => (e.value = '8500'));
-    const box = (await input.boundingBox())!;
     const carets: number[] = [];
-    for (const x of [box.x + 1, box.x + box.width - 1]) {
-      await input.evaluate((e: HTMLInputElement) => e.blur());
-      await page.touchscreen.tap(x, box.y + box.height / 2);
+    for (const side of [0, 1]) {
+      await input.evaluate((e: HTMLInputElement) => {
+        e.blur();
+        e.value = '8500';
+        e.setSelectionRange(2, 2);
+      });
+      const box = (await input.boundingBox())!;
+      await page.mouse.click(side ? box.x + box.width - 2 : box.x + 2, box.y + box.height / 2);
       await page.waitForTimeout(400);
       carets.push(await input.evaluate((e: HTMLInputElement) => e.selectionStart!));
     }
