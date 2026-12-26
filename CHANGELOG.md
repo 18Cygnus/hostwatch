@@ -6,6 +6,7 @@
 - Backups through the API: list them, back up now, check an archive, download it (signed-in admin only) and change the settings. The Backups page is not in this version yet, and neither is copying to S3.
 - Restore: `hw restore --from <backup file>` puts a backup back into a stopped hub. It keeps the database that was there, revokes sessions, enrollment tokens, invites and API tokens, and for ten minutes reports no server offline and repeats no earlier alert. See [The hub is gone. Now what?](docs/deploy/restore.md). Restoring straight from S3 is not possible yet.
 - Heartbeat: the hub calls a URL of your choice every 60 seconds while it can still raise and send alerts, so a service outside tells you when it stops. There is no screen for it yet; see [Heartbeat](docs/deploy/hub.md#heartbeat).
+- **Disk will fill** now works: the hub forecasts each mount every minute, alerts when a disk that keeps growing will be full within hours or has almost no space left, and the Disk card says when.
 
 ## 0.1.0-alpha.2
 

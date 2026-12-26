@@ -376,13 +376,16 @@ func (s *Service) archive(ctx context.Context, run storeconfig.BackupRun) (sum s
 	}
 	final := s.resolve(*run.LocalPath)
 	dir := filepath.Dir(final)
-	fresh := false
+	claim := false
 	if dir == filepath.Join(s.dataDir, defaultFolder) {
-		if fresh, err = s.makeDefault(dir); err != nil {
+		if claim, err = s.makeDefault(dir); err == nil && !claim {
+			claim, err = s.unused(ctx, dir)
+		}
+		if err != nil {
 			return "", 0, 0, err
 		}
 	}
-	if err := s.mark(ctx, dir, fresh); err != nil {
+	if err := s.mark(ctx, dir, claim); err != nil {
 		return "", 0, 0, err
 	}
 	stem := strings.TrimSuffix(final, ".tar.gz")
@@ -432,74 +435,39 @@ func (s *Service) makeDefault(dir string) (fresh bool, err error) {
 	return false, nil
 }
 
-type unmarked struct{ tag string }
+type unmarked struct{ file string }
 
 func (u unmarked) Error() string {
-	return "the folder is not marked for this hub although earlier backups should be in it: is its disk mounted? If this is the right folder, put the line " +
-		u.tag + " in a file named " + marker + " in it"
+	return "the folder is not marked for this hub: is its disk mounted? If the disk is back, restart the hub. If this is the right folder, make an empty file named " + u.file + " in it"
 }
 
-func (s *Service) mark(ctx context.Context, dir string, fresh bool) error {
+func (s *Service) mark(ctx context.Context, dir string, claim bool) error {
 	plan, err := s.plan(ctx)
 	if err != nil {
 		return err
 	}
-	mine := tag(plan.InstanceID)
-	path := filepath.Join(dir, marker)
-	hubs, err := os.ReadFile(path)
-	absent := errors.Is(err, fs.ErrNotExist)
-	if err != nil && !absent {
+	name := marker + "-" + tag(plan.InstanceID)
+	path := filepath.Join(dir, name)
+	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if slices.Contains(strings.Fields(string(hubs)), mine) {
-		return nil
+	if !claim {
+		return fmt.Errorf("%s: %w", dir, unmarked{name})
 	}
-	if !fresh && (absent || len(hubs) > 0) {
-		var rows []storeconfig.KeptBackup
-		if err := s.db.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
-			rows, err = storeconfig.KeptBackups(ctx, tx)
-			return err
-		}); err != nil {
-			return err
-		}
-		gone := false
-		for _, row := range rows {
-			archive := s.resolve(row.Path)
-			if filepath.Dir(archive) != dir {
-				continue
-			}
-			if _, err := os.Lstat(archive); err == nil && absent {
-				gone = false
-				break
-			}
-			gone = true
-		}
-		if gone {
-			return fmt.Errorf("%s: %w", dir, unmarked{mine})
-		}
-	}
-	line := mine + "\n"
-	if len(hubs) > 0 && hubs[len(hubs)-1] != '\n' {
-		line = "\n" + line
-	}
-	err = addLine(path, os.O_APPEND, line)
-	if errors.Is(err, fs.ErrPermission) {
-		replacement := path + "-" + mine
-		if err = addLine(replacement, os.O_TRUNC, string(hubs)+line); err == nil {
-			err = os.Rename(replacement, path)
-		}
-	}
-	return err
-}
-
-func addLine(path string, mode int, text string) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|mode, 0o644)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0o600)
 	if err != nil {
 		return err
 	}
-	_, err = f.WriteString(text)
-	f.Chmod(0o644)
-	return errors.Join(err, syncFile(f), f.Close())
+	return errors.Join(syncFile(f), f.Close())
+}
+
+func (s *Service) unused(ctx context.Context, dir string) (bool, error) {
+	var rows []storeconfig.KeptBackup
+	err := s.db.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+		rows, err = storeconfig.KeptBackups(ctx, tx)
+		return err
+	})
+	return !slices.ContainsFunc(rows, func(row storeconfig.KeptBackup) bool { return filepath.Dir(s.resolve(row.Path)) == dir }), err
 }
 
 func realPath(path string) string {

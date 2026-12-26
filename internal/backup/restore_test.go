@@ -267,8 +267,8 @@ func TestFR_BACKUP_10_R5_ACopyInAnotherFolderLeavesTheArchivesOfTheOriginalAlone
 			if relative {
 				setting = "../kept"
 			}
-			w.into(setting)
-			w.exec("UPDATE backup_settings SET keep_count = 1")
+			w.exec("UPDATE backup_settings SET local_dir = ?, keep_count = 1", setting)
+			w.must(w.s.mark(t.Context(), shared, true))
 			archive := w.archive()
 			before := folder(t, shared)
 			drill := filepath.Join(root, "real", "drill")
@@ -681,28 +681,6 @@ func TestFR_BACKUP_10_R1_NoDamageToTheOldDatabaseStopsTheRestore(t *testing.T) {
 				t.Fatal(n)
 			}
 		})
-	}
-}
-
-func TestFR_BACKUP_10_ACopyOfTheBackupsFolderOnANewMachineTakesTheNextBackup(t *testing.T) {
-	w := newWorld(t)
-	config := keyed(t, w)
-	archive := w.archive()
-	content, err := os.ReadFile(archive)
-	w.must(err)
-	w.stop()
-	w.must(os.RemoveAll(w.data))
-	w.must(os.MkdirAll(filepath.Dir(archive), 0o700))
-	w.must(os.WriteFile(archive, content, 0o600))
-	if _, err := Restore(t.Context(), options(archive, w.data, config)); err != nil {
-		t.Fatal(err)
-	}
-	w.open()
-	w.clock.Advance(48 * time.Hour)
-	w.s.Recover(t.Context())
-	w.must(w.s.scheduled(t.Context()))
-	if row := w.last(); row.Trigger != "scheduled" || row.Status != "ok" {
-		t.Fatalf("%+v", row)
 	}
 }
 

@@ -104,32 +104,12 @@ func TestFR_BACKUP_04_AnArchiveThatWasRemovedByHandDoesNotCount(t *testing.T) {
 	}
 }
 
-func TestFR_BACKUP_04_B3_ANameInTheListIsNotGivenToALaterBackup(t *testing.T) {
-	w := newWorld(t)
-	w.exec("UPDATE backup_settings SET keep_count = 1")
-	w.must(w.backup())
-	w.must(os.Remove(w.s.resolve(*w.last().LocalPath)))
-	w.must(w.backup())
-	if w.last().LocalPath == nil || !slices.Equal(files(t, w.folder()), []string{filepath.Base(*w.last().LocalPath)}) {
-		t.Fatal("the newest backup was removed in place of the one that was gone", files(t, w.folder()), w.runs())
-	}
-	unrecorded, err := w.s.begin(t.Context(), "scheduled", nil, nil)
-	w.must(err)
-	w.must(w.backup())
-	w.s.Recover(t.Context())
-	for _, r := range w.runs() {
-		if r.ID == unrecorded.ID && r.Status != "failed" {
-			t.Fatalf("a backup that never ran took the archive of another: %+v", r)
-		}
-	}
-}
-
 func TestFR_BACKUP_04_ArchivesOfAnotherFolderAreCountedAndRemovedWhereTheyAre(t *testing.T) {
 	w := newWorld(t)
 	w.exec("UPDATE backup_settings SET keep_count = 2")
 	w.daily(2)
 	other := t.TempDir()
-	w.exec("UPDATE backup_settings SET local_dir = ?", other)
+	w.into(other)
 	w.daily(1)
 	if old, new_ := files(t, w.folder()), files(t, other); len(old) != 1 || len(new_) != 1 {
 		t.Fatal(old, new_)
@@ -250,6 +230,47 @@ func repack(t *testing.T, path string) []byte {
 	content := entries(t, path)
 	content["hostwatch.db"][len(content["hostwatch.db"])-1] ^= 1
 	return pack(t, []string{"hostwatch.db", "manifest.json"}, content)
+}
+
+func TestFR_BACKUP_04_EveryKillBeforeRetentionLeavesOneArchiveMoreUntilABackupFinishes(t *testing.T) {
+	w := newWorld(t)
+	w.exec("UPDATE backup_settings SET keep_count = 2")
+	w.daily(2)
+	for range 2 {
+		w.clock.Advance(time.Hour)
+		run, err := w.s.begin(context.Background(), "manual", nil, nil)
+		w.must(err)
+		_, _, _, err = w.s.archive(context.Background(), run)
+		w.must(err)
+		w.restart()
+	}
+	if got := w.listed(); len(got) != 4 {
+		t.Fatal("two archives that a kill left unpruned:", got)
+	}
+	w.daily(1)
+	if got := w.listed(); len(got) != 2 || !slices.Equal(got, files(t, w.folder())) {
+		t.Fatal(got, files(t, w.folder()))
+	}
+}
+
+func TestFR_BACKUP_04_B3_ANameInTheListIsNotGivenToALaterBackup(t *testing.T) {
+	w := newWorld(t)
+	w.exec("UPDATE backup_settings SET keep_count = 1")
+	w.must(w.backup())
+	w.must(os.Remove(w.s.resolve(*w.last().LocalPath)))
+	w.must(w.backup())
+	if w.last().LocalPath == nil || !slices.Equal(files(t, w.folder()), []string{filepath.Base(*w.last().LocalPath)}) {
+		t.Fatal("the newest backup was removed in place of the one that was gone", files(t, w.folder()), w.runs())
+	}
+	unrecorded, err := w.s.begin(t.Context(), "scheduled", nil, nil)
+	w.must(err)
+	w.must(w.backup())
+	w.s.Recover(t.Context())
+	for _, r := range w.runs() {
+		if r.ID == unrecorded.ID && r.Status != "failed" {
+			t.Fatalf("a backup that never ran took the archive of another: %+v", r)
+		}
+	}
 }
 
 func TestFR_BACKUP_04_B3_AnArchiveThatFailedVerifyDoesNotPushAGoodOneOut(t *testing.T) {

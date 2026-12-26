@@ -349,7 +349,7 @@ func TestFR_BACKUP_02_04_B1_03_KilledAtAnyMomentOfABackupAndItsRetention(t *test
 		w.s.Recover(context.Background())
 		w.laws()
 		where := fmt.Sprintf("seed %d, round %d, at %q", seed, round, event)
-		if after, listed := files(t, w.folder()), w.listed(); !slices.Equal(after, listed) || len(after) == 0 || len(after) > 3 {
+		if after, listed := files(t, w.folder()), w.listed(); !slices.Equal(after, listed) || len(after) == 0 {
 			t.Fatal(where, after, listed)
 		}
 		if scalar[int](w, "SELECT count(*) FROM backup_runs WHERE status = 'running'") != 0 {
@@ -360,6 +360,10 @@ func TestFR_BACKUP_02_04_B1_03_KilledAtAnyMomentOfABackupAndItsRetention(t *test
 			t.Fatal(where, "no good backup is left")
 		}
 		pairsIn(t, path)
+		w.must(w.backup())
+		if after, listed := files(t, w.folder()), w.listed(); !slices.Equal(after, listed) || len(after) != 2 {
+			t.Fatal(where, "a backup that finishes does not leave keep_count archives", after, listed)
+		}
 	}
 	t.Log("kills that left", cut)
 	if cut["temporary"] == 0 || cut["running"] == 0 {

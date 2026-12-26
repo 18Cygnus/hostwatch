@@ -23,7 +23,7 @@ const warnings = `(SELECT json_group_array(w) FROM (
 		AND EXISTS (SELECT 1 FROM metrics.metrics_meta WHERE key = 'heartbeat.last_error')
 	UNION ALL SELECT 'max_hosts_reached' WHERE (SELECT count(*) FROM hosts) >= (SELECT max_hosts FROM hub_settings)))`
 
-const backupStale = `(SELECT enabled AND coalesce(last_success_at, (SELECT created_at FROM hub_settings)) < @now - stale_after_hours * 3600
+const backupStale = `(SELECT enabled AND coalesce(iif(last_success_at > @now + 3600, NULL, last_success_at), (SELECT created_at FROM hub_settings)) < @now - stale_after_hours * 3600
 	FROM backup_settings)`
 
 type StatusInput struct {
@@ -78,7 +78,7 @@ func HubStatus(ctx context.Context, tx *sqlitex.Tx, in StatusInput) (status json
 		'backup', json_object(
 			'last_run_at', `+at("(SELECT max(started_at) FROM backup_runs)")+`,
 			'last_success_at', `+at("b.last_success_at")+`,
-			'last_status', (SELECT status FROM backup_runs ORDER BY started_at DESC LIMIT 1),
+			'last_status', (SELECT status FROM backup_runs ORDER BY rowid DESC LIMIT 1),
 			'stale', json(iif(`+backupStale+`, 'true', 'false')), 'stale_after_hours', b.stale_after_hours),
 		'storage', json_object(
 			'config_db_bytes', (SELECT page_count FROM pragma_page_count()) * (SELECT page_size FROM pragma_page_size()),
