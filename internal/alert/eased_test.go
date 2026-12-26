@@ -60,3 +60,28 @@ func TestFR_ALERT_13_L10_7_AForecastThatEndsSaysHowFullTheDiskIsAndNotThatItReco
 		})
 	}
 }
+
+func TestFR_ALERT_06_L10_1_AReminderGivesTheReadingOfItsOwnDisk(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_almost_full")
+	h := w.host("web")
+	h.up, h.disk, h.extra["/data"] = true, 98, 91
+	phone := ids.New(ids.Channel, w.clock.Now())
+	w.exec("INSERT INTO notification_channels (id, name, type, enabled, key_id, config_enc) VALUES (?, 'phone', 'ntfy', 1, 'test', x'00')", phone)
+	w.exec("INSERT INTO alert_rule_channels (rule_id, channel_id) VALUES (?, ?)", w.rule("disk_almost_full"), phone)
+	w.wait(3 * time.Minute)
+	d := dispatch.New(w.db, w.clock, Silencer{}, func() {}, func(string, any) {}, slog.New(slog.NewTextHandler(testLog{t}, nil)))
+	d.Dispatch(t.Context())
+	w.metric("UPDATE notification_outbox SET state = 'sent'")
+	h.extra["/data"] = 92
+	w.wait(2 * time.Minute)
+	w.exec("UPDATE incidents SET next_repeat_at = ?", w.clock.Now().Unix())
+	d.Dispatch(t.Context())
+	sent := strings.Join(w.metricColumn("SELECT payload_json FROM notification_outbox WHERE kind = 'repeat'"), "\n")
+	for _, part := range []string{`"title":"web disk /data at 92%"`, `"title":"web disk /var at 98%"`} {
+		if !strings.Contains(sent, part) {
+			t.Error("no", part, "in", sent)
+		}
+	}
+}
