@@ -174,6 +174,11 @@ The next hunk is ARY-90: a select list is 364 px high at most, not 240, so the s
 -.msel-menu{position:fixed;z-index:95;min-width:180px;max-height:240px;overflow:auto;overscroll-behavior:contain;padding:5px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);transform-origin:top left;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
 +.msel-menu{position:fixed;z-index:95;min-width:180px;max-height:364px;overflow:auto;overscroll-behavior:contain;padding:5px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);transform-origin:top left;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
 ```
+ARY-96: on a phone, the reason a dialog's buttons are held takes its own line above them, instead of a column a few words wide between them. IDs: FR-UI-02.
+
+```diff css/app.css
++@media (max-width:640px){.m-foot .sp:not(:empty){flex-basis:100%;order:-1}.m-foot .sp:not(:empty)+.ghost{margin-left:auto}}
+```
 The U3 hunks go on.
 
 ```diff css/app.css
