@@ -118,11 +118,13 @@ The **Disk will fill** rule wakes you in two cases:
 - a mount keeps growing, is more than 70 % used and will be full within 4 hours;
 - a mount has almost no space left: 1 % or less, and at most 1 GiB.
 
+A mount is one disk or volume of a server, named by the folder it appears at, such as `/` or `/data`.
+
 The forecast is a straight line through the last 6 hours and needs an hour of readings. A full disk is reported without waiting for them. On Linux a full disk can show about 95 % used, because some space is kept for root; the alert takes this into account.
 
 ### A large nightly job can set it off
 
-A backup or another job that takes more than about a quarter of the disk and runs for an hour or longer looks like a disk that is filling up, so it can wake you every night. Under **Alerts**, open **Disk will fill** and either:
+A backup or another job that takes more than about a quarter of the disk and runs for an hour or longer looks like a disk that is filling up, so it can wake you every night. Open **Alert rules** (on a phone it is under **More**), choose **Disk will fill** and either:
 
 - raise the number in **only once it is above**, to more than the disk reaches during the job; or
 - choose **Tell me today** or **Just log it** instead of **Wake me up**.
@@ -136,6 +138,7 @@ Both change the rule for every server it watches.
 - On a server added a short while ago, a cycle longer than the readings (a log rotated every few hours) looks like growth.
 - A disk that grows in steps, for example once an hour, may never alert if the rule waits longer than 20 minutes.
 - If a mount with an open alert can no longer be read, because it was unmounted or hangs, the alert stays open until the mount is read again or you press **Mark resolved**.
+- After the hub restarts, a mount that was removed in the last 6 hours also counts as unreadable, so an open alert for another mount of that server may recover only when those 6 hours are over.
 - A server has one **Disk will fill** alert at a time, for the mount that fills first. While it is open, a second mount sends no message of its own. After **Mark resolved** the rule stays quiet for that server until none of its mounts is a problem, and for an unmounted disk that can take 6 hours. **Disk almost full** works the same way, so look at the other mounts before you press it.
 
 ## Ping checks
