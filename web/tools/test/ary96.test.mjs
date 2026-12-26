@@ -587,3 +587,12 @@ test('FR_AUTH_02 ARY96_I4 the palette and the More sheet of one account are not 
     assert.equal(!!a.$('.app').inert, false);
   }
 });
+
+test('FR_ALERT_11 ARY96_I4 Save on a channel deleted meanwhile says so and closes', async (t) => {
+  const a = await at(t, 'Edit channel');
+  await typed(a, 'Edit channel');
+  a.hub.routes['PATCH /api/v1/channels/chn_phone'] = () => problem(404, 'not_found');
+  a.$('#ch-save').click();
+  await until(() => a.toasts().includes('That channel was deleted meanwhile.'), 'the message');
+  assert.equal(a.modalOpen(), false);
+});
