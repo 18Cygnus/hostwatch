@@ -176,6 +176,7 @@ A few things stay on the machine, among them your copies of the master key: see 
 
 - [docs/deploy/hub.md](docs/deploy/hub.md): settings, files, other ways to get HTTPS, problems.
 - [docs/deploy/agent.md](docs/deploy/agent.md): the agent.
+- [docs/deploy/restore.md](docs/deploy/restore.md): the hub is gone, now what.
 - [docs/privacy.md](docs/privacy.md): every connection hostwatch makes. There is no telemetry.
 
 The design documents (requirements, data model, API, agent protocol, threat model, build plan) are kept outside the repository for now. The machine contracts the code reads are in `spec/`.

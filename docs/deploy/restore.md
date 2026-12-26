@@ -1,0 +1,201 @@
+# The hub is gone. Now what?
+
+Your servers are fine. The agents only send numbers to the hub; while it is away they keep trying, and they come back by themselves. You do not have to touch them.
+
+This page is for hubs newer than 0.1.0-alpha.1, which make their own backups and have `hw restore`.
+
+## Find three things first
+
+1. **A backup:** a file named `backup-<date>T<time>Z-<8 characters>.tar.gz`. The time in the name is UTC. The hub keeps them in `backups/` in its data folder, unless you chose another folder. If that machine is gone, use the copy you [kept elsewhere](hub.md#backups).
+2. **The recovery key:** 52 characters in groups of four, from your password manager.
+3. **The address of the old hub**, for example `hub.example.net`. Agents and sign-in only work at that address.
+
+No backup file? Then go to [There is no backup](#there-is-no-backup). No recovery key? Carry on, and read [The recovery key is lost](#the-recovery-key-is-lost).
+
+Now pick one:
+
+- The machine is gone, or you are moving: [A new machine](#a-new-machine).
+- The machine is fine, the database is damaged or an update went wrong: [The same machine](#the-same-machine).
+
+## A new machine
+
+### With systemd
+
+1. Point the DNS name at the new machine.
+2. Install the hub with the commands of [With systemd](../../README.md#with-systemd), Caddy included. It starts empty. **Do not create an account in it.** Stop it:
+
+   ```sh
+   sudo systemctl stop hostwatch-hub
+   ```
+
+3. Put the recovery key in place. Run this, paste the key, press Enter:
+
+   ```sh
+   read -r -p 'Recovery key: ' KEY
+   printf '%s\n' "$KEY" | sudo -u hostwatch sh -c 'umask 077; cat > /etc/hostwatch/master.key'
+   unset KEY
+   ```
+
+4. Copy the backup file to the machine, then restore it. Put its name in place of `backup-FILE.tar.gz`:
+
+   ```sh
+   sudo install -o hostwatch -g hostwatch -m 0600 backup-FILE.tar.gz /var/lib/hostwatch/restore-me.tar.gz
+   sudo -u hostwatch hw restore --from /var/lib/hostwatch/restore-me.tar.gz
+   ```
+
+5. It prints when the backup was made, who can sign in and what was revoked. Start the hub within ten minutes:
+
+   ```sh
+   sudo systemctl start hostwatch-hub
+   sudo rm /var/lib/hostwatch/restore-me.tar.gz
+   ```
+
+Now go to [Check it](#check-it).
+
+### With Docker Compose
+
+1. Point the DNS name at the new machine.
+2. Set up the folder with `compose.yaml` and `Caddyfile` as in [With Docker Compose](../../README.md#with-docker-compose), with your name in the `Caddyfile`. **Do not run `docker compose up` yet.**
+3. In that folder, put the recovery key in place. Run this, paste the key, press Enter:
+
+   ```sh
+   docker compose create hub
+   read -r -p 'Recovery key: ' KEY
+   (umask 077; printf '%s\n' "$KEY" > master.key)
+   unset KEY
+   sudo chown 65532:65532 master.key
+   docker compose cp -a master.key hub:/etc/hostwatch/master.key
+   sudo rm master.key
+   ```
+
+4. Copy the backup file into the same folder and restore it. Put its name in place of `backup-FILE.tar.gz`:
+
+   ```sh
+   mkdir -m 700 restore
+   cp backup-FILE.tar.gz restore/backup.tar.gz
+   chmod 644 restore/backup.tar.gz
+   docker compose run --rm --no-deps -v "$PWD/restore/backup.tar.gz:/tmp/backup.tar.gz:ro" hub restore --from /tmp/backup.tar.gz
+   ```
+
+   The folder `restore` keeps others on the machine away from the copy.
+
+5. It prints when the backup was made, who can sign in and what was revoked. Start the hub within ten minutes:
+
+   ```sh
+   docker compose up -d
+   rm restore/backup.tar.gz && rmdir restore
+   ```
+
+Now go to [Check it](#check-it).
+
+## The same machine
+
+You do not have to move or delete the database. `hw restore` keeps it as `hostwatch.db.before-restore-<time>` next to the new one.
+
+After an update that went wrong, pick the newest backup made before the update, and first install the version you had before.
+
+### With systemd
+
+```sh
+sudo systemctl stop hostwatch-hub
+sudo sh -c 'ls -lt /var/lib/hostwatch/backups/'
+```
+
+Pick a file from the list and put its name in place of `backup-FILE.tar.gz`:
+
+```sh
+sudo -u hostwatch hw restore --from /var/lib/hostwatch/backups/backup-FILE.tar.gz
+sudo systemctl start hostwatch-hub
+```
+
+### With Docker Compose
+
+In the folder that holds `compose.yaml`:
+
+```sh
+docker compose stop hub
+docker compose cp hub:/var/lib/hostwatch/backups ./backups-copy
+ls -lt backups-copy
+```
+
+Pick a file from the list and put its name in place of `backup-FILE.tar.gz`:
+
+```sh
+docker compose run --rm --no-deps hub restore --from /var/lib/hostwatch/backups/backup-FILE.tar.gz
+docker compose up -d
+```
+
+If the hub then logs `metrics.db: database was written by a newer hostwatch`, run it once with `--reset-metrics`. The charts start again; nothing else is lost.
+
+- systemd: `sudo -u hostwatch hw hub --reset-metrics`, wait for `msg=ready`, press Ctrl-C, then `sudo systemctl start hostwatch-hub`.
+- Docker: `docker compose run --rm --no-deps hub hub --reset-metrics`, wait for `msg=ready`, press Ctrl-C, then `docker compose up -d`.
+
+## Check it
+
+1. Open `https://hub.example.net` and sign in with your old password. Everyone has to sign in again.
+2. For ten minutes no server is reported offline. After that, the ones that really are down are.
+3. The banner says when the backup was made. **Everything revoked after that time works again**, so look through:
+   - **Users:** remove or disable whoever should not be there any more.
+   - **Hosts:** delete the ones you had removed; their agents can send again until you do.
+4. Make new API tokens, enrollment tokens and invites if you need them. The old ones are revoked.
+5. A server added after the backup is not there, and its agent is refused. [Register it again](#register-a-server-again).
+6. Send a test message from each channel.
+
+The charts of the lost machine do not come back: they are not in a backup.
+
+## Register a server again
+
+For a server whose agent the hub refuses. In the hub, choose **Add host** and copy the token, which starts with `hwe_`. On that server, with your address and token:
+
+```sh
+sudo runuser -u hostwatch-agent -- /usr/local/bin/hw agent enroll --hub https://hub.example.net --token hwe_... --force
+sudo systemctl restart hostwatch-agent
+```
+
+With a Docker agent, in the folder of its `compose.yaml`: put the new token in the `HW_TOKEN` line, then `docker compose down -v && docker compose up -d`.
+
+## The recovery key is lost
+
+Restore the same way and skip the key. Hosts, rules, incidents and users come back. The hub cannot read the tokens and addresses it had stored: the notification channels and the heartbeat URL ask to be entered again, and **send nothing until you do**. The banner lists them.
+
+If you find the key later, put it in place as above and restart the hub.
+
+## There is no backup
+
+Install a new hub, make the account, set up channels and rules again, and [register each server again](#register-a-server-again). Then set up [copies of your backups](hub.md#backups), so this is the last time.
+
+## Try it before you need it
+
+This restores the newest backup into a temporary folder next to the running hub, starts it for 15 seconds on another port and removes it. The real hub is not touched. Without the recovery key the test hub cannot send messages or call your heartbeat URL; do not copy `master.key` into it. It does run your uptime checks.
+
+With systemd:
+
+```sh
+T=$(sudo -u hostwatch mktemp -d)
+sudo -u hostwatch mkdir "$T/etc" "$T/data"
+ARC=$(sudo sh -c 'ls -1t /var/lib/hostwatch/backups/backup-*.tar.gz | head -n1')
+sudo -u hostwatch hw restore --from "$ARC" --config-dir "$T/etc" --data-dir "$T/data"
+sudo -u hostwatch timeout 15 hw hub --config-dir "$T/etc" --data-dir "$T/data" --listen 127.0.0.1:18080 &
+sleep 5
+curl -s http://127.0.0.1:18080/healthz; echo
+wait
+sudo -u hostwatch find "$T" -delete
+```
+
+It worked when `restore` shows your users and the number of hosts, and `curl` prints `{"status":"ok"}`.
+
+## When `hw restore` says no
+
+It changes nothing when it refuses or fails.
+
+| It says | Do this |
+|---|---|
+| `stop the hub first` | Stop the hub, then run it again |
+| `run the command as that user` | Put the `sudo -u` it names in front |
+| `permission denied` for the backup file | Copy the file where the hub's user can read it, as in [A new machine](#a-new-machine) |
+| `the data folder ... does not exist` | Check `--data-dir`. Nothing is created for a mistyped folder |
+| `written by a newer hostwatch` | Install the newest version of hostwatch and run it again |
+| `not a hostwatch archive`, `is damaged`, `unexpected EOF`, `gzip: invalid header` | The file is broken or not a backup. Take another one |
+| `no space left on device`, `database or disk is full` | Free space on the disk of the data folder |
+
+`hw restore --help` lists the options: `--keep-api-tokens` leaves API tokens working, `--grace 1h` waits longer before servers are reported offline.

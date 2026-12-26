@@ -59,7 +59,7 @@ func TestNFR_19_R0_01_LinksIntoTheGuidesReachAHeading(t *testing.T) {
 		return out
 	}
 	link := regexp.MustCompile(`\]\(([^)#:]*)#([^)]+)\)`)
-	for _, from := range []string{"../README.md", "../docs/deploy/hub.md", "../docs/deploy/agent.md"} {
+	for _, from := range []string{"../README.md", "../docs/deploy/hub.md", "../docs/deploy/agent.md", "../docs/deploy/restore.md"} {
 		data, err := os.ReadFile(from)
 		if err != nil {
 			t.Fatal(err)

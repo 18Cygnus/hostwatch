@@ -45,9 +45,15 @@ With Docker:
 docker compose exec hub /hw master-key show
 ```
 
+## Backups
+
+Versions after 0.1.0-alpha.1 back up the database by themselves, every night and before an upgrade that changes it, into `backups/` in the data folder. To bring a hub back from one of those files, see [The hub is gone. Now what?](restore.md).
+
+A backup on the same disk as the hub is lost with that disk. Copy the files to another machine regularly, for example with `rsync` as root, and keep the recovery key in your password manager: it is not in a backup. The files hold emails, password hashes, host names and addresses, so keep them private. With Docker, `docker compose cp hub:/var/lib/hostwatch/backups ./backups` gets them out of the volume.
+
 ## Backing up by hand
 
-There is no built-in backup yet. Stop the hub, so the databases are complete, copy both folders, and move the copies to another machine. Treat them like a password: the config copy holds the master key.
+This is how to copy a whole hub, charts included, and the only way with 0.1.0-alpha.1. Stop the hub, so the databases are complete, copy both folders, and move the copies to another machine. Treat them like a password: the config copy holds the master key.
 
 With systemd:
 
@@ -69,6 +75,8 @@ docker compose start hub
 ```
 
 ## Restoring a copy
+
+This is for the two copies of [Backing up by hand](#backing-up-by-hand). For a `backup-....tar.gz` file, see [The hub is gone. Now what?](restore.md) instead.
 
 **This deletes what the hub holds now.** Hosts added after the copy was made have to be added again.
 
@@ -95,7 +103,7 @@ docker compose up -d
 
 ## Going back to an older version
 
-A newer version may change the database so that the older one refuses to start. To go back, install the older version the way you [update](../../README.md#update), with the older version number, and then restore the copy you made before the update.
+A newer version may change the database so that the older one refuses to start. To go back, install the older version the way you [update](../../README.md#update), with the older version number, and then restore the backup made before the update, see [The same machine](restore.md#the-same-machine). Coming from 0.1.0-alpha.1, restore the copy you made by hand.
 
 ## What removing leaves behind
 
