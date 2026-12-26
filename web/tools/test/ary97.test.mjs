@@ -306,3 +306,16 @@ test('FR_INC_05 ARY97_5 a sentence that is being selected is left alone', async 
   a.push(92.5);
   await until(() => a.text('.story .lede').includes('now 92.5%'), 'the new reading');
 });
+
+test('FR_INC_05 ARY97_1 a value beside a line is written so that it stays on its side of it, everywhere the same', async (t) => {
+  const { sentence, row, call } = await words(t);
+  const short = (i) => call('incidentShort', i, online(), undefined, NOW);
+  for (const [value, shown] of [[80.04, '80.04%'], [89.96, '89.96%'], [90.04, '90.04%'], [85.04, '85%']]) {
+    const i = disk({ current_value: value });
+    assert.ok(sentence(i, online()).includes(`${shown}`), sentence(i, online()));
+    assert.equal(row(i, online()), `when it opened, now ${shown}`);
+    assert.equal(short(i), `disk ${shown}`);
+  }
+  assert.match(sentence(disk({ threshold: 90, clear_threshold: 95, current_value: 93 }), online()), /^Now 93% used\./);
+  assert.match(sentence(disk({ current_value: 96, clear_threshold: 95 }), online()), /^Still above 90%: now 96%\./);
+});

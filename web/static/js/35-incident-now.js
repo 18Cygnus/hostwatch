@@ -22,11 +22,12 @@ const heardNow = (i, host) => i.rule.kind === 'host_offline' && host?.presence.s
 const noNews = (i, host, read, now) => SERVER_KINDS.includes(i.rule.kind) && (read.value == null || host?.presence.state === 'offline' || now - read.at > NO_NEWS_MS);
 
 const below = i => i.metric_key === 'mem_available';
-function pctText(v, level){
+function pctText(v, ...levels){
   let places = 1;
-  while (places < 4 && v !== level && Number(v.toFixed(places)) === level) places++;
+  while (places < 4 && !levels.includes(v) && levels.includes(Number(v.toFixed(places)))) places++;
   return `${Number(v.toFixed(places))}%`;
 }
+const readText = (i, v) => pctText(v, i.threshold, i.clear_threshold);
 function lasted(ms){
   const minutes = Math.floor(ms / 60000), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24);
   return minutes < 1 ? 'less than a minute' : hours < 1 ? `${minutes} min` : days < 1 ? [`${hours} h`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(' ')
@@ -44,19 +45,19 @@ const saysItself = i => i.status !== 'resolved' && i.lede?.endsWith('press Mark 
 function noNewsText(i, host, read, unit, rest){
   const name = i.host?.name ?? 'this server', source = i.mount && host?.presence.state === 'online' ? `disk ${i.mount} on ${name}` : name;
   return read.value == null ? [`No current reading from ${source}. ${rest}`]
-    : [`No new data from ${source} since ${whenText(read.at)}. The last reading was `, `${pctText(read.value, i.threshold)}${unit}`, `. ${rest}`];
+    : [`No new data from ${source} since ${whenText(read.at)}. The last reading was `, `${readText(i, read.value)}${unit}`, `. ${rest}`];
 }
 const NOW_TEXT = {
   metric_threshold(i, host, read, now){
     const unit = UNITS[i.metric_key], opened = i.observed_value;
     if (unit === undefined || opened == null) return null;
-    const first = `${pctText(opened, i.threshold)}${unit}`;
-    if (i.status === 'resolved') return [`It was ${first} when this opened${recovered(i, ', and it recovered')}.`];
-    const clears = clearsAt(i), rest = `It was ${pctText(opened, i.threshold)} when this opened${clears ? `, and it ${clears}` : ''}.`;
+    const first = readText(i, opened);
+    if (i.status === 'resolved') return [`It was ${first}${unit} when this opened${recovered(i, ', and it recovered')}.`];
+    const clears = clearsAt(i), rest = `It was ${first} when this opened${clears ? `, and it ${clears}` : ''}.`;
     if (noNews(i, host, read, now)) return noNewsText(i, host, read, unit, rest);
-    const over = below(i) ? read.value < i.threshold : read.value > i.threshold;
-    if (over) return [`Still ${below(i) ? 'below' : 'above'} ${i.threshold}%${below(i) ? ' available' : ''}: now `, pctText(read.value, i.threshold), `. ${rest}`];
-    return [{cpu: 'CPU now ', disk: 'Now ', mem_available: 'Now '}[i.metric_key], `${pctText(read.value, i.clear_threshold)}${unit}`, `. ${rest}`];
+    const levels = [i.threshold, i.clear_threshold ?? i.threshold], value = readText(i, read.value);
+    if (below(i) ? read.value < Math.min(...levels) : read.value > Math.max(...levels)) return [`Still ${below(i) ? 'below' : 'above'} ${i.threshold}%${below(i) ? ' available' : ''}: now `, value, `. ${rest}`];
+    return [i.metric_key === 'cpu' ? 'CPU now ' : 'Now ', `${value}${unit}`, `. ${rest}`];
   },
   disk_forecast(i, host, read, now){
     if (i.observed_value == null) return null;
@@ -108,7 +109,7 @@ function incidentNow(i, host, result, now){
     case 'disk_forecast': {
       if (read.value == null) return null;
       const said = noNews(i, host, read, now) ? 'last read' : 'now';
-      const value = `${pctText(read.value, i.threshold)}${i.rule.kind === 'disk_forecast' ? ' used' : ''}`;
+      const value = `${readText(i, read.value)}${i.rule.kind === 'disk_forecast' ? ' used' : ''}`;
       return i.rule.kind === 'disk_forecast' ? [`· ${said} `, value] : [`when it opened, ${said} `, value];
     }
     case 'host_offline': return heardNow(i, host) ? ['· ', 'reporting again'] : read.at == null ? null : ['· silent for ', lasted(now - read.at)];
@@ -124,7 +125,7 @@ function incidentShort(i, host, result, now){
     const name = i.metric_key === 'disk' ? `disk${i.mount && i.mount !== '/' ? ` ${shortMount(i.mount)}` : ''}` : {cpu: 'CPU', mem_available: 'memory'}[i.metric_key];
     if (!name) return null;
     if (read.value == null) return `no ${name} reading`;
-    const value = pctText(read.value, i.threshold), said = noNews(i, host, read, now) ? 'last read ' : '';
+    const value = readText(i, read.value), said = noNews(i, host, read, now) ? 'last read ' : '';
     return below(i) ? `${said}${value} memory available` : `${name} ${said}${value}`;
   }
   if (heardNow(i, host)) return 'reporting again';
@@ -227,7 +228,7 @@ function incidentChartHTML(chart, incident, read){
           ${level(threshold, zoneInk, '4 4')}${level(clear !== threshold ? clear : null, 'var(--ok)', '2 4')}
           <g class="draw"><path data-m="inc-area" d="${areaPath(shifted, CHART_W, CHART_H, span)}" style="fill:var(--text);opacity:.04"/>
           <path data-m="inc-line" d="${linePath(shifted, CHART_W, CHART_H, span)}" fill="none" style="stroke:var(--text)" stroke-width="1.75" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></g></svg>
-        ${marks.map((m, n) => html`<div class="mark ${m.name}${m.x > .8 ? ' end' : m.x < .12 ? ' start' : ''}${close && n === 1 ? ' under' : ''}" style="left:${at(m.x)};top:${at(m.y)}"><i></i><span class="num">${pctText(m.value, m.name === 'opened' ? threshold : clear)}<span class="sr"> ${m.said}</span></span></div>`)}
+        ${marks.map((m, n) => html`<div class="mark ${m.name}${m.x > .8 ? ' end' : m.x < .12 ? ' start' : ''}${close && n === 1 ? ' under' : ''}" style="left:${at(m.x)};top:${at(m.y)}"><i></i><span class="num">${pctText(m.value, threshold, clear)}<span class="sr"> ${m.said}</span></span></div>`)}
       </div>
     </div>
     <div class="xaxis mono">${ticks.map(t => html`<span>${t}</span>`)}</div></div>`;
