@@ -76,7 +76,22 @@ func TestFR_ALERT_13_FR_BACKUP_05_TheRuleTheBannerAndTheChecklistJudgeTheCopyToS
 		"only the key was entered again": {func(w *world) { w.s3On(100 * h); w.s3Changed(h, `"s3_secret_key","s3_region"`) }, true, false},
 		"a copy dated far ahead":         {func(w *world) { w.s3On(100 * h); w.backupRun(-2*h, "ok", nil) }, true, false},
 		"a copy dated a little ahead":    {func(w *world) { w.s3On(100 * h); w.backupRun(-30*time.Minute, "ok", nil) }, false, true},
-		"a change dated far ahead":       {func(w *world) { w.s3On(100 * h); w.s3Changed(-2*h, `"s3_enabled"`) }, true, false},
+		"restored with its bucket, the last copy it knows is old": {func(w *world) {
+			w.s3On(100 * h)
+			w.backupRun(37*h, "ok", nil)
+			w.backupRun(13*h, "none", nil)
+			w.exec("UPDATE hub_settings SET restored_at = ?", w.clock.Now().Add(-h).Unix())
+		}, false, true},
+		"restored too long ago and nothing copied since": {func(w *world) {
+			w.s3On(100 * h)
+			w.backupRun(60*h, "ok", nil)
+			w.exec("UPDATE hub_settings SET restored_at = ?", w.clock.Now().Add(-37*h).Unix())
+		}, true, false},
+		"a restore dated far ahead": {func(w *world) {
+			w.s3On(100 * h)
+			w.exec("UPDATE hub_settings SET restored_at = ?", w.clock.Now().Add(2*h).Unix())
+		}, true, false},
+		"a change dated far ahead": {func(w *world) { w.s3On(100 * h); w.s3Changed(-2*h, `"s3_enabled"`) }, true, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
@@ -155,6 +170,22 @@ func TestFR_ALERT_13_FR_BACKUP_05_TheAlertStaysUntilACopyArrives(t *testing.T) {
 	w.wait(time.Minute)
 	w.want("SELECT status FROM incidents", "open")
 	w.s3Changed(0, `"s3_bucket"`)
+	w.wait(20 * time.Minute)
+	w.want("SELECT status FROM incidents", "open")
+	w.backupRun(0, "ok", nil)
+	w.wait(20 * time.Minute)
+	w.want("SELECT status FROM incidents", "resolved")
+}
+
+func TestFR_ALERT_13_FR_BACKUP_05_ARestoreDoesNotSayThatTheCopiesWorkAgain(t *testing.T) {
+	w := newWorld(t)
+	w.only("backup_stale")
+	w.exec("UPDATE backup_settings SET last_success_at = ?", w.clock.Now().Unix())
+	w.s3On(100 * time.Hour)
+	w.backupRun(50*time.Hour, "ok", nil)
+	w.wait(time.Minute)
+	w.want("SELECT status FROM incidents", "open")
+	w.exec("UPDATE hub_settings SET restored_at = ?", w.clock.Now().Unix())
 	w.wait(20 * time.Minute)
 	w.want("SELECT status FROM incidents", "open")
 	w.backupRun(0, "ok", nil)

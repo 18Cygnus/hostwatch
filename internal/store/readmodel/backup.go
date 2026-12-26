@@ -4,8 +4,11 @@ const s3Copied = `(SELECT max(finished_at) FROM backup_runs WHERE s3_status = 'o
 
 const s3Clock = `coalesce(nullif(max(coalesce(` + s3Copied + `, 0), coalesce((SELECT max(ts) FROM audit_events
 	WHERE target_type = 'backup_settings' AND action = 'backup.settings_update' AND ts <= @now + 3600
-		AND EXISTS (SELECT 1 FROM json_each(meta_json, '$.fields') WHERE value IN ('s3_enabled', 's3_endpoint', 's3_bucket', 's3_prefix'))), 0)), 0),
+		AND EXISTS (SELECT 1 FROM json_each(meta_json, '$.fields') WHERE value IN ('s3_enabled', 's3_endpoint', 's3_bucket', 's3_prefix'))), 0),
+	coalesce((SELECT restored_at FROM hub_settings WHERE restored_at <= @now + 3600), 0)), 0),
 	(SELECT created_at FROM hub_settings))`
+
+const s3Fresh = `(SELECT coalesce(` + s3Copied + ` >= @now - stale_after_hours * 3600, FALSE) FROM backup_settings)`
 
 const s3Stale = `(SELECT s3_enabled AND ` + s3Clock + ` < @now - stale_after_hours * 3600 FROM backup_settings)`
 

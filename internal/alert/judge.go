@@ -298,7 +298,7 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, active *readmodel.
 		switch {
 		case local || remote:
 			return breach, nil
-		case lastBackup(p.view, p.wall) > 0 && (!p.view.S3On || p.view.S3Copied):
+		case lastBackup(p.view, p.wall) > 0 && (!p.view.S3On || p.view.S3Fresh):
 			return calm, nil
 		}
 		return between, nil
