@@ -138,6 +138,11 @@ test('FR_SETUP_03 X9 X15 X5 the wizard shows the whole public URL, and a browser
   await page.getByLabel('Email').fill(admin.email);
   await page.getByLabel('Display name').fill('Ada Lovelace');
   await page.getByLabel('Password', { exact: true }).fill(admin.password);
+  await url.fill('nope');
+  await page.getByRole('button', { name: 'Create admin and sign in' }).click();
+  await expect(url).toHaveAttribute('aria-invalid', 'true');
+  await expect.soft(page.getByText('The address your servers use')).toBeVisible();
+  await url.fill(freshOrigin);
   await page.route('**/api/v1/setup/bootstrap', async (route) => {
     const headers = { ...route.request().headers(), origin: freshOrigin };
     const answer = await fetch(route.request().url(), { method: 'POST', headers, body: route.request().postData() });
@@ -147,7 +152,7 @@ test('FR_SETUP_03 X9 X15 X5 the wizard shows the whole public URL, and a browser
   const signInHeading = page.getByRole('heading', { name: 'Sign in' });
   await expect.soft(signInHeading).toBeVisible();
   await expect.soft(page.locator('#gate [role=status]')).toHaveText('Your account is ready. Sign in.', { timeout: 1000 });
-  expect.soft(seen.filter((line) => !/401/.test(line))).toEqual([]);
+  expect.soft(seen.filter((line) => !/401|422/.test(line))).toEqual([]);
   await context.close();
   await fresh.stop();
 });
@@ -1075,6 +1080,10 @@ test('FR_UI_01 ARY_91 S6 the account name is whole, a longer one is read in its 
         return { whole: team.scrollWidth <= team.clientWidth, cut: getComputedStyle(team).textOverflow, title: element('.who').title, buttons: [reach('.tune-btn'), reach('[data-act=theme]')] };
       });
       expect.soft(got, name).toEqual({ whole, cut: 'ellipsis', title: `${name} · admin`, buttons: [tune, theme] });
+      await page.locator('.side-tog').click();
+      await expect(page.locator('.side-foot .who')).toBeHidden();
+      const middles = await page.locator('.side-foot > .av, .side-foot > button').evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map((box) => box.x + box.width / 2));
+      expect.soft(new Set(middles).size, 'one line down the collapsed sidebar').toBe(1);
       await close(page);
     }
   }
@@ -1157,7 +1166,7 @@ test('FR_ALERT_11 ARY_91 S8 the button at the top follows the tab, and nothing b
 });
 
 test('FR_UI_08 ARY_91 S9 the four numbers of a check stand two by two on a phone', async ({ browser }) => {
-  for (const [width, days, rows] of [[1440, 89, [4]], [1024, 89, [4]], [480, 89, [2, 2]], [390, 89, [2, 2]], [360, 89, [2, 2]], [360, null, [3]]] as const) {
+  for (const [width, days, rows] of [[1440, 89, [4]], [1024, 89, [4]], [481, 89, [4]], [480, 89, [2, 2]], [390, 89, [2, 2]], [360, 89, [2, 2]], [360, null, [3]]] as const) {
     const page = await open(browser, width, 900);
     await signIn(page);
     const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
@@ -1169,6 +1178,7 @@ test('FR_UI_08 ARY_91 S9 the four numbers of a check stand two by two on a phone
     await expect(facts).toHaveCount(days === null ? 3 : 4);
     const tops = await facts.evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().y)));
     expect.soft([...new Set(tops)].map((top) => tops.filter((t) => t === top).length), `${width} ${days}`).toEqual(rows);
+    if (rows.length === 2) expect.soft(tops[2] - tops[0] - (await height(facts.first())), `${width}`).toBe(14);
     await close(page);
   }
 });
