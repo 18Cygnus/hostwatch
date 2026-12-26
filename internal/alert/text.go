@@ -129,6 +129,17 @@ var s3Failures = map[string]string{
 	"s3_secret_needs_reentry": "the S3 secret has to be entered again",
 	"s3_folder_missing":       "the backup folder of the hub does not answer",
 	"s3_archive_unreadable":   "the hub could not read the backup file",
+	"s3_http_3xx":             "the storage address redirects elsewhere",
+	"s3_http_4xx":             "the storage refused the request",
+	"s3_http_5xx":             "the storage had an error",
+	"s3_bad_endpoint":         "the storage address cannot be used",
+	"s3_bad_response":         "the storage sent an answer the hub cannot read",
+	"s3_incomplete":           "the transfer was cut off",
+	"s3_interrupted":          "the copy was stopped before it finished",
+	"s3_object_not_found":     "the storage did not find the file",
+	"s3_too_large":            "the storage sent more than expected",
+	"s3_failed":               "it did not go through",
+	"s3_archive_damaged":      "the newest backup on the hub is damaged",
 	"verify_failed":           "the newest backup on the hub is damaged",
 }
 
@@ -136,7 +147,7 @@ func whyNotInS3(code string) string {
 	if code == "" {
 		return ""
 	}
-	return ": " + cmp.Or(s3Failures[code], "the last try ended with "+strings.TrimPrefix(code, "s3_"))
+	return ": " + cmp.Or(s3Failures[code], s3Failures["s3_failed"])
 }
 
 func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig.Alarm {
@@ -200,7 +211,7 @@ func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig
 		a.Lede = fmt.Sprintf("There has been no successful backup for more than %d hours.", params.MaxAgeHours)
 		if s.id == s3Copy {
 			a.Title, a.MetricKey, a.MetricLabel = "Backups to S3 are stale", s3Series.key, s3Series.label
-			a.Runbook = "- Read “When a copy fails” in docs/deploy/s3.md and fix what it names\n- Press Back up now under Settings, then Backups, to try the copy again"
+			a.Runbook = "- Open Settings, then Backups: it says what is wrong with the copy to S3 and what to do\n- Press Back up now there to try again. Each cause is under “When a copy fails” in docs/deploy/s3.md"
 			a.Lede = fmt.Sprintf("No backup has reached S3 for more than %d hours%s.", params.MaxAgeHours, whyNotInS3(p.view.S3Failure))
 		}
 	}
