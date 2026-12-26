@@ -221,3 +221,45 @@ test('FR_UI_03 ARY96_I1 no edit form can be opened before the first load succeed
   await until(() => a.app.run('STORE.state.phase') === 'failed', 'the failed load');
   assert.equal(a.$('[data-act=hostedit], [data-act=aedit], [data-act=uedit], [data-act=chedit]'), null);
 });
+
+for (const name of Object.keys(DIALOGS)) {
+  test(`FR_HUB_07 ARY96_I2 ${name} keeps what was typed through an outage, a sleep, a parked tab and a restarted hub`, async (t) => {
+    const a = await at(t, name);
+    const form = await typed(a, name);
+    const live = () => until(() => a.app.run('LIVE.state') === 'live' && a.hub.streams.at(-1).open, 'live again');
+
+    a.hub.down = true;
+    a.hub.cut();
+    await pause(20);
+    a.sleep(5000);
+    await until(() => a.app.run('LIVE.state') === 'offline', 'offline');
+    form.kept('while the hub was away');
+    a.hub.down = false;
+    a.sleep(10000);
+    await live();
+    form.kept('after the hub came back');
+
+    const streams = a.hub.streams.length;
+    a.sleep(3600000);
+    await until(() => a.hub.streams.length > streams, 'a new stream after the sleep');
+    await live();
+    form.kept('after a sleep');
+
+    a.app.run('(() => { const real = window.setTimeout; let parked; window.setTimeout = (f) => { parked = f; return 0; }; STORE.visibility(true); window.setTimeout = real; parked(); })()');
+    a.sleep(3600000);
+    a.app.run('STORE.visibility(false)');
+    await live();
+    form.kept('after a parked tab');
+
+    a.hub.down = true;
+    a.hub.cut();
+    await pause(1300);
+    a.hub.down = false;
+    a.app.run('STORE.stream.wake()');
+    await live();
+    a.hub.push('resync', { reason: 'server_restart' });
+    await pause(400);
+    form.kept('after the hub restarted');
+    assert.equal(a.gateShown(), false);
+  });
+}
