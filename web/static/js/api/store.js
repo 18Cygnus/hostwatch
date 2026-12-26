@@ -172,7 +172,10 @@ function createStore({client, connect, onChange, reload}) {
         read('incidents', activeIncidents, state.incidents),
       ]);
       if (mine !== session) return;
-      if (state.hub && state.hub.version !== hub.version) return reload();
+      if (state.hub && state.hub.version !== hub.version) {
+        state.me = me;
+        return reload();
+      }
       if (written !== writes) {
         parts.forEach((part) => wanted.add(part));
         again = true;
