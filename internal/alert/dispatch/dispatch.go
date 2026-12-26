@@ -79,6 +79,7 @@ type pass struct {
 	history   map[string][]storemetrics.Earlier
 	reminded  map[string]bool
 	covered   func(string, time.Time) bool
+	quiet     quietHours
 }
 
 func (d *Dispatcher) Dispatch(ctx context.Context) {
@@ -108,6 +109,10 @@ func (d *Dispatcher) Dispatch(ctx context.Context) {
 		return
 	}
 	d.announce(p)
+	p.quiet = quietAt(p.NotifySettings, p.now)
+	if err := d.morning(ctx, p); err != nil {
+		d.failed(ctx, err)
+	}
 	for _, n := range p.incidents {
 		if err := d.handle(ctx, p, n, p.history[n.ID]); err != nil {
 			d.failed(ctx, err, "incident_id", n.ID)
@@ -164,6 +169,11 @@ func (d *Dispatcher) handle(ctx context.Context, p *pass, n storeconfig.Notifiab
 	}
 	if slices.ContainsFunc(history, func(e storemetrics.Earlier) bool { return e.Waiting() && e.Urgency != n.Urgency }) {
 		if err := d.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+			if n.Urgency == "wake" {
+				if err := storemetrics.Wake(ctx, tx, n.ID); err != nil {
+					return err
+				}
+			}
 			return storemetrics.Reword(ctx, tx, n.ID, n.Urgency)
 		}); err != nil {
 			return err
@@ -289,7 +299,9 @@ func (d *Dispatcher) remind(ctx context.Context, p *pass, n storeconfig.Notifiab
 		}
 	}
 	next := last + every
-	if next <= now {
+	if next <= now && p.quiet.on && n.Urgency == "today" {
+		next = now + every
+	} else if next <= now {
 		next = now + every
 		if err := d.enqueue(ctx, p, n, storemetrics.Repeat, channels); err != nil {
 			return err
@@ -337,7 +349,9 @@ func owed(n storeconfig.Notifiable, history []storemetrics.Earlier) []string {
 		return nil
 	}
 	return slices.DeleteFunc(slices.Clone(n.Channels), func(channel string) bool {
-		if !slices.Contains(n.Told, channel) {
+		if !slices.Contains(n.Told, channel) || slices.ContainsFunc(history, func(e storemetrics.Earlier) bool {
+			return e.ChannelID == channel && e.Digest && e.State == "sent" && e.SentAt >= n.ResolvedAt
+		}) {
 			return true
 		}
 		for _, e := range slices.Backward(history) {
@@ -367,6 +381,9 @@ func (d *Dispatcher) enqueue(ctx context.Context, p *pass, n storeconfig.Notifia
 				Created: p.now, NotBefore: p.now.Add(p.GroupWait)}
 			if kind == storemetrics.MuteExpired {
 				notice.HeldSince = n.HeldSince
+			}
+			if p.quiet.on && n.Urgency == "today" {
+				notice.HoldUntil = p.quiet.next
 			}
 			if err := storemetrics.Enqueue(ctx, tx, notice); err != nil {
 				return err

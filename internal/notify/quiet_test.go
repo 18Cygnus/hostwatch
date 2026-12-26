@@ -1,0 +1,201 @@
+package notify_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+)
+
+func newQuietSender(t *testing.T) *sender {
+	t.Helper()
+	s := newMuteSender(t)
+	s.config("UPDATE hub_settings SET quiet_enabled = 1, quiet_start = '00:00', quiet_end = '07:00', digest_time = '08:00'")
+	return s
+}
+
+func (s *sender) until(clockTime time.Duration) {
+	s.elapse(clockTime-s.clock.Elapsed(), 15*time.Second)
+}
+
+func TestFR_ALERT_10_1_FR_NOTIF_07_S4_WhatCanWaitIsOneDigestInTheMorningAndWakeRings(t *testing.T) {
+	s := newQuietSender(t)
+	disk := s.fire(diskFull, "web", "web disk at 91%")
+	s.minutes(30)
+	s.fire(diskFull, "db", "db disk at 95%")
+	s.fire(hostOffline, "api", "api stopped reporting")
+	s.minutes(30)
+	s.recover(disk)
+	s.until(7*time.Hour + 59*time.Minute)
+	want(t, "only what wakes", titlesOf(s.sent())[:1], []string{"api stopped reporting"})
+	for _, title := range titlesOf(s.sent()) {
+		if !strings.Contains(title, "api stopped reporting") {
+			t.Fatal("held", titlesOf(s.sent()))
+		}
+	}
+	before := len(s.sent())
+	s.until(8*time.Hour + 2*time.Minute)
+	got := s.sent()[before:]
+	want(t, "one digest", titlesOf(got), []string{"2 alerts during quiet hours"})
+	body := s.net.received()[len(s.net.received())-1].body
+	for _, part := range []string{"web disk at 91%\nHost: web\nRecovered\n", "db disk at 95%\nHost: db", "/#/incidents/" + disk} {
+		if !strings.Contains(body, part) {
+			t.Fatalf("no %q in\n%s", part, body)
+		}
+	}
+	want(t, "timeline", s.timeline(disk), []string{"notified: Alert included in the quiet hours digest sent to phone"})
+	s.until(12 * time.Hour)
+	for _, title := range titlesOf(s.sent()) {
+		if title == "Recovered: web disk" {
+			t.Fatal("the digest already said it recovered", titlesOf(s.sent()))
+		}
+	}
+}
+
+func TestFR_ALERT_10_D3_ARemindOfSomethingThatCanWaitIsSkippedInQuietHours(t *testing.T) {
+	s := newQuietSender(t)
+	s.config("UPDATE alert_rules SET remind_every_seconds = 3600 WHERE id = ?", diskFull)
+	s.config("UPDATE hub_settings SET quiet_start = '00:30'")
+	s.fire(diskFull, "web", "disk")
+	s.until(6 * time.Hour)
+	want(t, "messages", titlesOf(s.sent()), []string{"disk"})
+	s.until(7*time.Hour + 30*time.Minute)
+	want(t, "reminded again after the quiet hours", titlesOf(s.sent()), []string{"disk", "Still firing: disk"})
+}
+
+func TestFR_ALERT_10_S5_OneDigestForEachChannelEachDay(t *testing.T) {
+	s := newQuietSender(t)
+	s.channel("watch")
+	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
+	s.fire(diskFull, "web", "one")
+	s.until(8*time.Hour + 5*time.Minute)
+	s.config("UPDATE hub_settings SET quiet_start = '08:00', quiet_end = '23:00', digest_time = '09:00'")
+	s.fire(diskFull, "web", "two")
+	s.until(23 * time.Hour)
+	want(t, "messages", titlesOf(s.sent()), []string{"1 alert during quiet hours", "1 alert during quiet hours"})
+	s.until(33*time.Hour + 5*time.Minute)
+	want(t, "the next day", titlesOf(s.sent())[2:], []string{"1 alert during quiet hours", "1 alert during quiet hours"})
+}
+
+func TestFR_NOTIF_07_D7_AHubThatWasOffAtTheDigestTimeSendsItOnce(t *testing.T) {
+	s := newQuietSender(t)
+	s.fire(diskFull, "web", "disk")
+	s.minutes(5)
+	s.clock.Advance(3 * 24 * time.Hour)
+	s.restart()
+	s.wire()
+	s.minutes(30)
+	want(t, "messages", titlesOf(s.sent()), []string{"1 alert during quiet hours"})
+}
+
+func TestFR_NOTIF_07_ADigestThatFailsIsRetriedWhole(t *testing.T) {
+	s := newQuietSender(t)
+	s.fire(diskFull, "web", "one")
+	s.fire(diskFull, "db", "two")
+	s.net.status(500)
+	s.until(8*time.Hour + 5*time.Minute)
+	s.net.status(200)
+	s.minutes(60)
+	want(t, "messages", titlesOf(s.sent()), []string{"2 alerts during quiet hours"})
+}
+
+func TestFR_ALERT_10_2_QuietHoursThatCrossMidnightHoldOnBothSides(t *testing.T) {
+	for name, c := range map[string]struct {
+		at   time.Duration
+		held bool
+	}{
+		"before they start": {20*time.Hour + 59*time.Minute, false},
+		"as they start":     {21 * time.Hour, true},
+		"past midnight":     {24*time.Hour + time.Hour, true},
+		"last minute":       {28*time.Hour + 59*time.Minute, true},
+		"as they end":       {29 * time.Hour, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newMuteSender(t)
+			s.config("UPDATE hub_settings SET quiet_enabled = 1, quiet_start = '21:00', quiet_end = '05:00', digest_time = '05:00'")
+			s.clock.Advance(c.at)
+			s.fire(diskFull, "web", "disk")
+			s.minutes(1)
+			if held := s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE hold_until IS NOT NULL") == "1"; held != c.held {
+				t.Fatal(titlesOf(s.sent()), s.queue())
+			}
+		})
+	}
+}
+
+func TestFR_ALERT_10_L4_8_QuietHoursFollowTheHubsTimeZoneAtTheNextPass(t *testing.T) {
+	s := newQuietSender(t)
+	s.config("UPDATE hub_settings SET quiet_start = '06:00', quiet_end = '09:00', digest_time = '09:00'")
+	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
+	s.fire(diskFull, "web", "outside")
+	s.minutes(2)
+	s.config("UPDATE hub_settings SET timezone = 'Asia/Jakarta'")
+	s.fire(diskFull, "db", "inside")
+	s.minutes(2)
+	want(t, "messages", titlesOf(s.sent()), []string{"outside"})
+	s.config("UPDATE hub_settings SET timezone = 'UTC'")
+	s.until(9*time.Hour + 2*time.Minute)
+	want(t, "messages", titlesOf(s.sent())[1:], []string{"1 alert during quiet hours"})
+}
+
+func TestFR_ALERT_10_S4_AHeldAlertThatIsRaisedToWakeLeavesAtOnce(t *testing.T) {
+	s := newQuietSender(t)
+	s.fire(diskFull, "web", "disk")
+	s.minutes(5)
+	s.config("UPDATE alert_rules SET urgency = 'wake' WHERE id = ?", diskFull)
+	s.minutes(2)
+	want(t, "messages", titlesOf(s.sent()), []string{"disk"})
+	s.until(9 * time.Hour)
+	for _, title := range titlesOf(s.sent()) {
+		if strings.Contains(title, "quiet hours") {
+			t.Fatal(titlesOf(s.sent()))
+		}
+	}
+}
+
+func TestFR_ALERT_10_S3_S4_AMuteThatEndsInQuietHoursGoesIntoTheDigest(t *testing.T) {
+	s := newQuietSender(t)
+	incident := s.fire(diskFull, "web", "disk")
+	s.silence(time.Hour, storeconfig.Silence{IncidentID: incident})
+	s.until(3 * time.Hour)
+	want(t, "messages in quiet hours", s.sent(), nil)
+	s.until(8*time.Hour + 2*time.Minute)
+	want(t, "messages", titlesOf(s.sent()), []string{"1 alert during quiet hours"})
+}
+
+func TestFR_ALERT_10_S1_AnAlertMutedUntilTheDigestIsNotInIt(t *testing.T) {
+	s := newQuietSender(t)
+	muted := s.fire(diskFull, "web", "muted")
+	s.fire(diskFull, "db", "said")
+	s.silence(10*time.Hour, storeconfig.Silence{IncidentID: muted})
+	s.until(8*time.Hour + 2*time.Minute)
+	want(t, "messages", titlesOf(s.sent()), []string{"1 alert during quiet hours"})
+	if body := s.net.received()[0].body; strings.Contains(body, muted) {
+		t.Fatal(body)
+	}
+	s.until(11 * time.Hour)
+	want(t, "when the mute ends", titlesOf(s.sent())[1:], []string{"Mute ended: muted"})
+}
+
+func TestFR_ALERT_10_A3_ARecoveryOfAnAlertToldBeforeTheNightIsInTheDigest(t *testing.T) {
+	s := newQuietSender(t)
+	s.config("UPDATE hub_settings SET quiet_start = '00:10'")
+	incident := s.fire(diskFull, "web", "web disk at 91%")
+	s.minutes(30)
+	s.recover(incident)
+	s.until(7 * time.Hour)
+	want(t, "messages", titlesOf(s.sent()), []string{"web disk at 91%"})
+	s.until(8*time.Hour + 2*time.Minute)
+	want(t, "messages", titlesOf(s.sent())[1:], []string{"1 alert during quiet hours"})
+	s.until(10 * time.Hour)
+	want(t, "nothing more", titlesOf(s.sent())[2:], nil)
+}
+
+func TestFR_ALERT_10_QuietHoursThatStartAndEndAtTheSameTimeAreNone(t *testing.T) {
+	s := newQuietSender(t)
+	s.config("UPDATE hub_settings SET quiet_start = '00:00', quiet_end = '00:00'")
+	s.fire(diskFull, "web", "disk")
+	s.minutes(1)
+	want(t, "messages", titlesOf(s.sent()), []string{"disk"})
+}

@@ -72,6 +72,7 @@ type law struct {
 	violations []string
 	mutes      bool
 	ended      map[string]int
+	digested   map[string]string
 }
 
 func (s *law) fail(format string, args ...any) {
@@ -110,12 +111,12 @@ func newLaw(t *testing.T, base *queueWorld, seed uint64) *law {
 	for rule, urgency := range map[string]string{hostOffline: "wake", checkFails: "wake", diskFull: "today", cpuBusy: "log"} {
 		base.config("UPDATE alert_rules SET urgency = ? WHERE id = ?", urgency, rule)
 	}
-	base.config("UPDATE hub_settings SET public_url = 'https://hub.example', timezone = 'UTC', created_at = ?", testkit.Epoch.Unix())
+	base.config("UPDATE hub_settings SET public_url = 'https://hub.example', timezone = 'UTC', quiet_enabled = 0, created_at = ?", testkit.Epoch.Unix())
 	base.clock = &wall{Fake: testkitClock()}
 	base.net = &network{clock: base.clock}
 	s := &law{queueWorld: base, r: rand.New(rand.NewPCG(seed, 47)), topics: map[string]string{}, rows: map[string][]lawRow{},
 		told: map[string]bool{}, alerted: map[string]time.Duration{}, woke: map[string]time.Duration{}, tried: map[string]bool{},
-		accepted: map[string]int{}, ended: map[string]int{}}
+		accepted: map[string]int{}, ended: map[string]int{}, digested: map[string]string{}}
 	for i := range 3 {
 		h := &lawHost{id: testkit.HostID(i + 1), up: true, disk: 20, cpu: 10}
 		s.hosts = append(s.hosts, h)
@@ -196,8 +197,11 @@ func (s *law) queued() {
 		}
 	}()
 	for _, line := range s.queueWorld.rows(s.db.Metrics, `SELECT id || '|' || incident_id || '|' || channel_id || '|' || kind || '|' || group_key || '|' || created_at
-		FROM notification_outbox WHERE id > ? ORDER BY id`, s.seenRow) {
+		|| '|' || (hold_until IS NOT NULL) || '|' || coalesce(payload_json ->> 'urgency', '') FROM notification_outbox WHERE id > ? ORDER BY id`, s.seenRow) {
 		f := strings.Split(line, "|")
+		if quiet := s.quiet(); f[6] == "1" != (quiet && f[7] == "today") {
+			s.fail("S4: a %s row is held %s while quiet hours are %v", f[7], f[6], quiet)
+		}
 		s.seenRow, _ = strconv.ParseInt(f[0], 10, 64)
 		incident, channel, kind := f[1], f[2], f[3]
 		created, _ := strconv.ParseInt(f[5], 10, 64)
@@ -274,6 +278,23 @@ func (s *law) delivered() {
 			if !slices.Contains(incidents, found[1]) {
 				incidents = append(incidents, found[1])
 			}
+		}
+		if strings.Contains(m.title, " during quiet hours") {
+			day := s.local().Format(time.DateOnly) + " " + s.scalar(s.db.Hostwatch, "SELECT timezone FROM hub_settings")
+			if m.status == 200 && s.digested[m.to] == day && !s.jumped && s.crashes == 0 {
+				s.fail("S5: a second digest to %s on %s", m.to, day)
+			}
+			for _, incident := range incidents {
+				if m.status == 200 {
+					s.digested[m.to], s.told[m.to+incident] = day, true
+					if status, _, _, _, _, _ := s.fact(incident); status != "resolved" && s.covered(incident) {
+						s.fail("S1: a digest reached %s while %s is muted", m.to, incident)
+					}
+				} else {
+					s.tried[m.to+incident] = true
+				}
+			}
+			continue
 		}
 		if strings.Contains(m.title, " more alert") {
 			for _, incident := range incidents {
@@ -357,7 +378,7 @@ func (s *law) progress() {
 		return
 	}
 	for _, line := range s.queueWorld.rows(s.db.Metrics, `SELECT channel_id || '|' || group_key || '|' || (payload_json ->> 'urgency' = 'wake') || '|' || incident_id
-		FROM notification_outbox o WHERE state = 'pending' AND attempts = 0 AND kind <> 'resolved' AND next_attempt_at <= ?
+		FROM notification_outbox o WHERE state = 'pending' AND attempts = 0 AND kind <> 'resolved' AND hold_until IS NULL AND next_attempt_at <= ?
 		AND NOT EXISTS (SELECT 1 FROM notification_outbox r WHERE r.channel_id = o.channel_id AND r.state = 'pending' AND r.attempts > 0)`,
 		s.clock.Now().Unix()) {
 		f := strings.Split(line, "|")
@@ -415,7 +436,7 @@ func (s *law) move() {
 	now := s.clock.Now().Unix()
 	ops := 32
 	if s.mutes {
-		ops = 50
+		ops = 56
 	}
 	switch op := s.r.IntN(ops); {
 	case op < 4:
@@ -537,6 +558,13 @@ func (s *law) move() {
 			id := found[s.r.IntN(len(found))]
 			s.config([]string{"DELETE FROM maintenance_windows WHERE id = ?", "UPDATE maintenance_windows SET enabled = 1 - enabled WHERE id = ?"}[s.r.IntN(2)], id)
 		}
+	case op >= 50 && op < 53:
+		at := s.local()
+		s.config("UPDATE hub_settings SET quiet_enabled = ?, quiet_start = ?, quiet_end = ?, digest_time = ?", s.r.IntN(4) > 0,
+			at.Add(time.Duration(s.r.IntN(120)-60)*time.Minute).Format("15:04"), at.Add(time.Duration(s.r.IntN(600))*time.Minute).Format("15:04"),
+			at.Add(time.Duration(s.r.IntN(600))*time.Minute).Format("15:04"))
+	case op >= 53:
+		s.elapse(time.Duration(1+s.r.IntN(3)) * time.Hour)
 	case op >= 48:
 		s.config("UPDATE hub_settings SET timezone = ?", []string{"UTC", "Asia/Jakarta"}[s.r.IntN(2)])
 	default:
@@ -552,6 +580,22 @@ func lawAnswers(s *law, channel string) func(string) (int, string) {
 		}
 		return 200, ""
 	}
+}
+
+func (s *law) local() time.Time {
+	if s.scalar(s.db.Hostwatch, "SELECT timezone FROM hub_settings") == "Asia/Jakarta" {
+		return s.clock.Now().UTC().Add(7 * time.Hour)
+	}
+	return s.clock.Now().UTC()
+}
+
+func (s *law) quiet() bool {
+	f := strings.Split(s.scalar(s.db.Hostwatch, "SELECT quiet_enabled || '|' || quiet_start || '|' || quiet_end FROM hub_settings"), "|")
+	at := s.local().Format("15:04")
+	if f[1] > f[2] {
+		return f[0] == "1" && (at >= f[1] || at < f[2])
+	}
+	return f[0] == "1" && at >= f[1] && at < f[2]
 }
 
 func (s *law) planned(incident string) bool {
@@ -662,7 +706,7 @@ func (s *law) judge() {
 		}
 		given := s.scalar(s.db.Metrics, `SELECT count(*) FROM notification_outbox WHERE incident_id = ? AND channel_id = ?
 			AND kind = 'resolved' AND state IN ('dropped', 'failed')`, incident, channel)
-		if last.to != "" && !strings.HasPrefix(last.title, "Recovered: ") && given == "0" && !s.summed(last.to) && s.crashes == 0 {
+		if last.to != "" && !strings.HasPrefix(last.title, "Recovered: ") && !strings.Contains(last.title, " during quiet hours") && given == "0" && !s.summed(last.to) && s.crashes == 0 {
 			s.fail("D4: %s heard %q of %s and never that it recovered", last.to, last.title, incident)
 		}
 	}
@@ -727,6 +771,11 @@ func dispatchLaws(t *testing.T, mutes bool) {
 		s.net.answers(nil)
 		s.clock.jump(-s.clock.shift)
 		s.elapse(90 * time.Minute)
+		if mutes {
+			s.config("UPDATE hub_settings SET quiet_enabled = 0")
+			s.clock.Advance(24 * time.Hour)
+			s.elapse(90 * time.Minute)
+		}
 		if len(s.violations) == 0 {
 			s.judge()
 			s.judgeMutes()
