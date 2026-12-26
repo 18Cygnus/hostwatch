@@ -64,7 +64,7 @@ Now go to [Check it](#check-it).
    (umask 077; printf '%s\n' "$KEY" > master.key)
    unset KEY
    sudo chown 65532:65532 master.key
-   docker compose cp -a master.key hub:/etc/hostwatch/master.key
+   sudo docker compose cp -a master.key hub:/etc/hostwatch/master.key
    sudo rm master.key
    ```
 
