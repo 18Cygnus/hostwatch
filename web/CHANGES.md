@@ -98,6 +98,11 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 ```diff css/app.css
 +.u-narrow{display:none}
 ```
+ARY-91, S1 and S4: in a rule sentence the word before a value, the value and the dot after it are one group (`sentHTML`), so they break to the next line together and a long name wraps inside its group. IDs: FR-UI-01, FR-UI-08.
+
+```diff css/app.css
++.a-unit{display:inline-flex;align-items:baseline;max-width:100%}.a-unit>.s-w{white-space:pre}.a-unit>.ach{min-width:0;position:relative;top:-1px}.a-unit>.ach+.s-w{align-self:flex-end}
+```
 ```diff css/app.css
 +.a-sent-ed .ach:not(.ed){height:auto;min-height:24px;max-width:100%;line-height:24px;overflow-wrap:anywhere}
 ```

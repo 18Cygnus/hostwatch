@@ -158,6 +158,21 @@ function chipHTML(t){
   if (t.t) return html`<span class="ach${t.m ? ' mono' : ''}">${t.t}</span>`;
   return html`<label class="ach ed"><input data-chip="${t.k}" id="chip-${t.k}" type="text" inputmode="decimal" value="${t.v}" size="${String(t.v).length}" aria-label="${CHIP_SAY[t.k] ?? unitOf(t, 2)}" spellcheck="false" autocomplete="off"${readOnly() || !CAN_WRITE ? ' readonly' : ''}><span>${unitOf(t)}</span></label>`;
 }
+function sentHTML(sent){
+  let word = '';
+  return sent.map((t, i) => {
+    const gap = i && sent[i - 1] !== '\n' ? ' ' : '';
+    if (typeof t !== 'string'){
+      const lead = word; word = '';
+      return [lead ? '' : gap, html`<span class="a-unit">${lead ? html`<span class="s-w">${lead} </span>` : ''}${chipHTML(t)}${/^[.,]$/.test(sent[i + 1]) ? chipHTML(sent[i + 1]) : ''}</span>`];
+    }
+    if (/^[.,]$/.test(t)) return '';
+    if (t === '\n' || typeof sent[i + 1] !== 'object') return [t === '\n' ? '' : gap, chipHTML(t)];
+    const cut = t.lastIndexOf(' ');
+    word = t.slice(cut + 1);
+    return [gap, cut < 0 ? '' : [chipHTML(t.slice(0, cut)), ' ']];
+  });
+}
 function btHTML(r){
   if (r.logq){
     const ls = logHits(r.logq), n = lineCount(ls);
@@ -214,7 +229,7 @@ function aDetHTML(r){
       <div class="amenu" role="menu" ${AL.menu ? '' : 'hidden'}>${amenuItems(r)}</div></span>
       <button class="ghost btn" data-act="aedit" data-arg="${r.id}">Edit</button>
       <button class="ghost btn" data-act="adup" data-arg="${r.id}">Duplicate</button><span class="sp"></span><button class="a-sw btn" data-act="atoggle" data-arg="${r.id}" role="switch" aria-checked="${r.on}" aria-label="${r.on ? 'Turn off' : 'Turn on'} this rule"><i></i></button></div>
-    <div class="a-sent-ed" id="asent">${r.sent.map((t, i) => [i && !/^[.,\n]$/.test(t) && r.sent[i - 1] !== '\n' ? ' ' : '', chipHTML(t)])}</div>
+    <div class="a-sent-ed" id="asent">${sentHTML(r.sent)}</div>
     <p class="a-err" id="aerr" hidden></p>
     ${guardHTML(r)}
     ${btHTML(r)}

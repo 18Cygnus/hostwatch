@@ -921,3 +921,74 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await page.context().close();
   });
 });
+
+const served = (page: Page, url: string | RegExp, change: (body: any) => void) =>
+  page.route(url, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const answer = await route.fetch();
+    if (!answer.ok()) return route.fulfill({ response: answer });
+    const body = await answer.json();
+    change(body);
+    await route.fulfill({ json: body });
+  });
+
+const PARAMS = { host_offline: {}, check_failing: { consecutive_failures: 2, recover_passes: 2 }, metric_threshold: { metric: 'disk', operator: 'above', threshold: 90, clear_threshold: 80 }, disk_forecast: { fills_within_hours: 24, only_above_pct: 70 }, cert_expiry: { days_below: 14 }, host_rebooted: { uptime_below_seconds: 600 } };
+const SCOPES = [['all', null], ['group', 'grp_1'], ['group', 'grp_gone'], ['host', 'hst_long'], ['host', 'hst_gone'], ['check', 'chk_gone']] as const;
+
+const parted = () => {
+  const atoms: { text: string; box?: DOMRect; chip?: boolean }[] = [];
+  const walk = (node: Node) => {
+    if (node instanceof Element && node.classList.contains('ach')) atoms.push({ text: node.textContent!, box: node.getBoundingClientRect(), chip: true });
+    else if (node.nodeName === 'BR') atoms.push({ text: '' });
+    else if (node.nodeType === 1) node.childNodes.forEach(walk);
+    else
+      for (const word of node.textContent!.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        atoms.push({ text: word[0], box: range.getBoundingClientRect() });
+      }
+  };
+  walk(document.querySelector('#asent')!);
+  const apart = (a: (typeof atoms)[number], b: (typeof atoms)[number]) => Math.min(a.box!.bottom, b.box!.bottom) - Math.max(a.box!.top, b.box!.top) < 4;
+  const pane = document.querySelector('.udet')!;
+  return {
+    split: atoms.flatMap((atom, i) => {
+      if (!atom.chip) return [];
+      const [before, after] = [atoms[i - 1], atoms[i + 1]];
+      return [...(before?.box && !before.chip && apart(before, atom) ? [`${before.text} | ${atom.text}`] : []), ...(after && /^[.,]$/.test(after.text) && apart(atom, after) ? [`${atom.text} | ${after.text}`] : [])];
+    }),
+    wider: pane.scrollWidth - pane.clientWidth,
+  };
+};
+
+test('FR_UI_08 ARY_91 S1 S4 a word, its value and the dot after it stay on one line', async ({ browser }) => {
+  test.setTimeout(120_000);
+  for (const width of [1440, 1024, 390, 360]) {
+    const page = await open(browser, width, 900);
+    await signIn(page);
+    await fleetOf(page, [host(long, { id: 'hst_long' })]);
+    await served(page, '**/api/v1/groups?*', (body) => (body.items = [{ id: 'grp_1', name: 'Disaster recovery' }]));
+    let shapes: any[] = [];
+    await served(page, '**/api/v1/alert-rules?*', (body) => {
+      shapes = Object.entries(PARAMS).flatMap(([kind, params]) => SCOPES.filter(([type]) => type !== 'check' || kind === 'check_failing' || kind === 'cert_expiry')
+        .map(([type, id]) => ({ ...body.items[0], id: `rul_${kind}_${type}_${id}`, name: `${kind} ${type} ${id}`, preset_key: null, kind, scope: { type, id }, params, for_seconds: 300, enabled: true, channels: [] })));
+      body.items = shapes;
+    });
+    await page.route(/\/alert-rules\/rul_[^/?]+\/history/, (route) => route.fulfill({ json: { episodes: [] } }));
+    await visit(page, 'alerts');
+    await expect(page.locator('.arow').first()).toBeVisible();
+    const split: string[] = [];
+    let wider = 0;
+    for (const { id, name } of shapes) {
+      await page.evaluate((rule) => (innerWidth <= 760 ? (window as any).openDetail('alerts', rule) : (document.querySelector(`.arow[data-arg="${rule}"]`) as HTMLElement).click()), id);
+      await expect(page.locator('.udet h2')).toHaveText(name);
+      const got = await page.evaluate(parted);
+      split.push(...got.split.map((pair) => `${name}: ${pair}`));
+      wider = Math.max(wider, got.wider);
+    }
+    expect.soft(split, `${width}`).toEqual([]);
+    expect.soft(wider, `${width}`).toBe(0);
+    await close(page);
+  }
+});

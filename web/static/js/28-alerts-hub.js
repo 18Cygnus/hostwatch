@@ -164,7 +164,7 @@ function hubDetHTML(r){
     <div class="u-kick" id="akick">${hubKickHTML(r)}</div>
     <h2>${r.name}</h2>
     ${CAN_WRITE ? html`<div class="u-acts"><button class="ghost btn" data-act="aedit" data-arg="${r.id}">Edit</button>${r.api.is_system ? '' : html`<button class="ghost btn" data-act="adup" data-arg="${r.id}">Duplicate</button>`}<span class="sp"></span><button class="a-sw btn" data-act="atoggle" data-arg="${r.id}" role="switch" aria-checked="${r.on}" aria-label="${r.on ? 'Turn off' : 'Turn on'} this rule"><i></i></button></div>` : ''}
-    <div class="a-sent-ed" id="asent">${sent.map((t, i) => [i && !/^[.,\n]$/.test(t) && sent[i - 1] !== '\n' ? ' ' : '', chipHTML(t)])}</div>
+    <div class="a-sent-ed" id="asent">${sentHTML(sent)}</div>
     <p class="a-err" id="aerr" ${error ? '' : html`hidden`}>${error}</p>
     ${hubGuardHTML(r)}
     ${hubHistoryHTML(r)}
