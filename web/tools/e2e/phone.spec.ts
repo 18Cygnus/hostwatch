@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Locator, type Page } from '@playwright
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { buildHub, errors, guard, startHub } from './app';
+import { buildHub, counted, errors, guard, startHub, withinTheLimit } from './app';
 
 const address = '127.0.0.1:4195';
 const origin = `http://${address}`;
@@ -38,16 +38,9 @@ test.afterAll(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-let spent = 0, countedAt = Date.now();
-async function withinTheLimit() {
-  spent = Math.max(0, spent - (Date.now() - countedAt) / 100);
-  countedAt = Date.now();
-  if (spent > 40) await new Promise((done) => setTimeout(done, (spent - 40) * 100));
-}
-
 async function open(browser: Browser, width: number, height = 844, touch = width <= 640) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, baseURL: origin });
-  context.on('request', (request) => { spent += Number(request.url().includes('/api/v1/')); });
+  counted(context);
   return context.newPage();
 }
 
@@ -138,6 +131,11 @@ test('FR_SETUP_03 X9 X15 X5 the wizard shows the whole public URL, and a browser
   await page.getByLabel('Email').fill(admin.email);
   await page.getByLabel('Display name').fill('Ada Lovelace');
   await page.getByLabel('Password', { exact: true }).fill(admin.password);
+  await url.fill('nope');
+  await page.getByRole('button', { name: 'Create admin and sign in' }).click();
+  await expect(url).toHaveAttribute('aria-invalid', 'true');
+  await expect.soft(page.getByText('The address your servers use')).toBeVisible();
+  await url.fill(freshOrigin);
   await page.route('**/api/v1/setup/bootstrap', async (route) => {
     const headers = { ...route.request().headers(), origin: freshOrigin };
     const answer = await fetch(route.request().url(), { method: 'POST', headers, body: route.request().postData() });
@@ -147,7 +145,7 @@ test('FR_SETUP_03 X9 X15 X5 the wizard shows the whole public URL, and a browser
   const signInHeading = page.getByRole('heading', { name: 'Sign in' });
   await expect.soft(signInHeading).toBeVisible();
   await expect.soft(page.locator('#gate [role=status]')).toHaveText('Your account is ready. Sign in.', { timeout: 1000 });
-  expect.soft(seen.filter((line) => !/401/.test(line))).toEqual([]);
+  expect.soft(seen.filter((line) => !/401|422/.test(line))).toEqual([]);
   await context.close();
   await fresh.stop();
 });
@@ -903,6 +901,19 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     }
   });
 
+  test('FR_INC_06 ARY_91 S3 the inbox gives way when the sidebar is opened on a narrow screen', async ({ browser }) => {
+    for (const width of [641, 700]) {
+      const page = await open(browser, width, 900, false);
+      await signIn(page);
+      await story(page);
+      await page.locator('[data-act=side]').filter({ visible: true }).first().click();
+      const list = () => page.locator('.ilist').evaluate((e) => Math.round(e.getBoundingClientRect().width));
+      await expect.soft.poll(list, { message: `inbox at ${width}` }).toBe(300);
+      if (width === 700) await expect.soft.poll(() => overflow(page, '.story'), { message: 'story at 700' }).toBe(0);
+      await close(page);
+    }
+  });
+
   test('FR_INC_06 C4 a step can be ticked right after Acknowledge', async ({ browser }) => {
     const page = await open(browser, 1440, 900, false);
     await signIn(page);
@@ -920,4 +931,247 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await expect.soft(step).toHaveAttribute('aria-checked', 'true', { timeout: 4000 });
     await page.context().close();
   });
+});
+
+const served = (page: Page, url: string | RegExp, change: (body: any) => void) =>
+  page.route(url, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const answer = await route.fetch();
+    if (!answer.ok()) return route.fulfill({ response: answer });
+    const body = await answer.json();
+    change(body);
+    await route.fulfill({ json: body });
+  });
+
+const PARAMS = { host_offline: {}, check_failing: { consecutive_failures: 2, recover_passes: 2 }, metric_threshold: { metric: 'disk', operator: 'above', threshold: 90, clear_threshold: 80 }, disk_forecast: { fills_within_hours: 24, only_above_pct: 70 }, cert_expiry: { days_below: 14 }, host_rebooted: { uptime_below_seconds: 600 } };
+const SCOPES = [['all', null], ['group', 'grp_1'], ['group', 'grp_gone'], ['host', 'hst_long'], ['host', 'hst_gone'], ['check', 'chk_gone']] as const;
+
+const parted = () => {
+  const atoms: { text: string; box?: DOMRect; chip?: boolean }[] = [];
+  const walk = (node: Node) => {
+    if (node instanceof Element && node.classList.contains('ach')) atoms.push({ text: node.textContent!, box: node.getBoundingClientRect(), chip: true });
+    else if (node.nodeName === 'BR') atoms.push({ text: '' });
+    else if (node.nodeType === 1) node.childNodes.forEach(walk);
+    else
+      for (const word of node.textContent!.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        atoms.push({ text: word[0], box: range.getBoundingClientRect() });
+      }
+  };
+  walk(document.querySelector('#asent')!);
+  const apart = (a: (typeof atoms)[number], b: (typeof atoms)[number]) => Math.min(a.box!.bottom, b.box!.bottom) - Math.max(a.box!.top, b.box!.top) < 4;
+  const pane = document.querySelector('.udet')!;
+  return {
+    split: atoms.flatMap((atom, i) => {
+      if (!atom.chip) return [];
+      const [before, after] = [atoms[i - 1], atoms[i + 1]];
+      return [...(before?.box && !before.chip && apart(before, atom) ? [`${before.text} | ${atom.text}`] : []), ...(after && /^[.,]$/.test(after.text) && (apart(atom, after) || atom.box!.bottom - after.box!.bottom > 8) ? [`${atom.text} | ${after.text}`] : [])];
+    }),
+    wider: pane.scrollWidth - pane.clientWidth,
+  };
+};
+
+test('FR_UI_08 ARY_91 S1 S4 a word, its value and the dot after it stay on one line', async ({ browser }) => {
+  test.setTimeout(120_000);
+  for (const width of [1440, 1024, 390, 360]) {
+    const page = await open(browser, width, 900);
+    await signIn(page);
+    await fleetOf(page, [host(long, { id: 'hst_long' })]);
+    await served(page, '**/api/v1/groups?*', (body) => (body.items = [{ id: 'grp_1', name: 'Disaster recovery' }]));
+    let shapes: any[] = [];
+    await served(page, '**/api/v1/alert-rules?*', (body) => {
+      shapes = Object.entries(PARAMS).flatMap(([kind, params]) => SCOPES.filter(([type]) => type !== 'check' || kind === 'check_failing' || kind === 'cert_expiry')
+        .map(([type, id]) => ({ ...body.items[0], id: `rul_${kind}_${type}_${id}`, name: `${kind} ${type} ${id}`, preset_key: null, kind, scope: { type, id }, params, for_seconds: 300, enabled: true, channels: [] })));
+      body.items = shapes;
+    });
+    await page.route(/\/alert-rules\/rul_[^/?]+\/history/, (route) => route.fulfill({ json: { episodes: [] } }));
+    await visit(page, 'alerts');
+    await expect(page.locator('.arow').first()).toBeVisible();
+    const split: string[] = [];
+    let wider = 0;
+    for (const { id, name } of shapes) {
+      await page.evaluate((rule) => (innerWidth <= 760 ? (window as any).openDetail('alerts', rule) : (document.querySelector(`.arow[data-arg="${rule}"]`) as HTMLElement).click()), id);
+      await expect(page.locator('.udet h2')).toHaveText(name);
+      if (id === 'rul_metric_threshold_all_null') await expect.soft(page.locator('#asent')).toHaveText('When disk used is above % for min on any host.Clears below %.');
+      const got = await page.evaluate(parted);
+      split.push(...got.split.map((pair) => `${name}: ${pair}`));
+      wider = Math.max(wider, got.wider);
+    }
+    expect.soft(split, `${width}`).toEqual([]);
+    expect.soft(wider, `${width}`).toBe(0);
+    await close(page);
+  }
+});
+
+test('FR_UI_08 ARY_91 S3 the tabs say Acknowledged at every width, and 999 fits in each', async ({ browser }) => {
+  test.setTimeout(120_000);
+  for (const [width, counts] of [[1440, 999], [1024, 999], [641, 999], [390, 999], [360, 999], [360, 9999]]) {
+    const page = await open(browser, width, 900);
+    await signIn(page);
+    await served(page, /\/api\/v1\/incidents\/summary/, (body) => (body.open = body.ack = body.resolved = counts));
+    await visit(page, 'incidents');
+    const tabs = page.locator('.ilist .tabs');
+    await expect(tabs.locator('.c').first()).toHaveText(String(counts));
+    const got = await tabs.evaluate((e) => ({
+      words: [...e.querySelectorAll('button')].map((button) => (button as HTMLElement).innerText.split(/\s/)[0]),
+      wider: e.scrollWidth - e.clientWidth,
+      list: Math.round(e.parentElement!.getBoundingClientRect().width),
+    }));
+    expect.soft(got.words, `${width} ${counts}`).toEqual(['Open', 'Acknowledged', 'Resolved']);
+    expect.soft(got.wider, `${width} ${counts}`).toBe(0);
+    if (width > 640) expect.soft(got.list, `${width}`).toBeGreaterThanOrEqual(340);
+    await close(page);
+  }
+});
+
+const channelNamed = (name: string, i: number) => ({ id: `chn_${i}`, name, type: 'ntfy', enabled: true, needs_reentry: false, default_urgencies: [], config: {}, secret_hints: {}, created_at: now(), updated_at: now() });
+
+test('FR_UI_08 ARY_91 S5 a phone lists the channels of a rule one to a row', async ({ browser }) => {
+  for (const width of [480, 390, 360]) {
+    const page = await open(browser, width);
+    await signIn(page);
+    await served(page, '**/api/v1/channels?*', (body) => (body.items = ['Phone', 'Old pager', 'n'.repeat(100), 'Ops'].map(channelNamed)));
+    await visit(page, 'alerts');
+    const boxes = page.locator('#re-ch label');
+    await expect(async () => {
+      await page.evaluate(() => (window as any).openHubRule(null));
+      await expect(boxes).toHaveCount(4, { timeout: 3000 });
+    }).toPass({ timeout: 30_000 });
+    const got = await boxes.evaluateAll((all) => ({
+      rows: new Set(all.map((e) => Math.round(e.getBoundingClientRect().top))).size,
+      shortest: Math.min(...all.map((e) => Math.round(e.getBoundingClientRect().height))),
+      wider: Math.max(...[...all, all[0].closest('.modal')!].map((e) => e.scrollWidth - e.clientWidth)),
+    }));
+    expect.soft(got.rows, `${width}`).toBe(4);
+    expect.soft(got.shortest, `${width}`).toBeGreaterThanOrEqual(44);
+    expect.soft(got.wider, `${width}`).toBe(0);
+    await close(page);
+  }
+});
+
+test('FR_UI_01 ARY_91 S6 the account name is whole, a longer one is read in its title, and the buttons keep their size', async ({ browser }) => {
+  for (const [touch, tune, theme] of [[false, 32, 32], [true, 42, 44]] as const) {
+    for (const [name, whole] of [['Dimas Pratama', true], ['Muhammad Rizky Ananda', false]] as const) {
+      const page = await open(browser, 1024, 900, touch);
+      await signIn(page);
+      await served(page, '**/api/v1/me', (body) => (body.user.display_name = name));
+      await visit(page, 'overview');
+      const team = page.locator('.side-foot .team');
+      await expect(team).toHaveText(name);
+      await expect(team).toBeVisible();
+      const got = await page.evaluate(() => {
+        const element = (selector: string) => document.querySelector<HTMLElement>(`.side-foot ${selector}`)!;
+        const reach = (selector: string) => {
+          const target = element(selector), box = target.getBoundingClientRect();
+          let wide = 0;
+          for (let d = -30; d <= 30; d += 1) wide += Number(target.contains(document.elementFromPoint(box.x + box.width / 2 + d, box.y + box.height / 2)));
+          return wide;
+        };
+        const team = element('.team');
+        return { whole: team.scrollWidth <= team.clientWidth, cut: getComputedStyle(team).textOverflow, title: element('.who').title, buttons: [reach('.tune-btn'), reach('[data-act=theme]')] };
+      });
+      expect.soft(got, name).toEqual({ whole, cut: 'ellipsis', title: `${name} · admin`, buttons: [tune, theme] });
+      await page.locator('.side-tog').click();
+      await expect(page.locator('.side-foot .who')).toBeHidden();
+      const middles = await page.locator('.side-foot > .av, .side-foot > button').evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map((box) => box.x + box.width / 2));
+      expect.soft(new Set(middles).size, 'one line down the collapsed sidebar').toBe(1);
+      await close(page);
+    }
+  }
+});
+
+test('FR_NOTIF_03 ARY_91 S7 no empty room is left for a test result that is not there yet', async ({ browser }) => {
+  for (const width of [1440, 390]) {
+    const page = await open(browser, width);
+    await signIn(page);
+    await page.route(/\/api\/v1\/channels$/, (route) => route.request().method() === 'POST' ? route.fulfill({ status: 201, json: { ...channelNamed('Phone', 1), revealed_topic: 'a'.repeat(16) } }) : route.fallback());
+    await page.route('**/api/v1/channels/chn_1/test', (route) => route.fulfill({ json: { ok: true, error: null, tested_at: now() } }));
+    await visit(page, 'alerts');
+    await expect(async () => {
+      await page.evaluate(() => (window as any).closeModal({ instant: true }));
+      await page.evaluate(() => (window as any).openHubChannel());
+      await page.locator('#ch-save').click({ timeout: 3000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(page.locator('#ch-bound')).not.toBeEmpty();
+    await page.waitForTimeout(400);
+    const gaps = () => page.locator('#modal-scrim .m-body').evaluate((body) => {
+      const [info, result, bound] = ['.m-info', '#ch-result', '#ch-bound'].map((part) => body.querySelector(part)!.getBoundingClientRect());
+      return { above: Math.round(result.top - info.bottom), between: Math.round(bound.top - info.bottom) };
+    });
+    expect.soft((await gaps()).between, `${width}`).toBe(14);
+    await expect.soft(page.getByRole('status').and(page.locator('#ch-result'))).toBeAttached();
+    await page.locator('#ch-test').click();
+    await expect(page.locator('#ch-result')).toContainText('Delivered');
+    expect.soft((await gaps()).above, `${width}`).toBe(24);
+    await close(page);
+  }
+});
+
+test('FR_ALERT_11 ARY_91 S8 the button at the top follows the tab, and nothing beside it moves', async ({ browser }) => {
+  for (const [width, viewer] of [[1440, false], [1024, false], [390, false], [360, false], [390, true]] as const) {
+    const page = await open(browser, width);
+    await signIn(page);
+    await asUser(page, { viewer });
+    await served(page, '**/api/v1/channels?*', (body) => (body.items = []));
+    await visit(page, 'alerts');
+    const tab = (name: string) => page.locator(`#top [data-act=atab][data-arg=${name}]`);
+    const read = () => page.evaluate(() => ({
+      top: [...document.querySelectorAll('#top .top-acts .primary')].map((e) => e.textContent!.trim()),
+      inPage: document.querySelectorAll('#view .a-pagehead button').length,
+      places: [...document.querySelectorAll('#top .atabs button, #top .top-acts .primary')].map((e) => [Math.round(e.getBoundingClientRect().x), Math.round(e.getBoundingClientRect().width)]),
+    }));
+    await expect(tab('rules')).toBeVisible();
+    const rules = await read();
+    await tab('channels').press('Enter');
+    await expect(page.locator('#view h2')).toHaveText('Channels');
+    const channels = await read();
+    expect.soft([rules.top, channels.top, channels.inPage], `${width} ${viewer}`).toEqual(viewer ? [[], [], 0] : [['New rule'], ['Add channel'], 0]);
+    expect.soft(channels.places, `${width}`).toEqual(rules.places);
+    await expect.soft(tab('channels')).toBeFocused({ timeout: 1000 });
+    if (width === 1440 && !viewer) {
+      await page.evaluate(() => (location.hash = '#/overview'));
+      await expect(page.locator('#view .apage')).toHaveCount(0);
+      await page.keyboard.press('Control+k');
+      await page.keyboard.type('Go to Alert rules');
+      await page.keyboard.press('Enter');
+      await expect.soft(page.locator('#top .top-acts .primary')).toHaveText('Add channel', { timeout: 2000 });
+      await page.locator('#top .top-acts .primary').click();
+      await expect.soft(page.locator('#ch-save')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect.soft(page.locator('#top .top-acts .primary')).toBeFocused();
+    }
+    await close(page);
+  }
+  const page = await open(browser, 360);
+  await signIn(page);
+  await fleetOf(page, [host('db-primary')]);
+  await visit(page, 'alerts');
+  await page.evaluate("S.scope = 'Production'; render()");
+  for (const name of ['rules', 'channels']) {
+    await page.locator(`#top [data-act=atab][data-arg=${name}]`).click();
+    await expect(page.locator('#top .crumb')).toContainText('Production');
+    const [crumb, button] = await page.locator('#top .crumb, #top .top-acts .primary').evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().y + e.getBoundingClientRect().height / 2)));
+    expect.soft(Math.abs(button - crumb), `${name} beside the title`).toBeLessThanOrEqual(2);
+  }
+  await close(page);
+});
+
+test('FR_UI_08 ARY_91 S9 the four numbers of a check stand two by two on a phone', async ({ browser }) => {
+  for (const [width, days, rows] of [[1440, 89, [4]], [1024, 89, [4]], [481, 89, [4]], [480, 89, [2, 2]], [390, 89, [2, 2]], [360, 89, [2, 2]], [360, null, [3]]] as const) {
+    const page = await open(browser, width, 900);
+    await signIn(page);
+    const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
+    await page.request.post('/api/v1/checks', { headers: { Origin: origin, 'X-CSRF-Token': csrf_token }, data: { name: 'Certificate check', type: 'http', target: 'https://cert.invalid/', interval_seconds: 300 } });
+    await served(page, /\/api\/v1\/checks(\/chk_[^/?]+)?(\?.*)?$/, (body) => (body.items ?? [body.check ?? body]).forEach((check: any) => (check.tls_days_left = days)));
+    await visit(page, 'uptime');
+    await page.locator('.urow', { hasText: 'Certificate check' }).first().click();
+    const facts = page.locator('.udet .u-facts .fact');
+    await expect(facts).toHaveCount(days === null ? 3 : 4);
+    const tops = await facts.evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().y)));
+    expect.soft([...new Set(tops)].map((top) => tops.filter((t) => t === top).length), `${width} ${days}`).toEqual(rows);
+    if (rows.length === 2) expect.soft(tops[2] - tops[0] - (await height(facts.first())), `${width}`).toBe(14);
+    await close(page);
+  }
 });
