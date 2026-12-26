@@ -345,3 +345,16 @@ test('FR_INC_05 ARY97_1 the words in bold are the ones that hold now', async (t)
   assert.equal(bold(incident('2', { rule: { kind: 'host_offline' }, metric_key: 'heartbeat', current_at: ago(130) }), { presence: { state: 'offline' } }), '2 h 10 min');
   assert.equal(bold(incident('4', { rule: { kind: 'cert_expiry' }, metric_key: 'tls_days_left', current_value: 5, current_at: ago(1) })), '5 days left on the certificate');
 });
+
+test('FR_INC_05 ARY97_4 of two marks close together the lower one has its number under it, rising or falling', async (t) => {
+  const { app, call } = await words(t);
+  const under = (opened, now) => {
+    const chart = { metric_label: 'Disk used %', threshold: 90, breached_at: ago(10), from: ago(355), to: new Date(NOW + 300000).toISOString(), step_seconds: 300, values: Array.from({ length: 72 }, () => now) };
+    const box = app.document.createElement('div');
+    box.innerHTML = String(call('incidentChartHTML', chart, disk({ observed_value: opened, opened_at: ago(10) }), { value: now, at: NOW }));
+    return [...box.querySelectorAll('.mark.under')].map((e) => e.querySelector('span').firstChild.textContent);
+  };
+  assert.deepEqual(under(90.1, 92.4), ['90.1%']);
+  assert.deepEqual(under(92.4, 90.1), ['90.1%']);
+  assert.deepEqual(under(91.2, 91.2), ['91.2%']);
+});
