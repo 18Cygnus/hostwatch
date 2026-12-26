@@ -52,9 +52,15 @@ const readOnly = () => LIVE.state === 'stale' || LIVE.state === 'offline';
 const RO_SEL = ['hostpause', 'hostedit', 'dismisssteps', 'urun', 'upause', 'move', 'incmute', 'atoggle', 'amenu', 'amute', 'aunmute', 'aurg', 'aquiet', 'atest', 'apreset', 'bkrun', 'bkverify', 'addhost', 'newcheck', 'uedit', 'newrule', 'aedit', 'adup', 'chartalert', 'newwin', 'newchan', 'chedit', 'lsrc', 'lsrcall', 'areset', 'alogpick']
   .map(a => `[data-act="${a}"]`).concat('#ah-create', '#ah-change', '#he-save', '#he-delete', '#he-delete-yes', '#nc-save', '#nc-delete', '#nc-delete-yes', '#nc-allow', '#re-save', '#re-delete', '#re-delete-yes', '#mw-save', '#ch-save', '#ch-delete', '#ch-delete-yes', '#ch-test', '#bk-save').join(',');
 const RO_WHY = 'Needs a connection. Reconnect first.';
+const ROLE_WHY = 'You are a viewer now, so this cannot be saved.';
 const WRITE_SEL = RO_SEL + ',[data-act=check]';
 function syncReadOnly(root = document){
-  if (!CAN_WRITE) return root.querySelectorAll(WRITE_SEL).forEach(b => b.remove());
+  if (!CAN_WRITE) return root.querySelectorAll(WRITE_SEL).forEach(b => {
+    const sp = b.closest('#modal-scrim .m-foot')?.querySelector('.sp');
+    if (!sp) return b.remove();
+    sp.className = 'sp warn-ink'; sp.setAttribute('role', 'alert'); sp.textContent = ROLE_WHY;
+    b.hidden = true; b.title = ROLE_WHY; b.setAttribute('aria-disabled', 'true');
+  });
   const ro = readOnly();
   root.querySelectorAll(RO_SEL).forEach(b => {
     if (b.dataset.held || ro === (b.getAttribute('aria-disabled') === 'true')) return;

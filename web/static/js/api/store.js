@@ -303,7 +303,7 @@ function createStore({client, connect, onChange, reload}) {
     reachable = true;
     streamed = true;
     state.freshAt = Date.now();
-    if (event === 'bye') return client.expire();
+    if (event === 'bye') return stream.open();
     if (event === 'hello' || event === 'resync') {
       if (event === 'resync') applied = 0;
       refresh();
