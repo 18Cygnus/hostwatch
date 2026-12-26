@@ -263,3 +263,20 @@ for (const name of Object.keys(DIALOGS)) {
     assert.equal(a.gateShown(), false);
   });
 }
+
+for (const name of ['Add host', 'Edit host', 'New rule', 'Edit channel']) {
+  test(`FR_UI_03 ARY96_I3 a new hub version waits for ${name} to close before it reloads`, async (t) => {
+    const reloads = [];
+    t.mock.method(console, 'error', (error) => reloads.push(String(error?.message ?? error)));
+    const a = await at(t, name);
+    const form = await typed(a, name);
+    a.hub.version = '1.0.1';
+    a.hub.cut();
+    await until(() => a.hub.streams.length === 2, 'the reconnect');
+    await pause(500);
+    assert.deepEqual(reloads, []);
+    form.kept('while the reload waited');
+    a.app.run('closeModal()');
+    await until(() => reloads.some((text) => /navigation/.test(text)), 'the reload');
+  });
+}
