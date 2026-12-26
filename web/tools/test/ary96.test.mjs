@@ -281,6 +281,24 @@ for (const name of ['Add host', 'Edit host', 'New rule', 'Edit channel']) {
   });
 }
 
+test('FR_UI_02 ARY96_I3 ARY96_I5 a role changed while a new hub version waits for the dialog is followed', async (t) => {
+  const reloads = [];
+  t.mock.method(console, 'error', (error) => reloads.push(String(error?.message ?? error)));
+  const a = await at(t, 'Edit host');
+  const form = await typed(a, 'Edit host');
+  a.hub.version = '1.0.1';
+  a.hub.cut();
+  await until(() => a.hub.streams.length === 2, 'the reconnect');
+  await pause(300);
+  a.hub.role = 'viewer';
+  a.hub.push('bye', {});
+  await until(() => a.$('#he-save').getAttribute('aria-disabled') === 'true', 'the held button', 3000);
+  assert.deepEqual(form.fields(), form.values);
+  assert.deepEqual(reloads, []);
+  a.app.run('closeModal()');
+  await until(() => reloads.some((text) => /navigation/.test(text)), 'the reload');
+});
+
 for (const name of Object.keys(DIALOGS)) {
   test(`FR_UI_01 ARY96_I4 another page or Back closes ${name}`, async (t) => {
     const a = await at(t, name);
