@@ -48,8 +48,8 @@ type Fill struct {
 }
 
 type space struct {
-	used, free int64
-	gone       bool
+	used, free, total int64
+	gone              bool
 }
 
 type pushed struct {
@@ -60,11 +60,11 @@ type pushed struct {
 func spaces(s *proto.Sample, before map[string]space) map[string]space {
 	out := map[string]space{}
 	for mount, last := range before {
-		out[mount] = space{last.used, last.free, true}
+		out[mount] = space{last.used, last.free, last.total, true}
 	}
 	for _, d := range s.Disks {
 		if d.UsedBytes != nil {
-			out[d.Mount] = space{*d.UsedBytes, *cmp.Or(d.FreeBytes, new(d.TotalBytes-*d.UsedBytes)), false}
+			out[d.Mount] = space{*d.UsedBytes, *cmp.Or(d.FreeBytes, new(d.TotalBytes-*d.UsedBytes)), d.TotalBytes, false}
 		}
 	}
 	return out
@@ -213,6 +213,7 @@ func (e *Engine) fills(hostID string) []Fill {
 			fills[i].Stale, fills[i].Near = true, fills[i].Near || fills[i].UsedPct >= unheardPct
 		case now-last.at <= sampleMaxAge:
 			fills[i].Pushed, fills[i].Stale = !s.gone, fills[i].Stale || s.gone
+			fills[i].UsedPct = 100 * float64(s.used) / float64(s.total)
 			fills[i].measure(s.used, s.free)
 		}
 	}
