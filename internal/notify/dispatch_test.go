@@ -431,6 +431,22 @@ func TestFR_BACKUP_11_R6_ARecoveryThePhoneKnowsFromTheOldHubIsNotToldAgain(t *te
 	}
 }
 
+func TestFR_BACKUP_11_AMessageLeftInTheQueueWaitsOutTheRestoreGrace(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.fire(hostOffline, "web", "web stopped reporting")
+	s.fire(diskFull, "db", "db disk nearly full")
+	s.config("UPDATE hub_settings SET restored_at = ?, restore_grace_seconds = 600", s.clock.Now().Unix())
+	s.elapse(9*time.Minute, 15*time.Second)
+	if got := s.sent(); len(got) != 1 || !strings.Contains(got[0], "db disk") {
+		t.Fatal(got)
+	}
+	s.elapse(5*time.Minute, 15*time.Second)
+	if got := s.sent(); len(got) != 2 || !strings.Contains(got[1], "web stopped") {
+		t.Fatal(got)
+	}
+}
+
 func TestFR_ALERT_06_4_D3_AckStopsRemindersButNotTheRecovery(t *testing.T) {
 	s := newSender(t)
 	s.channel("phone")

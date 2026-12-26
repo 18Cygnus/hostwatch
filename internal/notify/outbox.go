@@ -311,9 +311,11 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		case subject.RuleKnown && !subject.Reminds && q.Kind == string(Repeat):
 			why = "reminders are turned off for the rule"
 		}
-		if why == "" {
+		switch {
+		case why == "" && state.settling && q.Kind != string(Resolved) && (q.Kind == string(Repeat) || subject.Kind == "host_offline"):
+		case why == "":
 			live = append(live, q)
-		} else {
+		default:
 			dropped.rows = append(dropped.rows, fate{q, storemetrics.Settlement{State: "dropped", Reason: why, Attempts: q.Attempts, NextAttemptAt: q.NextAttemptAt}})
 		}
 	}
