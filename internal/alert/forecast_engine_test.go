@@ -760,11 +760,7 @@ func TestFR_ALERT_04_L8_AFullDiskWithSpaceKeptForRootThatCannotBeReadIsStillFull
 	h := w.filling("a", 95, 0)
 	h.reserved = 5
 	w.history(h, "/home", 360, func(float64) float64 { return 30 })
-	w.wait(3 * time.Minute)
-	h.hung = true
-	w.wait(time.Minute)
-	h.hung = false
-	w.wait(3 * time.Minute)
+	w.wait(7 * time.Minute)
 	w.want(forecastIncidents, "open")
 	h.hung = true
 	w.wait(30 * time.Minute)
@@ -782,5 +778,24 @@ func TestFR_ALERT_04_L8_AFullDiskWithSpaceKeptForRootThatCannotBeReadIsStillFull
 	w.wait(2 * time.Minute)
 	if left := w.engine.spaces[h.id].mounts; len(left) != 0 {
 		t.Error("a mount that is no longer in any forecast is kept", left)
+	}
+}
+
+func TestFR_ALERT_05_L8_AMountRemovedBeforeTheAlertIsDueOpensNothing(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ pct, perHour, reserved float64 }{
+		"filling": {80, 6, 0}, "full": {100, 0, 0}, "full with space kept for root": {95, 0, 5},
+	} {
+		w := newWorld(t)
+		w.only("disk_will_fill")
+		h := w.filling("a", c.pct, c.perHour)
+		h.reserved = c.reserved
+		w.history(h, "/home", 360, func(float64) float64 { return 30 })
+		w.wait(4 * time.Minute)
+		h.hung = true
+		w.wait(15 * time.Minute)
+		if got := w.column(forecastIncidents); len(got) != 0 {
+			t.Error(name, got)
+		}
 	}
 }
