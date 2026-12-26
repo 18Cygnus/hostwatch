@@ -91,9 +91,9 @@ function archiveNoteHTML(r){
   const trouble = (icon, text, tone = '') => html`<span class="a-r1 ${tone}">${icon}<b>${text}</b></span>`;
   if (r.status === 'failed') return trouble(ICON.crit, `Failed${r.times > 1 ? ` ${r.times} times in a row` : ''}: ${BACKUP_FAILURES[r.error]?.[0] ?? 'see the hub log'}`, 'bad');
   if (!r.downloadable) return trouble(ICON.warn, 'File is missing');
+  if (r.error === 'verify_failed') return trouble(ICON.crit, 'Cannot be used: it failed Verify', 'bad');
   const refused = BK.refused.get(r.id);
   if (refused) return trouble(ICON.warn, refused[0].toUpperCase() + refused.slice(1));
-  if (r.error === 'verify_failed') return trouble(ICON.crit, 'Cannot be used: it failed Verify', 'bad');
   return r.verified_at ? html`<span class="mu">Verified ${backupSaid(r.verified_at)}</span>` : '';
 }
 function archiveHTML(r){
@@ -219,7 +219,7 @@ Object.assign(ACT, {
       if (result.ok) toast('Backup verified: it can be restored');
       else {
         const why = result.integrity_check ?? 'not verified';
-        BK.refused.set(id, why);
+        if (S.route === 'backups') BK.refused.set(id, why);
         toast(why[0].toUpperCase() + why.slice(1));
       }
     } catch (error) { showError(error); }

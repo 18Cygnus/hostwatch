@@ -608,3 +608,37 @@ test('FR_BACKUP_04 U8a_27 the number to keep says what is really kept, and what 
   const a = await open(t);
   assert.match(a.text('#bk-form'), /Backups to keep.*That many nightly backups are kept, and as many of the others\. A lower number removes the oldest at the next backup\./);
 });
+
+test('FR_BACKUP_09 U8a_28 a bad verdict looks the same before and after a reload, and one from an earlier visit is gone', async (t) => {
+  let answer = { ok: false, integrity_check: 'failed; this backup cannot be used' };
+  const a = await open(t, { setup: (hub) => {
+    hub.routes['POST /api/v1/backups/bkp_1/verify'] = () => {
+      if (answer.integrity_check.startsWith('failed')) hub.runs[0].error = 'verify_failed';
+      return json({ backup_id: 'bkp_1', verified_at: at(), ...answer });
+    };
+  } });
+  await a.press('[data-act=bkverify]');
+  await until(() => /Cannot be used: it failed Verify/.test(a.row('1')), 'the same words as after a reload');
+  assert.ok(a.$('.bk-row .si.crit'));
+  answer = { ok: false, integrity_check: 'not checked: the archive could not be read' };
+  a.hub.runs[0].error = null;
+  await a.press('[data-act=bkverify]');
+  await until(() => /Not checked: the archive could not be read/.test(a.row('1')), 'the reason');
+  await a.app.go('#/overview');
+  await a.app.go(LIST);
+  await until(() => a.$('.bk-row'), 'the list again');
+  assert.doesNotMatch(a.row('1'), /Not checked/);
+});
+
+test('FR_BACKUP_09 U8a_28 a verdict that arrives after the page was left is not kept for the next visit', async (t) => {
+  let answer;
+  const a = await open(t, { setup: (hub) => { hub.routes['POST /api/v1/backups/bkp_1/verify'] = () => new Promise((resolve) => { answer = () => resolve(json({ backup_id: 'bkp_1', verified_at: at(), ok: false, integrity_check: 'not checked: the archive could not be read' })); }); } });
+  await a.press('[data-act=bkverify]');
+  await a.app.go('#/overview');
+  answer();
+  await until(() => a.toasts().includes('Not checked'), 'still said');
+  await a.app.go(LIST);
+  await until(() => a.$('.bk-row'), 'the list again');
+  await a.app.settle();
+  assert.doesNotMatch(a.row('1'), /Not checked/);
+});
