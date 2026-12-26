@@ -126,3 +126,31 @@ test('FR_BACKUP_09 U8b_K3 the guide a step names is a link to its heading', asyn
     assert.match(copy(a), new RegExp(`“${heading}” in docs/deploy/s3\\.md`));
   }
 });
+
+test('FR_BACKUP_05 U8b_K4 S3 just switched on, or pointed somewhere new, has no copy yet and nothing has failed', async (t) => {
+  const a = await open(t, { settings: on, runs: [run('1')] });
+  assert.match(copy(a), /^No copy in S3 yet\. ?The hub copies the newest backup, then each one after it\. Copies go to the bucket hostwatch-backups/);
+  assert.equal(a.$('#bk-s3 .si.warn, #bk-s3 .si.crit'), null);
+  assert.doesNotMatch(copy(a), /fail|reached/i);
+  assert.match(a.said(), /same disk as the hub/, 'until a copy arrives, one disk holds everything');
+});
+
+test('FR_BACKUP_05 U8b_K4 with no backup to copy it says the first one is', async (t) => {
+  const a = await open(t, { settings: on, runs: [] });
+  assert.match(copy(a), /^No copy in S3 yet\. ?The first backup is copied after it is made\./);
+});
+
+test('FR_BACKUP_05 U8b_K4 switched off and on again, what failed before is not a failure now, until the next try fails', async (t) => {
+  const a = await open(t, { settings: on, runs: [broke('1', 'access_denied')] });
+  assert.match(copy(a), /^No copy in S3 yet\./);
+  assert.equal(a.$('#bk-s3 .si.warn'), null);
+  a.hub.backup = { ...a.hub.backup, ...lastError('s3_access_denied') };
+  a.changed();
+  await until(() => /^The copy to S3 failed: the storage refused the key\./.test(copy(a)), () => copy(a));
+});
+
+test('FR_BACKUP_05 U8b_K4 a later backup that failed on the hub does not hide the copy that failed before it', async (t) => {
+  const a = await open(t, { settings: lastError('disk_full'), runs: [run('2', { status: 'failed', error: 'disk_full', downloadable: false }), broke('1', 'access_denied', { started_at: at(-30 * HOUR), finished_at: at(-30 * HOUR) })] });
+  assert.match(copy(a), /^The copy to S3 failed: the storage refused the key\./);
+  assert.doesNotMatch(copy(a), /Tried/, 'the time of the last error is the hub’s own');
+});

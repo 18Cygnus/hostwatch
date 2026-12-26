@@ -136,14 +136,14 @@ function copyState(){
     return {icon: ICON.warn, say: `The copy to S3 failed: ${why}.`, step,
       more: `${when}${last || 'No copy has reached S3 yet.'}${S3_FAILURES[failed] === S3_DAMAGED ? '' : ' The hub tries again on its own.'}`};
   }
-  if (!copy) return null;
+  if (!copy) return {icon: waitIcon, say: 'No copy in S3 yet.', more: pastRuns().some(r => r.status === 'ok') ? 'The hub copies the newest backup, then each one after it.' : 'The first backup is copied after it is made.'};
   if (retention) return {icon: ICON.warn, say: last, step: `Old copies could not be removed from S3: ${why}. ${step}`, more: 'The hub tries again after the next copy.'};
   return {icon: safeIcon, say: last};
 }
 function backupCopyHTML(){
-  const {settings} = BK.data, state = settings.s3_enabled && copyState(), folder = settings.s3_prefix.replace(/^\/+|\/+$/g, '');
-  if (!state) return '';
-  const {icon, say, step, more} = state;
+  const {settings} = BK.data, folder = settings.s3_prefix.replace(/^\/+|\/+$/g, '');
+  if (!settings.s3_enabled) return '';
+  const {icon, say, step, more} = copyState();
   return html`<div class="bk-state">${icon}<div><p><b>${say}</b></p>${step ? html`<p>${withGuide(step)}</p>` : ''}${more ? html`<p class="mu">${more}</p>` : ''}
     <p class="mu">Copies go to the bucket <bdi class="mono">${settings.s3_bucket}</bdi> at <bdi class="mono">${settings.s3_endpoint}</bdi>${folder ? html`, folder <bdi class="mono">${folder}</bdi>` : ''}.</p></div></div>`;
 }
