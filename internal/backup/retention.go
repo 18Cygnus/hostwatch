@@ -12,7 +12,7 @@ import (
 
 var (
 	archiveName   = regexp.MustCompile(`^backup-\d{8}T\d{6}Z-[0-9a-f]{8}(-\d+)?\.tar\.gz$`)
-	temporaryName = regexp.MustCompile(`^backup-\d{8}T\d{6}Z-[0-9a-f]{8}(-\d+)?\.(db|tar\.gz)\.tmp(-journal|-wal|-shm)?$`)
+	temporaryName = regexp.MustCompile(`^backup-(\d{8}T\d{6}Z-[0-9a-f]{8}(-\d+)?\.(db|tar\.gz)|verify-[0-9a-f]{8}-[0-9a-f]{8}-\d+)\.tmp(-journal|-wal|-shm)?$`)
 )
 
 func (s *Service) prune(ctx context.Context, keep int) error {
@@ -30,15 +30,23 @@ func (s *Service) prune(ctx context.Context, keep int) error {
 	var doomed []string
 	upgrades := map[upgrade][]string{}
 	kept := map[bool]int{}
+	there := s.folders().ask
 	for _, row := range rows {
-		if info, err := os.Lstat(s.resolve(row.Path)); err != nil || !info.Mode().IsRegular() {
+		path := s.resolve(row.Path)
+		if !there(path, func() bool {
+			info, err := os.Lstat(path)
+			return err == nil && info.Mode().IsRegular()
+		}) {
 			continue
 		}
 		nightly := row.Trigger == "scheduled"
-		kept[nightly]++
-		if keep > 0 && kept[nightly] > keep && !row.Held {
+		if !row.Unusable {
+			kept[nightly]++
+		}
+		over := kept[nightly] > keep || row.Unusable && kept[nightly] >= keep
+		if keep > 0 && over && !row.Held {
 			doomed = append(doomed, row.ID)
-		} else if row.Trigger == "pre_upgrade" {
+		} else if row.Trigger == "pre_upgrade" && !row.Unusable {
 			key := upgrade{row.SchemaVersion, row.AppVersion}
 			upgrades[key] = append(upgrades[key], row.ID)
 		}
@@ -71,9 +79,10 @@ func (s *Service) sweep(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
+	removed := s.folders().ask
 	for _, run := range pruned {
 		path := s.resolve(*run.LocalPath)
-		if !archiveName.MatchString(filepath.Base(path)) || !s.remove(path) {
+		if !archiveName.MatchString(filepath.Base(path)) || !removed(path, func() bool { return s.remove(path) && syncFolder(filepath.Dir(path)) == nil }) {
 			continue
 		}
 		if err := s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return storeconfig.ForgetBackupFile(ctx, tx, run.ID) }); err != nil {

@@ -115,9 +115,6 @@ func mux(c Config, table []Route, pending []string, handlers ...map[string]http.
 					return
 				}
 			}
-			if rt.RateLimit == "download" {
-				httpx.NoWriteDeadline(w)
-			}
 			next.ServeHTTP(w, r)
 		}
 	}
@@ -146,7 +143,7 @@ func mux(c Config, table []Route, pending []string, handlers ...map[string]http.
 		if _, ok := classes[rt.RateLimit]; !ok {
 			panic(fmt.Sprintf("api: %s has unknown rate class %s", rt.OperationID, rt.RateLimit))
 		}
-		if rt.RateLimit == "stream" {
+		if rt.RateLimit == "stream" || rt.RateLimit == "download" {
 			h = httpx.Stream(c.Closing, h)
 		}
 		m.Handle(rt.Method+" "+rt.Path, guard(rt, h))

@@ -55,13 +55,13 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	}
 	publish := stream["getStream"].(*api.Feed).Publish
 	pinger.Publish = publish
-	wireBackup(ctx, db, stream, o)
+	backups := wireBackup(ctx, db, stream, o)
 	outbox := notify.NewOutbox(db, key, guard, publish, o.Clock, o.Log)
 	dispatcher := dispatch.New(db, o.Clock, dispatch.NoSuppression{}, outbox.Wake, publish, o.Log)
 	outbox.Beat, dispatcher.Beat = life.beat(senderBeat), life.beat(dispatcherBeat)
 	engine := wireAlert(ctx, db, stream, service, dispatcher.Wake, life.beat(engineBeat), o)
 	routes := newMux(api.Config{Clock: o.Clock, Closing: ctx, Fallback: httpx.UI(o.UI, o.AppJS), Authorize: authorize(agents, users)},
-		account, setup, stream, wireHosts(db, service, engine, o), wireRules(db, stream, engine, o),
+		account, setup, stream, wireHosts(db, service, engine, o), api.BackupHandlers(db, backups, o.Config.ConfigDir, os.LookupEnv, publish, o.Clock, o.Log), wireRules(db, stream, engine, o),
 		wireChannels(db, accounts, key, guard, stream, outbox.Wake, o),
 		wireChecks(ctx, db, stream, guard, engine, life.beat(checkBeat), o), wireIncidents(db, accounts, engine, o),
 		map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))}, agents.Handlers())

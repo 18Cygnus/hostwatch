@@ -91,7 +91,8 @@ func HubStatus(ctx context.Context, tx *sqlitex.Tx, in StatusInput) (status json
 			'heartbeat_configured', json(iif(h.heartbeat_url_enc IS NULL, 'false', 'true')),
 			's3_configured', json(iif(b.s3_enabled AND (SELECT ok FROM (
 				SELECT started_at AS at, s3_status = 'ok' AS ok FROM backup_runs WHERE s3_status <> 'none'
-				UNION ALL SELECT ts, outcome = 'ok' FROM audit_events WHERE action = 'backup.test_target') ORDER BY at DESC LIMIT 1), 'true', 'false')),
+				UNION ALL SELECT ts, outcome = 'ok' FROM audit_events
+					WHERE target_type = 'backup_target' AND target_id = 's3' AND action = 'backup.test_target') ORDER BY at DESC LIMIT 1), 'true', 'false')),
 			'backup_succeeded', json(iif(EXISTS (SELECT 1 FROM backup_runs WHERE status = 'ok'), 'true', 'false'))),
 		'warnings', json(iif(@admin, `+warnings+`, '[]')))
 		FROM hub_settings h JOIN backup_settings b JOIN secret_meta m`), in.args()...).Scan((*[]byte)(&status))

@@ -2,6 +2,8 @@ package backup
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -57,10 +60,14 @@ type Service struct {
 	unsettled atomic.Bool
 	manual    chan storeconfig.BackupRun
 	verifying chan struct{}
+	asking    sync.Map
+	process   string
 }
 
 func New(db sqlitex.File, dataDir string, c clock.Clock, log *slog.Logger) *Service {
-	return &Service{Changed: func() {}, db: db, dataDir: dataDir, clock: c, log: log,
+	var process [4]byte
+	rand.Read(process[:])
+	return &Service{Changed: func() {}, db: db, dataDir: dataDir, clock: c, log: log, process: hex.EncodeToString(process[:]),
 		manual: make(chan storeconfig.BackupRun, 1), verifying: make(chan struct{}, 1)}
 }
 
@@ -187,16 +194,28 @@ func (s *Service) Recover(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	dir := s.resolve(plan.LocalDir)
-	entries, err := os.ReadDir(dir)
-	if err != nil {
+	var kept []storeconfig.KeptBackup
+	if err := s.db.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+		kept, err = storeconfig.KeptBackups(ctx, tx)
+		return err
+	}); err != nil {
 		return
 	}
-	mine := "-" + tag(plan.InstanceID)
-	for _, entry := range entries {
-		if temporaryName.MatchString(entry.Name()) && strings.Contains(entry.Name(), mine) {
-			s.remove(filepath.Join(dir, entry.Name()))
-		}
+	dirs := map[string]bool{s.resolve(plan.LocalDir): true}
+	for _, row := range kept {
+		dirs[filepath.Dir(s.resolve(row.Path))] = true
+	}
+	mine, inUse := "-"+tag(plan.InstanceID), "-"+s.process+"-"
+	for dir := range dirs {
+		answered(s, dir, func() bool {
+			entries, err := os.ReadDir(dir)
+			for _, entry := range entries {
+				if name := entry.Name(); temporaryName.MatchString(name) && strings.Contains(name, mine) && !strings.Contains(name, inUse) {
+					s.remove(filepath.Join(dir, name))
+				}
+			}
+			return err == nil
+		})
 	}
 }
 
@@ -208,16 +227,24 @@ func (s *Service) settle(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
+	there := s.folders().ask
 	for _, run := range unsettled {
 		var sum string
 		var size int64
 		whole := false
 		if run.LocalPath != nil {
 			path := s.resolve(*run.LocalPath)
-			s.removeTemporaries(path)
-			var err error
-			sum, size, err = check(ctx, path)
-			whole = err == nil
+			if there(path, func() bool {
+				s.removeTemporaries(path)
+				_, err := os.Lstat(path)
+				return err == nil
+			}) {
+				var err error
+				if sum, size, err = check(ctx, path); err == nil {
+					err = syncFolder(filepath.Dir(path))
+				}
+				whole = err == nil
+			}
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -268,9 +295,22 @@ func (s *Service) begin(ctx context.Context, trigger string, userID *string, als
 	now := s.clock.Now()
 	stem := "backup-" + now.UTC().Format(stampLayout) + "-" + tag(plan.InstanceID)
 	name := stem + ".tar.gz"
+	dir := s.resolve(plan.LocalDir)
 	for n := 2; ; n++ {
-		if _, err := os.Lstat(filepath.Join(s.resolve(plan.LocalDir), name)); err != nil {
-			break
+		var listed bool
+		if err := s.db.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+			listed, err = storeconfig.BackupNameListed(ctx, tx, name)
+			return err
+		}); err != nil {
+			return storeconfig.BackupRun{}, err
+		}
+		if !listed {
+			if taken, _ := answered(s, dir, func() bool {
+				_, err := os.Lstat(filepath.Join(dir, name))
+				return err == nil
+			}); !taken {
+				break
+			}
 		}
 		name = fmt.Sprintf("%s-%d.tar.gz", stem, n)
 	}

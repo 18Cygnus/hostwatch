@@ -102,13 +102,8 @@ func write(ctx context.Context, path, database string, m Manifest) (sum string, 
 	return m.SHA256, size, out.Close()
 }
 
-func read(ctx context.Context, path string, database io.Writer) (m Manifest, sum string, size int64, err error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return m, "", 0, err
-	}
-	defer f.Close()
-	zipped, err := gzip.NewReader(interruptible{ctx, f})
+func read(ctx context.Context, archive io.Reader, database io.Writer) (m Manifest, sum string, size int64, err error) {
+	zipped, err := gzip.NewReader(interruptible{ctx, archive})
 	if err != nil {
 		return m, "", 0, err
 	}
@@ -155,7 +150,12 @@ func read(ctx context.Context, path string, database io.Writer) (m Manifest, sum
 }
 
 func check(ctx context.Context, path string) (sum string, size int64, err error) {
-	m, sum, unpacked, err := read(ctx, path, io.Discard)
+	f, err := os.Open(path)
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	m, sum, unpacked, err := read(ctx, f, io.Discard)
 	if err != nil {
 		return "", 0, err
 	}
