@@ -67,13 +67,13 @@ test('FR_UI_01 U2_8 a release build shows the hub and no demo data', async ({ pa
   await signIn(page);
   await page.goto('/?data=worst&state=offline#/overview');
   await expect(view(page)).toContainText('No hosts yet');
-  await expect(view(page)).toContainText('0 of 2 done');
+  await expect(view(page)).toContainText('0 of 3 done');
   await expect(page.locator('#sb-live')).toHaveClass('sb-live');
   await expect(page.locator('#side .nav-i')).toHaveText(['Overview', 'Incidents', 'Uptime checks', 'Alert rules', 'Settings']);
   await expect(page.locator('#side .side-foot')).toContainText('Ada Lovelace');
   expect(await page.locator('body').innerText()).not.toMatch(demo);
   await page.keyboard.press('Control+k');
-  await expect(page.locator('#cmdk-list')).not.toContainText(/Quiet hours|Simulate/);
+  await expect(page.locator('#cmdk-list')).not.toContainText(/Simulate/);
   expect(refused).toEqual([]);
   expect(seen).toEqual([]);
   await csp();
@@ -137,7 +137,7 @@ test('FR_UI_05 U3_1 U3_11 from an empty hub, with the keyboard only, Add host tu
   await page.keyboard.press('Escape');
   await expect(page.locator('#modal-scrim')).toBeHidden();
   await expect(trigger).toBeFocused();
-  await expect(view(page)).toContainText('1 of 2 done');
+  await expect(view(page)).toContainText('1 of 3 done');
   expect(seen).toEqual([]);
   await csp();
 });
@@ -200,7 +200,7 @@ test('FR_METRIC_07 U3_8 the KPIs and the first steps match GET /hosts/summary an
   const { onboarding } = await (await page.request.get('/api/v1/hub/status')).json();
   await expect(page.locator('.strip .stat .v')).toHaveText([`${summary.total}`, `${summary.healthy}`, `${summary.warning}`, `${summary.down}`, summary.avg_cpu_pct == null ? '—' : `${Math.round(summary.avg_cpu_pct)}%`, `${Math.round((summary.egress_bps * 8) / 1e6)}Mb/s`]);
   expect(onboarding.host_added).toBe(true);
-  await expect(page.locator('.steps')).toContainText('1 of 2 done');
+  await expect(page.locator('.steps')).toContainText('1 of 3 done');
 });
 
 test('FR_AGENT_12 N_1 a real push from a clock 400 s behind is marked on host detail', async ({ page }) => {

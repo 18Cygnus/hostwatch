@@ -880,7 +880,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .adet{gap:16px}
 .adet .u-kick{flex-wrap:wrap;row-gap:2px}.adet .a-left{display:inline-block;min-width:11ch}   /* "1 h left" → "59 min left" doesn't rewrap the kicker */
 .amute-wrap{position:relative}
-.amute-wrap>.btn{min-width:88px;justify-content:center}.amute-wrap>.btn svg{width:13px;height:13px;transform:rotate(90deg);margin-left:2px}
+.amute-wrap .ghost svg{width:13px;height:13px;transform:rotate(90deg);margin-left:2px}
 .amenu{position:absolute;left:0;top:calc(100% + 6px);z-index:20;width:236px;padding:6px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);transform-origin:top left}
 
 .amenu .btn{display:flex;width:100%;height:32px;align-items:center;padding:0 10px;border-radius:8px;font-size:12.5px;color:var(--body)}
@@ -1339,10 +1339,13 @@ button.step-tick::after{content:"";position:absolute;inset:0}
 .ilist .mutes{margin:2px 8px}
 .hmute{display:inline-flex;flex:none;margin-left:6px;color:var(--faint)}
 .sub .held{display:inline-flex;align-items:center;gap:5px;color:var(--text)}
-.actbar{gap:16px}.actbar .who{min-width:0}.actbar .who .held{display:block;color:var(--text)}.actbar .btns{align-self:flex-end}
-.actbar .amenu{top:auto;bottom:calc(100% + 6px);transform-origin:bottom left}
+.amute-wrap[data-for]>.btn{min-width:88px;justify-content:center}.amute-wrap[data-for]>.btn svg{width:13px;height:13px;transform:rotate(90deg);margin-left:2px}
+.actbar:has(>.steady){gap:16px}.actbar .who .held{display:block;color:var(--text)}.actbar .steady{align-self:flex-end}
+.actbar .amenu{top:auto;bottom:calc(100% + 6px);transform-origin:bottom left}.actbar .btns .amenu .btn{flex:none;justify-content:flex-start;min-height:0}
 button.as-i{color:inherit}.as-qe{margin-left:-12px}button.as-hb{display:inline-flex;align-items:center;gap:6px}
-.a-win>div:last-child .ghost{margin-top:6px}
-@media (pointer:coarse){.amenu .btn{height:44px}}
-@container story (max-width: 600px){.actbar .btns.steady{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.steady [data-arg=ack]{grid-column:1}.steady .amute-wrap{grid-column:2}.steady [data-arg=resolved],.steady [data-arg=open]{grid-column:3}.steady .amute-wrap>.btn{width:100%;height:100%}.steady .amenu{left:calc(50% - 118px)}}
-@media (max-width:640px){.mutes{margin:-2px 14px 6px}.ilist .mutes{margin:2px 0}.split2.m-story,.split2.m-story .story{min-height:100%}}
+.a-win>div:last-child .ghost{margin-top:6px}.m-stack{display:flex;flex-direction:column;gap:14px}.m-stack[hidden]{display:none}
+.dhead .amenu{left:auto;right:0;transform-origin:top right}
+@media (pointer:coarse){.amute-wrap[data-for] .amenu .btn{height:44px}}
+@container story (max-width: 600px){.actbar .btns.steady{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.actbar .btns.steady>.btn{padding:0 4px;white-space:nowrap}.steady [data-arg=ack]{grid-column:1}.steady .amute-wrap{grid-column:2}.steady [data-arg=resolved],.steady [data-arg=open]{grid-column:3}.steady .amute-wrap>.btn{width:100%;height:100%}.steady .amenu{left:calc(50% - 118px)}}
+@media (max-width:640px){.mutes{margin:-2px 14px 6px}.ilist .mutes{margin:2px 0}.split2.m-story:has(.steady),.split2.m-story .story:has(.steady){min-height:100%}.dhead .actions{position:relative}.dhead .amute-wrap{position:static}}
+@container upage (max-width: 760px){.astat:has(.as-qe){overflow-x:auto;scrollbar-width:none}.astat:has(.as-qe)>.as-i:first-child{order:-2}.astat .as-q,.astat .as-qe{order:-1}.astat .as-qe{margin-left:-6px}}

@@ -59,7 +59,7 @@ function createStore({client, connect, onChange, reload}) {
     events: [],
     /** @type {{counts: import('../../../tools/api').components['schemas']['IncidentCounts'], items: import('../../../tools/api').components['schemas']['Incident'][]} | null} */
     incidents: null,
-    /** @type {{silences: import('../../../tools/api').components['schemas']['Silence'][], windows: import('../../../tools/api').components['schemas']['MaintenanceWindow'][], checks: import('../../../tools/api').components['schemas']['Check'][]} | null} */
+    /** @type {{silences: import('../../../tools/api').components['schemas']['Silence'][], windows: import('../../../tools/api').components['schemas']['MaintenanceWindow'][], checks: import('../../../tools/api').components['schemas']['Check'][], readAt: number} | null} */
     mutes: null,
     /** @type {ApiError | null} */
     error: null,
@@ -157,7 +157,7 @@ function createStore({client, connect, onChange, reload}) {
     const grouped = windows.some((window) => window.enabled && window.affects.groups?.length);
     const checks = grouped ? await all('/checks').catch(() => state.mutes?.checks ?? []) : [];
     if (mine !== muteRead || signedIn !== session) return;
-    state.mutes = {silences, windows, checks};
+    state.mutes = {silences, windows, checks, readAt: mutedAt + state.offset};
     update();
   }
   function mutesSoon() {

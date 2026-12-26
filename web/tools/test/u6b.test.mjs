@@ -226,7 +226,7 @@ test('FR_ALERT_08 U6b_2 a host is muted and unmuted from its page', async (t) =>
   await until(() => a.text('.dhead .held'), 'muted');
   assert.deepEqual(calls(a.hub, 'POST /api/v1/silences')[0].body, { host_id: 'hst_web-1', preset: '4h' });
   assert.match(a.text('.dhead .held'), /^Muted by Ada Lovelace, until /);
-  assert.match(a.toasts(), /Your phone rings again then for what is still broken\./);
+  assert.match(a.toasts(), /Your phone rings again then for what is still broken and not acknowledged\./);
   assert.equal(a.text('.dhead .amute-wrap > .btn'), 'Muted');
   await a.press('.dhead [data-act=amenu]');
   await a.press('.amenu [data-act=aunmute]');
@@ -330,7 +330,7 @@ test('FR_ALERT_09 U6b_3 a weekly window says its days, time, length and next thr
   a.hub.changedMutes();
   await until(() => win(a)[0]?.includes('Next'), 'the runs');
   assert.match(win(a)[0], /Weekly updates ?Every Sun · 02:00–03:30/);
-  assert.match(win(a)[0], /Affects All rules ?on all hosts/);
+  assert.match(win(a)[0], /Affects all rules ?on all hosts/);
   assert.equal((win(a)[0].match(/ to /g) ?? []).length, 3);
 });
 
@@ -589,4 +589,30 @@ test('FR_ALERT_10 U6b_4 the palette switches the quiet hours of the hub', async 
   assert.match(item().textContent, /23:00–07:00/);
   item().click();
   await until(() => calls(a.hub, 'PATCH /api/v1/hub/settings').length, 'sent');
+});
+
+test('FR_ALERT_08 U6b_1 an acknowledged incident promises no further message', async (t) => {
+  const a = await atIncident(t, { status: 'ack', acked_at: at() });
+  await a.press('.actbar [data-act=amenu]');
+  await a.press('.amenu [data-arg="incident inc_disk 1h"]');
+  await until(() => a.text('.actbar .held'), 'muted');
+  assert.match(a.text('.actbar .held'), /It is acknowledged, so nothing more is sent about it\.$/);
+  assert.doesNotMatch(a.toasts(), /rings/);
+  await a.press('.actbar [data-act=amenu]');
+  await a.press('.amenu [data-act=aunmute]');
+  await until(() => a.toasts().includes('Unmuted. It is acknowledged, so no message is sent.'), 'the toast');
+});
+
+test('FR_ALERT_08 U6b_1 a mute that ran out is said before the hub has written it, but never for a newer mute not yet read', async (t) => {
+  const a = await atIncident(t);
+  const events = (ts) => ({ timeline: [{ id: 'iev_2', incident_id: 'inc_disk', ts, type: 'muted', text: 'Notifications muted', hot: false }] });
+  const reread = () => a.hub.push('incident.changed', { incident_id: 'inc_disk', change: 'updated', status: 'open', severity: 'crit', host_id: 'hst_web-1', check_id: null });
+  await until(() => a.$('.actbar [data-act=amenu]'), 'the page');
+  a.hub.details.inc_disk = events(at(60000));
+  reread();
+  await pause(600);
+  assert.equal(a.$('.actbar .held'), null);
+  a.hub.details.inc_disk = events(at(-HOUR));
+  reread();
+  await until(() => a.text('.actbar .held') === 'The mute ended. The problem is still there.', 'the sentence');
 });

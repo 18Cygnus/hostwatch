@@ -27,7 +27,7 @@ function named(picked, all, what, known){
 function affectsText({rules, hosts, groups = []}){
   const group = id => { const g = HUB_ALERTS.groups.find(x => x.id === id); return g && `group ${g.name}`; };
   const where = hosts === '*' ? 'all hosts' : [named(groups, '', 'group', group), named(hosts, '', 'host', id => STORE.state.hosts.get(id)?.name)].filter(Boolean).join(', ');
-  return {rules: named(rules, 'All rules', 'rule', id => HUB_ALERTS.rules.find(r => r.id === id)?.name), where};
+  return {rules: named(rules, 'all rules', 'rule', id => HUB_ALERTS.rules.find(r => r.id === id)?.name), where};
 }
 function windowState(w){
   if (!w.enabled) return html`<span class="mu">Switched off</span>`;
@@ -50,7 +50,7 @@ function hubMaintHTML(){
 }
 function hubMutedCountHTML(){
   const muted = mutedNow();
-  return muted.length ? html`<button class="as-i btn" data-act="mutes"><span class="si a-mute">${I.belloff}</span>${muted.length} muted${muted.length === 1 ? ` ${untilWords(muted[0].until)}` : ''}</button>` : '';
+  return muted.length ? html`<button class="as-i btn" data-act="mutes"><span class="si a-mute">${I.belloff}</span>${muted.length} muted${muted.length === 1 ? html`<span class="mu">${untilWords(muted[0].until)}</span>` : ''}</button>` : '';
 }
 
 const seg = (id, label, options, value) => html`<div class="seg" id="${id}" role="group" aria-label="${label}">${options.map(([v, text]) => html`<button type="button" class="btn" data-v="${v}" aria-pressed="${value === v}">${text}</button>`)}</div>`;
@@ -72,11 +72,11 @@ function openHubWindow(id){
       <div class="m-sec"><label for="mw-name">Window name</label><input class="m-inp" id="mw-name" maxlength="100" placeholder="Monthly kernel patching" value="${old?.name ?? ''}" autocomplete="off"></div>
       <div class="m-sec"><label>Schedule</label>${seg('mw-kind', 'Schedule', [['once', 'Once'], ['weekly', 'Every week']], old?.kind ?? 'once')}</div>
       <div id="mw-once" class="m-grid">${time('mw-starts', 'Starts', 'datetime-local', toHubWall(old?.starts_at ?? new Date(soon).toISOString()))}${time('mw-ends', 'Ends', 'datetime-local', toHubWall(old?.ends_at ?? new Date(soon + 3600000).toISOString()))}</div>
-      <div id="mw-weekly" style="display:flex;flex-direction:column;gap:inherit">${checks('mw-days', 'Days', Object.entries(DAY_NAMES), old?.weekdays ?? [])}
+      <div id="mw-weekly" class="m-stack">${checks('mw-days', 'Days', Object.entries(DAY_NAMES), old?.weekdays ?? [])}
         <div class="m-grid">${time('mw-start', 'Starts at', 'time', old?.start_time ?? '02:00')}<div class="m-sec"><label for="mw-mins">Lasts</label><div class="m-num"><input class="m-inp mono" id="mw-mins" type="number" min="1" max="10080" value="${old?.duration_minutes ?? 60}" inputmode="numeric"><span class="m-u">min</span></div></div></div></div>
       <p class="m-note">Times are in the hub’s time zone, ${hubZone()}.</p>
       <div class="m-sec"><label>Hosts</label>${seg('mw-where', 'Hosts', [['all', 'All hosts'], ['some', 'Chosen']], all.hosts ? 'all' : 'some')}</div>
-      <div id="mw-where-some" style="display:flex;flex-direction:column;gap:inherit">${box('mw-groups', groups, affects.groups ?? [])}${box('mw-hosts', [...STORE.state.hosts.values()], affects.hosts)}
+      <div id="mw-where-some" class="m-stack">${box('mw-groups', groups, affects.groups ?? [])}${box('mw-hosts', [...STORE.state.hosts.values()], affects.hosts)}
         <p class="m-note">A group covers its hosts and the checks filed in that group. A check on one of these hosts that sits in another group, or in none, is not covered: tick the host itself to cover it.</p></div>
       <div class="m-sec"><label>Alert rules</label>${seg('mw-what', 'Alert rules', [['all', 'All rules'], ['some', 'Chosen']], all.rules ? 'all' : 'some')}</div>
       <div id="mw-what-some">${box('mw-rules', rules.filter(r => !hidden(r)), affects.rules)}</div>
@@ -108,8 +108,8 @@ function openHubWindow(id){
   function sync(){
     const v = values();
     $('#mw-once').hidden = v.kind !== 'once';
-    $('#mw-weekly').style.display = v.kind === 'weekly' ? 'flex' : 'none';
-    $('#mw-where-some').style.display = v.affects.hosts === '*' ? 'none' : 'flex';
+    $('#mw-weekly').hidden = v.kind !== 'weekly';
+    $('#mw-where-some').hidden = v.affects.hosts === '*';
     $('#mw-what-some').hidden = v.affects.rules === '*';
     const counted = v.affects.rules === '*' || rules.some(r => r.kind === 'check_failing' && v.affects.rules.includes(r.id));
     $('#mw-uptime').textContent = counted ? 'Checks it covers are not counted against uptime while it is on.' : 'Uptime still counts them: no rule about a failing check is chosen.';
