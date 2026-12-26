@@ -11,7 +11,7 @@ const clockValue = text => {
 const clockField = (id, value) => html`<input class="m-inp mono" id="${id}" value="${value}" inputmode="numeric" placeholder="HH:MM" autocomplete="off">`;
 const dayTime = at => `${weekdayOf(at)} ${dayText(at)} ${clockText(at, hubZone()).slice(0, 5)}`;
 function runText({starts_at, ends_at}){
-  const from = Date.parse(starts_at), to = Date.parse(ends_at), sameDay = dayText(from) === dayText(to);
+  const from = Date.parse(starts_at), to = Date.parse(ends_at), sameDay = dayText(from, {year: 'numeric'}) === dayText(to, {year: 'numeric'});
   return `${dayTime(from)} to ${sameDay ? clockText(to, hubZone()).slice(0, 5) : dayTime(to)}`;
 }
 function scheduleText(w){
@@ -86,7 +86,7 @@ function openHubWindow(id){
       <div id="mw-once" class="m-grid">${moment('mw-starts', 'Starts', old?.starts_at ? Date.parse(old.starts_at) : soon)}${moment('mw-ends', 'Ends', old?.ends_at ? Date.parse(old.ends_at) : soon + 3600000)}</div>
       <div id="mw-weekly" class="m-stack">${checks('mw-days', 'Days', Object.entries(DAY_NAMES), old?.weekdays ?? [])}
         <div class="m-grid"><div class="m-sec"><label for="mw-start">Starts at</label>${clockField('mw-start', old?.start_time ?? '02:00')}</div><div class="m-sec"><label for="mw-mins">Lasts</label><div class="m-num"><input class="m-inp mono" id="mw-mins" type="number" min="1" max="10080" value="${old?.duration_minutes ?? 60}" inputmode="numeric"><span class="m-u">min</span></div></div></div></div>
-      <p class="m-note">Times are in the hub’s time zone, ${hubZone()}.</p>
+      <p class="m-note" id="mw-when"></p>
       <div class="m-sec"><label>Hosts</label>${seg('mw-where', 'Hosts', [['all', 'All hosts'], ['some', 'Chosen']], all.hosts ? 'all' : 'some')}</div>
       <div id="mw-where-some" class="m-stack">${box('mw-groups', groups, affects.groups ?? [])}${box('mw-hosts', hostsByName(), affects.hosts)}
         <p class="m-note">A group covers its hosts and the checks filed in that group. A check on one of these hosts that sits in another group, or in none, is not covered: tick the host itself to cover it.</p></div>
@@ -102,7 +102,7 @@ function openHubWindow(id){
       placePill(group, pillStill() ? 'snap' : 'live');
       sync();
     };
-    ui.body.onchange = sync;
+    ui.body.oninput = sync;
     $('#mw-cancel').onclick = closeModal;
     $('#mw-save').onclick = e => save(e.currentTarget);
     if (old) $('#mw-delete').onclick = remove;
@@ -129,6 +129,8 @@ function openHubWindow(id){
     $('#mw-what-some').hidden = v.affects.rules === '*';
     const counted = v.affects.rules === '*' || rules.some(r => r.kind === 'check_failing' && v.affects.rules.includes(r.id));
     $('#mw-uptime').textContent = counted ? 'Checks it covers are not counted against uptime while it is on.' : 'Uptime still counts them: no rule about a failing check is chosen.';
+    const [from, to] = [v.starts_at, v.ends_at].map(wall => /^2\d{3}-/.test(wall) ? fromHubWall(wall) : '');
+    $('#mw-when').textContent = `${from && to > from ? `${runText({starts_at: from, ends_at: to})}, in` : 'Times are in'} the hub’s time zone, ${hubZone()}.`;
     $('#mw-err').hidden = true;
   }
   function problem(v){
