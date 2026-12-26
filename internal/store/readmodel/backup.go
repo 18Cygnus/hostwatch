@@ -18,3 +18,6 @@ const s3Stale = `(SELECT s3_enabled AND ` + s3Clock + ` < @now - stale_after_hou
 
 const s3Failure = `coalesce((SELECT error FROM backup_runs WHERE s3_status = 'failed' AND (error GLOB 's3_*' OR error = 'verify_failed')
 	AND rowid > coalesce((SELECT max(rowid) FROM backup_runs WHERE s3_status = 'ok'), 0) ORDER BY rowid DESC LIMIT 1), '')`
+
+const lastBackupError = `coalesce((SELECT error FROM backup_runs WHERE status <> 'running' AND started_at <= @now + 3600
+	ORDER BY started_at DESC, id DESC LIMIT 1), '')`
