@@ -106,8 +106,8 @@ test('FR_BACKUP_09 U8a_2 each thing that is wrong is named with one step to fix 
     [[run('2', { error: 'verify_failed' })], {}, false, /newest backup cannot be used: it failed Verify\..*Press Back up now/],
     [[run('2', { downloadable: false })], {}, false, /file of the newest backup is missing\..*disk connected\?.*Back up now/],
     [[run('2', { started_at: at(-72 * HOUR), finished_at: at(-72 * HOUR) })], {}, true, /No backup for more than 36 hours\..*Press Back up now and watch the result\..*Last one finished/],
-    [[run('2', { started_at: at(-72 * HOUR), finished_at: at(-72 * HOUR) })], { enabled: false }, true, /No backup for more than 36 hours\..*nightly backup is off: turn it on under Settings/],
-    [[run('2')], { enabled: false }, false, /The nightly backup is off\..*Turn it on under Settings\./],
+    [[run('2', { started_at: at(-72 * HOUR), finished_at: at(-72 * HOUR) })], { enabled: false }, true, /No backup for more than 36 hours\..*nightly backup is off: tick Back up every night below, then press Back up now/],
+    [[run('2')], { enabled: false }, false, /The nightly backup is off\..*Tick Back up every night below\./],
     [[], { last_success_at: null }, true, /No backup has been made yet\..*Press Back up now\./],
     [[], { last_success_at: null, enabled: false }, false, /No backup has been made yet\..*Press Back up now\..*The nightly backup is off\./],
   ];
@@ -573,9 +573,9 @@ test('FR_UI_09 U8a_25 a backup that finishes and a Verify that does not pass are
   await until(() => a.$('[data-act=bkrun]').getAttribute('aria-busy') === 'true', 'one started elsewhere');
   Object.assign(a.hub.runs[0], { status: 'failed', error: 'disk_full', finished_at: at() });
   await until(() => spoken().includes('Backup failed: the disk is full'), 'failed', 6000);
-  a.hub.routes['POST /api/v1/backups/bkp_1/verify'] = () => json({ backup_id: 'bkp_1', verified_at: at(), ok: false, integrity_check: 'failed; this backup cannot be used' });
+  a.hub.routes['POST /api/v1/backups/bkp_1/verify'] = () => json({ backup_id: 'bkp_1', verified_at: at(), ok: false, integrity_check: 'not checked: the archive is damaged or cut short; this backup cannot be used' });
   await a.press('.bk-row[data-id=bkp_1] [data-act=bkverify]');
-  await until(() => spoken().includes('Failed; this backup cannot be used'), 'the verdict');
+  await until(() => spoken().includes('The archive is damaged or cut short; this backup cannot be used'), 'a verdict that does not contradict itself');
 });
 
 test('FR_UI_09 U8a_25 a backup that was done before the answer came is still announced', async (t) => {
@@ -607,7 +607,7 @@ test('FR_UI_03 U8a_26 Save shows that it is working, at one width', async (t) =>
 
 test('FR_BACKUP_04 U8a_27 the number to keep says what is really kept, and what a lower one removes', async (t) => {
   const a = await open(t);
-  assert.match(a.text('#bk-form'), /Backups to keep.*That many nightly backups are kept, and as many of the others\. A lower number removes the oldest at the next backup\./);
+  assert.match(a.text('#bk-form'), /Backups to keep.*That many nightly backups are kept, and as many made by hand or before an upgrade\. A lower number removes the oldest at the next backup\./);
 });
 
 test('FR_BACKUP_09 U8a_28 a bad verdict looks the same before and after a reload, and one from an earlier visit is gone', async (t) => {
