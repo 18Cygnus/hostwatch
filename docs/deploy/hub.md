@@ -47,7 +47,9 @@ docker compose exec hub /hw master-key show
 
 ## Backing up by hand
 
-There is no built-in backup yet. Stop the hub, so the databases are complete, copy both folders, and move the copies to another machine. Treat them like a password: the config copy holds the master key.
+0.1.0-alpha.2 has no built-in backup. From the next release on, the hub copies its configuration database every night into `backups/` in the data folder, and before an upgrade that changes the database. Those copies leave out the master key and the charts, and there is no restore command yet: it follows ([pull request #34](https://github.com/18Cygnus/hostwatch/pull/34)). To keep them on another disk, see [Backups on another disk](#backups-on-another-disk).
+
+Until then, this is the way to a copy you can put back. Stop the hub, so the databases are complete, copy both folders, and move the copies to another machine. Treat them like a password: the config copy holds the master key.
 
 With systemd:
 
