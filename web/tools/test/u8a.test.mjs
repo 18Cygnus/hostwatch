@@ -588,3 +588,18 @@ test('FR_UI_09 U8a_25 a backup that was done before the answer came is still ann
   await a.press('[data-act=bkrun]');
   await until(() => a.toasts().includes('Backup finished'), 'done');
 });
+
+test('FR_UI_03 U8a_26 Save shows that it is working, at one width', async (t) => {
+  const a = await open(t);
+  let answer;
+  a.hub.routes['PATCH /api/v1/backups/settings'] = () => new Promise((resolve) => { answer = () => resolve(json(Object.assign(a.hub.backup, { keep_count: 3 }))); });
+  const shown = () => a.all('#bk-save span').filter((s) => s.getAttribute('aria-hidden') === 'false').map((s) => s.textContent);
+  assert.deepEqual([shown(), a.$('#bk-save').getAttribute('aria-busy')], [['Save'], 'false']);
+  a.type('#bk-keep_count', '3');
+  await a.save();
+  assert.deepEqual([shown(), a.$('#bk-save').getAttribute('aria-busy'), a.$('#bk-save').getAttribute('aria-disabled')], [['Saving…'], 'true', 'true']);
+  answer();
+  await until(() => a.toasts().includes('Saved'), 'saved');
+  await a.app.settle();
+  assert.deepEqual(shown(), ['Save']);
+});

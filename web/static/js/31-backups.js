@@ -130,7 +130,7 @@ function backupFormHTML(){
     </div>
     <div class="m-sec"><label for="bk-local_dir">Folder</label><input class="m-inp mono" id="bk-local_dir" data-bk="local_dir" value="${shown('local_dir')}" ${AS_TYPED} ${invalid('local_dir')}>${error('local_dir')}
       <p class="m-note">Connect the disk before you save: the hub leaves a small file there to recognise it. A name without a leading / is a folder inside the hub’s data folder. Archives already made stay in the old folder.</p></div>
-    <button type="submit" class="ghost primary btn" id="bk-save" ${Object.keys(BK.draft).length ? '' : html`data-held="1" aria-disabled="true"`}>Save</button></form></section>`;
+    <button type="submit" class="ghost primary btn u-run" id="bk-save" aria-busy="${BK.saving}" ${Object.keys(BK.draft).length && !BK.saving ? '' : html`data-held="1" aria-disabled="true"`}><span aria-hidden="${BK.saving}">Save</span><span aria-hidden="${!BK.saving}">Saving…</span></button></form></section>`;
 }
 function restoreHTML(){
   const key = BK.data.runs.find(r => r.status === 'ok')?.master_key_id;
@@ -178,6 +178,7 @@ async function saveBackupSettings(){
   }
   if (!BK.errors.keep_count){
     BK.saving = true;
+    render();
     try {
       const settings = await STORE.request('PATCH', '/backups/settings', body);
       if (BK.data) BK.data.settings = settings;
