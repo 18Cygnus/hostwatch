@@ -10,6 +10,7 @@ const PENDING = new Set([
   'heartbeat',
   'logrule',
 ]);
+const offers = k => !PENDING.has(k) && (k !== 'backups' || CAN_WRITE && !DEMO);
 let DEMO = false, NOTICE = '', CAN_WRITE = true, HUB_VERSION = '', SAMPLE_HOST = 'my-server', RECENT_SPAN = 'latest', ZONE = 'UTC', HOVER = null;
 let saveAlerts = () => {}, resetAlerts = () => {}, aSavedHTML = () => '';
 let APP_T0 = 0, appNow = () => 0, routable = () => true, reconnect = () => {}, pageShown = () => {};

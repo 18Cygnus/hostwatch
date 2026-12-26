@@ -547,7 +547,7 @@ function renderSettings(){
       <div class="set-row col"><div class="set-lbl"><b>Open host indicator</b><span>How the Overview button shows that a host is open, on every page until you close it. A collapsed sidebar always shows the host as a tile under Overview.</span></div>
         <div class="hints">${hints}</div></div>
     </section>
-    ${hasBackups() ? html`<section class="set-sec"><h2>Hub</h2><div class="set-row"><div class="set-lbl"><b>Backups</b><span>Copies of the hub’s database, and where they are kept.</span></div><button class="ghost btn" data-act="nav" data-arg="backups">Open</button></div></section>` : ''}
+    ${offers('backups') ? html`<section class="set-sec"><h2>Hub</h2><div class="set-row"><div class="set-lbl"><b>Backups</b><span>Copies of the hub’s database, and where they are kept.</span></div><button class="ghost btn" data-act="nav" data-arg="backups">Open</button></div></section>` : ''}
     ${accountSection()}
   </div></div>`;
 }

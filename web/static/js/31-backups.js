@@ -13,11 +13,10 @@ const BACKUP_FAILURES = {
 };
 const BK = {data: null, draft: {}, errors: {}, starting: false, saving: false, all: false, checking: new Set(), fetching: new Set(), awaited: new Set(), refused: new Map(), drawn: new WeakMap()};
 
-const hasBackups = () => CAN_WRITE && !DEMO;
 const backupRunning = () => BK.starting || !!BK.data?.runs.some(r => r.status === 'running');
 const leaveBackups = () => { Object.assign(BK, {data: null, draft: {}, errors: {}, all: false}); BK.refused.clear(); BK.awaited.clear(); };
 function backupsData(){
-  return hasBackups() ? {key: 'backups', get everyMs(){ return backupRunning() ? 2000 : 5000; },
+  return offers('backups') ? {key: 'backups', get everyMs(){ return backupRunning() ? 2000 : 5000; },
     stale: name => name === 'hub.status_changed',
     load: async get => {
       const [settings, runs] = await Promise.all([get('/backups/settings'), pages(get, '/backups')]);
@@ -139,7 +138,7 @@ function restoreHTML(){
 }
 const BACKUP_PARTS = {'bk-head': backupHeadHTML, 'bk-say': backupStateHTML, 'bk-archives': archivesHTML, 'bk-settings': backupFormHTML, 'bk-restore': restoreHTML};
 function backupsInsteadHTML(){
-  if (!hasBackups()) return html`<div class="empty-page"><div class="empty-card"><h2>Only an admin can see backups</h2><p>Ask an admin of this hub to make or download one.</p></div></div>`;
+  if (!offers('backups')) return html`<div class="empty-page"><div class="empty-card"><h2>Only an admin can see backups</h2><p>Ask an admin of this hub to make or download one.</p></div></div>`;
   const error = STORE.state.screen?.error;
   return error ? html`<p class="mu u-none">${error.message} Trying again.</p>` : renderSkeleton();
 }
@@ -148,7 +147,7 @@ function backupHeadHTML(){
   return html`<header class="set-head"><h1>Backups</h1><button class="ghost primary btn u-run" data-act="bkrun" aria-busy="${busy}"><span aria-hidden="${busy}">Back up now</span><span aria-hidden="${!busy}">Backing up…</span></button></header>`;
 }
 function drawBackups(view){
-  if (!hasBackups() || !BK.data) return setHTML(view, backupsInsteadHTML());
+  if (!offers('backups') || !BK.data) return setHTML(view, backupsInsteadHTML());
   if (!view.querySelector('.bk')) setHTML(view, html`<div class="settings bk"><div class="set-wrap">${Object.keys(BACKUP_PARTS).map(id => html`<div id="${id}"></div>`)}</div></div>`);
   const say = document.getElementById('bk-say'), kept = backupRunning() ? say.offsetHeight : 0;
   for (const [id, part] of Object.entries(BACKUP_PARTS)){

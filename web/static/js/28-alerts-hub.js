@@ -168,7 +168,7 @@ function hubDetHTML(r){
     ${hubGuardHTML(r)}
     ${hubHistoryHTML(r)}
     ${hubWhoHTML(r)}
-    <div class="u-sec"><h3>What to do when it fires <span class="mu">sent with the alert</span></h3><div class="a-todo">${todoHTML(r.todo)}</div>${r.api.kind === 'backup_stale' && hasBackups() ? html`<p class="a-dest"><a class="hostlink" href="#/settings/backups">Open Backups${I.arrow}</a></p>` : ''}</div>
+    <div class="u-sec"><h3>What to do when it fires <span class="mu">sent with the alert</span></h3><div class="a-todo">${todoHTML(r.todo)}</div>${r.api.kind === 'backup_stale' && offers('backups') ? html`<p class="a-dest"><a class="hostlink" href="#/settings/backups">Open Backups${I.arrow}</a></p>` : ''}</div>
   </div>`;
 }
 const hubChipErr = (r, t, value) => r.api.kind === 'host_offline' && !(chipNum(value) >= 1 && chipNum(value) <= 120) ? 'Enter a number from 1 to 120 min.' : chipErr(t, value);
