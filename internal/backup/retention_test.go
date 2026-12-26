@@ -231,3 +231,24 @@ func repack(t *testing.T, path string) []byte {
 	content["hostwatch.db"][len(content["hostwatch.db"])-1] ^= 1
 	return pack(t, []string{"hostwatch.db", "manifest.json"}, content)
 }
+
+func TestFR_BACKUP_04_EveryKillBeforeRetentionLeavesOneArchiveMoreUntilABackupFinishes(t *testing.T) {
+	w := newWorld(t)
+	w.exec("UPDATE backup_settings SET keep_count = 2")
+	w.daily(2)
+	for range 2 {
+		w.clock.Advance(time.Hour)
+		run, err := w.s.begin(context.Background(), "manual", nil, nil)
+		w.must(err)
+		_, _, _, err = w.s.archive(context.Background(), run)
+		w.must(err)
+		w.restart()
+	}
+	if got := w.listed(); len(got) != 4 {
+		t.Fatal("two archives that a kill left unpruned:", got)
+	}
+	w.daily(1)
+	if got := w.listed(); len(got) != 2 || !slices.Equal(got, files(t, w.folder())) {
+		t.Fatal(got, files(t, w.folder()))
+	}
+}
