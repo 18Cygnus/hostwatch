@@ -37,7 +37,7 @@ func (s *Service) CreateAdmin(ctx context.Context, email, name, password, public
 		if err := storeconfig.InsertUser(ctx, tx, admin); err != nil {
 			return err
 		}
-		if err := storeconfig.CompleteSetupFromCLI(ctx, tx, publicURL, now); err != nil {
+		if err := storeconfig.CompleteSetup(ctx, tx, publicURL, "", now); err != nil {
 			return err
 		}
 		return audit.Write(tx, now, cliEntry("cli.user_create_admin", "user", admin.ID, nil))

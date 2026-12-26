@@ -306,6 +306,8 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 			why = "the incident was already resolved"
 		case subject.Status == "ack" && q.Kind == string(Repeat):
 			why = "the incident was acknowledged"
+		case subject.RuleKnown && !subject.Reminds && q.Kind == string(Repeat):
+			why = "reminders are turned off for the rule"
 		}
 		if why == "" {
 			live = append(live, q)
