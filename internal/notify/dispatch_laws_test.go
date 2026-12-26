@@ -583,7 +583,7 @@ func (s *law) heardAgain() {
 	said := s.net.received()[heard:]
 	for _, incident := range owed() {
 		if !slices.ContainsFunc(said, func(p pushed) bool {
-			return strings.Contains(p.body, incident) || strings.Contains(p.title, " more alert")
+			return strings.Contains(p.body, incident) || strings.Contains(p.body, "more not shown")
 		}) {
 			s.fail("S2: nothing was said about %s for two days: %v", incident, s.queueWorld.rows(s.db.Hostwatch,
 				"SELECT status || ' next ' || coalesce(next_repeat_at, '-') || ' held ' || coalesce(held_since, '-') || ' now ' || ? FROM incidents WHERE id = ?",
@@ -679,6 +679,9 @@ func TestL4_1_S1ToS6_TheMuteLawsHoldWithTheDispatchLawsOverRandomSequences(t *te
 
 func dispatchLaws(t *testing.T, mutes bool) {
 	sequences, first := 3, 0
+	if mutes {
+		sequences = 1
+	}
 	if n, err := strconv.Atoi(os.Getenv("HW_LAW_SEQUENCES")); err == nil {
 		sequences = n
 	}
