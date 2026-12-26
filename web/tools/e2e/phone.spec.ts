@@ -1225,3 +1225,30 @@ test('FR_UI_08 FR_HUB_05 ARY101_N8 a phone shows a heartbeat in trouble whole be
   }
   await close(page);
 });
+
+test('FR_ALERT_12 FR_UI_08 ARY101_N9 the history of a rule keeps the time and the state whole, and cuts the name', async ({ browser }) => {
+  const names = ['db-primary /var/lib/postgresql/16/main/pg_wal', 'web-1'];
+  for (const width of [360, 390, 414, 1440]) {
+    const page = await open(browser, width);
+    await signIn(page);
+    await served(page, /\/api\/v1\/alert-rules\/[^/?]+\/history$/, (body) => (body.episodes = [
+      { started_at: '2026-01-02T15:04:00Z', ended_at: null, subject_name: names[0] },
+      { started_at: '2026-01-01T10:00:00Z', ended_at: '2026-01-03T12:00:00Z', subject_name: names[1] },
+    ]));
+    await visit(page, 'alerts');
+    await page.locator('.arow', { hasText: 'Disk almost full', hasNotText: '(copy)' }).click();
+    await expect(page.locator('.udet h2')).toHaveText('Disk almost full');
+    const rows = page.locator('#abt .a-ll');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toContainText(names[0]);
+    for (const [row, name] of names.entries()) {
+      const cells = await rows.nth(row).locator('span').evaluateAll((all) => all.map((e) => ({ cut: e.scrollWidth - e.clientWidth, lines: Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).fontSize)), title: e.title })));
+      expect.soft(cells[0].cut, `${width} ${name}: time whole`).toBeLessThanOrEqual(0);
+      expect.soft(cells[2].cut, `${width} ${name}: state whole`).toBeLessThanOrEqual(0);
+      expect.soft(cells.map((cell) => cell.lines), `${width} ${name}: one line`).toEqual([1, 1, 1]);
+      expect.soft(cells[1].title, `${width} ${name}: title`).toBe(name);
+    }
+    expect.soft(await overflow(page, '#abt'), `${width}`).toBeLessThanOrEqual(0);
+    await close(page);
+  }
+});

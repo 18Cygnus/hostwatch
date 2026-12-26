@@ -304,6 +304,7 @@ ARY-91, S2: the grey hint of the password field is not shown while that field sh
 +@container story (max-width: 330px){.actbar .btns.steady{grid-template-columns:minmax(0,1fr);width:100%}.actbar .btns.steady>*{grid-column:1}.steady .amute-wrap>.btn{min-height:36px}.steady .amenu{left:0;width:100%}}
 +@media (max-width:640px){.mutes{margin:-2px 14px 6px}.ilist .mutes{margin:2px 0}.split2.m-story:has(.steady),.split2.m-story .story:has(.steady){min-height:100%}.dhead .actions{position:relative}.dhead .amute-wrap{position:static}}
 +@container upage (max-width: 760px){.astat:has(.as-qe,.as-qv){overflow-x:auto;scrollbar-width:none}.astat:has(.as-qe,.as-qv)>.as-i:first-child{order:-2}.astat .as-q,.astat .as-qe,.astat .as-qv{order:-1}.astat .as-qe{margin-left:-6px}.astat>.as-hb.mu{display:none}.astat>.as-hb.warn-ink{order:-2;margin-left:0;min-height:44px}}
++.a-ep{grid-template-columns:max-content minmax(0,max-content) max-content}.a-ep span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 ```
 ARY-34, mute, maintenance, quiet hours and the heartbeat (the last rules of the hunk above): a line under the four numbers and in the inbox says what is muted, only while something is, and cuts the name before the time; the action bar of an incident keeps its buttons where they are when a sentence appears or Acknowledge leaves, and stands them in one column where three do not fit; the mute menu opens upwards from that bar. Every new selector is one only the hub's markup has. IDs: FR-ALERT-08, FR-ALERT-09, FR-ALERT-10, FR-HUB-05, FR-UI-08.
 
@@ -405,6 +406,10 @@ One style rule is new, for that warning: the triangle of the summary stands in t
 ## A heartbeat in trouble on a phone
 
 Below 760 px of page width the status line of Alert rules drops a healthy heartbeat, and one in trouble stands beside the firing count, 44 px tall to tap. It was at the far end of a line that scrolls sideways. IDs: FR-HUB-05, FR-UI-08.
+
+## The history of a rule keeps the time and the state
+
+The name of the disk or server gives way with an ellipsis and is whole in its title and to a screen reader. Before, a long name pushed `still firing` to no width at all, on a phone and at 1440 px. IDs: FR-UI-08.
 
 ## New files
 
