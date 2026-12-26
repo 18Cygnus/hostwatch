@@ -117,7 +117,7 @@ A hub that is down, or cut off from the internet, cannot tell you so. Someone ou
 
 The hub calls only while it can still do its job: in the last 2 minutes the alert engine, the check scheduler, the alert dispatcher and the notification sender did their work, and right now both databases and the data folder can be written. Otherwise it stays quiet, even when the page and `/healthz` still answer, logs `heartbeat not sent, the hub is not healthy` with the reason, and shows admins a banner that says why. One notification channel that fails does not stop the calls. They stop when every channel that is turned on needs its settings entered again. A hub that starts for the third time within 15 minutes, as one that keeps crashing does, also stays quiet until it has run for 5 minutes without another start.
 
-With [healthchecks.io](https://healthchecks.io), which has a free plan: add a check with a period of 1 minute and a grace time of 5 minutes, set how it reaches you, and copy its ping URL. A Push monitor of [Uptime Kuma](https://github.com/louislam/uptime-kuma) on a machine somewhere else works too.
+With [healthchecks.io](https://healthchecks.io), which has a free plan: add a check with a period of 1 minute and a grace time of 10 minutes (longer than the 5 minutes a hub waits after repeated starts), set how it reaches you, and copy its ping URL. A Push monitor of [Uptime Kuma](https://github.com/louislam/uptime-kuma) on a machine somewhere else works too.
 
 The URL is a secret: whoever has it can keep the check green while your hub is down. The hub encrypts it and never shows it again. This version has no field for it, so save it with `curl`, as an admin. `HUB` is the public URL.
 
@@ -138,7 +138,7 @@ as_admin -X POST "$HUB/api/v1/hub/heartbeat/test"
 rm headers login
 ```
 
-The last command calls the URL once and prints the outcome. Send `{"heartbeat_url":null}` to remove it. Then stop the hub for ten minutes and check that the message reaches your phone.
+The last command calls the URL once and prints the outcome. Send `{"heartbeat_url":null}` to remove it. Then stop the hub for fifteen minutes and check that the message reaches your phone.
 
 A receiver on a private or Tailscale address needs [private addresses](#checks-on-your-own-network) to be allowed.
 
