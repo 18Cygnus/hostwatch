@@ -433,6 +433,18 @@ func TestFR_BACKUP_05_AnArchiveTheDiskWillNotGiveIsSaidSoAndNotMarkedBad(t *test
 	}
 }
 
+func TestFR_BACKUP_05_AnArchiveThatHoldsAnotherDatabaseThanRecordedIsNotSent(t *testing.T) {
+	w := newRemote(t)
+	run := w.made()
+	w.exec("UPDATE backup_runs SET sha256 = ? WHERE id = ?", strings.Repeat("a", 64), run.ID)
+	if err := w.ship(); err == nil || w.puts() != 0 {
+		t.Fatal(err, w.puts())
+	}
+	if status, _, failure := w.remote(run.ID); status != "failed" || failure != "verify_failed" {
+		t.Fatal(status, failure)
+	}
+}
+
 func (w *remoteWorld) waitFor(what string, done func() bool) {
 	w.t.Helper()
 	for limit := time.Now().Add(10 * time.Second); !done(); time.Sleep(time.Millisecond) {
