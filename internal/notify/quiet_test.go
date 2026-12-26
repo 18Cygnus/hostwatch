@@ -200,7 +200,7 @@ func TestFR_ALERT_10_A3_ARecoveryOfAnAlertToldBeforeTheNightIsInTheDigest(t *tes
 	s.until(7 * time.Hour)
 	want(t, "messages", titlesOf(s.sent()), []string{"web disk at 91%"})
 	s.until(8*time.Hour + 2*time.Minute)
-	want(t, "messages", titlesOf(s.sent())[1:], []string{"All recovered: 1 alert"})
+	want(t, "messages", titlesOf(s.sent())[1:], []string{"The overnight alert recovered"})
 	s.until(10 * time.Hour)
 	want(t, "nothing more", titlesOf(s.sent())[2:], nil)
 }
@@ -492,7 +492,7 @@ func TestFR_BACKUP_11_FR_ALERT_10_S3_TheDigestAfterARestoreDropsWhatTheArchiveDo
 	from := restoredSameMachine(s)
 	s.recover(kept)
 	s.until(8*time.Hour + 5*time.Minute)
-	want(t, "messages", titlesOf(s.sent()[from:]), []string{"All recovered: 1 alert"})
+	want(t, "messages", titlesOf(s.sent()[from:]), []string{"The overnight alert recovered"})
 	body := s.net.received()[len(s.net.received())-1].body
 	if !strings.Contains(body, ": web disk at 91%\nRecovered, ") || strings.Contains(body, "db disk") {
 		t.Fatal(body)

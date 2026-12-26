@@ -537,17 +537,15 @@ func overnight(messages []Message, rows []fate, state queue, now int64) Message 
 }
 
 func digestTitle(broken, recovered, closed int) string {
-	counted := func(n int) string {
-		if n == 1 {
-			return "1 alert"
-		}
-		return fmt.Sprintf("%d alerts", n)
-	}
 	switch {
+	case broken+closed == 0 && recovered == 1:
+		return "The overnight alert recovered"
 	case broken+closed == 0:
-		return "All recovered: " + counted(recovered)
+		return fmt.Sprintf("All %d overnight alerts recovered", recovered)
+	case broken+recovered == 0 && closed == 1:
+		return "Closed: 1 alert"
 	case broken+recovered == 0:
-		return "Closed: " + counted(closed)
+		return fmt.Sprintf("Closed: %d alerts", closed)
 	}
 	var said []string
 	if broken == 1 {

@@ -55,9 +55,9 @@ func TestFR_ALERT_10_1_FR_NOTIF_07_TheDigestSaysFirstWhatIsStillWrongAndSinceWhe
 func TestFR_NOTIF_07_TheDigestTitleClaimsNothingAboutAlertsItDoesNotHold(t *testing.T) {
 	t.Parallel()
 	for title, ends := range map[string][]string{
-		"All recovered: 2 alerts":           {"recovered", "recovered"},
+		"All 2 overnight alerts recovered":  {"recovered", "recovered"},
 		"Closed: 2 alerts":                  {"manual", "manual"},
-		"All recovered: 1 alert":            {"recovered"},
+		"The overnight alert recovered":     {"recovered"},
 		"Closed: 1 alert":                   {"manual"},
 		"1 still needs attention, 1 closed": {"", "manual"},
 		"1 recovered, 1 closed":             {"recovered", "manual"},
@@ -394,5 +394,25 @@ func TestFR_ALERT_10_AReopenedAlertIsInTheDigestSinceItWasReopened(t *testing.T)
 	s.until(8*time.Hour + 2*time.Minute)
 	if body := s.last(t).body; !strings.HasPrefix(body, "Since 1 Jan 00:40 UTC: web stopped reporting\n") {
 		t.Fatal(body)
+	}
+}
+
+func TestFR_NOTIF_07_ADigestOfRecoveriesSpeaksOnlyOfItsOwnAlertsWhileAnOlderOneIsStillOpen(t *testing.T) {
+	t.Parallel()
+	s := newQuietSender(t)
+	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
+	s.fire(hostOffline, "db", "db stopped reporting")
+	var held []string
+	for _, host := range []string{"web", "api", "mail"} {
+		held = append(held, s.fire(diskFull, host, host+" disk at 91%"))
+	}
+	s.minutes(30)
+	for _, incident := range held {
+		s.recover(incident)
+	}
+	s.until(8*time.Hour + 2*time.Minute)
+	want(t, "messages", titlesOf(s.sent()), []string{"db stopped reporting", "All 3 overnight alerts recovered"})
+	if title := s.last(t).title; len(title) >= 40 {
+		t.Fatal(title, len(title))
 	}
 }

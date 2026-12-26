@@ -884,5 +884,5 @@ func dispatchLaws(t *testing.T, mutes bool) {
 }
 
 func digested(title string) bool {
-	return strings.Contains(title, "attention") || strings.HasPrefix(title, "All recovered: ")
+	return strings.Contains(title, "attention") || strings.Contains(title, " overnight alert") || strings.HasPrefix(title, "Closed: ") || strings.HasSuffix(title, " closed")
 }
