@@ -11,9 +11,9 @@ const BACKUP_FAILURES = {
   database_too_large: ['the database is over 2 GB', 'That is more than a restore accepts: see the hub log.'],
   interrupted: ['the hub stopped while it was running', 'Press Back up now.'],
 };
-const S3_NO_ANSWER = ['the storage did not answer', 'Check that the storage machine is on and that its address is right.'];
 const S3_KEYS = 'See “Switch S3 on again, or send a new key” in docs/deploy/s3.md.';
 const S3_SETUP = 'See “Tell the hub” in docs/deploy/s3.md.';
+const S3_NO_ANSWER = ['the storage did not answer', `Check that the storage machine is on and that its address is right. ${S3_SETUP}`];
 const S3_DAMAGED = ['the newest backup on the hub is damaged', 'Look at the hub’s disk, then press Back up now to make a new one.'];
 const S3_FAILURES = {
   access_denied: ['the storage refused the key', `Check the key ID, the secret and what the key may do. ${S3_KEYS}`],
@@ -22,15 +22,15 @@ const S3_FAILURES = {
   bad_endpoint: ['the storage address cannot be used', `It must be http:// or https:// and a host, with no path. ${S3_SETUP}`],
   bad_response: ['the storage sent an answer the hub cannot read', 'Check that the address belongs to an S3 service.'],
   blocked_target: ['the hub does not connect to that address', `Storage on your own network needs private addresses allowed. The hub always refuses its own loopback address. ${S3_SETUP}`],
-  bucket_not_found: ['the storage has no bucket of that name', 'Check the bucket name, or create the bucket on the storage.'],
+  bucket_not_found: ['the storage has no bucket of that name', `Check the bucket name, or create the bucket on the storage. ${S3_SETUP}`],
   clock_skew: ['the clock of the hub or of the storage is wrong', 'Set both clocks to the right time.'],
   connect_failed: S3_NO_ANSWER,
   delete_denied: ['the storage refused to delete them', 'Let the key delete in this bucket.'],
-  dns_failed: ['the name of the storage was not found', 'Check the address, and that the hub machine can look the name up.'],
+  dns_failed: ['the name of the storage was not found', `Check the address, and that the hub machine can look the name up. ${S3_SETUP}`],
   failed: ['it did not go through', 'Read the hub log.'],
   folder_missing: ['the backup folder of the hub does not answer', 'Connect its disk or network share again.'],
   http_3xx: ['the storage address redirects elsewhere', `Use the address the storage itself answers on. ${S3_SETUP}`],
-  http_4xx: ['the storage refused the request', 'Check the address, bucket and region, then read the log of the storage.'],
+  http_4xx: ['the storage refused the request', `Check the address, bucket and region, then read the log of the storage. ${S3_SETUP}`],
   http_5xx: ['the storage had an error', 'Read the log of the storage and check its disk.'],
   incomplete: ['the transfer was cut off', 'Check the network between the hub and the storage.'],
   interrupted: ['the copy was stopped before it finished', 'If this stays, read the hub log.'],

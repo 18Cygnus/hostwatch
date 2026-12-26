@@ -346,3 +346,15 @@ test('FR_BACKUP_05 U8b_K3 Press Back up now is not said while a backup runs', as
   a.changed();
   await until(() => /then press Back up now to make a new one\./.test(copy(a)), () => copy(a));
 });
+
+test('FR_BACKUP_05 U8b_K3 a cause that a wrong address or bucket can bring about links to where they are set', async (t) => {
+  const a = await open(t, { settings: on });
+  for (const code of ['bucket_not_found', 'dns_failed', 'connect_failed', 'http_4xx']) {
+    a.hub.runs = [broke('1', code)];
+    a.hub.backup = { ...a.hub.backup, ...lastError(`s3_${code}`) };
+    a.changed();
+    const why = a.app.run(`S3_FAILURES[${JSON.stringify(code)}][0]`);
+    await until(() => copy(a).includes(why), () => copy(a));
+    assert.equal(a.$('#bk-s3 a')?.getAttribute('href'), 'https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/s3.md#tell-the-hub', code);
+  }
+});
