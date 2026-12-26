@@ -316,3 +316,9 @@ test('AC_SEC_09 U8b_K5 that archives are not encrypted is in sight, the rest one
   await pause(200);
   assert.equal(a.$('#bk-s3 details').open, true);
 });
+
+test('FR_BACKUP_05 U8b_K3 a backup whose file is gone is not said to be tried again', async (t) => {
+  const a = await open(t, { settings: lastError('s3_timeout'), runs: [broke('1', 'timeout', { downloadable: false })] });
+  assert.match(copy(a), /^The copy to S3 failed: the storage did not answer\./);
+  assert.doesNotMatch(copy(a), /tries again/);
+});
