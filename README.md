@@ -4,14 +4,15 @@ hostwatch is self-hosted monitoring for individuals and homelabs, from a few hos
 
 ## This is an alpha
 
-The current version is `0.1.0-alpha.1`. You can install a hub, add servers and watch CPU, memory, disk, network and load, live and over 1 hour, 24 hours and 7 days.
+The current version is `0.1.0-alpha.2`. You can install a hub, add servers, watch CPU, memory, disk, network and load, check websites, ports and servers for uptime, and get alerts on your phone or in chat. [CHANGELOG.md](CHANGELOG.md) lists what is in it.
 
 **Not there yet:**
 
-- **No alerts and no notifications.** Nothing tells you when a server is down or a disk is full. High values are coloured, but a host that still reports stays Healthy.
-- **No backups.** Copy the two hub folders yourself, see [backing up by hand](docs/deploy/hub.md#backing-up-by-hand).
-- No incidents or logs. Uptime checks come with the next release.
-- No screen to manage accounts yet: invite people and change them through the API. A lost password is set on the hub machine.
+- **No automatic backups and no restore button.** Copy the two hub folders yourself, see [backing up by hand](docs/deploy/hub.md#backing-up-by-hand).
+- **Nothing tells you when the hub itself stops.**
+- No mute, maintenance windows or quiet hours.
+- No full Settings screen and no screen for accounts: invite people and change them through the API. A lost password is set on the hub machine.
+- No **Disk will fill** forecast yet, and no logs.
 
 Releases are not signed. A later alpha may need a fresh install; [CHANGELOG.md](CHANGELOG.md) says so when it does.
 
@@ -31,14 +32,14 @@ Choose one of the two ways.
 On Debian 12, Ubuntu 24.04 or newer. On an older version, install Caddy from [its own packages](https://caddyserver.com/docs/install). Download the release, check it and unpack it. Use `ARCH=arm64` on an ARM server.
 
 ```sh
-VERSION=0.1.0-alpha.1
+VERSION=0.1.0-alpha.2
 ARCH=amd64
 curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/hostwatch_${VERSION}_linux_$ARCH.tar.gz
 curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/checksums.txt
 sha256sum -c --ignore-missing checksums.txt && tar -xzf hostwatch_${VERSION}_linux_$ARCH.tar.gz
 ```
 
-Then install the hub as its own user and start it. The `ping_group_range` lines let the hub send pings for [ping checks](docs/deploy/hub.md#ping-checks), from the next release on; the Compose file does this by itself.
+Then install the hub as its own user and start it. The `ping_group_range` lines let the hub send pings for [ping checks](docs/deploy/hub.md#ping-checks); the Compose file does this by itself.
 
 ```sh
 sudo useradd --system --home-dir /var/lib/hostwatch --shell /usr/sbin/nologin hostwatch
@@ -76,7 +77,7 @@ You need Docker with the Compose plugin. If your user may not run `docker`, put 
 
 ```sh
 mkdir hostwatch && cd hostwatch
-BASE=https://raw.githubusercontent.com/18Cygnus/hostwatch/v0.1.0-alpha.1/deploy/docker
+BASE=https://raw.githubusercontent.com/18Cygnus/hostwatch/v0.1.0-alpha.2/deploy/docker
 curl -fsSL -o compose.yaml $BASE/compose.hub.yaml
 curl -fsSL -o Caddyfile $BASE/Caddyfile
 ```
@@ -124,11 +125,27 @@ You can watch the hub server too: run the same line there.
 
 More options, exit codes and Docker details are in [docs/deploy/agent.md](docs/deploy/agent.md).
 
+## Get your first alert on your phone
+
+This uses [ntfy](https://ntfy.sh), a free app for push messages.
+
+1. Install the ntfy app on your phone, from [ntfy.sh](https://ntfy.sh/#subscribe-phone).
+2. In the hub, open **Alert rules**. The ready-made rules are already on: among them, a server that stops reporting and an uptime check that fails wake you, a full disk and an expiring certificate tell you the same day.
+3. Open the **Channels** tab and choose **Add channel**. Keep the type **ntfy**, give it a name, and leave **Server** and **Topic** as they are. Your first channel is ticked for **Wake me up** and **Tell me today**, which connects it to those rules. Choose **Add channel**.
+4. The hub shows the topic. In the ntfy app, subscribe to that topic.
+5. Choose **Send test**. The message arrives on your phone.
+
+To see a real alert, stop the agent on a server you can spare: `sudo systemctl stop hostwatch-agent` (with Docker, `docker compose stop` in the agent's folder). The message comes after about four minutes. Start the agent again and you are told that it recovered.
+
+With the server left at `https://ntfy.sh`, every message passes through somebody else's server, with your host names and runbook text in it. **The topic works like a password:** whoever knows it can read your alerts and send you false ones. Do not post it anywhere. You can put your own ntfy server in **Server**.
+
+Telegram, Discord, Slack and a JSON webhook are added the same way.
+
 ## Update
 
 Read [CHANGELOG.md](CHANGELOG.md), then update the hub first and the agents after it. Set `VERSION` to the new release. Copy the hub's folders before you update: [going back](docs/deploy/hub.md#going-back-to-an-older-version) needs that copy.
 
-- **Hub with systemd:** [copy its folders](docs/deploy/hub.md#backing-up-by-hand). Coming from 0.1.0-alpha.1, run the two `ping_group_range` lines from [With systemd](#with-systemd) once. Run the download commands, the first block of [With systemd](#with-systemd), again with the new `VERSION`, then:
+- **Hub with systemd:** [copy its folders](docs/deploy/hub.md#backing-up-by-hand). Coming from the first alpha, run the two `ping_group_range` lines from [With systemd](#with-systemd) once. Run the download commands, the first block of [With systemd](#with-systemd), again with the new `VERSION`, then:
 
   ```sh
   sudo install -m 0755 hw /usr/local/bin/hw
