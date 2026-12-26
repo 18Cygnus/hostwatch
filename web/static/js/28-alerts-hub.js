@@ -305,7 +305,7 @@ const loadInto = (ui, load, form) => {
   return run();
 };
 function confirmIn(ui, {text, keep, remove, id, run}){
-  const typed = [...ui.body.childNodes], back = () => ui.body.replaceChildren(...typed);
+  const typed = [...ui.body.childNodes], back = () => { ui.body.replaceChildren(...typed); syncReadOnly(ui.scrim); };
   ui.paint(html`<div class="m-err" role="alert">${text}</div><div class="m-foot"><span class="sp"></span><button class="ghost btn" id="${id}-keep">${keep}</button><button class="ghost danger btn" id="${id}-yes">${remove}</button></div>`, `#${id}-keep`);
   ui.$(`#${id}-keep`).onclick = back;
   ui.$(`#${id}-yes`).onclick = e => { e.currentTarget.disabled = true; run().catch(error => { showError(error); if (ui.alive()) back(); }); };
