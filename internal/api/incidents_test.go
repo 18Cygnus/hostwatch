@@ -1306,3 +1306,15 @@ func TestFR_INC_05_L10_1_TheChartOfADiskAlertDrawsThatDisk(t *testing.T) {
 		}
 	}
 }
+
+func TestFR_HOST_07_3_L10_1_ADiskAlertOfADeletedHostStillNamesThatHost(t *testing.T) {
+	w, host, id := newWatched(t, ruleDisk).diskHost(t)
+	w.reporting = nil
+	w.send(t, "DELETE", "/api/v1/hosts/{host_id}", "/api/v1/hosts/"+host, "", 204)
+	got := into[struct {
+		Incident struct{ Host struct{ ID string } }
+	}](t, w.get(t, "/api/v1/incidents/{incident_id}", "/api/v1/incidents/"+id, w.viewer), 200)
+	if got.Incident.Host.ID != host {
+		t.Error(asText(got))
+	}
+}
