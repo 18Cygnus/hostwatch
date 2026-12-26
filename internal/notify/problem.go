@@ -1,0 +1,43 @@
+package notify
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+
+	"github.com/18cygnus/hostwatch/internal/netguard"
+)
+
+var sentences = map[netguard.Code]string{
+	netguard.Timeout:       "no answer within 10 seconds",
+	netguard.DNSFailed:     "the server name was not found",
+	netguard.ConnectFailed: "could not connect",
+	netguard.TLSFailed:     "the secure connection failed",
+	netguard.HTTP3xx:       "the address redirects elsewhere",
+	netguard.HTTP4xx:       "the service refused it",
+	netguard.HTTP5xx:       "the service had an error",
+	netguard.BlockedTarget: "the hub does not connect to this address",
+}
+
+var refusedForNow = map[int]string{408: "the service timed out", 429: "the service is getting too many messages"}
+
+func explain(failure error) string {
+	failed := &netguard.Error{}
+	errors.As(failure, &failed)
+	said := cmp.Or(refusedForNow[failed.Status], sentences[failed.Code], "the message was not sent")
+	if failed.Status != 0 {
+		said += fmt.Sprintf(" (HTTP %d)", failed.Status)
+	}
+	return said
+}
+
+func failureLine(kind Event, channel, reason string, failure error, retry string) string {
+	if failure != nil {
+		reason = explain(failure)
+	}
+	next := "Gave up."
+	if retry != "" {
+		next = "Trying again in " + retry + "."
+	}
+	return fmt.Sprintf("%s to %s failed: %s. %s", cmp.Or(nouns[kind], "Notification"), channel, reason, next)
+}
