@@ -86,8 +86,8 @@ func TestFR_INC_05_ARY97_1_ADiskIncidentSaysWhatItsDiskReadsNowAndWhereItClears(
 		t.Error("acknowledged is still live", asText(acked))
 	}
 	w.reads(t, host, 5*time.Minute, disk(70))
-	if done := w.live(t, id); asText(done) != asText(liveFields{Status: "resolved", Mount: new("/")}) {
-		t.Error("a resolved incident has nothing live", asText(done))
+	if done := w.live(t, id); asText(done) != asText(liveFields{Status: "resolved", Mount: new("/"), ClearThreshold: new(80.0), ClearForSeconds: new(120)}) {
+		t.Error("a resolved incident has no reading, and still says where it cleared", asText(done))
 	}
 }
 

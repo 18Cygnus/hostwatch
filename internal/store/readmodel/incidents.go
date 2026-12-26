@@ -73,8 +73,8 @@ const incidentObject = `json_patch(json_patch(json_object('id', i.id,
 			AND i.status <> 'resolved'),
 	'suppressed_count', (SELECT count(*) FROM incident_events e WHERE e.incident_id = i.id AND e.type = 'held_back'),
 	'reopened_count', i.reopened_count, 'notify_count', i.notify_count),
-	json_object('mount', ` + mountOfIncident + `)),
-	iif(i.status = 'resolved', '{}', json_patch(coalesce(` + liveReading + `, '{}'), ` + clearLevel + `)))`
+	json_patch(json_object('mount', ` + mountOfIncident + `), ` + clearLevel + `)),
+	iif(i.status = 'resolved', '{}', coalesce(` + liveReading + `, '{}')))`
 
 const incidentJoins = `LEFT JOIN alert_rules r ON r.id = i.rule_id LEFT JOIN hosts h ON h.id = i.host_id
 	LEFT JOIN checks c ON c.id = i.check_id LEFT JOIN users a ON a.id = i.acked_by LEFT JOIN users s ON s.id = i.resolved_by`

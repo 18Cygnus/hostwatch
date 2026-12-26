@@ -1,0 +1,137 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { release, until } from './harness.mjs';
+import { fakeHub } from './fakehub.mjs';
+import { incident } from './fakeincidents.mjs';
+
+const NOW = Date.parse('2026-12-26T11:45:00Z');
+const ago = (minutes) => new Date(NOW - minutes * 60000).toISOString();
+const online = (latest) => ({ presence: { state: 'online', last_seen_at: ago(0) }, latest: latest && { sampled_at: ago(0), ...latest } });
+const offline = { presence: { state: 'offline', last_seen_at: ago(50) }, latest: null };
+
+const disk = (more = {}) => incident('1', {
+  host: { id: 'hst_tuf', name: 'tuf' }, title: 'tuf disk / at 90.1%', lede: '/ on tuf is above 90% used.', observed_value: 90.1, mount: '/',
+  current_value: 85, current_at: ago(0), clear_threshold: 80, clear_for_seconds: 120, opened_at: ago(113), ...more,
+});
+
+async function words(t) {
+  const app = await release(t, fakeHub(), { url: 'http://hub.test/' });
+  await until(() => app.document.querySelector('tr.row, .empty-page'), 'the page');
+  app.run(`STORE.state.offset = ${NOW} - Date.now()`);
+  const call = (fn, ...args) => app.run(`${fn}(${args.map((a) => a === undefined ? 'undefined' : JSON.stringify(a)).join(', ')})`);
+  const plain = (said) => {
+    const box = app.document.createElement('div');
+    box.innerHTML = String(said);
+    return box.textContent;
+  };
+  const sentence = (i, host, result) => plain(call('incidentSentence', i, host, result, NOW));
+  const row = (i, host, result) => call('incidentNow', i, host, result, NOW)?.join('') ?? '';
+  return { app, call, sentence, row, plain };
+}
+
+test('FR_INC_05 ARY97_1 the sentence under the title says what is read now, at opening and where it clears', async (t) => {
+  const { sentence, row } = await words(t);
+  const host = online({ disks: [{ mount: '/', used_pct: 85 }] });
+  assert.equal(sentence(disk(), host), 'Now 85% used. It was 90.1% when this opened, and it clears below 80% for 2 minutes.');
+  assert.equal(row(disk(), host), 'when it opened, now 85%');
+  assert.equal(sentence(disk({ current_value: 92.4 }), online()), 'Still above 90%: now 92.4%. It was 90.1% when this opened, and it clears below 80% for 2 minutes.');
+  assert.match(sentence(disk({ current_value: 90.02 }), online()), /^Still above 90%: now 90\.02%\./);
+  assert.equal(sentence(disk({ clear_for_seconds: 0, clear_threshold: 90, current_value: 88 }), online()), 'Now 88% used. It was 90.1% when this opened, and it clears below 90%.');
+  assert.equal(sentence(disk({ clear_threshold: undefined }), online()), 'Now 85% used. It was 90.1% when this opened.');
+  assert.equal(sentence(disk({ status: 'ack' }), host), 'Now 85% used. It was 90.1% when this opened, and it clears below 80% for 2 minutes.');
+});
+
+test('FR_INC_05 ARY97_1 no new data is said with the time it stopped', async (t) => {
+  const { sentence, row } = await words(t);
+  const silent = 'No new data from tuf since 19:55. The last reading was 85% used. It was 90.1% when this opened, and it clears below 80% for 2 minutes.';
+  assert.equal(sentence(disk({ current_at: ago(50) }), offline), silent);
+  assert.equal(sentence(disk({ current_at: ago(50) }), online({ disks: [{ mount: '/var', used_pct: 10 }] })), silent);
+  assert.equal(row(disk({ current_at: ago(50) }), offline), 'when it opened, last read 85%');
+  assert.match(sentence(disk({ current_value: undefined, current_at: undefined }), offline), /^No current reading from tuf\. It was 90\.1%/);
+  assert.equal(row(disk({ current_value: undefined, current_at: undefined }), offline), '');
+});
+
+test('FR_INC_05 ARY97_5 the newest of what the hub answered and what the stream brought is shown', async (t) => {
+  const { row } = await words(t);
+  const read = (sampled, more) => row(disk({ current_at: ago(5), ...more }), { presence: { state: 'online' }, latest: { sampled_at: sampled, cpu_pct: 40, mem_avail_pct: 30, disks: [{ mount: '/', used_pct: 70 }, { mount: '/var', used_pct: 50 }] } });
+  assert.equal(read(ago(0)), 'when it opened, now 70%');
+  assert.equal(read(ago(10)), 'when it opened, last read 85%');
+  assert.equal(read(ago(0), { mount: '/var' }), 'when it opened, now 50%');
+  assert.equal(read(ago(0), { mount: undefined, metric_key: 'cpu' }), 'when it opened, now 40%');
+  assert.equal(read(ago(0), { mount: undefined, metric_key: 'mem_available' }), 'when it opened, now 30%');
+});
+
+test('FR_INC_05 ARY97_1 a resolved incident speaks in the past', async (t) => {
+  const { sentence, row } = await words(t);
+  const done = { status: 'resolved', resolved_at: ago(35), resolve_reason: 'recovered', current_value: undefined, current_at: undefined };
+  assert.equal(sentence(disk(done)), 'It was 90.1% used when this opened, and it recovered 1 h 18 min later.');
+  assert.equal(sentence(disk({ ...done, resolve_reason: 'manual' })), 'It was 90.1% used when this opened.');
+  assert.equal(sentence(disk({ ...done, reopened_at: ago(40) })), 'It was 90.1% used when this opened, and it recovered 5 min later.');
+  assert.equal(row(disk(done)), '');
+  const gone = '/data has not been reported for 24 hours, so this alert is closed. If it comes back full, you get a new one.';
+  assert.equal(sentence(disk({ ...done, resolve_reason: 'out_of_scope', lede: gone })), gone);
+  const removed = '/data on tuf is no longer reported. It was 91% used at the last report. If you removed it on purpose, press Mark resolved.';
+  assert.equal(sentence(disk({ lede: removed })), removed);
+});
+
+test('FR_INC_05 ARY97_6 CPU, memory, forecast, silence, check and certificate each speak for themselves', async (t) => {
+  const { sentence, row } = await words(t);
+  const cpu = disk({ mount: undefined, metric_key: 'cpu', observed_value: 92, threshold: 85, clear_threshold: 75, current_value: 70 });
+  assert.equal(sentence(cpu, online()), 'CPU now 70%. It was 92% when this opened, and it clears below 75% for 2 minutes.');
+  assert.equal(sentence({ ...cpu, current_value: 97 }, online()), 'Still above 85%: now 97%. It was 92% when this opened, and it clears below 75% for 2 minutes.');
+  const memory = disk({ mount: undefined, metric_key: 'mem_available', observed_value: 8, threshold: 10, clear_threshold: 15, current_value: 12 });
+  assert.equal(sentence(memory, online()), 'Now 12% available. It was 8% when this opened, and it clears above 15% for 2 minutes.');
+  assert.equal(sentence({ ...memory, current_value: 7 }, online()), 'Still below 10% available: now 7%. It was 8% when this opened, and it clears above 15% for 2 minutes.');
+
+  const fill = disk({ rule: { kind: 'disk_forecast' }, threshold: null, observed_value: 82, clear_threshold: undefined, clear_for_seconds: undefined });
+  const filling = online({ disks: [{ mount: '/', used_pct: 85, full_in_seconds: 3 * 3600 }] });
+  assert.equal(sentence(fill, filling), 'Now 85% used, full in ~3 hours at this rate. It was 82% when this opened, and it clears once the disk is no longer filling up.');
+  assert.equal(row(fill, filling), '· now 85% used');
+
+  const silent = incident('2', { rule: { kind: 'host_offline' }, host: { id: 'hst_tuf', name: 'tuf' }, metric_key: 'heartbeat', threshold: null, observed_value: null, current_at: ago(130), clear_count: 2 });
+  assert.equal(sentence(silent, offline), 'Silent for 2 h 10 min: last heard at 18:35. It clears after 2 reports.');
+  assert.equal(row(silent, offline), '· silent for 2 h 10 min');
+  assert.equal(sentence(silent, online()), 'tuf is reporting again. It clears after 2 reports.');
+  assert.equal(row(silent, online()), '· reporting again');
+
+  const check = incident('3', { rule: { kind: 'check_failing' }, host: null, check: { id: 'chk_web', name: 'web' }, metric_key: 'check_latency_ms', threshold: null, observed_value: null,
+    lede: 'https://example.test: no answer in time, 2 checks in a row.', current_at: ago(1), clear_count: 2 });
+  assert.equal(sentence(check), 'Still failing at 20:44. It clears after 2 checks in a row pass. When this opened, https://example.test: no answer in time, 2 checks in a row.');
+  assert.equal(row(check), '· still failing');
+  const passed = { ts: ago(0), ok: true, latency_ms: 230 };
+  assert.equal(sentence(check, undefined, passed), 'The last check passed in 230 ms. It clears after 2 checks in a row pass. When this opened, https://example.test: no answer in time, 2 checks in a row.');
+  assert.equal(row(check, undefined, passed), '· passing again');
+  assert.equal(row({ ...check, current_value: 90, current_at: ago(0) }, undefined, { ts: ago(3), ok: false, latency_ms: null }), '· passing again');
+
+  const cert = incident('4', { rule: { kind: 'cert_expiry' }, host: null, check: { id: 'chk_web', name: 'web' }, metric_key: 'tls_days_left', threshold: 14, observed_value: 13, current_value: 5, current_at: ago(1), clear_threshold: 14 });
+  assert.equal(sentence(cert), '5 days left on the certificate. It had 13 days left when this opened, and it clears once more than 14 days are left.');
+  assert.equal(row(cert), '· 5 days left');
+  assert.equal(row(cert, undefined, { ts: ago(0), ok: true, tls_days_left: 90 }), '· 90 days left');
+  assert.match(sentence({ ...cert, current_value: -2 }), /^The certificate has expired\./);
+
+  const reboot = incident('5', { rule: { kind: 'host_rebooted' }, lede: 'tuf restarted and had been up for 1m.' });
+  assert.equal(sentence(reboot), 'tuf restarted and had been up for 1m.');
+  assert.equal(row(reboot), '');
+});
+
+test('FR_INC_05 ARY97_2 the timeline tells what happened in the past tense', async (t) => {
+  const { call } = await words(t);
+  const said = (text, type = 'opened') => call('pastText', { type, text });
+  for (const [now, then] of [
+    ['The fullest disk on tuf is above 90% used.', 'The fullest disk on tuf went above 90% used.'],
+    ['/ on tuf is above 90% used.', '/ on tuf went above 90% used.'],
+    ['CPU on db-1 is above 85%.', 'CPU on db-1 went above 85%.'],
+    ['Available memory on db-1 is below 10%.', 'Available memory on db-1 went below 10%.'],
+    ['/var on web is 76.6% used, and will be full in about 4 hours at the current rate.', '/var on web was 76.6% used, and on course to be full in about 4 hours.'],
+    ['/data on a has almost no space left (100% used).', '/data on a had almost no space left (100% used).'],
+    ['No data from tuf for 3m, so its metrics are unknown.', 'No data from tuf for 3m, so its metrics were unknown.'],
+    ['The TLS certificate of storefront has fewer than 14 days left.', 'The TLS certificate of storefront had fewer than 14 days left.'],
+    ['The TLS certificate of storefront has expired.', 'The TLS certificate of storefront had expired.'],
+    ['There has been no successful backup for more than 36 hours.', 'There had been no successful backup for more than 36 hours.'],
+    ['No backup has reached S3 for more than 36 hours.', 'No backup had reached S3 for more than 36 hours.'],
+    ['https://example.test: the certificate has expired, 2 checks in a row.', 'https://example.test: the certificate has expired, 2 checks in a row.'],
+  ]) assert.equal(said(now), then);
+  assert.equal(said('/data on web is no longer reported.', 'note'), '/data on web was no longer reported.');
+  assert.equal(said('/data on web is reported again.', 'note'), '/data on web was reported again.');
+  assert.equal(said('Resolved by Ada: the box is above 90%.', 'resolved'), 'Resolved by Ada: the box is above 90%.');
+});
