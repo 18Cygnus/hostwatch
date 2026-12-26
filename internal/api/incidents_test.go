@@ -163,7 +163,7 @@ func (w *watched) audits(t *testing.T) []string {
 
 func (w *watched) diskHost(t *testing.T) (w2 *watched, host, incident string) {
 	t.Helper()
-	w.exec(t, `UPDATE alert_rules SET params_json = '{"metric":"disk","op":"gt","threshold":10,"clear":5,"recover_for_seconds":0}', for_seconds = 0 WHERE id = ?`, ruleDisk)
+	w.exec(t, `UPDATE alert_rules SET params_json = '{"metric":"disk","op":"gt","threshold":40,"clear":5,"recover_for_seconds":0}', for_seconds = 0 WHERE id = ?`, ruleDisk)
 	host = w.app(t)
 	ids := w.strings(t, "SELECT id FROM incidents WHERE rule_id = 'rul_01JFSEED000000000000000004'")
 	if len(ids) != 1 {
@@ -1109,7 +1109,7 @@ func TestFR_INC_06_1_2_3_4_L3_09_RunbookStepsAreCheckedPerIncident(t *testing.T)
 func TestFR_INC_05_L3_02_TheChartShowsTheHoursAroundTheAlert(t *testing.T) {
 	w, got0, id := newWatched(t, ruleDisk).diskHost(t)
 	got := w.detail(t, id).Chart
-	if got == nil || got.StepSeconds != 300 || len(got.Buckets) != 72 || len(got.Values) != 72 || *got.MetricLabel != "Disk used %" || *got.Threshold != 10 ||
+	if got == nil || got.StepSeconds != 300 || len(got.Buckets) != 72 || len(got.Values) != 72 || *got.MetricLabel != "Disk used %" || *got.Threshold != 40 ||
 		got.BreachedAt == nil {
 		t.Fatal(asText(got))
 	}

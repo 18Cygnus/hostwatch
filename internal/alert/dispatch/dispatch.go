@@ -435,7 +435,7 @@ func compose(p *pass, n storeconfig.Notifiable, kind storemetrics.Event) storeme
 	told := storemetrics.Alert{Host: n.HostName, Runbook: n.Runbook}
 	if unit, known := units[n.Metric]; known && kind == storemetrics.Resolved {
 		if unit.recovered != "" {
-			title = cmp.Or(n.CheckName, n.HostName) + " " + unit.recovered
+			title = strings.TrimSpace(cmp.Or(n.CheckName, n.HostName) + " " + unit.recovered + " " + n.Mount)
 		}
 	} else if known && (kind == storemetrics.Firing || n.Metric != "tls_days_left") {
 		written := func(v *float64, suffix string) string {
@@ -460,7 +460,11 @@ func compose(p *pass, n storeconfig.Notifiable, kind storemetrics.Event) storeme
 	}
 	if kind == storemetrics.Repeat || kind == storemetrics.MuteExpired {
 		told.Seconds = max(0, p.now.Unix()-n.Since)
-		if counted := strings.LastIndex(told.Detail, ", "); counted >= 0 {
+		cut := ", "
+		if n.Metric == "disk" {
+			cut = ", and will be full in "
+		}
+		if counted := strings.LastIndex(told.Detail, cut); counted >= 0 {
 			told.Detail = told.Detail[:counted] + "."
 		}
 	}

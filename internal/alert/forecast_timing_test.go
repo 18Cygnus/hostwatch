@@ -60,7 +60,7 @@ func TestNFR_07_L8_5_Timing_ForecastingThirtyHostsOfTwentyMountsHoldsNeitherTheW
 	if p95(evaluations) > 20 || p95(writes) > 100 || forecasts[4] > 20000 {
 		t.Error("too slow")
 	}
-	if got := w.column("SELECT count(*) FROM incidents")[0]; got != "30" {
+	if got := w.column("SELECT count(*) FROM incidents")[0]; got != "180" {
 		t.Error("incidents", got)
 	}
 }

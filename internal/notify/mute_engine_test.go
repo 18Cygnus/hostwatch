@@ -53,7 +53,7 @@ func TestFR_ALERT_08_S3_AMuteThatEndsInTheRecoveryWindowSaysOnlyThatItRecovered(
 	s.elapse(8 * time.Minute)
 	s.hosts[1].disk = 20
 	s.elapse(30 * time.Minute)
-	want(t, "messages", s.titles(), []string{"h1 disk at 99%", "Recovered: h1 disk"})
+	want(t, "messages", s.titles(), []string{"h1 disk / at 99%", "Recovered: h1 disk /"})
 }
 
 func TestFR_ALERT_08_S3_AHubThatWasOffSaysNothingIsStillWrongThatIsNot(t *testing.T) {
@@ -104,7 +104,7 @@ func TestFR_ALERT_08_S2_AHubThatSleptDoesNotSpeakFromWhatItJudgedBefore(t *testi
 	s.d.Dispatch(s.ctx)
 	want(t, "nothing queued before the hub looked again", []string{s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE kind = 'mute_expired'")}, []string{"0"})
 	s.elapse(10 * time.Minute)
-	want(t, "messages", s.titles(), []string{"h1 disk at 99%", "Mute ended: h1 disk at 99%"})
+	want(t, "messages", s.titles(), []string{"h1 disk / at 99%", "Mute ended: h1 disk / at 99%"})
 }
 
 func TestFR_ALERT_08_S3_AMuteThatEndedWhileTheHubWasOffWaitsForEvidence(t *testing.T) {
@@ -182,5 +182,5 @@ func TestFR_ALERT_08_S2_S6_AnAlertOfARuleThatCannotBeReadIsStillSaidWhenTheMuteE
 	s.config("UPDATE alert_rules SET params_json = '{\"metric\":\"nope\"}' WHERE id = ?", diskFull)
 	s.boot()
 	s.elapse(90 * time.Minute)
-	want(t, "messages", s.titles(), []string{"h1 disk at 99%", "Mute ended: h1 disk at 99%"})
+	want(t, "messages", s.titles(), []string{"h1 disk / at 99%", "Mute ended: h1 disk / at 99%"})
 }

@@ -111,8 +111,8 @@ CREATE TABLE host_disks_1m (
   mount       TEXT    NOT NULL CHECK (length(mount) BETWEEN 1 AND 255),
   ts          INTEGER NOT NULL,        -- minute start
   used_bytes  INTEGER NOT NULL,
-  total_bytes INTEGER NOT NULL CHECK (total_bytes > 0),
-  used_pct    REAL GENERATED ALWAYS AS (100.0 * used_bytes / total_bytes) VIRTUAL,
+  total_bytes INTEGER NOT NULL CHECK (total_bytes > 0), free_bytes INTEGER, used_pct REAL GENERATED ALWAYS AS
+  (coalesce(100.0 * used_bytes / nullif(used_bytes + coalesce(free_bytes, total_bytes - used_bytes), 0), 0)) VIRTUAL,
   PRIMARY KEY (host_id, mount, ts)
 ) STRICT, WITHOUT ROWID;
 

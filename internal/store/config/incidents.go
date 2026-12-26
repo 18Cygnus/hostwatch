@@ -208,3 +208,22 @@ func HoldBack(ctx context.Context, tx *sqlitex.Tx, holderID string, a Alarm) (bo
 		append(a.args(ids.New(ids.IncidentEvent, a.At)), sql.Named("holder", holderID))...)
 	return changedOne(res, err)
 }
+
+func KeyIncidentsByMount(ctx context.Context, tx *sqlitex.Tx) error {
+	_, err := tx.ExecContext(ctx, `UPDATE OR IGNORE incidents SET dedup_key = dedup_key || '|mount:' || substr(note, instr(note, ': ') + 2)
+		WHERE metric_key = 'disk' AND subject_type = 'host' AND instr(dedup_key, '|mount:') = 0
+			AND (note GLOB 'Mount: *' OR note GLOB 'Fullest mount: *')`)
+	return err
+}
+
+func RestateDisk(ctx context.Context, tx *sqlitex.Tx, id, lede, line string, at time.Time) (bool, error) {
+	changed, err := changedOne(tx.ExecContext(ctx, `UPDATE incidents SET lede = coalesce(nullif(?2, ''),
+			(SELECT text FROM incident_events WHERE incident_id = ?1 AND type = 'opened' ORDER BY rowid LIMIT 1), lede)
+		WHERE id = ?1 AND status IN ('open', 'ack')`, id, lede))
+	if err != nil || !changed {
+		return false, err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO incident_events (id, incident_id, ts, type, text, actor_label, meta_json)
+		VALUES (?, ?, ?, 'note', ?, 'system', '{"disk":true}')`, ids.New(ids.IncidentEvent, at), id, at.Unix(), line)
+	return true, err
+}

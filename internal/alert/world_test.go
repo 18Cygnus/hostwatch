@@ -421,24 +421,24 @@ func (w *world) key(preset, subject string) string { return w.rule(preset) + "|"
 func (w *world) resolve(preset, subject string) {
 	w.t.Helper()
 	w.exec(`UPDATE incidents SET status = 'resolved', resolved_at = ?, resolve_reason = 'manual', manual_latch = 1
-		WHERE dedup_key = ? AND status IN ('open', 'ack')`, w.clock.Now().Unix(), w.key(preset, subject))
+		WHERE ? IN (dedup_key, substr(dedup_key, 1, instr(dedup_key, '|mount:') - 1)) AND status IN ('open', 'ack')`, w.clock.Now().Unix(), w.key(preset, subject))
 }
 
 func (w *world) reopen(preset, subject string) {
 	w.t.Helper()
 	w.exec(`UPDATE incidents SET status = 'open', resolved_at = NULL, resolve_reason = NULL, manual_latch = 0
-		WHERE id = (SELECT id FROM incidents WHERE dedup_key = ? ORDER BY opened_at DESC, id DESC LIMIT 1)`, w.key(preset, subject))
+		WHERE id = (SELECT id FROM incidents WHERE ? IN (dedup_key, substr(dedup_key, 1, instr(dedup_key, '|mount:') - 1)) ORDER BY opened_at DESC, id DESC LIMIT 1)`, w.key(preset, subject))
 }
 
 func (w *world) incidents(preset, subject string) []string {
 	w.t.Helper()
-	return w.column(`SELECT status || coalesce(' ' || resolve_reason, '') FROM incidents WHERE dedup_key = ? ORDER BY opened_at, id`,
+	return w.column(`SELECT status || coalesce(' ' || resolve_reason, '') FROM incidents WHERE ? IN (dedup_key, substr(dedup_key, 1, instr(dedup_key, '|mount:') - 1)) ORDER BY opened_at, id`,
 		w.key(preset, subject))
 }
 
 func (w *world) timeline(preset, subject string) string {
 	w.t.Helper()
-	return strings.Join(w.column(`SELECT e.type FROM incident_events e JOIN incidents i ON i.id = e.incident_id WHERE i.dedup_key = ?
+	return strings.Join(w.column(`SELECT e.type FROM incident_events e JOIN incidents i ON i.id = e.incident_id WHERE ? IN (i.dedup_key, substr(i.dedup_key, 1, instr(i.dedup_key, '|mount:') - 1))
 		ORDER BY e.ts, e.type <> 'opened', e.id`, w.key(preset, subject)), ",")
 }
 

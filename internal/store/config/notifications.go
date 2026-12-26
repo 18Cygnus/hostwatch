@@ -83,7 +83,7 @@ func RecordChannelDelivery(ctx context.Context, tx *sqlitex.Tx, channelID, failu
 
 type Notifiable struct {
 	ID, Status, Severity, Urgency, Title, HostID, HostName, Metric, Runbook string
-	Detail, CheckName                                                       string
+	Detail, CheckName, Mount                                                string
 	CheckID                                                                 *string
 	Threshold, Observed                                                     *float64
 	Since, ResolvedAt, LastNotifiedAt, HeldSince                            int64
@@ -97,15 +97,16 @@ func Notifiables(ctx context.Context, tx *sqlitex.Tx, recoveredAfter int64) ([]N
 	rows, err := tx.QueryContext(ctx, `SELECT i.id, i.status, i.severity, coalesce(r.urgency, i.urgency), i.title, coalesce(i.host_id, ''),
 			coalesce(i.host_name, ''), coalesce(i.metric_key, ''), i.runbook_snapshot, i.check_id, i.threshold, i.observed_value,
 			coalesce((SELECT max(ts) FROM incident_events WHERE incident_id = i.id AND type = 'reopened' AND i.reopened_count > 0), i.opened_at),
-			coalesce(i.resolved_at, 0), coalesce(i.last_notified_at, 0), coalesce(i.held_since, 0), i.next_repeat_at, iif(i.rule_kind IN ('check_failing', 'disk_forecast'), i.lede, ''), coalesce(i.check_name, ''),
+			coalesce(i.resolved_at, 0), coalesce(i.last_notified_at, 0), coalesce(i.held_since, 0), i.next_repeat_at, iif(i.rule_kind IN ('check_failing', 'disk_forecast') OR i.metric_key = 'disk', i.lede, ''), coalesce(i.check_name, ''),
 			coalesce(iif(r.remind_every_seconds > 0, max(r.remind_every_seconds, ?2), 0), 0), coalesce(r.notify_on_clear, 0),
 			i.reopened_count = 0 AND i.notify_count = 0 AND i.held_since IS NULL AND NOT EXISTS (SELECT 1 FROM incident_events e
 				WHERE e.incident_id = i.id AND (e.type IN ('notified', 'repeated') OR e.type IN ('notification_failed', 'note')
-					AND e.ts > coalesce((SELECT restored_at FROM hub_settings), 0))),
+					AND e.meta_json ->> 'disk' IS NULL AND e.ts > coalesce((SELECT restored_at FROM hub_settings), 0))),
 			(SELECT json_group_array(c.id) FROM alert_rule_channels a JOIN notification_channels c ON c.id = a.channel_id
 				WHERE a.rule_id = i.rule_id AND c.enabled),
 			(SELECT json_group_array(DISTINCT channel_id) FROM incident_events
-				WHERE incident_id = i.id AND type IN ('notified', 'repeated') AND channel_id IS NOT NULL), i.rule_kind = 'host_offline'
+				WHERE incident_id = i.id AND type IN ('notified', 'repeated') AND channel_id IS NOT NULL), i.rule_kind = 'host_offline',
+			coalesce(substr(i.dedup_key, nullif(instr(i.dedup_key, '|mount:'), 0) + 7), '')
 		FROM incidents i LEFT JOIN alert_rules r ON r.id = i.rule_id
 		WHERE i.urgency <> 'log' AND (i.status IN ('open', 'ack')
 			OR i.status = 'resolved' AND i.resolve_reason = 'recovered' AND i.notify_count > 0 AND i.resolved_at > ?1
@@ -121,7 +122,7 @@ func Notifiables(ctx context.Context, tx *sqlitex.Tx, recoveredAfter int64) ([]N
 		var channels, told []byte
 		if err := rows.Scan(&n.ID, &n.Status, &n.Severity, &n.Urgency, &n.Title, &n.HostID, &n.HostName, &n.Metric, &n.Runbook, &n.CheckID,
 			&n.Threshold, &n.Observed, &n.Since, &n.ResolvedAt, &n.LastNotifiedAt, &n.HeldSince, &n.NextRepeatAt, &n.Detail, &n.CheckName, &n.RemindSeconds, &n.NotifyOnClear,
-			&n.Untold, &channels, &told, &n.Offline); err != nil {
+			&n.Untold, &channels, &told, &n.Offline, &n.Mount); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(channels, &n.Channels); err != nil {

@@ -923,7 +923,7 @@ func TestFR_NOTIF_05_L7_8_TheMessageSaysWhatWhereAndHowBadAndLinksTheIncident(t 
 	s.channel("phone")
 	incident := s.fire(diskFull, "web", "web disk at 91.5%")
 	s.config(`UPDATE incidents SET metric_key = 'disk', threshold = 90, observed_value = 91.46, runbook_snapshot = '- Delete old logs',
-		lede = 'The fullest disk on web is above 90% used.' WHERE id = ?`, incident)
+		lede = '/data on web is above 90% used.' WHERE id = ?`, incident)
 	s.metrics("DELETE FROM notification_outbox")
 	s.config("UPDATE incidents SET next_repeat_at = NULL")
 	s.elapse(time.Minute, time.Second)
@@ -931,7 +931,7 @@ func TestFR_NOTIF_05_L7_8_TheMessageSaysWhatWhereAndHowBadAndLinksTheIncident(t 
 	s.elapse(time.Minute, time.Second)
 	link := "https://hub.example/#/incidents/" + incident
 	want(t, "bodies", []string{s.net.received()[0].body, s.net.received()[1].body}, []string{
-		"Host: web\nSeverity: warning\n" + link + "\n\nValue: 91.5% (threshold 90%)\n\n- Delete old logs",
+		"Host: web\n/data on web is above 90% used.\nSeverity: warning\n" + link + "\n\nValue: 91.5% (threshold 90%)\n\n- Delete old logs",
 		"Host: web\n" + link + "\n\nRecovered after 1m"})
 }
 

@@ -39,7 +39,7 @@ func TestFR_ALERT_06_L8_8_TheMessageNamesTheMountAndAReminderDropsTheOldEstimate
 		"repeat": `"detail":"/var on web is 76.6% used."`,
 	} {
 		payload := w.metricColumn("SELECT payload_json FROM notification_outbox WHERE kind = ?", kind)
-		if len(payload) != 1 || !strings.Contains(payload[0], `"title":"web disk is filling up"`) || !strings.Contains(payload[0], detail) {
+		if len(payload) != 1 || !strings.Contains(payload[0], `"title":"web disk /var is filling up"`) || !strings.Contains(payload[0], detail) {
 			t.Error(kind, payload)
 		}
 	}
