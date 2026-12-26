@@ -331,7 +331,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		case q.Kind == string(Resolved):
 			if !strings.Contains(subject.Told, channelID) {
 				why = "no earlier message about this incident reached the channel"
-			} else if subject.Reason != "recovered" {
+			} else if subject.Reason != "recovered" && subject.Gone == "" {
 				why = storemetrics.Reopened
 			} else if subject.NotifiedAt <= state.RestoredAt && state.Settling(subject.ResolvedAt) {
 				why = "it recovered while the hub settled after a restore"
@@ -495,6 +495,8 @@ func overnight(messages []Message, rows []fate, subjects map[string]storeconfig.
 		for _, a := range m.Alerts {
 			a.Link, a.Runbook = m.Link, ""
 			switch s := subjects[incident]; {
+			case s.Gone != "":
+				a.Closed, a.Detail = true, s.Gone
 			case s.Status == "resolved" && s.Reason == "recovered":
 				a.Recovered = true
 			case s.Status == "resolved":
@@ -503,6 +505,8 @@ func overnight(messages []Message, rows []fate, subjects map[string]storeconfig.
 			if at, again := listed[incident]; !again {
 				listed[incident] = len(out.Alerts)
 				out.Alerts = append(out.Alerts, a)
+			} else if a.Closed {
+				out.Alerts[at] = a
 			} else if m.Event == Resolved {
 				out.Alerts[at].Seconds, out.Alerts[at].Recovered = a.Seconds, true
 			}

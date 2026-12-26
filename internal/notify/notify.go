@@ -124,7 +124,13 @@ func heading(s string) string {
 	return clip(line, maxTitle, func(rune) int { return 1 })
 }
 
-func title(m Message) string { return heading(prefixes[m.Event] + m.Title) }
+func title(m Message) string {
+	prefix := prefixes[m.Event]
+	if m.Event == Resolved && slices.ContainsFunc(m.Alerts, func(a Alert) bool { return a.Closed }) {
+		prefix = "Closed: "
+	}
+	return heading(prefix + m.Title)
+}
 
 func plain(s string) string { return s }
 
@@ -165,7 +171,7 @@ func text(m Message, lead string, escape func(string) string, most int, size fun
 		if a.Seconds > 0 {
 			lasted = "Duration: " + duration(a.Seconds)
 		}
-		if a.Recovered || m.Event == Resolved {
+		if a.Recovered || m.Event == Resolved && !a.Closed {
 			lasted = "Recovered"
 			if a.Seconds > 0 {
 				lasted += " after " + duration(a.Seconds)

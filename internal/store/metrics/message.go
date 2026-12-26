@@ -28,6 +28,7 @@ type Alert struct {
 	Threshold string `json:"threshold,omitzero"`
 	Seconds   int64  `json:"duration_seconds,omitzero"`
 	Recovered bool   `json:"recovered,omitzero"`
+	Closed    bool   `json:"closed,omitzero"`
 	Link      string `json:"link,omitzero"`
 	Runbook   string `json:"runbook,omitzero"`
 }

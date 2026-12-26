@@ -265,6 +265,8 @@ The forecast is a straight line through the last 6 hours and needs an hour of re
 
 When the disk of an open alert has not been in the reports for 10 minutes, because it was removed, unmounted or hangs, the alert says so. It stays open until the disk is reported again or you press **Mark resolved**.
 
+After 24 hours without that disk, while the server keeps reporting, the alert closes by itself. You get one message that says so, unless recovery messages are off for the rule or you were never told of the alert. It is not a recovery: a disk that hangs for more than a day is closed too. If the disk comes back full, you get a new alert. **Mark resolved** on such a disk is forgotten after the same 24 hours. Time in which the server is silent or the hub is off does not count.
+
 A server with more than 16 mounts reports `/` and the 15 that were fullest in the last 30 minutes, so a disk you have just cleaned is still seen to recover. An agent of an older version drops it at once. When more than 15 other mounts are fuller, a disk with an open alert can drop out and be called no longer reported.
 
 ### A large nightly job can set it off

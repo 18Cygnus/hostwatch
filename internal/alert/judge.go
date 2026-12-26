@@ -523,12 +523,12 @@ func (p *pass) active(key string) bool {
 
 func (e *Engine) restate(p *pass, key pairKey, s subject, m *pair, i readmodel.EngineIncident) error {
 	m.gone.mark(s.disk == nil && s.host.Latest != nil && e.online(s.host, p.now), p.now)
-	said := strings.HasSuffix(i.Lede, removedOnPurpose)
+	gone := strings.HasSuffix(i.Lede, removedOnPurpose)
 	lede, line := "", s.mount+" on "+s.name()
 	switch {
-	case said && s.disk != nil:
+	case s.disk != nil && (gone || strings.HasSuffix(i.Lede, storeconfig.ClosedUnreported)):
 		line += " is reported again."
-	case !said && m.gone.lasted(p.now, goneAfter):
+	case !gone && m.gone.lasted(p.now, goneAfter):
 		line += " is no longer reported."
 		lede = line
 		if fill, known := e.fills(s.id)[s.mount]; known {

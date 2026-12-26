@@ -446,7 +446,9 @@ func compose(p *pass, n storeconfig.Notifiable, kind storemetrics.Event) storeme
 		}
 		told.Value, told.Threshold = written(n.Observed, unit.value), written(n.Threshold, unit.threshold)
 	}
-	if kind == storemetrics.Resolved {
+	if kind == storemetrics.Resolved && n.Gone {
+		told = storemetrics.Alert{Title: title, Host: n.HostName, Detail: n.Detail, Closed: true}
+	} else if kind == storemetrics.Resolved {
 		told.Seconds, told.Runbook, told.Recovered = max(0, n.ResolvedAt-n.Since), "", true
 		if n.HeldSince != 0 {
 			zone, err := time.LoadLocation(p.Timezone)

@@ -245,6 +245,15 @@ test('FR_INC_04 FR_INC_05 U4_4 an incident whose host, check and rule are gone r
   assert.doesNotMatch(a.text('#view'), /undefined|null|NaN/);
 });
 
+test('FR_INC_05 L10_6 an alert of a disk that was gone for a day says why it closed', async (t) => {
+  const said = '/data has not been reported for 24 hours, so this alert is closed. If it comes back full, you get a new one.';
+  const disk = incident('disk', { title: 'web disk /data at 96%', status: 'resolved', resolve_reason: 'out_of_scope', resolved_at: at(-1000), lede: said });
+  const a = await open(t, { incidents: [disk], hash: '#/incidents/inc_disk' });
+  await a.story('web disk /data at 96%');
+  assert.match(a.text('.story'), /\/data has not been reported for 24 hours/);
+  assert.match(a.text('.actbar .who'), /Closed because the disk was not reported for 24 hours/);
+});
+
 test('FR_INC_05 U4_4 a standalone check has no host, and a scope keeps it readable', async (t) => {
   const alone = incident('alone', { title: 'shop is failing', subject_type: 'check', host: null, check: { id: 'chk_1', name: 'shop' } });
   const a = await open(t, { incidents: [alone], hosts: [host('web-1'), host('edge-1', { group: { id: 'grp_2', name: 'Edge' } })] });

@@ -28,7 +28,8 @@ Each entry of `alerts` has a `title` and may have the fields below. Its `title`,
 | `detail` | For a failing check: what was checked (host and port only) and why it failed; a `firing` alert also says how many checks in a row. Not on a `resolved` message. |
 | `value`, `threshold` | What was measured, and the limit of the rule. Both are text. Not on a `resolved` message. For a certificate they are in the `firing` message only, because the number of days goes stale. |
 | `duration_seconds` | How long the alert has lasted, or lasted before it recovered. A `firing` alert has none. |
-| `recovered` | `true` when the alert is over. |
+| `recovered` | `true` when the alert is over because the problem ended. |
+| `closed` | `true` when the alert was closed without that: its disk has not been reported for 24 hours. `detail` says so, and the chat formats title the message `Closed:`. |
 | `link` | The incident page. |
 | `runbook` | The runbook of the rule, as written, with line breaks. |
 
@@ -85,7 +86,7 @@ The alert is still firing and nobody has acknowledged it.
 
 ### `resolved`
 
-The alert is over.
+The alert is over. An entry with `closed` in place of `recovered` did not recover.
 
 ```json
 {

@@ -103,6 +103,9 @@ type Engine struct {
 	firing     map[string]time.Time
 	forecasts  map[string]forecasted
 
+	unseen      map[string]time.Duration
+	unseenSaved time.Duration
+
 	startAt, tickAt, graceEnd time.Duration
 	before                    time.Duration
 	tickWall, startWall       time.Time
@@ -308,6 +311,14 @@ func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 	if tick {
 		e.tickAt, e.tickWall = now, wall
 	}
+	if e.unseen == nil {
+		if err := e.db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+			e.unseen, err = storemetrics.DisksUnseen(ctx, tx)
+			return err
+		}); err != nil {
+			e.failed(ctx, "time without a disk not read", err)
+		}
+	}
 	if e.graceDue {
 		if err := e.db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return storeconfig.KeyIncidentsByMount(ctx, tx) }); err != nil {
 			return err
@@ -329,6 +340,9 @@ func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 			}
 		}
 		e.closeUncovered(p, offline)
+	}
+	if tick {
+		e.expireDisks(p)
 	}
 	e.forget(p)
 	return e.report(p)

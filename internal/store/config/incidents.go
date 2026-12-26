@@ -228,3 +228,14 @@ func RestateDisk(ctx context.Context, tx *sqlitex.Tx, id, lede, line string, at 
 			WHERE incident_id = ?2 AND type = 'note' AND text = ?4 AND ts > ?3 - 86400)`, ids.New(ids.IncidentEvent, at), id, at.Unix(), line)
 	return true, err
 }
+
+const ClosedUnreported = "so this alert is closed. If it comes back full, you get a new one."
+
+func CloseGoneDisk(ctx context.Context, tx *sqlitex.Tx, id, said string, at time.Time) ([]IncidentRef, error) {
+	closed, err := CloseIncident(ctx, tx, id, Closing{Reason: "out_of_scope", Event: "resolved", Text: said, ActorLabel: "system", At: at})
+	if err != nil || len(closed) == 0 {
+		return nil, err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE incidents SET lede = ? WHERE id = ?", said, id)
+	return closed, err
+}
