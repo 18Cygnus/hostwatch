@@ -105,3 +105,32 @@ func TestFR_HUB_14_TheDispatcherBeatsOnlyWhenEveryIncidentWasDecided(t *testing.
 		t.Fatal("a beat although the queue cannot be read")
 	}
 }
+
+func TestFR_HUB_14_FR_ALERT_06_AReminderThatCannotNameTheOtherAlertsOfAHostIsNotABeat(t *testing.T) {
+	s := newSender(t)
+	beats := 0
+	s.d.Beat = func() { beats++ }
+	s.channel("phone")
+	first := s.fire(diskFull, "web-1", "Disk full")
+	s.elapse(10*time.Minute, time.Second)
+	second := s.fire(diskFull, "web-1", "Disk also full")
+	s.elapse(time.Minute, time.Second)
+	s.metrics("CREATE TRIGGER full BEFORE INSERT ON notification_outbox WHEN NEW.kind = 'repeat' AND NEW.incident_id = '" + second +
+		"' BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END")
+	reminded := func() bool {
+		return s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE kind = 'repeat' AND incident_id = ?", first) != "0"
+	}
+	for range 24 * 60 * 4 {
+		s.clock.Advance(15 * time.Second)
+		before := beats
+		s.d.Dispatch(s.ctx)
+		if reminded() {
+			if beats != before {
+				t.Fatal("a beat although the reminder could not name the other alert")
+			}
+			return
+		}
+		s.step()
+	}
+	t.Fatal("no reminder was due")
+}
