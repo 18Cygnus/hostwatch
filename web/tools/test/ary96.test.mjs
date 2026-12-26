@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { release, until } from './harness.mjs';
-import { channel, check, fakeHub, host, problem, rule } from './fakehub.mjs';
+import { channel, check, fakeHub, host, maintenance, problem, rule } from './fakehub.mjs';
 import { defaults, json } from './fakebackups.mjs';
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -12,6 +12,8 @@ async function open(t, { role = 'admin', before } = {}) {
   hub.rules = [rule('disk', { name: 'Disk almost full', channels: [{ id: 'chn_phone', name: 'Phone', type: 'ntfy' }] })];
   hub.channels = [channel('phone', { name: 'Phone', default_urgencies: ['wake', 'today'] })];
   hub.checks = [check('api', { name: 'api' })];
+  hub.windows = [maintenance('patch', { name: 'Patch night' })];
+  hub.settings.heartbeat_url_set = true;
   before?.(hub);
   const app = await release(t, hub);
   const $ = (selector) => app.document.querySelector(selector);
@@ -134,6 +136,56 @@ const DIALOGS = {
       return '#ch-name';
     },
   },
+  'New window': {
+    early: true,
+    hash: '#/alerts',
+    act: 'ACT.newwin()',
+    save: '#mw-save',
+    write: 'POST /api/v1/maintenance-windows',
+    fill: async (a) => {
+      await until(() => a.$('#mw-save'), 'the form');
+      a.$('#mw-what [data-v=some]').click();
+      a.$('#mw-rules input').click();
+      a.type('#mw-name', 'Half written');
+      return '#mw-name';
+    },
+  },
+  'Edit window': {
+    hash: '#/alerts',
+    act: "ACT.winedit('mnt_patch')",
+    save: '#mw-save',
+    write: 'PATCH /api/v1/maintenance-windows/mnt_patch',
+    fill: async (a) => {
+      await until(() => a.$('#mw-save'), 'the form');
+      a.type('#mw-name', 'Half written');
+      return '#mw-name';
+    },
+  },
+  'Quiet hours': {
+    early: true,
+    hash: '#/alerts',
+    act: 'ACT.qedit()',
+    save: '#q-save',
+    write: 'PATCH /api/v1/hub/settings',
+    fill: async (a) => {
+      await until(() => a.$('#q-save'), 'the form');
+      a.type('#q-quiet_start', '22:00');
+      a.type('#q-digest_time', '07:30');
+      return '#q-on';
+    },
+  },
+  'Heartbeat': {
+    early: true,
+    hash: '#/alerts',
+    act: 'ACT.hbedit()',
+    save: '#hb-save',
+    write: 'PATCH /api/v1/hub/settings',
+    fill: async (a) => {
+      await until(() => a.$('#hb-save'), 'the form');
+      a.type('#hb-url', 'https://hc.example.net/half-written');
+      return '#hb-url';
+    },
+  },
 };
 const EARLY = Object.keys(DIALOGS).filter((name) => DIALOGS[name].early);
 const LOADED = {
@@ -149,7 +201,8 @@ async function typed(a, name) {
   const focused = await dialog.fill(a);
   const input = a.$(focused);
   input.focus();
-  if (input.type !== 'checkbox') input.setSelectionRange(2, 6);
+  const caret = ['text', 'textarea', 'password'].includes(input.type);
+  if (caret) input.setSelectionRange(2, 6);
   const fields = () => a.all('#modal-scrim :is(input, textarea, .msel, .seg button)').map((e) => `${e.id || e.dataset.v || e.dataset.u || e.dataset.t || ''}=${e.value}|${e.checked}|${e.dataset.value}|${e.getAttribute('aria-pressed')}`);
   const box = a.$('#modal-scrim .modal'), values = fields();
   return {
@@ -159,7 +212,7 @@ async function typed(a, name) {
       assert.equal(a.$(focused), input, `${name} kept the field itself ${when}`);
       assert.deepEqual(fields(), values, `${name} kept what was typed ${when}`);
       assert.equal(a.app.document.activeElement, input, `${name} kept the focus ${when}`);
-      if (input.type !== 'checkbox') assert.deepEqual([input.selectionStart, input.selectionEnd], [2, 6], `${name} kept the caret ${when}`);
+      if (caret) assert.deepEqual([input.selectionStart, input.selectionEnd], [2, 6], `${name} kept the caret ${when}`);
     },
     values,
     fields,
@@ -203,16 +256,37 @@ for (const [failure, answer] of Object.entries(FIRST_LOAD)) {
   }
 }
 
-for (const name of EARLY) {
-  test(`FR_UI_03 ARY96_I1 ${name} opened before a slow first load finishes is still there when it does`, async (t) => {
-    let release_;
-    const a = await open(t, { before: (hub) => (hub.routes['GET /api/v1/hosts'] = () => new Promise((resolve) => (release_ = () => resolve(new Response(JSON.stringify({ items: hub.hosts, next_cursor: null })))))) });
-    await until(() => release_ && a.app.run('STORE.state.answered'), 'the first load');
-    buttonsAreThere(a);
-    const form = await typed(a, name);
+const slowMutes = async (t) => {
+  let release_;
+  const a = await open(t, { before: (hub) => (hub.routes['GET /api/v1/silences'] = () => new Promise((resolve) => (release_ = () => resolve(new Response(JSON.stringify({ items: [], next_cursor: null })))))) });
+  await until(() => release_ && a.$('#top [data-act=addhost]'), 'the buttons while the mutes are read');
+  assert.equal(a.app.run('STORE.state.phase'), 'loading');
+  const loaded = async () => {
+    delete a.hub.routes['GET /api/v1/silences'];
     release_();
     await a.ready();
     await pause(50);
+  };
+  return { a, loaded };
+};
+
+test('FR_UI_03 ARY96_I1 Add host clicked while the first load is still reading stays open', async (t) => {
+  const { a, loaded } = await slowMutes(t);
+  a.$('#top [data-act=addhost]').click();
+  await until(() => a.$('#ah-create') && !a.$('#ah-create').disabled, 'the options');
+  a.$('#ah-ttl [data-v="86400"]').click();
+  const box = a.$('#modal-scrim .modal');
+  await loaded();
+  assert.equal(a.modalOpen(), true);
+  assert.equal(a.$('#modal-scrim .modal'), box);
+  assert.equal(a.$('#ah-ttl [data-v="86400"]').getAttribute('aria-pressed'), 'true');
+});
+
+for (const name of EARLY) {
+  test(`FR_UI_03 ARY96_I1 ${name} opened before a slow first load finishes is still there when it does`, async (t) => {
+    const { a, loaded } = await slowMutes(t);
+    const form = await typed(a, name);
+    await loaded();
     form.kept('after the load finished');
   });
 }
@@ -265,7 +339,7 @@ for (const name of Object.keys(DIALOGS)) {
   });
 }
 
-for (const name of ['Add host', 'Edit host', 'New rule', 'Edit channel']) {
+for (const name of ['Add host', 'Edit host', 'New rule', 'Edit channel', 'New window', 'Quiet hours']) {
   test(`FR_UI_03 ARY96_I3 a new hub version waits for ${name} to close before it reloads`, async (t) => {
     const reloads = [];
     t.mock.method(console, 'error', (error) => reloads.push(String(error?.message ?? error)));
@@ -568,7 +642,7 @@ test('FR_UI_03 ARY96_I7 a button held for a while stays held if the hub is still
   assert.equal(a.$('#he-save').getAttribute('aria-disabled'), 'true');
 });
 
-for (const [name, remove, keep] of [['Edit host', '#he-delete', '#he-keep'], ['Edit rule', '#re-delete', '#re-delete-keep'], ['Edit check', '#nc-delete', '#nc-delete-keep'], ['Edit channel', '#ch-delete', '#ch-delete-keep']]) {
+for (const [name, remove, keep] of [['Edit host', '#he-delete', '#he-keep'], ['Edit rule', '#re-delete', '#re-delete-keep'], ['Edit check', '#nc-delete', '#nc-delete-keep'], ['Edit channel', '#ch-delete', '#ch-delete-keep'], ['Edit window', '#mw-delete', '#mw-delete-keep'], ['Heartbeat', '#hb-remove', '#hb-remove-keep']]) {
   test(`FR_UI_02 ARY96_I5 ${name} comes back from its delete question without buttons for a viewer`, async (t) => {
     const a = await at(t, name);
     await typed(a, name);
