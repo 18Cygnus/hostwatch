@@ -80,7 +80,10 @@ function heartbeatState(){
   if (!set) return {set, short: 'not set up', text: 'No URL saved yet, so nobody is told if this hub dies.'};
   if (settings.heartbeat_needs_reentry) return {set, bad: true, short: 'URL cannot be read', text: 'The saved URL cannot be read. Add it again.'};
   if (WITHHELD[beat.skipped_reason]) return {set, bad: true, short: 'held back', text: `The hub is holding it back. ${WITHHELD[beat.skipped_reason]} The hub log says more.`};
-  if (beat.last_error) return {set, bad: true, short: 'failing', text: `The last call failed, ${agoOf(beat.last_error_at)}. ${sendProblem(beat.last_error, 'heartbeat')}`};
+  if (beat.last_error){
+    const tested = AL.beat?.error === beat.last_error && AL.beat.of === settings.updated_at;
+    return {set, bad: true, short: 'failing', text: `The last call failed, ${agoOf(beat.last_error_at)}.${tested ? '' : ` ${sendProblem(beat.last_error, 'heartbeat')}`}`};
+  }
   if (!beat.last_ok_at) return {set, short: 'waiting', text: 'The first call goes out within a minute.'};
   if (hubNow() - Date.parse(beat.last_ok_at) > BEAT_LATE_MS) return {set, bad: true, short: 'no recent call', text: `The last call went out ${agoOf(beat.last_ok_at)}. It should go out every minute.`};
   return {set, short: clockText(Date.parse(beat.last_ok_at), hubZone()).slice(0, 5), text: `Last call ${agoOf(beat.last_ok_at)}`};

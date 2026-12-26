@@ -257,8 +257,8 @@ test('FR_NOTIF_03 FR_NOTIF_09 U6a_3 a test says what happened and what to do nex
     ['phone', 'timeout', /No answer within 10 seconds.*test again/],
     ['phone', 'tls_failed', /certificate/],
     ['phone', 'blocked_target', /does not connect to this address/],
-    ['phone', 'http_3xx (301)', /redirects.*final address.*HTTP 301/],
-    ['phone', 'http_4xx (403)', /ntfy refused it.*access token.*HTTP 403/],
+    ['phone', 'http_3xx (301)', /redirects elsewhere \(HTTP 301\)\..*final address/],
+    ['phone', 'http_4xx (403)', /ntfy refused it \(HTTP 403\)\..*access token/],
     ['tg', 'http_4xx (400)', /Telegram refused it.*chat ID/],
     ['web', 'http_4xx (404)', /receiver refused it.*URL/],
     ['web', 'http_4xx (429)', /too many messages.*Wait a minute/],
@@ -1307,7 +1307,7 @@ test('FR_NOTIF_01 U6a_2 Enter in a channel field saves, and a chat webhook is no
   await a.channelsTab();
   for (const id of ['slack', 'discord']) {
     const row = a.text(`.a-chan[data-ch=chn_${id}] .a-res`);
-    assert.match(row, /refused it\. Check the webhook URL\./);
+    assert.match(row, /refused it \(HTTP 404\)\. Check the webhook URL\./);
     assert.doesNotMatch(row, /header/);
   }
   await a.press('[data-act=newchan]');

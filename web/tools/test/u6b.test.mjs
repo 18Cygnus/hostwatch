@@ -479,12 +479,28 @@ test('FR_HUB_05 U6b_5 a heartbeat URL is saved, tested and never shown again', a
 
 test('FR_HUB_05 U6b_5 a failed test and a failed call say why', async (t) => {
   const a = await beat(t, { settings: { heartbeat_url_set: true }, status: { last_error: 'http_4xx (404)', last_error_at: at(-60000) } });
-  assert.match(a.text('.a-hb'), /The last call failed, 1 min ago\. The service refused the call\. Copy its URL again\. \(HTTP 404\)/);
+  assert.match(a.text('.a-hb'), /The last call failed, 1 min ago\. The service refused the call \(HTTP 404\)\. Copy its URL again\./);
   a.hub.beat = { ok: false, latency_ms: 1, http_status: null, error: 'dns_failed' };
   await a.press('[data-act=hbtest]');
   await until(() => a.text('.a-hb').includes('Failed'), 'the test');
   assert.match(a.text('.a-hb'), /The server name could not be looked up/);
   assert.match(a.text('#astat'), /Heartbeat · failing/);
+});
+
+test('FR_HUB_05 ARY101_N4 a test that fails like the last call does writes the cause once', async (t) => {
+  const failed = { last_error: 'http_4xx (404)', last_error_at: at(-60000) };
+  const a = await beat(t, { settings: { heartbeat_url_set: true }, status: failed });
+  a.hub.beat = { ok: false, latency_ms: 1, http_status: 404, error: 'http_4xx (404)' };
+  await a.press('[data-act=hbtest]');
+  await until(() => a.text('.a-hb').includes('Failed'), 'the test');
+  assert.match(a.text('.a-hb'), /The last call failed, 1 min ago\. ?Failed ?test <1 min ago ?The service refused the call \(HTTP 404\)\. Copy its URL again\./);
+  assert.equal(a.text('.a-hb').match(/refused/g).length, 1);
+  a.hub.status.heartbeat = { ...failed, configured: true, last_error: 'timeout' };
+  a.hub.push('hub.status_changed', {});
+  await until(() => a.text('.a-hb').includes('No answer within 10 seconds'), 'another cause is said again');
+  a.hub.status.heartbeat = { ...failed, configured: true };
+  a.hub.push('hub.status_changed', {});
+  await until(() => a.text('.a-hb').match(/refused/g)?.length === 1 && !a.text('.a-hb').includes('No answer'), 'and once again');
 });
 
 test('FR_HUB_14 U6b_5 a call the hub holds back says why', async (t) => {
