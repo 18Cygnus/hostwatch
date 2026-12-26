@@ -903,6 +903,19 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     }
   });
 
+  test('FR_INC_06 ARY_91 S3 the inbox gives way when the sidebar is opened on a narrow screen', async ({ browser }) => {
+    for (const width of [641, 700]) {
+      const page = await open(browser, width, 900, false);
+      await signIn(page);
+      await story(page);
+      await page.locator('[data-act=side]').filter({ visible: true }).first().click();
+      const list = () => page.locator('.ilist').evaluate((e) => Math.round(e.getBoundingClientRect().width));
+      await expect.soft.poll(list, { message: `inbox at ${width}` }).toBe(300);
+      if (width === 700) await expect.soft.poll(() => overflow(page, '.story'), { message: 'story at 700' }).toBe(0);
+      await close(page);
+    }
+  });
+
   test('FR_INC_06 C4 a step can be ticked right after Acknowledge', async ({ browser }) => {
     const page = await open(browser, 1440, 900, false);
     await signIn(page);

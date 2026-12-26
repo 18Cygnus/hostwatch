@@ -99,11 +99,11 @@ ARY-91, S8: on the Channels tab the button at the top is Add channel and the sec
 ```diff css/app.css
 +.dhead h1 .nb{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
 ```
-ARY-91, S3: the tab says Acknowledged at every width and the short word is gone. The inbox is 340 px on every two-column width, and the tabs have less padding, so 999 in each still fits down to a 360 px phone. IDs: FR-INC-08, FR-UI-08.
+ARY-91, S3: the tab says Acknowledged at every width and the short word is gone. The inbox is 340 px on every two-column width with the sidebar as it starts there; only with the sidebar opened by hand below 802 px does it give way, down to 300 px (999 in all three tabs then overflows by up to 11 px below 780 px), and the tabs have less padding, so 999 in each still fits down to a 360 px phone. IDs: FR-INC-08, FR-UI-08.
 
 ```diff css/app.css
 -.split2{display:grid;grid-template-columns:clamp(300px,40%,340px) minmax(0,1fr);height:100%}   /* 340 on desktop; the inbox gives way first on a tablet */
-+.split2{display:grid;grid-template-columns:340px minmax(0,1fr);height:100%}.ilist .tabs button{padding:0 2px;gap:5px}
++.split2{display:grid;grid-template-columns:clamp(300px,100% - 230px,340px) minmax(0,1fr);height:100%}.ilist .tabs button{padding:0 2px;gap:5px}
 ```
 ```diff css/app.css
 -.tabs .t-s{display:none}
