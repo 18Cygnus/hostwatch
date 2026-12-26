@@ -1,6 +1,7 @@
 package notify_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -100,4 +101,43 @@ func TestFR_ALERT_08_S2_AHubThatSleptDoesNotSpeakFromWhatItJudgedBefore(t *testi
 	want(t, "nothing queued before the hub looked again", []string{s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE kind = 'mute_expired'")}, []string{"0"})
 	s.elapse(10 * time.Minute)
 	want(t, "messages", s.titles(), []string{"h1 disk at 99%", "Mute ended: h1 disk at 99%"})
+}
+
+func TestFR_ALERT_08_S3_AMuteThatEndedWhileTheHubWasOffWaitsForEvidence(t *testing.T) {
+	for name, c := range map[string]struct {
+		rule         string
+		break_       func(s *law)
+		after, fixed func(s *law)
+		late         time.Duration
+	}{
+		"a host that reports again only after the grace": {hostOffline,
+			func(s *law) { s.hosts[2].up = false },
+			func(*law) {}, func(s *law) { s.hosts[2].up = true }, 2 * time.Minute},
+		"a disk whose host has not reported yet": {diskFull,
+			func(s *law) { s.hosts[1].disk = 99 },
+			func(s *law) { s.hosts[1].up = false }, func(s *law) { s.hosts[1].up, s.hosts[1].disk = true, 20 }, 30 * time.Second},
+		"a check that passed once": {checkFails,
+			func(s *law) { s.checks[1].failing = true },
+			func(s *law) {
+				s.metrics("UPDATE check_state SET consecutive_failures = 0, consecutive_successes = 1, last_result_at = ? WHERE check_id = ?",
+					s.clock.Now().Unix()+1, s.checks[1].id)
+				s.checks = []*lawCheck{s.checks[0], s.checks[2]}
+			}, func(*law) {}, 5 * time.Minute},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newMutedWorld(t)
+			c.break_(s)
+			s.elapse(20 * time.Minute)
+			s.silence(time.Hour, storeconfig.Silence{RuleID: c.rule})
+			s.down(2*time.Hour, func() { c.after(s) })
+			s.elapse(c.late)
+			c.fixed(s)
+			s.elapse(5 * time.Minute)
+			for _, title := range s.titles() {
+				if strings.HasPrefix(title, "Mute ended") {
+					t.Fatal(s.titles())
+				}
+			}
+		})
+	}
 }
