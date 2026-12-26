@@ -173,7 +173,11 @@ func (s *Service) send(ctx context.Context, run storeconfig.BackupRun, stored st
 		return err
 	}
 	if listed[key] != info.Size() {
-		if err := target.Put(ctx, key, archive); err != nil {
+		body := struct {
+			io.Reader
+			io.Seeker
+		}{interruptible{ctx, archive}, archive}
+		if err := target.Put(ctx, key, body); err != nil {
 			return err
 		}
 		if listed, err = target.List(ctx, target.key("backup-")); err != nil {

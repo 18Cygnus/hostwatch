@@ -343,6 +343,36 @@ func TestFR_BACKUP_05_ACopyThatEndsAfterTheDestinationMovedSaysNothingAboutTheNe
 	}
 }
 
+func TestFR_BACKUP_05_StoppingAnUploadStopsTheReadingOfTheArchiveToo(t *testing.T) {
+	w := newRemote(t)
+	run := w.made()
+	if err := os.Truncate(w.s.resolve(*run.LocalPath), 64<<30); err != nil {
+		t.Skip(err)
+	}
+	asked := make(chan struct{}, 1)
+	w.fake.SetFault(func(http.ResponseWriter, *http.Request, []byte) bool {
+		select {
+		case asked <- struct{}{}:
+		default:
+		}
+		return false
+	})
+	done := make(chan error, 1)
+	go func() { done <- w.ship() }()
+	<-asked
+	time.Sleep(500 * time.Millisecond)
+	w.s.Redirect()
+	select {
+	case err := <-done:
+		w.must(err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the archive is still being read")
+	}
+	if w.puts() != 0 {
+		t.Fatal("sent", w.puts())
+	}
+}
+
 func (w *remoteWorld) waitFor(what string, done func() bool) {
 	w.t.Helper()
 	for limit := time.Now().Add(10 * time.Second); !done(); time.Sleep(time.Millisecond) {
