@@ -43,7 +43,7 @@ async function open(t, { hash = '#/overview', incidents = [], rules = [], channe
 }
 
 const atIncident = (t, more = {}, options = {}) => open(t, { hash: '#/incidents/inc_disk', incidents: [incident('disk', more)], ...options });
-const bar = (a) => a.all('.actbar .btns > *').map((e) => e.textContent.trim().split(/(?=For 1)/)[0]);
+const bar = (a) => a.all('.actbar .btns > .btn, .actbar .btns > .amute-wrap > .btn').map((e) => e.textContent.trim());
 const night = skewTo('2026-12-28T15:05:00Z');
 
 test('FR_ALERT_08 U6b_1 an incident is muted in two taps and the screen says until when and that the phone rings again', async (t) => {
@@ -61,7 +61,8 @@ test('FR_ALERT_08 U6b_1 an incident is muted in two taps and the screen says unt
   await until(() => a.text('.actbar .held'), 'the sentence');
   assert.deepEqual(calls(a.hub, 'POST /api/v1/silences')[0].body, { incident_id: 'inc_disk', preset: '1h' });
   assert.match(a.text('.actbar .held'), /^Muted until 01:0\d GMT\+9 by Ada Lovelace\. Your phone rings again then if it is still broken\.$/);
-  assert.match(a.toasts(), /Muted until 01:0\d\. Your phone rings again/);
+  await pause(100);
+  assert.equal(a.toasts(), '');
   assert.deepEqual(bar(a).map((t) => t.slice(0, 5)), ['Ackno', 'Muted', 'Mark ']);
   assert.match(a.text('.inc[aria-current] .inc-mute'), /^Muted until 01:0\d$/);
 });
@@ -191,10 +192,12 @@ test('FR_ALERT_08 U6b_7 what is muted shows on Overview, Incidents and Alerts wi
   assert.match(a.text('#astat'), /2 muted/);
 });
 
-test('FR_ALERT_08 U6b_7 nothing muted leaves the line empty, so nothing moves when a mute starts', async (t) => {
+test('FR_ALERT_08 U6b_7 a hub with nothing muted has no line and no space kept for one, on Overview or Incidents', async (t) => {
   const a = await open(t);
-  assert.ok(a.$('.mutes'));
-  assert.equal(a.text('.mutes'), '');
+  assert.equal(a.$('.mutes'), null);
+  await a.app.go('#/incidents');
+  await until(() => a.$('.ilist'), 'the inbox');
+  assert.equal(a.$('.mutes'), null);
 });
 
 test('FR_ALERT_08 U6b_7 a muted incident of a resolved alert is not listed', async (t) => {
@@ -235,7 +238,8 @@ test('FR_ALERT_08 U6b_2 a host is muted and unmuted from its page', async (t) =>
 
 test('FR_ALERT_08 U6b_2 a muted rule says so in its row and detail, with who is still firing', async (t) => {
   const firing = [{ subject_type: 'host', subject_id: 'hst_web-1', subject_name: 'web-1', value: 95, since: at(-HOUR) }];
-  const a = await open(t, { hash: '#/alerts', rules: [disk({ status: { ...rule('x').status, state: 'firing', firing } })] });
+  const phone = [{ id: 'chn_p', name: 'Phone', type: 'ntfy' }];
+  const a = await open(t, { hash: '#/alerts', rules: [disk({ channels: phone, status: { ...rule('x').status, state: 'firing', firing } })], channels: [channel('p', { name: 'Phone' })] });
   await a.press('.udet [data-act=amenu]');
   await a.press('.amenu [data-arg="rule rul_disk tomorrow_0800"]');
   await until(() => a.text('.arow .a-last').startsWith('Muted until'), 'the row');
@@ -304,8 +308,10 @@ test('FR_ALERT_09 U6b_3 a one-off window is made in the hub time zone and listed
   await form(a);
   assert.match(a.modal(), /Times are in the hub’s time zone, Asia\/Tokyo\./);
   a.type('#mw-name', 'Patching');
-  a.type('#mw-starts', '2027-01-02T23:30');
-  a.type('#mw-ends', '2027-01-03T00:30');
+  a.type('#mw-starts-date', '2027-01-02');
+  a.type('#mw-starts-time', '23:30');
+  a.type('#mw-ends-date', '2027-01-03');
+  a.type('#mw-ends-time', '0030');
   await a.press('#mw-save');
   await until(() => a.all('.a-win').length === 1, 'the row');
   assert.deepEqual(calls(a.hub, 'POST /api/v1/maintenance-windows')[0].body, {
@@ -390,7 +396,7 @@ test('FR_ALERT_09 U6b_3 a refused schedule is said under its field', async (t) =
   await form(a);
   a.type('#mw-name', 'w');
   await a.press('#mw-save');
-  await until(() => a.text('#mw-starts-err') === 'Must be in the future.', 'the error');
+  await until(() => a.text('#mw-starts-time-err') === 'Must be in the future.', 'the error');
 });
 
 test('FR_ALERT_09 U6b_3 the window that is on says until when, and a switched off one says so', async (t) => {
@@ -596,7 +602,7 @@ test('FR_ALERT_08 U6b_1 an acknowledged incident promises no further message', a
   await a.press('.actbar [data-act=amenu]');
   await a.press('.amenu [data-arg="incident inc_disk 1h"]');
   await until(() => a.text('.actbar .held'), 'muted');
-  assert.match(a.text('.actbar .held'), /It is acknowledged, so nothing more is sent about it\.$/);
+  assert.match(a.text('.actbar .held'), /It is acknowledged, so nothing is sent when this ends\.$/);
   assert.doesNotMatch(a.toasts(), /rings/);
   await a.press('.actbar [data-act=amenu]');
   await a.press('.amenu [data-act=aunmute]');
@@ -726,4 +732,125 @@ test('FR_ALERT_08 U6b_1 a mute taken back within a second is still said to have 
   await pause(600);
   assert.equal(a.$('.actbar .held'), null);
   await until(() => a.text('.actbar .held') === 'The mute ended. The problem is still there.', 'the sentence', 20000);
+});
+
+const evening = skewTo('2026-12-28T18:05:00Z');
+const weekday = skewTo('2026-12-28T01:00:00Z');
+
+test('FR_ALERT_08 U6b_1 a shorter mute chosen after a longer one is the one that counts, and the toast says the real end', async (t) => {
+  const a = await atIncident(t, {}, { skew: evening });
+  await a.press('.actbar [data-act=amenu]');
+  await a.press('.amenu [data-arg="incident inc_disk tomorrow_0800"]');
+  await until(() => a.text('.actbar .held').startsWith('Muted until Wed 08:00'), 'muted');
+  await a.press('.actbar [data-act=amenu]');
+  await a.press('.amenu [data-arg="incident inc_disk 1h"]');
+  await until(() => /^Muted until 04:0\d /.test(a.text('.actbar .held')), 'the shorter mute');
+  assert.equal(calls(a.hub, 'DELETE /api/v1/silences/sil_1').length, 1);
+  await pause(100);
+  assert.equal(a.toasts(), '');
+});
+
+test('FR_ALERT_08 U6b_1 a mute that ends inside a longer cover says how long it is still held', async (t) => {
+  const a = await atIncident(t, {}, { silences: [silence('r', { rule: { id: 'rul_disk', name: 'Disk almost full' }, ends_at: at(9 * HOUR) })] });
+  await until(() => a.text('.actbar .held'), 'muted by the rule');
+  await a.press('.actbar [data-act=amenu]');
+  await a.press('.amenu [data-arg="incident inc_disk 1h"]');
+  await until(() => a.toasts(), 'the toast');
+  assert.match(a.toasts(), /^Your mute ends \S+( \S+)?, but this stays held until .+: Muted by Grace\.$/);
+  assert.equal(a.hub.calls.filter((c) => c.key.startsWith('DELETE')).length, 0);
+});
+
+test('FR_ALERT_08 U6b_7 when the mutes cannot be read, no screen says that nothing is muted', async (t) => {
+  const a = await atIncident(t, {}, { silences: [silence('a', { incident_id: 'inc_disk' })], windows: [maintenance('Freeze')], hub: { routes: { 'GET /api/v1/silences': () => problem(429, 'rate_limited') } } });
+  a.hub.details.inc_disk = { timeline: [{ id: 'iev_2', incident_id: 'inc_disk', ts: at(-HOUR), type: 'muted', text: 'Notifications muted', hot: false }] };
+  a.hub.incidentChanged(a.hub.incidents[0]);
+  await until(() => a.text('.actbar .held') === 'Could not read whether this is muted. Trying again.', 'the incident');
+  assert.equal(a.text('.mutes'), 'Could not read what is muted. Trying again.');
+  await a.app.go('#/alerts');
+  await a.press('[data-act=atab][data-arg=maintenance]');
+  await until(() => a.$('.a-pagehead'), 'the tab');
+  assert.match(a.text('.a-page'), /Could not read what is muted/);
+  assert.doesNotMatch(a.text('.a-page'), /Nothing is muted|No maintenance window/);
+  assert.match(a.text('#astat'), /Mutes not read/);
+  delete a.hub.routes['GET /api/v1/silences'];
+  a.hub.changedMutes();
+  await until(() => a.$('.a-win') && a.$('.a-muted'), 'read again');
+  assert.doesNotMatch(a.text('.apage'), /not read/);
+});
+
+test('FR_ALERT_08 U6b_2 a mute and an unmute the hub took show even when the next read fails', async (t) => {
+  const a = await atIncident(t);
+  await a.press('.actbar [data-act=amenu]');
+  a.hub.routes['GET /api/v1/silences'] = () => problem(429, 'rate_limited');
+  await a.press('.amenu [data-arg="incident inc_disk 1h"]');
+  await until(() => a.text('.actbar .held').startsWith('Muted until'), 'muted');
+  await a.press('.actbar [data-act=amenu]');
+  await a.press('.amenu [data-act=aunmute]');
+  await until(() => a.toasts().includes('Unmuted.'), 'the toast');
+  assert.doesNotMatch(a.toasts(), /Still held/);
+  assert.equal(a.$('.actbar .held'), null);
+});
+
+test('FR_ALERT_10 U6b_4 in quiet hours an unmuted alert is promised with the summary, not in minutes', async (t) => {
+  const today = { urgency: 'today', severity: 'warn' }, mine = silence('a', { incident_id: 'inc_disk', starts_at: at(evening - HOUR), ends_at: at(evening + HOUR) });
+  const a = await atIncident(t, today, { skew: evening, silences: [mine] });
+  await until(() => a.text('.actbar .held'), 'muted');
+  await a.press('.actbar [data-act=amenu]');
+  await a.press('.amenu [data-act=aunmute]');
+  await until(() => a.toasts().includes('Unmuted'), 'the toast');
+  assert.match(a.toasts(), /^Unmuted\. If it is still broken, it comes with the 08:00 summary\./);
+  await until(() => a.text('.actbar .held') === 'Quiet hours: not sent yet, it comes with the 08:00 summary.', 'the reason nothing rang');
+  await a.app.go('#/overview/hst_web-1');
+  await a.press('.dhead [data-act=amenu]');
+  await a.press('.amenu [data-arg="host hst_web-1 1h"]');
+  await until(() => a.toasts().includes('not acknowledged. Tell me today alerts wait for the 08:00 summary.'), 'the host');
+});
+
+test('FR_ALERT_09 U6b_3 a window on more than three days in a row says its real end', async (t) => {
+  const midnight = Date.parse('2026-12-27T15:00:00Z'), runs = [0, 1, 2].map((d) => ({ starts_at: new Date(midnight + d * 24 * HOUR).toISOString(), ends_at: new Date(midnight + (d + 1) * 24 * HOUR).toISOString() }));
+  const a = await open(t, { skew: weekday, windows: [maintenance('Move', { kind: 'weekly', weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'], start_time: '00:00', duration_minutes: 1440, next_runs: runs })] });
+  await until(() => a.$('.mutes button'), 'the line');
+  assert.equal(a.text('.mutes'), 'Maintenance “Move” until Sat 00:00');
+});
+
+test('FR_ALERT_09 U6b_3 an hour the clock skips is read as the hub reads it', async (t) => {
+  const a = await open(t, { settings: { timezone: 'America/New_York' } });
+  const utc = (wall) => a.app.run(`fromHubWall('${wall}')`);
+  assert.equal(utc('2027-03-14T02:30'), '2027-03-14T07:30:00.000Z');
+  assert.equal(utc('2027-03-14T03:30'), '2027-03-14T07:30:00.000Z');
+  assert.equal(utc('2027-11-07T01:30'), '2027-11-07T05:30:00.000Z');
+});
+
+test('FR_ALERT_08 U6b_2 a firing rule names the check that is muted by its host, and the incident that is', async (t) => {
+  const check = { id: 'chk_api', name: 'api' }, mine = incident('api', { check, subject_type: 'check', rule: { id: 'rul_site', name: 'Check failing', kind: 'check_failing' } });
+  const firing = [{ subject_type: 'check', subject_id: 'chk_api', subject_name: 'api', value: null, since: at(-HOUR), incident_id: 'inc_api' }];
+  const site = rule('site', { name: 'Check failing', kind: 'check_failing', params: { consecutive_failures: 3, recover_passes: 2 }, status: { ...rule('x').status, state: 'firing', firing } });
+  const a = await open(t, { hash: '#/alerts', incidents: [mine], rules: [site], silences: [silence('a', { host: onWeb })] });
+  await until(() => a.text('#akick').includes('api muted until'), 'by the host');
+  a.hub.silences = [silence('b', { incident_id: 'inc_api' })];
+  a.hub.changedMutes();
+  await until(() => a.app.run('STORE.state.mutes.silences[0].id') === 'sil_b', 'the other mute');
+  assert.match(a.text('#akick'), /api muted until/);
+});
+
+test('FR_HUB_05 U6b_5 a heartbeat that stopped going out is not shown as fine, to a viewer either', async (t) => {
+  const a = await beat(t, { role: 'viewer', settings: { heartbeat_url_set: true }, status: { last_ok_at: at(-7 * HOUR) } });
+  assert.match(a.text('.a-hb'), /The last call went out 7 h ago\. It should go out every minute\./);
+  assert.match(a.text('.as-hb'), /Heartbeat · no recent call/);
+  assert.ok(a.$('.as-hb').classList.contains('warn-ink'));
+});
+
+test('FR_HUB_05 U6b_5 the call of every minute changes its time and leaves the page alone', async (t) => {
+  const a = await beat(t, { settings: { heartbeat_url_set: true }, status: { last_ok_at: at(-120000) } });
+  await a.press('[data-act=atab][data-arg=rules]');
+  await until(() => a.$('.adet h2'), 'the rule');
+  await pause(400);
+  a.app.window.getSelection().selectAllChildren(a.$('.adet h2'));
+  const line = a.text('.as-hb'), heading = a.$('.adet h2');
+  a.hub.status = { heartbeat: { last_ok_at: at() } };
+  a.hub.push('hub.status_changed', {});
+  await until(() => a.text('.as-hb') !== line, 'the new time');
+  await pause(300);
+  assert.equal(a.$('.adet h2'), heading);
+  assert.equal(String(a.app.window.getSelection()), 'Disk almost full');
 });

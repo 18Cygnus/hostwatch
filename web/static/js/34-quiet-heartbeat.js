@@ -14,8 +14,12 @@ function routeWhen(urgency){
 }
 function hubQuietHTML(){
   const {quiet_start: start, quiet_end: end} = quietSettings(), hours = `${start}–${end}`;
-  if (!CAN_WRITE) return html`<span class="as-i">Quiet hours <span class="mu">${AL.quiet ? hours : 'off'}</span></span>`;
+  if (!CAN_WRITE) return html`<span class="as-i as-qv">Quiet hours <span class="as-v">${AL.quiet ? hours : 'off'}</span></span>`;
   return html`${quietSwitchHTML(hours)}<button class="as-qe chart-act btn" data-act="qedit" aria-label="Edit quiet hours">Edit</button>`;
+}
+async function saveSettings(patch){
+  STORE.state.settings = (await STORE.request('PATCH', '/hub/settings', patch)).settings;
+  await STORE.refresh(['settings']);
 }
 async function hubQuiet(){
   const sending = AL.quietWant != null;
@@ -26,10 +30,9 @@ async function hubQuiet(){
     let sent;
     do {
       sent = AL.quietWant;
-      await STORE.request('PATCH', '/hub/settings', {quiet_enabled: sent});
+      await saveSettings({quiet_enabled: sent});
     } while (AL.quietWant !== sent);
-    await STORE.refresh(['settings']);
-    toast(sent ? quietSay(quietSettings()) : 'Quiet hours off. Alerts push as they happen.', {duration: 8000});
+    toast(sent ? quietSay(quietSettings()) : `Quiet hours off. Anything already waiting still comes with the ${quietSettings().digest_time} summary.`, {duration: 8000});
   } catch (error) { showError(error); }
   delete AL.quietWant;
   AL.quiet = !!quietSettings().quiet_enabled;
@@ -38,7 +41,7 @@ async function hubQuiet(){
 function openQuietHours(){
   const ui = sheet('Quiet hours', 'Wake me up still rings. The rest waits for one summary.'), {$, alive} = ui;
   const old = quietSettings(), keys = ['quiet_start', 'quiet_end', 'digest_time'];
-  const time = (key, label) => html`<div class="m-sec"><label for="q-${key}">${label}</label><input class="m-inp mono" id="q-${key}" type="time" value="${old[key]}"></div>`;
+  const time = (key, label) => html`<div class="m-sec"><label for="q-${key}">${label}</label>${clockField(`q-${key}`, old[key])}</div>`;
   ui.paint(html`
     <label class="m-chk"><input type="checkbox" id="q-on" ${old.quiet_enabled ? html`checked` : ''}><span>Quiet hours on</span></label>
     <div class="m-grid">${time('quiet_start', 'From')}${time('quiet_end', 'To')}</div>
@@ -46,10 +49,10 @@ function openQuietHours(){
     <p class="m-info" id="q-say"></p>
     <p class="m-note">Times are in the hub’s time zone, ${hubZone()}.</p>
     <div class="m-foot"><span class="sp"></span><button class="ghost btn" id="q-cancel">Cancel</button><button class="ghost primary btn" id="q-save">Save</button></div>`, '#q-on');
-  const values = () => ({quiet_enabled: $('#q-on').checked, ...Object.fromEntries(keys.map(key => [key, $(`#q-${key}`).value]))});
+  const values = () => ({quiet_enabled: $('#q-on').checked, ...Object.fromEntries(keys.map(key => [key, clockValue($(`#q-${key}`).value)]))});
   const sync = () => {
     const v = values(), filled = keys.every(key => v[key]);
-    $('#q-say').textContent = filled ? quietSay(v) : 'Fill in all three times.';
+    $('#q-say').textContent = filled ? quietSay(v) : 'Write all three times as HH:MM.';
     $('#q-save').disabled = !filled;
   };
   ui.body.oninput = sync;
@@ -59,35 +62,41 @@ function openQuietHours(){
     const button = e.currentTarget, changed = Object.fromEntries(Object.entries(values()).filter(([key, value]) => value !== old[key]));
     if (!Object.keys(changed).length) return closeModal();
     button.disabled = true;
-    try { await STORE.request('PATCH', '/hub/settings', changed); }
+    try { await saveSettings(changed); }
     catch (error) {
       button.disabled = false;
       return showError(error, {button, inputs: Object.fromEntries(keys.map(key => [key, $(`#q-${key}`)]))});
     }
-    await STORE.refresh(['settings']);
     if (alive()) closeModal();
     const now = quietSettings();
     toast(now.quiet_enabled ? quietSay(now) : 'Saved. Quiet hours are off.', {duration: 8000});
   };
 }
 
+const BEAT_LATE_MS = 5 * 60000;
 function heartbeatState(){
   const beat = STORE.state.hub?.heartbeat ?? {}, settings = STORE.state.settings ?? {};
   const set = !!beat.configured;
   if (!set) return {set, short: 'not set up', text: 'No URL saved yet, so nobody is told if this hub dies.'};
   if (settings.heartbeat_needs_reentry) return {set, bad: true, short: 'URL cannot be read', text: 'The saved URL cannot be read. Add it again.'};
-  if (WITHHELD[beat.skipped_reason]) return {set, bad: true, short: 'held back', text: `The hub is holding it back. ${WITHHELD[beat.skipped_reason]}`};
+  if (WITHHELD[beat.skipped_reason]) return {set, bad: true, short: 'held back', text: `The hub is holding it back. ${WITHHELD[beat.skipped_reason]} The hub log says more.`};
   if (beat.last_error) return {set, bad: true, short: 'failing', text: `The last call failed, ${agoOf(beat.last_error_at)}. ${sendProblem(beat.last_error, 'heartbeat')}`};
   if (!beat.last_ok_at) return {set, short: 'waiting', text: 'The first call goes out within a minute.'};
+  if (hubNow() - Date.parse(beat.last_ok_at) > BEAT_LATE_MS) return {set, bad: true, short: 'no recent call', text: `The last call went out ${agoOf(beat.last_ok_at)}. It should go out every minute.`};
   return {set, short: clockText(Date.parse(beat.last_ok_at), hubZone()).slice(0, 5), text: `Last call ${agoOf(beat.last_ok_at)}`};
 }
 function hubHeartbeatLineHTML(){
   const {bad, short} = heartbeatState();
-  return html`<button class="as-hb btn${bad ? ' warn-ink' : ' mu'}" data-act="hbopen">${bad ? ICON.warn : ''}Heartbeat · ${short}</button>`;
+  return html`<button class="as-hb btn${bad ? ' warn-ink' : ' mu'}" data-act="hbopen">${bad ? ICON.warn : ''}<span data-live="hb-short">Heartbeat · ${short}</span></button>`;
+}
+function paintBeat(){
+  const {short, text} = heartbeatState();
+  livePut('hb-short', `Heartbeat · ${short}`);
+  livePut('hb-text', text);
 }
 function beatTestHTML(){
   const test = AL.beat;
-  if (!test) return '';
+  if (!test || 'of' in test && test.of !== STORE.state.settings?.updated_at) return '';
   if (test.busy) return html`<span class="mu">Sending a test…</span>`;
   if (test.refused) return html`<span class="warn-ink">${test.refused}</span>`;
   return resultHTML(test.ok, `test ${agoOf(test.tested_at)}`, test.ok ? 'The service took the call.' : sendProblem(test.error ?? 'unknown', 'heartbeat'));
@@ -96,14 +105,14 @@ function hubBeatRowHTML(){
   const {set, bad, text} = heartbeatState();
   return html`<h3 class="a-sub">hostwatch itself</h3>
     <div class="a-mrow a-hb"><div><b>Heartbeat</b><span class="mu">Tells you when this hub itself is down: it calls your URL every minute, and that service warns you when the calls stop.</span></div>
-    <div class="a-res" role="status"><span class="${bad ? 'warn-ink' : 'mu'}">${text}</span>${beatTestHTML()}</div>
+    <div class="a-res" role="status"><span class="${bad ? 'warn-ink' : 'mu'}" data-live="hb-text" aria-live="off">${text}</span>${beatTestHTML()}</div>
     <div>${CAN_WRITE ? html`<span class="u-acts"><button class="ghost btn" data-act="hbedit">${set ? 'Change URL' : 'Add URL'}</button>${set ? html`<button class="ghost btn a-test" data-act="hbtest"${AL.beat?.busy ? html` data-busy aria-busy="true"` : ''}>${AL.beat?.busy ? 'Sending…' : 'Send test'}</button>` : ''}</span>` : ''}</div></div>`;
 }
 async function hubBeatTest(){
   if (AL.beat?.busy) return;
   AL.beat = {busy: true};
   render();
-  try { AL.beat = await STORE.request('POST', '/hub/heartbeat/test'); }
+  try { AL.beat = {...await STORE.request('POST', '/hub/heartbeat/test'), of: STORE.state.settings?.updated_at}; }
   catch (error) {
     const why = {heartbeat_not_configured: 'No URL is saved.', secret_needs_reentry: 'The saved URL cannot be read. Add it again.'};
     AL.beat = {refused: why[error.code] ?? error.message};

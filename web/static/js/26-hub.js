@@ -29,7 +29,7 @@ function pageData(){
     }};
 }
 const picksText = () => { const s = getSelection(); return !s.isCollapsed && document.getElementById('view').contains(s.anchorNode); };
-let reloading = 0, painted = '', paintedPhase = '', paintedScreen = null;
+let reloading = 0, painted = '', paintedPhase = '', paintedScreen = null, paintedData = '';
 function paintStore(){
   const s = STORE.state, zone = s.settings?.timezone ?? 'UTC', hubNow = () => Date.now() + s.offset;
   ZONE = zoneName(zone);
@@ -50,9 +50,11 @@ function paintStore(){
   Object.assign(TEAM, s.me ? teamOf(s.me.user) : {name: '', oncall: '', role: '', initials: ''});
   Object.assign(LIVE, {state: s.connection, attempt: STORE.stream.attempt, dataAt: s.freshAt && wallTime(s.freshAt + s.offset, zone), retryAt: STORE.stream.retryAt && appNow() + STORE.stream.retryAt - Date.now()});
   const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role, JSON.stringify(ONBOARDING), openIncidents(), JSON.stringify([...INC, ...s.incidents?.items ?? []].map(i => [i.id, i.status, i.title, i.subject, i.held?.until])), s.error?.message,
-    JSON.stringify([mutedNow().map(c => [c.silence?.id ?? c.window.id, c.until, c.what]), s.mutes?.windows, s.settings, S.route === 'alerts' && s.hub?.heartbeat, S.route === 'incidents' && HUB_INC?.detail?.incident && incidentHeldText(HUB_INC.detail)])].join('|');
-  const same = frame === painted && !deleted;
+    JSON.stringify([mutedNow().map(c => [c.silence?.id ?? c.window.id, c.until, c.what]), s.mutes?.windows, s.settings, S.route === 'alerts' && [heartbeatState().set, heartbeatState().bad, s.hub?.heartbeat?.skipped_reason, s.hub?.heartbeat?.last_error], mutesUnread(), S.route === 'incidents' && HUB_INC?.detail?.incident && incidentHeldText(HUB_INC.detail)])].join('|');
+  const same = frame === painted && !deleted, data = S.route === 'alerts' ? JSON.stringify([s.screen?.data, s.screen?.error?.message]) : '';
+  if (same && data && data === paintedData) paintedScreen = s.screen;
   if (same && (s.screen === paintedScreen || picksText())){ syncStatusBar(); paintLive(); return; }
+  paintedData = data;
   if (same && !held && patchBackups()){ paintedScreen = s.screen; syncStatusBar(); return; }
   painted = frame;
   if (deleted){ LAST.overview = '#/overview'; toast(`${deleted} was deleted`); }

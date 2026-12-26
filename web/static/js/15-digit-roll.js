@@ -70,6 +70,8 @@ function paintLive(){
     }
     onScreen.forEach(id => paintHost(byId(id)));
     CHECKS.forEach(c => { if (c.host === S.host && !c.paused && fin(c.ms)) put('hc-ms-' + c.id, fmtMs(c.ms)); });
+  } else if (S.route === 'alerts' && !DEMO){
+    paintBeat();
   } else if (S.route === 'uptime' && !DEMO){
     HUB_CHECKS.forEach(c => put('uc-last-' + c.id, checkedText(c)));
   } else if (S.route === 'uptime'){

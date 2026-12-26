@@ -407,4 +407,5 @@ function aMenu(open){
   }
 }
 document.addEventListener('click', e => { if (AL.menu && !e.target.closest('.amute-wrap')) aMenu(false); }, true);
+document.addEventListener('focusout', e => { if (AL.menu && e.relatedTarget && !e.relatedTarget.closest('.amute-wrap')) aMenu(false); });
 

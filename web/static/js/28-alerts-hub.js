@@ -131,9 +131,9 @@ const BROKEN_WHY = {
 };
 function hubKickHTML(r){
   const st = ruleState(r), {status, urgency, kind, for_seconds} = r.api;
-  if (st === 'muted') return html`<span class="sevline ack">${ruleIcon(r, st)}${lastText(r, st)}</span><span>${causeText(r.muted.main)}.${r.subjects.length ? ` Still firing: ${r.subjects.join(', ')}.` : ''} ${ringText(r.urg, r.muted.until)}</span>`;
+  if (st === 'muted') return html`<span class="sevline ack">${ruleIcon(r, st)}${lastText(r, st)}</span><span>${causeText(r.muted.main)}.${r.subjects.length ? ` Still firing: ${r.subjects.join(', ')}.` : ''} ${r.noChannel ? `${r.noChannel}, so nothing is sent either way.` : ringText(r.urg, r.muted.until)}</span>`;
   if (st === 'firing') return html`<span class="sevline ${urgency === 'wake' ? 'crit' : urgency === 'today' ? 'warn' : 'ack'}">${ruleIcon(r, st)}Firing</span><span>${r.subjects.join(', ')} · started ${agoOf(status.firing[0]?.since ?? status.last_fired_at)}</span>${status.firing.map(f => {
-    const held = heldFor({...hostTarget(f.subject_id), rule: r.id});
+    const incident = STORE.state.incidents?.items.find(i => i.id === f.incident_id), held = heldFor(incident ? incidentTarget(incident) : {...hostTarget(f.subject_id), rule: r.id});
     return held ? html`<span>${f.subject_name} muted ${untilWords(held.until)}</span>` : '';
   })}`;
   if (status.health === 'broken') return html`<span class="sevline warn">${ruleIcon(r, st)}Broken</span><span>${BROKEN_WHY[status.health_message] ?? 'Its saved settings cannot be read. Edit the rule to set them again.'}</span>`;

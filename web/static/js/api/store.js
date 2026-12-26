@@ -61,6 +61,7 @@ function createStore({client, connect, onChange, reload}) {
     incidents: null,
     /** @type {{silences: import('../../../tools/api').components['schemas']['Silence'][], windows: import('../../../tools/api').components['schemas']['MaintenanceWindow'][], checks: import('../../../tools/api').components['schemas']['Check'][], readAt: number} | null} */
     mutes: null,
+    mutesFailed: false,
     /** @type {ApiError | null} */
     error: null,
     /** @type {{key: string, data: any, error: ApiError | null, last?: boolean} | null} */
@@ -153,11 +154,13 @@ function createStore({client, connect, onChange, reload}) {
   async function readMutes() {
     const mine = ++muteRead, signedIn = session;
     mutedAt = Date.now();
-    const [silences, windows] = await Promise.all([all('/silences').catch(() => state.mutes?.silences ?? []), all('/maintenance-windows').catch(() => state.mutes?.windows ?? [])]);
-    const grouped = windows.some((window) => window.enabled && window.affects.groups?.length);
-    const checks = grouped ? await all('/checks').catch(() => state.mutes?.checks ?? []) : [];
+    const next = await Promise.all([all('/silences'), all('/maintenance-windows')]).then(async ([silences, windows]) => {
+      const grouped = windows.some((window) => window.enabled && window.affects.groups?.length);
+      return {silences, windows, checks: grouped ? await all('/checks') : []};
+    }).catch(() => null);
     if (mine !== muteRead || signedIn !== session) return;
-    state.mutes = {silences, windows, checks, readAt: mutedAt + state.offset};
+    if (next) state.mutes = {...next, readAt: mutedAt + state.offset};
+    state.mutesFailed = !next;
     update();
   }
   function mutesSoon() {
@@ -252,7 +255,8 @@ function createStore({client, connect, onChange, reload}) {
     const mine = session;
     if (state.phase !== 'failed') state.phase = 'loading';
     update();
-    await Promise.all([refresh(), readMutes()]);
+    await refresh();
+    if (state.hub && mine === session) await readMutes();
     if (mine !== session) return;
     state.phase = state.hub ? 'ready' : 'failed';
     update();
@@ -370,7 +374,7 @@ function createStore({client, connect, onChange, reload}) {
     downSince = null;
     streamed = false;
     applied = 0;
-    Object.assign(state, {phase: 'loading', answered: false, me: null, hub: null, settings: null, events: [], incidents: null, mutes: null, error: null, freshAt: 0, hosts: new Map()});
+    Object.assign(state, {phase: 'loading', answered: false, me: null, hub: null, settings: null, events: [], incidents: null, mutes: null, mutesFailed: false, error: null, freshAt: 0, hosts: new Map()});
     update();
     const setup = await client.get('/setup/status').catch(() => null);
     if (mine !== session) return;
