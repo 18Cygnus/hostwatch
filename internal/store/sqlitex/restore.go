@@ -12,6 +12,8 @@ import (
 	"slices"
 	"time"
 
+	"modernc.org/sqlite"
+
 	"github.com/18cygnus/hostwatch/internal/store/migrations"
 )
 
@@ -115,7 +117,7 @@ func Replace(ctx context.Context, dir, staged string, at time.Time) (kept string
 				return "", err
 			}
 			copies = nil
-		case !errors.Is(err, ErrIntegrity):
+		case !errors.Is(err, ErrIntegrity) && !unreadable(err):
 			return "", errors.Join(fmt.Errorf("%s: %w", live, err), removeAll(copies))
 		}
 		step("settled")
@@ -148,6 +150,11 @@ func Replace(ctx context.Context, dir, staged string, at time.Time) (kept string
 		return kept, fmt.Errorf("%w: %w", ErrUnsynced, err)
 	}
 	return kept, nil
+}
+
+func unreadable(err error) bool {
+	var failed *sqlite.Error
+	return errors.As(err, &failed) && failed.Code() != sqliteIOErrShmSize && (failed.Code()&0xff == sqliteError || failed.Code()&0xff == sqliteIOErr)
 }
 
 func copyLogs(live, name string) (made []string, err error) {

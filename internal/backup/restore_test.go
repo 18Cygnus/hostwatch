@@ -646,3 +646,40 @@ func TestFR_BACKUP_10_R1_B3_02_KilledBetweenAnyTwoStepsTheHubIsOldOrRestored(t *
 	}
 	t.Log("hub after the kill, old and restored:", seen)
 }
+
+func TestFR_BACKUP_10_R1_NoDamageToTheOldDatabaseStopsTheRestore(t *testing.T) {
+	w := newWorld(t)
+	config := keyed(t, w)
+	archive := w.archive()
+	w.stop()
+	w.open()
+	w.exec("INSERT INTO tags (id, name) VALUES (?, 'in-the-log')", id("tag", 1))
+	database, err := os.ReadFile(filepath.Join(w.data, "hostwatch.db"))
+	w.must(err)
+	log, err := os.ReadFile(filepath.Join(w.data, "hostwatch.db-wal"))
+	w.must(err)
+	format := bytes.Clone(database)
+	format[47] = 9
+	for name, c := range map[string]struct{ database, log []byte }{
+		"cut short by a crash":   {database[:len(database)*9/10], log},
+		"an unknown file format": {format, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := t.TempDir()
+			w.must(os.WriteFile(filepath.Join(data, "hostwatch.db"), c.database, 0o600))
+			if c.log != nil {
+				w.must(os.WriteFile(filepath.Join(data, "hostwatch.db-wal"), c.log, 0o600))
+			}
+			r, err := Restore(t.Context(), options(archive, data, config))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if kept, _ := os.ReadFile(r.Kept + "-wal"); !bytes.Equal(kept, c.log) {
+				t.Fatal("the log of the damaged database was not kept", len(kept))
+			}
+			if n := scalar[int](hubIn(t, data), "SELECT count(*) FROM tags"); n != 0 {
+				t.Fatal(n)
+			}
+		})
+	}
+}

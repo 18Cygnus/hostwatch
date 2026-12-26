@@ -27,6 +27,8 @@ const (
 )
 
 const (
+	sqliteError        = 1
+	sqliteIOErr        = 10
 	sqliteCorrupt      = 11
 	sqliteFull         = 13
 	sqliteNotADB       = 26
