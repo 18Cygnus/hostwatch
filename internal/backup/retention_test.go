@@ -231,3 +231,20 @@ func repack(t *testing.T, path string) []byte {
 	content["hostwatch.db"][len(content["hostwatch.db"])-1] ^= 1
 	return pack(t, []string{"hostwatch.db", "manifest.json"}, content)
 }
+
+func TestFR_BACKUP_04_B3_AnArchiveThatFailedVerifyDoesNotPushAGoodOneOut(t *testing.T) {
+	w := newWorld(t)
+	w.exec("UPDATE backup_settings SET keep_count = 2")
+	w.daily(3)
+	good := filepath.Base(*w.runs()[1].LocalPath)
+	bad := filepath.Base(*w.last().LocalPath)
+	w.exec("UPDATE backup_runs SET error = 'verify_failed' WHERE id = ?", w.last().ID)
+	w.daily(1)
+	if got := files(t, w.folder()); !slices.Contains(got, good) || !slices.Contains(got, bad) || len(got) != 3 {
+		t.Fatal("the archive that cannot be used counts as one of the good ones", got)
+	}
+	w.daily(1)
+	if got := files(t, w.folder()); slices.Contains(got, good) || slices.Contains(got, bad) || len(got) != 2 {
+		t.Fatal("old archives stay for ever", got)
+	}
+}

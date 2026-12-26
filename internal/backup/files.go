@@ -128,8 +128,9 @@ func openArchive(path string) (*os.File, error) {
 }
 
 type Verification struct {
-	OK, SHAMatches         bool
-	Integrity, MasterKeyID string
+	OK, SHAMatches, Unusable bool
+	Integrity, MasterKeyID   string
+	At                       time.Time
 }
 
 func (s *Service) Verify(ctx context.Context, run storeconfig.BackupRun) (v Verification, err error) {
@@ -144,6 +145,23 @@ func (s *Service) Verify(ctx context.Context, run storeconfig.BackupRun) (v Veri
 	case <-ctx.Done():
 		return v, ctx.Err()
 	}
+	if v, err = s.examine(ctx, run, archive); err != nil {
+		return v, err
+	}
+	v.At = s.clock.Now()
+	if v.OK || v.Unusable {
+		err = s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+			return storeconfig.RecordVerification(ctx, tx, run.ID, v.OK, v.At.Unix())
+		})
+	}
+	return v, err
+}
+
+func (s *Service) examine(ctx context.Context, run storeconfig.BackupRun, archive *os.File) (v Verification, err error) {
+	condemned := func(why string) (Verification, error) {
+		v.Unusable, v.Integrity = true, why+"; this backup cannot be used"
+		return v, nil
+	}
 	refused := func(err error) (Verification, error) {
 		if ctx.Err() != nil {
 			return v, ctx.Err()
@@ -153,14 +171,13 @@ func (s *Service) Verify(ctx context.Context, run storeconfig.BackupRun) (v Veri
 		switch {
 		case errors.As(err, &disk):
 			v.Integrity = "not checked: the archive could not be read or unpacked on this machine"
+			return v, nil
 		case errors.Is(err, sqlitex.ErrIntegrity):
-			v.Integrity = "failed"
+			return condemned("failed")
 		case errors.Is(err, errArchive):
-			v.Integrity = "not checked: the archive does not hold what a hostwatch backup holds"
-		default:
-			v.Integrity = "not checked: the archive is damaged or cut short"
+			return condemned("not checked: the archive does not hold what a hostwatch backup holds")
 		}
-		return v, nil
+		return condemned("not checked: the archive is damaged or cut short")
 	}
 	m, sum, _, err := read(ctx, archive, io.Discard)
 	if err != nil {
@@ -169,8 +186,7 @@ func (s *Service) Verify(ctx context.Context, run storeconfig.BackupRun) (v Veri
 	v.MasterKeyID = m.MasterKeyID
 	v.SHAMatches = sum == m.SHA256
 	if !v.SHAMatches || run.SHA256 == nil || sum != *run.SHA256 {
-		v.Integrity = "not checked: the database in the archive is not the one this backup recorded"
-		return v, nil
+		return condemned("not checked: the database in the archive is not the one this backup recorded")
 	}
 	plan, err := s.plan(ctx)
 	if err != nil {

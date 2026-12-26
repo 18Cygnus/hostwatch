@@ -40,10 +40,13 @@ func (s *Service) prune(ctx context.Context, keep int) error {
 			continue
 		}
 		nightly := row.Trigger == "scheduled"
-		kept[nightly]++
-		if keep > 0 && kept[nightly] > keep && !row.Held {
+		if !row.Unusable {
+			kept[nightly]++
+		}
+		over := kept[nightly] > keep || row.Unusable && kept[nightly] >= keep
+		if keep > 0 && over && !row.Held {
 			doomed = append(doomed, row.ID)
-		} else if row.Trigger == "pre_upgrade" {
+		} else if row.Trigger == "pre_upgrade" && !row.Unusable {
 			key := upgrade{row.SchemaVersion, row.AppVersion}
 			upgrades[key] = append(upgrades[key], row.ID)
 		}

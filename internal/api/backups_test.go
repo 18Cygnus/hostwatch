@@ -536,7 +536,7 @@ func TestFR_BACKUP_09_1_3_B1_10_VerifySaysWhatIsWrongAndChangesNothing(t *testin
 	content := unpacked(t, path)
 	database, manifest := entry{tar.Header{Name: "hostwatch.db"}, content["hostwatch.db"]}, entry{tar.Header{Name: "manifest.json"}, content["manifest.json"]}
 	rows := func() []string {
-		return w.strings(t, "SELECT id || status || coalesce(sha256, '') || coalesce(size_bytes, '') || coalesce(local_path, '') || coalesce(error, '') FROM backup_runs")
+		return w.strings(t, "SELECT id || status || coalesce(sha256, '') || coalesce(size_bytes, '') || coalesce(local_path, '') FROM backup_runs")
 	}
 	before := rows()
 
@@ -557,9 +557,9 @@ func TestFR_BACKUP_09_1_3_B1_10_VerifySaysWhatIsWrongAndChangesNothing(t *testin
 	flipped[len(flipped)/2] ^= 0xff
 	tail := bytes.Clone(whole)
 	tail[len(tail)-5] ^= 1
-	const damaged = "not checked: the archive is damaged or cut short"
-	const foreign = "not checked: the archive does not hold what a hostwatch backup holds"
-	const another = "not checked: the database in the archive is not the one this backup recorded"
+	const damaged = "not checked: the archive is damaged or cut short; this backup cannot be used"
+	const foreign = "not checked: the archive does not hold what a hostwatch backup holds; this backup cannot be used"
+	const another = "not checked: the database in the archive is not the one this backup recorded; this backup cannot be used"
 	for name, c := range map[string]struct {
 		file []byte
 		want []string
@@ -594,8 +594,18 @@ func TestFR_BACKUP_09_1_3_B1_10_VerifySaysWhatIsWrongAndChangesNothing(t *testin
 			t.Fatal(name, left)
 		}
 	}
-	if !slices.Equal(rows(), before) || !w.item(t, run.ID).VerifiedAt.Equal(*verified) {
+	if !slices.Equal(rows(), before) {
 		t.Fatal("verify changed the run", rows(), before)
+	}
+	if got := w.item(t, run.ID); got.VerifiedAt != nil || got.Error == nil || *got.Error != "verify_failed" || got.Status != "ok" || !got.Downloadable {
+		t.Fatalf("an archive that failed still looks verified: %+v", got)
+	}
+	if err := os.WriteFile(path, whole, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	again := w.verify(t, run)
+	if got := w.item(t, run.ID); !again.OK || got.VerifiedAt == nil || got.Error != nil {
+		t.Fatalf("a good verify does not clear the failed one: %+v", got)
 	}
 	audits := w.audits(t, "backup.verify")
 	if audits[0] != "ada@example.test backup "+run.ID+" ok {}" || audits[1] != "ada@example.test backup "+run.ID+" error {}" {
@@ -623,7 +633,7 @@ func TestFR_BACKUP_09_1_VerifyRunsTheIntegrityCheck(t *testing.T) {
 	}
 	w.exec(t, "UPDATE backup_runs SET sha256 = ?", hex.EncodeToString(sum256(database)))
 	got := w.verify(t, run)
-	if got.OK || !got.SHAMatches || *got.IntegrityCheck != "failed" {
+	if got.OK || !got.SHAMatches || *got.IntegrityCheck != "failed; this backup cannot be used" {
 		t.Fatalf("%+v %s", got, *got.IntegrityCheck)
 	}
 }

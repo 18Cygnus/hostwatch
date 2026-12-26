@@ -224,15 +224,10 @@ func (v backupsAPI) verify(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return unopened(err)
 	}
-	var at time.Time
 	if err := v.write(r.Context(), func(tx *sqlitex.Tx, now time.Time) error {
-		at = now
 		outcome := "error"
 		if result.OK {
 			outcome = "ok"
-			if err := storeconfig.MarkBackupVerified(r.Context(), tx, run.ID, now.Unix()); err != nil {
-				return err
-			}
 		}
 		p := principalOf(r)
 		return audit.Write(tx, now, audit.Entry{ActorUserID: p.User.ID, ActorLabel: p.Label(), Action: "backup.verify",
@@ -241,7 +236,7 @@ func (v backupsAPI) verify(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return respond(w, http.StatusOK, verification{run.ID, result.OK, optional(result.Integrity), optional(result.MasterKeyID),
-		result.SHAMatches, stamp(at)})
+		result.SHAMatches, stamp(result.At)})
 }
 
 type settingsView struct {
