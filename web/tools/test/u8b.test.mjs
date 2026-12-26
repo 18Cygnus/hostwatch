@@ -295,3 +295,9 @@ test('FR_ALERT_13 U8b_K6 an old backup that just reached S3 is not said to have 
   assert.match(copy(a), /^The last copy to reach S3 is the backup made on /);
   assert.doesNotMatch(copy(a), /No backup has reached/);
 });
+
+test('FR_BACKUP_05 U8b_K3 once a new backup is made, the newest one is not called damaged', async (t) => {
+  const a = await open(t, { settings: lastError('s3_archive_damaged'), runs: [run('3', ago(0.1)), broke('2', 'x', { ...ago(4), error: 'verify_failed' }), copied('1', 28)] });
+  assert.match(copy(a), /^The last copy to reach S3 is the backup made /);
+  assert.equal(a.$('#bk-s3 .si.warn'), null);
+});
