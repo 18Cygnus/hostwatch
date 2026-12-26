@@ -92,6 +92,8 @@ Now go to [Check it](#check-it).
 
 You do not have to move or delete the database. `hw restore` keeps it as `hostwatch.db.before-restore-<time>` next to the new one.
 
+Backups made after the one you restore stay in `backups/`, but the restored hub does not list them and never removes them. Delete them yourself once you are sure.
+
 After an update that went wrong, pick the newest backup made before the update, and first install the version you had before: the way you [update](../../README.md#update), with the older version number. That hub does not start yet, and that is fine.
 
 ### With systemd
