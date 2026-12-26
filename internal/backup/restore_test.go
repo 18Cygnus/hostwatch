@@ -862,11 +862,17 @@ func TestFR_BACKUP_10_6_AManifestThatNamesAnotherSchemaThanTheDatabaseIsRefused(
 }
 
 func TestFR_BACKUP_10_B3_06_AMetricsDatabaseOfAnOlderReleaseBesideTheRestoreIsBroughtForward(t *testing.T) {
+	for name, held := range map[string][]string{"0.1.0-alpha.2": nil, "after the second migration": {"metrics/0002_cert_not_after.sql"}} {
+		t.Run(name, func(t *testing.T) { restoreBesideOlder(t, held) })
+	}
+}
+
+func restoreBesideOlder(t *testing.T, more []string) {
 	w := newWorld(t)
 	config := keyed(t, w)
 	archive := w.archive()
 	older := fstest.MapFS{}
-	for _, name := range []string{"hostwatch/0001_init.sql", "metrics/0001_init.sql"} {
+	for _, name := range append([]string{"hostwatch/0001_init.sql", "metrics/0001_init.sql"}, more...) {
 		data, err := fs.ReadFile(migrations.FS, name)
 		if err != nil {
 			t.Fatal(err)
@@ -878,16 +884,22 @@ func TestFR_BACKUP_10_B3_06_AMetricsDatabaseOfAnOlderReleaseBesideTheRestoreIsBr
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.must(db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec("INSERT INTO host_disks_1m (host_id, mount, ts, used_bytes, total_bytes) VALUES ('hst_old', '/', 60, 855, 1000)")
+		return err
+	}))
 	w.must(db.Close())
 	if _, err := Restore(t.Context(), options(archive, data, config)); err != nil {
 		t.Fatal(err)
 	}
 	got := hubIn(t, data)
 	var version, column int
+	var pct float64
 	w.must(got.db.Metrics.Reader.Do(t.Context(), func(tx *sqlitex.Tx) error {
-		return tx.QueryRow(`SELECT (SELECT max(version) FROM schema_migrations), count(*) FROM pragma_table_info('check_state') WHERE name = 'tls_not_after'`).Scan(&version, &column)
+		return tx.QueryRow(`SELECT (SELECT max(version) FROM schema_migrations), count(*), (SELECT used_pct FROM host_disks_1m)
+			FROM pragma_table_info('check_state') WHERE name = 'tls_not_after'`).Scan(&version, &column, &pct)
 	}))
-	if version != 2 || column != 1 {
-		t.Fatal(version, column)
+	if version != 3 || column != 1 || pct != 85.5 {
+		t.Fatal(version, column, pct)
 	}
 }

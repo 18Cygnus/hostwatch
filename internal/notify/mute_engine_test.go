@@ -53,7 +53,7 @@ func TestFR_ALERT_08_S3_AMuteThatEndsInTheRecoveryWindowSaysOnlyThatItRecovered(
 	s.elapse(8 * time.Minute)
 	s.hosts[1].disk = 20
 	s.elapse(30 * time.Minute)
-	want(t, "messages", s.titles(), []string{"h1 disk at 99%", "Recovered: h1 disk"})
+	want(t, "messages", s.titles(), []string{"h1 disk / at 99%", "Recovered: h1 disk /"})
 }
 
 func TestFR_ALERT_08_S3_AHubThatWasOffSaysNothingIsStillWrongThatIsNot(t *testing.T) {
@@ -104,7 +104,7 @@ func TestFR_ALERT_08_S2_AHubThatSleptDoesNotSpeakFromWhatItJudgedBefore(t *testi
 	s.d.Dispatch(s.ctx)
 	want(t, "nothing queued before the hub looked again", []string{s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE kind = 'mute_expired'")}, []string{"0"})
 	s.elapse(10 * time.Minute)
-	want(t, "messages", s.titles(), []string{"h1 disk at 99%", "Still firing: h1 disk at 99% (mute ended)"})
+	want(t, "messages", s.titles(), []string{"h1 disk / at 99%", "Still firing: h1 disk / at 99% (mute ended)"})
 }
 
 func TestFR_ALERT_08_S3_AMuteThatEndedWhileTheHubWasOffWaitsForEvidence(t *testing.T) {
@@ -182,5 +182,23 @@ func TestFR_ALERT_08_S2_S6_AnAlertOfARuleThatCannotBeReadIsStillSaidWhenTheMuteE
 	s.config("UPDATE alert_rules SET params_json = '{\"metric\":\"nope\"}' WHERE id = ?", diskFull)
 	s.boot()
 	s.elapse(90 * time.Minute)
-	want(t, "messages", s.titles(), []string{"h1 disk at 99%", "Still firing: h1 disk at 99% (mute ended)"})
+	want(t, "messages", s.titles(), []string{"h1 disk / at 99%", "Still firing: h1 disk / at 99% (mute ended)"})
+}
+
+func TestFR_ALERT_06_L10_1_DisksOfOneServerThatFillTogetherAreOneMessage(t *testing.T) {
+	t.Parallel()
+	s := newMutedWorld(t)
+	s.hosts[1].disk, s.hosts[1].data = 99, 97
+	s.elapse(20 * time.Minute)
+	want(t, "incidents", []string{s.scalar(s.db.Hostwatch, "SELECT count(*) FROM incidents")}, []string{"2"})
+	got := s.net.received()
+	if len(got) != 1 || !strings.Contains(got[0].body, "h1 disk / at 99%") || !strings.Contains(got[0].body, "h1 disk /data at 97%") {
+		t.Fatal(got)
+	}
+	s.hosts[1].disk, s.hosts[1].data = 20, 20
+	s.elapse(30 * time.Minute)
+	got = s.net.received()
+	if len(got) != 2 || !strings.Contains(got[1].body, "h1 disk /\n") && !strings.Contains(got[1].title+got[1].body, "h1 disk /data") {
+		t.Fatal(got)
+	}
 }

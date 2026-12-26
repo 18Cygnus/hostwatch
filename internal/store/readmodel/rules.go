@@ -81,7 +81,7 @@ func ruleIncidents(ctx context.Context, tx *sqlitex.Tx, ruleID string, now time.
 		out = append(out, i)
 		return nil
 	}, `SELECT i.rule_id, i.id, i.subject_type, CASE i.subject_type WHEN 'host' THEN i.host_id WHEN 'check' THEN i.check_id END,
-			coalesce(CASE i.subject_type WHEN 'host' THEN i.host_name WHEN 'check' THEN i.check_name ELSE 'Hub' END, ''),
+			coalesce(CASE i.subject_type WHEN 'host' THEN i.host_name || coalesce(' ' || substr(i.dedup_key, nullif(instr(i.dedup_key, '|mount:'), 0) + 7), '') WHEN 'check' THEN i.check_name ELSE 'Hub' END, ''),
 			i.status <> 'resolved', i.opened_at, i.resolved_at, i.observed_value
 		FROM incidents i WHERE i.id IN (
 			SELECT id FROM incidents WHERE status IN ('open', 'ack')

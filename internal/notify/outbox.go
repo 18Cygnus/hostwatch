@@ -333,7 +333,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		case q.Kind == string(Resolved):
 			if !strings.Contains(subject.Told, channelID) {
 				why = "no earlier message about this incident reached the channel"
-			} else if subject.Reason != "recovered" {
+			} else if subject.Reason != "recovered" && subject.Gone == "" {
 				why = storemetrics.Reopened
 			} else if subject.NotifiedAt <= state.RestoredAt && state.Settling(subject.ResolvedAt) {
 				why = "it recovered while the hub settled after a restore"
@@ -514,19 +514,15 @@ func overnight(messages []Message, rows []fate, state queue, now int64) Message 
 			if s.Status == "resolved" {
 				fate, since, until, verb = closed, s.ResolvedAt, s.ResolvedAt, "Closed "
 			}
-			if s.Status == "resolved" && s.Reason == "recovered" {
+			if s.Status == "resolved" && s.Reason == "recovered" && s.Eased == "" {
 				fate, verb = recovered, "Recovered "
 			}
 			a.Title, a.When, a.Link, a.Runbook = s.Headline(fate != broken), verb+state.Stamp(since), m.Link, ""
 			a.Value, a.Threshold, a.Seconds = "", "", max(0, until-began)
 			a.Recovered, a.SinceOpened = fate == recovered, fate == recovered && s.Began == 0
-			if s.Kind == "disk_forecast" {
-				a.Detail = s.Note
-			} else if counted := strings.LastIndex(a.Detail, ", "); counted >= 0 {
-				a.Detail = a.Detail[:counted] + "."
-			}
+			a.Detail = s.StillTrue(a.Detail)
 			if fate != broken {
-				a.Detail = ""
+				a.Detail = cmp.Or(s.Gone, s.Eased)
 			}
 			found[fate] = append(found[fate], a)
 		}

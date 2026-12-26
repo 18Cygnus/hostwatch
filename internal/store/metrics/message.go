@@ -31,6 +31,7 @@ type Alert struct {
 	Seconds     int64  `json:"duration_seconds,omitzero"`
 	SinceOpened bool   `json:"since_opened,omitzero"`
 	Recovered   bool   `json:"recovered,omitzero"`
+	Closed      bool   `json:"closed,omitzero"`
 	Link        string `json:"link,omitzero"`
 	Runbook     string `json:"runbook,omitzero"`
 }

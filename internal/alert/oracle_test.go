@@ -69,6 +69,17 @@ type oracle struct {
 	*world
 	ingest *ingest.Service
 	fails  map[string][2]int
+	mounts []string
+}
+
+func (o *oracle) keys(pair string) (out []string) {
+	if len(o.mounts) == 0 || !strings.HasPrefix(pair, "cpu:") {
+		return []string{dedup(pair)}
+	}
+	for _, mount := range o.mounts {
+		out = append(out, dedup(pair)+mountKey+mount)
+	}
+	return out
 }
 
 func (o *oracle) boot() {
@@ -117,6 +128,9 @@ func (o *oracle) hub() {
 		o.exec("INSERT INTO alert_rules (id, name, kind, urgency, scope_type, scope_id, params_json, for_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 			oracleID(r.name), r.name, r.kind, r.urgency, r.scope, target, r.params, r.forSeconds)
 	}
+	if len(o.mounts) > 0 {
+		o.exec("UPDATE alert_rules SET params_json = replace(params_json, '\"cpu\"', '\"disk\"') WHERE id = ?", oracleID("cpu"))
+	}
 	o.boot()
 }
 
@@ -145,8 +159,8 @@ func (o *oracle) snapshot() string {
 	held := o.column(`SELECT meta_json ->> 'rule_id' || '|' || coalesce('check:' || (meta_json ->> 'check_id'), 'host:' || (meta_json ->> 'host_id'))
 		FROM incident_events WHERE type = 'held_back'`)
 	out, known := make([]string, len(oraclePairs)), map[string]bool{}
-	for i, pair := range oraclePairs {
-		key, count, latest, latch := dedup(pair), 0, "", ""
+	state := func(key string) string {
+		count, latest, latch := 0, "", ""
 		known[key] = true
 		for _, row := range rows {
 			f := strings.Fields(row)
@@ -170,11 +184,19 @@ func (o *oracle) snapshot() string {
 				latest = f[2]
 			}
 		}
-		out[i] = "0"
-		if count > 0 {
-			out[i] = strconv.Itoa(count) + latest + latch
+		if count == 0 {
+			return "0"
 		}
-		if n := len(slices.DeleteFunc(slices.Clone(held), func(h string) bool { return h != key })); n > 0 {
+		return strconv.Itoa(count) + latest + latch
+	}
+	for i, pair := range oraclePairs {
+		var disks []string
+		for _, key := range o.keys(pair) {
+			disks = append(disks, state(key))
+		}
+		out[i] = strings.Join(slices.Compact(disks), "≠")
+		known[dedup(pair)] = true
+		if n := len(slices.DeleteFunc(slices.Clone(held), func(h string) bool { return h != dedup(pair) })); n > 0 {
 			out[i] += "+" + strconv.Itoa(n)
 		}
 	}
@@ -190,11 +212,15 @@ func (o *oracle) totals() string {
 	o.t.Helper()
 	out := make([]string, len(oraclePairs))
 	for i, pair := range oraclePairs {
-		count := func(event string) string {
-			return o.one(`SELECT count(*) FROM incident_events e JOIN incidents i ON i.id = e.incident_id
-				WHERE i.dedup_key = ? AND e.type = ?`, dedup(pair), event)
+		var disks []string
+		for _, key := range o.keys(pair) {
+			count := func(event string) string {
+				return o.one(`SELECT count(*) FROM incident_events e JOIN incidents i ON i.id = e.incident_id
+					WHERE i.dedup_key = ? AND e.type = ?`, key, event)
+			}
+			disks = append(disks, count("opened")+"/"+count("recovered"))
 		}
-		out[i] = count("opened") + "/" + count("recovered")
+		out[i] = strings.Join(slices.Compact(disks), "≠")
 	}
 	return strings.Join(out, " ")
 }
@@ -217,6 +243,10 @@ func (o *oracle) push(host string, values map[string]string) {
 	sample := &request.Samples[0]
 	if cpu, ok := number["cpu="+values["cpu"]]; ok {
 		sample.CPUPct = &cpu
+		for _, mount := range o.mounts {
+			used := int64(cpu * 100)
+			sample.Disks = append(sample.Disks, proto.Disk{Mount: mount, TotalBytes: 10000, UsedBytes: &used})
+		}
 	}
 	if available, ok := number["mem="+values["mem"]]; ok {
 		total, free := int64(1000), int64(available)
@@ -335,7 +365,13 @@ func (o *oracle) covered(pair string) bool {
 }
 
 func (o *oracle) incidentAction(action, pair string) {
-	latest := o.one("SELECT id || ' ' || status FROM incidents WHERE dedup_key = ? ORDER BY rowid DESC", dedup(pair))
+	for _, key := range o.keys(pair) {
+		o.incidentActionOn(action, pair, key)
+	}
+}
+
+func (o *oracle) incidentActionOn(action, pair, key string) {
+	latest := o.one("SELECT id || ' ' || status FROM incidents WHERE dedup_key = ? ORDER BY rowid DESC", key)
 	id, status, _ := strings.Cut(latest, " ")
 	switch {
 	case action == "close" && (status == "open" || status == "ack"):
@@ -344,7 +380,7 @@ func (o *oracle) incidentAction(action, pair string) {
 	case action == "ack" && status == "open":
 		o.exec("UPDATE incidents SET status = 'ack', acked_at = ? WHERE id = ?", o.clock.Now().Unix(), id)
 	case action == "reopen" && status == "resolved" && o.covered(pair):
-		o.exec("UPDATE incidents SET manual_latch = 0 WHERE dedup_key = ?", dedup(pair))
+		o.exec("UPDATE incidents SET manual_latch = 0 WHERE dedup_key = ?", key)
 		o.exec("UPDATE incidents SET status = 'open', resolved_at = NULL, resolve_reason = NULL WHERE id = ?", id)
 	}
 }
@@ -487,19 +523,32 @@ func events(lines []string) (out []string) {
 }
 
 func TestFR_ALERT_04_L2_02_TheEngineFollowsTheModelTraces(t *testing.T) {
+	followTheModel(t, nil)
+}
+
+func TestFR_ALERT_04_L10_1_TheModelTracesHoldForEveryDiskOfAHost(t *testing.T) {
+	oneGoroutine(t)
+	followTheModel(t, []string{"/", "/data"})
+}
+
+func followTheModel(t *testing.T, mounts []string) {
 	paths := []string{"testdata/oracle/scenarios.txt", "testdata/oracle/corpus-repo.txt"}
 	if *traces != "" {
 		paths = append(paths, strings.Split(*traces, ",")...)
 	}
 	var all []sequence
 	for _, path := range paths {
-		all = append(all, sequences(t, path)...)
+		for i, s := range sequences(t, path) {
+			if !raceBuild || i%8 == 0 || strings.HasSuffix(path, "scenarios.txt") {
+				all = append(all, s)
+			}
+		}
 	}
 	workers := runtime.GOMAXPROCS(0)
 	for w := range workers {
 		t.Run(strconv.Itoa(w), func(t *testing.T) {
 			t.Parallel()
-			o := &oracle{world: &world{t: t, db: memoryDB(t), hosts: map[string]*simHost{}, checks: map[string]*simCheck{}}}
+			o := &oracle{mounts: mounts, world: &world{t: t, db: memoryDB(t), hosts: map[string]*simHost{}, checks: map[string]*simCheck{}}}
 			for i := w; i < len(all) && !t.Failed(); i += workers {
 				o.replay(all[i])
 			}

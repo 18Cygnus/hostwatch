@@ -117,10 +117,11 @@ func ResolveIncident(ctx context.Context, tx *sqlitex.Tx, id string, c Closing) 
 }
 
 func ReopenIncident(ctx context.Context, tx *sqlitex.Tx, i Incident, at time.Time) error {
-	if _, err := tx.ExecContext(ctx, `UPDATE incidents SET status = 'open', acked_at = NULL, acked_by = NULL,
+	if _, err := tx.ExecContext(ctx, `UPDATE incidents AS i SET status = 'open', acked_at = NULL, acked_by = NULL,
 		resolved_at = NULL, resolved_by = NULL, resolve_reason = NULL, held_since = NULL, reopened_count = reopened_count + 1,
+		lede = iif(`+closedForGoneDisk+`, coalesce((SELECT text FROM incident_events WHERE incident_id = i.id AND type = 'opened'), i.lede), i.lede),
 		next_repeat_at = (SELECT ?2 + max(r.remind_every_seconds, ?3) FROM alert_rules r
-			WHERE r.id = incidents.rule_id AND r.remind_every_seconds > 0 AND incidents.urgency <> 'log')
+			WHERE r.id = i.rule_id AND r.remind_every_seconds > 0 AND i.urgency <> 'log')
 		WHERE id = ?1`, i.ID, at.Unix(), MinRemindSeconds); err != nil {
 		return err
 	}
@@ -210,4 +211,45 @@ func HoldBack(ctx context.Context, tx *sqlitex.Tx, holderID string, a Alarm) (bo
 				AND e.meta_json ->> 'rule_id' = r.id AND coalesce(e.meta_json ->> 'check_id', '') = @check)`,
 		append(a.args(ids.New(ids.IncidentEvent, a.At)), sql.Named("holder", holderID))...)
 	return changedOne(res, err)
+}
+
+func KeyIncidentsByMount(ctx context.Context, tx *sqlitex.Tx) error {
+	_, err := tx.ExecContext(ctx, `UPDATE OR IGNORE incidents SET dedup_key = dedup_key || '|mount:' || substr(note, instr(note, ': ') + 2)
+		WHERE metric_key = 'disk' AND subject_type = 'host' AND instr(dedup_key, '|mount:') = 0
+			AND (note GLOB 'Mount: *' OR note GLOB 'Fullest mount: *')`)
+	return err
+}
+
+func RestateDisk(ctx context.Context, tx *sqlitex.Tx, id, lede, line string, at time.Time) (bool, error) {
+	changed, err := changedOne(tx.ExecContext(ctx, `UPDATE incidents SET lede = coalesce(nullif(?2, ''),
+			(SELECT text FROM incident_events WHERE incident_id = ?1 AND type = 'opened' ORDER BY rowid LIMIT 1), lede)
+		WHERE id = ?1 AND status IN ('open', 'ack')`, id, lede))
+	if err != nil || !changed {
+		return false, err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO incident_events (id, incident_id, ts, type, text, actor_label)
+		SELECT ?1, ?2, ?3, 'note', ?4, 'system' WHERE NOT EXISTS (SELECT 1 FROM incident_events
+			WHERE incident_id = ?2 AND type = 'note' AND text = ?4 AND ts > ?3 - 86400)`, ids.New(ids.IncidentEvent, at), id, at.Unix(), line)
+	return true, err
+}
+
+const ClosedUnreported = "so this alert is closed. If it comes back full, you get a new one."
+
+func CloseGoneDisk(ctx context.Context, tx *sqlitex.Tx, id, said string, at time.Time) ([]IncidentRef, error) {
+	closed, err := CloseIncident(ctx, tx, id, Closing{Reason: "out_of_scope", Event: "resolved", Text: said, ActorLabel: "system", At: at})
+	if err != nil || len(closed) == 0 {
+		return nil, err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE incidents SET lede = ? WHERE id = ?", said, id)
+	return closed, err
+}
+
+func OpenAlmostFull(ctx context.Context, tx *sqlitex.Tx, hostID, mount string) (rule string, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT coalesce(r.name, i.rule_name) FROM incidents i LEFT JOIN alert_rules r ON r.id = i.rule_id
+		WHERE i.status IN ('open', 'ack') AND i.urgency <> 'log' AND i.rule_kind = 'metric_threshold' AND i.metric_key = 'disk'
+			AND i.host_id = ? AND `+mountOfKey+` = ? LIMIT 1`, hostID, mount).Scan(&rule)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return rule, err
 }

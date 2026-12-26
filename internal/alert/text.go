@@ -14,10 +14,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 )
 
-const (
-	titleLimit = 120
-	mountNote  = "Mount: "
-)
+const titleLimit = 120
 
 type series struct{ key, label string }
 
@@ -25,7 +22,7 @@ var chart = map[string]series{
 	"cpu":                {"cpu", "CPU %"},
 	"disk":               {"disk", "Disk used %"},
 	"mem_available":      {"mem_available", "Available memory %"},
-	string(DiskForecast): {"disk", "Fullest disk used %"},
+	string(DiskForecast): {"disk", "Disk used %"},
 	string(HostOffline):  {"heartbeat", "Heartbeats per minute"},
 	string(CheckFailing): {"check_latency_ms", "Response time (ms)"},
 	string(CertExpiry):   {"tls_days_left", "Days left on the certificate"},
@@ -103,17 +100,15 @@ func fitted(name, rest string) string {
 }
 
 func roughly(d time.Duration) string {
-	count, unit := int(math.Round(d.Hours())), "hour"
 	switch {
-	case d < time.Hour:
-		return "under an hour"
-	case d >= 48*time.Hour:
-		count, unit = int(math.Round(d.Hours()/24)), "day"
+	case d < 10*time.Minute:
+		return "under 10 minutes"
+	case d < 2*time.Hour:
+		return fmt.Sprintf("about %.0f minutes", 10*math.Round(d.Minutes()/10))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("about %.0f hours", math.Round(d.Hours()))
 	}
-	if count != 1 {
-		unit += "s"
-	}
-	return fmt.Sprintf("about %d %s", count, unit)
+	return fmt.Sprintf("about %.0f days", math.Round(d.Hours()/24))
 }
 
 func rounded(v float64) string { return percent(math.Round(v*10) / 10) }
@@ -169,24 +164,22 @@ func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig
 			titled(" CPU at " + shown)
 			a.Lede = "CPU on " + name + " is " + side + "."
 		case "disk":
-			titled(" disk at " + shown)
-			a.Lede = "The fullest disk on " + name + " is " + side + " used."
-			if mount := s.host.Latest.DiskWorstMount; mount != nil {
-				a.Note = "Fullest mount: " + *mount
-			}
+			titled(" disk " + storeconfig.ShortMount(s.mount) + " at " + shown)
+			a.Lede = s.mount + " on " + name + " is " + side + " used."
+			a.Note = "Mount: " + s.mount
 		default:
 			titled(" has " + shown + " memory available")
 			a.Lede = "Available memory on " + name + " is " + side + "."
 		}
 	case *DiskForecastParams:
 		if fill.Full {
-			titled(" disk full")
+			titled(" disk " + storeconfig.ShortMount(s.mount) + " full")
 			a.Lede = fill.Mount + " on " + name + " has almost no space left (" + rounded(fill.UsedPct) + " used)."
 		} else {
-			titled(" disk is filling up")
+			titled(" disk " + storeconfig.ShortMount(s.mount) + " is filling up")
 			a.Lede = fill.Mount + " on " + name + " is " + rounded(fill.UsedPct) + " used, and will be full in " + roughly(fill.Soon) + " at the current rate."
 		}
-		a.Note = mountNote + fill.Mount
+		a.Note = "Mount: " + fill.Mount
 	case *CheckFailingParams:
 		titled(" is failing")
 		a.Began = s.check.FailingSince

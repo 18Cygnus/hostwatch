@@ -163,7 +163,7 @@ func (w *watched) audits(t *testing.T) []string {
 
 func (w *watched) diskHost(t *testing.T) (w2 *watched, host, incident string) {
 	t.Helper()
-	w.exec(t, `UPDATE alert_rules SET params_json = '{"metric":"disk","op":"gt","threshold":10,"clear":5,"recover_for_seconds":0}', for_seconds = 0 WHERE id = ?`, ruleDisk)
+	w.exec(t, `UPDATE alert_rules SET params_json = '{"metric":"disk","op":"gt","threshold":40,"clear":5,"recover_for_seconds":0}', for_seconds = 0 WHERE id = ?`, ruleDisk)
 	host = w.app(t)
 	ids := w.strings(t, "SELECT id FROM incidents WHERE rule_id = 'rul_01JFSEED000000000000000004'")
 	if len(ids) != 1 {
@@ -1109,7 +1109,7 @@ func TestFR_INC_06_1_2_3_4_L3_09_RunbookStepsAreCheckedPerIncident(t *testing.T)
 func TestFR_INC_05_L3_02_TheChartShowsTheHoursAroundTheAlert(t *testing.T) {
 	w, got0, id := newWatched(t, ruleDisk).diskHost(t)
 	got := w.detail(t, id).Chart
-	if got == nil || got.StepSeconds != 300 || len(got.Buckets) != 72 || len(got.Values) != 72 || *got.MetricLabel != "Disk used %" || *got.Threshold != 10 ||
+	if got == nil || got.StepSeconds != 300 || len(got.Buckets) != 72 || len(got.Values) != 72 || *got.MetricLabel != "Disk used %" || *got.Threshold != 40 ||
 		got.BreachedAt == nil {
 		t.Fatal(asText(got))
 	}
@@ -1285,4 +1285,71 @@ func (c ticked) After(d time.Duration) <-chan time.Time {
 	out := c.Fake.After(d)
 	c.ticks <- struct{}{}
 	return out
+}
+
+func TestFR_INC_05_L10_1_TheChartOfADiskAlertDrawsThatDisk(t *testing.T) {
+	w := newWatched(t, ruleDisk)
+	w.exec(t, `UPDATE alert_rules SET params_json = '{"metric":"disk","op":"gt","threshold":10,"clear":5,"recover_for_seconds":0}', for_seconds = 0 WHERE id = ?`, ruleDisk)
+	w.app(t)
+	for note, want := range map[string]float64{"Mount: /": 75, "Mount: /var": 37.5} {
+		ids := w.strings(t, "SELECT id FROM incidents WHERE note = '"+note+"'")
+		if len(ids) != 1 {
+			t.Fatal(note, ids)
+		}
+		chart := w.detail(t, ids[0]).Chart
+		if chart == nil {
+			t.Fatal(note, "no chart")
+		}
+		drawn := slices.DeleteFunc(slices.Clone(chart.Values), func(v *float64) bool { return v == nil })
+		if len(drawn) == 0 || *drawn[len(drawn)-1] != want {
+			t.Error(note, asText(drawn))
+		}
+	}
+}
+
+func TestFR_HOST_07_3_L10_1_ADiskAlertOfADeletedHostStillNamesThatHost(t *testing.T) {
+	w, host, id := newWatched(t, ruleDisk).diskHost(t)
+	w.reporting = nil
+	w.send(t, "DELETE", "/api/v1/hosts/{host_id}", "/api/v1/hosts/"+host, "", 204)
+	got := into[struct {
+		Incident struct{ Host struct{ ID string } }
+	}](t, w.get(t, "/api/v1/incidents/{incident_id}", "/api/v1/incidents/"+id, w.viewer), 200)
+	if got.Incident.Host.ID != host {
+		t.Error(asText(got))
+	}
+}
+
+func TestFR_INC_05_L10_1_TheChartOfADiskOutlivesItsMinutePoints(t *testing.T) {
+	w, _, id := newWatched(t, ruleDisk).diskHost(t)
+	w.watch(t, 20*time.Minute)
+	chart := w.detail(t, id).Chart
+	if chart == nil || *chart.MetricLabel != "Disk used %" {
+		t.Fatal("with minute points", asText(chart))
+	}
+	if err := w.db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		if _, err := tx.Exec("DELETE FROM host_disks_1m"); err != nil {
+			return err
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	chart = w.detail(t, id).Chart
+	if chart == nil || *chart.MetricLabel != "Fullest disk used %" || !slices.ContainsFunc(chart.Values, func(v *float64) bool { return v != nil }) {
+		t.Error("without minute points", asText(chart))
+	}
+}
+
+func TestFR_ALERT_01_L10_1_TheRuleNamesTheDiskOfEveryFiringAlert(t *testing.T) {
+	w := newWatched(t, ruleDisk)
+	w.exec(t, `UPDATE alert_rules SET params_json = '{"metric":"disk","op":"gt","threshold":10,"clear":5,"recover_for_seconds":0}', for_seconds = 0 WHERE id = ?`, ruleDisk)
+	w.app(t)
+	var names []string
+	for _, f := range w.rule(t, ruleDisk).Status.Firing {
+		names = append(names, f.SubjectName)
+	}
+	slices.Sort(names)
+	if !slices.Equal(names, []string{"app /", "app /var"}) {
+		t.Error(names)
+	}
 }

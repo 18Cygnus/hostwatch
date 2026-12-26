@@ -31,7 +31,8 @@ Each entry of `alerts` has a `title` and may have the fields below. Its `title`,
 | `value`, `threshold` | What was measured, and the limit of the rule. Both are text. In a `firing` message, what was measured when the alert opened. In a `repeat` or `mute_expired` message, what is measured now, for CPU, disk and memory rules only, and left out when the hub has no sample from the last ten minutes. Not in a `resolved` or `digest` message. |
 | `duration_seconds` | How long the trouble has lasted, or lasted before it ended. For a silent server it counts from when the server was last heard, and for a failing check from the first failed check, when the hub knows them. Otherwise it counts from when the alert opened, or was reopened. A `firing` alert has none. |
 | `since_opened` | `true` on a recovered alert when `duration_seconds` counts from when the alert opened, so the trouble may have lasted longer. |
-| `recovered` | `true` when the alert is over. |
+| `recovered` | `true` when the alert is over because the problem ended. |
+| `closed` | `true` when the alert is over but that is no sign that all is well: its disk has not been reported for 24 hours, or the disk stopped filling up and can still be almost full. `detail` says which, and such a message has no `recovered`. |
 | `link` | The incident page. |
 | `runbook` | The runbook of the rule, as written, with line breaks. |
 
@@ -88,7 +89,7 @@ The alert is still firing and nobody has acknowledged it.
 
 ### `resolved`
 
-The alert is over.
+The alert is over. Do not read an entry with `closed` in place of `recovered` as a recovery.
 
 ```json
 {

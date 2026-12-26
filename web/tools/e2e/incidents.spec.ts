@@ -95,7 +95,7 @@ test.afterAll(async () => {
 test('FR_INC_07 FR_AUTH_02 U4_7 a link from a message leads to the incident after sign-in, and a removed one is explained', async ({ page }) => {
   const seen = errors(page);
   const csp = await guard(page);
-  const disk = await titled('disk at');
+  const disk = await titled('disk /');
   await page.goto(`/#/incidents/${disk.id}`);
   await page.getByRole('heading', { name: 'Sign in' }).waitFor();
   await page.locator('[name=email]').fill(admin.email);
@@ -176,7 +176,7 @@ for (const [width, scheme] of [[390, 'light'], [390, 'dark'], [768, 'light'], [1
     await page.setViewportSize({ width, height: 844 });
     await page.addInitScript((theme) => localStorage.setItem('hw-theme', theme), scheme);
     await signIn(page);
-    const disk = await titled('disk at');
+    const disk = await titled('disk /');
     await page.goto(`/#/incidents/${disk.id}`);
     await expect(page.locator('.step')).toHaveCount(202);
     await expect(page.locator('.story .rb-p')).toHaveText('Find what filled the disk.');
@@ -243,7 +243,7 @@ test('FR_UI_02 U4_8 the keyboard alone reads, moves between incidents, ticks a s
 test('FR_UI_02 U4_8 a viewer reads everything and can change nothing', async ({ page }) => {
   const seen = errors(page);
   await signIn(page, viewer);
-  const disk = await titled('disk at');
+  const disk = await titled('disk /');
   await page.goto(`/#/incidents/${disk.id}`);
   await expect(heading(page)).toHaveText(disk.title);
   await expect(page.locator('.story [role=checkbox]')).toHaveCount(202);
@@ -261,7 +261,7 @@ test('FR_UI_03 a hub whose stream is held says how often it updates, on a phone 
   await page.clock.install();
   await page.route('**/api/v1/stream', () => {});
   await page.setViewportSize({ width: 390, height: 844 });
-  const disk = await titled('disk at');
+  const disk = await titled('disk /');
   await page.goto(`/#/incidents/${disk.id}`);
   await expect(heading(page)).toHaveText(disk.title);
   await page.waitForTimeout(3000);
@@ -306,7 +306,7 @@ for (const [width, height] of [[390, 700], [1440, 700]] as const) {
 }
 
 test('FR_INC_02 FR_INC_06 U4_2 U4_3 on a phone a double tap only acknowledges, a tapped command is copied and the rest of its row ticks', async ({ browser }) => {
-  const disk = await titled('disk at');
+  const disk = await titled('disk /');
   if ((await incidents('?status=resolved&limit=200')).every((i) => i.id !== disk.id)) await api('POST', `/incidents/${disk.id}/resolve`, {});
   await api('POST', `/incidents/${disk.id}/reopen`, {});
   const page = await phone(browser);

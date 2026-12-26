@@ -100,7 +100,7 @@ func structured(m Message) any {
 	for i := range m.Alerts {
 		a := &m.Alerts[i]
 		a.Title, a.Host, a.Value, a.Threshold = heading(a.Title), heading(a.Host), heading(a.Value), heading(a.Threshold)
-		a.Recovered = a.Recovered || m.Event == Resolved
+		a.Recovered = a.Recovered || m.Event == Resolved && !a.Closed
 	}
 	return m
 }

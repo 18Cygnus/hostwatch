@@ -69,7 +69,7 @@ func TestFR_INC_01_L2_TitlesCarryTheNameAndTheNumber(t *testing.T) {
 	w.want(incidentsByTitle,
 		"Backups are stale | warn | open",
 		"db-1 CPU at 97% | warn | open",
-		"db-1 disk at 91.3% | warn | open",
+		"db-1 disk /var at 91.3% | warn | open",
 		"db-1 has 8% memory available | warn | open",
 		"db-1 rebooted | warn | open",
 		"storefront certificate expires soon | warn | open",
@@ -79,7 +79,7 @@ func TestFR_INC_01_L2_TitlesCarryTheNameAndTheNumber(t *testing.T) {
 		FROM incidents ORDER BY title`,
 		"backup_age 36.0 - - - - 0",
 		"cpu 85.0 97.0 - db-1 - 0",
-		"disk 90.0 91.25 Fullest mount: /var db-1 - 0",
+		"disk 90.0 91.25 Mount: /var db-1 - 0",
 		"mem_available 10.0 8.0 - db-1 - 0",
 		"uptime 180.0 45.0 - db-1 - 0",
 		"tls_days_left 14.0 3.0 - - storefront 1",
@@ -87,7 +87,7 @@ func TestFR_INC_01_L2_TitlesCarryTheNameAndTheNumber(t *testing.T) {
 	w.want(`SELECT lede FROM incidents ORDER BY title`,
 		"There has been no successful backup for more than 36 hours.",
 		"CPU on db-1 is above 85%.",
-		"The fullest disk on db-1 is above 90% used.",
+		"/var on db-1 is above 90% used.",
 		"Available memory on db-1 is below 10%.",
 		"db-1 restarted and had been up for 45s.",
 		"The TLS certificate of storefront has fewer than 14 days left.",
@@ -120,6 +120,7 @@ func TestFR_INC_01_L2_ALongCheckNameKeepsTheTitleWithinItsLimit(t *testing.T) {
 }
 
 func TestFR_ALERT_07_L2_04_ThirtyHostsDieAndReturn(t *testing.T) {
+	oneGoroutine(t)
 	w := newWorld(t)
 	for i := range 30 {
 		name := fmt.Sprintf("h%02d", i)
@@ -496,7 +497,7 @@ func TestFR_ALERT_16_L2_05_TheOpeningTransactionLooksAgain(t *testing.T) {
 		"the host was paused":       "UPDATE hosts SET paused_at = 1",
 		"the pair was latched": `INSERT INTO incidents (id, rule_name, rule_kind, urgency, severity, dedup_key, subject_type, status,
 			title, resolved_at, resolve_reason, manual_latch)
-			SELECT 'inc_00000000000000000000000001', 'r', kind, urgency, 'warn', id || '|host:hst_00000000000000000000000001', 'host',
+			SELECT 'inc_00000000000000000000000001', 'r', kind, urgency, 'warn', id || '|host:hst_00000000000000000000000001|mount:/var', 'host',
 			'resolved', 't', 1, 'manual', 1 FROM alert_rules WHERE preset_key = 'disk_almost_full'`,
 		"a holder appeared": `INSERT INTO incidents (id, rule_name, rule_kind, urgency, severity, dedup_key, subject_type, host_id, title)
 			VALUES ('inc_00000000000000000000000001', 'r', 'host_offline', 'wake', 'crit', 'x', 'host', 'hst_00000000000000000000000001', 't')`,
@@ -657,12 +658,12 @@ func TestFR_ALERT_04_L2_TheStreamAndTheEventLogFollowTheIncidents(t *testing.T) 
 	h.up, h.due, h.disk = true, w.clock.Elapsed(), 20
 	w.wait(5 * time.Minute)
 	wantEvents := []string{
-		"incident_opened warn a disk at 95% " + incident,
+		"incident_opened warn a disk /var at 95% " + incident,
 		"host_offline crit a stopped reporting " + host,
 		"incident_opened crit a stopped reporting " + host,
 		"host_online ok Resolved: a stopped reporting " + host,
 		"incident_resolved ok Resolved: a stopped reporting " + host,
-		"incident_resolved ok Resolved: a disk at 95% " + incident,
+		"incident_resolved ok Resolved: a disk /var at 95% " + incident,
 	}
 	slices.Sort(wantEvents)
 	rows := w.metricColumn("SELECT kind || ' ' || level || ' ' || text || ' ' || incident_id FROM hub_events WHERE host_id = ?", h.id)
@@ -674,6 +675,7 @@ func TestFR_ALERT_04_L2_TheStreamAndTheEventLogFollowTheIncidents(t *testing.T) 
 }
 
 func TestFR_ALERT_04_L2_10_ARuleWithOneBrokenPairKeepsJudgingTheOthers(t *testing.T) {
+	oneGoroutine(t)
 	w := newWorld(t)
 	w.only("disk_almost_full")
 	for i := range 30 {

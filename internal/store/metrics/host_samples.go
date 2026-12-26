@@ -27,16 +27,29 @@ func InsertSample(ctx context.Context, tx *sqlitex.Tx, hostID string, ts int64, 
 	return n == 1, err
 }
 
-func ratio(d *proto.Disk) float64 { return float64(*d.UsedBytes) / float64(d.TotalBytes) }
+func Free(d *proto.Disk) int64 {
+	if d.FreeBytes != nil {
+		return *d.FreeBytes
+	}
+	return d.TotalBytes - *d.UsedBytes
+}
+
+func UsedPct(d *proto.Disk) float64 {
+	used, free := float64(*d.UsedBytes), float64(Free(d))
+	if used+free <= 0 {
+		return 0
+	}
+	return 100 * used / (used + free)
+}
 
 func Fullest(disks []proto.Disk) (worst *proto.Disk, usedPct float64) {
 	for i := range disks {
-		if worst == nil || ratio(&disks[i]) > ratio(worst) {
+		if worst == nil || UsedPct(&disks[i]) > UsedPct(worst) {
 			worst = &disks[i]
 		}
 	}
 	if worst != nil {
-		usedPct = 100 * ratio(worst)
+		usedPct = UsedPct(worst)
 	}
 	return worst, usedPct
 }

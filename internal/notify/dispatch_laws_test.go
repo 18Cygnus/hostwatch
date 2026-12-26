@@ -33,6 +33,7 @@ type lawHost struct {
 	id        string
 	up        bool
 	disk, cpu float64
+	data      float64
 }
 
 type lawCheck struct {
@@ -105,7 +106,7 @@ func newLaw(t *testing.T, base *queueWorld, seed uint64) *law {
 	for _, table := range []string{"maintenance_windows", "silences", "incidents", "notification_channels", "hosts", "checks"} {
 		base.config("DELETE FROM " + table)
 	}
-	for _, table := range []string{"notification_outbox", "host_presence", "host_samples", "check_state", "hub_events"} {
+	for _, table := range []string{"notification_outbox", "host_presence", "host_samples", "host_disks_1m", "check_state", "hub_events"} {
 		base.metrics("DELETE FROM " + table)
 	}
 	base.config("UPDATE alert_rules SET enabled = id IN (?, ?, ?, ?), notify_on_clear = 1, remind_every_seconds = 14400", hostOffline, checkFails, diskFull, cpuBusy)
@@ -150,9 +151,16 @@ func (s *law) tick() {
 		s.metrics(`INSERT INTO host_presence (host_id, first_seen_at, last_seen_at, reported_interval_seconds) VALUES (?1, ?2, ?2, 15)
 			ON CONFLICT (host_id) DO UPDATE SET last_seen_at = ?2`, h.id, now)
 		total, used, uptime, cpu := int64(1000), int64(h.disk*100), int64(100_000), h.cpu
+		disks := []proto.Disk{{Mount: "/", TotalBytes: 10000, UsedBytes: &used}}
+		if h.data > 0 {
+			disks = append(disks, proto.Disk{Mount: "/data", TotalBytes: 10000, UsedBytes: new(int64(h.data * 100))})
+		}
 		s.metrics("INSERT OR REPLACE INTO host_samples (host_id, ts, agent_ts, cpu_pct, disk_used_pct) VALUES (?1, ?2, ?2, ?3, ?4)", h.id, now, cpu, h.disk)
+		for _, d := range disks {
+			s.metrics("INSERT OR REPLACE INTO host_disks_1m (host_id, mount, ts, used_bytes, total_bytes) VALUES (?, ?, ?, ?, ?)", h.id, d.Mount, now-now%60, d.UsedBytes, d.TotalBytes)
+		}
 		s.engine.Poke(h.id, &proto.Sample{TS: s.clock.Now().Truncate(time.Second), CPUPct: &cpu, MemTotalBytes: &total, MemAvailableBytes: &total,
-			UptimeSeconds: &uptime, Disks: []proto.Disk{{Mount: "/", TotalBytes: 10000, UsedBytes: &used}}})
+			UptimeSeconds: &uptime, Disks: disks})
 	}
 	if s.ticks%2 == 0 {
 		for _, c := range s.checks {

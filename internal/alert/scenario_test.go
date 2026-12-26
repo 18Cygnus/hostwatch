@@ -47,6 +47,7 @@ func settled(steps []string) (out []string) {
 }
 
 func TestFR_ALERT_04_05_07_13_14_Scenarios(t *testing.T) {
+	oneGoroutine(t)
 	files, err := filepath.Glob("testdata/scenarios/*.txt")
 	if err != nil || len(files) == 0 {
 		t.Fatal("no scenarios", err)

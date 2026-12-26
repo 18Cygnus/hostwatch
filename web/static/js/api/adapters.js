@@ -39,14 +39,17 @@ const rate = (mbps) => mbps >= 999.5 ? [+(mbps / 1000).toFixed(mbps < 9950 ? 1 :
 /** @param {number} bytes */
 const gigabytes = (bytes) => +(bytes / 2 ** 30).toFixed(1);
 
+/** @param {number} pct */
+const asDf = (pct) => Math.ceil(pct - 1e-9);
+
 /** @param {string} mount */
 const shortMount = (mount) => mount.length > 24 ? '…' + mount.slice(-23) : mount;
 
 /** @param {number} seconds */
 function timeLeft(seconds) {
-  if (seconds < 3600) return 'under an hour';
-  const [count, unit] = seconds < 48 * 3600 ? [Math.round(seconds / 3600), 'hour'] : [Math.round(seconds / 86400), 'day'];
-  return `~${count} ${unit}${count === 1 ? '' : 's'}`;
+  if (seconds < 600) return 'under 10 minutes';
+  if (seconds < 7200) return `~${10 * Math.round(seconds / 600)} minutes`;
+  return seconds < 48 * 3600 ? `~${Math.round(seconds / 3600)} hours` : `~${Math.round(seconds / 86400)} days`;
 }
 
 /** @param {Host['latest']} latest @param {string} shown */
@@ -85,7 +88,7 @@ function hostRow(host, {now, zone}) {
     cpu: latest?.cpu_pct ?? null,
     mem: latest?.mem_used_pct ?? null,
     memUsed: latest?.mem_total_bytes != null && latest.mem_available_bytes != null ? (latest.mem_total_bytes - latest.mem_available_bytes) / 2 ** 30 : null,
-    disk: latest?.disk_used_pct ?? null,
+    disk: latest?.disk_used_pct == null ? null : asDf(latest.disk_used_pct),
     load: latest?.load15 ?? null,
     net: rx == null && tx == null ? null : megabits((rx ?? 0) + (tx ?? 0)),
     egress: tx == null ? null : megabits(tx),
@@ -151,9 +154,9 @@ const METRIC_WORDS = {cpu: 'CPU', disk: 'disk used', mem_available: 'available m
 /** @param {number} seconds */
 const minutesOf = (seconds) => +(seconds / 60).toFixed(2);
 
-/** @param {number} value @param {number | null | undefined} threshold */
-function nearText(value, threshold) {
-  if (threshold == null || Math.abs(value - threshold) >= 1) return String(Math.round(value));
+/** @param {number} value @param {number | null | undefined} threshold @param {boolean} disk */
+function nearText(value, threshold, disk) {
+  if (threshold == null || Math.abs(value - threshold) >= 1) return String(disk ? asDf(value) : Math.round(value));
   if (value === threshold) return String(value);
   let places = 1;
   while (places < 6 && Number(value.toFixed(places)) === threshold) places++;
@@ -217,7 +220,7 @@ function ruleRow(rule, context) {
     fires: fired_slots_7d,
     last: last_fired_at ? `${ago(last_fired_at)} ago` : 'Never',
     since: firing.length ? `${firing[0].subject_name}${firing.length > 1 ? ` +${firing.length - 1}` : ''} · ${ago(firing[0].since)}` : '',
-    subjects: firing.map((f) => f.value == null || rule.kind !== 'metric_threshold' ? f.subject_name : `${f.subject_name} (${nearText(f.value, threshold)} %)`),
+    subjects: firing.map((f) => f.value == null || rule.kind !== 'metric_threshold' ? f.subject_name : `${f.subject_name} (${nearText(f.value, threshold, /** @type {any} */ (rule.params).metric === 'disk')} %)`),
     todo: rule.runbook,
     sick: health === 'broken' ? 'Broken' : health === 'no_data' ? 'No data' : '',
     reached,
