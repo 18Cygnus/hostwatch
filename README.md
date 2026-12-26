@@ -129,10 +129,10 @@ More options, exit codes and Docker details are in [docs/deploy/agent.md](docs/d
 
 This uses [ntfy](https://ntfy.sh), a free app for push messages.
 
-1. Install the ntfy app on your phone, from [ntfy.sh](https://ntfy.sh/#subscribe-phone).
+1. Install the **ntfy** app on your phone, from Google Play, F-Droid or the App Store.
 2. In the hub, open **Alert rules**. The ready-made rules are already on: among them, a server that stops reporting and an uptime check that fails wake you, a full disk and an expiring certificate tell you the same day.
 3. Open the **Channels** tab and choose **Add channel**. Keep the type **ntfy**, give it a name, and leave **Server** and **Topic** as they are. Your first channel is ticked for **Wake me up** and **Tell me today**, which connects it to those rules. Choose **Add channel**.
-4. The hub shows the topic. In the ntfy app, subscribe to that topic.
+4. The hub shows the topic, only this once. In the ntfy app, tap **+** and subscribe to it, exactly as written.
 5. Choose **Send test**. The message arrives on your phone.
 
 To see a real alert, stop the agent on a server you can spare: `sudo systemctl stop hostwatch-agent` (with Docker, `docker compose stop` in the agent's folder). The message comes after about four minutes. Start the agent again and you are told that it recovered.
