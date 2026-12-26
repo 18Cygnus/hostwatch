@@ -637,3 +637,83 @@ test('FR_HUB_05 U6b_5 a test result is not shown to the next user of the tab', a
   await a.app.run('STORE.signedOut()');
   assert.equal(a.app.run('AL.beat'), undefined);
 });
+
+test('FR_ALERT_08 U6b_2 a mute of another incident does not hold this one, and a resolved incident says nothing about mutes', async (t) => {
+  const a = await atIncident(t, {}, { silences: [silence('a', { incident_id: 'inc_other' })] });
+  await until(() => a.$('.actbar [data-act=amenu]'), 'the page');
+  await pause(100);
+  assert.equal(a.$('.actbar .held'), null);
+  a.hub.silences.push(silence('b', { rule: { id: 'rul_disk', name: 'Disk almost full' } }));
+  a.hub.changedMutes();
+  await until(() => a.$('.actbar .held'), 'muted by the rule');
+  a.hub.move(a.hub.incidents[0], 'resolved');
+  await until(() => a.$('.actbar [data-arg=open]'), 'resolved');
+  assert.equal(a.$('.actbar .held'), null);
+});
+
+test('FR_ALERT_09 U6b_3 a switched off window holds nothing', async (t) => {
+  const a = await atIncident(t, {}, { windows: [maintenance('off', { enabled: false })] });
+  await until(() => a.$('.actbar [data-act=amenu]'), 'the page');
+  await pause(100);
+  assert.equal(a.$('.actbar .held'), null);
+  assert.equal(a.text('.mutes'), '');
+});
+
+test('FR_UI_02 U6b_6 a viewer has no empty mute control either', async (t) => {
+  const a = await open(t, { hash: '#/overview/hst_web-1', role: 'viewer' });
+  await until(() => a.$('.dhead h1'), 'the host');
+  assert.equal(a.$('.amute-wrap'), null);
+});
+
+test('FR_ALERT_08 U6b_2 a slow read of the mutes never replaces a newer one', async (t) => {
+  const a = await atIncident(t);
+  await until(() => a.$('.actbar [data-act=amenu]'), 'the page');
+  let answer;
+  a.hub.routes['GET /api/v1/silences'] = () => new Promise((resolve) => { answer = () => resolve(new Response('{"items":[],"next_cursor":null}')); });
+  a.hub.changedMutes();
+  await until(() => answer, 'the slow read');
+  delete a.hub.routes['GET /api/v1/silences'];
+  a.hub.silences.push(silence('a', { incident_id: 'inc_disk' }));
+  a.hub.changedMutes();
+  await until(() => a.$('.actbar .held'), 'muted');
+  answer();
+  await pause(300);
+  assert.ok(a.$('.actbar .held'));
+});
+
+test('FR_ALERT_08 U6b_7 the Overview line follows a mute that no event announces', async (t) => {
+  const a = await open(t);
+  a.hub.silences.push(silence('a', { host: onWeb }));
+  await until(() => a.text('.mutes').startsWith('web-1 muted'), 'the line', 20000);
+});
+
+test('FR_ALERT_10 U6b_4 the same start and end is said to be no quiet hours, and a wake rule rings day or night', async (t) => {
+  const a = await quiet(t, { quiet_enabled: true });
+  await a.press('[data-act=qedit]');
+  await until(() => a.$('#q-save'), 'the dialog');
+  a.type('#q-quiet_end', '23:00');
+  assert.equal(a.text('#q-say'), 'The same start and end means no quiet hours.');
+  a.app.run('closeModal()');
+  await a.app.go('#/alerts/rul_disk');
+  await until(() => a.text('.udet h2') === 'Disk almost full', 'the wake rule');
+  assert.equal(a.text('#adest .mu'), 'Pushes the moment it fires, day or night.');
+  await a.app.go('#/alerts/rul_ram');
+  await until(() => a.text('.udet h2') === 'ram', 'the other rule');
+  assert.match(a.text('#adest .mu'), /From 23:00 to 07:00 it waits for the 08:00 summary\./);
+});
+
+test('FR_HUB_05 U6b_5 a test the hub refuses says why', async (t) => {
+  const a = await beat(t, { settings: { heartbeat_url_set: true } });
+  for (const [code, said] of [['heartbeat_not_configured', /No URL is saved\./], ['secret_needs_reentry', /cannot be read\. Add it again\./]]) {
+    a.hub.routes['POST /api/v1/hub/heartbeat/test'] = () => problem(409, code);
+    await a.press('[data-act=hbtest]');
+    await until(() => said.test(a.text('.a-hb')), code);
+  }
+});
+
+test('FR_ALERT_08 U6b_2 a rule the hub still calls muted is not shown as muted once nothing covers it', async (t) => {
+  const a = await open(t, { hash: '#/alerts', rules: [disk({ status: { ...rule('x').status, state: 'muted', muted_until: at(-1000) } })] });
+  await until(() => a.$('#akick'), 'the detail');
+  assert.match(a.text('#akick'), /^Quiet/);
+  assert.doesNotMatch(a.text('.arow'), /Muted/);
+});

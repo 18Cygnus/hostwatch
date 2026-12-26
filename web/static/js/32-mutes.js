@@ -11,7 +11,7 @@ const endless = w => w.kind === 'weekly' && w.weekdays.map(d => DAY_KEYS.indexOf
 const spansOf = w => endless(w) ? [[0, Infinity]] : w.next_runs.map(run => [Date.parse(run.starts_at), Date.parse(run.ends_at)]);
 function covers(){
   const {silences = [], windows = []} = STORE.state.mutes ?? {};
-  return [...silences.filter(s => !s.ended_at).map(silence => ({silence, spans: [[Date.parse(silence.starts_at), Date.parse(silence.ends_at)]]})),
+  return [...silences.map(silence => ({silence, spans: [[Date.parse(silence.starts_at), Date.parse(silence.ends_at)]]})),
     ...windows.filter(w => w.enabled).map(window => ({window, spans: spansOf(window)}))];
 }
 function heldUntil(list, now){
