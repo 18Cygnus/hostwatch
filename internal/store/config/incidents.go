@@ -241,3 +241,13 @@ func CloseGoneDisk(ctx context.Context, tx *sqlitex.Tx, id, said string, at time
 	_, err = tx.ExecContext(ctx, "UPDATE incidents SET lede = ? WHERE id = ?", said, id)
 	return closed, err
 }
+
+func OpenAlmostFull(ctx context.Context, tx *sqlitex.Tx, hostID, mount string) (rule string, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT coalesce(r.name, i.rule_name) FROM incidents i LEFT JOIN alert_rules r ON r.id = i.rule_id
+		WHERE i.status IN ('open', 'ack') AND i.urgency <> 'log' AND i.rule_kind = 'metric_threshold' AND i.metric_key = 'disk'
+			AND i.host_id = ? AND `+mountOfKey+` = ? LIMIT 1`, hostID, mount).Scan(&rule)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return rule, err
+}

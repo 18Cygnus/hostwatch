@@ -514,7 +514,7 @@ func overnight(messages []Message, rows []fate, state queue, now int64) Message 
 			if s.Status == "resolved" {
 				fate, since, until, verb = closed, s.ResolvedAt, s.ResolvedAt, "Closed "
 			}
-			if s.Status == "resolved" && s.Reason == "recovered" {
+			if s.Status == "resolved" && s.Reason == "recovered" && s.Eased == "" {
 				fate, verb = recovered, "Recovered "
 			}
 			a.Title, a.When, a.Link, a.Runbook = s.Headline(fate != broken), verb+state.Stamp(since), m.Link, ""
@@ -522,7 +522,7 @@ func overnight(messages []Message, rows []fate, state queue, now int64) Message 
 			a.Recovered, a.SinceOpened = fate == recovered, fate == recovered && s.Began == 0
 			a.Detail = s.StillTrue(a.Detail)
 			if fate != broken {
-				a.Detail, a.Closed = s.Gone, s.Gone != ""
+				a.Detail = cmp.Or(s.Gone, s.Eased)
 			}
 			found[fate] = append(found[fate], a)
 		}

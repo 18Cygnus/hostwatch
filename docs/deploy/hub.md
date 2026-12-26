@@ -261,6 +261,8 @@ The used percent is the one `df` shows: the share of the space that can still be
 
 The forecast is a straight line through the last 6 hours and needs an hour of readings. A full disk is reported without waiting for them.
 
+The alert ends when the disk stops filling up, which does not mean it has room again. The message then says `web disk /data is no longer filling up` and how full the disk is, and names **Disk almost full** when that is still open for the disk.
+
 ### A disk that is no longer reported
 
 When the disk of an open alert has not been in the reports for 10 minutes, because it was removed, unmounted or hangs, the alert says so. It stays open until the disk is reported again or you press **Mark resolved**.

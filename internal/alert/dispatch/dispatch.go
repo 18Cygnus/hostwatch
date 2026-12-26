@@ -447,8 +447,11 @@ func compose(p *pass, n storeconfig.Notifiable, kind storemetrics.Event) storeme
 	}
 	began := cmp.Or(n.Began, n.Since)
 	maintenance := n.HeldSince != 0 && (n.MutedUntil < n.HeldSince-1 || p.covered(n.ID, time.Unix(n.MutedUntil, 0)))
-	if kind == storemetrics.Resolved && n.Gone != "" {
-		told = storemetrics.Alert{Host: n.HostName, Detail: n.Gone, Closed: true}
+	if said := cmp.Or(n.Gone, n.Eased); kind == storemetrics.Resolved && said != "" {
+		told = storemetrics.Alert{Host: n.HostName, Detail: said, Closed: true}
+		if n.Gone != "" {
+			title = "Closed: " + title
+		}
 	} else if kind == storemetrics.Resolved {
 		told.Seconds, told.SinceOpened, told.Runbook, told.Recovered = max(0, n.ResolvedAt-began), n.Began == 0, "", true
 		if n.HeldSince != 0 {

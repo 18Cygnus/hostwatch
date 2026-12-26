@@ -132,7 +132,7 @@ func title(m Message) string {
 	case m.Event == MuteExpired:
 		ended = " (mute ended)"
 	case m.Event == Resolved && slices.ContainsFunc(m.Alerts, func(a Alert) bool { return a.Closed }):
-		prefix = "Closed: "
+		prefix = ""
 	}
 	return heading(prefix + m.Title + ended)
 }

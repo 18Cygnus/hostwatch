@@ -477,6 +477,12 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 			if reopened == 0 && active.Began > 0 {
 				said = "Recovered after " + lasted
 			}
+			if r.Kind == string(DiskForecast) {
+				said, err = e.eased(p, s, m.fill.UsedPct)
+			}
+			if err != nil {
+				return err
+			}
 			err = e.close(p, key, active.ID, "recovered", "recovered", said)
 		}
 	case due && holder != nil:
@@ -551,4 +557,17 @@ func (e *Engine) restate(p *pass, key pairKey, s subject, m *pair, i readmodel.E
 		e.send("incident.changed", IncidentChanged{i.ID, "updated", i.Status, i.Severity, &i.HostID, nil})
 	}
 	return err
+}
+
+func (e *Engine) eased(p *pass, s subject, used float64) (string, error) {
+	said := "It is " + rounded(used) + " used and no longer filling up."
+	var open string
+	err := e.db.Hostwatch.Reader.Do(p.ctx, func(tx *sqlitex.Tx) (err error) {
+		open, err = storeconfig.OpenAlmostFull(p.ctx, tx, s.id, s.mount)
+		return err
+	})
+	if open != "" {
+		said += " " + open + " is still open for it."
+	}
+	return said, err
 }

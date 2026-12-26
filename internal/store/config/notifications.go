@@ -36,16 +36,18 @@ const troubleColumns = `i.title, coalesce(i.host_name, ''), coalesce(i.check_nam
 			WHERE i.rule_kind = 'metric_threshold' AND host_id = i.host_id AND ts BETWEEN ?1 AND ?1 + 1200 ORDER BY ts DESC LIMIT 1),
 		(SELECT used_pct FROM metrics.host_disks_1m WHERE i.rule_kind = 'metric_threshold' AND host_id = i.host_id
 			AND mount = ` + mountOfKey + ` AND ts BETWEEN ?1 AND ?1 + 1200 ORDER BY ts DESC LIMIT 1)),
-	coalesce(` + mountOfKey + `, ''), iif(` + closedForGoneDisk + `, i.lede, '')`
+	coalesce(` + mountOfKey + `, ''), iif(` + closedForGoneDisk + `, i.lede, ''),
+	coalesce((SELECT text FROM incident_events WHERE i.rule_kind = 'disk_forecast' AND i.resolve_reason IS 'recovered' AND incident_id = i.id
+		AND type = 'recovered' ORDER BY rowid DESC LIMIT 1), '')`
 
 type Trouble struct {
-	Title, HostName, CheckName, Metric, Kind, Note, Mount, Gone string
-	Since, Began                                                int64
-	Reading                                                     *float64
+	Title, HostName, CheckName, Metric, Kind, Note, Mount, Gone, Eased string
+	Since, Began                                                       int64
+	Reading                                                            *float64
 }
 
 func (t *Trouble) columns() []any {
-	return []any{&t.Title, &t.HostName, &t.CheckName, &t.Metric, &t.Kind, &t.Note, &t.Since, &t.Began, &t.Reading, &t.Mount, &t.Gone}
+	return []any{&t.Title, &t.HostName, &t.CheckName, &t.Metric, &t.Kind, &t.Note, &t.Since, &t.Began, &t.Reading, &t.Mount, &t.Gone, &t.Eased}
 }
 
 var nouns = map[string]string{"cpu": "CPU", "disk": "disk", "mem_available": "memory", "tls_days_left": "certificate"}
@@ -57,6 +59,8 @@ func (t Trouble) Headline(over bool) string {
 		named += " " + ShortMount(t.Mount)
 	}
 	switch {
+	case over && t.Eased != "":
+		return named + " is no longer filling up"
 	case noun == "" || !over && t.Kind != "metric_threshold":
 		return t.Title
 	case over || t.Reading == nil:

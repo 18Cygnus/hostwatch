@@ -118,3 +118,69 @@ func TestFR_NOTIF_06_L10_6_AWebhookIsToldThatAGoneDiskClosedAndDidNotRecover(t *
 		}
 	}
 }
+
+const forecastRule = "rul_01JFSEED000000000000000003"
+
+func (s *sender) fireForecast(mount string) string {
+	s.t.Helper()
+	id := s.fire(forecastRule, "web", "web disk "+mount+" is filling up")
+	s.config("UPDATE incidents SET metric_key = 'disk', dedup_key = dedup_key || '|mount:' || ? WHERE id = ?", mount, id)
+	return id
+}
+
+const easedSaid = "It is 93% used and no longer filling up. Disk almost full is still open for it."
+
+func (s *sender) ease(incidents ...string) {
+	s.t.Helper()
+	for _, id := range incidents {
+		s.config("INSERT INTO incident_events (id, incident_id, ts, type, text) VALUES (?, ?, ?, 'recovered', ?)",
+			"iev_"+id[4:], id, s.clock.Now().Unix(), easedSaid)
+		s.config(`UPDATE incidents SET status = 'resolved', resolved_at = ?, resolve_reason = 'recovered', next_repeat_at = NULL, held_since = NULL
+			WHERE id = ?`, s.clock.Now().Unix(), id)
+	}
+	s.d.Dispatch(s.ctx)
+}
+
+func TestFR_ALERT_13_L10_7_ADiskThatStoppedFillingIsNotSaidToHaveRecovered(t *testing.T) {
+	t.Parallel()
+	s := newMuteSender(t)
+	disk := s.fireForecast("/data")
+	s.minutes(5)
+	s.ease(disk)
+	s.minutes(5)
+	got := s.net.received()
+	if len(got) != 2 || got[1].title != "web disk /data is no longer filling up" || !strings.Contains(got[1].body, easedSaid) || strings.Contains(got[1].body, "Recovered") {
+		t.Error(got)
+	}
+}
+
+func TestFR_ALERT_06_L10_7_DisksThatStoppedFillingTogetherDoNotHeadOneMessageWithRecovered(t *testing.T) {
+	t.Parallel()
+	s := newMuteSender(t)
+	first, second := s.fireForecast("/data"), s.fireForecast("/logs")
+	s.minutes(5)
+	s.ease(first, second)
+	s.minutes(5)
+	got := s.net.received()
+	last := got[len(got)-1]
+	if strings.Contains(last.title+last.body, "Recovered") || !strings.Contains(last.body, "web disk /data is no longer filling up") ||
+		!strings.Contains(last.body, "web disk /logs is no longer filling up") {
+		t.Error(last.title, last.body)
+	}
+}
+
+func TestFR_NOTIF_07_L10_7_TheMorningDigestDoesNotCallADiskThatStoppedFillingRecovered(t *testing.T) {
+	t.Parallel()
+	s := newQuietSender(t)
+	s.config("UPDATE alert_rules SET urgency = 'today' WHERE id = ?", forecastRule)
+	disk := s.fireForecast("/data")
+	s.minutes(30)
+	s.ease(disk)
+	s.until(9 * time.Hour)
+	got := s.net.received()
+	last := got[len(got)-1]
+	if last.title != "Closed: 1 alert" || !strings.Contains(last.body, ": web disk /data is no longer filling up") ||
+		!strings.Contains(last.body, easedSaid) || strings.Contains(last.body, "ecovered") {
+		t.Error(last.title, last.body)
+	}
+}
