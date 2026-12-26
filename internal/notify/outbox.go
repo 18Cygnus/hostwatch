@@ -676,7 +676,10 @@ func (d *delivery) note(ctx context.Context, tx *sqlitex.Tx, now time.Time) erro
 			continue
 		}
 		event := storeconfig.DeliveryEvent{IncidentID: r.IncidentID, ChannelID: d.channel, Type: "note", At: now}
-		noun := nouns[Event(r.Kind)]
+		noun, failing := nouns[Event(r.Kind)], Event(r.Kind)
+		if d.digest {
+			failing = Digest
+		}
 		switch r.State {
 		case "sent":
 			event.Type, event.Text = "notified", noun+" sent to "+d.name
@@ -693,9 +696,9 @@ func (d *delivery) note(ctx context.Context, tx *sqlitex.Tx, now time.Time) erro
 				return err
 			}
 		case "pending":
-			event.Text = failureLine(Event(r.Kind), d.name, r.Reason, d.failure, pause(max(0, r.Settlement.NextAttemptAt-now.Unix())))
+			event.Text = failureLine(failing, d.name, r.Reason, d.failure, pause(max(0, r.Settlement.NextAttemptAt-now.Unix())))
 		case "failed":
-			event.Type, event.Text = "notification_failed", failureLine(Event(r.Kind), d.name, r.Reason, d.failure, "")
+			event.Type, event.Text = "notification_failed", failureLine(failing, d.name, r.Reason, d.failure, "")
 		case "dropped":
 			event.Text = noun + " not sent: " + r.Reason
 			if d.name != "" {

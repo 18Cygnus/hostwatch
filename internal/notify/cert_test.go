@@ -64,3 +64,21 @@ func TestFR_NOTIF_05_TheMessageAtTheEndOfAMuteDoesNotCountTheDaysFromWhenItOpene
 		}
 	}
 }
+
+func TestFR_NOTIF_07_TheMorningDigestNamesACertificateByItsDate(t *testing.T) {
+	s := newMutedWorld(t)
+	s.config("UPDATE alert_rules SET enabled = id = ?", certEnds)
+	s.config("UPDATE checks SET type = 'http', target = 'https://example.test' WHERE id = ?", s.checks[1].id)
+	s.config("UPDATE hub_settings SET quiet_enabled = 1, quiet_start = '00:00', quiet_end = '07:00', digest_time = '08:00'")
+	s.elapse(time.Minute)
+	ends := s.clock.Now().Add(9*24*time.Hour + time.Hour)
+	s.metrics("UPDATE check_state SET tls_days_left = 9, tls_not_after = ? WHERE check_id = ?", ends.Unix(), s.checks[1].id)
+	s.elapse(9 * time.Hour)
+	title := "c1 certificate expires " + ends.UTC().Format("2 Jan")
+	got := s.net.received()
+	if len(got) != 1 || got[0].title != "1 alert during quiet hours" || !strings.Contains(got[0].body, title+"\n") {
+		t.Fatalf("%+v", got)
+	}
+	incident := s.scalar(s.db.Hostwatch, "SELECT id FROM incidents WHERE title = ?", title)
+	want(t, "timeline", s.timeline(incident)[1:], []string{"notified: Alert included in the quiet hours digest sent to " + s.scalar(s.db.Hostwatch, "SELECT name FROM notification_channels")})
+}
