@@ -5,7 +5,7 @@ import { createServer, type Server } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { buildHub, errors, guard, startHub } from './app';
+import { buildHub, counted, errors, guard, startHub, withinTheLimit } from './app';
 
 const address = '127.0.0.1:4191';
 const origin = `http://${address}`;
@@ -90,6 +90,11 @@ test.afterAll(async () => {
   service?.close();
   await hub?.stop();
   rmSync(dir, { recursive: true, force: true });
+});
+
+test.beforeEach(async ({ context }) => {
+  counted(context);
+  await withinTheLimit();
 });
 
 test('FR_INC_07 FR_AUTH_02 U4_7 a link from a message leads to the incident after sign-in, and a removed one is explained', async ({ page }) => {

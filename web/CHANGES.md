@@ -261,7 +261,7 @@ ARY-91, S2: the grey hint of the password field is not shown while that field sh
 +.mutes .btn{display:flex;align-items:center;gap:7px;min-width:0;max-width:100%;padding:0 6px;border-radius:7px;font-size:12.5px;color:var(--muted)}
 +@media (hover:hover) and (pointer:fine){.mutes .btn:hover{background:var(--hover);color:var(--text)}}
 +.mutes svg,.hmute svg,.sub .held svg,.as-hb svg{width:13px;height:13px;flex:none}
-+.mutes-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mutes-u{flex:none}.mutes-by{flex-shrink:9}.mutes-n{flex:none;color:var(--faint)}
++.mutes-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mutes-u{flex:none}.mutes-by{flex:1 1 0}.mutes-n{flex:none;color:var(--faint)}
 +.ilist .mutes{margin:2px 8px}
 +.hmute{display:inline-flex;flex:none;margin-left:6px;color:var(--faint)}
 +.sub .held{display:inline-flex;align-items:center;gap:5px;color:var(--text)}
