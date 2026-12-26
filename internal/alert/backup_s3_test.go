@@ -2,11 +2,14 @@ package alert
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/alert/dispatch"
 	"github.com/18cygnus/hostwatch/internal/ids"
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
@@ -218,4 +221,46 @@ func TestFR_ALERT_13_FR_BACKUP_05_SwitchingS3OffLeavesAnAlertAboutTheBackupItsel
 	w.exec("UPDATE backup_settings SET s3_enabled = 0")
 	w.wait(time.Minute)
 	w.want("SELECT title || ' ' || status FROM incidents", "Backups are stale open")
+}
+
+func TestFR_ALERT_13_FR_BACKUP_05_TheMessageOnThePhoneSaysWhyAndTheRunbookPointsAtWhatIsThere(t *testing.T) {
+	for name, c := range map[string]struct {
+		local        int64
+		title        string
+		detail, step string
+		absent       string
+	}{
+		"the copy": {0, "Backups to S3 are stale", `"detail":"No backup has reached S3 for more than 36 hours: the storage refused the key."`,
+			"docs/deploy/s3.md", "read the last error"},
+		"the backup itself": {1, "Backups are stale", "", "Open Settings, then Backups, and read the last error", `"detail"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.only("backup_stale")
+			phone := ids.New(ids.Channel, w.clock.Now())
+			if err := w.db.Hostwatch.Writer.Do(context.Background(), func(tx *sqlitex.Tx) error {
+				if err := storeconfig.SaveChannel(context.Background(), tx, storeconfig.Channel{ID: phone, Name: "phone", Type: "ntfy",
+					Enabled: true, KeyID: "test", ConfigEnc: []byte("unread")}); err != nil {
+					return err
+				}
+				_, err := storeconfig.BindUrgencies(context.Background(), tx, phone, []string{"today"}, 0)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			w.s3On(100 * time.Hour)
+			w.backupRun(time.Hour, "failed", "s3_access_denied")
+			if c.local != 0 {
+				w.exec("UPDATE backup_settings SET last_success_at = ?", c.local)
+			}
+			w.wait(time.Minute)
+			d := dispatch.New(w.db, w.clock, Silencer{}, func() {}, func(string, any) {}, slog.New(slog.NewTextHandler(testLog{t}, nil)))
+			d.Dispatch(context.Background())
+			payload := w.metricColumn("SELECT payload_json FROM notification_outbox WHERE kind = 'firing'")
+			if len(payload) != 1 || !strings.Contains(payload[0], `"title":"`+c.title+`"`) || !strings.Contains(payload[0], c.detail) ||
+				!strings.Contains(payload[0], c.step) || strings.Contains(payload[0], c.absent) {
+				t.Fatal(payload)
+			}
+		})
+	}
 }

@@ -148,6 +148,7 @@ func ClearLatch(ctx context.Context, tx *sqlitex.Tx, key string) error {
 type Alarm struct {
 	RuleID, Key, SubjectType, HostID, CheckID string
 	Title, Lede, MetricKey, MetricLabel, Note string
+	Runbook                                   string
 	Threshold, Observed                       *float64
 	At                                        time.Time
 }
@@ -169,7 +170,7 @@ func OpenIncident(ctx context.Context, tx *sqlitex.Tx, a Alarm) (IncidentRef, bo
 			runbook_snapshot, opened_at)
 		SELECT @id, r.id, r.name, r.kind, r.urgency, iif(r.urgency = 'wake', 'crit', 'warn'), @key, @type,
 			nullif(@host, ''), (SELECT name FROM hosts WHERE id = @host), nullif(@check, ''), (SELECT name FROM checks WHERE id = @check),
-			@title, @lede, @metric, @label, @threshold, @observed, nullif(@note, ''), r.runbook, @at
+			@title, @lede, @metric, @label, @threshold, @observed, nullif(@note, ''), coalesce(nullif(@runbook, ''), r.runbook), @at
 		FROM alert_rules r WHERE `+stillJudged+`
 			AND NOT EXISTS (SELECT 1 FROM incidents WHERE dedup_key = @key AND status IN ('open', 'ack'))
 			AND NOT EXISTS (SELECT 1 FROM incidents WHERE dedup_key = @key AND manual_latch = 1)
@@ -179,7 +180,7 @@ func OpenIncident(ctx context.Context, tx *sqlitex.Tx, a Alarm) (IncidentRef, bo
 		RETURNING severity, rule_kind, host_id, check_id`,
 		append(a.args(id), sql.Named("title", a.Title), sql.Named("lede", a.Lede), sql.Named("metric", a.MetricKey),
 			sql.Named("label", a.MetricLabel), sql.Named("threshold", a.Threshold), sql.Named("observed", a.Observed),
-			sql.Named("note", a.Note))...)
+			sql.Named("note", a.Note), sql.Named("runbook", a.Runbook))...)
 	if err != nil {
 		return out, false, err
 	}
