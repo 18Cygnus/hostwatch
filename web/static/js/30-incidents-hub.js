@@ -49,7 +49,7 @@ function incidentsData(){
 }
 
 function incidentRow(i){
-  return {id: i.id, status: i.status, sev: i.severity, title: i.title, host: i.host?.id, subject: i.check?.name || i.host?.name || 'This hub', isHost: !i.check && !!i.host,
+  return {id: i.id, status: i.status, sev: i.severity, title: i.title, host: i.host?.id, subject: i.check?.name || i.host?.name || 'This hub', isHost: !i.check && !!i.host, held: i.status !== 'resolved' && heldFor(incidentTarget(i)),
     city: STORE.state.hosts.get(i.host?.id)?.region ?? '', get ago(){ return agoOf(i.resolved_at ?? i.reopened_at ?? i.opened_at); }};
 }
 function holdMoved({id, status}){
@@ -176,9 +176,10 @@ function incidentActionsHTML(detail){
   const done = steps ? `${tickedSteps(detail).filter(Boolean).length} of ${steps} steps done` : '';
   const who = i.status === 'resolved' ? closedText(i) : [i.status === 'ack' && `Acknowledged by ${i.acked_by?.display_name ?? 'an admin'}`, done].filter(Boolean).join(' · ');
   const button = (to, kind, label) => html`<button class="${kind} btn" data-act="move" data-arg="${to}" ${MOVING.has(i.id) || SHIFTED.has(i.id) ? html`data-held="1" aria-disabled="true" aria-busy="true"` : ''}>${label}</button>`;
+  const mute = muteButtonHTML('incident', i.id, {cls: 'sec-btn'}), muted = incidentHeldText(detail);
   const buttons = !CAN_WRITE ? '' : i.status === 'resolved' ? button('open', 'sec-btn', 'Reopen')
-    : i.status === 'open' ? [button('ack', 'pri-btn', 'Acknowledge'), button('resolved', 'sec-btn', 'Mark resolved')] : button('resolved', 'pri-btn', 'Mark resolved');
-  return who || buttons ? html`<div class="actbar"><span class="who">${who}</span><div class="btns">${buttons}</div></div>` : '';
+    : i.status === 'open' ? [button('ack', 'pri-btn', 'Acknowledge'), mute, button('resolved', 'sec-btn', 'Mark resolved')] : [mute, button('resolved', 'pri-btn', 'Mark resolved')];
+  return who || muted || buttons ? html`<div class="actbar"><span class="who">${muted ? html`<span class="held">${muted}</span>` : ''}${who}</span><div class="btns steady">${buttons}</div></div>` : '';
 }
 function detailHTML(detail){
   const i = detail.incident, row = incidentRow(i), [cls, label] = sevOf(row);
@@ -235,7 +236,7 @@ function hubIncidentsHTML(){
   const list = listOf(HUB_INC?.list), group = groupIdOf(S.scope), counts = list?.base.split('|')[1] === group ? list.counts : null;
   const searchable = INB.q || INB.typed || counts?.[S.tab] > INC_PAGE;
   const waits = switching(), away = list?.base !== listBase(), none = away && !INB.q && counts?.[S.tab] === 0, held = waits && !none ? html`inert` : '';
-  return html`<div class="split2${mIncOpen ? ' m-story' : ''}"><div class="ilist" data-of="${listBase()}">${healthHTML()}
+  return html`<div class="split2${mIncOpen ? ' m-story' : ''}"><div class="ilist" data-of="${listBase()}">${healthHTML()}${mutesLineHTML()}
     ${incTabsHTML(status => counts?.[status] ?? '')}
     ${searchable ? html`<label class="search inc-search">${I.search}<input id="iq" type="search" placeholder="Search incident titles" value="${INB.typed}" autocomplete="off" aria-label="Search incident titles"></label>` : ''}
     ${mIncOpen ? '' : staleHTML()}<div class="inbox" ${away ? held : ''}>${hubInboxHTML(waits, none)}</div>

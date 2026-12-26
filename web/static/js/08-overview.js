@@ -29,7 +29,7 @@ let hostSpark = h => spark(STORE.state.screen?.data?.hosts?.[h.id] ?? [], h.cpu 
 const STEPS = [
   {done: o => o.host_added, title: 'Add your first host', sub: 'Run one command on a server. About two minutes.', act: 'addhost', label: 'Add host'},
   {need: 'alerts', done: o => o.channel_tested, title: 'Set up a channel and send a test', sub: 'Alerts need somewhere to go. Your phone first.', act: 'newchan', label: 'Add channel'},
-  {need: 'heartbeat', done: o => o.heartbeat_configured, title: 'Add a heartbeat URL', sub: 'So you hear about it when the hub itself goes down.', act: 'nav', arg: 'alerts', label: 'Add URL'},
+  {need: 'heartbeat', done: o => o.heartbeat_configured, title: 'Add a heartbeat URL', sub: 'So you hear about it when the hub itself goes down.', act: 'hbopen', label: 'Add URL'},
   {need: 'backups', done: o => o.s3_configured && o.backup_succeeded, title: 'Back up to S3 and run Back up now', sub: 'The hub’s config lives in one file. Keep a copy off this machine.', act: 'nav', arg: 'settings', label: 'Set up backup'},
 ];
 let ONBOARDING = null, stepsSeen = false;
@@ -59,14 +59,14 @@ function renderOverview(){
   const steps = firstSteps();
   if (!rows.length) return html`
     <div class="strip">${stats.map(s => html`<div class="stat"><div class="l">${s[3] ? ICON[s[3]] : ''}${s[0]}</div><div class="v mono">${s[1]}</div></div>`)}</div>
-    ${steps}<div class="empty-page${steps ? ' short' : ''}"><div class="empty-card"><div class="ic">${I.server}</div><h2>${HOSTS.length ? `No hosts in ${scopeName(S.scope)}` : 'No hosts yet'}</h2><p>${CAN_WRITE ? 'Install the lightweight agent on a VPS or home server with one command. It reports here by itself.' : 'An admin has not added a host yet. Ask them to open Add host.'}</p>${steps ? '' : html`<div style="margin-top:16px;display:flex;justify-content:center"><button class="ghost primary btn" data-act="addhost">${I.plus}Add host</button></div>`}</div></div>`;
+    ${mutesLineHTML()}${steps}<div class="empty-page${steps ? ' short' : ''}"><div class="empty-card"><div class="ic">${I.server}</div><h2>${HOSTS.length ? `No hosts in ${scopeName(S.scope)}` : 'No hosts yet'}</h2><p>${CAN_WRITE ? 'Install the lightweight agent on a VPS or home server with one command. It reports here by itself.' : 'An admin has not added a host yet. Ask them to open Add host.'}</p>${steps ? '' : html`<div style="margin-top:16px;display:flex;justify-content:center"><button class="ghost primary btn" data-act="addhost">${I.plus}Add host</button></div>`}</div></div>`;
   const evRows = RECENT.filter(l => l[2] ? inScope(byId(l[2])) : S.scope === 'All');
   return html`
     <div class="strip">${stats.map(s => html`<div class="stat"><div class="l">${s[3] ? ICON[s[3]] : ''}${s[0]}</div><div class="v mono ${s[3] && s[1] ? s[3] : ''}"><span class="dr" ${s[4] ? html`data-live="${s[4]}"` : ''}>${s[1]}</span>${s[2] ? html`<small>${s[2]}</small>` : ''}</div></div>`)}</div>
-    ${steps}<div class="tablewrap"><table class="grid"><caption class="sr">${caption}</caption>
+    ${mutesLineHTML()}${steps}<div class="tablewrap"><table class="grid"><caption class="sr">${caption}</caption>
       <thead><tr>${col('name','Host', '', sortAt ? html`<button class="sort-at" data-act="resort" title="Row order is from ${sortAt}${readOnly() ? ', the cached snapshot' : ''}, so rows don't move while values update. Click to sort again with current values."><span class="sa-w">sorted </span>at <span class="mono">${sortAt}</span></button>` : '')}${col('group','Group')}<th><button tabindex="-1">Region</button></th>${col('cpu','CPU',1)}${col('mem','Memory',1)}${col('disk','Disk',1)}${col('load','Load 15m',1)}${col('net','Net',1)}<th class="r"><button tabindex="-1">Uptime</button></th><th><button tabindex="-1">CPU · 24h</button></th></tr></thead>
       <tbody>${rows.map(h => html`<tr class="row ${h.id === HOVER ? 'is-hover' : ''}" data-act="open" data-arg="${h.id}" tabindex="-1">
-        <td><span class="hn">${sicon(h.status)}<span class="hn-t" title="${h.name}">${shortHost(h.name)}</span></span></td>
+        <td><span class="hn">${sicon(h.status)}<span class="hn-t" title="${h.name}">${shortHost(h.name)}</span>${hostMark(h.id)}</span></td>
         <td class="mu"><span class="cl" title="${h.group}">${h.group}</span></td><td class="mu"><span class="cl" title="${h.city ?? h.region}">${h.city ?? h.region.split(' · ')[0]}</span></td>
         ${h.noData ? html`<td colspan="6" class="downmsg${h.note ? ' quiet' : ''}"><span class="nohb${h.note ? ' quiet' : ''}">${I.pulse}${h.note === 'Waiting for first heartbeat' ? html`<span>Waiting<span class="sa-w"> for first heartbeat</span></span>` : h.note || `No heartbeat · ${h.silentFor}`}${h.lastReport ? html`<span class="sep"></span><span class="last">last report <span class="mono">${h.lastReport}</span></span>` : ''}</span></td>` : html`
         <td class="r">${heat(h.cpu, 70, 85, 'h-cpu-' + h.id)}</td><td class="r">${heat(h.mem, 75, 90, 'h-mem-' + h.id)}</td><td class="r">${heat(h.disk, 75, 85, 'h-disk-' + h.id)}</td>

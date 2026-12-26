@@ -36,7 +36,7 @@ function paintStore(){
   NOTICE = s.phase === 'failed' || !s.hosts.size && !['alerts', 'uptime'].includes(S.route) ? s.error?.message ?? '' : '';
   CAN_WRITE = s.me?.permissions.can_write ?? false;
   HUB_VERSION = s.hub?.version ?? '';
-  AL.quiet = !!s.settings?.quiet_enabled;
+  AL.quiet = AL.quietWant ?? !!s.settings?.quiet_enabled;
   ONBOARDING = CAN_WRITE && !s.me?.user.onboarding_dismissed_at ? s.hub?.onboarding ?? null : null;
   stepsSeen &&= !!s.me;
   const openHost = currentOpenHost(), deleted = openHost && s.phase === 'ready' && !s.hosts.has(openHost) ? nameOf(openHost) : '';
@@ -47,7 +47,8 @@ function paintStore(){
   paintUptime(s);
   Object.assign(TEAM, s.me ? teamOf(s.me.user) : {name: '', oncall: '', role: '', initials: ''});
   Object.assign(LIVE, {state: s.connection, attempt: STORE.stream.attempt, dataAt: s.freshAt && wallTime(s.freshAt + s.offset, zone), retryAt: STORE.stream.retryAt && appNow() + STORE.stream.retryAt - Date.now()});
-  const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role, JSON.stringify(ONBOARDING), openIncidents(), JSON.stringify(INC.map(i => [i.id, i.status, i.title, i.subject])), s.error?.message].join('|');
+  const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role, JSON.stringify(ONBOARDING), openIncidents(), JSON.stringify(INC.map(i => [i.id, i.status, i.title, i.subject, i.held?.until])), s.error?.message,
+    JSON.stringify([mutedNow().map(c => [c.silence?.id ?? c.window.id, c.until, c.what]), s.mutes?.windows, s.settings, S.route === 'alerts' && s.hub?.heartbeat])].join('|');
   if (frame === painted && (s.screen === paintedScreen || picksText()) && !deleted){ syncStatusBar(); paintLive(); return; }
   painted = frame;
   if (deleted){ LAST.overview = '#/overview'; toast(`${deleted} was deleted`); }

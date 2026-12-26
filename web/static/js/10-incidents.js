@@ -52,7 +52,7 @@ function incTabsHTML(count){
 }
 function inboxRowHTML(i, where){
   const [cls, label] = sevOf(i);
-  return html`<button class="inc btn" data-act="inc" data-arg="${i.id}" ${i.id === S.inc ? html`aria-current="true"` : ''}><div class="t1">${sevIcon(i)}<span class="sev ${cls}">${label}</span><span>· <span data-inc-ago="${i.id}">${i.ago}</span></span>${muteHTML(i, true)}</div><div class="ttl">${i.title}</div><div class="h">${where}</div></button>`;
+  return html`<button class="inc btn" data-act="inc" data-arg="${i.id}" ${i.id === S.inc ? html`aria-current="true"` : ''}><div class="t1">${sevIcon(i)}<span class="sev ${cls}">${label}</span><span>· <span data-inc-ago="${i.id}">${i.ago}</span></span>${i.held ? heldMark(i.held) : muteHTML(i, true)}</div><div class="ttl">${i.title}</div><div class="h">${where}</div></button>`;
 }
 function renderIncidents(){
   if (!DEMO) return hubIncidentsHTML();

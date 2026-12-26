@@ -1,4 +1,14 @@
 /* ───────── Events ───────── */
+function paintQuiet(){   // no re-render: the button stays the same element, so its hover background never drops out
+  const b = document.querySelector('.as-q');
+  if (b){
+    const still = lastInput === 'key' || reduced() || ROOT.classList.contains('still');
+    if (still) b.classList.add('instant');
+    b.setAttribute('aria-pressed', String(AL.quiet)); b.title = AL.quiet ? 'Turn quiet hours off' : 'Turn quiet hours on'; syncQuietWidth();
+    if (still){ void b.offsetWidth; b.classList.remove('instant'); }
+  }
+  document.querySelectorAll('.agrp[data-u]').forEach(g => { setHTML(g.querySelector('span'), routeLine(g.dataset.u)); });
+}
 const ACT = {
   nav: navTo,
   scope: g => {
@@ -56,17 +66,8 @@ const ACT = {
   atab: k => { AL.tab = k; AL.menu = false; render(); },
   aurg: u => { const r = rById(AL.rule); if (!r || r.urg === u) return; r.urg = u; saveAlerts(); render(); },
   aquiet: () => {
-    // No re-render: the button stays the same element, so its hover background never drops out. Only the lines that
-    // quote quiet hours are rewritten in place; the switch and its word animate on their own (see .q-t).
     AL.quiet = !AL.quiet;
-    const b = document.querySelector('.as-q');
-    if (b){
-      const still = lastInput === 'key' || reduced() || ROOT.classList.contains('still');
-      if (still) b.classList.add('instant');
-      b.setAttribute('aria-pressed', String(AL.quiet)); b.title = AL.quiet ? 'Turn quiet hours off' : 'Turn quiet hours on'; syncQuietWidth();
-      if (still){ void b.offsetWidth; b.classList.remove('instant'); }
-    }
-    document.querySelectorAll('.agrp[data-u]').forEach(g => { setHTML(g.querySelector('span'), routeLine(g.dataset.u)); });
+    paintQuiet();
     const r = rById(AL.rule), dest = document.getElementById('adest'); if (r && dest) setHTML(dest, destHTML(r));
   },
   amenu: () => aMenu(!AL.menu),
@@ -197,14 +198,14 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (msheetOpen()){ if (e.key === 'Escape'){ e.preventDefault(); closeMobileSheet(); } if (e.key === 'Tab') trapTab(e, msheetScrim); return; }   // Tab stays in the sheet (b9)
-  if (AL.menu && S.route === 'alerts'){
+  if (AL.menu){
     const items = [...document.querySelectorAll('.amenu [role=menuitem]')];
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); const idx = items.indexOf(document.activeElement); items[(idx + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus(); return; }
   }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
   if (S.route === 'logs' && !typing && e.key === '/'){ e.preventDefault(); document.getElementById('lq')?.focus(); return; }
-  if (S.route === 'alerts' && e.key === 'Escape' && AL.menu){ aMenu(false); return; }
+  if (e.key === 'Escape' && AL.menu){ aMenu(false); return; }
   if ((S.route === 'uptime' || S.route === 'alerts') && e.key === 'Escape' && !typing && document.querySelector('.usplit[data-open]') && getComputedStyle(document.querySelector('.udet')).position === 'absolute'){ closeDrawer(); return; }
   if (S.route === 'logs' && e.key === 'Escape' && !typing && L.around){ leaveAround(); return; }   // back to the filtered lines first
   if (S.route === 'logs' && e.key === 'Escape' && !typing && L.open){ document.querySelector('.lx')?.remove(); document.querySelector('.lrow.open')?.classList.remove('open'); document.querySelector('.lrow[aria-expanded=true]')?.setAttribute('aria-expanded', 'false'); L.open = null; return; }

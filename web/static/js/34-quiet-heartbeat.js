@@ -1,0 +1,149 @@
+const quietSettings = () => STORE.state.settings ?? {};
+function quietSay({quiet_start: start, quiet_end: end, digest_time: digest}){
+  return start === end ? 'The same start and end means no quiet hours.' : `From ${start} to ${end}, Wake me up still rings. Tell me today alerts arrive together in one summary at ${digest}.`;
+}
+function pushText(urgency){
+  const {quiet_enabled, quiet_start: start, quiet_end: end, digest_time: digest} = DEMO ? {} : quietSettings();
+  if (urgency === 'wake') return 'Pushes the moment it fires, day or night.';
+  return quiet_enabled && start !== end ? `Pushes the moment it fires. From ${start} to ${end} it waits for the ${digest} summary.` : 'Pushes the moment it fires.';
+}
+function routeWhen(urgency){
+  const {quiet_enabled, quiet_start: start, quiet_end: end, digest_time: digest} = quietSettings();
+  if (!quiet_enabled || start === end) return `pushes ${urgency === 'wake' ? 'day or night' : 'right away'}`;
+  return urgency === 'wake' ? 'pushes day or night, quiet hours too' : `${start}–${end} waits for the ${digest} summary`;
+}
+function hubQuietHTML(){
+  const {quiet_start: start, quiet_end: end} = quietSettings(), hours = `${start}–${end}`;
+  if (!CAN_WRITE) return html`<span class="as-i">Quiet hours <span class="mu">${AL.quiet ? hours : 'off'}</span></span>`;
+  return html`${quietSwitchHTML(hours)}<button class="as-qe chart-act btn" data-act="qedit" aria-label="Edit quiet hours">Edit</button>`;
+}
+async function hubQuiet(){
+  const sending = AL.quietWant != null;
+  AL.quietWant = AL.quiet = !AL.quiet;
+  paintQuiet();
+  if (sending) return;
+  try {
+    let sent;
+    do {
+      sent = AL.quietWant;
+      await STORE.request('PATCH', '/hub/settings', {quiet_enabled: sent});
+    } while (AL.quietWant !== sent);
+    await STORE.refresh(['settings']);
+    toast(sent ? quietSay(quietSettings()) : 'Quiet hours off. Alerts push as they happen.', {duration: 8000});
+  } catch (error) { showError(error); }
+  delete AL.quietWant;
+  AL.quiet = !!quietSettings().quiet_enabled;
+  render();
+}
+function openQuietHours(){
+  const ui = sheet('Quiet hours', 'Wake me up still rings. The rest waits for one summary.'), {$, alive} = ui;
+  const old = quietSettings(), keys = ['quiet_start', 'quiet_end', 'digest_time'];
+  const time = (key, label) => html`<div class="m-sec"><label for="q-${key}">${label}</label><input class="m-inp mono" id="q-${key}" type="time" value="${old[key]}"></div>`;
+  ui.paint(html`
+    <label class="m-chk"><input type="checkbox" id="q-on" ${old.quiet_enabled ? html`checked` : ''}><span>Quiet hours on</span></label>
+    <div class="m-grid">${time('quiet_start', 'From')}${time('quiet_end', 'To')}</div>
+    ${time('digest_time', 'Summary at')}
+    <p class="m-info" id="q-say"></p>
+    <p class="m-note">Times are in the hub’s time zone, ${hubZone()}.</p>
+    <div class="m-foot"><span class="sp"></span><button class="ghost btn" id="q-cancel">Cancel</button><button class="ghost primary btn" id="q-save">Save</button></div>`, '#q-on');
+  const values = () => ({quiet_enabled: $('#q-on').checked, ...Object.fromEntries(keys.map(key => [key, $(`#q-${key}`).value]))});
+  const sync = () => {
+    const v = values(), filled = keys.every(key => v[key]);
+    $('#q-say').textContent = filled ? quietSay(v) : 'Fill in all three times.';
+    $('#q-save').disabled = !filled;
+  };
+  ui.body.oninput = sync;
+  sync();
+  $('#q-cancel').onclick = closeModal;
+  $('#q-save').onclick = async e => {
+    const button = e.currentTarget, changed = Object.fromEntries(Object.entries(values()).filter(([key, value]) => value !== old[key]));
+    if (!Object.keys(changed).length) return closeModal();
+    button.disabled = true;
+    try { await STORE.request('PATCH', '/hub/settings', changed); }
+    catch (error) {
+      button.disabled = false;
+      return showError(error, {button, inputs: Object.fromEntries(keys.map(key => [key, $(`#q-${key}`)]))});
+    }
+    await STORE.refresh(['settings']);
+    if (alive()) closeModal();
+    const now = quietSettings();
+    toast(now.quiet_enabled ? quietSay(now) : 'Saved. Quiet hours are off.', {duration: 8000});
+  };
+}
+
+function heartbeatState(){
+  const beat = STORE.state.hub?.heartbeat ?? {}, settings = STORE.state.settings ?? {};
+  const set = !!beat.configured;
+  if (!set) return {set, short: 'not set up', text: 'No URL saved yet, so nobody is told if this hub dies.'};
+  if (settings.heartbeat_needs_reentry) return {set, bad: true, short: 'URL cannot be read', text: 'The saved URL cannot be read. Add it again.'};
+  if (WITHHELD[beat.skipped_reason]) return {set, bad: true, short: 'held back', text: `The hub is holding it back. ${WITHHELD[beat.skipped_reason]}`};
+  if (beat.last_error) return {set, bad: true, short: 'failing', text: `The last call failed, ${agoOf(beat.last_error_at)}. ${sendProblem(beat.last_error, 'heartbeat')}`};
+  if (!beat.last_ok_at) return {set, short: 'waiting', text: 'The first call goes out within a minute.'};
+  return {set, short: clockText(Date.parse(beat.last_ok_at), hubZone()).slice(0, 5), text: `Last call ${agoOf(beat.last_ok_at)}`};
+}
+function hubHeartbeatLineHTML(){
+  const {bad, short} = heartbeatState();
+  return html`<button class="as-hb btn${bad ? ' warn-ink' : ' mu'}" data-act="hbopen">${bad ? ICON.warn : ''}Heartbeat · ${short}</button>`;
+}
+function beatTestHTML(){
+  const test = AL.beat;
+  if (!test) return '';
+  if (test.busy) return html`<span class="mu">Sending a test…</span>`;
+  if (test.refused) return html`<span class="warn-ink">${test.refused}</span>`;
+  return resultHTML(test.ok, `test ${agoOf(test.tested_at)}`, test.ok ? 'The service took the call.' : sendProblem(test.error ?? 'unknown', 'heartbeat'));
+}
+function hubBeatRowHTML(){
+  const {set, bad, text} = heartbeatState();
+  return html`<h3 class="a-sub">hostwatch itself</h3>
+    <div class="a-mrow a-hb"><div><b>Heartbeat</b><span class="mu">Tells you when this hub itself is down: it calls your URL every minute, and that service warns you when the calls stop.</span></div>
+    <div class="a-res" role="status"><span class="${bad ? 'warn-ink' : 'mu'}">${text}</span>${beatTestHTML()}</div>
+    <div>${CAN_WRITE ? html`<span class="u-acts"><button class="ghost btn" data-act="hbedit">${set ? 'Change URL' : 'Add URL'}</button>${set ? html`<button class="ghost btn a-test" data-act="hbtest"${AL.beat?.busy ? html` data-busy aria-busy="true"` : ''}>${AL.beat?.busy ? 'Sending…' : 'Send test'}</button>` : ''}</span>` : ''}</div></div>`;
+}
+async function hubBeatTest(){
+  if (AL.beat?.busy) return;
+  AL.beat = {busy: true};
+  render();
+  try { AL.beat = await STORE.request('POST', '/hub/heartbeat/test'); }
+  catch (error) {
+    const why = {heartbeat_not_configured: 'No URL is saved.', secret_needs_reentry: 'The saved URL cannot be read. Add it again.'};
+    AL.beat = {refused: why[error.code] ?? error.message};
+  }
+  render();
+}
+function openHeartbeat(){
+  const ui = sheet('Heartbeat URL', 'From a service outside, such as healthchecks.io, that expects a call every minute and warns you when the calls stop.'), {$, alive} = ui;
+  const {set} = heartbeatState();
+  ui.paint(html`
+    <div class="m-sec"><label for="hb-url">URL to call</label><input class="m-inp mono" id="hb-url" type="url" placeholder="https://hc-ping.com/your-code" autocomplete="off" ${AS_TYPED}></div>
+    <p class="m-note">Saved encrypted. hostwatch never shows it again.</p>
+    <div class="m-foot">${set ? html`<button class="ghost danger btn" id="hb-remove">Remove URL</button>` : ''}<span class="sp"></span><button class="ghost btn" id="hb-cancel">Cancel</button><button class="ghost primary btn" id="hb-save">Save</button></div>`, '#hb-url');
+  const save = async url => {
+    await STORE.request('PATCH', '/hub/settings', {heartbeat_url: url});
+    delete AL.beat;
+    await STORE.refresh(['hub', 'settings']);
+    if (alive()) closeModal();
+  };
+  $('#hb-cancel').onclick = closeModal;
+  ui.body.onkeydown = e => { if (e.key === 'Enter' && e.target.id === 'hb-url'){ e.preventDefault(); $('#hb-save').click(); } };
+  $('#hb-save').onclick = async e => {
+    const button = e.currentTarget, input = $('#hb-url'), url = input.value.trim();
+    if (!url) return fieldErr(input, 'Paste the URL the service gave you.');
+    button.disabled = true;
+    try { await save(url); }
+    catch (error) {
+      button.disabled = false;
+      if (error.code === 'target_blocked' && STORE.state.settings?.allow_private_targets === false && refusedAs('http', url) === 'private') error.fields?.forEach(f => { f.message += ` ${REFUSALS.private} ${PRIVATE_NOTE}`; });
+      return showError(error, {button, inputs: {heartbeat_url: input}});
+    }
+    toast('Saved. Press Send test to check it.');
+  };
+  if (set) $('#hb-remove').onclick = () => confirmIn(ui, {id: 'hb-remove', keep: 'Keep URL', remove: 'Remove URL',
+    text: html`<b>Remove the heartbeat URL?</b> Nobody is told if this hub dies. The service will report it as down until you remove the check there.`,
+    run: async () => { await save(null); toast('Removed the heartbeat URL'); }});
+}
+function openBeat(){
+  AL.tab = 'channels';
+  if (S.route === 'alerts') return render();
+  if (!heartbeatState().set && CAN_WRITE) addEventListener('hashchange', openHeartbeat, {once: true});
+  go('#/alerts');
+}

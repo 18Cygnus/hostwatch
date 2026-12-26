@@ -399,11 +399,11 @@ test('FR_UI_03 U4_8 offline, nothing can be changed and it says why', async (t) 
   assert.equal(a.hub.calls.filter((c) => /^(POST|PUT) \/api\/v1\/incidents/.test(c.key)).length, 0);
 });
 
-test('FR_UI_01 U4_9 the release screen has no On call, Mute or sample data, and links in from a host and the palette', async (t) => {
+test('FR_UI_01 U4_9 the release screen has no On call or sample data, and links in from a host and the palette', async (t) => {
   const first = incident('disk', { title: 'web-1 disk at 93%' });
   const a = await open(t, { incidents: [first] });
   await a.story('web-1 disk at 93%');
-  assert.doesNotMatch(a.app.document.body.textContent, /on call|no one on call|mute|db-primary|Dimas/i);
+  assert.doesNotMatch(a.app.document.body.textContent, /on call|no one on call|db-primary|Dimas/i);
   assert.equal(a.$('[data-act=incmute]'), null);
   await a.app.go('#/overview/hst_web-1');
   await until(() => a.$('.inc-link'), 'the banner');
