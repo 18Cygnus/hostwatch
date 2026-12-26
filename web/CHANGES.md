@@ -303,7 +303,7 @@ ARY-91, S2: the grey hint of the password field is not shown while that field sh
 +@container story (max-width: 600px){.actbar .btns.steady{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.actbar .btns.steady>.btn{padding:0 4px}.steady [data-arg=ack]{grid-column:1}.steady .amute-wrap{grid-column:2}.steady [data-arg=resolved],.steady [data-arg=open]{grid-column:3}.steady .amute-wrap>.btn{width:100%;height:100%}.steady .amenu{left:calc(50% - 118px)}}
 +@container story (max-width: 330px){.actbar .btns.steady{grid-template-columns:minmax(0,1fr);width:100%}.actbar .btns.steady>*{grid-column:1}.steady .amute-wrap>.btn{min-height:36px}.steady .amenu{left:0;width:100%}}
 +@media (max-width:640px){.mutes{margin:-2px 14px 6px}.ilist .mutes{margin:2px 0}.split2.m-story:has(.steady),.split2.m-story .story:has(.steady){min-height:100%}.dhead .actions{position:relative}.dhead .amute-wrap{position:static}}
-+@container upage (max-width: 760px){.astat:has(.as-qe,.as-qv){overflow-x:auto;scrollbar-width:none}.astat:has(.as-qe,.as-qv)>.as-i:first-child{order:-2}.astat .as-q,.astat .as-qe,.astat .as-qv{order:-1}.astat .as-qe{margin-left:-6px}}
++@container upage (max-width: 760px){.astat:has(.as-qe,.as-qv){overflow-x:auto;scrollbar-width:none}.astat:has(.as-qe,.as-qv)>.as-i:first-child{order:-2}.astat .as-q,.astat .as-qe,.astat .as-qv{order:-1}.astat .as-qe{margin-left:-6px}.astat>.as-hb.mu{display:none}.astat>.as-hb.warn-ink{order:-2;margin-left:0;min-height:44px}}
 ```
 ARY-34, mute, maintenance, quiet hours and the heartbeat (the last rules of the hunk above): a line under the four numbers and in the inbox says what is muted, only while something is, and cuts the name before the time; the action bar of an incident keeps its buttons where they are when a sentence appears or Acknowledge leaves, and stands them in one column where three do not fit; the mute menu opens upwards from that bar. Every new selector is one only the hub's markup has. IDs: FR-ALERT-08, FR-ALERT-09, FR-ALERT-10, FR-HUB-05, FR-UI-08.
 
@@ -401,6 +401,10 @@ The `backup_stale` banner says "Backups to S3 are stale" when the hub's own last
 While S3 is on, Backups has a second state block under the one about the backup on the hub (`js/31-backups.js`): whether the last copy arrived, why not and what to do, the bucket, address and folder, and the hub's bucket warning, of which the first sentence stays in sight and the rest opens. It takes the warning icon only when a copy failed, is stale or old, needs the secret again or old copies could not be removed. A cause the alert has words for is named in the same words. With no copy on record the block says the hub knows of none in S3, not that there is none, since a restore or a change of place makes the hub forget copies the bucket still has. The sentence about one disk leaves once a copy has arrived. There is still no S3 form. The API gives no time of an upload, so a copy is named by the time its backup was made. IDs: FR-ALERT-13, FR-BACKUP-05, FR-UI-04.
 
 One style rule is new, for that warning: the triangle of the summary stands in the icon column, so the sentence stays on one line at 390 px, and on touch it is 44 px tall without moving what is around it (`css/app.css`). A backup that starts holds the height of both state blocks. IDs: FR-UI-08, FR-UI-13.
+
+## A heartbeat in trouble on a phone
+
+Below 760 px of page width the status line of Alert rules drops a healthy heartbeat, and one in trouble stands beside the firing count, 44 px tall to tap. It was at the far end of a line that scrolls sideways. IDs: FR-HUB-05, FR-UI-08.
 
 ## New files
 

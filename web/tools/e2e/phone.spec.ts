@@ -1175,3 +1175,53 @@ test('FR_UI_08 ARY_91 S9 the four numbers of a check stand two by two on a phone
     await close(page);
   }
 });
+
+test('FR_UI_08 FR_HUB_05 ARY101_N8 a phone shows a heartbeat in trouble whole beside the firing count, and a healthy one takes no room', async ({ browser }) => {
+  const page = await open(browser, 360);
+  await signIn(page);
+  const soon = new Date(Date.now() + 3600_000).toISOString(), ago = new Date(Date.now() - 3600_000).toISOString();
+  let beat: object = {}, settings: object = {}, off = false;
+  await fleetOf(page, [host('web-1')]);
+  await served(page, /\/api\/v1\/hub\/status$/, (body) => (body.heartbeat = { configured: true, ...beat }));
+  await served(page, /\/api\/v1\/hub\/settings$/, (body) => Object.assign(body, { quiet_enabled: true, heartbeat_url_set: true, heartbeat_needs_reentry: false, ...settings }));
+  await served(page, /\/api\/v1\/alert-rules(\?.*)?$/, (body) => {
+    body.items.forEach((rule: any) => Object.assign(rule.status, { state: 'ok', firing: [] }));
+    body.items.filter((rule: any) => rule.kind === 'metric_threshold').slice(0, 3).forEach((rule: any) => Object.assign(rule, { urgency: 'today', enabled: true, status: { ...rule.status, state: 'firing', firing: [{ subject_type: 'host', subject_name: 'web-1', since: ago }] } }));
+    if (off) body.items.forEach((rule: any) => (rule.enabled = false));
+  });
+  await served(page, /\/api\/v1\/silences(\?.*)?$/, (body) => (body.items = [1, 2, 3].map((n) => ({ id: `sil_${n}`, rule: null, host: { id: 'hst_web-1', name: 'web-1' }, incident_id: null, starts_at: ago, ends_at: soon, reason: null, created_by: { id: 'usr_1', display_name: 'Grace' }, created_at: ago, ended_at: null, active: true }))));
+  await served(page, /\/api\/v1\/maintenance-windows(\?.*)?$/, (body) => (body.items = [{ id: 'mnt_w', name: 'w', kind: 'once', starts_at: ago, ends_at: soon, affects: { rules: '*', hosts: ['hst_web-1'] }, enabled: true, active_now: true, next_runs: [{ starts_at: ago, ends_at: soon }], created_by: null, created_at: ago, updated_at: ago }]));
+  const states = [
+    ['failing', { last_error: 'http_4xx (404)', last_error_at: ago }, {}, '3 firing'],
+    ['URL cannot be read', {}, { heartbeat_needs_reentry: true }, '3 firing'],
+    ['URL cannot be read', {}, { heartbeat_needs_reentry: true }, 'rules off'],
+    ['held back', { skipped_reason: 'database_failing' }, {}, '3 firing'],
+    ['no recent call', { last_ok_at: ago }, {}, '3 firing'],
+    ['healthy', { last_ok_at: new Date().toISOString() }, {}, '3 firing'],
+  ] as const;
+  for (const [name, seen, set, count] of states) {
+    [beat, settings, off] = [seen, set, count === 'rules off'];
+    await page.setViewportSize({ width: 360, height: 844 });
+    await visit(page, 'alerts');
+    const chip = page.locator('#astat .as-hb');
+    await expect(page.locator('#astat .a-mute')).toBeVisible();
+    await expect(page.locator('#astat > .as-i:first-child')).toContainText(count);
+    await expect(page.locator('#astat .as-qe')).toBeAttached();
+    await expect(chip).toContainText(name === 'healthy' ? /Heartbeat · \d\d:\d\d/ : `Heartbeat · ${name}`);
+    for (const width of [360, 390, 414]) {
+      await page.setViewportSize({ width, height: 844 });
+      if (name === 'healthy') {
+        await expect(chip).toBeHidden();
+        continue;
+      }
+      const [said, shown] = await page.locator('#astat > .as-i:first-child, #astat > .as-hb').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON()));
+      expect.soft(shown.left - said.right, `${width} ${name}: beside the count`).toBeGreaterThanOrEqual(0);
+      expect.soft(shown.left - said.right, `${width} ${name}: beside the count`).toBeLessThanOrEqual(12);
+      expect.soft(shown.right, `${width} ${name}: inside the screen`).toBeLessThanOrEqual(width);
+      expect.soft(shown.height, `${width} ${name}: big enough to tap`).toBeGreaterThanOrEqual(43);
+      expect.soft(await overflow(page, '#astat > .as-hb'), `${width} ${name}: whole`).toBeLessThanOrEqual(0);
+      expect.soft(await page.locator('#astat').evaluate((e) => e.scrollLeft), `${width} ${name}: unscrolled`).toBe(0);
+    }
+  }
+  await close(page);
+});
