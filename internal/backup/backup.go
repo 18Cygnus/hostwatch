@@ -408,10 +408,20 @@ func (s *Service) mark(ctx context.Context, dir string, fresh bool) error {
 		}); err != nil {
 			return err
 		}
+		expected := false
 		for _, row := range rows {
-			if filepath.Dir(s.resolve(row.Path)) == dir {
-				return fmt.Errorf("%s: %w", dir, errUnmarked)
+			archive := s.resolve(row.Path)
+			if filepath.Dir(archive) != dir {
+				continue
 			}
+			if _, err := os.Lstat(archive); err == nil {
+				expected = false
+				break
+			}
+			expected = true
+		}
+		if expected {
+			return fmt.Errorf("%s: %w", dir, errUnmarked)
 		}
 	}
 	return os.WriteFile(path, nil, 0o600)
