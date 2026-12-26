@@ -247,7 +247,8 @@ function sendProblem(error, kind) {
     tls_failed: 'The secure connection failed. Check the server’s certificate.',
     blocked_target: 'The hub does not connect to this address. Use one it is allowed to reach.',
     http_3xx: 'The address redirects elsewhere. Use the final address.',
-    http_4xx: status === '429' ? 'The service is getting too many messages. Wait a minute, then test again.' : refused[/** @type {keyof typeof refused} */ (kind)],
+    http_4xx: status === '429' ? 'The service is getting too many messages. Wait a minute, then test again.'
+      : status === '408' ? 'The service timed out. Test again later.' : refused[/** @type {keyof typeof refused} */ (kind)],
     http_5xx: 'The service had an error. Test again later.',
   }[code] ?? `The message was not sent: ${code}.`;
   return status ? `${said} (HTTP ${status})` : said;
