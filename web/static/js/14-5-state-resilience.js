@@ -68,7 +68,11 @@ function syncReadOnly(root = document){
     else { b.dataset.title0 ? b.title = b.dataset.title0 : b.removeAttribute('title'); delete b.dataset.title0; b.removeAttribute('aria-disabled'); }
   });
 }
-document.addEventListener('click', e => { if (e.target.closest?.('[aria-disabled=true]')){ e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+document.addEventListener('click', e => {
+  const off = e.target.closest?.('[aria-disabled=true]'); if (!off) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (off.title && off.closest('#modal-scrim')) toast(off.title);
+}, true);
 function placeBanner(){
   const box = document.getElementById('dstate'), main = box?.parentElement; if (!main) return;
   const ab = !box.hidden && document.querySelector('#view .actbar');
