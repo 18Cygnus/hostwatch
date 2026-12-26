@@ -36,9 +36,29 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +  :where(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.t-act,.t-x,.ach.ed){position:relative}   /* :where: zero specificity, so anything already positioned keeps its own value */
 +  :is(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.lq-x,.u-close,.sort-at,.t-act,.t-x,.ach.ed)::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
 ```
+ARY-91, S6: the foot of the sidebar is tighter around the account name, so a name such as Dimas Pratama is whole; a longer one still ends in an ellipsis and is in the title. The two buttons stay 10 px apart, so neither loses click area. IDs: FR-UI-01.
+
+```diff css/app.css
+-[data-side=collapsed] .side-foot .tune-btn{margin-left:0}
++[data-side=collapsed] .side-foot .tune-btn{margin:0}
+```
+```diff css/app.css
+-.side-foot .tune-btn{margin-left:auto}
++.side-foot .tune-btn{margin:0 4px 0 auto}
+```
+```diff css/app.css
+-.side-foot{margin-top:auto;display:flex;align-items:center;gap:10px;padding:12px 6px 2px;border-top:1px solid var(--line)}
++.side-foot{margin-top:auto;display:flex;align-items:center;gap:6px;padding:12px 0 2px;border-top:1px solid var(--line)}
+```
 ```diff css/app.css
 -.theme-btn{margin-left:auto;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
 +.theme-btn{flex:none;margin-left:auto;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
+```
+ARY-91, S8: on the Channels tab the button at the top is Add channel and the second button under the heading is gone. The button is as wide on both tabs, so the tabs beside it do not move under the pointer. IDs: FR-ALERT-11, FR-UI-08. On a phone the scope beside the title gives way with an ellipsis, so the button stays on the title’s line with any scope (the `.crumb` rule in the hunk of the phone header).
+
+```diff css/app.css
+-.top-acts .ghost svg{width:14px;height:14px}
++.top-acts .ghost svg{width:14px;height:14px}.top-acts .atabs~.primary{min-width:128px;justify-content:center}
 ```
 ```diff css/app.css
 +.nohb.quiet{background:var(--panel);box-shadow:inset 0 0 0 1px var(--line-2),0 0 0 4px var(--bg);color:var(--muted)}.nohb.quiet svg{color:var(--faint)}.nohb.quiet .sep{background:var(--line-2)}
@@ -79,8 +99,21 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 ```diff css/app.css
 +.dhead h1 .nb{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
 ```
+ARY-91, S3: the tab says Acknowledged at every width and the short word is gone. The inbox is 340 px on every two-column width with the sidebar as it starts there; only with the sidebar opened by hand below 802 px does it give way, down to 300 px (999 in all three tabs then overflows by up to 11 px below 780 px), and the tabs have less padding, so 999 in each still fits down to a 360 px phone. IDs: FR-INC-08, FR-UI-08.
+
+```diff css/app.css
+-.split2{display:grid;grid-template-columns:clamp(300px,40%,340px) minmax(0,1fr);height:100%}   /* 340 on desktop; the inbox gives way first on a tablet */
++.split2{display:grid;grid-template-columns:clamp(300px,100% - 230px,340px) minmax(0,1fr);height:100%}.ilist .tabs button{padding:0 2px;gap:5px}
+```
+```diff css/app.css
+-.tabs .t-s{display:none}
+-@container ilist (max-width: 340px){.ilist .tabs button{padding:0 8px}.ilist .tabs .t-l{display:none}.ilist .tabs .t-s{display:inline}}
+```
+ARY-91, S9: at 480 px and below, the four numbers of a check stand two by two, so Certificate is not alone on a second row. A check without a certificate keeps its three in one row. IDs: FR-CHECK-08, FR-UI-08.
+
 ```diff css/app.css
 -.u-sec .warn-ink{color:var(--warn-ink)}
++@media (max-width:480px){.udet .facts.u-facts:has(>:nth-child(4)){display:grid;grid-template-columns:1fr 1fr;gap:14px 28px}}
 +.warn-ink{color:var(--warn-ink)}.a-mrow .warn-ink{font-size:12px}
 ```
 ```diff css/app.css
@@ -98,19 +131,31 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 ```diff css/app.css
 +.u-narrow{display:none}
 ```
+ARY-91, S1 and S4: in a rule sentence the word before a value, the value and the dot after it are one group (`sentHTML`), so they break to the next line together and a long name wraps inside its group, with the dot on the line of its last words. IDs: FR-UI-01, FR-UI-08.
+
+```diff css/app.css
++.a-unit{display:inline-flex;align-items:baseline;max-width:100%}.a-unit>.s-w{white-space:pre}.a-unit>.ach{min-width:0;position:relative;top:-1px}.a-unit{line-height:24px}.a-unit>.ach+.s-w{align-self:flex-end;margin-bottom:1px}
+```
 ```diff css/app.css
 +.a-sent-ed .ach:not(.ed){height:auto;min-height:24px;max-width:100%;line-height:24px;overflow-wrap:anywhere}
 ```
+ARY-91, S7: the empty test result of the New channel dialog takes no room. It stays in the page, so a screen reader still hears the result when it comes. IDs: FR-NOTIF-03.
+
 ```diff css/app.css
 -.a-urg{width:100%}.a-urg .btn{flex:1}
+-.a-dest{display:flex;flex-direction:column;gap:3px;margin-top:10px;font-size:13px}.a-dest .mu{font-size:12px}
 +.a-urg{width:100%}.a-urg .btn{flex:1;justify-content:center;text-align:center}
++.a-dest{display:flex;flex-direction:column;gap:3px;margin-top:10px;font-size:13px}.a-dest .mu{font-size:12px}#ch-result:empty{margin-top:-14px}
 ```
 ```diff css/app.css
 -.a-todo{font-size:13px;line-height:1.6;color:var(--body);padding:10px 12px;border-radius:10px;background:var(--raise)}
 +.a-todo{white-space:pre-wrap;font-size:13px;line-height:1.6;color:var(--body);padding:10px 12px;border-radius:10px;background:var(--raise)}
 ```
+ARY-91, S5: at 480 px and below, Send to of a rule lists one channel to a row, so a long name cannot push its neighbour out of line. IDs: FR-ALERT-11, FR-UI-08.
+
 ```diff css/app.css
 +.a-guard,.a-dest,.m-warn,.m-err,.m-info{overflow-wrap:anywhere}.m-chk,.m-chk span,.set-lbl{min-width:0;overflow-wrap:anywhere}.set-row>.ghost{flex:none;white-space:nowrap}@media (max-width:640px){@container ulist (max-width: 520px){.arow{height:auto;min-height:50px;padding-block:7px}.a-name b{white-space:normal}.a-nm,.a-last{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}}}
++@media (max-width:480px){#re-ch{flex-direction:column}}
 ```
 The next hunk is ARY-90: a select list is 364 px high at most, not 240, so the seven reminder intervals show on a touch phone, and `js/18-custom-themed-select.js` caps the list to the room above or below its button and opens to the side with more of it. IDs: FR-ALERT-06, FR-UI-08.
 
@@ -136,13 +181,15 @@ The U3 hunks go on.
 Reason: a script or the stylesheet that fails to load must not leave a blank or unstyled page without a word. `index.html` carries one sentence; `boot.js` removes it once everything before it ran and the styles applied, and the stylesheet keeps it invisible for the first 4 seconds. IDs: FR-UI-04.
 
 ```diff css/app.css
-+  .top:has(.atabs){flex-wrap:wrap;padding-top:calc(env(safe-area-inset-top,0px) + 7px)}.top:has(.atabs) .crumb{margin-right:auto}.top:has(.atabs) .top-acts{display:contents}
++  .top:has(.atabs){flex-wrap:wrap;padding-top:calc(env(safe-area-inset-top,0px) + 7px)}.top:has(.atabs) .crumb{flex:1 1 0}.top:has(.atabs) .top-acts{display:contents}
 +  .top-acts .seg.atabs{display:flex;order:1;flex:1 0 100%;margin-bottom:8px}.top-acts .seg.atabs .btn{flex:1;justify-content:center;text-align:center}
 ```
 ```diff css/app.css
 -  .strip.ustrip{grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 14px}
 +  .strip.ustrip{grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 14px}.ustrip .stat:nth-child(2n){border-right:0}.ustrip .stat:nth-child(-n+2){border-bottom:1px solid var(--line)}
 ```
+ARY-91, S2: the grey hint of the password field is not shown while that field shows its error, which says the same. IDs: FR-SETUP-03, FR-USER-02.
+
 ```diff css/app.css
 +.boot-fail{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;z-index:200;visibility:hidden;animation:boot-fail 0s 4s forwards}
 +@keyframes boot-fail{to{visibility:visible}}
@@ -157,7 +204,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +:where(.gate) code{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11.5px;color:var(--body);overflow-wrap:anywhere}
 +.gate .gate-key{font-size:14px;line-height:1.75;letter-spacing:.04em}
 +.gate-row{display:flex;gap:8px;flex-wrap:wrap}
-+.gate .m-sec{position:relative}
++.gate .m-sec{position:relative}#g-password[aria-invalid=true]~p:not(.m-ferr){display:none}
 +.gate-show{position:absolute;right:0;top:0;font-size:12px;line-height:16px;color:var(--muted)}
 +.gate .gate-wide{justify-content:center;width:100%;min-height:34px}
 +@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}.m-body summary{padding:14px 0}.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}}
@@ -199,7 +246,6 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.cmd:active code{background:var(--line)}
 +.sys.poll{display:none;border-bottom-color:var(--line);background:var(--bg);color:var(--muted)}
 +@media (max-width:640px){.sys.poll{display:block}.sys.poll b{color:inherit;font-weight:400}}
-+@container ilist (max-width: 370px){.ilist .tabs.tight button{padding:0 6px;gap:5px}.ilist .tabs.tight .t-l{display:none}.ilist .tabs.tight .t-s{display:inline}}
 ```
 
 ## Alert rules and channels (U6, first part)
@@ -277,6 +323,17 @@ Small repairs of screens that exist, found on a phone. The prototype has none of
 ## Reminder interval (ARY-90)
 
 The rule editor has **Remind again** under **Who to notify**, after **Send to**: a select with Every 15 min, 30 min, 1 h, 4 h, 12 h, 24 h and Don’t repeat, and under it "Reminders stop when you acknowledge the alert. A reminder also names the server’s other open alerts at this level." A stored value outside the list is listed too. A log rule shows neither. An interval that is still the default of its urgency (30 min for Wake me up, 4 h for the others) moves with the urgency, on the rule page, in Edit and in Duplicate; the rule page then says the new one in a toast. The rule page writes the exact interval, such as "Reminds at least every 1 h 30 min until acknowledged". No style changed. IDs: FR-ALERT-06.
+
+## Small fixes (ARY-91): what the desktop baselines show
+
+All 14 Chromium baselines at 1440 px changed, rendered again in the CI image. The style hunks of the fixes are recorded above.
+
+| Screen | Change |
+|---|---|
+| All | The foot of the sidebar is tighter (S6): `on call: Dimas P.` is now whole, and the avatar and the theme button stand 6 px further out. |
+| Alerts | `on any host.` moves to the next line together (S1). New rule is 128 px wide, as wide as Add channel, so the tabs stand 24 px further left (S8). |
+| Incidents | The tab says Acknowledged (S3). |
+| Host detail | Besides the sidebar, a few antialiasing pixels in the line under the host name. |
 
 ## New files
 
