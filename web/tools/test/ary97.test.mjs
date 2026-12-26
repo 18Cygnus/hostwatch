@@ -293,3 +293,16 @@ test('FR_INC_05 ARY97_1 what holds now stands on a line of its own, and the hist
   assert.deepEqual(lines(disk({ current_value: 92.4 }), online()), ['Still above 90%: now 92.4%.', 'It was 90.1% when this opened, and it clears once it stays below 80% for 2 minutes.']);
   assert.deepEqual(lines(disk(), online()), ['Now 85% used.', 'It was 90.1% when this opened, and it clears once it stays below 80% for 2 minutes.']);
 });
+
+test('FR_INC_05 ARY97_5 a sentence that is being selected is left alone', async (t) => {
+  const a = await screen(t);
+  await until(() => a.$('.inc-chart svg'), 'the chart');
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  a.app.window.getSelection().selectAllChildren(a.$('.story .lede'));
+  a.push(92.4);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  assert.match(a.app.window.getSelection().toString(), /^Now 85% used/);
+  a.app.window.getSelection().removeAllRanges();
+  a.push(92.5);
+  await until(() => a.text('.story .lede').includes('now 92.5%'), 'the new reading');
+});

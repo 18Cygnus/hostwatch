@@ -146,7 +146,7 @@ function repaint(el, value){
   if (made && !made.isEqualNode(el)) el.replaceWith(made);
 }
 function paintIncidentNow(){
-  if (DEMO) return;
+  if (DEMO || picksText()) return;
   const rows = new Map(incRows().map(i => [i.id, i]));
   document.querySelectorAll('#view [data-inc-now]').forEach(el => { const i = rows.get(el.dataset.incNow); if (i) repaint(el, nowSuffixHTML(i)); });
   document.querySelectorAll('#view [data-inc-short]').forEach(el => { const i = rows.get(el.dataset.incShort); if (i) repaint(el, shortHTML(i)); });
