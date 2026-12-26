@@ -13,7 +13,8 @@ import (
 const (
 	chartStep   = 300
 	chartPoints = 72
-	chartAfter  = 3600
+	chartLead   = 3600
+	chartTail   = 1800
 
 	timelineLimit = 200
 )
@@ -27,7 +28,32 @@ const incidentCheck = `coalesce(i.check_id, iif(i.subject_type = 'check' AND ins
 const reopenedAt = `iif(i.reopened_count > 0, (SELECT e.ts FROM incident_events e WHERE e.incident_id = i.id AND e.type = 'reopened'
 	ORDER BY e.rowid DESC LIMIT 1), NULL)`
 
-const incidentObject = `json_object('id', i.id,
+const mountOfIncident = `substr(i.dedup_key, nullif(instr(i.dedup_key, '|mount:'), 0) + 7)`
+
+const readAt = `'current_at', strftime(` + rfc3339 + `, `
+
+const liveReading = `CASE
+	WHEN i.rule_kind = 'host_offline' THEN (SELECT json_object(` + readAt + `p.last_seen_at, 'unixepoch'))
+		FROM metrics.host_presence p WHERE p.host_id = i.host_id)
+	WHEN i.rule_kind IN ('check_failing', 'cert_expiry') THEN (SELECT json_object('current_value',
+			iif(i.rule_kind = 'cert_expiry', s.tls_days_left, iif(s.consecutive_failures = 0, s.last_latency_ms, NULL)),
+			` + readAt + `s.last_result_at, 'unixepoch')) FROM metrics.check_state s WHERE s.check_id = i.check_id)
+	WHEN ` + mountOfIncident + ` IS NOT NULL THEN (SELECT json_object('current_value', d.used_pct, ` + readAt + `d.ts, 'unixepoch'))
+		FROM metrics.host_disks_1m d WHERE d.host_id = i.host_id AND d.mount = ` + mountOfIncident + ` AND d.ts <= ?1 + 600
+		ORDER BY d.ts DESC LIMIT 1)
+	WHEN i.rule_kind = 'metric_threshold' THEN (SELECT json_object('current_value',
+			CASE i.metric_key WHEN 'cpu' THEN s.cpu_pct WHEN 'disk' THEN s.disk_used_pct ELSE s.mem_avail_pct END,
+			` + readAt + `s.ts, 'unixepoch')) FROM metrics.host_samples s WHERE s.host_id = i.host_id AND s.ts <= ?1 + 600
+		ORDER BY s.ts DESC LIMIT 1) END`
+
+const clearLevel = `json_object('clear_threshold', CASE r.kind
+		WHEN 'metric_threshold' THEN coalesce(r.params_json ->> 'clear', r.params_json ->> 'threshold')
+		WHEN 'cert_expiry' THEN coalesce(r.params_json ->> 'days_left', 14) END,
+	'clear_for_seconds', iif(r.kind = 'metric_threshold', coalesce(r.params_json ->> 'recover_for_seconds', 120), NULL),
+	'clear_count', CASE r.kind WHEN 'check_failing' THEN coalesce(r.params_json ->> 'recover_count', 2)
+		WHEN 'host_offline' THEN coalesce(r.params_json ->> 'recover_samples', 2) END)`
+
+const incidentObject = `json_patch(json_patch(json_object('id', i.id,
 	'rule', json_object('id', i.rule_id, 'name', coalesce(r.name, i.rule_name), 'kind', i.rule_kind),
 	'urgency', i.urgency, 'severity', i.severity, 'status', i.status, 'subject_type', i.subject_type,
 	'host', json(iif(` + incidentHost + ` IS NULL, 'null', json_object('id', ` + incidentHost + `, 'name', coalesce(h.name, i.host_name, '')))),
@@ -46,7 +72,9 @@ const incidentObject = `json_object('id', i.id,
 			AND coalesce(q.incident_id, i.id) = i.id AND q.ended_at IS NULL AND q.ends_at > ?1
 			AND i.status <> 'resolved'),
 	'suppressed_count', (SELECT count(*) FROM incident_events e WHERE e.incident_id = i.id AND e.type = 'held_back'),
-	'reopened_count', i.reopened_count, 'notify_count', i.notify_count)`
+	'reopened_count', i.reopened_count, 'notify_count', i.notify_count),
+	json_object('mount', ` + mountOfIncident + `)),
+	iif(i.status = 'resolved', '{}', json_patch(coalesce(` + liveReading + `, '{}'), ` + clearLevel + `)))`
 
 const incidentJoins = `LEFT JOIN alert_rules r ON r.id = i.rule_id LEFT JOIN hosts h ON h.id = i.host_id
 	LEFT JOIN checks c ON c.id = i.check_id LEFT JOIN users a ON a.id = i.acked_by LEFT JOIN users s ON s.id = i.resolved_by`
@@ -167,19 +195,32 @@ var chartColumns = map[string]string{"cpu": "cpu_pct", "disk": "disk_used_pct", 
 
 func IncidentChart(ctx context.Context, tx *sqlitex.Tx, now time.Time, incidentID string) (*Chart, error) {
 	var metric, host, check, mount string
-	var since, sampleHours int64
-	c := &Chart{StepSeconds: chartStep, Values: make([]*float64, chartPoints)}
+	var since, until, sampleHours, minuteDays int64
+	c := &Chart{Values: make([]*float64, chartPoints)}
 	if err := tx.QueryRowContext(ctx, `SELECT coalesce(i.metric_key, ''), coalesce(i.host_id, ''), coalesce(i.check_id, ''), i.metric_label, i.note,
-			i.threshold, coalesce(`+reopenedAt+`, i.opened_at), h.retention_samples_hours,
-			coalesce(substr(i.dedup_key, nullif(instr(i.dedup_key, '|mount:'), 0) + 7), '') FROM incidents i, hub_settings h WHERE i.id = ?`, incidentID).
-		Scan(&metric, &host, &check, &c.MetricLabel, &c.Note, &c.Threshold, &since, &sampleHours, &mount); err != nil {
+			i.threshold, coalesce(`+reopenedAt+`, i.opened_at), min(?1, coalesce(i.resolved_at + ?2, ?1)),
+			h.retention_samples_hours, h.retention_rollup_1m_days, coalesce(`+mountOfIncident+`, '')
+		FROM incidents i, hub_settings h WHERE i.id = ?3`, now.Unix(), chartTail, incidentID).
+		Scan(&metric, &host, &check, &c.MetricLabel, &c.Note, &c.Threshold, &since, &until, &sampleHours, &minuteDays, &mount); err != nil {
 		return nil, err
 	}
-	end := min(now.Unix(), since+chartAfter)
-	from := end/chartStep*chartStep + chartStep - chartPoints*chartStep
-	c.BreachedAt, c.From, c.To = time.Unix(since, 0).UTC(), time.Unix(from, 0).UTC(), time.Unix(from+chartPoints*chartStep, 0).UTC()
+	span := func(unit int64) (from, step int64) {
+		step = max(1, (until-since+chartLead+(chartPoints-1)*unit-1)/((chartPoints-1)*unit)) * unit
+		return until/step*step + step - chartPoints*step, step
+	}
+	from, step := span(chartStep)
+	source := Samples
+	switch {
+	case from < now.Unix()-minuteDays*86400:
+		source = HourRollups
+		from, step = span(3600)
+	case from < now.Unix()-sampleHours*3600:
+		source = MinuteRollups
+	}
+	to := from + chartPoints*step
+	c.BreachedAt, c.From, c.To, c.StepSeconds = time.Unix(since, 0).UTC(), time.Unix(from, 0).UTC(), time.Unix(to, 0).UTC(), step
 	for i := range int64(chartPoints) {
-		c.Buckets = append(c.Buckets, time.Unix(from+i*chartStep, 0).UTC())
+		c.Buckets = append(c.Buckets, time.Unix(from+i*step, 0).UTC())
 	}
 	var err error
 	buckets := func(query string, args ...any) error {
@@ -194,27 +235,23 @@ func IncidentChart(ctx context.Context, tx *sqlitex.Tx, now time.Time, incidentI
 	column := chartColumns[metric]
 	if metric == "disk" && mount != "" {
 		if err = buckets(`SELECT (ts - ?3) / ?4, avg(used_pct) FROM metrics.host_disks_1m WHERE host_id = ?1 AND mount = ?2 AND ts >= ?3 AND ts < ?5 GROUP BY 1`,
-			host, mount, from, chartStep, from+chartPoints*chartStep); err != nil || slices.ContainsFunc(c.Values, func(v *float64) bool { return v != nil }) {
+			host, mount, from, step, to); err != nil || slices.ContainsFunc(c.Values, func(v *float64) bool { return v != nil }) {
 			return c, err
 		}
 		c.MetricLabel = new("Fullest disk used %")
 	}
 	switch {
 	case column != "" && host != "":
-		source := Samples
-		if from < now.Unix()-sampleHours*3600 {
-			source = MinuteRollups
-		}
 		var read map[string]Series
-		if read, err = ReadSeries(ctx, tx, source, []string{column}, host, from, chartStep, chartPoints); err == nil {
+		if read, err = ReadSeries(ctx, tx, source, []string{column}, host, from, step, chartPoints); err == nil {
 			c.Values = read[column].Avg
 			if metric == "heartbeat" {
-				perMinute(c.Values, from, now.Unix())
+				perMinute(c.Values, from, step, now.Unix())
 			}
 		}
 	case metric == "check_latency_ms" && check != "":
 		err = buckets(`SELECT (ts - ?2) / ?3, avg(iif(ok, latency_ms, NULL)) FROM check_results WHERE check_id = ?1 AND probe = 'hub' AND ts >= ?2 AND ts < ?4 GROUP BY 1`,
-			check, from, chartStep, from+chartPoints*chartStep)
+			check, from, step, to)
 	}
 	for _, v := range c.Values {
 		if v != nil {
@@ -224,10 +261,10 @@ func IncidentChart(ctx context.Context, tx *sqlitex.Tx, now time.Time, incidentI
 	return nil, err
 }
 
-func perMinute(counts []*float64, from, now int64) {
+func perMinute(counts []*float64, from, step, now int64) {
 	seen := false
 	for i, count := range counts {
-		elapsed := min(chartStep, now-from-int64(i)*chartStep)
+		elapsed := min(step, now-from-int64(i)*step)
 		if elapsed < 60 {
 			counts[i] = nil
 			continue

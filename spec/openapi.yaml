@@ -9209,6 +9209,29 @@ components:
           type: integer
         notify_count:
           type: integer
+        mount:
+          type: string
+          description: The disk of a disk alert. Absent otherwise.
+        current_value:
+          type: number
+          description: The newest reading of what the alert watches, in percent for CPU, disk and available memory, in milliseconds
+            for the response time of a passing check, in days left for a certificate. Absent when the incident is resolved, for a
+            silent host, when the last check failed and when there is no reading.
+        current_at:
+          type: string
+          format: date-time
+          description: When current_value was read. For host_offline, when the host was last heard. For a check, when it last ran.
+            Absent when the incident is resolved.
+        clear_threshold:
+          type: number
+          description: The level at which the alert rule, as it is now, clears. Metric thresholds clear at or beyond clear_threshold
+            of the rule, or its threshold when that is null. A certificate clears with more days left than this.
+        clear_for_seconds:
+          type: integer
+          description: How long a metric threshold has to stay clear.
+        clear_count:
+          type: integer
+          description: Passing checks in a row that clear check_failing, or reports that clear host_offline.
       required:
       - id
       - rule
@@ -9223,7 +9246,8 @@ components:
       - suppressed_count
     IncidentChart:
       type: object
-      description: Last 6 hours around the alert, computed by the hub from the same data as the series endpoint.
+      description: Computed by the hub from the same data as the series endpoint. 72 points, from before the alert until now, or until
+        a little after it was resolved. The step is 300 seconds and grows, in multiples of 300, with the time to cover.
       properties:
         metric_label:
           type:
