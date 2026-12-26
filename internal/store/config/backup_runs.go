@@ -87,7 +87,7 @@ type KeptBackup struct {
 func KeptBackups(ctx context.Context, tx *sqlitex.Tx) ([]KeptBackup, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT b.id, b.trigger, b.app_version, b.local_path, b.schema_version,
 		b.trigger = 'pre_upgrade' AND NOT EXISTS (SELECT 1 FROM backup_runs s WHERE s.trigger = 'scheduled'
-			AND s.status = 'ok' AND s.schema_version > b.schema_version),
+			AND s.status = 'ok' AND s.error IS NOT 'verify_failed' AND s.schema_version > b.schema_version),
 		b.error IS 'verify_failed'
 		FROM backup_runs b WHERE b.status = 'ok' AND b.local_deleted_at IS NULL AND b.local_path IS NOT NULL ORDER BY b.rowid DESC`)
 	if err != nil {
