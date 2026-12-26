@@ -201,6 +201,7 @@ test('FR_INC_05 ARY97_5 the host detail names the incident with what is read now
   await a.app.go('#/hosts/hst_tuf');
   await until(() => a.$('.inc-link'), 'the link');
   assert.match(a.text('.inc-link'), /^Open incident: tuf disk \/ at 90\.1% when it opened, now 85%/);
+  assert.equal(a.$('.inc-link > [data-inc-now]'), null, 'the words wrap as one sentence');
   a.push(84);
   await until(() => /now 84%/.test(a.text('.inc-link')), 'the new reading');
 });
