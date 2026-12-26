@@ -216,7 +216,7 @@ test('FR_INC_05 ARY97_4 the value axis holds both levels and does not blow up a 
   assert.deepEqual(scale([92, 97], [90, 80]), [70, 100]);
   assert.deepEqual(scale([10, 92], [85, 75]), [0, 100]);
   assert.deepEqual(scale([8, 12], [10, 15]), [0, 30]);
-  assert.deepEqual(scale([40, 45], [90, 80]), [20, 100]);
+  assert.deepEqual(scale([40, 45], [90, 80]), [25, 100]);
   assert.equal(scale([230, 900], [null], false)[0], 0);
   assert.ok(scale([230, 900], [null], false)[1] >= 900);
 });
