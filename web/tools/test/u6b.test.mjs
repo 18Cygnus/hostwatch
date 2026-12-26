@@ -477,7 +477,7 @@ test('FR_HUB_05 U6b_5 a failed test and a failed call say why', async (t) => {
   a.hub.beat = { ok: false, latency_ms: 1, http_status: null, error: 'dns_failed' };
   await a.press('[data-act=hbtest]');
   await until(() => a.text('.a-hb').includes('Failed'), 'the test');
-  assert.match(a.text('.a-hb'), /The server name was not found/);
+  assert.match(a.text('.a-hb'), /The server name could not be looked up/);
   assert.match(a.text('#astat'), /Heartbeat · failing/);
 });
 
