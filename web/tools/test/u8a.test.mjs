@@ -603,3 +603,8 @@ test('FR_UI_03 U8a_26 Save shows that it is working, at one width', async (t) =>
   await a.app.settle();
   assert.deepEqual(shown(), ['Save']);
 });
+
+test('FR_BACKUP_04 U8a_27 the number to keep says what is really kept, and what a lower one removes', async (t) => {
+  const a = await open(t);
+  assert.match(a.text('#bk-form'), /Backups to keep.*That many nightly backups are kept, and as many of the others\. A lower number removes the oldest at the next backup\./);
+});

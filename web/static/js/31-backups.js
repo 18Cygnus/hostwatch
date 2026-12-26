@@ -128,6 +128,7 @@ function backupFormHTML(){
       <div class="m-sec"><label for="bk-schedule_time">Time (${ZONE})</label><input class="m-inp" id="bk-schedule_time" data-bk="schedule_time" value="${shown('schedule_time')}" inputmode="numeric" placeholder="HH:MM" autocomplete="off" ${invalid('schedule_time')}>${error('schedule_time')}</div>
       <div class="m-sec"><label for="bk-keep_count">Backups to keep</label><input class="m-inp" id="bk-keep_count" data-bk="keep_count" inputmode="numeric" autocomplete="off" value="${shown('keep_count')}" ${invalid('keep_count')}>${error('keep_count')}</div>
     </div>
+    <p class="m-note">That many nightly backups are kept, and as many of the others. A lower number removes the oldest at the next backup.</p>
     <div class="m-sec"><label for="bk-local_dir">Folder</label><input class="m-inp mono" id="bk-local_dir" data-bk="local_dir" value="${shown('local_dir')}" ${AS_TYPED} ${invalid('local_dir')}>${error('local_dir')}
       <p class="m-note">Connect the disk before you save: the hub leaves a small file there to recognise it. A name without a leading / is a folder inside the hub’s data folder. Archives already made stay in the old folder.</p></div>
     <button type="submit" class="ghost primary btn u-run" id="bk-save" aria-busy="${BK.saving}" ${Object.keys(BK.draft).length && !BK.saving ? '' : html`data-held="1" aria-disabled="true"`}><span aria-hidden="${BK.saving}">Save</span><span aria-hidden="${!BK.saving}">Saving…</span></button></form></section>`;
