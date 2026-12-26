@@ -314,6 +314,21 @@ test('FR_METRIC_07 a host row keeps unknown values unknown', async (t) => {
     assert.deepEqual(plain([row(more).note, row(more).cpu, row(more).net]), [note, null, null]);
 });
 
+test('FR_METRIC_01 L10_5 a whole disk percent is rounded up as df does, and other percents are not', (t) => {
+  const run = load(t);
+  const shown = (disk, mem) => {
+    const row = run('hostRow')(host('h', { latest: { sampled_at: new Date().toISOString(), disk_used_pct: disk, mem_used_pct: mem } }), { now: () => Date.now(), zone: 'UTC' });
+    return [row.disk, row.mem];
+  };
+  assert.deepEqual(plain(shown(100 * 315 / (315 + 37), 40.4)), [90, 40.4]);
+  assert.deepEqual(plain(shown(95.001, 40)), [96, 40]);
+  assert.deepEqual(plain(shown(90, 40)), [90, 40]);
+  assert.deepEqual(plain(shown(100 * 9 / 10, 40)), [90, 40]);
+  assert.deepEqual(plain(shown(100 * 7 / (7 + 93), 40)), [7, 40]);
+  assert.deepEqual(plain(shown(0.0025, 40)), [1, 40]);
+  assert.deepEqual(plain(shown(0, 40)), [0, 40]);
+});
+
 test('FR_METRIC_08 L8_7 the Disk card says when the first mount will be full, or nothing', async (t) => {
   const run = load(t);
   const GB = 2 ** 30;

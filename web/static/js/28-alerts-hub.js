@@ -104,7 +104,11 @@ function fireHTML(metric, scope, threshold, verb){
   if (!p.data) return {hot: false, text: p.error ? `Could not check what fires now. ${p.error}` : 'Checking what fires right now…'};
   if (p.data.no_hosts_in_scope) return {hot: false, text: 'No host in this scope yet.'};
   const hits = p.data.firing_now.filter(f => metric === 'mem_available' ? f.value < threshold : f.value > threshold);
-  return {hot: hits.length > 0, text: hits.length ? html`${verb} ${joinHTML(hits.slice(0, 5).map(f => html`<b class="mono">${f.host.name}</b> (${nearText(f.value, threshold)} %)`), ', ')}${hits.length > 5 ? ` and ${hits.length - 5} more` : ''}.` : 'Nothing in scope is over the line right now.'};
+  const named = hits.flatMap(f => {
+    const disks = metric === 'disk' ? STORE.state.hosts.get(f.host.id)?.latest?.disks?.filter(d => d.used_pct > threshold) : null;
+    return disks?.length ? disks.map(d => ({name: `${f.host.name} ${shortMount(d.mount)}`, value: d.used_pct})) : [{name: f.host.name, value: f.value}];
+  });
+  return {hot: hits.length > 0, text: hits.length ? html`${verb} ${joinHTML(named.slice(0, 5).map(n => html`<b class="mono">${n.name}</b> (${nearText(n.value, threshold, metric === 'disk')} %)`), ', ')}${named.length > 5 ? ` and ${named.length - 5} more` : ''}.` : 'Nothing in scope is over the line right now.'};
 }
 const draftOf = (r, k) => AL.draft?.id === r.id && AL.draft.k === k ? AL.draft : null;
 function hubGuardHTML(r){

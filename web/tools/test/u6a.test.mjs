@@ -486,14 +486,21 @@ test('FR_ALERT_03 U6a_5 the editor refuses what the hub would refuse, before sen
   assert.equal(writes(a.hub).length, 0);
 });
 
+test('FR_ALERT_15 L10_8 what is over the line names the disk, and every disk that is over it', async (t) => {
+  const latest = { sampled_at: new Date().toISOString(), disks: [{ mount: '/', used_pct: 20 }, { mount: '/data', used_pct: 95.2 }, { mount: '/var', used_pct: 99.95 }] };
+  const a = await open(t, { rules: [disk()], hosts: [host('web-1', { latest })], values: { disk: [['web-1', 99.95], ['db-1', 93.2]] } });
+  await until(() => /right now on/.test(a.text('#aguard')), 'the guard');
+  assert.equal(a.text('#aguard'), 'Over the line right now on web-1 /data (96 %), web-1 /var (100 %), db-1 (94 %).');
+});
+
 test('FR_ALERT_15 U6a_6 fires right now is the list of POST preview, and typing does not ask again', async (t) => {
   const a = await open(t, { rules: [disk()], values: { disk: [['db-1', 90.04], ['web-1', 97.4], ['mail', 50]] } });
   await until(() => /right now on/.test(a.text('#aguard')), 'the guard');
-  assert.equal(a.text('#aguard'), 'Over the line right now on db-1 (90.04 %), web-1 (97 %).');
+  assert.equal(a.text('#aguard'), 'Over the line right now on db-1 (90.04 %), web-1 (98 %).');
   const asked = () => calls(a.hub, 'POST /api/v1/alert-rules/preview');
   assert.deepEqual(asked().at(-1).body, { kind: 'metric_threshold', scope: { type: 'all' }, params: { metric: 'disk', operator: 'above', threshold: 1 } });
   const before = asked().length;
-  for (const [value, expected] of [['95', 'Over the line right now on web-1 (97 %).'], ['98', 'Nothing in scope is over the line right now.'], ['40', 'Over the line right now on db-1 (90 %), web-1 (97 %), mail (50 %).'], ['90.04', 'Over the line right now on web-1 (97 %).']]) {
+  for (const [value, expected] of [['95', 'Over the line right now on web-1 (98 %).'], ['98', 'Nothing in scope is over the line right now.'], ['40', 'Over the line right now on db-1 (91 %), web-1 (98 %), mail (50 %).'], ['90.04', 'Over the line right now on web-1 (98 %).']]) {
     a.type('#asent input[data-chip=threshold]', value);
     assert.equal(a.text('#aguard'), expected, value);
   }
@@ -505,7 +512,7 @@ test('FR_ALERT_15 U6a_6 fires right now is the list of POST preview, and typing 
   await pause(20);
   assert.equal(asked().length, before);
   a.type('#re-th', '96');
-  assert.match(a.text('#re-guards'), /Over the line right now on web-1 \(97 %\)\./);
+  assert.match(a.text('#re-guards'), /Over the line right now on web-1 \(98 %\)\./);
 });
 
 test('FR_ALERT_15 U6a_6 memory counts under the line, and only metric rules are previewed', async (t) => {
