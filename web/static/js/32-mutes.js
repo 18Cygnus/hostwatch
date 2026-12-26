@@ -22,7 +22,7 @@ function spansOf(w){
 }
 function covers(){
   const {silences = [], windows = []} = STORE.state.mutes ?? {};
-  return [...silences.map(silence => ({silence, spans: [[Date.parse(silence.starts_at), Date.parse(silence.ends_at)]]})),
+  return [...silences.map(silence => ({silence, spans: [[0, Date.parse(silence.ends_at)]]})),
     ...windows.filter(w => w.enabled).map(window => ({window, spans: spansOf(window)}))];
 }
 function heldUntil(list, now){

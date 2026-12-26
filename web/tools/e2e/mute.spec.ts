@@ -160,6 +160,8 @@ test('FR_ALERT_08 FR_UI_08 U6b_1 at 390 px an incident is muted in two taps, the
   await expect(page.locator('.actbar .held')).toContainText(/The mute ended.*The problem is still there\./, { timeout: 30_000 });
   expect(await boxes(page, [mute, resolve])).toEqual(before);
   await shot(page, '390-ended');
+  await page.locator('#toasts').evaluate((box) => box.querySelectorAll('.toast').forEach((toast) => (toast as HTMLElement & { hwClose(): void }).hwClose()));
+  await expect(page.locator('#toasts .toast')).toHaveCount(0);
   await page.locator(mute).tap();
   await page.locator('.amenu [role=menuitem]').last().tap();
   await expect(page.locator('.actbar .held')).toContainText(/Muted until (Mon|Tue|Wed|Thu|Fri|Sat|Sun) 08:00 WIB/);
@@ -317,7 +319,7 @@ for (const [width, scheme] of [[390, 'light'], [390, 'dark'], [768, 'light'], [1
   test(`FR_UI_08 FR_UI_14 U6b_6 at ${width} px ${scheme} nothing spills and the keyboard mutes`, async ({ page }) => {
     const seen = errors(page);
     await page.setViewportSize({ width, height: 844 });
-    await page.addInitScript((theme) => localStorage.setItem('hw-theme', theme), scheme);
+    await page.addInitScript((theme) => localStorage.setItem('hw-mode', theme), scheme);
     await signIn(page);
     for (const tab of ['rules', 'maintenance', 'channels']) {
       await withinTheLimit();

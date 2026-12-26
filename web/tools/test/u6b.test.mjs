@@ -1214,3 +1214,23 @@ test('FR_HUB_07 NFR_01 U6b_2 a page that opens reads the mutes once, not again f
   assert.equal(calls(a.hub, 'GET /api/v1/silences').length, 1);
   assert.equal(calls(a.hub, 'GET /api/v1/maintenance-windows').length, 1);
 });
+
+test('FR_ALERT_08 U6b_1 on a slow network a new mute shows as soon as the hub has it', async (t) => {
+  const hub = withIncidents(fakeHub(), [incident('disk')]);
+  const answer = hub.fetch;
+  hub.fetch = async (url, init) => {
+    const reply = await answer(url, init);
+    if (String(url).includes('/hub/status')) await pause(4000);
+    return reply;
+  };
+  const app = await release(t, hub, { url: 'http://hub.test/#/incidents/inc_disk' });
+  const find = (sel) => app.document.querySelector(sel);
+  await until(() => find('.actbar [data-act=amenu]'), 'the incident', 20000);
+  find('.actbar [data-act=amenu]').click();
+  await until(() => find('.actbar .amenu [role=menuitem]'), 'the menu');
+  find('.actbar .amenu [role=menuitem]').click();
+  await until(() => calls(hub, 'GET /api/v1/silences').length > 1, 'the read after the mute');
+  await pause(200);
+  assert.match(find('.actbar .held')?.textContent ?? '', /^Muted until/);
+  assert.equal(find('.actbar .amute-wrap > .btn').textContent.trim(), 'Muted');
+});
