@@ -1,10 +1,14 @@
 package alert
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
 const (
@@ -22,6 +26,21 @@ func oneGoneDisk(t *testing.T) (*world, *simHost) {
 	w.want(diskRows, "/data open -")
 	delete(h.extra, "/data")
 	return w, h
+}
+
+func (w *world) reopenClosed() {
+	w.t.Helper()
+	ctx := context.Background()
+	id := w.column("SELECT id FROM incidents")[0]
+	if err := w.db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+		i, err := storeconfig.IncidentByID(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		return storeconfig.ReopenIncident(ctx, tx, i, w.clock.Now())
+	}); err != nil {
+		w.t.Fatal(err)
+	}
 }
 
 func TestFR_ALERT_05_L10_6_ADiskNotReportedForADayClosesItsAlertAndAFullOneThatReturnsOpensANewOne(t *testing.T) {
@@ -109,12 +128,43 @@ func TestFR_INC_02_L10_6_AManualResolveOfADiskNotReportedForADayIsLetGo(t *testi
 	w.want(diskRows, "/data resolved manual", "/data open -")
 }
 
+func TestFR_ALERT_05_L10_6_AReopenedIncidentOfAGoneDiskDoesNotSayThatItIsClosed(t *testing.T) {
+	t.Parallel()
+	w, _ := oneGoneDisk(t)
+	w.wait(25 * time.Hour)
+	w.reopenClosed()
+	w.wait(time.Minute)
+	w.want("SELECT status || ' ' || lede FROM incidents", "open /data on web is above 90% used.")
+	w.wait(23 * time.Hour)
+	w.want(ends, "open - 0")
+	w.wait(2 * time.Hour)
+	w.want(ends, "resolved out_of_scope 0")
+}
+
 func TestFR_ALERT_05_L10_6_AReopenedIncidentOfADiskThatIsBackSaysWhatItSaidWhenItOpened(t *testing.T) {
 	t.Parallel()
 	w, h := oneGoneDisk(t)
 	w.wait(25 * time.Hour)
-	w.reopen("disk_almost_full", "web")
+	w.reopenClosed()
 	h.extra["/data"] = 96
 	w.wait(2 * time.Minute)
 	w.want("SELECT status || ' ' || lede FROM incidents", "open /data on web is above 90% used.")
+}
+
+func TestFR_ALERT_05_L10_6_ADiskSeenJustBeforeARestartStartsItsDayAnew(t *testing.T) {
+	t.Parallel()
+	for _, late := range []time.Duration{0, 3 * time.Minute, 6 * time.Minute} {
+		t.Run(late.String(), func(t *testing.T) {
+			t.Parallel()
+			w, h := oneGoneDisk(t)
+			w.wait(23*time.Hour + late)
+			h.extra["/data"] = 96
+			w.wait(2 * time.Minute)
+			delete(h.extra, "/data")
+			w.wait(2 * time.Minute)
+			w.restart()
+			w.wait(23 * time.Hour)
+			w.want(ends, "open - 0")
+		})
+	}
 }

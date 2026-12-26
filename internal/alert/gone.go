@@ -22,7 +22,7 @@ func (e *Engine) expireDisks(p *pass) {
 	for i := range p.view.Hosts {
 		hosts[p.view.Hosts[i].ID] = &p.view.Hosts[i]
 	}
-	kept := map[string]time.Duration{}
+	kept, back := map[string]time.Duration{}, false
 	for _, i := range p.view.Incidents {
 		_, rest, _ := strings.Cut(i.Key, "|host:")
 		id, mount, ofDisk := strings.Cut(rest, mountKey)
@@ -32,6 +32,7 @@ func (e *Engine) expireDisks(p *pass) {
 		}
 		reporting := h.Latest != nil && e.online(h, p.now)
 		if reporting && slices.ContainsFunc(e.hosts[id].disks, func(d proto.Disk) bool { return d.Mount == mount }) {
+			back = back || e.unseen[i.ID] > 0
 			continue
 		}
 		unseen := e.unseen[i.ID]
@@ -48,7 +49,7 @@ func (e *Engine) expireDisks(p *pass) {
 		kept[i.ID] = unseen
 	}
 	e.unseen = kept
-	if p.now-e.unseenSaved < saveUnseen {
+	if !back && p.now-e.unseenSaved < saveUnseen {
 		return
 	}
 	e.unseenSaved = p.now

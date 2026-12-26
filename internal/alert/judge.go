@@ -548,7 +548,7 @@ func (e *Engine) restate(p *pass, key pairKey, s subject, m *pair, i readmodel.E
 	gone := strings.HasSuffix(i.Lede, storeconfig.RemovedOnPurpose)
 	lede, line := "", s.mount+" on "+s.name()
 	switch {
-	case s.disk != nil && (gone || strings.HasSuffix(i.Lede, storeconfig.ClosedUnreported)):
+	case s.disk != nil && gone:
 		line += " is reported again."
 	case !gone && m.gone.lasted(p.now, goneAfter):
 		line += " is no longer reported."
