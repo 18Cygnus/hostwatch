@@ -66,7 +66,7 @@ test('FR_INC_05 ARY97_1 a resolved incident speaks in the past', async (t) => {
   const done = { status: 'resolved', resolved_at: ago(35), resolve_reason: 'recovered', current_value: undefined, current_at: undefined };
   assert.equal(sentence(disk(done)), 'It was 90.1% used when this opened, and it recovered 1 h 18 min later.');
   assert.equal(sentence(disk({ ...done, resolve_reason: 'manual' })), 'It was 90.1% used when this opened.');
-  assert.equal(sentence(disk({ ...done, reopened_at: ago(40) })), 'It was 90.1% used when this opened, and it recovered 5 min later.');
+  assert.equal(sentence(disk({ ...done, reopened_at: ago(40) })), 'It was 90.1% used when this opened, and it recovered 5 min after it was reopened.');
   assert.equal(row(disk(done)), '');
   const gone = '/data has not been reported for 24 hours, so this alert is closed. If it comes back full, you get a new one.';
   assert.equal(sentence(disk({ ...done, resolve_reason: 'out_of_scope', lede: gone })), gone);

@@ -38,7 +38,7 @@ const daysText = n => n < 0 ? 'The certificate has expired' : `${counted(n, 'day
 const whenText = at => hubWhen(new Date(at).toISOString());
 const clearsAt = i => i.clear_threshold == null ? '' : `clears ${i.clear_for_seconds ? 'once it stays ' : ''}${below(i) ? 'above' : 'below'} ${i.clear_threshold}%${i.clear_for_seconds ? ` for ${wordedFor(i.clear_for_seconds)}` : ''}`;
 const UNITS = {cpu: '', disk: ' used', mem_available: ' available'};
-const recoveredAfter = i => i.resolve_reason === 'recovered' ? lasted(Date.parse(i.resolved_at) - Date.parse(i.reopened_at ?? i.opened_at)) : '';
+const recovered = (i, before, later = 'later') => i.resolve_reason === 'recovered' ? `${before} ${lasted(Date.parse(i.resolved_at) - Date.parse(i.reopened_at ?? i.opened_at))} ${i.reopened_at ? 'after it was reopened' : later}` : '';
 const saysItself = i => i.lede?.endsWith('press Mark resolved.') || i.lede?.endsWith('If it comes back full, you get a new one.');
 
 function noNewsText(i, host, read, unit, rest){
@@ -51,7 +51,7 @@ const NOW_TEXT = {
     const unit = UNITS[i.metric_key], opened = i.observed_value;
     if (unit === undefined || opened == null) return null;
     const first = `${pctText(opened, i.threshold)}${unit}`;
-    if (i.status === 'resolved') return [`It was ${first} when this opened${recoveredAfter(i) ? `, and it recovered ${recoveredAfter(i)} later` : ''}.`];
+    if (i.status === 'resolved') return [`It was ${first} when this opened${recovered(i, ', and it recovered')}.`];
     const clears = clearsAt(i), rest = `It was ${pctText(opened, i.threshold)} when this opened${clears ? `, and it ${clears}` : ''}.`;
     if (noNews(i, host, read, now)) return noNewsText(i, host, read, unit, rest);
     const over = below(i) ? read.value < i.threshold : read.value > i.threshold;
@@ -61,7 +61,7 @@ const NOW_TEXT = {
   disk_forecast(i, host, read, now){
     if (i.observed_value == null) return null;
     const first = pctText(i.observed_value);
-    if (i.status === 'resolved') return [`It was ${first} used when this opened${recoveredAfter(i) ? `, and it stopped filling up ${recoveredAfter(i)} later` : ''}.`];
+    if (i.status === 'resolved') return [`It was ${first} used when this opened${recovered(i, ', and it stopped filling up')}.`];
     const rest = `It was ${first} when this opened, and it clears once the disk is no longer filling up.`;
     if (noNews(i, host, read, now)) return noNewsText(i, host, read, ' used', rest);
     const left = host?.latest?.disks?.find(d => d.mount === i.mount)?.full_in_seconds;
@@ -70,13 +70,13 @@ const NOW_TEXT = {
   },
   host_offline(i, host, read, now){
     const name = i.host?.name ?? 'The server', clears = i.clear_count ? ` It clears after ${counted(i.clear_count, 'report')}.` : '';
-    if (i.status === 'resolved') return [`${name} stopped reporting${recoveredAfter(i) ? `, and was heard again ${recoveredAfter(i)} after this opened` : ''}.`];
+    if (i.status === 'resolved') return [`${name} stopped reporting${recovered(i, ', and was heard again', 'after this opened')}.`];
     if (heardNow(i, host)) return [`${name} `, 'is reporting again', `.${clears}`];
     if (read.at == null) return null;
     return ['Silent for ', lasted(now - read.at), `: last heard at ${whenText(read.at)}.${clears}`];
   },
   check_failing(i, host, read){
-    if (i.status === 'resolved') return [`When this opened, ${i.lede}${recoveredAfter(i) ? ` It recovered ${recoveredAfter(i)} later.` : ''}`];
+    if (i.status === 'resolved') return [`When this opened, ${i.lede}${recovered(i, ' It recovered')}${i.resolve_reason === 'recovered' ? '.' : ''}`];
     if (read.at == null) return null;
     const clears = i.clear_count ? ` It clears after ${counted(i.clear_count, 'check')} in a row ${i.clear_count === 1 ? 'passes' : 'pass'}.` : '';
     const opened = ` When this opened, ${i.lede}`;
