@@ -199,3 +199,13 @@ func TestFR_ALERT_10_QuietHoursThatStartAndEndAtTheSameTimeAreNone(t *testing.T)
 	s.minutes(1)
 	want(t, "messages", titlesOf(s.sent()), []string{"disk"})
 }
+
+func TestFR_ALERT_10_D3_AReminderOnceADayDueInQuietHoursIsSaidWhenTheyEnd(t *testing.T) {
+	s := newMuteSender(t)
+	s.config("UPDATE hub_settings SET quiet_enabled = 1, quiet_start = '23:00', quiet_end = '07:00', digest_time = '08:00'")
+	s.config("UPDATE alert_rules SET remind_every_seconds = 86400 WHERE id = ?", diskFull)
+	s.until(22*time.Hour + 59*time.Minute + 15*time.Second)
+	s.fire(diskFull, "web", "disk")
+	s.until(104 * time.Hour)
+	want(t, "messages", s.sent(), []string{"22h59m45s phone p3 disk", "47h0m15s phone p3 Still firing: disk", "79h0m30s phone p3 Still firing: disk", "103h1m0s phone p3 Still firing: disk"})
+}

@@ -307,7 +307,7 @@ func (d *Dispatcher) remind(ctx context.Context, p *pass, n storeconfig.Notifiab
 	}
 	next := last + every
 	if next <= now && p.quiet.on && n.Urgency == "today" {
-		next = now + every
+		next = min(now+every, p.quiet.until.Unix())
 	} else if next <= now {
 		next = now + every
 		if err := d.enqueue(ctx, p, n, storemetrics.Repeat, channels); err != nil {

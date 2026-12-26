@@ -14,8 +14,8 @@ import (
 )
 
 type quietHours struct {
-	on              bool
-	last, next, day time.Time
+	on                     bool
+	last, next, day, until time.Time
 }
 
 func quietAt(s storeconfig.NotifySettings, now time.Time) quietHours {
@@ -29,16 +29,20 @@ func quietAt(s storeconfig.NotifySettings, now time.Time) quietHours {
 	if s.QuietStart > s.QuietEnd {
 		on = at >= s.QuietStart || at < s.QuietEnd
 	}
-	hours, minutes, _ := strings.Cut(s.DigestTime, ":")
-	hour, _ := strconv.Atoi(hours)
-	minute, _ := strconv.Atoi(minutes)
 	y, m, d := local.Date()
-	digest := func(day int) time.Time { return clock.Wall(y, m, day, hour, minute, zone) }
-	last, next := digest(d), digest(d+1)
-	if last.After(now) {
-		last, next = digest(d-1), last
+	around := func(text string) (last, next time.Time) {
+		hours, minutes, _ := strings.Cut(text, ":")
+		hour, _ := strconv.Atoi(hours)
+		minute, _ := strconv.Atoi(minutes)
+		today := clock.Wall(y, m, d, hour, minute, zone)
+		if today.After(now) {
+			return clock.Wall(y, m, d-1, hour, minute, zone), today
+		}
+		return today, clock.Wall(y, m, d+1, hour, minute, zone)
 	}
-	return quietHours{on: s.QuietEnabled && on, last: last, next: next, day: clock.Wall(y, m, d, 0, 0, zone)}
+	last, next := around(s.DigestTime)
+	_, until := around(s.QuietEnd)
+	return quietHours{on: s.QuietEnabled && on, last: last, next: next, day: clock.Wall(y, m, d, 0, 0, zone), until: until}
 }
 
 func (d *Dispatcher) morning(ctx context.Context, p *pass) error {
