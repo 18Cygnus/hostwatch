@@ -159,7 +159,9 @@ func offlineAfter(r Rule, h *readmodel.EngineHost) time.Duration {
 }
 
 func eligible(v readmodel.EngineView, h *readmodel.EngineHost) bool {
-	return h.Seen || h.CreatedAt < v.RestoredAt
+	return h.Seen || h.CreatedAt < v.RestoredAt || slices.ContainsFunc(v.Incidents, func(i readmodel.EngineIncident) bool {
+		return i.Kind == string(HostOffline) && i.HostID == h.ID && i.Status != "resolved"
+	})
 }
 
 func (e *Engine) online(h *readmodel.EngineHost, now time.Duration) bool {
@@ -281,9 +283,15 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, firing bool) (verd
 	return noData, nil
 }
 
+const noPing = "icmp_not_permitted"
+
 func (e *Engine) confirms(p *pass, r Rule, s subject, v verdict) bool {
 	switch {
-	case p.now < e.graceEnd || s.check != nil && s.check.RanAt < e.startWall.Unix():
+	case p.now < e.graceEnd:
+		return false
+	case s.check != nil && s.check.Error == noPing:
+		return v != calm
+	case s.check != nil && s.check.RanAt < e.startWall.Unix():
 		return false
 	case r.Kind == string(HostOffline):
 		return v == breach
