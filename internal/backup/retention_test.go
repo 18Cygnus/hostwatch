@@ -104,6 +104,26 @@ func TestFR_BACKUP_04_AnArchiveThatWasRemovedByHandDoesNotCount(t *testing.T) {
 	}
 }
 
+func TestFR_BACKUP_04_B3_ANameInTheListIsNotGivenToALaterBackup(t *testing.T) {
+	w := newWorld(t)
+	w.exec("UPDATE backup_settings SET keep_count = 1")
+	w.must(w.backup())
+	w.must(os.Remove(w.s.resolve(*w.last().LocalPath)))
+	w.must(w.backup())
+	if w.last().LocalPath == nil || !slices.Equal(files(t, w.folder()), []string{filepath.Base(*w.last().LocalPath)}) {
+		t.Fatal("the newest backup was removed in place of the one that was gone", files(t, w.folder()), w.runs())
+	}
+	unrecorded, err := w.s.begin(t.Context(), "scheduled", nil, nil)
+	w.must(err)
+	w.must(w.backup())
+	w.s.Recover(t.Context())
+	for _, r := range w.runs() {
+		if r.ID == unrecorded.ID && r.Status != "failed" {
+			t.Fatalf("a backup that never ran took the archive of another: %+v", r)
+		}
+	}
+}
+
 func TestFR_BACKUP_04_ArchivesOfAnotherFolderAreCountedAndRemovedWhereTheyAre(t *testing.T) {
 	w := newWorld(t)
 	w.exec("UPDATE backup_settings SET keep_count = 2")

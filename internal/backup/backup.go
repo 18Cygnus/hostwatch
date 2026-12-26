@@ -211,6 +211,9 @@ func (s *Service) settle(ctx context.Context) error {
 			}) {
 				m, unpacked, err := check(ctx, path)
 				sum, size = m.SHA256, unpacked
+				if err == nil {
+					err = syncFolder(filepath.Dir(path))
+				}
 				whole = err == nil
 			}
 		}
@@ -265,12 +268,20 @@ func (s *Service) begin(ctx context.Context, trigger string, userID *string, als
 	name := stem + ".tar.gz"
 	dir := s.resolve(plan.LocalDir)
 	for n := 2; ; n++ {
-		taken, answering := answered(s, dir, func() bool {
-			_, err := os.Lstat(filepath.Join(dir, name))
-			return err == nil
-		})
-		if !answering || !taken {
-			break
+		var listed bool
+		if err := s.db.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+			listed, err = storeconfig.BackupNameListed(ctx, tx, name)
+			return err
+		}); err != nil {
+			return storeconfig.BackupRun{}, err
+		}
+		if !listed {
+			if taken, _ := answered(s, dir, func() bool {
+				_, err := os.Lstat(filepath.Join(dir, name))
+				return err == nil
+			}); !taken {
+				break
+			}
 		}
 		name = fmt.Sprintf("%s-%d.tar.gz", stem, n)
 	}

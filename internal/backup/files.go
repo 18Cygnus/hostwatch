@@ -204,7 +204,10 @@ func (s *Service) examine(ctx context.Context, run storeconfig.BackupRun, archiv
 	if _, _, _, err := read(ctx, archive, unpacked); err != nil {
 		return refused(err)
 	}
-	if _, err := sqlitex.Inspect(ctx, unpacked.Name()); err != nil {
+	if _, err := inspect(ctx, unpacked.Name()); err != nil {
+		if !errors.Is(err, sqlitex.ErrIntegrity) {
+			err = &fs.PathError{Op: "inspect", Path: unpacked.Name(), Err: err}
+		}
 		return refused(err)
 	}
 	v.OK, v.Integrity = true, "ok"

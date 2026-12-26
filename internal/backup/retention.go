@@ -82,7 +82,7 @@ func (s *Service) sweep(ctx context.Context) error {
 	removed := s.folders().ask
 	for _, run := range pruned {
 		path := s.resolve(*run.LocalPath)
-		if !archiveName.MatchString(filepath.Base(path)) || !removed(path, func() bool { return s.remove(path) }) {
+		if !archiveName.MatchString(filepath.Base(path)) || !removed(path, func() bool { return s.remove(path) && syncFolder(filepath.Dir(path)) == nil }) {
 			continue
 		}
 		if err := s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return storeconfig.ForgetBackupFile(ctx, tx, run.ID) }); err != nil {

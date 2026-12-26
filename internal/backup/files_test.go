@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
 func TestFR_BACKUP_01_09_AFolderThatHangsHoldsNobodyUpAndCanBeLeft(t *testing.T) {
@@ -227,5 +229,16 @@ func TestFR_BACKUP_09_AVerifyThatCouldNotUnpackSaysNothingAboutTheArchive(t *tes
 	}
 	if got := scalar[string](w, "SELECT verified_at || ' ' || coalesce(error, 'none') FROM backup_runs"); got != fmt.Sprint(before, " none") {
 		t.Fatal("a full disk was held against the archive:", got)
+	}
+}
+
+func TestFR_BACKUP_09_AVerifyThatCouldNotReadItsCopySaysNothingAboutTheArchive(t *testing.T) {
+	w := newWorld(t)
+	w.must(w.backup())
+	defer func() { inspect = sqlitex.Inspect }()
+	inspect = func(context.Context, string) (int, error) { return 0, errors.New("disk I/O error (10)") }
+	v, err := w.s.Verify(t.Context(), w.last())
+	if err != nil || v.OK || v.Unusable || w.last().Error != nil {
+		t.Fatalf("%+v %v %+v", v, err, w.last())
 	}
 }

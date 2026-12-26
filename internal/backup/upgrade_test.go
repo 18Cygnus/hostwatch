@@ -221,6 +221,25 @@ func TestFR_BACKUP_07_B6_TheArchiveStaysUntilTheNewVersionHasMadeAScheduledBacku
 	}
 }
 
+func TestFR_BACKUP_07_B6_AScheduledBackupThatFailedVerifyReleasesNothing(t *testing.T) {
+	w := newWorld(t)
+	w.exec("UPDATE backup_settings SET keep_count = 1")
+	w.stop()
+	w.must(upgrade(t, w.data, w.log, newer(t, addTable)))
+	w.reopen(addTable)
+	archive := filepath.Base(*w.last().LocalPath)
+	w.clock.Advance(27 * time.Hour)
+	w.wake()
+	if w.last().Trigger != "scheduled" || w.last().SchemaVersion != 2 {
+		t.Fatalf("%+v", w.last())
+	}
+	w.exec("UPDATE backup_runs SET error = 'verify_failed' WHERE id = ?", w.last().ID)
+	w.must(w.backup())
+	if got := files(t, w.folder()); !slices.Contains(got, archive) {
+		t.Fatal("the way back is gone and the only nightly backup cannot be used", got)
+	}
+}
+
 func TestFR_BACKUP_07_B6_AScheduledBackupOfTheOldVersionReleasesNothing(t *testing.T) {
 	w := newWorld(t)
 	w.exec("UPDATE backup_settings SET keep_count = 1")
