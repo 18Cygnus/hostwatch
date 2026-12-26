@@ -77,6 +77,9 @@ func restore(args []string, stdout, stderr io.Writer) int {
 	if err := ownsData(cfg.DataDir, os.Geteuid()); err != nil {
 		return fail(err)
 	}
+	if _, err := os.Stat(cfg.ConfigDir); errors.Is(err, fs.ErrNotExist) {
+		return fail(fmt.Errorf("the config folder %s does not exist: check --config-dir", cfg.ConfigDir))
+	}
 	options.Archive, options.ConfigDir, options.DataDir = from, cfg.ConfigDir, cfg.DataDir
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

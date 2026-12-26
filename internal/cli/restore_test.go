@@ -136,6 +136,18 @@ func TestFR_BACKUP_10_C6_TheOutputSaysWhichFolderIsLeftAndWhenToAskForIt(t *test
 	}
 }
 
+func TestFR_BACKUP_10_Q4_AMistypedConfigFolderIsRefusedBeforeAnythingChanges(t *testing.T) {
+	_, _, archive := backedUp(t)
+	config, data := filepath.Join(t.TempDir(), "hostwach"), t.TempDir()
+	code, out, errb := restoreRun("--from", archive, "--data-dir", data, "--config-dir", config)
+	if code != exitError || out != "" || !strings.Contains(errb, "config folder "+config+" does not exist: check --config-dir") || !strings.Contains(errb, "nothing was restored") {
+		t.Fatal(code, out, errb)
+	}
+	if left, err := os.ReadDir(data); err != nil || len(left) != 0 {
+		t.Fatal(left, err)
+	}
+}
+
 func TestFR_BACKUP_10_B3_03_AnArchiveCannotHideAUserFromTheTerminal(t *testing.T) {
 	var out bytes.Buffer
 	report(&out, "/c", "/d", false, backup.Restored{Manifest: backup.Manifest{AppVersion: "1\x1b[8m", Trigger: "manual\r"},
