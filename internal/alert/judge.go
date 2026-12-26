@@ -48,8 +48,13 @@ func (s subject) checkID() string {
 	return s.check.ID
 }
 
+const s3Copy = "s3"
+
 func (s subject) key(rule string) string {
-	if s.kind == "hub" {
+	switch {
+	case s.kind == "hub" && s.id == s3Copy:
+		return rule + "|hub|copy:" + s3Copy
+	case s.kind == "hub":
 		return rule + "|hub"
 	}
 	return rule + "|" + s.kind + ":" + s.id
@@ -89,6 +94,9 @@ func subjects(r Rule, v readmodel.EngineView) (out []subject) {
 	case *BackupStaleParams:
 		if p.BackupsEnabled {
 			out = []subject{{kind: "hub", id: "hub"}}
+			if v.S3On {
+				out = append(out, subject{kind: "hub", id: s3Copy})
+			}
 		}
 	case *CheckFailingParams, *CertExpiryParams:
 		for i := range v.Checks {
@@ -151,6 +159,7 @@ func unjudged(rules []Rule, v readmodel.EngineView, i storeconfig.Incident) stri
 		if !p.BackupsEnabled {
 			return "Backups are switched off."
 		}
+		return "Copying to S3 is switched off."
 	}
 	return "The " + i.SubjectType + " is outside the scope of the alert rule."
 }
@@ -160,17 +169,6 @@ func lastBackup(v readmodel.EngineView, wall time.Time) int64 {
 		return 0
 	}
 	return v.LastBackupAt
-}
-
-func staleBackups(v readmodel.EngineView, wall time.Time, hours int) (local, remote bool) {
-	old := func(since int64) bool { return wall.Unix()-since > int64(hours)*3600 }
-	return old(cmp.Or(lastBackup(v, wall), v.HubCreatedAt)), v.S3On && old(v.S3Since)
-}
-
-func aboutS3SwitchedOff(v readmodel.EngineView, dedup string) bool {
-	return !v.S3On && slices.ContainsFunc(v.Incidents, func(i readmodel.EngineIncident) bool {
-		return i.Key == dedup && i.Status != "resolved" && i.Metric == s3Series.key
-	})
 }
 
 func offlineAfter(r Rule, h *readmodel.EngineHost) time.Duration {
@@ -300,11 +298,15 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, active *readmodel.
 		value := float64(uptime)
 		return breach, &value
 	case *BackupStaleParams:
-		local, remote := staleBackups(p.view, p.wall, params.MaxAgeHours)
+		since, good := p.view.S3Since, p.view.S3Fresh
+		if s.id != s3Copy {
+			last := lastBackup(p.view, p.wall)
+			since, good = cmp.Or(last, p.view.HubCreatedAt), last > 0
+		}
 		switch {
-		case local || remote:
+		case p.wall.Unix()-since > int64(params.MaxAgeHours)*3600:
 			return breach, nil
-		case lastBackup(p.view, p.wall) > 0 && (!p.view.S3On || p.view.S3Fresh):
+		case good:
 			return calm, nil
 		}
 		return between, nil
@@ -347,9 +349,6 @@ func (e *Engine) judgeRule(p *pass, r Rule) {
 		return
 	}
 	for _, s := range subjects(r, p.view) {
-		if aboutS3SwitchedOff(p.view, s.key(r.ID)) {
-			continue
-		}
 		p.covered[s.key(r.ID)] = seriesOf(r).key
 		if _, offline := r.Params.(*HostOfflineParams); offline && !eligible(p.view, s.host) || !p.includes(s.hostID(), s.check != nil) {
 			continue

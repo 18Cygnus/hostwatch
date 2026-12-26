@@ -3,6 +3,7 @@ package alert
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -164,7 +165,7 @@ func TestFR_ALERT_13_FR_BACKUP_05_WhenNoBackupIsMadeAtAllTheAlertSpeaksOfThat(t 
 	w.s3On(100 * time.Hour)
 	w.exec("UPDATE backup_settings SET last_success_at = 1")
 	w.wait(time.Minute)
-	w.want("SELECT title FROM incidents", "Backups are stale")
+	w.standing("Backups are stale", "Backups to S3 are stale")
 }
 
 func TestFR_ALERT_13_FR_BACKUP_05_TheAlertStaysUntilACopyArrives(t *testing.T) {
@@ -220,7 +221,7 @@ func TestFR_ALERT_13_FR_BACKUP_05_SwitchingS3OffLeavesAnAlertAboutTheBackupItsel
 	w.wait(time.Minute)
 	w.exec("UPDATE backup_settings SET s3_enabled = 0")
 	w.wait(time.Minute)
-	w.want("SELECT title || ' ' || status FROM incidents", "Backups are stale open")
+	w.standing("Backups are stale")
 }
 
 func TestFR_ALERT_13_FR_BACKUP_05_TheMessageOnThePhoneSaysWhyAndTheRunbookPointsAtWhatIsThere(t *testing.T) {
@@ -251,7 +252,7 @@ func TestFR_ALERT_13_FR_BACKUP_05_TheMessageOnThePhoneSaysWhyAndTheRunbookPoints
 			w.s3On(100 * time.Hour)
 			w.backupRun(time.Hour, "failed", "s3_access_denied")
 			if c.local != 0 {
-				w.exec("UPDATE backup_settings SET last_success_at = ?", c.local)
+				w.exec("UPDATE backup_settings SET last_success_at = ?, s3_enabled = 0", c.local)
 			}
 			w.wait(time.Minute)
 			d := dispatch.New(w.db, w.clock, Silencer{}, func() {}, func(string, any) {}, slog.New(slog.NewTextHandler(testLog{t}, nil)))
@@ -262,5 +263,143 @@ func TestFR_ALERT_13_FR_BACKUP_05_TheMessageOnThePhoneSaysWhyAndTheRunbookPoints
 				t.Fatal(payload)
 			}
 		})
+	}
+}
+
+const toS3 = "|hub|copy:s3"
+
+func (w *world) standing(titles ...string) {
+	w.t.Helper()
+	if got := w.column("SELECT title FROM incidents WHERE status IN ('open', 'ack') ORDER BY title"); !slices.Equal(got, titles) && len(got)+len(titles) > 0 {
+		w.t.Fatal("open:", got, "want", titles)
+	}
+}
+
+func (w *world) phone() (said func() []string) {
+	w.t.Helper()
+	phone := ids.New(ids.Channel, w.clock.Now())
+	if err := w.db.Hostwatch.Writer.Do(context.Background(), func(tx *sqlitex.Tx) error {
+		if err := storeconfig.SaveChannel(context.Background(), tx, storeconfig.Channel{ID: phone, Name: "phone", Type: "ntfy",
+			Enabled: true, KeyID: "test", ConfigEnc: []byte("unread")}); err != nil {
+			return err
+		}
+		_, err := storeconfig.BindUrgencies(context.Background(), tx, phone, []string{"today"}, 0)
+		return err
+	}); err != nil {
+		w.t.Fatal(err)
+	}
+	d := dispatch.New(w.db, w.clock, Silencer{}, func() {}, func(string, any) {}, slog.New(slog.NewTextHandler(testLog{w.t}, nil)))
+	return func() []string {
+		w.wait(10 * time.Minute)
+		d.Dispatch(context.Background())
+		out := w.metricColumn("SELECT payload_json FROM notification_outbox WHERE state <> 'sent' ORDER BY id")
+		w.metric("UPDATE notification_outbox SET state = 'sent'")
+		return out
+	}
+}
+
+func oneMessage(t *testing.T, got []string, event string, titles ...string) {
+	t.Helper()
+	if len(got) != 1 || !strings.Contains(got[0], `"event":"`+event+`"`) {
+		t.Fatal(got, "want one", event, titles)
+	}
+	for _, title := range []string{"Backups are stale", "Backups to S3 are stale"} {
+		if strings.Contains(got[0], title) != slices.Contains(titles, title) {
+			t.Fatal(got[0], "want", titles)
+		}
+	}
+}
+
+func TestFR_ALERT_13_FR_BACKUP_05_AnAlertAboutS3DoesNotHideThatBackupsStoppedToo(t *testing.T) {
+	for name, meanwhile := range map[string]func(*world){
+		"the S3 alert is open": func(*world) {},
+		"the S3 alert was marked resolved": func(w *world) {
+			w.exec("UPDATE incidents SET status = 'resolved', resolved_at = ?, resolve_reason = 'manual', manual_latch = 1", w.clock.Now().Unix())
+		},
+		"the S3 alert is muted": func(w *world) {
+			if err := w.db.Hostwatch.Writer.Do(context.Background(), func(tx *sqlitex.Tx) error {
+				return storeconfig.InsertSilence(context.Background(), tx, storeconfig.Silence{ID: ids.New(ids.Silence, w.clock.Now()),
+					IncidentID: w.column("SELECT id FROM incidents")[0], StartsAt: w.clock.Now().Unix(), EndsAt: w.clock.Now().Add(100 * time.Hour).Unix()})
+			}); err != nil {
+				w.t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.only("backup_stale")
+			said := w.phone()
+			w.s3On(100 * time.Hour)
+			w.backupRun(time.Hour, "failed", "s3_access_denied")
+			oneMessage(t, said(), "firing", "Backups to S3 are stale")
+			meanwhile(w)
+			w.exec("UPDATE backup_settings SET last_success_at = ?", w.clock.Now().Add(-48*time.Hour).Unix())
+			oneMessage(t, said(), "firing", "Backups are stale")
+		})
+	}
+}
+
+func TestFR_ALERT_13_FR_BACKUP_05_BothStaleAtOnceOpenTwoAlertsThatRecoverEachOnItsOwn(t *testing.T) {
+	w := newWorld(t)
+	w.only("backup_stale")
+	w.s3On(100 * time.Hour)
+	w.exec("UPDATE backup_settings SET last_success_at = 1")
+	w.wait(time.Minute)
+	w.standing("Backups are stale", "Backups to S3 are stale")
+	w.exec("UPDATE backup_settings SET last_success_at = ?", w.clock.Now().Unix())
+	w.wait(time.Minute)
+	w.standing("Backups to S3 are stale")
+	w.backupRun(0, "ok", nil)
+	w.wait(time.Minute)
+	w.standing()
+	w.want("SELECT count(*) FROM incidents WHERE resolve_reason = 'recovered'", "2")
+}
+
+func TestFR_ALERT_13_FR_BACKUP_05_TheAlertOfAnOlderHubStaysTheOneAboutTheBackupItself(t *testing.T) {
+	w := newWorld(t)
+	w.only("backup_stale")
+	old := ids.New(ids.Incident, w.clock.Now())
+	w.exec(`INSERT INTO incidents (id, rule_id, rule_name, rule_kind, urgency, severity, dedup_key, subject_type, title, metric_key, opened_at)
+		SELECT ?, id, name, kind, urgency, 'warn', id || '|hub', 'hub', 'Backups are stale', 'backup_age', ? FROM alert_rules WHERE id = ?`,
+		old, w.clock.Now().Unix(), w.rule("backup_stale"))
+	w.exec("UPDATE backup_settings SET last_success_at = 1")
+	w.s3On(100 * time.Hour)
+	w.wait(time.Minute)
+	w.standing("Backups are stale", "Backups to S3 are stale")
+	if got := w.column("SELECT dedup_key FROM incidents WHERE id <> ?", old); !slices.Equal(got, []string{w.rule("backup_stale") + toS3}) {
+		t.Fatal(got)
+	}
+	w.exec("UPDATE backup_settings SET last_success_at = ?", w.clock.Now().Unix())
+	w.wait(time.Minute)
+	if got := w.column("SELECT status || ' ' || resolve_reason FROM incidents WHERE id = ?", old); !slices.Equal(got, []string{"resolved recovered"}) {
+		t.Fatal(got)
+	}
+}
+
+func TestFR_ALERT_13_FR_INC_02_AnS3AlertCanBeReopenedOnlyWhileS3IsOn(t *testing.T) {
+	w := newWorld(t)
+	w.only("backup_stale")
+	w.s3On(100 * time.Hour)
+	w.wait(time.Minute)
+	why := func() (out string) {
+		t.Helper()
+		if err := w.db.Hostwatch.Reader.Do(context.Background(), func(tx *sqlitex.Tx) error {
+			incident, err := storeconfig.IncidentByID(context.Background(), tx, w.column("SELECT id FROM incidents")[0])
+			if err != nil {
+				return err
+			}
+			out, err = Unjudged(context.Background(), tx, incident)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if got := why(); got != "" {
+		t.Fatal(got)
+	}
+	w.exec("UPDATE backup_settings SET s3_enabled = 0")
+	if got := why(); got != "Copying to S3 is switched off." {
+		t.Fatal(got)
 	}
 }

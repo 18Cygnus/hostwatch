@@ -202,7 +202,7 @@ func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig
 		threshold(float64(params.MaxAgeHours))
 		a.Title = "Backups are stale"
 		a.Lede = fmt.Sprintf("There has been no successful backup for more than %d hours.", params.MaxAgeHours)
-		if local, _ := staleBackups(p.view, p.wall, params.MaxAgeHours); !local {
+		if s.id == s3Copy {
 			a.Title, a.MetricKey, a.MetricLabel = "Backups to S3 are stale", s3Series.key, s3Series.label
 			a.Runbook = "- Read “When a copy fails” in docs/deploy/s3.md and fix what it names\n- Press Back up now under Settings, then Backups, to try the copy again"
 			a.Lede = fmt.Sprintf("No backup has reached S3 for more than %d hours%s.", params.MaxAgeHours, whyNotInS3(p.view.S3Failure))
