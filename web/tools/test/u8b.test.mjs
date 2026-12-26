@@ -266,3 +266,12 @@ test('FR_UI_02 U8b_K7 a viewer is told nothing about copies and asks for none', 
   assert.doesNotMatch(a.app.view() + a.text('#sysbar'), /S3|bucket/);
   assert.equal(a.hub.calls.filter((c) => c.key.includes('/backups')).length, 0);
 });
+
+test('FR_ALERT_13 U8b_K7 the page follows a hub status that arrives after its own reading', async (t) => {
+  const a = await open(t, { settings: on, runs: [run('2'), copied('1', 74)] });
+  const status = a.hub.routes['GET /api/v1/hub/status'];
+  a.hub.routes['GET /api/v1/hub/status'] = async (init) => { await pause(300); return status(init); };
+  a.hub.stale = true;
+  a.changed();
+  await until(() => /^No backup has reached S3 for more than 36 hours\./.test(copy(a)), () => copy(a), 2000);
+});
