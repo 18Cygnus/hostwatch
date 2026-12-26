@@ -150,6 +150,7 @@ type Alarm struct {
 	Title, Lede, MetricKey, MetricLabel, Note string
 	Threshold, Observed                       *float64
 	At                                        time.Time
+	Began                                     int64
 }
 
 const stillJudged = `r.id = @rule AND r.enabled
@@ -193,8 +194,9 @@ func OpenIncident(ctx context.Context, tx *sqlitex.Tx, a Alarm) (IncidentRef, bo
 	if err := rows.Close(); err != nil {
 		return out, false, err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO incident_events (id, incident_id, ts, type, text, hot, actor_label)
-		VALUES (?, ?, ?, 'opened', ?, 1, 'system')`, ids.New(ids.IncidentEvent, a.At), id, a.At.Unix(), a.Lede)
+	_, err = tx.ExecContext(ctx, `INSERT INTO incident_events (id, incident_id, ts, type, text, hot, actor_label, meta_json)
+		VALUES (?1, ?2, ?3, 'opened', ?4, 1, 'system', iif(?5 BETWEEN 1 AND ?3, json_object('since', ?5), '{}'))`,
+		ids.New(ids.IncidentEvent, a.At), id, a.At.Unix(), a.Lede, a.Began)
 	return out, true, err
 }
 

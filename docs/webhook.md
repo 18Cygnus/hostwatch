@@ -15,7 +15,8 @@ A webhook channel with format `json` sends each message as one HTTP `POST` to yo
 |---|---|
 | `event` | Why the message was sent. See the list below. |
 | `urgency` | `wake` or `today`: the urgency of the alert rule. A `resolved` message keeps it, so do not page anyone for it. A `test` message has `wake` when a rule that wakes you uses the channel. |
-| `title` | One line, at most 120 characters. The title of a certificate alert can change while the alert is open, so do not match messages by it. Match them by the incident link: the `link` of the entry in `alerts`, or the message's `link` when the entry has none. A hub with no public URL sends neither. |
+| `title` | One line, at most 120 characters. The title of a certificate alert can change while the alert is open, and a `repeat`, a `mute_expired` and a `digest` title a CPU, disk or memory alert with the value now, or with none when the hub has none. So do not match messages by it. Match them by the incident link: the `link` of the entry in `alerts`, or the message's `link` when the entry has none. A hub with no public URL sends neither. |
+| `maintenance` | `true` when a `mute_expired` message ends a maintenance window, not a mute. |
 | `link` | A page of your hub. Left out when the hub has no public URL. |
 | `note` | A sentence about the whole message, left out otherwise. It reads `All checks are failing. The hub's own connection may be down.` when a `firing` message holds three or more failing checks and no active check passed its last cycle. |
 | `alerts` | The alerts in this message. Left out when there are none. |
@@ -24,10 +25,12 @@ Each entry of `alerts` has a `title` and may have the fields below. Its `title`,
 
 | Field | Meaning |
 |---|---|
+| `when` | In a `digest` only: `Since`, `Recovered` or `Closed`, with the date and time in the hub's time zone. |
 | `host` | The host the alert is about. |
 | `detail` | For a failing check: what was checked (host and port only) and why it failed; a `firing` alert also says how many checks in a row. Not on a `resolved` message. |
-| `value`, `threshold` | What was measured, and the limit of the rule. Both are text. Not on a `resolved` message. For a certificate they are in the `firing` message only, because the number of days goes stale. |
-| `duration_seconds` | How long the alert has lasted, or lasted before it recovered. A `firing` alert has none. |
+| `value`, `threshold` | What was measured, and the limit of the rule. Both are text. In a `firing` message, what was measured when the alert opened. In a `repeat` or `mute_expired` message, what is measured now, for CPU, disk and memory rules only, and left out when the hub has no sample from the last ten minutes. Not in a `resolved` or `digest` message. |
+| `duration_seconds` | How long the trouble has lasted, or lasted before it ended. For a silent server it counts from when the server was last heard, and for a failing check from the first failed check, when the hub knows them. Otherwise it counts from when the alert opened, or was reopened. A `firing` alert has none. |
+| `since_opened` | `true` on a recovered alert when `duration_seconds` counts from when the alert opened, so the trouble may have lasted longer. |
 | `recovered` | `true` when the alert is over. |
 | `link` | The incident page. |
 | `runbook` | The runbook of the rule, as written, with line breaks. |
@@ -106,7 +109,7 @@ The alert is over.
 
 ### `mute_expired`
 
-A mute ended and the alert is still firing.
+A mute or a maintenance window ended and the alert is still firing. After a window the message also has `"maintenance": true`.
 
 ```json
 {
@@ -125,24 +128,30 @@ A mute ended and the alert is still firing.
 
 ### `digest`
 
-Several alerts in one message, for example those held back during quiet hours. Some may already be over.
+The alerts held back during quiet hours, in one message: first those still firing, then those that recovered, then those closed for another reason. The `title` counts them, for example `2 still need attention, 1 recovered`, `All 3 overnight alerts recovered` or `Closed: 1 alert`.
 
 ```json
 {
   "event": "digest",
   "urgency": "today",
-  "title": "2 alerts overnight",
+  "title": "1 still needs attention, 1 recovered",
   "link": "https://hw.example.org/#/incidents",
   "alerts": [
     {
-      "title": "Disk almost full on db-primary",
+      "title": "db-primary disk at 93%",
+      "when": "Since 26 Dec 23:12 UTC",
       "host": "db-primary",
-      "duration_seconds": 600,
-      "recovered": true
+      "duration_seconds": 31680,
+      "link": "https://hw.example.org/#/incidents/inc_01JXEXAMPLE"
     },
     {
-      "title": "Backup is 40 hours old",
-      "duration_seconds": 14400
+      "title": "web-1 CPU",
+      "when": "Recovered 27 Dec 01:40 UTC",
+      "host": "web-1",
+      "duration_seconds": 900,
+      "since_opened": true,
+      "recovered": true,
+      "link": "https://hw.example.org/#/incidents/inc_01JXOTHER"
     }
   ]
 }
