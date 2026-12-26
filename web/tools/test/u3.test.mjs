@@ -370,7 +370,7 @@ test('FR_HOST_03 U3_3 an empty public URL points to Settings, too many commands 
   assert.match(modalText(app), /public URL/);
   hub.routes['POST /api/v1/enrollment-tokens'] = () => problem(429, 'rate_limited', {}, { 'Retry-After': '600' });
   $(app, '#ah-create').click();
-  await until(() => /600 s/.test(modalText(app)), 'the wait');
+  await until(() => /10 min/.test(modalText(app)), 'the wait');
 });
 
 test('FR_UI_05 U3_2 it says who enrolled, then turns green when the host reports', async (t) => {

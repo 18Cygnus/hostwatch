@@ -18,7 +18,7 @@ class ApiError extends Error {
 
 /** @param {number} status @param {Partial<Problem>} problem @param {number} retryAfter */
 function problemText(status, problem, retryAfter) {
-  if (status === 429) return `Too many requests. Try again in ${retryAfter || 60} s.`;
+  if (status === 429) return `Too many requests. Try again in ${retryAfter > 90 ? `${Math.ceil(retryAfter / 60)} min` : `${retryAfter || 60} s`}.`;
   if (!problem.request_id) return `The hub did not answer properly (HTTP ${status}).`;
   if (status === 503) return 'The hub is busy. Try again in a moment.';
   if (status >= 500) return `The hub could not complete that (request ${problem.request_id}).`;
@@ -43,8 +43,8 @@ function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
     onUnauthenticated();
   };
 
-  /** @param {string} method @param {string} path @param {unknown} [body] @param {AbortSignal} [cancel] @param {number} [waitMs] @returns {Promise<any>} */
-  async function request(method, path, body, cancel, waitMs = timeoutMs) {
+  /** @param {string} method @param {string} path @param {unknown} [body] @param {AbortSignal} [cancel] @param {number} [waitMs] @param {'text' | 'blob'} [as] @returns {Promise<any>} */
+  async function request(method, path, body, cancel, waitMs = timeoutMs, as = 'text') {
     const abort = new AbortController();
     cancel?.addEventListener('abort', () => abort.abort());
     const timer = setTimeout(() => abort.abort(), waitMs);
@@ -52,9 +52,10 @@ function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
     const headers = {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (method !== 'GET' && csrf) headers['X-CSRF-Token'] = csrf;
-    let response, text;
+    let response, text = '';
     try {
       response = await fetch('/api/v1' + path, {method, headers, signal: abort.signal, body: body === undefined ? undefined : JSON.stringify(body)});
+      if (as === 'blob' && response.ok) return await response.blob();
       text = await response.text();
     } catch {
       throw abort.signal.aborted

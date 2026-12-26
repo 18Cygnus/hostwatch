@@ -192,10 +192,6 @@ test('FR_BACKUP_09 U8a_4 the list shows time, size, cause and what became of eac
   assert.match(a.row('up'), /Before upgrade.*Verified (today|yesterday) at/);
   const actions = (id) => a.all(`.bk-row[data-id=bkp_${id}] [data-act=bkverify], .bk-row[data-id=bkp_${id}] [data-act=bkget]`).length;
   assert.deepEqual(['ok', 'bad', 'gone', 'rot', 'up'].map(actions), [2, 0, 0, 2, 2]);
-  const fetched = [];
-  a.app.window.HTMLAnchorElement.prototype.click = function () { fetched.push([this.getAttribute('href'), this.hasAttribute('download')]); };
-  await a.press('.bk-row[data-id=bkp_ok] [data-act=bkget]');
-  assert.deepEqual(fetched, [['/api/v1/backups/bkp_ok/download', true]]);
   assert.equal(a.$('.bk-row .si.ok'), null);
   assert.equal((a.app.view().match(/password hashes/g) ?? []).length, 1);
 });
@@ -467,4 +463,25 @@ test('FR_BACKUP_01 U8a_17 what is typed while a save runs is not lost with it', 
   assert.equal(a.$('#bk-keep_count').value, '3');
   assert.equal(a.$('#bk-save').getAttribute('aria-disabled'), null);
   assert.equal(a.$('#bk-save').disabled, false);
+});
+
+test('FR_BACKUP_06 U8a_18 a download is saved under the name of the archive, and a refused one says why', async (t) => {
+  const a = await open(t, { runs: [run('1', { started_at: '2026-12-26T03:00:05Z', finished_at: '2026-12-26T03:00:06Z' })] });
+  const saved = [], asked = () => calls(a.hub, 'GET /api/v1/backups/bkp_1/download').length;
+  Object.assign(a.app.window.URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} });
+  a.app.window.HTMLAnchorElement.prototype.click = function () { saved.push([this.getAttribute('href'), this.download]); };
+  let answer;
+  a.hub.routes['GET /api/v1/backups/bkp_1/download'] = () => new Promise((resolve) => { answer = () => resolve(new Response('gz')); });
+  await a.press('[data-act=bkget]');
+  assert.equal(a.$('[data-act=bkget]').getAttribute('aria-busy'), 'true');
+  await a.press('[data-act=bkget]');
+  assert.equal(asked(), 1, 'one download at a time');
+  answer();
+  await until(() => saved.length, 'the file');
+  assert.deepEqual(saved, [['blob:x', 'hostwatch-backup-20261226T030005Z.tar.gz']]);
+  await until(() => a.$('[data-act=bkget]').getAttribute('aria-busy') === null, 'idle again');
+  a.hub.routes['GET /api/v1/backups/bkp_1/download'] = () => problem(429, 'rate_limited', {}, { 'Retry-After': '700' });
+  await a.press('[data-act=bkget]');
+  await until(() => a.toasts().includes('Try again in 12 min.'), 'the reason');
+  assert.equal(saved.length, 1);
 });

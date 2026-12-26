@@ -1,5 +1,5 @@
 const ARCHIVES_SHOWN = 10;
-const VERIFY_WAIT_MS = 600000;
+const ARCHIVE_WAIT_MS = 600000;
 const CLOCK_SLACK_MS = 3600000;
 const BACKUP_STUCK_MS = 3600000;
 const MADE = {scheduled: ['Scheduled', 'on schedule'], manual: ['Manual', 'by hand'], pre_upgrade: ['Before upgrade', 'before an upgrade']};
@@ -11,7 +11,7 @@ const BACKUP_FAILURES = {
   database_too_large: ['the database is over 2 GB', 'That is more than a restore accepts: see the hub log.'],
   interrupted: ['the hub stopped while it was running', 'Press Back up now.'],
 };
-const BK = {data: null, draft: {}, errors: {}, starting: false, saving: false, all: false, checking: new Set(), refused: new Map(), drawn: new WeakMap()};
+const BK = {data: null, draft: {}, errors: {}, starting: false, saving: false, all: false, checking: new Set(), fetching: new Set(), refused: new Map(), drawn: new WeakMap()};
 
 const hasBackups = () => CAN_WRITE && !DEMO;
 const backupRunning = () => BK.starting || !!BK.data?.runs.some(r => r.status === 'running');
@@ -85,10 +85,10 @@ function archiveNoteHTML(r){
   return r.verified_at ? html`<span class="mu">Verified ${backupSaid(r.verified_at)}</span>` : '';
 }
 function archiveHTML(r){
-  const at = backupStamp(r.started_at), checking = BK.checking.has(r.id);
+  const at = backupStamp(r.started_at), checking = BK.checking.has(r.id), busy = on => on ? html`data-busy aria-busy="true"` : '';
   return html`<div class="a-mrow bk-row" data-id="${r.id}"><div><b>${at}</b><span class="mu">${MADE[r.trigger][0]}${r.size_bytes == null ? '' : ` · ${sizeText(r.size_bytes)}`}</span></div>
     <div>${archiveNoteHTML(r)}</div>
-    <div>${r.status === 'ok' && r.downloadable ? html`<button class="ghost btn a-test" data-act="bkverify" data-arg="${r.id}" aria-label="Verify the backup of ${at}" ${checking ? html`data-busy aria-busy="true"` : ''}>${checking ? 'Checking…' : 'Verify'}</button><button class="ghost btn" data-act="bkget" data-arg="${r.id}" aria-label="Download the backup of ${at}">Download</button>` : ''}</div></div>`;
+    <div>${r.status === 'ok' && r.downloadable ? html`<button class="ghost btn a-test" data-act="bkverify" data-arg="${r.id}" aria-label="Verify the backup of ${at}" ${busy(checking)}>${checking ? 'Checking…' : 'Verify'}</button><button class="ghost btn a-test" data-act="bkget" data-arg="${r.id}" aria-label="Download the backup of ${at}" ${busy(BK.fetching.has(r.id))}>Download</button>` : ''}</div></div>`;
 }
 function archivesHTML(){
   const list = BK.data.runs.filter(r => r.status !== 'running' && !r.local_deleted_at);
@@ -190,7 +190,7 @@ Object.assign(ACT, {
     BK.refused.delete(id);
     render();
     try {
-      const result = await STORE.request('POST', `/backups/${id}/verify`, undefined, undefined, VERIFY_WAIT_MS);
+      const result = await STORE.request('POST', `/backups/${id}/verify`, undefined, undefined, ARCHIVE_WAIT_MS);
       if (result.ok) toast('Backup verified: it can be restored');
       else BK.refused.set(id, result.integrity_check ?? 'not verified');
     } catch (error) { showError(error); }
@@ -198,7 +198,19 @@ Object.assign(ACT, {
     render();
     STORE.pull(['all']);
   },
-  bkget: id => Object.assign(document.createElement('a'), {href: `/api/v1/backups/${id}/download`, download: ''}).click(),
+  async bkget(id){
+    if (BK.fetching.has(id)) return;
+    const name = `hostwatch-backup-${BK.data.runs.find(r => r.id === id).started_at.replace(/[-:]|\.\d+/g, '')}.tar.gz`;
+    BK.fetching.add(id);
+    render();
+    try {
+      const href = URL.createObjectURL(await STORE.client.request('GET', `/backups/${id}/download`, undefined, undefined, ARCHIVE_WAIT_MS, 'blob'));
+      Object.assign(document.createElement('a'), {href, download: name}).click();
+      setTimeout(() => URL.revokeObjectURL(href), 60000);
+    } catch (error) { showError(error); STORE.pull(['all']); }
+    BK.fetching.delete(id);
+    render();
+  },
   bkall: () => { BK.all = true; render(); },
 });
 document.addEventListener('input', e => {
