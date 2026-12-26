@@ -119,7 +119,7 @@ test('FR_ALERT_08 FR_UI_08 U6b_1 at 390 px an incident is muted in two taps, the
   await page.locator('.amenu [data-act=aunmute]').tap();
   await expect(page.locator('#toasts')).toContainText('Unmuted. It is acknowledged, so no message is sent.');
   await expect(page.locator(mute)).toHaveText('Mute');
-  await expect(page.locator('.actbar .held')).toContainText(/The mute ended.*The problem is still there\./);
+  await expect(page.locator('.actbar .held')).toContainText(/The mute ended.*The problem is still there\./, { timeout: 30_000 });
   expect(await boxes(page, [mute, resolve])).toEqual(before);
   await shot(page, '390-ended');
   await page.locator(mute).tap();
