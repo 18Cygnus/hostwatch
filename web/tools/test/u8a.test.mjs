@@ -75,7 +75,7 @@ test('FR_BACKUP_09 U8a_1 a good state says when, how large, where, and that one 
   const a = await open(t);
   assert.match(a.said(), /Last backup finished (today|yesterday) at \d\d:\d\d\./);
   assert.match(a.said(), /412 KB, made on schedule\./);
-  assert.match(a.said(), /Kept in backups inside the hub’s data folder\./);
+  assert.match(a.said(), /New backups go to the folder backups inside the hub’s data folder\./);
   assert.match(a.said(), /same disk as the hub: if this machine is lost, the backups are lost with it/);
   assert.equal(a.$('.bk-state .si.warn, .bk-state .si.crit, .bk-state .si.ok'), null, 'no colour when nothing is wrong');
   assert.equal(a.$('.bk-state .mono').textContent, 'backups');
@@ -88,7 +88,7 @@ test('FR_BACKUP_09 U8a_1 a good state says when, how large, where, and that one 
 
 test('FR_BACKUP_01 U8a_1 a folder outside the data folder is not called the same disk', async (t) => {
   const a = await open(t, { settings: { local_dir: '/mnt/usb/hostwatch' } });
-  assert.match(a.said(), /Kept in \/mnt\/usb\/hostwatch\./);
+  assert.match(a.said(), /New backups go to the folder \/mnt\/usb\/hostwatch\..*own disk, losing the disk loses the backups too\./);
   assert.doesNotMatch(a.said(), /same disk/);
 });
 
@@ -256,7 +256,7 @@ test('FR_BACKUP_01 U8a_5 a refused folder is explained in full beside the field,
   await until(() => a.text('#bk-local_dir-err') === message, 'the message');
   assert.equal(a.$('#bk-local_dir').getAttribute('aria-invalid'), 'true');
   assert.equal(a.$('#bk-local_dir').value, '/mnt/usb/hostwatch');
-  assert.match(a.said(), /Kept in backups/);
+  assert.match(a.said(), /New backups go to the folder backups/);
   a.changed();
   await until(() => calls(a.hub, 'GET /api/v1/backups/settings').length > 1, 'read again');
   await a.app.settle();
@@ -410,4 +410,14 @@ test('FR_BACKUP_01 U8a_12 what is being typed survives a read, also one that cha
   await a.save();
   await until(() => a.text('#bk-keep_count-err') === 'Enter a number from 1 to 90.', 'a leading zero is not a number here');
   assert.equal(calls(a.hub, 'PATCH /api/v1/backups/settings').length, 0);
+});
+
+test('FR_BACKUP_01 U8a_13 after the folder moved, nothing says the old archives are in the new one', async (t) => {
+  const a = await open(t);
+  assert.match(a.text('#bk-form'), /Archives already made stay in the old folder\./);
+  a.type('#bk-local_dir', '/mnt/usb');
+  await a.save();
+  await until(() => a.toasts().includes('Saved. Press Back up now to put a backup there.'), 'what to do next');
+  assert.doesNotMatch(a.said(), /Kept in/);
+  assert.match(a.said(), /New backups go to the folder \/mnt\/usb\./);
 });

@@ -65,8 +65,8 @@ function backupStateHTML(){
   const {icon, say, step, more} = backupState(), dir = BK.data.settings.local_dir;
   const inside = !dir.startsWith('/') && !dir.split('/').includes('..'), error = STORE.state.screen?.error;
   return html`<div class="bk-state">${icon}<div>${error ? html`<p class="warn-ink">This may be out of date. ${error.message}</p>` : ''}<p><b>${say}</b></p>${step ? html`<p>${step}</p>` : ''}${more ? html`<p class="mu">${more}</p>` : ''}
-    <p class="mu">Kept in <span class="mono">${dir}</span>${inside ? ' inside the hub’s data folder' : ''}.</p>
-    ${inside ? html`<p class="mu">That is the same disk as the hub: if this machine is lost, the backups are lost with it.</p>` : ''}</div></div>`;
+    <p class="mu">New backups go to the folder <span class="mono">${dir}</span>${inside ? ' inside the hub’s data folder' : ''}.</p>
+    <p class="mu">${inside ? 'That is the same disk as the hub: if this machine is lost, the backups are lost with it.' : 'If that folder is on this machine’s own disk, losing the disk loses the backups too.'}</p></div></div>`;
 }
 
 function archiveNoteHTML(r){
@@ -103,7 +103,7 @@ function backupFormHTML(){
       <div class="m-sec"><label for="bk-keep_count">Backups to keep</label><input class="m-inp" id="bk-keep_count" data-bk="keep_count" inputmode="numeric" autocomplete="off" value="${shown('keep_count')}" ${invalid('keep_count')}>${error('keep_count')}</div>
     </div>
     <div class="m-sec"><label for="bk-local_dir">Folder</label><input class="m-inp mono" id="bk-local_dir" data-bk="local_dir" value="${shown('local_dir')}" ${AS_TYPED} ${invalid('local_dir')}>${error('local_dir')}
-      <p class="m-note">Connect the disk before you save: the hub leaves a small file there to recognise it. A name without a leading / is a folder inside the hub’s data folder.</p></div>
+      <p class="m-note">Connect the disk before you save: the hub leaves a small file there to recognise it. A name without a leading / is a folder inside the hub’s data folder. Archives already made stay in the old folder.</p></div>
     <button type="submit" class="ghost primary btn" id="bk-save" ${Object.keys(BK.draft).length ? '' : 'disabled'}>Save</button></form></section>`;
 }
 function restoreHTML(){
@@ -154,7 +154,7 @@ async function saveBackupSettings(){
       const settings = await STORE.request('PATCH', '/backups/settings', body);
       if (BK.data) BK.data.settings = settings;
       BK.draft = {};
-      toast('Saved');
+      toast('local_dir' in body ? 'Saved. Press Back up now to put a backup there.' : 'Saved');
       STORE.pull(['all']);
     } catch (error) {
       BK.errors = Object.fromEntries((error.fields ?? []).filter(f => ['schedule_time', 'keep_count', 'local_dir'].includes(f.field)).map(f => [f.field, f.message]));
