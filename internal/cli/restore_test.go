@@ -97,6 +97,45 @@ func TestFR_BACKUP_10_2_TheOutputNamesTheBackupTheUsersAndWhatWorksAgain(t *test
 	says(t, out, "is not the one this backup was made with")
 }
 
+func TestFR_BACKUP_10_C6_TheOutputSaysWhichFolderIsLeftAndWhenToAskForIt(t *testing.T) {
+	config, data, _ := backedUp(t)
+	disk := t.TempDir()
+	db, err := sqlitex.Open(t.Context(), sqlitex.Options{Dir: data})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Hostwatch.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec("UPDATE backup_settings SET local_dir = ?", disk)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	service := backup.New(db.Hostwatch, data, clock.Real{}, slog.New(slog.DiscardHandler))
+	if problem := service.CheckFolder(t.Context(), disk, config, func(string) (string, bool) { return "", false }); problem != "" {
+		t.Fatal(problem)
+	}
+	if err := service.PreUpgrade(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	found, err := filepath.Glob(filepath.Join(disk, "backup-*.tar.gz"))
+	if err != nil || len(found) != 1 {
+		t.Fatal(found, err)
+	}
+	code, out, errb := restoreRun("--from", found[0], "--config-dir", config, "--data-dir", t.TempDir())
+	if code != 0 {
+		t.Fatal(code, errb)
+	}
+	says(t, out, "Backups now go to ", "not to "+disk+",", "only if the hub that used it is gone for good", "--keep-backup-folder")
+	code, out, errb = restoreRun("--from", found[0], "--config-dir", config, "--data-dir", t.TempDir(), "--keep-backup-folder")
+	if code != 0 || strings.Contains(out, disk) || strings.Contains(out, "Backups now go to") {
+		t.Fatal(code, out, errb)
+	}
+	if _, help, _ := restoreRun("--help"); !strings.Contains(help, "--keep-backup-folder") {
+		t.Fatal(help)
+	}
+}
+
 func TestFR_BACKUP_10_B3_03_AnArchiveCannotHideAUserFromTheTerminal(t *testing.T) {
 	var out bytes.Buffer
 	report(&out, "/c", "/d", false, backup.Restored{Manifest: backup.Manifest{AppVersion: "1\x1b[8m", Trigger: "manual\r"},

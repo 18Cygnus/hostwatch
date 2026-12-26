@@ -298,26 +298,64 @@ func TestFR_BACKUP_10_R5_ACopyInAnotherFolderLeavesTheArchivesOfTheOriginalAlone
 	}
 }
 
-func TestFR_BACKUP_10_TheHubsOwnFolderKeepsItsBackupFolder(t *testing.T) {
-	root := t.TempDir()
-	w := newWorldIn(t, filepath.Join(root, "data"))
-	config := keyed(t, w)
-	w.must(os.Mkdir(filepath.Join(root, "disk"), 0o700))
-	w.into(filepath.Join(root, "disk"))
-	archive := w.archive()
-	w.stop()
-	link := filepath.Join(root, "link")
-	w.must(os.Symlink(w.data, link))
-	r, err := Restore(t.Context(), options(archive, link, config))
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.open()
-	if r.OldFolder != "" || scalar[string](w, "SELECT local_dir FROM backup_settings") != filepath.Join(root, "disk") {
-		t.Fatal(r.OldFolder)
-	}
-	if row := w.last(); !w.s.Local(row)[0] || w.s.resolve(*row.LocalPath) != archive {
-		t.Fatal("the archive is no longer listed", *row.LocalPath)
+func TestFR_BACKUP_10_C6_ABackupFolderOutsideTheDataFolderIsUsedAgainOnlyWhenAsked(t *testing.T) {
+	for name, c := range map[string]struct {
+		setting string
+		ask     bool
+		left    bool
+	}{
+		"another disk":                    {"disk", false, true},
+		"another disk, asked for":         {"disk", true, false},
+		"beside the data folder":          {"../disk", false, true},
+		"a folder inside the data folder": {"inside", false, false},
+		"its full path":                   {"full", false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			w := newWorldIn(t, filepath.Join(root, "data"))
+			config := keyed(t, w)
+			dir, setting := filepath.Join(root, "disk"), c.setting
+			switch c.setting {
+			case "disk":
+				setting = dir
+			case "inside":
+				dir = filepath.Join(w.data, "inside")
+			case "full":
+				dir = filepath.Join(w.data, "inside")
+				setting = dir
+			}
+			w.must(os.MkdirAll(dir, 0o700))
+			w.exec("UPDATE backup_settings SET local_dir = ?, keep_count = 1", setting)
+			w.must(w.s.mark(t.Context(), dir, true))
+			archive := w.archive()
+			before := folder(t, dir)
+			w.stop()
+			link := filepath.Join(root, "link")
+			w.must(os.Symlink(w.data, link))
+			o := options(archive, link, config)
+			o.KeepBackupFolder = c.ask
+			r, err := Restore(t.Context(), o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := hubIn(t, w.data)
+			local := scalar[string](got, "SELECT local_dir FROM backup_settings")
+			listed := scalar[int](got, "SELECT count(*) FROM backup_runs WHERE local_path IS NOT NULL")
+			got.clock.Advance(48 * time.Hour)
+			got.s.Recover(t.Context())
+			got.must(got.backup())
+			got.clock.Advance(time.Hour)
+			got.must(got.backup())
+			if c.left {
+				if r.OldFolder != setting || local != "backups" || listed != 0 || folder(t, dir) != before {
+					t.Fatalf("old %q, now %q, %d listed, the old folder:\n%s", r.OldFolder, local, listed, folder(t, dir))
+				}
+				return
+			}
+			if r.OldFolder != "" || local != setting || listed != 1 || folder(t, dir) == before {
+				t.Fatalf("old %q, now %q, %d listed, the folder:\n%s", r.OldFolder, local, listed, folder(t, dir))
+			}
+		})
 	}
 }
 

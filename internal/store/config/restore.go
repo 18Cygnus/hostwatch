@@ -2,7 +2,6 @@ package config
 
 import (
 	"context"
-	"path/filepath"
 
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
@@ -10,8 +9,9 @@ import (
 type Restore struct {
 	Now, BackupAt, ArchiveSize int64
 	Trigger, SHA256            string
-	KeepAPITokens, Elsewhere   bool
+	KeepAPITokens              bool
 	GraceSeconds               *int64
+	Outside                    func(string) bool
 }
 
 type RestoredUser struct {
@@ -51,8 +51,8 @@ func ApplyRestore(ctx context.Context, tx *sqlitex.Tx, r Restore) (s RestoredSta
 	if err := ownBackupSucceeded(ctx, tx, r); err != nil {
 		return s, err
 	}
-	if r.Elsewhere {
-		if s.OldFolder, err = forgetOtherFolders(ctx, tx); err != nil {
+	if r.Outside != nil {
+		if s.OldFolder, err = forgetFoldersOutside(ctx, tx, r.Outside); err != nil {
 			return s, err
 		}
 	}
@@ -92,11 +92,13 @@ func ownBackupSucceeded(ctx context.Context, tx *sqlitex.Tx, r Restore) error {
 	return err
 }
 
-func forgetOtherFolders(ctx context.Context, tx *sqlitex.Tx) (old string, err error) {
+func forgetFoldersOutside(ctx context.Context, tx *sqlitex.Tx, isOutside func(string) bool) (old string, err error) {
 	if old, err = BackupLocalDir(tx); err != nil {
 		return "", err
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE backup_settings SET local_dir = 'backups'"); err != nil {
+	if old == "backups" || !isOutside(old) {
+		old = ""
+	} else if _, err := tx.ExecContext(ctx, "UPDATE backup_settings SET local_dir = 'backups'"); err != nil {
 		return "", err
 	}
 	rows, err := tx.QueryContext(ctx, "SELECT id, local_path FROM backup_runs WHERE local_path IS NOT NULL")
@@ -110,7 +112,7 @@ func forgetOtherFolders(ctx context.Context, tx *sqlitex.Tx) (old string, err er
 		if err := rows.Scan(&id, &path); err != nil {
 			return "", err
 		}
-		if !filepath.IsLocal(path) {
+		if isOutside(path) {
 			outside = append(outside, id)
 		}
 	}
@@ -121,9 +123,6 @@ func forgetOtherFolders(ctx context.Context, tx *sqlitex.Tx) (old string, err er
 		if err := ForgetBackupFile(ctx, tx, id); err != nil {
 			return "", err
 		}
-	}
-	if old == "backups" {
-		old = ""
 	}
 	return old, nil
 }

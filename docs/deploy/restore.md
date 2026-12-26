@@ -12,6 +12,8 @@ This page is for hubs newer than 0.1.0-alpha.2, which make their own backups and
 
 No backup file? Then go to [There is no backup](#there-is-no-backup). No recovery key? Carry on, and read [The recovery key is lost](#the-recovery-key-is-lost).
 
+Did the old hub keep its backups outside its data folder, on another disk or a network share? Then `hw restore` leaves that folder alone and new backups go to `backups/`. That is right for a test, and for any hub while the old one may still be running: **two hubs in one folder delete each other's backups**. Only when the old hub is gone for good, or is this one, connect the folder [as before](hub.md#backups-on-another-disk) and add `--keep-backup-folder` to the `hw restore` command below.
+
 Now pick one:
 
 - The machine is gone, or you are moving: [A new machine](#a-new-machine).
@@ -92,6 +94,8 @@ Now go to [Check it](#check-it).
 
 You do not have to move or delete the database. `hw restore` keeps it as `hostwatch.db.before-restore-<time>` next to the new one.
 
+If this hub keeps its backups on another disk or share, take the file from that folder, and add `--keep-backup-folder`.
+
 Backups made after the one you restore stay in `backups/`, but the restored hub does not list them and never removes them. Delete them yourself once you are sure.
 
 After an update that went wrong, pick the newest backup made before the update, and first install the version you had before: the way you [update](../../README.md#update), with the older version number. That hub does not start yet, and that is fine.
@@ -142,7 +146,7 @@ If the hub then logs `metrics.db: database was written by a newer hostwatch`, ru
 4. Make new API tokens, enrollment tokens and invites if you need them. The old ones are revoked.
 5. A server added after the backup is not there, and its agent is refused. [Register it again](#register-a-server-again).
 6. Send a test message from each channel.
-7. New backups go to the folder you had chosen before. If that was [another disk](hub.md#backups-on-another-disk), connect it to this machine the same way.
+7. New backups go to `backups/` in the data folder, or to the folder outside it if you gave `--keep-backup-folder`.
 
 The charts of the lost machine do not come back: they are not in a backup.
 
@@ -191,7 +195,7 @@ Install a new hub, make the account, set up channels and rules again, and [regis
 
 ## Try it before you need it
 
-This restores the newest backup into a temporary folder next to the running hub, starts it for 15 seconds on another port and removes it. The real hub is not touched. Without the recovery key the test hub cannot send messages or call your heartbeat URL; do not copy `master.key` into it. It does run your uptime checks.
+This restores the newest backup into a temporary folder next to the running hub, starts it for 15 seconds on another port and removes it. The real hub is not touched. Without the recovery key the test hub cannot send messages or call your heartbeat URL; do not copy `master.key` into it, and never give it `--keep-backup-folder`. It does run your uptime checks.
 
 With systemd:
 
@@ -226,4 +230,4 @@ It changes nothing when it refuses or fails.
 | `input/output error`, `disk I/O error` | The disk is failing. Copy the backup off it and go to [A new machine](#a-new-machine) |
 | `no space left on device`, `database or disk is full` | Free space on the disk of the data folder |
 
-`hw restore --help` lists the options: `--keep-api-tokens` leaves API tokens working, `--grace 1h` waits longer before servers are reported offline.
+`hw restore --help` lists the options: `--keep-api-tokens` leaves API tokens working, `--keep-backup-folder` uses a backup folder outside the data folder again, `--grace 1h` waits longer before servers are reported offline.

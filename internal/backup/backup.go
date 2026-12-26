@@ -399,7 +399,7 @@ func (s *Service) archive(ctx context.Context, run storeconfig.BackupRun) (sum s
 		return "", 0, 0, err
 	}
 	m := Manifest{FormatVersion: 1, CreatedAt: time.Unix(run.StartedAt, 0).UTC(), AppVersion: run.AppVersion, SchemaVersion: schema,
-		InstanceID: plan.InstanceID, MasterKeyID: plan.MasterKeyID, Trigger: run.Trigger, DataDir: realPath(s.dataDir)}
+		InstanceID: plan.InstanceID, MasterKeyID: plan.MasterKeyID, Trigger: run.Trigger}
 	if run.Trigger == "pre_upgrade" && plan.PreviousVersion != run.AppVersion {
 		m.Previous = plan.PreviousVersion
 	}
@@ -468,16 +468,6 @@ func (s *Service) unused(ctx context.Context, dir string) (bool, error) {
 		return err
 	})
 	return !slices.ContainsFunc(rows, func(row storeconfig.KeptBackup) bool { return filepath.Dir(s.resolve(row.Path)) == dir }), err
-}
-
-func realPath(path string) string {
-	if absolute, err := filepath.Abs(path); err == nil {
-		path = absolute
-	}
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		return resolved
-	}
-	return path
 }
 
 func tag(instance string) string { return instance[:min(8, len(instance))] }

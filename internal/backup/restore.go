@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/audit"
@@ -30,6 +31,7 @@ var step = func(string) {}
 type RestoreOptions struct {
 	Archive, ConfigDir, DataDir string
 	KeepAPITokens               bool
+	KeepBackupFolder            bool
 	Grace                       *time.Duration
 	Clock                       clock.Clock
 	Lookup                      func(string) (string, bool)
@@ -91,7 +93,10 @@ func Restore(ctx context.Context, o RestoreOptions) (r Restored, err error) {
 
 	now := o.Clock.Now()
 	change := storeconfig.Restore{Now: now.Unix(), BackupAt: m.CreatedAt.Unix(), ArchiveSize: size, Trigger: m.Trigger, SHA256: m.SHA256,
-		KeepAPITokens: o.KeepAPITokens, Elsewhere: m.DataDir != realPath(o.DataDir)}
+		KeepAPITokens: o.KeepAPITokens}
+	if !o.KeepBackupFolder {
+		change.Outside = outside(o.DataDir)
+	}
 	if o.Grace != nil {
 		change.GraceSeconds = new(int64(*o.Grace / time.Second))
 	}
@@ -134,6 +139,22 @@ func usable(ctx context.Context, database string, version int, migrations fs.FS)
 		err = fmt.Errorf("%w: the manifest says schema %d, the database has %d", errArchive, version, got)
 	}
 	return err
+}
+
+func outside(dataDir string) func(string) bool {
+	roots := []string{dataDir}
+	if real, err := filepath.EvalSymlinks(dataDir); err == nil {
+		roots = append(roots, real)
+	}
+	return func(path string) bool {
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(dataDir, path)
+		}
+		return !slices.ContainsFunc(roots, func(root string) bool {
+			rel, err := filepath.Rel(root, path)
+			return err == nil && filepath.IsLocal(rel)
+		})
+	}
 }
 
 func prepare(ctx context.Context, dir, dataDir string, migrations fs.FS, c clock.Clock, change storeconfig.Restore, m Manifest) (state storeconfig.RestoredState, err error) {

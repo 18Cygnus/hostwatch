@@ -22,7 +22,8 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-const restoreUsage = `usage: hw restore --from FILE [--config-dir DIR] [--data-dir DIR] [--keep-api-tokens] [--grace 10m]
+const restoreUsage = `usage: hw restore --from FILE [--config-dir DIR] [--data-dir DIR] [--keep-api-tokens]
+                  [--keep-backup-folder] [--grace 10m]
 
 Puts a backup back into the data folder of a hub that is stopped. The database
 that is there is kept next to it as hostwatch.db.before-restore-<time>.
@@ -31,6 +32,10 @@ that is there is kept next to it as hostwatch.db.before-restore-<time>.
   --config-dir        the hub's config folder, default "/etc/hostwatch"
   --data-dir          the hub's data folder, default "/var/lib/hostwatch"
   --keep-api-tokens   leave API tokens working, they are revoked otherwise
+  --keep-backup-folder
+                      keep a backup folder outside the data folder. Only when the
+                      hub that used it is gone for good: two hubs in one folder
+                      delete each other's backups
   --grace             how long no host is reported offline and no reminder sent,
                       default is the hub's own setting, 10m unless it was changed
 `
@@ -42,6 +47,7 @@ func restore(args []string, stdout, stderr io.Writer) int {
 	cfg, code, ok := loadConfig(command, restoreUsage, args, stdout, stderr, func(f *flag.FlagSet) {
 		f.StringVar(&from, "from", "", "")
 		f.BoolVar(&options.KeepAPITokens, "keep-api-tokens", false, "")
+		f.BoolVar(&options.KeepBackupFolder, "keep-backup-folder", false, "")
 		f.Func("grace", "", func(value string) error {
 			grace, err := time.ParseDuration(value)
 			options.Grace = &grace
@@ -156,8 +162,13 @@ reported offline. Hosts added after the backup are not there: enroll them again.
 		fmt.Fprintf(out, "\nThe database that was here is kept as %s\nDelete it yourself once you are sure.\n", r.Kept)
 	}
 	if r.OldFolder != "" {
-		fmt.Fprintf(out, "\nThis is not the data folder the backup was made in, so backups now go to %s\ninstead of %s. Change it under Backups if %s is right for this hub.\n",
-			filepath.Join(dataDir, "backups"), shown(r.OldFolder), shown(r.OldFolder))
+		fmt.Fprintf(out, `
+Backups now go to %s,
+not to %s, which is outside the data folder. To use it again, run
+the restore once more with --keep-backup-folder,
+only if the hub that used it is gone for good:
+two hubs in one folder delete each other's backups.
+`, filepath.Join(dataDir, "backups"), shown(r.OldFolder))
 	}
 	if r.Key != "" {
 		problem := "There is no master key in " + configDir

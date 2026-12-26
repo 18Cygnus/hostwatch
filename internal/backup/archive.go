@@ -35,7 +35,6 @@ type Manifest struct {
 	SizeBytes     int64     `json:"size_bytes"`
 	Trigger       string    `json:"trigger"`
 	Previous      string    `json:"previous_app_version,omitzero"`
-	DataDir       string    `json:"data_dir,omitzero"`
 }
 
 type interruptible struct {
