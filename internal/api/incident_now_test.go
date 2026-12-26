@@ -198,11 +198,11 @@ func TestFR_INC_05_ARY97_1_ADiskIncidentReadsItsOwnDiskAmongOthers(t *testing.T)
 	w.exec(t, "UPDATE alert_rules SET for_seconds = 0 WHERE id = ?", ruleDisk)
 	host := w.app(t)
 	both := func(r *proto.PushRequest) {
-		root, other := int64(91), int64(10)
+		root, other := int64(10), int64(91)
 		r.Samples[0].Disks = []proto.Disk{{Mount: "/", TotalBytes: 100, UsedBytes: &root}, {Mount: "/var", TotalBytes: 100, UsedBytes: &other}}
 	}
 	w.reads(t, host, 2*time.Minute, both)
-	if got := w.live(t, w.only(t, ruleDisk)); *got.Mount != "/" || got.CurrentValue == nil || *got.CurrentValue != 91 {
+	if got := w.live(t, w.only(t, ruleDisk)); *got.Mount != "/var" || got.CurrentValue == nil || *got.CurrentValue != 91 {
 		t.Error(asText(got))
 	}
 }
