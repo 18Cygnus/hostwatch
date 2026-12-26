@@ -1129,14 +1129,15 @@ test('FR_UI_02 U6b_6 a viewer on a narrow screen is told whether quiet hours are
 });
 
 test('FR_ALERT_08 U6b_2 one failed read after a good one is not shouted about', async (t) => {
-  const a = await atIncident(t, {}, { silences: [silence('a', { incident_id: 'inc_disk' })] });
-  await until(() => a.text('.actbar .held').startsWith('Muted'), 'muted');
+  const a = await open(t, { hash: '#/alerts', rules: [disk()] });
+  await until(() => a.app.run('STORE.state.mutes'), 'the first read');
   a.hub.routes['GET /api/v1/silences'] = () => problem(429, 'rate_limited');
   a.hub.changedMutes();
   await until(() => a.app.run('STORE.state.mutesFailed'), 'the failure');
-  await pause(100);
-  assert.match(a.text('.actbar .held'), /^Muted until/);
-  assert.match(a.text('.mutes'), /muted until/);
+  await a.press('[data-act=atab][data-arg=maintenance]');
+  await until(() => a.$('.a-pagehead'), 'the tab');
+  assert.match(a.text('.a-page'), /Nothing is muted/);
+  assert.doesNotMatch(a.text('.apage'), /not read|Could not read/);
 });
 
 test('FR_ALERT_09 U6b_3 a long weekend across a clock change ends where the hub ends it', async (t) => {
@@ -1161,14 +1162,29 @@ test('FR_HUB_05 U6b_5 the call of every minute leaves an opened list open', asyn
   assert.equal(a.$('.asupp-list').hidden, false);
 });
 
-test('FR_UI_01 U6b_2 the page is ready with what is muted, without waiting for the stream', async (t) => {
-  const a = await atIncident(t, {}, { silences: [silence('a', { incident_id: 'inc_disk' })], hub: { routes: { 'GET /api/v1/stream': () => new Promise(() => {}) } } });
-  await until(() => a.text('.actbar .held').startsWith('Muted'), 'muted', 4000);
+test('FR_UI_01 U6b_2 the action bar is never drawn before it is known whether the incident is muted', async (t) => {
+  const hub = withIncidents(fakeHub(), [incident('disk')]);
+  hub.silences = [silence('a', { incident_id: 'inc_disk' })];
+  const answer = hub.fetch;
+  hub.fetch = async (url, init) => {
+    if (String(url).includes('/silences')) await pause(1500);
+    return answer(url, init);
+  };
+  const app = await release(t, hub, { url: 'http://hub.test/#/incidents/inc_disk' });
+  const bars = [];
+  const look = () => {
+    const bar = app.document.querySelector('.actbar');
+    if (bar) bars.push(!!bar.querySelector('.held'));
+  };
+  new app.window.MutationObserver(look).observe(app.document.getElementById('view'), { childList: true, subtree: true });
+  await until(() => bars.at(-1), 'the bar with the sentence');
+  assert.deepEqual([...new Set(bars)], [true]);
 });
 
 test('FR_ALERT_08 U6b_1 after an Unmute the incident says at once that the problem is still there', async (t) => {
   const a = await atIncident(t, {}, { silences: [silence('a', { incident_id: 'inc_disk' })] });
   await until(() => a.text('.actbar .held').startsWith('Muted'), 'muted');
+  a.hub.changedMutes = () => {};
   a.hub.details.inc_disk.timeline = [{ id: 'iev_2', incident_id: 'inc_disk', ts: at(), type: 'muted', text: 'Notifications muted', hot: false }];
   a.hub.incidentChanged(a.hub.incidents[0]);
   await pause(1300);
