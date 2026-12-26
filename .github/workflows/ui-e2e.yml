@@ -38,9 +38,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - run: npm ci && npx playwright test -c e2e --project=chromium --shard=${{ matrix.part }}/4
+      - run: npm ci && npx playwright test -c e2e --project=chromium --shard="$PART/4"
         working-directory: web/tools
         env:
+          PART: ${{ matrix.part }}
           PWTEST_SHARD_WEIGHTS: '16:24:24:36'
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
