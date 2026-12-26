@@ -1013,3 +1013,28 @@ test('FR_UI_08 ARY_91 S3 the tabs say Acknowledged at every width, and 999 fits 
     await close(page);
   }
 });
+
+const channelNamed = (name: string, i: number) => ({ id: `chn_${i}`, name, type: 'ntfy', enabled: true, needs_reentry: false, default_urgencies: [], config: {}, secret_hints: {}, created_at: now(), updated_at: now() });
+
+test('FR_UI_08 ARY_91 S5 a phone lists the channels of a rule one to a row', async ({ browser }) => {
+  for (const width of [480, 390, 360]) {
+    const page = await open(browser, width);
+    await signIn(page);
+    await served(page, '**/api/v1/channels?*', (body) => (body.items = ['Phone', 'Old pager', 'n'.repeat(100), 'Ops'].map(channelNamed)));
+    await visit(page, 'alerts');
+    const boxes = page.locator('#re-ch label');
+    await expect(async () => {
+      await page.evaluate(() => (window as any).openHubRule(null));
+      await expect(boxes).toHaveCount(4, { timeout: 3000 });
+    }).toPass({ timeout: 30_000 });
+    const got = await boxes.evaluateAll((all) => ({
+      rows: new Set(all.map((e) => Math.round(e.getBoundingClientRect().top))).size,
+      shortest: Math.min(...all.map((e) => Math.round(e.getBoundingClientRect().height))),
+      wider: Math.max(...[...all, all[0].closest('.modal')!].map((e) => e.scrollWidth - e.clientWidth)),
+    }));
+    expect.soft(got.rows, `${width}`).toBe(4);
+    expect.soft(got.shortest, `${width}`).toBeGreaterThanOrEqual(44);
+    expect.soft(got.wider, `${width}`).toBe(0);
+    await close(page);
+  }
+});
