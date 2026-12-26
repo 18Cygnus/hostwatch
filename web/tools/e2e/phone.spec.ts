@@ -1129,3 +1129,20 @@ test('FR_ALERT_11 ARY_91 S8 the button at the top follows the tab, and nothing b
     await close(page);
   }
 });
+
+test('FR_UI_08 ARY_91 S9 the four numbers of a check stand two by two on a phone', async ({ browser }) => {
+  for (const [width, days, rows] of [[1440, 89, [4]], [1024, 89, [4]], [480, 89, [2, 2]], [390, 89, [2, 2]], [360, 89, [2, 2]], [360, null, [3]]] as const) {
+    const page = await open(browser, width, 900);
+    await signIn(page);
+    const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
+    await page.request.post('/api/v1/checks', { headers: { Origin: origin, 'X-CSRF-Token': csrf_token }, data: { name: 'Certificate check', type: 'http', target: 'https://cert.invalid/', interval_seconds: 300 } });
+    await served(page, /\/api\/v1\/checks(\/chk_[^/?]+)?(\?.*)?$/, (body) => (body.items ?? [body.check ?? body]).forEach((check: any) => (check.tls_days_left = days)));
+    await visit(page, 'uptime');
+    await page.locator('.urow', { hasText: 'Certificate check' }).first().click();
+    const facts = page.locator('.udet .u-facts .fact');
+    await expect(facts).toHaveCount(days === null ? 3 : 4);
+    const tops = await facts.evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().y)));
+    expect.soft([...new Set(tops)].map((top) => tops.filter((t) => t === top).length), `${width} ${days}`).toEqual(rows);
+    await close(page);
+  }
+});

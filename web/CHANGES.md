@@ -109,8 +109,11 @@ ARY-91, S3: the tab says Acknowledged at every width and the short word is gone.
 -.tabs .t-s{display:none}
 -@container ilist (max-width: 340px){.ilist .tabs button{padding:0 8px}.ilist .tabs .t-l{display:none}.ilist .tabs .t-s{display:inline}}
 ```
+ARY-91, S9: at 480 px and below, the four numbers of a check stand two by two, so Certificate is not alone on a second row. A check without a certificate keeps its three in one row. IDs: FR-CHECK-08, FR-UI-08.
+
 ```diff css/app.css
 -.u-sec .warn-ink{color:var(--warn-ink)}
++@media (max-width:480px){.udet .facts.u-facts:has(>:nth-child(4)){display:grid;grid-template-columns:1fr 1fr;gap:14px 28px}}
 +.warn-ink{color:var(--warn-ink)}.a-mrow .warn-ink{font-size:12px}
 ```
 ```diff css/app.css
