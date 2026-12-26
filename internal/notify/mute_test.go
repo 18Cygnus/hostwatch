@@ -503,3 +503,31 @@ func TestFR_ALERT_08_D3_AMuteMessageThatNeverArrivesIsRepeatedFromTheEndOfTheMut
 	s.minutes(15)
 	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting", "Still firing: web stopped reporting"})
 }
+
+func TestFR_ALERT_08_S3_ARecoveryUnderAMuteOfARuleTurnedToLogIsNotSaidWeeksLater(t *testing.T) {
+	for name, order := range map[string]func(s *sender, incident string){
+		"turned to log before it recovers": func(s *sender, incident string) {
+			s.config("UPDATE alert_rules SET urgency = 'log' WHERE id = ?", hostOffline)
+			s.recover(incident)
+		},
+		"turned to log after it recovers": func(s *sender, incident string) {
+			s.recover(incident)
+			s.config("UPDATE alert_rules SET urgency = 'log' WHERE id = ?", hostOffline)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newMuteSender(t)
+			incident := s.fire(hostOffline, "web", "down")
+			s.minutes(5)
+			s.silence(time.Hour, storeconfig.Silence{IncidentID: incident})
+			order(s, incident)
+			s.minutes(120)
+			s.clock.Advance(20 * 24 * time.Hour)
+			s.restart()
+			s.wire()
+			s.config("UPDATE alert_rules SET urgency = 'wake' WHERE id = ?", hostOffline)
+			s.minutes(5)
+			want(t, "messages", titlesOf(s.sent()), []string{"down"})
+		})
+	}
+}
