@@ -224,3 +224,36 @@ test('FR_ALERT_13 U8b_K6 the copy is not called stale while the hub does not, or
   await until(() => /Last backup failed/.test(a.said()) && /backup made (today|yesterday)/.test(copy(a)), () => a.said());
   assert.equal(a.$('#bk-s3 .si.warn'), null);
 });
+
+test('FR_UI_01 U8b_K7 an upload that ends or fails shows on the open page through the stream', async (t) => {
+  const a = await open(t, { settings: on, runs: [run('1')] });
+  const before = a.$('#bk-settings input');
+  assert.match(copy(a), /^No copy in S3 yet/);
+  a.hub.runs = [copied('1')];
+  a.changed();
+  await until(() => /^The last copy to reach S3/.test(copy(a)), () => copy(a), 3000);
+  assert.doesNotMatch(a.said(), /same disk/);
+  a.hub.runs = [broke('2', 'timeout'), copied('1')];
+  a.hub.backup = { ...a.hub.backup, ...lastError('s3_timeout') };
+  a.changed();
+  await until(() => /^The copy to S3 failed/.test(copy(a)), () => copy(a), 3000);
+  assert.equal(a.$('#bk-settings input'), before, 'only the part that changed is built again');
+  a.hub.backup.s3_enabled = false;
+  a.changed();
+  await until(() => copy(a) === '', () => copy(a), 3000);
+});
+
+test('FR_UI_08 U8b_K7 long names are wrapped as text, and markup in them stays text', async (t) => {
+  const bucket = `${'b'.repeat(30)}.${'c'.repeat(32)}`, endpoint = `https://${'storage-'.repeat(12)}example.net:65535`, prefix = `/${'folder<img src=x>/'.repeat(5)}`;
+  const a = await open(t, { settings: { ...on, s3_bucket: bucket, s3_endpoint: endpoint, s3_prefix: prefix }, runs: [copied('1')] });
+  assert.deepEqual(a.all('#bk-s3 .mono').map((e) => e.textContent), [bucket, endpoint, prefix.slice(1, -1)]);
+  assert.equal(a.$('#bk-s3 img'), null);
+  assert.ok(a.$('#bk-s3 > .bk-state'), 'the block that wraps anywhere');
+});
+
+test('FR_UI_02 U8b_K7 a viewer is told nothing about copies and asks for none', async (t) => {
+  const a = await open(t, { role: 'viewer', settings: on, stale: true });
+  await until(() => a.app.view().includes('Only an admin can see backups'), 'the explanation');
+  assert.doesNotMatch(a.app.view() + a.text('#sysbar'), /S3|bucket/);
+  assert.equal(a.hub.calls.filter((c) => c.key.includes('/backups')).length, 0);
+});
