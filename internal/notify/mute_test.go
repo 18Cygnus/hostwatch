@@ -673,3 +673,25 @@ func TestFR_BACKUP_11_FR_ALERT_08_AMutedAlertOfARestoredHubSpeaksOnceAfterTheGra
 		})
 	}
 }
+
+func TestFR_BACKUP_11_FR_ALERT_08_S1_AMessageLeftInTheQueueIsNotSentIntoAMuteTheRestoreBroughtBack(t *testing.T) {
+	s := newMuteSender(t)
+	s.net.status(500)
+	incident := s.fire(diskFull, "web", "disk")
+	mute := s.silence(time.Hour, storeconfig.Silence{IncidentID: incident})
+	held := s.scalar(s.db.Hostwatch, "SELECT held_since FROM incidents WHERE id = ?", incident)
+	s.minutes(5)
+	s.unmute(mute)
+	s.minutes(5)
+	s.config("UPDATE silences SET ended_at = NULL")
+	s.config("UPDATE incidents SET held_since = ? WHERE id = ?", held, incident)
+	restoredNow(s)
+	s.net.status(200)
+	s.minutes(9)
+	s.clock.Advance(time.Minute)
+	s.step()
+	s.minutes(39)
+	want(t, "messages during the mute", s.sent(), nil)
+	s.minutes(10)
+	want(t, "messages after it", titlesOf(s.sent()), []string{"Mute ended: disk"})
+}

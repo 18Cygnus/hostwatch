@@ -191,8 +191,6 @@ func (d *Dispatcher) handle(ctx context.Context, p *pass, n storeconfig.Notifiab
 		}
 	}
 	switch {
-	case n.HeldSince != 0 && p.Settling(p.now.Unix()):
-		return nil
 	case n.HeldSince != 0:
 		return d.held(ctx, p, n, history)
 	case n.Status == "resolved":
@@ -218,8 +216,9 @@ func (d *Dispatcher) hold(ctx context.Context, p *pass, n storeconfig.Notifiable
 
 func (d *Dispatcher) held(ctx context.Context, p *pass, n storeconfig.Notifiable, history []storemetrics.Earlier) error {
 	covered := p.covered(n.ID, p.now)
+	settling := p.Settling(p.now.Unix())
 	if n.Status == "resolved" {
-		if covered {
+		if covered || settling {
 			return nil
 		}
 		if err := d.enqueue(ctx, p, n, storemetrics.Resolved, owed(p, n, history)); err != nil {
@@ -239,7 +238,7 @@ func (d *Dispatcher) held(ctx context.Context, p *pass, n storeconfig.Notifiable
 		}
 		return d.hold(ctx, p, n)
 	}
-	if covered || !d.Firing(n.ID) {
+	if covered || settling || !d.Firing(n.ID) {
 		return nil
 	}
 	if err := d.enqueue(ctx, p, n, storemetrics.MuteExpired, n.Channels); err != nil {
