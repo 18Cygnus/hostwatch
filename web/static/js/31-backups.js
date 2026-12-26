@@ -130,7 +130,7 @@ function copyState(){
   const {settings} = BK.data, hub = STORE.state.hub, tried = pastRuns().find(r => r.s3_status !== 'none'), copy = newestCopy(), said = settings.last_error ?? '';
   const last = copy ? `The last copy to reach S3 is the backup made ${backupSaid(copy.finished_at)}.` : '';
   const retention = said.startsWith('s3_retention_') ? said.slice(13) : '', waits = settings.s3_needs_reentry;
-  const failed = waits ? 'secret_needs_reentry' : tried?.s3_status === 'failed' && (tried.error === 'verify_failed' ? tried === pastRuns().find(r => r.status === 'ok') : said) ? tried.error.replace(/^s3_/, '') : '';
+  const failed = waits ? 'secret_needs_reentry' : tried?.s3_status === 'failed' && (tried.error === 'verify_failed' ? tried === pastRuns().find(r => r.status === 'ok') : said) ? (tried.error ?? 'failed').replace(/^s3_/, '') : '';
   const old = hub?.backup?.stale && (!copy || hubNow() - Date.parse(copy.finished_at) > settings.stale_after_hours * 3600000), stale = old && onlyS3Stale(hub);
   const [why, step] = S3_FAILURES[failed || retention.replace('access_denied', 'delete_denied')] ?? S3_FAILURES.failed;
   if (failed || stale){

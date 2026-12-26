@@ -114,6 +114,12 @@ test('FR_BACKUP_05 U8b_K3 a damaged backup that was not sent is said as such, al
   assert.match(a.text('#bk-say'), /The newest backup cannot be used: it failed Verify\./);
 });
 
+test('FR_BACKUP_03 U8b_K3 a copy that failed is still said once Verify has cleared the reason from its backup', async (t) => {
+  const a = await open(t, { settings: lastError('s3_archive_damaged'), runs: [run('2', { s3_status: 'failed', error: null }), copied('1', 26)] });
+  assert.match(copy(a), /^The copy to S3 failed: it did not go through\..*The hub tries again on its own\./);
+  assert.ok(a.$('#bk-restore h2'), 'the rest of the page is there');
+});
+
 test('FR_BACKUP_09 U8b_K3 the guide a step names is a link to its heading', async (t) => {
   const guide = readFileSync(path.join(root, 'docs/deploy/s3.md'), 'utf8');
   const a = await open(t, { settings: lastError('s3_access_denied'), runs: [broke('1', 'access_denied')] });
