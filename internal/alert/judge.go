@@ -25,9 +25,8 @@ const (
 )
 
 const (
-	mountKey         = "|mount:"
-	goneAfter        = 10 * time.Minute
-	removedOnPurpose = "If you removed it on purpose, press Mark resolved."
+	mountKey  = "|mount:"
+	goneAfter = 10 * time.Minute
 )
 
 var urgencies = []string{"wake", "today", "log"}
@@ -471,9 +470,14 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 			err = e.write(p.ctx, key, func(tx *sqlitex.Tx) error { return storeconfig.ClearLatch(p.ctx, tx, dedup) })
 		}
 		if err == nil && active != nil && m.calm.lasted(p.now, recoverFor) {
-			since := cmp.Or(p.view.Reopened[active.ID], active.OpenedAt)
-			err = e.close(p, key, active.ID, "recovered", "recovered",
-				"Recovered after "+shortDuration(p.wall.Sub(time.Unix(since, 0))))
+			reopened := p.view.Reopened[active.ID]
+			since := cmp.Or(reopened, active.Began, active.OpenedAt)
+			lasted := shortDuration(p.wall.Sub(time.Unix(since, 0)))
+			said := "Recovered. The alert was open for " + lasted
+			if reopened == 0 && active.Began > 0 {
+				said = "Recovered after " + lasted
+			}
+			err = e.close(p, key, active.ID, "recovered", "recovered", said)
 		}
 	case due && holder != nil:
 		if !p.view.Held[readmodel.Held{IncidentID: holder.ID, RuleID: r.ID, HostID: s.hostID(), CheckID: s.checkID()}] {
@@ -523,7 +527,7 @@ func (p *pass) active(key string) bool {
 
 func (e *Engine) restate(p *pass, key pairKey, s subject, m *pair, i readmodel.EngineIncident) error {
 	m.gone.mark(s.disk == nil && s.host.Latest != nil && e.online(s.host, p.now), p.now)
-	gone := strings.HasSuffix(i.Lede, removedOnPurpose)
+	gone := strings.HasSuffix(i.Lede, storeconfig.RemovedOnPurpose)
 	lede, line := "", s.mount+" on "+s.name()
 	switch {
 	case s.disk != nil && (gone || strings.HasSuffix(i.Lede, storeconfig.ClosedUnreported)):
@@ -534,7 +538,7 @@ func (e *Engine) restate(p *pass, key pairKey, s subject, m *pair, i readmodel.E
 		if fill, known := e.fills(s.id)[s.mount]; known {
 			lede += " It was " + rounded(fill.UsedPct) + " used at the last report."
 		}
-		lede += " " + removedOnPurpose
+		lede += " " + storeconfig.RemovedOnPurpose
 	default:
 		return nil
 	}

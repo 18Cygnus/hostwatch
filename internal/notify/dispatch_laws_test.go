@@ -106,7 +106,7 @@ func newLaw(t *testing.T, base *queueWorld, seed uint64) *law {
 	for _, table := range []string{"maintenance_windows", "silences", "incidents", "notification_channels", "hosts", "checks"} {
 		base.config("DELETE FROM " + table)
 	}
-	for _, table := range []string{"notification_outbox", "host_presence", "host_samples", "check_state", "hub_events"} {
+	for _, table := range []string{"notification_outbox", "host_presence", "host_samples", "host_disks_1m", "check_state", "hub_events"} {
 		base.metrics("DELETE FROM " + table)
 	}
 	base.config("UPDATE alert_rules SET enabled = id IN (?, ?, ?, ?), notify_on_clear = 1, remind_every_seconds = 14400", hostOffline, checkFails, diskFull, cpuBusy)
@@ -154,6 +154,10 @@ func (s *law) tick() {
 		disks := []proto.Disk{{Mount: "/", TotalBytes: 10000, UsedBytes: &used}}
 		if h.data > 0 {
 			disks = append(disks, proto.Disk{Mount: "/data", TotalBytes: 10000, UsedBytes: new(int64(h.data * 100))})
+		}
+		s.metrics("INSERT OR REPLACE INTO host_samples (host_id, ts, agent_ts, cpu_pct, disk_used_pct) VALUES (?1, ?2, ?2, ?3, ?4)", h.id, now, cpu, h.disk)
+		for _, d := range disks {
+			s.metrics("INSERT OR REPLACE INTO host_disks_1m (host_id, mount, ts, used_bytes, total_bytes) VALUES (?, ?, ?, ?, ?)", h.id, d.Mount, now-now%60, d.UsedBytes, d.TotalBytes)
 		}
 		s.engine.Poke(h.id, &proto.Sample{TS: s.clock.Now().Truncate(time.Second), CPUPct: &cpu, MemTotalBytes: &total, MemAvailableBytes: &total,
 			UptimeSeconds: &uptime, Disks: disks})
@@ -286,7 +290,7 @@ func (s *law) delivered() {
 				incidents = append(incidents, found[1])
 			}
 		}
-		if strings.Contains(m.title, " during quiet hours") {
+		if digested(m.title) {
 			day := s.local().Format(time.DateOnly) + " " + s.scalar(s.db.Hostwatch, "SELECT timezone FROM hub_settings")
 			if m.status == 200 && s.digested[m.to] == day && !s.jumped && s.crashes == 0 {
 				s.fail("S5: a second digest to %s on %s", m.to, day)
@@ -320,7 +324,7 @@ func (s *law) delivered() {
 			continue
 		}
 		recovery, reminder := strings.HasPrefix(m.title, "Recovered: "), strings.HasPrefix(m.title, "Still firing: ")
-		if strings.HasPrefix(m.title, "Mute ended: ") && m.status == 200 && len(incidents) == 1 {
+		if strings.HasPrefix(m.title, "Still firing:  (mute ended)") && m.status == 200 && len(incidents) == 1 {
 			s.ended[m.to+" "+incidents[0]]++
 			s.once(m.to, incidents[0], "mute message")
 		}
@@ -790,7 +794,7 @@ func (s *law) judge() {
 		}
 		given := s.scalar(s.db.Metrics, `SELECT count(*) FROM notification_outbox WHERE incident_id = ? AND channel_id = ?
 			AND kind = 'resolved' AND state IN ('dropped', 'failed')`, incident, channel)
-		if last.to != "" && !strings.HasPrefix(last.title, "Recovered: ") && !strings.Contains(last.title, " during quiet hours") && given == "0" && !s.summed(last.to) && s.crashes == 0 {
+		if last.to != "" && !strings.HasPrefix(last.title, "Recovered: ") && !digested(last.title) && given == "0" && !s.summed(last.to) && s.crashes == 0 {
 			s.fail("D4: %s heard %q of %s and never that it recovered", last.to, last.title, incident)
 		}
 	}
@@ -885,4 +889,8 @@ func dispatchLaws(t *testing.T, mutes bool) {
 		t.Fatalf("the sequences exercised nothing: %d incidents, %d messages", opened, sent)
 	}
 	t.Logf("%d sequences, %d incidents, %d messages, %d alerts named within 300 s of their last message", sequences, opened, sent, mentions)
+}
+
+func digested(title string) bool {
+	return strings.Contains(title, "attention") || strings.Contains(title, " overnight alert") || strings.HasPrefix(title, "Closed: ") || strings.HasSuffix(title, " closed")
 }

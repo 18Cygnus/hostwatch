@@ -98,7 +98,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context) {
 			if p.RestoredAt < p.now.Unix()+p.RestoreGrace {
 				since = max(since, p.RestoredAt)
 			}
-			if p.incidents, err = storeconfig.Notifiables(ctx, tx, since); err != nil {
+			if p.incidents, err = storeconfig.Notifiables(ctx, tx, p.now, since); err != nil {
 				return err
 			}
 			ids := make([]string, len(p.incidents))
@@ -202,7 +202,7 @@ func (d *Dispatcher) handle(ctx context.Context, p *pass, n storeconfig.Notifiab
 	}
 	first := n.Untold && len(history) == 0
 	switch {
-	case p.Settling(p.now.Unix()) && (n.Offline || !first):
+	case p.Settling(p.now.Unix()) && (n.Kind == "host_offline" || !first):
 		return nil
 	case first:
 		return d.first(ctx, p, n)
@@ -253,7 +253,7 @@ func (d *Dispatcher) release(ctx context.Context, p *pass, n storeconfig.Notifia
 		if err != nil || !released || n.Status != "open" || len(n.Channels) > 0 {
 			return err
 		}
-		return storeconfig.AddDeliveryEvent(ctx, tx, storeconfig.DeliveryEvent{IncidentID: n.ID, Type: "note", Text: "No channel to notify", At: p.now})
+		return storeconfig.AddDeliveryEvent(ctx, tx, storeconfig.DeliveryEvent{IncidentID: n.ID, Type: "note", Text: storeconfig.NoChannel, At: p.now})
 	})
 }
 
@@ -270,7 +270,7 @@ func (d *Dispatcher) first(ctx context.Context, p *pass, n storeconfig.Notifiabl
 	}
 	if err := d.db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
 		if err := storeconfig.AddDeliveryEvent(ctx, tx, storeconfig.DeliveryEvent{IncidentID: n.ID, Type: "note",
-			Text: "No channel to notify", At: p.now}); err != nil {
+			Text: storeconfig.NoChannel, At: p.now}); err != nil {
 			return err
 		}
 		return storeconfig.ScheduleReminder(ctx, tx, n.ID, n.NextRepeatAt, next)
@@ -417,13 +417,13 @@ func (d *Dispatcher) enqueue(ctx context.Context, p *pass, n storeconfig.Notifia
 	return nil
 }
 
-var units = map[string]struct{ value, threshold, recovered string }{
-	"cpu":           {"%", "%", "CPU"},
-	"disk":          {"%", "%", "disk"},
-	"mem_available": {"%", "%", "memory"},
-	"tls_days_left": {" days left", " days", "certificate"},
-	"uptime":        {"s", "s", ""},
-	"backup_age":    {"h", "h", ""},
+var units = map[string]struct{ value, threshold string }{
+	"cpu":           {"%", "%"},
+	"disk":          {"%", "%"},
+	"mem_available": {"%", "%"},
+	"tls_days_left": {" days left", " days"},
+	"uptime":        {"s", "s"},
+	"backup_age":    {"h", "h"},
 }
 
 func compose(p *pass, n storeconfig.Notifiable, kind storemetrics.Event) storemetrics.Message {
@@ -431,47 +431,43 @@ func compose(p *pass, n storeconfig.Notifiable, kind storemetrics.Event) storeme
 	if p.PublicURL != "" {
 		link = p.PublicURL + "/#/incidents/" + n.ID
 	}
-	title := n.Title
+	title, observed := n.Title, n.Observed
 	told := storemetrics.Alert{Host: n.HostName, Runbook: n.Runbook}
-	if unit, known := units[n.Metric]; known && kind == storemetrics.Resolved {
-		if unit.recovered != "" {
-			title = strings.TrimSpace(cmp.Or(n.CheckName, n.HostName) + " " + unit.recovered + " " + n.Mount)
-		}
-	} else if known && (kind == storemetrics.Firing || n.Metric != "tls_days_left") {
+	if kind != storemetrics.Firing {
+		title, observed = n.Headline(kind == storemetrics.Resolved), n.Reading
+	}
+	if unit, known := units[n.Metric]; known && observed != nil && kind != storemetrics.Resolved {
 		written := func(v *float64, suffix string) string {
 			if v == nil {
 				return ""
 			}
 			return strconv.FormatFloat(math.Round(*v*10)/10, 'f', -1, 64) + suffix
 		}
-		told.Value, told.Threshold = written(n.Observed, unit.value), written(n.Threshold, unit.threshold)
+		told.Value, told.Threshold = written(observed, unit.value), written(n.Threshold, unit.threshold)
 	}
-	if kind == storemetrics.Resolved && n.Gone {
-		told = storemetrics.Alert{Title: title, Host: n.HostName, Detail: n.Detail, Closed: true}
+	began := cmp.Or(n.Began, n.Since)
+	maintenance := n.HeldSince != 0 && (n.MutedUntil < n.HeldSince-1 || p.covered(n.ID, time.Unix(n.MutedUntil, 0)))
+	if kind == storemetrics.Resolved && n.Gone != "" {
+		told = storemetrics.Alert{Host: n.HostName, Detail: n.Gone, Closed: true}
 	} else if kind == storemetrics.Resolved {
-		told.Seconds, told.Runbook, told.Recovered = max(0, n.ResolvedAt-n.Since), "", true
+		told.Seconds, told.SinceOpened, told.Runbook, told.Recovered = max(0, n.ResolvedAt-began), n.Began == 0, "", true
 		if n.HeldSince != 0 {
-			zone, err := time.LoadLocation(p.Timezone)
-			if err != nil {
-				zone = time.UTC
+			during := ", while muted."
+			if maintenance {
+				during = ", during maintenance."
 			}
-			told.Detail = "Recovered at " + time.Unix(n.ResolvedAt, 0).In(zone).Format("2 Jan 15:04 MST") + ", while muted."
+			told.Detail = "Recovered at " + p.Stamp(n.ResolvedAt) + during
 		}
 	} else {
 		told.Detail = withoutPath(n.Detail)
 	}
 	if kind == storemetrics.Repeat || kind == storemetrics.MuteExpired {
-		told.Seconds = max(0, p.now.Unix()-n.Since)
-		cut := ", "
-		if n.Metric == "disk" {
-			cut = ", and will be full in "
-		}
-		if counted := strings.LastIndex(told.Detail, cut); counted >= 0 {
-			told.Detail = told.Detail[:counted] + "."
-		}
+		told.Seconds = max(0, p.now.Unix()-began)
+		told.Detail = n.StillTrue(told.Detail)
 	}
 	told.Title = title
-	return storemetrics.Message{Event: kind, Urgency: n.Urgency, Title: title, Link: link, Alerts: []storemetrics.Alert{told}}
+	return storemetrics.Message{Event: kind, Urgency: n.Urgency, Title: title, Maintenance: kind == storemetrics.MuteExpired && maintenance,
+		Link: link, Alerts: []storemetrics.Alert{told}}
 }
 
 func withoutPath(said string) string {

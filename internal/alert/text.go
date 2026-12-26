@@ -14,10 +14,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 )
 
-const (
-	titleLimit = 120
-	mountLimit = 40
-)
+const titleLimit = 120
 
 type series struct{ key, label string }
 
@@ -114,13 +111,6 @@ func roughly(d time.Duration) string {
 	return fmt.Sprintf("about %.0f days", math.Round(d.Hours()/24))
 }
 
-func shortMount(mount string) string {
-	if kept := []rune(mount); len(kept) > mountLimit {
-		return "…" + string(kept[len(kept)-mountLimit+1:])
-	}
-	return mount
-}
-
 func rounded(v float64) string { return percent(math.Round(v*10) / 10) }
 
 func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig.Alarm {
@@ -136,6 +126,7 @@ func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig
 	switch params := r.Params.(type) {
 	case *HostOfflineParams:
 		titled(" stopped reporting")
+		a.Began = s.host.LastHeard
 		a.Lede = "No data from " + name + " for " + shortDuration(offlineAfter(r, s.host)) + ", so its metrics are unknown."
 		a.Note = fmt.Sprintf("Expected %d per minute", 60/s.host.IntervalSeconds)
 	case *MetricThresholdParams:
@@ -147,7 +138,7 @@ func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig
 			titled(" CPU at " + shown)
 			a.Lede = "CPU on " + name + " is " + side + "."
 		case "disk":
-			titled(" disk " + shortMount(s.mount) + " at " + shown)
+			titled(" disk " + storeconfig.ShortMount(s.mount) + " at " + shown)
 			a.Lede = s.mount + " on " + name + " is " + side + " used."
 			a.Note = "Mount: " + s.mount
 		default:
@@ -156,15 +147,16 @@ func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig
 		}
 	case *DiskForecastParams:
 		if fill.Full {
-			titled(" disk " + shortMount(s.mount) + " full")
+			titled(" disk " + storeconfig.ShortMount(s.mount) + " full")
 			a.Lede = fill.Mount + " on " + name + " has almost no space left (" + rounded(fill.UsedPct) + " used)."
 		} else {
-			titled(" disk " + shortMount(s.mount) + " is filling up")
+			titled(" disk " + storeconfig.ShortMount(s.mount) + " is filling up")
 			a.Lede = fill.Mount + " on " + name + " is " + rounded(fill.UsedPct) + " used, and will be full in " + roughly(fill.Soon) + " at the current rate."
 		}
 		a.Note = "Mount: " + fill.Mount
 	case *CheckFailingParams:
 		titled(" is failing")
+		a.Began = s.check.FailingSince
 		a.Lede = failure(s.check)
 		a.Observed = nil
 	case *CertExpiryParams:

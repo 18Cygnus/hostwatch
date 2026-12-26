@@ -36,7 +36,7 @@ func TestFR_ALERT_06_L8_8_TheMessageNamesTheMountAndAReminderDropsTheOldEstimate
 	d.Dispatch(context.Background())
 	for kind, detail := range map[string]string{
 		"firing": `"detail":"/var on web is 76.6% used, and will be full in about 4 hours at the current rate."`,
-		"repeat": `"detail":"/var on web is 76.6% used."`,
+		"repeat": `"detail":"Mount: /var"`,
 	} {
 		payload := w.metricColumn("SELECT payload_json FROM notification_outbox WHERE kind = ?", kind)
 		if len(payload) != 1 || !strings.Contains(payload[0], `"title":"web disk /var is filling up"`) || !strings.Contains(payload[0], detail) {

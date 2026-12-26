@@ -80,7 +80,7 @@ func TestFR_NOTIF_07_L10_6_TheMorningDigestDoesNotCallAGoneDiskRecovered(t *test
 	s.minutes(30)
 	s.letGo(disk)
 	s.until(9 * time.Hour)
-	s.closedOnce(t, "1 alert during quiet hours")
+	s.closedOnce(t, "Closed: 1 alert")
 }
 
 func TestFR_ALERT_06_L10_6_NothingIsSaidAboutAGoneDiskToAChannelThatWasNeverTold(t *testing.T) {

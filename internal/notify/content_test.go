@@ -48,7 +48,7 @@ func unnamed(t *testing.T, text string, alerts int) (missing int) {
 			missing++
 		}
 	}
-	if note := fmt.Sprintf("\n\n%d more not shown, open the dashboard", missing); missing > 0 && !strings.HasSuffix(text, note) {
+	if note := fmt.Sprintf("\n\n%d more not shown, open the dashboard", missing); missing > 0 && !strings.HasSuffix(text, note+"\n\nhttps://hw.example/#/incidents") {
 		t.Errorf("%d of %d alerts are missing without a word: %q", missing, alerts, text[max(0, len(text)-120):])
 	}
 	return missing
@@ -104,7 +104,7 @@ func TestFR_NOTIF_05_EventsAreNamedAsTheOutboxNamesThem(t *testing.T) {
 	if _, err := send(&notify.Ntfy{BaseURL: r.URL, Topic: "t"}, notify.Message{Event: notify.MuteExpired, Urgency: "today", Title: "Disk full"}); err != nil {
 		t.Fatal(err)
 	}
-	if title := r.only(t).header.Get("Title"); title != "Mute ended: Disk full" {
+	if title := r.only(t).header.Get("Title"); title != "Still firing: Disk full (mute ended)" {
 		t.Error(title)
 	}
 }
@@ -113,7 +113,7 @@ func TestFR_ALERT_10_1_ARecoveredAlertOfADigestIsMarked(t *testing.T) {
 	t.Parallel()
 	m := notify.Message{Event: notify.Digest, Urgency: "today", Title: "2 alerts overnight", Alerts: []notify.Alert{
 		{Title: "was fixed", Seconds: 600, Recovered: true}, {Title: "still broken", Seconds: 600}, {Title: "fixed at once", Recovered: true}}}
-	want := "Severity: warning\n\nwas fixed\nRecovered after 10m\n\nstill broken\nDuration: 10m\n\nfixed at once\nRecovered"
+	want := "was fixed\nRecovered after 10m\n\nstill broken\nDuration: 10m\n\nfixed at once\nRecovered"
 	if got := body(t, m); got != want {
 		t.Errorf("%q", got)
 	}

@@ -107,7 +107,7 @@ func Send(ctx context.Context, client Client, c Config, m Message) (Result, erro
 
 const maxTitle = 120
 
-var prefixes = map[Event]string{Repeat: "Still firing: ", Resolved: "Recovered: ", MuteExpired: "Mute ended: "}
+var prefixes = map[Event]string{Repeat: "Still firing: ", Resolved: "Recovered: ", MuteExpired: "Still firing: "}
 
 func wakes(m Message) bool { return m.Urgency == "wake" && m.Event != Resolved }
 
@@ -125,11 +125,16 @@ func heading(s string) string {
 }
 
 func title(m Message) string {
-	prefix := prefixes[m.Event]
-	if m.Event == Resolved && slices.ContainsFunc(m.Alerts, func(a Alert) bool { return a.Closed }) {
+	prefix, ended := prefixes[m.Event], ""
+	switch {
+	case m.Maintenance:
+		ended = " (maintenance ended)"
+	case m.Event == MuteExpired:
+		ended = " (mute ended)"
+	case m.Event == Resolved && slices.ContainsFunc(m.Alerts, func(a Alert) bool { return a.Closed }):
 		prefix = "Closed: "
 	}
-	return heading(prefix + m.Title)
+	return heading(prefix + m.Title + ended)
 }
 
 func plain(s string) string { return s }
@@ -142,8 +147,10 @@ func text(m Message, lead string, escape func(string) string, most int, size fun
 	case Resolved:
 		head = ""
 	}
-	shared := ""
-	if len(m.Alerts) > 0 && !slices.ContainsFunc(m.Alerts, func(a Alert) bool { return a.Host != m.Alerts[0].Host }) {
+	top, bottom, shared := m.Link, "", ""
+	if m.Event == Digest {
+		head, top, bottom = "", "", m.Link
+	} else if len(m.Alerts) > 0 && !slices.ContainsFunc(m.Alerts, func(a Alert) bool { return a.Host != m.Alerts[0].Host }) {
 		shared = m.Alerts[0].Host
 	}
 	at := func(host string) string {
@@ -156,11 +163,17 @@ func text(m Message, lead string, escape func(string) string, most int, size fun
 	under := ""
 	for _, a := range m.Alerts {
 		name, host, value, lasted := escape(heading(a.Title)), "", "", ""
-		if a.Title == m.Title && strings.HasSuffix(title(m), heading(a.Title)) {
+		if a.Title == m.Title && strings.Contains(title(m), heading(a.Title)) {
 			name = ""
 		}
 		if shared == "" {
 			host = at(a.Host)
+		}
+		if a.When != "" {
+			name, host = escape(a.When)+": "+escape(heading(a.Title)), ""
+			if a.Host != "" && !slices.Contains(strings.Fields(a.Title), a.Host) {
+				name += " on " + escape(heading(a.Host))
+			}
 		}
 		if a.Value != "" {
 			value = "Value: " + escape(heading(a.Value))
@@ -168,12 +181,15 @@ func text(m Message, lead string, escape func(string) string, most int, size fun
 		if a.Value != "" && a.Threshold != "" {
 			value += " (threshold " + escape(heading(a.Threshold)) + ")"
 		}
-		if a.Seconds > 0 {
+		if a.Seconds > 0 && a.When == "" {
 			lasted = "Duration: " + duration(a.Seconds)
 		}
 		if a.Recovered || m.Event == Resolved && !a.Closed {
 			lasted = "Recovered"
-			if a.Seconds > 0 {
+			switch {
+			case a.Seconds > 0 && a.SinceOpened:
+				lasted += ", the alert was open for " + duration(a.Seconds)
+			case a.Seconds > 0:
 				lasted += " after " + duration(a.Seconds)
 			}
 		}
@@ -186,10 +202,10 @@ func text(m Message, lead string, escape func(string) string, most int, size fun
 			runbooks = append(runbooks, runbook)
 		}
 	}
-	whole := join("\n\n", lead, escape(m.Note), join("\n", at(shared), under, head, m.Link))
+	whole := join("\n\n", lead, escape(m.Note), join("\n", at(shared), under, head, top))
 	for i, alert := range alerts {
 		longer := join("\n\n", whole, alert)
-		if full := join("\n\n", longer, unshown(len(alerts)-i-1)); clip(full, most, size) != full {
+		if full := join("\n\n", longer, unshown(len(alerts)-i-1), bottom); clip(full, most, size) != full {
 			whole, runbooks = join("\n\n", whole, unshown(len(alerts)-i)), nil
 			break
 		}
@@ -200,7 +216,7 @@ func text(m Message, lead string, escape func(string) string, most int, size fun
 			return -1
 		}
 		return r
-	}, strings.ToValidUTF8(join("\n\n", append([]string{whole}, runbooks...)...), "�")), most, size)
+	}, strings.ToValidUTF8(join("\n\n", append(append([]string{whole}, runbooks...), bottom)...), "�")), most, size)
 }
 
 func unshown(alerts int) string {
