@@ -335,9 +335,9 @@ func TestFR_NOTIF_04_1_L6_2_ThreeFailuresThenOneDelivery(t *testing.T) {
 	want(t, "sends", w.net.times("phone"), seconds(0, 10, 40, 160))
 	want(t, "row", w.queue(), []string{"sent 4 -"})
 	want(t, "timeline", w.timeline(incident), []string{
-		"note: Sending the alert to phone failed (http_5xx (500)), next try in 10s",
-		"note: Sending the alert to phone failed (http_5xx (500)), next try in 30s",
-		"note: Sending the alert to phone failed (http_5xx (500)), next try in 2m",
+		"note: Alert to phone failed: the service had an error (HTTP 500). Trying again in 10s.",
+		"note: Alert to phone failed: the service had an error (HTTP 500). Trying again in 30s.",
+		"note: Alert to phone failed: the service had an error (HTTP 500). Trying again in 2m.",
 		"notified: Alert sent to phone",
 	})
 	want(t, "incident", []string{w.scalar(w.db.Hostwatch, "SELECT notify_count || ' ' || (last_notified_at - ?1) || ' ' || (next_repeat_at - ?1) FROM incidents WHERE id = ?2",
@@ -357,7 +357,7 @@ func TestFR_NOTIF_04_2_L6_2_GivesUpAfterTheLadder(t *testing.T) {
 	want(t, "sends", w.net.times("phone"), seconds(0, 10, 40, 160, 760, 2560))
 	want(t, "row", w.queue(), []string{"failed 6 http_5xx (500)"})
 	got := w.timeline(incident)
-	if len(got) != 6 || got[5] != "notification_failed: Sending the alert to phone failed (http_5xx (500)), gave up" {
+	if len(got) != 6 || got[5] != "notification_failed: Alert to phone failed: the service had an error (HTTP 500). Gave up." {
 		t.Fatal(got)
 	}
 	want(t, "hot", w.rows(w.db.Hostwatch, "SELECT type FROM incident_events WHERE hot"), []string{"notification_failed"})
@@ -501,7 +501,7 @@ func TestFR_NOTIF_04_AMessageThatCannotBeReadFailsAndTheLineGoesOn(t *testing.T)
 	w.alert(phone)
 	w.step()
 	want(t, "rows", w.queue(), []string{"failed 0 the message cannot be read", "sent 1 -"})
-	want(t, "timeline", w.timeline(broken), []string{"notification_failed: Sending the alert to phone failed (the message cannot be read), gave up"})
+	want(t, "timeline", w.timeline(broken), []string{"notification_failed: Alert to phone failed: the message cannot be read. Gave up."})
 	want(t, "channel", []string{w.scalar(w.db.Hostwatch, "SELECT coalesce(last_error, '-') FROM notification_channels")}, []string{"-"})
 }
 
@@ -1216,7 +1216,7 @@ func TestFR_INC_05_AFailureRecordedLateNamesNoTimeInThePast(t *testing.T) {
 	w.run(time.Minute, time.Second)
 	w.config("DROP TRIGGER refused")
 	w.advance(time.Second)
-	want(t, "timeline", w.timeline(incident), []string{"note: Sending the alert to phone failed (http_5xx (500)), next try in 0s"})
+	want(t, "timeline", w.timeline(incident), []string{"note: Alert to phone failed: the service had an error (HTTP 500). Trying again in 0s."})
 }
 
 func TestNFR_10_N4_OneChannelThatCannotBeRecordedHoldsNoOther(t *testing.T) {

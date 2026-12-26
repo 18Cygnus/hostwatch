@@ -58,7 +58,7 @@ CREATE TABLE check_state (
   last_latency_ms       INTEGER,
   last_error            TEXT,       -- error code of the last failed cycle, or 'icmp_not_permitted'
   tls_days_left         INTEGER
-) STRICT, WITHOUT ROWID
+, tls_not_after INTEGER) STRICT, WITHOUT ROWID
 == table host_disks_1m
 CREATE TABLE host_disks_1m (
   host_id     TEXT    NOT NULL,

@@ -68,6 +68,7 @@ type Result struct {
 	LatencyMS   *int
 	StatusCode  int
 	TLSDaysLeft *int
+	TLSNotAfter *int64
 }
 
 type Prober struct {
@@ -145,7 +146,7 @@ func (p *Prober) http(ctx context.Context, s Spec, r *Result) error {
 	resp, err := p.guard.Do(req, netguard.Options{MaxRedirects: s.MaxRedirects, SkipTLSVerify: s.SkipTLSVerify})
 	if cert := leaf.Load(); cert != nil {
 		days := int(math.Floor(cert.NotAfter.Sub(p.clock.Now()).Hours() / 24))
-		r.TLSDaysLeft = &days
+		r.TLSDaysLeft, r.TLSNotAfter = &days, new(cert.NotAfter.Unix())
 	}
 	if err != nil {
 		var guarded *netguard.Error

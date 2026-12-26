@@ -328,3 +328,5 @@ CREATE INDEX idx_outbox_due  ON notification_outbox(next_attempt_at) WHERE state
 CREATE INDEX idx_outbox_held ON notification_outbox(hold_until)      WHERE state = 'held';
 CREATE INDEX idx_outbox_done ON notification_outbox(created_at)      WHERE state IN ('sent', 'failed', 'dropped');
 CREATE UNIQUE INDEX uq_outbox_mute_expired ON notification_outbox(incident_id, channel_id, held_since) WHERE kind = 'mute_expired';
+
+ALTER TABLE check_state ADD COLUMN tls_not_after INTEGER;
