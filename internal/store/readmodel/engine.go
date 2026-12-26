@@ -34,6 +34,7 @@ type EngineCheck struct {
 type EngineIncident struct {
 	ID, Key, RuleID, Kind, HostID, Urgency, Severity, Metric, Status, Note string
 	OpenedAt                                                               int64
+	Title, CheckName                                                       string
 }
 
 type Held struct{ IncidentID, RuleID, HostID, CheckID string }
@@ -96,14 +97,14 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 	}
 	if err = each(ctx, tx, func(rows *sql.Rows) error {
 		var i EngineIncident
-		if err := rows.Scan(&i.ID, &i.Key, &i.RuleID, &i.Kind, &i.HostID, &i.Urgency, &i.Severity, &i.Metric, &i.Status, &i.OpenedAt, &i.Note); err != nil {
+		if err := rows.Scan(&i.ID, &i.Key, &i.RuleID, &i.Kind, &i.HostID, &i.Urgency, &i.Severity, &i.Metric, &i.Status, &i.OpenedAt, &i.Note, &i.Title, &i.CheckName); err != nil {
 			return err
 		}
 		v.Incidents = append(v.Incidents, i)
 		return nil
-	}, `SELECT id, dedup_key, coalesce(rule_id, ''), rule_kind, coalesce(host_id, ''), urgency, severity, coalesce(metric_key, ''), status, opened_at, coalesce(note, '')
+	}, `SELECT id, dedup_key, coalesce(rule_id, ''), rule_kind, coalesce(host_id, ''), urgency, severity, coalesce(metric_key, ''), status, opened_at, coalesce(note, ''), title, coalesce(check_name, '')
 			FROM incidents WHERE status IN ('open', 'ack')
-		UNION ALL SELECT id, dedup_key, coalesce(rule_id, ''), rule_kind, coalesce(host_id, ''), urgency, severity, coalesce(metric_key, ''), status, opened_at, ''
+		UNION ALL SELECT id, dedup_key, coalesce(rule_id, ''), rule_kind, coalesce(host_id, ''), urgency, severity, coalesce(metric_key, ''), status, opened_at, '', title, coalesce(check_name, '')
 			FROM incidents WHERE manual_latch = 1 AND status = 'resolved'
 		ORDER BY opened_at, id`); err != nil {
 		return v, err

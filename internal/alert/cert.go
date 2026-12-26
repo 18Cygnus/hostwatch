@@ -2,7 +2,12 @@ package alert
 
 import (
 	"fmt"
+	"regexp"
 	"time"
+
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	"github.com/18cygnus/hostwatch/internal/store/readmodel"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
 const yearShownBeyond = 300 * 24 * time.Hour
@@ -38,4 +43,27 @@ func certLede(name string, below int, expired bool) string {
 		return "The TLS certificate of " + name + " has expired."
 	}
 	return fmt.Sprintf("The TLS certificate of %s has fewer than %d days left.", name, below)
+}
+
+var dated = regexp.MustCompile(` certificate expire[sd] \d{1,2} [A-Z][a-z]{2}( \d{4,})?$`)
+
+func (e *Engine) redate(p *pass, key pairKey, notAfter *int64, below int, i readmodel.EngineIncident) error {
+	if notAfter == nil || !dated.MatchString(i.Title) {
+		return nil
+	}
+	suffix, expired := certTitle(notAfter, 0, p.wall, p.zone)
+	title := fitted(i.CheckName, suffix)
+	if title == i.Title {
+		return nil
+	}
+	var status string
+	var incident storeconfig.IncidentRef
+	err := e.write(p.ctx, key, func(tx *sqlitex.Tx) (err error) {
+		status, incident, err = storeconfig.RetitleIncident(p.ctx, tx, i.ID, i.Title, title, certLede(i.CheckName, below, expired))
+		return err
+	})
+	if err == nil && status != "" {
+		e.Changed("updated", status, incident)
+	}
+	return err
 }
