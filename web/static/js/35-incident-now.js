@@ -207,7 +207,8 @@ function incidentChartHTML(chart, incident, read){
   const current = percent && open && read.value != null ? {at: read.at, value: read.value, said: hubNow() - read.at > NO_NEWS_MS ? 'last read' : 'now'} : null;
   if (chart.values.filter(fin).length < 2) return html`<div class="chart" data-inc-chart>${head}<p class="mu">Too few results yet to draw a line.</p></div>`;
   const scale = chartScale([...chart.values, opened?.value, current?.value], [threshold, clear], percent);
-  const yOf = v => (scale.hi - v) / (scale.hi - scale.lo);
+  const yOf = v => (scale.hi - v) / (scale.hi - scale.lo), APART = .09;
+  const labelY = v => v === clear && Math.abs(yOf(clear) - yOf(threshold)) < APART ? yOf(threshold) + (clear < threshold ? APART : -APART) : yOf(v);
   const shifted = chart.values.map(v => fin(v) ? v - scale.lo : v), span = scale.hi - scale.lo;
   const marks = [opened && opened.at >= from && {...opened, name: 'opened'}, current && current.at >= from && {...current, name: 'now'}].filter(Boolean)
     .map(m => ({...m, x: xOf(m.at), y: yOf(m.value)}));
@@ -218,7 +219,7 @@ function incidentChartHTML(chart, incident, read){
   const ticks = (days ? [0, .5, 1] : [0, .25, .5, .75, 1]).map(tick);
   return html`<div class="chart inc-chart" data-inc-chart>${head}
     <div class="plot">
-      <div class="yaxis mono" aria-hidden="true">${chartTicks(scale, [threshold, clear]).map(v => html`<span class="${v === threshold || v === clear ? 'level' : ''}" style="top:${at(yOf(v))}">${percent ? `${v}%` : v}</span>`)}</div>
+      <div class="yaxis mono" aria-hidden="true">${chartTicks(scale, [threshold, clear]).map(v => html`<span class="${v === threshold || v === clear ? 'level' : ''}" style="top:${at(v === threshold ? yOf(v) : labelY(v))}">${percent ? `${v}%` : v}</span>`)}</div>
       <div class="area">
         <svg viewBox="0 0 ${CHART_W} ${CHART_H}" preserveAspectRatio="none" role="img" aria-label="${chart.metric_label}">
           ${open ? html`<rect data-m-fade x="${(xOf(Date.parse(chart.breached_at)) * CHART_W).toFixed(0)}" y="0" width="${((1 - xOf(Date.parse(chart.breached_at))) * CHART_W).toFixed(0)}" height="${CHART_H}" style="fill:${zoneInk};opacity:.07"/>` : ''}

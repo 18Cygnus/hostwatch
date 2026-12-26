@@ -272,3 +272,12 @@ test('FR_INC_05 ARY97_5 the line beside the name of a server does not go stale, 
   assert.equal(short(check, undefined, { ts: ago(0), ok: true, latency_ms: 230 }), 'web passing again');
   assert.equal(short(incident('4', { rule: { kind: 'cert_expiry' }, metric_key: 'tls_days_left', current_value: 5, current_at: ago(1) })), null);
 });
+
+test('FR_INC_05 ARY97_4 the names of two close levels do not touch', async (t) => {
+  const { call } = await words(t);
+  const memory = disk({ mount: undefined, metric_key: 'mem_available', observed_value: 8, threshold: 10, clear_threshold: 15 });
+  const chart = { metric_label: 'Available memory %', threshold: 10, breached_at: ago(60), from: ago(355), to: new Date(NOW + 300000).toISOString(), step_seconds: 300, values: Array.from({ length: 72 }, (_, n) => n < 60 ? 60 : 8) };
+  const tops = [...String(call('incidentChartHTML', chart, memory, { value: 8, at: NOW })).matchAll(/class="level" style="top:([\d.]+)%/g)].map((m) => Number(m[1]));
+  assert.equal(tops.length, 2);
+  assert.ok(Math.abs(tops[0] - tops[1]) >= 9, tops.join());
+});
