@@ -4,9 +4,9 @@ hostwatch has no telemetry, no analytics and no phone-home. The hub contacts onl
 
 A notification carries host names, rule titles, measured values, runbook text and links to the hub, and the request names the hub's version. The hub sends it only to the channels an admin added, when a rule fires or an admin presses Send test. The operator of that service can read it: for an ntfy channel without its own server that is `ntfy.sh`.
 
-The heartbeat, from the release after 0.1.0-alpha.2 on, is a `GET` of the URL an admin saved, once a minute. It names the hub's version and carries nothing else.
+The heartbeat, from 0.1.0-alpha.3 on, is a `GET` of the URL an admin saved, once a minute. It names the hub's version and carries nothing else.
 
-The S3 target, from the release after 0.1.0-alpha.2 on, receives the backup archives an admin switched on: a copy of the configuration database, not encrypted, with email addresses, names, password and token hashes, host names, IP addresses and the audit log, see [what the copy holds](deploy/s3.md#what-the-copy-holds). The hub also lists and removes its own copies there, and Test target writes and removes a small probe. `hw restore --from s3://` downloads one archive from the address the admin typed, which may be a private one.
+The S3 target, from 0.1.0-alpha.3 on, receives the backup archives an admin switched on: a copy of the configuration database, not encrypted, with email addresses, names, password and token hashes, host names, IP addresses and the audit log, see [what the copy holds](deploy/s3.md#what-the-copy-holds). The hub also lists and removes its own copies there, and Test target writes and removes a small probe. `hw restore --from s3://` downloads one archive from the address the admin typed, which may be a private one.
 
 `install.sh`, run by an admin on a monitored host, downloads the agent release and its checksums over HTTPS from the project's release page, or from `HW_DOWNLOAD_BASE`.
 

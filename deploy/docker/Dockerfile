@@ -16,7 +16,9 @@ RUN mkdir -p /state/agent /state/hub-config /state/hub-data && \
     mkdir -m 0700 /state/agent/hostwatch-agent /state/hub-config/hostwatch /state/hub-data/hostwatch
 
 FROM scratch AS image
-ARG TARGETARCH
+ARG TARGETARCH VERSION=dev REVISION
+LABEL org.opencontainers.image.version=$VERSION
+LABEL org.opencontainers.image.revision=$REVISION
 LABEL org.opencontainers.image.source=https://github.com/18Cygnus/hostwatch
 LABEL org.opencontainers.image.licenses=MIT
 COPY --from=files /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt

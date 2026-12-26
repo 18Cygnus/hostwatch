@@ -4,15 +4,13 @@ hostwatch is self-hosted monitoring for individuals and homelabs, from a few hos
 
 ## This is an alpha
 
-The current version is `0.1.0-alpha.2`. You can install a hub, add servers, watch CPU, memory, disk, network and load, check websites, ports and servers for uptime, and get alerts on your phone or in chat. [CHANGELOG.md](CHANGELOG.md) lists what is in it.
+The current version is `0.1.0-alpha.3`. You can install a hub, add servers, watch CPU, memory, disk, network and load, check websites, ports and servers for uptime, get alerts on your phone or in chat, mute them or plan maintenance, and back the hub up and restore it. [CHANGELOG.md](CHANGELOG.md) lists what is in it.
 
 **Not there yet:**
 
-- **No automatic backups and no restore command in 0.1.0-alpha.2.** Both start with the next release, see [The hub is gone. Now what?](docs/deploy/restore.md). Until then, copy the two hub folders yourself, see [backing up by hand](docs/deploy/hub.md#backing-up-by-hand).
-- **Nothing tells you when the hub itself stops.** A [heartbeat](docs/deploy/hub.md#heartbeat) comes with the next release; until then, watch `https://your-hub/healthz` from somewhere else.
-- No mute, maintenance windows or quiet hours.
 - No full Settings screen and no screen for accounts: invite people and change them through the API. A lost password is set on the hub machine.
-- No **Disk will fill** forecast yet, and no logs.
+- No S3 settings on screen: they are set with `curl`, see [Backups on another machine, over S3](docs/deploy/s3.md).
+- No logs.
 
 Releases are not signed. A later alpha may need a fresh install; [CHANGELOG.md](CHANGELOG.md) says so when it does.
 
@@ -29,11 +27,11 @@ Choose one of the two ways.
 
 ### With systemd
 
-On Debian 12, Ubuntu 24.04 or newer. On an older version, install Caddy from [its own packages](https://caddyserver.com/docs/install). Download the release, check it and unpack it. Use `ARCH=arm64` on an ARM server.
+On Debian 12, Ubuntu 24.04 or newer. On an older version, install Caddy from [its own packages](https://caddyserver.com/docs/install). Download the release, check it and unpack it. The `ARCH` line picks `amd64` or `arm64` by itself.
 
 ```sh
-VERSION=0.1.0-alpha.2
-ARCH=amd64
+VERSION=0.1.0-alpha.3
+ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
 curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/hostwatch_${VERSION}_linux_$ARCH.tar.gz
 curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/checksums.txt
 sha256sum -c --ignore-missing checksums.txt && tar -xzf hostwatch_${VERSION}_linux_$ARCH.tar.gz
@@ -77,7 +75,7 @@ You need Docker with the Compose plugin. If your user may not run `docker`, put 
 
 ```sh
 mkdir hostwatch && cd hostwatch
-BASE=https://raw.githubusercontent.com/18Cygnus/hostwatch/v0.1.0-alpha.2/deploy/docker
+BASE=https://raw.githubusercontent.com/18Cygnus/hostwatch/v0.1.0-alpha.3/deploy/docker
 curl -fsSL -o compose.yaml $BASE/compose.hub.yaml
 curl -fsSL -o Caddyfile $BASE/Caddyfile
 ```
@@ -141,9 +139,20 @@ With the server left at `https://ntfy.sh`, every message passes through somebody
 
 Telegram, Discord, Slack and a JSON webhook are added the same way.
 
+## Set up your backup
+
+The hub copies its configuration (hosts, rules, channels, accounts and incidents, not the graphs) every night at 03:00 in the hub's time zone. Do these four things once.
+
+1. **Look at it.** In the hub, open **Backups** (on a phone it is under **More**) and choose **Back up now**. The page says when the last backup finished and in which folder it is.
+2. **Keep the recovery key.** It is not in a backup, and without it a restored hub cannot send messages until you enter the channels again. The setup page asked you to save it. If you did not keep it, print it on the hub machine and put it in your password manager:
+   - systemd: `sudo -u hostwatch hw master-key show`
+   - Docker: `docker compose exec hub /hw master-key show`
+3. **Move the backups off this disk.** Until you do, they are lost together with the machine. Use [another disk or a network share](docs/deploy/hub.md#backups-on-another-disk) or [S3 storage on another machine](docs/deploy/s3.md), or choose **Download** on the Backups page now and then. A backup holds email addresses and password hashes, so keep it private.
+4. **Practise a restore** before you need it: [Try it before you need it](docs/deploy/restore.md#try-it-before-you-need-it) starts a copy of your hub beside the real one and removes it again. When the day comes, read [The hub is gone. Now what?](docs/deploy/restore.md)
+
 ## Update
 
-Read [CHANGELOG.md](CHANGELOG.md), then update the hub first and the agents after it. Set `VERSION` to the new release. Copy the hub's folders before you update: [going back](docs/deploy/hub.md#going-back-to-an-older-version) needs that copy.
+Read [CHANGELOG.md](CHANGELOG.md), then update the hub first and the agents after it. Set `VERSION` to the new release. Copy the hub's folders before you update: [going back](docs/deploy/hub.md#going-back-to-an-older-version) needs that copy. From 0.1.0-alpha.3 on the hub also makes a backup of its own before an update that changes a database.
 
 - **Hub with systemd:** [copy its folders](docs/deploy/hub.md#backing-up-by-hand). Coming from the first alpha, run the two `ping_group_range` lines from [With systemd](#with-systemd) once. Run the download commands, the first block of [With systemd](#with-systemd), again with the new `VERSION`, then:
 

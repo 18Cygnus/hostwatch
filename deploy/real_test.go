@@ -76,7 +76,12 @@ func (m *machineTest) image(target, name string) (image, version string) {
 	version = cmp.Or(version, "0.0.1")
 	image = "ghcr.io/18cygnus/" + name + ":" + version
 	if !built {
-		m.command("docker", "build", "-q", "-f", "docker/Dockerfile", "--target", target, "--build-arg", "VERSION="+version, "-t", image, "..")
+		m.command("docker", "build", "-q", "-f", "docker/Dockerfile", "--target", target, "--build-arg", "VERSION="+version, "--build-arg", "REVISION="+m.head(), "-t", image, "..")
+	}
+	labels := m.command("docker", "image", "inspect", "-f",
+		`{{index .Config.Labels "org.opencontainers.image.version"}} {{index .Config.Labels "org.opencontainers.image.revision"}}`, image)
+	if want := version + " " + m.head() + "\n"; labels != want {
+		m.Errorf("%s is labelled %q, want %q", image, labels, want)
 	}
 	if user := m.command("docker", "image", "inspect", "-f", "{{.Config.User}}", image); user != "65532:65532\n" {
 		m.Errorf("%s: user %q", image, user)
@@ -95,6 +100,11 @@ func (m *machineTest) image(target, name string) (image, version string) {
 		m.Errorf("%s: %q", image, got)
 	}
 	return image, version
+}
+
+func (m *machineTest) head() string {
+	m.Helper()
+	return strings.TrimSpace(m.command("git", "rev-parse", "HEAD"))
 }
 
 func (m *machineTest) healthy(container string) {
