@@ -502,9 +502,9 @@ func TestFR_CHECK_07_TheResultCarriesMaintenanceAndTheStateIsThereWhenTheEngineI
 	id := w.add(1, func(c *storeconfig.Check) { c.HostID, c.IntervalSeconds = "hst_00000000000000000000000001", 30 })
 	other := w.add(2, func(c *storeconfig.Check) { c.IntervalSeconds = 30 })
 	var asked []string
-	w.InMaintenance = func(hostID string, at time.Time) bool {
-		asked = append(asked, fmt.Sprint(hostID, " ", at.Unix()-testkit.Epoch.Unix()))
-		return hostID != ""
+	w.InMaintenance = func(c storeconfig.Check, at time.Time) bool {
+		asked = append(asked, fmt.Sprint(c.HostID, " ", at.Unix()-testkit.Epoch.Unix()))
+		return c.HostID != ""
 	}
 	seen := map[string]string{}
 	w.Judge = judge(func(hostID string) { seen[hostID] = w.standing(id) + "; " + w.standing(other) })
