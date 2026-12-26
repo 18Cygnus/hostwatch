@@ -49,6 +49,13 @@ func mustOpenFS(t *testing.T, o Options, fsys fs.FS) *DB {
 	return db
 }
 
+func baselineDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	closeDB(t, mustOpenFS(t, Options{Dir: dir}, withMigrations(t, nil)))
+	return dir
+}
+
 func closeDB(t *testing.T, db *DB) {
 	t.Helper()
 	if err := db.Close(); err != nil {
@@ -73,8 +80,7 @@ func scalarRaw(t *testing.T, dir, name, query string) (v string) {
 func TestFR_HUB_08_F2_07_FailedMigrationRollsBackCompletely(t *testing.T) {
 	for _, name := range fileNames {
 		t.Run(name, func(t *testing.T) {
-			dir := t.TempDir()
-			closeDB(t, openDB(t, Options{Dir: dir}))
+			dir := baselineDir(t)
 			before := state(t, dir, name)
 			broken := withMigrations(t, map[string]string{
 				name + "/0002_broken.sql": "CREATE TABLE half (n);\nCREATE TRIGGER t AFTER INSERT ON half BEGIN SELECT 1; END;\nINSERT INTO half VALUES (1);\nINSERT INTO missing VALUES (1);\n",
@@ -91,8 +97,7 @@ func TestFR_HUB_08_F2_07_FailedMigrationRollsBackCompletely(t *testing.T) {
 }
 
 func TestFR_HUB_08_PendingMigrationsApplyInOrder(t *testing.T) {
-	dir := t.TempDir()
-	closeDB(t, openDB(t, Options{Dir: dir}))
+	dir := baselineDir(t)
 	db := mustOpenFS(t, Options{Dir: dir}, withMigrations(t, map[string]string{
 		"hostwatch/0002_add.sql":  "CREATE TABLE extra (n INTEGER) STRICT;\n",
 		"hostwatch/0003_fill.sql": "INSERT INTO extra VALUES (3);\n",
@@ -131,7 +136,8 @@ func TestFR_HUB_08_F2_08_EditedMigrationAndNewerDatabaseAreRejected(t *testing.T
 		})
 		t.Run(name+" newer", func(t *testing.T) {
 			dir := t.TempDir()
-			closeDB(t, mustOpenFS(t, Options{Dir: dir}, withMigrations(t, map[string]string{name + "/0002_more.sql": "CREATE TABLE more (n);"})))
+			closeDB(t, mustOpenFS(t, Options{Dir: dir}, withMigrations(t, map[string]string{
+				name + "/0002_more.sql": "CREATE TABLE more (n);", name + "/0003_more.sql": "CREATE TABLE most (n);"})))
 			before := state(t, dir, name)
 			_, err := Open(t.Context(), Options{Dir: dir})
 			if err == nil || !strings.Contains(err.Error(), newer) {
@@ -226,8 +232,7 @@ func TestFR_HUB_08_ForeignKeysOffRebuild(t *testing.T) {
 }
 
 func TestFR_HUB_08_ForeignKeyViolationWithoutMarkerFails(t *testing.T) {
-	dir := t.TempDir()
-	closeDB(t, openDB(t, Options{Dir: dir}))
+	dir := baselineDir(t)
 	_, err := openFS(t, Options{Dir: dir}, withMigrations(t, map[string]string{
 		"hostwatch/0002_orphan.sql": "CREATE TABLE p (id INTEGER PRIMARY KEY); CREATE TABLE c (p INTEGER REFERENCES p(id)); INSERT INTO c VALUES (1);",
 	}))
@@ -240,7 +245,7 @@ func TestFR_BACKUP_07_PreUpgradeHook(t *testing.T) {
 	next := map[string]string{"hostwatch/0002_add.sql": "CREATE TABLE added (n);", "metrics/0002_add.sql": "CREATE TABLE added (n);"}
 	seedDir := func(t *testing.T, configured bool) string {
 		dir := t.TempDir()
-		db := openDB(t, Options{Dir: dir})
+		db := mustOpenFS(t, Options{Dir: dir}, withMigrations(t, nil))
 		if configured {
 			exec(t, db.Hostwatch.Writer, "UPDATE hub_settings SET setup_completed_at = 1")
 		}
@@ -446,4 +451,52 @@ func TestFR_HUB_08_F2_12_ResetMetrics(t *testing.T) {
 			t.Fatalf("stat %v", err)
 		}
 	})
+}
+
+func alphaData(t *testing.T) (dir, kept string) {
+	t.Helper()
+	dir = t.TempDir()
+	db := mustOpenFS(t, Options{Dir: dir}, withMigrations(t, nil))
+	exec(t, db.Hostwatch.Writer, "UPDATE hub_settings SET setup_completed_at = 1")
+	exec(t, db.Metrics.Writer, `INSERT INTO check_state (check_id, state, state_since, consecutive_failures, consecutive_successes,
+		last_result_at, tls_days_left) VALUES ('chk_old', 'ok', 5, 0, 7, 9, 12)`)
+	exec(t, db.Metrics.Writer, "INSERT INTO metrics_meta (key, value) VALUES ('kept', '1')")
+	exec(t, db.Metrics.Writer, "INSERT INTO host_presence (host_id, last_seen_at) VALUES ('hst_old', 4)")
+	closeDB(t, db)
+	return dir, state(t, dir, "hostwatch")
+}
+
+func upgraded(t *testing.T, dir, hostwatch string) {
+	t.Helper()
+	db := openDB(t, Options{Dir: dir})
+	got := scalar[string](t, db.Metrics.Reader, `SELECT (SELECT check_id || ' ' || state || ' ' || state_since || ' ' || consecutive_successes
+		|| ' ' || last_result_at || ' ' || tls_days_left || ' ' || coalesce(tls_not_after, 'no date') FROM check_state)
+		|| ', ' || (SELECT key || ' ' || value FROM metrics_meta) || ', ' || (SELECT host_id || ' ' || last_seen_at FROM host_presence)
+		|| ', versions ' || (SELECT group_concat(version) FROM schema_migrations)`)
+	if want := "chk_old ok 5 7 9 12 no date, kept 1, hst_old 4, versions 1,2"; got != want {
+		t.Fatalf("after the upgrade metrics.db holds %q, want %q", got, want)
+	}
+	if got := scalar[string](t, db.Metrics.Reader, "SELECT integrity_check FROM pragma_integrity_check"); got != "ok" {
+		t.Fatalf("integrity_check %q", got)
+	}
+	closeDB(t, db)
+	if after := state(t, dir, "hostwatch"); after != hostwatch {
+		t.Fatalf("hostwatch.db changed:\n%s", after)
+	}
+}
+
+func TestFR_HUB_08_ADatabaseOfAnAlphaReleaseIsUpgradedWithItsRowsKept(t *testing.T) {
+	dir, hostwatch := alphaData(t)
+	upgraded(t, dir, hostwatch)
+	upgraded(t, dir, hostwatch)
+}
+
+func TestFR_HUB_08_AnUpgradeKilledHalfwayIsRunAgain(t *testing.T) {
+	dir, hostwatch := alphaData(t)
+	cmd, _ := startChild(t, dir, hangingUpgrade+"=1")
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	cmd.Wait()
+	upgraded(t, dir, hostwatch)
 }

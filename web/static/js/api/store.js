@@ -343,7 +343,7 @@ function createStore({client, connect, onChange, reload}) {
     const host = state.hosts.get(body.host_id);
     const due = shown?.spec.stale?.(name, body);
     if (due) pullSoon(due === true ? ['all'] : due);
-    const parts = /** @type {Record<string, string[]>} */ ({updated: [], acknowledged: ['incidents']})[body.change] ?? CHANGED_BY[name];
+    const parts = /** @type {Record<string, string[]>} */ ({updated: body.check_id ? ['incidents'] : [], acknowledged: ['incidents']})[body.change] ?? CHANGED_BY[name];
     if (parts?.length) refreshSoon(parts);
     if (name === 'rule.state_changed') mutesSoon();
     if (name === 'host.deleted') state.hosts.delete(body.host_id);

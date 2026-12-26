@@ -389,3 +389,12 @@ func TestFR_ALERT_10_S2_AMuteTakenBackAtOnceBeforeTheDigestIsNotSaidAgainByIt(t 
 	s.until(9 * time.Hour)
 	want(t, "messages", s.sent(), []string{"7h30m30s phone p3 Mute ended: disk"})
 }
+
+func TestFR_NOTIF_07_ADigestThatFailsIsCalledTheDigestInTheTimeline(t *testing.T) {
+	t.Parallel()
+	s := newQuietSender(t)
+	disk := s.fire(diskFull, "web", "web disk at 91%")
+	s.net.status(500)
+	s.until(8*time.Hour + 5*time.Second)
+	want(t, "timeline", s.timeline(disk), []string{"note: Quiet hours digest to phone failed: the service had an error (HTTP 500). Trying again in 10s."})
+}

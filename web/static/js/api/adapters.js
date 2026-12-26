@@ -242,14 +242,32 @@ function sendProblem(error, kind) {
     heartbeat: 'The service refused the call. Copy its URL again.',
   };
   const said = {
-    dns_failed: 'The server name was not found. Check the address.',
-    connect_failed: 'Could not connect. Check the address and that the server is up.',
+    dns_failed: 'The server name could not be looked up. Check the address, and that the hub is online.',
+    connect_failed: status ? 'The answer made no sense. Check the address.' : 'Could not connect. Check the address and that the server is up.',
     timeout: 'No answer within 10 seconds. Check the server, then test again.',
     tls_failed: 'The secure connection failed. Check the server’s certificate.',
     blocked_target: 'The hub does not connect to this address. Use one it is allowed to reach.',
     http_3xx: 'The address redirects elsewhere. Use the final address.',
-    http_4xx: status === '429' ? 'The service is getting too many messages. Wait a minute, then test again.' : refused[/** @type {keyof typeof refused} */ (kind)],
+    http_4xx: status === '429' ? 'The service is getting too many messages. Wait a minute, then test again.'
+      : status === '408' ? 'The service timed out. Test again later.' : refused[/** @type {keyof typeof refused} */ (kind)],
     http_5xx: 'The service had an error. Test again later.',
-  }[code] ?? `The message was not sent: ${code}.`;
+  }[code] ?? 'The message was not sent.';
   return status ? `${said} (HTTP ${status})` : said;
+}
+
+/** @param {string} error */
+function heartbeatProblem(error) {
+  const [, code = error, status] = /^(\w+)(?: \((\d+)\))?$/.exec(error) ?? [];
+  if (code === 'blocked_target') return 'The hub does not connect to this address. Save a public URL, or allow private addresses in the hub settings.';
+  /** @type {Record<string, string>} */
+  const said = {
+    dns_failed: 'the server name could not be looked up',
+    connect_failed: status ? 'the answer made no sense' : 'could not connect',
+    timeout: 'no answer within 10 seconds',
+    tls_failed: 'the secure connection failed',
+    http_3xx: 'the address redirects elsewhere',
+    http_4xx: status === '429' ? 'the service is getting too many calls' : status === '408' ? 'the service timed out' : 'the service refused it',
+    http_5xx: 'the service had an error',
+  };
+  return `The last call failed: ${said[code] ?? 'it did not go through'}${status ? ` (HTTP ${status})` : ''}. Check the URL and the outbound network of the hub.`;
 }

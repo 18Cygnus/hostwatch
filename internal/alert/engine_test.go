@@ -72,7 +72,7 @@ func TestFR_INC_01_L2_TitlesCarryTheNameAndTheNumber(t *testing.T) {
 		"db-1 disk at 91.3% | warn | open",
 		"db-1 has 8% memory available | warn | open",
 		"db-1 rebooted | warn | open",
-		"storefront certificate expiring, days left: 3 | warn | open",
+		"storefront certificate expires soon | warn | open",
 		"storefront is failing | crit | open")
 	w.want(`SELECT coalesce(metric_key, '-') || ' ' || coalesce(threshold, '-') || ' ' || coalesce(observed_value, '-') || ' ' ||
 		coalesce(note, '-') || ' ' || coalesce(host_name, '-') || ' ' || coalesce(check_name, '-') || ' ' || (check_id IS NOT NULL)
@@ -1027,11 +1027,11 @@ func certificate(t *testing.T, name string, days int) *world {
 
 func TestFR_INC_01_L2_AnExpiredCertificateIsSaidToBeExpired(t *testing.T) {
 	certificate(t, "shop", -3).want("SELECT title || ' | ' || lede FROM incidents",
-		"shop certificate expired, days ago: 3 | The TLS certificate of shop has expired.")
+		"shop certificate has expired | The TLS certificate of shop has expired.")
 }
 
 func TestFR_INC_01_L2_ALongNameIsCutSoTheTitleKeepsItsNumber(t *testing.T) {
-	for days, suffix := range map[int]string{3: " certificate expiring, days left: 3", -3: " certificate expired, days ago: 3"} {
+	for days, suffix := range map[int]string{3: " certificate expires soon", -3: " certificate has expired"} {
 		certificate(t, strings.Repeat("é", 100), days).want("SELECT title FROM incidents",
 			strings.Repeat("é", 120-len(suffix))+suffix)
 	}
