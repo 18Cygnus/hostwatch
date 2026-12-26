@@ -98,7 +98,14 @@ If this hub keeps its backups on another disk or share, take the file from that 
 
 Backups made after the one you restore stay in `backups/`, but the restored hub does not list them and never removes them. Delete them yourself once you are sure.
 
-After an update that went wrong, pick the newest backup made before the update, and first install the version you had before: the way you [update](../../README.md#update), with the older version number. That hub does not start yet, and that is fine.
+After an update that went wrong, pick the newest backup made before the update. The hub makes one right before an update that changes its database, and names it in its log. Look before you change versions:
+
+- systemd: `sudo journalctl -u hostwatch-hub --no-pager | grep trigger=pre_upgrade`
+- Docker: `docker compose logs hub | grep trigger=pre_upgrade`
+
+The path ends with the name of the file. No line means the update did not change the database: take the newest file made before the update. The time in a name is UTC.
+
+Then install the version you had before: the way you [update](../../README.md#update), with the older version number. That hub does not start yet, and that is fine.
 
 ### With systemd
 
@@ -120,6 +127,7 @@ In the folder that holds `compose.yaml`:
 
 ```sh
 docker compose stop hub
+sudo rm -rf backups-copy
 docker compose cp hub:/var/lib/hostwatch/backups ./backups-copy
 sudo ls -lt backups-copy
 ```
@@ -129,6 +137,7 @@ Pick a file from the list and put its name in place of `backup-FILE.tar.gz`:
 ```sh
 docker compose run --rm --no-deps hub restore --from /var/lib/hostwatch/backups/backup-FILE.tar.gz
 docker compose up -d
+sudo rm -rf backups-copy
 ```
 
 If the hub then logs `metrics.db: database was written by a newer hostwatch`, run it once with `--reset-metrics`. The charts start again; nothing else is lost.
@@ -196,7 +205,7 @@ Install a new hub, make the account, set up channels and rules again, and [regis
 
 ## Try it before you need it
 
-This restores the newest backup into a temporary folder next to the running hub, starts it for 15 seconds on another port and removes it. The real hub is not touched. Without the recovery key the test hub cannot send messages or call your heartbeat URL; do not copy `master.key` into it, and never give it `--keep-backup-folder`. It does run your uptime checks.
+This restores the newest backup into a temporary folder next to the running hub, starts it for 15 seconds on another port and removes it. The real hub is not touched. Without the recovery key the test hub cannot send messages or call your heartbeat URL; do not copy `master.key` into it, although `hw restore` mentions the recovery key, and never give it `--keep-backup-folder`. It does run your uptime checks.
 
 With systemd. If your backups go to another folder, put that folder in the `ARC` line:
 
@@ -209,7 +218,23 @@ sudo -u hostwatch timeout 15 hw hub --config-dir "$T/etc" --data-dir "$T/data" -
 sleep 5
 curl -s http://127.0.0.1:18080/healthz; echo
 wait
-sudo -u hostwatch find "$T" -delete
+sudo find "$T" -delete
+```
+
+With Docker Compose, in the folder that holds `compose.yaml`. It uses two volumes and a container of its own, named `hw-drill`:
+
+```sh
+sudo rm -rf drill && mkdir -m 700 drill
+docker compose cp hub:/var/lib/hostwatch/backups drill/
+sudo sh -c 'cp "$(ls -1t drill/backups/backup-*.tar.gz | head -n1)" drill/backup.tar.gz && chmod 644 drill/backup.tar.gz'
+IMAGE=$(docker compose config --images hub)
+docker run --rm -v "$PWD/drill/backup.tar.gz:/tmp/backup.tar.gz:ro" -v hw-drill-config:/etc/hostwatch -v hw-drill-data:/var/lib/hostwatch "$IMAGE" restore --from /tmp/backup.tar.gz
+docker run -d --name hw-drill -p 127.0.0.1:18080:8080 -e HOSTWATCH_LISTEN=0.0.0.0:8080 -v hw-drill-config:/etc/hostwatch -v hw-drill-data:/var/lib/hostwatch "$IMAGE" hub
+sleep 5
+curl -s http://127.0.0.1:18080/healthz; echo
+docker rm -f hw-drill
+docker volume rm hw-drill-config hw-drill-data
+sudo rm -rf drill
 ```
 
 It worked when `restore` shows your users and the number of hosts, and `curl` prints `{"status":"ok"}`.
@@ -222,6 +247,9 @@ It changes nothing when it refuses or fails.
 |---|---|
 | `stop the hub first` | Stop the hub, then run it again |
 | `run the command as that user` | Put the `sudo -u` it names in front |
+| `permission denied` for `hub.toml` or the config folder | Put `sudo -u hostwatch` in front |
+| `the config folder ... does not exist` | Check `--config-dir` |
+| `Address already in use`, with Docker | The hub is still running: `docker compose stop hub`, then run it again |
 | `permission denied` for the backup file | Copy the file where the hub's user can read it, as in [A new machine](#a-new-machine) |
 | `the data folder ... does not exist` | Check `--data-dir`. Nothing is created for a mistyped folder |
 | `written by a newer hostwatch` | Install the newest version of hostwatch and run it again |
