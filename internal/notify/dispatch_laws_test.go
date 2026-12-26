@@ -291,10 +291,8 @@ func (s *law) delivered() {
 			continue
 		}
 		recovery, reminder := strings.HasPrefix(m.title, "Recovered: "), strings.HasPrefix(m.title, "Still firing: ")
-		if strings.HasPrefix(m.title, "Mute ended: ") && m.status == 200 {
-			for _, incident := range incidents {
-				s.ended[m.to+" "+incident]++
-			}
+		if strings.HasPrefix(m.title, "Mute ended: ") && m.status == 200 && len(incidents) == 1 {
+			s.ended[m.to+" "+incidents[0]]++
 		}
 		retry := slices.ContainsFunc(incidents, func(id string) bool { return s.tried[m.to+id] })
 		var groups []string
