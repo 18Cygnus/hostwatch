@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { release, until } from './harness.mjs';
 import { at, fakeHub, problem, rule } from './fakehub.mjs';
+import { incident, withIncidents } from './fakeincidents.mjs';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const calls = (hub, key) => hub.calls.filter((c) => c.key === key);
@@ -642,3 +643,23 @@ test('FR_BACKUP_09 U8a_28 a verdict that arrives after the page was left is not 
   await a.app.settle();
   assert.doesNotMatch(a.row('1'), /Not checked/);
 });
+
+for (const role of ['admin', 'viewer']) {
+  test(`FR_ALERT_13 U8a_29 the Backup stale incident leads an admin to this screen (${role})`, async (t) => {
+    const stale = incident('stale', { rule: { id: 'rul_backup', name: 'Backup stale', kind: 'backup_stale' }, host: null, subject_type: 'hub', title: 'Backups are stale', metric_key: null, metric_label: null, threshold: null, observed_value: null });
+    const other = incident('disk');
+    const a = await open(t, { role, setup: (hub) => { withIncidents(hub, [stale, other]); hub.details[stale.id] = { runbook: '- Open Settings, then Backups, and read the last error', checked_steps: [] }; } }, '#/incidents/inc_stale');
+    await until(() => a.text('.story h1') === 'Backups are stale', 'the story');
+    const link = () => a.$('.story .block [data-act=nav][data-arg=backups]');
+    if (role === 'viewer') return assert.equal(link(), null);
+    assert.equal(link().textContent.trim(), 'Open Backups');
+    await a.app.go('#/incidents/inc_disk');
+    await until(() => a.text('.story h1') === 'disk title', 'another story');
+    assert.equal(link(), null);
+    await a.app.go('#/incidents/inc_stale');
+    await until(() => link(), 'back');
+    await a.press('.story .block [data-act=nav][data-arg=backups]');
+    await until(() => a.$('.bk-state'), 'the screen');
+    assert.equal(a.app.window.location.hash, LIST);
+  });
+}
