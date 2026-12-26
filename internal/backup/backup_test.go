@@ -230,6 +230,9 @@ func TestFR_BACKUP_02_4_AFullOrReadOnlyBackupDisk(t *testing.T) {
 				t.Fatal("it did not fail", files(t, dir))
 			}
 			failed(w, c.reason)
+			if hinted := strings.Contains(w.log.String(), "Backups on another disk"); hinted != (c.reason == "folder_not_writable") {
+				t.Fatal("the log points at systemd for the wrong reason, or not at all:", w.log)
+			}
 			if got := files(t, dir); !slices.Equal(got, kept) {
 				t.Fatal("left behind:", got, "\n", w.log)
 			}

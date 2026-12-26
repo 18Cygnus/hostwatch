@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { release, until } from './harness.mjs';
 import { at, fakeHub, host, problem } from './fakehub.mjs';
 
@@ -433,24 +434,43 @@ test('FR_HUB_03 FR_HUB_04 FR_NOTIF_09 FR_ALERT_13 U7_6 an admin sees every syste
     now: at(), version: '1.0.0', restored_at: at(-3600_000), restore_grace_until: at(600_000),
     warnings: ['public_url_not_https', 'secrets_need_reentry', 'wake_channels_failing', 'backup_stale', 'heartbeat_failing', 'max_hosts_reached'],
     secrets: { state: 'mismatch', needs_reentry: [{ kind: 'channel', id: 'chn_1', label: 'Phone <b>' }, { kind: 'heartbeat', id: null, label: 'Heartbeat URL' }] },
-    backup: { stale: true, stale_after_hours: 36 },
+    backup: { stale: true, stale_after_hours: 36, last_status: 'failed' },
+    heartbeat: { configured: true, last_error: 'http_4xx (404)' },
   };
   hub.routes['GET /api/v1/hub/status'] = () => json(status);
   const app = await release(t, hub);
   const bars = () => [...app.document.querySelectorAll('#sysbar .sys')].map((e) => e.textContent.replace(/\s+/g, ' '));
-  await until(() => bars().length === 7, 'the banners');
-  assert.doesNotMatch(bars().join('\n'), /Backups are stale/);
-  app.run("PENDING.delete('backups')");
-  hub.push('hub.status_changed', {});
-  await until(() => bars().length === 8, 'the backup banner once backups are built');
+  await until(() => bars().length === 9, 'the banners');
+  assert.doesNotMatch(bars().join('\n'), /run a backup|Back up now/, 'a release build has no button for that yet');
   const all = bars().join('\n');
   assert.deepEqual([...app.document.querySelectorAll('#sysbar .sys')].map((e) => e.classList.contains('crit')).slice(0, 3), [true, true, false]);
-  for (const text of [/plain HTTP.*behind HTTPS/, /master\.key.*Phone <b>, Heartbeat URL/, /Wake alerts cannot be delivered.*send a test/, /36 hours.*hub log/, /heartbeat URL is not answering.*Check/, /host limit.*Delete a host/i, /Restored from a backup.*Review users, API tokens and hosts/, /Offline alerts are paused.*until/])
+  for (const text of [/plain HTTP.*behind HTTPS/, /master\.key.*Phone <b>, Heartbeat URL/, /Wake alerts cannot be delivered.*send a test/, /36 hours.*backup folder.*hub log/, /heartbeat URL is not answering.*http_4xx \(404\).*Check/, /host limit.*Delete a host/i, /Restored from a backup.*Review users, API tokens and hosts/, /Offline alerts are paused.*until/, /last backup failed.*backup folder.*hub log/])
     assert.match(all, text);
+  status.heartbeat.last_error = 'blocked_target';
+  hub.push('hub.status_changed', {});
+  await until(() => /does not connect to this address.*private addresses/.test(bars().join('\n')), 'what to do about a blocked address');
+  const spec = readFileSync(new URL('../../../spec/openapi.yaml', import.meta.url), 'utf8');
+  const codes = [...spec.match(/skipped_reason:[\s\S]*?- null/)[0].matchAll(/- (\w+_\w+)/g)].map((m) => m[1]);
+  assert.ok(codes.length > 1, 'the contract lists no codes');
+  const said = new Set();
+  for (const code of codes) {
+    status.heartbeat.skipped_reason = code;
+    hub.push('hub.status_changed', {});
+    await until(() => bars().some((b) => b.startsWith('The hub is holding back its heartbeat.') && !said.has(b)), `a reason for ${code}`);
+    const bar = bars().find((b) => b.startsWith('The hub is holding back its heartbeat.'));
+    assert.doesNotMatch(bar, /undefined|_/);
+    assert.match(bar, code === 'restarted_repeatedly' ? /restarted several times.*until it has run for 5 minutes without another restart/ : /until this is fixed/);
+    said.add(bar);
+  }
+  assert.equal(app.document.querySelector('#sysbar .sys.crit') !== null, true);
+  status.heartbeat.skipped_reason = null;
+  hub.push('hub.status_changed', {});
+  await until(() => !bars().some((b) => b.includes('holding back')), 'nothing is held');
   status.warnings = [];
   status.secrets = { state: 'ok', needs_reentry: [] };
   delete status.restored_at;
   delete status.restore_grace_until;
+  status.backup.last_status = 'ok';
   hub.push('hub.status_changed', {});
   await until(() => bars().length === 0, 'no banners');
 });

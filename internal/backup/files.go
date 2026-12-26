@@ -258,9 +258,10 @@ func (s *Service) checkFolder(ctx context.Context, folder, configDir string, loo
 	if err := errors.Join(probe.Close(), os.Remove(probe.Name())); err != nil {
 		return "The hub cannot write to this folder."
 	}
+	var other unmarked
 	switch err := s.mark(ctx, dir, fresh); {
-	case errors.Is(err, errUnmarked):
-		return "Cannot be used, " + errUnmarked.Error() + "."
+	case errors.As(err, &other):
+		return "Cannot be used, " + other.Error() + "."
 	case err != nil:
 		return "The hub cannot write to this folder."
 	}

@@ -288,6 +288,9 @@ func TestFR_AUTH_08_FR_AUTH_09_FR_INC_05_NoAdminActionShowsAReaderTheAdminOrASec
 		h.clock.Advance(time.Second)
 	}
 	h.act(t, "verifyBackup", "", backup)
+	h.secrets["heartbeat path"] = "SECRETHEARTBEATPATH"
+	h.act(t, "updateHubSettings", `{"heartbeat_url":"https://hc.invalid/SECRETHEARTBEATPATH"}`)
+	h.act(t, "testHeartbeat", "")
 	h.act(t, "renameGroup", `{"name":"live"}`, last(h.ids["group_id"]))
 	h.act(t, "deleteGroup", "", last(h.ids["group_id"]))
 	h.act(t, "deleteTag", "", last(h.ids["tag_id"]))

@@ -595,7 +595,7 @@ func TestH5_08_UptimeIgnoresTheWallClock(t *testing.T) {
 	w := newHubWorld(t)
 	admin, _ := w.people(t)
 	w.clock.Advance(900 * time.Millisecond)
-	handler := HubHandlers(w.db, w.auth, w.key, w.clock, slog.New(slog.DiscardHandler))["getHubStatus"]
+	handler := HubHandlers(w.db, w.auth, w.key, nil, func() string { return "" }, w.clock, slog.New(slog.DiscardHandler))["getHubStatus"]
 	w.clock.Advance(9200 * time.Millisecond)
 	principal, err := w.auth.Session(t.Context(), admin.cookie)
 	if err != nil {
