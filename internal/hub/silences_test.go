@@ -84,7 +84,7 @@ func TestFR_ALERT_08_TheRunningHubMutesAndSpeaksOnceAfterwardsOnlyIfStillFiring(
 		t.Fatalf("a mute that ends while the value is back down says nothing yet: %s", fmt.Sprint(got))
 	}
 	until("released once the value is up again", released, 99, "1")
-	until("the message", "SELECT count(*) > 0 FROM incident_events WHERE text LIKE 'Sending the mute ended message to nowhere failed%'", 99, "1")
+	until("the message", "SELECT count(*) > 0 FROM incident_events WHERE text LIKE 'Mute ended message to nowhere failed: %'", 99, "1")
 	r.stop()
 	if err := r.wait(t); err != nil {
 		t.Fatal(err)

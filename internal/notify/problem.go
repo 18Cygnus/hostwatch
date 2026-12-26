@@ -42,5 +42,9 @@ func failureLine(kind Event, channel, reason string, failure error, retry string
 	if retry != "" {
 		next = "Trying again in " + retry + "."
 	}
-	return fmt.Sprintf("%s to %s failed: %s. %s", cmp.Or(nouns[kind], "Notification"), channel, reason, next)
+	noun := cmp.Or(nouns[kind], "Notification")
+	if kind == Digest {
+		noun = "Quiet hours digest"
+	}
+	return fmt.Sprintf("%s to %s failed: %s. %s", noun, channel, reason, next)
 }

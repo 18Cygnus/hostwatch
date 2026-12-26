@@ -75,6 +75,7 @@ func TestFR_NOTIF_04_ATimelineLineSaysWhatFailedAndWhatHappensNext(t *testing.T)
 		"Reminder to Discord failed: the service refused it (HTTP 404). Gave up.":                             {Repeat, "Discord", "http_4xx (404)", ""},
 		"Recovery to phone failed: no answer within 10 seconds. Trying again in 30s.":                         {Resolved, "phone", "timeout", "30s"},
 		"Mute ended message to phone failed: could not connect. Gave up.":                                     {MuteExpired, "phone", "connect_failed", ""},
+		"Quiet hours digest to phone failed: the secure connection failed. Gave up.":                          {Digest, "phone", "tls_failed", ""},
 		"Notification to phone failed: the server name could not be looked up. Gave up.":                      {Event("heartbeat"), "phone", "dns_failed", ""},
 	} {
 		if got := failureLine(c.kind, c.channel, c.code, stored(c.code), c.retry); got != want {

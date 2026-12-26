@@ -693,10 +693,9 @@ func (d *delivery) note(ctx context.Context, tx *sqlitex.Tx, now time.Time) erro
 				return err
 			}
 		case "pending":
-			event.Text = fmt.Sprintf("Sending the %s to %s failed (%s), next try in %s", strings.ToLower(noun), d.name, r.Reason,
-				pause(max(0, r.Settlement.NextAttemptAt-now.Unix())))
+			event.Text = failureLine(Event(r.Kind), d.name, r.Reason, d.failure, pause(max(0, r.Settlement.NextAttemptAt-now.Unix())))
 		case "failed":
-			event.Type, event.Text = "notification_failed", fmt.Sprintf("Sending the %s to %s failed (%s), gave up", strings.ToLower(noun), d.name, r.Reason)
+			event.Type, event.Text = "notification_failed", failureLine(Event(r.Kind), d.name, r.Reason, d.failure, "")
 		case "dropped":
 			event.Text = noun + " not sent: " + r.Reason
 			if d.name != "" {
