@@ -3,6 +3,7 @@ package alert
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -439,6 +440,9 @@ func (e *Engine) forget(p *pass) {
 			delete(e.hosts, id)
 		}
 	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	maps.DeleteFunc(e.firing, func(_ string, judged time.Time) bool { return p.wall.Sub(judged).Abs() > pairGap })
 }
 
 func (e *Engine) report(p *pass) error {
