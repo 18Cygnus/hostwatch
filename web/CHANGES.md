@@ -130,9 +130,13 @@ ARY-91, S1 and S4: in a rule sentence the word before a value, the value and the
 ```diff css/app.css
 +.a-sent-ed .ach:not(.ed){height:auto;min-height:24px;max-width:100%;line-height:24px;overflow-wrap:anywhere}
 ```
+ARY-91, S7: the empty test result of the New channel dialog takes no room. It stays in the page, so a screen reader still hears the result when it comes. IDs: FR-NOTIF-03.
+
 ```diff css/app.css
 -.a-urg{width:100%}.a-urg .btn{flex:1}
+-.a-dest{display:flex;flex-direction:column;gap:3px;margin-top:10px;font-size:13px}.a-dest .mu{font-size:12px}
 +.a-urg{width:100%}.a-urg .btn{flex:1;justify-content:center;text-align:center}
++.a-dest{display:flex;flex-direction:column;gap:3px;margin-top:10px;font-size:13px}.a-dest .mu{font-size:12px}#ch-result:empty{margin-top:-14px}
 ```
 ```diff css/app.css
 -.a-todo{font-size:13px;line-height:1.6;color:var(--body);padding:10px 12px;border-radius:10px;background:var(--raise)}

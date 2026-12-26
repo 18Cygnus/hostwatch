@@ -909,7 +909,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .a-key{display:flex;gap:16px;margin-top:6px;font-size:11.5px}.a-key span{display:inline-flex;align-items:center;gap:6px}
 .a-key i{display:inline-block;width:12px;height:2px;border-radius:1px}.a-key .k-cl{background:repeating-linear-gradient(90deg,var(--faint) 0 4px,transparent 4px 7px)}
 .a-urg{width:100%}.a-urg .btn{flex:1;justify-content:center;text-align:center}
-.a-dest{display:flex;flex-direction:column;gap:3px;margin-top:10px;font-size:13px}.a-dest .mu{font-size:12px}
+.a-dest{display:flex;flex-direction:column;gap:3px;margin-top:10px;font-size:13px}.a-dest .mu{font-size:12px}#ch-result:empty{margin-top:-14px}
 .a-opts{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:12.5px;color:var(--muted)}
 .a-todo{white-space:pre-wrap;font-size:13px;line-height:1.6;color:var(--body);padding:10px 12px;border-radius:10px;background:var(--raise)}
 .a-todo .mono{font-size:12px;color:var(--text)}

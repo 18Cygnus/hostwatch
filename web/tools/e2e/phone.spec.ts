@@ -1065,3 +1065,30 @@ test('FR_UI_01 ARY_91 S6 the account name is whole, a longer one is read in its 
     }
   }
 });
+
+test('FR_NOTIF_03 ARY_91 S7 no empty room is left for a test result that is not there yet', async ({ browser }) => {
+  for (const width of [1440, 390]) {
+    const page = await open(browser, width);
+    await signIn(page);
+    await page.route(/\/api\/v1\/channels$/, (route) => route.request().method() === 'POST' ? route.fulfill({ status: 201, json: { ...channelNamed('Phone', 1), revealed_topic: 'a'.repeat(16) } }) : route.fallback());
+    await page.route('**/api/v1/channels/chn_1/test', (route) => route.fulfill({ json: { ok: true, error: null, tested_at: now() } }));
+    await visit(page, 'alerts');
+    await expect(async () => {
+      await page.evaluate(() => (window as any).closeModal({ instant: true }));
+      await page.evaluate(() => (window as any).openHubChannel());
+      await page.locator('#ch-save').click({ timeout: 3000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(page.locator('#ch-bound')).not.toBeEmpty();
+    await page.waitForTimeout(400);
+    const gaps = () => page.locator('#modal-scrim .m-body').evaluate((body) => {
+      const [info, result, bound] = ['.m-info', '#ch-result', '#ch-bound'].map((part) => body.querySelector(part)!.getBoundingClientRect());
+      return { above: Math.round(result.top - info.bottom), between: Math.round(bound.top - info.bottom) };
+    });
+    expect.soft((await gaps()).between, `${width}`).toBe(14);
+    await expect.soft(page.getByRole('status').and(page.locator('#ch-result'))).toBeAttached();
+    await page.locator('#ch-test').click();
+    await expect(page.locator('#ch-result')).toContainText('Delivered');
+    expect.soft((await gaps()).above, `${width}`).toBe(24);
+    await close(page);
+  }
+});
