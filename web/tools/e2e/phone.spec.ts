@@ -1128,6 +1128,18 @@ test('FR_ALERT_11 ARY_91 S8 the button at the top follows the tab, and nothing b
     }
     await close(page);
   }
+  const page = await open(browser, 360);
+  await signIn(page);
+  await fleetOf(page, [host('db-primary')]);
+  await visit(page, 'alerts');
+  await page.evaluate("S.scope = 'Production'; render()");
+  for (const name of ['rules', 'channels']) {
+    await page.locator(`#top [data-act=atab][data-arg=${name}]`).click();
+    await expect(page.locator('#top .crumb')).toContainText('Production');
+    const [crumb, button] = await page.locator('#top .crumb, #top .top-acts .primary').evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().y + e.getBoundingClientRect().height / 2)));
+    expect.soft(Math.abs(button - crumb), `${name} beside the title`).toBeLessThanOrEqual(2);
+  }
+  await close(page);
 });
 
 test('FR_UI_08 ARY_91 S9 the four numbers of a check stand two by two on a phone', async ({ browser }) => {

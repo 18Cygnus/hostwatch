@@ -54,7 +54,7 @@ ARY-91, S6: the foot of the sidebar is tighter around the account name, so a nam
 -.theme-btn{margin-left:auto;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
 +.theme-btn{flex:none;margin-left:auto;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
 ```
-ARY-91, S8: on the Channels tab the button at the top is Add channel and the second button under the heading is gone. The button is as wide on both tabs, so the tabs beside it do not move under the pointer. IDs: FR-ALERT-11, FR-UI-08.
+ARY-91, S8: on the Channels tab the button at the top is Add channel and the second button under the heading is gone. The button is as wide on both tabs, so the tabs beside it do not move under the pointer. IDs: FR-ALERT-11, FR-UI-08. On a phone the scope beside the title gives way with an ellipsis, so the button stays on the title’s line with any scope (the `.crumb` rule in the hunk of the phone header).
 
 ```diff css/app.css
 -.top-acts .ghost svg{width:14px;height:14px}
@@ -181,7 +181,7 @@ The U3 hunks go on.
 Reason: a script or the stylesheet that fails to load must not leave a blank or unstyled page without a word. `index.html` carries one sentence; `boot.js` removes it once everything before it ran and the styles applied, and the stylesheet keeps it invisible for the first 4 seconds. IDs: FR-UI-04.
 
 ```diff css/app.css
-+  .top:has(.atabs){flex-wrap:wrap;padding-top:calc(env(safe-area-inset-top,0px) + 7px)}.top:has(.atabs) .crumb{margin-right:auto}.top:has(.atabs) .top-acts{display:contents}
++  .top:has(.atabs){flex-wrap:wrap;padding-top:calc(env(safe-area-inset-top,0px) + 7px)}.top:has(.atabs) .crumb{flex:1 1 0}.top:has(.atabs) .top-acts{display:contents}
 +  .top-acts .seg.atabs{display:flex;order:1;flex:1 0 100%;margin-bottom:8px}.top-acts .seg.atabs .btn{flex:1;justify-content:center;text-align:center}
 ```
 ```diff css/app.css
