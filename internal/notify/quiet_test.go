@@ -253,3 +253,27 @@ func TestFR_NOTIF_07_ADigestTimeInsideTheQuietHoursStillSendsThen(t *testing.T) 
 	s.until(6*time.Hour + 2*time.Minute)
 	want(t, "messages", s.sent(), []string{"6h0m0s phone p3 1 alert during quiet hours"})
 }
+
+func (s *sender) naming(incident string) (out []string) {
+	for _, p := range s.net.received() {
+		if p.status == 200 && strings.Contains(p.body, incident) {
+			out = append(out, p.at.String()+" "+p.title)
+		}
+	}
+	return out
+}
+
+func TestFR_ALERT_10_S2_AnAlertHeldThenMutedIsSaidOnceWhenTheMuteEnds(t *testing.T) {
+	for _, end := range []time.Duration{7*time.Hour + 30*time.Minute, 8 * time.Hour} {
+		s := newQuietSender(t)
+		s.config("UPDATE alert_rules SET remind_every_seconds = 0")
+		s.until(10 * time.Minute)
+		i := s.fire(diskFull, "web", "disk")
+		s.until(15 * time.Minute)
+		s.silence(end-s.clock.Elapsed(), storeconfig.Silence{IncidentID: i})
+		s.until(9 * time.Hour)
+		if got := s.naming(i); len(got) != 1 {
+			t.Error(end, "named", got)
+		}
+	}
+}
