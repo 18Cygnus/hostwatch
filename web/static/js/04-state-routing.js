@@ -57,13 +57,13 @@ let mIncOpen = false;
 const isMobile = () => matchMedia('(max-width: 640px)').matches;
 function go(hash){ if (location.hash === hash) route(); else location.hash = hash; }
 let routedHash = '';
-function route(){
-  if (!routable()){ render(); return; }
+function route(arrived){
+  if (!routable()){ closeForNavigation(); render(); return; }
   routedHash = location.hash;
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   const r = parts.join('/') === 'settings/backups' && !DEMO ? 'backups' : parts[0] || 'overview';
   const prevHost = S.host, prevRoute = S.route;
-  closeForNavigation();
+  if (!arrived) closeForNavigation();
   AL.menu = false;
   S.route = ['overview','incidents','logs','uptime','alerts','settings','backups'].includes(r) && !PENDING.has(r) ? r : 'overview';
   if (prevRoute === 'backups' && S.route !== 'backups') leaveBackups();

@@ -328,13 +328,14 @@ test('FR_HUB_07 hosts edited in one round are fetched again once, not once per h
   assert.equal(loads(), before + 1);
 });
 
-test('FR_HUB_07 bye means the session is gone, a stream that just closes reconnects', async (t) => {
+test('FR_HUB_07 bye for a session that is gone signs out, a stream that just closes reconnects', async (t) => {
   const hub = fakeHub();
   const app = await release(t, hub);
   await ready(app);
   hub.cut();
   await until(() => hub.streams.length === 2, 'the reconnect');
   assert.equal(app.document.getElementById('gate').hidden, true);
+  hub.signedIn = false;
   hub.push('bye', {});
   await until(() => !app.document.getElementById('gate').hidden, 'signed out');
   await new Promise((resolve) => setTimeout(resolve, 1500));
@@ -544,6 +545,7 @@ test('FR_UI_02 an answer that arrives after the sign-out shows nothing', async (
   hub.routes['GET /api/v1/hosts'] = () => new Promise((resolve) => { answer = () => resolve(new Response(JSON.stringify({ items: hub.hosts, next_cursor: null }))); });
   app.run('STORE.retry()');
   await until(() => answer, 'the request');
+  hub.signedIn = false;
   hub.push('bye', {});
   await until(() => !app.document.getElementById('gate').hidden, 'signed out');
   answer();
