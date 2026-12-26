@@ -1084,3 +1084,35 @@ func TestFR_CHECK_02_C2_04_ALateStartSaysHowManySlotsAreTaken(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestFR_CHECK_11_TheExpiryDateMovesWithTheDaysOfTheSameCertificate(t *testing.T) {
+	w := newSched(t, 4)
+	id := w.add(1, func(c *storeconfig.Check) {
+		c.Type, c.Target, c.IntervalSeconds, c.Retries = "http", "https://site.test", 30, 0
+	})
+	stored := func(days int, notAfter int64) {
+		t.Helper()
+		s := w.state(id)
+		if s.TLSDaysLeft == nil || s.TLSNotAfter == nil || *s.TLSDaysLeft != days || *s.TLSNotAfter != notAfter {
+			t.Fatalf("state holds days %v and date %v, want %d and %d", s.TLSDaysLeft, s.TLSNotAfter, days, notAfter)
+		}
+	}
+	presents := func(days int, notAfter int64) {
+		w.probing(func(Spec) Result { return Result{OK: true, TLSDaysLeft: &days, TLSNotAfter: &notAfter} })
+		w.turn()
+	}
+	presents(10, 1000)
+	stored(10, 1000)
+	w.probing(failing)
+	w.after(30 * time.Second)
+	stored(10, 1000)
+	w.probing(func(Spec) Result { return Result{OK: true, TLSDaysLeft: ms(5), TLSNotAfter: new(int64(500))} })
+	w.after(30 * time.Second)
+	stored(5, 500)
+	if err := storemetrics.ResetCheckState(t.Context(), w.DB.Metrics.Writer, id, 1); err != nil {
+		t.Fatal(err)
+	}
+	if s := w.state(id); s.TLSDaysLeft != nil || s.TLSNotAfter != nil {
+		t.Fatalf("a changed check kept the old certificate: %v %v", s.TLSDaysLeft, s.TLSNotAfter)
+	}
+}

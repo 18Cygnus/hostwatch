@@ -28,6 +28,7 @@ type EngineCheck struct {
 	RanAt                     int64
 	StatusCode                int
 	CertDays                  *int
+	CertNotAfter              *int64
 }
 
 type EngineIncident struct {
@@ -48,12 +49,13 @@ type EngineView struct {
 	IntervalSeconds, GraceFactor int
 	RestoredAt, RestoreGrace     int64
 	HubCreatedAt, LastBackupAt   int64
+	Timezone                     string
 }
 
 func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[string]int64) (v EngineView, err error) {
 	if err = tx.QueryRowContext(ctx, `SELECT h.agent_interval_seconds, h.startup_grace_intervals, coalesce(h.restored_at, 0),
-			h.restore_grace_seconds, h.created_at, coalesce(b.last_success_at, 0) FROM hub_settings h JOIN backup_settings b ON b.id = h.id`).
-		Scan(&v.IntervalSeconds, &v.GraceFactor, &v.RestoredAt, &v.RestoreGrace, &v.HubCreatedAt, &v.LastBackupAt); err != nil {
+			h.restore_grace_seconds, h.created_at, coalesce(b.last_success_at, 0), h.timezone FROM hub_settings h JOIN backup_settings b ON b.id = h.id`).
+		Scan(&v.IntervalSeconds, &v.GraceFactor, &v.RestoredAt, &v.RestoreGrace, &v.HubCreatedAt, &v.LastBackupAt, &v.Timezone); err != nil {
 		return v, err
 	}
 	low, err := json.Marshal(uptimes)
@@ -78,7 +80,7 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 	if err = each(ctx, tx, func(rows *sql.Rows) error {
 		var c EngineCheck
 		if err := rows.Scan(&c.ID, &c.Name, &c.GroupID, &c.HostID, &c.Paused, &c.HTTPS, &c.RanAt, &c.Failures, &c.Successes, &c.CertDays,
-			&c.Target, &c.Error, &c.StatusCode); err != nil {
+			&c.Target, &c.Error, &c.StatusCode, &c.CertNotAfter); err != nil {
 			return err
 		}
 		c.Ran = c.RanAt > 0
@@ -88,7 +90,7 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 			coalesce(s.last_result_at, 0),
 			coalesce(s.consecutive_failures, 0), coalesce(s.consecutive_successes, 0), s.tls_days_left, c.target, coalesce(s.last_error, ''),
 			iif(s.last_error = 'status', coalesce((SELECT status_code FROM metrics.check_results WHERE check_id = c.id AND probe = 'hub'
-				AND error = 'status' AND trigger = 'scheduled' ORDER BY ts DESC LIMIT 1), 0), 0)
+				AND error = 'status' AND trigger = 'scheduled' ORDER BY ts DESC LIMIT 1), 0), 0), s.tls_not_after
 		FROM checks c LEFT JOIN metrics.check_state s ON s.check_id = c.id`); err != nil {
 		return v, err
 	}
