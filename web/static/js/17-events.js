@@ -228,5 +228,5 @@ function followFocus(t, rowSel, cur, n){
   if (t.matches(rowSel)) return `${rowSel}[data-arg="${CSS.escape(n)}"]`;
   return t.dataset?.act && t.dataset.arg === cur ? `[data-act="${t.dataset.act}"][data-arg="${CSS.escape(n)}"]` : null;
 }
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', () => { if (location.pathname !== '/invite') route(); });
 

@@ -473,3 +473,104 @@ for (const [path, text] of [['/nowhere', 'Page not found'], ['/invite', 'This li
     assert.deepEqual(hub.calls, []);
   });
 }
+
+const invitation = { role: 'viewer', email: null, expires_at: '2027-01-27T08:42:00Z' };
+
+function inviteHub({ preview = () => json(invitation), accept = () => json({ csrf_token: 'csrf-TEST' }, 201) } = {}) {
+  const hub = fakeHub();
+  hub.signedIn = false;
+  hub.sent = [];
+  const record = (answer) => (init) => (hub.sent.push(JSON.parse(init.body)), answer());
+  hub.routes['POST /api/v1/invites/preview'] = record(preview);
+  hub.routes['POST /api/v1/invites/accept'] = record(accept);
+  return hub;
+}
+
+const invite = (t, hub, hash = '#token=hwi_TESTTESTTEST') => release(t, hub, { url: `http://hub.test/invite${hash}` });
+
+test('FR_USER_02 the invite token leaves the address at once and travels in the body only', async (t) => {
+  const hub = inviteHub();
+  const app = await invite(t, hub);
+  assert.equal(app.window.location.href, 'http://hub.test/invite');
+  await says(app, 'Role: viewer. Valid until');
+  assert.equal(app.document.title, 'Invite · hostwatch');
+  assert.equal(app.window.history.state, null);
+  assert.deepEqual(hub.sent, [{ token: 'hwi_TESTTESTTEST' }]);
+  assert.doesNotMatch(app.document.documentElement.outerHTML + JSON.stringify([{ ...app.window.localStorage }, { ...app.window.sessionStorage }]), /hwi_/);
+  assert.deepEqual(hub.calls.map((c) => c.key), ['POST /api/v1/invites/preview']);
+  assert.equal(app.document.activeElement, field(app, 'display_name'));
+});
+
+test('FR_USER_02 FR_AUTH_05 a password manager saves the new password under the email', async (t) => {
+  const hub = inviteHub();
+  const app = await invite(t, hub);
+  await says(app, 'Create account');
+  const inputs = [...gate(app).querySelectorAll('input')];
+  assert.deepEqual(inputs.map((i) => [i.name, i.type, i.autocomplete]), [['display_name', 'text', 'name'], ['email', 'email', 'username'], ['password', 'password', 'new-password']]);
+  assert.equal(gate(app).querySelector('form').method, 'post');
+  await type(app, 'display_name', 'Grace');
+  await type(app, 'email', 'grace@example.com');
+  await type(app, 'password', 'correct horse battery');
+  await submit(app);
+  assert.deepEqual(hub.sent[1], { token: 'hwi_TESTTESTTEST', display_name: 'Grace', email: 'grace@example.com', password: 'correct horse battery' });
+});
+
+test('FR_USER_02 an invite made for an address shows it, keeps it for the password manager and does not send it back', async (t) => {
+  const hub = inviteHub({ preview: () => json({ ...invitation, role: 'admin', email: 'lin@example.com' }) });
+  const app = await invite(t, hub);
+  await says(app, 'Your account: lin@example.com');
+  const username = gate(app).querySelector('[autocomplete=username]');
+  assert.deepEqual([username.hidden, username.readOnly, username.value, gate(app).querySelector('[name=email]')], [true, true, 'lin@example.com', null]);
+  await type(app, 'display_name', 'Lin');
+  await type(app, 'password', 'correct horse battery');
+  await submit(app);
+  assert.deepEqual(hub.sent[1], { token: 'hwi_TESTTESTTEST', display_name: 'Lin', password: 'correct horse battery' });
+});
+
+test('FR_USER_02_2 every dead or missing token shows the same page without a form', async (t) => {
+  for (const [hash, preview, asked] of [
+    ['#token=hwi_USED', () => problem(410, 'invite_gone'), 1],
+    ['', () => json(invitation), 0],
+    ['#token=', () => json(invitation), 0],
+  ]) {
+    const hub = inviteHub({ preview });
+    const app = await invite(t, hub, hash);
+    await says(app, 'This link does not work');
+    assert.match(shown(app), /expired or was already used.*new link/);
+    assert.equal(gate(app).querySelector('input'), null);
+    assert.equal(app.document.title, 'Link · hostwatch');
+    assert.equal(hub.sent.length, asked);
+  }
+});
+
+test('FR_USER_02 refused fields stay on the form, an email with an account says to sign in, and a used invite ends it', async (t) => {
+  let answer = () => problem(422, 'validation_failed', { errors: [{ field: 'password', code: 'out_of_range', message: 'Must be 12 to 128 characters.' }] });
+  const app = await invite(t, inviteHub({ accept: () => answer() }));
+  await says(app, 'Create account');
+  await submit(app);
+  await says(app, 'Must be 12 to 128 characters.');
+  assert.equal(field(app, 'password').getAttribute('aria-invalid'), 'true');
+  answer = () => problem(409, 'email_taken');
+  await submit(app);
+  await says(app, 'already exists');
+  assert.equal(gate(app).querySelector('.gate-msg a').getAttribute('href'), '/');
+  assert.equal(submitButton(app).disabled, false);
+  answer = () => problem(410, 'invite_gone');
+  await submit(app);
+  await says(app, 'This link does not work');
+});
+
+test('FR_USER_02 a preview that fails can be tried again, and a second link pasted in the same tab is read', async (t) => {
+  let answer = () => problem(429, 'rate_limited', {}, { 'Retry-After': '6' });
+  const hub = inviteHub({ preview: () => answer() });
+  const app = await invite(t, hub);
+  await says(app, 'Too many attempts from this address.');
+  answer = () => json(invitation);
+  gate(app).querySelector('button').click();
+  await says(app, 'Create account');
+  answer = () => json({ ...invitation, role: 'admin' });
+  app.window.location.hash = '#token=hwi_SECOND';
+  await says(app, 'Role: admin.');
+  assert.equal(app.window.location.href, 'http://hub.test/invite');
+  assert.deepEqual(hub.sent.at(-1), { token: 'hwi_SECOND' });
+});

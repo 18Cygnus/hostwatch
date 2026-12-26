@@ -65,13 +65,16 @@ var levels = map[string]slog.Level{
 	"error": slog.LevelError,
 }
 
-func Load(args []string, getenv func(string) string) (Hub, error) {
+func Load(args []string, getenv func(string) string, own ...func(*flag.FlagSet)) (Hub, error) {
 	set := flag.NewFlagSet("hub", flag.ContinueOnError)
 	set.SetOutput(io.Discard)
 	for name := range defaults {
 		set.String(strings.ReplaceAll(name, "_", "-"), "", "")
 	}
 	reset := set.Bool("reset-metrics", false, "")
+	for _, add := range own {
+		add(set)
+	}
 	if err := set.Parse(args); errors.Is(err, flag.ErrHelp) {
 		return Hub{}, err
 	} else if err != nil {

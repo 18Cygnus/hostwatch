@@ -342,12 +342,13 @@ func TestFR_AUTH_06_3_GETNeverChangesData(t *testing.T) {
 		}
 		gets++
 		before := w.dump(t)
-		into[any](t, w.call(t, rt.Path, request{method: "GET", as: a}), 200)
+		url := strings.Replace(rt.Path, "{user_id}", w.userID(t, "ada@example.test"), 1)
+		into[any](t, w.call(t, rt.Path, request{method: "GET", url: url, as: a}), 200)
 		if after := w.dump(t); after != before {
 			t.Error(rt.OperationID, "changed data")
 		}
 	}
-	if gets != 3 {
+	if gets != 7 {
 		t.Fatal("GET routes with a handler: ", gets)
 	}
 }

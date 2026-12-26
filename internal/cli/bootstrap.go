@@ -9,11 +9,13 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/auth"
 	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
@@ -23,8 +25,24 @@ func bootstrapToken(args []string, stdout, stderr io.Writer) int {
 	if !ok {
 		return code
 	}
+	return stoppedHub(command, cfg, stderr, func(ctx context.Context, accounts *auth.Service) error {
+		setupCode, expires, err := accounts.RotateSetupCode(ctx)
+		if errors.Is(err, auth.ErrSetupCompleted) {
+			return errors.New("a user already exists, so there is no setup code: make an admin with hw user create-admin, or set a password with hw user reset-password")
+		}
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stderr, "valid until %s; start the hub and enter this code\n", expires.UTC().Format(time.RFC3339))
+		fmt.Fprintln(stdout, setupCode)
+		return nil
+	})
+}
+
+func stoppedHub(command string, cfg config.Hub, stderr io.Writer, run func(context.Context, *auth.Service) error) int {
 	fail := func(err error) int {
 		fmt.Fprintln(stderr, command+":", err)
+		hintFolders(stderr, err)
 		return exitCode(err)
 	}
 	if err := ownsDatabase(cfg.DataDir, os.Geteuid()); err != nil {
@@ -33,18 +51,15 @@ func bootstrapToken(args []string, stdout, stderr io.Writer) int {
 	ctx := context.Background()
 	db, err := sqlitex.Open(ctx, sqlitex.Options{Dir: cfg.DataDir})
 	if err != nil {
+		if strings.HasPrefix(err.Error(), "metrics.db: ") {
+			err = fmt.Errorf("%w. Start hw hub --reset-metrics once, stop it, and run this again", err)
+		}
 		return fail(err)
 	}
 	defer db.Close()
-	setupCode, expires, err := auth.New(db.Hostwatch, clock.Real{}, slog.New(slog.NewTextHandler(stderr, nil)), nil).RotateSetupCode(ctx)
-	if errors.Is(err, auth.ErrSetupCompleted) {
-		return fail(errors.New("a user already exists, so there is no setup code. This alpha cannot reset a password yet"))
-	}
-	if err != nil {
+	if err := run(ctx, auth.New(db.Hostwatch, clock.Real{}, slog.New(slog.NewTextHandler(stderr, nil)), nil)); err != nil {
 		return fail(err)
 	}
-	fmt.Fprintf(stderr, "valid until %s; start the hub and enter this code\n", expires.UTC().Format(time.RFC3339))
-	fmt.Fprintln(stdout, setupCode)
 	return 0
 }
 
