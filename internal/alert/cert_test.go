@@ -80,3 +80,12 @@ func TestFR_CHECK_11_TheEngineReadsTheExpiryDateAndTheHubZone(t *testing.T) {
 		t.Fatalf("date %v, zone %q", got, v.Timezone)
 	}
 }
+
+func TestFR_ALERT_04_AReplacedCertificateStillNearExpiryKeepsTheSameIncident(t *testing.T) {
+	const incidents = "SELECT count(*) || ' ' || max(status) || ' ' || max(title) || ' ' || max(opened_at) FROM incidents"
+	w := certificate(t, "shop", 5)
+	before := w.column(incidents)[0]
+	w.metric("UPDATE check_state SET tls_days_left = 9, tls_not_after = ?", 12345)
+	w.wait(10 * time.Minute)
+	w.want(incidents, before)
+}
