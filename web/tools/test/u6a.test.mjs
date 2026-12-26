@@ -355,7 +355,7 @@ test('FR_ALERT_03 U6a_5 a rule from nothing, one from the suggestion, a switch, 
   a.type('#re-dur', '5');
   a.$('#re-save').click();
   await until(() => a.text('.udet h2') === 'Web CPU', 'the new rule selected');
-  assert.deepEqual(calls(a.hub, 'POST /api/v1/alert-rules')[0].body, { kind: 'metric_threshold', name: 'Web CPU', urgency: 'today', runbook: '', scope: { type: 'host', id: 'hst_web-1' }, params: { metric: 'cpu', operator: 'above', threshold: 80, clear_threshold: 70 }, for_seconds: 300, channel_ids: ['chn_phone'] });
+  assert.deepEqual(calls(a.hub, 'POST /api/v1/alert-rules')[0].body, { kind: 'metric_threshold', name: 'Web CPU', urgency: 'today', runbook: '', scope: { type: 'host', id: 'hst_web-1' }, params: { metric: 'cpu', operator: 'above', threshold: 80, clear_threshold: 70 }, for_seconds: 300, channel_ids: ['chn_phone'], remind_every_seconds: 14400 });
   assert.match(a.text('.arow[aria-current=true]'), /Web CPU.*web-1/);
   assert.match(a.app.window.location.hash, /alerts\/rul_new1/);
 
@@ -608,10 +608,10 @@ test('FR_ALERT_11 U6a_5 raising a logged rule binds the default channels of its 
   const a = await open(t, { channels: [ch, channel('spare')], rules: [disk({ urgency: 'log' })] });
   await a.press('[data-act=aurg][data-arg=wake]');
   await until(() => a.text('#adest').includes('Phone'), 'bound');
-  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/alert-rules/rul_disk')[0].body, { urgency: 'wake', channel_ids: ['chn_phone'] });
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/alert-rules/rul_disk')[0].body, { urgency: 'wake', remind_every_seconds: 1800, channel_ids: ['chn_phone'] });
   await a.press('[data-act=aurg][data-arg=today]');
   await until(() => a.$('[data-act=aurg][data-arg=today]').getAttribute('aria-pressed') === 'true', 'today');
-  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/alert-rules/rul_disk')[1].body, { urgency: 'today' });
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/alert-rules/rul_disk')[1].body, { urgency: 'today', remind_every_seconds: 14400 });
 });
 
 test('FR_ALERT_01 U6a_7 the sentence follows the operator and the clear level', async (t) => {

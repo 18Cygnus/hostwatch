@@ -112,6 +112,14 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 ```diff css/app.css
 +.a-guard,.a-dest,.m-warn,.m-err,.m-info{overflow-wrap:anywhere}.m-chk,.m-chk span,.set-lbl{min-width:0;overflow-wrap:anywhere}.set-row>.ghost{flex:none;white-space:nowrap}@media (max-width:640px){@container ulist (max-width: 520px){.arow{height:auto;min-height:50px;padding-block:7px}.a-name b{white-space:normal}.a-nm,.a-last{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}}}
 ```
+The next hunk is ARY-90: a select list is 364 px high at most, not 240, so the seven reminder intervals show on a touch phone, and `js/18-custom-themed-select.js` caps the list to the room above or below its button and opens to the side with more of it. IDs: FR-ALERT-06, FR-UI-08.
+
+```diff css/app.css
+-.msel-menu{position:fixed;z-index:95;min-width:180px;max-height:240px;overflow:auto;overscroll-behavior:contain;padding:5px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);transform-origin:top left;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
++.msel-menu{position:fixed;z-index:95;min-width:180px;max-height:364px;overflow:auto;overscroll-behavior:contain;padding:5px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);transform-origin:top left;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+```
+The U3 hunks go on.
+
 ```diff css/app.css
 -.confirm-wrap{position:relative;display:inline-flex}
 -.confirm-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:256px;padding:12px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);transform-origin:top right}
@@ -265,6 +273,10 @@ Small repairs of screens that exist, found on a phone. The prototype has none of
 - A 502, 503 or 504 that the hub did not write shows Connection lost with Reconnect, in place of one sentence and a green dot (FR-UI-04).
 - A browser that refuses the cookie right after setup lands on Sign in with "Your account is ready" (FR-SETUP-03).
 - A channel address refused because it is private says so, and how an admin allows it (FR-UI-04).
+
+## Reminder interval (ARY-90)
+
+The rule editor has **Remind again** under **Who to notify**, after **Send to**: a select with Every 15 min, 30 min, 1 h, 4 h, 12 h, 24 h and Don’t repeat, and under it "Reminders stop when you acknowledge the alert. A reminder also names the server’s other open alerts at this level." A stored value outside the list is listed too. A log rule shows neither. An interval that is still the default of its urgency (30 min for Wake me up, 4 h for the others) moves with the urgency, on the rule page, in Edit and in Duplicate; the rule page then says the new one in a toast. The rule page writes the exact interval, such as "Reminds at least every 1 h 30 min until acknowledged". No style changed. IDs: FR-ALERT-06.
 
 ## New files
 

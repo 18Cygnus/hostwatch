@@ -179,7 +179,7 @@ func (v rules) create(w http.ResponseWriter, r *http.Request) error {
 	}
 	preset := kind.Default()
 	rule := storeconfig.AlertRule{Kind: string(kind), Urgency: preset.Urgency, ForSeconds: preset.ForSeconds, Enabled: true,
-		ScopeType: "all", RemindEverySeconds: defaultRemind, NotifyOnClear: true, Health: "ok"}
+		ScopeType: "all", RemindEverySeconds: storeconfig.DefaultRemindSeconds, NotifyOnClear: true, Health: "ok"}
 	params := alert.Defaults(kind)
 	if key := in.PresetKey; key != nil {
 		var known bool
@@ -194,7 +194,7 @@ func (v rules) create(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		params, rule.PresetKey, rule.Safety, rule.Runbook = stored, preset.Key, preset.Safety, preset.Runbook
-		rule.Urgency, rule.ForSeconds = preset.Urgency, preset.ForSeconds
+		rule.Urgency, rule.ForSeconds, rule.RemindEverySeconds = preset.Urgency, preset.ForSeconds, preset.RemindSeconds()
 	}
 	if err := in.apply(&rule, params); err != nil {
 		return err

@@ -202,6 +202,27 @@ func TestFR_USER_05_AHubWithoutAUserIsSetUpByTheFirstAdmin(t *testing.T) {
 	hub.kill(t)
 }
 
+func TestFR_ALERT_06_ARY90_TheFirstAdminFromTheCommandLineSetsTheWakeInterval(t *testing.T) {
+	s := newHubFolder(t)
+	const rules = "SELECT group_concat(DISTINCT urgency || ' ' || remind_every_seconds) FROM (SELECT * FROM alert_rules ORDER BY urgency)"
+	if code, out, errb := s.run(t, adminPw, append(createAdminArgs("grace@example.test"), "--public-url", "https://hub.example.test")...); code != 0 {
+		t.Fatalf("exit %d %q %q", code, out, errb)
+	}
+	if got := column(t, s.data, rules); got != "log 14400,today 14400,wake 1800" {
+		t.Fatal(got)
+	}
+	inDatabase(t, s.data, func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec("UPDATE alert_rules SET remind_every_seconds = 14400 WHERE urgency = 'wake'")
+		return err
+	})
+	if code, out, errb := s.run(t, nextPw, createAdminArgs("lin@example.test")...); code != 0 {
+		t.Fatalf("exit %d %q %q", code, out, errb)
+	}
+	if got := column(t, s.data, rules); got != "log 14400,today 14400,wake 14400" {
+		t.Fatal("a second admin changed the intervals: ", got)
+	}
+}
+
 func TestFR_USER_05_2_CreateAdminRefusesAnEmailWithAnAccountAndBadFields(t *testing.T) {
 	s := setUpHub(t)
 	before := s.everything(t)
