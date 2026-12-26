@@ -54,6 +54,12 @@ ARY-91, S6: the foot of the sidebar is tighter around the account name, so a nam
 -.theme-btn{margin-left:auto;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
 +.theme-btn{flex:none;margin-left:auto;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
 ```
+ARY-91, S8: on the Channels tab the button at the top is Add channel and the second button under the heading is gone. The button is as wide on both tabs, so the tabs beside it do not move under the pointer. IDs: FR-ALERT-11, FR-UI-08.
+
+```diff css/app.css
+-.top-acts .ghost svg{width:14px;height:14px}
++.top-acts .ghost svg{width:14px;height:14px}.top-acts .atabs~.primary{min-width:128px;justify-content:center}
+```
 ```diff css/app.css
 +.nohb.quiet{background:var(--panel);box-shadow:inset 0 0 0 1px var(--line-2),0 0 0 4px var(--bg);color:var(--muted)}.nohb.quiet svg{color:var(--faint)}.nohb.quiet .sep{background:var(--line-2)}
 +.downmsg.quiet{background:none}.offline.quiet{color:var(--muted)}

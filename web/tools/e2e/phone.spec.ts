@@ -1092,3 +1092,40 @@ test('FR_NOTIF_03 ARY_91 S7 no empty room is left for a test result that is not 
     await close(page);
   }
 });
+
+test('FR_ALERT_11 ARY_91 S8 the button at the top follows the tab, and nothing beside it moves', async ({ browser }) => {
+  for (const [width, viewer] of [[1440, false], [1024, false], [390, false], [360, false], [390, true]] as const) {
+    const page = await open(browser, width);
+    await signIn(page);
+    await asUser(page, { viewer });
+    await served(page, '**/api/v1/channels?*', (body) => (body.items = []));
+    await visit(page, 'alerts');
+    const tab = (name: string) => page.locator(`#top [data-act=atab][data-arg=${name}]`);
+    const read = () => page.evaluate(() => ({
+      top: [...document.querySelectorAll('#top .top-acts .primary')].map((e) => e.textContent!.trim()),
+      inPage: document.querySelectorAll('#view .a-pagehead button').length,
+      places: [...document.querySelectorAll('#top .atabs button, #top .top-acts .primary')].map((e) => [Math.round(e.getBoundingClientRect().x), Math.round(e.getBoundingClientRect().width)]),
+    }));
+    await expect(tab('rules')).toBeVisible();
+    const rules = await read();
+    await tab('channels').press('Enter');
+    await expect(page.locator('#view h2')).toHaveText('Channels');
+    const channels = await read();
+    expect.soft([rules.top, channels.top, channels.inPage], `${width} ${viewer}`).toEqual(viewer ? [[], [], 0] : [['New rule'], ['Add channel'], 0]);
+    expect.soft(channels.places, `${width}`).toEqual(rules.places);
+    await expect.soft(tab('channels')).toBeFocused({ timeout: 1000 });
+    if (width === 1440 && !viewer) {
+      await page.evaluate(() => (location.hash = '#/overview'));
+      await expect(page.locator('#view .apage')).toHaveCount(0);
+      await page.keyboard.press('Control+k');
+      await page.keyboard.type('Go to Alert rules');
+      await page.keyboard.press('Enter');
+      await expect.soft(page.locator('#top .top-acts .primary')).toHaveText('Add channel', { timeout: 2000 });
+      await page.locator('#top .top-acts .primary').click();
+      await expect.soft(page.locator('#ch-save')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect.soft(page.locator('#top .top-acts .primary')).toBeFocused();
+    }
+    await close(page);
+  }
+});

@@ -64,7 +64,7 @@ test('FR_ALERT_11 FR_NOTIF_03 FR_UI_01 U6a_1 ntfy from nothing to a delivered te
     await expect(other.locator('.arow', { hasText: 'Host offline' })).toContainText('No channel');
 
     await page.locator('[data-act=atab][data-arg=channels]').click();
-    await page.locator('#view [data-act=newchan]').click();
+    await page.locator('#top [data-act=newchan]').click();
     await page.locator('#ch-base_url').fill(`http://${lan}:4175`);
     await page.locator('#ch-save').click();
     const topic = (await page.locator('#ch-topic-shown').innerText()).trim();
@@ -170,7 +170,7 @@ test('FR_UI_01 U6a_9 long names without spaces stay inside their boxes, and a ph
     await page.keyboard.press('Escape');
     if (width === 390) {
       await expect(page.locator('#top .atabs')).toBeVisible();
-      await expect.poll(async () => (await page.locator('#top [data-act=newrule]').boundingBox())?.y, { message: 'New rule below the edge' }).toBeGreaterThanOrEqual(6);
+      await expect.poll(async () => (await page.locator('#top .top-acts .primary').boundingBox())?.y, { message: 'the top button below the edge' }).toBeGreaterThanOrEqual(6);
       for (const button of await page.locator('#top .atabs .btn').all()) await expect.soft(button).toHaveCSS('text-align', 'center');
       await page.locator('[data-act=atab][data-arg=rules]').click();
       await row.click();

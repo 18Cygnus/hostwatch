@@ -334,7 +334,7 @@ html.tune-nav .side .nav-i[data-arg=overview],html.tune-nav .side .subnav span{o
 
 /* Page controls in the top bar share the host header's 34px control height */
 .top-acts{display:flex;align-items:center;gap:8px}
-.top-acts .ghost svg{width:14px;height:14px}
+.top-acts .ghost svg{width:14px;height:14px}.top-acts .atabs~.primary{min-width:128px;justify-content:center}
 .top-acts .live-btn{height:34px;border-radius:10px}   /* same 34px row as the seg and the primary button */
 .kbd{font-family:'JetBrains Mono',monospace;font-size:10.5px;padding:1px 5px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--line-2);color:var(--faint)}
 .view{flex:1;min-height:0;overflow:auto}.view:focus{outline:none}

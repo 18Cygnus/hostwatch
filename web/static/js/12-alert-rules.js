@@ -290,7 +290,7 @@ function sendTest(id){
   }, lo + Math.random() * (hi - lo));
 }
 function aChanHTML(){
-  return html`<div class="a-page"><div class="a-pagehead"><div><h2>Channels</h2><p class="mu">Where alerts go. Each urgency has a default channel; a rule that would notify no one cannot be saved.</p></div><button class="ghost btn" data-act="newchan">${I.plus}Add channel</button></div>
+  return html`<div class="a-page"><div class="a-pagehead"><div><h2>Channels</h2><p class="mu">Where alerts go. Each urgency has a default channel; a rule that would notify no one cannot be saved.</p></div></div>
     ${CHANNELS.map(c => html`<div class="a-mrow a-chan" data-ch="${c.id}"><div><b>${c.name}</b><span class="mu">${c.desc}</span></div><div class="a-res">${chanResHTML(c)}</div><div>${chanBtnHTML(c)}</div>${chanHistHTML(c)}</div>`)}
     <h3 class="a-sub">hostwatch itself</h3>
     <div class="a-mrow"><div><b>Heartbeat to healthchecks.io</b><span class="mu">Every 5 min. If it stops, healthchecks.io emails you, so a dead hostwatch is never silent.</span></div><div><span class="mu">Last ping</span><span class="mono">14:09:00</span></div><div></div></div>${aSavedHTML()}</div>`;
