@@ -272,6 +272,19 @@ func TestFR_ALERT_08_S6_AnUnmutedAlertStaysUnmutedWhenTheClockGoesBack(t *testin
 	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting", "Mute ended: web stopped reporting"})
 }
 
+func TestFR_ALERT_08_S1_AnAcknowledgementDuringAMuteLeavesItMuted(t *testing.T) {
+	s := newMuteSender(t)
+	s.net.status(500)
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.elapse(31*time.Second, time.Second)
+	s.silence(time.Hour, storeconfig.Silence{IncidentID: incident})
+	s.ack(incident)
+	s.d.Dispatch(s.ctx)
+	s.net.status(200)
+	s.minutes(90)
+	want(t, "messages", s.sent(), nil)
+}
+
 func TestFR_ALERT_08_S3_ARecoveryUnderAMuteIsToldAtItsEndToThoseWhoHeardTheAlert(t *testing.T) {
 	s := newMuteSender(t)
 	s.config("UPDATE hub_settings SET timezone = 'Asia/Jakarta'")

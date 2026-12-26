@@ -11,7 +11,6 @@ var pending = []string{
 	"listMaintenanceWindows",
 	"runBackupNow",
 	"testBackupTarget",
-	"testHeartbeat",
 	"updateBackupSettings",
 	"updateMaintenanceWindow",
 	"verifyBackup",
