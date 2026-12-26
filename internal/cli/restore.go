@@ -198,9 +198,10 @@ reported offline. Hosts added after the backup are not there: enroll them again.
 	if r.OldBucket != "" {
 		fmt.Fprintf(out, `
 Copies to S3 are switched off: the hub of this backup sent them to
-%s. To switch them on again, set "s3_enabled" in the backup settings,
-or run the restore once more with --keep-backup-targets. Do either only if that
-hub is gone for good: two hubs in one bucket delete each other's backups.
+%s. To switch them on again, follow "Switch S3 on again" in
+docs/deploy/s3.md, or run the restore once more with --keep-backup-targets. Do
+either only if that hub is gone for good: two hubs in one bucket delete each
+other's backups.
 `, shown(r.OldBucket))
 	}
 	if r.OldFolder != "" {

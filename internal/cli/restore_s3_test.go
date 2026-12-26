@@ -93,7 +93,7 @@ func TestFR_BACKUP_10_FR_BACKUP_05_B2_07_RestoreFetchesTheArchiveAndLeavesTheBuc
 		t.Fatal(code, errb)
 	}
 	says(t, out, "Restored the backup made 20", "owner@example.net", "Copies to S3 are switched off", fake.Bucket+" at "+fake.URL,
-		"--keep-backup-targets")
+		"--keep-backup-targets", "docs/deploy/s3.md")
 	if enabled, keys := restored(t, data); enabled != 0 || keys != 0 {
 		t.Fatal(enabled, keys)
 	}

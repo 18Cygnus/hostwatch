@@ -151,7 +151,9 @@ If it refuses because `metrics.db.old` is left from an earlier time, delete that
 
 `hw restore` can fetch the backup from your bucket itself. Do the steps of [A new machine](#a-new-machine) or [The same machine](#the-same-machine), and use these commands where they restore the file. Nothing needs to be copied first.
 
-You need the key ID and the secret key from your password manager, and the name of the file. List the names with any S3 tool, for example the AWS command line tool:
+The restored hub has copying to S3 switched off. If the old hub is gone for good, add `--keep-backup-targets` to the restore command and it goes on copying, or [switch S3 on again](s3.md#switch-s3-on-again-or-send-a-new-key) later.
+
+You need the key ID, the secret key, the address, the bucket, the folder and the region from your password manager, and the name of the file. List the names with any S3 tool, on any machine that reaches the storage, for example the AWS command line tool with Docker:
 
 ```sh
 read -r -p 'Key ID: ' HOSTWATCH_S3_ACCESS_KEY
@@ -161,7 +163,7 @@ docker run --rm -e AWS_ACCESS_KEY_ID="$HOSTWATCH_S3_ACCESS_KEY" -e AWS_SECRET_AC
   amazon/aws-cli --endpoint-url http://192.168.1.20:3900 --region garage s3 ls s3://hostwatch-backups/hub/
 ```
 
-No `restore-me.tar.gz` is made this way, so leave out the line that removes it. The archive you restore from stays in the bucket for good: the restored hub did not record it and never removes it, so delete it yourself once you are sure.
+No copy is put on the machine this way, so leave out the line of step 5 that removes it: `sudo rm /var/lib/hostwatch/restore-me.tar.gz` with systemd, `rm restore/backup.tar.gz && rmdir restore` with Docker Compose. The archive you restore from stays in the bucket for good: the restored hub did not record it and never removes it, so delete it yourself once you are sure.
 
 Put the newest name in place of `backup-FILE.tar.gz`, and your own address, region, bucket and folder. With systemd:
 
