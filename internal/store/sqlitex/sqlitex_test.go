@@ -629,7 +629,7 @@ func TestNFR_17_F2_11_VacuumIntoWhileWriterIsActive(t *testing.T) {
 func TestFR_HUB_08_F2_11_WritesDoNotWaitForVacuumInto(t *testing.T) {
 	db := openDB(t, Options{})
 	exec(t, db.Hostwatch.Writer, "CREATE TABLE k (b BLOB) STRICT")
-	exec(t, db.Hostwatch.Writer, "WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < 2000) INSERT INTO k SELECT randomblob(4000) FROM s")
+	exec(t, db.Hostwatch.Writer, "WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < 10000) INSERT INTO k SELECT randomblob(4000) FROM s")
 	backup := make(chan error, 1)
 	go func() {
 		backup <- db.Hostwatch.Reader.VacuumInto(context.Background(), filepath.Join(t.TempDir(), "backup.db"))
