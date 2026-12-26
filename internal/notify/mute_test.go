@@ -207,6 +207,7 @@ func TestFR_ALERT_08_D1_APresetSetAtTheSameSecondStillSpeaks(t *testing.T) {
 	}
 	last := s.silence(time.Hour, storeconfig.Silence{IncidentID: incident})
 	s.minutes(5)
+	want(t, "messages while muted again", s.sent(), nil)
 	s.unmute(last)
 	s.minutes(5)
 	want(t, "messages", titlesOf(s.sent()), []string{"Mute ended: web stopped reporting"})
@@ -434,4 +435,71 @@ func TestFR_ALERT_08_TheStreamHearsAMuteBeginAndEnd(t *testing.T) {
 	if got := heard(); len(got) == 0 || got[0] != "updated" {
 		t.Fatal(got)
 	}
+}
+
+func TestFR_ALERT_08_AMuteCoversOnlyWhatItNames(t *testing.T) {
+	for name, c := range map[string]struct {
+		match func(s *sender, incident string) storeconfig.Silence
+		want  []string
+	}{
+		"a rule":    {func(*sender, string) storeconfig.Silence { return storeconfig.Silence{RuleID: hostOffline} }, []string{"disk of web"}},
+		"a host":    {func(s *sender, _ string) storeconfig.Silence { return storeconfig.Silence{HostID: s.host("web")} }, []string{"db is offline"}},
+		"one alert": {func(_ *sender, i string) storeconfig.Silence { return storeconfig.Silence{IncidentID: i} }, []string{"db is offline", "disk of web"}},
+		"a rule on one host": {func(s *sender, _ string) storeconfig.Silence {
+			return storeconfig.Silence{RuleID: hostOffline, HostID: s.host("web")}
+		}, []string{"db is offline", "disk of web"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newMuteSender(t)
+			offline := s.fire(hostOffline, "web", "web is offline")
+			s.silence(time.Hour, c.match(s, offline))
+			s.fire(diskFull, "web", "disk of web")
+			s.fire(hostOffline, "db", "db is offline")
+			s.minutes(10)
+			got := titlesOf(s.sent())
+			slices.Sort(got)
+			want(t, "messages", got, c.want)
+		})
+	}
+}
+
+func TestFR_ALERT_12_ALogAlertIsNeverMarkedAsMuted(t *testing.T) {
+	s := newMuteSender(t)
+	s.config("UPDATE alert_rules SET urgency = 'log' WHERE id = ?", diskFull)
+	s.silence(time.Hour, storeconfig.Silence{HostID: s.host("web")})
+	incident := s.fire(diskFull, "web", "quiet")
+	s.minutes(5)
+	want(t, "timeline", s.timeline(incident), nil)
+}
+
+func TestFR_ALERT_08_S1_AReleaseOfAnEarlierHoldLeavesALaterOne(t *testing.T) {
+	s := newMuteSender(t)
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.silence(time.Hour, storeconfig.Silence{IncidentID: incident})
+	held := s.scalar(s.db.Hostwatch, "SELECT held_since FROM incidents WHERE id = ?", incident)
+	if err := s.db.Hostwatch.Writer.Do(s.ctx, func(tx *sqlitex.Tx) error {
+		released, err := storeconfig.ReleaseIncident(s.ctx, tx, incident, s.clock.Now().Unix()-60, s.clock.Now())
+		if released {
+			t.Error("released a hold it did not queue for")
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	want(t, "held", []string{s.scalar(s.db.Hostwatch, "SELECT held_since FROM incidents WHERE id = ?", incident)}, []string{held})
+}
+
+func TestFR_ALERT_08_D3_AMuteMessageThatNeverArrivesIsRepeatedFromTheEndOfTheMute(t *testing.T) {
+	s := newMuteSender(t)
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.minutes(1)
+	s.silence(5*time.Hour, storeconfig.Silence{IncidentID: incident})
+	s.minutes(299)
+	s.net.status(404)
+	s.minutes(2)
+	s.net.status(200)
+	s.minutes(230)
+	want(t, "no reminder sooner", titlesOf(s.sent()), []string{"web stopped reporting"})
+	s.minutes(15)
+	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting", "Still firing: web stopped reporting"})
 }
