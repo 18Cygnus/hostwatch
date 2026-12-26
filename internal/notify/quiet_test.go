@@ -287,3 +287,17 @@ func TestFR_ALERT_10_S4_AClockThatWasAheadDoesNotKeepTheDigest(t *testing.T) {
 	s.until(8*time.Hour + time.Minute)
 	want(t, "messages", titlesOf(s.sent()), []string{"1 alert during quiet hours"})
 }
+
+func TestFR_ALERT_10_S4_AnAlertRaisedToWakeWhileTheDigestIsRetriedRings(t *testing.T) {
+	s := newQuietSender(t)
+	s.fire(diskFull, "web", "disk")
+	s.until(7*time.Hour + 59*time.Minute)
+	s.net.status(500)
+	s.until(8*time.Hour + 1*time.Minute)
+	s.config("UPDATE alert_rules SET urgency = 'wake' WHERE id = ?", diskFull)
+	s.net.status(200)
+	s.until(8*time.Hour + 50*time.Minute)
+	if got := s.sent(); len(got) == 0 || !strings.HasSuffix(got[0], " phone p5 disk") {
+		t.Error(got)
+	}
+}

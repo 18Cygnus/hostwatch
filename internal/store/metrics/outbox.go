@@ -174,7 +174,7 @@ func ReleaseHeld(ctx context.Context, tx *sqlitex.Tx, now, due, today int64) (in
 }
 
 func Wake(ctx context.Context, tx *sqlitex.Tx, incidentID string) error {
-	_, err := tx.ExecContext(ctx, "UPDATE notification_outbox SET state = 'pending', hold_until = NULL WHERE incident_id = ? AND state = 'held'",
+	_, err := tx.ExecContext(ctx, "UPDATE notification_outbox SET state = 'pending', hold_until = NULL WHERE incident_id = ? AND state IN ('pending', 'held')",
 		incidentID)
 	return err
 }
