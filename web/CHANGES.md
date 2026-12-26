@@ -40,7 +40,7 @@ ARY-36, U8a: the Backups screen (`js/31-backups.js`) is at `#/settings/backups`,
 
 ```diff css/app.css
 +.bk-state{display:flex;gap:10px;margin-top:18px;line-height:1.5;overflow-wrap:anywhere}
-+.bk-state>.si{width:16px;height:16px;margin-top:3px}.bk-state summary{list-style-position:outside}@media (pointer:coarse){.bk-state summary{padding:12px 0;margin:-12px 0}}.bk-state>div{min-width:0}.bk-state b{font-size:15px;font-weight:500}
++.bk-state>.si{width:16px;height:16px;margin-top:3px}.bk-state summary{list-style-position:outside}@media (pointer:coarse){.bk-state summary{position:relative;padding:12.25px 0;margin:-12.25px 0}}.bk-state>div{min-width:0}.bk-state b{font-size:15px;font-weight:500}
 +.bk-note{line-height:1.5;margin:2px 0 10px}
 +.bk .set-head .ghost{display:inline-grid;justify-items:center}.bk .ghost{justify-content:center}.bk .u-run[aria-busy=true]{color:var(--bg);opacity:.7}.bk-row .a-r1 .si.warn{color:var(--warn)}.bk .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}
 +.bk-row>div:last-child{flex-direction:row;justify-content:flex-end;gap:8px}
@@ -350,7 +350,7 @@ All 14 Chromium baselines at 1440 px changed, rendered again in the CI image. Th
 
 The `backup_stale` banner says "Backups to S3 are stale" when the hub's own last backup is within the limit, so only the copy in S3 can be what is old (`js/27-public-pages.js`). It links to Backups, and like the other backup banner it is not shown there.
 
-While S3 is on, Backups has a second state block under the one about the backup on the hub (`js/31-backups.js`): whether the last copy arrived, why not and what to do, the bucket, address and folder, and the hub's bucket warning, of which the first sentence stays in sight and the rest opens. It takes the warning icon only when a copy failed, is stale or old, needs the secret again or old copies could not be removed. A cause is named in the words the alert uses. The sentence about one disk leaves once a copy has arrived. There is still no S3 form. The API gives no time of an upload, so a copy is named by the time its backup was made. IDs: FR-ALERT-13, FR-BACKUP-05, FR-UI-04.
+While S3 is on, Backups has a second state block under the one about the backup on the hub (`js/31-backups.js`): whether the last copy arrived, why not and what to do, the bucket, address and folder, and the hub's bucket warning, of which the first sentence stays in sight and the rest opens. It takes the warning icon only when a copy failed, is stale or old, needs the secret again or old copies could not be removed. A cause the alert has words for is named in the same words. The sentence about one disk leaves once a copy has arrived. There is still no S3 form. The API gives no time of an upload, so a copy is named by the time its backup was made. IDs: FR-ALERT-13, FR-BACKUP-05, FR-UI-04.
 
 One style rule is new, for that warning: the triangle of the summary stands in the icon column, so the sentence stays on one line at 390 px, and on touch it is 44 px tall without moving what is around it (`css/app.css`). A backup that starts holds the height of both state blocks. IDs: FR-UI-08, FR-UI-13.
 
