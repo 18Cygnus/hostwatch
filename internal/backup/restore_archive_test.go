@@ -92,6 +92,7 @@ func hostile(t testing.TB) (good []member, all map[string][]byte) {
 	t.Helper()
 	w := newWorld(t)
 	populate(w)
+	w.exec("ANALYZE")
 	content := entries(t, w.archive())
 	m, database := manifestOf(t, content), content["hostwatch.db"]
 	good = named(t, m, database)
@@ -152,6 +153,10 @@ func hostile(t testing.TB) (good []member, all map[string][]byte) {
 		"a foreign table":              other("CREATE TABLE evil (x)"),
 		"a foreign index":              other("CREATE INDEX evil ON users (display_name)"),
 		"a virtual table":              other("CREATE VIRTUAL TABLE evil USING fts5(x)"),
+		"a virtual table with a name of SQLite's own": other("PRAGMA writable_schema = ON",
+			"INSERT INTO sqlite_schema VALUES ('table', 'sqlite_x', 'sqlite_x', 0, 'CREATE VIRTUAL TABLE sqlite_x USING fts5vocab(a, ''row'')')"),
+		"a virtual table for the statistics": other("DROP TABLE sqlite_stat4", "PRAGMA writable_schema = ON",
+			"INSERT INTO sqlite_schema VALUES ('table', 'sqlite_stat4', 'sqlite_stat4', 0, 'CREATE VIRTUAL TABLE sqlite_stat4 USING fts5vocab(a, ''row'')')"),
 		"a missing trigger":            other("DROP TRIGGER users_keep_last_admin_on_delete"),
 		"a changed trigger":            other("DROP TRIGGER users_keep_last_admin_on_delete", "CREATE TRIGGER users_keep_last_admin_on_delete BEFORE DELETE ON users BEGIN SELECT 1; END"),
 		"a view for schema_migrations": other("ALTER TABLE schema_migrations RENAME TO old", "CREATE VIEW schema_migrations AS SELECT 1 AS version"),

@@ -71,7 +71,7 @@ func objects(ctx context.Context, path, query string, setup func(context.Context
 		}
 	}
 	rows, err := db.QueryContext(ctx, `SELECT type || ' ' || name || ' on ' || tbl_name || ': ' || coalesce(sql, '') FROM sqlite_schema
-		WHERE NOT (type = 'table' AND name GLOB 'sqlite_*')`)
+		WHERE NOT (type = 'table' AND name GLOB 'sqlite_stat[14]' AND sql GLOB 'CREATE TABLE *')`)
 	if err != nil {
 		return nil, err
 	}
