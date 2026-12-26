@@ -437,7 +437,7 @@ func (s *Service) makeDefault(dir string) (fresh bool, err error) {
 type unmarked struct{ file string }
 
 func (u unmarked) Error() string {
-	return "the folder is not marked for this hub: is its disk mounted? If this is the right folder, make an empty file named " + u.file + " in it"
+	return "the folder is not marked for this hub: is its disk mounted? If the disk is back, restart the hub. If this is the right folder, make an empty file named " + u.file + " in it"
 }
 
 func (s *Service) mark(ctx context.Context, dir string, claim bool) error {

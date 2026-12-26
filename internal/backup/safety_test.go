@@ -224,7 +224,7 @@ func TestFR_BACKUP_02_4_AMountPointWithoutItsDiskIsNotABackup(t *testing.T) {
 			w.must(os.Rename(disk, disk+".unplugged"))
 			w.must(os.Mkdir(disk, 0o700))
 			err := w.backup()
-			if err == nil || !strings.Contains(err.Error(), "make an empty file named .hostwatch-00112233") || *w.last().Error != "folder_missing" || len(files(t, disk)) != 0 {
+			if err == nil || !strings.Contains(err.Error(), "make an empty file named .hostwatch-00112233") || !strings.Contains(err.Error(), "restart the hub") || *w.last().Error != "folder_missing" || len(files(t, disk)) != 0 {
 				t.Fatal(err, files(t, disk))
 			}
 			w.must(os.Remove(disk))

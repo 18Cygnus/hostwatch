@@ -117,12 +117,14 @@ Add it to the `volumes` of `hub` in `compose.yaml`, and run `docker compose up -
       - /mnt/usb/hostwatch:/backups
 ```
 
-Then tell the hub. The folder is `/mnt/usb/hostwatch` with systemd and `/backups` with Docker. There is no screen for it yet, so use `curl`, as an admin. `HUB` is the public URL:
+Then tell the hub. There is no screen for it yet, so use `curl`, as an admin. `HUB` is the public URL, and `FOLDER` is `/mnt/usb/hostwatch` with systemd and `/backups` with Docker:
 
 ```sh
 HUB=https://hub.example.net
 EMAIL=you@example.net
+FOLDER=/mnt/usb/hostwatch
 read -r -s -p 'Password: ' PASSWORD; echo
+PASSWORD=$(printf '%s' "$PASSWORD" | sed 's/[\\"]/\\&/g')
 printf '{"email":"%s","password":"%s"}' "$EMAIL" "$PASSWORD" |
   curl -sS -D headers -o login -H "Origin: $HUB" -H 'Content-Type: application/json' -d @- "$HUB/api/v1/auth/login"
 as_admin() {
@@ -130,16 +132,23 @@ as_admin() {
     -H "Cookie: $(sed -n 's/^set-cookie: \([^;]*\).*/\1/Ip' headers)" \
     -H "X-CSRF-Token: $(sed -n 's/.*"csrf_token":"\([^"]*\)".*/\1/p' login)" "$@"
 }
-as_admin -X PATCH -d '{"local_dir":"/mnt/usb/hostwatch"}' "$HUB/api/v1/backups/settings"
-as_admin -X POST "$HUB/api/v1/backups"
-sleep 10
-as_admin "$HUB/api/v1/backups?limit=1"
-rm headers login
+if printf '{"local_dir":"%s"}' "$FOLDER" | as_admin -X PATCH -d @- "$HUB/api/v1/backups/settings" |
+  tee answer | grep -qF "\"local_dir\":\"$FOLDER\""; then
+  as_admin -X POST "$HUB/api/v1/backups"
+  sleep 10
+  as_admin "$HUB/api/v1/backups?limit=1"
+else
+  cat answer; echo
+  echo 'The folder was not saved, so no backup was made.'
+fi
+rm -f headers login answer
 ```
 
-The last command shows the backup just made: `"status":"ok"` means it is on the other disk. Run it again after the next restart of the hub.
+The last answer shows the backup just made: `"status":"ok"` means it is on the other disk. Paste the whole block again after the next restart of the hub, to see that it still is.
 
 Connect the disk before you save the folder. The hub then puts an empty file in it, `.hostwatch-` and 8 characters that name this hub. With the disk unplugged the file is not there, and the backup fails with `folder_missing` instead of filling the system disk. Leave the file where it is.
+
+Stop the hub before you unplug or unmount the disk, with `sudo systemctl stop hostwatch-hub` or `docker compose stop hub`: a running hub can keep the disk in use even after `umount` says it worked. When the disk is back, restart the hub, with `sudo systemctl restart hostwatch-hub` or `docker compose restart hub`.
 
 ## Restoring a copy
 
@@ -201,6 +210,7 @@ HUB=https://hub.example.net
 EMAIL=you@example.net
 read -r -s -p 'Password: ' PASSWORD; echo
 read -r -s -p 'Heartbeat URL: ' URL; echo
+PASSWORD=$(printf '%s' "$PASSWORD" | sed 's/[\\"]/\\&/g')
 printf '{"email":"%s","password":"%s"}' "$EMAIL" "$PASSWORD" |
   curl -sS -D headers -o login -H "Origin: $HUB" -H 'Content-Type: application/json' -d @- "$HUB/api/v1/auth/login"
 as_admin() {
