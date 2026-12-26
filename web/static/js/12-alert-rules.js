@@ -33,7 +33,7 @@ function ruleHits(r){
 function ruleState(r){
   if (!r.on) return 'off';
   const st = r.field ? (ruleHits(r).length ? 'firing' : 'ok') : r.logq ? (lineCount(logNow(r)) >= chipV(r, 'n') ? 'firing' : 'ok') : r.st;
-  return r.mute && st !== 'off' ? 'muted' : st;
+  return (r.mute || r.muted) && st !== 'off' ? 'muted' : st;
 }
 /* Log rules match lines in Logs: an optional host, source and lowest level, plus a pattern where * stands for any text
    (anywhere in the message, any case). They fire when at least n matching lines arrived in the last win minutes. */
@@ -101,7 +101,7 @@ function lastText(r, st){
   if (r.sick && st !== 'firing') return r.sick;
   if (st === 'off') return 'Off';
   if (st === 'pending' && !r.badge) return 'Pending';
-  if (st === 'muted') return `Muted until ${clockLbl(r.mute)}`;
+  if (st === 'muted') return r.muted ? `${r.muted.main.window ? 'Maintenance' : 'Muted'} ${untilWords(r.muted.until)}` : `Muted until ${clockLbl(r.mute)}`;
   if (st === 'firing' && r.logq){ const ls = logNow(r), n = lineCount(ls); return `Firing · ${ls[0].host} · ${n} ${n === 1 ? 'line' : 'lines'}`; }
   if (st === 'firing'){ const hits = r.field ? ruleHits(r) : [r.since]; return r.field ? `Firing · ${hits[0]}${hits.length > 1 ? ` +${hits.length - 1}` : ''} · ${r.mins} min` : `Firing · ${r.since}`; }
   return r.field ? (fireSlots(r).length ? 'Earlier this week' : 'Never') : r.last;
@@ -137,6 +137,7 @@ function routeLine(u){
 /* One <i> per letter so the word can roll in as a wave; the gaps shrink so the tail catches up with the head */
 const Q_GAPS = [0, 16, 13, 11, 9, 8, 7, 6, 5, 5, 4];
 function qChars(word){ let d = 0; return [...word].map((c, i) => html`<i style="--d:${d += Q_GAPS[Math.min(i, Q_GAPS.length - 1)]}ms">${c}</i>`); }
+const quietSwitchHTML = hours => html`<button class="as-q btn" data-act="aquiet" aria-pressed="${AL.quiet}" title="${AL.quiet ? 'Turn quiet hours off' : 'Turn quiet hours on'}"><span class="a-sw sm" aria-hidden="true"><i></i></span>Quiet hours<span class="q-t"><span class="q-on">${qChars(hours)}</span><span class="q-off">${qChars('off')}</span></span></button>`;
 function aStatHTML(){
   const live = RULES.filter(r => ruleState(r) === 'firing'), muted = RULES.filter(r => ruleState(r) === 'muted');
   const pushes = live.filter(r => r.urg !== 'log').length, allOff = RULES.length > 0 && RULES.every(r => !r.on);
@@ -146,9 +147,9 @@ function aStatHTML(){
     <span class="as-i">${live.length ? ICON.crit : allOff ? ICON.warn : html`<span class="si a-okdot"></span>`}<b>${live.length ? `${live.length} firing` : allOff ? `All ${RULES.length} rules off` : 'Nothing firing'}</b>${allOff ? html`<span class="mu">· nothing is watched</span>` : ''}${live.length && pushes < live.length ? html`<span class="mu">· ${live.length - pushes} log only</span>` : ''}</span>
     ${troubles.map(([n, say]) => html`<span class="as-i">${ICON.warn}${n} ${n === 1 ? 'rule' : 'rules'} ${say}</span>`)}
     ${!DEMO && STORE.state.screen?.error ? html`<span class="as-i">${ICON.warn}Not up to date. Trying again.</span>` : ''}
-    ${muted.length ? html`<span class="as-i"><span class="si a-mute">${I.belloff}</span>${muted.length} muted${muted.length === 1 ? ` until ${clockLbl(muted[0].mute)}` : ''}</span>` : ''}
-    ${PENDING.has('quiet') ? '' : html`<button class="as-q btn" data-act="aquiet" aria-pressed="${AL.quiet}" title="${AL.quiet ? 'Turn quiet hours off' : 'Turn quiet hours on'}"><span class="a-sw sm" aria-hidden="true"><i></i></span>Quiet hours<span class="q-t"><span class="q-on">${qChars('23:00–07:00')}</span><span class="q-off">${qChars('off')}</span></span></button>`}
-    ${PENDING.has('heartbeat') ? '' : html`<span class="as-hb mu" title="hostwatch pings healthchecks.io every 5 min. If the pings stop, healthchecks.io emails you: that is how you hear about hostwatch itself going down.">Heartbeat to healthchecks.io · <span class="mono">14:09</span></span>`}
+    ${DEMO ? muted.length ? html`<span class="as-i"><span class="si a-mute">${I.belloff}</span>${muted.length} muted${muted.length === 1 ? ` until ${clockLbl(muted[0].mute)}` : ''}</span>` : '' : hubMutedCountHTML()}
+    ${PENDING.has('quiet') ? '' : DEMO ? quietSwitchHTML('23:00–07:00') : hubQuietHTML()}
+    ${PENDING.has('heartbeat') ? '' : DEMO ? html`<span class="as-hb mu" title="hostwatch pings healthchecks.io every 5 min. If the pings stop, healthchecks.io emails you: that is how you hear about hostwatch itself going down.">Heartbeat to healthchecks.io · <span class="mono">14:09</span></span>` : hubHeartbeatLineHTML()}
   </div>`;
 }
 const CHIP_SAY = {threshold: 'Trigger level, percent', clear_threshold: 'Clear level, percent', th: 'Trigger level, percent', clear: 'Clear level, percent', for: 'How long, minutes', consecutive_failures: 'Failed checks in a row', recover_passes: 'Passes to recover', fills_within_hours: 'Full within, hours', only_above_pct: 'Only above, percent', days_below: 'Days left on the certificate', uptime_below_minutes: 'Uptime under, minutes'};
@@ -300,7 +301,7 @@ function renderAlerts(){
   if (rById(AL.fresh)) AL.fresh = undefined;
   if (!list.find(r => r.id === AL.rule) && AL.rule !== AL.fresh) AL.rule = list[0]?.id || null;
   const r = rById(AL.rule);
-  if (AL.tab !== 'rules') return html`<div class="upage apage">${aStatHTML()}${AL.tab === 'maintenance' ? aMaintHTML() : DEMO ? aChanHTML() : hubChanHTML()}</div>`;
+  if (AL.tab !== 'rules') return html`<div class="upage apage">${aStatHTML()}${AL.tab === 'maintenance' ? DEMO ? aMaintHTML() : hubMaintHTML() : DEMO ? aChanHTML() : hubChanHTML()}</div>`;
   const groups = URG_ORDER.map(u => {
     const rs = list.filter(x => x.urg === u).slice().sort((a, b) => AL_RANK[ruleState(a)] - AL_RANK[ruleState(b)]);
     if (!rs.length) return '';
@@ -371,8 +372,8 @@ function paintRule(r){
   }
   if (AL.rule === id){
     const k = document.getElementById('akick'); if (k) setHTML(k, DEMO ? kickHTML(r) : hubKickHTML(r));
-    const mb = document.querySelector('[data-act=amenu]'); if (mb){ mb.disabled = !r.on; setHTML(mb, html`${r.mute ? 'Muted' : 'Mute'}${I.chev}`); }
-    const mm = document.querySelector('.amenu'); if (mm) setHTML(mm, amenuItems(r));
+    const mb = document.querySelector('[data-act=amenu]'); if (mb){ mb.disabled = !r.on; setHTML(mb, html`${r.mute || r.muted ? 'Muted' : 'Mute'}${I.chev}`); }
+    const mm = document.querySelector('.amenu'); if (mm && DEMO) setHTML(mm, amenuItems(r));
     const h = document.getElementById('ahist'); if (h) swapHTML(h, histHTML(r));
   }
 }
@@ -394,7 +395,9 @@ function aMenu(open){
   const m = document.querySelector('.amenu'), b = document.querySelector('[data-act=amenu]'); if (!m) return;
   b?.setAttribute('aria-expanded', String(open));
   if (open){
-    const r = rById(AL.rule); if (r) setHTML(m, amenuItems(r));   // the end times next to each choice are from now
+    const r = rById(AL.rule);
+    if (!DEMO) setHTML(m, muteMenuHTML(...m.closest('.amute-wrap').dataset.for.split(' ')));
+    else if (r) setHTML(m, amenuItems(r));
     m.hidden = false;
     if (lastInput !== 'key' && !reduced() && !ROOT.classList.contains('still')) m.animate([{opacity: 0, transform: 'scale(.97)'}, {opacity: 1, transform: 'none'}], {duration: 150, easing: 'cubic-bezier(0.23, 1, 0.32, 1)'});
     if (lastInput === 'key') m.querySelector('[role=menuitem]')?.focus();
@@ -404,4 +407,5 @@ function aMenu(open){
   }
 }
 document.addEventListener('click', e => { if (AL.menu && !e.target.closest('.amute-wrap')) aMenu(false); }, true);
+document.addEventListener('focusout', e => { if (AL.menu && e.relatedTarget && !e.relatedTarget.closest('.amute-wrap')) aMenu(false); });
 

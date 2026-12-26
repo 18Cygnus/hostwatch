@@ -135,6 +135,7 @@ function render(){
   if (pendingFocus){ const el = document.querySelector(pendingFocus); pendingFocus = null; if (el && document.activeElement === document.body) el.focus({preventScroll: true}); }
   focusRestore(prevFocus);
   watchRows(v); syncRove(v); syncReadOnly(); placeBanner(); placeToasts();
+  AL.menu &&= !!v.querySelector('.amute-wrap');
 }
 /* One Tab stop per long list (c9): the host table, the host list and the log stream. Tab lands on one row (the open
    host, else the one you were last on, else the first visible); arrows, Home and End move inside; in a log line,

@@ -58,7 +58,7 @@ test('FR_ALERT_11 FR_NOTIF_03 FR_UI_01 U6a_1 ntfy from nothing to a delivered te
     await expect(offline).toContainText('No channel');
     await expect(page.locator('.apre')).toContainText('RAM running out');
     await expect(page.locator('.arow', { hasText: 'RAM running out' })).toHaveCount(0);
-    await expect(view(page)).not.toContainText(/Mute|Quiet hours|Maintenance|Heartbeat|backtest|YAML|Too hot|log line/i);
+    await expect(view(page)).not.toContainText(/backtest|YAML|Too hot|log line/i);
     const other = await context.newPage();
     await other.goto('/#/alerts');
     await expect(other.locator('.arow', { hasText: 'Host offline' })).toContainText('No channel');

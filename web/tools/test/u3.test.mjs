@@ -62,15 +62,16 @@ test('FR_UI_13 U3_5 the order never moves by itself, and a button sorts again', 
 test('FR_SETUP_06 U3_8 the first steps of a release show only what can be done, and dismissing is kept by the hub', async (t) => {
   const { hub, app } = await open(t, { hosts: [] });
   assert.match(app.view(), /No hosts yet/);
-  assert.match(app.view(), /First steps0 of 2 done/);
-  assert.match(app.view(), /Set up a channel and send a test/);
-  assert.doesNotMatch(app.view(), /heartbeat URL|S3/i);
+  assert.match(app.view(), /First steps0 of 3 done/);
+  assert.match(app.view(), /Set up a channel and send a test.*Add a heartbeat URL/);
+  assert.doesNotMatch(app.view(), /S3/i);
   assert.equal(app.document.querySelectorAll('[data-act=addhost]').length, 2);
   hub.hosts = [host('web-1')];
   hub.onboarding.host_added = true;
   hub.push('host.created', { host_id: 'hst_web-1', name: 'web-1', status: 'ok' });
-  await until(() => app.view().includes('1 of 2 done'), 'the host ticked');
+  await until(() => app.view().includes('1 of 3 done'), 'the host ticked');
   hub.onboarding.channel_tested = true;
+  hub.onboarding.heartbeat_configured = true;
   hub.push('hub.status_changed', {});
   await until(() => app.view().includes('All set'), 'all set');
   $(app, '[data-act=dismisssteps]').click();
@@ -79,7 +80,7 @@ test('FR_SETUP_06 U3_8 the first steps of a release show only what can be done, 
 });
 
 test('FR_SETUP_06 a finished list is not shown on a later load, and a viewer never sees it', async (t) => {
-  const done = await open(t, { tested: true });
+  const done = await open(t, { tested: true, heartbeat: true });
   assert.equal($(done.app, '.steps'), null);
   const viewer = await open(t, { hosts: [], role: 'viewer' });
   assert.equal($(viewer.app, '.steps, [data-act=addhost]'), null);

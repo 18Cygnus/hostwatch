@@ -200,9 +200,10 @@ const alertText = readFileSync(path.join(root, 'internal/alert/text.go'), 'utf8'
 
 test('FR_ALERT_13 U8b_K6 the page names a cause in the words of the alert', async (t) => {
   const a = await open(t, { settings: on });
-  const said = [.../var s3Failures = map\[string\]string\{([\s\S]*?)\n\}/.exec(alertText)[1].matchAll(/"(\w+)":\s+"([^"]+)"/g)];
-  assert.ok(said.length >= 14);
-  for (const [, code, words] of said) assert.equal(a.app.run(`S3_FAILURES[${JSON.stringify(code.replace(/^s3_/, ''))}][0]`), words, code);
+  const block = /var s3Failures = map\[string\]string\{([\s\S]*?)\n\}/.exec(alertText)[1];
+  const said = Object.fromEntries([...block.matchAll(/"(\w+)":\s+"([^"]+)"/g)].map(([, code, words]) => [code.replace(/^s3_/, ''), words]));
+  const { delete_denied: _, ...shown } = JSON.parse(a.app.run('JSON.stringify(Object.fromEntries(Object.entries(S3_FAILURES).map(([code, [why]]) => [code, why])))'));
+  assert.deepEqual(said, shown);
 });
 
 function staleHub(options) {
