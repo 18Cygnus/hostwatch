@@ -638,3 +638,23 @@ test('FR_ALERT_11 ARY96_I4 the late answer about a deleted channel leaves the ne
   await until(() => a.toasts().includes('That channel was deleted meanwhile.'), 'the message');
   next.kept('after the late answer');
 });
+
+for (const [when, hold] of [['the hub is away', async (a) => {
+  a.hub.down = true;
+  a.hub.cut();
+  await pause(20);
+  a.sleep(5000);
+}], ['the role is viewer', async (a) => {
+  a.hub.role = 'viewer';
+  a.hub.push('bye', {});
+}]]) {
+  test(`FR_UI_03 ARY96_I7 a held Save pressed again and again while ${when} shows one message`, async (t) => {
+    const a = await at(t, 'Edit host');
+    await typed(a, 'Edit host');
+    await hold(a);
+    await until(() => a.$('#he-save').getAttribute('aria-disabled') === 'true', 'the held button');
+    for (let i = 0; i < 4; i++) a.$('#he-save').click();
+    await a.app.settle();
+    assert.equal(a.all('#toasts .toast:not([data-leave])').length, 1);
+  });
+}

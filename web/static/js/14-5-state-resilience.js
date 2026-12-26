@@ -68,7 +68,8 @@ function syncReadOnly(root = document){
 document.addEventListener('click', e => {
   const off = e.target.closest?.('[aria-disabled=true]'); if (!off) return;
   e.preventDefault(); e.stopImmediatePropagation();
-  if (off.title && off.closest('#modal-scrim')) toast(off.title);
+  const said = [...document.querySelectorAll('#toasts .toast:not([data-leave]) .t-msg')].some(m => m.textContent === off.title);
+  if (off.title && !said && off.closest('#modal-scrim')) toast(off.title);
 }, true);
 function placeBanner(){
   const box = document.getElementById('dstate'), main = box?.parentElement; if (!main) return;
