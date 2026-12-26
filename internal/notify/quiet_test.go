@@ -331,3 +331,16 @@ func TestFR_ALERT_10_S4_ADigestSentWhileTheClockWasAheadDoesNotStopTheNextOnes(t
 	s.until(33 * time.Hour)
 	want(t, "messages", titlesOf(s.sent()), []string{"1 alert during quiet hours", "Recovered: web disk", "1 alert during quiet hours"})
 }
+
+func TestFR_ALERT_10_S4_AWindowOverTheDigestTimeEveryNightStillLetsTheAlertBeSaid(t *testing.T) {
+	s := newMuteSender(t)
+	s.config("UPDATE hub_settings SET quiet_enabled = 1, quiet_start = '00:00', quiet_end = '07:00', digest_time = '06:00'")
+	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
+	s.plan(storeconfig.Window{Kind: "weekly", Weekdays: 127, StartTime: "05:30", Minutes: 60})
+	s.until(time.Hour)
+	s.fire(diskFull, "web", "disk")
+	s.until(7*time.Hour - time.Minute)
+	want(t, "messages in quiet hours", s.sent(), nil)
+	s.until(7*time.Hour + 2*time.Minute)
+	want(t, "messages", s.sent(), []string{"7h0m0s phone p3 1 alert during quiet hours"})
+}

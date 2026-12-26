@@ -46,6 +46,12 @@ func quietAt(s storeconfig.NotifySettings, now time.Time) quietHours {
 	return quietHours{on: s.QuietEnabled && on, last: last, next: next, day: clock.Wall(y, m, d, 0, 0, zone), since: since, until: until}
 }
 
+func (p *pass) missedDigest(incidentID string) bool {
+	return slices.ContainsFunc(p.history[incidentID], func(e storemetrics.Earlier) bool {
+		return e.Digest && e.State == "dropped" && e.CreatedAt < p.quiet.last.Unix()
+	})
+}
+
 func (d *Dispatcher) morning(ctx context.Context, p *pass) error {
 	waiting := false
 	for _, history := range p.history {

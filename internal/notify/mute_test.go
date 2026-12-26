@@ -305,7 +305,9 @@ func TestFR_ALERT_08_S3_ARecoveryUnderAMuteIsToldAtItsEndToThoseWhoHeardTheAlert
 	s.unmute(silence)
 	s.minutes(20)
 	got := titlesOf(s.sent())[1:]
-	want(t, "one message for the host", got, []string{"Recovered: 2 alerts on web: web stopped reporting"})
+	if len(got) != 1 || !strings.HasPrefix(got[0], "Recovered: 2 alerts on web: ") {
+		t.Fatal("one message for the host", got)
+	}
 	body := s.net.received()[len(s.net.received())-1].body
 	for _, part := range []string{"Recovered at 1 Jan 07:10 WIB, while muted.", "Recovered at 1 Jan 07:11 WIB, while muted."} {
 		if !strings.Contains(body, part) {

@@ -391,6 +391,9 @@ func (d *Dispatcher) enqueue(ctx context.Context, p *pass, n storeconfig.Notifia
 			}
 			if p.quiet.on && n.Urgency == "today" {
 				notice.HoldUntil = p.quiet.next
+				if kind == storemetrics.MuteExpired && p.missedDigest(n.ID) {
+					notice.HoldUntil = p.quiet.until
+				}
 			}
 			if err := storemetrics.Enqueue(ctx, tx, notice); err != nil {
 				return err
