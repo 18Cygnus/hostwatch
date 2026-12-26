@@ -451,3 +451,36 @@ test('FR_HUB_07 ARY96_I6 a revoked session is found again when the hub cannot be
   a.hub.signedIn = false;
   await until(() => a.gateShown(), 'the sign-in page');
 });
+
+for (const [name, { save, write }] of Object.entries(DIALOGS)) {
+  test(`FR_UI_03 ARY96_I7 Save in ${name} with the hub out of reach keeps the form, says so and is not sent again`, async (t) => {
+    const a = await at(t, name);
+    const form = await typed(a, name);
+    const sent = () => a.hub.calls.filter((c) => c.key === write).length;
+    a.hub.down = true;
+    a.$(save).click();
+    await until(() => (a.text('#modal-scrim') + a.toasts()).includes('Could not reach the hub.'), 'the message');
+    await pause(20);
+    assert.equal(sent(), 1);
+    assert.equal(a.$(save).disabled, false);
+    assert.deepEqual(form.fields(), form.values);
+
+    a.hub.cut();
+    await pause(20);
+    a.sleep(5000);
+    await until(() => a.app.run('LIVE.state') === 'offline', 'offline');
+    assert.equal(a.$(save).getAttribute('aria-disabled'), 'true');
+    a.app.document.getElementById('toasts').textContent = '';
+    a.$(save).click();
+    await until(() => a.toasts().includes('Needs a connection. Reconnect first.'), 'the reason');
+
+    a.hub.down = false;
+    a.sleep(10000);
+    await until(() => a.app.run('LIVE.state') === 'live', 'live again');
+    await pause(300);
+    assert.equal(sent(), 1);
+    assert.equal(writes(a.hub).length, 1);
+    assert.deepEqual(form.fields(), form.values);
+    assert.equal(a.$(save).getAttribute('aria-disabled'), null);
+  });
+}
