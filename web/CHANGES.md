@@ -168,6 +168,28 @@ ARY-91, S5: at 480 px and below, Send to of a rule lists one channel to a row, s
 +.a-guard,.a-dest,.m-warn,.m-err,.m-info{overflow-wrap:anywhere}.m-chk,.m-chk span,.set-lbl{min-width:0;overflow-wrap:anywhere}.set-row>.ghost{flex:none;white-space:nowrap}@media (max-width:640px){@container ulist (max-width: 520px){.arow{height:auto;min-height:50px;padding-block:7px}.a-name b{white-space:normal}.a-nm,.a-last{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}}}
 +@media (max-width:480px){#re-ch{flex-direction:column}}
 ```
+ARY-97: an incident says what is read now. Under the title stand the value now, the value when it opened and where it clears, or since when there is no new data; once resolved it speaks in the past, and so does the timeline. The inbox row and the link on the host detail add the value now to the title. The line beside the name of a server says the value now and that the alert is still open, in place of the title with the value at opening. The chart of an open incident reaches now, draws the clear level beside the alert level, marks the opening and the present value with their numbers and has a value axis that always holds both levels and spans at least 30 points of a percentage, so a small change does not look large (`js/35-incident-now.js`). New readings are written into the page in place. IDs: FR-INC-05.
+
+```diff css/app.css
++.lede b{color:var(--text);font-weight:600}
++.lede .then{display:block}
++.inc-chart .row{flex-wrap:wrap;gap:4px 12px}
++.inc-chart h3{white-space:nowrap}
++.inc-chart .plot{display:grid;grid-template-columns:34px minmax(0,1fr);gap:8px;padding-top:16px}
++.inc-chart :is(.yaxis,.area){position:relative;height:150px}
++.inc-chart .area>svg{display:block;width:100%;height:100%;overflow:visible}
++.inc-chart .yaxis{font-size:11px;color:var(--faint)}
++.inc-chart .yaxis span{position:absolute;right:0;transform:translateY(-50%)}
++.inc-chart .yaxis .level{color:var(--text);font-weight:600}
++.inc-chart .xaxis{padding-left:42px}
++.inc-chart .mark{position:absolute;width:0;height:0}
++.inc-chart .mark i{position:absolute;left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:var(--text);box-shadow:0 0 0 2px var(--panel)}
++.inc-chart .mark>span{position:absolute;left:0;bottom:8px;transform:translateX(-50%);padding:0 4px;border-radius:5px;background:var(--panel);font-size:12px;font-weight:600;line-height:17px;white-space:nowrap;font-variant-numeric:tabular-nums}
++.inc-chart .mark.start>span{left:-6px;transform:none}
++.inc-chart .mark.end>span{left:6px;transform:translateX(-100%)}
++.inc-chart .mark.under>span{bottom:auto;top:8px}
++.inc-now .num{display:inline-block;min-width:4ch;font-variant-numeric:tabular-nums}
+```
 The next hunk is ARY-90: a select list is 364 px high at most, not 240, so the seven reminder intervals show on a touch phone, and `js/18-custom-themed-select.js` caps the list to the room above or below its button and opens to the side with more of it. IDs: FR-ALERT-06, FR-UI-08.
 
 ```diff css/app.css

@@ -1051,6 +1051,24 @@ test('FR_ALERT_09 U6b_3 a window whose servers are all gone can still be renamed
   assert.match(a.text('.a-page'), /No maintenance window/);
 });
 
+test('FR_UI_03 U6b_3 a late word that the window is gone leaves the next dialog alone', async (t) => {
+  const a = await maintenanceTab(t, { windows: [maintenance('w')] });
+  await a.press('[data-act=winedit]');
+  await until(() => a.$('#mw-save'), 'the form');
+  let answer;
+  a.hub.routes['PATCH /api/v1/maintenance-windows/mnt_w'] = () => new Promise((resolve) => { answer = () => resolve(problem(404, 'not_found')); });
+  a.type('#mw-name', 'again');
+  await a.press('#mw-save');
+  await until(() => answer, 'sent');
+  await a.press('#mw-cancel');
+  await a.press('[data-act=newwin]');
+  await until(() => a.$('#mw-save')?.textContent === 'Create window', 'the next form');
+  a.type('#mw-name', 'half typed');
+  answer();
+  await until(() => a.toasts().includes('That window was deleted meanwhile.'), 'said');
+  assert.equal(a.$('#modal-scrim:not([hidden]):not([data-leave]) #mw-name')?.value, 'half typed');
+});
+
 test('FR_UI_07 U6b_6 after a window is deleted the focus is on New window', async (t) => {
   const a = await maintenanceTab(t, { windows: [maintenance('w')] });
   await a.press('[data-act=winedit]');
