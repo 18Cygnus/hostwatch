@@ -13,3 +13,23 @@ test('FR_BACKUP_05 U8b_K1 with S3 off the page says nothing about copies, whatev
   assert.doesNotMatch(a.app.view(), /S3|bucket/i);
   assert.match(a.said(), /Last backup finished (today|yesterday) at.*That is the same disk as the hub: if this machine is lost, the backups are lost with it\./);
 });
+
+const copied = (id, hours = 2, more = {}) => run(id, { s3_status: 'ok', started_at: at(-hours * HOUR), finished_at: at(-hours * HOUR), ...more });
+const copy = (a) => a.text('#bk-s3');
+
+test('FR_BACKUP_05 U8b_K2 a copy that arrived is said with its time, and the same disk warning is gone', async (t) => {
+  const a = await open(t, { settings: on, runs: [copied('1')] });
+  assert.match(copy(a), /^The last copy to reach S3 is the backup made (today|yesterday) at \d\d:\d\d\./);
+  assert.match(copy(a), /Copies go to the bucket hostwatch-backups at http:\/\/192\.168\.1\.20:3900, folder hub\./);
+  assert.deepEqual(a.all('#bk-s3 .mono').map((e) => e.textContent), ['hostwatch-backups', 'http://192.168.1.20:3900', 'hub']);
+  assert.equal(a.$('#bk-s3 .si.warn, #bk-s3 .si.crit, #bk-s3 .si.ok'), null);
+  assert.doesNotMatch(a.app.view(), /same disk|losing the disk|GKTEST/);
+  assert.match(a.text('#bk-say'), /New backups go to the folder backups inside the hub’s data folder\./);
+});
+
+test('FR_BACKUP_05 U8b_K2 the copy named is the newest that arrived, and a folder outside the data folder gets no disk warning either', async (t) => {
+  const a = await open(t, { settings: { ...on, s3_prefix: '', local_dir: '/mnt/usb' }, runs: [run('3', { started_at: at(-HOUR), finished_at: at(-HOUR) }), copied('2', 50), copied('1', 74)] });
+  assert.match(copy(a), /backup made on \d+ \w+ at \d\d:\d\d\./);
+  assert.doesNotMatch(copy(a), /folder/);
+  assert.doesNotMatch(a.said(), /losing the disk|same disk/);
+});

@@ -52,8 +52,10 @@ const withGuide = text => {
   return after == null ? text : html`${before}<a class="a-link" href="https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/hub.md#backups-on-another-disk" target="_blank" rel="noopener noreferrer">docs/deploy/hub.md</a>${after}`;
 };
 
+const pastRuns = () => BK.data.runs.filter(r => Date.parse(r.started_at) <= hubNow() + CLOCK_SLACK_MS);
+const newestCopy = () => pastRuns().find(r => r.s3_status === 'ok');
 function backupState(){
-  const {settings} = BK.data, runs = BK.data.runs.filter(r => Date.parse(r.started_at) <= hubNow() + CLOCK_SLACK_MS), ahead = runs.length < BK.data.runs.length;
+  const {settings} = BK.data, runs = pastRuns(), ahead = runs.length < BK.data.runs.length;
   const [latest] = runs, good = runs.find(r => r.status === 'ok'), usable = runs.find(r => r.downloadable && !r.error);
   const last = good ? `Last backup finished ${backupSaid(good.finished_at)}.` : '';
   const had = usable ? `The last good one finished ${backupSaid(usable.finished_at)}.` : good ? 'No earlier backup can be used now.' : ahead ? 'The earlier ones are dated in the future.' : 'There is no earlier backup.';
@@ -81,9 +83,17 @@ function backupState(){
 function backupStateHTML(){
   const {icon, say, step, more} = backupState(), dir = BK.data.settings.local_dir;
   const inside = !dir.startsWith('/') && !dir.split('/').includes('..'), error = STORE.state.screen?.error;
+  const offsite = BK.data.settings.s3_enabled && newestCopy();
   return html`<div class="bk-state">${icon}<div>${error ? html`<p class="warn-ink">This may be out of date. ${error.message}</p>` : ''}<p><b>${say}</b></p>${step ? html`<p>${withGuide(step)}</p>` : ''}${more ? html`<p class="mu">${more}</p>` : ''}
     <p class="mu">New backups go to the folder <bdi class="mono">${dir}</bdi>${inside ? ' inside the hub’s data folder' : ''}.</p>
-    <p class="mu">${inside ? 'That is the same disk as the hub: if this machine is lost, the backups are lost with it.' : 'If that folder is on this machine’s own disk, losing the disk loses the backups too.'}</p></div></div>`;
+    ${offsite ? '' : html`<p class="mu">${inside ? 'That is the same disk as the hub: if this machine is lost, the backups are lost with it.' : 'If that folder is on this machine’s own disk, losing the disk loses the backups too.'}</p>`}</div></div>`;
+}
+
+function backupCopyHTML(){
+  const {settings} = BK.data, copy = settings.s3_enabled && newestCopy(), folder = settings.s3_prefix.replace(/^\/+|\/+$/g, '');
+  if (!copy) return '';
+  return html`<div class="bk-state">${safeIcon}<div><p><b>The last copy to reach S3 is the backup made ${backupSaid(copy.finished_at)}.</b></p>
+    <p class="mu">Copies go to the bucket <bdi class="mono">${settings.s3_bucket}</bdi> at <bdi class="mono">${settings.s3_endpoint}</bdi>${folder ? html`, folder <bdi class="mono">${folder}</bdi>` : ''}.</p></div></div>`;
 }
 
 function archiveNoteHTML(r){
@@ -136,7 +146,7 @@ function restoreHTML(){
   const key = BK.data.runs.find(r => r.status === 'ok')?.master_key_id;
   return html`<section class="set-sec"><h2>Restore</h2><p class="mu bk-note">A backup is restored on the hub machine, with your recovery key${key ? html` (ID <span class="mono">${key}</span>)` : ''}. <a class="a-link" href="https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/restore.md" target="_blank" rel="noopener noreferrer">How to restore</a></p></section>`;
 }
-const BACKUP_PARTS = {'bk-head': backupHeadHTML, 'bk-say': backupStateHTML, 'bk-archives': archivesHTML, 'bk-settings': backupFormHTML, 'bk-restore': restoreHTML};
+const BACKUP_PARTS = {'bk-head': backupHeadHTML, 'bk-say': backupStateHTML, 'bk-s3': backupCopyHTML, 'bk-archives': archivesHTML, 'bk-settings': backupFormHTML, 'bk-restore': restoreHTML};
 function backupsInsteadHTML(){
   if (!offers('backups')) return html`<div class="empty-page"><div class="empty-card"><h2>Only an admin can see backups</h2><p>Ask an admin of this hub to make or download one.</p></div></div>`;
   const error = STORE.state.screen?.error;
