@@ -624,3 +624,17 @@ test('FR_UI_02 ARY96_I5 the page on screen is read again as soon as the role cha
   a.hub.push('bye', {});
   await until(() => changes() > 0, 'the changes of the check', 4000);
 });
+
+test('FR_ALERT_11 ARY96_I4 the late answer about a deleted channel leaves the next dialog alone', async (t) => {
+  const a = await at(t, 'Edit channel');
+  await typed(a, 'Edit channel');
+  let answer;
+  a.hub.routes['PATCH /api/v1/channels/chn_phone'] = () => new Promise((resolve) => (answer = () => resolve(problem(404, 'not_found'))));
+  a.$('#ch-save').click();
+  await until(() => answer, 'the request');
+  a.app.run('closeModal()');
+  const next = await typed(a, 'New rule');
+  answer();
+  await until(() => a.toasts().includes('That channel was deleted meanwhile.'), 'the message');
+  next.kept('after the late answer');
+});
