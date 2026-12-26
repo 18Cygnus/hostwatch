@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/clock"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 )
 
@@ -56,21 +57,6 @@ type Span struct{ From, To time.Time }
 
 func (s Span) holds(at time.Time) bool { return !at.Before(s.From) && at.Before(s.To) }
 
-func wallClock(y int, m time.Month, d, hour, minute int, zone *time.Location) time.Time {
-	naive := time.Date(y, m, d, hour, minute, 0, 0, time.UTC)
-	var readings []time.Time
-	for _, aside := range []time.Duration{-24 * time.Hour, 24 * time.Hour} {
-		_, offset := naive.Add(aside).In(zone).Zone()
-		readings = append(readings, naive.Add(-time.Duration(offset)*time.Second).In(zone))
-	}
-	for _, t := range readings {
-		if t.Hour() == hour && t.Minute() == minute {
-			return t
-		}
-	}
-	return readings[0]
-}
-
 func Runs(w storeconfig.Window, after time.Time, zone *time.Location, most int) []Span {
 	if w.Kind == "once" {
 		if s := (Span{time.Unix(w.StartsAt, 0), time.Unix(w.EndsAt, 0)}); s.To.After(after) {
@@ -88,7 +74,7 @@ func Runs(w storeconfig.Window, after time.Time, zone *time.Location, most int) 
 		if weekday := time.Date(y, m, day, 12, 0, 0, 0, time.UTC).Weekday(); w.Weekdays&(1<<((int(weekday)+6)%7)) == 0 {
 			continue
 		}
-		from := wallClock(y, m, day, hour, minute, zone)
+		from := clock.Wall(y, m, day, hour, minute, zone)
 		if s := (Span{from, from.Add(length)}); s.To.After(after) {
 			out = append(out, s)
 		}
