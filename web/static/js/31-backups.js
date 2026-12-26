@@ -92,7 +92,7 @@ function archiveNoteHTML(r){
 }
 function archiveHTML(r){
   const at = backupStamp(r.started_at), checking = BK.checking.has(r.id), busy = on => on ? html`data-busy aria-busy="true"` : '';
-  return html`<div class="a-mrow bk-row" data-id="${r.id}"><div><b>${at}</b><span class="mu">${MADE[r.trigger][0]}${r.size_bytes == null ? '' : ` · ${sizeText(r.size_bytes)}`}</span></div>
+  return html`<div class="a-mrow bk-row" data-id="${r.id}" data-focus-key="${r.id}" tabindex="-1"><div><b>${at}</b><span class="mu">${MADE[r.trigger][0]}${r.size_bytes == null ? '' : ` · ${sizeText(r.size_bytes)}`}</span></div>
     <div>${archiveNoteHTML(r)}</div>
     <div>${r.status === 'ok' && r.downloadable ? html`<button class="ghost btn a-test" data-act="bkverify" data-arg="${r.id}" aria-label="Verify the backup of ${at}" ${busy(checking)}>${checking ? 'Checking…' : 'Verify'}</button><button class="ghost btn a-test" data-act="bkget" data-arg="${r.id}" aria-label="Download the backup of ${at}" ${busy(BK.fetching.has(r.id))}>Download</button>` : ''}</div></div>`;
 }
@@ -124,7 +124,7 @@ function backupFormHTML(){
     </div>
     <div class="m-sec"><label for="bk-local_dir">Folder</label><input class="m-inp mono" id="bk-local_dir" data-bk="local_dir" value="${shown('local_dir')}" ${AS_TYPED} ${invalid('local_dir')}>${error('local_dir')}
       <p class="m-note">Connect the disk before you save: the hub leaves a small file there to recognise it. A name without a leading / is a folder inside the hub’s data folder. Archives already made stay in the old folder.</p></div>
-    <button type="submit" class="ghost primary btn" id="bk-save" ${Object.keys(BK.draft).length ? '' : 'disabled'}>Save</button></form></section>`;
+    <button type="submit" class="ghost primary btn" id="bk-save" ${Object.keys(BK.draft).length ? '' : html`data-held="1" aria-disabled="true"`}>Save</button></form></section>`;
 }
 function restoreHTML(){
   const key = BK.data.runs.find(r => r.status === 'ok')?.master_key_id;
@@ -227,7 +227,11 @@ Object.assign(ACT, {
     BK.fetching.delete(id);
     render();
   },
-  bkall: () => { BK.all = true; render(); },
+  bkall: () => {
+    BK.all = true;
+    render();
+    document.querySelectorAll('.bk-row')[ARCHIVES_SHOWN].focus();
+  },
 });
 document.addEventListener('input', e => {
   const field = e.target.dataset?.bk;
@@ -236,7 +240,12 @@ document.addEventListener('input', e => {
   delete BK.errors[field];
   document.getElementById(`bk-${field}-err`)?.remove();
   e.target.removeAttribute('aria-invalid');
-  document.getElementById('bk-save').disabled = false;
+  const save = document.getElementById('bk-save');
+  if (save.dataset.held){
+    delete save.dataset.held;
+    save.removeAttribute('aria-disabled');
+    syncReadOnly();
+  }
   BK.drawn.set(document.getElementById('bk-settings'), String(backupFormHTML()));
 });
 document.addEventListener('submit', e => {

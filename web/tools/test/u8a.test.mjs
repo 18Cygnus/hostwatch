@@ -232,9 +232,9 @@ test('FR_BACKUP_01 U8a_5 only what was changed is saved', async (t) => {
   assert.deepEqual([a.$('#bk-enabled').checked, a.$('#bk-schedule_time').value, a.$('#bk-keep_count').value, a.$('#bk-local_dir').value], [true, '03:00', '14', 'backups']);
   assert.match(a.text('label[for=bk-schedule_time]'), /Time \(GMT\+9\)/);
   assert.match(a.text('#bk-form'), /Connect the disk before you save/);
-  assert.equal(a.$('#bk-save').disabled, true);
+  assert.equal(a.$('#bk-save').getAttribute('aria-disabled'), 'true');
   a.type('#bk-keep_count', '30');
-  assert.equal(a.$('#bk-save').disabled, false);
+  assert.equal(a.$('#bk-save').getAttribute('aria-disabled'), null);
   a.type('#bk-enabled', false);
   await a.save();
   await until(() => a.toasts().includes('Saved'), 'saved');
@@ -533,4 +533,26 @@ test('FR_BACKUP_01 U8a_22 the guide named in a step or a refusal is a link, and 
   await a.save();
   await until(() => a.text('#bk-local_dir-err') === message, 'the whole message');
   assert.equal(a.$('#bk-local_dir-err a').getAttribute('href'), guide);
+});
+
+test('FR_UI_09 U8a_24 focus stays where the work was after Save and after Show all', async (t) => {
+  const a = await open(t, { runs: Array.from({ length: 14 }, (_, i) => run(`r${i}`, { started_at: at(-(i + 2) * HOUR) })) });
+  const focused = () => a.app.document.activeElement;
+  assert.deepEqual([a.$('#bk-save').disabled, a.$('#bk-save').getAttribute('aria-disabled')], [false, 'true']);
+  a.$('#bk-save').click();
+  await a.app.settle();
+  assert.equal(calls(a.hub, 'PATCH /api/v1/backups/settings').length, 0);
+  a.type('#bk-keep_count', '30');
+  assert.equal(a.$('#bk-save').getAttribute('aria-disabled'), null);
+  a.$('#bk-save').focus();
+  a.$('#bk-save').click();
+  await until(() => a.toasts().includes('Saved'), 'saved');
+  await a.app.settle();
+  assert.equal(focused(), a.$('#bk-save'));
+  assert.deepEqual([a.$('#bk-save').disabled, a.$('#bk-save').getAttribute('aria-disabled')], [false, 'true']);
+  a.$('[data-act=bkall]').focus();
+  a.$('[data-act=bkall]').click();
+  assert.equal(focused().dataset.id, 'bkp_r10');
+  await reread(a);
+  assert.equal(focused().dataset.id, 'bkp_r10');
 });
