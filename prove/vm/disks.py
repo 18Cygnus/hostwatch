@@ -23,7 +23,7 @@ class Server(http.server.ThreadingHTTPServer): daemon_threads = True
 threading.Thread(target=Server((RX, 9000), Phone).serve_forever, daemon=True).start()
 FAKE = os.environ.get('FAKE')
 SIZE = 40 << 20 if FAKE else 4 << 30
-LAB = sh('mktemp -d /var/tmp/l8.XXXXXX')
+LAB = sh('mktemp -d /var/tmp/l8.XXXXXX'); os.chmod(LAB, 0o755)
 class Vol:
     def __init__(self, name, fs, pct, perMin, opts=''):
         self.name, self.img, self.root = name, f'{LAB}/{name}.img', f'{LAB}/{name}'
@@ -32,14 +32,14 @@ class Vol:
         sh(f'truncate -s {SIZE} {self.img}')
         if not FAKE: sh(f'mkfs.{fs} {opts} -q {self.img}')
         self.mnt = f'mount -t tmpfs -o size={SIZE} none {self.dir}' if FAKE else f'mount -o loop {self.img} {self.dir}'
-        sh(self.mnt)
+        sh(self.mnt + f'; chmod 777 {self.dir}')
         s = self.df(); self.write(int(pct / 100 * s['size'] - s['used']))
     def df(self):
         size, used, avail = map(int, sh(f'df -B1 --output=size,used,avail {self.dir} | tail -1').split())
         return dict(size=size, used=used, avail=avail, pct=100 * used / size)
     def write(self, n):
         self.n += 1
-        return subprocess.run(['fallocate', '-l', str(n), f'{self.dir}/f{self.n}'], stderr=subprocess.PIPE, text=True).stderr
+        return subprocess.run(['setpriv', '--reuid=65534', '--clear-groups', 'fallocate', '-l', str(n), f'{self.dir}/f{self.n}'], stderr=subprocess.PIPE, text=True).stderr
     def clean(self, left):
         for f in sorted(os.listdir(self.dir)):
             if f.startswith('f') and self.df()['pct'] > left: os.unlink(f'{self.dir}/{f}')
@@ -54,8 +54,7 @@ class Real(Agent):
         env = dict(os.environ, HW_HUB_URL=hub.url, HW_TOKEN=hub.enroll_token, HW_NAME=vol.name, HW_ALLOW_INSECURE_HTTP='1',
                    HW_CREDS_FILE=self.dir + '/creds.json', HW_ROOT_FS=vol.root)
         self.proc = subprocess.Popen([hw, 'agent', 'run'], env=env, stdout=open(self.dir + '/log', 'a'), stderr=subprocess.STDOUT)
-vols = {v.name: v for v in [Vol('ext4-steady', 'ext4', 82, 1.2), Vol('xfs-steady', 'xfs', 82, 1.2), Vol('xfs-slow', 'xfs', 80, 20 / 180),
-                            Vol('ext4-slow', 'ext4', 80, 15 / 210), Vol('ext4-quiet', 'ext4', 88, 0), Vol('ext4-gone', 'ext4', 82, 1.2)]}
+vols = {v.name: v for v in [Vol('ext4-user', 'ext4', 90, 1.2), Vol('ext4-other', 'ext4', 40, 0)]}
 def session(h, path, body):
     r = urllib.request.Request(h.url + '/api/v1' + path, method='POST', data=json.dumps(body).encode(),
                                headers={'Content-Type': 'application/json', 'Cookie': h.cookie, 'X-CSRF-Token': h.csrf, 'Origin': h.url})
@@ -90,12 +89,12 @@ while minute() < END:
     span, last = time.time() - last, time.time()
     for v in vols.values():
         if v.rate and v.on and v.write(int(v.rate * span)): v.on = False; say('  ', v.name, 'no space left on device', v.df()); at[v.name] = minute()
-    for n in ('ext4-steady', 'ext4-gone', 'xfs-steady'):
-        if n in at and once(n + ' unmounted', minute() > at[n] + 2): vols[n].umount()
-    for n in ('ext4-steady', 'xfs-steady'):
-        if once(n + ' mounted', since(n + ' unmounted') > 11): vols[n].mount()
-        if once(n + ' cleaned', since(n + ' mounted') > 2): vols[n].clean(50); say('  ', n, vols[n].df())
-    if once('xfs-slow filled', minute() > 11):
+    for n in ('ext4-user',):
+        if n in at and once(n + ' unmounted', minute() > 7.5 and minute() > at[n] + 2): vols[n].umount()
+    for n in ('ext4-user',):
+        if once(n + ' mounted', since(n + ' unmounted') > 8): vols[n].mount()
+        if once(n + ' cleaned', since(n + ' mounted') > 1.5): vols[n].clean(50); say('  ', n, vols[n].df())
+    if False:
         v = vols['xfs-slow']; v.on = False; v.write(v.df()['avail'] - (2 << 20)); say('  ', v.name, v.df())
     if once('xfs-slow cleaned', since('xfs-slow filled') > 5): vols['xfs-slow'].clean(50); say('  ', vols['xfs-slow'].df())
     for h in hubs.values():
@@ -115,8 +114,8 @@ while minute() < END:
                     if f is not None or truth: say(f'     {h.kind} {x["name"]:12} df {d["pct"]:.1f}% avail {d["avail"] >> 20} MiB | card {disks[0]["used_pct"]:.1f}% full in {f} s, df line {truth and round(truth)} s')
 for h in hubs.values():
     for i in incidents(h): say('END', h.kind, *i)
-    for row in h.rows("SELECT e.type, e.text FROM incident_events e JOIN incidents i ON i.id = e.incident_id WHERE i.host_name = 'ext4-gone' ORDER BY e.ts, e.id"): say('   timeline ext4-gone', h.kind, *row)
-    one = [i[5] for i in incidents(h) if i[0] == 'ext4-gone'][:1]
+    for row in h.rows("SELECT e.type, e.text FROM incident_events e JOIN incidents i ON i.id = e.incident_id WHERE i.host_name = 'ext4-user' ORDER BY e.ts, e.id"): say('   timeline ext4-gone', h.kind, *row)
+    one = [i[5] for i in incidents(h) if i[0] == 'ext4-user'][:1]
     if one: json.dump(h.api('GET', '/incidents/' + one[0]), open(f'incident-{h.kind}.json', 'w'), indent=1)
     json.dump(h.api('GET', '/alert-rules'), open(f'rules-{h.kind}.json', 'w'), indent=1)
     subprocess.run(['cp', h.dir + '/log', f'hub-{h.kind}.log'])

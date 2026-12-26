@@ -208,7 +208,7 @@ func (e *Engine) fills(hostID string) []Fill {
 	if now-last.at <= sampleMaxAge {
 		for i := range fills {
 			if s, ok := last.mounts[fills[i].Mount]; ok {
-				fills[i].Pushed = !s.gone
+				fills[i].Pushed, fills[i].Stale = !s.gone, fills[i].Stale || s.gone
 				fills[i].measure(s.used, s.free)
 			}
 		}
@@ -256,7 +256,7 @@ func (p *DiskForecastParams) judge(fills []Fill, held string) (v verdict, soones
 			}
 		}
 	}
-	if v != breach && held != "" && !slices.ContainsFunc(fills, func(f Fill) bool { return f.Mount == held && f.Pushed && !f.Stale }) {
+	if v != breach && held != "" && !slices.ContainsFunc(fills, func(f Fill) bool { return f.Mount == held && !f.Stale }) {
 		v = noData
 	}
 	return v, soonest

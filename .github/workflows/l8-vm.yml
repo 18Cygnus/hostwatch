@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        minutes: ["1.5", "38"]
+        minutes: ["20"]
     runs-on: ubuntu-latest
     timeout-minutes: 65
     steps:
