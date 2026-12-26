@@ -14,8 +14,8 @@ import (
 )
 
 type quietHours struct {
-	on                     bool
-	last, next, day, until time.Time
+	on                            bool
+	last, next, day, since, until time.Time
 }
 
 func quietAt(s storeconfig.NotifySettings, now time.Time) quietHours {
@@ -41,8 +41,9 @@ func quietAt(s storeconfig.NotifySettings, now time.Time) quietHours {
 		return today, clock.Wall(y, m, d+1, hour, minute, zone)
 	}
 	last, next := around(s.DigestTime)
+	since, _ := around(s.QuietStart)
 	_, until := around(s.QuietEnd)
-	return quietHours{on: s.QuietEnabled && on, last: last, next: next, day: clock.Wall(y, m, d, 0, 0, zone), until: until}
+	return quietHours{on: s.QuietEnabled && on, last: last, next: next, day: clock.Wall(y, m, d, 0, 0, zone), since: since, until: until}
 }
 
 func (d *Dispatcher) morning(ctx context.Context, p *pass) error {
@@ -50,7 +51,7 @@ func (d *Dispatcher) morning(ctx context.Context, p *pass) error {
 	for _, history := range p.history {
 		waiting = waiting || slices.ContainsFunc(history, func(e storemetrics.Earlier) bool { return e.State == "held" })
 	}
-	if !waiting {
+	if !waiting || p.quiet.on && p.quiet.last.Before(p.quiet.since) {
 		return nil
 	}
 	return d.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {

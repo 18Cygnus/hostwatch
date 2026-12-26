@@ -85,6 +85,8 @@ func TestFR_NOTIF_07_D7_AHubThatWasOffAtTheDigestTimeSendsItOnce(t *testing.T) {
 	s.clock.Advance(3 * 24 * time.Hour)
 	s.restart()
 	s.wire()
+	s.until(3*24*time.Hour + 7*time.Hour - time.Minute)
+	want(t, "messages in quiet hours", s.sent(), nil)
 	s.minutes(30)
 	want(t, "messages", titlesOf(s.sent()), []string{"1 alert during quiet hours"})
 }
@@ -208,4 +210,46 @@ func TestFR_ALERT_10_D3_AReminderOnceADayDueInQuietHoursIsSaidWhenTheyEnd(t *tes
 	s.fire(diskFull, "web", "disk")
 	s.until(104 * time.Hour)
 	want(t, "messages", s.sent(), []string{"22h59m45s phone p3 disk", "47h0m15s phone p3 Still firing: disk", "79h0m30s phone p3 Still firing: disk", "103h1m0s phone p3 Still firing: disk"})
+}
+
+func TestFR_NOTIF_07_S5_ADigestMissedByAHubThatWasOffWaitsForTheMorningAndTakesTheNightAlong(t *testing.T) {
+	s := newQuietSender(t)
+	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
+	s.fire(diskFull, "web", "one")
+	s.until(2 * time.Hour)
+	s.clock.Advance(22*time.Hour + 20*time.Minute)
+	s.restart()
+	s.wire()
+	s.until(25 * time.Hour)
+	s.fire(diskFull, "db", "two")
+	s.until(31*time.Hour - time.Minute)
+	want(t, "messages in quiet hours", s.sent(), nil)
+	s.until(48*time.Hour + 9*time.Hour)
+	want(t, "messages", s.sent(), []string{"31h0m0s phone p3 2 alerts during quiet hours"})
+}
+
+func TestFR_NOTIF_07_AHubBackLateInTheEveningKeepsTheMissedDigestUntilTheQuietHoursEnd(t *testing.T) {
+	s := newMuteSender(t)
+	s.config("UPDATE hub_settings SET quiet_enabled = 1, quiet_start = '23:00', quiet_end = '07:00', digest_time = '08:00'")
+	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
+	s.until(23*time.Hour + 5*time.Minute)
+	s.fire(diskFull, "web", "disk")
+	s.minutes(5)
+	s.clock.Advance(47*time.Hour + 30*time.Minute - s.clock.Elapsed())
+	s.restart()
+	s.wire()
+	s.until(55*time.Hour - time.Minute)
+	want(t, "messages in quiet hours", s.sent(), nil)
+	s.until(57 * time.Hour)
+	want(t, "messages", s.sent(), []string{"55h0m0s phone p3 1 alert during quiet hours"})
+}
+
+func TestFR_NOTIF_07_ADigestTimeInsideTheQuietHoursStillSendsThen(t *testing.T) {
+	s := newMuteSender(t)
+	s.config("UPDATE hub_settings SET quiet_enabled = 1, quiet_start = '00:00', quiet_end = '07:00', digest_time = '06:00'")
+	s.fire(diskFull, "web", "disk")
+	s.until(6*time.Hour - time.Minute)
+	want(t, "messages", s.sent(), nil)
+	s.until(6*time.Hour + 2*time.Minute)
+	want(t, "messages", s.sent(), []string{"6h0m0s phone p3 1 alert during quiet hours"})
 }
