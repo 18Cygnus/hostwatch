@@ -36,7 +36,7 @@ function connectionState({reachable, downSince, freshAt, intervalMs, now}) {
   return aged || now - downSince >= GRACE_MS ? 'stale' : 'live';
 }
 
-/** @param {{client: ReturnType<typeof createClient>, connect: (handlers: {onFrame: (frame: Frame) => void, onBeat: () => void, onDown: () => void}) => ReturnType<typeof createStream>, onChange: () => void, reload: () => void}} deps */
+/** @param {{client: ReturnType<typeof createClient>, connect: (handlers: {onFrame: (frame: Frame) => void, onBeat: () => void, onDown: () => void}) => ReturnType<typeof createStream>, onChange: () => void, reload: (now?: boolean) => void}} deps */
 function createStore({client, connect, onChange, reload}) {
   const state = {
     /** @type {import('../../../tools/api').components['schemas']['SetupStatus'] | null} */
@@ -159,6 +159,7 @@ function createStore({client, connect, onChange, reload}) {
     try {
       const me = await read('me', client.me, state.me);
       if (mine !== session) return;
+      if (state.me && state.me.user.id !== me.user.id) return reload(true);
       if (!state.answered) {
         state.answered = true;
         update();
@@ -171,7 +172,7 @@ function createStore({client, connect, onChange, reload}) {
         read('incidents', activeIncidents, state.incidents),
       ]);
       if (mine !== session) return;
-      if (state.hub && (state.hub.version !== hub.version || state.me?.user.id !== me.user.id)) return reload();
+      if (state.hub && state.hub.version !== hub.version) return reload();
       if (written !== writes) {
         parts.forEach((part) => wanted.add(part));
         again = true;
