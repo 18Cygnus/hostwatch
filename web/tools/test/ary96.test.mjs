@@ -562,3 +562,16 @@ for (const [name, remove, keep] of [['Edit host', '#he-delete', '#he-keep'], ['E
     assert.equal(a.$(DIALOGS[name].save).getAttribute('aria-disabled'), 'true');
   });
 }
+
+test('FR_HOST_02 ARY96_I5 the command of someone turned viewer is shown as revoked', async (t) => {
+  const a = await at(t, 'Add host');
+  a.app.run('ACT.addhost()');
+  await until(() => a.$('#ah-create') && !a.$('#ah-create').disabled, 'the options');
+  a.$('#ah-create').click();
+  await until(() => a.$('#ah-code'), 'the command');
+  a.hub.role = 'viewer';
+  a.hub.routes['GET /api/v1/enrollment-tokens/ent_1'] = () => problem(403, 'forbidden');
+  a.hub.push('bye', {});
+  await until(() => a.text('#ah-wait').includes('This command was revoked'), 'the end of the wait');
+  assert.equal(a.$('#ah-copy').hidden, true);
+});
