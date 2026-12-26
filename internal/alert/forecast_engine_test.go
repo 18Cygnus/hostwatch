@@ -908,3 +908,40 @@ func TestFR_ALERT_04_L8_ADiskThatIsGoneWithRoomToSpareDoesNotHoldTheAlert(t *tes
 	w.wait(8 * time.Minute)
 	w.want(forecastIncidents, "resolved")
 }
+
+func (w *world) smallMountGoneBeforeARestart() *simHost {
+	w.t.Helper()
+	w.only("disk_will_fill")
+	h := w.filling("a", 30, 0)
+	w.history(h, "/data", 360, func(float64) float64 { return 100 })
+	w.wait(8 * time.Minute)
+	w.want("SELECT status || ' ' || note FROM incidents", "open Mount: /data")
+	w.history(h, "/usb", 360, func(float64) float64 { return 1 })
+	w.wait(3 * time.Minute)
+	delete(h.extra, "/usb")
+	w.wait(20 * time.Minute)
+	w.restart()
+	w.wait(3 * time.Minute)
+	return h
+}
+
+func TestFR_ALERT_04_L8_ASmallMountGoneAcrossARestartDoesNotHoldTheAlert(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	h := w.smallMountGoneBeforeARestart()
+	h.extra["/data"] = 40
+	w.wait(10 * time.Minute)
+	w.want(forecastIncidents, "resolved")
+}
+
+func TestFR_ALERT_05_L8_AfterMarkResolvedASmallMountGoneDoesNotSilenceTheNextFullDisk(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	h := w.smallMountGoneBeforeARestart()
+	w.resolve("disk_will_fill", "a")
+	h.extra["/data"] = 40
+	w.wait(10 * time.Minute)
+	h.disk = 100
+	w.wait(10 * time.Minute)
+	w.want("SELECT status || ' ' || note FROM incidents ORDER BY rowid", "resolved Mount: /data", "open Mount: /var")
+}

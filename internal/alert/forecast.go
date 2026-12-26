@@ -27,6 +27,7 @@ const (
 	fullPct        = 99
 	fullBytes      = 1 << 30
 	clearMargin    = 5
+	unheardPct     = 50
 
 	never = time.Duration(math.MaxInt64)
 )
@@ -209,7 +210,7 @@ func (e *Engine) fills(hostID string) []Fill {
 		s, heard := last.mounts[fills[i].Mount]
 		switch {
 		case !heard:
-			fills[i].Stale, fills[i].Near = true, true
+			fills[i].Stale, fills[i].Near = true, fills[i].Near || fills[i].UsedPct >= unheardPct
 		case now-last.at <= sampleMaxAge:
 			fills[i].Pushed, fills[i].Stale = !s.gone, fills[i].Stale || s.gone
 			fills[i].measure(s.used, s.free)
