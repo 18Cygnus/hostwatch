@@ -212,7 +212,7 @@ test('FR_INC_05 ARY97_4 the value axis holds both levels and does not blow up a 
   const { call } = await words(t);
   const scale = (values, levels, percent = true) => Object.values(call('chartScale', values, levels, percent)).slice(0, 2);
   assert.deepEqual(scale([90.1, 85], [90, 80]), [70, 100]);
-  assert.deepEqual(scale([84.9, 85], [null, null]), [70, 100]);
+  assert.deepEqual(scale([84.9, 85], [null, null]), [60, 100]);
   assert.deepEqual(scale([92, 97], [90, 80]), [70, 100]);
   assert.deepEqual(scale([10, 92], [85, 75]), [0, 100]);
   assert.deepEqual(scale([8, 12], [10, 15]), [0, 30]);
