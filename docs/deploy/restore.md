@@ -283,6 +283,7 @@ It changes nothing when it refuses or fails.
 | `the config folder ... does not exist` | Check `--config-dir` |
 | `Address already in use`, with Docker | The hub is still running: `docker compose stop hub`, then run it again |
 | `s3: access_denied`, `s3: bucket_not_found`, `connect_failed` | Check the keys, the bucket and the address, see [When a copy fails](s3.md#when-a-copy-fails) |
+| `blocked_target` | `127.0.0.1` and `localhost` are always refused. Use the address the storage has on your network |
 | `permission denied` for the backup file | Copy the file where the hub's user can read it, as in [A new machine](#a-new-machine) |
 | `the data folder ... does not exist` | Check `--data-dir`. Nothing is created for a mistyped folder |
 | `written by a newer hostwatch` | Install the newest version of hostwatch and run it again |
