@@ -319,3 +319,13 @@ test('FR_INC_05 ARY97_1 a value beside a line is written so that it stays on its
   assert.match(sentence(disk({ threshold: 90, clear_threshold: 95, current_value: 93 }), online()), /^Now 93% used\./);
   assert.match(sentence(disk({ current_value: 96, clear_threshold: 95 }), online()), /^Still above 90%: now 96%\./);
 });
+
+test('FR_INC_05 ARY97_5 an acknowledged alert is not called still open beside the name of a server', async (t) => {
+  const { app, call } = await words(t);
+  const said = (status) => {
+    app.run(`INC.splice(0, INC.length, {id: 'inc_1', host: 'hst_tuf', status: '${status}', title: 'tuf disk at 90.1%', short: 'disk 85%'})`);
+    return String(call('hostAlertHTML', { id: 'hst_tuf', alert: 'tuf disk at 90.1%' })).replace(/<[^>]*>/g, '');
+  };
+  assert.equal(said('open'), 'disk 85%, alert still open');
+  assert.equal(said('ack'), 'disk 85%, acknowledged');
+});

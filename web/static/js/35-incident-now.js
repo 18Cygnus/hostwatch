@@ -134,7 +134,7 @@ function incidentShort(i, host, result, now){
 
 const suffixHTML = said => said ? html` <span class="inc-now">${said[0]}<span class="num">${said[1]}</span></span>` : '';
 const nowSuffixHTML = i => i.said === undefined ? '' : html`<span data-inc-now="${i.id}">${suffixHTML(i.said)}</span>`;
-const shortHTML = i => html`<span data-inc-short="${i.id}">${i.short ? `${i.short}, alert still open` : i.title}</span>`;
+const shortHTML = i => html`<span data-inc-short="${i.id}">${i.short ? `${i.short}, ${i.status === 'ack' ? 'acknowledged' : 'alert still open'}` : i.title}</span>`;
 function hostAlertHTML(h){
   const i = INC.find(i => i.host === h.id && i.status !== 'resolved' && i.title === h.alert);
   return i?.short === undefined ? h.alert : shortHTML(i);
