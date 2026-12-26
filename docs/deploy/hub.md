@@ -68,6 +68,77 @@ docker compose cp hub:/etc/hostwatch ./hostwatch-config
 docker compose start hub
 ```
 
+## Backups on another disk
+
+From the release after 0.1.0-alpha.2 on.
+
+The hub writes its nightly backups to `backups/` in the data folder, on the same disk as the databases, so a disk that dies takes both. To keep them on a second disk or a network share, give the hub a folder there and make it the backup folder.
+
+With systemd, the service may only write to its own folders. Make the folder, then allow it:
+
+```sh
+sudo install -d -o hostwatch -g hostwatch -m 700 /mnt/usb/hostwatch
+sudo systemctl edit hostwatch-hub
+```
+
+For a second disk or a USB disk, enter:
+
+```ini
+[Service]
+ReadWritePaths=-/mnt/usb/hostwatch
+```
+
+Keep the `-`. Without it the hub does not start at all (`226/NAMESPACE`) while the folder is missing.
+
+For a network share such as NFS, do not use `ReadWritePaths`: while the server is off, systemd itself hangs before it starts the hub, and nothing watches your servers until the share is back. Enter this instead, which lets the service write wherever its user may, except in `/usr`, `/boot` and `/etc`:
+
+```ini
+[Service]
+ProtectSystem=full
+```
+
+The share has to let the user `hostwatch` write to the folder. Then, in both cases:
+
+```sh
+sudo systemctl restart hostwatch-hub
+```
+
+With Docker, make the folder on the host for the hub's user:
+
+```sh
+sudo install -d -o 65532 -g 65532 -m 700 /mnt/usb/hostwatch
+```
+
+Add it to the `volumes` of `hub` in `compose.yaml`, and run `docker compose up -d`:
+
+```yaml
+      - /mnt/usb/hostwatch:/backups
+```
+
+Then tell the hub. The folder is `/mnt/usb/hostwatch` with systemd and `/backups` with Docker. There is no screen for it yet, so use `curl`, as an admin. `HUB` is the public URL:
+
+```sh
+HUB=https://hub.example.net
+EMAIL=you@example.net
+read -r -s -p 'Password: ' PASSWORD; echo
+printf '{"email":"%s","password":"%s"}' "$EMAIL" "$PASSWORD" |
+  curl -sS -D headers -o login -H "Origin: $HUB" -H 'Content-Type: application/json' -d @- "$HUB/api/v1/auth/login"
+as_admin() {
+  curl -sS -H "Origin: $HUB" -H 'Content-Type: application/json' \
+    -H "Cookie: $(sed -n 's/^set-cookie: \([^;]*\).*/\1/Ip' headers)" \
+    -H "X-CSRF-Token: $(sed -n 's/.*"csrf_token":"\([^"]*\)".*/\1/p' login)" "$@"
+}
+as_admin -X PATCH -d '{"local_dir":"/mnt/usb/hostwatch"}' "$HUB/api/v1/backups/settings"
+as_admin -X POST "$HUB/api/v1/backups"
+sleep 10
+as_admin "$HUB/api/v1/backups?limit=1"
+rm headers login
+```
+
+The last command shows the backup just made: `"status":"ok"` means it is on the other disk. Run it again after the next restart of the hub.
+
+The hub puts a small file named `.hostwatch` in the folder. It names the hubs that use the folder. With the disk unplugged the file is not there, and the backup fails with `folder_missing` instead of filling the system disk. Leave the file where it is.
+
 ## Restoring a copy
 
 **This deletes what the hub holds now.** Hosts added after the copy was made have to be added again.

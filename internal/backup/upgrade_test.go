@@ -236,3 +236,23 @@ func TestFR_BACKUP_07_B6_AScheduledBackupOfTheOldVersionReleasesNothing(t *testi
 		t.Fatal(got)
 	}
 }
+
+func TestFR_BACKUP_07_2_AnUpgradeStoppedByAReadOnlyFolderNamesSystemd(t *testing.T) {
+	dir, inside := onTmpfs(t, "size=8m")
+	if !inside {
+		return
+	}
+	w := newWorld(t)
+	w.exec("UPDATE backup_settings SET local_dir = ?", dir)
+	w.stop()
+	w.must(syscall.Mount("none", dir, "tmpfs", syscall.MS_REMOUNT|syscall.MS_RDONLY, ""))
+	err := upgrade(t, w.data, w.log, newer(t, addTable))
+	if err == nil || !strings.Contains(err.Error(), "folder_not_writable") || !strings.Contains(err.Error(), "With systemd") {
+		t.Fatal(err)
+	}
+	guide, err := os.ReadFile("../../docs/deploy/hub.md")
+	w.must(err)
+	if !strings.Contains(string(guide), "\n## Backups on another disk\n") {
+		t.Fatal("the messages point at a part of the guide that is not there")
+	}
+}

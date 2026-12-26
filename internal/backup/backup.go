@@ -30,6 +30,8 @@ const (
 	damaged       = "integrity_check_failed"
 	marker        = ".hostwatch"
 	missing       = "folder_missing"
+	readOnly      = "folder_not_writable"
+	systemdHint   = "With systemd the service also has to be allowed to write there: see “Backups on another disk” in docs/deploy/hub.md."
 )
 
 var (
@@ -146,7 +148,11 @@ func (s *Service) advice(err error, folder string) string {
 	case missing:
 		return "connect the disk that holds " + folder + " or create that folder and start this version again, or run the version you had before"
 	}
-	return fmt.Sprintf("free space in %s and %s or make them writable and start this version again, or run the version you had before", s.dataDir, folder)
+	next := fmt.Sprintf("free space in %s and %s or make them writable and start this version again, or run the version you had before", s.dataDir, folder)
+	if reason(err) == readOnly {
+		next += ". " + systemdHint
+	}
+	return next
 }
 
 func (s *Service) Recover(ctx context.Context) {
@@ -266,7 +272,11 @@ func (s *Service) finish(ctx context.Context, run storeconfig.BackupRun) error {
 	defer cancel()
 	if err != nil {
 		reason := reason(err)
-		s.log.Error("backup failed", "backup_id", run.ID, "trigger", run.Trigger, "reason", reason, "error", err)
+		said := []any{"backup_id", run.ID, "trigger", run.Trigger, "reason", reason, "error", err}
+		if reason == readOnly {
+			said = append(said, "hint", systemdHint)
+		}
+		s.log.Error("backup failed", said...)
 		if failed := s.db.Writer.Do(record, func(tx *sqlitex.Tx) error {
 			return storeconfig.BackupFailed(record, tx, run.ID, reason, s.clock.Now().Unix())
 		}); failed != nil {
@@ -413,7 +423,7 @@ func reason(err error) string {
 	case errors.Is(err, syscall.ENOSPC), errors.Is(err, syscall.EDQUOT):
 		return "disk_full"
 	case errors.Is(err, fs.ErrPermission), errors.Is(err, syscall.EROFS):
-		return "folder_not_writable"
+		return readOnly
 	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR), errors.Is(err, errUnmarked):
 		return missing
 	}
