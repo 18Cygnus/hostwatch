@@ -100,7 +100,7 @@ func (s *law) addChannel() {
 }
 
 func newLaw(t *testing.T, base *queueWorld, seed uint64) *law {
-	for _, table := range []string{"silences", "incidents", "notification_channels", "hosts", "checks"} {
+	for _, table := range []string{"maintenance_windows", "silences", "incidents", "notification_channels", "hosts", "checks"} {
 		base.config("DELETE FROM " + table)
 	}
 	for _, table := range []string{"notification_outbox", "host_presence", "host_samples", "check_state", "hub_events"} {
@@ -110,7 +110,7 @@ func newLaw(t *testing.T, base *queueWorld, seed uint64) *law {
 	for rule, urgency := range map[string]string{hostOffline: "wake", checkFails: "wake", diskFull: "today", cpuBusy: "log"} {
 		base.config("UPDATE alert_rules SET urgency = ? WHERE id = ?", urgency, rule)
 	}
-	base.config("UPDATE hub_settings SET public_url = 'https://hub.example', created_at = ?", testkit.Epoch.Unix())
+	base.config("UPDATE hub_settings SET public_url = 'https://hub.example', timezone = 'UTC', created_at = ?", testkit.Epoch.Unix())
 	base.clock = &wall{Fake: testkitClock()}
 	base.net = &network{clock: base.clock}
 	s := &law{queueWorld: base, r: rand.New(rand.NewPCG(seed, 47)), topics: map[string]string{}, rows: map[string][]lawRow{},
@@ -411,7 +411,7 @@ func (s *law) move() {
 	now := s.clock.Now().Unix()
 	ops := 32
 	if s.mutes {
-		ops = 44
+		ops = 50
 	}
 	switch op := s.r.IntN(ops); {
 	case op < 4:
@@ -477,7 +477,7 @@ func (s *law) move() {
 		} else {
 			s.crash()
 		}
-	case op == 24 && s.broken == "":
+	case op == 24 && s.broken == "" && s.scalar(s.db.Hostwatch, "SELECT count(*) FROM maintenance_windows") == "0":
 		s.d.Dispatch(s.ctx)
 		s.queued()
 		s.clock.Advance(time.Minute)
@@ -517,8 +517,24 @@ func (s *law) move() {
 		if found := s.queueWorld.rows(s.db.Hostwatch, "SELECT id FROM silences WHERE ended_at IS NULL ORDER BY id"); len(found) > 0 && s.broken == "" {
 			s.unmute(found[s.r.IntN(len(found))])
 		}
-	case op >= 41:
+	case op >= 41 && op < 44:
 		s.elapse(time.Duration(1+s.r.IntN(90)) * time.Minute)
+	case op >= 44 && op < 47 && s.broken == "":
+		window := storeconfig.Window{Affects: []string{everyHost, `{"rules":"*","hosts":["` + h.id + `"]}`, `{"rules":["` + rule + `"],"hosts":"*"}`}[s.r.IntN(3)]}
+		from, length := s.clock.Now().Add(time.Duration(s.r.IntN(30))*time.Minute), 1+s.r.IntN(90)
+		if op == 44 {
+			window.Kind, window.Weekdays, window.StartTime, window.Minutes = "weekly", 127, from.UTC().Format("15:04"), int64(length)
+		} else {
+			window.Kind, window.StartsAt, window.EndsAt = "once", from.Unix(), from.Add(time.Duration(length)*time.Minute).Unix()
+		}
+		s.plan(window)
+	case op == 47 && s.broken == "":
+		if found := s.queueWorld.rows(s.db.Hostwatch, "SELECT id FROM maintenance_windows ORDER BY id"); len(found) > 0 {
+			id := found[s.r.IntN(len(found))]
+			s.config([]string{"DELETE FROM maintenance_windows WHERE id = ?", "UPDATE maintenance_windows SET enabled = 1 - enabled WHERE id = ?"}[s.r.IntN(2)], id)
+		}
+	case op >= 48:
+		s.config("UPDATE hub_settings SET timezone = ?", []string{"UTC", "Asia/Jakarta"}[s.r.IntN(2)])
 	default:
 		s.elapse([]time.Duration{lawStep, time.Minute, 2 * time.Minute, 4 * time.Minute, 6 * time.Minute}[s.r.IntN(5)])
 	}
@@ -534,8 +550,43 @@ func lawAnswers(s *law, channel string) func(string) (int, string) {
 	}
 }
 
+func (s *law) planned(incident string) bool {
+	now := s.clock.Now()
+	f := strings.Split(s.scalar(s.db.Hostwatch, "SELECT i.rule_id || '|' || coalesce(i.host_id, '-') || '|' || h.timezone FROM incidents i, hub_settings h WHERE i.id = ?", incident), "|")
+	local := now.UTC()
+	if f[2] == "Asia/Jakarta" {
+		local = local.Add(7 * time.Hour)
+	}
+	for _, line := range s.queueWorld.rows(s.db.Hostwatch, `SELECT kind || '|' || coalesce(starts_at, 0) || '|' || coalesce(ends_at, 0) || '|' ||
+		coalesce(start_time, '') || '|' || coalesce(duration_minutes, 0) || '|' || affects_json FROM maintenance_windows WHERE enabled ORDER BY id`) {
+		w := strings.SplitN(line, "|", 6)
+		if strings.Contains(w[5], `"rules":[`) && !strings.Contains(w[5], f[0]) || strings.Contains(w[5], `"hosts":[`) && !strings.Contains(w[5], f[1]) {
+			continue
+		}
+		if w[0] == "once" {
+			from, _ := strconv.ParseInt(w[1], 10, 64)
+			to, _ := strconv.ParseInt(w[2], 10, 64)
+			if from <= now.Unix() && now.Unix() < to {
+				return true
+			}
+			continue
+		}
+		hour, _ := strconv.Atoi(w[3][:2])
+		minute, _ := strconv.Atoi(w[3][3:])
+		length, _ := strconv.Atoi(w[4])
+		since := (local.Hour()*3600 + local.Minute()*60 + local.Second() - hour*3600 - minute*60 + 86400) % 86400
+		if since < length*60 {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *law) covered(incident string) bool {
 	now := s.clock.Now().Unix()
+	if s.planned(incident) {
+		return true
+	}
 	return s.scalar(s.db.Hostwatch, `SELECT count(*) FROM silences q, incidents i WHERE i.id = ?1
 		AND (q.rule_id IS NULL OR q.rule_id = i.rule_id) AND (q.host_id IS NULL OR q.host_id = i.host_id)
 		AND (q.incident_id IS NULL OR q.incident_id = i.id) AND q.ended_at IS NULL AND q.starts_at <= ?2 AND q.ends_at > ?2`,

@@ -75,7 +75,7 @@ func (s *sender) elapse(span, every time.Duration) {
 
 func (s *sender) idle(every time.Duration) time.Duration {
 	if every < 15*time.Second || s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE state = 'pending'") != "0" ||
-		s.scalar(s.db.Hostwatch, "SELECT count(*) FROM incidents WHERE held_since IS NOT NULL") != "0" {
+		s.scalar(s.db.Hostwatch, "SELECT (SELECT count(*) FROM incidents WHERE held_since IS NOT NULL) + (SELECT count(*) FROM maintenance_windows)") != "0" {
 		return 0
 	}
 	soon, _ := strconv.Atoi(s.scalar(s.db.Hostwatch, "SELECT coalesce(min(next_repeat_at) - ?, 3600) FROM incidents WHERE status = 'open'", s.clock.Now().Unix()))
