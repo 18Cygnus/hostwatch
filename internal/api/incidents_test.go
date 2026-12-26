@@ -1286,3 +1286,23 @@ func (c ticked) After(d time.Duration) <-chan time.Time {
 	c.ticks <- struct{}{}
 	return out
 }
+
+func TestFR_INC_05_L10_1_TheChartOfADiskAlertDrawsThatDisk(t *testing.T) {
+	w := newWatched(t, ruleDisk)
+	w.exec(t, `UPDATE alert_rules SET params_json = '{"metric":"disk","op":"gt","threshold":10,"clear":5,"recover_for_seconds":0}', for_seconds = 0 WHERE id = ?`, ruleDisk)
+	w.app(t)
+	for note, want := range map[string]float64{"Mount: /": 75, "Mount: /var": 37.5} {
+		ids := w.strings(t, "SELECT id FROM incidents WHERE note = '"+note+"'")
+		if len(ids) != 1 {
+			t.Fatal(note, ids)
+		}
+		chart := w.detail(t, ids[0]).Chart
+		if chart == nil {
+			t.Fatal(note, "no chart")
+		}
+		drawn := slices.DeleteFunc(slices.Clone(chart.Values), func(v *float64) bool { return v == nil })
+		if len(drawn) == 0 || *drawn[len(drawn)-1] != want {
+			t.Error(note, asText(drawn))
+		}
+	}
+}

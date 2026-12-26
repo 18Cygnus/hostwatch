@@ -33,6 +33,7 @@ type lawHost struct {
 	id        string
 	up        bool
 	disk, cpu float64
+	data      float64
 }
 
 type lawCheck struct {
@@ -150,8 +151,12 @@ func (s *law) tick() {
 		s.metrics(`INSERT INTO host_presence (host_id, first_seen_at, last_seen_at, reported_interval_seconds) VALUES (?1, ?2, ?2, 15)
 			ON CONFLICT (host_id) DO UPDATE SET last_seen_at = ?2`, h.id, now)
 		total, used, uptime, cpu := int64(1000), int64(h.disk*100), int64(100_000), h.cpu
+		disks := []proto.Disk{{Mount: "/", TotalBytes: 10000, UsedBytes: &used}}
+		if h.data > 0 {
+			disks = append(disks, proto.Disk{Mount: "/data", TotalBytes: 10000, UsedBytes: new(int64(h.data * 100))})
+		}
 		s.engine.Poke(h.id, &proto.Sample{TS: s.clock.Now().Truncate(time.Second), CPUPct: &cpu, MemTotalBytes: &total, MemAvailableBytes: &total,
-			UptimeSeconds: &uptime, Disks: []proto.Disk{{Mount: "/", TotalBytes: 10000, UsedBytes: &used}}})
+			UptimeSeconds: &uptime, Disks: disks})
 	}
 	if s.ticks%2 == 0 {
 		for _, c := range s.checks {
