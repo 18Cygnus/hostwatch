@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
@@ -94,7 +95,7 @@ func Restore(ctx context.Context, o RestoreOptions) (r Restored, err error) {
 	if o.Grace != nil {
 		change.GraceSeconds = new(int64(*o.Grace / time.Second))
 	}
-	if r.RestoredState, err = prepare(ctx, staging, o.migrations, now, change, m); err != nil {
+	if r.RestoredState, err = prepare(ctx, staging, o.DataDir, o.migrations, o.Clock, change, m); err != nil {
 		return r, fmt.Errorf("the database in the backup, made by hostwatch %.40q, could not be made ready: %w", m.AppVersion, err)
 	}
 	step("prepared")
@@ -135,7 +136,7 @@ func usable(ctx context.Context, database string, version int, migrations fs.FS)
 	return err
 }
 
-func prepare(ctx context.Context, dir string, migrations fs.FS, now time.Time, change storeconfig.Restore, m Manifest) (state storeconfig.RestoredState, err error) {
+func prepare(ctx context.Context, dir, dataDir string, migrations fs.FS, c clock.Clock, change storeconfig.Restore, m Manifest) (state storeconfig.RestoredState, err error) {
 	db, err := sqlitex.Open(ctx, sqlitex.Options{Dir: dir, Migrations: migrations,
 		PreUpgrade: func(context.Context, sqlitex.File) error { return nil }})
 	if err != nil {
@@ -146,9 +147,20 @@ func prepare(ctx context.Context, dir string, migrations fs.FS, now time.Time, c
 		if state, err = storeconfig.ApplyRestore(ctx, tx, change); err != nil {
 			return err
 		}
-		return audit.Write(tx, now, audit.Entry{ActorLabel: "cli", Action: "cli.restore", Meta: map[string]any{
+		return audit.Write(tx, c.Now(), audit.Entry{ActorLabel: "cli", Action: "cli.restore", Meta: map[string]any{
 			"backup_created_at": m.CreatedAt, "backup_trigger": m.Trigger, "backup_app_version": m.AppVersion,
 			"keep_api_tokens": change.KeepAPITokens}})
 	})
+	if err != nil {
+		return state, err
+	}
+	backups := filepath.Join(dataDir, defaultFolder)
+	switch info, failed := os.Stat(backups); {
+	case errors.Is(failed, fs.ErrNotExist):
+	case failed != nil:
+		err = failed
+	case info.IsDir():
+		err = New(db.Hostwatch, dataDir, c, slog.New(slog.DiscardHandler)).mark(ctx, backups, true)
+	}
 	return state, err
 }

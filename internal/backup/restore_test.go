@@ -464,6 +464,48 @@ func TestFR_BACKUP_10_R1_ADamagedDatabaseIsKeptAsItIs(t *testing.T) {
 	}
 }
 
+func TestFR_BACKUP_10_C3_AFolderThatAnEmptyHubMarkedTakesTheRestoredHubsBackups(t *testing.T) {
+	w := newWorld(t)
+	config := keyed(t, w)
+	archive := w.archive()
+	empty := newWorld(t)
+	empty.exec("UPDATE hub_settings SET instance_id = 'ffeeddccbbaa99887766554433221100'")
+	empty.must(empty.backup())
+	empty.stop()
+	if _, err := Restore(t.Context(), options(archive, empty.data, config)); err != nil {
+		t.Fatal(err)
+	}
+	got := hubIn(t, empty.data)
+	got.clock.Advance(48 * time.Hour)
+	got.s.Recover(t.Context())
+	got.must(got.s.scheduled(t.Context()))
+	if row := got.last(); row.Trigger != "scheduled" || row.Status != "ok" {
+		t.Fatalf("%+v", row)
+	}
+}
+
+func TestFR_BACKUP_10_ACopyOfTheBackupsFolderOnANewMachineTakesTheNextBackup(t *testing.T) {
+	w := newWorld(t)
+	config := keyed(t, w)
+	archive := w.archive()
+	content, err := os.ReadFile(archive)
+	w.must(err)
+	w.stop()
+	w.must(os.RemoveAll(w.data))
+	w.must(os.MkdirAll(filepath.Dir(archive), 0o700))
+	w.must(os.WriteFile(archive, content, 0o600))
+	if _, err := Restore(t.Context(), options(archive, w.data, config)); err != nil {
+		t.Fatal(err)
+	}
+	w.open()
+	w.clock.Advance(48 * time.Hour)
+	w.s.Recover(t.Context())
+	w.must(w.s.scheduled(t.Context()))
+	if row := w.last(); row.Trigger != "scheduled" || row.Status != "ok" {
+		t.Fatalf("%+v", row)
+	}
+}
+
 func TestFR_BACKUP_10_R1_ALinkInPlaceOfTheDatabaseIsNotReplaced(t *testing.T) {
 	w := newWorld(t)
 	config := keyed(t, w)
