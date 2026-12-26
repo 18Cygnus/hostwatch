@@ -164,7 +164,7 @@ function hubDetHTML(r){
     <div class="u-kick" id="akick">${hubKickHTML(r)}</div>
     <h2>${r.name}</h2>
     ${CAN_WRITE ? html`<div class="u-acts"><button class="ghost btn" data-act="aedit" data-arg="${r.id}">Edit</button>${r.api.is_system ? '' : html`<button class="ghost btn" data-act="adup" data-arg="${r.id}">Duplicate</button>`}<span class="sp"></span><button class="a-sw btn" data-act="atoggle" data-arg="${r.id}" role="switch" aria-checked="${r.on}" aria-label="${r.on ? 'Turn off' : 'Turn on'} this rule"><i></i></button></div>` : ''}
-    <div class="a-sent-ed" id="asent">${sent.map((t, i) => [i && !/^[.,\n]$/.test(t) && sent[i - 1] !== '\n' ? ' ' : '', chipHTML(t)])}</div>
+    <div class="a-sent-ed" id="asent">${sentHTML(sent)}</div>
     <p class="a-err" id="aerr" ${error ? '' : html`hidden`}>${error}</p>
     ${hubGuardHTML(r)}
     ${hubHistoryHTML(r)}
@@ -286,7 +286,7 @@ function hubChanRowHTML(c){
   return html`<div class="a-mrow a-chan" data-ch="${c.id}"><div><b>${c.name}</b><span class="mu">${CHANNEL_KINDS[c.kind]?.name ?? c.type}${c.type === 'ntfy' && c.summary ? html` · <span class="mono">${c.summary}</span>` : ''}</span><span class="mu">${level ? `Default for ${level}` : 'No default'} · ${c.rule_count} ${c.rule_count === 1 ? 'rule' : 'rules'}</span>${trouble ? html`<span class="warn-ink">${trouble}</span>` : ''}</div><div class="a-res" role="status">${hubChanResHTML(c)}</div><div>${CAN_WRITE ? html`<span class="u-acts">${CHANNEL_KINDS[c.kind] ? html`<button class="ghost btn" data-act="chedit" data-arg="${c.id}" aria-label="Edit ${c.name}">Edit</button>` : ''}<button class="ghost btn a-test" data-act="atest" data-arg="${c.id}" aria-label="Send test to ${c.name}"${AL.send[c.id] ? html` data-busy aria-busy="true"` : ''}>${AL.send[c.id] ? 'Sending…' : 'Send test'}</button></span>` : ''}</div></div>`;
 }
 function hubChanHTML(){
-  return html`<div class="a-page"><div class="a-pagehead"><div><h2>Channels</h2><p class="mu">Where alerts go. A channel that is the default for a level is connected to the rules of that level.</p></div>${CAN_WRITE ? html`<button class="ghost btn" data-act="newchan">${I.plus}Add channel</button>` : ''}</div>
+  return html`<div class="a-page"><div class="a-pagehead"><div><h2>Channels</h2><p class="mu">Where alerts go. A channel that is the default for a level is connected to the rules of that level.</p></div></div>
     ${CHANNELS.length ? CHANNELS.map(hubChanRowHTML) : html`<p class="mu a-none">No channel yet, so nobody is told when a rule fires.${CAN_WRITE ? ' Start with ntfy on your phone.' : ''}</p>`}</div>`;
 }
 
@@ -448,7 +448,7 @@ function openHubChannel(id, back = closeModal){
       run: async () => {
         const {affected_rules} = await hubWrite('DELETE', `/channels/${id}`);
         const lost = affected_rules.filter(r => r.left_without_channel && alone.some(a => a.id === r.id));
-        closeModal({focus: '#view [data-act=newchan]'});
+        closeModal({focus: '#top [data-act=newchan]'});
         toast(lost.length ? `Deleted ${old.name}. No channel now: ${lost.map(r => r.name).join(', ')}` : `Deleted ${old.name}`, {duration: lost.length ? 12000 : 3600});
       }});
   }

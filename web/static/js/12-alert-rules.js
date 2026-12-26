@@ -158,6 +158,17 @@ function chipHTML(t){
   if (t.t) return html`<span class="ach${t.m ? ' mono' : ''}">${t.t}</span>`;
   return html`<label class="ach ed"><input data-chip="${t.k}" id="chip-${t.k}" type="text" inputmode="decimal" value="${t.v}" size="${String(t.v).length}" aria-label="${CHIP_SAY[t.k] ?? unitOf(t, 2)}" spellcheck="false" autocomplete="off"${readOnly() || !CAN_WRITE ? ' readonly' : ''}><span>${unitOf(t)}</span></label>`;
 }
+function sentHTML(sent){
+  const end = /^[.,]$/, last = t => typeof t === 'string' && !/^[.,\n]$/.test(t) ? t.split(' ').at(-1) : '';
+  return sent.map((t, i) => {
+    if (typeof t !== 'string'){
+      const lead = last(sent[i - 1]);
+      return html` <span class="a-unit">${lead ? html`<span class="s-w">${lead} </span>` : ''}${chipHTML(t)}${end.test(sent[i + 1]) ? chipHTML(sent[i + 1]) : ''}</span>`;
+    }
+    const rest = typeof sent[i + 1] === 'object' && last(t) ? t.slice(0, -last(t).length).trimEnd() : t;
+    return end.test(t) || !rest ? '' : [i && t !== '\n' && sent[i - 1] !== '\n' ? ' ' : '', chipHTML(rest)];
+  });
+}
 function btHTML(r){
   if (r.logq){
     const ls = logHits(r.logq), n = lineCount(ls);
@@ -214,7 +225,7 @@ function aDetHTML(r){
       <div class="amenu" role="menu" ${AL.menu ? '' : 'hidden'}>${amenuItems(r)}</div></span>
       <button class="ghost btn" data-act="aedit" data-arg="${r.id}">Edit</button>
       <button class="ghost btn" data-act="adup" data-arg="${r.id}">Duplicate</button><span class="sp"></span><button class="a-sw btn" data-act="atoggle" data-arg="${r.id}" role="switch" aria-checked="${r.on}" aria-label="${r.on ? 'Turn off' : 'Turn on'} this rule"><i></i></button></div>
-    <div class="a-sent-ed" id="asent">${r.sent.map((t, i) => [i && !/^[.,\n]$/.test(t) && r.sent[i - 1] !== '\n' ? ' ' : '', chipHTML(t)])}</div>
+    <div class="a-sent-ed" id="asent">${sentHTML(r.sent)}</div>
     <p class="a-err" id="aerr" hidden></p>
     ${guardHTML(r)}
     ${btHTML(r)}
@@ -275,7 +286,7 @@ function sendTest(id){
   }, lo + Math.random() * (hi - lo));
 }
 function aChanHTML(){
-  return html`<div class="a-page"><div class="a-pagehead"><div><h2>Channels</h2><p class="mu">Where alerts go. Each urgency has a default channel; a rule that would notify no one cannot be saved.</p></div><button class="ghost btn" data-act="newchan">${I.plus}Add channel</button></div>
+  return html`<div class="a-page"><div class="a-pagehead"><div><h2>Channels</h2><p class="mu">Where alerts go. Each urgency has a default channel; a rule that would notify no one cannot be saved.</p></div></div>
     ${CHANNELS.map(c => html`<div class="a-mrow a-chan" data-ch="${c.id}"><div><b>${c.name}</b><span class="mu">${c.desc}</span></div><div class="a-res">${chanResHTML(c)}</div><div>${chanBtnHTML(c)}</div>${chanHistHTML(c)}</div>`)}
     <h3 class="a-sub">hostwatch itself</h3>
     <div class="a-mrow"><div><b>Heartbeat to healthchecks.io</b><span class="mu">Every 5 min. If it stops, healthchecks.io emails you, so a dead hostwatch is never silent.</span></div><div><span class="mu">Last ping</span><span class="mono">14:09:00</span></div><div></div></div>${aSavedHTML()}</div>`;

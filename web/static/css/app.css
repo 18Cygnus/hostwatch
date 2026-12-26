@@ -194,7 +194,7 @@ html.still::view-transition-group(*),html.still::view-transition-old(*),html.sti
 [data-side=collapsed] .side-foot{flex-direction:column;gap:6px;padding:12px 0 2px}
 [data-side=collapsed] .side-foot .who{display:none}
 [data-side=collapsed] .side-foot .av{order:3;margin-top:4px}
-[data-side=collapsed] .side-foot .tune-btn{margin-left:0}
+[data-side=collapsed] .side-foot .tune-btn{margin:0}
 /* Collapsed open-host indicator: one design. The host becomes a tile nested under Overview, joined by a short stem.
    Here (on the host) it is filled like any current page; elsewhere it stays quiet and takes you back. */
 .rail-host{position:relative;display:grid;place-items:center;width:30px;height:28px;margin:6px auto 6px;border-radius:8px;background:var(--raise);color:var(--muted)}
@@ -291,7 +291,7 @@ html.tune-nav .side .rail-host{outline:1.5px dashed color-mix(in srgb,var(--acce
 @media (hover:hover) and (pointer:fine){.tw-sch:not([aria-pressed=true]):hover,.tw-hint:not([aria-pressed=true]):hover,.tw-x:hover,.tw-foot button:hover{background:var(--hover);color:var(--text)}}
 /* While the pointer or focus is in Navigation, outline the sidebar button that section changes */
 html.tune-nav .side .nav-i[data-arg=overview],html.tune-nav .side .subnav span{outline:1.5px dashed color-mix(in srgb,var(--accent) 70%,transparent);outline-offset:2px}
-.side-foot .tune-btn{margin-left:auto}
+.side-foot .tune-btn{margin:0 4px 0 auto}
 .side-foot .tune-btn+.theme-btn{margin-left:0}
 .tune-btn[aria-expanded=true]{color:var(--accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent);background:var(--accent-soft)}
 .set-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px}
@@ -311,7 +311,7 @@ html.tune-nav .side .nav-i[data-arg=overview],html.tune-nav .side .subnav span{o
 .scope-i[aria-pressed=true]{background:var(--raise);color:var(--text)}
 .scope-i[aria-pressed=true]::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);margin-left:-2px}
 @media (hover:hover) and (pointer:fine){.nav-i:not([aria-current=page]):hover,.scope-i:hover{background:var(--hover);color:var(--text)}.theme-btn:hover{color:var(--text);background:var(--hover)}}
-.side-foot{margin-top:auto;display:flex;align-items:center;gap:10px;padding:12px 6px 2px;border-top:1px solid var(--line)}
+.side-foot{margin-top:auto;display:flex;align-items:center;gap:6px;padding:12px 0 2px;border-top:1px solid var(--line)}
 .av{width:28px;height:28px;border-radius:50%;background:var(--raise);display:grid;place-items:center;font-size:11px;font-weight:600;color:var(--muted);flex:none}
 .side-foot .who{font-size:12.5px;line-height:1.3;min-width:0}.side-foot .who .team{display:block;font-weight:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.side-foot .who .nobody{color:var(--warn-ink)!important}.side-foot .who span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.side-foot .who span{display:block;color:var(--faint);font-size:11.5px}
 .theme-btn{flex:none;margin-left:auto;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
@@ -334,7 +334,7 @@ html.tune-nav .side .nav-i[data-arg=overview],html.tune-nav .side .subnav span{o
 
 /* Page controls in the top bar share the host header's 34px control height */
 .top-acts{display:flex;align-items:center;gap:8px}
-.top-acts .ghost svg{width:14px;height:14px}
+.top-acts .ghost svg{width:14px;height:14px}.top-acts .atabs~.primary{min-width:128px;justify-content:center}
 .top-acts .live-btn{height:34px;border-radius:10px}   /* same 34px row as the seg and the primary button */
 .kbd{font-family:'JetBrains Mono',monospace;font-size:10.5px;padding:1px 5px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--line-2);color:var(--faint)}
 .view{flex:1;min-height:0;overflow:auto}.view:focus{outline:none}
@@ -534,10 +534,8 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .ev time{color:var(--faint);font-size:11.5px}
 
 /* ───────── Incidents (triage) ───────── */
-.split2{display:grid;grid-template-columns:clamp(300px,40%,340px) minmax(0,1fr);height:100%}   /* 340 on desktop; the inbox gives way first on a tablet */
+.split2{display:grid;grid-template-columns:clamp(300px,100% - 230px,340px) minmax(0,1fr);height:100%}.ilist .tabs button{padding:0 2px;gap:5px}
 .ilist{border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:auto;container:ilist/inline-size}
-.tabs .t-s{display:none}
-@container ilist (max-width: 340px){.ilist .tabs button{padding:0 8px}.ilist .tabs .t-l{display:none}.ilist .tabs .t-s{display:inline}}
 .health{margin:16px 16px 6px;padding:14px 16px 14px;border-radius:14px;background:var(--bg);box-shadow:var(--neu-raise-sm)}
 .health .row{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;color:var(--muted);margin-bottom:10px}
 .health .row b{color:var(--text);font-weight:500}
@@ -751,6 +749,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .u-run[aria-busy=true]{cursor:progress;color:var(--muted)}
 .udet .facts.u-facts{margin:0;gap:28px}
 .u-facts .fact .v{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (max-width:480px){.udet .facts.u-facts:has(>:nth-child(4)){display:grid;grid-template-columns:1fr 1fr;gap:14px 28px}}
 .warn-ink{color:var(--warn-ink)}.a-mrow .warn-ink{font-size:12px}
 .u-chart .row{flex-direction:column;align-items:flex-start;gap:6px}
 .u-chart .legend{display:flex;gap:16px;font-size:12px;color:var(--muted);white-space:nowrap}
@@ -895,6 +894,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .u-acts .ghost[disabled]{opacity:.45;cursor:not-allowed}
 .a-sent-ed{font-size:14px;line-height:30px;color:var(--body)}
 .a-sent-ed .s-w{margin-right:1px}
+.a-unit{display:inline-flex;align-items:baseline;max-width:100%}.a-unit>.s-w{white-space:pre}.a-unit>.ach{min-width:0;position:relative;top:-1px}.a-unit{line-height:24px}.a-unit>.ach+.s-w{align-self:flex-end;margin-bottom:1px}
 .ach{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:7px;background:var(--raise);box-shadow:inset 0 0 0 1px var(--line-2);font-size:13px;font-weight:500;color:var(--text);vertical-align:1px}
 .a-sent-ed .ach:not(.ed){height:auto;min-height:24px;max-width:100%;line-height:24px;overflow-wrap:anywhere}
 .ach.ed{cursor:text;transition:box-shadow 120ms ease}
@@ -910,11 +910,12 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .a-key{display:flex;gap:16px;margin-top:6px;font-size:11.5px}.a-key span{display:inline-flex;align-items:center;gap:6px}
 .a-key i{display:inline-block;width:12px;height:2px;border-radius:1px}.a-key .k-cl{background:repeating-linear-gradient(90deg,var(--faint) 0 4px,transparent 4px 7px)}
 .a-urg{width:100%}.a-urg .btn{flex:1;justify-content:center;text-align:center}
-.a-dest{display:flex;flex-direction:column;gap:3px;margin-top:10px;font-size:13px}.a-dest .mu{font-size:12px}
+.a-dest{display:flex;flex-direction:column;gap:3px;margin-top:10px;font-size:13px}.a-dest .mu{font-size:12px}#ch-result:empty{margin-top:-14px}
 .a-opts{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:12.5px;color:var(--muted)}
 .a-todo{white-space:pre-wrap;font-size:13px;line-height:1.6;color:var(--body);padding:10px 12px;border-radius:10px;background:var(--raise)}
 .a-todo .mono{font-size:12px;color:var(--text)}
 .a-guard,.a-dest,.m-warn,.m-err,.m-info{overflow-wrap:anywhere}.m-chk,.m-chk span,.set-lbl{min-width:0;overflow-wrap:anywhere}.set-row>.ghost{flex:none;white-space:nowrap}@media (max-width:640px){@container ulist (max-width: 520px){.arow{height:auto;min-height:50px;padding-block:7px}.a-name b{white-space:normal}.a-nm,.a-last{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}}}
+@media (max-width:480px){#re-ch{flex-direction:column}}
 .u-sec h3 .mu{font-weight:400;font-size:12px;margin-left:6px}
 /* Maintenance and Channels */
 .a-page{flex:1;min-height:0;overflow:auto;padding:22px 24px 40px;max-width:980px}
@@ -1244,7 +1245,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
   .top .crumb{font-size:13.5px}
   .top-acts{gap:6px}
   .top-acts .seg{display:none}
-  .top:has(.atabs){flex-wrap:wrap;padding-top:calc(env(safe-area-inset-top,0px) + 7px)}.top:has(.atabs) .crumb{margin-right:auto}.top:has(.atabs) .top-acts{display:contents}
+  .top:has(.atabs){flex-wrap:wrap;padding-top:calc(env(safe-area-inset-top,0px) + 7px)}.top:has(.atabs) .crumb{flex:1 1 0}.top:has(.atabs) .top-acts{display:contents}
   .top-acts .seg.atabs{display:flex;order:1;flex:1 0 100%;margin-bottom:8px}.top-acts .seg.atabs .btn{flex:1;justify-content:center;text-align:center}
   .mnav{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--side);padding:4px 6px calc(6px + env(safe-area-inset-bottom,0px));z-index:30}
   .mnav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:46px;border-radius:10px;font-size:10.5px;color:var(--muted);position:relative}
@@ -1288,7 +1289,7 @@ body:has(>.gate:not([hidden]))>:not(.gate){display:none!important}
 :where(.gate) code{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11.5px;color:var(--body);overflow-wrap:anywhere}
 .gate .gate-key{font-size:14px;line-height:1.75;letter-spacing:.04em}
 .gate-row{display:flex;gap:8px;flex-wrap:wrap}
-.gate .m-sec{position:relative}
+.gate .m-sec{position:relative}#g-password[aria-invalid=true]~p:not(.m-ferr){display:none}
 .gate-show{position:absolute;right:0;top:0;font-size:12px;line-height:16px;color:var(--muted)}
 .gate .gate-wide{justify-content:center;width:100%;min-height:34px}
 @media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}.m-body summary{padding:14px 0}.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}}
@@ -1330,4 +1331,3 @@ button.step-tick::after{content:"";position:absolute;inset:0}
 .cmd:active code{background:var(--line)}
 .sys.poll{display:none;border-bottom-color:var(--line);background:var(--bg);color:var(--muted)}
 @media (max-width:640px){.sys.poll{display:block}.sys.poll b{color:inherit;font-weight:400}}
-@container ilist (max-width: 370px){.ilist .tabs.tight button{padding:0 6px;gap:5px}.ilist .tabs.tight .t-l{display:none}.ilist .tabs.tight .t-s{display:inline}}

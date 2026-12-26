@@ -373,6 +373,10 @@ test('FR_USER_02 an invited person joins in the browser and the token stays out 
   await guest.getByLabel('Password', { exact: true }).fill('short');
   await guest.getByRole('button', { name: 'Create account' }).click();
   await expect(guest.locator('#g-password-err')).toHaveText('Must be 12 to 128 characters.');
+  await expect(guest.getByLabel('Password', { exact: true })).toHaveAttribute('aria-describedby', 'g-password-err');
+  await expect(guest.getByText('12 to 128 characters.', { exact: true })).toBeHidden({ timeout: 1000 });
+  await guest.getByLabel('Password', { exact: true }).fill('s');
+  await expect(guest.getByText('12 to 128 characters.', { exact: true })).toBeVisible();
   await guest.getByLabel('Password', { exact: true }).fill(password);
   await guest.getByRole('button', { name: 'Create account' }).click();
   await overview(guest);
