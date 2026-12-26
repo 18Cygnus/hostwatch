@@ -945,3 +945,27 @@ func TestFR_ALERT_05_L8_AfterMarkResolvedASmallMountGoneDoesNotSilenceTheNextFul
 	w.wait(10 * time.Minute)
 	w.want("SELECT status || ' ' || note FROM incidents ORDER BY rowid", "resolved Mount: /data", "open Mount: /var")
 }
+
+func TestFR_ALERT_08_S3_AForecastThatCannotYetBeMadeAfterAStopConfirmsNothingForAnHour(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.filling("web", 76, 6)
+	w.grow(h, 10*time.Minute, 6)
+	id := w.column("SELECT id FROM incidents WHERE rule_kind = 'disk_forecast'")[0]
+	if !w.engine.Firing(id) {
+		t.Fatal("firing while it grows")
+	}
+	w.clock.Advance(8 * time.Hour)
+	w.restart()
+	h.due = w.clock.Elapsed()
+	w.wait(10 * time.Minute)
+	if w.engine.Firing(id) {
+		t.Error("confirmed without a forecast", w.noData())
+	}
+	h.up = false
+	w.wait(55 * time.Minute)
+	if !w.engine.Firing(id) {
+		t.Error("an alert that can never be judged again is still said", w.noData())
+	}
+}

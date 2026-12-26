@@ -311,6 +311,8 @@ func (e *Engine) confirms(p *pass, r Rule, s subject, v verdict) bool {
 		return v == breach
 	case r.Kind == string(HostRebooted):
 		return true
+	case r.Kind == string(DiskForecast) && v == noData:
+		return p.now-e.startAt >= forecastPoints*time.Minute
 	case r.Kind == string(CheckFailing):
 		return v != calm && s.check.Failures > 0
 	}
