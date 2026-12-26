@@ -263,7 +263,7 @@ func TestFR_BACKUP_07_PreUpgradeHook(t *testing.T) {
 	t.Run("not called", func(t *testing.T) {
 		calls = 0
 		mustOpenFS(t, Options{Dir: t.TempDir(), PreUpgrade: counting}, withMigrations(t, next))
-		mustOpenFS(t, Options{Dir: seedDir(t, true), PreUpgrade: counting}, withMigrations(t, nil))
+		mustOpenFS(t, Options{Dir: seedDir(t, true), PreUpgrade: counting, PreMetrics: counting}, withMigrations(t, nil))
 		mustOpenFS(t, Options{Dir: seedDir(t, false), PreUpgrade: counting}, withMigrations(t, next))
 		if calls != 0 {
 			t.Fatalf("%d calls on a fresh, current or unconfigured database", calls)
@@ -327,7 +327,7 @@ func TestFR_BACKUP_07_PreUpgradeHook(t *testing.T) {
 	t.Run("a change only in metrics.db is backed up first, once", func(t *testing.T) {
 		calls = 0
 		dir := seedDir(t, true)
-		mustOpenFS(t, Options{Dir: dir, PreUpgrade: func(ctx context.Context, f File) error {
+		mustOpenFS(t, Options{Dir: dir, PreMetrics: func(ctx context.Context, f File) error {
 			calls++
 			var configured int
 			if err := f.Reader.Do(ctx, func(tx *Tx) error {
@@ -344,7 +344,7 @@ func TestFR_BACKUP_07_PreUpgradeHook(t *testing.T) {
 
 	t.Run("a change in both is backed up once", func(t *testing.T) {
 		calls = 0
-		mustOpenFS(t, Options{Dir: seedDir(t, true), PreUpgrade: counting}, withMigrations(t, next))
+		mustOpenFS(t, Options{Dir: seedDir(t, true), PreUpgrade: counting, PreMetrics: counting}, withMigrations(t, next))
 		if calls != 1 {
 			t.Fatal(calls)
 		}
@@ -352,7 +352,7 @@ func TestFR_BACKUP_07_PreUpgradeHook(t *testing.T) {
 
 	t.Run("an unconfigured hub is not backed up for metrics.db", func(t *testing.T) {
 		calls = 0
-		mustOpenFS(t, Options{Dir: seedDir(t, false), PreUpgrade: counting}, withMigrations(t, metricsOnly))
+		mustOpenFS(t, Options{Dir: seedDir(t, false), PreMetrics: counting}, withMigrations(t, metricsOnly))
 		if calls != 0 {
 			t.Fatal(calls)
 		}
@@ -363,7 +363,7 @@ func TestFR_BACKUP_07_PreUpgradeHook(t *testing.T) {
 		old := slog.Default()
 		defer slog.SetDefault(old)
 		slog.SetDefault(slog.New(slog.NewTextHandler(&said, nil)))
-		db := mustOpenFS(t, Options{Dir: seedDir(t, true), PreUpgrade: func(context.Context, File) error {
+		db := mustOpenFS(t, Options{Dir: seedDir(t, true), PreMetrics: func(context.Context, File) error {
 			return errors.New("disk full")
 		}}, withMigrations(t, metricsOnly))
 		if count(t, db.Metrics, "added") != 0 || strings.Count(said.String(), "level=WARN") != 1 || !strings.Contains(said.String(), "disk full") {
@@ -376,7 +376,7 @@ func TestFR_BACKUP_07_PreUpgradeHook(t *testing.T) {
 		before := state(t, dir, "metrics")
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		_, err := open(ctx, Options{Dir: dir, PreUpgrade: func(context.Context, File) error {
+		_, err := open(ctx, Options{Dir: dir, PreMetrics: func(context.Context, File) error {
 			cancel()
 			return errors.New("interrupted backup")
 		}}, withMigrations(t, metricsOnly))

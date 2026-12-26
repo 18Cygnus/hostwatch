@@ -142,24 +142,40 @@ func (s *Service) Start(ctx context.Context, userID string, also func(*sqlitex.T
 }
 
 func (s *Service) PreUpgrade(ctx context.Context) error {
+	folder, err := s.beforeUpgrade(ctx, false)
+	if err != nil && folder != "" {
+		return fmt.Errorf("%w; %s", err, s.advice(err, folder))
+	}
+	return err
+}
+
+func (s *Service) PreMetrics(ctx context.Context) error {
+	_, err := s.beforeUpgrade(ctx, true)
+	return err
+}
+
+func (s *Service) beforeUpgrade(ctx context.Context, mustAnswer bool) (folder string, err error) {
 	s.Recover(ctx)
 	plan, err := s.plan(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !plan.PreUpgrade {
 		s.log.Warn("the backup before an upgrade is switched off, migrating without it")
-		return nil
+		return "", nil
 	}
-	defer s.sayWhileWaiting(s.resolve(plan.LocalDir))()
+	folder = s.resolve(plan.LocalDir)
+	if mustAnswer {
+		if _, answers := answered(s, folder, func() error { _, err := os.Lstat(filepath.Join(folder, s.process)); return err }); !answers {
+			return folder, fmt.Errorf("%s does not answer: is its disk or network share connected?", folder)
+		}
+	}
+	defer s.sayWhileWaiting(folder)()
 	run, err := s.begin(ctx, "pre_upgrade", nil, nil)
 	if err == nil {
 		err = s.finish(ctx, run)
 	}
-	if err != nil {
-		return fmt.Errorf("%w; %s", err, s.advice(err, s.resolve(plan.LocalDir)))
-	}
-	return nil
+	return folder, err
 }
 
 func (s *Service) sayWhileWaiting(folder string) (stop func()) {

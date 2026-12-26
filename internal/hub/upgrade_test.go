@@ -148,7 +148,7 @@ func TestFR_BACKUP_07_2_ARY100_AFailedBackupDoesNotStopAChangeOnlyInMetrics(t *t
 		t.Fatal(err)
 	}
 	said := logs.String()
-	if strings.Count(said, "upgraded without it") != 1 || !strings.Contains(said, "folder_missing") {
+	if strings.Count(said, "upgraded without it") != 1 || !strings.Contains(said, "folder_missing") || strings.Contains(said, "the version you had before") {
 		t.Fatal(said)
 	}
 }

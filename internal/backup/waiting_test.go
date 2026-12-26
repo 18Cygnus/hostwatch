@@ -67,3 +67,30 @@ func TestFR_BACKUP_02_V9_ADiskThatIsGoneButStillMountedIsAMissingFolder(t *testi
 		})
 	}
 }
+
+func TestFR_BACKUP_07_2_ARY100_AFolderThatHangsDoesNotHoldUpAChangeOnlyInMetrics(t *testing.T) {
+	previous := patience
+	patience = 100 * time.Millisecond
+	defer func() { patience = previous }()
+	w := newWorld(t)
+	disk := t.TempDir()
+	w.into(disk)
+	hanging, release := make(chan struct{}), make(chan struct{})
+	defer close(release)
+	go answered(w.s, disk, func() bool { close(hanging); <-release; return true })
+	<-hanging
+	before := scalar[int](w, "SELECT count(*) FROM backup_runs")
+	done := make(chan error, 1)
+	go func() { done <- w.s.PreMetrics(t.Context()) }()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), disk+" does not answer") || strings.Contains(err.Error(), "version") {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("it waits for the folder")
+	}
+	if after := scalar[int](w, "SELECT count(*) FROM backup_runs"); after != before {
+		t.Fatal(before, after)
+	}
+}

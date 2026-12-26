@@ -3,8 +3,10 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -12,9 +14,11 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/fstest"
 	"time"
 	"unsafe"
 
+	"github.com/18cygnus/hostwatch/internal/store/migrations"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
@@ -128,6 +132,43 @@ func noPassword(t *testing.T, texts ...string) {
 			if strings.Contains(text, secret) {
 				t.Error("a password or its hash is shown: ", text)
 			}
+		}
+	}
+}
+
+func TestFR_BACKUP_07_1_ARY100_ACommandBeforeTheFirstStartOfANewVersionBacksUpToo(t *testing.T) {
+	s := setUpHub(t)
+	for _, name := range []string{"metrics.db", "metrics.db-wal", "metrics.db-shm"} {
+		if err := os.Remove(filepath.Join(s.data, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal(err)
+		}
+	}
+	released := fstest.MapFS{}
+	for _, pattern := range []string{"hostwatch/*.sql", "metrics/0001_*.sql"} {
+		names, err := fs.Glob(migrations.FS, pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range names {
+			data, err := fs.ReadFile(migrations.FS, name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			released[name] = &fstest.MapFile{Data: data}
+		}
+	}
+	db, err := sqlitex.Open(t.Context(), sqlitex.Options{Dir: s.data, Migrations: released})
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	const made = "SELECT coalesce(group_concat(trigger || ' ' || status), '') FROM backup_runs"
+	for range 2 {
+		if code, out, errb := s.run(t, nextPw+"\n", resetArgs("ada@example.test")...); code != 0 {
+			t.Fatal(code, out, errb)
+		}
+		if got := column(t, s.data, made); got != "pre_upgrade ok" {
+			t.Fatal(got)
 		}
 	}
 }

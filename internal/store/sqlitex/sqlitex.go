@@ -42,6 +42,7 @@ type Options struct {
 	Readers      int
 	ResetMetrics bool
 	PreUpgrade   func(context.Context, File) error
+	PreMetrics   func(context.Context, File) error
 	Migrations   fs.FS
 }
 
@@ -141,8 +142,8 @@ func open(ctx context.Context, o Options, fsys fs.FS) (_ *DB, err error) {
 		return nil, fmt.Errorf("hostwatch.db: %w", err)
 	}
 	db.Hostwatch.Writer.lock = db.lock
-	if !backedUp && o.PreUpgrade != nil && behind(ctx, metricsPath, metrics) {
-		if err := backUpConfigured(ctx, db.Hostwatch.Writer, hostwatchPath, hostwatch, o.PreUpgrade); err != nil {
+	if !backedUp && o.PreMetrics != nil && behind(ctx, metricsPath, metrics) {
+		if err := backUpConfigured(ctx, db.Hostwatch.Writer, hostwatchPath, hostwatch, o.PreMetrics); err != nil {
 			slog.Warn("the backup before the upgrade failed, metrics.db is upgraded without it", "error", err)
 		}
 	}
