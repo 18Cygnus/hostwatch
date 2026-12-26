@@ -61,13 +61,13 @@ let mIncOpen = false;
 const isMobile = () => matchMedia('(max-width: 640px)').matches;
 function go(hash){ if (location.hash === hash) route(); else location.hash = hash; }
 let routedHash = '';
-function route(){
-  if (!routable()){ render(); return; }
+function route(arrived){
+  if (!routable()){ closeModal({instant: true}); render(); return; }
   routedHash = location.hash;
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   const r = parts.join('/') === 'settings/backups' && !DEMO ? 'backups' : parts[0] || 'overview';
   const prevHost = S.host, prevRoute = S.route;
-  if (modalOpen()) closeModal({instant: true});   // Back/Forward or a link: the page under it is about to change (B13)
+  if (!arrived && modalOpen()) closeModal({instant: true});   // Back/Forward or a link: the page under it is about to change (B13)
   S.route = ['overview','incidents','logs','uptime','alerts','settings','backups'].includes(r) && !PENDING.has(r) ? r : 'overview';
   if (prevRoute === 'backups' && S.route !== 'backups') leaveBackups();
   if (S.route === 'overview'){

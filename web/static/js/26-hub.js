@@ -55,7 +55,7 @@ function paintStore(){
   if (same && !held && patchBackups()){ paintedScreen = s.screen; syncStatusBar(); return; }
   painted = frame;
   if (deleted){ LAST.overview = '#/overview'; toast(`${deleted} was deleted`); }
-  deleted && S.route === 'overview' || s.phase === 'ready' && paintedPhase !== 'ready' ? route() : render();
+  deleted && S.route === 'overview' || s.phase === 'ready' && paintedPhase !== 'ready' ? route(!deleted) : render();
   paintedPhase = s.phase;
   paintedScreen = s.screen;
 }
