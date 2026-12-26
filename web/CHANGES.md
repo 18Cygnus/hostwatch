@@ -267,6 +267,7 @@ ARY-91, S2: the grey hint of the password field is not shown while that field sh
 +.sub .held{display:inline-flex;align-items:center;gap:5px;color:var(--text)}
 +.amute-wrap[data-for]>.btn{min-width:88px;justify-content:center}.amute-wrap[data-for]>.btn svg{width:13px;height:13px;transform:rotate(90deg);margin-left:2px}
 +.actbar:has(>.steady){gap:16px}.actbar .who .held{display:block;color:var(--text)}.actbar .steady{flex:none;align-self:flex-end}.actbar .steady>.btn{white-space:nowrap}
++.top-acts .atabs~.primary[data-act=newwin]{padding:0 8px}
 +.actbar .amenu{top:auto;bottom:calc(100% + 6px);transform-origin:bottom left}.actbar .btns .amenu .btn{flex:none;justify-content:flex-start;min-height:0}
 +button.as-i{color:inherit}.as-qe{margin-left:-12px}button.as-hb{display:inline-flex;align-items:center;gap:6px}
 +.a-when{display:flex;flex-direction:column;gap:2px;margin-top:6px}.amenu p.amenu-was{margin:4px 10px 6px;padding:0;border:0;color:var(--body)}.as-v{color:var(--muted)}.m-when{display:grid;grid-template-columns:minmax(0,1fr) 76px;gap:6px}.m-stack{display:flex;flex-direction:column;gap:14px}.m-stack[hidden]{display:none}
