@@ -64,13 +64,18 @@ func (s *Service) Retry() {
 func (s *Service) upload(ctx context.Context, timers clock.Timers) {
 	var notBefore time.Duration
 	wait := firstRetry
+	var next <-chan time.Time
 	for {
+		if next == nil {
+			next = timers.After(tick)
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-s.again:
 			notBefore, wait = 0, firstRetry
-		case <-timers.After(tick):
+		case <-next:
+			next = nil
 		}
 		if timers.Elapsed() < notBefore {
 			continue
