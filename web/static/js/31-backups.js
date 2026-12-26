@@ -216,7 +216,7 @@ function backupHeadHTML(){
 function drawBackups(view){
   if (!offers('backups') || !BK.data) return setHTML(view, backupsInsteadHTML());
   if (!view.querySelector('.bk')) setHTML(view, html`<div class="settings bk"><div class="set-wrap">${Object.keys(BACKUP_PARTS).map(id => html`<div id="${id}"></div>`)}</div></div>`);
-  const held = ['bk-say', 'bk-s3'].map(id => document.getElementById(id)).map(box => [box, backupRunning() ? box.offsetHeight : 0]);
+  const held = ['bk-say', 'bk-s3'].map(id => document.getElementById(id)).map(box => [box, backupRunning() ? box.getBoundingClientRect().height : 0]);
   for (const [id, part] of Object.entries(BACKUP_PARTS)){
     const box = document.getElementById(id), next = part();
     if (BK.drawn.get(box) === String(next)) continue;
