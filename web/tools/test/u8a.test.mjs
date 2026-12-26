@@ -427,7 +427,7 @@ test('FR_ALERT_13 U8a_19 the page does not repeat itself in a banner, other page
 test('FR_BACKUP_09 U8a_20 the last good one is one that can still be used', async (t) => {
   const older = (more) => run('1', { started_at: at(-50 * HOUR), finished_at: at(-50 * HOUR), ...more });
   const a = await open(t, { runs: [failed('2', 'disk_full'), older({ error: 'verify_failed' })] });
-  assert.match(a.said(), /No earlier backup can be used now\./);
+  assert.match(a.said(), /No earlier backup on this hub can be used now\./);
   a.hub.runs = [failed('2', 'disk_full'), run('1', { downloadable: false }), older()];
   a.changed();
   await until(() => /The last good one finished on /.test(a.said()), a.said);

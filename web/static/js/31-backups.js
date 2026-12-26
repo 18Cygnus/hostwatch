@@ -94,7 +94,7 @@ function backupState(){
   const {settings} = BK.data, runs = pastRuns(), ahead = runs.length < BK.data.runs.length;
   const [latest] = runs, good = runs.find(r => r.status === 'ok'), usable = runs.find(r => r.downloadable && r.error !== 'verify_failed');
   const last = good ? `Last backup finished ${backupSaid(good.finished_at)}.` : '';
-  const had = usable ? `The last good one finished ${backupSaid(usable.finished_at)}.` : good ? 'No earlier backup can be used now.' : ahead ? 'The earlier ones are dated in the future.' : 'There is no earlier backup.';
+  const had = usable ? `The last good one finished ${backupSaid(usable.finished_at)}.` : good ? 'No earlier backup on this hub can be used now.' : ahead ? 'The earlier ones are dated in the future.' : 'There is no earlier backup.';
   const wrong = (say, step, more) => ({icon: ICON.warn, say, step, more}), running = runs.find(r => r.status === 'running');
   if (running && hubNow() - Date.parse(running.started_at) > BACKUP_STUCK_MS) return wrong(`A backup started ${backupSaid(running.started_at)} and has not finished.`,
     'Does the disk or network share of the backup folder answer? Connect it again. If this stays, restart the hub.', had);

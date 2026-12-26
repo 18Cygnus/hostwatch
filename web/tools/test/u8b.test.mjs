@@ -282,3 +282,9 @@ test('FR_BACKUP_09 U8b_K3 a backup whose copy failed is still a good one on the 
   const a = await open(t, { settings: lastError('disk_full'), runs: [run('3', { status: 'failed', error: 'disk_full', downloadable: false }), broke('2', 'timeout', ago(26)), copied('1', 98)] });
   assert.equal(a.app.run('backupState().more').split('. ')[1], `The last good one finished ${a.app.run(`backupSaid(${JSON.stringify(ago(26).finished_at)})`)}.`);
 });
+
+test('FR_BACKUP_05 U8b_K2 with every file gone from the hub, the copy in S3 is not said to be unusable', async (t) => {
+  const a = await open(t, { settings: on, runs: [copied('1', 2, { downloadable: false })] });
+  assert.match(a.text('#bk-say'), /No earlier backup on this hub can be used now\./);
+  assert.match(copy(a), /^The last copy to reach S3 is the backup made /);
+});
