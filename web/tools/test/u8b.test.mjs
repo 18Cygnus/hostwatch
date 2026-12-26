@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { at } from './fakehub.mjs';
 import { until } from './harness.mjs';
-import { HOUR, open, run } from './fakebackups.mjs';
+import { HOUR, open, pause, run } from './fakebackups.mjs';
 
 const root = path.join(import.meta.dirname, '../../..');
 const goSources = (dir) => readdirSync(path.join(root, dir)).filter((f) => f.endsWith('.go') && !f.endsWith('_test.go')).map((f) => readFileSync(path.join(root, dir, f), 'utf8')).join('\n');
@@ -222,6 +222,7 @@ test('FR_ALERT_13 U8b_K6 the copy is not called stale while the hub does not, or
   a.hub.runs = [run('2', { status: 'failed', error: 'disk_full', downloadable: false }), copied('1', 2)];
   a.changed();
   await until(() => a.app.run('STORE.state.hub.backup.stale') && /Last backup failed/.test(a.said()) && /backup made (today|yesterday)/.test(copy(a)), () => a.said());
+  await pause(200);
   assert.equal(a.$('#bk-s3 .si.warn'), null);
 });
 
