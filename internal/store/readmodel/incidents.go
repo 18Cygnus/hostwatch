@@ -42,7 +42,7 @@ const incidentObject = `json_object('id', i.id,
 	'resolve_reason', i.resolve_reason,
 	'muted_until', (SELECT strftime(` + rfc3339 + `, max(q.ends_at), 'unixepoch') FROM silences q
 		WHERE coalesce(q.rule_id, i.rule_id) IS i.rule_id AND coalesce(q.host_id, i.host_id) IS i.host_id
-			AND coalesce(q.incident_id, i.id) = i.id AND q.ended_at IS NULL AND q.starts_at <= ?1 AND q.ends_at > ?1
+			AND coalesce(q.incident_id, i.id) = i.id AND q.ended_at IS NULL AND q.ends_at > ?1
 			AND i.status <> 'resolved'),
 	'suppressed_count', (SELECT count(*) FROM incident_events e WHERE e.incident_id = i.id AND e.type = 'held_back'),
 	'reopened_count', i.reopened_count, 'notify_count', i.notify_count)`

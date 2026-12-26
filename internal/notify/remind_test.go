@@ -390,7 +390,7 @@ func TestN2_ChildThatReminds(t *testing.T) {
 	if dir == "" {
 		t.Skip("only as a child of the kill test")
 	}
-	s := &sender{queueWorld: openQueueWorld(t, dir), muted: &quiet{}}
+	s := &sender{queueWorld: openQueueWorld(t, dir), muted: &quiet{}, cover: &quiet{}}
 	s.wire()
 	s.d.Dispatch(s.ctx)
 }
@@ -434,7 +434,7 @@ func TestFR_ALERT_06_D1_D3_AHubKilledWhileNamingTheOthersRemindsOfEachOnce(t *te
 				t.Fatal("the child was not killed: ", err, string(out))
 			}
 
-			s := &sender{queueWorld: openQueueWorld(t, dir), muted: &quiet{}}
+			s := &sender{queueWorld: openQueueWorld(t, dir), muted: &quiet{}, cover: &quiet{}}
 			file = s.db.Metrics
 			if c.hostwatch {
 				file = s.db.Hostwatch
