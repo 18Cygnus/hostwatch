@@ -71,3 +71,26 @@ func TestFR_INC_01_AReopenedIncidentIsTimedFromWhenItWasReopened(t *testing.T) {
 	w.wait(5 * time.Minute)
 	w.want("SELECT text FROM incident_events WHERE type = 'recovered'", "Recovered. The alert was open for 2m 16s")
 }
+
+func TestFR_INC_01_AStartInTheFutureIsNotKept(t *testing.T) {
+	w := newWorld(t)
+	w.only("host_offline")
+	h := w.host("a")
+	h.up = true
+	w.wait(5 * time.Minute)
+	h.up = false
+	w.metric("UPDATE host_presence SET last_seen_at = ?", w.clock.Now().Add(time.Hour).Unix())
+	w.wait(10 * time.Minute)
+	w.want("SELECT meta_json FROM incident_events WHERE type = 'opened'", "{}")
+}
+
+func TestFR_BACKUP_11_FR_INC_01_AServerARestoredHubNeverHeardHasNoStart(t *testing.T) {
+	w := newWorld(t)
+	w.only("host_offline")
+	w.host("a")
+	w.exec("UPDATE hosts SET created_at = created_at - 1000")
+	w.exec("UPDATE hub_settings SET restored_at = ?, restore_grace_seconds = 60", w.clock.Now().Unix())
+	w.restart()
+	w.wait(20 * time.Minute)
+	w.want("SELECT meta_json FROM incident_events WHERE type = 'opened'", "{}")
+}

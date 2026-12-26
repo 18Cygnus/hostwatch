@@ -380,3 +380,19 @@ func TestFR_ALERT_14_AMessageThatGaveUpIsNotSentAgainAsNew(t *testing.T) {
 	s.minutes(2)
 	want(t, "messages", titlesOf(s.sent()), nil)
 }
+
+func TestFR_ALERT_10_AReopenedAlertIsInTheDigestSinceItWasReopened(t *testing.T) {
+	t.Parallel()
+	s := newQuietSender(t)
+	s.config("UPDATE alert_rules SET urgency = 'today' WHERE id = ?", hostOffline)
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.troubleSince(incident, s.clock.Now().Add(-3*time.Minute))
+	s.minutes(20)
+	s.recover(incident)
+	s.minutes(20)
+	s.reopenIncident(incident)
+	s.until(8*time.Hour + 2*time.Minute)
+	if body := s.last(t).body; !strings.HasPrefix(body, "Since 1 Jan 00:40 UTC: web stopped reporting\n") {
+		t.Fatal(body)
+	}
+}
