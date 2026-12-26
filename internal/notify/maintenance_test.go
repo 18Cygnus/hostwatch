@@ -1,6 +1,7 @@
 package notify_test
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -120,4 +121,41 @@ func TestFR_ALERT_09_L4_8_AChangedTimeZoneMovesTheRunningWindowAtTheNextPass(t *
 	s.config("UPDATE hub_settings SET timezone = 'UTC'")
 	s.minutes(2)
 	want(t, "held again", []string{s.scalar(s.db.Hostwatch, "SELECT held_since IS NOT NULL FROM incidents WHERE id = ?", incident)}, []string{"1"})
+}
+
+func TestFR_ALERT_09_S6_WhatNobodyHeardOfIsNotHeldAfterItRecoveredUnderAWindowThatNeverEnds(t *testing.T) {
+	s := newMuteSender(t)
+	s.plan(storeconfig.Window{Kind: "weekly", Weekdays: 127, StartTime: "00:00", Minutes: 2880})
+	for range 2 {
+		id := s.fire(diskFull, "web", "disk")
+		if err := s.db.Hostwatch.Writer.Do(s.ctx, func(tx *sqlitex.Tx) error {
+			_, err := storeconfig.CloseIncident(s.ctx, tx, id, storeconfig.Closing{Reason: "recovered", Event: "recovered", Text: "Recovered",
+				ActorLabel: "system", At: s.clock.Now()})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		s.minutes(10)
+	}
+	want(t, "resolved, never told, still held",
+		[]string{s.scalar(s.db.Hostwatch, "SELECT count(*) FROM incidents WHERE held_since IS NOT NULL")}, []string{"0"})
+}
+
+func TestFR_ALERT_09_AGroupWindowCoversAChecksAlertByTheGroupOfTheCheck(t *testing.T) {
+	s := newMuteSender(t)
+	s.config("INSERT INTO groups (id, name) VALUES ('grp_00000000000000000000000001', 'prod')")
+	host := s.host("web")
+	s.config("UPDATE hosts SET group_id = 'grp_00000000000000000000000001' WHERE id = ?", host)
+	s.config(`INSERT INTO checks (id, name, type, target, host_id) VALUES ('chk_00000000000000000000000001', 'own', 'icmp', 'example.test', ?)`, host)
+	s.config(`INSERT INTO checks (id, name, type, target, group_id) VALUES ('chk_00000000000000000000000002', 'prod', 'icmp', 'example.test',
+		'grp_00000000000000000000000001')`)
+	window := once(0, 3*time.Hour)
+	window.Affects = `{"rules":"*","hosts":[],"groups":["grp_00000000000000000000000001"]}`
+	for n, title := range []string{"a check of another group", "a check of the group"} {
+		id := s.fire(checkFails, "web", title)
+		s.config("UPDATE incidents SET subject_type = 'check', check_id = ? WHERE id = ?", fmt.Sprintf("chk_%026d", n+1), id)
+	}
+	s.plan(window)
+	s.minutes(5)
+	want(t, "messages", titlesOf(s.sent()), []string{"a check of another group"})
 }
