@@ -89,8 +89,10 @@ test('FR_INC_05 ARY97_6 CPU, memory, forecast, silence, check and certificate ea
   assert.equal(row(fill, filling), '· now 85% used');
 
   const silent = incident('2', { rule: { kind: 'host_offline' }, host: { id: 'hst_tuf', name: 'tuf' }, metric_key: 'heartbeat', threshold: null, observed_value: null, current_at: ago(130), clear_count: 2 });
-  assert.equal(sentence(silent, offline), 'Silent for 2 h 10 min: last heard at 18:35. It clears after 2 reports.');
-  assert.equal(row(silent, offline), '· silent for 2 h 10 min');
+  const gone = { presence: { state: 'offline', last_seen_at: ago(130) }, latest: null };
+  assert.equal(sentence(silent, gone), 'Silent for 2 h 10 min: last heard at 18:35. It clears after 2 reports.');
+  assert.equal(row(silent, gone), '· silent for 2 h 10 min');
+  assert.match(sentence(silent, offline), /^Silent for 50 min: last heard at 19:55\./);
   assert.equal(sentence(silent, online()), 'tuf is reporting again. It clears after 2 reports.');
   assert.equal(row(silent, online()), '· reporting again');
 

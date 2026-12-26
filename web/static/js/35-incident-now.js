@@ -10,7 +10,9 @@ function incidentReading(i, host, result){
     const value = i.mount ? latest?.disks?.find(d => d.mount === i.mount)?.used_pct
       : latest?.[{cpu: 'cpu_pct', mem_available: 'mem_avail_pct'}[i.metric_key]];
     if (value != null && newer(latest.sampled_at)) return {value, at: Date.parse(latest.sampled_at)};
-  } else if (i.rule.kind !== 'host_offline' && newer(result?.ts)){
+  } else if (i.rule.kind === 'host_offline'){
+    if (newer(host?.presence.last_seen_at)) return {value: null, at: Date.parse(host.presence.last_seen_at)};
+  } else if (newer(result?.ts)){
     const value = i.rule.kind === 'cert_expiry' ? result.tls_days_left : result.ok ? result.latency_ms : null;
     return {value, at: Date.parse(result.ts)};
   }
