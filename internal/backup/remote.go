@@ -278,7 +278,13 @@ func (s *Service) ProbeRemote(ctx context.Context, target Target) (steps []Step)
 	random := make([]byte, 8)
 	rand.Read(random)
 	key, sent := target.key("hostwatch-probe-"+hex.EncodeToString(random)), []byte("hostwatch probe\n")
+	tidy := func() error {
+		ctx, done := context.WithTimeout(context.WithoutCancel(ctx), probeBudget/2)
+		defer done()
+		return target.Delete(ctx, key)
+	}
 	if !step("write", target.Put(ctx, key, bytes.NewReader(sent))) {
+		tidy()
 		return steps
 	}
 	var got bytes.Buffer
@@ -293,9 +299,7 @@ func (s *Service) ProbeRemote(ctx context.Context, target Target) (steps []Step)
 		}
 	}
 	step("read", err)
-	tidy, done := context.WithTimeout(context.WithoutCancel(ctx), probeBudget/2)
-	defer done()
-	step("delete", target.Delete(tidy, key))
+	step("delete", tidy())
 	return steps
 }
 
