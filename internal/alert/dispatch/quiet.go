@@ -48,7 +48,7 @@ func quietAt(s storeconfig.NotifySettings, now time.Time) quietHours {
 
 func (p *pass) missedDigest(incidentID string) bool {
 	return slices.ContainsFunc(p.history[incidentID], func(e storemetrics.Earlier) bool {
-		return e.Digest && e.State == "dropped" && e.CreatedAt < p.quiet.last.Unix()
+		return e.Digest && e.State == "dropped" && e.CreatedAt >= p.quiet.since.Unix() && e.CreatedAt < p.quiet.last.Unix()
 	})
 }
 

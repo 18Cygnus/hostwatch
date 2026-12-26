@@ -344,3 +344,15 @@ func TestFR_ALERT_10_S4_AWindowOverTheDigestTimeEveryNightStillLetsTheAlertBeSai
 	s.until(7*time.Hour + 2*time.Minute)
 	want(t, "messages", s.sent(), []string{"7h0m0s phone p3 1 alert during quiet hours"})
 }
+
+func TestFR_ALERT_10_FR_NOTIF_07_AMuteInAnEarlierNightDoesNotBringTheDigestForward(t *testing.T) {
+	s := newQuietSender(t)
+	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
+	incident := s.fire(diskFull, "web", "disk")
+	for night := range 2 {
+		s.until(time.Duration(24*night)*time.Hour + 30*time.Minute)
+		s.silence(30*time.Minute, storeconfig.Silence{IncidentID: incident})
+	}
+	s.until(33 * time.Hour)
+	want(t, "messages", s.sent(), []string{"8h0m0s phone p3 1 alert during quiet hours", "32h0m0s phone p3 1 alert during quiet hours"})
+}
