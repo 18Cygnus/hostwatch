@@ -1,8 +1,11 @@
 package config
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/v2"
+	"math"
+	"strconv"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/ids"
@@ -15,9 +18,45 @@ const (
 	DefaultRemindSeconds = 14400
 )
 
+const staleReading = 10 * time.Minute
+
+const troubleColumns = `i.title, coalesce(i.host_name, ''), coalesce(i.check_name, ''), coalesce(i.metric_key, ''), i.rule_kind,
+	coalesce(i.note, ''), coalesce((SELECT max(ts) FROM incident_events WHERE incident_id = i.id AND type = 'reopened' AND i.reopened_count > 0), i.opened_at),
+	coalesce((SELECT meta_json ->> 'since' FROM incident_events WHERE incident_id = i.id AND type = 'opened' AND i.reopened_count = 0), 0),
+	(SELECT CASE i.metric_key WHEN 'cpu' THEN cpu_pct WHEN 'disk' THEN disk_used_pct ELSE mem_avail_pct END FROM metrics.host_samples
+		WHERE i.rule_kind = 'metric_threshold' AND host_id = i.host_id AND ts BETWEEN ?1 AND ?1 + 1200 ORDER BY ts DESC LIMIT 1)`
+
+type Trouble struct {
+	Title, HostName, CheckName, Metric, Kind, Note string
+	Since, Began                                   int64
+	Reading                                        *float64
+}
+
+func (t *Trouble) columns() []any {
+	return []any{&t.Title, &t.HostName, &t.CheckName, &t.Metric, &t.Kind, &t.Note, &t.Since, &t.Began, &t.Reading}
+}
+
+var nouns = map[string]string{"cpu": "CPU", "disk": "disk", "mem_available": "memory", "tls_days_left": "certificate"}
+
+func (t Trouble) Headline(over bool) string {
+	noun := nouns[t.Metric]
+	named := cmp.Or(t.CheckName, t.HostName) + " " + noun
+	switch {
+	case noun == "" || !over && t.Kind != "metric_threshold":
+		return t.Title
+	case over || t.Reading == nil:
+		return named
+	}
+	value := strconv.FormatFloat(math.Round(*t.Reading*10)/10, 'f', -1, 64) + "%"
+	if t.Metric == "mem_available" {
+		return t.HostName + " has " + value + " memory available"
+	}
+	return named + " at " + value
+}
+
 type Subject struct {
+	Trouble
 	Status, Reason, Severity string
-	Kind                     string
 	Told                     string
 	Urgency, Bound           string
 	NotifyOnClear, RuleKnown bool
@@ -27,17 +66,18 @@ type Subject struct {
 	HeldSince                int64
 }
 
-func Subjects(ctx context.Context, tx *sqlitex.Tx, incidentIDs []string) (map[string]Subject, error) {
+func Subjects(ctx context.Context, tx *sqlitex.Tx, now time.Time, incidentIDs []string) (map[string]Subject, error) {
 	wanted, err := json.Marshal(incidentIDs)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT i.id, i.status, coalesce(i.resolve_reason, ''), i.severity, i.rule_kind, i.host_id, i.check_id, coalesce((SELECT group_concat(channel_id)
+	rows, err := tx.QueryContext(ctx, `SELECT i.id, i.status, coalesce(i.resolve_reason, ''), i.severity, i.host_id, i.check_id, coalesce((SELECT group_concat(channel_id)
 		FROM incident_events WHERE incident_id = i.id AND type IN ('notified', 'repeated')), ''), r.id IS NOT NULL,
 		coalesce(r.urgency, ''), coalesce(r.notify_on_clear, 0), coalesce(r.remind_every_seconds > 0, 0),
 		coalesce((SELECT group_concat(channel_id) FROM alert_rule_channels WHERE rule_id = i.rule_id), ''),
-		coalesce(i.resolved_at, 0), coalesce(i.last_notified_at, 0), coalesce(i.held_since, 0)
-		FROM incidents i LEFT JOIN alert_rules r ON r.id = i.rule_id WHERE i.id IN (SELECT value FROM json_each(?))`, string(wanted))
+		coalesce(i.resolved_at, 0), coalesce(i.last_notified_at, 0), coalesce(i.held_since, 0), `+troubleColumns+`
+		FROM incidents i LEFT JOIN alert_rules r ON r.id = i.rule_id WHERE i.id IN (SELECT value FROM json_each(?2))`,
+		now.Add(-staleReading).Unix(), string(wanted))
 	if err != nil {
 		return nil, err
 	}
@@ -46,8 +86,8 @@ func Subjects(ctx context.Context, tx *sqlitex.Tx, incidentIDs []string) (map[st
 	for rows.Next() {
 		var id string
 		var s Subject
-		if err := rows.Scan(&id, &s.Status, &s.Reason, &s.Severity, &s.Kind, &s.HostID, &s.CheckID, &s.Told, &s.RuleKnown, &s.Urgency, &s.NotifyOnClear, &s.Reminds, &s.Bound,
-			&s.ResolvedAt, &s.NotifiedAt, &s.HeldSince); err != nil {
+		if err := rows.Scan(append([]any{&id, &s.Status, &s.Reason, &s.Severity, &s.HostID, &s.CheckID, &s.Told, &s.RuleKnown, &s.Urgency,
+			&s.NotifyOnClear, &s.Reminds, &s.Bound, &s.ResolvedAt, &s.NotifiedAt, &s.HeldSince}, s.columns()...)...); err != nil {
 			return nil, err
 		}
 		out[id] = s
@@ -82,35 +122,39 @@ func RecordChannelDelivery(ctx context.Context, tx *sqlitex.Tx, channelID, failu
 }
 
 type Notifiable struct {
-	ID, Status, Severity, Urgency, Title, HostID, HostName, Metric, Runbook string
-	Detail, CheckName                                                       string
-	CheckID                                                                 *string
-	Threshold, Observed                                                     *float64
-	Since, ResolvedAt, LastNotifiedAt, HeldSince                            int64
-	NextRepeatAt                                                            *int64
-	RemindSeconds                                                           int64
-	NotifyOnClear, Untold, Offline                                          bool
-	Channels, Told                                                          []string
+	Trouble
+	ID, Status, Severity, Urgency, HostID, Runbook, Detail string
+	CheckID                                                *string
+	Threshold, Observed                                    *float64
+	ResolvedAt, LastNotifiedAt, HeldSince, MutedUntil      int64
+	NextRepeatAt                                           *int64
+	RemindSeconds                                          int64
+	NotifyOnClear, Untold                                  bool
+	Channels, Told                                         []string
 }
 
-func Notifiables(ctx context.Context, tx *sqlitex.Tx, recoveredAfter int64) ([]Notifiable, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT i.id, i.status, i.severity, coalesce(r.urgency, i.urgency), i.title, coalesce(i.host_id, ''),
-			coalesce(i.host_name, ''), coalesce(i.metric_key, ''), i.runbook_snapshot, i.check_id, i.threshold, i.observed_value,
-			coalesce((SELECT max(ts) FROM incident_events WHERE incident_id = i.id AND type = 'reopened' AND i.reopened_count > 0), i.opened_at),
-			coalesce(i.resolved_at, 0), coalesce(i.last_notified_at, 0), coalesce(i.held_since, 0), i.next_repeat_at, iif(i.rule_kind IN ('check_failing', 'disk_forecast'), i.lede, ''), coalesce(i.check_name, ''),
-			coalesce(iif(r.remind_every_seconds > 0, max(r.remind_every_seconds, ?2), 0), 0), coalesce(r.notify_on_clear, 0),
+const NoChannel = "No channel to notify"
+
+func Notifiables(ctx context.Context, tx *sqlitex.Tx, now time.Time, recoveredAfter int64) ([]Notifiable, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT i.id, i.status, i.severity, coalesce(r.urgency, i.urgency), coalesce(i.host_id, ''),
+			i.runbook_snapshot, i.check_id, i.threshold, i.observed_value,
+			coalesce(i.resolved_at, 0), coalesce(i.last_notified_at, 0), coalesce(i.held_since, 0), i.next_repeat_at,
+			CASE i.rule_kind WHEN 'check_failing' THEN i.lede WHEN 'disk_forecast' THEN i.lede ELSE '' END,
+			coalesce(iif(r.remind_every_seconds > 0, max(r.remind_every_seconds, ?3), 0), 0), coalesce(r.notify_on_clear, 0),
 			i.reopened_count = 0 AND i.notify_count = 0 AND i.held_since IS NULL AND NOT EXISTS (SELECT 1 FROM incident_events e
-				WHERE e.incident_id = i.id AND (e.type IN ('notified', 'repeated') OR e.type IN ('notification_failed', 'note')
+				WHERE e.incident_id = i.id AND (e.type IN ('notified', 'repeated') OR (e.type = 'notification_failed' OR e.text = ?4)
 					AND e.ts > coalesce((SELECT restored_at FROM hub_settings), 0))),
+			coalesce((SELECT max(iif(s.ended_at >= s.starts_at, min(s.ends_at, s.ended_at), s.ends_at)) FROM silences s WHERE i.held_since IS NOT NULL
+				AND coalesce(s.incident_id, i.id) = i.id AND coalesce(s.rule_id, i.rule_id) IS i.rule_id AND coalesce(s.host_id, i.host_id) IS i.host_id), 0),
 			(SELECT json_group_array(c.id) FROM alert_rule_channels a JOIN notification_channels c ON c.id = a.channel_id
 				WHERE a.rule_id = i.rule_id AND c.enabled),
 			(SELECT json_group_array(DISTINCT channel_id) FROM incident_events
-				WHERE incident_id = i.id AND type IN ('notified', 'repeated') AND channel_id IS NOT NULL), i.rule_kind = 'host_offline'
+				WHERE incident_id = i.id AND type IN ('notified', 'repeated') AND channel_id IS NOT NULL), `+troubleColumns+`
 		FROM incidents i LEFT JOIN alert_rules r ON r.id = i.rule_id
 		WHERE i.urgency <> 'log' AND (i.status IN ('open', 'ack')
-			OR i.status = 'resolved' AND i.resolve_reason = 'recovered' AND i.notify_count > 0 AND i.resolved_at > ?1
+			OR i.status = 'resolved' AND i.resolve_reason = 'recovered' AND i.notify_count > 0 AND i.resolved_at > ?2
 			OR i.status = 'resolved' AND i.held_since IS NOT NULL)
-		ORDER BY i.opened_at, i.id`, recoveredAfter, MinRemindSeconds)
+		ORDER BY i.opened_at, i.id`, now.Add(-staleReading).Unix(), recoveredAfter, MinRemindSeconds, NoChannel)
 	if err != nil {
 		return nil, err
 	}
@@ -119,9 +163,9 @@ func Notifiables(ctx context.Context, tx *sqlitex.Tx, recoveredAfter int64) ([]N
 	for rows.Next() {
 		var n Notifiable
 		var channels, told []byte
-		if err := rows.Scan(&n.ID, &n.Status, &n.Severity, &n.Urgency, &n.Title, &n.HostID, &n.HostName, &n.Metric, &n.Runbook, &n.CheckID,
-			&n.Threshold, &n.Observed, &n.Since, &n.ResolvedAt, &n.LastNotifiedAt, &n.HeldSince, &n.NextRepeatAt, &n.Detail, &n.CheckName, &n.RemindSeconds, &n.NotifyOnClear,
-			&n.Untold, &channels, &told, &n.Offline); err != nil {
+		if err := rows.Scan(append([]any{&n.ID, &n.Status, &n.Severity, &n.Urgency, &n.HostID, &n.Runbook, &n.CheckID, &n.Threshold, &n.Observed,
+			&n.ResolvedAt, &n.LastNotifiedAt, &n.HeldSince, &n.NextRepeatAt, &n.Detail, &n.RemindSeconds, &n.NotifyOnClear, &n.Untold,
+			&n.MutedUntil, &channels, &told}, n.columns()...)...); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(channels, &n.Channels); err != nil {
@@ -147,6 +191,34 @@ type NotifySettings struct {
 	QuietEnabled                     bool
 	GroupWait, GroupInterval         time.Duration
 	RestoredAt, RestoreGrace         int64
+}
+
+func (s NotifySettings) Zone() *time.Location {
+	zone, err := time.LoadLocation(s.Timezone)
+	if err != nil {
+		return time.UTC
+	}
+	return zone
+}
+
+func (s NotifySettings) Stamp(at int64) string {
+	return time.Unix(at, 0).In(s.Zone()).Format("2 Jan 15:04 MST")
+}
+
+func between(from, at, to string) bool {
+	if from <= to {
+		return from <= at && at < to
+	}
+	return at >= from || at < to
+}
+
+func (s NotifySettings) Quiet(now time.Time) bool {
+	return s.QuietEnabled && between(s.QuietStart, now.In(s.Zone()).Format("15:04"), s.QuietEnd)
+}
+
+func (s NotifySettings) Hushed(now time.Time) bool {
+	at := now.In(s.Zone()).Format("15:04")
+	return s.Quiet(now) && s.DigestTime != at && !between(s.QuietStart, s.DigestTime, at)
 }
 
 func (s NotifySettings) Settling(at int64) bool {

@@ -150,6 +150,7 @@ func (s *law) tick() {
 		s.metrics(`INSERT INTO host_presence (host_id, first_seen_at, last_seen_at, reported_interval_seconds) VALUES (?1, ?2, ?2, 15)
 			ON CONFLICT (host_id) DO UPDATE SET last_seen_at = ?2`, h.id, now)
 		total, used, uptime, cpu := int64(1000), int64(h.disk*100), int64(100_000), h.cpu
+		s.metrics("INSERT OR REPLACE INTO host_samples (host_id, ts, agent_ts, cpu_pct, disk_used_pct) VALUES (?1, ?2, ?2, ?3, ?4)", h.id, now, cpu, h.disk)
 		s.engine.Poke(h.id, &proto.Sample{TS: s.clock.Now().Truncate(time.Second), CPUPct: &cpu, MemTotalBytes: &total, MemAvailableBytes: &total,
 			UptimeSeconds: &uptime, Disks: []proto.Disk{{Mount: "/", TotalBytes: 10000, UsedBytes: &used}}})
 	}
@@ -281,7 +282,7 @@ func (s *law) delivered() {
 				incidents = append(incidents, found[1])
 			}
 		}
-		if strings.Contains(m.title, " during quiet hours") {
+		if digested(m.title) {
 			day := s.local().Format(time.DateOnly) + " " + s.scalar(s.db.Hostwatch, "SELECT timezone FROM hub_settings")
 			if m.status == 200 && s.digested[m.to] == day && !s.jumped && s.crashes == 0 {
 				s.fail("S5: a second digest to %s on %s", m.to, day)
@@ -315,7 +316,7 @@ func (s *law) delivered() {
 			continue
 		}
 		recovery, reminder := strings.HasPrefix(m.title, "Recovered: "), strings.HasPrefix(m.title, "Still firing: ")
-		if strings.HasPrefix(m.title, "Mute ended: ") && m.status == 200 && len(incidents) == 1 {
+		if strings.HasPrefix(m.title, "Still firing:  (mute ended)") && m.status == 200 && len(incidents) == 1 {
 			s.ended[m.to+" "+incidents[0]]++
 			s.once(m.to, incidents[0], "mute message")
 		}
@@ -785,7 +786,7 @@ func (s *law) judge() {
 		}
 		given := s.scalar(s.db.Metrics, `SELECT count(*) FROM notification_outbox WHERE incident_id = ? AND channel_id = ?
 			AND kind = 'resolved' AND state IN ('dropped', 'failed')`, incident, channel)
-		if last.to != "" && !strings.HasPrefix(last.title, "Recovered: ") && !strings.Contains(last.title, " during quiet hours") && given == "0" && !s.summed(last.to) && s.crashes == 0 {
+		if last.to != "" && !strings.HasPrefix(last.title, "Recovered: ") && !digested(last.title) && given == "0" && !s.summed(last.to) && s.crashes == 0 {
 			s.fail("D4: %s heard %q of %s and never that it recovered", last.to, last.title, incident)
 		}
 	}
@@ -880,4 +881,8 @@ func dispatchLaws(t *testing.T, mutes bool) {
 		t.Fatalf("the sequences exercised nothing: %d incidents, %d messages", opened, sent)
 	}
 	t.Logf("%d sequences, %d incidents, %d messages, %d alerts named within 300 s of their last message", sequences, opened, sent, mentions)
+}
+
+func digested(title string) bool {
+	return strings.Contains(title, "attention") || strings.Contains(title, " overnight alert") || strings.HasPrefix(title, "Closed: ") || strings.HasSuffix(title, " closed")
 }
