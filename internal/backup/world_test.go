@@ -168,7 +168,7 @@ func files(t testing.TB, dir string) []string {
 	}
 	names := []string{}
 	for _, e := range entries {
-		if e.Name() != ".hostwatch" {
+		if !strings.HasPrefix(e.Name(), ".hostwatch-") {
 			names = append(names, e.Name())
 		}
 	}

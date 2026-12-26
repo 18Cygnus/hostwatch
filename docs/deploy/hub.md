@@ -139,7 +139,7 @@ rm headers login
 
 The last command shows the backup just made: `"status":"ok"` means it is on the other disk. Run it again after the next restart of the hub.
 
-The hub puts a small file named `.hostwatch` in the folder. It names the hubs that use the folder. With the disk unplugged the file is not there, and the backup fails with `folder_missing` instead of filling the system disk. Leave the file where it is.
+Connect the disk before you save the folder. The hub then puts an empty file in it, `.hostwatch-` and 8 characters that name this hub. With the disk unplugged the file is not there, and the backup fails with `folder_missing` instead of filling the system disk. Leave the file where it is.
 
 ## Restoring a copy
 

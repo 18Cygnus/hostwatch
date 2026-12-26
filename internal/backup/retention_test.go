@@ -109,7 +109,7 @@ func TestFR_BACKUP_04_ArchivesOfAnotherFolderAreCountedAndRemovedWhereTheyAre(t 
 	w.exec("UPDATE backup_settings SET keep_count = 2")
 	w.daily(2)
 	other := t.TempDir()
-	w.exec("UPDATE backup_settings SET local_dir = ?", other)
+	w.into(other)
 	w.daily(1)
 	if old, new_ := files(t, w.folder()), files(t, other); len(old) != 1 || len(new_) != 1 {
 		t.Fatal(old, new_)

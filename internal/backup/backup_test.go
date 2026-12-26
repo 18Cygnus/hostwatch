@@ -67,7 +67,7 @@ func TestNFR_17_AC_SEC_20_TheDefaultFolderIsClosedAlsoWhenItWasOpen(t *testing.T
 	}
 	open := t.TempDir()
 	w.must(os.Chmod(open, 0o755))
-	w.exec("UPDATE backup_settings SET local_dir = ?", open)
+	w.into(open)
 	w.must(w.backup())
 	info, err := os.Stat(open)
 	w.must(err)
@@ -219,7 +219,7 @@ func TestFR_BACKUP_02_4_AFullOrReadOnlyBackupDisk(t *testing.T) {
 			}
 			w := newWorld(t)
 			grow(w, 4)
-			w.exec("UPDATE backup_settings SET local_dir = ?", dir)
+			w.into(dir)
 			if c.leave < 0 {
 				w.must(syscall.Mount("none", dir, "tmpfs", syscall.MS_REMOUNT|syscall.MS_RDONLY, ""))
 			} else {
@@ -247,7 +247,7 @@ func TestFR_BACKUP_02_4_AFullDatabaseDiskNeverShowsABackupThatIsNotThere(t *test
 	}
 	w := newWorldIn(t, filepath.Join(dir, "data"))
 	outside := t.TempDir()
-	w.exec("UPDATE backup_settings SET local_dir = ?", outside)
+	w.into(outside)
 	w.must(w.backup())
 	run, err := w.s.begin(context.Background(), "manual", nil, nil)
 	w.must(err)

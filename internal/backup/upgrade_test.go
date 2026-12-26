@@ -127,7 +127,7 @@ func TestFR_BACKUP_07_2_NoMigrationOnAFullBackupDisk(t *testing.T) {
 		return
 	}
 	w := newWorld(t)
-	w.exec("UPDATE backup_settings SET local_dir = ?", dir)
+	w.into(dir)
 	w.stop()
 	fill(t, dir, 8<<10)
 	err := upgrade(t, w.data, w.log, newer(t, addTable))
@@ -247,7 +247,7 @@ func TestFR_BACKUP_07_2_AnUpgradeStoppedByAReadOnlyFolderNamesSystemd(t *testing
 		return
 	}
 	w := newWorld(t)
-	w.exec("UPDATE backup_settings SET local_dir = ?", dir)
+	w.into(dir)
 	w.stop()
 	w.must(syscall.Mount("none", dir, "tmpfs", syscall.MS_REMOUNT|syscall.MS_RDONLY, ""))
 	err := upgrade(t, w.data, w.log, newer(t, addTable))
