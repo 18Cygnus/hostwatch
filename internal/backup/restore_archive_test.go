@@ -198,6 +198,15 @@ func TestFR_BACKUP_10_6_AC_SEC_15_B3_03_AHostileArchiveChangesNothing(t *testing
 			}
 		})
 	}
+	for _, name := range []string{"a third entry with ..", "a symlink first", "cut short"} {
+		archive, empty := filepath.Join(t.TempDir(), "backup.tar.gz"), t.TempDir()
+		if err := os.WriteFile(archive, all[name], 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Restore(t.Context(), options(archive, empty, config)); err == nil || len(files(t, empty)) != 0 {
+			t.Fatal(name, "wrote into the data folder", files(t, empty), err)
+		}
+	}
 	if len(all) < 20 {
 		t.Fatal(len(all))
 	}

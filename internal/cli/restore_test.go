@@ -159,6 +159,17 @@ func TestFR_BACKUP_10_B3_02_OnlyTheOwnerOfTheDataMayRestore(t *testing.T) {
 	}
 }
 
+func TestFR_BACKUP_10_B3_02_TheCommandRefusesAFolderOfAnotherUser(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("/ belongs to root")
+	}
+	config, _, archive := backedUp(t)
+	code, out, errb := restoreRun("--from", archive, "--data-dir", "/", "--config-dir", config)
+	if code != exitError || out != "" || !strings.Contains(errb, "/ is owned by uid 0: run the command as that user") {
+		t.Fatal(code, out, errb)
+	}
+}
+
 func TestFR_BACKUP_10_B3_02_AFolderThatCannotBeWrittenIsAnIOError(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root writes anywhere")

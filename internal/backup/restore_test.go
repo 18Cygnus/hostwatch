@@ -449,6 +449,12 @@ func TestFR_BACKUP_10_R1_ADamagedDatabaseIsKeptAsItIs(t *testing.T) {
 					t.Error(file, "was not kept", files(t, data))
 				}
 			}
+			if _, err := os.Lstat(filepath.Join(data, "hostwatch.db-journal")); !errors.Is(err, fs.ErrNotExist) {
+				t.Fatal("the old journal lies next to the new database", err)
+			}
+			if log, _ := os.ReadFile(filepath.Join(data, "hostwatch.db-wal")); strings.Contains(string(log), "log") && len(log) == 3 {
+				t.Fatal("the old log lies next to the new database")
+			}
 			if n := scalar[int](hubIn(t, data), "SELECT count(*) FROM hub_settings"); n != 1 {
 				t.Fatal(n)
 			}
