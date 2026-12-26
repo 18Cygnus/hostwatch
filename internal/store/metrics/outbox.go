@@ -166,7 +166,7 @@ func ReleaseHeld(ctx context.Context, tx *sqlitex.Tx, now, due, today int64) (in
 	result, err := tx.ExecContext(ctx, `UPDATE notification_outbox SET state = 'pending' WHERE state = 'held'
 		AND channel_id IN (SELECT channel_id FROM notification_outbox WHERE state = 'held' AND created_at < ?1)
 		AND channel_id NOT IN (SELECT channel_id FROM notification_outbox WHERE hold_until IS NOT NULL
-			AND (state = 'pending' OR state = 'sent' AND sent_at >= ?2))`, due, today)
+			AND (state = 'pending' OR state = 'sent' AND sent_at BETWEEN ?2 AND ?3))`, due, today, now)
 	if err != nil {
 		return 0, err
 	}

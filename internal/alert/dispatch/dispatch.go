@@ -211,7 +211,7 @@ func (d *Dispatcher) held(ctx context.Context, p *pass, n storeconfig.Notifiable
 		if covered {
 			return nil
 		}
-		if err := d.enqueue(ctx, p, n, storemetrics.Resolved, owed(n, history)); err != nil {
+		if err := d.enqueue(ctx, p, n, storemetrics.Resolved, owed(p, n, history)); err != nil {
 			return err
 		}
 		return d.release(ctx, p, n)
@@ -344,20 +344,20 @@ func (d *Dispatcher) mention(ctx context.Context, p *pass, due storeconfig.Notif
 }
 
 func (d *Dispatcher) recovered(ctx context.Context, p *pass, n storeconfig.Notifiable, history []storemetrics.Earlier) error {
-	channels := owed(n, history)
+	channels := owed(p, n, history)
 	if len(channels) > 0 && p.covered(n.ID, time.Unix(n.ResolvedAt, 0)) {
 		return d.hold(ctx, p, n)
 	}
 	return d.enqueue(ctx, p, n, storemetrics.Resolved, channels)
 }
 
-func owed(n storeconfig.Notifiable, history []storemetrics.Earlier) []string {
+func owed(p *pass, n storeconfig.Notifiable, history []storemetrics.Earlier) []string {
 	if !n.NotifyOnClear || n.Urgency == "log" {
 		return nil
 	}
 	return slices.DeleteFunc(slices.Clone(n.Channels), func(channel string) bool {
 		if !slices.Contains(n.Told, channel) || slices.ContainsFunc(history, func(e storemetrics.Earlier) bool {
-			return e.ChannelID == channel && e.Digest && e.State == "sent" && e.SentAt > n.ResolvedAt
+			return e.ChannelID == channel && e.Digest && e.State == "sent" && e.SentAt > n.ResolvedAt && (e.SentAt <= p.now.Unix() || n.ResolvedAt > p.now.Unix())
 		}) {
 			return true
 		}

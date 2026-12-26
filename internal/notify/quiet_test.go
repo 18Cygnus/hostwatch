@@ -317,3 +317,17 @@ func TestFR_ALERT_10_S3_ARecoveryWhileTheDigestIsOnItsWayIsStillSaid(t *testing.
 	s.elapse(3*time.Minute, time.Second)
 	want(t, "messages", titlesOf(s.sent()), []string{"1 alert during quiet hours", "Recovered: disk"})
 }
+
+func TestFR_ALERT_10_S4_ADigestSentWhileTheClockWasAheadDoesNotStopTheNextOnes(t *testing.T) {
+	s := newQuietSender(t)
+	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
+	s.clock.jump(30 * 24 * time.Hour)
+	one := s.fire(diskFull, "web", "web disk")
+	s.until(9 * time.Hour)
+	s.clock.jump(-30 * 24 * time.Hour)
+	s.recover(one)
+	s.until(25 * time.Hour)
+	s.fire(diskFull, "db", "db disk")
+	s.until(33 * time.Hour)
+	want(t, "messages", titlesOf(s.sent()), []string{"1 alert during quiet hours", "Recovered: web disk", "1 alert during quiet hours"})
+}
