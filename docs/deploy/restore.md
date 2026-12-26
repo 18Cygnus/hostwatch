@@ -98,12 +98,12 @@ If this hub keeps its backups on another disk or share, take the file from that 
 
 Backups made after the one you restore stay in `backups/`, but the restored hub does not list them and never removes them. Delete them yourself once you are sure.
 
-After an update that went wrong, pick the newest backup made before the update. The hub makes one right before an update that changes its database, and names it in its log. Look before you change versions:
+After an update that went wrong, pick the newest backup made before the update. The hub makes one right before an update that changes one of its databases, and names it in its log. Look before you change versions:
 
 - systemd: `sudo journalctl -u hostwatch-hub --no-pager | grep trigger=pre_upgrade`
 - Docker: `docker compose logs hub | grep trigger=pre_upgrade`
 
-The path ends with the name of the file. No line means the update did not change the database: take the newest file made before the update. The time in a name is UTC.
+A `backup made` line has a path that ends with the name of the file. Without such a line, the update changed no database or the backup failed: take the newest file made before the update. The time in a name is UTC.
 
 Then install the version you had before: the way you [update](../../README.md#update), with the older version number. That hub does not start yet, and that is fine.
 

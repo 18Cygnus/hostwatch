@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,9 +33,26 @@ func withUpgrade(t *testing.T) fs.FS {
 	return out
 }
 
-func configured(t *testing.T, data string) {
+func alpha2(t *testing.T) fs.FS {
 	t.Helper()
-	db, err := sqlitex.Open(t.Context(), sqlitex.Options{Dir: data})
+	out := fstest.MapFS{}
+	for _, name := range []string{"hostwatch/0001_init.sql", "metrics/0001_init.sql"} {
+		data, err := fs.ReadFile(migrations.FS, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[name] = &fstest.MapFile{Data: data}
+	}
+	return out
+}
+
+func configured(t *testing.T, data string, from ...fs.FS) {
+	t.Helper()
+	o := sqlitex.Options{Dir: data}
+	if len(from) > 0 {
+		o.Migrations = from[0]
+	}
+	db, err := sqlitex.Open(t.Context(), o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,6 +107,50 @@ func TestFR_BACKUP_07_2_TheHubStopsAndSaysWhatToDoWhenItCannotBackUp(t *testing.
 		}
 	}
 	configured(t, o.Config.DataDir)
+}
+
+func TestFR_BACKUP_07_1_ARY100_AnUpgradeFromAlpha2IsBackedUpThoughOnlyMetricsChange(t *testing.T) {
+	o, _ := options(t)
+	configured(t, o.Config.DataDir, alpha2(t))
+	h := boot(t, o, wireHTTP)
+	await(t, h.url+"/healthz", 200)
+	h.stop()
+	if err := h.wait(t); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sqlitex.Open(context.Background(), sqlitex.Options{Dir: o.Config.DataDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var got string
+	if err := db.Hostwatch.Reader.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		return tx.QueryRow(`SELECT (SELECT group_concat(trigger || ' ' || status || ' ' || schema_version) FROM backup_runs)
+			|| ', metrics ' || (SELECT max(version) FROM metrics.schema_migrations)`).Scan(&got)
+	}); err != nil || got != "pre_upgrade ok 1, metrics 3" {
+		t.Fatal(got, err)
+	}
+}
+
+func TestFR_BACKUP_07_2_ARY100_AFailedBackupDoesNotStopAChangeOnlyInMetrics(t *testing.T) {
+	o, logs := options(t)
+	old := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(old) })
+	slog.SetDefault(o.Log)
+	configured(t, o.Config.DataDir, alpha2(t))
+	if err := os.WriteFile(filepath.Join(o.Config.DataDir, "backups"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := boot(t, o, wireHTTP)
+	await(t, h.url+"/healthz", 200)
+	h.stop()
+	if err := h.wait(t); err != nil {
+		t.Fatal(err)
+	}
+	said := logs.String()
+	if strings.Count(said, "upgraded without it") != 1 || !strings.Contains(said, "folder_missing") {
+		t.Fatal(said)
+	}
 }
 
 func TestFR_BACKUP_02_AFolderThatHangsDoesNotKeepTheHubFromStarting(t *testing.T) {

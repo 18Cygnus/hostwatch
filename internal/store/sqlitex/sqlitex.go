@@ -133,10 +133,19 @@ func open(ctx context.Context, o Options, fsys fs.FS) (_ *DB, err error) {
 			return errors.New("no backup hook for the pending upgrade; start the hub first")
 		}
 	}
-	if db.Hostwatch.Writer, err = openWriter(ctx, hostwatchPath, hostwatch, preUpgrade); err != nil {
+	backedUp := false
+	if db.Hostwatch.Writer, err = openWriter(ctx, hostwatchPath, hostwatch, func(ctx context.Context, f File) error {
+		backedUp = true
+		return preUpgrade(ctx, f)
+	}); err != nil {
 		return nil, fmt.Errorf("hostwatch.db: %w", err)
 	}
 	db.Hostwatch.Writer.lock = db.lock
+	if !backedUp && o.PreUpgrade != nil && behind(ctx, metricsPath, metrics) {
+		if err := backUpConfigured(ctx, db.Hostwatch.Writer, hostwatchPath, hostwatch, o.PreUpgrade); err != nil {
+			slog.Warn("the backup before the upgrade failed, metrics.db is upgraded without it", "error", err)
+		}
+	}
 	db.Metrics.Writer, err = openWriter(ctx, metricsPath, metrics, nil)
 	if err != nil && o.ResetMetrics && ctx.Err() == nil {
 		if moveErr := moveAside(metricsPath); moveErr != nil {
@@ -160,6 +169,18 @@ func open(ctx context.Context, o Options, fsys fs.FS) (_ *DB, err error) {
 		return nil, fmt.Errorf("metrics.db: %w", err)
 	}
 	return db, nil
+}
+
+func backUpConfigured(ctx context.Context, w *Writer, path string, s schema, backUp func(context.Context, File) error) error {
+	if set, err := configured(ctx, w.db); err != nil || !set {
+		return err
+	}
+	r, err := openReader(ctx, path, s, 1, "")
+	if err != nil {
+		return err
+	}
+	defer r.db.Close()
+	return backUp(ctx, File{w, r})
 }
 
 func (db *DB) Close() error {

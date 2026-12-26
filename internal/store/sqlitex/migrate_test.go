@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -262,7 +263,7 @@ func TestFR_BACKUP_07_PreUpgradeHook(t *testing.T) {
 	t.Run("not called", func(t *testing.T) {
 		calls = 0
 		mustOpenFS(t, Options{Dir: t.TempDir(), PreUpgrade: counting}, withMigrations(t, next))
-		closeDB(t, openDB(t, Options{Dir: seedDir(t, true), PreUpgrade: counting}))
+		mustOpenFS(t, Options{Dir: seedDir(t, true), PreUpgrade: counting}, withMigrations(t, nil))
 		mustOpenFS(t, Options{Dir: seedDir(t, false), PreUpgrade: counting}, withMigrations(t, next))
 		if calls != 0 {
 			t.Fatalf("%d calls on a fresh, current or unconfigured database", calls)
@@ -318,6 +319,76 @@ func TestFR_BACKUP_07_PreUpgradeHook(t *testing.T) {
 		}}, withMigrations(t, next))
 		if !errors.Is(err, context.Canceled) || !errors.Is(err, boom) {
 			t.Fatalf("error %v, want both context.Canceled and the hook error", err)
+		}
+	})
+
+	metricsOnly := map[string]string{"metrics/0002_add.sql": "CREATE TABLE added (n);"}
+
+	t.Run("a change only in metrics.db is backed up first, once", func(t *testing.T) {
+		calls = 0
+		dir := seedDir(t, true)
+		mustOpenFS(t, Options{Dir: dir, PreUpgrade: func(ctx context.Context, f File) error {
+			calls++
+			var configured int
+			if err := f.Reader.Do(ctx, func(tx *Tx) error {
+				return tx.QueryRow("SELECT count(setup_completed_at) FROM hub_settings").Scan(&configured)
+			}); err != nil || configured != 1 {
+				t.Errorf("not the file of hostwatch.db: %d %v", configured, err)
+			}
+			return nil
+		}}, withMigrations(t, metricsOnly))
+		if calls != 1 {
+			t.Fatal(calls)
+		}
+	})
+
+	t.Run("a change in both is backed up once", func(t *testing.T) {
+		calls = 0
+		mustOpenFS(t, Options{Dir: seedDir(t, true), PreUpgrade: counting}, withMigrations(t, next))
+		if calls != 1 {
+			t.Fatal(calls)
+		}
+	})
+
+	t.Run("an unconfigured hub is not backed up for metrics.db", func(t *testing.T) {
+		calls = 0
+		mustOpenFS(t, Options{Dir: seedDir(t, false), PreUpgrade: counting}, withMigrations(t, metricsOnly))
+		if calls != 0 {
+			t.Fatal(calls)
+		}
+	})
+
+	t.Run("a failed backup does not stop a change only in metrics.db", func(t *testing.T) {
+		var said strings.Builder
+		old := slog.Default()
+		defer slog.SetDefault(old)
+		slog.SetDefault(slog.New(slog.NewTextHandler(&said, nil)))
+		db := mustOpenFS(t, Options{Dir: seedDir(t, true), PreUpgrade: func(context.Context, File) error {
+			return errors.New("disk full")
+		}}, withMigrations(t, metricsOnly))
+		if count(t, db.Metrics, "added") != 0 || strings.Count(said.String(), "level=WARN") != 1 || !strings.Contains(said.String(), "disk full") {
+			t.Fatal(said.String())
+		}
+	})
+
+	t.Run("a start cancelled during the backup for metrics.db migrates nothing", func(t *testing.T) {
+		dir := seedDir(t, true)
+		before := state(t, dir, "metrics")
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		_, err := open(ctx, Options{Dir: dir, PreUpgrade: func(context.Context, File) error {
+			cancel()
+			return errors.New("interrupted backup")
+		}}, withMigrations(t, metricsOnly))
+		if !errors.Is(err, context.Canceled) || state(t, dir, "metrics") != before {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("without a hook a change only in metrics.db goes on", func(t *testing.T) {
+		db := mustOpenFS(t, Options{Dir: seedDir(t, true)}, withMigrations(t, metricsOnly))
+		if count(t, db.Metrics, "added") != 0 {
+			t.Fatal("migration did not run")
 		}
 	})
 
