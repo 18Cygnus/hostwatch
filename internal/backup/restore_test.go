@@ -544,6 +544,30 @@ func TestFR_BACKUP_10_ACopyOfTheBackupsFolderOnANewMachineTakesTheNextBackup(t *
 	}
 }
 
+func TestFR_BACKUP_10_R1_V2_ARestoreThatCannotSwapLeavesNoMarkItMade(t *testing.T) {
+	w := newWorld(t)
+	config := keyed(t, w)
+	archive := w.archive()
+	for name, had := range map[string]bool{"no mark before": false, "its mark was there": true} {
+		t.Run(name, func(t *testing.T) {
+			data := t.TempDir()
+			backups := filepath.Join(data, "backups")
+			w.must(os.Mkdir(backups, 0o700))
+			if had {
+				w.must(os.WriteFile(filepath.Join(backups, markOf(w)), nil, 0o600))
+			}
+			w.must(os.Symlink(filepath.Join(w.data, "hostwatch.db"), filepath.Join(data, "hostwatch.db")))
+			before := folder(t, backups)
+			if _, err := Restore(t.Context(), options(archive, data, config)); err == nil {
+				t.Fatal("restored over a link")
+			}
+			if after := folder(t, backups); after != before {
+				t.Fatalf("%q, was %q", after, before)
+			}
+		})
+	}
+}
+
 func TestFR_BACKUP_10_R1_ALinkInPlaceOfTheDatabaseIsNotReplaced(t *testing.T) {
 	w := newWorld(t)
 	config := keyed(t, w)

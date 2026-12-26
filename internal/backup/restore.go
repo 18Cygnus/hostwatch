@@ -100,7 +100,13 @@ func Restore(ctx context.Context, o RestoreOptions) (r Restored, err error) {
 	if o.Grace != nil {
 		change.GraceSeconds = new(int64(*o.Grace / time.Second))
 	}
-	if r.RestoredState, err = prepare(ctx, staging, o.DataDir, o.migrations, o.Clock, change, m); err != nil {
+	var marked string
+	defer func() {
+		if marked != "" && err != nil && !errors.Is(err, sqlitex.ErrUnsynced) {
+			os.Remove(marked)
+		}
+	}()
+	if r.RestoredState, marked, err = prepare(ctx, staging, o.DataDir, o.migrations, o.Clock, change, m); err != nil {
 		return r, fmt.Errorf("the database in the backup, made by hostwatch %.40q, could not be made ready: %w", m.AppVersion, err)
 	}
 	step("prepared")
@@ -157,11 +163,11 @@ func outside(dataDir string) func(string) bool {
 	}
 }
 
-func prepare(ctx context.Context, dir, dataDir string, migrations fs.FS, c clock.Clock, change storeconfig.Restore, m Manifest) (state storeconfig.RestoredState, err error) {
+func prepare(ctx context.Context, dir, dataDir string, migrations fs.FS, c clock.Clock, change storeconfig.Restore, m Manifest) (state storeconfig.RestoredState, marked string, err error) {
 	db, err := sqlitex.Open(ctx, sqlitex.Options{Dir: dir, Migrations: migrations,
 		PreUpgrade: func(context.Context, sqlitex.File) error { return nil }})
 	if err != nil {
-		return state, err
+		return state, "", err
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
 	err = db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
@@ -173,7 +179,7 @@ func prepare(ctx context.Context, dir, dataDir string, migrations fs.FS, c clock
 			"keep_api_tokens": change.KeepAPITokens}})
 	})
 	if err != nil {
-		return state, err
+		return state, "", err
 	}
 	backups := filepath.Join(dataDir, defaultFolder)
 	switch info, failed := os.Stat(backups); {
@@ -181,7 +187,7 @@ func prepare(ctx context.Context, dir, dataDir string, migrations fs.FS, c clock
 	case failed != nil:
 		err = failed
 	case info.IsDir():
-		err = New(db.Hostwatch, dataDir, c, slog.New(slog.DiscardHandler)).mark(ctx, backups, true)
+		marked, err = New(db.Hostwatch, dataDir, c, slog.New(slog.DiscardHandler)).markNew(ctx, backups)
 	}
-	return state, err
+	return state, marked, err
 }
