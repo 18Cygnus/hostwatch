@@ -429,6 +429,8 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 		}
 	case due && !held && heard:
 		err = e.open(p, key, alarm(p, r, s, observed, m.fill))
+	case active != nil && r.Kind == string(CertExpiry):
+		err = e.redate(p, key, s.check.CertNotAfter, r.Params.(*CertExpiryParams).DaysLeft, *active)
 	}
 	if err == nil {
 		e.pairs[key] = m
@@ -441,7 +443,7 @@ func (e *Engine) open(p *pass, key pairKey, a storeconfig.Alarm) error {
 	var opened bool
 	err := e.write(p.ctx, key, func(tx *sqlitex.Tx) (err error) {
 		if incident, opened, err = storeconfig.OpenIncident(p.ctx, tx, a); err == nil && opened {
-			err = Hold(p.ctx, tx, a.At, incident.ID)
+			err = holdOpened(p.ctx, tx, a.At, incident.ID)
 		}
 		return err
 	})

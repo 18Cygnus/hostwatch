@@ -314,7 +314,7 @@ const WARNINGS = {
       ? ['warn', 'Backups to S3 are stale.', `No backup has reached S3 for more than ${hours} hours. Check the S3 storage and the hub log.`]
       : ['warn', 'Backups are stale.', `No successful backup for more than ${hours} hours. Check the backup folder and the hub log.`];
   },
-  heartbeat_failing: hub => ['warn', 'The heartbeat URL is not answering.', hub.heartbeat?.last_error === 'blocked_target' ? 'The hub does not connect to this address. Save a public URL, or allow private addresses in the hub settings.' : `The last call ended with ${hub.heartbeat?.last_error}. Check the URL and the outbound network of the hub.`],
+  heartbeat_failing: hub => ['warn', 'The heartbeat URL is not answering.', heartbeatProblem(hub.heartbeat?.last_error ?? '')],
   max_hosts_reached: () => ['warn', 'The host limit is reached.', 'New hosts are refused. Delete a host you no longer use, or raise the limit.'],
 };
 

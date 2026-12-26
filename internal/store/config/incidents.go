@@ -3,6 +3,7 @@ package config
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/ids"
@@ -12,6 +13,16 @@ import (
 type IncidentRef struct {
 	ID, RuleID, Severity, Title, Kind, Reason string
 	HostID, CheckID                           *string
+}
+
+func RetitleIncident(ctx context.Context, tx *sqlitex.Tx, id, was, title, lede string) (status string, incident IncidentRef, err error) {
+	incident.ID = id
+	err = tx.QueryRowContext(ctx, `UPDATE incidents SET title = ?3, lede = ?4 WHERE id = ?1 AND title = ?2 AND status IN ('open', 'ack')
+		RETURNING status, severity, host_id, check_id`, id, was, title, lede).Scan(&status, &incident.Severity, &incident.HostID, &incident.CheckID)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return status, incident, err
 }
 
 type Closing struct {

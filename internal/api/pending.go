@@ -1,9 +1,3 @@
 package api
 
-var pending = []string{
-	"createMaintenanceWindow",
-	"deleteMaintenanceWindow",
-	"getMaintenanceWindow",
-	"listMaintenanceWindows",
-	"updateMaintenanceWindow",
-}
+var pending = []string{}

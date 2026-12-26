@@ -461,7 +461,7 @@ test('FR_HUB_03 FR_HUB_04 FR_NOTIF_09 FR_ALERT_13 U7_6 an admin sees every syste
   assert.doesNotMatch(bars().join('\n'), /run a backup|Back up now/, 'a release build has no button for that yet');
   const all = bars().join('\n');
   assert.deepEqual([...app.document.querySelectorAll('#sysbar .sys')].map((e) => e.classList.contains('crit')).slice(0, 3), [true, true, false]);
-  for (const text of [/plain HTTP.*behind HTTPS/, /master\.key.*Phone <b>, Heartbeat URL/, /Wake alerts cannot be delivered.*send a test/, /36 hours.*backup folder.*hub log/, /heartbeat URL is not answering.*http_4xx \(404\).*Check/, /host limit.*Delete a host/i, /Restored from a backup.*Credentials revoked after 1 Mar \d\d:04 \S+ may be active again\. Review users, API tokens and hosts/, /Offline alerts are paused.*until/, /last backup failed.*backup folder.*hub log/])
+  for (const text of [/plain HTTP.*behind HTTPS/, /master\.key.*Phone <b>, Heartbeat URL/, /Wake alerts cannot be delivered.*send a test/, /36 hours.*backup folder.*hub log/, /heartbeat URL is not answering.*the service refused it \(HTTP 404\).*Check/, /host limit.*Delete a host/i, /Restored from a backup.*Credentials revoked after 1 Mar \d\d:04 \S+ may be active again\. Review users, API tokens and hosts/, /Offline alerts are paused.*until/, /last backup failed.*backup folder.*hub log/])
     assert.match(all, text);
   status.heartbeat.last_error = 'blocked_target';
   hub.push('hub.status_changed', {});

@@ -327,6 +327,7 @@ func cutPrefixes(title string) string {
 }
 
 func TestL6_1_N1ToN6_TheDeliveryLawsHoldOverRandomSequences(t *testing.T) {
+	t.Parallel()
 	sequences := 60
 	if n, err := strconv.Atoi(os.Getenv("HW_LAW_SEQUENCES")); err == nil {
 		sequences = n
