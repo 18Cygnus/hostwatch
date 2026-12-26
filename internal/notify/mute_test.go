@@ -531,3 +531,18 @@ func TestFR_ALERT_08_S3_ARecoveryUnderAMuteOfARuleTurnedToLogIsNotSaidWeeksLater
 		})
 	}
 }
+
+func TestFR_ALERT_08_S6_WhatNobodyHeardOfIsNotHeldAfterItRecoveredUnderAMute(t *testing.T) {
+	s := newMuteSender(t)
+	s.silence(time.Hour, storeconfig.Silence{RuleID: diskFull})
+	incident := s.fire(diskFull, "web", "disk")
+	if err := s.db.Hostwatch.Writer.Do(s.ctx, func(tx *sqlitex.Tx) error {
+		_, err := storeconfig.CloseIncident(s.ctx, tx, incident, storeconfig.Closing{Reason: "recovered", Event: "recovered", Text: "Recovered",
+			ActorLabel: "system", At: s.clock.Now()})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.minutes(5)
+	want(t, "held", []string{s.scalar(s.db.Hostwatch, "SELECT count(*) FROM incidents WHERE held_since IS NOT NULL")}, []string{"0"})
+}
