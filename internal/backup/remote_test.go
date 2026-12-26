@@ -237,6 +237,14 @@ func TestFR_BACKUP_05_TheNextGoodTryClearsTheError(t *testing.T) {
 	if status, key, failure := w.remote(run.ID); status != "ok" || key == "" || failure != "" {
 		t.Fatal(status, key, failure)
 	}
+	if got := scalar[string](w.world, "SELECT coalesce(last_error, '') || coalesce(last_error_at, '') FROM backup_settings"); got != "" {
+		t.Fatal("still shown:", got)
+	}
+	w.exec("UPDATE backup_settings SET last_error = 'disk_full', last_error_at = 1")
+	w.sent()
+	if got := scalar[string](w.world, "SELECT last_error FROM backup_settings"); got != "disk_full" {
+		t.Fatal("a copy that works says nothing about the backup folder:", got)
+	}
 }
 
 func onlyPut(then func(http.ResponseWriter)) func(http.ResponseWriter, *http.Request, []byte) bool {

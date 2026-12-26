@@ -40,7 +40,12 @@ func record(ctx context.Context, tx *sqlitex.Tx, to S3Target, set, id string, ar
 }
 
 func S3Sent(ctx context.Context, tx *sqlitex.Tx, id string, to S3Target) (bool, error) {
-	return record(ctx, tx, to, "s3_status = 'ok', error = iif(error IS 'verify_failed', error, NULL)", id)
+	current, err := record(ctx, tx, to, "s3_status = 'ok', error = iif(error IS 'verify_failed', error, NULL)", id)
+	if err != nil || !current {
+		return false, err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE backup_settings SET last_error = NULL, last_error_at = NULL WHERE last_error GLOB 's3_*'")
+	return true, err
 }
 
 func S3Failed(ctx context.Context, tx *sqlitex.Tx, id string, to S3Target, code string, now int64) error {
