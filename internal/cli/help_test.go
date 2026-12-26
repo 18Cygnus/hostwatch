@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-var commands = []string{"hub", "agent", "healthcheck", "bootstrap-token", "master-key", "version"}
+var commands = []string{"hub", "agent", "healthcheck", "restore", "bootstrap-token", "master-key", "version"}
 
 func TestNFR_19_R0_08_HelpNamesEveryCommandAndTheNextStep(t *testing.T) {
 	for _, arg := range []string{"--help", "-h", "help"} {
