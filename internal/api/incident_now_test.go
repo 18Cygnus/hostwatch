@@ -321,3 +321,22 @@ func TestFR_INC_05_ARY97_3_AChartOlderThanItsSamplesReadsTheRollups(t *testing.T
 		}
 	}
 }
+
+func TestFR_INC_05_ARY97_3_AClockThatJumpedOrAVeryOldIncidentStillDrawsAChartOrNone(t *testing.T) {
+	w := newWatched(t, ruleDisk)
+	w.exec(t, "UPDATE alert_rules SET for_seconds = 0 WHERE id = ?", ruleDisk)
+	host := w.app(t)
+	w.reads(t, host, time.Minute, disk(91))
+	id := w.only(t, ruleDisk)
+	now := w.clock.Now().Unix()
+	for name, c := range map[string]struct{ opened, resolved any }{
+		"opened in the future":        {now + 86400, nil},
+		"resolved before it opened":   {now, now - 86400},
+		"opened at the start of time": {1, nil},
+	} {
+		w.exec(t, "UPDATE incidents SET opened_at = ?, resolved_at = ?", c.opened, c.resolved)
+		if chart := w.detail(t, id).Chart; chart != nil && (len(chart.Values) != 72 || chart.StepSeconds < 300) {
+			t.Error(name, asText(chart))
+		}
+	}
+}
