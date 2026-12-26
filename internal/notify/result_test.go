@@ -21,6 +21,7 @@ func result(t *testing.T, c notify.Config) (notify.Result, error) {
 }
 
 func TestFR_NOTIF_04_AFailureSaysWhetherAndWhenToTryAgain(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		status int
 		after  string
@@ -61,6 +62,7 @@ func TestFR_NOTIF_04_AFailureSaysWhetherAndWhenToTryAgain(t *testing.T) {
 }
 
 func TestFR_NOTIF_04_ARequestThatCannotBeBuiltIsNotWorthRetryingAndADeadNetworkIs(t *testing.T) {
+	t.Parallel()
 	got, err := result(t, &notify.Ntfy{BaseURL: "http://192.0.2.1", Topic: "a\nb"})
 	if got != (notify.Result{Final: true}) || err == nil || err.Error() != "connect_failed" {
 		t.Error(got, err)
@@ -73,6 +75,7 @@ func TestFR_NOTIF_04_ARequestThatCannotBeBuiltIsNotWorthRetryingAndADeadNetworkI
 }
 
 func TestFR_NOTIF_05_TheHubNamesItselfToTheReceiver(t *testing.T) {
+	t.Parallel()
 	r := receive(t, nil)
 	if _, err := result(t, &notify.Ntfy{BaseURL: r.URL, Topic: "t"}); err != nil {
 		t.Fatal(err)
@@ -96,6 +99,7 @@ func (a *answered) Close() error {
 }
 
 func TestNFR_23_TheAnswerOfASendIsClosed(t *testing.T) {
+	t.Parallel()
 	client := &answered{}
 	if _, err := notify.Send(t.Context(), client, &notify.Ntfy{BaseURL: "http://192.0.2.1", Topic: "t"}, firing); err != nil || !client.closed {
 		t.Error(err, client.closed)

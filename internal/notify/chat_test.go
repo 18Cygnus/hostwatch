@@ -24,6 +24,7 @@ func chat(t *testing.T, format string, m notify.Message) string {
 }
 
 func TestFR_NOTIF_05_1_DiscordGolden(t *testing.T) {
+	t.Parallel()
 	want := `{"content":"\\<b\\>x\\</b\\> & \\<!channel\\> \\<@1\\> @everyone \\*y\\* \\_z\\_ \\~s\\~ \\|\\|p\\|\\| \\` + "`c\\\\`" + ` \\# \\[a\\]\\(<http://evil.example/a_b>\\) 🔥 مرحبا` +
 		`\n\nHost: db\\\\1\nSeverity: critical\nhttps://hw.example/#/incidents/inc_1\n\na\\_b\nValue: \\> 9 (threshold \\-1)` +
 		`\n\n\\# read <https://docs.example/a_b_c?d=*e> then \\` + "`run\\\\`" + `","allowed_mentions":{"parse":[]}}`
@@ -33,6 +34,7 @@ func TestFR_NOTIF_05_1_DiscordGolden(t *testing.T) {
 }
 
 func TestFR_NOTIF_05_1_SlackGolden(t *testing.T) {
+	t.Parallel()
 	want := `{"text":"&lt;b&gt;x&lt;/b&gt; &amp; &lt;!channel&gt; &lt;@1&gt; @everyone *y* _z_ ~s~ ||p|| ` + "`c`" + ` # [a](http://evil.example/a_b) 🔥 مرحبا` +
 		`\n\nHost: db\\1\nSeverity: critical\nhttps://hw.example/#/incidents/inc_1\n\na_b\nValue: &gt; 9 (threshold -1)` +
 		`\n\n# read https://docs.example/a_b_c?d=*e then ` + "`run`" + `","mrkdwn":false,"unfurl_links":false}`
@@ -42,6 +44,7 @@ func TestFR_NOTIF_05_1_SlackGolden(t *testing.T) {
 }
 
 func TestFR_NOTIF_05_1_DiscordLinksKeepTheirTargetAndNothingAroundThem(t *testing.T) {
+	t.Parallel()
 	for runbook, want := range map[string]string{
 		"see (https://docs.example/runbook_db)":          `see \(<https://docs.example/runbook_db>\)`,
 		"https://en.wikipedia.org/wiki/Foo_(bar)":        "<https://en.wikipedia.org/wiki/Foo_(bar)>",
@@ -63,6 +66,7 @@ func TestFR_NOTIF_05_1_DiscordLinksKeepTheirTargetAndNothingAroundThem(t *testin
 }
 
 func TestFR_NOTIF_03_DiscordIsAskedToConfirmTheMessage(t *testing.T) {
+	t.Parallel()
 	for format, want := range map[string]string{"discord": "/hook?thread_id=5&wait=true", "slack": "/hook?thread_id=5&wait=false", "json": "/hook?thread_id=5&wait=false"} {
 		r := receive(t, nil)
 		if _, err := send(&notify.Webhook{URL: r.URL + "/hook?thread_id=5&wait=false", Format: format}, chatty); err != nil {
@@ -75,6 +79,7 @@ func TestFR_NOTIF_03_DiscordIsAskedToConfirmTheMessage(t *testing.T) {
 }
 
 func TestFR_NOTIF_05_DiscordIsToldWhoAsksUnlessTheAdminSaysOtherwise(t *testing.T) {
+	t.Parallel()
 	for format, want := range map[string]string{
 		"discord": "DiscordBot (https://github.com/18cygnus/hostwatch, " + version.Version + ")",
 		"slack":   "hostwatch/" + version.Version,
@@ -97,6 +102,7 @@ func TestFR_NOTIF_05_DiscordIsToldWhoAsksUnlessTheAdminSaysOtherwise(t *testing.
 }
 
 func TestFR_NOTIF_05_3_L5_4_ChatFormatsAreCutToTheirLimits(t *testing.T) {
+	t.Parallel()
 	long := notify.Message{Event: notify.Firing, Urgency: "wake", Title: strings.Repeat("*", 500),
 		Alerts: []notify.Alert{{Runbook: strings.Repeat("🔥é_", 4000)}}}
 	var discord struct{ Content string }
@@ -115,6 +121,7 @@ func TestFR_NOTIF_05_3_L5_4_ChatFormatsAreCutToTheirLimits(t *testing.T) {
 }
 
 func TestFR_NOTIF_01_1_WebhookFormatsAreJSONDiscordAndSlack(t *testing.T) {
+	t.Parallel()
 	for format, summary := range map[string]string{"": "Webhook", "json": "Webhook", "discord": "Discord", "slack": "Slack"} {
 		c := &notify.Webhook{URL: "https://hooks.example", Format: format}
 		c.Normalize()

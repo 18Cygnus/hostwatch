@@ -16,7 +16,7 @@ const everyHost = `{"rules":"*","hosts":"*"}`
 
 func (w *queueWorld) plan(window storeconfig.Window) string {
 	w.t.Helper()
-	window.ID, window.Name, window.Enabled = ids.New(ids.Maintenance, w.clock.Now()), "planned", true
+	window.ID, window.Name, window.Enabled = w.newID(ids.Maintenance), "planned", true
 	if window.Affects == "" {
 		window.Affects = everyHost
 	}
@@ -33,6 +33,7 @@ func once(from, to time.Duration) storeconfig.Window {
 }
 
 func TestFR_ALERT_09_AWindowSendsNothingAndSpeaksOnceAtItsEndOfWhatStillFires(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	s.plan(once(5*time.Minute, time.Hour))
 	s.minutes(10)
@@ -49,6 +50,7 @@ func TestFR_ALERT_09_AWindowSendsNothingAndSpeaksOnceAtItsEndOfWhatStillFires(t 
 }
 
 func TestFR_ALERT_09_ARecoveryInsideAWindowReachesThoseWhoHeardTheAlert(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.plan(once(5*time.Minute, time.Hour))
@@ -61,6 +63,7 @@ func TestFR_ALERT_09_ARecoveryInsideAWindowReachesThoseWhoHeardTheAlert(t *testi
 }
 
 func TestFR_ALERT_09_AWindowCoversOnlyWhatItNames(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	s.config("INSERT INTO groups (id, name) VALUES ('grp_00000000000000000000000001', 'prod')")
 	web, api := s.host("web"), s.host("api")
@@ -80,6 +83,7 @@ func TestFR_ALERT_09_AWindowCoversOnlyWhatItNames(t *testing.T) {
 }
 
 func TestFR_ALERT_09_HostsAllCoversAnAlertWithNoHostAndADisabledOrDeletedWindowCoversNothing(t *testing.T) {
+	t.Parallel()
 	for name, end := range map[string]string{"disabled": "UPDATE maintenance_windows SET enabled = 0", "deleted": "DELETE FROM maintenance_windows"} {
 		t.Run(name, func(t *testing.T) {
 			s := newMuteSender(t)
@@ -95,6 +99,7 @@ func TestFR_ALERT_09_HostsAllCoversAnAlertWithNoHostAndADisabledOrDeletedWindowC
 }
 
 func TestFR_ALERT_09_L4_3_AWeeklyWindowThatPassesTwiceSpeaksAfterEachRunOnly(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
 	s.plan(storeconfig.Window{Kind: "weekly", Weekdays: 1 << 4, StartTime: "00:10", Minutes: 20})
@@ -110,6 +115,7 @@ func TestFR_ALERT_09_L4_3_AWeeklyWindowThatPassesTwiceSpeaksAfterEachRunOnly(t *
 }
 
 func TestFR_ALERT_09_L4_8_AChangedTimeZoneMovesTheRunningWindowAtTheNextPass(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	s.plan(storeconfig.Window{Kind: "weekly", Weekdays: 1 << 4, StartTime: "00:00", Minutes: 120})
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
@@ -124,6 +130,7 @@ func TestFR_ALERT_09_L4_8_AChangedTimeZoneMovesTheRunningWindowAtTheNextPass(t *
 }
 
 func TestFR_ALERT_09_S6_WhatNobodyHeardOfIsNotHeldAfterItRecoveredUnderAWindowThatNeverEnds(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	s.plan(storeconfig.Window{Kind: "weekly", Weekdays: 127, StartTime: "00:00", Minutes: 2880})
 	for range 2 {
@@ -142,6 +149,7 @@ func TestFR_ALERT_09_S6_WhatNobodyHeardOfIsNotHeldAfterItRecoveredUnderAWindowTh
 }
 
 func TestFR_ALERT_09_AGroupWindowCoversAChecksAlertByTheGroupOfTheCheck(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	s.config("INSERT INTO groups (id, name) VALUES ('grp_00000000000000000000000001', 'prod')")
 	host := s.host("web")

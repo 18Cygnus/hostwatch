@@ -24,7 +24,7 @@ func newMuteSender(t testing.TB) *sender {
 func (w *queueWorld) silence(length time.Duration, match storeconfig.Silence) string {
 	w.t.Helper()
 	now := w.clock.Now()
-	match.ID, match.StartsAt, match.EndsAt = ids.New(ids.Silence, now), now.Unix(), now.Add(length).Unix()
+	match.ID, match.StartsAt, match.EndsAt = w.newID(ids.Silence), now.Unix(), now.Add(length).Unix()
 	if err := w.db.Hostwatch.Writer.Do(w.ctx, func(tx *sqlitex.Tx) error {
 		if err := storeconfig.InsertSilence(w.ctx, tx, match); err != nil {
 			return err
@@ -60,6 +60,7 @@ func titlesOf(sent []string) (out []string) {
 }
 
 func TestFR_ALERT_08_1_6_AnAlertFiringDuringAMuteSendsNothingAlsoWhenItWakes(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	s.silence(time.Hour, storeconfig.Silence{RuleID: hostOffline})
 	s.minutes(10)
@@ -78,6 +79,7 @@ func TestFR_ALERT_08_1_6_AnAlertFiringDuringAMuteSendsNothingAlsoWhenItWakes(t *
 }
 
 func TestFR_ALERT_08_2_3_S2_OverlappingMutesSpeakOnceWhenTheLastOneEnds(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.minutes(1)
@@ -91,6 +93,7 @@ func TestFR_ALERT_08_2_3_S2_OverlappingMutesSpeakOnceWhenTheLastOneEnds(t *testi
 }
 
 func TestFR_ALERT_08_7_AMuteOfAToldIncidentSpeaksOnceAtItsEndAndRemindersGoOnFromThere(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.minutes(5)
@@ -104,6 +107,7 @@ func TestFR_ALERT_08_7_AMuteOfAToldIncidentSpeaksOnceAtItsEndAndRemindersGoOnFro
 }
 
 func TestFR_ALERT_08_8_UnmuteNowWaitsForTheLastCover(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	one := s.silence(time.Hour, storeconfig.Silence{IncidentID: incident})
@@ -118,6 +122,7 @@ func TestFR_ALERT_08_8_UnmuteNowWaitsForTheLastCover(t *testing.T) {
 }
 
 func TestFR_ALERT_08_4_5_S2_S6_AHubThatWasOffKeepsTheMuteAndSpeaksOnceAfterIt(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.silence(time.Hour, storeconfig.Silence{IncidentID: incident})
@@ -134,6 +139,7 @@ func TestFR_ALERT_08_4_5_S2_S6_AHubThatWasOffKeepsTheMuteAndSpeaksOnceAfterIt(t 
 }
 
 func TestFR_ALERT_08_9_D1_AHubThatDiesBetweenTheTwoWritesOfAReleaseSpeaksOnce(t *testing.T) {
+	t.Parallel()
 	for name, broken := range map[string]struct{ make, heal func(s *sender) }{
 		"after the queue, before the incident": {
 			func(s *sender) {
@@ -165,6 +171,7 @@ func TestFR_ALERT_08_9_D1_AHubThatDiesBetweenTheTwoWritesOfAReleaseSpeaksOnce(t 
 }
 
 func TestFR_ALERT_08_10_ANewIncidentAfterAnIncidentMuteSpeaks(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	first := s.fire(hostOffline, "web", "first")
 	s.minutes(5)
@@ -176,6 +183,7 @@ func TestFR_ALERT_08_10_ANewIncidentAfterAnIncidentMuteSpeaks(t *testing.T) {
 }
 
 func TestFR_ALERT_08_S1_WhatWaitsInTheQueueWhenAMuteBeginsIsDroppedWithATrace(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.silence(time.Hour, storeconfig.Silence{IncidentID: incident})
@@ -188,6 +196,7 @@ func TestFR_ALERT_08_S1_WhatWaitsInTheQueueWhenAMuteBeginsIsDroppedWithATrace(t 
 }
 
 func TestFR_ALERT_08_S1_ARetryInTheQueueIsNotSentOnceMuted(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	s.net.status(500)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
@@ -199,6 +208,7 @@ func TestFR_ALERT_08_S1_ARetryInTheQueueIsNotSentOnceMuted(t *testing.T) {
 }
 
 func TestFR_ALERT_08_D1_APresetSetAtTheSameSecondStillSpeaks(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	for range 3 {
@@ -214,6 +224,7 @@ func TestFR_ALERT_08_D1_APresetSetAtTheSameSecondStillSpeaks(t *testing.T) {
 }
 
 func TestFR_ALERT_08_S2_AClockSetBackCannotReuseTheKeyOfAnEarlierMute(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	for range 2 {
@@ -228,6 +239,7 @@ func TestFR_ALERT_08_S2_AClockSetBackCannotReuseTheKeyOfAnEarlierMute(t *testing
 }
 
 func TestFR_ALERT_08_L4_5_AnAcknowledgedOrClosedOrDeletedAlertLeavesNoMessageBehind(t *testing.T) {
+	t.Parallel()
 	for name, end := range map[string]func(s *sender, incident string){
 		"acknowledged": func(s *sender, incident string) { s.ack(incident) },
 		"closed by hand": func(s *sender, incident string) {
@@ -252,6 +264,7 @@ func TestFR_ALERT_08_L4_5_AnAcknowledgedOrClosedOrDeletedAlertLeavesNoMessageBeh
 }
 
 func TestFR_ALERT_08_S1_AMuteOfAnAcknowledgedAlertStopsWhatStillWaitsForIt(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.ack(incident)
@@ -262,6 +275,7 @@ func TestFR_ALERT_08_S1_AMuteOfAnAcknowledgedAlertStopsWhatStillWaitsForIt(t *te
 }
 
 func TestFR_ALERT_08_S6_AnUnmutedAlertStaysUnmutedWhenTheClockGoesBack(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.minutes(5)
@@ -274,6 +288,7 @@ func TestFR_ALERT_08_S6_AnUnmutedAlertStaysUnmutedWhenTheClockGoesBack(t *testin
 }
 
 func TestFR_ALERT_08_S1_AnAcknowledgementDuringAMuteLeavesItMuted(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	s.net.status(500)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
@@ -287,6 +302,7 @@ func TestFR_ALERT_08_S1_AnAcknowledgementDuringAMuteLeavesItMuted(t *testing.T) 
 }
 
 func TestFR_ALERT_08_S3_ARecoveryUnderAMuteIsToldAtItsEndToThoseWhoHeardTheAlert(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	s.config("UPDATE hub_settings SET timezone = 'Asia/Jakarta'")
 	offline := s.fire(hostOffline, "web", "web stopped reporting")
@@ -319,6 +335,7 @@ func TestFR_ALERT_08_S3_ARecoveryUnderAMuteIsToldAtItsEndToThoseWhoHeardTheAlert
 }
 
 func TestFR_ALERT_08_S3_D4_ARecoveryWhileMutedIsKeptUntilTheMuteEndsDaysLater(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.minutes(5)
@@ -337,6 +354,7 @@ func TestFR_ALERT_08_S3_D4_ARecoveryWhileMutedIsKeptUntilTheMuteEndsDaysLater(t 
 }
 
 func TestFR_ALERT_08_S3_AMuteThatBeginsAfterTheRecoveryDoesNotHoldIt(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.minutes(5)
@@ -349,6 +367,7 @@ func TestFR_ALERT_08_S3_AMuteThatBeginsAfterTheRecoveryDoesNotHoldIt(t *testing.
 }
 
 func TestFR_ALERT_08_L4_4_MutingAHostWithFiveIncidentsAndUnmutingSaysThemInOneMessage(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	var incidents []string
 	for _, rule := range []string{hostOffline, diskFull, diskFull, diskFull, certEnds} {
@@ -369,6 +388,7 @@ func TestFR_ALERT_08_L4_4_MutingAHostWithFiveIncidentsAndUnmutingSaysThemInOneMe
 }
 
 func TestFR_ALERT_08_L4_7_AForgottenOneHourMuteOfAWakeAlertWakesOnce(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.minutes(2)
@@ -381,6 +401,7 @@ func TestFR_ALERT_08_L4_7_AForgottenOneHourMuteOfAWakeAlertWakesOnce(t *testing.
 }
 
 func TestFR_ALERT_08_D1_AnIncidentWithNoChannelIsNotSentAsNewWhenTheMuteEnds(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	s.config("DELETE FROM alert_rule_channels")
 	s.silence(time.Minute, storeconfig.Silence{RuleID: hostOffline})
@@ -393,6 +414,7 @@ func TestFR_ALERT_08_D1_AnIncidentWithNoChannelIsNotSentAsNewWhenTheMuteEnds(t *
 }
 
 func TestFR_ALERT_08_S1_ACheckNobodyHasNamedInAReminderWhileItIsMuted(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	first := s.fire(hostOffline, "web", "first")
 	s.elapse(time.Minute, time.Second)
@@ -411,6 +433,7 @@ func TestFR_ALERT_08_S1_ACheckNobodyHasNamedInAReminderWhileItIsMuted(t *testing
 }
 
 func TestFR_ALERT_08_TheStreamHearsAMuteBeginAndEnd(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.minutes(1)
@@ -440,6 +463,7 @@ func TestFR_ALERT_08_TheStreamHearsAMuteBeginAndEnd(t *testing.T) {
 }
 
 func TestFR_ALERT_08_AMuteCoversOnlyWhatItNames(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		match func(s *sender, incident string) storeconfig.Silence
 		want  []string
@@ -466,6 +490,7 @@ func TestFR_ALERT_08_AMuteCoversOnlyWhatItNames(t *testing.T) {
 }
 
 func TestFR_ALERT_12_ALogAlertIsNeverMarkedAsMuted(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	s.config("UPDATE alert_rules SET urgency = 'log' WHERE id = ?", diskFull)
 	s.silence(time.Hour, storeconfig.Silence{HostID: s.host("web")})
@@ -475,6 +500,7 @@ func TestFR_ALERT_12_ALogAlertIsNeverMarkedAsMuted(t *testing.T) {
 }
 
 func TestFR_ALERT_08_S1_AReleaseOfAnEarlierHoldLeavesALaterOne(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.silence(time.Hour, storeconfig.Silence{IncidentID: incident})
@@ -492,6 +518,7 @@ func TestFR_ALERT_08_S1_AReleaseOfAnEarlierHoldLeavesALaterOne(t *testing.T) {
 }
 
 func TestFR_ALERT_08_D3_AMuteMessageThatNeverArrivesIsRepeatedFromTheEndOfTheMute(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.minutes(1)
@@ -507,6 +534,7 @@ func TestFR_ALERT_08_D3_AMuteMessageThatNeverArrivesIsRepeatedFromTheEndOfTheMut
 }
 
 func TestFR_ALERT_08_S3_ARecoveryUnderAMuteOfARuleTurnedToLogIsNotSaidWeeksLater(t *testing.T) {
+	t.Parallel()
 	for name, order := range map[string]func(s *sender, incident string){
 		"turned to log before it recovers": func(s *sender, incident string) {
 			s.config("UPDATE alert_rules SET urgency = 'log' WHERE id = ?", hostOffline)
@@ -535,6 +563,7 @@ func TestFR_ALERT_08_S3_ARecoveryUnderAMuteOfARuleTurnedToLogIsNotSaidWeeksLater
 }
 
 func TestFR_ALERT_08_S6_WhatNobodyHeardOfIsNotHeldAfterItRecoveredUnderAMute(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	s.silence(time.Hour, storeconfig.Silence{RuleID: diskFull})
 	incident := s.fire(diskFull, "web", "disk")
@@ -550,6 +579,7 @@ func TestFR_ALERT_08_S6_WhatNobodyHeardOfIsNotHeldAfterItRecoveredUnderAMute(t *
 }
 
 func TestFR_ALERT_08_S1_AMuteStaysInEffectWhenTheClockGoesBackPastItsStart(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.minutes(5)
@@ -563,6 +593,7 @@ func TestFR_ALERT_08_S1_AMuteStaysInEffectWhenTheClockGoesBackPastItsStart(t *te
 }
 
 func TestFR_ALERT_08_S2_AMuteTakenBackAtOnceNamesTheAlertOnce(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.dispatch()

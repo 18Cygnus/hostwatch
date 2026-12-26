@@ -10,6 +10,7 @@ import (
 )
 
 func TestFR_ALERT_08_S1_S2_AReminderDoesNotNameAnAlertWhoseMuteEndedInTheSamePass(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	muted := s.fire(hostOffline, "web", "muted one")
 	s.elapse(time.Minute, time.Second)
@@ -27,9 +28,15 @@ func TestFR_ALERT_08_S1_S2_AReminderDoesNotNameAnAlertWhoseMuteEndedInTheSamePas
 	if n := len(slices.DeleteFunc(titlesOf(s.sent()), func(title string) bool { return !strings.HasPrefix(title, "Mute ended") })); n != 1 {
 		t.Fatal(titlesOf(s.sent()))
 	}
+	for _, line := range s.timeline(muted) {
+		if strings.HasPrefix(line, "note: Reminder") {
+			t.Fatal("a reminder was queued for an alert whose mute message is on its way", line)
+		}
+	}
 }
 
 func TestFR_ALERT_08_ATimelineSaysThereIsNoChannelWhenAToldAlertsMuteEndsWithoutOne(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.minutes(5)
@@ -43,6 +50,7 @@ func TestFR_ALERT_08_ATimelineSaysThereIsNoChannelWhenAToldAlertsMuteEndsWithout
 }
 
 func TestFR_ALERT_08_S1_AReleaseThatWasNotWrittenIsNotSentIntoTheNextMute(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.minutes(1)
@@ -61,6 +69,7 @@ func TestFR_ALERT_08_S1_AReleaseThatWasNotWrittenIsNotSentIntoTheNextMute(t *tes
 }
 
 func TestFR_ALERT_08_S3_ACheckThatHasNotRunSinceTheStartConfirmsNothing(t *testing.T) {
+	t.Parallel()
 	s := newMutedWorld(t)
 	s.checks[1].failing = true
 	s.elapse(20 * time.Minute)
@@ -81,6 +90,7 @@ func TestFR_ALERT_08_S3_ACheckThatHasNotRunSinceTheStartConfirmsNothing(t *testi
 }
 
 func TestFR_ALERT_10_D5_TheDigestDoesNotWaitForTheHostsIntervalNorStartOne(t *testing.T) {
+	t.Parallel()
 	s := newQuietSender(t)
 	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
 	s.fire(diskFull, "web", "held")
@@ -101,10 +111,25 @@ func TestFR_ALERT_10_D5_TheDigestDoesNotWaitForTheHostsIntervalNorStartOne(t *te
 }
 
 func TestFR_ALERT_10_S4_AnAcknowledgedAlertIsStillInTheDigest(t *testing.T) {
+	t.Parallel()
 	s := newQuietSender(t)
 	incident := s.fire(diskFull, "web", "disk")
 	s.minutes(5)
 	s.ack(incident)
 	s.until(8*time.Hour + 2*time.Minute)
 	want(t, "messages", titlesOf(s.sent()), []string{"1 alert during quiet hours"})
+}
+
+func TestFR_ALERT_08_S2_AClockSetBackToTheSecondOfAnEarlierMuteStillSpeaksForTheNewOne(t *testing.T) {
+	t.Parallel()
+	s := newMuteSender(t)
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.minutes(5)
+	first := s.clock.Now()
+	s.unmute(s.silence(time.Hour, storeconfig.Silence{IncidentID: incident}))
+	s.minutes(10)
+	s.clock.jump(first.Sub(s.clock.Now()))
+	s.unmute(s.silence(time.Hour, storeconfig.Silence{IncidentID: incident}))
+	s.minutes(10)
+	want(t, "messages", titlesOf(s.sent())[1:], []string{"Mute ended: web stopped reporting", "Mute ended: web stopped reporting"})
 }

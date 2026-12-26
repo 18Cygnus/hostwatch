@@ -94,7 +94,7 @@ func (s *sender) host(name string) string {
 
 func (s *sender) fire(rule, host, title string) string {
 	s.t.Helper()
-	id := ids.New(ids.Incident, s.clock.Now())
+	id := s.newID(ids.Incident)
 	var hostID, hostName any
 	subject := "hub"
 	if host != "" {
@@ -109,7 +109,7 @@ func (s *sender) fire(rule, host, title string) string {
 }
 
 func (s *sender) recover(incident string) {
-	s.config(`UPDATE incidents SET status = 'resolved', resolved_at = ?, resolve_reason = 'recovered', next_repeat_at = NULL
+	s.config(`UPDATE incidents SET status = 'resolved', resolved_at = ?, resolve_reason = 'recovered', next_repeat_at = NULL, held_since = NULL
 		WHERE id = ?`, s.clock.Now().Unix(), incident)
 	s.d.Dispatch(s.ctx)
 }
@@ -136,6 +136,7 @@ func (s *sender) next(incident string) string {
 }
 
 func TestFR_ALERT_06_1_D5_AlertsOfOneHostWithinGroupWaitAreOneMessage(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	offline := s.fire(hostOffline, "web", "web stopped reporting")
@@ -159,6 +160,7 @@ func TestFR_ALERT_06_1_D5_AlertsOfOneHostWithinGroupWaitAreOneMessage(t *testing
 }
 
 func TestFR_ALERT_06_D5_AWakeAlertThatJoinsAWaitingTodayOneRings(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.fire(diskFull, "web", "today")
@@ -169,6 +171,7 @@ func TestFR_ALERT_06_D5_AWakeAlertThatJoinsAWaitingTodayOneRings(t *testing.T) {
 }
 
 func TestFR_ALERT_06_D4_ARecoveryAndANewAlertOfOneHostStayTwoMessages(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	over := s.fire(diskFull, "web", "over")
@@ -182,6 +185,7 @@ func TestFR_ALERT_06_D4_ARecoveryAndANewAlertOfOneHostStayTwoMessages(t *testing
 }
 
 func TestFR_ALERT_06_D5_ARetryDoesNotWaitForTheGroupInterval(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.net.status(500)
@@ -195,6 +199,7 @@ func TestFR_ALERT_06_D5_ARetryDoesNotWaitForTheGroupInterval(t *testing.T) {
 }
 
 func TestFR_ALERT_06_D5_AMessageThatDidNotArriveStartsNoInterval(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.net.status(404)
@@ -207,6 +212,7 @@ func TestFR_ALERT_06_D5_AMessageThatDidNotArriveStartsNoInterval(t *testing.T) {
 }
 
 func TestFR_ALERT_06_D3_AnAcknowledgedAlertNeverSentStaysUnsent(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.muted.all = true
@@ -219,6 +225,7 @@ func TestFR_ALERT_06_D3_AnAcknowledgedAlertNeverSentStaysUnsent(t *testing.T) {
 }
 
 func TestFR_ALERT_06_D3_ARuleThatNeverRemindsSaysItOnce(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.config("UPDATE alert_rules SET remind_every_seconds = 0 WHERE id = ?", hostOffline)
@@ -228,6 +235,7 @@ func TestFR_ALERT_06_D3_ARuleThatNeverRemindsSaysItOnce(t *testing.T) {
 }
 
 func TestFR_ALERT_06_D3_ASuppressedReminderIsSkippedNotPutOff(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.fire(hostOffline, "web", "web stopped reporting")
@@ -243,6 +251,7 @@ func TestFR_ALERT_06_D3_ASuppressedReminderIsSkippedNotPutOff(t *testing.T) {
 }
 
 func TestFR_ALERT_06_D3_TheIntervalRunsFromTheLastMessageThatArrived(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.config("UPDATE alert_rules SET remind_every_seconds = 3600 WHERE id = ?", hostOffline)
@@ -260,6 +269,7 @@ func TestFR_ALERT_06_D3_TheIntervalRunsFromTheLastMessageThatArrived(t *testing.
 }
 
 func TestFR_NOTIF_04_Q3_ADelayOfNinetySecondsIsNotWrittenAsOneMinute(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.net.answers(func(string) (int, string) { return 429, "90" })
@@ -269,6 +279,7 @@ func TestFR_NOTIF_04_Q3_ADelayOfNinetySecondsIsNotWrittenAsOneMinute(t *testing.
 }
 
 func TestFR_ALERT_06_2_D5_ALaterAlertOfTheHostWaitsForTheGroupInterval(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.fire(hostOffline, "web", "first")
@@ -281,6 +292,7 @@ func TestFR_ALERT_06_2_D5_ALaterAlertOfTheHostWaitsForTheGroupInterval(t *testin
 }
 
 func TestFR_ALERT_06_D5_TheGroupIntervalSurvivesARestart(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.fire(hostOffline, "web", "first")
@@ -293,6 +305,7 @@ func TestFR_ALERT_06_D5_TheGroupIntervalSurvivesARestart(t *testing.T) {
 }
 
 func TestFR_ALERT_06_D5_TheGroupIntervalIsNotStartedAgainByARestart(t *testing.T) {
+	t.Parallel()
 	for ago, leaves := range map[time.Duration]time.Duration{100 * time.Second: 201 * time.Second, 20 * time.Hour: 30 * time.Second} {
 		s := newSender(t)
 		s.channel("phone")
@@ -312,6 +325,7 @@ func TestFR_ALERT_06_D5_TheGroupIntervalIsNotStartedAgainByARestart(t *testing.T
 }
 
 func TestFR_ALERT_06_D6_AWakeAlertDoesNotWaitForAnIntervalATodayMessageStarted(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.fire(diskFull, "web", "today one")
@@ -325,6 +339,7 @@ func TestFR_ALERT_06_D6_AWakeAlertDoesNotWaitForAnIntervalATodayMessageStarted(t
 }
 
 func TestFR_ALERT_06_3_D3_OneReminderAfterFourHours(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
@@ -337,6 +352,7 @@ func TestFR_ALERT_06_3_D3_OneReminderAfterFourHours(t *testing.T) {
 }
 
 func TestFR_ALERT_06_4_D3_AckStopsRemindersButNotTheRecovery(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
@@ -354,6 +370,7 @@ func TestFR_ALERT_06_4_D3_AckStopsRemindersButNotTheRecovery(t *testing.T) {
 }
 
 func TestFR_ALERT_06_5_L7_4_FiftyAlertsOfOneHostAreOneMessage(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	for i := range 50 {
@@ -367,6 +384,7 @@ func TestFR_ALERT_06_5_L7_4_FiftyAlertsOfOneHostAreOneMessage(t *testing.T) {
 }
 
 func TestFR_ALERT_06_L7_5_ChecksWithNoHostShareOneMessageAndSayNothingOnceRecovered(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.net.status(0)
@@ -389,6 +407,7 @@ func TestFR_ALERT_06_L7_5_ChecksWithNoHostShareOneMessageAndSayNothingOnceRecove
 }
 
 func TestFR_NOTIF_05_D4_ARecoveryGoesOnlyWhereAnEarlierMessageArrived(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	dead := s.channel("dead")
@@ -410,6 +429,7 @@ func TestFR_NOTIF_05_D4_ARecoveryGoesOnlyWhereAnEarlierMessageArrived(t *testing
 }
 
 func TestFR_NOTIF_05_D4_NoRecoveryWhenTheRuleSaysNothingOnClear(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
@@ -423,6 +443,7 @@ func TestFR_NOTIF_05_D4_NoRecoveryWhenTheRuleSaysNothingOnClear(t *testing.T) {
 }
 
 func TestFR_NOTIF_05_D4_ARecoveryLostBetweenTheDatabasesIsSentOnceAndAnOldOneNever(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	recent, old := s.fire(hostOffline, "web", "web stopped reporting"), s.fire(hostOffline, "db", "db stopped reporting")
@@ -437,6 +458,7 @@ func TestFR_NOTIF_05_D4_ARecoveryLostBetweenTheDatabasesIsSentOnceAndAnOldOneNev
 }
 
 func TestFR_ALERT_06_D2_AReopenedIncidentOnlyGoesOnBeingReminded(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
@@ -459,6 +481,7 @@ func TestFR_ALERT_06_D2_AReopenedIncidentOnlyGoesOnBeingReminded(t *testing.T) {
 }
 
 func TestFR_ALERT_06_D4_ARecoveryDroppedByAReopenIsSentWhenTheIncidentRecoversAgain(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
@@ -472,6 +495,7 @@ func TestFR_ALERT_06_D4_ARecoveryDroppedByAReopenIsSentWhenTheIncidentRecoversAg
 }
 
 func TestFR_ALERT_11_4_L7_6_D8_AnAlertWithNoChannelIsNeverSentAsNewLater(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.events = nil
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
@@ -490,6 +514,7 @@ func TestFR_ALERT_11_4_L7_6_D8_AnAlertWithNoChannelIsNeverSentAsNewLater(t *test
 }
 
 func TestFR_ALERT_06_D8_AChannelAddedLaterGetsRemindersAndRecoveryButNoOldAlert(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
@@ -505,6 +530,7 @@ func TestFR_ALERT_06_D8_AChannelAddedLaterGetsRemindersAndRecoveryButNoOldAlert(
 }
 
 func TestFR_NOTIF_04_D3_AFirstAlertThatNeverArrivesIsRepeatedAndNeverQueuedTwice(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.config("UPDATE alert_rules SET remind_every_seconds = 60 WHERE id = ?", hostOffline)
@@ -538,6 +564,7 @@ func TestFR_NOTIF_04_D3_AFirstAlertThatNeverArrivesIsRepeatedAndNeverQueuedTwice
 }
 
 func TestFR_ALERT_06_D3_ADeliveryUnderARuleStoredBelowTheFloorSchedulesTheFloor(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.config("UPDATE alert_rules SET remind_every_seconds = 60 WHERE id = ?", hostOffline)
 	incident := s.alert(s.channel("phone"))
@@ -548,6 +575,7 @@ func TestFR_ALERT_06_D3_ADeliveryUnderARuleStoredBelowTheFloorSchedulesTheFloor(
 }
 
 func TestFR_ALERT_06_L6_7_AClockSetBackDoesNotPutTheReminderOffByTheJump(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.config("UPDATE alert_rules SET remind_every_seconds = 600 WHERE id = ?", hostOffline)
@@ -561,6 +589,7 @@ func TestFR_ALERT_06_L6_7_AClockSetBackDoesNotPutTheReminderOffByTheJump(t *test
 }
 
 func TestFR_ALERT_06_D3_D7_AClockSetBackAndRightAgainRemindsNoSooner(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.fire(hostOffline, "web", "web stopped reporting")
@@ -575,6 +604,7 @@ func TestFR_ALERT_06_D3_D7_AClockSetBackAndRightAgainRemindsNoSooner(t *testing.
 }
 
 func TestFR_ALERT_06_D7_AfterADayAsleepOneReminderPerIncidentAndOneMessagePerHost(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.fire(hostOffline, "web", "web stopped reporting")
@@ -588,6 +618,7 @@ func TestFR_ALERT_06_D7_AfterADayAsleepOneReminderPerIncidentAndOneMessagePerHos
 }
 
 func TestFR_ALERT_12_1_D1_ALogAlertIsNeverSent(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.config("UPDATE alert_rules SET urgency = 'log' WHERE id = ?", diskFull)
@@ -599,6 +630,7 @@ func TestFR_ALERT_12_1_D1_ALogAlertIsNeverSent(t *testing.T) {
 }
 
 func TestFR_NOTIF_05_L7_7_AWaitingMessageFollowsTheLatestSettings(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		change string
 		sent   []string
@@ -628,6 +660,7 @@ func TestFR_NOTIF_05_L7_7_AWaitingMessageFollowsTheLatestSettings(t *testing.T) 
 }
 
 func TestFR_NOTIF_05_L7_7_ARecoveryWaitingWhenTheRuleTurnsItOffIsNotSent(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
@@ -641,6 +674,7 @@ func TestFR_NOTIF_05_L7_7_ARecoveryWaitingWhenTheRuleTurnsItOffIsNotSent(t *test
 }
 
 func TestFR_ALERT_06_D1_AHubThatDiesBetweenTheDatabasesSendsEachAlertOnce(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.channel("mail")
@@ -663,6 +697,7 @@ func TestFR_ALERT_06_D1_AHubThatDiesBetweenTheDatabasesSendsEachAlertOnce(t *tes
 }
 
 func TestFR_ALERT_06_AnIncidentThatCannotBeWrittenHoldsNoOther(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.metrics("CREATE TRIGGER refused BEFORE INSERT ON notification_outbox WHEN new.payload_json LIKE '%poison%' BEGIN SELECT RAISE(ABORT, 'poison'); END")
@@ -673,6 +708,7 @@ func TestFR_ALERT_06_AnIncidentThatCannotBeWrittenHoldsNoOther(t *testing.T) {
 }
 
 func TestFR_ALERT_06_ASuppressedAlertIsNotQueuedUntilItIsNoMore(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.muted.all = true
@@ -693,6 +729,7 @@ func TestFR_ALERT_06_ASuppressedAlertIsNotQueuedUntilItIsNoMore(t *testing.T) {
 }
 
 func TestFR_NOTIF_04_L7_9_AHastenedMessageLeavesAtOnce(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	phone := s.channel("phone")
 	s.net.status(500)
@@ -709,6 +746,7 @@ func TestFR_NOTIF_04_L7_9_AHastenedMessageLeavesAtOnce(t *testing.T) {
 }
 
 func TestFR_ALERT_06_D5_AGroupedMessageThatFailsIsRetriedAsOne(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.net.status(500)
@@ -722,6 +760,7 @@ func TestFR_ALERT_06_D5_AGroupedMessageThatFailsIsRetriedAsOne(t *testing.T) {
 }
 
 func TestFR_NOTIF_08_L7_4_ThirtyMessagesAMinuteCountsMessagesNotRows(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	for i := range 40 {
@@ -738,6 +777,7 @@ func TestFR_NOTIF_08_L7_4_ThirtyMessagesAMinuteCountsMessagesNotRows(t *testing.
 }
 
 func TestFR_NOTIF_08_L7_4_AStormOfHostsIsSummedUpPastTheLimit(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	var incidents []string
@@ -762,6 +802,7 @@ func TestFR_NOTIF_08_L7_4_AStormOfHostsIsSummedUpPastTheLimit(t *testing.T) {
 }
 
 func TestFR_NOTIF_05_L7_8_TheMessageSaysWhatWhereAndHowBadAndLinksTheIncident(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	incident := s.fire(diskFull, "web", "web disk at 91.5%")
@@ -779,6 +820,7 @@ func TestFR_NOTIF_05_L7_8_TheMessageSaysWhatWhereAndHowBadAndLinksTheIncident(t 
 }
 
 func TestFR_NOTIF_05_ValuesCarryTheirUnit(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	for metric, line := range map[string]string{
@@ -798,6 +840,7 @@ func TestFR_NOTIF_05_ValuesCarryTheirUnit(t *testing.T) {
 }
 
 func TestFR_ALERT_12_2_ARuleRaisedToWakeSendsAtTheHighestPriority(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.config("UPDATE alert_rules SET urgency = 'wake' WHERE id = ?", cpuBusy)
@@ -807,6 +850,7 @@ func TestFR_ALERT_12_2_ARuleRaisedToWakeSendsAtTheHighestPriority(t *testing.T) 
 }
 
 func TestFR_ALERT_06_TheDispatcherRunsAsSoonAsItIsWoken(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	var told atomic.Int32
@@ -824,7 +868,7 @@ func TestFR_ALERT_06_TheDispatcherRunsAsSoonAsItIsWoken(t *testing.T) {
 	queued := func() string { return s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox") }
 	for _, urgent := range []string{"1", "2"} {
 		s.config(`INSERT INTO incidents (id, rule_id, rule_name, rule_kind, urgency, severity, dedup_key, subject_type, title, opened_at)
-			VALUES (?1, ?2, 'Host offline', 'host_offline', 'wake', 'crit', ?1, 'hub', 'title', 0)`, ids.New(ids.Incident, s.clock.Now()), hostOffline)
+			VALUES (?1, ?2, 'Host offline', 'host_offline', 'wake', 'crit', ?1, 'hub', 'title', 0)`, s.newID(ids.Incident), hostOffline)
 		s.d.Wake()
 		for since := clock.Stopwatch(); queued() != urgent || strconv.Itoa(int(told.Load())) != urgent; time.Sleep(time.Millisecond) {
 			if since() > 5*time.Second {
@@ -835,6 +879,7 @@ func TestFR_ALERT_06_TheDispatcherRunsAsSoonAsItIsWoken(t *testing.T) {
 }
 
 func TestFR_NOTIF_06_ARecoveryHeldBackByTheLimitStaysItsOwnMessage(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	phone := s.channel("phone")
 	over := s.alert(phone)
@@ -856,6 +901,7 @@ func TestFR_NOTIF_06_ARecoveryHeldBackByTheLimitStaysItsOwnMessage(t *testing.T)
 }
 
 func TestFR_HUB_04_D1_AChannelThatNeedsReentryLeavesATraceAndOneTurnedOffIsLeftOut(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	phone, off, lost := s.channel("phone"), s.channel("off"), s.channel("lost")
 	s.config("UPDATE notification_channels SET enabled = 0 WHERE id = ?", off)
@@ -868,6 +914,7 @@ func TestFR_HUB_04_D1_AChannelThatNeedsReentryLeavesATraceAndOneTurnedOffIsLeftO
 }
 
 func TestFR_ALERT_06_D2_AnIncidentReopenedBeforeItWasEverToldSendsNoFiring(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.muted.all = true
@@ -882,6 +929,7 @@ func TestFR_ALERT_06_D2_AnIncidentReopenedBeforeItWasEverToldSendsNoFiring(t *te
 }
 
 func TestFR_ALERT_06_N3_AWakeMessageDoesNotPullATodayAlertPastOneStillWaiting(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.net.status(500)
@@ -897,6 +945,7 @@ func TestFR_ALERT_06_N3_AWakeMessageDoesNotPullATodayAlertPastOneStillWaiting(t 
 }
 
 func TestFR_ALERT_06_AReminderIsNeverSetOnAnIncidentThatIsNotOpen(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.ack(incident)
@@ -918,6 +967,7 @@ func TestFR_ALERT_06_AReminderIsNeverSetOnAnIncidentThatIsNotOpen(t *testing.T) 
 }
 
 func TestFR_NOTIF_05_ARecoveryAndAnAlertThatFailedTogetherAreRetriedApart(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	over := s.fire(diskFull, "web", "over")
@@ -934,6 +984,7 @@ func TestFR_NOTIF_05_ARecoveryAndAnAlertThatFailedTogetherAreRetriedApart(t *tes
 }
 
 func TestFR_NOTIF_05_D4_ARecoveryWaitingWhenTheIncidentIsClosedByHandIsNotSent(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
@@ -947,6 +998,7 @@ func TestFR_NOTIF_05_D4_ARecoveryWaitingWhenTheIncidentIsClosedByHandIsNotSent(t
 }
 
 func TestFR_HUB_04_D4_ARecoveryAChannelCannotSendIsDroppedOnce(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	phone := s.channel("phone")
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
@@ -963,6 +1015,7 @@ func TestFR_HUB_04_D4_ARecoveryAChannelCannotSendIsDroppedOnce(t *testing.T) {
 }
 
 func TestFR_NOTIF_05_ARunbookSharedByTheAlertsOfAMessageIsWrittenOnce(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.fire(hostOffline, "web", "first")
@@ -974,6 +1027,7 @@ func TestFR_NOTIF_05_ARunbookSharedByTheAlertsOfAMessageIsWrittenOnce(t *testing
 }
 
 func TestFR_NOTIF_06_MergedRecoveriesKeepTheUrgencyOfTheirRule(t *testing.T) {
+	t.Parallel()
 	got := notify.Together([]notify.Message{{Event: notify.Resolved, Urgency: "today"}, {Event: notify.Resolved, Urgency: "wake"}}, false)
 	want(t, "urgency and event", []string{got.Urgency, string(got.Event)}, []string{"wake", "resolved"})
 	mixed := notify.Together([]notify.Message{{Event: notify.Resolved, Urgency: "today"}, {Event: notify.Repeat, Urgency: "today"}}, true)
@@ -981,6 +1035,7 @@ func TestFR_NOTIF_06_MergedRecoveriesKeepTheUrgencyOfTheirRule(t *testing.T) {
 }
 
 func TestFR_NOTIF_05_AReminderMergedWithANewAlertReadsAsNew(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.fire(hostOffline, "web", "old")
@@ -994,6 +1049,7 @@ func TestFR_NOTIF_05_AReminderMergedWithANewAlertReadsAsNew(t *testing.T) {
 }
 
 func TestFR_ALERT_06_D5_ARecoverySentBeforeARestartStartsNoInterval(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	over := s.fire(diskFull, "web", "over")
@@ -1008,6 +1064,7 @@ func TestFR_ALERT_06_D5_ARecoverySentBeforeARestartStartsNoInterval(t *testing.T
 }
 
 func TestFR_NOTIF_08_V3_OneMessageCarriesAtMostAThousandAlerts(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	phone := s.channel("phone")
 	incident := s.incident("today")
@@ -1019,6 +1076,7 @@ func TestFR_NOTIF_08_V3_OneMessageCarriesAtMostAThousandAlerts(t *testing.T) {
 }
 
 func TestFR_ALERT_06_D6_AChecksAlertDoesNotWaitForAnUnrelatedCheck(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.fire(checkFails, "", "shop is failing")
@@ -1037,6 +1095,7 @@ func (s *sender) watched(name string, successes int) string {
 }
 
 func TestFR_NOTIF_05_ThreeChecksFailingWhileNonePassesSayTheHubMayBeOffline(t *testing.T) {
+	t.Parallel()
 	const said = "All checks are failing. The hub's own connection may be down.\n\n"
 	for name, c := range map[string]struct {
 		failing, passing, paused int
@@ -1075,6 +1134,7 @@ func TestFR_NOTIF_05_ThreeChecksFailingWhileNonePassesSayTheHubMayBeOffline(t *t
 }
 
 func TestFR_NOTIF_05_AlertsThatAreNotFailingChecksDoNotBlameTheHub(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	for range 3 {
@@ -1089,6 +1149,7 @@ func TestFR_NOTIF_05_AlertsThatAreNotFailingChecksDoNotBlameTheHub(t *testing.T)
 }
 
 func TestFR_NOTIF_05_ACheckMessageSaysWhatFailedUnderTheHostWithoutThePathOfItsTarget(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct{ host, lede, said, under string }{
 		"a url on a host": {"web", "https://shop.example.com:8443/hooks/TESTTESTTEST: unexpected status 503, 2 checks in a row.",
 			"shop.example.com:8443: unexpected status 503, 2 checks in a row.", "Host: web\n"},
@@ -1127,6 +1188,7 @@ func TestFR_NOTIF_05_ACheckMessageSaysWhatFailedUnderTheHostWithoutThePathOfItsT
 }
 
 func TestFR_NOTIF_05_EachCheckOfAMergedMessageKeepsItsOwnSentence(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	for _, target := range []string{"a.example.net:22", "b.example.net:25"} {
@@ -1146,6 +1208,7 @@ func TestFR_NOTIF_05_EachCheckOfAMergedMessageKeepsItsOwnSentence(t *testing.T) 
 }
 
 func TestFR_NOTIF_05_ARecoveryNamesWhatRecoveredWithoutTheNumberItOpenedWith(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ metric, host, check, opened, recovered string }{
 		{"disk", "web-00", "", "web-00 disk at 97%", "web-00 disk"},
 		{"cpu", "web-00", "", "web-00 CPU at 99%", "web-00 CPU"},

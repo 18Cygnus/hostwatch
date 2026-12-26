@@ -20,6 +20,7 @@ func (s *sender) until(clockTime time.Duration) {
 }
 
 func TestFR_ALERT_10_1_FR_NOTIF_07_S4_WhatCanWaitIsOneDigestInTheMorningAndWakeRings(t *testing.T) {
+	t.Parallel()
 	s := newQuietSender(t)
 	disk := s.fire(diskFull, "web", "web disk at 91%")
 	s.minutes(30)
@@ -54,6 +55,7 @@ func TestFR_ALERT_10_1_FR_NOTIF_07_S4_WhatCanWaitIsOneDigestInTheMorningAndWakeR
 }
 
 func TestFR_ALERT_10_D3_ARemindOfSomethingThatCanWaitIsSkippedInQuietHours(t *testing.T) {
+	t.Parallel()
 	s := newQuietSender(t)
 	s.config("UPDATE alert_rules SET remind_every_seconds = 3600 WHERE id = ?", diskFull)
 	s.config("UPDATE hub_settings SET quiet_start = '00:30'")
@@ -65,6 +67,7 @@ func TestFR_ALERT_10_D3_ARemindOfSomethingThatCanWaitIsSkippedInQuietHours(t *te
 }
 
 func TestFR_ALERT_10_S5_OneDigestForEachChannelEachDay(t *testing.T) {
+	t.Parallel()
 	s := newQuietSender(t)
 	s.channel("watch")
 	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
@@ -79,6 +82,7 @@ func TestFR_ALERT_10_S5_OneDigestForEachChannelEachDay(t *testing.T) {
 }
 
 func TestFR_NOTIF_07_D7_AHubThatWasOffAtTheDigestTimeSendsItOnce(t *testing.T) {
+	t.Parallel()
 	s := newQuietSender(t)
 	s.fire(diskFull, "web", "disk")
 	s.minutes(5)
@@ -92,6 +96,7 @@ func TestFR_NOTIF_07_D7_AHubThatWasOffAtTheDigestTimeSendsItOnce(t *testing.T) {
 }
 
 func TestFR_NOTIF_07_ADigestThatFailsIsRetriedWhole(t *testing.T) {
+	t.Parallel()
 	s := newQuietSender(t)
 	s.fire(diskFull, "web", "one")
 	s.fire(diskFull, "db", "two")
@@ -103,6 +108,7 @@ func TestFR_NOTIF_07_ADigestThatFailsIsRetriedWhole(t *testing.T) {
 }
 
 func TestFR_ALERT_10_2_QuietHoursThatCrossMidnightHoldOnBothSides(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		at   time.Duration
 		held bool
@@ -127,6 +133,7 @@ func TestFR_ALERT_10_2_QuietHoursThatCrossMidnightHoldOnBothSides(t *testing.T) 
 }
 
 func TestFR_ALERT_10_L4_8_QuietHoursFollowTheHubsTimeZoneAtTheNextPass(t *testing.T) {
+	t.Parallel()
 	s := newQuietSender(t)
 	s.config("UPDATE hub_settings SET quiet_start = '06:00', quiet_end = '09:00', digest_time = '09:00'")
 	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
@@ -142,6 +149,7 @@ func TestFR_ALERT_10_L4_8_QuietHoursFollowTheHubsTimeZoneAtTheNextPass(t *testin
 }
 
 func TestFR_ALERT_10_S4_AHeldAlertThatIsRaisedToWakeLeavesAtOnce(t *testing.T) {
+	t.Parallel()
 	s := newQuietSender(t)
 	s.fire(diskFull, "web", "disk")
 	s.minutes(5)
@@ -157,6 +165,7 @@ func TestFR_ALERT_10_S4_AHeldAlertThatIsRaisedToWakeLeavesAtOnce(t *testing.T) {
 }
 
 func TestFR_ALERT_10_S3_S4_AMuteThatEndsInQuietHoursGoesIntoTheDigest(t *testing.T) {
+	t.Parallel()
 	s := newQuietSender(t)
 	incident := s.fire(diskFull, "web", "disk")
 	s.silence(time.Hour, storeconfig.Silence{IncidentID: incident})
@@ -167,6 +176,7 @@ func TestFR_ALERT_10_S3_S4_AMuteThatEndsInQuietHoursGoesIntoTheDigest(t *testing
 }
 
 func TestFR_ALERT_10_S1_AnAlertMutedUntilTheDigestIsNotInIt(t *testing.T) {
+	t.Parallel()
 	s := newQuietSender(t)
 	muted := s.fire(diskFull, "web", "muted")
 	s.fire(diskFull, "db", "said")
@@ -181,6 +191,7 @@ func TestFR_ALERT_10_S1_AnAlertMutedUntilTheDigestIsNotInIt(t *testing.T) {
 }
 
 func TestFR_ALERT_10_A3_ARecoveryOfAnAlertToldBeforeTheNightIsInTheDigest(t *testing.T) {
+	t.Parallel()
 	s := newQuietSender(t)
 	s.config("UPDATE hub_settings SET quiet_start = '00:10'")
 	incident := s.fire(diskFull, "web", "web disk at 91%")
@@ -195,6 +206,7 @@ func TestFR_ALERT_10_A3_ARecoveryOfAnAlertToldBeforeTheNightIsInTheDigest(t *tes
 }
 
 func TestFR_ALERT_10_QuietHoursThatStartAndEndAtTheSameTimeAreNone(t *testing.T) {
+	t.Parallel()
 	s := newQuietSender(t)
 	s.config("UPDATE hub_settings SET quiet_start = '00:00', quiet_end = '00:00'")
 	s.fire(diskFull, "web", "disk")
@@ -203,6 +215,7 @@ func TestFR_ALERT_10_QuietHoursThatStartAndEndAtTheSameTimeAreNone(t *testing.T)
 }
 
 func TestFR_ALERT_10_D3_AReminderOnceADayDueInQuietHoursIsSaidWhenTheyEnd(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	s.config("UPDATE hub_settings SET quiet_enabled = 1, quiet_start = '23:00', quiet_end = '07:00', digest_time = '08:00'")
 	s.config("UPDATE alert_rules SET remind_every_seconds = 86400 WHERE id = ?", diskFull)
@@ -213,6 +226,7 @@ func TestFR_ALERT_10_D3_AReminderOnceADayDueInQuietHoursIsSaidWhenTheyEnd(t *tes
 }
 
 func TestFR_NOTIF_07_S5_ADigestMissedByAHubThatWasOffWaitsForTheMorningAndTakesTheNightAlong(t *testing.T) {
+	t.Parallel()
 	s := newQuietSender(t)
 	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
 	s.fire(diskFull, "web", "one")
@@ -229,6 +243,7 @@ func TestFR_NOTIF_07_S5_ADigestMissedByAHubThatWasOffWaitsForTheMorningAndTakesT
 }
 
 func TestFR_NOTIF_07_AHubBackLateInTheEveningKeepsTheMissedDigestUntilTheQuietHoursEnd(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	s.config("UPDATE hub_settings SET quiet_enabled = 1, quiet_start = '23:00', quiet_end = '07:00', digest_time = '08:00'")
 	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
@@ -245,6 +260,7 @@ func TestFR_NOTIF_07_AHubBackLateInTheEveningKeepsTheMissedDigestUntilTheQuietHo
 }
 
 func TestFR_NOTIF_07_ADigestTimeInsideTheQuietHoursStillSendsThen(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	s.config("UPDATE hub_settings SET quiet_enabled = 1, quiet_start = '00:00', quiet_end = '07:00', digest_time = '06:00'")
 	s.fire(diskFull, "web", "disk")
@@ -264,6 +280,7 @@ func (s *sender) naming(incident string) (out []string) {
 }
 
 func TestFR_ALERT_10_S2_AnAlertHeldThenMutedIsSaidOnceWhenTheMuteEnds(t *testing.T) {
+	t.Parallel()
 	for _, end := range []time.Duration{7*time.Hour + 30*time.Minute, 8 * time.Hour} {
 		s := newQuietSender(t)
 		s.config("UPDATE alert_rules SET remind_every_seconds = 0")
@@ -279,6 +296,7 @@ func TestFR_ALERT_10_S2_AnAlertHeldThenMutedIsSaidOnceWhenTheMuteEnds(t *testing
 }
 
 func TestFR_ALERT_10_S4_AClockThatWasAheadDoesNotKeepTheDigest(t *testing.T) {
+	t.Parallel()
 	s := newQuietSender(t)
 	s.clock.jump(30 * 24 * time.Hour)
 	s.fire(diskFull, "web", "disk")
@@ -289,6 +307,7 @@ func TestFR_ALERT_10_S4_AClockThatWasAheadDoesNotKeepTheDigest(t *testing.T) {
 }
 
 func TestFR_ALERT_10_S4_AnAlertRaisedToWakeWhileTheDigestIsRetriedRings(t *testing.T) {
+	t.Parallel()
 	s := newQuietSender(t)
 	s.fire(diskFull, "web", "disk")
 	s.until(7*time.Hour + 59*time.Minute)
@@ -303,6 +322,7 @@ func TestFR_ALERT_10_S4_AnAlertRaisedToWakeWhileTheDigestIsRetriedRings(t *testi
 }
 
 func TestFR_ALERT_10_S3_ARecoveryWhileTheDigestIsOnItsWayIsStillSaid(t *testing.T) {
+	t.Parallel()
 	s := newQuietSender(t)
 	incident := s.fire(diskFull, "web", "disk")
 	s.until(7*time.Hour + 59*time.Minute)
@@ -319,6 +339,7 @@ func TestFR_ALERT_10_S3_ARecoveryWhileTheDigestIsOnItsWayIsStillSaid(t *testing.
 }
 
 func TestFR_ALERT_10_S4_ADigestSentWhileTheClockWasAheadDoesNotStopTheNextOnes(t *testing.T) {
+	t.Parallel()
 	s := newQuietSender(t)
 	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
 	s.clock.jump(30 * 24 * time.Hour)
@@ -333,6 +354,7 @@ func TestFR_ALERT_10_S4_ADigestSentWhileTheClockWasAheadDoesNotStopTheNextOnes(t
 }
 
 func TestFR_ALERT_10_S4_AWindowOverTheDigestTimeEveryNightStillLetsTheAlertBeSaid(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	s.config("UPDATE hub_settings SET quiet_enabled = 1, quiet_start = '00:00', quiet_end = '07:00', digest_time = '06:00'")
 	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
@@ -346,6 +368,7 @@ func TestFR_ALERT_10_S4_AWindowOverTheDigestTimeEveryNightStillLetsTheAlertBeSai
 }
 
 func TestFR_ALERT_10_FR_NOTIF_07_AMuteInAnEarlierNightDoesNotBringTheDigestForward(t *testing.T) {
+	t.Parallel()
 	s := newQuietSender(t)
 	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
 	incident := s.fire(diskFull, "web", "disk")
