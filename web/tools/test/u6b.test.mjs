@@ -616,3 +616,24 @@ test('FR_ALERT_08 U6b_1 a mute that ran out is said before the hub has written i
   reread();
   await until(() => a.text('.actbar .held') === 'The mute ended. The problem is still there.', 'the sentence');
 });
+
+test('FR_UI_03 U6b_6 with the connection lost, the new writes are read-only and say why', async (t) => {
+  const a = await atIncident(t, {}, { silences: [silence('a', { incident_id: 'inc_disk' })] });
+  await until(() => a.text('.actbar .held'), 'muted');
+  await a.app.go('#/alerts');
+  await a.press('[data-act=atab][data-arg=maintenance]');
+  await until(() => a.$('.a-muted [data-act=aunmute]'), 'the list');
+  a.hub.down = true;
+  a.hub.cut();
+  await until(() => a.$('.a-muted [data-act=aunmute]')?.getAttribute('aria-disabled') === 'true', 'read-only', 20000);
+  for (const selector of ['[data-act=newwin]', '.as-q', '[data-act=qedit]']) assert.equal(a.$(selector).getAttribute('aria-disabled'), 'true', selector);
+  assert.match(a.text('.apage'), /web-1|disk/);
+});
+
+test('FR_HUB_05 U6b_5 a test result is not shown to the next user of the tab', async (t) => {
+  const a = await beat(t, { settings: { heartbeat_url_set: true } });
+  await a.press('[data-act=hbtest]');
+  await until(() => a.text('.a-hb').includes('Delivered'), 'the test');
+  await a.app.run('STORE.signedOut()');
+  assert.equal(a.app.run('AL.beat'), undefined);
+});
