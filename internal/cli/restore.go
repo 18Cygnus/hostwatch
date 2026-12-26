@@ -146,10 +146,11 @@ func report(out io.Writer, configDir, dataDir string, keptTokens bool, r backup.
 		fmt.Fprintln(out, "Make new invites for people who have not joined yet.")
 	}
 	fmt.Fprintf(out, `
-WARNING: the database is as it was at %s. Whatever was removed or revoked
-after that works again: agent secrets of deleted hosts, and users who were
-removed, disabled or made viewers since. Sign in and check Users and Hosts.
-Hosts added after that time are not there: enroll them again.
+WARNING: the database is as it was at %s. Whatever was
+removed or revoked after that works again: agent secrets of deleted hosts, and
+users who were disabled or made viewers since. Look at the users above, then
+sign in and delete the hosts you had removed: after the time below they are
+reported offline. Hosts added after the backup are not there: enroll them again.
 `, at(r.CreatedAt))
 	if r.Kept != "" {
 		fmt.Fprintf(out, "\nThe database that was here is kept as %s\nDelete it yourself once you are sure.\n", r.Kept)

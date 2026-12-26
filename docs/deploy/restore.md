@@ -36,14 +36,14 @@ Now pick one:
    unset KEY
    ```
 
-4. Copy the backup file to the machine, then restore it. Put its name in place of `backup-FILE.tar.gz`:
+4. Copy the backup file to the machine. From the computer that holds it: `scp backup-FILE.tar.gz you@new-machine:`. Then, on the machine, restore it. Put its name in place of `backup-FILE.tar.gz`:
 
    ```sh
    sudo install -o hostwatch -g hostwatch -m 0600 backup-FILE.tar.gz /var/lib/hostwatch/restore-me.tar.gz
    sudo -u hostwatch hw restore --from /var/lib/hostwatch/restore-me.tar.gz
    ```
 
-5. It prints when the backup was made, who can sign in and what was revoked. Start the hub within ten minutes:
+5. It prints when the backup was made, who can sign in and what was revoked. Start the hub within ten minutes. If something keeps you longer, run the restore again first, or your phone may ring for alerts that were over long ago:
 
    ```sh
    sudo systemctl start hostwatch-hub
@@ -79,7 +79,7 @@ Now go to [Check it](#check-it).
 
    The folder `restore` keeps others on the machine away from the copy.
 
-5. It prints when the backup was made, who can sign in and what was revoked. Start the hub within ten minutes:
+5. It prints when the backup was made, who can sign in and what was revoked. Start the hub within ten minutes. If something keeps you longer, run the restore again first, or your phone may ring for alerts that were over long ago:
 
    ```sh
    docker compose up -d
@@ -92,7 +92,7 @@ Now go to [Check it](#check-it).
 
 You do not have to move or delete the database. `hw restore` keeps it as `hostwatch.db.before-restore-<time>` next to the new one.
 
-After an update that went wrong, pick the newest backup made before the update, and first install the version you had before.
+After an update that went wrong, pick the newest backup made before the update, and first install the version you had before: the way you [update](../../README.md#update), with the older version number. That hub does not start yet, and that is fine.
 
 ### With systemd
 
@@ -115,7 +115,7 @@ In the folder that holds `compose.yaml`:
 ```sh
 docker compose stop hub
 docker compose cp hub:/var/lib/hostwatch/backups ./backups-copy
-ls -lt backups-copy
+sudo ls -lt backups-copy
 ```
 
 Pick a file from the list and put its name in place of `backup-FILE.tar.gz`:
@@ -136,10 +136,11 @@ If the hub then logs `metrics.db: database was written by a newer hostwatch`, ru
 2. For ten minutes no server is reported offline and no reminder is sent. After that, the ones that really are down are.
 3. The banner says when the backup was made. **Everything revoked after that time works again**, so look through:
    - **Users:** `hw restore` printed them. If somebody is there who should not be, [switch the account off](#switch-an-account-off).
-   - **Hosts:** delete the ones you had removed; their agents can send again until you do.
+   - **Hosts:** delete the ones you had removed. Until you do, their agents can send again, and after the ten minutes they are reported offline.
 4. Make new API tokens, enrollment tokens and invites if you need them. The old ones are revoked.
 5. A server added after the backup is not there, and its agent is refused. [Register it again](#register-a-server-again).
 6. Send a test message from each channel.
+7. New backups go to the folder you had chosen before. If that was another disk, connect it to this machine.
 
 The charts of the lost machine do not come back: they are not in a backup.
 
@@ -218,6 +219,9 @@ It changes nothing when it refuses or fails.
 | `the data folder ... does not exist` | Check `--data-dir`. Nothing is created for a mistyped folder |
 | `written by a newer hostwatch` | Install the newest version of hostwatch and run it again |
 | `not a hostwatch archive`, `is damaged`, `unexpected EOF`, `gzip: invalid header` | The file is broken or not a backup. Take another one |
+| `a recovery key is 52 characters` | The key was not pasted whole. Put it in place again, or delete `master.key` and read [The recovery key is lost](#the-recovery-key-is-lost) |
+| `another program has the database open` | Close it, for example an open `sqlite3`, and run it again |
+| `input/output error`, `disk I/O error` | The disk is failing. Copy the backup off it and go to [A new machine](#a-new-machine) |
 | `no space left on device`, `database or disk is full` | Free space on the disk of the data folder |
 
 `hw restore --help` lists the options: `--keep-api-tokens` leaves API tokens working, `--grace 1h` waits longer before servers are reported offline.
