@@ -45,11 +45,15 @@ With Docker:
 docker compose exec hub /hw master-key show
 ```
 
+## Backups
+
+Versions after 0.1.0-alpha.2 back up the database by themselves, every night and before an upgrade that changes it, into `backups/` in the data folder. To bring a hub back from one of those files, see [The hub is gone. Now what?](restore.md).
+
+Those copies leave out the master key and the charts. A backup on the same disk as the hub is lost with that disk: see [Backups on another disk](#backups-on-another-disk), or copy the files to another machine regularly, for example with `rsync` as root. Keep the recovery key in your password manager: it is not in a backup. The files hold emails, password hashes, host names and addresses, so keep them private. With Docker, `docker compose cp hub:/var/lib/hostwatch/backups ./backups` gets them out of the volume.
+
 ## Backing up by hand
 
-0.1.0-alpha.2 has no built-in backup. From the next release on, the hub copies its configuration database every night into `backups/` in the data folder, and before an upgrade that changes the database. Those copies leave out the master key and the charts, and there is no restore command yet: it follows ([pull request #34](https://github.com/18Cygnus/hostwatch/pull/34)). To keep them on another disk, see [Backups on another disk](#backups-on-another-disk).
-
-Until then, this is the way to a copy you can put back. Stop the hub, so the databases are complete, copy both folders, and move the copies to another machine. Treat them like a password: the config copy holds the master key.
+This is how to copy a whole hub, charts included, and the only way with 0.1.0-alpha.2 and older. Stop the hub, so the databases are complete, copy both folders, and move the copies to another machine. Treat them like a password: the config copy holds the master key.
 
 With systemd:
 
@@ -152,6 +156,8 @@ Stop the hub before you unplug or unmount the disk, with `sudo systemctl stop ho
 
 ## Restoring a copy
 
+This is for the two copies of [Backing up by hand](#backing-up-by-hand). For a `backup-....tar.gz` file, see [The hub is gone. Now what?](restore.md) instead.
+
 **This deletes what the hub holds now.** Hosts added after the copy was made have to be added again.
 
 With systemd, in the folder that holds the two files. On a new machine, install the hub first, and point the same name at it: sign-in and agents only work at the public URL saved in the copy.
@@ -177,7 +183,7 @@ docker compose up -d
 
 ## Going back to an older version
 
-A newer version may change the database so that the older one refuses to start. To go back, install the older version the way you [update](../../README.md#update), with the older version number, and then restore the copy you made before the update.
+A newer version may change the database so that the older one refuses to start. To go back, install the older version the way you [update](../../README.md#update), with the older version number, and then restore the backup made before the update, see [The same machine](restore.md#the-same-machine). Coming from 0.1.0-alpha.2 or older, restore the copy you made by hand.
 
 ## What removing leaves behind
 

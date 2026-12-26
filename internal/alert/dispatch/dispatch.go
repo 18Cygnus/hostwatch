@@ -94,7 +94,11 @@ func (d *Dispatcher) Dispatch(ctx context.Context) {
 			if p.NotifySettings, err = storeconfig.ReadNotifySettings(ctx, tx); err != nil {
 				return err
 			}
-			if p.incidents, err = storeconfig.Notifiables(ctx, tx, p.now.Add(-recoveryWindow).Unix()); err != nil {
+			since := p.now.Add(-recoveryWindow).Unix()
+			if p.RestoredAt < p.now.Unix()+p.RestoreGrace {
+				since = max(since, p.RestoredAt)
+			}
+			if p.incidents, err = storeconfig.Notifiables(ctx, tx, since); err != nil {
 				return err
 			}
 			ids := make([]string, len(p.incidents))
@@ -195,7 +199,12 @@ func (d *Dispatcher) handle(ctx context.Context, p *pass, n storeconfig.Notifiab
 		return d.hold(ctx, p, n)
 	case n.Status != "open":
 		return nil
-	case n.Untold && len(history) == 0:
+	}
+	first := n.Untold && len(history) == 0
+	switch {
+	case p.Settling(p.now.Unix()) && (n.Offline || !first):
+		return nil
+	case first:
 		return d.first(ctx, p, n)
 	}
 	return d.remind(ctx, p, n, history)
@@ -207,8 +216,9 @@ func (d *Dispatcher) hold(ctx context.Context, p *pass, n storeconfig.Notifiable
 
 func (d *Dispatcher) held(ctx context.Context, p *pass, n storeconfig.Notifiable, history []storemetrics.Earlier) error {
 	covered := p.covered(n.ID, p.now)
+	settling := p.Settling(p.now.Unix())
 	if n.Status == "resolved" {
-		if covered {
+		if covered || settling {
 			return nil
 		}
 		if err := d.enqueue(ctx, p, n, storemetrics.Resolved, owed(p, n, history)); err != nil {
@@ -228,7 +238,7 @@ func (d *Dispatcher) held(ctx context.Context, p *pass, n storeconfig.Notifiable
 		}
 		return d.hold(ctx, p, n)
 	}
-	if covered || !d.Firing(n.ID) {
+	if covered || settling || !d.Firing(n.ID) {
 		return nil
 	}
 	if err := d.enqueue(ctx, p, n, storemetrics.MuteExpired, n.Channels); err != nil {

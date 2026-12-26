@@ -108,7 +108,7 @@ func verifyApplied(ctx context.Context, db *sql.DB, all []migration) (applied in
 		return 0, err
 	}
 	if newest > len(all) {
-		return 0, errors.New("database was written by a newer hostwatch; install the latest version or restore a backup")
+		return 0, ErrNewer
 	}
 	rows, err := db.QueryContext(ctx, "SELECT version, checksum FROM schema_migrations ORDER BY version")
 	if err != nil {
