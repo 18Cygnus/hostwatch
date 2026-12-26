@@ -118,6 +118,8 @@ func roughly(d time.Duration) string {
 
 func rounded(v float64) string { return percent(math.Round(v*10) / 10) }
 
+var s3Series = series{"s3_copy_age", "Hours since the last copy to S3"}
+
 var s3Failures = map[string]string{
 	"s3_access_denied":        "the storage refused the key",
 	"s3_bucket_not_found":     "the storage has no bucket of that name",
@@ -201,7 +203,7 @@ func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig
 		a.Title = "Backups are stale"
 		a.Lede = fmt.Sprintf("There has been no successful backup for more than %d hours.", params.MaxAgeHours)
 		if local, _ := staleBackups(p.view, p.wall, params.MaxAgeHours); !local {
-			a.Title = "Backups to S3 are stale"
+			a.Title, a.MetricKey, a.MetricLabel = "Backups to S3 are stale", s3Series.key, s3Series.label
 			a.Lede = fmt.Sprintf("No backup has reached S3 for more than %d hours%s.", params.MaxAgeHours, whyNotInS3(p.view.S3Failure))
 		}
 	}

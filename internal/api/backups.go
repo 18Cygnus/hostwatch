@@ -366,6 +366,11 @@ func (v backupsAPI) updateSettings(w http.ResponseWriter, r *http.Request) error
 					return err
 				}
 			}
+			if changes["s3_enabled"] == false {
+				if err := storeconfig.S3Quiet(ctx, tx); err != nil {
+					return err
+				}
+			}
 			if _, ok := changes["s3_secret_key"]; ok {
 				delete(changes, "s3_secret_key")
 				changes["s3_secret_enc"], changes["s3_key_id"], changes["s3_needs_reentry"] = nil, nil, false

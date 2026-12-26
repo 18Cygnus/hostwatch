@@ -193,3 +193,29 @@ func TestFR_ALERT_13_FR_BACKUP_05_ARestoreDoesNotSayThatTheCopiesWorkAgain(t *te
 	w.wait(20 * time.Minute)
 	w.want("SELECT status FROM incidents", "resolved")
 }
+
+func TestFR_ALERT_13_FR_BACKUP_05_SwitchingS3OffClosesItsAlertWithoutCallingItRecovered(t *testing.T) {
+	w := newWorld(t)
+	w.only("backup_stale")
+	w.s3On(100 * time.Hour)
+	w.wait(time.Minute)
+	w.want("SELECT title || ' ' || status FROM incidents", "Backups to S3 are stale open")
+	w.exec("UPDATE backup_settings SET s3_enabled = 0")
+	w.wait(time.Minute)
+	w.want("SELECT status || ' ' || resolve_reason FROM incidents", "resolved out_of_scope")
+	w.want("SELECT count(*) FROM incidents", "1")
+	w.exec("UPDATE backup_settings SET last_success_at = 1")
+	w.wait(time.Minute)
+	w.want("SELECT title FROM incidents WHERE status = 'open'", "Backups are stale")
+}
+
+func TestFR_ALERT_13_FR_BACKUP_05_SwitchingS3OffLeavesAnAlertAboutTheBackupItself(t *testing.T) {
+	w := newWorld(t)
+	w.only("backup_stale")
+	w.s3On(100 * time.Hour)
+	w.exec("UPDATE backup_settings SET last_success_at = 1")
+	w.wait(time.Minute)
+	w.exec("UPDATE backup_settings SET s3_enabled = 0")
+	w.wait(time.Minute)
+	w.want("SELECT title || ' ' || status FROM incidents", "Backups are stale open")
+}

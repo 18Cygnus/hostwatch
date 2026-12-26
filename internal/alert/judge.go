@@ -167,6 +167,12 @@ func staleBackups(v readmodel.EngineView, wall time.Time, hours int) (local, rem
 	return old(cmp.Or(lastBackup(v, wall), v.HubCreatedAt)), v.S3On && old(v.S3Since)
 }
 
+func aboutS3SwitchedOff(v readmodel.EngineView, dedup string) bool {
+	return !v.S3On && slices.ContainsFunc(v.Incidents, func(i readmodel.EngineIncident) bool {
+		return i.Key == dedup && i.Status != "resolved" && i.Metric == s3Series.key
+	})
+}
+
 func offlineAfter(r Rule, h *readmodel.EngineHost) time.Duration {
 	return max(time.Duration(r.ForSeconds)*time.Second, 3*time.Duration(h.IntervalSeconds)*time.Second, graceFloor)
 }
@@ -341,6 +347,9 @@ func (e *Engine) judgeRule(p *pass, r Rule) {
 		return
 	}
 	for _, s := range subjects(r, p.view) {
+		if aboutS3SwitchedOff(p.view, s.key(r.ID)) {
+			continue
+		}
 		p.covered[s.key(r.ID)] = seriesOf(r).key
 		if _, offline := r.Params.(*HostOfflineParams); offline && !eligible(p.view, s.host) || !p.includes(s.hostID(), s.check != nil) {
 			continue

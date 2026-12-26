@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -163,6 +164,23 @@ func TestFR_BACKUP_05_SwitchingS3OffThroughTheAPIStopsTheUploadOnItsWay(t *testi
 	case <-stopped:
 	case <-time.After(10 * time.Second):
 		t.Fatal("the upload goes on")
+	}
+}
+
+func TestFR_BACKUP_05_SwitchingS3OffForgetsWhyTheLastCopyFailed(t *testing.T) {
+	w := newBackupWorld(t)
+	w.patch(t, s3Body(w.fakeS3(t), nil), 200)
+	for reason, want := range map[string]string{"s3_access_denied": "", "s3_retention_timeout": "", "disk_full": "disk_full"} {
+		w.patch(t, `{"s3_enabled":true}`, 200)
+		w.exec(t, "UPDATE backup_settings SET last_error = ?, last_error_at = 1", reason)
+		w.patch(t, `{"keep_count":`+strconv.Itoa(len(reason))+`}`, 200)
+		if got := w.strings(t, "SELECT last_error FROM backup_settings")[0]; got != reason {
+			t.Fatal("a change that switches nothing off forgot", got)
+		}
+		w.patch(t, `{"s3_enabled":false}`, 200)
+		if got := w.strings(t, "SELECT coalesce(last_error, '') FROM backup_settings")[0]; got != want {
+			t.Fatal(reason, got)
+		}
 	}
 }
 

@@ -61,6 +61,10 @@ func S3Moved(ctx context.Context, tx *sqlitex.Tx) error {
 		WHERE s3_status <> 'none'`); err != nil {
 		return err
 	}
+	return S3Quiet(ctx, tx)
+}
+
+func S3Quiet(ctx context.Context, tx *sqlitex.Tx) error {
 	_, err := tx.ExecContext(ctx, "UPDATE backup_settings SET last_error = NULL, last_error_at = NULL WHERE last_error GLOB 's3_*'")
 	return err
 }
