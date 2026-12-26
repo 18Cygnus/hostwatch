@@ -16,7 +16,7 @@ func (s *sender) watches(metric string, incidents ...string) {
 
 func (s *sender) reads(host string, disk, cpu float64) {
 	now := s.clock.Now().Unix()
-	s.metrics("INSERT OR REPLACE INTO host_samples (host_id, ts, agent_ts, disk_used_pct, cpu_pct) VALUES (?, ?, ?, ?, ?)",
+	s.metrics("INSERT OR REPLACE INTO host_samples (host_id, ts, agent_ts, disk_used_pct, cpu_pct, mem_total_bytes, mem_available_bytes) VALUES (?, ?, ?, ?, ?, 1000, 40)",
 		s.host(host), now, now, disk, cpu)
 }
 
@@ -154,6 +154,7 @@ func TestFR_ALERT_06_AReminderShowsTheValueNowOrNoneAtAll(t *testing.T) {
 		"cpu now":     {"cpu", true, "Still firing: web CPU at 93%", "Value: 93% (threshold 90%)"},
 		"disk silent": {"disk", false, "Still firing: web disk", ""},
 		"cpu silent":  {"cpu", false, "Still firing: web CPU", ""},
+		"memory now":  {"mem_available", true, "Still firing: web has 4% memory available", "Value: 4% (threshold 90%)"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newSender(t)
