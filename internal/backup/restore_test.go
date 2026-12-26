@@ -705,3 +705,74 @@ func TestFR_BACKUP_10_ACopyOfTheBackupsFolderOnANewMachineTakesTheNextBackup(t *
 		t.Fatalf("%+v", row)
 	}
 }
+
+func atEachStep(t *testing.T, do func(string)) {
+	step = do
+	t.Cleanup(func() { step = func(string) {} })
+}
+
+func TestFR_BACKUP_10_5_TheFolderIsLockedAndTheCopyPrivateUntilTheSwap(t *testing.T) {
+	w := newWorld(t)
+	config := keyed(t, w)
+	archive, data := w.archive(), t.TempDir()
+	var reached []string
+	atEachStep(t, func(name string) {
+		reached = append(reached, name)
+		if lock, err := sqlitex.LockDir(data); err == nil {
+			lock.Close()
+			t.Error("a hub could start at", name)
+		}
+		if info, err := os.Stat(filepath.Join(data, sqlitex.Staging)); err != nil || info.Mode().Perm() != 0o700 {
+			t.Error(name, info, err)
+		}
+	})
+	if _, err := Restore(t.Context(), options(archive, data, config)); err != nil || len(reached) != 4 {
+		t.Fatal(reached, err)
+	}
+}
+
+func TestFR_BACKUP_10_AnArchiveThatChangesAfterItWasCheckedIsRefused(t *testing.T) {
+	w := newWorld(t)
+	config := keyed(t, w)
+	archive, data := w.archive(), t.TempDir()
+	w.exec("INSERT INTO tags (id, name) VALUES (?, 'later')", id("tag", 1))
+	other, err := os.ReadFile(w.archive())
+	w.must(err)
+	atEachStep(t, func(name string) {
+		if name == "staging" {
+			w.must(os.WriteFile(archive, other, 0o600))
+		}
+	})
+	if _, err := Restore(t.Context(), options(archive, data, config)); !errors.Is(err, errArchive) || !strings.Contains(err.Error(), "changed while it was read") {
+		t.Fatal(err)
+	}
+	if left := files(t, data); !slices.Equal(left, []string{"hub.lock"}) {
+		t.Fatal(left)
+	}
+}
+
+func TestFR_BACKUP_10_AnInterruptedCheckWritesNothing(t *testing.T) {
+	w := newWorld(t)
+	config := keyed(t, w)
+	archive, data := w.archive(), t.TempDir()
+	atEachStep(t, func(name string) { t.Error("reached", name) })
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := Restore(ctx, options(archive, data, config)); !errors.Is(err, context.Canceled) || len(files(t, data)) != 0 {
+		t.Fatal(err, files(t, data))
+	}
+}
+
+func TestFR_BACKUP_10_6_AManifestThatNamesAnotherSchemaThanTheDatabaseIsRefused(t *testing.T) {
+	w := newWorld(t)
+	config := keyed(t, w)
+	w.exec("INSERT INTO schema_migrations (version, name, checksum, app_version, duration_ms) VALUES (2, 'data only', printf('%064d', 0), 'x', 0)")
+	content := entries(t, w.archive())
+	m := manifestOf(t, content)
+	m.SchemaVersion = 1
+	archive := filepath.Join(t.TempDir(), "backup.tar.gz")
+	w.must(os.WriteFile(archive, packed(t, named(t, m, content["hostwatch.db"])...), 0o600))
+	if _, err := Restore(t.Context(), options(archive, t.TempDir(), config)); !errors.Is(err, errArchive) || !strings.Contains(err.Error(), "the manifest says schema 1, the database has 2") {
+		t.Fatal(err)
+	}
+}

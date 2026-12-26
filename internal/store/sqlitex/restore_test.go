@@ -151,6 +151,24 @@ func TestFR_BACKUP_10_R1_AnotherProgramWithTheDatabaseOpenStopsTheSwap(t *testin
 	}
 }
 
+func TestFR_BACKUP_10_R1_ASwapTheDiskDidNotConfirmIsStillReported(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads any folder")
+	}
+	dir, staged := marked(t, "old"), filepath.Join(marked(t, "new"), "hostwatch.db")
+	step = func(name string) {
+		if name == "swapped" {
+			os.Chmod(dir, 0o300)
+		}
+	}
+	t.Cleanup(func() { step = func(string) {} })
+	kept, err := Replace(context.Background(), dir, staged, epoch)
+	os.Chmod(dir, 0o700)
+	if !errors.Is(err, ErrUnsynced) || kept == "" || markOf(t, kept) != "old" || markOf(t, filepath.Join(dir, "hostwatch.db")) != "new" {
+		t.Fatal(kept, err)
+	}
+}
+
 func TestFR_BACKUP_10_AHubStartRemovesWhatAKilledRestoreLeft(t *testing.T) {
 	dir := t.TempDir()
 	left := filepath.Join(dir, Staging)
@@ -160,6 +178,17 @@ func TestFR_BACKUP_10_AHubStartRemovesWhatAKilledRestoreLeft(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(left, "hostwatch.db"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	lock, err := LockDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(context.Background(), Options{Dir: dir}); err == nil {
+		t.Fatal("a hub started during a restore")
+	}
+	if _, err := os.Lstat(filepath.Join(left, "hostwatch.db")); err != nil {
+		t.Fatal("a hub that could not start removed what the restore works on", err)
+	}
+	lock.Close()
 	closeDB(t, openDB(t, Options{Dir: dir}))
 	if _, err := os.Lstat(left); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal(err)
