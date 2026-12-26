@@ -141,7 +141,7 @@ function openAddHost(){
     timer = setInterval(async () => {
       if (!alive() || made?.token.id !== id) return clearInterval(timer);
       const {status: state, hosts} = made.token;
-      if (++beat % 2 === 0 && (state === 'active' || hosts.some(h => !h.first_seen_at))) try { const token = await hubRequest('GET', `/enrollment-tokens/${id}`); if (made?.token.id === id) made.token = token; } catch (e) {}
+      if (++beat % 2 === 0 && (state === 'active' || hosts.some(h => !h.first_seen_at))) try { const token = await hubRequest('GET', `/enrollment-tokens/${id}`); if (made?.token.id === id) made.token = token; } catch (e) { if (e.status === 403) made.token = {...made.token, status: 'revoked'}; }
       if (alive() && status.isConnected) draw();
     }, 1000);
   }
@@ -190,7 +190,7 @@ async function openHostEdit(id){
     }
   }
   function confirmDelete(){
-    const typed = [...ui.body.childNodes], back = () => { ui.body.replaceChildren(...typed); $('#he-name').focus({preventScroll: true}); };
+    const typed = [...ui.body.childNodes], back = () => { ui.body.replaceChildren(...typed); syncReadOnly(ui.scrim); $('#he-name').focus({preventScroll: true}); };
     ui.paint(html`<div class="m-err" role="alert"><b>Delete ${host.name}?</b> Its metrics and events are removed for good, and its agent can no longer report. The agent stays installed on the server; to remove it, run there:</div>
       <pre class="m-code">curl -fsSL ${STORE.state.settings?.public_url}/install.sh | sudo sh -s -- --uninstall --purge</pre>
       <div class="m-foot"><span class="sp"></span><button class="ghost btn" id="he-keep">Keep host</button><button class="ghost danger btn" id="he-delete-yes">Delete host</button></div>`, '#he-keep');

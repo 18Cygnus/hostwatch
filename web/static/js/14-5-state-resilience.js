@@ -52,17 +52,24 @@ const readOnly = () => LIVE.state === 'stale' || LIVE.state === 'offline';
 const RO_SEL = ['hostpause', 'hostedit', 'dismisssteps', 'urun', 'upause', 'move', 'incmute', 'atoggle', 'amenu', 'amute', 'aunmute', 'aurg', 'aquiet', 'atest', 'apreset', 'bkrun', 'bkverify', 'addhost', 'newcheck', 'uedit', 'newrule', 'aedit', 'adup', 'chartalert', 'newwin', 'newchan', 'chedit', 'lsrc', 'lsrcall', 'areset', 'alogpick']
   .map(a => `[data-act="${a}"]`).concat('#ah-create', '#ah-change', '#he-save', '#he-delete', '#he-delete-yes', '#nc-save', '#nc-delete', '#nc-delete-yes', '#nc-allow', '#re-save', '#re-delete', '#re-delete-yes', '#mw-save', '#ch-save', '#ch-delete', '#ch-delete-yes', '#ch-test', '#bk-save').join(',');
 const RO_WHY = 'Needs a connection. Reconnect first.';
+const ROLE_WHY = 'You are a viewer now. Only an admin can change this.';
 const WRITE_SEL = RO_SEL + ',[data-act=check]';
 function syncReadOnly(root = document){
-  if (!CAN_WRITE) return root.querySelectorAll(WRITE_SEL).forEach(b => b.remove());
-  const ro = readOnly();
+  if (!CAN_WRITE) root.querySelectorAll(WRITE_SEL).forEach(b => { if (!b.closest('#modal-scrim')) b.remove(); });
+  const why = !CAN_WRITE ? ROLE_WHY : readOnly() ? RO_WHY : '', said = CAN_WRITE ? '' : ROLE_WHY, sp = document.querySelector('#modal-scrim .m-foot .sp');
+  if (sp && sp.textContent !== said) setHTML(sp, said && html`<span class="warn-ink" role="alert">${said}</span>`);
   root.querySelectorAll(RO_SEL).forEach(b => {
-    if (b.dataset.held || ro === (b.getAttribute('aria-disabled') === 'true')) return;
-    if (ro){ b.dataset.title0 = b.getAttribute('title') ?? ''; b.title = RO_WHY; b.setAttribute('aria-disabled', 'true'); }
-    else { b.dataset.title0 ? b.title = b.dataset.title0 : b.removeAttribute('title'); delete b.dataset.title0; b.removeAttribute('aria-disabled'); }
+    if (b.dataset.held || why === (b.getAttribute('aria-disabled') ? b.dataset.why : '')) return;
+    b.dataset.title0 ??= b.getAttribute('title') ?? ''; b.dataset.why = why;
+    b.title = why || b.dataset.title0; if (!b.title) b.removeAttribute('title');
+    why ? b.setAttribute('aria-disabled', 'true') : b.removeAttribute('aria-disabled');
   });
 }
-document.addEventListener('click', e => { if (e.target.closest?.('[aria-disabled=true]')){ e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+document.addEventListener('click', e => {
+  const off = e.target.closest?.('[aria-disabled=true]'); if (!off) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (off.title && off.closest('#modal-scrim')) toast(off.title);
+}, true);
 function placeBanner(){
   const box = document.getElementById('dstate'), main = box?.parentElement; if (!main) return;
   const ab = !box.hidden && document.querySelector('#view .actbar');
