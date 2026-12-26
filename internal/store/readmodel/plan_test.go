@@ -2,6 +2,7 @@ package readmodel
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -18,20 +19,9 @@ import (
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
 
-func plan(t *testing.T, r *sqlitex.Reader, query string) (lines []string) {
+func explain(t *testing.T, r *sqlitex.Reader, query string, args ...any) (lines []string) {
 	t.Helper()
 	if err := r.Do(context.Background(), func(tx *sqlitex.Tx) error {
-		args := make([]any, strings.Count(query, "?"))
-		if strings.Contains(query, "?1") {
-			args = nil
-			for strings.Contains(query, fmt.Sprintf("?%d", len(args)+1)) {
-				args = append(args, "[]")
-			}
-		} else {
-			for i := range args {
-				args[i] = "x"
-			}
-		}
 		rows, err := tx.Query("EXPLAIN QUERY PLAN "+query, args...)
 		if err != nil {
 			return err
@@ -50,6 +40,22 @@ func plan(t *testing.T, r *sqlitex.Reader, query string) (lines []string) {
 		t.Fatal(query, err)
 	}
 	return lines
+}
+
+func plan(t *testing.T, r *sqlitex.Reader, query string) []string {
+	t.Helper()
+	args := make([]any, strings.Count(query, "?"))
+	if strings.Contains(query, "?1") {
+		args = nil
+		for strings.Contains(query, fmt.Sprintf("?%d", len(args)+1)) {
+			args = append(args, "[]")
+		}
+	} else {
+		for i := range args {
+			args[i] = "x"
+		}
+	}
+	return explain(t, r, query, args...)
 }
 
 func queries(t *testing.T) (found []string) {
@@ -109,7 +115,7 @@ func TestNFR_06_H3_06_NoReadQueryScansATimeSeries(t *testing.T) {
 				for _, line := range lines {
 					what, rest, _ := strings.Cut(line, " ")
 					table, _, _ := strings.Cut(rest, " ")
-					if what == "SCAN" && !slices.Contains(configured, table) {
+					if what == "SCAN" && !slices.Contains(configured, table) && !strings.HasSuffix(line, "INDEX idx_incidents_latch") {
 						t.Errorf("%s: %s scans in full: %q", stage, query, lines)
 					}
 				}
@@ -122,6 +128,50 @@ func TestNFR_06_H3_06_NoReadQueryScansATimeSeries(t *testing.T) {
 		if err := storemetrics.Optimize(ctx, w); err != nil {
 			t.Fatal(err)
 		}
+	}
+	db.Close()
+	if db, err = sqlitex.Open(ctx, sqlitex.Options{Dir: dir}); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	check("after optimize")
+}
+
+func TestNFR_02_ARY100_JudgingDoesNotReadTheHistoryOfTheHub(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := sqlitex.Open(ctx, sqlitex.Options{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec(`WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < 2000)
+			INSERT INTO audit_events (id, ts, actor_label, action, target_type, target_id)
+			SELECT printf('aud_%026d', n), n, 'x', 'user.login', 'user', 'usr_x' FROM s`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s3 := "SELECT " + s3Clock + " FROM hub_settings h JOIN backup_settings b ON b.id = h.id"
+	latched := slices.DeleteFunc(queries(t), func(q string) bool { return !strings.Contains(q, "manual_latch = 1") })
+	if len(latched) != 1 {
+		t.Fatal("the latched incidents query was not found", latched)
+	}
+	check := func(stage string) {
+		for query, want := range map[string]string{s3: "audit_events USING INDEX idx_audit_target", latched[0]: "incidents USING INDEX idx_incidents_latch"} {
+			var args []any
+			if query == s3 {
+				args = []any{sql.Named("now", 1)}
+			}
+			lines := explain(t, db.Hostwatch.Reader, query, args...)
+			if !slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, want) }) {
+				t.Errorf("%s: want %q, got %q", stage, want, lines)
+			}
+		}
+	}
+	check("without statistics")
+	if err := storemetrics.Optimize(ctx, db.Hostwatch.Writer); err != nil {
+		t.Fatal(err)
 	}
 	db.Close()
 	if db, err = sqlitex.Open(ctx, sqlitex.Options{Dir: dir}); err != nil {

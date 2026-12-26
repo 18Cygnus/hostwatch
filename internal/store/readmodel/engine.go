@@ -115,7 +115,7 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 			coalesce((SELECT meta_json ->> 'since' FROM incident_events WHERE incident_id = incidents.id AND type = 'opened'), 0)
 			FROM incidents WHERE status IN ('open', 'ack')
 		UNION ALL SELECT id, dedup_key, coalesce(rule_id, ''), rule_kind, coalesce(host_id, ''), urgency, severity, coalesce(metric_key, ''), status, opened_at, title, coalesce(check_name, ''), lede, 0
-			FROM incidents WHERE manual_latch = 1 AND status = 'resolved'
+			FROM incidents INDEXED BY idx_incidents_latch WHERE manual_latch = 1 AND status = 'resolved'
 		ORDER BY opened_at, id`); err != nil {
 		return v, err
 	}
