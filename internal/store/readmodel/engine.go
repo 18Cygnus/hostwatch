@@ -33,8 +33,8 @@ type EngineCheck struct {
 
 type EngineIncident struct {
 	ID, Key, RuleID, Kind, HostID, Urgency, Severity, Metric, Status string
-	OpenedAt                                                               int64
-	Title, CheckName, Lede                                                 string
+	OpenedAt                                                         int64
+	Title, CheckName, Lede                                           string
 }
 
 type Held struct{ IncidentID, RuleID, HostID, CheckID string }

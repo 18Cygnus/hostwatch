@@ -19,6 +19,7 @@ const (
 	statfsTimeout = 2 * time.Second
 	maxMountRunes = 255
 	maxWarnRunes  = 1000
+	peakWindow    = 30 * time.Minute
 )
 
 var (
@@ -33,6 +34,11 @@ var (
 )
 
 type mount struct{ name, path, root, device, fstype string }
+
+type peak struct {
+	at   time.Time
+	used float64
+}
 
 type statResult struct {
 	stat syscall.Statfs_t
@@ -132,7 +138,7 @@ func (c *Collector) disks(ctx context.Context) []proto.Disk {
 	if len(failed) > 0 {
 		c.warn("statfs", fmt.Errorf("%d mounts failed: %.*s", len(failed), maxWarnRunes, errors.Join(failed...)))
 	}
-	return limit(disks)
+	return c.limit(disks)
 }
 
 func await(ctx context.Context, result <-chan statResult) (statResult, bool) {
@@ -165,10 +171,28 @@ func disk(name string, st *syscall.Statfs_t) (proto.Disk, bool) {
 	}, true
 }
 
-func limit(disks []proto.Disk) []proto.Disk {
+func (c *Collector) remember(disks []proto.Disk) {
+	now := c.Clock.Now()
+	for _, d := range disks {
+		used := float64(*d.UsedBytes) / max(float64(*d.UsedBytes)+float64(*d.FreeBytes), 1)
+		kept := c.recent[d.Mount]
+		for len(kept) > 0 && kept[len(kept)-1].used <= used {
+			kept = kept[:len(kept)-1]
+		}
+		kept = append(kept, peak{now, used})
+		for now.Sub(kept[0].at) > peakWindow {
+			kept = kept[1:]
+		}
+		c.recent[d.Mount] = kept
+	}
+	maps.DeleteFunc(c.recent, func(_ string, kept []peak) bool { return now.Sub(kept[len(kept)-1].at) > peakWindow })
+}
+
+func (c *Collector) limit(disks []proto.Disk) []proto.Disk {
 	byName := func(a, b proto.Disk) int { return strings.Compare(a.Mount, b.Mount) }
 	slices.SortStableFunc(disks, byName)
 	disks = slices.CompactFunc(disks, func(a, b proto.Disk) bool { return a.Mount == b.Mount })
+	c.remember(disks)
 	if len(disks) <= proto.MaxDisks {
 		return disks
 	}
@@ -176,7 +200,7 @@ func limit(disks []proto.Disk) []proto.Disk {
 		if d.Mount == "/" {
 			return 2
 		}
-		return float64(*d.UsedBytes) / float64(d.TotalBytes)
+		return c.recent[d.Mount][0].used
 	}
 	slices.SortStableFunc(disks, func(a, b proto.Disk) int { return cmp.Compare(rank(b), rank(a)) })
 	disks = disks[:proto.MaxDisks]

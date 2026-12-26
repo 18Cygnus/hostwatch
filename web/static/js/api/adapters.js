@@ -44,9 +44,9 @@ const shortMount = (mount) => mount.length > 24 ? '…' + mount.slice(-23) : mou
 
 /** @param {number} seconds */
 function timeLeft(seconds) {
-  if (seconds < 3600) return 'under an hour';
-  const [count, unit] = seconds < 48 * 3600 ? [Math.round(seconds / 3600), 'hour'] : [Math.round(seconds / 86400), 'day'];
-  return `~${count} ${unit}${count === 1 ? '' : 's'}`;
+  if (seconds < 600) return 'under 10 minutes';
+  if (seconds < 7200) return `~${10 * Math.round(seconds / 600)} minutes`;
+  return seconds < 48 * 3600 ? `~${Math.round(seconds / 3600)} hours` : `~${Math.round(seconds / 86400)} days`;
 }
 
 /** @param {Host['latest']} latest @param {string} shown */

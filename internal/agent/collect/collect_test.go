@@ -485,7 +485,7 @@ func TestFR_AGENT_04_AtMostSixteenFullestMounts(t *testing.T) {
 	for i := range 20 {
 		path := fmt.Sprintf("/d%02d", i)
 		info.WriteString(mountLine(fmt.Sprintf("8:%d", i), "/", path, "ext4"))
-		r.disks[path] = vfs{4096, 4096, 100, 100 - int64(i), 0}
+		r.disks[path] = vfs{4096, 4096, 100, 100 - int64(i), 100 - int64(i)}
 	}
 	info.WriteString(mountLine("9:0", "/", "/", "ext4"))
 	r.disks["/"] = vfs{4096, 4096, 100, 100, 100}
@@ -493,6 +493,57 @@ func TestFR_AGENT_04_AtMostSixteenFullestMounts(t *testing.T) {
 	got := mounts(r.sample(t).Disks)
 	if len(got) != proto.MaxDisks || got[0] != "/" || got[1] != "/d05" || got[15] != "/d19" {
 		t.Fatalf("mounts = %q, want / and the 15 fullest, /d05 to /d19, sorted by name", got)
+	}
+}
+
+func TestFR_AGENT_04_L10_3_AMountThatWasCleanedStaysReportedForHalfAnHour(t *testing.T) {
+	var info strings.Builder
+	r := newRig(t, Options{}, nil)
+	full := func(path string, used int64) { r.disks[path] = vfs{4096, 4096, 100, 100 - used, 100 - used} }
+	for i := range 17 {
+		path := fmt.Sprintf("/srv/%02d", i)
+		info.WriteString(mountLine(fmt.Sprintf("8:%d", i), "/", path, "ext4"))
+		full(path, 30+int64(i))
+	}
+	info.WriteString(mountLine("9:0", "/", "/data", "ext4"))
+	r.write(t, "self/mountinfo", info.String())
+	reported := func() bool {
+		r.clock.Advance(time.Minute)
+		return slices.Contains(mounts(r.sample(t).Disks), "/data")
+	}
+	full("/data", 100)
+	if !reported() {
+		t.Fatal("a full disk is not reported")
+	}
+	full("/data", 90)
+	reported()
+	full("/data", 5)
+	for minute := 3; minute <= 31; minute++ {
+		if !reported() {
+			t.Fatal("dropped in minute", minute, "of the half hour after it was 90 percent full")
+		}
+	}
+	if !reported() {
+		t.Fatal("dropped exactly half an hour after its last high reading")
+	}
+	if reported() {
+		t.Error("still reported after the half hour")
+	}
+}
+
+func TestFR_AGENT_04_L10_5_TheMountsAreRankedAsDfShowsThem(t *testing.T) {
+	var info strings.Builder
+	r := newRig(t, Options{}, nil)
+	for i := range 16 {
+		path := fmt.Sprintf("/d%02d", i)
+		info.WriteString(mountLine(fmt.Sprintf("8:%d", i), "/", path, "ext4"))
+		r.disks[path] = vfs{4096, 4096, 100, 50, 50}
+	}
+	info.WriteString(mountLine("9:0", "/", "/reserved", "ext4"))
+	r.disks["/reserved"] = vfs{4096, 4096, 100, 60, 0}
+	r.write(t, "self/mountinfo", info.String())
+	if got := mounts(r.sample(t).Disks); !slices.Contains(got, "/reserved") {
+		t.Error("a disk with nothing left to write is dropped for half empty ones", got)
 	}
 }
 

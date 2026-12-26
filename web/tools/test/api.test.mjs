@@ -323,10 +323,12 @@ test('FR_METRIC_08 L8_7 the Disk card says when the first mount will be full, or
   assert.equal(hint(['/', null]), card);
   assert.equal(hint(), card);
   assert.equal(hint(['/', 0]), `${card} · almost no space left`);
-  assert.equal(hint(['/', 1]), `${card} · full in under an hour`);
-  assert.equal(hint(['/', 7200], ['/data', 0]), `${card} · /data almost no space left`);
-  assert.equal(hint(['/', 3599]), `${card} · full in under an hour`);
-  assert.equal(hint(['/', 3600]), `${card} · full in ~1 hour`);
+  assert.equal(hint(['/', 1]), `${card} · full in under 10 minutes`);
+  assert.equal(hint(['/', 599]), `${card} · full in under 10 minutes`);
+  assert.equal(hint(['/', 600]), `${card} · full in ~10 minutes`);
+  assert.equal(hint(['/', 5400]), `${card} · full in ~90 minutes`);
+  assert.equal(hint(['/', 7199]), `${card} · full in ~120 minutes`);
+  assert.equal(hint(['/', 7200]), `${card} · full in ~2 hours`);
   assert.equal(hint(['/', 3.6 * 3600]), `${card} · full in ~4 hours`);
   assert.equal(hint(['/', 47 * 3600]), `${card} · full in ~47 hours`);
   assert.equal(hint(['/', 48 * 3600]), `${card} · full in ~2 days`);

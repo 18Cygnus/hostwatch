@@ -2,8 +2,8 @@ package metrics_test
 
 import (
 	"context"
-	"math"
 	"fmt"
+	"math"
 	"reflect"
 	"testing"
 
