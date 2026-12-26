@@ -27,6 +27,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/ids"
 	"github.com/18cygnus/hostwatch/internal/secrets"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/version"
@@ -34,22 +35,29 @@ import (
 
 const maxPage = 200
 
+const forgetTimeout = 2 * time.Second
+
 type hubAPI struct {
 	account
 	db      *sqlitex.DB
 	key     secrets.Key
+	guard   outbound
+	tests   *httpx.Limiter
+	held    func() string
 	started time.Time
 }
 
-func HubHandlers(db *sqlitex.DB, s *auth.Service, key secrets.Key, c clock.Clock, log *slog.Logger) map[string]http.Handler {
-	h := hubAPI{account{s, c, log}, db, key, c.Now()}
-	return h.handlers(map[string]func(http.ResponseWriter, *http.Request) error{
+func HubHandlers(db *sqlitex.DB, s *auth.Service, key secrets.Key, guard outbound, held func() string, c clock.Clock, log *slog.Logger) map[string]http.Handler {
+	h := hubAPI{account{s, c, log}, db, key, guard, httpx.NewLimiter(c, testEvery, testBurst, limiterSize), held, c.Now()}
+	out := jsonHandlers(log, map[string]func(http.ResponseWriter, *http.Request) error{"testHeartbeat": h.testHeartbeat})
+	maps.Copy(out, h.handlers(map[string]func(http.ResponseWriter, *http.Request) error{
 		"getHubStatus":      h.status,
 		"getHubSettings":    h.settings,
 		"updateHubSettings": h.updateSettings,
 		"listAuditEvents":   h.auditEvents,
 		"listEvents":        h.events,
-	})
+	}))
+	return out
 }
 
 func (h hubAPI) status(w http.ResponseWriter, r *http.Request) error {
@@ -58,13 +66,18 @@ func (h hubAPI) status(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var out jsontext.Value
-	err = h.db.Hostwatch.Reader.Do(r.Context(), func(tx *sqlitex.Tx) (err error) {
-		now := h.clock.Now()
-		out, err = readmodel.HubStatus(r.Context(), tx, readmodel.StatusInput{Now: now.Unix(), StartedAt: h.started.Unix(),
-			Uptime:  int64(now.Sub(h.started) / time.Second),
-			Version: version.Version, Insecure: InsecurePublicURL(publicURL), Admin: principalOf(r).User.Role == "admin"})
+	now := h.clock.Now()
+	in := readmodel.StatusInput{Now: now.Unix(), StartedAt: h.started.Unix(), Uptime: int64(now.Sub(h.started) / time.Second),
+		Version: version.Version, Insecure: InsecurePublicURL(publicURL), Admin: principalOf(r).User.Role == "admin", Held: h.held()}
+	read := func(tx *sqlitex.Tx) (err error) {
+		out, err = readmodel.HubStatus(r.Context(), tx, in)
 		return err
-	})
+	}
+	if err = h.db.Hostwatch.Reader.Do(r.Context(), read); err != nil && r.Context().Err() == nil {
+		h.log.Warn("the hub status is shown without metrics.db", "error", err)
+		in.WithoutMetrics = true
+		err = h.db.Hostwatch.Reader.Do(r.Context(), read)
+	}
 	if err != nil {
 		return err
 	}
@@ -211,6 +224,14 @@ func (h hubAPI) updateSettings(w http.ResponseWriter, r *http.Request) error {
 		}
 		columns[field] = value
 	}
+	if target, _ := columns["heartbeat_url"].(*string); target != nil && len(bad) == 0 {
+		if no := targetRefusal(r.Context(), h.guard, *target); no != nil {
+			bad.require(false, "heartbeat_url", no.code, no.message)
+			if no.problem != "invalid_config" {
+				problem = no.problem
+			}
+		}
+	}
 	if len(bad) > 0 {
 		httpx.WriteProblem(w, r, httpx.Problem{Status: http.StatusUnprocessableEntity, Code: problem, Errors: bad})
 		return nil
@@ -223,6 +244,9 @@ func (h hubAPI) updateSettings(w http.ResponseWriter, r *http.Request) error {
 		p             = principalOf(r)
 	)
 	err := h.db.Hostwatch.Writer.Do(r.Context(), func(tx *sqlitex.Tx) (err error) {
+		if err := stillValid(h.auth.ValidIn(r.Context(), tx, p)); err != nil {
+			return err
+		}
 		if settings, before, err = readSettings(r.Context(), tx); err != nil {
 			return err
 		}
@@ -267,6 +291,13 @@ func (h hubAPI) updateSettings(w http.ResponseWriter, r *http.Request) error {
 	})
 	if err != nil {
 		return err
+	}
+	if slices.Contains(changed, "heartbeat_url") {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), forgetTimeout)
+		defer cancel()
+		if err := h.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return storemetrics.ForgetHeartbeat(ctx, tx) }); err != nil {
+			h.log.Warn("the result of the previous heartbeat URL stays shown until the next call", "error", err)
+		}
 	}
 	oldURL, publicURL := address(before), address(after)
 	signedOut := cookieName(oldURL) != cookieName(publicURL)

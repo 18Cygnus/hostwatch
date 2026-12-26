@@ -242,3 +242,36 @@ func TestFR_BACKUP_09_AVerifyThatCouldNotReadItsCopySaysNothingAboutTheArchive(t
 		t.Fatalf("%+v %v %+v", v, err, w.last())
 	}
 }
+
+func TestFR_BACKUP_01_V2_AFolderOutsideTheDataFolderUnderSystemdIsPointedOutOnce(t *testing.T) {
+	for name, c := range map[string]struct {
+		service bool
+		folder  func(w *world) string
+		warned  int
+	}{
+		"a service, another disk":           {true, func(w *world) string { return w.t.(*testing.T).TempDir() }, 1},
+		"a service, the default folder":     {true, func(*world) string { return "backups" }, 0},
+		"a service, inside the data":        {true, func(w *world) string { w.must(os.Mkdir(filepath.Join(w.data, "more"), 0o700)); return "more" }, 0},
+		"not a service, another disk":       {false, func(w *world) string { return w.t.(*testing.T).TempDir() }, 0},
+		"a service, beside the data folder": {true, func(w *world) string { return ".." }, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			lookup := func(key string) (string, bool) { return "a1b2", c.service && key == "INVOCATION_ID" }
+			folder := c.folder(w)
+			if folder == ".." {
+				c.warned = 1
+			}
+			if problem := w.s.CheckFolder(t.Context(), folder, t.TempDir(), lookup); problem != "" {
+				t.Fatal(problem)
+			}
+			if got := strings.Count(w.log.String(), "Backups on another disk"); got != c.warned {
+				t.Fatal(got, w.log)
+			}
+		})
+	}
+	w := newWorld(t)
+	if problem := w.s.CheckFolder(t.Context(), "/proc", t.TempDir(), func(string) (string, bool) { return "", false }); !strings.Contains(problem, "With systemd") {
+		t.Fatal(problem)
+	}
+}

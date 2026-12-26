@@ -751,7 +751,7 @@ func TestFR_BACKUP_01_4_AC_SEC_20_B1_08_WhereTheBackupsMayGo(t *testing.T) {
 		body, _ := json.Marshal(map[string]string{"local_dir": dir})
 		w.patch(t, string(body), 200)
 		marked, err := os.Stat(filepath.Join(folderOf(w, dir), ".hostwatch"))
-		if left, _ := filepath.Glob(filepath.Join(folderOf(w, dir), ".hostwatch-*")); len(left) != 0 || err != nil || marked.Mode().Perm() != 0o600 {
+		if left, _ := filepath.Glob(filepath.Join(folderOf(w, dir), ".hostwatch-*")); len(left) != 0 || err != nil || marked.Mode().Perm() != 0o644 {
 			t.Fatal("saving the folder left the probe or no mark", left, err)
 		}
 		if got := w.backUp(t); got.Status != "ok" || !got.Downloadable {
@@ -794,7 +794,7 @@ func TestFR_BACKUP_01_4_AFolderWhoseDiskIsMissingCannotBeSavedBack(t *testing.T)
 		t.Fatal(err)
 	}
 	rec := w.patch(t, `{"local_dir":"`+disk+`/","keep_count":3}`, 422)
-	if !strings.Contains(rec.Body.String(), "create an empty .hostwatch file") || w.settings(t).KeepCount != 14 {
+	if !strings.Contains(rec.Body.String(), "put the line 00112233 in a file named .hostwatch") || w.settings(t).KeepCount != 14 {
 		t.Fatal(rec.Body)
 	}
 	w.patch(t, `{"local_dir":"`+disk+`","keep_count":0}`, 422)

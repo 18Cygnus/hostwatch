@@ -142,7 +142,7 @@ If the hub then logs `metrics.db: database was written by a newer hostwatch`, ru
 4. Make new API tokens, enrollment tokens and invites if you need them. The old ones are revoked.
 5. A server added after the backup is not there, and its agent is refused. [Register it again](#register-a-server-again).
 6. Send a test message from each channel.
-7. New backups go to the folder you had chosen before. If that was another disk, connect it to this machine.
+7. New backups go to the folder you had chosen before. If that was [another disk](hub.md#backups-on-another-disk), connect it to this machine the same way.
 
 The charts of the lost machine do not come back: they are not in a backup.
 

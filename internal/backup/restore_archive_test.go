@@ -48,7 +48,7 @@ func packed(t testing.TB, members ...member) []byte {
 	return out.Bytes()
 }
 
-func named(t testing.TB, m Manifest, database []byte) []member {
+func asMembers(t testing.TB, m Manifest, database []byte) []member {
 	t.Helper()
 	sum := sha256.Sum256(database)
 	m.SHA256, m.SizeBytes = hex.EncodeToString(sum[:]), int64(len(database))
@@ -95,7 +95,7 @@ func hostile(t testing.TB) (good []member, all map[string][]byte) {
 	w.exec("ANALYZE")
 	content := entries(t, w.archive())
 	m, database := manifestOf(t, content), content["hostwatch.db"]
-	good = named(t, m, database)
+	good = asMembers(t, m, database)
 	db, manifest := good[0], good[1]
 	as := func(kind byte, name, link string) member {
 		return member{header: tar.Header{Typeflag: kind, Name: name, Linkname: link, Mode: 0o600}}
@@ -111,7 +111,7 @@ func hostile(t testing.TB) (good []member, all map[string][]byte) {
 	newerSchema, older, lying := m, m, m
 	newerSchema.SchemaVersion, older.SchemaVersion, lying.FormatVersion = 99, 0, 2
 	other := func(statements ...string) []byte {
-		return packed(t, named(t, m, altered(t, database, statements...))...)
+		return packed(t, asMembers(t, m, altered(t, database, statements...))...)
 	}
 	whole := packed(t, good...)
 	all = map[string][]byte{
@@ -141,12 +141,12 @@ func hostile(t testing.TB) (good []member, all map[string][]byte) {
 		"a database over 2 GiB":        packed(t, member{header: tar.Header{Typeflag: tar.TypeReg, Name: "hostwatch.db", Size: maxDatabase + 1, Format: tar.FormatPAX}}),
 		"a manifest over 64 KiB":       packed(t, db, file("manifest.json", append(bytes.Clone(manifest.body), bytes.Repeat([]byte(" "), 64<<10)...))),
 		"a manifest that is not JSON":  packed(t, db, file("manifest.json", []byte("{"))),
-		"a manifest of a newer format": packed(t, named(t, lying, database)...),
+		"a manifest of a newer format": packed(t, asMembers(t, lying, database)...),
 		"a wrong checksum":             packed(t, file("hostwatch.db", altered(t, database, "UPDATE hosts SET name = 'other' WHERE name = 'host-0'")), manifest),
-		"a newer schema":               packed(t, named(t, newerSchema, database)...),
-		"no schema version":            packed(t, named(t, older, database)...),
-		"not a database":               packed(t, named(t, m, []byte(strings.Repeat("junk", 4096)))...),
-		"a damaged database":           packed(t, named(t, m, broken)...),
+		"a newer schema":               packed(t, asMembers(t, newerSchema, database)...),
+		"no schema version":            packed(t, asMembers(t, older, database)...),
+		"not a database":               packed(t, asMembers(t, m, []byte(strings.Repeat("junk", 4096)))...),
+		"a damaged database":           packed(t, asMembers(t, m, broken)...),
 		"another application_id":       other("PRAGMA application_id = 1"),
 		"a foreign trigger":            other("CREATE TRIGGER evil AFTER INSERT ON sessions BEGIN UPDATE users SET role = 'admin'; END"),
 		"a foreign view":               other("CREATE VIEW evil AS WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT i FROM n"),

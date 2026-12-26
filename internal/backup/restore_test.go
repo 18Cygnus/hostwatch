@@ -771,7 +771,7 @@ func TestFR_BACKUP_10_6_AManifestThatNamesAnotherSchemaThanTheDatabaseIsRefused(
 	m := manifestOf(t, content)
 	m.SchemaVersion = 1
 	archive := filepath.Join(t.TempDir(), "backup.tar.gz")
-	w.must(os.WriteFile(archive, packed(t, named(t, m, content["hostwatch.db"])...), 0o600))
+	w.must(os.WriteFile(archive, packed(t, asMembers(t, m, content["hostwatch.db"])...), 0o600))
 	if _, err := Restore(t.Context(), options(archive, t.TempDir(), config)); !errors.Is(err, errArchive) || !strings.Contains(err.Error(), "the manifest says schema 1, the database has 2") {
 		t.Fatal(err)
 	}

@@ -172,6 +172,11 @@ func (h *leakHunt) act(t *testing.T, id, body string, targets ...string) reply {
 	}
 	h.clock.Advance(5 * time.Second)
 	got := send(t, h.hub, h.routes[at].method, url, body, h.admin)
+	for wait := time.Now().Add(10 * time.Second); id == "runBackupNow" && got.status == 409 && time.Now().Before(wait); {
+		time.Sleep(20 * time.Millisecond)
+		h.clock.Advance(10 * time.Second)
+		got = send(t, h.hub, h.routes[at].method, url, body, h.admin)
+	}
 	if got.status >= 300 && !(id == "runCheckNow" && got.status == 409) {
 		t.Fatal(id, body, got.status, got.raw)
 	}
@@ -288,6 +293,9 @@ func TestFR_AUTH_08_FR_AUTH_09_FR_INC_05_NoAdminActionShowsAReaderTheAdminOrASec
 		h.clock.Advance(time.Second)
 	}
 	h.act(t, "verifyBackup", "", backup)
+	h.secrets["heartbeat path"] = "SECRETHEARTBEATPATH"
+	h.act(t, "updateHubSettings", `{"heartbeat_url":"https://hc.invalid/SECRETHEARTBEATPATH"}`)
+	h.act(t, "testHeartbeat", "")
 	h.act(t, "renameGroup", `{"name":"live"}`, last(h.ids["group_id"]))
 	h.act(t, "deleteGroup", "", last(h.ids["group_id"]))
 	h.act(t, "deleteTag", "", last(h.ids["tag_id"]))

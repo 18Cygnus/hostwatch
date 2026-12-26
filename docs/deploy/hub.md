@@ -49,7 +49,7 @@ docker compose exec hub /hw master-key show
 
 Versions after 0.1.0-alpha.2 back up the database by themselves, every night and before an upgrade that changes it, into `backups/` in the data folder. To bring a hub back from one of those files, see [The hub is gone. Now what?](restore.md).
 
-A backup on the same disk as the hub is lost with that disk. Copy the files to another machine regularly, for example with `rsync` as root, and keep the recovery key in your password manager: it is not in a backup. The files hold emails, password hashes, host names and addresses, so keep them private. With Docker, `docker compose cp hub:/var/lib/hostwatch/backups ./backups` gets them out of the volume.
+Those copies leave out the master key and the charts. A backup on the same disk as the hub is lost with that disk: see [Backups on another disk](#backups-on-another-disk), or copy the files to another machine regularly, for example with `rsync` as root. Keep the recovery key in your password manager: it is not in a backup. The files hold emails, password hashes, host names and addresses, so keep them private. With Docker, `docker compose cp hub:/var/lib/hostwatch/backups ./backups` gets them out of the volume.
 
 ## Backing up by hand
 
@@ -73,6 +73,77 @@ docker compose cp hub:/var/lib/hostwatch ./hostwatch-data
 docker compose cp hub:/etc/hostwatch ./hostwatch-config
 docker compose start hub
 ```
+
+## Backups on another disk
+
+From the release after 0.1.0-alpha.2 on.
+
+The hub writes its nightly backups to `backups/` in the data folder, on the same disk as the databases, so a disk that dies takes both. To keep them on a second disk or a network share, give the hub a folder there and make it the backup folder.
+
+With systemd, the service may only write to its own folders. Make the folder, then allow it:
+
+```sh
+sudo install -d -o hostwatch -g hostwatch -m 700 /mnt/usb/hostwatch
+sudo systemctl edit hostwatch-hub
+```
+
+For a second disk or a USB disk, enter:
+
+```ini
+[Service]
+ReadWritePaths=-/mnt/usb/hostwatch
+```
+
+Keep the `-`. Without it the hub does not start at all (`226/NAMESPACE`) while the folder is missing.
+
+For a network share such as NFS, do not use `ReadWritePaths`: while the server is off, systemd itself hangs before it starts the hub, and nothing watches your servers until the share is back. Enter this instead, which lets the service write wherever its user may, except in `/usr`, `/boot` and `/etc`:
+
+```ini
+[Service]
+ProtectSystem=full
+```
+
+The share has to let the user `hostwatch` write to the folder. Then, in both cases:
+
+```sh
+sudo systemctl restart hostwatch-hub
+```
+
+With Docker, make the folder on the host for the hub's user:
+
+```sh
+sudo install -d -o 65532 -g 65532 -m 700 /mnt/usb/hostwatch
+```
+
+Add it to the `volumes` of `hub` in `compose.yaml`, and run `docker compose up -d`:
+
+```yaml
+      - /mnt/usb/hostwatch:/backups
+```
+
+Then tell the hub. The folder is `/mnt/usb/hostwatch` with systemd and `/backups` with Docker. There is no screen for it yet, so use `curl`, as an admin. `HUB` is the public URL:
+
+```sh
+HUB=https://hub.example.net
+EMAIL=you@example.net
+read -r -s -p 'Password: ' PASSWORD; echo
+printf '{"email":"%s","password":"%s"}' "$EMAIL" "$PASSWORD" |
+  curl -sS -D headers -o login -H "Origin: $HUB" -H 'Content-Type: application/json' -d @- "$HUB/api/v1/auth/login"
+as_admin() {
+  curl -sS -H "Origin: $HUB" -H 'Content-Type: application/json' \
+    -H "Cookie: $(sed -n 's/^set-cookie: \([^;]*\).*/\1/Ip' headers)" \
+    -H "X-CSRF-Token: $(sed -n 's/.*"csrf_token":"\([^"]*\)".*/\1/p' login)" "$@"
+}
+as_admin -X PATCH -d '{"local_dir":"/mnt/usb/hostwatch"}' "$HUB/api/v1/backups/settings"
+as_admin -X POST "$HUB/api/v1/backups"
+sleep 10
+as_admin "$HUB/api/v1/backups?limit=1"
+rm headers login
+```
+
+The last command shows the backup just made: `"status":"ok"` means it is on the other disk. Run it again after the next restart of the hub.
+
+The hub puts a small file named `.hostwatch` in the folder. It names the hubs that use the folder. With the disk unplugged the file is not there, and the backup fails with `folder_missing` instead of filling the system disk. Leave the file where it is.
 
 ## Restoring a copy
 
@@ -118,6 +189,50 @@ The commands in the README remove the hub and its data. These stay until you del
 `GET /healthz` answers `200 {"status":"ok"}` when the hub can write its databases, and `503` when it cannot. It needs no sign-in.
 
 `hw healthcheck` asks that address and exits 0 or 1. It takes the port from `listen`; `--url` names another address. The container image runs it as its health check. On a systemd machine run it as the hub user, which can read `hub.toml`: `sudo -u hostwatch hw healthcheck`.
+
+## Heartbeat
+
+From the next release on; 0.1.0-alpha.2 does not have it.
+
+A hub that is down, or cut off from the internet, cannot tell you so. Someone outside has to notice. Give the hub the address of a heartbeat service and it calls that address every 60 seconds. When the calls stop, the service tells you. Pick one that runs outside your hub's provider and home, and reaches your phone without the hub.
+
+The hub calls only while it can still do its job: in the last 2 minutes the alert engine, the check scheduler, the alert dispatcher and the notification sender did their work, and right now both databases and the data folder can be written. Otherwise it stays quiet, even when the page and `/healthz` still answer, logs `heartbeat not sent, the hub is not healthy` with the reason, and shows admins a banner that says why. One notification channel that fails does not stop the calls. They stop when every channel that is turned on needs its settings entered again. A hub that starts for the third time within 15 minutes, as one that keeps crashing does, also stays quiet until it has run for 5 minutes without another start.
+
+With [healthchecks.io](https://healthchecks.io), which has a free plan: add a check with a period of 1 minute and a grace time of 10 minutes (longer than the 5 minutes a hub waits after repeated starts), set how it reaches you, and copy its ping URL. A Push monitor of [Uptime Kuma](https://github.com/louislam/uptime-kuma) on a machine somewhere else works too.
+
+The URL is a secret: whoever has it can keep the check green while your hub is down. The hub encrypts it and never shows it again. This version has no field for it, so save it with `curl`, as an admin. `HUB` is the public URL.
+
+```sh
+HUB=https://hub.example.net
+EMAIL=you@example.net
+read -r -s -p 'Password: ' PASSWORD; echo
+read -r -s -p 'Heartbeat URL: ' URL; echo
+printf '{"email":"%s","password":"%s"}' "$EMAIL" "$PASSWORD" |
+  curl -sS -D headers -o login -H "Origin: $HUB" -H 'Content-Type: application/json' -d @- "$HUB/api/v1/auth/login"
+as_admin() {
+  curl -sS -H "Origin: $HUB" -H 'Content-Type: application/json' \
+    -H "Cookie: $(sed -n 's/^set-cookie: \([^;]*\).*/\1/Ip' headers)" \
+    -H "X-CSRF-Token: $(sed -n 's/.*"csrf_token":"\([^"]*\)".*/\1/p' login)" "$@"
+}
+printf '{"heartbeat_url":"%s"}' "$URL" | as_admin -X PATCH -d @- "$HUB/api/v1/hub/settings"
+as_admin -X POST "$HUB/api/v1/hub/heartbeat/test"
+rm headers login
+```
+
+The last command calls the URL once and prints the outcome. Send `{"heartbeat_url":null}` to remove it. Then stop the hub for fifteen minutes and check that the message reaches your phone.
+
+A receiver on a private or Tailscale address needs [private addresses](#checks-on-your-own-network) to be allowed.
+
+What you see on the service:
+
+| What happened | On the heartbeat service | On the hub |
+|---|---|---|
+| The hub or its machine is off | Down after the grace time | Nothing |
+| The internet of the hub is cut, for example a home router that is up while the line is down | Down after the grace time, and up again when the line returns | A banner says the heartbeat URL is not answering until a call gets through. Messages about alerts raised meanwhile are retried for about 45 minutes and then given up; the incidents stay on the dashboard |
+| The hub runs but cannot do its job: full disk, read-only folder, a stuck part | Down after the grace time | A banner and the log say why. The page may still load |
+| The service or the URL is at fault | No calls arrive, or it rejects them | A banner says the heartbeat URL is not answering |
+
+With Docker the cut line in particular is something the hub cannot see by itself: the container keeps its default route. The heartbeat is the signal you have, and it is meant to stop then.
 
 ## Ping checks
 

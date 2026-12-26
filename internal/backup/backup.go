@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -33,11 +34,15 @@ const (
 	damaged       = "integrity_check_failed"
 	marker        = ".hostwatch"
 	missing       = "folder_missing"
+	otherFailure  = "backup_failed"
+	readOnly      = "folder_not_writable"
+	systemdHint   = "With systemd the service also has to be allowed to write there: see “Backups on another disk” in docs/deploy/hub.md."
 )
 
 var (
 	ErrBusy     = errors.New("backup: a backup is already running")
-	errUnmarked = errors.New("the folder has no " + marker + " file although earlier backups should be in it: is its disk mounted? If this is the right folder, create an empty " + marker + " file in it")
+	errDeadDisk = errors.New("the disk behind the backup folder does not work")
+	waitNotice  = time.Minute
 	errTooLarge = errors.New("backup: hostwatch.db is over 2 GiB, more than a restore accepts")
 
 	syncFile = (*os.File).Sync
@@ -136,6 +141,7 @@ func (s *Service) PreUpgrade(ctx context.Context) error {
 		s.log.Warn("the backup before an upgrade is switched off, migrating without it")
 		return nil
 	}
+	defer s.sayWhileWaiting(s.resolve(plan.LocalDir))()
 	run, err := s.begin(ctx, "pre_upgrade", nil, nil)
 	if err == nil {
 		err = s.finish(ctx, run)
@@ -146,6 +152,26 @@ func (s *Service) PreUpgrade(ctx context.Context) error {
 	return nil
 }
 
+func (s *Service) sayWhileWaiting(folder string) (stop func()) {
+	done, gone := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(gone)
+		for {
+			select {
+			case <-done:
+				return
+			case <-clock.After(waitNotice):
+				s.log.Warn("still waiting for the backup made before the upgrade: if the folder is on a network share or a removable disk, is it connected?",
+					"folder", folder)
+			}
+		}
+	}()
+	return func() {
+		close(done)
+		<-gone
+	}
+}
+
 func (s *Service) advice(err error, folder string) string {
 	switch reason(err) {
 	case damaged:
@@ -153,7 +179,11 @@ func (s *Service) advice(err error, folder string) string {
 	case missing:
 		return "connect the disk that holds " + folder + " or create that folder and start this version again, or run the version you had before"
 	}
-	return fmt.Sprintf("free space in %s and %s or make them writable and start this version again, or run the version you had before", s.dataDir, folder)
+	next := fmt.Sprintf("free space in %s and %s or make them writable and start this version again, or run the version you had before", s.dataDir, folder)
+	if reason(err) == readOnly {
+		next += ". " + systemdHint
+	}
+	return next
 }
 
 func (s *Service) Recover(ctx context.Context) {
@@ -306,8 +336,15 @@ func (s *Service) finish(ctx context.Context, run storeconfig.BackupRun) error {
 	record, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
 	defer cancel()
 	if err != nil {
+		if reason(err) == otherFailure && goneDisk(filepath.Dir(s.resolve(*run.LocalPath))) {
+			err = fmt.Errorf("%w: %w", errDeadDisk, err)
+		}
 		reason := reason(err)
-		s.log.Error("backup failed", "backup_id", run.ID, "trigger", run.Trigger, "reason", reason, "error", err)
+		said := []any{"backup_id", run.ID, "trigger", run.Trigger, "reason", reason, "error", err}
+		if reason == readOnly {
+			said = append(said, "hint", systemdHint)
+		}
+		s.log.Error("backup failed", said...)
 		if failed := s.db.Writer.Do(record, func(tx *sqlitex.Tx) error {
 			return storeconfig.BackupFailed(record, tx, run.ID, reason, s.clock.Now().Unix())
 		}); failed != nil {
@@ -395,12 +432,29 @@ func (s *Service) makeDefault(dir string) (fresh bool, err error) {
 	return false, nil
 }
 
+type unmarked struct{ tag string }
+
+func (u unmarked) Error() string {
+	return "the folder is not marked for this hub although earlier backups should be in it: is its disk mounted? If this is the right folder, put the line " +
+		u.tag + " in a file named " + marker + " in it"
+}
+
 func (s *Service) mark(ctx context.Context, dir string, fresh bool) error {
-	path := filepath.Join(dir, marker)
-	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+	plan, err := s.plan(ctx)
+	if err != nil {
 		return err
 	}
-	if !fresh {
+	mine := tag(plan.InstanceID)
+	path := filepath.Join(dir, marker)
+	hubs, err := os.ReadFile(path)
+	absent := errors.Is(err, fs.ErrNotExist)
+	if err != nil && !absent {
+		return err
+	}
+	if slices.Contains(strings.Fields(string(hubs)), mine) {
+		return nil
+	}
+	if !fresh && (absent || len(hubs) > 0) {
 		var rows []storeconfig.KeptBackup
 		if err := s.db.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
 			rows, err = storeconfig.KeptBackups(ctx, tx)
@@ -408,23 +462,44 @@ func (s *Service) mark(ctx context.Context, dir string, fresh bool) error {
 		}); err != nil {
 			return err
 		}
-		expected := false
+		gone := false
 		for _, row := range rows {
 			archive := s.resolve(row.Path)
 			if filepath.Dir(archive) != dir {
 				continue
 			}
-			if _, err := os.Lstat(archive); err == nil {
-				expected = false
+			if _, err := os.Lstat(archive); err == nil && absent {
+				gone = false
 				break
 			}
-			expected = true
+			gone = true
 		}
-		if expected {
-			return fmt.Errorf("%s: %w", dir, errUnmarked)
+		if gone {
+			return fmt.Errorf("%s: %w", dir, unmarked{mine})
 		}
 	}
-	return os.WriteFile(path, nil, 0o600)
+	line := mine + "\n"
+	if len(hubs) > 0 && hubs[len(hubs)-1] != '\n' {
+		line = "\n" + line
+	}
+	err = addLine(path, os.O_APPEND, line)
+	if errors.Is(err, fs.ErrPermission) {
+		replacement := path + "-" + mine
+		if err = addLine(replacement, os.O_TRUNC, string(hubs)+line); err == nil {
+			err = os.Rename(replacement, path)
+		}
+	}
+	return err
+}
+
+func addLine(path string, mode int, text string) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|mode, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(text)
+	f.Chmod(0o644)
+	return errors.Join(err, syncFile(f), f.Close())
 }
 
 func realPath(path string) string {
@@ -455,6 +530,17 @@ func (s *Service) remove(path string) bool {
 	return false
 }
 
+func goneDisk(dir string) bool {
+	probe, err := os.CreateTemp(dir, marker+"-probe-*")
+	if err == nil {
+		defer os.Remove(probe.Name())
+		_, err = probe.WriteString("probe")
+		err = errors.Join(err, syncFile(probe), probe.Close())
+	}
+	return errors.Is(err, syscall.EIO) || errors.Is(err, syscall.ENODEV) || errors.Is(err, syscall.ENXIO) ||
+		errors.Is(err, syscall.ESTALE) || errors.Is(err, syscall.ENOTCONN)
+}
+
 func syncFolder(dir string) error {
 	f, err := os.Open(dir)
 	if err != nil {
@@ -474,9 +560,9 @@ func reason(err error) string {
 	case errors.Is(err, syscall.ENOSPC), errors.Is(err, syscall.EDQUOT):
 		return "disk_full"
 	case errors.Is(err, fs.ErrPermission), errors.Is(err, syscall.EROFS):
-		return "folder_not_writable"
-	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR), errors.Is(err, errUnmarked):
+		return readOnly
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR), errors.Is(err, errDeadDisk), errors.As(err, new(unmarked)):
 		return missing
 	}
-	return "backup_failed"
+	return otherFailure
 }
