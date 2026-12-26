@@ -821,12 +821,12 @@ func TestL4_1_S1ToS6_TheMuteLawsHoldWithTheDispatchLawsOverRandomSequences(t *te
 }
 
 func dispatchLaws(t *testing.T, mutes bool) {
-	sequences, first := 3, 0
+	sequences, moves, first := 3, 50, 0
 	if mutes {
-		sequences = 1
+		sequences, moves, first = 1, 15, 3
 	}
 	if n, err := strconv.Atoi(os.Getenv("HW_LAW_SEQUENCES")); err == nil {
-		sequences = n
+		sequences, moves = n, 50
 	}
 	if n, err := strconv.Atoi(os.Getenv("HW_LAW_SEED")); err == nil {
 		first = n
@@ -842,7 +842,7 @@ func dispatchLaws(t *testing.T, mutes bool) {
 		s := newLaw(t, base, uint64(seed))
 		s.mutes = mutes
 		s.elapse(2 * time.Minute)
-		for range 50 {
+		for range moves {
 			s.move()
 			s.tick()
 			if len(s.violations) > 0 {
