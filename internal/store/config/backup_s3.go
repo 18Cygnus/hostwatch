@@ -31,7 +31,7 @@ func S3Sending(ctx context.Context, tx *sqlitex.Tx, id, key string) error {
 
 func record(ctx context.Context, tx *sqlitex.Tx, to S3Target, set, id string, args ...any) (bool, error) {
 	result, err := tx.ExecContext(ctx, "UPDATE backup_runs SET "+set+` WHERE id = ? AND EXISTS (SELECT 1 FROM backup_settings
-		WHERE s3_enabled AND s3_endpoint = ? AND s3_bucket = ? AND s3_prefix = ?)`, append(args, id, to.Endpoint, to.Bucket, to.Prefix)...)
+		WHERE s3_endpoint = ? AND s3_bucket = ? AND s3_prefix = ?)`, append(args, id, to.Endpoint, to.Bucket, to.Prefix)...)
 	if err != nil {
 		return false, err
 	}

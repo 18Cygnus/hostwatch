@@ -72,6 +72,7 @@ func TestFR_ALERT_13_FR_BACKUP_05_TheRuleTheBannerAndTheChecklistJudgeTheCopyToS
 			w.exec("UPDATE hub_settings SET created_at = ?", w.clock.Now().Add(-37*h).Unix())
 		}, true, false},
 		"moved a moment ago":             {func(w *world) { w.s3On(100 * h); w.s3Changed(h, `"s3_prefix"`) }, false, false},
+		"switched on again a moment ago": {func(w *world) { w.s3On(100 * h); w.s3Changed(h, `"s3_enabled"`) }, false, false},
 		"only the key was entered again": {func(w *world) { w.s3On(100 * h); w.s3Changed(h, `"s3_secret_key","s3_region"`) }, true, false},
 		"a copy dated far ahead":         {func(w *world) { w.s3On(100 * h); w.backupRun(-2*h, "ok", nil) }, true, false},
 		"a copy dated a little ahead":    {func(w *world) { w.s3On(100 * h); w.backupRun(-30*time.Minute, "ok", nil) }, false, true},

@@ -139,6 +139,33 @@ func TestFR_BACKUP_05_NothingSaidAboutTheOldDestinationOutlivesAMove(t *testing.
 	}
 }
 
+func TestFR_BACKUP_05_SwitchingS3OffThroughTheAPIStopsTheUploadOnItsWay(t *testing.T) {
+	w := newBackupWorld(t)
+	fake := w.fakeS3(t)
+	started, stopped := make(chan struct{}, 1), make(chan struct{}, 1)
+	fake.SetFault(func(_ http.ResponseWriter, r *http.Request, _ []byte) bool {
+		if r.Method != http.MethodPut {
+			return false
+		}
+		started <- struct{}{}
+		select {
+		case <-r.Context().Done():
+			stopped <- struct{}{}
+		case <-time.After(20 * time.Second):
+		}
+		return true
+	})
+	w.backUp(t)
+	w.patch(t, s3Body(fake, nil), 200)
+	<-started
+	w.patch(t, `{"s3_enabled":false}`, 200)
+	select {
+	case <-stopped:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the upload goes on")
+	}
+}
+
 func TestFR_BACKUP_05_TheSecretIsKeptUnlessSentAndNullClearsIt(t *testing.T) {
 	w := newBackupWorld(t)
 	fake := w.fakeS3(t)

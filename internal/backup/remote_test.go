@@ -314,6 +314,8 @@ func TestFR_BACKUP_05_ACopyThatEndsAfterTheDestinationMovedSaysNothingAboutTheNe
 	for name, ends := range map[string]string{"in success": "GET", "in failure": "PUT"} {
 		t.Run(name, func(t *testing.T) {
 			w := newRemote(t)
+			w.exec("UPDATE backup_settings SET keep_count = 1")
+			w.sent()
 			run := w.made()
 			lists := 0
 			w.fake.SetFault(func(rw http.ResponseWriter, r *http.Request, _ []byte) bool {
@@ -333,6 +335,9 @@ func TestFR_BACKUP_05_ACopyThatEndsAfterTheDestinationMovedSaysNothingAboutTheNe
 			w.ship()
 			if status, _, failure := w.remote(run.ID); status != "none" || failure != "" {
 				t.Fatal(status, failure)
+			}
+			if got := w.deletes(); len(got) != 0 {
+				t.Fatal("the old place lost a copy", got)
 			}
 			if got := scalar[string](w.world, "SELECT coalesce(last_error, '') FROM backup_settings"); got != "" {
 				t.Fatal(got)
