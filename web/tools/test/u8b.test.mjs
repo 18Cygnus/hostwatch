@@ -301,3 +301,18 @@ test('FR_BACKUP_05 U8b_K3 once a new backup is made, the newest one is not calle
   assert.match(copy(a), /^The last copy to reach S3 is the backup made /);
   assert.equal(a.$('#bk-s3 .si.warn'), null);
 });
+
+test('AC_SEC_09 U8b_K5 that archives are not encrypted is in sight, the rest one press away and kept open', async (t) => {
+  const go = readFileSync(path.join(root, 'internal/api/backups.go'), 'utf8');
+  const warning = [.../const bucketWarning = ([\s\S]*?)\n\n/.exec(go)[1].matchAll(/"([^"]*)"/g)].map((m) => m[1]).join('');
+  const a = await open(t, { settings: { ...on, bucket_warning: warning }, runs: [copied('1')] });
+  assert.equal(a.text('#bk-s3 summary'), 'The bucket must be private: archives are not encrypted.');
+  assert.equal(a.text('#bk-s3 summary') + ' ' + a.text('#bk-s3 details p'), warning);
+  const box = a.$('#bk-s3 details');
+  assert.equal(box.open, false);
+  box.open = true;
+  a.hub.backup.last_success_at = at();
+  a.changed();
+  await pause(200);
+  assert.equal(a.$('#bk-s3 details').open, true);
+});

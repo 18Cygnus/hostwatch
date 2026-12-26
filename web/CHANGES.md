@@ -40,7 +40,7 @@ ARY-36, U8a: the Backups screen (`js/31-backups.js`) is at `#/settings/backups`,
 
 ```diff css/app.css
 +.bk-state{display:flex;gap:10px;margin-top:18px;line-height:1.5;overflow-wrap:anywhere}
-+.bk-state>.si{width:16px;height:16px;margin-top:3px}.bk-state>div{min-width:0}.bk-state b{font-size:15px;font-weight:500}
++.bk-state>.si{width:16px;height:16px;margin-top:3px}.bk-state summary{list-style-position:outside}@media (pointer:coarse){.bk-state summary{padding:12px 0;margin:-12px 0}}.bk-state>div{min-width:0}.bk-state b{font-size:15px;font-weight:500}
 +.bk-note{line-height:1.5;margin:2px 0 10px}
 +.bk .set-head .ghost{display:inline-grid;justify-items:center}.bk .ghost{justify-content:center}.bk .u-run[aria-busy=true]{color:var(--bg);opacity:.7}.bk-row .a-r1 .si.warn{color:var(--warn)}.bk .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}
 +.bk-row>div:last-child{flex-direction:row;justify-content:flex-end;gap:8px}

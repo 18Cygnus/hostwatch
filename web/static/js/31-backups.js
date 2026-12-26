@@ -146,9 +146,9 @@ function copyState(){
 function backupCopyHTML(){
   const {settings} = BK.data, folder = settings.s3_prefix.replace(/^\/+|\/+$/g, '');
   if (!settings.s3_enabled) return '';
-  const {icon, say, step, more} = copyState();
+  const {icon, say, step, more} = copyState(), [, rule, detail] = /^(.+?\.) (.+)$/s.exec(settings.bucket_warning) ?? [, settings.bucket_warning];
   return html`<div class="bk-state">${icon}<div><p><b>${say}</b></p>${step ? html`<p>${withGuide(step)}</p>` : ''}${more ? html`<p class="mu">${more}</p>` : ''}
-    <p class="mu">Copies go to the bucket <bdi class="mono">${settings.s3_bucket}</bdi> at <bdi class="mono">${settings.s3_endpoint}</bdi>${folder ? html`, folder <bdi class="mono">${folder}</bdi>` : ''}.</p><p class="mu">${settings.bucket_warning}</p></div></div>`;
+    <p class="mu">Copies go to the bucket <bdi class="mono">${settings.s3_bucket}</bdi> at <bdi class="mono">${settings.s3_endpoint}</bdi>${folder ? html`, folder <bdi class="mono">${folder}</bdi>` : ''}.</p>${detail ? html`<details class="mu"><summary>${rule}</summary><p>${detail}</p></details>` : html`<p class="mu">${rule}</p>`}</div></div>`;
 }
 
 function archiveNoteHTML(r){
