@@ -1,6 +1,7 @@
 package alert
 
 import (
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -254,5 +255,44 @@ func TestFR_NOTIF_05_L10_4_ALineAboutAGoneDiskDoesNotCountAsHavingToldAnyone(t *
 	dispatch.New(w.db, w.clock, Silencer{}, func() {}, func(string, any) {}, slog.New(slog.NewTextHandler(testLog{t}, nil))).Dispatch(t.Context())
 	if got := w.metricColumn("SELECT kind FROM notification_outbox"); !slices.Equal(got, []string{"firing", "firing"}) {
 		t.Error(got)
+	}
+}
+
+func TestFR_ALERT_05_L10_1_ANewVolumeDoesNotLeaveTheRuleWithoutData(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.filling("a", 30, 0)
+	w.wait(5 * time.Minute)
+	for i := range 4 {
+		clear(h.extra)
+		h.extra[fmt.Sprintf("/pods/%d", i)] = 5
+		w.wait(10 * time.Minute)
+		if w.noData() {
+			t.Error("a volume of ten minutes hides that /var is judged")
+		}
+	}
+}
+
+func TestFR_ALERT_05_L10_1_AServerWithNothingToJudgeStillSaysNoData(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]func(*world, *simHost){
+		"every disk is new": func(w *world, h *simHost) {},
+		"the disk of an alert is gone": func(w *world, h *simHost) {
+			w.history(h, "/var", 360, func(float64) float64 { return 20 })
+			w.history(h, "/data", 360, func(float64) float64 { return 100 })
+			w.wait(8 * time.Minute)
+			delete(h.extra, "/data")
+		},
+	} {
+		w := newWorld(t)
+		w.only("disk_will_fill")
+		h := w.host("a")
+		h.up, h.disk, w.fitting = true, 20, true
+		c(w, h)
+		w.wait(8 * time.Minute)
+		if !w.noData() {
+			t.Error(name, "is not no data")
+		}
 	}
 }

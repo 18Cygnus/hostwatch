@@ -78,6 +78,7 @@ type pair struct {
 	reports                              int
 	failBase, passBase                   int
 	check, baselined, held, awaitingHost bool
+	raised                               bool
 	countedEval                          uint64
 	fill                                 Fill
 }
@@ -462,10 +463,16 @@ func (e *Engine) report(p *pass) error {
 	for _, r := range p.rules {
 		c := condition{off: !r.Enabled, muted: p.view.MutedRules[r.ID]}
 		if r.Enabled && r.Params != nil {
+			judged := map[string]bool{}
+			for key, m := range e.pairs {
+				if key.rule == r.ID {
+					judged[key.subject] = judged[key.subject] || !m.noData
+				}
+			}
 			for key, m := range e.pairs {
 				if key.rule == r.ID {
 					c.pending = c.pending || m.pending
-					c.noData = c.noData || m.noData && !r.IgnoreNoData
+					c.noData = c.noData || m.noData && !r.IgnoreNoData && (m.raised || !judged[key.subject])
 				}
 			}
 		}
