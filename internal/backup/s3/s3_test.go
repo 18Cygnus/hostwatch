@@ -100,6 +100,16 @@ func TestFR_BACKUP_05_AListOfMoreThanOnePageIsReadToTheEnd(t *testing.T) {
 	}
 }
 
+func TestFR_BACKUP_05_AFullPageOfTheLongestNamesIsRead(t *testing.T) {
+	fake := testkit.NewS3(t, time.Now)
+	for i := range pageSize {
+		fake.Put(fmt.Sprintf("%s-%03d", strings.Repeat("&", 1000), i), nil)
+	}
+	if listed, err := bucket(fake).List(ctx(t), ""); err != nil || len(listed) != pageSize {
+		t.Fatal(len(listed), err)
+	}
+}
+
 func TestFR_BACKUP_05_AListThatNeverEndsIsGivenUp(t *testing.T) {
 	fake := testkit.NewS3(t, time.Now)
 	fake.SetFault(func(w http.ResponseWriter, _ *http.Request, _ []byte) bool {

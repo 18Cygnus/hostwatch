@@ -23,6 +23,7 @@ const (
 	pageSize   = 200
 	mostPages  = 1000
 	mostAnswer = 64 << 10
+	mostPage   = 2 << 20
 )
 
 var stall = 2 * time.Minute
@@ -247,7 +248,7 @@ func (b Bucket) List(ctx context.Context, prefix string) (map[string]int64, erro
 			IsTruncated           bool
 			NextContinuationToken string
 		}
-		if err := b.call(ctx, request{method: http.MethodGet, query: query, limit: quickly},
+		if err := b.call(ctx, request{method: http.MethodGet, query: query, mostBody: mostPage, limit: quickly},
 			func(resp *http.Response, _ *atomic.Int64) error {
 				if err := xml.NewDecoder(resp.Body).Decode(&page); err != nil {
 					return &Error{Code: "bad_response"}
