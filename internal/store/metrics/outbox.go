@@ -32,13 +32,13 @@ func Enqueue(ctx context.Context, tx *sqlitex.Tx, n Notice) error {
 type Queued struct {
 	ID                                    int64
 	Kind, IncidentID, ChannelID, GroupKey string
-	Held                                  bool
+	Held, Digest                          bool
 	Attempts, Wakes                       int
 	NextAttemptAt, CreatedAt, HeldSince   int64
 }
 
 func Waiting(ctx context.Context, tx *sqlitex.Tx) ([]Queued, error) {
-	const columns = "SELECT id, kind, coalesce(incident_id, ''), channel_id, coalesce(group_key, ''), state = 'held', attempts, next_attempt_at, created_at, kind <> 'resolved' AND coalesce(payload_json ->> 'urgency' = 'wake', 0), coalesce(held_since, 0) FROM notification_outbox"
+	const columns = "SELECT id, kind, coalesce(incident_id, ''), channel_id, coalesce(group_key, ''), state = 'held', attempts, next_attempt_at, created_at, kind <> 'resolved' AND coalesce(payload_json ->> 'urgency' = 'wake', 0), coalesce(held_since, 0), hold_until IS NOT NULL FROM notification_outbox"
 	rows, err := tx.QueryContext(ctx, columns+" WHERE state = 'pending' UNION ALL "+columns+" WHERE state = 'held' ORDER BY 1")
 	if err != nil {
 		return nil, err
@@ -47,7 +47,7 @@ func Waiting(ctx context.Context, tx *sqlitex.Tx) ([]Queued, error) {
 	var out []Queued
 	for rows.Next() {
 		var q Queued
-		if err := rows.Scan(&q.ID, &q.Kind, &q.IncidentID, &q.ChannelID, &q.GroupKey, &q.Held, &q.Attempts, &q.NextAttemptAt, &q.CreatedAt, &q.Wakes, &q.HeldSince); err != nil {
+		if err := rows.Scan(&q.ID, &q.Kind, &q.IncidentID, &q.ChannelID, &q.GroupKey, &q.Held, &q.Attempts, &q.NextAttemptAt, &q.CreatedAt, &q.Wakes, &q.HeldSince, &q.Digest); err != nil {
 			return nil, err
 		}
 		out = append(out, q)
@@ -100,7 +100,8 @@ type GroupSent struct {
 
 func GroupsSent(ctx context.Context, tx *sqlitex.Tx, after, upTo int64) ([]GroupSent, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT channel_id, group_key, coalesce(payload_json ->> 'urgency' = 'wake', 0), max(sent_at)
-		FROM notification_outbox WHERE state = 'sent' AND kind <> 'resolved' AND group_key IS NOT NULL AND sent_at > ? AND sent_at <= ?
+		FROM notification_outbox WHERE state = 'sent' AND kind <> 'resolved' AND group_key IS NOT NULL AND hold_until IS NULL
+			AND sent_at > ? AND sent_at <= ?
 		GROUP BY 1, 2, 3`, after, upTo)
 	if err != nil {
 		return nil, err
@@ -121,14 +122,15 @@ const Reopened = "the incident was reopened"
 
 type Earlier struct {
 	ChannelID, Kind, State, Urgency, Reason string
-	CreatedAt, HeldSince                    int64
+	CreatedAt, HeldSince, SentAt            int64
+	Digest                                  bool
 }
 
 func (e Earlier) Waiting() bool { return e.State == "pending" || e.State == "held" }
 
 func History(ctx context.Context, tx *sqlitex.Tx) (map[string][]Earlier, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT incident_id, channel_id, kind, state, coalesce(payload_json ->> 'urgency', ''), coalesce(last_error, ''), created_at, coalesce(held_since, 0)
-		FROM notification_outbox WHERE incident_id IS NOT NULL ORDER BY id`)
+	rows, err := tx.QueryContext(ctx, `SELECT incident_id, channel_id, kind, state, coalesce(payload_json ->> 'urgency', ''), coalesce(last_error, ''), created_at, coalesce(held_since, 0),
+		coalesce(sent_at, 0), hold_until IS NOT NULL FROM notification_outbox WHERE incident_id IS NOT NULL ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +139,7 @@ func History(ctx context.Context, tx *sqlitex.Tx) (map[string][]Earlier, error) 
 	for rows.Next() {
 		var incident string
 		var e Earlier
-		if err := rows.Scan(&incident, &e.ChannelID, &e.Kind, &e.State, &e.Urgency, &e.Reason, &e.CreatedAt, &e.HeldSince); err != nil {
+		if err := rows.Scan(&incident, &e.ChannelID, &e.Kind, &e.State, &e.Urgency, &e.Reason, &e.CreatedAt, &e.HeldSince, &e.SentAt, &e.Digest); err != nil {
 			return nil, err
 		}
 		out[incident] = append(out[incident], e)
@@ -154,5 +156,21 @@ func Reword(ctx context.Context, tx *sqlitex.Tx, incidentID, urgency string) err
 func Hasten(ctx context.Context, tx *sqlitex.Tx, channelID string, now int64) error {
 	_, err := tx.ExecContext(ctx, `UPDATE notification_outbox SET next_attempt_at = ?2
 		WHERE channel_id = ?1 AND state = 'pending' AND attempts > 0 AND next_attempt_at > ?2`, channelID, now)
+	return err
+}
+
+func ReleaseHeld(ctx context.Context, tx *sqlitex.Tx, due, today int64) (int64, error) {
+	result, err := tx.ExecContext(ctx, `UPDATE notification_outbox SET state = 'pending' WHERE state = 'held' AND created_at < ?1
+		AND channel_id NOT IN (SELECT channel_id FROM notification_outbox WHERE hold_until IS NOT NULL
+			AND (state = 'pending' OR state = 'sent' AND sent_at >= ?2))`, due, today)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+func Wake(ctx context.Context, tx *sqlitex.Tx, incidentID string) error {
+	_, err := tx.ExecContext(ctx, "UPDATE notification_outbox SET state = 'pending', hold_until = NULL WHERE incident_id = ? AND state = 'held'",
+		incidentID)
 	return err
 }
