@@ -657,9 +657,7 @@ func TestFR_ALERT_04_L2_TheStreamAndTheEventLogFollowTheIncidents(t *testing.T) 
 	wantEvents := []string{
 		"incident_opened warn a disk /var at 95% " + incident,
 		"host_offline crit a stopped reporting " + host,
-		"incident_opened crit a stopped reporting " + host,
 		"host_online ok Resolved: a stopped reporting " + host,
-		"incident_resolved ok Resolved: a stopped reporting " + host,
 		"incident_resolved ok Resolved: a disk /var at 95% " + incident,
 	}
 	slices.Sort(wantEvents)

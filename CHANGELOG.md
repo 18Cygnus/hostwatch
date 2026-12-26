@@ -22,6 +22,7 @@
 - A message that could not be sent is explained in words, in the incident timeline, on the Channels page and in the heartbeat warning, instead of a code such as `http_4xx (404)`. The API keeps the codes.
 - Going back to 0.1.0-alpha.2 after this version needs `hw hub --reset-metrics` once. That starts the graphs, the history of the uptime checks, the event list and the queue of messages again, so a recovery of the last 24 hours can reach you a second time. The older hub also closes open disk alerts and opens them again. Before this update the hub backs up its configuration database, but 0.1.0-alpha.2 cannot restore that file: copy the data folder first.
 - An open incident says what is read now: the value now and when it opened, where it clears, or since when nothing has arrived. Its chart reaches the present and draws both the alert level and the level it clears at, the timeline tells what happened in the past tense, and the inbox and the server page show the value now beside the title. Messages are unchanged.
+- The event list says why a check fails in words, such as `Billing API is failing: unexpected status 503`, and a server that goes silent or comes back is one line there instead of two. Lines written before the update stay as they are.
 
 ## 0.1.0-alpha.2
 
