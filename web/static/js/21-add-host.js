@@ -141,7 +141,7 @@ function openAddHost(){
     timer = setInterval(async () => {
       if (!alive() || made?.token.id !== id) return clearInterval(timer);
       const {status: state, hosts} = made.token;
-      if (++beat % 2 === 0 && (state === 'active' || hosts.some(h => !h.first_seen_at))) try { const token = await hubRequest('GET', `/enrollment-tokens/${id}`); if (made?.token.id === id) made.token = token; } catch (e) {}
+      if (++beat % 2 === 0 && (state === 'active' || hosts.some(h => !h.first_seen_at))) try { const token = await hubRequest('GET', `/enrollment-tokens/${id}`); if (made?.token.id === id) made.token = token; } catch (e) { if (e.status === 403) made.token = {...made.token, status: 'revoked'}; }
       if (alive() && status.isConnected) draw();
     }, 1000);
   }
