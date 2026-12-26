@@ -80,6 +80,8 @@ function createStore({client, connect, onChange, reload}) {
   let reachable = true, polledAt = 0, askedAt = 0, mutedAt = 0, muteRead = 0, paintedAt = 0, heardAt = 0, tickedAt = Date.now(), session = 0, applied = 0, again = false;
   /** @type {Promise<unknown> | null} */
   let running = null;
+  /** @type {Promise<unknown> | undefined} */
+  let firstMutes;
   let writes = 0;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let gathering;
@@ -187,6 +189,7 @@ function createStore({client, connect, onChange, reload}) {
       if (mine !== session) return;
       if (!state.answered) {
         state.answered = true;
+        firstMutes = readMutes();
         update();
       }
       const [hub, settings, hosts, events, incidents] = await Promise.all([
@@ -256,7 +259,7 @@ function createStore({client, connect, onChange, reload}) {
     if (state.phase !== 'failed') state.phase = 'loading';
     update();
     await refresh();
-    if (state.hub && mine === session) await readMutes();
+    await firstMutes;
     if (mine !== session) return;
     state.phase = state.hub ? 'ready' : 'failed';
     update();
