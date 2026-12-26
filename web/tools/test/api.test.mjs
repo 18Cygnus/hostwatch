@@ -141,6 +141,7 @@ test('FR_UI_02 U2_3 403, 409, 429 and 503 follow the API error model', async (t)
   assert.deepEqual(plain(await ask(problem(409, 'last_admin', { detail: 'There has to be one admin.' }))), [409, 'There has to be one admin.', 0]);
   assert.deepEqual(plain(await ask(problem(429, 'rate_limited', {}, { 'Retry-After': '7' }))), [429, 'Too many requests. Try again in 7 s.', 7]);
   assert.deepEqual(plain(await ask(problem(503, 'unavailable', { retry_after_seconds: 2 }))), [503, 'The hub is busy. Try again in a moment.', 2]);
+  assert.equal((await ask(problem(503, 'unavailable', { detail: 'The backup folder does not answer.' })))[1], 'The backup folder does not answer.');
 });
 
 function frames(run, chunks) {

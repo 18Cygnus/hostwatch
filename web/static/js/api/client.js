@@ -20,7 +20,7 @@ class ApiError extends Error {
 function problemText(status, problem, retryAfter) {
   if (status === 429) return `Too many requests. Try again in ${retryAfter > 90 ? `${Math.ceil(retryAfter / 60)} min` : `${retryAfter || 60} s`}.`;
   if (!problem.request_id) return `The hub did not answer properly (HTTP ${status}).`;
-  if (status === 503) return 'The hub is busy. Try again in a moment.';
+  if (status === 503) return problem.detail || 'The hub is busy. Try again in a moment.';
   if (status >= 500) return `The hub could not complete that (request ${problem.request_id}).`;
   if (problem.code === 'csrf_failed' || problem.code === 'origin_mismatch') return 'This page is out of date or was opened from another address. Reload and try again.';
   if (status === 403) return 'You do not have permission to do that.';
