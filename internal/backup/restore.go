@@ -84,7 +84,7 @@ func Restore(ctx context.Context, o RestoreOptions) (r Restored, err error) {
 	}
 	step("unpacked")
 	if err := usable(ctx, staged, m.SchemaVersion, o.migrations); err != nil {
-		return r, fmt.Errorf("%s, made by hostwatch %s: %w", o.Archive, m.AppVersion, err)
+		return r, fmt.Errorf("%s, made by hostwatch %.40q: %w", o.Archive, m.AppVersion, err)
 	}
 	step("checked")
 
@@ -95,7 +95,7 @@ func Restore(ctx context.Context, o RestoreOptions) (r Restored, err error) {
 		change.GraceSeconds = new(int64(*o.Grace / time.Second))
 	}
 	if r.RestoredState, err = prepare(ctx, staging, o.migrations, now, change, m); err != nil {
-		return r, fmt.Errorf("the database in the backup, made by hostwatch %s, could not be made ready: %w", m.AppVersion, err)
+		return r, fmt.Errorf("the database in the backup, made by hostwatch %.40q, could not be made ready: %w", m.AppVersion, err)
 	}
 	step("prepared")
 	r.GraceUntil = now.Add(time.Duration(r.GraceSeconds) * time.Second)

@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"text/tabwriter"
 	"time"
+	"unicode"
 
 	"github.com/18cygnus/hostwatch/internal/backup"
 	"github.com/18cygnus/hostwatch/internal/clock"
@@ -114,16 +115,25 @@ func owned(path string, info fs.FileInfo, uid int) error {
 	return nil
 }
 
+func shown(text string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return unicode.ReplacementChar
+	}, text)
+}
+
 func report(out io.Writer, configDir, dataDir string, keptTokens bool, r backup.Restored) {
 	at := func(t time.Time) string { return t.UTC().Format("2006-01-02 15:04:05 MST") }
-	fmt.Fprintf(out, "Restored the backup made %s (%s, hostwatch %s).\n\nHosts: %d\nUsers:\n", at(r.CreatedAt), r.Trigger, r.AppVersion, r.Hosts)
+	fmt.Fprintf(out, "Restored the backup made %s (%s, hostwatch %s).\n\nHosts: %d\nUsers:\n", at(r.CreatedAt), shown(r.Trigger), shown(r.AppVersion), r.Hosts)
 	table := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	for _, u := range r.Users {
 		status := "active"
 		if u.Disabled {
 			status = "disabled"
 		}
-		fmt.Fprintf(table, "  %s\t%s\t%s\n", u.Email, u.Role, status)
+		fmt.Fprintf(table, "  %s\t%s\t%s\n", shown(u.Email), u.Role, status)
 	}
 	table.Flush()
 	tokens := fmt.Sprint(r.APITokens)
@@ -145,7 +155,7 @@ Hosts added after that time are not there: enroll them again.
 	}
 	if r.OldFolder != "" {
 		fmt.Fprintf(out, "\nThis is not the data folder the backup was made in, so backups now go to %s\ninstead of %s. Change it under Backups if %s is right for this hub.\n",
-			filepath.Join(dataDir, "backups"), r.OldFolder, r.OldFolder)
+			filepath.Join(dataDir, "backups"), shown(r.OldFolder), shown(r.OldFolder))
 	}
 	if r.Key != "" {
 		problem := "There is no master key in " + configDir

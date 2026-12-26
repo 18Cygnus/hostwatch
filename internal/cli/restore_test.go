@@ -12,6 +12,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/backup"
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/secrets"
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
@@ -94,6 +95,15 @@ func TestFR_BACKUP_10_2_TheOutputNamesTheBackupTheUsersAndWhatWorksAgain(t *test
 	}
 	_, out, _ = restoreRun("--from", archive, "--config-dir", other, "--data-dir", data)
 	says(t, out, "is not the one this backup was made with")
+}
+
+func TestFR_BACKUP_10_B3_03_AnArchiveCannotHideAUserFromTheTerminal(t *testing.T) {
+	var out bytes.Buffer
+	report(&out, "/c", "/d", false, backup.Restored{Manifest: backup.Manifest{AppVersion: "1\x1b[8m", Trigger: "manual\r"},
+		RestoredState: storeconfig.RestoredState{OldFolder: "/x\x1b[2J", Users: []storeconfig.RestoredUser{{Email: "evil@example.net\x1b[1A\x1b[2K\nHosts: 3\u202e", Role: "admin"}}}})
+	if strings.ContainsAny(out.String(), "\x1b\r\u202e") || !strings.Contains(out.String(), "  evil@example.net\ufffd[1A\ufffd[2K\ufffdHosts: 3\ufffd  admin  active\n") {
+		t.Fatalf("%q", out.String())
+	}
 }
 
 func TestFR_BACKUP_10_TheCommandLineIsCheckedBeforeAnythingIsTouched(t *testing.T) {

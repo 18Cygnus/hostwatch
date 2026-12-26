@@ -372,7 +372,7 @@ func TestFR_BACKUP_10_B3_08_AMigrationThatFailsLeavesTheHubAlone(t *testing.T) {
 	o := options(archive, w.data, config)
 	o.migrations = newer(t, "INSERT INTO no_such_table VALUES (1);")
 	_, err := Restore(t.Context(), o)
-	if err == nil || !strings.Contains(err.Error(), "made by hostwatch "+w.manifestIn(archive).AppVersion) || !strings.Contains(err.Error(), "run the version you had before") {
+	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("made by hostwatch %q", w.manifestIn(archive).AppVersion)) || !strings.Contains(err.Error(), "run the version you had before") {
 		t.Fatal(err)
 	}
 	if after := folder(t, w.data); after != before {
