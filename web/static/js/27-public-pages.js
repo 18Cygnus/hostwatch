@@ -273,8 +273,11 @@ function systemBanners({phase, hub, me, settings, offset, connection}){
   const banners = (hub.warnings ?? []).map(w => WARNINGS[w]?.(hub)).filter(Boolean);
   const unreadable = admin ? hub.secrets?.needs_reentry ?? [] : [];
   if (unreadable.length) banners.unshift(['crit', 'Saved secrets cannot be read.', `The encryption key is missing or changed. Restore the old master.key and restart the hub, or enter these again: ${unreadable.map(s => s.label).join(', ')}.`]);
-  if (admin && now - Date.parse(hub.restored_at) < 7 * 86400000)
-    banners.push(['warn', `Restored from a backup on ${new Intl.DateTimeFormat('en-GB', {timeZone: zone, day: 'numeric', month: 'short'}).format(Date.parse(hub.restored_at))}.`, 'Credentials revoked after that backup may be active again. Review users, API tokens and hosts.']);
+  if (admin && now - Date.parse(hub.restored_at) < 7 * 86400000){
+    const day = iso => new Intl.DateTimeFormat('en-GB', {timeZone: zone, day: 'numeric', month: 'short'}).format(Date.parse(iso));
+    const made = hub.restored_backup_at;
+    banners.push(['warn', `Restored from a backup on ${day(hub.restored_at)}.`, `Credentials revoked after ${made ? `${day(made)} ${clockText(Date.parse(made), zone).slice(0, 5)} ${zoneName(zone)}` : 'that backup'} may be active again. Review users, API tokens and hosts.`]);
+  }
   const grace = Date.parse(hub.restore_grace_until);
   if (grace > now) banners.push(['warn', 'Offline alerts are paused', `after a restore, until ${clockText(grace, zone).slice(0, 5)} ${zoneName(zone)}.`]);
   banners.sort(([a], [b]) => (b === 'crit') - (a === 'crit'));

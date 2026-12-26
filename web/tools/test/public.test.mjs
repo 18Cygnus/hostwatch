@@ -430,7 +430,7 @@ test('FR_UI_02 U7_5 public pages show no data, ignore app shortcuts, and sign ou
 test('FR_HUB_03 FR_HUB_04 FR_NOTIF_09 FR_ALERT_13 U7_6 an admin sees every system banner with its next step', async (t) => {
   const hub = fakeHub();
   const status = {
-    now: at(), version: '1.0.0', restored_at: at(-3600_000), restore_grace_until: at(600_000),
+    now: at(), version: '1.0.0', restored_at: at(-3600_000), restored_backup_at: '2026-03-01T03:04:05Z', restore_grace_until: at(600_000),
     warnings: ['public_url_not_https', 'secrets_need_reentry', 'wake_channels_failing', 'backup_stale', 'heartbeat_failing', 'max_hosts_reached'],
     secrets: { state: 'mismatch', needs_reentry: [{ kind: 'channel', id: 'chn_1', label: 'Phone <b>' }, { kind: 'heartbeat', id: null, label: 'Heartbeat URL' }] },
     backup: { stale: true, stale_after_hours: 36 },
@@ -445,7 +445,7 @@ test('FR_HUB_03 FR_HUB_04 FR_NOTIF_09 FR_ALERT_13 U7_6 an admin sees every syste
   await until(() => bars().length === 8, 'the backup banner once backups are built');
   const all = bars().join('\n');
   assert.deepEqual([...app.document.querySelectorAll('#sysbar .sys')].map((e) => e.classList.contains('crit')).slice(0, 3), [true, true, false]);
-  for (const text of [/plain HTTP.*behind HTTPS/, /master\.key.*Phone <b>, Heartbeat URL/, /Wake alerts cannot be delivered.*send a test/, /36 hours.*hub log/, /heartbeat URL is not answering.*Check/, /host limit.*Delete a host/i, /Restored from a backup.*Review users, API tokens and hosts/, /Offline alerts are paused.*until/])
+  for (const text of [/plain HTTP.*behind HTTPS/, /master\.key.*Phone <b>, Heartbeat URL/, /Wake alerts cannot be delivered.*send a test/, /36 hours.*hub log/, /heartbeat URL is not answering.*Check/, /host limit.*Delete a host/i, /Restored from a backup.*Credentials revoked after 1 Mar \d\d:04 \S+ may be active again\. Review users, API tokens and hosts/, /Offline alerts are paused.*until/])
     assert.match(all, text);
   status.warnings = [];
   status.secrets = { state: 'ok', needs_reentry: [] };
