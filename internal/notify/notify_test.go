@@ -73,6 +73,7 @@ var firing = notify.Message{Event: notify.Firing, Urgency: "wake", Title: markup
 		Runbook: "- check the disk\n- " + markup}}}
 
 func TestFR_NOTIF_05_1_06_1_NtfyGolden(t *testing.T) {
+	t.Parallel()
 	r := receive(t, nil)
 	status, err := send(&notify.Ntfy{BaseURL: r.URL, Topic: "TESTTOPIC", AccessToken: "tk_TESTTEST"}, firing)
 	if status != 200 || err != nil {
@@ -96,6 +97,7 @@ func TestFR_NOTIF_05_1_06_1_NtfyGolden(t *testing.T) {
 }
 
 func TestFR_NOTIF_05_EveryEventHasItsLabelAndRecoveryItsDuration(t *testing.T) {
+	t.Parallel()
 	for event, want := range map[notify.Event]string{notify.Firing: "Disk full", notify.Repeat: "Still firing: Disk full",
 		notify.Resolved: "Recovered: Disk full", notify.MuteExpired: "Mute ended: Disk full", notify.Digest: "Disk full", notify.Test: "Disk full"} {
 		r := receive(t, nil)
@@ -121,6 +123,7 @@ func TestFR_NOTIF_05_EveryEventHasItsLabelAndRecoveryItsDuration(t *testing.T) {
 }
 
 func TestFR_NOTIF_05_3_L5_4_LongTextIsCutBetweenCharacters(t *testing.T) {
+	t.Parallel()
 	r := receive(t, nil)
 	long := strings.Repeat("🔥é", 4000)
 	m := notify.Message{Event: notify.Firing, Urgency: "wake", Title: "a\r\nInjected: 1 " + long, Link: "https://hw.example/i",
@@ -141,6 +144,7 @@ func TestFR_NOTIF_05_3_L5_4_LongTextIsCutBetweenCharacters(t *testing.T) {
 }
 
 func TestFR_NOTIF_05_AValueStandsWithoutAThresholdAndNotTheOtherWayRound(t *testing.T) {
+	t.Parallel()
 	r := receive(t, nil)
 	m := notify.Message{Event: notify.Firing, Urgency: "today", Title: "t", Alerts: []notify.Alert{{Title: "a", Value: "5%"}, {Title: "b", Threshold: "9%"}}}
 	if _, err := send(&notify.Ntfy{BaseURL: r.URL, Topic: "t"}, m); err != nil {
@@ -152,6 +156,7 @@ func TestFR_NOTIF_05_AValueStandsWithoutAThresholdAndNotTheOtherWayRound(t *test
 }
 
 func TestFR_NOTIF_05_3_NtfyBodyOf4096BytesIsWholeAndOneMoreIsCut(t *testing.T) {
+	t.Parallel()
 	head := len("Severity: critical\n\n")
 	for extra, want := range map[int]int{0: 4096, 1: 4096} {
 		r := receive(t, nil)
@@ -166,6 +171,7 @@ func TestFR_NOTIF_05_3_NtfyBodyOf4096BytesIsWholeAndOneMoreIsCut(t *testing.T) {
 }
 
 func TestFR_NOTIF_03_2_05_AC_SEC_22_L5_5_AnswersBecomeFixedCodes(t *testing.T) {
+	t.Parallel()
 	for status, want := range map[int]string{200: "", 204: "", 301: "http_3xx (301)", 302: "http_3xx (302)", 404: "http_4xx (404)",
 		429: "http_4xx (429)", 500: "http_5xx (500)", 101: "connect_failed (101)"} {
 		elsewhere := receive(t, nil)
@@ -194,6 +200,7 @@ func TestFR_NOTIF_03_2_05_AC_SEC_22_L5_5_AnswersBecomeFixedCodes(t *testing.T) {
 }
 
 func TestFR_NOTIF_03_AC_SEC_22_SlowAndDeadReceivers(t *testing.T) {
+	t.Parallel()
 	release := make(chan struct{})
 	r := receive(t, func(http.ResponseWriter, *http.Request) { <-release })
 	defer close(release)
@@ -215,6 +222,7 @@ func TestFR_NOTIF_03_AC_SEC_22_SlowAndDeadReceivers(t *testing.T) {
 }
 
 func TestFR_NOTIF_10_1_AC_SEC_09_ConnectingChecksTheTarget(t *testing.T) {
+	t.Parallel()
 	r := receive(t, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -235,6 +243,7 @@ func brokenTokens(valid string) []string {
 }
 
 func TestFR_NOTIF_05_AC_SEC_22_L5_2_BrokenNtfySecretsNeverAppearInAnError(t *testing.T) {
+	t.Parallel()
 	r := receive(t, nil)
 	for _, secret := range brokenTokens("SECRETVALUE") {
 		for _, c := range []notify.Config{
@@ -257,6 +266,7 @@ func TestFR_NOTIF_05_AC_SEC_22_L5_2_BrokenNtfySecretsNeverAppearInAnError(t *tes
 }
 
 func TestFR_NOTIF_01_1_NtfyConfigIsChecked(t *testing.T) {
+	t.Parallel()
 	fields := func(c notify.Config) (out []string) {
 		c.Normalize()
 		for _, i := range c.Check() {
@@ -301,6 +311,7 @@ func unmarshal(t *testing.T, body string, into any) {
 }
 
 func TestFR_NOTIF_02_ASealedConfigOpensOnlyWithItsKeyChannelAndType(t *testing.T) {
+	t.Parallel()
 	key, err := secrets.Create(t.Context(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)

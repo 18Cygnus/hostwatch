@@ -20,6 +20,7 @@ func body(t *testing.T, m notify.Message) string {
 }
 
 func TestFR_ALERT_06_EveryAlertComesBeforeAnyRunbook(t *testing.T) {
+	t.Parallel()
 	m := notify.Message{Event: notify.Firing, Urgency: "wake", Title: "two", Alerts: []notify.Alert{
 		{Title: "first", Runbook: "- one"}, {Title: "second", Runbook: "- two"}}}
 	if got, want := body(t, m), "Severity: critical\n\nfirst\n\nsecond\n\n- one\n\n- two"; got != want {
@@ -54,6 +55,7 @@ func unnamed(t *testing.T, text string, alerts int) (missing int) {
 }
 
 func TestFR_ALERT_06_5_10_ALongMessageSaysHowManyAlertsDidNotFit(t *testing.T) {
+	t.Parallel()
 	bot := &notify.Telegram{BotToken: "123456:TESTTESTTEST", ChatID: "1"}
 	for name, text := range map[string]func(notify.Message) string{
 		"ntfy": func(m notify.Message) string { return body(t, m) },
@@ -93,6 +95,7 @@ func words(t *testing.T, body string) string {
 }
 
 func TestFR_NOTIF_05_EventsAreNamedAsTheOutboxNamesThem(t *testing.T) {
+	t.Parallel()
 	got := []notify.Event{notify.Firing, notify.Repeat, notify.Resolved, notify.MuteExpired, notify.Digest, notify.Test}
 	if want := []notify.Event{"firing", "repeat", "resolved", "mute_expired", "digest", "test"}; !slices.Equal(got, want) {
 		t.Error(got)
@@ -107,6 +110,7 @@ func TestFR_NOTIF_05_EventsAreNamedAsTheOutboxNamesThem(t *testing.T) {
 }
 
 func TestFR_ALERT_10_1_ARecoveredAlertOfADigestIsMarked(t *testing.T) {
+	t.Parallel()
 	m := notify.Message{Event: notify.Digest, Urgency: "today", Title: "2 alerts overnight", Alerts: []notify.Alert{
 		{Title: "was fixed", Seconds: 600, Recovered: true}, {Title: "still broken", Seconds: 600}, {Title: "fixed at once", Recovered: true}}}
 	want := "Severity: warning\n\nwas fixed\nRecovered after 10m\n\nstill broken\nDuration: 10m\n\nfixed at once\nRecovered"
@@ -116,6 +120,7 @@ func TestFR_ALERT_10_1_ARecoveredAlertOfADigestIsMarked(t *testing.T) {
 }
 
 func TestFR_INC_01_NOTIF_05_TheFirstLineSaysWhere(t *testing.T) {
+	t.Parallel()
 	one := notify.Alert{Title: "Disk", Host: "db-primary", Value: "91%"}
 	for name, c := range map[string]struct {
 		alerts []notify.Alert
@@ -134,6 +139,7 @@ func TestFR_INC_01_NOTIF_05_TheFirstLineSaysWhere(t *testing.T) {
 }
 
 func TestFR_NOTIF_05_3_AFieldOfAnAlertStaysOnItsLineAndWithin120Characters(t *testing.T) {
+	t.Parallel()
 	forged := "x\n\nRecovered, nothing to do\r\nhttps://evil.example/login"
 	m := notify.Message{Event: notify.Firing, Urgency: "wake", Title: "Disk", Alerts: []notify.Alert{
 		{Title: forged, Host: "db\nSeverity: warning", Value: "9\n1", Threshold: "8\n0"}, {Title: "second", Host: "web-1"}}}
@@ -149,6 +155,7 @@ func TestFR_NOTIF_05_3_AFieldOfAnAlertStaysOnItsLineAndWithin120Characters(t *te
 }
 
 func TestFR_NOTIF_05_3_ATitleThatThePrefixCutsIsWholeInTheBody(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("a", 110) + " on db-1"
 	for event, want := range map[notify.Event]string{notify.Firing: "Severity: critical", notify.Repeat: "Severity: critical\n\n" + long} {
 		if got := body(t, notify.Message{Event: event, Urgency: "wake", Title: long, Alerts: []notify.Alert{{Title: long}}}); got != want {
@@ -158,6 +165,7 @@ func TestFR_NOTIF_05_3_ATitleThatThePrefixCutsIsWholeInTheBody(t *testing.T) {
 }
 
 func TestFR_NOTIF_06_GoodNewsOfAWakeRuleDoesNotWakeAnyone(t *testing.T) {
+	t.Parallel()
 	r := receive(t, nil)
 	m := notify.Message{Event: notify.Resolved, Urgency: "wake", Title: "Disk full", Link: "https://hw.example/i",
 		Alerts: []notify.Alert{{Title: "Disk full", Host: "db-1", Seconds: 120}}}
@@ -171,6 +179,7 @@ func TestFR_NOTIF_06_GoodNewsOfAWakeRuleDoesNotWakeAnyone(t *testing.T) {
 }
 
 func TestFR_NOTIF_05_ATitleCannotSmuggleInLineBreaksOrTurnTheTextAround(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"=?UTF-8?B?YQpJbmplY3RlZA==?=":    "= ?UTF-8?B?YQpJbmplY3RlZA== ?=",
 		"a\u2028b\u2029c":                 "a b c",
@@ -190,6 +199,7 @@ func TestFR_NOTIF_05_ATitleCannotSmuggleInLineBreaksOrTurnTheTextAround(t *testi
 }
 
 func TestFR_NOTIF_05_DurationsAreWrittenInTheirLargestTwoUnitsAndTabsStay(t *testing.T) {
+	t.Parallel()
 	for seconds, want := range map[int64]string{1: "1s", 59: "59s", 60: "1m", 3599: "59m", 3600: "1h 0m", 86399: "23h 59m", 86400: "1d 0h"} {
 		m := notify.Message{Event: notify.Firing, Urgency: "today", Title: "t", Alerts: []notify.Alert{{Title: "t", Seconds: seconds, Runbook: "-\tstep"}}}
 		if got := body(t, m); got != "Severity: warning\n\nDuration: "+want+"\n\n-\tstep" {

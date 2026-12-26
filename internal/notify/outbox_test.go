@@ -119,6 +119,12 @@ type queueWorld struct {
 	out    *notify.Outbox
 	events []string
 	mu     sync.Mutex
+	made   time.Duration
+}
+
+func (w *queueWorld) newID(p ids.Prefix) string {
+	w.made += time.Millisecond
+	return ids.New(p, w.clock.Now().Add(w.made))
 }
 
 func testkitClock() *clock.Fake { return testkit.NewClock() }
@@ -217,7 +223,7 @@ func (w *queueWorld) queue() []string {
 }
 
 func (w *queueWorld) timeline(incident string) []string {
-	return w.rows(w.db.Hostwatch, "SELECT type || ': ' || text FROM incident_events WHERE incident_id = ? ORDER BY ts, id", incident)
+	return w.rows(w.db.Hostwatch, "SELECT type || ': ' || text FROM incident_events WHERE incident_id = ? ORDER BY ts, rowid", incident)
 }
 
 func (w *queueWorld) scalar(file sqlitex.File, query string, args ...any) string {
@@ -231,7 +237,7 @@ func (w *queueWorld) scalar(file sqlitex.File, query string, args ...any) string
 
 func (w *queueWorld) channel(name string) string {
 	w.t.Helper()
-	id := ids.New(ids.Channel, w.clock.Now())
+	id := w.newID(ids.Channel)
 	w.save(id, name, name)
 	return id
 }
@@ -253,7 +259,7 @@ func (w *queueWorld) save(id, name, topic string) {
 
 func (w *queueWorld) incident(urgency string) string {
 	w.t.Helper()
-	id := ids.New(ids.Incident, w.clock.Now())
+	id := w.newID(ids.Incident)
 	severity := map[bool]string{true: "crit", false: "warn"}[urgency == "wake"]
 	w.config(`INSERT INTO incidents (id, rule_id, rule_name, rule_kind, urgency, severity, dedup_key, subject_type, title)
 		VALUES (?1, 'rul_01JFSEED000000000000000001', 'Host offline', 'host_offline', ?2, ?3, ?1, 'hub', 'edge stopped reporting')`, id, urgency, severity)
@@ -314,6 +320,7 @@ func want[T comparable](t testing.TB, what string, got, expected []T) {
 }
 
 func TestFR_NOTIF_04_1_L6_2_ThreeFailuresThenOneDelivery(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	failures := 3
@@ -341,6 +348,7 @@ func TestFR_NOTIF_04_1_L6_2_ThreeFailuresThenOneDelivery(t *testing.T) {
 }
 
 func TestFR_NOTIF_04_2_L6_2_GivesUpAfterTheLadder(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.net.status(500)
@@ -359,6 +367,7 @@ func TestFR_NOTIF_04_2_L6_2_GivesUpAfterTheLadder(t *testing.T) {
 }
 
 func TestFR_NOTIF_04_3_N3_N4_ADeadChannelHoldsOnlyItsOwnLine(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	dead, phone := w.channel("dead"), w.channel("phone")
 	down := true
@@ -389,6 +398,7 @@ func TestFR_NOTIF_04_3_N3_N4_ADeadChannelHoldsOnlyItsOwnLine(t *testing.T) {
 }
 
 func TestFR_ALERT_06_NOTIF_04_ARowNotYetDueHoldsNoOther(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	first, second, third := w.incident("wake"), w.incident("wake"), w.incident("wake")
@@ -405,6 +415,7 @@ func TestFR_ALERT_06_NOTIF_04_ARowNotYetDueHoldsNoOther(t *testing.T) {
 }
 
 func TestFR_ALERT_06_NOTIF_04_ADelayLongerThanAnHourIsKept(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.enqueue(phone, w.incident("wake"), "firing", 6*time.Hour)
@@ -415,6 +426,7 @@ func TestFR_ALERT_06_NOTIF_04_ADelayLongerThanAnHourIsKept(t *testing.T) {
 }
 
 func TestFR_NOTIF_04_L6_7_AfterAClockSetBackARowNotYetTriedWaitsOnlyItsOwnDelay(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.enqueue(phone, w.incident("wake"), "firing", 30*time.Second)
@@ -427,6 +439,7 @@ func TestFR_NOTIF_04_L6_7_AfterAClockSetBackARowNotYetTriedWaitsOnlyItsOwnDelay(
 }
 
 func TestFR_NOTIF_04_N3_AfterABlockageTheRowDueFirstGoesFirst(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.net.status(500)
@@ -445,6 +458,7 @@ func TestFR_NOTIF_04_N3_AfterABlockageTheRowDueFirstGoesFirst(t *testing.T) {
 }
 
 func TestFR_NOTIF_04_L6_3_RetryAfterWinsWhenItIsLongerAndAHopelessAnswerEndsAtOnce(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		status int
 		after  string
@@ -479,6 +493,7 @@ func TestFR_NOTIF_04_L6_3_RetryAfterWinsWhenItIsLongerAndAHopelessAnswerEndsAtOn
 }
 
 func TestFR_NOTIF_04_AMessageThatCannotBeReadFailsAndTheLineGoesOn(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	broken := w.incident("wake")
@@ -501,6 +516,7 @@ func flood(w *queueWorld, channel string, urgency string, count int) (incidents 
 }
 
 func TestFR_NOTIF_08_1_2_N6_AStormIsThirtyMessagesAndOneSummary(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	incidents := flood(w, phone, "today", 99)
@@ -532,6 +548,7 @@ func TestFR_NOTIF_08_1_2_N6_AStormIsThirtyMessagesAndOneSummary(t *testing.T) {
 }
 
 func TestFR_NOTIF_08_TheSummaryLinksToTheDashboardAndWakesOnlyForAWakeAlert(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, urgency   string
 		firing, over    int
@@ -573,6 +590,7 @@ func TestFR_NOTIF_08_TheSummaryLinksToTheDashboardAndWakesOnlyForAWakeAlert(t *t
 }
 
 func TestFR_NOTIF_08_N1_AFailingSummaryTakesEveryRowWithIt(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	incidents := flood(w, phone, "wake", 33)
@@ -608,6 +626,7 @@ func TestFR_NOTIF_08_N1_AFailingSummaryTakesEveryRowWithIt(t *testing.T) {
 }
 
 func TestFR_NOTIF_08_N6_EveryMinuteHasAtMostThirtyAlsoAcrossARestart(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	flood(w, phone, "wake", 40)
@@ -623,6 +642,7 @@ func TestFR_NOTIF_08_N6_EveryMinuteHasAtMostThirtyAlsoAcrossARestart(t *testing.
 }
 
 func TestFR_NOTIF_08_N6_TheWindowOpensSixtySecondsAfterTheFirstMessage(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	var first string
@@ -645,6 +665,7 @@ func TestFR_NOTIF_08_N6_TheWindowOpensSixtySecondsAfterTheFirstMessage(t *testin
 }
 
 func TestFR_INC_05_NOTIF_04_AReminderIsRecordedAsRepeatedAndOpensTheWayForTheRecovery(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	incident := w.incident("wake")
@@ -658,6 +679,7 @@ func TestFR_INC_05_NOTIF_04_AReminderIsRecordedAsRepeatedAndOpensTheWayForTheRec
 }
 
 func TestFR_NOTIF_08_N6_ARunningHubRemembersWhatItSentBeforeItStarted(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone, pager := w.channel("phone"), w.channel("pager")
 	flood(w, phone, "wake", 30)
@@ -679,6 +701,7 @@ func TestFR_NOTIF_08_N6_ARunningHubRemembersWhatItSentBeforeItStarted(t *testing
 }
 
 func TestFR_NOTIF_08_OnlyWhatTheLimitHeldBackIsSummarized(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	incidents := flood(w, phone, "wake", 33)
@@ -695,6 +718,7 @@ func TestFR_NOTIF_08_OnlyWhatTheLimitHeldBackIsSummarized(t *testing.T) {
 }
 
 func TestFR_NOTIF_08_ARowThatArrivesWhileTheLimitHoldsJoinsTheSummary(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	flood(w, phone, "wake", 32)
@@ -707,6 +731,7 @@ func TestFR_NOTIF_08_ARowThatArrivesWhileTheLimitHoldsJoinsTheSummary(t *testing
 }
 
 func TestFR_NOTIF_08_RowNumbersUsedAgainAfterRetentionAreNotHeldBack(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	flood(w, phone, "wake", 40)
@@ -722,6 +747,7 @@ func TestFR_NOTIF_08_RowNumbersUsedAgainAfterRetentionAreNotHeldBack(t *testing.
 }
 
 func TestFR_NOTIF_04_N1_WhenTheChannelsCannotBeReadNothingIsDropped(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.alert(phone)
@@ -745,6 +771,7 @@ func (w *queueWorld) urgency(incident, urgency string) {
 }
 
 func TestFR_ALERT_12_NOTIF_04_AWakeAlertDoesNotWaitForAMessageOfToday(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.net.status(503)
@@ -762,6 +789,7 @@ func TestFR_ALERT_12_NOTIF_04_AWakeAlertDoesNotWaitForAMessageOfToday(t *testing
 }
 
 func TestFR_NOTIF_04_08_TwoMessagesThatFailedApartAreNotASummary(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.net.status(503)
@@ -776,6 +804,7 @@ func TestFR_NOTIF_04_08_TwoMessagesThatFailedApartAreNotASummary(t *testing.T) {
 }
 
 func TestFR_NOTIF_04_N3_N5_AnAlertThatChangesUrgencyNeverFiresAfterItsRecovery(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.net.status(503)
@@ -796,6 +825,7 @@ func TestFR_NOTIF_04_N3_N5_AnAlertThatChangesUrgencyNeverFiresAfterItsRecovery(t
 }
 
 func TestFR_NOTIF_04_N3_N5_AReopenedAlertOvertakesTheRecoveryThatIsThenDropped(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	incident := w.incident("today")
@@ -816,6 +846,7 @@ func TestFR_NOTIF_04_N3_N5_AReopenedAlertOvertakesTheRecoveryThatIsThenDropped(t
 }
 
 func TestFR_NOTIF_04_N5_ARecoveryBehindAWaitingAlertDoesNotLetItArriveLate(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	incident := w.incident("wake")
@@ -833,6 +864,7 @@ func TestFR_NOTIF_04_N5_ARecoveryBehindAWaitingAlertDoesNotLetItArriveLate(t *te
 }
 
 func TestFR_NOTIF_04_N5_ARecoveryOfAReopenedIncidentIsNotSent(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	incident := w.alert(phone)
@@ -848,6 +880,7 @@ func TestFR_NOTIF_04_N5_ARecoveryOfAReopenedIncidentIsNotSent(t *testing.T) {
 }
 
 func TestFR_NOTIF_08_N6_ARestartStillCountsWhatWasSentAlmostAMinuteAgo(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	for range 30 {
@@ -864,6 +897,7 @@ func TestFR_NOTIF_08_N6_ARestartStillCountsWhatWasSentAlmostAMinuteAgo(t *testin
 }
 
 func TestFR_NOTIF_08_N1_AnUnreadableRowTakesNoOtherOutOfTheSummary(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	flood(w, phone, "wake", 33)
@@ -874,6 +908,7 @@ func TestFR_NOTIF_08_N1_AnUnreadableRowTakesNoOtherOutOfTheSummary(t *testing.T)
 }
 
 func TestD_B23_ARowThatBreaksTheSchemaIsAnError(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	if err := w.db.Metrics.Writer.Do(w.ctx, func(tx *sqlitex.Tx) error {
 		return storemetrics.Enqueue(w.ctx, tx, storemetrics.Notice{Kind: "mute_expired", IncidentID: "inc_x", ChannelID: "chn_x", Payload: []byte("{}")})
@@ -883,6 +918,7 @@ func TestD_B23_ARowThatBreaksTheSchemaIsAnError(t *testing.T) {
 }
 
 func TestFR_NOTIF_02_N5_L6_4_WhatCannotOrMustNotBeSentIsDroppedWithATrace(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, kind, why string
 		change          func(w *queueWorld, channel, incident string)
@@ -930,6 +966,7 @@ func TestFR_NOTIF_02_N5_L6_4_WhatCannotOrMustNotBeSentIsDroppedWithATrace(t *tes
 }
 
 func TestFR_NOTIF_04_N5_AcknowledgedAlertsStillSendAndRecoveryFollowsOnlyWhereTheAlertArrived(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone, pager := w.channel("phone"), w.channel("pager")
 	incident := w.incident("wake")
@@ -946,6 +983,7 @@ func TestFR_NOTIF_04_N5_AcknowledgedAlertsStillSendAndRecoveryFollowsOnlyWhereTh
 }
 
 func TestFR_NOTIF_04_ADigestNeedsNoIncidentAndAHeldRowWaits(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	later := func(n *storemetrics.Notice) { n.HoldUntil = w.clock.Now().Add(time.Hour) }
@@ -963,6 +1001,7 @@ func TestFR_NOTIF_04_ADigestNeedsNoIncidentAndAHeldRowWaits(t *testing.T) {
 }
 
 func TestFR_ALERT_08_TheSameMuteReleaseIsQueuedOnce(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	incident := w.incident("wake")
@@ -974,6 +1013,7 @@ func TestFR_ALERT_08_TheSameMuteReleaseIsQueuedOnce(t *testing.T) {
 }
 
 func TestFR_NOTIF_02_L6_4_AWaitingMessageUsesTheNewDestination(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.net.status(500)
@@ -987,6 +1027,7 @@ func TestFR_NOTIF_02_L6_4_AWaitingMessageUsesTheNewDestination(t *testing.T) {
 }
 
 func TestFR_NOTIF_09_L6_4_AResultOfTheOldSettingsIsNotRecordedOnTheNewOnes(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{200, 401} {
 		w := newQueueWorld(t)
 		phone := w.channel("phone")
@@ -1015,6 +1056,7 @@ func TestFR_NOTIF_09_L6_4_AResultOfTheOldSettingsIsNotRecordedOnTheNewOnes(t *te
 }
 
 func TestFR_NOTIF_04_AChannelDeletedWhileItsMessageIsOutStillLeavesATrace(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	incident := w.alert(phone)
@@ -1026,6 +1068,7 @@ func TestFR_NOTIF_04_AChannelDeletedWhileItsMessageIsOutStillLeavesATrace(t *tes
 }
 
 func TestFR_NOTIF_04_L6_6_ASleepingHubSendsOnceAndNoVolley(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.net.status(0)
@@ -1039,6 +1082,7 @@ func TestFR_NOTIF_04_L6_6_ASleepingHubSendsOnceAndNoVolley(t *testing.T) {
 }
 
 func TestFR_NOTIF_04_L6_7_AClockSetBackDoesNotHoldMessages(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.net.status(500)
@@ -1056,6 +1100,7 @@ func TestFR_NOTIF_04_L6_7_AClockSetBackDoesNotHoldMessages(t *testing.T) {
 }
 
 func TestFR_NOTIF_04_L6_7_AfterARestartNoMessageWaitsForHours(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.net.status(500)
@@ -1070,6 +1115,7 @@ func TestFR_NOTIF_04_L6_7_AfterARestartNoMessageWaitsForHours(t *testing.T) {
 }
 
 func TestFR_NOTIF_04_L6_7_WhatWasSentBeforeTheClockWentBackDoesNotCountAsJustSent(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	flood(w, phone, "wake", 30)
@@ -1083,6 +1129,7 @@ func TestFR_NOTIF_04_L6_7_WhatWasSentBeforeTheClockWentBackDoesNotCountAsJustSen
 }
 
 func TestFR_NOTIF_04_L6_5_ARestartSendsNothingTwiceAndAFullQueueDoesNotFlood(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.alert(phone)
@@ -1102,6 +1149,7 @@ func TestFR_NOTIF_04_L6_5_ARestartSendsNothingTwiceAndAFullQueueDoesNotFlood(t *
 }
 
 func TestN2_AHubThatDiesBeforeItRecordsSendsAgain(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	incident := w.alert(phone)
@@ -1118,6 +1166,7 @@ func refuse(table string) string {
 }
 
 func TestNFR_10_N2_AResultThatCannotBeWrittenIsKeptAndNotSentAgain(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name    string
 		file    func(*queueWorld) sqlitex.File
@@ -1145,6 +1194,7 @@ func TestNFR_10_N2_AResultThatCannotBeWrittenIsKeptAndNotSentAgain(t *testing.T)
 }
 
 func TestFR_NOTIF_04_L6_7_ARetryDueInTheSameSecondAsTheAttemptBeforeItStillWaits(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	w.alert(w.channel("phone"))
 	w.net.status(500)
@@ -1157,6 +1207,7 @@ func TestFR_NOTIF_04_L6_7_ARetryDueInTheSameSecondAsTheAttemptBeforeItStillWaits
 }
 
 func TestFR_INC_05_AFailureRecordedLateNamesNoTimeInThePast(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	incident := w.alert(w.channel("phone"))
 	w.net.status(500)
@@ -1169,6 +1220,7 @@ func TestFR_INC_05_AFailureRecordedLateNamesNoTimeInThePast(t *testing.T) {
 }
 
 func TestNFR_10_N4_OneChannelThatCannotBeRecordedHoldsNoOther(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	var channels []string
 	for i := range 30 {
@@ -1185,6 +1237,7 @@ func TestNFR_10_N4_OneChannelThatCannotBeRecordedHoldsNoOther(t *testing.T) {
 }
 
 func TestFR_NOTIF_04_ExtremeRowsNeitherStallNorOverflow(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.net.status(500)
@@ -1204,6 +1257,7 @@ func TestFR_NOTIF_04_ExtremeRowsNeitherStallNorOverflow(t *testing.T) {
 }
 
 func TestNFR_10_ADropThatCannotBeWrittenDoesNotSpin(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	incident := w.alert(phone)
@@ -1214,6 +1268,7 @@ func TestNFR_10_ADropThatCannotBeWrittenDoesNotSpin(t *testing.T) {
 }
 
 func TestFR_NOTIF_09_HUB_07_ScreensAreToldAfterEveryResult(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	incident := w.alert(phone)
@@ -1228,6 +1283,7 @@ func TestFR_NOTIF_09_HUB_07_ScreensAreToldAfterEveryResult(t *testing.T) {
 }
 
 func TestFR_NOTIF_05_AC_SEC_22_ASecretNeverReachesTheTimelineOrTheChannelError(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	incident := w.alert(phone)
@@ -1272,6 +1328,7 @@ func eventually(t *testing.T, what string, done func() bool) {
 }
 
 func TestFR_NOTIF_04_N4_L6_5_L6_8_ASlowReceiverHoldsNeitherTheWritersNorTheOthersNorTheStop(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	slow := &stuck{w.net, make(chan string, 10), make(chan struct{})}
 	out := notify.NewOutbox(w.db, w.key, slow, w.publish, w.clock, discard)
@@ -1308,6 +1365,7 @@ func TestFR_NOTIF_04_N4_L6_5_L6_8_ASlowReceiverHoldsNeitherTheWritersNorTheOther
 }
 
 func TestFR_NOTIF_04_AFailedReadIsNotASend(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	w.alert(w.channel("phone"))
 	gone, cancel := context.WithCancel(t.Context())
@@ -1324,6 +1382,7 @@ func ExampleOutbox_Wake() {
 }
 
 func TestFR_NOTIF_04_N3_ANewWakeAlertTriesTheWaitingOneAtOnce(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.net.status(500)
@@ -1339,6 +1398,7 @@ func TestFR_NOTIF_04_N3_ANewWakeAlertTriesTheWaitingOneAtOnce(t *testing.T) {
 }
 
 func TestFR_NOTIF_04_N3_ATodayMessageThatLeavesFirstDoesNotSpendTheAttemptOfANewWakeAlert(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.net.status(500)
@@ -1352,6 +1412,7 @@ func TestFR_NOTIF_04_N3_ATodayMessageThatLeavesFirstDoesNotSpendTheAttemptOfANew
 }
 
 func TestFR_NOTIF_04_AnAttemptBroughtForwardIsNotCountedAndKeepsTenSecondsApart(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.net.status(500)
@@ -1371,6 +1432,7 @@ func TestFR_NOTIF_04_AnAttemptBroughtForwardIsNotCountedAndKeepsTenSecondsApart(
 }
 
 func TestFR_NOTIF_04_N3_TheRetryAfterAnAttemptBroughtForwardIsTenSecondsAwayToo(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.net.status(500)
@@ -1382,6 +1444,7 @@ func TestFR_NOTIF_04_N3_TheRetryAfterAnAttemptBroughtForwardIsTenSecondsAwayToo(
 }
 
 func TestFR_NOTIF_04_L6_3_ANewWakeAlertWaitsOutARetryAfter(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.net.answers(func(string) (int, string) { return 429, "600" })
@@ -1395,6 +1458,7 @@ func TestFR_NOTIF_04_L6_3_ANewWakeAlertWaitsOutARetryAfter(t *testing.T) {
 }
 
 func TestFR_NOTIF_04_L6_3_ARetryAfterOnAnAttemptBroughtForwardPutsTheRetryOff(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.net.status(500)
@@ -1412,6 +1476,7 @@ func TestFR_NOTIF_04_L6_3_ARetryAfterOnAnAttemptBroughtForwardPutsTheRetryOff(t 
 }
 
 func TestFR_NOTIF_04_N3_ATodayRetryIsNotBroughtForwardByAWakeAlert(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.net.status(500)
@@ -1424,6 +1489,7 @@ func TestFR_NOTIF_04_N3_ATodayRetryIsNotBroughtForwardByAWakeAlert(t *testing.T)
 }
 
 func TestFR_NOTIF_04_L7_9_AGoodSendTestEndsTheRetryAfterTheChannelAskedFor(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	phone := w.channel("phone")
 	w.net.answers(func(string) (int, string) { return 429, "3600" })

@@ -13,6 +13,7 @@ import (
 )
 
 func TestFR_NOTIF_06_3_TheDocumentedExamplesAreWhatTheHubSends(t *testing.T) {
+	t.Parallel()
 	doc, err := os.ReadFile("../../docs/webhook.md")
 	if err != nil {
 		t.Fatal(err)

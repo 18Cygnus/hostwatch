@@ -80,6 +80,7 @@ type pass struct {
 	history   map[string][]storemetrics.Earlier
 	reminded  map[string]bool
 	covered   func(string, time.Time) bool
+	quiet     quietHours
 }
 
 func (d *Dispatcher) Dispatch(ctx context.Context) {
@@ -110,6 +111,11 @@ func (d *Dispatcher) Dispatch(ctx context.Context) {
 	}
 	d.announce(p)
 	healthy := true
+	p.quiet = quietAt(p.NotifySettings, p.now)
+	if err := d.morning(ctx, p); err != nil {
+		healthy = false
+		d.failed(ctx, err)
+	}
 	for _, n := range p.incidents {
 		if err := d.handle(ctx, p, n, p.history[n.ID]); err != nil {
 			healthy = false
@@ -170,6 +176,11 @@ func (d *Dispatcher) handle(ctx context.Context, p *pass, n storeconfig.Notifiab
 	}
 	if slices.ContainsFunc(history, func(e storemetrics.Earlier) bool { return e.Waiting() && e.Urgency != n.Urgency }) {
 		if err := d.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+			if n.Urgency == "wake" {
+				if err := storemetrics.Wake(ctx, tx, n.ID); err != nil {
+					return err
+				}
+			}
 			return storemetrics.Reword(ctx, tx, n.ID, n.Urgency)
 		}); err != nil {
 			return err
@@ -200,7 +211,7 @@ func (d *Dispatcher) held(ctx context.Context, p *pass, n storeconfig.Notifiable
 		if covered {
 			return nil
 		}
-		if err := d.enqueue(ctx, p, n, storemetrics.Resolved, owed(n, history)); err != nil {
+		if err := d.enqueue(ctx, p, n, storemetrics.Resolved, owed(p, n, history)); err != nil {
 			return err
 		}
 		return d.release(ctx, p, n)
@@ -295,7 +306,9 @@ func (d *Dispatcher) remind(ctx context.Context, p *pass, n storeconfig.Notifiab
 		}
 	}
 	next := last + every
-	if next <= now {
+	if next <= now && p.quiet.on && n.Urgency == "today" {
+		next = min(now+every, p.quiet.until.Unix())
+	} else if next <= now {
 		next = now + every
 		if err := d.enqueue(ctx, p, n, storemetrics.Repeat, channels); err != nil {
 			return err
@@ -331,19 +344,21 @@ func (d *Dispatcher) mention(ctx context.Context, p *pass, due storeconfig.Notif
 }
 
 func (d *Dispatcher) recovered(ctx context.Context, p *pass, n storeconfig.Notifiable, history []storemetrics.Earlier) error {
-	channels := owed(n, history)
+	channels := owed(p, n, history)
 	if len(channels) > 0 && p.covered(n.ID, time.Unix(n.ResolvedAt, 0)) {
 		return d.hold(ctx, p, n)
 	}
 	return d.enqueue(ctx, p, n, storemetrics.Resolved, channels)
 }
 
-func owed(n storeconfig.Notifiable, history []storemetrics.Earlier) []string {
+func owed(p *pass, n storeconfig.Notifiable, history []storemetrics.Earlier) []string {
 	if !n.NotifyOnClear || n.Urgency == "log" {
 		return nil
 	}
 	return slices.DeleteFunc(slices.Clone(n.Channels), func(channel string) bool {
-		if !slices.Contains(n.Told, channel) {
+		if !slices.Contains(n.Told, channel) || slices.ContainsFunc(history, func(e storemetrics.Earlier) bool {
+			return e.ChannelID == channel && e.Digest && e.State == "sent" && e.SentAt > n.ResolvedAt && (e.SentAt <= p.now.Unix() || n.ResolvedAt > p.now.Unix())
+		}) {
 			return true
 		}
 		for _, e := range slices.Backward(history) {
@@ -373,6 +388,12 @@ func (d *Dispatcher) enqueue(ctx context.Context, p *pass, n storeconfig.Notifia
 				Created: p.now, NotBefore: p.now.Add(p.GroupWait)}
 			if kind == storemetrics.MuteExpired {
 				notice.HeldSince = n.HeldSince
+			}
+			if p.quiet.on && n.Urgency == "today" {
+				notice.HoldUntil = p.quiet.next
+				if kind == storemetrics.MuteExpired && p.missedDigest(n.ID) {
+					notice.HoldUntil = p.quiet.until
+				}
 			}
 			if err := storemetrics.Enqueue(ctx, tx, notice); err != nil {
 				return err
