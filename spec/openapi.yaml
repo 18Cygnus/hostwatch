@@ -6850,6 +6850,22 @@ components:
           properties:
             configured:
               type: boolean
+            skipped_reason:
+              type:
+              - string
+              - 'null'
+              enum:
+              - alert_engine_stalled
+              - check_scheduler_stalled
+              - alert_dispatch_stalled
+              - notification_sender_stalled
+              - channels_need_reentry
+              - database_failing
+              - data_folder_not_writable
+              - restarted_repeatedly
+              - null
+              description: Admins only. Why the hub is holding back the heartbeat call (FR-HUB-14). null while calls are made,
+                when no URL is saved, and for viewers.
             last_ok_at:
               type:
               - string
