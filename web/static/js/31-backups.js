@@ -1,0 +1,267 @@
+const ARCHIVES_SHOWN = 10;
+const ARCHIVE_WAIT_MS = 600000;
+const CLOCK_SLACK_MS = 3600000;
+const BACKUP_STUCK_MS = 3600000;
+const MADE = {scheduled: ['Scheduled', 'on schedule'], manual: ['Manual', 'by hand'], pre_upgrade: ['Before upgrade', 'before an upgrade']};
+const BACKUP_FAILURES = {
+  folder_missing: ['the backup folder is missing', 'Connect its disk, restart the hub, then press Back up now.'],
+  folder_not_writable: ['the hub cannot write to the folder', 'Check the folder’s permissions, then press Back up now. With systemd the hub must also be allowed to write there: see “Backups on another disk” in docs/deploy/hub.md.'],
+  disk_full: ['the disk is full', 'Free some space, then press Back up now.'],
+  integrity_check_failed: ['the hub’s database is damaged', 'Keep a copy of the hub’s data folder and restore your newest good backup.'],
+  database_too_large: ['the database is over 2 GB', 'That is more than a restore accepts: see the hub log.'],
+  interrupted: ['the hub stopped while it was running', 'Press Back up now.'],
+};
+const BK = {data: null, draft: {}, errors: {}, starting: false, saving: false, all: false, checking: new Set(), fetching: new Set(), awaited: new Set(), refused: new Map(), drawn: new WeakMap()};
+
+const backupRunning = () => BK.starting || !!BK.data?.runs.some(r => r.status === 'running');
+const leaveBackups = () => { Object.assign(BK, {data: null, draft: {}, errors: {}, all: false}); BK.refused.clear(); BK.awaited.clear(); };
+function backupsData(){
+  return offers('backups') ? {key: 'backups', get everyMs(){ return backupRunning() ? 2000 : 5000; },
+    stale: name => name === 'hub.status_changed',
+    load: async get => {
+      const [settings, runs] = await Promise.all([get('/backups/settings'), pages(get, '/backups')]);
+      return {settings, runs};
+    }} : null;
+}
+function paintBackups(s){
+  if (!s.me) leaveBackups();
+  else if (s.screen?.key === 'backups' && s.screen.data){
+    BK.data = s.screen.data;
+    for (const r of BK.data.runs){
+      if (r.status === 'running') BK.awaited.add(r.id);
+      else if (BK.awaited.delete(r.id)) toast(r.status === 'ok' ? 'Backup finished' : `Backup failed: ${BACKUP_FAILURES[r.error]?.[0] ?? 'see the hub log'}`);
+    }
+  }
+}
+
+function backupDay(iso){
+  const at = Date.parse(iso), long = ms => dayText(ms, {year: 'numeric'}), now = hubNow(), day = long(at);
+  const near = day === long(now) ? 'today' : day === long(now - DAY) ? 'yesterday' : '';
+  return {near, date: day.slice(-4) === long(now).slice(-4) ? dayText(at) : day, time: clockText(at, hubZone()).slice(0, 5)};
+}
+const backupSaid = iso => { const {near, date, time} = backupDay(iso); return `${near || `on ${date}`} at ${time}`; };
+const backupStamp = iso => { const {near, date, time} = backupDay(iso); return `${near ? near[0].toUpperCase() + near.slice(1) : date} ${time}`; };
+const sizeText = bytes => bytes >= 2 ** 30 ? `${(bytes / 2 ** 30).toFixed(1)} GB` : bytes >= 2 ** 20 ? `${(bytes / 2 ** 20).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+const calmIcon = (label, shape) => html`<svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-label="${label}">${shape}</svg>`;
+const safeIcon = calmIcon('Backed up', html`<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 5-5"/>`);
+const waitIcon = calmIcon('Not finished yet', html`<circle cx="12" cy="12" r="9" stroke-dasharray="4 3.1"/>`);
+
+const withGuide = text => {
+  const [before, after] = text.split('docs/deploy/hub.md');
+  return after == null ? text : html`${before}<a class="a-link" href="https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/hub.md#backups-on-another-disk" target="_blank" rel="noopener noreferrer">docs/deploy/hub.md</a>${after}`;
+};
+
+function backupState(){
+  const {settings} = BK.data, runs = BK.data.runs.filter(r => Date.parse(r.started_at) <= hubNow() + CLOCK_SLACK_MS), ahead = runs.length < BK.data.runs.length;
+  const [latest] = runs, good = runs.find(r => r.status === 'ok'), usable = runs.find(r => r.downloadable && !r.error);
+  const last = good ? `Last backup finished ${backupSaid(good.finished_at)}.` : '';
+  const had = usable ? `The last good one finished ${backupSaid(usable.finished_at)}.` : good ? 'No earlier backup can be used now.' : ahead ? 'The earlier ones are dated in the future.' : 'There is no earlier backup.';
+  const wrong = (say, step, more) => ({icon: ICON.warn, say, step, more}), running = runs.find(r => r.status === 'running');
+  if (running && hubNow() - Date.parse(running.started_at) > BACKUP_STUCK_MS) return wrong(`A backup started ${backupSaid(running.started_at)} and has not finished.`,
+    'Does the disk or network share of the backup folder answer? Connect it again. If this stays, restart the hub.', had);
+  if (backupRunning()) return {icon: waitIcon, say: 'Backing up now.', more: good || ahead ? had : 'This is the first backup.'};
+  if (latest?.status === 'failed'){
+    const [why, step] = BACKUP_FAILURES[latest.error] ?? ['', 'Press Back up now. If it fails again, read the hub log.'];
+    return wrong(why ? `Last backup failed: ${why}.` : 'Last backup failed.', step,
+      `Tried ${backupSaid(latest.started_at)}. ${had}`);
+  }
+  if (good?.error === 'verify_failed') return wrong('The newest backup cannot be used: it failed Verify.', 'Press Back up now to make a new one.', had);
+  if (good && !good.downloadable) return wrong('The file of the newest backup is missing.', 'Is the backup folder’s disk connected? If the file is gone, press Back up now.', had);
+  if (!good && ahead) return wrong('Every backup is dated in the future.', 'Check the clock of the hub machine, then press Back up now.');
+  const overdue = good ? hubNow() - Date.parse(good.finished_at) > settings.stale_after_hours * 3600000 : STORE.state.hub?.backup?.stale;
+  if (overdue) return wrong(good ? `No backup for more than ${settings.stale_after_hours} hours.` : 'No backup has been made yet.',
+    !settings.enabled ? 'The nightly backup is off: turn it on under Settings, then press Back up now.' : good ? 'Press Back up now and watch the result.' : 'Press Back up now.',
+    good ? `Last one finished ${backupSaid(good.finished_at)}.` : '');
+  if (!good) return settings.enabled ? {icon: waitIcon, say: 'No backup has been made yet.', more: `Press Back up now. The first nightly one runs at ${settings.schedule_time}.`}
+    : wrong('No backup has been made yet.', 'Press Back up now.', 'The nightly backup is off.');
+  if (!settings.enabled) return wrong('The nightly backup is off.', 'Turn it on under Settings.', last);
+  return {icon: safeIcon, say: last, more: `${sizeText(good.size_bytes)}, made ${MADE[good.trigger][1]}.`};
+}
+function backupStateHTML(){
+  const {icon, say, step, more} = backupState(), dir = BK.data.settings.local_dir;
+  const inside = !dir.startsWith('/') && !dir.split('/').includes('..'), error = STORE.state.screen?.error;
+  return html`<div class="bk-state">${icon}<div>${error ? html`<p class="warn-ink">This may be out of date. ${error.message}</p>` : ''}<p><b>${say}</b></p>${step ? html`<p>${withGuide(step)}</p>` : ''}${more ? html`<p class="mu">${more}</p>` : ''}
+    <p class="mu">New backups go to the folder <bdi class="mono">${dir}</bdi>${inside ? ' inside the hub’s data folder' : ''}.</p>
+    <p class="mu">${inside ? 'That is the same disk as the hub: if this machine is lost, the backups are lost with it.' : 'If that folder is on this machine’s own disk, losing the disk loses the backups too.'}</p></div></div>`;
+}
+
+function archiveNoteHTML(r){
+  const trouble = (icon, text, tone = '') => html`<span class="a-r1 ${tone}">${icon}<b>${text}</b></span>`;
+  if (r.status === 'failed') return trouble(ICON.crit, `Failed${r.times > 1 ? ` ${r.times} times in a row` : ''}: ${BACKUP_FAILURES[r.error]?.[0] ?? 'see the hub log'}`, 'bad');
+  if (!r.downloadable) return trouble(ICON.warn, 'File is missing');
+  if (r.error === 'verify_failed') return trouble(ICON.crit, 'Cannot be used: it failed Verify', 'bad');
+  const refused = BK.refused.get(r.id);
+  if (refused) return trouble(ICON.warn, refused[0].toUpperCase() + refused.slice(1));
+  return r.verified_at ? html`<span class="mu">Verified ${backupSaid(r.verified_at)}</span>` : '';
+}
+function archiveHTML(r){
+  const at = backupStamp(r.started_at), checking = BK.checking.has(r.id), busy = on => on ? html`data-busy aria-busy="true"` : '';
+  return html`<div class="a-mrow bk-row" data-id="${r.id}" data-focus-key="${r.id}" tabindex="-1"><div><b>${at}</b><span class="mu">${MADE[r.trigger][0]}${r.size_bytes == null ? '' : ` · ${sizeText(r.size_bytes)}`}</span></div>
+    <div>${archiveNoteHTML(r)}</div>
+    <div>${r.status === 'ok' && r.downloadable ? html`<button class="ghost btn a-test" data-act="bkverify" data-arg="${r.id}" aria-label="Verify the backup of ${at}" ${busy(checking)}>${checking ? 'Checking…' : 'Verify'}</button><button class="ghost btn a-test" data-act="bkget" data-arg="${r.id}" aria-label="Download the backup of ${at}" ${busy(BK.fetching.has(r.id))}>Download</button>` : ''}</div></div>`;
+}
+function archivesHTML(){
+  const list = [];
+  let streak;
+  for (const r of BK.data.runs){
+    if (r.status === 'running') continue;
+    if (r.status === 'failed' && streak?.error === r.error){ streak.times++; continue; }
+    const row = {...r, times: 1};
+    streak = r.status === 'failed' ? row : undefined;
+    if (!r.local_deleted_at) list.push(row);
+  }
+  return html`<section class="set-sec"><h2>Archives</h2>
+    <p class="mu bk-note">An archive holds email addresses and password hashes, so keep downloads private. The hub allows 5 downloads an hour.</p>
+    ${list.length ? list.slice(0, BK.all ? list.length : ARCHIVES_SHOWN).map(archiveHTML) : html`<p class="mu a-none">No archives yet.</p>`}
+    ${!BK.all && list.length > ARCHIVES_SHOWN ? html`<button class="chart-act btn" data-act="bkall">Show all ${list.length}</button>` : ''}</section>`;
+}
+
+function backupFormHTML(){
+  const {settings} = BK.data, shown = field => BK.draft[field] ?? settings[field];
+  const invalid = field => BK.errors[field] ? html`aria-invalid="true" aria-describedby="bk-${field}-err"` : '';
+  const error = field => BK.errors[field] ? html`<p class="m-ferr" role="alert" id="bk-${field}-err">${withGuide(BK.errors[field])}</p>` : '';
+  return html`<section class="set-sec"><h2>Settings</h2><form class="bk-form" id="bk-form" novalidate>
+    <label class="m-chk"><input type="checkbox" id="bk-enabled" data-bk="enabled" ${shown('enabled') ? 'checked' : ''}> Back up every night</label>
+    <div class="m-grid">
+      <div class="m-sec"><label for="bk-schedule_time">Time (${ZONE})</label><input class="m-inp" id="bk-schedule_time" data-bk="schedule_time" value="${shown('schedule_time')}" inputmode="numeric" placeholder="HH:MM" autocomplete="off" ${invalid('schedule_time')}>${error('schedule_time')}</div>
+      <div class="m-sec"><label for="bk-keep_count">Backups to keep</label><input class="m-inp" id="bk-keep_count" data-bk="keep_count" inputmode="numeric" autocomplete="off" value="${shown('keep_count')}" ${invalid('keep_count')}>${error('keep_count')}</div>
+    </div>
+    <p class="m-note">That many nightly backups are kept, and as many of the others. A lower number removes the oldest at the next backup.</p>
+    <div class="m-sec"><label for="bk-local_dir">Folder</label><input class="m-inp mono" id="bk-local_dir" data-bk="local_dir" value="${shown('local_dir')}" ${AS_TYPED} ${invalid('local_dir')}>${error('local_dir')}
+      <p class="m-note">Connect the disk before you save: the hub leaves a small file there to recognise it. A name without a leading / is a folder inside the hub’s data folder. Archives already made stay in the old folder.</p></div>
+    <button type="submit" class="ghost primary btn u-run" id="bk-save" aria-busy="${BK.saving}" ${Object.keys(BK.draft).length && !BK.saving ? '' : html`data-held="1" aria-disabled="true"`}><span aria-hidden="${BK.saving}">Save</span><span aria-hidden="${!BK.saving}">Saving…</span></button></form></section>`;
+}
+function restoreHTML(){
+  const key = BK.data.runs.find(r => r.status === 'ok')?.master_key_id;
+  return html`<section class="set-sec"><h2>Restore</h2><p class="mu bk-note">A backup is restored on the hub machine, with your recovery key${key ? html` (ID <span class="mono">${key}</span>)` : ''}. <a class="a-link" href="https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/restore.md" target="_blank" rel="noopener noreferrer">How to restore</a></p></section>`;
+}
+const BACKUP_PARTS = {'bk-head': backupHeadHTML, 'bk-say': backupStateHTML, 'bk-archives': archivesHTML, 'bk-settings': backupFormHTML, 'bk-restore': restoreHTML};
+function backupsInsteadHTML(){
+  if (!offers('backups')) return html`<div class="empty-page"><div class="empty-card"><h2>Only an admin can see backups</h2><p>Ask an admin of this hub to make or download one.</p></div></div>`;
+  const error = STORE.state.screen?.error;
+  return error ? html`<p class="mu u-none">${error.message} Trying again.</p>` : renderSkeleton();
+}
+function backupHeadHTML(){
+  const busy = backupRunning();
+  return html`<header class="set-head"><h1>Backups</h1><button class="ghost primary btn u-run" data-act="bkrun" aria-busy="${busy}"><span aria-hidden="${busy}">Back up now</span><span aria-hidden="${!busy}">Backing up…</span></button></header>`;
+}
+function drawBackups(view){
+  if (!offers('backups') || !BK.data) return setHTML(view, backupsInsteadHTML());
+  if (!view.querySelector('.bk')) setHTML(view, html`<div class="settings bk"><div class="set-wrap">${Object.keys(BACKUP_PARTS).map(id => html`<div id="${id}"></div>`)}</div></div>`);
+  const say = document.getElementById('bk-say'), kept = backupRunning() ? say.offsetHeight : 0;
+  for (const [id, part] of Object.entries(BACKUP_PARTS)){
+    const box = document.getElementById(id), next = part();
+    if (BK.drawn.get(box) === String(next)) continue;
+    BK.drawn.set(box, String(next));
+    setHTML(box, next);
+  }
+  say.style.minHeight = kept ? `${kept}px` : '';
+}
+function patchBackups(){
+  const view = document.getElementById('view');
+  if (S.route !== 'backups' || !BK.data || !view.querySelector('.bk')) return false;
+  const focus = focusSnap();
+  drawBackups(view);
+  focusRestore(focus);
+  syncReadOnly(view);
+  return true;
+}
+
+async function saveBackupSettings(){
+  const sent = {...BK.draft}, body = {...sent};
+  if (BK.saving || readOnly() || !Object.keys(body).length) return;
+  BK.errors = {};
+  if ('keep_count' in body){
+    if (/^[1-9]\d?$/.test(body.keep_count)) body.keep_count = Number(body.keep_count);
+    else BK.errors.keep_count = 'Enter a number from 1 to 90.';
+  }
+  if (!BK.errors.keep_count){
+    BK.saving = true;
+    render();
+    try {
+      const settings = await STORE.request('PATCH', '/backups/settings', body);
+      if (BK.data) BK.data.settings = settings;
+      for (const field in sent) if (BK.draft[field] === sent[field]) delete BK.draft[field];
+      toast('local_dir' in body ? 'Saved. Press Back up now to put a backup there.' : 'Saved');
+      STORE.pull(['all']);
+    } catch (error) {
+      BK.errors = Object.fromEntries((error.fields ?? []).filter(f => ['schedule_time', 'keep_count', 'local_dir'].includes(f.field)).map(f => [f.field, f.message]));
+      if (!Object.keys(BK.errors).length) showError(error);
+    }
+    BK.saving = false;
+  }
+  render();
+  document.querySelector('#bk-form [aria-invalid=true]')?.focus();
+}
+Object.assign(ACT, {
+  async bkrun(){
+    if (backupRunning()) return;
+    BK.starting = true;
+    render();
+    try {
+      const run = await STORE.request('POST', '/backups');
+      BK.awaited.add(run.id);
+      BK.data?.runs.unshift(run);
+    } catch (error) { showError(error); }
+    BK.starting = false;
+    render();
+    STORE.pull(['all']);
+  },
+  async bkverify(id){
+    if (BK.checking.has(id)) return;
+    BK.checking.add(id);
+    BK.refused.delete(id);
+    render();
+    try {
+      const result = await STORE.request('POST', `/backups/${id}/verify`, undefined, undefined, ARCHIVE_WAIT_MS);
+      if (result.ok) toast('Backup verified: it can be restored');
+      else {
+        const why = result.integrity_check ?? 'not verified';
+        if (S.route === 'backups') BK.refused.set(id, why);
+        toast(why[0].toUpperCase() + why.slice(1));
+      }
+    } catch (error) { showError(error); }
+    BK.checking.delete(id);
+    render();
+    STORE.pull(['all']);
+  },
+  async bkget(id){
+    if (BK.fetching.has(id)) return;
+    const name = `hostwatch-backup-${BK.data.runs.find(r => r.id === id).started_at.replace(/[-:]|\.\d+/g, '')}.tar.gz`;
+    BK.fetching.add(id);
+    render();
+    try {
+      const href = URL.createObjectURL(await STORE.client.request('GET', `/backups/${id}/download`, undefined, undefined, ARCHIVE_WAIT_MS, 'blob'));
+      Object.assign(document.createElement('a'), {href, download: name}).click();
+      setTimeout(() => URL.revokeObjectURL(href), 60000);
+    } catch (error) { showError(error); STORE.pull(['all']); }
+    BK.fetching.delete(id);
+    render();
+  },
+  bkall: () => {
+    BK.all = true;
+    render();
+    document.querySelectorAll('.bk-row')[ARCHIVES_SHOWN].focus();
+  },
+});
+document.addEventListener('input', e => {
+  const field = e.target.dataset?.bk;
+  if (!field) return;
+  BK.draft[field] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+  delete BK.errors[field];
+  document.getElementById(`bk-${field}-err`)?.remove();
+  e.target.removeAttribute('aria-invalid');
+  const save = document.getElementById('bk-save');
+  if (save.dataset.held){
+    delete save.dataset.held;
+    save.removeAttribute('aria-disabled');
+    syncReadOnly();
+  }
+  BK.drawn.set(document.getElementById('bk-settings'), String(backupFormHTML()));
+});
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'bk-form') return;
+  e.preventDefault();
+  saveBackupSettings();
+});

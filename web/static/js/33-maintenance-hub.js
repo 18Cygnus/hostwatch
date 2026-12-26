@@ -79,7 +79,7 @@ function openHubWindow(id){
       <div id="mw-where-some" class="m-stack">${box('mw-groups', groups, affects.groups ?? [])}${box('mw-hosts', [...STORE.state.hosts.values()], affects.hosts)}
         <p class="m-note">A group covers its hosts and the checks filed in that group. A check on one of these hosts that sits in another group, or in none, is not covered: tick the host itself to cover it.</p></div>
       <div class="m-sec"><label>Alert rules</label>${seg('mw-what', 'Alert rules', [['all', 'All rules'], ['some', 'Chosen']], all.rules ? 'all' : 'some')}</div>
-      <div id="mw-what-some">${box('mw-rules', rules.filter(r => !hidden(r)), affects.rules)}</div>
+      <div id="mw-what-some">${box('mw-rules', rules.filter(r => !untouched(r)), affects.rules)}</div>
       <p class="m-info" id="mw-uptime"></p>
       ${old ? html`<label class="m-chk"><input type="checkbox" id="mw-enabled" ${old.enabled ? html`checked` : ''}><span>Switched on</span></label>` : ''}
       <p class="m-ferr" id="mw-err" role="alert" hidden></p>

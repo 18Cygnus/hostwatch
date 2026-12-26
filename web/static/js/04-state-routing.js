@@ -1,11 +1,12 @@
 /* ───────── State & routing: each section remembers where you were ───────── */
 const S = {route:'overview', host:null, inc:null, scope:'All', sort:'sev', dir:'asc', tab:'open', checks:{}, range:'24h', q:'', check:null, utab:'all', utype:null, urange:'7d', lq:'', llevel:'all', lrange:'1h'};
-const LAST = {overview:'#/overview', incidents:'#/incidents', uptime:'#/uptime'};
+const LAST = {overview:'#/overview', incidents:'#/incidents', uptime:'#/uptime', backups:'#/settings/backups'};
 const PENDING = new Set([
   'logs',
-  'backups',
+  's3',
   'logrule',
 ]);
+const offers = k => !PENDING.has(k) && (k !== 'backups' || CAN_WRITE && !DEMO);
 let DEMO = false, NOTICE = '', CAN_WRITE = true, HUB_VERSION = '', SAMPLE_HOST = 'my-server', RECENT_SPAN = 'latest', ZONE = 'UTC', HOVER = null;
 let saveAlerts = () => {}, resetAlerts = () => {}, aSavedHTML = () => '';
 let APP_T0 = 0, appNow = () => 0, routable = () => true, reconnect = () => {}, pageShown = () => {};
@@ -45,7 +46,7 @@ function hostForScope(g){
 }
 const SECTIONS = {
   observe:[['overview','Overview',I.grid],['incidents','Incidents',I.siren],['logs','Logs',I.logs],['uptime','Uptime checks',I.pulse]],
-  configure:[['alerts','Alert rules',I.bell],['settings','Settings',I.gear]],
+  configure:[['alerts','Alert rules',I.bell],['settings','Settings',I.gear], ['backups','Backups',I.archive]],
 };
 let enterSplit = false, enterInc = false, enterUp = false, enterLogs = false, enterAl = false;
 let iconSwap = false;  // true only on the render that enters or leaves a host, never while ↑/↓ switch hosts
@@ -60,11 +61,12 @@ function route(){
   if (!routable()){ render(); return; }
   routedHash = location.hash;
   const parts = location.hash.replace(/^#\/?/, '').split('/');
-  const r = parts[0] || 'overview';
+  const r = parts.join('/') === 'settings/backups' && !DEMO ? 'backups' : parts[0] || 'overview';
   const prevHost = S.host, prevRoute = S.route;
   closeForNavigation();   // Back/Forward or a link: the page under it is about to change (B13)
   AL.menu = false;
-  S.route = ['overview','incidents','logs','uptime','alerts','settings'].includes(r) && !PENDING.has(r) ? r : 'overview';
+  S.route = ['overview','incidents','logs','uptime','alerts','settings','backups'].includes(r) && !PENDING.has(r) ? r : 'overview';
+  if (prevRoute === 'backups' && S.route !== 'backups') leaveBackups();
   if (S.route === 'overview'){
     S.host = parts[1] && byId(parts[1]) ? parts[1] : null;
     if (!S.host && (prevRoute !== 'overview' || prevHost) && S.sort === 'sev') sortFrozen = null;

@@ -69,7 +69,7 @@ test('FR_UI_01 U2_8 a release build shows the hub and no demo data', async ({ pa
   await expect(view(page)).toContainText('No hosts yet');
   await expect(view(page)).toContainText('0 of 3 done');
   await expect(page.locator('#sb-live')).toHaveClass('sb-live');
-  await expect(page.locator('#side .nav-i')).toHaveText(['Overview', 'Incidents', 'Uptime checks', 'Alert rules', 'Settings']);
+  await expect(page.locator('#side .nav-i')).toHaveText(['Overview', 'Incidents', 'Uptime checks', 'Alert rules', 'Settings', 'Backups']);
   await expect(page.locator('#side .side-foot')).toContainText('Ada Lovelace');
   expect(await page.locator('body').innerText()).not.toMatch(demo);
   await page.keyboard.press('Control+k');
@@ -426,3 +426,71 @@ for (const width of [390, 768, 1440]) {
     expect(seen.filter((line) => !line.includes('429'))).toEqual([]);
   });
 }
+
+test('FR_BACKUP_06 FR_BACKUP_09 U8a_11 against the real hub: back up, verify, download and a refused folder', async ({ page }) => {
+  const seen = errors(page);
+  const csp = await guard(page);
+  await signIn(page);
+  await page.goto('/#/settings/backups');
+  await expect(page.locator('.bk-state')).toContainText('No backup has been made yet.');
+  await page.locator('[data-act=bkrun]').click();
+  await expect(page.locator('.bk-state')).toContainText('Last backup finished today at');
+  const row = page.locator('.bk-row').first();
+  await expect(row).toContainText('Manual');
+  await row.locator('[data-act=bkverify]').click();
+  await expect(row).toContainText('Verified today at');
+  const [download] = await Promise.all([page.waitForEvent('download'), row.locator('[data-act=bkget]').click()]);
+  expect(download.suggestedFilename()).toMatch(/^hostwatch-backup-\d{8}T\d{6}Z\.tar\.gz$/);
+  expect(await download.failure()).toBeNull();
+  await page.locator('#bk-keep_count').fill('15');
+  await page.locator('#bk-save').focus();
+  await page.keyboard.press('Space');
+  await expect(page.locator('#bk-save')).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.locator('#bk-save')).toBeFocused();
+  await page.locator('#bk-local_dir').fill(path.join(dir, 'no-such-folder'));
+  await page.locator('#bk-save').click();
+  await expect(page.locator('#bk-local_dir-err')).toHaveText('The folder does not exist.');
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.locator('#view').evaluate((v) => v.scrollWidth - v.clientWidth)).toBeLessThanOrEqual(0);
+  expect(seen.filter((line) => !line.includes('422'))).toEqual([]);
+  await csp();
+});
+
+test('FR_UI_13 U8a_23 nothing on the Backups screen moves when a backup starts or while it runs', async ({ page }) => {
+  await signIn(page);
+  const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  const run = (id: string, more: object = {}) => ({ id: `bkp_${id}`, trigger: 'manual', status: 'ok', started_at: ago(2), finished_at: ago(2), size_bytes: 22_000, app_version: 'dev', schema_version: 1, s3_status: 'none', verified_at: null, local_deleted_at: null, error: null, downloadable: true, ...more });
+  const unfinished = { finished_at: null, size_bytes: null, downloadable: false };
+  let runs: object[] = [];
+  await page.route('**/api/v1/backups?*', (route) => route.fulfill({ json: { items: runs, next_cursor: null } }));
+  await page.route('**/api/v1/backups', (route) => {
+    const made = run('now', { ...unfinished, status: 'running', started_at: ago(0) });
+    runs = [made, ...runs];
+    return route.fulfill({ status: 202, json: made });
+  });
+  const places = () => page.evaluate(() => ['[data-act=bkrun]', '#bk-say', '#bk-archives', '.bk-row', '#bk-form'].map((s) => {
+    const r = document.querySelector(s)!.getBoundingClientRect();
+    return [s, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)].join(' ');
+  }));
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const before of [[run('good')], [run('failed', { ...unfinished, status: 'failed', error: 'folder_not_writable', started_at: ago(1) }), run('good')]]) {
+      runs = before;
+      await page.goto('about:blank');
+      await page.goto('/#/settings/backups');
+      await expect(page.locator('.bk-row')).toHaveCount(before.length);
+      await page.evaluate(() => document.fonts.ready);
+      const idle = await places();
+      await page.locator('[data-act=bkrun]').click();
+      await expect(page.locator('.bk-state')).toContainText('Backing up now.');
+      expect(await places(), `${width} at the start`).toEqual(idle);
+      await page.waitForResponse('**/api/v1/backups?*');
+      await page.waitForResponse('**/api/v1/backups?*');
+      expect(await places(), `${width} while it runs`).toEqual(idle);
+      const row = page.locator('.bk-row', { has: page.locator('[data-act=bkverify]') });
+      const [time, download] = await Promise.all([row.locator('b').boundingBox(), row.locator('[data-act=bkget]').boundingBox()]);
+      expect(download!.y, `${width}: the buttons stand beside the time`).toBeLessThan(time!.y + time!.height);
+      expect((await row.boundingBox())!.height).toBeLessThan(80);
+    }
+  }
+});

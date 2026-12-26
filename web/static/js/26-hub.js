@@ -14,6 +14,7 @@ function pageData(){
   if (S.route === 'incidents') return incidentsData();
   if (S.route === 'alerts') return alertsData();
   if (S.route === 'uptime') return uptimeData();
+  if (S.route === 'backups') return backupsData();
   if (S.route !== 'overview') return null;
   const id = S.host, range = S.range;
   if (!id) return {key: 'overview', everyMs: 300000, stale: name => name === 'host.created', load: get => get('/metrics/sparklines?metric=cpu_pct&range=24h&points=40')};
@@ -33,7 +34,7 @@ function paintStore(){
   const s = STORE.state, zone = s.settings?.timezone ?? 'UTC', hubNow = () => Date.now() + s.offset;
   ZONE = zoneName(zone);
   appNow = () => wallTime(hubNow(), zone);
-  NOTICE = s.phase === 'failed' || !s.hosts.size && !['alerts', 'uptime'].includes(S.route) ? s.error?.message ?? '' : '';
+  NOTICE = s.phase === 'failed' || !s.hosts.size && !['alerts', 'uptime', 'backups'].includes(S.route) ? s.error?.message ?? '' : '';
   CAN_WRITE = s.me?.permissions.can_write ?? false;
   HUB_VERSION = s.hub?.version ?? '';
   AL.quiet = AL.quietWant ?? !!s.settings?.quiet_enabled;
@@ -45,11 +46,14 @@ function paintStore(){
   paintIncidents(s);
   paintAlerts(s);
   paintUptime(s);
+  paintBackups(s);
   Object.assign(TEAM, s.me ? teamOf(s.me.user) : {name: '', oncall: '', role: '', initials: ''});
   Object.assign(LIVE, {state: s.connection, attempt: STORE.stream.attempt, dataAt: s.freshAt && wallTime(s.freshAt + s.offset, zone), retryAt: STORE.stream.retryAt && appNow() + STORE.stream.retryAt - Date.now()});
   const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role, JSON.stringify(ONBOARDING), openIncidents(), JSON.stringify([...INC, ...s.incidents?.items ?? []].map(i => [i.id, i.status, i.title, i.subject, i.held?.until])), s.error?.message,
     JSON.stringify([mutedNow().map(c => [c.silence?.id ?? c.window.id, c.until, c.what]), s.mutes?.windows, s.settings, S.route === 'alerts' && s.hub?.heartbeat])].join('|');
-  if (frame === painted && (s.screen === paintedScreen || picksText()) && !deleted){ syncStatusBar(); paintLive(); return; }
+  const same = frame === painted && !deleted;
+  if (same && (s.screen === paintedScreen || picksText())){ syncStatusBar(); paintLive(); return; }
+  if (same && !held && patchBackups()){ paintedScreen = s.screen; syncStatusBar(); return; }
   painted = frame;
   if (deleted){ LAST.overview = '#/overview'; toast(`${deleted} was deleted`); }
   deleted && S.route === 'overview' || s.phase === 'ready' && paintedPhase !== 'ready' ? route() : render();

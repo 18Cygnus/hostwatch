@@ -441,7 +441,7 @@ test('FR_HUB_03 FR_HUB_04 FR_NOTIF_09 FR_ALERT_13 U7_6 an admin sees every syste
   const app = await release(t, hub);
   const bars = () => [...app.document.querySelectorAll('#sysbar .sys')].map((e) => e.textContent.replace(/\s+/g, ' '));
   await until(() => bars().length === 9, 'the banners');
-  assert.doesNotMatch(bars().join('\n'), /run a backup|Back up now/, 'a release build has no button for that yet');
+  assert.doesNotMatch(bars().join('\n'), /run a backup|Back up now/, 'the banner links to the screen and starts nothing');
   const all = bars().join('\n');
   assert.deepEqual([...app.document.querySelectorAll('#sysbar .sys')].map((e) => e.classList.contains('crit')).slice(0, 3), [true, true, false]);
   for (const text of [/plain HTTP.*behind HTTPS/, /master\.key.*Phone <b>, Heartbeat URL/, /Wake alerts cannot be delivered.*send a test/, /36 hours.*backup folder.*hub log/, /heartbeat URL is not answering.*the service refused it \(HTTP 404\).*Check/, /host limit.*Delete a host/i, /Restored from a backup.*Review users, API tokens and hosts/, /Offline alerts are paused.*until/, /last backup failed.*backup folder.*hub log/])
