@@ -161,6 +161,8 @@ docker run --rm -e AWS_ACCESS_KEY_ID="$HOSTWATCH_S3_ACCESS_KEY" -e AWS_SECRET_AC
   amazon/aws-cli --endpoint-url http://192.168.1.20:3900 --region garage s3 ls s3://hostwatch-backups/hub/
 ```
 
+No `restore-me.tar.gz` is made this way, so leave out the line that removes it. The archive you restore from stays in the bucket for good: the restored hub did not record it and never removes it, so delete it yourself once you are sure.
+
 Put the newest name in place of `backup-FILE.tar.gz`, and your own address, region, bucket and folder. With systemd:
 
 ```sh
