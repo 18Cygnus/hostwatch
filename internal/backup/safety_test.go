@@ -75,6 +75,29 @@ func TestFR_BACKUP_02_B1_PowerLossTheArchiveIsOnDiskBeforeItHasItsNameAndTheName
 	}
 }
 
+func TestFR_BACKUP_04_PowerLossTheListLearnsWhatHappenedToAFileOnlyOnceTheFolderIsOnDisk(t *testing.T) {
+	w := newWorld(t)
+	w.exec("UPDATE backup_settings SET keep_count = 1")
+	run, err := w.s.begin(t.Context(), "manual", nil, nil)
+	w.must(err)
+	_, _, _, err = w.s.archive(t.Context(), run)
+	w.must(err)
+	var seen []string
+	real := syncFile
+	defer func() { syncFile = real }()
+	syncFile = func(f *os.File) error {
+		if filepath.Base(f.Name()) == "backups" {
+			seen = append(seen, fmt.Sprintf("%d %s %v", len(archives(t, w.folder())), w.runs()[0].Status, w.runs()[0].LocalPath != nil))
+		}
+		return real(f)
+	}
+	w.s.Recover(t.Context())
+	w.must(w.backup())
+	if want := []string{"1 running true", "2 ok true", "1 ok true"}; !slices.Equal(seen, want) || w.runs()[0].LocalPath != nil {
+		t.Fatal(seen, w.runs()[0])
+	}
+}
+
 func TestFR_BACKUP_02_B1_ACopyThatFailsItsCheckNeverBecomesAnArchive(t *testing.T) {
 	w := newWorld(t)
 	defer func() { inspect = sqlitex.Inspect }()

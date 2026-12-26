@@ -210,7 +210,9 @@ func (s *Service) settle(ctx context.Context) error {
 				return err == nil
 			}) {
 				var err error
-				sum, size, err = check(ctx, path)
+				if sum, size, err = check(ctx, path); err == nil {
+					err = syncFolder(filepath.Dir(path))
+				}
 				whole = err == nil
 			}
 		}
