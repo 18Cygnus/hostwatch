@@ -25,7 +25,7 @@ function backupsData(){
 }
 function paintBackups(s){
   if (!s.me) leaveBackups();
-  else if (s.screen?.key === 'backups' && s.screen.data){
+  else if (s.screen?.key === 'backups' && s.screen.data && !s.screen.last){
     BK.data = s.screen.data;
     for (const r of BK.data.runs){
       if (r.status === 'running') BK.awaited.add(r.id);
@@ -71,11 +71,11 @@ function backupState(){
   if (!good && ahead) return wrong('Every backup is dated in the future.', 'Check the clock of the hub machine, then press Back up now.');
   const overdue = good ? hubNow() - Date.parse(good.finished_at) > settings.stale_after_hours * 3600000 : STORE.state.hub?.backup?.stale;
   if (overdue) return wrong(good ? `No backup for more than ${settings.stale_after_hours} hours.` : 'No backup has been made yet.',
-    !settings.enabled ? 'The nightly backup is off: turn it on under Settings, then press Back up now.' : good ? 'Press Back up now and watch the result.' : 'Press Back up now.',
+    !settings.enabled ? 'The nightly backup is off: tick Back up every night below, then press Back up now.' : good ? 'Press Back up now and watch the result.' : 'Press Back up now.',
     good ? `Last one finished ${backupSaid(good.finished_at)}.` : '');
   if (!good) return settings.enabled ? {icon: waitIcon, say: 'No backup has been made yet.', more: `Press Back up now. The first nightly one runs at ${settings.schedule_time}.`}
     : wrong('No backup has been made yet.', 'Press Back up now.', 'The nightly backup is off.');
-  if (!settings.enabled) return wrong('The nightly backup is off.', 'Turn it on under Settings.', last);
+  if (!settings.enabled) return wrong('The nightly backup is off.', 'Tick Back up every night below.', last);
   return {icon: safeIcon, say: last, more: `${sizeText(good.size_bytes)}, made ${MADE[good.trigger][1]}.`};
 }
 function backupStateHTML(){
@@ -127,7 +127,7 @@ function backupFormHTML(){
       <div class="m-sec"><label for="bk-schedule_time">Time (${ZONE})</label><input class="m-inp" id="bk-schedule_time" data-bk="schedule_time" value="${shown('schedule_time')}" inputmode="numeric" placeholder="HH:MM" autocomplete="off" ${invalid('schedule_time')}>${error('schedule_time')}</div>
       <div class="m-sec"><label for="bk-keep_count">Backups to keep</label><input class="m-inp" id="bk-keep_count" data-bk="keep_count" inputmode="numeric" autocomplete="off" value="${shown('keep_count')}" ${invalid('keep_count')}>${error('keep_count')}</div>
     </div>
-    <p class="m-note">That many nightly backups are kept, and as many of the others. A lower number removes the oldest at the next backup.</p>
+    <p class="m-note">That many nightly backups are kept, and as many made by hand or before an upgrade. A lower number removes the oldest at the next backup.</p>
     <div class="m-sec"><label for="bk-local_dir">Folder</label><input class="m-inp mono" id="bk-local_dir" data-bk="local_dir" value="${shown('local_dir')}" ${AS_TYPED} ${invalid('local_dir')}>${error('local_dir')}
       <p class="m-note">Connect the disk before you save: the hub leaves a small file there to recognise it. A name without a leading / is a folder inside the hub’s data folder. Archives already made stay in the old folder.</p></div>
     <button type="submit" class="ghost primary btn u-run" id="bk-save" aria-busy="${BK.saving}" ${Object.keys(BK.draft).length && !BK.saving ? '' : html`data-held="1" aria-disabled="true"`}><span aria-hidden="${BK.saving}">Save</span><span aria-hidden="${!BK.saving}">Saving…</span></button></form></section>`;
@@ -217,7 +217,7 @@ Object.assign(ACT, {
       const result = await STORE.request('POST', `/backups/${id}/verify`, undefined, undefined, ARCHIVE_WAIT_MS);
       if (result.ok) toast('Backup verified: it can be restored');
       else {
-        const why = result.integrity_check ?? 'not verified';
+        const said = result.integrity_check ?? 'not verified', why = said.endsWith('cannot be used') ? said.replace(/^not checked: /, '') : said;
         if (S.route === 'backups') BK.refused.set(id, why);
         toast(why[0].toUpperCase() + why.slice(1));
       }
