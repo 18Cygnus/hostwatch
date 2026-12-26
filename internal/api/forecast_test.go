@@ -13,6 +13,7 @@ import (
 
 func TestFR_METRIC_08_L8_7_HostsAndTheStreamSayWhenAMountWillBeFull(t *testing.T) {
 	f := newFleet(t)
+	f.agents.Alerts = f.engine
 	id := f.enroll(t, f.invite(t, ""), "db").HostID
 	if err := f.db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
 		for i := 180; i > 0; i-- {

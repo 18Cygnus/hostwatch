@@ -205,12 +205,14 @@ func (e *Engine) fills(hostID string) []Fill {
 		return nil
 	}
 	fills := slices.Clone(f.fills)
-	if now-last.at <= sampleMaxAge {
-		for i := range fills {
-			if s, ok := last.mounts[fills[i].Mount]; ok {
-				fills[i].Pushed, fills[i].Stale = !s.gone, fills[i].Stale || s.gone
-				fills[i].measure(s.used, s.free)
-			}
+	for i := range fills {
+		s, heard := last.mounts[fills[i].Mount]
+		switch {
+		case !heard:
+			fills[i].Stale, fills[i].Near = true, true
+		case now-last.at <= sampleMaxAge:
+			fills[i].Pushed, fills[i].Stale = !s.gone, fills[i].Stale || s.gone
+			fills[i].measure(s.used, s.free)
 		}
 	}
 	return fills

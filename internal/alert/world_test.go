@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -32,6 +33,7 @@ type simHost struct {
 	behind         time.Duration
 	reserved       float64
 	noFree, hung   bool
+	extra          map[string]float64
 }
 
 type simCheck struct {
@@ -156,7 +158,7 @@ func (w *world) host(name string) *simHost {
 		return h
 	}
 	id := testkit.HostID(len(w.hosts) + 1)
-	h := &simHost{id: id, name: name, every: 15 * time.Second, cpu: 10, disk: 20, mem: 60, booted: -100 * time.Hour}
+	h := &simHost{id: id, name: name, every: 15 * time.Second, cpu: 10, disk: 20, mem: 60, booted: -100 * time.Hour, extra: map[string]float64{}}
 	w.hosts[name] = h
 	w.exec("INSERT INTO hosts (id, name, agent_secret_hash, created_at) VALUES (?, ?, ?, ?)", id, name,
 		fmt.Sprintf("%064d", len(w.hosts)), w.clock.Now().Unix())
@@ -186,8 +188,9 @@ func (w *world) push(h *simHost) {
 	w.evaluate(false)
 }
 
-func (h *simHost) volume(used int64) proto.Disk {
-	d := proto.Disk{Mount: "/var", TotalBytes: 10000, UsedBytes: &used}
+func (h *simHost) volume(mount string, pct float64) proto.Disk {
+	used := int64(pct * 100)
+	d := proto.Disk{Mount: mount, TotalBytes: 10000, UsedBytes: &used}
 	if !h.noFree {
 		free := max(10000-used-int64(h.reserved*100), 0)
 		d.FreeBytes = &free
@@ -196,9 +199,12 @@ func (h *simHost) volume(used int64) proto.Disk {
 }
 
 func (w *world) reading(h *simHost) *proto.Sample {
-	total, available, used := int64(1000), int64(h.mem*10), int64(h.disk*100)
+	total, available := int64(1000), int64(h.mem*10)
 	uptime, cpu := int64((w.clock.Elapsed()-h.booted)/time.Second), h.cpu
-	disks := []proto.Disk{h.volume(used)}
+	disks := []proto.Disk{h.volume("/var", h.disk)}
+	for _, mount := range slices.Sorted(maps.Keys(h.extra)) {
+		disks = append(disks, h.volume(mount, h.extra[mount]))
+	}
 	if h.hung {
 		disks = nil
 	}
