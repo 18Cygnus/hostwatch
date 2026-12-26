@@ -443,3 +443,13 @@ test('FR_BACKUP_03 U8a_15 a backup that has run for over an hour is a warning wi
   a.changed();
   await until(() => /Backing up now\./.test(a.said()), 'half an hour is still running');
 });
+
+test('FR_BACKUP_06 U8a_16 Back up now from the palette is not swallowed by a run seen on an earlier visit', async (t) => {
+  const a = await open(t);
+  await a.press('[data-act=bkrun]');
+  await until(() => a.$('[data-act=bkrun]').getAttribute('aria-busy') === 'true', 'running');
+  await a.app.go('#/overview');
+  Object.assign(a.hub.runs[0], { status: 'ok', size_bytes: 1, finished_at: at(), downloadable: true });
+  a.app.run('ACT.bkrun()');
+  await until(() => calls(a.hub, 'POST /api/v1/backups').length === 2, 'asked again');
+});

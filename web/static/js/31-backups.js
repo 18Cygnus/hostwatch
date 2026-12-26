@@ -15,7 +15,7 @@ const BK = {data: null, draft: {}, errors: {}, starting: false, saving: false, a
 
 const hasBackups = () => CAN_WRITE && !DEMO;
 const backupRunning = () => BK.starting || !!BK.data?.runs.some(r => r.status === 'running');
-const leaveBackups = () => { Object.assign(BK, {draft: {}, errors: {}, all: false}); BK.refused.clear(); };
+const leaveBackups = () => { Object.assign(BK, {data: null, draft: {}, errors: {}, all: false}); BK.refused.clear(); };
 function backupsData(){
   return hasBackups() ? {key: 'backups', get everyMs(){ return backupRunning() ? 2000 : 5000; },
     stale: name => name === 'hub.status_changed',
@@ -25,7 +25,7 @@ function backupsData(){
     }} : null;
 }
 function paintBackups(s){
-  if (!s.me){ BK.data = null; leaveBackups(); }
+  if (!s.me) leaveBackups();
   else if (s.screen?.key === 'backups' && s.screen.data) BK.data = s.screen.data;
 }
 
