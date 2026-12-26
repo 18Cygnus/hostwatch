@@ -131,10 +131,10 @@ ARY-91, S9: at 480 px and below, the four numbers of a check stand two by two, s
 ```diff css/app.css
 +.u-narrow{display:none}
 ```
-ARY-91, S1 and S4: in a rule sentence the word before a value, the value and the dot after it are one group (`sentHTML`), so they break to the next line together and a long name wraps inside its group. IDs: FR-UI-01, FR-UI-08.
+ARY-91, S1 and S4: in a rule sentence the word before a value, the value and the dot after it are one group (`sentHTML`), so they break to the next line together and a long name wraps inside its group, with the dot on the line of its last words. IDs: FR-UI-01, FR-UI-08.
 
 ```diff css/app.css
-+.a-unit{display:inline-flex;align-items:baseline;max-width:100%}.a-unit>.s-w{white-space:pre}.a-unit>.ach{min-width:0;position:relative;top:-1px}.a-unit>.ach+.s-w{align-self:flex-end}
++.a-unit{display:inline-flex;align-items:baseline;max-width:100%}.a-unit>.s-w{white-space:pre}.a-unit>.ach{min-width:0;position:relative;top:-1px}.a-unit{line-height:24px}.a-unit>.ach+.s-w{align-self:flex-end;margin-bottom:1px}
 ```
 ```diff css/app.css
 +.a-sent-ed .ach:not(.ed){height:auto;min-height:24px;max-width:100%;line-height:24px;overflow-wrap:anywhere}

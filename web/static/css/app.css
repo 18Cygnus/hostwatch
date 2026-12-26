@@ -894,7 +894,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .u-acts .ghost[disabled]{opacity:.45;cursor:not-allowed}
 .a-sent-ed{font-size:14px;line-height:30px;color:var(--body)}
 .a-sent-ed .s-w{margin-right:1px}
-.a-unit{display:inline-flex;align-items:baseline;max-width:100%}.a-unit>.s-w{white-space:pre}.a-unit>.ach{min-width:0;position:relative;top:-1px}.a-unit>.ach+.s-w{align-self:flex-end}
+.a-unit{display:inline-flex;align-items:baseline;max-width:100%}.a-unit>.s-w{white-space:pre}.a-unit>.ach{min-width:0;position:relative;top:-1px}.a-unit{line-height:24px}.a-unit>.ach+.s-w{align-self:flex-end;margin-bottom:1px}
 .ach{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:7px;background:var(--raise);box-shadow:inset 0 0 0 1px var(--line-2);font-size:13px;font-weight:500;color:var(--text);vertical-align:1px}
 .a-sent-ed .ach:not(.ed){height:auto;min-height:24px;max-width:100%;line-height:24px;overflow-wrap:anywhere}
 .ach.ed{cursor:text;transition:box-shadow 120ms ease}

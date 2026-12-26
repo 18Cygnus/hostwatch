@@ -969,7 +969,7 @@ const parted = () => {
     split: atoms.flatMap((atom, i) => {
       if (!atom.chip) return [];
       const [before, after] = [atoms[i - 1], atoms[i + 1]];
-      return [...(before?.box && !before.chip && apart(before, atom) ? [`${before.text} | ${atom.text}`] : []), ...(after && /^[.,]$/.test(after.text) && apart(atom, after) ? [`${atom.text} | ${after.text}`] : [])];
+      return [...(before?.box && !before.chip && apart(before, atom) ? [`${before.text} | ${atom.text}`] : []), ...(after && /^[.,]$/.test(after.text) && (apart(atom, after) || atom.box!.bottom - after.box!.bottom > 8) ? [`${atom.text} | ${after.text}`] : [])];
     }),
     wider: pane.scrollWidth - pane.clientWidth,
   };
@@ -996,6 +996,7 @@ test('FR_UI_08 ARY_91 S1 S4 a word, its value and the dot after it stay on one l
     for (const { id, name } of shapes) {
       await page.evaluate((rule) => (innerWidth <= 760 ? (window as any).openDetail('alerts', rule) : (document.querySelector(`.arow[data-arg="${rule}"]`) as HTMLElement).click()), id);
       await expect(page.locator('.udet h2')).toHaveText(name);
+      if (id === 'rul_metric_threshold_all_null') await expect.soft(page.locator('#asent')).toHaveText('When disk used is above % for min on any host.Clears below %.');
       const got = await page.evaluate(parted);
       split.push(...got.split.map((pair) => `${name}: ${pair}`));
       wider = Math.max(wider, got.wider);

@@ -166,7 +166,7 @@ function sentHTML(sent){
       return html` <span class="a-unit">${lead ? html`<span class="s-w">${lead} </span>` : ''}${chipHTML(t)}${end.test(sent[i + 1]) ? chipHTML(sent[i + 1]) : ''}</span>`;
     }
     const rest = typeof sent[i + 1] === 'object' && last(t) ? t.slice(0, -last(t).length).trimEnd() : t;
-    return end.test(t) || !rest ? '' : [t === '\n' ? '' : ' ', chipHTML(rest)];
+    return end.test(t) || !rest ? '' : [i && t !== '\n' && sent[i - 1] !== '\n' ? ' ' : '', chipHTML(rest)];
   });
 }
 function btHTML(r){
