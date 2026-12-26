@@ -16,7 +16,6 @@ var pending = []string{
 	"muteIncident",
 	"runBackupNow",
 	"testBackupTarget",
-	"testHeartbeat",
 	"unmuteAlertRule",
 	"updateBackupSettings",
 	"updateMaintenanceWindow",

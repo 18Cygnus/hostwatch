@@ -10,9 +10,9 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-func wireAlert(ctx context.Context, db *sqlitex.DB, stream map[string]http.Handler, service *ingest.Service, changed func(), o Options) *alert.Engine {
+func wireAlert(ctx context.Context, db *sqlitex.DB, stream map[string]http.Handler, service *ingest.Service, changed, beat func(), o Options) *alert.Engine {
 	engine := alert.New(db, o.Clock, o.Timers, stream["getStream"].(*api.Feed).Publish, o.Log)
-	engine.Notify, service.Alerts = changed, engine
+	engine.Notify, engine.Beat, service.Alerts = changed, beat, engine
 	stream["getStream"].(*api.Feed).ShowForecasts(engine.FullIn)
 	o.background.Go(func() { engine.Run(ctx) })
 	return engine

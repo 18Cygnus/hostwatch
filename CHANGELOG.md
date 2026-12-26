@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Heartbeat: the hub calls a URL of your choice every 60 seconds while it can still raise and send alerts, so a service outside tells you when it stops. There is no screen for it yet; see [Heartbeat](docs/deploy/hub.md#heartbeat).
 - **Disk will fill** now works: the hub forecasts each mount every minute, alerts when a disk that keeps growing will be full within hours or has almost no space left, and the Disk card says when.
 
 ## 0.1.0-alpha.2

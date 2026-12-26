@@ -53,6 +53,10 @@ func Channels(ctx context.Context, tx *sqlitex.Tx, id string) ([]Channel, error)
 	return out, rows.Err()
 }
 
+func EveryChannelUnreadable(ctx context.Context, tx *sqlitex.Tx) (every bool, err error) {
+	return every, tx.QueryRowContext(ctx, "SELECT count(*) > 0 AND min(needs_reentry) FROM notification_channels WHERE enabled").Scan(&every)
+}
+
 func SaveChannel(ctx context.Context, tx *sqlitex.Tx, c Channel) error {
 	hints, err := json.Marshal(c.Hints, json.Deterministic(true))
 	if err != nil {
