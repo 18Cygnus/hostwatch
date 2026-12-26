@@ -124,6 +124,13 @@ var Presets = []Preset{
 
 func (p Preset) Decode() (Params, error) { return stored(p.Kind, p.Params) }
 
+func (p Preset) RemindSeconds() int {
+	if p.Urgency == "wake" {
+		return storeconfig.WakeRemindSeconds
+	}
+	return storeconfig.DefaultRemindSeconds
+}
+
 func PresetFor(key string) (Preset, bool) {
 	i := slices.IndexFunc(Presets, func(p Preset) bool { return p.Key == key && p.Unavailable == "" })
 	if i < 0 {
