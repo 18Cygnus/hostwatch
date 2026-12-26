@@ -131,7 +131,12 @@ func (d *Dispatcher) handle(ctx context.Context, p *pass, n storeconfig.Notifiab
 		return d.recovered(ctx, p, n, history)
 	case n.Status != "open":
 		return nil
-	case n.Untold && len(history) == 0:
+	}
+	first, since := n.Untold && len(history) == 0, p.now.Unix()-p.RestoredAt
+	switch {
+	case max(since, -since) < p.RestoreGrace && (n.Offline || !first):
+		return nil
+	case first:
 		return d.first(ctx, p, n)
 	}
 	return d.remind(ctx, p, n, history)

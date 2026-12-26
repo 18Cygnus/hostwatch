@@ -30,7 +30,7 @@ that is there is kept next to it as hostwatch.db.before-restore-<time>.
   --config-dir        the hub's config folder, default "/etc/hostwatch"
   --data-dir          the hub's data folder, default "/var/lib/hostwatch"
   --keep-api-tokens   leave API tokens working, they are revoked otherwise
-  --grace             how long after now no host is reported offline, default "10m"
+  --grace             how long no host is reported offline and no reminder sent, default "10m"
 `
 
 func restore(args []string, stdout, stderr io.Writer) int {
@@ -155,5 +155,5 @@ Hosts added after that time are not there: enroll them again.
 		fmt.Fprintf(out, "\n%s.\nNotification channels, the heartbeat URL and the S3 secret cannot be read and\nsend nothing until you enter them again. If you have the recovery key, write it\nto %s before you start the hub.\n",
 			problem, secrets.KeyFile(configDir))
 	}
-	fmt.Fprintf(out, "\nStart the hub now. No host is reported offline before %s.\n", at(r.GraceUntil))
+	fmt.Fprintf(out, "\nStart the hub now. Until %s no host is reported offline and no reminder is sent.\n", at(r.GraceUntil))
 }

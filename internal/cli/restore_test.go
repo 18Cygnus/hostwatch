@@ -76,7 +76,7 @@ func TestFR_BACKUP_10_2_TheOutputNamesTheBackupTheUsersAndWhatWorksAgain(t *test
 	}
 	says(t, out, "Restored the backup made 20", " UTC (pre_upgrade, hostwatch ", "Hosts: 0", "owner@example.net  admin  active",
 		"Revoked: sessions 0, enrollment tokens 0, invites 1, API tokens 0.", "Make new invites",
-		"WARNING", "agent secrets of deleted hosts", "No host is reported offline before 20")
+		"WARNING", "agent secrets of deleted hosts", "no host is reported offline and no reminder is sent.")
 	for _, absent := range []string{"is kept as", "master key"} {
 		if strings.Contains(out, absent) {
 			t.Errorf("says %q:\n%s", absent, out)

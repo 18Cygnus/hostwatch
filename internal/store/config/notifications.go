@@ -85,7 +85,7 @@ type Notifiable struct {
 	Since, ResolvedAt, LastNotifiedAt                                       int64
 	NextRepeatAt                                                            *int64
 	RemindSeconds                                                           int64
-	NotifyOnClear, Untold                                                   bool
+	NotifyOnClear, Untold, Offline                                          bool
 	Channels, Told                                                          []string
 }
 
@@ -100,7 +100,7 @@ func Notifiables(ctx context.Context, tx *sqlitex.Tx, recoveredAfter int64) ([]N
 			(SELECT json_group_array(c.id) FROM alert_rule_channels a JOIN notification_channels c ON c.id = a.channel_id
 				WHERE a.rule_id = i.rule_id AND c.enabled),
 			(SELECT json_group_array(DISTINCT channel_id) FROM incident_events
-				WHERE incident_id = i.id AND type IN ('notified', 'repeated') AND channel_id IS NOT NULL)
+				WHERE incident_id = i.id AND type IN ('notified', 'repeated') AND channel_id IS NOT NULL), i.rule_kind = 'host_offline'
 		FROM incidents i LEFT JOIN alert_rules r ON r.id = i.rule_id
 		WHERE i.urgency <> 'log' AND (i.status IN ('open', 'ack')
 			OR i.status = 'resolved' AND i.resolve_reason = 'recovered' AND i.notify_count > 0 AND i.resolved_at > ?1)
@@ -115,7 +115,7 @@ func Notifiables(ctx context.Context, tx *sqlitex.Tx, recoveredAfter int64) ([]N
 		var channels, told []byte
 		if err := rows.Scan(&n.ID, &n.Status, &n.Severity, &n.Urgency, &n.Title, &n.HostID, &n.HostName, &n.Metric, &n.Runbook, &n.CheckID,
 			&n.Threshold, &n.Observed, &n.Since, &n.ResolvedAt, &n.LastNotifiedAt, &n.NextRepeatAt, &n.Detail, &n.CheckName, &n.RemindSeconds, &n.NotifyOnClear,
-			&n.Untold, &channels, &told); err != nil {
+			&n.Untold, &channels, &told, &n.Offline); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(channels, &n.Channels); err != nil {
@@ -138,12 +138,13 @@ func ScheduleReminder(ctx context.Context, tx *sqlitex.Tx, incidentID string, wa
 type NotifySettings struct {
 	PublicURL                string
 	GroupWait, GroupInterval time.Duration
+	RestoredAt, RestoreGrace int64
 }
 
 func ReadNotifySettings(ctx context.Context, tx *sqlitex.Tx) (s NotifySettings, err error) {
 	var wait, interval int64
-	err = tx.QueryRowContext(ctx, "SELECT coalesce(public_url, ''), group_wait_seconds, group_interval_seconds FROM hub_settings").
-		Scan(&s.PublicURL, &wait, &interval)
+	err = tx.QueryRowContext(ctx, `SELECT coalesce(public_url, ''), group_wait_seconds, group_interval_seconds,
+		coalesce(restored_at, 0), restore_grace_seconds FROM hub_settings`).Scan(&s.PublicURL, &wait, &interval, &s.RestoredAt, &s.RestoreGrace)
 	s.GroupWait, s.GroupInterval = time.Duration(wait)*time.Second, time.Duration(interval)*time.Second
 	return s, err
 }

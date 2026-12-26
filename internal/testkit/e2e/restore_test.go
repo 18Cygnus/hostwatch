@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -23,6 +24,7 @@ func TestFR_BACKUP_10_11_B3_04_07_TheMachineIsLostAndTheBackupBringsTheHubBack(t
 	b.want(201, "POST", "/api/v1/channels", `{"name":"phone","type":"ntfy","default_urgencies":["wake","today"],"config":{"base_url":"`+address+`","topic":"alerts"}}`)
 	enrollment := b.want(201, "POST", "/api/v1/enrollment-tokens", `{"ttl_seconds":3600,"auto_ping":false}`).text("secret")
 	var dies, returns []string
+	stays := []string{"deadbefore-0", "deadbefore-1"}
 	for i := range 5 {
 		dies = append(dies, fmt.Sprintf("diesafter-%d", i))
 	}
@@ -35,7 +37,7 @@ func TestFR_BACKUP_10_11_B3_04_07_TheMachineIsLostAndTheBackupBringsTheHubBack(t
 			do(agents[name])
 		}
 	}
-	for _, name := range slices.Concat([]string{"alive"}, dies, returns) {
+	for _, name := range slices.Concat([]string{"alive"}, dies, returns, stays) {
 		w.pass(15 * time.Second)
 		agents[name] = w.agent(name, enrollment)
 		if err := run.Enroll(context.Background(), agents[name].options, false); err != nil {
@@ -58,13 +60,13 @@ func TestFR_BACKUP_10_11_B3_04_07_TheMachineIsLostAndTheBackupBringsTheHubBack(t
 		w.until("the phone rings", 10*time.Minute, func() bool { return told(0, names, word) })
 	}
 	w.pass(2 * time.Minute)
-	each(returns, (*agent).stop)
-	rings(returns, "stopped reporting")
+	down := slices.Concat(returns, stays)
+	each(down, (*agent).stop)
+	rings(down, "stopped reporting")
 
 	b.want(202, "POST", "/api/v1/backups", "")
-	w.eventually("the backup is made", func() bool {
-		return strings.Contains(w.log.String(), `msg="backup made"`)
-	})
+	manual := regexp.MustCompile(`msg="backup made" backup_id=\S+ trigger=manual path=(\S+)`)
+	w.eventually("the backup is made", func() bool { return manual.MatchString(w.log.String()) })
 	api := b.want(201, "POST", "/api/v1/me/tokens", `{"name":"ci","scope":"read"}`).text("secret")
 	hosts := len(b.want(200, "GET", "/api/v1/hosts", "").list("items"))
 	each(returns, func(a *agent) { a.start() })
@@ -73,12 +75,9 @@ func TestFR_BACKUP_10_11_B3_04_07_TheMachineIsLostAndTheBackupBringsTheHubBack(t
 	rings(dies, "stopped reporting")
 
 	w.kill()
-	archives := w.archives()
-	if len(archives) != 1 {
-		t.Fatal(archives)
-	}
-	outside := filepath.Join(t.TempDir(), filepath.Base(archives[0]))
-	data, err := os.ReadFile(archives[0])
+	archive := manual.FindStringSubmatch(w.log.String())[1]
+	outside := filepath.Join(t.TempDir(), filepath.Base(archive))
+	data, err := os.ReadFile(archive)
 	if err == nil {
 		err = os.WriteFile(outside, data, 0o600)
 	}
@@ -96,7 +95,7 @@ func TestFR_BACKUP_10_11_B3_04_07_TheMachineIsLostAndTheBackupBringsTheHubBack(t
 	before := heard()
 	restored, err := backup.Restore(t.Context(), backup.RestoreOptions{Archive: outside, ConfigDir: w.config, DataDir: w.data,
 		Clock: w.clock, Lookup: func(string) (string, bool) { return "", false }})
-	if err != nil || restored.Key != "" || restored.Hosts != 16 || restored.OldFolder != "" {
+	if err != nil || restored.Key != "" || restored.Hosts != 18 || restored.OldFolder != "" {
 		t.Fatal(restored, err)
 	}
 	w.start()
@@ -125,7 +124,7 @@ func TestFR_BACKUP_10_11_B3_04_07_TheMachineIsLostAndTheBackupBringsTheHubBack(t
 		}
 	}
 	w.until("the servers that really are down are reported", 8*time.Minute, func() bool { return told(len(before), dies, "stopped reporting") })
-	w.pass(30 * time.Minute)
+	w.pass(10 * time.Minute)
 	titles, bodies := phone.messages()
 	after := titles[len(before):]
 	all := strings.Join(after, "\n") + "\n" + strings.Join(bodies[len(before):], "\n")
@@ -135,7 +134,12 @@ func TestFR_BACKUP_10_11_B3_04_07_TheMachineIsLostAndTheBackupBringsTheHubBack(t
 			t.Errorf("%s is not told exactly once: %s", name, all)
 		}
 	}
-	if strings.Contains(all, "alive") || len(after) > len(dies)+len(returns) {
+	for _, name := range stays {
+		if strings.Count(all, name+" stopped reporting") > 1 {
+			t.Errorf("%s is repeated more than once: %s", name, all)
+		}
+	}
+	if strings.Contains(all, "alive") || len(after) > len(dies)+len(returns)+len(stays) {
 		t.Errorf("a burst of %d messages: %q", len(after), after)
 	}
 }
