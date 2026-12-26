@@ -15,15 +15,16 @@ func PublicURL(ctx context.Context, r *sqlitex.Reader) (publicURL string, err er
 }
 
 type AuthSettings struct {
-	PublicURL                    string
-	SessionIdle, SessionAbsolute time.Duration
+	PublicURL                               string
+	SessionIdle, SessionAbsolute, InviteTTL time.Duration
 }
 
 func ReadAuthSettings(ctx context.Context, tx *sqlitex.Tx) (s AuthSettings, err error) {
-	var idle, absolute int
-	err = tx.QueryRowContext(ctx, "SELECT coalesce(public_url, ''), session_idle_hours, session_absolute_hours FROM hub_settings").
-		Scan(&s.PublicURL, &idle, &absolute)
+	var idle, absolute, invite int
+	err = tx.QueryRowContext(ctx, "SELECT coalesce(public_url, ''), session_idle_hours, session_absolute_hours, invite_ttl_hours FROM hub_settings").
+		Scan(&s.PublicURL, &idle, &absolute, &invite)
 	s.SessionIdle, s.SessionAbsolute = time.Duration(idle)*time.Hour, time.Duration(absolute)*time.Hour
+	s.InviteTTL = time.Duration(invite) * time.Hour
 	return s, err
 }
 
@@ -66,5 +67,12 @@ func CountSetupFailure(ctx context.Context, tx *sqlitex.Tx) (failures int, err e
 func CompleteSetup(ctx context.Context, tx *sqlitex.Tx, publicURL, timezone string, now time.Time) error {
 	_, err := tx.ExecContext(ctx, `UPDATE hub_settings SET public_url = ?1, timezone = ?2, setup_completed_at = ?3, updated_at = ?3,
 		setup_code_hash = NULL, setup_code_expires_at = NULL, setup_failed_attempts = 0`, publicURL, timezone, now.Unix())
+	return err
+}
+
+func CompleteSetupFromCLI(ctx context.Context, tx *sqlitex.Tx, publicURL string, now time.Time) error {
+	_, err := tx.ExecContext(ctx, `UPDATE hub_settings SET public_url = ?1,
+		setup_completed_at = coalesce(setup_completed_at, ?2), updated_at = ?2,
+		setup_code_hash = NULL, setup_code_expires_at = NULL, setup_failed_attempts = 0`, publicURL, now.Unix())
 	return err
 }

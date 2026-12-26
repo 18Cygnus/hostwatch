@@ -159,6 +159,10 @@ To allow it, add the check as usual under **Uptime checks**. The form says that 
 
 This version has no button that turns it off. Use the commands of [A mistyped public URL](#a-mistyped-public-url), with your public URL as both `WRONG` and `RIGHT`, and send `-d '{"allow_private_targets":false}'` instead.
 
+## Time zone
+
+The setup page asks for the time zone. A hub whose first admin was made with `hw user create-admin` skipped that page and is on UTC. No screen changes it yet: use the commands of [A mistyped public URL](#a-mistyped-public-url), with your public URL as both `WRONG` and `RIGHT`, and send `-d '{"timezone":"Asia/Jakarta"}'` instead.
+
 ## Many dead targets
 
 A check holds one of the `check_concurrency` slots while it waits for an answer. A dead target is waited for until the timeout, once and then again for each extra try. With the defaults (every 60 seconds, 10 seconds, 2 extra tries) that is 30 seconds of every minute, so about 32 dead checks fill all 16 slots. Other checks then start late, and the hub logs `checks start late`. Pause checks whose target is gone, lower their timeout or their extra tries, or raise `check_concurrency`. Above 64, pings sent through `CAP_NET_RAW` start to lose replies.
@@ -251,9 +255,53 @@ With Docker Compose, delete the whole `caddy` service from `compose.yaml`, and p
 | A private network without HTTPS | With systemd, set `listen = "0.0.0.0:8080"` and remove `trusted_proxies`. With Compose, delete the `caddy` service, add `ports: ["8080:8080"]` to `hub`, delete the `HOSTWATCH_TRUSTED_PROXIES` line and run `docker compose up -d --remove-orphans`. Anyone on that network can then read the traffic, and agents need `--allow-insecure-http` |
 | The hub is behind a home router | Forward ports 80 and 443 to it, or use Tailscale or Cloudflare Tunnel. The hub server itself often cannot reach its own public name: point the name at its local address in `/etc/hosts` |
 
+## Lost the password
+
+On the hub machine, stop the hub, set a new password, and start it again. The command asks for the password twice and signs the account out everywhere. It does not end the account’s API tokens and does not switch a switched-off account on.
+
+With systemd:
+
+```sh
+sudo systemctl stop hostwatch-hub
+sudo -u hostwatch hw user reset-password --email you@example.net
+sudo systemctl start hostwatch-hub
+```
+
+With Docker, in the folder that holds `compose.yaml`:
+
+```sh
+docker compose stop hub
+docker compose run --rm --no-deps hub user reset-password --email you@example.net
+docker compose start hub
+```
+
+If no admin can sign in at all, make a new one with `user create-admin --email you@example.net --name "Your name"` in the same way.
+
+From a script, give the password as one line on standard input, from a file only you can read: `hw user reset-password --email you@example.net < password-file`. With Docker add `-T` after `run`. There is no flag for the password, so it cannot end up in your shell history or in the process list.
+
+Both commands refuse to run while the hub runs; with Docker, `Address already in use` from `docker compose run` means the hub was not stopped. After an update, start the new version once before using them. If they say `metrics.db` cannot be opened, start `hw hub --reset-metrics` once, which throws the charts away.
+
 ## A mistyped public URL
 
-The hub accepts sign-in and changes only from its public URL, so a typo there locks you out of the address you meant. Change it with `curl`. `WRONG` is the address that was saved, `RIGHT` the one you meant. `HUB` is where `curl` reaches the hub: `http://127.0.0.1:8080` on the hub machine with systemd. The Compose file publishes no port of the hub, so with Docker use `http://172.30.0.10:8080` on the Docker host, or the address Caddy serves.
+The hub accepts sign-in and changes only from its public URL, so a typo there locks you out of the address you meant. Set it right with the hub stopped, using the address you meant:
+
+```sh
+sudo systemctl stop hostwatch-hub
+sudo -u hostwatch hw public-url set https://hub.example.net
+sudo systemctl start hostwatch-hub
+```
+
+With Docker:
+
+```sh
+docker compose stop hub
+docker compose run --rm --no-deps hub public-url set https://hub.example.net
+docker compose start hub
+```
+
+Changing between `http` and `https` signs everyone out. A browser that opened the hub over `https` keeps using `https` for that name for a year, so give an `http` hub another name or an IP address. Agents that are already enrolled keep the address they were given.
+
+To change it without stopping the hub, use `curl`. `WRONG` is the address that was saved, `RIGHT` the one you meant. `HUB` is where `curl` reaches the hub: `http://127.0.0.1:8080` on the hub machine with systemd. The Compose file publishes no port of the hub, so with Docker use `http://172.30.0.10:8080` on the Docker host, or the address Caddy serves.
 
 ```sh
 WRONG=https://hub.exmaple.net
@@ -273,5 +321,3 @@ rm headers login
 The last command prints the new settings. A `"` or `\` in the password needs a backslash in front of it.
 
 To only get in, with systemd, run `ssh -L 8080:127.0.0.1:8080 user@server` on your own computer and open `http://localhost:8080`. This works only while the hub does not trust loopback as a proxy: first remove `trusted_proxies` from `/etc/hostwatch/hub.toml` (or `HOSTWATCH_TRUSTED_PROXIES`), restart the hub, and put it back afterwards. If the wrong address starts with `https`, use Chrome or Firefox, not Safari. The tunnel does not work with Docker.
-
-Agents that are already enrolled keep the address they were given.

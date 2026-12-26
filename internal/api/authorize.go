@@ -19,7 +19,10 @@ import (
 
 const csrfHeader = "X-CSRF-Token"
 
-type principalKey struct{}
+type (
+	principalKey struct{}
+	checkedKey   struct{}
+)
 
 func principalOf(r *http.Request) auth.Principal {
 	p, _ := r.Context().Value(principalKey{}).(auth.Principal)
@@ -34,6 +37,11 @@ func clientOf(r *http.Request) auth.Client {
 func Authorize(s *auth.Service, c clock.Clock, log *slog.Logger) func(http.ResponseWriter, *http.Request, Route) (*http.Request, string, *httpx.Problem) {
 	denials := httpx.NewLimiter(c, time.Second, 100, limiterSize)
 	return func(w http.ResponseWriter, r *http.Request, rt Route) (*http.Request, string, *httpx.Problem) {
+		changes := s.Changes()
+		if seen, again := r.Context().Value(checkedKey{}).(uint64); again && seen == changes {
+			return r, principalOf(r).ID(), nil
+		}
+		r = r.WithContext(context.WithValue(r.Context(), checkedKey{}, changes))
 		p, problem, err := check(w, r, s, rt)
 		if err != nil {
 			logFailure(log, r, "authorization failed", err)
