@@ -220,3 +220,24 @@ test('FR_INC_05 ARY97_4 the value axis holds both levels and does not blow up a 
   assert.equal(scale([230, 900], [null], false)[0], 0);
   assert.ok(scale([230, 900], [null], false)[1] >= 900);
 });
+
+test('FR_INC_05 ARY97_1 the edges: offline with a fresh reading, a value on the line, an expired certificate', async (t) => {
+  const { sentence, row } = await words(t);
+  assert.match(sentence(disk(), offline), /^No new data from tuf since 20:45\. The last reading was 85% used\./);
+  assert.match(sentence(disk({ current_value: 90 }), online()), /^Now 90% used\./);
+  const cert = incident('4', { rule: { kind: 'cert_expiry' }, host: null, check: { id: 'chk_web', name: 'web' }, metric_key: 'tls_days_left', threshold: 14, observed_value: -1, current_value: -2, current_at: ago(1), clear_threshold: 14 });
+  assert.equal(sentence(cert), 'The certificate has expired. It had expired when this opened, and it clears once more than 14 days are left.');
+  assert.equal(row(cert), '· expired');
+});
+
+test('FR_INC_05 ARY97_3 a chart of more than a day names the days', async (t) => {
+  const { call } = await words(t);
+  const ticks = (step) => {
+    const chart = { metric_label: 'Disk used %', threshold: 90, breached_at: ago(60), from: ago(71 * step / 60), to: new Date(NOW + step * 1000).toISOString(), step_seconds: step, values: Array.from({ length: 72 }, () => 85) };
+    return String(call('incidentChartHTML', chart, disk(), { value: 85, at: NOW })).split('class="xaxis mono">')[1];
+  };
+  assert.equal((ticks(300).match(/<span>/g) ?? []).length, 5);
+  assert.doesNotMatch(ticks(300), /Dec/);
+  assert.equal((ticks(3600).match(/<span>/g) ?? []).length, 3);
+  assert.match(ticks(3600), /23 Dec.*25 Dec/);
+});
