@@ -338,7 +338,7 @@ func (v backupsAPI) updateSettings(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 	secret, secretSent := values["s3_secret_key"].(*string)
-	after, fields := before, slices.Collect(maps.Keys(columns))
+	after, fields, redirected := before, slices.Collect(maps.Keys(columns)), false
 	if len(columns) > 0 || secretSent {
 		ctx := r.Context()
 		if err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) (err error) {
@@ -356,8 +356,13 @@ func (v backupsAPI) updateSettings(w http.ResponseWriter, r *http.Request) error
 			if after = current; len(changes) == 0 {
 				return nil
 			}
-			if slices.ContainsFunc(fields, func(field string) bool { return strings.HasPrefix(field, "s3_") }) {
+			if redirected = slices.ContainsFunc(fields, func(field string) bool { return strings.HasPrefix(field, "s3_") }); redirected {
 				if err := merged(current, changes).check(current, secretSent); err != nil {
+					return err
+				}
+			}
+			if slices.ContainsFunc(fields, func(field string) bool { return field == "s3_endpoint" || field == "s3_bucket" || field == "s3_prefix" }) {
+				if err := storeconfig.S3Moved(ctx, tx); err != nil {
 					return err
 				}
 			}
@@ -382,7 +387,9 @@ func (v backupsAPI) updateSettings(w http.ResponseWriter, r *http.Request) error
 		}); err != nil {
 			return err
 		}
-		v.backups.Retry()
+		if redirected {
+			v.backups.Redirect()
+		}
 		v.publish("hub.status_changed", struct{}{})
 	}
 	return respond(w, http.StatusOK, v.viewWithSpace(after))

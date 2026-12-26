@@ -3,7 +3,6 @@ package backup
 import (
 	"bytes"
 	"context"
-	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -269,6 +268,73 @@ func TestFR_BACKUP_05_ARefusedKeyIsFoundBeforeTheArchiveIsSent(t *testing.T) {
 	}
 }
 
+func TestFR_BACKUP_05_ChangingTheTargetStopsTheUploadThatIsGoing(t *testing.T) {
+	w := newRemote(t)
+	run := w.made()
+	started := make(chan struct{})
+	w.fake.SetFault(func(_ http.ResponseWriter, r *http.Request, _ []byte) bool {
+		if r.Method != http.MethodPut {
+			return false
+		}
+		close(started)
+		select {
+		case <-r.Context().Done():
+		case <-time.After(15 * time.Second):
+		}
+		return true
+	})
+	done := make(chan error, 1)
+	go func() { done <- w.ship() }()
+	<-started
+	w.exec("UPDATE backup_settings SET s3_enabled = 0")
+	w.s.Redirect()
+	select {
+	case err := <-done:
+		w.must(err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the upload goes on")
+	}
+	if status, _, failure := w.remote(run.ID); status != "none" || failure != "" || len(w.fake.Keys()) != 0 {
+		t.Fatal(status, failure, w.fake.Keys())
+	}
+}
+
+func TestFR_BACKUP_05_ACopyThatEndsAfterTheDestinationMovedSaysNothingAboutTheNewOne(t *testing.T) {
+	for name, ends := range map[string]string{"in success": "GET", "in failure": "PUT"} {
+		t.Run(name, func(t *testing.T) {
+			w := newRemote(t)
+			run := w.made()
+			lists := 0
+			w.fake.SetFault(func(rw http.ResponseWriter, r *http.Request, _ []byte) bool {
+				if r.Method == "GET" {
+					lists++
+				}
+				if r.Method != ends || r.Method == "GET" && lists < 2 {
+					return false
+				}
+				w.exec("UPDATE backup_settings SET s3_prefix = 'new'")
+				if ends == "PUT" {
+					rw.WriteHeader(500)
+					return true
+				}
+				return false
+			})
+			w.ship()
+			if status, _, failure := w.remote(run.ID); status != "none" || failure != "" {
+				t.Fatal(status, failure)
+			}
+			if got := scalar[string](w.world, "SELECT coalesce(last_error, '') FROM backup_settings"); got != "" {
+				t.Fatal(got)
+			}
+			w.fake.SetFault(nil)
+			w.must(w.ship())
+			if status, key, _ := w.remote(run.ID); status != "ok" || !strings.HasPrefix(key, "new/") {
+				t.Fatal(status, key)
+			}
+		})
+	}
+}
+
 func (w *remoteWorld) waitFor(what string, done func() bool) {
 	w.t.Helper()
 	for limit := time.Now().Add(10 * time.Second); !done(); time.Sleep(time.Millisecond) {
@@ -517,7 +583,15 @@ func TestFR_BACKUP_05_ABackupThatFailedVerifyIsNotSentAndStaysMarked(t *testing.
 		t.Fatal(keys)
 	}
 	w.must(w.db.Hostwatch.Writer.Do(context.Background(), func(tx *sqlitex.Tx) error {
-		return errors.Join(storeconfig.S3Failed(context.Background(), tx, b.ID, "s3_timeout", 1), storeconfig.S3Sent(context.Background(), tx, b.ID))
+		to, err := storeconfig.ReadS3Target(context.Background(), tx)
+		if err != nil {
+			return err
+		}
+		if err := storeconfig.S3Failed(context.Background(), tx, b.ID, to, "s3_timeout", 1); err != nil {
+			return err
+		}
+		_, err = storeconfig.S3Sent(context.Background(), tx, b.ID, to)
+		return err
 	}))
 	if _, _, failure := w.remote(b.ID); failure != "verify_failed" {
 		t.Fatal(failure)

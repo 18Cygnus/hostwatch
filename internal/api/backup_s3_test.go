@@ -91,6 +91,53 @@ func TestFR_BACKUP_05_AC_SEC_22_TheSecretIsSealedAndNeverComesBack(t *testing.T)
 	}
 }
 
+func TestFR_BACKUP_05_ANewDestinationGetsTheNewestBackupRightAway(t *testing.T) {
+	w := newBackupWorld(t)
+	first, second := w.fakeS3(t), w.fakeS3(t)
+	w.backUp(t)
+	arrives := func(fake *testkit.S3) {
+		t.Helper()
+		for deadline := time.Now().Add(10 * time.Second); len(fake.Keys()) == 0; time.Sleep(2 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("never arrived", fake.Requests())
+			}
+		}
+	}
+	w.patch(t, s3Body(first, nil), 200)
+	arrives(first)
+	for deadline := time.Now().Add(10 * time.Second); w.strings(t, "SELECT s3_status FROM backup_runs")[0] != "ok"; time.Sleep(2 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("not recorded")
+		}
+	}
+	w.patch(t, s3Body(second, nil), 200)
+	arrives(second)
+}
+
+func TestFR_BACKUP_05_NothingSaidAboutTheOldDestinationOutlivesAMove(t *testing.T) {
+	for _, moved := range []string{`{"s3_prefix":"new"}`, `{"s3_bucket":"other","s3_secret_key":"x"}`, `{"s3_endpoint":"https://s3.example.invalid","s3_secret_key":"x"}`} {
+		w := newBackupWorld(t)
+		w.patch(t, s3Body(w.fakeS3(t), map[string]any{"s3_enabled": false}), 200)
+		for i, row := range []string{"'ok', NULL", "'failed', 's3_timeout'", "'ok', 'verify_failed'", "'none', 'disk_full'"} {
+			w.exec(t, `INSERT INTO backup_runs (id, trigger, status, started_at, app_version, schema_version, s3_status, error)
+				VALUES ('bkp_0000000000000000000000000`+string(rune('A'+i))+`', 'manual', 'failed', 1, 'v', 1, `+row+`)`)
+		}
+		w.exec(t, "UPDATE backup_settings SET last_error = 's3_timeout', last_error_at = 5")
+		w.patch(t, `{"s3_region":"elsewhere","s3_path_style":true,"keep_count":3}`, 200)
+		if got := w.strings(t, "SELECT group_concat(s3_status, ' ') FROM backup_runs")[0]; got != "ok failed ok none" {
+			t.Fatal("a change that moves nothing forgot", got)
+		}
+		w.patch(t, moved, 200)
+		got := w.strings(t, "SELECT group_concat(s3_status || ':' || coalesce(error, ''), ' ') FROM backup_runs")[0]
+		if got != "none: none: none:verify_failed none:disk_full" {
+			t.Fatal(moved, got)
+		}
+		if left := w.strings(t, "SELECT coalesce(last_error, '') || coalesce(last_error_at, '') FROM backup_settings")[0]; left != "" {
+			t.Fatal(moved, left)
+		}
+	}
+}
+
 func TestFR_BACKUP_05_TheSecretIsKeptUnlessSentAndNullClearsIt(t *testing.T) {
 	w := newBackupWorld(t)
 	fake := w.fakeS3(t)

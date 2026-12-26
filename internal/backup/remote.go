@@ -61,6 +61,13 @@ func (s *Service) Retry() {
 	}
 }
 
+func (s *Service) Redirect() {
+	if stop := s.sending.Load(); stop != nil {
+		(*stop)()
+	}
+	s.Retry()
+}
+
 func (s *Service) upload(ctx context.Context, timers clock.Timers) {
 	var notBefore time.Duration
 	wait := firstRetry
@@ -95,6 +102,9 @@ func (s *Service) upload(ctx context.Context, timers clock.Timers) {
 }
 
 func (s *Service) ship(ctx context.Context) (asked time.Duration, err error) {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	s.sending.Store(&stop)
 	var stored storeconfig.S3Target
 	var run storeconfig.BackupRun
 	if err := s.db.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
@@ -105,7 +115,9 @@ func (s *Service) ship(ctx context.Context) (asked time.Duration, err error) {
 			return nil
 		}
 		return err
-	}); err != nil || run.ID == "" || run.S3Status == "ok" {
+	}); ctx.Err() != nil {
+		return 0, nil
+	} else if err != nil || run.ID == "" || run.S3Status == "ok" {
 		return 0, err
 	}
 	err = s.send(ctx, run, stored)
@@ -121,7 +133,7 @@ func (s *Service) ship(ctx context.Context) (asked time.Duration, err error) {
 		asked = refused.RetryAfter
 	}
 	return asked, errors.Join(err, s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
-		return storeconfig.S3Failed(ctx, tx, run.ID, "s3_"+s3.Code(err), s.clock.Now().Unix())
+		return storeconfig.S3Failed(ctx, tx, run.ID, stored, "s3_"+s3.Code(err), s.clock.Now().Unix())
 	}))
 }
 
@@ -170,7 +182,11 @@ func (s *Service) send(ctx context.Context, run storeconfig.BackupRun, stored st
 	if listed[key] != info.Size() {
 		return &s3.Error{Code: "not_stored"}
 	}
-	if err := s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return storeconfig.S3Sent(ctx, tx, run.ID) }); err != nil {
+	current := false
+	if err := s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+		current, err = storeconfig.S3Sent(ctx, tx, run.ID, stored)
+		return err
+	}); err != nil || !current {
 		return err
 	}
 	s.log.Info("backup copied to S3", "backup_id", run.ID, "key", key)

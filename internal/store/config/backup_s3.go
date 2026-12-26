@@ -29,17 +29,35 @@ func S3Sending(ctx context.Context, tx *sqlitex.Tx, id, key string) error {
 	return err
 }
 
-func S3Sent(ctx context.Context, tx *sqlitex.Tx, id string) error {
-	_, err := tx.ExecContext(ctx, "UPDATE backup_runs SET s3_status = 'ok', error = iif(error IS 'verify_failed', error, NULL) WHERE id = ?", id)
-	return err
+func record(ctx context.Context, tx *sqlitex.Tx, to S3Target, set, id string, args ...any) (bool, error) {
+	result, err := tx.ExecContext(ctx, "UPDATE backup_runs SET "+set+` WHERE id = ? AND EXISTS (SELECT 1 FROM backup_settings
+		WHERE s3_enabled AND s3_endpoint = ? AND s3_bucket = ? AND s3_prefix = ?)`, append(args, id, to.Endpoint, to.Bucket, to.Prefix)...)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n > 0, err
 }
 
-func S3Failed(ctx context.Context, tx *sqlitex.Tx, id, code string, now int64) error {
-	if _, err := tx.ExecContext(ctx, "UPDATE backup_runs SET s3_status = 'failed', error = iif(error IS 'verify_failed', error, ?) WHERE id = ?",
-		code, id); err != nil {
+func S3Sent(ctx context.Context, tx *sqlitex.Tx, id string, to S3Target) (bool, error) {
+	return record(ctx, tx, to, "s3_status = 'ok', error = iif(error IS 'verify_failed', error, NULL)", id)
+}
+
+func S3Failed(ctx context.Context, tx *sqlitex.Tx, id string, to S3Target, code string, now int64) error {
+	current, err := record(ctx, tx, to, "s3_status = 'failed', error = iif(error IS 'verify_failed', error, ?)", id, code)
+	if err != nil || !current {
 		return err
 	}
 	return BackupError(ctx, tx, code, now)
+}
+
+func S3Moved(ctx context.Context, tx *sqlitex.Tx) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE backup_runs SET s3_status = 'none', error = iif(error GLOB 's3_*', NULL, error)
+		WHERE s3_status <> 'none'`); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE backup_settings SET last_error = NULL, last_error_at = NULL WHERE last_error GLOB 's3_*'")
+	return err
 }
 
 func BackupError(ctx context.Context, tx *sqlitex.Tx, code string, now int64) error {

@@ -66,6 +66,7 @@ type Service struct {
 	asking    sync.Map
 	process   string
 	again     chan struct{}
+	sending   atomic.Pointer[context.CancelFunc]
 }
 
 func New(db sqlitex.File, dataDir string, c clock.Clock, log *slog.Logger) *Service {
