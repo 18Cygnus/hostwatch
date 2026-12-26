@@ -280,3 +280,74 @@ for (const name of ['Add host', 'Edit host', 'New rule', 'Edit channel']) {
     await until(() => reloads.some((text) => /navigation/.test(text)), 'the reload');
   });
 }
+
+for (const name of Object.keys(DIALOGS)) {
+  test(`FR_UI_01 ARY96_I4 another page or Back closes ${name}`, async (t) => {
+    const a = await at(t, name);
+    await typed(a, name);
+    await a.app.go('#/settings');
+    assert.equal(a.modalOpen(), false);
+  });
+}
+
+test('FR_UI_01 ARY96_I4 Back closes a dialog opened while the first load was failing', async (t) => {
+  const a = await open(t, { before: (hub) => (hub.routes['GET /api/v1/hub/status'] = FIRST_LOAD[429]) });
+  await until(() => a.app.run('STORE.state.phase') === 'failed', 'the failed load');
+  buttonsAreThere(a);
+  await typed(a, 'Add host');
+  await a.app.go('#/settings');
+  assert.equal(a.modalOpen(), false);
+});
+
+test('FR_AUTH_04 ARY96_I4 another account closes the open dialog and reloads at once', async (t) => {
+  const reloads = [];
+  t.mock.method(console, 'error', (error) => reloads.push(String(error?.message ?? error)));
+  const a = await at(t, 'Edit host');
+  await typed(a, 'Edit host');
+  a.hub.routes['GET /api/v1/me'] = () => new Response(JSON.stringify({ user: { id: 'usr_2', email: 'b@example.com', display_name: 'Grace', role: 'admin', created_at: new Date().toISOString() }, permissions: { can_write: true }, csrf_token: 'csrf-TEST2' }));
+  a.hub.push('resync', { reason: 'replay_unavailable' });
+  await until(() => reloads.some((text) => /navigation/.test(text)), 'the reload');
+  assert.equal(a.modalOpen(), false);
+  assert.equal(a.text('#modal-scrim'), '');
+  assert.equal(writes(a.hub).length, 0);
+});
+
+test('FR_AUTH_02 ARY96_I4 a session that ended closes the dialog before the hub says what comes next', async (t) => {
+  const a = await at(t, 'Edit host');
+  await typed(a, 'Edit host');
+  a.hub.routes['GET /api/v1/setup/status'] = () => new Promise(() => {});
+  a.hub.signedIn = false;
+  a.$('#he-save').click();
+  await until(() => !a.modalOpen(), 'the dialog closed');
+  assert.equal(a.text('#modal-scrim'), '');
+});
+
+test('FR_AUTH_02 ARY96_I4 what one account typed outside a dialog is not shown to the next', async (t) => {
+  const a = await at(t, 'Edit host');
+  await until(() => a.$('#hq'), 'the host search');
+  a.type('#hq', 'web');
+  await a.app.go('#/alerts/rul_disk');
+  await until(() => a.$('#chip-threshold'), 'the sentence');
+  await until(() => a.$('#chip-threshold'), 'the sentence');
+  a.type('#chip-threshold', '555');
+  a.app.run('STORE.logout()');
+  await until(() => a.gateShown() && a.$('#gate [name=password]'), 'the sign-in page');
+  a.hub.signedIn = true;
+  await a.app.run("STORE.login('b@example.com', 'not-a-real-password')");
+  await a.ready();
+  await a.app.go('#/alerts/rul_disk');
+  await until(() => a.$('#chip-threshold'), 'the sentence again');
+  assert.equal(a.$('#chip-threshold').value, '90');
+  await a.app.go('#/overview/hst_web-1');
+  await until(() => a.$('#hq'), 'the host search again');
+  assert.equal(a.$('#hq').value, '');
+});
+
+test('FR_HOST_01 ARY96_I4 deleting the host being edited closes its dialog', async (t) => {
+  const a = await at(t, 'Edit host');
+  await typed(a, 'Edit host');
+  a.hub.hosts = [];
+  a.hub.push('host.deleted', { host_id: 'hst_web-1' });
+  await until(() => !a.modalOpen(), 'the dialog closed');
+  assert.match(a.toasts(), /web-1 was deleted/);
+});

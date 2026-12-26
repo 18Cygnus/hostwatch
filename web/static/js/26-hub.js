@@ -41,6 +41,7 @@ function paintStore(){
   AL.quiet = AL.quietWant ?? !!s.settings?.quiet_enabled;
   ONBOARDING = CAN_WRITE && !s.me?.user.onboarding_dismissed_at ? s.hub?.onboarding ?? null : null;
   stepsSeen &&= !!s.me;
+  if (!s.me && TEAM.name){ closeModal({instant: true}); AL.draft = null; S.q = ''; }
   const openHost = currentOpenHost(), deleted = openHost && s.phase === 'ready' && !s.hosts.has(openHost) ? nameOf(openHost) : '';
   HOSTS.splice(0, HOSTS.length, ...[...s.hosts.values()].map(h => hostRow(h, {now: hubNow, zone})));
   RECENT.splice(0, RECENT.length, ...s.events.map(e => eventRow(e, zone)));
@@ -63,8 +64,9 @@ function paintStore(){
   paintedScreen = s.screen;
   paintedData = alertsShown();
 }
-function reloadWhenClosed(){
+function reloadWhenClosed(now){
   clearTimeout(reloading);
+  if (now) closeModal({instant: true});
   modalOpen() ? reloading = setTimeout(reloadWhenClosed, 1000) : location.reload();
 }
 function createHub(){
