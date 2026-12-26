@@ -34,6 +34,8 @@ type NoSuppression struct{}
 func (NoSuppression) Suppressed(string, time.Time) bool { return false }
 
 type Dispatcher struct {
+	Beat func()
+
 	db         *sqlitex.DB
 	clock      clock.Clock
 	suppressor Suppressor
@@ -45,7 +47,7 @@ type Dispatcher struct {
 }
 
 func New(db *sqlitex.DB, c clock.Clock, s Suppressor, queued func(), publish func(string, any), log *slog.Logger) *Dispatcher {
-	return &Dispatcher{db: db, clock: c, suppressor: s, queued: queued, publish: publish, log: log, wake: make(chan struct{}, 1)}
+	return &Dispatcher{Beat: func() {}, db: db, clock: c, suppressor: s, queued: queued, publish: publish, log: log, wake: make(chan struct{}, 1)}
 }
 
 func (d *Dispatcher) Wake() {
@@ -99,13 +101,18 @@ func (d *Dispatcher) Dispatch(ctx context.Context) {
 		d.failed(ctx, err)
 		return
 	}
+	healthy := true
 	for _, n := range p.incidents {
 		if err := d.handle(ctx, p, n, p.history[n.ID]); err != nil {
+			healthy = false
 			d.failed(ctx, err, "incident_id", n.ID)
 		}
 	}
 	if p.queued {
 		d.queued()
+	}
+	if healthy {
+		d.Beat()
 	}
 }
 
