@@ -194,7 +194,7 @@ function detailHTML(detail){
         ${fact('Alert rule', i.rule.id ? factLink('incrule', i.rule.id, CAN_WRITE ? 'Edit rule' : 'View rule') : `${i.rule.name} (deleted)`)}</div>
       ${hubChartHTML(detail.chart, i)}
       <div class="cols">
-        <div class="block"><h3>Runbook</h3>${runbookHTML(detail)}</div>
+        <div class="block"><h3>Runbook</h3>${runbookHTML(detail)}${i.rule.kind === 'backup_stale' && offers('backups') ? html`<p class="a-dest">${factLink('nav', 'backups', 'Open Backups')}</p>` : ''}</div>
         <div class="block"><h3>Timeline</h3><div class="tl">${timelineRows(detail.timeline).map(e => html`<div class="tli ${e.hot ? 'hot' : ''}"><time class="mono">${hubWhen(e.ts)}</time>${e.text}</div>`)}</div>${detail.timeline_truncated ? html`<p class="mu">Some events between the opening and the latest ones are not shown.</p>` : ''}</div>
       </div></div>${incidentActionsHTML(detail)}`;
 }

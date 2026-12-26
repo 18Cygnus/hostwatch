@@ -121,7 +121,9 @@ Add it to the `volumes` of `hub` in `compose.yaml`, and run `docker compose up -
       - /mnt/usb/hostwatch:/backups
 ```
 
-Then tell the hub. There is no screen for it yet, so use `curl`, as an admin. `HUB` is the public URL, and `FOLDER` is `/mnt/usb/hostwatch` with systemd and `/backups` with Docker:
+Then tell the hub. The folder is `/mnt/usb/hostwatch` with systemd and `/backups` with Docker. As an admin, open **Backups** (on a phone it is under **More**), enter it under **Folder** and press **Save**, then press **Back up now**.
+
+Or use `curl`, as an admin, with `HUB` set to the public URL and `FOLDER` to that folder:
 
 ```sh
 HUB=https://hub.example.net

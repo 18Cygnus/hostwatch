@@ -43,6 +43,7 @@ const I = {
   belloff: svg(html`<path d="M8.7 3.6A6 6 0 0 1 18 8c0 4 1 6.4 1.9 7.7M17 17H3s3-2 3-9c0-.5 0-1 .2-1.5"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/><path d="m2 2 20 20"/>`),
   bell: svg(html`<path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>`),
   gear: svg(html`<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>`),
+  archive: svg(html`<path d="M3 4h18v5H3zM5 9v11h14V9M10 13h4"/>`),
   server: svg(html`<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>`),
   search: svg(html`<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>`),
   term: svg(html`<path d="m5 8 4 4-4 4M12 16h7"/>`),
