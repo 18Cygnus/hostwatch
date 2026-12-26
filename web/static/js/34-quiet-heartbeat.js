@@ -130,6 +130,7 @@ function openHeartbeat(){
     await STORE.request('PATCH', '/hub/settings', {heartbeat_url: url});
     delete AL.beat;
     await STORE.refresh(['hub', 'settings']);
+    render();
     if (alive()) closeModal();
   };
   $('#hb-cancel').onclick = closeModal;

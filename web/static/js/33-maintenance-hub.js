@@ -149,7 +149,7 @@ function openHubWindow(id){
       $('#mw-err').textContent = message; $('#mw-err').hidden = false;
       return;
     }
-    const changed = Object.fromEntries(Object.entries(v).filter(([key, value]) => !old || v.kind !== start.kind || JSON.stringify(value) !== JSON.stringify(start[key])));
+    const changed = Object.fromEntries(Object.entries(v).filter(([key, value]) => !old || JSON.stringify(value) !== JSON.stringify(start[key])));
     for (const key of ['starts_at', 'ends_at']) if (changed[key]) changed[key] = fromHubWall(changed[key]);
     if (old && !Object.keys(changed).length) return closeModal();
     button.disabled = true;

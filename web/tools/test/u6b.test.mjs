@@ -854,3 +854,276 @@ test('FR_HUB_05 U6b_5 the call of every minute changes its time and leaves the p
   assert.equal(a.$('.adet h2'), heading);
   assert.equal(String(a.app.window.getSelection()), 'Disk almost full');
 });
+
+const long = (hours, more = {}) => silence('far', { host: onWeb, ends_at: at(hours * HOUR), ...more });
+const later = { starts_at: at(2 * HOUR), ends_at: at(5 * HOUR) };
+const now = { starts_at: at(-HOUR), ends_at: at(2 * HOUR) };
+
+test('FR_ALERT_08 U6b_2 an end more than six days away is said with its date', async (t) => {
+  const a = await open(t, { silences: [long(7 * 24)] });
+  await until(() => a.$('.mutes button'), 'the line');
+  assert.match(a.text('.mutes'), /muted until \d{1,2} \w{3} \d\d:\d\d/);
+});
+
+test('FR_ALERT_09 U6b_3 a window that follows another is counted however they are listed', async (t) => {
+  const a = await atIncident(t, {}, { windows: [maintenance('second', { active_now: false, ...later, next_runs: [later] }), maintenance('first', { ...now, next_runs: [now] })] });
+  await until(() => a.text('.actbar .held'), 'held');
+  assert.match(a.text('.actbar .held'), new RegExp(`until ${a.app.run(`atText(${Date.parse(later.ends_at)})`)} `));
+});
+
+test('FR_ALERT_08 U6b_2 a mute of a rule on one server does not cover another server', async (t) => {
+  const a = await atIncident(t, {}, { silences: [silence('a', { rule: { id: 'rul_disk', name: 'Disk almost full' }, host: { id: 'hst_db-1', name: 'db-1' } })] });
+  await until(() => a.$('.actbar [data-act=amenu]'), 'the page');
+  await pause(100);
+  assert.equal(a.$('.actbar .held'), null);
+});
+
+test('FR_ALERT_08 U6b_1 a mute of a rule that only logs promises no ring', async (t) => {
+  const a = await atIncident(t, { urgency: 'log' }, { silences: [silence('a', { incident_id: 'inc_disk' })] });
+  await until(() => a.text('.actbar .held'), 'muted');
+  assert.match(a.text('.actbar .held'), /This is only logged, so nothing is sent either way\./);
+  await a.press('.actbar [data-act=amenu]');
+  assert.match(a.text('.actbar .amenu'), /Just log it never notifies/);
+});
+
+test('FR_ALERT_08 U6b_2 Unmute now ends every mute on the incident itself', async (t) => {
+  const a = await atIncident(t, {}, { silences: [silence('a', { incident_id: 'inc_disk' }), silence('b', { incident_id: 'inc_disk', ends_at: at(3 * HOUR) })] });
+  await until(() => a.text('.actbar .held'), 'muted');
+  await a.press('.actbar [data-act=amenu]');
+  await a.press('.amenu [data-act=aunmute]');
+  await until(() => !a.$('.actbar .held'), 'unmuted');
+  assert.equal(a.hub.calls.filter((c) => c.key.startsWith('DELETE /api/v1/silences/')).length, 2);
+});
+
+test('FR_ALERT_08 U6b_1 the menu names who muted and until when, and the new time replaces that mute however long it was', async (t) => {
+  for (const [hours, preset] of [[9, '1h'], [0.5, '4h']]) {
+    const a = await atIncident(t, {}, { silences: [silence('grace', { incident_id: 'inc_disk', ends_at: at(hours * HOUR) })] });
+    await until(() => a.text('.actbar .held'), 'muted');
+    await a.press('.actbar [data-act=amenu]');
+    assert.match(a.text('.actbar .amenu-was'), /^Muted by Grace until .+\. A new time replaces it\.$/);
+    await a.press(`.amenu [data-arg="incident inc_disk ${preset}"]`);
+    await until(() => calls(a.hub, 'DELETE /api/v1/silences/sil_grace').length, `the old ${hours} h one`);
+    await until(() => /by Ada Lovelace/.test(a.text('.actbar .held')), 'mine');
+    assert.equal(a.hub.silences.filter((s) => !s.ended_at).length, 1);
+    a.app.run('STORE.stream.stop()');
+  }
+});
+
+test('FR_ALERT_08 U6b_2 a mute set elsewhere a moment before is replaced too, and one of the whole server is left', async (t) => {
+  const a = await atIncident(t, {}, { silences: [silence('host', { host: onWeb, ends_at: at(0.2 * HOUR) })] });
+  await until(() => a.text('.actbar .held'), 'muted');
+  await a.press('.actbar [data-act=amenu]');
+  assert.equal(a.$('.actbar .amenu-was'), null);
+  a.hub.silences.push(silence('new', { incident_id: 'inc_disk', ends_at: at(9 * HOUR) }));
+  await a.press('.amenu [data-arg="incident inc_disk 1h"]');
+  await until(() => calls(a.hub, 'DELETE /api/v1/silences/sil_new').length, 'replaced');
+  assert.equal(calls(a.hub, 'DELETE /api/v1/silences/sil_host').length, 0);
+});
+
+test('FR_ALERT_08 U6b_1 the button says it is working until the hub answers, and a second tap does nothing', async (t) => {
+  const a = await atIncident(t);
+  let answer;
+  a.hub.routes['POST /api/v1/silences'] = () => new Promise((resolve) => { answer = () => resolve(problem(503, 'busy')); });
+  await a.press('.actbar [data-act=amenu]');
+  await a.press('.amenu [data-arg="incident inc_disk 1h"]');
+  await until(() => a.text('.actbar .amute-wrap > .btn') === 'Muting…', 'working');
+  a.$('.actbar .amute-wrap > .btn').click();
+  assert.equal(a.$('.actbar .amenu').hidden, true);
+  answer();
+  await until(() => a.text('.actbar .amute-wrap > .btn') === 'Mute', 'back');
+});
+
+test('FR_ALERT_08 U6b_2 the menu closes when the focus leaves it, and does not come back by itself', async (t) => {
+  const a = await atIncident(t);
+  await a.press('.actbar [data-act=amenu]');
+  a.$('.amenu [role=menuitem]').focus();
+  a.$('[data-act=move]').focus();
+  assert.equal(a.$('.actbar .amenu').hidden, true);
+  await a.press('.actbar [data-act=amenu]');
+  a.hub.move(a.hub.incidents[0], 'resolved');
+  await until(() => a.$('.actbar [data-arg=open]'), 'resolved');
+  a.hub.move(a.hub.incidents[0], 'open');
+  await until(() => a.$('.actbar [data-act=amenu]'), 'open again');
+  assert.equal(a.$('.actbar .amenu').hidden, true);
+});
+
+test('FR_ALERT_08 U6b_7 a window is named before the mutes that end later than it', async (t) => {
+  const a = await open(t, { silences: [long(30)], windows: [maintenance('Patching')] });
+  await until(() => a.$('.mutes button'), 'the line');
+  assert.match(a.text('.mutes'), /^Maintenance “Patching” until .*\+1 more$/);
+});
+
+test('FR_ALERT_08 U6b_1 a warning held by quiet hours says so, but not one that was tried already', async (t) => {
+  const settings = { timezone: 'Asia/Tokyo', quiet_enabled: true, quiet_start: '23:00', quiet_end: '07:00', digest_time: '08:00' };
+  const timeline = (type) => [{ id: 'iev_2', incident_id: 'inc_disk', ts: at(evening), type, text: 'x', hot: false }];
+  const a = await atIncident(t, { urgency: 'today', severity: 'warn' }, { settings, skew: evening });
+  await until(() => a.text('.actbar .held') === 'Quiet hours: not sent yet, it comes with the 08:00 summary.', 'held');
+  for (const type of ['notified', 'notification_failed', 'note']) {
+    a.hub.details.inc_disk.timeline = timeline(type);
+    a.hub.incidentChanged(a.hub.incidents[0]);
+    await until(() => !a.$('.actbar .held'), type);
+    a.hub.details.inc_disk.timeline = timeline('opened');
+    a.hub.incidentChanged(a.hub.incidents[0]);
+    await until(() => a.$('.actbar .held'), 'back');
+  }
+});
+
+test('FR_AUTH_01 U6b_6 nothing about mutes is asked before the sign-in, and nothing is kept after a sign-out', async (t) => {
+  const a = await open(t, { silences: [long(1)] });
+  assert.ok(a.app.run('STORE.state.mutes.silences.length'));
+  a.hub.signedIn = false;
+  const before = a.hub.calls.length;
+  await a.app.run('STORE.signedOut()');
+  assert.equal(a.app.run('STORE.state.mutes'), null);
+  await pause(200);
+  assert.deepEqual(a.hub.calls.slice(before).filter((c) => /silences|maintenance/.test(c.key)), []);
+});
+
+test('FR_ALERT_09 U6b_3 a day and night window names its length, and a removed server is said', async (t) => {
+  const run = { starts_at: at(24 * HOUR), ends_at: at(48 * HOUR) };
+  const a = await maintenanceTab(t, { windows: [maintenance('day', { kind: 'weekly', weekdays: ['sun'], start_time: '03:00', duration_minutes: 1440, active_now: false, next_runs: [run], affects: { rules: '*', hosts: ['hst_gone'] } })] });
+  assert.match(win(a)[0], /Every Sun from 03:00 for 24 h/);
+  assert.match(win(a)[0], /on 1 deleted host/);
+});
+
+test('FR_ALERT_09 U6b_3 a once window made weekly sends the whole schedule, and one switched off says so to the hub', async (t) => {
+  const soon = { starts_at: at(HOUR), ends_at: at(2 * HOUR) };
+  const a = await maintenanceTab(t, { windows: [maintenance('w', { ...soon, active_now: false, next_runs: [soon] })] });
+  await a.press('[data-act=winedit]');
+  await until(() => a.$('#mw-save'), 'the form');
+  await a.press('#mw-kind [data-v=weekly]');
+  a.tick('#mw-days input[value=mon]');
+  await a.press('#mw-save');
+  await until(() => !a.$('#mw-save'), 'saved');
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/maintenance-windows/mnt_w')[0].body, { kind: 'weekly', weekdays: ['mon'], start_time: '02:00', duration_minutes: 60 });
+  await a.press('[data-act=winedit]');
+  await until(() => a.$('#mw-enabled'), 'the form');
+  a.tick('#mw-enabled');
+  await a.press('#mw-save');
+  await until(() => calls(a.hub, 'PATCH /api/v1/maintenance-windows/mnt_w').length === 2, 'sent');
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/maintenance-windows/mnt_w')[1].body, { enabled: false });
+});
+
+test('FR_ALERT_09 U6b_3 the Maintenance tab has its button at the top, and Edit stands where a channel has it', async (t) => {
+  const a = await maintenanceTab(t, { windows: [maintenance('w')] });
+  assert.equal(a.text('#top .primary'), 'New window');
+  assert.equal(a.$('.a-page [data-act=newwin]'), null);
+  assert.ok(a.$('.a-win > div:last-child > .u-acts > [data-act=winedit]'));
+  await a.press('[data-act=atab][data-arg=rules]');
+  assert.equal(a.text('#top .primary'), 'New rule');
+});
+
+test('FR_ALERT_09 U6b_3 times are written on a 24 hour clock, and a wrong one is refused under its field', async (t) => {
+  const a = await maintenanceTab(t);
+  await form(a);
+  assert.deepEqual(['#mw-starts-time', '#mw-start'].map((s) => [a.$(s).type, a.$(s).placeholder]), [['text', 'HH:MM'], ['text', 'HH:MM']]);
+  a.type('#mw-name', 'w');
+  a.type('#mw-ends-time', '25:00');
+  await a.press('#mw-save');
+  assert.match(a.text('#mw-ends-time-err'), /HH:MM/);
+  await a.press('#mw-kind [data-v=weekly]');
+  a.tick('#mw-days input[value=mon]');
+  a.type('#mw-start', '7:5');
+  await a.press('#mw-save');
+  assert.match(a.text('#mw-start-err'), /HH:MM/);
+  a.type('#mw-start', '930');
+  await a.press('#mw-save');
+  await until(() => calls(a.hub, 'POST /api/v1/maintenance-windows').length, 'sent');
+  assert.equal(calls(a.hub, 'POST /api/v1/maintenance-windows')[0].body.start_time, '09:30');
+});
+
+test('FR_ALERT_09 U6b_3 a window whose servers are all gone can still be renamed, and one deleted elsewhere closes its form', async (t) => {
+  const soon = { starts_at: at(HOUR), ends_at: at(2 * HOUR) };
+  const a = await maintenanceTab(t, { windows: [maintenance('w', { ...soon, active_now: false, next_runs: [soon], affects: { rules: '*', hosts: ['hst_gone'] } })] });
+  await a.press('[data-act=winedit]');
+  await until(() => a.$('#mw-save'), 'the form');
+  a.type('#mw-name', 'kept');
+  await a.press('#mw-save');
+  await until(() => !a.$('#mw-save'), 'saved');
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/maintenance-windows/mnt_w')[0].body, { name: 'kept' });
+  await a.press('[data-act=winedit]');
+  await until(() => a.$('#mw-save'), 'the form');
+  a.hub.windows = [];
+  a.hub.routes['PATCH /api/v1/maintenance-windows/mnt_w'] = () => problem(404, 'not_found');
+  a.type('#mw-name', 'again');
+  await a.press('#mw-save');
+  await until(() => a.toasts().includes('That window was deleted meanwhile.'), 'said');
+  assert.match(a.text('.a-page'), /No maintenance window/);
+});
+
+test('FR_UI_07 U6b_6 after a window is deleted the focus is on New window', async (t) => {
+  const a = await maintenanceTab(t, { windows: [maintenance('w')] });
+  await a.press('[data-act=winedit]');
+  await until(() => a.$('#mw-delete'), 'the form');
+  await a.press('#mw-delete');
+  await a.press('#mw-delete-yes');
+  await until(() => a.text('.a-page').includes('No maintenance window'), 'gone');
+  await until(() => a.app.document.activeElement?.dataset.act === 'newwin', 'the focus');
+});
+
+test('FR_ALERT_10 U6b_4 two quick presses of the switch are both sent, and the last one holds', async (t) => {
+  const a = await quiet(t);
+  let answer;
+  a.hub.routes['PATCH /api/v1/hub/settings'] = () => new Promise((resolve) => {
+    answer = () => {
+      delete a.hub.routes['PATCH /api/v1/hub/settings'];
+      Object.assign(a.hub.settings, { quiet_enabled: true });
+      resolve(new Response(JSON.stringify({ settings: a.hub.settings, warnings: [] })));
+    };
+  });
+  await a.press('.as-q');
+  await a.press('.as-q');
+  answer();
+  await until(() => calls(a.hub, 'PATCH /api/v1/hub/settings').length === 2, 'both');
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/hub/settings')[1].body, { quiet_enabled: false });
+  await until(() => a.$('.as-q').getAttribute('aria-pressed') === 'false' && a.hub.settings.quiet_enabled === false, 'off');
+});
+
+test('FR_ALERT_10 U6b_4 what the hub saved is shown even when it cannot be read back', async (t) => {
+  const a = await quiet(t);
+  a.hub.routes['GET /api/v1/hub/settings'] = () => problem(429, 'rate_limited');
+  await a.press('.as-q');
+  await until(() => a.toasts().includes('Wake me up'), 'saved');
+  assert.equal(a.$('.as-q').getAttribute('aria-pressed'), 'true');
+  await a.press('[data-act=qedit]');
+  await until(() => a.$('#q-save'), 'the dialog');
+  a.type('#q-quiet_start', '2130');
+  assert.match(a.text('#q-say'), /From 21:30/);
+  a.type('#q-quiet_start', '26:00');
+  assert.equal(a.$('#q-save').disabled, true);
+});
+
+test('FR_HUB_05 U6b_5 the result of a test leaves with the URL it was about', async (t) => {
+  const a = await beat(t, { settings: { heartbeat_url_set: true, updated_at: at(-HOUR) } });
+  const tested = async () => {
+    await a.press('[data-act=hbtest]');
+    await until(() => a.text('.a-hb').includes('Delivered'), 'the test');
+  };
+  await tested();
+  await a.press('[data-act=hbedit]');
+  a.type('#hb-url', 'https://hc-ping.com/TESTTESTTEST');
+  await a.press('#hb-save');
+  await until(() => !a.$('#hb-save'), 'saved');
+  assert.doesNotMatch(a.text('.a-hb'), /Delivered/);
+  await tested();
+  Object.assign(a.hub.settings, { updated_at: at() });
+  a.hub.push('hub.status_changed', {});
+  await until(() => !a.text('.a-hb').includes('Delivered'), 'changed by another admin');
+});
+
+test('FR_HUB_05 U6b_5 on the Channels tab the failure is said once, in the row and not in a banner too', async (t) => {
+  const status = { heartbeat: { configured: true, last_error: 'http_4xx (404)', last_error_at: at(-60000) }, warnings: ['heartbeat_failing'] };
+  const a = await open(t, { hash: '#/alerts', settings: tokyo({ heartbeat_url_set: true }), status, rules: [disk()] });
+  await until(() => a.text('#sysbar').includes('heartbeat URL is not answering'), 'the banner elsewhere');
+  await a.press('[data-act=atab][data-arg=channels]');
+  await until(() => a.$('.a-hb'), 'the row');
+  assert.equal(a.text('#sysbar'), '');
+  assert.match(a.text('.a-hb'), /The last call failed/);
+});
+
+test('FR_UI_02 U6b_6 a viewer on a narrow screen is told whether quiet hours are on', async (t) => {
+  const a = await quiet(t, {}, { role: 'viewer' });
+  await until(() => a.$('.as-qv'), 'the value');
+  assert.equal(a.text('.as-qv .as-v'), 'off');
+  assert.equal(a.$('.as-qv .mu'), null);
+});
