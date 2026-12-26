@@ -66,6 +66,12 @@ test('FR_BACKUP_05 U8b_K3 every code a copy can end with has a sentence of its o
   assert.deepEqual(a.app.run('Object.keys(S3_FAILURES).sort().join()').split(','), [...copyCodes(), 'verify_failed', 'delete_denied'].sort());
 });
 
+test('FR_BACKUP_05 U8b_K3 a step looks where the guide says', async (t) => {
+  const a = await open(t, { settings: on });
+  for (const [code, look] of Object.entries({ access_denied: /key ID.*send a new key/, bucket_not_found: /bucket name/, wrong_region: /region/, clock_skew: /clocks/, connect_failed: /machine is on/, timeout: /machine is on/, dns_failed: /look the name up/, blocked_target: /private addresses/, archive_damaged: /Back up now/, archive_unreadable: /who owns/, not_stored: /disk of the storage/, tls_failed: /certificate/, folder_missing: /Connect its disk/ }))
+    assert.match(a.app.run(`S3_FAILURES.${code}[1]`), look, code);
+});
+
 test('AC_SEC_22 U8b_K3 a failed copy says why and what to do, and the backup on the hub still reads as done', async (t) => {
   const a = await open(t, { settings: on });
   const seen = new Set();
@@ -104,6 +110,7 @@ test('AC_SEC_22 U8b_K3 a code this page does not know is not shown, and a first 
   const a = await open(t, { settings: lastError('s3_brand_new'), runs: [broke('1', 'brand_new')] });
   assert.match(copy(a), /^The copy to S3 failed: it did not go through\..*hub log.*No copy has reached S3 yet\. The hub tries again on its own\./);
   assert.doesNotMatch(copy(a), /brand/);
+  assert.ok(copy(a).includes(`Tried ${a.app.run(`backupSaid('${a.hub.backup.last_error_at}')`)}.`), 'the time of the try, not of the backup');
   assert.match(a.text('#bk-say'), /same disk as the hub/);
 });
 
