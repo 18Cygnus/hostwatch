@@ -180,6 +180,8 @@ func (d *Dispatcher) handle(ctx context.Context, p *pass, n storeconfig.Notifiab
 		}
 	}
 	switch {
+	case n.HeldSince != 0 && p.Settling(p.now.Unix()):
+		return nil
 	case n.HeldSince != 0:
 		return d.held(ctx, p, n, history)
 	case n.Status == "resolved":

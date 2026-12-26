@@ -572,3 +572,71 @@ func TestFR_ALERT_08_S2_AMuteTakenBackAtOnceNamesTheAlertOnce(t *testing.T) {
 	s.minutes(10)
 	want(t, "messages", titlesOf(s.sent()), []string{"Mute ended: web stopped reporting"})
 }
+
+func restoredNow(s *sender) {
+	s.config("UPDATE hub_settings SET restored_at = ?, restore_grace_seconds = 600", s.clock.Now().Unix())
+}
+
+func TestFR_BACKUP_11_FR_ALERT_08_AMutedAlertOfARestoredHubSpeaksOnceAfterTheGrace(t *testing.T) {
+	for name, c := range map[string]struct {
+		rule       string
+		left       time.Duration
+		newMachine bool
+		recovered  bool
+		says       string
+		queued     bool
+	}{
+		"the mute ends inside the grace":            {hostOffline, 5 * time.Minute, true, false, "Mute ended: web stopped reporting", false},
+		"the mute ends after the grace":             {hostOffline, 30 * time.Minute, true, false, "Mute ended: web stopped reporting", false},
+		"the mute ended before the restore":         {hostOffline, -time.Minute, true, false, "Mute ended: web stopped reporting", false},
+		"a disk, ended before the restore":          {diskFull, -time.Minute, true, false, "Mute ended: web stopped reporting", false},
+		"the same machine, the mute ends inside":    {hostOffline, 5 * time.Minute, false, false, "Mute ended: web stopped reporting", false},
+		"a disk message that waits in the queue":    {diskFull, -time.Minute, false, false, "Mute ended: web stopped reporting", true},
+		"recovered under a mute that ends inside":   {diskFull, 5 * time.Minute, true, true, "Recovered: web stopped reporting", false},
+		"recovered under a mute that ends after":    {diskFull, 30 * time.Minute, true, true, "Recovered: web stopped reporting", false},
+		"recovered under a mute that ended earlier": {diskFull, -time.Minute, true, true, "Recovered: web stopped reporting", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newMuteSender(t)
+			incident := s.fire(c.rule, "web", "web stopped reporting")
+			s.minutes(2)
+			told := len(s.sent())
+			length := 2 * time.Minute
+			if c.left > 0 {
+				length += c.left
+			}
+			s.silence(length, storeconfig.Silence{RuleID: c.rule})
+			s.minutes(1)
+			if c.recovered {
+				s.config("UPDATE incidents SET status = 'resolved', resolved_at = ?, resolve_reason = 'recovered', next_repeat_at = NULL WHERE id = ?",
+					s.clock.Now().Add(-30*time.Second).Unix(), incident)
+				s.d.Dispatch(s.ctx)
+			}
+			if c.left < 0 {
+				s.clock.Advance(2 * time.Minute)
+			} else {
+				s.clock.Advance(time.Minute)
+			}
+			s.clock.Advance(20 * time.Minute * time.Duration(map[bool]int{true: 1}[c.recovered]))
+			if c.queued {
+				held := s.scalar(s.db.Hostwatch, "SELECT held_since FROM incidents WHERE id = ?", incident)
+				s.d.Dispatch(s.ctx)
+				want(t, "queued", []string{s.scalar(s.db.Metrics, "SELECT kind || ' ' || state FROM notification_outbox ORDER BY id DESC LIMIT 1")}, []string{"mute_expired pending"})
+				s.config("UPDATE incidents SET held_since = ? WHERE id = ?", held, incident)
+			}
+			if c.newMachine {
+				s.metrics("DELETE FROM notification_outbox")
+			}
+			restoredNow(s)
+			s.minutes(9)
+			if got := s.sent()[told:]; len(got) != 0 {
+				t.Fatal("inside the grace the phone got", got)
+			}
+			s.minutes(40)
+			want(t, "messages after the restore", titlesOf(s.sent()[told:]), []string{c.says})
+			if held := s.scalar(s.db.Hostwatch, "SELECT coalesce(held_since, '') FROM incidents WHERE id = ?", incident); held != "" {
+				t.Fatal("still held", held)
+			}
+		})
+	}
+}
