@@ -176,14 +176,14 @@ test('FR_ALERT_09 U6b_3 a group does not cover a check that is filed in another 
 test('FR_ALERT_08 U6b_7 what is muted shows on Overview, Incidents and Alerts with its cause and end', async (t) => {
   const a = await open(t, { rules: [disk()], silences: [silence('a', { host: onWeb, ends_at: at(2 * HOUR) })] });
   await until(() => a.$('.mutes button'), 'the line');
-  assert.match(a.text('.mutes'), /^web-1 muted until \S+( \S+)?$/);
+  assert.match(a.text('.mutes'), /^web-1 muted until \S+( \S+)? by Grace$/);
   assert.match(a.$('tr.row .hmute').getAttribute('title'), /^Muted by Grace, until /);
   await a.app.go('#/incidents');
   assert.match(a.text('.mutes'), /^web-1 muted until /);
   a.hub.silences.push(silence('b', { rule: { id: 'rul_disk', name: 'Disk almost full' }, ends_at: at(30 * HOUR) }));
   a.hub.changedMutes();
   await until(() => a.text('.mutes').includes('+1 more'), 'the second');
-  assert.match(a.text('.mutes'), /^Disk almost full muted until \S+ \S+ ?\+1 more$/);
+  assert.match(a.text('.mutes'), /^Disk almost full muted until \S+ \S+ by Grace ?\+1 more$/);
   await a.press('.mutes button');
   await until(() => a.$('.a-muted'), 'the list');
   assert.equal(a.all('.a-muted').length, 2);

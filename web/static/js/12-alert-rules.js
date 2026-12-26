@@ -395,7 +395,7 @@ function aMenu(open){
   const m = document.querySelector('.amenu'), b = document.querySelector('[data-act=amenu]'); if (!m) return;
   b?.setAttribute('aria-expanded', String(open));
   if (open){
-    const r = rById(AL.rule);   // the end times next to each choice are from now
+    const r = rById(AL.rule);
     if (!DEMO) setHTML(m, muteMenuHTML(...m.closest('.amute-wrap').dataset.for.split(' ')));
     else if (r) setHTML(m, amenuItems(r));
     m.hidden = false;

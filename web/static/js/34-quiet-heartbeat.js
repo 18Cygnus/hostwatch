@@ -20,7 +20,7 @@ function hubQuietHTML(){
 async function hubQuiet(){
   const sending = AL.quietWant != null;
   AL.quietWant = AL.quiet = !AL.quiet;
-  paintQuiet();
+  patchQuietSwitch();
   if (sending) return;
   try {
     let sent;

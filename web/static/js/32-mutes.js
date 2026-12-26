@@ -80,7 +80,7 @@ function mutedNow(){
 function mutesLineHTML(){
   if (DEMO) return '';
   const [first, ...more] = mutedNow();
-  const said = first && (first.window ? `Maintenance “${first.window.name}” ${first.until === Infinity ? 'is always on' : untilWords(first.until)}` : `${first.what} muted ${untilWords(first.until)}`);
+  const said = first && (first.window ? `Maintenance “${first.window.name}” ${first.until === Infinity ? 'is always on' : untilWords(first.until)}` : `${first.what} muted ${untilWords(first.until)}${first.silence.created_by ? ` by ${first.silence.created_by.display_name}` : ''}`);
   return html`<div class="mutes">${first ? html`<button class="btn" data-act="mutes">${I.belloff}<span class="mutes-t">${said}</span>${more.length ? html`<span class="mutes-n">+${more.length} more</span>` : ''}</button>` : ''}</div>`;
 }
 

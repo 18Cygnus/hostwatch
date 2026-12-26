@@ -1,5 +1,5 @@
 /* ───────── Events ───────── */
-function paintQuiet(){   // no re-render: the button stays the same element, so its hover background never drops out
+function patchQuietSwitch(){
   const b = document.querySelector('.as-q');
   if (b){
     const still = lastInput === 'key' || reduced() || ROOT.classList.contains('still');
@@ -67,7 +67,7 @@ const ACT = {
   aurg: u => { const r = rById(AL.rule); if (!r || r.urg === u) return; r.urg = u; saveAlerts(); render(); },
   aquiet: () => {
     AL.quiet = !AL.quiet;
-    paintQuiet();
+    patchQuietSwitch();
     const r = rById(AL.rule), dest = document.getElementById('adest'); if (r && dest) setHTML(dest, destHTML(r));
   },
   amenu: () => aMenu(!AL.menu),

@@ -63,7 +63,7 @@ function route(){
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   const r = parts.join('/') === 'settings/backups' && !DEMO ? 'backups' : parts[0] || 'overview';
   const prevHost = S.host, prevRoute = S.route;
-  closeForNavigation();   // Back/Forward or a link: the page under it is about to change (B13)
+  closeForNavigation();
   AL.menu = false;
   S.route = ['overview','incidents','logs','uptime','alerts','settings','backups'].includes(r) && !PENDING.has(r) ? r : 'overview';
   if (prevRoute === 'backups' && S.route !== 'backups') leaveBackups();
