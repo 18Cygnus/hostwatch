@@ -57,6 +57,13 @@ type world struct {
 	fitting bool
 }
 
+func oneGoroutine(t *testing.T) {
+	t.Helper()
+	if raceBuild {
+		t.Skip("one goroutine per database, so it runs once, without the race detector")
+	}
+}
+
 func memoryDB(t testing.TB) *sqlitex.DB {
 	t.Helper()
 	dir, err := os.MkdirTemp("/dev/shm", "hw-alert-")
@@ -273,12 +280,8 @@ func sorted[T any](m map[string]*T) (out []*T) {
 
 func (w *world) wait(d time.Duration) {
 	w.t.Helper()
-	step, long := time.Second, d >= time.Hour && !w.fitting
-	if long {
-		step = tickEvery
-	}
 	for end := w.clock.Elapsed() + d; w.clock.Elapsed() < end; {
-		w.clock.Advance(step)
+		w.clock.Advance(time.Second)
 		now := w.clock.Elapsed()
 		for _, c := range sorted(w.checks) {
 			if c.runs && now >= c.due {
@@ -301,7 +304,7 @@ func (w *world) wait(d time.Duration) {
 		}
 		if now >= w.nextRun {
 			w.nextRun = now + 15*time.Second
-			if w.fitting || long {
+			if w.fitting {
 				w.nextRun = now + gapLimit
 			}
 			w.evaluate(true)

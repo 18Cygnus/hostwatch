@@ -84,6 +84,7 @@ func TestFR_ALERT_14_L2_H3_02_ChildThatRunsTheEngine(t *testing.T) {
 }
 
 func TestFR_ALERT_14_L2_H3_02_KilledAtAnyMomentNothingIsOpenedOrRecoveredTwice(t *testing.T) {
+	oneGoroutine(t)
 	dir := t.TempDir()
 	db := openDB(t, dir)
 	w := &world{t: t, db: db, clock: clock.NewFake(testkit.Epoch), hosts: map[string]*simHost{}, checks: map[string]*simCheck{}}

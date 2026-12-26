@@ -13,6 +13,7 @@ import (
 const recoveredLines = "SELECT i.rule_kind || ': ' || e.text FROM incident_events e JOIN incidents i ON i.id = e.incident_id WHERE e.type = 'recovered' ORDER BY e.rowid"
 
 func TestFR_ALERT_13_L10_7_AForecastThatEndsSaysHowFullTheDiskIsAndNotThatItRecovered(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	for name, c := range map[string]struct {
 		left float64
@@ -62,6 +63,7 @@ func TestFR_ALERT_13_L10_7_AForecastThatEndsSaysHowFullTheDiskIsAndNotThatItReco
 }
 
 func TestFR_ALERT_06_L10_1_AReminderGivesTheReadingOfItsOwnDisk(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_almost_full")

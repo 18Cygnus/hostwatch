@@ -120,6 +120,7 @@ func TestFR_INC_01_L2_ALongCheckNameKeepsTheTitleWithinItsLimit(t *testing.T) {
 }
 
 func TestFR_ALERT_07_L2_04_ThirtyHostsDieAndReturn(t *testing.T) {
+	oneGoroutine(t)
 	w := newWorld(t)
 	for i := range 30 {
 		name := fmt.Sprintf("h%02d", i)
@@ -674,6 +675,7 @@ func TestFR_ALERT_04_L2_TheStreamAndTheEventLogFollowTheIncidents(t *testing.T) 
 }
 
 func TestFR_ALERT_04_L2_10_ARuleWithOneBrokenPairKeepsJudgingTheOthers(t *testing.T) {
+	oneGoroutine(t)
 	w := newWorld(t)
 	w.only("disk_almost_full")
 	for i := range 30 {

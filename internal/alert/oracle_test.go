@@ -527,6 +527,7 @@ func TestFR_ALERT_04_L2_02_TheEngineFollowsTheModelTraces(t *testing.T) {
 }
 
 func TestFR_ALERT_04_L10_1_TheModelTracesHoldForEveryDiskOfAHost(t *testing.T) {
+	oneGoroutine(t)
 	followTheModel(t, []string{"/", "/data"})
 }
 
@@ -537,7 +538,11 @@ func followTheModel(t *testing.T, mounts []string) {
 	}
 	var all []sequence
 	for _, path := range paths {
-		all = append(all, sequences(t, path)...)
+		for i, s := range sequences(t, path) {
+			if !raceBuild || i%8 == 0 || strings.HasSuffix(path, "scenarios.txt") {
+				all = append(all, s)
+			}
+		}
 	}
 	workers := runtime.GOMAXPROCS(0)
 	for w := range workers {

@@ -502,3 +502,22 @@ func TestFR_ALERT_13_FR_BACKUP_05_SwitchingS3OnThroughTheAPIStartsItsOwnClock(t 
 		t.Fatal("no copy for 37 hours and nothing says so")
 	}
 }
+
+func TestFR_BACKUP_05_ANewKeyOrSwitchingS3OnForgetsWhyTheLastCopyFailed(t *testing.T) {
+	w := newBackupWorld(t)
+	w.patch(t, s3Body(w.fakeS3(t), nil), 200)
+	for _, c := range []struct{ body, reason, left string }{
+		{`{"s3_secret_key":"` + testkit.S3SecretKey + `"}`, "s3_secret_needs_reentry", ""},
+		{`{"s3_access_key":"another","s3_secret_key":"` + testkit.S3SecretKey + `"}`, "s3_access_denied", ""},
+		{`{"s3_region":"elsewhere"}`, "disk_full", "disk_full"},
+		{`{"keep_count":5}`, "s3_timeout", "s3_timeout"},
+		{`{"s3_enabled":false}`, "s3_timeout", ""},
+		{`{"s3_enabled":true,"s3_secret_key":"` + testkit.S3SecretKey + `"}`, "s3_access_denied", ""},
+	} {
+		w.exec(t, "UPDATE backup_settings SET last_error = ?, last_error_at = 5", c.reason)
+		w.patch(t, c.body, 200)
+		if got := w.strings(t, "SELECT coalesce(last_error, '') FROM backup_settings")[0]; got != c.left {
+			t.Errorf("%s after %q: %q, want %q", c.body, c.reason, got, c.left)
+		}
+	}
+}
