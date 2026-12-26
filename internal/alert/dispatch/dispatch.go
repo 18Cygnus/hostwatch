@@ -31,6 +31,7 @@ type Suppressor interface {
 
 type Dispatcher struct {
 	Firing func(incidentID string) bool
+	Beat   func()
 
 	muted      map[string]bool
 	db         *sqlitex.DB
@@ -44,7 +45,7 @@ type Dispatcher struct {
 }
 
 func New(db *sqlitex.DB, c clock.Clock, s Suppressor, queued func(), publish func(string, any), log *slog.Logger) *Dispatcher {
-	return &Dispatcher{Firing: func(string) bool { return true }, db: db, clock: c, suppressor: s, queued: queued, publish: publish,
+	return &Dispatcher{Firing: func(string) bool { return true }, Beat: func() {}, db: db, clock: c, suppressor: s, queued: queued, publish: publish,
 		log: log, wake: make(chan struct{}, 1)}
 }
 
@@ -109,17 +110,23 @@ func (d *Dispatcher) Dispatch(ctx context.Context) {
 		return
 	}
 	d.announce(p)
+	healthy := true
 	p.quiet = quietAt(p.NotifySettings, p.now)
 	if err := d.morning(ctx, p); err != nil {
+		healthy = false
 		d.failed(ctx, err)
 	}
 	for _, n := range p.incidents {
 		if err := d.handle(ctx, p, n, p.history[n.ID]); err != nil {
+			healthy = false
 			d.failed(ctx, err, "incident_id", n.ID)
 		}
 	}
 	if p.queued {
 		d.queued()
+	}
+	if healthy {
+		d.Beat()
 	}
 }
 

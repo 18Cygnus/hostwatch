@@ -22,6 +22,7 @@ const (
 	reloadEvery = time.Second
 	freshSpread = 5 * time.Second
 	lateAfter   = 5 * time.Second
+	stuckAfter  = 5 * time.Second
 )
 
 var (
@@ -41,6 +42,7 @@ type Options struct {
 	Log           *slog.Logger
 	Slots         int
 	Judge         Judge
+	Beat          func()
 	InMaintenance func(c storeconfig.Check, at time.Time) bool
 }
 
@@ -48,6 +50,7 @@ type slot struct {
 	check      storeconfig.Check
 	due, ready time.Duration
 	attempt    int
+	lost       bool
 }
 
 type job struct {
@@ -64,15 +67,19 @@ type Scheduler struct {
 	late   clock.Tally
 	failed clock.Tally
 
-	mu      sync.Mutex
-	plan    map[string]*slot
-	probing map[string]bool
-	workers int
+	mu       sync.Mutex
+	plan     map[string]*slot
+	probing  map[string]bool
+	workers  int
+	finished time.Duration
 }
 
 func NewScheduler(ctx context.Context, o Options) *Scheduler {
 	if o.InMaintenance == nil {
 		o.InMaintenance = func(storeconfig.Check, time.Time) bool { return false }
+	}
+	if o.Beat == nil {
+		o.Beat = func() {}
 	}
 	o.Slots = max(o.Slots, 1)
 	return &Scheduler{Options: o, ctx: ctx, jitter: rand.N[time.Duration], wake: make(chan struct{}, 1),
@@ -95,8 +102,10 @@ func (s *Scheduler) Run(ctx context.Context) {
 	defer workers.Wait()
 	var seen uint64
 	for first := true; ctx.Err() == nil; {
+		current := true
 		if commits := s.DB.Hostwatch.Writer.Commits(); first || commits != seen {
 			if err := s.load(ctx, first); err != nil {
+				current = false
 				s.report(ctx, "checks were not read", err)
 			} else {
 				seen, first = commits, false
@@ -104,6 +113,9 @@ func (s *Scheduler) Run(ctx context.Context) {
 		}
 		for _, j := range s.start() {
 			workers.Go(func() { s.work(ctx, j) })
+		}
+		if current && s.moving() {
+			s.Beat()
 		}
 		select {
 		case <-ctx.Done():
@@ -176,6 +188,18 @@ func (s *Scheduler) start() (jobs []job) {
 	return jobs
 }
 
+func (s *Scheduler) moving() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.Timers.Elapsed()
+	for _, sl := range s.plan {
+		if sl.lost || now-max(sl.ready, s.finished) > stuckAfter {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Scheduler) idle() time.Duration {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -191,19 +215,22 @@ func (s *Scheduler) idle() time.Duration {
 func (s *Scheduler) work(ctx context.Context, j job) {
 	result := s.Probe(ctx, SpecOf(j.check))
 	again := !result.OK && result.Error != ICMPNotPermitted && j.attempt < j.check.Retries
+	lost := false
 	if ctx.Err() == nil && !again {
-		if _, err := s.record(ctx, j.check, result, false); err != nil && !errors.Is(err, errStale) && !errors.Is(err, storeconfig.ErrNotFound) {
+		_, err := s.record(ctx, j.check, result, false)
+		lost = err != nil && !errors.Is(err, errStale) && !errors.Is(err, storeconfig.ErrNotFound)
+		if lost {
 			s.report(ctx, "a check result was not stored", err, "check_id", j.check.ID)
 		}
 	}
-	s.finish(j, again)
+	s.finish(j, again, lost)
 }
 
-func (s *Scheduler) finish(j job, again bool) {
+func (s *Scheduler) finish(j job, again, lost bool) {
 	s.mu.Lock()
-	s.workers--
+	now := s.Timers.Elapsed()
+	s.workers, s.finished = s.workers-1, now
 	if sl := s.plan[j.check.ID]; sl == j.slot {
-		now := s.Timers.Elapsed()
 		if again {
 			sl.attempt, sl.ready = j.attempt+1, now+retryGap
 		} else {
@@ -211,7 +238,7 @@ func (s *Scheduler) finish(j job, again bool) {
 			if sl.due += step; sl.due <= now {
 				sl.due += (now-sl.due)/step*step + step
 			}
-			sl.attempt, sl.ready = 0, sl.due
+			sl.attempt, sl.ready, sl.lost = 0, sl.due, lost
 		}
 	}
 	s.mu.Unlock()

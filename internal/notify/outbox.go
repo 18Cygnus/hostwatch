@@ -30,6 +30,7 @@ const (
 	maxInterval   = 24 * time.Hour
 	maxRows       = 1000
 	probeGap      = 10 * time.Second
+	wedgedAfter   = 2 * sendTimeout
 	hubMayBeDown  = "All checks are failing. The hub's own connection may be down."
 )
 
@@ -40,6 +41,8 @@ const morning = "the quiet hours digest"
 var retryDelays = []time.Duration{10 * time.Second, 30 * time.Second, 2 * time.Minute, 10 * time.Minute, 30 * time.Minute}
 
 type Outbox struct {
+	Beat func()
+
 	db      *sqlitex.DB
 	key     secrets.Key
 	client  Client
@@ -54,6 +57,7 @@ type Outbox struct {
 	armed   map[attempt]*wait
 	flying  int
 	trouble clock.Tally
+	faults  int
 }
 
 type attempt struct {
@@ -69,6 +73,7 @@ type wait struct {
 type lane struct {
 	name       string
 	sending    bool
+	since      time.Duration
 	unrecorded *delivery
 	sent       []time.Duration
 	grouped    map[slot]time.Duration
@@ -121,7 +126,7 @@ type incidentChanged struct {
 }
 
 func NewOutbox(db *sqlitex.DB, key secrets.Key, client Client, publish func(string, any), c clock.Clock, log *slog.Logger) *Outbox {
-	return &Outbox{db: db, key: key, client: client, publish: publish, clock: c, log: log,
+	return &Outbox{Beat: func() {}, db: db, key: key, client: client, publish: publish, clock: c, log: log,
 		wake: make(chan struct{}, 1), done: make(chan *delivery), lanes: map[string]*lane{}}
 }
 
@@ -161,7 +166,17 @@ func (o *Outbox) lane(channelID string) *lane {
 	return o.lanes[channelID]
 }
 
+func (o *Outbox) wedged(elapsed time.Duration) bool {
+	for _, l := range o.lanes {
+		if l.sending && elapsed-l.since > wedgedAfter {
+			return true
+		}
+	}
+	return false
+}
+
 func (o *Outbox) troubled(message string, err error) {
+	o.faults++
 	if n := o.trouble.Add(o.clock.Now(), 1); n > 0 {
 		o.log.Error(message, "error", err, "failures", n)
 	}
@@ -199,6 +214,14 @@ type queue struct {
 }
 
 func (o *Outbox) pass(ctx context.Context, elapsed time.Duration) {
+	faults := o.faults
+	o.serveDue(ctx, elapsed)
+	if o.faults == faults && !o.wedged(elapsed) {
+		o.Beat()
+	}
+}
+
+func (o *Outbox) serveDue(ctx context.Context, elapsed time.Duration) {
 	for _, l := range o.lanes {
 		if l.unrecorded != nil {
 			o.record(ctx, l)
@@ -395,11 +418,11 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	if state.dark && len(failing) >= 3 {
 		note = hubMayBeDown
 	}
-	o.send(ctx, l, channel, config, !natural(head), note, batch, state.subjects)
+	o.send(ctx, l, channel, config, !natural(head), note, batch, state.subjects, elapsed)
 }
 
 func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel, config Config, early bool, note string, batch []storemetrics.Queued,
-	subjects map[string]storeconfig.Subject) {
+	subjects map[string]storeconfig.Subject, elapsed time.Duration) {
 	d := &delivery{channel: channel.ID, name: channel.Name, sealed: channel.ConfigEnc, sent: true, early: early, digest: batch[0].Digest,
 		summary: !batch[0].Digest && (slices.ContainsFunc(batch, func(q storemetrics.Queued) bool { return q.GroupKey != batch[0].GroupKey }) ||
 			len(batch) > 1 && batch[0].GroupKey == "")}
@@ -444,7 +467,7 @@ func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel,
 		message = together(messages, d.summary)
 	}
 	message.Note = note
-	l.sending = true
+	l.sending, l.since = true, elapsed
 	o.flying++
 	o.workers.Go(func() { o.deliver(ctx, config, message, d) })
 }

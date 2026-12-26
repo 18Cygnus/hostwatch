@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json/jsontext"
+	"strings"
 
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
@@ -18,6 +19,8 @@ const warnings = `(SELECT json_group_array(w) FROM (
 		AND NOT EXISTS (SELECT 1 FROM alert_rule_channels a JOIN notification_channels c ON c.id = a.channel_id
 			WHERE a.rule_id = r.id AND c.enabled AND c.last_error IS NULL AND NOT c.needs_reentry))
 	UNION ALL SELECT 'backup_stale' WHERE ` + backupStale + `
+	UNION ALL SELECT 'heartbeat_failing' WHERE EXISTS (SELECT 1 FROM hub_settings WHERE heartbeat_url_enc IS NOT NULL AND NOT heartbeat_needs_reentry)
+		AND EXISTS (SELECT 1 FROM metrics.metrics_meta WHERE key = 'heartbeat.last_error')
 	UNION ALL SELECT 'max_hosts_reached' WHERE (SELECT count(*) FROM hosts) >= (SELECT max_hosts FROM hub_settings)))`
 
 const backupStale = `(SELECT enabled AND coalesce(last_success_at, (SELECT created_at FROM hub_settings)) < @now - stale_after_hours * 3600
@@ -28,11 +31,23 @@ type StatusInput struct {
 	Uptime          int64
 	Version         string
 	Insecure, Admin bool
+	Held            string
+	WithoutMetrics  bool
+}
+
+var withoutMetrics = strings.NewReplacer("metrics.metrics_meta", "(SELECT '' AS key, '' AS value, 0 AS updated_at WHERE 0)",
+	"(SELECT page_count FROM pragma_page_count('metrics')) * (SELECT page_size FROM pragma_page_size('metrics'))", "0")
+
+func (in StatusInput) over(query string) string {
+	if in.WithoutMetrics {
+		return withoutMetrics.Replace(query)
+	}
+	return query
 }
 
 func (in StatusInput) args() []any {
 	return []any{sql.Named("now", in.Now), sql.Named("started", in.StartedAt), sql.Named("uptime", in.Uptime), sql.Named("version", in.Version),
-		sql.Named("insecure", in.Insecure), sql.Named("admin", in.Admin)}
+		sql.Named("insecure", in.Insecure), sql.Named("admin", in.Admin), sql.Named("held", in.Held)}
 }
 
 func Warnings(ctx context.Context, tx *sqlitex.Tx, in StatusInput) (list jsontext.Value, err error) {
@@ -41,7 +56,7 @@ func Warnings(ctx context.Context, tx *sqlitex.Tx, in StatusInput) (list jsontex
 
 func HubStatus(ctx context.Context, tx *sqlitex.Tx, in StatusInput) (status jsontext.Value, err error) {
 	at := func(expr string) string { return "strftime(" + rfc3339 + ", " + expr + ", 'unixepoch')" }
-	return status, tx.QueryRowContext(ctx, `SELECT json_object(
+	return status, tx.QueryRowContext(ctx, in.over(`SELECT json_object(
 		'now', `+at("@now")+`, 'version', @version, 'latest_agent_version', @version,
 		'started_at', `+at("@started")+`, 'uptime_seconds', @uptime,
 		'public_url', coalesce(h.public_url, ''), 'https', json(iif(h.public_url GLOB 'https://*', 'true', 'false')),
@@ -55,7 +70,11 @@ func HubStatus(ctx context.Context, tx *sqlitex.Tx, in StatusInput) (status json
 				SELECT 'channel' AS kind, id, name AS label FROM notification_channels WHERE needs_reentry AND @admin
 				UNION ALL SELECT 'backup_s3', NULL, 'S3 backup target' FROM backup_settings WHERE s3_needs_reentry AND @admin
 				UNION ALL SELECT 'heartbeat', NULL, 'Heartbeat URL' FROM hub_settings WHERE heartbeat_needs_reentry AND @admin)))),
-		'heartbeat', json_object('configured', json(iif(h.heartbeat_url_enc IS NULL, 'false', 'true'))),
+		'heartbeat', json_object('configured', json(iif(h.heartbeat_url_enc IS NULL, 'false', 'true')),
+			'skipped_reason', iif(@admin AND h.heartbeat_url_enc IS NOT NULL, nullif(@held, ''), NULL),
+			'last_ok_at', `+at("(SELECT CAST(value AS INTEGER) FROM metrics.metrics_meta WHERE key = 'heartbeat.last_ok')")+`,
+			'last_error', (SELECT value FROM metrics.metrics_meta WHERE key = 'heartbeat.last_error'),
+			'last_error_at', `+at("(SELECT updated_at FROM metrics.metrics_meta WHERE key = 'heartbeat.last_error')")+`),
 		'backup', json_object(
 			'last_run_at', `+at("(SELECT max(started_at) FROM backup_runs)")+`,
 			'last_success_at', `+at("b.last_success_at")+`,
@@ -75,5 +94,5 @@ func HubStatus(ctx context.Context, tx *sqlitex.Tx, in StatusInput) (status json
 				UNION ALL SELECT ts, outcome = 'ok' FROM audit_events WHERE action = 'backup.test_target') ORDER BY at DESC LIMIT 1), 'true', 'false')),
 			'backup_succeeded', json(iif(EXISTS (SELECT 1 FROM backup_runs WHERE status = 'ok'), 'true', 'false'))),
 		'warnings', json(iif(@admin, `+warnings+`, '[]')))
-		FROM hub_settings h JOIN backup_settings b JOIN secret_meta m`, in.args()...).Scan((*[]byte)(&status))
+		FROM hub_settings h JOIN backup_settings b JOIN secret_meta m`), in.args()...).Scan((*[]byte)(&status))
 }

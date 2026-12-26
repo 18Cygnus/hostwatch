@@ -189,17 +189,24 @@ func (v channels) reachable(ctx context.Context, config notify.Config) error {
 	if to == "" {
 		return nil
 	}
+	if no := targetRefusal(ctx, v.guard, to); no != nil {
+		return unusable(no.problem, notify.Issue{Field: field, Code: no.code, Message: no.message})
+	}
+	return nil
+}
+
+func targetRefusal(ctx context.Context, guard outbound, to string) *rejection {
 	ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	defer cancel()
-	err := v.guard.CheckURL(ctx, to)
+	err := guard.CheckURL(ctx, to)
 	var refused *netguard.Error
 	switch {
 	case errors.Is(err, netguard.ErrCredentials):
-		return unusable("target_has_credentials", notify.Issue{Field: field, Code: "invalid_format", Message: "Must not carry a user name or password."})
+		return &rejection{"target_has_credentials", "invalid_format", "Must not carry a user name or password."}
 	case errors.Is(err, netguard.ErrInvalidTarget):
-		return unusable("invalid_config", notify.Issue{Field: field, Code: "invalid_format", Message: "Must be an http or https URL with an ASCII host name or a whole IP address."})
+		return &rejection{"invalid_config", "invalid_format", "Must be an http or https URL with an ASCII host name or a whole IP address."}
 	case errors.As(err, &refused) && refused.Code == netguard.BlockedTarget:
-		return unusable("target_blocked", notify.Issue{Field: field, Code: "invalid_format", Message: "The hub does not connect to this address."})
+		return &rejection{"target_blocked", "invalid_format", "The hub does not connect to this address."}
 	}
 	return nil
 }

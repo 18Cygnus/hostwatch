@@ -105,17 +105,13 @@ func Forget(ctx context.Context, w *sqlitex.Writer, hosts, checks []string) erro
 
 func JobRan(ctx context.Context, w *sqlitex.Writer, job string, at int64) error {
 	return w.Do(ctx, func(tx *sqlitex.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO metrics_meta (key, value, updated_at) VALUES ('job.' || ?1 || '.last_run_at', ?2, ?2)
-			ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`, job, at)
-		return err
+		return setMeta(ctx, tx, "job."+job+".last_run_at", at, at)
 	})
 }
 
 func SetStartupGrace(ctx context.Context, w *sqlitex.Writer, until, now int64) error {
 	return w.Do(ctx, func(tx *sqlitex.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO metrics_meta (key, value, updated_at) VALUES ('startup.grace_until', ?, ?)
-			ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`, until, now)
-		return err
+		return setMeta(ctx, tx, "startup.grace_until", until, now)
 	})
 }
 
