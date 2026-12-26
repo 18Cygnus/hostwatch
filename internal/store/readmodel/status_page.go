@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json/jsontext"
+	"strings"
 
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
@@ -31,6 +32,17 @@ type StatusInput struct {
 	Version         string
 	Insecure, Admin bool
 	Held            string
+	WithoutMetrics  bool
+}
+
+var withoutMetrics = strings.NewReplacer("metrics.metrics_meta", "(SELECT '' AS key, '' AS value, 0 AS updated_at WHERE 0)",
+	"(SELECT page_count FROM pragma_page_count('metrics')) * (SELECT page_size FROM pragma_page_size('metrics'))", "0")
+
+func (in StatusInput) over(query string) string {
+	if in.WithoutMetrics {
+		return withoutMetrics.Replace(query)
+	}
+	return query
 }
 
 func (in StatusInput) args() []any {
@@ -44,7 +56,7 @@ func Warnings(ctx context.Context, tx *sqlitex.Tx, in StatusInput) (list jsontex
 
 func HubStatus(ctx context.Context, tx *sqlitex.Tx, in StatusInput) (status jsontext.Value, err error) {
 	at := func(expr string) string { return "strftime(" + rfc3339 + ", " + expr + ", 'unixepoch')" }
-	return status, tx.QueryRowContext(ctx, `SELECT json_object(
+	return status, tx.QueryRowContext(ctx, in.over(`SELECT json_object(
 		'now', `+at("@now")+`, 'version', @version, 'latest_agent_version', @version,
 		'started_at', `+at("@started")+`, 'uptime_seconds', @uptime,
 		'public_url', coalesce(h.public_url, ''), 'https', json(iif(h.public_url GLOB 'https://*', 'true', 'false')),
@@ -82,5 +94,5 @@ func HubStatus(ctx context.Context, tx *sqlitex.Tx, in StatusInput) (status json
 				UNION ALL SELECT ts, outcome = 'ok' FROM audit_events WHERE action = 'backup.test_target') ORDER BY at DESC LIMIT 1), 'true', 'false')),
 			'backup_succeeded', json(iif(EXISTS (SELECT 1 FROM backup_runs WHERE status = 'ok'), 'true', 'false'))),
 		'warnings', json(iif(@admin, `+warnings+`, '[]')))
-		FROM hub_settings h JOIN backup_settings b JOIN secret_meta m`, in.args()...).Scan((*[]byte)(&status))
+		FROM hub_settings h JOIN backup_settings b JOIN secret_meta m`), in.args()...).Scan((*[]byte)(&status))
 }

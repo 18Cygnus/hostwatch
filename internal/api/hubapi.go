@@ -66,13 +66,18 @@ func (h hubAPI) status(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var out jsontext.Value
-	err = h.db.Hostwatch.Reader.Do(r.Context(), func(tx *sqlitex.Tx) (err error) {
-		now := h.clock.Now()
-		out, err = readmodel.HubStatus(r.Context(), tx, readmodel.StatusInput{Now: now.Unix(), StartedAt: h.started.Unix(),
-			Uptime:  int64(now.Sub(h.started) / time.Second),
-			Version: version.Version, Insecure: InsecurePublicURL(publicURL), Admin: principalOf(r).User.Role == "admin", Held: h.held()})
+	now := h.clock.Now()
+	in := readmodel.StatusInput{Now: now.Unix(), StartedAt: h.started.Unix(), Uptime: int64(now.Sub(h.started) / time.Second),
+		Version: version.Version, Insecure: InsecurePublicURL(publicURL), Admin: principalOf(r).User.Role == "admin", Held: h.held()}
+	read := func(tx *sqlitex.Tx) (err error) {
+		out, err = readmodel.HubStatus(r.Context(), tx, in)
 		return err
-	})
+	}
+	if err = h.db.Hostwatch.Reader.Do(r.Context(), read); err != nil && r.Context().Err() == nil {
+		h.log.Warn("the hub status is shown without metrics.db", "error", err)
+		in.WithoutMetrics = true
+		err = h.db.Hostwatch.Reader.Do(r.Context(), read)
+	}
 	if err != nil {
 		return err
 	}

@@ -1,10 +1,12 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -350,5 +352,39 @@ func TestFR_HUB_05_AnAdminRevokedWhileTheTargetIsCheckedSavesNothing(t *testing.
 	handler.ServeHTTP(rec, r)
 	if rec.Code != 401 || w.strings(t, "SELECT quote(heartbeat_url_enc) FROM hub_settings")[0] != "NULL" {
 		t.Fatal(rec.Code, rec.Body)
+	}
+}
+
+func TestFR_HUB_14_B4_07_TheStatusStillSaysWhyWhenMetricsCannotBeRead(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	url, _, _ := w.receiver(t)
+	w.patch(t, admin, `{"heartbeat_url":"`+url+`"}`)
+	w.held.Store("database_failing")
+	var file string
+	if err := w.db.Metrics.Writer.Do(context.Background(), func(tx *sqlitex.Tx) error {
+		return tx.QueryRow("SELECT file FROM pragma_database_list WHERE name = 'main'").Scan(&file)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{file, file + "-wal"} {
+		info, err := os.Stat(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, bytes.Repeat([]byte{0xA5}, int(info.Size())), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.db.Metrics.Reader.Do(context.Background(), func(tx *sqlitex.Tx) error {
+		var n int
+		return tx.QueryRow("SELECT count(*) FROM metrics_meta").Scan(&n)
+	}); err == nil {
+		t.Fatal("metrics.db is still readable, the test damages nothing")
+	}
+	status := into[map[string]any](t, w.call(t, "/api/v1/hub/status", request{method: "GET", as: admin}), 200)
+	beat := status["heartbeat"].(map[string]any)
+	if beat["skipped_reason"] != "database_failing" || beat["configured"] != true || beat["last_ok_at"] != nil {
+		t.Fatal(beat)
 	}
 }
