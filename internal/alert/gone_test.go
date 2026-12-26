@@ -30,6 +30,7 @@ func oneGoneDisk(t *testing.T) (*world, *simHost) {
 
 func (w *world) reopenClosed() {
 	w.t.Helper()
+	w.clock.Advance(time.Second)
 	ctx := context.Background()
 	id := w.column("SELECT id FROM incidents")[0]
 	if err := w.db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
@@ -37,7 +38,10 @@ func (w *world) reopenClosed() {
 		if err != nil {
 			return err
 		}
-		return storeconfig.ReopenIncident(ctx, tx, i, w.clock.Now())
+		if err := storeconfig.ReopenIncident(ctx, tx, i, w.clock.Now()); err != nil {
+			return err
+		}
+		return storeconfig.AddIncidentEvent(ctx, tx, id, w.closing("", "reopened"))
 	}); err != nil {
 		w.t.Fatal(err)
 	}
@@ -136,6 +140,21 @@ func TestFR_ALERT_05_L10_6_AReopenedIncidentOfAGoneDiskDoesNotSayThatItIsClosed(
 	w.wait(time.Minute)
 	w.want("SELECT status || ' ' || lede FROM incidents", "open /data on web is above 90% used.")
 	w.wait(23 * time.Hour)
+	w.want(ends, "open - 0")
+	w.wait(2 * time.Hour)
+	w.want(ends, "resolved out_of_scope 0")
+}
+
+func TestFR_ALERT_05_L10_6_AReopenedIncidentOfAGoneDiskHasADayOfItsOwn(t *testing.T) {
+	t.Parallel()
+	w, _ := oneGoneDisk(t)
+	w.wait(20 * time.Hour)
+	w.resolve("disk_almost_full", "web")
+	w.wait(3 * time.Hour)
+	w.reopenClosed()
+	w.wait(12 * time.Hour)
+	w.restart()
+	w.wait(11 * time.Hour)
 	w.want(ends, "open - 0")
 	w.wait(2 * time.Hour)
 	w.want(ends, "resolved out_of_scope 0")

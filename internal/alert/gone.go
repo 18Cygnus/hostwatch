@@ -2,6 +2,7 @@ package alert
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,12 +31,13 @@ func (e *Engine) expireDisks(p *pass) {
 		if _, covered := p.covered[i.Key]; !ofDisk || h == nil || !covered {
 			continue
 		}
+		since := i.ID + "@" + strconv.FormatInt(p.view.Reopened[i.ID], 10)
 		reporting := h.Latest != nil && e.online(h, p.now)
 		if reporting && slices.ContainsFunc(e.hosts[id].disks, func(d proto.Disk) bool { return d.Mount == mount }) {
-			back = back || e.unseen[i.ID] > 0
+			back = back || e.unseen[since] > 0
 			continue
 		}
-		unseen := e.unseen[i.ID]
+		unseen := e.unseen[since]
 		if reporting {
 			unseen += p.now - e.before
 		}
@@ -46,7 +48,7 @@ func (e *Engine) expireDisks(p *pass) {
 			}
 			e.failed(p.ctx, "alert of a gone disk not closed", err, "incident_id", i.ID)
 		}
-		kept[i.ID] = unseen
+		kept[since] = unseen
 	}
 	e.unseen = kept
 	if !back && p.now-e.unseenSaved < saveUnseen {
