@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Backups: once set up, the hub copies its configuration database every night at 03:00 (in the hub's time zone) into `backups/` in the data folder and keeps the newest 14 nightly ones, and 14 of the others apart from them. It also makes one before an upgrade that changes the database, and does not upgrade when that backup fails. The master key is not in a backup, and there is no restore command yet.
+- Backups through the API: list them, back up now, check an archive, download it (signed-in admin only) and change the settings. The Backups page is not in this version yet, and neither is copying to S3.
 - Heartbeat: the hub calls a URL of your choice every 60 seconds while it can still raise and send alerts, so a service outside tells you when it stops. There is no screen for it yet; see [Heartbeat](docs/deploy/hub.md#heartbeat).
 - **Disk will fill** now works: the hub forecasts each mount every minute, alerts when a disk that keeps growing will be full within hours or has almost no space left, and the Disk card says when.
 - **Mute** a rule, a host or one incident for 1 hour, 4 hours, until 08:00 tomorrow or a time of your choice, through the API (the screen has no button yet). Nothing is sent about a muted alert. When the last mute ends you get one message if the problem is still there, and one recovery if you had heard of the problem and it ended meanwhile.

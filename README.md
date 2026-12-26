@@ -8,7 +8,7 @@ The current version is `0.1.0-alpha.2`. You can install a hub, add servers, watc
 
 **Not there yet:**
 
-- **No automatic backups and no restore button.** Copy the two hub folders yourself, see [backing up by hand](docs/deploy/hub.md#backing-up-by-hand).
+- **No automatic backups in 0.1.0-alpha.2, and no restore command yet.** Nightly backups start with the next release; restoring them follows ([pull request #34](https://github.com/18Cygnus/hostwatch/pull/34)). Until then, copy the two hub folders yourself, see [backing up by hand](docs/deploy/hub.md#backing-up-by-hand).
 - **Nothing tells you when the hub itself stops.** A [heartbeat](docs/deploy/hub.md#heartbeat) comes with the next release; until then, watch `https://your-hub/healthz` from somewhere else.
 - No mute, maintenance windows or quiet hours.
 - No full Settings screen and no screen for accounts: invite people and change them through the API. A lost password is set on the hub machine.
