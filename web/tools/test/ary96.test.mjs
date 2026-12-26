@@ -575,3 +575,15 @@ test('FR_HOST_02 ARY96_I5 the command of someone turned viewer is shown as revok
   await until(() => a.text('#ah-wait').includes('This command was revoked'), 'the end of the wait');
   assert.equal(a.$('#ah-copy').hidden, true);
 });
+
+test('FR_AUTH_02 ARY96_I4 the palette and the More sheet of one account are not left open for the next', async (t) => {
+  for (const [show, shown] of [['openCmdk()', 'cmdkOpen()'], ['openMobileSheet()', 'msheetOpen()']]) {
+    const a = await at(t, 'Add host');
+    a.app.run(show);
+    a.hub.signedIn = false;
+    a.hub.push('bye', {});
+    await until(() => a.gateShown(), 'the sign-in page');
+    assert.equal(a.app.run(shown), false);
+    assert.equal(!!a.$('.app').inert, false);
+  }
+});

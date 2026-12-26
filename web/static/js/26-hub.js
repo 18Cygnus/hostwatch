@@ -40,7 +40,7 @@ function paintStore(){
   AL.quiet = !!s.settings?.quiet_enabled;
   ONBOARDING = CAN_WRITE && !s.me?.user.onboarding_dismissed_at ? s.hub?.onboarding ?? null : null;
   stepsSeen &&= !!s.me;
-  if (!s.me && TEAM.name){ closeModal({instant: true}); AL.draft = null; S.q = ''; }
+  if (!s.me && TEAM.name){ closeModal({instant: true}); closeCmdk(false); closeMobileSheet({instant: true}); AL.draft = null; S.q = ''; }
   const openHost = currentOpenHost(), deleted = openHost && s.phase === 'ready' && !s.hosts.has(openHost) ? nameOf(openHost) : '';
   HOSTS.splice(0, HOSTS.length, ...[...s.hosts.values()].map(h => hostRow(h, {now: hubNow, zone})));
   RECENT.splice(0, RECENT.length, ...s.events.map(e => eventRow(e, zone)));
