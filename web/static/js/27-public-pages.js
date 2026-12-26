@@ -331,7 +331,8 @@ function systemBanners({phase, hub, me, settings, offset, connection}){
   const unreadable = admin ? hub.secrets?.needs_reentry ?? [] : [];
   if (admin && !PENDING.has('backups') && hub.backup?.last_status === 'failed') banners.push(['warn', 'The last backup failed.', 'Check the backup target and the hub log, then run a backup.']);
   const held = WITHHELD[hub.heartbeat?.skipped_reason];
-  if (held) banners.push(['crit', 'The hub is holding back its heartbeat.', `${held} The heartbeat service will report the hub as down until this is fixed; the hub log says more.`]);
+  const until = hub.heartbeat?.skipped_reason === 'restarted_repeatedly' ? 'it has run for 5 minutes without another restart' : 'this is fixed';
+  if (held) banners.push(['crit', 'The hub is holding back its heartbeat.', `${held} The heartbeat service will report the hub as down until ${until}; the hub log says more.`]);
   if (unreadable.length) banners.unshift(['crit', 'Saved secrets cannot be read.', `The encryption key is missing or changed. Restore the old master.key and restart the hub, or enter these again: ${unreadable.map(s => s.label).join(', ')}.`]);
   if (admin && now - Date.parse(hub.restored_at) < 7 * 86400000)
     banners.push(['warn', `Restored from a backup on ${new Intl.DateTimeFormat('en-GB', {timeZone: zone, day: 'numeric', month: 'short'}).format(Date.parse(hub.restored_at))}.`, 'Credentials revoked after that backup may be active again. Review users, API tokens and hosts.']);
