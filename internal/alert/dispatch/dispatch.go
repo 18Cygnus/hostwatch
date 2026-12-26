@@ -357,7 +357,7 @@ func owed(n storeconfig.Notifiable, history []storemetrics.Earlier) []string {
 	}
 	return slices.DeleteFunc(slices.Clone(n.Channels), func(channel string) bool {
 		if !slices.Contains(n.Told, channel) || slices.ContainsFunc(history, func(e storemetrics.Earlier) bool {
-			return e.ChannelID == channel && e.Digest && e.State == "sent" && e.SentAt >= n.ResolvedAt
+			return e.ChannelID == channel && e.Digest && e.State == "sent" && e.SentAt > n.ResolvedAt
 		}) {
 			return true
 		}

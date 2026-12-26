@@ -106,6 +106,7 @@ type delivery struct {
 	early         bool
 	sent, summary bool
 	digest        bool
+	read          int64
 	noted, void   bool
 	result        Result
 	failure       error
@@ -207,6 +208,7 @@ func (o *Outbox) recall(ctx context.Context, elapsed time.Duration) {
 }
 
 type queue struct {
+	read     int64
 	channels []storeconfig.Channel
 	subjects map[string]storeconfig.Subject
 	interval time.Duration
@@ -257,7 +259,7 @@ func (o *Outbox) serveDue(ctx context.Context, elapsed time.Duration) {
 	if len(waiting) == 0 {
 		return
 	}
-	var state queue
+	state := queue{read: now}
 	if err := o.db.Hostwatch.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
 		if state.channels, err = storeconfig.Channels(ctx, tx, ""); err != nil {
 			return err
@@ -418,12 +420,12 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	if state.dark && len(failing) >= 3 {
 		note = hubMayBeDown
 	}
-	o.send(ctx, l, channel, config, !natural(head), note, batch, state.subjects, elapsed)
+	o.send(ctx, l, channel, config, !natural(head), note, batch, state, elapsed)
 }
 
 func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel, config Config, early bool, note string, batch []storemetrics.Queued,
-	subjects map[string]storeconfig.Subject, elapsed time.Duration) {
-	d := &delivery{channel: channel.ID, name: channel.Name, sealed: channel.ConfigEnc, sent: true, early: early, digest: batch[0].Digest,
+	state queue, elapsed time.Duration) {
+	d := &delivery{channel: channel.ID, name: channel.Name, sealed: channel.ConfigEnc, sent: true, early: early, digest: batch[0].Digest, read: state.read,
 		summary: !batch[0].Digest && (slices.ContainsFunc(batch, func(q storemetrics.Queued) bool { return q.GroupKey != batch[0].GroupKey }) ||
 			len(batch) > 1 && batch[0].GroupKey == "")}
 	var messages []Message
@@ -462,7 +464,7 @@ func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel,
 	message := messages[0]
 	switch {
 	case d.digest:
-		message = overnight(messages, d.rows, subjects)
+		message = overnight(messages, d.rows, state.subjects)
 	case len(messages) > 1:
 		message = together(messages, d.summary)
 	}
@@ -609,8 +611,12 @@ func (o *Outbox) record(ctx context.Context, l *lane) {
 	}
 	if !d.void {
 		if err := o.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+			said := now.Unix()
+			if d.digest {
+				said = d.read
+			}
 			for _, r := range d.rows {
-				if err := storemetrics.Settle(ctx, tx, r.ID, r.Settlement, now.Unix()); err != nil {
+				if err := storemetrics.Settle(ctx, tx, r.ID, r.Settlement, said); err != nil {
 					return err
 				}
 			}

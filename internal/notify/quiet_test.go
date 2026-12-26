@@ -301,3 +301,19 @@ func TestFR_ALERT_10_S4_AnAlertRaisedToWakeWhileTheDigestIsRetriedRings(t *testi
 		t.Error(got)
 	}
 }
+
+func TestFR_ALERT_10_S3_ARecoveryWhileTheDigestIsOnItsWayIsStillSaid(t *testing.T) {
+	s := newQuietSender(t)
+	incident := s.fire(diskFull, "web", "disk")
+	s.until(7*time.Hour + 59*time.Minute)
+	s.net.during = func(string, string) {
+		s.net.during = nil
+		s.clock.jump(2 * time.Second)
+		s.config("UPDATE incidents SET status = 'resolved', resolved_at = ?, resolve_reason = 'recovered', next_repeat_at = NULL WHERE id = ?",
+			s.clock.Now().Unix(), incident)
+		s.clock.jump(time.Second)
+	}
+	s.until(8*time.Hour + 15*time.Second)
+	s.elapse(3*time.Minute, time.Second)
+	want(t, "messages", titlesOf(s.sent()), []string{"1 alert during quiet hours", "Recovered: disk"})
+}
