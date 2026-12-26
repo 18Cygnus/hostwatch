@@ -1,5 +1,3 @@
 package api
 
-var pending = []string{
-	"testBackupTarget",
-}
+var pending = []string{}

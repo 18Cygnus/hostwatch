@@ -4922,9 +4922,9 @@ paths:
       - backups
       summary: Test a backup target
       description: |-
-        Writes, reads and deletes a small probe object. Accepts an unsaved S3 draft. The endpoint follows the target policy.
+        Writes, reads and deletes a small probe object. Accepts an unsaved S3 draft. The endpoint follows the target policy. A draft that changes the endpoint or the bucket of a stored target must carry the secret key.
 
-        Specific error codes: `target_blocked`, `secret_needs_reentry`.
+        Specific error codes: `target_blocked`, `secret_needs_reentry`, `secret_required`.
       requestBody:
         required: true
         content:
@@ -4972,6 +4972,7 @@ paths:
       x-hw-error-codes:
       - target_blocked
       - secret_needs_reentry
+      - secret_required
   /api/v1/backups/{backup_id}:
     get:
       operationId: getBackup

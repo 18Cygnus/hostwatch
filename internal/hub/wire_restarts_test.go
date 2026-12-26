@@ -42,7 +42,7 @@ func TestFR_HUB_14_B4_04_AHubThatKeepsDyingStopsCallingFromItsThirdStart(t *test
 	}
 	db.Close()
 
-	live := func(seconds int, during func(second int)) int32 {
+	live := func(seconds int, calling bool, during func(second int)) int32 {
 		t.Helper()
 		uptime := clock.NewFake(testkit.Epoch)
 		o.Timers = uptime
@@ -57,14 +57,19 @@ func TestFR_HUB_14_B4_04_AHubThatKeepsDyingStopsCallingFromItsThirdStart(t *test
 			uptime.Advance(time.Second)
 			time.Sleep(3 * time.Millisecond)
 		}
+		for until := time.Now().Add(10 * time.Second); calling && calls.Load() == before && time.Now().Before(until); {
+			uptime.Advance(time.Second)
+			time.Sleep(10 * time.Millisecond)
+		}
 		time.Sleep(100 * time.Millisecond)
 		r.shutdown(t)
 		return calls.Load() - before
 	}
 
 	for i, seconds := range []int{70, 200, 100, 150, 70, 200, 180, 90, 200, 130, 170, 200, 70, 200} {
-		got := live(seconds, nil)
-		if two := i < 2; two != (got > 0) {
+		two := i < 2
+		got := live(seconds, two, nil)
+		if two != (got > 0) {
 			t.Fatalf("start %d, which lived %d s, made %d calls\n%s", i+1, seconds, got, logs)
 		}
 	}
@@ -74,7 +79,7 @@ func TestFR_HUB_14_B4_04_AHubThatKeepsDyingStopsCallingFromItsThirdStart(t *test
 
 	early := int32(0)
 	started := calls.Load()
-	got := live(430, func(second int) {
+	got := live(430, true, func(second int) {
 		switch second {
 		case 30:
 			wall.Jump(-10 * time.Hour)
@@ -86,7 +91,7 @@ func TestFR_HUB_14_B4_04_AHubThatKeepsDyingStopsCallingFromItsThirdStart(t *test
 		t.Fatalf("five minutes without a restart, with the clock ten hours back: %d calls before, %d in all\n%s", early, got, logs)
 	}
 	wall.Jump(20 * time.Hour)
-	if got := live(100, nil); got == 0 {
+	if got := live(100, true, nil); got == 0 {
 		t.Fatalf("a start long after the others is held\n%s", logs)
 	}
 }

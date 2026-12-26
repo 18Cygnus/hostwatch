@@ -44,7 +44,8 @@ func UnsettledBackups(ctx context.Context, tx *sqlitex.Tx) ([]BackupRun, error) 
 }
 
 func BackupNameListed(ctx context.Context, tx *sqlitex.Tx, name string) (listed bool, err error) {
-	err = tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM backup_runs WHERE substr(local_path, -length(?1)) = ?1)", name).Scan(&listed)
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM backup_runs
+		WHERE substr(local_path, -length(?1)) = ?1 OR substr(s3_key, -length(?1)) = ?1)`, name).Scan(&listed)
 	return listed, err
 }
 
@@ -72,8 +73,7 @@ func BackupFailed(ctx context.Context, tx *sqlitex.Tx, id, code string, now int6
 	if _, err := tx.ExecContext(ctx, "UPDATE backup_runs SET status = 'failed', error = ?, finished_at = ? WHERE id = ?", code, now, id); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, "UPDATE backup_settings SET last_error = ?, last_error_at = ?", code, now)
-	return err
+	return BackupError(ctx, tx, code, now)
 }
 
 func ScheduledBackups(ctx context.Context, tx *sqlitex.Tx, from, to int64) (done, attempts int, err error) {
@@ -84,16 +84,25 @@ func ScheduledBackups(ctx context.Context, tx *sqlitex.Tx, from, to int64) (done
 
 type KeptBackup struct {
 	ID, Trigger, AppVersion, Path string
+	Size                          int64
 	SchemaVersion                 int
 	Held, Unusable                bool
 }
 
 func KeptBackups(ctx context.Context, tx *sqlitex.Tx) ([]KeptBackup, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT b.id, b.trigger, b.app_version, b.local_path, b.schema_version,
+	return keptBackups(ctx, tx, "local_path", "b.local_deleted_at IS NULL")
+}
+
+func RemoteBackups(ctx context.Context, tx *sqlitex.Tx) ([]KeptBackup, error) {
+	return keptBackups(ctx, tx, "s3_key", "TRUE")
+}
+
+func keptBackups(ctx context.Context, tx *sqlitex.Tx, column, where string) ([]KeptBackup, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT b.id, b.trigger, b.app_version, b.`+column+`, b.size_bytes, b.schema_version,
 		b.trigger = 'pre_upgrade' AND NOT EXISTS (SELECT 1 FROM backup_runs s WHERE s.trigger = 'scheduled'
 			AND s.status = 'ok' AND s.error IS NOT 'verify_failed' AND s.schema_version > b.schema_version),
 		b.error IS 'verify_failed'
-		FROM backup_runs b WHERE b.status = 'ok' AND b.local_deleted_at IS NULL AND b.local_path IS NOT NULL ORDER BY b.rowid DESC`)
+		FROM backup_runs b WHERE b.status = 'ok' AND b.`+column+` IS NOT NULL AND `+where+` ORDER BY b.rowid DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +110,7 @@ func KeptBackups(ctx context.Context, tx *sqlitex.Tx) ([]KeptBackup, error) {
 	var out []KeptBackup
 	for rows.Next() {
 		var k KeptBackup
-		if err := rows.Scan(&k.ID, &k.Trigger, &k.AppVersion, &k.Path, &k.SchemaVersion, &k.Held, &k.Unusable); err != nil {
+		if err := rows.Scan(&k.ID, &k.Trigger, &k.AppVersion, &k.Path, &k.Size, &k.SchemaVersion, &k.Held, &k.Unusable); err != nil {
 			return nil, err
 		}
 		out = append(out, k)
@@ -124,7 +133,11 @@ func ForgetBackupFile(ctx context.Context, tx *sqlitex.Tx, id string) error {
 }
 
 func BackupRunByID(ctx context.Context, tx *sqlitex.Tx, id string) (BackupRun, error) {
-	runs, err := queryBackupRuns(ctx, tx, "WHERE b.id = ?", id)
+	return oneBackupRun(ctx, tx, "WHERE b.id = ?", id)
+}
+
+func oneBackupRun(ctx context.Context, tx *sqlitex.Tx, where string, args ...any) (BackupRun, error) {
+	runs, err := queryBackupRuns(ctx, tx, where, args...)
 	if err == nil && len(runs) == 0 {
 		err = ErrNotFound
 	}
@@ -140,7 +153,8 @@ func BackupRuns(ctx context.Context, tx *sqlitex.Tx, beforeStarted int64, before
 }
 
 func RecordVerification(ctx context.Context, tx *sqlitex.Tx, id string, good bool, now int64) error {
-	_, err := tx.ExecContext(ctx, `UPDATE backup_runs SET verified_at = iif(?1, ?2, NULL), error = iif(?1, NULL, 'verify_failed') WHERE id = ?3`,
+	_, err := tx.ExecContext(ctx, `UPDATE backup_runs SET verified_at = iif(?1, ?2, NULL),
+		error = iif(?1, nullif(error, 'verify_failed'), 'verify_failed') WHERE id = ?3`,
 		good, now, id)
 	return err
 }

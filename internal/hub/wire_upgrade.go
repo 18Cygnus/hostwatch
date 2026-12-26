@@ -6,6 +6,8 @@ import (
 
 	"github.com/18cygnus/hostwatch/internal/api"
 	"github.com/18cygnus/hostwatch/internal/backup"
+	"github.com/18cygnus/hostwatch/internal/netguard"
+	"github.com/18cygnus/hostwatch/internal/secrets"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
@@ -15,8 +17,9 @@ func upgradeBackup(o Options) func(context.Context, sqlitex.File) error {
 	}
 }
 
-func wireBackup(ctx context.Context, db *sqlitex.DB, stream map[string]http.Handler, o Options) *backup.Service {
+func wireBackup(ctx context.Context, db *sqlitex.DB, key secrets.Key, guard *netguard.Guard, stream map[string]http.Handler, o Options) *backup.Service {
 	s := backup.New(db.Hostwatch, o.Config.DataDir, o.Clock, o.Log)
+	s.Key, s.Outbound = key, guard
 	publish := stream["getStream"].(*api.Feed).Publish
 	s.Changed = func() { publish("hub.status_changed", struct{}{}) }
 	o.background.Go(func() { s.Run(ctx, o.Timers) })
