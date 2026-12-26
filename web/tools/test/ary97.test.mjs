@@ -329,3 +329,19 @@ test('FR_INC_05 ARY97_5 an acknowledged alert is not called still open beside th
   assert.equal(said('open'), 'disk 85%, alert still open');
   assert.equal(said('ack'), 'disk 85%, acknowledged');
 });
+
+test('FR_INC_05 ARY97_1 the words in bold are the ones that hold now', async (t) => {
+  const { app, call } = await words(t);
+  const bold = (i, host, result) => {
+    const box = app.document.createElement('p');
+    box.innerHTML = String(call('incidentSentence', i, host, result, NOW));
+    return box.querySelector('b.num')?.textContent;
+  };
+  const check = incident('3', { rule: { kind: 'check_failing' }, check: { id: 'chk_web', name: 'web' }, metric_key: 'check_latency_ms', lede: 'https://example.test: no answer in time, 2 checks in a row.', current_at: ago(1), clear_count: 2 });
+  assert.equal(bold(check), 'Still failing');
+  assert.equal(bold(check, undefined, { ts: ago(0), ok: true, latency_ms: 230 }), 'The last check passed');
+  assert.equal(bold(disk(), online()), '85% used');
+  assert.equal(bold(disk({ current_value: 92.4 }), online()), '92.4%');
+  assert.equal(bold(incident('2', { rule: { kind: 'host_offline' }, metric_key: 'heartbeat', current_at: ago(130) }), { presence: { state: 'offline' } }), '2 h 10 min');
+  assert.equal(bold(incident('4', { rule: { kind: 'cert_expiry' }, metric_key: 'tls_days_left', current_value: 5, current_at: ago(1) })), '5 days left on the certificate');
+});

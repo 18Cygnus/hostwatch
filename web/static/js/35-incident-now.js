@@ -81,8 +81,8 @@ const NOW_TEXT = {
     if (read.at == null) return null;
     const clears = i.clear_count ? ` It clears after ${counted(i.clear_count, 'check')} in a row ${i.clear_count === 1 ? 'passes' : 'pass'}.` : '';
     const opened = ` When this opened, ${i.lede}`;
-    return read.value == null ? ['Still failing', ` at ${whenText(read.at)}.${clears}${opened}`]
-      : ['The last check passed', ` in ${read.value} ms.${clears}${opened}`];
+    return read.value == null ? ['', 'Still failing', ` at ${whenText(read.at)}.${clears}${opened}`]
+      : ['', 'The last check passed', ` in ${read.value} ms.${clears}${opened}`];
   },
   cert_expiry(i, host, read){
     const opened = i.observed_value == null ? '' : i.observed_value < 0 ? 'It had expired when this opened' : `It had ${counted(i.observed_value, 'day')} left when this opened`;
