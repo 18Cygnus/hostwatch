@@ -123,7 +123,7 @@ function repaint(el, value){
   const next = document.createElement('template');
   setHTML(next, value);
   const made = next.content.firstElementChild;
-  if (made && made.outerHTML !== el.outerHTML) el.replaceWith(made);
+  if (made && !made.isEqualNode(el)) el.replaceWith(made);
 }
 function paintIncidentNow(){
   if (DEMO) return;
