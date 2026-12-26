@@ -63,7 +63,7 @@ const machine = /s3_|http_|_|GKTEST/;
 
 test('FR_BACKUP_05 U8b_K3 every code a copy can end with has a sentence of its own on the page, and no other', async (t) => {
   const a = await open(t, { settings: on });
-  assert.deepEqual(a.app.run('Object.keys(S3_FAILURES).sort().join()').split(','), [...copyCodes(), 'verify_failed'].sort());
+  assert.deepEqual(a.app.run('Object.keys(S3_FAILURES).sort().join()').split(','), [...copyCodes(), 'verify_failed', 'delete_denied'].sort());
 });
 
 test('AC_SEC_22 U8b_K3 a failed copy says why and what to do, and the backup on the hub still reads as done', async (t) => {
@@ -90,7 +90,7 @@ test('AC_SEC_22 U8b_K3 a failed copy says why and what to do, and the backup on 
 test('AC_SEC_22 U8b_K3 old copies that could not be removed are said beside the copy that arrived', async (t) => {
   const a = await open(t, { settings: on, runs: [copied('1')] });
   for (const code of copyCodes()) {
-    const why = a.app.run(`S3_FAILURES[${JSON.stringify(code)}][0]`);
+    const why = a.app.run(`S3_FAILURES[${JSON.stringify(code === 'access_denied' ? 'delete_denied' : code)}][0]`);
     a.hub.backup = { ...a.hub.backup, ...lastError(`s3_retention_${code}`) };
     a.changed();
     await until(() => copy(a).includes(`Old copies could not be removed from S3: ${why}.`), `${code}: ${copy(a)}`);
@@ -321,4 +321,10 @@ test('FR_BACKUP_05 U8b_K3 a backup whose file is gone is not said to be tried ag
   const a = await open(t, { settings: lastError('s3_timeout'), runs: [broke('1', 'timeout', { downloadable: false })] });
   assert.match(copy(a), /^The copy to S3 failed: the storage did not answer\./);
   assert.doesNotMatch(copy(a), /tries again/);
+});
+
+test('FR_BACKUP_05 U8b_K3 a delete the storage refuses is not answered with a new key', async (t) => {
+  const a = await open(t, { settings: lastError('s3_retention_access_denied'), runs: [copied('1')] });
+  assert.match(copy(a), /Old copies could not be removed from S3: the storage refused to delete them\. Let the key delete in this bucket\./);
+  assert.doesNotMatch(copy(a), /key ID|Switch S3 on again/);
 });

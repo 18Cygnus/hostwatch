@@ -25,6 +25,7 @@ const S3_FAILURES = {
   bucket_not_found: ['the storage has no bucket of that name', 'Check the bucket name, or create the bucket on the storage.'],
   clock_skew: ['the clock of the hub or of the storage is wrong', 'Set both clocks to the right time.'],
   connect_failed: S3_NO_ANSWER,
+  delete_denied: ['the storage refused to delete them', 'Let the key delete in this bucket.'],
   dns_failed: ['the name of the storage was not found', 'Check the address, and that the hub machine can look the name up.'],
   failed: ['it did not go through', 'Read the hub log.'],
   folder_missing: ['the backup folder of the hub does not answer', 'Connect its disk or network share again.'],
@@ -131,7 +132,7 @@ function copyState(){
   const retention = said.startsWith('s3_retention_') ? said.slice(13) : '', waits = settings.s3_needs_reentry;
   const failed = waits ? 'secret_needs_reentry' : tried?.s3_status === 'failed' && (tried.error === 'verify_failed' ? tried === pastRuns().find(r => r.status === 'ok') : said) ? tried.error.replace(/^s3_/, '') : '';
   const old = hub?.backup?.stale && (!copy || hubNow() - Date.parse(copy.finished_at) > settings.stale_after_hours * 3600000), stale = old && onlyS3Stale(hub);
-  const [why, step] = S3_FAILURES[failed || retention] ?? S3_FAILURES.failed;
+  const [why, step] = S3_FAILURES[failed || retention.replace('access_denied', 'delete_denied')] ?? S3_FAILURES.failed;
   if (failed || stale){
     const when = failed && said.startsWith('s3_') && !retention ? `Tried ${backupSaid(settings.last_error_at)}. ` : '';
     const next = waits ? ' Until then nothing is copied.' : !failed || !tried.downloadable || S3_FAILURES[failed] === S3_DAMAGED ? '' : ' The hub tries again on its own.';
