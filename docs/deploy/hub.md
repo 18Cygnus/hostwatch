@@ -203,27 +203,7 @@ The hub calls only while it can still do its job: in the last 2 minutes the aler
 
 With [healthchecks.io](https://healthchecks.io), which has a free plan: add a check with a period of 1 minute and a grace time of 10 minutes (longer than the 5 minutes a hub waits after repeated starts), set how it reaches you, and copy its ping URL. A Push monitor of [Uptime Kuma](https://github.com/louislam/uptime-kuma) on a machine somewhere else works too.
 
-The URL is a secret: whoever has it can keep the check green while your hub is down. The hub encrypts it and never shows it again. This version has no field for it, so save it with `curl`, as an admin. `HUB` is the public URL.
-
-```sh
-HUB=https://hub.example.net
-EMAIL=you@example.net
-read -r -s -p 'Password: ' PASSWORD; echo
-read -r -s -p 'Heartbeat URL: ' URL; echo
-PASSWORD=$(printf '%s' "$PASSWORD" | sed 's/[\\"]/\\&/g')
-printf '{"email":"%s","password":"%s"}' "$EMAIL" "$PASSWORD" |
-  curl -sS -D headers -o login -H "Origin: $HUB" -H 'Content-Type: application/json' -d @- "$HUB/api/v1/auth/login"
-as_admin() {
-  curl -sS -H "Origin: $HUB" -H 'Content-Type: application/json' \
-    -H "Cookie: $(sed -n 's/^set-cookie: \([^;]*\).*/\1/Ip' headers)" \
-    -H "X-CSRF-Token: $(sed -n 's/.*"csrf_token":"\([^"]*\)".*/\1/p' login)" "$@"
-}
-printf '{"heartbeat_url":"%s"}' "$URL" | as_admin -X PATCH -d @- "$HUB/api/v1/hub/settings"
-as_admin -X POST "$HUB/api/v1/hub/heartbeat/test"
-rm headers login
-```
-
-The last command calls the URL once and prints the outcome. Send `{"heartbeat_url":null}` to remove it. Then stop the hub for fifteen minutes and check that the message reaches your phone.
+The URL is a secret: whoever has it can keep the check green while your hub is down. The hub encrypts it and never shows it again. To save it, open **Alert rules**, then **Channels**, press **Add URL** under Heartbeat and paste it. **Send test** calls it once and shows the outcome. **Change URL** replaces or removes it. Then stop the hub for fifteen minutes and check that the message reaches your phone.
 
 A receiver on a private or Tailscale address needs [private addresses](#checks-on-your-own-network) to be allowed.
 
