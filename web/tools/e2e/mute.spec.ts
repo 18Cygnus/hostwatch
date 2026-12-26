@@ -227,7 +227,7 @@ test('FR_ALERT_09 FR_ALERT_10 FR_HUB_05 U6b_3 U6b_4 U6b_5 maintenance, quiet hou
   await shot(page, '1440-window-form');
   await page.locator('#mw-save').click();
   await expect(page.locator('.a-win')).toContainText(/Nightly freeze.*Every week, without a break.*On now.*with no end/);
-  await expect(page.locator('#astat')).toContainText(/1 muted/);
+  await expect(page.locator('#astat')).toContainText(/1 window on/);
   await page.goto(`/#/incidents/${incident}`);
   await expect(page.locator('.actbar .held')).toContainText('Maintenance “Nightly freeze” holds notifications and never ends.');
   await page.goto('/#/alerts');

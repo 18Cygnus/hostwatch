@@ -57,8 +57,9 @@ function hubMaintHTML(){
 }
 function hubMutedCountHTML(){
   if (mutesUnread()) return html`<span class="as-i">${ICON.warn}Mutes not read. Trying again.</span>`;
-  const muted = mutedNow();
-  return muted.length ? html`<button class="as-i btn" data-act="mutes"><span class="si a-mute">${I.belloff}</span>${muted.length} muted${muted.length === 1 ? html`<span class="mu">${untilWords(muted[0].until)}</span>` : ''}</button>` : '';
+  const muted = mutedNow(), windows = muted.filter(c => c.window).length;
+  const said = [[windows, 'window', ' on'], [muted.length - windows, 'mute', '']].flatMap(([n, word, on]) => n ? [`${n} ${word}${n === 1 ? '' : 's'}${on}`] : []).join(' · ');
+  return muted.length ? html`<button class="as-i btn" data-act="mutes"><span class="si a-mute">${I.belloff}</span>${said}${muted.length === 1 ? html`<span class="mu">${untilWords(muted[0].until)}</span>` : ''}</button>` : '';
 }
 
 const seg = (id, label, options, value) => html`<div class="seg" id="${id}" role="group" aria-label="${label}">${options.map(([v, text]) => html`<button type="button" class="btn" data-v="${v}" aria-pressed="${value === v}">${text}</button>`)}</div>`;

@@ -189,7 +189,31 @@ test('FR_ALERT_08 U6b_7 what is muted shows on Overview, Incidents and Alerts wi
   await until(() => a.$('.a-muted'), 'the list');
   assert.equal(a.all('.a-muted').length, 2);
   assert.match(a.text('.a-muted'), /Disk almost full.*until .*Muted by Grace/);
-  assert.match(a.text('#astat'), /2 muted/);
+  assert.match(a.text('#astat'), /2 mutes/);
+});
+
+test('FR_ALERT_08 FR_ALERT_09 ARY101_N1 windows and mutes are counted apart, and the end is written when there is one thing', async (t) => {
+  const win = (id, more) => maintenance(id, more);
+  const forever = { kind: 'weekly', weekdays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], start_time: '00:00', duration_minutes: 1440 };
+  const mute = (id) => silence(id, { host: onWeb });
+  const a = await open(t, { hash: '#/alerts', rules: [disk()], silences: [mute('a'), mute('b'), mute('c')], windows: [win('w')] });
+  const counted = () => a.text('#astat [data-act=mutes]');
+  for (const [silences, windows, expected] of [
+    [3, [win('w')], /^1 window on · 3 mutes$/],
+    [1, [win('w'), win('x')], /^2 windows on · 1 mute$/],
+    [0, [win('w'), win('x')], /^2 windows on$/],
+    [2, [], /^2 mutes$/],
+    [1, [], /^1 mute ?until \S+$/],
+    [0, [win('w')], /^1 window on ?until \S+$/],
+    [0, [win('w', forever)], /^1 window on ?with no end$/],
+  ]) {
+    Object.assign(a.hub, { silences: [mute('a'), mute('b'), mute('c')].slice(0, silences), windows });
+    a.hub.changedMutes();
+    await until(() => expected.test(counted()), `${expected}`);
+  }
+  Object.assign(a.hub, { windows: [] });
+  a.hub.changedMutes();
+  await until(() => !a.$('#astat [data-act=mutes]'), 'nothing muted');
 });
 
 test('FR_ALERT_08 U6b_7 a hub with nothing muted has no line and no space kept for one, on Overview or Incidents', async (t) => {
