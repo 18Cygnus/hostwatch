@@ -1127,3 +1127,66 @@ test('FR_UI_02 U6b_6 a viewer on a narrow screen is told whether quiet hours are
   assert.equal(a.text('.as-qv .as-v'), 'off');
   assert.equal(a.$('.as-qv .mu'), null);
 });
+
+test('FR_ALERT_08 U6b_2 one failed read after a good one is not shouted about', async (t) => {
+  const a = await atIncident(t, {}, { silences: [silence('a', { incident_id: 'inc_disk' })] });
+  await until(() => a.text('.actbar .held').startsWith('Muted'), 'muted');
+  a.hub.routes['GET /api/v1/silences'] = () => problem(429, 'rate_limited');
+  a.hub.changedMutes();
+  await until(() => a.app.run('STORE.state.mutesFailed'), 'the failure');
+  await pause(100);
+  assert.match(a.text('.actbar .held'), /^Muted until/);
+  assert.match(a.text('.mutes'), /muted until/);
+});
+
+test('FR_ALERT_09 U6b_3 a long weekend across a clock change ends where the hub ends it', async (t) => {
+  const starts = ['2027-03-11T05:00:00Z', '2027-03-12T05:00:00Z', '2027-03-13T05:00:00Z'];
+  const runs = starts.map((s) => ({ starts_at: s, ends_at: new Date(Date.parse(s) + 24 * HOUR).toISOString() }));
+  const a = await open(t, { settings: { timezone: 'America/New_York' }, skew: skewTo('2027-03-11T17:00:00Z'), windows: [maintenance('Move', { kind: 'weekly', weekdays: ['mon', 'thu', 'fri', 'sat', 'sun'], start_time: '00:00', duration_minutes: 1440, next_runs: runs })] });
+  await until(() => a.$('.mutes button'), 'the line');
+  assert.equal(a.text('.mutes'), 'Maintenance “Move” until Tue 00:00');
+});
+
+test('FR_HUB_05 U6b_5 the call of every minute leaves an opened list open', async (t) => {
+  const held = [{ host: { id: 'hst_web-1', name: 'web-1' }, rule_name: 'CPU busy', check: null }];
+  const offline = rule('offline', { name: 'Host offline', kind: 'host_offline', urgency: 'wake', params: {}, status: { ...rule('x').status, suppressed: held } });
+  const a = await open(t, { hash: '#/alerts', settings: tokyo({ heartbeat_url_set: true }), status: { heartbeat: { last_ok_at: at(-120000) } }, rules: [offline] });
+  await a.press('.asupp [data-act=asupp]');
+  assert.equal(a.$('.asupp-list').hidden, false);
+  const line = a.text('.as-hb');
+  a.hub.status = { heartbeat: { last_ok_at: at() } };
+  a.hub.push('hub.status_changed', {});
+  await until(() => a.text('.as-hb') !== line, 'the new time');
+  await pause(500);
+  assert.equal(a.$('.asupp-list').hidden, false);
+});
+
+test('FR_UI_01 U6b_2 the page is ready with what is muted, without waiting for the stream', async (t) => {
+  const a = await atIncident(t, {}, { silences: [silence('a', { incident_id: 'inc_disk' })], hub: { routes: { 'GET /api/v1/stream': () => new Promise(() => {}) } } });
+  await until(() => a.text('.actbar .held').startsWith('Muted'), 'muted', 4000);
+});
+
+test('FR_ALERT_08 U6b_1 after an Unmute the incident says at once that the problem is still there', async (t) => {
+  const a = await atIncident(t, {}, { silences: [silence('a', { incident_id: 'inc_disk' })] });
+  await until(() => a.text('.actbar .held').startsWith('Muted'), 'muted');
+  a.hub.details.inc_disk.timeline = [{ id: 'iev_2', incident_id: 'inc_disk', ts: at(), type: 'muted', text: 'Notifications muted', hot: false }];
+  a.hub.incidentChanged(a.hub.incidents[0]);
+  await pause(1300);
+  await a.press('.actbar [data-act=amenu]');
+  await a.press('.amenu [data-act=aunmute]');
+  await until(() => a.text('.actbar .held') === 'The mute ended. The problem is still there.', 'the sentence', 4000);
+});
+
+test('FR_ALERT_08 U6b_1 the menu of an acknowledged incident promises no message either', async (t) => {
+  const a = await atIncident(t, { status: 'ack', acked_at: at() });
+  await a.press('.actbar [data-act=amenu]');
+  assert.match(a.text('.actbar .amenu'), /It is acknowledged, so nothing is sent when this ends\./);
+  assert.doesNotMatch(a.text('.actbar .amenu'), /You get one notification then/);
+});
+
+test('FR_ALERT_08 U6b_2 unmuting a rule that only logs promises no message', async (t) => {
+  const a = await maintenanceTab(t, { rules: [rule('cpu', { name: 'CPU busy', urgency: 'log' })], silences: [silence('a', { rule: { id: 'rul_cpu', name: 'CPU busy' } })] });
+  await a.press('.a-muted [data-act=aunmute]');
+  await until(() => a.toasts().includes('Unmuted'), 'the toast');
+  assert.match(a.toasts(), /^Unmuted\. This is only logged, so nothing is sent either way\./);
+});

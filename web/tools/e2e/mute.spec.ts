@@ -320,6 +320,7 @@ for (const [width, scheme] of [[390, 'light'], [390, 'dark'], [768, 'light'], [1
     await page.addInitScript((theme) => localStorage.setItem('hw-theme', theme), scheme);
     await signIn(page);
     for (const tab of ['rules', 'maintenance', 'channels']) {
+      await withinTheLimit();
       await page.goto('/#/alerts');
       await page.locator(`[data-act=atab][data-arg=${tab}]`).click();
       await expect(page.locator(tab === 'rules' ? '.agrp' : '.a-pagehead').first()).toBeVisible();
@@ -330,6 +331,7 @@ for (const [width, scheme] of [[390, 'light'], [390, 'dark'], [768, 'light'], [1
     }
     for (const silence of (await api('GET', '/silences')).items) await api('DELETE', `/silences/${silence.id}`);
     for (const hash of ['overview', `incidents/${incident}`]) {
+      await withinTheLimit();
       await page.goto(`/#/${hash}`);
       await expect(page.locator(hash === 'overview' ? 'tr.row' : '.actbar')).toBeVisible();
       expect(await spilled(page), hash).toEqual([]);
