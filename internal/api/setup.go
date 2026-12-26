@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"net/mail"
 	"net/netip"
 	"net/url"
 	"slices"
@@ -20,6 +19,8 @@ import (
 	"github.com/18cygnus/hostwatch/internal/secrets"
 	"github.com/18cygnus/hostwatch/internal/version"
 )
+
+const emailRule = "Must be an e-mail address."
 
 const publicURLRule = "Must be an http or https origin with no path, such as https://hub.example.net. Write a non-ASCII name in its xn-- form."
 
@@ -142,13 +143,12 @@ func (h setup) bootstrap(w http.ResponseWriter, r *http.Request) error {
 	if err := h.checkCode(w, r, in.SetupCode); err != nil {
 		return err
 	}
-	email := strings.ToLower(strings.TrimSpace(in.Email))
+	email, isEmail := auth.Email(in.Email)
 	publicURL, isOrigin := config.PublicOrigin(in.PublicURL)
 	var bad invalid
 	bad.require(in.RecoveryKeySaved, "recovery_key_saved", "required", "Confirm that the recovery key is saved.")
-	address, err := mail.ParseAddress(email)
-	bad.require(err == nil && address.Address == email && len(email) <= 254, "email", "invalid_format", "Must be an e-mail address.")
-	bad.length("display_name", in.DisplayName, 100)
+	bad.require(isEmail, "email", "invalid_format", emailRule)
+	bad.displayName(in.DisplayName)
 	if !auth.ValidPassword(in.Password) {
 		bad = append(bad, passwordLength("password"))
 	}

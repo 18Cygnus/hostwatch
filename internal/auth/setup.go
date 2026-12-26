@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"errors"
+	"net/mail"
 	"strings"
 	"time"
 
@@ -150,6 +151,12 @@ func (s *Service) countWrongCode(ctx context.Context, c Client) error {
 		s.log.Warn("ten wrong codes cancelled the setup code; restart the hub for a new one")
 	}
 	return ErrInvalidSetupCode
+}
+
+func Email(raw string) (string, bool) {
+	email := strings.ToLower(strings.TrimSpace(raw))
+	address, err := mail.ParseAddress(email)
+	return email, err == nil && address.Address == email && len(email) <= 254
 }
 
 type Setup struct {

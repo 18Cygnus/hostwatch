@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- With the hub stopped, `hw user reset-password` sets a new password for an account, `hw user create-admin` makes an admin, and `hw public-url set` puts a mistyped public URL right. See “Lost the password” in `docs/deploy/hub.md`.
+- The API can invite people as admin or viewer, list and change accounts, and switch one off (`/api/v1/invites`, `/api/v1/users`, `/api/v1/admin/api-tokens`). Switching someone off ends their sessions and API tokens. An admin who is switched off or made a viewer also loses the invites and enrollment tokens they made.
+- An invite link opens a page where the invited person chooses a name and a password and is signed in.
 - Uptime checks: the hub asks a website (HTTP and HTTPS), a TCP port or a server (ping) on a schedule, and the Uptime checks page shows uptime over 24 hours, 7 and 90 days, response times, certificate expiry and a Run now button.
 - **Add host** can ping the new host from the hub.
 - Reminders: a rule that wakes you now repeats every 30 minutes until you acknowledge the alert, a "today" rule every 4 hours. The rule editor has **Remind again**: every 15 minutes, 30 minutes, 1, 4, 12 or 24 hours, or not at all. When you change the level of a rule, an interval that was still the default of the old level becomes the default of the new one, and one you chose stays. **A hub that is already set up keeps the interval of its rules** (4 hours). To change one, open **Alerts**, select the rule, press **Edit**, choose under **Remind again** and press **Save rule**. A new interval counts for the next reminder of an open incident.
