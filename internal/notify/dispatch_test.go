@@ -75,10 +75,11 @@ func (s *sender) elapse(span, every time.Duration) {
 
 func (s *sender) idle(every time.Duration) time.Duration {
 	if every < 15*time.Second || s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE state = 'pending'") != "0" ||
-		s.scalar(s.db.Hostwatch, "SELECT (SELECT count(*) FROM incidents WHERE held_since IS NOT NULL) + (SELECT count(*) FROM maintenance_windows) + (SELECT count(*) FROM hub_settings WHERE quiet_enabled)") != "0" {
+		s.scalar(s.db.Hostwatch, "SELECT (SELECT count(*) FROM incidents WHERE held_since IS NOT NULL) + (SELECT count(*) FROM maintenance_windows) + (SELECT count(*) FROM hub_settings WHERE quiet_enabled AND timezone <> 'UTC')") != "0" {
 		return 0
 	}
-	soon, _ := strconv.Atoi(s.scalar(s.db.Hostwatch, "SELECT coalesce(min(next_repeat_at) - ?, 3600) FROM incidents WHERE status = 'open'", s.clock.Now().Unix()))
+	soon, _ := strconv.Atoi(s.scalar(s.db.Hostwatch, `SELECT min(coalesce((SELECT min(next_repeat_at) - ?1 FROM incidents WHERE status = 'open'), 3600),
+		coalesce((SELECT min((unixepoch('1970-01-01 ' || value) - ?1 % 86400 + 86400) % 86400) FROM hub_settings, json_each(json_array(quiet_start, quiet_end, digest_time)) WHERE quiet_enabled), 3600))`, s.clock.Now().Unix()))
 	return min(time.Duration(soon)*time.Second-2*every, 30*time.Minute).Truncate(every)
 }
 
