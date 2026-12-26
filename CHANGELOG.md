@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Backups: once set up, the hub copies its configuration database every night at 03:00 (in the hub's time zone) into `backups/` in the data folder and keeps the newest 14 nightly ones, and 14 of the others apart from them. It also makes one before an upgrade that changes the database, and does not upgrade when that backup fails. The master key is not in a backup, and there is no restore command yet.
+- Backups: once set up, the hub copies its configuration database every night at 03:00 (in the hub's time zone) into `backups/` in the data folder and keeps the newest 14 nightly ones, and 14 of the others apart from them. It also makes one before an upgrade that changes the database, and does not upgrade when that backup fails. The master key is not in a backup.
 - Backups through the API: list them, back up now, check an archive, download it (signed-in admin only) and change the settings. The Backups page is not in this version yet, and neither is copying to S3.
 - Restore: `hw restore --from <backup file>` puts a backup back into a stopped hub. It keeps the database that was there, revokes sessions, enrollment tokens, invites and API tokens, and for ten minutes reports no server offline and repeats no earlier alert. See [The hub is gone. Now what?](docs/deploy/restore.md). Restoring straight from S3 is not possible yet.
 
