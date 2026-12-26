@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/auth"
+	"github.com/18cygnus/hostwatch/internal/backup"
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -49,7 +50,10 @@ func stoppedHub(command string, cfg config.Hub, stderr io.Writer, run func(conte
 		return fail(err)
 	}
 	ctx := context.Background()
-	db, err := sqlitex.Open(ctx, sqlitex.Options{Dir: cfg.DataDir})
+	log := slog.New(slog.NewTextHandler(stderr, nil))
+	db, err := sqlitex.Open(ctx, sqlitex.Options{Dir: cfg.DataDir, PreMetrics: func(ctx context.Context, f sqlitex.File) error {
+		return backup.New(f, cfg.DataDir, clock.Real{}, log).PreMetrics(ctx)
+	}})
 	if err != nil {
 		if strings.HasPrefix(err.Error(), "metrics.db: ") {
 			err = fmt.Errorf("%w. Start hw hub --reset-metrics once, stop it, and run this again", err)
@@ -57,7 +61,7 @@ func stoppedHub(command string, cfg config.Hub, stderr io.Writer, run func(conte
 		return fail(err)
 	}
 	defer db.Close()
-	if err := run(ctx, auth.New(db.Hostwatch, clock.Real{}, slog.New(slog.NewTextHandler(stderr, nil)), nil)); err != nil {
+	if err := run(ctx, auth.New(db.Hostwatch, clock.Real{}, log, nil)); err != nil {
 		return fail(err)
 	}
 	return 0

@@ -54,16 +54,16 @@ type EngineView struct {
 	HubCreatedAt, LastBackupAt   int64
 	S3On, S3Fresh                bool
 	S3Since                      int64
-	S3Failure                    string
+	LastBackupError, S3Failure   string
 	Timezone                     string
 }
 
 func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[string]int64) (v EngineView, err error) {
 	if err = tx.QueryRowContext(ctx, `SELECT h.agent_interval_seconds, h.startup_grace_intervals, coalesce(h.restored_at, 0),
-			h.restore_grace_seconds, h.created_at, coalesce(b.last_success_at, 0), h.timezone, b.s3_enabled, `+s3Fresh+`,
-			`+s3Clock+`, `+s3Failure+` FROM hub_settings h JOIN backup_settings b ON b.id = h.id`, sql.Named("now", now.Unix())).
+			h.restore_grace_seconds, h.created_at, coalesce(b.last_success_at, 0), h.timezone, b.s3_enabled, iif(b.s3_enabled, `+s3Fresh+`, FALSE),
+			iif(b.s3_enabled, `+s3Clock+`, 0), `+lastBackupError+`, iif(b.s3_enabled, `+s3Failure+`, '') FROM hub_settings h JOIN backup_settings b ON b.id = h.id`, sql.Named("now", now.Unix())).
 		Scan(&v.IntervalSeconds, &v.GraceFactor, &v.RestoredAt, &v.RestoreGrace, &v.HubCreatedAt, &v.LastBackupAt, &v.Timezone, &v.S3On,
-			&v.S3Fresh, &v.S3Since, &v.S3Failure); err != nil {
+			&v.S3Fresh, &v.S3Since, &v.LastBackupError, &v.S3Failure); err != nil {
 		return v, err
 	}
 	low, err := json.Marshal(uptimes)
@@ -115,7 +115,7 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 			coalesce((SELECT meta_json ->> 'since' FROM incident_events WHERE incident_id = incidents.id AND type = 'opened'), 0)
 			FROM incidents WHERE status IN ('open', 'ack')
 		UNION ALL SELECT id, dedup_key, coalesce(rule_id, ''), rule_kind, coalesce(host_id, ''), urgency, severity, coalesce(metric_key, ''), status, opened_at, title, coalesce(check_name, ''), lede, 0
-			FROM incidents WHERE manual_latch = 1 AND status = 'resolved'
+			FROM incidents INDEXED BY idx_incidents_latch WHERE manual_latch = 1 AND status = 'resolved'
 		ORDER BY opened_at, id`); err != nil {
 		return v, err
 	}

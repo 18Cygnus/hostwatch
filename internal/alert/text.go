@@ -115,6 +115,15 @@ func rounded(v float64) string { return percent(math.Round(v*10) / 10) }
 
 var s3Series = series{"s3_copy_age", "Hours since the last copy to S3"}
 
+var backupFailures = map[string]string{
+	"folder_missing":         "the backup folder is missing",
+	"folder_not_writable":    "the hub cannot write to the folder",
+	"disk_full":              "the disk is full",
+	"integrity_check_failed": "the hub’s database is damaged",
+	"database_too_large":     "the database is over 2 GB",
+	"interrupted":            "the hub stopped while it was running",
+}
+
 var s3Failures = map[string]string{
 	"s3_access_denied":        "the storage refused the key",
 	"s3_bucket_not_found":     "the storage has no bucket of that name",
@@ -147,7 +156,14 @@ func whyNotInS3(code string) string {
 	if code == "" {
 		return ""
 	}
-	return ": " + cmp.Or(s3Failures[code], s3Failures["s3_failed"])
+	return because(cmp.Or(s3Failures[code], s3Failures["s3_failed"]))
+}
+
+func because(why string) string {
+	if why == "" {
+		return ""
+	}
+	return ": " + why
 }
 
 func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig.Alarm {
@@ -208,7 +224,7 @@ func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig
 	case *BackupStaleParams:
 		threshold(float64(params.MaxAgeHours))
 		a.Title = "Backups are stale"
-		a.Lede = fmt.Sprintf("There has been no successful backup for more than %d hours.", params.MaxAgeHours)
+		a.Lede = fmt.Sprintf("There has been no successful backup for more than %d hours%s.", params.MaxAgeHours, because(backupFailures[p.view.LastBackupError]))
 		if s.id == s3Copy {
 			a.Title, a.MetricKey, a.MetricLabel = "Backups to S3 are stale", s3Series.key, s3Series.label
 			a.Runbook = "- Open Settings, then Backups: it says what is wrong with the copy to S3 and what to do\n- Press Back up now there to try again. Each cause is under “When a copy fails” in docs/deploy/s3.md"

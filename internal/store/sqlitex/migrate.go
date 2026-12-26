@@ -77,11 +77,11 @@ func migrate(ctx context.Context, db *sql.DB, all []migration, preUpgrade func()
 		}
 	}
 	if applied > 0 && applied < len(all) && preUpgrade != nil {
-		var configured bool
-		if err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM hub_settings WHERE setup_completed_at IS NOT NULL)").Scan(&configured); err != nil {
+		set, err := configured(ctx, db)
+		if err != nil {
 			return err
 		}
-		if configured {
+		if set {
 			if err := preUpgrade(); err != nil {
 				return fmt.Errorf("pre-upgrade backup, no migration applied: %w", err)
 			}
@@ -100,6 +100,20 @@ func migrate(ctx context.Context, db *sql.DB, all []migration, preUpgrade func()
 		}
 	}
 	return nil
+}
+
+func configured(ctx context.Context, db *sql.DB) (set bool, err error) {
+	return set, db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM hub_settings WHERE setup_completed_at IS NOT NULL)").Scan(&set)
+}
+
+func behind(ctx context.Context, path string, s schema) bool {
+	db, err := openPool(path, "?mode=rw", 1, func(context.Context, driver.Conn) error { return nil })
+	if err != nil {
+		return false
+	}
+	defer db.Close()
+	applied, err := verifyApplied(ctx, db, s.migrations)
+	return err == nil && applied < len(s.migrations)
 }
 
 func verifyApplied(ctx context.Context, db *sql.DB, all []migration) (applied int, err error) {

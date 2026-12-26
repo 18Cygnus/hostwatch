@@ -3,6 +3,8 @@ package alert
 import (
 	"context"
 	"log/slog"
+	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -316,7 +318,8 @@ func TestFR_ALERT_13_FR_BACKUP_05_TheMessageOnThePhoneSaysWhyAndTheRunbookPoints
 	}{
 		"the copy": {0, "Backups to S3 are stale", `"detail":"No backup has reached S3 for more than 36 hours: the storage refused the key."`,
 			"Open Settings, then Backups: it says what is wrong with the copy to S3", "read the last error"},
-		"the backup itself": {1, "Backups are stale", "", "Open Settings, then Backups, and read the last error", `"detail"`},
+		"the backup itself": {1, "Backups are stale", `"detail":"There has been no successful backup for more than 36 hours."`,
+			"Open Settings, then Backups, and read the last error", "the storage refused the key"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
@@ -497,4 +500,74 @@ func TestFR_ALERT_13_FR_BACKUP_05_BackupsThatKeepComingDoNotPutTheAlertOff(t *te
 		w.wait(30 * time.Minute)
 	}
 	w.standing("Backups to S3 are stale")
+}
+
+func (w *world) failedRun(ago time.Duration, status string, failure any) {
+	w.t.Helper()
+	w.exec(`INSERT INTO backup_runs (id, trigger, status, started_at, app_version, schema_version, error)
+		VALUES (?, 'scheduled', ?, ?, 'v', 1, ?)`, ids.New(ids.Backup, w.clock.Now()), status, w.clock.Now().Add(-ago).Unix(), failure)
+}
+
+func screenSentences(t *testing.T) map[string]string {
+	t.Helper()
+	page, err := os.ReadFile("../../web/static/js/31-backups.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, table, _ := strings.Cut(string(page), "const BACKUP_FAILURES = {")
+	table, _, _ = strings.Cut(table, "\n};")
+	out := map[string]string{}
+	for _, found := range regexp.MustCompile(`(?m)^  (\w+): \['([^']+)'`).FindAllStringSubmatch(table, -1) {
+		out[found[1]] = found[2]
+	}
+	if len(out) < 6 {
+		t.Fatal("the sentences of the screen were not found", out)
+	}
+	return out
+}
+
+func TestFR_ALERT_13_ARY100_TheAlertNamesWhyTheLastBackupFailedAsTheScreenDoes(t *testing.T) {
+	want := screenSentences(t)
+	want["failed"] = ""
+	for code, words := range want {
+		w := newWorld(t)
+		w.only("backup_stale")
+		w.exec("UPDATE hub_settings SET created_at = ?", w.clock.Now().Add(-1000*time.Hour).Unix())
+		w.exec("UPDATE backup_settings SET last_success_at = ?", w.clock.Now().Add(-100*time.Hour).Unix())
+		w.failedRun(2*time.Hour, "failed", "disk_full")
+		w.failedRun(time.Hour, "failed", code)
+		w.wait(time.Minute)
+		if words != "" {
+			words = ": " + words
+		}
+		if got := w.lede(); got != "There has been no successful backup for more than 36 hours"+words+"." {
+			t.Error(code, got)
+		}
+	}
+}
+
+func TestFR_ALERT_13_ARY100_OnlyTheLastFinishedAttemptGivesTheReason(t *testing.T) {
+	const h, plain, full = time.Hour, "There has been no successful backup for more than 36 hours.", "There has been no successful backup for more than 36 hours: the disk is full."
+	for name, c := range map[string]struct {
+		set  func(*world)
+		want string
+	}{
+		"no attempt":                       {func(*world) {}, plain},
+		"the last attempt finished":        {func(w *world) { w.failedRun(3*h, "failed", "disk_full"); w.backupRun(2*h, "none", nil) }, plain},
+		"one that is running says nothing": {func(w *world) { w.failedRun(2*h, "failed", "disk_full"); w.failedRun(0, "running", nil) }, full},
+		"one dated far ahead is not last":  {func(w *world) { w.failedRun(2*h, "failed", "disk_full"); w.failedRun(-2*h, "failed", "interrupted") }, full},
+		"a clock a little ahead counts":    {func(w *world) { w.failedRun(2*h, "failed", "interrupted"); w.failedRun(-h/2, "failed", "disk_full") }, full},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.only("backup_stale")
+			w.exec("UPDATE hub_settings SET created_at = ?", w.clock.Now().Add(-1000*h).Unix())
+			w.exec("UPDATE backup_settings SET last_success_at = ?", w.clock.Now().Add(-100*h).Unix())
+			c.set(w)
+			w.wait(time.Minute)
+			if got := w.lede(); got != c.want {
+				t.Error(got)
+			}
+		})
+	}
 }
