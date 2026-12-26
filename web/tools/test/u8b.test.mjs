@@ -108,7 +108,7 @@ test('AC_SEC_22 U8b_K3 old copies that could not be removed are said beside the 
 
 test('AC_SEC_22 U8b_K3 a code this page does not know is not shown, and a first copy that failed says none arrived', async (t) => {
   const a = await open(t, { settings: lastError('s3_brand_new'), runs: [broke('1', 'brand_new')] });
-  assert.match(copy(a), /^The copy to S3 failed: it did not go through\..*hub log.*No copy has reached S3 yet\. The hub tries again on its own\./);
+  assert.match(copy(a), /^The copy to S3 failed: it did not go through\..*hub log.*The hub knows of no copy here yet\. The hub tries again on its own\./);
   assert.doesNotMatch(copy(a), /brand/);
   assert.ok(copy(a).includes(`Tried ${a.app.run(`backupSaid('${a.hub.backup.last_error_at}')`)}.`), 'the time of the try, not of the backup');
   assert.match(a.text('#bk-say'), /same disk as the hub/);
@@ -142,7 +142,7 @@ test('FR_BACKUP_09 U8b_K3 the guide a step names is a link to its heading', asyn
 
 test('FR_BACKUP_05 U8b_K4 S3 just switched on, or pointed somewhere new, has no copy yet and nothing has failed', async (t) => {
   const a = await open(t, { settings: on, runs: [run('1')] });
-  assert.match(copy(a), /^No copy in S3 yet\. ?The hub copies the newest backup, then each one after it\. Copies go to the bucket hostwatch-backups/);
+  assert.match(copy(a), /^The hub knows of no copy here yet\. ?The hub copies the newest backup, then each one after it\. Copies go to the bucket hostwatch-backups/);
   assert.equal(a.$('#bk-s3 .si.warn, #bk-s3 .si.crit'), null);
   assert.doesNotMatch(copy(a), /fail|reached/i);
   assert.match(a.said(), /same disk as the hub/, 'until a copy arrives, one disk holds everything');
@@ -150,12 +150,19 @@ test('FR_BACKUP_05 U8b_K4 S3 just switched on, or pointed somewhere new, has no 
 
 test('FR_BACKUP_05 U8b_K4 with no backup to copy it says the first one is', async (t) => {
   const a = await open(t, { settings: on, runs: [] });
-  assert.match(copy(a), /^No copy in S3 yet\. ?The first backup is copied after it is made\./);
+  assert.match(copy(a), /^The hub knows of no copy here yet\. ?The next backup is copied after it is made\./);
+});
+
+test('FR_BACKUP_05 U8b_K4 with the newest file gone or damaged, it is the next backup that is copied', async (t) => {
+  for (const more of [{ downloadable: false }, { error: 'verify_failed' }]) {
+    const a = await open(t, { settings: on, runs: [run('1', more)] });
+    assert.match(copy(a), /^The hub knows of no copy here yet\. ?The next backup is copied after it is made\./);
+  }
 });
 
 test('FR_BACKUP_05 U8b_K4 switched off and on again, what failed before is not a failure now, until the next try fails', async (t) => {
   const a = await open(t, { settings: on, runs: [broke('1', 'access_denied')] });
-  assert.match(copy(a), /^No copy in S3 yet\./);
+  assert.match(copy(a), /^The hub knows of no copy here yet\./);
   assert.equal(a.$('#bk-s3 .si.warn'), null);
   a.hub.backup = { ...a.hub.backup, ...lastError('s3_access_denied') };
   a.changed();
@@ -178,7 +185,7 @@ test('FR_BACKUP_05 U8b_K5 a secret that has to be entered again is said with the
   assert.doesNotMatch(copy(a), /tries again|GKTEST/);
   a.hub.runs = [run('1')];
   a.changed();
-  await until(() => /No copy has reached S3 yet\. Until then nothing is copied\./.test(copy(a)), () => copy(a));
+  await until(() => /The hub knows of no copy here yet\. Until then nothing is copied\./.test(copy(a)), () => copy(a));
 });
 
 test('AC_SEC_09 U8b_K5 the bucket warning of the hub is on the page while S3 is on', async (t) => {
@@ -242,7 +249,7 @@ test('FR_ALERT_13 U8b_K6 the copy is not called stale while the hub does not, or
 test('FR_ALERT_13 U8b_K6 when the backup on the hub is old too, a missing copy is not blamed on S3', async (t) => {
   const a = await open(t, { settings: on, stale: true, runs: [run('1', { started_at: at(-72 * HOUR), finished_at: at(-72 * HOUR) })] });
   await until(() => a.app.run('STORE.state.hub.backup.stale') && /No backup for more than 36 hours/.test(a.said()), () => a.said());
-  assert.match(copy(a), /^No copy in S3 yet\./);
+  assert.match(copy(a), /^The hub knows of no copy here yet\./);
   await a.app.go('#/settings');
   assert.match(a.text('#sysbar'), /^Backups are stale\./);
 });
@@ -250,7 +257,7 @@ test('FR_ALERT_13 U8b_K6 when the backup on the hub is old too, a missing copy i
 test('FR_UI_01 U8b_K7 an upload that ends or fails shows on the open page through the stream', async (t) => {
   const a = await open(t, { settings: on, runs: [run('1')] });
   const before = a.$('#bk-settings input');
-  assert.match(copy(a), /^No copy in S3 yet/);
+  assert.match(copy(a), /^The hub knows of no copy here yet/);
   a.hub.runs = [copied('1')];
   a.changed();
   await until(() => /^The last copy to reach S3/.test(copy(a)), () => copy(a), 3000);

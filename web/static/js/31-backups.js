@@ -137,11 +137,11 @@ function copyState(){
     const advice = failed ? step : 'Press Back up now. If no copy follows, read the hub log.';
     const when = failed && said.startsWith('s3_') && !retention ? `Tried ${backupSaid(settings.last_error_at)}. ` : '';
     const next = waits ? ' Until then nothing is copied.' : !failed || !tried.downloadable || S3_FAILURES[failed] === S3_DAMAGED ? '' : ' The hub tries again on its own.';
-    return {icon: ICON.warn, more: `${when}${last || 'No copy has reached S3 yet.'}${next}`,
+    return {icon: ICON.warn, more: `${when}${last || 'The hub knows of no copy here yet.'}${next}`,
       say: stale ? `No backup has reached S3 for more than ${settings.stale_after_hours} hours${failed ? `: ${why}` : ''}.` : waits ? 'The S3 secret has to be entered again.' : `The copy to S3 failed: ${why}.`,
       step: backupRunning() && /back up now/i.test(advice) ? '' : advice};
   }
-  if (!copy) return {icon: waitIcon, say: 'No copy in S3 yet.', more: pastRuns().some(r => r.status === 'ok') ? 'The hub copies the newest backup, then each one after it.' : 'The first backup is copied after it is made.'};
+  if (!copy) return {icon: waitIcon, say: 'The hub knows of no copy here yet.', more: pastRuns().find(r => r.status === 'ok' && r.error !== 'verify_failed' && !r.local_deleted_at)?.downloadable ? 'The hub copies the newest backup, then each one after it.' : 'The next backup is copied after it is made.'};
   if (retention) return {icon: ICON.warn, say: last, step: `Old copies could not be removed from S3: ${why}. ${step}`, more: 'The hub tries again after the next copy.'};
   return {icon: old ? ICON.warn : safeIcon, say: last};
 }
