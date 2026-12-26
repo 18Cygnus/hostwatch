@@ -545,6 +545,7 @@ func (s *law) covered(incident string) bool {
 }
 
 func (s *law) judgeMutes() {
+	s.d.Dispatch(s.ctx)
 	for _, id := range s.queueWorld.rows(s.db.Hostwatch, "SELECT id FROM incidents WHERE held_since IS NOT NULL AND urgency <> 'log' ORDER BY id") {
 		if status, _, urgency, _, _, _ := s.fact(id); urgency != "log" && !s.covered(id) {
 			s.fail("S2 S6: %s incident %s is still held after its last mute ended", status, id)
