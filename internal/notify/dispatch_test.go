@@ -366,6 +366,22 @@ func TestFR_BACKUP_11_R6_WhileARestoreSettlesNothingOldIsRepeatedAndNoServerIsCa
 	}
 }
 
+func TestFR_BACKUP_11_R6_ARecoveryFromBeforeTheRestoreIsNotToldAgain(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	old := s.fire(diskFull, "db", "db disk nearly full")
+	s.elapse(20*time.Minute, 15*time.Second)
+	s.recover(old)
+	s.elapse(5*time.Minute, 15*time.Second)
+	earlier := len(s.sent())
+	s.metrics("DELETE FROM notification_outbox")
+	s.config("UPDATE hub_settings SET restored_at = ?, restore_grace_seconds = 600", s.clock.Now().Unix())
+	s.elapse(30*time.Minute, 15*time.Second)
+	if got := s.sent()[earlier:]; len(got) != 0 {
+		t.Fatal("told again:", got)
+	}
+}
+
 func TestFR_ALERT_06_4_D3_AckStopsRemindersButNotTheRecovery(t *testing.T) {
 	s := newSender(t)
 	s.channel("phone")

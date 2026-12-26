@@ -91,7 +91,11 @@ func (d *Dispatcher) Dispatch(ctx context.Context) {
 			if p.NotifySettings, err = storeconfig.ReadNotifySettings(ctx, tx); err != nil {
 				return err
 			}
-			p.incidents, err = storeconfig.Notifiables(ctx, tx, p.now.Add(-recoveryWindow).Unix())
+			since := p.now.Add(-recoveryWindow).Unix()
+			if p.RestoredAt < p.now.Unix()+p.RestoreGrace {
+				since = max(since, p.RestoredAt)
+			}
+			p.incidents, err = storeconfig.Notifiables(ctx, tx, since)
 			return err
 		})
 	}
