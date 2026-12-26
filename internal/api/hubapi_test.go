@@ -380,6 +380,8 @@ func TestFR_SETUP_06_1_2_4_OnboardingIsComputedFromData(t *testing.T) {
 			VALUES (?, 'manual', 'ok', ?, ?, ?, 1, ?, 'dev', 1)`, ids.New(ids.Backup, w.clock.Now()), s3, started, started, strings.Repeat("a", 64))
 	}
 	w.exec(t, "UPDATE backup_settings SET s3_enabled = 1, s3_endpoint = 'https://s3.example.test', s3_bucket = 'b'")
+	w.exec(t, `INSERT INTO audit_events (id, ts, actor_label, action, target_type, meta_json)
+		VALUES (?, ?, 'a', 'backup.settings_update', 'backup_settings', '{"fields":["s3_enabled"]}')`, ids.New(ids.Audit, w.clock.Now()), w.clock.Now().Unix())
 	run(100, "failed")
 	want["backup_succeeded"] = true
 	check()

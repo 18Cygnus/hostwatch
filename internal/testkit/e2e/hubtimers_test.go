@@ -29,6 +29,7 @@ var hubWaiters = map[string]bool{
 	internal + "alert.(*Engine).Run":              true,
 	internal + "alert/dispatch.(*Dispatcher).Run": true,
 	internal + "backup.(*Service).Run":            true,
+	internal + "backup.(*Service).upload":         true,
 	internal + "heartbeat.(*Sender).Run":          true,
 }
 

@@ -113,6 +113,32 @@ func roughly(d time.Duration) string {
 
 func rounded(v float64) string { return percent(math.Round(v*10) / 10) }
 
+var s3Series = series{"s3_copy_age", "Hours since the last copy to S3"}
+
+var s3Failures = map[string]string{
+	"s3_access_denied":        "the storage refused the key",
+	"s3_bucket_not_found":     "the storage has no bucket of that name",
+	"s3_wrong_region":         "the storage expects another region",
+	"s3_clock_skew":           "the clock of the hub or of the storage is wrong",
+	"s3_connect_failed":       "the storage did not answer",
+	"s3_timeout":              "the storage did not answer",
+	"s3_dns_failed":           "the name of the storage was not found",
+	"s3_tls_failed":           "the secure connection to the storage failed",
+	"s3_blocked_target":       "the hub does not connect to that address",
+	"s3_not_stored":           "the storage said yes and does not have the file",
+	"s3_secret_needs_reentry": "the S3 secret has to be entered again",
+	"s3_folder_missing":       "the backup folder of the hub does not answer",
+	"s3_archive_unreadable":   "the hub could not read the backup file",
+	"verify_failed":           "the newest backup on the hub is damaged",
+}
+
+func whyNotInS3(code string) string {
+	if code == "" {
+		return ""
+	}
+	return ": " + cmp.Or(s3Failures[code], "the last try ended with "+strings.TrimPrefix(code, "s3_"))
+}
+
 func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig.Alarm {
 	name := s.name()
 	a := storeconfig.Alarm{RuleID: r.ID, Key: s.key(r.ID), SubjectType: s.kind, HostID: s.hostID(), CheckID: s.checkID(),
@@ -172,6 +198,11 @@ func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig
 		threshold(float64(params.MaxAgeHours))
 		a.Title = "Backups are stale"
 		a.Lede = fmt.Sprintf("There has been no successful backup for more than %d hours.", params.MaxAgeHours)
+		if s.id == s3Copy {
+			a.Title, a.MetricKey, a.MetricLabel = "Backups to S3 are stale", s3Series.key, s3Series.label
+			a.Runbook = "- Read “When a copy fails” in docs/deploy/s3.md and fix what it names\n- Press Back up now under Settings, then Backups, to try the copy again"
+			a.Lede = fmt.Sprintf("No backup has reached S3 for more than %d hours%s.", params.MaxAgeHours, whyNotInS3(p.view.S3Failure))
+		}
 	}
 	return a
 }

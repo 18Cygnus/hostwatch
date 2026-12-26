@@ -177,7 +177,7 @@ func Notifiables(ctx context.Context, tx *sqlitex.Tx, now time.Time, recoveredAf
 	rows, err := tx.QueryContext(ctx, `SELECT i.id, i.status, i.severity, coalesce(r.urgency, i.urgency), coalesce(i.host_id, ''),
 			i.runbook_snapshot, i.check_id, i.threshold, i.observed_value,
 			coalesce(i.resolved_at, 0), coalesce(i.last_notified_at, 0), coalesce(i.held_since, 0), i.next_repeat_at,
-			iif(i.rule_kind IN ('check_failing', 'disk_forecast') OR i.metric_key = 'disk', i.lede, ''),
+			iif(i.rule_kind IN ('check_failing', 'disk_forecast') OR i.metric_key IN ('disk', 's3_copy_age'), i.lede, ''),
 			coalesce(iif(r.remind_every_seconds > 0, max(r.remind_every_seconds, ?3), 0), 0), coalesce(r.notify_on_clear, 0),
 			i.reopened_count = 0 AND i.notify_count = 0 AND i.held_since IS NULL AND NOT EXISTS (SELECT 1 FROM incident_events e
 				WHERE e.incident_id = i.id AND (e.type IN ('notified', 'repeated') OR (e.type = 'notification_failed' OR e.text = ?4)

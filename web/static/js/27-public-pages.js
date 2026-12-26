@@ -306,10 +306,16 @@ function syncPublic(){
 }
 
 const BACKUPS_LINK = html`<a class="a-link" href="#/settings/backups">Open Backups</a>`;
+const onlyS3Stale = hub => {
+  const age = Date.parse(hub.now) - Date.parse(hub.backup?.last_success_at);
+  return age >= -3600000 && age <= hub.backup.stale_after_hours * 3600000;
+};
 const WARNINGS = {
   public_url_not_https: () => ['warn', 'This hub is on plain HTTP.', 'Passwords and agent tokens travel unencrypted. Put it behind HTTPS, then change the public URL to https:// (see “A mistyped public URL” in docs/deploy/hub.md).'],
   wake_channels_failing: () => ['crit', 'Wake alerts cannot be delivered.', 'At least one Wake me up rule has no working channel. In Alert rules, add or fix a channel, then send a test.'],
-  backup_stale: hub => ['warn', 'Backups are stale.', html`No successful backup for more than ${hub.backup?.stale_after_hours} hours. Check the backup folder and the hub log. ${BACKUPS_LINK}`],
+  backup_stale: hub => onlyS3Stale(hub)
+    ? ['warn', 'Backups to S3 are stale.', `No backup has reached S3 for more than ${hub.backup.stale_after_hours} hours. Check the S3 storage and the hub log.`]
+    : ['warn', 'Backups are stale.', html`No successful backup for more than ${hub.backup?.stale_after_hours} hours. Check the backup folder and the hub log. ${BACKUPS_LINK}`],
   heartbeat_failing: hub => ['warn', 'The heartbeat URL is not answering.', heartbeatProblem(hub.heartbeat?.last_error ?? '')],
   max_hosts_reached: () => ['warn', 'The host limit is reached.', 'New hosts are refused. Delete a host you no longer use, or raise the limit.'],
 };
@@ -329,7 +335,7 @@ function systemBanners({phase, hub, me, settings, offset, connection}){
   if (phase !== 'ready' || !hub) return [];
   const zone = settings?.timezone ?? 'UTC', now = Date.now() + offset, admin = me.user.role === 'admin';
   const here = S.route === 'backups';
-  const banners = (hub.warnings ?? []).filter(w => !here || w !== 'backup_stale').map(w => WARNINGS[w]?.(hub)).filter(Boolean);
+  const banners = (hub.warnings ?? []).filter(w => !here || w !== 'backup_stale' || onlyS3Stale(hub)).map(w => WARNINGS[w]?.(hub)).filter(Boolean);
   const unreadable = admin ? hub.secrets?.needs_reentry ?? [] : [];
   if (admin && !here && hub.backup?.last_status === 'failed') banners.push(['warn', 'The last backup failed.', html`Check the backup folder and the hub log. ${BACKUPS_LINK}`]);
   const held = WITHHELD[hub.heartbeat?.skipped_reason];

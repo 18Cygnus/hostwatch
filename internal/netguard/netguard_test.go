@@ -1179,3 +1179,27 @@ func TestFR_CHECK_12_ANumericTypoIsAnInvalidTarget(t *testing.T) {
 		}
 	}
 }
+
+func TestFR_BACKUP_05_OnlyACallThatAsksForItReadsMoreThanOneMiB(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(make([]byte, 3<<20))
+	}))
+	defer server.Close()
+	for _, tt := range []struct{ asked, got int64 }{{0, 1 << 20}, {2 << 20, 2 << 20}, {4 << 20, 3 << 20}} {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := PermitLoopback().Do(req, Options{MaxBody: tt.asked})
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, err := io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		cancel()
+		if n != tt.got || err != nil {
+			t.Errorf("MaxBody %d: read %d bytes, %v, want %d", tt.asked, n, err, tt.got)
+		}
+	}
+}

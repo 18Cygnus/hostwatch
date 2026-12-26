@@ -335,7 +335,7 @@ func TestFR_BACKUP_10_C6_ABackupFolderOutsideTheDataFolderIsUsedAgainOnlyWhenAsk
 			link := filepath.Join(root, "link")
 			w.must(os.Symlink(w.data, link))
 			o := options(archive, link, config)
-			o.KeepBackupFolder = c.ask
+			o.KeepBackupTargets = c.ask
 			r, err := Restore(t.Context(), o)
 			if err != nil {
 				t.Fatal(err)

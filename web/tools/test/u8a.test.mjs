@@ -498,6 +498,12 @@ test('FR_ALERT_13 U8a_19 the page does not repeat itself in a banner, other page
   assert.equal(a.text('#sysbar'), '');
 });
 
+test('FR_ALERT_13 FR_BACKUP_05 the page says nothing about S3, so the banner about it stays there', async (t) => {
+  const status = { now: at(), version: '1.0.0', warnings: ['backup_stale'], backup: { stale: true, stale_after_hours: 36, last_status: 'ok', last_success_at: at(-2 * HOUR) } };
+  const a = await open(t, { setup: (hub) => { hub.routes['GET /api/v1/hub/status'] = () => json(status); } });
+  assert.match(a.text('#sysbar'), /^Backups to S3 are stale/);
+});
+
 test('FR_BACKUP_09 U8a_20 the last good one is one that can still be used', async (t) => {
   const older = (more) => run('1', { started_at: at(-50 * HOUR), finished_at: at(-50 * HOUR), ...more });
   const a = await open(t, { runs: [failed('2', 'disk_full'), older({ error: 'verify_failed' })] });

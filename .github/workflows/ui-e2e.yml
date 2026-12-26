@@ -20,7 +20,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ui-e2e:
+  part:
+    name: ui-e2e ${{ matrix.part }}/3
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     runs-on: ubuntu-latest
     container:
       image: mcr.microsoft.com/playwright:v1.66.1-noble
@@ -33,12 +38,24 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - run: npm ci && npx playwright test -c e2e --project=chromium
+      - run: npm ci && npx playwright test -c e2e --project=chromium --shard="$PART/3"
         working-directory: web/tools
+        env:
+          PART: ${{ matrix.part }}
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ui-e2e-results
+          name: ui-e2e-results-${{ matrix.part }}
           path: |
             web/tools/e2e/baseline
             web/tools/test-results
+
+  ui-e2e:
+    needs: part
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - env:
+          RESULT: ${{ needs.part.result }}
+        run: '[ "$RESULT" = success ]'
