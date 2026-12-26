@@ -31,7 +31,8 @@ that is there is kept next to it as hostwatch.db.before-restore-<time>.
   --config-dir        the hub's config folder, default "/etc/hostwatch"
   --data-dir          the hub's data folder, default "/var/lib/hostwatch"
   --keep-api-tokens   leave API tokens working, they are revoked otherwise
-  --grace             how long no host is reported offline and no reminder sent, default "10m"
+  --grace             how long no host is reported offline and no reminder sent,
+                      default is the hub's own setting, 10m unless it was changed
 `
 
 func restore(args []string, stdout, stderr io.Writer) int {
