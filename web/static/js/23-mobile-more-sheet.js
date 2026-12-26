@@ -31,6 +31,7 @@ function openMobileSheet(){
       ${PENDING.has('logs') ? '' : html`<button class="msheet-btn btn" data-ms-nav="logs">${I.logs}Logs</button>`}
       ${PENDING.has('alerts') ? '' : html`<button class="msheet-btn btn" data-ms-nav="alerts">${I.bell}Alert rules</button>`}
       <button class="msheet-btn btn" data-ms-nav="settings">${I.gear}Settings</button>
+      ${hasBackups() ? html`<button class="msheet-btn btn" data-ms-nav="backups">${I.archive}Backups</button>` : ''}
       <button class="msheet-btn btn" id="ms-cmdk">${I.search}Commands</button>
     </div>
     <div class="m-lbl">Scope</div>

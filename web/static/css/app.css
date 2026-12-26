@@ -141,6 +141,13 @@ html.still::view-transition-group(*),html.still::view-transition-old(*),html.sti
    own colour so the tile edge reads as it does there. One compact control, in Settings and in Customize. */
 .logo-prev{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:12px;background:var(--side);box-shadow:inset 0 0 0 1px var(--line)}
 .set-row .logo-prev{align-self:flex-start;width:264px}
+.bk-state{display:flex;gap:10px;margin-top:18px;min-height:108px;line-height:1.5;overflow-wrap:anywhere}
+.bk-state>.si{width:16px;height:16px;margin-top:3px}.bk-state>div{min-width:0}.bk-state b{font-size:15px;font-weight:500}
+.bk-note{line-height:1.5;margin:2px 0 10px}
+.bk .set-head .ghost{display:inline-grid;justify-items:center}.bk .ghost{justify-content:center}.bk .u-run[aria-busy=true]{color:var(--bg);opacity:.7}.bk-row .a-r1 .si.warn{color:var(--warn)}.bk .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}
+.bk-row>div:last-child{flex-direction:row;justify-content:flex-end;gap:8px}
+.bk-form{display:flex;flex-direction:column;gap:14px;max-width:520px;margin-top:8px}.bk-form>button{align-self:flex-start}
+@media (max-width:640px){.bk-row{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}.bk-row>:nth-child(2){grid-area:2/1}.bk-row>:last-child{grid-area:1/2/3/3}}
 .lp{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;min-width:0;padding:12px 6px 9px;border-radius:8px}
 .lp small{flex-basis:100%;font-size:12px;line-height:1.35;color:var(--muted);text-align:center}
 .lp[aria-pressed=true]{background:var(--raise);box-shadow:inset 0 0 0 2px var(--accent)}

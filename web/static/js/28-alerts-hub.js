@@ -48,7 +48,7 @@ function alertsData(){
       const read = (part, path) => fresh(part) ? pages(get, path) : had[part];
       const [rules, channels, groups, presets] = await Promise.all([read('rules', '/alert-rules'), read('channels', '/channels'), read('groups', '/groups'), had?.presets ?? get('/alert-rules/presets').then(list => list.items)]);
       const checks = !rules.some(r => r.scope.type === 'check') ? [] : fresh('rules') || !had.checks.length ? await pages(get, '/checks') : had.checks;
-      const picked = rules.some(r => r.id === AL.rule && !hidden(r)) || AL.rule === AL.fresh ? AL.rule : rules.find(r => !hidden(r))?.id;
+      const picked = rules.some(r => r.id === AL.rule && !untouched(r)) || AL.rule === AL.fresh ? AL.rule : rules.find(r => !untouched(r))?.id;
       const history = had?.history?.id === picked && !fresh('rules') && !fresh('history') ? had.history : picked ? {id: picked, episodes: (await get(`/alert-rules/${picked}/history`)).episodes} : null;
       return {rules, presets, channels, groups, checks, history};
     }};
@@ -58,13 +58,12 @@ function paintAlerts(s){
   else if (s.screen?.key.startsWith('alerts/') && s.screen.data) HUB_ALERTS = s.screen.data;
   const data = HUB_ALERTS, context = {now: hubNow(), hosts: s.hosts, groups: data?.groups ?? [], checks: new Map((data?.checks ?? []).map(c => [c.id, c])), silent: new Set((data?.channels ?? []).filter(c => !c.enabled || c.needs_reentry).map(c => c.id))};
   const offered = (data?.rules ?? []).find(untouched);
-  RULES.splice(0, RULES.length, ...(data?.rules ?? []).filter(r => !hidden(r)).map(r => ({...ruleRow(r, context), ...(AL.busy.has(r.id) ? {on: AL.busy.get(r.id)} : {})})));
+  RULES.splice(0, RULES.length, ...(data?.rules ?? []).filter(r => !untouched(r)).map(r => ({...ruleRow(r, context), ...(AL.busy.has(r.id) ? {on: AL.busy.get(r.id)} : {})})));
   CHANNELS.splice(0, CHANNELS.length, ...(data?.channels ?? []).map(c => ({...c, kind: channelKind(c), rule_count: RULES.filter(r => r.api.channels.some(x => x.id === c.id)).length})));
   PRESETS.splice(0, PRESETS.length, ...(data?.presets ?? []).filter(p => p.available && (offered?.preset_key === p.key || !data.rules.some(r => r.preset_key === p.key)))
     .map(p => ({id: p.key, name: p.name, kind: p.rule.kind, sub: `${p.description.replace(/\.$/, '')} · ${URG[p.rule.urgency].name}`})));
 }
 const untouched = r => r.preset_key === 'ram_low' && !r.enabled && r.updated_at === r.created_at;
-const hidden = r => untouched(r) || r.kind === 'backup_stale' && PENDING.has('backups');
 function hubWaitingHTML(){
   if (HUB_ALERTS) return '';
   const error = STORE.state.screen?.error;
@@ -169,7 +168,7 @@ function hubDetHTML(r){
     ${hubGuardHTML(r)}
     ${hubHistoryHTML(r)}
     ${hubWhoHTML(r)}
-    <div class="u-sec"><h3>What to do when it fires <span class="mu">sent with the alert</span></h3><div class="a-todo">${todoHTML(r.todo)}</div></div>
+    <div class="u-sec"><h3>What to do when it fires <span class="mu">sent with the alert</span></h3><div class="a-todo">${todoHTML(r.todo)}</div>${r.api.kind === 'backup_stale' && hasBackups() ? html`<p class="a-dest"><a class="hostlink" href="#/settings/backups">Open Backups${I.arrow}</a></p>` : ''}</div>
   </div>`;
 }
 const hubChipErr = (r, t, value) => r.api.kind === 'host_offline' && !(chipNum(value) >= 1 && chipNum(value) <= 120) ? 'Enter a number from 1 to 120 min.' : chipErr(t, value);
@@ -426,7 +425,7 @@ function openHubChannel(id, back = closeModal){
     if (topic) ui.scrim.dataset.hold = '1';
     const bound = $('#ch-bound');
     pages(hubGet, '/alert-rules').then(rules => {
-      const n = rules.filter(r => r.enabled && !hidden(r) && r.channels.some(c => c.id === channel.id)).length;
+      const n = rules.filter(r => r.enabled && !untouched(r) && r.channels.some(c => c.id === channel.id)).length;
       bound.textContent = n ? `${n} ${n === 1 ? 'rule sends' : 'rules send'} to it.` : 'No rule sends to it yet.';
     }, () => {});
     if (topic) $('#ch-copy').onclick = e => { const b = e.currentTarget; copyText(topic, $('#ch-topic-shown')).then(copied => { if (copied) delete ui.scrim.dataset.hold; saidIn(b, copied ? 'Copied' : /Mac|iP/.test(navigator.platform) ? 'Press ⌘C' : 'Press Ctrl+C'); }); };

@@ -69,7 +69,7 @@ test('FR_UI_01 U2_8 a release build shows the hub and no demo data', async ({ pa
   await expect(view(page)).toContainText('No hosts yet');
   await expect(view(page)).toContainText('0 of 2 done');
   await expect(page.locator('#sb-live')).toHaveClass('sb-live');
-  await expect(page.locator('#side .nav-i')).toHaveText(['Overview', 'Incidents', 'Uptime checks', 'Alert rules', 'Settings']);
+  await expect(page.locator('#side .nav-i')).toHaveText(['Overview', 'Incidents', 'Uptime checks', 'Alert rules', 'Settings', 'Backups']);
   await expect(page.locator('#side .side-foot')).toContainText('Ada Lovelace');
   expect(await page.locator('body').innerText()).not.toMatch(demo);
   await page.keyboard.press('Control+k');
@@ -426,3 +426,27 @@ for (const width of [390, 768, 1440]) {
     expect(seen.filter((line) => !line.includes('429'))).toEqual([]);
   });
 }
+
+test('FR_BACKUP_06 FR_BACKUP_09 U8a_11 against the real hub: back up, verify, download and a refused folder', async ({ page }) => {
+  const seen = errors(page);
+  const csp = await guard(page);
+  await signIn(page);
+  await page.goto('/#/settings/backups');
+  await expect(page.locator('.bk-state')).toContainText('No backup has been made yet.');
+  await page.locator('[data-act=bkrun]').click();
+  await expect(page.locator('.bk-state')).toContainText('Last backup finished today at');
+  const row = page.locator('.bk-row').first();
+  await expect(row).toContainText('Manual');
+  await row.locator('[data-act=bkverify]').click();
+  await expect(row).toContainText('Verified today at');
+  const [download] = await Promise.all([page.waitForEvent('download'), row.locator('[data-act=bkget]').click()]);
+  expect(download.suggestedFilename()).toMatch(/^hostwatch-backup-\d{8}T\d{6}Z\.tar\.gz$/);
+  expect(await download.failure()).toBeNull();
+  await page.locator('#bk-local_dir').fill(path.join(dir, 'no-such-folder'));
+  await page.locator('#bk-save').click();
+  await expect(page.locator('#bk-local_dir-err')).toHaveText('The folder does not exist.');
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.locator('#view').evaluate((v) => v.scrollWidth - v.clientWidth)).toBeLessThanOrEqual(0);
+  expect(seen.filter((line) => !line.includes('422'))).toEqual([]);
+  await csp();
+});

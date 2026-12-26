@@ -30,7 +30,7 @@ const STEPS = [
   {done: o => o.host_added, title: 'Add your first host', sub: 'Run one command on a server. About two minutes.', act: 'addhost', label: 'Add host'},
   {need: 'alerts', done: o => o.channel_tested, title: 'Set up a channel and send a test', sub: 'Alerts need somewhere to go. Your phone first.', act: 'newchan', label: 'Add channel'},
   {need: 'heartbeat', done: o => o.heartbeat_configured, title: 'Add a heartbeat URL', sub: 'So you hear about it when the hub itself goes down.', act: 'nav', arg: 'alerts', label: 'Add URL'},
-  {need: 'backups', done: o => o.s3_configured && o.backup_succeeded, title: 'Back up to S3 and run Back up now', sub: 'The hub’s config lives in one file. Keep a copy off this machine.', act: 'nav', arg: 'settings', label: 'Set up backup'},
+  {need: 's3', done: o => o.s3_configured && o.backup_succeeded, title: 'Back up to S3 and run Back up now', sub: 'The hub’s config lives in one file. Keep a copy off this machine.', act: 'nav', arg: 'settings', label: 'Set up backup'},
 ];
 let ONBOARDING = null, stepsSeen = false;
 function firstSteps(){

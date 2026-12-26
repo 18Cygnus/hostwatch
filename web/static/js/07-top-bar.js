@@ -9,6 +9,7 @@ function renderTop(){
   else if (S.route === 'logs') left = html`<b>Logs</b><span class="sep">/</span><span>${scope}</span>`;
   else if (S.route === 'uptime') left = html`<b>Uptime checks</b><span class="sep">/</span><span>${scope}</span>`;
   else if (S.route === 'alerts') left = html`<b>Alert rules</b><span class="sep">/</span><span>${scope}</span>`;
+  else if (S.route === 'backups') left = html`<button data-act="nav" data-arg="settings">Settings</button><span class="sep">/</span><b>Backups</b>`;
   else left = html`<b>Settings</b>`;
   const seg = (act, cur, vals) => html`<div class="seg" role="group" aria-label="Range">${vals.map(r => html`<button class="btn" data-act="${act}" data-arg="${r}" aria-pressed="${cur === r}">${r}</button>`)}</div>`;
   const mCmd = html`<button class="ghost btn m-only" data-act="cmdk" aria-label="Search commands" style="padding:0 9px;height:32px">${I.search}</button>`;
