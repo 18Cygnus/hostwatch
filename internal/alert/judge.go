@@ -280,14 +280,18 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, active *readmodel.
 		value := float64(uptime)
 		return breach, &value
 	case *BackupStaleParams:
-		since := p.view.LastBackupAt
+		last := p.view.LastBackupAt
+		if last > p.wall.Unix()+3600 {
+			last = 0
+		}
+		since := last
 		if since == 0 {
 			since = p.view.HubCreatedAt
 		}
 		switch {
 		case p.wall.Unix()-since > int64(params.MaxAgeHours)*3600:
 			return breach, nil
-		case p.view.LastBackupAt > 0:
+		case last > 0:
 			return calm, nil
 		}
 		return between, nil

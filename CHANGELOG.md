@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Backups: once set up, the hub copies its configuration database every night at 03:00 (in the hub's time zone) into `backups/` in the data folder and keeps the newest 14 nightly ones, and 14 of the others apart from them. It also makes one before an upgrade that changes the database, and does not upgrade when that backup fails. The master key is not in a backup, and there is no restore command yet.
 - Heartbeat: the hub calls a URL of your choice every 60 seconds while it can still raise and send alerts, so a service outside tells you when it stops. There is no screen for it yet; see [Heartbeat](docs/deploy/hub.md#heartbeat).
 - **Disk will fill** now works: the hub forecasts each mount every minute, alerts when a disk that keeps growing will be full within hours or has almost no space left, and the Disk card says when.
 

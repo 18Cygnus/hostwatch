@@ -55,6 +55,7 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	}
 	publish := stream["getStream"].(*api.Feed).Publish
 	pinger.Publish = publish
+	wireBackup(ctx, db, stream, o)
 	outbox := notify.NewOutbox(db, key, guard, publish, o.Clock, o.Log)
 	dispatcher := dispatch.New(db, o.Clock, dispatch.NoSuppression{}, outbox.Wake, publish, o.Log)
 	outbox.Beat, dispatcher.Beat = life.beat(senderBeat), life.beat(dispatcherBeat)
