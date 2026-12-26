@@ -23,8 +23,8 @@ const warnings = `(SELECT json_group_array(w) FROM (
 		AND EXISTS (SELECT 1 FROM metrics.metrics_meta WHERE key = 'heartbeat.last_error')
 	UNION ALL SELECT 'max_hosts_reached' WHERE (SELECT count(*) FROM hosts) >= (SELECT max_hosts FROM hub_settings)))`
 
-const backupStale = `(SELECT enabled AND coalesce(iif(last_success_at > @now + 3600, NULL, last_success_at), (SELECT created_at FROM hub_settings)) < @now - stale_after_hours * 3600
-	FROM backup_settings)`
+const backupStale = `(SELECT enabled AND (coalesce(iif(last_success_at > @now + 3600, NULL, last_success_at), (SELECT created_at FROM hub_settings)) < @now - stale_after_hours * 3600
+	OR ` + s3Stale + `) FROM backup_settings)`
 
 type StatusInput struct {
 	Now, StartedAt  int64
@@ -89,7 +89,7 @@ func HubStatus(ctx context.Context, tx *sqlitex.Tx, in StatusInput) (status json
 			'host_added', json(iif(EXISTS (SELECT 1 FROM hosts), 'true', 'false')),
 			'channel_tested', json(iif(EXISTS (SELECT 1 FROM notification_channels WHERE last_test_ok), 'true', 'false')),
 			'heartbeat_configured', json(iif(h.heartbeat_url_enc IS NULL, 'false', 'true')),
-			's3_configured', json(iif(b.s3_enabled AND (SELECT ok FROM (
+			's3_configured', json(iif(b.s3_enabled AND NOT `+s3Stale+` AND (SELECT ok FROM (
 				SELECT started_at AS at, s3_status = 'ok' AS ok FROM backup_runs WHERE s3_status <> 'none'
 				UNION ALL SELECT ts, outcome = 'ok' FROM audit_events
 					WHERE target_type = 'backup_target' AND target_id = 's3' AND action = 'backup.test_target') ORDER BY at DESC LIMIT 1), 'true', 'false')),

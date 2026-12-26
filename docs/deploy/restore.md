@@ -6,13 +6,13 @@ This page is for hubs newer than 0.1.0-alpha.2, which make their own backups and
 
 ## Find three things first
 
-1. **A backup:** a file named `backup-<date>T<time>Z-<8 characters>.tar.gz`. The time in the name is UTC. The hub keeps them in `backups/` in its data folder, unless you chose another folder. If that machine is gone, use the copy you [kept elsewhere](hub.md#backups).
+1. **A backup:** a file named `backup-<date>T<time>Z-<8 characters>.tar.gz`. The time in the name is UTC. The hub keeps them in `backups/` in its data folder, unless you chose another folder. If that machine is gone, use the copy you [kept elsewhere](hub.md#backups), or [the one in your S3 bucket](#from-s3).
 2. **The recovery key:** 52 characters in groups of four, from your password manager.
 3. **The address of the old hub**, for example `hub.example.net`. Agents and sign-in only work at that address.
 
 No backup file? Then go to [There is no backup](#there-is-no-backup). No recovery key? Carry on, and read [The recovery key is lost](#the-recovery-key-is-lost).
 
-Did the old hub keep its backups outside its data folder, on another disk or a network share? Then `hw restore` leaves that folder alone and new backups go to `backups/`. That is right for a test, and for any hub while the old one may still be running: **two hubs in one folder delete each other's backups**. Only when the old hub is gone for good, or is this one, connect the folder [as before](hub.md#backups-on-another-disk) and add `--keep-backup-folder` to the `hw restore` command below.
+Did the old hub keep its backups outside its data folder, on another disk or a network share, or copy them to S3? Then `hw restore` leaves that folder and that bucket alone: new backups go to `backups/`, and copying to S3 is switched off. That is right for a test, and for any hub while the old one may still be running: **two hubs in one place delete each other's backups**. Only when the old hub is gone for good, or is this one, connect the folder [as before](hub.md#backups-on-another-disk) and add `--keep-backup-targets` to the `hw restore` command below.
 
 Now pick one:
 
@@ -94,7 +94,7 @@ Now go to [Check it](#check-it).
 
 You do not have to move or delete the database. `hw restore` keeps it as `hostwatch.db.before-restore-<time>` next to the new one.
 
-If this hub keeps its backups on another disk or share, take the file from that folder, and add `--keep-backup-folder`.
+If this hub keeps its backups on another disk or share, take the file from that folder. If it does, or copies them to S3, add `--keep-backup-targets`.
 
 Backups made after the one you restore stay in `backups/`, but the restored hub does not list them and never removes them. Delete them yourself once you are sure.
 
@@ -147,6 +147,40 @@ If the hub then logs `metrics.db: database was written by a newer hostwatch`, ru
 
 If it refuses because `metrics.db.old` is left from an earlier time, delete that first: `sudo rm /var/lib/hostwatch/metrics.db.old*` with systemd, `docker run --rm -v hostwatch_hostwatch-data:/d busybox sh -c 'rm /d/metrics.db.old*'` with Docker.
 
+## From S3
+
+`hw restore` can fetch the backup from your bucket itself. Do the steps of [A new machine](#a-new-machine) or [The same machine](#the-same-machine), and use these commands where they restore the file. Nothing needs to be copied first.
+
+The restored hub has copying to S3 switched off. If the old hub is gone for good, add `--keep-backup-targets` to the restore command and it goes on copying, or [switch S3 on again](s3.md#switch-s3-on-again-or-send-a-new-key) later.
+
+You need the key ID, the secret key, the address, the bucket, the folder and the region from your password manager, and the name of the file. List the names with any S3 tool, on any machine that reaches the storage, for example the AWS command line tool with Docker:
+
+```sh
+read -r -p 'Key ID: ' HOSTWATCH_S3_ACCESS_KEY
+read -r -s -p 'Secret key: ' HOSTWATCH_S3_SECRET_KEY; echo
+export HOSTWATCH_S3_ACCESS_KEY HOSTWATCH_S3_SECRET_KEY
+docker run --rm -e AWS_ACCESS_KEY_ID="$HOSTWATCH_S3_ACCESS_KEY" -e AWS_SECRET_ACCESS_KEY="$HOSTWATCH_S3_SECRET_KEY" \
+  amazon/aws-cli --endpoint-url http://192.168.1.20:3900 --region garage s3 ls s3://hostwatch-backups/hub/
+```
+
+No copy is put on the machine this way, so leave out the line of step 5 that removes it: `sudo rm /var/lib/hostwatch/restore-me.tar.gz` with systemd, `rm restore/backup.tar.gz && rmdir restore` with Docker Compose. The archive you restore from stays in the bucket for good: the restored hub did not record it and never removes it, so delete it yourself once you are sure.
+
+Put the newest name in place of `backup-FILE.tar.gz`, and your own address, region, bucket and folder. With systemd:
+
+```sh
+sudo --preserve-env=HOSTWATCH_S3_ACCESS_KEY,HOSTWATCH_S3_SECRET_KEY -u hostwatch hw restore \
+  --from s3://hostwatch-backups/hub/backup-FILE.tar.gz --s3-endpoint http://192.168.1.20:3900 --s3-region garage
+```
+
+With Docker Compose, in the folder that holds `compose.yaml`:
+
+```sh
+docker compose run --rm --no-deps -e HOSTWATCH_S3_ACCESS_KEY -e HOSTWATCH_S3_SECRET_KEY hub restore \
+  --from s3://hostwatch-backups/hub/backup-FILE.tar.gz --s3-endpoint http://192.168.1.20:3900 --s3-region garage
+```
+
+Then `unset HOSTWATCH_S3_ACCESS_KEY HOSTWATCH_S3_SECRET_KEY`. A storage service that wants the bucket in the host name also needs `--s3-virtual-host`.
+
 ## Check it
 
 1. Open `https://hub.example.net` and sign in with your old password. Everyone has to sign in again. Forgot it? See [Lost the password](hub.md#lost-the-password).
@@ -157,7 +191,7 @@ If it refuses because `metrics.db.old` is left from an earlier time, delete that
 4. Make new API tokens, enrollment tokens and invites if you need them. The old ones are revoked.
 5. A server added after the backup is not there, and its agent is refused. [Register it again](#register-a-server-again).
 6. Send a test message from each channel.
-7. New backups go to `backups/` in the data folder, or to the folder outside it if you gave `--keep-backup-folder`.
+7. New backups go to `backups/` in the data folder. If you gave `--keep-backup-targets`, they go to the folder and the bucket the old hub used.
 
 The charts of the lost machine do not come back: they are not in a backup.
 
@@ -207,7 +241,7 @@ Install a new hub, make the account, set up channels and rules again, and [regis
 
 ## Try it before you need it
 
-This restores the newest backup into a temporary folder next to the running hub, starts it for 15 seconds on another port and removes it. The real hub is not touched. Without the recovery key the test hub cannot send messages or call your heartbeat URL; do not copy `master.key` into it, although `hw restore` mentions the recovery key, and never give it `--keep-backup-folder`. It does run your uptime checks.
+This restores the newest backup into a temporary folder next to the running hub, starts it for 15 seconds on another port and removes it. The real hub is not touched. Without the recovery key the test hub cannot send messages or call your heartbeat URL; do not copy `master.key` into it, although `hw restore` mentions the recovery key, and never give it `--keep-backup-targets`. It does run your uptime checks.
 
 With systemd. If your backups go to another folder, put that folder in the `ARC` line:
 
@@ -252,6 +286,8 @@ It changes nothing when it refuses or fails.
 | `permission denied` for `hub.toml` or the config folder | Put `sudo -u hostwatch` in front |
 | `the config folder ... does not exist` | Check `--config-dir` |
 | `Address already in use`, with Docker | The hub is still running: `docker compose stop hub`, then run it again |
+| `s3: access_denied`, `s3: bucket_not_found`, `connect_failed` | Check the keys, the bucket and the address, see [When a copy fails](s3.md#when-a-copy-fails) |
+| `blocked_target` | `127.0.0.1` and `localhost` are always refused. Use the address the storage has on your network |
 | `permission denied` for the backup file | Copy the file where the hub's user can read it, as in [A new machine](#a-new-machine) |
 | `the data folder ... does not exist` | Check `--data-dir`. Nothing is created for a mistyped folder |
 | `written by a newer hostwatch` | Install the newest version of hostwatch and run it again |
@@ -261,4 +297,4 @@ It changes nothing when it refuses or fails.
 | `input/output error`, `disk I/O error` | The disk is failing. Copy the backup off it and go to [A new machine](#a-new-machine) |
 | `no space left on device`, `database or disk is full` | Free space on the disk of the data folder |
 
-`hw restore --help` lists the options: `--keep-api-tokens` leaves API tokens working, `--keep-backup-folder` uses a backup folder outside the data folder again, `--grace 1h` waits longer before servers are reported offline.
+`hw restore --help` lists the options: `--keep-api-tokens` leaves API tokens working, `--keep-backup-targets` uses a backup folder outside the data folder and the S3 bucket again, `--grace 1h` waits longer before servers are reported offline.

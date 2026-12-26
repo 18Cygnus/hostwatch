@@ -19,6 +19,7 @@ import (
 
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/ids"
+	"github.com/18cygnus/hostwatch/internal/secrets"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/version"
@@ -50,7 +51,9 @@ var (
 )
 
 type Service struct {
-	Changed func()
+	Changed  func()
+	Key      secrets.Key
+	Outbound Outbound
 
 	db        sqlitex.File
 	dataDir   string
@@ -62,13 +65,15 @@ type Service struct {
 	verifying chan struct{}
 	asking    sync.Map
 	process   string
+	again     chan struct{}
+	sending   atomic.Pointer[context.CancelFunc]
 }
 
 func New(db sqlitex.File, dataDir string, c clock.Clock, log *slog.Logger) *Service {
 	var process [4]byte
 	rand.Read(process[:])
 	return &Service{Changed: func() {}, db: db, dataDir: dataDir, clock: c, log: log, process: hex.EncodeToString(process[:]),
-		manual: make(chan storeconfig.BackupRun, 1), verifying: make(chan struct{}, 1)}
+		manual: make(chan storeconfig.BackupRun, 1), verifying: make(chan struct{}, 1), again: make(chan struct{}, 1)}
 }
 
 func (s *Service) Run(ctx context.Context, timers clock.Timers) {
@@ -77,6 +82,11 @@ func (s *Service) Run(ctx context.Context, timers clock.Timers) {
 		s.busy.Store(false)
 	} else {
 		s.unsettled.Store(true)
+	}
+	if s.Outbound != nil {
+		var uploads sync.WaitGroup
+		defer uploads.Wait()
+		uploads.Go(func() { s.upload(ctx, timers) })
 	}
 	var quietUntil time.Duration
 	for ctx.Err() == nil {
@@ -365,6 +375,7 @@ func (s *Service) finish(ctx context.Context, run storeconfig.BackupRun) error {
 	if err := s.prune(record, keep); err != nil {
 		s.log.Error("old backups were not removed", "error", err)
 	}
+	s.Retry()
 	s.log.Info("backup made", "backup_id", run.ID, "trigger", run.Trigger, "path", s.resolve(*run.LocalPath), "size_bytes", size)
 	return nil
 }
@@ -376,16 +387,7 @@ func (s *Service) archive(ctx context.Context, run storeconfig.BackupRun) (sum s
 	}
 	final := s.resolve(*run.LocalPath)
 	dir := filepath.Dir(final)
-	claim := false
-	if dir == filepath.Join(s.dataDir, defaultFolder) {
-		if claim, err = s.makeDefault(dir); err == nil && !claim {
-			claim, err = s.unused(ctx, dir)
-		}
-		if err != nil {
-			return "", 0, 0, err
-		}
-	}
-	if err := s.mark(ctx, dir, claim); err != nil {
+	if err := s.claim(ctx, dir); err != nil {
 		return "", 0, 0, err
 	}
 	stem := strings.TrimSuffix(final, ".tar.gz")
@@ -415,6 +417,19 @@ func (s *Service) archive(ctx context.Context, run storeconfig.BackupRun) (sum s
 		return "", 0, 0, err
 	}
 	return sum, size, plan.KeepCount, nil
+}
+
+func (s *Service) claim(ctx context.Context, dir string) (err error) {
+	claim := false
+	if dir == filepath.Join(s.dataDir, defaultFolder) {
+		if claim, err = s.makeDefault(dir); err == nil && !claim {
+			claim, err = s.unused(ctx, dir)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return s.mark(ctx, dir, claim)
 }
 
 func (s *Service) makeDefault(dir string) (fresh bool, err error) {

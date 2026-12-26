@@ -198,8 +198,8 @@ func TestFR_HUB_11_H1_01_ServesUIAndHealthOnAnEmptyDirectory(t *testing.T) {
 			t.Errorf("%s: %d %q %v", path, res.StatusCode, body, res.Header)
 		}
 	}
-	if res, err := http.Post(h.url+"/api/v1/backups/test-target", "application/json", nil); err != nil || res.StatusCode != 405 {
-		t.Errorf("pending route: %v %v", res, err)
+	if res, err := http.Post(h.url+"/api/v1/backups/settings", "application/json", nil); err != nil || res.StatusCode != 405 {
+		t.Errorf("a method the contract lacks: %v %v", res, err)
 	}
 	h.stop()
 	if err := h.wait(t); err != nil {

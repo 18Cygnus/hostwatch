@@ -428,6 +428,23 @@ test('FR_UI_02 U7_5 public pages show no data, ignore app shortcuts, and sign ou
   assert.equal(app.window.location.hash, '#/settings');
 });
 
+test('FR_ALERT_13 FR_BACKUP_05 the stale banner speaks of S3 when the backups on the hub are fresh', async (t) => {
+  const hub = fakeHub();
+  const status = { now: at(), version: '1.0.0', warnings: ['backup_stale'], backup: { stale: true, stale_after_hours: 36, last_success_at: at(-3600_000) } };
+  hub.routes['GET /api/v1/hub/status'] = () => json(status);
+  const app = await release(t, hub);
+  const bar = () => app.document.querySelector('#sysbar .sys')?.textContent.replace(/\s+/g, ' ') ?? '';
+  await until(() => /Backups to S3 are stale\. ?No backup has reached S3 for more than 36 hours\./.test(bar()), 'the copy is what is old');
+  for (const last of [at(-37 * 3600_000), at(2 * 3600_000), null]) {
+    status.backup.last_success_at = last;
+    hub.push('hub.status_changed', {});
+    await until(() => /No successful backup for more than 36 hours/.test(bar()), `the backup itself is what is old: ${last}`);
+    status.backup.last_success_at = at(-3600_000);
+    hub.push('hub.status_changed', {});
+    await until(() => /reached S3/.test(bar()), 'and back');
+  }
+});
+
 test('FR_HUB_03 FR_HUB_04 FR_NOTIF_09 FR_ALERT_13 U7_6 an admin sees every system banner with its next step', async (t) => {
   const hub = fakeHub();
   const status = {

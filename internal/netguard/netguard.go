@@ -273,6 +273,7 @@ func (g *Guard) Dial(ctx context.Context, address string) (net.Conn, error) {
 type Options struct {
 	MaxRedirects  int
 	SkipTLSVerify bool
+	MaxBody       int64
 }
 
 func (g *Guard) Do(req *http.Request, o Options) (*http.Response, error) {
@@ -320,7 +321,7 @@ func (g *Guard) Do(req *http.Request, o Options) (*http.Response, error) {
 		resp.Body.Close()
 		return nil, StatusError(resp.StatusCode)
 	}
-	resp.Body = body{req.Context(), io.LimitReader(resp.Body, maxBodyBytes), resp.Body}
+	resp.Body = body{req.Context(), io.LimitReader(resp.Body, cmp.Or(o.MaxBody, maxBodyBytes)), resp.Body}
 	return resp, nil
 }
 

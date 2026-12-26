@@ -346,6 +346,10 @@ All 14 Chromium baselines at 1440 px changed, rendered again in the CI image. Th
 | Incidents | The tab says Acknowledged (S3). |
 | Host detail | Besides the sidebar, a few antialiasing pixels in the line under the host name. |
 
+## Stale backups and S3
+
+The `backup_stale` banner says "Backups to S3 are stale" when the hub's own last backup is within the limit, so only the copy in S3 can be what is old (`js/27-public-pages.js`). IDs: FR-ALERT-13, FR-BACKUP-05.
+
 ## New files
 
 | File | What it is | IDs |
