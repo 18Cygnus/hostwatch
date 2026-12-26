@@ -136,9 +136,9 @@ func (d *Dispatcher) handle(ctx context.Context, p *pass, n storeconfig.Notifiab
 	case n.Status != "open":
 		return nil
 	}
-	first, since := n.Untold && len(history) == 0, p.now.Unix()-p.RestoredAt
+	first := n.Untold && len(history) == 0
 	switch {
-	case max(since, -since) < p.RestoreGrace && (n.Offline || !first):
+	case p.Settling(p.now.Unix()) && (n.Offline || !first):
 		return nil
 	case first:
 		return d.first(ctx, p, n)

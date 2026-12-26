@@ -22,6 +22,7 @@ type Subject struct {
 	Urgency, Bound           string
 	NotifyOnClear, RuleKnown bool
 	Reminds                  bool
+	ResolvedAt, NotifiedAt   int64
 	HostID, CheckID          *string
 }
 
@@ -33,7 +34,8 @@ func Subjects(ctx context.Context, tx *sqlitex.Tx, incidentIDs []string) (map[st
 	rows, err := tx.QueryContext(ctx, `SELECT i.id, i.status, coalesce(i.resolve_reason, ''), i.severity, i.rule_kind, i.host_id, i.check_id, coalesce((SELECT group_concat(channel_id)
 		FROM incident_events WHERE incident_id = i.id AND type IN ('notified', 'repeated')), ''), r.id IS NOT NULL,
 		coalesce(r.urgency, ''), coalesce(r.notify_on_clear, 0), coalesce(r.remind_every_seconds > 0, 0),
-		coalesce((SELECT group_concat(channel_id) FROM alert_rule_channels WHERE rule_id = i.rule_id), '')
+		coalesce((SELECT group_concat(channel_id) FROM alert_rule_channels WHERE rule_id = i.rule_id), ''),
+		coalesce(i.resolved_at, 0), coalesce(i.last_notified_at, 0)
 		FROM incidents i LEFT JOIN alert_rules r ON r.id = i.rule_id WHERE i.id IN (SELECT value FROM json_each(?))`, string(wanted))
 	if err != nil {
 		return nil, err
@@ -43,7 +45,8 @@ func Subjects(ctx context.Context, tx *sqlitex.Tx, incidentIDs []string) (map[st
 	for rows.Next() {
 		var id string
 		var s Subject
-		if err := rows.Scan(&id, &s.Status, &s.Reason, &s.Severity, &s.Kind, &s.HostID, &s.CheckID, &s.Told, &s.RuleKnown, &s.Urgency, &s.NotifyOnClear, &s.Reminds, &s.Bound); err != nil {
+		if err := rows.Scan(&id, &s.Status, &s.Reason, &s.Severity, &s.Kind, &s.HostID, &s.CheckID, &s.Told, &s.RuleKnown, &s.Urgency, &s.NotifyOnClear, &s.Reminds, &s.Bound,
+			&s.ResolvedAt, &s.NotifiedAt); err != nil {
 			return nil, err
 		}
 		out[id] = s
@@ -139,6 +142,11 @@ type NotifySettings struct {
 	PublicURL                string
 	GroupWait, GroupInterval time.Duration
 	RestoredAt, RestoreGrace int64
+}
+
+func (s NotifySettings) Settling(at int64) bool {
+	since := at - s.RestoredAt
+	return max(since, -since) < s.RestoreGrace
 }
 
 func ReadNotifySettings(ctx context.Context, tx *sqlitex.Tx) (s NotifySettings, err error) {

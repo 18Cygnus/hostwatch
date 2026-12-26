@@ -189,9 +189,10 @@ func (o *Outbox) recall(ctx context.Context, elapsed time.Duration) {
 }
 
 type queue struct {
+	storeconfig.NotifySettings
 	channels []storeconfig.Channel
 	subjects map[string]storeconfig.Subject
-	interval time.Duration
+	settling bool
 	dark     bool
 }
 
@@ -236,11 +237,10 @@ func (o *Outbox) pass(ctx context.Context, elapsed time.Duration) {
 		if state.channels, err = storeconfig.Channels(ctx, tx, ""); err != nil {
 			return err
 		}
-		settings, err := storeconfig.ReadNotifySettings(ctx, tx)
-		if err != nil {
+		if state.NotifySettings, err = storeconfig.ReadNotifySettings(ctx, tx); err != nil {
 			return err
 		}
-		state.interval = settings.GroupInterval
+		state.settling = state.Settling(now)
 		if state.subjects, err = storeconfig.Subjects(ctx, tx, incidents); err != nil {
 			return err
 		}
@@ -301,6 +301,8 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 				why = "no earlier message about this incident reached the channel"
 			} else if subject.Reason != "recovered" {
 				why = storemetrics.Reopened
+			} else if subject.NotifiedAt <= state.RestoredAt && state.Settling(subject.ResolvedAt) {
+				why = "it recovered while the hub settled after a restore"
 			}
 		case subject.Status == "resolved":
 			why = "the incident was already resolved"
@@ -324,7 +326,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	natural := func(q storemetrics.Queued) bool { return q.NextAttemptAt <= now || waits(q).over <= elapsed }
 	due := func(q storemetrics.Queued) bool {
 		if q.Attempts == 0 && q.GroupKey != "" && q.Kind != string(Resolved) {
-			if last, told := l.grouped[slot{q.GroupKey, q.Wakes}]; told && elapsed-last < state.interval {
+			if last, told := l.grouped[slot{q.GroupKey, q.Wakes}]; told && elapsed-last < state.GroupInterval {
 				return false
 			}
 		}

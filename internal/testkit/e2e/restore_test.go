@@ -21,7 +21,7 @@ func TestFR_BACKUP_10_11_B3_04_07_TheMachineIsLostAndTheBackupBringsTheHubBack(t
 	w.start()
 	b := w.admin()
 	b.want(200, "PATCH", "/api/v1/hub/settings", `{"allow_private_targets":true}`)
-	b.want(201, "POST", "/api/v1/channels", `{"name":"phone","type":"ntfy","default_urgencies":["wake","today"],"config":{"base_url":"`+address+`","topic":"alerts"}}`)
+	b.want(201, "POST", "/api/v1/channels", `{"name":"phone","type":"ntfy","default_urgencies":["wake"],"config":{"base_url":"`+address+`","topic":"alerts"}}`)
 	enrollment := b.want(201, "POST", "/api/v1/enrollment-tokens", `{"ttl_seconds":3600,"auto_ping":false}`).text("secret")
 	var dies, returns []string
 	stays := []string{"deadbefore-0", "deadbefore-1"}
@@ -118,10 +118,8 @@ func TestFR_BACKUP_10_11_B3_04_07_TheMachineIsLostAndTheBackupBringsTheHubBack(t
 
 	w.pass(9*time.Minute - w.clock.Now().Sub(back))
 	w.sync()
-	for _, title := range heard()[len(before):] {
-		if !strings.Contains(title, "Recovered:") {
-			t.Fatal("within the grace the phone got", heard()[len(before):])
-		}
+	if got := heard()[len(before):]; len(got) != 0 {
+		t.Fatal("within the grace the phone got", got)
 	}
 	w.until("the servers that really are down are reported", 8*time.Minute, func() bool { return told(len(before), dies, "stopped reporting") })
 	w.pass(10 * time.Minute)
@@ -139,7 +137,7 @@ func TestFR_BACKUP_10_11_B3_04_07_TheMachineIsLostAndTheBackupBringsTheHubBack(t
 			t.Errorf("%s is repeated more than once: %s", name, all)
 		}
 	}
-	if strings.Contains(all, "alive") || len(after) > len(dies)+len(returns)+len(stays) {
+	if strings.Contains(all, "alive") || len(after) > len(dies)+len(stays) {
 		t.Errorf("a burst of %d messages: %q", len(after), after)
 	}
 }
