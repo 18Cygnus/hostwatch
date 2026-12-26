@@ -368,6 +368,10 @@ func (s *law) progress() {
 		if last, ok := since[topic+f[1]]; ok && f[1] != "hub" && s.clock.Elapsed()-last < lawInterval+2*lawStep {
 			continue
 		}
+		if f[1] != "hub" && s.scalar(s.db.Metrics, `SELECT count(*) FROM notification_outbox WHERE channel_id = ? AND group_key = ? AND state = 'sent'
+			AND sent_at > ? AND (payload_json ->> 'urgency' = 'wake') >= CAST(? AS INTEGER)`, f[0], f[1], s.clock.Now().Unix()-int64((lawInterval+2*lawStep)/time.Second), f[2]) != "0" {
+			continue
+		}
 		recent := 0
 		for _, p := range s.net.received() {
 			if p.to == topic && s.clock.Elapsed()-p.at < 2*time.Minute {
