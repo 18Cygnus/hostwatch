@@ -366,7 +366,7 @@ func (v backupsAPI) updateSettings(w http.ResponseWriter, r *http.Request) error
 					return err
 				}
 			}
-			if changes["s3_enabled"] == false {
+			if redirected {
 				if err := storeconfig.S3Quiet(ctx, tx); err != nil {
 					return err
 				}
