@@ -356,4 +356,34 @@ func TestFR_INC_05_ARY97_3_ADiskIncidentOlderThanItsPointsDrawsTheTimeThatIsKept
 	if c := w.detail(t, id).Chart; c == nil || c.StepSeconds != 300 || len(drawn(c.Values)) < 12 {
 		t.Error("sixty days with one hour of points", asText(c))
 	}
+	now := w.clock.Now().Unix()
+	w.exec(t, "UPDATE incidents SET status = 'resolved', opened_at = ?, resolved_at = ?, resolve_reason = 'manual'", now-40*86400, now-30*86400)
+	if c := w.detail(t, id).Chart; c != nil && c.From > time.Unix(now-40*86400, 0).UTC().Format(time.RFC3339) {
+		t.Error("an incident that ended before the oldest point is drawn around itself", c.From, asText(c))
+	}
+	if err := w.db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec("INSERT INTO host_rollups_1h (host_id, ts, n, disk_used_pct_max) VALUES (?, ?, 1, 50)", host, (now-40*86400)/3600*3600)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if c := w.detail(t, id).Chart; c == nil || c.From > time.Unix(now-40*86400, 0).UTC().Format(time.RFC3339) {
+		t.Error("from the rollups", asText(c))
+	}
+}
+
+func TestFR_INC_05_ARY97_1_ADiskPointFromAheadOfTheHubIsNotWhatIsReadNow(t *testing.T) {
+	w := newWatched(t, ruleDisk)
+	w.exec(t, "UPDATE alert_rules SET for_seconds = 0 WHERE id = ?", ruleDisk)
+	host := w.app(t)
+	w.reads(t, host, time.Minute, disk(91))
+	id := w.only(t, ruleDisk)
+	if err := w.db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		return storemetrics.InsertDisks(t.Context(), tx, host, w.clock.Now().Add(time.Hour).Unix(), []proto.Disk{{Mount: "/", TotalBytes: 100, UsedBytes: new(int64(10)), FreeBytes: new(int64(90))}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.live(t, id); got.CurrentValue == nil || *got.CurrentValue != 91 {
+		t.Error(asText(got))
+	}
 }

@@ -358,3 +358,33 @@ test('FR_INC_05 ARY97_4 of two marks close together the lower one has its number
   assert.deepEqual(under(92.4, 90.1), ['90.1%']);
   assert.deepEqual(under(91.2, 91.2), ['91.2%']);
 });
+
+test('FR_INC_05 ARY97_4 the marks and the two lines are where their values are', async (t) => {
+  const { app, call } = await words(t);
+  const drawn = (more, read) => {
+    const chart = { metric_label: 'Disk used %', threshold: 90, breached_at: ago(60), from: ago(355), to: new Date(NOW + 300000).toISOString(), step_seconds: 300, values: Array.from({ length: 72 }, () => 85) };
+    const box = app.document.createElement('div');
+    box.innerHTML = String(call('incidentChartHTML', chart, disk(more), read));
+    return box;
+  };
+  const line = (box, dash) => Number(box.querySelector(`line[stroke-dasharray="${dash}"]`).getAttribute('y1'));
+  const usual = drawn({ opened_at: ago(60) }, { value: 85, at: NOW });
+  assert.deepEqual([line(usual, '4 4'), line(usual, '2 4')], [50, 100]);
+  assert.match(usual.querySelector('.mark.now').textContent, /85% now$/);
+  assert.match(drawn({}, { value: 85, at: NOW - 50 * 60000 }).querySelector('.mark.now').textContent, /85% last read$/);
+  assert.equal(drawn({ opened_at: ago(600) }, { value: 85, at: NOW }).querySelector('.mark.opened'), null);
+});
+
+test('FR_INC_05 ARY97_5 of two alerts of a server the line beside its name speaks of the one it names', async (t) => {
+  const { app, call } = await words(t);
+  app.run(`INC.splice(0, INC.length, {id: 'inc_1', host: 'hst_tuf', status: 'open', title: 'tuf CPU at 92%', short: 'CPU 70%'}, {id: 'inc_2', host: 'hst_tuf', status: 'open', title: 'tuf disk at 90.1%', short: 'disk 85%'})`);
+  assert.match(String(call('hostAlertHTML', { id: 'hst_tuf', alert: 'tuf disk at 90.1%' })), /inc_2.*disk 85%/);
+});
+
+test('FR_INC_05 ARY97_5 what the stream said about a check does not follow to the next account', async (t) => {
+  const a = await screen(t);
+  a.hub.push('check.updated', { check_id: 'chk_web', status: 'ok', last_result: { ts: new Date().toISOString(), probe: 'hub', ok: true, latency_ms: 230 } });
+  await until(() => a.app.run('STORE.state.results.size') === 1, 'the result');
+  a.app.run('STORE.signedOut()');
+  await until(() => a.app.run('STORE.state.results.size') === 0, 'forgotten');
+});
