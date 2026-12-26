@@ -28,6 +28,15 @@ func oneGoneDisk(t *testing.T) (*world, *simHost) {
 	return w, h
 }
 
+func (w *world) unreported(d time.Duration) {
+	w.t.Helper()
+	w.wait(saveUnseen)
+	for since := range w.engine.unseen {
+		w.engine.unseen[since] += d - 2*saveUnseen
+	}
+	w.wait(saveUnseen)
+}
+
 func (w *world) reopenClosed() {
 	w.t.Helper()
 	w.clock.Advance(time.Second)
@@ -50,7 +59,7 @@ func (w *world) reopenClosed() {
 func TestFR_ALERT_05_L10_6_ADiskNotReportedForADayClosesItsAlertAndAFullOneThatReturnsOpensANewOne(t *testing.T) {
 	t.Parallel()
 	w, h := oneGoneDisk(t)
-	w.wait(24*time.Hour - 2*time.Minute)
+	w.unreported(24*time.Hour - 2*time.Minute)
 	w.want(ends, "open - 0")
 	w.published()
 	woken := 0
@@ -68,7 +77,7 @@ func TestFR_ALERT_05_L10_6_ADiskNotReportedForADayClosesItsAlertAndAFullOneThatR
 	if _, noData := w.engine.Condition(w.rule("disk_almost_full")); noData {
 		t.Error("a closed alert of a gone disk leaves the rule without data")
 	}
-	w.wait(30 * time.Hour)
+	w.wait(30 * time.Minute)
 	w.want(ends, "resolved out_of_scope 0")
 	h.extra["/data"] = 96
 	w.wait(5 * time.Minute)
@@ -78,18 +87,18 @@ func TestFR_ALERT_05_L10_6_ADiskNotReportedForADayClosesItsAlertAndAFullOneThatR
 func TestFR_ALERT_05_L10_6_OnlyTimeInWhichTheServerReportsIsCounted(t *testing.T) {
 	t.Parallel()
 	w, h := oneGoneDisk(t)
-	w.wait(12 * time.Hour)
+	w.unreported(23 * time.Hour)
 	h.up = false
-	w.wait(30 * time.Hour)
+	w.wait(3 * time.Hour)
 	w.want(ends, "open - 0")
 	w.clock.Advance(30 * time.Hour)
 	h.up, h.due = true, w.clock.Elapsed()
 	w.wait(time.Minute)
 	w.want(ends, "open - 0")
 	w.clock.Jump(48 * time.Hour)
-	w.wait(11 * time.Hour)
+	w.wait(30 * time.Minute)
 	w.want(ends, "open - 0")
-	w.wait(2 * time.Hour)
+	w.wait(45 * time.Minute)
 	w.want(ends, "resolved out_of_scope 0")
 }
 
@@ -97,24 +106,24 @@ func TestFR_ALERT_05_L10_6_TheCountOutlivesARestartOfTheHub(t *testing.T) {
 	t.Parallel()
 	w, _ := oneGoneDisk(t)
 	for range 3 {
-		w.wait(7 * time.Hour)
+		w.unreported(7 * time.Hour)
 		w.restart()
 	}
 	w.want(ends, "open - 0")
-	w.wait(4 * time.Hour)
+	w.unreported(4 * time.Hour)
 	w.want(ends, "resolved out_of_scope 0")
 }
 
 func TestFR_ALERT_05_L10_6_ADiskThatIsSeenAgainStartsItsDayAnew(t *testing.T) {
 	t.Parallel()
 	w, h := oneGoneDisk(t)
-	w.wait(23 * time.Hour)
+	w.unreported(23 * time.Hour)
 	h.extra["/data"] = 96
 	w.wait(20 * time.Minute)
 	delete(h.extra, "/data")
 	w.wait(20 * time.Minute)
 	w.restart()
-	w.wait(23 * time.Hour)
+	w.unreported(23 * time.Hour)
 	w.want(ends, "open - 0")
 }
 
@@ -122,9 +131,9 @@ func TestFR_INC_02_L10_6_AManualResolveOfADiskNotReportedForADayIsLetGo(t *testi
 	t.Parallel()
 	w, h := oneGoneDisk(t)
 	w.resolve("disk_almost_full", "web")
-	w.wait(23 * time.Hour)
+	w.unreported(23 * time.Hour)
 	w.want(ends, "resolved manual 1")
-	w.wait(2 * time.Hour)
+	w.unreported(2 * time.Hour)
 	w.want(ends, "resolved manual 0")
 	w.want("SELECT count(*) FROM incident_events WHERE type = 'resolved'", "0")
 	h.extra["/data"] = 96
@@ -135,35 +144,35 @@ func TestFR_INC_02_L10_6_AManualResolveOfADiskNotReportedForADayIsLetGo(t *testi
 func TestFR_ALERT_05_L10_6_AReopenedIncidentOfAGoneDiskDoesNotSayThatItIsClosed(t *testing.T) {
 	t.Parallel()
 	w, _ := oneGoneDisk(t)
-	w.wait(25 * time.Hour)
+	w.unreported(25 * time.Hour)
 	w.reopenClosed()
 	w.wait(time.Minute)
 	w.want("SELECT status || ' ' || lede FROM incidents", "open /data on web is above 90% used.")
-	w.wait(23 * time.Hour)
+	w.unreported(23 * time.Hour)
 	w.want(ends, "open - 0")
-	w.wait(2 * time.Hour)
+	w.unreported(2 * time.Hour)
 	w.want(ends, "resolved out_of_scope 0")
 }
 
 func TestFR_ALERT_05_L10_6_AReopenedIncidentOfAGoneDiskHasADayOfItsOwn(t *testing.T) {
 	t.Parallel()
 	w, _ := oneGoneDisk(t)
-	w.wait(20 * time.Hour)
+	w.unreported(20 * time.Hour)
 	w.resolve("disk_almost_full", "web")
-	w.wait(3 * time.Hour)
+	w.unreported(3 * time.Hour)
 	w.reopenClosed()
-	w.wait(12 * time.Hour)
+	w.unreported(12 * time.Hour)
 	w.restart()
-	w.wait(11 * time.Hour)
+	w.unreported(11 * time.Hour)
 	w.want(ends, "open - 0")
-	w.wait(2 * time.Hour)
+	w.unreported(2 * time.Hour)
 	w.want(ends, "resolved out_of_scope 0")
 }
 
 func TestFR_ALERT_05_L10_6_AReopenedIncidentOfADiskThatIsBackSaysWhatItSaidWhenItOpened(t *testing.T) {
 	t.Parallel()
 	w, h := oneGoneDisk(t)
-	w.wait(25 * time.Hour)
+	w.unreported(25 * time.Hour)
 	w.reopenClosed()
 	h.extra["/data"] = 96
 	w.wait(2 * time.Minute)
@@ -176,13 +185,14 @@ func TestFR_ALERT_05_L10_6_ADiskSeenJustBeforeARestartStartsItsDayAnew(t *testin
 		t.Run(late.String(), func(t *testing.T) {
 			t.Parallel()
 			w, h := oneGoneDisk(t)
-			w.wait(23*time.Hour + late)
+			w.unreported(23 * time.Hour)
+			w.wait(late)
 			h.extra["/data"] = 96
 			w.wait(2 * time.Minute)
 			delete(h.extra, "/data")
 			w.wait(2 * time.Minute)
 			w.restart()
-			w.wait(23 * time.Hour)
+			w.unreported(23 * time.Hour)
 			w.want(ends, "open - 0")
 		})
 	}

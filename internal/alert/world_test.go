@@ -273,12 +273,8 @@ func sorted[T any](m map[string]*T) (out []*T) {
 
 func (w *world) wait(d time.Duration) {
 	w.t.Helper()
-	step, long := time.Second, d >= time.Hour && !w.fitting
-	if long {
-		step = tickEvery
-	}
 	for end := w.clock.Elapsed() + d; w.clock.Elapsed() < end; {
-		w.clock.Advance(step)
+		w.clock.Advance(time.Second)
 		now := w.clock.Elapsed()
 		for _, c := range sorted(w.checks) {
 			if c.runs && now >= c.due {
@@ -301,7 +297,7 @@ func (w *world) wait(d time.Duration) {
 		}
 		if now >= w.nextRun {
 			w.nextRun = now + 15*time.Second
-			if w.fitting || long {
+			if w.fitting {
 				w.nextRun = now + gapLimit
 			}
 			w.evaluate(true)

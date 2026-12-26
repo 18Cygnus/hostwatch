@@ -330,7 +330,7 @@ func TestFR_ALERT_05_L10_4_ADiskThatComesAndGoesDoesNotFillTheTimeline(t *testin
 		gone()
 	}
 	w.want(notedLines, "/data on web is no longer reported.", "/data on web is reported again.")
-	w.wait(24 * time.Hour)
+	w.clock.Jump(24 * time.Hour)
 	gone()
 	w.want(notedLines, "/data on web is no longer reported.", "/data on web is reported again.",
 		"/data on web is no longer reported.", "/data on web is reported again.")
