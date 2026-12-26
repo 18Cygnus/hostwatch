@@ -400,7 +400,7 @@ func (e *Engine) open(p *pass, key pairKey, a storeconfig.Alarm) error {
 	var opened bool
 	err := e.write(p.ctx, key, func(tx *sqlitex.Tx) (err error) {
 		if incident, opened, err = storeconfig.OpenIncident(p.ctx, tx, a); err == nil && opened {
-			err = Hold(p.ctx, tx, a.At, incident.ID)
+			err = holdOpened(p.ctx, tx, a.At, incident.ID)
 		}
 		return err
 	})
