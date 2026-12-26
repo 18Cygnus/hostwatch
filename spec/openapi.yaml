@@ -9220,8 +9220,8 @@ components:
         current_at:
           type: string
           format: date-time
-          description: When current_value was read. For host_offline, when the host was last heard. For a check, when it last ran.
-            Absent when the incident is resolved.
+          description: When current_value was read, for a disk to the minute. For host_offline, when the host was last heard. For a
+            check, when it last ran. Absent when the incident is resolved.
         clear_threshold:
           type: number
           description: The level at which the alert rule, as it is now, clears. Metric thresholds clear at or beyond clear_threshold
