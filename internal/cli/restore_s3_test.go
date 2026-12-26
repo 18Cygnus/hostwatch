@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -127,6 +128,14 @@ func TestFR_BACKUP_10_B2_07_AFailedRestoreFromS3ChangesNothing(t *testing.T) {
 			fake.SetFault(func(w http.ResponseWriter, _ *http.Request, _ []byte) bool {
 				w.Header().Set("Content-Length", "100000")
 				w.Write([]byte("only a part"))
+				return true
+			})
+			return args
+		}},
+		"larger than any backup": {1, "too_large", func(_ *testing.T, fake *testkit.S3, args []string) []string {
+			fake.SetFault(func(w http.ResponseWriter, _ *http.Request, _ []byte) bool {
+				w.Header().Set("Content-Length", strconv.Itoa(3<<30))
+				w.Write([]byte("the start"))
 				return true
 			})
 			return args

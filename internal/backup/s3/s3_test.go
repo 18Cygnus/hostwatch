@@ -84,6 +84,15 @@ func TestFR_BACKUP_05_PutListGetDeleteInBothAddressStyles(t *testing.T) {
 	}
 }
 
+func TestFR_BACKUP_05_WithoutARegionTheRequestIsSignedForUsEast1(t *testing.T) {
+	var signed string
+	b := bucket(testkit.NewS3(t, time.Now))
+	b.Region, b.Client = "", direct{http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { signed = r.Header.Get("Authorization") })}
+	if err := b.Delete(ctx(t), "k"); err != nil || !strings.Contains(signed, "/us-east-1/s3/aws4_request") {
+		t.Fatal(err, signed)
+	}
+}
+
 func TestFR_BACKUP_05_AListOfMoreThanOnePageIsReadToTheEnd(t *testing.T) {
 	fake := testkit.NewS3(t, time.Now)
 	for i := range 3*pageSize + 1 {
@@ -263,6 +272,25 @@ func TestFR_BACKUP_05_ASlowTransferThatKeepsMovingIsNotGivenUp(t *testing.T) {
 		return true
 	})
 	if err := bucket(fake).Get(ctx(t), "k", io.Discard, 10); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFR_BACKUP_05_ASlowUploadThatKeepsMovingIsNotGivenUp(t *testing.T) {
+	stall = 300 * time.Millisecond
+	t.Cleanup(func() { stall = 2 * time.Minute })
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		for {
+			if _, err := io.CopyN(io.Discard, r.Body, 1<<20); err != nil {
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}))
+	t.Cleanup(server.Close)
+	b := bucket(testkit.NewS3(t, time.Now))
+	b.Endpoint = server.URL
+	if err := b.Put(ctx(t), "k", bytes.NewReader(make([]byte, 32<<20))); err != nil {
 		t.Fatal(err)
 	}
 }

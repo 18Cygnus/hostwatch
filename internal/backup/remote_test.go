@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +16,7 @@ import (
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/netguard"
 	"github.com/18cygnus/hostwatch/internal/secrets"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -467,6 +470,91 @@ func TestFR_BACKUP_05_TheRunningServiceCopiesEachBackupAndTheOneFromBeforeAnUpgr
 	w.waitFor("both loops to wait", func() bool { return timers.calls.Load() >= 2 })
 	w.clock.Advance(tick)
 	w.waitFor("the backup before the upgrade to arrive", func() bool { status, _, _ := w.remote(pre.ID); return status == "ok" })
+}
+
+type blocking struct {
+	Outbound
+	entered, release chan struct{}
+}
+
+func (h blocking) Do(req *http.Request, _ netguard.Options) (*http.Response, error) {
+	close(h.entered)
+	<-h.release
+	return nil, req.Context().Err()
+}
+
+func TestFR_BACKUP_05_ABackupIsSentWithoutWaitingForATickAndAStopWaitsForTheUpload(t *testing.T) {
+	w := newRemote(t)
+	w.exec("INSERT INTO users (id, email, display_name, role, created_via) VALUES ('usr_00000000000000000000000000', 'ada@example.test', 'Ada', 'admin', 'cli')")
+	h := blocking{w.s.Outbound, make(chan struct{}), make(chan struct{})}
+	w.s.Outbound = h
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stopped := make(chan struct{})
+	timers := &counting{Fake: w.clock}
+	go func() { defer close(stopped); w.s.Run(ctx, timers) }()
+	w.waitFor("both loops to wait", func() bool { return timers.calls.Load() >= 2 })
+	_, err := w.s.Start(ctx, "usr_00000000000000000000000000", nil)
+	w.must(err)
+	select {
+	case <-h.entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the new backup waits for a tick")
+	}
+	cancel()
+	select {
+	case <-stopped:
+		t.Fatal("stopped while an upload was going")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(h.release)
+	<-stopped
+}
+
+func TestFR_BACKUP_05_TheCopyFromBeforeAnUpgradeRemovesNothing(t *testing.T) {
+	w := newRemote(t)
+	w.exec("UPDATE backup_settings SET keep_count = 1")
+	w.sent()
+	w.clock.Advance(time.Hour)
+	w.must(w.s.PreUpgrade(context.Background()))
+	w.exec("UPDATE backup_settings SET keep_count = 2")
+	w.sent()
+	w.exec("UPDATE backup_settings SET keep_count = 1")
+	w.clock.Advance(time.Hour)
+	w.must(w.s.PreUpgrade(context.Background()))
+	w.must(w.ship())
+	if got := w.deletes(); len(got) != 0 {
+		t.Fatal("deleted", got)
+	}
+}
+
+type lookups struct {
+	Outbound
+	hosts *[]string
+}
+
+func (l lookups) Resolve(_ context.Context, host string) ([]netip.Addr, error) {
+	*l.hosts = append(*l.hosts, host)
+	return nil, nil
+}
+
+func (l lookups) Dial(_ context.Context, address string) (net.Conn, error) {
+	*l.hosts = append(*l.hosts, address)
+	return nil, context.DeadlineExceeded
+}
+
+func TestFR_BACKUP_05_TestTargetLooksUpTheHostTheCopyGoesTo(t *testing.T) {
+	w := newRemote(t)
+	var hosts []string
+	w.s.Outbound = lookups{w.s.Outbound, &hosts}
+	target := Target{}
+	target.Endpoint, target.Name = "https://s3.example.test", "hw-backups"
+	w.s.ProbeRemote(context.Background(), target)
+	target.PathStyle = true
+	w.s.ProbeRemote(context.Background(), target)
+	if want := []string{"hw-backups.s3.example.test", "hw-backups.s3.example.test:443", "s3.example.test", "s3.example.test:443"}; !slices.Equal(hosts, want) {
+		t.Fatal(hosts)
+	}
 }
 
 func TestFR_BACKUP_05_StoppedAtAnyRequestTheNextTryFinishesTheJob(t *testing.T) {
