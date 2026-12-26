@@ -1,6 +1,8 @@
 package alert
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -28,12 +30,17 @@ func TestFR_ALERT_05_L10_6_ADiskNotReportedForADayClosesItsAlertAndAFullOneThatR
 	w.wait(24*time.Hour - 2*time.Minute)
 	w.want(ends, "open - 0")
 	w.published()
+	woken := 0
+	w.engine.Notify = func() { woken++ }
 	w.wait(4 * time.Minute)
 	w.want(ends, "resolved out_of_scope 0")
 	w.want("SELECT lede FROM incidents", closedFor)
 	w.want("SELECT text FROM incident_events WHERE type IN ('resolved', 'recovered')", closedFor)
-	if got := w.published(); len(got) == 0 {
-		t.Error("the stream does not say that the alert closed")
+	if got := w.published(); !slices.ContainsFunc(got, func(e string) bool { return strings.Contains(e, `"change":"resolved"`) }) {
+		t.Error("the stream does not say that the alert closed", got)
+	}
+	if woken == 0 {
+		t.Error("the dispatcher is not woken for the closed alert")
 	}
 	if _, noData := w.engine.Condition(w.rule("disk_almost_full")); noData {
 		t.Error("a closed alert of a gone disk leaves the rule without data")

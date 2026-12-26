@@ -39,10 +39,8 @@ func (e *Engine) expireDisks(p *pass) {
 			unseen += p.now - e.before
 		}
 		if unseen >= forgetAfter {
-			key := pairKey{i.RuleID, id, mount}
-			err := e.letGo(p, key, i, mount)
+			err := e.letGo(p, pairKey{i.RuleID, id, mount}, i, mount)
 			if err == nil {
-				delete(e.pairs, key)
 				continue
 			}
 			e.failed(p.ctx, "alert of a gone disk not closed", err, "incident_id", i.ID)
