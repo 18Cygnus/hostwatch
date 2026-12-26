@@ -17,27 +17,36 @@ import (
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/audit"
+	"github.com/18cygnus/hostwatch/internal/auth"
 	"github.com/18cygnus/hostwatch/internal/backup"
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/httpx"
 	"github.com/18cygnus/hostwatch/internal/ids"
+	"github.com/18cygnus/hostwatch/internal/secrets"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-const bucketWarning = "The bucket must be private: an archive holds password and token hashes."
+const bucketWarning = "The bucket must be private: archives are not encrypted. They hold email addresses and names, password and token hashes, " +
+	"host names and IP addresses, channel names and the audit log. Stored channel secrets, the S3 secret and the heartbeat URL stay encrypted, " +
+	"and the master key is not in them."
 
 type backupsAPI struct {
 	inventory
+	auth      *auth.Service
 	backups   *backup.Service
+	key       secrets.Key
+	guard     outbound
+	tests     *httpx.Limiter
 	configDir string
 	lookup    func(string) (string, bool)
 	publish   func(string, any)
 }
 
-func BackupHandlers(db *sqlitex.DB, backups *backup.Service, configDir string, lookup func(string) (string, bool),
-	publish func(string, any), c clock.Clock, log *slog.Logger) map[string]http.Handler {
-	v := backupsAPI{inventory{db: db, clock: c, log: log}, backups, configDir, lookup, publish}
+func BackupHandlers(db *sqlitex.DB, accounts *auth.Service, backups *backup.Service, key secrets.Key, guard outbound, configDir string,
+	lookup func(string) (string, bool), publish func(string, any), c clock.Clock, log *slog.Logger) map[string]http.Handler {
+	v := backupsAPI{inventory{db: db, clock: c, log: log}, accounts, backups, key, guard,
+		httpx.NewLimiter(c, testEvery, testBurst, limiterSize), configDir, lookup, publish}
 	return jsonHandlers(log, map[string]func(http.ResponseWriter, *http.Request) error{
 		"listBackups":          v.list,
 		"runBackupNow":         v.run,
@@ -46,6 +55,7 @@ func BackupHandlers(db *sqlitex.DB, backups *backup.Service, configDir string, l
 		"verifyBackup":         v.verify,
 		"getBackupSettings":    asJSON(v.settings),
 		"updateBackupSettings": v.updateSettings,
+		"testBackupTarget":     v.testTarget,
 	})
 }
 
@@ -286,54 +296,16 @@ func (v backupsAPI) settings(r *http.Request) (any, error) {
 	return v.viewWithSpace(s), nil
 }
 
-var (
-	optionalText = typed(`"n`, func(s *string) (any, *rejection) { return s, nil })
-	backupRules  = map[string]rule{
-		"enabled":             flag,
-		"schedule_time":       timeOfDay,
-		"keep_count":          number(1, 90),
-		"pre_upgrade_enabled": flag,
-		"stale_after_hours":   number(2, 720),
-		"local_dir": typed(`"`, func(dir string) (any, *rejection) {
-			if dir == "" {
-				return nil, &rejection{code: "invalid_format", message: "Must name a folder."}
-			}
-			return dir, nil
-		}),
-		"s3_enabled":    flag,
-		"s3_path_style": flag,
-		"s3_prefix":     typed(`"`, func(s string) (any, *rejection) { return s, nil }),
-		"s3_endpoint":   optionalText,
-		"s3_bucket":     optionalText,
-		"s3_region":     optionalText,
-		"s3_access_key": optionalText,
-		"s3_secret_key": optionalText,
-	}
-)
-
 func (v backupsAPI) updateSettings(w http.ResponseWriter, r *http.Request) error {
 	var body map[string]jsontext.Value
 	if err := decode(r, &body); err != nil || body == nil {
 		return errBody
 	}
-	fields := slices.Sorted(maps.Keys(body))
-	values := map[string]any{}
-	var bad invalid
-	for _, field := range fields {
-		check, known := backupRules[field]
-		if !known {
-			return errBody
-		}
-		value, no := check(body[field])
-		if no == wrongType {
-			return errBody
-		}
-		if no != nil {
-			bad.require(false, field, no.code, no.message)
-		}
-		values[field] = value
+	values, err := checked(body)
+	if err != nil {
+		return err
 	}
-	if err := bad.err(); err != nil {
+	if err := v.refusedEndpoint(r.Context(), values); err != nil {
 		return err
 	}
 	var before storeconfig.BackupSettings
@@ -352,33 +324,65 @@ func (v backupsAPI) updateSettings(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 	columns := map[string]any{}
-	for _, field := range fields {
-		if unchanged(values[field], old[field]) {
-			continue
+	for field, value := range values {
+		if field != "s3_secret_key" && !unchanged(value, old[field]) {
+			columns[field] = value
 		}
-		bad.require(!strings.HasPrefix(field, "s3_"), field, "invalid_format", "Copying backups to S3 is not available in this version of hostwatch.")
-		columns[field] = values[field]
 	}
-	if dir, ok := columns["local_dir"].(string); ok && len(bad) == 0 {
+	var bad invalid
+	if dir, ok := columns["local_dir"].(string); ok {
 		problem := v.backups.CheckFolder(r.Context(), dir, v.configDir, v.lookup)
 		bad.require(problem == "", "local_dir", "invalid_format", problem)
 	}
 	if err := bad.err(); err != nil {
 		return err
 	}
-	after := before
-	if len(columns) > 0 {
-		if err := v.write(r.Context(), func(tx *sqlitex.Tx, now time.Time) (err error) {
-			if err := storeconfig.UpdateBackupSettings(r.Context(), tx, columns, now); err != nil {
+	secret, secretSent := values["s3_secret_key"].(*string)
+	after, fields := before, slices.Collect(maps.Keys(columns))
+	if len(columns) > 0 || secretSent {
+		ctx := r.Context()
+		if err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) (err error) {
+			if err := stillValid(v.auth.ValidIn(ctx, tx, principalOf(r))); err != nil {
 				return err
 			}
-			if after, err = storeconfig.ReadBackupSettings(r.Context(), tx); err != nil {
+			current, err := storeconfig.ReadBackupSettings(ctx, tx)
+			if err != nil {
 				return err
 			}
-			return audited(tx, r, now, "backup.settings_update", "backup_settings", "", map[string]any{"fields": slices.Sorted(maps.Keys(columns))})
+			changes := maps.Clone(columns)
+			if secret != nil || secretSent && current.S3SecretSet {
+				changes["s3_secret_key"], fields = secret, append(fields, "s3_secret_key")
+			}
+			if after = current; len(changes) == 0 {
+				return nil
+			}
+			if slices.ContainsFunc(fields, func(field string) bool { return strings.HasPrefix(field, "s3_") }) {
+				if err := merged(current, changes).check(current, secretSent); err != nil {
+					return err
+				}
+			}
+			if _, ok := changes["s3_secret_key"]; ok {
+				delete(changes, "s3_secret_key")
+				changes["s3_secret_enc"], changes["s3_key_id"], changes["s3_needs_reentry"] = nil, nil, false
+				if secret != nil {
+					changes["s3_secret_enc"], changes["s3_key_id"] = v.key.Seal(secrets.S3Secret(), []byte(*secret)), v.key.ID()
+				}
+			}
+			if err := storeconfig.UpdateBackupSettings(ctx, tx, changes, now); err != nil {
+				return err
+			}
+			if _, _, err := storeconfig.ScanSecrets(tx, v.key.ID()); err != nil {
+				return err
+			}
+			if after, err = storeconfig.ReadBackupSettings(ctx, tx); err != nil {
+				return err
+			}
+			slices.Sort(fields)
+			return audited(tx, r, now, "backup.settings_update", "backup_settings", "", map[string]any{"fields": fields})
 		}); err != nil {
 			return err
 		}
+		v.backups.Retry()
 		v.publish("hub.status_changed", struct{}{})
 	}
 	return respond(w, http.StatusOK, v.viewWithSpace(after))

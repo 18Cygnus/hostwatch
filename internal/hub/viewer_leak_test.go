@@ -284,7 +284,10 @@ func TestFR_AUTH_08_FR_AUTH_09_FR_INC_05_NoAdminActionShowsAReaderTheAdminOrASec
 	h.act(t, "testChannel", "", hook)
 	h.act(t, "deleteChannel", "", hook)
 	h.act(t, "updateHubSettings", `{"retention_incident_days":90}`)
-	h.act(t, "updateBackupSettings", `{"keep_count":3}`)
+	h.secrets["s3 secret key"] = "SECRETS3KEYVALUE"
+	h.act(t, "updateBackupSettings", `{"keep_count":3,"s3_enabled":true,"s3_endpoint":"https://s3.invalid","s3_bucket":"hw-backups","s3_path_style":true,
+		"s3_access_key":"TESTKEYID","s3_secret_key":"SECRETS3KEYVALUE"}`)
+	h.act(t, "testBackupTarget", `{"target":"s3"}`)
 	backup, _ := h.act(t, "runBackupNow", "").body["id"].(string)
 	for wait := time.Now().Add(10 * time.Second); !strings.Contains(send(t, h.hub, "GET", "/api/v1/backups/"+backup, "", h.admin).raw, `"status":"ok"`); {
 		if time.Now().After(wait) {

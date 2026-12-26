@@ -27,6 +27,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/backup"
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/httpx"
+	"github.com/18cygnus/hostwatch/internal/secrets"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
@@ -35,6 +36,7 @@ type backupWorld struct {
 	*world
 	backups       *backup.Service
 	config        string
+	key           secrets.Key
 	admin, viewer cred
 	mu            sync.Mutex
 	events        []string
@@ -55,6 +57,10 @@ func newBackupWorld(t *testing.T) *backupWorld {
 	t.Helper()
 	w := &backupWorld{world: newWorld(t, hubURL), config: t.TempDir()}
 	w.exec(t, "UPDATE hub_settings SET instance_id = '00112233445566778899aabbccddeeff'")
+	var err error
+	if w.key, err = secrets.Create(t.Context(), t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
 	log := slog.New(slog.NewTextHandler(lockedWriter{w.logs, make(chan struct{}, 1)}, nil))
 	w.backups = backup.New(w.db.Hostwatch, w.dbDir, w.clock, log)
 	publish := func(name string, _ any) {
@@ -63,6 +69,7 @@ func newBackupWorld(t *testing.T) *backupWorld {
 		w.events = append(w.events, name)
 	}
 	w.backups.Changed = func() { publish("hub.status_changed", nil) }
+	w.backups.Key, w.backups.Outbound = w.key, testkit.Guard()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	timers := &armed{Fake: testkit.NewClock(), ready: make(chan struct{})}
@@ -70,7 +77,7 @@ func newBackupWorld(t *testing.T) *backupWorld {
 	<-timers.ready
 	t.Cleanup(func() { cancel(); <-done })
 	handlers := AccountHandlers(w.auth, w.clock, log)
-	maps.Copy(handlers, BackupHandlers(w.db, w.backups, w.config, func(string) (string, bool) { return "", false }, publish, w.clock, log))
+	maps.Copy(handlers, BackupHandlers(w.db, w.auth, w.backups, w.key, testkit.Guard(), w.config, func(string) (string, bool) { return "", false }, publish, w.clock, log))
 	w.handler = w.serve(log, handlers)
 	w.admin, w.viewer = w.people(t)
 	return w
@@ -714,7 +721,7 @@ func TestFR_BACKUP_01_4_AC_SEC_20_B1_08_WhereTheBackupsMayGo(t *testing.T) {
 	w.config = config
 	log := slog.New(slog.DiscardHandler)
 	handlers := AccountHandlers(w.auth, w.clock, log)
-	maps.Copy(handlers, BackupHandlers(w.db, w.backups, config, func(string) (string, bool) { return filepath.Join(root, "keys", "master"), true },
+	maps.Copy(handlers, BackupHandlers(w.db, w.auth, w.backups, w.key, testkit.Guard(), config, func(string) (string, bool) { return filepath.Join(root, "keys", "master"), true },
 		func(string, any) {}, w.clock, log))
 	w.handler = w.serve(log, handlers)
 	for _, dir := range []string{config + "/inside", filepath.Join(root, "keys"), filepath.Join(root, "good"), filepath.Join(w.dbDir, "relative")} {
@@ -757,27 +764,6 @@ func TestFR_BACKUP_01_4_AC_SEC_20_B1_08_WhereTheBackupsMayGo(t *testing.T) {
 		if got := w.backUp(t); got.Status != "ok" || !got.Downloadable {
 			t.Fatal(dir, got)
 		}
-	}
-}
-
-func TestFR_BACKUP_01_S3CannotBeSwitchedOnYet(t *testing.T) {
-	w := newBackupWorld(t)
-	for _, body := range []string{`{"s3_enabled":true}`, `{"s3_endpoint":"https://s3.example.test"}`, `{"s3_bucket":"b"}`, `{"s3_region":"r"}`,
-		`{"s3_prefix":"p"}`, `{"s3_path_style":true}`, `{"s3_access_key":"AKIA"}`, `{"s3_secret_key":"very-secret-value"}`} {
-		rec := w.patch(t, body, 422)
-		if !strings.Contains(rec.Body.String(), "to S3 is not available in this version") || strings.Contains(rec.Body.String(), "very-secret-value") {
-			t.Fatal(body, rec.Body)
-		}
-	}
-	w.patch(t, `{"keep_count":5,"s3_enabled":false,"s3_endpoint":null,"s3_bucket":null,"s3_region":null,"s3_prefix":"","s3_path_style":false,"s3_access_key":null,"s3_secret_key":null}`, 200)
-	if got := w.strings(t, "SELECT s3_enabled || coalesce(s3_endpoint, '-') || coalesce(s3_secret_enc, '-') FROM backup_settings"); got[0] != "0--" {
-		t.Fatal(got)
-	}
-	if audits := w.audits(t, "backup.settings_update"); len(audits) != 1 || !strings.Contains(audits[0], `["keep_count"]`) {
-		t.Fatal(audits)
-	}
-	if strings.Contains(w.logs.String(), "very-secret-value") {
-		t.Fatal("the secret is in the log")
 	}
 }
 
