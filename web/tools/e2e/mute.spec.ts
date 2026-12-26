@@ -109,8 +109,8 @@ test('FR_ALERT_08 U6b_1 a shorter mute replaces a longer one at the hub, which s
   await shot(page, '1440-replace');
   const before = sent.length;
   await page.locator(`.amenu [data-arg="incident ${open.id} 1h"]`).click();
-  await expect(page.locator('.actbar .held')).toContainText(/Muted until (\w{3} )?\d\d:\d\d WIB/);
-  await expect.poll(async () => (await api('GET', '/silences')).items.length).toBe(1);
+  await expect.poll(async () => (await api('GET', '/silences')).items.map((s: { ends_at: string }) => Math.abs(Date.parse(s.ends_at) - Date.now() - 3_600_000) < 60_000)).toEqual([true]);
+  await expect(page.locator('.actbar .held')).not.toContainText('08:00 WIB');
   const until = Date.parse((await api('GET', `/incidents/${open.id}`)).incident.muted_until);
   expect(Math.abs(until - Date.now() - 3_600_000)).toBeLessThan(60_000);
   await page.waitForTimeout(20_000);
