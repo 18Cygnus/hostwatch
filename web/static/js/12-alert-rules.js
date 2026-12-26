@@ -159,18 +159,14 @@ function chipHTML(t){
   return html`<label class="ach ed"><input data-chip="${t.k}" id="chip-${t.k}" type="text" inputmode="decimal" value="${t.v}" size="${String(t.v).length}" aria-label="${CHIP_SAY[t.k] ?? unitOf(t, 2)}" spellcheck="false" autocomplete="off"${readOnly() || !CAN_WRITE ? ' readonly' : ''}><span>${unitOf(t)}</span></label>`;
 }
 function sentHTML(sent){
-  let word = '';
+  const end = /^[.,]$/, last = t => typeof t === 'string' && !/^[.,\n]$/.test(t) ? t.split(' ').at(-1) : '';
   return sent.map((t, i) => {
-    const gap = i && sent[i - 1] !== '\n' ? ' ' : '';
     if (typeof t !== 'string'){
-      const lead = word; word = '';
-      return [lead ? '' : gap, html`<span class="a-unit">${lead ? html`<span class="s-w">${lead} </span>` : ''}${chipHTML(t)}${/^[.,]$/.test(sent[i + 1]) ? chipHTML(sent[i + 1]) : ''}</span>`];
+      const lead = last(sent[i - 1]);
+      return html` <span class="a-unit">${lead ? html`<span class="s-w">${lead} </span>` : ''}${chipHTML(t)}${end.test(sent[i + 1]) ? chipHTML(sent[i + 1]) : ''}</span>`;
     }
-    if (/^[.,]$/.test(t)) return '';
-    if (t === '\n' || typeof sent[i + 1] !== 'object') return [t === '\n' ? '' : gap, chipHTML(t)];
-    const cut = t.lastIndexOf(' ');
-    word = t.slice(cut + 1);
-    return [gap, cut < 0 ? '' : [chipHTML(t.slice(0, cut)), ' ']];
+    const rest = typeof sent[i + 1] === 'object' && last(t) ? t.slice(0, -last(t).length).trimEnd() : t;
+    return end.test(t) || !rest ? '' : [t === '\n' ? '' : ' ', chipHTML(rest)];
   });
 }
 function btHTML(r){
