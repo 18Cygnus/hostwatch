@@ -366,8 +366,8 @@ for (const name of Object.keys(DIALOGS)) {
     assert.equal(a.hub.streams[0].open, false);
     assert.equal(a.modalOpen(), true);
     assert.deepEqual(form.fields(), form.values);
-    assert.equal(a.$(DIALOGS[name].save).hidden, true);
-    assert.equal(a.text('#modal-scrim .m-foot [role=alert]'), 'You are a viewer now, so this cannot be saved.');
+    assert.equal(a.$(DIALOGS[name].save).getAttribute('aria-disabled'), 'true');
+    assert.equal(a.text('#modal-scrim .m-foot [role=alert]'), 'You are a viewer now. Only an admin can change this.');
     assert.equal(a.$('#top [data-act=addhost], #top [data-act=newrule], #top [data-act=newchan], #top [data-act=newcheck], #view [data-act=hostedit], #view [data-act=aedit], #view [data-act=uedit]'), null);
     for (const input of a.all('#modal-scrim :is(input, textarea)')) {
       input.dispatchEvent(new a.app.window.Event('input', { bubbles: true }));
@@ -496,4 +496,55 @@ test('FR_UI_03 ARY96_I7 a held button on the page stays as quiet as before', asy
   await pause(50);
   assert.equal(a.toasts(), '');
   assert.equal(a.modalOpen(), false);
+});
+
+test('FR_UI_02 ARY96_I5 a role that comes back while a dialog is open gives its buttons back', async (t) => {
+  const a = await at(t, 'Edit host');
+  const form = await typed(a, 'Edit host');
+  a.hub.role = 'viewer';
+  a.hub.push('bye', {});
+  await until(() => a.app.run('TEAM.role') === 'viewer', 'the viewer role');
+  await until(() => a.$('#he-save').getAttribute('aria-disabled'), 'the held button');
+  a.hub.role = 'admin';
+  a.hub.push('bye', {});
+  await until(() => a.app.run('TEAM.role') === 'admin', 'the admin role');
+  await pause(20);
+  assert.equal(a.$('#modal-scrim [role=alert]'), null);
+  assert.equal(a.$('#he-save').getAttribute('aria-disabled'), null);
+  assert.equal(a.$('#he-delete').getAttribute('aria-disabled'), null);
+  assert.deepEqual(form.fields(), form.values);
+  a.$('#he-save').click();
+  await until(() => !a.modalOpen(), 'the save');
+  assert.equal(writes(a.hub).length, 1);
+});
+
+test('FR_UI_02 ARY96_I5 the reason a dialog is held is announced once, not at every repaint', async (t) => {
+  const a = await at(t, 'Edit host');
+  a.hub.role = 'viewer';
+  a.app.run('ACT.hostedit(\'hst_web-1\')');
+  await until(() => a.$('#he-save'), 'the form');
+  a.hub.push('bye', {});
+  await until(() => a.$('#modal-scrim [role=alert]'), 'the reason');
+  const said = a.$('#modal-scrim [role=alert]').firstChild;
+  a.app.run('render(); render()');
+  assert.equal(a.$('#modal-scrim [role=alert]').firstChild, said);
+});
+
+test('FR_UI_03 ARY96_I7 a button held for a while stays held if the hub is still away when the wait ends', async (t) => {
+  const a = await at(t, 'Edit host');
+  await typed(a, 'Edit host');
+  let answer;
+  a.hub.routes['PATCH /api/v1/hosts/hst_web-1'] = () => new Promise((resolve) => (answer = () => resolve(problem(429, 'rate_limited', {}, { 'Retry-After': '1' }))));
+  a.$('#he-save').click();
+  await until(() => answer, 'the request');
+  a.hub.down = true;
+  a.hub.cut();
+  await pause(20);
+  a.sleep(5000);
+  await until(() => a.$('#he-save').getAttribute('aria-disabled') === 'true', 'the hold of the outage');
+  answer();
+  await until(() => a.$('#he-save').dataset.held, 'the hold of the answer');
+  await until(() => !a.$('#he-save').dataset.held, 'the end of the wait');
+  assert.equal(a.app.run('LIVE.state'), 'offline');
+  assert.equal(a.$('#he-save').getAttribute('aria-disabled'), 'true');
 });
