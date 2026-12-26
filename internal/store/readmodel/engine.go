@@ -192,7 +192,7 @@ func ReadSubjects(ctx context.Context, tx *sqlitex.Tx, hostID, checkID *string) 
 	}, `SELECT id, group_id, coalesce(host_id, ''), paused_at IS NOT NULL, type = 'http' AND target GLOB 'https://*'
 		FROM checks WHERE id = ?`, checkID)
 	if err == nil {
-		err = tx.QueryRowContext(ctx, "SELECT s3_enabled FROM backup_settings").Scan(&v.S3On)
+		err = tx.QueryRowContext(ctx, "SELECT s3_enabled FROM backup_settings WHERE id = 1").Scan(&v.S3On)
 	}
 	return v, err
 }
