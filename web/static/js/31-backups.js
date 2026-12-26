@@ -131,6 +131,7 @@ function copyState(){
   const retention = said.startsWith('s3_retention_') ? said.slice(13) : '';
   const failed = tried?.s3_status === 'failed' && (said || tried.error === 'verify_failed') ? tried.error.replace(/^s3_/, '') : '';
   const [why, step] = S3_FAILURES[failed || retention] ?? S3_FAILURES.failed;
+  if (settings.s3_needs_reentry) return {icon: ICON.warn, say: 'The S3 secret has to be entered again.', step: S3_KEYS, more: `${last || 'No copy has reached S3 yet.'} Until then nothing is copied.`};
   if (failed){
     const when = said.startsWith('s3_') && !retention ? `Tried ${backupSaid(settings.last_error_at)}. ` : '';
     return {icon: ICON.warn, say: `The copy to S3 failed: ${why}.`, step,
@@ -145,7 +146,7 @@ function backupCopyHTML(){
   if (!settings.s3_enabled) return '';
   const {icon, say, step, more} = copyState();
   return html`<div class="bk-state">${icon}<div><p><b>${say}</b></p>${step ? html`<p>${withGuide(step)}</p>` : ''}${more ? html`<p class="mu">${more}</p>` : ''}
-    <p class="mu">Copies go to the bucket <bdi class="mono">${settings.s3_bucket}</bdi> at <bdi class="mono">${settings.s3_endpoint}</bdi>${folder ? html`, folder <bdi class="mono">${folder}</bdi>` : ''}.</p></div></div>`;
+    <p class="mu">Copies go to the bucket <bdi class="mono">${settings.s3_bucket}</bdi> at <bdi class="mono">${settings.s3_endpoint}</bdi>${folder ? html`, folder <bdi class="mono">${folder}</bdi>` : ''}.</p><p class="mu">${settings.bucket_warning}</p></div></div>`;
 }
 
 function archiveNoteHTML(r){

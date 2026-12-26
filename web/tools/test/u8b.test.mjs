@@ -74,7 +74,7 @@ test('AC_SEC_22 U8b_K3 a failed copy says why and what to do, and the backup on 
     a.hub.runs = [broke('2', code), copied('1', 26)];
     a.hub.backup = { ...a.hub.backup, ...lastError(`s3_${code}`) };
     a.changed();
-    const head = code === 'secret_needs_reentry' ? /The copy to S3 failed: the S3 secret has to be entered again\./ : new RegExp(`^The copy to S3 failed: ${why}\\.`);
+    const head = new RegExp(`^The copy to S3 failed: ${why}\\.`);
     await until(() => head.test(copy(a)) && copy(a).includes(step), `${code}: ${copy(a)}`);
     assert.doesNotMatch(`${why} ${step}`, machine, code);
     assert.doesNotMatch(copy(a).replace(/http:\/\/\S+/g, ''), machine, code);
@@ -153,4 +153,25 @@ test('FR_BACKUP_05 U8b_K4 a later backup that failed on the hub does not hide th
   const a = await open(t, { settings: lastError('disk_full'), runs: [run('2', { status: 'failed', error: 'disk_full', downloadable: false }), broke('1', 'access_denied', { started_at: at(-30 * HOUR), finished_at: at(-30 * HOUR) })] });
   assert.match(copy(a), /^The copy to S3 failed: the storage refused the key\./);
   assert.doesNotMatch(copy(a), /Tried/, 'the time of the last error is the hub’s own');
+});
+
+test('FR_BACKUP_05 U8b_K5 a secret that has to be entered again is said with the way to do it, and there is no form', async (t) => {
+  const a = await open(t, { settings: { ...on, s3_needs_reentry: true }, runs: [copied('1')] });
+  assert.match(copy(a), /^The S3 secret has to be entered again\. ?See “Switch S3 on again, or send a new key” in docs\/deploy\/s3\.md\./);
+  assert.match(copy(a), /The last copy to reach S3 is the backup made .*Until then nothing is copied\./);
+  assert.equal(a.$('#bk-s3 a').getAttribute('href'), 'https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/s3.md#switch-s3-on-again-or-send-a-new-key');
+  assert.ok(a.$('#bk-s3 .si.warn'));
+  assert.equal(a.$('#bk-s3 input, #bk-s3 button, #bk-form [data-bk^=s3]'), null);
+  assert.doesNotMatch(copy(a), /tries again|GKTEST/);
+  a.hub.runs = [run('1')];
+  a.changed();
+  await until(() => /No copy has reached S3 yet\. Until then nothing is copied\./.test(copy(a)), () => copy(a));
+});
+
+test('AC_SEC_09 U8b_K5 the bucket warning of the hub is on the page while S3 is on', async (t) => {
+  const a = await open(t, { settings: on, runs: [copied('1')] });
+  const said = a.hub.backup.bucket_warning;
+  assert.ok(said.length > 20);
+  assert.equal(a.all('#bk-s3 p.mu').at(-1).textContent, said);
+  assert.equal(a.$('#bk-s3 .si.warn'), null, 'advice, not a fault');
 });
