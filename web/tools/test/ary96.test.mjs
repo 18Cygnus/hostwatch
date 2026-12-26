@@ -548,3 +548,17 @@ test('FR_UI_03 ARY96_I7 a button held for a while stays held if the hub is still
   assert.equal(a.app.run('LIVE.state'), 'offline');
   assert.equal(a.$('#he-save').getAttribute('aria-disabled'), 'true');
 });
+
+for (const [name, remove, keep] of [['Edit host', '#he-delete', '#he-keep'], ['Edit rule', '#re-delete', '#re-delete-keep'], ['Edit check', '#nc-delete', '#nc-delete-keep'], ['Edit channel', '#ch-delete', '#ch-delete-keep']]) {
+  test(`FR_UI_02 ARY96_I5 ${name} comes back from its delete question without buttons for a viewer`, async (t) => {
+    const a = await at(t, name);
+    await typed(a, name);
+    a.$(remove).click();
+    await until(() => a.$(keep), 'the question');
+    a.hub.role = 'viewer';
+    a.hub.push('bye', {});
+    await until(() => a.app.run('TEAM.role') === 'viewer', 'the viewer role');
+    a.$(keep).click();
+    assert.equal(a.$(DIALOGS[name].save).getAttribute('aria-disabled'), 'true');
+  });
+}
