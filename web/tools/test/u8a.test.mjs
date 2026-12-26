@@ -736,3 +736,11 @@ test('FR_UI_02 U8a_30 a viewer sees the Backup stale rule without a way to a scr
   await until(() => a.text('.udet h2') === 'Backup stale', 'the rule');
   assert.equal(a.$('.udet a[href="#/settings/backups"]'), null);
 });
+
+test('FR_UI_03 U8a_31 what is built again while the connection is down stays read-only', async (t) => {
+  const a = await open(t);
+  a.app.run("setDataState('offline')");
+  a.app.run("BK.data.runs.unshift({ ...BK.data.runs[0], id: 'bkp_more' }); patchBackups();");
+  assert.ok(a.$('.bk-row[data-id=bkp_more]'));
+  assert.deepEqual(a.all('[data-act=bkverify], [data-act=bkrun]').map((b) => b.getAttribute('aria-disabled')), ['true', 'true', 'true']);
+});
