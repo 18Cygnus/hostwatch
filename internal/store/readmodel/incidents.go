@@ -36,7 +36,7 @@ const liveReading = `CASE
 	WHEN i.rule_kind = 'host_offline' THEN (SELECT json_object(` + readAt + `p.last_seen_at, 'unixepoch'))
 		FROM metrics.host_presence p WHERE p.host_id = i.host_id)
 	WHEN i.rule_kind IN ('check_failing', 'cert_expiry') THEN (SELECT json_object('current_value',
-			iif(i.rule_kind = 'cert_expiry', s.tls_days_left, iif(s.consecutive_failures = 0, s.last_latency_ms, NULL)),
+			iif(i.rule_kind = 'cert_expiry', s.tls_days_left, iif(s.last_ok_at = s.last_result_at, s.last_latency_ms, NULL)),
 			` + readAt + `s.last_result_at, 'unixepoch')) FROM metrics.check_state s WHERE s.check_id = i.check_id)
 	WHEN ` + mountOfIncident + ` IS NOT NULL THEN (SELECT json_object('current_value', d.used_pct, ` + readAt + `d.ts, 'unixepoch'))
 		FROM metrics.host_disks_1m d WHERE d.host_id = i.host_id AND d.mount = ` + mountOfIncident + ` AND d.ts <= ?1 + 600

@@ -151,11 +151,11 @@ func TestFR_INC_05_ARY97_6_ACheckAndACertificateReadFromTheLastResult(t *testing
 	check := "chk_00000000000000000000000001"
 	w.exec(t, "INSERT INTO checks (id, name, type, target) VALUES (?, 'web', 'http', 'https://example.test')", check)
 	now := w.clock.Now().Unix()
-	state := func(failures int, latency, days any) {
+	state := func(failures int, passed, latency, days any) {
 		t.Helper()
 		if err := w.db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
-			_, err := tx.Exec(`INSERT OR REPLACE INTO check_state (check_id, state, state_since, consecutive_failures, last_result_at, last_latency_ms, tls_days_left)
-				VALUES (?, 'ok', 1, ?, ?, ?, ?)`, check, failures, now-30, latency, days)
+			_, err := tx.Exec(`INSERT OR REPLACE INTO check_state (check_id, state, state_since, consecutive_failures, last_result_at, last_ok_at, last_latency_ms, tls_days_left)
+				VALUES (?, 'ok', 1, ?, ?, ?, ?, ?)`, check, failures, now-30, passed, latency, days)
 			return err
 		}); err != nil {
 			t.Fatal(err)
@@ -167,14 +167,18 @@ func TestFR_INC_05_ARY97_6_ACheckAndACertificateReadFromTheLastResult(t *testing
 		t.Error("a check that never ran", asText(got))
 	}
 	at := time.Unix(now-30, 0).UTC().Format(time.RFC3339)
-	state(3, 900, 5)
+	state(3, now-90, 900, 5)
 	if got := w.live(t, failing); got.CurrentValue != nil || got.CurrentAt == nil || *got.CurrentAt != at {
 		t.Error("a failing check has no response time", asText(got))
 	}
 	if got := w.live(t, cert); got.CurrentValue == nil || *got.CurrentValue != 5 || *got.CurrentAt != at || got.ClearThreshold == nil || *got.ClearThreshold != 14 || got.ClearCount != nil {
 		t.Error("certificate", asText(got))
 	}
-	state(0, 230, 5)
+	state(3, now-30, 230, 5)
+	if got := w.live(t, failing); got.CurrentValue == nil || *got.CurrentValue != 230 {
+		t.Error("Run now passed, and does not count towards the recovery", asText(got))
+	}
+	state(0, now-30, 230, 5)
 	if got := w.live(t, failing); got.CurrentValue == nil || *got.CurrentValue != 230 || got.ClearThreshold != nil || got.ClearForSeconds != nil {
 		t.Error("a passing check", asText(got))
 	}
