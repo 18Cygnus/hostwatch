@@ -324,6 +324,17 @@ Small repairs of screens that exist, found on a phone. The prototype has none of
 
 The rule editor has **Remind again** under **Who to notify**, after **Send to**: a select with Every 15 min, 30 min, 1 h, 4 h, 12 h, 24 h and Don’t repeat, and under it "Reminders stop when you acknowledge the alert. A reminder also names the server’s other open alerts at this level." A stored value outside the list is listed too. A log rule shows neither. An interval that is still the default of its urgency (30 min for Wake me up, 4 h for the others) moves with the urgency, on the rule page, in Edit and in Duplicate; the rule page then says the new one in a toast. The rule page writes the exact interval, such as "Reminds at least every 1 h 30 min until acknowledged". No style changed. IDs: FR-ALERT-06.
 
+## Small fixes (ARY-91): what the desktop baselines show
+
+All 14 Chromium baselines at 1440 px changed, rendered again in the CI image. The style hunks of the fixes are recorded above.
+
+| Screen | Change |
+|---|---|
+| All | The foot of the sidebar is tighter (S6): `on call: Dimas P.` is now whole, and the avatar and the theme button stand 6 px further out. |
+| Alerts | `on any host.` moves to the next line together (S1). New rule is 128 px wide, as wide as Add channel, so the tabs stand 24 px further left (S8). |
+| Incidents | The tab says Acknowledged (S3). |
+| Host detail | Besides the sidebar, a few antialiasing pixels in the line under the host name. |
+
 ## New files
 
 | File | What it is | IDs |
