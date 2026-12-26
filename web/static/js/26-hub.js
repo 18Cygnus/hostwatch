@@ -50,7 +50,7 @@ function paintStore(){
   Object.assign(TEAM, s.me ? teamOf(s.me.user) : {name: '', oncall: '', role: '', initials: ''});
   Object.assign(LIVE, {state: s.connection, attempt: STORE.stream.attempt, dataAt: s.freshAt && wallTime(s.freshAt + s.offset, zone), retryAt: STORE.stream.retryAt && appNow() + STORE.stream.retryAt - Date.now()});
   const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role, JSON.stringify(ONBOARDING), openIncidents(), JSON.stringify([...INC, ...s.incidents?.items ?? []].map(i => [i.id, i.status, i.title, i.subject, i.held?.until])), s.error?.message,
-    JSON.stringify([mutedNow().map(c => [c.silence?.id ?? c.window.id, c.until, c.what]), s.mutes?.windows, s.settings, S.route === 'alerts' && s.hub?.heartbeat])].join('|');
+    JSON.stringify([mutedNow().map(c => [c.silence?.id ?? c.window.id, c.until, c.what]), s.mutes?.windows, s.settings, S.route === 'alerts' && s.hub?.heartbeat, S.route === 'incidents' && HUB_INC?.detail?.incident && incidentHeldText(HUB_INC.detail)])].join('|');
   const same = frame === painted && !deleted;
   if (same && (s.screen === paintedScreen || picksText())){ syncStatusBar(); paintLive(); return; }
   if (same && !held && patchBackups()){ paintedScreen = s.screen; syncStatusBar(); return; }

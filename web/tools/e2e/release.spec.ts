@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { buildHub, errors, guard, startHub, web } from './app';
+import { buildHub, counted, errors, guard, startHub, web, withinTheLimit } from './app';
 
 const address = '127.0.0.1:4174';
 const origin = `http://${address}`;
@@ -24,6 +24,10 @@ const stop = () => hub?.stop();
 
 test.describe.configure({ mode: 'serial' });
 test.use({ baseURL: origin });
+test.beforeEach(async ({ context }) => {
+  counted(context);
+  await withinTheLimit();
+});
 
 test.beforeAll(async () => {
   test.setTimeout(240_000);
@@ -476,6 +480,7 @@ test('FR_UI_13 U8a_23 nothing on the Backups screen moves when a backup starts o
     await page.setViewportSize({ width, height: 844 });
     for (const before of [[run('good')], [run('failed', { ...unfinished, status: 'failed', error: 'folder_not_writable', started_at: ago(1) }), run('good')]]) {
       runs = before;
+      await withinTheLimit();
       await page.goto('about:blank');
       await page.goto('/#/settings/backups');
       await expect(page.locator('.bk-row')).toHaveCount(before.length);

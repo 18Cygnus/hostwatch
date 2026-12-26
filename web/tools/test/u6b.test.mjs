@@ -717,3 +717,13 @@ test('FR_ALERT_08 U6b_2 a rule the hub still calls muted is not shown as muted o
   assert.match(a.text('#akick'), /^Quiet/);
   assert.doesNotMatch(a.text('.arow'), /Muted/);
 });
+
+test('FR_ALERT_08 U6b_1 a mute taken back within a second is still said to have ended, with nothing else changing', async (t) => {
+  const a = await atIncident(t);
+  await until(() => a.$('.actbar [data-act=amenu]'), 'the page');
+  a.hub.details.inc_disk = { timeline: [{ id: 'iev_2', incident_id: 'inc_disk', ts: at(500), type: 'muted', text: 'Notifications muted', hot: false }] };
+  a.hub.push('incident.changed', { incident_id: 'inc_disk', change: 'updated', status: 'open', severity: 'crit', host_id: 'hst_web-1', check_id: null });
+  await pause(600);
+  assert.equal(a.$('.actbar .held'), null);
+  await until(() => a.text('.actbar .held') === 'The mute ended. The problem is still there.', 'the sentence', 20000);
+});
