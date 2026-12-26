@@ -60,7 +60,7 @@ func TestFR_BACKUP_02_B1_PowerLossTheArchiveIsOnDiskBeforeItHasItsNameAndTheName
 		return real(f)
 	}
 	w.must(w.backup())
-	want := []string{"data running 0", "backup-20270101T000000Z-00112233.tar.gz.tmp running 0", "backups running 1"}
+	want := []string{"data running 0", ".hostwatch running 0", "backup-20270101T000000Z-00112233.tar.gz.tmp running 0", "backups running 1"}
 	if !slices.Equal(order, want) {
 		t.Fatal(order)
 	}
@@ -208,13 +208,14 @@ func TestFR_BACKUP_02_4_AMountPointWithoutItsDiskIsNotABackup(t *testing.T) {
 			w := newWorld(t)
 			disk := folder(w)
 			w.daily(2)
-			if info, err := os.Stat(filepath.Join(disk, ".hostwatch")); err != nil || info.Mode().Perm() != 0o600 {
-				t.Fatal("the folder is not marked", err)
+			named, err := os.ReadFile(filepath.Join(disk, ".hostwatch"))
+			if info, statErr := os.Stat(filepath.Join(disk, ".hostwatch")); err != nil || statErr != nil || string(named) != "00112233\n" || info.Mode().Perm() != 0o644 {
+				t.Fatal("the folder is not marked for this hub", string(named), err, statErr)
 			}
 			w.must(os.Rename(disk, disk+".unplugged"))
 			w.must(os.Mkdir(disk, 0o700))
-			err := w.backup()
-			if err == nil || !strings.Contains(err.Error(), "create an empty .hostwatch file") || *w.last().Error != "folder_missing" || len(files(t, disk)) != 0 {
+			err = w.backup()
+			if err == nil || !strings.Contains(err.Error(), "put the line 00112233 in a file named .hostwatch") || *w.last().Error != "folder_missing" || len(files(t, disk)) != 0 {
 				t.Fatal(err, files(t, disk))
 			}
 			w.must(os.Remove(disk))
@@ -347,5 +348,91 @@ func TestFR_BACKUP_09_AnArchiveThatIsTooBigIsRefusedBeforeItIsRead(t *testing.T)
 		if _, _, err := check(t.Context(), path); !errors.Is(err, errArchive) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+func named(t *testing.T, dir string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dir, ".hostwatch"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func TestFR_BACKUP_02_4_V3_TheMarkOfAnotherHubDoesNotVouchForAMissingDisk(t *testing.T) {
+	shared := t.TempDir()
+	a, b := newWorld(t), neighbour(t, shared)
+	a.into(shared)
+	a.daily(1)
+	a.must(os.Rename(shared, shared+".unplugged"))
+	a.must(os.Mkdir(shared, 0o700))
+	b.daily(1)
+	if got := named(t, shared); got != "ffeeddcc\n" {
+		t.Fatalf("%q", got)
+	}
+	if err := a.backup(); err == nil || *a.last().Error != "folder_missing" || len(files(t, shared)) != 1 {
+		t.Fatal("the neighbour's mark was enough:", err, files(t, shared))
+	}
+	a.must(os.RemoveAll(shared))
+	a.must(os.Rename(shared+".unplugged", shared))
+	a.daily(1)
+	if err := b.backup(); err == nil || !strings.Contains(err.Error(), "put the line ffeeddcc") {
+		t.Fatal("the hub that wrote into the empty mount point is not asked about the real disk:", err)
+	}
+	a.must(os.WriteFile(filepath.Join(shared, ".hostwatch"), []byte(named(t, shared)+"ffeeddcc\n"), 0o644))
+	b.daily(1)
+	a.daily(1)
+	if got := named(t, shared); got != "00112233\nffeeddcc\n" {
+		t.Fatalf("one line for each hub: %q", got)
+	}
+}
+
+func TestFR_BACKUP_02_4_V3_AMarkMadeByHandIsAccepted(t *testing.T) {
+	for name, hand := range map[string]string{"an empty file": "", "the line the message asks for": "00112233", "a note and no newline": "my usb disk"} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			disk := t.TempDir()
+			w.into(disk)
+			w.daily(1)
+			w.must(os.Remove(filepath.Join(disk, ".hostwatch")))
+			w.must(os.WriteFile(filepath.Join(disk, ".hostwatch"), []byte(hand), 0o600))
+			err := w.backup()
+			if name == "a note and no newline" {
+				if err == nil || *w.last().Error != "folder_missing" || named(t, disk) != hand {
+					t.Fatal("a file that names no hub vouched for this one:", err)
+				}
+				return
+			}
+			w.must(err)
+			if got := strings.Fields(named(t, disk)); !slices.Equal(got, []string{"00112233"}) {
+				t.Fatal(got)
+			}
+		})
+	}
+}
+
+func TestFR_BACKUP_02_V3_AFolderThatIsNewToAHubGetsItsLineOnALineOfItsOwn(t *testing.T) {
+	w := newWorld(t)
+	disk := t.TempDir()
+	w.must(os.WriteFile(filepath.Join(disk, ".hostwatch"), []byte("ffeeddcc"), 0o600))
+	w.into(disk)
+	w.daily(2)
+	if got := named(t, disk); got != "ffeeddcc\n00112233\n" {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestFR_BACKUP_02_V3_AMarkAnotherUserOwnsIsReplaced(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into any file")
+	}
+	w := newWorld(t)
+	disk := t.TempDir()
+	w.must(os.WriteFile(filepath.Join(disk, ".hostwatch"), []byte("ffeeddcc\n"), 0o400))
+	w.into(disk)
+	w.daily(1)
+	if got := named(t, disk); got != "ffeeddcc\n00112233\n" {
+		t.Fatalf("%q", got)
 	}
 }

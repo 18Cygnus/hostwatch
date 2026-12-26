@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -36,7 +37,6 @@ const (
 
 var (
 	ErrBusy     = errors.New("backup: a backup is already running")
-	errUnmarked = errors.New("the folder has no " + marker + " file although earlier backups should be in it: is its disk mounted? If this is the right folder, create an empty " + marker + " file in it")
 	errTooLarge = errors.New("backup: hostwatch.db is over 2 GiB, more than a restore accepts")
 
 	syncFile = (*os.File).Sync
@@ -364,12 +364,29 @@ func (s *Service) makeDefault(dir string) (fresh bool, err error) {
 	return false, nil
 }
 
+type unmarked struct{ tag string }
+
+func (u unmarked) Error() string {
+	return "the folder is not marked for this hub although earlier backups should be in it: is its disk mounted? If this is the right folder, put the line " +
+		u.tag + " in a file named " + marker + " in it"
+}
+
 func (s *Service) mark(ctx context.Context, dir string, fresh bool) error {
-	path := filepath.Join(dir, marker)
-	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+	plan, err := s.plan(ctx)
+	if err != nil {
 		return err
 	}
-	if !fresh {
+	mine := tag(plan.InstanceID)
+	path := filepath.Join(dir, marker)
+	hubs, err := os.ReadFile(path)
+	absent := errors.Is(err, fs.ErrNotExist)
+	if err != nil && !absent {
+		return err
+	}
+	if slices.Contains(strings.Fields(string(hubs)), mine) {
+		return nil
+	}
+	if !fresh && (absent || len(hubs) > 0) {
 		var rows []storeconfig.KeptBackup
 		if err := s.db.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
 			rows, err = storeconfig.KeptBackups(ctx, tx)
@@ -379,11 +396,32 @@ func (s *Service) mark(ctx context.Context, dir string, fresh bool) error {
 		}
 		for _, row := range rows {
 			if filepath.Dir(s.resolve(row.Path)) == dir {
-				return fmt.Errorf("%s: %w", dir, errUnmarked)
+				return fmt.Errorf("%s: %w", dir, unmarked{mine})
 			}
 		}
 	}
-	return os.WriteFile(path, nil, 0o600)
+	line := mine + "\n"
+	if len(hubs) > 0 && hubs[len(hubs)-1] != '\n' {
+		line = "\n" + line
+	}
+	err = addLine(path, os.O_APPEND, line)
+	if errors.Is(err, fs.ErrPermission) {
+		replacement := path + "-" + mine
+		if err = addLine(replacement, os.O_TRUNC, string(hubs)+line); err == nil {
+			err = os.Rename(replacement, path)
+		}
+	}
+	return err
+}
+
+func addLine(path string, mode int, text string) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|mode, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(text)
+	f.Chmod(0o644)
+	return errors.Join(err, syncFile(f), f.Close())
 }
 
 func tag(instance string) string { return instance[:min(8, len(instance))] }
@@ -424,7 +462,7 @@ func reason(err error) string {
 		return "disk_full"
 	case errors.Is(err, fs.ErrPermission), errors.Is(err, syscall.EROFS):
 		return readOnly
-	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR), errors.Is(err, errUnmarked):
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR), errors.As(err, new(unmarked)):
 		return missing
 	}
 	return "backup_failed"
