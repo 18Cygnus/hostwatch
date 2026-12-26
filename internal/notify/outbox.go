@@ -313,7 +313,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		switch {
 		case i < 0:
 			why = "its channel was deleted"
-		case q.Held && (q.Kind == string(Resolved) || subject.HeldSince == 0 || q.HeldSince == subject.HeldSince):
+		case q.Held && (q.Kind == string(Resolved) || q.HeldSince >= unmuted[q.IncidentID] && (subject.HeldSince == 0 || q.HeldSince == subject.HeldSince)):
 			continue
 		case !channel.Enabled:
 			why = "the channel is turned off"

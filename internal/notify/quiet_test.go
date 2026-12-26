@@ -356,3 +356,13 @@ func TestFR_ALERT_10_FR_NOTIF_07_AMuteInAnEarlierNightDoesNotBringTheDigestForwa
 	s.until(33 * time.Hour)
 	want(t, "messages", s.sent(), []string{"8h0m0s phone p3 1 alert during quiet hours", "32h0m0s phone p3 1 alert during quiet hours"})
 }
+
+func TestFR_ALERT_10_S2_AMuteTakenBackAtOnceBeforeTheDigestIsNotSaidAgainByIt(t *testing.T) {
+	s := newQuietSender(t)
+	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
+	incident := s.fire(diskFull, "web", "disk")
+	s.until(7*time.Hour + 30*time.Minute)
+	s.unmute(s.silence(time.Hour, storeconfig.Silence{IncidentID: incident}))
+	s.until(9 * time.Hour)
+	want(t, "messages", s.sent(), []string{"7h30m30s phone p3 Mute ended: disk"})
+}
