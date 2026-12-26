@@ -36,6 +36,17 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +  :where(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.t-act,.t-x,.ach.ed){position:relative}   /* :where: zero specificity, so anything already positioned keeps its own value */
 +  :is(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.lq-x,.u-close,.sort-at,.t-act,.t-x,.ach.ed)::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
 ```
+ARY-36, U8a: the Backups screen (`js/31-backups.js`) is at `#/settings/backups`, for admins, with its own entry under Configure. The prototype has no such screen, so it is built from the Settings page frame, the rows of the Channels tab and the Run now button: nothing in it shrinks when pressed, and the sentence at the top keeps its height while a backup runs. IDs: FR-BACKUP-01, FR-BACKUP-06, FR-BACKUP-09, FR-UI-02, FR-UI-06.
+
+```diff css/app.css
++.bk-state{display:flex;gap:10px;margin-top:18px;line-height:1.5;overflow-wrap:anywhere}
++.bk-state>.si{width:16px;height:16px;margin-top:3px}.bk-state>div{min-width:0}.bk-state b{font-size:15px;font-weight:500}
++.bk-note{line-height:1.5;margin:2px 0 10px}
++.bk .set-head .ghost{display:inline-grid;justify-items:center}.bk .ghost{justify-content:center}.bk .u-run[aria-busy=true]{color:var(--bg);opacity:.7}.bk-row .a-r1 .si.warn{color:var(--warn)}.bk .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}
++.bk-row>div:last-child{flex-direction:row;justify-content:flex-end;gap:8px}
++.bk-form{display:flex;flex-direction:column;gap:14px;max-width:520px;margin-top:8px}.bk-form>button{align-self:flex-start}
++@media (max-width:640px){.bk-row{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}.bk-row>:nth-child(2){grid-area:2/1}.bk-row>:last-child{grid-area:1/2/3/3}}
+```
 ARY-91, S6: the foot of the sidebar is tighter around the account name, so a name such as Dimas Pratama is whole; a longer one still ends in an ellipsis and is in the title. The two buttons stay 10 px apart, so neither loses click area. IDs: FR-UI-01.
 
 ```diff css/app.css

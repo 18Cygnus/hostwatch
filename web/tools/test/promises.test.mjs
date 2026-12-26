@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { release, until } from './harness.mjs';
 import { at, channel, fakeHub, host, problem, rule } from './fakehub.mjs';
 
-const ABSENT = /back ?ups?\b|quiet hours|maintenance|\bS3\b|\bphase \d|on.call|heartbeat (url|to)|healthchecks|\bmuted?\b|unmute|backtest|would have fired|simulat|(as|only) yaml|too hot|log line/i;
+const ABSENT = /quiet hours|maintenance|\bS3\b|\bphase \d|on.call|heartbeat (url|to)|healthchecks|\bmuted?\b|unmute|backtest|would have fired|simulat|(as|only) yaml|too hot|log line/i;
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 function words(app) {
@@ -103,7 +103,7 @@ test('FR_UI_01 R0_Q1 no screen, dialog or menu of a signed-in release build name
   await app.go('#/alerts');
   await seen('the rules', () => $('#aguard') && $('.arow'));
   $('.asupp .btn').click();
-  for (const row of hub.rules.filter((r) => r.kind !== 'backup_stale')) {
+  for (const row of hub.rules) {
     await app.go(`#/alerts/${row.id}`);
     await seen(`the rule ${row.name}`, () => $('.udet h2')?.textContent === row.name && $('#abt'));
   }
