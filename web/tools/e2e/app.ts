@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 
@@ -69,4 +69,12 @@ export async function guard(page: Page) {
     addEventListener('securitypolicyviolation', (event) => (window as any).hwViolations.push(`${event.effectiveDirective} ${event.blockedURI}`));
   });
   return async () => expect(await page.evaluate(() => (window as any).hwViolations)).toEqual([]);
+}
+
+let spent = 0, countedAt = Date.now();
+export const counted = (context: BrowserContext) => context.on('request', (request) => { spent += Number(request.url().includes('/api/v1/')); });
+export async function withinTheLimit() {
+  spent = Math.max(0, spent - (Date.now() - countedAt) / 100);
+  countedAt = Date.now();
+  if (spent > 40) await new Promise((done) => setTimeout(done, (spent - 40) * 100));
 }

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { networkInterfaces, tmpdir } from 'node:os';
 import path from 'node:path';
-import { buildHub, errors, guard, startHub } from './app';
+import { buildHub, counted, errors, guard, startHub, withinTheLimit } from './app';
 
 const address = '127.0.0.1:4176';
 const origin = `http://${address}`;
@@ -130,6 +130,7 @@ test('FR_ALERT_11 FR_NOTIF_03 FR_UI_01 U6a_1 ntfy from nothing to a delivered te
 test('FR_UI_01 U6a_9 long names without spaces stay inside their boxes, and a phone keeps its tabs and button', async ({ page }) => {
   test.setTimeout(120_000);
   const seen = errors(page);
+  counted(page.context());
   expect((await page.request.post('/api/v1/auth/login', { headers: { Origin: origin }, data: admin })).status()).toBe(200);
   const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
   const api = async (url: string, data: object) => (await page.request.post(url, { headers: { Origin: origin, 'X-CSRF-Token': csrf_token }, data })).json();
@@ -149,6 +150,7 @@ test('FR_UI_01 U6a_9 long names without spaces stay inside their boxes, and a ph
     });
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
+    await withinTheLimit();
     await page.goto('about:blank');
     await page.goto(`/?still#/alerts/${made.id}`);
     await expect(page.locator('.arow').first()).toBeAttached();
@@ -161,6 +163,7 @@ test('FR_UI_01 U6a_9 long names without spaces stay inside their boxes, and a ph
     await expect(page.locator('#re-guards')).toContainText('right now on');
     expect.soft(await spilled('#modal-scrim .modal'), `editor ${width}`).toEqual([]);
     await page.locator('#re-cancel').click();
+    await withinTheLimit();
     await page.goto('about:blank');
     await page.goto('/?still#/alerts');
     await page.locator('[data-act=atab][data-arg=channels]').click();
@@ -179,9 +182,11 @@ test('FR_UI_01 U6a_9 long names without spaces stay inside their boxes, and a ph
   }
 
   const touch = await page.context().browser()!.newContext({ baseURL: origin, hasTouch: true, storageState: await page.context().storageState() });
+  counted(touch);
   const phone = await touch.newPage();
   for (const [width, height] of [[390, 844], [844, 390], [390, 600]]) {
     await phone.setViewportSize({ width, height });
+    await withinTheLimit();
     await phone.goto('about:blank');
     await phone.goto('/?still#/alerts');
     await phone.locator('[data-act=newrule]:visible').first().click();

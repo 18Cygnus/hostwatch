@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Locator, type Page } from '@playwright
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { buildHub, errors, guard, startHub } from './app';
+import { buildHub, counted, errors, guard, startHub, withinTheLimit } from './app';
 
 const address = '127.0.0.1:4195';
 const origin = `http://${address}`;
@@ -38,16 +38,9 @@ test.afterAll(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-let spent = 0, countedAt = Date.now();
-async function withinTheLimit() {
-  spent = Math.max(0, spent - (Date.now() - countedAt) / 100);
-  countedAt = Date.now();
-  if (spent > 40) await new Promise((done) => setTimeout(done, (spent - 40) * 100));
-}
-
 async function open(browser: Browser, width: number, height = 844, touch = width <= 640) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, baseURL: origin });
-  context.on('request', (request) => { spent += Number(request.url().includes('/api/v1/')); });
+  counted(context);
   return context.newPage();
 }
 
