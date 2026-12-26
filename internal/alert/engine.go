@@ -272,6 +272,7 @@ type pass struct {
 	ctx     context.Context
 	now     time.Duration
 	wall    time.Time
+	zone    *time.Location
 	all     bool
 	poked   map[string]*proto.Sample
 	checked map[string]bool
@@ -376,6 +377,7 @@ func (e *Engine) read(p *pass) error {
 		p.view, err = readmodel.ReadEngine(p.ctx, tx, p.wall, uptimes)
 		return err
 	})
+	p.zone = zoneOf(p.view.Timezone)
 	for i := range p.view.Hosts {
 		p.view.Hosts[i].Latest = latest[p.view.Hosts[i].ID]
 	}

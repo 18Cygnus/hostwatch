@@ -72,11 +72,12 @@ type CheckState struct {
 	Failures, Successes                int
 	LastResultAt, LastOKAt, LastFailAt *int64
 	LastLatencyMS, TLSDaysLeft         *int
+	TLSNotAfter                        *int64
 }
 
 func CheckStates(ctx context.Context, tx *sqlitex.Tx, id string) (map[string]CheckState, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT check_id, state, coalesce(last_error, ''), state_since, consecutive_failures,
-		consecutive_successes, last_result_at, last_ok_at, last_fail_at, last_latency_ms, tls_days_left
+		consecutive_successes, last_result_at, last_ok_at, last_fail_at, last_latency_ms, tls_days_left, tls_not_after
 		FROM check_state WHERE ?1 = '' OR check_id = ?1`, id)
 	if err != nil {
 		return nil, err
@@ -86,7 +87,7 @@ func CheckStates(ctx context.Context, tx *sqlitex.Tx, id string) (map[string]Che
 	for rows.Next() {
 		var s CheckState
 		if err := rows.Scan(&s.CheckID, &s.State, &s.LastError, &s.Since, &s.Failures, &s.Successes, &s.LastResultAt, &s.LastOKAt,
-			&s.LastFailAt, &s.LastLatencyMS, &s.TLSDaysLeft); err != nil {
+			&s.LastFailAt, &s.LastLatencyMS, &s.TLSDaysLeft, &s.TLSNotAfter); err != nil {
 			return nil, err
 		}
 		out[s.CheckID] = s
@@ -96,10 +97,10 @@ func CheckStates(ctx context.Context, tx *sqlitex.Tx, id string) (map[string]Che
 
 func SaveCheckState(ctx context.Context, tx *sqlitex.Tx, s CheckState) error {
 	_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO check_state (check_id, state, state_since, consecutive_failures,
-		consecutive_successes, last_result_at, last_ok_at, last_fail_at, last_latency_ms, last_error, tls_days_left)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, ''), ?)`,
+		consecutive_successes, last_result_at, last_ok_at, last_fail_at, last_latency_ms, last_error, tls_days_left,
+		tls_not_after) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, ''), ?, ?)`,
 		s.CheckID, s.State, s.Since, s.Failures, s.Successes, s.LastResultAt, s.LastOKAt, s.LastFailAt, s.LastLatencyMS, s.LastError,
-		s.TLSDaysLeft)
+		s.TLSDaysLeft, s.TLSNotAfter)
 	return err
 }
 
@@ -107,7 +108,7 @@ func ResetCheckState(ctx context.Context, w *sqlitex.Writer, checkID string, at 
 	return w.Do(ctx, func(tx *sqlitex.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE check_state SET state = 'unknown', state_since = ?2, consecutive_failures = 0,
 			consecutive_successes = 0, last_result_at = NULL, last_ok_at = NULL, last_fail_at = NULL, last_latency_ms = NULL,
-			last_error = NULL, tls_days_left = NULL WHERE check_id = ?1`, checkID, at)
+			last_error = NULL, tls_days_left = NULL, tls_not_after = NULL WHERE check_id = ?1`, checkID, at)
 		return err
 	})
 }

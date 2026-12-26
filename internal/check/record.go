@@ -74,7 +74,7 @@ func (s *Scheduler) record(ctx context.Context, job storeconfig.Check, r Result,
 		state = states[job.ID]
 		before := cmp.Or(state.State, unknown)
 		state.CheckID, state.State, state.Since = job.ID, before, cmp.Or(state.Since, now.Unix())
-		row.TS, row.InMaintenance = now.UTC().Truncate(time.Second), s.InMaintenance(current.HostID, now)
+		row.TS, row.InMaintenance = now.UTC().Truncate(time.Second), s.InMaintenance(current, now)
 		switch r.Error {
 		case ICMPNotPermitted:
 			state.LastError = string(ICMPNotPermitted)
@@ -84,7 +84,7 @@ func (s *Scheduler) record(ctx context.Context, job storeconfig.Check, r Result,
 		case HubOffline:
 			state.LastError = string(HubOffline)
 		default:
-			if err := observe(ctx, tx, &state, row, manual); err != nil {
+			if err := observe(ctx, tx, &state, row, r.TLSNotAfter, manual); err != nil {
 				return err
 			}
 		}
@@ -117,13 +117,15 @@ func (s *Scheduler) record(ctx context.Context, job storeconfig.Check, r Result,
 	return row, nil
 }
 
-func observe(ctx context.Context, tx *sqlitex.Tx, state *storemetrics.CheckState, row storemetrics.CheckResult, manual bool) error {
+func observe(ctx context.Context, tx *sqlitex.Tx, state *storemetrics.CheckState, row storemetrics.CheckResult, notAfter *int64, manual bool) error {
 	if err := storemetrics.SaveCheckResult(ctx, tx, state.CheckID, row); err != nil {
 		return err
 	}
 	at := row.TS.Unix()
 	state.LastResultAt, state.LastLatencyMS = &at, row.LatencyMS
-	state.TLSDaysLeft = cmp.Or(row.TLSDaysLeft, state.TLSDaysLeft)
+	if row.TLSDaysLeft != nil {
+		state.TLSDaysLeft, state.TLSNotAfter = row.TLSDaysLeft, notAfter
+	}
 	if row.OK {
 		state.LastOKAt = &at
 	} else {

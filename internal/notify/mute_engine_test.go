@@ -32,6 +32,7 @@ func (s *law) down(length time.Duration, meanwhile func()) {
 }
 
 func TestFR_ALERT_08_M2a_AnIncidentOpenedUnderAMuteIsHeldAsItIsWritten(t *testing.T) {
+	t.Parallel()
 	s := newMutedWorld(t)
 	s.silence(time.Hour, storeconfig.Silence{RuleID: diskFull})
 	s.hosts[1].disk = 99
@@ -44,6 +45,7 @@ func TestFR_ALERT_08_M2a_AnIncidentOpenedUnderAMuteIsHeldAsItIsWritten(t *testin
 }
 
 func TestFR_ALERT_08_S3_AMuteThatEndsInTheRecoveryWindowSaysOnlyThatItRecovered(t *testing.T) {
+	t.Parallel()
 	s := newMutedWorld(t)
 	s.hosts[1].disk = 99
 	s.elapse(20 * time.Minute)
@@ -55,6 +57,7 @@ func TestFR_ALERT_08_S3_AMuteThatEndsInTheRecoveryWindowSaysOnlyThatItRecovered(
 }
 
 func TestFR_ALERT_08_S3_AHubThatWasOffSaysNothingIsStillWrongThatIsNot(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		rule        string
 		break_, fix func(s *law)
@@ -91,6 +94,7 @@ func TestFR_ALERT_08_S3_AHubThatWasOffSaysNothingIsStillWrongThatIsNot(t *testin
 }
 
 func TestFR_ALERT_08_S2_AHubThatSleptDoesNotSpeakFromWhatItJudgedBefore(t *testing.T) {
+	t.Parallel()
 	s := newMutedWorld(t)
 	s.hosts[1].disk = 99
 	s.elapse(20 * time.Minute)
@@ -104,6 +108,7 @@ func TestFR_ALERT_08_S2_AHubThatSleptDoesNotSpeakFromWhatItJudgedBefore(t *testi
 }
 
 func TestFR_ALERT_08_S3_AMuteThatEndedWhileTheHubWasOffWaitsForEvidence(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		rule         string
 		break_       func(s *law)
@@ -143,6 +148,7 @@ func TestFR_ALERT_08_S3_AMuteThatEndedWhileTheHubWasOffWaitsForEvidence(t *testi
 }
 
 func TestFR_ALERT_08_S2_S6_ACheckTheHubMayNoLongerPingIsStillSaidWhenTheMuteEnds(t *testing.T) {
+	t.Parallel()
 	s := newMutedWorld(t)
 	s.checks[1].failing = true
 	s.elapse(20 * time.Minute)
@@ -156,6 +162,7 @@ func TestFR_ALERT_08_S2_S6_ACheckTheHubMayNoLongerPingIsStillSaidWhenTheMuteEnds
 }
 
 func TestFR_ALERT_08_S2_S6_AHostNotSeenSinceTheMetricsWereResetIsStillSaidWhenTheMuteEnds(t *testing.T) {
+	t.Parallel()
 	s := newMutedWorld(t)
 	s.hosts[2].up = false
 	s.elapse(20 * time.Minute)
@@ -167,6 +174,7 @@ func TestFR_ALERT_08_S2_S6_AHostNotSeenSinceTheMetricsWereResetIsStillSaidWhenTh
 }
 
 func TestFR_ALERT_08_S2_S6_AnAlertOfARuleThatCannotBeReadIsStillSaidWhenTheMuteEnds(t *testing.T) {
+	t.Parallel()
 	s := newMutedWorld(t)
 	s.hosts[1].disk = 99
 	s.elapse(20 * time.Minute)

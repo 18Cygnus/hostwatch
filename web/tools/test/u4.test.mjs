@@ -891,3 +891,59 @@ test('FR_INC_02 U4_2 buttons that another admin moved are dimmed for 600 ms, so 
   await a.press('.actbar [data-arg=resolved]');
   await until(() => a.buttons().join() === 'Reopen', 'a press on purpose still resolves');
 });
+
+const certificate = (more) => incident('cert', { check: { id: 'chk_1', name: 'shop' }, host: { id: 'hst_web-1', name: 'web-1' }, title: 'shop certificate expires 5 Jan', ...more });
+const renewed = 'shop certificate expires 9 Jan';
+
+for (const status of ['open', 'ack']) {
+  test(`FR_INC_07 U4_1 a new certificate title reaches the list as well as the story, ${status}`, async (t) => {
+    const cert = certificate({ status, acked_at: status === 'ack' ? at() : null });
+    const a = await open(t, { incidents: [cert], hash: '#/incidents/inc_cert' });
+    await until(() => a.text('.story h1') === cert.title && a.rows()[0] === cert.title, 'the certificate incident');
+    cert.title = renewed;
+    a.hub.incidentChanged(cert);
+    await until(() => a.text('.story h1') === renewed, 'the story');
+    await until(() => a.rows()[0] === renewed, 'the list', 3000);
+  });
+}
+
+test('FR_INC_07 U4_1 a new certificate title reaches the list also when the list answers after the story', async (t) => {
+  const cert = certificate();
+  let late = 0;
+  const slowList = (hub) => {
+    const answer = hub.fetch;
+    hub.fetch = async (url, init) => {
+      if (new URL(url, 'http://hub.test').pathname === '/api/v1/incidents') await pause(late);
+      return answer(url, init);
+    };
+  };
+  const a = await open(t, { incidents: [cert], hash: '#/incidents/inc_cert', before: slowList });
+  await until(() => a.text('.story h1') === cert.title && a.rows()[0] === cert.title, 'the certificate incident');
+  late = 600;
+  cert.title = renewed;
+  a.hub.incidentChanged(cert);
+  await until(() => a.text('.story h1') === renewed, 'the story');
+  assert.notEqual(a.rows()[0], renewed, 'the list has not answered yet');
+  await until(() => a.rows()[0] === renewed, 'the list', 3000);
+});
+
+test('FR_INC_07 U4_1 a new certificate title reaches the host page', async (t) => {
+  const cert = certificate();
+  const a = await open(t, { incidents: [cert], hash: '#/overview/hst_web-1' });
+  await until(() => a.text('.inc-link').includes(cert.title), 'the link to the incident');
+  cert.title = renewed;
+  a.hub.incidentChanged(cert);
+  await until(() => a.text('.inc-link').includes(renewed), 'the new title', 3000);
+});
+
+test('FR_INC_07 U4_6 an update of an incident without a check does not read the list again', async (t) => {
+  const disk = incident('disk', { status: 'ack', acked_at: at() });
+  const a = await open(t, { incidents: [disk], hash: '#/incidents/inc_disk' });
+  await a.story(disk.title);
+  await pause(1500);
+  a.hub.calls.length = 0;
+  a.hub.incidentChanged(disk);
+  await until(() => a.calls('GET /api/v1/incidents/{id}').length || a.hub.calls.some((c) => c.key.startsWith('GET /api/v1/incidents/')), 'the story read again');
+  await pause(1500);
+  assert.equal(a.calls('GET /api/v1/incidents').length, 0);
+});

@@ -33,6 +33,12 @@ func SilenceHandlers(db *sqlitex.DB, s *auth.Service, wake func(), c clock.Clock
 		"muteAlertRule":   v.muteRule,
 		"unmuteAlertRule": v.unmuteRule,
 		"muteIncident":    v.muteIncident,
+
+		"listMaintenanceWindows":  v.listWindows,
+		"createMaintenanceWindow": v.createWindow,
+		"getMaintenanceWindow":    v.getWindow,
+		"updateMaintenanceWindow": v.updateWindow,
+		"deleteMaintenanceWindow": v.deleteWindow,
 	})
 }
 
@@ -48,6 +54,14 @@ func (v silences) change(r *http.Request, fn func(*sqlitex.Tx, time.Time) error)
 		v.wake()
 	}
 	return err
+}
+
+func holdOpen(ctx context.Context, tx *sqlitex.Tx, now time.Time) error {
+	open, err := storeconfig.OpenIncidentIDs(ctx, tx)
+	if err != nil {
+		return err
+	}
+	return alert.Hold(ctx, tx, now, open...)
 }
 
 func (v silences) list(w http.ResponseWriter, r *http.Request) error {
@@ -157,18 +171,6 @@ func (v silences) mutePath(w http.ResponseWriter, r *http.Request, kind, id stri
 	})
 }
 
-func hubZone(ctx context.Context, tx *sqlitex.Tx) (*time.Location, error) {
-	settings, err := storeconfig.ReadNotifySettings(ctx, tx)
-	if err != nil {
-		return nil, err
-	}
-	zone, err := time.LoadLocation(settings.Timezone)
-	if err != nil {
-		return time.UTC, nil
-	}
-	return zone, nil
-}
-
 func (v silences) mute(w http.ResponseWriter, r *http.Request, in muteBody, seconds int,
 	matching func(context.Context, *sqlitex.Tx) (storeconfig.Silence, error)) error {
 	ctx := r.Context()
@@ -180,7 +182,7 @@ func (v silences) mute(w http.ResponseWriter, r *http.Request, in muteBody, seco
 		}
 		end := now.Add(time.Duration(seconds) * time.Second)
 		if preset := in.Preset.value; preset != nil {
-			zone, err := hubZone(ctx, tx)
+			zone, err := alert.HubZone(ctx, tx)
 			if err != nil {
 				return err
 			}
@@ -191,11 +193,7 @@ func (v silences) mute(w http.ResponseWriter, r *http.Request, in muteBody, seco
 		if err := storeconfig.InsertSilence(ctx, tx, s); err != nil {
 			return err
 		}
-		open, err := storeconfig.OpenIncidentIDs(ctx, tx)
-		if err != nil {
-			return err
-		}
-		if err := alert.Hold(ctx, tx, now, open...); err != nil {
+		if err := holdOpen(ctx, tx, now); err != nil {
 			return err
 		}
 		items, _, err := readmodel.Silences(ctx, tx, now, readmodel.SilenceFilter{Page: readmodel.Page{Limit: 1}, ID: s.ID})

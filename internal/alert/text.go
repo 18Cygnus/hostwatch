@@ -97,6 +97,11 @@ func bare(target string) string {
 
 func percent(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) + "%" }
 
+func fitted(name, rest string) string {
+	kept := []rune(name)
+	return string(kept[:min(len(kept), titleLimit-utf8.RuneCountInString(rest))]) + rest
+}
+
 func roughly(d time.Duration) string {
 	count, unit := int(math.Round(d.Hours())), "hour"
 	switch {
@@ -122,10 +127,7 @@ func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig
 		seen = *observed
 	}
 	threshold := func(v float64) { a.Threshold = &v }
-	titled := func(rest string) {
-		kept := []rune(name)
-		a.Title = string(kept[:min(len(kept), titleLimit-utf8.RuneCountInString(rest))]) + rest
-	}
+	titled := func(rest string) { a.Title = fitted(name, rest) }
 	switch params := r.Params.(type) {
 	case *HostOfflineParams:
 		titled(" stopped reporting")
@@ -164,12 +166,9 @@ func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig
 		a.Observed = nil
 	case *CertExpiryParams:
 		threshold(float64(params.DaysLeft))
-		titled(fmt.Sprintf(" certificate expiring, days left: %d", int(seen)))
-		a.Lede = fmt.Sprintf("The TLS certificate of %s has fewer than %d days left.", name, params.DaysLeft)
-		if seen < 0 {
-			titled(fmt.Sprintf(" certificate expired, days ago: %d", -int(seen)))
-			a.Lede = "The TLS certificate of " + name + " has expired."
-		}
+		suffix, expired := certTitle(s.check.CertNotAfter, int(seen), p.wall, p.zone)
+		titled(suffix)
+		a.Lede = certLede(name, params.DaysLeft, expired)
 	case *HostRebootedParams:
 		threshold(float64(params.UptimeBelowSeconds))
 		titled(" rebooted")

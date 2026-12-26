@@ -7,6 +7,11 @@
 - Heartbeat: the hub calls a URL of your choice every 60 seconds while it can still raise and send alerts, so a service outside tells you when it stops. There is no screen for it yet; see [Heartbeat](docs/deploy/hub.md#heartbeat).
 - **Disk will fill** now works: the hub forecasts each mount every minute, alerts when a disk that keeps growing will be full within hours or has almost no space left, and the Disk card says when.
 - **Mute** a rule, a host or one incident for 1 hour, 4 hours, until 08:00 tomorrow or a time of your choice, through the API (the screen has no button yet). Nothing is sent about a muted alert. When the last mute ends you get one message if the problem is still there, and one recovery if you had heard of the problem and it ended meanwhile.
+- **Planned maintenance**, once or every week on the days and hours you pick in the hub's time zone, for everything or for chosen rules, servers and groups. No alerts are sent inside it, checks do not lose uptime, and what is still wrong when it ends is said once. Through the API.
+- **Quiet hours** (off until you turn them on, through the API): what is for today waits and arrives as one message in the morning, also what has ended by then, marked as recovered. What wakes you still does.
+- A certificate alert is titled with the date, such as `shop certificate expires 5 Jan`, and the title follows a renewed or replaced certificate while the alert is open. Alerts that were already open keep their old title, and one that opens before the first check of the new version says `expires soon`.
+- A message that could not be sent is explained in words, in the incident timeline, on the Channels page and in the heartbeat warning, instead of a code such as `http_4xx (404)`. The API keeps the codes.
+- Going back to 0.1.0-alpha.2 after this version needs `hw hub --reset-metrics` once. That starts the graphs, the history of the uptime checks, the event list and the queue of messages again, so a recovery of the last 24 hours can reach you a second time. This update makes no backup by itself: copy the data folder first.
 
 ## 0.1.0-alpha.2
 

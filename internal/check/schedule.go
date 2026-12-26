@@ -43,7 +43,7 @@ type Options struct {
 	Slots         int
 	Judge         Judge
 	Beat          func()
-	InMaintenance func(hostID string, at time.Time) bool
+	InMaintenance func(c storeconfig.Check, at time.Time) bool
 }
 
 type slot struct {
@@ -76,7 +76,7 @@ type Scheduler struct {
 
 func NewScheduler(ctx context.Context, o Options) *Scheduler {
 	if o.InMaintenance == nil {
-		o.InMaintenance = func(string, time.Time) bool { return false }
+		o.InMaintenance = func(storeconfig.Check, time.Time) bool { return false }
 	}
 	if o.Beat == nil {
 		o.Beat = func() {}
