@@ -25,7 +25,11 @@ const addTable = "CREATE TABLE upgraded (n INTEGER) STRICT;\n"
 func newer(t testing.TB, extra ...string) fs.FS {
 	t.Helper()
 	out := fstest.MapFS{}
-	for _, name := range []string{"hostwatch/0001_init.sql", "metrics/0001_init.sql"} {
+	released, err := fs.Glob(migrations.FS, "*/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range released {
 		data, err := fs.ReadFile(migrations.FS, name)
 		if err != nil {
 			t.Fatal(err)
