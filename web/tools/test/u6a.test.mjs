@@ -252,7 +252,7 @@ test('FR_NOTIF_03 FR_NOTIF_09 U6a_3 a test says what happened and what to do nex
   await a.channelsTab();
   const row = (id) => a.text(`.a-chan[data-ch=chn_${id}] .a-res`);
   const cases = [
-    ['phone', 'dns_failed', /server name was not found.*Check the address/],
+    ['phone', 'dns_failed', /server name could not be looked up\. Check the address, and that the hub is online/],
     ['phone', 'connect_failed', /Could not connect.*server is up/],
     ['phone', 'timeout', /No answer within 10 seconds.*test again/],
     ['phone', 'tls_failed', /certificate/],

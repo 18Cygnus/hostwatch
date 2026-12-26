@@ -10,7 +10,7 @@ import (
 
 var sentences = map[netguard.Code]string{
 	netguard.Timeout:       "no answer within 10 seconds",
-	netguard.DNSFailed:     "the server name was not found",
+	netguard.DNSFailed:     "the server name could not be looked up",
 	netguard.ConnectFailed: "could not connect",
 	netguard.TLSFailed:     "the secure connection failed",
 	netguard.HTTP3xx:       "the address redirects elsewhere",
