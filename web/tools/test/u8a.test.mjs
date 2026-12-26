@@ -95,8 +95,8 @@ test('FR_BACKUP_01 U8a_1 a folder outside the data folder is not called the same
 test('FR_BACKUP_09 U8a_2 each thing that is wrong is named with one step to fix it', async (t) => {
   const a = await open(t);
   const cases = [
-    [[failed('2', 'folder_missing'), run('1')], {}, false, /Last backup failed: the backup folder is missing\..*Connect its disk, restart the hub, then press Back up now\..*last good one finished/],
-    [[failed('2', 'folder_not_writable')], {}, false, /hub cannot write to the folder\..*systemd.*Backups on another disk.*docs\/deploy\/hub\.md.*no earlier backup/],
+    [[failed('2', 'folder_missing'), run('1')], {}, false, /Last backup failed: the backup folder is missing\..*Connect its disk, restart the hub, then press Back up now\..*last good one finished/i],
+    [[failed('2', 'folder_not_writable')], {}, false, /hub cannot write to the folder\..*systemd.*Backups on another disk.*docs\/deploy\/hub\.md.*no earlier backup/i],
     [[failed('2', 'disk_full')], {}, false, /the disk is full\..*Free some space, then press Back up now\./],
     [[failed('2', 'integrity_check_failed'), run('1')], {}, false, /the hub’s database is damaged\..*restore your newest good backup/],
     [[failed('2', 'database_too_large')], {}, false, /database is over 2 GB\..*hub log/],
@@ -420,4 +420,16 @@ test('FR_BACKUP_01 U8a_13 after the folder moved, nothing says the old archives 
   await until(() => a.toasts().includes('Saved. Press Back up now to put a backup there.'), 'what to do next');
   assert.doesNotMatch(a.said(), /Kept in/);
   assert.match(a.said(), /New backups go to the folder \/mnt\/usb\./);
+});
+
+test('FR_BACKUP_09 U8a_14 a backup dated in the future, from a clock that ran ahead, does not hide what happened since', async (t) => {
+  const ahead = (id) => run(id, { started_at: at(400 * 24 * HOUR), finished_at: at(400 * 24 * HOUR) });
+  const a = await open(t, { stale: true, runs: [ahead('3'), failed('2', 'disk_full')] });
+  assert.match(a.said(), /Last backup failed: the disk is full\..*The earlier ones are dated in the future\./);
+  a.hub.runs = [ahead('3')];
+  a.changed();
+  await until(() => /Every backup is dated in the future\..*Check the clock of the hub machine/.test(a.said()) && a.$('.bk-state .si.warn'), a.said);
+  a.hub.runs = [run('4', { started_at: at(HOUR / 2), finished_at: at(HOUR / 2) })];
+  a.changed();
+  await until(() => /Last backup finished/.test(a.said()), 'under an hour ahead is the hub and this browser disagreeing');
 });
