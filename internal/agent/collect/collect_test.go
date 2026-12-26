@@ -531,6 +531,26 @@ func TestFR_AGENT_04_L10_3_AMountThatWasCleanedStaysReportedForHalfAnHour(t *tes
 	}
 }
 
+func TestFR_AGENT_04_L10_3_AClockSetBackDoesNotKeepAnOldPeakForHours(t *testing.T) {
+	r := newRig(t, Options{}, map[string]string{"self/mountinfo": mountLine("9:0", "/", "/data", "ext4")})
+	for _, used := range []int64{100, 5} {
+		r.disks["/data"] = vfs{4096, 4096, 100, 100 - used, 100 - used}
+		r.sample(t)
+		r.clock.Jump(-9 * time.Hour)
+	}
+	r.sample(t)
+	if kept := r.recent["/data"]; len(kept) != 1 || kept[0].used != 0.05 {
+		t.Error("a reading from before the clock was set back is still the peak", kept)
+	}
+	r.write(t, "self/mountinfo", mountLine("9:1", "/", "/other", "ext4"))
+	r.disks["/other"] = vfs{4096, 4096, 100, 50, 50}
+	r.clock.Advance(31 * time.Minute)
+	r.sample(t)
+	if _, held := r.recent["/data"]; held || len(r.recent) != 1 {
+		t.Error("a mount that is gone is remembered for ever", r.recent)
+	}
+}
+
 func TestFR_AGENT_04_L10_5_TheMountsAreRankedAsDfShowsThem(t *testing.T) {
 	var info strings.Builder
 	r := newRig(t, Options{}, nil)

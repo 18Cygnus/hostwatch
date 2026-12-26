@@ -180,12 +180,12 @@ func (c *Collector) remember(disks []proto.Disk) {
 			kept = kept[:len(kept)-1]
 		}
 		kept = append(kept, peak{now, used})
-		for now.Sub(kept[0].at) > peakWindow {
+		for now.Sub(kept[0].at).Abs() > peakWindow {
 			kept = kept[1:]
 		}
 		c.recent[d.Mount] = kept
 	}
-	maps.DeleteFunc(c.recent, func(_ string, kept []peak) bool { return now.Sub(kept[len(kept)-1].at) > peakWindow })
+	maps.DeleteFunc(c.recent, func(_ string, kept []peak) bool { return now.Sub(kept[len(kept)-1].at).Abs() > peakWindow })
 }
 
 func (c *Collector) limit(disks []proto.Disk) []proto.Disk {

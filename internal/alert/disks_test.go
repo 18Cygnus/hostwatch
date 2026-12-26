@@ -223,3 +223,22 @@ func TestFR_ALERT_04_L10_2_AnotherDiskOfAnOlderIncidentOpensItsOwnAndAManualReso
 	w.wait(5 * time.Minute)
 	w.want(keys, "|mount:/data resolved manual", "|mount:/old: disk resolved manual", "|mount:/var open -")
 }
+
+func TestFR_ALERT_04_L10_1_AMountNameThatLooksLikeAKeyIsOneDisk(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_almost_full")
+	h := w.host("web")
+	long := "/a|mount:/b|host:c: "
+	long += strings.Repeat("x", 255-len(long))
+	h.up, h.disk, h.extra[long] = true, 20, 96
+	w.wait(3 * time.Minute)
+	w.want("SELECT length(title) || ' ' || host_id || ' ' || (substr(dedup_key, instr(dedup_key, '|mount:') + 7) = '"+long+"') || ' ' || status FROM incidents",
+		"56 "+h.id+" 1 open")
+	w.restart()
+	w.wait(5 * time.Minute)
+	w.want("SELECT status FROM incidents", "open")
+	h.extra[long] = 30
+	w.wait(3 * time.Minute)
+	w.want("SELECT status FROM incidents", "resolved")
+}
