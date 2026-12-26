@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/secrets"
+	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
@@ -427,5 +428,32 @@ func TestFR_BACKUP_05_4_TheAnswerSaysTheBucketMustBePrivateAndWhatAnArchiveHolds
 		if !strings.Contains(warning, word) {
 			t.Errorf("the warning does not mention %q: %s", word, warning)
 		}
+	}
+}
+
+func TestFR_ALERT_13_FR_BACKUP_05_SwitchingS3OnThroughTheAPIStartsItsOwnClock(t *testing.T) {
+	w := newBackupWorld(t)
+	w.exec(t, "UPDATE hub_settings SET created_at = 1")
+	stale := func() bool {
+		t.Helper()
+		w.exec(t, "UPDATE backup_settings SET last_success_at = ?", w.clock.Now().Unix())
+		var status string
+		if err := w.db.Hostwatch.Reader.Do(t.Context(), func(tx *sqlitex.Tx) error {
+			got, err := readmodel.HubStatus(t.Context(), tx, readmodel.StatusInput{Now: w.clock.Now().Unix(), Admin: true, WithoutMetrics: true})
+			status = string(got)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return strings.Contains(status, `"backup_stale"`)
+	}
+	w.patch(t, s3Body(w.fakeS3(t), map[string]any{"s3_secret_key": "WRONG"}), 200)
+	w.clock.Advance(35 * time.Hour)
+	if stale() {
+		t.Fatal("judged before its time")
+	}
+	w.clock.Advance(2 * time.Hour)
+	if !stale() {
+		t.Fatal("no copy for 37 hours and nothing says so")
 	}
 }

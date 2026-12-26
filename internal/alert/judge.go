@@ -155,6 +155,18 @@ func unjudged(rules []Rule, v readmodel.EngineView, i storeconfig.Incident) stri
 	return "The " + i.SubjectType + " is outside the scope of the alert rule."
 }
 
+func lastBackup(v readmodel.EngineView, wall time.Time) int64 {
+	if v.LastBackupAt > wall.Unix()+3600 {
+		return 0
+	}
+	return v.LastBackupAt
+}
+
+func staleBackups(v readmodel.EngineView, wall time.Time, hours int) (local, remote bool) {
+	old := func(since int64) bool { return wall.Unix()-since > int64(hours)*3600 }
+	return old(cmp.Or(lastBackup(v, wall), v.HubCreatedAt)), v.S3On && old(v.S3Since)
+}
+
 func offlineAfter(r Rule, h *readmodel.EngineHost) time.Duration {
 	return max(time.Duration(r.ForSeconds)*time.Second, 3*time.Duration(h.IntervalSeconds)*time.Second, graceFloor)
 }
@@ -282,18 +294,11 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, active *readmodel.
 		value := float64(uptime)
 		return breach, &value
 	case *BackupStaleParams:
-		last := p.view.LastBackupAt
-		if last > p.wall.Unix()+3600 {
-			last = 0
-		}
-		since := last
-		if since == 0 {
-			since = p.view.HubCreatedAt
-		}
+		local, remote := staleBackups(p.view, p.wall, params.MaxAgeHours)
 		switch {
-		case p.wall.Unix()-since > int64(params.MaxAgeHours)*3600:
+		case local || remote:
 			return breach, nil
-		case last > 0:
+		case lastBackup(p.view, p.wall) > 0 && (!p.view.S3On || p.view.S3Copied):
 			return calm, nil
 		}
 		return between, nil

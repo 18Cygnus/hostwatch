@@ -1,0 +1,162 @@
+package alert
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/ids"
+	"github.com/18cygnus/hostwatch/internal/store/readmodel"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+)
+
+func (w *world) backupRun(ago time.Duration, s3 string, failure any) {
+	w.t.Helper()
+	at := w.clock.Now().Add(-ago).Unix()
+	w.exec(`INSERT INTO backup_runs (id, trigger, status, started_at, finished_at, size_bytes, sha256, app_version, schema_version, s3_status, error)
+		VALUES (?, 'scheduled', 'ok', ?, ?, 1, ?, 'v', 1, ?, ?)`, ids.New(ids.Backup, w.clock.Now()), at, at, strings.Repeat("a", 64), s3, failure)
+}
+
+func (w *world) s3Changed(ago time.Duration, fields string) {
+	w.t.Helper()
+	w.exec(`INSERT INTO audit_events (id, ts, actor_label, action, target_type, meta_json)
+		VALUES (?, ?, 'ada', 'backup.settings_update', 'backup_settings', ?)`,
+		ids.New(ids.Audit, w.clock.Now()), w.clock.Now().Add(-ago).Unix(), `{"fields":[`+fields+`]}`)
+}
+
+func (w *world) s3On(ago time.Duration) {
+	w.t.Helper()
+	w.exec("UPDATE backup_settings SET s3_enabled = 1, s3_endpoint = 'https://s3.example.test', s3_bucket = 'b'")
+	w.s3Changed(ago, `"s3_bucket","s3_enabled","s3_endpoint"`)
+}
+
+func (w *world) lede() (lede string) {
+	w.t.Helper()
+	if err := w.db.Hostwatch.Reader.Do(context.Background(), func(tx *sqlitex.Tx) error {
+		return tx.QueryRow("SELECT lede FROM incidents").Scan(&lede)
+	}); err != nil {
+		w.t.Fatal(err)
+	}
+	return lede
+}
+
+func (w *world) status() string {
+	w.t.Helper()
+	var out string
+	if err := w.db.Hostwatch.Reader.Do(context.Background(), func(tx *sqlitex.Tx) error {
+		got, err := readmodel.HubStatus(context.Background(), tx, readmodel.StatusInput{Now: w.clock.Now().Unix(), Admin: true, WithoutMetrics: true})
+		out = string(got)
+		return err
+	}); err != nil {
+		w.t.Fatal(err)
+	}
+	return out
+}
+
+func TestFR_ALERT_13_FR_BACKUP_05_TheRuleTheBannerAndTheChecklistJudgeTheCopyToS3Alike(t *testing.T) {
+	const h = time.Hour
+	for name, c := range map[string]struct {
+		set   func(*world)
+		stale bool
+		ready bool
+	}{
+		"no S3, an old failed copy from before": {func(w *world) { w.backupRun(50*h, "failed", "s3_timeout"); w.backupRun(h, "none", nil) }, false, false},
+		"a copy 35 hours old":                   {func(w *world) { w.s3On(100 * h); w.backupRun(35*h, "ok", nil); w.backupRun(h, "failed", "s3_timeout") }, false, false},
+		"a copy 37 hours old":                   {func(w *world) { w.s3On(100 * h); w.backupRun(37*h, "ok", nil); w.backupRun(h, "none", nil) }, true, false},
+		"a fresh copy":                          {func(w *world) { w.s3On(100 * h); w.backupRun(h, "ok", nil) }, false, true},
+		"just switched on":                      {func(w *world) { w.s3On(35 * h); w.backupRun(h, "failed", "s3_timeout") }, false, false},
+		"switched on too long ago with no copy": {func(w *world) { w.s3On(37 * h); w.backupRun(h, "failed", "s3_timeout") }, true, false},
+		"switched on long ago, seen only by the hub's age": {func(w *world) {
+			w.exec("UPDATE backup_settings SET s3_enabled = 1, s3_endpoint = 'https://s3.example.test', s3_bucket = 'b'")
+			w.exec("UPDATE hub_settings SET created_at = ?", w.clock.Now().Add(-37*h).Unix())
+		}, true, false},
+		"moved a moment ago":             {func(w *world) { w.s3On(100 * h); w.s3Changed(h, `"s3_prefix"`) }, false, false},
+		"only the key was entered again": {func(w *world) { w.s3On(100 * h); w.s3Changed(h, `"s3_secret_key","s3_region"`) }, true, false},
+		"a copy dated far ahead":         {func(w *world) { w.s3On(100 * h); w.backupRun(-2*h, "ok", nil) }, true, false},
+		"a copy dated a little ahead":    {func(w *world) { w.s3On(100 * h); w.backupRun(-30*time.Minute, "ok", nil) }, false, true},
+		"a change dated far ahead":       {func(w *world) { w.s3On(100 * h); w.s3Changed(-2*h, `"s3_enabled"`) }, true, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.only("backup_stale")
+			w.exec("UPDATE hub_settings SET created_at = ?", w.clock.Now().Add(-1000*h).Unix())
+			w.exec("UPDATE backup_settings SET last_success_at = ?", w.clock.Now().Add(-h).Unix())
+			c.set(w)
+			w.wait(time.Minute)
+			want := map[bool]string{false: "0", true: "1"}[c.stale]
+			w.want("SELECT count(*) FROM incidents", want)
+			status := w.status()
+			if got := strings.Contains(status, `"backup_stale"`); got != c.stale || !strings.Contains(status, `"stale":`+map[bool]string{false: "false", true: "true"}[c.stale]) {
+				t.Error("the banner:", status)
+			}
+			if got := strings.Contains(status, `"s3_configured":true`); got != c.ready {
+				t.Error("the checklist:", status)
+			}
+		})
+	}
+}
+
+func TestFR_ALERT_13_FR_BACKUP_05_TheAlertNamesS3AndWhy(t *testing.T) {
+	for code, words := range map[string]string{
+		"s3_access_denied":        "the storage refused the key",
+		"s3_bucket_not_found":     "the storage has no bucket of that name",
+		"s3_wrong_region":         "the storage expects another region",
+		"s3_clock_skew":           "the clock of the hub or of the storage is wrong",
+		"s3_connect_failed":       "the storage did not answer",
+		"s3_timeout":              "the storage did not answer",
+		"s3_dns_failed":           "the name of the storage was not found",
+		"s3_tls_failed":           "the secure connection to the storage failed",
+		"s3_blocked_target":       "the hub does not connect to that address",
+		"s3_not_stored":           "the storage said yes and does not have the file",
+		"s3_secret_needs_reentry": "the S3 secret has to be entered again",
+		"s3_folder_missing":       "the backup folder of the hub does not answer",
+		"s3_http_5xx":             "the last try ended with http_5xx",
+	} {
+		w := newWorld(t)
+		w.only("backup_stale")
+		w.s3On(100 * time.Hour)
+		w.backupRun(time.Hour, "failed", code)
+		w.wait(time.Minute)
+		w.want("SELECT title FROM incidents", "Backups to S3 are stale")
+		w.want("SELECT runbook_snapshot <> '' FROM incidents", "1")
+		if got := w.lede(); got != "No backup has reached S3 for more than 36 hours: "+words+"." {
+			t.Error(code, got)
+		}
+	}
+}
+
+func TestFR_ALERT_13_FR_BACKUP_05_AReasonIsNotBorrowedFromBeforeTheLastCopy(t *testing.T) {
+	w := newWorld(t)
+	w.only("backup_stale")
+	w.s3On(100 * time.Hour)
+	w.backupRun(50*time.Hour, "failed", "s3_access_denied")
+	w.backupRun(40*time.Hour, "ok", nil)
+	w.wait(time.Minute)
+	if got := w.lede(); got != "No backup has reached S3 for more than 36 hours." {
+		t.Error(got)
+	}
+}
+
+func TestFR_ALERT_13_FR_BACKUP_05_WhenNoBackupIsMadeAtAllTheAlertSpeaksOfThat(t *testing.T) {
+	w := newWorld(t)
+	w.only("backup_stale")
+	w.s3On(100 * time.Hour)
+	w.exec("UPDATE backup_settings SET last_success_at = 1")
+	w.wait(time.Minute)
+	w.want("SELECT title FROM incidents", "Backups are stale")
+}
+
+func TestFR_ALERT_13_FR_BACKUP_05_TheAlertStaysUntilACopyArrives(t *testing.T) {
+	w := newWorld(t)
+	w.only("backup_stale")
+	w.s3On(100 * time.Hour)
+	w.wait(time.Minute)
+	w.want("SELECT status FROM incidents", "open")
+	w.s3Changed(0, `"s3_bucket"`)
+	w.wait(20 * time.Minute)
+	w.want("SELECT status FROM incidents", "open")
+	w.backupRun(0, "ok", nil)
+	w.wait(20 * time.Minute)
+	w.want("SELECT status FROM incidents", "resolved")
+}
