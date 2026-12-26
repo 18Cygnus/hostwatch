@@ -7,6 +7,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 const calls = (hub, key) => hub.calls.filter((c) => c.key === key);
 const HOUR = 3600_000;
 const LIST = '#/settings/backups';
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const run = (id, more = {}) => ({
   id: `bkp_${id}`, trigger: 'scheduled', status: 'ok', started_at: at(-2 * HOUR), finished_at: at(-2 * HOUR + 4000), size_bytes: 421_888,
@@ -363,4 +364,50 @@ test('FR_UI_04 U8a_10 a list that cannot be read says why and tries again', asyn
   assert.match(app.view(), /Trying again/);
   hub.routes['GET /api/v1/backups'] = () => json({ items: hub.runs, next_cursor: null });
   await until(() => app.document.querySelector('.bk-state'), 'recovered', 9000);
+});
+
+const reread = async (a) => {
+  const reads = calls(a.hub, 'GET /api/v1/backups').length;
+  a.changed();
+  await until(() => calls(a.hub, 'GET /api/v1/backups').length > reads, 'read again');
+  await pause(100);
+};
+
+test('FR_UI_13 U8a_12 reading the page again builds nothing when nothing changed', async (t) => {
+  const a = await open(t);
+  const before = ['[data-act=bkrun]', '.bk-row', '#bk-keep_count', '#side .nav-i[data-arg=backups]'].map((s) => a.$(s));
+  a.$('[data-act=bkverify]').focus();
+  const focused = a.app.document.activeElement;
+  let focuses = 0;
+  a.app.document.addEventListener('focusin', () => focuses++);
+  await reread(a);
+  await reread(a);
+  assert.deepEqual(['[data-act=bkrun]', '.bk-row', '#bk-keep_count', '#side .nav-i[data-arg=backups]'].map((s, i) => a.$(s) === before[i]), [true, true, true, true]);
+  assert.equal(a.app.document.activeElement, focused);
+  assert.equal(focuses, 0);
+  a.hub.runs.unshift(run('2', { started_at: at(-HOUR), finished_at: at(-HOUR) }));
+  await reread(a);
+  assert.equal(a.all('.bk-row').length, 2);
+  assert.equal(a.$('#bk-keep_count'), before[2], 'the form is not rebuilt for a new archive');
+});
+
+test('FR_BACKUP_01 U8a_12 what is being typed survives a read, also one that changes another field', async (t) => {
+  const a = await open(t);
+  const field = a.$('#bk-keep_count');
+  assert.deepEqual([field.type, field.inputMode || field.getAttribute('inputmode')], ['text', 'numeric']);
+  field.focus();
+  a.type('#bk-keep_count', '3');
+  await reread(a);
+  assert.equal(a.$('#bk-keep_count'), field, 'the same element, with its caret');
+  field.setSelectionRange(1, 1);
+  a.hub.backup.schedule_time = '04:00';
+  a.changed();
+  await until(() => a.$('#bk-schedule_time').value === '04:00', 'what another admin saved');
+  assert.equal(a.$('#bk-keep_count').value, '3');
+  assert.equal(a.app.document.activeElement, a.$('#bk-keep_count'));
+  assert.equal(a.$('#bk-keep_count').selectionStart, 1);
+  a.type('#bk-keep_count', '03');
+  await a.save();
+  await until(() => a.text('#bk-keep_count-err') === 'Enter a number from 1 to 90.', 'a leading zero is not a number here');
+  assert.equal(calls(a.hub, 'PATCH /api/v1/backups/settings').length, 0);
 });

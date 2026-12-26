@@ -9,7 +9,7 @@ const BACKUP_FAILURES = {
   database_too_large: ['the database is over 2 GB', 'That is more than a restore accepts: see the hub log.'],
   interrupted: ['the hub stopped while it was running', 'Press Back up now.'],
 };
-const BK = {data: null, draft: {}, errors: {}, starting: false, saving: false, all: false, checking: new Set(), refused: new Map()};
+const BK = {data: null, draft: {}, errors: {}, starting: false, saving: false, all: false, checking: new Set(), refused: new Map(), drawn: new WeakMap()};
 
 const hasBackups = () => CAN_WRITE && !DEMO;
 const backupRunning = () => BK.starting || !!BK.data?.runs.some(r => r.status === 'running');
@@ -100,7 +100,7 @@ function backupFormHTML(){
     <label class="m-chk"><input type="checkbox" id="bk-enabled" data-bk="enabled" ${shown('enabled') ? 'checked' : ''}> Back up every night</label>
     <div class="m-grid">
       <div class="m-sec"><label for="bk-schedule_time">Time (${ZONE})</label><input class="m-inp" id="bk-schedule_time" data-bk="schedule_time" value="${shown('schedule_time')}" inputmode="numeric" placeholder="HH:MM" autocomplete="off" ${invalid('schedule_time')}>${error('schedule_time')}</div>
-      <div class="m-sec"><label for="bk-keep_count">Backups to keep</label><input class="m-inp" id="bk-keep_count" data-bk="keep_count" type="number" min="1" max="90" value="${shown('keep_count')}" ${invalid('keep_count')}>${error('keep_count')}</div>
+      <div class="m-sec"><label for="bk-keep_count">Backups to keep</label><input class="m-inp" id="bk-keep_count" data-bk="keep_count" inputmode="numeric" autocomplete="off" value="${shown('keep_count')}" ${invalid('keep_count')}>${error('keep_count')}</div>
     </div>
     <div class="m-sec"><label for="bk-local_dir">Folder</label><input class="m-inp mono" id="bk-local_dir" data-bk="local_dir" value="${shown('local_dir')}" ${AS_TYPED} ${invalid('local_dir')}>${error('local_dir')}
       <p class="m-note">Connect the disk before you save: the hub leaves a small file there to recognise it. A name without a leading / is a folder inside the hub’s data folder.</p></div>
@@ -110,15 +110,34 @@ function restoreHTML(){
   const key = BK.data.runs.find(r => r.status === 'ok')?.master_key_id;
   return html`<section class="set-sec"><h2>Restore</h2><p class="mu bk-note">A backup is restored on the hub machine, with your recovery key${key ? html` (ID <span class="mono">${key}</span>)` : ''}. <a class="a-link" href="https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/restore.md" target="_blank" rel="noopener noreferrer">How to restore</a></p></section>`;
 }
-function renderBackups(){
+const BACKUP_PARTS = {'bk-head': backupHeadHTML, 'bk-say': backupStateHTML, 'bk-archives': archivesHTML, 'bk-settings': backupFormHTML, 'bk-restore': restoreHTML};
+function backupsInsteadHTML(){
   if (!hasBackups()) return html`<div class="empty-page"><div class="empty-card"><h2>Only an admin can see backups</h2><p>Ask an admin of this hub to make or download one.</p></div></div>`;
   const error = STORE.state.screen?.error;
-  if (!BK.data) return error ? html`<p class="mu u-none">${error.message} Trying again.</p>` : renderSkeleton();
+  return error ? html`<p class="mu u-none">${error.message} Trying again.</p>` : renderSkeleton();
+}
+function backupHeadHTML(){
   const busy = backupRunning();
-  return html`<div class="settings bk"><div class="set-wrap">
-    <header class="set-head"><h1>Backups</h1><button class="ghost primary btn u-run" data-act="bkrun" aria-busy="${busy}"><span aria-hidden="${busy}">Back up now</span><span aria-hidden="${!busy}">Backing up…</span></button></header>
-    ${backupStateHTML()}${archivesHTML()}${backupFormHTML()}${restoreHTML()}
-  </div></div>`;
+  return html`<header class="set-head"><h1>Backups</h1><button class="ghost primary btn u-run" data-act="bkrun" aria-busy="${busy}"><span aria-hidden="${busy}">Back up now</span><span aria-hidden="${!busy}">Backing up…</span></button></header>`;
+}
+function drawBackups(view){
+  if (!hasBackups() || !BK.data) return setHTML(view, backupsInsteadHTML());
+  if (!view.querySelector('.bk')) setHTML(view, html`<div class="settings bk"><div class="set-wrap">${Object.keys(BACKUP_PARTS).map(id => html`<div id="${id}"></div>`)}</div></div>`);
+  for (const [id, part] of Object.entries(BACKUP_PARTS)){
+    const box = document.getElementById(id), next = part();
+    if (BK.drawn.get(box) === String(next)) continue;
+    BK.drawn.set(box, String(next));
+    setHTML(box, next);
+  }
+}
+function patchBackups(){
+  const view = document.getElementById('view');
+  if (S.route !== 'backups' || !BK.data || !view.querySelector('.bk')) return false;
+  const focus = focusSnap();
+  drawBackups(view);
+  focusRestore(focus);
+  syncReadOnly(view);
+  return true;
 }
 
 async function saveBackupSettings(){
@@ -126,7 +145,7 @@ async function saveBackupSettings(){
   if (BK.saving || readOnly() || !Object.keys(body).length) return;
   BK.errors = {};
   if ('keep_count' in body){
-    if (/^\d+$/.test(body.keep_count)) body.keep_count = Number(body.keep_count);
+    if (/^[1-9]\d?$/.test(body.keep_count)) body.keep_count = Number(body.keep_count);
     else BK.errors.keep_count = 'Enter a number from 1 to 90.';
   }
   if (!BK.errors.keep_count){
@@ -184,6 +203,7 @@ document.addEventListener('input', e => {
   document.getElementById(`bk-${field}-err`)?.remove();
   e.target.removeAttribute('aria-invalid');
   document.getElementById('bk-save').disabled = false;
+  BK.drawn.set(document.getElementById('bk-settings'), String(backupFormHTML()));
 });
 document.addEventListener('submit', e => {
   if (e.target.id !== 'bk-form') return;

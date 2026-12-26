@@ -108,8 +108,10 @@ function render(){
     setHTML(v, html`<p class="mu u-none">${NOTICE}</p>`);
   } else if (skeleton){
     setHTML(v, renderSkeleton());
+  } else if (S.route === 'backups'){
+    drawBackups(v);
   } else {
-    const body = S.route === 'overview' ? (S.host ? renderHost() : renderOverview()) : S.route === 'incidents' ? renderIncidents() : S.route === 'uptime' ? renderUptime() : S.route === 'logs' ? renderLogs() : S.route === 'alerts' ? renderAlerts() : S.route === 'backups' ? renderBackups() : renderSettings();
+    const body = S.route === 'overview' ? (S.host ? renderHost() : renderOverview()) : S.route === 'incidents' ? renderIncidents() : S.route === 'uptime' ? renderUptime() : S.route === 'logs' ? renderLogs() : S.route === 'alerts' ? renderAlerts() : renderSettings();
     setHTML(v, body);
   }
   /* Every page has a name: the tab title says where you are, and a page without a visible heading gets a hidden h1 so
