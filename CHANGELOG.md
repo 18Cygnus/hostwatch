@@ -19,7 +19,7 @@ hostwatch now backs itself up and can be restored, tells a service outside when 
 
 ### What changes on a hub you already have
 
-- You keep your hosts, history and account. Update the hub first, then the agents. Agents of 0.1.0-alpha.2 keep reporting.
+- You keep your hosts, history and account. Update the hub first, then the agents. Agents of 0.1.0-alpha.2 keep reporting. Coming from 0.1.0-alpha.1, read the [notes of 0.1.0-alpha.2](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.0-alpha.2) too.
 - **Disk use is now shown as `df` shows it**, of the space that can still be written. On a normal `ext4` disk a figure is about 4.5 points higher near full, so **disk alerts can come earlier**: the 90 % of **Disk almost full** used to show as about 85.5 %. Old readings are not recalculated, so a graph can step up.
 - The **Disk will fill** rule was listed with **No data**. It is on and wakes you, so expect its first messages. A job that writes a lot for an hour or more, such as a nightly backup, can set it off, see [A large nightly job](https://github.com/18Cygnus/hostwatch/blob/v0.1.0-alpha.3/docs/deploy/hub.md#a-large-nightly-job-can-set-it-off).
 - Every disk of a server is judged on its own and has its own alert. A disk alert that is open when you update stays one alert. An alert about a disk you removed says so and closes after 24 hours.
