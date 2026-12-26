@@ -31,6 +31,7 @@ func twoFullDisks(t *testing.T) (*world, *simHost) {
 }
 
 func TestFR_ALERT_04_L10_1_EveryDiskOfAMetricRuleOpensAndRecoversOnItsOwn(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w, h := twoFullDisks(t)
 	w.want("SELECT title || ' | ' || lede || ' | ' || note || ' | ' || observed_value FROM incidents ORDER BY rowid",
@@ -45,6 +46,7 @@ func TestFR_ALERT_04_L10_1_EveryDiskOfAMetricRuleOpensAndRecoversOnItsOwn(t *tes
 }
 
 func TestFR_INC_02_L10_1_MarkResolvedQuietsOneDiskAndNoOther(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w, h := twoFullDisks(t)
 	w.exec("UPDATE incidents SET status = 'resolved', resolve_reason = 'manual', resolved_at = 1, manual_latch = 1 WHERE dedup_key LIKE '%|mount:/data'")
@@ -72,6 +74,7 @@ func TestFR_INC_02_L10_1_MarkResolvedQuietsOneDiskAndNoOther(t *testing.T) {
 }
 
 func TestFR_ALERT_05_L10_4_AnIncidentSaysItsDiskIsNoLongerReported(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w, h := twoFullDisks(t)
 	w.published()
@@ -99,6 +102,7 @@ func TestFR_ALERT_05_L10_4_AnIncidentSaysItsDiskIsNoLongerReported(t *testing.T)
 }
 
 func TestFR_ALERT_05_L10_4_ADiskIsNotCalledGoneForWhatTheHubCannotKnow(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	for name, quiet := range map[string]func(*world, *simHost){
 		"the host is silent": func(w *world, h *simHost) { h.up = false },
@@ -137,6 +141,7 @@ func TestFR_ALERT_05_L10_4_ADiskIsNotCalledGoneForWhatTheHubCannotKnow(t *testin
 }
 
 func TestFR_ALERT_05_L10_4_TheForecastIncidentSaysWhatTheGoneDiskWasLastSeenAt(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -150,6 +155,7 @@ func TestFR_ALERT_05_L10_4_TheForecastIncidentSaysWhatTheGoneDiskWasLastSeenAt(t
 }
 
 func TestFR_NOTIF_05_L10_4_TheReminderSaysTheDiskIsGoneInFull(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	for _, preset := range []string{"disk_will_fill", "disk_almost_full"} {
 		w := newWorld(t)
@@ -192,6 +198,7 @@ func oldKey(w *world, preset, id, note, status string, latch int) {
 const keys = "SELECT substr(dedup_key, instr(dedup_key, '|host:') + 36) || ' ' || status || ' ' || coalesce(resolve_reason, '-') FROM incidents ORDER BY rowid"
 
 func TestFR_ALERT_04_L10_2_AnIncidentOpenOnAnOlderHubIsNotOpenedTwiceAndRecovers(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	for preset, note := range map[string]string{"disk_almost_full": "Fullest mount: /data", "disk_will_fill": "Mount: /data"} {
 		t.Run(preset, func(t *testing.T) {
@@ -213,6 +220,7 @@ func TestFR_ALERT_04_L10_2_AnIncidentOpenOnAnOlderHubIsNotOpenedTwiceAndRecovers
 }
 
 func TestFR_ALERT_04_L10_2_AnotherDiskOfAnOlderIncidentOpensItsOwnAndAManualResolveStaysOnItsDisk(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_almost_full")
@@ -226,6 +234,7 @@ func TestFR_ALERT_04_L10_2_AnotherDiskOfAnOlderIncidentOpensItsOwnAndAManualReso
 }
 
 func TestFR_ALERT_04_L10_1_AMountNameThatLooksLikeAKeyIsOneDisk(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_almost_full")
@@ -245,6 +254,7 @@ func TestFR_ALERT_04_L10_1_AMountNameThatLooksLikeAKeyIsOneDisk(t *testing.T) {
 }
 
 func TestFR_NOTIF_05_L10_4_ALineAboutAGoneDiskDoesNotCountAsHavingToldAnyone(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w, h := twoFullDisks(t)
 	phone := ids.New(ids.Channel, w.clock.Now())
@@ -259,6 +269,7 @@ func TestFR_NOTIF_05_L10_4_ALineAboutAGoneDiskDoesNotCountAsHavingToldAnyone(t *
 }
 
 func TestFR_ALERT_05_L10_1_ANewVolumeDoesNotLeaveTheRuleWithoutData(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -275,6 +286,7 @@ func TestFR_ALERT_05_L10_1_ANewVolumeDoesNotLeaveTheRuleWithoutData(t *testing.T
 }
 
 func TestFR_ALERT_05_L10_1_AServerWithNothingToJudgeStillSaysNoData(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	for name, c := range map[string]func(*world, *simHost){
 		"every disk is new": func(w *world, h *simHost) {},
@@ -298,6 +310,7 @@ func TestFR_ALERT_05_L10_1_AServerWithNothingToJudgeStillSaysNoData(t *testing.T
 }
 
 func TestFR_INC_02_L10_1_ADiskResolvedByHandAndCleanedAlertsAgainBeforeItHasSixtyPoints(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -316,6 +329,7 @@ func TestFR_INC_02_L10_1_ADiskResolvedByHandAndCleanedAlertsAgainBeforeItHasSixt
 }
 
 func TestFR_ALERT_05_L10_4_ADiskThatComesAndGoesDoesNotFillTheTimeline(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w, h := twoFullDisks(t)
 	gone := func() {

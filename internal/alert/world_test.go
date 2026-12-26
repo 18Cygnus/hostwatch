@@ -57,6 +57,13 @@ type world struct {
 	fitting bool
 }
 
+func oneGoroutine(t *testing.T) {
+	t.Helper()
+	if raceBuild {
+		t.Skip("one goroutine per database, so it runs once, without the race detector")
+	}
+}
+
 func memoryDB(t testing.TB) *sqlitex.DB {
 	t.Helper()
 	dir, err := os.MkdirTemp("/dev/shm", "hw-alert-")

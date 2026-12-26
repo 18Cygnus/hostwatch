@@ -57,6 +57,7 @@ func (w *world) reopenClosed() {
 }
 
 func TestFR_ALERT_05_L10_6_ADiskNotReportedForADayClosesItsAlertAndAFullOneThatReturnsOpensANewOne(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w, h := oneGoneDisk(t)
 	w.unreported(24*time.Hour - 2*time.Minute)
@@ -85,6 +86,7 @@ func TestFR_ALERT_05_L10_6_ADiskNotReportedForADayClosesItsAlertAndAFullOneThatR
 }
 
 func TestFR_ALERT_05_L10_6_OnlyTimeInWhichTheServerReportsIsCounted(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w, h := oneGoneDisk(t)
 	w.unreported(23 * time.Hour)
@@ -103,6 +105,7 @@ func TestFR_ALERT_05_L10_6_OnlyTimeInWhichTheServerReportsIsCounted(t *testing.T
 }
 
 func TestFR_ALERT_05_L10_6_TheCountOutlivesARestartOfTheHub(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w, _ := oneGoneDisk(t)
 	for range 3 {
@@ -115,6 +118,7 @@ func TestFR_ALERT_05_L10_6_TheCountOutlivesARestartOfTheHub(t *testing.T) {
 }
 
 func TestFR_ALERT_05_L10_6_ADiskThatIsSeenAgainStartsItsDayAnew(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w, h := oneGoneDisk(t)
 	w.unreported(23 * time.Hour)
@@ -128,6 +132,7 @@ func TestFR_ALERT_05_L10_6_ADiskThatIsSeenAgainStartsItsDayAnew(t *testing.T) {
 }
 
 func TestFR_INC_02_L10_6_AManualResolveOfADiskNotReportedForADayIsLetGo(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w, h := oneGoneDisk(t)
 	w.resolve("disk_almost_full", "web")
@@ -142,6 +147,7 @@ func TestFR_INC_02_L10_6_AManualResolveOfADiskNotReportedForADayIsLetGo(t *testi
 }
 
 func TestFR_ALERT_05_L10_6_AReopenedIncidentOfAGoneDiskDoesNotSayThatItIsClosed(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w, _ := oneGoneDisk(t)
 	w.unreported(25 * time.Hour)
@@ -155,6 +161,7 @@ func TestFR_ALERT_05_L10_6_AReopenedIncidentOfAGoneDiskDoesNotSayThatItIsClosed(
 }
 
 func TestFR_ALERT_05_L10_6_AReopenedIncidentOfAGoneDiskHasADayOfItsOwn(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w, _ := oneGoneDisk(t)
 	w.unreported(20 * time.Hour)
@@ -170,6 +177,7 @@ func TestFR_ALERT_05_L10_6_AReopenedIncidentOfAGoneDiskHasADayOfItsOwn(t *testin
 }
 
 func TestFR_ALERT_05_L10_6_AReopenedIncidentOfADiskThatIsBackSaysWhatItSaidWhenItOpened(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w, h := oneGoneDisk(t)
 	w.unreported(25 * time.Hour)
@@ -180,6 +188,7 @@ func TestFR_ALERT_05_L10_6_AReopenedIncidentOfADiskThatIsBackSaysWhatItSaidWhenI
 }
 
 func TestFR_ALERT_05_L10_6_ADiskSeenJustBeforeARestartStartsItsDayAnew(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	for _, late := range []time.Duration{0, 3 * time.Minute, 6 * time.Minute} {
 		t.Run(late.String(), func(t *testing.T) {

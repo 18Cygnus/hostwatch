@@ -72,6 +72,7 @@ func (w *world) noData() bool {
 }
 
 func TestFR_ALERT_05_L8_8_ADiskThatWillFillOpensOneIncidentThatNamesTheMount(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -90,6 +91,7 @@ func TestFR_ALERT_05_L8_8_ADiskThatWillFillOpensOneIncidentThatNamesTheMount(t *
 }
 
 func TestFR_METRIC_08_L8_3_OnlyAboveSeventyPercent(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	for pct, opened := range map[float64][]string{69: nil, 70: nil, 71: {"open"}} {
 		w := newWorld(t)
@@ -103,6 +105,7 @@ func TestFR_METRIC_08_L8_3_OnlyAboveSeventyPercent(t *testing.T) {
 }
 
 func TestFR_ALERT_04_L8_4_ItRecoversWhenTheSpaceComesBackOrGrowthStopsAndDoesNotFlicker(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	open := func() (*world, *simHost) {
 		w := newWorld(t)
@@ -181,6 +184,7 @@ func TestFR_ALERT_04_L8_4_ItRecoversWhenTheSpaceComesBackOrGrowthStopsAndDoesNot
 }
 
 func TestFR_ALERT_04_L8_4_AFullDiskThatStopsGrowingDoesNotRecover(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	for name, disk := range map[string]struct {
 		reserved float64
@@ -208,6 +212,7 @@ func TestFR_ALERT_04_L8_4_AFullDiskThatStopsGrowingDoesNotRecover(t *testing.T) 
 }
 
 func TestFR_METRIC_08_L8_TheDiskIsFullWhenNothingIsLeftToWriteNotAtItsSize(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	for name, c := range map[string]struct {
 		reserved   float64
@@ -242,6 +247,7 @@ func boolean(b bool) float64 {
 }
 
 func TestFR_ALERT_05_L8_8_ADiskAlreadyFullIsReportedAsFull(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	full := func(pct string) []string {
 		return []string{"a disk /var full | /var on a has almost no space left (" + pct + " used). | Mount: /var"}
@@ -276,6 +282,7 @@ func TestFR_ALERT_05_L8_8_ADiskAlreadyFullIsReportedAsFull(t *testing.T) {
 }
 
 func TestFR_METRIC_08_L8_7_ALineThatIsNotTrustedOrNeverFillsIsNotShown(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -298,6 +305,7 @@ func TestFR_METRIC_08_L8_7_ALineThatIsNotTrustedOrNeverFillsIsNotShown(t *testin
 }
 
 func TestFR_METRIC_08_L8_1_SawtoothBackupAndBurstNeverOpenAnIncident(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	rotated := func(every int) func(int) float64 {
 		return func(m int) float64 { return 72 + 26*float64((m%every+every)%every)/float64(every) }
@@ -330,6 +338,7 @@ func TestFR_METRIC_08_L8_1_SawtoothBackupAndBurstNeverOpenAnIncident(t *testing.
 }
 
 func TestFR_METRIC_08_L8_1_GrowthFromAQuietDiskOpensBeforeItIsFull(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -350,6 +359,7 @@ func TestFR_METRIC_08_L8_1_GrowthFromAQuietDiskOpensBeforeItIsFull(t *testing.T)
 }
 
 func TestFR_ALERT_05_L8_2_FewerThanSixtyPointsIsNoDataAndNotFiring(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -369,6 +379,7 @@ func TestFR_ALERT_05_L8_2_FewerThanSixtyPointsIsNoDataAndNotFiring(t *testing.T)
 }
 
 func TestFR_ALERT_05_L8_2_AnAgentClockThatWentBackGivesNoDataNotANumber(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -384,6 +395,7 @@ func TestFR_ALERT_05_L8_2_AnAgentClockThatWentBackGivesNoDataNotANumber(t *testi
 }
 
 func TestFR_ALERT_05_L8_NoDataNeitherOpensNorRecovers(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	open := func() (*world, *simHost) {
 		w := newWorld(t)
@@ -448,6 +460,7 @@ func TestFR_ALERT_05_L8_NoDataNeitherOpensNorRecovers(t *testing.T) {
 }
 
 func TestFR_ALERT_05_L8_TheForecastStartsAgainAfterTheClockMoved(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -464,6 +477,7 @@ func TestFR_ALERT_05_L8_TheForecastStartsAgainAfterTheClockMoved(t *testing.T) {
 }
 
 func TestFR_ALERT_03_L8_TheRuleSettingsAreTheOnesJudged(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only()
@@ -478,6 +492,7 @@ func TestFR_ALERT_03_L8_TheRuleSettingsAreTheOnesJudged(t *testing.T) {
 const namedDisks = "SELECT note FROM incidents ORDER BY note"
 
 func TestFR_METRIC_08_L10_1_EveryDiskThatFillsOpensItsOwnIncident(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -491,6 +506,7 @@ func TestFR_METRIC_08_L10_1_EveryDiskThatFillsOpensItsOwnIncident(t *testing.T) 
 }
 
 func TestFR_ALERT_04_L8_4_ADiskThatHoversAroundFullIsOneIncident(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -502,6 +518,7 @@ func TestFR_ALERT_04_L8_4_ADiskThatHoversAroundFullIsOneIncident(t *testing.T) {
 }
 
 func TestFR_ALERT_05_L8_8_TheTimeLeftFollowsTheLastHourWhenGrowthIsNew(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	for perHour, started := range map[float64]float64{10: 2.9, 20: 1.6, 40: 0.9} {
 		w := newWorld(t)
@@ -527,6 +544,7 @@ func TestFR_ALERT_05_L8_8_TheTimeLeftFollowsTheLastHourWhenGrowthIsNew(t *testin
 }
 
 func TestFR_METRIC_08_L8_1_ACopyThatFinishedDoesNotOpenAnIncident(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -538,6 +556,7 @@ func TestFR_METRIC_08_L8_1_ACopyThatFinishedDoesNotOpenAnIncident(t *testing.T) 
 }
 
 func TestFR_ALERT_04_L8_AMountThatStopsReportingIsNotARecovery(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -571,6 +590,7 @@ func TestFR_ALERT_04_L8_AMountThatStopsReportingIsNotARecovery(t *testing.T) {
 }
 
 func TestFR_ALERT_05_L8_8_ANewHostWithAFullDiskIsReportedBeforeItHasSixtyPoints(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	for name, c := range map[string]struct {
 		pct, reserved float64
@@ -597,6 +617,7 @@ func TestFR_ALERT_05_L8_8_ANewHostWithAFullDiskIsReportedBeforeItHasSixtyPoints(
 }
 
 func TestFR_METRIC_08_L8_2_PointsOfAnAgentAFewMinutesAheadCount(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -615,6 +636,7 @@ func TestFR_METRIC_08_L8_2_PointsOfAnAgentAFewMinutesAheadCount(t *testing.T) {
 }
 
 func TestFR_ALERT_05_L8_AForecastThatCannotBeReadKeepsTheLastOne(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -631,6 +653,7 @@ func TestFR_ALERT_05_L8_AForecastThatCannotBeReadKeepsTheLastOne(t *testing.T) {
 }
 
 func TestFR_ALERT_05_L8_NothingIsKeptAboutADeletedHost(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -646,6 +669,7 @@ func TestFR_ALERT_05_L8_NothingIsKeptAboutADeletedHost(t *testing.T) {
 }
 
 func TestFR_METRIC_08_L8_7_TheTimeSaidIsNeverLongerThanTheLineNorTakenFromAQuietHour(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -664,6 +688,7 @@ func TestFR_METRIC_08_L8_7_TheTimeSaidIsNeverLongerThanTheLineNorTakenFromAQuiet
 }
 
 func TestFR_METRIC_08_L8_7_ADiskThatFillsWithinASecondIsNotCalledFull(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -682,6 +707,7 @@ func TestFR_METRIC_08_L8_7_ADiskThatFillsWithinASecondIsNotCalledFull(t *testing
 }
 
 func TestFR_ALERT_04_L8_AnUnreadableMountKeepsItsIncidentWhateverItsLastLineSaid(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -701,6 +727,7 @@ func TestFR_ALERT_04_L8_AnUnreadableMountKeepsItsIncidentWhateverItsLastLineSaid
 }
 
 func TestFR_METRIC_08_L8_7_AFullMountThatCannotBeReadIsNotOnTheCard(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -716,6 +743,7 @@ func TestFR_METRIC_08_L8_7_AFullMountThatCannotBeReadIsNotOnTheCard(t *testing.T
 }
 
 func TestFR_ALERT_04_L8_AFullDiskWithSpaceKeptForRootThatCannotBeReadIsStillFull(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -738,6 +766,7 @@ func TestFR_ALERT_04_L8_AFullDiskWithSpaceKeptForRootThatCannotBeReadIsStillFull
 }
 
 func TestFR_ALERT_05_L8_AMountRemovedBeforeTheAlertIsDueOpensNothing(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	for name, c := range map[string]struct{ pct, perHour, reserved float64 }{
 		"filling": {80, 6, 0}, "full": {100, 0, 0}, "full with space kept for root": {95, 0, 5},
@@ -757,6 +786,7 @@ func TestFR_ALERT_05_L8_AMountRemovedBeforeTheAlertIsDueOpensNothing(t *testing.
 }
 
 func TestFR_ALERT_04_L8_AFullDiskThatIsGoneAfterTheHubRestartsDoesNotRecover(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	for name, disk := range map[string]struct {
 		full, reserved float64
@@ -793,6 +823,7 @@ func TestFR_ALERT_04_L8_AFullDiskThatIsGoneAfterTheHubRestartsDoesNotRecover(t *
 const eachDisk = "SELECT note || ' ' || status FROM incidents ORDER BY note"
 
 func TestFR_ALERT_04_L10_1_ADiskThatIsGoneDoesNotHoldTheRecoveryOfAnother(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	for _, restarted := range []bool{false, true} {
 		w := newWorld(t)
@@ -830,6 +861,7 @@ func (w *world) smallMountGoneBeforeARestart() *simHost {
 }
 
 func TestFR_ALERT_04_L8_ASmallMountGoneAcrossARestartDoesNotHoldTheAlert(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	h := w.smallMountGoneBeforeARestart()
@@ -839,6 +871,7 @@ func TestFR_ALERT_04_L8_ASmallMountGoneAcrossARestartDoesNotHoldTheAlert(t *test
 }
 
 func TestFR_ALERT_05_L8_AfterMarkResolvedASmallMountGoneDoesNotSilenceTheNextFullDisk(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	h := w.smallMountGoneBeforeARestart()
@@ -851,6 +884,7 @@ func TestFR_ALERT_05_L8_AfterMarkResolvedASmallMountGoneDoesNotSilenceTheNextFul
 }
 
 func TestFR_ALERT_04_L8_FR_BACKUP_11_V1_ADiskCleanedWhileTheHistoryIsGoneRecoversBeforeSixtyPoints(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	for name, c := range map[string]struct {
 		change func(*simHost)
@@ -888,6 +922,7 @@ func TestFR_ALERT_04_L8_FR_BACKUP_11_V1_ADiskCleanedWhileTheHistoryIsGoneRecover
 }
 
 func TestFR_ALERT_04_L8_TheUsedPercentComesFromTheReportThatIsJudged(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -903,6 +938,7 @@ func TestFR_ALERT_04_L8_TheUsedPercentComesFromTheReportThatIsJudged(t *testing.
 }
 
 func TestFR_ALERT_04_L8_V1_AFilledDiskDoesNotRecoverByAnOlderReadingWhenTheHubClockIsSetBack(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -921,6 +957,7 @@ func TestFR_ALERT_04_L8_V1_AFilledDiskDoesNotRecoverByAnOlderReadingWhenTheHubCl
 }
 
 func TestFR_ALERT_08_S3_AForecastThatCannotYetBeMadeAfterAStopConfirmsNothingForTwoHours(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -945,6 +982,7 @@ func TestFR_ALERT_08_S3_AForecastThatCannotYetBeMadeAfterAStopConfirmsNothingFor
 }
 
 func TestFR_ALERT_08_S3_AHostThatIsBackLateAfterAStopIsNotSaidToFillWhenItStopped(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	for _, late := range []time.Duration{90 * time.Second, 4 * time.Minute, 40 * time.Minute} {
 		t.Run(late.String(), func(t *testing.T) {
