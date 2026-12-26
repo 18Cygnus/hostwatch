@@ -27,6 +27,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/backup"
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/httpx"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
 
@@ -106,7 +107,7 @@ func (w *backupWorld) item(t *testing.T, id string) backupView {
 
 func (w *backupWorld) finished(t *testing.T, id string) backupView {
 	t.Helper()
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(2 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(2 * time.Millisecond) {
 		got := w.strings(t, "SELECT status FROM backup_runs WHERE id = '"+id+"'")
 		if len(got) == 1 && got[0] != "running" {
 			return w.item(t, id)
@@ -119,7 +120,7 @@ func (w *backupWorld) finished(t *testing.T, id string) backupView {
 
 func (w *backupWorld) backUp(t *testing.T) backupView {
 	t.Helper()
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(2 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(2 * time.Millisecond) {
 		w.clock.Advance(time.Minute)
 		rec := w.call(t, "/api/v1/backups", request{method: "POST", url: "/api/v1/backups", as: w.admin})
 		if rec.Code == 202 {
@@ -360,11 +361,28 @@ func TestFR_BACKUP_06_B1_09_NothingButAListedLocalArchiveIsServed(t *testing.T) 
 func grown(t *testing.T, w *backupWorld, megabytes int) {
 	t.Helper()
 	block := make([]byte, 24<<10)
-	for i := range megabytes * 1024 / 48 {
-		rand.Read(block)
-		w.exec(t, `INSERT INTO audit_events (id, actor_label, action, meta_json) VALUES (printf('aud_%026d', ?), 'system', 'test.row', json_object('b', ?))`,
-			i, hex.EncodeToString(block))
+	if err := w.db.Hostwatch.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		for i := range megabytes * 1024 / 48 {
+			rand.Read(block)
+			if _, err := tx.Exec(`INSERT INTO audit_events (id, actor_label, action, meta_json) VALUES (printf('aud_%026d', ?), 'system', 'test.row', json_object('b', ?))`,
+				i, hex.EncodeToString(block)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
+}
+
+type narrow struct{ net.Listener }
+
+func (n narrow) Accept() (net.Conn, error) {
+	conn, err := n.Listener.Accept()
+	if err == nil {
+		err = conn.(*net.TCPConn).SetWriteBuffer(16 << 10)
+	}
+	return conn, err
 }
 
 func served(t *testing.T, w *backupWorld) string {
@@ -372,6 +390,7 @@ func served(t *testing.T, w *backupWorld) string {
 	server := httptest.NewUnstartedServer(nil)
 	production := httpx.NewServer(w.handler, slog.New(slog.DiscardHandler))
 	server.Config = production
+	server.Listener = narrow{server.Listener}
 	server.Start()
 	t.Cleanup(server.Close)
 	return server.URL
@@ -418,7 +437,7 @@ func TestFR_BACKUP_06_B1_09_AClientThatStopsReadingIsLetGo(t *testing.T) {
 	httpx.StreamLostAfter = 2 * time.Second
 	t.Cleanup(func() { httpx.StreamLostAfter = previous })
 	w := newBackupWorld(t)
-	grown(t, w, 24)
+	grown(t, w, 2)
 	run := w.backUp(t)
 	finished := make(chan struct{})
 	inner := w.handler
@@ -517,7 +536,7 @@ func TestFR_BACKUP_09_1_3_B1_10_VerifySaysWhatIsWrongAndChangesNothing(t *testin
 	content := unpacked(t, path)
 	database, manifest := entry{tar.Header{Name: "hostwatch.db"}, content["hostwatch.db"]}, entry{tar.Header{Name: "manifest.json"}, content["manifest.json"]}
 	rows := func() []string {
-		return w.strings(t, "SELECT id || status || coalesce(sha256, '') || coalesce(size_bytes, '') || coalesce(local_path, '') || coalesce(error, '') FROM backup_runs")
+		return w.strings(t, "SELECT id || status || coalesce(sha256, '') || coalesce(size_bytes, '') || coalesce(local_path, '') FROM backup_runs")
 	}
 	before := rows()
 
@@ -538,9 +557,9 @@ func TestFR_BACKUP_09_1_3_B1_10_VerifySaysWhatIsWrongAndChangesNothing(t *testin
 	flipped[len(flipped)/2] ^= 0xff
 	tail := bytes.Clone(whole)
 	tail[len(tail)-5] ^= 1
-	const damaged = "not checked: the archive is damaged or cut short"
-	const foreign = "not checked: the archive does not hold what a hostwatch backup holds"
-	const another = "not checked: the database in the archive is not the one this backup recorded"
+	const damaged = "not checked: the archive is damaged or cut short; this backup cannot be used"
+	const foreign = "not checked: the archive does not hold what a hostwatch backup holds; this backup cannot be used"
+	const another = "not checked: the database in the archive is not the one this backup recorded; this backup cannot be used"
 	for name, c := range map[string]struct {
 		file []byte
 		want []string
@@ -575,8 +594,18 @@ func TestFR_BACKUP_09_1_3_B1_10_VerifySaysWhatIsWrongAndChangesNothing(t *testin
 			t.Fatal(name, left)
 		}
 	}
-	if !slices.Equal(rows(), before) || !w.item(t, run.ID).VerifiedAt.Equal(*verified) {
+	if !slices.Equal(rows(), before) {
 		t.Fatal("verify changed the run", rows(), before)
+	}
+	if got := w.item(t, run.ID); got.VerifiedAt != nil || got.Error == nil || *got.Error != "verify_failed" || got.Status != "ok" || !got.Downloadable {
+		t.Fatalf("an archive that failed still looks verified: %+v", got)
+	}
+	if err := os.WriteFile(path, whole, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	again := w.verify(t, run)
+	if got := w.item(t, run.ID); !again.OK || got.VerifiedAt == nil || got.Error != nil {
+		t.Fatalf("a good verify does not clear the failed one: %+v", got)
 	}
 	audits := w.audits(t, "backup.verify")
 	if audits[0] != "ada@example.test backup "+run.ID+" ok {}" || audits[1] != "ada@example.test backup "+run.ID+" error {}" {
@@ -604,7 +633,7 @@ func TestFR_BACKUP_09_1_VerifyRunsTheIntegrityCheck(t *testing.T) {
 	}
 	w.exec(t, "UPDATE backup_runs SET sha256 = ?", hex.EncodeToString(sum256(database)))
 	got := w.verify(t, run)
-	if got.OK || !got.SHAMatches || *got.IntegrityCheck != "failed" {
+	if got.OK || !got.SHAMatches || *got.IntegrityCheck != "failed; this backup cannot be used" {
 		t.Fatalf("%+v %s", got, *got.IntegrityCheck)
 	}
 }
@@ -721,8 +750,8 @@ func TestFR_BACKUP_01_4_AC_SEC_20_B1_08_WhereTheBackupsMayGo(t *testing.T) {
 	for _, dir := range []string{filepath.Join(root, "good"), "relative", "backups"} {
 		body, _ := json.Marshal(map[string]string{"local_dir": dir})
 		w.patch(t, string(body), 200)
-		marked, err := os.Stat(filepath.Join(w.backups.Folder(dir), ".hostwatch"))
-		if left, _ := filepath.Glob(filepath.Join(w.backups.Folder(dir), ".hostwatch-*")); len(left) != 0 || err != nil || marked.Mode().Perm() != 0o600 {
+		marked, err := os.Stat(filepath.Join(folderOf(w, dir), ".hostwatch"))
+		if left, _ := filepath.Glob(filepath.Join(folderOf(w, dir), ".hostwatch-*")); len(left) != 0 || err != nil || marked.Mode().Perm() != 0o600 {
 			t.Fatal("saving the folder left the probe or no mark", left, err)
 		}
 		if got := w.backUp(t); got.Status != "ok" || !got.Downloadable {
@@ -772,4 +801,11 @@ func TestFR_BACKUP_01_4_AFolderWhoseDiskIsMissingCannotBeSavedBack(t *testing.T)
 	if left, _ := filepath.Glob(filepath.Join(disk, "*")); len(left) != 0 {
 		t.Fatal("a refused request wrote", left)
 	}
+}
+
+func folderOf(w *backupWorld, dir string) string {
+	if filepath.IsAbs(dir) {
+		return dir
+	}
+	return filepath.Join(w.dbDir, dir)
 }

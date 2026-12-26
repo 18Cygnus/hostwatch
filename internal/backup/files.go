@@ -7,17 +7,91 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
+	"time"
 
+	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/secrets"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-var ErrNotLocal = errors.New("backup: there is no local archive")
+var (
+	ErrNotLocal = errors.New("backup: there is no local archive")
+	ErrHung     = errors.New("backup: the backup folder does not answer")
 
-func (s *Service) Folder(dir string) string { return s.resolve(dir) }
+	patience = 2 * time.Second
+)
 
-func (s *Service) Local(run storeconfig.BackupRun) (path string, ok bool) {
+func answered[T any](s *Service, folder string, ask func() T) (out T, ok bool) {
+	turn, _ := s.asking.LoadOrStore(filepath.Clean(folder), make(chan struct{}, 1))
+	asking, limit := turn.(chan struct{}), clock.After(patience)
+	select {
+	case asking <- struct{}{}:
+	case <-limit:
+		return out, false
+	}
+	answer := make(chan T, 1)
+	go func() {
+		defer func() { <-asking }()
+		answer <- ask()
+	}()
+	select {
+	case out = <-answer:
+		return out, true
+	case <-limit:
+		return out, false
+	}
+}
+
+type folders struct {
+	s    *Service
+	hung map[string]bool
+}
+
+func (s *Service) folders() folders { return folders{s, map[string]bool{}} }
+
+func (f folders) ask(path string, question func() bool) bool {
+	dir := filepath.Dir(path)
+	if f.hung[dir] {
+		return false
+	}
+	yes, answering := answered(f.s, dir, question)
+	f.hung[dir] = !answering
+	return yes
+}
+
+func (s *Service) Free(dir string) *int64 {
+	folder := s.resolve(dir)
+	free, _ := answered(s, folder, func() *int64 {
+		var disk syscall.Statfs_t
+		if syscall.Statfs(folder, &disk) != nil {
+			return nil
+		}
+		free := int64(disk.Bavail) * disk.Bsize
+		return &free
+	})
+	return free
+}
+
+func (s *Service) Local(runs ...storeconfig.BackupRun) []bool {
+	out, ask := make([]bool, len(runs)), s.folders().ask
+	for i, run := range runs {
+		if run.Status == "ok" && run.LocalDeletedAt == nil && run.LocalPath != nil {
+			out[i] = ask(s.resolve(*run.LocalPath), func() bool { _, ok := s.local(run); return ok })
+		}
+	}
+	return out
+}
+
+func (s *Service) home(run storeconfig.BackupRun) string {
+	if run.LocalPath == nil {
+		return ""
+	}
+	return filepath.Dir(s.resolve(*run.LocalPath))
+}
+
+func (s *Service) local(run storeconfig.BackupRun) (path string, ok bool) {
 	if run.Status != "ok" || run.LocalDeletedAt != nil || run.LocalPath == nil {
 		return "", false
 	}
@@ -27,28 +101,66 @@ func (s *Service) Local(run storeconfig.BackupRun) (path string, ok bool) {
 }
 
 func (s *Service) Open(run storeconfig.BackupRun) (*os.File, error) {
-	path, ok := s.Local(run)
-	if !ok {
-		return nil, ErrNotLocal
+	type opened struct {
+		file *os.File
+		err  error
 	}
-	return os.Open(path)
+	got, answering := answered(s, s.home(run), func() opened {
+		path, ok := s.local(run)
+		if !ok {
+			return opened{err: ErrNotLocal}
+		}
+		file, err := openArchive(path)
+		return opened{file, err}
+	})
+	if !answering {
+		return nil, ErrHung
+	}
+	return got.file, got.err
+}
+
+func openArchive(path string) (*os.File, error) {
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ELOOP) {
+		err = ErrNotLocal
+	}
+	return file, err
 }
 
 type Verification struct {
-	OK, SHAMatches         bool
-	Integrity, MasterKeyID string
+	OK, SHAMatches, Unusable bool
+	Integrity, MasterKeyID   string
+	At                       time.Time
 }
 
 func (s *Service) Verify(ctx context.Context, run storeconfig.BackupRun) (v Verification, err error) {
-	path, ok := s.Local(run)
-	if !ok {
-		return v, ErrNotLocal
+	archive, err := s.Open(run)
+	if err != nil {
+		return v, err
 	}
+	defer archive.Close()
 	select {
 	case s.verifying <- struct{}{}:
 		defer func() { <-s.verifying }()
 	case <-ctx.Done():
 		return v, ctx.Err()
+	}
+	if v, err = s.examine(ctx, run, archive); err != nil {
+		return v, err
+	}
+	v.At = s.clock.Now()
+	if v.OK || v.Unusable {
+		err = s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+			return storeconfig.RecordVerification(ctx, tx, run.ID, v.OK, v.At.Unix())
+		})
+	}
+	return v, err
+}
+
+func (s *Service) examine(ctx context.Context, run storeconfig.BackupRun, archive *os.File) (v Verification, err error) {
+	condemned := func(why string) (Verification, error) {
+		v.Unusable, v.Integrity = true, why+"; this backup cannot be used"
+		return v, nil
 	}
 	refused := func(err error) (Verification, error) {
 		if ctx.Err() != nil {
@@ -59,36 +171,37 @@ func (s *Service) Verify(ctx context.Context, run storeconfig.BackupRun) (v Veri
 		switch {
 		case errors.As(err, &disk):
 			v.Integrity = "not checked: the archive could not be read or unpacked on this machine"
+			return v, nil
 		case errors.Is(err, sqlitex.ErrIntegrity):
-			v.Integrity = "failed"
+			return condemned("failed")
 		case errors.Is(err, errArchive):
-			v.Integrity = "not checked: the archive does not hold what a hostwatch backup holds"
-		default:
-			v.Integrity = "not checked: the archive is damaged or cut short"
+			return condemned("not checked: the archive does not hold what a hostwatch backup holds")
 		}
-		return v, nil
+		return condemned("not checked: the archive is damaged or cut short")
 	}
-	m, sum, _, err := read(ctx, path, io.Discard)
+	m, sum, _, err := read(ctx, archive, io.Discard)
 	if err != nil {
 		return refused(err)
 	}
 	v.MasterKeyID = m.MasterKeyID
 	v.SHAMatches = sum == m.SHA256
 	if !v.SHAMatches || run.SHA256 == nil || sum != *run.SHA256 {
-		v.Integrity = "not checked: the database in the archive is not the one this backup recorded"
-		return v, nil
+		return condemned("not checked: the database in the archive is not the one this backup recorded")
 	}
 	plan, err := s.plan(ctx)
 	if err != nil {
 		return v, err
 	}
-	unpacked, err := os.CreateTemp(filepath.Dir(path), "backup-verify-"+tag(plan.InstanceID)+"-*.tmp")
+	unpacked, err := os.CreateTemp(filepath.Dir(archive.Name()), "backup-verify-"+tag(plan.InstanceID)+"-"+s.process+"-*.tmp")
 	if err != nil {
 		return refused(err)
 	}
 	defer os.Remove(unpacked.Name())
 	defer unpacked.Close()
-	if _, _, _, err := read(ctx, path, unpacked); err != nil {
+	if _, err := archive.Seek(0, io.SeekStart); err != nil {
+		return refused(err)
+	}
+	if _, _, _, err := read(ctx, archive, unpacked); err != nil {
 		return refused(err)
 	}
 	if _, err := sqlitex.Inspect(ctx, unpacked.Name()); err != nil {
@@ -99,6 +212,14 @@ func (s *Service) Verify(ctx context.Context, run storeconfig.BackupRun) (v Veri
 }
 
 func (s *Service) CheckFolder(ctx context.Context, folder, configDir string, lookup func(string) (string, bool)) (problem string) {
+	problem, answering := answered(s, s.resolve(folder), func() string { return s.checkFolder(ctx, folder, configDir, lookup) })
+	if !answering {
+		return "The folder does not answer. Is its disk or network share connected?"
+	}
+	return problem
+}
+
+func (s *Service) checkFolder(ctx context.Context, folder, configDir string, lookup func(string) (string, bool)) (problem string) {
 	dir, fresh := filepath.Clean(s.resolve(folder)), false
 	if folder == defaultFolder {
 		var err error

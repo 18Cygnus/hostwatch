@@ -1,28 +1,17 @@
 package api
 
 var pending = []string{
-	"acceptInvite",
-	"createInvite",
 	"createMaintenanceWindow",
 	"createSilence",
 	"deleteMaintenanceWindow",
 	"endSilence",
 	"getMaintenanceWindow",
-	"getUser",
-	"listAllApiTokens",
-	"listInvites",
 	"listMaintenanceWindows",
 	"listSilences",
-	"listUsers",
 	"muteAlertRule",
 	"muteIncident",
-	"previewInvite",
-	"revokeAnyApiToken",
-	"revokeInvite",
-	"revokeUserSessions",
 	"testBackupTarget",
 	"testHeartbeat",
 	"unmuteAlertRule",
 	"updateMaintenanceWindow",
-	"updateUser",
 }

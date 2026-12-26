@@ -353,7 +353,7 @@ func TestFR_BACKUP_09_AnArchiveThatIsTooBigIsRefusedBeforeItIsRead(t *testing.T)
 func TestFR_BACKUP_09_ARestartRemovesWhatItsOwnVerifyLeft(t *testing.T) {
 	w := newWorld(t)
 	w.must(w.backup())
-	mine, theirs := "backup-verify-00112233-42.tmp", "backup-verify-ffeeddcc-42.tmp"
+	mine, theirs := "backup-verify-00112233-0a0b0c0d-42.tmp", "backup-verify-ffeeddcc-0a0b0c0d-42.tmp"
 	for _, name := range []string{mine, theirs} {
 		w.must(os.WriteFile(filepath.Join(w.folder(), name), nil, 0o600))
 	}

@@ -35,44 +35,31 @@ that is there is kept next to it as hostwatch.db.before-restore-<time>.
 
 func restore(args []string, stdout, stderr io.Writer) int {
 	const command = "hw restore"
-	set := flag.NewFlagSet(command, flag.ContinueOnError)
-	set.SetOutput(io.Discard)
-	from := set.String("from", "", "")
-	keep := set.Bool("keep-api-tokens", false, "")
-	grace := set.Duration("grace", 0, "")
-	set.String("config-dir", "", "")
-	set.String("data-dir", "", "")
+	var from string
+	options := backup.RestoreOptions{Clock: clock.Real{}, Lookup: os.LookupEnv}
+	cfg, code, ok := loadConfig(command, restoreUsage, args, stdout, stderr, func(f *flag.FlagSet) {
+		f.StringVar(&from, "from", "", "")
+		f.BoolVar(&options.KeepAPITokens, "keep-api-tokens", false, "")
+		f.Func("grace", "", func(value string) error {
+			grace, err := time.ParseDuration(value)
+			options.Grace = &grace
+			return err
+		})
+	})
+	if !ok {
+		return code
+	}
 	usage := func(problem string) int {
 		fmt.Fprintln(stderr, command+":", problem)
 		return exitUsage
 	}
-	switch err := set.Parse(args); {
-	case errors.Is(err, flag.ErrHelp):
-		fmt.Fprint(stdout, restoreUsage)
-		return 0
-	case err != nil || set.NArg() > 0:
-		return usage("invalid arguments (see hw restore --help)")
-	case *from == "":
+	switch {
+	case from == "":
 		return usage("say which backup with --from FILE (see hw restore --help)")
-	case strings.HasPrefix(*from, "s3://"):
+	case strings.HasPrefix(from, "s3://"):
 		return usage("this version cannot read from S3: download the archive from your bucket, then run hw restore --from with that file")
-	}
-	options := backup.RestoreOptions{Archive: *from, KeepAPITokens: *keep, Clock: clock.Real{}, Lookup: os.LookupEnv}
-	var folders []string
-	set.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "grace":
-			options.Grace = grace
-		case "config-dir", "data-dir":
-			folders = append(folders, "--"+f.Name+"="+f.Value.String())
-		}
-	})
-	if *grace < 0 || *grace > 24*time.Hour {
+	case options.Grace != nil && (*options.Grace < 0 || *options.Grace > 24*time.Hour):
 		return usage("--grace must be from 0 to 24h")
-	}
-	cfg, code, ok := loadConfig(command, restoreUsage, folders, stdout, stderr)
-	if !ok {
-		return code
 	}
 	fail := func(err error) int {
 		fmt.Fprintln(stderr, command+":", err)
@@ -82,14 +69,14 @@ func restore(args []string, stdout, stderr io.Writer) int {
 	if err := ownsData(cfg.DataDir, os.Geteuid()); err != nil {
 		return fail(err)
 	}
-	options.ConfigDir, options.DataDir = cfg.ConfigDir, cfg.DataDir
+	options.Archive, options.ConfigDir, options.DataDir = from, cfg.ConfigDir, cfg.DataDir
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	restored, err := backup.Restore(ctx, options)
 	if err != nil && !errors.Is(err, sqlitex.ErrUnsynced) {
 		return fail(err)
 	}
-	report(stdout, cfg.ConfigDir, cfg.DataDir, *keep, restored)
+	report(stdout, cfg.ConfigDir, cfg.DataDir, options.KeepAPITokens, restored)
 	if err != nil {
 		fmt.Fprintln(stderr, command+":", err)
 		return exitCode(err)

@@ -106,8 +106,14 @@ func mux(c Config, table []Route, pending []string, handlers ...map[string]http.
 				httpx.WriteProblem(w, r, *refused)
 				return
 			}
-			if checkBody && !buffer(w, r) {
-				return
+			if checkBody {
+				if !buffer(w, r) {
+					return
+				}
+				if r, _, refused = c.Authorize(w, r, rt); refused != nil {
+					httpx.WriteProblem(w, r, *refused)
+					return
+				}
 			}
 			next.ServeHTTP(w, r)
 		}

@@ -11,7 +11,7 @@ The current version is `0.1.0-alpha.1`. You can install a hub, add servers and w
 - **No alerts and no notifications.** Nothing tells you when a server is down or a disk is full. High values are coloured, but a host that still reports stays Healthy.
 - **No backups.** Copy the two hub folders yourself, see [backing up by hand](docs/deploy/hub.md#backing-up-by-hand).
 - No incidents or logs. Uptime checks come with the next release.
-- One admin account. No invitations and no password reset.
+- No screen to manage accounts yet: invite people and change them through the API. A lost password is set on the hub machine.
 
 Releases are not signed. A later alpha may need a fresh install; [CHANGELOG.md](CHANGELOG.md) says so when it does.
 

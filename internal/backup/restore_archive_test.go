@@ -239,7 +239,7 @@ func FuzzFR_BACKUP_10_B3_03_ReadingAnArchive(f *testing.F) {
 				t.Fatal(err)
 			}
 			var database bytes.Buffer
-			if _, _, size, err := read(t.Context(), path, &database); err == nil && (size != int64(database.Len()) || size > maxDatabase) {
+			if _, _, size, err := read(t.Context(), bytes.NewReader(content), &database); err == nil && (size != int64(database.Len()) || size > maxDatabase) {
 				t.Fatal(size, database.Len())
 			}
 		}

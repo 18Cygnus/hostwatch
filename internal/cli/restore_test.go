@@ -106,8 +106,8 @@ func TestFR_BACKUP_10_TheCommandLineIsCheckedBeforeAnythingIsTouched(t *testing.
 	}{
 		"no source":        {2, "--from FILE", []string{"--data-dir", empty}},
 		"s3":               {2, "download the archive from your bucket", []string{"--from", "s3://bucket/backup.tar.gz", "--data-dir", empty}},
-		"unknown flag":     {2, "invalid arguments", []string{"--from", archive, "--listen", ":1"}},
-		"stray argument":   {2, "invalid arguments", []string{"--from", archive, "now"}},
+		"unknown flag":     {2, "invalid arguments", []string{"--from", archive, "--force"}},
+		"stray argument":   {2, "unexpected argument", []string{"--from", archive, "now"}},
 		"bad duration":     {2, "invalid arguments", []string{"--from", archive, "--grace", "10"}},
 		"negative grace":   {2, "from 0 to 24h", []string{"--from", archive, "--grace", "-1m"}},
 		"grace over a day": {2, "from 0 to 24h", []string{"--from", archive, "--grace", "25h"}},

@@ -101,13 +101,18 @@ func Restore(ctx context.Context, o RestoreOptions) (r Restored, err error) {
 }
 
 func unpack(ctx context.Context, archive, to, want string) error {
+	in, err := os.Open(archive)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
 	out, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
 	defer out.Close()
 	hash := sha256.New()
-	if _, _, _, err := read(ctx, archive, io.MultiWriter(out, hash)); err != nil {
+	if _, _, _, err := read(ctx, in, io.MultiWriter(out, hash)); err != nil {
 		return err
 	}
 	if hex.EncodeToString(hash.Sum(nil)) != want {

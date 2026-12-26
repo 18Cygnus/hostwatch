@@ -12,7 +12,8 @@ import (
 	"testing"
 )
 
-var commands = []string{"hub", "agent", "healthcheck", "restore", "bootstrap-token", "master-key", "version"}
+var commands = []string{"hub", "agent", "healthcheck", "restore", "bootstrap-token", "user create-admin", "user reset-password",
+	"public-url set URL", "master-key show", "version"}
 
 func TestNFR_19_R0_08_HelpNamesEveryCommandAndTheNextStep(t *testing.T) {
 	for _, arg := range []string{"--help", "-h", "help"} {
@@ -40,18 +41,16 @@ func TestNFR_19_R0_08_EveryListedCommandExists(t *testing.T) {
 	list, _, _ = strings.Cut(list, "\n\n")
 	var listed []string
 	for line := range strings.Lines(list) {
-		listed = append(listed, strings.Fields(line)[0])
+		name, _, _ := strings.Cut(strings.TrimSpace(line), "  ")
+		listed = append(listed, name)
 	}
 	if strings.Join(listed, " ") != strings.Join(commands, " ") {
 		t.Fatalf("listed %q", listed)
 	}
 	for _, command := range commands {
-		args := []string{command, "--help"}
-		switch command {
-		case "version":
+		args := append(strings.Fields(strings.TrimSuffix(command, " URL")), "--help")
+		if command == "version" {
 			args = args[:1]
-		case "master-key":
-			args = []string{command, "show", "--help"}
 		}
 		if code, out, errb := hw(args...); code != 0 || out == "" {
 			t.Errorf("%q: exit %d %q %q", args, code, out, errb)

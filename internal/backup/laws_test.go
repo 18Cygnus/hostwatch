@@ -40,7 +40,7 @@ func (w *world) pair(n int) error {
 
 const wholePairs = `SELECT (SELECT count(*) FROM tags) || ' ' || (SELECT count(*) FROM audit_events) || ' ' ||
 	(SELECT coalesce(max(CAST(substr(id, 5) AS INTEGER)), 0) FROM tags) || ' ' ||
-	(SELECT count(*) FROM tags JOIN audit_events ON substr(tags.id, 5) = substr(audit_events.id, 5))`
+	(SELECT count(*) FROM tags JOIN audit_events ON audit_events.id = 'aud_' || substr(tags.id, 5))`
 
 func pairsIn(t testing.TB, archive string) int {
 	t.Helper()

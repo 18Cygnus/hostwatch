@@ -314,8 +314,8 @@ func TestFR_BACKUP_10_TheHubsOwnFolderKeepsItsBackupFolder(t *testing.T) {
 	if r.OldFolder != "" || scalar[string](w, "SELECT local_dir FROM backup_settings") != filepath.Join(root, "disk") {
 		t.Fatal(r.OldFolder)
 	}
-	if path, ok := w.s.Local(w.last()); !ok || path != archive {
-		t.Fatal("the archive is no longer listed", path, ok)
+	if row := w.last(); !w.s.Local(row)[0] || w.s.resolve(*row.LocalPath) != archive {
+		t.Fatal("the archive is no longer listed", *row.LocalPath)
 	}
 }
 

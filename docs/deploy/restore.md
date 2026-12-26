@@ -132,7 +132,7 @@ If the hub then logs `metrics.db: database was written by a newer hostwatch`, ru
 
 ## Check it
 
-1. Open `https://hub.example.net` and sign in with your old password. Everyone has to sign in again.
+1. Open `https://hub.example.net` and sign in with your old password. Everyone has to sign in again. Forgot it? See [Lost the password](hub.md#lost-the-password).
 2. For ten minutes no server is reported offline. After that, the ones that really are down are.
 3. The banner says when the backup was made. **Everything revoked after that time works again**, so look through:
    - **Users:** remove or disable whoever should not be there any more.
