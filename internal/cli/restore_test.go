@@ -159,6 +159,19 @@ func TestFR_BACKUP_10_B3_02_OnlyTheOwnerOfTheDataMayRestore(t *testing.T) {
 	}
 }
 
+func TestFR_BACKUP_10_B3_02_ADatabaseOfAnotherUserIsNotReplaced(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("/etc/passwd belongs to root")
+	}
+	data := t.TempDir()
+	if err := os.Symlink("/etc/passwd", filepath.Join(data, "hostwatch.db")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ownsData(data, os.Geteuid()); err == nil || !strings.Contains(err.Error(), "hostwatch.db is owned by uid 0") {
+		t.Fatal(err)
+	}
+}
+
 func TestFR_BACKUP_10_B3_02_TheCommandRefusesAFolderOfAnotherUser(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("/ belongs to root")

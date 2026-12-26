@@ -125,6 +125,7 @@ func hostile(t testing.TB) (good []member, all map[string][]byte) {
 		"the database is a hard link":  packed(t, as(tar.TypeLink, "hostwatch.db", "/etc/passwd"), manifest),
 		"the database is a device":     packed(t, as(tar.TypeChar, "hostwatch.db", ""), manifest),
 		"the database is a pipe":       packed(t, as(tar.TypeFifo, "hostwatch.db", ""), manifest),
+		"a database of another kind":   packed(t, member{tar.Header{Typeflag: tar.TypeCont, Name: "hostwatch.db", Size: db.header.Size, Mode: 0o600}, db.body}, manifest),
 		"a folder":                     packed(t, as(tar.TypeDir, "d/", ""), db, manifest),
 		"two databases":                packed(t, db, db, manifest),
 		"two manifests":                packed(t, db, manifest, manifest),

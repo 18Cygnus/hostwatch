@@ -211,7 +211,9 @@ func TestFR_BACKUP_10_11_TheHubKnowsWhenAndFromWhenItWasRestored(t *testing.T) {
 	w := newWorld(t)
 	config := keyed(t, w)
 	w.must(w.backup())
-	before := scalar[int64](w, "SELECT finished_at FROM backup_runs")
+	before := scalar[string](w, "SELECT finished_at || ' ' || sha256 || ' ' || size_bytes FROM backup_runs")
+	w.exec("UPDATE backup_runs SET size_bytes = 1")
+	before = strings.Replace(before, before[strings.LastIndex(before, " "):], " 1", 1)
 	w.clock.Advance(time.Hour)
 	archive := w.archive()
 	taken := w.last().StartedAt
@@ -244,7 +246,7 @@ func TestFR_BACKUP_10_11_TheHubKnowsWhenAndFromWhenItWasRestored(t *testing.T) {
 		if own.Status != "ok" || own.Error != nil || finished != taken || *own.SHA256 != *w.last().SHA256 || *own.SizeBytes != info.Size() {
 			t.Fatalf("the backup that was restored is listed as %+v", own)
 		}
-		if len(runs) != 2 || scalar[int64](got, "SELECT finished_at FROM backup_runs WHERE id = ?", runs[0].ID) != before {
+		if len(runs) != 2 || scalar[string](got, "SELECT finished_at || ' ' || sha256 || ' ' || size_bytes FROM backup_runs WHERE id = ?", runs[0].ID) != before {
 			t.Fatalf("an earlier backup was rewritten %+v", runs[0])
 		}
 		if last := scalar[int64](got, "SELECT last_success_at FROM backup_settings"); last != taken {
@@ -269,7 +271,7 @@ func TestFR_BACKUP_10_R5_ACopyInAnotherFolderLeavesTheArchivesOfTheOriginalAlone
 			w.exec("UPDATE backup_settings SET keep_count = 1")
 			archive := w.archive()
 			before := folder(t, shared)
-			drill := filepath.Join(root, "drill", "data")
+			drill := filepath.Join(root, "real", "drill")
 			w.must(os.MkdirAll(drill, 0o700))
 			r, err := Restore(t.Context(), options(archive, drill, config))
 			if err != nil {
