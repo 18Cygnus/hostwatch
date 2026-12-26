@@ -32,12 +32,15 @@ type quiet struct {
 	only string
 }
 
-func (q *quiet) Suppressed(incident string, _ time.Time) bool { return q.all || q.only == incident }
+func (q *quiet) Load(context.Context, *sqlitex.Tx, time.Time, []string) (func(string, time.Time) bool, error) {
+	return func(incident string, _ time.Time) bool { return q.all || q.only == incident }, nil
+}
 
 type sender struct {
 	*queueWorld
 	d     *dispatch.Dispatcher
 	muted *quiet
+	cover dispatch.Suppressor
 	hosts map[string]string
 }
 
@@ -45,12 +48,13 @@ func newSender(t testing.TB) *sender {
 	t.Helper()
 	s := &sender{queueWorld: newQueueWorld(t), muted: &quiet{}, hosts: map[string]string{}}
 	s.config("UPDATE hub_settings SET public_url = 'https://hub.example'")
+	s.cover = s.muted
 	s.wire()
 	return s
 }
 
 func (s *sender) wire() {
-	s.d = dispatch.New(s.db, s.clock, s.muted, func() { s.out.Wake() }, s.publish, discard)
+	s.d = dispatch.New(s.db, s.clock, s.cover, func() { s.out.Wake() }, s.publish, discard)
 }
 
 func (s *sender) dispatch() {
@@ -70,7 +74,8 @@ func (s *sender) elapse(span, every time.Duration) {
 }
 
 func (s *sender) idle(every time.Duration) time.Duration {
-	if every < 15*time.Second || s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE state = 'pending'") != "0" {
+	if every < 15*time.Second || s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE state = 'pending'") != "0" ||
+		s.scalar(s.db.Hostwatch, "SELECT count(*) FROM incidents WHERE held_since IS NOT NULL") != "0" {
 		return 0
 	}
 	soon, _ := strconv.Atoi(s.scalar(s.db.Hostwatch, "SELECT coalesce(min(next_repeat_at) - ?, 3600) FROM incidents WHERE status = 'open'", s.clock.Now().Unix()))
@@ -109,8 +114,8 @@ func (s *sender) recover(incident string) {
 }
 
 func (s *sender) reopenIncident(incident string) {
-	s.config(`UPDATE incidents SET status = 'open', resolved_at = NULL, resolve_reason = NULL, reopened_count = reopened_count + 1
-		WHERE id = ?`, incident)
+	s.config(`UPDATE incidents SET status = 'open', resolved_at = NULL, resolve_reason = NULL, held_since = NULL,
+		reopened_count = reopened_count + 1 WHERE id = ?`, incident)
 	s.config(`INSERT INTO incident_events (id, incident_id, ts, type, text) VALUES (?, ?, ?, 'reopened', 'Reopened')`,
 		ids.New(ids.IncidentEvent, s.clock.Now()), incident, s.clock.Now().Unix())
 	s.d.Dispatch(s.ctx)
@@ -230,11 +235,10 @@ func TestFR_ALERT_06_D3_ASuppressedReminderIsSkippedNotPutOff(t *testing.T) {
 	s.elapse(4*time.Hour, 15*time.Second)
 	s.muted.all = false
 	s.elapse(2*time.Hour, 15*time.Second)
-	want(t, "messages", s.sent(), []string{"30s phone p5 web stopped reporting"})
-	s.elapse(2*time.Hour, 15*time.Second)
-	if got := s.sent(); len(got) != 2 {
-		t.Fatal(got)
-	}
+	ended := []string{"30s phone p5 web stopped reporting", "5h0m30s phone p5 Mute ended: web stopped reporting"}
+	want(t, "messages", s.sent(), ended)
+	s.elapse(2*time.Hour+time.Minute, 15*time.Second)
+	want(t, "messages", s.sent(), append(ended, "9h1m0s phone p5 Still firing: web stopped reporting"))
 }
 
 func TestFR_ALERT_06_D3_TheIntervalRunsFromTheLastMessageThatArrived(t *testing.T) {
@@ -792,9 +796,9 @@ func TestFR_ALERT_06_ASuppressedAlertIsNotQueuedUntilItIsNoMore(t *testing.T) {
 	want(t, "nothing queued", s.queue(), nil)
 	s.muted.all = false
 	s.elapse(time.Minute, 15*time.Second)
-	want(t, "messages", s.sent(), []string{"1h0m30s phone p5 web stopped reporting"})
-	if body := s.net.received()[0].body; strings.Contains(body, "Duration") {
-		t.Fatal("a first alert sent late", body)
+	want(t, "messages", s.sent(), []string{"1h0m30s phone p5 Mute ended: web stopped reporting"})
+	if body := s.net.received()[0].body; !strings.Contains(body, "Duration: 1h 0m") {
+		t.Fatal("how long it has been firing", body)
 	}
 	s.muted.all = true
 	s.elapse(9*time.Hour, 15*time.Second)
@@ -987,9 +991,9 @@ func TestFR_ALERT_06_D2_AnIncidentReopenedBeforeItWasEverToldSendsNoFiring(t *te
 	s.reopenIncident(incident)
 	s.muted.all = false
 	s.elapse(time.Hour, 15*time.Second)
-	want(t, "messages", s.sent(), nil)
+	want(t, "messages", s.sent(), []string{"30s phone p5 Mute ended: web stopped reporting"})
 	s.elapse(4*time.Hour, 15*time.Second)
-	want(t, "messages", s.sent(), []string{"4h0m30s phone p5 Still firing: web stopped reporting"})
+	want(t, "messages", s.sent()[1:], []string{"4h1m0s phone p5 Still firing: web stopped reporting"})
 }
 
 func TestFR_ALERT_06_N3_AWakeMessageDoesNotPullATodayAlertPastOneStillWaiting(t *testing.T) {

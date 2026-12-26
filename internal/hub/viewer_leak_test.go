@@ -264,6 +264,12 @@ func TestFR_AUTH_08_FR_AUTH_09_FR_INC_05_NoAdminActionShowsAReaderTheAdminOrASec
 	h.incident(t, "4", full, "metric_threshold", app, "")
 	h.look(t, "the setup")
 
+	h.act(t, "muteIncident", `{"preset":"1h","reason":"looking"}`, fails)
+	h.act(t, "muteAlertRule", `{"preset":"tomorrow_0800"}`, busy)
+	h.make(t, "createSilence", "silence_id", `{"host_id":"`+app+`","duration_seconds":600}`)
+	h.look(t, "createSilence")
+	h.act(t, "endSilence", "", last(h.ids["silence_id"]))
+	h.act(t, "unmuteAlertRule", "", busy)
 	h.act(t, "acknowledgeIncident", `{"note":"on it"}`, down)
 	h.act(t, "setRunbookStep", `{"checked":true}`, down, "0")
 	h.act(t, "resolveIncident", `{}`, down)

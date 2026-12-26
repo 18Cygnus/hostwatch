@@ -48,6 +48,7 @@ func (w *ruleWorld) wire(log *slog.Logger) {
 	maps.Copy(handlers, InventoryHandlers(w.db, w.agents, w.engine, w.clock, log))
 	maps.Copy(handlers, RuleHandlers(w.db, w.publish, w.engine, w.clock, log))
 	maps.Copy(handlers, IncidentHandlers(w.db, w.auth, w.engine, w.clock, log))
+	maps.Copy(handlers, SilenceHandlers(w.db, w.auth, func() {}, w.clock, log))
 	production := maps.Clone(classes)
 	for name, class := range production {
 		class.burst = 1 << 20

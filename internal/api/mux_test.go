@@ -155,6 +155,7 @@ func TestFR_AUTH_08_H1_10_GeneratedTableRegistersWithoutConflict(t *testing.T) {
 	mux(Config{Clock: testkit.NewClock()}, routes, nil, allHandlers(routes, okHandler))
 	Mux(Config{Clock: testkit.NewClock()}, AccountHandlers(nil, nil, nil), SetupHandlers(nil, nil, nil, secrets.Key{}, ""), InventoryHandlers(nil, nil, nil, nil, nil),
 		HubHandlers(nil, nil, secrets.Key{}, nil, nil, testkit.NewClock(), nil), RuleHandlers(nil, nil, nil, nil, nil), CheckHandlers(nil, nil, nil, nil, nil, testkit.NewClock(), nil), IncidentHandlers(nil, nil, nil, nil, nil),
+		SilenceHandlers(nil, nil, nil, nil, nil),
 		ChannelHandlers(nil, nil, secrets.Key{}, nil, nil, nil, testkit.NewClock(), nil), BackupHandlers(nil, nil, nil, secrets.Key{}, nil, "", nil, nil, testkit.NewClock(), nil),
 		map[string]http.Handler{"getHealth": okHandler, "getStream": okHandler, "agentEnroll": okHandler, "agentPush": okHandler, "getInstallScript": okHandler})
 	if !slices.IsSorted(pending) {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/agentapi"
+	"github.com/18cygnus/hostwatch/internal/alert"
 	"github.com/18cygnus/hostwatch/internal/alert/dispatch"
 	"github.com/18cygnus/hostwatch/internal/api"
 	"github.com/18cygnus/hostwatch/internal/heartbeat"
@@ -57,13 +58,15 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	pinger.Publish = publish
 	backups := wireBackup(ctx, db, key, guard, stream, o)
 	outbox := notify.NewOutbox(db, key, guard, publish, o.Clock, o.Log)
-	dispatcher := dispatch.New(db, o.Clock, dispatch.NoSuppression{}, outbox.Wake, publish, o.Log)
+	dispatcher := dispatch.New(db, o.Clock, alert.Silencer{}, outbox.Wake, publish, o.Log)
 	outbox.Beat, dispatcher.Beat = life.beat(senderBeat), life.beat(dispatcherBeat)
 	engine := wireAlert(ctx, db, stream, service, dispatcher.Wake, life.beat(engineBeat), o)
+	dispatcher.Firing = engine.Firing
 	routes := newMux(api.Config{Clock: o.Clock, Closing: ctx, Fallback: httpx.UI(o.UI, o.AppJS), Authorize: authorize(agents, users)},
 		account, setup, stream, wireHosts(db, service, engine, o), api.BackupHandlers(db, accounts, backups, key, guard, o.Config.ConfigDir, os.LookupEnv, publish, o.Clock, o.Log), wireRules(db, stream, engine, o),
 		wireChannels(db, accounts, key, guard, stream, outbox.Wake, o),
 		wireChecks(ctx, db, stream, guard, engine, life.beat(checkBeat), o), wireIncidents(db, accounts, engine, o),
+		wireSilences(db, accounts, engine, dispatcher, o),
 		map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))}, agents.Handlers())
 	jobs := newJobs(db, o.Clock, o.Log, job{"disk_forecast", time.Minute, 10 * time.Second,
 		func(ctx context.Context, _ pass) error { return engine.Forecast(ctx) }})

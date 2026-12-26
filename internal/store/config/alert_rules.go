@@ -65,9 +65,11 @@ func DeleteAlertRule(ctx context.Context, tx *sqlitex.Tx, id string) error {
 
 func ScopeExists(ctx context.Context, tx *sqlitex.Tx, scope, id string) (found bool, err error) {
 	query := map[string]string{
-		"group": "SELECT EXISTS (SELECT 1 FROM groups WHERE id = ?)",
-		"host":  "SELECT EXISTS (SELECT 1 FROM hosts WHERE id = ?)",
-		"check": "SELECT EXISTS (SELECT 1 FROM checks WHERE id = ?)",
+		"group":    "SELECT EXISTS (SELECT 1 FROM groups WHERE id = ?)",
+		"host":     "SELECT EXISTS (SELECT 1 FROM hosts WHERE id = ?)",
+		"check":    "SELECT EXISTS (SELECT 1 FROM checks WHERE id = ?)",
+		"rule":     "SELECT EXISTS (SELECT 1 FROM alert_rules WHERE id = ?)",
+		"incident": "SELECT EXISTS (SELECT 1 FROM incidents WHERE id = ?)",
 	}[scope]
 	return found, tx.QueryRowContext(ctx, query, id).Scan(&found)
 }

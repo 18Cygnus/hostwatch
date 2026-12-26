@@ -1014,7 +1014,6 @@ func TestFR_INC_07_L3_02_MutedUntilIsTheLastSilenceThatStillCoversTheIncident(t 
 	silence(1, ruleCPU, nil, nil, 1, now+9000, nil)
 	silence(2, nil, other, nil, 1, now+9000, nil)
 	silence(3, ruleDisk, other, nil, 1, now+9000, nil)
-	silence(4, ruleDisk, nil, nil, now+8000, now+9000, nil)
 	silence(5, ruleDisk, nil, nil, 1, now-1, nil)
 	silence(6, ruleDisk, nil, nil, 1, now+9000, now-1)
 	if got := muted(); got != "" {

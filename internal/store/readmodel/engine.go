@@ -25,6 +25,7 @@ type EngineCheck struct {
 	Target, Error             string
 	Paused, Ran, HTTPS        bool
 	Failures, Successes       int
+	RanAt                     int64
 	StatusCode                int
 	CertDays                  *int
 }
@@ -43,6 +44,7 @@ type EngineView struct {
 	Held                         map[Held]bool
 	Reopened                     map[string]int64
 	Reboots                      map[string]int64
+	MutedRules                   map[string]bool
 	IntervalSeconds, GraceFactor int
 	RestoredAt, RestoreGrace     int64
 	HubCreatedAt, LastBackupAt   int64
@@ -75,14 +77,15 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 	}
 	if err = each(ctx, tx, func(rows *sql.Rows) error {
 		var c EngineCheck
-		if err := rows.Scan(&c.ID, &c.Name, &c.GroupID, &c.HostID, &c.Paused, &c.HTTPS, &c.Ran, &c.Failures, &c.Successes, &c.CertDays,
+		if err := rows.Scan(&c.ID, &c.Name, &c.GroupID, &c.HostID, &c.Paused, &c.HTTPS, &c.RanAt, &c.Failures, &c.Successes, &c.CertDays,
 			&c.Target, &c.Error, &c.StatusCode); err != nil {
 			return err
 		}
+		c.Ran = c.RanAt > 0
 		v.Checks = append(v.Checks, c)
 		return nil
 	}, `SELECT c.id, c.name, c.group_id, coalesce(c.host_id, ''), c.paused_at IS NOT NULL, c.type = 'http' AND c.target GLOB 'https://*',
-			s.last_result_at IS NOT NULL,
+			coalesce(s.last_result_at, 0),
 			coalesce(s.consecutive_failures, 0), coalesce(s.consecutive_successes, 0), s.tls_days_left, c.target, coalesce(s.last_error, ''),
 			iif(s.last_error = 'status', coalesce((SELECT status_code FROM metrics.check_results WHERE check_id = c.id AND probe = 'hub'
 				AND error = 'status' AND trigger = 'scheduled' ORDER BY ts DESC LIMIT 1), 0), 0)
@@ -127,6 +130,18 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 		return nil
 	}, `SELECT i.id, e.ts FROM incidents i JOIN incident_events e ON e.incident_id = i.id AND e.type = 'reopened'
 		WHERE i.status IN ('open', 'ack') AND i.reopened_count > 0 ORDER BY e.rowid`); err != nil {
+		return v, err
+	}
+	v.MutedRules = map[string]bool{}
+	if err = each(ctx, tx, func(rows *sql.Rows) error {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		v.MutedRules[id] = true
+		return nil
+	}, `SELECT rule_id FROM silences WHERE rule_id IS NOT NULL AND host_id IS NULL AND incident_id IS NULL
+		AND ended_at IS NULL AND ends_at > ?1`, now.Unix()); err != nil {
 		return v, err
 	}
 	v.Reboots = map[string]int64{}

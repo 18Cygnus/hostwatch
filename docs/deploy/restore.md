@@ -145,6 +145,8 @@ If the hub then logs `metrics.db: database was written by a newer hostwatch`, ru
 - systemd: `sudo -u hostwatch hw hub --reset-metrics`, wait for `msg=ready`, press Ctrl-C, then `sudo systemctl start hostwatch-hub`.
 - Docker: `docker compose run --rm --no-deps hub hub --reset-metrics`, wait for `msg=ready`, press Ctrl-C, then `docker compose up -d`.
 
+If it refuses because `metrics.db.old` is left from an earlier time, delete that first: `sudo rm /var/lib/hostwatch/metrics.db.old*` with systemd, `docker run --rm -v hostwatch_hostwatch-data:/d busybox sh -c 'rm /d/metrics.db.old*'` with Docker.
+
 ## From S3
 
 `hw restore` can fetch the backup from your bucket itself. Do the steps of [A new machine](#a-new-machine) or [The same machine](#the-same-machine), and use these commands where they restore the file. Nothing needs to be copied first.
