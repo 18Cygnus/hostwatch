@@ -702,6 +702,29 @@ func TestFR_BACKUP_05_3_TestTargetSaysWhichStepFails(t *testing.T) {
 	}
 }
 
+func TestFR_BACKUP_05_TestTargetRemovesItsProbeAlsoWhenReadingItRanOutOfTime(t *testing.T) {
+	old := probeBudget
+	probeBudget = 2 * time.Second
+	t.Cleanup(func() { probeBudget = old })
+	w := newRemote(t)
+	w.fake.SetFault(func(_ http.ResponseWriter, r *http.Request, _ []byte) bool {
+		if r.Method != http.MethodGet {
+			return false
+		}
+		<-r.Context().Done()
+		return true
+	})
+	target := Target{}
+	target.Endpoint, target.Name, target.Region, target.PathStyle = w.fake.URL, w.fake.Bucket, testkit.S3Region, true
+	target.AccessKey, target.SecretKey = testkit.S3AccessKey, testkit.S3SecretKey
+	if got := codes(w.s.ProbeRemote(context.Background(), target)); got != "resolve= connect= write= read=timeout delete=" {
+		t.Fatal(got)
+	}
+	if left := w.fake.Keys(); len(left) != 0 {
+		t.Fatal("left behind", left)
+	}
+}
+
 func TestFR_BACKUP_05_TestTargetForTheLocalFolder(t *testing.T) {
 	w := newRemote(t)
 	steps, err := w.s.ProbeFolder(context.Background())

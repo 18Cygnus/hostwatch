@@ -26,9 +26,10 @@ import (
 const (
 	firstRetry  = time.Minute
 	lastRetry   = time.Hour
-	probeBudget = 20 * time.Second
 	needsSecret = "secret_needs_reentry"
 )
+
+var probeBudget = 20 * time.Second
 
 type Outbound interface {
 	s3.Client
@@ -288,7 +289,9 @@ func (s *Service) ProbeRemote(ctx context.Context, target Target) (steps []Step)
 		}
 	}
 	step("read", err)
-	step("delete", target.Delete(ctx, key))
+	tidy, done := context.WithTimeout(context.WithoutCancel(ctx), probeBudget/2)
+	defer done()
+	step("delete", target.Delete(tidy, key))
 	return steps
 }
 
