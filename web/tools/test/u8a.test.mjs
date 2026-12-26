@@ -556,3 +556,35 @@ test('FR_UI_09 U8a_24 focus stays where the work was after Save and after Show a
   await reread(a);
   assert.equal(focused().dataset.id, 'bkp_r10');
 });
+
+test('FR_UI_09 U8a_25 a backup that finishes and a Verify that does not pass are said aloud', async (t) => {
+  const a = await open(t);
+  const spoken = () => a.all('#toasts .t-msg').map((e) => e.textContent);
+  assert.equal(a.$('#toasts').getAttribute('aria-live'), 'polite');
+  assert.deepEqual(spoken(), [], 'history is not news');
+  await a.press('[data-act=bkrun]');
+  Object.assign(a.hub.runs[0], { status: 'ok', size_bytes: 1, finished_at: at(), downloadable: true });
+  await until(() => spoken().includes('Backup finished'), 'done');
+  await reread(a);
+  assert.equal(spoken().filter((s) => s === 'Backup finished').length, 1);
+  a.hub.runs.unshift(run('s', { status: 'running', started_at: at(), finished_at: null, downloadable: false }));
+  a.changed();
+  await until(() => a.$('[data-act=bkrun]').getAttribute('aria-busy') === 'true', 'one started elsewhere');
+  Object.assign(a.hub.runs[0], { status: 'failed', error: 'disk_full', finished_at: at() });
+  await until(() => spoken().includes('Backup failed: the disk is full'), 'failed', 6000);
+  a.hub.routes['POST /api/v1/backups/bkp_1/verify'] = () => json({ backup_id: 'bkp_1', verified_at: at(), ok: false, integrity_check: 'failed; this backup cannot be used' });
+  await a.press('.bk-row[data-id=bkp_1] [data-act=bkverify]');
+  await until(() => spoken().includes('Failed; this backup cannot be used'), 'the verdict');
+});
+
+test('FR_UI_09 U8a_25 a backup that was done before the answer came is still announced', async (t) => {
+  const a = await open(t, { setup: (hub) => {
+    hub.routes['POST /api/v1/backups'] = () => {
+      const made = run('quick', { trigger: 'manual', started_at: at() });
+      hub.runs.unshift(made);
+      return json({ ...made, status: 'running', finished_at: null, downloadable: false }, 202);
+    };
+  } });
+  await a.press('[data-act=bkrun]');
+  await until(() => a.toasts().includes('Backup finished'), 'done');
+});

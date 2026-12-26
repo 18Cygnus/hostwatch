@@ -11,11 +11,11 @@ const BACKUP_FAILURES = {
   database_too_large: ['the database is over 2 GB', 'That is more than a restore accepts: see the hub log.'],
   interrupted: ['the hub stopped while it was running', 'Press Back up now.'],
 };
-const BK = {data: null, draft: {}, errors: {}, starting: false, saving: false, all: false, checking: new Set(), fetching: new Set(), refused: new Map(), drawn: new WeakMap()};
+const BK = {data: null, draft: {}, errors: {}, starting: false, saving: false, all: false, checking: new Set(), fetching: new Set(), awaited: new Set(), refused: new Map(), drawn: new WeakMap()};
 
 const hasBackups = () => CAN_WRITE && !DEMO;
 const backupRunning = () => BK.starting || !!BK.data?.runs.some(r => r.status === 'running');
-const leaveBackups = () => { Object.assign(BK, {data: null, draft: {}, errors: {}, all: false}); BK.refused.clear(); };
+const leaveBackups = () => { Object.assign(BK, {data: null, draft: {}, errors: {}, all: false}); BK.refused.clear(); BK.awaited.clear(); };
 function backupsData(){
   return hasBackups() ? {key: 'backups', get everyMs(){ return backupRunning() ? 2000 : 5000; },
     stale: name => name === 'hub.status_changed',
@@ -26,7 +26,13 @@ function backupsData(){
 }
 function paintBackups(s){
   if (!s.me) leaveBackups();
-  else if (s.screen?.key === 'backups' && s.screen.data) BK.data = s.screen.data;
+  else if (s.screen?.key === 'backups' && s.screen.data){
+    BK.data = s.screen.data;
+    for (const r of BK.data.runs){
+      if (r.status === 'running') BK.awaited.add(r.id);
+      else if (BK.awaited.delete(r.id)) toast(r.status === 'ok' ? 'Backup finished' : `Backup failed: ${BACKUP_FAILURES[r.error]?.[0] ?? 'see the hub log'}`);
+    }
+  }
 }
 
 function backupDay(iso){
@@ -194,6 +200,7 @@ Object.assign(ACT, {
     render();
     try {
       const run = await STORE.request('POST', '/backups');
+      BK.awaited.add(run.id);
       BK.data?.runs.unshift(run);
     } catch (error) { showError(error); }
     BK.starting = false;
@@ -208,7 +215,11 @@ Object.assign(ACT, {
     try {
       const result = await STORE.request('POST', `/backups/${id}/verify`, undefined, undefined, ARCHIVE_WAIT_MS);
       if (result.ok) toast('Backup verified: it can be restored');
-      else BK.refused.set(id, result.integrity_check ?? 'not verified');
+      else {
+        const why = result.integrity_check ?? 'not verified';
+        BK.refused.set(id, why);
+        toast(why[0].toUpperCase() + why.slice(1));
+      }
     } catch (error) { showError(error); }
     BK.checking.delete(id);
     render();
