@@ -12,5 +12,5 @@ const s3Fresh = `(SELECT coalesce(` + s3Copied + ` >= @now - stale_after_hours *
 
 const s3Stale = `(SELECT s3_enabled AND ` + s3Clock + ` < @now - stale_after_hours * 3600 FROM backup_settings)`
 
-const s3Failure = `coalesce((SELECT error FROM backup_runs WHERE s3_status = 'failed' AND error GLOB 's3_*'
+const s3Failure = `coalesce((SELECT error FROM backup_runs WHERE s3_status = 'failed' AND (error GLOB 's3_*' OR error = 'verify_failed')
 	AND rowid > coalesce((SELECT max(rowid) FROM backup_runs WHERE s3_status = 'ok'), 0) ORDER BY rowid DESC LIMIT 1), '')`

@@ -128,6 +128,7 @@ func TestFR_ALERT_13_FR_BACKUP_05_TheAlertNamesS3AndWhy(t *testing.T) {
 		"s3_secret_needs_reentry": "the S3 secret has to be entered again",
 		"s3_folder_missing":       "the backup folder of the hub does not answer",
 		"s3_http_5xx":             "the last try ended with http_5xx",
+		"verify_failed":           "the newest backup on the hub is damaged",
 	} {
 		w := newWorld(t)
 		w.only("backup_stale")

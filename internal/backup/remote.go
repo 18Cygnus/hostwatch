@@ -2,12 +2,14 @@ package backup
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/netip"
 	"os"
@@ -164,6 +166,17 @@ func (s *Service) send(ctx context.Context, run storeconfig.BackupRun, stored st
 	if err != nil {
 		return err
 	}
+	damaged := func() error {
+		if err := s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+			return storeconfig.RecordVerification(ctx, tx, run.ID, false, s.clock.Now().Unix())
+		}); err != nil {
+			return err
+		}
+		return &s3.Error{Code: "archive_damaged"}
+	}
+	if info.Size() != *run.SizeBytes {
+		return damaged()
+	}
 	key := target.key(filepath.Base(archive.Name()))
 	if err := s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return storeconfig.S3Sending(ctx, tx, run.ID, key) }); err != nil {
 		return err
@@ -173,11 +186,18 @@ func (s *Service) send(ctx context.Context, run storeconfig.BackupRun, stored st
 		return err
 	}
 	if listed[key] != info.Size() {
-		body := struct {
-			io.Reader
-			io.Seeker
-		}{interruptible{ctx, archive}, archive}
-		if err := target.Put(ctx, key, body); err != nil {
+		_, sum, _, err := read(ctx, archive, io.Discard)
+		var disk *fs.PathError
+		switch {
+		case ctx.Err() != nil || errors.As(err, &disk):
+			return cmp.Or(ctx.Err(), err)
+		case err != nil || sum != *run.SHA256:
+			return damaged()
+		}
+		if _, err := archive.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		if err := target.Put(ctx, key, rewindable(ctx, archive)); err != nil {
 			return err
 		}
 		if listed, err = target.List(ctx, target.key("backup-")); err != nil {
@@ -202,6 +222,13 @@ func (s *Service) send(ctx context.Context, run storeconfig.BackupRun, stored st
 		})
 	}
 	return nil
+}
+
+func rewindable(ctx context.Context, archive io.ReadSeeker) io.ReadSeeker {
+	return struct {
+		io.Reader
+		io.Seeker
+	}{interruptible{ctx, archive}, archive}
 }
 
 func (s *Service) pruneRemote(ctx context.Context, target Target, listed map[string]int64, trigger string) error {

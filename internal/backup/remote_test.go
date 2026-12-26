@@ -3,6 +3,7 @@ package backup
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -352,32 +353,58 @@ func TestFR_BACKUP_05_ACopyThatEndsAfterTheDestinationMovedSaysNothingAboutTheNe
 }
 
 func TestFR_BACKUP_05_StoppingAnUploadStopsTheReadingOfTheArchiveToo(t *testing.T) {
-	w := newRemote(t)
-	run := w.made()
-	if err := os.Truncate(w.s.resolve(*run.LocalPath), 64<<30); err != nil {
-		t.Skip(err)
+	ctx, cancel := context.WithCancel(context.Background())
+	body := rewindable(ctx, strings.NewReader("archive"))
+	if got, err := io.ReadAll(body); err != nil || string(got) != "archive" {
+		t.Fatal(string(got), err)
 	}
-	asked := make(chan struct{}, 1)
-	w.fake.SetFault(func(http.ResponseWriter, *http.Request, []byte) bool {
-		select {
-		case asked <- struct{}{}:
-		default:
+	if _, err := body.Seek(0, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if n, err := body.Read(make([]byte, 1)); n != 0 || !errors.Is(err, context.Canceled) {
+		t.Fatal(n, err)
+	}
+}
+
+func TestFR_BACKUP_05_FR_BACKUP_09_AnArchiveThatIsNotWhatWasRecordedIsNotSentAndIsMarkedBad(t *testing.T) {
+	for name, damage := range map[string]func([]byte) []byte{
+		"cut short":            func(data []byte) []byte { return data[:len(data)/2] },
+		"one byte of the same": func(data []byte) []byte { data[len(data)/2] ^= 1; return data },
+		"another archive":      func(data []byte) []byte { return bytes.Repeat([]byte("x"), len(data)) },
+	} {
+		for _, there := range []string{"not yet in the bucket", "with an object of its size already there"} {
+			t.Run(name+", "+there, func(t *testing.T) {
+				w := newRemote(t)
+				good := w.made()
+				bad := w.made()
+				path := w.s.resolve(*bad.LocalPath)
+				data, err := os.ReadFile(path)
+				w.must(err)
+				data = damage(data)
+				w.must(os.WriteFile(path, data, 0o600))
+				if there != "not yet in the bucket" {
+					if name != "cut short" {
+						t.Skip("the size is as recorded")
+					}
+					w.fake.Put(w.keyOf(bad), data)
+				}
+				if err := w.ship(); err == nil || w.puts() != 0 {
+					t.Fatal(err, w.puts())
+				}
+				status, _, failure := w.remote(bad.ID)
+				if status != "failed" || failure != "verify_failed" {
+					t.Fatal(status, failure)
+				}
+				if got := scalar[string](w.world, "SELECT last_error || coalesce((SELECT verified_at FROM backup_runs WHERE id = ?), '') FROM backup_settings", bad.ID); got != "s3_archive_damaged" {
+					t.Fatal(got)
+				}
+				w.must(w.ship())
+				if status, key, _ := w.remote(good.ID); status != "ok" || key != w.keyOf(good) {
+					t.Fatal("the last good one was not sent:", status, key)
+				}
+			})
 		}
-		return false
-	})
-	done := make(chan error, 1)
-	go func() { done <- w.ship() }()
-	<-asked
-	time.Sleep(500 * time.Millisecond)
-	w.s.Redirect()
-	select {
-	case err := <-done:
-		w.must(err)
-	case <-time.After(5 * time.Second):
-		t.Fatal("the archive is still being read")
-	}
-	if w.puts() != 0 {
-		t.Fatal("sent", w.puts())
 	}
 }
 
