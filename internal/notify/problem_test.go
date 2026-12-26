@@ -1,7 +1,11 @@
 package notify
 
 import (
+	"context"
 	"encoding/json/v2"
+	"errors"
+	"net/http"
+	"net/url"
 	"os"
 	"regexp"
 	"slices"
@@ -80,5 +84,47 @@ func TestFR_NOTIF_04_ATimelineLineSaysWhatFailedAndWhatHappensNext(t *testing.T)
 	const want = "Alert to phone failed: the message cannot be read. Gave up."
 	if got := failureLine(Firing, "phone", "the message cannot be read", nil, ""); got != want {
 		t.Errorf("a reason the hub wrote as a sentence became %q, want %q", got, want)
+	}
+}
+
+type leaking struct{ netguard bool }
+
+func (l leaking) Do(r *http.Request, _ netguard.Options) (*http.Response, error) {
+	err := error(&url.Error{Op: "Post", URL: r.URL.String(), Err: errors.New(r.Header.Get("Authorization"))})
+	if l.netguard {
+		err = errors.Join(&netguard.Error{Code: netguard.TLSFailed}, err)
+	}
+	return nil, err
+}
+
+func TestFR_NOTIF_05_NoSecretEntersADeliverySentence(t *testing.T) {
+	const secret = "TESTSECRET"
+	configs := map[string]Config{
+		"ntfy":     &Ntfy{BaseURL: "https://ntfy.example.test", Topic: "topic-" + secret, AccessToken: "tk_" + secret},
+		"telegram": &Telegram{BotToken: "123:" + secret, ChatID: "42"},
+		"webhook": &Webhook{URL: "https://hooks.example.test/" + secret + "?key=" + secret, Format: "json",
+			HeaderName: "Authorization", HeaderValue: secret},
+		"blocked": &Webhook{URL: "https://127.0.0.1/" + secret, Format: "json"},
+	}
+	for name, config := range configs {
+		config.Normalize()
+		for said, client := range map[string]Client{
+			"the message was not sent":     leaking{},
+			"the secure connection failed": leaking{netguard: true},
+		} {
+			if name == "blocked" {
+				said, client = "the hub does not connect to this address", netguard.New(func() bool { return false })
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), sendTimeout)
+			_, err := Send(ctx, client, config, Message{Event: Firing, Title: "disk", Urgency: "wake"})
+			cancel()
+			if err == nil {
+				t.Fatalf("%s: the send did not fail", name)
+			}
+			got := failureLine(Firing, "phone", err.Error(), err, "")
+			if want := "Alert to phone failed: " + said + ". Gave up."; got != want {
+				t.Errorf("%s: %q, want %q", name, got, want)
+			}
+		}
 	}
 }
