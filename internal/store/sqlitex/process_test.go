@@ -3,16 +3,27 @@ package sqlitex
 import (
 	"bufio"
 	"context"
+	"database/sql/driver"
 	"fmt"
+	"io/fs"
 	"math/rand/v2"
 	"os"
 	osexec "os/exec"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
+	"time"
+
+	"modernc.org/sqlite"
+
+	"github.com/18cygnus/hostwatch/internal/store/migrations"
 )
 
-const childDir = "HW_SQLITEX_CHILD_DIR"
+const (
+	childDir       = "HW_SQLITEX_CHILD_DIR"
+	hangingUpgrade = "HW_SQLITEX_HANGING_UPGRADE"
+)
 
 func TestMain(m *testing.M) {
 	if dir := os.Getenv(childDir); dir != "" {
@@ -24,6 +35,9 @@ func TestMain(m *testing.M) {
 
 func child(dir string) error {
 	ctx := context.Background()
+	if os.Getenv(hangingUpgrade) != "" {
+		return hangInTheUpgrade(ctx, dir)
+	}
 	db, err := Open(ctx, Options{Dir: dir})
 	if err != nil {
 		return err
@@ -56,10 +70,35 @@ func child(dir string) error {
 	}
 }
 
-func startChild(t *testing.T, dir string) (*osexec.Cmd, *bufio.Scanner) {
+func hangInTheUpgrade(ctx context.Context, dir string) error {
+	sqlite.MustRegisterScalarFunction("hang", 0, func(*sqlite.FunctionContext, []driver.Value) (driver.Value, error) {
+		fmt.Println("ready 0")
+		time.Sleep(time.Hour)
+		return nil, nil
+	})
+	upgrade := fstest.MapFS{}
+	err := fs.WalkDir(migrations.FS, ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		data, err := fs.ReadFile(migrations.FS, path)
+		if strings.HasPrefix(path, "metrics/0002_") {
+			data = append(data, "SELECT hang();\n"...)
+		}
+		upgrade[path] = &fstest.MapFile{Data: data}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	_, err = open(ctx, Options{Dir: dir}, upgrade)
+	return err
+}
+
+func startChild(t *testing.T, dir string, env ...string) (*osexec.Cmd, *bufio.Scanner) {
 	t.Helper()
 	cmd := osexec.Command(os.Args[0])
-	cmd.Env = append(os.Environ(), childDir+"="+dir)
+	cmd.Env = append(append(os.Environ(), childDir+"="+dir), env...)
 	cmd.Stderr = os.Stderr
 	out, err := cmd.StdoutPipe()
 	if err != nil {

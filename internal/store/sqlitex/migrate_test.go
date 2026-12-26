@@ -452,3 +452,51 @@ func TestFR_HUB_08_F2_12_ResetMetrics(t *testing.T) {
 		}
 	})
 }
+
+func alphaData(t *testing.T) (dir, kept string) {
+	t.Helper()
+	dir = t.TempDir()
+	db := mustOpenFS(t, Options{Dir: dir}, withMigrations(t, nil))
+	exec(t, db.Hostwatch.Writer, "UPDATE hub_settings SET setup_completed_at = 1")
+	exec(t, db.Metrics.Writer, `INSERT INTO check_state (check_id, state, state_since, consecutive_failures, consecutive_successes,
+		last_result_at, tls_days_left) VALUES ('chk_old', 'ok', 5, 0, 7, 9, 12)`)
+	exec(t, db.Metrics.Writer, "INSERT INTO metrics_meta (key, value) VALUES ('kept', '1')")
+	exec(t, db.Metrics.Writer, "INSERT INTO host_presence (host_id, last_seen_at) VALUES ('hst_old', 4)")
+	closeDB(t, db)
+	return dir, state(t, dir, "hostwatch")
+}
+
+func upgraded(t *testing.T, dir, hostwatch string) {
+	t.Helper()
+	db := openDB(t, Options{Dir: dir})
+	got := scalar[string](t, db.Metrics.Reader, `SELECT (SELECT check_id || ' ' || state || ' ' || state_since || ' ' || consecutive_successes
+		|| ' ' || last_result_at || ' ' || tls_days_left || ' ' || coalesce(tls_not_after, 'no date') FROM check_state)
+		|| ', ' || (SELECT key || ' ' || value FROM metrics_meta) || ', ' || (SELECT host_id || ' ' || last_seen_at FROM host_presence)
+		|| ', versions ' || (SELECT group_concat(version) FROM schema_migrations)`)
+	if want := "chk_old ok 5 7 9 12 no date, kept 1, hst_old 4, versions 1,2"; got != want {
+		t.Fatalf("after the upgrade metrics.db holds %q, want %q", got, want)
+	}
+	if got := scalar[string](t, db.Metrics.Reader, "SELECT integrity_check FROM pragma_integrity_check"); got != "ok" {
+		t.Fatalf("integrity_check %q", got)
+	}
+	closeDB(t, db)
+	if after := state(t, dir, "hostwatch"); after != hostwatch {
+		t.Fatalf("hostwatch.db changed:\n%s", after)
+	}
+}
+
+func TestFR_HUB_08_ADatabaseOfAnAlphaReleaseIsUpgradedWithItsRowsKept(t *testing.T) {
+	dir, hostwatch := alphaData(t)
+	upgraded(t, dir, hostwatch)
+	upgraded(t, dir, hostwatch)
+}
+
+func TestFR_HUB_08_AnUpgradeKilledHalfwayIsRunAgain(t *testing.T) {
+	dir, hostwatch := alphaData(t)
+	cmd, _ := startChild(t, dir, hangingUpgrade+"=1")
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	cmd.Wait()
+	upgraded(t, dir, hostwatch)
+}
