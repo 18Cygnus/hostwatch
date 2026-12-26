@@ -1318,3 +1318,24 @@ func TestFR_HOST_07_3_L10_1_ADiskAlertOfADeletedHostStillNamesThatHost(t *testin
 		t.Error(asText(got))
 	}
 }
+
+func TestFR_INC_05_L10_1_TheChartOfADiskOutlivesItsMinutePoints(t *testing.T) {
+	w, _, id := newWatched(t, ruleDisk).diskHost(t)
+	w.watch(t, 20*time.Minute)
+	chart := w.detail(t, id).Chart
+	if chart == nil || *chart.MetricLabel != "Disk used %" {
+		t.Fatal("with minute points", asText(chart))
+	}
+	if err := w.db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		if _, err := tx.Exec("DELETE FROM host_disks_1m"); err != nil {
+			return err
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	chart = w.detail(t, id).Chart
+	if chart == nil || *chart.MetricLabel != "Fullest disk used %" || !slices.ContainsFunc(chart.Values, func(v *float64) bool { return v != nil }) {
+		t.Error("without minute points", asText(chart))
+	}
+}

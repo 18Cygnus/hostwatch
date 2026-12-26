@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json/jsontext"
+	"slices"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -190,10 +191,15 @@ func IncidentChart(ctx context.Context, tx *sqlitex.Tx, now time.Time, incidentI
 			return err
 		}, query, args...)
 	}
-	switch column := chartColumns[metric]; {
-	case metric == "disk" && mount != "":
-		err = buckets(`SELECT (ts - ?3) / ?4, avg(used_pct) FROM metrics.host_disks_1m WHERE host_id = ?1 AND mount = ?2 AND ts >= ?3 AND ts < ?5 GROUP BY 1`,
-			host, mount, from, chartStep, from+chartPoints*chartStep)
+	column := chartColumns[metric]
+	if metric == "disk" && mount != "" {
+		if err = buckets(`SELECT (ts - ?3) / ?4, avg(used_pct) FROM metrics.host_disks_1m WHERE host_id = ?1 AND mount = ?2 AND ts >= ?3 AND ts < ?5 GROUP BY 1`,
+			host, mount, from, chartStep, from+chartPoints*chartStep); err != nil || slices.ContainsFunc(c.Values, func(v *float64) bool { return v != nil }) {
+			return c, err
+		}
+		c.MetricLabel = new("Fullest disk used %")
+	}
+	switch {
 	case column != "" && host != "":
 		source := Samples
 		if from < now.Unix()-sampleHours*3600 {
