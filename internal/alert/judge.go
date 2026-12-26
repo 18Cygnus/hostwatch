@@ -160,7 +160,9 @@ func offlineAfter(r Rule, h *readmodel.EngineHost) time.Duration {
 }
 
 func eligible(v readmodel.EngineView, h *readmodel.EngineHost) bool {
-	return h.Seen || h.CreatedAt < v.RestoredAt
+	return h.Seen || h.CreatedAt < v.RestoredAt || slices.ContainsFunc(v.Incidents, func(i readmodel.EngineIncident) bool {
+		return i.Kind == string(HostOffline) && i.HostID == h.ID && i.Status != "resolved"
+	})
 }
 
 func (e *Engine) online(h *readmodel.EngineHost, now time.Duration) bool {
@@ -299,8 +301,38 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, active *readmodel.
 	return noData, nil
 }
 
+const noPing = "icmp_not_permitted"
+
+func (e *Engine) confirms(p *pass, r Rule, s subject, v verdict) bool {
+	switch {
+	case p.now < e.graceEnd:
+		return false
+	case s.check != nil && s.check.Error == noPing:
+		return v != calm
+	case s.check != nil && s.check.RanAt < e.startWall.Unix():
+		return false
+	case r.Kind == string(HostOffline):
+		return v == breach
+	case r.Kind == string(HostRebooted):
+		return true
+	case r.Kind == string(DiskForecast) && v == noData:
+		return p.now-e.startAt >= 2*forecastPoints*time.Minute
+	case r.Kind == string(CheckFailing):
+		return v != calm && s.check.Failures > 0
+	}
+	return v != calm
+}
+
 func (e *Engine) judgeRule(p *pass, r Rule) {
-	if !r.Enabled || r.Params == nil {
+	if !r.Enabled {
+		return
+	}
+	if r.Params == nil {
+		for _, i := range p.view.Incidents {
+			if i.RuleID == r.ID && i.Status != "resolved" {
+				e.judged(i.ID, p.now >= e.graceEnd, p.wall)
+			}
+		}
 		return
 	}
 	for _, s := range subjects(r, p.view) {
@@ -368,6 +400,9 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 	m.breach.mark(v == breach, p.now)
 	m.calm.mark(v == calm, p.now)
 	m.judged = p.now
+	if active != nil {
+		e.judged(active.ID, e.confirms(p, r, s, v), p.wall)
+	}
 	holdFor, recoverFor := periods(r)
 	heard := !awaits || online && e.hosts[s.host.ID].eval > m.breachEval
 	idle := v == breach && active == nil && latched == nil
@@ -400,7 +435,9 @@ func (e *Engine) open(p *pass, key pairKey, a storeconfig.Alarm) error {
 	var incident storeconfig.IncidentRef
 	var opened bool
 	err := e.write(p.ctx, key, func(tx *sqlitex.Tx) (err error) {
-		incident, opened, err = storeconfig.OpenIncident(p.ctx, tx, a)
+		if incident, opened, err = storeconfig.OpenIncident(p.ctx, tx, a); err == nil && opened {
+			err = Hold(p.ctx, tx, a.At, incident.ID)
+		}
 		return err
 	})
 	if err == nil && opened {

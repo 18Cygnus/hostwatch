@@ -34,11 +34,11 @@ type Queued struct {
 	Kind, IncidentID, ChannelID, GroupKey string
 	Held                                  bool
 	Attempts, Wakes                       int
-	NextAttemptAt, CreatedAt              int64
+	NextAttemptAt, CreatedAt, HeldSince   int64
 }
 
 func Waiting(ctx context.Context, tx *sqlitex.Tx) ([]Queued, error) {
-	const columns = "SELECT id, kind, coalesce(incident_id, ''), channel_id, coalesce(group_key, ''), state = 'held', attempts, next_attempt_at, created_at, kind <> 'resolved' AND coalesce(payload_json ->> 'urgency' = 'wake', 0) FROM notification_outbox"
+	const columns = "SELECT id, kind, coalesce(incident_id, ''), channel_id, coalesce(group_key, ''), state = 'held', attempts, next_attempt_at, created_at, kind <> 'resolved' AND coalesce(payload_json ->> 'urgency' = 'wake', 0), coalesce(held_since, 0) FROM notification_outbox"
 	rows, err := tx.QueryContext(ctx, columns+" WHERE state = 'pending' UNION ALL "+columns+" WHERE state = 'held' ORDER BY 1")
 	if err != nil {
 		return nil, err
@@ -47,7 +47,7 @@ func Waiting(ctx context.Context, tx *sqlitex.Tx) ([]Queued, error) {
 	var out []Queued
 	for rows.Next() {
 		var q Queued
-		if err := rows.Scan(&q.ID, &q.Kind, &q.IncidentID, &q.ChannelID, &q.GroupKey, &q.Held, &q.Attempts, &q.NextAttemptAt, &q.CreatedAt, &q.Wakes); err != nil {
+		if err := rows.Scan(&q.ID, &q.Kind, &q.IncidentID, &q.ChannelID, &q.GroupKey, &q.Held, &q.Attempts, &q.NextAttemptAt, &q.CreatedAt, &q.Wakes, &q.HeldSince); err != nil {
 			return nil, err
 		}
 		out = append(out, q)
@@ -121,13 +121,13 @@ const Reopened = "the incident was reopened"
 
 type Earlier struct {
 	ChannelID, Kind, State, Urgency, Reason string
-	CreatedAt                               int64
+	CreatedAt, HeldSince                    int64
 }
 
 func (e Earlier) Waiting() bool { return e.State == "pending" || e.State == "held" }
 
 func History(ctx context.Context, tx *sqlitex.Tx) (map[string][]Earlier, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT incident_id, channel_id, kind, state, coalesce(payload_json ->> 'urgency', ''), coalesce(last_error, ''), created_at
+	rows, err := tx.QueryContext(ctx, `SELECT incident_id, channel_id, kind, state, coalesce(payload_json ->> 'urgency', ''), coalesce(last_error, ''), created_at, coalesce(held_since, 0)
 		FROM notification_outbox WHERE incident_id IS NOT NULL ORDER BY id`)
 	if err != nil {
 		return nil, err
@@ -137,7 +137,7 @@ func History(ctx context.Context, tx *sqlitex.Tx) (map[string][]Earlier, error) 
 	for rows.Next() {
 		var incident string
 		var e Earlier
-		if err := rows.Scan(&incident, &e.ChannelID, &e.Kind, &e.State, &e.Urgency, &e.Reason, &e.CreatedAt); err != nil {
+		if err := rows.Scan(&incident, &e.ChannelID, &e.Kind, &e.State, &e.Urgency, &e.Reason, &e.CreatedAt, &e.HeldSince); err != nil {
 			return nil, err
 		}
 		out[incident] = append(out[incident], e)

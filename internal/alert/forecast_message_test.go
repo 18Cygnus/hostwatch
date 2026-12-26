@@ -29,7 +29,7 @@ func TestFR_ALERT_06_L8_8_TheMessageNamesTheMountAndAReminderDropsTheOldEstimate
 		t.Fatal(err)
 	}
 	w.grow(w.filling("web", 76, 6), 8*time.Minute, 6)
-	d := dispatch.New(w.db, w.clock, dispatch.NoSuppression{}, func() {}, func(string, any) {}, slog.New(slog.NewTextHandler(testLog{t}, nil)))
+	d := dispatch.New(w.db, w.clock, Silencer{}, func() {}, func(string, any) {}, slog.New(slog.NewTextHandler(testLog{t}, nil)))
 	d.Dispatch(context.Background())
 	w.metric("UPDATE notification_outbox SET state = 'sent'")
 	w.clock.Advance(4*time.Hour + time.Second)

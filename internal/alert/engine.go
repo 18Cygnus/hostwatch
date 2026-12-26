@@ -3,6 +3,7 @@ package alert
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -41,7 +42,7 @@ type RuleStateChanged struct {
 	State  string `json:"state"`
 }
 
-type condition struct{ pending, noData, off bool }
+type condition struct{ pending, noData, off, muted bool }
 
 type hostMemory struct {
 	at, resumed, received time.Duration
@@ -97,12 +98,13 @@ type Engine struct {
 	resumed    map[string]time.Duration
 	conditions map[string]condition
 	touched    map[string]bool
+	firing     map[string]time.Time
 	forecasts  map[string]forecasted
 	spaces     map[string]pushed
 
 	startAt, tickAt, graceEnd time.Duration
 	before                    time.Duration
-	tickWall                  time.Time
+	tickWall, startWall       time.Time
 	graceDue, restarted       bool
 	jumped, unsteady          bool
 	eval                      uint64
@@ -114,7 +116,7 @@ type Engine struct {
 
 func New(db *sqlitex.DB, c clock.Clock, t clock.Timers, publish func(string, any), log *slog.Logger) *Engine {
 	e := &Engine{Notify: func() {}, Beat: func() {}, db: db, clock: c, timers: t, send: publish, log: log, wake: make(chan struct{}, 1),
-		poked: map[string]*proto.Sample{}, checked: map[string]bool{}, reset: map[string]bool{}, resumed: map[string]time.Duration{}, conditions: map[string]condition{}, touched: map[string]bool{},
+		poked: map[string]*proto.Sample{}, checked: map[string]bool{}, reset: map[string]bool{}, resumed: map[string]time.Duration{}, conditions: map[string]condition{}, touched: map[string]bool{}, firing: map[string]time.Time{},
 		hosts: map[string]hostMemory{}, pairs: map[pairKey]pair{}, forecasts: map[string]forecasted{}, spaces: map[string]pushed{}}
 	e.restart(t.Elapsed(), c.Now().Round(0))
 	return e
@@ -206,6 +208,23 @@ func (e *Engine) Condition(ruleID string) (pending, noData bool) {
 	defer e.mu.Unlock()
 	c := e.conditions[ruleID]
 	return c.pending, c.noData
+}
+
+func (e *Engine) Firing(incidentID string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	judged, ok := e.firing[incidentID]
+	return ok && e.clock.Now().Sub(judged).Abs() <= pairGap
+}
+
+func (e *Engine) judged(incidentID string, firing bool, at time.Time) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if firing {
+		e.firing[incidentID] = at
+	} else {
+		delete(e.firing, incidentID)
+	}
 }
 
 func (e *Engine) cancelled(key pairKey) bool {
@@ -312,9 +331,10 @@ func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 }
 
 func (e *Engine) restart(now time.Duration, wall time.Time) {
-	e.startAt, e.tickAt, e.tickWall, e.graceDue, e.restarted = now, now, wall, true, true
+	e.startAt, e.tickAt, e.startWall, e.tickWall, e.graceDue, e.restarted = now, now, wall, wall, true, true
 	clear(e.pairs)
 	e.mu.Lock()
+	clear(e.firing)
 	clear(e.forecasts)
 	e.mu.Unlock()
 	for id, h := range e.hosts {
@@ -427,12 +447,15 @@ func (e *Engine) forget(p *pass) {
 			delete(e.hosts, id)
 		}
 	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	maps.DeleteFunc(e.firing, func(_ string, judged time.Time) bool { return p.wall.Sub(judged).Abs() > pairGap })
 }
 
 func (e *Engine) report(p *pass) error {
 	next := map[string]condition{}
 	for _, r := range p.rules {
-		c := condition{off: !r.Enabled}
+		c := condition{off: !r.Enabled, muted: p.view.MutedRules[r.ID]}
 		if r.Enabled && r.Params != nil {
 			for key, m := range e.pairs {
 				if key.rule == r.ID {
@@ -448,7 +471,7 @@ func (e *Engine) report(p *pass) error {
 	for _, r := range p.rules {
 		old, known := e.conditions[r.ID]
 		if !known {
-			old = condition{off: next[r.ID].off}
+			old = condition{off: next[r.ID].off, muted: next[r.ID].muted}
 		}
 		if !e.reset[r.ID] {
 			if next[r.ID] != old || e.touched[r.ID] {
