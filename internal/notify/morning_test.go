@@ -364,3 +364,19 @@ func TestFR_ALERT_08_AMuteTakenBackAfterTheClockWentBackIsStillAMute(t *testing.
 	s.minutes(6)
 	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting", "Still firing: web stopped reporting (mute ended)"})
 }
+
+func TestFR_ALERT_14_AMessageThatGaveUpIsNotSentAgainAsNew(t *testing.T) {
+	t.Parallel()
+	s := newMuteSender(t)
+	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
+	s.net.status(404)
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.minutes(2)
+	if got := s.timeline(incident); len(got) != 1 || !strings.HasPrefix(got[0], "notification_failed: ") {
+		t.Fatal(got)
+	}
+	s.metrics("DELETE FROM notification_outbox")
+	s.net.status(200)
+	s.minutes(2)
+	want(t, "messages", titlesOf(s.sent()), nil)
+}
