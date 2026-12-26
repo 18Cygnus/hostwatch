@@ -281,6 +281,20 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, firing bool) (verd
 	return noData, nil
 }
 
+func (e *Engine) confirms(p *pass, r Rule, s subject, v verdict) bool {
+	switch {
+	case p.now < e.graceEnd || s.check != nil && s.check.RanAt < e.startWall.Unix():
+		return false
+	case r.Kind == string(HostOffline):
+		return v == breach
+	case r.Kind == string(HostRebooted):
+		return true
+	case r.Kind == string(CheckFailing):
+		return v != calm && s.check.Failures > 0
+	}
+	return v != calm
+}
+
 func (e *Engine) judgeRule(p *pass, r Rule) {
 	if !r.Enabled || r.Params == nil {
 		return
@@ -350,6 +364,9 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 	m.breach.mark(v == breach, p.now)
 	m.calm.mark(v == calm, p.now)
 	m.judged = p.now
+	if active != nil {
+		e.judged(active.ID, e.confirms(p, r, s, v), p.wall)
+	}
 	holdFor, recoverFor := periods(r)
 	heard := !awaits || online && e.hosts[s.host.ID].eval > m.breachEval
 	idle := v == breach && active == nil && latched == nil
@@ -382,7 +399,9 @@ func (e *Engine) open(p *pass, key pairKey, a storeconfig.Alarm) error {
 	var incident storeconfig.IncidentRef
 	var opened bool
 	err := e.write(p.ctx, key, func(tx *sqlitex.Tx) (err error) {
-		incident, opened, err = storeconfig.OpenIncident(p.ctx, tx, a)
+		if incident, opened, err = storeconfig.OpenIncident(p.ctx, tx, a); err == nil && opened {
+			err = Hold(p.ctx, tx, a.At, incident.ID)
+		}
 		return err
 	})
 	if err == nil && opened {
