@@ -663,3 +663,76 @@ for (const role of ['admin', 'viewer']) {
     assert.equal(a.app.window.location.hash, LIST);
   });
 }
+
+test('FR_BACKUP_06 U8a_30 a Back up now that the hub refuses leaves the button ready again', async (t) => {
+  const a = await open(t, { setup: (hub) => { hub.routes['POST /api/v1/backups'] = () => problem(500, 'internal'); } });
+  await a.press('[data-act=bkrun]');
+  await until(() => a.toasts().includes('req_TEST'), 'the toast');
+  assert.equal(a.$('[data-act=bkrun]').getAttribute('aria-busy'), 'false');
+  assert.match(a.said(), /Last backup finished/);
+});
+
+test('FR_BACKUP_01 U8a_30 the refused field takes the focus, and one press is one request', async (t) => {
+  let save, verify;
+  const a = await open(t, { setup: (hub) => {
+    hub.routes['PATCH /api/v1/backups/settings'] = () => new Promise((resolve) => { save = () => resolve(problem(422, 'validation_failed', { errors: [{ field: 'local_dir', code: 'invalid_format', message: 'No.' }] })); });
+    hub.routes['POST /api/v1/backups/bkp_1/verify'] = () => new Promise((resolve) => { verify = () => resolve(json({ backup_id: 'bkp_1', ok: true, verified_at: at() })); });
+  } });
+  a.type('#bk-local_dir', '/x');
+  await a.save();
+  await a.save();
+  save();
+  await until(() => a.text('#bk-local_dir-err') === 'No.', 'the refusal');
+  assert.equal(a.app.document.activeElement, a.$('#bk-local_dir'));
+  assert.equal(calls(a.hub, 'PATCH /api/v1/backups/settings').length, 1);
+  a.app.run('window.asked = []; const ask = STORE.request; STORE.request = (...all) => { asked.push(all); return ask(...all); };');
+  await a.press('[data-act=bkverify]');
+  await a.press('[data-act=bkverify]');
+  verify();
+  await until(() => a.toasts().includes('can be restored'), 'verified');
+  assert.equal(calls(a.hub, 'POST /api/v1/backups/bkp_1/verify').length, 1);
+  assert.equal(a.app.window.asked.find((all) => all[1].endsWith('/verify'))[4], 600000, 'a large archive takes longer than an ordinary request may');
+});
+
+test('FR_BACKUP_10 U8a_30 the key named for restoring is the one of the newest backup that worked, and the limit is the one set', async (t) => {
+  const a = await open(t, { runs: [failed('2', 'disk_full', { master_key_id: 'ffffffffffffffff' }), run('1')] });
+  assert.match(a.text('#bk-restore'), /00112233aabbccdd/);
+  assert.doesNotMatch(a.text('#bk-restore'), /ffff/);
+  const old = (hours) => run('1', { started_at: at(-hours * HOUR), finished_at: at(-hours * HOUR) });
+  Object.assign(a.hub, { runs: [old(48)] });
+  a.hub.backup.stale_after_hours = 72;
+  a.changed();
+  await until(() => /Last backup finished on /.test(a.said()), a.said);
+  assert.equal(a.$('.bk-state .si.warn'), null);
+  a.hub.runs = [old(12)];
+  a.hub.backup.stale_after_hours = 6;
+  a.changed();
+  await until(() => /No backup for more than 6 hours\./.test(a.said()), a.said);
+});
+
+test('FR_BACKUP_09 U8a_30 days, years, sizes and folders are named as they are', async (t) => {
+  const noonUtc = (daysAgo) => { const d = new Date(Date.now() - daysAgo * 24 * HOUR); d.setUTCHours(3, 0, 0, 0); return d.toISOString(); };
+  const on = (id, started_at, more) => run(id, { started_at, finished_at: started_at, ...more });
+  const a = await open(t, { settings: { local_dir: '../elsewhere', stale_after_hours: 720 }, runs: [on('two', noonUtc(2), { size_bytes: 1.5 * 2 ** 30 }), on('old', '2025-03-01T03:00:00Z')] });
+  assert.doesNotMatch(a.row('two'), /Yesterday|Today/);
+  assert.match(a.row('two'), /1\.5 GB/);
+  assert.match(a.row('old'), /1 Mar 2025 /);
+  assert.doesNotMatch(a.said(), /inside the hub’s data folder|same disk as the hub/);
+});
+
+test('FR_BACKUP_09 U8a_30 ten archives need no Show all, and signing out forgets the list', async (t) => {
+  const a = await open(t, { runs: Array.from({ length: 10 }, (_, i) => run(`r${i}`, { started_at: at(-(i + 2) * HOUR) })) });
+  assert.equal(a.all('.bk-row').length, 10);
+  assert.equal(a.$('[data-act=bkall]'), null);
+  a.hub.signedIn = false;
+  await a.app.run('STORE.logout()');
+  await until(() => a.app.run('STORE.state.phase') === 'signedOut', 'signed out');
+  await until(() => a.app.run('BK.data') === null, 'nothing kept');
+});
+
+test('FR_UI_02 U8a_30 a viewer sees the Backup stale rule without a way to a screen that refuses', async (t) => {
+  const backup = rule('backup', { name: 'Backup stale', kind: 'backup_stale', preset_key: 'backup_stale', is_system: true, scope: { type: 'hub', id: null }, params: { max_age_hours: 36 } });
+  const a = await open(t, { role: 'viewer', setup: (hub) => { hub.rules = [backup]; } }, '#/alerts/rul_backup');
+  await until(() => a.text('.udet h2') === 'Backup stale', 'the rule');
+  assert.equal(a.$('.udet a[href="#/settings/backups"]'), null);
+});
