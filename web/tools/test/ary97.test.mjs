@@ -173,6 +173,8 @@ test('FR_INC_05 ARY97_4 the story, the chart and the list say the state of now',
   assert.deepEqual(a.all('.inc-chart .yaxis span').map((e) => e.textContent).sort(), ['100%', '70%', '80%', '90%']);
   assert.deepEqual(a.all('.inc-chart .yaxis .level').map((e) => e.textContent), ['90%', '80%']);
   assert.equal(a.text('.inc-chart .xaxis span:last-child'), 'now');
+  assert.match(a.$('.inc-chart path[data-m=inc-line]').getAttribute('d'), /^M0,/);
+  assert.ok(a.$('.inc-chart rect'), 'the time since it opened is shaded');
   const bottom = Number(a.$('.inc-chart path[data-m=inc-line]').getAttribute('d').split(',').at(-1));
   assert.equal(bottom, 75, '85 is in the middle of an axis from 70 to 100');
   assert.deepEqual(a.titles(), ['tuf disk / at 90.1% when it opened, now 85%', 'web is failing · still failing']);
@@ -204,4 +206,17 @@ test('FR_INC_05 ARY97_5 the host detail names the incident with what is read now
   assert.equal(a.$('.inc-link > [data-inc-now]'), null, 'the words wrap as one sentence');
   a.push(84);
   await until(() => /now 84%/.test(a.text('.inc-link')), 'the new reading');
+});
+
+test('FR_INC_05 ARY97_4 the value axis holds both levels and does not blow up a small change', async (t) => {
+  const { call } = await words(t);
+  const scale = (values, levels, percent = true) => Object.values(call('chartScale', values, levels, percent)).slice(0, 2);
+  assert.deepEqual(scale([90.1, 85], [90, 80]), [70, 100]);
+  assert.deepEqual(scale([84.9, 85], [null, null]), [70, 100]);
+  assert.deepEqual(scale([92, 97], [90, 80]), [70, 100]);
+  assert.deepEqual(scale([10, 92], [85, 75]), [0, 100]);
+  assert.deepEqual(scale([8, 12], [10, 15]), [0, 30]);
+  assert.deepEqual(scale([40, 45], [90, 80]), [20, 100]);
+  assert.equal(scale([230, 900], [null], false)[0], 0);
+  assert.ok(scale([230, 900], [null], false)[1] >= 900);
 });

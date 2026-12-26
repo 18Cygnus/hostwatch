@@ -181,8 +181,8 @@ function incidentChartHTML(chart, incident, read){
   const open = incident.status !== 'resolved', zoneInk = incident.severity === 'crit' ? 'var(--crit)' : 'var(--warn)';
   const levels = percent && threshold != null ? `Alert ${below(incident) ? 'under' : 'above'} ${threshold}%${clear != null && clear !== threshold ? `, clears ${below(incident) ? 'above' : 'below'} ${clear}%` : ''}` : '';
   const head = html`<div class="row"><h3>${chart.metric_label}</h3><span class="note">${[chart.note, levels].filter(Boolean).join(' · ')}</span></div>`;
-  const opened = percent && incident.observed_value != null ? {at: Date.parse(incident.opened_at), value: incident.observed_value} : null;
-  const current = percent && open && read.value != null ? {at: read.at, value: read.value} : null;
+  const opened = percent && incident.observed_value != null ? {at: Date.parse(incident.opened_at), value: incident.observed_value, said: 'when opened'} : null;
+  const current = percent && open && read.value != null ? {at: read.at, value: read.value, said: hubNow() - read.at > NO_NEWS_MS ? 'last read' : 'now'} : null;
   if (chart.values.filter(fin).length < 2) return html`<div class="chart" data-inc-chart>${head}<p class="mu">Too few results yet to draw a line.</p></div>`;
   const scale = chartScale([...chart.values, opened?.value, current?.value], [threshold, clear], percent);
   const yOf = v => (scale.hi - v) / (scale.hi - scale.lo);
@@ -204,7 +204,7 @@ function incidentChartHTML(chart, incident, read){
           ${level(threshold, zoneInk, '4 4')}${level(clear !== threshold ? clear : null, 'var(--ok)', '2 4')}
           <g class="draw"><path data-m="inc-area" d="${areaPath(shifted, CHART_W, CHART_H, span)}" style="fill:var(--text);opacity:.04"/>
           <path data-m="inc-line" d="${linePath(shifted, CHART_W, CHART_H, span)}" fill="none" style="stroke:var(--text)" stroke-width="1.75" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></g></svg>
-        ${marks.map((m, n) => html`<div class="mark ${m.name}${m.x > .8 ? ' end' : m.x < .12 ? ' start' : ''}${close && n === 1 ? ' under' : ''}" style="left:${at(m.x)};top:${at(m.y)}"><i></i><span class="num">${pctText(m.value, m.name === 'opened' ? threshold : clear)}<span class="sr"> ${m.name === 'opened' ? 'when opened' : 'now'}</span></span></div>`)}
+        ${marks.map((m, n) => html`<div class="mark ${m.name}${m.x > .8 ? ' end' : m.x < .12 ? ' start' : ''}${close && n === 1 ? ' under' : ''}" style="left:${at(m.x)};top:${at(m.y)}"><i></i><span class="num">${pctText(m.value, m.name === 'opened' ? threshold : clear)}<span class="sr"> ${m.said}</span></span></div>`)}
       </div>
     </div>
     <div class="xaxis mono">${ticks.map(t => html`<span>${t}</span>`)}</div></div>`;
