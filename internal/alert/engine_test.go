@@ -575,6 +575,27 @@ func TestFR_ALERT_13_3_L2_AHubThatNeverMadeABackupIsStaleOnlyOnceItIsOldEnough(t
 	}
 }
 
+func TestFR_ALERT_13_3_C4_ASuccessDatedInTheFutureCountsAsNone(t *testing.T) {
+	for name, c := range map[string]struct {
+		ahead, age time.Duration
+		want       string
+	}{
+		"an old hub, a success years ahead":      {4 * 365 * 24 * time.Hour, 37 * time.Hour, "1"},
+		"a young hub, a success years ahead":     {4 * 365 * 24 * time.Hour, 2 * time.Hour, "0"},
+		"an old hub, a success a little ahead":   {30 * time.Minute, 37 * time.Hour, "0"},
+		"an old hub, a success over an hour off": {2 * time.Hour, 37 * time.Hour, "1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.only("backup_stale")
+			w.exec("UPDATE hub_settings SET created_at = ?", w.clock.Now().Add(-c.age).Unix())
+			w.exec("UPDATE backup_settings SET last_success_at = ?", w.clock.Now().Add(c.ahead).Unix())
+			w.wait(time.Minute)
+			w.want("SELECT count(*) FROM incidents", c.want)
+		})
+	}
+}
+
 func TestFR_HOST_06_1_L2_APausedHostIsNeitherPendingNorMissingData(t *testing.T) {
 	w := newWorld(t)
 	w.only("disk_almost_full")
