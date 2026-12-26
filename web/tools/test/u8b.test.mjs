@@ -371,3 +371,18 @@ test('FR_BACKUP_05 U8b_K3 a cause that a wrong address or bucket can bring about
     assert.equal(a.$('#bk-s3 a')?.getAttribute('href'), 'https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/s3.md#tell-the-hub', code);
   }
 });
+
+test('FR_UI_09 U8b_K7 focus and what was opened stay when the block about S3 is built again', async (t) => {
+  const a = await open(t, { settings: { ...lastError('s3_timeout'), bucket_warning: 'Keep the bucket private. Archives are not encrypted.' }, runs: [broke('1', 'timeout')] });
+  const summary = () => a.$('#bk-s3 summary'), box = () => a.$('#bk-s3 details');
+  for (const [opened, hours] of [[true, 26], [false, 50]]) {
+    box().open = opened;
+    summary().focus();
+    const before = summary();
+    a.hub.backup.last_error_at = at(-hours * HOUR);
+    a.changed();
+    await until(() => summary() !== before, () => copy(a));
+    assert.equal(a.app.document.activeElement, summary(), `focus, opened ${opened}`);
+    assert.equal(box().open, opened);
+  }
+});
