@@ -68,6 +68,7 @@ type law struct {
 	accepted   map[string]int
 	crashes    int
 	ticks      int
+	mentions   int
 	violations []string
 }
 
@@ -183,6 +184,14 @@ func (s *law) fact(incident string) (status, reason, urgency, group string, reop
 }
 
 func (s *law) queued() {
+	due, early := map[string]bool{}, map[string]string{}
+	defer func() {
+		for message, why := range early {
+			if !due[message] {
+				s.fail("%s", why)
+			}
+		}
+	}()
 	for _, line := range s.queueWorld.rows(s.db.Metrics, `SELECT id || '|' || incident_id || '|' || channel_id || '|' || kind || '|' || group_key || '|' || created_at
 		FROM notification_outbox WHERE id > ? ORDER BY id`, s.seenRow) {
 		f := strings.Split(line, "|")
@@ -231,13 +240,20 @@ func (s *law) queued() {
 			}
 		}
 		if kind != "resolved" {
+			message, soon := channel+" "+group+" "+urgency, ""
 			for _, row := range slices.Backward(before) {
 				if row.kind != "resolved" {
 					if s.clock.Elapsed()-row.elapsed < lawRemindMin*time.Second && created-row.wall < lawRemindMin {
-						s.fail("D3 D7: reminded %s after the one before (%ds on the clock)", s.clock.Elapsed()-row.elapsed, created-row.wall)
+						soon = fmt.Sprintf("D3 D7: a message only to remind %s after the one before (%ds on the clock)", s.clock.Elapsed()-row.elapsed, created-row.wall)
 					}
 					break
 				}
+			}
+			if soon == "" {
+				due[message] = true
+			} else {
+				s.mentions++
+				early[message] = soon
 			}
 		}
 	}
@@ -548,7 +564,7 @@ func TestL7_1_D1ToD8_TheDispatchLawsHoldOverRandomSequences(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	base := openQueueWorld(t, dir)
-	sent, opened := 0, 0
+	sent, opened, mentions := 0, 0, 0
 	for seed := first; seed < first+sequences; seed++ {
 		s := newLaw(t, base, uint64(seed))
 		s.elapse(2 * time.Minute)
@@ -570,11 +586,12 @@ func TestL7_1_D1ToD8_TheDispatchLawsHoldOverRandomSequences(t *testing.T) {
 			t.Fatalf("seed %d:\n%s", seed, strings.Join(s.violations[:min(len(s.violations), 8)], "\n"))
 		}
 		sent += len(s.net.received())
+		mentions += s.mentions
 		count, _ := strconv.Atoi(s.scalar(s.db.Hostwatch, "SELECT count(*) FROM incidents"))
 		opened += count
 	}
 	if sent < sequences || opened < sequences {
 		t.Fatalf("the sequences exercised nothing: %d incidents, %d messages", opened, sent)
 	}
-	t.Logf("%d sequences, %d incidents, %d messages", sequences, opened, sent)
+	t.Logf("%d sequences, %d incidents, %d messages, %d alerts named within 300 s of their last message", sequences, opened, sent, mentions)
 }

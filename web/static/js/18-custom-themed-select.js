@@ -50,12 +50,14 @@ function placeSelectMenu(){
   const btn = activeSelect?.querySelector('.msel-btn'); if (!btn) return;
   const r = btn.getBoundingClientRect(), box = btn.closest('.modal')?.getBoundingClientRect();
   if (box && (r.bottom < box.top || r.top > box.bottom)){ closeSelectMenus(false); return; }
-  const menuH = Math.min(240, selMenuEl.scrollHeight + 10);
-  const flipUp = r.bottom + menuH + 12 > innerHeight && r.top > menuH + 12;
-  selMenuEl.dataset.flip = flipUp ? 'up' : 'down';
   selMenuEl.style.left = Math.max(8, Math.min(r.left, innerWidth - Math.max(r.width, 180) - 8)) + 'px';
   selMenuEl.style.width = Math.max(r.width, 180) + 'px';
-  selMenuEl.style.top = (flipUp ? r.top - Math.min(menuH, selMenuEl.offsetHeight) - 6 : r.bottom + 6) + 'px';
+  selMenuEl.style.maxHeight = '';
+  const full = selMenuEl.offsetHeight, below = innerHeight - r.bottom - 14, above = r.top - 14;
+  const flipUp = full > below && above > below;
+  selMenuEl.dataset.flip = flipUp ? 'up' : 'down';
+  selMenuEl.style.maxHeight = Math.min(full, flipUp ? above : below) + 'px';
+  selMenuEl.style.top = (flipUp ? r.top - selMenuEl.offsetHeight - 6 : r.bottom + 6) + 'px';
 }
 addEventListener('scroll', e => { if (activeSelect && !selMenuEl.contains(e.target)) placeSelectMenu(); }, true);
 addEventListener('resize', () => { if (activeSelect) placeSelectMenu(); });

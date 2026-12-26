@@ -143,7 +143,7 @@ Both change the rule for every server it watches.
 
 ## Ping checks
 
-From the next version on, ping checks need permission to send ICMP echo requests. The Compose file already gives it. With systemd, run once:
+Ping checks need permission to send ICMP echo requests. The Compose file already gives it. With systemd, run once:
 
 ```sh
 echo 'net.ipv4.ping_group_range = 0 2147483647' | sudo tee /etc/sysctl.d/60-hostwatch-ping.conf

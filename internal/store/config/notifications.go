@@ -9,7 +9,11 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-const MinRemindSeconds = 300
+const (
+	MinRemindSeconds     = 300
+	WakeRemindSeconds    = 1800
+	DefaultRemindSeconds = 14400
+)
 
 type Subject struct {
 	Status, Reason, Severity string
@@ -17,6 +21,7 @@ type Subject struct {
 	Told                     string
 	Urgency, Bound           string
 	NotifyOnClear, RuleKnown bool
+	Reminds                  bool
 	HostID, CheckID          *string
 }
 
@@ -27,7 +32,7 @@ func Subjects(ctx context.Context, tx *sqlitex.Tx, incidentIDs []string) (map[st
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT i.id, i.status, coalesce(i.resolve_reason, ''), i.severity, i.rule_kind, i.host_id, i.check_id, coalesce((SELECT group_concat(channel_id)
 		FROM incident_events WHERE incident_id = i.id AND type IN ('notified', 'repeated')), ''), r.id IS NOT NULL,
-		coalesce(r.urgency, ''), coalesce(r.notify_on_clear, 0),
+		coalesce(r.urgency, ''), coalesce(r.notify_on_clear, 0), coalesce(r.remind_every_seconds > 0, 0),
 		coalesce((SELECT group_concat(channel_id) FROM alert_rule_channels WHERE rule_id = i.rule_id), '')
 		FROM incidents i LEFT JOIN alert_rules r ON r.id = i.rule_id WHERE i.id IN (SELECT value FROM json_each(?))`, string(wanted))
 	if err != nil {
@@ -38,7 +43,7 @@ func Subjects(ctx context.Context, tx *sqlitex.Tx, incidentIDs []string) (map[st
 	for rows.Next() {
 		var id string
 		var s Subject
-		if err := rows.Scan(&id, &s.Status, &s.Reason, &s.Severity, &s.Kind, &s.HostID, &s.CheckID, &s.Told, &s.RuleKnown, &s.Urgency, &s.NotifyOnClear, &s.Bound); err != nil {
+		if err := rows.Scan(&id, &s.Status, &s.Reason, &s.Severity, &s.Kind, &s.HostID, &s.CheckID, &s.Told, &s.RuleKnown, &s.Urgency, &s.NotifyOnClear, &s.Reminds, &s.Bound); err != nil {
 			return nil, err
 		}
 		out[id] = s

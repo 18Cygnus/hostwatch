@@ -248,11 +248,17 @@ func TestFR_ALERT_02_L1_05_CreateFromAPreset(t *testing.T) {
 	}
 	w.send(t, "DELETE", "/api/v1/alert-rules/{rule_id}", "/api/v1/alert-rules/"+ruleOffline, "", 204)
 	offline := w.createRule(t, `{"name":"Gone","kind":"host_offline","preset_key":"host_offline"}`)
-	if !strings.HasPrefix(offline.Runbook, "- Open the provider console") || offline.ForSeconds != 180 {
+	if !strings.HasPrefix(offline.Runbook, "- Open the provider console") || offline.ForSeconds != 180 || offline.RemindEverySeconds != 1800 {
 		t.Error(asText(offline))
 	}
+	w.send(t, "DELETE", "/api/v1/alert-rules/{rule_id}", "/api/v1/alert-rules/"+offline.ID, "", 204)
+	chosen := w.createRule(t, `{"name":"Gone","kind":"host_offline","preset_key":"host_offline","remind_every_seconds":0}`)
+	if chosen.RemindEverySeconds != 0 {
+		t.Error(asText(chosen))
+	}
+	own := w.createRule(t, `{"name":"own wake","kind":"host_offline","urgency":"wake"}`)
 	plain := w.createRule(t, `{"name":"own","kind":"cert_expiry"}`)
-	if plain.PresetKey != nil || plain.Safety || plain.Runbook != "" || plain.Urgency != "today" || asText(plain.Params) != `{"days_below":14}` {
+	if own.RemindEverySeconds != 14400 || plain.RemindEverySeconds != 14400 || plain.PresetKey != nil || plain.Safety || plain.Runbook != "" || plain.Urgency != "today" || asText(plain.Params) != `{"days_below":14}` {
 		t.Error(asText(plain))
 	}
 }
