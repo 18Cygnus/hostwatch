@@ -171,7 +171,7 @@ func (d *Dispatcher) failed(ctx context.Context, err error, args ...any) {
 }
 
 func (d *Dispatcher) handle(ctx context.Context, p *pass, n storeconfig.Notifiable, history []storemetrics.Earlier) error {
-	if n.Urgency == "log" {
+	if n.Urgency == "log" && (n.Status != "resolved" || n.HeldSince == 0) {
 		return nil
 	}
 	if slices.ContainsFunc(history, func(e storemetrics.Earlier) bool { return e.Waiting() && e.Urgency != n.Urgency }) {
@@ -352,7 +352,7 @@ func (d *Dispatcher) recovered(ctx context.Context, p *pass, n storeconfig.Notif
 }
 
 func owed(n storeconfig.Notifiable, history []storemetrics.Earlier) []string {
-	if !n.NotifyOnClear {
+	if !n.NotifyOnClear || n.Urgency == "log" {
 		return nil
 	}
 	return slices.DeleteFunc(slices.Clone(n.Channels), func(channel string) bool {

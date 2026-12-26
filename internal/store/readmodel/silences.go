@@ -17,7 +17,7 @@ type SilenceFilter struct {
 
 func Silences(ctx context.Context, tx *sqlitex.Tx, now time.Time, f SilenceFilter) ([]jsontext.Value, *Position, error) {
 	at := strconv.FormatInt(now.Unix(), 10)
-	active := "(q.ended_at IS NULL AND q.starts_at <= " + at + " AND q.ends_at > " + at + ")"
+	active := "(q.ended_at IS NULL AND q.ends_at > " + at + ")"
 	var w where
 	w.equal("q.id", f.ID)
 	w.equal("q.rule_id", f.RuleID)

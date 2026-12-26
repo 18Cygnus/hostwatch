@@ -3,6 +3,8 @@ package notify_test
 import (
 	"testing"
 	"time"
+
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 )
 
 func TestFR_HUB_14_B4_02_OneDeadChannelDoesNotStopTheBeatOfTheSender(t *testing.T) {
@@ -133,4 +135,25 @@ func TestFR_HUB_14_FR_ALERT_06_AReminderThatCannotNameTheOtherAlertsOfAHostIsNot
 		s.step()
 	}
 	t.Fatal("no reminder was due")
+}
+
+func TestFR_HUB_14_FR_ALERT_08_AMutedAlertIsNotAFailureToSend(t *testing.T) {
+	s := newMuteSender(t)
+	decided, sent := 0, 0
+	s.d.Beat, s.out.Beat = func() { decided++ }, func() { sent++ }
+	s.d.Firing = func(string) bool { return false }
+	queued := s.fire(hostOffline, "web", "queued when the mute begins")
+	s.silence(time.Minute, storeconfig.Silence{IncidentID: queued})
+	s.silence(time.Minute, storeconfig.Silence{HostID: s.host("db")})
+	s.fire(hostOffline, "db", "muted from the start")
+	for minute := range 5 {
+		decided, sent = 0, 0
+		s.d.Dispatch(s.ctx)
+		s.step()
+		if decided != 1 || sent == 0 {
+			t.Fatal("minute", minute, "the dispatcher beat", decided, "and the sender", sent)
+		}
+		s.clock.Advance(time.Minute)
+	}
+	want(t, "nothing left the hub", s.sent(), nil)
 }

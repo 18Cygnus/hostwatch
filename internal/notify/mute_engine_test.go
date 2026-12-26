@@ -141,3 +141,27 @@ func TestFR_ALERT_08_S3_AMuteThatEndedWhileTheHubWasOffWaitsForEvidence(t *testi
 		})
 	}
 }
+
+func TestFR_ALERT_08_S2_S6_ACheckTheHubMayNoLongerPingIsStillSaidWhenTheMuteEnds(t *testing.T) {
+	s := newMutedWorld(t)
+	s.checks[1].failing = true
+	s.elapse(20 * time.Minute)
+	s.silence(time.Hour, storeconfig.Silence{RuleID: checkFails})
+	id := s.checks[1].id
+	s.checks = append(s.checks[:1:1], s.checks[2])
+	s.metrics("UPDATE check_state SET state = 'unknown', consecutive_failures = 0, consecutive_successes = 0, last_error = 'icmp_not_permitted' WHERE check_id = ?", id)
+	s.boot()
+	s.elapse(90 * time.Minute)
+	want(t, "messages", s.titles(), []string{"c1 is failing", "Mute ended: c1 is failing"})
+}
+
+func TestFR_ALERT_08_S2_S6_AHostNotSeenSinceTheMetricsWereResetIsStillSaidWhenTheMuteEnds(t *testing.T) {
+	s := newMutedWorld(t)
+	s.hosts[2].up = false
+	s.elapse(20 * time.Minute)
+	s.silence(time.Hour, storeconfig.Silence{RuleID: hostOffline})
+	s.metrics("DELETE FROM host_presence WHERE host_id = ?", s.hosts[2].id)
+	s.boot()
+	s.elapse(90 * time.Minute)
+	want(t, "messages", s.titles(), []string{"h2 stopped reporting", "Mute ended: h2 stopped reporting"})
+}

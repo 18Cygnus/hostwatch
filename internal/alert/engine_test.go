@@ -1325,3 +1325,20 @@ func TestFR_ALERT_04_E4_AReportNoJudgementFoundSilentStillCounts(t *testing.T) {
 	w.push(h)
 	w.want("SELECT status FROM incidents", "resolved")
 }
+
+func TestFR_ALERT_08_TheEngineForgetsWhatItJudgedFiringOnceItJudgesItNoMore(t *testing.T) {
+	w := newWorld(t)
+	h := w.host("web")
+	h.up = true
+	w.wait(2 * time.Minute)
+	h.up = false
+	w.wait(10 * time.Minute)
+	if len(w.engine.firing) != 1 {
+		t.Fatal("judged firing", w.engine.firing)
+	}
+	w.exec("UPDATE incidents SET status = 'resolved', resolved_at = ?, resolve_reason = 'manual', manual_latch = 1", w.clock.Now().Unix())
+	w.wait(time.Minute)
+	if len(w.engine.firing) != 0 {
+		t.Error("still remembered", w.engine.firing)
+	}
+}
