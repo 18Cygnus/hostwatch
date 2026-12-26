@@ -11,8 +11,8 @@ const s3Clock = `coalesce(nullif(max(coalesce(` + s3Copied + `, 0), coalesce((SE
 
 const s3Fresh = `(SELECT coalesce(` + s3Copied + ` >= min(last_success_at, @now - stale_after_hours * 3600), FALSE) FROM backup_settings)`
 
-const s3Due = `(` + s3Failure + ` = '' AND EXISTS (SELECT 1 FROM backup_runs
-	WHERE status = 'ok' AND finished_at BETWEEN @now - 3600 AND @now + 3600))`
+const s3Due = `(SELECT min(finished_at) BETWEEN @now - 3600 AND @now + 3600 FROM backup_runs WHERE status = 'ok'
+	AND rowid > coalesce((SELECT max(rowid) FROM backup_runs WHERE s3_status = 'ok'), 0))`
 
 const s3Stale = `(SELECT s3_enabled AND ` + s3Clock + ` < @now - stale_after_hours * 3600 FROM backup_settings)`
 

@@ -250,7 +250,8 @@ func TestFR_ALERT_13_FR_BACKUP_05_TheFirstBackupAfterAPauseHasAnHourToReachS3(t 
 	}{
 		"on its way":              {"none", nil, 55 * time.Minute, nil},
 		"not there after an hour": {"none", nil, 65 * time.Minute, []string{"Backups to S3 are stale"}},
-		"the copy failed":         {"failed", "s3_timeout", time.Minute, []string{"Backups to S3 are stale"}},
+		"tried once without luck": {"failed", "s3_timeout", 55 * time.Minute, nil},
+		"the copy failed":         {"failed", "s3_timeout", 65 * time.Minute, []string{"Backups to S3 are stale"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
@@ -484,4 +485,16 @@ func TestFR_ALERT_13_FR_INC_02_AnS3AlertCanBeReopenedOnlyWhileS3IsOn(t *testing.
 	if got := why(); got != "Copying to S3 is switched off." {
 		t.Fatal(got)
 	}
+}
+
+func TestFR_ALERT_13_FR_BACKUP_05_BackupsThatKeepComingDoNotPutTheAlertOff(t *testing.T) {
+	w := newWorld(t)
+	w.only("backup_stale")
+	w.s3On(100 * time.Hour)
+	w.backupRun(50*time.Hour, "ok", nil)
+	for range 4 {
+		w.newestBackup(0, "none", nil)
+		w.wait(30 * time.Minute)
+	}
+	w.standing("Backups to S3 are stale")
 }
