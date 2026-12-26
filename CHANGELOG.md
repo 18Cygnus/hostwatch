@@ -11,7 +11,7 @@
 - **Quiet hours** (off until you turn them on, through the API): what is for today waits and arrives as one message in the morning, also what has ended by then, marked as recovered. What wakes you still does.
 - A certificate alert is titled with the date, such as `shop certificate expires 5 Jan`, and the title follows a renewed or replaced certificate while the alert is open. Alerts that were already open keep their old title, and one that opens before the first check of the new version says `expires soon`.
 - A message that could not be sent is explained in words, in the incident timeline, on the Channels page and in the heartbeat warning, instead of a code such as `http_4xx (404)`. The API keeps the codes.
-- Going back to 0.1.0-alpha.2 after this version needs `hw hub --reset-metrics` once. That starts the graphs and the queue of messages again, so a recovery of the last 24 hours can reach you a second time. This update makes no backup by itself: copy the data folder first.
+- Going back to 0.1.0-alpha.2 after this version needs `hw hub --reset-metrics` once. That starts the graphs, the history of the uptime checks, the event list and the queue of messages again, so a recovery of the last 24 hours can reach you a second time. This update makes no backup by itself: copy the data folder first.
 
 ## 0.1.0-alpha.2
 
