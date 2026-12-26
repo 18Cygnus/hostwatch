@@ -177,5 +177,22 @@ test('FR_UI_01 U6a_9 long names without spaces stay inside their boxes, and a ph
       for (const button of await page.locator('.a-urg .btn').all()) await expect.soft(button).toHaveCSS('text-align', 'center');
     }
   }
+
+  const touch = await page.context().browser()!.newContext({ baseURL: origin, hasTouch: true, storageState: await page.context().storageState() });
+  const phone = await touch.newPage();
+  for (const [width, height] of [[390, 844], [844, 390], [390, 600]]) {
+    await phone.setViewportSize({ width, height });
+    await phone.goto('about:blank');
+    await phone.goto('/?still#/alerts');
+    await phone.locator('[data-act=newrule]:visible').first().click();
+    await phone.locator('#re-remind .msel-btn').evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    await phone.locator('#re-remind .msel-btn').click();
+    const menu = await phone.locator('.msel-menu').evaluate((m) => ({ inside: m.getBoundingClientRect().top >= 0 && m.getBoundingClientRect().bottom <= innerHeight, cut: m.scrollHeight > m.clientHeight }));
+    expect.soft(menu.inside, `the interval list leaves a ${width} by ${height} screen`).toBe(true);
+    if (height === 844) expect.soft(menu.cut, 'all seven intervals show on a phone').toBe(false);
+    await phone.locator('.msel-opt[data-v="0"]').click({ timeout: 5000 });
+    await expect(phone.locator('#re-remind .msel-v')).toHaveText('Don’t repeat');
+  }
+  await touch.close();
   expect(seen.filter((line) => !line.includes('429'))).toEqual([]);
 });

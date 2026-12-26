@@ -10,7 +10,7 @@ curl -fsSL https://hub.example.net/install.sh | sudo sh -s -- --token hwe_...
 
 On a hub served over plain `http://`, the script itself arrives unencrypted and then runs as root: anyone on the network path can replace it and take over the machine. `--allow-insecure-http` does not protect against that. Use `http://` only on a network you trust.
 
-The script downloads the agent release that matches the hub (for example `v0.1.0-alpha.1` from the project's releases), checks its SHA-256 sum, installs `/usr/local/bin/hw` (it refuses to overwrite another program with that name), creates the user `hostwatch-agent`, enrolls the host, starts `hostwatch-agent.service` and waits for the first accepted push. It needs `curl`, x86_64 or aarch64, and systemd.
+The script downloads the agent release that matches the hub (for example `v0.1.0-alpha.2` from the project's releases), checks its SHA-256 sum, installs `/usr/local/bin/hw` (it refuses to overwrite another program with that name), creates the user `hostwatch-agent`, enrolls the host, starts `hostwatch-agent.service` and waits for the first accepted push. It needs `curl`, x86_64 or aarch64, and systemd.
 
 To update, run the same script again without `--token`. The host keeps its identity, and only one run works at a time. If a new version does not work, run the script with `--version` and the previous one, for example `--version 0.1.0-alpha.1`. `sh -s -- --help` lists all options.
 

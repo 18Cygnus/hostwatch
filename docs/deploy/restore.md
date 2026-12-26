@@ -2,7 +2,7 @@
 
 Your servers are fine. The agents only send numbers to the hub; while it is away they keep trying, and they come back by themselves. You do not have to touch them.
 
-This page is for hubs newer than 0.1.0-alpha.1, which make their own backups and have `hw restore`.
+This page is for hubs newer than 0.1.0-alpha.2, which make their own backups and have `hw restore`.
 
 ## Find three things first
 

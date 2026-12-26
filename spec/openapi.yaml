@@ -8479,7 +8479,7 @@ components:
           maximum: 7200
         remind_every_seconds:
           type: integer
-          description: 0 = never. Default 14400. A stored value from 1 to 299 acts as 300.
+          description: 0 = never. Default 14400, and 1800 for the wake presets. A stored value from 1 to 299 acts as 300.
           minimum: 0
           maximum: 604800
         notify_on_clear:
@@ -8624,7 +8624,7 @@ components:
           maximum: 7200
         remind_every_seconds:
           type: integer
-          description: '0 = never, otherwise at least 300: 1 to 299 is 422 with field code out_of_range. Default 14400.'
+          description: '0 = never, otherwise at least 300: 1 to 299 is 422 with field code out_of_range. Default 14400; with the preset_key of a wake preset, 1800.'
           minimum: 0
           maximum: 604800
         notify_on_clear:
