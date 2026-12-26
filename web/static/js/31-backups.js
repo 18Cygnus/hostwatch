@@ -130,7 +130,7 @@ function copyState(){
   const last = copy ? `The last copy to reach S3 is the backup made ${backupSaid(copy.finished_at)}.` : '';
   const retention = said.startsWith('s3_retention_') ? said.slice(13) : '', waits = settings.s3_needs_reentry;
   const failed = waits ? 'secret_needs_reentry' : tried?.s3_status === 'failed' && (said || tried.error === 'verify_failed') ? tried.error.replace(/^s3_/, '') : '';
-  const stale = hub?.backup?.stale && (copy ? hubNow() - Date.parse(copy.finished_at) > settings.stale_after_hours * 3600000 : onlyS3Stale(hub));
+  const old = hub?.backup?.stale && (!copy || hubNow() - Date.parse(copy.finished_at) > settings.stale_after_hours * 3600000), stale = old && onlyS3Stale(hub);
   const [why, step] = S3_FAILURES[failed || retention] ?? S3_FAILURES.failed;
   if (failed || stale){
     const when = failed && said.startsWith('s3_') && !retention ? `Tried ${backupSaid(settings.last_error_at)}. ` : '';
@@ -141,7 +141,7 @@ function copyState(){
   }
   if (!copy) return {icon: waitIcon, say: 'No copy in S3 yet.', more: pastRuns().some(r => r.status === 'ok') ? 'The hub copies the newest backup, then each one after it.' : 'The first backup is copied after it is made.'};
   if (retention) return {icon: ICON.warn, say: last, step: `Old copies could not be removed from S3: ${why}. ${step}`, more: 'The hub tries again after the next copy.'};
-  return {icon: safeIcon, say: last};
+  return {icon: old ? ICON.warn : safeIcon, say: last};
 }
 function backupCopyHTML(){
   const {settings} = BK.data, folder = settings.s3_prefix.replace(/^\/+|\/+$/g, '');

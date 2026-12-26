@@ -288,3 +288,10 @@ test('FR_BACKUP_05 U8b_K2 with every file gone from the hub, the copy in S3 is n
   assert.match(a.text('#bk-say'), /No earlier backup on this hub can be used now\./);
   assert.match(copy(a), /^The last copy to reach S3 is the backup made /);
 });
+
+test('FR_ALERT_13 U8b_K6 an old backup that just reached S3 is not said to have missed it', async (t) => {
+  const a = await open(t, { settings: on, stale: true, runs: [copied('1', 50)] });
+  await until(() => a.$('#bk-s3 .si.warn'), () => copy(a));
+  assert.match(copy(a), /^The last copy to reach S3 is the backup made on /);
+  assert.doesNotMatch(copy(a), /No backup has reached/);
+});
