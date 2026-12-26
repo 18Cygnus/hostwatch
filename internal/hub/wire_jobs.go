@@ -127,14 +127,15 @@ func optimize(ctx context.Context, db *sqlitex.DB) error {
 }
 
 type jobs struct {
-	db    *sqlitex.DB
-	clock clock.Clock
-	log   *slog.Logger
-	due   map[string]time.Time
+	db       *sqlitex.DB
+	clock    clock.Clock
+	log      *slog.Logger
+	due      map[string]time.Time
+	schedule []job
 }
 
-func newJobs(db *sqlitex.DB, c clock.Clock, log *slog.Logger) *jobs {
-	return &jobs{db, c, log, map[string]time.Time{}}
+func newJobs(db *sqlitex.DB, c clock.Clock, log *slog.Logger, more ...job) *jobs {
+	return &jobs{db, c, log, map[string]time.Time{}, append(slices.Clone(schedule), more...)}
 }
 
 func (j *jobs) run(ctx context.Context, timers clock.Timers) {
@@ -154,7 +155,7 @@ func (j *jobs) run(ctx context.Context, timers clock.Timers) {
 
 func (j *jobs) tick(ctx context.Context) {
 	now := j.clock.Now()
-	for _, scheduled := range schedule {
+	for _, scheduled := range j.schedule {
 		if due := j.due[scheduled.name]; now.Before(due) && due.Sub(now) <= scheduled.every+scheduled.every/24 || ctx.Err() != nil {
 			continue
 		}

@@ -313,6 +313,28 @@ test('FR_METRIC_07 a host row keeps unknown values unknown', async (t) => {
     assert.deepEqual(plain([row(more).note, row(more).cpu, row(more).net]), [note, null, null]);
 });
 
+test('FR_METRIC_08 L8_7 the Disk card says when the first mount will be full, or nothing', async (t) => {
+  const run = load(t);
+  const GB = 2 ** 30;
+  const hint = (...full) => run('hostRow')(host('h', { latest: { sampled_at: new Date().toISOString(), disk_used_pct: 80, disk_used_bytes: 80 * GB,
+    disk_total_bytes: 100 * GB, disk_worst_mount: '/', disks: full.map(([mount, seconds]) => ({ mount, full_in_seconds: seconds })) } }), { now: () => Date.now(), zone: 'UTC' }).diskHint;
+  const card = '/ · 80 of 100 GB';
+  assert.equal(hint(['/', null]), card);
+  assert.equal(hint(), card);
+  assert.equal(hint(['/', 0]), `${card} · almost no space left`);
+  assert.equal(hint(['/', 1]), `${card} · full in under an hour`);
+  assert.equal(hint(['/', 7200], ['/data', 0]), `${card} · /data almost no space left`);
+  assert.equal(hint(['/', 3599]), `${card} · full in under an hour`);
+  assert.equal(hint(['/', 3600]), `${card} · full in ~1 hour`);
+  assert.equal(hint(['/', 3.6 * 3600]), `${card} · full in ~4 hours`);
+  assert.equal(hint(['/', 47 * 3600]), `${card} · full in ~47 hours`);
+  assert.equal(hint(['/', 48 * 3600]), `${card} · full in ~2 days`);
+  assert.equal(hint(['/', 30 * 86400]), `${card} · full in ~30 days`);
+  assert.equal(hint(['/', 30 * 86400 + 1]), card);
+  assert.equal(hint(['/', 9 * 86400], ['/data', 7200], ['/srv', null]), `${card} · /data full in ~2 hours`);
+  assert.equal(hint([`/var/lib/${'x'.repeat(40)}`, 7200]), `${card} · …${'x'.repeat(23)} full in ~2 hours`);
+});
+
 function store(t, hub = {}) {
   const run = load(t);
   const seen = { reloads: 0, stream: null, opens: 0, wakes: 0, stops: 0, asked: 0, paths: [], signals: [] };

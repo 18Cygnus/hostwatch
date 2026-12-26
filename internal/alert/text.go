@@ -3,6 +3,7 @@ package alert
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"net/url"
 	"strconv"
 	"strings"
@@ -13,7 +14,10 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 )
 
-const titleLimit = 120
+const (
+	titleLimit = 120
+	mountNote  = "Mount: "
+)
 
 type series struct{ key, label string }
 
@@ -21,6 +25,7 @@ var chart = map[string]series{
 	"cpu":                {"cpu", "CPU %"},
 	"disk":               {"disk", "Disk used %"},
 	"mem_available":      {"mem_available", "Available memory %"},
+	string(DiskForecast): {"disk", "Fullest disk used %"},
 	string(HostOffline):  {"heartbeat", "Heartbeats per minute"},
 	string(CheckFailing): {"check_latency_ms", "Response time (ms)"},
 	string(CertExpiry):   {"tls_days_left", "Days left on the certificate"},
@@ -92,7 +97,23 @@ func bare(target string) string {
 
 func percent(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) + "%" }
 
-func alarm(p *pass, r Rule, s subject, observed *float64) storeconfig.Alarm {
+func roughly(d time.Duration) string {
+	count, unit := int(math.Round(d.Hours())), "hour"
+	switch {
+	case d < time.Hour:
+		return "under an hour"
+	case d >= 48*time.Hour:
+		count, unit = int(math.Round(d.Hours()/24)), "day"
+	}
+	if count != 1 {
+		unit += "s"
+	}
+	return fmt.Sprintf("about %d %s", count, unit)
+}
+
+func rounded(v float64) string { return percent(math.Round(v*10) / 10) }
+
+func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig.Alarm {
 	name := s.name()
 	a := storeconfig.Alarm{RuleID: r.ID, Key: s.key(r.ID), SubjectType: s.kind, HostID: s.hostID(), CheckID: s.checkID(),
 		MetricKey: seriesOf(r).key, MetricLabel: seriesOf(r).label, Observed: observed, At: p.wall}
@@ -112,7 +133,7 @@ func alarm(p *pass, r Rule, s subject, observed *float64) storeconfig.Alarm {
 		a.Note = fmt.Sprintf("Expected %d per minute", 60/s.host.IntervalSeconds)
 	case *MetricThresholdParams:
 		threshold(params.Threshold)
-		shown := percent(float64(int(seen*10+0.5)) / 10)
+		shown := rounded(seen)
 		side := map[string]string{"gt": "above ", "lt": "below "}[params.Op] + percent(params.Threshold)
 		switch params.Metric {
 		case "cpu":
@@ -128,6 +149,15 @@ func alarm(p *pass, r Rule, s subject, observed *float64) storeconfig.Alarm {
 			titled(" has " + shown + " memory available")
 			a.Lede = "Available memory on " + name + " is " + side + "."
 		}
+	case *DiskForecastParams:
+		if fill.Full {
+			titled(" disk full")
+			a.Lede = fill.Mount + " on " + name + " has almost no space left (" + rounded(fill.UsedPct) + " used)."
+		} else {
+			titled(" disk is filling up")
+			a.Lede = fill.Mount + " on " + name + " is " + rounded(fill.UsedPct) + " used, and will be full in " + roughly(fill.Soon) + " at the current rate."
+		}
+		a.Note = mountNote + fill.Mount
 	case *CheckFailingParams:
 		titled(" is failing")
 		a.Lede = failure(s.check)
