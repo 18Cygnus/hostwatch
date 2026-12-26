@@ -213,6 +213,7 @@ type queue struct {
 	channels []storeconfig.Channel
 	subjects map[string]storeconfig.Subject
 	settling bool
+	hushed   bool
 	dark     bool
 }
 
@@ -268,8 +269,8 @@ func (o *Outbox) serveDue(ctx context.Context, elapsed time.Duration) {
 		if state.NotifySettings, err = storeconfig.ReadNotifySettings(ctx, tx); err != nil {
 			return err
 		}
-		state.settling = state.Settling(now)
-		if state.subjects, err = storeconfig.Subjects(ctx, tx, incidents); err != nil {
+		state.settling, state.hushed = state.Settling(now), state.Hushed(o.clock.Now())
+		if state.subjects, err = storeconfig.Subjects(ctx, tx, o.clock.Now(), incidents); err != nil {
 			return err
 		}
 		state.dark, err = storeconfig.NoCheckPasses(ctx, tx)
@@ -303,6 +304,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	}
 	dropped := &delivery{channel: channelID, name: l.name}
 	var live []storemetrics.Queued
+	again := false
 	unmuted := map[string]int64{}
 	for _, q := range queued {
 		unmuted[q.IncidentID] = max(unmuted[q.IncidentID], q.HeldSince)
@@ -348,11 +350,18 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 			why = "reminders are turned off for the rule"
 		}
 		switch {
+		case why == "" && state.hushed && q.Digest:
+			again = true
 		case why == "" && state.settling && (q.Digest || q.Kind != string(Resolved) && (q.Kind != string(Firing) || subject.Kind == "host_offline")):
 		case why == "":
 			live = append(live, q)
 		default:
 			dropped.rows = append(dropped.rows, fate{q, storemetrics.Settlement{State: "dropped", Reason: why, Attempts: q.Attempts, NextAttemptAt: q.NextAttemptAt}})
+		}
+	}
+	if again {
+		if err := o.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return storemetrics.HoldAgain(ctx, tx, channelID) }); err != nil {
+			o.troubled("notification digest not held back", err)
 		}
 	}
 	if len(dropped.rows) > 0 {
@@ -474,7 +483,7 @@ func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel,
 	message := messages[0]
 	switch {
 	case d.digest:
-		message = overnight(messages, d.rows, state.subjects)
+		message = overnight(messages, d.rows, state, o.clock.Now().Unix())
 	case len(messages) > 1:
 		message = together(messages, d.summary)
 	}
@@ -484,35 +493,75 @@ func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel,
 	o.workers.Go(func() { o.deliver(ctx, config, message, d) })
 }
 
-func overnight(messages []Message, rows []fate, subjects map[string]storeconfig.Subject) Message {
+func overnight(messages []Message, rows []fate, state queue, now int64) Message {
 	out := Message{Event: Digest, Urgency: "today", Link: messages[0].Link}
 	if i := strings.LastIndex(out.Link, "/"); i >= 0 {
 		out.Link = out.Link[:i]
 	}
-	listed := map[string]int{}
+	const broken, recovered, closed = 0, 1, 2
+	var found [3][]Alert
+	listed := map[string]bool{}
 	for i, m := range messages {
 		incident := rows[i].IncidentID
+		if listed[incident] {
+			continue
+		}
+		listed[incident] = true
+		s := state.subjects[incident]
 		for _, a := range m.Alerts {
-			a.Link, a.Runbook = m.Link, ""
-			switch s := subjects[incident]; {
-			case s.Status == "resolved" && s.Reason == "recovered":
-				a.Recovered = true
-			case s.Status == "resolved":
-				a.Detail = "Closed."
+			began, fate := cmp.Or(s.Began, s.Since), broken
+			since, until, verb := began, now, "Since "
+			if s.Status == "resolved" {
+				fate, since, until, verb = closed, s.ResolvedAt, s.ResolvedAt, "Closed "
 			}
-			if at, again := listed[incident]; !again {
-				listed[incident] = len(out.Alerts)
-				out.Alerts = append(out.Alerts, a)
-			} else if m.Event == Resolved {
-				out.Alerts[at].Seconds, out.Alerts[at].Recovered = a.Seconds, true
+			if s.Status == "resolved" && s.Reason == "recovered" {
+				fate, verb = recovered, "Recovered "
 			}
+			a.Title, a.When, a.Link, a.Runbook = s.Headline(fate != broken), verb+state.Stamp(since), m.Link, ""
+			a.Value, a.Threshold, a.Seconds = "", "", max(0, until-began)
+			a.Recovered, a.SinceOpened = fate == recovered, fate == recovered && s.Began == 0
+			if s.Kind == "disk_forecast" {
+				a.Detail = s.Note
+			} else if counted := strings.LastIndex(a.Detail, ", "); counted >= 0 {
+				a.Detail = a.Detail[:counted] + "."
+			}
+			if fate != broken {
+				a.Detail = ""
+			}
+			found[fate] = append(found[fate], a)
 		}
 	}
-	out.Title = fmt.Sprintf("%d alerts during quiet hours", len(out.Alerts))
-	if len(out.Alerts) == 1 {
-		out.Title = "1 alert during quiet hours"
-	}
+	out.Alerts = slices.Concat(found[:]...)
+	out.Title = digestTitle(len(found[broken]), len(found[recovered]), len(found[closed]))
 	return out
+}
+
+func digestTitle(broken, recovered, closed int) string {
+	plural := "s"
+	if recovered == 1 {
+		plural = ""
+	}
+	if broken == 0 && closed == 0 {
+		return fmt.Sprintf("All recovered: %d alert%s", recovered, plural)
+	}
+	head := "Nothing needs attention: "
+	var rest []string
+	if broken == 1 {
+		head = "1 still needs attention"
+	} else if broken > 1 {
+		head = fmt.Sprintf("%d still need attention", broken)
+	}
+	if recovered > 0 {
+		rest = append(rest, fmt.Sprintf("%d recovered", recovered))
+	}
+	if closed > 0 {
+		rest = append(rest, fmt.Sprintf("%d closed", closed))
+	}
+	if broken > 0 {
+		rest = append([]string{head}, rest...)
+		head = ""
+	}
+	return head + strings.Join(rest, ", ")
 }
 
 func together(messages []Message, summary bool) Message {
@@ -530,6 +579,7 @@ func together(messages []Message, summary bool) Message {
 		if m.Event == Firing || out.Event == Resolved {
 			out.Event = m.Event
 		}
+		out.Maintenance = out.Maintenance && m.Maintenance
 		for _, a := range m.Alerts {
 			a.Link = m.Link
 			out.Alerts = append(out.Alerts, a)
@@ -642,7 +692,7 @@ func (o *Outbox) record(ctx context.Context, l *lane) {
 	}
 	var subjects map[string]storeconfig.Subject
 	if err := o.db.Hostwatch.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
-		subjects, err = storeconfig.Subjects(ctx, tx, incidents)
+		subjects, err = storeconfig.Subjects(ctx, tx, now, incidents)
 		return err
 	}); err != nil {
 		o.troubled("incident changes not published", err)

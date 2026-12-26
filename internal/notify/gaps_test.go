@@ -26,11 +26,11 @@ func TestFR_ALERT_08_S1_S2_AReminderDoesNotNameAnAlertWhoseMuteEndedInTheSamePas
 	before := len(s.net.received())
 	s.minutes(63)
 	for _, p := range s.net.received()[before:] {
-		if strings.Contains(p.body, muted) && !strings.HasPrefix(p.title, "Mute ended") {
+		if strings.Contains(p.body, muted) && !strings.HasPrefix(p.title, "Still firing, ") {
 			t.Fatal("named twice: ", titlesOf(s.sent()))
 		}
 	}
-	if n := len(slices.DeleteFunc(titlesOf(s.sent()), func(title string) bool { return !strings.HasPrefix(title, "Mute ended") })); n != 1 {
+	if n := len(slices.DeleteFunc(titlesOf(s.sent()), func(title string) bool { return !strings.HasPrefix(title, "Still firing, ") })); n != 1 {
 		t.Fatal(titlesOf(s.sent()))
 	}
 	for _, line := range s.timeline(muted) {
@@ -70,7 +70,7 @@ func TestFR_ALERT_08_S1_AReleaseThatWasNotWrittenIsNotSentIntoTheNextMute(t *tes
 	s.minutes(45)
 	want(t, "messages during the second mute", titlesOf(s.sent())[1:], nil)
 	s.minutes(30)
-	want(t, "messages", titlesOf(s.sent())[1:], []string{"Mute ended: web stopped reporting"})
+	want(t, "messages", titlesOf(s.sent())[1:], []string{"Still firing, mute ended: web stopped reporting"})
 }
 
 func TestFR_ALERT_08_S3_ACheckThatHasNotRunSinceTheStartConfirmsNothing(t *testing.T) {
@@ -83,13 +83,13 @@ func TestFR_ALERT_08_S3_ACheckThatHasNotRunSinceTheStartConfirmsNothing(t *testi
 	s.down(2*time.Hour, func() { s.checks = []*lawCheck{stopped[0], stopped[2]} })
 	s.elapse(10 * time.Minute)
 	for _, title := range s.titles() {
-		if strings.HasPrefix(title, "Mute ended") {
+		if strings.HasPrefix(title, "Still firing, ") {
 			t.Fatal("confirmed from a result of before the stop: ", s.titles())
 		}
 	}
 	s.checks = stopped
 	s.elapse(10 * time.Minute)
-	if got := s.titles(); got[len(got)-1] != "Mute ended: c1 is failing" {
+	if got := s.titles(); got[len(got)-1] != "Still firing, mute ended: c1 is failing" {
 		t.Fatal(got)
 	}
 }
@@ -103,7 +103,7 @@ func TestFR_ALERT_10_D5_TheDigestDoesNotWaitForTheHostsIntervalNorStartOne(t *te
 	s.fire(hostOffline, "web", "wakes")
 	s.elapse(3*time.Minute, time.Second)
 	got := s.sent()
-	want(t, "the digest is on time", got[len(got)-1:], []string{"8h0m0s phone p3 1 alert during quiet hours"})
+	want(t, "the digest is on time", got[len(got)-1:], []string{"8h0m0s phone p3 1 still needs attention"})
 
 	alone := newQuietSender(t)
 	alone.config("UPDATE alert_rules SET remind_every_seconds = 0")
@@ -122,7 +122,7 @@ func TestFR_ALERT_10_S4_AnAcknowledgedAlertIsStillInTheDigest(t *testing.T) {
 	s.minutes(5)
 	s.ack(incident)
 	s.until(8*time.Hour + 2*time.Minute)
-	want(t, "messages", titlesOf(s.sent()), []string{"1 alert during quiet hours"})
+	want(t, "messages", titlesOf(s.sent()), []string{"1 still needs attention"})
 }
 
 func TestFR_ALERT_08_S2_AClockSetBackToTheSecondOfAnEarlierMuteStillSpeaksForTheNewOne(t *testing.T) {
@@ -136,5 +136,5 @@ func TestFR_ALERT_08_S2_AClockSetBackToTheSecondOfAnEarlierMuteStillSpeaksForThe
 	s.clock.jump(first.Sub(s.clock.Now()))
 	s.unmute(s.silence(time.Hour, storeconfig.Silence{IncidentID: incident}))
 	s.minutes(10)
-	want(t, "messages", titlesOf(s.sent())[1:], []string{"Mute ended: web stopped reporting", "Mute ended: web stopped reporting"})
+	want(t, "messages", titlesOf(s.sent())[1:], []string{"Still firing, mute ended: web stopped reporting", "Still firing, mute ended: web stopped reporting"})
 }

@@ -48,7 +48,7 @@ func TestFR_NOTIF_05_EveryMessageOfACertificateCarriesTheTitleTheIncidentShows(t
 }
 
 func TestFR_NOTIF_05_TheMessageAtTheEndOfAMuteDoesNotCountTheDaysFromWhenItOpened(t *testing.T) {
-	for metric, said := range map[string]bool{"tls_days_left": false, "disk": true} {
+	for metric, said := range map[string]bool{"tls_days_left": false, "disk": false} {
 		s := newSender(t)
 		s.channel("phone")
 		incident := s.fire(certEnds, "", "shop certificate expires 5 Jan")
@@ -59,7 +59,7 @@ func TestFR_NOTIF_05_TheMessageAtTheEndOfAMuteDoesNotCountTheDaysFromWhenItOpene
 		s.muted.only = ""
 		s.elapse(time.Minute, time.Second)
 		got := s.net.received()
-		if last := got[len(got)-1]; !strings.HasPrefix(last.title, "Mute ended: ") || strings.Contains(last.body, "Value") != said {
+		if last := got[len(got)-1]; !strings.HasPrefix(last.title, "Still firing, maintenance ended: ") || strings.Contains(last.body, "Value") != said {
 			t.Fatalf("%q\n%s", last.title, last.body)
 		}
 	}
@@ -76,7 +76,7 @@ func TestFR_NOTIF_07_TheMorningDigestNamesACertificateByItsDate(t *testing.T) {
 	s.elapse(9 * time.Hour)
 	title := "c1 certificate expires " + ends.UTC().Format("2 Jan")
 	got := s.net.received()
-	if len(got) != 1 || got[0].title != "1 alert during quiet hours" || !strings.Contains(got[0].body, title+"\n") {
+	if len(got) != 1 || got[0].title != "1 still needs attention" || !strings.Contains(got[0].body, title+"\n") {
 		t.Fatalf("%+v", got)
 	}
 	incident := s.scalar(s.db.Hostwatch, "SELECT id FROM incidents WHERE title = ?", title)

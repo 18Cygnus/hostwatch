@@ -13,7 +13,7 @@ import (
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 )
 
-const titlePrefixes = "Still firing: |Recovered: |Mute ended: "
+const titlePrefixes = "Still firing: |Recovered: |Still firing, mute ended: |Still firing, maintenance ended: "
 
 type storm struct {
 	*queueWorld

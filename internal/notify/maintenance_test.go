@@ -44,7 +44,7 @@ func TestFR_ALERT_09_AWindowSendsNothingAndSpeaksOnceAtItsEndOfWhatStillFires(t 
 	s.minutes(29)
 	want(t, "messages inside", s.sent(), nil)
 	s.minutes(10)
-	want(t, "messages", titlesOf(s.sent()), []string{"Mute ended: web stopped reporting"})
+	want(t, "messages", titlesOf(s.sent()), []string{"Still firing, maintenance ended: web stopped reporting"})
 	want(t, "timeline", s.timeline(still),
 		[]string{"muted: Notifications muted", "unmuted: Mute ended", "notified: Mute ended message sent to phone"})
 }
@@ -93,7 +93,7 @@ func TestFR_ALERT_09_HostsAllCoversAnAlertWithNoHostAndADisabledOrDeletedWindowC
 			want(t, "messages inside", s.sent(), nil)
 			s.config(end)
 			s.minutes(2)
-			want(t, "messages", titlesOf(s.sent()), []string{"Mute ended: no host"})
+			want(t, "messages", titlesOf(s.sent()), []string{"Still firing, maintenance ended: no host"})
 		})
 	}
 }
@@ -105,12 +105,12 @@ func TestFR_ALERT_09_L4_3_AWeeklyWindowThatPassesTwiceSpeaksAfterEachRunOnly(t *
 	s.plan(storeconfig.Window{Kind: "weekly", Weekdays: 1 << 4, StartTime: "00:10", Minutes: 20})
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.minutes(45)
-	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting", "Mute ended: web stopped reporting"})
+	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting", "Still firing, maintenance ended: web stopped reporting"})
 	s.clock.Advance(7*24*time.Hour - 45*time.Minute)
 	s.restart()
 	s.wire()
 	s.minutes(45)
-	want(t, "messages", titlesOf(s.sent())[2:], []string{"Mute ended: web stopped reporting"})
+	want(t, "messages", titlesOf(s.sent())[2:], []string{"Still firing, maintenance ended: web stopped reporting"})
 	want(t, "still open", []string{s.scalar(s.db.Hostwatch, "SELECT status FROM incidents WHERE id = ?", incident)}, []string{"open"})
 }
 
@@ -123,7 +123,7 @@ func TestFR_ALERT_09_L4_8_AChangedTimeZoneMovesTheRunningWindowAtTheNextPass(t *
 	want(t, "messages inside", s.sent(), nil)
 	s.config("UPDATE hub_settings SET timezone = 'Asia/Jakarta'")
 	s.minutes(2)
-	want(t, "messages once the window is elsewhere", titlesOf(s.sent()), []string{"Mute ended: web stopped reporting"})
+	want(t, "messages once the window is elsewhere", titlesOf(s.sent()), []string{"Still firing, maintenance ended: web stopped reporting"})
 	s.config("UPDATE hub_settings SET timezone = 'UTC'")
 	s.minutes(2)
 	want(t, "held again", []string{s.scalar(s.db.Hostwatch, "SELECT held_since IS NOT NULL FROM incidents WHERE id = ?", incident)}, []string{"1"})

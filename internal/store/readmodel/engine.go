@@ -15,6 +15,7 @@ type EngineHost struct {
 	ID, Name, GroupID string
 	Paused, Seen      bool
 	CreatedAt         int64
+	LastHeard         int64
 	IntervalSeconds   int
 	Latest            *Latest
 	Rebooted          bool
@@ -29,11 +30,12 @@ type EngineCheck struct {
 	StatusCode                int
 	CertDays                  *int
 	CertNotAfter              *int64
+	FailingSince              int64
 }
 
 type EngineIncident struct {
 	ID, Key, RuleID, Kind, HostID, Urgency, Severity, Metric, Status, Note string
-	OpenedAt                                                               int64
+	OpenedAt, Began                                                        int64
 	Title, CheckName                                                       string
 }
 
@@ -65,7 +67,7 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 	}
 	if err = each(ctx, tx, func(rows *sql.Rows) error {
 		var h EngineHost
-		if err := rows.Scan(&h.ID, &h.Name, &h.GroupID, &h.Paused, &h.CreatedAt, &h.Seen, &h.IntervalSeconds, &h.Rebooted); err != nil {
+		if err := rows.Scan(&h.ID, &h.Name, &h.GroupID, &h.Paused, &h.CreatedAt, &h.Seen, &h.IntervalSeconds, &h.Rebooted, &h.LastHeard); err != nil {
 			return err
 		}
 		v.Hosts = append(v.Hosts, h)
@@ -73,7 +75,8 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 	}, `SELECT h.id, h.name, h.group_id, h.paused_at IS NOT NULL, h.created_at, p.first_seen_at IS NOT NULL,
 			coalesce(p.reported_interval_seconds, ?1),
 			EXISTS (SELECT 1 FROM json_each(?2) CROSS JOIN metrics.host_samples o
-				WHERE json_each.key = h.id AND o.host_id = h.id AND o.uptime_seconds > json_each.value)
+				WHERE json_each.key = h.id AND o.host_id = h.id AND o.uptime_seconds > json_each.value),
+			coalesce(iif(p.first_seen_at IS NOT NULL, p.last_seen_at), 0)
 		FROM hosts h LEFT JOIN metrics.host_presence p ON p.host_id = h.id`,
 		v.IntervalSeconds, string(low)); err != nil {
 		return v, err
@@ -81,7 +84,7 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 	if err = each(ctx, tx, func(rows *sql.Rows) error {
 		var c EngineCheck
 		if err := rows.Scan(&c.ID, &c.Name, &c.GroupID, &c.HostID, &c.Paused, &c.HTTPS, &c.RanAt, &c.Failures, &c.Successes, &c.CertDays,
-			&c.Target, &c.Error, &c.StatusCode, &c.CertNotAfter); err != nil {
+			&c.Target, &c.Error, &c.StatusCode, &c.CertNotAfter, &c.FailingSince); err != nil {
 			return err
 		}
 		c.Ran = c.RanAt > 0
@@ -91,20 +94,22 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 			coalesce(s.last_result_at, 0),
 			coalesce(s.consecutive_failures, 0), coalesce(s.consecutive_successes, 0), s.tls_days_left, c.target, coalesce(s.last_error, ''),
 			iif(s.last_error = 'status', coalesce((SELECT status_code FROM metrics.check_results WHERE check_id = c.id AND probe = 'hub'
-				AND error = 'status' AND trigger = 'scheduled' ORDER BY ts DESC LIMIT 1), 0), 0), s.tls_not_after
+				AND error = 'status' AND trigger = 'scheduled' ORDER BY ts DESC LIMIT 1), 0), 0), s.tls_not_after,
+			coalesce(iif(s.state = 'crit' AND s.state_since >= c.updated_at, s.state_since), 0)
 		FROM checks c LEFT JOIN metrics.check_state s ON s.check_id = c.id`); err != nil {
 		return v, err
 	}
 	if err = each(ctx, tx, func(rows *sql.Rows) error {
 		var i EngineIncident
-		if err := rows.Scan(&i.ID, &i.Key, &i.RuleID, &i.Kind, &i.HostID, &i.Urgency, &i.Severity, &i.Metric, &i.Status, &i.OpenedAt, &i.Note, &i.Title, &i.CheckName); err != nil {
+		if err := rows.Scan(&i.ID, &i.Key, &i.RuleID, &i.Kind, &i.HostID, &i.Urgency, &i.Severity, &i.Metric, &i.Status, &i.OpenedAt, &i.Note, &i.Title, &i.CheckName, &i.Began); err != nil {
 			return err
 		}
 		v.Incidents = append(v.Incidents, i)
 		return nil
-	}, `SELECT id, dedup_key, coalesce(rule_id, ''), rule_kind, coalesce(host_id, ''), urgency, severity, coalesce(metric_key, ''), status, opened_at, coalesce(note, ''), title, coalesce(check_name, '')
+	}, `SELECT id, dedup_key, coalesce(rule_id, ''), rule_kind, coalesce(host_id, ''), urgency, severity, coalesce(metric_key, ''), status, opened_at, coalesce(note, ''), title, coalesce(check_name, ''),
+			coalesce((SELECT meta_json ->> 'since' FROM incident_events WHERE incident_id = incidents.id AND type = 'opened'), 0)
 			FROM incidents WHERE status IN ('open', 'ack')
-		UNION ALL SELECT id, dedup_key, coalesce(rule_id, ''), rule_kind, coalesce(host_id, ''), urgency, severity, coalesce(metric_key, ''), status, opened_at, '', title, coalesce(check_name, '')
+		UNION ALL SELECT id, dedup_key, coalesce(rule_id, ''), rule_kind, coalesce(host_id, ''), urgency, severity, coalesce(metric_key, ''), status, opened_at, '', title, coalesce(check_name, ''), 0
 			FROM incidents WHERE manual_latch = 1 AND status = 'resolved'
 		ORDER BY opened_at, id`); err != nil {
 		return v, err

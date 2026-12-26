@@ -71,9 +71,9 @@ func TestFR_ALERT_08_1_6_AnAlertFiringDuringAMuteSendsNothingAlsoWhenItWakes(t *
 	want(t, "the incident is still open", []string{s.scalar(s.db.Hostwatch, "SELECT status FROM incidents WHERE id = ?", incident)}, []string{"open"})
 	want(t, "timeline", s.timeline(incident), []string{"muted: Notifications muted"})
 	s.minutes(2)
-	want(t, "messages", s.sent(), []string{"1h0m30s phone p5 Mute ended: web stopped reporting"})
+	want(t, "messages", s.sent(), []string{"1h0m30s phone p5 Still firing, mute ended: web stopped reporting"})
 	s.minutes(30)
-	want(t, "messages", titlesOf(s.sent()), []string{"Mute ended: web stopped reporting"})
+	want(t, "messages", titlesOf(s.sent()), []string{"Still firing, mute ended: web stopped reporting"})
 	want(t, "timeline", s.timeline(incident),
 		[]string{"muted: Notifications muted", "unmuted: Mute ended", "notified: Mute ended message sent to phone"})
 }
@@ -89,7 +89,7 @@ func TestFR_ALERT_08_2_3_S2_OverlappingMutesSpeakOnceWhenTheLastOneEnds(t *testi
 	s.minutes(119)
 	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting"})
 	s.minutes(2)
-	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting", "Mute ended: web stopped reporting"})
+	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting", "Still firing, mute ended: web stopped reporting"})
 }
 
 func TestFR_ALERT_08_7_AMuteOfAToldIncidentSpeaksOnceAtItsEndAndRemindersGoOnFromThere(t *testing.T) {
@@ -99,7 +99,7 @@ func TestFR_ALERT_08_7_AMuteOfAToldIncidentSpeaksOnceAtItsEndAndRemindersGoOnFro
 	s.minutes(5)
 	s.silence(time.Hour, storeconfig.Silence{IncidentID: incident})
 	s.minutes(61)
-	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting", "Mute ended: web stopped reporting"})
+	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting", "Still firing, mute ended: web stopped reporting"})
 	s.minutes(235)
 	want(t, "no reminder within four hours of the mute ending", titlesOf(s.sent())[2:], nil)
 	s.minutes(10)
@@ -118,7 +118,7 @@ func TestFR_ALERT_08_8_UnmuteNowWaitsForTheLastCover(t *testing.T) {
 	want(t, "messages", s.sent(), nil)
 	s.unmute(two)
 	s.minutes(1)
-	want(t, "messages", s.sent(), []string{"10m30s phone p5 Mute ended: web stopped reporting"})
+	want(t, "messages", s.sent(), []string{"10m30s phone p5 Still firing, mute ended: web stopped reporting"})
 }
 
 func TestFR_ALERT_08_4_5_S2_S6_AHubThatWasOffKeepsTheMuteAndSpeaksOnceAfterIt(t *testing.T) {
@@ -135,7 +135,7 @@ func TestFR_ALERT_08_4_5_S2_S6_AHubThatWasOffKeepsTheMuteAndSpeaksOnceAfterIt(t 
 	s.restart()
 	s.wire()
 	s.minutes(5)
-	want(t, "messages", titlesOf(s.sent()), []string{"Mute ended: web stopped reporting"})
+	want(t, "messages", titlesOf(s.sent()), []string{"Still firing, mute ended: web stopped reporting"})
 }
 
 func TestFR_ALERT_08_9_D1_AHubThatDiesBetweenTheTwoWritesOfAReleaseSpeaksOnce(t *testing.T) {
@@ -164,7 +164,7 @@ func TestFR_ALERT_08_9_D1_AHubThatDiesBetweenTheTwoWritesOfAReleaseSpeaksOnce(t 
 			broken.heal(s)
 			s.minutes(30)
 			got := titlesOf(s.sent())
-			want(t, "one message per channel", got, []string{"Mute ended: web stopped reporting", "Mute ended: web stopped reporting"})
+			want(t, "one message per channel", got, []string{"Still firing, mute ended: web stopped reporting", "Still firing, mute ended: web stopped reporting"})
 			want(t, "released", []string{s.scalar(s.db.Hostwatch, "SELECT coalesce(held_since, '-') FROM incidents WHERE id = ?", incident)}, []string{"-"})
 		})
 	}
@@ -192,7 +192,7 @@ func TestFR_ALERT_08_S1_WhatWaitsInTheQueueWhenAMuteBeginsIsDroppedWithATrace(t 
 	want(t, "rows", s.queue(), []string{"dropped 0 the alert is muted"})
 	want(t, "timeline", s.timeline(incident), []string{"muted: Notifications muted", "note: Alert not sent to phone: the alert is muted"})
 	s.minutes(61)
-	want(t, "messages", titlesOf(s.sent()), []string{"Mute ended: web stopped reporting"})
+	want(t, "messages", titlesOf(s.sent()), []string{"Still firing, mute ended: web stopped reporting"})
 }
 
 func TestFR_ALERT_08_S1_ARetryInTheQueueIsNotSentOnceMuted(t *testing.T) {
@@ -220,7 +220,7 @@ func TestFR_ALERT_08_D1_APresetSetAtTheSameSecondStillSpeaks(t *testing.T) {
 	want(t, "messages while muted again", s.sent(), nil)
 	s.unmute(last)
 	s.minutes(5)
-	want(t, "messages", titlesOf(s.sent()), []string{"Mute ended: web stopped reporting"})
+	want(t, "messages", titlesOf(s.sent()), []string{"Still firing, mute ended: web stopped reporting"})
 }
 
 func TestFR_ALERT_08_S2_AClockSetBackCannotReuseTheKeyOfAnEarlierMute(t *testing.T) {
@@ -235,7 +235,7 @@ func TestFR_ALERT_08_S2_AClockSetBackCannotReuseTheKeyOfAnEarlierMute(t *testing
 	}
 	s.minutes(10)
 	want(t, "one message for each of the two mutes", titlesOf(s.sent())[1:],
-		[]string{"Mute ended: web stopped reporting", "Mute ended: web stopped reporting"})
+		[]string{"Still firing, mute ended: web stopped reporting", "Still firing, mute ended: web stopped reporting"})
 }
 
 func TestFR_ALERT_08_L4_5_AnAcknowledgedOrClosedOrDeletedAlertLeavesNoMessageBehind(t *testing.T) {
@@ -284,7 +284,7 @@ func TestFR_ALERT_08_S6_AnUnmutedAlertStaysUnmutedWhenTheClockGoesBack(t *testin
 	s.unmute(silence)
 	s.clock.jump(-2 * time.Minute)
 	s.minutes(10)
-	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting", "Mute ended: web stopped reporting"})
+	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting", "Still firing, mute ended: web stopped reporting"})
 }
 
 func TestFR_ALERT_08_S1_AnAcknowledgementDuringAMuteLeavesItMuted(t *testing.T) {
@@ -378,7 +378,7 @@ func TestFR_ALERT_08_L4_4_MutingAHostWithFiveIncidentsAndUnmutingSaysThemInOneMe
 	s.minutes(10)
 	s.unmute(silence)
 	s.minutes(10)
-	want(t, "messages", titlesOf(s.sent()), []string{"5 alerts on web: alert", "Mute ended: 5 alerts on web: alert"})
+	want(t, "messages", titlesOf(s.sent()), []string{"5 alerts on web: alert", "Still firing, mute ended: 5 alerts on web: alert"})
 	body := s.net.received()[1].body
 	for _, incident := range incidents {
 		if !strings.Contains(body, incident) {
@@ -395,7 +395,7 @@ func TestFR_ALERT_08_L4_7_AForgottenOneHourMuteOfAWakeAlertWakesOnce(t *testing.
 	s.silence(time.Hour, storeconfig.Silence{IncidentID: incident})
 	s.minutes(3 * 60)
 	got := s.sent()[1:]
-	if len(got) != 1 || got[0] != "1h2m30s phone p5 Mute ended: web stopped reporting" {
+	if len(got) != 1 || got[0] != "1h2m30s phone p5 Still firing, mute ended: web stopped reporting" {
 		t.Fatal(got)
 	}
 }
@@ -589,7 +589,7 @@ func TestFR_ALERT_08_S1_AMuteStaysInEffectWhenTheClockGoesBackPastItsStart(t *te
 	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting"})
 	s.clock.jump(3 * time.Hour)
 	s.minutes(4 * 60)
-	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting", "Mute ended: web stopped reporting"})
+	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting", "Still firing, mute ended: web stopped reporting"})
 }
 
 func TestFR_ALERT_08_S2_AMuteTakenBackAtOnceNamesTheAlertOnce(t *testing.T) {
@@ -603,7 +603,7 @@ func TestFR_ALERT_08_S2_AMuteTakenBackAtOnceNamesTheAlertOnce(t *testing.T) {
 		s.d.Dispatch(s.ctx)
 	}
 	s.minutes(10)
-	want(t, "messages", titlesOf(s.sent()), []string{"Mute ended: web stopped reporting"})
+	want(t, "messages", titlesOf(s.sent()), []string{"Still firing, mute ended: web stopped reporting"})
 }
 
 func restoredNow(s *sender) {
@@ -619,12 +619,12 @@ func TestFR_BACKUP_11_FR_ALERT_08_AMutedAlertOfARestoredHubSpeaksOnceAfterTheGra
 		says       string
 		queued     bool
 	}{
-		"the mute ends inside the grace":            {hostOffline, 5 * time.Minute, true, false, "Mute ended: web stopped reporting", false},
-		"the mute ends after the grace":             {hostOffline, 30 * time.Minute, true, false, "Mute ended: web stopped reporting", false},
-		"the mute ended before the restore":         {hostOffline, -time.Minute, true, false, "Mute ended: web stopped reporting", false},
-		"a disk, ended before the restore":          {diskFull, -time.Minute, true, false, "Mute ended: web stopped reporting", false},
-		"the same machine, the mute ends inside":    {hostOffline, 5 * time.Minute, false, false, "Mute ended: web stopped reporting", false},
-		"a disk message that waits in the queue":    {diskFull, -time.Minute, false, false, "Mute ended: web stopped reporting", true},
+		"the mute ends inside the grace":            {hostOffline, 5 * time.Minute, true, false, "Still firing, mute ended: web stopped reporting", false},
+		"the mute ends after the grace":             {hostOffline, 30 * time.Minute, true, false, "Still firing, mute ended: web stopped reporting", false},
+		"the mute ended before the restore":         {hostOffline, -time.Minute, true, false, "Still firing, mute ended: web stopped reporting", false},
+		"a disk, ended before the restore":          {diskFull, -time.Minute, true, false, "Still firing, mute ended: web stopped reporting", false},
+		"the same machine, the mute ends inside":    {hostOffline, 5 * time.Minute, false, false, "Still firing, mute ended: web stopped reporting", false},
+		"a disk message that waits in the queue":    {diskFull, -time.Minute, false, false, "Still firing, mute ended: web stopped reporting", true},
 		"recovered under a mute that ends inside":   {diskFull, 5 * time.Minute, true, true, "Recovered: web stopped reporting", false},
 		"recovered under a mute that ends after":    {diskFull, 30 * time.Minute, true, true, "Recovered: web stopped reporting", false},
 		"recovered under a mute that ended earlier": {diskFull, -time.Minute, true, true, "Recovered: web stopped reporting", false},
@@ -693,5 +693,5 @@ func TestFR_BACKUP_11_FR_ALERT_08_S1_AMessageLeftInTheQueueIsNotSentIntoAMuteThe
 	s.minutes(39)
 	want(t, "messages during the mute", s.sent(), nil)
 	s.minutes(10)
-	want(t, "messages after it", titlesOf(s.sent()), []string{"Mute ended: disk"})
+	want(t, "messages after it", titlesOf(s.sent()), []string{"Still firing, mute ended: disk"})
 }

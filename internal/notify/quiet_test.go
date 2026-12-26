@@ -38,9 +38,9 @@ func TestFR_ALERT_10_1_FR_NOTIF_07_S4_WhatCanWaitIsOneDigestInTheMorningAndWakeR
 	before := len(s.sent())
 	s.until(8*time.Hour + 2*time.Minute)
 	got := s.sent()[before:]
-	want(t, "one digest", titlesOf(got), []string{"2 alerts during quiet hours"})
+	want(t, "one digest", titlesOf(got), []string{"1 still needs attention, 1 recovered"})
 	body := s.net.received()[len(s.net.received())-1].body
-	for _, part := range []string{"web disk at 91%\nHost: web\nRecovered\n", "db disk at 95%\nHost: db", "/#/incidents/" + disk} {
+	for _, part := range []string{"Recovered 1 Jan 01:00 UTC: web disk at 91%\nRecovered", "Since 1 Jan 00:30 UTC: db disk at 95%", "/#/incidents/" + disk} {
 		if !strings.Contains(body, part) {
 			t.Fatalf("no %q in\n%s", part, body)
 		}
@@ -76,9 +76,9 @@ func TestFR_ALERT_10_S5_OneDigestForEachChannelEachDay(t *testing.T) {
 	s.config("UPDATE hub_settings SET quiet_start = '08:00', quiet_end = '23:00', digest_time = '09:00'")
 	s.fire(diskFull, "web", "two")
 	s.until(23 * time.Hour)
-	want(t, "messages", titlesOf(s.sent()), []string{"1 alert during quiet hours", "1 alert during quiet hours"})
+	want(t, "messages", titlesOf(s.sent()), []string{"1 still needs attention", "1 still needs attention"})
 	s.until(33*time.Hour + 5*time.Minute)
-	want(t, "the next day", titlesOf(s.sent())[2:], []string{"1 alert during quiet hours", "1 alert during quiet hours"})
+	want(t, "the next day", titlesOf(s.sent())[2:], []string{"1 still needs attention", "1 still needs attention"})
 }
 
 func TestFR_NOTIF_07_D7_AHubThatWasOffAtTheDigestTimeSendsItOnce(t *testing.T) {
@@ -92,7 +92,7 @@ func TestFR_NOTIF_07_D7_AHubThatWasOffAtTheDigestTimeSendsItOnce(t *testing.T) {
 	s.until(3*24*time.Hour + 7*time.Hour - time.Minute)
 	want(t, "messages in quiet hours", s.sent(), nil)
 	s.minutes(30)
-	want(t, "messages", titlesOf(s.sent()), []string{"1 alert during quiet hours"})
+	want(t, "messages", titlesOf(s.sent()), []string{"1 still needs attention"})
 }
 
 func TestFR_NOTIF_07_ADigestThatFailsIsRetriedWhole(t *testing.T) {
@@ -104,7 +104,7 @@ func TestFR_NOTIF_07_ADigestThatFailsIsRetriedWhole(t *testing.T) {
 	s.until(8*time.Hour + 5*time.Minute)
 	s.net.status(200)
 	s.minutes(60)
-	want(t, "messages", titlesOf(s.sent()), []string{"2 alerts during quiet hours"})
+	want(t, "messages", titlesOf(s.sent()), []string{"2 still need attention"})
 }
 
 func TestFR_ALERT_10_2_QuietHoursThatCrossMidnightHoldOnBothSides(t *testing.T) {
@@ -145,7 +145,7 @@ func TestFR_ALERT_10_L4_8_QuietHoursFollowTheHubsTimeZoneAtTheNextPass(t *testin
 	want(t, "messages", titlesOf(s.sent()), []string{"outside"})
 	s.config("UPDATE hub_settings SET timezone = 'UTC'")
 	s.until(9*time.Hour + 2*time.Minute)
-	want(t, "messages", titlesOf(s.sent())[1:], []string{"1 alert during quiet hours"})
+	want(t, "messages", titlesOf(s.sent())[1:], []string{"1 still needs attention"})
 }
 
 func TestFR_ALERT_10_S4_AHeldAlertThatIsRaisedToWakeLeavesAtOnce(t *testing.T) {
@@ -172,7 +172,7 @@ func TestFR_ALERT_10_S3_S4_AMuteThatEndsInQuietHoursGoesIntoTheDigest(t *testing
 	s.until(3 * time.Hour)
 	want(t, "messages in quiet hours", s.sent(), nil)
 	s.until(8*time.Hour + 2*time.Minute)
-	want(t, "messages", titlesOf(s.sent()), []string{"1 alert during quiet hours"})
+	want(t, "messages", titlesOf(s.sent()), []string{"1 still needs attention"})
 }
 
 func TestFR_ALERT_10_S1_AnAlertMutedUntilTheDigestIsNotInIt(t *testing.T) {
@@ -182,12 +182,12 @@ func TestFR_ALERT_10_S1_AnAlertMutedUntilTheDigestIsNotInIt(t *testing.T) {
 	s.fire(diskFull, "db", "said")
 	s.silence(10*time.Hour, storeconfig.Silence{IncidentID: muted})
 	s.until(8*time.Hour + 2*time.Minute)
-	want(t, "messages", titlesOf(s.sent()), []string{"1 alert during quiet hours"})
+	want(t, "messages", titlesOf(s.sent()), []string{"1 still needs attention"})
 	if body := s.net.received()[0].body; strings.Contains(body, muted) {
 		t.Fatal(body)
 	}
 	s.until(11 * time.Hour)
-	want(t, "when the mute ends", titlesOf(s.sent())[1:], []string{"Mute ended: muted"})
+	want(t, "when the mute ends", titlesOf(s.sent())[1:], []string{"Still firing, mute ended: muted"})
 }
 
 func TestFR_ALERT_10_A3_ARecoveryOfAnAlertToldBeforeTheNightIsInTheDigest(t *testing.T) {
@@ -200,7 +200,7 @@ func TestFR_ALERT_10_A3_ARecoveryOfAnAlertToldBeforeTheNightIsInTheDigest(t *tes
 	s.until(7 * time.Hour)
 	want(t, "messages", titlesOf(s.sent()), []string{"web disk at 91%"})
 	s.until(8*time.Hour + 2*time.Minute)
-	want(t, "messages", titlesOf(s.sent())[1:], []string{"1 alert during quiet hours"})
+	want(t, "messages", titlesOf(s.sent())[1:], []string{"All recovered: 1 alert"})
 	s.until(10 * time.Hour)
 	want(t, "nothing more", titlesOf(s.sent())[2:], nil)
 }
@@ -239,7 +239,7 @@ func TestFR_NOTIF_07_S5_ADigestMissedByAHubThatWasOffWaitsForTheMorningAndTakesT
 	s.until(31*time.Hour - time.Minute)
 	want(t, "messages in quiet hours", s.sent(), nil)
 	s.until(48*time.Hour + 9*time.Hour)
-	want(t, "messages", s.sent(), []string{"31h0m0s phone p3 2 alerts during quiet hours"})
+	want(t, "messages", s.sent(), []string{"31h0m0s phone p3 2 still need attention"})
 }
 
 func TestFR_NOTIF_07_AHubBackLateInTheEveningKeepsTheMissedDigestUntilTheQuietHoursEnd(t *testing.T) {
@@ -256,7 +256,7 @@ func TestFR_NOTIF_07_AHubBackLateInTheEveningKeepsTheMissedDigestUntilTheQuietHo
 	s.until(55*time.Hour - time.Minute)
 	want(t, "messages in quiet hours", s.sent(), nil)
 	s.until(57 * time.Hour)
-	want(t, "messages", s.sent(), []string{"55h0m0s phone p3 1 alert during quiet hours"})
+	want(t, "messages", s.sent(), []string{"55h0m0s phone p3 1 still needs attention"})
 }
 
 func TestFR_NOTIF_07_ADigestTimeInsideTheQuietHoursStillSendsThen(t *testing.T) {
@@ -267,7 +267,7 @@ func TestFR_NOTIF_07_ADigestTimeInsideTheQuietHoursStillSendsThen(t *testing.T) 
 	s.until(6*time.Hour - time.Minute)
 	want(t, "messages", s.sent(), nil)
 	s.until(6*time.Hour + 2*time.Minute)
-	want(t, "messages", s.sent(), []string{"6h0m0s phone p3 1 alert during quiet hours"})
+	want(t, "messages", s.sent(), []string{"6h0m0s phone p3 1 still needs attention"})
 }
 
 func (s *sender) naming(incident string) (out []string) {
@@ -303,7 +303,7 @@ func TestFR_ALERT_10_S4_AClockThatWasAheadDoesNotKeepTheDigest(t *testing.T) {
 	s.minutes(2)
 	s.clock.jump(-30 * 24 * time.Hour)
 	s.until(8*time.Hour + time.Minute)
-	want(t, "messages", titlesOf(s.sent()), []string{"1 alert during quiet hours"})
+	want(t, "messages", titlesOf(s.sent()), []string{"1 still needs attention"})
 }
 
 func TestFR_ALERT_10_S4_AnAlertRaisedToWakeWhileTheDigestIsRetriedRings(t *testing.T) {
@@ -335,7 +335,7 @@ func TestFR_ALERT_10_S3_ARecoveryWhileTheDigestIsOnItsWayIsStillSaid(t *testing.
 	}
 	s.until(8*time.Hour + 15*time.Second)
 	s.elapse(3*time.Minute, time.Second)
-	want(t, "messages", titlesOf(s.sent()), []string{"1 alert during quiet hours", "Recovered: disk"})
+	want(t, "messages", titlesOf(s.sent()), []string{"1 still needs attention", "Recovered: disk"})
 }
 
 func TestFR_ALERT_10_S4_ADigestSentWhileTheClockWasAheadDoesNotStopTheNextOnes(t *testing.T) {
@@ -350,7 +350,7 @@ func TestFR_ALERT_10_S4_ADigestSentWhileTheClockWasAheadDoesNotStopTheNextOnes(t
 	s.until(25 * time.Hour)
 	s.fire(diskFull, "db", "db disk")
 	s.until(33 * time.Hour)
-	want(t, "messages", titlesOf(s.sent()), []string{"1 alert during quiet hours", "Recovered: web disk", "1 alert during quiet hours"})
+	want(t, "messages", titlesOf(s.sent()), []string{"1 still needs attention", "Recovered: web disk", "1 still needs attention"})
 }
 
 func TestFR_ALERT_10_S4_AWindowOverTheDigestTimeEveryNightStillLetsTheAlertBeSaid(t *testing.T) {
@@ -364,7 +364,7 @@ func TestFR_ALERT_10_S4_AWindowOverTheDigestTimeEveryNightStillLetsTheAlertBeSai
 	s.until(7*time.Hour - time.Minute)
 	want(t, "messages in quiet hours", s.sent(), nil)
 	s.until(7*time.Hour + 2*time.Minute)
-	want(t, "messages", s.sent(), []string{"7h0m0s phone p3 1 alert during quiet hours"})
+	want(t, "messages", s.sent(), []string{"7h0m0s phone p3 1 still needs attention"})
 }
 
 func TestFR_ALERT_10_FR_NOTIF_07_AMuteInAnEarlierNightDoesNotBringTheDigestForward(t *testing.T) {
@@ -377,7 +377,7 @@ func TestFR_ALERT_10_FR_NOTIF_07_AMuteInAnEarlierNightDoesNotBringTheDigestForwa
 		s.silence(30*time.Minute, storeconfig.Silence{IncidentID: incident})
 	}
 	s.until(33 * time.Hour)
-	want(t, "messages", s.sent(), []string{"8h0m0s phone p3 1 alert during quiet hours", "32h0m0s phone p3 1 alert during quiet hours"})
+	want(t, "messages", s.sent(), []string{"8h0m0s phone p3 1 still needs attention", "32h0m0s phone p3 1 still needs attention"})
 }
 
 func TestFR_ALERT_10_S2_AMuteTakenBackAtOnceBeforeTheDigestIsNotSaidAgainByIt(t *testing.T) {
@@ -387,7 +387,7 @@ func TestFR_ALERT_10_S2_AMuteTakenBackAtOnceBeforeTheDigestIsNotSaidAgainByIt(t 
 	s.until(7*time.Hour + 30*time.Minute)
 	s.unmute(s.silence(time.Hour, storeconfig.Silence{IncidentID: incident}))
 	s.until(9 * time.Hour)
-	want(t, "messages", s.sent(), []string{"7h30m30s phone p3 Mute ended: disk"})
+	want(t, "messages", s.sent(), []string{"7h30m30s phone p3 Still firing, mute ended: disk"})
 }
 
 func restoredSameMachine(s *sender) (from int) {
@@ -413,7 +413,7 @@ func TestFR_BACKUP_11_FR_ALERT_10_S5_ADigestDueInsideTheRestoreGraceLeavesOnceAf
 	s.until(8*time.Hour + 4*time.Minute)
 	want(t, "inside the grace", s.sent()[from:], nil)
 	s.until(9 * time.Hour)
-	want(t, "messages", titlesOf(s.sent()[from:]), []string{"3 alerts during quiet hours"})
+	want(t, "messages", titlesOf(s.sent()[from:]), []string{"3 still need attention"})
 	body := s.net.received()[len(s.net.received())-1].body
 	for _, part := range []string{"web disk at 91%", "api stopped reporting", "db disk at 95%"} {
 		if !strings.Contains(body, part) {
@@ -438,7 +438,7 @@ func TestFR_BACKUP_11_FR_ALERT_10_S5_ADigestBeingRetriedAtTheRestoreWaitsAndLeav
 		t.Fatal("tried", got-tried, "times inside the grace")
 	}
 	s.until(9 * time.Hour)
-	want(t, "messages", titlesOf(s.sent()[from:]), []string{"2 alerts during quiet hours"})
+	want(t, "messages", titlesOf(s.sent()[from:]), []string{"2 still need attention"})
 }
 
 func TestFR_BACKUP_11_FR_ALERT_10_S4_OnANewMachineWhatWasHeldOvernightIsInTheNextDigest(t *testing.T) {
@@ -451,7 +451,7 @@ func TestFR_BACKUP_11_FR_ALERT_10_S4_OnANewMachineWhatWasHeldOvernightIsInTheNex
 	s.until(7*time.Hour + 59*time.Minute)
 	want(t, "before the digest", s.sent()[from:], nil)
 	s.until(9 * time.Hour)
-	want(t, "messages", titlesOf(s.sent()[from:]), []string{"1 alert during quiet hours"})
+	want(t, "messages", titlesOf(s.sent()[from:]), []string{"1 still needs attention"})
 	if body := s.net.received()[len(s.net.received())-1].body; !strings.Contains(body, "/#/incidents/"+incident) {
 		t.Fatal(body)
 	}
@@ -476,7 +476,7 @@ func TestFR_BACKUP_11_FR_ALERT_10_S4_AGraceThatEndsInQuietHoursRingsOnlyWhatWake
 	want(t, "what wakes", titlesOf(s.sent()[from:]), []string{"api stopped reporting"})
 	s.until(8*time.Hour + 10*time.Minute)
 	got := titlesOf(s.sent()[from:])
-	if len(got) != 2 || !strings.Contains(got[1], "during quiet hours") {
+	if len(got) != 2 || !strings.Contains(got[1], "attention") {
 		t.Fatal(got)
 	}
 }
@@ -492,9 +492,9 @@ func TestFR_BACKUP_11_FR_ALERT_10_S3_TheDigestAfterARestoreDropsWhatTheArchiveDo
 	from := restoredSameMachine(s)
 	s.recover(kept)
 	s.until(8*time.Hour + 5*time.Minute)
-	want(t, "messages", titlesOf(s.sent()[from:]), []string{"1 alert during quiet hours"})
+	want(t, "messages", titlesOf(s.sent()[from:]), []string{"All recovered: 1 alert"})
 	body := s.net.received()[len(s.net.received())-1].body
-	if !strings.Contains(body, "web disk at 91%\nRecovered\n") || strings.Contains(body, "db disk") {
+	if !strings.Contains(body, ": web disk at 91%\nRecovered, ") || strings.Contains(body, "db disk") {
 		t.Fatal(body)
 	}
 }

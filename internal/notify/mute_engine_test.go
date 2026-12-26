@@ -86,7 +86,7 @@ func TestFR_ALERT_08_S3_AHubThatWasOffSaysNothingIsStillWrongThatIsNot(t *testin
 			s.down(2*time.Hour, func() {})
 			s.elapse(30 * time.Minute)
 			got := s.titles()
-			if len(got) != 2 || got[1][:12] != "Mute ended: " {
+			if len(got) != 2 || !strings.HasPrefix(got[1], "Still firing, mute ended: ") {
 				t.Fatal(got)
 			}
 		})
@@ -104,7 +104,7 @@ func TestFR_ALERT_08_S2_AHubThatSleptDoesNotSpeakFromWhatItJudgedBefore(t *testi
 	s.d.Dispatch(s.ctx)
 	want(t, "nothing queued before the hub looked again", []string{s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE kind = 'mute_expired'")}, []string{"0"})
 	s.elapse(10 * time.Minute)
-	want(t, "messages", s.titles(), []string{"h1 disk at 99%", "Mute ended: h1 disk at 99%"})
+	want(t, "messages", s.titles(), []string{"h1 disk at 99%", "Still firing, mute ended: h1 disk at 99%"})
 }
 
 func TestFR_ALERT_08_S3_AMuteThatEndedWhileTheHubWasOffWaitsForEvidence(t *testing.T) {
@@ -139,7 +139,7 @@ func TestFR_ALERT_08_S3_AMuteThatEndedWhileTheHubWasOffWaitsForEvidence(t *testi
 			c.fixed(s)
 			s.elapse(5 * time.Minute)
 			for _, title := range s.titles() {
-				if strings.HasPrefix(title, "Mute ended") {
+				if strings.HasPrefix(title, "Still firing, ") {
 					t.Fatal(s.titles())
 				}
 			}
@@ -158,7 +158,7 @@ func TestFR_ALERT_08_S2_S6_ACheckTheHubMayNoLongerPingIsStillSaidWhenTheMuteEnds
 	s.metrics("UPDATE check_state SET state = 'unknown', consecutive_failures = 0, consecutive_successes = 0, last_error = 'icmp_not_permitted' WHERE check_id = ?", id)
 	s.boot()
 	s.elapse(90 * time.Minute)
-	want(t, "messages", s.titles(), []string{"c1 is failing", "Mute ended: c1 is failing"})
+	want(t, "messages", s.titles(), []string{"c1 is failing", "Still firing, mute ended: c1 is failing"})
 }
 
 func TestFR_ALERT_08_S2_S6_AHostNotSeenSinceTheMetricsWereResetIsStillSaidWhenTheMuteEnds(t *testing.T) {
@@ -170,7 +170,7 @@ func TestFR_ALERT_08_S2_S6_AHostNotSeenSinceTheMetricsWereResetIsStillSaidWhenTh
 	s.metrics("DELETE FROM host_presence WHERE host_id = ?", s.hosts[2].id)
 	s.boot()
 	s.elapse(90 * time.Minute)
-	want(t, "messages", s.titles(), []string{"h2 stopped reporting", "Mute ended: h2 stopped reporting"})
+	want(t, "messages", s.titles(), []string{"h2 stopped reporting", "Still firing, mute ended: h2 stopped reporting"})
 }
 
 func TestFR_ALERT_08_S2_S6_AnAlertOfARuleThatCannotBeReadIsStillSaidWhenTheMuteEnds(t *testing.T) {
@@ -182,5 +182,5 @@ func TestFR_ALERT_08_S2_S6_AnAlertOfARuleThatCannotBeReadIsStillSaidWhenTheMuteE
 	s.config("UPDATE alert_rules SET params_json = '{\"metric\":\"nope\"}' WHERE id = ?", diskFull)
 	s.boot()
 	s.elapse(90 * time.Minute)
-	want(t, "messages", s.titles(), []string{"h1 disk at 99%", "Mute ended: h1 disk at 99%"})
+	want(t, "messages", s.titles(), []string{"h1 disk at 99%", "Still firing, mute ended: h1 disk at 99%"})
 }

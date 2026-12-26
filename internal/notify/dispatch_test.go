@@ -244,7 +244,7 @@ func TestFR_ALERT_06_D3_ASuppressedReminderIsSkippedNotPutOff(t *testing.T) {
 	s.elapse(4*time.Hour, 15*time.Second)
 	s.muted.all = false
 	s.elapse(2*time.Hour, 15*time.Second)
-	ended := []string{"30s phone p5 web stopped reporting", "5h0m30s phone p5 Mute ended: web stopped reporting"}
+	ended := []string{"30s phone p5 web stopped reporting", "5h0m30s phone p5 Still firing, maintenance ended: web stopped reporting"}
 	want(t, "messages", s.sent(), ended)
 	s.elapse(2*time.Hour+time.Minute, 15*time.Second)
 	want(t, "messages", s.sent(), append(ended, "9h1m0s phone p5 Still firing: web stopped reporting"))
@@ -480,7 +480,7 @@ func TestFR_ALERT_06_4_D3_AckStopsRemindersButNotTheRecovery(t *testing.T) {
 	want(t, "messages", s.sent(), []string{"30s phone p5 web stopped reporting", "10h0m30s phone p3 Recovered: web stopped reporting"})
 	want(t, "timeline", s.timeline(incident), []string{"notified: Alert sent to phone", "notified: Recovery sent to phone"})
 	body := s.net.received()[1].body
-	if !strings.Contains(body, "Recovered after 10h 0m") || strings.Contains(body, "Severity") || strings.Contains(body, "provider console") {
+	if !strings.Contains(body, "Recovered, the alert was open for 10h 0m") || strings.Contains(body, "Severity") || strings.Contains(body, "provider console") {
 		t.Fatal(body)
 	}
 }
@@ -589,7 +589,7 @@ func TestFR_ALERT_06_D2_AReopenedIncidentOnlyGoesOnBeingReminded(t *testing.T) {
 	s.elapse(5*time.Hour, 15*time.Second)
 	s.recover(incident)
 	s.elapse(time.Minute, time.Second)
-	if got := s.net.received(); !strings.Contains(got[len(got)-1].body, "Recovered after 5h 0m") {
+	if got := s.net.received(); !strings.Contains(got[len(got)-1].body, "Recovered, the alert was open for 5h 0m") {
 		t.Fatal(got)
 	}
 	want(t, "messages", s.sent(), []string{"30s phone p5 web stopped reporting", "1m30s phone p3 Recovered: web stopped reporting",
@@ -833,7 +833,7 @@ func TestFR_ALERT_06_ASuppressedAlertIsNotQueuedUntilItIsNoMore(t *testing.T) {
 	want(t, "nothing queued", s.queue(), nil)
 	s.muted.all = false
 	s.elapse(time.Minute, 15*time.Second)
-	want(t, "messages", s.sent(), []string{"1h0m30s phone p5 Mute ended: web stopped reporting"})
+	want(t, "messages", s.sent(), []string{"1h0m30s phone p5 Still firing, maintenance ended: web stopped reporting"})
 	if body := s.net.received()[0].body; !strings.Contains(body, "Duration: 1h 0m") {
 		t.Fatal("how long it has been firing", body)
 	}
@@ -932,7 +932,7 @@ func TestFR_NOTIF_05_L7_8_TheMessageSaysWhatWhereAndHowBadAndLinksTheIncident(t 
 	link := "https://hub.example/#/incidents/" + incident
 	want(t, "bodies", []string{s.net.received()[0].body, s.net.received()[1].body}, []string{
 		"Host: web\nSeverity: warning\n" + link + "\n\nValue: 91.5% (threshold 90%)\n\n- Delete old logs",
-		"Host: web\n" + link + "\n\nRecovered after 1m"})
+		"Host: web\n" + link + "\n\nRecovered, the alert was open for 1m"})
 }
 
 func TestFR_NOTIF_05_ValuesCarryTheirUnit(t *testing.T) {
@@ -1039,7 +1039,7 @@ func TestFR_ALERT_06_D2_AnIncidentReopenedBeforeItWasEverToldSendsNoFiring(t *te
 	s.reopenIncident(incident)
 	s.muted.all = false
 	s.elapse(time.Hour, 15*time.Second)
-	want(t, "messages", s.sent(), []string{"30s phone p5 Mute ended: web stopped reporting"})
+	want(t, "messages", s.sent(), []string{"30s phone p5 Still firing, maintenance ended: web stopped reporting"})
 	s.elapse(4*time.Hour, 15*time.Second)
 	want(t, "messages", s.sent()[1:], []string{"4h1m0s phone p5 Still firing: web stopped reporting"})
 }
