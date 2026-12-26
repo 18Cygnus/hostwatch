@@ -141,8 +141,9 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 		}
 		v.Reopened[id] = at
 		return nil
-	}, `SELECT i.id, e.ts FROM incidents i JOIN incident_events e ON e.incident_id = i.id AND e.type = 'reopened'
-		WHERE (i.status IN ('open', 'ack') OR i.manual_latch = 1) AND i.reopened_count > 0 ORDER BY e.rowid`); err != nil {
+	}, `SELECT i.id, e.ts FROM incidents i CROSS JOIN incident_events e ON e.incident_id = i.id AND e.type = 'reopened'
+		WHERE i.id IN (SELECT id FROM incidents WHERE status IN ('open', 'ack') UNION ALL SELECT id FROM incidents WHERE manual_latch = 1 AND dedup_key > '')
+			AND i.reopened_count > 0 ORDER BY e.rowid`); err != nil {
 		return v, err
 	}
 	v.MutedRules = map[string]bool{}
