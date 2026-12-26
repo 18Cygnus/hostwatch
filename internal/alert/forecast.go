@@ -195,13 +195,13 @@ func (e *Engine) FullIn(hostID, mount string) *int64 {
 	return nil
 }
 
-func (p *DiskForecastParams) judge(f Fill, open bool) verdict {
+func (p *DiskForecastParams) judge(f Fill, raised bool) verdict {
 	horizon, clearAt := time.Duration(p.HorizonSeconds)*time.Second, time.Duration(p.ClearHorizonSeconds)*time.Second
 	cleared := f.UsedPct < float64(p.MinUsedPct-clearMargin)
 	switch {
 	case f.Full || !f.Stale && f.Trusted && f.Growing && f.UsedPct > float64(p.MinUsedPct) && f.Left <= horizon:
 		return breach
-	case f.Stale && open && cleared:
+	case f.Stale && raised && cleared:
 		return calm
 	case f.Stale:
 		return noData

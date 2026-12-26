@@ -286,7 +286,7 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, active *readmodel.
 		}
 		fill.read(s.disk)
 		m.fill = fill
-		return params.judge(fill, active != nil), &m.fill.UsedPct
+		return params.judge(fill, m.raised), &m.fill.UsedPct
 	case *CheckFailingParams:
 		switch {
 		case !s.check.Ran:

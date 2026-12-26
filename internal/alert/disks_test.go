@@ -296,3 +296,21 @@ func TestFR_ALERT_05_L10_1_AServerWithNothingToJudgeStillSaysNoData(t *testing.T
 		}
 	}
 }
+
+func TestFR_INC_02_L10_1_ADiskResolvedByHandAndCleanedAlertsAgainBeforeItHasSixtyPoints(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.filling("a", 30, 0)
+	w.history(h, "/data", 360, func(float64) float64 { return 100 })
+	w.wait(8 * time.Minute)
+	w.resolve("disk_will_fill", "a")
+	w.want("SELECT manual_latch FROM incidents", "1")
+	w.metric("DELETE FROM host_disks_1m")
+	w.restart()
+	h.extra["/data"] = 40
+	w.wait(20 * time.Minute)
+	h.extra["/data"] = 100
+	w.wait(10 * time.Minute)
+	w.want(diskRows, "/data resolved manual", "/data open -")
+}
