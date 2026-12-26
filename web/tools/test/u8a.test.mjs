@@ -156,13 +156,13 @@ test('FR_BACKUP_06 U8a_3 Back up now shows that a backup runs, until it is done'
 });
 
 test('FR_BACKUP_03 U8a_3 a backup started elsewhere is shown as running, after a reload and in another tab', async (t) => {
-  const a = await open(t, { runs: [run('2', { status: 'running', finished_at: null, downloadable: false }), run('1')] });
+  const a = await open(t, { runs: [run('2', { status: 'running', started_at: at(-1000), finished_at: null, downloadable: false }), run('1')] });
   assert.equal(a.$('[data-act=bkrun]').getAttribute('aria-busy'), 'true');
   assert.match(a.said(), /Backing up now\./);
   a.hub.runs = [run('1')];
   a.changed();
   await until(() => a.$('[data-act=bkrun]').getAttribute('aria-busy') === 'false', 'idle again');
-  a.hub.runs = [run('3', { status: 'running', finished_at: null, downloadable: false }), run('1')];
+  a.hub.runs = [run('3', { status: 'running', started_at: at(-1000), finished_at: null, downloadable: false }), run('1')];
   await until(() => a.$('[data-act=bkrun]').getAttribute('aria-busy') === 'true', 'found by polling, no event', 8000);
 });
 
@@ -432,4 +432,14 @@ test('FR_BACKUP_09 U8a_14 a backup dated in the future, from a clock that ran ah
   a.hub.runs = [run('4', { started_at: at(HOUR / 2), finished_at: at(HOUR / 2) })];
   a.changed();
   await until(() => /Last backup finished/.test(a.said()), 'under an hour ahead is the hub and this browser disagreeing');
+});
+
+test('FR_BACKUP_03 U8a_15 a backup that has run for over an hour is a warning with a step', async (t) => {
+  const stuck = run('2', { status: 'running', started_at: at(-72 * HOUR), finished_at: null, downloadable: false });
+  const a = await open(t, { runs: [stuck, run('1', { started_at: at(-96 * HOUR), finished_at: at(-96 * HOUR) })] });
+  assert.match(a.said(), /A backup started on .* and has not finished\..*disk or network share of the backup folder.*restart the hub\..*Last backup finished on/);
+  assert.ok(a.$('.bk-state .si.warn'));
+  a.hub.runs[0].started_at = at(-HOUR / 2);
+  a.changed();
+  await until(() => /Backing up now\./.test(a.said()), 'half an hour is still running');
 });

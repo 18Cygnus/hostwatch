@@ -1,6 +1,7 @@
 const ARCHIVES_SHOWN = 10;
 const VERIFY_WAIT_MS = 600000;
 const CLOCK_SLACK_MS = 3600000;
+const BACKUP_STUCK_MS = 3600000;
 const MADE = {scheduled: ['Scheduled', 'on schedule'], manual: ['Manual', 'by hand'], pre_upgrade: ['Before upgrade', 'before an upgrade']};
 const BACKUP_FAILURES = {
   folder_missing: ['the backup folder is missing', 'Connect its disk, restart the hub, then press Back up now.'],
@@ -45,8 +46,10 @@ function backupState(){
   const {settings} = BK.data, runs = BK.data.runs.filter(r => Date.parse(r.started_at) <= hubNow() + CLOCK_SLACK_MS), ahead = runs.length < BK.data.runs.length;
   const [latest] = runs, good = runs.find(r => r.status === 'ok');
   const last = good ? `Last backup finished ${backupSaid(good.finished_at)}.` : '';
+  const wrong = (say, step, more) => ({icon: ICON.warn, say, step, more}), running = runs.find(r => r.status === 'running');
+  if (running && hubNow() - Date.parse(running.started_at) > BACKUP_STUCK_MS) return wrong(`A backup started ${backupSaid(running.started_at)} and has not finished.`,
+    'Does the disk or network share of the backup folder answer? Connect it again. If this stays, restart the hub.', last);
   if (backupRunning()) return {icon: waitIcon, say: 'Backing up now.', more: last || 'This is the first backup.'};
-  const wrong = (say, step, more) => ({icon: ICON.warn, say, step, more});
   if (latest?.status === 'failed'){
     const [why, step] = BACKUP_FAILURES[latest.error] ?? ['', 'Press Back up now. If it fails again, read the hub log.'];
     return wrong(why ? `Last backup failed: ${why}.` : 'Last backup failed.', step,
