@@ -52,3 +52,22 @@ func TestFR_INC_01_AMetricIncidentHasNoStartToKeep(t *testing.T) {
 	w.wait(10 * time.Minute)
 	w.want("SELECT meta_json FROM incident_events WHERE type = 'opened'", "{}")
 }
+
+func TestFR_INC_01_AReopenedIncidentIsTimedFromWhenItWasReopened(t *testing.T) {
+	w := newWorld(t)
+	w.only("host_offline")
+	h := w.host("a")
+	h.up = true
+	w.wait(5 * time.Minute)
+	h.up = false
+	w.wait(10 * time.Minute)
+	w.resolve("host_offline", "a")
+	w.wait(time.Minute)
+	w.reopen("host_offline", "a")
+	w.exec("UPDATE incidents SET reopened_count = 1")
+	w.exec("INSERT INTO incident_events (id, incident_id, ts, type, text) SELECT 'iev_' || substr(id, 5), id, ?, 'reopened', 'Reopened' FROM incidents", w.clock.Now().Unix())
+	w.wait(2 * time.Minute)
+	h.up, h.due = true, w.clock.Elapsed()
+	w.wait(5 * time.Minute)
+	w.want("SELECT text FROM incident_events WHERE type = 'recovered'", "Recovered. The alert was open for 2m 16s")
+}

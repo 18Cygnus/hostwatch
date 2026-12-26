@@ -304,3 +304,63 @@ func TestFR_NOTIF_07_TheDigestNamesTheHostOfAnAlertThatOnlyLooksLikeIt(t *testin
 		}
 	}
 }
+
+func TestFR_ALERT_09_AWindowIsNotSaidToHaveEndedForAnAlertThatIsNewOrWasMuted(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		join  func(*sender)
+		title string
+	}{
+		"muted": {func(s *sender) {
+			s.silence(time.Hour, storeconfig.Silence{IncidentID: s.fire(diskFull, "web", "web disk full")})
+			s.minutes(61)
+		}, "Still firing: 2 alerts on web: web stopped reporting (mute ended)"},
+		"new": {func(s *sender) {
+			s.minutes(60)
+			s.fire(diskFull, "web", "web disk full")
+			s.minutes(1)
+		}, "2 alerts on web: web stopped reporting"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newMuteSender(t)
+			now := s.clock.Now()
+			s.plan(storeconfig.Window{Kind: "once", StartsAt: now.Unix(), EndsAt: now.Add(time.Hour).Unix(), Affects: `{"rules":["` + hostOffline + `"],"hosts":"*"}`})
+			s.fire(hostOffline, "web", "web stopped reporting")
+			c.join(s)
+			want(t, "messages", titlesOf(s.sent()), []string{c.title})
+		})
+	}
+}
+
+func TestFR_NOTIF_07_TheDigestLeavesOutTheValueAndTheCountOfWhenTheAlertWasQueued(t *testing.T) {
+	t.Parallel()
+	s := newQuietSender(t)
+	disk := s.fire(diskFull, "web", "web disk at 91%")
+	s.watches("disk", disk)
+	check := s.fire(checkFails, "", "shop is failing")
+	s.config("UPDATE incidents SET lede = 'shop.example: no answer in time, 2 checks in a row.' WHERE id = ?", check)
+	s.config("UPDATE alert_rules SET urgency = 'today' WHERE id = ?", checkFails)
+	s.metrics("DELETE FROM notification_outbox")
+	s.config("DELETE FROM incident_events")
+	s.config("UPDATE incidents SET next_repeat_at = NULL")
+	s.minutes(1)
+	want(t, "queued", s.rows(s.db.Metrics, "SELECT payload_json ->> '$.alerts[0].value' IS NOT NULL OR instr(payload_json, 'in a row') > 0 FROM notification_outbox"), []string{"1", "1"})
+	s.until(8*time.Hour + 2*time.Minute)
+	body := s.last(t).body
+	if strings.Contains(body, "Value") || strings.Contains(body, "in a row") || !strings.Contains(body, "shop.example: no answer in time.\n") {
+		t.Fatal(body)
+	}
+}
+
+func TestFR_ALERT_08_AMuteTakenBackAfterTheClockWentBackIsStillAMute(t *testing.T) {
+	t.Parallel()
+	s := newMuteSender(t)
+	s.fire(hostOffline, "web", "web stopped reporting")
+	s.minutes(6)
+	id := s.silence(4*time.Hour, storeconfig.Silence{RuleID: hostOffline})
+	s.minutes(1)
+	s.clock.jump(-time.Hour)
+	s.unmute(id)
+	s.minutes(6)
+	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting", "Still firing: web stopped reporting (mute ended)"})
+}

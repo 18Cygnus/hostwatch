@@ -144,7 +144,7 @@ func Notifiables(ctx context.Context, tx *sqlitex.Tx, now time.Time, recoveredAf
 			i.reopened_count = 0 AND i.notify_count = 0 AND i.held_since IS NULL AND NOT EXISTS (SELECT 1 FROM incident_events e
 				WHERE e.incident_id = i.id AND (e.type IN ('notified', 'repeated') OR (e.type = 'notification_failed' OR e.text = ?4)
 					AND e.ts > coalesce((SELECT restored_at FROM hub_settings), 0))),
-			coalesce((SELECT max(min(s.ends_at, coalesce(s.ended_at, s.ends_at))) FROM silences s WHERE i.held_since IS NOT NULL
+			coalesce((SELECT max(iif(s.ended_at >= s.starts_at, min(s.ends_at, s.ended_at), s.ends_at)) FROM silences s WHERE i.held_since IS NOT NULL
 				AND coalesce(s.incident_id, i.id) = i.id AND coalesce(s.rule_id, i.rule_id) IS i.rule_id AND coalesce(s.host_id, i.host_id) IS i.host_id), 0),
 			(SELECT json_group_array(c.id) FROM alert_rule_channels a JOIN notification_channels c ON c.id = a.channel_id
 				WHERE a.rule_id = i.rule_id AND c.enabled),
