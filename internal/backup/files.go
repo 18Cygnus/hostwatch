@@ -260,8 +260,14 @@ func (s *Service) checkFolder(ctx context.Context, folder, configDir string, loo
 	if err := errors.Join(probe.Close(), os.Remove(probe.Name())); err != nil {
 		return unwritable
 	}
+	claim := fresh
+	if !fresh {
+		if claim, err = s.unused(ctx, dir); err != nil {
+			return "The folder cannot be checked."
+		}
+	}
 	var other unmarked
-	switch err := s.mark(ctx, dir, fresh); {
+	switch err := s.mark(ctx, dir, claim); {
 	case errors.As(err, &other):
 		return "Cannot be used, " + other.Error() + "."
 	case err != nil:

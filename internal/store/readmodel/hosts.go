@@ -32,6 +32,7 @@ type Disk struct {
 	TotalBytes int64   `json:"total_bytes"`
 	UsedBytes  int64   `json:"used_bytes"`
 	UsedPct    float64 `json:"used_pct"`
+	FullIn     *int64  `json:"full_in_seconds"`
 }
 
 type Latest struct {
@@ -210,7 +211,7 @@ func Hosts(ctx context.Context, tx *sqlitex.Tx, id string, now time.Time) ([]*Ho
 	return out, err
 }
 
-func Disks(ctx context.Context, tx *sqlitex.Tx, hosts []*Host) error {
+func Disks(ctx context.Context, tx *sqlitex.Tx, hosts []*Host, fullIn func(hostID, mount string) *int64) error {
 	latest, minutes := map[string]*Latest{}, map[string]int64{}
 	for _, h := range hosts {
 		if h.Latest != nil {
@@ -228,6 +229,7 @@ func Disks(ctx context.Context, tx *sqlitex.Tx, hosts []*Host) error {
 		if err := rows.Scan(&hostID, &d.Mount, &d.UsedBytes, &d.TotalBytes, &d.UsedPct); err != nil {
 			return err
 		}
+		d.FullIn = fullIn(hostID, d.Mount)
 		latest[hostID].Disks = append(latest[hostID].Disks, d)
 		return nil
 	}, `WITH RECURSIVE m(host, minute, mount) AS (

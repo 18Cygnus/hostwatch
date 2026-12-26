@@ -1,7 +1,6 @@
 package backup
 
 import (
-	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -19,8 +18,9 @@ func TestFR_BACKUP_07_V9_AnUpgradeThatWaitsForItsFolderSaysSo(t *testing.T) {
 	disk := t.TempDir()
 	w.into(disk)
 	w.stop()
-	mark := filepath.Join(disk, ".hostwatch")
-	w.must(syscall.Mkfifo(mark, 0o600))
+	real, answers := syncFile, make(chan struct{})
+	defer func() { syncFile = real }()
+	syncFile = func(f *os.File) error { <-answers; return real(f) }
 	done := make(chan error, 1)
 	log := &text{}
 	go func() { done <- upgrade(t, w.data, log, newer(t, addTable)) }()
@@ -28,10 +28,7 @@ func TestFR_BACKUP_07_V9_AnUpgradeThatWaitsForItsFolderSaysSo(t *testing.T) {
 	for deadline := time.Now().Add(5 * time.Second); said() < 2 && time.Now().Before(deadline); time.Sleep(time.Millisecond) {
 	}
 	heard := said()
-	disks, err := os.OpenFile(mark, os.O_WRONLY, 0)
-	w.must(err)
-	_, err = disks.WriteString("00112233\n")
-	w.must(errors.Join(err, disks.Close()))
+	close(answers)
 	w.must(<-done)
 	if heard < 2 || !strings.Contains(log.String(), "folder="+disk) {
 		t.Fatal(heard, log)

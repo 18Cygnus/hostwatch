@@ -139,7 +139,7 @@ rm headers login
 
 The last command shows the backup just made: `"status":"ok"` means it is on the other disk. Run it again after the next restart of the hub.
 
-The hub puts a small file named `.hostwatch` in the folder. It names the hubs that use the folder. With the disk unplugged the file is not there, and the backup fails with `folder_missing` instead of filling the system disk. Leave the file where it is.
+Connect the disk before you save the folder. The hub then puts an empty file in it, `.hostwatch-` and 8 characters that name this hub. With the disk unplugged the file is not there, and the backup fails with `folder_missing` instead of filling the system disk. Leave the file where it is.
 
 ## Restoring a copy
 
@@ -227,6 +227,38 @@ What you see on the service:
 | The service or the URL is at fault | No calls arrive, or it rejects them | A banner says the heartbeat URL is not answering |
 
 With Docker the cut line in particular is something the hub cannot see by itself: the container keeps its default route. The heartbeat is the signal you have, and it is meant to stop then.
+
+## Disk will fill
+
+The **Disk will fill** rule wakes you in two cases:
+
+- a mount keeps growing, is more than 70 % used and will be full within 4 hours;
+- a mount has almost no space left: 1 % or less, and at most 1 GiB.
+
+A mount is one disk or volume of a server, named by the folder it appears at, such as `/` or `/data`.
+
+The forecast is a straight line through the last 6 hours and needs an hour of readings. A full disk is reported without waiting for them. On Linux a full disk can show about 95 % used, because some space is kept for root; the alert takes this into account.
+
+### A large nightly job can set it off
+
+A backup or another job that takes more than about a quarter of the disk and runs for an hour or longer looks like a disk that is filling up, so it can wake you every night. Open **Alert rules** (on a phone it is under **More**), choose **Disk will fill** and either:
+
+- raise the number in **only once it is above**, to more than the disk reaches during the job; or
+- choose **Tell me today** or **Just log it** instead of **Wake me up**.
+
+Both change the rule for every server it watches.
+
+### Other limits
+
+- A disk that was quiet and starts to grow is reported later than 4 hours ahead: about 2 hours at 10 % an hour, minutes at 40 % an hour or more. **Disk almost full** (90 %) stays on for this.
+- After a large clean-up there can be no forecast for up to 6 hours.
+- On a server added a short while ago, a cycle longer than the readings (a log rotated every few hours) looks like growth.
+- A disk that grows in steps, for example once an hour, may never alert if the rule waits longer than 20 minutes.
+- If a mount with an open alert can no longer be read, because it was unmounted or hangs, the alert stays open until the mount is read again or you press **Mark resolved**.
+- After the hub restarts, a mount that was removed in the last 6 hours and was at least half full also counts as unreadable, so an open alert for another mount of that server may recover only when those 6 hours are over.
+- On a server with more than 16 mounts, a disk you have cleaned can drop out of what the agent reports, and its alert then stays open until you press **Mark resolved**.
+- A disk that is often unreadable, such as a network disk that stalls, may never open an alert.
+- A server has one **Disk will fill** alert at a time, for the mount that fills first. While it is open, a second mount sends no message of its own. After **Mark resolved** the rule stays quiet for that server until none of its mounts is a problem, and for an unmounted disk that can take 6 hours. **Disk almost full** works the same way, so look at the other mounts before you press it.
 
 ## Ping checks
 

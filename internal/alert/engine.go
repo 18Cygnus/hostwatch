@@ -77,6 +77,7 @@ type pair struct {
 	failBase, passBase                   int
 	check, baselined, held, awaitingHost bool
 	countedEval                          uint64
+	fill                                 Fill
 }
 
 type Engine struct {
@@ -96,6 +97,8 @@ type Engine struct {
 	resumed    map[string]time.Duration
 	conditions map[string]condition
 	touched    map[string]bool
+	forecasts  map[string]forecasted
+	spaces     map[string]pushed
 
 	startAt, tickAt, graceEnd time.Duration
 	before                    time.Duration
@@ -112,7 +115,7 @@ type Engine struct {
 func New(db *sqlitex.DB, c clock.Clock, t clock.Timers, publish func(string, any), log *slog.Logger) *Engine {
 	e := &Engine{Notify: func() {}, Beat: func() {}, db: db, clock: c, timers: t, send: publish, log: log, wake: make(chan struct{}, 1),
 		poked: map[string]*proto.Sample{}, checked: map[string]bool{}, reset: map[string]bool{}, resumed: map[string]time.Duration{}, conditions: map[string]condition{}, touched: map[string]bool{},
-		hosts: map[string]hostMemory{}, pairs: map[pairKey]pair{}}
+		hosts: map[string]hostMemory{}, pairs: map[pairKey]pair{}, forecasts: map[string]forecasted{}, spaces: map[string]pushed{}}
 	e.restart(t.Elapsed(), c.Now().Round(0))
 	return e
 }
@@ -159,6 +162,9 @@ func (e *Engine) Poke(hostID string, newest *proto.Sample) {
 	e.mu.Lock()
 	if newest != nil || e.poked[hostID] == nil {
 		e.poked[hostID] = newest
+	}
+	if newest != nil {
+		e.spaces[hostID] = pushed{e.timers.Elapsed(), spaces(newest, e.spaces[hostID].mounts)}
 	}
 	e.mu.Unlock()
 	e.Wake()
@@ -308,6 +314,9 @@ func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 func (e *Engine) restart(now time.Duration, wall time.Time) {
 	e.startAt, e.tickAt, e.tickWall, e.graceDue, e.restarted = now, now, wall, true, true
 	clear(e.pairs)
+	e.mu.Lock()
+	clear(e.forecasts)
+	e.mu.Unlock()
 	for id, h := range e.hosts {
 		h.eval, h.latest = 0, nil
 		e.hosts[id] = h
@@ -425,7 +434,6 @@ func (e *Engine) report(p *pass) error {
 	for _, r := range p.rules {
 		c := condition{off: !r.Enabled}
 		if r.Enabled && r.Params != nil {
-			_, c.noData = r.Params.(*DiskForecastParams)
 			for key, m := range e.pairs {
 				if key.rule == r.ID {
 					c.pending = c.pending || m.pending

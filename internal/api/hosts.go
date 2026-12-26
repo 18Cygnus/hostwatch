@@ -60,7 +60,7 @@ func (v inventory) listHosts(w http.ResponseWriter, r *http.Request) error {
 		if out, err = paginate(r, hosts, order); err != nil {
 			return err
 		}
-		return readmodel.Disks(r.Context(), tx, out.Items)
+		return readmodel.Disks(r.Context(), tx, out.Items, v.engine.FullIn)
 	})
 	if err != nil {
 		return err
@@ -96,7 +96,7 @@ func (v inventory) sendHost(w http.ResponseWriter, r *http.Request) error {
 		if len(hosts) == 0 {
 			return storeconfig.ErrNotFound
 		}
-		return readmodel.Disks(r.Context(), tx, hosts)
+		return readmodel.Disks(r.Context(), tx, hosts, v.engine.FullIn)
 	})
 	if err != nil {
 		return err
