@@ -134,11 +134,12 @@ function copyState(){
   const old = hub?.backup?.stale && (!copy || hubNow() - Date.parse(copy.finished_at) > settings.stale_after_hours * 3600000), stale = old && onlyS3Stale(hub);
   const [why, step] = S3_FAILURES[failed || retention.replace('access_denied', 'delete_denied')] ?? S3_FAILURES.failed;
   if (failed || stale){
+    const advice = failed ? step : 'Press Back up now. If no copy follows, read the hub log.';
     const when = failed && said.startsWith('s3_') && !retention ? `Tried ${backupSaid(settings.last_error_at)}. ` : '';
     const next = waits ? ' Until then nothing is copied.' : !failed || !tried.downloadable || S3_FAILURES[failed] === S3_DAMAGED ? '' : ' The hub tries again on its own.';
     return {icon: ICON.warn, more: `${when}${last || 'No copy has reached S3 yet.'}${next}`,
       say: stale ? `No backup has reached S3 for more than ${settings.stale_after_hours} hours${failed ? `: ${why}` : ''}.` : waits ? 'The S3 secret has to be entered again.' : `The copy to S3 failed: ${why}.`,
-      step: failed ? step : 'Press Back up now. If no copy follows, read the hub log.'};
+      step: backupRunning() && /back up now/i.test(advice) ? '' : advice};
   }
   if (!copy) return {icon: waitIcon, say: 'No copy in S3 yet.', more: pastRuns().some(r => r.status === 'ok') ? 'The hub copies the newest backup, then each one after it.' : 'The first backup is copied after it is made.'};
   if (retention) return {icon: ICON.warn, say: last, step: `Old copies could not be removed from S3: ${why}. ${step}`, more: 'The hub tries again after the next copy.'};
@@ -215,14 +216,14 @@ function backupHeadHTML(){
 function drawBackups(view){
   if (!offers('backups') || !BK.data) return setHTML(view, backupsInsteadHTML());
   if (!view.querySelector('.bk')) setHTML(view, html`<div class="settings bk"><div class="set-wrap">${Object.keys(BACKUP_PARTS).map(id => html`<div id="${id}"></div>`)}</div></div>`);
-  const say = document.getElementById('bk-say'), kept = backupRunning() ? say.offsetHeight : 0;
+  const held = ['bk-say', 'bk-s3'].map(id => document.getElementById(id)).map(box => [box, backupRunning() ? box.offsetHeight : 0]);
   for (const [id, part] of Object.entries(BACKUP_PARTS)){
     const box = document.getElementById(id), next = part();
     if (BK.drawn.get(box) === String(next)) continue;
     BK.drawn.set(box, String(next));
     setHTML(box, next);
   }
-  say.style.minHeight = kept ? `${kept}px` : '';
+  for (const [box, kept] of held) box.style.minHeight = kept ? `${kept}px` : '';
 }
 function patchBackups(){
   const view = document.getElementById('view');

@@ -328,3 +328,21 @@ test('FR_BACKUP_05 U8b_K3 a delete the storage refuses is not answered with a ne
   assert.match(copy(a), /Old copies could not be removed from S3: the storage refused to delete them\. Let the key delete in this bucket\./);
   assert.doesNotMatch(copy(a), /key ID|Switch S3 on again/);
 });
+
+test('FR_BACKUP_05 U8b_K3 Press Back up now is not said while a backup runs', async (t) => {
+  const a = await open(t, { settings: on, stale: true, runs: [run('1')] });
+  await until(() => /Press Back up now\./.test(copy(a)), () => copy(a));
+  a.hub.runs = [run('2', { status: 'running', started_at: at(-1000), finished_at: null, downloadable: false }), run('1')];
+  a.changed();
+  await until(() => /Backing up now\./.test(a.said()) && !/Back up now/i.test(copy(a)), () => copy(a));
+  assert.match(copy(a), /^No backup has reached S3 for more than 36 hours\./);
+  a.hub.stale = false;
+  a.hub.backup = { ...a.hub.backup, ...lastError('s3_archive_damaged') };
+  a.hub.runs = [a.hub.runs[0], run('1', { s3_status: 'failed', error: 'verify_failed' })];
+  a.changed();
+  await until(() => /newest backup on the hub is damaged/.test(copy(a)), () => copy(a));
+  assert.doesNotMatch(copy(a), /Back up now/i);
+  a.hub.runs = a.hub.runs.slice(1);
+  a.changed();
+  await until(() => /then press Back up now to make a new one\./.test(copy(a)), () => copy(a));
+});
