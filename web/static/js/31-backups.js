@@ -78,7 +78,7 @@ function backupStateHTML(){
 
 function archiveNoteHTML(r){
   const trouble = (icon, text, tone = '') => html`<span class="a-r1 ${tone}">${icon}<b>${text}</b></span>`;
-  if (r.status === 'failed') return trouble(ICON.crit, `Failed: ${BACKUP_FAILURES[r.error]?.[0] ?? 'see the hub log'}`, 'bad');
+  if (r.status === 'failed') return trouble(ICON.crit, `Failed${r.times > 1 ? ` ${r.times} times in a row` : ''}: ${BACKUP_FAILURES[r.error]?.[0] ?? 'see the hub log'}`, 'bad');
   if (!r.downloadable) return trouble(ICON.warn, 'File is missing');
   const refused = BK.refused.get(r.id);
   if (refused) return trouble(ICON.warn, refused[0].toUpperCase() + refused.slice(1));
@@ -92,7 +92,15 @@ function archiveHTML(r){
     <div>${r.status === 'ok' && r.downloadable ? html`<button class="ghost btn a-test" data-act="bkverify" data-arg="${r.id}" aria-label="Verify the backup of ${at}" ${busy(checking)}>${checking ? 'Checking…' : 'Verify'}</button><button class="ghost btn a-test" data-act="bkget" data-arg="${r.id}" aria-label="Download the backup of ${at}" ${busy(BK.fetching.has(r.id))}>Download</button>` : ''}</div></div>`;
 }
 function archivesHTML(){
-  const list = BK.data.runs.filter(r => r.status !== 'running' && !r.local_deleted_at);
+  const list = [];
+  let streak;
+  for (const r of BK.data.runs){
+    if (r.status === 'running') continue;
+    if (r.status === 'failed' && streak?.error === r.error){ streak.times++; continue; }
+    const row = {...r, times: 1};
+    streak = r.status === 'failed' ? row : undefined;
+    if (!r.local_deleted_at) list.push(row);
+  }
   return html`<section class="set-sec"><h2>Archives</h2>
     <p class="mu bk-note">An archive holds email addresses and password hashes, so keep downloads private. The hub allows 5 downloads an hour.</p>
     ${list.length ? list.slice(0, BK.all ? list.length : ARCHIVES_SHOWN).map(archiveHTML) : html`<p class="mu a-none">No archives yet.</p>`}

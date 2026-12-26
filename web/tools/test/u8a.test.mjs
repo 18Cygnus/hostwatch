@@ -508,3 +508,16 @@ test('FR_BACKUP_09 U8a_20 the last good one is one that can still be used', asyn
   a.changed();
   await until(() => /newest backup is missing\..*The last good one finished on /.test(a.said()), a.said);
 });
+
+test('FR_BACKUP_09 U8a_21 nights of the same failure are one row, so the good archives stay in sight', async (t) => {
+  const nights = Array.from({ length: 12 }, (_, i) => failed(`f${i}`, 'disk_full', { started_at: at(-(i + 1) * HOUR) }));
+  const a = await open(t, { runs: [...nights, failed('other', 'interrupted', { started_at: at(-20 * HOUR) }), run('1', { started_at: at(-30 * HOUR), finished_at: at(-30 * HOUR) })] });
+  assert.deepEqual(a.all('.bk-row').map((r) => r.dataset.id), ['bkp_f0', 'bkp_other', 'bkp_1']);
+  assert.match(a.row('f0'), /Failed 12 times in a row: the disk is full/);
+  assert.match(a.row('other'), /Failed: the hub stopped/);
+  a.hub.runs = [failed('new', 'disk_full', { started_at: at(-HOUR) }), run('gone', { downloadable: false, local_deleted_at: at(), started_at: at(-30 * HOUR) }), failed('old', 'disk_full', { started_at: at(-60 * HOUR) })];
+  a.changed();
+  await until(() => a.$('.bk-row[data-id=bkp_new]'), 'the new list');
+  assert.deepEqual(a.all('.bk-row').map((r) => r.dataset.id), ['bkp_new', 'bkp_old'], 'a removed success between them ends the row of failures');
+  assert.doesNotMatch(a.row('new'), /times in a row/);
+});
