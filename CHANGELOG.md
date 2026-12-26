@@ -4,19 +4,66 @@
 
 - Backups: once set up, the hub copies its configuration database every night at 03:00 (in the hub's time zone) into `backups/` in the data folder and keeps the newest 14 nightly ones, and 14 of the others apart from them. It also makes one before an upgrade that changes the database, and does not upgrade when that backup fails. The master key is not in a backup, and there is no restore command yet.
 - Backups through the API: list them, back up now, check an archive, download it (signed-in admin only) and change the settings. The Backups page is not in this version yet, and neither is copying to S3.
-- With the hub stopped, `hw user reset-password` sets a new password for an account, `hw user create-admin` makes an admin, and `hw public-url set` puts a mistyped public URL right. See “Lost the password” in `docs/deploy/hub.md`.
-- The API can invite people as admin or viewer, list and change accounts, and switch one off (`/api/v1/invites`, `/api/v1/users`, `/api/v1/admin/api-tokens`). Switching someone off ends their sessions and API tokens. An admin who is switched off or made a viewer also loses the invites and enrollment tokens they made.
-- An invite link opens a page where the invited person chooses a name and a password and is signed in.
-- Uptime checks: the hub asks a website (HTTP and HTTPS), a TCP port or a server (ping) on a schedule, and the Uptime checks page shows uptime over 24 hours, 7 and 90 days, response times, certificate expiry and a Run now button.
-- **Add host** can ping the new host from the hub.
-- Ping needs the permission to open ping sockets. **Updating a hub with systemd:** run once on the hub's machine. The hub needs no restart.
+
+## 0.1.0-alpha.2
+
+hostwatch now tells your phone or your chat when a server goes silent, a disk is nearly full or a website stops answering; it still has **no automatic backups or restore, no mute and no full Settings screen**.
+
+[Install](https://github.com/18Cygnus/hostwatch/blob/v0.1.0-alpha.2/README.md#install-the-hub) · [Update](https://github.com/18Cygnus/hostwatch/blob/v0.1.0-alpha.2/README.md#update) · [Get your first alert on your phone](https://github.com/18Cygnus/hostwatch/blob/v0.1.0-alpha.2/README.md#get-your-first-alert-on-your-phone)
+
+### Updating from 0.1.0-alpha.1
+
+- You keep your hosts, history and account. No fresh install is needed. Update the hub first. Agents of 0.1.0-alpha.1 keep reporting, and you can update them afterwards.
+- Copy the hub's folders first. Going back to the older version needs that copy.
+- **Hub with systemd:** ping checks need one permission. Run once on the hub's machine:
 
   ```sh
   echo 'net.ipv4.ping_group_range = 0 2147483647' | sudo tee /etc/sysctl.d/60-hostwatch-ping.conf
   sudo sysctl --system
   ```
 
-  **With Docker Compose** the `compose.yaml` of 0.1.0-alpha.1 already has it under `sysctls`. A file you wrote yourself needs `net.ipv4.ping_group_range: "0 2147483647"` there.
+  The `compose.yaml` of 0.1.0-alpha.1 already has it. A Compose file you wrote yourself needs `net.ipv4.ping_group_range: "0 2147483647"` under `sysctls`.
+- **Nothing is sent until you add a channel.** The alert rules start working as soon as the new hub runs, so a server that is already down or a disk that is already full turns up under **Incidents** at once. Adding your first channel connects it to those rules. An incident that was already open then is not announced as new: you hear of it at its next reminder, which can be 4 hours later. Look at **Incidents** after you add the channel.
+- **Your hub keeps a 4 hour reminder** on the rules that wake you. A new install reminds every 30 minutes. To change it, open **Alert rules**, select the rule, press **Edit**, choose under **Remind again** and press **Save rule**. Do this for each rule you want.
+
+### Alerts and incidents
+
+- Ready-made rules are switched on: **Host offline** (no data for 3 minutes), **Uptime check failing** (2 failures in a row), **Disk almost full** (above 90 %), **TLS certificate expiring** (under 14 days), **CPU busy** and **Host rebooted**. The last two only write to the timeline. **RAM running out** is offered switched off.
+- Each rule has a level: **Wake me up**, **Tell me today** or **Just log it**. On **Alert rules** you can change thresholds, the wait, the level, the channels and a runbook, add your own rules, and see what would fire right now.
+- **Incidents** shows what is wrong, since when, with a chart, the runbook as a checklist and a timeline. **Acknowledge** stops the reminders. You can also resolve and reopen.
+- While a server is silent, its other alerts are held back, so one dead server is one message.
+
+### Notifications
+
+- Channels: **ntfy** (an app for your phone), **Telegram**, **Discord**, **Slack** and a **JSON webhook** ([format](https://github.com/18Cygnus/hostwatch/blob/v0.1.0-alpha.2/docs/webhook.md)). Each has a **Send test** button.
+- Alerts of one server are collected into one message. A failed delivery is tried again for about 40 minutes. You get a message when the problem is over.
+- Reminders: until you acknowledge it, a "Wake me up" alert repeats every 30 minutes and a "Tell me today" alert every 4 hours. **Remind again** on a rule offers 15 minutes to 24 hours, or no reminders. A reminder also names the other open alerts of that server at the same level.
+- A message holds host names, measured values, your runbook text and links to your hub. With ntfy.sh, Telegram, Discord or Slack it passes through their servers. An ntfy topic works like a password: whoever knows it can read your alerts.
+
+### Uptime checks
+
+- The hub asks a website (HTTP and HTTPS), a TCP port or a server (ping) on a schedule. **Uptime checks** shows uptime over 24 hours, 7 and 90 days, response times, when the certificate expires, and has **Run now** and **Pause**.
+- **Add host** can ping the new server from the hub.
+- Addresses on your own network are refused until you allow them, see [Checks on your own network](https://github.com/18Cygnus/hostwatch/blob/v0.1.0-alpha.2/docs/deploy/hub.md#checks-on-your-own-network).
+
+### Accounts and command line
+
+- You can invite people as admin or viewer. An invite link opens a page where they choose a password. Invites and account changes are made through the API; there is no screen for them yet.
+- With the hub stopped, `hw user reset-password` sets a new password, `hw user create-admin` makes an admin and `hw public-url set` corrects a mistyped public address. See [Lost the password](https://github.com/18Cygnus/hostwatch/blob/v0.1.0-alpha.2/docs/deploy/hub.md#lost-the-password).
+
+### Also
+
+- Many repairs to small-screen layout and forms.
+
+### Not there yet
+
+- No automatic backups and no restore button. [Copy the two folders yourself](https://github.com/18Cygnus/hostwatch/blob/v0.1.0-alpha.2/docs/deploy/hub.md#backing-up-by-hand).
+- No mute, no maintenance windows and no quiet hours. To stop messages for a rule, switch it off.
+- **Nothing tells you when the hub itself stops.** Watch `https://your-hub/healthz` from somewhere else.
+- No **Disk will fill** forecast. The rule is listed and shows **No data**; **Disk almost full** works.
+- Settings only holds preferences of your browser. No screen for accounts or hub settings.
+- No logs.
+- Releases are not signed. It is still an alpha: a later version may need a fresh install, and this file will say so.
 
 ## 0.1.0-alpha.1
 

@@ -459,3 +459,24 @@ func TestFR_SETUP_03_2_R4_TheRightCodeNeverCountsAgainstItsAddress(t *testing.T)
 		}
 	}
 }
+
+func TestFR_ALERT_06_ARY90_WakeRulesOfANewHubRemindEveryThirtyMinutes(t *testing.T) {
+	w := newSetupWorld(t, "")
+	const rules = "SELECT urgency || ' ' || remind_every_seconds FROM alert_rules GROUP BY urgency, remind_every_seconds ORDER BY 1"
+	if got := strings.Join(w.strings(t, rules), ", "); got != "log 14400, today 14400, wake 14400" {
+		t.Fatal(got)
+	}
+	if r := w.bootstrap(t, "", adminFields(w.code)); r.Code != 201 {
+		t.Fatal(r.Code, r.Body)
+	}
+	if got := strings.Join(w.strings(t, rules), ", "); got != "log 14400, today 14400, wake 1800" {
+		t.Fatal(got)
+	}
+	w.exec(t, "UPDATE alert_rules SET remind_every_seconds = 14400 WHERE urgency = 'wake'")
+	if r := w.bootstrap(t, "", adminFields(w.code)); r.Code != 404 {
+		t.Fatal(r.Code, r.Body)
+	}
+	if got := strings.Join(w.strings(t, rules), ", "); got != "log 14400, today 14400, wake 14400" {
+		t.Fatal("a hub that was set up keeps its intervals:", got)
+	}
+}

@@ -27,9 +27,12 @@ const (
 	certEnds    = "rul_01JFSEED000000000000000005"
 )
 
-type quiet struct{ all bool }
+type quiet struct {
+	all  bool
+	only string
+}
 
-func (q *quiet) Suppressed(string, time.Time) bool { return q.all }
+func (q *quiet) Suppressed(incident string, _ time.Time) bool { return q.all || q.only == incident }
 
 type sender struct {
 	*queueWorld
