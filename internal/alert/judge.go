@@ -122,14 +122,14 @@ func perDisk(r Rule) bool { return seriesOf(r).key == "disk" }
 
 func (e *Engine) eachDisk(r Rule, v readmodel.EngineView, hosts []subject) (out []subject) {
 	for _, s := range hosts {
-		mounts := map[string]*proto.Disk{}
+		mounts, prefix := map[string]*proto.Disk{}, s.key(r.ID)+mountKey
 		if s.host.Latest != nil {
 			for _, d := range e.hosts[s.id].disks {
 				mounts[d.Mount] = &d
 			}
 		}
 		for _, i := range v.Incidents {
-			if mount, ok := strings.CutPrefix(i.Key, s.key(r.ID)+mountKey); ok && mounts[mount] == nil {
+			if mount, ok := strings.CutPrefix(i.Key, prefix); ok && mounts[mount] == nil {
 				mounts[mount] = nil
 			}
 		}
@@ -379,7 +379,7 @@ func (e *Engine) judgeRule(p *pass, r Rule) {
 	}
 	judged := subjects(r, p.view)
 	if perDisk(r) {
-		judged = e.eachDisk(r, p.view, judged)
+		judged = e.eachDisk(r, p.view, slices.DeleteFunc(judged, func(s subject) bool { return !p.includes(s.id, false) }))
 	}
 	for _, s := range judged {
 		p.covered[s.key(r.ID)] = seriesOf(r).key
