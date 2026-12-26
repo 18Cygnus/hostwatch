@@ -1,0 +1,146 @@
+package backup
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/audit"
+	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/secrets"
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+)
+
+const (
+	NoKey    = "missing"
+	OtherKey = "different"
+)
+
+var step = func(string) {}
+
+type RestoreOptions struct {
+	Archive, ConfigDir, DataDir string
+	KeepAPITokens               bool
+	Grace                       *time.Duration
+	Clock                       clock.Clock
+	Lookup                      func(string) (string, bool)
+
+	migrations fs.FS
+}
+
+type Restored struct {
+	Manifest
+	storeconfig.RestoredState
+	Kept, Key  string
+	GraceUntil time.Time
+}
+
+func Restore(ctx context.Context, o RestoreOptions) (r Restored, err error) {
+	key, _, err := secrets.Load(o.ConfigDir, o.Lookup)
+	switch {
+	case errors.Is(err, secrets.ErrNoKey):
+		r.Key = NoKey
+	case err != nil:
+		return r, err
+	}
+	m, size, err := check(ctx, o.Archive)
+	if err != nil {
+		return r, fmt.Errorf("%s: %w", o.Archive, err)
+	}
+	r.Manifest = m
+	if r.Key == "" && m.MasterKeyID != "" && key.ID() != m.MasterKeyID {
+		r.Key = OtherKey
+	}
+
+	lock, err := sqlitex.LockDir(o.DataDir)
+	if err != nil {
+		return r, err
+	}
+	defer lock.Close()
+	staging := filepath.Join(o.DataDir, sqlitex.Staging)
+	if err := os.RemoveAll(staging); err != nil {
+		return r, err
+	}
+	if err := os.Mkdir(staging, 0o700); err != nil {
+		return r, err
+	}
+	defer os.RemoveAll(staging)
+	step("staging")
+
+	staged := filepath.Join(staging, databaseEntry)
+	if err := unpack(ctx, o.Archive, staged, m.SHA256); err != nil {
+		return r, fmt.Errorf("%s: %w", o.Archive, err)
+	}
+	step("unpacked")
+	if err := usable(ctx, staged, m.SchemaVersion, o.migrations); err != nil {
+		return r, fmt.Errorf("%s, made by hostwatch %s: %w", o.Archive, m.AppVersion, err)
+	}
+	step("checked")
+
+	now := o.Clock.Now()
+	change := storeconfig.Restore{Now: now.Unix(), BackupAt: m.CreatedAt.Unix(), ArchiveSize: size, Trigger: m.Trigger, SHA256: m.SHA256,
+		KeepAPITokens: o.KeepAPITokens, Elsewhere: m.DataDir != realPath(o.DataDir)}
+	if o.Grace != nil {
+		change.GraceSeconds = new(int64(*o.Grace / time.Second))
+	}
+	if r.RestoredState, err = prepare(ctx, staging, o.migrations, now, change, m); err != nil {
+		return r, fmt.Errorf("the database in the backup, made by hostwatch %s, could not be made ready: %w", m.AppVersion, err)
+	}
+	step("prepared")
+	r.GraceUntil = now.Add(time.Duration(r.GraceSeconds) * time.Second)
+	r.Kept, err = sqlitex.Replace(ctx, o.DataDir, staged, now)
+	return r, err
+}
+
+func unpack(ctx context.Context, archive, to, want string) error {
+	out, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	hash := sha256.New()
+	if _, _, _, err := read(ctx, archive, io.MultiWriter(out, hash)); err != nil {
+		return err
+	}
+	if hex.EncodeToString(hash.Sum(nil)) != want {
+		return fmt.Errorf("%w: it changed while it was read", errArchive)
+	}
+	return out.Close()
+}
+
+func usable(ctx context.Context, database string, version int, migrations fs.FS) error {
+	if err := sqlitex.CheckSchema(ctx, database, version, migrations); err != nil {
+		return err
+	}
+	got, err := sqlitex.Inspect(ctx, database)
+	if err == nil && got != version {
+		err = fmt.Errorf("%w: the manifest says schema %d, the database has %d", errArchive, version, got)
+	}
+	return err
+}
+
+func prepare(ctx context.Context, dir string, migrations fs.FS, now time.Time, change storeconfig.Restore, m Manifest) (state storeconfig.RestoredState, err error) {
+	db, err := sqlitex.Open(ctx, sqlitex.Options{Dir: dir, Migrations: migrations,
+		PreUpgrade: func(context.Context, sqlitex.File) error { return nil }})
+	if err != nil {
+		return state, err
+	}
+	defer func() { err = errors.Join(err, db.Close()) }()
+	err = db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+		if state, err = storeconfig.ApplyRestore(ctx, tx, change); err != nil {
+			return err
+		}
+		return audit.Write(tx, now, audit.Entry{ActorLabel: "cli", Action: "cli.restore", Meta: map[string]any{
+			"backup_created_at": m.CreatedAt, "backup_trigger": m.Trigger, "backup_app_version": m.AppVersion,
+			"keep_api_tokens": change.KeepAPITokens}})
+	})
+	return state, err
+}
