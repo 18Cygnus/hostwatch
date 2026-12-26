@@ -100,7 +100,8 @@ func Notifiables(ctx context.Context, tx *sqlitex.Tx, recoveredAfter int64) ([]N
 			coalesce(i.resolved_at, 0), coalesce(i.last_notified_at, 0), coalesce(i.held_since, 0), i.next_repeat_at, iif(i.rule_kind IN ('check_failing', 'disk_forecast'), i.lede, ''), coalesce(i.check_name, ''),
 			coalesce(iif(r.remind_every_seconds > 0, max(r.remind_every_seconds, ?2), 0), 0), coalesce(r.notify_on_clear, 0),
 			i.reopened_count = 0 AND i.notify_count = 0 AND i.held_since IS NULL AND NOT EXISTS (SELECT 1 FROM incident_events e
-				WHERE e.incident_id = i.id AND e.type IN ('notified', 'repeated', 'notification_failed', 'note')),
+				WHERE e.incident_id = i.id AND (e.type IN ('notified', 'repeated') OR e.type IN ('notification_failed', 'note')
+					AND e.ts > coalesce((SELECT restored_at FROM hub_settings), 0))),
 			(SELECT json_group_array(c.id) FROM alert_rule_channels a JOIN notification_channels c ON c.id = a.channel_id
 				WHERE a.rule_id = i.rule_id AND c.enabled),
 			(SELECT json_group_array(DISTINCT channel_id) FROM incident_events

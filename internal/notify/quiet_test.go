@@ -389,3 +389,112 @@ func TestFR_ALERT_10_S2_AMuteTakenBackAtOnceBeforeTheDigestIsNotSaidAgainByIt(t 
 	s.until(9 * time.Hour)
 	want(t, "messages", s.sent(), []string{"7h30m30s phone p3 Mute ended: disk"})
 }
+
+func restoredSameMachine(s *sender) (from int) {
+	restoredNow(s)
+	return len(s.sent())
+}
+
+func (s *sender) today(rule string) {
+	s.config("UPDATE alert_rules SET urgency = 'today' WHERE id = ?", rule)
+}
+
+func TestFR_BACKUP_11_FR_ALERT_10_S5_ADigestDueInsideTheRestoreGraceLeavesOnceAfterItWithEverything(t *testing.T) {
+	t.Parallel()
+	s := newQuietSender(t)
+	s.today(hostOffline)
+	s.fire(diskFull, "web", "web disk at 91%")
+	s.fire(hostOffline, "api", "api stopped reporting")
+	s.fire(diskFull, "db", "db disk at 95%")
+	s.silence(time.Hour, storeconfig.Silence{HostID: s.host("db")})
+	s.until(7*time.Hour + 55*time.Minute)
+	want(t, "messages in the night", s.sent(), nil)
+	from := restoredSameMachine(s)
+	s.until(8*time.Hour + 4*time.Minute)
+	want(t, "inside the grace", s.sent()[from:], nil)
+	s.until(9 * time.Hour)
+	want(t, "messages", titlesOf(s.sent()[from:]), []string{"3 alerts during quiet hours"})
+	body := s.net.received()[len(s.net.received())-1].body
+	for _, part := range []string{"web disk at 91%", "api stopped reporting", "db disk at 95%"} {
+		if !strings.Contains(body, part) {
+			t.Fatalf("no %q in\n%s", part, body)
+		}
+	}
+}
+
+func TestFR_BACKUP_11_FR_ALERT_10_S5_ADigestBeingRetriedAtTheRestoreWaitsAndLeavesOnce(t *testing.T) {
+	t.Parallel()
+	s := newQuietSender(t)
+	s.fire(diskFull, "web", "one")
+	s.fire(diskFull, "db", "two")
+	s.net.status(500)
+	s.until(8*time.Hour + time.Minute)
+	from := restoredSameMachine(s)
+	s.net.status(200)
+	tried := len(s.net.received())
+	s.until(8*time.Hour + 10*time.Minute)
+	want(t, "inside the grace", s.sent()[from:], nil)
+	if got := len(s.net.received()); got != tried {
+		t.Fatal("tried", got-tried, "times inside the grace")
+	}
+	s.until(9 * time.Hour)
+	want(t, "messages", titlesOf(s.sent()[from:]), []string{"2 alerts during quiet hours"})
+}
+
+func TestFR_BACKUP_11_FR_ALERT_10_S4_OnANewMachineWhatWasHeldOvernightIsInTheNextDigest(t *testing.T) {
+	t.Parallel()
+	s := newQuietSender(t)
+	incident := s.fire(diskFull, "web", "web disk at 91%")
+	s.until(6 * time.Hour)
+	s.metrics("DELETE FROM notification_outbox")
+	from := restoredSameMachine(s)
+	s.until(7*time.Hour + 59*time.Minute)
+	want(t, "before the digest", s.sent()[from:], nil)
+	s.until(9 * time.Hour)
+	want(t, "messages", titlesOf(s.sent()[from:]), []string{"1 alert during quiet hours"})
+	if body := s.net.received()[len(s.net.received())-1].body; !strings.Contains(body, "/#/incidents/"+incident) {
+		t.Fatal(body)
+	}
+}
+
+func TestFR_BACKUP_11_FR_ALERT_10_S4_AGraceThatEndsInQuietHoursRingsOnlyWhatWakes(t *testing.T) {
+	t.Parallel()
+	s := newQuietSender(t)
+	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
+	s.until(time.Hour)
+	s.fire(diskFull, "db", "db disk at 95%")
+	s.fire(certEnds, "cert", "cert ends soon")
+	s.silence(30*time.Minute, storeconfig.Silence{HostID: s.host("db")})
+	s.silence(30*time.Minute, storeconfig.Silence{HostID: s.host("cert")})
+	s.until(2 * time.Hour)
+	s.metrics("DELETE FROM notification_outbox")
+	from := restoredSameMachine(s)
+	s.fire(hostOffline, "api", "api stopped reporting")
+	s.until(2*time.Hour + 9*time.Minute)
+	want(t, "inside the grace", s.sent()[from:], nil)
+	s.until(3 * time.Hour)
+	want(t, "what wakes", titlesOf(s.sent()[from:]), []string{"api stopped reporting"})
+	s.until(8*time.Hour + 10*time.Minute)
+	got := titlesOf(s.sent()[from:])
+	if len(got) != 2 || !strings.Contains(got[1], "during quiet hours") {
+		t.Fatal(got)
+	}
+}
+
+func TestFR_BACKUP_11_FR_ALERT_10_S3_TheDigestAfterARestoreDropsWhatTheArchiveDoesNotHoldAndMarksWhatRecovered(t *testing.T) {
+	t.Parallel()
+	s := newQuietSender(t)
+	kept := s.fire(diskFull, "web", "web disk at 91%")
+	lost := s.fire(diskFull, "db", "db disk at 95%")
+	s.until(6 * time.Hour)
+	s.config("DELETE FROM incident_events WHERE incident_id = ?", lost)
+	s.config("DELETE FROM incidents WHERE id = ?", lost)
+	from := restoredSameMachine(s)
+	s.recover(kept)
+	s.until(8*time.Hour + 5*time.Minute)
+	want(t, "messages", titlesOf(s.sent()[from:]), []string{"1 alert during quiet hours"})
+	body := s.net.received()[len(s.net.received())-1].body
+	if !strings.Contains(body, "web disk at 91%\nRecovered\n") || strings.Contains(body, "db disk") {
+		t.Fatal(body)
+	}
+}

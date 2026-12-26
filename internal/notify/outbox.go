@@ -348,7 +348,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 			why = "reminders are turned off for the rule"
 		}
 		switch {
-		case why == "" && state.settling && q.Kind != string(Resolved) && (q.Kind != string(Firing) || subject.Kind == "host_offline"):
+		case why == "" && state.settling && (q.Digest || q.Kind != string(Resolved) && (q.Kind != string(Firing) || subject.Kind == "host_offline")):
 		case why == "":
 			live = append(live, q)
 		default:
