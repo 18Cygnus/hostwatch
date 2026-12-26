@@ -559,3 +559,16 @@ func TestFR_ALERT_08_S1_AMuteStaysInEffectWhenTheClockGoesBackPastItsStart(t *te
 	s.minutes(4 * 60)
 	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting", "Mute ended: web stopped reporting"})
 }
+
+func TestFR_ALERT_08_S2_AMuteTakenBackAtOnceNamesTheAlertOnce(t *testing.T) {
+	s := newMuteSender(t)
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.dispatch()
+	for range 2 {
+		id := s.silence(time.Hour, storeconfig.Silence{IncidentID: incident})
+		s.unmute(id)
+		s.d.Dispatch(s.ctx)
+	}
+	s.minutes(10)
+	want(t, "messages", titlesOf(s.sent()), []string{"Mute ended: web stopped reporting"})
+}
