@@ -65,18 +65,12 @@ func CountSetupFailure(ctx context.Context, tx *sqlitex.Tx) (failures int, err e
 }
 
 func CompleteSetup(ctx context.Context, tx *sqlitex.Tx, publicURL, timezone string, now time.Time) error {
-	_, err := tx.ExecContext(ctx, `UPDATE hub_settings SET public_url = ?1, timezone = ?2, setup_completed_at = ?3, updated_at = ?3,
-		setup_code_hash = NULL, setup_code_expires_at = NULL, setup_failed_attempts = 0`, publicURL, timezone, now.Unix())
-	if err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE alert_rules SET remind_every_seconds = ? WHERE urgency = 'wake'
+		AND (SELECT setup_completed_at IS NULL FROM hub_settings)`, WakeRemindSeconds); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "UPDATE alert_rules SET remind_every_seconds = ? WHERE urgency = 'wake'", WakeRemindSeconds)
-	return err
-}
-
-func CompleteSetupFromCLI(ctx context.Context, tx *sqlitex.Tx, publicURL string, now time.Time) error {
-	_, err := tx.ExecContext(ctx, `UPDATE hub_settings SET public_url = ?1,
-		setup_completed_at = coalesce(setup_completed_at, ?2), updated_at = ?2,
-		setup_code_hash = NULL, setup_code_expires_at = NULL, setup_failed_attempts = 0`, publicURL, now.Unix())
+	_, err := tx.ExecContext(ctx, `UPDATE hub_settings SET public_url = ?1, timezone = coalesce(nullif(?2, ''), timezone),
+		setup_completed_at = coalesce(setup_completed_at, ?3), updated_at = ?3,
+		setup_code_hash = NULL, setup_code_expires_at = NULL, setup_failed_attempts = 0`, publicURL, timezone, now.Unix())
 	return err
 }
