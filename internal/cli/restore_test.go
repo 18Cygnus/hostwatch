@@ -88,7 +88,7 @@ func TestFR_BACKUP_10_2_TheOutputNamesTheBackupTheUsersAndWhatWorksAgain(t *test
 		t.Fatal(code, errb)
 	}
 	says(t, out, "API tokens none, they were kept (--keep-api-tokens).", "is kept as "+filepath.Join(data, "hostwatch.db.before-restore-"),
-		"There is no master key in", "write it\nto ", "master.key before you start the hub")
+		"There is no master key in", "write it\nto ", "master.key before you start the hub", "Not for a test copy: with the key it sends real messages")
 	other := t.TempDir()
 	if _, err := secrets.Create(t.Context(), other); err != nil {
 		t.Fatal(err)
@@ -145,6 +145,21 @@ func TestFR_BACKUP_10_Q4_AMistypedConfigFolderIsRefusedBeforeAnythingChanges(t *
 	}
 	if left, err := os.ReadDir(data); err != nil || len(left) != 0 {
 		t.Fatal(left, err)
+	}
+}
+
+func TestFR_BACKUP_10_Q3_WhoMayNotReadTheConfigIsToldToRunAsTheHubsUser(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads any folder")
+	}
+	config, _, archive := backedUp(t)
+	if err := os.Chmod(config, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(config, 0o700) })
+	code, _, errb := restoreRun("--from", archive, "--data-dir", t.TempDir(), "--config-dir", config)
+	if code != exitConfig || !strings.Contains(errb, "sudo -u hostwatch hw restore") || strings.Contains(errb, "pass --data-dir") {
+		t.Fatal(code, errb)
 	}
 }
 

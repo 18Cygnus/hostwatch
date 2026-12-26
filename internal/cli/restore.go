@@ -178,7 +178,7 @@ two hubs in one folder delete each other's backups.
 		if r.Key == backup.OtherKey {
 			problem = "The master key in " + configDir + " is not the one this backup was made with"
 		}
-		fmt.Fprintf(out, "\n%s.\nNotification channels, the heartbeat URL and the S3 secret cannot be read and\nsend nothing until you enter them again. If you have the recovery key, write it\nto %s before you start the hub.\n",
+		fmt.Fprintf(out, "\n%s.\nNotification channels, the heartbeat URL and the S3 secret cannot be read and\nsend nothing until you enter them again. If you have the recovery key, write it\nto %s before you start the hub.\nNot for a test copy: with the key it sends real messages and calls your\nheartbeat URL.\n",
 			problem, secrets.KeyFile(configDir))
 	}
 	fmt.Fprintf(out, "\nStart the hub now. Until %s no host is reported offline and no reminder is sent.\n", at(r.GraceUntil))
