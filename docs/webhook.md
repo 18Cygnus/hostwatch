@@ -15,7 +15,7 @@ A webhook channel with format `json` sends each message as one HTTP `POST` to yo
 |---|---|
 | `event` | Why the message was sent. See the list below. |
 | `urgency` | `wake` or `today`: the urgency of the alert rule. A `resolved` message keeps it, so do not page anyone for it. A `test` message has `wake` when a rule that wakes you uses the channel. |
-| `title` | One line, at most 120 characters. |
+| `title` | One line, at most 120 characters. The title of a certificate alert can change while the alert is open, so match its messages by `link`. |
 | `link` | A page of your hub. Left out when the hub has no public URL. |
 | `note` | A sentence about the whole message, left out otherwise. It reads `All checks are failing. The hub's own connection may be down.` when a `firing` message holds three or more failing checks and no active check passed its last cycle. |
 | `alerts` | The alerts in this message. Left out when there are none. |
