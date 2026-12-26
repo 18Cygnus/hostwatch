@@ -20,8 +20,9 @@ const agentService = "hostwatch-agent"
 
 type machineTest struct {
 	*testing.T
-	hub   *fakeHub
-	bases map[string]string
+	hub      *fakeHub
+	bases    map[string]string
+	revision string
 }
 
 func realMachine(t *testing.T) *machineTest {
@@ -32,7 +33,8 @@ func realMachine(t *testing.T) *machineTest {
 	if os.Geteuid() != 0 {
 		t.Fatal("HW_REAL_INSTALL needs root")
 	}
-	m := &machineTest{t, newHub(t), map[string]string{}}
+	m := &machineTest{T: t, hub: newHub(t), bases: map[string]string{}}
+	m.revision = strings.TrimSpace(m.command("git", "rev-parse", "HEAD"))
 	const ca = "/usr/local/share/ca-certificates/hostwatch-test.crt"
 	write(t, ca, m.hub.ca(), 0o644)
 	t.Cleanup(func() {
@@ -76,11 +78,11 @@ func (m *machineTest) image(target, name string) (image, version string) {
 	version = cmp.Or(version, "0.0.1")
 	image = "ghcr.io/18cygnus/" + name + ":" + version
 	if !built {
-		m.command("docker", "build", "-q", "-f", "docker/Dockerfile", "--target", target, "--build-arg", "VERSION="+version, "--build-arg", "REVISION="+m.head(), "-t", image, "..")
+		m.command("docker", "build", "-q", "-f", "docker/Dockerfile", "--target", target, "--build-arg", "VERSION="+version, "--build-arg", "REVISION="+m.revision, "-t", image, "..")
 	}
 	labels := m.command("docker", "image", "inspect", "-f",
 		`{{index .Config.Labels "org.opencontainers.image.version"}} {{index .Config.Labels "org.opencontainers.image.revision"}}`, image)
-	if want := version + " " + m.head() + "\n"; labels != want {
+	if want := version + " " + m.revision + "\n"; labels != want {
 		m.Errorf("%s is labelled %q, want %q", image, labels, want)
 	}
 	if user := m.command("docker", "image", "inspect", "-f", "{{.Config.User}}", image); user != "65532:65532\n" {
@@ -100,11 +102,6 @@ func (m *machineTest) image(target, name string) (image, version string) {
 		m.Errorf("%s: %q", image, got)
 	}
 	return image, version
-}
-
-func (m *machineTest) head() string {
-	m.Helper()
-	return strings.TrimSpace(m.command("git", "rev-parse", "HEAD"))
 }
 
 func (m *machineTest) healthy(container string) {
