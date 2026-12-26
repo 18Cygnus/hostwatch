@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { release, until } from './harness.mjs';
 import { channel, check, fakeHub, host, problem, rule } from './fakehub.mjs';
+import { defaults, json } from './fakebackups.mjs';
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const writes = (hub) => hub.calls.filter((c) => !c.key.startsWith('GET') && !c.key.endsWith('/preview'));
@@ -419,8 +420,8 @@ test('FR_UI_02 ARY96_I5 a viewer turned admin gets the write buttons without sig
 test('FR_BACKUP_01 ARY96_I5 the Backups screen closes to a role turned viewer', async (t) => {
   const a = await at(t, 'Add host', {
     before: (hub) => {
-      hub.routes['GET /api/v1/backups/settings'] = () => new Response(JSON.stringify({ enabled: true, schedule_time: '02:00', keep_count: 7, local_dir: '', stale_after_hours: 36, default_dir: '/var/lib/hostwatch/backups' }));
-      hub.routes['GET /api/v1/backups'] = () => new Response(JSON.stringify({ items: [], next_cursor: null }));
+      hub.routes['GET /api/v1/backups/settings'] = () => json(defaults());
+      hub.routes['GET /api/v1/backups'] = () => json({ items: [], next_cursor: null });
     },
   });
   await a.app.go('#/settings/backups');
