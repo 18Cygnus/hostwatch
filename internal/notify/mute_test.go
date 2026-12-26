@@ -546,3 +546,16 @@ func TestFR_ALERT_08_S6_WhatNobodyHeardOfIsNotHeldAfterItRecoveredUnderAMute(t *
 	s.minutes(5)
 	want(t, "held", []string{s.scalar(s.db.Hostwatch, "SELECT count(*) FROM incidents WHERE held_since IS NOT NULL")}, []string{"0"})
 }
+
+func TestFR_ALERT_08_S1_AMuteStaysInEffectWhenTheClockGoesBackPastItsStart(t *testing.T) {
+	s := newMuteSender(t)
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.minutes(5)
+	s.silence(4*time.Hour, storeconfig.Silence{IncidentID: incident})
+	s.clock.jump(-3 * time.Hour)
+	s.minutes(30)
+	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting"})
+	s.clock.jump(3 * time.Hour)
+	s.minutes(4 * 60)
+	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting", "Mute ended: web stopped reporting"})
+}

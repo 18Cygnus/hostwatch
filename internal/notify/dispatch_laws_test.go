@@ -540,7 +540,7 @@ func (s *law) covered(incident string) bool {
 	now := s.clock.Now().Unix()
 	return s.scalar(s.db.Hostwatch, `SELECT count(*) FROM silences q, incidents i WHERE i.id = ?1
 		AND (q.rule_id IS NULL OR q.rule_id = i.rule_id) AND (q.host_id IS NULL OR q.host_id = i.host_id)
-		AND (q.incident_id IS NULL OR q.incident_id = i.id) AND q.ended_at IS NULL AND q.starts_at <= ?2 AND q.ends_at > ?2`,
+		AND (q.incident_id IS NULL OR q.incident_id = i.id) AND q.ended_at IS NULL AND q.ends_at > ?2`,
 		incident, now) != "0"
 }
 

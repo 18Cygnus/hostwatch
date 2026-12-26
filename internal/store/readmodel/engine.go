@@ -141,7 +141,7 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 		v.MutedRules[id] = true
 		return nil
 	}, `SELECT rule_id FROM silences WHERE rule_id IS NOT NULL AND host_id IS NULL AND incident_id IS NULL
-		AND ended_at IS NULL AND starts_at <= ?1 AND ends_at > ?1`, now.Unix()); err != nil {
+		AND ended_at IS NULL AND ends_at > ?1`, now.Unix()); err != nil {
 		return v, err
 	}
 	v.Reboots = map[string]int64{}

@@ -23,7 +23,7 @@ func (Silencer) Load(ctx context.Context, tx *sqlitex.Tx, now time.Time, inciden
 	}
 	return func(incidentID string, at time.Time) bool {
 		for _, s := range silenced[incidentID] {
-			if s.From <= at.Unix() && at.Unix() < s.Until {
+			if at.Unix() < s.Until && (s.From <= at.Unix() || at.Unix() >= now.Unix()) {
 				return true
 			}
 		}
