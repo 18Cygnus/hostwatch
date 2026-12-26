@@ -12,5 +12,6 @@
 	{"error": "timeout", "said": "no answer within 10 seconds"},
 	{"error": "dns_failed", "said": "the server name could not be looked up"},
 	{"error": "tls_failed", "said": "the secure connection failed"},
-	{"error": "blocked_target", "said": "the hub does not connect to this address"}
+	{"error": "blocked_target", "said": "the hub does not connect to this address"},
+	{"error": "mystery", "said": "the message was not sent"}
 ]

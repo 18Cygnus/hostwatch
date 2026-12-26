@@ -250,6 +250,6 @@ function sendProblem(error, kind) {
     http_4xx: status === '429' ? 'The service is getting too many messages. Wait a minute, then test again.'
       : status === '408' ? 'The service timed out. Test again later.' : refused[/** @type {keyof typeof refused} */ (kind)],
     http_5xx: 'The service had an error. Test again later.',
-  }[code] ?? `The message was not sent: ${code}.`;
+  }[code] ?? 'The message was not sent.';
   return status ? `${said} (HTTP ${status})` : said;
 }

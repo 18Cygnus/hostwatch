@@ -263,7 +263,7 @@ test('FR_NOTIF_03 FR_NOTIF_09 U6a_3 a test says what happened and what to do nex
     ['web', 'http_4xx (404)', /receiver refused it.*URL/],
     ['web', 'http_4xx (429)', /too many messages.*Wait a minute/],
     ['web', 'http_5xx (502)', /had an error.*Test again later/],
-    ['web', 'mystery', /not sent: mystery/],
+    ['web', 'mystery', /The message was not sent\./],
   ];
   for (const [id, error, expected] of cases) {
     a.hub.testResult = { ok: false, latency_ms: 5, http_status: null, error };
