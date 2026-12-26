@@ -23,12 +23,18 @@ func TestFR_CHECK_08_FR_ALERT_09_TheRunningHubMarksProbesInsideAWindow(t *testin
 	})
 	await(t, r.url+"/healthz", http.StatusOK)
 	admin := setUp(t, r, logs, r.url)
+	if allowed := send(t, r, "PATCH", "/api/v1/hub/settings", `{"allow_private_targets":true}`, admin.header()); allowed.status != 200 {
+		t.Fatal(allowed.raw)
+	}
 	if made := send(t, r, "POST", "/api/v1/maintenance-windows", `{"name":"a","kind":"once","starts_at":"2027-01-01T00:00:01Z","ends_at":"2027-01-01T01:00:00Z","affects":{"rules":"*","hosts":"*"}}`, admin.header()); made.status != 201 {
 		t.Fatal(made.raw)
 	}
 	fake.Advance(2 * time.Second)
-	if made := send(t, r, "POST", "/api/v1/checks", `{"name":"gone","type":"tcp","target":"nothing.invalid:80","interval_seconds":30,"timeout_seconds":2,"retries":0}`, admin.header()); made.status != 201 {
+	if made := send(t, r, "POST", "/api/v1/checks", `{"name":"near","type":"tcp","target":"10.0.0.5:80","interval_seconds":30,"timeout_seconds":2,"retries":0}`, admin.header()); made.status != 201 {
 		t.Fatal(made.raw)
+	}
+	if refused := send(t, r, "PATCH", "/api/v1/hub/settings", `{"allow_private_targets":false}`, admin.header()); refused.status != 200 {
+		t.Fatal(refused.raw)
 	}
 	var got []string
 	for range 100 {
