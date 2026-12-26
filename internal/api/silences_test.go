@@ -202,11 +202,14 @@ func TestFR_AUTH_07_ASessionRevokedWhileTheBodyIsSentMutesNothing(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, url := range []string{silencesPath, "/api/v1/alert-rules/" + ruleDisk + "/mute", "/api/v1/incidents/" + incident + "/mute"} {
+	for _, url := range []string{silencesPath, "/api/v1/alert-rules/" + ruleDisk + "/mute", "/api/v1/incidents/" + incident + "/mute", windowsPath} {
 		w.exec(t, "UPDATE sessions SET revoked_at = NULL, revoked_reason = NULL")
 		content := `{"preset":"1h"}`
 		if url == silencesPath {
 			content = `{"rule_id":"` + ruleDisk + `","preset":"1h"}`
+		}
+		if url == windowsPath {
+			content = `{"name":"a","kind":"weekly","weekdays":["mon"],"start_time":"01:00","duration_minutes":1,` + everything + `}`
 		}
 		body := &whileReading{strings.NewReader(content), func() {
 			w.exec(t, "UPDATE sessions SET revoked_at = 1, revoked_reason = 'admin' WHERE id = ?", used.Session.ID)
@@ -219,7 +222,7 @@ func TestFR_AUTH_07_ASessionRevokedWhileTheBodyIsSentMutesNothing(t *testing.T) 
 		w.clock.Advance(time.Second)
 		rec := httptest.NewRecorder()
 		w.handler.ServeHTTP(rec, req)
-		if rec.Code != 401 || !slices.Equal(w.strings(t, "SELECT count(*) FROM silences"), []string{"0"}) {
+		if rec.Code != 401 || !slices.Equal(w.strings(t, "SELECT (SELECT count(*) FROM silences) + (SELECT count(*) FROM maintenance_windows)"), []string{"0"}) {
 			t.Error(url, rec.Code, rec.Body)
 		}
 	}

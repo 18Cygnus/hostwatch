@@ -74,7 +74,7 @@ func (s *Scheduler) record(ctx context.Context, job storeconfig.Check, r Result,
 		state = states[job.ID]
 		before := cmp.Or(state.State, unknown)
 		state.CheckID, state.State, state.Since = job.ID, before, cmp.Or(state.Since, now.Unix())
-		row.TS, row.InMaintenance = now.UTC().Truncate(time.Second), s.InMaintenance(current.HostID, now)
+		row.TS, row.InMaintenance = now.UTC().Truncate(time.Second), s.InMaintenance(current, now)
 		switch r.Error {
 		case ICMPNotPermitted:
 			state.LastError = string(ICMPNotPermitted)
