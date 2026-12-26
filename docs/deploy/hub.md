@@ -49,7 +49,7 @@ docker compose exec hub /hw master-key show
 
 Versions after 0.1.0-alpha.2 back up the database by themselves, every night and before an upgrade that changes it, into `backups/` in the data folder. To bring a hub back from one of those files, see [The hub is gone. Now what?](restore.md).
 
-Those copies leave out the master key and the charts. A backup on the same disk as the hub is lost with that disk: see [Backups on another disk](#backups-on-another-disk), or copy the files to another machine regularly, for example with `rsync` as root. Keep the recovery key in your password manager: it is not in a backup. The files hold emails, password hashes, host names and addresses, so keep them private. With Docker, `docker compose cp hub:/var/lib/hostwatch/backups ./backups` gets them out of the volume.
+Those copies leave out the master key and the charts. A backup on the same disk as the hub is lost with that disk: see [Backups on another machine, over S3](s3.md) or [Backups on another disk](#backups-on-another-disk), or copy the files to another machine regularly, for example with `rsync` as root. Keep the recovery key in your password manager: it is not in a backup. The files hold emails, password hashes, host names and addresses, so keep them private. With Docker, `docker compose cp hub:/var/lib/hostwatch/backups ./backups` gets them out of the volume.
 
 ## Backing up by hand
 
