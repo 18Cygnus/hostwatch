@@ -1015,3 +1015,52 @@ func TestFR_ALERT_04_L8_V1_AFilledDiskDoesNotRecoverByAnOlderReadingWhenTheHubCl
 	w.wait(15 * time.Minute)
 	w.want(forecastIncidents, "open")
 }
+
+func TestFR_ALERT_08_S3_AForecastThatCannotYetBeMadeAfterAStopConfirmsNothingForTwoHours(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.filling("web", 76, 6)
+	w.grow(h, 10*time.Minute, 6)
+	id := w.column("SELECT id FROM incidents WHERE rule_kind = 'disk_forecast'")[0]
+	if !w.engine.Firing(id) {
+		t.Fatal("firing while it grows")
+	}
+	w.clock.Advance(8 * time.Hour)
+	w.restart()
+	h.due = w.clock.Elapsed()
+	w.wait(10 * time.Minute)
+	if w.engine.Firing(id) {
+		t.Error("confirmed without a forecast", w.noData())
+	}
+	h.up = false
+	w.wait(115 * time.Minute)
+	if !w.engine.Firing(id) {
+		t.Error("an alert that can never be judged again is still said", w.noData())
+	}
+}
+
+func TestFR_ALERT_08_S3_AHostThatIsBackLateAfterAStopIsNotSaidToFillWhenItStopped(t *testing.T) {
+	t.Parallel()
+	for _, late := range []time.Duration{90 * time.Second, 4 * time.Minute, 40 * time.Minute} {
+		t.Run(late.String(), func(t *testing.T) {
+			w := newWorld(t)
+			w.only("disk_will_fill")
+			h := w.filling("web", 76, 6)
+			w.grow(h, 10*time.Minute, 6)
+			id := w.column("SELECT id FROM incidents WHERE rule_kind = 'disk_forecast'")[0]
+			w.clock.Advance(8 * time.Hour)
+			w.restart()
+			h.up = false
+			w.wait(late)
+			h.up, h.due = true, w.clock.Elapsed()
+			for range 110 {
+				w.wait(time.Minute)
+				if w.engine.Firing(id) {
+					t.Fatal("confirmed although the disk stopped filling, noData:", w.noData())
+				}
+			}
+			w.want("SELECT status FROM incidents", "resolved")
+		})
+	}
+}

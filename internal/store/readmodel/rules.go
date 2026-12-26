@@ -145,7 +145,7 @@ func RuleStatuses(ctx context.Context, tx *sqlitex.Tx, ruleID string, now time.T
 		return nil
 	}, `SELECT r.id, r.enabled, r.health, r.health_message,
 			(SELECT max(ends_at) FROM silences WHERE rule_id = r.id AND host_id IS NULL AND incident_id IS NULL
-				AND ended_at IS NULL AND starts_at <= ?2 AND ends_at > ?2),
+				AND ended_at IS NULL AND ends_at > ?2),
 			(SELECT max(opened_at) FROM incidents WHERE rule_id = r.id)
 		FROM alert_rules r WHERE ?1 = '' OR r.id = ?1`, ruleID, now.Unix())
 	if err != nil {
