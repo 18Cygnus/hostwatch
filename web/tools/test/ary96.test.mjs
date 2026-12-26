@@ -596,3 +596,13 @@ test('FR_ALERT_11 ARY96_I4 Save on a channel deleted meanwhile says so and close
   await until(() => a.toasts().includes('That channel was deleted meanwhile.'), 'the message');
   assert.equal(a.modalOpen(), false);
 });
+
+test('FR_UI_02 ARY96_I5 the page on screen is read again as soon as the role changes', async (t) => {
+  const a = await at(t, 'Edit check', { role: 'viewer' });
+  await until(() => a.$('.udet h2'), 'the check');
+  const changes = () => a.hub.calls.filter((c) => c.key === 'GET /api/v1/audit-events').length;
+  assert.equal(changes(), 0);
+  a.hub.role = 'admin';
+  a.hub.push('bye', {});
+  await until(() => changes() > 0, 'the changes of the check', 4000);
+});

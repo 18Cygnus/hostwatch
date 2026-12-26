@@ -178,6 +178,10 @@ function createStore({client, connect, onChange, reload}) {
         again = true;
         return;
       }
+      if (state.me && state.me.user.role !== me.user.role) {
+        seen.clear();
+        pullSoon(['all']);
+      }
       Object.assign(state, {me, hub, settings, events: events.items, incidents, error: null, freshAt: Date.now()});
       if (parts.has('hub')) state.offset = Date.parse(hub.now) - Date.now();
       if (hosts) state.hosts = new Map(hosts.map((/** @type {StoredHost} */ host) => [host.id, host]));
