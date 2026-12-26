@@ -138,14 +138,17 @@ func ScheduleReminder(ctx context.Context, tx *sqlitex.Tx, incidentID string, wa
 }
 
 type NotifySettings struct {
-	PublicURL, Timezone      string
-	GroupWait, GroupInterval time.Duration
+	PublicURL, Timezone              string
+	QuietStart, QuietEnd, DigestTime string
+	QuietEnabled                     bool
+	GroupWait, GroupInterval         time.Duration
 }
 
 func ReadNotifySettings(ctx context.Context, tx *sqlitex.Tx) (s NotifySettings, err error) {
 	var wait, interval int64
-	err = tx.QueryRowContext(ctx, "SELECT coalesce(public_url, ''), timezone, group_wait_seconds, group_interval_seconds FROM hub_settings").
-		Scan(&s.PublicURL, &s.Timezone, &wait, &interval)
+	err = tx.QueryRowContext(ctx, `SELECT coalesce(public_url, ''), timezone, group_wait_seconds, group_interval_seconds,
+		quiet_enabled, quiet_start, quiet_end, digest_time FROM hub_settings`).
+		Scan(&s.PublicURL, &s.Timezone, &wait, &interval, &s.QuietEnabled, &s.QuietStart, &s.QuietEnd, &s.DigestTime)
 	s.GroupWait, s.GroupInterval = time.Duration(wait)*time.Second, time.Duration(interval)*time.Second
 	return s, err
 }

@@ -57,6 +57,7 @@ func (j *journal) Do(r *http.Request, o netguard.Options) (*http.Response, error
 }
 
 func TestN2_ChildThatSends(t *testing.T) {
+	t.Parallel()
 	dir := os.Getenv(outboxChild)
 	if dir == "" {
 		t.Skip("only as a child of the kill test")
@@ -68,6 +69,7 @@ func TestN2_ChildThatSends(t *testing.T) {
 }
 
 func TestNFR_10_N2_L6_AHubKilledAtAnyStepOfADeliveryLosesNoMessage(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, trigger   string
 		hostwatch, drop bool

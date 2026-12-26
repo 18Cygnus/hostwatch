@@ -27,6 +27,7 @@ func (s *sender) arrivals() (out []time.Duration) {
 }
 
 func TestFR_ALERT_06_D3_AChangedIntervalMovesOnlyTheNextReminder(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		from, to      int
 		before, after string
@@ -57,6 +58,7 @@ func TestFR_ALERT_06_D3_AChangedIntervalMovesOnlyTheNextReminder(t *testing.T) {
 }
 
 func TestFR_ALERT_06_D3_L7_7_AWaitingReminderIsNotSentOnceTheRuleStopsRepeating(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.remindEvery(1800)
@@ -73,6 +75,7 @@ func TestFR_ALERT_06_D3_L7_7_AWaitingReminderIsNotSentOnceTheRuleStopsRepeating(
 }
 
 func TestFR_ALERT_06_D3_AShorterIntervalQueuesNoSecondReminderBesideAWaitingOne(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.fire(hostOffline, "web", "web stopped reporting")
@@ -94,6 +97,7 @@ func TestFR_ALERT_06_D3_AShorterIntervalQueuesNoSecondReminderBesideAWaitingOne(
 }
 
 func TestFR_ALERT_06_D5_L7_4_FiftyWakeIncidentsOvernightRemindingEveryThirtyMinutes(t *testing.T) {
+	t.Parallel()
 	const night = 8 * time.Hour
 	for name, c := range map[string]struct {
 		hosts int
@@ -159,6 +163,7 @@ func (s *sender) apart(rule, host, title string, then time.Duration) string {
 }
 
 func TestFR_ALERT_06_D3_D5_ADueReminderNamesTheOtherAlertsOfItsHost(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.remindEvery(1800)
@@ -172,6 +177,7 @@ func TestFR_ALERT_06_D3_D5_ADueReminderNamesTheOtherAlertsOfItsHost(t *testing.T
 }
 
 func TestFR_ALERT_06_D3_D5_EachNamedAlertStartsItsOwnIntervalAgain(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.remindEvery(1800)
@@ -183,6 +189,7 @@ func TestFR_ALERT_06_D3_D5_EachNamedAlertStartsItsOwnIntervalAgain(t *testing.T)
 }
 
 func TestFR_ALERT_06_D3_AnAlertNamedInAMessageThatNeverArrivedKeepsItsOwnTime(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.remindEvery(1800)
@@ -200,6 +207,7 @@ func TestFR_ALERT_06_D3_AnAlertNamedInAMessageThatNeverArrivedKeepsItsOwnTime(t 
 }
 
 func TestFR_ALERT_06_D3_AnAlertNamedInAMessageThatWasDroppedKeepsItsOwnTime(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	phone := s.channel("phone")
 	s.remindEvery(1800)
@@ -219,6 +227,7 @@ func TestFR_ALERT_06_D3_AnAlertNamedInAMessageThatWasDroppedKeepsItsOwnTime(t *t
 }
 
 func TestFR_ALERT_06_D3_L6_7_AClockSetBackCountsNoReminderOfTheTimeThatComesAgain(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.remindEvery(1800)
@@ -238,6 +247,7 @@ func TestFR_ALERT_06_D3_L6_7_AClockSetBackCountsNoReminderOfTheTimeThatComesAgai
 }
 
 func TestFR_ALERT_06_D3_AnAlertThatFallsDueWhileItsMessageIsRetriedWaitsOnlyForThatMessage(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.remindEvery(1800)
@@ -254,6 +264,7 @@ func TestFR_ALERT_06_D3_AnAlertThatFallsDueWhileItsMessageIsRetriedWaitsOnlyForT
 }
 
 func TestFR_ALERT_06_D3_D7_ARefusedReminderIsNotQueuedAgainWhenItsScheduleCannotBeWritten(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.remindEvery(1800)
@@ -266,6 +277,7 @@ func TestFR_ALERT_06_D3_D7_ARefusedReminderIsNotQueuedAgainWhenItsScheduleCannot
 }
 
 func TestFR_ALERT_06_D3_D8_AnAlertIsNotNamedWhileOneOfItsChannelsWouldMissIt(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	mail := s.channel("mail")
@@ -279,6 +291,7 @@ func TestFR_ALERT_06_D3_D8_AnAlertIsNotNamedWhileOneOfItsChannelsWouldMissIt(t *
 }
 
 func TestFR_ALERT_06_D3_ADueAlertThatStillWaitsNamesNobody(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	phone := s.channel("phone")
 	s.remindEvery(1800)
@@ -290,6 +303,7 @@ func TestFR_ALERT_06_D3_ADueAlertThatStillWaitsNamesNobody(t *testing.T) {
 }
 
 func TestFR_ALERT_06_D3_AnAlertIsQueuedOnceWhenTwoRemindersFallDueTogether(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.remindEvery(1800)
@@ -308,6 +322,7 @@ func TestFR_ALERT_06_D3_AnAlertIsQueuedOnceWhenTwoRemindersFallDueTogether(t *te
 }
 
 func TestFR_ALERT_06_D3_ANamedAlertGetsNoSecondReminderBesideAWaitingOne(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	phone := s.channel("phone")
 	s.remindEvery(1800)
@@ -319,6 +334,7 @@ func TestFR_ALERT_06_D3_ANamedAlertGetsNoSecondReminderBesideAWaitingOne(t *test
 }
 
 func TestFR_ALERT_06_D2_D3_ADueReminderLeavesOutWhatMustStayOut(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		rule, host string
 		arrange    func(s *sender, incident string)
@@ -356,6 +372,7 @@ func TestFR_ALERT_06_D2_D3_ADueReminderLeavesOutWhatMustStayOut(t *testing.T) {
 }
 
 func TestFR_ALERT_06_D3_D8_AnAlertWithOneChannelMoreNamesTheRestAndTheyFallInStep(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.remindEvery(1800)
@@ -374,6 +391,7 @@ func TestFR_ALERT_06_D3_D8_AnAlertWithOneChannelMoreNamesTheRestAndTheyFallInSte
 }
 
 func TestFR_ALERT_06_D5_ADueReminderOfACheckWithNoHostNamesTheOthers(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	s.channel("phone")
 	s.config("UPDATE alert_rules SET remind_every_seconds = 1800 WHERE id = ?", checkFails)
@@ -386,6 +404,7 @@ func TestFR_ALERT_06_D5_ADueReminderOfACheckWithNoHostNamesTheOthers(t *testing.
 const remindDir = "HW_REMIND_CHILD_DIR"
 
 func TestN2_ChildThatReminds(t *testing.T) {
+	t.Parallel()
 	dir := os.Getenv(remindDir)
 	if dir == "" {
 		t.Skip("only as a child of the kill test")
@@ -396,6 +415,7 @@ func TestN2_ChildThatReminds(t *testing.T) {
 }
 
 func TestFR_ALERT_06_D1_D3_AHubKilledWhileNamingTheOthersRemindsOfEachOnce(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		hostwatch bool
 		trigger   string

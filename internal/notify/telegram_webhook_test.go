@@ -40,6 +40,7 @@ func telegram(t *testing.T, r *receiver, c *notify.Telegram, m notify.Message) (
 }
 
 func TestFR_NOTIF_05_1_06_2_TelegramGolden(t *testing.T) {
+	t.Parallel()
 	for urgency, silent := range map[string]string{"wake": "false", "today": "true"} {
 		r := receive(t, nil)
 		m := notify.Message{Event: notify.Repeat, Urgency: urgency, Title: `<b>x</b> *y* _z_ & "q" 🔥`, Link: "https://hw.example/i",
@@ -62,6 +63,7 @@ func TestFR_NOTIF_05_1_06_2_TelegramGolden(t *testing.T) {
 }
 
 func TestFR_NOTIF_06_2_AResolvedWakeAlertArrivesSilently(t *testing.T) {
+	t.Parallel()
 	r := receive(t, nil)
 	m := notify.Message{Event: notify.Resolved, Urgency: "wake", Title: "Disk full", Alerts: []notify.Alert{{Title: "Disk full", Host: "db-1"}}}
 	if _, err := telegram(t, r, &notify.Telegram{BotToken: "1:T", ChatID: "1"}, m); err != nil {
@@ -78,6 +80,7 @@ func TestFR_NOTIF_06_2_AResolvedWakeAlertArrivesSilently(t *testing.T) {
 }
 
 func TestFR_NOTIF_05_3_L5_4_TelegramTextIsAtMost4096Units(t *testing.T) {
+	t.Parallel()
 	r := receive(t, nil)
 	m := notify.Message{Event: notify.Firing, Urgency: "wake", Title: strings.Repeat("🔥", 200),
 		Alerts: []notify.Alert{{Runbook: strings.Repeat("🔥é", 4000)}}}
@@ -95,6 +98,7 @@ func TestFR_NOTIF_05_3_L5_4_TelegramTextIsAtMost4096Units(t *testing.T) {
 }
 
 func TestFR_NOTIF_05_3_TelegramTextOf4096UnitsIsWholeAndOneMoreIsCut(t *testing.T) {
+	t.Parallel()
 	head := len("t\n\nSeverity: critical\n\n")
 	for extra := range 2 {
 		r := receive(t, nil)
@@ -111,6 +115,7 @@ func TestFR_NOTIF_05_3_TelegramTextOf4096UnitsIsWholeAndOneMoreIsCut(t *testing.
 }
 
 func TestFR_NOTIF_05_1_06_3_WebhookJSONGolden(t *testing.T) {
+	t.Parallel()
 	r := receive(t, nil)
 	c := &notify.Webhook{URL: r.URL + "/hook?key=abc", Format: "json", HeaderName: "X-Api-Key", HeaderValue: "Bearer TESTTEST"}
 	if _, err := send(c, firing); err != nil {
@@ -130,6 +135,7 @@ func TestFR_NOTIF_05_1_06_3_WebhookJSONGolden(t *testing.T) {
 }
 
 func TestFR_NOTIF_05_3_WebhookTitlesAreCutAndBrokenTextStillSends(t *testing.T) {
+	t.Parallel()
 	r := receive(t, nil)
 	long := "a\nb\xff" + strings.Repeat("é", 200)
 	m := notify.Message{Event: notify.Resolved, Urgency: "today", Title: long, Alerts: []notify.Alert{{Title: long, Host: "h\xff"}}}
@@ -149,6 +155,7 @@ func TestFR_NOTIF_05_3_WebhookTitlesAreCutAndBrokenTextStillSends(t *testing.T) 
 }
 
 func TestFR_NOTIF_05_3_WebhookKeepsEveryFieldOfAnAlertOnOneLineAndMarksRecovery(t *testing.T) {
+	t.Parallel()
 	r := receive(t, nil)
 	long := strings.Repeat("a", 500)
 	m := notify.Message{Event: notify.Resolved, Urgency: "wake", Title: "t", Alerts: []notify.Alert{{Title: long, Host: "h\n" + long, Value: "v\nw", Threshold: long}}}
@@ -169,6 +176,7 @@ func TestFR_NOTIF_05_3_WebhookKeepsEveryFieldOfAnAlertOnOneLineAndMarksRecovery(
 }
 
 func TestFR_NOTIF_05_AC_SEC_22_L5_2_BrokenTelegramAndWebhookSecretsNeverAppearInAnError(t *testing.T) {
+	t.Parallel()
 	r := receive(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(404) })
 	for _, secret := range brokenTokens("123456:SECRETVALUE") {
 		for _, c := range []notify.Config{
@@ -205,6 +213,7 @@ func TestFR_NOTIF_05_AC_SEC_22_L5_2_BrokenTelegramAndWebhookSecretsNeverAppearIn
 }
 
 func TestFR_NOTIF_02_OnlyTheHostOfAWebhookURLIsReadable(t *testing.T) {
+	t.Parallel()
 	for raw, host := range map[string]string{
 		"https://hooks.example/services/SECRET":                    "hooks.example",
 		"https://user:SECRET@hooks.example:8443/SECRET?key=SECRET": "hooks.example",
@@ -219,6 +228,7 @@ func TestFR_NOTIF_02_OnlyTheHostOfAWebhookURLIsReadable(t *testing.T) {
 }
 
 func TestFR_NOTIF_01_1_TelegramAndWebhookConfigsAreChecked(t *testing.T) {
+	t.Parallel()
 	fields := func(c notify.Config) string {
 		c.Normalize()
 		var out []string

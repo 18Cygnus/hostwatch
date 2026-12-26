@@ -262,6 +262,7 @@ func TestFR_AUTH_08_FR_AUTH_09_FR_INC_05_NoAdminActionShowsAReaderTheAdminOrASec
 	fails := h.incident(t, "2", failing, "check_failing", app, check)
 	h.incident(t, "3", busy, "metric_threshold", app, "")
 	h.incident(t, "4", full, "metric_threshold", app, "")
+	h.make(t, "createMaintenanceWindow", "window_id", `{"name":"patching","kind":"weekly","weekdays":["sun"],"start_time":"03:00","duration_minutes":30,"affects":{"rules":"*","hosts":"*"}}`)
 	h.look(t, "the setup")
 
 	h.act(t, "muteIncident", `{"preset":"1h","reason":"looking"}`, fails)
@@ -270,6 +271,8 @@ func TestFR_AUTH_08_FR_AUTH_09_FR_INC_05_NoAdminActionShowsAReaderTheAdminOrASec
 	h.look(t, "createSilence")
 	h.act(t, "endSilence", "", last(h.ids["silence_id"]))
 	h.act(t, "unmuteAlertRule", "", busy)
+	h.act(t, "updateMaintenanceWindow", `{"duration_minutes":60}`, last(h.ids["window_id"]))
+	h.act(t, "deleteMaintenanceWindow", "", last(h.ids["window_id"]))
 	h.act(t, "acknowledgeIncident", `{"note":"on it"}`, down)
 	h.act(t, "setRunbookStep", `{"checked":true}`, down, "0")
 	h.act(t, "resolveIncident", `{}`, down)
