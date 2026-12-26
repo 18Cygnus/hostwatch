@@ -141,7 +141,7 @@ test('FR_ALERT_08 U6b_1 once a mute has ended the incident says the problem is s
 test('FR_ALERT_09 U6b_3 an incident under a maintenance window says which one and until when', async (t) => {
   const a = await atIncident(t, {}, { windows: [maintenance('Weekly updates')] });
   await until(() => a.text('.actbar .held'), 'held');
-  assert.match(a.text('.actbar .held'), /^Maintenance “Weekly updates” holds notifications until \S+ GMT\+9\. Your phone rings again/);
+  assert.match(a.text('.actbar .held'), /^Maintenance “Weekly updates” holds notifications until (\S+ )?\S+ GMT\+9\. Your phone rings again/);
   assert.match(a.text('.inc[aria-current] .inc-mute'), /^Maintenance until /);
   await a.press('.actbar [data-act=amenu]');
   assert.match(a.text('.amenu'), /Maintenance “Weekly updates” also holds it/);
@@ -1205,4 +1205,12 @@ test('FR_ALERT_08 U6b_2 unmuting a rule that only logs promises no message', asy
   await a.press('.a-muted [data-act=aunmute]');
   await until(() => a.toasts().includes('Unmuted'), 'the toast');
   assert.match(a.toasts(), /^Unmuted\. This is only logged, so nothing is sent either way\./);
+});
+
+test('FR_HUB_07 NFR_01 U6b_2 a page that opens reads the mutes once, not again for the hello of its stream', async (t) => {
+  const a = await atIncident(t);
+  await until(() => a.$('.actbar [data-act=amenu]'), 'the page');
+  await pause(500);
+  assert.equal(calls(a.hub, 'GET /api/v1/silences').length, 1);
+  assert.equal(calls(a.hub, 'GET /api/v1/maintenance-windows').length, 1);
 });

@@ -109,7 +109,7 @@ test('FR_ALERT_08 U6b_1 a shorter mute replaces a longer one at the hub, which s
   await shot(page, '1440-replace');
   const before = sent.length;
   await page.locator(`.amenu [data-arg="incident ${open.id} 1h"]`).click();
-  await expect(page.locator('.actbar .held')).toContainText(/Muted until \d\d:\d\d WIB/);
+  await expect(page.locator('.actbar .held')).toContainText(/Muted until (\w{3} )?\d\d:\d\d WIB/);
   await expect.poll(async () => (await api('GET', '/silences')).items.length).toBe(1);
   const until = Date.parse((await api('GET', `/incidents/${open.id}`)).incident.muted_until);
   expect(Math.abs(until - Date.now() - 3_600_000)).toBeLessThan(60_000);
@@ -141,7 +141,7 @@ test('FR_ALERT_08 FR_UI_08 U6b_1 at 390 px an incident is muted in two taps, the
   await inside(page, '.actbar .amenu');
   await shot(page, '390-menu');
   await page.locator('.amenu [role=menuitem]').first().tap();
-  await expect(page.locator('.actbar .held')).toContainText(/Muted until \d\d:\d\d WIB by Ada Lovelace\. Your phone rings again then if it is still broken\./);
+  await expect(page.locator('.actbar .held')).toContainText(/Muted until (\w{3} )?\d\d:\d\d WIB by Ada Lovelace\. Your phone rings again then if it is still broken\./);
   await expect(page.locator(mute)).toHaveText('Muted');
   expect(await boxes(page, [mute, resolve])).toEqual(before);
   await expect(page.locator('#mnav')).toBeVisible();

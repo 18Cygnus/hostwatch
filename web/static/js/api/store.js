@@ -336,7 +336,7 @@ function createStore({client, connect, onChange, reload}) {
     if (event === 'hello' || event === 'resync') {
       if (event === 'resync') applied = 0;
       refresh();
-      readMutes();
+      if (event === 'resync' || Date.now() - mutedAt >= POLL_MS) readMutes();
       pull();
     } else if (buffered) buffered.push([event, JSON.parse(data), id]);
     else apply(event, JSON.parse(data), id);
