@@ -45,7 +45,7 @@ test('FR_INC_05 ARY97_1 no new data is said with the time it stopped', async (t)
   const { sentence, row } = await words(t);
   const silent = 'No new data from tuf since 19:55. The last reading was 85% used. It was 90.1% when this opened, and it clears once it stays below 80% for 2 minutes.';
   assert.equal(sentence(disk({ current_at: ago(50) }), offline), silent);
-  assert.equal(sentence(disk({ current_at: ago(50) }), online({ disks: [{ mount: '/var', used_pct: 10 }] })), silent);
+  assert.equal(sentence(disk({ current_at: ago(50) }), online({ disks: [{ mount: '/var', used_pct: 10 }] })), silent.replace('from tuf', 'from disk / on tuf'));
   assert.equal(row(disk({ current_at: ago(50) }), offline), 'when it opened, last read 85%');
   assert.match(sentence(disk({ current_value: undefined, current_at: undefined }), offline), /^No current reading from tuf\. It was 90\.1%/);
   assert.equal(row(disk({ current_value: undefined, current_at: undefined }), offline), '');

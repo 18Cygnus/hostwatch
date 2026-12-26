@@ -41,6 +41,11 @@ const UNITS = {cpu: '', disk: ' used', mem_available: ' available'};
 const recoveredAfter = i => i.resolve_reason === 'recovered' ? lasted(Date.parse(i.resolved_at) - Date.parse(i.reopened_at ?? i.opened_at)) : '';
 const saysItself = i => i.lede?.endsWith('press Mark resolved.') || i.lede?.endsWith('If it comes back full, you get a new one.');
 
+function noNewsText(i, host, read, unit, rest){
+  const name = i.host?.name ?? 'this server', source = i.mount && host?.presence.state === 'online' ? `disk ${i.mount} on ${name}` : name;
+  return read.value == null ? [`No current reading from ${source}. ${rest}`]
+    : [`No new data from ${source} since ${whenText(read.at)}. The last reading was `, `${pctText(read.value, i.threshold)}${unit}`, `. ${rest}`];
+}
 const NOW_TEXT = {
   metric_threshold(i, host, read, now){
     const unit = UNITS[i.metric_key], opened = i.observed_value;
@@ -48,11 +53,7 @@ const NOW_TEXT = {
     const first = `${pctText(opened, i.threshold)}${unit}`;
     if (i.status === 'resolved') return [`It was ${first} when this opened${recoveredAfter(i) ? `, and it recovered ${recoveredAfter(i)} later` : ''}.`];
     const clears = clearsAt(i), rest = `It was ${pctText(opened, i.threshold)} when this opened${clears ? `, and it ${clears}` : ''}.`;
-    if (noNews(i, host, read, now)){
-      const host_ = i.host?.name ?? 'this server';
-      return read.value == null ? [`No current reading from ${host_}. ${rest}`]
-        : [`No new data from ${host_} since ${whenText(read.at)}. The last reading was `, `${pctText(read.value, i.threshold)}${unit}`, `. ${rest}`];
-    }
+    if (noNews(i, host, read, now)) return noNewsText(i, host, read, unit, rest);
     const over = below(i) ? read.value < i.threshold : read.value > i.threshold;
     if (over) return [`Still ${below(i) ? 'below' : 'above'} ${i.threshold}%${below(i) ? ' available' : ''}: now `, pctText(read.value, i.threshold), `. ${rest}`];
     return [{cpu: 'CPU now ', disk: 'Now ', mem_available: 'Now '}[i.metric_key], `${pctText(read.value, i.clear_threshold)}${unit}`, `. ${rest}`];
@@ -62,9 +63,7 @@ const NOW_TEXT = {
     const first = pctText(i.observed_value);
     if (i.status === 'resolved') return [`It was ${first} used when this opened${recoveredAfter(i) ? `, and it stopped filling up ${recoveredAfter(i)} later` : ''}.`];
     const rest = `It was ${first} when this opened, and it clears once the disk is no longer filling up.`;
-    if (noNews(i, host, read, now)){
-      return read.value == null ? [`No current reading of this disk. ${rest}`] : [`No new data from ${i.host?.name ?? 'this server'} since ${whenText(read.at)}. The last reading was `, `${pctText(read.value)} used`, `. ${rest}`];
-    }
+    if (noNews(i, host, read, now)) return noNewsText(i, host, read, ' used', rest);
     const left = host?.latest?.disks?.find(d => d.mount === i.mount)?.full_in_seconds;
     const full = left === 0 ? ', with almost no space left' : left != null ? `, full in ${timeLeft(left)} at this rate` : '';
     return ['Now ', `${pctText(read.value)} used`, `${full}. ${rest}`];
