@@ -183,6 +183,8 @@ Both change the rule for every server it watches.
 - A disk that grows in steps, for example once an hour, may never alert if the rule waits longer than 20 minutes.
 - If a mount with an open alert can no longer be read, because it was unmounted or hangs, the alert stays open until the mount is read again or you press **Mark resolved**.
 - After the hub restarts, a mount that was removed in the last 6 hours and was at least half full also counts as unreadable, so an open alert for another mount of that server may recover only when those 6 hours are over.
+- On a server with more than 16 mounts, a disk you have cleaned can drop out of what the agent reports, and its alert then stays open until you press **Mark resolved**.
+- A disk that is often unreadable, such as a network disk that stalls, may never open an alert.
 - A server has one **Disk will fill** alert at a time, for the mount that fills first. While it is open, a second mount sends no message of its own. After **Mark resolved** the rule stays quiet for that server until none of its mounts is a problem, and for an unmounted disk that can take 6 hours. **Disk almost full** works the same way, so look at the other mounts before you press it.
 
 ## Ping checks
