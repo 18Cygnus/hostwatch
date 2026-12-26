@@ -73,6 +73,7 @@ type law struct {
 	mutes      bool
 	ended      map[string]int
 	digested   map[string]string
+	afterMute  map[string]string
 }
 
 func (s *law) fail(format string, args ...any) {
@@ -116,7 +117,7 @@ func newLaw(t *testing.T, base *queueWorld, seed uint64) *law {
 	base.net = &network{clock: base.clock}
 	s := &law{queueWorld: base, r: rand.New(rand.NewPCG(seed, 47)), topics: map[string]string{}, rows: map[string][]lawRow{},
 		told: map[string]bool{}, alerted: map[string]time.Duration{}, woke: map[string]time.Duration{}, tried: map[string]bool{},
-		accepted: map[string]int{}, ended: map[string]int{}, digested: map[string]string{}}
+		accepted: map[string]int{}, ended: map[string]int{}, digested: map[string]string{}, afterMute: map[string]string{}}
 	for i := range 3 {
 		h := &lawHost{id: testkit.HostID(i + 1), up: true, disk: 20, cpu: 10}
 		s.hosts = append(s.hosts, h)
@@ -287,6 +288,7 @@ func (s *law) delivered() {
 			}
 			for _, incident := range incidents {
 				if m.status == 200 {
+					s.once(m.to, incident, "digest")
 					s.digested[m.to], s.told[m.to+incident] = day, true
 					if status, _, _, _, _, _ := s.fact(incident); status != "resolved" && s.covered(incident) {
 						s.fail("S1: a digest reached %s while %s is muted", m.to, incident)
@@ -315,6 +317,7 @@ func (s *law) delivered() {
 		recovery, reminder := strings.HasPrefix(m.title, "Recovered: "), strings.HasPrefix(m.title, "Still firing: ")
 		if strings.HasPrefix(m.title, "Mute ended: ") && m.status == 200 && len(incidents) == 1 {
 			s.ended[m.to+" "+incidents[0]]++
+			s.once(m.to, incidents[0], "mute message")
 		}
 		retry := slices.ContainsFunc(incidents, func(id string) bool { return s.tried[m.to+id] })
 		var groups []string
@@ -588,6 +591,14 @@ func (s *law) local() time.Time {
 	return s.clock.Now().UTC()
 }
 
+func (s *law) digestsAtNight() bool {
+	f := strings.Split(s.scalar(s.db.Hostwatch, "SELECT digest_time || '|' || quiet_start || '|' || quiet_end FROM hub_settings"), "|")
+	if f[1] > f[2] {
+		return f[0] >= f[1] || f[0] < f[2]
+	}
+	return f[0] >= f[1] && f[0] < f[2]
+}
+
 func (s *law) quiet() bool {
 	f := strings.Split(s.scalar(s.db.Hostwatch, "SELECT quiet_enabled || '|' || quiet_start || '|' || quiet_end FROM hub_settings"), "|")
 	at := s.local().Format("15:04")
@@ -667,6 +678,12 @@ func (s *law) heardAgain() {
 			WHERE i.status = 'open' AND i.urgency <> 'log' AND r.urgency <> 'log' AND r.remind_every_seconds > 0 AND EXISTS
 				(SELECT 1 FROM alert_rule_channels a WHERE a.rule_id = r.id) ORDER BY i.id`)
 	}
+	if s.r.IntN(2) == 0 {
+		at := s.local()
+		s.config("UPDATE hub_settings SET quiet_enabled = 1, quiet_start = ?, quiet_end = ?, digest_time = ?",
+			at.Add(time.Duration(s.r.IntN(1440))*time.Minute).Format("15:04"), at.Add(time.Duration(s.r.IntN(1440))*time.Minute).Format("15:04"),
+			at.Add(time.Duration(s.r.IntN(1440))*time.Minute).Format("15:04"))
+	}
 	heard := 0
 	for step := range 60 * 60 {
 		if step == 12*60 {
@@ -688,6 +705,21 @@ func (s *law) heardAgain() {
 	}
 }
 
+func (s *law) once(to, incident, as string) {
+	if status, _, _, _, _, _ := s.fact(incident); status == "resolved" {
+		return
+	}
+	mutes := s.scalar(s.db.Hostwatch, "SELECT count(*) FROM incident_events WHERE incident_id = ? AND type = 'muted'", incident)
+	if mutes == "0" {
+		return
+	}
+	key := to + " " + incident + " " + mutes
+	if before, said := s.afterMute[key]; said && before != as && s.crashes == 0 {
+		s.fail("S2: %s was said to %s both as a %s and as a %s after one mute", incident, to, before, as)
+	}
+	s.afterMute[key] = as
+}
+
 func (s *law) release() {
 	owed := s.queueWorld.rows(s.db.Hostwatch, `SELECT i.id || '|' || a.channel_id || '|' || i.held_since FROM incidents i
 		JOIN alert_rules r ON r.id = i.rule_id JOIN alert_rule_channels a ON a.rule_id = r.id JOIN notification_channels c ON c.id = a.channel_id
@@ -697,7 +729,21 @@ func (s *law) release() {
 		f := strings.Split(line, "|")
 		decided[f[0]] = s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE incident_id = ? AND held_since = ?", f[0], f[2]) != "0"
 	}
+	held := s.queueWorld.rows(s.db.Metrics, "SELECT id FROM notification_outbox WHERE state = 'held'")
 	s.d.Dispatch(s.ctx)
+	if s.quiet() && !s.digestsAtNight() {
+		for _, id := range held {
+			if s.scalar(s.db.Metrics, "SELECT state = 'pending' AND hold_until IS NOT NULL FROM notification_outbox WHERE id = ?", id) == "1" {
+				s.fail("S4: the digest left in quiet hours with row %s", id)
+			}
+		}
+	}
+	if !s.quiet() && s.broken == "" {
+		for _, row := range s.queueWorld.rows(s.db.Metrics, "SELECT id || ' of ' || channel_id FROM notification_outbox WHERE state = 'held' AND created_at < ?",
+			s.clock.Now().Add(-72*time.Hour).Unix()) {
+			s.fail("S4: row %s has been held for three days", row)
+		}
+	}
 	for _, line := range owed {
 		f := strings.Split(line, "|")
 		if !decided[f[0]] && s.scalar(s.db.Hostwatch, "SELECT coalesce(held_since, 0) FROM incidents WHERE id = ?", f[0]) != f[2] &&
