@@ -1339,3 +1339,17 @@ func TestFR_INC_05_L10_1_TheChartOfADiskOutlivesItsMinutePoints(t *testing.T) {
 		t.Error("without minute points", asText(chart))
 	}
 }
+
+func TestFR_ALERT_01_L10_1_TheRuleNamesTheDiskOfEveryFiringAlert(t *testing.T) {
+	w := newWatched(t, ruleDisk)
+	w.exec(t, `UPDATE alert_rules SET params_json = '{"metric":"disk","op":"gt","threshold":10,"clear":5,"recover_for_seconds":0}', for_seconds = 0 WHERE id = ?`, ruleDisk)
+	w.app(t)
+	var names []string
+	for _, f := range w.rule(t, ruleDisk).Status.Firing {
+		names = append(names, f.SubjectName)
+	}
+	slices.Sort(names)
+	if !slices.Equal(names, []string{"app /", "app /var"}) {
+		t.Error(names)
+	}
+}
