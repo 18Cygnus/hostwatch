@@ -412,3 +412,42 @@ test('FR_BACKUP_01 ARY96_I5 the Backups screen closes to a role turned viewer', 
   await until(() => a.text('#view').includes('Only an admin can see backups'), 'the refusal');
   assert.equal(a.gateShown(), false);
 });
+
+for (const name of Object.keys(DIALOGS)) {
+  test(`FR_AUTH_02 ARY96_I4 ARY96_I6 a revoked session closes ${name} and asks to sign in at once`, async (t) => {
+    const a = await at(t, name);
+    await typed(a, name);
+    let setup;
+    a.hub.routes['GET /api/v1/setup/status'] = () => new Promise((resolve) => (setup = () => resolve(new Response(JSON.stringify({ needs_setup: false, version: '1.0.0' })))));
+    a.hub.signedIn = false;
+    const asked = a.hub.calls.length, from = performance.now();
+    a.hub.push('bye', {});
+    await until(() => setup, 'the sign-out', 500);
+    assert.ok(performance.now() - from < 500);
+    assert.deepEqual(a.hub.calls.slice(asked).map((c) => c.key), ['GET /api/v1/stream', 'GET /api/v1/setup/status']);
+    await until(() => !a.modalOpen(), 'the dialog closed before the sign-in page', 500);
+    setup();
+    await until(() => a.gateShown() && a.text('#gate').includes('Your session ended'), 'the sign-in page');
+    assert.equal(a.text('#modal-scrim'), '');
+    assert.equal(writes(a.hub).length, 0);
+  });
+}
+
+test('FR_AUTH_02 ARY96_I6 a session that runs out, found by a request, asks to sign in', async (t) => {
+  const a = await at(t, 'Edit host');
+  await typed(a, 'Edit host');
+  a.hub.signedIn = false;
+  a.$('#he-save').click();
+  await until(() => a.gateShown() && a.text('#gate').includes('Your session ended'), 'the sign-in page');
+  assert.equal(a.modalOpen(), false);
+});
+
+test('FR_HUB_07 ARY96_I6 a revoked session is found again when the hub cannot be asked right after bye', async (t) => {
+  const a = await at(t, 'Edit host');
+  a.hub.down = true;
+  a.hub.push('bye', {});
+  await pause(100);
+  a.hub.down = false;
+  a.hub.signedIn = false;
+  await until(() => a.gateShown(), 'the sign-in page');
+});
