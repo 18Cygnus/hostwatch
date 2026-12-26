@@ -475,6 +475,22 @@ func TestFR_BACKUP_10_R1_ALinkInPlaceOfTheDatabaseIsNotReplaced(t *testing.T) {
 	}
 }
 
+func TestFR_BACKUP_10_ADataFolderGivenAsARelativePathIsRestored(t *testing.T) {
+	w := newWorld(t)
+	config := keyed(t, w)
+	archive := w.archive()
+	root := t.TempDir()
+	w.must(os.Mkdir(filepath.Join(root, "data"), 0o700))
+	t.Chdir(root)
+	if _, err := Restore(t.Context(), options(archive, "data", config)); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Restore(t.Context(), options(archive, "data", config))
+	if err != nil || !filepath.IsAbs(r.Kept) || scalar[int](hubIn(t, filepath.Join(root, "data")), "SELECT count(*) FROM hub_settings") != 1 {
+		t.Fatal(r.Kept, err)
+	}
+}
+
 func TestFR_BACKUP_10_5_ARunningHubIsNotRestoredOver(t *testing.T) {
 	w := newWorld(t)
 	config := keyed(t, w)

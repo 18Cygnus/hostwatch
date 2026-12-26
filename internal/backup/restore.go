@@ -44,6 +44,9 @@ type Restored struct {
 }
 
 func Restore(ctx context.Context, o RestoreOptions) (r Restored, err error) {
+	if o.DataDir, err = filepath.Abs(o.DataDir); err != nil {
+		return r, err
+	}
 	key, _, err := secrets.Load(o.ConfigDir, o.Lookup)
 	switch {
 	case errors.Is(err, secrets.ErrNoKey):
