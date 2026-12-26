@@ -14,9 +14,11 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/secrets"
+	"github.com/18cygnus/hostwatch/internal/store/migrations"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
@@ -856,5 +858,36 @@ func TestFR_BACKUP_10_6_AManifestThatNamesAnotherSchemaThanTheDatabaseIsRefused(
 	w.must(os.WriteFile(archive, packed(t, asMembers(t, m, content["hostwatch.db"])...), 0o600))
 	if _, err := Restore(t.Context(), options(archive, t.TempDir(), config)); !errors.Is(err, errArchive) || !strings.Contains(err.Error(), "the manifest says schema 1, the database has 2") {
 		t.Fatal(err)
+	}
+}
+
+func TestFR_BACKUP_10_B3_06_AMetricsDatabaseOfAnOlderReleaseBesideTheRestoreIsBroughtForward(t *testing.T) {
+	w := newWorld(t)
+	config := keyed(t, w)
+	archive := w.archive()
+	older := fstest.MapFS{}
+	for _, name := range []string{"hostwatch/0001_init.sql", "metrics/0001_init.sql"} {
+		data, err := fs.ReadFile(migrations.FS, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		older[name] = &fstest.MapFile{Data: data}
+	}
+	data := t.TempDir()
+	db, err := sqlitex.Open(t.Context(), sqlitex.Options{Dir: data, Migrations: older})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.must(db.Close())
+	if _, err := Restore(t.Context(), options(archive, data, config)); err != nil {
+		t.Fatal(err)
+	}
+	got := hubIn(t, data)
+	var version, column int
+	w.must(got.db.Metrics.Reader.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		return tx.QueryRow(`SELECT (SELECT max(version) FROM schema_migrations), count(*) FROM pragma_table_info('check_state') WHERE name = 'tls_not_after'`).Scan(&version, &column)
+	}))
+	if version != 2 || column != 1 {
+		t.Fatal(version, column)
 	}
 }
