@@ -363,6 +363,10 @@ func (w *remoteWorld) puts() (n int) {
 
 func (w *remoteWorld) running() (step func(time.Duration)) {
 	w.t.Helper()
+	select {
+	case <-w.s.again:
+	default:
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	timers := &counting{Fake: w.clock}
