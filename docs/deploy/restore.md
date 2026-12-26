@@ -139,7 +139,7 @@ If the hub then logs `metrics.db: database was written by a newer hostwatch`, ru
 ## Check it
 
 1. Open `https://hub.example.net` and sign in with your old password. Everyone has to sign in again. Forgot it? See [Lost the password](hub.md#lost-the-password).
-2. For ten minutes no server is reported offline and no reminder is sent. After that, the ones that really are down are.
+2. For ten minutes no server is reported offline and no reminder is sent. The ones that really are down are reported about 14 minutes after the restore. A server that was already down when the backup was made is only repeated by a reminder, so not at all if its alert was acknowledged or its rule sends no reminders: look through **Incidents**.
 3. The banner says when the backup was made. **Everything revoked after that time works again**, so look through:
    - **Users:** `hw restore` printed them. If somebody is there who should not be, [switch the account off](#switch-an-account-off).
    - **Hosts:** delete the ones you had removed. Until you do, their agents can send again, and after the ten minutes they are reported offline.
@@ -160,6 +160,7 @@ HUB=http://127.0.0.1:8080
 EMAIL=you@example.net
 THEIRS=them@example.net
 read -r -s -p 'Password: ' PASSWORD; echo
+PASSWORD=$(printf '%s' "$PASSWORD" | sed 's/[\\"]/\\&/g')
 printf '{"email":"%s","password":"%s"}' "$EMAIL" "$PASSWORD" |
   curl -sS -D headers -o login -H "Origin: $ADDRESS" -H 'Content-Type: application/json' -d @- "$HUB/api/v1/auth/login"
 COOKIE="Cookie: $(sed -n 's/^set-cookie: \([^;]*\).*/\1/Ip' headers)"
@@ -197,7 +198,7 @@ Install a new hub, make the account, set up channels and rules again, and [regis
 
 This restores the newest backup into a temporary folder next to the running hub, starts it for 15 seconds on another port and removes it. The real hub is not touched. Without the recovery key the test hub cannot send messages or call your heartbeat URL; do not copy `master.key` into it, and never give it `--keep-backup-folder`. It does run your uptime checks.
 
-With systemd:
+With systemd. If your backups go to another folder, put that folder in the `ARC` line:
 
 ```sh
 T=$(sudo -u hostwatch mktemp -d)
