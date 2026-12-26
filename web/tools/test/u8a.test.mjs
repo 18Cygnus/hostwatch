@@ -264,7 +264,7 @@ test('FR_UI_06 FR_UI_07 U8a_7 an admin reaches Backups from the sidebar, the pho
 
 test('FR_ALERT_13 U8a_8 the stale banner and the rule lead to this screen', async (t) => {
   const backup = rule('backup', { name: 'Backup stale', kind: 'backup_stale', preset_key: 'backup_stale', is_system: true, scope: { type: 'hub', id: null }, params: { max_age_hours: 36 }, runbook: '- Open Settings, then Backups, and read the last error' });
-  const a = await open(t, { stale: true, setup: (hub) => { hub.rules = [backup]; } }, '#/alerts/rul_backup');
+  const a = await open(t, { stale: true, runs: [run('1', { started_at: at(-72 * HOUR), finished_at: at(-72 * HOUR) })], setup: (hub) => { hub.rules = [backup]; } }, '#/alerts/rul_backup');
   await until(() => a.text('.udet h2') === 'Backup stale', 'the rule');
   assert.equal(a.$('.udet a[href="#/settings/backups"]').textContent.trim(), 'Open Backups');
   await until(() => a.$('#sysbar a[href="#/settings/backups"]'), 'the banner link');
@@ -422,12 +422,6 @@ test('FR_ALERT_13 U8a_19 the page does not repeat itself in a banner, other page
   assert.deepEqual(bars().map((bar) => [bar.querySelector('b').textContent, bar.querySelector('a[href="#/settings/backups"]')?.textContent]), [['Backups are stale.', 'Open Backups'], ['The last backup failed.', 'Open Backups']]);
   await a.app.go(LIST);
   assert.equal(a.text('#sysbar'), '');
-});
-
-test('FR_ALERT_13 FR_BACKUP_05 the page says nothing about S3, so the banner about it stays there', async (t) => {
-  const status = { now: at(), version: '1.0.0', warnings: ['backup_stale'], backup: { stale: true, stale_after_hours: 36, last_status: 'ok', last_success_at: at(-2 * HOUR) } };
-  const a = await open(t, { setup: (hub) => { hub.routes['GET /api/v1/hub/status'] = () => json(status); } });
-  assert.match(a.text('#sysbar'), /^Backups to S3 are stale/);
 });
 
 test('FR_BACKUP_09 U8a_20 the last good one is one that can still be used', async (t) => {

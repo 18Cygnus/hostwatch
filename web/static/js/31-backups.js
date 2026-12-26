@@ -126,16 +126,18 @@ function backupStateHTML(){
 }
 
 function copyState(){
-  const {settings} = BK.data, tried = pastRuns().find(r => r.s3_status !== 'none'), copy = newestCopy(), said = settings.last_error ?? '';
+  const {settings} = BK.data, hub = STORE.state.hub, tried = pastRuns().find(r => r.s3_status !== 'none'), copy = newestCopy(), said = settings.last_error ?? '';
   const last = copy ? `The last copy to reach S3 is the backup made ${backupSaid(copy.finished_at)}.` : '';
-  const retention = said.startsWith('s3_retention_') ? said.slice(13) : '';
-  const failed = tried?.s3_status === 'failed' && (said || tried.error === 'verify_failed') ? tried.error.replace(/^s3_/, '') : '';
+  const retention = said.startsWith('s3_retention_') ? said.slice(13) : '', waits = settings.s3_needs_reentry;
+  const failed = waits ? 'secret_needs_reentry' : tried?.s3_status === 'failed' && (said || tried.error === 'verify_failed') ? tried.error.replace(/^s3_/, '') : '';
+  const stale = hub?.backup?.stale && (copy ? hubNow() - Date.parse(copy.finished_at) > settings.stale_after_hours * 3600000 : onlyS3Stale(hub));
   const [why, step] = S3_FAILURES[failed || retention] ?? S3_FAILURES.failed;
-  if (settings.s3_needs_reentry) return {icon: ICON.warn, say: 'The S3 secret has to be entered again.', step: S3_KEYS, more: `${last || 'No copy has reached S3 yet.'} Until then nothing is copied.`};
-  if (failed){
-    const when = said.startsWith('s3_') && !retention ? `Tried ${backupSaid(settings.last_error_at)}. ` : '';
-    return {icon: ICON.warn, say: `The copy to S3 failed: ${why}.`, step,
-      more: `${when}${last || 'No copy has reached S3 yet.'}${S3_FAILURES[failed] === S3_DAMAGED ? '' : ' The hub tries again on its own.'}`};
+  if (failed || stale){
+    const when = !waits && failed && said.startsWith('s3_') && !retention ? `Tried ${backupSaid(settings.last_error_at)}. ` : '';
+    const next = waits ? ' Until then nothing is copied.' : !failed || S3_FAILURES[failed] === S3_DAMAGED ? '' : ' The hub tries again on its own.';
+    return {icon: ICON.warn, more: `${when}${last || 'No copy has reached S3 yet.'}${next}`,
+      say: stale ? `No backup has reached S3 for more than ${settings.stale_after_hours} hours${failed ? `: ${why}` : ''}.` : waits ? 'The S3 secret has to be entered again.' : `The copy to S3 failed: ${why}.`,
+      step: failed ? step : 'Press Back up now. If no copy follows, read the hub log.'};
   }
   if (!copy) return {icon: waitIcon, say: 'No copy in S3 yet.', more: pastRuns().some(r => r.status === 'ok') ? 'The hub copies the newest backup, then each one after it.' : 'The first backup is copied after it is made.'};
   if (retention) return {icon: ICON.warn, say: last, step: `Old copies could not be removed from S3: ${why}. ${step}`, more: 'The hub tries again after the next copy.'};

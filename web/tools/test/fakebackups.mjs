@@ -32,7 +32,7 @@ export function backupHub({ runs = [run('1')], settings = {}, stale = false, ...
     hub.runs.unshift(made);
     return json(made, 202);
   };
-  hub.routes['GET /api/v1/hub/status'] = () => json({ now: at(), version: '1.0.0', onboarding: hub.onboarding, warnings: hub.stale ? ['backup_stale'] : [], backup: { stale: hub.stale, stale_after_hours: 36, last_status: hub.runs[0]?.status ?? null } });
+  hub.routes['GET /api/v1/hub/status'] = () => json({ now: at(), version: '1.0.0', onboarding: hub.onboarding, warnings: hub.stale ? ['backup_stale'] : [], backup: { stale: hub.stale, stale_after_hours: 36, last_status: hub.runs[0]?.status ?? null, last_success_at: hub.runs.find((r) => r.status === 'ok')?.finished_at ?? null } });
   return hub;
 }
 

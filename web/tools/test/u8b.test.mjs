@@ -175,3 +175,52 @@ test('AC_SEC_09 U8b_K5 the bucket warning of the hub is on the page while S3 is 
   assert.equal(a.all('#bk-s3 p.mu').at(-1).textContent, said);
   assert.equal(a.$('#bk-s3 .si.warn'), null, 'advice, not a fault');
 });
+
+const alertText = readFileSync(path.join(root, 'internal/alert/text.go'), 'utf8');
+
+test('FR_ALERT_13 U8b_K6 the page names a cause in the words of the alert', async (t) => {
+  const a = await open(t, { settings: on });
+  const said = [.../var s3Failures = map\[string\]string\{([\s\S]*?)\n\}/.exec(alertText)[1].matchAll(/"(\w+)":\s+"([^"]+)"/g)];
+  assert.ok(said.length >= 14);
+  for (const [, code, words] of said) assert.equal(a.app.run(`S3_FAILURES[${JSON.stringify(code.replace(/^s3_/, ''))}][0]`), words, code);
+});
+
+function staleHub(options) {
+  return { stale: true, settings: { ...on, ...lastError('s3_access_denied') }, runs: [run('2'), broke('1', 'access_denied', { started_at: at(-50 * HOUR), finished_at: at(-50 * HOUR) }), copied('0', 74)], ...options };
+}
+const lede = (words) => `No backup has reached S3 for more than 36 hours: ${words}.`;
+
+test('FR_ALERT_13 U8b_K6 a copy that is stale is said on the page in the words of the incident, once', async (t) => {
+  assert.match(alertText, /"Backups to S3 are stale"/);
+  assert.match(alertText, /"No backup has reached S3 for more than %d hours%s\."/);
+  const a = await open(t, staleHub());
+  await until(() => copy(a).startsWith(lede('the storage refused the key')), () => copy(a));
+  assert.ok(a.$('#bk-s3 .si.warn'));
+  assert.match(a.text('#bk-say'), /^Last backup finished (today|yesterday)/);
+  assert.equal(a.$('#bk-say .si.warn'), null);
+  assert.equal(a.text('#sysbar'), '', 'the page says it, so no banner repeats it');
+  await a.app.go('#/settings');
+  assert.equal(a.text('#sysbar'), 'Backups to S3 are stale. No backup has reached S3 for more than 36 hours. Open Backups');
+  assert.equal(a.$('#sysbar a').getAttribute('href'), '#/settings/backups');
+});
+
+test('FR_ALERT_13 U8b_K6 stale with no copy at all, or with nothing said about why, is still said', async (t) => {
+  const a = await open(t, staleHub({ settings: on, runs: [run('1')] }));
+  await until(() => /^No backup has reached S3 for more than 36 hours\. ?Press Back up now\. If no copy follows, read the hub log\./.test(copy(a)), () => copy(a));
+  assert.ok(a.$('#bk-s3 .si.warn'));
+  a.hub.backup.s3_needs_reentry = true;
+  a.changed();
+  await until(() => copy(a).startsWith(lede('the S3 secret has to be entered again')) && /Switch S3 on again/.test(copy(a)), () => copy(a));
+});
+
+test('FR_ALERT_13 U8b_K6 the copy is not called stale while the hub does not, or when only the backup on the hub is old', async (t) => {
+  const old = (hours) => [copied('1', hours)];
+  const a = await open(t, { settings: on, runs: old(74) });
+  assert.match(copy(a), /^The last copy to reach S3 is the backup made on /);
+  assert.equal(a.$('#bk-s3 .si.warn'), null, 'S3 was switched on or moved not long ago');
+  a.hub.stale = true;
+  a.hub.runs = [run('2', { status: 'failed', error: 'disk_full', downloadable: false }), copied('1', 2)];
+  a.changed();
+  await until(() => /Last backup failed/.test(a.said()) && /backup made (today|yesterday)/.test(copy(a)), () => a.said());
+  assert.equal(a.$('#bk-s3 .si.warn'), null);
+});
