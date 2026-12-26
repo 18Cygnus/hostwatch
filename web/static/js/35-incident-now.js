@@ -13,7 +13,7 @@ function incidentReading(i, host, result){
   } else if (i.rule.kind === 'host_offline'){
     if (newer(host?.presence.last_seen_at)) return {value: null, at: Date.parse(host.presence.last_seen_at)};
   } else if (newer(result?.ts)){
-    const value = i.rule.kind === 'cert_expiry' ? result.tls_days_left : result.ok ? result.latency_ms : null;
+    const value = i.rule.kind === 'cert_expiry' ? result.tls_days_left ?? read.value : result.ok ? result.latency_ms : null;
     return {value, at: Date.parse(result.ts)};
   }
   return read;

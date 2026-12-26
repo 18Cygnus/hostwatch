@@ -110,6 +110,7 @@ test('FR_INC_05 ARY97_6 CPU, memory, forecast, silence, check and certificate ea
   assert.equal(row(cert), '· 5 days left');
   assert.equal(row(cert, undefined, { ts: ago(0), ok: true, tls_days_left: 90 }), '· 90 days left');
   assert.match(sentence({ ...cert, current_value: -2 }), /^The certificate has expired\./);
+  assert.match(sentence(cert, undefined, { ts: ago(0), ok: false, tls_days_left: null }), /^5 days left on the certificate\./);
 
   const reboot = incident('5', { rule: { kind: 'host_rebooted' }, lede: 'tuf restarted and had been up for 1m.' });
   assert.equal(sentence(reboot), 'tuf restarted and had been up for 1m.');
