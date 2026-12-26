@@ -26,7 +26,7 @@ Each entry of `alerts` has a `title` and may have the fields below. Its `title`,
 |---|---|
 | `host` | The host the alert is about. |
 | `detail` | For a failing check: what was checked (host and port only) and why it failed; a `firing` alert also says how many checks in a row. Not on a `resolved` message. |
-| `value`, `threshold` | What was measured, and the limit of the rule. Both are text. Not on a `resolved` message. |
+| `value`, `threshold` | What was measured, and the limit of the rule. Both are text. Not on a `resolved` message. For a certificate they are in the `firing` message only, because the number of days goes stale. |
 | `duration_seconds` | How long the alert has lasted, or lasted before it recovered. A `firing` alert has none. |
 | `recovered` | `true` when the alert is over. |
 | `link` | The incident page. |
@@ -112,13 +112,11 @@ A mute ended and the alert is still firing.
 {
   "event": "mute_expired",
   "urgency": "today",
-  "title": "TLS certificate of shop expires in 9 days",
+  "title": "shop certificate expires 5 Jan",
   "link": "https://hw.example.org/#/incidents/inc_01JXEXAMPLE",
   "alerts": [
     {
-      "title": "TLS certificate of shop expires in 9 days",
-      "value": "9 days",
-      "threshold": "14 days",
+      "title": "shop certificate expires 5 Jan",
       "duration_seconds": 3600
     }
   ]
