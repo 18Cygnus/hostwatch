@@ -79,6 +79,16 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 ```diff css/app.css
 +.dhead h1 .nb{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
 ```
+ARY-91, S3: the tab says Acknowledged at every width and the short word is gone. The inbox is 340 px on every two-column width, and the tabs have less padding, so 999 in each still fits down to a 360 px phone. IDs: FR-INC-08, FR-UI-08.
+
+```diff css/app.css
+-.split2{display:grid;grid-template-columns:clamp(300px,40%,340px) minmax(0,1fr);height:100%}   /* 340 on desktop; the inbox gives way first on a tablet */
++.split2{display:grid;grid-template-columns:340px minmax(0,1fr);height:100%}.ilist .tabs button{padding:0 2px;gap:5px}
+```
+```diff css/app.css
+-.tabs .t-s{display:none}
+-@container ilist (max-width: 340px){.ilist .tabs button{padding:0 8px}.ilist .tabs .t-l{display:none}.ilist .tabs .t-s{display:inline}}
+```
 ```diff css/app.css
 -.u-sec .warn-ink{color:var(--warn-ink)}
 +.warn-ink{color:var(--warn-ink)}.a-mrow .warn-ink{font-size:12px}
@@ -206,7 +216,6 @@ ARY-91, S2: the grey hint of the password field is not shown while that field sh
 +.cmd:active code{background:var(--line)}
 +.sys.poll{display:none;border-bottom-color:var(--line);background:var(--bg);color:var(--muted)}
 +@media (max-width:640px){.sys.poll{display:block}.sys.poll b{color:inherit;font-weight:400}}
-+@container ilist (max-width: 370px){.ilist .tabs.tight button{padding:0 6px;gap:5px}.ilist .tabs.tight .t-l{display:none}.ilist .tabs.tight .t-s{display:inline}}
 ```
 
 ## Alert rules and channels (U6, first part)

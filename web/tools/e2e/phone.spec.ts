@@ -992,3 +992,24 @@ test('FR_UI_08 ARY_91 S1 S4 a word, its value and the dot after it stay on one l
     await close(page);
   }
 });
+
+test('FR_UI_08 ARY_91 S3 the tabs say Acknowledged at every width, and 999 fits in each', async ({ browser }) => {
+  test.setTimeout(120_000);
+  for (const [width, counts] of [[1440, 999], [1024, 999], [641, 999], [390, 999], [360, 999], [360, 9999]]) {
+    const page = await open(browser, width, 900);
+    await signIn(page);
+    await served(page, /\/api\/v1\/incidents\/summary/, (body) => (body.open = body.ack = body.resolved = counts));
+    await visit(page, 'incidents');
+    const tabs = page.locator('.ilist .tabs');
+    await expect(tabs.locator('.c').first()).toHaveText(String(counts));
+    const got = await tabs.evaluate((e) => ({
+      words: [...e.querySelectorAll('button')].map((button) => (button as HTMLElement).innerText.split(/\s/)[0]),
+      wider: e.scrollWidth - e.clientWidth,
+      list: Math.round(e.parentElement!.getBoundingClientRect().width),
+    }));
+    expect.soft(got.words, `${width} ${counts}`).toEqual(['Open', 'Acknowledged', 'Resolved']);
+    expect.soft(got.wider, `${width} ${counts}`).toBe(0);
+    if (width > 640) expect.soft(got.list, `${width}`).toBeGreaterThanOrEqual(340);
+    await close(page);
+  }
+});

@@ -534,10 +534,8 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .ev time{color:var(--faint);font-size:11.5px}
 
 /* ───────── Incidents (triage) ───────── */
-.split2{display:grid;grid-template-columns:clamp(300px,40%,340px) minmax(0,1fr);height:100%}   /* 340 on desktop; the inbox gives way first on a tablet */
+.split2{display:grid;grid-template-columns:340px minmax(0,1fr);height:100%}.ilist .tabs button{padding:0 2px;gap:5px}
 .ilist{border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:auto;container:ilist/inline-size}
-.tabs .t-s{display:none}
-@container ilist (max-width: 340px){.ilist .tabs button{padding:0 8px}.ilist .tabs .t-l{display:none}.ilist .tabs .t-s{display:inline}}
 .health{margin:16px 16px 6px;padding:14px 16px 14px;border-radius:14px;background:var(--bg);box-shadow:var(--neu-raise-sm)}
 .health .row{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;color:var(--muted);margin-bottom:10px}
 .health .row b{color:var(--text);font-weight:500}
@@ -1331,4 +1329,3 @@ button.step-tick::after{content:"";position:absolute;inset:0}
 .cmd:active code{background:var(--line)}
 .sys.poll{display:none;border-bottom-color:var(--line);background:var(--bg);color:var(--muted)}
 @media (max-width:640px){.sys.poll{display:block}.sys.poll b{color:inherit;font-weight:400}}
-@container ilist (max-width: 370px){.ilist .tabs.tight button{padding:0 6px;gap:5px}.ilist .tabs.tight .t-l{display:none}.ilist .tabs.tight .t-s{display:inline}}
