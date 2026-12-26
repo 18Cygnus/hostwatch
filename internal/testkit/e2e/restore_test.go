@@ -2,8 +2,10 @@ package e2e
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,8 +22,21 @@ func TestFR_BACKUP_10_11_B3_04_07_TheMachineIsLostAndTheBackupBringsTheHubBack(t
 	b.want(200, "PATCH", "/api/v1/hub/settings", `{"allow_private_targets":true}`)
 	b.want(201, "POST", "/api/v1/channels", `{"name":"phone","type":"ntfy","default_urgencies":["wake","today"],"config":{"base_url":"`+address+`","topic":"alerts"}}`)
 	enrollment := b.want(201, "POST", "/api/v1/enrollment-tokens", `{"ttl_seconds":3600,"auto_ping":false}`).text("secret")
+	var dies, returns []string
+	for i := range 5 {
+		dies = append(dies, fmt.Sprintf("diesafter-%d", i))
+	}
+	for i := range 10 {
+		returns = append(returns, fmt.Sprintf("backlater-%d", i))
+	}
 	agents := map[string]*agent{}
-	for _, name := range []string{"alive", "diesafter", "backlater"} {
+	each := func(names []string, do func(*agent)) {
+		for _, name := range names {
+			do(agents[name])
+		}
+	}
+	for _, name := range slices.Concat([]string{"alive"}, dies, returns) {
+		w.pass(15 * time.Second)
 		agents[name] = w.agent(name, enrollment)
 		if err := run.Enroll(context.Background(), agents[name].options, false); err != nil {
 			t.Fatal(err)
@@ -32,13 +47,19 @@ func TestFR_BACKUP_10_11_B3_04_07_TheMachineIsLostAndTheBackupBringsTheHubBack(t
 		titles, _ := phone.messages()
 		return titles
 	}
-	rings := func(n int) {
-		t.Helper()
-		w.until("the phone rings", 10*time.Minute, func() bool { return len(heard()) >= n })
+	told := func(from int, names []string, word string) bool {
+		_, bodies := phone.messages()
+		titles := heard()
+		all := strings.Join(titles[from:], "\n") + strings.Join(bodies[from:], "\n")
+		return !slices.ContainsFunc(names, func(name string) bool { return !strings.Contains(all, name+" "+word) })
 	}
-	w.pass(5 * time.Minute)
-	agents["backlater"].stop()
-	rings(1)
+	rings := func(names []string, word string) {
+		t.Helper()
+		w.until("the phone rings", 10*time.Minute, func() bool { return told(0, names, word) })
+	}
+	w.pass(2 * time.Minute)
+	each(returns, (*agent).stop)
+	rings(returns, "stopped reporting")
 
 	b.want(202, "POST", "/api/v1/backups", "")
 	w.eventually("the backup is made", func() bool {
@@ -46,10 +67,10 @@ func TestFR_BACKUP_10_11_B3_04_07_TheMachineIsLostAndTheBackupBringsTheHubBack(t
 	})
 	api := b.want(201, "POST", "/api/v1/me/tokens", `{"name":"ci","scope":"read"}`).text("secret")
 	hosts := len(b.want(200, "GET", "/api/v1/hosts", "").list("items"))
-	agents["backlater"].start()
-	rings(2)
-	agents["diesafter"].stop()
-	rings(3)
+	each(returns, func(a *agent) { a.start() })
+	w.pass(5 * time.Minute)
+	each(dies, (*agent).stop)
+	rings(dies, "stopped reporting")
 
 	w.kill()
 	archives := w.archives()
@@ -75,7 +96,7 @@ func TestFR_BACKUP_10_11_B3_04_07_TheMachineIsLostAndTheBackupBringsTheHubBack(t
 	before := heard()
 	restored, err := backup.Restore(t.Context(), backup.RestoreOptions{Archive: outside, ConfigDir: w.config, DataDir: w.data,
 		Clock: w.clock, Lookup: func(string) (string, bool) { return "", false }})
-	if err != nil || restored.Key != "" || restored.Hosts != 3 || restored.OldFolder != "" {
+	if err != nil || restored.Key != "" || restored.Hosts != 16 || restored.OldFolder != "" {
 		t.Fatal(restored, err)
 	}
 	w.start()
@@ -94,7 +115,7 @@ func TestFR_BACKUP_10_11_B3_04_07_TheMachineIsLostAndTheBackupBringsTheHubBack(t
 		t.Fatal(got, hosts)
 	}
 	agents["alive"].reports(10 * time.Minute)
-	agents["backlater"].reports(10 * time.Minute)
+	each(returns, func(a *agent) { a.reports(10 * time.Minute) })
 
 	w.pass(9*time.Minute - w.clock.Now().Sub(back))
 	w.sync()
@@ -103,21 +124,18 @@ func TestFR_BACKUP_10_11_B3_04_07_TheMachineIsLostAndTheBackupBringsTheHubBack(t
 			t.Fatal("within the grace the phone got", heard()[len(before):])
 		}
 	}
-	w.until("the server that really is down is reported", 8*time.Minute, func() bool {
-		return strings.Contains(strings.Join(heard()[len(before):], "\n"), "diesafter")
-	})
+	w.until("the servers that really are down are reported", 8*time.Minute, func() bool { return told(len(before), dies, "stopped reporting") })
 	w.pass(30 * time.Minute)
-	after := heard()[len(before):]
+	titles, bodies := phone.messages()
+	after := titles[len(before):]
+	all := strings.Join(after, "\n") + "\n" + strings.Join(bodies[len(before):], "\n")
 	t.Log("the phone, after the restore:", strings.Join(after, " / "))
-	for name, want := range map[string]int{"diesafter": 1, "backlater": 1, "alive": 0} {
-		got := 0
-		for _, title := range after {
-			if strings.Contains(title, name) {
-				got++
-			}
+	for _, name := range dies {
+		if strings.Count(all, name+" stopped reporting") != 1 {
+			t.Errorf("%s is not told exactly once: %s", name, all)
 		}
-		if got != want {
-			t.Errorf("%d messages about %s, want %d: %q", got, name, want, after)
-		}
+	}
+	if strings.Contains(all, "alive") || len(after) > len(dies)+len(returns) {
+		t.Errorf("a burst of %d messages: %q", len(after), after)
 	}
 }
