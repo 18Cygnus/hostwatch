@@ -148,6 +148,8 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 -  .strip.ustrip{grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 14px}
 +  .strip.ustrip{grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 14px}.ustrip .stat:nth-child(2n){border-right:0}.ustrip .stat:nth-child(-n+2){border-bottom:1px solid var(--line)}
 ```
+ARY-91, S2: the grey hint of the password field is not shown while that field shows its error, which says the same. IDs: FR-SETUP-03, FR-USER-02.
+
 ```diff css/app.css
 +.boot-fail{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;z-index:200;visibility:hidden;animation:boot-fail 0s 4s forwards}
 +@keyframes boot-fail{to{visibility:visible}}
@@ -162,7 +164,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +:where(.gate) code{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11.5px;color:var(--body);overflow-wrap:anywhere}
 +.gate .gate-key{font-size:14px;line-height:1.75;letter-spacing:.04em}
 +.gate-row{display:flex;gap:8px;flex-wrap:wrap}
-+.gate .m-sec{position:relative}
++.gate .m-sec{position:relative}#g-password[aria-invalid=true]~p:not(.m-ferr){display:none}
 +.gate-show{position:absolute;right:0;top:0;font-size:12px;line-height:16px;color:var(--muted)}
 +.gate .gate-wide{justify-content:center;width:100%;min-height:34px}
 +@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}.m-body summary{padding:14px 0}.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}}
