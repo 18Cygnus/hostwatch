@@ -143,12 +143,14 @@ function backupHeadHTML(){
 function drawBackups(view){
   if (!hasBackups() || !BK.data) return setHTML(view, backupsInsteadHTML());
   if (!view.querySelector('.bk')) setHTML(view, html`<div class="settings bk"><div class="set-wrap">${Object.keys(BACKUP_PARTS).map(id => html`<div id="${id}"></div>`)}</div></div>`);
+  const say = document.getElementById('bk-say'), kept = backupRunning() ? say.offsetHeight : 0;
   for (const [id, part] of Object.entries(BACKUP_PARTS)){
     const box = document.getElementById(id), next = part();
     if (BK.drawn.get(box) === String(next)) continue;
     BK.drawn.set(box, String(next));
     setHTML(box, next);
   }
+  say.style.minHeight = kept ? `${kept}px` : '';
 }
 function patchBackups(){
   const view = document.getElementById('view');
