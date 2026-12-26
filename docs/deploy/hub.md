@@ -113,6 +113,8 @@ The commands in the README remove the hub and its data. These stay until you del
 
 ## Heartbeat
 
+From the next release on; 0.1.0-alpha.2 does not have it.
+
 A hub that is down, or cut off from the internet, cannot tell you so. Someone outside has to notice. Give the hub the address of a heartbeat service and it calls that address every 60 seconds. When the calls stop, the service tells you. Pick one that runs outside your hub's provider and home, and reaches your phone without the hub.
 
 The hub calls only while it can still do its job: in the last 2 minutes the alert engine, the check scheduler, the alert dispatcher and the notification sender did their work, and right now both databases and the data folder can be written. Otherwise it stays quiet, even when the page and `/healthz` still answer, logs `heartbeat not sent, the hub is not healthy` with the reason, and shows admins a banner that says why. One notification channel that fails does not stop the calls. They stop when every channel that is turned on needs its settings entered again. A hub that starts for the third time within 15 minutes, as one that keeps crashing does, also stays quiet until it has run for 5 minutes without another start.
@@ -155,7 +157,7 @@ With Docker the cut line in particular is something the hub cannot see by itself
 
 ## Ping checks
 
-From the next version on, ping checks need permission to send ICMP echo requests. The Compose file already gives it. With systemd, run once:
+Ping checks need permission to send ICMP echo requests. The Compose file already gives it. With systemd, run once:
 
 ```sh
 echo 'net.ipv4.ping_group_range = 0 2147483647' | sudo tee /etc/sysctl.d/60-hostwatch-ping.conf
