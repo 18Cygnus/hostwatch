@@ -96,8 +96,8 @@ function incidentSentence(i, host, result, now){
   if (saysItself(i)) return i.lede;
   const said = NOW_TEXT[i.rule.kind]?.(i, host, incidentReading(i, host, result), now);
   if (!said) return i.status === 'resolved' ? inPast(i.lede) : i.lede;
-  const [lead, value, rest = ''] = said;
-  return value === undefined ? lead : html`${lead}<b class="num">${value}</b>${rest}`;
+  const [lead, value, rest = ''] = said, end = rest.indexOf('. ') + 1 || rest.length;
+  return value === undefined ? lead : html`${lead}<b class="num">${value}</b>${rest.slice(0, end)}<span class="then">${rest.slice(end)}</span>`;
 }
 
 function incidentNow(i, host, result, now){

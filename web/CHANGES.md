@@ -172,6 +172,7 @@ ARY-97: an incident says what is read now. Under the title stand the value now, 
 
 ```diff css/app.css
 +.lede b{color:var(--text);font-weight:600}
++.lede .then{display:block}
 +.inc-chart .row{flex-wrap:wrap;gap:4px 12px}
 +.inc-chart h3{white-space:nowrap}
 +.inc-chart .plot{display:grid;grid-template-columns:34px minmax(0,1fr);gap:8px;padding-top:16px}

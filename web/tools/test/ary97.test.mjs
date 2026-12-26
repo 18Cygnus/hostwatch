@@ -281,3 +281,15 @@ test('FR_INC_05 ARY97_4 the names of two close levels do not touch', async (t) =
   assert.equal(tops.length, 2);
   assert.ok(Math.abs(tops[0] - tops[1]) >= 9, tops.join());
 });
+
+test('FR_INC_05 ARY97_1 what holds now stands on a line of its own, and the history under it', async (t) => {
+  const { app, call } = await words(t);
+  const lines = (i, host, result) => {
+    const box = app.document.createElement('p');
+    box.innerHTML = String(call('incidentSentence', i, host, result, NOW));
+    const then = box.querySelector('.then');
+    return [box.textContent.slice(0, box.textContent.length - then.textContent.length), then.textContent.trim()];
+  };
+  assert.deepEqual(lines(disk({ current_value: 92.4 }), online()), ['Still above 90%: now 92.4%.', 'It was 90.1% when this opened, and it clears once it stays below 80% for 2 minutes.']);
+  assert.deepEqual(lines(disk(), online()), ['Now 85% used.', 'It was 90.1% when this opened, and it clears once it stays below 80% for 2 minutes.']);
+});
