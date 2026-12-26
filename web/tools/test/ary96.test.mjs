@@ -273,7 +273,7 @@ for (const name of ['Add host', 'Edit host', 'New rule', 'Edit channel']) {
     a.hub.version = '1.0.1';
     a.hub.cut();
     await until(() => a.hub.streams.length === 2, 'the reconnect');
-    await pause(500);
+    await pause(1200);
     assert.deepEqual(reloads, []);
     form.kept('while the reload waited');
     a.app.run('closeModal()');
