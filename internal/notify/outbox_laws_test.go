@@ -13,7 +13,7 @@ import (
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 )
 
-const titlePrefixes = "Still firing: |Recovered: |Still firing, mute ended: |Still firing, maintenance ended: "
+const titlePrefixes = "Still firing: |Recovered: "
 
 type storm struct {
 	*queueWorld
@@ -87,7 +87,7 @@ func (s *storm) leaving(topic, title string) {
 		return
 	}
 	for _, earlier := range s.net.received() {
-		if earlier.to == topic && earlier.status == 200 && (strings.HasSuffix(earlier.title, incident) || strings.Contains(earlier.title, " more alert")) {
+		if earlier.to == topic && earlier.status == 200 && (strings.HasSuffix(cutPrefixes(earlier.title), incident) || strings.Contains(earlier.title, " more alert")) {
 			return
 		}
 	}
@@ -323,7 +323,7 @@ func cutPrefixes(title string) string {
 	for _, prefix := range strings.Split(titlePrefixes, "|") {
 		title = strings.TrimPrefix(title, prefix)
 	}
-	return title
+	return strings.TrimSuffix(title, " (mute ended)")
 }
 
 func TestL6_1_N1ToN6_TheDeliveryLawsHoldOverRandomSequences(t *testing.T) {

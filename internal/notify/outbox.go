@@ -537,31 +537,31 @@ func overnight(messages []Message, rows []fate, state queue, now int64) Message 
 }
 
 func digestTitle(broken, recovered, closed int) string {
-	plural := "s"
-	if recovered == 1 {
-		plural = ""
+	counted := func(n int) string {
+		if n == 1 {
+			return "1 alert"
+		}
+		return fmt.Sprintf("%d alerts", n)
 	}
-	if broken == 0 && closed == 0 {
-		return fmt.Sprintf("All recovered: %d alert%s", recovered, plural)
+	switch {
+	case broken+closed == 0:
+		return "All recovered: " + counted(recovered)
+	case broken+recovered == 0:
+		return "Closed: " + counted(closed)
 	}
-	head := "Nothing needs attention: "
-	var rest []string
+	var said []string
 	if broken == 1 {
-		head = "1 still needs attention"
+		said = append(said, "1 still needs attention")
 	} else if broken > 1 {
-		head = fmt.Sprintf("%d still need attention", broken)
+		said = append(said, fmt.Sprintf("%d still need attention", broken))
 	}
 	if recovered > 0 {
-		rest = append(rest, fmt.Sprintf("%d recovered", recovered))
+		said = append(said, fmt.Sprintf("%d recovered", recovered))
 	}
 	if closed > 0 {
-		rest = append(rest, fmt.Sprintf("%d closed", closed))
+		said = append(said, fmt.Sprintf("%d closed", closed))
 	}
-	if broken > 0 {
-		rest = append([]string{head}, rest...)
-		head = ""
-	}
-	return head + strings.Join(rest, ", ")
+	return strings.Join(said, ", ")
 }
 
 func together(messages []Message, summary bool) Message {
@@ -579,7 +579,7 @@ func together(messages []Message, summary bool) Message {
 		if m.Event == Firing || out.Event == Resolved {
 			out.Event = m.Event
 		}
-		out.Maintenance = out.Maintenance && m.Maintenance
+		out.Maintenance = out.Maintenance && (m.Maintenance || m.Event == Repeat || m.Event == Resolved)
 		for _, a := range m.Alerts {
 			a.Link = m.Link
 			out.Alerts = append(out.Alerts, a)

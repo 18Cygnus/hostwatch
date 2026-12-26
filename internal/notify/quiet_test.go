@@ -187,7 +187,7 @@ func TestFR_ALERT_10_S1_AnAlertMutedUntilTheDigestIsNotInIt(t *testing.T) {
 		t.Fatal(body)
 	}
 	s.until(11 * time.Hour)
-	want(t, "when the mute ends", titlesOf(s.sent())[1:], []string{"Still firing, mute ended: muted"})
+	want(t, "when the mute ends", titlesOf(s.sent())[1:], []string{"Still firing: muted (mute ended)"})
 }
 
 func TestFR_ALERT_10_A3_ARecoveryOfAnAlertToldBeforeTheNightIsInTheDigest(t *testing.T) {
@@ -387,7 +387,7 @@ func TestFR_ALERT_10_S2_AMuteTakenBackAtOnceBeforeTheDigestIsNotSaidAgainByIt(t 
 	s.until(7*time.Hour + 30*time.Minute)
 	s.unmute(s.silence(time.Hour, storeconfig.Silence{IncidentID: incident}))
 	s.until(9 * time.Hour)
-	want(t, "messages", s.sent(), []string{"7h30m30s phone p3 Still firing, mute ended: disk"})
+	want(t, "messages", s.sent(), []string{"7h30m30s phone p3 Still firing: disk (mute ended)"})
 }
 
 func restoredSameMachine(s *sender) (from int) {

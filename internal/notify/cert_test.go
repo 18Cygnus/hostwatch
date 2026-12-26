@@ -59,7 +59,7 @@ func TestFR_NOTIF_05_TheMessageAtTheEndOfAMuteDoesNotCountTheDaysFromWhenItOpene
 		s.muted.only = ""
 		s.elapse(time.Minute, time.Second)
 		got := s.net.received()
-		if last := got[len(got)-1]; !strings.HasPrefix(last.title, "Still firing, maintenance ended: ") || strings.Contains(last.body, "Value") != said {
+		if last := got[len(got)-1]; !strings.HasSuffix(last.title, " (maintenance ended)") || strings.Contains(last.body, "Value") != said {
 			t.Fatalf("%q\n%s", last.title, last.body)
 		}
 	}

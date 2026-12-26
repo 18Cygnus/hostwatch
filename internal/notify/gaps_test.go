@@ -26,11 +26,11 @@ func TestFR_ALERT_08_S1_S2_AReminderDoesNotNameAnAlertWhoseMuteEndedInTheSamePas
 	before := len(s.net.received())
 	s.minutes(63)
 	for _, p := range s.net.received()[before:] {
-		if strings.Contains(p.body, muted) && !strings.HasPrefix(p.title, "Still firing, ") {
+		if strings.Contains(p.body, muted) && !strings.HasSuffix(p.title, " ended)") {
 			t.Fatal("named twice: ", titlesOf(s.sent()))
 		}
 	}
-	if n := len(slices.DeleteFunc(titlesOf(s.sent()), func(title string) bool { return !strings.HasPrefix(title, "Still firing, ") })); n != 1 {
+	if n := len(slices.DeleteFunc(titlesOf(s.sent()), func(title string) bool { return !strings.HasSuffix(title, " ended)") })); n != 1 {
 		t.Fatal(titlesOf(s.sent()))
 	}
 	for _, line := range s.timeline(muted) {
@@ -70,7 +70,7 @@ func TestFR_ALERT_08_S1_AReleaseThatWasNotWrittenIsNotSentIntoTheNextMute(t *tes
 	s.minutes(45)
 	want(t, "messages during the second mute", titlesOf(s.sent())[1:], nil)
 	s.minutes(30)
-	want(t, "messages", titlesOf(s.sent())[1:], []string{"Still firing, mute ended: web stopped reporting"})
+	want(t, "messages", titlesOf(s.sent())[1:], []string{"Still firing: web stopped reporting (mute ended)"})
 }
 
 func TestFR_ALERT_08_S3_ACheckThatHasNotRunSinceTheStartConfirmsNothing(t *testing.T) {
@@ -83,13 +83,13 @@ func TestFR_ALERT_08_S3_ACheckThatHasNotRunSinceTheStartConfirmsNothing(t *testi
 	s.down(2*time.Hour, func() { s.checks = []*lawCheck{stopped[0], stopped[2]} })
 	s.elapse(10 * time.Minute)
 	for _, title := range s.titles() {
-		if strings.HasPrefix(title, "Still firing, ") {
+		if strings.HasSuffix(title, " ended)") {
 			t.Fatal("confirmed from a result of before the stop: ", s.titles())
 		}
 	}
 	s.checks = stopped
 	s.elapse(10 * time.Minute)
-	if got := s.titles(); got[len(got)-1] != "Still firing, mute ended: c1 is failing" {
+	if got := s.titles(); got[len(got)-1] != "Still firing: c1 is failing (mute ended)" {
 		t.Fatal(got)
 	}
 }
@@ -136,5 +136,5 @@ func TestFR_ALERT_08_S2_AClockSetBackToTheSecondOfAnEarlierMuteStillSpeaksForThe
 	s.clock.jump(first.Sub(s.clock.Now()))
 	s.unmute(s.silence(time.Hour, storeconfig.Silence{IncidentID: incident}))
 	s.minutes(10)
-	want(t, "messages", titlesOf(s.sent())[1:], []string{"Still firing, mute ended: web stopped reporting", "Still firing, mute ended: web stopped reporting"})
+	want(t, "messages", titlesOf(s.sent())[1:], []string{"Still firing: web stopped reporting (mute ended)", "Still firing: web stopped reporting (mute ended)"})
 }

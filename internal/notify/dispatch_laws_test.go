@@ -316,7 +316,7 @@ func (s *law) delivered() {
 			continue
 		}
 		recovery, reminder := strings.HasPrefix(m.title, "Recovered: "), strings.HasPrefix(m.title, "Still firing: ")
-		if strings.HasPrefix(m.title, "Still firing, mute ended: ") && m.status == 200 && len(incidents) == 1 {
+		if strings.HasPrefix(m.title, "Still firing:  (mute ended)") && m.status == 200 && len(incidents) == 1 {
 			s.ended[m.to+" "+incidents[0]]++
 			s.once(m.to, incidents[0], "mute message")
 		}

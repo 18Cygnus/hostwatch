@@ -128,7 +128,7 @@ A mute or a maintenance window ended and the alert is still firing. After a wind
 
 ### `digest`
 
-The alerts held back during quiet hours, in one message: first those still firing, then those that recovered, then those closed for another reason. The `title` counts them, for example `2 still need attention, 1 recovered`, or `All recovered: 3 alerts`.
+The alerts held back during quiet hours, in one message: first those still firing, then those that recovered, then those closed for another reason. The `title` counts them, for example `2 still need attention, 1 recovered`, `All recovered: 3 alerts` or `Closed: 1 alert`.
 
 ```json
 {

@@ -104,7 +104,7 @@ func TestFR_NOTIF_05_EventsAreNamedAsTheOutboxNamesThem(t *testing.T) {
 	if _, err := send(&notify.Ntfy{BaseURL: r.URL, Topic: "t"}, notify.Message{Event: notify.MuteExpired, Urgency: "today", Title: "Disk full"}); err != nil {
 		t.Fatal(err)
 	}
-	if title := r.only(t).header.Get("Title"); title != "Still firing, mute ended: Disk full" {
+	if title := r.only(t).header.Get("Title"); title != "Still firing: Disk full (mute ended)" {
 		t.Error(title)
 	}
 }

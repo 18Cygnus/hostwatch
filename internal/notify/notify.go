@@ -107,7 +107,7 @@ func Send(ctx context.Context, client Client, c Config, m Message) (Result, erro
 
 const maxTitle = 120
 
-var prefixes = map[Event]string{Repeat: "Still firing: ", Resolved: "Recovered: ", MuteExpired: "Still firing, mute ended: "}
+var prefixes = map[Event]string{Repeat: "Still firing: ", Resolved: "Recovered: ", MuteExpired: "Still firing: "}
 
 func wakes(m Message) bool { return m.Urgency == "wake" && m.Event != Resolved }
 
@@ -125,11 +125,14 @@ func heading(s string) string {
 }
 
 func title(m Message) string {
-	prefix := prefixes[m.Event]
-	if m.Maintenance {
-		prefix = "Still firing, maintenance ended: "
+	ended := ""
+	switch {
+	case m.Maintenance:
+		ended = " (maintenance ended)"
+	case m.Event == MuteExpired:
+		ended = " (mute ended)"
 	}
-	return heading(prefix + m.Title)
+	return heading(prefixes[m.Event] + m.Title + ended)
 }
 
 func plain(s string) string { return s }
@@ -158,7 +161,7 @@ func text(m Message, lead string, escape func(string) string, most int, size fun
 	under := ""
 	for _, a := range m.Alerts {
 		name, host, value, lasted := escape(heading(a.Title)), "", "", ""
-		if a.Title == m.Title && strings.HasSuffix(title(m), heading(a.Title)) {
+		if a.Title == m.Title && strings.Contains(title(m), heading(a.Title)) {
 			name = ""
 		}
 		if shared == "" {
@@ -166,7 +169,7 @@ func text(m Message, lead string, escape func(string) string, most int, size fun
 		}
 		if a.When != "" {
 			name, host = escape(a.When)+": "+escape(heading(a.Title)), ""
-			if a.Host != "" && !strings.Contains(a.Title, a.Host) {
+			if a.Host != "" && !slices.Contains(strings.Fields(a.Title), a.Host) {
 				name += " on " + escape(heading(a.Host))
 			}
 		}

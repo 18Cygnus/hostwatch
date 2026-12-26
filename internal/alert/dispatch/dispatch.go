@@ -446,11 +446,12 @@ func compose(p *pass, n storeconfig.Notifiable, kind storemetrics.Event) storeme
 		told.Value, told.Threshold = written(observed, unit.value), written(n.Threshold, unit.threshold)
 	}
 	began := cmp.Or(n.Began, n.Since)
+	maintenance := n.HeldSince != 0 && (n.MutedUntil < n.HeldSince-1 || p.covered(n.ID, time.Unix(n.MutedUntil, 0)))
 	if kind == storemetrics.Resolved {
 		told.Seconds, told.SinceOpened, told.Runbook, told.Recovered = max(0, n.ResolvedAt-began), n.Began == 0, "", true
 		if n.HeldSince != 0 {
 			during := ", while muted."
-			if n.Maintenance {
+			if maintenance {
 				during = ", during maintenance."
 			}
 			told.Detail = "Recovered at " + p.Stamp(n.ResolvedAt) + during
@@ -467,7 +468,7 @@ func compose(p *pass, n storeconfig.Notifiable, kind storemetrics.Event) storeme
 		}
 	}
 	told.Title = title
-	return storemetrics.Message{Event: kind, Urgency: n.Urgency, Title: title, Maintenance: kind == storemetrics.MuteExpired && n.Maintenance,
+	return storemetrics.Message{Event: kind, Urgency: n.Urgency, Title: title, Maintenance: kind == storemetrics.MuteExpired && maintenance,
 		Link: link, Alerts: []storemetrics.Alert{told}}
 }
 

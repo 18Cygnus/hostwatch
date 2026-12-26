@@ -244,7 +244,7 @@ func TestFR_ALERT_06_D3_ASuppressedReminderIsSkippedNotPutOff(t *testing.T) {
 	s.elapse(4*time.Hour, 15*time.Second)
 	s.muted.all = false
 	s.elapse(2*time.Hour, 15*time.Second)
-	ended := []string{"30s phone p5 web stopped reporting", "5h0m30s phone p5 Still firing, maintenance ended: web stopped reporting"}
+	ended := []string{"30s phone p5 web stopped reporting", "5h0m30s phone p5 Still firing: web stopped reporting (maintenance ended)"}
 	want(t, "messages", s.sent(), ended)
 	s.elapse(2*time.Hour+time.Minute, 15*time.Second)
 	want(t, "messages", s.sent(), append(ended, "9h1m0s phone p5 Still firing: web stopped reporting"))
@@ -833,7 +833,7 @@ func TestFR_ALERT_06_ASuppressedAlertIsNotQueuedUntilItIsNoMore(t *testing.T) {
 	want(t, "nothing queued", s.queue(), nil)
 	s.muted.all = false
 	s.elapse(time.Minute, 15*time.Second)
-	want(t, "messages", s.sent(), []string{"1h0m30s phone p5 Still firing, maintenance ended: web stopped reporting"})
+	want(t, "messages", s.sent(), []string{"1h0m30s phone p5 Still firing: web stopped reporting (maintenance ended)"})
 	if body := s.net.received()[0].body; !strings.Contains(body, "Duration: 1h 0m") {
 		t.Fatal("how long it has been firing", body)
 	}
@@ -1039,7 +1039,7 @@ func TestFR_ALERT_06_D2_AnIncidentReopenedBeforeItWasEverToldSendsNoFiring(t *te
 	s.reopenIncident(incident)
 	s.muted.all = false
 	s.elapse(time.Hour, 15*time.Second)
-	want(t, "messages", s.sent(), []string{"30s phone p5 Still firing, maintenance ended: web stopped reporting"})
+	want(t, "messages", s.sent(), []string{"30s phone p5 Still firing: web stopped reporting (maintenance ended)"})
 	s.elapse(4*time.Hour, 15*time.Second)
 	want(t, "messages", s.sent()[1:], []string{"4h1m0s phone p5 Still firing: web stopped reporting"})
 }

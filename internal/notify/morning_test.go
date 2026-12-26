@@ -52,14 +52,15 @@ func TestFR_ALERT_10_1_FR_NOTIF_07_TheDigestSaysFirstWhatIsStillWrongAndSinceWhe
 		"\n\n" + link})
 }
 
-func TestFR_NOTIF_07_TheDigestTitleSaysWhenNothingNeedsAttention(t *testing.T) {
+func TestFR_NOTIF_07_TheDigestTitleClaimsNothingAboutAlertsItDoesNotHold(t *testing.T) {
 	t.Parallel()
 	for title, ends := range map[string][]string{
-		"All recovered: 2 alerts":                        {"recovered", "recovered"},
-		"All recovered: 1 alert":                         {"recovered"},
-		"Nothing needs attention: 1 closed":              {"manual"},
-		"1 still needs attention, 1 closed":              {"", "manual"},
-		"Nothing needs attention: 1 recovered, 1 closed": {"recovered", "manual"},
+		"All recovered: 2 alerts":           {"recovered", "recovered"},
+		"Closed: 2 alerts":                  {"manual", "manual"},
+		"All recovered: 1 alert":            {"recovered"},
+		"Closed: 1 alert":                   {"manual"},
+		"1 still needs attention, 1 closed": {"", "manual"},
+		"1 recovered, 1 closed":             {"recovered", "manual"},
 	} {
 		s := newQuietSender(t)
 		var fired []string
@@ -112,12 +113,12 @@ func TestFR_ALERT_08_TheMessageAtTheEndOfACoverSaysTheTroubleIsStillThereAndWhat
 		"mute": {func(s *sender) func() {
 			id := s.silence(time.Hour, storeconfig.Silence{RuleID: hostOffline})
 			return func() { s.unmute(id) }
-		}, "Still firing, mute ended: web stopped reporting", "while muted."},
+		}, "Still firing: web stopped reporting (mute ended)", "while muted."},
 		"maintenance": {func(s *sender) func() {
 			now := s.clock.Now()
 			id := s.plan(storeconfig.Window{Kind: "once", StartsAt: now.Unix(), EndsAt: now.Add(time.Hour).Unix()})
 			return func() { s.config("DELETE FROM maintenance_windows WHERE id = ?", id) }
-		}, "Still firing, maintenance ended: web stopped reporting", "during maintenance."},
+		}, "Still firing: web stopped reporting (maintenance ended)", "during maintenance."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newMuteSender(t)
@@ -255,7 +256,51 @@ func TestFR_ALERT_09_AGroupSaysMaintenanceOnlyWhenEveryAlertInItWaitedForOne(t *
 	s.fire(diskFull, "web", "web disk full")
 	s.minutes(70)
 	got := s.last(t).title
-	if !strings.HasPrefix(got, "Still firing, ") || !strings.Contains(got, "2 alerts on web") || strings.Contains(got, "maintenance") {
+	if !strings.HasSuffix(got, " ended)") || !strings.Contains(got, "2 alerts on web") || strings.Contains(got, "maintenance") {
 		t.Fatal(titlesOf(s.sent()))
+	}
+}
+
+func TestFR_ALERT_09_AMuteThatEndedInsideAWindowIsNotWhatEnded(t *testing.T) {
+	t.Parallel()
+	for recovers, line := range map[bool]string{false: "Still firing: web stopped reporting (maintenance ended)", true: "during maintenance."} {
+		s := newMuteSender(t)
+		incident := s.fire(hostOffline, "web", "web stopped reporting")
+		s.minutes(6)
+		s.silence(20*time.Minute, storeconfig.Silence{RuleID: hostOffline})
+		s.plan(storeconfig.Window{Kind: "once", StartsAt: s.clock.Now().Unix(), EndsAt: s.clock.Now().Add(3 * time.Hour).Unix()})
+		s.minutes(60)
+		if recovers {
+			s.recover(incident)
+		}
+		s.minutes(130)
+		if got := s.last(t); !strings.Contains(got.title+got.body, line) {
+			t.Error(got.title, got.body)
+		}
+	}
+}
+
+func TestFR_ALERT_09_AReminderBesideAnAlertWhoseWindowEndedSaysMaintenanceEnded(t *testing.T) {
+	t.Parallel()
+	s := newMuteSender(t)
+	s.config("UPDATE alert_rules SET remind_every_seconds = 3600")
+	now := s.clock.Now()
+	s.plan(storeconfig.Window{Kind: "once", StartsAt: now.Unix(), EndsAt: now.Add(61 * time.Minute).Unix(), Affects: `{"rules":["` + hostOffline + `"],"hosts":"*"}`})
+	s.fire(hostOffline, "web", "web stopped reporting")
+	s.minutes(1)
+	s.fire(diskFull, "web", "web disk full")
+	s.minutes(70)
+	want(t, "messages", titlesOf(s.sent()), []string{"web disk full", "Still firing: 2 alerts on web: web stopped reporting (maintenance ended)"})
+}
+
+func TestFR_NOTIF_07_TheDigestNamesTheHostOfAnAlertThatOnlyLooksLikeIt(t *testing.T) {
+	t.Parallel()
+	for title, line := range map[string]string{"web-10 is failing": "web-10 is failing on web-1\n", "nginx on web-1 is failing": "nginx on web-1 is failing\n"} {
+		s := newQuietSender(t)
+		s.fire(diskFull, "web-1", title)
+		s.until(8*time.Hour + 2*time.Minute)
+		if body := s.last(t).body; !strings.HasPrefix(body, "Since 1 Jan 00:00 UTC: "+line) {
+			t.Error(body)
+		}
 	}
 }
