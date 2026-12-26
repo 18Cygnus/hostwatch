@@ -870,3 +870,41 @@ func TestFR_ALERT_04_L8_AnotherFullDiskThatIsGoneAfterTheHubRestartsStillHoldsTh
 		t.Error("a mount not heard of since the restart is judged")
 	}
 }
+
+func TestFR_ALERT_04_L8_AnotherFullDiskThatIsGoneKeepsTheRoomItLastReported(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.filling("a", 30, 0)
+	h.reserved = 5
+	w.history(h, "/data", 360, func(float64) float64 { return 95 })
+	w.history(h, "/srv", 360, func(float64) float64 { return 95 })
+	w.wait(7 * time.Minute)
+	w.want("SELECT status || ' ' || note FROM incidents", "open Mount: /data")
+	delete(h.extra, "/srv")
+	w.wait(2 * time.Minute)
+	w.metric("DELETE FROM host_disks_1m WHERE mount = '/data'")
+	w.history(h, "/data", 360, func(float64) float64 { return 40 })
+	w.wait(30 * time.Minute)
+	w.want(forecastIncidents, "open")
+	if !w.noData() {
+		t.Error("a full disk that is gone is judged safe")
+	}
+}
+
+func TestFR_ALERT_04_L8_ADiskThatIsGoneWithRoomToSpareDoesNotHoldTheAlert(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.filling("a", 30, 0)
+	w.history(h, "/data", 360, func(float64) float64 { return 100 })
+	w.history(h, "/srv", 360, func(float64) float64 { return 80 })
+	w.wait(7 * time.Minute)
+	w.want("SELECT status || ' ' || note FROM incidents", "open Mount: /data")
+	delete(h.extra, "/srv")
+	w.wait(2 * time.Minute)
+	w.metric("DELETE FROM host_disks_1m WHERE mount = '/data'")
+	w.history(h, "/data", 360, func(float64) float64 { return 40 })
+	w.wait(8 * time.Minute)
+	w.want(forecastIncidents, "resolved")
+}
