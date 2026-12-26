@@ -484,3 +484,16 @@ for (const [name, { save, write }] of Object.entries(DIALOGS)) {
     assert.equal(a.$(save).getAttribute('aria-disabled'), null);
   });
 }
+
+test('FR_UI_03 ARY96_I7 a held button on the page stays as quiet as before', async (t) => {
+  const a = await at(t, 'Add host');
+  a.hub.down = true;
+  a.hub.cut();
+  await pause(20);
+  a.sleep(5000);
+  await until(() => a.$('#top [data-act=addhost]')?.getAttribute('aria-disabled') === 'true', 'the held button');
+  a.$('#top [data-act=addhost]').click();
+  await pause(50);
+  assert.equal(a.toasts(), '');
+  assert.equal(a.modalOpen(), false);
+});
