@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Mute** a rule, a host or one incident for 1 hour, 4 hours, until 08:00 tomorrow or a time of your choice, through the API (the screen has no button yet). Nothing is sent about a muted alert. When the last mute ends you get one message if the problem is still there, and one recovery if you had heard of the problem and it ended meanwhile.
+
 ## 0.1.0-alpha.2
 
 hostwatch now tells your phone or your chat when a server goes silent, a disk is nearly full or a website stops answering; it still has **no automatic backups or restore, no mute and no full Settings screen**.
