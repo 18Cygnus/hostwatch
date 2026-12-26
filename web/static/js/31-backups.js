@@ -147,7 +147,7 @@ function patchBackups(){
 }
 
 async function saveBackupSettings(){
-  const body = {...BK.draft};
+  const sent = {...BK.draft}, body = {...sent};
   if (BK.saving || readOnly() || !Object.keys(body).length) return;
   BK.errors = {};
   if ('keep_count' in body){
@@ -159,7 +159,7 @@ async function saveBackupSettings(){
     try {
       const settings = await STORE.request('PATCH', '/backups/settings', body);
       if (BK.data) BK.data.settings = settings;
-      BK.draft = {};
+      for (const field in sent) if (BK.draft[field] === sent[field]) delete BK.draft[field];
       toast('local_dir' in body ? 'Saved. Press Back up now to put a backup there.' : 'Saved');
       STORE.pull(['all']);
     } catch (error) {

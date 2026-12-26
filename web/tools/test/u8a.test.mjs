@@ -453,3 +453,18 @@ test('FR_BACKUP_06 U8a_16 Back up now from the palette is not swallowed by a run
   a.app.run('ACT.bkrun()');
   await until(() => calls(a.hub, 'POST /api/v1/backups').length === 2, 'asked again');
 });
+
+test('FR_BACKUP_01 U8a_17 what is typed while a save runs is not lost with it', async (t) => {
+  const a = await open(t);
+  let answer;
+  a.hub.routes['PATCH /api/v1/backups/settings'] = () => new Promise((resolve) => { answer = () => resolve(json(Object.assign(a.hub.backup, { keep_count: 3 }))); });
+  a.type('#bk-keep_count', '3');
+  await a.save();
+  a.type('#bk-local_dir', '/mnt/usb');
+  answer();
+  await until(() => a.toasts().includes('Saved'), 'saved');
+  assert.equal(a.$('#bk-local_dir').value, '/mnt/usb');
+  assert.equal(a.$('#bk-keep_count').value, '3');
+  assert.equal(a.$('#bk-save').getAttribute('aria-disabled'), null);
+  assert.equal(a.$('#bk-save').disabled, false);
+});
