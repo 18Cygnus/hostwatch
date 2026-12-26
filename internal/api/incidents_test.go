@@ -457,7 +457,7 @@ func TestFR_INC_02_FR_INC_05_L3_05_AnEpisodeAfterAReopenIsCountedFromTheLastReop
 		reopened := w.clock.Now().UTC().Truncate(time.Second)
 		w.used(t, host, 1)
 		got := w.detail(t, id)
-		if got.Incident.Status != "resolved" || got.Timeline[0].Text != "Recovered after 15s" {
+		if got.Incident.Status != "resolved" || got.Timeline[0].Text != "Recovered. The alert was open for 15s" {
 			t.Error(pause, got.Incident.Status, got.Timeline[0].Text)
 		}
 		if got.Incident.OpenedAt != opened {

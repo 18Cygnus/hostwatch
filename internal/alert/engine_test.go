@@ -670,7 +670,7 @@ func TestFR_ALERT_04_L2_TheStreamAndTheEventLogFollowTheIncidents(t *testing.T) 
 	if !slices.Equal(rows, wantEvents) {
 		t.Errorf("events %q\nwant %q", rows, wantEvents)
 	}
-	w.want("SELECT text FROM incident_events WHERE type = 'recovered' ORDER BY text", "Recovered after 1m 30s", "Recovered after 7m 45s")
+	w.want("SELECT text FROM incident_events WHERE type = 'recovered' ORDER BY text", "Recovered after 4m 30s", "Recovered. The alert was open for 7m 45s")
 }
 
 func TestFR_ALERT_04_L2_10_ARuleWithOneBrokenPairKeepsJudgingTheOthers(t *testing.T) {

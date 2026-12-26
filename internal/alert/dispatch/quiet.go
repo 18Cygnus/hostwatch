@@ -19,17 +19,8 @@ type quietHours struct {
 }
 
 func quietAt(s storeconfig.NotifySettings, now time.Time) quietHours {
-	zone, err := time.LoadLocation(s.Timezone)
-	if err != nil {
-		zone = time.UTC
-	}
-	local := now.In(zone)
-	at := local.Format("15:04")
-	on := s.QuietStart <= at && at < s.QuietEnd
-	if s.QuietStart > s.QuietEnd {
-		on = at >= s.QuietStart || at < s.QuietEnd
-	}
-	y, m, d := local.Date()
+	zone := s.Zone()
+	y, m, d := now.In(zone).Date()
 	around := func(text string) (last, next time.Time) {
 		hours, minutes, _ := strings.Cut(text, ":")
 		hour, _ := strconv.Atoi(hours)
@@ -43,7 +34,7 @@ func quietAt(s storeconfig.NotifySettings, now time.Time) quietHours {
 	last, next := around(s.DigestTime)
 	since, _ := around(s.QuietStart)
 	_, until := around(s.QuietEnd)
-	return quietHours{on: s.QuietEnabled && on, last: last, next: next, day: clock.Wall(y, m, d, 0, 0, zone), since: since, until: until}
+	return quietHours{on: s.Quiet(now), last: last, next: next, day: clock.Wall(y, m, d, 0, 0, zone), since: since, until: until}
 }
 
 func (p *pass) missedDigest(incidentID string) bool {
@@ -57,7 +48,7 @@ func (d *Dispatcher) morning(ctx context.Context, p *pass) error {
 	for _, history := range p.history {
 		waiting = waiting || slices.ContainsFunc(history, func(e storemetrics.Earlier) bool { return e.State == "held" })
 	}
-	if !waiting || p.Settling(p.now.Unix()) || p.quiet.on && p.quiet.last.Before(p.quiet.since) {
+	if !waiting || p.Settling(p.now.Unix()) || p.Hushed(p.now) {
 		return nil
 	}
 	return d.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {

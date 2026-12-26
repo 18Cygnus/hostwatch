@@ -427,9 +427,14 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 			err = e.write(p.ctx, key, func(tx *sqlitex.Tx) error { return storeconfig.ClearLatch(p.ctx, tx, dedup) })
 		}
 		if err == nil && active != nil && m.calm.lasted(p.now, recoverFor) {
-			since := cmp.Or(p.view.Reopened[active.ID], active.OpenedAt)
-			err = e.close(p, key, active.ID, "recovered", "recovered",
-				"Recovered after "+shortDuration(p.wall.Sub(time.Unix(since, 0))))
+			reopened := p.view.Reopened[active.ID]
+			since := cmp.Or(reopened, active.Began, active.OpenedAt)
+			lasted := shortDuration(p.wall.Sub(time.Unix(since, 0)))
+			said := "Recovered. The alert was open for " + lasted
+			if reopened == 0 && active.Began > 0 {
+				said = "Recovered after " + lasted
+			}
+			err = e.close(p, key, active.ID, "recovered", "recovered", said)
 		}
 	case due && holder != nil:
 		if !p.view.Held[readmodel.Held{IncidentID: holder.ID, RuleID: r.ID, HostID: s.hostID(), CheckID: s.checkID()}] {
