@@ -30,3 +30,27 @@ func seconds(t time.Time) any {
 	}
 	return t.Unix()
 }
+
+func countLive(rows *sql.Rows, err error) (live int64, _ error) {
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var was bool
+		if err := rows.Scan(&was); err != nil {
+			return 0, err
+		}
+		if was {
+			live++
+		}
+	}
+	return live, rows.Err()
+}
+
+func affected(res sql.Result, err error) (int64, error) {
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}

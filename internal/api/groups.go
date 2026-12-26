@@ -90,11 +90,7 @@ func (v inventory) listGroups(w http.ResponseWriter, r *http.Request) error {
 	for i, g := range groups {
 		views[i], order[g.ID] = viewGroup(g), fmt.Sprintf("%010d%s\x00%s", g.SortOrder, strings.ToLower(g.Name), g.ID)
 	}
-	out, err := paginate(r, views, func(g groupView) string { return order[g.ID] })
-	if err != nil {
-		return err
-	}
-	return respond(w, http.StatusOK, out)
+	return sendPage(w, r, views, func(g groupView) string { return order[g.ID] })
 }
 
 func (v inventory) createGroup(w http.ResponseWriter, r *http.Request) error {
@@ -222,11 +218,7 @@ func (v inventory) listTags(w http.ResponseWriter, r *http.Request) error {
 	}); err != nil {
 		return err
 	}
-	out, err := paginate(r, views, func(t tagView) string { return t.Name })
-	if err != nil {
-		return err
-	}
-	return respond(w, http.StatusOK, out)
+	return sendPage(w, r, views, func(t tagView) string { return t.Name })
 }
 
 func (v inventory) createTag(w http.ResponseWriter, r *http.Request) error {

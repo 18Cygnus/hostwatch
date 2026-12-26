@@ -1299,6 +1299,7 @@ body:has(>.gate:not([hidden]))>:not(.gate){display:none!important}
 .gate-steps b{flex:1;height:3px;border-radius:2px;background:var(--line-2)}
 .gate-steps b.on{background:var(--text)}
 .gate-msg:empty,.gate-wait:empty{margin-top:-14px}
+.gate-checking{display:flex;flex-direction:column;gap:14px}.gate-checking .sk-b{height:14px}.gate-checking .sk-b+.sk-b{height:44px}
 .sysbar{flex:none;max-height:35dvh;overflow:auto}
 .sys{padding:8px 28px;font-size:12.5px;line-height:1.5;color:var(--body);border-bottom:1px solid var(--warn-edge);background:color-mix(in srgb,var(--warn) 11%,var(--bg));overflow-wrap:anywhere}
 .sys b{color:var(--text);font-weight:600}
