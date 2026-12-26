@@ -327,6 +327,36 @@ const form = async (a) => {
   await until(() => a.$('#mw-save'), 'the form');
 };
 
+test('FR_ALERT_09 FR_ALERT_03 FR_CHECK_01 ARY101_N6 the forms list the hosts by name, and a change of status does not move them', async (t) => {
+  const hosts = [host('web-10', { status: 'crit' }), host('db-primary', { status: 'warn' }), host('web-2'), host('API-prod')];
+  const named = ['API-prod', 'db-primary', 'web-2', 'web-10'];
+  const a = await maintenanceTab(t, { hosts });
+  const turned = async () => {
+    a.hub.hosts.reverse();
+    a.hub.hosts.forEach((h) => (h.status = h.status === 'ok' ? 'crit' : 'ok'));
+    a.hub.push('host.created', { host_id: 'hst_web-2' });
+    await pause(1200);
+  };
+  const choices = (select) => JSON.parse(a.$(select).dataset.opts).filter((o) => String(o.value).includes('hst_')).map((o) => o.label);
+  const ticks = () => a.all('#mw-hosts label').map((e) => e.textContent.trim());
+  await form(a);
+  assert.deepEqual(ticks(), named);
+  await turned();
+  assert.deepEqual(ticks(), named);
+  await a.press('#mw-cancel');
+  await a.press('[data-act=atab][data-arg=rules]');
+  await a.press('[data-act=newrule]');
+  await until(() => a.$('#re-scope'), 'the rule editor');
+  assert.deepEqual(choices('#re-scope'), named);
+  await turned();
+  assert.deepEqual(choices('#re-scope'), named);
+  await a.press('#re-cancel');
+  await a.app.go('#/uptime');
+  await a.press('[data-act=newcheck]');
+  await until(() => a.$('#nc-host'), 'the check editor');
+  assert.deepEqual(choices('#nc-host'), named);
+});
+
 test('FR_ALERT_09 U6b_3 a one-off window is made in the hub time zone and listed with its run', async (t) => {
   const a = await maintenanceTab(t);
   await form(a);

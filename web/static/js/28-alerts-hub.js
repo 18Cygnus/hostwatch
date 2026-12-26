@@ -35,6 +35,7 @@ function keepRow(list, row){
 }
 const hubNow = () => Date.now() + STORE.state.offset;
 const hubZone = () => STORE.state.settings?.timezone ?? 'UTC';
+const hostsByName = () => [...STORE.state.hosts.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
 const mergedList = (now, before, after) => [...now.filter(x => after.includes(x) || !before.includes(x)), ...after.filter(x => !before.includes(x) && !now.includes(x))];
 const agoOf = iso => `${durationText(hubNow() - Date.parse(iso))} ago`;
 const dayText = (at, more) => new Intl.DateTimeFormat('en-GB', {timeZone: hubZone(), day: 'numeric', month: 'short', ...more}).format(at);
@@ -509,7 +510,7 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
     const remind = typed.remind ?? followed(urgency);
     const everything = {check_failing: 'All checks', cert_expiry: 'All HTTPS checks'}[kind] ?? 'All hosts';
     const options = [{value: 'all', label: everything}, {group: 'Groups'}, ...groups.filter(g => perCheck || !(g.is_system && g.name === 'External')).map(g => ({value: `group:${g.id}`, label: `Group: ${g.name}`})),
-      {group: 'Hosts'}, ...[...STORE.state.hosts.values()].map(h => ({value: `host:${h.id}`, label: h.name})),
+      {group: 'Hosts'}, ...hostsByName().map(h => ({value: `host:${h.id}`, label: h.name})),
       ...(perCheck ? [{group: 'One check'}, ...targets.filter(c => kind === 'check_failing' || /^https:/i.test(c.target)).map(c => ({value: `check:${c.id}`, label: c.name}))] : [])];
     orphan = options.some(o => o.value === start.scope) ? '' : start.scope;
     if (orphan) options.push({value: orphan, label: `A deleted ${orphan.split(':')[0]}`});

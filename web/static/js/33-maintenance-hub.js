@@ -88,7 +88,7 @@ function openHubWindow(id){
         <div class="m-grid"><div class="m-sec"><label for="mw-start">Starts at</label>${clockField('mw-start', old?.start_time ?? '02:00')}</div><div class="m-sec"><label for="mw-mins">Lasts</label><div class="m-num"><input class="m-inp mono" id="mw-mins" type="number" min="1" max="10080" value="${old?.duration_minutes ?? 60}" inputmode="numeric"><span class="m-u">min</span></div></div></div></div>
       <p class="m-note">Times are in the hub’s time zone, ${hubZone()}.</p>
       <div class="m-sec"><label>Hosts</label>${seg('mw-where', 'Hosts', [['all', 'All hosts'], ['some', 'Chosen']], all.hosts ? 'all' : 'some')}</div>
-      <div id="mw-where-some" class="m-stack">${box('mw-groups', groups, affects.groups ?? [])}${box('mw-hosts', [...STORE.state.hosts.values()], affects.hosts)}
+      <div id="mw-where-some" class="m-stack">${box('mw-groups', groups, affects.groups ?? [])}${box('mw-hosts', hostsByName(), affects.hosts)}
         <p class="m-note">A group covers its hosts and the checks filed in that group. A check on one of these hosts that sits in another group, or in none, is not covered: tick the host itself to cover it.</p></div>
       <div class="m-sec"><label>Alert rules</label>${seg('mw-what', 'Alert rules', [['all', 'All rules'], ['some', 'Chosen']], all.rules ? 'all' : 'some')}</div>
       <div id="mw-what-some">${box('mw-rules', rules.filter(r => !untouched(r)), affects.rules)}</div>
