@@ -792,6 +792,7 @@ func (s *law) judge() {
 }
 
 func TestFR_ALERT_06_D7_AHubThatWasOffRemindsOfNothingThatEndedMeanwhile(t *testing.T) {
+	t.Parallel()
 	s := newLaw(t, newQueueWorld(t), 1)
 	s.elapse(3 * time.Minute)
 	disk, host, check := s.hosts[1], s.hosts[2], s.checks[1]
@@ -813,10 +814,12 @@ func TestFR_ALERT_06_D7_AHubThatWasOffRemindsOfNothingThatEndedMeanwhile(t *test
 }
 
 func TestL7_1_D1ToD8_TheDispatchLawsHoldOverRandomSequences(t *testing.T) {
+	t.Parallel()
 	dispatchLaws(t, false)
 }
 
 func TestL4_1_S1ToS6_TheMuteLawsHoldWithTheDispatchLawsOverRandomSequences(t *testing.T) {
+	t.Parallel()
 	dispatchLaws(t, true)
 }
 
