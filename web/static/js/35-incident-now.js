@@ -39,7 +39,7 @@ const whenText = at => hubWhen(new Date(at).toISOString());
 const clearsAt = i => i.clear_threshold == null ? '' : `clears ${i.clear_for_seconds ? 'once it stays ' : ''}${below(i) ? 'above' : 'below'} ${i.clear_threshold}%${i.clear_for_seconds ? ` for ${wordedFor(i.clear_for_seconds)}` : ''}`;
 const UNITS = {cpu: '', disk: ' used', mem_available: ' available'};
 const recovered = (i, before, later = 'later') => i.resolve_reason === 'recovered' ? `${before} ${lasted(Date.parse(i.resolved_at) - Date.parse(i.reopened_at ?? i.opened_at))} ${i.reopened_at ? 'after it was reopened' : later}` : '';
-const saysItself = i => i.lede?.endsWith('press Mark resolved.') || i.lede?.endsWith('If it comes back full, you get a new one.');
+const saysItself = i => i.status !== 'resolved' && i.lede?.endsWith('press Mark resolved.') || i.lede?.endsWith('If it comes back full, you get a new one.');
 
 function noNewsText(i, host, read, unit, rest){
   const name = i.host?.name ?? 'this server', source = i.mount && host?.presence.state === 'online' ? `disk ${i.mount} on ${name}` : name;
@@ -95,7 +95,7 @@ const NOW_TEXT = {
 function incidentSentence(i, host, result, now){
   if (saysItself(i)) return i.lede;
   const said = NOW_TEXT[i.rule.kind]?.(i, host, incidentReading(i, host, result), now);
-  if (!said) return i.lede;
+  if (!said) return i.status === 'resolved' ? inPast(i.lede) : i.lede;
   const [lead, value, rest = ''] = said;
   return value === undefined ? lead : html`${lead}<b class="num">${value}</b>${rest}`;
 }
@@ -171,7 +171,8 @@ const PAST = [
   [/ is no longer reported\.$/, ' was no longer reported.'],
   [/ is reported again\.$/, ' was reported again.'],
 ];
-const pastText = event => event.type === 'opened' || event.type === 'note' ? PAST.reduce((text, [now, then]) => text.replace(now, then), event.text) : event.text;
+const inPast = said => PAST.reduce((text, [now, then]) => text.replace(now, then), said);
+const pastText = event => event.type === 'opened' || event.type === 'note' ? inPast(event.text) : event.text;
 
 const CHART_W = 760, CHART_H = 150;
 const PERCENT = ['cpu', 'disk', 'mem_available'];

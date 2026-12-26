@@ -72,6 +72,10 @@ test('FR_INC_05 ARY97_1 a resolved incident speaks in the past', async (t) => {
   assert.equal(sentence(disk({ ...done, resolve_reason: 'out_of_scope', lede: gone })), gone);
   const removed = '/data on tuf is no longer reported. It was 91% used at the last report. If you removed it on purpose, press Mark resolved.';
   assert.equal(sentence(disk({ lede: removed })), removed);
+  assert.equal(sentence(disk({ ...done, resolve_reason: 'manual', lede: removed })), 'It was 90.1% used when this opened.');
+  const backup = incident('6', { rule: { kind: 'backup_stale' }, observed_value: null, lede: 'There has been no successful backup for more than 36 hours.' });
+  assert.equal(sentence(backup), backup.lede);
+  assert.equal(sentence({ ...backup, status: 'resolved' }), 'There had been no successful backup for more than 36 hours.');
 });
 
 test('FR_INC_05 ARY97_6 CPU, memory, forecast, silence, check and certificate each speak for themselves', async (t) => {
