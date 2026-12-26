@@ -12,12 +12,17 @@ import (
 func TestFR_ALERT_08_S1_S2_AReminderDoesNotNameAnAlertWhoseMuteEndedInTheSamePass(t *testing.T) {
 	t.Parallel()
 	s := newMuteSender(t)
+	s.config("UPDATE alert_rules SET remind_every_seconds = 3600 WHERE id = ?", hostOffline)
 	muted := s.fire(hostOffline, "web", "muted one")
 	s.elapse(time.Minute, time.Second)
 	reminding := s.fire(hostOffline, "web", "reminding one")
 	s.minutes(5)
-	s.silence(time.Hour, storeconfig.Silence{IncidentID: muted})
-	s.config("UPDATE incidents SET next_repeat_at = ? WHERE id = ?", s.clock.Now().Add(time.Hour).Unix(), reminding)
+	due := s.scalar(s.db.Hostwatch, "SELECT next_repeat_at - ? FROM incidents WHERE id = ?", s.clock.Now().Unix(), reminding)
+	left, err := time.ParseDuration(due + "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.silence(left, storeconfig.Silence{IncidentID: muted})
 	before := len(s.net.received())
 	s.minutes(63)
 	for _, p := range s.net.received()[before:] {
