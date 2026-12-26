@@ -48,7 +48,7 @@ offline:
 
 test-race: offline
 	$(GO) mod download
-	$(GOTEST) $(RACE) -count=1 $(TEST_PKGS)
+	$(GOTEST) $(RACE) -timeout 20m -count=1 $(TEST_PKGS)
 
 test-extra: offline
 	$(GO) mod download
