@@ -16,6 +16,8 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
+const unwritable = "The hub cannot write to this folder. " + systemdHint
+
 var (
 	ErrNotLocal = errors.New("backup: there is no local archive")
 	ErrHung     = errors.New("backup: the backup folder does not answer")
@@ -253,17 +255,29 @@ func (s *Service) checkFolder(ctx context.Context, folder, configDir string, loo
 	}
 	probe, err := os.CreateTemp(real, ".hostwatch-probe-*")
 	if err != nil {
-		return "The hub cannot write to this folder."
+		return unwritable
 	}
 	if err := errors.Join(probe.Close(), os.Remove(probe.Name())); err != nil {
-		return "The hub cannot write to this folder."
+		return unwritable
 	}
 	var other unmarked
 	switch err := s.mark(ctx, dir, fresh); {
 	case errors.As(err, &other):
 		return "Cannot be used, " + other.Error() + "."
 	case err != nil:
-		return "The hub cannot write to this folder."
+		return unwritable
+	}
+	if _, service := lookup("INVOCATION_ID"); service && !s.holds(real) {
+		s.log.Warn("the backup folder is outside the data folder. "+systemdHint, "folder", real)
 	}
 	return ""
+}
+
+func (s *Service) holds(folder string) bool {
+	data, err := filepath.EvalSymlinks(s.dataDir)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(data, folder)
+	return err == nil && filepath.IsLocal(rel)
 }
