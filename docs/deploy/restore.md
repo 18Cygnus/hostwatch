@@ -135,13 +135,35 @@ If the hub then logs `metrics.db: database was written by a newer hostwatch`, ru
 1. Open `https://hub.example.net` and sign in with your old password. Everyone has to sign in again. Forgot it? See [Lost the password](hub.md#lost-the-password).
 2. For ten minutes no server is reported offline and no reminder is sent. After that, the ones that really are down are.
 3. The banner says when the backup was made. **Everything revoked after that time works again**, so look through:
-   - **Users:** remove or disable whoever should not be there any more.
+   - **Users:** `hw restore` printed them. If somebody is there who should not be, [switch the account off](#switch-an-account-off).
    - **Hosts:** delete the ones you had removed; their agents can send again until you do.
 4. Make new API tokens, enrollment tokens and invites if you need them. The old ones are revoked.
 5. A server added after the backup is not there, and its agent is refused. [Register it again](#register-a-server-again).
 6. Send a test message from each channel.
 
 The charts of the lost machine do not come back: they are not in a backup.
+
+## Switch an account off
+
+There is no screen for accounts yet. On the hub machine, with your address, your email and theirs, in small letters. With Docker, `HUB` is `http://172.30.0.10:8080`.
+
+```sh
+ADDRESS=https://hub.example.net
+HUB=http://127.0.0.1:8080
+EMAIL=you@example.net
+THEIRS=them@example.net
+read -r -s -p 'Password: ' PASSWORD; echo
+printf '{"email":"%s","password":"%s"}' "$EMAIL" "$PASSWORD" |
+  curl -sS -D headers -o login -H "Origin: $ADDRESS" -H 'Content-Type: application/json' -d @- "$HUB/api/v1/auth/login"
+COOKIE="Cookie: $(sed -n 's/^set-cookie: \([^;]*\).*/\1/Ip' headers)"
+CSRF="X-CSRF-Token: $(sed -n 's/.*"csrf_token":"\([^"]*\)".*/\1/p' login)"
+ID=$(curl -sS -G -H "$COOKIE" --data-urlencode "q=$THEIRS" "$HUB/api/v1/users" | tr '{' '\n' | grep -F "\"email\":\"$THEIRS\"" | grep -o 'usr_[0-9A-Z]*' | head -n1)
+curl -sS -X PATCH -H "Origin: $ADDRESS" -H 'Content-Type: application/json' -H "$COOKIE" -H "$CSRF" \
+  -d '{"disabled":true}' "$HUB/api/v1/users/$ID"; echo
+rm headers login; unset PASSWORD
+```
+
+It worked when the answer shows their email and a time after `"disabled_at"`.
 
 ## Register a server again
 
