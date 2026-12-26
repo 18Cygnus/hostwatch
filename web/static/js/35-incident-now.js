@@ -34,7 +34,7 @@ const counted = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const wordedFor = s => s % 3600 === 0 ? counted(s / 3600, 'hour') : s % 60 === 0 ? counted(s / 60, 'minute') : counted(s, 'second');
 const daysText = n => n < 0 ? 'The certificate has expired' : `${counted(n, 'day')} left on the certificate`;
 const whenText = at => hubWhen(new Date(at).toISOString());
-const clearsAt = i => i.clear_threshold == null ? '' : `clears ${below(i) ? 'above' : 'below'} ${i.clear_threshold}%${i.clear_for_seconds ? ` for ${wordedFor(i.clear_for_seconds)}` : ''}`;
+const clearsAt = i => i.clear_threshold == null ? '' : `clears ${i.clear_for_seconds ? 'once it stays ' : ''}${below(i) ? 'above' : 'below'} ${i.clear_threshold}%${i.clear_for_seconds ? ` for ${wordedFor(i.clear_for_seconds)}` : ''}`;
 const UNITS = {cpu: '', disk: ' used', mem_available: ' available'};
 const recoveredAfter = i => i.resolve_reason === 'recovered' ? lasted(Date.parse(i.resolved_at) - Date.parse(i.reopened_at ?? i.opened_at)) : '';
 const saysItself = i => i.lede?.endsWith('press Mark resolved.') || i.lede?.endsWith('If it comes back full, you get a new one.');
@@ -116,8 +116,27 @@ function incidentNow(i, host, result, now){
   }
   return null;
 }
+function incidentShort(i, host, result, now){
+  if (i.status === 'resolved') return null;
+  const read = incidentReading(i, host, result);
+  if (SERVER_KINDS.includes(i.rule.kind)){
+    const name = i.metric_key === 'disk' ? `disk${i.mount && i.mount !== '/' ? ` ${shortMount(i.mount)}` : ''}` : {cpu: 'CPU', mem_available: 'memory'}[i.metric_key];
+    if (!name) return null;
+    if (read.value == null) return `no ${name} reading`;
+    const value = pctText(read.value, i.threshold), said = noNews(i, host, read, now) ? 'last read ' : '';
+    return below(i) ? `${said}${value} memory available` : `${name} ${said}${value}`;
+  }
+  if (heardNow(i, host)) return 'reporting again';
+  return i.rule.kind === 'check_failing' && read.value != null ? `${i.check.name} passing again` : null;
+}
+
 const suffixHTML = said => said ? html` <span class="inc-now">${said[0]}<span class="num">${said[1]}</span></span>` : '';
 const nowSuffixHTML = i => i.said === undefined ? '' : html`<span data-inc-now="${i.id}">${suffixHTML(i.said)}</span>`;
+const shortHTML = i => html`<span data-inc-short="${i.id}">${i.short ? `${i.short}, alert still open` : i.title}</span>`;
+function hostAlertHTML(h){
+  const i = INC.find(i => i.host === h.id && i.status !== 'resolved' && i.title === h.alert);
+  return i?.short === undefined ? h.alert : shortHTML(i);
+}
 
 function repaint(el, value){
   const next = document.createElement('template');
@@ -129,6 +148,7 @@ function paintIncidentNow(){
   if (DEMO) return;
   const rows = new Map(incRows().map(i => [i.id, i]));
   document.querySelectorAll('#view [data-inc-now]').forEach(el => { const i = rows.get(el.dataset.incNow); if (i) repaint(el, nowSuffixHTML(i)); });
+  document.querySelectorAll('#view [data-inc-short]').forEach(el => { const i = rows.get(el.dataset.incShort); if (i) repaint(el, shortHTML(i)); });
   const detail = HUB_INC?.detail, story = document.querySelector('#view .story .inc-live');
   if (S.route !== 'incidents' || !story || !detail?.incident || detail.id !== S.inc) return;
   const i = detail.incident, host = STORE.state.hosts.get(i.host?.id), result = STORE.state.results.get(i.check?.id);

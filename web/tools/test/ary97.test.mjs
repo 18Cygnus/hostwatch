@@ -32,18 +32,18 @@ async function words(t) {
 test('FR_INC_05 ARY97_1 the sentence under the title says what is read now, at opening and where it clears', async (t) => {
   const { sentence, row } = await words(t);
   const host = online({ disks: [{ mount: '/', used_pct: 85 }] });
-  assert.equal(sentence(disk(), host), 'Now 85% used. It was 90.1% when this opened, and it clears below 80% for 2 minutes.');
+  assert.equal(sentence(disk(), host), 'Now 85% used. It was 90.1% when this opened, and it clears once it stays below 80% for 2 minutes.');
   assert.equal(row(disk(), host), 'when it opened, now 85%');
-  assert.equal(sentence(disk({ current_value: 92.4 }), online()), 'Still above 90%: now 92.4%. It was 90.1% when this opened, and it clears below 80% for 2 minutes.');
+  assert.equal(sentence(disk({ current_value: 92.4 }), online()), 'Still above 90%: now 92.4%. It was 90.1% when this opened, and it clears once it stays below 80% for 2 minutes.');
   assert.match(sentence(disk({ current_value: 90.02 }), online()), /^Still above 90%: now 90\.02%\./);
   assert.equal(sentence(disk({ clear_for_seconds: 0, clear_threshold: 90, current_value: 88 }), online()), 'Now 88% used. It was 90.1% when this opened, and it clears below 90%.');
   assert.equal(sentence(disk({ clear_threshold: undefined }), online()), 'Now 85% used. It was 90.1% when this opened.');
-  assert.equal(sentence(disk({ status: 'ack' }), host), 'Now 85% used. It was 90.1% when this opened, and it clears below 80% for 2 minutes.');
+  assert.equal(sentence(disk({ status: 'ack' }), host), 'Now 85% used. It was 90.1% when this opened, and it clears once it stays below 80% for 2 minutes.');
 });
 
 test('FR_INC_05 ARY97_1 no new data is said with the time it stopped', async (t) => {
   const { sentence, row } = await words(t);
-  const silent = 'No new data from tuf since 19:55. The last reading was 85% used. It was 90.1% when this opened, and it clears below 80% for 2 minutes.';
+  const silent = 'No new data from tuf since 19:55. The last reading was 85% used. It was 90.1% when this opened, and it clears once it stays below 80% for 2 minutes.';
   assert.equal(sentence(disk({ current_at: ago(50) }), offline), silent);
   assert.equal(sentence(disk({ current_at: ago(50) }), online({ disks: [{ mount: '/var', used_pct: 10 }] })), silent);
   assert.equal(row(disk({ current_at: ago(50) }), offline), 'when it opened, last read 85%');
@@ -77,11 +77,11 @@ test('FR_INC_05 ARY97_1 a resolved incident speaks in the past', async (t) => {
 test('FR_INC_05 ARY97_6 CPU, memory, forecast, silence, check and certificate each speak for themselves', async (t) => {
   const { sentence, row } = await words(t);
   const cpu = disk({ mount: undefined, metric_key: 'cpu', observed_value: 92, threshold: 85, clear_threshold: 75, current_value: 70 });
-  assert.equal(sentence(cpu, online()), 'CPU now 70%. It was 92% when this opened, and it clears below 75% for 2 minutes.');
-  assert.equal(sentence({ ...cpu, current_value: 97 }, online()), 'Still above 85%: now 97%. It was 92% when this opened, and it clears below 75% for 2 minutes.');
+  assert.equal(sentence(cpu, online()), 'CPU now 70%. It was 92% when this opened, and it clears once it stays below 75% for 2 minutes.');
+  assert.equal(sentence({ ...cpu, current_value: 97 }, online()), 'Still above 85%: now 97%. It was 92% when this opened, and it clears once it stays below 75% for 2 minutes.');
   const memory = disk({ mount: undefined, metric_key: 'mem_available', observed_value: 8, threshold: 10, clear_threshold: 15, current_value: 12 });
-  assert.equal(sentence(memory, online()), 'Now 12% available. It was 8% when this opened, and it clears above 15% for 2 minutes.');
-  assert.equal(sentence({ ...memory, current_value: 7 }, online()), 'Still below 10% available: now 7%. It was 8% when this opened, and it clears above 15% for 2 minutes.');
+  assert.equal(sentence(memory, online()), 'Now 12% available. It was 8% when this opened, and it clears once it stays above 15% for 2 minutes.');
+  assert.equal(sentence({ ...memory, current_value: 7 }, online()), 'Still below 10% available: now 7%. It was 8% when this opened, and it clears once it stays above 15% for 2 minutes.');
 
   const fill = disk({ rule: { kind: 'disk_forecast' }, threshold: null, observed_value: 82, clear_threshold: undefined, clear_for_seconds: undefined });
   const filling = online({ disks: [{ mount: '/', used_pct: 85, full_in_seconds: 3 * 3600 }] });
@@ -139,7 +139,7 @@ test('FR_INC_05 ARY97_2 the timeline tells what happened in the past tense', asy
 async function screen(t) {
   const now = () => new Date().toISOString();
   const before = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
-  const tuf = host('tuf', { latest: { sampled_at: now(), cpu_pct: 3, disk_used_pct: 85, disk_worst_mount: '/', disks: [{ mount: '/', used_pct: 85, used_bytes: 1, total_bytes: 2 }] } });
+  const tuf = host('tuf', { status: 'warn', status_reason: 'tuf disk / at 90.1%', latest: { sampled_at: now(), cpu_pct: 3, disk_used_pct: 85, disk_worst_mount: '/', disks: [{ mount: '/', used_pct: 85, used_bytes: 1, total_bytes: 2 }] } });
   const mine = incident('1', {
     host: { id: 'hst_tuf', name: 'tuf' }, title: 'tuf disk / at 90.1%', lede: '/ on tuf is above 90% used.', observed_value: 90.1, mount: '/', note: 'Mount: /',
     current_value: 85, current_at: now(), clear_threshold: 80, clear_for_seconds: 120, opened_at: before(113),
@@ -159,14 +159,14 @@ async function screen(t) {
   await app.go('#/incidents/inc_1');
   await until(() => $('.story h1'), 'the story');
   const titles = () => all('.inbox .inc .ttl').map((e) => e.textContent);
-  const push = (used) => hub.push('host.updated', { host_id: 'hst_tuf', status: 'ok', presence_state: 'online', latest: { sampled_at: now(), cpu_pct: 3, disk_used_pct: used, disk_worst_mount: '/', disks: [{ mount: '/', used_pct: used, used_bytes: 1, total_bytes: 2 }] } });
+  const push = (used) => hub.push('host.updated', { host_id: 'hst_tuf', status: 'warn', status_reason: 'tuf disk / at 90.1%', presence_state: 'online', latest: { sampled_at: now(), cpu_pct: 3, disk_used_pct: used, disk_worst_mount: '/', disks: [{ mount: '/', used_pct: used, used_bytes: 1, total_bytes: 2 }] } });
   return { hub, app, $, all, text, titles, push };
 }
 
 test('FR_INC_05 ARY97_4 the story, the chart and the list say the state of now', async (t) => {
   const a = await screen(t);
   await until(() => a.$('.inc-chart svg'), 'the chart');
-  assert.equal(a.text('.story .lede'), 'Now 85% used. It was 90.1% when this opened, and it clears below 80% for 2 minutes.');
+  assert.equal(a.text('.story .lede'), 'Now 85% used. It was 90.1% when this opened, and it clears once it stays below 80% for 2 minutes.');
   assert.match(a.text('.story .tl'), /\/ on tuf went above 90% used\./);
   assert.equal(a.text('.inc-chart .note'), 'Mount: / · Alert above 90%, clears below 80%');
   assert.deepEqual(a.all('.inc-chart .mark > span').map((e) => e.textContent), ['90.1% when opened', '85% now']);
@@ -204,8 +204,13 @@ test('FR_INC_05 ARY97_5 the host detail names the incident with what is read now
   await until(() => a.$('.inc-link'), 'the link');
   assert.match(a.text('.inc-link'), /^Open incident: tuf disk \/ at 90\.1% when it opened, now 85%/);
   assert.equal(a.$('.inc-link > [data-inc-now]'), null, 'the words wrap as one sentence');
+  assert.equal(a.text('.dhead .alert'), 'disk 85%, alert still open');
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  const header = a.$('.dhead h1');
   a.push(84);
   await until(() => /now 84%/.test(a.text('.inc-link')), 'the new reading');
+  assert.equal(a.text('.dhead .alert'), 'disk 84%, alert still open');
+  assert.equal(a.$('.dhead h1'), header);
 });
 
 test('FR_INC_05 ARY97_4 the value axis holds both levels and does not blow up a small change', async (t) => {
@@ -240,4 +245,23 @@ test('FR_INC_05 ARY97_3 a chart of more than a day names the days', async (t) =>
   assert.doesNotMatch(ticks(300), /Dec/);
   assert.equal((ticks(3600).match(/<span>/g) ?? []).length, 3);
   assert.match(ticks(3600), /23 Dec.*25 Dec/);
+});
+
+test('FR_INC_05 ARY97_5 the line beside the name of a server does not go stale, whatever opened the alert', async (t) => {
+  const { call } = await words(t);
+  const short = (i, host, result) => call('incidentShort', i, host, result, NOW);
+  const latest = online({ cpu_pct: 70, mem_avail_pct: 12, disks: [{ mount: '/var', used_pct: 50 }] });
+  assert.equal(short(disk({ mount: '/var', current_at: ago(5) }), latest), 'disk /var 50%');
+  assert.equal(short(disk({ current_at: ago(50) }), offline), 'disk last read 85%');
+  assert.equal(short(disk({ current_value: undefined, current_at: undefined }), offline), 'no disk reading');
+  assert.equal(short(disk({ mount: undefined, metric_key: 'cpu', current_at: ago(5) }), latest), 'CPU 70%');
+  assert.equal(short(disk({ mount: undefined, metric_key: 'mem_available', threshold: 10, current_at: ago(5) }), latest), '12% memory available');
+  assert.equal(short(disk({ status: 'resolved' })), null);
+  const silent = incident('2', { rule: { kind: 'host_offline' }, metric_key: 'heartbeat', current_at: ago(130) });
+  assert.equal(short(silent, offline), null);
+  assert.equal(short(silent, online()), 'reporting again');
+  const check = incident('3', { rule: { kind: 'check_failing' }, check: { id: 'chk_web', name: 'web' }, metric_key: 'check_latency_ms', current_at: ago(1) });
+  assert.equal(short(check), null);
+  assert.equal(short(check, undefined, { ts: ago(0), ok: true, latency_ms: 230 }), 'web passing again');
+  assert.equal(short(incident('4', { rule: { kind: 'cert_expiry' }, metric_key: 'tls_days_left', current_value: 5, current_at: ago(1) })), null);
 });

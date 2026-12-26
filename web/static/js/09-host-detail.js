@@ -61,7 +61,7 @@ function renderHost(){
     </div>
     <div class="detail${h.cpu >= 85 ? ' cpu-hot' : ''}">
       <div class="dhead">
-        <div class="title"><h1>${hostHTML(h.name)}</h1>${h.alert ? html`<span class="alert ${h.status}">${ICON[h.status]}${h.alert}</span>` : html`<span class="alert">${h.note || (passing ? 'All checks passing' : h.interval ? `Reporting every ${h.interval} s` : 'Reporting')}</span>`}</div>
+        <div class="title"><h1>${hostHTML(h.name)}</h1>${h.alert ? html`<span class="alert ${h.status}">${ICON[h.status]}${hostAlertHTML(h)}</span>` : html`<span class="alert">${h.note || (passing ? 'All checks passing' : h.interval ? `Reporting every ${h.interval} s` : 'Reporting')}</span>`}</div>
           <div class="sub-clip"><div class="sub">${hostMutedHTML(h.id)}${h.ip ? html`<span class="mono">${h.ip}</span>` : ''}${facts.map(f => html`<span>${f}</span>`)}<span>up ${h.uptime}</span></div></div>
         <div class="actions"><div class="seg" role="group" aria-label="Time range">${Object.keys(RANGES).map(r => html`<button class="btn" data-act="range" data-arg="${r}" aria-pressed="${S.range === r}">${r}</button>`)}</div>
           ${h.ip ? html`<button class="ghost primary btn" data-act="ssh" data-arg="${h.id}">${I.term}SSH</button>` : ''}

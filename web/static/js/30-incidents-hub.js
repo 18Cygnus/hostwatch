@@ -51,7 +51,8 @@ function incidentsData(){
 function incidentRow(i){
   return {id: i.id, status: i.status, sev: i.severity, title: i.title, host: i.host?.id, subject: i.check?.name || i.host?.name || 'This hub', isHost: !i.check && !!i.host, held: i.status !== 'resolved' && heldFor(incidentTarget(i)),
     city: STORE.state.hosts.get(i.host?.id)?.region ?? '', get ago(){ return agoOf(i.resolved_at ?? i.reopened_at ?? i.opened_at); },
-    get said(){ return incidentNow(i, STORE.state.hosts.get(i.host?.id), STORE.state.results.get(i.check?.id), hubNow()); }};
+    get said(){ return incidentNow(i, STORE.state.hosts.get(i.host?.id), STORE.state.results.get(i.check?.id), hubNow()); },
+    get short(){ return incidentShort(i, STORE.state.hosts.get(i.host?.id), STORE.state.results.get(i.check?.id), hubNow()); }};
 }
 function holdMoved({id, status}){
   const seen = `${id} ${status}`, moved = INB.seen !== seen && INB.seen?.startsWith(`${id} `);
