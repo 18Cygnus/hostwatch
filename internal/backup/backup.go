@@ -239,8 +239,9 @@ func (s *Service) settle(ctx context.Context) error {
 				_, err := os.Lstat(path)
 				return err == nil
 			}) {
-				var err error
-				if sum, size, err = check(ctx, path); err == nil {
+				m, unpacked, err := check(ctx, path)
+				sum, size = m.SHA256, unpacked
+				if err == nil {
 					err = syncFolder(filepath.Dir(path))
 				}
 				whole = err == nil
@@ -445,7 +446,7 @@ func (s *Service) mark(ctx context.Context, dir string, claim bool) error {
 	if err != nil {
 		return err
 	}
-	name := marker + "-" + tag(plan.InstanceID)
+	name := markName(plan.InstanceID)
 	path := filepath.Join(dir, name)
 	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
 		return err
@@ -458,6 +459,20 @@ func (s *Service) mark(ctx context.Context, dir string, claim bool) error {
 		return err
 	}
 	return errors.Join(syncFile(f), f.Close())
+}
+
+func markName(instance string) string { return marker + "-" + tag(instance) }
+
+func (s *Service) markNew(ctx context.Context, dir string) (made string, err error) {
+	plan, err := s.plan(ctx)
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, markName(plan.InstanceID))
+	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+		made = path
+	}
+	return made, s.mark(ctx, dir, true)
 }
 
 func (s *Service) unused(ctx context.Context, dir string) (bool, error) {

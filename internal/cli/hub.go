@@ -62,7 +62,11 @@ func loadConfig(command, usage string, args []string, stdout, stderr io.Writer, 
 		return cfg, exitUsage, false
 	case err != nil:
 		fmt.Fprintln(stderr, command+":", err)
-		hintFolders(stderr, err)
+		if command == "hw restore" && errors.Is(err, fs.ErrPermission) {
+			fmt.Fprintln(stderr, "hw: run it as the hub's own user: sudo -u hostwatch hw restore ...")
+		} else {
+			hintFolders(stderr, err)
+		}
 		return cfg, exitConfig, false
 	}
 	return cfg, 0, true

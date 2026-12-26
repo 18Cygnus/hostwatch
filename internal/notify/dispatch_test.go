@@ -351,6 +351,122 @@ func TestFR_ALERT_06_3_D3_OneReminderAfterFourHours(t *testing.T) {
 	want(t, "timeline", s.timeline(incident), []string{"notified: Alert sent to phone", "repeated: Reminder sent to phone"})
 }
 
+func TestFR_BACKUP_11_R6_WhileARestoreSettlesNothingOldIsRepeatedAndNoServerIsCalledOffline(t *testing.T) {
+	for name, c := range map[string]struct {
+		restored    time.Duration
+		grace, held int
+	}{
+		"just restored":                       {0, 600, 1},
+		"a clock a little behind the restore": {time.Minute, 600, 1},
+		"restored long ago":                   {-24 * time.Hour, 600, 4},
+		"a clock far behind the restore":      {24 * time.Hour, 600, 4},
+		"no grace":                            {0, 0, 4},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSender(t)
+			s.channel("phone")
+			s.fire(hostOffline, "web", "web stopped reporting")
+			s.fire(diskFull, "db", "db disk nearly full")
+			s.elapse(time.Minute, 15*time.Second)
+			before := len(s.sent())
+			now := s.clock.Now().Unix()
+			s.config("UPDATE hub_settings SET restored_at = ?, restore_grace_seconds = ?", now+int64(c.restored/time.Second), c.grace)
+			s.config("UPDATE incidents SET next_repeat_at = ?, last_notified_at = ?", now, now-86400)
+			s.fire(hostOffline, "cache", "cache stopped reporting")
+			s.fire(diskFull, "api", "api disk nearly full")
+			s.elapse(8*time.Minute, 15*time.Second)
+			if got := s.sent()[before:]; len(got) != c.held {
+				t.Fatal(got)
+			}
+			s.elapse(10*time.Minute, 15*time.Second)
+			if got := s.sent()[before:]; len(got) != 4 {
+				t.Fatal("after the grace:", got)
+			}
+		})
+	}
+}
+
+func TestFR_BACKUP_11_R6_ARecoveryFromBeforeTheRestoreIsNotToldAgain(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	old := s.fire(diskFull, "db", "db disk nearly full")
+	s.elapse(20*time.Minute, 15*time.Second)
+	s.recover(old)
+	s.elapse(5*time.Minute, 15*time.Second)
+	earlier := len(s.sent())
+	s.metrics("DELETE FROM notification_outbox")
+	s.config("UPDATE hub_settings SET restored_at = ?, restore_grace_seconds = 600", s.clock.Now().Unix())
+	s.elapse(30*time.Minute, 15*time.Second)
+	if got := s.sent()[earlier:]; len(got) != 0 {
+		t.Fatal("told again:", got)
+	}
+}
+
+func TestFR_BACKUP_11_R6_ARecoveryThePhoneKnowsFromTheOldHubIsNotToldAgain(t *testing.T) {
+	const line = "note: Recovery not sent to phone: it recovered while the hub settled after a restore"
+	for name, c := range map[string]struct {
+		restored time.Duration
+		sent     []string
+		line     bool
+	}{
+		"just restored":                  {0, []string{"new disk nearly full", "Recovered: new", "Recovered: later"}, true},
+		"a clock far behind the restore": {24 * time.Hour, []string{"new disk nearly full", "Recovered: before", "Recovered: within", "Recovered: new", "Recovered: later"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSender(t)
+			s.channel("phone")
+			old := map[string]string{}
+			for _, host := range []string{"before", "within", "later"} {
+				old[host] = s.fire(diskFull, host, host+" disk nearly full")
+			}
+			s.elapse(20*time.Minute, 15*time.Second)
+			s.recover(old["before"])
+			s.elapse(5*time.Minute, 15*time.Second)
+			earlier := len(s.sent())
+			s.metrics("DELETE FROM notification_outbox")
+			s.config("UPDATE hub_settings SET restored_at = ?, restore_grace_seconds = 600", s.clock.Now().Add(c.restored).Unix())
+			fresh := s.fire(diskFull, "new", "new disk nearly full")
+			s.elapse(5*time.Minute, 15*time.Second)
+			s.recover(old["within"])
+			s.recover(fresh)
+			s.elapse(6*time.Minute, 15*time.Second)
+			s.recover(old["later"])
+			s.elapse(2*time.Hour, 15*time.Second)
+			got := s.sent()[earlier:]
+			if len(got) != len(c.sent) {
+				t.Fatalf("%q, want %q", got, c.sent)
+			}
+			for _, title := range c.sent {
+				if !slices.ContainsFunc(got, func(m string) bool { return strings.Contains(m, title) }) {
+					t.Errorf("no %q in %q", title, got)
+				}
+			}
+			if lines := s.timeline(old["within"]); slices.Contains(lines, line) != c.line || len(lines) != 2 {
+				t.Error(lines)
+			}
+			if lines := s.timeline(old["before"]); slices.Contains(lines, line) {
+				t.Error(lines)
+			}
+		})
+	}
+}
+
+func TestFR_BACKUP_11_AMessageLeftInTheQueueWaitsOutTheRestoreGrace(t *testing.T) {
+	s := newSender(t)
+	s.channel("phone")
+	s.fire(hostOffline, "web", "web stopped reporting")
+	s.fire(diskFull, "db", "db disk nearly full")
+	s.config("UPDATE hub_settings SET restored_at = ?, restore_grace_seconds = 600", s.clock.Now().Unix())
+	s.elapse(9*time.Minute, 15*time.Second)
+	if got := s.sent(); len(got) != 1 || !strings.Contains(got[0], "db disk") {
+		t.Fatal(got)
+	}
+	s.elapse(5*time.Minute, 15*time.Second)
+	if got := s.sent(); len(got) != 2 || !strings.Contains(got[1], "web stopped") {
+		t.Fatal(got)
+	}
+}
+
 func TestFR_ALERT_06_4_D3_AckStopsRemindersButNotTheRecovery(t *testing.T) {
 	t.Parallel()
 	s := newSender(t)

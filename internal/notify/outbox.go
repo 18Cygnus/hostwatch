@@ -208,10 +208,11 @@ func (o *Outbox) recall(ctx context.Context, elapsed time.Duration) {
 }
 
 type queue struct {
+	storeconfig.NotifySettings
 	read     int64
 	channels []storeconfig.Channel
 	subjects map[string]storeconfig.Subject
-	interval time.Duration
+	settling bool
 	dark     bool
 }
 
@@ -264,11 +265,10 @@ func (o *Outbox) serveDue(ctx context.Context, elapsed time.Duration) {
 		if state.channels, err = storeconfig.Channels(ctx, tx, ""); err != nil {
 			return err
 		}
-		settings, err := storeconfig.ReadNotifySettings(ctx, tx)
-		if err != nil {
+		if state.NotifySettings, err = storeconfig.ReadNotifySettings(ctx, tx); err != nil {
 			return err
 		}
-		state.interval = settings.GroupInterval
+		state.settling = state.Settling(now)
 		if state.subjects, err = storeconfig.Subjects(ctx, tx, incidents); err != nil {
 			return err
 		}
@@ -333,6 +333,8 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 				why = "no earlier message about this incident reached the channel"
 			} else if subject.Reason != "recovered" {
 				why = storemetrics.Reopened
+			} else if subject.NotifiedAt <= state.RestoredAt && state.Settling(subject.ResolvedAt) {
+				why = "it recovered while the hub settled after a restore"
 			}
 		case subject.HeldSince != 0 && q.HeldSince != subject.HeldSince:
 			why = "the alert is muted"
@@ -345,9 +347,11 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		case subject.RuleKnown && !subject.Reminds && q.Kind == string(Repeat):
 			why = "reminders are turned off for the rule"
 		}
-		if why == "" {
+		switch {
+		case why == "" && state.settling && (q.Digest || q.Kind != string(Resolved) && (q.Kind != string(Firing) || subject.Kind == "host_offline")):
+		case why == "":
 			live = append(live, q)
-		} else {
+		default:
 			dropped.rows = append(dropped.rows, fate{q, storemetrics.Settlement{State: "dropped", Reason: why, Attempts: q.Attempts, NextAttemptAt: q.NextAttemptAt}})
 		}
 	}
@@ -360,7 +364,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	natural := func(q storemetrics.Queued) bool { return q.NextAttemptAt <= now || waits(q).over <= elapsed }
 	due := func(q storemetrics.Queued) bool {
 		if q.Attempts == 0 && q.GroupKey != "" && q.Kind != string(Resolved) && !q.Digest {
-			if last, told := l.grouped[slot{q.GroupKey, q.Wakes}]; told && elapsed-last < state.interval {
+			if last, told := l.grouped[slot{q.GroupKey, q.Wakes}]; told && elapsed-last < state.GroupInterval {
 				return false
 			}
 		}

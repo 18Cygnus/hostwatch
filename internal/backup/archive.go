@@ -107,7 +107,8 @@ func read(ctx context.Context, archive io.Reader, database io.Writer) (m Manifes
 	if err != nil {
 		return m, "", 0, err
 	}
-	tarred := tar.NewReader(zipped)
+	unpacked := io.LimitReader(zipped, maxDatabase+maxManifest+maxPadding)
+	tarred := tar.NewReader(unpacked)
 	seen := map[string]bool{}
 	for {
 		header, err := tarred.Next()
@@ -136,7 +137,7 @@ func read(ctx context.Context, archive io.Reader, database io.Writer) (m Manifes
 			return m, "", 0, fmt.Errorf("%w: unexpected entry", errArchive)
 		}
 	}
-	rest, err := io.Copy(io.Discard, io.LimitReader(zipped, maxPadding+1))
+	rest, err := io.Copy(io.Discard, io.LimitReader(unpacked, maxPadding+1))
 	if err != nil {
 		return m, "", 0, err
 	}
@@ -149,22 +150,22 @@ func read(ctx context.Context, archive io.Reader, database io.Writer) (m Manifes
 	return m, sum, size, nil
 }
 
-func check(ctx context.Context, path string) (sum string, size int64, err error) {
+func check(ctx context.Context, path string) (m Manifest, size int64, err error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return "", 0, err
+		return m, 0, err
 	}
 	defer f.Close()
 	m, sum, unpacked, err := read(ctx, f, io.Discard)
 	if err != nil {
-		return "", 0, err
+		return m, 0, err
 	}
 	if sum != m.SHA256 || unpacked != m.SizeBytes {
-		return "", 0, fmt.Errorf("%w: the database is not the one the manifest names", errArchive)
+		return m, 0, fmt.Errorf("%w: the database is not the one the manifest names", errArchive)
 	}
 	info, err := os.Stat(path)
 	if err != nil {
-		return "", 0, err
+		return m, 0, err
 	}
-	return sum, info.Size(), nil
+	return m, info.Size(), nil
 }
