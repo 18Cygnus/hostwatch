@@ -8,6 +8,7 @@ import (
 )
 
 func TestFR_HUB_14_B4_02_OneDeadChannelDoesNotStopTheBeatOfTheSender(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	beats := 0
 	w.out.Beat = func() { beats++ }
@@ -25,6 +26,7 @@ func TestFR_HUB_14_B4_02_OneDeadChannelDoesNotStopTheBeatOfTheSender(t *testing.
 }
 
 func TestFR_HUB_14_B4_02_ASendThatNeverReturnsStopsTheBeat(t *testing.T) {
+	t.Parallel()
 	w := newQueueWorld(t)
 	beats := 0
 	w.out.Beat = func() { beats++ }
@@ -56,6 +58,7 @@ func TestFR_HUB_14_B4_02_ASendThatNeverReturnsStopsTheBeat(t *testing.T) {
 }
 
 func TestFR_HUB_14_ASenderThatCannotReadOrRecordDoesNotBeat(t *testing.T) {
+	t.Parallel()
 	for name, damage := range map[string]func(*queueWorld){
 		"queue unreadable": func(w *queueWorld) { w.metrics("ALTER TABLE notification_outbox RENAME TO broken") },
 		"settings unreadable": func(w *queueWorld) {
@@ -80,6 +83,7 @@ func TestFR_HUB_14_ASenderThatCannotReadOrRecordDoesNotBeat(t *testing.T) {
 }
 
 func TestFR_HUB_14_TheDispatcherBeatsOnlyWhenEveryIncidentWasDecided(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	beats := 0
 	s.d.Beat = func() { beats++ }
@@ -109,6 +113,7 @@ func TestFR_HUB_14_TheDispatcherBeatsOnlyWhenEveryIncidentWasDecided(t *testing.
 }
 
 func TestFR_HUB_14_FR_ALERT_06_AReminderThatCannotNameTheOtherAlertsOfAHostIsNotABeat(t *testing.T) {
+	t.Parallel()
 	s := newSender(t)
 	beats := 0
 	s.d.Beat = func() { beats++ }
@@ -138,6 +143,7 @@ func TestFR_HUB_14_FR_ALERT_06_AReminderThatCannotNameTheOtherAlertsOfAHostIsNot
 }
 
 func TestFR_HUB_14_FR_ALERT_08_AMutedAlertIsNotAFailureToSend(t *testing.T) {
+	t.Parallel()
 	s := newMuteSender(t)
 	decided, sent := 0, 0
 	s.d.Beat, s.out.Beat = func() { decided++ }, func() { sent++ }
