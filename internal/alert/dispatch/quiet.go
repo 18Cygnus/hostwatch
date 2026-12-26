@@ -57,7 +57,7 @@ func (d *Dispatcher) morning(ctx context.Context, p *pass) error {
 	for _, history := range p.history {
 		waiting = waiting || slices.ContainsFunc(history, func(e storemetrics.Earlier) bool { return e.State == "held" })
 	}
-	if !waiting || p.quiet.on && p.quiet.last.Before(p.quiet.since) {
+	if !waiting || p.Settling(p.now.Unix()) || p.quiet.on && p.quiet.last.Before(p.quiet.since) {
 		return nil
 	}
 	return d.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {

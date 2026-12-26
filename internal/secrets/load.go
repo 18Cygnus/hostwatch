@@ -63,13 +63,15 @@ func Load(configDir string, lookup func(string) (string, bool)) (Key, string, er
 		}
 		return k, mounted, nil
 	}
-	path := filepath.Join(configDir, fileName)
+	path := KeyFile(configDir)
 	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
 		return Key{}, "", fmt.Errorf("%w: %s does not exist and neither %s nor %s is set", ErrNoKey, path, envKey, envKeyFile)
 	}
 	k, err := readKey(path, true)
 	return k, path, err
 }
+
+func KeyFile(configDir string) string { return filepath.Join(configDir, fileName) }
 
 func readKey(path string, private bool) (Key, error) {
 	f, err := os.Open(path)

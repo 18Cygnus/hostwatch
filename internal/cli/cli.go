@@ -18,6 +18,7 @@ commands:
   hub                  run the hub: web UI, API and databases (hw hub --help)
   agent                monitor this machine and report to a hub (hw agent --help)
   healthcheck          exit 0 when the hub on this machine is healthy
+  restore              put a backup back (hw restore --help)
   bootstrap-token      print a new setup code, before the first user exists
   user create-admin    make an admin account
   user reset-password  set a new password for an account
@@ -25,7 +26,7 @@ commands:
   master-key show      print the recovery key
   version              print the version, also --version
 
-bootstrap-token, user and public-url need the hub to be stopped.
+restore, bootstrap-token, user and public-url need the hub to be stopped.
 
 To start: run a hub with 'hw hub --data-dir DIR --config-dir DIR', or add this
 server to a running hub with the command that Add host shows there.
@@ -49,6 +50,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runHub(args[1:], stdout, stderr)
 	case len(args) > 0 && args[0] == "agent":
 		return agentCommand(args[1:], stdout, stderr)
+	case len(args) > 0 && args[0] == "restore":
+		return restore(args[1:], stdout, stderr)
 	case len(args) > 0 && args[0] == "bootstrap-token":
 		return bootstrapToken(args[1:], stdout, stderr)
 	case len(args) >= 2 && args[0] == "master-key" && args[1] == "show":

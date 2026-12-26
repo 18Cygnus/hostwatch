@@ -84,6 +84,7 @@ func (w *world) phone() (*receiver, string) {
 func TestFR_BACKUP_02_03_AC_SEC_20_B7_TheNightlyArchiveOpensInASecondHubAndHoldsNoUsableSecret(t *testing.T) {
 	w := newWorld(t)
 	_, phone := w.phone()
+	w.past(12)
 	w.start()
 	b := w.admin()
 	b.want(200, "PATCH", "/api/v1/hub/settings", `{"allow_private_targets":true}`)

@@ -82,7 +82,7 @@ func TestFR_ALERT_05_L8_8_ADiskThatWillFillOpensOneIncidentThatNamesTheMount(t *
 	w.grow(h, 4*time.Minute, 6)
 	w.want(forecastIncidents, "open")
 	w.want(`SELECT title || ' | ' || lede || ' | ' || metric_key || ' | ' || metric_label || ' | ' || note || ' | ' || coalesce(threshold, 'none') || ' | ' || severity
-		FROM incidents`, "web disk is filling up | /var on web is 76.5% used, and will be full in about 4 hours at the current rate. | disk | Fullest disk used % | Mount: /var | none | crit")
+		FROM incidents`, "web disk is filling up | /var on web is 76.6% used, and will be full in about 4 hours at the current rate. | disk | Fullest disk used % | Mount: /var | none | crit")
 	if v := number(t, w.column("SELECT observed_value FROM incidents")[0]); v < 76 || v > 77 {
 		t.Error("observed", v)
 	}
@@ -944,6 +944,76 @@ func TestFR_ALERT_05_L8_AfterMarkResolvedASmallMountGoneDoesNotSilenceTheNextFul
 	h.disk = 100
 	w.wait(10 * time.Minute)
 	w.want("SELECT status || ' ' || note FROM incidents ORDER BY rowid", "resolved Mount: /data", "open Mount: /var")
+}
+
+func TestFR_ALERT_04_L8_FR_BACKUP_11_V1_ADiskCleanedWhileTheHistoryIsGoneRecoversBeforeSixtyPoints(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		change func(*simHost)
+		status string
+	}{
+		"cleaned":                  {func(h *simHost) { h.extra["/data"] = 40 }, "resolved"},
+		"just under the margin":    {func(h *simHost) { h.extra["/data"] = 64 }, "resolved"},
+		"at the margin":            {func(h *simHost) { h.extra["/data"] = 65 }, "open"},
+		"still filling":            {func(h *simHost) { h.extra["/data"] = 88 }, "open"},
+		"not in the report":        {func(h *simHost) { delete(h.extra, "/data") }, "open"},
+		"another mount near full":  {func(h *simHost) { h.extra["/data"], h.extra["/srv"] = 40, 97 }, "open"},
+		"another mount with room":  {func(h *simHost) { h.extra["/data"], h.extra["/srv"] = 40, 50 }, "resolved"},
+		"only the other is silent": {func(h *simHost) { h.extra["/data"] = 40; delete(h.extra, "/srv") }, "resolved"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			w.only("disk_will_fill")
+			h := w.filling("a", 30, 0)
+			w.history(h, "/data", 360, func(ago float64) float64 { return 92 - 6*ago })
+			w.wait(7 * time.Minute)
+			w.want("SELECT status || ' ' || note FROM incidents", "open Mount: /data")
+			w.metric("DELETE FROM host_disks_1m")
+			w.restart()
+			c.change(h)
+			w.wait(4 * time.Minute)
+			w.want(forecastIncidents, "open")
+			w.wait(6 * time.Minute)
+			w.want(forecastIncidents, c.status)
+			h.extra["/data"] = 88
+			w.wait(20 * time.Minute)
+			w.want(forecastIncidents, c.status)
+		})
+	}
+}
+
+func TestFR_ALERT_04_L8_TheUsedPercentComesFromTheReportThatIsJudged(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	w.exec("UPDATE alert_rules SET for_seconds = 0 WHERE preset_key = 'disk_will_fill'")
+	h := w.filling("a", 30, 0)
+	w.history(h, "/data", 360, func(float64) float64 { return 85 })
+	w.wait(3 * time.Minute)
+	delete(h.extra, "/data")
+	w.wait(30 * time.Minute)
+	h.extra["/data"] = 100
+	w.wait(3 * time.Minute)
+	w.want("SELECT lede || ' ' || observed_value FROM incidents", "/data on a has almost no space left (100% used). 100.0")
+}
+
+func TestFR_ALERT_04_L8_V1_AFilledDiskDoesNotRecoverByAnOlderReadingWhenTheHubClockIsSetBack(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	h := w.filling("a", 30, 0)
+	w.history(h, "/data", 360, func(ago float64) float64 { return 92 - 6*ago })
+	w.wait(7 * time.Minute)
+	w.want(forecastIncidents, "open")
+	w.metric("DELETE FROM host_disks_1m")
+	w.restart()
+	h.extra["/data"] = 40
+	w.wait(3 * time.Minute)
+	w.clock.Jump(-9 * time.Minute)
+	h.extra["/data"] = 88
+	w.wait(15 * time.Minute)
+	w.want(forecastIncidents, "open")
 }
 
 func TestFR_ALERT_08_S3_AForecastThatCannotYetBeMadeAfterAStopConfirmsNothingForTwoHours(t *testing.T) {

@@ -27,6 +27,8 @@ const (
 )
 
 const (
+	sqliteError        = 1
+	sqliteIOErr        = 10
 	sqliteCorrupt      = 11
 	sqliteFull         = 13
 	sqliteNotADB       = 26
@@ -61,7 +63,10 @@ func Open(ctx context.Context, o Options) (*DB, error) {
 	return open(ctx, o, o.Migrations)
 }
 
-var ErrIntegrity = errors.New("sqlitex: the database is damaged")
+var (
+	ErrIntegrity = errors.New("sqlitex: the database is damaged")
+	ErrNewer     = errors.New("database was written by a newer hostwatch; install the latest version or restore a backup")
+)
 
 func Inspect(ctx context.Context, path string) (version int, err error) {
 	db, err := openPool(path, "?mode=ro&immutable=1", 1, func(context.Context, driver.Conn) error { return nil })
@@ -101,8 +106,11 @@ func open(ctx context.Context, o Options, fsys fs.FS) (_ *DB, err error) {
 		return nil, err
 	}
 	db := &DB{}
-	if db.lock, err = lockDir(dir); err != nil {
+	if db.lock, err = LockDir(dir); err != nil {
 		return nil, err
+	}
+	if err := os.RemoveAll(filepath.Join(dir, Staging)); err != nil {
+		slog.Warn("what an interrupted restore left was not removed", "error", err)
 	}
 	defer func() {
 		if err != nil {
@@ -138,6 +146,9 @@ func open(ctx context.Context, o Options, fsys fs.FS) (_ *DB, err error) {
 			db.Metrics.Writer, err = openWriter(ctx, metricsPath, metrics, nil)
 		}
 	}
+	if errors.Is(err, ErrNewer) {
+		return nil, fmt.Errorf("metrics.db: %w, or start once with --reset-metrics, which moves metrics.db aside and starts the graphs again", err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("metrics.db: %w", err)
 	}
@@ -166,7 +177,7 @@ func (db *DB) Close() error {
 	return errors.Join(append(errs, db.lock.Close())...)
 }
 
-func lockDir(dir string) (*os.File, error) {
+func LockDir(dir string) (*os.File, error) {
 	f, err := os.OpenFile(filepath.Join(dir, "hub.lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
