@@ -6,10 +6,17 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"time"
 
+	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/secrets"
 	"github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+)
+
+var (
+	checkOutside   = secrets.CheckOutside
+	folderPatience = 5 * time.Second
 )
 
 func StartSecrets(ctx context.Context, db *sqlitex.DB, configDir, dataDir string, lookup func(string) (string, bool)) (secrets.Key, error) {
@@ -28,10 +35,18 @@ func StartSecrets(ctx context.Context, db *sqlitex.DB, configDir, dataDir string
 	if err != nil && !missing {
 		return secrets.Key{}, err
 	}
-	for _, folder := range []string{dataDir, backupDir} {
-		if err := secrets.CheckOutside(folder, configDir, lookup); err != nil {
+	if err := checkOutside(dataDir, configDir, lookup); err != nil {
+		return secrets.Key{}, err
+	}
+	answer := make(chan error, 1)
+	go func() { answer <- checkOutside(backupDir, configDir, lookup) }()
+	select {
+	case err := <-answer:
+		if err != nil {
 			return secrets.Key{}, err
 		}
+	case <-clock.After(folderPatience):
+		slog.Warn("the backup folder does not answer, the hub starts without it: is its disk or network share connected?", "folder", backupDir)
 	}
 	if missing {
 		if err := db.Hostwatch.Writer.Do(ctx, config.MarkKeyMissing); err != nil {

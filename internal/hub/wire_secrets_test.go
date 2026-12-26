@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/18cygnus/hostwatch/internal/secrets"
 	"github.com/18cygnus/hostwatch/internal/store/config"
@@ -762,4 +763,26 @@ func TestFR_HUB_04_F3_09_LostKeyIsRecordedBeforeANewOneIsMade(t *testing.T) {
 		t.Fatalf("start: %v", err)
 	}
 	h.want("missing", k, k)
+}
+
+func TestFR_SETUP_01_FR_BACKUP_01_ABackupFolderThatHangsDoesNotHoldUpTheStart(t *testing.T) {
+	h := newHub(t)
+	check, patience, hang := checkOutside, folderPatience, make(chan struct{})
+	checked := make(chan struct{})
+	t.Cleanup(func() {
+		close(hang)
+		<-checked
+		checkOutside, folderPatience = check, patience
+	})
+	folderPatience = 10 * time.Millisecond
+	checkOutside = func(folder, configDir string, lookup func(string) (string, bool)) error {
+		if folder != h.data {
+			<-hang
+			close(checked)
+		}
+		return check(folder, configDir, lookup)
+	}
+	if _, err := h.start(); err != nil || !strings.Contains(h.logs.String(), "the backup folder does not answer") {
+		t.Fatal(err, h.logs)
+	}
 }
