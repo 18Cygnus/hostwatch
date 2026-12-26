@@ -65,7 +65,8 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 		wireChannels(db, accounts, key, guard, stream, outbox.Wake, o),
 		wireChecks(ctx, db, stream, guard, engine, life.beat(checkBeat), o), wireIncidents(db, accounts, engine, o),
 		map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))}, agents.Handlers())
-	jobs := newJobs(db, o.Clock, o.Log)
+	jobs := newJobs(db, o.Clock, o.Log, job{"disk_forecast", time.Minute, 10 * time.Second,
+		func(ctx context.Context, _ pass) error { return engine.Forecast(ctx) }})
 	o.background.Go(func() { jobs.run(ctx, o.Timers) })
 	o.background.Go(func() { outbox.Run(ctx, o.Timers) })
 	o.background.Go(func() { dispatcher.Run(ctx, o.Timers) })

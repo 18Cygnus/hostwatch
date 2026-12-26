@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -29,6 +30,10 @@ type simHost struct {
 	due            time.Duration
 	cpu, disk, mem float64
 	booted         time.Duration
+	behind         time.Duration
+	reserved       float64
+	noFree, hung   bool
+	extra          map[string]float64
 }
 
 type simCheck struct {
@@ -48,6 +53,8 @@ type world struct {
 	events  []string
 	mu      sync.Mutex
 	nextRun time.Duration
+	nextFit time.Duration
+	fitting bool
 }
 
 func memoryDB(t testing.TB) *sqlitex.DB {
@@ -94,7 +101,7 @@ func (w *world) published() []string {
 
 func (w *world) restart() {
 	w.engine = New(w.db, w.clock, w.clock, w.publish, slog.New(slog.NewTextHandler(testLog{w.t}, nil)))
-	w.nextRun = w.clock.Elapsed()
+	w.nextRun, w.nextFit = w.clock.Elapsed(), w.clock.Elapsed()
 }
 
 type testLog struct{ t testing.TB }
@@ -151,7 +158,7 @@ func (w *world) host(name string) *simHost {
 		return h
 	}
 	id := testkit.HostID(len(w.hosts) + 1)
-	h := &simHost{id: id, name: name, every: 15 * time.Second, cpu: 10, disk: 20, mem: 60, booted: -100 * time.Hour}
+	h := &simHost{id: id, name: name, every: 15 * time.Second, cpu: 10, disk: 20, mem: 60, booted: -100 * time.Hour, extra: map[string]float64{}}
 	w.hosts[name] = h
 	w.exec("INSERT INTO hosts (id, name, agent_secret_hash, created_at) VALUES (?, ?, ?, ?)", id, name,
 		fmt.Sprintf("%064d", len(w.hosts)), w.clock.Now().Unix())
@@ -173,23 +180,46 @@ func (w *world) check(name, host string) *simCheck {
 
 func (w *world) push(h *simHost) {
 	w.t.Helper()
-	w.engine.Poke(h.id, w.sample(h))
+	newest := w.sample(h)
+	if h.behind > sampleMaxAge {
+		newest = nil
+	}
+	w.engine.Poke(h.id, newest)
 	w.evaluate(false)
 }
 
+func (h *simHost) volume(mount string, pct float64) proto.Disk {
+	used := int64(pct * 100)
+	d := proto.Disk{Mount: mount, TotalBytes: 10000, UsedBytes: &used}
+	if !h.noFree {
+		free := max(10000-used-int64(h.reserved*100), 0)
+		d.FreeBytes = &free
+	}
+	return d
+}
+
 func (w *world) reading(h *simHost) *proto.Sample {
-	total, available, used := int64(1000), int64(h.mem*10), int64(h.disk*100)
+	total, available := int64(1000), int64(h.mem*10)
 	uptime, cpu := int64((w.clock.Elapsed()-h.booted)/time.Second), h.cpu
-	return &proto.Sample{TS: w.clock.Now().Truncate(time.Second), CPUPct: &cpu, MemTotalBytes: &total, MemAvailableBytes: &available,
-		UptimeSeconds: &uptime, Disks: []proto.Disk{{Mount: "/var", TotalBytes: 10000, UsedBytes: &used}}}
+	disks := []proto.Disk{h.volume("/var", h.disk)}
+	for _, mount := range slices.Sorted(maps.Keys(h.extra)) {
+		disks = append(disks, h.volume(mount, h.extra[mount]))
+	}
+	if h.hung {
+		disks = nil
+	}
+	return &proto.Sample{TS: w.clock.Now().Add(-h.behind).Truncate(time.Second), CPUPct: &cpu, MemTotalBytes: &total, MemAvailableBytes: &available,
+		UptimeSeconds: &uptime, Disks: disks}
 }
 
 func (w *world) sample(h *simHost) *proto.Sample {
 	w.t.Helper()
 	s := w.reading(h)
 	if err := w.db.Metrics.Writer.Do(context.Background(), func(tx *sqlitex.Tx) error {
-		_, err := storemetrics.InsertSample(context.Background(), tx, h.id, s.TS.Unix(), s)
-		return err
+		if _, err := storemetrics.InsertSample(context.Background(), tx, h.id, s.TS.Unix(), s); err != nil {
+			return err
+		}
+		return storemetrics.InsertDisks(context.Background(), tx, h.id, s.TS.Unix(), s.Disks)
 	}); err != nil {
 		w.t.Fatal(err)
 	}
@@ -222,6 +252,13 @@ func (w *world) evaluate(tick bool) {
 	}
 }
 
+func (w *world) forecast() {
+	w.t.Helper()
+	if err := w.engine.Forecast(context.Background()); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
 func sorted[T any](m map[string]*T) (out []*T) {
 	names := make([]string, 0, len(m))
 	for name := range m {
@@ -246,13 +283,23 @@ func (w *world) wait(d time.Duration) {
 			}
 		}
 		for _, h := range sorted(w.hosts) {
+			if w.fitting {
+				h.every = time.Minute
+			}
 			if h.up && now >= h.due {
 				h.due = now + h.every
 				w.push(h)
 			}
 		}
+		if w.fitting && now >= w.nextFit {
+			w.nextFit = now + time.Minute
+			w.forecast()
+		}
 		if now >= w.nextRun {
 			w.nextRun = now + 15*time.Second
+			if w.fitting {
+				w.nextRun = now + gapLimit
+			}
 			w.evaluate(true)
 		}
 	}
