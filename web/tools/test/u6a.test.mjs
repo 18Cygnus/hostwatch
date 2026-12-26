@@ -318,7 +318,7 @@ test('FR_ALERT_11 U6a_4 deleting the only channel of a wake rule names the rule,
   const ch = phone();
   const other = channel('other');
   const a = await open(t, { channels: [ch, other], rules: [seeded({ channels: [ref(ch)] }), disk({ channels: [ref(ch), ref(other)] })] });
-  assert.deepEqual(a.all('#achips .chip').map((c) => c.textContent), ['All2', 'Firing0', 'Off0']);
+  assert.deepEqual(a.all('#achips .chip').map((c) => c.textContent), ['All2', 'Firing0', 'Muted0', 'Off0']);
   await a.channelsTab();
   await a.press('[data-act=chedit][data-arg=chn_phone]');
   await a.press('#ch-delete');
@@ -837,7 +837,7 @@ test('FR_HUB_07 NFR_01 U6a_5 an event reads only what it can have changed', asyn
   const a = await open(t, { rules: [disk({ channels: [ref(p)] }), seeded({ channels: [ref(p)] })], channels: [p] });
   const history = 'alert-rules/rul_offline/history';
   assert.deepEqual(await asked(a, () => a.app.go('#/alerts/rul_offline')), [history]);
-  assert.deepEqual(await asked(a, () => a.hub.push('rule.state_changed', { rule_id: 'rul_offline', state: 'ok' })), ['alert-rules', history, 'hub/status']);
+  assert.deepEqual(await asked(a, () => a.hub.push('rule.state_changed', { rule_id: 'rul_offline', state: 'ok' })), ['alert-rules', history, 'hub/status', 'maintenance-windows', 'silences']);
   assert.deepEqual(await asked(a, () => a.hub.push('hub.status_changed', {})), ['alert-rules', history, 'channels', 'hub/settings', 'hub/status', 'me']);
   assert.deepEqual(await asked(a, () => a.hub.push('host.updated', { host_id: 'hst_web-1', status: 'crit', presence_state: 'offline' })), ['events']);
   assert.deepEqual(await asked(a, () => { for (let i = 0; i < 30; i++) a.hub.push('incident.changed', { incident_id: `inc_${i}` }); }), ['alert-rules', history, 'events', 'hosts', 'hub/status', 'incidents/summary']);
@@ -1163,7 +1163,7 @@ test('FR_ALERT_13 FR_UI_01 U6a_10 the backup rule is in every list and count', a
   const backup = rule('backup', { name: 'Backup stale', kind: 'backup_stale', preset_key: 'backup_stale', is_system: true, scope: { type: 'hub', id: null }, params: { max_age_hours: 36 }, status: status({ state: 'firing', firing: [{ subject_type: 'hub', subject_name: 'hub', since: at() }] }) });
   const a = await open(t, { rules: [backup, seeded()] });
   assert.ok(a.$('.arow[data-arg=rul_backup]'));
-  assert.deepEqual(a.all('#achips .chip').map((c) => c.textContent), ['All2', 'Firing1', 'Off0']);
+  assert.deepEqual(a.all('#achips .chip').map((c) => c.textContent), ['All2', 'Firing1', 'Muted0', 'Off0']);
   await a.app.go('#/alerts/rul_backup');
   await until(() => a.text('.udet h2') === 'Backup stale', 'the backup rule');
   assert.match(a.text('.udet'), /No successful backup for 36 h/);

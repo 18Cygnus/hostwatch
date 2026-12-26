@@ -257,7 +257,28 @@ ARY-91, S2: the grey hint of the password field is not shown while that field sh
 +.cmd:active code{background:var(--line)}
 +.sys.poll{display:none;border-bottom-color:var(--line);background:var(--bg);color:var(--muted)}
 +@media (max-width:640px){.sys.poll{display:block}.sys.poll b{color:inherit;font-weight:400}}
++.mutes{flex:none;display:flex;height:24px;min-width:0;margin:-4px 28px 4px}
++.mutes .btn{display:flex;align-items:center;gap:7px;min-width:0;max-width:100%;padding:0 6px;border-radius:7px;font-size:12.5px;color:var(--muted)}
++@media (hover:hover) and (pointer:fine){.mutes .btn:hover{background:var(--hover);color:var(--text)}}
++.mutes svg,.hmute svg,.sub .held svg,.as-hb svg{width:13px;height:13px;flex:none}
++.mutes-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mutes-u{flex:none}.mutes-by{flex-shrink:9}.mutes-n{flex:none;color:var(--faint)}
++.ilist .mutes{margin:2px 8px}
++.hmute{display:inline-flex;flex:none;margin-left:6px;color:var(--faint)}
++.sub .held{display:inline-flex;align-items:center;gap:5px;color:var(--text)}
++.amute-wrap[data-for]>.btn{min-width:88px;justify-content:center}.amute-wrap[data-for]>.btn svg{width:13px;height:13px;transform:rotate(90deg);margin-left:2px}
++.actbar:has(>.steady){gap:16px}.actbar .who .held{display:block;color:var(--text)}.actbar .steady{flex:none;align-self:flex-end}.actbar .steady>.btn{white-space:nowrap}
++.top-acts .atabs~.primary[data-act=newwin]{padding:0 8px}
++.actbar .amenu{top:auto;bottom:calc(100% + 6px);transform-origin:bottom left}.actbar .btns .amenu .btn{flex:none;justify-content:flex-start;min-height:0}
++button.as-i{color:inherit}.as-qe{margin-left:-12px}button.as-hb{display:inline-flex;align-items:center;gap:6px}
++.a-when{display:flex;flex-direction:column;gap:2px;margin-top:6px}.amenu p.amenu-was{margin:4px 10px 6px;padding:0;border:0;color:var(--body)}.as-v{color:var(--muted)}.m-when{display:grid;grid-template-columns:minmax(0,1fr) 76px;gap:6px}.m-stack{display:flex;flex-direction:column;gap:14px}.m-stack[hidden]{display:none}
++.dhead .amenu{left:auto;right:0;transform-origin:top right}
++@media (pointer:coarse){.amute-wrap[data-for] .amenu .btn{height:44px}}
++@container story (max-width: 600px){.actbar .btns.steady{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.actbar .btns.steady>.btn{padding:0 4px}.steady [data-arg=ack]{grid-column:1}.steady .amute-wrap{grid-column:2}.steady [data-arg=resolved],.steady [data-arg=open]{grid-column:3}.steady .amute-wrap>.btn{width:100%;height:100%}.steady .amenu{left:calc(50% - 118px)}}
++@container story (max-width: 330px){.actbar .btns.steady{grid-template-columns:minmax(0,1fr);width:100%}.actbar .btns.steady>*{grid-column:1}.steady .amute-wrap>.btn{min-height:36px}.steady .amenu{left:0;width:100%}}
++@media (max-width:640px){.mutes{margin:-2px 14px 6px}.ilist .mutes{margin:2px 0}.split2.m-story:has(.steady),.split2.m-story .story:has(.steady){min-height:100%}.dhead .actions{position:relative}.dhead .amute-wrap{position:static}}
++@container upage (max-width: 760px){.astat:has(.as-qe,.as-qv){overflow-x:auto;scrollbar-width:none}.astat:has(.as-qe,.as-qv)>.as-i:first-child{order:-2}.astat .as-q,.astat .as-qe,.astat .as-qv{order:-1}.astat .as-qe{margin-left:-6px}}
 ```
+ARY-34, mute, maintenance, quiet hours and the heartbeat (the last rules of the hunk above): a line under the four numbers and in the inbox says what is muted, only while something is, and cuts the name before the time; the action bar of an incident keeps its buttons where they are when a sentence appears or Acknowledge leaves, and stands them in one column where three do not fit; the mute menu opens upwards from that bar. Every new selector is one only the hub's markup has. IDs: FR-ALERT-08, FR-ALERT-09, FR-ALERT-10, FR-HUB-05, FR-UI-08.
 
 ## Alert rules and channels (U6, first part)
 

@@ -239,6 +239,7 @@ function sendProblem(error, kind) {
     json: 'The receiver refused it. Check the URL and the header.',
     discord: 'Discord refused it. Check the webhook URL.',
     slack: 'Slack refused it. Check the webhook URL.',
+    heartbeat: 'The service refused the call. Copy its URL again.',
   };
   const said = {
     dns_failed: 'The server name could not be looked up. Check the address, and that the hub is online.',

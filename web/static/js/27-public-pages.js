@@ -335,12 +335,13 @@ function systemBanners({phase, hub, me, settings, offset, connection}){
   if (phase !== 'ready' || !hub) return [];
   const zone = settings?.timezone ?? 'UTC', now = Date.now() + offset, admin = me.user.role === 'admin';
   const here = S.route === 'backups';
-  const banners = (hub.warnings ?? []).filter(w => !here || w !== 'backup_stale').map(w => WARNINGS[w]?.(hub)).filter(Boolean);
+  const channels = S.route === 'alerts' && AL.tab === 'channels';
+  const banners = (hub.warnings ?? []).filter(w => !(here && w === 'backup_stale' || channels && w === 'heartbeat_failing')).map(w => WARNINGS[w]?.(hub)).filter(Boolean);
   const unreadable = admin ? hub.secrets?.needs_reentry ?? [] : [];
   if (admin && !here && hub.backup?.last_status === 'failed') banners.push(['warn', 'The last backup failed.', html`Check the backup folder and the hub log. ${BACKUPS_LINK}`]);
   const held = WITHHELD[hub.heartbeat?.skipped_reason];
   const until = hub.heartbeat?.skipped_reason === 'restarted_repeatedly' ? 'it has run for 5 minutes without another restart' : 'this is fixed';
-  if (held) banners.push(['crit', 'The hub is holding back its heartbeat.', `${held} The heartbeat service will report the hub as down until ${until}; the hub log says more.`]);
+  if (held && !channels) banners.push(['crit', 'The hub is holding back its heartbeat.', `${held} The heartbeat service will report the hub as down until ${until}; the hub log says more.`]);
   if (unreadable.length) banners.unshift(['crit', 'Saved secrets cannot be read.', `The encryption key is missing or changed. Restore the old master.key and restart the hub, or enter these again: ${unreadable.map(s => s.label).join(', ')}.`]);
   if (admin && now - Date.parse(hub.restored_at) < 7 * 86400000){
     const day = iso => new Intl.DateTimeFormat('en-GB', {timeZone: zone, day: 'numeric', month: 'short'}).format(Date.parse(iso));

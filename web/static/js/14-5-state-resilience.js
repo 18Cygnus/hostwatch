@@ -49,8 +49,8 @@ function syncBanner(){
    acknowledge replayed minutes later, after someone else already acted, would be worse than a clear "not now" (c1).
    One list, one attribute, one click gate; the banner says "read-only" so the reason is on screen, not only on hover. */
 const readOnly = () => LIVE.state === 'stale' || LIVE.state === 'offline';
-const RO_SEL = ['hostpause', 'hostedit', 'dismisssteps', 'urun', 'upause', 'move', 'incmute', 'atoggle', 'amenu', 'amute', 'aunmute', 'aurg', 'aquiet', 'atest', 'apreset', 'bkrun', 'bkverify', 'addhost', 'newcheck', 'uedit', 'newrule', 'aedit', 'adup', 'chartalert', 'newwin', 'newchan', 'chedit', 'lsrc', 'lsrcall', 'areset', 'alogpick']
-  .map(a => `[data-act="${a}"]`).concat('#ah-create', '#ah-change', '#he-save', '#he-delete', '#he-delete-yes', '#nc-save', '#nc-delete', '#nc-delete-yes', '#nc-allow', '#re-save', '#re-delete', '#re-delete-yes', '#mw-save', '#ch-save', '#ch-delete', '#ch-delete-yes', '#ch-test', '#bk-save').join(',');
+const RO_SEL = ['hostpause', 'hostedit', 'dismisssteps', 'urun', 'upause', 'move', 'incmute', 'atoggle', 'amenu', 'amute', 'aunmute', 'aurg', 'aquiet', 'atest', 'apreset', 'bkrun', 'bkverify', 'addhost', 'newcheck', 'uedit', 'newrule', 'aedit', 'adup', 'chartalert', 'newwin', 'winedit', 'qedit', 'hbedit', 'hbtest', 'newchan', 'chedit', 'lsrc', 'lsrcall', 'areset', 'alogpick']
+  .map(a => `[data-act="${a}"]`).concat('#ah-create', '#ah-change', '#he-save', '#he-delete', '#he-delete-yes', '#nc-save', '#nc-delete', '#nc-delete-yes', '#nc-allow', '#re-save', '#re-delete', '#re-delete-yes', '#mw-save', '#mw-delete', '#mw-delete-yes', '#q-save', '#hb-save', '#hb-remove', '#hb-remove-yes', '#ch-save', '#ch-delete', '#ch-delete-yes', '#ch-test', '#bk-save').join(',');
 const RO_WHY = 'Needs a connection. Reconnect first.';
 const WRITE_SEL = RO_SEL + ',[data-act=check]';
 function syncReadOnly(root = document){

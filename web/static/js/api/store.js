@@ -12,6 +12,7 @@ const GATHER_MS = 200;
 const HIDDEN_MS = 60000;
 const SILENCE_MS = 1000;
 const SEEN_MAX = 20;
+const MUTES_MS = 15000;
 
 const EVERYTHING = ['me', 'hub', 'settings', 'hosts', 'events', 'incidents'];
 /** @type {Record<string, string[]>} */
@@ -58,6 +59,9 @@ function createStore({client, connect, onChange, reload}) {
     events: [],
     /** @type {{counts: import('../../../tools/api').components['schemas']['IncidentCounts'], items: import('../../../tools/api').components['schemas']['Incident'][]} | null} */
     incidents: null,
+    /** @type {{silences: import('../../../tools/api').components['schemas']['Silence'][], windows: import('../../../tools/api').components['schemas']['MaintenanceWindow'][], checks: import('../../../tools/api').components['schemas']['Check'][], readAt: number} | null} */
+    mutes: null,
+    mutesFailed: false,
     /** @type {ApiError | null} */
     error: null,
     /** @type {{key: string, data: any, error: ApiError | null, last?: boolean} | null} */
@@ -73,12 +77,16 @@ function createStore({client, connect, onChange, reload}) {
   let silence;
   let parked = false;
   let streamed = false;
-  let reachable = true, polledAt = 0, askedAt = 0, paintedAt = 0, heardAt = 0, tickedAt = Date.now(), session = 0, applied = 0, again = false;
+  let reachable = true, polledAt = 0, askedAt = 0, mutedAt = 0, muteRead = 0, paintedAt = 0, heardAt = 0, tickedAt = Date.now(), session = 0, applied = 0, again = false;
   /** @type {Promise<unknown> | null} */
   let running = null;
+  /** @type {Promise<unknown> | undefined} */
+  let firstMutes;
   let writes = 0;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let gathering;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let muting;
   /** @type {[string, any, string][] | null} */
   let buffered = null;
   /** @type {Set<string>} */
@@ -132,16 +140,36 @@ function createStore({client, connect, onChange, reload}) {
     return answer;
   }
 
-  async function allHosts() {
-    /** @type {StoredHost[]} */
-    const hosts = [];
+  /** @param {string} path @returns {Promise<any[]>} */
+  async function all(path) {
+    /** @type {any[]} */
+    const items = [];
     let cursor = '';
     do {
-      const page = await client.get('/hosts?limit=200' + cursor);
-      hosts.push(...page.items);
+      const page = await client.get(path + '?limit=200' + cursor);
+      items.push(...page.items);
       cursor = page.next_cursor ? '&cursor=' + encodeURIComponent(page.next_cursor) : '';
     } while (cursor);
-    return hosts;
+    return items;
+  }
+
+  async function readMutes() {
+    const mine = ++muteRead, signedIn = session;
+    mutedAt = Date.now();
+    const next = await Promise.all([all('/silences'), all('/maintenance-windows')]).then(async ([silences, windows]) => {
+      const grouped = windows.some((window) => window.enabled && window.affects.groups?.length);
+      return {silences, windows, checks: grouped ? await all('/checks') : []};
+    }).catch(() => null);
+    if (mine !== muteRead || signedIn !== session) return;
+    if (next) state.mutes = {...next, readAt: mutedAt + state.offset};
+    state.mutesFailed = !next;
+    update();
+  }
+  function mutesSoon() {
+    muting ??= setTimeout(() => {
+      muting = undefined;
+      if (state.phase === 'ready') readMutes();
+    }, GATHER_MS);
   }
 
   async function activeIncidents() {
@@ -161,12 +189,13 @@ function createStore({client, connect, onChange, reload}) {
       if (mine !== session) return;
       if (!state.answered) {
         state.answered = true;
+        firstMutes = readMutes();
         update();
       }
       const [hub, settings, hosts, events, incidents] = await Promise.all([
         read('hub', () => client.get('/hub/status'), state.hub),
         read('settings', () => client.get('/hub/settings'), state.settings),
-        read('hosts', allHosts, null),
+        read('hosts', () => all('/hosts'), null),
         read('events', () => client.get('/events?limit=6'), {items: state.events}),
         read('incidents', activeIncidents, state.incidents),
       ]);
@@ -230,6 +259,7 @@ function createStore({client, connect, onChange, reload}) {
     if (state.phase !== 'failed') state.phase = 'loading';
     update();
     await refresh();
+    await firstMutes;
     if (mine !== session) return;
     state.phase = state.hub ? 'ready' : 'failed';
     update();
@@ -306,6 +336,7 @@ function createStore({client, connect, onChange, reload}) {
     if (event === 'hello' || event === 'resync') {
       if (event === 'resync') applied = 0;
       refresh();
+      if (event === 'resync' || Date.now() - mutedAt >= POLL_MS) readMutes();
       pull();
     } else if (buffered) buffered.push([event, JSON.parse(data), id]);
     else apply(event, JSON.parse(data), id);
@@ -321,6 +352,7 @@ function createStore({client, connect, onChange, reload}) {
     if (due) pullSoon(due === true ? ['all'] : due);
     const parts = /** @type {Record<string, string[]>} */ ({updated: body.check_id ? ['incidents'] : [], acknowledged: ['incidents']})[body.change] ?? CHANGED_BY[name];
     if (parts?.length) refreshSoon(parts);
+    if (name === 'rule.state_changed') mutesSoon();
     if (name === 'host.deleted') state.hosts.delete(body.host_id);
     else if (name === 'host.updated' && host) {
       const changed = host.status !== body.status || host.presence.state !== body.presence_state;
@@ -345,7 +377,7 @@ function createStore({client, connect, onChange, reload}) {
     downSince = null;
     streamed = false;
     applied = 0;
-    Object.assign(state, {phase: 'loading', answered: false, me: null, hub: null, settings: null, events: [], incidents: null, error: null, freshAt: 0, hosts: new Map()});
+    Object.assign(state, {phase: 'loading', answered: false, me: null, hub: null, settings: null, events: [], incidents: null, mutes: null, mutesFailed: false, error: null, freshAt: 0, hosts: new Map()});
     update();
     const setup = await client.get('/setup/status').catch(() => null);
     if (mine !== session) return;
@@ -386,6 +418,8 @@ function createStore({client, connect, onChange, reload}) {
       return answer;
     },
     pull: pullSoon,
+    refresh,
+    readMutes,
     /** @param {string} method @param {string} path @param {unknown} [body] */
     async submit(method, path, body) {
       const answer = await request(method, path, body);
@@ -437,6 +471,7 @@ function createStore({client, connect, onChange, reload}) {
         load().finally(() => { polledAt = Date.now(); });
       }
       if (state.phase !== 'ready') return;
+      if (!parked && now - mutedAt >= MUTES_MS) readMutes();
       if (shown && !parked && now - shown.askedAt >= (state.screen?.error || state.connection === 'polling' ? POLL_MS : shown.spec.everyMs ?? Infinity)) pull(state.screen?.error ? [] : undefined);
       if (due && (state.error || (downSince !== null && now - downSince >= GRACE_MS) || now - askedAt >= RENEW_MS)) {
         polledAt = now;
