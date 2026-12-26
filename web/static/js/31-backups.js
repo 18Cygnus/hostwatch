@@ -42,6 +42,11 @@ const calmIcon = (label, shape) => html`<svg class="si" viewBox="0 0 24 24" fill
 const safeIcon = calmIcon('Backed up', html`<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 5-5"/>`);
 const waitIcon = calmIcon('Not finished yet', html`<circle cx="12" cy="12" r="9" stroke-dasharray="4 3.1"/>`);
 
+const withGuide = text => {
+  const [before, after] = text.split('docs/deploy/hub.md');
+  return after == null ? text : html`${before}<a class="a-link" href="https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/hub.md#backups-on-another-disk" target="_blank" rel="noopener noreferrer">docs/deploy/hub.md</a>${after}`;
+};
+
 function backupState(){
   const {settings} = BK.data, runs = BK.data.runs.filter(r => Date.parse(r.started_at) <= hubNow() + CLOCK_SLACK_MS), ahead = runs.length < BK.data.runs.length;
   const [latest] = runs, good = runs.find(r => r.status === 'ok'), usable = runs.find(r => r.downloadable && !r.error);
@@ -71,8 +76,8 @@ function backupState(){
 function backupStateHTML(){
   const {icon, say, step, more} = backupState(), dir = BK.data.settings.local_dir;
   const inside = !dir.startsWith('/') && !dir.split('/').includes('..'), error = STORE.state.screen?.error;
-  return html`<div class="bk-state">${icon}<div>${error ? html`<p class="warn-ink">This may be out of date. ${error.message}</p>` : ''}<p><b>${say}</b></p>${step ? html`<p>${step}</p>` : ''}${more ? html`<p class="mu">${more}</p>` : ''}
-    <p class="mu">New backups go to the folder <span class="mono">${dir}</span>${inside ? ' inside the hub’s data folder' : ''}.</p>
+  return html`<div class="bk-state">${icon}<div>${error ? html`<p class="warn-ink">This may be out of date. ${error.message}</p>` : ''}<p><b>${say}</b></p>${step ? html`<p>${withGuide(step)}</p>` : ''}${more ? html`<p class="mu">${more}</p>` : ''}
+    <p class="mu">New backups go to the folder <bdi class="mono">${dir}</bdi>${inside ? ' inside the hub’s data folder' : ''}.</p>
     <p class="mu">${inside ? 'That is the same disk as the hub: if this machine is lost, the backups are lost with it.' : 'If that folder is on this machine’s own disk, losing the disk loses the backups too.'}</p></div></div>`;
 }
 
@@ -110,7 +115,7 @@ function archivesHTML(){
 function backupFormHTML(){
   const {settings} = BK.data, shown = field => BK.draft[field] ?? settings[field];
   const invalid = field => BK.errors[field] ? html`aria-invalid="true" aria-describedby="bk-${field}-err"` : '';
-  const error = field => BK.errors[field] ? html`<p class="m-ferr" role="alert" id="bk-${field}-err">${BK.errors[field]}</p>` : '';
+  const error = field => BK.errors[field] ? html`<p class="m-ferr" role="alert" id="bk-${field}-err">${withGuide(BK.errors[field])}</p>` : '';
   return html`<section class="set-sec"><h2>Settings</h2><form class="bk-form" id="bk-form" novalidate>
     <label class="m-chk"><input type="checkbox" id="bk-enabled" data-bk="enabled" ${shown('enabled') ? 'checked' : ''}> Back up every night</label>
     <div class="m-grid">

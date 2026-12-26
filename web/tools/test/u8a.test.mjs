@@ -521,3 +521,16 @@ test('FR_BACKUP_09 U8a_21 nights of the same failure are one row, so the good ar
   assert.deepEqual(a.all('.bk-row').map((r) => r.dataset.id), ['bkp_new', 'bkp_old'], 'a removed success between them ends the row of failures');
   assert.doesNotMatch(a.row('new'), /times in a row/);
 });
+
+test('FR_BACKUP_01 U8a_22 the guide named in a step or a refusal is a link, and a folder name cannot turn the sentence around', async (t) => {
+  const message = 'The hub cannot write to this folder. See “Backups on another disk” in docs/deploy/hub.md.';
+  const guide = 'https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/hub.md#backups-on-another-disk';
+  const a = await open(t, { runs: [failed('1', 'folder_not_writable')], settings: { local_dir: '/mnt/\u202eabc' }, setup: (hub) => { hub.routes['PATCH /api/v1/backups/settings'] = () => problem(422, 'validation_failed', { errors: [{ field: 'local_dir', code: 'invalid_format', message }] }); } });
+  assert.equal(a.$('.bk-state a').getAttribute('href'), guide);
+  assert.equal(a.$('.bk-state a').getAttribute('rel'), 'noopener noreferrer');
+  assert.equal(a.$('.bk-state bdi').textContent, '/mnt/\u202eabc');
+  a.type('#bk-local_dir', '/x');
+  await a.save();
+  await until(() => a.text('#bk-local_dir-err') === message, 'the whole message');
+  assert.equal(a.$('#bk-local_dir-err a').getAttribute('href'), guide);
+});
