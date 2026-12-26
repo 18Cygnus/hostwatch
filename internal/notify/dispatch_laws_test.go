@@ -559,6 +559,39 @@ func (s *law) judgeMutes() {
 	}
 }
 
+func (s *law) heardAgain() {
+	s.net.answers(nil)
+	s.d.Firing = func(string) bool { return true }
+	s.config("UPDATE notification_channels SET enabled = 1")
+	if s.r.IntN(2) == 0 {
+		s.config("UPDATE alert_rules SET remind_every_seconds = 86400 WHERE remind_every_seconds > 0")
+	}
+	owed := func() []string {
+		return s.queueWorld.rows(s.db.Hostwatch, `SELECT i.id FROM incidents i JOIN alert_rules r ON r.id = i.rule_id
+			WHERE i.status = 'open' AND i.urgency <> 'log' AND r.urgency <> 'log' AND r.remind_every_seconds > 0 AND EXISTS
+				(SELECT 1 FROM alert_rule_channels a WHERE a.rule_id = r.id) ORDER BY i.id`)
+	}
+	heard := 0
+	for step := range 60 * 60 {
+		if step == 12*60 {
+			heard = len(s.net.received())
+		}
+		s.clock.Advance(time.Minute)
+		s.d.Dispatch(s.ctx)
+		s.step()
+	}
+	said := s.net.received()[heard:]
+	for _, incident := range owed() {
+		if !slices.ContainsFunc(said, func(p pushed) bool {
+			return strings.Contains(p.body, incident) || strings.Contains(p.title, " more alert")
+		}) {
+			s.fail("S2: nothing was said about %s for two days: %v", incident, s.queueWorld.rows(s.db.Hostwatch,
+				"SELECT status || ' next ' || coalesce(next_repeat_at, '-') || ' held ' || coalesce(held_since, '-') || ' now ' || ? FROM incidents WHERE id = ?",
+				s.clock.Now().Unix(), incident))
+		}
+	}
+}
+
 func (s *law) release() {
 	owed := s.queueWorld.rows(s.db.Hostwatch, `SELECT i.id || '|' || a.channel_id || '|' || i.held_since FROM incidents i
 		JOIN alert_rules r ON r.id = i.rule_id JOIN alert_rule_channels a ON a.rule_id = r.id JOIN notification_channels c ON c.id = a.channel_id
@@ -677,6 +710,9 @@ func dispatchLaws(t *testing.T, mutes bool) {
 		if len(s.violations) == 0 {
 			s.judge()
 			s.judgeMutes()
+		}
+		if mutes && len(s.violations) == 0 {
+			s.heardAgain()
 		}
 		if t.Failed() || len(s.violations) > 0 {
 			t.Fatalf("seed %d:\n%s", seed, strings.Join(s.violations[:min(len(s.violations), 8)], "\n"))
