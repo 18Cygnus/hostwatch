@@ -344,3 +344,16 @@ func TestFR_INC_05_ARY97_3_AClockThatJumpedOrAVeryOldIncidentStillDrawsAChartOrN
 		}
 	}
 }
+
+func TestFR_INC_05_ARY97_3_ADiskIncidentOlderThanItsPointsDrawsTheTimeThatIsKept(t *testing.T) {
+	w := newWatched(t, ruleDisk)
+	w.exec(t, "UPDATE alert_rules SET for_seconds = 0 WHERE id = ?", ruleDisk)
+	host := w.app(t)
+	w.reads(t, host, time.Minute, disk(91))
+	id := w.only(t, ruleDisk)
+	w.reads(t, host, time.Hour, disk(85))
+	w.exec(t, "UPDATE incidents SET opened_at = opened_at - 60 * 86400")
+	if c := w.detail(t, id).Chart; c == nil || c.StepSeconds != 300 || len(drawn(c.Values)) < 12 {
+		t.Error("sixty days with one hour of points", asText(c))
+	}
+}

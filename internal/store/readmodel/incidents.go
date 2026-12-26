@@ -195,17 +195,22 @@ var chartColumns = map[string]string{"cpu": "cpu_pct", "disk": "disk_used_pct", 
 
 func IncidentChart(ctx context.Context, tx *sqlitex.Tx, now time.Time, incidentID string) (*Chart, error) {
 	var metric, host, check, mount string
-	var since, until, sampleHours, minuteDays int64
+	var since, until, sampleHours, minuteDays, oldest int64
 	c := &Chart{Values: make([]*float64, chartPoints)}
 	if err := tx.QueryRowContext(ctx, `SELECT coalesce(i.metric_key, ''), coalesce(i.host_id, ''), coalesce(i.check_id, ''), i.metric_label, i.note,
 			i.threshold, coalesce(`+reopenedAt+`, i.opened_at), min(?1, coalesce(i.resolved_at + ?2, ?1)),
-			h.retention_samples_hours, h.retention_rollup_1m_days, coalesce(`+mountOfIncident+`, '')
+			h.retention_samples_hours, h.retention_rollup_1m_days, coalesce(`+mountOfIncident+`, ''),
+			coalesce((SELECT min(d.ts) FROM metrics.host_disks_1m d WHERE d.host_id = i.host_id AND d.mount = `+mountOfIncident+`), 0)
 		FROM incidents i, hub_settings h WHERE i.id = ?3`, now.Unix(), chartTail, incidentID).
-		Scan(&metric, &host, &check, &c.MetricLabel, &c.Note, &c.Threshold, &since, &until, &sampleHours, &minuteDays, &mount); err != nil {
+		Scan(&metric, &host, &check, &c.MetricLabel, &c.Note, &c.Threshold, &since, &until, &sampleHours, &minuteDays, &mount, &oldest); err != nil {
 		return nil, err
 	}
+	start := since
+	if until > oldest {
+		start = max(since, oldest+chartLead)
+	}
 	span := func(unit int64) (from, step int64) {
-		step = max(1, (until-since+chartLead+(chartPoints-1)*unit-1)/((chartPoints-1)*unit)) * unit
+		step = max(1, (until-start+chartLead+(chartPoints-1)*unit-1)/((chartPoints-1)*unit)) * unit
 		return until/step*step + step - chartPoints*step, step
 	}
 	from, step := span(chartStep)
