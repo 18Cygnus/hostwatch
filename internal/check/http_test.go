@@ -224,6 +224,9 @@ func TestFR_CHECK_11_1_DaysLeftAndTheReasonForEachCertificate(t *testing.T) {
 			if got.TLSDaysLeft == nil || *got.TLSDaysLeft != c.days {
 				t.Error("days left", deref(got.TLSDaysLeft), "want", c.days)
 			}
+			if want := now.Add(c.left).Unix(); got.TLSNotAfter == nil || *got.TLSNotAfter != want {
+				t.Error("expiry date", got.TLSNotAfter, "want", want)
+			}
 		})
 	}
 }
@@ -248,8 +251,8 @@ func TestFR_CHECK_11_AHandshakeWithoutACertificateHasNoDays(t *testing.T) {
 	defer server.Close()
 	got := probe(t, httpSpec(server.URL))
 	expect(t, got, TLS, 0)
-	if got.TLSDaysLeft != nil {
-		t.Error("days left", *got.TLSDaysLeft)
+	if got.TLSDaysLeft != nil || got.TLSNotAfter != nil {
+		t.Error("days left", got.TLSDaysLeft, "expiry date", got.TLSNotAfter)
 	}
 }
 

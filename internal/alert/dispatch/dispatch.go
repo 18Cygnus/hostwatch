@@ -437,7 +437,7 @@ func compose(p *pass, n storeconfig.Notifiable, kind storemetrics.Event) storeme
 		if unit.recovered != "" {
 			title = cmp.Or(n.CheckName, n.HostName) + " " + unit.recovered
 		}
-	} else if known {
+	} else if known && (kind == storemetrics.Firing || n.Metric != "tls_days_left") {
 		written := func(v *float64, suffix string) string {
 			if v == nil {
 				return ""

@@ -275,7 +275,7 @@ func TestFR_NOTIF_04_Q3_ADelayOfNinetySecondsIsNotWrittenAsOneMinute(t *testing.
 	s.net.answers(func(string) (int, string) { return 429, "90" })
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.elapse(time.Minute, time.Second)
-	want(t, "timeline", s.timeline(incident), []string{"note: Sending the alert to phone failed (http_4xx (429)), next try in 1m 30s"})
+	want(t, "timeline", s.timeline(incident), []string{"note: Alert to phone failed: the service is getting too many messages (HTTP 429). Trying again in 1m 30s."})
 }
 
 func TestFR_ALERT_06_2_D5_ALaterAlertOfTheHostWaitsForTheGroupInterval(t *testing.T) {

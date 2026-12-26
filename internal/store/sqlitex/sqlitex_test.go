@@ -135,13 +135,6 @@ func TestFR_HUB_08_F2_01_MigratedSchemaMatchesContractAndGolden(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			embedded, err := os.ReadFile("../migrations/" + name + "/0001_init.sql")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if string(contract) != string(embedded) {
-				t.Fatal("0001_init.sql differs from spec/schema-" + name + ".sql")
-			}
 			direct := rawDB(t, filepath.Join(t.TempDir(), "direct.db"))
 			if _, err := direct.Exec(string(contract)); err != nil {
 				t.Fatal(err)
@@ -150,7 +143,8 @@ func TestFR_HUB_08_F2_01_MigratedSchemaMatchesContractAndGolden(t *testing.T) {
 			if want := dump(t, direct); got != want {
 				t.Fatalf("migrated schema differs from the contract run directly:\n%s", got)
 			}
-			golden := filepath.Join("testdata", "schema", name, "0001.golden.sql")
+			golden := filepath.Join("testdata", "schema", name,
+				scalarRaw(t, dir, name, "SELECT printf('%04d', max(version)) FROM schema_migrations")+".golden.sql")
 			if *update {
 				if err := os.MkdirAll(filepath.Dir(golden), 0o755); err != nil {
 					t.Fatal(err)

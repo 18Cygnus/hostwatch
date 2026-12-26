@@ -498,3 +498,12 @@ func TestFR_BACKUP_11_FR_ALERT_10_S3_TheDigestAfterARestoreDropsWhatTheArchiveDo
 		t.Fatal(body)
 	}
 }
+
+func TestFR_NOTIF_07_ADigestThatFailsIsCalledTheDigestInTheTimeline(t *testing.T) {
+	t.Parallel()
+	s := newQuietSender(t)
+	disk := s.fire(diskFull, "web", "web disk at 91%")
+	s.net.status(500)
+	s.until(8*time.Hour + 5*time.Second)
+	want(t, "timeline", s.timeline(disk), []string{"note: Quiet hours digest to phone failed: the service had an error (HTTP 500). Trying again in 10s."})
+}
