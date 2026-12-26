@@ -242,3 +242,17 @@ func TestFR_ALERT_04_L10_1_AMountNameThatLooksLikeAKeyIsOneDisk(t *testing.T) {
 	w.wait(3 * time.Minute)
 	w.want("SELECT status FROM incidents", "resolved")
 }
+
+func TestFR_NOTIF_05_L10_4_ALineAboutAGoneDiskDoesNotCountAsHavingToldAnyone(t *testing.T) {
+	t.Parallel()
+	w, h := twoFullDisks(t)
+	phone := ids.New(ids.Channel, w.clock.Now())
+	w.exec("INSERT INTO notification_channels (id, name, type, enabled, key_id, config_enc) VALUES (?, 'phone', 'ntfy', 1, 'test', x'00')", phone)
+	w.exec("INSERT INTO alert_rule_channels (rule_id, channel_id) VALUES (?, ?)", w.rule("disk_almost_full"), phone)
+	delete(h.extra, "/data")
+	w.wait(11 * time.Minute)
+	dispatch.New(w.db, w.clock, Silencer{}, func() {}, func(string, any) {}, slog.New(slog.NewTextHandler(testLog{t}, nil))).Dispatch(t.Context())
+	if got := w.metricColumn("SELECT kind FROM notification_outbox"); !slices.Equal(got, []string{"firing", "firing"}) {
+		t.Error(got)
+	}
+}
