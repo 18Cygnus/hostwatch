@@ -238,7 +238,8 @@ func (e *Engine) FullIn(hostID, mount string) *int64 {
 func (f Fill) judged() bool { return !f.Stale || f.Full && f.Pushed }
 
 func (p *DiskForecastParams) judge(fills []Fill, held string) (v verdict, soonest Fill) {
-	if !slices.ContainsFunc(fills, Fill.judged) {
+	cleared := func(f Fill) bool { return f.Mount == held && f.Pushed && f.UsedPct < float64(p.MinUsedPct-clearMargin) }
+	if !slices.ContainsFunc(fills, func(f Fill) bool { return f.judged() || cleared(f) }) {
 		return noData, Fill{}
 	}
 	v = calm
@@ -259,7 +260,7 @@ func (p *DiskForecastParams) judge(fills []Fill, held string) (v verdict, soones
 			}
 		}
 	}
-	if v != breach && held != "" && !slices.ContainsFunc(fills, func(f Fill) bool { return f.Mount == held && !f.Stale }) {
+	if v != breach && held != "" && !slices.ContainsFunc(fills, func(f Fill) bool { return f.Mount == held && !f.Stale || cleared(f) }) {
 		v = noData
 	}
 	return v, soonest

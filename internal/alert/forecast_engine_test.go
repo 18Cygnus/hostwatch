@@ -945,3 +945,40 @@ func TestFR_ALERT_05_L8_AfterMarkResolvedASmallMountGoneDoesNotSilenceTheNextFul
 	w.wait(10 * time.Minute)
 	w.want("SELECT status || ' ' || note FROM incidents ORDER BY rowid", "resolved Mount: /data", "open Mount: /var")
 }
+
+func TestFR_ALERT_04_L8_FR_BACKUP_11_V1_ADiskCleanedWhileTheHistoryIsGoneRecoversBeforeSixtyPoints(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		change func(*simHost)
+		status string
+	}{
+		"cleaned":                  {func(h *simHost) { h.extra["/data"] = 40 }, "resolved"},
+		"just under the margin":    {func(h *simHost) { h.extra["/data"] = 64 }, "resolved"},
+		"at the margin":            {func(h *simHost) { h.extra["/data"] = 65 }, "open"},
+		"still filling":            {func(h *simHost) { h.extra["/data"] = 88 }, "open"},
+		"not in the report":        {func(h *simHost) { delete(h.extra, "/data") }, "open"},
+		"another mount near full":  {func(h *simHost) { h.extra["/data"], h.extra["/srv"] = 40, 97 }, "open"},
+		"another mount with room":  {func(h *simHost) { h.extra["/data"], h.extra["/srv"] = 40, 50 }, "resolved"},
+		"only the other is silent": {func(h *simHost) { h.extra["/data"] = 40; delete(h.extra, "/srv") }, "resolved"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			w.only("disk_will_fill")
+			h := w.filling("a", 30, 0)
+			w.history(h, "/data", 360, func(ago float64) float64 { return 92 - 6*ago })
+			w.wait(7 * time.Minute)
+			w.want("SELECT status || ' ' || note FROM incidents", "open Mount: /data")
+			w.metric("DELETE FROM host_disks_1m")
+			w.restart()
+			c.change(h)
+			w.wait(4 * time.Minute)
+			w.want(forecastIncidents, "open")
+			w.wait(6 * time.Minute)
+			w.want(forecastIncidents, c.status)
+			h.extra["/data"] = 88
+			w.wait(20 * time.Minute)
+			w.want(forecastIncidents, c.status)
+		})
+	}
+}
