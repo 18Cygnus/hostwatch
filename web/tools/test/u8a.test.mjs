@@ -485,3 +485,14 @@ test('FR_BACKUP_06 U8a_18 a download is saved under the name of the archive, and
   await until(() => a.toasts().includes('Try again in 12 min.'), 'the reason');
   assert.equal(saved.length, 1);
 });
+
+test('FR_ALERT_13 U8a_19 the page does not repeat itself in a banner, other pages keep it and lead here', async (t) => {
+  const a = await open(t, { stale: true, runs: [failed('1', 'disk_full')] });
+  await until(() => a.said().includes('the disk is full'), 'the page');
+  assert.equal(a.text('#sysbar'), '');
+  await a.app.go('#/settings');
+  const bars = () => a.all('#sysbar .sys');
+  assert.deepEqual(bars().map((bar) => [bar.querySelector('b').textContent, bar.querySelector('a[href="#/settings/backups"]')?.textContent]), [['Backups are stale.', 'Open Backups'], ['The last backup failed.', 'Open Backups']]);
+  await a.app.go(LIST);
+  assert.equal(a.text('#sysbar'), '');
+});

@@ -100,6 +100,7 @@ function render(){
   paneHost = S.host;
   const holdStill = !DEMO && S.route === 'incidents' && holdRows();
   renderSide(); renderTop(); renderMobileNav(); syncStatusBar(); syncBanner();
+  if (STORE) syncBanners();
   const v = document.getElementById('view'), skeleton = LIVE.state === 'loading' && STORE?.state.phase !== 'ready';
   const prevCharts = snapMorph(v);
   v.classList.toggle('is-stale', LIVE.state === 'stale');
