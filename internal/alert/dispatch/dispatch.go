@@ -26,14 +26,13 @@ const (
 )
 
 type Suppressor interface {
-	Suppressed(incidentID string, at time.Time) bool
+	Load(ctx context.Context, tx *sqlitex.Tx, now time.Time) (func(incidentID string, at time.Time) bool, error)
 }
 
-type NoSuppression struct{}
-
-func (NoSuppression) Suppressed(string, time.Time) bool { return false }
-
 type Dispatcher struct {
+	Firing func(incidentID string) bool
+
+	muted      map[string]bool
 	db         *sqlitex.DB
 	clock      clock.Clock
 	suppressor Suppressor
@@ -45,7 +44,8 @@ type Dispatcher struct {
 }
 
 func New(db *sqlitex.DB, c clock.Clock, s Suppressor, queued func(), publish func(string, any), log *slog.Logger) *Dispatcher {
-	return &Dispatcher{db: db, clock: c, suppressor: s, queued: queued, publish: publish, log: log, wake: make(chan struct{}, 1)}
+	return &Dispatcher{Firing: func(string) bool { return true }, db: db, clock: c, suppressor: s, queued: queued, publish: publish,
+		log: log, wake: make(chan struct{}, 1)}
 }
 
 func (d *Dispatcher) Wake() {
@@ -78,6 +78,7 @@ type pass struct {
 	incidents []storeconfig.Notifiable
 	history   map[string][]storemetrics.Earlier
 	reminded  map[string]bool
+	covered   func(string, time.Time) bool
 }
 
 func (d *Dispatcher) Dispatch(ctx context.Context) {
@@ -91,7 +92,10 @@ func (d *Dispatcher) Dispatch(ctx context.Context) {
 			if p.NotifySettings, err = storeconfig.ReadNotifySettings(ctx, tx); err != nil {
 				return err
 			}
-			p.incidents, err = storeconfig.Notifiables(ctx, tx, p.now.Add(-recoveryWindow).Unix())
+			if p.incidents, err = storeconfig.Notifiables(ctx, tx, p.now.Add(-recoveryWindow).Unix()); err != nil {
+				return err
+			}
+			p.covered, err = d.suppressor.Load(ctx, tx, p.now)
 			return err
 		})
 	}
@@ -99,6 +103,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context) {
 		d.failed(ctx, err)
 		return
 	}
+	d.announce(p)
 	for _, n := range p.incidents {
 		if err := d.handle(ctx, p, n, p.history[n.ID]); err != nil {
 			d.failed(ctx, err, "incident_id", n.ID)
@@ -107,6 +112,40 @@ func (d *Dispatcher) Dispatch(ctx context.Context) {
 	if p.queued {
 		d.queued()
 	}
+}
+
+func (d *Dispatcher) announce(p *pass) {
+	muted := map[string]bool{}
+	for _, n := range p.incidents {
+		if n.Status == "resolved" {
+			continue
+		}
+		muted[n.ID] = p.covered(n.ID, p.now)
+		if d.muted == nil || muted[n.ID] == d.muted[n.ID] {
+			continue
+		}
+		change := "updated"
+		if muted[n.ID] {
+			change = "muted"
+		}
+		d.changed(n, change)
+	}
+	d.muted = muted
+}
+
+func (d *Dispatcher) changed(n storeconfig.Notifiable, change string) {
+	var host *string
+	if n.HostID != "" {
+		host = &n.HostID
+	}
+	d.publish("incident.changed", struct {
+		IncidentID string  `json:"incident_id"`
+		Change     string  `json:"change"`
+		Status     string  `json:"status"`
+		Severity   string  `json:"severity"`
+		HostID     *string `json:"host_id"`
+		CheckID    *string `json:"check_id"`
+	}{n.ID, change, n.Status, n.Severity, host, n.CheckID})
 }
 
 func (d *Dispatcher) failed(ctx context.Context, err error, args ...any) {
@@ -127,8 +166,12 @@ func (d *Dispatcher) handle(ctx context.Context, p *pass, n storeconfig.Notifiab
 		}
 	}
 	switch {
+	case n.HeldSince != 0:
+		return d.held(ctx, p, n, history)
 	case n.Status == "resolved":
 		return d.recovered(ctx, p, n, history)
+	case p.covered(n.ID, p.now):
+		return d.hold(ctx, p, n)
 	case n.Status != "open":
 		return nil
 	case n.Untold && len(history) == 0:
@@ -137,10 +180,53 @@ func (d *Dispatcher) handle(ctx context.Context, p *pass, n storeconfig.Notifiab
 	return d.remind(ctx, p, n, history)
 }
 
-func (d *Dispatcher) first(ctx context.Context, p *pass, n storeconfig.Notifiable) error {
-	if d.suppressor.Suppressed(n.ID, p.now) {
+func (d *Dispatcher) hold(ctx context.Context, p *pass, n storeconfig.Notifiable) error {
+	return d.db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return storeconfig.HoldIncident(ctx, tx, n.ID, p.now) })
+}
+
+func (d *Dispatcher) held(ctx context.Context, p *pass, n storeconfig.Notifiable, history []storemetrics.Earlier) error {
+	covered := p.covered(n.ID, p.now)
+	if n.Status == "resolved" {
+		if covered {
+			return nil
+		}
+		if err := d.enqueue(ctx, p, n, storemetrics.Resolved, owed(n, history)); err != nil {
+			return err
+		}
+		return d.release(ctx, p, n)
+	}
+	if n.Status == "ack" {
+		if covered {
+			return nil
+		}
+		return d.release(ctx, p, n)
+	}
+	if slices.ContainsFunc(history, func(e storemetrics.Earlier) bool { return e.HeldSince == n.HeldSince }) {
+		if err := d.release(ctx, p, n); err != nil || !covered {
+			return err
+		}
+		return d.hold(ctx, p, n)
+	}
+	if covered || !d.Firing(n.ID) {
 		return nil
 	}
+	if err := d.enqueue(ctx, p, n, storemetrics.MuteExpired, n.Channels); err != nil {
+		return err
+	}
+	return d.release(ctx, p, n)
+}
+
+func (d *Dispatcher) release(ctx context.Context, p *pass, n storeconfig.Notifiable) error {
+	return d.db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+		released, err := storeconfig.ReleaseIncident(ctx, tx, n.ID, n.HeldSince, p.now)
+		if err != nil || !released || n.Status != "open" || len(n.Channels) > 0 {
+			return err
+		}
+		return storeconfig.AddDeliveryEvent(ctx, tx, storeconfig.DeliveryEvent{IncidentID: n.ID, Type: "note", Text: "No channel to notify", At: p.now})
+	})
+}
+
+func (d *Dispatcher) first(ctx context.Context, p *pass, n storeconfig.Notifiable) error {
 	var next *int64
 	if n.RemindSeconds > 0 {
 		next = new(p.now.Unix() + n.RemindSeconds)
@@ -160,18 +246,7 @@ func (d *Dispatcher) first(ctx context.Context, p *pass, n storeconfig.Notifiabl
 	}); err != nil {
 		return err
 	}
-	var host *string
-	if n.HostID != "" {
-		host = &n.HostID
-	}
-	d.publish("incident.changed", struct {
-		IncidentID string  `json:"incident_id"`
-		Change     string  `json:"change"`
-		Status     string  `json:"status"`
-		Severity   string  `json:"severity"`
-		HostID     *string `json:"host_id"`
-		CheckID    *string `json:"check_id"`
-	}{n.ID, "updated", n.Status, n.Severity, host, n.CheckID})
+	d.changed(n, "updated")
 	return nil
 }
 
@@ -212,14 +287,12 @@ func (d *Dispatcher) remind(ctx context.Context, p *pass, n storeconfig.Notifiab
 	next := last + every
 	if next <= now {
 		next = now + every
-		if !d.suppressor.Suppressed(n.ID, p.now) {
-			if err := d.enqueue(ctx, p, n, storemetrics.Repeat, channels); err != nil {
-				return err
-			}
-			p.reminded[n.ID] = true
-			if err := d.mention(ctx, p, n, channels); err != nil {
-				return err
-			}
+		if err := d.enqueue(ctx, p, n, storemetrics.Repeat, channels); err != nil {
+			return err
+		}
+		p.reminded[n.ID] = true
+		if err := d.mention(ctx, p, n, channels); err != nil {
+			return err
 		}
 	}
 	return d.schedule(ctx, n, &next)
@@ -236,7 +309,7 @@ func idle(channels []string, history []storemetrics.Earlier) []string {
 func (d *Dispatcher) mention(ctx context.Context, p *pass, due storeconfig.Notifiable, channels []string) error {
 	for _, n := range p.incidents {
 		if p.reminded[n.ID] || n.Status != "open" || n.HostID != due.HostID || n.Urgency != due.Urgency || n.RemindSeconds == 0 || n.LastNotifiedAt == 0 ||
-			slices.ContainsFunc(n.Channels, func(c string) bool { return !slices.Contains(channels, c) }) || d.suppressor.Suppressed(n.ID, p.now) {
+			slices.ContainsFunc(n.Channels, func(c string) bool { return !slices.Contains(channels, c) }) || n.HeldSince != 0 || p.covered(n.ID, p.now) {
 			continue
 		}
 		if err := d.enqueue(ctx, p, n, storemetrics.Repeat, idle(n.Channels, p.history[n.ID])); err != nil {
@@ -248,10 +321,18 @@ func (d *Dispatcher) mention(ctx context.Context, p *pass, due storeconfig.Notif
 }
 
 func (d *Dispatcher) recovered(ctx context.Context, p *pass, n storeconfig.Notifiable, history []storemetrics.Earlier) error {
-	if !n.NotifyOnClear || d.suppressor.Suppressed(n.ID, p.now) {
+	channels := owed(n, history)
+	if len(channels) > 0 && p.covered(n.ID, time.Unix(n.ResolvedAt, 0)) {
+		return d.hold(ctx, p, n)
+	}
+	return d.enqueue(ctx, p, n, storemetrics.Resolved, channels)
+}
+
+func owed(n storeconfig.Notifiable, history []storemetrics.Earlier) []string {
+	if !n.NotifyOnClear {
 		return nil
 	}
-	owed := slices.DeleteFunc(slices.Clone(n.Channels), func(channel string) bool {
+	return slices.DeleteFunc(slices.Clone(n.Channels), func(channel string) bool {
 		if !slices.Contains(n.Told, channel) {
 			return true
 		}
@@ -262,7 +343,6 @@ func (d *Dispatcher) recovered(ctx context.Context, p *pass, n storeconfig.Notif
 		}
 		return false
 	})
-	return d.enqueue(ctx, p, n, storemetrics.Resolved, owed)
 }
 
 func (d *Dispatcher) enqueue(ctx context.Context, p *pass, n storeconfig.Notifiable, kind storemetrics.Event, channels []string) error {
@@ -279,8 +359,12 @@ func (d *Dispatcher) enqueue(ctx context.Context, p *pass, n storeconfig.Notifia
 	}
 	if err := d.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
 		for _, channel := range channels {
-			if err := storemetrics.Enqueue(ctx, tx, storemetrics.Notice{Kind: string(kind), IncidentID: n.ID, ChannelID: channel,
-				GroupKey: group, Payload: payload, Created: p.now, NotBefore: p.now.Add(p.GroupWait)}); err != nil {
+			notice := storemetrics.Notice{Kind: string(kind), IncidentID: n.ID, ChannelID: channel, GroupKey: group, Payload: payload,
+				Created: p.now, NotBefore: p.now.Add(p.GroupWait)}
+			if kind == storemetrics.MuteExpired {
+				notice.HeldSince = n.HeldSince
+			}
+			if err := storemetrics.Enqueue(ctx, tx, notice); err != nil {
 				return err
 			}
 		}
@@ -323,10 +407,17 @@ func compose(p *pass, n storeconfig.Notifiable, kind storemetrics.Event) storeme
 	}
 	if kind == storemetrics.Resolved {
 		told.Seconds, told.Runbook, told.Recovered = max(0, n.ResolvedAt-n.Since), "", true
+		if n.HeldSince != 0 {
+			zone, err := time.LoadLocation(p.Timezone)
+			if err != nil {
+				zone = time.UTC
+			}
+			told.Detail = "Recovered at " + time.Unix(n.ResolvedAt, 0).In(zone).Format("2 Jan 15:04 MST") + ", while muted."
+		}
 	} else {
 		told.Detail = withoutPath(n.Detail)
 	}
-	if kind == storemetrics.Repeat {
+	if kind == storemetrics.Repeat || kind == storemetrics.MuteExpired {
 		told.Seconds = max(0, p.now.Unix()-n.Since)
 		if counted := strings.LastIndex(told.Detail, ", "); counted >= 0 {
 			told.Detail = told.Detail[:counted] + "."

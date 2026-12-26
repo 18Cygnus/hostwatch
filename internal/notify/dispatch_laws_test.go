@@ -70,6 +70,8 @@ type law struct {
 	ticks      int
 	mentions   int
 	violations []string
+	mutes      bool
+	ended      map[string]int
 }
 
 func (s *law) fail(format string, args ...any) {
@@ -79,7 +81,8 @@ func (s *law) fail(format string, args ...any) {
 func (s *law) boot() {
 	s.restart()
 	s.engine = alert.New(s.db, s.clock, s.clock, func(string, any) {}, discard)
-	s.d = dispatch.New(s.db, s.clock, dispatch.NoSuppression{}, func() { s.out.Wake() }, func(string, any) {}, discard)
+	s.d = dispatch.New(s.db, s.clock, alert.Silencer{}, func() { s.out.Wake() }, func(string, any) {}, discard)
+	s.d.Firing = s.engine.Firing
 }
 
 func (s *law) crash() {
@@ -97,7 +100,7 @@ func (s *law) addChannel() {
 }
 
 func newLaw(t *testing.T, base *queueWorld, seed uint64) *law {
-	for _, table := range []string{"incidents", "notification_channels", "hosts", "checks"} {
+	for _, table := range []string{"silences", "incidents", "notification_channels", "hosts", "checks"} {
 		base.config("DELETE FROM " + table)
 	}
 	for _, table := range []string{"notification_outbox", "host_presence", "host_samples", "check_state", "hub_events"} {
@@ -112,7 +115,7 @@ func newLaw(t *testing.T, base *queueWorld, seed uint64) *law {
 	base.net = &network{clock: base.clock}
 	s := &law{queueWorld: base, r: rand.New(rand.NewPCG(seed, 47)), topics: map[string]string{}, rows: map[string][]lawRow{},
 		told: map[string]bool{}, alerted: map[string]time.Duration{}, woke: map[string]time.Duration{}, tried: map[string]bool{},
-		accepted: map[string]int{}}
+		accepted: map[string]int{}, ended: map[string]int{}}
 	for i := range 3 {
 		h := &lawHost{id: testkit.HostID(i + 1), up: true, disk: 20, cpu: 10}
 		s.hosts = append(s.hosts, h)
@@ -162,7 +165,7 @@ func (s *law) tick() {
 	if err := s.engine.Evaluate(s.ctx, true); err != nil && s.broken == "" {
 		s.t.Fatal(err)
 	}
-	s.d.Dispatch(s.ctx)
+	s.release()
 	s.queued()
 	s.step()
 	s.delivered()
@@ -230,6 +233,10 @@ func (s *law) queued() {
 			if status != "open" {
 				s.fail("D3: reminder queued for an incident that is %s", status)
 			}
+		case "mute_expired":
+			if status != "open" || s.covered(incident) {
+				s.fail("S1 S3: a mute message queued for an incident that is %s, covered %v", status, s.covered(incident))
+			}
 		case "resolved":
 			if status != "resolved" || reason != "recovered" || !clears {
 				s.fail("D4: recovery queued for an incident that is %s %s, notify on clear %v", status, reason, clears)
@@ -239,7 +246,7 @@ func (s *law) queued() {
 				s.fail("D4: a second recovery")
 			}
 		}
-		if kind != "resolved" {
+		if kind != "resolved" && kind != "mute_expired" {
 			message, soon := channel+" "+group+" "+urgency, ""
 			for _, row := range slices.Backward(before) {
 				if row.kind != "resolved" {
@@ -284,6 +291,11 @@ func (s *law) delivered() {
 			continue
 		}
 		recovery, reminder := strings.HasPrefix(m.title, "Recovered: "), strings.HasPrefix(m.title, "Still firing: ")
+		if strings.HasPrefix(m.title, "Mute ended: ") && m.status == 200 {
+			for _, incident := range incidents {
+				s.ended[m.to+" "+incident]++
+			}
+		}
 		retry := slices.ContainsFunc(incidents, func(id string) bool { return s.tried[m.to+id] })
 		var groups []string
 		for _, incident := range incidents {
@@ -300,6 +312,9 @@ func (s *law) delivered() {
 				s.fail("D7: firing of a recovered incident to %s", m.to)
 			case reminder && status != "open":
 				s.fail("D3: reminder of an incident that is %s", status)
+			}
+			if !recovery && m.status == 200 && s.covered(incident) {
+				s.fail("S1: %q reached %s while %s is muted", m.title, m.to, incident)
 			}
 			if m.status != 200 {
 				s.tried[m.to+incident] = true
@@ -394,7 +409,11 @@ func (s *law) move() {
 	rule := []string{hostOffline, checkFails, diskFull, cpuBusy}[s.r.IntN(4)]
 	channel := s.channels[s.r.IntN(len(s.channels))]
 	now := s.clock.Now().Unix()
-	switch op := s.r.IntN(32); {
+	ops := 32
+	if s.mutes {
+		ops = 44
+	}
+	switch op := s.r.IntN(ops); {
 	case op < 4:
 		h.up = !h.up
 	case op < 6:
@@ -409,7 +428,7 @@ func (s *law) move() {
 		}
 	case op == 11:
 		if id := s.incident("status <> 'resolved'"); id != "" {
-			s.config("UPDATE incidents SET status = 'resolved', resolved_at = ?, resolve_reason = 'manual', manual_latch = 1, next_repeat_at = NULL WHERE id = ?", now, id)
+			s.config("UPDATE incidents SET status = 'resolved', resolved_at = ?, resolve_reason = 'manual', manual_latch = 1, next_repeat_at = NULL, held_since = NULL WHERE id = ?", now, id)
 		}
 	case op == 12 && s.broken != "events":
 		if id := s.incident(`status = 'resolved' AND NOT EXISTS (SELECT 1 FROM incidents o
@@ -479,6 +498,27 @@ func (s *law) move() {
 		}
 	case op == 26:
 		s.elapse(time.Duration(10+s.r.IntN(30)) * time.Minute)
+	case op >= 32 && op < 38:
+		var match storeconfig.Silence
+		switch op % 3 {
+		case 0:
+			match.RuleID = rule
+		case 1:
+			match.HostID = h.id
+		default:
+			if match.IncidentID = s.incident("status <> 'resolved'"); match.IncidentID == "" {
+				match.RuleID = rule
+			}
+		}
+		if s.broken == "" {
+			s.silence(time.Duration(1+s.r.IntN(90))*time.Minute, match)
+		}
+	case op >= 38 && op < 41:
+		if found := s.queueWorld.rows(s.db.Hostwatch, "SELECT id FROM silences WHERE ended_at IS NULL ORDER BY id"); len(found) > 0 && s.broken == "" {
+			s.unmute(found[s.r.IntN(len(found))])
+		}
+	case op >= 41:
+		s.elapse(time.Duration(1+s.r.IntN(90)) * time.Minute)
 	default:
 		s.elapse([]time.Duration{lawStep, time.Minute, 2 * time.Minute, 4 * time.Minute, 6 * time.Minute}[s.r.IntN(5)])
 	}
@@ -494,6 +534,48 @@ func lawAnswers(s *law, channel string) func(string) (int, string) {
 	}
 }
 
+func (s *law) covered(incident string) bool {
+	now := s.clock.Now().Unix()
+	return s.scalar(s.db.Hostwatch, `SELECT count(*) FROM silences q, incidents i WHERE i.id = ?1
+		AND (q.rule_id IS NULL OR q.rule_id = i.rule_id) AND (q.host_id IS NULL OR q.host_id = i.host_id)
+		AND (q.incident_id IS NULL OR q.incident_id = i.id) AND q.ended_at IS NULL AND q.starts_at <= ?2 AND q.ends_at > ?2`,
+		incident, now) != "0"
+}
+
+func (s *law) judgeMutes() {
+	for _, id := range s.queueWorld.rows(s.db.Hostwatch, "SELECT id FROM incidents WHERE held_since IS NOT NULL AND urgency <> 'log' ORDER BY id") {
+		if status, _, urgency, _, _, _ := s.fact(id); urgency != "log" && !s.covered(id) {
+			s.fail("S2 S6: %s incident %s is still held after its last mute ended", status, id)
+		}
+	}
+	for key, n := range s.ended {
+		_, incident, _ := strings.Cut(key, " ")
+		released := s.scalar(s.db.Hostwatch, "SELECT count(*) FROM incident_events WHERE incident_id = ? AND type = 'muted'", incident)
+		if of, _ := strconv.Atoi(released); n > of+s.crashes {
+			s.fail("S2: %d mute messages of %s for %d mutes", n, key, of)
+		}
+	}
+}
+
+func (s *law) release() {
+	owed := s.queueWorld.rows(s.db.Hostwatch, `SELECT i.id || '|' || a.channel_id || '|' || i.held_since FROM incidents i
+		JOIN alert_rules r ON r.id = i.rule_id JOIN alert_rule_channels a ON a.rule_id = r.id JOIN notification_channels c ON c.id = a.channel_id
+		WHERE i.held_since IS NOT NULL AND i.status = 'open' AND i.urgency <> 'log' AND r.urgency <> 'log' AND c.enabled`)
+	decided := map[string]bool{}
+	for _, line := range owed {
+		f := strings.Split(line, "|")
+		decided[f[0]] = s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE incident_id = ? AND held_since = ?", f[0], f[2]) != "0"
+	}
+	s.d.Dispatch(s.ctx)
+	for _, line := range owed {
+		f := strings.Split(line, "|")
+		if !decided[f[0]] && s.scalar(s.db.Hostwatch, "SELECT coalesce(held_since, 0) FROM incidents WHERE id = ?", f[0]) != f[2] &&
+			s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE incident_id = ? AND channel_id = ? AND held_since = ?", f[0], f[1], f[2]) == "0" {
+			s.fail("S2: %s was released without a message for %s", f[0], s.topics[f[1]])
+		}
+	}
+}
+
 func (s *law) judge() {
 	for _, row := range s.queueWorld.rows(s.db.Metrics, `SELECT id || ' ' || state FROM notification_outbox
 		WHERE state NOT IN ('sent', 'failed', 'dropped') AND created_at < ?`, s.clock.Now().Add(-10*time.Minute).Unix()) {
@@ -502,12 +584,14 @@ func (s *law) judge() {
 	for _, id := range s.queueWorld.rows(s.db.Hostwatch, `SELECT i.id FROM incidents i JOIN alert_rules r ON r.id = i.rule_id
 		WHERE i.status = 'open' AND i.urgency <> 'log' AND r.urgency <> 'log' AND i.reopened_count = 0
 		AND NOT EXISTS (SELECT 1 FROM incident_events e WHERE e.incident_id = i.id AND e.text = 'No channel to notify')`) {
-		if s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE incident_id = ? AND kind = 'firing'", id) == "0" {
+		if s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE incident_id = ? AND kind IN ('firing', 'mute_expired')", id) == "0" &&
+			s.scalar(s.db.Hostwatch, "SELECT count(*) FROM incidents WHERE id = ? AND held_since IS NOT NULL", id) == "0" {
 			s.fail("D1: an open incident was never queued: %s", id)
 		}
 	}
 	for _, id := range s.queueWorld.rows(s.db.Hostwatch, `SELECT i.id FROM incidents i JOIN alert_rules r ON r.id = i.rule_id
-		WHERE i.status = 'open' AND i.urgency <> 'log' AND r.urgency <> 'log' AND r.remind_every_seconds > 0 AND i.next_repeat_at IS NULL`) {
+		WHERE i.status = 'open' AND i.urgency <> 'log' AND r.urgency <> 'log' AND r.remind_every_seconds > 0 AND i.next_repeat_at IS NULL
+		AND i.held_since IS NULL`) {
 		s.fail("D3: no reminder is scheduled for %s", id)
 	}
 	for _, pair := range s.queueWorld.rows(s.db.Hostwatch, `SELECT i.id || '|' || a.channel_id FROM incidents i
@@ -551,6 +635,14 @@ func TestFR_ALERT_06_D7_AHubThatWasOffRemindsOfNothingThatEndedMeanwhile(t *test
 }
 
 func TestL7_1_D1ToD8_TheDispatchLawsHoldOverRandomSequences(t *testing.T) {
+	dispatchLaws(t, false)
+}
+
+func TestL4_1_S1ToS6_TheMuteLawsHoldWithTheDispatchLawsOverRandomSequences(t *testing.T) {
+	dispatchLaws(t, true)
+}
+
+func dispatchLaws(t *testing.T, mutes bool) {
 	sequences, first := 3, 0
 	if n, err := strconv.Atoi(os.Getenv("HW_LAW_SEQUENCES")); err == nil {
 		sequences = n
@@ -567,6 +659,7 @@ func TestL7_1_D1ToD8_TheDispatchLawsHoldOverRandomSequences(t *testing.T) {
 	sent, opened, mentions := 0, 0, 0
 	for seed := first; seed < first+sequences; seed++ {
 		s := newLaw(t, base, uint64(seed))
+		s.mutes = mutes
 		s.elapse(2 * time.Minute)
 		for range 50 {
 			s.move()
@@ -581,6 +674,7 @@ func TestL7_1_D1ToD8_TheDispatchLawsHoldOverRandomSequences(t *testing.T) {
 		s.elapse(90 * time.Minute)
 		if len(s.violations) == 0 {
 			s.judge()
+			s.judgeMutes()
 		}
 		if t.Failed() || len(s.violations) > 0 {
 			t.Fatalf("seed %d:\n%s", seed, strings.Join(s.violations[:min(len(s.violations), 8)], "\n"))

@@ -302,9 +302,11 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 			} else if subject.Reason != "recovered" {
 				why = storemetrics.Reopened
 			}
+		case subject.HeldSince != 0 && q.HeldSince != subject.HeldSince:
+			why = "the alert is muted"
 		case subject.Status == "resolved":
 			why = "the incident was already resolved"
-		case subject.Status == "ack" && q.Kind == string(Repeat):
+		case subject.Status == "ack" && (q.Kind == string(Repeat) || q.Kind == string(MuteExpired)):
 			why = "the incident was acknowledged"
 		case subject.RuleKnown && !subject.Reminds && q.Kind == string(Repeat):
 			why = "reminders are turned off for the rule"
