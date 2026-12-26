@@ -50,7 +50,9 @@ function incidentsData(){
 
 function incidentRow(i){
   return {id: i.id, status: i.status, sev: i.severity, title: i.title, host: i.host?.id, subject: i.check?.name || i.host?.name || 'This hub', isHost: !i.check && !!i.host, held: i.status !== 'resolved' && heldFor(incidentTarget(i)),
-    city: STORE.state.hosts.get(i.host?.id)?.region ?? '', get ago(){ return agoOf(i.resolved_at ?? i.reopened_at ?? i.opened_at); }};
+    city: STORE.state.hosts.get(i.host?.id)?.region ?? '', get ago(){ return agoOf(i.resolved_at ?? i.reopened_at ?? i.opened_at); },
+    get said(){ return incidentNow(i, STORE.state.hosts.get(i.host?.id), STORE.state.results.get(i.check?.id), hubNow()); },
+    get short(){ return incidentShort(i, STORE.state.hosts.get(i.host?.id), STORE.state.results.get(i.check?.id), hubNow()); }};
 }
 function holdMoved({id, status}){
   const seen = `${id} ${status}`, moved = INB.seen !== seen && INB.seen?.startsWith(`${id} `);
@@ -138,25 +140,6 @@ const closedText = i => i.resolve_reason === 'recovered' && i.rule.kind === 'dis
   : i.resolve_reason === 'out_of_scope' && i.lede?.endsWith('so this alert is closed. If it comes back full, you get a new one.') ? 'Closed because the disk was not reported for 24 hours.'
   : CLOSED_BY[i.resolve_reason] ? `Closed because ${CLOSED_BY[i.resolve_reason]}.` : 'Closed.';
 
-function hubChartHTML(chart, incident){
-  if (!chart) return '';
-  const W = 760, H = 130, percent = ['cpu', 'disk', 'mem_available'].includes(incident.metric_key), threshold = chart.threshold;
-  const max = percent ? 100 : Math.max(1, ...chart.values.filter(fin), threshold ?? 0) * 1.15;
-  const from = Date.parse(chart.from), to = Date.parse(chart.to), zone = hubZone();
-  const breach = Math.min(W, Math.max(0, (Date.parse(chart.breached_at) - from) / (chart.step_seconds * 1000) / (chart.values.length - 1) * W));
-  const zoneInk = incident.severity === 'crit' ? 'var(--crit)' : 'var(--warn)';
-  const note = [chart.note, percent && threshold != null ? `Alert ${incident.metric_key === 'mem_available' ? 'under' : 'above'} ${threshold}%` : ''].filter(Boolean).join(' · ');
-  const ticks = [0, 1, 2, 3, 4].map(n => n === 4 && to >= hubNow() - chart.step_seconds * 1000 ? 'now' : !n ? hubWhen(chart.from) : clockText(from + (to - from) * n / 4, zone).slice(0, 5));
-  const head = html`<div class="row"><h3>${chart.metric_label}</h3><span class="note">${note}</span></div>`;
-  if (chart.values.filter(fin).length < 2) return html`<div class="chart">${head}<p class="mu">Too few results yet to draw a line.</p></div>`;
-  return html`<div class="chart">${head}
-    <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" aria-label="${chart.metric_label}">
-      ${incident.status !== 'resolved' ? html`<rect data-m-fade x="${breach.toFixed(0)}" y="0" width="${(W - breach).toFixed(0)}" height="${H}" style="fill:${zoneInk};opacity:.08"/>` : ''}
-      ${threshold != null ? html`<line data-m-fade x1="0" x2="${W}" y1="${(H - threshold / max * H).toFixed(0)}" y2="${(H - threshold / max * H).toFixed(0)}" style="stroke:${zoneInk}" stroke-dasharray="4 4" vector-effect="non-scaling-stroke" opacity=".7"/>` : ''}
-      <g class="draw"><path data-m="inc-area" d="${areaPath(chart.values, W, H, max)}" style="fill:var(--text);opacity:.04"/>
-      <path data-m="inc-line" d="${linePath(chart.values, W, H, max)}" fill="none" style="stroke:var(--text)" stroke-width="1.75" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></g></svg>
-    <div class="xaxis mono">${ticks.map(t => html`<span>${t}</span>`)}</div></div>`;
-}
 const tickedSteps = detail => detail.runbook_steps.map((_, n) => STEP_WANT.get(`${detail.id}/${n}`) ?? detail.checked_steps.includes(n));
 const commandsHTML = text => text.split(/`([^`]+)`/).map((t, i) => i % 2 ? html`<button class="cmd" data-act="copycmd" data-arg="${t}" title="Copy"><code>${t}</code></button>` : t);
 function runbookHTML(detail){
@@ -186,19 +169,20 @@ function incidentActionsHTML(detail){
 function detailHTML(detail){
   const i = detail.incident, row = incidentRow(i), [cls, label] = sevOf(row);
   const host = i.host && STORE.state.hosts.get(i.host.id), where = host && [host.region, host.provider].filter(Boolean).join(' · ');
+  const result = STORE.state.results.get(i.check?.id);
   return html`<div class="doc inc-live">
       <div class="kicker"><span class="sevline ${cls}">${sevIcon(row)}${label}</span>${[['Opened', i.opened_at], ['Reopened', i.reopened_at], ['Resolved', i.resolved_at]].filter(([, at]) => at).map(([word, at], n, all) => html`<span>${word} ${stamp(at)}${n === all.length - 1 ? html` · <span data-inc-ago="${i.id}">${row.ago}</span>` : ''}</span>`)}${i.in_maintenance ? html`<span>During maintenance</span>` : ''}</div>
-      <h1>${i.title}</h1><p class="lede">${i.lede}</p>
+      <h1>${i.title}</h1>${ledeHTML(i, host, result)}
       <div class="facts">
         ${i.host ? fact('Host', host ? factLink('tohost', i.host.id, i.host.name) : `${i.host.name} (deleted)`) : ''}
         ${i.check ? fact('Check', i.resolve_reason === 'check_deleted' ? `${i.check.name} (deleted)` : PENDING.has('uptime') ? i.check.name : factLink('inccheck', i.check.id, i.check.name)) : ''}
         ${host?.address ? fact('Address', host.address, true) : ''}
         ${where ? fact('Where', where) : ''}
         ${fact('Alert rule', i.rule.id ? factLink('incrule', i.rule.id, CAN_WRITE ? 'Edit rule' : 'View rule') : `${i.rule.name} (deleted)`)}</div>
-      ${hubChartHTML(detail.chart, i)}
+      ${incidentChartHTML(detail.chart, i, incidentReading(i, host, result))}
       <div class="cols">
         <div class="block"><h3>Runbook</h3>${runbookHTML(detail)}${i.rule.kind === 'backup_stale' && offers('backups') ? html`<p class="a-dest">${factLink('nav', 'backups', 'Open Backups')}</p>` : ''}</div>
-        <div class="block"><h3>Timeline</h3><div class="tl">${timelineRows(detail.timeline).map(e => html`<div class="tli ${e.hot ? 'hot' : ''}"><time class="mono">${hubWhen(e.ts)}</time>${e.text}</div>`)}</div>${detail.timeline_truncated ? html`<p class="mu">Some events between the opening and the latest ones are not shown.</p>` : ''}</div>
+        <div class="block"><h3>Timeline</h3><div class="tl">${timelineRows(detail.timeline).map(e => html`<div class="tli ${e.hot ? 'hot' : ''}"><time class="mono">${hubWhen(e.ts)}</time>${pastText(e)}</div>`)}</div>${detail.timeline_truncated ? html`<p class="mu">Some events between the opening and the latest ones are not shown.</p>` : ''}</div>
       </div></div>${incidentActionsHTML(detail)}`;
 }
 const incBars = (...sizes) => sizes.map(([height, width]) => html`<i class="sk-b" style="height:${height}px;width:${width}%"></i>`);

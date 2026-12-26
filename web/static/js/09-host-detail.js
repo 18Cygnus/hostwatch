@@ -61,7 +61,7 @@ function renderHost(){
     </div>
     <div class="detail${h.cpu >= 85 ? ' cpu-hot' : ''}">
       <div class="dhead">
-        <div class="title"><h1>${hostHTML(h.name)}</h1>${h.alert ? html`<span class="alert ${h.status}">${ICON[h.status]}${h.alert}</span>` : html`<span class="alert">${h.note || (passing ? 'All checks passing' : h.interval ? `Reporting every ${h.interval} s` : 'Reporting')}</span>`}</div>
+        <div class="title"><h1>${hostHTML(h.name)}</h1>${h.alert ? html`<span class="alert ${h.status}">${ICON[h.status]}${hostAlertHTML(h)}</span>` : html`<span class="alert">${h.note || (passing ? 'All checks passing' : h.interval ? `Reporting every ${h.interval} s` : 'Reporting')}</span>`}</div>
           <div class="sub-clip"><div class="sub">${hostMutedHTML(h.id)}${h.ip ? html`<span class="mono">${h.ip}</span>` : ''}${facts.map(f => html`<span>${f}</span>`)}<span>up ${h.uptime}</span></div></div>
         <div class="actions"><div class="seg" role="group" aria-label="Time range">${Object.keys(RANGES).map(r => html`<button class="btn" data-act="range" data-arg="${r}" aria-pressed="${S.range === r}">${r}</button>`)}</div>
           ${h.ip ? html`<button class="ghost primary btn" data-act="ssh" data-arg="${h.id}">${I.term}SSH</button>` : ''}
@@ -69,7 +69,7 @@ function renderHost(){
       </div>
       ${h.skew ? html`<div class="m-warn ah-warn" style="margin-bottom:14px">${ICON.warn}<span>This server’s clock is <b>${h.skew.by} ${h.skew.ahead ? 'ahead of' : 'behind'}</b> the hub’s. ${h.skew.refused ? 'The hub refuses readings from that far ahead.' : 'Its readings are moved to the hub’s time.'} Turn on NTP there (systemd-timesyncd or chrony).</span></div>` : ''}
       ${down ? html`<div class="m-err" style="margin-bottom:14px"><b>Host unreachable</b> · The agent last reported at <span class="mono">${h.lastReport}</span> ${ZONE}. Showing the last known configuration. On the server, check <span class="mono">systemctl status hostwatch-agent</span>.</div>` : ''}
-      ${inc ? html`<button class="inc-link ${inc.sev} btn" data-act="toinc" data-arg="${inc.id}">${ICON[inc.sev]}${inc.status === 'ack' ? 'Acknowledged incident' : 'Open incident'}: ${inc.title}<span class="go"><span class="go-l">Open in Incidents</span>${I.arrow}</span></button>` : ''}
+      ${inc ? html`<button class="inc-link ${inc.sev} btn" data-act="toinc" data-arg="${inc.id}">${ICON[inc.sev]}<span>${inc.status === 'ack' ? 'Acknowledged incident' : 'Open incident'}: ${inc.title}${nowSuffixHTML(inc)}</span><span class="go"><span class="go-l">Open in Incidents</span>${I.arrow}</span></button>` : ''}
       <div class="cards">
         ${card('CPU', fNum(h.cpu), h.cpu == null ? '' : '%', h.load == null ? h.note || 'No data' : html`load <span class="dr" data-live="hd-load">${fNum(h.load, 2)}</span>${h.cores ? ` on ${h.cores} cores` : ''}`, history.cpu, cpuC, h.cpu >= 85, 'hd-cpu')}
         ${card('Memory', fNum(h.mem), h.mem == null ? '' : '%', h.mem == null ? h.note || 'No data' : h.ram ? html`<span class="dr" data-live="hd-memgb">${memGB(h)}</span> of ${h.ram} GB used` : '', history.mem, 'var(--c-mem)', h.mem >= 90, 'hd-mem')}

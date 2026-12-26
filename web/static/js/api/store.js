@@ -55,6 +55,8 @@ function createStore({client, connect, onChange, reload}) {
     settings: null,
     /** @type {Map<string, StoredHost>} */
     hosts: new Map(),
+    /** @type {Map<string, import('../../../tools/api').components['schemas']['CheckResult'] | null | undefined>} */
+    results: new Map(),
     /** @type {import('../../../tools/api').components['schemas']['HubEvent'][]} */
     events: [],
     /** @type {{counts: import('../../../tools/api').components['schemas']['IncidentCounts'], items: import('../../../tools/api').components['schemas']['Incident'][]} | null} */
@@ -356,6 +358,7 @@ function createStore({client, connect, onChange, reload}) {
     if (Number(id) <= applied) return;
     applied = Number(id);
     const host = state.hosts.get(body.host_id);
+    if (name === 'check.updated') state.results.set(body.check_id, body.last_result);
     const due = shown?.spec.stale?.(name, body);
     if (due) pullSoon(due === true ? ['all'] : due);
     const parts = /** @type {Record<string, string[]>} */ ({updated: body.check_id ? ['incidents'] : [], acknowledged: ['incidents']})[body.change] ?? CHANGED_BY[name];
@@ -385,7 +388,7 @@ function createStore({client, connect, onChange, reload}) {
     downSince = null;
     streamed = false;
     applied = 0;
-    Object.assign(state, {phase: 'loading', answered: false, me: null, hub: null, settings: null, events: [], incidents: null, mutes: null, mutesFailed: false, error: null, freshAt: 0, hosts: new Map()});
+    Object.assign(state, {phase: 'loading', answered: false, me: null, hub: null, settings: null, events: [], incidents: null, mutes: null, mutesFailed: false, error: null, freshAt: 0, hosts: new Map(), results: new Map()});
     update();
     const setup = await client.get('/setup/status').catch(() => null);
     if (mine !== session) return;

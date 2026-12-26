@@ -1145,8 +1145,9 @@ func TestFR_INC_05_L3_02_TheChartShowsTheHoursAroundTheAlert(t *testing.T) {
 	}
 	w.admin, w.viewer = w.sessionFor(t, "ada@example.test", "admin"), w.sessionFor(t, "eve@example.test", "viewer")
 	later := w.detail(t, id).Chart
-	if later == nil || len(measured(later.Values)) < 6 || slices.Max(measured(later.Values)) > 4 || later.To != "2027-01-01T01:05:00Z" {
-		t.Error("the window stays around the alert, from the minute rollups once the samples are gone", asText(later))
+	if later == nil || len(measured(later.Values)) < 6 || slices.Max(measured(later.Values)) > 4 || slices.Max(measured(later.Values)) == 0 ||
+		later.StepSeconds != 5400 || later.To != "2027-01-05T06:00:00Z" {
+		t.Error("the window reaches from the alert to now, from the minute rollups once the samples are gone", asText(later))
 	}
 	for _, key := range []string{"uptime", "tls_days_left", "backup_age", "check_latency_ms"} {
 		w.exec(t, "UPDATE incidents SET metric_key = ?", key)

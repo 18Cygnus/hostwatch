@@ -166,8 +166,10 @@ function openHubWindow(id){
   }
   async function gone(said = 'That window was deleted meanwhile.'){
     await STORE.readMutes();
-    closeModal();
-    document.querySelector('#top [data-act=newwin]')?.focus({preventScroll: true});
+    if (alive()){
+      closeModal();
+      document.querySelector('#top [data-act=newwin]')?.focus({preventScroll: true});
+    }
     toast(said);
   }
   function remove(){
