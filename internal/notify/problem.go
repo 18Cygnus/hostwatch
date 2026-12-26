@@ -26,6 +26,9 @@ func explain(failure error) string {
 	errors.As(failure, &failed)
 	said := cmp.Or(refusedForNow[failed.Status], sentences[failed.Code], "the message was not sent")
 	if failed.Status != 0 {
+		if failed.Code == netguard.ConnectFailed {
+			said = "the answer made no sense"
+		}
 		said += fmt.Sprintf(" (HTTP %d)", failed.Status)
 	}
 	return said

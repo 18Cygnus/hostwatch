@@ -7,7 +7,7 @@
 	{"error": "http_4xx (429)", "said": "the service is getting too many messages (HTTP 429)"},
 	{"error": "http_5xx (500)", "said": "the service had an error (HTTP 500)"},
 	{"error": "http_5xx (503)", "said": "the service had an error (HTTP 503)"},
-	{"error": "connect_failed (101)", "said": "could not connect (HTTP 101)"},
+	{"error": "connect_failed (101)", "said": "the answer made no sense (HTTP 101)"},
 	{"error": "connect_failed", "said": "could not connect"},
 	{"error": "timeout", "said": "no answer within 10 seconds"},
 	{"error": "dns_failed", "said": "the server name could not be looked up"},

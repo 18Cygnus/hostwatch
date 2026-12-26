@@ -242,7 +242,7 @@ function sendProblem(error, kind) {
   };
   const said = {
     dns_failed: 'The server name could not be looked up. Check the address, and that the hub is online.',
-    connect_failed: 'Could not connect. Check the address and that the server is up.',
+    connect_failed: status ? 'The answer made no sense. Check the address.' : 'Could not connect. Check the address and that the server is up.',
     timeout: 'No answer within 10 seconds. Check the server, then test again.',
     tls_failed: 'The secure connection failed. Check the server’s certificate.',
     blocked_target: 'The hub does not connect to this address. Use one it is allowed to reach.',
