@@ -11,6 +11,37 @@ const BACKUP_FAILURES = {
   database_too_large: ['the database is over 2 GB', 'That is more than a restore accepts: see the hub log.'],
   interrupted: ['the hub stopped while it was running', 'Press Back up now.'],
 };
+const S3_NO_ANSWER = ['the storage did not answer', 'Check that the storage machine is on and that its address is right.'];
+const S3_KEYS = 'See “Switch S3 on again, or send a new key” in docs/deploy/s3.md.';
+const S3_SETUP = 'See “Tell the hub” in docs/deploy/s3.md.';
+const S3_DAMAGED = ['the newest backup on the hub is damaged', 'Look at the hub’s disk, then press Back up now to make a new one.'];
+const S3_FAILURES = {
+  access_denied: ['the storage refused the key', `Check the key ID, the secret and what the key may do. ${S3_KEYS}`],
+  archive_damaged: S3_DAMAGED,
+  archive_unreadable: ['the hub could not read the backup file', 'Check the hub’s disk and who owns the file.'],
+  bad_endpoint: ['the storage address cannot be used', `It must be http:// or https:// and a host, with no path. ${S3_SETUP}`],
+  bad_response: ['the storage sent an answer the hub cannot read', 'Check that the address belongs to an S3 service.'],
+  blocked_target: ['the hub does not connect to that address', `Storage on your own network needs private addresses allowed. The hub always refuses its own loopback address. ${S3_SETUP}`],
+  bucket_not_found: ['the storage has no bucket of that name', 'Check the bucket name, or create the bucket on the storage.'],
+  clock_skew: ['the clock of the hub or of the storage is wrong', 'Set both clocks to the right time.'],
+  connect_failed: S3_NO_ANSWER,
+  dns_failed: ['the name of the storage was not found', 'Check the address, and that the hub machine can look the name up.'],
+  failed: ['it did not go through', 'Read the hub log.'],
+  folder_missing: ['the backup folder of the hub does not answer', 'Connect its disk or network share again.'],
+  http_3xx: ['the storage address redirects elsewhere', `Use the address the storage itself answers on. ${S3_SETUP}`],
+  http_4xx: ['the storage refused the request', 'Check the address, bucket and region, then read the log of the storage.'],
+  http_5xx: ['the storage had an error', 'Read the log of the storage and check its disk.'],
+  incomplete: ['the transfer was cut off', 'Check the network between the hub and the storage.'],
+  interrupted: ['the copy was stopped before it finished', 'If this stays, read the hub log.'],
+  not_stored: ['the storage said yes and does not have the file', 'Check the disk of the storage.'],
+  object_not_found: ['the storage did not find the file', 'Read the log of the storage.'],
+  secret_needs_reentry: ['the S3 secret has to be entered again', S3_KEYS],
+  timeout: S3_NO_ANSWER,
+  tls_failed: ['the secure connection to the storage failed', 'Check the certificate of the storage and whether the address should start with http:// or https://.'],
+  too_large: ['the storage sent more than expected', 'Check that the address belongs to an S3 service.'],
+  verify_failed: S3_DAMAGED,
+  wrong_region: ['the storage expects another region', `Change the region to the one your storage uses. ${S3_SETUP}`],
+};
 const BK = {data: null, draft: {}, errors: {}, starting: false, saving: false, all: false, checking: new Set(), fetching: new Set(), awaited: new Set(), refused: new Map(), drawn: new WeakMap()};
 
 const backupRunning = () => BK.starting || !!BK.data?.runs.some(r => r.status === 'running');
@@ -47,9 +78,14 @@ const calmIcon = (label, shape) => html`<svg class="si" viewBox="0 0 24 24" fill
 const safeIcon = calmIcon('Backed up', html`<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 5-5"/>`);
 const waitIcon = calmIcon('Not finished yet', html`<circle cx="12" cy="12" r="9" stroke-dasharray="4 3.1"/>`);
 
+const GUIDES = {
+  'Backups on another disk': html`<a class="a-link" href="https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/hub.md#backups-on-another-disk" target="_blank" rel="noopener noreferrer">docs/deploy/hub.md</a>`,
+  'Switch S3 on again, or send a new key': html`<a class="a-link" href="https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/s3.md#switch-s3-on-again-or-send-a-new-key" target="_blank" rel="noopener noreferrer">docs/deploy/s3.md</a>`,
+  'Tell the hub': html`<a class="a-link" href="https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/s3.md#tell-the-hub" target="_blank" rel="noopener noreferrer">docs/deploy/s3.md</a>`,
+};
 const withGuide = text => {
-  const [before, after] = text.split('docs/deploy/hub.md');
-  return after == null ? text : html`${before}<a class="a-link" href="https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/hub.md#backups-on-another-disk" target="_blank" rel="noopener noreferrer">docs/deploy/hub.md</a>${after}`;
+  const [, before, heading, after] = /^(.*“([^”]+)” in )docs\/deploy\/\w+\.md(.*)$/s.exec(text) ?? [];
+  return GUIDES[heading] ? html`${before}${GUIDES[heading]}${after}` : text;
 };
 
 const pastRuns = () => BK.data.runs.filter(r => Date.parse(r.started_at) <= hubNow() + CLOCK_SLACK_MS);
@@ -89,10 +125,26 @@ function backupStateHTML(){
     ${offsite ? '' : html`<p class="mu">${inside ? 'That is the same disk as the hub: if this machine is lost, the backups are lost with it.' : 'If that folder is on this machine’s own disk, losing the disk loses the backups too.'}</p>`}</div></div>`;
 }
 
+function copyState(){
+  const {settings} = BK.data, tried = pastRuns().find(r => r.s3_status !== 'none'), copy = newestCopy(), said = settings.last_error ?? '';
+  const last = copy ? `The last copy to reach S3 is the backup made ${backupSaid(copy.finished_at)}.` : '';
+  const retention = said.startsWith('s3_retention_') ? said.slice(13) : '';
+  const failed = tried?.s3_status === 'failed' && (said || tried.error === 'verify_failed') ? tried.error.replace(/^s3_/, '') : '';
+  const [why, step] = S3_FAILURES[failed || retention] ?? S3_FAILURES.failed;
+  if (failed){
+    const when = said.startsWith('s3_') && !retention ? `Tried ${backupSaid(settings.last_error_at)}. ` : '';
+    return {icon: ICON.warn, say: `The copy to S3 failed: ${why}.`, step,
+      more: `${when}${last || 'No copy has reached S3 yet.'}${S3_FAILURES[failed] === S3_DAMAGED ? '' : ' The hub tries again on its own.'}`};
+  }
+  if (!copy) return null;
+  if (retention) return {icon: ICON.warn, say: last, step: `Old copies could not be removed from S3: ${why}. ${step}`, more: 'The hub tries again after the next copy.'};
+  return {icon: safeIcon, say: last};
+}
 function backupCopyHTML(){
-  const {settings} = BK.data, copy = settings.s3_enabled && newestCopy(), folder = settings.s3_prefix.replace(/^\/+|\/+$/g, '');
-  if (!copy) return '';
-  return html`<div class="bk-state">${safeIcon}<div><p><b>The last copy to reach S3 is the backup made ${backupSaid(copy.finished_at)}.</b></p>
+  const {settings} = BK.data, state = settings.s3_enabled && copyState(), folder = settings.s3_prefix.replace(/^\/+|\/+$/g, '');
+  if (!state) return '';
+  const {icon, say, step, more} = state;
+  return html`<div class="bk-state">${icon}<div><p><b>${say}</b></p>${step ? html`<p>${withGuide(step)}</p>` : ''}${more ? html`<p class="mu">${more}</p>` : ''}
     <p class="mu">Copies go to the bucket <bdi class="mono">${settings.s3_bucket}</bdi> at <bdi class="mono">${settings.s3_endpoint}</bdi>${folder ? html`, folder <bdi class="mono">${folder}</bdi>` : ''}.</p></div></div>`;
 }
 

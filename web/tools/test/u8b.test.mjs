@@ -1,7 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
 import { at } from './fakehub.mjs';
-import { HOUR, failed, open, run } from './fakebackups.mjs';
+import { until } from './harness.mjs';
+import { HOUR, open, run } from './fakebackups.mjs';
+
+const root = path.join(import.meta.dirname, '../../..');
+const goSources = (dir) => readdirSync(path.join(root, dir)).filter((f) => f.endsWith('.go') && !f.endsWith('_test.go')).map((f) => readFileSync(path.join(root, dir, f), 'utf8')).join('\n');
+
+function copyCodes() {
+  const own = goSources('internal/backup') + goSources('internal/backup/s3'), guard = goSources('internal/netguard');
+  const netguard = new Map([...guard.matchAll(/(\w+)\s+Code = "(\w+)"/g)].map((m) => [m[1], m[2]]));
+  assert.ok(netguard.size >= 8, `netguard codes: ${[...netguard.values()]}`);
+  const codes = new Set(netguard.values());
+  const named = (expr) => {
+    if (/^(own\.Code|string\(guard\.Code\)|Code\(netguard\.StatusError\(.*\)\))$/.test(expr)) return;
+    const code = /^"(\w+)"$/.exec(expr)?.[1] ?? netguard.get(/^string\(netguard\.(\w+)\)$/.exec(expr)?.[1]) ?? new RegExp(`\\b${expr.replace(/\W/g, '')}\\s*=\\s*"(\\w+)"`).exec(own)?.[1];
+    assert.ok(code, `a code named in a way this test does not read: ${expr}`);
+    codes.add(code);
+  };
+  for (const [, expr] of own.matchAll(/\bCode(?::| =) *([^,}\n]+)/g)) named(expr);
+  for (const [, expr] of /func Code\(err error\) string \{([\s\S]*?)\n\}/.exec(own)[1].matchAll(/return (.+)/g)) named(expr);
+  assert.ok(codes.size >= 20, `copy codes: ${[...codes]}`);
+  return [...codes].sort();
+}
 
 const on = { s3_enabled: true, s3_endpoint: 'http://192.168.1.20:3900', s3_bucket: 'hostwatch-backups', s3_region: 'garage', s3_prefix: 'hub', s3_access_key: 'GKTESTTESTTEST', s3_secret_set: true };
 
@@ -32,4 +55,74 @@ test('FR_BACKUP_05 U8b_K2 the copy named is the newest that arrived, and a folde
   assert.match(copy(a), /backup made on \d+ \w+ at \d\d:\d\d\./);
   assert.doesNotMatch(copy(a), /folder/);
   assert.doesNotMatch(a.said(), /losing the disk|same disk/);
+});
+
+const broke = (id, code, more = {}) => run(id, { s3_status: 'failed', error: `s3_${code}`, ...more });
+const lastError = (code) => ({ ...on, last_error: code, last_error_at: at(-HOUR / 4) });
+const machine = /s3_|http_|_|GKTEST/;
+
+test('FR_BACKUP_05 U8b_K3 every code a copy can end with has a sentence of its own on the page, and no other', async (t) => {
+  const a = await open(t, { settings: on });
+  assert.deepEqual(a.app.run('Object.keys(S3_FAILURES).sort().join()').split(','), [...copyCodes(), 'verify_failed'].sort());
+});
+
+test('AC_SEC_22 U8b_K3 a failed copy says why and what to do, and the backup on the hub still reads as done', async (t) => {
+  const a = await open(t, { settings: on });
+  const seen = new Set();
+  for (const code of copyCodes()) {
+    const [why, step] = JSON.parse(a.app.run(`JSON.stringify(S3_FAILURES[${JSON.stringify(code)}])`));
+    a.hub.runs = [broke('2', code), copied('1', 26)];
+    a.hub.backup = { ...a.hub.backup, ...lastError(`s3_${code}`) };
+    a.changed();
+    const head = code === 'secret_needs_reentry' ? /The copy to S3 failed: the S3 secret has to be entered again\./ : new RegExp(`^The copy to S3 failed: ${why}\\.`);
+    await until(() => head.test(copy(a)) && copy(a).includes(step), `${code}: ${copy(a)}`);
+    assert.doesNotMatch(`${why} ${step}`, machine, code);
+    assert.doesNotMatch(copy(a).replace(/http:\/\/\S+/g, ''), machine, code);
+    assert.ok(a.$('#bk-s3 .si.warn'), code);
+    assert.match(copy(a), /Tried (today|yesterday) at \d\d:\d\d\. The last copy to reach S3 is the backup made /);
+    assert.match(a.text('#bk-say'), /^Last backup finished (today|yesterday) at/);
+    assert.equal(a.$('#bk-say .si.warn, .bk-row .si.warn, .bk-row .si.crit'), null);
+    seen.add(step);
+  }
+  assert.ok(seen.size > 8);
+});
+
+test('AC_SEC_22 U8b_K3 old copies that could not be removed are said beside the copy that arrived', async (t) => {
+  const a = await open(t, { settings: on, runs: [copied('1')] });
+  for (const code of copyCodes()) {
+    const why = a.app.run(`S3_FAILURES[${JSON.stringify(code)}][0]`);
+    a.hub.backup = { ...a.hub.backup, ...lastError(`s3_retention_${code}`) };
+    a.changed();
+    await until(() => copy(a).includes(`Old copies could not be removed from S3: ${why}.`), `${code}: ${copy(a)}`);
+    assert.match(copy(a), /^The last copy to reach S3 is the backup made .*The hub tries again after the next copy\./);
+    assert.doesNotMatch(copy(a).replace(/http:\/\/\S+/g, ''), machine, code);
+    assert.ok(a.$('#bk-s3 .si.warn'), code);
+  }
+});
+
+test('AC_SEC_22 U8b_K3 a code this page does not know is not shown, and a first copy that failed says none arrived', async (t) => {
+  const a = await open(t, { settings: lastError('s3_brand_new'), runs: [broke('1', 'brand_new')] });
+  assert.match(copy(a), /^The copy to S3 failed: it did not go through\..*hub log.*No copy has reached S3 yet\. The hub tries again on its own\./);
+  assert.doesNotMatch(copy(a), /brand/);
+  assert.match(a.text('#bk-say'), /same disk as the hub/);
+});
+
+test('FR_BACKUP_05 U8b_K3 a damaged backup that was not sent is said as such, also once an older one arrived', async (t) => {
+  const a = await open(t, { settings: on, runs: [run('2', { s3_status: 'failed', error: 'verify_failed' }), copied('1', 26)] });
+  assert.match(copy(a), /^The copy to S3 failed: the newest backup on the hub is damaged\..*Back up now.*The last copy to reach S3 is the backup made /);
+  assert.doesNotMatch(copy(a), /tries again/);
+  assert.match(a.text('#bk-say'), /The newest backup cannot be used: it failed Verify\./);
+});
+
+test('FR_BACKUP_09 U8b_K3 the guide a step names is a link to its heading', async (t) => {
+  const guide = readFileSync(path.join(root, 'docs/deploy/s3.md'), 'utf8');
+  const a = await open(t, { settings: lastError('s3_access_denied'), runs: [broke('1', 'access_denied')] });
+  for (const [code, heading, anchor] of [['access_denied', 'Switch S3 on again, or send a new key', 'switch-s3-on-again-or-send-a-new-key'], ['wrong_region', 'Tell the hub', 'tell-the-hub']]) {
+    assert.match(guide, new RegExp(`^## ${heading}$`, 'm'));
+    a.hub.runs = [broke('1', code)];
+    a.hub.backup = { ...a.hub.backup, ...lastError(`s3_${code}`) };
+    a.changed();
+    await until(() => a.$('#bk-s3 a')?.getAttribute('href') === `https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/s3.md#${anchor}`, `${code}: ${copy(a)}`);
+    assert.match(copy(a), new RegExp(`“${heading}” in docs/deploy/s3\\.md`));
+  }
 });
