@@ -224,6 +224,7 @@ func RestateDisk(ctx context.Context, tx *sqlitex.Tx, id, lede, line string, at 
 		return false, err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO incident_events (id, incident_id, ts, type, text, actor_label, meta_json)
-		VALUES (?, ?, ?, 'note', ?, 'system', '{"disk":true}')`, ids.New(ids.IncidentEvent, at), id, at.Unix(), line)
+		SELECT ?1, ?2, ?3, 'note', ?4, 'system', '{"disk":true}' WHERE NOT EXISTS (SELECT 1 FROM incident_events
+			WHERE incident_id = ?2 AND type = 'note' AND text = ?4 AND ts > ?3 - 86400)`, ids.New(ids.IncidentEvent, at), id, at.Unix(), line)
 	return true, err
 }

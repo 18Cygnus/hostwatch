@@ -314,3 +314,24 @@ func TestFR_INC_02_L10_1_ADiskResolvedByHandAndCleanedAlertsAgainBeforeItHasSixt
 	w.wait(10 * time.Minute)
 	w.want(diskRows, "/data resolved manual", "/data open -")
 }
+
+func TestFR_ALERT_05_L10_4_ADiskThatComesAndGoesDoesNotFillTheTimeline(t *testing.T) {
+	t.Parallel()
+	w, h := twoFullDisks(t)
+	gone := func() {
+		delete(h.extra, "/data")
+		w.wait(12 * time.Minute)
+		w.want(diskLedes, "/data on web is no longer reported. If you removed it on purpose, press Mark resolved.", "/var on web is above 90% used.")
+		h.extra["/data"] = 96
+		w.wait(3 * time.Minute)
+		w.want(diskLedes, "/data on web is above 90% used.", "/var on web is above 90% used.")
+	}
+	for range 8 {
+		gone()
+	}
+	w.want(notedLines, "/data on web is no longer reported.", "/data on web is reported again.")
+	w.wait(24 * time.Hour)
+	gone()
+	w.want(notedLines, "/data on web is no longer reported.", "/data on web is reported again.",
+		"/data on web is no longer reported.", "/data on web is reported again.")
+}
