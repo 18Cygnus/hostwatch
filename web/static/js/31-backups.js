@@ -25,7 +25,7 @@ function backupsData(){
 }
 function paintBackups(s){
   if (!s.me) leaveBackups();
-  else if (s.screen?.key === 'backups' && s.screen.data){
+  else if (s.screen?.key === 'backups' && s.screen.data && !s.screen.last){
     BK.data = s.screen.data;
     for (const r of BK.data.runs){
       if (r.status === 'running') BK.awaited.add(r.id);

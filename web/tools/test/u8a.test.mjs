@@ -744,3 +744,21 @@ test('FR_UI_03 U8a_31 what is built again while the connection is down stays rea
   assert.ok(a.$('.bk-row[data-id=bkp_more]'));
   assert.deepEqual(a.all('[data-act=bkverify], [data-act=bkrun]').map((b) => b.getAttribute('aria-disabled')), ['true', 'true', 'true']);
 });
+
+test('FR_UI_09 U8a_32 a run seen on an earlier visit is not announced again on the way back', async (t) => {
+  const a = await open(t);
+  const make = a.hub.routes['POST /api/v1/backups'];
+  await a.press('[data-act=bkrun]');
+  await until(() => a.$('[data-act=bkrun]').getAttribute('aria-busy') === 'true', 'running');
+  await reread(a);
+  await a.app.go('#/overview');
+  Object.assign(a.hub.runs[0], { status: 'ok', size_bytes: 1, finished_at: at(), downloadable: true });
+  a.hub.routes['POST /api/v1/backups'] = async () => { await pause(300); return make(); };
+  a.app.run("go('#/settings/backups'); ACT.bkrun();");
+  await until(() => calls(a.hub, 'POST /api/v1/backups').length === 2 && a.hub.runs[0].status === 'running' && a.$('.bk-state'), 'asked again');
+  await pause(500);
+  Object.assign(a.hub.runs[0], { status: 'ok', size_bytes: 1, finished_at: at(), downloadable: true });
+  await until(() => a.toasts().includes('Backup finished'), 'done', 6000);
+  await reread(a);
+  assert.equal(a.all('.toast .t-msg').filter((e) => e.textContent === 'Backup finished').length, 1);
+});
