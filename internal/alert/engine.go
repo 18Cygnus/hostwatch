@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
@@ -22,6 +23,7 @@ const (
 	pairGap      = 37 * time.Second
 	sampleMaxAge = 10 * time.Minute
 	graceFloor   = 60 * time.Second
+	steadyAfter  = 5 * time.Minute
 	maxAwaited   = 300 * time.Second
 )
 
@@ -78,7 +80,7 @@ type pair struct {
 }
 
 type Engine struct {
-	Notify func()
+	Notify, Beat func()
 
 	db     *sqlitex.DB
 	clock  clock.Clock
@@ -99,15 +101,17 @@ type Engine struct {
 	startAt, tickAt, graceEnd time.Duration
 	before                    time.Duration
 	tickWall, startWall       time.Time
-	graceDue                  bool
+	graceDue, restarted       bool
+	jumped, unsteady          bool
 	eval                      uint64
 	hosts                     map[string]hostMemory
 	pairs                     map[pairKey]pair
 	failures                  clock.Tally
+	faults                    atomic.Uint64
 }
 
 func New(db *sqlitex.DB, c clock.Clock, t clock.Timers, publish func(string, any), log *slog.Logger) *Engine {
-	e := &Engine{Notify: func() {}, db: db, clock: c, timers: t, send: publish, log: log, wake: make(chan struct{}, 1),
+	e := &Engine{Notify: func() {}, Beat: func() {}, db: db, clock: c, timers: t, send: publish, log: log, wake: make(chan struct{}, 1),
 		poked: map[string]*proto.Sample{}, checked: map[string]bool{}, reset: map[string]bool{}, resumed: map[string]time.Duration{}, conditions: map[string]condition{}, touched: map[string]bool{}, firing: map[string]time.Time{},
 		hosts: map[string]hostMemory{}, pairs: map[pairKey]pair{}}
 	e.restart(t.Elapsed(), c.Now().Round(0))
@@ -117,9 +121,7 @@ func New(db *sqlitex.DB, c clock.Clock, t clock.Timers, publish func(string, any
 func (e *Engine) Run(ctx context.Context) {
 	var next <-chan time.Time
 	for tick := true; ctx.Err() == nil; {
-		if err := e.Evaluate(ctx, tick); err != nil {
-			e.failed(ctx, "alerts were not evaluated", err)
-		}
+		e.round(ctx, tick)
 		if tick {
 			next = e.timers.After(tickEvery)
 		}
@@ -133,7 +135,22 @@ func (e *Engine) Run(ctx context.Context) {
 	}
 }
 
+func (e *Engine) round(ctx context.Context, tick bool) {
+	faults := e.faults.Load()
+	if err := e.Evaluate(ctx, tick); err != nil {
+		e.failed(ctx, "alerts were not evaluated", err)
+	}
+	if !tick {
+		return
+	}
+	if e.faults.Load() == faults && !e.restarted && !(e.unsteady && e.tickAt-e.startAt < steadyAfter) {
+		e.Beat()
+	}
+	e.restarted = false
+}
+
 func (e *Engine) failed(ctx context.Context, what string, err error, args ...any) {
+	e.faults.Add(1)
 	if n := e.failures.Add(e.clock.Now(), 1); n > 0 && ctx.Err() == nil {
 		e.log.Error(what, append(args, "failures", n, "error", err)...)
 	}
@@ -278,6 +295,7 @@ func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 		e.hosts[id] = h
 	}
 	if now-e.tickAt > gapLimit || wall.Sub(e.tickWall).Abs() > gapLimit {
+		e.jumped, e.unsteady = true, e.jumped && now-e.startAt < steadyAfter
 		e.restart(now, wall)
 	}
 	e.before = e.tickAt
@@ -306,7 +324,7 @@ func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 }
 
 func (e *Engine) restart(now time.Duration, wall time.Time) {
-	e.startAt, e.tickAt, e.startWall, e.tickWall, e.graceDue = now, now, wall, wall, true
+	e.startAt, e.tickAt, e.startWall, e.tickWall, e.graceDue, e.restarted = now, now, wall, wall, true, true
 	clear(e.pairs)
 	e.mu.Lock()
 	clear(e.firing)

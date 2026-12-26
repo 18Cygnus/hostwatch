@@ -13,10 +13,10 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-func wireChecks(ctx context.Context, db *sqlitex.DB, stream map[string]http.Handler, guard *netguard.Guard, engine *alert.Engine, o Options) map[string]http.Handler {
+func wireChecks(ctx context.Context, db *sqlitex.DB, stream map[string]http.Handler, guard *netguard.Guard, engine *alert.Engine, beat func(), o Options) map[string]http.Handler {
 	publish := stream["getStream"].(*api.Feed).Publish
 	scheduler := check.NewScheduler(ctx, check.Options{DB: db, Probe: check.New(guard, o.Clock).Probe, Clock: o.Clock,
-		Timers: o.Timers, Judge: engine, Publish: publish, Log: o.Log, Slots: o.Config.CheckConcurrency,
+		Timers: o.Timers, Judge: engine, Beat: beat, Publish: publish, Log: o.Log, Slots: o.Config.CheckConcurrency,
 		InMaintenance: func(c storeconfig.Check, at time.Time) (planned bool) {
 			err := db.Hostwatch.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
 				planned, err = alert.Uptime(ctx, tx, c.HostID, c.GroupID, at)

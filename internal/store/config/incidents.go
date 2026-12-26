@@ -93,7 +93,7 @@ func IncidentByID(ctx context.Context, tx *sqlitex.Tx, id string) (i Incident, e
 
 func AcknowledgeIncident(ctx context.Context, tx *sqlitex.Tx, id, userID string, at time.Time) (bool, error) {
 	return changedOne(tx.ExecContext(ctx, `UPDATE incidents SET status = 'ack', acked_at = ?2, acked_by = ?3,
-		next_repeat_at = NULL WHERE id = ?1 AND status = 'open'`, id, at.Unix(), userID))
+		next_repeat_at = NULL, held_since = NULL WHERE id = ?1 AND status = 'open'`, id, at.Unix(), userID))
 }
 
 func ResolveIncident(ctx context.Context, tx *sqlitex.Tx, id string, c Closing) ([]IncidentRef, error) {

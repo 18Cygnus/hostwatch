@@ -7,7 +7,6 @@ var pending = []string{
 	"listBackups",
 	"runBackupNow",
 	"testBackupTarget",
-	"testHeartbeat",
 	"updateBackupSettings",
 	"verifyBackup",
 }

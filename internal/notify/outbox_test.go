@@ -269,7 +269,7 @@ func (w *queueWorld) reopen(incident string) {
 }
 
 func (w *queueWorld) ack(incident string) {
-	w.config("UPDATE incidents SET status = 'ack', acked_at = 1, next_repeat_at = NULL WHERE id = ?", incident)
+	w.config("UPDATE incidents SET status = 'ack', acked_at = 1, next_repeat_at = NULL, held_since = NULL WHERE id = ?", incident)
 }
 
 func (w *queueWorld) enqueue(channel, incident, kind string, wait time.Duration, edit ...func(*storemetrics.Notice)) {
