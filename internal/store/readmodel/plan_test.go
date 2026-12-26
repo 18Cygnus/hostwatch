@@ -158,9 +158,14 @@ func TestNFR_02_ARY100_JudgingDoesNotReadTheHistoryOfTheHub(t *testing.T) {
 		t.Fatal("the latched incidents query was not found", latched)
 	}
 	check := func(stage string) {
-		for query, want := range map[string]string{s3: "audit_events USING INDEX idx_audit_target", latched[0]: "incidents USING INDEX idx_incidents_latch"} {
+		for want, query := range map[string]string{
+			"audit_events USING INDEX idx_audit_target":           s3,
+			"idx_backup_runs_status (status=? AND finished_at<?)": "SELECT " + s3Copied,
+			"backup_runs USING INTEGER PRIMARY KEY (rowid>?)":     "SELECT " + s3Due,
+			"incidents USING INDEX idx_incidents_latch":           latched[0],
+		} {
 			var args []any
-			if query == s3 {
+			if strings.Contains(query, "@now") {
 				args = []any{sql.Named("now", 1)}
 			}
 			lines := explain(t, db.Hostwatch.Reader, query, args...)

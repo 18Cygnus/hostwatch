@@ -60,8 +60,8 @@ type EngineView struct {
 
 func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[string]int64) (v EngineView, err error) {
 	if err = tx.QueryRowContext(ctx, `SELECT h.agent_interval_seconds, h.startup_grace_intervals, coalesce(h.restored_at, 0),
-			h.restore_grace_seconds, h.created_at, coalesce(b.last_success_at, 0), h.timezone, b.s3_enabled, `+s3Fresh+`,
-			`+s3Clock+`, `+lastBackupError+`, `+s3Failure+` FROM hub_settings h JOIN backup_settings b ON b.id = h.id`, sql.Named("now", now.Unix())).
+			h.restore_grace_seconds, h.created_at, coalesce(b.last_success_at, 0), h.timezone, b.s3_enabled, iif(b.s3_enabled, `+s3Fresh+`, FALSE),
+			iif(b.s3_enabled, `+s3Clock+`, 0), `+lastBackupError+`, iif(b.s3_enabled, `+s3Failure+`, '') FROM hub_settings h JOIN backup_settings b ON b.id = h.id`, sql.Named("now", now.Unix())).
 		Scan(&v.IntervalSeconds, &v.GraceFactor, &v.RestoredAt, &v.RestoreGrace, &v.HubCreatedAt, &v.LastBackupAt, &v.Timezone, &v.S3On,
 			&v.S3Fresh, &v.S3Since, &v.LastBackupError, &v.S3Failure); err != nil {
 		return v, err
