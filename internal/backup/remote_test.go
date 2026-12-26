@@ -240,6 +240,35 @@ func TestFR_BACKUP_05_TheNextGoodTryClearsTheError(t *testing.T) {
 	}
 }
 
+func onlyPut(then func(http.ResponseWriter)) func(http.ResponseWriter, *http.Request, []byte) bool {
+	return func(w http.ResponseWriter, r *http.Request, _ []byte) bool {
+		if r.Method != http.MethodPut {
+			return false
+		}
+		then(w)
+		return true
+	}
+}
+
+func TestFR_BACKUP_05_ACopyThatIsAlreadyThereIsNotSentAgain(t *testing.T) {
+	w := newRemote(t)
+	run := w.sent()
+	w.exec("UPDATE backup_runs SET s3_status = 'failed'")
+	w.must(w.ship())
+	if status, _, _ := w.remote(run.ID); status != "ok" || w.puts() != 1 {
+		t.Fatal(status, w.puts())
+	}
+}
+
+func TestFR_BACKUP_05_ARefusedKeyIsFoundBeforeTheArchiveIsSent(t *testing.T) {
+	w := newRemote(t)
+	w.made()
+	w.exec("UPDATE backup_settings SET s3_secret_enc = ?", w.s.Key.Seal(secrets.S3Secret(), []byte("WRONGSECRET")))
+	if err := w.ship(); err == nil || w.puts() != 0 {
+		t.Fatal(err, w.puts())
+	}
+}
+
 func (w *remoteWorld) waitFor(what string, done func() bool) {
 	w.t.Helper()
 	for limit := time.Now().Add(10 * time.Second); !done(); time.Sleep(time.Millisecond) {
@@ -278,7 +307,7 @@ func (w *remoteWorld) running() (step func(time.Duration)) {
 func TestFR_BACKUP_05_AFailedCopyIsTriedAgainLaterAndLaterAndSoonerAfterAChange(t *testing.T) {
 	w := newRemote(t)
 	w.made()
-	w.fake.SetFault(func(w http.ResponseWriter, _ *http.Request, _ []byte) bool { w.WriteHeader(500); return true })
+	w.fake.SetFault(onlyPut(func(w http.ResponseWriter) { w.WriteHeader(500) }))
 	step := w.running()
 	step(tick)
 	for i, pause := range []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 16 * time.Minute,
@@ -301,11 +330,10 @@ func TestFR_BACKUP_05_AFailedCopyIsTriedAgainLaterAndLaterAndSoonerAfterAChange(
 func TestFR_BACKUP_05_RetryAfterIsHonoured(t *testing.T) {
 	w := newRemote(t)
 	run := w.made()
-	w.fake.SetFault(func(w http.ResponseWriter, _ *http.Request, _ []byte) bool {
+	w.fake.SetFault(onlyPut(func(w http.ResponseWriter) {
 		w.Header().Set("Retry-After", "600")
 		testkit.S3Error(w, 503, "SlowDown")
-		return true
-	})
+	}))
 	step := w.running()
 	step(tick)
 	w.fake.SetFault(nil)
@@ -334,7 +362,7 @@ func TestFR_BACKUP_05_TheRunningServiceCopiesEachBackupAndTheOneFromBeforeAnUpgr
 }
 
 func TestFR_BACKUP_05_StoppedAtAnyRequestTheNextTryFinishesTheJob(t *testing.T) {
-	for stop := 0; stop < 8; stop++ {
+	for stop := range 10 {
 		w := newRemote(t)
 		w.exec("UPDATE backup_settings SET keep_count = 1")
 		first := w.sent()

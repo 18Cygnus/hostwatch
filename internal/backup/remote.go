@@ -155,14 +155,19 @@ func (s *Service) send(ctx context.Context, run storeconfig.BackupRun, stored st
 	if err := s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return storeconfig.S3Sending(ctx, tx, run.ID, key) }); err != nil {
 		return err
 	}
-	if err := target.Put(ctx, key, archive); err != nil {
-		return err
-	}
 	listed, err := target.List(ctx, target.key("backup-"))
 	if err != nil {
 		return err
 	}
-	if size, there := listed[key]; !there || size != info.Size() {
+	if listed[key] != info.Size() {
+		if err := target.Put(ctx, key, archive); err != nil {
+			return err
+		}
+		if listed, err = target.List(ctx, target.key("backup-")); err != nil {
+			return err
+		}
+	}
+	if listed[key] != info.Size() {
 		return &s3.Error{Code: "not_stored"}
 	}
 	if err := s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return storeconfig.S3Sent(ctx, tx, run.ID) }); err != nil {
