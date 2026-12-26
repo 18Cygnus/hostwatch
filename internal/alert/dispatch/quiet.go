@@ -55,7 +55,7 @@ func (d *Dispatcher) morning(ctx context.Context, p *pass) error {
 		return nil
 	}
 	return d.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
-		released, err := storemetrics.ReleaseHeld(ctx, tx, p.quiet.last.Unix(), p.quiet.day.Unix())
+		released, err := storemetrics.ReleaseHeld(ctx, tx, p.now.Unix(), p.quiet.last.Unix(), p.quiet.day.Unix())
 		p.queued = p.queued || released > 0
 		return err
 	})

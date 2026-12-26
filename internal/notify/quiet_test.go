@@ -277,3 +277,13 @@ func TestFR_ALERT_10_S2_AnAlertHeldThenMutedIsSaidOnceWhenTheMuteEnds(t *testing
 		}
 	}
 }
+
+func TestFR_ALERT_10_S4_AClockThatWasAheadDoesNotKeepTheDigest(t *testing.T) {
+	s := newQuietSender(t)
+	s.clock.jump(30 * 24 * time.Hour)
+	s.fire(diskFull, "web", "disk")
+	s.minutes(2)
+	s.clock.jump(-30 * 24 * time.Hour)
+	s.until(8*time.Hour + time.Minute)
+	want(t, "messages", titlesOf(s.sent()), []string{"1 alert during quiet hours"})
+}
