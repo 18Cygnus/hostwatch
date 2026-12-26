@@ -316,7 +316,7 @@ func (e *Engine) confirms(p *pass, r Rule, s subject, v verdict) bool {
 	case r.Kind == string(HostRebooted):
 		return true
 	case r.Kind == string(DiskForecast) && v == noData:
-		return p.now-e.startAt >= forecastPoints*time.Minute
+		return p.now-e.startAt >= 2*forecastPoints*time.Minute
 	case r.Kind == string(CheckFailing):
 		return v != calm && s.check.Failures > 0
 	}
@@ -324,7 +324,15 @@ func (e *Engine) confirms(p *pass, r Rule, s subject, v verdict) bool {
 }
 
 func (e *Engine) judgeRule(p *pass, r Rule) {
-	if !r.Enabled || r.Params == nil {
+	if !r.Enabled {
+		return
+	}
+	if r.Params == nil {
+		for _, i := range p.view.Incidents {
+			if i.RuleID == r.ID && i.Status != "resolved" {
+				e.judged(i.ID, p.now >= e.graceEnd, p.wall)
+			}
+		}
 		return
 	}
 	for _, s := range subjects(r, p.view) {

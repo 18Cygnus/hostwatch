@@ -165,3 +165,14 @@ func TestFR_ALERT_08_S2_S6_AHostNotSeenSinceTheMetricsWereResetIsStillSaidWhenTh
 	s.elapse(90 * time.Minute)
 	want(t, "messages", s.titles(), []string{"h2 stopped reporting", "Mute ended: h2 stopped reporting"})
 }
+
+func TestFR_ALERT_08_S2_S6_AnAlertOfARuleThatCannotBeReadIsStillSaidWhenTheMuteEnds(t *testing.T) {
+	s := newMutedWorld(t)
+	s.hosts[1].disk = 99
+	s.elapse(20 * time.Minute)
+	s.silence(time.Hour, storeconfig.Silence{RuleID: diskFull})
+	s.config("UPDATE alert_rules SET params_json = '{\"metric\":\"nope\"}' WHERE id = ?", diskFull)
+	s.boot()
+	s.elapse(90 * time.Minute)
+	want(t, "messages", s.titles(), []string{"h1 disk at 99%", "Mute ended: h1 disk at 99%"})
+}
