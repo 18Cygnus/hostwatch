@@ -13,7 +13,8 @@ const gb = 1 << 30
 func line(minutes int, pct func(minute int) float64) []storemetrics.DiskPoint {
 	out := make([]storemetrics.DiskPoint, minutes)
 	for i := range out {
-		out[i] = storemetrics.DiskPoint{TS: int64(i) * 60, Used: int64(pct(i) * gb), Total: 100 * gb}
+		used := int64(pct(i) * gb)
+		out[i] = storemetrics.DiskPoint{TS: int64(i) * 60, Used: used, Free: 100*gb - used, Total: 100 * gb}
 	}
 	return out
 }
@@ -48,7 +49,7 @@ func TestFR_METRIC_08_1_L8_1_LinearGrowthIsFullWhenTheLineReachesTheSize(t *test
 
 func enlarged(points []storemetrics.DiskPoint, at int) []storemetrics.DiskPoint {
 	for i := at; i < len(points); i++ {
-		points[i].Total = 200 * gb
+		points[i].Total, points[i].Free = 200*gb, 200*gb-points[i].Used
 	}
 	return points
 }
@@ -142,6 +143,7 @@ func TestFR_METRIC_08_L8_ExtremeSizesStayNumbers(t *testing.T) {
 		for i := range points {
 			points[i].TS = int64(i) * 60
 			points[i].Used, points[i].Total = used(i)
+			points[i].Free = points[i].Total - points[i].Used
 		}
 		got := fit("/", points)
 		if got.Left < 0 || math.IsNaN(got.UsedPct) || got.UsedPct < 0 || got.UsedPct > 100 || got.Left != never && got.Left > forecastLimit {
@@ -184,9 +186,12 @@ func TestFR_METRIC_08_3_L8_2_TooFewPointsIsNoForecast(t *testing.T) {
 	}
 }
 
-func TestFR_ALERT_05_L8_8_TheTimeLeftIsSaidInHoursThenDays(t *testing.T) {
-	for left, want := range map[time.Duration]string{0: "under an hour", 59 * time.Minute: "under an hour", time.Hour: "about 1 hour",
-		150 * time.Minute: "about 3 hours", 47 * time.Hour: "about 47 hours", 48 * time.Hour: "about 2 days", 720 * time.Hour: "about 30 days"} {
+func TestFR_ALERT_05_L8_8_TheTimeLeftIsSaidInMinutesUnderTwoHoursThenHoursThenDays(t *testing.T) {
+	for left, want := range map[time.Duration]string{0: "under 10 minutes", 9*time.Minute + 59*time.Second: "under 10 minutes",
+		10 * time.Minute: "about 10 minutes", 16 * time.Minute: "about 20 minutes", 59 * time.Minute: "about 60 minutes",
+		time.Hour: "about 60 minutes", 90 * time.Minute: "about 90 minutes", 2*time.Hour - time.Second: "about 120 minutes",
+		2 * time.Hour: "about 2 hours", 150 * time.Minute: "about 3 hours", 47 * time.Hour: "about 47 hours",
+		48 * time.Hour: "about 2 days", 720 * time.Hour: "about 30 days"} {
 		if got := roughly(left); got != want {
 			t.Errorf("%v: %q, want %q", left, got, want)
 		}
@@ -222,7 +227,7 @@ func TestFR_METRIC_08_L8_1_AJumpAcrossAHoleInTheDataIsStillAJump(t *testing.T) {
 		switch {
 		case i >= 180 && i < 240:
 		case i >= 240:
-			p.Used += 10 * gb
+			p.Used, p.Free = p.Used+10*gb, p.Free-10*gb
 			points = append(points, p)
 		default:
 			points = append(points, p)

@@ -125,6 +125,7 @@ func TestFR_HUB_08_F2_08_EditedMigrationAndNewerDatabaseAreRejected(t *testing.T
 			path := name + "/0001_init.sql"
 			edited[path].Data = append(edited[path].Data, "\n"...)
 			edited[name+"/0002_more.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE more (n);")}
+			edited[name+"/0003_more.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE most (n);")}
 			before := state(t, dir, name)
 			_, err := openFS(t, Options{Dir: dir}, edited)
 			if err == nil || !strings.Contains(err.Error(), "must not be edited") {
@@ -137,7 +138,7 @@ func TestFR_HUB_08_F2_08_EditedMigrationAndNewerDatabaseAreRejected(t *testing.T
 		t.Run(name+" newer", func(t *testing.T) {
 			dir := t.TempDir()
 			closeDB(t, mustOpenFS(t, Options{Dir: dir}, withMigrations(t, map[string]string{
-				name + "/0002_more.sql": "CREATE TABLE more (n);", name + "/0003_more.sql": "CREATE TABLE most (n);"})))
+				name + "/0002_more.sql": "CREATE TABLE more (n);", name + "/0003_more.sql": "CREATE TABLE most (n);", name + "/0004_most.sql": "CREATE TABLE mostly (n);"})))
 			before := state(t, dir, name)
 			_, err := Open(t.Context(), Options{Dir: dir})
 			if err == nil || !strings.Contains(err.Error(), newer) {
@@ -462,6 +463,7 @@ func alphaData(t *testing.T) (dir, kept string) {
 		last_result_at, tls_days_left) VALUES ('chk_old', 'ok', 5, 0, 7, 9, 12)`)
 	exec(t, db.Metrics.Writer, "INSERT INTO metrics_meta (key, value) VALUES ('kept', '1')")
 	exec(t, db.Metrics.Writer, "INSERT INTO host_presence (host_id, last_seen_at) VALUES ('hst_old', 4)")
+	exec(t, db.Metrics.Writer, "INSERT INTO host_disks_1m (host_id, mount, ts, used_bytes, total_bytes) VALUES ('hst_old', '/', 60, 855, 1000), ('hst_old', '/empty', 60, 0, 1)")
 	closeDB(t, db)
 	return dir, state(t, dir, "hostwatch")
 }
@@ -472,8 +474,9 @@ func upgraded(t *testing.T, dir, hostwatch string) {
 	got := scalar[string](t, db.Metrics.Reader, `SELECT (SELECT check_id || ' ' || state || ' ' || state_since || ' ' || consecutive_successes
 		|| ' ' || last_result_at || ' ' || tls_days_left || ' ' || coalesce(tls_not_after, 'no date') FROM check_state)
 		|| ', ' || (SELECT key || ' ' || value FROM metrics_meta) || ', ' || (SELECT host_id || ' ' || last_seen_at FROM host_presence)
-		|| ', versions ' || (SELECT group_concat(version) FROM schema_migrations)`)
-	if want := "chk_old ok 5 7 9 12 no date, kept 1, hst_old 4, versions 1,2"; got != want {
+		|| ', ' || (SELECT group_concat(mount || ' ' || used_bytes || ' of ' || total_bytes || ' ' || used_pct || ' ' || coalesce(free_bytes, 'no free'), '; ')
+			FROM host_disks_1m) || ', versions ' || (SELECT group_concat(version) FROM schema_migrations)`)
+	if want := "chk_old ok 5 7 9 12 no date, kept 1, hst_old 4, / 855 of 1000 85.5 no free; /empty 0 of 1 0.0 no free, versions 1,2,3"; got != want {
 		t.Fatalf("after the upgrade metrics.db holds %q, want %q", got, want)
 	}
 	if got := scalar[string](t, db.Metrics.Reader, "SELECT integrity_check FROM pragma_integrity_check"); got != "ok" {
@@ -488,6 +491,16 @@ func upgraded(t *testing.T, dir, hostwatch string) {
 func TestFR_HUB_08_ADatabaseOfAnAlphaReleaseIsUpgradedWithItsRowsKept(t *testing.T) {
 	dir, hostwatch := alphaData(t)
 	upgraded(t, dir, hostwatch)
+	upgraded(t, dir, hostwatch)
+}
+
+func TestFR_HUB_08_L10_ADatabaseAtTheSecondMigrationIsUpgradedWithItsRowsKept(t *testing.T) {
+	dir, hostwatch := alphaData(t)
+	second, err := fs.ReadFile(migrations.FS, "metrics/0002_cert_not_after.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeDB(t, mustOpenFS(t, Options{Dir: dir}, withMigrations(t, map[string]string{"metrics/0002_cert_not_after.sql": string(second)})))
 	upgraded(t, dir, hostwatch)
 }
 

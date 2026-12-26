@@ -125,14 +125,16 @@ func heading(s string) string {
 }
 
 func title(m Message) string {
-	ended := ""
+	prefix, ended := prefixes[m.Event], ""
 	switch {
 	case m.Maintenance:
 		ended = " (maintenance ended)"
 	case m.Event == MuteExpired:
 		ended = " (mute ended)"
+	case m.Event == Resolved && slices.ContainsFunc(m.Alerts, func(a Alert) bool { return a.Closed }):
+		prefix = ""
 	}
-	return heading(prefixes[m.Event] + m.Title + ended)
+	return heading(prefix + m.Title + ended)
 }
 
 func plain(s string) string { return s }
@@ -182,7 +184,7 @@ func text(m Message, lead string, escape func(string) string, most int, size fun
 		if a.Seconds > 0 && a.When == "" {
 			lasted = "Duration: " + duration(a.Seconds)
 		}
-		if a.Recovered || m.Event == Resolved {
+		if a.Recovered || m.Event == Resolved && !a.Closed {
 			lasted = "Recovered"
 			switch {
 			case a.Seconds > 0 && a.SinceOpened:

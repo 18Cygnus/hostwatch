@@ -136,12 +136,12 @@ func TestFR_HOST_07_3_L2_DeletingAHostClosesItsOwnIncidentsAndLeavesThoseOfItsCh
 		t.Fatal(err)
 	}
 	w.watch(t, 30*time.Second)
-	w.expect(t, "before", "metric_threshold open - 0", "check_failing open - 0")
+	w.expect(t, "before", "metric_threshold open - 0", "metric_threshold open - 0", "check_failing open - 0")
 	w.published()
 	w.reporting = nil
 	w.send(t, "DELETE", "/api/v1/hosts/{host_id}", "/api/v1/hosts/"+id, "", 204)
 	w.watch(t, time.Minute)
-	w.expect(t, "after", "metric_threshold resolved host_deleted 0", "check_failing open - 0")
+	w.expect(t, "after", "metric_threshold resolved host_deleted 0", "metric_threshold resolved host_deleted 0", "check_failing open - 0")
 	if events := w.published(); len(events) == 0 || !strings.HasPrefix(events[0], "incident.changed") {
 		t.Error(events)
 	}

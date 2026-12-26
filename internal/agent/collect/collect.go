@@ -32,6 +32,7 @@ type Collector struct {
 	statfs  func(string, *syscall.Statfs_t) error
 	addrs   func() []netip.Addr
 	pending map[string]chan statResult
+	recent  map[string][]peak
 	warned  map[string]time.Time
 	prevAt  time.Time
 	prevTS  time.Time
@@ -43,7 +44,7 @@ func New(o Options) *Collector {
 	o.ProcRoot = cmp.Or(o.ProcRoot, detect("/host/proc", "/proc"))
 	o.RootFS = filepath.Clean(cmp.Or(o.RootFS, detect("/host/root", "/")))
 	o.SysRoot = cmp.Or(o.SysRoot, "/sys")
-	return &Collector{Options: o, statfs: syscall.Statfs, addrs: hostAddrs, pending: map[string]chan statResult{}, warned: map[string]time.Time{}}
+	return &Collector{Options: o, statfs: syscall.Statfs, addrs: hostAddrs, pending: map[string]chan statResult{}, recent: map[string][]peak{}, warned: map[string]time.Time{}}
 }
 
 func detect(host, fallback string) string {

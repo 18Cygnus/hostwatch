@@ -82,7 +82,7 @@ func hangInTheUpgrade(ctx context.Context, dir string) error {
 			return err
 		}
 		data, err := fs.ReadFile(migrations.FS, path)
-		if strings.HasPrefix(path, "metrics/0002_") {
+		if strings.HasPrefix(path, "metrics/0003_") {
 			data = append(data, "SELECT hang();\n"...)
 		}
 		upgrade[path] = &fstest.MapFile{Data: data}

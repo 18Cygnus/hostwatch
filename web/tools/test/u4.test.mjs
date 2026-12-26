@@ -46,7 +46,7 @@ test('FR_INC_07 U4_1 the inbox, the badge and the story follow incidents as they
   assert.equal(a.badge(), '1');
   assert.equal(a.text('#mnav .mbadge'), '1');
   assert.deepEqual([a.tab('open'), a.tab('ack'), a.tab('resolved')], ['1', '0', '0']);
-  assert.match(a.text('.story .kicker'), /Critical.*Opened \d\d:\d\d \S+ · 7 min ago/);
+  assert.match(a.text('.story .kicker'), /Critical.*Opened (\d{1,2} \w{3}( \d{4})?, )?\d\d:\d\d \S+ · 7 min ago/);
   assert.match(a.text('.story .lede'), /above 90% used/);
   assert.match(a.text('.story .facts'), /Host\s*web-1.*Address\s*10\.0\.0\.1.*Where\s*Jakarta · Acme.*Alert rule\s*Edit rule/);
   assert.match(a.text('.story .tl'), /above 90% used/);
@@ -243,6 +243,24 @@ test('FR_INC_04 FR_INC_05 U4_4 an incident whose host, check and rule are gone r
   assert.match(a.text('.actbar .who'), /Closed because the check was deleted/);
   assert.equal(a.text('.inbox .inc .h'), 'shop');
   assert.doesNotMatch(a.text('#view'), /undefined|null|NaN/);
+});
+
+test('FR_INC_05 L10_6 an alert of a disk that was gone for a day says why it closed', async (t) => {
+  const said = '/data has not been reported for 24 hours, so this alert is closed. If it comes back full, you get a new one.';
+  const disk = incident('disk', { title: 'web disk /data at 96%', status: 'resolved', resolve_reason: 'out_of_scope', resolved_at: at(-1000), lede: said });
+  const a = await open(t, { incidents: [disk], hash: '#/incidents/inc_disk' });
+  await a.story('web disk /data at 96%');
+  assert.match(a.text('.story'), /\/data has not been reported for 24 hours/);
+  assert.match(a.text('.actbar .who'), /Closed because the disk was not reported for 24 hours/);
+});
+
+test('FR_INC_05 L10_7 a disk that stopped filling is not said on screen to have recovered', async (t) => {
+  const disk = incident('full', { title: 'web disk /data is filling up', status: 'resolved', resolve_reason: 'recovered', resolved_at: at(-1000),
+    rule: { id: 'rul_1', name: 'Disk will fill', kind: 'disk_forecast' }, metric_key: 'disk' });
+  const a = await open(t, { incidents: [disk], hash: '#/incidents/inc_full' });
+  await a.story('web disk /data is filling up');
+  assert.match(a.text('.actbar .who'), /Closed because the disk is no longer filling up/);
+  assert.doesNotMatch(a.text('.actbar .who'), /Recovered/);
 });
 
 test('FR_INC_05 U4_4 a standalone check has no host, and a scope keeps it readable', async (t) => {

@@ -14,6 +14,7 @@ import (
 )
 
 func TestFR_ALERT_06_L8_8_TheMessageNamesTheMountAndAReminderDropsTheOldEstimate(t *testing.T) {
+	oneGoroutine(t)
 	t.Parallel()
 	w := newWorld(t)
 	w.only("disk_will_fill")
@@ -39,7 +40,7 @@ func TestFR_ALERT_06_L8_8_TheMessageNamesTheMountAndAReminderDropsTheOldEstimate
 		"repeat": `"detail":"Mount: /var"`,
 	} {
 		payload := w.metricColumn("SELECT payload_json FROM notification_outbox WHERE kind = ?", kind)
-		if len(payload) != 1 || !strings.Contains(payload[0], `"title":"web disk is filling up"`) || !strings.Contains(payload[0], detail) {
+		if len(payload) != 1 || !strings.Contains(payload[0], `"title":"web disk /var is filling up"`) || !strings.Contains(payload[0], detail) {
 			t.Error(kind, payload)
 		}
 	}

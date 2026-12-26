@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/ids"
@@ -20,20 +21,33 @@ const (
 
 const staleReading = 10 * time.Minute
 
+const (
+	RemovedOnPurpose  = "If you removed it on purpose, press Mark resolved."
+	closedForGoneDisk = "(i.resolve_reason IS 'out_of_scope' AND i.lede LIKE '%" + ClosedUnreported + "')"
+	mountOfKey        = "substr(i.dedup_key, nullif(instr(i.dedup_key, '|mount:'), 0) + 7)"
+	mountLimit        = 40
+)
+
 const troubleColumns = `i.title, coalesce(i.host_name, ''), coalesce(i.check_name, ''), coalesce(i.metric_key, ''), i.rule_kind,
 	coalesce(i.note, ''), coalesce((SELECT max(ts) FROM incident_events WHERE incident_id = i.id AND type = 'reopened' AND i.reopened_count > 0), i.opened_at),
 	coalesce((SELECT meta_json ->> 'since' FROM incident_events WHERE incident_id = i.id AND type = 'opened' AND i.reopened_count = 0), 0),
-	(SELECT CASE i.metric_key WHEN 'cpu' THEN cpu_pct WHEN 'disk' THEN disk_used_pct ELSE mem_avail_pct END FROM metrics.host_samples
-		WHERE i.rule_kind = 'metric_threshold' AND host_id = i.host_id AND ts BETWEEN ?1 AND ?1 + 1200 ORDER BY ts DESC LIMIT 1)`
+	iif(` + mountOfKey + ` IS NULL,
+		(SELECT CASE i.metric_key WHEN 'cpu' THEN cpu_pct WHEN 'disk' THEN disk_used_pct ELSE mem_avail_pct END FROM metrics.host_samples
+			WHERE i.rule_kind = 'metric_threshold' AND host_id = i.host_id AND ts BETWEEN ?1 AND ?1 + 1200 ORDER BY ts DESC LIMIT 1),
+		(SELECT used_pct FROM metrics.host_disks_1m WHERE i.rule_kind = 'metric_threshold' AND host_id = i.host_id
+			AND mount = ` + mountOfKey + ` AND ts BETWEEN ?1 AND ?1 + 1200 ORDER BY ts DESC LIMIT 1)),
+	coalesce(` + mountOfKey + `, ''), iif(` + closedForGoneDisk + `, i.lede, ''),
+	coalesce((SELECT text FROM incident_events WHERE i.rule_kind = 'disk_forecast' AND i.resolve_reason IS 'recovered' AND incident_id = i.id
+		AND type = 'recovered' ORDER BY rowid DESC LIMIT 1), '')`
 
 type Trouble struct {
-	Title, HostName, CheckName, Metric, Kind, Note string
-	Since, Began                                   int64
-	Reading                                        *float64
+	Title, HostName, CheckName, Metric, Kind, Note, Mount, Gone, Eased string
+	Since, Began                                                       int64
+	Reading                                                            *float64
 }
 
 func (t *Trouble) columns() []any {
-	return []any{&t.Title, &t.HostName, &t.CheckName, &t.Metric, &t.Kind, &t.Note, &t.Since, &t.Began, &t.Reading}
+	return []any{&t.Title, &t.HostName, &t.CheckName, &t.Metric, &t.Kind, &t.Note, &t.Since, &t.Began, &t.Reading, &t.Mount, &t.Gone, &t.Eased}
 }
 
 var nouns = map[string]string{"cpu": "CPU", "disk": "disk", "mem_available": "memory", "tls_days_left": "certificate"}
@@ -41,7 +55,12 @@ var nouns = map[string]string{"cpu": "CPU", "disk": "disk", "mem_available": "me
 func (t Trouble) Headline(over bool) string {
 	noun := nouns[t.Metric]
 	named := cmp.Or(t.CheckName, t.HostName) + " " + noun
+	if t.Mount != "" {
+		named += " " + ShortMount(t.Mount)
+	}
 	switch {
+	case over && t.Eased != "":
+		return named + " is no longer filling up"
 	case noun == "" || !over && t.Kind != "metric_threshold":
 		return t.Title
 	case over || t.Reading == nil:
@@ -52,6 +71,25 @@ func (t Trouble) Headline(over bool) string {
 		return t.HostName + " has " + value + " memory available"
 	}
 	return named + " at " + value
+}
+
+func ShortMount(mount string) string {
+	if kept := []rune(mount); len(kept) > mountLimit {
+		return "…" + string(kept[len(kept)-mountLimit+1:])
+	}
+	return mount
+}
+
+func (t Trouble) StillTrue(detail string) string {
+	counted := strings.LastIndex(detail, ", ")
+	switch {
+	case strings.HasSuffix(detail, RemovedOnPurpose):
+	case t.Kind == "disk_forecast":
+		return t.Note
+	case t.Metric != "disk" && counted >= 0:
+		return detail[:counted] + "."
+	}
+	return detail
 }
 
 type Subject struct {
@@ -139,8 +177,7 @@ func Notifiables(ctx context.Context, tx *sqlitex.Tx, now time.Time, recoveredAf
 	rows, err := tx.QueryContext(ctx, `SELECT i.id, i.status, i.severity, coalesce(r.urgency, i.urgency), coalesce(i.host_id, ''),
 			i.runbook_snapshot, i.check_id, i.threshold, i.observed_value,
 			coalesce(i.resolved_at, 0), coalesce(i.last_notified_at, 0), coalesce(i.held_since, 0), i.next_repeat_at,
-			CASE i.rule_kind WHEN 'check_failing' THEN i.lede WHEN 'disk_forecast' THEN i.lede
-				WHEN 'backup_stale' THEN iif(i.metric_key = 's3_copy_age', i.lede, '') ELSE '' END,
+			iif(i.rule_kind IN ('check_failing', 'disk_forecast') OR i.metric_key IN ('disk', 's3_copy_age'), i.lede, ''),
 			coalesce(iif(r.remind_every_seconds > 0, max(r.remind_every_seconds, ?3), 0), 0), coalesce(r.notify_on_clear, 0),
 			i.reopened_count = 0 AND i.notify_count = 0 AND i.held_since IS NULL AND NOT EXISTS (SELECT 1 FROM incident_events e
 				WHERE e.incident_id = i.id AND (e.type IN ('notified', 'repeated') OR (e.type = 'notification_failed' OR e.text = ?4)
@@ -153,7 +190,7 @@ func Notifiables(ctx context.Context, tx *sqlitex.Tx, now time.Time, recoveredAf
 				WHERE incident_id = i.id AND type IN ('notified', 'repeated') AND channel_id IS NOT NULL), `+troubleColumns+`
 		FROM incidents i LEFT JOIN alert_rules r ON r.id = i.rule_id
 		WHERE i.urgency <> 'log' AND (i.status IN ('open', 'ack')
-			OR i.status = 'resolved' AND i.resolve_reason = 'recovered' AND i.notify_count > 0 AND i.resolved_at > ?2
+			OR i.status = 'resolved' AND (i.resolve_reason = 'recovered' OR `+closedForGoneDisk+`) AND i.notify_count > 0 AND i.resolved_at > ?2
 			OR i.status = 'resolved' AND i.held_since IS NOT NULL)
 		ORDER BY i.opened_at, i.id`, now.Add(-staleReading).Unix(), recoveredAfter, MinRemindSeconds, NoChannel)
 	if err != nil {

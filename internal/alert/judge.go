@@ -3,11 +3,14 @@ package alert
 import (
 	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/proto"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
@@ -21,14 +24,20 @@ const (
 	calm
 )
 
+const (
+	mountKey  = "|mount:"
+	goneAfter = 10 * time.Minute
+)
+
 var urgencies = []string{"wake", "today", "log"}
 
 func rank(urgency string) int { return slices.Index(urgencies, urgency) }
 
 type subject struct {
-	kind, id string
-	host     *readmodel.EngineHost
-	check    *readmodel.EngineCheck
+	kind, id, mount string
+	host            *readmodel.EngineHost
+	check           *readmodel.EngineCheck
+	disk            *proto.Disk
 }
 
 func (s subject) hostID() string {
@@ -56,6 +65,8 @@ func (s subject) key(rule string) string {
 		return rule + "|hub|copy:" + s3Copy
 	case s.kind == "hub":
 		return rule + "|hub"
+	case s.mount != "":
+		return rule + "|" + s.kind + ":" + s.id + mountKey + s.mount
 	}
 	return rule + "|" + s.kind + ":" + s.id
 }
@@ -101,7 +112,7 @@ func subjects(r Rule, v readmodel.EngineView) (out []subject) {
 	case *CheckFailingParams, *CertExpiryParams:
 		for i := range v.Checks {
 			if c := &v.Checks[i]; !c.Paused && (r.Kind != string(CertExpiry) || c.HTTPS) {
-				out = append(out, subject{"check", c.ID, hosts[c.HostID], c})
+				out = append(out, subject{kind: "check", id: c.ID, host: hosts[c.HostID], check: c})
 			}
 		}
 	default:
@@ -112,6 +123,38 @@ func subjects(r Rule, v readmodel.EngineView) (out []subject) {
 		}
 	}
 	return slices.DeleteFunc(out, func(s subject) bool { return !covers(r, s) })
+}
+
+func perDisk(r Rule) bool { return seriesOf(r).key == "disk" }
+
+func (e *Engine) eachDisk(r Rule, v readmodel.EngineView, hosts []subject) (out []subject) {
+	for _, s := range hosts {
+		mounts, prefix := map[string]*proto.Disk{}, s.key(r.ID)+mountKey
+		if s.host.Latest != nil {
+			for _, d := range e.hosts[s.id].disks {
+				mounts[d.Mount] = &d
+			}
+		}
+		for _, i := range v.Incidents {
+			if mount, ok := strings.CutPrefix(i.Key, prefix); ok && mounts[mount] == nil {
+				mounts[mount] = nil
+			}
+		}
+		if len(mounts) == 0 {
+			out = append(out, s)
+		}
+		for _, mount := range slices.Sorted(maps.Keys(mounts)) {
+			one := s
+			one.mount, one.disk = mount, mounts[mount]
+			if one.disk != nil {
+				host, latest, used := *s.host, *s.host.Latest, storemetrics.UsedPct(one.disk)
+				latest.DiskUsedPct, host.Latest = &used, &latest
+				one.host = &host
+			}
+			out = append(out, one)
+		}
+	}
+	return out
 }
 
 func Unjudged(ctx context.Context, tx *sqlitex.Tx, i storeconfig.Incident) (why string, err error) {
@@ -143,7 +186,8 @@ func unjudged(rules []Rule, v readmodel.EngineView, i storeconfig.Incident) stri
 	if r.Kind == string(MetricThreshold) && seriesOf(r).key != i.Metric {
 		return "The alert rule now watches another metric."
 	}
-	if slices.ContainsFunc(subjects(r, v), func(s subject) bool { return s.key(r.ID) == i.Key }) {
+	whole, _, _ := strings.Cut(i.Key, mountKey)
+	if slices.ContainsFunc(subjects(r, v), func(s subject) bool { return s.key(r.ID) == whole }) {
 		return ""
 	}
 	switch p := r.Params.(type) {
@@ -238,7 +282,7 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, active *readmodel.
 		}
 		return between, nil
 	case *MetricThresholdParams:
-		if !e.online(s.host, p.now) || s.host.Latest == nil || params.value(s.host.Latest) == nil {
+		if !e.online(s.host, p.now) || params.Metric == "disk" && s.disk == nil || s.host.Latest == nil || params.value(s.host.Latest) == nil {
 			return noData, nil
 		}
 		value, high := params.Breach(s.host.Latest)
@@ -250,16 +294,13 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, active *readmodel.
 		}
 		return between, &value
 	case *DiskForecastParams:
-		if !e.online(s.host, p.now) {
+		fill, known := e.fills(s.id)[s.mount]
+		if !e.online(s.host, p.now) || s.disk == nil || !known {
 			return noData, nil
 		}
-		held := ""
-		if active != nil {
-			held = strings.TrimPrefix(active.Note, mountNote)
-		}
-		v, fill := params.judge(e.fills(s.id), held)
+		fill.read(s.disk)
 		m.fill = fill
-		return v, &fill.UsedPct
+		return params.judge(fill, m.raised), &m.fill.UsedPct
 	case *CheckFailingParams:
 		switch {
 		case !s.check.Ran:
@@ -348,9 +389,17 @@ func (e *Engine) judgeRule(p *pass, r Rule) {
 		}
 		return
 	}
-	for _, s := range subjects(r, p.view) {
+	judged := subjects(r, p.view)
+	if perDisk(r) {
+		judged = e.eachDisk(r, p.view, slices.DeleteFunc(judged, func(s subject) bool { return !p.includes(s.id, false) }))
+	}
+	for _, s := range judged {
 		p.covered[s.key(r.ID)] = seriesOf(r).key
 		if _, offline := r.Params.(*HostOfflineParams); offline && !eligible(p.view, s.host) || !p.includes(s.hostID(), s.check != nil) {
+			continue
+		}
+		if s.mount != "" && s.disk == nil && !p.active(s.key(r.ID)) {
+			delete(e.pairs, pairKey{r.ID, s.id, s.mount})
 			continue
 		}
 		if err := e.judgePair(p, r, s); err != nil {
@@ -360,7 +409,7 @@ func (e *Engine) judgeRule(p *pass, r Rule) {
 }
 
 func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
-	key, dedup := pairKey{r.ID, s.id}, s.key(r.ID)
+	key, dedup := pairKey{r.ID, s.id, s.mount}, s.key(r.ID)
 	var active, latched, holder *readmodel.EngineIncident
 	held := false
 	for i := range p.view.Incidents {
@@ -406,6 +455,7 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 		}
 	}
 	m.dedup, m.host, m.check = dedup, s.hostID(), s.check != nil
+	m.raised = active != nil || latched != nil
 	v, observed := e.verdict(p, r, s, &m, active)
 	if v == breach && !m.breach.on {
 		m.breachEval = e.eval
@@ -415,6 +465,11 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 	m.judged = p.now
 	if active != nil {
 		e.judged(active.ID, e.confirms(p, r, s, v), p.wall)
+		if s.mount != "" {
+			if err := e.restate(p, key, s, &m, *active); err != nil {
+				return err
+			}
+		}
 	}
 	holdFor, recoverFor := periods(r)
 	heard := !awaits || online && e.hosts[s.host.ID].eval > m.breachEval
@@ -433,6 +488,12 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 			said := "Recovered. The alert was open for " + lasted
 			if reopened == 0 && active.Began > 0 {
 				said = "Recovered after " + lasted
+			}
+			if r.Kind == string(DiskForecast) {
+				said, err = e.eased(p, s, m.fill.UsedPct)
+			}
+			if err != nil {
+				return err
 			}
 			err = e.close(p, key, active.ID, "recovered", "recovered", said)
 		}
@@ -476,4 +537,49 @@ func (e *Engine) holdBack(p *pass, key pairKey, holder readmodel.EngineIncident,
 		e.send("incident.changed", IncidentChanged{holder.ID, "updated", holder.Status, holder.Severity, &holder.HostID, nil})
 	}
 	return err
+}
+
+func (p *pass) active(key string) bool {
+	return slices.ContainsFunc(p.view.Incidents, func(i readmodel.EngineIncident) bool { return i.Key == key && i.Status != "resolved" })
+}
+
+func (e *Engine) restate(p *pass, key pairKey, s subject, m *pair, i readmodel.EngineIncident) error {
+	m.gone.mark(s.disk == nil && s.host.Latest != nil && e.online(s.host, p.now), p.now)
+	gone := strings.HasSuffix(i.Lede, storeconfig.RemovedOnPurpose)
+	lede, line := "", s.mount+" on "+s.name()
+	switch {
+	case s.disk != nil && gone:
+		line += " is reported again."
+	case !gone && m.gone.lasted(p.now, goneAfter):
+		line += " is no longer reported."
+		lede = line
+		if fill, known := e.fills(s.id)[s.mount]; known {
+			lede += " It was " + rounded(fill.UsedPct) + " used at the last report."
+		}
+		lede += " " + storeconfig.RemovedOnPurpose
+	default:
+		return nil
+	}
+	var restated bool
+	err := e.write(p.ctx, key, func(tx *sqlitex.Tx) (err error) {
+		restated, err = storeconfig.RestateDisk(p.ctx, tx, i.ID, lede, line, p.wall)
+		return err
+	})
+	if err == nil && restated {
+		e.send("incident.changed", IncidentChanged{i.ID, "updated", i.Status, i.Severity, &i.HostID, nil})
+	}
+	return err
+}
+
+func (e *Engine) eased(p *pass, s subject, used float64) (string, error) {
+	said := "It is " + rounded(used) + " used and no longer filling up."
+	var open string
+	err := e.db.Hostwatch.Reader.Do(p.ctx, func(tx *sqlitex.Tx) (err error) {
+		open, err = storeconfig.OpenAlmostFull(p.ctx, tx, s.id, s.mount)
+		return err
+	})
+	if open != "" {
+		said += " " + open + " is still open for it."
+	}
+	return said, err
 }

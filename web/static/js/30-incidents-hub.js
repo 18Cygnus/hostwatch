@@ -132,8 +132,10 @@ const RECOVERED = {
   check_failing: i => i.check && `${i.check.name} passed again`,
   metric_threshold: i => METRIC_WORDS[i.metric_key] && `${METRIC_WORDS[i.metric_key]} came back within its limit`,
 };
-const closedText = i => i.resolve_reason === 'recovered' ? `Recovered: ${RECOVERED[i.rule.kind]?.(i) || 'the alert condition no longer held'}.`
+const closedText = i => i.resolve_reason === 'recovered' && i.rule.kind === 'disk_forecast' ? 'Closed because the disk is no longer filling up.'
+  : i.resolve_reason === 'recovered' ? `Recovered: ${RECOVERED[i.rule.kind]?.(i) || 'the alert condition no longer held'}.`
   : i.resolve_reason === 'manual' ? `Resolved by ${i.resolved_by?.display_name ?? 'hand'}.`
+  : i.resolve_reason === 'out_of_scope' && i.lede?.endsWith('so this alert is closed. If it comes back full, you get a new one.') ? 'Closed because the disk was not reported for 24 hours.'
   : CLOSED_BY[i.resolve_reason] ? `Closed because ${CLOSED_BY[i.resolve_reason]}.` : 'Closed.';
 
 function hubChartHTML(chart, incident){

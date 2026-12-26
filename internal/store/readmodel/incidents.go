@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json/jsontext"
+	"slices"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -18,7 +19,7 @@ const (
 )
 
 const incidentHost = `coalesce(i.host_id, iif(i.subject_type = 'host' AND instr(i.dedup_key, '|host:') > 0,
-	substr(i.dedup_key, instr(i.dedup_key, '|host:') + 6)))`
+	substr(i.dedup_key, instr(i.dedup_key, '|host:') + 6, 30)))`
 
 const incidentCheck = `coalesce(i.check_id, iif(i.subject_type = 'check' AND instr(i.dedup_key, '|check:') > 0,
 	substr(i.dedup_key, instr(i.dedup_key, '|check:') + 7)))`
@@ -165,12 +166,13 @@ type Chart struct {
 var chartColumns = map[string]string{"cpu": "cpu_pct", "disk": "disk_used_pct", "mem_available": "mem_avail_pct", "heartbeat": "samples"}
 
 func IncidentChart(ctx context.Context, tx *sqlitex.Tx, now time.Time, incidentID string) (*Chart, error) {
-	var metric, host, check string
+	var metric, host, check, mount string
 	var since, sampleHours int64
 	c := &Chart{StepSeconds: chartStep, Values: make([]*float64, chartPoints)}
 	if err := tx.QueryRowContext(ctx, `SELECT coalesce(i.metric_key, ''), coalesce(i.host_id, ''), coalesce(i.check_id, ''), i.metric_label, i.note,
-			i.threshold, coalesce(`+reopenedAt+`, i.opened_at), h.retention_samples_hours FROM incidents i, hub_settings h WHERE i.id = ?`, incidentID).
-		Scan(&metric, &host, &check, &c.MetricLabel, &c.Note, &c.Threshold, &since, &sampleHours); err != nil {
+			i.threshold, coalesce(`+reopenedAt+`, i.opened_at), h.retention_samples_hours,
+			coalesce(substr(i.dedup_key, nullif(instr(i.dedup_key, '|mount:'), 0) + 7), '') FROM incidents i, hub_settings h WHERE i.id = ?`, incidentID).
+		Scan(&metric, &host, &check, &c.MetricLabel, &c.Note, &c.Threshold, &since, &sampleHours, &mount); err != nil {
 		return nil, err
 	}
 	end := min(now.Unix(), since+chartAfter)
@@ -180,7 +182,24 @@ func IncidentChart(ctx context.Context, tx *sqlitex.Tx, now time.Time, incidentI
 		c.Buckets = append(c.Buckets, time.Unix(from+i*chartStep, 0).UTC())
 	}
 	var err error
-	switch column := chartColumns[metric]; {
+	buckets := func(query string, args ...any) error {
+		return each(ctx, tx, func(rows *sql.Rows) error {
+			var bucket int
+			var value sql.Null[float64]
+			err := rows.Scan(&bucket, &value)
+			c.Values[bucket] = finite(value)
+			return err
+		}, query, args...)
+	}
+	column := chartColumns[metric]
+	if metric == "disk" && mount != "" {
+		if err = buckets(`SELECT (ts - ?3) / ?4, avg(used_pct) FROM metrics.host_disks_1m WHERE host_id = ?1 AND mount = ?2 AND ts >= ?3 AND ts < ?5 GROUP BY 1`,
+			host, mount, from, chartStep, from+chartPoints*chartStep); err != nil || slices.ContainsFunc(c.Values, func(v *float64) bool { return v != nil }) {
+			return c, err
+		}
+		c.MetricLabel = new("Fullest disk used %")
+	}
+	switch {
 	case column != "" && host != "":
 		source := Samples
 		if from < now.Unix()-sampleHours*3600 {
@@ -194,13 +213,7 @@ func IncidentChart(ctx context.Context, tx *sqlitex.Tx, now time.Time, incidentI
 			}
 		}
 	case metric == "check_latency_ms" && check != "":
-		err = each(ctx, tx, func(rows *sql.Rows) error {
-			var bucket int
-			var latency sql.Null[float64]
-			err := rows.Scan(&bucket, &latency)
-			c.Values[bucket] = finite(latency)
-			return err
-		}, `SELECT (ts - ?2) / ?3, avg(iif(ok, latency_ms, NULL)) FROM check_results WHERE check_id = ?1 AND probe = 'hub' AND ts >= ?2 AND ts < ?4 GROUP BY 1`,
+		err = buckets(`SELECT (ts - ?2) / ?3, avg(iif(ok, latency_ms, NULL)) FROM check_results WHERE check_id = ?1 AND probe = 'hub' AND ts >= ?2 AND ts < ?4 GROUP BY 1`,
 			check, from, chartStep, from+chartPoints*chartStep)
 	}
 	for _, v := range c.Values {

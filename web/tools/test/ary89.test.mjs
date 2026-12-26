@@ -271,7 +271,7 @@ for (const [kind, more, text] of [
   ['metric_threshold', { metric_key: 'cpu' }, 'Recovered: CPU came back within its limit.'],
   ['metric_threshold', { metric_key: null }, 'Recovered: the alert condition no longer held.'],
   ['cert_expiry', { metric_key: null }, 'Recovered: the alert condition no longer held.'],
-  ['disk_forecast', { metric_key: 'disk' }, 'Recovered: the alert condition no longer held.'],
+  ['disk_forecast', { metric_key: 'disk' }, 'Closed because the disk is no longer filling up.'],
   ['something_new', {}, 'Recovered: the alert condition no longer held.'],
 ]) {
   test(`FR_INC_02 Z2 A2 a recovered ${kind} incident says what shows it (${text.slice(0, 40)})`, async (t) => {
