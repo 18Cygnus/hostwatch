@@ -253,3 +253,20 @@ function sendProblem(error, kind) {
   }[code] ?? 'The message was not sent.';
   return status ? `${said} (HTTP ${status})` : said;
 }
+
+/** @param {string} error */
+function heartbeatProblem(error) {
+  const [, code = error, status] = /^(\w+)(?: \((\d+)\))?$/.exec(error) ?? [];
+  if (code === 'blocked_target') return 'The hub does not connect to this address. Save a public URL, or allow private addresses in the hub settings.';
+  /** @type {Record<string, string>} */
+  const said = {
+    dns_failed: 'the server name could not be looked up',
+    connect_failed: status ? 'the answer made no sense' : 'could not connect',
+    timeout: 'no answer within 10 seconds',
+    tls_failed: 'the secure connection failed',
+    http_3xx: 'the address redirects elsewhere',
+    http_4xx: status === '429' ? 'the service is getting too many calls' : status === '408' ? 'the service timed out' : 'the service refused it',
+    http_5xx: 'the service had an error',
+  };
+  return `The last call failed: ${said[code] ?? 'it did not go through'}${status ? ` (HTTP ${status})` : ''}. Check the URL and the outbound network of the hub.`;
+}

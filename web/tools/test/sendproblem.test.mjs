@@ -19,3 +19,13 @@ test('FR_NOTIF_09 the Channels page says each delivery error in the words of the
     }
   }
 });
+
+test('FR_HUB_05 the heartbeat banner says each error in the words of the timeline', () => {
+  for (const { error, said } of table) {
+    const shown = vm.runInContext(`heartbeatProblem(${JSON.stringify(error)})`, context);
+    const expected = error === 'blocked_target'
+      ? 'The hub does not connect to this address. Save a public URL, or allow private addresses in the hub settings.'
+      : `The last call failed: ${error === 'mystery' ? 'it did not go through' : said.replace('messages', 'calls')}. Check the URL and the outbound network of the hub.`;
+    assert.equal(shown, expected, error);
+  }
+});
