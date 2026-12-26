@@ -39,6 +39,7 @@ function closeModal({instant = false, focus = null} = {}){
   pendingFocus = focus || focusKey(back);   // a render right after Save rebuilds the trigger; focus lands on its new copy
   placeToasts();
 }
+const closeForNavigation = () => { if (modalOpen() && !document.getElementById('modal-scrim').dataset.hold) closeModal({instant: true}); };
 function trapTab(e, root = document.querySelector('#modal-scrim .modal')){
   const f = [...root.querySelectorAll(':is(button,input,textarea,summary,[tabindex]):not([tabindex="-1"]):not(:disabled)')].filter(x => x.offsetParent);
   if (!f.length) return;

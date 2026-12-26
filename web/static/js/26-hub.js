@@ -28,8 +28,9 @@ function pageData(){
       return {series, events, checks};
     }};
 }
+const alertsShown = () => S.route === 'alerts' ? JSON.stringify([STORE.state.screen?.data, STORE.state.screen?.error?.message]) : '';
 const picksText = () => { const s = getSelection(); return !s.isCollapsed && document.getElementById('view').contains(s.anchorNode); };
-let reloading = 0, painted = '', paintedPhase = '', paintedScreen = null;
+let reloading = 0, painted = '', paintedPhase = '', paintedScreen = null, paintedData = '';
 function paintStore(){
   const s = STORE.state, zone = s.settings?.timezone ?? 'UTC', hubNow = () => Date.now() + s.offset;
   ZONE = zoneName(zone);
@@ -37,7 +38,7 @@ function paintStore(){
   NOTICE = s.phase === 'failed' || !s.hosts.size && !['alerts', 'uptime', 'backups'].includes(S.route) ? s.error?.message ?? '' : '';
   CAN_WRITE = s.me?.permissions.can_write ?? false;
   HUB_VERSION = s.hub?.version ?? '';
-  AL.quiet = !!s.settings?.quiet_enabled;
+  AL.quiet = AL.quietWant ?? !!s.settings?.quiet_enabled;
   ONBOARDING = CAN_WRITE && !s.me?.user.onboarding_dismissed_at ? s.hub?.onboarding ?? null : null;
   stepsSeen &&= !!s.me;
   const openHost = currentOpenHost(), deleted = openHost && s.phase === 'ready' && !s.hosts.has(openHost) ? nameOf(openHost) : '';
@@ -49,8 +50,10 @@ function paintStore(){
   paintBackups(s);
   Object.assign(TEAM, s.me ? teamOf(s.me.user) : {name: '', oncall: '', role: '', initials: ''});
   Object.assign(LIVE, {state: s.connection, attempt: STORE.stream.attempt, dataAt: s.freshAt && wallTime(s.freshAt + s.offset, zone), retryAt: STORE.stream.retryAt && appNow() + STORE.stream.retryAt - Date.now()});
-  const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role, JSON.stringify(ONBOARDING), openIncidents(), s.hub?.backup?.stale, JSON.stringify([...INC, ...s.incidents?.items ?? []].map(i => [i.id, i.status, i.title, i.subject])), s.error?.message].join('|');
+  const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role, JSON.stringify(ONBOARDING), openIncidents(), s.hub?.backup?.stale, JSON.stringify([...INC, ...s.incidents?.items ?? []].map(i => [i.id, i.status, i.title, i.subject, i.held?.until])), s.error?.message,
+    JSON.stringify([mutedNow().map(c => [c.silence?.id ?? c.window.id, c.until, c.what]), s.mutes?.windows, s.settings, S.route === 'alerts' && [heartbeatState().set, heartbeatState().bad, s.hub?.heartbeat?.skipped_reason, s.hub?.heartbeat?.last_error], mutesUnread(), S.route === 'incidents' && HUB_INC?.detail?.incident && incidentHeldText(HUB_INC.detail)])].join('|');
   const same = frame === painted && !deleted;
+  if (same && s.screen !== paintedScreen && paintedData && paintedData === alertsShown()){ paintedScreen = s.screen; paintGuards(); }
   if (same && (s.screen === paintedScreen || picksText())){ syncStatusBar(); paintLive(); return; }
   if (same && !held && patchBackups()){ paintedScreen = s.screen; syncStatusBar(); return; }
   painted = frame;
@@ -58,6 +61,7 @@ function paintStore(){
   deleted && S.route === 'overview' || s.phase === 'ready' && paintedPhase !== 'ready' ? route() : render();
   paintedPhase = s.phase;
   paintedScreen = s.screen;
+  paintedData = alertsShown();
 }
 function reloadWhenClosed(){
   clearTimeout(reloading);

@@ -34,7 +34,7 @@ test('FR_UI_01 U2_8 a release build shows the hub and hides what has no backend 
   assert.doesNotMatch(app.document.body.textContent, /Logs|Data state|Pause live|State:/);
   assert.equal(app.document.querySelector('[data-arg=logs], [data-act=setstate], [data-act=cyclestate]'), null);
   const commands = await palette(app);
-  assert.doesNotMatch(commands, /Quiet hours|Simulate|live metric|Logs/i);
+  assert.doesNotMatch(commands, /Simulate|live metric|Logs/i);
   assert.match(commands, /Add host.*web-1/s);
   assert.match(commands, /Switch to/);
   app.run('closeCmdk(); openMobileSheet()');

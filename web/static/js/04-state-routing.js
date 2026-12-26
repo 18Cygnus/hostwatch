@@ -4,10 +4,6 @@ const LAST = {overview:'#/overview', incidents:'#/incidents', uptime:'#/uptime',
 const PENDING = new Set([
   'logs',
   's3',
-  'mute',
-  'maintenance',
-  'quiet',
-  'heartbeat',
   'logrule',
 ]);
 const offers = k => !PENDING.has(k) && (k !== 'backups' || CAN_WRITE && !DEMO);
@@ -67,7 +63,8 @@ function route(){
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   const r = parts.join('/') === 'settings/backups' && !DEMO ? 'backups' : parts[0] || 'overview';
   const prevHost = S.host, prevRoute = S.route;
-  if (modalOpen()) closeModal({instant: true});   // Back/Forward or a link: the page under it is about to change (B13)
+  closeForNavigation();
+  AL.menu = false;
   S.route = ['overview','incidents','logs','uptime','alerts','settings','backups'].includes(r) && !PENDING.has(r) ? r : 'overview';
   if (prevRoute === 'backups' && S.route !== 'backups') leaveBackups();
   if (S.route === 'overview'){
@@ -86,7 +83,7 @@ function route(){
   if (enterUp) U.drawer = !!history.state?.drawer;
   enterLogs = S.route === 'logs' && prevRoute !== 'logs';
   enterAl = S.route === 'alerts' && prevRoute !== 'alerts';
-  if (enterAl){ U.drawer = !!history.state?.drawer; AL.menu = false; }
+  if (enterAl) U.drawer = !!history.state?.drawer;
   if (S.route === 'uptime'){ if (parts[1] && (!DEMO || cById(parts[1]))) S.check = parts[1]; LAST.uptime = '#/uptime' + (S.check ? '/' + S.check : ''); }
   if (S.route === 'alerts'){ if (parts[1] && (!DEMO || rById(parts[1]))){ if (!enterAl) AL.lastRule = null; AL.rule = parts[1]; } LAST.alerts = '#/alerts/' + AL.rule; }   // a rule picked under a filter is the one All comes back to (C20)
   if (S.route === 'incidents' && !DEMO) hubRouteIncident(parts[1]);
