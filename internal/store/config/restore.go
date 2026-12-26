@@ -24,7 +24,7 @@ type RestoredState struct {
 	Hosts, Sessions, EnrollmentTokens, APITokens int
 	Invites                                      int
 	GraceSeconds                                 int64
-	OldFolder                                    string
+	OldFolder, OldBucket                         string
 }
 
 func ApplyRestore(ctx context.Context, tx *sqlitex.Tx, r Restore) (s RestoredState, err error) {
@@ -53,6 +53,9 @@ func ApplyRestore(ctx context.Context, tx *sqlitex.Tx, r Restore) (s RestoredSta
 	}
 	if r.Outside != nil {
 		if s.OldFolder, err = forgetFoldersOutside(ctx, tx, r.Outside); err != nil {
+			return s, err
+		}
+		if s.OldBucket, err = switchS3Off(ctx, tx); err != nil {
 			return s, err
 		}
 	}
@@ -90,6 +93,18 @@ func ownBackupSucceeded(ctx context.Context, tx *sqlitex.Tx, r Restore) error {
 	}
 	_, err = tx.ExecContext(ctx, "UPDATE backup_settings SET last_success_at = max(coalesce(last_success_at, 0), ?)", r.BackupAt)
 	return err
+}
+
+func switchS3Off(ctx context.Context, tx *sqlitex.Tx) (old string, err error) {
+	if err := tx.QueryRowContext(ctx, "SELECT iif(s3_enabled, s3_bucket || ' at ' || s3_endpoint, '') FROM backup_settings").Scan(&old); err != nil {
+		return "", err
+	}
+	for _, statement := range []string{"UPDATE backup_settings SET s3_enabled = 0", "UPDATE backup_runs SET s3_key = NULL"} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return "", err
+		}
+	}
+	return old, nil
 }
 
 func forgetFoldersOutside(ctx context.Context, tx *sqlitex.Tx, isOutside func(string) bool) (old string, err error) {

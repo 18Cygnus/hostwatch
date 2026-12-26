@@ -17,25 +17,35 @@ import (
 	"unicode"
 
 	"github.com/18cygnus/hostwatch/internal/backup"
+	"github.com/18cygnus/hostwatch/internal/backup/s3"
 	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/netguard"
 	"github.com/18cygnus/hostwatch/internal/secrets"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
 const restoreUsage = `usage: hw restore --from FILE [--config-dir DIR] [--data-dir DIR] [--keep-api-tokens]
-                  [--keep-backup-folder] [--grace 10m]
+                  [--keep-backup-targets] [--grace 10m]
+       hw restore --from s3://BUCKET/KEY --s3-endpoint URL [--s3-region NAME]
+                  [--s3-virtual-host] [the options above]
 
 Puts a backup back into the data folder of a hub that is stopped. The database
 that is there is kept next to it as hostwatch.db.before-restore-<time>.
 
-  --from              the backup, a backup-....tar.gz file
+  --from              the backup: a backup-....tar.gz file, or s3://BUCKET/KEY
+  --s3-endpoint       the address of the S3 storage, such as http://nas.lan:9000.
+                      The keys come from the environment variables
+                      HOSTWATCH_S3_ACCESS_KEY and HOSTWATCH_S3_SECRET_KEY
+  --s3-region         the region of the storage, default us-east-1
+  --s3-virtual-host   put the bucket in the host name instead of the path
   --config-dir        the hub's config folder, default "/etc/hostwatch"
   --data-dir          the hub's data folder, default "/var/lib/hostwatch"
   --keep-api-tokens   leave API tokens working, they are revoked otherwise
-  --keep-backup-folder
-                      keep a backup folder outside the data folder. Only when the
-                      hub that used it is gone for good: two hubs in one folder
-                      delete each other's backups
+  --keep-backup-targets
+                      keep a backup folder outside the data folder and the copies
+                      to S3 as they were, both are dropped otherwise. Only when
+                      the hub that used them is gone for good: two hubs in one
+                      place delete each other's backups
   --grace             how long no host is reported offline and no reminder sent,
                       default is the hub's own setting, 10m unless it was changed
 `
@@ -43,11 +53,16 @@ that is there is kept next to it as hostwatch.db.before-restore-<time>.
 func restore(args []string, stdout, stderr io.Writer) int {
 	const command = "hw restore"
 	var from string
+	var bucket s3.Bucket
+	var virtualHost bool
 	options := backup.RestoreOptions{Clock: clock.Real{}, Lookup: os.LookupEnv}
 	cfg, code, ok := loadConfig(command, restoreUsage, args, stdout, stderr, func(f *flag.FlagSet) {
 		f.StringVar(&from, "from", "", "")
 		f.BoolVar(&options.KeepAPITokens, "keep-api-tokens", false, "")
-		f.BoolVar(&options.KeepBackupFolder, "keep-backup-folder", false, "")
+		f.BoolVar(&options.KeepBackupTargets, "keep-backup-targets", false, "")
+		f.StringVar(&bucket.Endpoint, "s3-endpoint", "", "")
+		f.StringVar(&bucket.Region, "s3-region", "", "")
+		f.BoolVar(&virtualHost, "s3-virtual-host", false, "")
 		f.Func("grace", "", func(value string) error {
 			grace, err := time.ParseDuration(value)
 			options.Grace = &grace
@@ -61,11 +76,21 @@ func restore(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, command+":", problem)
 		return exitUsage
 	}
+	location, remote := strings.CutPrefix(from, "s3://")
+	name, key, _ := strings.Cut(location, "/")
+	bucket.Name, bucket.PathStyle = name, !virtualHost
+	bucket.AccessKey, _ = os.LookupEnv("HOSTWATCH_S3_ACCESS_KEY")
+	bucket.SecretKey, _ = os.LookupEnv("HOSTWATCH_S3_SECRET_KEY")
+	_, endpointErr := s3.ParseEndpoint(bucket.Endpoint)
 	switch {
 	case from == "":
 		return usage("say which backup with --from FILE (see hw restore --help)")
-	case strings.HasPrefix(from, "s3://"):
-		return usage("this version cannot read from S3: download the archive from your bucket, then run hw restore --from with that file")
+	case remote && (name == "" || key == ""):
+		return usage("write the backup as --from s3://BUCKET/KEY")
+	case remote && endpointErr != nil:
+		return usage("say where the storage is with --s3-endpoint http://HOST:PORT or https://HOST")
+	case remote && (bucket.AccessKey == "" || bucket.SecretKey == ""):
+		return usage("set HOSTWATCH_S3_ACCESS_KEY and HOSTWATCH_S3_SECRET_KEY")
 	case options.Grace != nil && (*options.Grace < 0 || *options.Grace > 24*time.Hour):
 		return usage("--grace must be from 0 to 24h")
 	}
@@ -81,6 +106,10 @@ func restore(args []string, stdout, stderr io.Writer) int {
 		return fail(fmt.Errorf("the config folder %s does not exist: check --config-dir", cfg.ConfigDir))
 	}
 	options.Archive, options.ConfigDir, options.DataDir = from, cfg.ConfigDir, cfg.DataDir
+	if remote {
+		bucket.Client, bucket.Clock = restoreGuard(), options.Clock
+		options.Fetch = backup.Download(bucket, key)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	restored, err := backup.Restore(ctx, options)
@@ -94,6 +123,8 @@ func restore(args []string, stdout, stderr io.Writer) int {
 	}
 	return 0
 }
+
+var restoreGuard = func() *netguard.Guard { return netguard.New(func() bool { return true }) }
 
 func ownsData(dataDir string, uid int) error {
 	info, err := os.Stat(dataDir)
@@ -164,11 +195,19 @@ reported offline. Hosts added after the backup are not there: enroll them again.
 	if r.Kept != "" {
 		fmt.Fprintf(out, "\nThe database that was here is kept as %s\nDelete it yourself once you are sure.\n", r.Kept)
 	}
+	if r.OldBucket != "" {
+		fmt.Fprintf(out, `
+Copies to S3 are switched off: the hub of this backup sent them to
+%s. To switch them on again, set "s3_enabled" in the backup settings,
+or run the restore once more with --keep-backup-targets. Do either only if that
+hub is gone for good: two hubs in one bucket delete each other's backups.
+`, shown(r.OldBucket))
+	}
 	if r.OldFolder != "" {
 		fmt.Fprintf(out, `
 Backups now go to %s,
 not to %s, which is outside the data folder. To use it again, run
-the restore once more with --keep-backup-folder,
+the restore once more with --keep-backup-targets,
 only if the hub that used it is gone for good:
 two hubs in one folder delete each other's backups.
 `, filepath.Join(dataDir, "backups"), shown(r.OldFolder))

@@ -126,12 +126,12 @@ func TestFR_BACKUP_10_C6_TheOutputSaysWhichFolderIsLeftAndWhenToAskForIt(t *test
 	if code != 0 {
 		t.Fatal(code, errb)
 	}
-	says(t, out, "Backups now go to ", "not to "+disk+",", "only if the hub that used it is gone for good", "--keep-backup-folder")
-	code, out, errb = restoreRun("--from", found[0], "--config-dir", config, "--data-dir", t.TempDir(), "--keep-backup-folder")
+	says(t, out, "Backups now go to ", "not to "+disk+",", "only if the hub that used it is gone for good", "--keep-backup-targets")
+	code, out, errb = restoreRun("--from", found[0], "--config-dir", config, "--data-dir", t.TempDir(), "--keep-backup-targets")
 	if code != 0 || strings.Contains(out, disk) || strings.Contains(out, "Backups now go to") {
 		t.Fatal(code, out, errb)
 	}
-	if _, help, _ := restoreRun("--help"); !strings.Contains(help, "--keep-backup-folder") {
+	if _, help, _ := restoreRun("--help"); !strings.Contains(help, "--keep-backup-targets") {
 		t.Fatal(help)
 	}
 }
@@ -181,7 +181,7 @@ func TestFR_BACKUP_10_TheCommandLineIsCheckedBeforeAnythingIsTouched(t *testing.
 		args []string
 	}{
 		"no source":        {2, "--from FILE", []string{"--data-dir", empty}},
-		"s3":               {2, "download the archive from your bucket", []string{"--from", "s3://bucket/backup.tar.gz", "--data-dir", empty}},
+		"s3":               {2, "say where the storage is with --s3-endpoint", []string{"--from", "s3://bucket/backup.tar.gz", "--data-dir", empty}},
 		"unknown flag":     {2, "invalid arguments", []string{"--from", archive, "--force"}},
 		"stray argument":   {2, "unexpected argument", []string{"--from", archive, "now"}},
 		"bad duration":     {2, "invalid arguments", []string{"--from", archive, "--grace", "10"}},

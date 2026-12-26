@@ -31,7 +31,8 @@ var step = func(string) {}
 type RestoreOptions struct {
 	Archive, ConfigDir, DataDir string
 	KeepAPITokens               bool
-	KeepBackupFolder            bool
+	KeepBackupTargets           bool
+	Fetch                       func(context.Context, io.Writer) error
 	Grace                       *time.Duration
 	Clock                       clock.Clock
 	Lookup                      func(string) (string, bool)
@@ -57,44 +58,66 @@ func Restore(ctx context.Context, o RestoreOptions) (r Restored, err error) {
 	case err != nil:
 		return r, err
 	}
+	name, staging := o.Archive, filepath.Join(o.DataDir, sqlitex.Staging)
+	var lock *os.File
+	defer func() {
+		if lock != nil {
+			os.RemoveAll(staging)
+			lock.Close()
+		}
+	}()
+	hold := func() error {
+		if lock != nil {
+			return nil
+		}
+		if lock, err = sqlitex.LockDir(o.DataDir); err != nil {
+			return err
+		}
+		if err := os.RemoveAll(staging); err != nil {
+			return err
+		}
+		if err := os.Mkdir(staging, 0o700); err != nil {
+			return err
+		}
+		step("staging")
+		return nil
+	}
+	if o.Fetch != nil {
+		if err := hold(); err != nil {
+			return r, err
+		}
+		o.Archive = filepath.Join(staging, "download.tar.gz")
+		if err := fetch(ctx, o.Archive, o.Fetch); err != nil {
+			return r, fmt.Errorf("%s: %w", name, err)
+		}
+		step("downloaded")
+	}
 	m, size, err := check(ctx, o.Archive)
 	if err != nil {
-		return r, fmt.Errorf("%s: %w", o.Archive, err)
+		return r, fmt.Errorf("%s: %w", name, err)
 	}
 	r.Manifest = m
 	if r.Key == "" && m.MasterKeyID != "" && key.ID() != m.MasterKeyID {
 		r.Key = OtherKey
 	}
-
-	lock, err := sqlitex.LockDir(o.DataDir)
-	if err != nil {
+	if err := hold(); err != nil {
 		return r, err
 	}
-	defer lock.Close()
-	staging := filepath.Join(o.DataDir, sqlitex.Staging)
-	if err := os.RemoveAll(staging); err != nil {
-		return r, err
-	}
-	if err := os.Mkdir(staging, 0o700); err != nil {
-		return r, err
-	}
-	defer os.RemoveAll(staging)
-	step("staging")
 
 	staged := filepath.Join(staging, databaseEntry)
 	if err := unpack(ctx, o.Archive, staged, m.SHA256); err != nil {
-		return r, fmt.Errorf("%s: %w", o.Archive, err)
+		return r, fmt.Errorf("%s: %w", name, err)
 	}
 	step("unpacked")
 	if err := usable(ctx, staged, m.SchemaVersion, o.migrations); err != nil {
-		return r, fmt.Errorf("%s, made by hostwatch %.40q: %w", o.Archive, m.AppVersion, err)
+		return r, fmt.Errorf("%s, made by hostwatch %.40q: %w", name, m.AppVersion, err)
 	}
 	step("checked")
 
 	now := o.Clock.Now()
 	change := storeconfig.Restore{Now: now.Unix(), BackupAt: m.CreatedAt.Unix(), ArchiveSize: size, Trigger: m.Trigger, SHA256: m.SHA256,
 		KeepAPITokens: o.KeepAPITokens}
-	if !o.KeepBackupFolder {
+	if !o.KeepBackupTargets {
 		change.Outside = outside(o.DataDir)
 	}
 	if o.Grace != nil {
@@ -113,6 +136,18 @@ func Restore(ctx context.Context, o RestoreOptions) (r Restored, err error) {
 	r.GraceUntil = now.Add(time.Duration(r.GraceSeconds) * time.Second)
 	r.Kept, err = sqlitex.Replace(ctx, o.DataDir, staged, now)
 	return r, err
+}
+
+func fetch(ctx context.Context, to string, from func(context.Context, io.Writer) error) error {
+	out, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	if err := from(ctx, out); err != nil {
+		return err
+	}
+	return out.Close()
 }
 
 func unpack(ctx context.Context, archive, to, want string) error {
