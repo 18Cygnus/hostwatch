@@ -51,8 +51,8 @@ test('FR_BACKUP_05 U8b_K2 a copy that arrived is said with its time, and the sam
 });
 
 test('FR_BACKUP_05 U8b_K2 the copy named is the newest that arrived, and a folder outside the data folder gets no disk warning either', async (t) => {
-  const a = await open(t, { settings: { ...on, s3_prefix: '', local_dir: '/mnt/usb' }, runs: [run('3', { started_at: at(-HOUR), finished_at: at(-HOUR) }), copied('2', 50), copied('1', 74)] });
-  assert.match(copy(a), /backup made on \d+ \w+ at \d\d:\d\d\./);
+  const a = await open(t, { settings: { ...on, s3_prefix: '', local_dir: '/mnt/usb' }, runs: [run('3', { started_at: at(-HOUR), finished_at: at(-HOUR) }), copied('2', 2), copied('1', 74)] });
+  assert.match(copy(a), /backup made (today|yesterday) at \d\d:\d\d\./);
   assert.doesNotMatch(copy(a), /folder/);
   assert.doesNotMatch(a.said(), /losing the disk|same disk/);
 });
@@ -221,8 +221,16 @@ test('FR_ALERT_13 U8b_K6 the copy is not called stale while the hub does not, or
   a.hub.stale = true;
   a.hub.runs = [run('2', { status: 'failed', error: 'disk_full', downloadable: false }), copied('1', 2)];
   a.changed();
-  await until(() => /Last backup failed/.test(a.said()) && /backup made (today|yesterday)/.test(copy(a)), () => a.said());
+  await until(() => a.app.run('STORE.state.hub.backup.stale') && /Last backup failed/.test(a.said()) && /backup made (today|yesterday)/.test(copy(a)), () => a.said());
   assert.equal(a.$('#bk-s3 .si.warn'), null);
+});
+
+test('FR_ALERT_13 U8b_K6 when the backup on the hub is old too, a missing copy is not blamed on S3', async (t) => {
+  const a = await open(t, { settings: on, stale: true, runs: [run('1', { started_at: at(-72 * HOUR), finished_at: at(-72 * HOUR) })] });
+  await until(() => a.app.run('STORE.state.hub.backup.stale') && /No backup for more than 36 hours/.test(a.said()), () => a.said());
+  assert.match(copy(a), /^No copy in S3 yet\./);
+  await a.app.go('#/settings');
+  assert.match(a.text('#sysbar'), /^Backups are stale\./);
 });
 
 test('FR_UI_01 U8b_K7 an upload that ends or fails shows on the open page through the stream', async (t) => {
