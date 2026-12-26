@@ -96,6 +96,18 @@ func TestFR_ALERT_13_FR_BACKUP_05_TheRuleTheBannerAndTheChecklistJudgeTheCopyToS
 			w.exec("UPDATE hub_settings SET restored_at = ?", w.clock.Now().Add(2*h).Unix())
 		}, true, false},
 		"a change dated far ahead": {func(w *world) { w.s3On(100 * h); w.s3Changed(-2*h, `"s3_enabled"`) }, true, false},
+		"a new backup is no excuse for copies that were failing": {func(w *world) {
+			w.s3On(100 * h)
+			w.backupRun(40*h, "ok", nil)
+			w.backupRun(2*h, "failed", "s3_timeout")
+			w.backupRun(0, "none", nil)
+		}, true, false},
+		"a backup dated far ahead is not one on its way": {func(w *world) { w.s3On(100 * h); w.backupRun(-2*h, "none", nil) }, true, false},
+		"a backup that failed on the hub is not one on its way": {func(w *world) {
+			w.s3On(100 * h)
+			w.backupRun(0, "none", nil)
+			w.exec("UPDATE backup_runs SET status = 'failed'")
+		}, true, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
@@ -131,7 +143,18 @@ func TestFR_ALERT_13_FR_BACKUP_05_TheAlertNamesS3AndWhy(t *testing.T) {
 		"s3_not_stored":           "the storage said yes and does not have the file",
 		"s3_secret_needs_reentry": "the S3 secret has to be entered again",
 		"s3_folder_missing":       "the backup folder of the hub does not answer",
-		"s3_http_5xx":             "the last try ended with http_5xx",
+		"s3_http_3xx":             "the storage address redirects elsewhere",
+		"s3_http_4xx":             "the storage refused the request",
+		"s3_http_5xx":             "the storage had an error",
+		"s3_bad_endpoint":         "the storage address cannot be used",
+		"s3_bad_response":         "the storage sent an answer the hub cannot read",
+		"s3_incomplete":           "the transfer was cut off",
+		"s3_interrupted":          "the copy was stopped before it finished",
+		"s3_object_not_found":     "the storage did not find the file",
+		"s3_too_large":            "the storage sent more than expected",
+		"s3_failed":               "it did not go through",
+		"s3_a_code_of_tomorrow":   "it did not go through",
+		"s3_archive_damaged":      "the newest backup on the hub is damaged",
 		"verify_failed":           "the newest backup on the hub is damaged",
 		"s3_archive_unreadable":   "the hub could not read the backup file",
 	} {
@@ -178,9 +201,67 @@ func TestFR_ALERT_13_FR_BACKUP_05_TheAlertStaysUntilACopyArrives(t *testing.T) {
 	w.s3Changed(0, `"s3_bucket"`)
 	w.wait(20 * time.Minute)
 	w.want("SELECT status FROM incidents", "open")
-	w.backupRun(0, "ok", nil)
+	w.backupRun(0, "none", nil)
+	w.wait(20 * time.Minute)
+	w.want("SELECT status FROM incidents", "open")
+	w.newestBackup(0, "none", nil)
+	w.backupRun(time.Hour, "ok", nil)
 	w.wait(20 * time.Minute)
 	w.want("SELECT status FROM incidents", "resolved")
+}
+
+func (w *world) newestBackup(ago time.Duration, s3 string, failure any) {
+	w.t.Helper()
+	w.backupRun(ago, s3, failure)
+	w.exec("UPDATE backup_settings SET last_success_at = ?", w.clock.Now().Add(-ago).Unix())
+}
+
+func TestFR_ALERT_13_FR_BACKUP_05_S3WithTheNewestBackupIsNotStaleWhenTheHubStopsMakingThem(t *testing.T) {
+	w := newWorld(t)
+	w.only("backup_stale")
+	w.s3On(100 * time.Hour)
+	w.newestBackup(50*time.Hour, "ok", nil)
+	w.wait(time.Minute)
+	w.standing("Backups are stale")
+	if status := w.status(); !strings.Contains(status, `"s3_configured":true`) {
+		t.Error("the checklist:", status)
+	}
+}
+
+func TestFR_ALERT_13_FR_BACKUP_05_TheAlertEndsOnceS3HasTheNewestBackupHoweverOld(t *testing.T) {
+	w := newWorld(t)
+	w.only("backup_stale")
+	w.s3On(100 * time.Hour)
+	w.newestBackup(50*time.Hour, "failed", "s3_timeout")
+	w.wait(time.Minute)
+	w.standing("Backups are stale", "Backups to S3 are stale")
+	w.exec("UPDATE backup_runs SET s3_status = 'ok', error = NULL")
+	w.wait(time.Minute)
+	w.standing("Backups are stale")
+	w.want("SELECT resolve_reason FROM incidents WHERE title = 'Backups to S3 are stale'", "recovered")
+}
+
+func TestFR_ALERT_13_FR_BACKUP_05_TheFirstBackupAfterAPauseHasAnHourToReachS3(t *testing.T) {
+	for name, c := range map[string]struct {
+		s3      string
+		failure any
+		after   time.Duration
+		open    []string
+	}{
+		"on its way":              {"none", nil, 55 * time.Minute, nil},
+		"not there after an hour": {"none", nil, 65 * time.Minute, []string{"Backups to S3 are stale"}},
+		"the copy failed":         {"failed", "s3_timeout", time.Minute, []string{"Backups to S3 are stale"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.only("backup_stale")
+			w.s3On(100 * time.Hour)
+			w.backupRun(50*time.Hour, "ok", nil)
+			w.newestBackup(0, c.s3, c.failure)
+			w.wait(c.after)
+			w.standing(c.open...)
+		})
+	}
 }
 
 func TestFR_ALERT_13_FR_BACKUP_05_ARestoreDoesNotSayThatTheCopiesWorkAgain(t *testing.T) {
@@ -233,7 +314,7 @@ func TestFR_ALERT_13_FR_BACKUP_05_TheMessageOnThePhoneSaysWhyAndTheRunbookPoints
 		absent       string
 	}{
 		"the copy": {0, "Backups to S3 are stale", `"detail":"No backup has reached S3 for more than 36 hours: the storage refused the key."`,
-			"docs/deploy/s3.md", "read the last error"},
+			"Open Settings, then Backups: it says what is wrong with the copy to S3", "read the last error"},
 		"the backup itself": {1, "Backups are stale", "", "Open Settings, then Backups, and read the last error", `"detail"`},
 	} {
 		t.Run(name, func(t *testing.T) {
