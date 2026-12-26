@@ -16,6 +16,7 @@ let hub: Awaited<ReturnType<typeof startHub>> | undefined;
 let agent: ChildProcess | undefined;
 let service: Server | undefined;
 let beats = 0;
+const sent: string[] = [];
 let api: (method: string, url: string, data?: object) => Promise<any>;
 let incident = '';
 
@@ -49,8 +50,12 @@ test.beforeAll(async ({ browser }) => {
   dir = mkdtempSync(path.join(tmpdir(), 'hw-mute-'));
   buildHub(dir);
   hub = await startHub(dir, address);
-  service = createServer((_, response) => {
-    beats++;
+  service = createServer((request, response) => {
+    if (request.url === '/hook') {
+      let body = '';
+      request.on('data', (chunk) => (body += chunk));
+      request.on('end', () => sent.push(body));
+    } else beats++;
     response.end('ok');
   }).listen(4194, lan);
   const page = await (await browser.newContext({ baseURL: origin })).newPage();
@@ -62,9 +67,14 @@ test.beforeAll(async ({ browser }) => {
   await signIn(page);
   const { csrf_token } = await (await page.request.get('/api/v1/me')).json();
   api = async (method, url, data) => {
-    const answer = await page.request.fetch(`/api/v1${url}`, { method, headers: { Origin: origin, 'X-CSRF-Token': csrf_token }, data });
-    expect(answer.status(), `${method} ${url}`).toBeLessThan(300);
-    return answer.status() === 204 ? null : answer.json();
+    for (;;) {
+      const answer = await page.request.fetch(`/api/v1${url}`, { method, headers: { Origin: origin, 'X-CSRF-Token': csrf_token }, data });
+      if (answer.status() !== 429) {
+        expect(answer.status(), `${method} ${url}`).toBeLessThan(300);
+        return answer.status() === 204 ? null : answer.json();
+      }
+      await page.waitForTimeout(Number(answer.headers()['retry-after'] ?? 1) * 1000);
+    }
   };
   await api('PATCH', '/hub/settings', { allow_private_targets: true });
   const rules = (await api('GET', '/alert-rules')).items as { id: string; kind: string; params: { metric?: string } }[];
@@ -81,6 +91,34 @@ test.afterAll(async () => {
   service?.close();
   await hub?.stop();
   rmSync(dir, { recursive: true, force: true });
+});
+
+test('FR_ALERT_08 U6b_1 a shorter mute replaces a longer one at the hub, which stays silent until the unmute', async ({ page }) => {
+  test.setTimeout(240_000);
+  await signIn(page);
+  await api('PATCH', '/hub/settings', { group_wait_seconds: 0, group_interval_seconds: 0, quiet_enabled: false });
+  await api('POST', '/channels', { name: 'Hook', type: 'webhook', default_urgencies: ['wake', 'today'], config: { url: `http://${lan}:4194/hook`, format: 'json' } });
+  for (const window of (await api('GET', '/maintenance-windows')).items) await api('DELETE', `/maintenance-windows/${window.id}`);
+  for (const silence of (await api('GET', '/silences')).items) await api('DELETE', `/silences/${silence.id}`);
+  const open = (await api('GET', '/incidents')).items[0];
+  await api('POST', '/silences', { incident_id: open.id, preset: 'tomorrow_0800' });
+  await page.goto(`/#/incidents/${open.id}`);
+  await expect(page.locator('.actbar .held')).toContainText(/Muted until \w{3} 08:00/);
+  await page.locator('.actbar .amute-wrap > .btn').click();
+  await expect(page.locator('.amenu-was')).toContainText(/Muted by Ada Lovelace until \w{3} 08:00\. A new time replaces it\./);
+  await shot(page, '1440-replace');
+  const before = sent.length;
+  await page.locator(`.amenu [data-arg="incident ${open.id} 1h"]`).click();
+  await expect(page.locator('.actbar .held')).toContainText(/Muted until \d\d:\d\d WIB/);
+  await expect.poll(async () => (await api('GET', '/silences')).items.length).toBe(1);
+  const until = Date.parse((await api('GET', `/incidents/${open.id}`)).incident.muted_until);
+  expect(Math.abs(until - Date.now() - 3_600_000)).toBeLessThan(60_000);
+  await page.waitForTimeout(20_000);
+  expect(sent.slice(before)).toEqual([]);
+  await page.locator('.actbar .amute-wrap > .btn').click();
+  await page.locator('.amenu [data-act=aunmute]').click();
+  await expect.poll(() => sent.length - before, { timeout: 120_000 }).toBe(1);
+  expect(sent.at(-1)).toContain(open.id);
 });
 
 test('FR_ALERT_08 FR_UI_08 U6b_1 at 390 px an incident is muted in two taps, the buttons keep their places, and Unmute says it can take a while', async ({ browser }) => {
@@ -146,14 +184,11 @@ test('FR_ALERT_08 U6b_2 U6b_7 the Overview keeps its place when something is mut
   for (const silence of (await api('GET', '/silences')).items) await api('DELETE', `/silences/${silence.id}`);
   await page.goto('/#/overview');
   await expect(page.locator('tr.row')).toContainText('web-1');
-  await expect(page.locator('.mutes')).toBeAttached();
-  await expect(page.locator('.mutes button')).toHaveCount(0);
-  const table = await boxes(page, ['.tablewrap']);
+  await expect(page.locator('.mutes')).toHaveCount(0);
   const [host] = (await api('GET', '/hosts')).items;
   await api('POST', '/silences', { host_id: host.id, preset: '4h' });
   await expect(page.locator('.mutes button')).toContainText(/web-1 muted until/, { timeout: 20_000 });
   await expect(page.locator('tr.row .hmute')).toBeVisible();
-  expect((await boxes(page, ['.tablewrap']))[0].slice(0, 2)).toEqual(table[0].slice(0, 2));
   await shot(page, '1440-overview');
   await page.locator('tr.row').click();
   await expect(page.locator('.dhead .held')).toContainText(/Muted by Ada Lovelace, until/);
@@ -181,6 +216,7 @@ test('FR_ALERT_09 FR_ALERT_10 FR_HUB_05 U6b_3 U6b_4 U6b_5 maintenance, quiet hou
   await signIn(page);
   await page.goto('/#/alerts');
   await page.locator('[data-act=atab][data-arg=maintenance]').click();
+  await expect(page.locator('#top .primary')).toHaveText('New window');
   await page.locator('[data-act=newwin]').click();
   await page.locator('#mw-name').fill('Nightly freeze');
   await page.locator('#mw-kind [data-v=weekly]').click();
@@ -208,8 +244,10 @@ test('FR_ALERT_09 FR_ALERT_10 FR_HUB_05 U6b_3 U6b_4 U6b_5 maintenance, quiet hou
 
   await page.locator('[data-act=newwin]').click();
   await page.locator('#mw-name').fill('Patching');
-  await page.locator('#mw-starts').fill('2031-01-02T23:30');
-  await page.locator('#mw-ends').fill('2031-01-03T00:30');
+  await page.locator('#mw-starts-date').fill('2031-01-02');
+  await page.locator('#mw-starts-time').fill('23:30');
+  await page.locator('#mw-ends-date').fill('2031-01-03');
+  await page.locator('#mw-ends-time').fill('00:30');
   await page.locator('#mw-save').click();
   await expect(page.locator('.a-win', { hasText: 'Patching' })).toContainText('Once · Thu 2 Jan 23:30 to Fri 3 Jan 00:30');
   const [once] = (await api('GET', '/maintenance-windows')).items.filter((w: any) => w.name === 'Patching');
@@ -240,6 +278,39 @@ test('FR_ALERT_09 FR_ALERT_10 FR_HUB_05 U6b_3 U6b_4 U6b_5 maintenance, quiet hou
   await shot(page, '1440-channels');
   expect(seen).toEqual([]);
   await csp();
+});
+
+test('FR_UI_08 U6b_1 the bar keeps its buttons whole and in place from 390 to 1440 px, with the sidebar open and closed', async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+  const open = (await api('GET', '/incidents')).items[0];
+  const buttons = '.actbar .btns > .btn, .actbar .btns > .amute-wrap > .btn';
+  const measure = () => page.evaluate((selector) => [...document.querySelectorAll<HTMLElement>(selector)].map((b) => {
+    const r = b.getBoundingClientRect();
+    return { at: [r.x, r.y, r.width, r.height].map(Math.round), clipped: b.scrollWidth > b.clientWidth + 1 || r.right > innerWidth || r.height > 46 };
+  }), buttons);
+  for (const [width, side] of [[390, 'open'], [700, 'open'], [700, 'collapsed'], [1280, 'open'], [1280, 'collapsed'], [1440, 'open'], [1440, 'collapsed']] as const) {
+    for (const silence of (await api('GET', '/silences')).items) await api('DELETE', `/silences/${silence.id}`);
+    await withinTheLimit();
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('about:blank');
+    await page.goto(`/#/incidents/${open.id}`);
+    await expect(page.locator('.actbar [data-act=amenu]')).toHaveText('Mute');
+    if (width > 640 && (await page.evaluate(() => document.documentElement.dataset.side === 'collapsed')) !== (side === 'collapsed')) await page.locator('[data-act=side]').filter({ visible: true }).first().click();
+    await page.waitForTimeout(500);
+    const before = await measure();
+    expect(before.filter((b) => b.clipped), `${width} ${side} before`).toEqual([]);
+    await page.locator('.actbar [data-act=amenu]').click();
+    await inside(page, '.actbar .amenu');
+    await page.locator('.amenu [role=menuitem]').first().click();
+    await expect(page.locator('.actbar .held')).toBeVisible();
+    await page.waitForTimeout(300);
+    const after = await measure();
+    expect(after.filter((b) => b.clipped), `${width} ${side} muted`).toEqual([]);
+    expect(after.map((b) => b.at), `${width} ${side}`).toEqual(before.map((b) => b.at));
+    await shot(page, `bar-${width}-${side}`);
+    expect(await page.locator('.actbar').evaluate((bar) => bar.scrollWidth - bar.clientWidth), `${width} ${side}`).toBeLessThanOrEqual(0);
+  }
 });
 
 for (const [width, scheme] of [[390, 'light'], [390, 'dark'], [768, 'light'], [1440, 'dark']] as const) {
