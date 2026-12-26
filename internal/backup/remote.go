@@ -131,6 +131,10 @@ func (s *Service) ship(ctx context.Context) (asked time.Duration, err error) {
 	if err == nil {
 		return 0, nil
 	}
+	var disk *fs.PathError
+	if errors.As(err, &disk) {
+		err = errors.Join(&s3.Error{Code: "archive_unreadable"}, err)
+	}
 	var refused *s3.Error
 	if errors.As(err, &refused) {
 		asked = refused.RetryAfter

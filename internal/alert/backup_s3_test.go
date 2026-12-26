@@ -133,6 +133,7 @@ func TestFR_ALERT_13_FR_BACKUP_05_TheAlertNamesS3AndWhy(t *testing.T) {
 		"s3_folder_missing":       "the backup folder of the hub does not answer",
 		"s3_http_5xx":             "the last try ended with http_5xx",
 		"verify_failed":           "the newest backup on the hub is damaged",
+		"s3_archive_unreadable":   "the hub could not read the backup file",
 	} {
 		w := newWorld(t)
 		w.only("backup_stale")

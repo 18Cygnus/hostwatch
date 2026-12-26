@@ -133,6 +133,7 @@ var s3Failures = map[string]string{
 	"s3_not_stored":           "the storage said yes and does not have the file",
 	"s3_secret_needs_reentry": "the S3 secret has to be entered again",
 	"s3_folder_missing":       "the backup folder of the hub does not answer",
+	"s3_archive_unreadable":   "the hub could not read the backup file",
 	"verify_failed":           "the newest backup on the hub is damaged",
 }
 

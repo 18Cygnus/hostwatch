@@ -408,6 +408,31 @@ func TestFR_BACKUP_05_FR_BACKUP_09_AnArchiveThatIsNotWhatWasRecordedIsNotSentAnd
 	}
 }
 
+func TestFR_BACKUP_05_AnArchiveTheDiskWillNotGiveIsSaidSoAndNotMarkedBad(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads any file")
+	}
+	w := newRemote(t)
+	run := w.made()
+	path := w.s.resolve(*run.LocalPath)
+	w.must(os.Chmod(path, 0))
+	t.Cleanup(func() { os.Chmod(path, 0o600) })
+	if err := w.ship(); err == nil || w.puts() != 0 {
+		t.Fatal(err, w.puts())
+	}
+	if status, _, failure := w.remote(run.ID); status != "failed" || failure != "s3_archive_unreadable" {
+		t.Fatal(status, failure)
+	}
+	if got := scalar[string](w.world, "SELECT last_error FROM backup_settings"); got != "s3_archive_unreadable" {
+		t.Fatal(got)
+	}
+	w.must(os.Chmod(path, 0o600))
+	w.must(w.ship())
+	if status, _, failure := w.remote(run.ID); status != "ok" || failure != "" {
+		t.Fatal(status, failure)
+	}
+}
+
 func (w *remoteWorld) waitFor(what string, done func() bool) {
 	w.t.Helper()
 	for limit := time.Now().Add(10 * time.Second); !done(); time.Sleep(time.Millisecond) {
