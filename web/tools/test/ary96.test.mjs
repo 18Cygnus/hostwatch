@@ -1,0 +1,223 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { release, until } from './harness.mjs';
+import { channel, check, fakeHub, host, problem, rule } from './fakehub.mjs';
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const writes = (hub) => hub.calls.filter((c) => !c.key.startsWith('GET') && !c.key.endsWith('/preview'));
+
+async function open(t, { role = 'admin', before } = {}) {
+  const hub = fakeHub({ role });
+  hub.rules = [rule('disk', { name: 'Disk almost full', channels: [{ id: 'chn_phone', name: 'Phone', type: 'ntfy' }] })];
+  hub.channels = [channel('phone', { name: 'Phone', default_urgencies: ['wake', 'today'] })];
+  hub.checks = [check('api', { name: 'api' })];
+  before?.(hub);
+  const app = await release(t, hub);
+  const $ = (selector) => app.document.querySelector(selector);
+  const all = (selector) => [...app.document.querySelectorAll(selector)];
+  const text = (selector) => $(selector)?.textContent ?? '';
+  const modalOpen = () => app.run('modalOpen()');
+  const type = (selector, value) => {
+    const input = $(selector);
+    input.value = value;
+    input.dispatchEvent(new app.window.Event('input', { bubbles: true }));
+  };
+  const ready = async () => {
+    await until(() => app.run('STORE.state.phase') === 'ready' && $('tr.row, .empty-page, .apage, .hlist'), 'the hub');
+    await app.settle();
+  };
+  app.run('(() => { const real = Date.now; globalThis.slept = 0; Date.now = () => real() + globalThis.slept; })()');
+  const sleep = (ms) => app.run(`globalThis.slept += ${ms}; STORE.tick()`);
+  const gateShown = () => !app.document.getElementById('gate').hidden;
+  return { hub, app, $, all, text, type, modalOpen, ready, sleep, gateShown, toasts: () => text('#toasts') };
+}
+
+const DIALOGS = {
+  'Add host': {
+    early: true,
+    hash: '#/overview',
+    act: 'ACT.addhost()',
+    save: '#ah-create',
+    write: 'POST /api/v1/enrollment-tokens',
+    fill: async (a) => {
+      await until(() => a.$('#ah-create') && !a.$('#ah-create').disabled, 'the options');
+      a.$('#ah-ttl [data-v="86400"]').click();
+      a.$('#ah-ping').checked = true;
+      return '#ah-ping';
+    },
+  },
+  'New rule': {
+    early: true,
+    hash: '#/alerts',
+    act: 'ACT.newrule()',
+    save: '#re-save',
+    write: 'POST /api/v1/alert-rules',
+    fill: async (a) => {
+      await until(() => a.$('#re-save'), 'the editor');
+      a.type('#re-todo', 'First step');
+      a.type('#re-name', 'Half written');
+      return '#re-name';
+    },
+  },
+  'New check': {
+    early: true,
+    hash: '#/uptime',
+    act: "ACT.newcheck()",
+    save: '#nc-save',
+    write: 'POST /api/v1/checks',
+    fill: async (a) => {
+      await until(() => a.$('#nc-save'), 'the form');
+      a.type('#nc-target', 'https://example.com/health');
+      a.type('#nc-name', 'Half written');
+      return '#nc-name';
+    },
+  },
+  'Add channel': {
+    early: true,
+    hash: '#/alerts',
+    act: 'ACT.newchan()',
+    save: '#ch-save',
+    write: 'POST /api/v1/channels',
+    fill: async (a) => {
+      await until(() => a.$('#ch-save'), 'the form');
+      a.type('#ch-topic', 'half-written-topic');
+      a.type('#ch-name', 'Half written');
+      return '#ch-name';
+    },
+  },
+  'Edit host': {
+    hash: '#/overview/hst_web-1',
+    act: "ACT.hostedit('hst_web-1')",
+    save: '#he-save',
+    write: 'PATCH /api/v1/hosts/hst_web-1',
+    fill: async (a) => {
+      await until(() => a.$('#he-save'), 'the form');
+      a.type('#he-notes', 'Half written');
+      a.type('#he-role', 'database');
+      return '#he-role';
+    },
+  },
+  'Edit rule': {
+    hash: '#/alerts/rul_disk',
+    act: "ACT.aedit('rul_disk')",
+    save: '#re-save',
+    write: 'PATCH /api/v1/alert-rules/rul_disk',
+    fill: async (a) => {
+      await until(() => a.$('#re-save'), 'the editor');
+      a.type('#re-todo', 'First step');
+      a.type('#re-name', 'Half written');
+      return '#re-name';
+    },
+  },
+  'Edit check': {
+    hash: '#/uptime/chk_api',
+    act: "ACT.uedit('chk_api')",
+    save: '#nc-save',
+    write: 'PATCH /api/v1/checks/chk_api',
+    fill: async (a) => {
+      await until(() => a.$('#nc-save'), 'the form');
+      a.type('#nc-target', 'https://example.com/other');
+      a.type('#nc-name', 'Half written');
+      return '#nc-name';
+    },
+  },
+  'Edit channel': {
+    hash: '#/alerts/rul_disk',
+    act: "ACT.chedit('chn_phone')",
+    save: '#ch-save',
+    write: 'PATCH /api/v1/channels/chn_phone',
+    fill: async (a) => {
+      await until(() => a.$('#ch-save'), 'the form');
+      a.type('#ch-topic', 'half-written-topic');
+      a.type('#ch-name', 'Half written');
+      return '#ch-name';
+    },
+  },
+};
+const EARLY = Object.keys(DIALOGS).filter((name) => DIALOGS[name].early);
+const LOADED = {
+  '#/overview/hst_web-1': '[data-act=hostedit]',
+  '#/alerts': '.arow',
+  '#/alerts/rul_disk': '.adet h2',
+  '#/uptime/chk_api': '.udet [data-act=uedit]',
+};
+
+async function typed(a, name) {
+  const dialog = DIALOGS[name];
+  a.app.run(dialog.act);
+  const focused = await dialog.fill(a);
+  const input = a.$(focused);
+  input.focus();
+  if (input.type !== 'checkbox') input.setSelectionRange(2, 6);
+  const fields = () => a.all('#modal-scrim :is(input, textarea, .msel, .seg button)').map((e) => `${e.id || e.dataset.v || e.dataset.u || e.dataset.t || ''}=${e.value}|${e.checked}|${e.dataset.value}|${e.getAttribute('aria-pressed')}`);
+  const box = a.$('#modal-scrim .modal'), values = fields();
+  return {
+    kept(when) {
+      assert.equal(a.modalOpen(), true, `${name} stayed open ${when}`);
+      assert.equal(a.$('#modal-scrim .modal'), box, `${name} is the same box, so its scroll holds, ${when}`);
+      assert.equal(a.$(focused), input, `${name} kept the field itself ${when}`);
+      assert.deepEqual(fields(), values, `${name} kept what was typed ${when}`);
+      assert.equal(a.app.document.activeElement, input, `${name} kept the focus ${when}`);
+      if (input.type !== 'checkbox') assert.deepEqual([input.selectionStart, input.selectionEnd], [2, 6], `${name} kept the caret ${when}`);
+    },
+    values,
+    fields,
+  };
+}
+
+async function at(t, name, options) {
+  const a = await open(t, options);
+  await a.ready();
+  const { hash } = DIALOGS[name];
+  await a.app.go(hash);
+  if (LOADED[hash] && options?.role !== 'viewer') await until(() => a.$(LOADED[hash]), LOADED[hash]);
+  return a;
+}
+
+const buttonsAreThere = (a) => a.app.run('CAN_WRITE = true');
+
+const FIRST_LOAD = {
+  429: () => problem(429, 'rate_limited', {}, { 'Retry-After': '1' }),
+  502: () => new Response('bad gateway', { status: 502 }),
+  503: () => new Response('unavailable', { status: 503 }),
+  504: () => new Response('gateway timeout', { status: 504 }),
+  'a cut': () => {
+    throw new TypeError('fetch failed');
+  },
+};
+
+for (const [failure, answer] of Object.entries(FIRST_LOAD)) {
+  for (const name of EARLY) {
+    test(`FR_UI_03 ARY96_I1 ${name} opened while the first load met ${failure} keeps what was typed when it succeeds`, async (t) => {
+      const a = await open(t, { before: (hub) => (hub.routes['GET /api/v1/hub/status'] = answer) });
+      await until(() => a.app.run('STORE.state.phase') === 'failed', 'the failed load');
+      buttonsAreThere(a);
+      const form = await typed(a, name);
+      delete a.hub.routes['GET /api/v1/hub/status'];
+      await a.app.run('STORE.retry()');
+      await a.ready();
+      await pause(50);
+      form.kept('after the load succeeded');
+    });
+  }
+}
+
+for (const name of EARLY) {
+  test(`FR_UI_03 ARY96_I1 ${name} opened before a slow first load finishes is still there when it does`, async (t) => {
+    let release_;
+    const a = await open(t, { before: (hub) => (hub.routes['GET /api/v1/hosts'] = () => new Promise((resolve) => (release_ = () => resolve(new Response(JSON.stringify({ items: hub.hosts, next_cursor: null })))))) });
+    await until(() => release_ && a.app.run('STORE.state.answered'), 'the first load');
+    buttonsAreThere(a);
+    const form = await typed(a, name);
+    release_();
+    await a.ready();
+    await pause(50);
+    form.kept('after the load finished');
+  });
+}
+
+test('FR_UI_03 ARY96_I1 no edit form can be opened before the first load succeeds', async (t) => {
+  const a = await open(t, { before: (hub) => (hub.routes['GET /api/v1/hub/status'] = FIRST_LOAD[429]) });
+  await until(() => a.app.run('STORE.state.phase') === 'failed', 'the failed load');
+  assert.equal(a.$('[data-act=hostedit], [data-act=aedit], [data-act=uedit], [data-act=chedit]'), null);
+});
