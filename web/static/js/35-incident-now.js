@@ -8,7 +8,7 @@ function incidentReading(i, host, result){
   if (SERVER_KINDS.includes(i.rule.kind)){
     const latest = host?.latest;
     const value = i.mount ? latest?.disks?.find(d => d.mount === i.mount)?.used_pct
-      : latest?.[{cpu: 'cpu_pct', disk: 'disk_used_pct', mem_available: 'mem_avail_pct'}[i.metric_key]];
+      : latest?.[{cpu: 'cpu_pct', mem_available: 'mem_avail_pct'}[i.metric_key]];
     if (value != null && newer(latest.sampled_at)) return {value, at: Date.parse(latest.sampled_at)};
   } else if (i.rule.kind !== 'host_offline' && newer(result?.ts)){
     const value = i.rule.kind === 'cert_expiry' ? result.tls_days_left : result.ok ? result.latency_ms : null;
@@ -116,7 +116,27 @@ function incidentNow(i, host, result, now){
   }
   return null;
 }
-const nowSuffixHTML = said => said ? html` <span class="inc-now">${said[0]}<span class="num">${said[1]}</span></span>` : '';
+const suffixHTML = said => said ? html` <span class="inc-now">${said[0]}<span class="num">${said[1]}</span></span>` : '';
+const nowSuffixHTML = i => i.said === undefined ? '' : html`<span data-inc-now="${i.id}">${suffixHTML(i.said)}</span>`;
+
+function repaint(el, value){
+  const next = document.createElement('template');
+  setHTML(next, value);
+  const made = next.content.firstElementChild;
+  if (made && made.outerHTML !== el.outerHTML) el.replaceWith(made);
+}
+function paintIncidentNow(){
+  if (DEMO) return;
+  const rows = new Map(incRows().map(i => [i.id, i]));
+  document.querySelectorAll('#view [data-inc-now]').forEach(el => { const i = rows.get(el.dataset.incNow); if (i) repaint(el, nowSuffixHTML(i)); });
+  const detail = HUB_INC?.detail, story = document.querySelector('#view .story .inc-live');
+  if (S.route !== 'incidents' || !story || !detail?.incident || detail.id !== S.inc) return;
+  const i = detail.incident, host = STORE.state.hosts.get(i.host?.id), result = STORE.state.results.get(i.check?.id);
+  repaint(story.querySelector('.lede'), ledeHTML(i, host, result));
+  const chart = story.querySelector('[data-inc-chart]');
+  if (chart) repaint(chart, incidentChartHTML(detail.chart, i, incidentReading(i, host, result)));
+}
+const ledeHTML = (i, host, result) => html`<p class="lede">${incidentSentence(i, host, result, hubNow())}</p>`;
 
 const PAST = [
   [/ is (above|below) ([\d.]+%(?: used)?)\.$/, ' went $1 $2.'],
@@ -163,7 +183,7 @@ function incidentChartHTML(chart, incident, read){
   const head = html`<div class="row"><h3>${chart.metric_label}</h3><span class="note">${[chart.note, levels].filter(Boolean).join(' · ')}</span></div>`;
   const opened = percent && incident.observed_value != null ? {at: Date.parse(incident.opened_at), value: incident.observed_value} : null;
   const current = percent && open && read.value != null ? {at: read.at, value: read.value} : null;
-  if (chart.values.filter(fin).length + !!opened + !!current < 2) return html`<div class="chart">${head}<p class="mu">Too few results yet to draw a line.</p></div>`;
+  if (chart.values.filter(fin).length < 2) return html`<div class="chart" data-inc-chart>${head}<p class="mu">Too few results yet to draw a line.</p></div>`;
   const scale = chartScale([...chart.values, opened?.value, current?.value], [threshold, clear], percent);
   const yOf = v => (scale.hi - v) / (scale.hi - scale.lo);
   const shifted = chart.values.map(v => fin(v) ? v - scale.lo : v), span = scale.hi - scale.lo;
@@ -174,7 +194,7 @@ function incidentChartHTML(chart, incident, read){
   const level = (v, ink, dash) => v == null ? '' : html`<line data-m-fade x1="0" x2="${CHART_W}" y1="${(yOf(v) * CHART_H).toFixed(1)}" y2="${(yOf(v) * CHART_H).toFixed(1)}" style="stroke:${ink}" stroke-dasharray="${dash}" vector-effect="non-scaling-stroke" opacity=".75"/>`;
   const days = last - from > 20 * 3600e3, tick = n => n === 1 && open && Date.parse(chart.to) >= hubNow() - step ? 'now' : days || !n ? whenText(from + (last - from) * n) : clockText(from + (last - from) * n, hubZone()).slice(0, 5);
   const ticks = (days ? [0, .5, 1] : [0, .25, .5, .75, 1]).map(tick);
-  return html`<div class="chart inc-chart">${head}
+  return html`<div class="chart inc-chart" data-inc-chart>${head}
     <div class="plot">
       <div class="yaxis mono" aria-hidden="true">${chartTicks(scale, [threshold, clear]).map(v => html`<span class="${v === threshold || v === clear ? 'level' : ''}" style="top:${at(yOf(v))}">${percent ? `${v}%` : v}</span>`)}</div>
       <div class="area">

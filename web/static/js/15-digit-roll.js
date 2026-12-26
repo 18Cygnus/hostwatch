@@ -46,6 +46,7 @@ const rowIO = new IntersectionObserver(es => es.forEach(e => { const id = e.targ
 function watchRows(v){ rowIO.disconnect(); onScreen.clear(); v.querySelectorAll('tr.row, .hlist .host').forEach(r => rowIO.observe(r)); }
 function paintLive(){
   if (dataSig() !== renderedSig){ render(); return; }   // e.g. the open host went down: show the unreachable notice
+  paintIncidentNow();
   // In place, never a re-render (scroll, focus and hover stay). Only the KPI strips and the host cards roll (D-B);
   // table rows, the host list and response cells swap, in fixed-width boxes.
   const roll = (k, v) => rollDigits(liveEl(k), v);

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { release, until } from './harness.mjs';
-import { fakeHub } from './fakehub.mjs';
-import { incident } from './fakeincidents.mjs';
+import { fakeHub, host } from './fakehub.mjs';
+import { incident, withIncidents } from './fakeincidents.mjs';
 
 const NOW = Date.parse('2026-12-26T11:45:00Z');
 const ago = (minutes) => new Date(NOW - minutes * 60000).toISOString();
@@ -134,4 +134,73 @@ test('FR_INC_05 ARY97_2 the timeline tells what happened in the past tense', asy
   assert.equal(said('/data on web is no longer reported.', 'note'), '/data on web was no longer reported.');
   assert.equal(said('/data on web is reported again.', 'note'), '/data on web was reported again.');
   assert.equal(said('Resolved by Ada: the box is above 90%.', 'resolved'), 'Resolved by Ada: the box is above 90%.');
+});
+
+async function screen(t) {
+  const now = () => new Date().toISOString();
+  const before = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
+  const tuf = host('tuf', { latest: { sampled_at: now(), cpu_pct: 3, disk_used_pct: 85, disk_worst_mount: '/', disks: [{ mount: '/', used_pct: 85, used_bytes: 1, total_bytes: 2 }] } });
+  const mine = incident('1', {
+    host: { id: 'hst_tuf', name: 'tuf' }, title: 'tuf disk / at 90.1%', lede: '/ on tuf is above 90% used.', observed_value: 90.1, mount: '/', note: 'Mount: /',
+    current_value: 85, current_at: now(), clear_threshold: 80, clear_for_seconds: 120, opened_at: before(113),
+  });
+  const web = incident('2', { rule: { id: 'rul_check', name: 'Check failing', kind: 'check_failing' }, host: null, check: { id: 'chk_web', name: 'web' }, title: 'web is failing', lede: 'https://example.test: no answer in time, 2 checks in a row.',
+    metric_key: 'check_latency_ms', threshold: null, observed_value: null, current_at: before(1), clear_count: 2, opened_at: before(200) });
+  const hub = withIncidents(fakeHub({ hosts: [tuf] }), [mine, web]);
+  const step = 300000, from = Math.floor(Date.now() / step) * step - 71 * step;
+  hub.details.inc_1 = { chart: { metric_label: 'Disk used %', note: 'Mount: /', threshold: 90, breached_at: mine.opened_at, from: new Date(from).toISOString(), to: new Date(from + 72 * step).toISOString(), step_seconds: 300,
+    buckets: [], values: Array.from({ length: 72 }, (_, n) => (n < 61 ? 90.1 : 85)) } };
+  const app = await release(t, hub);
+  app.window.Date = Date;
+  const $ = (selector) => app.document.querySelector(selector);
+  const all = (selector) => [...app.document.querySelectorAll(selector)];
+  const text = (selector) => $(selector)?.textContent.replace(/\s+/g, ' ').trim() ?? '';
+  await until(() => $('tr.row'), 'the overview');
+  await app.go('#/incidents/inc_1');
+  await until(() => $('.story h1'), 'the story');
+  const titles = () => all('.inbox .inc .ttl').map((e) => e.textContent);
+  const push = (used) => hub.push('host.updated', { host_id: 'hst_tuf', status: 'ok', presence_state: 'online', latest: { sampled_at: now(), cpu_pct: 3, disk_used_pct: used, disk_worst_mount: '/', disks: [{ mount: '/', used_pct: used, used_bytes: 1, total_bytes: 2 }] } });
+  return { hub, app, $, all, text, titles, push };
+}
+
+test('FR_INC_05 ARY97_4 the story, the chart and the list say the state of now', async (t) => {
+  const a = await screen(t);
+  await until(() => a.$('.inc-chart svg'), 'the chart');
+  assert.equal(a.text('.story .lede'), 'Now 85% used. It was 90.1% when this opened, and it clears below 80% for 2 minutes.');
+  assert.match(a.text('.story .tl'), /\/ on tuf went above 90% used\./);
+  assert.equal(a.text('.inc-chart .note'), 'Mount: / · Alert above 90%, clears below 80%');
+  assert.deepEqual(a.all('.inc-chart .mark > span').map((e) => e.textContent), ['90.1% when opened', '85% now']);
+  assert.deepEqual(a.all('.inc-chart .yaxis span').map((e) => e.textContent).sort(), ['100%', '70%', '80%', '90%']);
+  assert.deepEqual(a.all('.inc-chart .yaxis .level').map((e) => e.textContent), ['90%', '80%']);
+  assert.equal(a.text('.inc-chart .xaxis span:last-child'), 'now');
+  const bottom = Number(a.$('.inc-chart path[data-m=inc-line]').getAttribute('d').split(',').at(-1));
+  assert.equal(bottom, 75, '85 is in the middle of an axis from 70 to 100');
+  assert.deepEqual(a.titles(), ['tuf disk / at 90.1% when it opened, now 85%', 'web is failing · still failing']);
+});
+
+test('FR_INC_05 ARY97_5 new readings change the numbers in place, without a request', async (t) => {
+  const a = await screen(t);
+  await until(() => a.$('.inc-chart svg'), 'the chart');
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  const asked = a.hub.calls.length;
+  const story = a.$('.story .inc-live'), row = a.$('.inbox .inc');
+  a.push(92.4);
+  await until(() => a.text('.story .lede').startsWith('Still above 90%: now 92.4%.'), 'the new reading of the disk');
+  assert.equal(a.titles()[0], 'tuf disk / at 90.1% when it opened, now 92.4%');
+  assert.match(a.text('.inc-chart .mark.now'), /92\.4%/);
+  assert.equal(a.$('.story .inc-live'), story, 'the page was not built again');
+  assert.equal(a.$('.inbox .inc'), row);
+  a.hub.push('check.updated', { check_id: 'chk_web', status: 'ok', last_result: { ts: new Date().toISOString(), probe: 'hub', ok: true, latency_ms: 230 } });
+  await until(() => a.titles()[1] === 'web is failing · passing again', 'the new result of the check');
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  assert.deepEqual(a.hub.calls.slice(asked).filter((c) => /incidents/.test(c.key)), []);
+});
+
+test('FR_INC_05 ARY97_5 the host detail names the incident with what is read now', async (t) => {
+  const a = await screen(t);
+  await a.app.go('#/hosts/hst_tuf');
+  await until(() => a.$('.inc-link'), 'the link');
+  assert.match(a.text('.inc-link'), /^Open incident: tuf disk \/ at 90\.1% when it opened, now 85%/);
+  a.push(84);
+  await until(() => /now 84%/.test(a.text('.inc-link')), 'the new reading');
 });

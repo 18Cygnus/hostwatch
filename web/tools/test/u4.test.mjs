@@ -47,7 +47,7 @@ test('FR_INC_07 U4_1 the inbox, the badge and the story follow incidents as they
   assert.equal(a.text('#mnav .mbadge'), '1');
   assert.deepEqual([a.tab('open'), a.tab('ack'), a.tab('resolved')], ['1', '0', '0']);
   assert.match(a.text('.story .kicker'), /Critical.*Opened (\d{1,2} \w{3}( \d{4})?, )?\d\d:\d\d \S+ · 7 min ago/);
-  assert.match(a.text('.story .lede'), /above 90% used/);
+  assert.match(a.text('.story .lede'), /It was 93% when this opened/);
   assert.match(a.text('.story .facts'), /Host\s*web-1.*Address\s*10\.0\.0\.1.*Where\s*Jakarta · Acme.*Alert rule\s*Edit rule/);
   assert.match(a.text('.story .tl'), /above 90% used/);
   assert.equal(a.text('.inbox .inc .h'), 'web-1 · Jakarta');
@@ -863,7 +863,7 @@ test('FR_INC_05 U4_4 every time on the screen is the hub zone, not the browser o
   const clock = (at) => new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
   assert.ok(a.text('.story .kicker').includes(clock(opened)), a.text('.story .kicker'));
   assert.ok(a.text('.story .tl time').includes(clock(opened)), a.text('.story .tl time'));
-  assert.equal(a.text('.story .chart .xaxis span:nth-child(2)'), clock(from + (72 * 300e3) / 4));
+  assert.equal(a.text('.story .chart .xaxis span:nth-child(2)'), clock(from + (71 * 300e3) / 4));
 });
 
 test('FR_INC_07 U4_2 the badge follows the answer of an action at once', async (t) => {
