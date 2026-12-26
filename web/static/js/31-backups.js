@@ -44,19 +44,20 @@ const waitIcon = calmIcon('Not finished yet', html`<circle cx="12" cy="12" r="9"
 
 function backupState(){
   const {settings} = BK.data, runs = BK.data.runs.filter(r => Date.parse(r.started_at) <= hubNow() + CLOCK_SLACK_MS), ahead = runs.length < BK.data.runs.length;
-  const [latest] = runs, good = runs.find(r => r.status === 'ok');
+  const [latest] = runs, good = runs.find(r => r.status === 'ok'), usable = runs.find(r => r.downloadable && !r.error);
   const last = good ? `Last backup finished ${backupSaid(good.finished_at)}.` : '';
+  const had = usable ? `The last good one finished ${backupSaid(usable.finished_at)}.` : good ? 'No earlier backup can be used now.' : ahead ? 'The earlier ones are dated in the future.' : 'There is no earlier backup.';
   const wrong = (say, step, more) => ({icon: ICON.warn, say, step, more}), running = runs.find(r => r.status === 'running');
   if (running && hubNow() - Date.parse(running.started_at) > BACKUP_STUCK_MS) return wrong(`A backup started ${backupSaid(running.started_at)} and has not finished.`,
-    'Does the disk or network share of the backup folder answer? Connect it again. If this stays, restart the hub.', last);
-  if (backupRunning()) return {icon: waitIcon, say: 'Backing up now.', more: last || 'This is the first backup.'};
+    'Does the disk or network share of the backup folder answer? Connect it again. If this stays, restart the hub.', had);
+  if (backupRunning()) return {icon: waitIcon, say: 'Backing up now.', more: good || ahead ? had : 'This is the first backup.'};
   if (latest?.status === 'failed'){
     const [why, step] = BACKUP_FAILURES[latest.error] ?? ['', 'Press Back up now. If it fails again, read the hub log.'];
     return wrong(why ? `Last backup failed: ${why}.` : 'Last backup failed.', step,
-      `Tried ${backupSaid(latest.started_at)}. ${good ? `The last good one finished ${backupSaid(good.finished_at)}.` : ahead ? 'The earlier ones are dated in the future.' : 'There is no earlier backup.'}`);
+      `Tried ${backupSaid(latest.started_at)}. ${had}`);
   }
-  if (good?.error === 'verify_failed') return wrong('The newest backup cannot be used: it failed Verify.', 'Press Back up now to make a new one.', last);
-  if (good && !good.downloadable) return wrong('The file of the newest backup is missing.', 'Is the backup folder’s disk connected? If the file is gone, press Back up now.', last);
+  if (good?.error === 'verify_failed') return wrong('The newest backup cannot be used: it failed Verify.', 'Press Back up now to make a new one.', had);
+  if (good && !good.downloadable) return wrong('The file of the newest backup is missing.', 'Is the backup folder’s disk connected? If the file is gone, press Back up now.', had);
   if (!good && ahead) return wrong('Every backup is dated in the future.', 'Check the clock of the hub machine, then press Back up now.');
   const overdue = good ? hubNow() - Date.parse(good.finished_at) > settings.stale_after_hours * 3600000 : STORE.state.hub?.backup?.stale;
   if (overdue) return wrong(good ? `No backup for more than ${settings.stale_after_hours} hours.` : 'No backup has been made yet.',

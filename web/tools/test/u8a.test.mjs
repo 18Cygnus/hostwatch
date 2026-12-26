@@ -144,7 +144,7 @@ test('FR_BACKUP_06 U8a_3 Back up now shows that a backup runs, until it is done'
   assert.equal(button().getAttribute('aria-busy'), 'false');
   await a.press('[data-act=bkrun]');
   await until(() => button().getAttribute('aria-busy') === 'true' && /Backing up now\./.test(a.said()), 'running');
-  assert.match(a.said(), /Last backup finished (today|yesterday)/);
+  assert.match(a.said(), /The last good one finished (today|yesterday)/);
   assert.equal(a.$('.bk-row[data-id=bkp_n2]'), null, 'the list does not grow until the backup is done');
   await a.press('[data-act=bkrun]');
   assert.equal(calls(a.hub, 'POST /api/v1/backups').length, 1);
@@ -433,7 +433,7 @@ test('FR_BACKUP_09 U8a_14 a backup dated in the future, from a clock that ran ah
 test('FR_BACKUP_03 U8a_15 a backup that has run for over an hour is a warning with a step', async (t) => {
   const stuck = run('2', { status: 'running', started_at: at(-72 * HOUR), finished_at: null, downloadable: false });
   const a = await open(t, { runs: [stuck, run('1', { started_at: at(-96 * HOUR), finished_at: at(-96 * HOUR) })] });
-  assert.match(a.said(), /A backup started on .* and has not finished\..*disk or network share of the backup folder.*restart the hub\..*Last backup finished on/);
+  assert.match(a.said(), /A backup started on .* and has not finished\..*disk or network share of the backup folder.*restart the hub\..*The last good one finished on/);
   assert.ok(a.$('.bk-state .si.warn'));
   a.hub.runs[0].started_at = at(-HOUR / 2);
   a.changed();
@@ -495,4 +495,16 @@ test('FR_ALERT_13 U8a_19 the page does not repeat itself in a banner, other page
   assert.deepEqual(bars().map((bar) => [bar.querySelector('b').textContent, bar.querySelector('a[href="#/settings/backups"]')?.textContent]), [['Backups are stale.', 'Open Backups'], ['The last backup failed.', 'Open Backups']]);
   await a.app.go(LIST);
   assert.equal(a.text('#sysbar'), '');
+});
+
+test('FR_BACKUP_09 U8a_20 the last good one is one that can still be used', async (t) => {
+  const older = (more) => run('1', { started_at: at(-50 * HOUR), finished_at: at(-50 * HOUR), ...more });
+  const a = await open(t, { runs: [failed('2', 'disk_full'), older({ error: 'verify_failed' })] });
+  assert.match(a.said(), /No earlier backup can be used now\./);
+  a.hub.runs = [failed('2', 'disk_full'), run('1', { downloadable: false }), older()];
+  a.changed();
+  await until(() => /The last good one finished on /.test(a.said()), a.said);
+  a.hub.runs = [run('3', { downloadable: false }), older()];
+  a.changed();
+  await until(() => /newest backup is missing\..*The last good one finished on /.test(a.said()), a.said);
 });
