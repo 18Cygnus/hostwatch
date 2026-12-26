@@ -351,3 +351,64 @@ test('FR_HOST_01 ARY96_I4 deleting the host being edited closes its dialog', asy
   await until(() => !a.modalOpen(), 'the dialog closed');
   assert.match(a.toasts(), /web-1 was deleted/);
 });
+
+for (const name of Object.keys(DIALOGS)) {
+  test(`FR_UI_02 ARY96_I5 a role turned viewer keeps ${name} but takes its buttons and says why`, async (t) => {
+    const a = await at(t, name);
+    const form = await typed(a, name);
+    a.hub.role = 'viewer';
+    a.hub.push('bye', {});
+    await until(() => a.app.run('TEAM.role') === 'viewer', 'the new role');
+    assert.equal(a.gateShown(), false);
+    assert.equal(a.app.run('STORE.state.phase'), 'ready');
+    assert.doesNotMatch(a.app.document.body.textContent, /session ended/);
+    assert.equal(a.hub.streams.length, 2);
+    assert.equal(a.hub.streams[0].open, false);
+    assert.equal(a.modalOpen(), true);
+    assert.deepEqual(form.fields(), form.values);
+    assert.equal(a.$(DIALOGS[name].save).hidden, true);
+    assert.equal(a.text('#modal-scrim .m-foot [role=alert]'), 'You are a viewer now, so this cannot be saved.');
+    assert.equal(a.$('#top [data-act=addhost], #top [data-act=newrule], #top [data-act=newchan], #top [data-act=newcheck], #view [data-act=hostedit], #view [data-act=aedit], #view [data-act=uedit]'), null);
+    for (const input of a.all('#modal-scrim :is(input, textarea)')) {
+      input.dispatchEvent(new a.app.window.Event('input', { bubbles: true }));
+      input.dispatchEvent(new a.app.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    }
+    a.$(DIALOGS[name].save).click();
+    await pause(50);
+    assert.equal(writes(a.hub).length, 0);
+  });
+}
+
+test('FR_UI_02 ARY96_I5 Save pressed before the page hears of the new role is refused in words and keeps the form', async (t) => {
+  const a = await at(t, 'Edit host');
+  const form = await typed(a, 'Edit host');
+  a.hub.routes['PATCH /api/v1/hosts/hst_web-1'] = () => problem(403, 'forbidden');
+  a.$('#he-save').click();
+  await until(() => a.toasts().includes('You do not have permission to do that.'), 'the refusal');
+  assert.equal(a.$('#he-save').disabled, false);
+  assert.deepEqual(form.fields(), form.values);
+});
+
+test('FR_UI_02 ARY96_I5 a viewer turned admin gets the write buttons without signing in again', async (t) => {
+  const a = await at(t, 'Add host', { role: 'viewer' });
+  assert.equal(a.$('[data-act=addhost]'), null);
+  a.hub.role = 'admin';
+  a.hub.push('bye', {});
+  await until(() => a.$('#top [data-act=addhost]'), 'the button');
+  assert.equal(a.gateShown(), false);
+});
+
+test('FR_BACKUP_01 ARY96_I5 the Backups screen closes to a role turned viewer', async (t) => {
+  const a = await at(t, 'Add host', {
+    before: (hub) => {
+      hub.routes['GET /api/v1/backups/settings'] = () => new Response(JSON.stringify({ enabled: true, schedule_time: '02:00', keep_count: 7, local_dir: '', stale_after_hours: 36, default_dir: '/var/lib/hostwatch/backups' }));
+      hub.routes['GET /api/v1/backups'] = () => new Response(JSON.stringify({ items: [], next_cursor: null }));
+    },
+  });
+  await a.app.go('#/settings/backups');
+  await until(() => a.$('[data-act=bkrun]'), 'the backups');
+  a.hub.role = 'viewer';
+  a.hub.push('bye', {});
+  await until(() => a.text('#view').includes('Only an admin can see backups'), 'the refusal');
+  assert.equal(a.gateShown(), false);
+});
