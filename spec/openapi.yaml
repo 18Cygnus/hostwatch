@@ -6862,6 +6862,7 @@ components:
               - channels_need_reentry
               - database_failing
               - data_folder_not_writable
+              - restarted_repeatedly
               - null
               description: Admins only. Why the hub is holding back the heartbeat call (FR-HUB-14). null while calls are made,
                 when no URL is saved, and for viewers.

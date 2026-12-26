@@ -47,6 +47,7 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 		return nil, err
 	}
 	guard, life := newGuard(db, o), newVitals(o.Timers)
+	life.restless = startedOften(ctx, db, o.Clock.Now(), o.Log)
 	pinger := &heartbeat.Sender{DB: db, Key: key, Client: guard, Health: life.health(db, o.Config.DataDir), Clock: o.Clock, Log: o.Log}
 	stream, err := wireStream(ctx, db, accounts, account, key, guard, pinger.Held, o)
 	if err != nil {

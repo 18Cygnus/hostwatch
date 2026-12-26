@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,12 +14,15 @@ import (
 
 	"github.com/18cygnus/hostwatch/internal/clock"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
 const (
-	silentLimit = 2 * time.Minute
-	writeBudget = 10 * time.Second
+	silentLimit   = 2 * time.Minute
+	writeBudget   = 10 * time.Second
+	restartWindow = 15 * time.Minute
+	restartSteady = 5 * time.Minute
 )
 
 type part struct{ name, code string }
@@ -34,12 +38,14 @@ const (
 	needsReentry      = "channels_need_reentry"
 	databaseFailing   = "database_failing"
 	folderNotWritable = "data_folder_not_writable"
+	restartedOften    = "restarted_repeatedly"
 )
 
 type vitals struct {
-	timers clock.Timers
-	mu     sync.Mutex
-	seen   map[part]time.Duration
+	timers   clock.Timers
+	restless bool
+	mu       sync.Mutex
+	seen     map[part]time.Duration
 }
 
 func newVitals(t clock.Timers) *vitals { return &vitals{timers: t, seen: map[part]time.Duration{}} }
@@ -90,8 +96,25 @@ func (v *vitals) health(db *sqlitex.DB, dataDir string) func(context.Context) (s
 		if unreadable {
 			return needsReentry, errors.New("every notification channel needs its settings entered again")
 		}
+		if v.restless && v.timers.Elapsed() < restartSteady {
+			return restartedOften, errors.New("the hub started three times within 15 minutes")
+		}
 		return "", nil
 	}
+}
+
+func startedOften(ctx context.Context, db *sqlitex.DB, now time.Time, log *slog.Logger) bool {
+	earlier, err := storemetrics.RecordStart(ctx, db.Metrics.Writer, now.Unix())
+	if err != nil {
+		log.Warn("this start of the hub was not recorded", "error", err)
+	}
+	recent := 0
+	for _, at := range earlier {
+		if now.Sub(time.Unix(at, 0)).Abs() <= restartWindow {
+			recent++
+		}
+	}
+	return recent >= 2
 }
 
 func rewrite(tx *sqlitex.Tx) error {

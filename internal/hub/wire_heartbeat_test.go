@@ -171,7 +171,7 @@ func TestFR_HUB_14_B4_07_TheCodesAreThoseOfTheContract(t *testing.T) {
 			want = append(want, code.(string))
 		}
 	}
-	got := []string{needsReentry, databaseFailing, folderNotWritable}
+	got := []string{needsReentry, databaseFailing, folderNotWritable, restartedOften}
 	for _, part := range parts {
 		got = append(got, part.code)
 	}

@@ -321,6 +321,7 @@ const WITHHELD = {
   channels_need_reentry: 'Every notification channel that is turned on needs its settings entered again, so no alert can be delivered.',
   database_failing: 'The hub cannot write or read its database. The disk may be full.',
   data_folder_not_writable: 'The hub cannot write its data folder. The disk may be full or read-only.',
+  restarted_repeatedly: 'The hub has restarted several times in the last minutes.',
 };
 
 function systemBanners({phase, hub, me, settings, offset, connection}){

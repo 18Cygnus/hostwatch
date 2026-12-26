@@ -2,7 +2,9 @@ package metrics
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
+	"slices"
 
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
@@ -28,4 +30,23 @@ func HeartbeatCalled(ctx context.Context, tx *sqlitex.Tx, failure string, now in
 
 func ForgetHeartbeat(ctx context.Context, tx *sqlitex.Tx) error {
 	return dropMeta(ctx, tx, "heartbeat.*")
+}
+
+func RecordStart(ctx context.Context, w *sqlitex.Writer, at int64) (earlier []int64, err error) {
+	err = w.Do(ctx, func(tx *sqlitex.Tx) error {
+		var stored []byte
+		if err := tx.QueryRowContext(ctx, "SELECT coalesce((SELECT value FROM metrics_meta WHERE key = 'hub.starts'), '')").Scan(&stored); err != nil {
+			return err
+		}
+		if json.Unmarshal(stored, &earlier) != nil {
+			earlier = nil
+		}
+		kept := append(slices.Clone(earlier), at)
+		value, err := json.Marshal(kept[max(0, len(kept)-2):])
+		if err != nil {
+			return err
+		}
+		return setMeta(ctx, tx, "hub.starts", string(value), at)
+	})
+	return earlier, err
 }
