@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"encoding/json/v2"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/ids"
@@ -42,11 +43,15 @@ type Span struct {
 	From, Until int64
 }
 
-func SilencedSpans(ctx context.Context, tx *sqlitex.Tx, since, now int64) ([]Span, error) {
+func SilencedSpans(ctx context.Context, tx *sqlitex.Tx, since, now int64, incidentIDs []string) ([]Span, error) {
+	wanted, err := json.Marshal(incidentIDs)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT i.id, s.starts_at, iif(s.ended_at IS NULL, s.ends_at, min(s.ends_at, s.ended_at, ?2))
-		FROM silences s JOIN incidents i ON i.id = coalesce(s.incident_id, i.id) AND i.rule_id IS coalesce(s.rule_id, i.rule_id)
-			AND i.host_id IS coalesce(s.host_id, i.host_id)
-		WHERE s.ends_at > ?1 AND (i.status <> 'resolved' OR i.resolved_at > ?1 OR i.held_since IS NOT NULL)`, since, now)
+		FROM json_each(?3) j CROSS JOIN incidents i ON i.id = j.value CROSS JOIN silences s
+		WHERE s.ends_at > ?1 AND i.id = coalesce(s.incident_id, i.id) AND i.rule_id IS coalesce(s.rule_id, i.rule_id)
+			AND i.host_id IS coalesce(s.host_id, i.host_id)`, since, now, string(wanted))
 	if err != nil {
 		return nil, err
 	}

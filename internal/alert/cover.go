@@ -12,8 +12,8 @@ const coverHistory = 24 * time.Hour
 
 type Silencer struct{}
 
-func (Silencer) Load(ctx context.Context, tx *sqlitex.Tx, now time.Time) (func(string, time.Time) bool, error) {
-	spans, err := storeconfig.SilencedSpans(ctx, tx, now.Add(-coverHistory).Unix(), now.Unix())
+func (Silencer) Load(ctx context.Context, tx *sqlitex.Tx, now time.Time, incidentIDs []string) (func(string, time.Time) bool, error) {
+	spans, err := storeconfig.SilencedSpans(ctx, tx, now.Add(-coverHistory).Unix(), now.Unix(), incidentIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -32,7 +32,7 @@ func (Silencer) Load(ctx context.Context, tx *sqlitex.Tx, now time.Time) (func(s
 }
 
 func Hold(ctx context.Context, tx *sqlitex.Tx, at time.Time, incidentIDs ...string) error {
-	covered, err := Silencer{}.Load(ctx, tx, at)
+	covered, err := Silencer{}.Load(ctx, tx, at, incidentIDs)
 	if err != nil {
 		return err
 	}

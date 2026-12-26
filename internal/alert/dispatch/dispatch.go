@@ -26,7 +26,7 @@ const (
 )
 
 type Suppressor interface {
-	Load(ctx context.Context, tx *sqlitex.Tx, now time.Time) (func(incidentID string, at time.Time) bool, error)
+	Load(ctx context.Context, tx *sqlitex.Tx, now time.Time, incidentIDs []string) (func(incidentID string, at time.Time) bool, error)
 }
 
 type Dispatcher struct {
@@ -95,7 +95,11 @@ func (d *Dispatcher) Dispatch(ctx context.Context) {
 			if p.incidents, err = storeconfig.Notifiables(ctx, tx, p.now.Add(-recoveryWindow).Unix()); err != nil {
 				return err
 			}
-			p.covered, err = d.suppressor.Load(ctx, tx, p.now)
+			ids := make([]string, len(p.incidents))
+			for i, n := range p.incidents {
+				ids[i] = n.ID
+			}
+			p.covered, err = d.suppressor.Load(ctx, tx, p.now, ids)
 			return err
 		})
 	}

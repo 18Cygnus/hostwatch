@@ -32,7 +32,7 @@ type quiet struct {
 	only string
 }
 
-func (q *quiet) Load(context.Context, *sqlitex.Tx, time.Time) (func(string, time.Time) bool, error) {
+func (q *quiet) Load(context.Context, *sqlitex.Tx, time.Time, []string) (func(string, time.Time) bool, error) {
 	return func(incident string, _ time.Time) bool { return q.all || q.only == incident }, nil
 }
 

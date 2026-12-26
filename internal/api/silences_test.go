@@ -224,3 +224,15 @@ func TestFR_AUTH_07_ASessionRevokedWhileTheBodyIsSentMutesNothing(t *testing.T) 
 		}
 	}
 }
+
+func TestFR_ALERT_08_TheRuleStateOnTheStreamLeavesMutedWhenTheMuteRunsOut(t *testing.T) {
+	w, _, _ := newWatched(t, ruleDisk).diskHost(t)
+	w.muteRule(t, ruleDisk, `{"duration_seconds":60}`, 201)
+	w.evaluate(t)
+	w.published()
+	w.watch(t, 2*time.Minute)
+	want := `rule.state_changed {"rule_id":"` + ruleDisk + `","state":"firing"}`
+	if events := w.published(); !slices.Contains(events, want) {
+		t.Error(events)
+	}
+}

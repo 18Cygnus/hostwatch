@@ -393,3 +393,32 @@ func TestFR_ALERT_08_S1_ACheckNobodyHasNamedInAReminderWhileItIsMuted(t *testing
 		t.Fatal(titlesOf(s.sent()), first)
 	}
 }
+
+func TestFR_ALERT_08_TheStreamHearsAMuteBeginAndEnd(t *testing.T) {
+	s := newMuteSender(t)
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.minutes(1)
+	heard := func() (out []string) {
+		for _, event := range s.events {
+			if strings.Contains(event, "incident.changed") && strings.Contains(event, incident) {
+				for _, change := range []string{"muted", "updated"} {
+					if strings.Contains(event, change) {
+						out = append(out, change)
+					}
+				}
+			}
+		}
+		s.events = nil
+		return out
+	}
+	heard()
+	s.silence(10*time.Minute, storeconfig.Silence{IncidentID: incident})
+	s.dispatch()
+	want(t, "at the start", heard(), []string{"muted"})
+	s.minutes(5)
+	want(t, "during", heard(), nil)
+	s.minutes(6)
+	if got := heard(); len(got) == 0 || got[0] != "updated" {
+		t.Fatal(got)
+	}
+}
