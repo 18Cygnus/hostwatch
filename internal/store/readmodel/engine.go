@@ -31,8 +31,8 @@ type EngineCheck struct {
 }
 
 type EngineIncident struct {
-	ID, Key, RuleID, Kind, HostID, Urgency, Severity, Metric, Status string
-	OpenedAt                                                         int64
+	ID, Key, RuleID, Kind, HostID, Urgency, Severity, Metric, Status, Note string
+	OpenedAt                                                               int64
 }
 
 type Held struct{ IncidentID, RuleID, HostID, CheckID string }
@@ -94,14 +94,14 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 	}
 	if err = each(ctx, tx, func(rows *sql.Rows) error {
 		var i EngineIncident
-		if err := rows.Scan(&i.ID, &i.Key, &i.RuleID, &i.Kind, &i.HostID, &i.Urgency, &i.Severity, &i.Metric, &i.Status, &i.OpenedAt); err != nil {
+		if err := rows.Scan(&i.ID, &i.Key, &i.RuleID, &i.Kind, &i.HostID, &i.Urgency, &i.Severity, &i.Metric, &i.Status, &i.OpenedAt, &i.Note); err != nil {
 			return err
 		}
 		v.Incidents = append(v.Incidents, i)
 		return nil
-	}, `SELECT id, dedup_key, coalesce(rule_id, ''), rule_kind, coalesce(host_id, ''), urgency, severity, coalesce(metric_key, ''), status, opened_at
+	}, `SELECT id, dedup_key, coalesce(rule_id, ''), rule_kind, coalesce(host_id, ''), urgency, severity, coalesce(metric_key, ''), status, opened_at, coalesce(note, '')
 			FROM incidents WHERE status IN ('open', 'ack')
-		UNION ALL SELECT id, dedup_key, coalesce(rule_id, ''), rule_kind, coalesce(host_id, ''), urgency, severity, coalesce(metric_key, ''), status, opened_at
+		UNION ALL SELECT id, dedup_key, coalesce(rule_id, ''), rule_kind, coalesce(host_id, ''), urgency, severity, coalesce(metric_key, ''), status, opened_at, ''
 			FROM incidents WHERE manual_latch = 1 AND status = 'resolved'
 		ORDER BY opened_at, id`); err != nil {
 		return v, err
@@ -141,7 +141,7 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 		v.MutedRules[id] = true
 		return nil
 	}, `SELECT rule_id FROM silences WHERE rule_id IS NOT NULL AND host_id IS NULL AND incident_id IS NULL
-		AND ended_at IS NULL AND starts_at <= ?1 AND ends_at > ?1`, now.Unix()); err != nil {
+		AND ended_at IS NULL AND ends_at > ?1`, now.Unix()); err != nil {
 		return v, err
 	}
 	v.Reboots = map[string]int64{}

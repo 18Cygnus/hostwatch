@@ -48,10 +48,13 @@ func HubZone(ctx context.Context, tx *sqlitex.Tx) (*time.Location, error) {
 	return zone, nil
 }
 
-type cover struct{ silenced, maintained map[string][]Span }
+type cover struct {
+	now                  time.Time
+	silenced, maintained map[string][]Span
+}
 
 func covering(ctx context.Context, tx *sqlitex.Tx, now time.Time, incidentIDs []string) (cover, error) {
-	c := cover{map[string][]Span{}, map[string][]Span{}}
+	c := cover{now, map[string][]Span{}, map[string][]Span{}}
 	since := now.Add(-coverHistory)
 	silences, err := storeconfig.SilencedSpans(ctx, tx, since.Unix(), now.Unix(), incidentIDs)
 	if err != nil {
@@ -80,7 +83,10 @@ func held(spans []Span, at time.Time) bool {
 }
 
 func (c cover) covers(incidentID string, at time.Time) bool {
-	return held(c.silenced[incidentID], at) || held(c.maintained[incidentID], at)
+	current := !at.Before(c.now)
+	return held(c.maintained[incidentID], at) || slices.ContainsFunc(c.silenced[incidentID], func(s Span) bool {
+		return s.holds(at) || current && at.Before(s.To)
+	})
 }
 
 type Silencer struct{}

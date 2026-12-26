@@ -239,3 +239,19 @@ func TestFR_ALERT_08_TheRuleStateOnTheStreamLeavesMutedWhenTheMuteRunsOut(t *tes
 		t.Error(events)
 	}
 }
+
+func TestFR_ALERT_08_AMuteReadsAsActiveWhenTheClockWentBackPastItsStart(t *testing.T) {
+	w, _, incident := newWatched(t, ruleDisk).diskHost(t)
+	made := w.muteRule(t, ruleDisk, `{"duration_seconds":14400}`, 201)
+	w.exec(t, "UPDATE silences SET starts_at = starts_at + 3600, created_at = created_at + 3600")
+	w.evaluate(t)
+	if got := w.silences(t, ""); len(got.Items) != 1 || !got.Items[0].Active || got.Items[0].ID != made.ID {
+		t.Errorf("%+v", got)
+	}
+	if state := w.rule(t, ruleDisk).Status; state.State != "muted" || state.MutedUntil == nil {
+		t.Errorf("%+v", state)
+	}
+	if got := w.detail(t, incident).Incident.MutedUntil; got == nil {
+		t.Error("the incident does not read muted")
+	}
+}
