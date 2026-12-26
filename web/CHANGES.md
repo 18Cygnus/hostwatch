@@ -36,6 +36,20 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +  :where(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.t-act,.t-x,.ach.ed){position:relative}   /* :where: zero specificity, so anything already positioned keeps its own value */
 +  :is(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.lq-x,.u-close,.sort-at,.t-act,.t-x,.ach.ed)::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
 ```
+ARY-91, S6: the foot of the sidebar is tighter around the account name, so a name such as Dimas Pratama is whole; a longer one still ends in an ellipsis and is in the title. The two buttons stay 10 px apart, so neither loses click area. IDs: FR-UI-01.
+
+```diff css/app.css
+-[data-side=collapsed] .side-foot .tune-btn{margin-left:0}
++[data-side=collapsed] .side-foot .tune-btn{margin:0}
+```
+```diff css/app.css
+-.side-foot .tune-btn{margin-left:auto}
++.side-foot .tune-btn{margin:0 4px 0 auto}
+```
+```diff css/app.css
+-.side-foot{margin-top:auto;display:flex;align-items:center;gap:10px;padding:12px 6px 2px;border-top:1px solid var(--line)}
++.side-foot{margin-top:auto;display:flex;align-items:center;gap:6px;padding:12px 0 2px;border-top:1px solid var(--line)}
+```
 ```diff css/app.css
 -.theme-btn{margin-left:auto;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
 +.theme-btn{flex:none;margin-left:auto;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}

@@ -1038,3 +1038,30 @@ test('FR_UI_08 ARY_91 S5 a phone lists the channels of a rule one to a row', asy
     await close(page);
   }
 });
+
+test('FR_UI_01 ARY_91 S6 the account name is whole, a longer one is read in its title, and the buttons keep their size', async ({ browser }) => {
+  for (const [touch, tune, theme] of [[false, 32, 32], [true, 42, 44]] as const) {
+    for (const [name, whole] of [['Dimas Pratama', true], ['Muhammad Rizky Ananda', false]] as const) {
+      const page = await open(browser, 1024, 900, touch);
+      await signIn(page);
+      await served(page, '**/api/v1/me', (body) => (body.user.display_name = name));
+      await visit(page, 'overview');
+      const team = page.locator('.side-foot .team');
+      await expect(team).toHaveText(name);
+      await expect(team).toBeVisible();
+      const got = await page.evaluate(() => {
+        const element = (selector: string) => document.querySelector<HTMLElement>(`.side-foot ${selector}`)!;
+        const reach = (selector: string) => {
+          const target = element(selector), box = target.getBoundingClientRect();
+          let wide = 0;
+          for (let d = -30; d <= 30; d += 1) wide += Number(target.contains(document.elementFromPoint(box.x + box.width / 2 + d, box.y + box.height / 2)));
+          return wide;
+        };
+        const team = element('.team');
+        return { whole: team.scrollWidth <= team.clientWidth, cut: getComputedStyle(team).textOverflow, title: element('.who').title, buttons: [reach('.tune-btn'), reach('[data-act=theme]')] };
+      });
+      expect.soft(got, name).toEqual({ whole, cut: 'ellipsis', title: `${name} · admin`, buttons: [tune, theme] });
+      await close(page);
+    }
+  }
+});

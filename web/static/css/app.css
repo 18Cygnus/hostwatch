@@ -194,7 +194,7 @@ html.still::view-transition-group(*),html.still::view-transition-old(*),html.sti
 [data-side=collapsed] .side-foot{flex-direction:column;gap:6px;padding:12px 0 2px}
 [data-side=collapsed] .side-foot .who{display:none}
 [data-side=collapsed] .side-foot .av{order:3;margin-top:4px}
-[data-side=collapsed] .side-foot .tune-btn{margin-left:0}
+[data-side=collapsed] .side-foot .tune-btn{margin:0}
 /* Collapsed open-host indicator: one design. The host becomes a tile nested under Overview, joined by a short stem.
    Here (on the host) it is filled like any current page; elsewhere it stays quiet and takes you back. */
 .rail-host{position:relative;display:grid;place-items:center;width:30px;height:28px;margin:6px auto 6px;border-radius:8px;background:var(--raise);color:var(--muted)}
@@ -291,7 +291,7 @@ html.tune-nav .side .rail-host{outline:1.5px dashed color-mix(in srgb,var(--acce
 @media (hover:hover) and (pointer:fine){.tw-sch:not([aria-pressed=true]):hover,.tw-hint:not([aria-pressed=true]):hover,.tw-x:hover,.tw-foot button:hover{background:var(--hover);color:var(--text)}}
 /* While the pointer or focus is in Navigation, outline the sidebar button that section changes */
 html.tune-nav .side .nav-i[data-arg=overview],html.tune-nav .side .subnav span{outline:1.5px dashed color-mix(in srgb,var(--accent) 70%,transparent);outline-offset:2px}
-.side-foot .tune-btn{margin-left:auto}
+.side-foot .tune-btn{margin:0 4px 0 auto}
 .side-foot .tune-btn+.theme-btn{margin-left:0}
 .tune-btn[aria-expanded=true]{color:var(--accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent);background:var(--accent-soft)}
 .set-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px}
@@ -311,7 +311,7 @@ html.tune-nav .side .nav-i[data-arg=overview],html.tune-nav .side .subnav span{o
 .scope-i[aria-pressed=true]{background:var(--raise);color:var(--text)}
 .scope-i[aria-pressed=true]::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);margin-left:-2px}
 @media (hover:hover) and (pointer:fine){.nav-i:not([aria-current=page]):hover,.scope-i:hover{background:var(--hover);color:var(--text)}.theme-btn:hover{color:var(--text);background:var(--hover)}}
-.side-foot{margin-top:auto;display:flex;align-items:center;gap:10px;padding:12px 6px 2px;border-top:1px solid var(--line)}
+.side-foot{margin-top:auto;display:flex;align-items:center;gap:6px;padding:12px 0 2px;border-top:1px solid var(--line)}
 .av{width:28px;height:28px;border-radius:50%;background:var(--raise);display:grid;place-items:center;font-size:11px;font-weight:600;color:var(--muted);flex:none}
 .side-foot .who{font-size:12.5px;line-height:1.3;min-width:0}.side-foot .who .team{display:block;font-weight:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.side-foot .who .nobody{color:var(--warn-ink)!important}.side-foot .who span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.side-foot .who span{display:block;color:var(--faint);font-size:11.5px}
 .theme-btn{flex:none;margin-left:auto;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
