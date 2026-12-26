@@ -260,7 +260,8 @@ func (s *law) queued() {
 					break
 				}
 			}
-			if soon == "" {
+			if soon == "" || s.scalar(s.db.Metrics, `SELECT count(*) FROM notification_outbox WHERE incident_id = ? AND channel_id = ?
+				AND id < ? AND state IN ('sent', 'pending') AND created_at > ?`, incident, channel, s.seenRow, created-lawRemindMin) == "0" {
 				due[message] = true
 			} else {
 				s.mentions++
