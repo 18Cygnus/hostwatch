@@ -831,3 +831,13 @@ test('FR_BACKUP_09 U8d_V8 a refused request says to look at https, and a refused
   assert.match(a.app.run('S3_FAILURES.http_4xx[1]'), /whether it starts with http:\/\/ or https:\/\/ as the storage expects/);
   assert.match(a.app.run('S3_FAILURES.access_denied[1]'), /and the bucket name\./);
 });
+
+test('AC_SEC_22 U8d_S10 an admin made a viewer keeps no typed S3 key in the page', async (t) => {
+  const a = await s3(t, on);
+  a.put('s3_secret_key', 'TESTSECRETTESTSECRET');
+  a.hub.role = 'viewer';
+  a.changed();
+  await until(() => a.app.run('!CAN_WRITE'), 'the new role');
+  assert.equal(a.app.run('JSON.stringify(OFF.draft)'), '{}');
+  assert.doesNotMatch(a.app.document.body.innerHTML, /TESTSECRET/);
+});

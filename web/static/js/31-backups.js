@@ -59,7 +59,8 @@ function backupsData(){
     }} : null;
 }
 function paintBackups(s){
-  if (!s.me){ leaveBackups(); Object.assign(BK, {draft: {}, base: {}, errors: {}}); forgetS3(); }
+  if (!offers('backups')) forgetS3();
+  if (!s.me){ leaveBackups(); Object.assign(BK, {draft: {}, base: {}, errors: {}}); }
   else if (s.screen?.key === 'backups' && s.screen.data && !s.screen.last){
     BK.data = s.screen.data;
     for (const field in BK.draft) if (BK.data.settings[field] !== BK.base[field] && backupSame(field)) delete BK.draft[field];
