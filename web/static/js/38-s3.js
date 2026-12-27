@@ -22,7 +22,7 @@ function s3Hint(field){
   if (field === 's3_access_key') return id ? `Saved, ends ${id.slice(-4)}` : '';
   return lost || s3Moved() ? 'Type it again' : saved ? 'Saved' : '';
 }
-const s3KeyNote = () => OFF.errors.s3_secret_key ? '' : s3Moved() ? 'A new address or bucket needs the secret key again.' : BK.data.settings.s3_secret_set ? 'The saved keys are never shown. Leave both empty to keep them.' : '';
+const s3KeyNote = () => OFF.errors.s3_secret_key ? '' : BK.data.settings.s3_needs_reentry ? 'The saved secret key cannot be read any more. Type it again.' : s3Moved() ? 'A new address or bucket needs the secret key again.' : BK.data.settings.s3_secret_set ? 'The saved keys are never shown. Leave both empty to keep them.' : '';
 const S3_PLACE = ['s3_endpoint', 's3_bucket', 's3_prefix'];
 const s3Leaves = () => BK.data.settings.s3_endpoint && S3_PLACE.some(f => !s3Same(f)) ? 'Copies in the old place stay there, and the hub no longer removes them. They hold password hashes, so delete them yourself.'
   : BK.data.settings.s3_enabled && !s3Value('s3_enabled') ? 'Copies already in S3 stay there until you delete them.' : '';

@@ -665,3 +665,9 @@ test('FR_BACKUP_05 U8d_S9 a new place and switching off say that the old copies 
   await a.tick();
   assert.match(a.text('#s3-keynote'), /Copies already in S3 stay there until you delete them\./);
 });
+
+test('FR_BACKUP_05 U8d_S9 a secret the hub can no longer read is not said to be kept', async (t) => {
+  const a = await s3(t, { ...on, s3_needs_reentry: true });
+  assert.equal(a.$('#s3-s3_secret_key').placeholder, 'Type it again');
+  assert.equal(a.text('#s3-keynote'), 'The saved secret key cannot be read any more. Type it again.');
+});
