@@ -193,19 +193,18 @@ test('FR_ALERT_08 U6b_7 what is muted shows on Overview, Incidents and Alerts wi
 });
 
 test('FR_ALERT_08 FR_ALERT_09 ARY101_N1 windows and mutes are counted apart, and the end is written when there is one thing', async (t) => {
-  const win = (id, more) => maintenance(id, more);
   const forever = { kind: 'weekly', weekdays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], start_time: '00:00', duration_minutes: 1440 };
   const mute = (id) => silence(id, { host: onWeb });
-  const a = await open(t, { hash: '#/alerts', rules: [disk()], silences: [mute('a'), mute('b'), mute('c')], windows: [win('w')] });
+  const a = await open(t, { hash: '#/alerts', rules: [disk()], silences: [mute('a'), mute('b'), mute('c')], windows: [maintenance('w')] });
   const counted = () => a.text('#astat [data-act=mutes]');
   for (const [silences, windows, expected] of [
-    [3, [win('w')], /^1 window on · 3 mutes$/],
-    [1, [win('w'), win('x')], /^2 windows on · 1 mute$/],
-    [0, [win('w'), win('x')], /^2 windows on$/],
+    [3, [maintenance('w')], /^1 window on · 3 mutes$/],
+    [1, [maintenance('w'), maintenance('x')], /^2 windows on · 1 mute$/],
+    [0, [maintenance('w'), maintenance('x')], /^2 windows on$/],
     [2, [], /^2 mutes$/],
     [1, [], /^1 mute ?until \S+$/],
-    [0, [win('w')], /^1 window on ?until \S+$/],
-    [0, [win('w', forever)], /^1 window on ?with no end$/],
+    [0, [maintenance('w')], /^1 window on ?until \S+$/],
+    [0, [maintenance('w', forever)], /^1 window on ?with no end$/],
   ]) {
     Object.assign(a.hub, { silences: [mute('a'), mute('b'), mute('c')].slice(0, silences), windows });
     a.hub.changedMutes();
@@ -358,8 +357,9 @@ test('FR_ALERT_09 FR_ALERT_03 FR_CHECK_01 ARY101_N6 the forms list the hosts by 
 });
 
 test('FR_ALERT_09 ARY101_N7 the form says the dates of a one-off window in words, in the hub time zone, across midnight and a clock change', async (t) => {
-  const a = await maintenanceTab(t, { settings: tokyo({ timezone: 'Europe/London' }) });
+  const a = await maintenanceTab(t, { skew: night, settings: tokyo({ timezone: 'Europe/London' }) });
   await form(a);
+  assert.deepEqual(['#mw-starts-date', '#mw-ends-date'].map((id) => a.$(id).getAttribute('aria-describedby')), ['mw-when', 'mw-when']);
   const none = 'Times are in the hub’s time zone, Europe/London.';
   const said = () => a.text('#mw-when');
   const fill = (from, to) => [...from.split(' '), ...to.split(' ')].forEach((value, i) => a.type(['#mw-starts-date', '#mw-starts-time', '#mw-ends-date', '#mw-ends-time'][i], value));
@@ -367,10 +367,10 @@ test('FR_ALERT_09 ARY101_N7 the form says the dates of a one-off window in words
   for (const [from, to, dates] of [
     ['2027-03-04 02:00', '2027-03-04 03:00', 'Thu 4 Mar 02:00 to 03:00'],
     ['2027-01-02 23:30', '2027-01-03 0030', 'Sat 2 Jan 23:30 to Sun 3 Jan 00:30'],
-    ['2027-01-02 02:00', '2028-01-02 03:00', 'Sat 2 Jan 02:00 to Sun 2 Jan 03:00'],
+    ['2027-01-02 02:00', '2028-01-02 03:00', 'Sat 2 Jan 02:00 to Sun 2 Jan 2028 03:00'],
     ['2027-03-28 00:30', '2027-03-28 02:30', 'Sun 28 Mar 00:30 to 02:30'],
     ['2027-03-28 01:30', '2027-03-28 03:00', 'Sun 28 Mar 02:30 to 03:00'],
-    ['2027-10-31 00:30', '2027-10-31 03:00', 'Sun 31 Oct 00:30 to 03:00'],
+    ['2027-10-31 00:30', '2027-10-31 03:00', 'Sun 31 Oct 2027 00:30 to 03:00'],
     ['2027-03-28 01:30', '2027-03-28 02:00', ''],
     ['2027-03-04 03:00', '2027-03-04 03:00', ''],
     ['2027-03-04 03:00', '2027-03-04 02:00', ''],
@@ -587,6 +587,10 @@ test('FR_HUB_05 ARY101_N4 a test that fails like the last call does writes the c
   a.hub.status.heartbeat = { ...failed, configured: true };
   a.hub.push('hub.status_changed', {});
   await until(() => a.text('.a-hb').match(/refused/g)?.length === 1 && !a.text('.a-hb').includes('No answer'), 'and once again');
+  a.hub.settings.updated_at = at();
+  a.hub.push('hub.status_changed', {});
+  await until(() => !a.text('.a-hb').includes('Failed'), 'the test of the settings before is gone');
+  assert.equal(a.text('.a-hb').match(/refused/g)?.length, 1, 'the cause stays');
 });
 
 test('FR_HUB_14 U6b_5 a call the hub holds back says why', async (t) => {

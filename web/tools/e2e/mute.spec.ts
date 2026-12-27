@@ -252,7 +252,7 @@ test('FR_ALERT_09 FR_ALERT_10 FR_HUB_05 U6b_3 U6b_4 U6b_5 maintenance, quiet hou
   await page.locator('#mw-ends-date').fill('2031-01-03');
   await page.locator('#mw-ends-time').fill('00:30');
   await page.locator('#mw-save').click();
-  await expect(page.locator('.a-win', { hasText: 'Patching' })).toContainText('Once · Thu 2 Jan 23:30 to Fri 3 Jan 00:30');
+  await expect(page.locator('.a-win', { hasText: 'Patching' })).toContainText('Once · Thu 2 Jan 2031 23:30 to Fri 3 Jan 2031 00:30');
   const [once] = (await api('GET', '/maintenance-windows')).items.filter((w: any) => w.name === 'Patching');
   expect(once.starts_at).toBe('2031-01-02T16:30:00Z');
 

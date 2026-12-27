@@ -9,7 +9,7 @@ const clockValue = text => {
   return hour < 24 ? `${hour.padStart(2, '0')}:${minute}` : '';
 };
 const clockField = (id, value) => html`<input class="m-inp mono" id="${id}" value="${value}" inputmode="numeric" placeholder="HH:MM" autocomplete="off">`;
-const dayTime = at => `${weekdayOf(at)} ${dayText(at)} ${clockText(at, hubZone()).slice(0, 5)}`;
+const dayTime = at => `${weekdayOf(at)} ${dayText(at, Math.abs(at - hubNow()) > 183 * DAY ? {year: 'numeric'} : {})} ${clockText(at, hubZone()).slice(0, 5)}`;
 function runText({starts_at, ends_at}){
   const from = Date.parse(starts_at), to = Date.parse(ends_at), sameDay = dayText(from, {year: 'numeric'}) === dayText(to, {year: 'numeric'});
   return `${dayTime(from)} to ${sameDay ? clockText(to, hubZone()).slice(0, 5) : dayTime(to)}`;
@@ -57,8 +57,8 @@ function hubMaintHTML(){
 }
 function hubMutedCountHTML(){
   if (mutesUnread()) return html`<span class="as-i">${ICON.warn}Mutes not read. Trying again.</span>`;
-  const muted = mutedNow(), windows = muted.filter(c => c.window).length;
-  const said = [[windows, 'window', ' on'], [muted.length - windows, 'mute', '']].flatMap(([n, word, on]) => n ? [`${n} ${word}${n === 1 ? '' : 's'}${on}`] : []).join(' · ');
+  const muted = mutedNow(), windows = muted.filter(c => c.window).length, mutes = muted.length - windows;
+  const said = [windows && `${windows} window${windows > 1 ? 's' : ''} on`, mutes && `${mutes} mute${mutes > 1 ? 's' : ''}`].filter(Boolean).join(' · ');
   return muted.length ? html`<button class="as-i btn" data-act="mutes"><span class="si a-mute">${I.belloff}</span>${said}${muted.length === 1 ? html`<span class="mu">${untilWords(muted[0].until)}</span>` : ''}</button>` : '';
 }
 
@@ -77,7 +77,7 @@ function openHubWindow(id){
     const soon = Math.ceil(hubNow() / 3600000) * 3600000;
     const moment = (id, label, at) => {
       const wall = toHubWall(at);
-      return html`<div class="m-sec"><label for="${id}-date">${label}</label><div class="m-when"><input class="m-inp mono" id="${id}-date" type="date" value="${wall.slice(0, 10)}"><label class="sr" for="${id}-time">${label}, time</label>${clockField(`${id}-time`, wall.slice(11))}</div></div>`;
+      return html`<div class="m-sec"><label for="${id}-date">${label}</label><div class="m-when"><input class="m-inp mono" id="${id}-date" type="date" aria-describedby="mw-when" value="${wall.slice(0, 10)}"><label class="sr" for="${id}-time">${label}, time</label>${clockField(`${id}-time`, wall.slice(11))}</div></div>`;
     };
     const box = (name, items, on) => checks(name, {'mw-groups': 'Groups', 'mw-hosts': 'Hosts', 'mw-rules': 'Rules'}[name], items.map(x => [x.id, x.name]), on === '*' ? [] : on);
     ui.paint(html`

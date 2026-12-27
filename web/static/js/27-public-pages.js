@@ -339,7 +339,7 @@ function systemBanners({phase, hub, me, settings, offset, connection}){
   const failed = admin && hub.backup?.last_status === 'failed';
   const banners = (hub.warnings ?? []).filter(w => !(here && w === 'backup_stale' || channels && w === 'heartbeat_failing')).map(w => WARNINGS[w]?.(hub, failed)).filter(Boolean);
   const unreadable = admin ? hub.secrets?.needs_reentry ?? [] : [];
-  if (failed && !here && !(hub.warnings?.includes('backup_stale') && !onlyS3Stale(hub))) banners.push(['warn', 'The last backup failed.', html`Check the backup folder and the hub log. ${BACKUPS_LINK}`]);
+  if (failed && !here && (!hub.warnings?.includes('backup_stale') || onlyS3Stale(hub))) banners.push(['warn', 'The last backup failed.', html`Check the backup folder and the hub log. ${BACKUPS_LINK}`]);
   const held = WITHHELD[hub.heartbeat?.skipped_reason];
   const until = hub.heartbeat?.skipped_reason === 'restarted_repeatedly' ? 'it has run for 5 minutes without another restart' : 'this is fixed';
   if (held && !channels) banners.push(['crit', 'The hub is holding back its heartbeat.', `${held} The heartbeat service will report the hub as down until ${until}; the hub log says more.`]);
