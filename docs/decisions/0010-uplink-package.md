@@ -10,4 +10,6 @@ Before an outside check or server is reported as down, the hub has to know wheth
 
 A domain package, `internal/uplink`. It dials through `netguard`, keeps its state in `metrics_meta`, and is handed to `check`, `alert` and `notify` as plain functions in `internal/hub`.
 
+One rule decides: the hub has no internet when two machines outside that answered until now fall silent together and nothing outside answers. An address that stays silent while something else answers is dead, and counts no longer. Earlier versions had one exception per case found in review, and each one hid or raised alerts in another case. `TestFR_HUB_05_ARY110_RandomHomes` plays random homes whose truth is known, and holds the rule to it.
+
 No new dependency. Binary size: no library is added.

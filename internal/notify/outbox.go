@@ -5,15 +5,12 @@ import (
 	"cmp"
 	"context"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
-	"math"
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
@@ -44,9 +41,10 @@ const morning = "the quiet hours digest"
 var retryDelays = []time.Duration{10 * time.Second, 30 * time.Second, 2 * time.Minute, 10 * time.Minute, 30 * time.Minute}
 
 type Outbox struct {
-	Beat     func()
-	Outside  func(target string) bool
-	Answered func(since int64) bool
+	Beat    func()
+	Outside func(target string) bool
+	Blind   func() bool
+	Reach   func(target string) (held bool, again time.Duration)
 
 	db      *sqlitex.DB
 	key     secrets.Key
@@ -55,13 +53,11 @@ type Outbox struct {
 	clock   clock.Clock
 	log     *slog.Logger
 
-	back    atomic.Bool
 	wake    chan struct{}
 	done    chan *delivery
 	workers sync.WaitGroup
 	lanes   map[string]*lane
 	armed   map[attempt]*wait
-	hurried map[attempt]bool
 	flying  int
 	trouble clock.Tally
 	faults  int
@@ -85,7 +81,8 @@ type lane struct {
 	sent       []time.Duration
 	grouped    map[slot]time.Duration
 	quiet      time.Duration
-	returned   time.Duration
+	answered   time.Duration
+	nudged     bool
 	rush       bool
 	tested     int64
 }
@@ -135,7 +132,7 @@ type incidentChanged struct {
 }
 
 func NewOutbox(db *sqlitex.DB, key secrets.Key, client Client, publish func(string, any), c clock.Clock, log *slog.Logger) *Outbox {
-	return &Outbox{Beat: func() {}, Outside: func(string) bool { return true }, Answered: func(int64) bool { return false }, db: db, key: key, client: client, publish: publish, clock: c, log: log,
+	return &Outbox{Beat: func() {}, Outside: func(string) bool { return true }, Blind: func() bool { return true }, Reach: func(string) (bool, time.Duration) { return false, 0 }, db: db, key: key, client: client, publish: publish, clock: c, log: log,
 		wake: make(chan struct{}, 1), done: make(chan *delivery), lanes: map[string]*lane{}}
 }
 
@@ -165,43 +162,6 @@ func (o *Outbox) Run(ctx context.Context, timers clock.Timers) {
 	}
 	for o.flying > 0 {
 		o.finish(ctx, <-o.done, timers.Elapsed())
-	}
-}
-
-func (o *Outbox) Back() {
-	o.back.Store(true)
-	o.Wake()
-}
-
-func (o *Outbox) hasten(ctx context.Context, elapsed time.Duration) {
-	var channels []storeconfig.Channel
-	var waiting []storemetrics.Queued
-	err := o.db.Hostwatch.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
-		channels, err = storeconfig.Channels(ctx, tx, "")
-		return err
-	})
-	err = errors.Join(err, o.db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
-		waiting, err = storemetrics.Waiting(ctx, tx)
-		return err
-	}))
-	o.hurried = map[attempt]bool{}
-	for _, c := range channels {
-		config, readable := Open(o.key, c.ID, c.Type, c.ConfigEnc)
-		if !readable {
-			continue
-		}
-		if _, to := config.Destination(); to != "" && !o.Outside(to) {
-			continue
-		}
-		o.lane(c.ID).returned = elapsed
-		for _, q := range waiting {
-			if q.ChannelID == c.ID && q.Attempts > 0 {
-				o.hurried[attempt{q.ID, q.NextAttemptAt, q.Attempts}] = true
-			}
-		}
-	}
-	if err != nil && ctx.Err() == nil {
-		o.troubled("waiting notifications not moved up after the internet returned", err)
 	}
 }
 
@@ -264,9 +224,6 @@ type queue struct {
 
 func (o *Outbox) pass(ctx context.Context, elapsed time.Duration) {
 	faults := o.faults
-	if o.back.Swap(false) {
-		o.hasten(ctx, elapsed)
-	}
 	o.serveDue(ctx, elapsed)
 	if o.faults == faults && !o.wedged(elapsed) {
 		o.Beat()
@@ -404,7 +361,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		case why == "":
 			live = append(live, q)
 		default:
-			dropped.rows = append(dropped.rows, fate{q, storemetrics.Settlement{State: "dropped", Reason: why, Attempts: q.Attempts, NextAttemptAt: q.NextAttemptAt}})
+			dropped.rows = append(dropped.rows, fate{Queued: q, Settlement: storemetrics.Settlement{State: "dropped", Reason: why, Attempts: q.Attempts, NextAttemptAt: q.NextAttemptAt}})
 		}
 	}
 	if again {
@@ -416,6 +373,15 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		o.settle(ctx, l, dropped)
 		return
 	}
+	if config != nil {
+		held, again := o.Reach(address(channel.Type, config))
+		if held {
+			return
+		}
+		if again > l.answered {
+			l.answered, l.nudged = again, true
+		}
+	}
 	now := o.clock.Now().Unix()
 	waits := func(q storemetrics.Queued) *wait { return o.armed[attempt{q.ID, q.NextAttemptAt, q.Attempts}] }
 	natural := func(q storemetrics.Queued) bool { return q.NextAttemptAt <= now || waits(q).over <= elapsed }
@@ -425,7 +391,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 				return false
 			}
 		}
-		return natural(q) || l.rush && q.Wakes == 1 && q.Attempts > 0 || o.hurried[attempt{q.ID, q.NextAttemptAt, q.Attempts}]
+		return natural(q) || q.Attempts > 0 && (l.rush && q.Wakes == 1 || l.nudged)
 	}
 	fresh := func(q storemetrics.Queued) bool { return q.Wakes == 1 && q.Attempts == 0 && due(q) }
 	if l.quiet > 0 && elapsed >= l.quiet && slices.ContainsFunc(live, func(q storemetrics.Queued) bool { return fresh(q) && !waits(q).known }) {
@@ -480,20 +446,25 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		}
 	}
 	early := !natural(head)
-	for _, q := range batch {
-		delete(o.hurried, attempt{q.ID, q.NextAttemptAt, q.Attempts})
-	}
-	note, failing, since := "", map[string]bool{}, int64(math.MaxInt64)
+	note, failing := "", map[string]bool{}
 	for _, q := range batch {
 		if s := state.subjects[q.IncidentID]; q.Kind == string(Firing) && s.Kind == "check_failing" && s.CheckID != nil &&
 			o.Outside(state.targets[*s.CheckID].Address) {
-			failing[*s.CheckID], since = true, min(since, state.targets[*s.CheckID].FailingSince)
+			failing[*s.CheckID] = true
 		}
 	}
-	if len(failing) >= 3 && o.noneOutsidePasses(state.targets) && !o.Answered(since) {
+	if len(failing) >= 3 && o.noneOutsidePasses(state.targets) && o.Blind() {
 		note = hubMayBeDown
 	}
 	o.send(ctx, l, channel, config, early, note, batch, state, elapsed)
+}
+
+// address is where the messages of a channel go.
+func address(kind string, config Config) string {
+	if _, to := config.Destination(); kind != "telegram" {
+		return to
+	}
+	return "https://api.telegram.org"
 }
 
 func (o *Outbox) noneOutsidePasses(targets map[string]storeconfig.Probed) bool {
@@ -520,7 +491,7 @@ func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel,
 			var m Message
 			if err := json.Unmarshal(payload, &m); err != nil {
 				d.sent, d.summary = false, false
-				d.rows = []fate{{q, storemetrics.Settlement{State: "failed", Reason: "the message cannot be read", Attempts: q.Attempts, NextAttemptAt: q.NextAttemptAt}}}
+				d.rows = []fate{{Queued: q, Settlement: storemetrics.Settlement{State: "failed", Reason: "the message cannot be read", Attempts: q.Attempts, NextAttemptAt: q.NextAttemptAt}}}
 				return nil
 			}
 			if m.Event != Resolved && m.Event != Firing {
@@ -678,6 +649,7 @@ func (o *Outbox) finish(ctx context.Context, d *delivery, elapsed time.Duration)
 	l := o.lanes[d.channel]
 	l.sending, l.unrecorded, l.sent = false, d, append(l.sent, elapsed)
 	undelivered := d.failure != nil && !d.result.Delivered
+	l.nudged = l.nudged && !undelivered
 	if !undelivered {
 		for _, r := range d.rows {
 			l.told(r.Queued, elapsed)
@@ -701,12 +673,6 @@ func (o *Outbox) finish(ctx context.Context, d *delivery, elapsed time.Duration)
 			if d.early && !d.result.Final {
 				q := d.rows[i].Queued
 				s.State, s.Attempts, s.NextAttemptAt = "pending", q.Attempts, max(q.NextAttemptAt, now+int64(max(probeGap, d.result.RetryAfter)/time.Second))
-			}
-			if s.State == "pending" && l.since < l.returned {
-				if o.hurried == nil {
-					o.hurried = map[attempt]bool{}
-				}
-				o.hurried[attempt{d.rows[i].Queued.ID, s.NextAttemptAt, s.Attempts}] = true
 			}
 		} else if i > 0 {
 			s.Attempts = 0

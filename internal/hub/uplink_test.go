@@ -40,12 +40,17 @@ var lanNames = map[string]string{"nas.lan": "10.9.1.9", "ntfy.lan": "10.9.1.8"}
 
 var publicNames = map[string]string{
 	"beat.example.com": "198.51.100.21", "ntfy.example.com": "198.51.100.20",
-	"site0.example.net": "198.51.100.10", "site1.example.net": "198.51.100.11", "site2.example.net": "198.51.100.12",
+	"push.example.org": "198.51.100.22", "site0.example.net": "198.51.100.10", "site1.example.net": "198.51.100.11", "site2.example.net": "198.51.100.12",
 	"vps.example.net": "198.51.100.30", "alias.example.net": "198.51.100.30",
 	"app0.example.net": "198.51.100.30", "app1.example.net": "198.51.100.30", "app2.example.net": "198.51.100.30",
 	"app3.example.net": "198.51.100.30", "app4.example.net": "198.51.100.30", "app5.example.net": "198.51.100.30",
 	"app6.example.net": "198.51.100.30", "app7.example.net": "198.51.100.30", "app8.example.net": "198.51.100.30",
 }
+
+var publicNames6 = map[string]string{"app8.example.net": "2a01:4f8:1:30::1"}
+
+var ownName = map[string]string{"198.51.100.21": "beat.example.com", "198.51.100.20": "ntfy.example.com", "198.51.100.22": "push.example.org",
+	"198.51.100.10": "site0.example.net", "198.51.100.11": "site1.example.net", "198.51.100.12": "site2.example.net"}
 
 type network struct {
 	mu                   sync.Mutex
@@ -92,7 +97,7 @@ func (n *network) answers(host string, ip netip.Addr) (ok bool, rejected bool) {
 	defer n.mu.Unlock()
 	lan := !netguard.Beyond(ip)
 	switch {
-	case n.dead[host] || n.dead[ip.String()]:
+	case n.dead[host] || n.dead[ip.String()] || n.dead[ownName[ip.String()]]:
 		return false, false
 	case !lan && (n.down || n.noRoute):
 		return false, n.router
@@ -109,6 +114,9 @@ func (n *network) lookup(ctx context.Context, host string) ([]netip.Addr, error)
 			<-ctx.Done()
 		}
 		return nil, err
+	}
+	if second := publicNames6[host]; second != "" {
+		return []netip.Addr{ip, netip.MustParseAddr(second)}, nil
 	}
 	return []netip.Addr{ip}, nil
 }
@@ -230,6 +238,7 @@ type cfg struct {
 	channels          []string
 	agents            []agent
 	blind             bool
+	jitter            func(time.Duration) time.Duration
 	retries, interval int
 }
 
@@ -349,7 +358,7 @@ func (h *house) start() {
 	up, err := uplink.New(ctx, uplink.Options{DB: h.db, Clock: clock.Real{}, Timers: timers, Witnesses: witnesses(h.db, h.key),
 		Returned: func() {
 			if !h.cfg.blind {
-				outbox.Back()
+				outbox.Wake()
 			}
 		},
 		Dial: h.net.dial, Lookup: h.net.lookup, Publish: publish, Log: log,
@@ -365,9 +374,10 @@ func (h *house) start() {
 	dispatcher := dispatch.New(h.db, clock.Real{}, alert.Silencer{}, outbox.Wake, publish, log)
 	h.engine = alert.New(h.db, clock.Real{}, timers, publish, log)
 	h.engine.Notify, dispatcher.Firing = dispatcher.Wake, h.engine.Firing
-	options := check.Options{DB: h.db, Probe: h.net.probe, Clock: clock.Real{}, Timers: timers, Publish: publish, Log: log, Slots: 64, Judge: h.engine}
+	options := check.Options{DB: h.db, Probe: h.net.probe, Clock: clock.Real{}, Timers: timers, Publish: publish, Log: log, Slots: 64, Judge: h.engine, Jitter: h.cfg.jitter}
 	if !h.cfg.blind {
-		h.engine.Silent, options.Unreached, outbox.Outside, outbox.Answered = up.Silent, up.Unreached, up.Outside, up.Answered
+		h.engine.Silent, options.Unreached, options.Judging = up.Silent, up.Unreached, up.Judging
+		outbox.Outside, outbox.Blind, outbox.Reach = up.Outside, up.Blind, up.Reach
 	}
 	h.sched = check.NewScheduler(ctx, options)
 	pinger := &heartbeat.Sender{DB: h.db, Key: h.key, Client: h.phone, Publish: publish, Clock: clock.Real{}, Log: log,
@@ -845,7 +855,10 @@ func TestFR_HUB_05_ARY110_C18_C19_WitnessesAreOnlyAskedWhenSomethingLooksWrong(t
 		})
 		h.run(10 * time.Minute)
 		h.net.state(func(n *network) {
-			configured := []string{"beat.example.com:80", "ntfy.example.com:80", "site0.example.net:80", "site1.example.net:80", "198.51.100.40:80", "198.51.100.41:80"}
+			configured := []string{"198.51.100.40:80", "198.51.100.41:80"}
+			for _, name := range []string{"beat.example.com", "ntfy.example.com", "site0.example.net", "site1.example.net"} {
+				configured = append(configured, name+":80", publicNames[name]+":80")
+			}
 			for _, d := range n.dials {
 				if !slices.Contains(configured, d.address) {
 					t.Errorf("dialled %s", d.address)
@@ -993,14 +1006,14 @@ func TestFR_HUB_05_ARY110_C11_R7_OnlyAnAddressThatHasAnsweredIsAWitness(t *testi
 			t.Error("the test reached it")
 		}
 		for failure, want := range map[string]bool{"": false, "timeout": true, "connect_failed": true, "dns_failed": true, "http_5xx (503)": false, "tls_failed": false} {
-			h.config("UPDATE notification_channels SET last_error = nullif(?, '')", failure)
+			h.config("UPDATE notification_channels SET last_error = nullif(?, ''), last_error_at = unixepoch()", failure)
 			list, err := witnesses(h.db, h.key)(h.t.Context())
 			if err != nil {
 				t.Fatal(err)
 			}
 			for _, w := range list {
-				if w.Host == "ntfy.example.com" && w.Failing != want {
-					t.Errorf("a channel whose last message failed with %q: failing %v", failure, w.Failing)
+				if w.Host == "ntfy.example.com" && (w.Failed > 0) != want {
+					t.Errorf("a channel whose last message failed with %q: failed at %d", failure, w.Failed)
 				}
 			}
 		}

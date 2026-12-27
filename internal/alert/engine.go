@@ -114,7 +114,7 @@ type pair struct {
 
 type Engine struct {
 	Notify, Beat func()
-	Silent       func(address netip.Addr, since time.Duration, due bool) (lost time.Duration, down, wait bool)
+	Silent       func(address netip.Addr, since time.Duration) (lost time.Duration, down, wait bool)
 
 	db     *sqlitex.DB
 	clock  clock.Clock

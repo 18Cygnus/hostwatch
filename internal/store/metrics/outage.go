@@ -67,13 +67,16 @@ func CloseOutage(ctx context.Context, tx *sqlitex.Tx, reported bool, now int64) 
 
 type Witnesses struct {
 	Addresses map[string][]netip.Addr `json:"addresses"`
-	Failing   map[string]int64        `json:"failing"`
+	Dead      map[string]int64        `json:"dead"`
 }
 
 func ReadWitnesses(ctx context.Context, tx *sqlitex.Tx) (w Witnesses, err error) {
 	err = meta(ctx, tx, witnessKey, &w)
 	if w.Addresses == nil {
 		w.Addresses = map[string][]netip.Addr{}
+	}
+	if w.Dead == nil {
+		w.Dead = map[string]int64{}
 	}
 	return w, err
 }
@@ -82,9 +85,10 @@ func SaveWitnesses(ctx context.Context, tx *sqlitex.Tx, w Witnesses, now int64) 
 	return saveMeta(ctx, tx, witnessKey, w, now)
 }
 
-func HeartbeatAnswered(ctx context.Context, tx *sqlitex.Tx) (at int64, failure string, err error) {
-	return at, failure, tx.QueryRowContext(ctx, `SELECT coalesce((SELECT CAST(value AS INTEGER) FROM metrics_meta WHERE key = 'heartbeat.last_ok'), 0),
-		coalesce((SELECT value FROM metrics_meta WHERE key = 'heartbeat.last_error'), '')`).Scan(&at, &failure)
+func HeartbeatAnswered(ctx context.Context, tx *sqlitex.Tx) (at, failed int64, failure string, err error) {
+	return at, failed, failure, tx.QueryRowContext(ctx, `SELECT coalesce((SELECT CAST(value AS INTEGER) FROM metrics_meta WHERE key = 'heartbeat.last_ok'), 0),
+		coalesce((SELECT updated_at FROM metrics_meta WHERE key = 'heartbeat.last_error'), 0),
+		coalesce((SELECT value FROM metrics_meta WHERE key = 'heartbeat.last_error'), '')`).Scan(&at, &failed, &failure)
 }
 
 func ReportedFrom(ctx context.Context, tx *sqlitex.Tx) (map[string]int64, error) {

@@ -210,6 +210,24 @@ func Beyond(a netip.Addr) bool {
 	return !a.IsLoopback() && !a.IsLinkLocalUnicast() && (tailscale.Contains(a) || !in(lan, a))
 }
 
+// Home says that an address is on a network of this machine. A device at home can have a public IPv6 address,
+// and the provider gives a home a /56 or less.
+func Home(a netip.Addr) bool {
+	own, err := net.InterfaceAddrs()
+	return err == nil && nextTo(own, a)
+}
+
+func nextTo(own []net.Addr, a netip.Addr) bool {
+	return slices.ContainsFunc(own, func(o net.Addr) bool {
+		p, err := netip.ParsePrefix(o.String())
+		if err != nil || !p.Addr().Is6() || !p.Addr().IsGlobalUnicast() {
+			return false
+		}
+		home, err := p.Addr().Prefix(min(p.Bits(), 56))
+		return err == nil && home.Contains(a.Unmap())
+	})
+}
+
 func Public(a netip.Addr) bool {
 	a = a.Unmap()
 	return !in(never, a) && !in(private, a) && (a.Is4() || global6.Contains(a))

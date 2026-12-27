@@ -77,7 +77,7 @@ func newSched(t *testing.T, slots int) *sched {
 			}
 			w.events = append(w.events, data.(Updated))
 		}})
-	w.jitter = func(time.Duration) time.Duration { return 0 }
+	w.Jitter = func(time.Duration) time.Duration { return 0 }
 	return w
 }
 
@@ -216,7 +216,7 @@ func TestFR_CHECK_02_C2_01_ThreeHundredChecksForAnHourStayInThePoolAndKeepTheirS
 		w.add(n, func(c *storeconfig.Check) { c.IntervalSeconds = intervals[n%3] })
 	}
 	seed := 0
-	w.jitter = func(d time.Duration) time.Duration {
+	w.Jitter = func(d time.Duration) time.Duration {
 		seed += 7
 		return time.Duration(seed) * time.Second % d
 	}
@@ -237,7 +237,7 @@ func TestFR_CHECK_02_C2_01_ThreeHundredChecksForAnHourStayInThePoolAndKeepTheirS
 		most = max(most, len(held))
 		for id, j := range held {
 			if w.Timers.Elapsed()-starts[id][len(starts[id])-1] >= time.Second {
-				w.finish(j, false, false)
+				w.finish(j, false, false, false)
 				delete(held, id)
 			}
 		}
@@ -307,6 +307,7 @@ func TestFR_CHECK_02_3_C2_03_ARestartSpreadsTheChecksAndRunsAMissedOneOnce(t *te
 	for n := range 300 {
 		w.add(n)
 	}
+	w.Jitter = nil
 	w.Scheduler = NewScheduler(w.ctx, w.Options)
 	if err := w.load(w.ctx, true); err != nil {
 		t.Fatal(err)
@@ -338,7 +339,7 @@ func TestFR_CHECK_02_3_C2_03_ARestartSpreadsTheChecksAndRunsAMissedOneOnce(t *te
 func TestFR_CHECK_02_ACheckAddedLaterStartsWithinFiveSecondsAndAChangedIntervalReschedules(t *testing.T) {
 	w := newSched(t, 16)
 	var spreads []time.Duration
-	w.jitter = func(d time.Duration) time.Duration { spreads = append(spreads, d); return d - 1 }
+	w.Jitter = func(d time.Duration) time.Duration { spreads = append(spreads, d); return d - 1 }
 	w.add(1, func(c *storeconfig.Check) { c.IntervalSeconds = 300 })
 	if err := w.load(w.ctx, true); err != nil {
 		t.Fatal(err)
@@ -891,7 +892,7 @@ func TestFR_CHECK_02_06_TheSchedulerSleepsUntilTheNextCheckIsDue(t *testing.T) {
 		t.Fatal("an empty hub looks for new checks every second, got", got)
 	}
 	w.add(1, func(c *storeconfig.Check) { c.IntervalSeconds, c.Retries = 30, 0 })
-	w.jitter = func(time.Duration) time.Duration { return 400 * time.Millisecond }
+	w.Jitter = func(time.Duration) time.Duration { return 400 * time.Millisecond }
 	w.loaded()
 	if got := w.idle(); got != 400*time.Millisecond {
 		t.Fatal(got)
@@ -939,7 +940,7 @@ func TestFR_CHECK_10_AChangedTargetIsProbedSoon(t *testing.T) {
 	id := w.add(1, func(c *storeconfig.Check) { c.IntervalSeconds = 300 })
 	w.turn()
 	w.exec("UPDATE checks SET target = 'other.test:80' WHERE id = ?", id)
-	w.jitter = func(d time.Duration) time.Duration { return d - 1 }
+	w.Jitter = func(d time.Duration) time.Duration { return d - 1 }
 	w.loaded()
 	if w.after(5*time.Second) != 1 {
 		t.Fatal("the new target waits for the old schedule")

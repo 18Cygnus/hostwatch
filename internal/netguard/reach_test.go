@@ -75,3 +75,19 @@ func TestFR_CHECK_12_ARY110_AMissingNameIsToldFromALookupThatFailed(t *testing.T
 		}
 	}
 }
+
+func TestFR_CHECK_12_ARY110_AnAddressOfTheSameHomeIsNotOutside(t *testing.T) {
+	var own []net.Addr
+	for _, cidr := range []string{"127.0.0.1/8", "192.168.1.5/24", "fe80::1/64", "2001:db8:1:2::5/64"} {
+		ip, n, err := net.ParseCIDR(cidr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		own = append(own, &net.IPNet{IP: ip, Mask: n.Mask})
+	}
+	for address, want := range map[string]bool{"2001:db8:1:2::9": true, "2001:db8:1:7::9": true, "2001:db8:1:100::9": false, "2001:db8:2::9": false, "198.51.100.7": false} {
+		if got := nextTo(own, netip.MustParseAddr(address)); got != want {
+			t.Errorf("%s: at home %v", address, got)
+		}
+	}
+}

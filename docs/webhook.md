@@ -166,7 +166,7 @@ When the hub was cut off from the internet, the message about it is a `digest` a
   "urgency": "today",
   "title": "The hub had no internet",
   "link": "https://hw.example.org/#/overview",
-  "note": "The hub had no internet from 14:02 to 14:31 (29 min). Servers and checks outside your network were not judged in that time."
+  "note": "The hub had no internet from 14:02 to 14:31 (29m). Servers and checks outside your network were not judged in that time."
 }
 ```
 

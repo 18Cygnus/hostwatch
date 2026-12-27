@@ -271,17 +271,14 @@ func periods(r Rule) (holdFor, recoverFor time.Duration) {
 	return holdFor, recoverFor
 }
 
-func (e *Engine) silence(p *pass, h *readmodel.EngineHost, since, limit time.Duration, opening bool) (quiet, allowed time.Duration, excused bool) {
+func (e *Engine) silence(p *pass, h *readmodel.EngineHost, since, limit time.Duration) (quiet, allowed time.Duration, excused bool) {
 	address, err := netip.ParseAddr(h.Address)
 	if e.Silent == nil || err != nil || !netguard.Beyond(address) {
 		return p.now - since, limit, false
 	}
-	lost, down, wait := e.Silent(address, since, false)
+	lost, down, wait := e.Silent(address, since)
 	if lost > 0 {
 		limit += reconnectTime
-	}
-	if opening && p.now-since-lost >= limit-2*tickEvery {
-		lost, down, wait = e.Silent(address, since, true)
 	}
 	return p.now - since - lost, limit, down || wait
 }
@@ -304,7 +301,7 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, active *readmodel.
 		if h.eval > 0 {
 			since = max(since, h.at)
 		}
-		quiet, limit, excused := e.silence(p, s.host, since, offlineAfter(r, s.host), !m.raised)
+		quiet, limit, excused := e.silence(p, s.host, since, offlineAfter(r, s.host))
 		switch {
 		case quiet >= limit:
 			if excused {

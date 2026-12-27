@@ -49,14 +49,15 @@ func TestFR_CHECK_06_ARY110_AProbeSaysWhetherItWasUnansweredAndWhetherTheLookupF
 type excuse struct {
 	asked []string
 	yes   bool
+	again bool
 }
 
 func (w *sched) excusing(e *excuse) {
-	w.Unreached = func(began time.Duration, host string, lookup bool) bool {
+	w.Unreached = func(began time.Duration, host string, lookup bool) (excused, doubtful bool) {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		e.asked = append(e.asked, host+" "+strconv.FormatBool(lookup)+" "+began.String())
-		return e.yes
+		return e.yes, e.again
 	}
 }
 
@@ -95,6 +96,45 @@ func TestFR_CHECK_06_ARY110_OnlyTheLastAttemptAsksAndAnExcusedCycleChangesNothin
 	w.after(2 * time.Second)
 	w.after(2 * time.Second)
 	if got := w.standing(id); got != `crit f1 s0 "timeout" rows 2` {
+		t.Errorf("standing %s", got)
+	}
+}
+
+func TestFR_CHECK_06_ARY110_ADoubtfulFailureIsTriedOnceMore(t *testing.T) {
+	w := newSched(t, 16)
+	w.excusing(&excuse{again: true})
+	id := w.add(1, func(c *storeconfig.Check) { c.Retries = 1 })
+	w.probing(passing)
+	w.turn()
+	w.probing(unanswered)
+	w.after(time.Minute)
+	w.after(2 * time.Second)
+	if got := w.standing(id); got != `ok f0 s1 "" rows 1` {
+		t.Errorf("counted before the second look: %s", got)
+	}
+	w.after(2 * time.Second)
+	if got := w.standing(id); got != `crit f1 s0 "timeout" rows 2` {
+		t.Errorf("standing %s", got)
+	}
+}
+
+func TestFR_CHECK_06_ARY110_WhatWasExcusedIsCheckedAgainSoonAfterTheInternetReturns(t *testing.T) {
+	w := newSched(t, 16)
+	excused, judging := &excuse{yes: true}, false
+	w.excusing(excused)
+	w.Judging = func() bool { return judging }
+	id := w.add(1, func(c *storeconfig.Check) { c.IntervalSeconds, c.Retries = 300, 0 })
+	w.probing(unanswered)
+	w.turn()
+	excused.yes = false
+	w.after(30 * time.Second)
+	if got := len(excused.asked); got != 1 {
+		t.Fatalf("probed %d times while the hub has no internet", got)
+	}
+	judging = true
+	w.after(time.Second)
+	w.after(recheck)
+	if got := w.standing(id); got != `crit f1 s0 "timeout" rows 1` {
 		t.Errorf("standing %s", got)
 	}
 }

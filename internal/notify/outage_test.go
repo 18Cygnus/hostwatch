@@ -197,72 +197,74 @@ func (s *sender) waiting(t *testing.T) *sender {
 	return s
 }
 
-func TestFR_NOTIF_04_ARY110_V2_WhenTheInternetReturnsWhatWaitsForAnOutsideChannelGoesNow(t *testing.T) {
-	t.Parallel()
-	for name, c := range map[string]struct {
-		outside bool
-		sent    int
-	}{"a channel outside": {true, 1}, "a channel on the LAN": {false, 0}} {
-		t.Run(name, func(t *testing.T) {
-			s := newMuteSender(t).waiting(t)
-			s.out.Outside = func(to string) bool { return c.outside && to == "https://ntfy.example" }
-			s.out.Back()
-			s.step()
-			if len(s.sent()) != c.sent {
-				t.Errorf("sent %q", s.sent())
-			}
-		})
+func (s *sender) reach(held bool, again time.Duration) {
+	s.out.Reach = func(to string) (bool, time.Duration) {
+		if to != "https://ntfy.example" {
+			return false, 0
+		}
+		return held, again
 	}
 }
 
-func TestFR_NOTIF_04_ARY110_V2_AnAttemptUnderWayWhileTheInternetReturnsIsTriedAgainAtOnce(t *testing.T) {
+func TestFR_NOTIF_04_ARY110_V2_WhatWaitsGoesAsSoonAsTheServiceAnswersAgain(t *testing.T) {
+	t.Parallel()
+	s := newMuteSender(t).waiting(t)
+	s.step()
+	if len(s.sent()) != 0 {
+		t.Fatalf("sent %q", s.sent())
+	}
+	s.reach(false, s.clock.Elapsed())
+	s.step()
+	if len(s.sent()) != 1 {
+		t.Errorf("sent %q", s.sent())
+	}
+}
+
+func TestFR_NOTIF_04_ARY110_AMessageWaitsForTheInternetWithoutUsingUpRetries(t *testing.T) {
+	t.Parallel()
+	s := newMuteSender(t)
+	s.reach(true, 0)
+	s.fire(hostOffline, "api", "api stopped reporting")
+	s.fire(hostOffline, "db", "db stopped reporting")
+	s.minutes(180)
+	if got := s.scalar(s.db.Metrics, "SELECT group_concat(attempts || ' ' || state) FROM notification_outbox"); got != "0 pending,0 pending" || len(s.sent()) > 0 {
+		t.Errorf("after three hours: %s, sent %q", got, s.sent())
+	}
+	s.reach(false, s.clock.Elapsed())
+	s.step()
+	s.step()
+	if len(s.sent()) != 2 {
+		t.Errorf("the internet is back, and the hub sent %q", s.sent())
+	}
+	s.minutes(60)
+	if len(s.sent()) != 2 {
+		t.Errorf("sent twice: %q", s.sent())
+	}
+}
+
+func TestFR_NOTIF_04_ARY110_V2_AServiceThatComesAndGoesUsesUpNoRetry(t *testing.T) {
 	t.Parallel()
 	s := newMuteSender(t)
 	s.net.status(500)
 	s.fire(hostOffline, "api", "api stopped reporting")
-	s.clock.Advance(31 * time.Second)
-	s.out.Pass(s.ctx, s.clock.Elapsed())
-	s.clock.Advance(time.Second)
-	s.out.Back()
-	s.out.Pass(s.ctx, s.clock.Elapsed())
-	s.out.Finish(s.ctx, s.clock.Elapsed())
+	s.minutes(5)
+	attempts := func() string {
+		return s.scalar(s.db.Metrics, "SELECT attempts || ' ' || state FROM notification_outbox")
+	}
+	before := attempts()
+	for range 10 {
+		s.reach(false, s.clock.Elapsed())
+		s.step()
+		s.clock.Advance(5 * time.Second)
+		s.step()
+	}
+	if got := attempts(); got != before {
+		t.Errorf("after ten returns %q, before %q", got, before)
+	}
 	s.net.status(200)
+	s.reach(false, s.clock.Elapsed())
 	s.step()
 	if len(s.sent()) != 1 {
-		t.Errorf("the attempt that was under way waits: %q", s.sent())
-	}
-}
-
-func TestFR_NOTIF_04_ARY110_V2_ALineThatFlapsUsesUpNoRetry(t *testing.T) {
-	t.Parallel()
-	for _, underWay := range []bool{false, true} {
-		t.Run(strconv.FormatBool(underWay), func(t *testing.T) {
-			s := newMuteSender(t)
-			s.net.status(500)
-			s.fire(hostOffline, "api", "api stopped reporting")
-			s.minutes(5)
-			attempts := func() string {
-				return s.scalar(s.db.Metrics, "SELECT attempts || ' ' || state FROM notification_outbox")
-			}
-			before := attempts()
-			for range 10 {
-				if underWay {
-					s.out.Pass(s.ctx, s.clock.Elapsed())
-				}
-				s.out.Back()
-				s.step()
-				s.clock.Advance(5 * time.Second)
-				s.step()
-			}
-			if got := attempts(); got != before {
-				t.Errorf("after ten returns %q, before %q", got, before)
-			}
-			s.net.status(200)
-			s.out.Back()
-			s.step()
-			if len(s.sent()) != 1 {
-				t.Errorf("sent %q", s.sent())
-			}
-		})
+		t.Errorf("sent %q", s.sent())
 	}
 }
