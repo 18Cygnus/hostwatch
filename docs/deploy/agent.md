@@ -78,6 +78,21 @@ sudo runuser -u hostwatch-agent -- /usr/local/bin/hw agent enroll --hub https://
 
 The running agent picks up the new credentials within 5 minutes. `sudo systemctl restart hostwatch-agent` does it at once.
 
+## Replace the secret of an agent
+
+The hub cannot give a server a new secret and keep its history. Delete the host and add it again:
+
+1. In the hub, open the server, choose **Edit**, then **Delete host**. Its charts and events are removed for good, and the old secret is refused from then on.
+2. Choose **Add host** and copy the token, which starts with `hwe_`.
+3. On the server, with your address and token:
+
+   ```sh
+   sudo runuser -u hostwatch-agent -- /usr/local/bin/hw agent enroll --hub https://hub.example.net --token hwe_... --force
+   sudo systemctl restart hostwatch-agent
+   ```
+
+   With a Docker agent, run `docker compose down -v` in the folder of its `compose.yaml`, then use the new snippet from **Add host**.
+
 ## Stopping when a FUSE mount hangs
 
 The agent asks every disk for its size. When a FUSE block mount (`fuseblk`, for example NTFS through ntfs-3g) stops answering, the thread that asked cannot be killed until the mount answers or is aborted. The rest of the agent keeps working, but `systemctl stop`, a restart, an update or a shutdown takes about 40 seconds (four times `TimeoutStopSec=10`) and systemd reports the unit as failed. Abort the mount with `sudo umount -f <mount>`.

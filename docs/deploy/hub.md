@@ -2,7 +2,22 @@
 
 The install steps are in the [README](../../README.md). This page holds what comes after them.
 
+## On screen
+
+From 0.1.0-alpha.4 on, what you change while the hub runs is in the web UI. **Settings** is in the sidebar, and under **More** on a phone.
+
+| Where | What |
+|---|---|
+| **Settings**, **Account** | your name and password, where you are signed in, your API tokens |
+| **Settings**, **Users** (admin) | invite people, make them admin or viewer, disable accounts, sign them out, revoke invites and tokens |
+| **Settings**, **Hosts** (admin) | groups, tags and the **Add host** commands that still work. A server itself is changed with **Edit** on its own page |
+| **Settings**, **Hub** (admin) | public URL, time zone, how often agents report, your own network; under **Advanced**, how long data is kept |
+| **Settings**, **Backups** (admin) | when and where backups are made, and the copy to S3 |
+| **Alert rules** | rules, channels, the heartbeat, quiet hours and maintenance |
+
 ## Settings
+
+The settings below are read when the hub starts.
 
 Every setting has a flag, an environment variable and, except the config folder, a key in `<config_dir>/hub.toml`. A flag wins over the environment, the environment over the file. `hw hub --help` lists the settings and their defaults.
 
@@ -33,6 +48,8 @@ log_level = "info"
 
 With Docker these are the volumes `hostwatch_hostwatch-config` and `hostwatch_hostwatch-data`, owned by UID 65532. The data folder has to be on a local disk, not on NFS or SMB.
 
+Both folders belong to the hub's user and are closed to everyone else (mode `0700`). The systemd steps and the images make them that way. If you make a folder yourself, for `--data-dir` for example, give it to the hub's user and `chmod 700` it.
+
 The key and the data are in two folders on purpose, so a copy of the data does not carry the key. Keep the recovery key in a password manager. To print it again with systemd:
 
 ```sh
@@ -45,9 +62,33 @@ With Docker:
 docker compose exec hub /hw master-key show
 ```
 
+### The key as a Docker secret
+
+This is optional. By default the key is a file in the volume `hostwatch_hostwatch-config`. To keep it in a file of your own instead, run this in the folder that holds `compose.yaml`:
+
+```sh
+(umask 077; docker compose exec -T hub /hw master-key show > master.key)
+sudo chown 65532:65532 master.key
+sudo chmod 400 master.key
+cat > compose.override.yaml <<'EOF'
+services:
+  hub:
+    environment:
+      HOSTWATCH_MASTER_KEY_FILE: /run/secrets/master_key
+    secrets:
+      - master_key
+secrets:
+  master_key:
+    file: ./master.key
+EOF
+docker compose up -d --wait && docker run --rm -v hostwatch_hostwatch-config:/c busybox rm /c/master.key
+```
+
+The hub now reads the key from that file, and does not start when the file is missing. The `master.key` here is the only copy on this machine: keep the recovery key in your password manager. Do not put the key into `HOSTWATCH_MASTER_KEY` instead, because `docker inspect` shows it.
+
 ## Backups
 
-From 0.1.0-alpha.3 on the hub backs up the configuration database by itself, every night and before an upgrade that changes it or the metrics database (the charts), into `backups/` in the data folder. If the backup before an upgrade fails and only the metrics database would change, the hub writes a warning in its log and upgrades anyway. To bring a hub back from one of those files, see [The hub is gone. Now what?](restore.md).
+From 0.1.0-alpha.3 on the hub backs up the configuration database by itself, every night and before an upgrade that changes it or the metrics database (the charts), into `backups/` in the data folder. It keeps the last 14 nightly backups, and as many made by hand or before an upgrade; **Backups to keep** on the Backups page changes that. If the backup before an upgrade fails and only the metrics database would change, the hub writes a warning in its log and upgrades anyway. To bring a hub back from one of those files, see [The hub is gone. Now what?](restore.md).
 
 Those copies leave out the master key and the charts. A backup on the same disk as the hub is lost with that disk: see [Backups on another machine, over S3](s3.md) or [Backups on another disk](#backups-on-another-disk), or copy the files to another machine regularly, for example with `rsync` as root. Keep the recovery key in your password manager: it is not in a backup. The files hold emails, password hashes, host names and addresses, so keep them private. With Docker, `docker compose cp hub:/var/lib/hostwatch/backups ./backups` gets them out of the volume.
 
@@ -121,38 +162,7 @@ Add it to the `volumes` of `hub` in `compose.yaml`, and run `docker compose up -
       - /mnt/usb/hostwatch:/backups
 ```
 
-Then tell the hub. The folder is `/mnt/usb/hostwatch` with systemd and `/backups` with Docker. As an admin, open **Backups** (on a phone it is under **More**), enter it under **Folder** and press **Save**, then press **Back up now**.
-
-Or use `curl`, as an admin, with `HUB` set to the public URL and `FOLDER` to that folder:
-
-```sh
-HUB=https://hub.example.net
-EMAIL=you@example.net
-FOLDER=/mnt/usb/hostwatch
-{
-read -r -s -p 'Password: ' PASSWORD; echo
-PASSWORD=$(printf '%s' "$PASSWORD" | sed 's/[\\"]/\\&/g')
-printf '{"email":"%s","password":"%s"}' "$EMAIL" "$PASSWORD" |
-  curl -sS -D headers -o login -H "Origin: $HUB" -H 'Content-Type: application/json' -d @- "$HUB/api/v1/auth/login"
-as_admin() {
-  curl -sS -H "Origin: $HUB" -H 'Content-Type: application/json' \
-    -H "Cookie: $(sed -n 's/^set-cookie: \([^;]*\).*/\1/Ip' headers)" \
-    -H "X-CSRF-Token: $(sed -n 's/.*"csrf_token":"\([^"]*\)".*/\1/p' login)" "$@"
-}
-if printf '{"local_dir":"%s"}' "$FOLDER" | as_admin -X PATCH -d @- "$HUB/api/v1/backups/settings" |
-  tee answer | grep -qF "\"local_dir\":\"$FOLDER\""; then
-  as_admin -X POST "$HUB/api/v1/backups"
-  sleep 10
-  as_admin "$HUB/api/v1/backups?limit=1"
-else
-  cat answer; echo
-  echo 'The folder was not saved, so no backup was made.'
-fi
-rm -f headers login answer
-}
-```
-
-The last answer shows the backup just made: `"status":"ok"` means it is on the other disk. Paste the whole block again after the next restart of the hub, to see that it still is.
+Then tell the hub. As an admin, open **Backups** (on a phone it is under **More**). Under **Folder**, enter `/mnt/usb/hostwatch` with systemd or `/backups` with Docker, press **Save**, and then **Back up now**. The page says when the last backup finished and in which folder it is. Do it once more after the next restart of the hub, to see that it still works.
 
 Connect the disk before you save the folder. The hub then puts an empty file in it, `.hostwatch-` and 8 characters that name this hub. With the disk unplugged the file is not there, and the backup fails with `folder_missing` instead of filling the system disk. Leave the file where it is.
 
@@ -193,9 +203,11 @@ A newer version may change the database so that the older one refuses to start. 
 
 The commands in the README remove the hub and its data. These stay until you delete them yourself:
 
-- the downloaded archive, `hw`, `checksums.txt` and the other files of the release, and any backup you made, **with a copy of the master key in it**;
-- with systemd: Caddy, still serving on ports 80 and 443, with its `Caddyfile` and certificates. Remove the hub's block from the `Caddyfile`, or `sudo apt-get remove --purge caddy` if it served nothing else;
-- with Docker: the images and the `hostwatch` folder with `compose.yaml` and the `Caddyfile`.
+- the downloaded archive, `hw`, `checksums.txt` and the other files of the release;
+- the copies you made by hand, **with the master key in them**, and backups on another disk or in S3;
+- your check at the heartbeat service, which reports the hub as down until you delete it;
+- with systemd: the folder `/etc/systemd/system/hostwatch-hub.service.d` if you ran `systemctl edit`, and Caddy, still serving on ports 80 and 443, with its `Caddyfile` and certificates. Remove the hub's block from the `Caddyfile`, or `sudo apt-get remove --purge caddy` if it served nothing else;
+- with Docker: the images and the `hostwatch` folder with `compose.yaml`, the `Caddyfile` and, if you made [the Docker secret](#the-key-as-a-docker-secret), `master.key`.
 
 ## Health
 
@@ -289,7 +301,7 @@ The hub does not connect to private addresses, such as `192.168.1.10` or a Tails
 
 To allow it, add the check as usual under **Uptime checks**. The form says that the address was refused and offers **Allow private addresses**. From then on, uptime checks and notification channels may reach machines on your own network.
 
-To switch it on or off later, open **Settings**, then **Hub**, **Your own network**. Before it is switched off the page lists the checks, channels and S3 storage with a private address, which stop working, and those that use a name, which stop too if the name points into your network.
+To switch it on or off later, open **Settings**, then **Hub**, **Allow addresses on your own network**. Before it is switched off the page lists the checks, channels and S3 storage with a private address, which stop working, and those that use a name, which stop too if the name points into your network.
 
 ## Time zone
 
@@ -316,6 +328,10 @@ RateLimitBurst=1000
 
 With the proxy on the hub machine, open ports 22, 80 and 443 only. Port 8080 stays closed: the hub listens on loopback.
 
+## Give the hub a name of its own
+
+Use a name that no other web app shares, such as `hub.example.net` for the hub alone. Without HTTPS, the same goes for its IP address. Browsers do not keep the ports of one name apart, so another app under the same name or address could get hold of your sign-in. If you cannot separate them, run only apps there that you trust as much as the hub.
+
 ## Other ways to get HTTPS
 
 Agents verify the certificate against the system's certificate store and have no switch to turn that off, so a self-signed certificate does not work. Whatever sits in front of the hub has to:
@@ -332,7 +348,14 @@ Options that can meet this, not tested by this project:
 - **Tailscale Serve** (`tailscale serve --bg 8080`) keeps the hub inside your tailnet; every server you watch has to join it. **Tailscale Funnel** (`tailscale funnel --bg 8080`) makes it public without a domain.
 - **Cloudflare Tunnel** with a domain at Cloudflare. TLS ends at Cloudflare, so Cloudflare can read the traffic, agent secrets included. Quick tunnels change their address and do not fit.
 
-On a private network you can do without HTTPS, see [Problems](#problems).
+### A private network without HTTPS
+
+On a network that only you use, such as your LAN at home, the hub can do without HTTPS and without Caddy. Give the hub a name or address of its own there too, and do not share that address with an app you do not trust, see [why](#give-the-hub-a-name-of-its-own). Anyone on that network can read the traffic, passwords included.
+
+- **With systemd:** put `listen = "0.0.0.0:8080"` in `/etc/hostwatch/hub.toml` in place of the `trusted_proxies` line, then `sudo systemctl restart hostwatch-hub`. If `ufw` is on, run `sudo ufw allow 8080/tcp`.
+- **With Docker Compose:** in `compose.yaml`, delete the `caddy` service and the `HOSTWATCH_TRUSTED_PROXIES` line, and add `ports: ["8080:8080"]` to `hub`. Then run `docker compose up -d --remove-orphans`.
+
+Open `http://192.168.1.5:8080`, with the address of your hub machine, and give that as the public address on the setup page. A hub that already has another public address has to be given this one first, see [A mistyped public URL](#a-mistyped-public-url). The setup page does not show the recovery key over `http`, it says how to print it. **Add host** adds `--allow-insecure-http` to the command by itself.
 
 ## Behind a proxy you already run
 
@@ -384,8 +407,55 @@ With Docker Compose, delete the whole `caddy` service from `compose.yaml`, and p
 | `address already in use` on port 8080 | Set `listen` in `hub.toml` to a free port and use that port in the proxy |
 | `Pool overlaps` from Docker | Another network uses `172.30.0.0/24`: change the subnet, `ipv4_address` and `HOSTWATCH_TRUSTED_PROXIES` in `compose.yaml` together |
 | You changed the `Caddyfile` of a running Compose setup | `docker compose restart caddy` |
-| A private network without HTTPS | With systemd, set `listen = "0.0.0.0:8080"` and remove `trusted_proxies`. With Compose, delete the `caddy` service, add `ports: ["8080:8080"]` to `hub`, delete the `HOSTWATCH_TRUSTED_PROXIES` line and run `docker compose up -d --remove-orphans`. Anyone on that network can then read the traffic, and agents need `--allow-insecure-http` |
 | The hub is behind a home router | Forward ports 80 and 443 to it, or use Tailscale or Cloudflare Tunnel. The hub server itself often cannot reach its own public name: point the name at its local address in `/etc/hosts` |
+
+## If a secret leaked
+
+| What leaked | What to do |
+|---|---|
+| Your password | **Settings**, **Account**: change it, which signs you out everywhere else. API tokens keep working, so revoke the ones you do not recognise |
+| An API token | **Revoke** it under **Settings**, **Account**, or for somebody else under **Settings**, **Users** |
+| An **Add host** command | **Revoke** it under **Settings**, **Hosts**. Delete hosts you did not add |
+| An invite link | **Revoke** it under **Settings**, **Users** |
+| The secret of an agent (`credentials.json`) | [Replace the agent's secret](agent.md#replace-the-secret-of-an-agent) |
+| The heartbeat URL | Make a new check at the service, then **Change URL** under **Alert rules**, **Channels** |
+| An ntfy topic, a bot token or a webhook address | Make a new one at the service, then **Edit** the channel. For ntfy, type a new topic and subscribe to it on your phone |
+| An S3 key | Make a new key at the storage, [send it to the hub](s3.md#switch-s3-on-again-or-send-a-new-key), then delete the old one |
+| The master key or the recovery key | [Replace the master key](#replace-the-master-key) |
+
+Screens for accounts and hosts are in hubs from 0.1.0-alpha.4 on.
+
+### Replace the master key
+
+There is no command for this. You take the old key away, the hub makes a new one, and you type the secrets in again. Hosts, history, accounts and rules stay.
+
+With systemd:
+
+```sh
+sudo systemctl stop hostwatch-hub
+sudo mv /etc/hostwatch/master.key /etc/hostwatch/master.key.old
+sudo systemctl start hostwatch-hub
+curl -fs --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:8080/healthz
+sudo -u hostwatch hw master-key show
+```
+
+With Docker, in the folder that holds `compose.yaml`:
+
+```sh
+docker compose stop hub
+docker run --rm -v hostwatch_hostwatch-config:/c busybox mv /c/master.key /c/master.key.old
+docker compose up -d --wait hub
+docker compose exec hub /hw master-key show
+```
+
+If you keep the key [as a Docker secret](#the-key-as-a-docker-secret) or in `HOSTWATCH_MASTER_KEY`, remove that setting instead of moving a file, run `docker compose up -d --wait hub`, and print the new key with `docker compose exec hub /hw master-key show`.
+
+Then:
+
+1. Save the new recovery key, which the last command printed, in your password manager.
+2. A banner lists the saved secrets the hub can no longer read. Type them in again: notification channels and the heartbeat URL under **Alert rules**, **Channels**, and the S3 secret under **Backups**. **A channel sends nothing until you do**, and while every channel waits, your heartbeat service reports the hub as down.
+3. Do not type the old values. Whoever has the old key and an old copy of the database can read them, so make new bot tokens, topics, webhook addresses, S3 keys and heartbeat URLs at those services, and switch the old ones off.
+4. Under **Backups**, press **Back up now**. Delete the backups made before, on the hub and wherever you copied them, and then the old key: `sudo rm /etc/hostwatch/master.key.old` with systemd, `docker run --rm -v hostwatch_hostwatch-config:/c busybox rm /c/master.key.old` with Docker, or the old `master.key` next to `compose.yaml` if it was a Docker secret. A backup made before the change needs the old recovery key to read the secrets in it.
 
 ## Lost the password
 
