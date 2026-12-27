@@ -1,7 +1,14 @@
 import { expect, test } from '@playwright/test';
 
 const WIDTHS = [390, 1440];
-const WAITING_FOR_U9A = ['color-contrast'];
+const DIMMED = ['is-stale', 'is-offline'].map((state) => `.view.${state} :is(.strip .v,.card .val,.grid td.r,.hlist .mini,.u-resp,.hc-r .mono)`).concat('.urow[style*=opacity]').join();
+const SHORT_OF_CONTRAST: { name: string; matches: string; tokens?: string[]; on?: 'bgColor'; floor: number }[] = [
+  { name: 'red figures and red text', matches: '*', tokens: ['--crit'], floor: 3.2 },
+  { name: 'orange text, figures and log levels', matches: '*', tokens: ['--warn', '--warn-ink'], floor: 2.7 },
+  { name: 'the white number in the red badge of the phone navigation', matches: '.mnav .mbadge', tokens: ['--crit'], on: 'bgColor', floor: 3.9 },
+  { name: 'a stale or offline value, and the row of a paused check', matches: `:is(${DIMMED}), :is(${DIMMED}) *`, floor: 2.2 },
+  { name: 'the orange words of the incident link that only a screen reader gets', matches: '.inc-link .go-l', floor: 3.4 },
+];
 const AT_ONCE = 4;
 const LAYERS = [
   { name: 'palette', state: 'overview.mixed', width: 1440, press: ['Control+k'], shows: /Quick Actions/ },
@@ -46,9 +53,19 @@ test('@axe FR_UI_09 every state of the playground at 390 and 1440 px', async ({ 
           ['#gate:not([hidden])', '.app:not([style*=hidden]) #view', '#sysbar', '#modal-scrim:not([hidden])', '#dstate:not([hidden])', '#toasts', '#cmdk-scrim', '#msheet-scrim', '.flyout[data-open]'].map((s) => document.querySelector(s)?.textContent ?? '').join(' ').replace(/\s+/g, ' '),
         ), [next.shows.source, next.shows.flags], { timeout: 20_000 });
         await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
-        const violations = await page.evaluate(async () => (await (window as any).axe.run({ exclude: ['.play', '.play-mark'] }, { resultTypes: ['violations'] })).violations
-          .map((v: any) => ({ id: v.id, impact: v.impact, targets: v.nodes.slice(0, 3).map((n: any) => n.target.join(' ')).join(', ') })));
-        for (const v of violations) if (!WAITING_FOR_U9A.includes(v.id)) found.push(`${where}: ${v.id} (${v.impact}) ${v.targets}`);
+        const violations = await page.evaluate(async (named) => {
+          const root = getComputedStyle(document.documentElement);
+          const excused = (node: any) => named.some(({ matches, tokens, on, floor }) => {
+            const { [on ?? 'fgColor']: colour, contrastRatio } = node.any[0].data;
+            return document.querySelector(node.target[0]).matches(matches) && contrastRatio >= floor
+              && (!tokens || tokens.some((token) => root.getPropertyValue(token).trim().toLowerCase() === colour));
+          });
+          return (await (window as any).axe.run({ exclude: ['.play', '.play-mark'] }, { resultTypes: ['violations'] })).violations
+            .map((v: any) => ({ id: v.id, impact: v.impact, nodes: v.id === 'color-contrast' ? v.nodes.filter((n: any) => !excused(n)) : v.nodes }))
+            .filter((v: any) => v.nodes.length)
+            .map((v: any) => ({ id: v.id, impact: v.impact, targets: v.nodes.slice(0, 3).map((n: any) => `${n.target.join(' ')} ${n.any[0]?.data?.fgColor ?? ''}`).join(', ') }));
+        }, SHORT_OF_CONTRAST);
+        for (const v of violations) found.push(`${where}: ${v.id} (${v.impact}) ${v.targets}`);
       } catch (error) {
         found.push(`${where}: ${(error as Error).message.split('\n')[0]}`);
       }
