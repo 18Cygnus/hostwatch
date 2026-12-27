@@ -545,6 +545,46 @@ func TestFR_ALERT_16_L2_AnIncidentOfTheOldMetricIsOutOfScopeAndNotRecovered(t *t
 	w.exec(`UPDATE alert_rules SET params_json = '{"metric":"cpu","op":"gt","threshold":85,"clear":75,"recover_for_seconds":0}' WHERE enabled`)
 	w.wait(30 * time.Second)
 	w.want("SELECT status || ' ' || resolve_reason FROM incidents", "resolved out_of_scope")
+	w.want("SELECT text FROM incident_events WHERE type = 'resolved'", "Closed because the rule no longer covers it")
+}
+
+func TestFR_ALERT_16_U8d_AServerStillInTheGroupIsNotNamedAsTheReason(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_almost_full")
+	group := w.group("Production")
+	w.exec("UPDATE alert_rules SET scope_type = 'group', scope_id = ? WHERE enabled", group)
+	h := w.host("a")
+	h.up, h.disk = true, 99
+	w.exec("UPDATE hosts SET group_id = ?", group)
+	w.wait(5 * time.Minute)
+	w.exec(`UPDATE alert_rules SET params_json = '{"metric":"cpu","op":"gt","threshold":85,"clear":75,"recover_for_seconds":0}' WHERE enabled`)
+	w.wait(30 * time.Second)
+	w.want("SELECT text FROM incident_events WHERE type = 'resolved'", "Closed because the rule no longer covers it")
+}
+
+func TestFR_ALERT_16_U8d_AnIncidentClosedByAMoveNamesTheGroupTheRuleWatches(t *testing.T) {
+	w := newWorld(t)
+	w.only("host_offline", "check_failing")
+	old, next := w.group("Production"), w.group("Edge")
+	w.exec("UPDATE alert_rules SET scope_type = 'group', scope_id = ? WHERE enabled", old)
+	h := w.host("web-1")
+	h.up = true
+	c := w.check("Web health", "web-1")
+	c.runs = true
+	w.exec("UPDATE hosts SET group_id = ?", old)
+	w.exec("UPDATE checks SET group_id = ?", old)
+	w.wait(5 * time.Minute)
+	c.failing = true
+	w.wait(5 * time.Minute)
+	h.up = false
+	w.wait(10 * time.Minute)
+	w.want("SELECT rule_kind || ' ' || status FROM incidents ORDER BY rule_kind", "check_failing open", "host_offline open")
+	w.exec("UPDATE hosts SET group_id = ?", next)
+	w.exec("UPDATE checks SET group_id = ?", next)
+	w.wait(30 * time.Second)
+	w.want(`SELECT e.text FROM incident_events e JOIN incidents i ON i.id = e.incident_id WHERE e.type = 'resolved' ORDER BY i.rule_kind`,
+		"Closed because the rule watches only group Production, and the check Web health is in group Edge",
+		"Closed because the rule watches only group Production, and web-1 is in group Edge")
 }
 
 func TestFR_ALERT_04_L2_ARebootIsReportedOnceEvenWhenItResolvesWhileTheUptimeIsStillLow(t *testing.T) {

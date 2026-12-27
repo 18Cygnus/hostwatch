@@ -379,6 +379,42 @@ func TestH4_8_TwoAdminsEditingOneHostLoseNothing(t *testing.T) {
 	}
 }
 
+func TestFR_HOST_04_U8d_1_BoundChecksMoveWithTheirHost(t *testing.T) {
+	f := newFleet(t)
+	edge, lab := f.group(t, "Edge"), f.group(t, "Lab")
+	moved, other := f.enroll(t, f.invite(t, edge.ID), "moved").HostID, f.enroll(t, f.invite(t, edge.ID), "other").HostID
+	for i, check := range [][2]string{{moved, edge.ID}, {moved, lab.ID}, {other, edge.ID}, {"", "grp_01JFSEED000000000000000100"}} {
+		f.exec(t, `INSERT INTO checks (id, name, type, target, host_id, group_id) VALUES (?, ?, 'tcp', 'example.com:443', nullif(?, ''), ?)`,
+			fmt.Sprintf("chk_%026d", i), fmt.Sprint(i), check[0], check[1])
+	}
+	groups := func() (out []string) {
+		for _, g := range []groupView{edge, lab} {
+			out = append(out, strings.Join(f.strings(t, "SELECT name FROM checks WHERE group_id = '"+g.ID+"' ORDER BY name"), " "))
+		}
+		return out
+	}
+	want := func(step string, edgeChecks, labChecks string) {
+		t.Helper()
+		if got := groups(); got[0] != edgeChecks || got[1] != labChecks {
+			t.Fatalf("%s: Edge holds %q and Lab %q, want %q and %q", step, got[0], got[1], edgeChecks, labChecks)
+		}
+	}
+	f.patch(t, moved, `{"group_id":"`+edge.ID+`","role":"web"}`, 200)
+	want("the group it already has", "0 2", "1")
+	f.patch(t, moved, `{"name":"other","group_id":"`+lab.ID+`"}`, 409)
+	want("a refused change", "0 2", "1")
+	f.patch(t, moved, `{"name":"renamed"}`, 200)
+	want("no group sent", "0 2", "1")
+	f.patch(t, moved, `{"group_id":"`+lab.ID+`"}`, 200)
+	want("moved", "2", "0 1")
+	if got := f.strings(t, "SELECT DISTINCT updated_at = created_at FROM checks"); !slices.Equal(got, []string{"1"}) {
+		t.Fatal("a move counts as a change of what the check asks, so the alert forgets since when it fails")
+	}
+	if got := f.strings(t, "SELECT group_id FROM checks WHERE name = '3'"); got[0] != "grp_01JFSEED000000000000000100" {
+		t.Fatalf("a check without a host moved to %s", got[0])
+	}
+}
+
 func TestFR_HOST_05_1_2_3_H4_2_StatusOverTheAPI(t *testing.T) {
 	f := newFleet(t)
 	host := f.enroll(t, f.invite(t, ""), "app")
