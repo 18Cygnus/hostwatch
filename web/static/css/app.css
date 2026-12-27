@@ -463,7 +463,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0}
 :root[data-theme=light]{--rim-bg:var(--side);--rim-shadow:0 0 0 1px var(--line),0 1px 2px rgba(0,0,0,.05);
   --well-bg:radial-gradient(120% 140% at 50% 0%,color-mix(in srgb,var(--text) 7%,var(--bg)),color-mix(in srgb,var(--text) 3%,var(--bg)) 70%);
   --well-depth:inset 0 1px 4px rgba(0,0,0,.14);--well-shadow:var(--well-depth),0 0 0 1px rgba(0,0,0,.06),0 1px 0 #fff}
-.grp{display:flex;justify-content:space-between;overflow-wrap:anywhere;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:12px 10px 6px}
+.grp{display:flex;justify-content:space-between;overflow-wrap:anywhere;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:12px 10px 6px}.grp>:nth-child(2){flex:none;margin-left:10px}
 .host{width:100%;display:grid;grid-template-columns:14px 1fr 50px;gap:10px;align-items:center;padding:8px 10px;border-radius:10px}
 .host[aria-current=true]{background:var(--accent-soft);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 30%,transparent)}
 .host[aria-current=true] .name{color:var(--accent)}

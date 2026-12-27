@@ -1226,6 +1226,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
         await visit(page, 'overview/hst_web-1');
         await expect(page.locator('.grp')).toContainText(wide);
         expect.soft(await overflow(page, '.hlist'), `hosts at ${width}`).toBe(0);
+        expect.soft(await page.locator('.grp').evaluate((e) => Math.round(e.lastElementChild!.getBoundingClientRect().width)), `CPU in one piece at ${width}`).toBeGreaterThan(20);
       }
       await close(page);
     }

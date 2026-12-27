@@ -154,7 +154,7 @@ ARY-91, S8: on the Channels tab the button at the top is Add channel and the sec
 ```
 ```diff css/app.css
 -.grp{display:flex;justify-content:space-between;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:12px 10px 6px}
-+.grp{display:flex;justify-content:space-between;overflow-wrap:anywhere;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:12px 10px 6px}
++.grp{display:flex;justify-content:space-between;overflow-wrap:anywhere;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:12px 10px 6px}.grp>:nth-child(2){flex:none;margin-left:10px}
 ```
 ```diff css/app.css
 -.host .name{font-weight:500;line-height:1.3;letter-spacing:-.01em}
