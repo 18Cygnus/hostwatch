@@ -490,6 +490,7 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 	due := idle && m.breach.lasted(p.now, holdFor)
 	m.pending, m.noData = idle && !held && (!due || !heard), v == noData
 	m.name, m.why = s.name(), ""
+	m.due, m.timed = m.breach.from+holdFor, !due && (!awaits || online)
 	if m.noData {
 		m.why = e.why(p, s)
 	}

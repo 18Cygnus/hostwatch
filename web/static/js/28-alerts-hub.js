@@ -146,12 +146,21 @@ function silentText({kind, status}){
     empty.length && `${NO_VALUE[kind] ?? 'No reading for this rule from'} ${namesText(empty)}.`,
   ].filter(Boolean).join(' ');
 }
+const OVER = {disk_forecast: ['is filling up', 'are filling up', 'it stays that way'], check_failing: ['is failing', 'are failing', 'it keeps failing'], cert_expiry: ['has a certificate about to expire', 'have certificates about to expire', 'it is not renewed']};
+function pendingText({kind, status}){
+  const [first, ...more] = status.pending ?? [];
+  if (!first) return 'Over the line. It alerts if it stays there.';
+  const [is, are, stays] = OVER[kind] ?? ['is over the line', 'are over the line', 'it stays there'];
+  const who = more.length ? `${first.subject_name} and ${more.length} more ${are}` : `${first.subject_name} ${is}`;
+  const whom = more.length ? ` for ${first.subject_name}` : '';
+  return first.alerts_at ? `${who}. Alerts${whom} at ${clockText(Date.parse(first.alerts_at), hubZone()).slice(0, 5)} if ${stays}.` : `${who}. It alerts when the server reports again, if ${stays}.`;
+}
 function hubKickHTML(r){
   const silent = silentText(r.api);
   return html`${hubStateHTML(r)}${silent ? html`<span>${silent}</span>` : ''}`;
 }
 function hubStateHTML(r){
-  const st = ruleState(r), {status, urgency, kind, for_seconds} = r.api;
+  const st = ruleState(r), {status, urgency} = r.api;
   if (st === 'muted') return html`<span class="sevline ack">${ruleIcon(r, st)}${lastText(r, st)}</span><span>${causeText(r.muted.main)}.${r.subjects.length ? ` Still firing: ${r.subjects.join(', ')}.` : ''} ${r.noChannel ? `${r.noChannel}, so nothing is sent either way.` : ringText(r.urg, r.muted.until)}</span>`;
   if (st === 'firing') return html`<span class="sevline ${urgency === 'wake' ? 'crit' : urgency === 'today' ? 'warn' : 'ack'}">${ruleIcon(r, st)}Firing</span><span>${r.subjects.join(', ')} · started ${agoOf(status.firing[0]?.since ?? status.last_fired_at)}</span>${status.firing.map(f => {
     const incident = STORE.state.incidents?.items.find(i => i.id === f.incident_id), held = heldFor(incident ? incidentTarget(incident) : {...hostTarget(f.subject_id), rule: r.id});
@@ -160,7 +169,7 @@ function hubStateHTML(r){
   if (status.health === 'broken') return html`<span class="sevline warn">${ruleIcon(r, st)}Broken</span><span>${BROKEN_WHY[status.health_message] ?? 'Its saved settings cannot be read. Edit the rule to set them again.'}</span>`;
   if (st === 'off') return html`<span class="u-okline">Off</span><span>not checked</span>`;
   if (status.health === 'no_data') return html`<span class="sevline ack">${ruleIcon(r, st)}No data</span><span>Nothing in scope reports what this rule watches.</span>`;
-  if (st === 'pending') return html`<span class="sevline warn">${ruleIcon(r, st)}Pending</span><span>Over the line. It alerts if it stays there${for_seconds && kind === 'metric_threshold' ? ` for ${minutesOf(for_seconds)} min` : ''}.</span>`;
+  if (st === 'pending') return html`<span class="sevline warn">${ruleIcon(r, st)}Pending</span><span>${pendingText(r.api)}</span>`;
   return html`<span class="u-okline">Quiet</span><span>${status.last_fired_at ? `last fired ${r.last}` : 'never fired'}</span>`;
 }
 function hubHistoryHTML(r){

@@ -44,12 +44,29 @@ type RuleStateChanged struct {
 }
 
 type condition struct {
-	pending, noData, off, muted bool
-	silent                      []readmodel.Silent
+	noData, off, muted bool
+	pending            []waiting
+	silent             []readmodel.Silent
 }
 
 func (c condition) equal(o condition) bool {
-	return c.pending == o.pending && c.noData == o.noData && c.off == o.off && c.muted == o.muted && slices.Equal(c.silent, o.silent)
+	return c.noData == o.noData && c.off == o.off && c.muted == o.muted && slices.Equal(c.pending, o.pending) && slices.Equal(c.silent, o.silent)
+}
+
+type waiting struct {
+	name  string
+	due   time.Duration
+	timed bool
+}
+
+func soonest(a, b waiting) int {
+	switch {
+	case a.timed != b.timed && a.timed:
+		return -1
+	case a.timed != b.timed:
+		return 1
+	}
+	return cmp.Or(cmp.Compare(a.due, b.due), cmp.Compare(a.name, b.name))
 }
 
 type hostMemory struct {
@@ -77,8 +94,9 @@ func (s *span) mark(on bool, now time.Duration) {
 func (s span) lasted(now, long time.Duration) bool { return s.on && now-s.from >= long }
 
 type pair struct {
-	pending, noData                      bool
+	pending, noData, timed               bool
 	name, why                            string
+	due                                  time.Duration
 	dedup, host                          string
 	judged                               time.Duration
 	breach, calm, gone                   span
@@ -217,7 +235,7 @@ func (e *Engine) Condition(ruleID string) (pending, noData bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	c := e.conditions[ruleID]
-	return c.pending, c.noData
+	return len(c.pending) > 0, c.noData
 }
 
 func (e *Engine) Firing(incidentID string) bool {
@@ -231,13 +249,22 @@ func (e *Engine) Describe(ruleID string, s *readmodel.RuleStatus) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	c := e.conditions[ruleID]
-	if c.pending && s.State == "ok" {
+	if len(c.pending) > 0 && s.State == "ok" {
 		s.State = "pending"
 	}
 	if c.noData && s.Health == "ok" {
 		s.Health = "no_data"
 	}
 	s.NoData = c.silent
+	now, elapsed := e.clock.Now(), e.timers.Elapsed()
+	for _, w := range c.pending {
+		out := readmodel.Waiting{SubjectName: w.name}
+		if w.timed {
+			at := now.Add(w.due - elapsed).Round(time.Second).UTC()
+			out.AlertsAt = &at
+		}
+		s.Pending = append(s.Pending, out)
+	}
 }
 
 func (e *Engine) judged(incidentID string, firing bool, at time.Time) {
@@ -541,7 +568,7 @@ func (e *Engine) report(p *pass) error {
 	return nil
 }
 
-func (e *Engine) summed(r Rule) (pending, noData bool, silent []readmodel.Silent) {
+func (e *Engine) summed(r Rule) (pending []waiting, noData bool, silent []readmodel.Silent) {
 	judged, any := map[string]bool{}, false
 	for key, m := range e.pairs {
 		if key.rule == r.ID {
@@ -554,7 +581,13 @@ func (e *Engine) summed(r Rule) (pending, noData bool, silent []readmodel.Silent
 		if key.rule != r.ID {
 			continue
 		}
-		pending = pending || m.pending
+		if m.pending {
+			w := waiting{name: called(m.name, key.mount), timed: m.timed}
+			if m.timed {
+				w.due = m.due
+			}
+			pending = append(pending, w)
+		}
 		if !m.noData || r.IgnoreNoData || !m.raised && judged[key.subject] {
 			continue
 		}
@@ -564,6 +597,7 @@ func (e *Engine) summed(r Rule) (pending, noData bool, silent []readmodel.Silent
 		}
 		named[id] = readmodel.Silent{SubjectName: name, Reason: m.why}
 	}
+	slices.SortFunc(pending, soonest)
 	silent = slices.SortedFunc(maps.Values(named), func(a, b readmodel.Silent) int { return cmp.Compare(a.SubjectName, b.SubjectName) })
 	if !any {
 		return pending, len(silent) > 0, nil

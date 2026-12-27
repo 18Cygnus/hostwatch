@@ -8477,6 +8477,22 @@ components:
             required:
             - subject_name
             - reason
+        pending:
+          type: array
+          description: Subjects over the line that have not alerted yet, the soonest first (FR-ALERT-04). alerts_at is when the hub alerts if they stay there, null while a check waits for its server.
+          items:
+            type: object
+            properties:
+              subject_name:
+                type: string
+              alerts_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+            required:
+            - subject_name
+            - alerts_at
       required:
       - state
       - health

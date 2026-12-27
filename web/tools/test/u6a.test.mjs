@@ -638,7 +638,7 @@ test('FR_ALERT_01 U6a_7 every state is told in words, not only in colour', async
   const refs = [ref(ch)];
   const states = [
     ['firing', { channels: refs, status: status({ state: 'firing', firing: [{ subject_type: 'host', subject_name: 'db-1', since: at(-420_000), value: 90.04 }, { subject_type: 'host', subject_name: 'web-1', since: at(-60_000), value: 97 }], last_fired_at: at(-420_000), fired_slots_7d: [27] }) }, 'Firing · db-1 +1 · 7 min', /Firingdb-1 \(90\.04 %\), web-1 \(97 %\) · started 7 min ago/],
-    ['pending', { channels: refs, status: status({ state: 'pending' }) }, 'Pending', /Pending.*stays there for 2 min/],
+    ['pending', { channels: refs, status: status({ state: 'pending', pending: [{ subject_name: 'db-1', alerts_at: at(60_000) }] }) }, 'Pending', /Pendingdb-1 is over the line\. Alerts at \d\d:\d\d if it stays there\./],
     ['broken', { channels: refs, enabled: false, params: {}, status: status({ state: 'off', health: 'broken', health_message: 'invalid stored parameters' }) }, 'Broken', /Broken.*cannot be read/],
     ['gone', { channels: refs, enabled: false, scope: { type: 'host', id: 'hst_gone' }, status: status({ state: 'off', health: 'broken', health_message: 'scope host deleted' }) }, 'Broken', /Its host was deleted.*new scope/],
     ['nodata', { channels: refs, status: status({ health: 'no_data' }) }, 'No data', /No data.*reports what this rule watches/],
@@ -1515,4 +1515,29 @@ test('FR_ALERT_05 K2_1 a rule that still judges a server keeps its state and nam
   assert.match(await kick('rul_two'), /db-1 and db-2 are offline and already have their own alerts\.$/);
   assert.match(await kick('rul_fill'), /Not enough history yet for db-1\.$/);
   assert.match(await kick('rul_all'), /^No dataNothing in scope reports what this rule watches\.$/);
+});
+
+test('FR_ALERT_04 K2_2 a pending rule names who is over the line and the time the hub gave', async (t) => {
+  const waiting = (...rows) => status({ state: 'pending', pending: rows.map(([subject_name, alerts_at]) => ({ subject_name, alerts_at })) });
+  const when = '2026-12-27T13:41:30Z';
+  const rules = [
+    disk({ id: 'rul_one', status: waiting(['web-1', when]) }),
+    disk({ id: 'rul_many', status: waiting(['web-1', when], ['db-1', '2026-12-27T14:00:00Z'], ['db-2', null]) }),
+    disk({ id: 'rul_fill', kind: 'disk_forecast', params: { fills_within_hours: 24, only_above_pct: 50 }, status: waiting(['web-1 /data', when]) }),
+    disk({ id: 'rul_check', kind: 'check_failing', params: { fail_count: 3, recover_count: 2 }, status: waiting(['shop', when]) }),
+    disk({ id: 'rul_waits', kind: 'check_failing', params: { fail_count: 3, recover_count: 2 }, status: waiting(['shop', null]) }),
+    disk({ id: 'rul_cert', kind: 'cert_expiry', params: { days_below: 14 }, status: waiting(['shop', when]) }),
+  ];
+  const a = await open(t, { rules, settings: { timezone: 'Asia/Jakarta' } });
+  const said = async (id) => {
+    await a.app.go(`#/alerts/${id}`);
+    await until(() => a.$('#akick'), 'the rule');
+    return a.text('#akick').replace(/^Pending/, '');
+  };
+  assert.equal(await said('rul_one'), 'web-1 is over the line. Alerts at 20:41 if it stays there.');
+  assert.equal(await said('rul_many'), 'web-1 and 2 more are over the line. Alerts for web-1 at 20:41 if it stays there.');
+  assert.equal(await said('rul_fill'), 'web-1 /data is filling up. Alerts at 20:41 if it stays that way.');
+  assert.equal(await said('rul_check'), 'shop is failing. Alerts at 20:41 if it keeps failing.');
+  assert.equal(await said('rul_waits'), 'shop is failing. It alerts when the server reports again, if it keeps failing.');
+  assert.equal(await said('rul_cert'), 'shop has a certificate about to expire. Alerts at 20:41 if it is not renewed.');
 });

@@ -52,6 +52,12 @@ type RuleStatus struct {
 	FiredSlots7d  []int           `json:"fired_slots_7d"`
 	Suppressed    []Suppressed    `json:"suppressed"`
 	NoData        []Silent        `json:"no_data,omitempty"`
+	Pending       []Waiting       `json:"pending,omitempty"`
+}
+
+type Waiting struct {
+	SubjectName string     `json:"subject_name"`
+	AlertsAt    *time.Time `json:"alerts_at"`
 }
 
 type Silent struct {
