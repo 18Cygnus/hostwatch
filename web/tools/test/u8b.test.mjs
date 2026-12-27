@@ -300,8 +300,9 @@ test('FR_ALERT_13 U8b_K7 the page follows a hub status that arrives after its ow
 const ago = (hours) => ({ started_at: at(-hours * HOUR), finished_at: at(-hours * HOUR) });
 
 test('FR_BACKUP_09 U8b_K3 a backup whose copy failed is still a good one on the hub', async (t) => {
-  const a = await open(t, { settings: lastError('disk_full'), runs: [run('3', { status: 'failed', error: 'disk_full', downloadable: false }), broke('2', 'timeout', ago(26)), copied('1', 98)] });
-  assert.equal(a.app.run('backupState().more').split('. ')[1], `The last good one finished ${a.app.run(`saidAt(${JSON.stringify(ago(26).finished_at)})`)}.`);
+  const good = ago(26);
+  const a = await open(t, { settings: lastError('disk_full'), runs: [run('3', { status: 'failed', error: 'disk_full', downloadable: false }), broke('2', 'timeout', good), copied('1', 98)] });
+  assert.equal(a.app.run('backupState().more').split('. ')[1], `The last good one finished ${a.app.run(`saidAt(${JSON.stringify(good.finished_at)})`)}.`);
 });
 
 test('FR_BACKUP_05 U8b_K2 with every file gone from the hub, the copy in S3 is not said to be unusable', async (t) => {

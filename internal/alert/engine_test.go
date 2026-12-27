@@ -548,6 +548,20 @@ func TestFR_ALERT_16_L2_AnIncidentOfTheOldMetricIsOutOfScopeAndNotRecovered(t *t
 	w.want("SELECT text FROM incident_events WHERE type = 'resolved'", "Closed because the rule no longer covers it")
 }
 
+func TestFR_ALERT_16_U8d_AServerStillInTheGroupIsNotNamedAsTheReason(t *testing.T) {
+	w := newWorld(t)
+	w.only("disk_almost_full")
+	group := w.group("Production")
+	w.exec("UPDATE alert_rules SET scope_type = 'group', scope_id = ? WHERE enabled", group)
+	h := w.host("a")
+	h.up, h.disk = true, 99
+	w.exec("UPDATE hosts SET group_id = ?", group)
+	w.wait(5 * time.Minute)
+	w.exec(`UPDATE alert_rules SET params_json = '{"metric":"cpu","op":"gt","threshold":85,"clear":75,"recover_for_seconds":0}' WHERE enabled`)
+	w.wait(30 * time.Second)
+	w.want("SELECT text FROM incident_events WHERE type = 'resolved'", "Closed because the rule no longer covers it")
+}
+
 func TestFR_ALERT_16_U8d_AnIncidentClosedByAMoveNamesTheGroupTheRuleWatches(t *testing.T) {
 	w := newWorld(t)
 	w.only("host_offline", "check_failing")
