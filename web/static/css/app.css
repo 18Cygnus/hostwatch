@@ -981,12 +981,14 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .inc-chart .yaxis span{position:absolute;right:0;transform:translateY(-50%)}
 .inc-chart .yaxis .level{color:var(--text);font-weight:600}
 .inc-chart .xaxis{padding-left:42px}
+.inc-chart.low .xaxis{margin-top:25px}
 .inc-chart .mark{position:absolute;width:0;height:0}
 .inc-chart .mark i{position:absolute;left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:var(--text);box-shadow:0 0 0 2px var(--panel)}
 .inc-chart .mark>span{position:absolute;left:0;bottom:8px;transform:translateX(-50%);padding:0 4px;border-radius:5px;background:var(--panel);font-size:12px;font-weight:600;line-height:17px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .inc-chart .mark.start>span{left:-6px;transform:none}
 .inc-chart .mark.end>span{left:6px;transform:translateX(-100%)}
 .inc-chart .mark.under>span{bottom:auto;top:8px}
+.inc-now{display:inline-block}
 .inc-now .num{display:inline-block;min-width:4ch;font-variant-numeric:tabular-nums}
 .cols{display:grid;grid-template-columns:1.1fr 1fr;gap:36px;margin-top:26px}
 .block h3{margin-bottom:8px}
@@ -1335,7 +1337,7 @@ body:has(>.gate:not([hidden]))>:not(.gate){display:none!important}
 .ilist .inc-search{flex:none;margin:0 16px 4px}
 .inc-more{width:100%;justify-content:center;margin-top:6px}
 .rb-p{font-size:13.5px;line-height:1.5;padding:4px 0;color:var(--body)}
-.inc-live :is(h1,.lede,.fact .v,.step .s,.rb-p,.tli),.inbox .inc :is(.ttl,.h){overflow-wrap:anywhere}
+.inc-live :is(h1,.lede,.fact .v,.step .s,.rb-p,.tli),.inbox .inc :is(.ttl,.h),.inc-link,.title .alert{overflow-wrap:anywhere}
 .inc-live :is(.fact,.step .s,.cols>.block){min-width:0}
 @container story (max-width: 600px){
   .inc-live{display:flex;flex-direction:column}

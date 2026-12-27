@@ -43,7 +43,7 @@ const recovered = (i, before, later = 'later') => i.resolve_reason === 'recovere
 const saysItself = i => i.status !== 'resolved' && i.lede?.endsWith('press Mark resolved.') || i.lede?.endsWith('If it comes back full, you get a new one.');
 
 function noNewsText(i, host, read, unit, rest){
-  const name = i.host?.name ?? 'this server', source = i.mount && host?.presence.state === 'online' ? `disk ${i.mount} on ${name}` : name;
+  const name = i.host?.name ?? 'this server', source = i.mount && host?.presence.state === 'online' ? `${i.mount === '/' ? 'the disk' : `disk ${i.mount}`} on ${name}` : name;
   return read.value == null ? [`No current reading from ${source}. ${rest}`]
     : [`No new data from ${source} since ${whenText(read.at)}. The last reading was `, `${readText(i, read.value)}${unit}`, `. ${rest}`];
 }
@@ -110,11 +110,11 @@ function incidentNow(i, host, result, now){
       if (read.value == null) return null;
       const said = noNews(i, host, read, now) ? 'last read' : 'now';
       const value = `${readText(i, read.value)}${i.rule.kind === 'disk_forecast' ? ' used' : ''}`;
-      return i.rule.kind === 'disk_forecast' ? [`· ${said} `, value] : [`when it opened, ${said} `, value];
+      return i.rule.kind === 'disk_forecast' ? [',', `${said} `, value] : ['', `when it opened, ${said} `, value];
     }
-    case 'host_offline': return heardNow(i, host) ? ['· ', 'reporting again'] : read.at == null ? null : ['· silent for ', lasted(now - read.at)];
-    case 'check_failing': return read.at == null ? null : ['· ', read.value == null ? 'still failing' : 'passing again'];
-    case 'cert_expiry': return read.value == null ? null : ['· ', read.value < 0 ? 'expired' : `${counted(read.value, 'day')} left`];
+    case 'host_offline': return heardNow(i, host) ? [',', 'now ', 'reporting again'] : read.at == null ? null : [',', 'silent for ', lasted(now - read.at)];
+    case 'check_failing': return read.value == null ? null : [',', 'now ', 'passing again'];
+    case 'cert_expiry': return read.value == null || read.value < 0 && / certificate (has )?expired\b/.test(i.title) ? null : [',', '', read.value < 0 ? 'expired' : `${counted(read.value, 'day')} left`];
   }
   return null;
 }
@@ -132,7 +132,7 @@ function incidentShort(i, host, result, now){
   return i.rule.kind === 'check_failing' && read.value != null ? `${i.check.name} passing again` : null;
 }
 
-const suffixHTML = said => said ? html` <span class="inc-now">${said[0]}<span class="num">${said[1]}</span></span>` : '';
+const suffixHTML = said => said ? html`${said[0]} <span class="inc-now">${said[1]}<span class="num">${said[2]}</span></span>` : '';
 const nowSuffixHTML = i => i.said === undefined ? '' : html`<span data-inc-now="${i.id}">${suffixHTML(i.said)}</span>`;
 const shortHTML = i => html`<span data-inc-short="${i.id}">${i.short ? `${i.short}, ${i.status === 'ack' ? 'acknowledged' : 'alert still open'}` : i.title}</span>`;
 function hostAlertHTML(h){
@@ -212,14 +212,16 @@ function incidentChartHTML(chart, incident, read){
   const labelY = v => v === clear && Math.abs(yOf(clear) - yOf(threshold)) < APART ? yOf(threshold) + (clear < threshold ? APART : -APART) : yOf(v);
   const shifted = chart.values.map(v => fin(v) ? v - scale.lo : v), span = scale.hi - scale.lo;
   const marks = [opened && opened.at >= from && {...opened, name: 'opened'}, current && current.at >= from && {...current, name: 'now'}].filter(Boolean)
-    .map(m => ({...m, x: xOf(m.at), y: yOf(m.value)}));
-  const close = marks.length === 2 && marks[1].x - marks[0].x < .14 && Math.abs(marks[1].y - marks[0].y) < .2;
+    .map(m => ({...m, x: xOf(m.at), y: yOf(m.value), text: pctText(m.value, threshold, clear)}));
+  const apart = marks.length === 2 ? marks[1].x - marks[0].x : 1;
+  if (apart < .14 && marks[0].text === marks[1].text) marks.shift();
+  const close = marks.length === 2 && apart < .4 && Math.abs(marks[1].y - marks[0].y) < .2;
   const lower = close && marks[0].y > marks[1].y ? 0 : 1;
   const at = v => `${(v * 100).toFixed(2)}%`;
   const level = (v, ink, dash) => v == null ? '' : html`<line data-m-fade x1="0" x2="${CHART_W}" y1="${(yOf(v) * CHART_H).toFixed(1)}" y2="${(yOf(v) * CHART_H).toFixed(1)}" style="stroke:${ink}" stroke-dasharray="${dash}" vector-effect="non-scaling-stroke" opacity=".75"/>`;
   const days = last - from > 20 * 3600e3, tick = n => n === 1 && open && Date.parse(chart.to) >= hubNow() - step ? 'now' : days || !n ? whenText(from + (last - from) * n) : clockText(from + (last - from) * n, hubZone()).slice(0, 5);
   const ticks = (days ? [0, .5, 1] : [0, .25, .5, .75, 1]).map(tick);
-  return html`<div class="chart inc-chart" data-inc-chart>${head}
+  return html`<div class="chart inc-chart${below(incident) ? ' low' : ''}" data-inc-chart>${head}
     <div class="plot">
       <div class="yaxis mono" aria-hidden="true">${chartTicks(scale, [threshold, clear]).map(v => html`<span class="${v === threshold || v === clear ? 'level' : ''}" style="top:${at(v === threshold ? yOf(v) : labelY(v))}">${percent ? `${v}%` : v}</span>`)}</div>
       <div class="area">
@@ -229,7 +231,7 @@ function incidentChartHTML(chart, incident, read){
           ${level(threshold, zoneInk, '4 4')}${level(clear !== threshold ? clear : null, 'var(--ok)', '2 4')}
           <g class="draw"><path data-m="inc-area" d="${areaPath(shifted, CHART_W, CHART_H, span)}" style="fill:var(--text);opacity:.04"/>
           <path data-m="inc-line" d="${linePath(shifted, CHART_W, CHART_H, span)}" fill="none" style="stroke:var(--text)" stroke-width="1.75" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></g></svg>
-        ${marks.map((m, n) => html`<div class="mark ${m.name}${m.x > .8 ? ' end' : m.x < .12 ? ' start' : ''}${close && n === lower ? ' under' : ''}" style="left:${at(m.x)};top:${at(m.y)}"><i></i><span class="num">${pctText(m.value, threshold, clear)}<span class="sr"> ${m.said}</span></span></div>`)}
+        ${marks.map((m, n) => html`<div class="mark ${m.name}${m.x > .8 ? ' end' : m.x < .12 ? ' start' : ''}${close && n === lower ? ' under' : ''}" style="left:${at(m.x)};top:${at(m.y)}"><i></i><span class="num">${m.text}<span class="sr"> ${m.said}</span></span></div>`)}
       </div>
     </div>
     <div class="xaxis mono">${ticks.map(t => html`<span>${t}</span>`)}</div></div>`;

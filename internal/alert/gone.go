@@ -68,7 +68,7 @@ func (e *Engine) letGo(p *pass, key pairKey, i readmodel.EngineIncident, mount s
 		if i.Status == "resolved" {
 			return storeconfig.ClearLatch(p.ctx, tx, i.Key)
 		}
-		closed, err = storeconfig.CloseGoneDisk(p.ctx, tx, i.ID, mount+" has not been reported for 24 hours, "+storeconfig.ClosedUnreported, p.wall)
+		closed, err = storeconfig.CloseGoneDisk(p.ctx, tx, i.ID, diskCalled(mount)+" has not been reported for 24 hours, "+storeconfig.ClosedUnreported, p.wall)
 		return err
 	})
 	if err == nil && len(closed) > 0 {

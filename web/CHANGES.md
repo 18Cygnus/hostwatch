@@ -182,12 +182,14 @@ ARY-97: an incident says what is read now. Under the title stand the value now, 
 +.inc-chart .yaxis span{position:absolute;right:0;transform:translateY(-50%)}
 +.inc-chart .yaxis .level{color:var(--text);font-weight:600}
 +.inc-chart .xaxis{padding-left:42px}
++.inc-chart.low .xaxis{margin-top:25px}
 +.inc-chart .mark{position:absolute;width:0;height:0}
 +.inc-chart .mark i{position:absolute;left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:var(--text);box-shadow:0 0 0 2px var(--panel)}
 +.inc-chart .mark>span{position:absolute;left:0;bottom:8px;transform:translateX(-50%);padding:0 4px;border-radius:5px;background:var(--panel);font-size:12px;font-weight:600;line-height:17px;white-space:nowrap;font-variant-numeric:tabular-nums}
 +.inc-chart .mark.start>span{left:-6px;transform:none}
 +.inc-chart .mark.end>span{left:6px;transform:translateX(-100%)}
 +.inc-chart .mark.under>span{bottom:auto;top:8px}
++.inc-now{display:inline-block}
 +.inc-now .num{display:inline-block;min-width:4ch;font-variant-numeric:tabular-nums}
 ```
 The next hunk is ARY-90: a select list is 364 px high at most, not 240, so the seven reminder intervals show on a touch phone, and `js/18-custom-themed-select.js` caps the list to the room above or below its button and opens to the side with more of it. IDs: FR-ALERT-06, FR-UI-08.
@@ -262,7 +264,7 @@ ARY-91, S2: the grey hint of the password field is not shown while that field sh
 +.ilist .inc-search{flex:none;margin:0 16px 4px}
 +.inc-more{width:100%;justify-content:center;margin-top:6px}
 +.rb-p{font-size:13.5px;line-height:1.5;padding:4px 0;color:var(--body)}
-+.inc-live :is(h1,.lede,.fact .v,.step .s,.rb-p,.tli),.inbox .inc :is(.ttl,.h){overflow-wrap:anywhere}
++.inc-live :is(h1,.lede,.fact .v,.step .s,.rb-p,.tli),.inbox .inc :is(.ttl,.h),.inc-link,.title .alert{overflow-wrap:anywhere}
 +.inc-live :is(.fact,.step .s,.cols>.block){min-width:0}
 +@container story (max-width: 600px){
 +  .inc-live{display:flex;flex-direction:column}
@@ -418,6 +420,14 @@ The name of the disk or server gives way with an ellipsis and is whole in its ti
 ## The dates of a window on a phone
 
 The sentence under the dates of a one-off window keeps two lines of room up to 640 px, so the fields below do not move while a date or a time is being written. It describes both date fields to a screen reader, and names the year of a date more than 183 days away. IDs: FR-ALERT-09, FR-UI-08.
+
+## A comma and one mark on an incident
+
+What holds now follows the title after a comma, as in `edge-sg-02 stopped reporting, silent for 5 min`. A metric title needs none, as in `worker-queue CPU at 91% when it opened, now 91%`. It was a middle dot, which could start the second line. Nothing follows a title that already says it: a check that is still failing is `Billing API is failing`, no longer with `still failing` behind it, and an expired certificate whose title says so takes no `expired`. The sentence under the title of an open incident still says `Still failing at` and the time. The words after the title are one inline block, so they move to the next line whole and wrap inside only when they are wider than the line (`css/app.css`). The chart leaves out the mark of the opening while it prints the same number as the mark of now and stands beside it. Two numbers at one height stand above and below their dots until the marks are 40 % of the chart apart, up from 14 %, so they do not cover each other, down to the narrow chart of a 700 px window. A number below its dot covered the times of a memory alert, whose values are low, so that chart keeps 25 px between the plot and the times (`.inc-chart.low`). What says that things have changed is `now reporting again` and `now passing again`, since after a comma the bare words read as part of the title. On the page of a server, the line of its incident and the words beside its name wrap inside a long name (`css/app.css`). IDs: FR-INC-05, FR-UI-08.
+
+## The main disk on the rule page and in the sentence under a title
+
+The line of what is over the threshold names the main disk by the server alone, `db-primary` instead of `db-primary /`; other disks keep their mount. The sentence for a disk with no new data says `the disk on db-primary` for it. The disk card of a server still names its mount, `/` included, since it says which disk the figures are of. IDs: FR-ALERT-15, FR-INC-05.
 
 ## New files
 

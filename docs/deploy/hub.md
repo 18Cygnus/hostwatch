@@ -235,7 +235,7 @@ The **Disk will fill** rule wakes you in two cases:
 
 A mount is one disk or volume of a server, named by the folder it appears at, such as `/` or `/data`.
 
-Every mount is judged on its own, by this rule and by **Disk almost full**. Each gets its own alert, which names the mount, and **Mark resolved** quiets that mount only. Disks of one server that become a problem at the same time arrive as one message.
+Every mount is judged on its own, by this rule and by **Disk almost full**. Each gets its own alert, which names the mount unless it is `/`, and **Mark resolved** quiets that mount only. Disks of one server that become a problem at the same time arrive as one message.
 
 The used percent is the one `df` shows: the share of the space that can still be written. Linux keeps some space of an `ext4` disk for root, so such a disk shows 100 % while about 5 % is still set aside.
 
