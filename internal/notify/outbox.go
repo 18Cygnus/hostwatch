@@ -61,6 +61,7 @@ type Outbox struct {
 	workers sync.WaitGroup
 	lanes   map[string]*lane
 	armed   map[attempt]*wait
+	hurried map[attempt]bool
 	flying  int
 	trouble clock.Tally
 	faults  int
@@ -174,11 +175,16 @@ func (o *Outbox) Back() {
 
 func (o *Outbox) hasten(ctx context.Context, elapsed time.Duration) {
 	var channels []storeconfig.Channel
+	var waiting []storemetrics.Queued
 	err := o.db.Hostwatch.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
 		channels, err = storeconfig.Channels(ctx, tx, "")
 		return err
 	})
-	now := o.clock.Now().Unix()
+	err = errors.Join(err, o.db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+		waiting, err = storemetrics.Waiting(ctx, tx)
+		return err
+	}))
+	o.hurried = map[attempt]bool{}
 	for _, c := range channels {
 		config, readable := Open(o.key, c.ID, c.Type, c.ConfigEnc)
 		if !readable {
@@ -188,7 +194,11 @@ func (o *Outbox) hasten(ctx context.Context, elapsed time.Duration) {
 			continue
 		}
 		o.lane(c.ID).returned = elapsed
-		err = errors.Join(err, o.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return storemetrics.Hasten(ctx, tx, c.ID, now) }))
+		for _, q := range waiting {
+			if q.ChannelID == c.ID && q.Attempts > 0 {
+				o.hurried[attempt{q.ID, q.NextAttemptAt, q.Attempts}] = true
+			}
+		}
 	}
 	if err != nil && ctx.Err() == nil {
 		o.troubled("waiting notifications not moved up after the internet returned", err)
@@ -415,7 +425,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 				return false
 			}
 		}
-		return natural(q) || l.rush && q.Wakes == 1 && q.Attempts > 0
+		return natural(q) || l.rush && q.Wakes == 1 && q.Attempts > 0 || o.hurried[attempt{q.ID, q.NextAttemptAt, q.Attempts}]
 	}
 	fresh := func(q storemetrics.Queued) bool { return q.Wakes == 1 && q.Attempts == 0 && due(q) }
 	if l.quiet > 0 && elapsed >= l.quiet && slices.ContainsFunc(live, func(q storemetrics.Queued) bool { return fresh(q) && !waits(q).known }) {
@@ -469,6 +479,10 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 			waits(q).known = true
 		}
 	}
+	early := !natural(head)
+	for _, q := range batch {
+		delete(o.hurried, attempt{q.ID, q.NextAttemptAt, q.Attempts})
+	}
 	note, failing, since := "", map[string]bool{}, int64(math.MaxInt64)
 	for _, q := range batch {
 		if s := state.subjects[q.IncidentID]; q.Kind == string(Firing) && s.Kind == "check_failing" && s.CheckID != nil &&
@@ -479,7 +493,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	if len(failing) >= 3 && o.noneOutsidePasses(state.targets) && !o.Answered(since) {
 		note = hubMayBeDown
 	}
-	o.send(ctx, l, channel, config, !natural(head), note, batch, state, elapsed)
+	o.send(ctx, l, channel, config, early, note, batch, state, elapsed)
 }
 
 func (o *Outbox) noneOutsidePasses(targets map[string]storeconfig.Probed) bool {
@@ -684,12 +698,15 @@ func (o *Outbox) finish(ctx context.Context, d *delivery, elapsed time.Duration)
 			if !d.result.Final && tried <= len(retryDelays) {
 				s.State, s.NextAttemptAt = "pending", now+int64(max(retryDelays[tried-1], d.result.RetryAfter)/time.Second)
 			}
-			if s.State == "pending" && l.since < l.returned {
-				s.NextAttemptAt = now
-			}
 			if d.early && !d.result.Final {
 				q := d.rows[i].Queued
 				s.State, s.Attempts, s.NextAttemptAt = "pending", q.Attempts, max(q.NextAttemptAt, now+int64(max(probeGap, d.result.RetryAfter)/time.Second))
+			}
+			if s.State == "pending" && l.since < l.returned {
+				if o.hurried == nil {
+					o.hurried = map[attempt]bool{}
+				}
+				o.hurried[attempt{d.rows[i].Queued.ID, s.NextAttemptAt, s.Attempts}] = true
 			}
 		} else if i > 0 {
 			s.Attempts = 0

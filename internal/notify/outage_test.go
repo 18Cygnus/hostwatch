@@ -232,3 +232,37 @@ func TestFR_NOTIF_04_ARY110_V2_AnAttemptUnderWayWhileTheInternetReturnsIsTriedAg
 		t.Errorf("the attempt that was under way waits: %q", s.sent())
 	}
 }
+
+func TestFR_NOTIF_04_ARY110_V2_ALineThatFlapsUsesUpNoRetry(t *testing.T) {
+	t.Parallel()
+	for _, underWay := range []bool{false, true} {
+		t.Run(strconv.FormatBool(underWay), func(t *testing.T) {
+			s := newMuteSender(t)
+			s.net.status(500)
+			s.fire(hostOffline, "api", "api stopped reporting")
+			s.minutes(5)
+			attempts := func() string {
+				return s.scalar(s.db.Metrics, "SELECT attempts || ' ' || state FROM notification_outbox")
+			}
+			before := attempts()
+			for range 10 {
+				if underWay {
+					s.out.Pass(s.ctx, s.clock.Elapsed())
+				}
+				s.out.Back()
+				s.step()
+				s.clock.Advance(5 * time.Second)
+				s.step()
+			}
+			if got := attempts(); got != before {
+				t.Errorf("after ten returns %q, before %q", got, before)
+			}
+			s.net.status(200)
+			s.out.Back()
+			s.step()
+			if len(s.sent()) != 1 {
+				t.Errorf("sent %q", s.sent())
+			}
+		})
+	}
+}
