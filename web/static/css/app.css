@@ -121,6 +121,14 @@ html.still::view-transition-group(*),html.still::view-transition-old(*),html.sti
 .set-row.col{flex-direction:column;align-items:stretch;gap:12px}
 .set-lbl b{display:block;font-size:14px;font-weight:500;letter-spacing:-.01em}
 .set-lbl span{display:block;color:var(--muted);margin-top:3px;line-height:1.45}
+.set-nav.seg{display:inline-flex;max-width:100%;overflow-x:auto;scrollbar-width:none;margin-bottom:24px}.set-nav button{flex:none}.set-wrap .sk-set{padding:0}@media (pointer:coarse){.set-nav button{height:38px}}
+.hub-form{display:flex;flex-direction:column;align-items:flex-start;max-width:720px}.hub-form>button{margin-top:8px}
+.hub-row{display:grid;grid-template-columns:minmax(0,1fr) 168px;gap:8px 24px;align-items:start;align-self:stretch;padding:12px 0}.hub-row.col{grid-template-columns:minmax(0,1fr);justify-items:start}.hub-row .m-inp{max-width:520px}.hub-row .m-num .m-inp{padding-right:72px}.hub-row .set-lbl .m-ferr,.hub-row .set-lbl .hub-under{margin-top:4px}.hub-row .m-chk span{font-size:14px;font-weight:500;color:var(--text)}
+.set-lbl .warn-ink{color:var(--warn-ink)}.set-lbl span .mono{display:inline}.hub-under{font-size:12px;line-height:1.45}.hub-under bdi,.hub-list{overflow-wrap:anywhere}
+.hub-pace{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.hub-pace .m-num{width:96px}.hub-pace .m-num .m-inp{padding-right:30px}
+.hub-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-self:stretch;max-width:520px;font-variant-numeric:tabular-nums}.hub-facts>div{display:flex;flex-direction:column;justify-content:space-between;gap:4px}.hub-facts dt{font-size:12px;line-height:1.4;color:var(--muted)}.hub-facts dd{font-size:18px;font-weight:600;letter-spacing:-.02em}
+.hubset .ghost{justify-content:center}.hubset .u-run[aria-busy=true]{color:var(--bg);opacity:.7}.hubset .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}.hub-list{padding-left:18px;line-height:1.6}.m-body>p:not([class]){line-height:1.5}
+@media (max-width:640px){.hub-row{grid-template-columns:minmax(0,1fr) 148px;gap:8px 12px}.hub-row.col{grid-template-columns:minmax(0,1fr)}.hub-row .m-num .m-inp{padding-right:66px}.hub-pace .m-num .m-inp{padding-right:30px}}
 .schemes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .scheme{padding:10px;border-radius:12px;background:var(--panel);box-shadow:var(--card-shadow)}
 .scheme[aria-pressed=true]{box-shadow:0 0 0 2px var(--accent),var(--card-shadow)}

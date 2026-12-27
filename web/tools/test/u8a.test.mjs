@@ -246,8 +246,8 @@ test('FR_UI_06 FR_UI_07 U8a_7 an admin reaches Backups from the sidebar, the pho
   assert.equal(a.app.window.location.hash, LIST);
   assert.match(a.text('#top .crumb'), /Settings ?\/ ?Backups/);
   await a.press('#top .crumb [data-act=nav]');
-  await until(() => a.text('.set-head h1') === 'Settings', 'back to Settings');
-  await a.press('#view [data-act=nav][data-arg=backups]');
+  await until(() => a.text('.set-head h1') === 'Account', 'back to Settings');
+  await a.press('#view .set-nav [data-arg=backups]');
   await until(() => a.$('.bk-state'), 'from Settings');
   await a.app.go('#/overview');
   await a.press('#mnav [data-act=mmore]');

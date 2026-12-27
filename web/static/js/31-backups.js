@@ -203,11 +203,11 @@ function restoreHTML(){
   const key = BK.data.runs.find(r => r.status === 'ok')?.master_key_id;
   return html`<section class="set-sec"><h2>Restore</h2><p class="mu bk-note">A backup is restored on the hub machine, with your recovery key${key ? html` (ID <span class="mono">${key}</span>)` : ''}. <a class="a-link" href="https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/restore.md" target="_blank" rel="noopener noreferrer">How to restore</a></p></section>`;
 }
-const BACKUP_PARTS = {'bk-head': backupHeadHTML, 'bk-say': backupStateHTML, 'bk-s3': backupCopyHTML, 'bk-archives': archivesHTML, 'bk-settings': backupFormHTML, 'bk-restore': restoreHTML};
+const BACKUP_PARTS = {'bk-tabs': () => settingsTabsHTML(), 'bk-head': backupHeadHTML, 'bk-say': backupStateHTML, 'bk-s3': backupCopyHTML, 'bk-archives': archivesHTML, 'bk-settings': backupFormHTML, 'bk-restore': restoreHTML};
 function backupsInsteadHTML(){
   if (!offers('backups')) return html`<div class="empty-page"><div class="empty-card"><h2>Only an admin can see backups</h2><p>Ask an admin of this hub to make or download one.</p></div></div>`;
   const error = STORE.state.screen?.error;
-  return error ? html`<p class="mu u-none">${error.message} Trying again.</p>` : renderSkeleton();
+  return html`<div class="settings"><div class="set-wrap">${settingsTabsHTML()}${error ? html`<p class="mu">${error.message} Trying again.</p>` : renderSkeleton()}</div></div>`;
 }
 function backupHeadHTML(){
   const busy = backupRunning();

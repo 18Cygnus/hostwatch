@@ -499,3 +499,42 @@ test('FR_UI_13 U8a_23 nothing on the Backups screen moves when a backup starts o
     }
   }
 });
+
+test('FR_HUB_06 FR_UI_06 U8b_12 against the real hub: the hub page saves, asks and refuses', async ({ page }) => {
+  const seen = errors(page);
+  const csp = await guard(page);
+  await signIn(page);
+  await page.goto('/#/settings/hub');
+  const saved = () => page.request.get('/api/v1/hub/settings').then((r) => r.json());
+  const before = await saved();
+  await page.locator('[data-act=hubpace][data-arg="30"]').click();
+  await expect(page.locator('#hub-silent')).toHaveText('1 min 30 s');
+  await page.locator('#hub-save-agents').click();
+  await expect.poll(async () => (await saved()).agent_interval_seconds).toBe(30);
+  await page.locator('#hub-public_url').fill('https://hub.example.net/path');
+  await page.locator('#hub-save-here').click();
+  await expect(page.locator('#hub-public_url-err')).toContainText('no path');
+  await page.locator('#hub-public_url').fill(before.public_url);
+  await page.locator('#hub-timezone').selectOption('Europe/London');
+  await page.locator('#hub-save-here').click();
+  await expect(page.locator('#modal-scrim')).toContainText('Nightly backup at 03:00');
+  await page.locator('#hub-yes').click();
+  await expect.poll(async () => (await saved()).timezone).toBe('Europe/London');
+  await page.locator('#hub-retention_samples_hours').fill('24');
+  await page.locator('#hub-save-kept').click();
+  await expect(page.locator('#modal-scrim')).toContainText('Full readings older than 24 hours');
+  await page.locator('#hub-yes').click();
+  await expect.poll(async () => (await saved()).retention_samples_hours).toBe(24);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.locator('#view').evaluate((v) => v.scrollWidth - v.clientWidth)).toBeLessThanOrEqual(0);
+  await page.locator('#hub-timezone').selectOption(before.timezone);
+  await page.locator('#hub-save-here').click();
+  await page.locator('#hub-yes').click();
+  await page.locator('#hub-retention_samples_hours').fill(String(before.retention_samples_hours));
+  await page.locator('#hub-save-kept').click();
+  await page.locator('[data-act=hubpace][data-arg="15"]').click();
+  await page.locator('#hub-save-agents').click();
+  await expect.poll(async () => { const s = await saved(); return [s.timezone, s.retention_samples_hours, s.agent_interval_seconds]; }).toEqual([before.timezone, before.retention_samples_hours, 15]);
+  expect(seen.filter((line) => !line.includes('429'))).toEqual([]);
+  await csp();
+});

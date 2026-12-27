@@ -111,15 +111,18 @@ function render(){
     setHTML(v, renderSkeleton());
   } else if (S.route === 'backups'){
     drawBackups(v);
+  } else if (S.route === 'settings'){
+    drawSettings(v);
   } else {
-    const body = S.route === 'overview' ? (S.host ? renderHost() : renderOverview()) : S.route === 'incidents' ? renderIncidents() : S.route === 'uptime' ? renderUptime() : S.route === 'logs' ? renderLogs() : S.route === 'alerts' ? renderAlerts() : renderSettings();
+    const body = S.route === 'overview' ? (S.host ? renderHost() : renderOverview()) : S.route === 'incidents' ? renderIncidents() : S.route === 'uptime' ? renderUptime() : S.route === 'logs' ? renderLogs() : renderAlerts();
     setHTML(v, body);
   }
   /* Every page has a name: the tab title says where you are, and a page without a visible heading gets a hidden h1 so
      headings navigation has a top (c8). */
   const sec = {overview: 'Overview', incidents: 'Incidents', uptime: 'Uptime checks', logs: 'Logs', alerts: 'Alert rules', settings: 'Settings', backups: 'Backups'}[S.route] || 'hostwatch';
   const sub = S.route === 'overview' ? (S.host && nameOf(S.host)) : S.route === 'incidents' ? INC.find(i => i.id === S.inc && (mIncOpen || !isMobile()))?.title : S.route === 'uptime' ? cById(S.check)?.name : S.route === 'alerts' ? rById(AL.rule)?.name : '';
-  document.title = `${sub ? sub + ' · ' : ''}${sec} · hostwatch`;
+  const part = S.route === 'settings' ? settingsName() : sub;
+  document.title = `${part ? part + ' · ' : ''}${sec} · hostwatch`;
   if (!enterSplit) v.querySelectorAll('.hlist, .detail, .ulist, .udet, .a-page, .ilist, .story').forEach(pane => { if (panes.has(paneKey(pane))) pane.scrollTop = panes.get(paneKey(pane)); });
   if (holdStill) holdStill();
   if (![...v.querySelectorAll('h1')].some(h => h.offsetParent)) addHTML(v, 'afterbegin', html`<h1 class="sr">${sec}</h1>`);

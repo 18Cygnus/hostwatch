@@ -29,7 +29,7 @@ function buildTune(){
       <p class="tw-state"></p>`}
     </section>
   </div>
-  <div class="tw-foot"><span>Saved in this browser · <span class="kbd">,</span> toggles</span><button class="btn" data-act="nav" data-arg="settings">All settings${I.chev}</button></div>`);
+  <div class="tw-foot"><span>Saved in this browser · <span class="kbd">,</span> toggles</span><button class="btn" data-act="setpage" data-arg="appearance">All settings${I.chev}</button></div>`);
   const nav = tune.querySelector('.tw-nav'), on = () => ROOT.classList.add('tune-nav'), off = () => ROOT.classList.remove('tune-nav');
   nav.addEventListener('pointerenter', on); nav.addEventListener('pointerleave', off);
   nav.addEventListener('focusin', on); nav.addEventListener('focusout', e => { if (!nav.contains(e.relatedTarget)) off(); });

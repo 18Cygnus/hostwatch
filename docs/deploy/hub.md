@@ -287,11 +287,11 @@ The hub does not connect to private addresses, such as `192.168.1.10` or a Tails
 
 To allow it, add the check as usual under **Uptime checks**. The form says that the address was refused and offers **Allow private addresses**. From then on, uptime checks and notification channels may reach machines on your own network.
 
-This version has no button that turns it off. Use the commands of [A mistyped public URL](#a-mistyped-public-url), with your public URL as both `WRONG` and `RIGHT`, and send `-d '{"allow_private_targets":false}'` instead.
+To switch it on or off later, open **Settings**, then **Hub**, **Your own network**. Before it is switched off the page lists the checks, channels and S3 storage with a private address, which stop working.
 
 ## Time zone
 
-The setup page asks for the time zone. A hub whose first admin was made with `hw user create-admin` skipped that page and is on UTC. No screen changes it yet: use the commands of [A mistyped public URL](#a-mistyped-public-url), with your public URL as both `WRONG` and `RIGHT`, and send `-d '{"timezone":"Asia/Jakarta"}'` instead.
+The setup page asks for the time zone. A hub whose first admin was made with `hw user create-admin` skipped that page and is on UTC. Change it under **Settings**, **Hub**, **Time zone**. Nightly backups, quiet hours and weekly maintenance windows keep their clock time and are read in the new zone.
 
 ## Many dead targets
 
@@ -413,7 +413,7 @@ Both commands refuse to run while the hub runs; with Docker, `Address already in
 
 ## A mistyped public URL
 
-The hub accepts sign-in and changes only from its public URL, so a typo there locks you out of the address you meant. Set it right with the hub stopped, using the address you meant:
+The public URL is changed under **Settings**, **Hub**. The hub accepts sign-in and changes only from it, so a typo there locks you out of the address you meant. Set it right with the hub stopped, using the address you meant:
 
 ```sh
 sudo systemctl stop hostwatch-hub
