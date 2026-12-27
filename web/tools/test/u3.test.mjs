@@ -367,7 +367,7 @@ test('FR_HOST_03 U3_3 an empty public URL points to Settings, too many commands 
   const { hub, app } = await addHost(t);
   hub.routes['POST /api/v1/enrollment-tokens'] = () => problem(422, 'invalid_config', { detail: 'Set public_url in Settings before you add a host.' });
   $(app, '#ah-create').click();
-  await until(() => modal(app).querySelector('.m-err a[href="#/settings"]'), 'the way to Settings');
+  await until(() => modal(app).querySelector('.m-err a[href="#/settings/hub"]'), 'the way to Settings');
   assert.match(modalText(app), /public URL/);
   hub.routes['POST /api/v1/enrollment-tokens'] = () => problem(429, 'rate_limited', {}, { 'Retry-After': '600' });
   $(app, '#ah-create').click();
@@ -452,7 +452,7 @@ test('FR_UI_05 U3_2 U3_11 closing gives focus back, stops asking and forgets the
   assert.equal(modal(app), null);
   assert.equal(app.document.activeElement, $(app, '#top [data-act=addhost]'));
   await pause(400);
-  const asked = () => calls(hub, 'GET /api/v1/enrollment-tokens/ent_1').length;
+  const asked = () => calls(hub, 'GET /api/v1/enrollment-tokens/tok_1').length;
   const before = asked();
   await pause(2500);
   assert.equal(asked(), before);
@@ -510,7 +510,7 @@ test('FR_UI_05 L_4 a command with a loopback hub address says that other machine
     hub.publicUrl = url;
     await create(app);
     assert.equal(/Other machines cannot reach this address, it only works on the hub machine\./.test(modalText(app)), warns, url);
-    assert.equal(modalText(app).includes(`The hub’s public URL is ${url}. To change it, see “A mistyped public URL” in docs/deploy/hub.md.`), warns, url);
+    assert.equal(modalText(app).includes(`The hub’s public URL is ${url}. To change it, open Settings, Hub.`), warns, url);
   }
 });
 

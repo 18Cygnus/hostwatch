@@ -51,6 +51,14 @@ The local spec is the source of the three contracts: `make spec-sync` copies the
 - `web/` is the source of the UI. `web/app.html` is the final prototype, kept for `scripts/ui-diff`: a style change in `web/static/css/app.css` is recorded in `web/CHANGES.md`. Markup is built only with the `html` tag (`scripts/ui-lint`). Demo data lives in `web/dev`, which only a `-tags dev` build embeds. A page whose backend has not merged is listed in `PENDING` (`web/static/js/04-state-routing.js`), and the package that brings the backend removes its line. Playwright tests live in `web/tools/e2e` (`make ui-e2e`), with Chromium screenshots of the dev build in `web/tools/e2e/baseline`, made in the CI image.
 - Migrations live only in `internal/store/migrations/`, never in a root `migrations/` folder.
 
+## Playground
+
+- `make play` serves the UI of this checkout over a fake hub at http://127.0.0.1:5173/app.html. None of it is in a release.
+- A new screen, or a new way a screen can look, is one entry in `web/tools/play/states.mjs`: `label`, `shows`, `hash`, `apply`, `then`.
+- `apply` changes the data of the fake hub, `then` clicks and types to get to the view, `shows` is the text that proves it is there.
+- The fake hub (`web/tools/test/fakehub.mjs`) is the one the tests use, and every answer the playground gets follows `spec/openapi.yaml`.
+- `web/tools/test/play.test.mjs` fails when a screen has no state of its own, a state does not show its text, or an answer leaves the contract.
+
 ## Dependencies
 
 - Default choices are in build plan section 3.4. Stdlib first: `net/http`, `log/slog`. SQLite is `modernc.org/sqlite` with no CGO.

@@ -155,7 +155,7 @@ test('FR_UI_11 X1 a phone has no dead Customize button in Settings', async ({ br
   for (const width of [390, 360, 1440]) {
     const page = await open(browser, width);
     await signIn(page);
-    await visit(page, 'settings');
+    await visit(page, 'settings/appearance');
     const buttons = page.locator('.set-head [data-act=tune]');
     const visible = await buttons.isVisible();
     let panel = false;

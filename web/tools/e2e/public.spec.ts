@@ -249,7 +249,7 @@ test('FR_SETUP_03 FR_SETUP_07 U7_4 an https public URL filled in over LAN HTTP s
   await page.context().clearCookies();
   await page.reload();
   await signIn(page);
-  await expect(page.getByRole('alert')).toContainText('ssh -L 8080:127.0.0.1:8080');
+  await expect(page.getByRole('alert')).toContainText('hw public-url set');
 });
 
 test('FR_AUTH_01 FR_HUB_03 U7_5 Q_2 Q_3 a mistyped public URL explains itself on sign out, and a silent hub says so', async ({ page }) => {
@@ -263,7 +263,7 @@ test('FR_AUTH_01 FR_HUB_03 U7_5 Q_2 Q_3 a mistyped public URL explains itself on
   await page.goto(`${origin}/#/settings`);
   await page.reload();
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page.locator('.toast')).toContainText('ssh -L 8080:127.0.0.1:8080');
+  await expect(page.locator('.toast')).toContainText('hw public-url set');
   await expect(page.locator('.toast')).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
