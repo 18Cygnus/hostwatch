@@ -35,7 +35,7 @@ const many = (n) => Array.from({ length: n }, (_, i) => {
 
 const warnOn = (h, reason) => Object.assign(h, { status: 'warn', status_reason: reason });
 
-export function openOn(hub, made) {
+function openOn(hub, made) {
   hub.incidents = [made];
   const h = hub.hosts.find((x) => x.id === made.host?.id);
   if (h && made.status !== 'resolved') Object.assign(h, { status: made.severity, status_reason: made.title, open_incident_count: 1 });
@@ -316,16 +316,14 @@ export const STATES = {
   },
 };
 
-const heartbeat = (more) => (hub) => { hub.status.heartbeat = { last_ok_at: at(-HOUR), ...more }; };
-
 export const BANNERS = {
   http: { label: 'Plain HTTP', shows: /This hub is on plain HTTP/, apply: (hub) => { hub.https = false; hub.status.warnings = ['public_url_not_https']; } },
   wake: { label: 'Wake channels failing', shows: /Wake alerts cannot be delivered/, apply: (hub) => { hub.status.warnings = ['wake_channels_failing']; } },
   stale: { label: 'Backups stale', shows: /Backups are stale/, apply: (hub) => { hub.stale = true; hub.runs = [run('old', { started_at: at(-4 * DAY), finished_at: at(-4 * DAY) })]; } },
   s3stale: { label: 'S3 copies stale', shows: /Backups to S3 are stale/, apply: (hub) => { hub.stale = true; hub.runs = nightly(); } },
   failed: { label: 'Last backup failed', shows: /The last backup failed/, apply: (hub) => { hub.runs.unshift(run('bad', { status: 'failed', error: 'disk_full', size_bytes: null, sha256: null, downloadable: false })); } },
-  heartbeat: { label: 'Heartbeat not answering', shows: /heartbeat URL is not answering/, apply: (hub) => { heartbeat({ last_error: 'timeout', last_error_at: at(-2 * MIN) })(hub); hub.status.warnings = ['heartbeat_failing']; } },
-  held: { label: 'Heartbeat held back', shows: /holding back its heartbeat/, apply: heartbeat({ skipped_reason: 'database_failing' }) },
+  heartbeat: { label: 'Heartbeat not answering', shows: /heartbeat URL is not answering/, apply: (hub) => { beat({ last_error: 'timeout', last_error_at: at(-2 * MIN), last_ok_at: at(-HOUR) })(hub); hub.status.warnings = ['heartbeat_failing']; } },
+  held: { label: 'Heartbeat held back', shows: /holding back its heartbeat/, apply: beat({ skipped_reason: 'database_failing', last_ok_at: at(-HOUR) }) },
   hosts: { label: 'Host limit reached', shows: /The host limit is reached/, apply: (hub) => { hub.status.warnings = ['max_hosts_reached']; } },
   secrets: { label: 'Secrets unreadable', shows: /Saved secrets cannot be read/, apply: (hub) => {
     hub.status.secrets = { state: 'mismatch', needs_reentry: [{ kind: 'channel', id: 'chn_phone', label: 'Phone' }, { kind: 'backup_s3', id: null, label: 'S3 secret key' }] };
@@ -334,8 +332,6 @@ export const BANNERS = {
   restored: { label: 'Restored from backup', shows: /Restored from a backup on/, apply: (hub) => { Object.assign(hub.status, { restored_at: at(-HOUR), restored_backup_at: at(-9 * HOUR) }); } },
   grace: { label: 'Alerts paused after restore', shows: /Offline alerts are paused/, apply: (hub) => { hub.status.restore_grace_until = at(9 * MIN); } },
 };
-
-export const FLOW_INVITE = { path: '/invite', hash: '#token=hwi_TEST' };
 
 const first = (hub) => hub.hosts[0];
 const joinFirst = (hub) => {
@@ -348,7 +344,7 @@ const addPhone = (hub) => {
   hub.rules.forEach((r) => { r.channels = r.urgency === 'log' ? [] : [{ id, name, type }]; });
   hub.onboarding.channel_tested = true;
 };
-export function alertFirst(hub) {
+function alertFirst(hub) {
   if (hub.incidents.length) return;
   const h = first(hub) ?? (joinFirst(hub), first(hub));
   const made = diskIncident(h.name, { title: `${h.name} disk at 93%`, opened_at: at(), observed_value: 93, current_value: 93 });
@@ -360,7 +356,7 @@ export function alertFirst(hub) {
   fire(hub, 'disk', { host: h.name }, 0, 93, made.id);
   hub.open(made);
 }
-export function recoverFirst(hub) {
+function recoverFirst(hub) {
   const made = hub.incidents.find((i) => i.status !== 'resolved');
   if (!made) return;
   const h = first(hub);
@@ -386,6 +382,6 @@ export const FLOW = [
     hub.backup.last_success_at = hub.runs[0].finished_at;
     hub.onboarding.backup_succeeded = true;
   } },
-  { id: 'invite', title: 'Invite someone', hint: 'Open the invite link as the new person and create the account.', hash: FLOW_INVITE.hash, path: FLOW_INVITE.path, prepare: invite({ expires_at: at(6 * DAY) }), done: (hub) => hub.createdVia === 'invite', finish: (hub) => Object.assign(hub, { signedIn: true, invite: null, name: 'Sam Rivera', email: 'sam@example.com', role: 'viewer', createdVia: 'invite' }) },
+  { id: 'invite', title: 'Invite someone', hint: 'Open the invite link as the new person and create the account.', ...invitePage, prepare: invite({ expires_at: at(6 * DAY) }), done: (hub) => hub.createdVia === 'invite', finish: (hub) => Object.assign(hub, { signedIn: true, invite: null, name: 'Sam Rivera', email: 'sam@example.com', role: 'viewer', createdVia: 'invite' }) },
   { id: 'done', title: 'Done', hint: 'You are signed in as the invited viewer. Start over to run it again.', hash: '#/overview', done: () => false, finish: () => {} },
 ];

@@ -8,7 +8,7 @@ const web = path.join(import.meta.dirname, '../..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2' };
 const SCRIPT = '<script src="/js/app.js"></script>';
 
-export function page() {
+function page() {
   return readFile(path.join(web, 'static/index.html'), 'utf8').then((index) => {
     if (!index.includes(SCRIPT)) throw new Error('web/static/index.html no longer loads /js/app.js the way the playground expects');
     return index.replace(SCRIPT, '<script type="module" src="/tools/play/play.mjs"></script>').replace('</head>', '<link rel="stylesheet" href="/tools/play/play.css">\n</head>');

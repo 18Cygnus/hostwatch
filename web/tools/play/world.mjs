@@ -16,7 +16,7 @@ export const wall = (hour, daysAgo = 0) => {
 const GROUPS = { ungrouped: ['grp_0', 'Ungrouped'], production: ['grp_1', 'Production'], edge: ['grp_2', 'Edge'], internal: ['grp_3', 'Internal'], external: ['grp_x', 'External'] };
 const groupRef = (key) => ({ id: GROUPS[key][0], name: GROUPS[key][1] });
 
-export function reading({ cpu = 18, mem = 46, disk = 52, load = 0.4, rx = 2.4e5, tx = 6.1e5, ram = 8, size = 160, days = 41 } = {}) {
+function reading({ cpu = 18, mem = 46, disk = 52, load = 0.4, rx = 2.4e5, tx = 6.1e5, ram = 8, size = 160, days = 41 } = {}) {
   const used = Math.round(size * GB * disk / 100);
   return {
     sampled_at: at(), cpu_pct: cpu, mem_used_pct: mem, mem_avail_pct: 100 - mem, mem_total_bytes: ram * GB, mem_available_bytes: Math.round(ram * GB * (100 - mem) / 100),
@@ -52,11 +52,11 @@ export const FLEET = () => [
 ];
 
 const metric = (name, operator, threshold, clear) => ({ metric: name, operator, threshold, clear_threshold: clear, recover_for_seconds: 120 });
-export const made = (id, key, name, kind, urgency, params, more = {}) => rule(id, {
+const made = (id, key, name, kind, urgency, params, more = {}) => rule(id, {
   preset_key: key, name, kind, urgency, params, for_seconds: 0, created_at: at(-60 * DAY), updated_at: at(-60 * DAY), ...more,
 });
 
-export const RULES = () => [
+const RULES = () => [
   made('offline', 'host_offline', 'Host offline', 'host_offline', 'wake', {}, { for_seconds: 180, runbook: '- Open the provider console and check the VM state\n- Ping the host address from another machine\n- Check that the agent service is running' }),
   made('checks', 'check_failing', 'Uptime check failing', 'check_failing', 'wake', { consecutive_failures: 2, recover_passes: 2 }),
   made('forecast', 'disk_will_fill', 'Disk will fill', 'disk_forecast', 'wake', { fills_within_hours: 4, only_above_pct: 70 }, { for_seconds: 300, safety: true }),
@@ -68,7 +68,7 @@ export const RULES = () => [
   made('ram', 'ram_low', 'RAM running out', 'metric_threshold', 'today', metric('mem_available', 'below', 10, 15), { for_seconds: 300, enabled: false, status: { state: 'off', health: 'ok', health_message: null, firing: [], muted_until: null, last_fired_at: null, fired_slots_7d: [], suppressed: [] } }),
 ];
 
-export const PRESETS = () => [
+const PRESETS = () => [
   preset('ram_low', 'RAM running out', { installed_rule_id: 'rul_ram', rule: { name: 'RAM running out', kind: 'metric_threshold', urgency: 'today', params: metric('mem_available', 'below', 10, 15), for_seconds: 300 } }),
 ];
 
@@ -79,7 +79,7 @@ export const CHANNELS = () => [
 
 const tried = (more) => result({ ts: at(-20_000), ...more });
 export const web = (id, name, target, more = {}) => check(id, { name, target, state_since: at(-9 * DAY), last_checked_at: at(-20_000), last_result: tried({ latency_ms: 118 }), created_at: at(-60 * DAY), ...more });
-export const CHECKS = () => [
+const CHECKS = () => [
   web('website', 'Website', 'https://www.example.com/', { tls_days_left: 61, last_result: tried({ latency_ms: 142, tls_days_left: 61 }) }),
   web('api', 'API health', 'https://api.example.com/health'),
   web('database', 'Database port', 'db-1.example.internal:5432', { type: 'tcp', http_method: null, expected_status: null, max_redirects: null, group: groupRef('production'), host: { id: 'hst_db-1', name: 'db-1' }, last_result: tried({ latency_ms: 3, status_code: null }) }),

@@ -18,7 +18,7 @@ export function resume({ pathname, search, hash }, saved) {
   return readAddress(url.search, url.hash);
 }
 
-export function writeAddress(at, search = '', hash = at.hash) {
+function writeAddress(at, search = '', hash = at.hash) {
   const q = new URLSearchParams(search);
   for (const key of KEEP) {
     if (at[key] && !(key === 'conn' && at[key] === 'live')) q.set(key, at[key]);
@@ -88,7 +88,7 @@ export function wire(world, at) {
   };
 }
 
-export function screenOf(win) {
+function screenOf(win) {
   const doc = win.document;
   if (!doc.getElementById('gate').hidden) return { 'Set up': 'setup', 'Sign in': 'login', Invite: 'invite' }[doc.title.split(' · ')[0]] ?? 'link';
   if (doc.querySelector('#modal-scrim:not([hidden]):not([data-leave]) h2')?.textContent === 'Add host') return 'addhost';
@@ -98,7 +98,7 @@ export function screenOf(win) {
   return STATES[route] ? route : 'overview';
 }
 
-export function choose(at, state, hash) {
+function choose(at, state, hash) {
   const [screen, id] = state.split('.');
   const entry = STATES[screen][id];
   const keep = screen === 'host' && /^#\/overview\/./.test(hash);
