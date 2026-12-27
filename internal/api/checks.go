@@ -96,6 +96,7 @@ type checkView struct {
 	Uptime          uptimeStats               `json:"uptime"`
 	TLSDaysLeft     *int                      `json:"tls_days_left"`
 	CreatedAt       time.Time                 `json:"created_at"`
+	History         []dayState                `json:"history_90d,omitzero"`
 }
 
 func viewCheck(c storeconfig.Check, s storemetrics.CheckState) checkView {
@@ -147,7 +148,7 @@ func (v checksAPI) view(ctx context.Context, id string) (checkView, error) {
 	if err != nil {
 		return checkView{}, err
 	}
-	return views[0], v.complete(ctx, views[:1])
+	return views[0], v.complete(ctx, views[:1], nil)
 }
 
 func wholeHour(t time.Time) int64 { return t.Unix() / 3600 * 3600 }
@@ -164,7 +165,29 @@ func (v checksAPI) newest(ctx context.Context, tx *sqlitex.Tx, id string, limit 
 	return storemetrics.Results(ctx, tx, id, storemetrics.ResultFilter{Before: v.clock.Now().Unix() + 1, Limit: limit})
 }
 
-func (v checksAPI) complete(ctx context.Context, views []checkView) error {
+func (v checksAPI) hubZone(ctx context.Context) (*time.Location, error) {
+	settings, err := storeconfig.ReadRetention(ctx, v.db.Hostwatch.Reader)
+	if err != nil {
+		return nil, err
+	}
+	zone, err := time.LoadLocation(settings.Timezone)
+	if err != nil {
+		zone = time.UTC
+	}
+	return zone, nil
+}
+
+func (v checksAPI) bar(ctx context.Context, tx *sqlitex.Tx, c checkView, zone *time.Location) ([]dayState, error) {
+	now := v.clock.Now()
+	today, first := noon(now, zone), noon(c.CreatedAt, zone)
+	if oldest := today.AddDate(0, 0, 1-historyDays); first.Before(oldest) {
+		first = oldest
+	}
+	hours, err := storemetrics.CheckHours(ctx, tx, c.ID, wholeHour(first.Add(-day/2)), now.Unix())
+	return history(hours, first, today), err
+}
+
+func (v checksAPI) complete(ctx context.Context, views []checkView, bars *time.Location) error {
 	now := v.clock.Now()
 	since := [3]int64{wholeHour(now.Add(-uptimeRanges["24h"])), wholeHour(now.Add(-uptimeRanges["7d"])), wholeHour(now.Add(-uptimeRanges["90d"]))}
 	return v.db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) error {
@@ -181,6 +204,11 @@ func (v checksAPI) complete(ctx context.Context, views []checkView) error {
 				return err
 			}
 			views[i].Uptime = uptimeStats{percent(runs[0]), percent(runs[1]), percent(runs[2])}
+			if bars != nil {
+				if views[i].History, err = v.bar(ctx, tx, views[i], bars); err != nil {
+					return err
+				}
+			}
 		}
 		return nil
 	})
@@ -189,9 +217,10 @@ func (v checksAPI) complete(ctx context.Context, views []checkView) error {
 func (v checksAPI) list(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
 	group, host, kind, state := q.Get("group_id"), q.Get("host_id"), q.Get("type"), q.Get("state")
-	needle := strings.ToLower(q.Get("q"))
+	needle, include := strings.ToLower(q.Get("q")), q.Get("include")
 	if group != "" && !ids.Valid(ids.Group, group) || host != "" && !ids.Valid(ids.Host, host) ||
-		!slices.Contains([]string{"", "http", "tcp", "icmp"}, kind) || !slices.Contains([]string{"", "all", "failing", "paused"}, state) {
+		!slices.Contains([]string{"", "http", "tcp", "icmp"}, kind) || !slices.Contains([]string{"", "all", "failing", "paused"}, state) ||
+		!slices.Contains([]string{"", "history_90d"}, include) {
 		return errBody
 	}
 	views, err := v.views(r.Context(), "")
@@ -207,7 +236,13 @@ func (v checksAPI) list(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if err := v.complete(r.Context(), page.Items); err != nil {
+	var bars *time.Location
+	if include != "" {
+		if bars, err = v.hubZone(r.Context()); err != nil {
+			return err
+		}
+	}
+	if err := v.complete(r.Context(), page.Items, bars); err != nil {
 		return err
 	}
 	return respond(w, http.StatusOK, page)
@@ -224,7 +259,7 @@ func history(hours []storemetrics.CheckHour, first, today time.Time) []dayState 
 		on := time.Unix(h.TS, 0).In(today.Location()).Format(time.DateOnly)
 		counted[on], failed[on] = counted[on]+h.OK+h.Fail, failed[on]+h.Fail
 	}
-	var out []dayState
+	out := []dayState{}
 	for d := first; !d.After(today); d = d.AddDate(0, 0, 1) {
 		on := d.Format(time.DateOnly)
 		state := "down"
@@ -252,23 +287,14 @@ func (v checksAPI) get(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	settings, err := storeconfig.ReadRetention(ctx, v.db.Hostwatch.Reader)
+	zone, err := v.hubZone(ctx)
 	if err != nil {
 		return err
 	}
-	zone, err := time.LoadLocation(settings.Timezone)
-	if err != nil {
-		zone = time.UTC
-	}
-	today := noon(v.clock.Now(), zone)
-	first := noon(view.CreatedAt, zone)
-	if oldest := today.AddDate(0, 0, 1-historyDays); first.Before(oldest) {
-		first = oldest
-	}
-	var hours []storemetrics.CheckHour
+	var bar []dayState
 	var recent []storemetrics.CheckResult
 	if err := v.db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
-		if hours, err = storemetrics.CheckHours(ctx, tx, id, wholeHour(first.Add(-day/2)), v.clock.Now().Unix()); err != nil {
+		if bar, err = v.bar(ctx, tx, view, zone); err != nil {
 			return err
 		}
 		recent, err = v.newest(ctx, tx, id, recentResults)
@@ -280,7 +306,7 @@ func (v checksAPI) get(w http.ResponseWriter, r *http.Request) error {
 		Check   checkView                  `json:"check"`
 		History []dayState                 `json:"history_90d"`
 		Recent  []storemetrics.CheckResult `json:"recent_results"`
-	}{view, history(hours, first, today), recent})
+	}{view, bar, recent})
 }
 
 func (v checksAPI) results(w http.ResponseWriter, r *http.Request) error {
@@ -464,6 +490,8 @@ func (v checksAPI) checkSummary(r *http.Request) (any, error) {
 		return nil, err
 	}
 	since := v.clock.Now().Add(-length)
+	drawn := seriesSteps["24h"]
+	from, _ := window(v.clock.Now(), drawn.step, drawn.points, 0)
 	out := checkSummaryView{Range: name}
 	var ups, responses []float64
 	if err := v.db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) error {
@@ -492,6 +520,18 @@ func (v checksAPI) checkSummary(r *http.Request) (any, error) {
 			}
 			if counted > 0 {
 				ups = append(ups, 100*float64(passed)/float64(counted))
+			}
+			if name == "24h" {
+				avg, _, err := storemetrics.CheckLatencies(ctx, tx, c.ID, from, drawn.step, int(drawn.points))
+				if err != nil {
+					return err
+				}
+				latencies = latencies[:0]
+				for _, a := range avg {
+					if a != nil {
+						latencies = append(latencies, *a)
+					}
+				}
 			}
 			if m := median(latencies); m != nil {
 				responses = append(responses, *m)

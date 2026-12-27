@@ -7,16 +7,27 @@ const cById = id => CHECKS.find(c => c.id === id);
 /* Narrow screens: the detail is a drawer over the list. It opens when a row is clicked and slides in from the
    right edge it lives on; opened or closed from the keyboard it just appears, like everything else here. */
 const U = {drawer: false, anim: false};
+let sliding = 0;
+function stopSliding(){
+  clearTimeout(sliding); sliding = 0;
+  if (owed) render();
+}
+function slide(){
+  const pane = document.querySelector('.udet');
+  if (!pane || getComputedStyle(pane).position !== 'absolute') return;
+  clearTimeout(sliding); sliding = setTimeout(stopSliding, 300);
+}
 function closeDrawer(){
   if (history.state?.drawer) return history.back();
   const sp = document.querySelector('.usplit'); U.drawer = false; if (!sp) return;
   const instant = lastInput === 'key' || reduced() || ROOT.classList.contains('still');
   const back = !sp.querySelector('.udet')?.contains(document.activeElement) && document.activeElement !== document.body ? null : sp.querySelector('.urow[aria-current=true], .a-nm[aria-current=true]');
+  if (!instant) slide();
   sp.classList.toggle('instant', instant); sp.removeAttribute('data-open');
   back?.focus({preventScroll: true});   // focus was in the drawer: it returns to the row that opened it
 }
 function openDrawerNextFrame(){
-  requestAnimationFrame(() => requestAnimationFrame(() => { document.querySelector('.usplit')?.setAttribute('data-open', ''); U.anim = false; }));
+  requestAnimationFrame(() => requestAnimationFrame(() => { slide(); document.querySelector('.usplit')?.setAttribute('data-open', ''); U.anim = false; }));
 }
 const cInScope = c => S.scope === 'All' || c.group === S.scope;
 const cFails = c => c.st === 'crit';   // "Failing" means down; a slow check is shown as slow, not failing (owner, D8)

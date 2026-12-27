@@ -51,7 +51,7 @@ test('FR_UI_03 U5_9 a first load that fails is never called Live, on any screen'
       await until(() => app.view().includes(name === '500' ? 'req_TEST' : 'Too many requests'), `the ${name} line`);
       assert.notEqual(app.run('LIVE.state'), 'live', `${name} ${hash}`);
       assert.notEqual(app.document.getElementById('sb-live').dataset.tip, 'Live', `${name} ${hash}`);
-      assert.equal(hub.streams.length, 0);
+      assert.equal(hub.streams.filter((s) => s.open).length, 0);
     }
   }
 });
@@ -445,27 +445,89 @@ test('FR_UI_13 U5_8 a hundred checks that keep changing are read calmly and neve
   assert.ok(lists() - before >= 1 && lists() - before <= 3, `${lists() - before} list reads in ${n} s`);
   await until(() => new RegExp(`${100 + n - 1} ms`).test(a.row('c004')), 'the newest number', 5000);
   assert.deepEqual(a.names(), order);
-  const details = () => a.hub.calls.filter((c) => /^GET \/api\/v1\/checks\/chk_c\d+$/.test(c.key)).map((c) => c.key);
-  await until(() => new Set(details()).size === 100, 'every bar', 60000);
-  assert.ok(details().length <= 110, `${details().length} detail reads`);
+  assert.equal(a.all('.urow .b90 .d-run').length, 100);
+  assert.equal(barReads(a.hub).length, 1);
 });
 
-test('FR_CHECK_08 U5_8 a bar that was refused is asked again later, not at once', async (t) => {
+const barReads = (hub) => hub.calls.filter((c) => c.key === 'GET /api/v1/checks' && c.search.includes('include=history_90d'));
+const later = (a, ms) => { a.app.window.Date = class extends Date { static now() { return Date.now() + ms; } }; };
+const barsAnswer = (answer) => (hub) => {
   let asked = 0;
-  const a = await open(t, { checks: [check('a'), check('b')], setup: (hub) => { hub.routes['GET /api/v1/checks/chk_b'] = () => { asked++; return problem(429, 'rate_limited', {}, { 'Retry-After': '60' }); }; } });
-  await until(() => asked === 1, 'the first try');
-  await pause(800);
-  assert.equal(asked, 1);
-  assert.ok(a.$('.urow[data-arg=chk_a] .b90'));
+  hub.routes['GET /api/v1/checks'] = (init, url) => url.searchParams.get('include') ? answer(++asked) : new Response(JSON.stringify({ items: hub.checks, next_cursor: null }), { headers: { 'Content-Type': 'application/json' } });
+};
+const down = () => ({ status: 'crit', last_result: result({ ok: false, error: 'timeout', latency_ms: null, status_code: null }) });
+
+test('FR_CHECK_08 U5_8 ARY108 refused bars are asked again only after the wait the hub named', async (t) => {
+  const a = await open(t, { checks: [check('a'), check('b')], setup: barsAnswer(() => problem(429, 'rate_limited', {}, { 'Retry-After': '60' })) });
+  await until(() => barReads(a.hub).length === 1, 'the first try');
+  later(a, 45_000);
+  a.hub.push('check.updated', { check_id: 'chk_a', status: 'ok' });
+  await pause(1500);
+  assert.equal(barReads(a.hub).length, 1);
+  later(a, 61_000);
+  a.hub.push('check.updated', { check_id: 'chk_a', status: 'ok' });
+  await until(() => barReads(a.hub).length === 2, 'another try', 5000);
 });
 
-test('FR_CHECK_08 U5_3 a bar is read again when its check changes state', async (t) => {
+test('FR_CHECK_08 U5_3 bars that could not be read say they are not loaded and are asked again', async (t) => {
+  const a = await open(t, { checks: [check('a'), check('b')], setup: barsAnswer(() => problem(500, 'internal')) });
+  await until(() => barReads(a.hub).length === 1, 'the first try');
+  await pause(500);
+  assert.match(a.$('.urow[data-arg=chk_b] .b90 svg').getAttribute('aria-label'), /not loaded yet/);
+  later(a, 11_000);
+  a.hub.push('check.updated', { check_id: 'chk_a', status: 'ok' });
+  await pause(1500);
+  assert.equal(barReads(a.hub).length, 1);
+  later(a, 31_000);
+  a.hub.push('check.updated', { check_id: 'chk_a', status: 'ok' });
+  await until(() => barReads(a.hub).length === 2, 'another try', 5000);
+});
+
+test('FR_CHECK_08 U5_3 the bars are read again when a check changes state, not more than once in ten seconds', async (t) => {
   const a = await open(t, { checks: [check('a'), check('b')], setup: (hub) => { hub.history.chk_b = [{ day: '2026-01-01', state: 'ok' }]; } });
   await until(() => a.$('.urow[data-arg=chk_b] .b90 .d-run'), 'the bar');
   a.hub.history.chk_b = [{ day: '2026-01-01', state: 'down' }];
   a.hub.checks[1].status = 'crit';
   a.hub.push('check.updated', { check_id: 'chk_b', status: 'crit' });
+  await pause(2500);
+  assert.equal(barReads(a.hub).length, 1);
+  assert.ok(a.$('.urow[data-arg=chk_b] .b90 .d-run'));
+  later(a, 11_000);
+  a.hub.push('check.updated', { check_id: 'chk_b', status: 'crit' });
   await until(() => a.$('.urow[data-arg=chk_b] .b90 .d-crit'), 'the new bar', 5000);
+  assert.equal(barReads(a.hub).length, 2);
+});
+
+test('FR_CHECK_08 ARY108 who signs in next does not wait for the bars of the account before', async (t) => {
+  const a = await open(t, { checks: [check('a'), check('b')] });
+  await until(() => a.$('.urow .b90 .d-run'), 'the bar');
+  a.app.run('paintUptime({ me: null })');
+  a.hub.push('check.updated', { check_id: 'chk_a', status: 'ok' });
+  await until(() => barReads(a.hub).length === 2, 'the bars again', 5000);
+});
+
+test('FR_CHECK_08 U5_3 ARY108 a target that keeps failing without a counted failure does not have the bars read over and over', async (t) => {
+  const a = await open(t, { checks: [check('a'), check('b', down())], setup: (hub) => { hub.history.chk_b = [{ day: '2026-01-01', state: 'ok' }]; } });
+  await until(() => a.$('.urow[data-arg=chk_b] .b90 .d-run'), 'the bar');
+  later(a, 40_000);
+  a.hub.push('check.updated', { check_id: 'chk_b', status: 'crit' });
+  await pause(2500);
+  assert.equal(barReads(a.hub).length, 1);
+});
+
+test('FR_CHECK_08 U5_3 ARY108 the first counted failure of the day reads the bars again, and so does ten minutes', async (t) => {
+  const a = await open(t, { checks: [check('a'), check('b')], setup: (hub) => { hub.history.chk_b = [{ day: '2026-01-01', state: 'ok' }]; } });
+  await until(() => a.$('.urow[data-arg=chk_b] .b90 .d-run'), 'the bar');
+  a.hub.history.chk_b = [{ day: '2026-01-01', state: 'partial' }];
+  Object.assign(a.hub.checks[1], { last_result: down().last_result });
+  later(a, 11_000);
+  a.hub.push('check.updated', { check_id: 'chk_b', status: 'ok' });
+  await until(() => a.$('.urow[data-arg=chk_b] .b90 .d-warn'), 'the new bar', 5000);
+  a.hub.history.chk_b = [{ day: '2026-01-01', state: 'down' }];
+  later(a, 11_000 + 601_000);
+  a.hub.push('check.updated', { check_id: 'chk_a', status: 'ok' });
+  await until(() => a.$('.urow[data-arg=chk_b] .b90 .d-crit'), 'the bar ten minutes on', 5000);
+  assert.equal(barReads(a.hub).length, 3);
 });
 
 test('FR_CHECK_10 U5_5 what an action answered is on screen before the list is read again', async (t) => {
@@ -676,17 +738,43 @@ test('FR_CHECK_10 U5_5 a read that began before an action does not bring the old
   await held(() => !a.names().includes('shop'));
 });
 
-test('FR_CHECK_08 U5_8 bars are read slower after the first twenty, and each fills its own cell', async (t) => {
-  const many = Array.from({ length: 40 }, (_, i) => check(`c${String(i).padStart(2, '0')}`));
-  const a = await open(t, { checks: many });
-  await until(() => a.all('.urow').length === 40, 'the list');
-  const reads = () => new Set(a.hub.calls.filter((c) => /^GET \/api\/v1\/checks\/chk_c\d+$/.test(c.key)).map((c) => c.key)).size;
-  await until(() => reads() >= 22, 'the first bars');
-  const pane = a.$('.ulist'), before = reads();
+test('FR_HUB_07 ARY108 opening the Uptime list asks for nothing twice', async (t) => {
+  const a = await open(t, { checks: Array.from({ length: 60 }, (_, i) => check(`c${String(i).padStart(2, '0')}`)) });
+  await paneReady(a, 'c00');
+  await until(() => a.all('.urow .b90 .d-run').length === 60, 'every bar');
   await pause(1500);
-  assert.ok(reads() - before <= 7, `${reads() - before} bars in 1.5 s`);
-  await until(() => a.all('.urow .b90 .d-run').length === 40, 'every bar', 15000);
+  const asked = a.hub.calls.map((c) => c.key + c.search);
+  assert.deepEqual(asked.filter((key, at) => asked.indexOf(key) !== at), []);
+  assert.ok(asked.indexOf('GET /api/v1/stream') < asked.indexOf('GET /api/v1/hub/status'), asked.join(' '));
+  assert.ok(asked.length <= 20, `${asked.length} requests: ${asked.join(' ')}`);
+});
+
+test('FR_CHECK_08 ARY108 the bars of sixty checks come in one request', async (t) => {
+  let answer;
+  const checks = Array.from({ length: 60 }, (_, i) => check(`c${String(i).padStart(2, '0')}`));
+  const a = await open(t, { checks, setup: barsAnswer(() => new Promise((resolve) => { answer = resolve; })) });
+  await until(() => a.all('.urow').length === 60 && answer, 'the list');
+  await pause(500);
+  const pane = a.$('.ulist');
+  answer(new Response(JSON.stringify({ items: checks.map((c) => ({ ...c, history_90d: [{ day: '2026-01-01', state: 'ok' }] })), next_cursor: null }), { headers: { 'Content-Type': 'application/json' } }));
+  await until(() => a.all('.urow .b90 .d-run').length === 60, 'every bar');
   assert.equal(a.$('.ulist'), pane);
+  await pause(1500);
+  assert.equal(barReads(a.hub).length, 1);
+  assert.equal(a.hub.calls.filter((c) => /^GET \/api\/v1\/checks\/chk_c\d+$/.test(c.key)).length, 1);
+});
+
+test('FR_CHECK_08 ARY108 the bars of a list longer than one page are all read', async (t) => {
+  const checks = [check('a'), check('b'), check('c')];
+  const json = (body) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+  const a = await open(t, { checks, setup: (hub) => {
+    hub.routes['GET /api/v1/checks'] = (init, url) => {
+      const items = url.searchParams.get('cursor') ? checks.slice(2) : checks.slice(0, 2);
+      const days = url.searchParams.get('include') ? items.map((c) => ({ ...c, history_90d: [{ day: '2026-01-01', state: 'ok' }] })) : items;
+      return json({ items: days, next_cursor: url.searchParams.get('cursor') ? null : 'next' });
+    };
+  } });
+  await until(() => a.all('.urow .b90 .d-run').length === 3, 'every bar', 5000);
 });
 
 test('FR_UI_13 U5_7 the open check stays open when it leaves the tab by itself, until a tab or another check is chosen', async (t) => {
@@ -750,18 +838,6 @@ test('FR_CHECK_05 U5_6 a check the hub cannot run is neither failing, slow nor p
   assert.equal(a.$('.hc-row .crit-ink'), null);
 });
 
-test('FR_CHECK_08 U5_3 a bar that could not be read says it is not loaded and is asked again', async (t) => {
-  let asked = 0;
-  const a = await open(t, { checks: [check('a'), check('b')], setup: (hub) => { hub.routes['GET /api/v1/checks/chk_b'] = () => { asked++; return problem(500, 'internal'); }; } });
-  await until(() => asked === 1, 'the first try');
-  await pause(500);
-  assert.match(a.$('.urow[data-arg=chk_b] .b90 svg').getAttribute('aria-label'), /not loaded yet/);
-  assert.equal(asked, 1);
-  a.app.window.Date = class extends Date { static now() { return Date.now() + 31_000; } };
-  a.hub.push('check.updated', { check_id: 'chk_a', status: 'ok' });
-  await until(() => asked >= 2, 'another try', 5000);
-});
-
 test('FR_CHECK_09 U5_5 Undo of a pause leaves the view alone once another check is open', async (t) => {
   const down = (id) => check(id, { status: 'crit', last_result: result({ ok: false, error: 'timeout', latency_ms: null, status_code: null }) });
   const a = await open(t, { checks: [down('a'), check('b')] });
@@ -782,6 +858,26 @@ test('FR_CHECK_06 U5_7 a slow check whose limit was removed does not name an emp
   const a = await open(t, { checks: [check('a', { status: 'warn', slow_ms: null, last_result: result({ slow: true, latency_ms: 900 }) })] });
   await paneReady(a, 'a');
   assert.match(a.text('.u-kick'), /^Slow ?every/);
+});
+
+test('FR_CHECK_13 ARY108 a check another admin adds shows on the open host at once, and an unknown one is looked for once', async (t) => {
+  const a = await open(t, { hosts: [host('web-1')], hash: '#/overview/hst_web-1' });
+  const reads = () => a.hub.calls.filter((c) => c.key === 'GET /api/v1/checks' && c.search.includes('host_id=hst_web-1')).length;
+  await until(() => a.text('.detail').includes('No external uptime checks'), 'the empty list');
+  const added = check('fresh', { status: 'pending', host: { id: 'hst_web-1', name: 'web-1' }, last_checked_at: null, last_result: null });
+  a.hub.checks.push(added);
+  a.hub.push('check.updated', { check_id: added.id, status: 'pending', last_result: null });
+  await until(() => a.all('.hc-row').length === 1, 'the new check', 5000);
+  const before = reads();
+  for (let i = 0; i < 3; i++) {
+    a.hub.push('check.updated', { check_id: 'chk_elsewhere', status: 'pending', last_result: null });
+    await pause(2200);
+  }
+  assert.equal(reads(), before + 1);
+  a.hub.push('check.updated', { check_id: 'chk_other', status: 'ok', last_result: result() });
+  await pause(2200);
+  assert.equal(reads(), before + 1);
+  assert.equal(barReads(a.hub).length, 0, 'the page of a server shows no bars');
 });
 
 test('FR_UI_01 U5 the host detail says it is loading before it says there are no checks', async (t) => {
