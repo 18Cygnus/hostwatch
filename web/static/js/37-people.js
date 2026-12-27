@@ -236,7 +236,6 @@ function openNewToken(){
 }
 
 const INVITE_ROLES = {viewer: 'Looks at what is on screen and changes nothing.', admin: 'Changes everything, including other people’s access.'};
-const lifeSaid = hours => hours % 24 ? several(hours, 'hour') : several(hours / 24, 'day');
 function openInvite(){
   const ui = sheet('Invite someone', 'The link makes one account. Nothing is mailed: you send it.');
   const hours = STORE.state.settings?.invite_ttl_hours;
@@ -244,13 +243,17 @@ function openInvite(){
   ui.paint(html`<form class="pp-form" novalidate>${segHTML('in-role', 'Role', Object.entries(ROLES).reverse(), role)}<p class="m-note" id="in-says">${INVITE_ROLES[role]}</p>
     <div class="m-sec"><label for="in-email">Email (optional)</label><input class="m-inp" id="in-email" type="email" autocomplete="off" data-1p-ignore data-lpignore="true" ${AS_TYPED}>
     <p class="m-note">With an address, only that address can use the link.</p></div>
-    ${hours ? html`<p class="m-note">The link works for ${lifeSaid(hours)}.</p>` : ''}
+    ${hours ? html`<div class="m-sec"><label for="in-hours">Link works for, in hours</label><input class="m-inp" id="in-hours" inputmode="numeric" autocomplete="off" value="${hours}"></div>` : ''}
     <div class="m-foot"><span class="sp"></span><button type="button" class="ghost btn" id="pp-no">Cancel</button><button type="submit" class="ghost primary btn" id="pp-create" data-admin>Create link</button></div></form>`, '#in-email');
   ui.$('#pp-no').onclick = closeModal;
   wireSeg(ui, 'in-role', v => { role = v; ui.$('#in-says').textContent = INVITE_ROLES[v]; });
-  const email = ui.$('#in-email');
-  oneTimeForm(ui, {path: '/invites', fields: {email},
-    make: () => ({role, ...email.value.trim() ? {email: email.value.trim()} : {}}),
+  const email = ui.$('#in-email'), life = ui.$('#in-hours');
+  oneTimeForm(ui, {path: '/invites', fields: {email, ttl_hours: life},
+    make: () => {
+      const ttl = life?.value.trim();
+      if (life && !(/^\d+$/.test(ttl) && ttl >= 1 && ttl <= 8760)) return fieldErr(life, 'Enter a whole number of hours from 1 to 8760.');
+      return {role, ...email.value.trim() ? {email: email.value.trim()} : {}, ...life ? {ttl_hours: Number(ttl)} : {}};
+    },
     refusals: {
       email_taken: () => fieldErr(email, 'This address already has an account.'),
       invalid_config: () => addHTML(ui.$('.m-foot'), 'beforebegin', html`<p class="m-err" role="alert">The hub has no public URL to put in the link. Set it in <a href="#/settings/hub">Hub settings</a>.</p>`),

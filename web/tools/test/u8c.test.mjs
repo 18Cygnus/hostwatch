@@ -411,15 +411,21 @@ test('FR_USER_01 U8c_1 an invite link is made, shown once, and afterwards nowher
   a.hub.push('hub.status_changed', {});
   await until(() => a.$('#hub-invite_ttl_hours')?.value === '48', 'the setting');
   await a.press('#us-invites [data-act=invite]');
-  assert.match(a.modal(), /The link works for 2 days\./);
+  assert.equal(a.$('#in-hours').value, '48', 'what the hub offers');
   assert.equal(a.$('#in-role [aria-pressed=true]').textContent, 'Viewer');
   await a.press('#in-role [data-v=admin]');
   assert.match(a.text('#in-says'), /Changes everything/);
   assert.equal(a.$('#in-email').getAttribute('autocomplete'), 'off');
   a.type('#in-email', ' new@example.com ');
+  for (const bad of ['0', '8761', '1.5', '']) {
+    a.type('#in-hours', bad);
+    await a.submit('#modal-scrim form');
+    assert.equal(a.text('#in-hours-err'), 'Enter a whole number of hours from 1 to 8760.', bad);
+  }
+  a.type('#in-hours', '5');
   await a.submit('#modal-scrim form');
   await until(() => a.$('#pp-secret'), 'the link');
-  assert.deepEqual(a.sent('POST /api/v1/invites'), [{ role: 'admin', email: 'new@example.com' }]);
+  assert.deepEqual(a.sent('POST /api/v1/invites'), [{ role: 'admin', email: 'new@example.com', ttl_hours: 5 }]);
   assert.equal(a.text('#pp-secret'), 'https://hub.example.net/invite#token=hwi_TESTSECRET1');
   assert.match(a.modal(), /shown only this once.*makes one admin account/);
   escape(a);
