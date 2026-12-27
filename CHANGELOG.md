@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A runbook command no longer covers Acknowledge and Mute.** On a phone held sideways, a tap on those buttons could copy a command of the incident instead.
 - **Accounts have a screen.** Under **Settings**, **Account** changes your name and password, lists where you are signed in and makes API tokens. Admins also get **Users**: invite people, make somebody admin or viewer, disable and enable accounts, sign them out, and revoke invites and tokens. What takes access away is said before you press the button.
 - **A Telegram channel can send to one topic** of a group with topics. **Topic ID** is optional, and pasting the link of a message into **Chat ID** fills in both. A topic that does not exist, a bot that is not in the group and a bot that may not send there are said in words. Channels without a topic send as before.
 - **Backups work with a relative `--data-dir`.** Every backup of a hub started with a data folder such as `--data-dir data` failed. `--data-dir` and `--config-dir` are now read from the folder the command starts in and kept as full paths.

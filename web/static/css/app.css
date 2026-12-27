@@ -20,8 +20,8 @@ input,textarea,select{font:inherit;color:inherit}
 @media (pointer:coarse){input,textarea,select{font-size:16px!important}}
 /* Touch targets: small controls keep their drawn size but get an invisible 44x44 hit box centred on them (C17). */
 @media (pointer:coarse){
-  :where(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.t-act,.t-x,.ach.ed){position:relative}   /* :where: zero specificity, so anything already positioned keeps its own value */
-  :is(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.lq-x,.u-close,.sort-at,.t-act,.t-x,.ach.ed)::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+  :where(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.t-act,.t-x,.ach.ed,button.as-i,.mutes .btn){position:relative}   /* :where: zero specificity, so anything already positioned keeps its own value */
+  :is(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.lq-x,.u-close,.sort-at,.t-act,.t-x,.ach.ed,button.as-i,.mutes .btn,.rail-host)::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
 }
 a{color:inherit;text-decoration:none;touch-action:manipulation}
 svg{display:block}
@@ -57,13 +57,13 @@ html.still::view-transition-group(*),html.still::view-transition-old(*),html.sti
 .app{display:grid;grid-template-columns:232px 1fr;grid-template-rows:minmax(0,1fr) var(--sb-h);height:100vh;height:100dvh;overflow:hidden}
 /* Status bar, as in an IDE: a thin strip under everything that only reports. For now it carries the live dot and the
    time of the last update; the top bar is left to the page's own controls. */
-:root{--sb-h:24px}
+:root{--sb-h:calc(24px + env(safe-area-inset-bottom,0px))}
 .statusbar{grid-column:1/-1;display:flex;align-items:center;justify-content:flex-end;gap:4px;height:var(--sb-h);padding:0 10px;border-top:1px solid var(--line);background:var(--side);font-size:11px;line-height:16px;color:var(--muted);user-select:none}
 .sb-live{display:inline-flex;align-items:center;gap:6px;height:18px;padding:0 6px;border-radius:5px;outline-offset:1px}
 .sb-live i{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 6px color-mix(in srgb,var(--accent) 70%,transparent)}
 .sb-live .mono{font-size:11px;color:var(--muted)}
 @media (hover:hover) and (pointer:fine){.sb-live:hover{background:var(--hover)}.sb-live:hover .mono{color:var(--text)}}
-.side{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px 12px 12px;overflow:auto}
+.side{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px 12px 12px calc(12px + env(safe-area-inset-left,0px));overflow:auto}
 .brand{display:flex;align-items:center;gap:10px;padding:4px 8px 14px}
 /* Logo: one mark in one of two colours (data-logo-colour), both from the colorway's tokens so they follow every scheme and
    mode. Accent tile, the default, puts the mark on a tile in the accent. Colorway keeps a panel tile and draws the mark in
@@ -180,7 +180,7 @@ html.still::view-transition-group(*),html.still::view-transition-old(*),html.sti
 /* ───────── Collapsible sidebar: a 64px icon rail. Only the width moves; nothing shifts vertically. ───────── */
 :root{--side-w:232px}
 :root[data-side=collapsed]{--side-w:64px}
-.app{grid-template-columns:var(--side-w) 1fr}
+.app{grid-template-columns:calc(var(--side-w) + env(safe-area-inset-left,0px)) 1fr}
 /* The sidebar width is never animated: the grid snaps to its new width in one layout, then the content slides from where
    it was (transform) while the sidebar is revealed or cut away (clip-path). Both run on the compositor, so tables, charts
    and hundreds of log rows are laid out once instead of on every frame. */
@@ -260,10 +260,10 @@ html.tune-nav .side .rail-host{outline:1.5px dashed color-mix(in srgb,var(--acce
 .tune.carry .tw-pill{opacity:1;transition-duration:160ms}
 .tune:focus{outline:none}
 /* Docked to a corner of the content area, never over the sidebar it is editing; scales from that corner */
-.tune[data-corner=br]{right:16px;bottom:calc(var(--sb-h) + 16px);transform-origin:100% 100%}
-.tune[data-corner=tr]{right:16px;top:16px;transform-origin:100% 0}
-.tune[data-corner=bl]{left:calc(var(--side-w) + 16px);bottom:calc(var(--sb-h) + 16px);transform-origin:0 100%}
-.tune[data-corner=tl]{left:calc(var(--side-w) + 16px);top:16px;transform-origin:0 0}
+.tune[data-corner=br]{right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(var(--sb-h) + 16px);transform-origin:100% 100%}
+.tune[data-corner=tr]{right:calc(16px + env(safe-area-inset-right,0px));top:16px;transform-origin:100% 0}
+.tune[data-corner=bl]{left:calc(var(--side-w) + 16px + env(safe-area-inset-left,0px));bottom:calc(var(--sb-h) + 16px);transform-origin:0 100%}
+.tune[data-corner=tl]{left:calc(var(--side-w) + 16px + env(safe-area-inset-left,0px));top:16px;transform-origin:0 0}
 .tw-head{display:flex;align-items:center;gap:8px;padding:10px 10px 8px 12px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .tune.dragging .tw-head,.tune.carry{cursor:grabbing}
 .tw-grip{color:var(--faint);display:grid}.tw-grip svg{width:14px;height:14px}
@@ -334,7 +334,7 @@ html.tune-nav .side .nav-i[data-arg=overview],html.tune-nav .side .subnav span{o
 .theme-btn svg{width:16px;height:16px}
 :root[data-theme=dark] .i-sun,:root[data-theme=light] .i-moon{display:none}
 
-.main{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.main{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;margin-right:env(safe-area-inset-right,0px)}
 .top{height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 28px;border-bottom:1px solid var(--line)}
 .crumb{display:flex;align-items:center;gap:8px;color:var(--faint);min-width:0;white-space:nowrap}
 .crumb>:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -380,7 +380,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0}
 .grid td.r{text-align:right;font-size:12px}
 .grid tr.row{cursor:pointer}
 .hn{display:flex;align-items:center;gap:10px;font-weight:500;letter-spacing:-.01em}
-.hn-t,.grid .cl{display:block;max-width:240px;overflow:hidden;text-overflow:ellipsis}.grid .cl{max-width:96px}   /* a cloud hostname shows its first label, as in Logs (ip-10-120-34-217); the full name is in the tooltip and on the host page */
+.hn-t,.grid .cl{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;white-space:normal;word-break:break-all;max-width:240px;overflow:hidden}.grid .cl{max-width:96px}   /* a cloud hostname shows its first label, as in Logs (ip-10-120-34-217); the full name is in the tooltip and on the host page */
 .mu{color:var(--muted)}
 .heat{display:inline-block;min-width:52px;text-align:right;padding:3px 7px;margin-right:-7px;border-radius:6px}
 .netv{display:inline-block;min-width:9ch;text-align:right}   /* room for "9999 Mb/s": live values swap in place without resizing the column */
@@ -412,7 +412,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0}
 @media (hover:hover) and (pointer:fine){.tips i:hover{background:var(--hover)}}
 .p-soon{font-size:12.5px;padding:10px 0}
 .card .hint,.ev span{overflow-wrap:anywhere;min-width:0}.stat .v{margin-right:-12px}
-@media (max-width:640px){.downmsg{padding:0 4px}.nohb{gap:6px;padding:0 8px}.m-body .m-foot{flex-wrap:wrap}.m-body .m-foot .ghost{padding:0 9px}.top-acts .live{display:none}.set-head .ghost{display:none}.grid .hn-t{max-width:34vw;white-space:normal;overflow-wrap:anywhere;line-height:1.3}.a-urg .btn{padding:0 4px;white-space:nowrap}.upage:not(.apage){position:relative;overflow:hidden}.upage:not(.apage) .usplit{position:static}}
+@media (max-width:640px){.downmsg{padding:0 4px}.nohb{gap:6px;padding:0 8px}.m-body .m-foot{flex-wrap:wrap}.m-body .m-foot .ghost{padding:0 9px}.top-acts .live{display:none}.set-head .ghost{display:none}.grid .hn-t{display:block;max-width:34vw;word-break:normal;overflow-wrap:anywhere;line-height:1.3}.a-urg .btn{padding:0 4px;white-space:nowrap}.upage:not(.apage){position:relative;overflow:hidden}.upage:not(.apage) .usplit{position:static}}
 .steps{margin:0 28px 10px;flex:none}.steps .hc-head{margin-bottom:6px}
 .step-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
 .step-row>div{flex:1;min-width:0;display:grid;line-height:1.45}
@@ -425,7 +425,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0}
 .m-body .m-code{max-height:min(200px,30dvh);overflow:auto}
 .m-err a{text-decoration:underline}
 .ah-warn{display:flex;gap:8px}
-.m-body .m-foot .ghost{white-space:nowrap;justify-content:center}.m-body .m-foot{position:sticky;bottom:0;background:var(--panel);box-shadow:0 22px 0 var(--panel)}.modal:has(.m-body){scroll-padding:40px 0 120px}
+.m-body .m-foot .ghost{white-space:nowrap;justify-content:center}.m-body .m-foot{position:sticky;bottom:0;background:var(--panel);box-shadow:0 calc(22px + env(safe-area-inset-bottom,0px)) 0 var(--panel)}.modal:has(.m-body){scroll-padding:40px 0 120px}
 #ah-wait{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.5}
 #ah-wait [role=status]{flex:1;min-width:0;display:grid;gap:8px;justify-items:start;overflow-wrap:anywhere}
 .ah-host{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;justify-self:stretch;gap:8px}.ah-host>:only-child{grid-column:1/-1}
@@ -460,7 +460,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0}
 :root[data-theme=light]{--rim-bg:var(--side);--rim-shadow:0 0 0 1px var(--line),0 1px 2px rgba(0,0,0,.05);
   --well-bg:radial-gradient(120% 140% at 50% 0%,color-mix(in srgb,var(--text) 7%,var(--bg)),color-mix(in srgb,var(--text) 3%,var(--bg)) 70%);
   --well-depth:inset 0 1px 4px rgba(0,0,0,.14);--well-shadow:var(--well-depth),0 0 0 1px rgba(0,0,0,.06),0 1px 0 #fff}
-.grp{display:flex;justify-content:space-between;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:12px 10px 6px}
+.grp{display:flex;justify-content:space-between;overflow-wrap:anywhere;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:12px 10px 6px}
 .host{width:100%;display:grid;grid-template-columns:14px 1fr 50px;gap:10px;align-items:center;padding:8px 10px;border-radius:10px}
 .host[aria-current=true]{background:var(--accent-soft);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 30%,transparent)}
 .host[aria-current=true] .name{color:var(--accent)}
@@ -735,7 +735,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .uhead,.urow{display:grid;grid-template-columns:minmax(0,1fr) 132px 186px 58px 70px;gap:14px;align-items:center;padding:0 20px}
 .uhead{height:30px;white-space:nowrap;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);border-bottom:1px solid var(--line)}
 .uhead .r,.u-up{text-align:right}
-.ugrp{font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:14px 20px 6px}
+.ugrp{overflow-wrap:anywhere;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:14px 20px 6px}
 .urow{width:100%;height:50px;text-align:left;border-bottom:1px solid var(--line);transition:background-color 120ms ease-out}
 .urow[aria-current=true]{background:var(--accent-soft);box-shadow:inset 2px 0 0 var(--accent)}
 @media (hover:hover) and (pointer:fine){.urow:not([aria-current]):hover{background:var(--hover)}}
@@ -867,6 +867,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 /* switch */
 .a-sw{position:relative;justify-self:end;width:30px;height:18px;flex:none;border-radius:999px;background:var(--line-2);transition:background-color 160ms ease}
 .a-sw i{position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform 180ms var(--ease-out)}
+@media (prefers-reduced-motion:reduce){.a-sw i{transition:none}}
 .a-sw[aria-checked=true],.as-q[aria-pressed=true] .a-sw{background:var(--accent)}
 .a-sw[aria-checked=true] i,.as-q[aria-pressed=true] .a-sw i{transform:translateX(12px)}
 .a-sw.sm{display:inline-block;width:24px;height:14px}.a-sw.sm i{width:10px;height:10px}.as-q[aria-pressed=true] .a-sw.sm i{transform:translateX(10px)}
@@ -938,7 +939,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .a-pagehead{display:flex;align-items:flex-start;gap:20px;margin-bottom:14px}.a-pagehead>div{flex:1}
 .a-pagehead h2{font-size:18px;font-weight:600;letter-spacing:-.02em;margin:0 0 4px}.a-pagehead p{margin:0;max-width:620px;line-height:1.5;font-size:13px}
 .a-mrow{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) 240px;gap:16px;align-items:center;padding:12px 0;border-top:1px solid var(--line);font-size:13px}
-.a-mrow>div{display:flex;flex-direction:column;gap:2px;min-width:0}.a-mrow b{font-weight:500;overflow-wrap:anywhere}.a-mrow .mu{font-size:12px}.a-mrow .mono{font-size:12px}
+.a-mrow>div{display:flex;flex-direction:column;gap:2px;min-width:0}.a-mrow :is(b,.mu,.mono){overflow-wrap:anywhere}.a-mrow b{font-weight:500}.a-mrow .mu{font-size:12px}.a-mrow .mono{font-size:12px}
 .a-mrow>div:last-child{align-items:flex-end}
 .a-sub{font-size:13px;font-weight:600;margin:24px 0 4px}
 .a-chan>div:nth-child(3){align-items:flex-end}
@@ -968,7 +969,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .sevline.crit{color:var(--crit-ink)}.sevline.warn{color:var(--warn-ink)}.sevline.ok{color:var(--ok)}.sevline.ack{color:var(--muted)}
 .doc h1{font-size:30px;line-height:34px;font-weight:600;letter-spacing:-.035em;margin:12px 0;text-wrap:balance}
 .lede{font-size:15px;line-height:1.6;color:var(--body);max-width:620px}
-.facts{display:flex;gap:36px;margin:22px 0;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.facts{display:flex;flex-wrap:wrap;gap:14px 36px;margin:22px 0;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .fact .l{font-size:12px;color:var(--faint)}
 .fact .v{font-size:13.5px;margin-top:4px;font-weight:500}
 .fact .v.mono{font-size:12.5px}
@@ -1014,8 +1015,8 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .tli::before{content:"";position:absolute;left:-22px;top:5px;width:7px;height:7px;border-radius:50%;background:var(--bg);border:1.5px solid var(--line-2)}
 .tli.hot::before{border-color:var(--text);background:var(--text)}
 .tli time{display:block;font-size:11.5px;color:var(--faint);margin-bottom:1px}
-.actbar{position:sticky;bottom:0;border-top:1px solid var(--line);background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);padding:12px 44px;display:flex;align-items:center;justify-content:space-between}
-.actbar .who{color:var(--muted)}.actbar .who b{color:var(--text);font-weight:500}
+.actbar{position:sticky;bottom:0;z-index:2;border-top:1px solid var(--line);background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);padding:12px 44px;display:flex;align-items:center;justify-content:space-between}
+.actbar .who{color:var(--muted);min-width:0;overflow-wrap:anywhere}.actbar .who b{color:var(--text);font-weight:500}
 .actbar .btns{display:flex;gap:8px}
 .sec-btn,.pri-btn{height:36px;padding:0 16px;border-radius:10px;font-weight:500;display:flex;align-items:center}
 .sec-btn{background:var(--panel);box-shadow:var(--card-shadow)}
@@ -1048,7 +1049,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 @media (prefers-reduced-motion:reduce){.dr-in-up,.dr-in-dn,.dr-c[data-o]::before{animation:none!important}}
 
 /* ───────── Status bar extensions ───────── */
-.statusbar{justify-content:space-between;padding:0 12px}
+.statusbar{justify-content:space-between;padding:0 max(12px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(12px,env(safe-area-inset-left,0px))}
 .sb-l,.sb-r{display:flex;align-items:center;gap:6px}
 .sb-btn{display:inline-flex;align-items:center;gap:5px;height:18px;padding:0 6px;border-radius:5px;font-size:11px;color:var(--muted);white-space:nowrap;transition:background-color 120ms ease,color 120ms ease}
 #sb-pause-btn{min-width:74px;justify-content:center}
@@ -1070,7 +1071,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .state-bar.stale{background:color-mix(in srgb,var(--warn) 11%,var(--bg));border-top-color:var(--warn-edge)}
 .state-bar.offline{background:color-mix(in srgb,var(--crit) 11%,var(--bg));border-top-color:var(--crit-edge)}
 .state-bar .ghost{height:26px;padding:0 10px;font-size:12px;flex:none}
-.view:is(.is-stale,.is-offline) :is(.hlist,.detail,.ilist,.ulist,.udet,.a-page)::after{content:"";display:block;flex:none;height:var(--ds-h,0px)}
+.view:is(.is-stale,.is-offline) :is(.hlist,.detail,.ilist,.ulist,.udet,.a-page,.settings)::after{content:"";display:block;flex:none;height:calc(var(--ds-h,0px) + var(--ds-lift,0px))}
 .view:is(.is-stale,.is-offline) .actbar{margin-top:var(--ds-h,0px)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* Stale and offline dim the live values only, never names or controls; offline holds older data, so it dims a step further. */
@@ -1124,7 +1125,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 @media (hover:hover) and (pointer:fine){.chart-act:hover{color:var(--text);background:var(--hover)}}
 
 /* ───────── Sonner-style Toasts (400ms ease transitions, interruptible) ───────── */
-.toasts{position:fixed;right:18px;bottom:0;z-index:90;display:flex;flex-direction:column;gap:8px;width:332px;max-width:calc(100vw - 24px);pointer-events:none;transform:translate(var(--tx,0px),calc(-1 * var(--ty,40px)));transition:transform 220ms var(--ease-out)}
+.toasts{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:0;z-index:90;display:flex;flex-direction:column;gap:8px;width:332px;max-width:calc(100vw - 24px);pointer-events:none;transform:translate(var(--tx,0px),calc(-1 * var(--ty,40px)));transition:transform 220ms var(--ease-out)}
 .toasts.snap{transition:none}
 .toast{position:relative;pointer-events:auto;display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:12px;background:var(--panel);color:var(--text);font-size:12.5px;line-height:1.4;box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);opacity:1;transform:translateY(0) scale(1);transition:transform 400ms ease,opacity 320ms ease}
 .toast[data-enter]{opacity:0;transform:translateY(100%) scale(.97)}
@@ -1136,12 +1137,12 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 @media (prefers-reduced-motion:reduce){.toast{transition:opacity 140ms ease;transform:none!important}.toasts{transition:none}}
 
 /* ───────── Modals & 4-Step Alert Rule Drawer ───────── */
-.modal-scrim{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.48);display:flex;align-items:center;justify-content:center;padding:20px;opacity:1;transition:opacity 180ms var(--ease-out)}
+.modal-scrim{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.48);display:flex;align-items:center;justify-content:center;padding:20px max(20px,env(safe-area-inset-right,0px)) 20px max(20px,env(safe-area-inset-left,0px));opacity:1;transition:opacity 180ms var(--ease-out)}
 
 .modal{width:540px;max-width:100%;max-height:min(86dvh,740px);overflow:auto;overscroll-behavior:contain;border-radius:16px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);padding:20px 22px;display:flex;flex-direction:column;gap:14px;transform:scale(1);transition:transform 200ms var(--ease-out),opacity 180ms var(--ease-out)}
 .modal>*{flex:none}   /* the modal scrolls; its sections never shrink (the YAML box collapsed to 0px in a short drawer) */
 .modal-scrim.drawer-mode{justify-content:flex-end;align-items:stretch;padding:0}
-.modal-scrim.drawer-mode .modal{width:560px;max-width:100vw;max-height:100dvh;height:100%;border-radius:16px 0 0 16px;padding:22px 24px;transition:transform 260ms var(--ease-drawer)}
+.modal-scrim.drawer-mode .modal{width:560px;max-width:100vw;max-height:100dvh;height:100%;border-radius:16px 0 0 16px;padding:calc(22px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-right,0px)) calc(22px + env(safe-area-inset-bottom,0px)) 24px;transition:transform 260ms var(--ease-drawer)}
 .modal-scrim[data-enter]{opacity:0}.modal-scrim[data-enter] .modal{transform:scale(.95);opacity:0}
 .modal-scrim.drawer-mode[data-enter] .modal{transform:translateX(100%);opacity:1}
 /* Exit is faster than the entrance and lets clicks through at once (pointer only: keyboard, reduced motion and ?still close instantly). */
@@ -1151,7 +1152,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .m-head h2{font-size:17px;font-weight:600;letter-spacing:-.02em}.m-head p{font-size:12.5px;color:var(--muted);margin-top:3px}
 .m-sec{display:flex;flex-direction:column;gap:7px}.m-sec>label,.m-lbl{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
 .m-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.modal .seg{width:100%}.modal .seg button{flex:1;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+.modal .seg{width:100%;flex-wrap:wrap}.modal .seg button{flex:1;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
 .m-inp,.m-ta{width:100%;padding:8px 11px;border-radius:9px;background:var(--bg);border:0;box-shadow:inset 0 0 0 1px var(--line-2);color:var(--text);font-size:13px;outline:none;transition:box-shadow 120ms ease}
 .m-inp{height:36px}
 .m-inp[type=number]::-webkit-inner-spin-button,.m-inp[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
@@ -1234,7 +1235,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 @container hosts (max-width: 600px){.grid :is(th,td):nth-child(7),.downmsg :is(.sep,.last){display:none}}   /* "No heartbeat · 7 min" fits; the last-report time is on the host page */
 /* A narrow story (tablet rail, phone on its side) stacks like the phone layout instead of scrolling sideways (C25) */
 @container story (max-width: 600px){
-  .doc{padding:22px 20px 16px}.doc h1{font-size:24px;line-height:28px}.facts{flex-wrap:wrap;gap:14px 22px}.cols{grid-template-columns:minmax(0,1fr);gap:20px}
+  .doc{padding:22px 20px 16px}.doc h1{font-size:24px;line-height:28px}.facts{gap:14px 22px}.cols{grid-template-columns:minmax(0,1fr);gap:20px}
   .actbar{padding:10px 20px;gap:8px;flex-wrap:wrap}.actbar .who{width:100%;font-size:12px}.actbar .btns{width:100%;flex-wrap:wrap}.actbar .btns button{flex:1 0 auto;justify-content:center}
 }
 @container detail (max-width: 560px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -1252,6 +1253,8 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 /* Touch: rows and fields that sit flush against their neighbours can't borrow space for a hit box, so they are simply
    44px tall. Here, after the base rules, so they win; fine pointers keep the compact desktop sizes (C17). */
 @media (pointer:coarse){.grid td{height:44px}.grid th button{min-height:44px}.step,.inc-link{min-height:44px}.search input{height:44px}.actbar .btns button{min-height:44px}}
+@media (pointer:coarse){:root{--sb-h:calc(45px + env(safe-area-inset-bottom,0px))}.sb-btn{height:44px}.seg>button{min-width:44px}[data-side=collapsed] .side .nav-i{height:44px}[data-side=collapsed] .side-foot{gap:12px}.rail-host{margin:8px auto}.rail-host::before{pointer-events:none}}
+@container story (max-width: 290px){.inc-chart .xaxis span:nth-child(even){display:none}}
 
 /* ───────── Mobile On-Call (<=640px, 390x844 Tailscale phone triage) ───────── */
 .mnav,.m-only{display:none}
@@ -1269,8 +1272,8 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .msheet-h{width:36px;height:4px;border-radius:99px;background:var(--line-2);margin:0 auto 6px}
 .msheet-top .row{display:flex;justify-content:space-between;align-items:center}
 .msheet-g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
-.msheet-btn{display:flex;align-items:center;gap:9px;min-height:44px;padding:0 12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);font-size:13px;font-weight:500}
-.msheet-btn svg{width:18px;height:18px;flex:none}
+.msheet-btn{display:flex;align-items:center;gap:9px;min-width:0;min-height:44px;padding:6px 12px;overflow-wrap:anywhere;border-radius:10px;background:var(--bg);border:1px solid var(--line);font-size:13px;font-weight:500}
+.msheet-btn svg{width:18px;height:18px;flex:none}.msheet-btn .mono{flex:none}
 /* The full-width theme row doesn't shrink on press (it would read as the row narrowing); it darkens instead. */
 .msheet>.msheet-btn.btn:active{transform:none;background:var(--raise)}
 @media (prefers-reduced-motion:reduce){.msheet-scrim,.msheet-scrim .msheet{transition:none!important}}
@@ -1300,7 +1303,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
   .split2.m-story .ilist{display:none}.split2:not(.m-story) .story{display:none}
   .story{overflow:visible}   /* .view scrolls the story here, so the action bar sticks to the bottom of the screen, above the nav (C2) */
   .ilist{border-right:0;padding:12px 14px 24px}
-  .doc{padding:16px 14px 16px}.doc h1{font-size:22px;line-height:26px}.facts{flex-wrap:wrap;gap:14px 22px}.cols{grid-template-columns:1fr;gap:20px}
+  .doc{padding:16px 14px 16px}.doc h1{font-size:22px;line-height:26px}.facts{gap:14px 22px}.cols{grid-template-columns:1fr;gap:20px}
   .actbar{padding:10px 14px;gap:8px;flex-wrap:wrap}.actbar .who{width:100%;font-size:12px}.actbar .btns{width:100%}.actbar .btns button{flex:1;justify-content:center;min-height:44px}
   .state-bar{padding:8px 14px}.state-bar .ds-sub{display:block;font-size:11.5px}.state-bar .ds-dot{display:none}
   .toasts{left:12px;right:12px;width:auto}   /* lifted above the nav (and its safe-area padding) by placeToasts() */
@@ -1374,7 +1377,7 @@ button.step-tick::after{content:"";position:absolute;inset:0}
 .mutes svg,.hmute svg,.sub .held svg,.as-hb svg{width:13px;height:13px;flex:none}
 .mutes-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mutes-u{flex:none}.mutes-by{flex:1 1 0}.mutes-n{flex:none;color:var(--faint)}
 .ilist .mutes{margin:2px 8px}
-.hmute{display:inline-flex;flex:none;margin-left:6px;color:var(--faint)}
+.hmute{display:inline-flex;position:relative;flex:none;margin-left:6px;color:var(--faint)}
 .sub .held{display:inline-flex;align-items:center;gap:5px;color:var(--text)}
 .amute-wrap[data-for]>.btn{min-width:88px;justify-content:center}.amute-wrap[data-for]>.btn svg{width:13px;height:13px;transform:rotate(90deg);margin-left:2px}
 .actbar:has(>.steady){gap:16px}.actbar .who .held{display:block;color:var(--text)}.actbar .steady{flex:none;align-self:flex-end}.actbar .steady>.btn{white-space:nowrap}
