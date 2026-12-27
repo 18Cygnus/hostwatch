@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **S3 is set on the Backups page** instead of with `curl`: on or off, address, region, bucket, folder, address style and keys, with **Test target**, which says why it failed. The keys are never shown again. A new address or bucket needs the secret key again. **First steps** on Overview asks for the copy off the machine again.
+- **Groups, tags and Add host commands** are under **Settings**, **Hosts**: make, rename and delete groups and tags, move a server to another group, and revoke a command that still works. Deleting a group says first which rules, maintenance windows, mutes and commands use it.
+- **A server's checks move with it** to its new group. Before, they stayed in the old one, so rules and maintenance windows for the group missed them.
 - **A Telegram channel can send to one topic** of a group with topics. **Topic ID** is optional, and pasting the link of a message into **Chat ID** fills in both. A topic that does not exist, a bot that is not in the group and a bot that may not send there are said in words. Channels without a topic send as before.
 - **Backups work with a relative `--data-dir`.** Every backup of a hub started with a data folder such as `--data-dir data` failed. `--data-dir` and `--config-dir` are now read from the folder the command starts in and kept as full paths.
 - **No "Mute ended" on an incident that already recovered.** An incident that recovered in the same second a mute was applied to it could be marked muted after the fact.
