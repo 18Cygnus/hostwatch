@@ -356,7 +356,7 @@ test('FR_INC_05 ARY97_4 of two marks close together the lower one has its number
   };
   assert.deepEqual(under(90.1, 92.4), ['90.1%']);
   assert.deepEqual(under(92.4, 90.1), ['90.1%']);
-  assert.deepEqual(under(91.2, 91.2), ['91.2%']);
+  assert.deepEqual(under(91.2, 91.21), []);
 });
 
 test('FR_INC_05 ARY97_4 the marks and the two lines are where their values are', async (t) => {
@@ -401,4 +401,36 @@ test('FR_INC_05 ARY103_1 a comma joins the title and what holds now, and the det
   assert.deepEqual(said(disk({ current_value: 91, mount: undefined, metric_key: 'cpu' }), undefined, 'worker-queue CPU at 91%'), ['worker-queue CPU at 91% when it opened, now 91%', 'when it opened, now 91%']);
   const cert = incident('4', { rule: { kind: 'cert_expiry' }, host: null, check: { id: 'chk_web', name: 'web' }, metric_key: 'tls_days_left', current_value: 9, current_at: ago(1) });
   assert.deepEqual(said(cert, undefined, 'Public website certificate expires 5 Jan'), ['Public website certificate expires 5 Jan, 9 days left', '9 days left']);
+});
+
+test('FR_INC_05 ARY103_2 the mark of the opening is left out while it says the number read now right beside it', async (t) => {
+  const { app, call } = await words(t);
+  const marks = (more, value, at = NOW) => {
+    const chart = { metric_label: 'Disk used %', threshold: 90, breached_at: ago(10), from: ago(355), to: new Date(NOW + 300000).toISOString(), step_seconds: 300, values: Array.from({ length: 72 }, () => 85) };
+    const box = app.document.createElement('div');
+    box.innerHTML = String(call('incidentChartHTML', chart, disk({ observed_value: 91, opened_at: ago(2), ...more }), value === null ? { value: null, at: null } : { value, at }));
+    return [...box.querySelectorAll('.mark > span')].map((e) => e.textContent);
+  };
+  assert.deepEqual(marks({}, 91), ['91% now']);
+  assert.deepEqual(marks({}, 91.04), ['91% now']);
+  assert.deepEqual(marks({}, 91.2), ['91% when opened', '91.2% now']);
+  assert.deepEqual(marks({}, 92), ['91% when opened', '92% now']);
+  assert.deepEqual(marks({ opened_at: ago(48) }, 91), ['91% now']);
+  assert.deepEqual(marks({ opened_at: ago(52) }, 91), ['91% when opened', '91% now']);
+  assert.deepEqual(marks({ opened_at: ago(20) }, 91, NOW - 10 * 60000), ['91% last read']);
+  assert.deepEqual(marks({ status: 'resolved', resolved_at: ago(1) }, null), ['91% when opened']);
+  assert.deepEqual(marks({ opened_at: ago(20), reopened_at: ago(1) }, 91), ['91% now']);
+  assert.deepEqual(marks({ opened_at: ago(200), reopened_at: ago(1) }, 91), ['91% when opened', '91% now']);
+});
+
+test('FR_INC_05 ARY103_2 two numbers at one height stand apart until the marks are far from each other', async (t) => {
+  const { app, call } = await words(t);
+  const under = (minutes) => {
+    const chart = { metric_label: 'Disk used %', threshold: 90, breached_at: ago(10), from: ago(355), to: new Date(NOW + 300000).toISOString(), step_seconds: 300, values: Array.from({ length: 72 }, () => 85) };
+    const box = app.document.createElement('div');
+    box.innerHTML = String(call('incidentChartHTML', chart, disk({ observed_value: 91, opened_at: ago(minutes) }), { value: 91.2, at: NOW }));
+    return box.querySelectorAll('.mark.under').length;
+  };
+  assert.equal(under(105), 1);
+  assert.equal(under(110), 0);
 });

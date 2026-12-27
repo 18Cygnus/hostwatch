@@ -236,6 +236,43 @@ for (const width of [300, 360]) {
   });
 }
 
+declare const hubNow: () => number, incidentChartHTML: (...args: unknown[]) => unknown, repaint: (el: Element, value: unknown) => void;
+
+for (const width of [390, 1024, 1440]) {
+  test(`FR_INC_05 ARY103_2 one mark while the value is the one at opening and close to it, never two numbers over each other at ${width} px`, async ({ page }) => {
+    await signIn(page);
+    const real = (await incidents('?limit=1'))[0] as any;
+    const incident = { ...real, id: `inc_${'0'.repeat(26)}`, status: 'open', resolved_at: null, resolve_reason: null, host: null, check: null, metric_key: 'cpu', threshold: 90, clear_threshold: 80, current_value: 91, current_at: new Date().toISOString(), observed_value: 91, rule: { ...real.rule, kind: 'metric_threshold' } };
+    const step = 300_000, from = Math.floor(Date.now() / step) * step - 71 * step;
+    const chart = { metric_label: 'CPU %', note: '', threshold: 90, breached_at: incident.opened_at, from: new Date(from).toISOString(), to: new Date(from + 72 * step).toISOString(), step_seconds: 300, buckets: [], values: Array(72).fill(85) };
+    await page.route('**/api/v1/incidents?*', (route) => route.fulfill({ json: { items: [incident], next_cursor: null } }));
+    await page.route('**/api/v1/incidents/inc_0*', (route) => route.fulfill({ json: { incident, runbook: '', runbook_steps: [], checked_steps: [], timeline: [], timeline_truncated: false, suppressed: [], chart } }));
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`/#/incidents/${incident.id}`);
+    await expect(page.locator('.inc-chart svg')).toBeVisible();
+    const wrong = await page.evaluate(([incident, chart]) => {
+      const out: string[] = [];
+      for (const [opened, value] of [[91, 91], [91, 91.2], [91.2, 91], [89.96, 90.04], [99.4, 99.6], [100, 100], [91, 97], [97, 91]]) {
+        let alone = 0;
+        for (let minutes = 0; minutes <= 350; minutes++) {
+          const now = hubNow();
+          const made = incidentChartHTML(chart, { ...incident, observed_value: opened, opened_at: new Date(now - minutes * 60_000).toISOString() }, { value, at: now });
+          repaint(document.querySelector('.inc-chart'), made);
+          const [a, b] = [...document.querySelectorAll('.inc-chart .mark > span')].map((e) => e.getBoundingClientRect());
+          const covered = b && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+          if (covered) out.push(`${opened} ${value} ${minutes} min: covered`);
+          if (!b) alone = minutes;
+          if (!b && (opened !== value || minutes > 60)) out.push(`${opened} ${value} ${minutes} min: one mark`);
+          if (b && opened === value && minutes < 5) out.push(`${opened} ${value} ${minutes} min: two marks`);
+        }
+        if (opened === value && !alone) out.push(`${opened} ${value}: never one mark`);
+      }
+      return out;
+    }, [incident, chart] as const);
+    expect(wrong).toEqual([]);
+  });
+}
+
 test('FR_UI_02 U4_8 the keyboard alone reads, moves between incidents, ticks a step and acknowledges', async ({ page }) => {
   const seen = errors(page);
   await signIn(page);
