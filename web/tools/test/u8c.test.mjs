@@ -397,7 +397,7 @@ test('FR_USER_03 U8c_4 demoting yourself says what leaves, and the page goes to 
   await manage(a, 'Ada');
   assert.equal(a.$('#pp-out'), null, 'your own sessions are on Account');
   await a.press('#pp-role');
-  assert.match(a.modal(), /You become a viewer at once\. Users, Hub and Backups leave your screen, and only another admin can make you admin again\. The 1 unused invite link you made stop working\./);
+  assert.match(a.modal(), /You become a viewer at once\. Users, Hub and Backups leave your screen, and only another admin can make you admin again\. The 1 unused invite link you made stops working\./);
   await a.press('#pp-yes');
   await until(() => a.app.window.location.hash === ACCOUNT && a.$('#ac-sessions .a-mrow'), 'account');
   assert.deepEqual(tabs(a), ['Account', 'Appearance']);

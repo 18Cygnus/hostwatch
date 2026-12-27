@@ -152,7 +152,7 @@ test('FR_USER_01 FR_USER_02 FR_USER_03 FR_USER_04 U8c people against the real hu
   expect((await context.request.post('/api/v1/invites', { headers: { Origin: origin, 'X-CSRF-Token': csrf_token }, data: { role: 'viewer' } })).status()).toBe(201);
   await page.getByRole('button', { name: 'Manage Grace Hopper' }).click();
   await page.getByRole('button', { name: 'Make viewer' }).click();
-  await expect(page.locator('.modal')).toContainText('The 1 unused invite link they made stop');
+  await expect(page.locator('.modal')).toContainText('The 1 unused invite link they made stops');
   await page.getByRole('button', { name: 'Make viewer' }).click();
   await toast(page, 'Revoked: 1 invite link.');
 
