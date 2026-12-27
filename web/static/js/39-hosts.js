@@ -62,7 +62,8 @@ function openNamed({title, lead, label, value = '', max, typed, action, said, sa
     try { await save($('#ho-name').value.trim()); closeModal(); toast(said); }
     catch (error) {
       button.disabled = false;
-      if (error.code.endsWith('_name_taken')) fieldErr($('#ho-name'), error.message);
+      if (error.status === 404){ closeModal(); toast('That group was deleted meanwhile.'); STORE.pull(['all']); }
+      else if (error.code.endsWith('_name_taken')) fieldErr($('#ho-name'), error.message);
       else showError(error, {button, inputs: {name: $('#ho-name')}});
     }
   };

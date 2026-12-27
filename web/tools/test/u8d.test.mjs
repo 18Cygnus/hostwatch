@@ -815,3 +815,13 @@ test('FR_BACKUP_01 U8d_V6 a secret pasted with a space at its end is sent withou
   assert.deepEqual(a.patches()[0], { s3_secret_key: 'TESTSECRETTESTSECRET' });
   await until(() => a.$('#s3-s3_secret_key').value === '', 'cleared');
 });
+
+test('FR_HOST_01 U8d_V7 renaming a group another admin deleted says so', async (t) => {
+  const a = await hosts(t);
+  await a.click(a.button('groups', 'Edge', 'Rename'));
+  a.hub.groups = a.hub.groups.filter((g) => g.id !== edge.id);
+  await a.name('Lab');
+  await until(() => /That group was deleted meanwhile\./.test(a.text('#toasts')), a.text('#toasts'));
+  await until(() => !a.row('groups', 'Edge'), 'the list read again');
+  assert.equal(a.$('#ho-name'), null);
+});
