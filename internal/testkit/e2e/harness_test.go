@@ -595,8 +595,21 @@ type wire struct {
 	exchanges []exchange
 	rewrite   func(*http.Response, []byte) []byte
 	before    func()
+	during    func()
 	base      *http.Transport
 }
+
+type heldBody struct {
+	io.Reader
+	during func()
+}
+
+func (b *heldBody) Read(p []byte) (int, error) {
+	b.during()
+	return b.Reader.Read(p)
+}
+
+func (b *heldBody) Close() error { return nil }
 
 func (r *wire) RoundTrip(req *http.Request) (*http.Response, error) {
 	body, err := io.ReadAll(req.Body)
@@ -622,10 +635,16 @@ func (r *wire) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	r.mu.Lock()
-	before := r.before
+	before, during := r.before, r.during
+	r.during = nil
 	r.mu.Unlock()
 	if before != nil {
 		before()
+	}
+	if during != nil {
+		req = req.Clone(req.Context())
+		req.Header.Set("Expect", "100-continue")
+		req.Body, req.GetBody = &heldBody{bytes.NewReader(body), sync.OnceFunc(during)}, nil
 	}
 	res, err := r.base.RoundTrip(req)
 	if err == nil {
@@ -663,6 +682,12 @@ func (r *wire) beforeEach(f func()) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.before = f
+}
+
+func (r *wire) whileServed(f func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.during = f
 }
 
 func (r *wire) seen() []exchange {
@@ -703,6 +728,7 @@ func (w *world) agent(name, token string) *agent {
 	w.t.Helper()
 	a := &agent{w: w, creds: filepath.Join(w.dir, "agent-"+name, "credentials.json"), log: &text{}, out: &text{},
 		wire: &wire{w: w, base: http.DefaultTransport.(*http.Transport).Clone()}}
+	a.wire.base.ExpectContinueTimeout = time.Minute
 	log := slog.New(slog.NewTextHandler(a.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	a.options = run.Options{
 		HubURL: w.url, Token: token, Name: name, CredsFile: a.creds, AllowInsecureHTTP: true,

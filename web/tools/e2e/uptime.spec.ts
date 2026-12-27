@@ -220,9 +220,8 @@ test('FR_UI_13 U5_8 a long list stays where it was scrolled while results come i
   await page.goto('/#/uptime');
   const list = page.locator('.ulist');
   await expect(page.locator(`.urow[data-arg="${last}"]`)).toBeAttached({ timeout: 20_000 });
-  await list.evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  await expect.poll(() => list.evaluate((e) => { e.scrollTop = e.scrollHeight; return e.scrollTop; })).toBeGreaterThan(200);
   const at = await list.evaluate((e) => e.scrollTop);
-  expect(at).toBeGreaterThan(200);
   await page.request.patch(`/api/v1/checks/${last}`, { headers, data: { name: 'Many renamed' } });
   await expect(page.locator(`.urow[data-arg="${last}"]`)).toContainText('Many renamed');
   expect(await list.evaluate((e) => e.scrollTop)).toBe(at);

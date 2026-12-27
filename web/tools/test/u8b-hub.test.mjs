@@ -362,7 +362,8 @@ test('FR_HUB_13 U8b_K3 the move is counted the other way, in part hours, and not
   a.type('#hub-timezone', 'Asia/Jakarta');
   await a.save('main');
   assert.match(await a.asked(), /No nightly backup, quiet hours or weekly maintenance window is on/);
-  assert.doesNotMatch(a.modal(), /03:00|Daily summary|One-off/);
+  assert.deepEqual(lines(a), []);
+  assert.doesNotMatch(a.modal(), /Nightly backup at|Daily summary|One-off/);
 });
 
 const net = (hub) => {

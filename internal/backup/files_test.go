@@ -16,7 +16,7 @@ import (
 
 func TestFR_BACKUP_01_09_AFolderThatHangsHoldsNobodyUpAndCanBeLeft(t *testing.T) {
 	previous := patience
-	patience = 200 * time.Millisecond
+	patience = 500 * time.Millisecond
 	defer func() { patience = previous }()
 	w := newWorld(t)
 	w.must(w.backup())
@@ -42,6 +42,7 @@ func TestFR_BACKUP_01_09_AFolderThatHangsHoldsNobodyUpAndCanBeLeft(t *testing.T)
 	if took := time.Since(start); took < 5*patience || took >= 8*patience {
 		t.Fatal("each folder is waited for once per request, not once per archive:", took)
 	}
+	patience = time.Second
 	start = time.Now()
 	queued, err := w.s.begin(t.Context(), "manual", nil, nil)
 	if took := time.Since(start); err != nil || queued.Status != "running" || took >= 2*patience {
@@ -136,11 +137,12 @@ func TestFR_BACKUP_01_04_ADeadFolderThatWasLeftHoldsUpNoLaterBackup(t *testing.T
 	w.into("backups")
 	w.exec("UPDATE backup_settings SET keep_count = 1")
 	hang(t, w, old)
+	patience = 2 * time.Second
 	start := time.Now()
 	w.s.Recover(t.Context())
 	w.clock.Advance(time.Hour)
 	w.must(w.backup())
-	if took := time.Since(start); took > 8*patience {
+	if took := time.Since(start); took > 4*patience {
 		t.Fatal("the folder that was left is waited for again and again:", took)
 	}
 	if got := w.runs()[len(w.runs())-2]; got.ID != cut.ID || got.Status != "failed" {

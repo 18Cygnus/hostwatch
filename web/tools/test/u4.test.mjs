@@ -120,14 +120,14 @@ test('FR_INC_02 U4_2 two tabs agree after each action of the other', async (t) =
   a.hub.move(first, 'ack');
   await until(() => a.buttons().join() === 'Mark resolved', 'acknowledged elsewhere');
   assert.match(a.text('.actbar .who'), /Acknowledged by Grace/);
-  assert.equal(a.badge(), '');
+  await until(() => a.badge() === '', 'the badge, which is read apart from the story');
   assert.equal(a.text('.story h1'), 'web-1 disk at 93%');
   a.hub.move(first, 'resolved');
   await until(() => a.buttons().join() === 'Reopen', 'resolved elsewhere');
   assert.match(a.text('.actbar .who'), /Resolved by Grace/);
   a.hub.move(first, 'open');
   await until(() => a.buttons().join() === 'Acknowledge,Mark resolved', 'reopened elsewhere');
-  assert.equal(a.badge(), '1');
+  await until(() => a.badge() === '1', 'the badge');
 });
 
 test('FR_INC_02 U4_2 Mark resolved and Reopen, and a refused Reopen says why', async (t) => {
@@ -241,7 +241,7 @@ test('FR_INC_04 FR_INC_05 U4_4 an incident whose host, check and rule are gone r
   assert.equal(a.all('.story .tli').length, 200);
   assert.match(a.text('.story'), /Some events between the opening and the latest ones are not shown/);
   assert.match(a.text('.actbar .who'), /Closed because the check was deleted/);
-  assert.equal(a.text('.inbox .inc .h'), 'shop');
+  await until(() => a.text('.inbox .inc .h') === 'shop', 'its row in the list, which is read after the story');
   assert.doesNotMatch(a.text('#view'), /undefined|null|NaN/);
 });
 
@@ -775,7 +775,9 @@ test('FR_INC_05 U4_4 the chart of an incident from days ago names the day it sta
   const chart = { metric_label: 'CPU %', note: null, threshold: 85, breached_at: new Date(from + 3 * 3600e3).toISOString(), from: new Date(from).toISOString(), to: new Date(from + 72 * 300e3).toISOString(), step_seconds: 300, buckets: values.map((_, i) => new Date(from + i * 300e3).toISOString()), values };
   const a = await open(t, { incidents: [incident('old', { metric_key: 'cpu' })], details: { inc_old: { chart } } });
   await a.story('old title');
-  const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tokyo', day: 'numeric', month: 'short' }).format(from);
+  const inHubZone = (at, parts) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tokyo', ...parts }).format(at);
+  const year = (at) => inHubZone(at, { year: 'numeric' });
+  const day = inHubZone(from, { day: 'numeric', month: 'short', ...(year(from) === year(Date.now()) ? {} : { year: 'numeric' }) });
   const ticks = a.all('.story .chart .xaxis span').map((s) => s.textContent);
   assert.match(ticks[0], new RegExp(`^${day}, \\d\\d:\\d\\d$`));
   assert.match(ticks[4], /^\d\d:\d\d$/);

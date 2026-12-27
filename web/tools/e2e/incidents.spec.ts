@@ -407,7 +407,7 @@ for (const [width, height] of [[390, 700], [1440, 700]] as const) {
     items = [made(1), made(2), ...items];
     await page.evaluate('STORE.retry()');
     await expect(page.locator('.inbox .inc')).toHaveCount(32);
-    await expect.poll(async () => Math.abs((await row.boundingBox())!.y - before)).toBeLessThan(1);
+    await expect.poll(async () => Math.abs(((await row.boundingBox())?.y ?? Infinity) - before)).toBeLessThan(1);
   });
 }
 

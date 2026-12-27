@@ -239,7 +239,8 @@ test('FR_ALERT_09 U6b_7 a window that is always on is listed without an end', as
 });
 
 test('FR_ALERT_09 U6b_7 a window with gaps ends, and back-to-back runs are one', async (t) => {
-  const runs = [{ starts_at: at(-HOUR), ends_at: at(23 * HOUR) }, { starts_at: at(23 * HOUR), ends_at: at(47 * HOUR) }, { starts_at: at(7 * 24 * HOUR), ends_at: at(8 * 24 * HOUR) }];
+  const joint = at(23 * HOUR);
+  const runs = [{ starts_at: at(-HOUR), ends_at: joint }, { starts_at: joint, ends_at: at(47 * HOUR) }, { starts_at: at(7 * 24 * HOUR), ends_at: at(8 * 24 * HOUR) }];
   const a = await open(t, { windows: [maintenance('Weekend', { kind: 'weekly', weekdays: ['sat', 'sun'], start_time: '00:00', duration_minutes: 1440, next_runs: runs })] });
   await until(() => a.$('.mutes button'), 'the line');
   assert.equal(a.text('.mutes'), `Maintenance “Weekend” until ${a.app.run(`atText(${Date.parse(runs[1].ends_at)})`)}`);
