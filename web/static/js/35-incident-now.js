@@ -113,8 +113,8 @@ function incidentNow(i, host, result, now){
       return i.rule.kind === 'disk_forecast' ? [',', `${said} `, value] : ['', `when it opened, ${said} `, value];
     }
     case 'host_offline': return heardNow(i, host) ? [',', '', 'reporting again'] : read.at == null ? null : [',', 'silent for ', lasted(now - read.at)];
-    case 'check_failing': return read.at == null ? null : [',', '', read.value == null ? 'still failing' : 'passing again'];
-    case 'cert_expiry': return read.value == null ? null : [',', '', read.value < 0 ? 'expired' : `${counted(read.value, 'day')} left`];
+    case 'check_failing': return read.value == null ? null : [',', '', 'passing again'];
+    case 'cert_expiry': return read.value == null || read.value < 0 && / certificate (has )?expired\b/.test(i.title) ? null : [',', '', read.value < 0 ? 'expired' : `${counted(read.value, 'day')} left`];
   }
   return null;
 }

@@ -104,7 +104,7 @@ test('FR_INC_05 ARY97_6 CPU, memory, forecast, silence, check and certificate ea
   const check = incident('3', { rule: { kind: 'check_failing' }, host: null, check: { id: 'chk_web', name: 'web' }, metric_key: 'check_latency_ms', threshold: null, observed_value: null,
     lede: 'https://example.test: no answer in time, 2 checks in a row.', current_at: ago(1), clear_count: 2 });
   assert.equal(sentence(check), 'Still failing at 20:44. It clears after 2 checks in a row pass. When this opened, https://example.test: no answer in time, 2 checks in a row.');
-  assert.equal(row(check), ', still failing');
+  assert.equal(row(check), '');
   const passed = { ts: ago(0), ok: true, latency_ms: 230 };
   assert.equal(sentence(check, undefined, passed), 'The last check passed in 230 ms. It clears after 2 checks in a row pass. When this opened, https://example.test: no answer in time, 2 checks in a row.');
   assert.equal(row(check, undefined, passed), ', passing again');
@@ -185,7 +185,7 @@ test('FR_INC_05 ARY97_4 the story, the chart and the list say the state of now',
   assert.ok(a.$('.inc-chart rect'), 'the time since it opened is shaded');
   const bottom = Number(a.$('.inc-chart path[data-m=inc-line]').getAttribute('d').split(',').at(-1));
   assert.equal(bottom, 75, '85 is in the middle of an axis from 70 to 100');
-  assert.deepEqual(a.titles(), ['tuf disk / at 90.1% when it opened, now 85%', 'web is failing, still failing']);
+  assert.deepEqual(a.titles(), ['tuf disk / at 90.1% when it opened, now 85%', 'web is failing']);
 });
 
 test('FR_INC_05 ARY97_5 new readings change the numbers in place, without a request', async (t) => {
@@ -202,6 +202,8 @@ test('FR_INC_05 ARY97_5 new readings change the numbers in place, without a requ
   assert.equal(a.$('.inbox .inc'), row);
   a.hub.push('check.updated', { check_id: 'chk_web', status: 'ok', last_result: { ts: new Date().toISOString(), probe: 'hub', ok: true, latency_ms: 230 } });
   await until(() => a.titles()[1] === 'web is failing, passing again', 'the new result of the check');
+  a.hub.push('check.updated', { check_id: 'chk_web', status: 'down', last_result: { ts: new Date(Date.now() + 1000).toISOString(), probe: 'hub', ok: false, latency_ms: null } });
+  await until(() => a.titles()[1] === 'web is failing', 'the check failing again');
   await new Promise((resolve) => setTimeout(resolve, 600));
   assert.deepEqual(a.hub.calls.slice(asked).filter((c) => /incidents/.test(c.key)), []);
 });
@@ -434,4 +436,18 @@ test('FR_INC_05 ARY103_2 two numbers at one height stand apart until the marks a
   };
   assert.equal(under(105), 1);
   assert.equal(under(110), 0);
+});
+
+test('FR_INC_05 ARY103_4 what holds now is left out when it only says the title again', async (t) => {
+  const { sentence, row } = await words(t);
+  const cert = (title, value) => incident('4', { title, rule: { kind: 'cert_expiry' }, host: null, check: { id: 'chk_web', name: 'web' }, metric_key: 'tls_days_left', current_value: value, current_at: ago(1) });
+  assert.equal(row(cert('web certificate expired 5 Jan', -1)), '');
+  assert.equal(row(cert('web certificate has expired', -1)), '');
+  assert.equal(row(cert('web certificate expires 5 Jan', -1)), ', expired');
+  assert.equal(row(cert('expired.example certificate expires soon', -1)), ', expired');
+  assert.equal(row(cert('web certificate expired 5 Jan', 90)), ', 90 days left');
+  assert.match(sentence(cert('web certificate expired 5 Jan', -1)), /^The certificate has expired\./);
+  const check = incident('3', { title: 'web is failing', rule: { kind: 'check_failing' }, check: { id: 'chk_web', name: 'web' }, metric_key: 'check_latency_ms', current_at: ago(1) });
+  assert.equal(row(check), '');
+  assert.match(sentence(check), /^Still failing at /);
 });
