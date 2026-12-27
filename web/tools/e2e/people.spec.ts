@@ -174,6 +174,10 @@ test('FR_UI_06 FR_UI_09 U8c Account and Users fit a phone with a long name and a
   expect((await page.request.post('/api/v1/invites', { headers, data: { role: 'viewer', email: `${'a'.repeat(64)}@${'b'.repeat(60)}.example.com` } })).status()).toBe(201);
   expect((await page.request.post('/api/v1/me/tokens', { headers, data: { name: 'n'.repeat(100), scope: 'read' } })).status()).toBe(201);
   const fits = () => expect.poll(() => page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('#view, #view .a-mrow, .modal')].map((e) => e.scrollWidth - e.clientWidth)].filter((over) => over > 1))).toEqual([]);
+  const { secret } = await (await page.request.post('/api/v1/invites', { headers, data: { role: 'viewer' } })).json();
+  const long = { email: `${'l'.repeat(64)}@${'m'.repeat(60)}.example.com`, display_name: 'Adelheid Wolfeschlegelsteinhausenbergerdorff-Featherstonehaugh' };
+  expect((await context.request.post('/api/v1/invites/accept', { headers: { Origin: origin }, data: { token: secret, password: admin.password, ...long } })).status()).toBe(201);
+  expect(await signIn(page)).toBe(200);
   await page.goto('/#/settings/account');
   await expect(row(page, 'ac-tokens', 'nnnn')).toBeVisible();
   await fits();
@@ -182,6 +186,11 @@ test('FR_UI_06 FR_UI_09 U8c Account and Users fit a phone with a long name and a
   await fits();
   await page.getByRole('button', { name: 'Manage Grace Hopper' }).click();
   await expect(page.locator('#pp-role')).toBeVisible();
+  await fits();
+  await page.locator('#m-x').click();
+  await page.getByRole('button', { name: 'Manage Adelheid' }).click();
+  await page.getByRole('button', { name: 'Make admin' }).click();
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
   await fits();
   await context.close();
 });
