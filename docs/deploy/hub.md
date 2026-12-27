@@ -47,7 +47,7 @@ docker compose exec hub /hw master-key show
 
 ## Backups
 
-Versions after 0.1.0-alpha.2 back up the configuration database by themselves, every night and before an upgrade that changes it or the metrics database (the charts), into `backups/` in the data folder. If the backup before an upgrade fails and only the metrics database would change, the hub writes a warning in its log and upgrades anyway. To bring a hub back from one of those files, see [The hub is gone. Now what?](restore.md).
+From 0.1.0-alpha.3 on the hub backs up the configuration database by itself, every night and before an upgrade that changes it or the metrics database (the charts), into `backups/` in the data folder. If the backup before an upgrade fails and only the metrics database would change, the hub writes a warning in its log and upgrades anyway. To bring a hub back from one of those files, see [The hub is gone. Now what?](restore.md).
 
 Those copies leave out the master key and the charts. A backup on the same disk as the hub is lost with that disk: see [Backups on another machine, over S3](s3.md) or [Backups on another disk](#backups-on-another-disk), or copy the files to another machine regularly, for example with `rsync` as root. Keep the recovery key in your password manager: it is not in a backup. The files hold emails, password hashes, host names and addresses, so keep them private. With Docker, `docker compose cp hub:/var/lib/hostwatch/backups ./backups` gets them out of the volume.
 
@@ -76,7 +76,7 @@ docker compose start hub
 
 ## Backups on another disk
 
-From the release after 0.1.0-alpha.2 on.
+From 0.1.0-alpha.3 on.
 
 The hub writes its nightly backups to `backups/` in the data folder, on the same disk as the databases, so a disk that dies takes both. To keep them on a second disk or a network share, give the hub a folder there and make it the backup folder.
 
@@ -203,7 +203,7 @@ The commands in the README remove the hub and its data. These stay until you del
 
 ## Heartbeat
 
-From the next release on; 0.1.0-alpha.2 does not have it.
+From 0.1.0-alpha.3 on.
 
 A hub that is down, or cut off from the internet, cannot tell you so. Someone outside has to notice. Give the hub the address of a heartbeat service and it calls that address every 60 seconds. When the calls stop, the service tells you. Pick one that runs outside your hub's provider and home, and reaches your phone without the hub.
 
