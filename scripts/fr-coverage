@@ -11,6 +11,9 @@ esac
 cd "$(git rev-parse --show-toplevel)"
 status=0
 for id in $(grep -o '^\*\*FR-[A-Z]*-[0-9]*' "$spec/01-prd.md" | tr -d '*' | sort -u); do
-	grep -rqs --include='*_test.go' "func Test$(echo "$id" | tr - _)" . || { echo "$id"; status=1; }
+	name="$(echo "$id" | tr - _)([^0-9]|\$)"
+	grep -rqsE --include='*_test.go' "^func Test[A-Za-z0-9_]*$name" . ||
+		grep -rqsE --exclude-dir=node_modules --include='*.test.mjs' --include='*.spec.ts' "^[[:space:]]*(await )?(t\.)?(test|it)(\.[a-z]+)?\([\"'\`].*$name" web/tools ||
+		{ echo "$id"; status=1; }
 done
 exit $status
