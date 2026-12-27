@@ -1,14 +1,7 @@
-import { SAVED, attach, build, createClock, readAddress, wire } from './panel.mjs';
+import { SAVED, attach, build, createClock, resume, wire } from './panel.mjs';
 
-let { pathname, search, hash } = location;
-const saved = sessionStorage.getItem(SAVED);
-if (pathname !== '/app.html' && saved) {
-  const url = new URL(saved, location.origin);
-  [search, hash] = [url.search, url.hash];
-  history.replaceState(null, '', url);
-}
-
-const at = readAddress(search, hash);
+const { search } = location;
+const at = resume(location, sessionStorage.getItem(SAVED));
 const world = build(at, location.origin);
 const network = wire(world, at);
 const clock = createClock([Date]);

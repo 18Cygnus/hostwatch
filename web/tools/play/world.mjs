@@ -51,28 +51,25 @@ export const FLEET = () => [
   server('build-1', { group: 'internal', role: 'ci', cpu: 67, mem: 52, disk: 73, load: 3.2, cores: 8, ram: 16, address: '192.0.2.40' }),
 ];
 
-const PARAMS = {
-  host_offline: {}, check_failing: { consecutive_failures: 3, recover_passes: 2 }, cert_expiry: { days_below: 14 }, disk_forecast: { fills_within_hours: 24, only_above_pct: 70 },
-  backup_stale: { max_age_hours: 36 },
-};
 const metric = (name, operator, threshold, clear) => ({ metric: name, operator, threshold, clear_threshold: clear, recover_for_seconds: 120 });
-export const made = (id, name, kind, urgency, more = {}) => rule(id, {
-  name, kind, urgency, params: PARAMS[kind], for_seconds: kind === 'host_offline' ? 180 : kind === 'metric_threshold' ? 600 : 0, created_at: at(-60 * DAY), updated_at: at(-60 * DAY), ...more,
+export const made = (id, key, name, kind, urgency, params, more = {}) => rule(id, {
+  preset_key: key, name, kind, urgency, params, for_seconds: 0, created_at: at(-60 * DAY), updated_at: at(-60 * DAY), ...more,
 });
 
 export const RULES = () => [
-  made('offline', 'Host offline', 'host_offline', 'wake', { is_system: true, safety: true, runbook: '- Ping the server\n- Sign in to the provider console\n- Run `systemctl status hostwatch-agent`' }),
-  made('disk', 'Disk almost full', 'metric_threshold', 'today', { params: metric('disk', 'above', 90, 85), preset_key: 'disk_full', runbook: '- Run `df -h`\n- Run `du -sh /var/* | sort -h`\n- Rotate or delete old logs' }),
-  made('cpu', 'CPU busy', 'metric_threshold', 'today', { params: metric('cpu', 'above', 90, 75), preset_key: 'cpu_high' }),
-  made('checks', 'Check failing', 'check_failing', 'wake', { runbook: '- Open the target in a browser\n- Read the logs of the service' }),
-  made('cert', 'Certificate expiring', 'cert_expiry', 'today'),
-  made('forecast', 'Disk filling up', 'disk_forecast', 'today'),
-  made('backup', 'Backup stale', 'backup_stale', 'today', { is_system: true, scope: { type: 'hub', id: null } }),
+  made('offline', 'host_offline', 'Host offline', 'host_offline', 'wake', {}, { for_seconds: 180, runbook: '- Open the provider console and check the VM state\n- Ping the host address from another machine\n- Check that the agent service is running' }),
+  made('checks', 'check_failing', 'Uptime check failing', 'check_failing', 'wake', { consecutive_failures: 2, recover_passes: 2 }),
+  made('forecast', 'disk_will_fill', 'Disk will fill', 'disk_forecast', 'wake', { fills_within_hours: 4, only_above_pct: 70 }, { for_seconds: 300, safety: true }),
+  made('disk', 'disk_almost_full', 'Disk almost full', 'metric_threshold', 'today', metric('disk', 'above', 90, 80), { for_seconds: 120 }),
+  made('cert', 'tls_expiring', 'TLS certificate expiring', 'cert_expiry', 'today', { days_below: 14 }, { safety: true }),
+  made('backup', 'backup_stale', 'Backup stale', 'backup_stale', 'today', { max_age_hours: 36 }, { is_system: true, safety: true, scope: { type: 'hub', id: null }, runbook: '- Open Settings, then Backups, and read the last error\n- Press Back up now and watch the result' }),
+  made('cpu', 'cpu_busy', 'CPU busy', 'metric_threshold', 'log', metric('cpu', 'above', 85, 75), { for_seconds: 600 }),
+  made('reboot', 'host_rebooted', 'Host rebooted', 'host_rebooted', 'log', { uptime_below_seconds: 180 }),
+  made('ram', 'ram_low', 'RAM running out', 'metric_threshold', 'today', metric('mem_available', 'below', 10, 15), { for_seconds: 300, enabled: false, status: { state: 'off', health: 'ok', health_message: null, firing: [], muted_until: null, last_fired_at: null, fired_slots_7d: [], suppressed: [] } }),
 ];
 
 export const PRESETS = () => [
-  preset('ram_low', 'RAM running out', { rule: { name: 'RAM running out', kind: 'metric_threshold', urgency: 'today', params: metric('mem_available', 'below', 10, 15), for_seconds: 300 } }),
-  preset('rebooted', 'Server rebooted', { description: 'Uptime under 10 minutes.', rule: { name: 'Server rebooted', kind: 'host_rebooted', urgency: 'log', params: { uptime_below_seconds: 600 } } }),
+  preset('ram_low', 'RAM running out', { installed_rule_id: 'rul_ram', rule: { name: 'RAM running out', kind: 'metric_threshold', urgency: 'today', params: metric('mem_available', 'below', 10, 15), for_seconds: 300 } }),
 ];
 
 export const CHANNELS = () => [
@@ -119,19 +116,19 @@ export function chart(hub, id, { label = 'Disk used %', threshold = 90, from = 7
   hub.details[id] = { ...hub.details[id], chart: { metric_label: label, threshold, breached_at: at(-40 * MIN), from: at(-points * step * 1000), to: at(), step_seconds: step, buckets: Array.from({ length: points }, (_, i) => at((i - points) * step * 1000)), values: series(points, from, to) } };
 }
 
-const ref = (id, name) => ({ id: `rul_${id}`, name, kind: RULES().find((r) => r.id === `rul_${id}`).kind });
+const ref = (id) => { const { name, kind } = RULES().find((r) => r.id === `rul_${id}`); return { id: `rul_${id}`, name, kind }; };
 const about = (name) => ({ id: `hst_${name}`, name });
 
 export const diskIncident = (name = 'db-1', more = {}) => incident('disk', {
-  rule: ref('disk', 'Disk almost full'), urgency: 'today', severity: 'warn', host: about(name), title: `Disk almost full on ${name}`,
-  lede: `The fullest disk on ${name} is above 90% used.`, observed_value: 92, current_value: 92, current_at: at(), mount: '/', clear_threshold: 85, clear_for_seconds: 120, opened_at: at(-42 * MIN), notify_count: 1, ...more,
+  rule: ref('disk'), urgency: 'today', severity: 'warn', host: about(name), title: `${name} disk at 92%`,
+  lede: `The disk on ${name} is above 90% used.`, observed_value: 92, current_value: 92, current_at: at(), mount: '/', clear_threshold: 80, clear_for_seconds: 120, opened_at: at(-42 * MIN), notify_count: 1, ...more,
 });
 export const offlineIncident = (name = 'edge-jk-1', minutes = 18, more = {}) => incident('offline', {
-  rule: ref('offline', 'Host offline'), host: about(name), title: `${name} is offline`, lede: `No data from the agent on ${name} for more than 3 minutes.`,
+  rule: ref('offline'), host: about(name), title: `${name} stopped reporting`, lede: `No data from ${name} for 3m, so its metrics are unknown.`,
   metric_key: null, metric_label: null, threshold: null, observed_value: null, opened_at: at(-(minutes - 3) * MIN), notify_count: 1, ...more,
 });
 export const apiIncident = (more = {}) => incident('api', {
-  rule: ref('checks', 'Check failing'), subject_type: 'check', host: null, check: { id: 'chk_api', name: 'API health' }, title: 'API health is failing', lede: '3 checks in a row failed: HTTP 503.',
+  rule: ref('checks'), subject_type: 'check', host: null, check: { id: 'chk_api', name: 'API health' }, title: 'API health is failing', lede: 'https://api.example.com/health: unexpected status 503, 2 checks in a row.',
   metric_key: null, metric_label: null, threshold: null, observed_value: null, opened_at: at(-25 * MIN), notify_count: 1, ...more,
 });
 
@@ -144,11 +141,11 @@ export function lived() {
   hub.hosts = FLEET();
   const [, , db, , , edge] = hub.hosts;
   silent(edge, 18);
-  Object.assign(db, { status: 'warn', status_reason: 'Disk almost full on db-1', open_incident_count: 1 });
+  Object.assign(db, { status: 'warn', status_reason: 'db-1 disk at 92%', open_incident_count: 1 });
   edge.open_incident_count = 1;
   hub.channels = CHANNELS();
   const refs = hub.channels.map(({ id, name, type }) => ({ id, name, type }));
-  hub.rules.forEach((r) => { r.channels = r.urgency === 'wake' ? refs.slice(0, 1) : [...refs]; });
+  hub.rules.forEach((r) => { r.channels = { wake: refs.slice(0, 1), today: [...refs], log: [] }[r.urgency]; });
   hub.checks = CHECKS();
   failing(hub.checks[1]);
   hub.history.chk_api = Array.from({ length: 90 }, (_, i) => ({ day: at((i - 89) * DAY).slice(0, 10), state: i === 89 ? 'down' : i % 31 === 7 ? 'partial' : 'ok' }));
@@ -156,18 +153,18 @@ export function lived() {
     diskIncident(),
     offlineIncident(),
     apiIncident({ status: 'ack', acked_at: at(-6 * MIN), acked_by: { id: 'usr_2', display_name: 'Grace Hopper' } }),
-    incident('cpu', { rule: ref('cpu', 'CPU busy'), urgency: 'today', severity: 'warn', host: about('web-2'), title: 'CPU busy on web-2', lede: 'CPU on web-2 stayed above 90% for 10 minutes.', metric_key: 'cpu', metric_label: 'CPU %', observed_value: 96, status: 'resolved', opened_at: at(-26 * HOUR), resolved_at: at(-25 * HOUR), resolve_reason: 'recovered' }),
-    incident('cert', { rule: ref('cert', 'Certificate expiring'), urgency: 'today', severity: 'warn', subject_type: 'check', host: null, check: { id: 'chk_website', name: 'Website' }, title: 'Certificate of Website expires soon', lede: '12 days left on the certificate.', metric_key: null, metric_label: null, threshold: null, observed_value: null, status: 'resolved', opened_at: at(-4 * DAY), resolved_at: at(-3 * DAY), resolved_by: { id: 'usr_1', display_name: 'Ada Lovelace' }, resolve_reason: 'manual' }),
+    diskIncident('build-1', { id: 'inc_build', status: 'resolved', title: 'build-1 disk at 93%', observed_value: 93, current_value: undefined, current_at: undefined, opened_at: at(-26 * HOUR), resolved_at: at(-25 * HOUR), resolve_reason: 'recovered' }),
+    incident('cert', { rule: ref('cert'), urgency: 'today', severity: 'warn', subject_type: 'check', host: null, check: { id: 'chk_website', name: 'Website' }, title: 'Website certificate expires soon', lede: 'The TLS certificate of Website has fewer than 14 days left.', metric_key: null, metric_label: null, threshold: null, observed_value: null, status: 'resolved', opened_at: at(-4 * DAY), resolved_at: at(-3 * DAY), resolved_by: { id: 'usr_1', display_name: 'Ada Lovelace' }, resolve_reason: 'manual' }),
   ];
   chart(hub, 'inc_disk');
   fire(hub, 'disk', { host: 'db-1' }, 40 * MIN, 92, 'inc_disk');
   fire(hub, 'offline', { host: 'edge-jk-1' }, 15 * MIN, null, 'inc_offline');
   fire(hub, 'checks', { check: 'API health' }, 25 * MIN, null, 'inc_api');
   hub.events = [
-    event(5, 15 * MIN, 'incident_opened', 'crit', 'edge-jk-1', 'edge-jk-1 is offline'),
-    event(4, 25 * MIN, 'check_state', 'crit', null, 'API health is failing: HTTP 503'),
-    event(3, 42 * MIN, 'incident_opened', 'warn', 'db-1', 'Disk almost full on db-1'),
-    event(2, 25 * HOUR, 'incident_resolved', 'ok', 'web-2', 'CPU busy on web-2 recovered'),
+    event(5, 15 * MIN, 'incident_opened', 'crit', 'edge-jk-1', 'edge-jk-1 stopped reporting'),
+    event(4, 25 * MIN, 'check_state', 'crit', null, 'API health is failing'),
+    event(3, 42 * MIN, 'incident_opened', 'warn', 'db-1', 'db-1 disk at 92%'),
+    event(2, 25 * HOUR, 'incident_resolved', 'ok', 'build-1', 'build-1 disk at 93%'),
     event(1, 5 * DAY, 'host_enrolled', 'info', 'build-1', 'build-1 enrolled'),
   ];
   hub.runs = nightly();

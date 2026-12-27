@@ -12,6 +12,12 @@ export function readAddress(search, hash) {
   return at;
 }
 
+export function resume({ pathname, search, hash }, saved) {
+  if (pathname === '/app.html' || !saved) return readAddress(search, hash);
+  const url = new URL(saved, 'http://play.test');
+  return readAddress(url.search, url.hash);
+}
+
 export function writeAddress(at, search = '', hash = at.hash) {
   const q = new URLSearchParams(search);
   for (const key of KEEP) {

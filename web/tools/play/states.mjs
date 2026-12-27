@@ -103,9 +103,9 @@ export const STATES = {
     warning: { label: 'Warnings', shows: /Warning3/, apply: (hub) => {
       fleet(hub, FLEET());
       const [web1, web2, db] = hub.hosts;
-      warnOn(web1, 'Memory high on web-1').latest.mem_used_pct = 93;
-      warnOn(web2, 'CPU busy on web-2').latest.cpu_pct = 94;
-      warnOn(db, 'Disk almost full on db-1').latest.disk_used_pct = 92;
+      Object.assign(warnOn(web1, 'web-1 has 7% memory available').latest, { mem_used_pct: 93, mem_avail_pct: 7 });
+      warnOn(web2, 'web-2 disk at 91%').latest.disk_used_pct = 91;
+      warnOn(db, 'db-1 disk at 92%').latest.disk_used_pct = 92;
     } },
     down: { label: 'Several down', shows: /Down3/, apply: (hub) => {
       fleet(hub, FLEET());
@@ -113,7 +113,7 @@ export const STATES = {
     } },
     fifty: { label: '50 servers', shows: /app-49/, apply: (hub) => {
       fleet(hub, many(50));
-      warnOn(hub.hosts[4], 'Disk almost full on app-05').latest.disk_used_pct = 91;
+      warnOn(hub.hosts[4], 'app-05 disk at 91%').latest.disk_used_pct = 91;
       silent(hub.hosts[18], 12);
     } },
     long: { label: 'Very long names', shows: /ip-10-120-34-217/, apply: (hub) => {
@@ -135,14 +135,14 @@ export const STATES = {
   },
   host: {
     healthy: { label: 'Healthy', hash: '#/overview/hst_web-1', shows: /All checks passing|Reporting every/, apply: onHost(() => {}) },
-    disk90: { label: 'Disk 92%', hash: '#/overview/hst_web-1', shows: /Disk almost full/, apply: onHost((hub, h) => {
+    disk90: { label: 'Disk 92%', hash: '#/overview/hst_web-1', shows: /web-1 disk at 92%|disk 92%/, apply: onHost((hub, h) => {
       openOn(hub, diskIncident(h.name));
       Object.assign(h.latest, { disk_used_pct: 92, disk_used_bytes: Math.round(h.latest.disk_total_bytes * 0.92) });
       h.latest.disks[0].used_pct = 92;
       chart(hub, 'inc_disk');
     }) },
     diskgone: { label: 'Disk gone', hash: '#/overview/hst_web-1', shows: /no longer reported|not reported/, apply: onHost((hub, h) => {
-      openOn(hub, diskIncident(h.name, { mount: '/data', title: `Disk almost full on ${h.name}`, lede: `The disk mounted at /data on ${h.name} is above 90% used.`, current_value: undefined, current_at: undefined }));
+      openOn(hub, diskIncident(h.name, { mount: '/data', title: `${h.name} disk /data at 92%`, lede: `/data on ${h.name} is above 90% used.`, current_value: undefined, current_at: undefined }));
       hub.events = [{ id: 9, ts: at(-50 * MIN), kind: 'incident_opened', level: 'warn', host: { id: h.id, name: h.name }, text: `/data is no longer reported by ${h.name}` }];
     }) },
     silent: { label: 'Silent', hash: '#/overview/hst_web-1', shows: /Host unreachable/, apply: onHost((hub, h) => { silent(h, 18); openOn(hub, offlineIncident(h.name)); }) },
@@ -165,7 +165,7 @@ export const STATES = {
   },
   incidents: {
     none: { label: 'None', hash: '#/incidents', shows: /Nothing here right now/, apply: (hub) => calm(hub) },
-    new: { label: 'Just opened', hash: inc('disk'), shows: /Disk almost full on db-1/, apply: (hub) => { story(hub, { opened_at: at(-20_000), notify_count: 0 }); } },
+    new: { label: 'Just opened', hash: inc('disk'), shows: /db-1 disk at 92%/, apply: (hub) => { story(hub, { opened_at: at(-20_000), notify_count: 0 }); } },
     acked: { label: 'Acknowledged', hash: inc('disk'), shows: /Grace Hopper/, apply: (hub) => {
       const i = story(hub, { status: 'ack', acked_at: at(-6 * MIN), acked_by: { id: 'usr_2', display_name: 'Grace Hopper' } });
       hub.details[i.id].timeline = [step(i, 2, 6 * MIN, 'acknowledged', 'Acknowledged by Grace Hopper'), step(i, 1, 42 * MIN, 'opened', i.lede)];
@@ -180,20 +180,20 @@ export const STATES = {
     } },
     resolved: { label: 'Recovered', hash: inc('disk'), shows: /Recovered/, apply: (hub) => {
       const i = story(hub, { status: 'resolved', resolved_at: at(-4 * MIN), resolve_reason: 'recovered', current_value: undefined, current_at: undefined });
-      hub.details[i.id].timeline = [step(i, 2, 4 * MIN, 'recovered', 'Back under 85%'), step(i, 1, 42 * MIN, 'opened', i.lede)];
+      hub.details[i.id].timeline = [step(i, 2, 4 * MIN, 'recovered', 'Back under 80%'), step(i, 1, 42 * MIN, 'opened', i.lede)];
     } },
     reopened: { label: 'Opened again', hash: inc('disk'), shows: /again|Reopened/i, apply: (hub) => {
       const i = story(hub, { opened_at: at(-5 * HOUR), reopened_at: at(-9 * MIN), reopened_count: 2 });
-      hub.details[i.id].timeline = [step(i, 3, 9 * MIN, 'reopened', 'Over 90% again'), step(i, 2, 3 * HOUR, 'recovered', 'Back under 85%'), step(i, 1, 5 * HOUR, 'opened', i.lede)];
+      hub.details[i.id].timeline = [step(i, 3, 9 * MIN, 'reopened', 'Over 90% again'), step(i, 2, 3 * HOUR, 'recovered', 'Back under 80%'), step(i, 1, 5 * HOUR, 'opened', i.lede)];
     } },
     flood: { label: '30 at once', hash: '#/incidents', shows: /app-29/, apply: (hub) => {
       fleet(hub, many(30));
       hub.incidents = hub.hosts.map((h, i) => {
         const wake = i % 3 === 0, seen = (i + 1) * MIN;
         if (wake) silent(h, 4 + i);
-        else warnOn(h, `Disk almost full on ${h.name}`).latest.disk_used_pct = 91 + (i % 8);
+        else warnOn(h, `${h.name} disk at ${91 + (i % 8)}%`).latest.disk_used_pct = 91 + (i % 8);
         h.open_incident_count = 1;
-        return (wake ? offlineIncident(h.name, 4 + i) : diskIncident(h.name, { opened_at: at(-seen), observed_value: 91 + (i % 8), current_value: 91 + (i % 8), ...(i % 7 === 1 ? { status: 'ack', acked_at: at(-seen / 2), acked_by: { id: 'usr_2', display_name: 'Grace Hopper' } } : {}) }));
+        return (wake ? offlineIncident(h.name, 4 + i) : diskIncident(h.name, { title: `${h.name} disk at ${91 + (i % 8)}%`, opened_at: at(-seen), observed_value: 91 + (i % 8), current_value: 91 + (i % 8), ...(i % 7 === 1 ? { status: 'ack', acked_at: at(-seen / 2), acked_by: { id: 'usr_2', display_name: 'Grace Hopper' } } : {}) }));
       }).map((made, i) => ({ ...made, id: `inc_${String(i + 1).padStart(2, '0')}` }));
     } },
     checks: { label: 'A check fails', hash: inc('api'), shows: /API health is failing/, apply: (hub) => {
@@ -345,18 +345,18 @@ const joinFirst = (hub) => {
 const addPhone = (hub) => {
   hub.channels = CHANNELS().slice(0, 1);
   const [{ id, name, type }] = hub.channels;
-  hub.rules.forEach((r) => { r.channels = [{ id, name, type }]; });
+  hub.rules.forEach((r) => { r.channels = r.urgency === 'log' ? [] : [{ id, name, type }]; });
   hub.onboarding.channel_tested = true;
 };
 export function alertFirst(hub) {
   if (hub.incidents.length) return;
   const h = first(hub) ?? (joinFirst(hub), first(hub));
-  const made = diskIncident(h.name, { opened_at: at(), observed_value: 93, current_value: 93, urgency: 'wake', severity: 'crit' });
+  const made = diskIncident(h.name, { title: `${h.name} disk at 93%`, opened_at: at(), observed_value: 93, current_value: 93 });
   Object.assign(h.latest, { disk_used_pct: 93 });
   h.latest.disks[0].used_pct = 93;
-  Object.assign(h, { status: 'crit', status_reason: made.title, open_incident_count: 1 });
+  Object.assign(h, { status: 'warn', status_reason: made.title, open_incident_count: 1 });
   chart(hub, made.id, { to: 93 });
-  hub.events.unshift({ id: hub.events.length + 1, ts: at(), kind: 'incident_opened', level: 'crit', host: { id: h.id, name: h.name }, text: made.title });
+  hub.events.unshift({ id: hub.events.length + 1, ts: at(), kind: 'incident_opened', level: 'warn', host: { id: h.id, name: h.name }, text: made.title });
   fire(hub, 'disk', { host: h.name }, 0, 93, made.id);
   hub.open(made);
 }

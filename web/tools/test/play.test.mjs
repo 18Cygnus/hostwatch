@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { bundle, read } from '../bundle.mjs';
-import { attach, build, createClock, readAddress, wire } from '../play/panel.mjs';
+import { attach, build, createClock, readAddress, resume, wire } from '../play/panel.mjs';
 import { serve } from '../play/serve.mjs';
 import { BANNERS, FLOW, STATES } from '../play/states.mjs';
 import { tick } from '../play/world.mjs';
@@ -123,7 +123,7 @@ test('FR_SETUP_06 ARY106 the whole first run works by hand, from the setup code 
   await press(a, '#ch-done');
   await until(() => a.hub.incidents.length === 1, 'the alert arrives', 9000);
   await a.app.go('#/incidents');
-  await a.shows(/Disk almost full on web-1/);
+  await a.shows(/web-1 disk at 93%/);
   await reaches(a, 'ack');
   await press(a, '[data-act=move][data-arg=ack]');
   await reaches(a, 'recover');
@@ -194,7 +194,7 @@ test('AC ARY106 the app cannot take the address away from the playground', async
 });
 
 test('AC ARY106 each step of the first run can be skipped to, and taken back', async (t) => {
-  const looks = { setup: /Set up hostwatch/, login: /Sign in/, host: /No hosts yet/, channel: /web-1/, alert: /web-1/, ack: /Disk almost full on web-1.*Acknowledge/, recover: /Acknowledged by Ada Lovelace/, backup: /web-1/, invite: /You are invited/, done: /web-1/ };
+  const looks = { setup: /Set up hostwatch/, login: /Sign in/, host: /No hosts yet/, channel: /web-1/, alert: /web-1/, ack: /web-1 disk at 93%.*Acknowledge/, recover: /Acknowledged by Ada Lovelace/, backup: /web-1/, invite: /You are invited/, done: /web-1/ };
   for (const [i, step] of FLOW.entries()) {
     await t.test(step.id, async (t) => {
       const a = await play(t, `?step=${step.id}`);
@@ -323,6 +323,15 @@ test('AC ARY106 the data runs by itself and stays near the state it was set to',
   assert.notEqual(web.latest.sampled_at, first);
   assert.ok(new Set(seen).size > 1 && Math.min(...seen) >= start * 0.9 && Math.max(...seen) <= start * 1.1, `${start}: ${Math.min(...seen)} to ${Math.max(...seen)}`);
   await until(() => a.$(`[data-live="h-cpu-hst_web-1"]`)?.textContent === `${web.latest.cpu_pct}%`, 'the screen follows');
+});
+
+test('AC ARY106 a bare address starts at the setup, and a page the app loads itself comes back to the last state', () => {
+  assert.equal(resume({ pathname: '/app.html', search: '', hash: '' }, '/app.html?state=host.paused').step, 'setup');
+  assert.equal(resume({ pathname: '/app.html', search: '', hash: '#/incidents' }, null).step, null);
+  const back = resume({ pathname: '/', search: '', hash: '' }, '/app.html?step=done&conn=stale&later=5#/overview');
+  assert.deepEqual([back.step, back.conn, back.later, back.hash], ['done', 'stale', 5, '#/overview']);
+  assert.equal(resume({ pathname: '/', search: '', hash: '' }, null).step, 'setup');
+  assert.equal(readAddress('?state=overview.one&conn=sideways', '').conn, 'live');
 });
 
 test('AC ARY106 every answer and event of the hub follows the contract', () => {
