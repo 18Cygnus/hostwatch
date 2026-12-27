@@ -203,7 +203,7 @@ function incidentChartHTML(chart, incident, read){
   const xOf = at => Math.min(1, Math.max(0, (at - from) / (last - from)));
   const open = incident.status !== 'resolved', zoneInk = incident.severity === 'crit' ? 'var(--crit)' : 'var(--warn)';
   const levels = percent && threshold != null ? `Alert ${below(incident) ? 'under' : 'above'} ${threshold}%${clear != null && clear !== threshold ? `, clears ${below(incident) ? 'above' : 'below'} ${clear}%` : ''}` : '';
-  const head = html`<div class="row"><h3>${chart.metric_label}</h3><span class="note">${[chart.note, levels].filter(Boolean).join(' · ')}</span></div>`;
+  const head = html`<div class="row"><h3 aria-level="2">${chart.metric_label}</h3><span class="note">${[chart.note, levels].filter(Boolean).join(' · ')}</span></div>`;
   const opened = percent && incident.observed_value != null ? {at: Date.parse(incident.opened_at), value: incident.observed_value, said: 'when opened'} : null;
   const current = percent && open && read.value != null ? {at: read.at, value: read.value, said: hubNow() - read.at > NO_NEWS_MS ? 'last read' : 'now'} : null;
   if (chart.values.filter(fin).length < 2) return html`<div class="chart" data-inc-chart>${head}<p class="mu">Too few results yet to draw a line.</p></div>`;

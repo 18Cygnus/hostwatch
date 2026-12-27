@@ -2,10 +2,10 @@
 const S = {route:'overview', host:null, inc:null, scope:'All', sort:'sev', dir:'asc', tab:'open', checks:{}, range:'24h', q:'', check:null, utab:'all', utype:null, urange:'7d', lq:'', llevel:'all', lrange:'1h'};
 const LAST = {overview:'#/overview', incidents:'#/incidents', uptime:'#/uptime', backups:'#/settings/backups'};
 const PENDING = new Set([
-  'logs',
   'logrule',
 ]);
 const offers = k => !PENDING.has(k) && (!['users', 'hosts', 'hub', 'backups'].includes(k) || CAN_WRITE && !DEMO);
+const later = k => k === 'logs' && !DEMO;
 let DEMO = false, NOTICE = '', CAN_WRITE = true, HUB_VERSION = '', SAMPLE_HOST = 'my-server', RECENT_SPAN = 'latest', ZONE = 'UTC', HOVER = null;
 let saveAlerts = () => {}, resetAlerts = () => {}, aSavedHTML = () => '';
 let APP_T0 = 0, appNow = () => 0, routable = () => true, reconnect = () => {}, pageShown = () => {};

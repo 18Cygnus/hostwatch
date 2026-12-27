@@ -1,7 +1,7 @@
 import { at, maintenance, person, run } from '../test/fakehub.mjs';
 import { CHANNELS, DAY, FLEET, HOUR, MIN, apiIncident, days, diskIncident, failing, fillDisk, fire, log, nightly, offlineIncident, opening, paused, recoveredText, server, silent, tale, unseen, wall, web } from './world.mjs';
 
-export const SCREENS = { setup: 'Setup', login: 'Sign in', invite: 'Invite', link: 'Links', overview: 'Overview', host: 'Host detail', addhost: 'Add host', incidents: 'Incidents', uptime: 'Uptime checks', alerts: 'Alert rules', backups: 'Backups', settings: 'Settings: Account', users: 'Settings: Users', hosts: 'Settings: Hosts', hub: 'Settings: Hub' };
+export const SCREENS = { setup: 'Setup', login: 'Sign in', invite: 'Invite', link: 'Links', overview: 'Overview', host: 'Host detail', addhost: 'Add host', incidents: 'Incidents', uptime: 'Uptime checks', logs: 'Logs', alerts: 'Alert rules', backups: 'Backups', settings: 'Settings: Account', users: 'Settings: Users', hosts: 'Settings: Hosts', hub: 'Settings: Hub' };
 
 const CODE = [['type', '#g-setup_code', 'TEST-CODE-2345'], ['click', '[data-step="1"] [type=submit]']];
 const RECOVERY = [...CODE, ['wait', '[data-step="2"] [type=checkbox]']];
@@ -299,6 +299,9 @@ export const STATES = {
       hub.checks.filter((c) => c.status === 'crit').forEach((c) => failing(c));
       hub.checks.forEach((c) => { hub.history[c.id] = days(c.status === 'crit' ? 'down' : 'ok'); });
     } },
+  },
+  logs: {
+    soon: { label: 'Coming later', hash: '#/logs', shows: /They come in a later version/ },
   },
   alerts: {
     firing: { label: 'Firing', hash: '#/alerts/rul_disk', shows: /Firing/ },

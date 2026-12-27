@@ -308,10 +308,11 @@ test('FR_AUTH_10 U8c the name is saved on its own, a draft is kept, said, and gu
 });
 
 test('FR_USER_03 U8c people have a role, a state and a last sign-in', async (t) => {
-  const a = await open(t, { users: [
+  const noon = Date.parse(new Date().toISOString().slice(0, 10) + 'T03:00:00Z') - Date.now();
+  const a = await open(t, { setup: (hub) => { hub.skew = noon; }, users: [
     person(3, 'Alan Turing', { last_login_at: null }),
     person(4, 'Barbara Liskov', { disabled_at: at(-DAY) }),
-    person(1, 'Ada Lovelace', { role: 'admin' }),
+    person(1, 'Ada Lovelace', { role: 'admin', last_login_at: at(noon - 60000) }),
   ] }, USERS);
   assert.deepEqual(names(a, 'us-people'), ['Ada Lovelace (you)', 'Alan Turing', 'Barbara Liskov']);
   assert.match(rowText(a, 'us-people', 'Ada'), /a@example\.com.*Admin · signed in today at/);

@@ -169,6 +169,7 @@ function logRows(){
   return {rows, count, lines, shown};
 }
 function renderLogs(){
+  if (later('logs')) return html`<div class="empty-page"><div class="empty-card"><div class="ic">${I.logs}</div><h2>Logs <span class="hostchip">Soon</span></h2><p>Logs are not here yet. They come in a later version.</p></div></div>`;
   if (LOG_SPAN[S.lrange] > 3600000) ensureHistory();
   const ax = logAxis(); LH = {ax, bins: logBins(ax)};
   const r = logRows();
