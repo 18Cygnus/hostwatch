@@ -49,6 +49,8 @@ ARY-36, U8b: Settings has sections at `#/settings/<section>`, with a row of pill
 +.hubset .ghost{justify-content:center}.hubset .u-run[aria-busy=true]{color:var(--bg);opacity:.7}.hubset .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}.hub-list{padding-left:18px;line-height:1.6}.m-body>p:not([class]){line-height:1.5}.m-body .m-code{flex:none}
 +@media (max-width:640px){.hub-row{grid-template-columns:minmax(0,1fr) 148px;column-gap:12px}.hub-row.col{grid-template-columns:minmax(0,1fr)}.hub-row .m-num .m-inp{padding-right:66px}.hub-pace .m-num .m-inp{padding-right:30px}}
 ```
+ARY-36, U8d: Settings has Hosts for admins (`js/39-hosts.js`): groups, servers, tags and the Add host commands that still work, with rows like the archives of Backups. Backups has the S3 settings and Test target (`js/38-s3.js`). The prototype has neither. Nothing in them shrinks when pressed, and what a delete takes with it is said before the button that does it. IDs: FR-UI-06, FR-HOST-01, FR-HOST-02, FR-HOST-03, FR-BACKUP-01, FR-BACKUP-05. Its two style lines end the block below.
+
 ARY-36, U8a: the Backups screen (`js/31-backups.js`) is at `#/settings/backups`, for admins, with its own entry under Configure. The prototype has no such screen, so it is built from the Settings page frame, the rows of the Channels tab and the Run now button: nothing in it shrinks when pressed, and the sentence at the top keeps its height while a backup runs. IDs: FR-BACKUP-01, FR-BACKUP-06, FR-BACKUP-09, FR-UI-02, FR-UI-06.
 
 ```diff css/app.css
@@ -59,6 +61,8 @@ ARY-36, U8a: the Backups screen (`js/31-backups.js`) is at `#/settings/backups`,
 +.bk-row>div:last-child{flex-direction:row;justify-content:flex-end;gap:8px}
 +.bk-form{display:flex;flex-direction:column;gap:14px;max-width:520px;margin-top:8px}.bk-form>button{align-self:flex-start}
 +@media (max-width:640px){.bk-row{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}.bk-row>:nth-child(2){grid-area:2/1}.bk-row>:last-child{grid-area:1/2/3/3}}
++.ho .ghost{justify-content:center}.ho .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}.ho-row>div:last-child{flex-direction:row;justify-content:flex-end;gap:8px}.ho .chart-act{margin-top:8px}.s3-seg{align-self:flex-start}
++@media (max-width:640px){.a-mrow.ho-row{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}.ho-row>:nth-child(2){grid-area:2/1}.ho-row>:last-child{grid-area:1/2/3/3}}
 ```
 ARY-91, S6: the foot of the sidebar is tighter around the account name, so a name such as Dimas Pratama is whole; a longer one still ends in an ellipsis and is in the title. The two buttons stay 10 px apart, so neither loses click area. IDs: FR-UI-01.
 
