@@ -23,6 +23,7 @@ function s3Hint(field){
   return lost || s3Moved() ? 'Type it again' : saved ? 'Saved' : '';
 }
 const s3KeyNote = () => OFF.errors.s3_secret_key ? '' : BK.data.settings.s3_needs_reentry ? 'The saved secret key cannot be read any more. Type it again.' : s3Moved() ? 'A new address or bucket needs the secret key again.' : BK.data.settings.s3_secret_set ? 'The saved keys are never shown. Leave both empty to keep them.' : '';
+const S3_TEST_WAIT_MS = 60000;
 const S3_PLACE = ['s3_endpoint', 's3_bucket', 's3_prefix'];
 const s3Leaves = () => BK.data.settings.s3_endpoint && S3_PLACE.some(f => !s3Same(f)) ? 'Copies in the old place stay there, and the hub no longer removes them. They hold password hashes, so delete them yourself.'
   : BK.data.settings.s3_enabled && !s3Value('s3_enabled') ? 'Copies already in S3 stay there until you delete them.' : '';
@@ -130,7 +131,7 @@ async function testS3(){
   Object.assign(OFF, {errors: {}, result: null, testing: true, asked});
   render();
   try {
-    const result = await STORE.request('POST', '/backups/test-target', {target: 's3', s3: draft});
+    const result = await STORE.request('POST', '/backups/test-target', {target: 's3', s3: draft}, undefined, S3_TEST_WAIT_MS);
     if (OFF.asked === asked) OFF.result = result;
     STORE.pull(['all']);
   } catch (error) { if (OFF.asked === asked) s3Refused(error, 'S3 not tested.'); }

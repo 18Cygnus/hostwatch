@@ -747,3 +747,14 @@ test('FR_HOST_01 U8d_H14 a dialog names a few servers and checks and counts the 
   await a.ready();
   assert.match(a.said(), /It is taken off 30 servers: app-0, app-1, app-2, app-3, app-4 and 25 more/);
 });
+
+test('FR_BACKUP_05 U8d_V1 the page waits longer for a test than the hub may take over it', async (t) => {
+  const seconds = (file, pattern) => Number(pattern.exec(readFileSync(path.join(root, file), 'utf8'))[1]);
+  const probe = seconds('internal/backup/remote.go', /probeBudget = (\d+) \* time\.Second/);
+  const resolve = seconds('internal/api/channels.go', /resolveTimeout = (\d+) \* time\.Second/);
+  const a = await s3(t, on);
+  a.app.run('const sent = STORE.request; STORE.request = (...ask) => { window.waited = ask[4]; return sent(...ask); };');
+  await a.press('[data-act=s3test]');
+  await until(() => /The test passed/.test(a.text('#s3-result')), 'the answer');
+  assert.ok(a.app.window.waited > (resolve + probe + probe / 2) * 1000, String(a.app.window.waited));
+});
