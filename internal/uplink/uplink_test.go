@@ -713,3 +713,19 @@ func TestFR_ALERT_05_ARY110_R1_AServerWithTwoAddressesIsNotItsOwnWitness(t *test
 		}
 	})
 }
+
+func TestFR_CHECK_12_ARY110_R4_NamesOfOneDomainDoNotVouchForEachOther(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.names["ntfy.mine.test"] = "203.0.113.2"
+		r.wire.witnesses = []Witness{{"ntfy.mine.test", "443", true}, {"203.0.113.9", "80", false}}
+		r.learn(t.Context())
+		r.up(other)
+		if r.fails("app.mine.test", true) {
+			t.Error("the DNS of one domain is down and the hub calls itself offline")
+		}
+		later()
+		if !r.fails("app.theirs.test", true) {
+			t.Error("another domain is judged by it")
+		}
+	})
+}
