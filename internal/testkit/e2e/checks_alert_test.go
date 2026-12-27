@@ -145,6 +145,18 @@ func TestFR_ALERT_04_FR_CHECK_10_FR_INC_08_L2_ARealHubFollowsItsCheckThroughOuta
 	if got, want := reach("C").ended, second(true, on); got != want {
 		t.Fatal("resolved at", got, "but the second success was at", want)
 	}
+	var history []string
+	for _, item := range b.want(200, "GET", "/api/v1/events", "").list("items") {
+		line := item.(map[string]any)
+		if incident, _ := line["incident_id"].(string); incident != "" {
+			history = append(history, line["text"].(string))
+		} else {
+			history = append(history, line["text"].(string)+", of no incident")
+		}
+	}
+	if want := []string{"web recovered", "web is failing: the connection was refused"}; !slices.Equal(history, want) {
+		t.Fatalf("one line for the failure and one for the recovery, got %q", history)
+	}
 
 	service.Close()
 	reach("CO")
@@ -177,7 +189,7 @@ func TestFR_ALERT_04_FR_CHECK_10_FR_INC_08_L2_ARealHubFollowsItsCheckThroughOuta
 	restart("recovered check_paused recovered check_deleted")
 	stays("CCCC")
 	w.kill()
-	if got := w.database(true, "SELECT sum(kind = 'incident_opened'), sum(kind = 'incident_resolved') FROM hub_events"); got != "4|4" {
+	if got := w.database(true, "SELECT sum(kind = 'incident_opened'), sum(kind = 'incident_resolved') FROM hub_events"); got != "1|2" {
 		t.Fatal("events", got)
 	}
 	w.intact()

@@ -561,6 +561,7 @@ func (e *Engine) touch(ruleID string) {
 type logged struct {
 	kind, level, text string
 	incident          storeconfig.IncidentRef
+	checkSaid         string
 }
 
 func (e *Engine) Closed(ctx context.Context, closed []storeconfig.IncidentRef) {
@@ -568,11 +569,15 @@ func (e *Engine) Closed(ctx context.Context, closed []storeconfig.IncidentRef) {
 	for _, i := range closed {
 		e.touch(i.RuleID)
 		e.Changed("resolved", "resolved", i)
-		kind := "incident_resolved"
-		if i.Kind == string(HostOffline) && i.Reason == "recovered" {
-			kind = "host_online"
+		line := logged{kind: "incident_resolved", level: "ok", text: "Resolved: " + i.Title, incident: i}
+		switch {
+		case i.Reason != "recovered":
+		case i.Kind == string(HostOffline):
+			line.kind = "host_online"
+		case i.Kind == string(CheckFailing):
+			line.checkSaid = "ok"
 		}
-		lines = append(lines, logged{kind, "ok", "Resolved: " + i.Title, i})
+		lines = append(lines, line)
 	}
 	e.record(ctx, lines)
 	e.Notify()
@@ -581,11 +586,14 @@ func (e *Engine) Closed(ctx context.Context, closed []storeconfig.IncidentRef) {
 func (e *Engine) opened(ctx context.Context, i storeconfig.IncidentRef) {
 	e.touch(i.RuleID)
 	e.Changed("opened", "open", i)
-	kind := "incident_opened"
-	if i.Kind == string(HostOffline) {
-		kind = "host_offline"
+	line := logged{kind: "incident_opened", level: i.Severity, text: i.Title, incident: i}
+	switch i.Kind {
+	case string(HostOffline):
+		line.kind = "host_offline"
+	case string(CheckFailing):
+		line.checkSaid = "crit"
 	}
-	e.record(ctx, []logged{{kind, i.Severity, i.Title, i}})
+	e.record(ctx, []logged{line})
 	e.Notify()
 }
 
@@ -596,7 +604,7 @@ func (e *Engine) Changed(change, status string, i storeconfig.IncidentRef) {
 func (e *Engine) Reopened(ctx context.Context, i storeconfig.IncidentRef) {
 	e.touch(i.RuleID)
 	e.Changed("reopened", "open", i)
-	e.record(ctx, []logged{{"incident_opened", i.Severity, "Reopened: " + i.Title, i}})
+	e.record(ctx, []logged{{kind: "incident_opened", level: i.Severity, text: "Reopened: " + i.Title, incident: i}})
 }
 
 func (e *Engine) record(ctx context.Context, lines []logged) {
@@ -607,6 +615,15 @@ func (e *Engine) record(ctx context.Context, lines []logged) {
 	if err := e.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
 		for _, l := range lines {
 			i := l.incident
+			if l.checkSaid != "" {
+				joined, err := storemetrics.JoinCheckEvent(ctx, tx, i.CheckID, i.ID, l.checkSaid)
+				if err != nil {
+					return err
+				}
+				if joined {
+					continue
+				}
+			}
 			if err := storemetrics.AlertEvent(ctx, tx, l.kind, l.level, i.HostID, i.CheckID, i.ID, l.text, e.clock.Now().Unix()); err != nil {
 				return err
 			}
