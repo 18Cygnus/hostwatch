@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
@@ -67,5 +68,19 @@ func TestFR_AUTH_08_S4_01_ADemotedAdminStillChangesWhatAViewerMay(t *testing.T) 
 	rec := w.call(t, "/api/v1/me/tokens", request{method: "POST", url: "/api/v1/me/tokens", body: `{"name":"late","scope":"write"}`, as: admin})
 	if rec.Code != 403 || code(rec) != "scope_exceeds_role" || len(w.strings(t, "SELECT id FROM api_tokens")) != 0 {
 		t.Fatal(rec.Code, rec.Body)
+	}
+}
+
+func TestFR_AUTH_03_3_S4_03_AnIdleStreamNoticesByItselfWithinASecond(t *testing.T) {
+	w := newHubWorld(t)
+	admin, _ := w.people(t)
+	srv := w.listen(t)
+	r := subscribe(t, srv.Client(), srv.URL, admin, "")
+	r.opened(t)
+	time.Sleep(2200 * time.Millisecond)
+	w.exec(t, "UPDATE sessions SET revoked_at = 1, revoked_reason = 'password_change'")
+	start := time.Now()
+	if frame := r.next(t); frame.event != "bye" || time.Since(start) > time.Second {
+		t.Fatal(frame.event, time.Since(start))
 	}
 }
