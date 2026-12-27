@@ -419,6 +419,10 @@ The name of the disk or server gives way with an ellipsis and is whole in its ti
 
 The sentence under the dates of a one-off window keeps two lines of room up to 640 px, so the fields below do not move while a date or a time is being written. It describes both date fields to a screen reader, and names the year of a date more than 183 days away. IDs: FR-ALERT-09, FR-UI-08.
 
+## A comma and one mark on an incident
+
+What holds now follows the title after a comma, as in `edge-sg-02 stopped reporting, silent for 5 min`. A metric title needs none, as in `worker-queue CPU at 91% when it opened, now 91%`. It was a middle dot, which could start the second line. The words after the title are one inline block, so they move to the next line whole and wrap inside only when they are wider than the line (`css/app.css`). The chart leaves out the mark of the opening while it prints the same number as the mark of now and stands beside it. Two numbers at one height stand above and below their dots until the marks are 30 % of the chart apart, up from 14 %, so they do not cover each other at 390 px. IDs: FR-INC-05, FR-UI-08.
+
 ## New files
 
 | File | What it is | IDs |

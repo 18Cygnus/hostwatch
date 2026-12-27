@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Incidents read cleaner.** In the list, what holds now follows the title after a comma, as in `edge-sg-02 stopped reporting, silent for 5 min`, and goes to the next line in one piece. Right after an alert opens, its chart shows one number instead of the same number twice.
 - **Small screen fixes.** A heartbeat in trouble stays in sight on a phone and in a narrow window, a long disk name no longer hides the state in the history of a rule, a stale backup whose last run failed is one banner, maintenance windows and mutes are counted apart, forms list servers by name, and a one-off maintenance window says its dates in words.
 - The event list says why a check fails in words, such as `Billing API is failing: unexpected status 503`, and a server that goes silent or comes back is one line there instead of two. Lines written before the update stay as they are.
 
