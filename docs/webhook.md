@@ -15,7 +15,7 @@ A webhook channel with format `json` sends each message as one HTTP `POST` to yo
 |---|---|
 | `event` | Why the message was sent. See the list below. |
 | `urgency` | `wake` or `today`: the urgency of the alert rule. A `resolved` message keeps it, so do not page anyone for it. A `test` message has `wake` when a rule that wakes you uses the channel. |
-| `title` | One line, at most 120 characters. The title of a certificate alert can change while the alert is open, and a `repeat`, a `mute_expired` and a `digest` title a CPU, disk or memory alert with the value now, or with none when the hub has none. So do not match messages by it. Match them by the incident link: the `link` of the entry in `alerts`, or the message's `link` when the entry has none. A hub with no public URL sends neither. |
+| `title` | One line, at most 120 characters. The title of a certificate alert can change while the alert is open, and a `repeat`, a `mute_expired` and a `digest` title a CPU, disk or memory alert with the value now, or with none when the hub has none. So do not match messages by it. Match them by the incident link: the `link` of the entry in `alerts`, or the message's `link` when the entry has none. A hub with no public URL sends neither. The title of a disk alert names the mount, as in `web disk /data at 96%`; one without a mount is about `/`. |
 | `maintenance` | `true` when a `mute_expired` message ends a maintenance window, not a mute. |
 | `link` | A page of your hub. Left out when the hub has no public URL. |
 | `note` | A sentence about the whole message, left out otherwise. It reads `All checks are failing. The hub's own connection may be down.` when a `firing` message holds three or more failing checks and no active check passed its last cycle. |

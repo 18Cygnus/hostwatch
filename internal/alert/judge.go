@@ -546,7 +546,7 @@ func (p *pass) active(key string) bool {
 func (e *Engine) restate(p *pass, key pairKey, s subject, m *pair, i readmodel.EngineIncident) error {
 	m.gone.mark(s.disk == nil && s.host.Latest != nil && e.online(s.host, p.now), p.now)
 	gone := strings.HasSuffix(i.Lede, storeconfig.RemovedOnPurpose)
-	lede, line := "", s.mount+" on "+s.name()
+	lede, line := "", diskCalled(s.mount)+" on "+s.name()
 	switch {
 	case s.disk != nil && gone:
 		line += " is reported again."
