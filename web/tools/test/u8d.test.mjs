@@ -806,3 +806,12 @@ test('FR_BACKUP_01 U8d_V5 clearing the address and switching off takes S3 off th
   assert.deepEqual(a.patches()[0], { s3_enabled: false, s3_endpoint: null, s3_bucket: null, s3_access_key: null, s3_secret_key: null });
   await until(() => /Saved/.test(a.toasts()), 'said');
 });
+
+test('FR_BACKUP_01 U8d_V6 a secret pasted with a space at its end is sent without it', async (t) => {
+  const a = await s3(t, on);
+  a.put('s3_secret_key', ' TESTSECRETTESTSECRET ');
+  await a.saveS3();
+  await until(() => a.patches().length, 'saved');
+  assert.deepEqual(a.patches()[0], { s3_secret_key: 'TESTSECRETTESTSECRET' });
+  await until(() => a.$('#s3-s3_secret_key').value === '', 'cleared');
+});

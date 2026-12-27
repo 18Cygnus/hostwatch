@@ -7,7 +7,7 @@ const s3Stored = field => field === 's3_path_style' && !BK.data.settings.s3_endp
 const s3Shown = field => field in OFF.draft ? OFF.draft[field] : s3Stored(field);
 const s3Value = field => {
   const value = s3Shown(field);
-  return typeof value === 'string' && field !== 's3_secret_key' ? value.trim() : value;
+  return typeof value === 'string' ? value.trim() : value;
 };
 const s3Same = field => s3Value(field) === s3Stored(field);
 const s3Dirty = () => Object.keys(OFF.draft).some(field => !s3Same(field));
