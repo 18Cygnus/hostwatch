@@ -655,3 +655,14 @@ func TestFR_HUB_05_ARY110_R5_StoppingTheHubIsNoOutage(t *testing.T) {
 		})
 	}
 }
+
+func TestFR_CHECK_12_ARY110_R8_ALocalNameWithoutDNSIsJudged(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.up()
+		for _, name := range []string{"nas.lan", "printer", "pi.home.arpa"} {
+			if r.fails(name, true) {
+				t.Errorf("%s excused", name)
+			}
+		}
+	})
+}

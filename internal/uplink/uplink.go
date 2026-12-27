@@ -127,6 +127,9 @@ func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) bool {
 	if over || u.ctx.Err() != nil {
 		return over
 	}
+	if lookup && !u.Outside(host) {
+		return false
+	}
 	var ips []netip.Addr
 	if ip, err := netip.ParseAddr(host); err == nil {
 		ips = []netip.Addr{ip}
