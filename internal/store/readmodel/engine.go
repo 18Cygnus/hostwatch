@@ -1,9 +1,11 @@
 package readmodel
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json/v2"
+	"strconv"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -31,6 +33,27 @@ type EngineCheck struct {
 	CertDays                  *int
 	CertNotAfter              *int64
 	FailingSince              int64
+}
+
+var reasons = map[string]string{
+	"timeout":      "no answer in time",
+	"dns":          "the name was not found",
+	"refused":      "the connection was refused",
+	"unreachable":  "the address could not be reached",
+	"tls":          "the secure connection failed",
+	"cert_expired": "the certificate has expired",
+	"status":       "unexpected status",
+	"keyword":      "the keyword was not in the page",
+	"blocked":      "the hub does not connect to this address",
+	"internal":     "the hub could not run the check",
+}
+
+func Reason(code string, status int) string {
+	why := cmp.Or(reasons[code], "it failed")
+	if code == "status" && status > 0 {
+		why += " " + strconv.Itoa(status)
+	}
+	return why
 }
 
 type EngineIncident struct {

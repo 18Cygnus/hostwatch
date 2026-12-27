@@ -97,7 +97,7 @@ func (s *Scheduler) record(ctx context.Context, job storeconfig.Check, r Result,
 		if last, err = storemetrics.Results(ctx, tx, job.ID, storemetrics.ResultFilter{Before: now.Unix() + 1, Limit: 1}); err != nil {
 			return err
 		}
-		level, text := change(before, state, current.Name)
+		level, text := change(before, state, r.StatusCode, current.Name)
 		if level == "" {
 			return nil
 		}
@@ -154,11 +154,11 @@ func observe(ctx context.Context, tx *sqlitex.Tx, state *storemetrics.CheckState
 	return err
 }
 
-func change(before string, after storemetrics.CheckState, name string) (level, text string) {
+func change(before string, after storemetrics.CheckState, status int, name string) (level, text string) {
 	switch {
 	case after.State == before:
 	case after.State == crit:
-		return crit, name + " is failing: " + after.LastError
+		return crit, name + " is failing: " + readmodel.Reason(after.LastError, status)
 	case after.State == warn:
 		return warn, name + " is slow"
 	case after.State == ok && before != unknown:

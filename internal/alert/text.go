@@ -55,24 +55,8 @@ func shortDuration(d time.Duration) string {
 	return strings.Join(parts, " ")
 }
 
-var reasons = map[string]string{
-	"timeout":      "no answer in time",
-	"dns":          "the name was not found",
-	"refused":      "the connection was refused",
-	"unreachable":  "the address could not be reached",
-	"tls":          "the secure connection failed",
-	"cert_expired": "the certificate has expired",
-	"status":       "unexpected status",
-	"keyword":      "the keyword was not in the page",
-	"blocked":      "the hub does not connect to this address",
-	"internal":     "the hub could not run the check",
-}
-
 func failure(c *readmodel.EngineCheck) string {
-	why := cmp.Or(reasons[c.Error], "it failed")
-	if c.StatusCode > 0 {
-		why += " " + strconv.Itoa(c.StatusCode)
-	}
+	why := readmodel.Reason(c.Error, c.StatusCode)
 	counted := "checks"
 	if c.Failures == 1 {
 		counted = "check"

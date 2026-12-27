@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -417,7 +419,7 @@ func TestFR_CHECK_06_1_2_3_C2_05_RetriesStateAndCounters(t *testing.T) {
 		t.Fatal(*s.LastFailAt-since, *s.LastOKAt, *s.LastResultAt, *s.LastLatencyMS)
 	}
 	if got := w.rows("SELECT level || ' ' || text FROM hub_events ORDER BY id"); !slices.Equal(got,
-		[]string{"crit check 1 is failing: timeout", "ok check 1 recovered"}) {
+		[]string{"crit check 1 is failing: no answer in time", "ok check 1 recovered"}) {
 		t.Fatal(got)
 	}
 }
@@ -440,7 +442,7 @@ func TestFR_CHECK_06_4_ThreeSlowCyclesAreAWarnAndNotFailing(t *testing.T) {
 		t.Fatal(got)
 	}
 	if got := w.rows("SELECT level || ' ' || text FROM hub_events ORDER BY id"); !slices.Equal(got, []string{"warn check 1 is slow",
-		"ok check 1 recovered", "crit check 1 is failing: refused", "ok check 1 recovered", "warn check 1 is slow"}) {
+		"ok check 1 recovered", "crit check 1 is failing: the connection was refused", "ok check 1 recovered", "warn check 1 is slow"}) {
 		t.Fatal(got)
 	}
 }
@@ -1114,5 +1116,44 @@ func TestFR_CHECK_11_TheExpiryDateMovesWithTheDaysOfTheSameCertificate(t *testin
 	}
 	if s := w.state(id); s.TLSDaysLeft != nil || s.TLSNotAfter != nil {
 		t.Fatalf("a changed check kept the old certificate: %v %v", s.TLSDaysLeft, s.TLSNotAfter)
+	}
+}
+
+func TestFR_CHECK_06_FR_HUB_07_TheHistorySaysWhyInWords(t *testing.T) {
+	source, err := os.ReadFile("check.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := map[Code]struct {
+		status int
+		want   string
+	}{
+		Timeout:     {0, "no answer in time"},
+		DNS:         {0, "the name was not found"},
+		Refused:     {0, "the connection was refused"},
+		Unreachable: {0, "the address could not be reached"},
+		TLS:         {0, "the secure connection failed"},
+		CertExpired: {0, "the certificate has expired"},
+		Status:      {503, "unexpected status 503"},
+		Keyword:     {200, "the keyword was not in the page"},
+		Blocked:     {302, "the hub does not connect to this address"},
+		Internal:    {0, "the hub could not run the check"},
+	}
+	for _, m := range regexp.MustCompile(`Code = "(\w+)"`).FindAllStringSubmatch(string(source), -1) {
+		code := Code(m[1])
+		if _, listed := said[code]; !listed && code != ICMPNotPermitted && code != HubOffline {
+			t.Error("no sentence is expected for", code)
+		}
+	}
+	for code, c := range said {
+		w := newSched(t, 4)
+		w.add(1, func(job *storeconfig.Check) {
+			job.Type, job.Target, job.Retries = "http", "http://admin:hunter2@10.1.2.3:8443/health?token=hwe_TESTTESTTEST", 0
+		})
+		w.probing(func(Spec) Result { return Result{Error: code, StatusCode: c.status} })
+		w.turn()
+		if got := w.rows("SELECT text FROM hub_events"); !slices.Equal(got, []string{"check 1 is failing: " + c.want}) {
+			t.Error(code, got)
+		}
 	}
 }
