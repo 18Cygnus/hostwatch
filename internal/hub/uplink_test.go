@@ -968,7 +968,9 @@ func TestFR_HUB_05_ARY110_C11_R7_OnlyAnAddressThatHasAnsweredIsAWitness(t *testi
 				t.Fatal(err)
 			}
 			for _, w := range list {
-				out = append(out, w.Host)
+				if w.Port != "" {
+					out = append(out, w.Host)
+				}
 			}
 			slices.Sort(out)
 			return out

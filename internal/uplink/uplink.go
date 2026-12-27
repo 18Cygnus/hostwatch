@@ -29,6 +29,7 @@ const (
 	writeWait  = 5 * time.Second
 	doubtAfter = 2 * time.Minute
 	remembered = 24 * time.Hour
+	proofAge   = 15 * time.Minute
 	most       = 8
 )
 
@@ -94,7 +95,7 @@ type Uplink struct {
 	asked         map[netip.Addr]bool
 	down, byName  bool
 	cutAt, backAt time.Duration
-	toldAt        time.Duration
+	toldAt, lead  time.Duration
 	gaps          []gap
 }
 
@@ -472,7 +473,28 @@ func (u *Uplink) attempt(address string, after time.Duration) *attempt {
 	return a
 }
 
+func (u *Uplink) aliveBefore(began time.Duration) time.Duration {
+	all, err := u.Witnesses(u.ctx)
+	if err != nil {
+		return 0
+	}
+	at := u.Clock.Now().Add(began - u.Timers.Elapsed())
+	var last int64
+	for _, w := range all {
+		if w.Answered > last && w.Answered <= at.Unix() {
+			if ips, _ := u.addresses(w.Host); len(ips) > 0 && !slices.ContainsFunc(ips, func(a netip.Addr) bool { return !netguard.Public(a) }) {
+				last = w.Answered
+			}
+		}
+	}
+	if before := at.Sub(time.Unix(last, 0)); before < proofAge {
+		return before
+	}
+	return 0
+}
+
 func (u *Uplink) cut(began time.Duration, byName bool) {
+	alive := u.aliveBefore(began)
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.ctx.Err() != nil {
@@ -486,7 +508,11 @@ func (u *Uplink) cut(began time.Duration, byName bool) {
 		return
 	}
 	u.down, u.byName, u.cutAt, u.toldAt = true, byName, began, u.Timers.Elapsed()
-	at := u.Clock.Now().Add(began - u.Timers.Elapsed()).Unix()
+	u.lead = alive
+	if u.backAt > 0 {
+		u.lead = min(u.lead, max(0, began-u.backAt))
+	}
+	at := u.Clock.Now().Add(began - u.lead - u.Timers.Elapsed()).Unix()
 	u.record("warn", "hub_offline", at, func(o *storemetrics.Outage) string {
 		if o.Times == 0 {
 			o.Since = at
@@ -506,7 +532,7 @@ func (u *Uplink) restore(byName bool) {
 	u.backAt = u.Timers.Elapsed()
 	clear(u.tried)
 	u.gaps = append(slices.DeleteFunc(u.gaps, func(g gap) bool { return u.backAt-g.to > remembered }), gap{u.cutAt, u.backAt})
-	lasted, back := max(0, u.backAt-u.cutAt).Truncate(time.Second), u.Clock.Now()
+	lasted, back := max(0, u.backAt-u.cutAt+u.lead).Truncate(time.Second), u.Clock.Now()
 	u.record("ok", "hub_online", back.Unix(), func(o *storemetrics.Outage) string {
 		seconds := int64(lasted / time.Second)
 		if o.Times == 1 {

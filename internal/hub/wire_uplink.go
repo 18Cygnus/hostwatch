@@ -53,11 +53,15 @@ func witnesses(db *sqlitex.DB, key secrets.Key) func(context.Context) ([]uplink.
 		var called int64
 		var failure string
 		var states map[string]storemetrics.CheckState
+		var reported map[string]int64
 		if err := db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
 			if called, failure, err = storemetrics.HeartbeatAnswered(ctx, tx); err != nil {
 				return err
 			}
-			states, err = storemetrics.CheckStates(ctx, tx, "")
+			if states, err = storemetrics.CheckStates(ctx, tx, ""); err != nil {
+				return err
+			}
+			reported, err = storemetrics.ReportedFrom(ctx, tx)
 			return err
 		}); err != nil {
 			return nil, err
@@ -92,6 +96,9 @@ func witnesses(db *sqlitex.DB, key secrets.Key) func(context.Context) ([]uplink.
 			if s := states[c.ID]; c.PausedAt == nil && s.LastOKAt != nil {
 				add(c.Target, false, s.Failures > 0, *s.LastOKAt)
 			}
+		}
+		for address, at := range reported {
+			out = append(out, uplink.Witness{Host: address, Answered: at})
 		}
 		return out, nil
 	}

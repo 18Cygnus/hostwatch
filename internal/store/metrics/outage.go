@@ -87,6 +87,24 @@ func HeartbeatAnswered(ctx context.Context, tx *sqlitex.Tx) (at int64, failure s
 		coalesce((SELECT value FROM metrics_meta WHERE key = 'heartbeat.last_error'), '')`).Scan(&at, &failure)
 }
 
+func ReportedFrom(ctx context.Context, tx *sqlitex.Tx) (map[string]int64, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT last_remote_ip, max(last_seen_at) FROM host_presence WHERE last_remote_ip IS NOT NULL GROUP BY 1")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int64{}
+	for rows.Next() {
+		var address string
+		var at int64
+		if err := rows.Scan(&address, &at); err != nil {
+			return nil, err
+		}
+		out[address] = at
+	}
+	return out, rows.Err()
+}
+
 func HubEvent(ctx context.Context, tx *sqlitex.Tx, kind, level, text string, at int64) error {
 	_, err := tx.ExecContext(ctx, "INSERT INTO hub_events (ts, kind, level, text) VALUES (?, ?, ?, ?)", at, kind, level, text)
 	return err

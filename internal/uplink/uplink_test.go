@@ -1019,3 +1019,58 @@ func TestFR_CHECK_06_ARY110_V3_AFailureTheLimitKeptFromAskingIsExcusedWhileOffli
 		}
 	})
 }
+
+func TestFR_HUB_05_ARY110_V6_TheOutageIsToldFromTheLastProofOfLife(t *testing.T) {
+	for name, c := range map[string]struct {
+		proof Witness
+		ago   time.Duration
+		want  time.Duration
+	}{
+		"a check":                     {Witness{"203.0.113.9", "80", false, false, 0}, 40 * time.Second, 40 * time.Second},
+		"a server that reported":      {Witness{"198.51.100.7", "", false, false, 0}, 12 * time.Second, 12 * time.Second},
+		"a server on the LAN":         {Witness{"10.0.0.7", "", false, false, 0}, 12 * time.Second, 0},
+		"a tailnet server":            {Witness{"100.64.0.7", "", false, false, 0}, 12 * time.Second, 0},
+		"a proof far too old to mean": {Witness{"198.51.100.7", "", false, false, 0}, proofAge + time.Second, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T, r *rig) {
+				time.Sleep(time.Hour)
+				proof := c.proof
+				proof.Answered = time.Now().Add(-c.ago).Unix()
+				r.wire.witnesses = append(r.wire.witnesses, proof)
+				r.up()
+				detected := time.Now().Unix()
+				r.fails("198.51.100.1", false)
+				o := r.outage()
+				if got := time.Duration(detected-o.Cut) * time.Second; got != c.want || o.Since != o.Cut {
+					t.Fatalf("told from %s before, want %s", got, c.want)
+				}
+				time.Sleep(5 * time.Minute)
+				r.up(beat)
+				r.tick(t.Context())
+				if o = r.outage(); time.Duration(o.Seconds)*time.Second < 5*time.Minute+c.want || o.Since != o.Back-o.Seconds {
+					t.Errorf("record %+v", o)
+				}
+			})
+		})
+	}
+}
+
+func TestFR_HUB_05_ARY110_V6_AProofFromBeforeTheLastOutageIsNotCountedTwice(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.witnesses = append(r.wire.witnesses, Witness{"198.51.100.7", "", false, false, time.Now().Unix()})
+		time.Sleep(time.Minute)
+		r.up()
+		r.fails("198.51.100.1", false)
+		time.Sleep(time.Minute)
+		r.up(beat)
+		r.tick(t.Context())
+		restored := time.Now().Unix()
+		time.Sleep(30 * time.Second)
+		r.up()
+		r.fails("198.51.100.1", false)
+		if o := r.outage(); o.Cut < restored {
+			t.Errorf("record %+v, the line was back at %d", o, restored)
+		}
+	})
+}
