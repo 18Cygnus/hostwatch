@@ -775,7 +775,9 @@ test('FR_INC_05 U4_4 the chart of an incident from days ago names the day it sta
   const chart = { metric_label: 'CPU %', note: null, threshold: 85, breached_at: new Date(from + 3 * 3600e3).toISOString(), from: new Date(from).toISOString(), to: new Date(from + 72 * 300e3).toISOString(), step_seconds: 300, buckets: values.map((_, i) => new Date(from + i * 300e3).toISOString()), values };
   const a = await open(t, { incidents: [incident('old', { metric_key: 'cpu' })], details: { inc_old: { chart } } });
   await a.story('old title');
-  const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tokyo', day: 'numeric', month: 'short' }).format(from);
+  const inHubZone = (at, parts) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tokyo', ...parts }).format(at);
+  const year = (at) => inHubZone(at, { year: 'numeric' });
+  const day = inHubZone(from, { day: 'numeric', month: 'short', ...(year(from) === year(Date.now()) ? {} : { year: 'numeric' }) });
   const ticks = a.all('.story .chart .xaxis span').map((s) => s.textContent);
   assert.match(ticks[0], new RegExp(`^${day}, \\d\\d:\\d\\d$`));
   assert.match(ticks[4], /^\d\d:\d\d$/);
