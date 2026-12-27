@@ -487,13 +487,13 @@ test('FR_HUB_07 ARY108 a page asks for each part once, and only after the stream
   assert.equal(asked(seen, '/hub/status'), 2, 'a later hello is a new connection, and everything is read again');
 });
 
-test('FR_HUB_07 ARY108 the data waits for the greeting no longer than a second, and a greeting that comes later reads it again', async (t) => {
+test('FR_HUB_07 ARY108 the data waits for the greeting no longer than a tenth of a second, and a greeting that comes later reads it again', async (t) => {
   const { made, seen, tick } = store(t);
   seen.opens = 1;
   const loading = made.load();
   await settle();
   assert.equal(asked(seen, '/hub/status'), 0);
-  await tick(999);
+  await tick(99);
   assert.equal(asked(seen, '/hub/status'), 0);
   await tick(1);
   await loading;
@@ -571,13 +571,35 @@ test('FR_HUB_07 O3 ARY108 a browser with no connection left for the data gives u
   const loading = made.load();
   await settle();
   assert.equal(asked(seen, '/hub/status'), 1);
-  await tick(1999);
+  await tick(499);
   assert.deepEqual([seen.opens, seen.stops], [1, 0]);
   await tick(1);
   assert.deepEqual([seen.opens, seen.stops], [1, 1]);
   free();
   await loading;
   assert.deepEqual([made.state.phase, made.state.connection, seen.opens], ['ready', 'loading', 2]);
+});
+
+test('FR_HUB_07 ARY108 the stream is asked for together with who is signed in, and a greeting that comes while the data is on its way makes nobody wait for a second round', async (t) => {
+  let known, free;
+  const hub = { hang: new Promise((resolve) => { known = resolve; }) };
+  const { made, seen, tick } = store(t, hub);
+  hub.crowded = new Promise((resolve) => { free = resolve; });
+  seen.opens = 1;
+  const loading = made.load();
+  assert.deepEqual([seen.asked, seen.opens], [1, 2]);
+  known();
+  await settle();
+  await tick(100);
+  assert.equal(asked(seen, '/hub/status'), 1);
+  seen.stream.onFrame({ event: 'hello', data: '{}', id: '0' });
+  await settle();
+  assert.equal(asked(seen, '/hub/status'), 1);
+  free();
+  await loading;
+  assert.deepEqual([asked(seen, '/hub/status'), made.state.phase], [1, 'ready'], 'shown after one round');
+  await settle();
+  assert.equal(asked(seen, '/hub/status'), 2, 'what the page may have missed is read behind it');
 });
 
 test('FR_HUB_07 ARY108 a slow hub that has answered one part keeps the stream', async (t) => {
@@ -733,9 +755,24 @@ test('FR_UI_03 O3 a tab whose first load ends after it was put away opens no str
   await tick(60_000);
   release();
   await first;
-  assert.deepEqual([made.state.phase, seen.opens], ['ready', 0]);
+  assert.deepEqual([made.state.phase, seen.opens, seen.stops], ['ready', 1, 1]);
   made.visibility(false);
-  assert.equal(seen.opens, 1);
+  assert.equal(seen.opens, 2);
+});
+
+test('FR_UI_03 O3 ARY108 a tab put away and seen again before its first load ends has a stream', async (t) => {
+  let release;
+  const hub = { hang: new Promise((resolve) => { release = resolve; }) };
+  const { made, seen, tick } = store(t, hub);
+  made.visibility(true);
+  const first = made.load();
+  await tick(60_000);
+  made.visibility(false);
+  release();
+  await settle();
+  await tick(100);
+  await first;
+  assert.deepEqual([made.state.phase, seen.opens, seen.stops], ['ready', 2, 1]);
 });
 
 test('FR_AUTH_02 O3 a tab put away for days still asks every half hour, so the session stays', async (t) => {
