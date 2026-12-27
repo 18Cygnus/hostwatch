@@ -70,8 +70,7 @@ const (
 
 type Uplink struct {
 	Options
-	ctx  context.Context
-	work sync.WaitGroup
+	ctx context.Context
 
 	mu                    sync.Mutex
 	known                 map[string][]netip.Addr
@@ -100,7 +99,6 @@ func New(ctx context.Context, o Options) (*Uplink, error) {
 }
 
 func (u *Uplink) Run(ctx context.Context) {
-	defer u.work.Wait()
 	for ctx.Err() == nil {
 		u.tick(ctx)
 		select {
@@ -170,7 +168,7 @@ func (u *Uplink) Silent(address netip.Addr, due bool) (back time.Duration, wait 
 		return u.backAt, false
 	case !u.asked[address] && u.ctx.Err() == nil:
 		u.asked[address] = true
-		u.work.Go(func() { u.vouch(address) })
+		go u.vouch(address)
 	}
 	return u.backAt, !vouched || now-at > vouchFor
 }
@@ -312,10 +310,10 @@ func (u *Uplink) ask(list []witness) bool {
 	start := func() {
 		a := u.attempt(list[next].address)
 		next, pending = next+1, pending+1
-		u.work.Go(func() {
+		go func() {
 			<-a.done
 			answers <- a.ok
-		})
+		}()
 	}
 	start()
 	for pending > 0 {
@@ -350,7 +348,7 @@ func (u *Uplink) attempt(address string) *attempt {
 	}
 	a := &attempt{at: now, done: make(chan struct{})}
 	u.tried[address] = a
-	u.work.Go(func() {
+	go func() {
 		defer close(a.done)
 		ctx, cancel := context.WithTimeout(u.ctx, budget)
 		defer cancel()
@@ -361,7 +359,7 @@ func (u *Uplink) attempt(address string) *attempt {
 		defer conn.Close()
 		at, err := netip.ParseAddrPort(conn.RemoteAddr().String())
 		a.ok = err == nil && netguard.Public(at.Addr())
-	})
+	}()
 	return a
 }
 

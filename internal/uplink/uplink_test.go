@@ -203,7 +203,7 @@ func inBubble(t *testing.T, story func(t *testing.T, r *rig)) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		story(t, r)
-		r.work.Wait()
+		time.Sleep(budget)
 	})
 }
 
