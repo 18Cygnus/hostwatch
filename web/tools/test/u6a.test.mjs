@@ -10,11 +10,12 @@ const ref = ({ id, name, type }) => ({ id, name, type });
 const status = (more) => ({ ...rule('x').status, ...more });
 const EVIL = '<img src=x onerror=alert(1)>';
 
-async function open(t, { rules = [], channels = [], values = {}, hash = '#/alerts', ...more } = {}) {
+async function open(t, { rules = [], channels = [], values = {}, hash = '#/alerts', setup, ...more } = {}) {
   const hub = fakeHub(more);
   hub.values = values;
   hub.rules = rules;
   hub.channels = channels;
+  setup?.(hub);
   const app = await release(t, hub);
   app.window.Date = Date;
   const $ = (selector) => app.document.querySelector(selector);
@@ -1301,18 +1302,18 @@ test('FR_NOTIF_02 U6a_1 the only showing of a topic survives Escape and a click 
   await until(() => a.$('#modal-scrim').hidden, 'a form without a secret closes');
 });
 
-test('FR_ALERT_15 U6a_6 what is over the line is asked again every 30 s while it is on screen', async (t) => {
+test('FR_ALERT_15 U6a_6 what is over the line is asked again every minute while it is on screen', async (t) => {
   const a = await open(t, { rules: [disk()], values: { disk: [['db-1', 97]] } });
   const later = [];
   const real = a.app.window.setTimeout.bind(a.app.window);
   let skew = 0;
-  a.app.window.setTimeout = (fn, ms, ...rest) => (ms === 30001 ? later.push(fn) : real(fn, ms, ...rest));
+  a.app.window.setTimeout = (fn, ms, ...rest) => (ms === 60001 ? later.push(fn) : real(fn, ms, ...rest));
   a.app.window.Date = class extends Date { static now() { return Date.now() + skew; } };
-  skew = 31_000;
+  skew = 61_000;
   a.hub.push('rule.state_changed', { rule_id: 'rul_disk', state: 'ok' });
   await until(() => later.length === 1, 'the next ask is set');
   a.hub.values = { disk: [['db-1', 97], ['web-9', 99]] };
-  skew = 62_000;
+  skew = 122_000;
   later.shift()();
   await until(() => a.text('#aguard').includes('web-9'), 'the new host');
   assert.equal(later.length, 1);
@@ -1491,4 +1492,35 @@ test('FR_ALERT_15 ARY103_3 the main disk of a server is named by the server alon
   const a = await open(t, { rules: [disk()], hosts: [host('web-1', { latest })], values: { disk: [['web-1', 96]] } });
   await until(() => /right now on/.test(a.text('#aguard')), 'the guard');
   assert.equal(a.text('#aguard'), 'Over the line right now on web-1 (95 %), web-1 /data (96 %).');
+});
+
+const later = (a, ms) => { a.app.window.Date = class extends Date { static now() { return Date.now() + ms; } }; };
+const PREVIEW = 'POST /api/v1/alert-rules/preview';
+const tooMany = () => problem(429, 'rate_limited', {}, { 'Retry-After': '10' });
+
+test('FR_ALERT_15 ARY108 fires right now is asked once a minute, and a refused question keeps the last answer', async (t) => {
+  const a = await open(t, { rules: [disk()], values: { disk: [['db-1', 93]] } });
+  await until(() => /right now on/.test(a.text('#aguard')), 'the guard');
+  const said = a.text('#aguard'), asked = () => calls(a.hub, PREVIEW).length, poke = () => a.hub.push('rule.state_changed', { rule_id: 'rul_disk', state: 'ok' });
+  const before = asked();
+  later(a, 45_000);
+  poke();
+  await pause(600);
+  assert.equal(asked(), before);
+  a.hub.routes[PREVIEW] = tooMany;
+  later(a, 61_000);
+  poke();
+  await until(() => asked() === before + 1, 'asked again');
+  await pause(100);
+  assert.equal(a.text('#aguard'), said);
+  later(a, 72_000);
+  poke();
+  await until(() => asked() === before + 2, 'and after the wait the hub named');
+});
+
+test('FR_ALERT_15 ARY108 a first question the hub refuses as one too many is not reported as a failure', async (t) => {
+  const a = await open(t, { rules: [disk()], setup: (hub) => { hub.routes[PREVIEW] = tooMany; } });
+  await until(() => calls(a.hub, PREVIEW).length === 1, 'the question');
+  await pause(100);
+  assert.equal(a.text('#aguard'), 'Checking what fires right now…');
 });
