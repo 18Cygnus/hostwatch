@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/18cygnus/hostwatch/internal/auth"
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/httpx"
 	"github.com/18cygnus/hostwatch/internal/ids"
@@ -40,7 +39,6 @@ type outbound interface {
 
 type channels struct {
 	inventory
-	auth    *auth.Service
 	key     secrets.Key
 	guard   outbound
 	publish func(string, any)
@@ -48,8 +46,8 @@ type channels struct {
 	tests   *httpx.Limiter
 }
 
-func ChannelHandlers(db *sqlitex.DB, s *auth.Service, key secrets.Key, guard outbound, publish func(string, any), retry func(), c clock.Clock, log *slog.Logger) map[string]http.Handler {
-	v := channels{inventory{db: db, clock: c, log: log}, s, key, guard, publish, retry, httpx.NewLimiter(c, testEvery, testBurst, limiterSize)}
+func ChannelHandlers(db *sqlitex.DB, key secrets.Key, guard outbound, publish func(string, any), retry func(), c clock.Clock, log *slog.Logger) map[string]http.Handler {
+	v := channels{inventory{db: db, clock: c, log: log}, key, guard, publish, retry, httpx.NewLimiter(c, testEvery, testBurst, limiterSize)}
 	return jsonHandlers(log, map[string]func(http.ResponseWriter, *http.Request) error{
 		"listChannels":  v.list,
 		"getChannel":    v.get,
@@ -239,23 +237,6 @@ func freeChannelName(ctx context.Context, tx *sqlitex.Tx, c storeconfig.Channel)
 	return err
 }
 
-func (v channels) authorized(r *http.Request, fn func(*sqlitex.Tx, time.Time) error) error {
-	ctx := r.Context()
-	return v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
-		if err := stillValid(v.auth.ValidIn(ctx, tx, principalOf(r))); err != nil {
-			return err
-		}
-		return fn(tx, now)
-	})
-}
-
-func stillValid(valid bool, err error) error {
-	if err == nil && !valid {
-		err = auth.ErrUnauthenticated
-	}
-	return err
-}
-
 func (v channels) changed() { v.publish("hub.status_changed", struct{}{}) }
 
 func (v channels) create(w http.ResponseWriter, r *http.Request) error {
@@ -297,7 +278,7 @@ func (v channels) create(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var view channelView
-	if err := v.authorized(r, func(tx *sqlitex.Tx, now time.Time) error {
+	if err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
 		if err := freeChannelName(ctx, tx, stored); err != nil {
 			return err
 		}
@@ -399,7 +380,7 @@ func (v channels) update(w http.ResponseWriter, r *http.Request) error {
 	var view channelView
 	var fields []string
 	var revealed string
-	if err := v.authorized(r, func(tx *sqlitex.Tx, now time.Time) error {
+	if err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
 		old, err := v.one(ctx, tx, id)
 		if err != nil {
 			return err
@@ -461,7 +442,7 @@ func (v channels) update(w http.ResponseWriter, r *http.Request) error {
 func (v channels) delete(w http.ResponseWriter, r *http.Request) error {
 	ctx, id := r.Context(), r.PathValue("channel_id")
 	var affected []storeconfig.BoundRule
-	if err := v.authorized(r, func(tx *sqlitex.Tx, now time.Time) error {
+	if err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
 		stored, err := v.one(ctx, tx, id)
 		if err != nil {
 			return err
@@ -512,7 +493,7 @@ func (v channels) test(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if err := stillValid(v.auth.Valid(ctx, principalOf(r))); err != nil {
+	if err := v.gate(ctx); err != nil {
 		return err
 	}
 	if quota := v.tests.Take(id); !quota.OK {

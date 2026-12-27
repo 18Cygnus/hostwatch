@@ -96,6 +96,12 @@ func (v inventory) write(ctx context.Context, fn func(*sqlitex.Tx, time.Time) er
 	return v.db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return fn(tx, v.clock.Now()) })
 }
 
+func unchangedTx(*sqlitex.Tx) error { return nil }
+
+func (v inventory) gate(ctx context.Context) error {
+	return v.db.Hostwatch.Writer.Do(ctx, unchangedTx)
+}
+
 func audited(tx *sqlitex.Tx, r *http.Request, now time.Time, action, targetType, targetID string, meta map[string]any) error {
 	p := principalOf(r)
 	return audit.Write(tx, now, audit.Entry{ActorUserID: p.User.ID, ActorLabel: p.Label(), Action: action,

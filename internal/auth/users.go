@@ -17,28 +17,8 @@ var (
 
 func ActiveAdmin(u storeconfig.User) bool { return u.Role == "admin" && u.DisabledAt.IsZero() }
 
-func (s *Service) stillAdmin(ctx context.Context, tx *sqlitex.Tx, p Principal) error {
-	user, err := s.current(ctx, tx, p)
-	switch {
-	case errors.Is(err, ErrNotFound):
-		return ErrUnauthenticated
-	case err == nil && user.Role != "admin":
-		return ErrForbidden
-	}
-	return err
-}
-
-func (s *Service) asAdmin(ctx context.Context, p Principal, operation string, c Client, fn func(*sqlitex.Tx, time.Time) error) error {
-	err := s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
-		if err := s.stillAdmin(ctx, tx, p); err != nil {
-			return err
-		}
-		return fn(tx, s.clock.Now())
-	})
-	if errors.Is(err, ErrForbidden) {
-		s.Denied(ctx, p, operation, "forbidden", c)
-	}
-	return err
+func (s *Service) change(ctx context.Context, fn func(*sqlitex.Tx, time.Time) error) error {
+	return s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return fn(tx, s.clock.Now()) })
 }
 
 func (s *Service) Users(ctx context.Context) (out []storeconfig.User, err error) {
@@ -67,7 +47,7 @@ type Revoked struct {
 }
 
 func (s *Service) UpdateUser(ctx context.Context, p Principal, id string, change UserChange, c Client) (u storeconfig.User, revoked Revoked, err error) {
-	err = s.asAdmin(ctx, p, "updateUser", c, func(tx *sqlitex.Tx, now time.Time) error {
+	err = s.change(ctx, func(tx *sqlitex.Tx, now time.Time) error {
 		if u, err = storeconfig.UserByID(ctx, tx, id); err != nil {
 			return err
 		}
@@ -122,7 +102,7 @@ func (s *Service) UpdateUser(ctx context.Context, p Principal, id string, change
 }
 
 func (s *Service) RevokeUserSessions(ctx context.Context, p Principal, id string, c Client) error {
-	return s.asAdmin(ctx, p, "revokeUserSessions", c, func(tx *sqlitex.Tx, now time.Time) error {
+	return s.change(ctx, func(tx *sqlitex.Tx, now time.Time) error {
 		if _, err := storeconfig.UserByID(ctx, tx, id); err != nil {
 			return err
 		}
@@ -150,7 +130,7 @@ func (s *Service) AllTokens(ctx context.Context) (tokens []storeconfig.Token, ro
 }
 
 func (s *Service) RevokeAnyToken(ctx context.Context, p Principal, id string, c Client) error {
-	return s.asAdmin(ctx, p, "revokeAnyApiToken", c, func(tx *sqlitex.Tx, now time.Time) error {
+	return s.change(ctx, func(tx *sqlitex.Tx, now time.Time) error {
 		token, err := storeconfig.TokenByID(ctx, tx, "", id)
 		if err != nil || !token.RevokedAt.IsZero() {
 			return err

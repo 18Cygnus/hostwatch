@@ -94,7 +94,7 @@ func (s *Service) Denied(ctx context.Context, p Principal, operation, code strin
 }
 
 func (s *Service) record(ctx context.Context, e audit.Entry) {
-	ctx = context.WithoutCancel(ctx)
+	ctx = s.db.Writer.Unguarded(context.WithoutCancel(ctx))
 	if err := s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return audit.Write(tx, s.clock.Now(), e) }); err != nil {
 		s.log.Error("audit of a refusal was not written", "action", e.Action, "error", err)
 	}

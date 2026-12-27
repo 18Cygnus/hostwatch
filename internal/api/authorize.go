@@ -49,6 +49,9 @@ func Authorize(s *auth.Service, c clock.Clock, log *slog.Logger) func(http.Respo
 		}
 		if p != nil {
 			r = r.WithContext(context.WithValue(r.Context(), principalKey{}, *p))
+			if problem == nil {
+				r = r.WithContext(s.Guard(r.Context(), *p, rt.OperationID, rt.MinRole == "admin", clientOf(r)))
+			}
 		}
 		principal := principalOf(r).ID()
 		writes := r.Method != http.MethodGet && r.Method != http.MethodHead || rt.Scope == "write"

@@ -10,7 +10,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/18cygnus/hostwatch/internal/alert"
-	"github.com/18cygnus/hostwatch/internal/auth"
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/ids"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
@@ -20,12 +19,11 @@ import (
 
 type silences struct {
 	inventory
-	auth *auth.Service
 	wake func()
 }
 
-func SilenceHandlers(db *sqlitex.DB, s *auth.Service, wake func(), c clock.Clock, log *slog.Logger) map[string]http.Handler {
-	v := silences{inventory{db: db, clock: c, log: log}, s, wake}
+func SilenceHandlers(db *sqlitex.DB, wake func(), c clock.Clock, log *slog.Logger) map[string]http.Handler {
+	v := silences{inventory{db: db, clock: c, log: log}, wake}
 	return jsonHandlers(log, map[string]func(http.ResponseWriter, *http.Request) error{
 		"listSilences":    v.list,
 		"createSilence":   v.create,
@@ -43,13 +41,7 @@ func SilenceHandlers(db *sqlitex.DB, s *auth.Service, wake func(), c clock.Clock
 }
 
 func (v silences) change(r *http.Request, fn func(*sqlitex.Tx, time.Time) error) error {
-	ctx := r.Context()
-	err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
-		if err := stillValid(v.auth.ValidIn(ctx, tx, principalOf(r))); err != nil {
-			return err
-		}
-		return fn(tx, now)
-	})
+	err := v.write(r.Context(), fn)
 	if err == nil {
 		v.wake()
 	}

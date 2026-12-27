@@ -334,6 +334,9 @@ func (v checksAPI) run(w http.ResponseWriter, r *http.Request) error {
 	if _, err := storeconfig.CheckByID(r.Context(), v.db.Hostwatch.Reader, id); err != nil {
 		return err
 	}
+	if err := v.gate(r.Context()); err != nil {
+		return err
+	}
 	if quota := v.perTarget.Take(id); !quota.OK {
 		quota.SetHeaders(w.Header())
 		return refuse(http.StatusTooManyRequests, "rate_limited")

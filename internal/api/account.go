@@ -247,18 +247,21 @@ func (a account) login(w http.ResponseWriter, r *http.Request) error {
 	if err := bad.err(); err != nil {
 		return err
 	}
-	var old []string
-	for _, cookie := range r.Cookies() {
-		if cookie.Name == "hw_session" || cookie.Name == "__Host-hw_session" {
-			old = append(old, cookie.Value)
-		}
-	}
-	issued, quota, err := a.auth.Login(r.Context(), in.Email, in.Password, old, clientOf(r))
+	issued, quota, err := a.auth.Login(r.Context(), in.Email, in.Password, sessionSecrets(r), clientOf(r))
 	quotaHeaders(w, quota)
 	if err != nil {
 		return err
 	}
 	return signedIn(w, http.StatusOK, issued)
+}
+
+func sessionSecrets(r *http.Request) (out []string) {
+	for _, cookie := range r.Cookies() {
+		if cookie.Name == "hw_session" || cookie.Name == "__Host-hw_session" {
+			out = append(out, cookie.Value)
+		}
+	}
+	return out
 }
 
 func signedIn(w http.ResponseWriter, status int, issued auth.Issued) error {

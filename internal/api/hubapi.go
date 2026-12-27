@@ -244,9 +244,6 @@ func (h hubAPI) updateSettings(w http.ResponseWriter, r *http.Request) error {
 		p             = principalOf(r)
 	)
 	err := h.db.Hostwatch.Writer.Do(r.Context(), func(tx *sqlitex.Tx) (err error) {
-		if err := stillValid(h.auth.ValidIn(r.Context(), tx, p)); err != nil {
-			return err
-		}
 		if settings, before, err = readSettings(r.Context(), tx); err != nil {
 			return err
 		}

@@ -225,7 +225,7 @@ func (v backupsAPI) testTarget(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	if err := stillValid(v.auth.Valid(ctx, principalOf(r))); err != nil {
+	if err := v.gate(ctx); err != nil {
 		return err
 	}
 	if quota := v.tests.Take(body.Target); !quota.OK {

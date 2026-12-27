@@ -245,7 +245,7 @@ func TestFR_AUTH_09_AC_SEC_10_ASessionRevokedWhileTheAddressIsLookedUpSavesAndTe
 			log := slog.New(slog.DiscardHandler)
 			guard := meanwhile{testkit.Guard(), func() { w.exec(t, "UPDATE sessions SET revoked_at = 1, revoked_reason = 'admin'") }}
 			handlers := AccountHandlers(w.auth, w.clock, log)
-			maps.Copy(handlers, BackupHandlers(w.db, w.auth, w.backups, w.key, guard, w.config, func(string) (string, bool) { return "", false },
+			maps.Copy(handlers, BackupHandlers(w.db, w.backups, w.key, guard, w.config, func(string) (string, bool) { return "", false },
 				func(string, any) {}, w.clock, log))
 			w.handler = w.serve(log, handlers)
 			call.as, call.body = w.admin, s3Body(fake, nil)

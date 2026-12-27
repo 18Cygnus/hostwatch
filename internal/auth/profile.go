@@ -68,7 +68,7 @@ func (s *Service) changePassword(ctx context.Context, p Principal, current, next
 	}
 	secret := newSecret()
 	err = s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
-		session, user, err := s.live(ctx, tx, p.Session.TokenHash)
+		user, err := storeconfig.UserByID(ctx, tx, p.User.ID)
 		if err != nil {
 			return err
 		}
@@ -79,10 +79,10 @@ func (s *Service) changePassword(ctx context.Context, p Principal, current, next
 		if err := storeconfig.SetPassword(ctx, tx, user.ID, hash, now); err != nil {
 			return err
 		}
-		if err := storeconfig.RevokeOtherSessions(ctx, tx, user.ID, session.ID, "password_change", now); err != nil {
+		if err := storeconfig.RevokeOtherSessions(ctx, tx, user.ID, p.Session.ID, "password_change", now); err != nil {
 			return err
 		}
-		if err := storeconfig.RotateSession(ctx, tx, session.ID, digest(secret)); err != nil {
+		if err := storeconfig.RotateSession(ctx, tx, p.Session.ID, digest(secret)); err != nil {
 			return err
 		}
 		return s.write(tx, p, c, "me.password_change", "user", user.ID)

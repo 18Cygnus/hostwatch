@@ -23,7 +23,7 @@ const (
 	ringAge         = 120 * time.Second
 	keepaliveEvery  = 15 * time.Second
 	writeLimit      = 10 * time.Second
-	recheckEvery    = time.Second
+	recheckEvery    = 500 * time.Millisecond
 	streamsPerOwner = 10
 )
 
@@ -206,7 +206,7 @@ func (f *Feed) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if reason != "" {
 		opening = append(opening, resync(cursor, reason)...)
 	}
-	beat := f.timers.After(f.keepalive)
+	beat, recheck := f.timers.After(f.keepalive), f.timers.After(recheckEvery)
 	if !send(opening) {
 		return
 	}
@@ -234,6 +234,8 @@ func (f *Feed) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case <-changed:
+		case <-recheck:
+			g.at, recheck = time.Time{}, f.timers.After(recheckEvery)
 		case <-beat:
 			if !send([]byte(":keepalive\n\n")) {
 				return

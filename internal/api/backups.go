@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/audit"
-	"github.com/18cygnus/hostwatch/internal/auth"
 	"github.com/18cygnus/hostwatch/internal/backup"
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/httpx"
@@ -33,7 +32,6 @@ const bucketWarning = "The bucket must be private: archives are not encrypted. T
 
 type backupsAPI struct {
 	inventory
-	auth      *auth.Service
 	backups   *backup.Service
 	key       secrets.Key
 	guard     outbound
@@ -43,9 +41,9 @@ type backupsAPI struct {
 	publish   func(string, any)
 }
 
-func BackupHandlers(db *sqlitex.DB, accounts *auth.Service, backups *backup.Service, key secrets.Key, guard outbound, configDir string,
+func BackupHandlers(db *sqlitex.DB, backups *backup.Service, key secrets.Key, guard outbound, configDir string,
 	lookup func(string) (string, bool), publish func(string, any), c clock.Clock, log *slog.Logger) map[string]http.Handler {
-	v := backupsAPI{inventory{db: db, clock: c, log: log}, accounts, backups, key, guard,
+	v := backupsAPI{inventory{db: db, clock: c, log: log}, backups, key, guard,
 		httpx.NewLimiter(c, testEvery, testBurst, limiterSize), configDir, lookup, publish}
 	return jsonHandlers(log, map[string]func(http.ResponseWriter, *http.Request) error{
 		"listBackups":          v.list,
@@ -342,9 +340,6 @@ func (v backupsAPI) updateSettings(w http.ResponseWriter, r *http.Request) error
 	if len(columns) > 0 || secretSent {
 		ctx := r.Context()
 		if err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) (err error) {
-			if err := stillValid(v.auth.ValidIn(ctx, tx, principalOf(r))); err != nil {
-				return err
-			}
 			current, err := storeconfig.ReadBackupSettings(ctx, tx)
 			if err != nil {
 				return err

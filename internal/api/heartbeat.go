@@ -27,7 +27,7 @@ func (h hubAPI) testHeartbeat(w http.ResponseWriter, r *http.Request) error {
 	if reentry || err != nil {
 		return refuse(http.StatusConflict, "secret_needs_reentry")
 	}
-	if err := stillValid(h.auth.Valid(ctx, principalOf(r))); err != nil {
+	if err := h.db.Hostwatch.Writer.Do(ctx, unchangedTx); err != nil {
 		return err
 	}
 	if quota := h.tests.Take("heartbeat"); !quota.OK {
