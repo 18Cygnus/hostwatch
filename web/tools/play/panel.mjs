@@ -99,7 +99,7 @@ function screenOf(win) {
   if (doc.querySelector('#modal-scrim:not([hidden]):not([data-leave]) h2')?.textContent === 'Add host') return 'addhost';
   const [, route = 'overview', id] = win.location.hash.split('/');
   if (route === 'overview') return id ? 'host' : 'overview';
-  if (route === 'settings') return id === 'backups' ? 'backups' : 'settings';
+  if (route === 'settings') return STATES[id] ? id : 'settings';
   return STATES[route] ? route : 'overview';
 }
 
@@ -287,7 +287,7 @@ export function attach(win, { world, network, at: first, clock, go, tickMs = 500
 
   async function perform() {
     for (const [kind, what, value] of world.entry?.then ?? []) {
-      if (kind === 'do') what({ hub, jump, enroll, report });
+      if (kind === 'do') what({ doc, hub, jump, enroll, report });
       else {
         const element = await found(what);
         if (kind === 'type') {

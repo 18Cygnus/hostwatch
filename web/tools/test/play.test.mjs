@@ -76,7 +76,8 @@ test('FR_UI_01 ARY106 every screen of the app has a state of its own', async (t)
   const routed = /S\.route = \[([^\]]+)\]\.includes/.exec(read('static/js/04-state-routing.js'))[1].match(/\w+/g);
   const pending = a.app.run('[...PENDING]');
   const gates = a.app.run('Object.keys(GATE_TITLES)').map((k) => ({ 404: 'link', 410: 'link' })[k] ?? k);
-  for (const screen of new Set([...sections, ...routed, ...gates, 'host', 'addhost'])) {
+  const parts = a.app.run('Object.keys(SETTINGS)').map((k) => ({ account: 'settings', appearance: 'settings' })[k] ?? k);
+  for (const screen of new Set([...sections, ...routed, ...gates, ...parts, 'host', 'addhost'])) {
     if (!pending.includes(screen)) assert.ok(Object.keys(STATES[screen] ?? {}).length, `${screen} has no state in web/tools/play/states.mjs`);
   }
 });

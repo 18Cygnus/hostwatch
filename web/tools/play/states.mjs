@@ -1,7 +1,7 @@
 import { at, maintenance, run } from '../test/fakehub.mjs';
 import { CHANNELS, DAY, FLEET, HOUR, MIN, apiIncident, beats, chart, days, diskIncident, failing, fillDisk, fire, log, nightly, offlineIncident, opening, paused, recoveredText, server, silent, tale, tell, unseen, wall, web } from './world.mjs';
 
-export const SCREENS = { setup: 'Setup', login: 'Sign in', invite: 'Invite', link: 'Links', overview: 'Overview', host: 'Host detail', addhost: 'Add host', incidents: 'Incidents', uptime: 'Uptime checks', alerts: 'Alert rules', backups: 'Backups', settings: 'Settings' };
+export const SCREENS = { setup: 'Setup', login: 'Sign in', invite: 'Invite', link: 'Links', overview: 'Overview', host: 'Host detail', addhost: 'Add host', incidents: 'Incidents', uptime: 'Uptime checks', alerts: 'Alert rules', backups: 'Backups', settings: 'Settings', hub: 'Settings: Hub' };
 
 const CODE = [['type', '#g-setup_code', 'TEST-CODE-2345'], ['click', '[data-step="1"] [type=submit]']];
 const RECOVERY = [...CODE, ['wait', '[data-step="2"] [type=checkbox]']];
@@ -71,6 +71,7 @@ const LIST = '#/settings/backups';
 const lastNight = () => wall(3);
 const missed = (hub) => { hub.runs = hub.runs.slice(1); hub.backup.last_success_at = hub.runs[0].finished_at; };
 const backups = (change) => ({ hash: LIST, apply: (hub) => change(hub) });
+const hubPage = (change = () => {}, then = []) => ({ hash: '#/settings/hub', then: [['wait', '#hub-public_url'], ...then], apply: (hub) => { hub.settings.public_url = hub.suggestedUrl; change(hub); } });
 const s3 = { s3_enabled: true, s3_endpoint: 'https://s3.example.com', s3_bucket: 'hostwatch-backups', s3_region: 'auto', s3_prefix: 'hub', s3_access_key: 'GKTESTTESTTEST', s3_secret_set: true };
 
 export const STATES = {
@@ -337,6 +338,16 @@ export const STATES = {
       hub.backup.last_success_at = wall(3, 4);
     }), shows: /No backup for more than/ },
     many: { label: '14 archives', ...backups((hub) => { hub.runs = Array.from({ length: 14 }, (_, i) => run(`${14 - i}`, { started_at: wall(3, i), finished_at: wall(3, i), size_bytes: 2_400_000 - i * 9000 })); }), shows: /Show all 14|14/ },
+  },
+  hub: {
+    defaults: { label: 'Defaults', ...hubPage(), shows: /These apply to the hub/ },
+    advanced: { label: 'Changed in Advanced', ...hubPage((hub) => { Object.assign(hub.settings, { max_hosts: 50, retention_samples_hours: 96 }); }, [['click', '#hub-summary'], ['do', ({ doc }) => doc.getElementById('hub-adv').scrollIntoView()]]), shows: /2 changed from the default/ },
+    behind: { label: 'Changed by another admin', ...hubPage(undefined, [['type', '#hub-agent_interval_seconds', '30'], ['do', ({ hub }) => { hub.settings.agent_interval_seconds = 60; hub.push('hub.status_changed', {}); }]]), shows: /Changed meanwhile to 60/ },
+    badurl: { label: 'Wrong address', ...hubPage(undefined, [['type', '#hub-public_url', 'hub.example.net/hostwatch'], ['click', '#hub-save-main']]), shows: /xn-- form\..*xn-- form\./ },
+    home: { label: 'Home network, checks would stop', ...hubPage((hub) => {
+      hub.settings.allow_private_targets = true;
+      hub.checks.push(web('nas', 'NAS', 'http://192.168.1.10:5000/', { last_result: { ts: at(-20_000), probe: 'hub', ok: true, slow: false, latency_ms: 4, status_code: 200, error: null, tls_days_left: null, in_maintenance: false, trigger: 'scheduled' } }));
+    }, [['click', '#hub-allow_private_targets'], ['click', '#hub-save-main']]), shows: /These stop working/ },
   },
   settings: {
     account: { label: 'Account', hash: '#/settings', shows: /Signed in as ada@example\.com/, apply: (hub) => { hub.email = 'ada@example.com'; } },
