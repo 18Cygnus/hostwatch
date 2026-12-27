@@ -687,3 +687,12 @@ test('FR_UI_09 U9_B10 the connection bar is a named region', async (t) => {
   const a = await open(t);
   assert.deepEqual([a.$('#dstate').getAttribute('role'), a.$('#dstate').getAttribute('aria-label')], ['region', 'Connection']);
 });
+
+test('FR_UI_01 U9_B8 the second line of a row can be read whole', async (t) => {
+  const a = await open(t, { rules: rules(), hosts: [host('web-1', { role: 'customer-facing-application-server' })] }, '#/alerts');
+  await until(() => a.$('.a-sent'), 'the rules');
+  assert.equal(a.$('.a-sent').getAttribute('title'), a.$('.a-sent').textContent);
+  await a.app.go('#/overview/hst_web-1');
+  await until(() => a.$('.hlist .meta'), 'the host list');
+  assert.equal(a.$('.hlist .meta').getAttribute('title'), 'customer-facing-application-server · Jakarta');
+});
