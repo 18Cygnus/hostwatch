@@ -23,6 +23,10 @@ function s3Hint(field){
   return lost || s3Moved() ? 'Type it again' : saved ? 'Saved' : '';
 }
 const s3KeyNote = () => OFF.errors.s3_secret_key ? '' : s3Moved() ? 'A new address or bucket needs the secret key again.' : BK.data.settings.s3_secret_set ? 'The saved keys are never shown. Leave both empty to keep them.' : '';
+const S3_PLACE = ['s3_endpoint', 's3_bucket', 's3_prefix'];
+const s3Leaves = () => BK.data.settings.s3_endpoint && S3_PLACE.some(f => !s3Same(f)) ? 'Copies in the old place stay there, and the hub no longer removes them. They hold password hashes, so delete them yourself.'
+  : BK.data.settings.s3_enabled && !s3Value('s3_enabled') ? 'Copies already in S3 stay there until you delete them.' : '';
+const s3Notes = () => [s3KeyNote(), s3Leaves()].filter(Boolean).join(' ');
 const s3Said = (field, value) => field === 's3_enabled' ? value ? 'on' : 'off' : field === 's3_path_style' ? value ? 'path' : 'bucket in host name' : value || 'empty';
 const s3Overtaken = () => Object.keys(OFF.draft).filter(f => s3Stored(f) !== OFF.base[f] && !s3Same(f)).map(f => html`${S3_LABELS[f]} was changed meanwhile to <bdi>${s3Said(f, s3Stored(f))}</bdi>. Saving replaces it. `);
 const dropSettledS3 = () => { for (const field in OFF.draft) if (s3Stored(field) !== OFF.base[field] && s3Same(field)) delete OFF.draft[field]; };
@@ -55,7 +59,7 @@ function s3FieldsHTML(){
     <div class="m-sec"><span class="m-lbl" id="s3-style">Address style</span><div class="seg s3-seg" role="group" aria-labelledby="s3-style">${[['path', 'Path'], ['host', 'Bucket in host name']].map(([kind, name]) => html`<button type="button" class="btn" data-act="s3style" data-arg="${kind}" aria-pressed="${path === (kind === 'path')}">${name}</button>`)}</div>
       <p class="m-note">Path suits Garage, MinIO and any IP address. Some cloud services want the bucket in the host name.</p>${s3Error('s3_path_style')}</div>
     <div class="m-grid">${s3InputHTML('s3_access_key', 'Key ID', s3Hint('s3_access_key'))}${s3InputHTML('s3_secret_key', 'Secret key', s3Hint('s3_secret_key'), 'password')}</div>
-    <p class="m-note" id="s3-keynote">${s3KeyNote()}</p>
+    <p class="m-note" id="s3-keynote">${s3Notes()}</p>
     <div class="bk-foot"><button type="submit" class="ghost primary btn u-run" id="s3-save" data-admin aria-label="Save the S3 settings" aria-busy="${OFF.saving}" ${s3Dirty() && !OFF.saving ? '' : html`data-held="1" aria-disabled="true"`}><span aria-hidden="${OFF.saving}">Save</span><span aria-hidden="${!OFF.saving}">Saving…</span></button><button type="button" class="ghost btn a-test" data-admin data-act="s3test" ${OFF.testing ? html`data-busy aria-busy="true"` : ''}>${OFF.testing ? 'Testing…' : 'Test target'}</button><p class="warn-ink" role="status">${s3Overtaken()}</p></div>`;
 }
 function offsiteHTML(){
@@ -82,7 +86,7 @@ function s3Typed(input){
   document.getElementById(`s3-${field}-err`)?.remove();
   input.removeAttribute('aria-invalid');
   document.getElementById('s3-s3_secret_key').placeholder = s3Hint('s3_secret_key');
-  document.getElementById('s3-keynote').textContent = s3KeyNote();
+  document.getElementById('s3-keynote').textContent = s3Notes();
   document.getElementById('s3-result').textContent = '';
   const save = document.getElementById('s3-save');
   if (s3Dirty() === !!save.dataset.held){

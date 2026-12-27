@@ -650,3 +650,18 @@ test('FR_HOST_04 U8d_H13 what cannot be read is still warned about', async (t) =
     assert.match(a.text('#he-leaving'), /closed, with no recovery message/, broken);
   }
 });
+
+test('FR_BACKUP_05 U8d_S9 a new place and switching off say that the old copies stay', async (t) => {
+  const a = await s3(t, on);
+  assert.doesNotMatch(a.text('#s3-keynote'), /stay/);
+  for (const [field, value] of [['s3_prefix', 'other'], ['s3_bucket', 'other-bucket'], ['s3_endpoint', 'http://192.168.1.30:3900']]) {
+    a.put(field, value);
+    assert.match(a.text('#s3-keynote'), /Copies in the old place stay there, and the hub no longer removes them\. They hold password hashes, so delete them yourself\./, field);
+    a.put(field, on[field]);
+    assert.doesNotMatch(a.text('#s3-keynote'), /stay/, field);
+  }
+  a.put('s3_region', 'us-east-1');
+  assert.doesNotMatch(a.text('#s3-keynote'), /stay/);
+  await a.tick();
+  assert.match(a.text('#s3-keynote'), /Copies already in S3 stay there until you delete them\./);
+});
