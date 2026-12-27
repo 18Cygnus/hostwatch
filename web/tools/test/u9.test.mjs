@@ -705,10 +705,10 @@ test('FR_UI_09 U9_B13 the latest value of a chart is the last one', async (t) =>
 
 test('FR_UI_05 U9_B11 a command that dies leaves focus alone when it is elsewhere', async (t) => {
   const a = await command(t);
-  a.$('#m-x').focus();
+  a.$('#ah-change').focus();
   a.hub.tokens[0].status = 'revoked';
   await until(() => a.$('#ah-again'), 'the offer');
-  assert.equal(a.app.document.activeElement, a.$('#m-x'));
+  assert.equal(a.app.document.activeElement, a.$('#ah-change'));
 });
 
 test('FR_UI_09 U9_B5 a page that is only drawn again takes no focus', async (t) => {
@@ -721,9 +721,9 @@ test('FR_UI_09 U9_B5 a page that is only drawn again takes no focus', async (t) 
 test('FR_UI_09 U9_B3 the Tab trap knows a select', async (t) => {
   const a = await open(t);
   a.app.run('openModal(html`<button id="first">First</button><select id="last"><option>one</option></select>`)');
-  a.$('#last').focus();
-  a.key('Tab');
-  assert.equal(a.app.document.activeElement, a.$('#first'));
+  a.$('#first').focus();
+  a.key('Tab', { shiftKey: true });
+  assert.equal(a.app.document.activeElement, a.$('#last'));
 });
 
 test('FR_UI_01 FR_UI_11 U9_B1 Logs shows its page while the hub is being read again', async (t) => {
