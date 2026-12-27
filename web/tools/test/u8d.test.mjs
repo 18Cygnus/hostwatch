@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { at, check, host, maintenance, problem, rule } from './fakehub.mjs';
+import { incident, withIncidents } from './fakeincidents.mjs';
 import { until } from './harness.mjs';
 import { HOUR, calls, open, pause, run } from './fakebackups.mjs';
 
@@ -582,4 +583,70 @@ test('FR_ALERT_09 U8d_H12 editing a window keeps a rule the form does not list o
   await a.press('#mw-save');
   await until(() => calls(a.hub, 'PATCH /api/v1/maintenance-windows/mnt_patch').length, 'the change');
   assert.deepEqual([...calls(a.hub, 'PATCH /api/v1/maintenance-windows/mnt_patch')[0].body.affects.rules].sort(), ['rul_disk', 'rul_ram']);
+});
+
+const scoped = (id, name, kind, group, more = {}) => rule(id, { name, kind, scope: { type: 'group', id: group }, ...more });
+const of = (id, kind, more) => incident(id, { rule: { id: `rul_${id}`, name: id, kind }, ...more });
+function watched(hub) {
+  hub.rules = [scoped('down', 'Production offline', 'host_offline', 'grp_1'), scoped('checks', 'Production checks', 'check_failing', 'grp_1'),
+    scoped('edge', 'Edge offline', 'host_offline', edge.id), scoped('off', 'Production disk', 'metric_threshold', 'grp_1', { enabled: false }),
+    rule('disk', { name: 'Disk everywhere' })];
+  withIncidents(hub, [
+    of('down', 'host_offline', { title: 'web-1 stopped reporting' }),
+    of('checks', 'check_failing', { status: 'ack', title: 'Web health is failing', check: { id: 'chk_health', name: 'Web health' } }),
+    of('disk', 'metric_threshold', { title: 'web-1 disk at 93%' }),
+    of('edge', 'host_offline', { title: 'gate-1 stopped reporting', host: { id: 'hst_gate-1', name: 'gate-1' } }),
+  ]);
+}
+const pick = async (a, group) => {
+  a.$('#he-group').dataset.value = group;
+  a.$('#he-group').dispatchEvent(new a.app.window.CustomEvent('change', { bubbles: true }));
+  await a.app.settle();
+};
+
+test('FR_HOST_04 U8d_H13 picking another group says which alerts close and which rules stop, before Save', async (t) => {
+  const a = await hosts(t, watched);
+  await a.click(a.button('servers', 'web-1', 'Change'));
+  await until(() => a.$('#he-group'), 'the form');
+  const said = () => a.text('#he-leaving');
+  assert.equal(said(), '');
+  await pick(a, edge.id);
+  assert.match(said(), /In Edge these rules stop watching it: Production offline, Production checks\./);
+  assert.match(said(), /Saving closes these open alerts, with no recovery message: web-1 stopped reporting, Web health is failing\./);
+  assert.doesNotMatch(said(), /Production disk|Disk everywhere|Edge offline|disk at|gate-1/);
+  assert.deepEqual(a.writes(), []);
+  await pick(a, 'grp_1');
+  assert.equal(said(), '');
+});
+
+test('FR_HOST_04 U8d_H13 rules without an open alert are named, and nothing is promised to close', async (t) => {
+  const a = await hosts(t, (hub) => { watched(hub); hub.incidents = []; });
+  await a.click(a.button('servers', 'web-1', 'Change'));
+  await until(() => a.$('#he-group'), 'the form');
+  await pick(a, edge.id);
+  assert.match(a.text('#he-leaving'), /stop watching it: Production offline, Production checks\. None of them has an open alert\./);
+  await a.press('#he-cancel');
+  await a.click(a.button('servers', 'web-2', 'Change'));
+  await until(() => a.$('#he-group'), 'the form');
+  await pick(a, edge.id);
+  assert.match(a.text('#he-leaving'), /stop watching it: Production offline\./, 'a server without checks leaves the check rule as it is');
+});
+
+test('FR_HOST_04 U8d_H13 rules of a group only the checks are in stop too', async (t) => {
+  const a = await hosts(t, (hub) => { watched(hub); hub.groups.push({ id: 'grp_lab', name: 'Lab', is_system: false }); hub.checks[0].group = { id: 'grp_lab', name: 'Lab' }; hub.rules.push(scoped('lab', 'Lab checks', 'check_failing', 'grp_lab')); hub.incidents = []; });
+  await a.click(a.button('servers', 'web-1', 'Change'));
+  await until(() => a.$('#he-group'), 'the form');
+  await pick(a, edge.id);
+  assert.match(a.text('#he-leaving'), /Lab checks/);
+});
+
+test('FR_HOST_04 U8d_H13 what cannot be read is still warned about', async (t) => {
+  for (const broken of ['GET /api/v1/alert-rules', 'GET /api/v1/incidents', 'GET /api/v1/checks']) {
+    const a = await hosts(t, watched);
+    a.hub.routes[broken] = () => problem(500, 'internal');
+    await a.click(a.button('servers', 'web-1', 'Change'));
+    await until(() => a.$('#he-group'), 'the form');
+    await pick(a, edge.id);
+    assert.match(a.text('#he-leaving'), /closed, with no recovery message/, broken);
+  }
 });

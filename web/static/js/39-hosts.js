@@ -13,6 +13,8 @@ function hostsData(){
 const loadedHosts = () => STORE.state.screen?.key === 'hosts' ? STORE.state.screen.data : null;
 const servers = () => [...STORE.state.hosts.values()];
 const names = list => list.map(x => x.name).join(', ');
+const NAMED = 5;
+const someNames = (list, total = list.length) => total > NAMED ? `${names(list.slice(0, NAMED))} and ${total - Math.min(NAMED, list.length)} more` : names(list);
 const commandName = command => `${command.token_prefix}…`;
 const holds = (group, joint) => [group.host_count && counted(group.host_count, 'server'), group.check_count && counted(group.check_count, 'check')].filter(Boolean).join(joint);
 

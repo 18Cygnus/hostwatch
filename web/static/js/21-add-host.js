@@ -157,23 +157,36 @@ async function openHostEdit(id){
   const host = STORE.state.hosts.get(id); if (!host) return;
   const ui = sheet('Edit host', 'The agent keeps reporting while you change these.'), {$, alive} = ui;
   ui.paint(html`<i class="sk-b" style="height:240px;width:100%"></i>`);
-  const [[groups, tags], checks] = await Promise.all([groupsAndTags().catch(e => { showError(e); return [[host.group], host.tags]; }), pages(hubGet, `/checks?host_id=${id}`).catch(() => null)]);
+  const [[groups, tags], checks, rules, alerts] = await Promise.all([groupsAndTags().catch(e => { showError(e); return [[host.group], host.tags]; }), pages(hubGet, `/checks?host_id=${id}`).catch(() => null), pages(hubGet, '/alert-rules').catch(() => null),
+    Promise.all(['open', 'ack'].map(status => pages(hubGet, `/incidents?host_id=${id}&status=${status}`))).then(lists => lists.flat(), () => null)]);
   if (!alive()) return;
   const moves = !checks ? 'Checks bound to this server move with it when you change its group.'
     : checks.length ? `Changing the group moves its ${checks.length === 1 ? 'check' : `${checks.length} checks`} with it: ${checks.slice(0, 3).map(c => c.name).join(', ')}${checks.length > 3 ? ` and ${checks.length - 3} more` : ''}.` : '';
+  const leaving = to => {
+    if (to === host.group.id) return '';
+    const unread = html`<p class="m-warn">Rules that watch only the old group stop watching it. An alert of theirs that is open is closed, with no recovery message.</p>`;
+    if (!rules || !checks) return unread;
+    const left = rules.filter(r => r.enabled && r.scope.type === 'group' && r.scope.id !== to
+      && (['check_failing', 'cert_expiry'].includes(r.kind) ? checks.some(c => c.group.id === r.scope.id) : r.scope.id === host.group.id));
+    if (!left.length) return '';
+    const closing = alerts?.filter(i => left.some(r => r.id === i.rule.id));
+    return html`<div class="m-warn"><p>In <bdi>${groups.find(g => g.id === to)?.name}</bdi> these rules stop watching it: <bdi>${someNames(left)}</bdi>.</p>
+      <p>${!closing ? 'An alert of theirs that is open is closed, with no recovery message.' : closing.length ? html`Saving closes these open alerts, with no recovery message: <bdi>${someNames(closing.map(i => ({name: i.title})))}</bdi>.` : 'None of them has an open alert.'}</p></div>`;
+  };
   const TEXTS = ['role', 'provider', 'region', 'address'];
   const field = (key, label) => html`<div class="m-sec"><label for="he-${key}">${label}</label><input class="m-inp" id="he-${key}" value="${host[key] ?? ''}" autocomplete="off" ${['name', 'address'].includes(key) ? AS_TYPED : ''}></div>`;
   function form(){
     ui.paint(html`
       <div class="m-grid">${field('name', 'Name')}${field('role', 'Role')}${field('provider', 'Provider')}${field('region', 'Region')}${field('address', 'Address')}
         <div class="m-sec"><label>Group</label>${hwSelectHTML('he-group', groups.filter(g => !(g.is_system && g.name === 'External')).map(g => ({value: g.id, label: g.name})), host.group.id)}</div></div>
-      ${moves ? html`<p class="m-note">${moves}</p>` : ''}
+      ${moves ? html`<p class="m-note">${moves}</p>` : ''}<div id="he-leaving" role="status"></div>
       ${tagBoxes('he-tags', tags, host.tags.map(t => t.id))}
       <div class="m-sec"><label for="he-notes">Notes</label><textarea class="m-ta" id="he-notes">${host.notes ?? ''}</textarea></div>
       <div class="m-foot"><button class="ghost danger btn" id="he-delete">Delete host</button><span class="sp"></span><button class="ghost btn" id="he-cancel">Cancel</button><button class="ghost primary btn" id="he-save">Save</button></div>`, '#he-name');
     $('#he-cancel').onclick = closeModal;
     $('#he-save').onclick = e => save(e.currentTarget);
     $('#he-delete').onclick = confirmDelete;
+    $('#he-group').addEventListener('change', () => setHTML($('#he-leaving'), leaving(getSelectVal(ui.body, 'he-group'))));
   }
   async function save(button){
     const value = key => $(`#he-${key}`).value.trim(), patch = {};
