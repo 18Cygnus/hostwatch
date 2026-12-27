@@ -184,6 +184,10 @@ test('FR_UI_06 FR_UI_09 U8c Account and Users fit a phone with a long name and a
   await page.goto('/#/settings/users');
   await expect(row(page, 'us-invites', 'aaaa')).toBeVisible();
   await fits();
+  const named = (await row(page, 'us-people', 'Grace Hopper').locator('b').boundingBox())!;
+  const manage = (await row(page, 'us-people', 'Grace Hopper').getByRole('button').boundingBox())!;
+  expect(manage.x).toBeGreaterThanOrEqual(named.x + named.width);
+  expect(manage.y).toBeLessThan(named.y + 3 * named.height);
   await page.getByRole('button', { name: 'Manage Grace Hopper' }).click();
   await expect(page.locator('#pp-role')).toBeVisible();
   await fits();
