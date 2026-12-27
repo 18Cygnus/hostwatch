@@ -1,7 +1,7 @@
 import { at, maintenance, run } from '../test/fakehub.mjs';
 import { CHANNELS, DAY, FLEET, HOUR, MIN, apiIncident, days, diskIncident, failing, fillDisk, fire, log, nightly, offlineIncident, opening, paused, recoveredText, server, silent, tale, unseen, wall, web } from './world.mjs';
 
-export const SCREENS = { setup: 'Setup', login: 'Sign in', invite: 'Invite', link: 'Links', overview: 'Overview', host: 'Host detail', addhost: 'Add host', incidents: 'Incidents', uptime: 'Uptime checks', alerts: 'Alert rules', backups: 'Backups', settings: 'Settings', hub: 'Settings: Hub' };
+export const SCREENS = { setup: 'Setup', login: 'Sign in', invite: 'Invite', link: 'Links', overview: 'Overview', host: 'Host detail', addhost: 'Add host', incidents: 'Incidents', uptime: 'Uptime checks', alerts: 'Alert rules', backups: 'Backups', settings: 'Settings', hosts: 'Settings: Hosts', hub: 'Settings: Hub' };
 
 const CODE = [['type', '#g-setup_code', 'TEST-CODE-2345'], ['click', '[data-step="1"] [type=submit]']];
 const RECOVERY = [...CODE, ['wait', '[data-step="2"] [type=checkbox]']];
@@ -87,6 +87,26 @@ const missed = (hub) => { hub.runs = hub.runs.slice(1); hub.backup.last_success_
 const backups = (change) => ({ hash: LIST, apply: (hub) => change(hub) });
 const hubPage = (change = () => {}, then = []) => ({ hash: '#/settings/hub', then: [['wait', '#hub-public_url'], ...then], apply: (hub) => { hub.settings.public_url = hub.suggestedUrl; change(hub); } });
 const s3 = { s3_enabled: true, s3_endpoint: 'https://s3.example.com', s3_bucket: 'hostwatch-backups', s3_region: 'auto', s3_prefix: 'hub', s3_access_key: 'GKTESTTESTTEST', s3_secret_set: true };
+
+const command = (n, more = {}) => ({ id: `tok_play${n}`, label: '', token_prefix: `hwe_TES${n}`, status: 'active', default_group: null, default_tags: [], auto_ping: false, created_by: { id: 'usr_1', display_name: 'Ada Lovelace' }, created_at: at(-20 * MIN), expires_at: at(40 * MIN), revoked_at: null, last_used_at: null, use_count: 0, hosts: [], ...more });
+const enrolled = (name) => ({ id: `hst_${name}`, name, enrolled_at: at(-15 * MIN), first_seen_at: at(-15 * MIN), status: 'ok' });
+const twoCommands = (hub) => {
+  hub.tokens = [
+    command(1, { default_group: { id: 'grp_2', name: 'Edge' }, default_tags: [{ id: 'tag_2', name: 'public', color: null }], use_count: 2, hosts: [enrolled('edge-jk-1'), enrolled('edge-sg-1')] }),
+    command(2, { expires_at: at(23 * HOUR) }),
+  ];
+};
+const hostsPage = (change = () => {}, then = []) => ({ hash: '#/settings/hosts', then: [['wait', '#ho-groups .ho-row'], ...then], apply: (hub) => { twoCommands(hub); change(hub); } });
+const spareGroup = (hub) => {
+  hub.hosts = hub.hosts.filter((h) => h.group.id !== 'grp_2');
+  hub.checks = hub.checks.filter((c) => c.group.id !== 'grp_2');
+  Object.assign(hub.rules.find((r) => r.id === 'rul_cpu') ?? hub.rules[0], { scope: { type: 'group', id: 'grp_2' } });
+  hub.windows = [maintenance('nights', { name: 'Edge nights', affects: { rules: '*', hosts: [], groups: ['grp_2'] } })];
+};
+const atCopy = ['do', ({ doc }) => doc.getElementById('bk-offsite').scrollIntoView()];
+const offsite = (change = () => {}, then = []) => ({ hash: LIST, then: [['wait', '#s3-form'], ...then, atCopy], apply: (hub) => { hub.settings.allow_private_targets = true; change(hub); } });
+const athome = { ...s3, s3_endpoint: 'http://192.168.1.20:3900', s3_region: 'garage', s3_path_style: true };
+const configured = (hub) => { Object.assign(hub.backup, athome); hub.runs.forEach((r) => { r.s3_status = 'ok'; }); };
 
 export const STATES = {
   setup: {
@@ -354,7 +374,21 @@ export const STATES = {
       hub.runs = [run('old', { started_at: wall(3, 4), finished_at: wall(3, 4), size_bytes: 2_400_000 })];
       hub.backup.last_success_at = wall(3, 4);
     }), shows: /No backup for more than/ },
+    s3off: { label: 'S3 off', ...offsite(), shows: /Garage or MinIO/ },
+    s3setup: { label: 'S3 being set up', ...offsite((hub) => { hub.settings.allow_private_targets = false; }, [['click', '#s3-s3_enabled']]), shows: /first allow addresses on your own network/ },
+    s3moved: { label: 'S3 address changed', ...offsite(configured, [['type', '#s3-s3_endpoint', 'http://192.168.1.30:3900'], ['click', '#s3-save']]), shows: /needs the secret key again.*|Send it again/ },
+    s3testok: { label: 'S3 test passed', ...offsite(configured, [['click', '[data-act=s3test]']]), shows: /The test passed/ },
+    s3testfail: { label: 'S3 test failed', ...offsite((hub) => { configured(hub); hub.probe = { write: 'access_denied' }; }, [['click', '[data-act=s3test]']]), shows: /could not write a test file: the storage refused the key/ },
     many: { label: '14 archives', ...backups((hub) => { hub.runs = Array.from({ length: 14 }, (_, i) => run(`${14 - i}`, { started_at: wall(3, i), finished_at: wall(3, i), size_bytes: 2_400_000 - i * 9000 })); }), shows: /Show all 14|14/ },
+  },
+  hosts: {
+    all: { label: 'Groups, servers and commands', ...hostsPage(), shows: /Add host commands/ },
+    none: { label: 'No servers, no commands', ...hostsPage((hub) => { fleet(hub, []); hub.tags = []; hub.tokens = []; }), shows: /No Add host command works right now/ },
+    many: { label: '30 servers', ...hostsPage((hub) => fleet(hub, many(30))), shows: /Show all 30/ },
+    move: { label: 'Moving a server with checks', ...hostsPage(undefined, [['click', '#ho-servers [data-act=hostedit][data-arg=hst_db-1]']]), shows: /moves its check with it/ },
+    held: { label: 'Deleting a group in use', ...hostsPage(undefined, [['click', '[data-act=groupdel][data-arg=grp_1]']]), shows: /Production still holds/ },
+    spare: { label: 'Deleting a spare group', ...hostsPage(spareGroup, [['click', '[data-act=groupdel][data-arg=grp_2]']]), shows: /Edge nights then covers nothing/ },
+    revoke: { label: 'Revoking a command', ...hostsPage(undefined, [['click', '[data-act=commandrevoke]']]), shows: /stops working at once/ },
   },
   hub: {
     defaults: { label: 'Defaults', ...hubPage(), shows: /These apply to the hub/ },

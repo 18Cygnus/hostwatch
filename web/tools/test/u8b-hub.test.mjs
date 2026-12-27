@@ -79,7 +79,7 @@ const current = (a) => a.$('#view .set-nav [aria-current=page]')?.textContent;
 test('FR_UI_06 U8b_1 an admin has the sections that exist, each at its own address', async (t) => {
   const a = await open(t, { hash: '#/settings' });
   await until(() => a.text('.set-head h1') === 'Account', 'the first section');
-  assert.deepEqual(tabs(a), ['Account', 'Hub', 'Backups', 'Appearance']);
+  assert.deepEqual(tabs(a), ['Account', 'Hosts', 'Hub', 'Backups', 'Appearance']);
   assert.equal(current(a), 'Account');
   assert.ok(a.$('[data-act=signout]'));
   for (const [name, hash, title] of [['Hub', HUB, 'Hub · Settings · hostwatch'], ['Appearance', '#/settings/appearance', 'Appearance · Settings · hostwatch'], ['Backups', '#/settings/backups', 'Backups · hostwatch']]) {
@@ -87,7 +87,7 @@ test('FR_UI_06 U8b_1 an admin has the sections that exist, each at its own addre
     await until(() => a.text('.set-head h1') === name, name);
     assert.equal(a.app.window.location.hash, hash);
     assert.equal(current(a), name);
-    assert.deepEqual(tabs(a), ['Account', 'Hub', 'Backups', 'Appearance']);
+    assert.deepEqual(tabs(a), ['Account', 'Hosts', 'Hub', 'Backups', 'Appearance']);
     assert.match(a.text('#top .crumb'), new RegExp(`Settings ?/ ?${name}`));
     assert.equal(a.app.document.title, title);
   }

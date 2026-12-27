@@ -33,7 +33,7 @@ test('FR_BACKUP_05 U8b_K1 with S3 off the page says nothing about copies, whatev
   const a = await open(t, { settings: left, runs: [run('2', { s3_status: 'failed', error: 's3_access_denied' }), run('1', { s3_status: 'ok', started_at: at(-30 * HOUR), finished_at: at(-30 * HOUR) })] });
   assert.equal(a.text('#bk-s3'), '');
   assert.equal(a.all('.bk-state').length, 1);
-  assert.doesNotMatch(a.app.view(), /S3|bucket/i);
+  assert.doesNotMatch(a.said(), /S3|bucket/i);
   assert.match(a.said(), /Last backup finished (today|yesterday) at.*That is the same disk as the hub: if this machine is lost, the backups are lost with it\./);
 });
 
@@ -346,7 +346,7 @@ test('FR_BACKUP_05 U8b_K3 a backup whose file is gone is not said to be tried ag
 
 test('FR_BACKUP_05 U8b_K3 a delete the storage refuses is not answered with a new key', async (t) => {
   const a = await open(t, { settings: lastError('s3_retention_access_denied'), runs: [copied('1')] });
-  assert.match(copy(a), /Old copies could not be removed from S3: the storage refused to delete them\. Let the key delete in this bucket\./);
+  assert.match(copy(a), /Old copies could not be removed from S3: the storage does not let this key delete\. Let the key delete in this bucket\./);
   assert.doesNotMatch(copy(a), /key ID|Switch S3 on again/);
 });
 

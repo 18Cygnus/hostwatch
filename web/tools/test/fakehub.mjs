@@ -62,9 +62,24 @@ export function withBackups(hub, { runs = [run('1')], settings = {}, stale = fal
   hub.routes['GET /api/v1/hub/status'] = () => json(hub.readStatus());
   hub.routes['GET /api/v1/backups'] = () => json({ items: hub.runs, next_cursor: null });
   hub.routes['GET /api/v1/backups/settings'] = () => json(hub.backup);
+  const needsSecret = (sent) => hub.backup.s3_secret_set && sent.s3_secret_key === undefined && ['s3_endpoint', 's3_bucket'].some((f) => sent[f] !== undefined && sent[f] !== hub.backup[f]);
+  const secretRequired = () => problem(422, 'secret_required', { errors: [{ field: 's3_secret_key', code: 'required', message: 'Send it again: the endpoint or the bucket changed.' }] });
   hub.routes['PATCH /api/v1/backups/settings'] = (init) => {
-    const { s3_secret_key, ...rest } = JSON.parse(init.body);
+    const sent = JSON.parse(init.body);
+    if (needsSecret(sent)) return secretRequired();
+    const { s3_secret_key, ...rest } = sent;
     return json(Object.assign(hub.backup, rest, s3_secret_key === undefined ? {} : { s3_secret_set: !!s3_secret_key, s3_needs_reentry: false }));
+  };
+  hub.probe = {};
+  hub.routes['POST /api/v1/backups/test-target'] = (init) => {
+    if (needsSecret(JSON.parse(init.body).s3 ?? {})) return secretRequired();
+    const steps = [];
+    for (const name of ['resolve', 'connect', 'write', 'read', 'delete']) {
+      steps.push({ name, ok: !hub.probe[name], error: hub.probe[name] ?? null });
+      if (hub.probe[name] && name !== 'read') break;
+    }
+    const error = steps.find((s) => !s.ok)?.error ?? null;
+    return json({ target: 's3', ok: !error, latency_ms: 42, steps, error, tested_at: at() });
   };
   hub.routes['POST /api/v1/backups'] = () => {
     const made = run(`n${hub.runs.length + 1}`, { trigger: 'manual', status: 'running', started_at: at(), finished_at: null, size_bytes: null, sha256: null, downloadable: false });
@@ -241,8 +256,22 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
       if (body.onboarding_dismissed) hub.dismissed = at();
       return json(me().user);
     },
-    'GET /api/v1/groups': () => json({ items: hub.groups, next_cursor: null }),
-    'GET /api/v1/tags': () => json({ items: hub.tags, next_cursor: null }),
+    'GET /api/v1/groups': () => page(hub.groups.map(groupView)),
+    'GET /api/v1/tags': () => page(hub.tags.map(tagView)),
+    'POST /api/v1/groups': ({ name }) => {
+      if (takenGroup(name)) return problem(409, 'group_name_taken', { detail: 'Another group has this name.' });
+      const made = { id: `grp_new${hub.groups.length + 1}`, name, is_system: false };
+      hub.groups.push(made);
+      return json(groupView(made), 201);
+    },
+    'POST /api/v1/tags': ({ name }) => {
+      if (!/^[a-z0-9-]{1,32}$/.test(name)) return problem(422, 'validation_failed', { errors: [{ field: 'name', code: 'invalid_format', message: 'Must be 1 to 32 characters of a-z, 0-9 or hyphen.' }] });
+      if (hub.tags.some((t) => t.name === name)) return problem(409, 'tag_name_taken', { detail: 'Another tag has this name.' });
+      const made = { id: `tag_new${hub.tags.length + 1}`, name };
+      hub.tags.push(made);
+      return json(tagView(made), 201);
+    },
+    'GET /api/v1/enrollment-tokens': (body, url) => page(hub.tokens.filter((t) => !url.searchParams.get('status') || t.status === url.searchParams.get('status'))),
     'GET /api/v1/metrics/sparklines': () => json({ metric: 'cpu_pct', range: '24h', from: at(-86400000), to: at(), points: 40, step_seconds: 2160, hosts: Object.fromEntries(hub.hosts.map((h) => [h.id, hub.metricSeries?.(h.id, 'cpu_pct', 40, 2160_000) ?? [null, 10, 20, null, 30]])) }),
     'POST /api/v1/enrollment-tokens': (body) => {
       const id = `tok_${hub.tokens.length + 1}`;
@@ -272,8 +301,31 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
     const of = (metric) => hub.metricSeries?.(id, metric, points, step * 1000) ?? (metric.startsWith('net') ? values.map((v) => (v == null ? null : 1e6)) : values);
     return json({ host_id: id, range, step_seconds: step, points, source: 'samples', from: new Date(from).toISOString(), to: at(), buckets: Array.from({ length: points }, (_, i) => new Date(from + i * step * 1000).toISOString()), no_data_since: hub.quietSince?.(id) ?? hub.noDataSince ?? null, series: url.searchParams.get('metric').split(',').map((metric) => ({ metric, unit: metric.startsWith('net') ? 'bytes_per_second' : 'percent', avg: of(metric), max: of(metric) })) });
   };
+  const groupView = (g) => ({ ...g, created_at: g.created_at ?? at(), host_count: hub.hosts.filter((h) => h.group.id === g.id).length, check_count: hub.checks.filter((c) => c.group.id === g.id).length });
+  const tagView = (t) => ({ ...t, created_at: t.created_at ?? at(), host_count: hub.hosts.filter((h) => h.tags.some((x) => x.id === t.id)).length });
+  const takenGroup = (name, except) => hub.groups.some((g) => g.id !== except && g.name.toLowerCase() === name.toLowerCase());
   const byPath = (method, pathname, body, url) => {
     const [, , , kind, id, leaf] = pathname.split('/');
+    if (kind === 'groups' && id) {
+      const found = hub.groups.find((g) => g.id === id);
+      if (!found) return problem(404, 'not_found');
+      if (found.is_system) return problem(409, 'system_group', { detail: 'A built-in group cannot be renamed or deleted.' });
+      if (method === 'DELETE') {
+        if (groupView(found).host_count || groupView(found).check_count) return problem(409, 'group_not_empty', { detail: 'Move its hosts and checks to another group first.' });
+        hub.groups = hub.groups.filter((g) => g !== found);
+        return none();
+      }
+      if (takenGroup(body.name, id)) return problem(409, 'group_name_taken', { detail: 'Another group has this name.' });
+      found.name = body.name;
+      hub.hosts.filter((h) => h.group.id === id).forEach((h) => { h.group = { id, name: body.name }; });
+      return json(groupView(found));
+    }
+    if (kind === 'tags' && id && method === 'DELETE') {
+      if (!hub.tags.some((t) => t.id === id)) return problem(404, 'not_found');
+      hub.tags = hub.tags.filter((t) => t.id !== id);
+      hub.hosts.forEach((h) => { h.tags = h.tags.filter((t) => t.id !== id); });
+      return none();
+    }
     if (kind === 'hosts' && leaf === 'series') return series(id, url);
     if (kind === 'backups' && hub.runs && leaf) {
       const found = hub.runs.find((r) => r.id === id);
@@ -291,7 +343,12 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
       }
       const { group_id, tag_ids, ...rest } = body;
       Object.assign(found, rest);
-      if (group_id) found.group = hub.groups.find((g) => g.id === group_id);
+      if (group_id && group_id !== found.group.id) {
+        const { id: to, name } = hub.groups.find((g) => g.id === group_id);
+        found.group = { id: to, name };
+        hub.checks.filter((c) => c.host?.id === found.id).forEach((c) => { c.group = { id: to, name }; });
+      }
+      if (tag_ids) found.tags = hub.tags.filter((t) => tag_ids.includes(t.id)).map(({ id: tag, name, color }) => ({ id: tag, name, color: color ?? null }));
       if (body.paused !== undefined) found.status = body.paused ? 'paused' : 'ok';
       return json(found);
     }
@@ -313,7 +370,7 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
     const found = hub.checks.find((c) => c.id === id);
     const scoped = () => hub.checks.filter((c) => !url.searchParams.get('group_id') || c.group.id === url.searchParams.get('group_id'));
     const times = (n, step) => Array.from({ length: n }, (_, i) => at((i - n + 1) * step * 1000));
-    if (method === 'GET' && !id) return page(hub.checks.filter((c) => !url.searchParams.get('host_id') || c.host?.id === url.searchParams.get('host_id')));
+    if (method === 'GET' && !id) return page(scoped().filter((c) => !url.searchParams.get('host_id') || c.host?.id === url.searchParams.get('host_id')));
     if (id === 'summary') {
       const range = url.searchParams.get('range');
       return json(hub.checkSummary?.(scoped(), range) ?? { range, checks: scoped().length, uptime_pct: { '24h': 99.9, '7d': 99.5, '90d': 98.25 }[range], median_response_ms: { '24h': 40, '7d': 55, '90d': 70 }[range], failing_now: scoped().filter((c) => c.status === 'crit').length, incidents: { '24h': 0, '7d': 1, '90d': 4 }[range] });
