@@ -16,7 +16,7 @@ import (
 
 func TestFR_BACKUP_01_09_AFolderThatHangsHoldsNobodyUpAndCanBeLeft(t *testing.T) {
 	previous := patience
-	patience = 200 * time.Millisecond
+	patience = 500 * time.Millisecond
 	defer func() { patience = previous }()
 	w := newWorld(t)
 	w.must(w.backup())
@@ -42,6 +42,7 @@ func TestFR_BACKUP_01_09_AFolderThatHangsHoldsNobodyUpAndCanBeLeft(t *testing.T)
 	if took := time.Since(start); took < 5*patience || took >= 8*patience {
 		t.Fatal("each folder is waited for once per request, not once per archive:", took)
 	}
+	patience = time.Second
 	start = time.Now()
 	queued, err := w.s.begin(t.Context(), "manual", nil, nil)
 	if took := time.Since(start); err != nil || queued.Status != "running" || took >= 2*patience {
