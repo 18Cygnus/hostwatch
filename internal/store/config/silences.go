@@ -71,11 +71,11 @@ func OpenIncidentIDs(ctx context.Context, tx *sqlitex.Tx) ([]string, error) {
 	return column(ctx, tx, "SELECT id FROM incidents WHERE status <> 'resolved'")
 }
 
-func HoldIncident(ctx context.Context, tx *sqlitex.Tx, id string, at time.Time) error {
+func HoldIncident(ctx context.Context, tx *sqlitex.Tx, id string, at time.Time, seenResolved bool) error {
 	rows, err := tx.QueryContext(ctx, `UPDATE incidents AS i SET held_since = max(?2, coalesce((SELECT max(ts) + 1 FROM incident_events
 			WHERE incident_id = ?1 AND type = 'muted'), 0))
-		WHERE id = ?1 AND held_since IS NULL AND urgency <> 'log' AND (status <> 'resolved' OR resolve_reason = 'recovered' OR `+closedForGoneDisk+`)
-		RETURNING held_since`, id, at.Unix())
+		WHERE id = ?1 AND held_since IS NULL AND urgency <> 'log' AND (status <> 'resolved' OR ?3 AND (resolve_reason = 'recovered' OR `+closedForGoneDisk+`))
+		RETURNING held_since`, id, at.Unix(), seenResolved)
 	if err != nil {
 		return err
 	}

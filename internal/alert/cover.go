@@ -103,7 +103,7 @@ func Hold(ctx context.Context, tx *sqlitex.Tx, at time.Time, incidentIDs ...stri
 	}
 	for _, id := range incidentIDs {
 		if c.covers(id, at) {
-			if err := storeconfig.HoldIncident(ctx, tx, id, at); err != nil {
+			if err := storeconfig.HoldIncident(ctx, tx, id, at, false); err != nil {
 				return err
 			}
 		}
@@ -117,7 +117,7 @@ func holdOpened(ctx context.Context, tx *sqlitex.Tx, at time.Time, incidentID st
 		err = storeconfig.MarkMaintenance(ctx, tx, incidentID)
 	}
 	if err == nil && c.covers(incidentID, at) {
-		err = storeconfig.HoldIncident(ctx, tx, incidentID, at)
+		err = storeconfig.HoldIncident(ctx, tx, incidentID, at, false)
 	}
 	return err
 }
