@@ -117,6 +117,9 @@ func (a account) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, auth.ErrPasswordLength) {
 		err = invalid{passwordLength("new_password")}
 	}
+	if errors.Is(err, auth.ErrUnauthenticated) && principalOf(r).Token != nil {
+		challenge(w)
+	}
 	if errors.Is(err, auth.ErrBusy) {
 		w.Header().Set("Retry-After", "1")
 	}

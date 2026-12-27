@@ -176,6 +176,9 @@ func TestFR_AUTH_08_FR_USER_03_S4_01_02_EveryWriteRouteRefusesACallerWhoLostTheR
 			if got.status != d.status || got.body["code"] != d.problem {
 				t.Errorf("%s after %q: %d %s", route.id, d.change, got.status, got.raw)
 			}
+			if (got.header.Get("WWW-Authenticate") != "") != (d.status == 401 && d.as["Authorization"] != "") {
+				t.Errorf("%s after %q challenges with %q", route.id, d.change, got.header.Get("WWW-Authenticate"))
+			}
 			added := tableRows(t, h.db, denials)[audited:]
 			if want := []string{fmt.Sprint(mallory, "authz.denied", route.id, "denied")}; !slices.Equal(added, want) {
 				t.Errorf("%s after %q audited %q", route.id, d.change, added)
