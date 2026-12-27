@@ -145,9 +145,10 @@ func TestFR_CHECK_08_ARY108_TheDayMedianOfOneCheckIsTheSameOnTheStripAndAboveIts
 func TestFR_CHECK_10_ARY108_TheTimeACheckWasPausedIsNotCountedInHowLongItHasBeenDown(t *testing.T) {
 	w := newCheckWorld(t)
 	w.signIn(t)
-	c := w.add(t, "a")
+	c, other := w.add(t, "a"), w.add(t, "b")
 	down := w.clock.Now()
 	w.cycle(t, c.ID, down, false, 0, false)
+	w.cycle(t, other.ID, down, false, 0, false)
 	since := func() time.Time { return *w.check(t, c.ID).Check.StateSince }
 	pause := func(paused bool) {
 		w.send(t, "PATCH", "/api/v1/checks/{check_id}", "/api/v1/checks/"+c.ID, fmt.Sprintf(`{"paused":%t}`, paused), 200)
@@ -162,6 +163,9 @@ func TestFR_CHECK_10_ARY108_TheTimeACheckWasPausedIsNotCountedInHowLongItHasBeen
 	pause(false)
 	if got := w.clock.Now().Sub(since()); got < 5*time.Minute || got > 5*time.Minute+10*time.Second {
 		t.Fatal("down for", got)
+	}
+	if got := *w.check(t, other.ID).Check.StateSince; !got.Equal(down) {
+		t.Fatal("another check was moved too", got, down)
 	}
 	held := since()
 	pause(false)

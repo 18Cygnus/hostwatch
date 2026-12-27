@@ -498,6 +498,14 @@ test('FR_CHECK_08 U5_3 the bars are read again when a check changes state, not m
   assert.equal(barReads(a.hub).length, 2);
 });
 
+test('FR_CHECK_08 ARY108 who signs in next does not wait for the bars of the account before', async (t) => {
+  const a = await open(t, { checks: [check('a'), check('b')] });
+  await until(() => a.$('.urow .b90 .d-run'), 'the bar');
+  a.app.run('paintUptime({ me: null })');
+  a.hub.push('check.updated', { check_id: 'chk_a', status: 'ok' });
+  await until(() => barReads(a.hub).length === 2, 'the bars again', 5000);
+});
+
 test('FR_CHECK_08 U5_3 ARY108 a target that keeps failing without a counted failure does not have the bars read over and over', async (t) => {
   const a = await open(t, { checks: [check('a'), check('b', down())], setup: (hub) => { hub.history.chk_b = [{ day: '2026-01-01', state: 'ok' }]; } });
   await until(() => a.$('.urow[data-arg=chk_b] .b90 .d-run'), 'the bar');
@@ -869,6 +877,7 @@ test('FR_CHECK_13 ARY108 a check another admin adds shows on the open host at on
   a.hub.push('check.updated', { check_id: 'chk_other', status: 'ok', last_result: result() });
   await pause(2200);
   assert.equal(reads(), before + 1);
+  assert.equal(barReads(a.hub).length, 0, 'the page of a server shows no bars');
 });
 
 test('FR_UI_01 U5 the host detail says it is loading before it says there are no checks', async (t) => {

@@ -1516,6 +1516,10 @@ test('FR_ALERT_15 ARY108 fires right now is asked once a minute, and a refused q
   later(a, 72_000);
   poke();
   await until(() => asked() === before + 2, 'and after the wait the hub named');
+  a.hub.routes[PREVIEW] = () => problem(500, 'internal');
+  later(a, 83_000);
+  poke();
+  await until(() => a.text('#aguard').startsWith('Could not check what fires now.'), 'a real failure is said');
 });
 
 test('FR_ALERT_15 ARY108 a first question the hub refuses as one too many is not reported as a failure', async (t) => {
