@@ -95,6 +95,13 @@ func roughly(d time.Duration) string {
 	return fmt.Sprintf("about %.0f days", math.Round(d.Hours()/24))
 }
 
+func diskCalled(mount string) string {
+	if storeconfig.AfterName(mount) == "" {
+		return "The disk"
+	}
+	return mount
+}
+
 func rounded(v float64) string { return percent(math.Round(v*10) / 10) }
 
 var s3Series = series{"s3_copy_age", "Hours since the last copy to S3"}
@@ -175,8 +182,8 @@ func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig
 			titled(" CPU at " + shown)
 			a.Lede = "CPU on " + name + " is " + side + "."
 		case "disk":
-			titled(" disk " + storeconfig.ShortMount(s.mount) + " at " + shown)
-			a.Lede = s.mount + " on " + name + " is " + side + " used."
+			titled(" disk" + storeconfig.AfterName(s.mount) + " at " + shown)
+			a.Lede = diskCalled(s.mount) + " on " + name + " is " + side + " used."
 			a.Note = "Mount: " + s.mount
 		default:
 			titled(" has " + shown + " memory available")
@@ -184,11 +191,11 @@ func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig
 		}
 	case *DiskForecastParams:
 		if fill.Full {
-			titled(" disk " + storeconfig.ShortMount(s.mount) + " full")
-			a.Lede = fill.Mount + " on " + name + " has almost no space left (" + rounded(fill.UsedPct) + " used)."
+			titled(" disk" + storeconfig.AfterName(s.mount) + " full")
+			a.Lede = diskCalled(fill.Mount) + " on " + name + " has almost no space left (" + rounded(fill.UsedPct) + " used)."
 		} else {
-			titled(" disk " + storeconfig.ShortMount(s.mount) + " is filling up")
-			a.Lede = fill.Mount + " on " + name + " is " + rounded(fill.UsedPct) + " used, and will be full in " + roughly(fill.Soon) + " at the current rate."
+			titled(" disk" + storeconfig.AfterName(s.mount) + " is filling up")
+			a.Lede = diskCalled(fill.Mount) + " on " + name + " is " + rounded(fill.UsedPct) + " used, and will be full in " + roughly(fill.Soon) + " at the current rate."
 		}
 		a.Note = "Mount: " + fill.Mount
 	case *CheckFailingParams:

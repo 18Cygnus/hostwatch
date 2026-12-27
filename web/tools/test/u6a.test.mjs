@@ -1424,3 +1424,10 @@ test('FR_NOTIF_03 U6a_3 a refusal stays on the row when the list is read again a
   await until(() => a.text('.a-chan b') === 'read again', 'the list');
   assert.match(a.text('.a-res'), /Try again in 12 s/);
 });
+
+test('FR_ALERT_15 ARY103_3 the main disk of a server is named by the server alone', async (t) => {
+  const latest = { sampled_at: new Date().toISOString(), disks: [{ mount: '/', used_pct: 95 }, { mount: '/data', used_pct: 96 }] };
+  const a = await open(t, { rules: [disk()], hosts: [host('web-1', { latest })], values: { disk: [['web-1', 96]] } });
+  await until(() => /right now on/.test(a.text('#aguard')), 'the guard');
+  assert.equal(a.text('#aguard'), 'Over the line right now on web-1 (95 %), web-1 /data (96 %).');
+});

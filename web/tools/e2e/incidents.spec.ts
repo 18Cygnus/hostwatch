@@ -100,7 +100,7 @@ test.beforeEach(async ({ context }) => {
 test('FR_INC_07 FR_AUTH_02 U4_7 a link from a message leads to the incident after sign-in, and a removed one is explained', async ({ page }) => {
   const seen = errors(page);
   const csp = await guard(page);
-  const disk = await titled('disk /');
+  const disk = await titled(' disk ');
   await page.goto(`/#/incidents/${disk.id}`);
   await page.getByRole('heading', { name: 'Sign in' }).waitFor();
   await page.locator('[name=email]').fill(admin.email);
@@ -181,7 +181,7 @@ for (const [width, scheme] of [[390, 'light'], [390, 'dark'], [768, 'light'], [1
     await page.setViewportSize({ width, height: 844 });
     await page.addInitScript((theme) => localStorage.setItem('hw-theme', theme), scheme);
     await signIn(page);
-    const disk = await titled('disk /');
+    const disk = await titled(' disk ');
     await page.goto(`/#/incidents/${disk.id}`);
     await expect(page.locator('.step')).toHaveCount(202);
     await expect(page.locator('.story .rb-p')).toHaveText('Find what filled the disk.');
@@ -209,6 +209,107 @@ for (const [width, scheme] of [[390, 'light'], [390, 'dark'], [768, 'light'], [1
     }
     expect(seen).toEqual([]);
     await csp();
+  });
+}
+
+for (const width of [300, 360]) {
+  test(`FR_INC_05 ARY103_1 what holds now wraps as one piece after names of any length at ${width} px`, async ({ page }) => {
+    await signIn(page);
+    const real = (await incidents('?limit=1'))[0] as any;
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const items = Array.from({ length: 50 }, (_, n) => ({
+      ...real, id: `inc_${String(n).padStart(26, '0')}`, status: 'open', title: `${host.slice(0, n + 14)} stopped reporting`, resolved_at: null, resolve_reason: null,
+      host: { id: 'hst_gone', name: host }, check: null, current_at: ago(400.97),
+      ...n % 2 ? { rule: { ...real.rule, kind: 'host_offline' }, current_value: null } : { rule: { ...real.rule, kind: 'metric_threshold' }, metric_key: 'cpu', mount: null, threshold: 90, current_value: 99.9999, observed_value: 100 },
+    }));
+    await page.route('**/api/v1/incidents?*', (route) => route.fulfill({ json: { items, next_cursor: null } }));
+    await page.route('**/api/v1/incidents/inc_0*', (route) => route.fulfill({ json: { incident: items[0], runbook: '', runbook_steps: [], checked_steps: [], timeline: [], timeline_truncated: false, suppressed: [], chart: null } }));
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/#/incidents');
+    await expect(page.locator('.inbox .inc .inc-now')).toHaveCount(50);
+    const wrong = await page.locator('.inbox .inc .ttl').evaluateAll((titles) => titles.flatMap((title) => {
+      const now = title.querySelector('.inc-now')!;
+      const whole = now.getClientRects().length === 1 && now.getBoundingClientRect().height < 1.5 * parseFloat(getComputedStyle(title).lineHeight);
+      return whole && title.scrollWidth <= title.clientWidth + 1 ? [] : [`${title.textContent} ${now.getClientRects().length} ${title.scrollWidth}>${title.clientWidth}`];
+    }));
+    expect(wrong).toEqual([]);
+  });
+}
+
+test('FR_INC_05 ARY103_6 the incident of a server with a long name wraps inside its page at 300 px', async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 300, height: 844 });
+  const disk = (await titled(' disk ')) as any;
+  await page.goto(`/#/hosts/${disk.host.id}`);
+  await expect(page.locator('.inc-link')).toContainText('when it opened');
+  const spilled = await page.locator('.inc-link, .dhead .title .alert').evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > e.parentElement!.getBoundingClientRect().right + 0.5).map((e) => `${e.className} ${e.scrollWidth}>${e.clientWidth}`));
+  expect(spilled).toEqual([]);
+});
+
+for (const width of [300, 390, 1440]) {
+  test(`FR_INC_05 ARY103_5 a number under a mark of a memory alert stays off the times at ${width} px`, async ({ page }) => {
+    await signIn(page);
+    const real = (await incidents('?limit=1'))[0] as any;
+    const incident = { ...real, id: `inc_${'0'.repeat(26)}`, status: 'open', resolved_at: null, resolve_reason: null, host: null, check: null, metric_key: 'mem_available', threshold: 10, clear_threshold: 15, current_value: 2, current_at: new Date().toISOString(), observed_value: 2, rule: { ...real.rule, kind: 'metric_threshold' } };
+    const step = 300_000, from = Math.floor(Date.now() / step) * step - 71 * step;
+    const chart = { metric_label: 'Available memory %', note: '', threshold: 10, breached_at: incident.opened_at, from: new Date(from).toISOString(), to: new Date(from + 72 * step).toISOString(), step_seconds: 300, buckets: [], values: Array(72).fill(40) };
+    await page.route('**/api/v1/incidents?*', (route) => route.fulfill({ json: { items: [incident], next_cursor: null } }));
+    await page.route('**/api/v1/incidents/inc_0*', (route) => route.fulfill({ json: { incident, runbook: '', runbook_steps: [], checked_steps: [], timeline: [], timeline_truncated: false, suppressed: [], chart } }));
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`/#/incidents/${incident.id}`);
+    await expect(page.locator('.inc-chart svg')).toBeVisible();
+    const wrong = await page.evaluate(([incident, chart]) => {
+      const out: string[] = [];
+      for (const [opened, value] of [[2, 2], [8, 8.2], [2, 9], [0, 0]]) {
+        for (let minutes = 0; minutes <= 350; minutes += 3) {
+          const now = hubNow();
+          repaint(document.querySelector('.inc-chart')!, incidentChartHTML(chart, { ...incident, observed_value: opened, opened_at: new Date(now - minutes * 60_000).toISOString() }, { value, at: now }));
+          const times = [...document.querySelectorAll('.inc-chart .xaxis span')].map((e) => e.getBoundingClientRect());
+          for (const a of [...document.querySelectorAll('.inc-chart .mark > span')].map((e) => e.getBoundingClientRect())) {
+            if (times.some((b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5)) out.push(`${opened} ${value} ${minutes} min`);
+          }
+        }
+      }
+      return out;
+    }, [incident, chart] as const);
+    expect(wrong).toEqual([]);
+  });
+}
+
+declare const hubNow: () => number, incidentChartHTML: (...args: unknown[]) => unknown, repaint: (el: Element, value: unknown) => void;
+
+for (const width of [390, 700, 1024, 1440]) {
+  test(`FR_INC_05 ARY103_2 one mark while the value is the one at opening and close to it, never two numbers over each other at ${width} px`, async ({ page }) => {
+    await signIn(page);
+    const real = (await incidents('?limit=1'))[0] as any;
+    const incident = { ...real, id: `inc_${'0'.repeat(26)}`, status: 'open', resolved_at: null, resolve_reason: null, host: null, check: null, metric_key: 'cpu', threshold: 90, clear_threshold: 80, current_value: 91, current_at: new Date().toISOString(), observed_value: 91, rule: { ...real.rule, kind: 'metric_threshold' } };
+    const step = 300_000, from = Math.floor(Date.now() / step) * step - 71 * step;
+    const chart = { metric_label: 'CPU %', note: '', threshold: 90, breached_at: incident.opened_at, from: new Date(from).toISOString(), to: new Date(from + 72 * step).toISOString(), step_seconds: 300, buckets: [], values: Array(72).fill(85) };
+    await page.route('**/api/v1/incidents?*', (route) => route.fulfill({ json: { items: [incident], next_cursor: null } }));
+    await page.route('**/api/v1/incidents/inc_0*', (route) => route.fulfill({ json: { incident, runbook: '', runbook_steps: [], checked_steps: [], timeline: [], timeline_truncated: false, suppressed: [], chart } }));
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`/#/incidents/${incident.id}`);
+    await expect(page.locator('.inc-chart svg')).toBeVisible();
+    const wrong = await page.evaluate(([incident, chart]) => {
+      const out: string[] = [];
+      for (const [opened, value] of [[91, 91], [91, 91.2], [91.2, 91], [89.96, 90.04], [99.4, 99.6], [100, 100], [100, 99.4], [91, 97], [97, 91]]) {
+        let alone = 0;
+        for (let minutes = 0; minutes <= 350; minutes++) {
+          const now = hubNow();
+          const made = incidentChartHTML(chart, { ...incident, observed_value: opened, opened_at: new Date(now - minutes * 60_000).toISOString() }, { value, at: now });
+          repaint(document.querySelector('.inc-chart'), made);
+          const [a, b] = [...document.querySelectorAll('.inc-chart .mark > span')].map((e) => e.getBoundingClientRect());
+          const covered = b && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+          if (covered) out.push(`${opened} ${value} ${minutes} min: covered`);
+          if (!b) alone = minutes;
+          if (!b && (opened !== value || minutes > 60)) out.push(`${opened} ${value} ${minutes} min: one mark`);
+          if (b && opened === value && minutes < 5) out.push(`${opened} ${value} ${minutes} min: two marks`);
+        }
+        if (opened === value && !alone) out.push(`${opened} ${value}: never one mark`);
+      }
+      return out;
+    }, [incident, chart] as const);
+    expect(wrong).toEqual([]);
   });
 }
 
@@ -248,7 +349,7 @@ test('FR_UI_02 U4_8 the keyboard alone reads, moves between incidents, ticks a s
 test('FR_UI_02 U4_8 a viewer reads everything and can change nothing', async ({ page }) => {
   const seen = errors(page);
   await signIn(page, viewer);
-  const disk = await titled('disk /');
+  const disk = await titled(' disk ');
   await page.goto(`/#/incidents/${disk.id}`);
   await expect(heading(page)).toHaveText(disk.title);
   await expect(page.locator('.story [role=checkbox]')).toHaveCount(202);
@@ -266,7 +367,7 @@ test('FR_UI_03 a hub whose stream is held says how often it updates, on a phone 
   await page.clock.install();
   await page.route('**/api/v1/stream', () => {});
   await page.setViewportSize({ width: 390, height: 844 });
-  const disk = await titled('disk /');
+  const disk = await titled(' disk ');
   await page.goto(`/#/incidents/${disk.id}`);
   await expect(heading(page)).toHaveText(disk.title);
   await page.waitForTimeout(3000);
@@ -311,7 +412,7 @@ for (const [width, height] of [[390, 700], [1440, 700]] as const) {
 }
 
 test('FR_INC_02 FR_INC_06 U4_2 U4_3 on a phone a double tap only acknowledges, a tapped command is copied and the rest of its row ticks', async ({ browser }) => {
-  const disk = await titled('disk /');
+  const disk = await titled(' disk ');
   if ((await incidents('?status=resolved&limit=200')).every((i) => i.id !== disk.id)) await api('POST', `/incidents/${disk.id}/resolve`, {});
   await api('POST', `/incidents/${disk.id}/reopen`, {});
   const page = await phone(browser);

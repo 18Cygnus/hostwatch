@@ -55,9 +55,7 @@ var nouns = map[string]string{"cpu": "CPU", "disk": "disk", "mem_available": "me
 func (t Trouble) Headline(over bool) string {
 	noun := nouns[t.Metric]
 	named := cmp.Or(t.CheckName, t.HostName) + " " + noun
-	if t.Mount != "" {
-		named += " " + ShortMount(t.Mount)
-	}
+	named += AfterName(t.Mount)
 	switch {
 	case over && t.Eased != "":
 		return named + " is no longer filling up"
@@ -73,11 +71,14 @@ func (t Trouble) Headline(over bool) string {
 	return named + " at " + value
 }
 
-func ShortMount(mount string) string {
-	if kept := []rune(mount); len(kept) > mountLimit {
-		return "…" + string(kept[len(kept)-mountLimit+1:])
+func AfterName(mount string) string {
+	if mount == "" || mount == "/" {
+		return ""
 	}
-	return mount
+	if kept := []rune(mount); len(kept) > mountLimit {
+		mount = "…" + string(kept[len(kept)-mountLimit+1:])
+	}
+	return " " + mount
 }
 
 func (t Trouble) StillTrue(detail string) string {
