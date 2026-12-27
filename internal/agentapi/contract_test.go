@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
+
+	"github.com/18cygnus/hostwatch/internal/testkit"
 )
 
 func contract(t testing.TB) *openapi3.T {
@@ -38,6 +40,9 @@ func matches(t testing.TB, doc *openapi3.T, path string, r reply) {
 	}
 	if err := content.Schema.Value.VisitJSON(body, openapi3.EnableJSONSchema2020()); err != nil {
 		t.Fatalf("%s %d: %v\n%s", path, r.status, err, r.raw)
+	}
+	if extra := testkit.Unwritten(body, content.Schema.Value); len(extra) > 0 {
+		t.Fatalf("%s %d: fields the contract does not name %q\n%s", path, r.status, extra, r.raw)
 	}
 }
 
