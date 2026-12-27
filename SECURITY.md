@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please report vulnerabilities privately through GitHub security advisories: open the repository's Security tab and choose "Report a vulnerability". Do not open a public issue or pull request for a security problem.
+Please report vulnerabilities privately, with [this form on GitHub](https://github.com/18Cygnus/hostwatch/security/advisories/new). It is the "Report a vulnerability" button under the repository's Security tab, and needs a GitHub account. Do not open a public issue or pull request for a security problem.
 
 Include what you found, how to reproduce it, and the version or commit you tested. You will get an answer in the advisory thread.
 

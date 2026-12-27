@@ -39,7 +39,7 @@ The code and these pages are written by AI agents under the owner's review, see 
 - **A name of its own:** do not run another web app under the same name or IP address as the hub, not even on another port, see [why](docs/deploy/hub.md#give-the-hub-a-name-of-its-own).
 - **For each server you watch:** Linux with systemd, or Docker, outgoing HTTPS to the hub, and to github.com to download the agent (ghcr.io with Docker). The agent uses about 20 MB of RAM.
 
-Agents need HTTPS with a certificate their system trusts, so the hub sits behind a proxy. The examples use [Caddy](https://caddyserver.com/), which gets the certificate by itself. No public address or no domain? See [other ways to get HTTPS](docs/deploy/hub.md#other-ways-to-get-https).
+Agents need HTTPS with a certificate their system trusts, so the hub sits behind a proxy. The examples use [Caddy](https://caddyserver.com/), which gets the certificate by itself. No public address or no domain? See [other ways to get HTTPS](docs/deploy/hub.md#other-ways-to-get-https), or run the hub [on a private network without HTTPS](docs/deploy/hub.md#a-private-network-without-https).
 
 ## Install the hub
 
@@ -129,7 +129,7 @@ It prints `{"status":"ok"}`. If it does not, see [Problems](docs/deploy/hub.md#p
 
 ## Add a server
 
-In the hub, choose **Add host**, pick a group, and copy the line. Run it on the server you want to watch:
+In the hub, choose **Add host**, pick a group, choose **Create command** and copy the line. Run it on the server you want to watch:
 
 ```sh
 curl -fsSL https://hub.example.net/install.sh | sudo sh -s -- --token hwe_...
@@ -149,7 +149,7 @@ This uses [ntfy](https://ntfy.sh), a free app for push messages.
 
 1. Install the **ntfy** app on your phone, from Google Play, F-Droid or the App Store.
 2. In the hub, open **Alert rules**. The ready-made rules are already on: among them, a server that stops reporting and an uptime check that fails wake you, a full disk and an expiring certificate tell you the same day.
-3. Open the **Channels** tab and choose **Add channel**. Keep the type **ntfy**, give it a name, and leave **Server** and **Topic** as they are. Your first channel is ticked for **Wake me up** and **Tell me today**, which connects it to those rules. Choose **Add channel**.
+3. Open the **Channels** tab and choose **Add channel**. Keep **Service** on **ntfy**, give it a name, and leave **Server** and **Topic** as they are. Your first channel is ticked for **Wake me up** and **Tell me today**, which connects it to those rules. Choose **Add channel**.
 4. The hub shows the topic, only this once. In the ntfy app, tap **+** and subscribe to it, exactly as written.
 5. Choose **Send test**. The message arrives on your phone.
 
@@ -171,7 +171,7 @@ A hub that is down cannot send you anything. Let a service outside watch it, suc
 
 ## Set up your backup
 
-The hub copies its configuration (hosts, rules, channels, accounts and incidents, not the graphs) every night at 03:00 in the hub's time zone. Do these four things once.
+The hub copies its configuration (hosts, rules, channels, accounts and incidents, not the graphs) every night at 03:00 in the hub's time zone, and keeps the last 14 copies. Do these four things once.
 
 1. **Look at it.** In the hub, open **Backups** (on a phone it is under **More**) and choose **Back up now**. The page says when the last backup finished and in which folder it is.
 2. **Keep the recovery key.** It is not in a backup, and without it a restored hub cannot send messages until you enter the channels again. The setup page asked you to save it. If you did not keep it, print it on the hub machine and put it in your password manager:
@@ -186,9 +186,9 @@ In the hub, open **Settings**, then **Users**, and choose **Invite someone**. Pi
 
 ## Update
 
-Read [CHANGELOG.md](CHANGELOG.md), then update the hub first and the agents after it. Set `VERSION` to the new release. Copy the hub's folders before you update: [going back](docs/deploy/hub.md#going-back-to-an-older-version) needs that copy. From 0.1.0-alpha.3 on the hub also makes a backup of its own before an update that changes a database.
+Read [CHANGELOG.md](CHANGELOG.md), then update the hub first and the agents after it. [Copy the hub's folders](docs/deploy/hub.md#backing-up-by-hand) before you update the hub. That copy holds the graphs too, and [going back](docs/deploy/hub.md#going-back-to-an-older-version) to a version before 0.1.0-alpha.3 needs it. From 0.1.0-alpha.3 on the hub also makes a backup of its own before an update that changes a database.
 
-- **Hub with systemd:** [copy its folders](docs/deploy/hub.md#backing-up-by-hand). Coming from the first alpha, run the two `ping_group_range` lines from [With systemd](#with-systemd) once. Run the download commands, the first block of [With systemd](#with-systemd), again with the new `VERSION`, then:
+- **Hub with systemd:** coming from the first alpha, run the two `ping_group_range` lines from [With systemd](#with-systemd) once. Run the download commands, the first block of [With systemd](#with-systemd), again with the new `VERSION`, then:
 
   ```sh
   sudo install -m 0755 hw /usr/local/bin/hw
@@ -208,7 +208,7 @@ Read [CHANGELOG.md](CHANGELOG.md), then update the hub first and the agents afte
 
 Remove every agent first, while the hub still runs, the one on the hub server too: the removal script comes from the hub.
 
-A server you watch: run this on it, then delete the host in the hub.
+A server you watch: run this on it, then delete the host in the hub: open the server, **Edit**, **Delete host**. With a Docker agent, run `docker compose down -v` in the folder of its `compose.yaml` instead.
 
 ```sh
 curl -fsSL https://hub.example.net/install.sh | sudo sh -s -- --uninstall --purge

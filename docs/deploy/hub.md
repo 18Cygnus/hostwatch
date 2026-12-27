@@ -88,7 +88,7 @@ The hub now reads the key from that file, and does not start when the file is mi
 
 ## Backups
 
-From 0.1.0-alpha.3 on the hub backs up the configuration database by itself, every night and before an upgrade that changes it or the metrics database (the charts), into `backups/` in the data folder. If the backup before an upgrade fails and only the metrics database would change, the hub writes a warning in its log and upgrades anyway. To bring a hub back from one of those files, see [The hub is gone. Now what?](restore.md).
+From 0.1.0-alpha.3 on the hub backs up the configuration database by itself, every night and before an upgrade that changes it or the metrics database (the charts), into `backups/` in the data folder. It keeps the last 14 nightly backups, and as many made by hand or before an upgrade; **Backups to keep** on the Backups page changes that. If the backup before an upgrade fails and only the metrics database would change, the hub writes a warning in its log and upgrades anyway. To bring a hub back from one of those files, see [The hub is gone. Now what?](restore.md).
 
 Those copies leave out the master key and the charts. A backup on the same disk as the hub is lost with that disk: see [Backups on another machine, over S3](s3.md) or [Backups on another disk](#backups-on-another-disk), or copy the files to another machine regularly, for example with `rsync` as root. Keep the recovery key in your password manager: it is not in a backup. The files hold emails, password hashes, host names and addresses, so keep them private. With Docker, `docker compose cp hub:/var/lib/hostwatch/backups ./backups` gets them out of the volume.
 
@@ -203,8 +203,10 @@ A newer version may change the database so that the older one refuses to start. 
 
 The commands in the README remove the hub and its data. These stay until you delete them yourself:
 
-- the downloaded archive, `hw`, `checksums.txt` and the other files of the release, and any backup you made, **with a copy of the master key in it**;
-- with systemd: Caddy, still serving on ports 80 and 443, with its `Caddyfile` and certificates. Remove the hub's block from the `Caddyfile`, or `sudo apt-get remove --purge caddy` if it served nothing else;
+- the downloaded archive, `hw`, `checksums.txt` and the other files of the release;
+- the copies you made by hand, **with the master key in them**, and backups on another disk or in S3;
+- your check at the heartbeat service, which reports the hub as down until you delete it;
+- with systemd: the folder `/etc/systemd/system/hostwatch-hub.service.d` if you ran `systemctl edit`, and Caddy, still serving on ports 80 and 443, with its `Caddyfile` and certificates. Remove the hub's block from the `Caddyfile`, or `sudo apt-get remove --purge caddy` if it served nothing else;
 - with Docker: the images and the `hostwatch` folder with `compose.yaml`, the `Caddyfile` and, if you made [the Docker secret](#the-key-as-a-docker-secret), `master.key`.
 
 ## Health
@@ -299,7 +301,7 @@ The hub does not connect to private addresses, such as `192.168.1.10` or a Tails
 
 To allow it, add the check as usual under **Uptime checks**. The form says that the address was refused and offers **Allow private addresses**. From then on, uptime checks and notification channels may reach machines on your own network.
 
-To switch it on or off later, open **Settings**, then **Hub**, **Your own network**. Before it is switched off the page lists the checks, channels and S3 storage with a private address, which stop working, and those that use a name, which stop too if the name points into your network.
+To switch it on or off later, open **Settings**, then **Hub**, **Allow addresses on your own network**. Before it is switched off the page lists the checks, channels and S3 storage with a private address, which stop working, and those that use a name, which stop too if the name points into your network.
 
 ## Time zone
 
@@ -346,7 +348,14 @@ Options that can meet this, not tested by this project:
 - **Tailscale Serve** (`tailscale serve --bg 8080`) keeps the hub inside your tailnet; every server you watch has to join it. **Tailscale Funnel** (`tailscale funnel --bg 8080`) makes it public without a domain.
 - **Cloudflare Tunnel** with a domain at Cloudflare. TLS ends at Cloudflare, so Cloudflare can read the traffic, agent secrets included. Quick tunnels change their address and do not fit.
 
-On a private network you can do without HTTPS, see [Problems](#problems). Give the hub [a name or address of its own](#give-the-hub-a-name-of-its-own) there too.
+### A private network without HTTPS
+
+On a network that only you use, such as your LAN at home, the hub can do without HTTPS and without Caddy. Give the hub a name or address of its own there too, and do not share that address with an app you do not trust, see [why](#give-the-hub-a-name-of-its-own). Anyone on that network can read the traffic, passwords included.
+
+- **With systemd:** put `listen = "0.0.0.0:8080"` in `/etc/hostwatch/hub.toml` in place of the `trusted_proxies` line, then `sudo systemctl restart hostwatch-hub`. If `ufw` is on, run `sudo ufw allow 8080/tcp`.
+- **With Docker Compose:** in `compose.yaml`, delete the `caddy` service and the `HOSTWATCH_TRUSTED_PROXIES` line, and add `ports: ["8080:8080"]` to `hub`. Then run `docker compose up -d --remove-orphans`.
+
+Open `http://192.168.1.5:8080`, with the address of your hub machine, and give that as the public address on the setup page. A hub that already has another public address has to be given this one first, see [A mistyped public URL](#a-mistyped-public-url). The setup page does not show the recovery key over `http`, it says how to print it. **Add host** adds `--allow-insecure-http` to the command by itself.
 
 ## Behind a proxy you already run
 
@@ -398,7 +407,6 @@ With Docker Compose, delete the whole `caddy` service from `compose.yaml`, and p
 | `address already in use` on port 8080 | Set `listen` in `hub.toml` to a free port and use that port in the proxy |
 | `Pool overlaps` from Docker | Another network uses `172.30.0.0/24`: change the subnet, `ipv4_address` and `HOSTWATCH_TRUSTED_PROXIES` in `compose.yaml` together |
 | You changed the `Caddyfile` of a running Compose setup | `docker compose restart caddy` |
-| A private network without HTTPS | With systemd, set `listen = "0.0.0.0:8080"` and remove `trusted_proxies`. With Compose, delete the `caddy` service, add `ports: ["8080:8080"]` to `hub`, delete the `HOSTWATCH_TRUSTED_PROXIES` line and run `docker compose up -d --remove-orphans`. Anyone on that network can then read the traffic, and agents need `--allow-insecure-http` |
 | The hub is behind a home router | Forward ports 80 and 443 to it, or use Tailscale or Cloudflare Tunnel. The hub server itself often cannot reach its own public name: point the name at its local address in `/etc/hosts` |
 
 ## If a secret leaked
@@ -447,7 +455,7 @@ Then:
 1. Save the new recovery key, which the last command printed, in your password manager.
 2. A banner lists the saved secrets the hub can no longer read. Type them in again: notification channels and the heartbeat URL under **Alert rules**, **Channels**, and the S3 secret under **Backups**. **A channel sends nothing until you do**, and while every channel waits, your heartbeat service reports the hub as down.
 3. Do not type the old values. Whoever has the old key and an old copy of the database can read them, so make new bot tokens, topics, webhook addresses, S3 keys and heartbeat URLs at those services, and switch the old ones off.
-4. Under **Backups**, press **Back up now**. Delete the backups made before, on the hub and wherever you copied them, and then the old key: `sudo rm /etc/hostwatch/master.key.old` with systemd, `docker run --rm -v hostwatch_hostwatch-config:/c busybox rm /c/master.key.old` with Docker. A backup made before the change needs the old recovery key to read the secrets in it.
+4. Under **Backups**, press **Back up now**. Delete the backups made before, on the hub and wherever you copied them, and then the old key: `sudo rm /etc/hostwatch/master.key.old` with systemd, `docker run --rm -v hostwatch_hostwatch-config:/c busybox rm /c/master.key.old` with Docker, or the old `master.key` next to `compose.yaml` if it was a Docker secret. A backup made before the change needs the old recovery key to read the secrets in it.
 
 ## Lost the password
 

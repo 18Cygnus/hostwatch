@@ -246,7 +246,7 @@ wait
 sudo find "$T" -delete
 ```
 
-With Docker Compose, in the folder that holds `compose.yaml`. It uses two volumes and a container of its own, named `hw-drill`:
+With Docker Compose, in the folder that holds `compose.yaml`. It uses two volumes and a container of its own, named `hw-drill`. If your backups go to `/backups`, put `hub:/backups` in place of `hub:/var/lib/hostwatch/backups`, or you test an old one:
 
 ```sh
 sudo rm -rf drill && mkdir -m 700 drill
