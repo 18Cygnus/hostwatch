@@ -129,6 +129,7 @@ Or use `curl`, as an admin, with `HUB` set to the public URL and `FOLDER` to tha
 HUB=https://hub.example.net
 EMAIL=you@example.net
 FOLDER=/mnt/usb/hostwatch
+{
 read -r -s -p 'Password: ' PASSWORD; echo
 PASSWORD=$(printf '%s' "$PASSWORD" | sed 's/[\\"]/\\&/g')
 printf '{"email":"%s","password":"%s"}' "$EMAIL" "$PASSWORD" |
@@ -148,6 +149,7 @@ else
   echo 'The folder was not saved, so no backup was made.'
 fi
 rm -f headers login answer
+}
 ```
 
 The last answer shows the backup just made: `"status":"ok"` means it is on the other disk. Paste the whole block again after the next restart of the hub, to see that it still is.
@@ -438,6 +440,7 @@ WRONG=https://hub.exmaple.net
 RIGHT=https://hub.example.net
 HUB=http://127.0.0.1:8080
 EMAIL=you@example.net
+{
 read -r -s -p 'Password: ' PASSWORD; echo
 printf '{"email":"%s","password":"%s"}' "$EMAIL" "$PASSWORD" |
   curl -sS -D headers -o login -H "Origin: $WRONG" -H 'Content-Type: application/json' -d @- "$HUB/api/v1/auth/login"
@@ -446,6 +449,7 @@ curl -sS -X PATCH -H "Origin: $WRONG" -H 'Content-Type: application/json' \
   -H "X-CSRF-Token: $(sed -n 's/.*"csrf_token":"\([^"]*\)".*/\1/p' login)" \
   -d "{\"public_url\":\"$RIGHT\"}" "$HUB/api/v1/hub/settings"
 rm headers login
+}
 ```
 
 The last command prints the new settings. A `"` or `\` in the password needs a backslash in front of it.
