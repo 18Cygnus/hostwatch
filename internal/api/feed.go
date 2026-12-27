@@ -236,7 +236,7 @@ func (f *Feed) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		case <-changed:
 		case <-recheck:
-			g.at, recheck = time.Time{}, f.timers.After(recheckEvery)
+			recheck = f.timers.After(recheckEvery)
 		case <-beat:
 			if !send([]byte(":keepalive\n\n")) {
 				return
