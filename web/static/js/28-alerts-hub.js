@@ -12,11 +12,11 @@ const HIDDEN_INPUTS = ['access_token', 'bot_token', 'header_value'];
 const REMOVABLE = ['access_token', 'header_name', 'header_value'];
 const METRICS = {cpu: 'CPU usage %', disk: 'Disk used %', mem_available: 'Available memory %'};
 
-async function pages(get, path){
+async function pages(get, path, query = ''){
   const items = [];
   let cursor = '';
   do {
-    const page = await get(`${path}?limit=200${cursor}`);
+    const page = await get(`${path}?limit=200${query}${cursor}`);
     items.push(...page.items);
     cursor = page.next_cursor ? '&cursor=' + encodeURIComponent(page.next_cursor) : '';
   } while (cursor);
