@@ -24,6 +24,7 @@ import (
 type leakRoute struct {
 	id, method, path, role, scope string
 	sessionOnly                   bool
+	contract                      *openapi3.T
 }
 
 type leakHunt struct {
@@ -57,7 +58,7 @@ func servedRoutes(t *testing.T) (out []leakRoute) {
 		for method, op := range item.Operations() {
 			if !strings.Contains(string(pending), `"`+op.OperationID+`"`) {
 				out = append(out, leakRoute{op.OperationID, method, path, op.Extensions["x-hw-min-role"].(string),
-					op.Extensions["x-hw-token-scope"].(string), op.Extensions["x-hw-session-only"].(bool)})
+					op.Extensions["x-hw-token-scope"].(string), op.Extensions["x-hw-session-only"].(bool), doc})
 			}
 		}
 	}
@@ -140,6 +141,13 @@ func (h *leakHunt) urls(t *testing.T, path string) []string {
 	return out
 }
 
+func (h *leakHunt) send(t *testing.T, route leakRoute, url, body string, as map[string]string) reply {
+	t.Helper()
+	got := send(t, h.hub, route.method, url, body, as)
+	testkit.MatchesContract(t, route.contract, route.method, route.path, url, got.status, got.header, []byte(got.raw))
+	return got
+}
+
 func (h *leakHunt) look(t *testing.T, after string) {
 	t.Helper()
 	for _, route := range h.routes {
@@ -154,7 +162,7 @@ func (h *leakHunt) look(t *testing.T, after string) {
 				if name != "viewer" && strings.HasPrefix(route.path, "/api/v1/me") {
 					continue
 				}
-				got := send(t, h.hub, "GET", url, "", as)
+				got := h.send(t, route, url, "", as)
 				if got.status != 200 && got.status != 404 {
 					t.Fatal(name, url, got.status, got.raw)
 				}
@@ -179,11 +187,11 @@ func (h *leakHunt) act(t *testing.T, id, body string, targets ...string) reply {
 	if h.first != nil {
 		h.first(t, h.routes[at], url, body)
 	}
-	got := send(t, h.hub, h.routes[at].method, url, body, h.admin)
+	got := h.send(t, h.routes[at], url, body, h.admin)
 	for wait := time.Now().Add(10 * time.Second); id == "runBackupNow" && got.status == 409 && time.Now().Before(wait); {
 		time.Sleep(20 * time.Millisecond)
 		h.clock.Advance(10 * time.Second)
-		got = send(t, h.hub, h.routes[at].method, url, body, h.admin)
+		got = h.send(t, h.routes[at], url, body, h.admin)
 	}
 	if got.status >= 300 && !(id == "runCheckNow" && got.status == 409) {
 		t.Fatal(id, body, got.status, got.raw)
@@ -200,7 +208,7 @@ func (h *leakHunt) make(t *testing.T, id, param, body string) reply {
 	if h.first != nil {
 		h.first(t, h.routes[at], h.routes[at].path, body)
 	}
-	got := send(t, h.hub, "POST", h.routes[at].path, body, h.admin)
+	got := h.send(t, h.routes[at], h.routes[at].path, body, h.admin)
 	if got.status != 201 {
 		t.Fatal(id, got.status, got.raw)
 	}

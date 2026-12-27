@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -45,6 +46,8 @@ var handedOut = map[string][]string{
 	"POST /agent/v1/enroll":           {"agent_secret"},
 }
 
+const readable = 12
+
 type vault struct {
 	t       *testing.T
 	fields  map[string]bool
@@ -57,14 +60,14 @@ type vault struct {
 func (v *vault) learn(kind, value string) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if len(value) < 8 {
+	if u, err := url.Parse(value); err == nil && u.Host != "" {
+		value = u.RequestURI()
+	}
+	if len(value) < readable {
 		v.t.Errorf("a %s of %d bytes is too short to search for", kind, len(value))
 		return
 	}
 	v.secrets[value] = kind
-	if u, err := url.Parse(value); err == nil && u.Host != "" && len(u.RequestURI()) > 8 {
-		v.secrets[u.RequestURI()] = kind
-	}
 }
 
 func (v *vault) saw(where, data string) {
@@ -84,7 +87,7 @@ func (v *vault) read(where string, data []byte) {
 		v.t.Error(where, err)
 	}
 	for tarred := tar.NewReader(bytes.NewReader(plain)); ; {
-		_, err := tarred.Next()
+		member, err := tarred.Next()
 		if errors.Is(err, io.EOF) {
 			return
 		}
@@ -96,7 +99,7 @@ func (v *vault) read(where string, data []byte) {
 		if err != nil {
 			v.t.Error(where, err)
 		}
-		v.saw("archive", string(entry))
+		v.saw("archive", member.Name+"\n"+string(entry))
 	}
 }
 
@@ -207,6 +210,7 @@ func (v *vault) files(root string, skip ...string) {
 		if strings.HasSuffix(path, "-wal") {
 			where = "wal"
 		}
+		v.saw("file name", path)
 		v.read(where, data)
 		return nil
 	})
@@ -216,14 +220,26 @@ func (v *vault) files(root string, skip ...string) {
 }
 
 func (v *vault) search() {
+	pieces := map[string]string{}
 	for secret, kind := range v.secrets {
-		forms := []string{secret, url.QueryEscape(secret), base64.StdEncoding.EncodeToString([]byte(secret)), hex.EncodeToString([]byte(secret))}
-		for where, all := range v.places {
-			for _, data := range all {
-				for _, form := range forms {
-					if at := strings.Index(data, form); at >= 0 {
-						v.t.Errorf("a %s is readable in a %s: %.300q", kind, where, strings.ReplaceAll(data[max(0, at-150):], form, "<SECRET>"))
-					}
+		inHex := hex.EncodeToString([]byte(secret))
+		forms := []string{secret, url.QueryEscape(secret), url.PathEscape(secret), strconv.Quote(secret), inHex, strings.ToUpper(inHex)}
+		for skipped := range 3 {
+			rest := []byte(secret)[skipped:]
+			forms = append(forms, base64.RawStdEncoding.EncodeToString(rest), base64.RawURLEncoding.EncodeToString(rest))
+		}
+		for _, form := range forms {
+			for at := range len(form) - readable + 1 {
+				pieces[form[at:at+readable]] = kind
+			}
+		}
+	}
+	for where, all := range v.places {
+		for _, data := range all {
+			for at := range len(data) - readable + 1 {
+				if kind, found := pieces[data[at:at+readable]]; found {
+					v.t.Errorf("part of a %s is readable in a %s: %.300q", kind, where, data[max(0, at-150):at]+"<SECRET>")
+					break
 				}
 			}
 		}
@@ -400,6 +416,7 @@ func TestAC_SEC_06_AC_SEC_16_NoSecretIsReadableAnywhereFromSetupToRestore(t *tes
 				url += "?range=24h"
 			}
 			got := b.call("GET", url, "", header)
+			testkit.MatchesContract(t, contract, "GET", path, url, got.status, got.header, []byte(got.raw))
 			refused := who != "admin" && got.status == 403
 			if got.status != 200 && !refused {
 				t.Errorf("%s as %s: %d %s", url, who, got.status, got.raw)
@@ -446,6 +463,7 @@ func TestAC_SEC_06_AC_SEC_16_NoSecretIsReadableAnywhereFromSetupToRestore(t *tes
 	}
 	for _, name := range s3.Keys() {
 		data, _ := s3.Object(name)
+		v.saw("file name", name)
 		v.read("s3", data)
 	}
 	v.saw("log", codeLine.ReplaceAllString(w.log.String(), `msg="setup code for the first admin" setup_code=<printed here> `))
@@ -457,7 +475,7 @@ func TestAC_SEC_06_AC_SEC_16_NoSecretIsReadableAnywhereFromSetupToRestore(t *tes
 		v.saw("stream", heard.String())
 	}
 
-	for where, marker := range map[string]string{"file": email, "wal": "aud_", "column": email, "archive": email, "answer": email, "log": "msg=ready",
+	for where, marker := range map[string]string{"file": email, "file name": "hostwatch.db", "wal": "aud_", "column": email, "archive": email, "answer": email, "log": "msg=ready",
 		"stream": "event: hello", "notification": "edge-one", "command": email} {
 		if !slices.ContainsFunc(v.places[where], func(data string) bool { return strings.Contains(data, marker) }) {
 			t.Errorf("the search reads no %s", where)

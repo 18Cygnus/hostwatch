@@ -59,11 +59,22 @@ func TestAC_API_14_EveryOperationsSharedErrorsMatchTheContract(t *testing.T) {
 	reads, writes := w.tokenFor(t, admin, "read"), w.tokenFor(t, admin, "write")
 	for _, o := range operations(t) {
 		agent := strings.HasPrefix(o.path, "/agent/")
+		for status, response := range o.responses.Map() {
+			problem := response.Value.Content["application/problem+json"]
+			if status >= "400" && (len(response.Value.Content) != 1 || problem == nil || problem.Schema.Ref != "#/components/schemas/Problem") {
+				t.Errorf("%s %s: the contract does not give a Problem", o.id, status)
+			}
+		}
+		owed := map[int]bool{401: o.minRole != "public", 403: !agent && (o.write() || o.minRole == "admin" || o.sessionOnly),
+			413: o.takesBody, 415: o.takesBody && !agent, 429: true, 500: true}
 		for _, status := range []int{401, 403, 413, 415, 429, 500, 503} {
-			if contract.Paths.Value(o.path).GetOperation(o.method).Responses.Status(status) == nil {
+			what := o.id + " " + strconv.Itoa(status)
+			if o.responses.Status(status) == nil {
+				if owed[status] {
+					t.Errorf("%s: the hub answers it and the contract does not say so", what)
+				}
 				continue
 			}
-			what := o.id + " " + strconv.Itoa(status)
 			from, r, problem := w.stubbed(), request{method: o.method, url: o.url()}, ""
 			handler := func(problem string) *world {
 				return w.answering(func(out http.ResponseWriter, in *http.Request) {

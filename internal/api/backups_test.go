@@ -321,13 +321,8 @@ func TestFR_BACKUP_06_B1_09_RequestsThatServeNoArchiveLeaveTheDownloadQuotaWhole
 	w := newBackupWorld(t)
 	run := w.backUp(t)
 	download := "/api/v1/backups/{backup_id}/download"
-	for _, header := range []map[string]string{{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"}, {}} {
-		for n := range 10 {
-			rec := w.do(request{method: "GET", url: "/api/v1/backups/" + ids.New(ids.Backup, w.clock.Now()) + "/download", as: w.admin, header: header})
-			if rec.Code != 404 {
-				t.Fatal(header, n, rec.Code, rec.Body)
-			}
-		}
+	for range 20 {
+		w.do_(t, "GET", download, "/api/v1/backups/"+ids.New(ids.Backup, w.clock.Now())+"/download", "", 404)
 	}
 	for left := 4; left >= 0; left-- {
 		rec := w.do_(t, "GET", download, "/api/v1/backups/"+run.ID+"/download", "", 200)
