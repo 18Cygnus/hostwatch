@@ -104,8 +104,9 @@ function s3Typed(input){
   paintBackupHead();
 }
 function s3Refused(error, what){
-  OFF.errors = error.code === 'secret_needs_reentry' ? {s3_secret_key: 'The S3 secret has to be entered again.'}
-    : Object.fromEntries((error.fields ?? []).filter(f => f.field.startsWith('s3_')).map(f => [f.field, f.message]));
+  const again = {secret_needs_reentry: 'The S3 secret has to be entered again.', secret_required: 'Type it again: the address or the bucket changed.'}[error.code];
+  OFF.errors = again ? {s3_secret_key: again} : Object.fromEntries((error.fields ?? []).filter(f => f.field.startsWith('s3_'))
+    .map(f => [f.field, f.field === 's3_path_style' ? 'Choose Path: an IP address cannot carry the bucket in its name.' : f.message]));
   if (!Object.keys(OFF.errors).length) showError(error);
   else if (S.route !== 'backups') toast(`${what} ${Object.values(OFF.errors).join(' ')}`, {duration: 8000});
 }

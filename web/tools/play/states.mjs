@@ -381,7 +381,7 @@ export const STATES = {
     }), shows: /No backup for more than/ },
     s3off: { label: 'S3 off', ...offsite(), shows: /Garage or MinIO/ },
     s3setup: { label: 'S3 being set up', ...offsite((hub) => { hub.settings.allow_private_targets = false; }, [['click', '#s3-s3_enabled']]), shows: /first allow addresses on your own network/ },
-    s3moved: { label: 'S3 address changed', ...offsite(configured, [['type', '#s3-s3_endpoint', 'http://192.168.1.30:3900'], ['click', '#s3-save']]), shows: /needs the secret key again.*|Send it again/ },
+    s3moved: { label: 'S3 address changed', ...offsite(configured, [['type', '#s3-s3_endpoint', 'http://192.168.1.30:3900'], ['click', '#s3-save']]), shows: /needs the secret key again.*|Type it again/ },
     s3testok: { label: 'S3 test passed', ...offsite(configured, [['click', '[data-act=s3test]']]), shows: /The test passed/ },
     s3testfail: { label: 'S3 test failed', ...offsite((hub) => { configured(hub); hub.probe = { write: 'access_denied' }; }, [['click', '[data-act=s3test]']]), shows: /could not write a test file: the storage refused the key/ },
     many: { label: '14 archives', ...backups((hub) => { hub.runs = Array.from({ length: 14 }, (_, i) => run(`${14 - i}`, { started_at: wall(3, i), finished_at: wall(3, i), size_bytes: 2_400_000 - i * 9000 })); }), shows: /Show all 14|14/ },

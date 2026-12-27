@@ -142,8 +142,8 @@ function copyState(){
   if (failed || stale){
     const advice = failed ? step : 'Press Back up now. If no copy follows, read the hub log.';
     const when = failed && said.startsWith('s3_') && !retention ? `Tried ${saidAt(settings.last_error_at)}. ` : '';
-    const next = waits ? ' Until then nothing is copied.' : !failed || !tried.downloadable || S3_FAILURES[failed] === S3_DAMAGED ? '' : ' The hub tries again on its own.';
-    return {icon: ICON.warn, more: `${when}${last || 'The hub knows of no copy in S3 yet.'}${next}`,
+    const next = waits || !failed || !tried.downloadable || S3_FAILURES[failed] === S3_DAMAGED ? '' : ' The hub tries again on its own.';
+    return {icon: ICON.warn, more: `${waits ? 'Until then nothing is copied. ' : ''}${when}${last || 'The hub knows of no copy in S3 yet.'}${next}`,
       say: stale ? `No backup has reached S3 for more than ${settings.stale_after_hours} hours${failed ? `: ${why}` : ''}.` : waits ? 'The S3 secret has to be entered again.' : `The copy to S3 failed: ${why}.`,
       step: backupRunning() && /back up now/i.test(advice) ? '' : advice};
   }

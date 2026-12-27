@@ -317,7 +317,7 @@ test('FR_BACKUP_01 U8d_S3 a new endpoint or bucket asks for the secret before an
   assert.equal(a.held(), false);
   await a.saveS3();
   await until(() => a.$('#s3-s3_secret_key-err'), 'the refusal');
-  assert.match(a.text('#s3-s3_secret_key-err'), /Send it again/);
+  assert.match(a.text('#s3-s3_secret_key-err'), /^Type it again: the address or the bucket changed\.$/);
   assert.equal(a.$('#s3-s3_secret_key').getAttribute('aria-invalid'), 'true');
   assert.equal(a.app.document.activeElement.id, 's3-s3_secret_key');
   assert.equal(a.$('#s3-s3_endpoint').value, 'http://192.168.1.30:3900');
@@ -417,6 +417,13 @@ test('FR_BACKUP_05 U8d_S5 an answer to what was on the page before an edit is no
   answer(new Response(JSON.stringify({ target: 's3', ok: true, latency_ms: 1, steps: [], error: null, tested_at: at() }), { headers: { 'Content-Type': 'application/json' } }));
   await until(() => a.$('[data-act=s3test]').textContent === 'Test target', 'done');
   assert.equal(a.text('#s3-result'), '');
+});
+
+test('FR_BACKUP_05 U8d_S5 an IP address with the bucket in the host name is refused in the words of the form', async (t) => {
+  const a = await s3(t, on, { setup: (hub) => { hub.routes['POST /api/v1/backups/test-target'] = () => problem(422, 'validation_failed', { errors: [{ field: 's3_path_style', code: 'invalid_format', message: 'Switch path style on: an endpoint that is an IP address cannot carry the bucket in its name.' }] }); } });
+  await a.press('[data-act=s3test]');
+  await until(() => a.$('#s3-s3_path_style-err'), 'the refusal');
+  assert.equal(a.text('#s3-s3_path_style-err'), 'Choose Path: an IP address cannot carry the bucket in its name.');
 });
 
 test('FR_BACKUP_05 U8d_S5 a test the hub refuses puts the reason under its field', async (t) => {
