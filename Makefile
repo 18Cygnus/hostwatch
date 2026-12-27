@@ -6,7 +6,7 @@ OFFLINE     ?= unshare -rn sh -c 'ip link set lo up && exec "$$@"' --
 SPEC_DIR    ?= $(HOME)/Study/prototypes/vps-dashboard/spec
 GOTEST      = $(if $(strip $(OFFLINE)),$(OFFLINE),scripts/test-counting-skips) $(GO) test
 MAX_BINARY_BYTES := 41943040
-RACE        := -race '-gcflags=modernc.org/...=-d=checkptr=0 -race=false'
+RACE        := -race '-gcflags=modernc.org/...=-d=checkptr=0' '-gcflags=modernc.org/sqlite/lib=-d=checkptr=0 -race=false'
 DEV_PACKAGES := ./internal/cli ./internal/devtools ./web
 CONTRACTS   := openapi.yaml schema-hostwatch.sql schema-metrics.sql
 TEST_SHARD  ?=
