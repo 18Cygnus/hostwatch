@@ -91,9 +91,9 @@ func HostGroup(ctx context.Context, tx *sqlitex.Tx, hostID string) (groupID stri
 	return groupID, missing(err)
 }
 
-func MoveHostChecks(ctx context.Context, tx *sqlitex.Tx, hostID, groupID string, now int64) error {
-	_, err := tx.ExecContext(ctx, `UPDATE checks SET group_id = ?1, updated_at = ?3
-		WHERE host_id = ?2 AND ?1 <> (SELECT group_id FROM hosts WHERE id = ?2)`, groupID, hostID, now)
+func MoveHostChecks(ctx context.Context, tx *sqlitex.Tx, hostID, groupID string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE checks SET group_id = ?1
+		WHERE host_id = ?2 AND ?1 <> (SELECT group_id FROM hosts WHERE id = ?2)`, groupID, hostID)
 	return err
 }
 

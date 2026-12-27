@@ -407,6 +407,9 @@ func TestFR_HOST_04_U8d_1_BoundChecksMoveWithTheirHost(t *testing.T) {
 	want("no group sent", "0 2", "1")
 	f.patch(t, moved, `{"group_id":"`+lab.ID+`"}`, 200)
 	want("moved", "2", "0 1")
+	if got := f.strings(t, "SELECT DISTINCT updated_at = created_at FROM checks"); !slices.Equal(got, []string{"1"}) {
+		t.Fatal("a move counts as a change of what the check asks, so the alert forgets since when it fails")
+	}
 	if got := f.strings(t, "SELECT group_id FROM checks WHERE name = '3'"); got[0] != "grp_01JFSEED000000000000000100" {
 		t.Fatalf("a check without a host moved to %s", got[0])
 	}

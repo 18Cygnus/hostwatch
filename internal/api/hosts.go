@@ -195,7 +195,7 @@ func (v inventory) updateHost(w http.ResponseWriter, r *http.Request) error {
 			if _, err := groupByID(ctx, tx, *group); err != nil {
 				return unknownGroup(err)
 			}
-			if err := storeconfig.MoveHostChecks(ctx, tx, id, *group, now.Unix()); err != nil {
+			if err := storeconfig.MoveHostChecks(ctx, tx, id, *group); err != nil {
 				return err
 			}
 		}
