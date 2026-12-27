@@ -423,6 +423,10 @@ The sentence under the dates of a one-off window keeps two lines of room up to 6
 
 What holds now follows the title after a comma, as in `edge-sg-02 stopped reporting, silent for 5 min`. A metric title needs none, as in `worker-queue CPU at 91% when it opened, now 91%`. It was a middle dot, which could start the second line. The words after the title are one inline block, so they move to the next line whole and wrap inside only when they are wider than the line (`css/app.css`). The chart leaves out the mark of the opening while it prints the same number as the mark of now and stands beside it. Two numbers at one height stand above and below their dots until the marks are 30 % of the chart apart, up from 14 %, so they do not cover each other at 390 px. IDs: FR-INC-05, FR-UI-08.
 
+## The main disk on the rule page and in the sentence under a title
+
+The line of what is over the threshold names the main disk by the server alone, `db-primary` instead of `db-primary /`; other disks keep their mount. The sentence for a disk with no new data says `the disk on db-primary` for it. The disk card of a server still names its mount, `/` included, since it says which disk the figures are of. IDs: FR-ALERT-15, FR-INC-05.
+
 ## New files
 
 | File | What it is | IDs |
