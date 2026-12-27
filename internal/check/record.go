@@ -97,7 +97,7 @@ func (s *Scheduler) record(ctx context.Context, job storeconfig.Check, r Result,
 		if last, err = storemetrics.Results(ctx, tx, job.ID, storemetrics.ResultFilter{Before: now.Unix() + 1, Limit: 1}); err != nil {
 			return err
 		}
-		level, text := change(before, state, *cmp.Or(row.StatusCode, new(int)), current.Name)
+		level, text := change(before, state, r.StatusCode, current.Name)
 		if level == "" {
 			return nil
 		}

@@ -20,13 +20,12 @@ func (w *world) resolveByHand() {
 }
 
 func (w *world) reopenByHand() {
+	w.reopenClosed()
 	id := w.column("SELECT id FROM incidents")[0]
 	var i storeconfig.Incident
-	if err := w.db.Hostwatch.Writer.Do(context.Background(), func(tx *sqlitex.Tx) (err error) {
-		if i, err = storeconfig.IncidentByID(context.Background(), tx, id); err != nil {
-			return err
-		}
-		return storeconfig.ReopenIncident(context.Background(), tx, i, w.clock.Now())
+	if err := w.db.Hostwatch.Reader.Do(context.Background(), func(tx *sqlitex.Tx) (err error) {
+		i, err = storeconfig.IncidentByID(context.Background(), tx, id)
+		return err
 	}); err != nil {
 		w.t.Fatal(err)
 	}
@@ -110,7 +109,7 @@ func TestFR_ALERT_05_FR_HUB_07_AHostThatDiesOrReturnsIsOneLineOfHistory(t *testi
 	}
 }
 
-func TestFR_ALERT_05_FR_HOST_07_DeletingADeadHostLeavesItsClosingLine(t *testing.T) {
+func TestFR_ALERT_05_FR_HOST_07_TheEngineWritesOneClosingLineForADeletedDeadHost(t *testing.T) {
 	oneGoroutine(t)
 	w := newWorld(t)
 	w.only("host_offline")
