@@ -15,6 +15,7 @@ function pageData(){
   if (S.route === 'alerts') return alertsData();
   if (S.route === 'uptime') return uptimeData();
   if (S.route === 'backups') return backupsData();
+  if (S.route === 'settings' && settingsSection() === 'hosts') return hostsData();
   if (S.route !== 'overview') return null;
   const id = S.host, range = S.range;
   if (!id) return {key: 'overview', everyMs: 300000, stale: name => name === 'host.created', load: get => get('/metrics/sparklines?metric=cpu_pct&range=24h&points=40')};

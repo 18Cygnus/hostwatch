@@ -157,15 +157,17 @@ async function openHostEdit(id){
   const host = STORE.state.hosts.get(id); if (!host) return;
   const ui = sheet('Edit host', 'The agent keeps reporting while you change these.'), {$, alive} = ui;
   ui.paint(html`<i class="sk-b" style="height:240px;width:100%"></i>`);
-  let groups = [host.group], tags = host.tags;
-  try { [groups, tags] = await groupsAndTags(); } catch (e) { showError(e); }
+  const [[groups, tags], checks] = await Promise.all([groupsAndTags().catch(e => { showError(e); return [[host.group], host.tags]; }), pages(hubGet, `/checks?host_id=${id}`).catch(() => null)]);
   if (!alive()) return;
+  const moves = !checks ? 'Checks bound to this server move with it when you change its group.'
+    : checks.length ? `Changing the group moves its ${checks.length === 1 ? 'check' : `${checks.length} checks`} with it: ${checks.slice(0, 3).map(c => c.name).join(', ')}${checks.length > 3 ? ` and ${checks.length - 3} more` : ''}.` : '';
   const TEXTS = ['role', 'provider', 'region', 'address'];
   const field = (key, label) => html`<div class="m-sec"><label for="he-${key}">${label}</label><input class="m-inp" id="he-${key}" value="${host[key] ?? ''}" autocomplete="off" ${['name', 'address'].includes(key) ? AS_TYPED : ''}></div>`;
   function form(){
     ui.paint(html`
       <div class="m-grid">${field('name', 'Name')}${field('role', 'Role')}${field('provider', 'Provider')}${field('region', 'Region')}${field('address', 'Address')}
         <div class="m-sec"><label>Group</label>${hwSelectHTML('he-group', groups.filter(g => !(g.is_system && g.name === 'External')).map(g => ({value: g.id, label: g.name})), host.group.id)}</div></div>
+      ${moves ? html`<p class="m-note">${moves}</p>` : ''}
       ${tagBoxes('he-tags', tags, host.tags.map(t => t.id))}
       <div class="m-sec"><label for="he-notes">Notes</label><textarea class="m-ta" id="he-notes">${host.notes ?? ''}</textarea></div>
       <div class="m-foot"><button class="ghost danger btn" id="he-delete">Delete host</button><span class="sp"></span><button class="ghost btn" id="he-cancel">Cancel</button><button class="ghost primary btn" id="he-save">Save</button></div>`, '#he-name');

@@ -1,4 +1,4 @@
-const SETTINGS = {account: 'Account', hub: 'Hub', backups: 'Backups', appearance: 'Appearance'};
+const SETTINGS = {account: 'Account', hosts: 'Hosts', hub: 'Hub', backups: 'Backups', appearance: 'Appearance'};
 const settingsShown = () => Object.keys(SETTINGS).filter(k => k === 'appearance' || (k === 'account' ? !!STORE?.state.me : offers(k)));
 function settingsSection(){
   if (S.route === 'backups') return 'backups';
@@ -13,6 +13,7 @@ function settingsTabsHTML(){
 function drawSettings(view){
   const section = settingsSection();
   if (section === 'hub') return drawHub(view);
+  if (section === 'hosts') return drawHosts(view);
   setHTML(view, html`<div class="settings"><div class="set-wrap">${settingsTabsHTML()}${section === 'account' ? accountSection() : renderSettings()}</div></div>`);
 }
 

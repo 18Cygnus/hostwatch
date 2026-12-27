@@ -16,7 +16,7 @@ async function pages(get, path){
   const items = [];
   let cursor = '';
   do {
-    const page = await get(`${path}?limit=200${cursor}`);
+    const page = await get(`${path}${path.includes('?') ? '&' : '?'}limit=200${cursor}`);
     items.push(...page.items);
     cursor = page.next_cursor ? '&cursor=' + encodeURIComponent(page.next_cursor) : '';
   } while (cursor);
