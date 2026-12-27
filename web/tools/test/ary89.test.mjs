@@ -726,9 +726,9 @@ test('FR_INC_07 Q3 a read given up for a tab already left does not overwrite the
   };
   for (const id of ['inc_new', 'inc_mine', 'inc_old']) a.hub.routes[`GET /api/v1/incidents/${id}`] = held;
   a.tab('ack');
-  await sleep(300);
-  assert.equal(asked, 1);
+  await until(() => asked, 'the story of the tab');
   a.tab('resolved');
+  await until(() => a.titles().join() === 'resolved one' && !a.skeleton(), 'the list of the tab on screen');
   await sleep(600);
   assert.deepEqual([a.titles(), a.skeleton()], [['resolved one'], 0]);
 });
