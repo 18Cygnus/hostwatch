@@ -258,9 +258,12 @@ func (v backupsAPI) testTarget(w http.ResponseWriter, r *http.Request) error {
 		if !result.OK {
 			outcome = "error"
 		}
-		p := principalOf(r)
+		p, meta := principalOf(r), map[string]any{}
+		if len(body.S3) > 0 {
+			meta["draft"] = true
+		}
 		return audit.Write(tx, now, audit.Entry{ActorUserID: p.User.ID, ActorLabel: p.Label(), Action: "backup.test_target",
-			TargetType: "backup_target", TargetID: body.Target, Outcome: outcome, IP: clientOf(r).IP})
+			TargetType: "backup_target", TargetID: body.Target, Outcome: outcome, IP: clientOf(r).IP, Meta: meta})
 	}); err != nil {
 		return err
 	}

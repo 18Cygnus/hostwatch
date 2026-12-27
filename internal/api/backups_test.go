@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -28,6 +29,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/backup"
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/httpx"
+	"github.com/18cygnus/hostwatch/internal/ids"
 	"github.com/18cygnus/hostwatch/internal/secrets"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/testkit"
@@ -313,6 +315,25 @@ func TestFR_BACKUP_06_B1_09_DownloadsAreLimitedToFiveAnHour(t *testing.T) {
 		w.do_(t, "GET", "/api/v1/backups/{backup_id}/download", url, "", 200)
 	}
 	w.do_(t, "GET", "/api/v1/backups/{backup_id}/download", url, "", 429)
+}
+
+func TestFR_BACKUP_06_B1_09_RequestsThatServeNoArchiveLeaveTheDownloadQuotaWhole(t *testing.T) {
+	w := newBackupWorld(t)
+	run := w.backUp(t)
+	download := "/api/v1/backups/{backup_id}/download"
+	for range 20 {
+		w.do_(t, "GET", download, "/api/v1/backups/"+ids.New(ids.Backup, w.clock.Now())+"/download", "", 404)
+	}
+	for left := 4; left >= 0; left-- {
+		rec := w.do_(t, "GET", download, "/api/v1/backups/"+run.ID+"/download", "", 200)
+		if h := rec.Header(); h.Get("RateLimit-Limit") != "5" || h.Get("RateLimit-Remaining") != strconv.Itoa(left) {
+			t.Fatal(left, h)
+		}
+	}
+	rec := w.do_(t, "GET", download, "/api/v1/backups/"+run.ID+"/download", "", 429)
+	if rec.Header().Get("Retry-After") != "420" || code(rec) != "rate_limited" || len(w.audits(t, "backup.download")) != 5 {
+		t.Fatal(rec.Header(), rec.Body)
+	}
 }
 
 func TestFR_BACKUP_06_B1_09_NothingButAListedLocalArchiveIsServed(t *testing.T) {

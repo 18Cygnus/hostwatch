@@ -55,6 +55,18 @@ func (w *backupWorld) state(t *testing.T) string {
 		FROM backup_settings`)[0]
 }
 
+func TestFR_BACKUP_01_U8d_V5_S3IsTakenOffWithTheSentenceTheScreenSends(t *testing.T) {
+	w := newBackupWorld(t)
+	w.patch(t, s3Body(w.fakeS3(t), nil), 200)
+	got := into[settingsView](t, w.patch(t, `{"s3_enabled":false,"s3_endpoint":null,"s3_bucket":null,"s3_access_key":null,"s3_secret_key":null}`, 200), 200)
+	if got.S3Enabled || got.S3SecretSet || got.S3Endpoint != nil || got.S3AccessKey != nil {
+		t.Fatalf("%+v", got)
+	}
+	if state := w.state(t); state != "0|||"+testkit.S3Region+"|hw|1||0|14" {
+		t.Fatal(state)
+	}
+}
+
 func TestFR_BACKUP_05_AC_SEC_22_TheSecretIsSealedAndNeverComesBack(t *testing.T) {
 	w := newBackupWorld(t)
 	fake := w.fakeS3(t)
@@ -379,12 +391,17 @@ func TestFR_BACKUP_05_3_TestTargetWithADraftAndWithWhatIsSaved(t *testing.T) {
 	if w.state(t) != "0|||||0||0|14" || len(fake.Keys()) != 0 || w.published() == before {
 		t.Fatal("a test saved or left something", w.state(t), fake.Keys())
 	}
-	if audits := w.audits(t, "backup.test_target"); !slices.Equal(audits, []string{"ada@example.test backup_target s3 ok {}"}) {
+	if audits := w.audits(t, "backup.test_target"); !slices.Equal(audits, []string{"ada@example.test backup_target s3 ok {\"draft\":true}"}) {
 		t.Fatal(audits)
 	}
 	w.patch(t, s3Body(fake, nil), 200)
-	if got := w.test(t, `{"target":"s3"}`, 200); !got.OK {
-		t.Fatalf("%s", stepsOf(got))
+	for _, body := range []string{`{"target":"s3"}`, `{"target":"s3","s3":{}}`} {
+		if got := w.test(t, body, 200); !got.OK {
+			t.Fatalf("%s", stepsOf(got))
+		}
+		if audits := w.audits(t, "backup.test_target"); !strings.HasSuffix(audits[len(audits)-1], " ok {}") {
+			t.Fatal("a test of what is saved counts as a draft", audits)
+		}
 	}
 	if seen := fake.Requests(); !strings.HasPrefix(seen[len(seen)-1], "DELETE /hw-backups/hw/hostwatch-probe-") {
 		t.Fatal("the saved prefix was not used", seen)
@@ -393,7 +410,7 @@ func TestFR_BACKUP_05_3_TestTargetWithADraftAndWithWhatIsSaved(t *testing.T) {
 	if got.OK || got.Error == nil || *got.Error != "access_denied" || stepsOf(got) != "resolve connect write=access_denied" {
 		t.Fatalf("%+v %s", got, stepsOf(got))
 	}
-	if audits := w.audits(t, "backup.test_target"); !strings.HasSuffix(audits[len(audits)-1], " error {}") {
+	if audits := w.audits(t, "backup.test_target"); !strings.HasSuffix(audits[len(audits)-1], ` error {"draft":true}`) {
 		t.Fatal(audits)
 	}
 	for body, want := range map[string]string{

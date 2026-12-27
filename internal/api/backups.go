@@ -37,6 +37,7 @@ type backupsAPI struct {
 	key       secrets.Key
 	guard     outbound
 	tests     *httpx.Limiter
+	downloads *httpx.Limiter
 	configDir string
 	lookup    func(string) (string, bool)
 	publish   func(string, any)
@@ -45,7 +46,8 @@ type backupsAPI struct {
 func BackupHandlers(db *sqlitex.DB, backups *backup.Service, key secrets.Key, guard outbound, configDir string,
 	lookup func(string) (string, bool), publish func(string, any), c clock.Clock, log *slog.Logger) map[string]http.Handler {
 	v := backupsAPI{inventory{db: db, clock: c, log: log}, backups, key, guard,
-		httpx.NewLimiter(c, testEvery, testBurst, limiterSize), configDir, lookup, publish}
+		httpx.NewLimiter(c, testEvery, testBurst, limiterSize), httpx.NewLimiter(c, classes[chargedByHandler].interval, classes[chargedByHandler].burst, limiterSize),
+		configDir, lookup, publish}
 	return jsonHandlers(log, map[string]func(http.ResponseWriter, *http.Request) error{
 		"listBackups":          v.list,
 		"runBackupNow":         v.run,
@@ -189,6 +191,11 @@ func (v backupsAPI) download(w http.ResponseWriter, r *http.Request) error {
 		return unopened(err)
 	}
 	defer archive.Close()
+	quota := v.downloads.Take(principalOf(r).ID())
+	quota.SetHeaders(w.Header())
+	if !quota.OK {
+		return refusal{Status: http.StatusTooManyRequests, Code: "rate_limited"}
+	}
 	sum := sha256.New()
 	size, err := io.Copy(sum, archive)
 	if err != nil {
