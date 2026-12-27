@@ -149,8 +149,17 @@ test('FR_NOTIF_01 ARY107 a message link pasted into Chat ID fills in the chat an
   for (const [pasted, chat, topic] of [
     ['https://t.me/c/1234567890/45/678', '-1001234567890', '45'],
     [' t.me/c/1234567890/678 ', '-1001234567890', ''],
-    ['https://t.me/c/22/1/678', '-10022', ''],
+    ['https://t.me/c/22/1/678', '-1000000000022', ''],
+    ['https://t.me/c/12345678901/45/678', '-1012345678901', '45'],
     ['https://t.me/c/1234567890/45/678?single', '-1001234567890', '45'],
+    ['https://t.me/c/1234567890/678?single&thread=46', '-1001234567890', '46'],
+    ['https://t.me/Home_Alerts/47/678', '@Home_Alerts', '47'],
+    ['https://t.me/home_alerts/678', '@home_alerts', ''],
+    ['https://t.me/c/1234567890/45/678', '-1001234567890', '45'],
+    ['https://t.me/c/1234567890/678?comment=9', 'https://t.me/c/1234567890/678?comment=9', '45'],
+    ['https://t.me/c/1234567890', 'https://t.me/c/1234567890', '45'],
+    ['https://t.me/+AbCdEf12345', 'https://t.me/+AbCdEf12345', '45'],
+    ['https://example.net/c/1234567890/45/678', 'https://example.net/c/1234567890/45/678', '45'],
     ['-100200', '-100200', '45'],
     ['@alerts', '@alerts', '45'],
   ]) {
@@ -159,14 +168,17 @@ test('FR_NOTIF_01 ARY107 a message link pasted into Chat ID fills in the chat an
   }
   const typed = a.$('#ch-chat_id');
   typed.value = 'https://t.me/c/5/6/7';
-  typed.dispatchEvent(new a.app.window.InputEvent('input', { bubbles: true, inputType: 'insertText' }));
-  assert.deepEqual(read(), ['https://t.me/c/5/6/7', '45'], 'typing is left alone until the field is left');
+  for (const inputType of ['insertText', 'insertCompositionText', 'deleteContentBackward']) {
+    typed.dispatchEvent(new a.app.window.InputEvent('input', { bubbles: true, inputType }));
+    assert.deepEqual(read(), ['https://t.me/c/5/6/7', '45'], `${inputType} is left alone until the field is left`);
+  }
   typed.dispatchEvent(new a.app.window.Event('change', { bubbles: true }));
-  assert.deepEqual(read(), ['-1005', '6']);
+  assert.deepEqual(read(), ['-1000000000005', '6']);
+  typed.value = 'https://t.me/c/5/7/8';
   a.type('#ch-bot_token', '123:abcTESTTEST');
   await a.press('#ch-save');
   await until(() => calls(a.hub, 'POST /api/v1/channels').length === 1, 'telegram');
-  assert.deepEqual(calls(a.hub, 'POST /api/v1/channels')[0].body.config, { bot_token: '123:abcTESTTEST', chat_id: '-1005', message_thread_id: '6' });
+  assert.deepEqual(calls(a.hub, 'POST /api/v1/channels')[0].body.config, { bot_token: '123:abcTESTTEST', chat_id: '-1000000000005', message_thread_id: '7' });
 });
 
 test('FR_NOTIF_02 ARY107 the topic of a channel is shown, and emptying it sends the empty value', async (t) => {

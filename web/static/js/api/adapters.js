@@ -255,8 +255,8 @@ function sendProblem(error, kind) {
       : status === '408' ? 'The service timed out. Test again later.' : refused[/** @type {keyof typeof refused} */ (kind)],
     http_5xx: 'The service had an error. Test again later.',
     telegram_no_topic: 'The topic does not exist, check the Topic ID.',
-    telegram_not_in_chat: 'The bot is not in this chat, add it to the group.',
-    telegram_no_rights: 'The bot may not send here, allow it to send messages in the group.',
+    telegram_not_in_chat: 'The bot is not in this chat, check the Chat ID or add the bot to it.',
+    telegram_no_rights: 'The bot may not send here, allow it to send messages in this chat.',
   }[code] ?? 'The message was not sent.';
   return status ? said.replace('.', ` (HTTP ${status}).`) : said;
 }
