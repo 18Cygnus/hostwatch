@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -33,7 +34,7 @@ const (
 	maxRows       = 1000
 	probeGap      = 10 * time.Second
 	wedgedAfter   = 2 * sendTimeout
-	hubMayBeDown  = "All checks are failing. The hub's own connection may be down."
+	hubMayBeDown  = "All outside checks are failing. The hub's own connection may be down."
 )
 
 var nouns = map[Event]string{Firing: "Alert", Repeat: "Reminder", Resolved: "Recovery", MuteExpired: "Mute ended message"}
@@ -43,8 +44,9 @@ const morning = "the quiet hours digest"
 var retryDelays = []time.Duration{10 * time.Second, 30 * time.Second, 2 * time.Minute, 10 * time.Minute, 30 * time.Minute}
 
 type Outbox struct {
-	Beat    func()
-	Outside func(target string) bool
+	Beat     func()
+	Outside  func(target string) bool
+	Answered func(since int64) bool
 
 	db      *sqlitex.DB
 	key     secrets.Key
@@ -132,7 +134,7 @@ type incidentChanged struct {
 }
 
 func NewOutbox(db *sqlitex.DB, key secrets.Key, client Client, publish func(string, any), c clock.Clock, log *slog.Logger) *Outbox {
-	return &Outbox{Beat: func() {}, Outside: func(string) bool { return true }, db: db, key: key, client: client, publish: publish, clock: c, log: log,
+	return &Outbox{Beat: func() {}, Outside: func(string) bool { return true }, Answered: func(int64) bool { return false }, db: db, key: key, client: client, publish: publish, clock: c, log: log,
 		wake: make(chan struct{}, 1), done: make(chan *delivery), lanes: map[string]*lane{}}
 }
 
@@ -467,14 +469,14 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 			waits(q).known = true
 		}
 	}
-	note, failing := "", map[string]bool{}
+	note, failing, since := "", map[string]bool{}, int64(math.MaxInt64)
 	for _, q := range batch {
 		if s := state.subjects[q.IncidentID]; q.Kind == string(Firing) && s.Kind == "check_failing" && s.CheckID != nil &&
 			o.Outside(state.targets[*s.CheckID].Address) {
-			failing[*s.CheckID] = true
+			failing[*s.CheckID], since = true, min(since, state.targets[*s.CheckID].FailingSince)
 		}
 	}
-	if len(failing) >= 3 && o.noneOutsidePasses(state.targets) {
+	if len(failing) >= 3 && o.noneOutsidePasses(state.targets) && !o.Answered(since) {
 		note = hubMayBeDown
 	}
 	o.send(ctx, l, channel, config, !natural(head), note, batch, state, elapsed)

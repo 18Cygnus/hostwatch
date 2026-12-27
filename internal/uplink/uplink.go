@@ -30,6 +30,7 @@ const (
 	doubtAfter = 2 * time.Minute
 	remembered = 24 * time.Hour
 	proofAge   = 15 * time.Minute
+	proofSlack = time.Minute
 	most       = 8
 )
 
@@ -97,6 +98,7 @@ type Uplink struct {
 	down, byName  bool
 	cutAt, backAt time.Duration
 	toldAt, lead  time.Duration
+	answeredAt    int64
 	gaps          []gap
 }
 
@@ -230,6 +232,20 @@ func (u *Uplink) Outside(target string) bool {
 	name := strings.TrimSuffix(strings.ToLower(host), ".")
 	return strings.Contains(name, ".") && !slices.ContainsFunc([]string{".local", ".lan", ".home", ".internal", ".home.arpa", ".localdomain"},
 		func(suffix string) bool { return strings.HasSuffix(name, suffix) })
+}
+
+func (u *Uplink) Answered(since int64) bool {
+	u.mu.Lock()
+	dialled := u.answeredAt
+	u.mu.Unlock()
+	if dialled >= since-int64(proofSlack/time.Second) {
+		return true
+	}
+	all, err := u.Witnesses(u.ctx)
+	return err == nil && slices.ContainsFunc(all, func(w Witness) bool {
+		ips, _ := u.addresses(w.Host)
+		return w.Port != "" && w.Answered >= since && len(ips) > 0 && !slices.ContainsFunc(ips, func(a netip.Addr) bool { return !netguard.Public(a) })
+	})
 }
 
 func (u *Uplink) judge(q question) finding {
@@ -469,7 +485,11 @@ func (u *Uplink) attempt(address string, after time.Duration) *attempt {
 		}
 		defer conn.Close()
 		at, err := netip.ParseAddrPort(conn.RemoteAddr().String())
-		a.ok = err == nil && netguard.Public(at.Addr())
+		if a.ok = err == nil && netguard.Public(at.Addr()); a.ok {
+			u.mu.Lock()
+			defer u.mu.Unlock()
+			u.answeredAt = u.Clock.Now().Unix()
+		}
 	}()
 	return a
 }

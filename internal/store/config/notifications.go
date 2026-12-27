@@ -285,12 +285,14 @@ func AlertedChannels(ctx context.Context, tx *sqlitex.Tx) (ids []string, err err
 }
 
 type Probed struct {
-	Address string
-	Passes  bool
+	Address      string
+	Passes       bool
+	FailingSince int64
 }
 
 func CheckTargets(ctx context.Context, tx *sqlitex.Tx) (map[string]Probed, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT c.id, c.target, c.paused_at IS NULL AND coalesce(s.consecutive_successes, 0) > 0
+	rows, err := tx.QueryContext(ctx, `SELECT c.id, c.target, c.paused_at IS NULL AND coalesce(s.consecutive_successes, 0) > 0,
+			coalesce(iif(s.state = 'crit', s.state_since), 0)
 		FROM checks c LEFT JOIN metrics.check_state s ON s.check_id = c.id`)
 	if err != nil {
 		return nil, err
@@ -300,7 +302,7 @@ func CheckTargets(ctx context.Context, tx *sqlitex.Tx) (map[string]Probed, error
 	for rows.Next() {
 		var id string
 		var t Probed
-		if err := rows.Scan(&id, &t.Address, &t.Passes); err != nil {
+		if err := rows.Scan(&id, &t.Address, &t.Passes, &t.FailingSince); err != nil {
 			return nil, err
 		}
 		out[id] = t

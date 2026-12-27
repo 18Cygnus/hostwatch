@@ -1211,7 +1211,7 @@ func (s *sender) watched(name string, successes int) string {
 
 func TestFR_NOTIF_05_ThreeChecksFailingWhileNonePassesSayTheHubMayBeOffline(t *testing.T) {
 	t.Parallel()
-	const said = "All checks are failing. The hub's own connection may be down.\n\n"
+	const said = "All outside checks are failing. The hub's own connection may be down.\n\n"
 	for name, c := range map[string]struct {
 		failing, passing, paused int
 		said                     bool
