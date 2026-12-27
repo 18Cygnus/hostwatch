@@ -240,6 +240,19 @@ func (e *Engine) awaitsHost(p *pass, r Rule, s subject) bool {
 	})
 }
 
+func (e *Engine) why(p *pass, s subject) string {
+	switch {
+	case s.check != nil || s.host == nil:
+	case slices.ContainsFunc(p.view.Incidents, func(i readmodel.EngineIncident) bool {
+		return i.Kind == string(HostOffline) && i.HostID == s.host.ID && i.Status != "resolved"
+	}):
+		return "offline"
+	case !e.online(s.host, p.now) || s.mount != "" && s.disk == nil:
+		return "not_reporting"
+	}
+	return "no_value"
+}
+
 func periods(r Rule) (holdFor, recoverFor time.Duration) {
 	holdFor = time.Duration(r.ForSeconds) * time.Second
 	switch p := r.Params.(type) {
@@ -476,6 +489,11 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 	idle := v == breach && active == nil && latched == nil
 	due := idle && m.breach.lasted(p.now, holdFor)
 	m.pending, m.noData = idle && !held && (!due || !heard), v == noData
+	m.name, m.why = s.name(), ""
+	m.due, m.timed = m.breach.from+holdFor, !due && (!awaits || online)
+	if m.noData {
+		m.why = e.why(p, s)
+	}
 	switch {
 	case v == calm:
 		if latched != nil {

@@ -16,12 +16,13 @@ class ApiError extends Error {
   get unreachable() { return this.status === 0 || this.code === 'bad_response' && this.status >= 502; }
 }
 
-/** @param {number} status @param {Partial<Problem>} problem @param {number} retryAfter */
-function problemText(status, problem, retryAfter) {
+/** @param {string} method @param {number} status @param {Partial<Problem>} problem @param {number} retryAfter */
+function problemText(method, status, problem, retryAfter) {
   if (status === 429) return `Too many requests. Try again in ${retryAfter > 90 ? `${Math.ceil(retryAfter / 60)} min` : `${retryAfter || 60} s`}.`;
   if (!problem.request_id) return `The hub did not answer properly (HTTP ${status}).`;
   if (status === 503) return problem.detail || 'The hub is busy. Try again in a moment.';
   if (status >= 500) return `The hub could not complete that (request ${problem.request_id}).`;
+  if (problem.code === 'unauthenticated') return method === 'GET' ? 'Your session ended.' : 'Your session ended before this was saved.';
   if (problem.code === 'csrf_failed' || problem.code === 'origin_mismatch') return 'This page is out of date or was opened from another address. Reload and try again.';
   if (status === 403) return 'You do not have permission to do that.';
   return problem.detail || problem.title || `The hub refused that (HTTP ${status}).`;
@@ -93,7 +94,7 @@ function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
     const problem = /** @type {Partial<Problem>} */ (json?.request_id ? json : {});
     const retryAfter = Number(response.headers.get('Retry-After') ?? problem.retry_after_seconds) || 0;
     if (status === 401 && problem.code !== 'invalid_credentials') expire();
-    throw new ApiError(problem.code ?? 'bad_response', problemText(status, problem, retryAfter), {status, fields: problem.errors, retryAfter, incidentId: problem.incident_id});
+    throw new ApiError(problem.code ?? 'bad_response', problemText(method, status, problem, retryAfter), {status, fields: problem.errors, retryAfter, incidentId: problem.incident_id});
   }
 
   return {
