@@ -1,0 +1,313 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { bundle, read } from '../bundle.mjs';
+import { attach, build, createClock, readAddress, wire } from '../play/panel.mjs';
+import { serve } from '../play/serve.mjs';
+import { BANNERS, FLOW, STATES } from '../play/states.mjs';
+import { answerProblems, eventProblems } from './openapi.mjs';
+import { boot, until } from './harness.mjs';
+
+const problems = new Set();
+
+async function play(t, search = '', hash = '', { tickMs = 0 } = {}) {
+  const at = readAddress(search, hash);
+  const world = build(at, 'http://play.test');
+  const network = wire(world, at);
+  const push = world.hub.push;
+  world.hub.push = (event, data, as) => {
+    eventProblems(event, data).forEach((p) => problems.add(p));
+    return push(event, data, as);
+  };
+  const answer = world.hub.fetch;
+  world.hub.fetch = async (url, init = {}) => {
+    const response = await answer(url, init);
+    const { pathname } = new URL(url, 'http://play.test');
+    if (pathname !== '/api/v1/stream') {
+      const body = await response.clone().json().catch(() => undefined);
+      answerProblems(init.method ?? 'GET', pathname, response.status, body).forEach((p) => problems.add(p));
+    }
+    return response;
+  };
+  const gone = [];
+  const app = await boot(t, { build: 'release', url: `http://play.test${world.path}${search}${world.hash}`, globals: { fetch: network.fetch, TextDecoder, Response } });
+  const clock = createClock([app.window.Date, Date]);
+  const control = attach(app.window, { world, network, at, clock, go: (url) => gone.push(url), tickMs });
+  t.after(() => {
+    control.stop();
+    app.run('STORE.stream.stop()');
+    world.hub.cut();
+    clock.restore();
+  });
+  const $ = (selector) => app.document.querySelector(selector);
+  const seen = () => ['#gate:not([hidden])', '.app:not([style*=hidden]) #view', '#sysbar', '#modal-scrim:not([hidden])', '#dstate:not([hidden])'].map((s) => $(s)?.textContent ?? '').join(' ').replace(/\s+/g, ' ');
+  const shows = (pattern) => until(() => pattern.test(seen()), `${pattern} in: ${seen().slice(0, 900)}`, 4000);
+  await control.ready;
+  return { at, world, hub: world.hub, app, control, gone, $, seen, shows, window: app.window, document: app.document };
+}
+
+test('FR_UI_01 ARY106 each state shows what its name says, from the real app', async (t) => {
+  for (const [screen, states] of Object.entries(STATES)) {
+    for (const [id, entry] of Object.entries(states)) {
+      await t.test(`${screen}.${id}`, async (t) => {
+        const a = await play(t, `?state=${screen}.${id}`);
+        await a.shows(entry.shows);
+        await until(() => a.$(`.play [data-arg="${screen}.${id}"][aria-pressed=true]`), 'the state marked in the panel');
+      });
+    }
+  }
+});
+
+test('FR_UI_01 ARY106 each system banner can be shown by itself', async (t) => {
+  for (const [id, banner] of Object.entries(BANNERS)) {
+    await t.test(id, async (t) => {
+      const a = await play(t, `?banner=${id}`, '#/overview');
+      await a.shows(banner.shows);
+      assert.equal(a.document.querySelectorAll('#sysbar .sys').length, 1, a.$('#sysbar').textContent);
+    });
+  }
+});
+
+test('FR_UI_01 ARY106 every screen of the app has a state of its own', async (t) => {
+  const a = await play(t, '', '#/overview');
+  const sections = a.app.run('Object.values(SECTIONS).flat().map(([k]) => k)');
+  const routed = /S\.route = \[([^\]]+)\]\.includes/.exec(read('static/js/04-state-routing.js'))[1].match(/\w+/g);
+  const pending = a.app.run('[...PENDING]');
+  const gates = a.app.run('Object.keys(GATE_TITLES)').map((k) => ({ 404: 'link', 410: 'link' })[k] ?? k);
+  for (const screen of new Set([...sections, ...routed, ...gates, 'host', 'addhost'])) {
+    if (!pending.includes(screen)) assert.ok(Object.keys(STATES[screen] ?? {}).length, `${screen} has no state in web/tools/play/states.mjs`);
+  }
+});
+
+const fill = (a, selector, value) => {
+  const input = a.$(selector);
+  input.value = value;
+  input.dispatchEvent(new a.window.Event('input', { bubbles: true }));
+};
+const press = async (a, selector) => {
+  await until(() => a.$(selector) && !a.$(selector).disabled && !a.$(selector).getAttribute('aria-disabled'), `${selector} in: ${a.seen().slice(0, 600)}`);
+  a.$(selector).click();
+};
+const reaches = (a, step) => until(() => a.window.location.search.includes(`step=${step}`), `the step ${step}, still ${a.window.location.search} in: ${a.seen().slice(0, 600)}`, 15000);
+
+test('FR_SETUP_06 ARY106 the whole first run works by hand, from the setup code to the invited viewer', async (t) => {
+  const a = await play(t, '', '', { tickMs: 200 });
+  await a.shows(/Set up hostwatch/);
+  fill(a, '#g-setup_code', 'PLAY-GRND-2345');
+  await press(a, '[data-step="1"] [type=submit]');
+  await press(a, '[data-step="2"] [type=checkbox]');
+  await press(a, '[data-step="2"] [type=submit]');
+  await until(() => !a.$('[data-step="3"]').hidden, 'the admin step');
+  fill(a, '#g-email', 'ada@example.com');
+  fill(a, '#g-display_name', 'Ada Lovelace');
+  fill(a, '#g-password', 'correct horse battery');
+  await press(a, '[data-step="3"] [type=submit]');
+  await reaches(a, 'login');
+  await a.shows(/Your account is ready/);
+  fill(a, '#g-email', 'ada@example.com');
+  fill(a, '#g-password', 'correct horse battery');
+  await press(a, '.gate [type=submit]');
+  await reaches(a, 'host');
+  await a.shows(/No hosts yet.*|First steps/);
+  await press(a, '[data-act=addhost]');
+  await press(a, '#ah-create');
+  await press(a, '#ah-copy');
+  await until(() => /web-1 is reporting/.test(a.seen()), 'the first host', 9000);
+  await reaches(a, 'channel');
+  await press(a, '#ah-done');
+  await press(a, '.steps [data-act=newchan]');
+  await press(a, '#ch-save');
+  await press(a, '#ch-test');
+  await reaches(a, 'alert');
+  await press(a, '#ch-done');
+  await until(() => a.hub.incidents.length === 1, 'the alert arrives', 9000);
+  await a.app.go('#/incidents');
+  await a.shows(/Disk almost full on web-1/);
+  await reaches(a, 'ack');
+  await press(a, '[data-act=move][data-arg=ack]');
+  await reaches(a, 'recover');
+  await reaches(a, 'backup');
+  assert.equal(a.hub.incidents[0].status, 'resolved');
+  await a.app.go('#/settings/backups');
+  await press(a, '[data-act=bkrun]');
+  await reaches(a, 'invite');
+  await press(a, '.play [data-play=step][data-arg="8"]');
+  const next = new URL(a.gone.at(-1), 'http://play.test');
+  const b = await play(t, next.search, next.hash);
+  await b.shows(/You are invited.*Role: viewer/);
+  fill(b, '#g-display_name', 'Sam Rivera');
+  fill(b, '#g-email', 'sam@example.com');
+  fill(b, '#g-password', 'correct horse battery');
+  await press(b, '.gate [type=submit]');
+  await until(() => b.window.sessionStorage.getItem('hw-play-at')?.includes('step=done'), 'the playground remembers where the invited person lands');
+  const c = await play(t, new URL(b.window.sessionStorage.getItem('hw-play-at'), 'http://play.test').search, '#/overview');
+  await c.shows(/web-1/);
+  assert.equal(c.app.run('TEAM.role'), 'viewer');
+  assert.equal(c.$('[data-act=addhost]'), null);
+});
+
+const choose = (a, act, arg) => a.$(`.play [data-play="${act}"][data-arg="${arg}"]`).click();
+const gone = (a) => new URL(a.gone.at(-1), 'http://play.test');
+
+test('AC ARY106 every choice of the panel is written in the address', async (t) => {
+  const a = await play(t, '?state=overview.mixed&theme=dark', '#/overview');
+  choose(a, 'state', 'overview.fifty');
+  assert.deepEqual([gone(a).searchParams.get('state'), gone(a).searchParams.get('theme'), gone(a).hash], ['overview.fifty', 'dark', '#/overview']);
+  choose(a, 'conn', 'offline');
+  assert.equal(gone(a).searchParams.get('conn'), 'offline');
+  choose(a, 'as', 'viewer');
+  assert.equal(gone(a).searchParams.get('as'), 'viewer');
+  const banner = a.$('.play select');
+  banner.value = 'heartbeat';
+  banner.dispatchEvent(new a.window.Event('change', { bubbles: true }));
+  assert.equal(gone(a).searchParams.get('banner'), 'heartbeat');
+  choose(a, 'start', '');
+  assert.deepEqual([gone(a).searchParams.get('step'), gone(a).searchParams.get('state'), gone(a).searchParams.get('theme')], ['setup', null, 'dark']);
+});
+
+test('AC ARY106 the copy button gives an address that opens the same state', async (t) => {
+  const a = await play(t, '?state=host.paused', '#/overview/hst_web-2');
+  let copied = '';
+  a.window.navigator.clipboard = { writeText: async (text) => { copied = text; } };
+  choose(a, 'copy', '');
+  await until(() => a.document.querySelector('.toast .t-msg')?.textContent === 'Link copied', 'the toast');
+  const link = new URL(copied);
+  assert.deepEqual([link.pathname, link.searchParams.get('state'), link.hash], ['/app.html', 'host.paused', '#/overview/hst_web-2']);
+  const b = await play(t, link.search, link.hash);
+  await b.shows(/web-2.*Paused/);
+});
+
+test('AC ARY106 a host state is applied to the host that is open', async (t) => {
+  const a = await play(t, '?state=host.healthy', '#/overview/hst_db-1');
+  choose(a, 'state', 'host.disk90');
+  assert.equal(gone(a).hash, '#/overview/hst_db-1');
+});
+
+test('AC ARY106 the app cannot take the address away from the playground', async (t) => {
+  const a = await play(t, '?state=overview.one', '#/overview');
+  assert.equal(a.window.location.pathname, '/app.html');
+  a.window.history.replaceState(null, '', '/invite');
+  assert.deepEqual([a.window.location.pathname, a.window.location.search], ['/app.html', '?state=overview.one']);
+  a.window.history.pushState(null, '', '/#/incidents');
+  assert.deepEqual([a.window.location.pathname, a.window.location.search, a.window.location.hash], ['/app.html', '?state=overview.one', '#/incidents']);
+});
+
+test('AC ARY106 each step of the first run can be skipped to, and taken back', async (t) => {
+  const looks = { setup: /Set up hostwatch/, login: /Sign in/, host: /No hosts yet/, channel: /web-1/, alert: /web-1/, ack: /Disk almost full on web-1.*Acknowledge/, recover: /Acknowledged by Ada Lovelace/, backup: /web-1/, invite: /You are invited/, done: /web-1/ };
+  for (const [i, step] of FLOW.entries()) {
+    await t.test(step.id, async (t) => {
+      const a = await play(t, `?step=${step.id}`);
+      await a.shows(looks[step.id]);
+      assert.ok(a.$('.play').textContent.includes(`${step.title}. ${step.hint}`), a.$('.play').textContent);
+      assert.match(a.$('.play').textContent, new RegExp(`${i + 1} of ${FLOW.length}`));
+      if (i < FLOW.length - 1) {
+        choose(a, 'step', i + 1);
+        assert.equal(gone(a).searchParams.get('step'), FLOW[i + 1].id);
+      }
+      if (i > 0) {
+        choose(a, 'step', i - 1);
+        assert.equal(gone(a).searchParams.get('step'), FLOW[i - 1].id);
+      }
+    });
+  }
+});
+
+test('AC ARY106 the clock moves forward and the address remembers how far', async (t) => {
+  const a = await play(t, '?state=incidents.new', '#/incidents/inc_disk');
+  await a.shows(/<1 min ago/);
+  choose(a, 'jump', 0);
+  await a.shows(/5 min ago/);
+  assert.equal(new URL(a.window.location.href).searchParams.get('later'), '5');
+  choose(a, 'jump', 1);
+  await a.shows(/1 h.* ago/);
+  assert.equal(new URL(a.window.location.href).searchParams.get('later'), '65');
+  choose(a, 'jump', 2);
+  await until(() => /Clock.*08:00 WIB/.test(a.$('.play').textContent), 'the next morning');
+});
+
+test('AC ARY106 an address with a moved clock opens that far ahead', async (t) => {
+  const a = await play(t, '?state=incidents.new&later=65', '#/incidents/inc_disk');
+  await a.shows(/1 h.* ago/);
+});
+
+test('AC ARY106 the next morning has the backup of the night', async (t) => {
+  const a = await play(t, '?state=backups.healthy', '#/settings/backups', { tickMs: 100 });
+  await a.shows(/Last backup finished/);
+  const before = a.hub.runs.length;
+  choose(a, 'jump', 2);
+  await until(() => a.hub.runs.length === before + 1, 'one more backup');
+  await a.shows(/Last backup finished today at 03:00/);
+});
+
+test('AC ARY106 loading, stale and offline look as they do against a hub', async (t) => {
+  await t.test('loading', async (t) => {
+    const a = await play(t, '?state=overview.mixed&conn=loading', '#/overview');
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    assert.ok(a.$('#view .sk-page'), a.seen().slice(0, 300));
+    assert.equal(a.$('tr.row'), null);
+  });
+  for (const [conn, says] of [['stale', /Data last updated/], ['offline', /Connection lost/]]) {
+    await t.test(conn, async (t) => {
+      const a = await play(t, `?state=overview.mixed&conn=${conn}`, '#/overview');
+      await until(() => says.test(a.$('#dstate').textContent), `the ${conn} bar`, 9000);
+      assert.ok(a.$('tr.row'), 'the last known hosts stay on screen');
+    });
+  }
+});
+
+test('AC ARY106 a viewer is offered nothing to change', async (t) => {
+  const a = await play(t, '?state=overview.mixed&as=viewer', '#/overview');
+  await a.shows(/edge-jk-1/);
+  assert.equal(a.$('[data-act=addhost]'), null);
+});
+
+test('AC ARY106 the sign that this is no real hub is on every screen and is not a banner', async (t) => {
+  for (const state of ['setup.start', 'overview.mixed', 'link.notfound']) {
+    const a = await play(t, `?state=${state}`);
+    const mark = a.$('.play-mark');
+    assert.equal(mark.textContent, 'Playground');
+    assert.equal(mark.parentElement, a.document.body);
+    assert.equal(a.$('#sysbar').textContent, '');
+  }
+});
+
+test('AC ARY106 make play serves the app of this checkout and the old prototype', async (t) => {
+  const server = await serve({ port: 0 });
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const get = async (path) => {
+    const response = await fetch(base + path);
+    return [response.status, await response.text()];
+  };
+  for (const path of ['/app.html', '/', '/login', '/invite', '/nothing-here']) {
+    const [status, body] = await get(path);
+    assert.equal(status, 200, path);
+    assert.match(body, /<script type="module" src="\/tools\/play\/play\.mjs"><\/script>/, path);
+    assert.doesNotMatch(body, /src="\/js\/app\.js"/, path);
+  }
+  assert.deepEqual(await get('/js/app.js'), [200, bundle('release')]);
+  assert.deepEqual(await get('/js/api/store.js'), [200, read('static/js/api/store.js')]);
+  assert.deepEqual(await get('/css/app.css'), [200, read('static/css/app.css')]);
+  assert.deepEqual(await get('/lama.html'), [200, read('app.html')]);
+  assert.equal((await get('/tools/play/play.mjs'))[0], 200);
+  assert.equal((await get('/tools/test/fakehub.mjs'))[0], 200);
+  for (const path of ['/tools/node_modules/jsdom/package.json', '/tools/package.json', '/js/%2e%2e%2fembed.go', '/%2e%2e%2f%2e%2e%2fgo.mod', '/missing.js']) assert.equal((await get(path))[0], 404, path);
+});
+
+test('AC ARY106 the files the browser loads import nothing that only Node has', () => {
+  const seen = new Set();
+  const walk = (file) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    for (const [, from] of read(file).matchAll(/^import [^']*'([^']+)';$/gm)) {
+      assert.ok(from.startsWith('.'), `${file} imports ${from}`);
+      walk(path.join(path.dirname(file), from));
+    }
+  };
+  walk('tools/play/play.mjs');
+  assert.ok(seen.size >= 6, [...seen].join());
+});
+
+test('AC ARY106 every answer and event of the hub follows the contract', () => {
+  assert.deepEqual([...problems].sort(), []);
+});
