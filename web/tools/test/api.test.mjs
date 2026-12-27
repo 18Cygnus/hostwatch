@@ -602,6 +602,99 @@ test('FR_HUB_07 ARY108 the stream is asked for together with who is signed in, a
   assert.equal(asked(seen, '/hub/status'), 2, 'what the page may have missed is read behind it');
 });
 
+test('FR_HUB_07 ARY108 what changes while the first load waits for the mutes is read once it has ended', async (t) => {
+  let free;
+  const hub = {};
+  const { made, seen, tick } = store(t, hub);
+  const get = made.client.get;
+  made.client.get = async (path) => {
+    if (path.startsWith('/silences')) await new Promise((resolve) => { free = resolve; });
+    return get(path);
+  };
+  const loading = made.load();
+  await settle();
+  seen.stream.onFrame({ event: 'host.created', data: '{"host_id":"hst_1"}', id: '1' });
+  await tick(1000);
+  assert.deepEqual([made.state.phase, asked(seen, '/hosts?limit=200')], ['loading', 1]);
+  free();
+  await loading;
+  await tick(200);
+  assert.deepEqual([made.state.phase, asked(seen, '/hosts?limit=200')], ['ready', 2]);
+  await tick(1000);
+  assert.equal(asked(seen, '/hosts?limit=200'), 2);
+});
+
+test('FR_HUB_07 FR_UI_02 ARY108 somebody else who signs in before the data is read is noticed', async (t) => {
+  for (const end of [({ onFrame }) => onFrame({ event: 'bye', data: '{}', id: '1' }), ({ onDown }) => onDown()]) {
+    const { made, seen } = store(t);
+    const people = ['ann', 'bob'];
+    made.client.me = async () => ({ user: { id: people.shift() }, permissions: {} });
+    const loading = made.load();
+    end(seen.stream);
+    seen.stream.onFrame({ event: 'hello', data: '{}', id: '1' });
+    await loading;
+    await settle();
+    assert.equal(seen.reloads, 1);
+    t.mock.timers.reset();
+  }
+});
+
+test('FR_HUB_07 ARY108 a first load that is tried again asks for each part once', async (t) => {
+  const hub = { fail: true };
+  const { made, seen, tick } = store(t, hub);
+  await made.load();
+  assert.equal(asked(seen, '/hosts?limit=200'), 1);
+  await tick(5000);
+  assert.deepEqual([made.state.phase, asked(seen, '/hosts?limit=200')], ['failed', 2]);
+  const { me } = made.client;
+  let refused = 0;
+  made.client.me = async () => { throw new Error(`refused ${++refused}`); };
+  await tick(5000);
+  assert.deepEqual([made.state.phase, refused, asked(seen, '/hosts?limit=200')], ['failed', 1, 2]);
+  made.client.me = me;
+  hub.fail = false;
+  await tick(5000);
+  assert.deepEqual([made.state.phase, asked(seen, '/hosts?limit=200')], ['ready', 3]);
+});
+
+test('FR_UI_03 ARY108 a stream that broke while the first load failed is not held against the next one', async (t) => {
+  const hub = { fail: true };
+  const { made, seen, tick } = store(t, hub);
+  const loading = made.load();
+  seen.stream.onDown();
+  await loading;
+  hub.fail = false;
+  await tick(10_000);
+  assert.deepEqual([made.state.phase, made.state.connection], ['ready', 'loading']);
+});
+
+test('FR_HUB_07 ARY108 two retries of a failed first load open one stream', async (t) => {
+  const hub = { fail: true };
+  const { made, seen, tick } = store(t, hub);
+  await made.load();
+  hub.fail = false;
+  await Promise.all([made.retry(), made.retry(), tick(0)]);
+  await settle();
+  assert.deepEqual([made.state.phase, seen.opens], ['ready', 2]);
+});
+
+test('FR_UI_03 ARY108 a tab seen again before its first load ends does not call a silent stream live', async (t) => {
+  let free;
+  const hub = {};
+  const { made, seen, tick } = store(t, hub);
+  hub.crowded = new Promise((resolve) => { free = resolve; });
+  const loading = made.load();
+  await settle();
+  made.visibility(true);
+  await tick(60_000);
+  made.visibility(false);
+  await tick(2000);
+  free();
+  await loading;
+  for (let second = 0; second < 5; second++) await tick(1000);
+  assert.deepEqual([made.state.phase, made.state.connection], ['ready', 'stale']);
+});
+
 test('FR_HUB_07 ARY108 a slow hub that has answered one part keeps the stream', async (t) => {
   let free;
   const hub = {};

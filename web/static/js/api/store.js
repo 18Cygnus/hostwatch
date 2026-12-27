@@ -136,6 +136,7 @@ function createStore({client, connect, onChange, reload}) {
     },
     onDown() {
       downSince ??= Date.now();
+      reading = true;
       greeted?.();
     },
   });
@@ -277,6 +278,7 @@ function createStore({client, connect, onChange, reload}) {
     if (state.phase !== 'failed') state.phase = 'loading';
     update();
     reading = missed = false;
+    wanted.clear();
     const known = refresh(['me']);
     const hello = new Promise((done) => {
       greeted = () => done(undefined);
@@ -285,7 +287,7 @@ function createStore({client, connect, onChange, reload}) {
     if (first) stream.open();
     await known;
     if (mine !== session) return;
-    if (state.me) {
+    if (!state.error) {
       if (first) await Promise.race([hello, new Promise((done) => setTimeout(done, HELLO_MS))]);
       if (mine !== session) return;
       reading = true;
@@ -301,6 +303,7 @@ function createStore({client, connect, onChange, reload}) {
     state.phase = state.hub ? 'ready' : 'failed';
     update();
     if (missed && state.hub) catchUp();
+    else if (state.hub && wanted.size) refreshSoon([]);
     queueMicrotask(() => {
       if (!shown || shown.askedAt) return;
       clearTimeout(opening);
@@ -309,9 +312,11 @@ function createStore({client, connect, onChange, reload}) {
     if (!state.hub) {
       stream.stop();
       streamed = false;
+      downSince = null;
     } else if (!parked) {
       if (!linked) stream.open();
-      if (!streamed) expectData();
+      if (!linked || !streamed) expectData();
+      linked = true;
     }
   }
 
@@ -378,7 +383,10 @@ function createStore({client, connect, onChange, reload}) {
     reachable = true;
     streamed = true;
     state.freshAt = Date.now();
-    if (event === 'bye') return stream.open();
+    if (event === 'bye') {
+      reading = true;
+      return stream.open();
+    }
     if (event === 'hello' || event === 'resync') {
       if (event === 'resync') applied = 0;
       if (state.phase === 'loading') {

@@ -824,6 +824,47 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     }
   });
 
+  test('FR_UI_01 ARY108 no order of opening, closing, turning, leaving and hiding keeps the page from being drawn', async ({ browser }) => {
+    test.setTimeout(90_000);
+    for (const motion of ['no-preference', 'reduce'] as const) {
+      const page = await phonePage(browser);
+      await page.emulateMedia({ reducedMotion: motion });
+      await visit(page, 'alerts');
+      await page.evaluate(() => document.documentElement.classList.remove('still'));
+      const stuck = await page.evaluate(async () => {
+        const w = window as any, wrong: string[] = [];
+        const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+        const press = (at: string) => {
+          const el = document.querySelector(at);
+          for (const type of ['pointerdown', 'pointerup', 'click']) el?.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true }));
+        };
+        const does: Record<string, () => void> = {
+          open: () => press('.arow, .urow'), close: () => press('.u-close'), back: () => history.back(), draw: () => w.render(), hide: () => document.dispatchEvent(new Event('visibilitychange')),
+          rules: () => { location.hash = '#/alerts'; }, checks: () => { location.hash = '#/uptime'; }, away: () => { location.hash = '#/overview'; }, turn: () => dispatchEvent(new Event('resize')), leave: () => dispatchEvent(new Event('blur')),
+        };
+        let state = 7;
+        const below = (n: number) => (state = (state * 48271) % 2147483647) % n;
+        for (let round = 0; round < 20; round++) {
+          const done: string[] = [];
+          for (let i = 0; i < 6; i++) {
+            const name = Object.keys(does)[below(10)];
+            done.push(name);
+            does[name]();
+            await wait([0, 5, 30, 120][below(4)]);
+          }
+          const old = document.querySelector('#view')!.firstElementChild;
+          w.render();
+          await wait(420);
+          if (document.contains(old)) wrong.push(done.join(' '));
+          if (!['#/alerts', '#/uptime'].some((page) => location.hash.startsWith(page))) location.hash = '#/alerts';
+        }
+        return wrong;
+      });
+      expect(stuck, motion).toEqual([]);
+      await close(page);
+    }
+  });
+
   test('FR_UI_01 W3 the time of a result and what it found stay apart', async ({ browser }) => {
     for (const width of [1440, 1024, 414, 360]) {
       const page = await open(browser, width, 900, width <= 640);
