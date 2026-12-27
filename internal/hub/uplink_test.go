@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/netip"
@@ -18,6 +19,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/agent/client"
 	"github.com/18cygnus/hostwatch/internal/alert"
 	"github.com/18cygnus/hostwatch/internal/alert/dispatch"
 	"github.com/18cygnus/hostwatch/internal/check"
@@ -214,7 +216,10 @@ func (p *phone) on(channel string) (out []message) {
 	return out
 }
 
-type agent struct{ id, name, ip string }
+type agent struct {
+	id, name, ip string
+	queued       bool
+}
 
 type cfg struct {
 	checks            []string
@@ -369,29 +374,65 @@ func (h *house) start() {
 	if !h.cfg.blind {
 		h.work.Go(func() { up.Run(ctx) })
 	}
-	for _, a := range h.cfg.agents {
-		h.work.Go(func() { h.report(ctx, a) })
+	for i, a := range h.cfg.agents {
+		if a.queued {
+			h.work.Go(func() { h.queued(ctx, a, rand.New(rand.NewPCG(uint64(i), 110))) })
+		} else {
+			h.work.Go(func() { h.report(ctx, a) })
+		}
 	}
 }
 
-func (h *house) report(ctx context.Context, a agent) {
-	ip := netip.MustParseAddr(a.ip)
-	for ctx.Err() == nil {
-		if ok, _ := h.net.answers(a.name, ip); ok {
-			now := time.Now().Unix()
-			err := h.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
-				if _, err := storemetrics.Touch(ctx, tx, a.id, now, now); err != nil {
-					return err
-				}
-				return storemetrics.SetPresence(ctx, tx, storemetrics.Push{HostID: a.id, RemoteIP: a.ip, Received: now, IntervalSeconds: 15, LastSampleTS: now})
-			})
-			if err == nil {
-				h.engine.Poke(a.id, &proto.Sample{TS: time.Now(), IntervalSeconds: new(15)})
-			}
+func (h *house) heard(ctx context.Context, a agent) bool {
+	if ok, _ := h.net.answers(a.name, netip.MustParseAddr(a.ip)); !ok {
+		return false
+	}
+	now := time.Now().Unix()
+	if err := h.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+		if _, err := storemetrics.Touch(ctx, tx, a.id, now, now); err != nil {
+			return err
 		}
+		return storemetrics.SetPresence(ctx, tx, storemetrics.Push{HostID: a.id, RemoteIP: a.ip, Received: now, IntervalSeconds: 15, LastSampleTS: now})
+	}); err != nil {
+		return false
+	}
+	h.engine.Poke(a.id, &proto.Sample{TS: time.Now()})
+	return true
+}
+
+func (h *house) report(ctx context.Context, a agent) {
+	for ctx.Err() == nil {
+		h.heard(ctx, a)
 		select {
 		case <-ctx.Done():
 		case <-time.After(15 * time.Second):
+		}
+	}
+}
+
+func (h *house) queued(ctx context.Context, a agent, random *rand.Rand) {
+	const every = 15 * time.Second
+	start := time.Now()
+	queue := client.NewQueue(0, every)
+	sample := time.Duration(random.Int64N(int64(every)))
+	for ctx.Err() == nil {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(max(0, min(sample, queue.Due)-time.Since(start))):
+		}
+		now := time.Since(start)
+		if now >= sample {
+			queue.Add(proto.Sample{TS: time.Now()})
+			sample += every
+		}
+		if queue.Due <= now {
+			queue.Send()
+			out := client.Outcome{Kind: client.Acked}
+			if !h.heard(ctx, a) {
+				out.Kind = client.Retry
+			}
+			queue.Done(time.Since(start), every, out, random.Float64())
 		}
 	}
 }
@@ -827,12 +868,76 @@ func TestFR_ALERT_05_ARY110_C20_AnAlertOpenBeforeTheOutageStaysOpen(t *testing.T
 	})
 }
 
+func TestFR_ALERT_05_ARY110_R10_AFlappingLineHidesNoDeadServerAndAccusesNoHealthyOne(t *testing.T) {
+	for _, half := range []time.Duration{20 * time.Second, 60 * time.Second, 100 * time.Second} {
+		t.Run(half.String(), func(t *testing.T) {
+			c := usual()
+			c.agents = []agent{{name: "dead", ip: "198.51.100.200", queued: true}}
+			for i := range 10 {
+				c.agents = append(c.agents, agent{name: fmt.Sprintf("healthy-%d", i), ip: fmt.Sprintf("198.51.100.%d", 201+i), queued: true})
+			}
+			settledHouse(t, c, func(h *house) {
+				died := time.Now()
+				h.net.state(func(n *network) { n.dead["dead"] = true })
+				for i := range int(2 * time.Hour / half) {
+					h.net.state(func(n *network) { n.down = i%2 == 0 })
+					h.run(half)
+				}
+				opened := h.rows("SELECT host_name || ' ' || (opened_at - ?) FROM incidents WHERE rule_kind = 'host_offline' ORDER BY opened_at", died.Unix())
+				if len(opened) != 1 || !strings.HasPrefix(opened[0], "dead ") {
+					t.Errorf("host alerts (name, seconds after the death): %q", opened)
+				}
+				t.Log("opened", opened)
+			})
+		})
+	}
+}
+
+func TestFR_ALERT_05_ARY110_R2_AHeartbeatDeadForDaysHidesNoDeadServer(t *testing.T) {
+	settledHouse(t, oneServer("http://ntfy.lan"), func(h *house) {
+		h.net.state(func(n *network) { n.dead["beat.example.com"] = true })
+		h.run(time.Hour)
+		h.mustHearOfTheServer("vps stopped", "vps.example.net")
+	})
+}
+
+func TestFR_ALERT_05_ARY110_R3_TheSecondServerToDieIsReported(t *testing.T) {
+	c := oneServer("http://ntfy.example.com", "http://ntfy.lan")
+	c.heartbeat = ""
+	c.checks = []string{"http://ntfy.example.com/", "http://site0.example.net/"}
+	c.agents = []agent{{name: "vps-a", ip: "198.51.100.20"}, {name: "vps-b", ip: "198.51.100.10"}}
+	settledHouse(t, c, func(h *house) {
+		h.net.state(func(n *network) { n.dead["198.51.100.10"], n.dead["vps-b"] = true, true })
+		h.run(time.Hour)
+		died := time.Now()
+		h.net.state(func(n *network) { n.dead["198.51.100.20"], n.dead["vps-a"] = true, true })
+		h.run(time.Hour)
+		for _, words := range []string{"vps-a stopped", "ntfy.example.com"} {
+			if got := h.since(died, atHome, words); len(got) == 0 || got[0].at.Sub(died) > 5*time.Minute {
+				t.Errorf("%s: %d messages; incidents %q; history %q", words, len(got), h.incidents(), h.history())
+			}
+		}
+	})
+}
+
 func oneServer(channels ...string) cfg {
 	c := usual()
 	c.checks = []string{"http://vps.example.net/"}
 	c.agents = []agent{{name: "vps", ip: "198.51.100.30"}}
 	c.channels = channels
 	return c
+}
+
+func (h *house) mustHearOfTheServer(words ...string) {
+	h.t.Helper()
+	died := time.Now()
+	h.net.state(func(n *network) { n.dead["198.51.100.30"], n.dead["vps"] = true, true })
+	h.run(time.Hour)
+	for _, w := range words {
+		if got := h.since(died, atHome, w); len(got) == 0 || got[0].at.Sub(died) > 5*time.Minute {
+			h.t.Errorf("%s: %d messages; incidents %q; history %q", w, len(got), h.incidents(), h.history())
+		}
+	}
 }
 
 func TestFR_CHECK_12_ARY110_R6_AnAlertClosedByHandAsksNobody(t *testing.T) {
@@ -896,43 +1001,4 @@ func (h *house) metricExec(query string) {
 	}); err != nil {
 		h.t.Fatal(err)
 	}
-}
-
-func (h *house) mustHearOfTheServer(words ...string) {
-	h.t.Helper()
-	died := time.Now()
-	h.net.state(func(n *network) { n.dead["198.51.100.30"], n.dead["vps"] = true, true })
-	h.run(time.Hour)
-	for _, w := range words {
-		if got := h.since(died, atHome, w); len(got) == 0 || got[0].at.Sub(died) > 5*time.Minute {
-			h.t.Errorf("%s: %d messages; incidents %q; history %q", w, len(got), h.incidents(), h.history())
-		}
-	}
-}
-
-func TestFR_ALERT_05_ARY110_R2_AHeartbeatDeadForDaysHidesNoDeadServer(t *testing.T) {
-	settledHouse(t, oneServer("http://ntfy.lan"), func(h *house) {
-		h.net.state(func(n *network) { n.dead["beat.example.com"] = true })
-		h.run(time.Hour)
-		h.mustHearOfTheServer("vps stopped", "vps.example.net")
-	})
-}
-
-func TestFR_ALERT_05_ARY110_R3_TheSecondServerToDieIsReported(t *testing.T) {
-	c := oneServer("http://ntfy.example.com", "http://ntfy.lan")
-	c.heartbeat = ""
-	c.checks = []string{"http://ntfy.example.com/", "http://site0.example.net/"}
-	c.agents = []agent{{name: "vps-a", ip: "198.51.100.20"}, {name: "vps-b", ip: "198.51.100.10"}}
-	settledHouse(t, c, func(h *house) {
-		h.net.state(func(n *network) { n.dead["198.51.100.10"], n.dead["vps-b"] = true, true })
-		h.run(time.Hour)
-		died := time.Now()
-		h.net.state(func(n *network) { n.dead["198.51.100.20"], n.dead["vps-a"] = true, true })
-		h.run(time.Hour)
-		for _, words := range []string{"vps-a stopped", "ntfy.example.com"} {
-			if got := h.since(died, atHome, words); len(got) == 0 || got[0].at.Sub(died) > 5*time.Minute {
-				t.Errorf("%s: %d messages; incidents %q; history %q", words, len(got), h.incidents(), h.history())
-			}
-		}
-	})
 }

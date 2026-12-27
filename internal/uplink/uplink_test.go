@@ -191,6 +191,11 @@ func (r *rig) history() (out []string) {
 	return out
 }
 
+func (r *rig) silent(due bool) (down, wait bool) {
+	_, down, wait = r.Silent(netip.MustParseAddr("198.51.100.1"), r.Timers.Elapsed(), due)
+	return down, wait
+}
+
 func (r *rig) fails(host string, lookup bool) bool {
 	return r.Unreached(r.Timers.Elapsed(), host, lookup)
 }
@@ -355,8 +360,8 @@ func TestFR_CHECK_06_ARY110_AHubClockThatStepsDuringTheOutageDoesNotStretchIt(t 
 func TestFR_CHECK_06_ARY110_AHostFindsTheHubWithoutARoute(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
 		r.wire.routed = false
-		if back, wait := r.Silent(netip.MustParseAddr("198.51.100.1"), false); wait || back != r.Timers.Elapsed() || r.outage().Cut == 0 {
-			t.Errorf("%s %v, record %+v", back, wait, r.outage())
+		if down, wait := r.silent(false); !down || wait || r.outage().Cut == 0 {
+			t.Errorf("down %v wait %v, record %+v", down, wait, r.outage())
 		}
 	})
 }
@@ -472,9 +477,8 @@ func TestFR_CHECK_06_ARY110_AHubWithoutARouteIsOfflineWithoutAsking(t *testing.T
 		if !r.fails("198.51.100.1", false) || r.fails("10.0.0.2", false) {
 			t.Error("outside targets are excused and local ones are not")
 		}
-		back, wait := r.Silent(netip.MustParseAddr("198.51.100.1"), true)
-		if wait || back != r.Timers.Elapsed() {
-			t.Errorf("host: %s %v", back, wait)
+		if down, wait := r.silent(true); !down || wait {
+			t.Errorf("host: down %v wait %v", down, wait)
 		}
 		later()
 		r.tick(t.Context())
@@ -492,13 +496,12 @@ func TestFR_CHECK_06_ARY110_AHubWithoutARouteIsOfflineWithoutAsking(t *testing.T
 func TestFR_ALERT_05_ARY110_TheEngineIsNeverKeptWaiting(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
 		r.up()
-		host := netip.MustParseAddr("198.51.100.1")
 		start := time.Now()
-		if _, wait := r.Silent(host, false); wait || len(r.wire.asked()) > 0 {
+		if _, wait := r.silent(false); wait || len(r.wire.asked()) > 0 {
 			t.Fatal("asked about a host that is not due")
 		}
 		for range 3 {
-			if _, wait := r.Silent(host, true); !wait {
+			if _, wait := r.silent(true); !wait {
 				t.Fatal("judged before anyone answered")
 			}
 		}
@@ -506,18 +509,16 @@ func TestFR_ALERT_05_ARY110_TheEngineIsNeverKeptWaiting(t *testing.T) {
 			t.Fatal("the engine waited")
 		}
 		later()
-		back, wait := r.Silent(host, true)
-		if wait || back != r.Timers.Elapsed() || len(r.wire.asked()) != 3 {
-			t.Errorf("offline: %s %v", back, wait)
+		if down, wait := r.silent(true); !down || wait || len(r.wire.asked()) != 3 {
+			t.Errorf("offline: down %v wait %v", down, wait)
 		}
 		r.up(beat)
 		time.Sleep(5 * time.Minute)
-		returned := r.Timers.Elapsed()
 		r.tick(t.Context())
-		if back, wait := r.Silent(host, false); wait || back < returned {
-			t.Errorf("silence before the return still counts: %s %s", back, returned)
+		if down, wait := r.silent(false); down || wait {
+			t.Errorf("still down %v %v", down, wait)
 		}
-		if _, wait := r.Silent(host, true); !wait {
+		if _, wait := r.silent(true); !wait {
 			t.Error("nobody asked since the return")
 		}
 		later()
@@ -526,7 +527,7 @@ func TestFR_ALERT_05_ARY110_TheEngineIsNeverKeptWaiting(t *testing.T) {
 		again := func(after time.Duration, what string, wantWait bool, dials int) {
 			t.Helper()
 			time.Sleep(after)
-			_, wait := r.Silent(host, true)
+			_, wait := r.silent(true)
 			time.Sleep(time.Second)
 			synctest.Wait()
 			if got := r.wire.asked(); wait != wantWait || len(got) != dials {
@@ -539,6 +540,51 @@ func TestFR_ALERT_05_ARY110_TheEngineIsNeverKeptWaiting(t *testing.T) {
 		r.up(beat)
 		again(vouchFor, "an older one does not", true, 1)
 		later()
+	})
+}
+
+func TestFR_ALERT_05_ARY110_R10_OnlyTheTimeWithoutInternetSinceTheLastReportIsTakenOff(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		off := func(d time.Duration) {
+			r.up()
+			r.fails("198.51.100.1", false)
+			time.Sleep(d - reuse)
+			r.up(beat)
+			later()
+			r.tick(t.Context())
+		}
+		lost := func(since time.Duration) time.Duration {
+			got, _, _ := r.Silent(netip.MustParseAddr("198.51.100.1"), since, false)
+			return got
+		}
+		start := r.Timers.Elapsed()
+		time.Sleep(time.Minute)
+		off(5 * time.Minute)
+		between := r.Timers.Elapsed()
+		time.Sleep(time.Minute)
+		off(2 * time.Minute)
+		end := r.Timers.Elapsed()
+		for since, want := range map[time.Duration]time.Duration{start: 7 * time.Minute, between: 2 * time.Minute, end: 0, between - 3*time.Minute: 5 * time.Minute} {
+			if got := lost(since); (got - want).Abs() > 20*time.Second {
+				t.Errorf("since %s: %s lost, want %s", since, got, want)
+			}
+		}
+		r.up()
+		later()
+		r.fails("198.51.100.1", false)
+		time.Sleep(3 * time.Minute)
+		if got := lost(end); (got - 3*time.Minute).Abs() > 20*time.Second {
+			t.Errorf("while the hub is still out: %s", got)
+		}
+		r.up(beat)
+		later()
+		r.tick(t.Context())
+		time.Sleep(25 * time.Hour)
+		r.up()
+		off(time.Minute)
+		if got := lost(start); (got - time.Minute).Abs() > 20*time.Second {
+			t.Errorf("outages of yesterday are still counted: %s", got)
+		}
 	})
 }
 
@@ -559,7 +605,7 @@ func TestFR_HUB_05_ARY110_AnOutageOutlivesARestart(t *testing.T) {
 				time.Sleep(time.Minute)
 				synctest.Wait()
 				r.build()
-				if back, _ := r.Silent(netip.MustParseAddr("198.51.100.1"), false); back != r.Timers.Elapsed() {
+				if down, _ := r.silent(false); !down {
 					t.Error("the outage was forgotten")
 				}
 				if still {
@@ -618,75 +664,6 @@ func TestFR_ALERT_06_ARY110_WhatIsOutsideTheHomeNetwork(t *testing.T) {
 	})
 }
 
-func TestFR_HUB_05_ARY110_C17_NoMoreThanEightWitnessesAreAsked(t *testing.T) {
-	inBubble(t, func(t *testing.T, r *rig) {
-		for i := range 20 {
-			r.wire.witnesses = append(r.wire.witnesses, Witness{fmt.Sprintf("203.0.113.%d", 100+i), "80", false, false})
-		}
-		r.up()
-		var asking sync.WaitGroup
-		for range 60 {
-			asking.Go(func() { r.fails("198.51.100.1", false) })
-		}
-		asking.Wait()
-		if got := r.wire.asked(); len(got) > most {
-			t.Errorf("%d connections", len(got))
-		}
-	})
-}
-
-func TestFR_HUB_05_ARY110_R5_StoppingTheHubIsNoOutage(t *testing.T) {
-	for name, ask := range map[string]func(r *rig){
-		"a check": func(r *rig) { r.fails("198.51.100.1", false) },
-		"a host":  func(r *rig) { r.Silent(netip.MustParseAddr("198.51.100.1"), true) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			inBubble(t, func(t *testing.T, r *rig) {
-				ctx, stop := context.WithCancel(t.Context())
-				r.ctx = ctx
-				r.up()
-				go func() { time.Sleep(time.Second); stop() }()
-				ask(r)
-				later()
-				if r.outage().Cut != 0 || len(r.history()) > 0 {
-					t.Error("a hub that stops writes that it lost its internet")
-				}
-			})
-		})
-	}
-}
-
-func TestFR_CHECK_12_ARY110_R8_ALocalNameWithoutDNSIsJudged(t *testing.T) {
-	inBubble(t, func(t *testing.T, r *rig) {
-		r.up()
-		for _, name := range []string{"nas.lan", "printer", "pi.home.arpa"} {
-			if r.fails(name, true) {
-				t.Errorf("%s excused", name)
-			}
-		}
-	})
-}
-
-func TestFR_CHECK_12_ARY110_R9_ANameThatIsGoneIsLookedUpOnceAnHour(t *testing.T) {
-	inBubble(t, func(t *testing.T, r *rig) {
-		n, was := 0, r.Lookup
-		r.Lookup = func(ctx context.Context, h string) ([]netip.Addr, error) {
-			if h == "gone.test" {
-				n++
-			}
-			return was(ctx, h)
-		}
-		r.wire.witnesses = append(r.wire.witnesses, Witness{"gone.test", "80", false, false})
-		for range 360 {
-			r.tick(t.Context())
-			time.Sleep(tickEvery)
-		}
-		if n != 1 {
-			t.Errorf("%d lookups in a healthy hour", n)
-		}
-	})
-}
-
 func TestFR_ALERT_05_ARY110_R1_AServerWithTwoAddressesIsNotItsOwnWitness(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
 		r.wire.witnesses = []Witness{{"push.test", "443", true, false}}
@@ -701,7 +678,7 @@ func TestFR_ALERT_05_ARY110_R1_AServerWithTwoAddressesIsNotItsOwnWitness(t *test
 		}
 		for _, a := range []string{"203.0.113.2", "2a01:4f8:1:2::1", "2a01:4f8:1:2::99"} {
 			later()
-			r.Silent(netip.MustParseAddr(a), true)
+			r.Silent(netip.MustParseAddr(a), r.Timers.Elapsed(), true)
 			later()
 			if r.outage().Cut != 0 {
 				t.Errorf("%s: the hub calls itself offline", a)
@@ -710,22 +687,6 @@ func TestFR_ALERT_05_ARY110_R1_AServerWithTwoAddressesIsNotItsOwnWitness(t *test
 		later()
 		if !r.fails("2a01:4f8:1:3::1", false) {
 			t.Error("another network is another machine")
-		}
-	})
-}
-
-func TestFR_CHECK_12_ARY110_R4_NamesOfOneDomainDoNotVouchForEachOther(t *testing.T) {
-	inBubble(t, func(t *testing.T, r *rig) {
-		r.wire.names["ntfy.mine.test"] = "203.0.113.2"
-		r.wire.witnesses = []Witness{{"ntfy.mine.test", "443", true, false}, {"203.0.113.9", "80", false, false}}
-		r.learn(t.Context())
-		r.up(other)
-		if r.fails("app.mine.test", true) {
-			t.Error("the DNS of one domain is down and the hub calls itself offline")
-		}
-		later()
-		if !r.fails("app.theirs.test", true) {
-			t.Error("another domain is judged by it")
 		}
 	})
 }
@@ -809,6 +770,91 @@ func TestFR_CHECK_06_ARY110_R3_ATargetThatWasAlreadyFailingStartsNoOutage(t *tes
 		r.wire.witnesses = append(r.wire.witnesses, Witness{"203.0.113.9", "8080", false, false})
 		if !r.fails("203.0.113.9", false) {
 			t.Error("a port that was down before hides the outage from its neighbour")
+		}
+	})
+}
+
+func TestFR_CHECK_12_ARY110_R4_NamesOfOneDomainDoNotVouchForEachOther(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.names["ntfy.mine.test"] = "203.0.113.2"
+		r.wire.witnesses = []Witness{{"ntfy.mine.test", "443", true, false}, {"203.0.113.9", "80", false, false}}
+		r.learn(t.Context())
+		r.up(other)
+		if r.fails("app.mine.test", true) {
+			t.Error("the DNS of one domain is down and the hub calls itself offline")
+		}
+		later()
+		if !r.fails("app.theirs.test", true) {
+			t.Error("another domain is judged by it")
+		}
+	})
+}
+
+func TestFR_HUB_05_ARY110_R5_StoppingTheHubIsNoOutage(t *testing.T) {
+	for name, ask := range map[string]func(r *rig){
+		"a check": func(r *rig) { r.fails("198.51.100.1", false) },
+		"a host":  func(r *rig) { r.silent(true) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T, r *rig) {
+				ctx, stop := context.WithCancel(t.Context())
+				r.ctx = ctx
+				r.up()
+				go func() { time.Sleep(time.Second); stop() }()
+				ask(r)
+				later()
+				if r.outage().Cut != 0 || len(r.history()) > 0 {
+					t.Error("a hub that stops writes that it lost its internet")
+				}
+			})
+		})
+	}
+}
+
+func TestFR_CHECK_12_ARY110_R8_ALocalNameWithoutDNSIsJudged(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.up()
+		for _, name := range []string{"nas.lan", "printer", "pi.home.arpa"} {
+			if r.fails(name, true) {
+				t.Errorf("%s excused", name)
+			}
+		}
+	})
+}
+
+func TestFR_CHECK_12_ARY110_R9_ANameThatIsGoneIsLookedUpOnceAnHour(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		n, was := 0, r.Lookup
+		r.Lookup = func(ctx context.Context, h string) ([]netip.Addr, error) {
+			if h == "gone.test" {
+				n++
+			}
+			return was(ctx, h)
+		}
+		r.wire.witnesses = append(r.wire.witnesses, Witness{"gone.test", "80", false, false})
+		for range 360 {
+			r.tick(t.Context())
+			time.Sleep(tickEvery)
+		}
+		if n != 1 {
+			t.Errorf("%d lookups in a healthy hour", n)
+		}
+	})
+}
+
+func TestFR_HUB_05_ARY110_C17_NoMoreThanEightWitnessesAreAsked(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		for i := range 20 {
+			r.wire.witnesses = append(r.wire.witnesses, Witness{fmt.Sprintf("203.0.113.%d", 100+i), "80", false, false})
+		}
+		r.up()
+		var asking sync.WaitGroup
+		for range 60 {
+			asking.Go(func() { r.fails("198.51.100.1", false) })
+		}
+		asking.Wait()
+		if got := r.wire.asked(); len(got) > most {
+			t.Errorf("%d connections", len(got))
 		}
 	})
 }

@@ -16,11 +16,11 @@ func TestFR_ALERT_05_ARY110_AHostIsNotAccusedWhileTheQuestionIsOpenAndCountsFrom
 	answering := false
 	back := time.Duration(0)
 	var asked []netip.Addr
-	w.engine.Silent = func(a netip.Addr, due bool) (time.Duration, bool) {
+	w.engine.Silent = func(a netip.Addr, since time.Duration, due bool) (time.Duration, bool, bool) {
 		if due {
 			asked = append(asked, a)
 		}
-		return back, !answering
+		return max(0, back-since), false, !answering
 	}
 	h.up = false
 	w.wait(10 * time.Minute)

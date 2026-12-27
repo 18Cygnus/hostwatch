@@ -28,6 +28,7 @@ const (
 	relearn    = time.Hour
 	writeWait  = 5 * time.Second
 	doubtAfter = 2 * time.Minute
+	remembered = 24 * time.Hour
 	most       = 8
 )
 
@@ -69,6 +70,8 @@ const (
 	unread
 )
 
+type gap struct{ from, to time.Duration }
+
 type Uplink struct {
 	Options
 	ctx context.Context
@@ -81,6 +84,7 @@ type Uplink struct {
 	asked         map[netip.Addr]bool
 	down, byName  bool
 	cutAt, backAt time.Duration
+	gaps          []gap
 }
 
 func New(ctx context.Context, o Options) (*Uplink, error) {
@@ -154,32 +158,40 @@ func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) bool {
 	return (found == cannotTell || found == unread) && u.down && !u.byName || began < u.backAt
 }
 
-func (u *Uplink) Silent(address netip.Addr, due bool) (back time.Duration, wait bool) {
+func (u *Uplink) Silent(address netip.Addr, since time.Duration, due bool) (lost time.Duration, down, wait bool) {
 	now := u.Timers.Elapsed()
 	if !u.Routed() {
 		u.cut(now, false)
-		return now, false
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	lost = u.lostSince(since, now)
 	at, vouched := u.vouched[address]
 	switch {
 	case u.down:
-		return now, false
-	case !due:
-		return u.backAt, false
-	case vouched && now-at < reuse:
-		return u.backAt, false
+		return lost, true, false
+	case !due || vouched && now-at < reuse:
+		return lost, false, false
 	case !u.asked[address] && u.ctx.Err() == nil:
 		u.asked[address] = true
-		go u.vouch(address)
+		go u.vouch(address, since)
 	}
-	return u.backAt, !vouched || now-at > vouchFor
+	return lost, false, !vouched || now-at > vouchFor
 }
 
-func (u *Uplink) vouch(address netip.Addr) {
+func (u *Uplink) lostSince(since, now time.Duration) (lost time.Duration) {
+	for _, g := range u.gaps {
+		lost += max(0, g.to-max(g.from, since))
+	}
+	if u.down {
+		lost += max(0, now-max(u.cutAt, since))
+	}
+	return lost
+}
+
+func (u *Uplink) vouch(address netip.Addr, since time.Duration) {
 	asked := u.Timers.Elapsed()
-	found := u.judge(false, address.String(), []netip.Addr{address}, asked)
+	found := u.judge(false, address.String(), []netip.Addr{address}, since)
 	if found == silent {
 		u.cut(asked, false)
 	}
@@ -454,6 +466,7 @@ func (u *Uplink) restore(byName bool) {
 	u.down, u.byName = false, false
 	u.backAt = u.Timers.Elapsed()
 	clear(u.tried)
+	u.gaps = append(slices.DeleteFunc(u.gaps, func(g gap) bool { return u.backAt-g.to > remembered }), gap{u.cutAt, u.backAt})
 	lasted, back := max(0, u.backAt-u.cutAt).Truncate(time.Second), u.Clock.Now()
 	u.record("ok", "hub_online", back.Unix(), func(o *storemetrics.Outage) string {
 		seconds := int64(lasted / time.Second)

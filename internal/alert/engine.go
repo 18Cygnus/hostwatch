@@ -21,13 +21,14 @@ import (
 )
 
 const (
-	tickEvery    = 15 * time.Second
-	gapLimit     = 30 * time.Second
-	pairGap      = 37 * time.Second
-	sampleMaxAge = 10 * time.Minute
-	graceFloor   = 60 * time.Second
-	steadyAfter  = 5 * time.Minute
-	maxAwaited   = 300 * time.Second
+	tickEvery     = 15 * time.Second
+	gapLimit      = 30 * time.Second
+	pairGap       = 37 * time.Second
+	sampleMaxAge  = 10 * time.Minute
+	graceFloor    = 60 * time.Second
+	steadyAfter   = 5 * time.Minute
+	maxAwaited    = 300 * time.Second
+	reconnectTime = 2 * time.Minute
 )
 
 type IncidentChanged struct {
@@ -113,7 +114,7 @@ type pair struct {
 
 type Engine struct {
 	Notify, Beat func()
-	Silent       func(address netip.Addr, due bool) (back time.Duration, wait bool)
+	Silent       func(address netip.Addr, since time.Duration, due bool) (lost time.Duration, down, wait bool)
 
 	db     *sqlitex.DB
 	clock  clock.Clock
