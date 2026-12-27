@@ -74,7 +74,7 @@ function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
     let response, text = '';
     try {
       response = await send('/api/v1' + path, {method, headers, signal: abort.signal, body: body === undefined ? undefined : JSON.stringify(body)});
-      if (as === 'blob' && response.ok) return await response.blob();
+      if (as === 'blob' && response.ok) return {file: await response.blob(), name: response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ?? ''};
       text = await response.text();
     } catch {
       throw abort.signal.aborted

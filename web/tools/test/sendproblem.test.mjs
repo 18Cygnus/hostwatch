@@ -21,7 +21,7 @@ test('FR_NOTIF_09 ARY101_N4 the Channels page says each delivery error in the wo
 });
 
 test('FR_HUB_05 the heartbeat banner says each error in the words of the timeline', () => {
-  for (const { error, said } of table) {
+  for (const { error, said } of table.filter((row) => !row.error.startsWith('telegram_'))) {
     const shown = vm.runInContext(`heartbeatProblem(${JSON.stringify(error)})`, context);
     const expected = error === 'blocked_target'
       ? 'The hub does not connect to this address. Save a public URL, or allow private addresses in the hub settings.'

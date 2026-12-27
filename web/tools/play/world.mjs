@@ -1,5 +1,6 @@
 import { apiToken, at, browserSession, channel, check, fakeHub, host, invite, person, preset, result, rule, run, withBackups } from '../test/fakehub.mjs';
 import { incident, withIncidents } from '../test/fakeincidents.mjs';
+import { curve, incidentChart } from './chart.mjs';
 
 export const MIN = 60_000;
 export const HOUR = 60 * MIN;
@@ -34,10 +35,14 @@ export function server(name, { group = 'production', role = 'web', region = 'Jak
   });
 }
 
+const silentSince = (seen) => {
+  const then = new Date(Date.parse(seen) + ZONE_MS);
+  const day = Date.now() - Date.parse(seen) < DAY ? '' : `${then.getUTCDate()} ${then.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })} `;
+  return `No heartbeat since ${day}${then.toISOString().slice(11, 16)}`;
+};
 export function silent(h, minutes) {
   const seen = at(-minutes * MIN);
-  const clock = new Date(Date.parse(seen) + ZONE_MS).toISOString().slice(11, 16);
-  return Object.assign(h, { status: 'crit', status_reason: `No heartbeat since ${clock}`, latest: null, presence: { ...h.presence, state: 'offline', last_seen_at: seen, offline_since: seen } });
+  return Object.assign(h, { status: 'crit', status_reason: silentSince(seen), latest: null, presence: { ...h.presence, state: 'offline', last_seen_at: seen, offline_since: seen } });
 }
 export const paused = (h) => Object.assign(h, { status: 'paused', paused: true, paused_at: at(-3 * HOUR) });
 export const unseen = (h) => Object.assign(h, { status: 'pending', status_reason: 'Waiting for first heartbeat', latest: null, created_at: at(-2 * MIN), presence: { state: 'never_seen', clock_skewed: false, last_seen_at: null } });
@@ -85,7 +90,7 @@ export const CHANNELS = () => [
 ];
 
 const tried = (more) => result({ ts: at(-20_000), ...more });
-export const web = (id, name, target, more = {}) => check(id, { name, target, state_since: at(-9 * DAY), last_checked_at: at(-20_000), last_result: tried({ latency_ms: 118 }), created_at: at(-60 * DAY), ...more });
+export const web = (id, name, target, more = {}) => check(id, { name, target, uptime: { pct_24h: 100, pct_7d: 100, pct_90d: 100 }, state_since: at(-9 * DAY), last_checked_at: at(-20_000), last_result: tried({ latency_ms: 118 }), created_at: at(-60 * DAY), ...more });
 const CHECKS = () => [
   web('website', 'Website', 'https://www.example.com/', { tls_days_left: 61, last_result: tried({ latency_ms: 142, tls_days_left: 61 }) }),
   web('api', 'API health', 'https://api.example.com/health'),
@@ -96,6 +101,25 @@ const CHECKS = () => [
 export const nightly = () => [0, 1, 2].map((n) => run(`${3 - n}`, { started_at: wall(3, n), finished_at: new Date(Date.parse(wall(3, n)) + 4200).toISOString(), size_bytes: 2_410_000 - n * 31_000, app_version: '1.0.0' }));
 
 const BUCKET_WARNING = 'The bucket must be private: archives are not encrypted. They hold email addresses and names, password and token hashes, host names and IP addresses, channel names and the audit log. Stored channel secrets, the S3 secret and the heartbeat URL stay encrypted, and the master key is not in them.';
+
+function settle(hub, i) {
+  const over = i.status === 'resolved';
+  for (const [ruleId, episodes] of Object.entries(hub.episodes)) {
+    const mine = episodes.filter((x) => x.incident_id === i.id);
+    const { status } = hub.rules.find((r) => r.id === ruleId) ?? {};
+    if (!status || !mine.length) continue;
+    for (const e of mine) e.ended_at = over ? at() : null;
+    const open = episodes.filter((e) => !e.ended_at);
+    status.firing = open.map((e) => status.firing.find((f) => f.incident_id === e.incident_id) ?? { subject_type: e.subject_type, subject_id: i.host?.id ?? null, subject_name: e.subject_name, since: e.started_at, value: i.observed_value, incident_id: e.incident_id });
+    if (status.state !== 'muted' && status.state !== 'off') status.state = open.length ? 'firing' : 'ok';
+  }
+  const h = hub.hosts.find((x) => x.id === i.host?.id);
+  if (!h || h.presence.state !== 'online') return;
+  const open = hub.incidents.filter((x) => x.host?.id === h.id && x.status !== 'resolved');
+  const worst = open.find((x) => x.severity === 'crit') ?? open[0];
+  Object.assign(h, { status: worst?.severity ?? 'ok', status_reason: worst?.title ?? null, open_incident_count: open.length });
+  send(hub, 'host.updated', { host_id: h.id, status: h.status, status_reason: h.status_reason, presence_state: h.presence.state, latest: h.latest, edited: true });
+}
 
 export function emptyHub() {
   const hub = withIncidents(withBackups(fakeHub({ hosts: [], name: 'Ada Lovelace', version: '1.0.0', settings: {
@@ -109,14 +133,18 @@ export function emptyHub() {
   hub.rules = RULES();
   hub.presets = PRESETS();
   hub.people.me = { id: 'usr_1', display_name: 'Ada Lovelace' };
+  Object.assign(hub, { born: Date.now(), slotted: Date.now(), unread: {}, chartOf: (i) => incidentChart(hub, i), quietSince: (id) => hub.hosts.find((h) => h.id === id && h.presence.state === 'offline')?.presence.last_seen_at });
   const { move } = hub;
   hub.move = (i, status, by = hub.people.other, reason = 'manual') => {
     const [type, text] = status === 'ack' ? ['acknowledged', `Acknowledged by ${by.display_name}`] : status === 'open' ? ['reopened', `Reopened by ${by.display_name}`]
+      : reason === 'out_of_scope' ? ['resolved', `${i.mount} has not been reported for 24 hours, so this alert is closed. If it comes back full, you get a new one.`]
       : reason === 'recovered' ? ['recovered', recoveredText(Date.now() - Date.parse(i.reopened_at ?? i.opened_at))] : ['resolved', `Resolved by ${by.display_name}`];
     tell(hub, i, type, text);
+    if (reason === 'out_of_scope') i.lede = text;
     if (status === 'open') Object.assign(i, { reopened_at: at(), reopened_count: i.reopened_count + 1 });
     if (status !== 'ack') log(hub, status === 'open' ? 'incident_opened' : 'incident_resolved', status === 'open' ? i.severity : 'ok', i.host, `${status === 'open' ? 'Reopened' : 'Resolved'}: ${i.title}`);
     move(i, status, by, reason);
+    if (status !== 'ack') settle(hub, i);
   };
   Object.defineProperty(hub, 'values', { get: () => {
     const now = (key) => hub.hosts.filter((h) => typeof h.latest?.[key] === 'number').map((h) => [h.name, h.latest[key]]);
@@ -161,18 +189,6 @@ export function fire(hub, ruleId, subject, since, value, incidentId) {
   Object.assign(found.status, { state: 'firing', last_fired_at: at(-since), fired_slots_7d: [...new Set([...found.status.fired_slots_7d, 27])] });
   found.status.firing.push({ subject_type: type, subject_id: type === 'host' ? `hst_${name}` : null, subject_name: name, since: at(-since), value: value ?? null, incident_id: incidentId });
   hub.episodes[found.id] = [{ subject_type: type, subject_name: name, started_at: at(-since), ended_at: null, incident_id: incidentId }, ...hub.episodes[found.id] ?? []];
-}
-
-const series = (points, from, to) => Array.from({ length: points }, (_, i) => Math.round((from + (to - from) * i / (points - 1) + Math.sin(i * 1.7) * 1.2) * 10) / 10);
-export function chart(hub, id, { label = 'Disk used %', threshold = 90, from = 71, to = 93 } = {}) {
-  const points = 60, step = 120;
-  hub.details[id] = { ...hub.details[id], chart: { metric_label: label, note: hub.incidents.find((i) => i.id === id)?.note ?? null, threshold, breached_at: at(-40 * MIN), from: at(-points * step * 1000), to: at(), step_seconds: step, buckets: Array.from({ length: points }, (_, i) => at((i - points) * step * 1000)), values: series(points, from, to) } };
-}
-
-export function beats(hub, i) {
-  const points = 72, step = 300, from = Math.floor(Date.now() / (step * 1000) - points + 1) * step * 1000;
-  const buckets = Array.from({ length: points }, (_, n) => at(from + n * step * 1000 - Date.now()));
-  hub.details[i.id] = { ...hub.details[i.id], chart: { metric_label: 'Heartbeats per minute', note: 'Expected 4 per minute', threshold: null, breached_at: i.opened_at, from: buckets[0], to: at(from + points * step * 1000 - Date.now()), step_seconds: step, buckets, values: buckets.map((b) => (Date.parse(b) > Date.parse(i.current_at) ? 0 : 4)) } };
 }
 
 const ref = (id) => { const { name, kind } = RULES().find((r) => r.id === `rul_${id}`); return { id: `rul_${id}`, name, kind }; };
@@ -223,12 +239,14 @@ export function lived() {
     diskIncident('build-1', { id: 'inc_build', status: 'resolved', title: 'build-1 disk at 93%', observed_value: 93, current_value: undefined, current_at: undefined, opened_at: at(-26 * HOUR), resolved_at: at(-25 * HOUR), resolve_reason: 'recovered' }),
     incident('cert', { rule: ref('cert'), urgency: 'today', severity: 'warn', subject_type: 'check', host: null, check: { id: 'chk_website', name: 'Website' }, title: 'Website certificate expires soon', lede: 'The TLS certificate of Website has fewer than 14 days left.', metric_key: null, metric_label: null, threshold: null, observed_value: null, status: 'resolved', opened_at: at(-4 * DAY), resolved_at: at(-3 * DAY), resolved_by: { id: 'usr_1', display_name: 'Ada Lovelace' }, resolve_reason: 'manual' }),
   ];
-  chart(hub, 'inc_disk');
-  beats(hub, hub.incidents[1]);
   hub.incidents.slice(0, 2).forEach((i) => tale(hub, i, ...opening(hub, i)));
   tale(hub, hub.incidents[2], [6 * MIN, 'acknowledged', 'Acknowledged by Grace Hopper'], ...opening(hub, hub.incidents[2]));
   tale(hub, hub.incidents[3], [25 * HOUR, 'recovered', recoveredText(HOUR)], ...opening(hub, hub.incidents[3]));
   tale(hub, hub.incidents[4], [3 * DAY, 'resolved', 'Resolved by Ada Lovelace'], ...opening(hub, hub.incidents[4]));
+  for (const [ruleId, subject_type, subject_name, started, ended, incident_id] of [['disk', 'host', 'build-1', 26 * HOUR, 25 * HOUR, 'inc_build'], ['cert', 'check', 'Website', 4 * DAY, 3 * DAY, 'inc_cert']]) {
+    hub.episodes[`rul_${ruleId}`] = [{ subject_type, subject_name, started_at: at(-started), ended_at: at(-ended), incident_id }];
+    Object.assign(hub.rules.find((r) => r.id === `rul_${ruleId}`).status, { last_fired_at: at(-started), fired_slots_7d: [27 - Math.floor(started / (6 * HOUR))] });
+  }
   fire(hub, 'disk', { host: 'db-1' }, 40 * MIN, 92, 'inc_disk');
   fire(hub, 'offline', { host: 'edge-jk-1' }, 15 * MIN, null, 'inc_offline');
   fire(hub, 'checks', { check: 'API health' }, 25 * MIN, null, 'inc_api');
@@ -285,14 +303,22 @@ function accounts(hub) {
 
 const wave = (seed, i) => Math.sin(i / 6 + seed) * 6 + Math.sin(i / 2.3 + seed * 3) * 3;
 export function history(hub) {
-  hub.metricSeries = (id, name, points) => {
-    const h = hub.hosts.find((x) => x.id === id);
+  hub.metricSeries = (id, name, points, step) => {
+    const h = hub.hosts.find((x) => x.id === id), end = Date.now();
     const last = h?.latest ?? reading();
     const now = { cpu_pct: last.cpu_pct, mem_used_pct: last.mem_used_pct, disk_used_pct: last.disk_used_pct, net_rx_bps: last.net_rx_bps, net_tx_bps: last.net_tx_bps }[name];
     const seed = [...id].reduce((sum, c) => sum + c.charCodeAt(0), name.length);
     const scale = name.startsWith('net') ? now / 40 : 1;
-    const quiet = h?.presence.state === 'offline' ? points - Math.ceil(points / 12) : h?.presence.state === 'never_seen' ? 0 : points;
-    return Array.from({ length: points }, (_, i) => (i >= quiet ? null : Math.max(0, Math.round((now + (wave(seed, i) - wave(seed, points - 1)) * scale) * 10) / 10)));
+    const until = h?.presence.state === 'offline' ? Date.parse(h.presence.last_seen_at) : h?.presence.state === 'never_seen' ? 0 : end;
+    const born = h ? Date.parse(h.created_at) : 0;
+    const raised = name === 'disk_used_pct' && hub.incidents.find((i) => i.host?.id === id && i.metric_key === 'disk' && i.mount === '/' && i.status !== 'resolved' && i.current_value != null);
+    const usual = (i) => Math.max(0, Math.round((now + (wave(seed, i) - wave(seed, points - 1)) * (name === 'disk_used_pct' ? scale / 20 : scale)) * 10) / 10);
+    const line = raised && curve(hub, raised);
+    return Array.from({ length: points }, (_, i) => {
+      const t = end - (points - i) * step;
+      if (t > until || t + step < born) return null;
+      return i === points - 1 ? now : line ? line(t) : usual(i);
+    });
   };
 }
 
@@ -317,14 +343,70 @@ function near(thing, values) {
 }
 const send = (hub, event, data) => hub.streams.at(-1)?.open && hub.push(event, data);
 
+const WEEK = 7 * DAY, SLOT = 6 * HOUR;
+function nights(hub) {
+  const [latest] = hub.runs;
+  if (!hub.backup.enabled || latest?.status === 'running' || hub.stale && latest && hub.born - Date.parse(latest.started_at) > 36 * HOUR) return;
+  const since = Math.max(hub.born, latest ? Date.parse(latest.started_at) : 0);
+  const missed = Array.from({ length: hub.backup.keep_count }, (_, n) => wall(3, hub.backup.keep_count - 1 - n)).filter((night) => Date.parse(night) > since);
+  if (!missed.length) return;
+  const { status = 'ok', error = null, size_bytes = 2_430_000, sha256 = 'b'.repeat(64), downloadable = true, s3_status = 'none' } = latest ?? {};
+  for (const night of missed) hub.runs.unshift(run(`night${Date.parse(night)}`, { status, error, size_bytes, sha256, downloadable, s3_status, started_at: night, finished_at: night }));
+  hub.runs.length = Math.min(hub.runs.length, hub.backup.keep_count);
+  if (status === 'ok') {
+    hub.backup.last_success_at = missed.at(-1);
+    hub.onboarding.backup_succeeded = true;
+  }
+  send(hub, 'hub.status_changed', {});
+}
+
+function pass(hub) {
+  const now = Date.now(), today = at().slice(0, 10);
+  for (const h of hub.hosts) if (h.presence.state === 'offline' && h.status_reason?.startsWith('No heartbeat since')) h.status_reason = silentSince(h.presence.last_seen_at);
+  for (const [id, bar] of Object.entries(hub.history)) {
+    const c = hub.checks.find((x) => `${x.id}` === id);
+    while (bar.at(-1).day < today) bar.push({ day: new Date(Date.parse(bar.at(-1).day) + DAY).toISOString().slice(0, 10), state: c?.paused ? 'no_data' : c?.status === 'crit' ? 'down' : 'ok' });
+    bar.splice(0, bar.length - 90);
+  }
+  const slots = Math.floor((now - hub.slotted) / SLOT);
+  hub.slotted += slots * SLOT;
+  for (const { status } of hub.rules) {
+    status.fired_slots_7d = status.fired_slots_7d.map((slot) => slot - slots).filter((slot) => slot >= 0);
+    if (status.muted_until && Date.parse(status.muted_until) <= now) Object.assign(status, { muted_until: null, state: status.firing.length ? 'firing' : 'ok' });
+  }
+  for (const w of hub.windows) {
+    while (w.kind === 'weekly' && w.next_runs.every((r) => Date.parse(r.ends_at) <= now)) w.next_runs = w.next_runs.map((r) => ({ starts_at: new Date(Date.parse(r.starts_at) + WEEK).toISOString(), ends_at: new Date(Date.parse(r.ends_at) + WEEK).toISOString() }));
+    w.active_now = w.enabled && w.next_runs.some((r) => Date.parse(r.starts_at) <= now && Date.parse(r.ends_at) > now);
+  }
+  for (const i of hub.incidents) {
+    if (i.muted_until && Date.parse(i.muted_until) <= now) i.muted_until = null;
+    i.in_maintenance &&= hub.windows.some((w) => w.active_now);
+    if (i.status === 'resolved') continue;
+    const unread = Date.parse(hub.unread[i.id]);
+    if (now - unread >= DAY) {
+      const closed = new Date(unread + DAY).toISOString();
+      hub.move(i, 'resolved', null, 'out_of_scope');
+      i.resolved_at = hub.details[i.id].timeline[0].ts = hub.events[0].ts = closed;
+      continue;
+    }
+    if (i.check) i.current_at = hub.checks.find((c) => c.id === i.check.id)?.last_checked_at ?? i.current_at;
+    else if (i.current_value != null && hub.hosts.find((h) => h.id === i.host?.id)?.presence.state === 'online') i.current_at = at();
+  }
+  if (hub.status.heartbeat?.last_error) hub.status.heartbeat.last_error_at = at(-20_000);
+}
+
 export function tick(hub) {
   const now = at();
   if (hub.streams.at(-1)?.open) hub.streams.at(-1).write(': ping\n\n');
   for (const h of hub.hosts) {
-    if (h.presence.state !== 'online' || !h.latest || h.paused) continue;
-    const { cpu_pct, net_rx_bps, net_tx_bps } = h.latest;
-    Object.assign(h.latest, { sampled_at: now }, cpu_pct === null || net_rx_bps === null ? {} : near(h.latest, { cpu_pct, net_rx_bps, net_tx_bps }));
+    if (h.presence.state !== 'online') continue;
     h.presence.last_seen_at = now;
+    if (!h.latest) continue;
+    const { cpu_pct, net_rx_bps, net_tx_bps, sampled_at } = h.latest;
+    h.latest.uptime_seconds += Math.round((Date.parse(now) - Date.parse(sampled_at)) / 1000);
+    h.latest.sampled_at = now;
+    if (h.paused) continue;
+    Object.assign(h.latest, cpu_pct === null || net_rx_bps === null ? {} : near(h.latest, { cpu_pct, net_rx_bps, net_tx_bps }));
     send(hub, 'host.updated', { host_id: h.id, status: h.status, status_reason: h.status_reason, presence_state: h.presence.state, latest: h.latest });
   }
   for (const c of hub.checks) {
@@ -340,11 +422,8 @@ export function tick(hub) {
     hub.stale = false;
     send(hub, 'hub.status_changed', {});
   }
-  if (hub.backup.enabled && hub.runs.length && !hub.stale && Date.parse(wall(3)) > Date.parse(hub.runs[0].started_at) && hub.runs[0].status === 'ok') {
-    hub.runs.unshift(run(`night${hub.runs.length}`, { started_at: wall(3), finished_at: wall(3), size_bytes: 2_430_000 }));
-    hub.backup.last_success_at = wall(3);
-    send(hub, 'hub.status_changed', {});
-  }
+  nights(hub);
+  pass(hub);
   if (hub.status.heartbeat?.last_ok_at && !hub.status.heartbeat.last_error && !hub.status.heartbeat.skipped_reason) hub.status.heartbeat.last_ok_at = now;
 }
 

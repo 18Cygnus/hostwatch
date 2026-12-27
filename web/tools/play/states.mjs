@@ -1,5 +1,5 @@
 import { at, maintenance, person, run } from '../test/fakehub.mjs';
-import { CHANNELS, DAY, FLEET, HOUR, MIN, apiIncident, beats, chart, days, diskIncident, failing, fillDisk, fire, log, nightly, offlineIncident, opening, paused, recoveredText, server, silent, tale, tell, unseen, wall, web } from './world.mjs';
+import { CHANNELS, DAY, FLEET, HOUR, MIN, apiIncident, days, diskIncident, failing, fillDisk, fire, log, nightly, offlineIncident, opening, paused, recoveredText, server, silent, tale, unseen, wall, web } from './world.mjs';
 
 export const SCREENS = { setup: 'Setup', login: 'Sign in', invite: 'Invite', link: 'Links', overview: 'Overview', host: 'Host detail', addhost: 'Add host', incidents: 'Incidents', uptime: 'Uptime checks', alerts: 'Alert rules', backups: 'Backups', settings: 'Settings: Account', users: 'Settings: Users', hub: 'Settings: Hub' };
 
@@ -13,10 +13,10 @@ const invite = (more = {}) => (hub) => Object.assign(hub, { signedIn: false, inv
 const invitePage = { path: '/invite', hash: '#token=hwi_TEST' };
 
 function calm(hub) {
-  hub.incidents = [];
-  hub.rules.forEach((r) => Object.assign(r.status, { state: r.enabled ? 'ok' : 'off', firing: [] }));
+  Object.assign(hub, { incidents: [], episodes: {} });
+  hub.rules.forEach((r) => Object.assign(r.status, { state: r.enabled ? 'ok' : 'off', firing: [], fired_slots_7d: [], last_fired_at: null }));
   hub.hosts = FLEET();
-  hub.checks.forEach((c) => Object.assign(c, { status: 'ok', last_result: { ...c.last_result, ok: true, error: null, status_code: c.type === 'http' ? 200 : null }, uptime: { pct_24h: 100, pct_7d: 99.98, pct_90d: 99.95 } }));
+  hub.checks.forEach((c) => Object.assign(c, { status: 'ok', last_result: { ...c.last_result, ok: true, error: null, status_code: c.type === 'http' ? 200 : null }, uptime: { pct_24h: 100, pct_7d: 100, pct_90d: 100 } }));
   hub.checks.forEach((c) => { hub.history[c.id] = days('ok'); });
   hub.events = hub.events.filter((e) => e.level === 'info');
   return hub;
@@ -34,20 +34,34 @@ const many = (n) => Array.from({ length: n }, (_, i) => {
 
 const warnOn = (h, reason) => Object.assign(h, { status: 'warn', status_reason: reason });
 
+function alarm(hub) {
+  hub.incidents = hub.hosts.filter((h) => h.status === 'warn' || h.status === 'crit').map((h, n) => {
+    const offline = h.presence.state === 'offline', ago = offline ? Math.max(Date.now() - Date.parse(h.presence.last_seen_at) - 3 * MIN, 0) : (n + 1) * MIN;
+    const mine = { id: `inc_${String(n + 1).padStart(2, '0')}`, host: { id: h.id, name: h.name } };
+    const pct = h.latest?.disk_used_pct;
+    const made = offline ? offlineIncident(h.name, ago / MIN + 3, mine) : diskIncident(h.name, { ...mine, title: h.status_reason, opened_at: at(-ago), observed_value: pct, current_value: pct });
+    h.open_incident_count = 1;
+    fire(hub, offline ? 'offline' : 'disk', { host: h.name }, ago, offline ? null : pct, made.id);
+    return made;
+  });
+}
+
 function openOn(hub, made) {
   hub.incidents = [made];
-  const h = hub.hosts.find((x) => x.id === made.host?.id);
-  if (h && made.status !== 'resolved') Object.assign(h, { status: made.severity, status_reason: h.presence.state === 'offline' ? h.status_reason : made.title, open_incident_count: 1 });
+  const h = hub.hosts.find((x) => x.id === made.host?.id), over = made.status === 'resolved';
+  if (h && !over) Object.assign(h, { status: made.severity, status_reason: h.presence.state === 'offline' ? h.status_reason : made.title, open_incident_count: 1 });
+  const rule = made.rule.id.slice(4);
+  fire(hub, rule, made.check ? { check: made.check.name } : { host: made.host.name }, Date.now() - Date.parse(made.opened_at), made.observed_value, made.id);
+  if (over) {
+    Object.assign(hub.rules.find((r) => r.id === made.rule.id).status, { state: 'ok', firing: [] });
+    hub.episodes[made.rule.id][0].ended_at = made.resolved_at;
+  }
   return made;
 }
 const story = (hub, more) => {
   calm(hub);
   const made = openOn(hub, diskIncident('db-1', more));
-  if (made.status !== 'resolved') {
-    fillDisk(hub.hosts.find((h) => h.id === 'hst_db-1'), 92);
-    fire(hub, 'disk', { host: 'db-1' }, 40 * MIN, 92, made.id);
-  }
-  chart(hub, made.id);
+  if (made.status !== 'resolved') fillDisk(hub.hosts.find((h) => h.id === 'hst_db-1'), 92);
   tale(hub, made, ...opening(hub, made));
   return made;
 };
@@ -112,24 +126,29 @@ export const STATES = {
     warning: { label: 'Warnings', shows: /Warning3/, apply: (hub) => {
       fleet(hub, FLEET());
       const [web1, web2, db] = hub.hosts;
-      Object.assign(warnOn(web1, 'web-1 has 7% memory available').latest, { mem_used_pct: 93, mem_avail_pct: 7 });
+      fillDisk(warnOn(web1, 'web-1 disk at 93%'), 93);
       fillDisk(warnOn(web2, 'web-2 disk at 91%'), 91);
       fillDisk(warnOn(db, 'db-1 disk at 92%'), 92);
+      alarm(hub);
     } },
     down: { label: 'Several down', shows: /Down3/, apply: (hub) => {
       fleet(hub, FLEET());
-      [[0, 3], [2, 47], [5, 26 * 60]].forEach(([i, minutes]) => silent(hub.hosts[i], minutes));
+      [[0, 4], [2, 47], [5, 26 * 60]].forEach(([i, minutes]) => silent(hub.hosts[i], minutes));
+      alarm(hub);
     } },
     fifty: { label: '50 servers', shows: /app-49/, apply: (hub) => {
       fleet(hub, many(50));
       fillDisk(warnOn(hub.hosts[4], 'app-05 disk at 91%'), 91);
       silent(hub.hosts[18], 12);
+      alarm(hub);
     } },
     long: { label: 'Very long names', shows: /ip-10-120-34-217/, apply: (hub) => {
       fleet(hub, FLEET());
       const names = ['ip-10-120-34-217.ap-southeast-1.compute.internal', 'ip-10-120-35-9.ap-southeast-1.compute.internal', 'postgres-primary-with-a-very-long-descriptive-name.internal.example.com', 'k8s-worker-pool-b-preemptible-7f9c4d5b8-x2lqv'];
       names.forEach((name, i) => Object.assign(hub.hosts[i], { name, role: 'customer-facing-application-server-with-sidecars' }));
       silent(hub.hosts[3], 9);
+      hub.checks.forEach((c) => { if (c.host) c.host.name = hub.hosts.find((h) => h.id === c.host.id).name; });
+      alarm(hub);
     } },
     waiting: { label: 'Just installed', shows: /Waiting/, apply: (hub) => { fleet(hub, FLEET().slice(0, 3)); unseen(hub.hosts[2]); } },
     steps: { label: 'First steps', shows: /First steps/, apply: (hub) => {
@@ -147,13 +166,13 @@ export const STATES = {
     disk90: { label: 'Disk 92%', hash: '#/overview/hst_web-1', shows: /web-1 disk at 92%|disk 92%/, apply: onHost((hub, h) => {
       openOn(hub, diskIncident(h.name));
       fillDisk(h, 92);
-      chart(hub, 'inc_disk');
     }) },
     diskgone: { label: 'Disk gone', hash: '#/overview/hst_web-1', shows: /no longer reported|not reported/, apply: onHost((hub, h) => {
-      openOn(hub, diskIncident(h.name, { mount: '/data', title: `${h.name} disk /data at 92%`, lede: `/data on ${h.name} is above 90% used.`, current_value: undefined, current_at: undefined }));
+      const made = openOn(hub, diskIncident(h.name, { mount: '/data', title: `${h.name} disk /data at 92%`, lede: `/data on ${h.name} is above 90% used.`, opened_at: at(-3 * HOUR), current_value: undefined, current_at: undefined }));
+      hub.unread[made.id] = at(-50 * MIN);
       hub.events = [{ id: 9, ts: at(-50 * MIN), kind: 'incident_opened', level: 'warn', host: { id: h.id, name: h.name }, text: `/data is no longer reported by ${h.name}` }];
     }) },
-    silent: { label: 'Silent', hash: '#/overview/hst_web-1', shows: /Host unreachable/, apply: onHost((hub, h) => { silent(h, 18); beats(hub, openOn(hub, offlineIncident(h.name))); }) },
+    silent: { label: 'Silent', hash: '#/overview/hst_web-1', shows: /Host unreachable/, apply: onHost((hub, h) => { silent(h, 18); openOn(hub, offlineIncident(h.name)); }) },
     paused: { label: 'Paused', hash: '#/overview/hst_web-1', shows: /Paused/, apply: onHost((hub, h) => paused(h)) },
     fresh: { label: 'Just installed', hash: '#/overview/hst_web-1', shows: /Waiting for first heartbeat/, apply: onHost((hub, h) => unseen(h)) },
     old: { label: 'Old agent', hash: '#/overview/hst_web-1', shows: /web-1/, apply: onHost((hub, h) => {
@@ -197,20 +216,19 @@ export const STATES = {
     } },
     flood: { label: '30 at once', hash: '#/incidents', shows: /app-29/, apply: (hub) => {
       fleet(hub, many(30));
-      hub.incidents = hub.hosts.map((h, i) => {
-        const wake = i % 3 === 0, seen = (i + 1) * MIN;
-        if (wake) silent(h, 4 + i);
+      hub.hosts.forEach((h, i) => {
+        if (i % 3 === 0) silent(h, 4 + i);
         else fillDisk(warnOn(h, `${h.name} disk at ${91 + (i % 8)}%`), 91 + (i % 8));
-        h.open_incident_count = 1;
-        return (wake ? offlineIncident(h.name, 4 + i) : diskIncident(h.name, { title: `${h.name} disk at ${91 + (i % 8)}%`, opened_at: at(-seen), observed_value: 91 + (i % 8), current_value: 91 + (i % 8), ...(i % 7 === 1 ? { status: 'ack', acked_at: at(-seen / 2), acked_by: { id: 'usr_2', display_name: 'Grace Hopper' } } : {}) }));
-      }).map((made, i) => ({ ...made, id: `inc_${String(i + 1).padStart(2, '0')}` }));
+      });
+      alarm(hub);
+      hub.incidents.filter((made) => made.metric_key === 'disk').forEach((made, n) => { if (n % 5 === 1) Object.assign(made, { status: 'ack', acked_at: at(-(Date.now() - Date.parse(made.opened_at)) / 2), acked_by: { id: 'usr_2', display_name: 'Grace Hopper' } }); });
     } },
     checks: { label: 'A check fails', hash: inc('api'), shows: /API health is failing/, apply: (hub) => {
       calm(hub);
-      hub.incidents = [apiIncident()];
+      const made = openOn(hub, apiIncident());
       failing(hub.checks[1]);
       hub.history.chk_api = days('down', 31);
-      tale(hub, hub.incidents[0], ...opening(hub, hub.incidents[0]));
+      tale(hub, made, ...opening(hub, made));
     } },
     forecast: { label: 'Disk will fill', hash: inc('forecast'), shows: /db-1 disk is filling up/, apply: (hub) => {
       calm(hub);
@@ -218,14 +236,10 @@ export const STATES = {
       fillDisk(db, 84);
       db.latest.disks[0].full_in_seconds = 3 * 3600;
       const made = openOn(hub, diskIncident('db-1', { id: 'inc_forecast', rule: { id: 'rul_forecast', name: 'Disk will fill', kind: 'disk_forecast' }, urgency: 'wake', severity: 'crit', title: 'db-1 disk is filling up', lede: 'The disk on db-1 is 84% used, and will be full in about 3 hours at the current rate.', observed_value: 84, current_value: 84, threshold: null, clear_threshold: undefined, clear_for_seconds: undefined }));
-      fire(hub, 'forecast', { host: 'db-1' }, 40 * MIN, 84, made.id);
-      chart(hub, made.id, { threshold: null, from: 62, to: 84 });
       tale(hub, made, ...opening(hub, made));
     } },
     behind: { label: 'Changed by someone else', hash: inc('disk'), shows: /Already resolved by Grace Hopper/, apply: (hub) => { story(hub); }, then: [['wait', '[data-act=move][data-arg=ack]'], ['do', ({ hub }) => {
-      const [made] = hub.incidents;
-      tell(hub, made, 'resolved', 'Resolved by Grace Hopper');
-      Object.assign(made, { status: 'resolved', resolved_at: at(), resolved_by: { id: 'usr_2', display_name: 'Grace Hopper' }, resolve_reason: 'manual' });
+      hub.move(hub.incidents[0], 'resolved', { id: 'usr_2', display_name: 'Grace Hopper' });
     }], ['click', '[data-act=move][data-arg=ack]']] },
     removed: { label: 'Link to a removed one', hash: inc('gone'), shows: /This incident is not here/, apply: (hub) => { story(hub); } },
   },
@@ -263,6 +277,7 @@ export const STATES = {
       calm(hub);
       hub.checks = Array.from({ length: 40 }, (_, i) => web(`s${i + 1}`, `service-${i + 1}`, `https://service-${i + 1}.example.com/health`, i % 9 === 4 ? { status: 'crit' } : {}));
       hub.checks.filter((c) => c.status === 'crit').forEach((c) => failing(c));
+      hub.checks.forEach((c) => { hub.history[c.id] = days(c.status === 'crit' ? 'down' : 'ok'); });
     } },
   },
   alerts: {
@@ -281,9 +296,11 @@ export const STATES = {
     nodata: { label: 'No data', ...rulesAt('cpu', (hub, r) => { r.status.health = 'no_data'; }), shows: /Nothing in scope reports/ },
     held: { label: 'Held back', ...rulesAt('disk', (hub, r) => {
       silent(hub.hosts[5], 18);
+      alarm(hub);
       r.status.suppressed = [{ rule_id: r.id, rule_name: r.name, host: { id: 'hst_edge-jk-1', name: 'edge-jk-1' }, check: null, reason: 'host_offline' }];
     }), shows: /edge-jk-1/ },
     badchannel: { label: 'Channel failing', ...channelState((hub, c) => Object.assign(c, { last_test_ok: false, last_test_at: at(-2 * MIN), last_error: 'http_4xx (403)', last_error_at: at(-2 * MIN) })), shows: /ntfy refused it/ },
+    topic: { label: 'Telegram channel with a topic', hash: '#/alerts', then: [...channelsTab, ['click', '[data-act=chedit][data-arg=chn_team]'], ['wait', '#ch-message_thread_id']], shows: /Topic ID \(optional\).*Copy Link/s, apply: (hub) => { calm(hub); hub.channels[1].config.message_thread_id = '45'; } },
     reentry: { label: 'Channel needs re-entry', ...channelState((hub, c) => {
       c.needs_reentry = true;
       hub.status.secrets = { state: 'mismatch', needs_reentry: [{ kind: 'channel', id: c.id, label: c.name }] };
@@ -381,7 +398,11 @@ export const BANNERS = {
   http: { label: 'Plain HTTP', shows: /This hub is on plain HTTP/, apply: (hub) => { hub.https = false; } },
   wake: { label: 'Wake channels failing', shows: /Wake alerts cannot be delivered/, apply: (hub) => { Object.assign(hub.channels[0], { last_error: 'timeout', last_error_at: at(-2 * MIN) }); } },
   stale: { label: 'Backups stale', shows: /Backups are stale/, apply: (hub) => { hub.stale = true; hub.runs = [run('old', { started_at: wall(3, 4), finished_at: wall(3, 4), size_bytes: 2_400_000 })]; } },
-  s3stale: { label: 'S3 copies stale', shows: /Backups to S3 are stale/, apply: (hub) => { hub.stale = true; hub.runs = nightly(); } },
+  s3stale: { label: 'S3 copies stale', shows: /Backups to S3 are stale/, apply: (hub) => {
+    hub.stale = true;
+    Object.assign(hub.backup, s3, { last_error: 's3_connect_failed', last_error_at: at(-HOUR) });
+    hub.runs = [...nightly().map((r) => ({ ...r, s3_status: 'failed', error: 's3_connect_failed' })), run('old', { started_at: wall(3, 4), finished_at: wall(3, 4), s3_status: 'ok' })];
+  } },
   failed: { label: 'Last backup failed', shows: /The last backup failed/, apply: (hub) => { hub.runs.unshift(run('bad', { status: 'failed', error: 'disk_full', size_bytes: null, sha256: null, downloadable: false })); } },
   heartbeat: { label: 'Heartbeat not answering', shows: /heartbeat URL is not answering/, apply: (hub) => { beat({ last_error: 'timeout', last_error_at: at(-2 * MIN), last_ok_at: at(-HOUR) })(hub); } },
   ...Object.fromEntries([
@@ -419,7 +440,6 @@ function alertFirst(hub) {
   const made = diskIncident(h.name, { title: `${h.name} disk at 93%`, opened_at: at(), observed_value: 93, current_value: 93 });
   fillDisk(h, 93);
   Object.assign(h, { status: 'warn', status_reason: made.title, open_incident_count: 1 });
-  chart(hub, made.id, { to: 93 });
   log(hub, 'incident_opened', 'warn', h, made.title);
   tale(hub, made, ...opening(hub, made));
   fire(hub, 'disk', { host: h.name }, 0, 93, made.id);
@@ -430,9 +450,7 @@ function recoverFirst(hub) {
   if (!made) return;
   const h = first(hub);
   fillDisk(h, 61);
-  Object.assign(h, { status: 'ok', status_reason: null, open_incident_count: 0 });
   Object.assign(made, { current_value: undefined, current_at: undefined });
-  Object.assign(hub.rules.find((r) => r.id === 'rul_disk').status, { state: 'ok', firing: [] });
   hub.move(made, 'resolved', null, 'recovered');
 }
 const incidentNow = (hub) => hub.incidents[0];

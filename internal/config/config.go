@@ -94,6 +94,10 @@ func Load(args []string, getenv func(string) string, own ...func(*flag.FlagSet))
 	if dir == "" {
 		return Hub{}, errors.New("config_dir: must not be empty")
 	}
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return Hub{}, fmt.Errorf("config_dir: %w", err)
+	}
 	file, err := readFile(filepath.Join(dir, "hub.toml"))
 	if err != nil {
 		return Hub{}, err
@@ -116,6 +120,10 @@ func Load(args []string, getenv func(string) string, own ...func(*flag.FlagSet))
 	}
 	check("listen", validListen(h.Listen))
 	check("data_dir", nonEmpty(h.DataDir))
+	if h.DataDir != "" {
+		h.DataDir, err = filepath.Abs(h.DataDir)
+		check("data_dir", err)
+	}
 	if h.PublicURL != "" {
 		origin, ok := PublicOrigin(h.PublicURL)
 		if !ok {

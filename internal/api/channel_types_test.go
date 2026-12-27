@@ -102,6 +102,32 @@ func TestFR_NOTIF_01_1_02_2_3_L5_1_TelegramChannelLifecycle(t *testing.T) {
 	w.send(t, "DELETE", "/api/v1/channels/{channel_id}", "/api/v1/channels/"+created.ID, "", 200)
 }
 
+func TestFR_NOTIF_01_02_ARY107_ATelegramChannelSendsToOneTopic(t *testing.T) {
+	w := newTypesWorld(t)
+	created := w.new(t, `{"name":"tg","type":"telegram","config":{"bot_token":"123456:SECRETBOTTOKEN","chat_id":"-100200300","message_thread_id":"45"}}`)
+	if asText(created.Config) != `{"chat_id":"-100200300","message_thread_id":"45"}` || len(created.SecretHints) != 1 {
+		t.Fatal(asText(created))
+	}
+	sends := func(want string) {
+		t.Helper()
+		w.tested(t, created.ID)
+		if got := w.phone.received(); len(got) != 1 || !strings.HasPrefix(got[0].body, want) {
+			t.Errorf("%+v", got)
+		}
+	}
+	sends(`{"chat_id":"-100200300","message_thread_id":45,"text":`)
+	if edited := w.edit(t, created.ID, `{"config":{"chat_id":"@alerts"}}`, 200); edited.Config["message_thread_id"] != "45" {
+		t.Error("an omitted topic was lost", asText(edited))
+	}
+	if got := w.refusal(t, "PATCH", created.ID, `{"config":{"message_thread_id":"General"}}`, w.admin); got != "422 invalid_config config.message_thread_id" {
+		t.Error(got)
+	}
+	if edited := w.edit(t, created.ID, `{"config":{"message_thread_id":""}}`, 200); asText(edited.Config) != `{"chat_id":"@alerts"}` {
+		t.Error(asText(edited))
+	}
+	sends(`{"chat_id":"@alerts","text":`)
+}
+
 func TestFR_NOTIF_01_1_02_5_L5_1_3_WebhookChannelLifecycle(t *testing.T) {
 	w := newTypesWorld(t)
 	elsewhere := newPhone(t)

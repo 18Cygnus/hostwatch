@@ -97,6 +97,19 @@ func TestFR_BACKUP_10_2_TheOutputNamesTheBackupTheUsersAndWhatWorksAgain(t *test
 	says(t, out, "is not the one this backup was made with")
 }
 
+func TestFR_BACKUP_10_ARY107_ADownloadUnderTheNameOfAlpha3Restores(t *testing.T) {
+	config, _, archive := backedUp(t)
+	downloaded := filepath.Join(t.TempDir(), "hostwatch-backup-20261226T030005Z.tar.gz")
+	if err := os.Rename(archive, downloaded); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errb := restoreRun("--from", downloaded, "--config-dir", config, "--data-dir", t.TempDir())
+	if code != 0 || errb != "" {
+		t.Fatal(code, errb)
+	}
+	says(t, out, "owner@example.net  admin  active")
+}
+
 func TestFR_BACKUP_10_C6_TheOutputSaysWhichFolderIsLeftAndWhenToAskForIt(t *testing.T) {
 	config, data, _ := backedUp(t)
 	disk := t.TempDir()

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A Telegram channel can send to one topic** of a group with topics. **Topic ID** is optional, and pasting the link of a message into **Chat ID** fills in both. A topic that does not exist, a bot that is not in the group and a bot that may not send there are said in words. Channels without a topic send as before.
+- **Backups work with a relative `--data-dir`.** Every backup of a hub started with a data folder such as `--data-dir data` failed. `--data-dir` and `--config-dir` are now read from the folder the command starts in and kept as full paths.
+- **No "Mute ended" on an incident that already recovered.** An incident that recovered in the same second a mute was applied to it could be marked muted after the fact.
+- **A downloaded backup keeps its name**, `backup-<date>T<time>Z-<8 characters>.tar.gz`, as [the restore guide](docs/deploy/restore.md) writes it. Backups downloaded before as `hostwatch-backup-….tar.gz` restore as they are.
+- **A check that fails or recovers is one line in the event list**, the one that says why, instead of two. Lines written before the update stay as they are.
 - **Hub settings.** **Settings** has tabs for Account, Hub, Backups and Appearance. **Hub** changes the public URL, the time zone, how often agents report and whether addresses on your own network are allowed; how long data is kept and the other settings of the hub, which needed `curl` before, are under **Advanced**. A change that can lock you out, stop a check or delete data is explained before it is saved, and what you typed but did not save is kept while you look elsewhere, on **Backups** too. The waits between alert messages are set beside quiet hours under **Alert rules**.
 - **Incidents read cleaner.** In the list, what holds now follows the title after a comma, as in `edge-sg-02 stopped reporting, silent for 5 min`, and goes to the next line in one piece. A check that is still failing says so once, in its title. A long server name wraps on its own page too. Right after an alert opens, its chart shows one number instead of the same number twice.
 - **The root disk is no longer written as `/`** in alert titles, messages and the names on **Alert rules**: `db-primary disk at 91%`, and `The disk on db-primary is above 90% used.` Other disks keep their mount. Stored titles of alerts opened before the update stay as they are.
