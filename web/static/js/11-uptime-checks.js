@@ -24,11 +24,21 @@ function closeDrawer(){
   const back = !sp.querySelector('.udet')?.contains(document.activeElement) && document.activeElement !== document.body ? null : sp.querySelector('.urow[aria-current=true], .a-nm[aria-current=true]');
   if (!instant) slide();
   sp.classList.toggle('instant', instant); sp.removeAttribute('data-open');
+  coverList();
   back?.focus({preventScroll: true});   // focus was in the drawer: it returns to the row that opened it
 }
 function openDrawerNextFrame(){
-  requestAnimationFrame(() => requestAnimationFrame(() => { slide(); document.querySelector('.usplit')?.setAttribute('data-open', ''); U.anim = false; }));
+  requestAnimationFrame(() => requestAnimationFrame(() => { slide(); document.querySelector('.usplit')?.setAttribute('data-open', ''); U.anim = false; coverList(); }));
 }
+let covering = false;
+function coverList(){
+  const split = document.querySelector('.usplit'), pane = split?.querySelector('.udet'), list = split?.querySelector('.ulist');
+  const over = !!pane && split.hasAttribute('data-open') && getComputedStyle(pane).position === 'absolute';
+  if (list) list.inert = over && split.clientWidth <= 440;
+  if (over && !covering && lastInput === 'key' && (document.activeElement === document.body || list.contains(document.activeElement))) pane.querySelector('.u-close')?.focus({preventScroll: true});
+  covering = over;
+}
+addEventListener('resize', () => coverList());
 const cInScope = c => S.scope === 'All' || c.group === S.scope;
 const cFails = c => c.st === 'crit';   // "Failing" means down; a slow check is shown as slow, not failing (owner, D8)
 /* Simulated history. Each check keeps a short list of events counted in minutes before the app's "now" (14:09:32):

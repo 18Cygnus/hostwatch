@@ -140,6 +140,7 @@ function render(){
   const place = [S.route, S.host, S.section, mIncOpen && S.inc, S.route === 'alerts' && AL.tab].join();
   if (placeSeen && place !== placeSeen && (hadFocus || lastInput === 'key') && document.activeElement === document.body) v.focus({preventScroll: true});
   if (tipFor && !tipFor.isConnected) hideTip();
+  coverList();
   placeSeen = place;
   watchRows(v); syncRove(v); syncReadOnly(); placeBanner(); placeToasts();
   AL.menu &&= !!v.querySelector('.amute-wrap');

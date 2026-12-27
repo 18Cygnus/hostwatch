@@ -648,3 +648,37 @@ test('FR_UI_05 U9_B19 a clock that is right and a page without a host read nothi
     assert.equal(hostReads(a), before, hash);
   }
 });
+
+function drawer(a, width = 0) {
+  const real = a.app.window.getComputedStyle.bind(a.app.window);
+  a.app.window.getComputedStyle = (element, pseudo) => element.matches('.udet') ? { position: 'absolute' } : real(element, pseudo);
+  Object.defineProperty(a.app.window.HTMLElement.prototype, 'clientWidth', { get() { return this.matches('.usplit') ? width : 0; }, configurable: true });
+}
+
+test('FR_UI_09 U9_B4 a panel over the rules takes the focus, and the list under it is out of reach until it closes', async (t) => {
+  const a = await open(t, { rules: rules() }, '#/alerts');
+  await until(() => a.$('.arow button.a-nm'), 'the rules');
+  drawer(a);
+  await a.enter('#an-rul_two');
+  await until(() => a.app.document.activeElement === a.$('.udet .u-close'), 'the close button');
+  assert.equal(a.$('.ulist').inert, true);
+  a.key('Escape');
+  await a.app.settle();
+  assert.equal(a.$('.usplit[data-open]'), null);
+  assert.equal(a.$('.ulist').inert, false);
+  assert.equal(a.app.document.activeElement, a.$('#an-rul_two'), 'focus returns to the name that opened it');
+});
+
+test('FR_UI_09 U9_B4 a panel beside the rest of the list leaves it in reach, and a click moves no focus', async (t) => {
+  const a = await open(t, { rules: rules() }, '#/alerts');
+  await until(() => a.$('.arow button.a-nm'), 'the rules');
+  drawer(a, 600);
+  await a.enter('#an-rul_two');
+  await until(() => a.app.document.activeElement === a.$('.udet .u-close'), 'the close button');
+  assert.equal(Boolean(a.$('.ulist').inert), false);
+  a.key('Escape');
+  await a.app.settle();
+  a.point(a.$('#an-rul_one'));
+  await until(() => a.$('.usplit[data-open]'), 'open again');
+  assert.notEqual(a.app.document.activeElement, a.$('.udet .u-close'));
+});
