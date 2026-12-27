@@ -88,7 +88,7 @@ const tokenRow = (t, owner, act, mine) => rowHTML(t.name, html`<span class="mono
   html`<button class="ghost btn" ${markOf(mine)} data-act="${act}" data-arg="${t.id}" aria-label="Revoke the token ${t.name}">Revoke</button>`);
 function myTokensHTML(){
   return listHTML('account', 'API tokens', 'For scripts that use this hub as you. A token works until you revoke it or it expires.', ({tokens}) => {
-    const live = tokens.filter(t => !t.revoked_at);
+    const live = tokens.filter(t => !t.revoked_at).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
     return html`${live.length ? live.map(t => tokenRow(t, '', 'tokenrevoke', true)) : html`<p class="mu a-none">No tokens.</p>`}
       <button class="ghost btn pp-more" data-mine data-act="tokennew">New token</button>`;
   });
@@ -114,9 +114,9 @@ function invitesHTML(){
     const row = i => rowHTML(html`<bdi>${i.email ?? 'Anyone with the link'}</bdi>`, html`${ROLES[i.role]}${i.created_by ? html` · made by <bdi>${i.created_by.display_name}</bdi>${disabled.has(i.created_by.id) ? ' (disabled)' : ''}` : ''}`, inviteState(i),
       i.status === 'pending' ? html`<button class="ghost btn" data-admin data-act="inviterevoke" data-arg="${i.id}" aria-label="Revoke the invite for ${i.email ?? 'anyone with the link'}">Revoke</button>` : '');
     const waiting = invites.filter(i => i.status === 'pending'), past = invites.filter(i => i.status !== 'pending');
-    return html`${waiting.length ? waiting.map(row) : html`<p class="mu a-none">No invite is waiting.</p>`}
-      ${past.length ? html`<details class="pp-past"><summary>${several(past.length, 'old invite')}: used, expired or revoked</summary>${past.map(row)}</details>` : ''}
-      <button class="ghost primary btn pp-more" data-admin data-act="invite">Invite someone</button>`;
+    return html`<button class="ghost primary btn pp-more" data-admin data-act="invite">Invite someone</button>
+      ${waiting.length ? waiting.map(row) : html`<p class="mu a-none">No invite is waiting.</p>`}
+      ${past.length ? html`<details class="pp-past"><summary>${several(past.length, 'old invite')}: used, expired or revoked</summary>${past.map(row)}</details>` : ''}`;
   });
 }
 const inviteLifeHTML = () => STORE.state.settings?.invite_ttl_hours === undefined ? '' : hubFormHTML(INVITE_FORM());

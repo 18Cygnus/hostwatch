@@ -283,9 +283,12 @@ test('FR_HUB_03 U8b_K1 a change between http and https says everyone is signed o
   a.type('#hub-public_url', 'https://hub.example.net');
   await a.save('main');
   assert.match(await a.asked(), /Everyone is signed out, you included\./);
+  assert.match(a.modal(), /keep reporting to http:\/\/hub\.test\. If that stops working, on each of them change hub_url in \/var\/lib\/hostwatch-agent\/credentials\.json and restart the agent\./);
+  assert.doesNotMatch(a.modal(), /local address/);
   assert.doesNotMatch(a.modal(), /plain http/);
   await a.confirm();
-  await until(() => /everyone has to sign in again, at https:\/\/hub\.example\.net\./.test(a.text('#gate')), 'the sign-in page');
+  await until(() => /everyone has to sign in again, at https:\/\/hub\.example\.net\. If that does not open hostwatch, put the address right on the hub machine\./.test(a.text('#gate')), 'the sign-in page');
+  assert.equal(a.$('#gate a.a-link').getAttribute('href'), 'https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/hub.md#a-mistyped-public-url');
   assert.ok(a.$('#g-password'));
 });
 
@@ -735,6 +738,7 @@ test('FR_HUB_03 U8b_K1 on this machine itself the page may stop saving, not must
   a.type('#hub-public_url', 'http://localhost:8080');
   await a.save('main');
   assert.match(await a.asked(), /so it may stop saving as soon as you confirm/);
+  assert.match(await a.asked(), /These commands put this local address into invite links and Add host commands too\. Once you are back in, set the public URL to the address your servers can reach\./);
   await a.confirm();
   await until(() => /This page may no longer save/.test(a.toasts()), 'said');
 });

@@ -504,6 +504,11 @@ test('FR_USER_01 FR_HUB_06 U8c how long invite links work is set on Users, not u
   await until(() => /Saved/.test(a.toasts()), 'saved');
   assert.deepEqual(a.sent('PATCH /api/v1/hub/settings'), [{ invite_ttl_hours: 24 }]);
   assert.equal(a.leaving(), false);
+  a.type('#hub-invite_ttl_hours', '72');
+  a.hub.settings.invite_ttl_hours = 72;
+  a.hub.push('hub.status_changed', {});
+  await until(() => !a.leaving(), 'what another admin saved is no longer a change');
+  assert.doesNotMatch(a.text('#us-life'), /Changed meanwhile/);
 });
 
 test('FR_UI_02 FR_UI_03 U8c an admin demoted while a sheet is open cannot press it, and offline holds own actions too', async (t) => {
@@ -545,9 +550,15 @@ test('FR_UI_06 U8c what was typed and not saved guards a reload on Hub and Backu
   assert.equal(a.leaving(), true);
   a.app.run('BK.draft = {}');
   a.type('#hub-public_url', 'http://other.test');
+  await a.app.go(ACCOUNT);
+  await until(() => a.$('#ac-name'), 'account');
+  a.type('#ac-name', 'Draft');
   await a.app.run('STORE.logout()');
   await until(() => a.$('#gate').textContent.includes('Sign in'), 'signed out');
   assert.equal(a.leaving(), false);
+  await a.app.run("STORE.login('a@example.com', 'correct horse battery')");
+  await until(() => a.$('#ac-name'), 'signed in again');
+  assert.equal(a.$('#ac-name').value, 'Ada Lovelace', 'the draft went with the sign out');
 });
 
 test('FR_AUTH_03 U8c a window that was signed out while beside another comes back when it gets focus', async (t) => {
