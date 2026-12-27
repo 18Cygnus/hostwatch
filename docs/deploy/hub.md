@@ -67,7 +67,7 @@ docker compose exec hub /hw master-key show
 This is optional. By default the key is a file in the volume `hostwatch_hostwatch-config`. To keep it in a file of your own instead, run this in the folder that holds `compose.yaml`:
 
 ```sh
-docker compose exec -T hub /hw master-key show > master.key
+(umask 077; docker compose exec -T hub /hw master-key show > master.key)
 sudo chown 65532:65532 master.key
 sudo chmod 400 master.key
 cat > compose.override.yaml <<'EOF'
@@ -205,7 +205,7 @@ The commands in the README remove the hub and its data. These stay until you del
 
 - the downloaded archive, `hw`, `checksums.txt` and the other files of the release, and any backup you made, **with a copy of the master key in it**;
 - with systemd: Caddy, still serving on ports 80 and 443, with its `Caddyfile` and certificates. Remove the hub's block from the `Caddyfile`, or `sudo apt-get remove --purge caddy` if it served nothing else;
-- with Docker: the images and the `hostwatch` folder with `compose.yaml` and the `Caddyfile`.
+- with Docker: the images and the `hostwatch` folder with `compose.yaml`, the `Caddyfile` and, if you made [the Docker secret](#the-key-as-a-docker-secret), `master.key`.
 
 ## Health
 
@@ -440,12 +440,12 @@ docker compose up -d --wait hub
 docker compose exec hub /hw master-key show
 ```
 
-If you keep the key [as a Docker secret](#the-key-as-a-docker-secret) or in `HOSTWATCH_MASTER_KEY`, remove that setting instead of moving the file, then `docker compose up -d`.
+If you keep the key [as a Docker secret](#the-key-as-a-docker-secret) or in `HOSTWATCH_MASTER_KEY`, remove that setting instead of moving a file, run `docker compose up -d --wait hub`, and print the new key with `docker compose exec hub /hw master-key show`.
 
 Then:
 
 1. Save the new recovery key, which the last command printed, in your password manager.
-2. A banner lists the saved secrets the hub can no longer read. Type them in again: notification channels and the heartbeat URL under **Alert rules**, **Channels**, and the S3 secret under **Backups**. **A channel sends nothing until you do**, and with no channel left your heartbeat service reports the hub as down.
+2. A banner lists the saved secrets the hub can no longer read. Type them in again: notification channels and the heartbeat URL under **Alert rules**, **Channels**, and the S3 secret under **Backups**. **A channel sends nothing until you do**, and while every channel waits, your heartbeat service reports the hub as down.
 3. Do not type the old values. Whoever has the old key and an old copy of the database can read them, so make new bot tokens, topics, webhook addresses, S3 keys and heartbeat URLs at those services, and switch the old ones off.
 4. Under **Backups**, press **Back up now**. Delete the backups made before, on the hub and wherever you copied them, and then the old key: `sudo rm /etc/hostwatch/master.key.old` with systemd, `docker run --rm -v hostwatch_hostwatch-config:/c busybox rm /c/master.key.old` with Docker. A backup made before the change needs the old recovery key to read the secrets in it.
 

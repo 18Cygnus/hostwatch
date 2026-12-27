@@ -28,7 +28,7 @@ The code and these pages are written by AI agents under the owner's review, see 
 ## Where it has been tried
 
 - **Tried:** the hub and the agent with systemd on Ubuntu 24.04 and Debian 12, and with Docker Compose on Ubuntu 24.04, on amd64 and arm64. Every ARM test ran in a virtual machine or a container. The agent also ran on Debian 13 and Rocky Linux 8 and 9, before the first release. The browser was Chrome.
-- **Not tried yet:** a server on a public address with a certificate from Let's Encrypt (the tests made their own certificate), a Raspberry Pi or other real ARM board, a real phone, Safari and Firefox, the real Telegram, Discord and Slack services, Tailscale, Cloudflare Tunnel and nginx in front of the hub, and a hub that runs for weeks.
+- **Not tried yet:** a server on a public address with a certificate from Let's Encrypt (the tests made their own certificate), a Raspberry Pi or other real ARM board, a real phone, Safari and Firefox, the real Telegram, Discord and Slack services, Tailscale and Cloudflare Tunnel in front of the hub, and a hub that runs for weeks.
 
 32-bit systems are not supported.
 
