@@ -779,6 +779,51 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     }
   });
 
+  test('FR_UI_01 ARY108 data that arrives while the detail slides does not make it jump, and is drawn once it has stopped', async ({ browser }) => {
+    for (const [hash, row] of [['alerts', '.arow'], ['uptime', '.urow']] as const) {
+      const page = await phonePage(browser);
+      await visit(page, hash);
+      await page.evaluate(() => document.documentElement.classList.remove('still'));
+      const slides = async (press: () => Promise<void>, before: number) => {
+        await page.evaluate((early) => {
+          const w = window as any;
+          w.seen = [];
+          const tick = () => {
+            w.seen.push(Math.round(document.querySelector('.udet')!.getBoundingClientRect().x));
+            w.frame = requestAnimationFrame(tick);
+          };
+          addEventListener('click', () => {
+            tick();
+            setTimeout(() => { w.old = document.querySelector('.udet'); w.render(); }, early);
+          }, { capture: true, once: true });
+        }, before);
+        await press();
+        await page.waitForTimeout(700);
+        return page.evaluate(() => {
+          const w = window as any;
+          cancelAnimationFrame(w.frame);
+          return { between: new Set(w.seen.filter((x: number) => x > 1 && x < innerWidth - 1)).size, drawn: !document.contains(w.old) };
+        });
+      };
+      for (const early of [0, 20, 100]) {
+        const opened = await slides(() => page.locator(row).first().click(), early);
+        await expect(drawer(page)).toBeVisible();
+        const closed = await slides(() => page.locator('.u-close').click(), early);
+        await expect(drawer(page)).toHaveCount(0);
+        expect.soft(opened.between, `${hash} opens, ${early} ms`).toBeGreaterThanOrEqual(3);
+        expect.soft(closed.between, `${hash} closes, ${early} ms`).toBeGreaterThanOrEqual(3);
+        expect.soft([opened.drawn, closed.drawn], `${hash} is drawn, ${early} ms`).toEqual([true, true]);
+      }
+      await page.locator(row).first().click();
+      await expect(drawer(page)).toBeVisible();
+      await page.waitForTimeout(500);
+      await page.locator('.u-close').click();
+      await page.evaluate(() => { location.hash = '#/incidents'; });
+      await expect(page.locator('.ilist, .inbox').first()).toBeVisible({ timeout: 250 });
+      await close(page);
+    }
+  });
+
   test('FR_UI_01 W3 the time of a result and what it found stay apart', async ({ browser }) => {
     for (const width of [1440, 1024, 414, 360]) {
       const page = await open(browser, width, 900, width <= 640);

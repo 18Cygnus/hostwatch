@@ -68,6 +68,7 @@ function route(arrived){
   if (!arrived) closeForNavigation();
   AL.menu = false;
   S.route = ['overview','incidents','logs','uptime','alerts','settings','backups'].includes(r) && !PENDING.has(r) ? r : 'overview';
+  if (S.route !== prevRoute){ clearTimeout(sliding); sliding = 0; }
   if (prevRoute === 'backups' && S.route !== 'backups') leaveBackups();
   if (S.route === 'settings') LAST.settings = S.section ? '#/settings/' + S.section : '#/settings';
   if (S.route === 'overview'){
