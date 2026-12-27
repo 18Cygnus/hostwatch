@@ -36,7 +36,7 @@ function paintStore(){
   const s = STORE.state, zone = s.settings?.timezone ?? 'UTC', hubNow = () => Date.now() + s.offset;
   ZONE = zoneName(zone);
   appNow = () => wallTime(hubNow(), zone);
-  NOTICE = s.phase === 'failed' || !s.hosts.size && !['alerts', 'uptime', 'backups'].includes(S.route) ? s.error?.message ?? '' : '';
+  NOTICE = s.phase === 'failed' || !s.hosts.size && !['alerts', 'uptime', 'backups', 'settings'].includes(S.route) ? s.error?.message ?? '' : '';
   CAN_WRITE = s.me?.permissions.can_write ?? false;
   HUB_VERSION = s.hub?.version ?? '';
   AL.quiet = AL.quietWant ?? !!s.settings?.quiet_enabled;

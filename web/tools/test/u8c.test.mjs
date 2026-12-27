@@ -757,3 +757,16 @@ test('FR_USER_03 U8c a disabled person is not said to look or change anything no
     a.app.run('closeModal({instant: true})');
   }
 });
+
+test('FR_UI_06 U8c a failed read on a hub without hosts keeps the page and what was typed', async (t) => {
+  const a = await open(t);
+  a.type('#ac-new', 'another long passphrase');
+  a.hub.hosts.length = 0;
+  a.hub.push('host.created', {});
+  await until(() => a.app.run('STORE.state.hosts.size') === 0, 'no hosts');
+  a.hub.routes['GET /api/v1/hub/status'] = () => problem(503, 'unavailable');
+  a.hub.push('hub.status_changed', {});
+  await until(() => a.app.run('!!STORE.state.error'), 'failed');
+  await pause(50);
+  assert.equal(a.$('#ac-new')?.value, 'another long passphrase');
+});
