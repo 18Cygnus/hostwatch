@@ -982,6 +982,18 @@ func TestFR_HUB_05_ARY110_C11_R7_OnlyAnAddressThatHasAnsweredIsAWitness(t *testi
 		if got := hosts(); !slices.Contains(got, "ntfy.example.com") {
 			t.Error("the test reached it")
 		}
+		for failure, want := range map[string]bool{"": false, "timeout": true, "connect_failed": true, "dns_failed": true, "http_5xx (503)": false, "tls_failed": false} {
+			h.config("UPDATE notification_channels SET last_error = nullif(?, '')", failure)
+			list, err := witnesses(h.db, h.key)(h.t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, w := range list {
+				if w.Host == "ntfy.example.com" && w.Failing != want {
+					t.Errorf("a channel whose last message failed with %q: failing %v", failure, w.Failing)
+				}
+			}
+		}
 		h.config("UPDATE notification_channels SET last_test_ok = NULL, last_success_at = NULL")
 		h.halt()
 		h.metricExec("DELETE FROM metrics_meta WHERE key = 'heartbeat.last_ok'")

@@ -876,3 +876,19 @@ func TestFR_HUB_05_ARY110_R2_ForAServerTheDoubtIsCountedFromWhenItFellSilent(t *
 		}
 	})
 }
+
+func TestFR_HUB_05_ARY110_R2_DoubtfulWitnessesDoNotCrowdOutTheOthers(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.witnesses = []Witness{{"beat.test", "443", true, true}}
+		for i := range most {
+			r.wire.witnesses = append(r.wire.witnesses, Witness{fmt.Sprintf("203.0.113.%d", 100+i), "80", false, true})
+		}
+		r.wire.witnesses = append(r.wire.witnesses, Witness{"203.0.113.9", "80", false, false})
+		r.learn(t.Context())
+		time.Sleep(doubtAfter + time.Second)
+		r.up()
+		if !r.fails("198.51.100.1", false) {
+			t.Error("the one witness that is evidence was left out")
+		}
+	})
+}
