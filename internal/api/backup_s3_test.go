@@ -67,7 +67,7 @@ func TestFR_BACKUP_01_U8d_V5_S3IsTakenOffWithTheSentenceTheScreenSends(t *testin
 	}
 }
 
-func TestFR_BACKUP_05_AC_SEC_22_TheSecretIsSealedAndNeverComesBack(t *testing.T) {
+func TestFR_BACKUP_05_AC_SEC_06_TheSecretIsSealedAndNeverComesBack(t *testing.T) {
 	w := newBackupWorld(t)
 	fake := w.fakeS3(t)
 	run := w.backUp(t)
@@ -225,7 +225,7 @@ func TestFR_BACKUP_05_TheSecretIsKeptUnlessSentAndNullClearsIt(t *testing.T) {
 	}
 }
 
-func TestFR_BACKUP_05_AC_SEC_10_EnteringTheSecretAgainSettlesTheKeyState(t *testing.T) {
+func TestFR_BACKUP_05_EnteringTheSecretAgainSettlesTheKeyState(t *testing.T) {
 	w := newBackupWorld(t)
 	w.patch(t, s3Body(w.fakeS3(t), nil), 200)
 	w.exec(t, "UPDATE backup_settings SET s3_needs_reentry = 1")
@@ -246,7 +246,7 @@ func (m meanwhile) CheckURL(ctx context.Context, url string) error {
 	return m.outbound.CheckURL(ctx, url)
 }
 
-func TestFR_AUTH_09_AC_SEC_10_ASessionRevokedWhileTheAddressIsLookedUpSavesAndTestsNothing(t *testing.T) {
+func TestFR_AUTH_09_ASessionRevokedWhileTheAddressIsLookedUpSavesAndTestsNothing(t *testing.T) {
 	for name, call := range map[string]request{
 		"save": {method: "PATCH", url: "/api/v1/backups/settings"},
 		"test": {method: "POST", url: "/api/v1/backups/test-target"},
@@ -274,7 +274,7 @@ func TestFR_AUTH_09_AC_SEC_10_ASessionRevokedWhileTheAddressIsLookedUpSavesAndTe
 	}
 }
 
-func TestAC_SEC_07_G_11_FR_BACKUP_05_ANewDestinationNeedsTheSecretAgain(t *testing.T) {
+func TestFR_BACKUP_05_G_11_ANewDestinationNeedsTheSecretAgain(t *testing.T) {
 	w := newBackupWorld(t)
 	fake, other := w.fakeS3(t), w.fakeS3(t)
 	w.patch(t, s3Body(fake, nil), 200)

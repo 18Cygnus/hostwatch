@@ -8,7 +8,7 @@ import (
 	"github.com/18cygnus/hostwatch/internal/netguard"
 )
 
-func TestFR_CHECK_12_1_2_5_C2_09_ForbiddenMistypedAndUnresolvableTargets(t *testing.T) {
+func TestFR_CHECK_12_1_2_5_AC_SEC_09_C2_09_ForbiddenMistypedAndUnresolvableTargets(t *testing.T) {
 	closed := netguard.New(func() bool { return false })
 	open := netguard.New(func() bool { return true })
 	for _, c := range []struct {

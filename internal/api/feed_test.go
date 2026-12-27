@@ -254,8 +254,12 @@ func matches(t *testing.T, name, data string) {
 	if err := json.Unmarshal([]byte(data), &value); err != nil {
 		t.Fatal(err)
 	}
-	if err := contract.Components.Schemas[ref[strings.LastIndex(ref, "/")+1:]].Value.VisitJSON(value); err != nil {
+	schema := contract.Components.Schemas[ref[strings.LastIndex(ref, "/")+1:]].Value
+	if err := schema.VisitJSON(value); err != nil {
 		t.Errorf("%s breaks the contract: %s: %v", name, data, err)
+	}
+	if extra := testkit.Unwritten(value, schema); len(extra) > 0 {
+		t.Errorf("%s: fields the contract does not name %q: %s", name, extra, data)
 	}
 }
 

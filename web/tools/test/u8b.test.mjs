@@ -188,7 +188,7 @@ test('FR_BACKUP_05 U8b_K5 a secret that has to be entered again is said with the
   await until(() => /Until then nothing is copied\. The hub knows of no copy in S3 yet\./.test(copy(a)), () => copy(a));
 });
 
-test('AC_SEC_09 U8b_K5 the bucket warning of the hub is on the page while S3 is on', async (t) => {
+test('FR_BACKUP_05 U8b_K5 the bucket warning of the hub is on the page while S3 is on', async (t) => {
   const a = await open(t, { settings: on, runs: [copied('1')] });
   const said = a.hub.backup.bucket_warning;
   assert.ok(said.length > 20);
@@ -324,7 +324,7 @@ test('FR_BACKUP_05 U8b_K3 once a new backup is made, the newest one is not calle
   assert.equal(a.$('#bk-s3 .si.warn'), null);
 });
 
-test('AC_SEC_09 U8b_K5 that archives are not encrypted is in sight, the rest one press away and kept open', async (t) => {
+test('FR_BACKUP_05 U8b_K5 that archives are not encrypted is in sight, the rest one press away and kept open', async (t) => {
   const go = readFileSync(path.join(root, 'internal/api/backups.go'), 'utf8');
   const warning = [.../const bucketWarning = ([\s\S]*?)\n\n/.exec(go)[1].matchAll(/"([^"]*)"/g)].map((m) => m[1]).join('');
   const a = await open(t, { settings: { ...on, bucket_warning: warning }, runs: [copied('1')] });

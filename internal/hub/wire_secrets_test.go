@@ -206,7 +206,7 @@ func TestAC_SEC_16_F3_06_CiphertextCopiedBetweenRowsDoesNotOpen(t *testing.T) {
 	}
 }
 
-func TestFR_HUB_04_F3_08_LostKeyKeepsCiphertextAndRecovers(t *testing.T) {
+func TestFR_HUB_04_AC_SEC_16_F3_08_LostKeyKeepsCiphertextAndRecovers(t *testing.T) {
 	h := newHub(t)
 	old := h.mustStart()
 	h.storeSecrets(old)

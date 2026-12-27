@@ -69,6 +69,7 @@ func TestCI_EveryCheckTargetRunsInAJob(t *testing.T) {
 	}
 	walk("check")
 	walk("ui-check")
+	walk("sec")
 }
 
 func atRoot(t *testing.T, name string, args ...string) string {

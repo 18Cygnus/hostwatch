@@ -3,12 +3,12 @@ import path from 'node:path';
 import Ajv from '@redocly/ajv/dist/2020.js';
 import { load } from 'js-yaml';
 
-const spec = load(readFileSync(path.join(import.meta.dirname, '../../../spec/openapi.yaml'), 'utf8').replaceAll('[0-9A-HJKMNP-TV-Z]{26}', '[\\w-]+'));
+export const spec = load(readFileSync(path.join(import.meta.dirname, '../../../spec/openapi.yaml'), 'utf8').replaceAll('[0-9A-HJKMNP-TV-Z]{26}', '[\\w-]+'));
 const ajv = new Ajv.default({ strict: false, allErrors: true, formats: { 'date-time': /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/, date: /^\d{4}-\d\d-\d\d$/, email: /^[^@\s]+@[^@\s]+$/, uri: true } });
 ajv.addSchema(spec, 'spec');
 
 const pointer = (...parts) => `spec#/${parts.map((p) => String(p).replaceAll('~', '~0').replaceAll('/', '~1')).join('/')}`;
-const follow = (node) => (node?.$ref ? follow(node.$ref.slice(2).split('/').reduce((at, key) => at[key], spec)) : node);
+export const follow = (node) => (node?.$ref ? follow(node.$ref.slice(2).split('/').reduce((at, key) => at[key], spec)) : node);
 
 function shape(schema, into = { keys: new Map(), open: false, items: [] }) {
   const node = follow(schema);
@@ -29,7 +29,7 @@ export function unknown(value, schemas, at = '') {
   return Object.entries(value).flatMap(([key, child]) => (all.keys.has(key) ? unknown(child, all.keys.get(key), `${at}/${key}`) : all.open ? [] : [`${at}/${key} is not in the contract`]));
 }
 
-const operations = Object.entries(spec.paths).map(([template, item]) => ({ template, item, pattern: new RegExp(`^${template.replace(/\{[^}]+\}/g, '[^/]+')}$`) }))
+export const operations = Object.entries(spec.paths).map(([template, item]) => ({ template, item, pattern: new RegExp(`^${template.replace(/\{[^}]+\}/g, '[^/]+')}$`) }))
   .sort((a, b) => a.template.split('{').length - b.template.split('{').length);
 
 function check(value, ref, schema) {

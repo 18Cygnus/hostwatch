@@ -95,7 +95,7 @@ func TestFR_HUB_04_05_AnUnreadableURLAsksToBeEnteredAgain(t *testing.T) {
 	}
 }
 
-func TestFR_HUB_05_B4_05_ATargetTheHubMayNotReachIsNotSaved(t *testing.T) {
+func TestFR_HUB_05_AC_SEC_09_B4_05_ATargetTheHubMayNotReachIsNotSaved(t *testing.T) {
 	w := newHubWorld(t)
 	admin, _ := w.people(t)
 	for url, want := range map[string]string{

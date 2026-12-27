@@ -405,7 +405,7 @@ func TestFR_CHECK_12_PrivateNameOnlyWhenAllowed(t *testing.T) {
 	}
 }
 
-func TestFR_CHECK_12_RebindingBetweenSaveAndConnect(t *testing.T) {
+func TestFR_CHECK_12_AC_SEC_09_RebindingBetweenSaveAndConnect(t *testing.T) {
 	forbidden := listen(t, "127.0.0.1:0")
 	var lookups atomic.Int32
 	g := guard(off)
