@@ -656,6 +656,7 @@ test('FR_UI_06 U8c drafts kept across a reload are only for the person who typed
   assert.equal(same.$('#ac-name').value, 'Draft Name');
   await same.app.go('#/settings/hub');
   await until(() => same.$('#hub-max_hosts')?.value === '300', 'the field that still exists');
+  assert.doesNotMatch(same.text('#hub-advanced'), /Changed meanwhile/, 'nobody else changed it');
   assert.equal(same.app.run('Object.keys(HS.draft).join()'), 'max_hosts');
   assert.equal(same.app.run('Object.keys(BK.draft).join()'), '');
 });
