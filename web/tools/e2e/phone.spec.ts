@@ -1176,21 +1176,29 @@ test('FR_UI_08 ARY_91 S9 the four numbers of a check stand two by two on a phone
   }
 });
 
-test('FR_UI_08 FR_HUB_05 ARY101_N8 a phone shows a heartbeat in trouble whole beside the firing count, and a healthy one takes no room', async ({ browser }) => {
-  const page = await open(browser, 360);
-  await signIn(page);
+async function busyAlerts(page: Page) {
+  const seen = { beat: {} as object, settings: {} as object, off: false, unsent: false, broken: false, calm: false };
   const soon = new Date(Date.now() + 3600_000).toISOString(), ago = new Date(Date.now() - 3600_000).toISOString();
-  let beat: object = {}, settings: object = {}, off = false;
   await fleetOf(page, [host('web-1')]);
-  await served(page, /\/api\/v1\/hub\/status$/, (body) => (body.heartbeat = { configured: true, ...beat }));
-  await served(page, /\/api\/v1\/hub\/settings$/, (body) => Object.assign(body, { quiet_enabled: true, heartbeat_url_set: true, heartbeat_needs_reentry: false, ...settings }));
+  await served(page, /\/api\/v1\/hub\/status$/, (body) => (body.heartbeat = { configured: true, ...seen.beat }));
+  await served(page, /\/api\/v1\/hub\/settings$/, (body) => Object.assign(body, { quiet_enabled: true, heartbeat_url_set: true, heartbeat_needs_reentry: false, ...seen.settings }));
   await served(page, /\/api\/v1\/alert-rules(\?.*)?$/, (body) => {
-    body.items.forEach((rule: any) => Object.assign(rule.status, { state: 'ok', firing: [] }));
-    body.items.filter((rule: any) => rule.kind === 'metric_threshold').slice(0, 3).forEach((rule: any) => Object.assign(rule, { urgency: 'today', enabled: true, status: { ...rule.status, state: 'firing', firing: [{ subject_type: 'host', subject_name: 'web-1', since: ago }] } }));
-    if (off) body.items.forEach((rule: any) => (rule.enabled = false));
+    body.items.forEach((rule: any) => Object.assign(rule, { channels: [{ id: 'chn_ok', name: 'Phone', type: 'ntfy' }], status: { ...rule.status, state: 'ok', firing: [] } }));
+    const metric = body.items.filter((rule: any) => rule.kind === 'metric_threshold');
+    metric.slice(0, seen.calm ? 0 : 3).forEach((rule: any) => Object.assign(rule, { urgency: 'today', enabled: true, status: { ...rule.status, state: 'firing', firing: [{ subject_type: 'host', subject_name: 'web-1', since: ago }] } }));
+    if (seen.unsent) Object.assign(metric[0], { channels: [] });
+    if (seen.broken) body.items.find((rule: any) => rule.kind === 'check_failing').status.health = 'broken';
+    if (seen.off) body.items.forEach((rule: any) => (rule.enabled = false));
   });
   await served(page, /\/api\/v1\/silences(\?.*)?$/, (body) => (body.items = [1, 2, 3].map((n) => ({ id: `sil_${n}`, rule: null, host: { id: 'hst_web-1', name: 'web-1' }, incident_id: null, starts_at: ago, ends_at: soon, reason: null, created_by: { id: 'usr_1', display_name: 'Grace' }, created_at: ago, ended_at: null, active: true }))));
   await served(page, /\/api\/v1\/maintenance-windows(\?.*)?$/, (body) => (body.items = [{ id: 'mnt_w', name: 'w', kind: 'once', starts_at: ago, ends_at: soon, affects: { rules: '*', hosts: ['hst_web-1'] }, enabled: true, active_now: true, next_runs: [{ starts_at: ago, ends_at: soon }], created_by: null, created_at: ago, updated_at: ago }]));
+  return { seen, ago };
+}
+
+test('FR_UI_08 FR_HUB_05 ARY101_N8 a phone shows a heartbeat in trouble whole beside the firing count, and a healthy one takes no room', async ({ browser }) => {
+  const page = await open(browser, 360);
+  await signIn(page);
+  const { seen, ago } = await busyAlerts(page);
   const states = [
     ['failing', { last_error: 'http_4xx (404)', last_error_at: ago }, {}, '3 firing'],
     ['URL cannot be read', {}, { heartbeat_needs_reentry: true }, '3 firing'],
@@ -1199,8 +1207,8 @@ test('FR_UI_08 FR_HUB_05 ARY101_N8 a phone shows a heartbeat in trouble whole be
     ['no recent call', { last_ok_at: ago }, {}, '3 firing'],
     ['healthy', { last_ok_at: new Date().toISOString() }, {}, '3 firing'],
   ] as const;
-  for (const [name, seen, set, count] of states) {
-    [beat, settings, off] = [seen, set, count === 'rules off'];
+  for (const [name, beat, settings, count] of states) {
+    Object.assign(seen, { beat, settings, off: count === 'rules off' });
     await page.setViewportSize({ width: 360, height: 844 });
     await visit(page, 'alerts');
     const chip = page.locator('#astat .as-hb');
@@ -1208,13 +1216,13 @@ test('FR_UI_08 FR_HUB_05 ARY101_N8 a phone shows a heartbeat in trouble whole be
     await expect(page.locator('#astat > .as-i:first-child')).toContainText(count);
     await expect(page.locator('#astat .as-qe')).toBeAttached();
     await expect(chip).toContainText(name === 'healthy' ? /Heartbeat · \d\d:\d\d/ : `Heartbeat · ${name}`);
-    for (const width of [360, 390, 414]) {
+    for (const width of [360, 390, 414, 760]) {
       await page.setViewportSize({ width, height: 844 });
       if (name === 'healthy') {
         await expect(chip).toBeHidden();
         continue;
       }
-      const [said, shown] = await page.locator('#astat > .as-i:first-child, #astat > .as-hb').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON()));
+      const [said, shown] = await page.evaluate(() => [...document.querySelectorAll('#astat > .as-i:first-child, #astat > .as-hb')].map((e) => e.getBoundingClientRect().toJSON()));
       expect.soft(shown.left - said.right, `${width} ${name}: beside the count`).toBeGreaterThanOrEqual(0);
       expect.soft(shown.left - said.right, `${width} ${name}: beside the count`).toBeLessThanOrEqual(12);
       expect.soft(shown.right, `${width} ${name}: inside the screen`).toBeLessThanOrEqual(width);
@@ -1249,6 +1257,77 @@ test('FR_ALERT_12 FR_UI_08 ARY101_N9 the history of a rule keeps the time and th
       expect.soft(cells[1].title, `${width} ${name}: title`).toBe(name);
     }
     expect.soft(await overflow(page, '#abt'), `${width}`).toBeLessThanOrEqual(0);
+    await close(page);
+  }
+});
+
+test('FR_UI_08 FR_ALERT_08 ARY101_N1 from 993 to 1280 px a heartbeat in trouble stays whole and the page does not scroll sideways, with the sidebar open or closed', async ({ browser }) => {
+  test.setTimeout(120_000);
+  for (const side of ['expanded', 'collapsed']) {
+    const page = await open(browser, 1024, 768);
+    await page.addInitScript((saved) => localStorage.setItem('hw-side', saved), side);
+    await signIn(page);
+    const { seen, ago } = await busyAlerts(page);
+    for (const [state, more, warnings] of [
+      ['failing', { beat: { last_error: 'http_4xx (404)', last_error_at: ago }, unsent: true }, 1],
+      ['failing', { beat: { last_error: 'http_4xx (404)', last_error_at: ago }, unsent: true, calm: true }, 1],
+      ['the longest', { settings: { heartbeat_needs_reentry: true }, unsent: true, broken: true }, 2],
+      ['healthy', { beat: { last_ok_at: new Date().toISOString() } }, 0],
+    ] as const) {
+      Object.assign(seen, { beat: {}, settings: {}, unsent: false, broken: false, calm: false }, more);
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await visit(page, 'alerts');
+      await expect(page.locator('#astat')).toContainText('1 window on · 3 mutes');
+      await expect(page.locator('#astat > .as-i:first-child')).toContainText('calm' in more ? 'Nothing firing' : '3 firing');
+      await expect(page.locator('#astat > span.as-i')).toHaveCount(1 + warnings);
+      await expect(page.locator('#astat > .as-hb')).toContainText(state === 'failing' ? 'Heartbeat · failing' : state === 'healthy' ? /Heartbeat · \d\d:\d\d/ : 'Heartbeat · URL cannot be read');
+      for (const width of [993, 1024, 1060, 1100, 1194, 1280]) {
+        await page.setViewportSize({ width, height: 768 });
+        const at = `${width} ${side} ${state}${'calm' in more ? ', nothing firing' : ''}`;
+        if (state === 'healthy') {
+          await expect.soft(page.locator('#astat .q-on'), at).toBeVisible();
+          continue;
+        }
+        const seenAt = await page.evaluate(() => {
+          const bar = document.querySelector('#astat')!, box = bar.getBoundingClientRect(), first = bar.querySelector(':scope > .as-i')!.getBoundingClientRect(), beat = bar.querySelector(':scope > .as-hb')!.getBoundingClientRect();
+          return {
+            line: bar.clientWidth,
+            shown: Math.round(Math.min(beat.right, box.right, innerWidth) - Math.max(beat.left, box.left)),
+            whole: Math.round(beat.width),
+            gap: Math.round(beat.left - first.right),
+            sideways: Math.max(...[document.scrollingElement!, document.querySelector('#view')!, bar.closest('.upage')!].map((e) => e.scrollWidth - e.clientWidth)),
+          };
+        });
+        expect.soft(seenAt.shown, `${at}: whole ${JSON.stringify(seenAt)}`).toBe(seenAt.whole);
+        expect.soft(seenAt.sideways, `${at}: the page ${JSON.stringify(seenAt)}`).toBeLessThanOrEqual(0);
+        if (seenAt.line <= 1100) expect.soft(seenAt.gap, `${at}: beside the count`).toBeLessThanOrEqual(18);
+      }
+    }
+    await close(page);
+  }
+});
+
+test('FR_UI_08 FR_ALERT_09 ARY101_N7 the form of a window does not move under the finger while its dates are written', async ({ browser }) => {
+  for (const [width, zone] of [[360, 'Asia/Jakarta'], [360, 'America/Argentina/ComodRivadavia'], [390, 'Asia/Jakarta'], [390, 'America/Argentina/ComodRivadavia'], [414, 'Asia/Jakarta']] as const) {
+    const page = await open(browser, width);
+    await signIn(page);
+    await served(page, /\/api\/v1\/hub\/settings$/, (body) => (body.timezone = zone));
+    await visit(page, 'alerts');
+    await page.locator('#top [data-act=atab][data-arg=maintenance]').click();
+    await page.locator('[data-act=newwin]').click();
+    const places: number[] = [], heights: number[] = [];
+    for (const [from, to, until] of [['2026-12-30', '2026-12-30', '03:00'], ['2026-12-30', '2026-12-31', '00:30'], ['2026-12-30', '2026-12-31', '']]) {
+      await page.locator('#mw-starts-date').fill(from);
+      await page.locator('#mw-starts-time').fill('23:30');
+      await page.locator('#mw-ends-date').fill(to);
+      if (from === to) await page.locator('#mw-starts-time').fill('02:00');
+      await page.locator('#mw-ends-time').fill(until);
+      await expect(page.locator('#mw-when')).toContainText(until ? `to ${from === to ? '' : 'Thu 31 Dec '}${until}, in the hub’s time zone` : 'Times are in');
+      places.push(await page.locator('#mw-where').evaluate((e) => Math.round(e.getBoundingClientRect().y + e.closest('.m-body')!.scrollTop)));
+      heights.push(await height(page.locator('#mw-when')));
+    }
+    console.log(width, zone, heights, places);
+    expect.soft(new Set(places).size, `${width} ${zone}: ${places} with heights ${heights}`).toBe(1);
     await close(page);
   }
 });

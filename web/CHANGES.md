@@ -303,8 +303,10 @@ ARY-91, S2: the grey hint of the password field is not shown while that field sh
 +@container story (max-width: 600px){.actbar .btns.steady{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.actbar .btns.steady>.btn{padding:0 4px}.steady [data-arg=ack]{grid-column:1}.steady .amute-wrap{grid-column:2}.steady [data-arg=resolved],.steady [data-arg=open]{grid-column:3}.steady .amute-wrap>.btn{width:100%;height:100%}.steady .amenu{left:calc(50% - 118px)}}
 +@container story (max-width: 330px){.actbar .btns.steady{grid-template-columns:minmax(0,1fr);width:100%}.actbar .btns.steady>*{grid-column:1}.steady .amute-wrap>.btn{min-height:36px}.steady .amenu{left:0;width:100%}}
 +@media (max-width:640px){.mutes{margin:-2px 14px 6px}.ilist .mutes{margin:2px 0}.split2.m-story:has(.steady),.split2.m-story .story:has(.steady){min-height:100%}.dhead .actions{position:relative}.dhead .amute-wrap{position:static}}
-+@container upage (max-width: 760px){.astat:has(.as-qe,.as-qv){overflow-x:auto;scrollbar-width:none}.astat:has(.as-qe,.as-qv)>.as-i:first-child{order:-2}.astat .as-q,.astat .as-qe,.astat .as-qv{order:-1}.astat .as-qe{margin-left:-6px}.astat>.as-hb.mu{display:none}.astat>.as-hb.warn-ink{order:-2;margin-left:0;min-height:44px}}
++@container upage (max-width: 760px){.astat:has(.as-qe,.as-qv){overflow-x:auto;scrollbar-width:none}.astat:has(.as-qe,.as-qv)>.as-i:first-child{order:-2}.astat .as-q,.astat .as-qe,.astat .as-qv{order:-1}.astat .as-qe{margin-left:-6px}.astat>.as-hb.mu{display:none}.astat>.as-hb.warn-ink{order:-2;margin-left:0;min-height:44px;outline-offset:-2px}}
 +.a-ep{grid-template-columns:max-content minmax(0,max-content) max-content}.a-ep span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
++@container upage (min-width: 760.02px) and (max-width: 1100px){.astat{overflow-x:auto;scrollbar-width:none}.astat>.as-i:first-child{order:-2}.astat>.as-hb.warn-ink{order:-1;margin-left:0}}
++@media (max-width:640px){#mw-when{min-height:36px}}
 ```
 ARY-34, mute, maintenance, quiet hours and the heartbeat (the last rules of the hunk above): a line under the four numbers and in the inbox says what is muted, only while something is, and cuts the name before the time; the action bar of an incident keeps its buttons where they are when a sentence appears or Acknowledge leaves, and stands them in one column where three do not fit; the mute menu opens upwards from that bar. Every new selector is one only the hub's markup has. IDs: FR-ALERT-08, FR-ALERT-09, FR-ALERT-10, FR-HUB-05, FR-UI-08.
 
@@ -405,11 +407,17 @@ One style rule is new, for that warning: the triangle of the summary stands in t
 
 ## A heartbeat in trouble on a phone
 
-Below 760 px of page width the status line of Alert rules drops a healthy heartbeat, and one in trouble stands beside the firing count, 44 px tall to tap. It was at the far end of a line that scrolls sideways. IDs: FR-HUB-05, FR-UI-08.
+Below 760 px of page width the status line of Alert rules shows the heartbeat only when it is in trouble: one that is healthy, waiting or not set up is left to the Channels tab and the first steps list. One in trouble stands beside the firing count, 44 px tall to tap, with its focus outline inside the line. It was at the far end of a line that scrolls sideways. IDs: FR-HUB-05, FR-UI-08.
+
+The count of windows and mutes is longer than the prototype's `4 muted`. Between 760 and 1100 px of page width a heartbeat in trouble therefore stands beside the firing count too, and where the line does not fit it scrolls, so that the quiet hours are what is cut. IDs: FR-ALERT-08, FR-UI-08.
 
 ## The history of a rule keeps the time and the state
 
 The name of the disk or server gives way with an ellipsis and is whole in its title and to a screen reader. Before, a long name pushed `still firing` to no width at all, on a phone and at 1440 px. IDs: FR-UI-08.
+
+## The dates of a window on a phone
+
+The sentence under the dates of a one-off window keeps two lines of room up to 640 px, so the fields below do not move while a date or a time is being written. It describes both date fields to a screen reader, and names the year of a date more than 183 days away. IDs: FR-ALERT-09, FR-UI-08.
 
 ## New files
 
