@@ -960,3 +960,62 @@ func TestFR_HUB_05_ARY110_V1_EachMachineIsAskedBeforeAnyIsAskedTwice(t *testing.
 		}
 	})
 }
+
+func TestFR_CHECK_06_ARY110_V3_AnAnswerStartedBeforeTheProbeProvesNothing(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.up(beat)
+		if r.fails("198.51.100.1", false) {
+			t.Fatal("excused while the heartbeat answers")
+		}
+		time.Sleep(3 * time.Second)
+		r.up()
+		if !r.fails("198.51.100.1", false) {
+			t.Error("the line dropped after that answer, yet it was believed")
+		}
+	})
+}
+
+func TestFR_HUB_05_ARY110_V3_NoMoreThanEightConnectionsInTenSeconds(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.up(beat)
+		for range 30 {
+			time.Sleep(100 * time.Millisecond)
+			r.fails("198.51.100.1", false)
+		}
+		if got := r.wire.asked(); len(got) != most {
+			t.Errorf("%d connections in 3 s", len(got))
+		}
+		if r.outage().Times > 0 {
+			t.Error("a question the limit did not allow was taken as silence")
+		}
+		clear(r.tried)
+		host := netip.MustParseAddr("198.51.100.1")
+		r.Silent(host, r.Timers.Elapsed(), true)
+		time.Sleep(time.Second)
+		if _, down, wait := r.Silent(host, r.Timers.Elapsed(), true); down || !wait {
+			t.Error("the limit counted as an answer for the host")
+		}
+		later()
+	})
+}
+
+func TestFR_CHECK_06_ARY110_V3_AFailureTheLimitKeptFromAskingIsExcusedWhileOffline(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.up()
+		for range most {
+			time.Sleep(10 * time.Millisecond)
+			r.fails("198.51.100.1", false)
+		}
+		r.dials = slices.Repeat([]time.Duration{r.Timers.Elapsed()}, most)
+		for _, lookup := range []bool{false, true} {
+			host := "198.51.100.1"
+			if lookup {
+				host = "other.test"
+			}
+			time.Sleep(10 * time.Millisecond)
+			if !r.fails(host, lookup) {
+				t.Errorf("lookup %v: judged while offline", lookup)
+			}
+		}
+	})
+}

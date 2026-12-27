@@ -76,6 +76,7 @@ const (
 	reached
 	silent
 	unread
+	busy
 )
 
 type gap struct{ from, to time.Duration }
@@ -88,6 +89,7 @@ type Uplink struct {
 	known         storemetrics.Witnesses
 	learned       time.Duration
 	tried         map[string]*attempt
+	dials         []time.Duration
 	vouched       map[netip.Addr]time.Duration
 	asked         map[netip.Addr]bool
 	down, byName  bool
@@ -164,7 +166,7 @@ func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) bool {
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return (found == cannotTell || found == unread) && u.down && !u.byName || began < u.backAt
+	return found != reached && u.down && (!u.byName || lookup) || began < u.backAt
 }
 
 func (u *Uplink) Silent(address netip.Addr, since time.Duration, due bool) (lost time.Duration, down, wait bool) {
@@ -207,7 +209,9 @@ func (u *Uplink) vouch(address netip.Addr, since time.Duration) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	delete(u.asked, address)
-	u.vouched[address] = u.Timers.Elapsed()
+	if found != busy {
+		u.vouched[address] = u.Timers.Elapsed()
+	}
 }
 
 func (u *Uplink) Outside(target string) bool {
@@ -240,10 +244,8 @@ func (u *Uplink) judge(q question) finding {
 		return reached
 	case known || !slices.ContainsFunc(list, func(w witness) bool { return !w.doubtful }):
 		return cannotTell
-	case u.ask(list):
-		return reached
 	}
-	return silent
+	return u.ask(list, q.after)
 }
 
 func sameMachine(a, b netip.Addr) bool {
@@ -391,20 +393,29 @@ func (u *Uplink) learn(ctx context.Context) {
 	}
 }
 
-func (u *Uplink) ask(list []witness) bool {
+func (u *Uplink) ask(list []witness, after time.Duration) finding {
 	answers := make(chan bool, len(list))
 	over := clock.After(budget)
-	next, pending := 0, 0
+	next, pending, unasked := 0, 0, false
 	start := func() {
-		a := u.attempt(list[next].address)
-		next, pending = next+1, pending+1
+		a := u.attempt(list[next].address, after)
+		next++
+		if a == nil {
+			unasked = true
+			return
+		}
+		pending++
 		go func() {
 			<-a.done
 			answers <- a.ok
 		}()
 	}
 	start()
-	for pending > 0 {
+	for pending > 0 || next < len(list) {
+		if pending == 0 {
+			start()
+			continue
+		}
 		var slow <-chan time.Time
 		if next < len(list) {
 			slow = clock.After(hedge)
@@ -413,7 +424,7 @@ func (u *Uplink) ask(list []witness) bool {
 		case ok := <-answers:
 			pending--
 			if ok {
-				return true
+				return reached
 			}
 			if next < len(list) {
 				start()
@@ -423,19 +434,27 @@ func (u *Uplink) ask(list []witness) bool {
 				start()
 			}
 		case <-over:
-			return false
+			pending, next = 0, len(list)
 		}
 	}
-	return false
+	if unasked {
+		return busy
+	}
+	return silent
 }
 
-func (u *Uplink) attempt(address string) *attempt {
+func (u *Uplink) attempt(address string, after time.Duration) *attempt {
 	now := u.Timers.Elapsed()
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if a := u.tried[address]; a != nil && now-a.at < reuse {
+	if a := u.tried[address]; a != nil && now-a.at < reuse && a.at >= after {
 		return a
 	}
+	u.dials = slices.DeleteFunc(u.dials, func(at time.Duration) bool { return now-at >= reuse })
+	if len(u.dials) >= most {
+		return nil
+	}
+	u.dials = append(u.dials, now)
 	a := &attempt{at: now, done: make(chan struct{})}
 	u.tried[address] = a
 	go func() {
