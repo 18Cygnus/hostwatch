@@ -1498,6 +1498,7 @@ test('FR_ALERT_05 K2_1 a rule that still judges a server keeps its state and nam
   const rules = [
     disk({ id: 'rul_quiet', status: status({ no_data: silent('not_reporting', 'db-1') }) }),
     disk({ id: 'rul_many', status: status({ no_data: silent('not_reporting', 'a', 'b', 'c', 'd', 'e') }) }),
+    disk({ id: 'rul_three', status: status({ no_data: silent('not_reporting', 'a', 'b', 'c') }) }),
     disk({ id: 'rul_down', status: status({ no_data: [...silent('offline', 'db-1'), ...silent('not_reporting', 'web-2', 'web-3')] }) }),
     disk({ id: 'rul_two', status: status({ no_data: silent('offline', 'db-1', 'db-2') }) }),
     disk({ id: 'rul_fill', kind: 'disk_forecast', params: { fills_within_hours: 24, only_above_pct: 50 }, status: status({ no_data: silent('no_value', 'db-1') }) }),
@@ -1511,6 +1512,7 @@ test('FR_ALERT_05 K2_1 a rule that still judges a server keeps its state and nam
   };
   assert.match(await kick('rul_quiet'), /^Quietnever firedNo data from db-1\.$/);
   assert.match(await kick('rul_many'), /No data from a, b and 3 more\.$/);
+  assert.match(await kick('rul_three'), /No data from a, b and 1 more\.$/);
   assert.match(await kick('rul_down'), /^Quietnever firedNo data from web-2 and web-3\. db-1 is offline and already has its own alert\.$/);
   assert.match(await kick('rul_two'), /db-1 and db-2 are offline and already have their own alerts\.$/);
   assert.match(await kick('rul_fill'), /Not enough history yet for db-1\.$/);
@@ -1527,6 +1529,7 @@ test('FR_ALERT_04 K2_2 a pending rule names who is over the line and the time th
     disk({ id: 'rul_check', kind: 'check_failing', params: { fail_count: 3, recover_count: 2 }, status: waiting(['shop', when]) }),
     disk({ id: 'rul_waits', kind: 'check_failing', params: { fail_count: 3, recover_count: 2 }, status: waiting(['shop', null]) }),
     disk({ id: 'rul_cert', kind: 'cert_expiry', params: { days_below: 14 }, status: waiting(['shop', when]) }),
+    disk({ id: 'rul_older', status: status({ state: 'pending' }) }),
   ];
   const a = await open(t, { rules, settings: { timezone: 'Asia/Jakarta' } });
   const said = async (id) => {
@@ -1539,6 +1542,7 @@ test('FR_ALERT_04 K2_2 a pending rule names who is over the line and the time th
   assert.equal(await said('rul_fill'), 'web-1 /data is filling up. Alerts at 20:41 if it stays that way.');
   assert.equal(await said('rul_check'), 'shop is failing. Alerts at 20:41 if it keeps failing.');
   assert.equal(await said('rul_waits'), 'shop is failing. It alerts when the server reports again, if it keeps failing.');
+  assert.equal(await said('rul_older'), 'Over the line. It alerts if it stays there.');
   assert.equal(await said('rul_cert'), 'shop has a certificate about to expire. Alerts at 20:41 if it is not renewed.');
 });
 

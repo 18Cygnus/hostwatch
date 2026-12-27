@@ -41,8 +41,12 @@ func TestFR_ALERT_05_K2_ARuleThatStillJudgesAServerNamesTheSilentOnes(t *testing
 	w.wait(5 * time.Minute)
 	w.says("cpu_busy", "ok ok")
 	b.up = false
+	w.published()
 	w.wait(90 * time.Second)
 	w.says("cpu_busy", "ok ok [db-1 not_reporting]")
+	if events := w.published(); !slices.Equal(events, []string{`rule.state_changed {"rule_id":"` + w.rule("cpu_busy") + `","state":"ok"}`}) {
+		t.Error("the screen is not told once that a server went silent", events)
+	}
 	w.wait(4 * time.Minute)
 	w.want("SELECT count(*) FROM incidents WHERE rule_kind = 'host_offline'", "1")
 	w.says("cpu_busy", "ok ok [db-1 offline]")
@@ -50,6 +54,12 @@ func TestFR_ALERT_05_K2_ARuleThatStillJudgesAServerNamesTheSilentOnes(t *testing
 	a.cpu = 99
 	w.wait(time.Minute)
 	w.says("cpu_busy", "pending ok [db-1 offline]")
+	for _, state := range []string{"firing", "muted", "off"} {
+		s := readmodel.RuleStatus{State: state, Health: "ok"}
+		if w.engine.Describe(w.rule("cpu_busy"), &s); s.State != state {
+			t.Error("a server over the line hides that the rule is", state)
+		}
+	}
 	a.up = false
 	w.wait(5 * time.Minute)
 	w.says("cpu_busy", "ok no_data")
@@ -215,17 +225,20 @@ func TestFR_ALERT_04_K2_APendingDiskIsNamedWithItsMount(t *testing.T) {
 func TestFR_ALERT_07_K2_ACheckThatWaitsForItsServerPromisesNoTime(t *testing.T) {
 	oneGoroutine(t)
 	t.Parallel()
-	w := newWorld(t)
-	w.only("check_failing", "host_offline")
-	h := w.host("web-1")
-	h.up = true
-	c := w.check("shop", "web-1")
-	c.runs = true
-	w.wait(5 * time.Minute)
-	h.up, c.failing = false, true
-	w.wait(90 * time.Second)
-	if got := w.waiting("check_failing"); !slices.Equal(got, []string{"pending", "shop -"}) {
-		t.Error(got)
+	for _, hold := range []int{0, 600} {
+		w := newWorld(t)
+		w.only("check_failing", "host_offline")
+		w.exec("UPDATE alert_rules SET for_seconds = ? WHERE id = ?", hold, w.rule("check_failing"))
+		h := w.host("web-1")
+		h.up = true
+		c := w.check("shop", "web-1")
+		c.runs = true
+		w.wait(5 * time.Minute)
+		h.up, c.failing = false, true
+		w.wait(90 * time.Second)
+		if got := w.waiting("check_failing"); !slices.Equal(got, []string{"pending", "shop -"}) {
+			t.Error(hold, got)
+		}
 	}
 }
 
