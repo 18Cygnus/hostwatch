@@ -74,5 +74,5 @@ function createHub(){
   const request = window.fetch.bind(window);
   const client = createClient({fetch: request, onUnauthenticated: () => STORE.signedOut()});
   return createStore({client, onChange: () => { paintStore(); syncPublic(); }, reload: reloadWhenClosed,
-    connect: handlers => createStream({fetch: request, onUnauthenticated: client.expire, ...handlers})});
+    connect: handlers => createStream({fetch: client.fetch, onUnauthenticated: client.expire, ...handlers})});
 }

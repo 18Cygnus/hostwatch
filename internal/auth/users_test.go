@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -41,16 +42,26 @@ func TestFR_USER_01_03_AC_A2_A4_APermissionThatEndedAfterTheRequestCheckWritesNo
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, viewer := t.Context(), "viewer"
+	viewer := "viewer"
+	asked := func(p Principal, operation string) context.Context {
+		return h.Guard(t.Context(), p, operation, true, client)
+	}
 	writes := map[string]func(Principal) error{
 		"update a user": func(p Principal) error {
-			_, _, err := h.UpdateUser(ctx, p, eve.ID, UserChange{DisplayName: &viewer}, client)
+			_, _, err := h.UpdateUser(asked(p, "updateUser"), p, eve.ID, UserChange{DisplayName: &viewer}, client)
 			return err
 		},
-		"invite":         func(p Principal) error { _, err := h.CreateInvite(ctx, p, "admin", "", 0, client); return err },
-		"revoke invite":  func(p Principal) error { return h.RevokeInvite(ctx, p, made.Invite.ID, client) },
-		"end sessions":   func(p Principal) error { return h.RevokeUserSessions(ctx, p, eve.ID, client) },
-		"revoke a token": func(p Principal) error { return h.RevokeAnyToken(ctx, p, token.Token.ID, client) },
+		"invite": func(p Principal) error {
+			_, err := h.CreateInvite(asked(p, "createInvite"), p, "admin", "", 0, client)
+			return err
+		},
+		"revoke invite": func(p Principal) error { return h.RevokeInvite(asked(p, "revokeInvite"), p, made.Invite.ID, client) },
+		"end sessions": func(p Principal) error {
+			return h.RevokeUserSessions(asked(p, "revokeUserSessions"), p, eve.ID, client)
+		},
+		"revoke a token": func(p Principal) error {
+			return h.RevokeAnyToken(asked(p, "revokeAnyApiToken"), p, token.Token.ID, client)
+		},
 	}
 	const rows = `SELECT (SELECT count(*) || coalesce(sum(revoked_at), '') FROM invites) || '|' || (SELECT group_concat(display_name) FROM users) ||
 		'|' || (SELECT count(*) || coalesce(sum(revoked_at), '') FROM api_tokens)`

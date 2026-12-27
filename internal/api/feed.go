@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -23,7 +24,7 @@ const (
 	ringAge         = 120 * time.Second
 	keepaliveEvery  = 15 * time.Second
 	writeLimit      = 10 * time.Second
-	recheckEvery    = time.Second
+	recheckEvery    = 500 * time.Millisecond
 	streamsPerOwner = 10
 )
 
@@ -168,7 +169,7 @@ func (g *standing) valid(ctx context.Context) bool {
 		return true
 	}
 	valid, err := g.feed.auth.Valid(ctx, g.principal)
-	if g.unknown = err != nil; g.unknown && ctx.Err() == nil {
+	if g.unknown = err != nil; g.unknown && ctx.Err() == nil && !errors.Is(err, auth.ErrReplaced) {
 		g.feed.log.Error("stream closed, its credential could not be checked", "error", err)
 	}
 	g.commits, g.at = commits, now
@@ -206,7 +207,7 @@ func (f *Feed) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if reason != "" {
 		opening = append(opening, resync(cursor, reason)...)
 	}
-	beat := f.timers.After(f.keepalive)
+	beat, recheck := f.timers.After(f.keepalive), f.timers.After(recheckEvery)
 	if !send(opening) {
 		return
 	}
@@ -234,6 +235,8 @@ func (f *Feed) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case <-changed:
+		case <-recheck:
+			recheck = f.timers.After(recheckEvery)
 		case <-beat:
 			if !send([]byte(":keepalive\n\n")) {
 				return

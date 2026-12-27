@@ -27,7 +27,7 @@ func (h hubAPI) testHeartbeat(w http.ResponseWriter, r *http.Request) error {
 	if reentry || err != nil {
 		return refuse(http.StatusConflict, "secret_needs_reentry")
 	}
-	if err := stillValid(h.auth.Valid(ctx, principalOf(r))); err != nil {
+	if err := h.db.Hostwatch.Writer.Check(ctx); err != nil {
 		return err
 	}
 	if quota := h.tests.Take("heartbeat"); !quota.OK {
@@ -35,7 +35,7 @@ func (h hubAPI) testHeartbeat(w http.ResponseWriter, r *http.Request) error {
 		return refusal{Status: http.StatusTooManyRequests, Code: "rate_limited",
 			Detail: "The heartbeat was just tested several times. Wait before the next test."}
 	}
-	detached := context.WithoutCancel(ctx)
+	detached := h.db.Hostwatch.Writer.Unguarded(context.WithoutCancel(ctx))
 	started := h.clock.Now()
 	status, failure := heartbeat.Call(detached, h.guard, string(url))
 	finished := h.clock.Now()

@@ -14,6 +14,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/18cygnus/hostwatch/internal/auth"
 )
 
 const newPw = "a brand new passphrase"
@@ -413,8 +415,8 @@ func TestFR_USER_03_1_A4_ARoleChangeAppliesToTheNextRequestAndToOneStillBeingSen
 		into[patched](t, w.patchUser(t, admin, eve, `{"role":"viewer"}`), 200)
 	}}
 	rec := w.send(s.handler, createGroup.path, viewer, body)
-	if rec.Code != 403 || code(rec) != "forbidden" || w.denials(t) != before+1 {
-		t.Fatal("demoted while the body was sent: ", rec.Code, rec.Body)
+	if rec.Code != 403 || code(rec) != "forbidden" || w.denials(t) != before+1 || strings.Contains(w.logs.String(), "was not written") {
+		t.Fatal("demoted while the body was sent: ", rec.Code, rec.Body, w.logs)
 	}
 }
 
@@ -722,13 +724,17 @@ func TestFR_USER_03_AC_A2_AnEnrollmentTokenIsNotMadeForSomeoneJustSwitchedOff(t 
 		t.Fatal(err)
 	}
 	create := InventoryHandlers(w.db, nil, nil, w.clock, slog.New(slog.DiscardHandler))["createEnrollmentToken"]
-	for _, change := range []string{"UPDATE users SET role = 'viewer' WHERE email = 'ada@example.test'",
-		"UPDATE users SET role = 'admin', disabled_at = 1 WHERE email = 'ada@example.test'"} {
-		w.exec(t, change)
+	for _, c := range []struct {
+		change, problem string
+		status          int
+	}{{"UPDATE users SET role = 'viewer' WHERE email = 'ada@example.test'", "forbidden", 403},
+		{"UPDATE users SET role = 'admin', disabled_at = 1 WHERE email = 'ada@example.test'", "unauthenticated", 401}} {
+		w.exec(t, c.change)
 		req := httptest.NewRequest("POST", "/api/v1/enrollment-tokens", strings.NewReader(`{}`))
 		rec := httptest.NewRecorder()
-		create.ServeHTTP(rec, req.WithContext(context.WithValue(req.Context(), principalKey{}, p)))
-		refusedWith(t, rec, 403, "forbidden")
+		ctx := w.auth.Guard(context.WithValue(req.Context(), principalKey{}, p), p, "createEnrollmentToken", true, auth.Client{})
+		create.ServeHTTP(rec, req.WithContext(ctx))
+		refusedWith(t, rec, c.status, c.problem)
 	}
 	if rows := w.strings(t, "SELECT id FROM enrollment_tokens"); len(rows) != 0 {
 		t.Error(rows)

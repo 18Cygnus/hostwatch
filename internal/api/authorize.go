@@ -49,6 +49,9 @@ func Authorize(s *auth.Service, c clock.Clock, log *slog.Logger) func(http.Respo
 		}
 		if p != nil {
 			r = r.WithContext(context.WithValue(r.Context(), principalKey{}, *p))
+			if problem == nil {
+				r = r.WithContext(s.Guard(r.Context(), *p, rt.OperationID, rt.MinRole == "admin", clientOf(r)))
+			}
 		}
 		principal := principalOf(r).ID()
 		writes := r.Method != http.MethodGet && r.Method != http.MethodHead || rt.Scope == "write"
@@ -119,7 +122,7 @@ func check(w http.ResponseWriter, r *http.Request, s *auth.Service, rt Route) (*
 			secret = ""
 		}
 		if p, err = s.Token(r.Context(), secret); err != nil {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="hostwatch"`)
+			challenge(w)
 			return refused(unauthenticated, err)
 		}
 	}
@@ -134,6 +137,8 @@ func check(w http.ResponseWriter, r *http.Request, s *auth.Service, rt Route) (*
 	}
 	return &p, nil, nil
 }
+
+func challenge(w http.ResponseWriter) { w.Header().Set("WWW-Authenticate", `Bearer realm="hostwatch"`) }
 
 func refused(problem *httpx.Problem, err error) (*auth.Principal, *httpx.Problem, error) {
 	if errors.Is(err, auth.ErrUnauthenticated) {

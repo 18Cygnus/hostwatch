@@ -97,10 +97,8 @@ func (s *Service) login(ctx context.Context, email, password string, oldSecrets 
 		if current.PasswordHash != u.PasswordHash || !current.DisabledAt.IsZero() {
 			return ErrInvalidCredentials
 		}
-		for _, old := range oldSecrets {
-			if err := storeconfig.RevokeSessionByHash(ctx, tx, digest(old), "logout", now); err != nil {
-				return err
-			}
+		if err := endSessions(ctx, tx, oldSecrets, now); err != nil {
+			return err
 		}
 		if issued, err = s.startSession(ctx, tx, current, hash, c, now); err != nil {
 			return err
@@ -111,6 +109,15 @@ func (s *Service) login(ctx context.Context, email, password string, oldSecrets 
 		return Issued{}, err
 	}
 	return issued, nil
+}
+
+func endSessions(ctx context.Context, tx *sqlitex.Tx, secrets []string, now time.Time) error {
+	for _, secret := range secrets {
+		if err := storeconfig.RevokeSessionByHash(ctx, tx, digest(secret), "logout", now); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) startSession(ctx context.Context, tx *sqlitex.Tx, u storeconfig.User, hash string, c Client, now time.Time) (Issued, error) {

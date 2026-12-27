@@ -277,7 +277,7 @@ func TestFR_AUTH_03_S1_09_PasswordChangeFromASessionRevokedMidwayChangesNothing(
 	u := h.addUser(t, "ada@example.test", "admin", password)
 	p := h.principal(t, "ada@example.test")
 	afterVerify(t, func() { h.exec(t, "UPDATE sessions SET revoked_at = 1, revoked_reason = 'admin'") })
-	if _, _, err := h.ChangePassword(t.Context(), p, password, otherPw, client); !errors.Is(err, ErrUnauthenticated) {
+	if _, _, err := h.ChangePassword(h.Guard(t.Context(), p, "changeMyPassword", false, client), p, password, otherPw, client); !errors.Is(err, ErrUnauthenticated) {
 		t.Fatal(err)
 	}
 	if got := h.strings(t, "SELECT password_hash FROM users")[0]; got != u.PasswordHash {
@@ -437,7 +437,7 @@ func TestFR_AUTH_07_S1_09_NoTokenAfterTheSessionUserOrRoleWentAway(t *testing.T)
 			h.addUser(t, "root@example.test", "admin", password)
 			p := h.principal(t, "ada@example.test")
 			h.exec(t, c.change)
-			if _, secret, err := h.CreateToken(t.Context(), p, "late", "write", 0, client); !errors.Is(err, c.want) || secret != "" {
+			if _, secret, err := h.CreateToken(h.Guard(t.Context(), p, "createMyToken", false, client), p, "late", "write", 0, client); !errors.Is(err, c.want) || secret != "" {
 				t.Fatal(err)
 			}
 			if rows := h.strings(t, "SELECT id FROM api_tokens"); len(rows) != 0 {
@@ -516,7 +516,7 @@ func TestFR_AUTH_03_S1_09_UserDisabledDuringAPasswordChangeChangesNothing(t *tes
 	u := h.addUser(t, "ada@example.test", "viewer", password)
 	p := h.principal(t, "ada@example.test")
 	afterVerify(t, func() { h.exec(t, "UPDATE users SET disabled_at = 1") })
-	if _, _, err := h.ChangePassword(t.Context(), p, password, otherPw, client); !errors.Is(err, ErrUnauthenticated) {
+	if _, _, err := h.ChangePassword(h.Guard(t.Context(), p, "changeMyPassword", false, client), p, password, otherPw, client); !errors.Is(err, ErrUnauthenticated) {
 		t.Fatal(err)
 	}
 	if h.strings(t, "SELECT password_hash FROM users")[0] != u.PasswordHash {

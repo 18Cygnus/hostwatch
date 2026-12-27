@@ -66,7 +66,7 @@ func (s *Service) CreateToken(ctx context.Context, p Principal, name, scope stri
 		token.ExpiresAt = now.Add(ttl)
 	}
 	err := s.db.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
-		_, user, err := s.live(ctx, tx, p.Session.TokenHash)
+		user, err := storeconfig.UserByID(ctx, tx, p.User.ID)
 		if err != nil {
 			return err
 		}

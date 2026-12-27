@@ -77,7 +77,7 @@ func newBackupWorld(t *testing.T) *backupWorld {
 	<-timers.ready
 	t.Cleanup(func() { cancel(); <-done })
 	handlers := AccountHandlers(w.auth, w.clock, log)
-	maps.Copy(handlers, BackupHandlers(w.db, w.auth, w.backups, w.key, testkit.Guard(), w.config, func(string) (string, bool) { return "", false }, publish, w.clock, log))
+	maps.Copy(handlers, BackupHandlers(w.db, w.backups, w.key, testkit.Guard(), w.config, func(string) (string, bool) { return "", false }, publish, w.clock, log))
 	w.handler = w.serve(log, handlers)
 	w.admin, w.viewer = w.people(t)
 	return w
@@ -720,7 +720,7 @@ func TestFR_BACKUP_01_4_AC_SEC_20_B1_08_WhereTheBackupsMayGo(t *testing.T) {
 	w.config = config
 	log := slog.New(slog.DiscardHandler)
 	handlers := AccountHandlers(w.auth, w.clock, log)
-	maps.Copy(handlers, BackupHandlers(w.db, w.auth, w.backups, w.key, testkit.Guard(), config, func(string) (string, bool) { return filepath.Join(root, "keys", "master"), true },
+	maps.Copy(handlers, BackupHandlers(w.db, w.backups, w.key, testkit.Guard(), config, func(string) (string, bool) { return filepath.Join(root, "keys", "master"), true },
 		func(string, any) {}, w.clock, log))
 	w.handler = w.serve(log, handlers)
 	for _, dir := range []string{config + "/inside", filepath.Join(root, "keys"), filepath.Join(root, "good"), filepath.Join(w.dbDir, "relative")} {

@@ -334,6 +334,9 @@ func (v checksAPI) run(w http.ResponseWriter, r *http.Request) error {
 	if _, err := storeconfig.CheckByID(r.Context(), v.db.Hostwatch.Reader, id); err != nil {
 		return err
 	}
+	if err := v.db.Hostwatch.Writer.Check(r.Context()); err != nil {
+		return err
+	}
 	if quota := v.perTarget.Take(id); !quota.OK {
 		quota.SetHeaders(w.Header())
 		return refuse(http.StatusTooManyRequests, "rate_limited")
@@ -349,7 +352,7 @@ func (v checksAPI) run(w http.ResponseWriter, r *http.Request) error {
 	case err != nil && !errors.Is(err, uptime.ICMPNotPermitted) && !errors.Is(err, uptime.HubOffline):
 		return err
 	}
-	ctx := context.WithoutCancel(r.Context())
+	ctx := v.db.Hostwatch.Writer.Unguarded(context.WithoutCancel(r.Context()))
 	if auditErr := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
 		return audited(tx, r, now, "check.run", "check", id, nil)
 	}); auditErr != nil {

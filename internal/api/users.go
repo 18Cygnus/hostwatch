@@ -250,7 +250,7 @@ func (a account) acceptInvite(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	issued, err := a.auth.Accept(r.Context(), auth.Acceptance{Token: in.Token, Email: email, DisplayName: in.DisplayName,
-		Password: in.Password}, clientOf(r))
+		Password: in.Password, OldSecrets: sessionSecrets(r)}, clientOf(r))
 	if err != nil {
 		return err
 	}
