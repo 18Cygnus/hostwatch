@@ -11,6 +11,7 @@ const REPAINT_MS = 10000;
 const GATHER_MS = 200;
 const HIDDEN_MS = 60000;
 const SILENCE_MS = 1000;
+const CROWDED_MS = 2000;
 const SEEN_MAX = 20;
 const MUTES_MS = 15000;
 
@@ -81,6 +82,8 @@ function createStore({client, connect, onChange, reload}) {
   let streamed = false;
   /** @type {(() => void) | undefined} */
   let greeted;
+  /** @type {(() => void) | undefined} */
+  let served;
   let catching = false, resynced = false;
   let reachable = true, polledAt = 0, askedAt = 0, mutedAt = 0, muteRead = 0, paintedAt = 0, heardAt = 0, tickedAt = Date.now(), session = 0, applied = 0, again = false;
   /** @type {Promise<unknown> | null} */
@@ -186,7 +189,7 @@ function createStore({client, connect, onChange, reload}) {
 
   async function snapshot() {
     const mine = session, written = writes, parts = new Set(wanted);
-    const read = (/** @type {string} */ part, /** @type {() => Promise<any>} */ ask, /** @type {any} */ had) => parts.has(part) ? ask() : had;
+    const read = (/** @type {string} */ part, /** @type {() => Promise<any>} */ ask, /** @type {any} */ had) => parts.has(part) ? ask().finally(() => served?.()) : had;
     wanted.clear();
     askedAt = Date.now();
     buffered = [];
@@ -286,6 +289,14 @@ function createStore({client, connect, onChange, reload}) {
     let opened = false;
     if (state.me) {
       if (!parked && state.phase === 'loading') opened = !!await greeting();
+      if (mine !== session) return;
+      if (opened) {
+        const crowded = setTimeout(() => {
+          stream.stop();
+          opened = streamed = false;
+        }, CROWDED_MS);
+        served = () => clearTimeout(crowded);
+      }
       await refresh(EVERYTHING.filter((part) => part !== 'me'));
       await firstMutes;
     }
@@ -297,8 +308,10 @@ function createStore({client, connect, onChange, reload}) {
       clearTimeout(opening);
       pull([]);
     });
-    if (!state.hub) stream.stop();
-    else if (!parked) {
+    if (!state.hub) {
+      stream.stop();
+      streamed = false;
+    } else if (!parked) {
       if (!opened) stream.open();
       if (!streamed) expectData();
     }

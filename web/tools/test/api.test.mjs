@@ -368,6 +368,8 @@ function store(t, hub = {}) {
         seen.signals.push(signal);
         return hub.screen(path);
       }
+      if (path !== '/hub/settings') await hub.crowded;
+      await hub.slow;
       if (hub.fail) throw new (run('ApiError'))('internal', 'boom', { status: 500 });
       if (path.startsWith('/hub/status')) return { now: new Date().toISOString(), version: hub.version ?? '1' };
       return path.startsWith('/hub/settings') ? {} : { items: [] };
@@ -524,6 +526,65 @@ test('FR_HUB_07 ARY108 a hub that restarted greets and asks to resync, and every
   seen.stream.onFrame({ event: 'resync', data: '{"reason":"server_restart"}', id: '9' });
   await settle();
   assert.deepEqual({ hub: asked(seen, '/hub/status') - before.hub, mutes: asked(seen, '/silences?limit=200') - before.mutes, screen: asked(seen, '/screen/a') - before.screen }, { hub: 1, mutes: 1, screen: 1 });
+  seen.stream.onFrame({ event: 'hello', data: '{}', id: '9' });
+  await settle();
+  assert.deepEqual([asked(seen, '/hub/status') - before.hub, asked(seen, '/silences?limit=200') - before.mutes], [2, 1], 'mutes read a moment ago are not read for a plain hello');
+});
+
+test('FR_HUB_07 ARY108 a session that ends before the stream greets leaves the sign-in page alone', async (t) => {
+  const { made, seen, tick } = store(t);
+  seen.opens = 1;
+  const loading = made.load();
+  await settle();
+  await made.signedOut();
+  const before = seen.paths.length;
+  await tick(1000);
+  await loading;
+  await settle();
+  assert.deepEqual([seen.paths.slice(before), made.state.answered, made.state.phase], [[], false, 'signedOut']);
+});
+
+test('FR_UI_03 U5_9 ARY108 a stream that greeted a load that failed does not make the next one Live', async (t) => {
+  const hub = { fail: true };
+  const { made, seen, tick } = store(t, hub);
+  await made.load();
+  assert.equal(made.state.phase, 'failed');
+  hub.fail = false;
+  await tick(5000);
+  assert.deepEqual([made.state.phase, made.state.connection, seen.opens], ['ready', 'loading', 2]);
+  seen.stream.onBeat();
+  await tick(1000);
+  assert.equal(made.state.connection, 'live');
+});
+
+test('FR_HUB_07 O3 ARY108 a browser with no connection left for the data gives up the stream until the data is in', async (t) => {
+  let free;
+  const hub = {};
+  const { made, seen, tick } = store(t, hub);
+  hub.slow = new Promise((resolve) => { free = resolve; });
+  const loading = made.load();
+  await settle();
+  assert.equal(asked(seen, '/hub/status'), 1);
+  await tick(1999);
+  assert.deepEqual([seen.opens, seen.stops], [1, 0]);
+  await tick(1);
+  assert.deepEqual([seen.opens, seen.stops], [1, 1]);
+  free();
+  await loading;
+  assert.deepEqual([made.state.phase, made.state.connection, seen.opens], ['ready', 'loading', 2]);
+});
+
+test('FR_HUB_07 ARY108 a slow hub that has answered one part keeps the stream', async (t) => {
+  let free;
+  const hub = {};
+  const { made, seen, tick } = store(t, hub);
+  hub.crowded = new Promise((resolve) => { free = resolve; });
+  const loading = made.load();
+  await settle();
+  await tick(5000);
+  free();
+  await loading;
+  assert.deepEqual([made.state.phase, seen.opens, seen.stops], ['ready', 1, 0]);
 });
 
 test('FR_UI_02 a new hello brings the current user and role', async (t) => {
