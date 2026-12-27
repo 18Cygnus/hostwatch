@@ -651,3 +651,26 @@ test('FR_UI_01 U8c somebody else signing in reloads at once, keeping nothing and
   assert.equal(a.leaving(), false);
   assert.deepEqual(kept(a), {});
 });
+
+const later = () => {
+  let answer;
+  const reply = new Promise((done) => { answer = done; });
+  return { reply, answer };
+};
+
+test('FR_AUTH_07 U8c_1 a slow revoke leaves alone the token that is shown meanwhile', async (t) => {
+  const { reply, answer } = later();
+  const a = await open(t, { tokens: [token(1)], setup: (hub) => { hub.routes['DELETE /api/v1/me/tokens/tok_1'] = () => reply; } });
+  await pressIn(a, 'ac-tokens', 'script 1');
+  await a.press('#pp-yes');
+  await a.press('#m-x');
+  await until(() => a.$('#modal-scrim').hidden, 'closed');
+  await a.press('#ac-tokens [data-act=tokennew]');
+  a.type('#tk-name', 'fresh');
+  await a.submit('#modal-scrim form');
+  await until(() => a.$('#pp-secret'), 'the secret');
+  answer(new Response(null, { status: 204 }));
+  await until(() => /Token revoked/.test(a.toasts()), 'said');
+  await pause(200);
+  assert.equal(a.text('#pp-secret'), 'hwt_TESTSECRET1');
+});

@@ -134,7 +134,7 @@ function confirmStep(ui, {say, label, mine, calm, back, run}){
   ui.$('#pp-yes').onclick = async e => {
     const button = e.currentTarget;
     button.disabled = true;
-    try { await run(); }
+    try { await run(); if (ui.alive()) closeModal(); }
     catch (error) { showError(error); if (ui.alive()) back(); }
   };
 }
@@ -143,7 +143,6 @@ function askToRevoke({title, say, label, mine, path, done}){
   if (mine) ui.body.dataset.own = '';
   confirmStep(ui, {say, label, mine, back: closeModal, run: async () => {
     await STORE.send('DELETE', path);
-    closeModal();
     toast(done);
   }});
 }
@@ -282,11 +281,9 @@ async function applyAccess(facts, action){
   } else {
     const {revoked_invites: invites = 0, revoked_enrollment_tokens: commands = 0, revoked_api_tokens: tokens = 0} = await STORE.send('PATCH', path, action.change);
     const gone = [invites && several(invites, 'invite link'), commands && several(commands, 'Add host command'), tokens && several(tokens, 'API token')].filter(Boolean);
-    closeModal();
     if (self && action.change.role === 'viewer') go('#/settings/account');
     return toast(`Saved.${gone.length ? ` Revoked: ${gone.join(', ')}.` : ''}`, {duration: gone.length ? 8000 : 3600});
   }
-  closeModal();
   toast(`${user.display_name} is signed out.`);
 }
 function openPerson(id){
