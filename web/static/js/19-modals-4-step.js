@@ -41,7 +41,7 @@ function closeModal({instant = false, focus = null} = {}){
 }
 const closeForNavigation = () => { if (modalOpen() && !document.getElementById('modal-scrim').dataset.hold) closeModal({instant: true}); };
 function trapTab(e, root = document.querySelector('#modal-scrim .modal')){
-  const f = [...root.querySelectorAll(':is(button,input,textarea,summary,[tabindex]):not([tabindex="-1"]):not(:disabled)')].filter(x => x.offsetParent);
+  const f = [...root.querySelectorAll(':is(a[href],button,input,select,textarea,summary,[tabindex]):not([tabindex="-1"]):not(:disabled)')].filter(x => x.offsetParent);
   if (!f.length) return;
   const i = f.indexOf(document.activeElement);
   if (e.shiftKey ? i <= 0 : i === f.length - 1 || i < 0){ e.preventDefault(); (e.shiftKey ? f.at(-1) : f[0]).focus(); }
@@ -304,7 +304,7 @@ function openRuleEditor(existing, preset, draft = false){
     const id = slugId(name, rById, 'rule');
     RULES.push(draft ? {...existing, id, name, urg: f.urg, todo, ...fields} : {id, name, urg: f.urg, on: true, last: 'Never', fires: [], mins: 1, todo: todo || 'Inspect host metrics and recent logs.', ...fields});
     saveAlerts();
-    closeModal({focus: `.arow[data-arg="${CSS.escape(id)}"]`}); AL.tab = 'rules'; AL.filter = 'all'; go('#/alerts/' + id); toast(`Created rule "${name}"`);
+    closeModal({focus: `.a-nm[data-arg="${CSS.escape(id)}"]`}); AL.tab = 'rules'; AL.filter = 'all'; go('#/alerts/' + id); toast(`Created rule "${name}"`);
   };
   validate(); updateGuards(s);
 }

@@ -11,7 +11,7 @@ function closeDrawer(){
   if (history.state?.drawer) return history.back();
   const sp = document.querySelector('.usplit'); U.drawer = false; if (!sp) return;
   const instant = lastInput === 'key' || reduced() || ROOT.classList.contains('still');
-  const back = !sp.querySelector('.udet')?.contains(document.activeElement) && document.activeElement !== document.body ? null : sp.querySelector('.urow[aria-current=true], .arow[aria-current=true]');
+  const back = !sp.querySelector('.udet')?.contains(document.activeElement) && document.activeElement !== document.body ? null : sp.querySelector('.urow[aria-current=true], .a-nm[aria-current=true]');
   sp.classList.toggle('instant', instant); sp.removeAttribute('data-open');
   back?.focus({preventScroll: true});   // focus was in the drawer: it returns to the row that opened it
 }

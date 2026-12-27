@@ -38,10 +38,11 @@ function firstSteps(){
   const steps = STEPS.filter(s => !PENDING.has(s.need)), done = steps.filter(s => s.done(ONBOARDING)).length, all = done === steps.length;
   stepsSeen ||= !all;
   if (!stepsSeen) return '';
-  return html`<section class="card panel steps" aria-label="First steps"><div class="hc-head"><h3>${all ? 'All set' : 'First steps'}</h3><span class="mu">${done} of ${steps.length} done</span></div>
+  return html`<section class="card panel steps" aria-label="First steps"><div class="hc-head"><h3 aria-level="2">${all ? 'All set' : 'First steps'}</h3><span class="mu">${done} of ${steps.length} done</span></div>
     ${steps.map(s => html`<div class="step-row"><span class="si" aria-hidden="true">${s.done(ONBOARDING) ? I.check : ''}</span><div><b>${s.title}</b><span class="mu">${s.sub}</span></div>${s.done(ONBOARDING) ? html`<span class="mu">Done</span>` : html`<button class="ghost btn" data-act="${s.act}" data-arg="${s.arg ?? ''}">${s.label}</button>`}</div>`)}
     <div class="step-foot"><span class="mu">Steps tick themselves when done.</span><button class="chart-act btn" data-act="dismisssteps">${all ? 'Close list' : 'Hide this list'}</button></div></section>`;
 }
+const IDLE = html`disabled role="presentation" style="cursor:default"`;
 function renderOverview(){
   const {rows, moved} = orderedHosts();
   const {avg, egress} = fleetKpi(rows), [sent, sentUnit] = egress == null ? ['—', ''] : rate(egress);
@@ -64,7 +65,7 @@ function renderOverview(){
   return html`
     <div class="strip">${stats.map(s => html`<div class="stat"><div class="l">${s[3] ? ICON[s[3]] : ''}${s[0]}</div><div class="v mono ${s[3] && s[1] ? s[3] : ''}"><span class="dr" ${s[4] ? html`data-live="${s[4]}"` : ''}>${s[1]}</span>${s[2] ? html`<small>${s[2]}</small>` : ''}</div></div>`)}</div>
     ${mutesLineHTML()}${steps}<div class="tablewrap"><table class="grid"><caption class="sr">${caption}</caption>
-      <thead><tr>${col('name','Host', '', sortAt ? html`<button class="sort-at" data-act="resort" title="Row order is from ${sortAt}${readOnly() ? ', the cached snapshot' : ''}, so rows don't move while values update. Click to sort again with current values."><span class="sa-w">sorted </span>at <span class="mono">${sortAt}</span></button>` : '')}${col('group','Group')}<th><button tabindex="-1">Region</button></th>${col('cpu','CPU',1)}${col('mem','Memory',1)}${col('disk','Disk',1)}${col('load','Load 15m',1)}${col('net','Net',1)}<th class="r"><button tabindex="-1">Uptime</button></th><th><button tabindex="-1">CPU · 24h</button></th></tr></thead>
+      <thead><tr>${col('name','Host', '', sortAt ? html`<button class="sort-at" data-act="resort" title="Row order is from ${sortAt}${readOnly() ? ', the cached snapshot' : ''}, so rows don't move while values update. Click to sort again with current values."><span class="sa-w">sorted </span>at <span class="mono">${sortAt}</span></button>` : '')}${col('group','Group')}<th><button ${IDLE}>Region</button></th>${col('cpu','CPU',1)}${col('mem','Memory',1)}${col('disk','Disk',1)}${col('load','Load 15m',1)}${col('net','Net',1)}<th class="r"><button ${IDLE}>Uptime</button></th><th><button ${IDLE}>CPU · 24h</button></th></tr></thead>
       <tbody>${rows.map(h => html`<tr class="row ${h.id === HOVER ? 'is-hover' : ''}" data-act="open" data-arg="${h.id}" tabindex="-1">
         <td><span class="hn">${sicon(h.status)}<span class="hn-t" title="${h.name}">${shortHost(h.name)}</span>${hostMark(h.id)}</span></td>
         <td class="mu"><span class="cl" title="${h.group}">${h.group}</span></td><td class="mu"><span class="cl" title="${h.city ?? h.region}">${h.city ?? h.region.split(' · ')[0]}</span></td>

@@ -183,7 +183,7 @@ test('FR_UI_01 O_5 host detail holds no sample text, no restart and nothing that
   const { hub, app } = await openHost(t, { events });
   await until(() => app.view().includes('web-1 is back'), 'the events');
   assert.match(calls(hub, 'GET /api/v1/events').at(-1).search, /host_id=hst_web-1&since=/);
-  assert.match(app.view(), /hostwatch does not collect processes/);
+  assert.match(app.view(), /Needs the process collector/);
   assert.doesNotMatch(app.view(), /13:55|WIB|a day · full|All checks passing|Restart|Alert at/);
   assert.equal($(app, '[data-act=restartpop]'), null);
   assert.match(app.view(), /No external uptime checks attached to this host yet/);

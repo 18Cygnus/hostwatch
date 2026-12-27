@@ -67,7 +67,7 @@ function toast(msg, {action, onAction, duration = 3600} = {}){
   toastCtl.add(c); c.arm();
 }
 
-let paneHost = null, rowSeen = '';
+let paneHost = null, rowSeen = '', placeSeen = '';
 /* A selector to focus after the next render, when the element that had focus was rebuilt by it (focus after Save, B22). */
 let pendingFocus = null;
 /* render() rebuilds #side, #top, #mnav and #view. Whatever had focus there gets it back on its new copy, found by a
@@ -94,14 +94,14 @@ addEventListener('blur', letGo);
 function render(){
   owed = !!held; if (owed) return;
   pageShown();
-  const prevPills = snapPills(), prevFocus = focusSnap();
+  const prevPills = snapPills(), prevFocus = focusSnap(), hadFocus = !!document.activeElement?.closest?.('#side, #top, #mnav, #view');
   const paneKey = e => e.classList[0] + (e.dataset.rule ?? e.dataset.of ?? '');
   const panes = new Map([...document.querySelectorAll(paneHost === S.host ? '#view :is(.hlist, .detail, .ulist, .udet, .a-page, .ilist, .story)' : '#view :is(.hlist, .ilist, .story)')].map(e => [paneKey(e), e.scrollTop]));
   paneHost = S.host;
   const holdStill = !DEMO && S.route === 'incidents' && holdRows();
   renderSide(); renderTop(); renderMobileNav(); syncStatusBar(); syncBanner();
   if (STORE) syncBanners();
-  const v = document.getElementById('view'), skeleton = LIVE.state === 'loading' && STORE?.state.phase !== 'ready';
+  const v = document.getElementById('view'), skeleton = LIVE.state === 'loading' && STORE?.state.phase !== 'ready' && !later(S.route);
   const prevCharts = snapMorph(v);
   v.classList.toggle('is-stale', LIVE.state === 'stale');
   v.classList.toggle('is-offline', LIVE.state === 'offline');
@@ -127,7 +127,7 @@ function render(){
   if (holdStill) holdStill();
   if (![...v.querySelectorAll('h1')].some(h => h.offsetParent)) addHTML(v, 'afterbegin', html`<h1 class="sr">${sec}</h1>`);
   liveEls = null; renderedSig = dataSig();
-  if (!skeleton && S.route === 'logs'){ logsAfterRender(v); syncLiveWidth(); }
+  if (!skeleton && S.route === 'logs' && DEMO){ logsAfterRender(v); syncLiveWidth(); }
   if (!skeleton && S.route === 'alerts') syncQuietWidth();
   if (!skeleton){ playMorph(prevCharts, v); playEntrance(v); }
   enterSplit &&= !!S.host && STORE?.state.screen?.data === undefined; enterInc = false; enterUp = false; enterLogs = false; enterAl = false; iconSwap = false;
@@ -137,6 +137,9 @@ function render(){
   rowSeen = row;
   if (pendingFocus){ const el = document.querySelector(pendingFocus); pendingFocus = null; if (el && document.activeElement === document.body) el.focus({preventScroll: true}); }
   focusRestore(prevFocus);
+  const place = [S.route, S.host, S.section, mIncOpen && S.inc].join();
+  if (place !== placeSeen && hadFocus && document.activeElement === document.body) v.focus({preventScroll: true});
+  placeSeen = place;
   watchRows(v); syncRove(v); syncReadOnly(); placeBanner(); placeToasts();
   AL.menu &&= !!v.querySelector('.amute-wrap');
 }

@@ -49,11 +49,12 @@ function setFly(open){
 }
 document.addEventListener('pointerdown', e => { if (flyOpen() && !fly.contains(e.target) && !e.target.closest('.scope-btn')) setFly(false); });
 
-const tipEl = document.createElement('div'); tipEl.className = 'tip'; tipEl.setAttribute('role', 'tooltip'); document.body.append(tipEl);
+const tipEl = document.createElement('div'); tipEl.className = 'tip'; document.body.append(tipEl);
 let tipTimer = 0, tipShownAt = 0, tipFor = null;
 function showTip(el){
   const r = el.getBoundingClientRect(), sub = el.dataset.tipSub;
   tipEl.textContent = '';  // text, never markup: names come from data
+  tipEl.setAttribute('role', 'tooltip');
   const main = document.createElement('span'); main.textContent = el.dataset.tip; if (el.hasAttribute('data-tip-mono')) main.className = 'mono'; tipEl.append(main);
   if (sub){ const sm = document.createElement('small'); sm.textContent = sub; tipEl.append(sm); }
   tipEl.dataset.pos = el.dataset.tipPos || 'right';   // scale from the side that points at the anchor
@@ -73,4 +74,13 @@ document.addEventListener('pointerover', e => {
 document.addEventListener('focusin', e => { const t = tipTarget(e.target); if (t && e.target.matches(':focus-visible')) showTip(t); });
 document.addEventListener('focusout', () => hideTip());
 document.addEventListener('pointerdown', () => { clearTimeout(tipTimer); if (tipFor) hideTip(); }, true);
+document.addEventListener('click', e => { const point = e.target.closest?.('.tips i'); if (point) showTip(point); });
+document.addEventListener('keydown', e => {
+  const chart = e.target.closest?.('.chart-card svg[tabindex]'), step = {ArrowLeft: -1, ArrowRight: 1}[e.key];
+  if (!chart || !step) return;
+  const points = [...chart.parentElement.querySelectorAll('.tips i')], at = points.indexOf(tipFor);
+  if (!points.length) return;
+  e.preventDefault();
+  showTip(points[at < 0 ? points.length - 1 : Math.max(0, Math.min(points.length - 1, at + step))]);
+});
 

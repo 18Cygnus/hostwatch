@@ -1,0 +1,312 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { release, until } from './harness.mjs';
+import { at, fakeHub, host, rule } from './fakehub.mjs';
+
+async function open(t, { rules = [], silences = [], setup, ...more } = {}, hash = '#/overview') {
+  const hub = fakeHub(more);
+  Object.assign(hub, { rules, silences });
+  setup?.(hub);
+  const app = await release(t, hub);
+  app.window.Date = Date;
+  Object.defineProperty(app.window.HTMLElement.prototype, 'offsetParent', { get() { return this.closest('[hidden]') ? null : app.document.body; }, configurable: true });
+  const $ = (selector) => app.document.querySelector(selector);
+  const all = (selector) => [...app.document.querySelectorAll(selector)];
+  const clean = (element) => element?.textContent.replace(/\s+/g, ' ').trim() ?? '';
+  const text = (selector) => clean($(selector));
+  const texts = (selector) => all(selector).map(clean);
+  const key = (name, more = {}, on = app.document.activeElement) => {
+    const event = new app.window.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...more });
+    on.dispatchEvent(event);
+    return event;
+  };
+  const point = (element) => {
+    element.dispatchEvent(new app.window.Event('pointerdown', { bubbles: true }));
+    element.click();
+  };
+  const enter = async (selector) => {
+    await until(() => $(selector), selector);
+    $(selector).focus();
+    assert.equal(app.document.activeElement, $(selector), `${selector} takes focus`);
+    const event = key('Enter');
+    if (!event.defaultPrevented && $(selector)?.tagName === 'BUTTON') $(selector).click();
+    await app.settle();
+  };
+  const palette = async (query) => {
+    app.run('if (!cmdkOpen()) openCmdk()');
+    const input = $('#cmdk-q');
+    input.value = query;
+    input.dispatchEvent(new app.window.Event('input', { bubbles: true }));
+    await app.settle();
+    return all('#cmdk-list .cmdk-r');
+  };
+  const found = async (query) => (await palette(query)).map((row) => clean(row.querySelector('.cm-t')));
+  await until(() => $('tr.row, .empty-page'), 'the overview');
+  if (hash !== '#/overview') await app.go(hash);
+  return { hub, app, $, all, text, texts, key, point, enter, palette, found };
+}
+
+const later = 'Logs are not here yet. They come in a later version.';
+
+test('FR_UI_01 FR_UI_11 U9_B1 Logs is in the sidebar and the More sheet as something that comes later', async (t) => {
+  for (const role of ['admin', 'viewer']) {
+    const a = await open(t, { role });
+    const item = () => a.$('#side [data-arg=logs]');
+    assert.equal(a.text('#side [data-arg=logs]'), 'LogsSoon', role);
+    assert.equal(item().getAttribute('aria-label'), 'Logs, soon');
+    a.app.run('openMobileSheet()');
+    assert.equal(a.text('[data-ms-nav=logs]'), 'Logs Soon', role);
+    a.app.run('closeMobileSheet({instant: true}); ROOT.dataset.side = "collapsed"; renderSide()');
+    assert.equal(a.text('#side [data-arg=logs]'), 'Logs');
+    assert.equal(item().dataset.tipSub, 'Soon');
+    a.app.run('delete ROOT.dataset.side');
+  }
+});
+
+test('FR_UI_01 FR_UI_11 U9_B1 the Logs page is one sentence, loads nothing and offers no control', async (t) => {
+  const a = await open(t);
+  const before = a.hub.calls.length;
+  a.$('#side [data-arg=logs]').click();
+  await until(() => a.app.window.location.hash === '#/logs' && a.text('#view').includes(later), 'the page');
+  assert.match(a.text('#view'), /Soon/);
+  assert.equal(a.all('#view :is(button, a, input, select, textarea, [tabindex])').length, 0);
+  assert.equal(a.text('#top .crumb'), 'Logs');
+  assert.equal(a.$('#top :is([data-act=llive], [data-act=lrange])'), null);
+  assert.equal(a.app.document.title, 'Logs · hostwatch');
+  assert.equal(a.$('#side [data-arg=logs]').getAttribute('aria-current'), 'page');
+  assert.equal(a.key('/', {}, a.app.document.body).defaultPrevented, false);
+  assert.deepEqual(a.hub.calls.slice(before).filter((c) => /log(?!in|out)/i.test(c.key)), []);
+});
+
+test('FR_UI_07 U9_B1 the palette lists Logs as coming later and does not open it', async (t) => {
+  const a = await open(t);
+  const [first] = await a.palette('logs');
+  assert.match(first.textContent, /Go to Logs.*Coming later/);
+  assert.equal(first.getAttribute('aria-disabled'), 'true');
+  a.key('Enter', {}, a.$('#cmdk-q'));
+  await a.app.settle();
+  assert.equal(a.app.window.location.hash, '');
+  assert.equal(a.$('#cmdk-scrim').hidden, false);
+});
+
+test('FR_UI_07 U9_B2 the palette finds every settings page and alert tab by the words people use', async (t) => {
+  const a = await open(t);
+  for (const [query, title] of [['account', 'Settings: Account'], ['users', 'Settings: Users'], ['invite', 'Settings: Users'], ['token', 'Settings: Account'], ['password', 'Settings: Account'], ['hub', 'Settings: Hub'], ['time zone', 'Settings: Hub'], ['appearance', 'Settings: Appearance'], ['s3', 'Go to Backups'], ['channels', 'Alert rules: Channels'], ['ntfy', 'Alert rules: Channels'], ['maintenance', 'Alert rules: Maintenance']]) {
+    assert.equal((await a.found(query))[0], title, query);
+  }
+  assert.equal((await a.found('backups')).filter((title) => /Backups/.test(title)).length, 1);
+  await a.palette('channels');
+  a.key('Enter', {}, a.$('#cmdk-q'));
+  await until(() => a.$('[data-act=atab][data-arg=channels][aria-pressed=true]'), 'the channels tab');
+  await a.palette('maintenance');
+  a.key('Enter', {}, a.$('#cmdk-q'));
+  await until(() => a.$('[data-act=atab][data-arg=maintenance][aria-pressed=true]'), 'the maintenance tab from the alerts page');
+  await a.palette('users');
+  a.key('Enter', {}, a.$('#cmdk-q'));
+  await until(() => a.app.window.location.hash === '#/settings/users', 'users');
+});
+
+test('FR_UI_02 U9_B2 a viewer is offered only the settings a viewer has', async (t) => {
+  const a = await open(t, { role: 'viewer' });
+  assert.equal((await a.found('account'))[0], 'Settings: Account');
+  assert.equal((await a.found('channels'))[0], 'Alert rules: Channels');
+  for (const query of ['users', 'invite', 'hub', 's3', 'backup']) assert.deepEqual((await a.found(query)).filter((title) => /Users|Hub|Backups/.test(title)), [], query);
+});
+
+test('FR_UI_09 U9_B3 Tab goes on from a link inside a dialog', async (t) => {
+  const a = await open(t, { setup: (hub) => { hub.publicUrl = 'http://localhost:8080'; } });
+  a.$('#top [data-act=addhost]').click();
+  await until(() => a.$('#ah-create:not([disabled])'), 'the options');
+  a.$('#ah-create').click();
+  await until(() => a.$('#ah-code'), 'the command');
+  const link = a.$('#modal-scrim .m-warn a');
+  assert.equal(link.textContent, 'Settings, Hub');
+  for (const shiftKey of [false, true]) {
+    link.focus();
+    assert.equal(a.key('Tab', { shiftKey }).defaultPrevented, false, `shift ${shiftKey}`);
+    assert.equal(a.app.document.activeElement, link);
+  }
+  a.$('#ah-done').focus();
+  a.key('Tab');
+  assert.equal(a.app.document.activeElement, a.$('#m-x'));
+});
+
+const rules = () => [rule('one', { name: 'One' }), rule('two', { name: 'Two' })];
+const NESTED = 'button button, button a, a button, [role=button] :is(button, a, input), [role=switch] :is(button, a, input)';
+
+test('FR_UI_09 U9_B4 a rule is opened with its name, and no control holds another', async (t) => {
+  const a = await open(t, { rules: rules() }, '#/alerts');
+  await until(() => a.$('.arow'), 'the rules');
+  assert.deepEqual(a.all(NESTED), []);
+  assert.equal(a.$('.arow').getAttribute('role'), null);
+  assert.equal(a.$('.arow').getAttribute('tabindex'), null);
+  const name = (id) => a.$(`.arow[data-arg=rul_${id}] button.a-nm`);
+  assert.equal(name('one').textContent, 'One');
+  assert.equal(name('one').getAttribute('aria-current'), 'true');
+  await a.enter('.arow[data-arg=rul_two] button.a-nm');
+  await until(() => a.app.window.location.hash === '#/alerts/rul_two', 'the second rule');
+  await until(() => a.app.document.activeElement === name('two'), 'focus stays on the name');
+  assert.equal(name('two').getAttribute('aria-current'), 'true');
+  assert.equal(name('one').getAttribute('aria-current'), null);
+  a.key('ArrowUp');
+  await until(() => a.app.document.activeElement === name('one') && a.app.window.location.hash === '#/alerts/rul_one', 'focus follows the arrow');
+  a.$('.arow[data-arg=rul_two] .a-scope').click();
+  await until(() => a.app.window.location.hash === '#/alerts/rul_two', 'the rest of the row still opens it');
+});
+
+test('FR_UI_09 U9_B4 switching a rule off keeps focus on the name that has it', async (t) => {
+  const a = await open(t, { rules: rules() }, '#/alerts');
+  await until(() => a.$('.arow button.a-nm'), 'the rules');
+  const name = () => a.$('.arow[data-arg=rul_one] button.a-nm');
+  name().focus();
+  a.$('.arow[data-arg=rul_one] .a-sw').click();
+  await until(() => a.text('.arow[data-arg=rul_one] .a-last') === 'Off', 'off');
+  assert.equal(a.app.document.activeElement, name());
+});
+
+const focused = (a) => a.app.document.activeElement?.id || a.app.document.activeElement?.tagName;
+
+test('FR_UI_09 U9_B5 opening a page from the keyboard leaves focus in the page', async (t) => {
+  const silence = { id: 'sil_1', rule: null, host: { id: 'hst_web-1', name: 'web-1' }, incident_id: null, starts_at: at(-60000), ends_at: at(3600000), reason: null, created_by: { id: 'usr_1', display_name: 'Ada Lovelace' }, created_at: at(-60000), ended_at: null, active: true };
+  const a = await open(t, { silences: [silence] });
+  await a.enter('tr.row');
+  await until(() => a.$('.detail h1'), 'the host');
+  assert.equal(focused(a), 'view');
+  a.key('Escape');
+  await until(() => a.$('tr.row'), 'back');
+  assert.equal(focused(a), 'view');
+  await a.enter('[data-act=mutes]');
+  await until(() => a.$('.apage'), 'maintenance');
+  assert.equal(focused(a), 'view');
+});
+
+test('FR_UI_09 U9_B5 a first step taken from the keyboard leaves focus in the page', async (t) => {
+  const a = await open(t);
+  await a.enter('.steps [data-act=hbopen]');
+  await until(() => a.$('#hb-url'), 'the heartbeat dialog');
+  a.key('Escape');
+  await a.app.settle();
+  assert.equal(a.app.window.location.hash, '#/alerts');
+  assert.equal(focused(a), 'view');
+});
+
+test('FR_UI_09 U9_B5 the sidebar keeps the focus it has when the page changes', async (t) => {
+  const a = await open(t);
+  await a.enter('#side [data-arg=incidents]');
+  await until(() => a.app.window.location.hash === '#/incidents', 'incidents');
+  assert.equal(a.app.document.activeElement, a.$('#side [data-arg=incidents]'));
+});
+
+const unnamed = ':is(span, div, i, p)[aria-label]:not([role])';
+
+test('FR_UI_09 U9_B10 what has a spoken name has a role that carries it', async (t) => {
+  const states = [
+    rule('wait', { name: 'Waits', status: { ...rule('x').status, state: 'pending' } }),
+    rule('quiet', { name: 'Quiet', status: { ...rule('x').status, state: 'muted', muted_until: at(3600000), fired_slots_7d: [3] } }),
+    rule('fire', { name: 'Fires', urgency: 'log', status: { ...rule('x').status, state: 'firing', firing: [] } }),
+  ];
+  const silence = { id: 'sil_1', rule: { id: 'rul_quiet', name: 'Quiet' }, host: null, incident_id: null, starts_at: at(-60000), ends_at: at(3600000), reason: null, created_by: null, created_at: at(-60000), ended_at: null, active: true };
+  const a = await open(t, { rules: states, silences: [silence] }, '#/alerts');
+  await until(() => a.$('.arow .a-mute'), 'the rules');
+  assert.deepEqual(a.all(unnamed).map((e) => e.outerHTML), []);
+  assert.equal(a.$('.arow[data-arg=rul_wait] .a-pend').getAttribute('role'), 'img');
+  assert.equal(a.$('.arow[data-arg=rul_quiet] .a-mute').getAttribute('role'), 'img');
+  assert.equal(a.$('.arow .a7').getAttribute('role'), 'img');
+});
+
+test('FR_UI_09 U9_B10 the loading page says that it is loading', async (t) => {
+  const a = await open(t);
+  a.app.run('LIVE.state = "loading"; STORE.state.phase = "loading"; render()');
+  const page = a.$('.sk-page');
+  assert.deepEqual([page.getAttribute('role'), page.getAttribute('aria-label')], ['progressbar', 'Loading']);
+  assert.deepEqual(a.all(unnamed), []);
+});
+
+test('FR_UI_09 U9_B10 an empty tooltip and an empty palette claim no role that needs content', async (t) => {
+  const a = await open(t);
+  assert.equal(a.$('[role=tooltip]:empty'), null);
+  await a.palette('zzzzzz');
+  assert.equal(a.$('#cmdk-list').getAttribute('role'), 'status');
+  assert.match(a.text('#cmdk-list'), /No matches/);
+  await a.palette('web');
+  assert.equal(a.$('#cmdk-list').getAttribute('role'), 'listbox');
+  a.app.run('closeCmdk(); showTip(document.getElementById("sb-live"))');
+  assert.ok(a.text('[role=tooltip]'));
+});
+
+test('FR_UI_01 FR_UI_11 U9_B12 Top processes says what it waits for', async (t) => {
+  const a = await open(t, {}, '#/overview/hst_web-1');
+  await until(() => a.$('.detail .two'), 'the host');
+  const card = a.all('.detail .two .card')[0];
+  assert.equal(card.querySelector('h3').textContent.replace(/\s+/g, ' '), 'Top processes Soon');
+  assert.equal(card.querySelector('p').textContent, 'Needs the process collector, which comes in a later version.');
+});
+
+async function chart(t) {
+  const a = await open(t, { setup: (hub) => { hub.series = (id, range) => Array.from({ length: { '1h': 60, '24h': 96, '7d': 84 }[range] }, (_, i) => (i === 10 ? 80 : i === 11 ? 3 : 42)); } }, '#/overview/hst_web-1');
+  await until(() => a.$('.tips i'), 'the chart');
+  return a;
+}
+
+test('FR_UI_09 U9_B13 a tap on the chart shows the values of that moment', async (t) => {
+  const a = await chart(t);
+  a.point(a.all('.tips i')[10]);
+  assert.match(a.text('.tip[data-open]'), /CPU 80% · Memory 80%/);
+  a.point(a.$('.detail h1'));
+  assert.equal(a.$('.tip[data-open]'), null);
+});
+
+test('FR_UI_09 U9_B13 the chart says in one sentence what it shows, and the arrows read it point by point', async (t) => {
+  const a = await chart(t);
+  const svg = a.$('.chart-card svg[viewBox="0 0 800 140"]');
+  assert.equal(svg.getAttribute('role'), 'img');
+  assert.equal(svg.getAttribute('aria-label'), 'Last 24 hours. CPU latest 42%, from 3% to 80%. Memory latest 42%, from 3% to 80%.');
+  assert.equal(svg.getAttribute('tabindex'), '0');
+  svg.focus();
+  a.key('ArrowLeft');
+  assert.match(a.text('.tip[data-open]'), /CPU 42% · Memory 42%/);
+  for (let i = 0; i < 85; i++) a.key('ArrowLeft');
+  assert.match(a.text('.tip[data-open]'), /CPU 80% · Memory 80%/);
+  a.key('ArrowRight');
+  assert.match(a.text('.tip[data-open]'), /CPU 3% · Memory 3%/);
+  assert.equal(a.app.window.location.hash, '#/overview/hst_web-1');
+});
+
+test('FR_UI_09 U9_B14 a host opened from the keyboard appears without the entrance', async (t) => {
+  const keyboard = await open(t);
+  await keyboard.enter('tr.row');
+  await until(() => keyboard.$('.split'), 'the host');
+  assert.equal(keyboard.$('.split').classList.contains('enter'), false);
+  const mouse = await open(t);
+  mouse.point(mouse.$('tr.row'));
+  await until(() => mouse.$('.split'), 'the host');
+  assert.equal(mouse.$('.split').classList.contains('enter'), true);
+});
+
+const jumps = (a) => {
+  const levels = a.all('#view :is(h1, h2, h3, h4, [role=heading])').map((h) => [Number(h.getAttribute('aria-level') ?? h.tagName[1]), h.textContent]);
+  return levels.filter(([level], i) => level > (levels[i - 1]?.[0] ?? 0) + 1);
+};
+
+test('FR_UI_09 U9_B15 navigations are named, the top bar is a landmark and headings do not skip', async (t) => {
+  const a = await open(t);
+  assert.deepEqual(a.all('#side nav').map((n) => n.getAttribute('aria-label')), ['Observe', 'Configure', 'Scope']);
+  assert.ok(a.all('nav').every((n) => n.getAttribute('aria-label')));
+  assert.equal(a.$('#top').getAttribute('role'), 'banner');
+  assert.deepEqual(jumps(a), [], 'overview with first steps');
+  await a.app.go('#/overview/hst_web-1');
+  await until(() => a.$('.detail h1'), 'the host');
+  assert.deepEqual(jumps(a), [], 'host');
+});
+
+test('FR_UI_09 U9_B16 a column that does not sort is not offered as a button', async (t) => {
+  const a = await open(t);
+  const idle = a.all('.grid thead button:not([data-act])');
+  assert.deepEqual(idle.map((b) => b.textContent), ['Region', 'Uptime', 'CPU · 24h']);
+  for (const b of idle) assert.deepEqual([b.disabled, b.getAttribute('role')], [true, 'presentation'], b.textContent);
+});
+
+test('FR_UI_04 U9_B18 the wait for a slow hub does not say it cannot be reached', async (t) => {
+  const a = await open(t);
+  assert.equal(a.text('.hub-wait'), 'Waiting for the hub…');
+});

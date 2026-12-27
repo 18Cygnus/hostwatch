@@ -197,7 +197,7 @@ function switching(){
 }
 function hubStoryHTML(waits, none){
   const error = STORE.state.screen?.error, detail = HUB_INC?.detail;
-  const waiting = () => error ? html`<p class="mu u-none">${error.message} Trying again.</p>` : html`<div class="doc sk-page" aria-busy="true" aria-label="Loading">${incBars([12, 18], [24, 52], [14, 86], [14, 70], [160, 100])}</div>`;
+  const waiting = () => error ? html`<p class="mu u-none">${error.message} Trying again.</p>` : html`<div class="doc sk-page" role="progressbar" aria-busy="true" aria-label="Loading">${incBars([12, 18], [24, 52], [14, 86], [14, 70], [160, 100])}</div>`;
   const old = () => waits && detail?.incident && !isMobile() ? detailHTML(detail) : waiting();
   if (!S.inc){
     if (HUB_INC?.list.base !== listBase() && !none) return old();
@@ -210,7 +210,7 @@ function hubStoryHTML(waits, none){
 }
 function hubInboxHTML(waits, none){
   const list = none ? {items: []} : listOf(HUB_INC?.list);
-  if (!list || !none && !waits && list.base !== listBase()) return html`<div class="sk-page" aria-busy="true" aria-label="Loading">${Array.from({length: 3}, () => html`<div class="sk-li">${incBars([13, 62], [10, 40])}</div>`)}</div>`;
+  if (!list || !none && !waits && list.base !== listBase()) return html`<div class="sk-page" role="progressbar" aria-busy="true" aria-label="Loading">${Array.from({length: 3}, () => html`<div class="sk-li">${incBars([13, 62], [10, 40])}</div>`)}</div>`;
   if (!list.items.length) return html`<div class="none">${INB.q ? 'No incident title matches.' : 'Nothing here.'}</div>`;
   return [list.items.map(incidentRow).map(i => inboxRowHTML(i, [i.subject, i.city].filter(Boolean).join(' · '))),
     list.more ? html`<button class="ghost btn inc-more" data-act="incmore">Show older</button>` : ''];

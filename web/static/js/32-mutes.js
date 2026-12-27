@@ -198,7 +198,7 @@ function incidentHeldText(detail){
   if (!last || last.type === 'muted' && !(STORE.state.mutes.readAt > Date.parse(last.ts) + 1000)) return waits;
   return `The mute ended${last.type === 'unmuted' ? ` at ${hubWhen(last.ts)}` : ''}. The problem is still there.${waits && ` ${waits}`}`;
 }
-function openMuted(){
-  AL.tab = 'maintenance';
+function openAlertsTab(tab){
+  AL.tab = tab;
   S.route === 'alerts' ? render() : go('#/alerts');
 }
