@@ -245,7 +245,44 @@ type write struct {
 	result chan error
 }
 
+type guardKey struct{ writer *Writer }
+
+type guard struct {
+	check   func(context.Context, *Tx) error
+	refused func(error)
+	spent   atomic.Bool
+}
+
+func (w *Writer) GuardFirstCommit(ctx context.Context, check func(context.Context, *Tx) error, refused func(error)) context.Context {
+	return context.WithValue(ctx, guardKey{w}, &guard{check: check, refused: refused})
+}
+
+func (w *Writer) Unguarded(ctx context.Context) context.Context {
+	return context.WithValue(ctx, guardKey{w}, (*guard)(nil))
+}
+
 func (w *Writer) Do(ctx context.Context, fn func(*Tx) error) error {
+	g, _ := ctx.Value(guardKey{w}).(*guard)
+	if g == nil || g.spent.Load() {
+		return w.do(ctx, fn)
+	}
+	var refusal error
+	err := w.do(ctx, func(tx *Tx) error {
+		if refusal = g.check(ctx, tx); refusal != nil {
+			return refusal
+		}
+		return fn(tx)
+	})
+	switch {
+	case refusal != nil:
+		g.refused(refusal)
+	case err == nil:
+		g.spent.Store(true)
+	}
+	return err
+}
+
+func (w *Writer) do(ctx context.Context, fn func(*Tx) error) error {
 	job := &write{ctx, fn, make(chan error, 1)}
 	select {
 	case w.queue <- job:
