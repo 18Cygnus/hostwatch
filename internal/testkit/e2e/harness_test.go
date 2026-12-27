@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -43,6 +44,7 @@ import (
 const (
 	childEnv = "HW_E2E_HUB"
 	hangDNS  = "HW_E2E_HANG_DNS"
+	noDNS    = "HW_E2E_NO_DNS"
 	password = "correct horse battery"
 	email    = "ada@example.test"
 )
@@ -69,6 +71,11 @@ func runHub(text string) int {
 			fmt.Fprintln(os.Stderr, "e2e: a lookup hangs")
 			<-ctx.Done()
 			return nil, ctx.Err()
+		}}
+	}
+	if os.Getenv(noDNS) != "" {
+		net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(context.Context, string, string) (net.Conn, error) {
+			return nil, errors.New("e2e: no lookups")
 		}}
 	}
 	fake := clock.NewFake(time.Unix(0, spec.Now))

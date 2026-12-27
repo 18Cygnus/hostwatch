@@ -218,6 +218,42 @@ func TestFR_BACKUP_10_6_AC_SEC_15_B3_03_AHostileArchiveChangesNothing(t *testing
 	}
 }
 
+func TestFR_BACKUP_10_6_AC_SEC_15_AnArchiveThatUnpacksPastTheLimitIsRefused(t *testing.T) {
+	source := newWorld(t)
+	populate(source)
+	good, err := os.ReadFile(source.archive())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var header bytes.Buffer
+	if err := tar.NewWriter(&header).WriteHeader(&tar.Header{Name: "x", PAXRecords: map[string]string{"comment": strings.Repeat("a", 1<<20-1024)}}); err != nil {
+		t.Fatal(err)
+	}
+	filler := header.Bytes()[:header.Len()-512]
+	var zipped bytes.Buffer
+	out := gzip.NewWriter(&zipped)
+	out.Write(filler)
+	if err := out.Close(); err != nil {
+		t.Fatal(err)
+	}
+	const pastTheLimit = 2<<30 + 64<<20
+	padded := append(bytes.Repeat(zipped.Bytes(), pastTheLimit/len(filler)), good...)
+	config := t.TempDir()
+	for name, content := range map[string][]byte{"as made": good, "padded": padded} {
+		archive, data := filepath.Join(t.TempDir(), "backup.tar.gz"), t.TempDir()
+		if err := os.WriteFile(archive, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Restore(t.Context(), options(archive, data, config))
+		switch {
+		case name == "as made" && err != nil:
+			t.Fatal(err)
+		case name == "padded" && (!errors.Is(err, io.ErrUnexpectedEOF) || len(files(t, data)) != 0):
+			t.Fatal("unpacked without end:", err, files(t, data))
+		}
+	}
+}
+
 func FuzzFR_BACKUP_10_B3_03_ReadingAnArchive(f *testing.F) {
 	entry := func(name string, body []byte) member { return file(name, body) }
 	manifest := []byte(`{"format_version":1,"schema_version":1,"sha256":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","size_bytes":1}`)
