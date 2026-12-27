@@ -825,3 +825,9 @@ test('FR_HOST_01 U8d_V7 renaming a group another admin deleted says so', async (
   await until(() => !a.row('groups', 'Edge'), 'the list read again');
   assert.equal(a.$('#ho-name'), null);
 });
+
+test('FR_BACKUP_09 U8d_V8 a refused request says to look at https, and a refused key at the bucket name', async (t) => {
+  const a = await s3(t, on);
+  assert.match(a.app.run('S3_FAILURES.http_4xx[1]'), /whether it starts with http:\/\/ or https:\/\/ as the storage expects/);
+  assert.match(a.app.run('S3_FAILURES.access_denied[1]'), /and the bucket name\./);
+});

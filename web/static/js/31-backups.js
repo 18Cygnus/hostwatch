@@ -16,7 +16,7 @@ const S3_SETUP = 'See “Tell the hub” in docs/deploy/s3.md.';
 const S3_NO_ANSWER = ['the storage did not answer', `Check that the storage machine is on and that its address is right. ${S3_SETUP}`];
 const S3_DAMAGED = ['the newest backup on the hub is damaged', 'Look at the hub’s disk, then press Back up now to make a new one.'];
 const S3_FAILURES = {
-  access_denied: ['the storage refused the key', `Check the key ID, the secret and what the key may do. ${S3_KEYS}`],
+  access_denied: ['the storage refused the key', `Check the key ID, the secret, what the key may do and the bucket name. ${S3_KEYS}`],
   archive_damaged: S3_DAMAGED,
   archive_unreadable: ['the hub could not read the backup file', 'Check the hub’s disk and who owns the file.'],
   bad_endpoint: ['the storage address cannot be used', `It must be http:// or https:// and a host, with no path. ${S3_SETUP}`],
@@ -30,7 +30,7 @@ const S3_FAILURES = {
   failed: ['it did not go through', 'Read the hub log.'],
   folder_missing: ['the backup folder of the hub does not answer', 'Connect its disk or network share again.'],
   http_3xx: ['the storage address redirects elsewhere', `Use the address the storage itself answers on. ${S3_SETUP}`],
-  http_4xx: ['the storage refused the request', `Check the address, bucket and region, then read the log of the storage. ${S3_SETUP}`],
+  http_4xx: ['the storage refused the request', `Check the address, whether it starts with http:// or https:// as the storage expects, the bucket and the region, then read the log of the storage. ${S3_SETUP}`],
   http_5xx: ['the storage had an error', 'Read the log of the storage and check its disk.'],
   incomplete: ['the transfer was cut off', 'Check the network between the hub and the storage.'],
   interrupted: ['the copy was stopped before it finished', 'If this stays, read the hub log.'],
