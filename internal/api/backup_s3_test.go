@@ -395,8 +395,13 @@ func TestFR_BACKUP_05_3_TestTargetWithADraftAndWithWhatIsSaved(t *testing.T) {
 		t.Fatal(audits)
 	}
 	w.patch(t, s3Body(fake, nil), 200)
-	if got := w.test(t, `{"target":"s3"}`, 200); !got.OK {
-		t.Fatalf("%s", stepsOf(got))
+	for _, body := range []string{`{"target":"s3"}`, `{"target":"s3","s3":{}}`} {
+		if got := w.test(t, body, 200); !got.OK {
+			t.Fatalf("%s", stepsOf(got))
+		}
+		if audits := w.audits(t, "backup.test_target"); !strings.HasSuffix(audits[len(audits)-1], " ok {}") {
+			t.Fatal("a test of what is saved counts as a draft", audits)
+		}
 	}
 	if seen := fake.Requests(); !strings.HasPrefix(seen[len(seen)-1], "DELETE /hw-backups/hw/hostwatch-probe-") {
 		t.Fatal("the saved prefix was not used", seen)

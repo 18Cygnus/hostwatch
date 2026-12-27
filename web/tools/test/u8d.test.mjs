@@ -595,7 +595,7 @@ test('FR_ALERT_09 U8d_H12 editing a window keeps a rule the form does not list o
 const scoped = (id, name, kind, group, more = {}) => rule(id, { name, kind, scope: { type: 'group', id: group }, ...more });
 const of = (id, kind, more) => incident(id, { rule: { id: `rul_${id}`, name: id, kind }, ...more });
 function watched(hub) {
-  hub.rules = [scoped('down', 'Production offline', 'host_offline', 'grp_1'), scoped('checks', 'Production checks', 'check_failing', 'grp_1'),
+  hub.rules = [scoped('down', 'Production offline', 'host_offline', 'grp_1'), scoped('checks', 'Production checks', 'check_failing', 'grp_1'), scoped('certs', 'Production certificates', 'cert_expiry', 'grp_1'),
     scoped('edge', 'Edge offline', 'host_offline', edge.id), scoped('off', 'Production disk', 'metric_threshold', 'grp_1', { enabled: false }),
     rule('disk', { name: 'Disk everywhere' })];
   withIncidents(hub, [
@@ -618,7 +618,7 @@ test('FR_HOST_04 U8d_H13 picking another group says which alerts close and which
   const said = () => a.text('#he-leaving');
   assert.equal(said(), '');
   await pick(a, edge.id);
-  assert.match(said(), /In Edge these rules stop watching it: Production offline, Production checks\./);
+  assert.match(said(), /In Edge these rules stop watching it: Production offline, Production checks, Production certificates\./);
   assert.match(said(), /Saving closes these open alerts, with no recovery message: web-1 stopped reporting, Web health is failing\./);
   assert.doesNotMatch(said(), /Production disk|Disk everywhere|Edge offline|disk at|gate-1/);
   assert.deepEqual(a.writes(), []);
@@ -631,7 +631,7 @@ test('FR_HOST_04 U8d_H13 rules without an open alert are named, and nothing is p
   await a.click(a.button('servers', 'web-1', 'Change'));
   await until(() => a.$('#he-group'), 'the form');
   await pick(a, edge.id);
-  assert.match(a.text('#he-leaving'), /stop watching it: Production offline, Production checks\. None of them has an open alert\./);
+  assert.match(a.text('#he-leaving'), /stop watching it: Production offline, Production checks, Production certificates\. None of them has an open alert\./);
   await a.press('#he-cancel');
   await a.click(a.button('servers', 'web-2', 'Change'));
   await until(() => a.$('#he-group'), 'the form');
