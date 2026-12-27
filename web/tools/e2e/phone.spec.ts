@@ -46,7 +46,7 @@ async function open(browser: Browser, width: number, height = 844, touch = width
 
 async function close(page: Page) {
   await page.unrouteAll({ behavior: 'ignoreErrors' });
-  await page.context().close();
+  await close(page);
 }
 
 async function signIn(page: Page) {
@@ -166,7 +166,7 @@ test('FR_UI_11 X1 a phone has no dead Customize button in Settings', async ({ br
     expect.soft(visible && !panel, `dead button at ${width}`).toBe(false);
     expect.soft(visible, `button at ${width}`).toBe(width > 640);
     expect.soft(choices.every((n) => n > 0)).toBe(true);
-    await page.context().close();
+    await close(page);
   }
 });
 
@@ -209,7 +209,7 @@ test('FR_UI_08 X4 one waiting host does not widen the table at 360 px', async ({
     await expect(page.locator('tr.row')).toHaveCount(3);
     const extra = await overflow(page, '.tablewrap');
     expect.soft(extra).toBe(0);
-    await page.context().close();
+    await close(page);
   }
 });
 
@@ -227,7 +227,7 @@ test('FR_UI_08 X7 A3 a phone shows every host name whole, however much two names
     }));
     expect.soft(got).toEqual({ distinct: names.length + 2, cut: 0 });
     expect.soft(await overflow(page, '.tablewrap')).toBe(0);
-    await page.context().close();
+    await close(page);
   }
 });
 
@@ -239,7 +239,7 @@ test('FR_UI_08 W1 a long list scrolls inside the page, never the page shell', as
     await visit(page, 'overview');
     await expect(page.locator('tr.row')).toHaveCount(200);
     expect.soft(await page.locator('.main').evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0);
-    await page.context().close();
+    await close(page);
   }
 });
 
@@ -261,7 +261,7 @@ test('FR_UI_08 W2 a waiting host says its sentence without a gap in the middle',
     });
     expect.soft(gap, `${width}`).toBeLessThanOrEqual(1);
     expect.soft(await overflow(page, '.tablewrap')).toBe(0);
-    await page.context().close();
+    await close(page);
   }
 });
 
@@ -298,7 +298,7 @@ test('FR_UI_01 X10 X11 big rates and an old last report stay on one line', async
       expect.soft(card.wrapped, `card at ${width}`).toBe(false);
       expect.soft(cell.height).toBeLessThanOrEqual(22);
       expect.soft(extra).toBe(0);
-      await page.context().close();
+      await close(page);
     }
   }
   for (const width of [1440, 1024, 800]) {
@@ -309,7 +309,7 @@ test('FR_UI_01 X10 X11 big rates and an old last report stay on one line', async
     const got = { pill: await page.locator('.nohb').textContent(), extra: await overflow(page, '.tablewrap') };
     expect.soft(got.pill).toContain('2 Jan 22:04:00');
     expect.soft(got.extra).toBe(0);
-    await page.context().close();
+    await close(page);
   }
 });
 
@@ -397,7 +397,7 @@ for (const [name, sheet] of Object.entries(SHEETS)) {
       expect.soft(shown, `primary at ${width}x${tall}`).toBeGreaterThanOrEqual(of - 2);
       expect.soft(worst, `covered at ${width}x${tall}`).toBeLessThanOrEqual(2);
       if (width <= 640 && got.shortest != null) expect.soft(got.shortest as number, `target at ${width}x${tall}`).toBeGreaterThanOrEqual(44);
-      await page.context().close();
+      await close(page);
     }
   });
 }
@@ -450,7 +450,7 @@ test('FR_UI_01 the pages above run under the content security policy', async ({ 
   await signIn(page);
   await visit(page, 'settings');
   await csp();
-  await page.context().close();
+  await close(page);
 });
 
 test.describe('the screens of alerts, checks and incidents on a phone', () => {
@@ -510,7 +510,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await expect.soft(page.locator('.story h1')).toContainText(failing[0], { timeout: 2000 });
     await page.goForward();
     await expect.soft(drawer(page)).toContainText(failing[0], { timeout: 2000 });
-    await page.context().close();
+    await close(page);
   });
 
   test('FR_UI_01 Y2 Back closes the rule, Forward and reload bring it back, and after the close button Back is not dead', async ({ browser }) => {
@@ -538,7 +538,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       const after = await page.evaluate(() => location.hash.split('/')[1]);
       expect.soft(after).toBe('overview');
     }
-    await page.context().close();
+    await close(page);
   });
 
   test('FR_UI_01 Y2 Y3 a wide screen keeps its two columns and its history', async ({ browser }) => {
@@ -555,7 +555,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await page.locator('[data-act=incrule]').click();
     await expect(page.locator('.udet')).toContainText(ruleName, { timeout: 30_000 });
     expect(await page.evaluate(() => history.state)).toBeNull();
-    await page.context().close();
+    await close(page);
   });
 
   test('FR_UI_01 Y3 Edit rule, Turn on and Create rule open the rule itself on a phone', async ({ browser }) => {
@@ -577,7 +577,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await page.locator('[data-act=apreset]').first().click();
     await redrawn(page);
     await expect.soft(drawer(page)).toHaveCount(1, { timeout: 1000 });
-    await page.context().close();
+    await close(page);
   });
 
   test('FR_UI_01 Y4 Back after Acknowledge returns to the tab it left', async ({ browser }) => {
@@ -589,7 +589,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     const tab = page.locator('[data-act=tab][aria-pressed=true]');
     await page.waitForTimeout(500);
     await expect.soft(tab).toContainText('Open', { timeout: 1000 });
-    await page.context().close();
+    await close(page);
   });
 
   test('FR_UI_08 Y5 Y6 the check detail has the height of the screen', async ({ browser }) => {
@@ -605,10 +605,11 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       if (width === 414) {
         await visit(page, 'alerts');
         await page.locator('.arow', { hasText: ruleName }).click();
+        await expect(drawer(page)).toBeVisible();
         await page.waitForTimeout(500);
         expect.soft((await drawer(page).boundingBox())!.y).toBeGreaterThan(120);
       }
-      await page.context().close();
+      await close(page);
     }
   });
 
@@ -627,7 +628,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       if (privately) await expect.soft(said).toContainText('It is on a private network. Private addresses', { timeout: 1000 });
       else await expect.soft(said).not.toContainText('private', { timeout: 1000 });
     }
-    await page.context().close();
+    await close(page);
   });
 
   test('FR_UI_04 B4 the whole reason of a refused address is above the buttons when the keyboard is up', async ({ browser }) => {
@@ -649,7 +650,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       return covered;
     });
     expect.soft(hidden).toBeLessThanOrEqual(2);
-    await page.context().close();
+    await close(page);
   });
 
   test('FR_UI_08 Y8 the rule list shows how long a rule has been firing', async ({ browser }) => {
@@ -664,7 +665,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       });
       if (width === 414) expect.soft(got.cut).toBeLessThanOrEqual(1);
       else expect.soft(got.lastShown).toBe(false);
-      await page.context().close();
+      await close(page);
     }
   });
 
@@ -676,7 +677,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       const row = page.locator('.arow', { hasText: ruleName });
       await expect(row).toBeVisible({ timeout: 30_000 });
       expect.soft(await height(row), `${width}`).toBe(50);
-      await page.context().close();
+      await close(page);
     }
   });
 
@@ -709,7 +710,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       const got = { chip: Math.min(...(await Promise.all(chips.map(target)))), urgencyLines: lines };
       expect.soft(got.chip).toBeGreaterThanOrEqual(44);
       expect.soft(got.urgencyLines).toBe(1);
-      await page.context().close();
+      await close(page);
     }
   });
 
@@ -733,7 +734,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       carets.push(await input.evaluate((e: HTMLInputElement) => e.selectionStart!));
     }
     expect.soft(carets).toEqual([0, 4]);
-    await page.context().close();
+    await close(page);
   });
 
   test('FR_UI_01 B3 Back still closes a rule after the filter was changed with it closed', async ({ browser }) => {
@@ -749,7 +750,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await expect(drawer(page)).toBeVisible();
     await page.goBack();
     await expect.soft(drawer(page)).toHaveCount(0, { timeout: 2000 });
-    await page.context().close();
+    await close(page);
   });
 
   test('FR_UI_01 A7 closing a rule or a check with its button slides it out', async ({ browser }) => {
@@ -773,7 +774,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       await page.waitForTimeout(900);
       const between = await page.evaluate(() => new Set((window as any).seen.filter((x: number) => x > 1 && x < innerWidth - 1)).size);
       expect.soft(between, hash).toBeGreaterThanOrEqual(3);
-      await page.context().close();
+      await close(page);
     }
   });
 
@@ -817,7 +818,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     }).toPass({ timeout: 30_000 });
     await page.keyboard.press('Tab');
     await expect(page.locator('#nc-timeout')).toBeFocused();
-    await page.context().close();
+    await close(page);
   });
 
   test('FR_UI_08 Y10 Y11 the toast buttons and More options are 44 px', async ({ browser }) => {
@@ -837,7 +838,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await page.waitForTimeout(400);
     const got = { ...toast, more: await height(page.locator('#nc-more summary')) };
     for (const size of Object.values(got)) expect.soft(size).toBeGreaterThanOrEqual(44);
-    await page.context().close();
+    await close(page);
   });
 
   test('FR_INC_02 Z2 the proof of a recovery wraps a 63 character name inside a 360 px screen', async ({ browser }) => {
@@ -883,7 +884,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     }
     const drawn = await page.evaluate(() => (window as any).drawn);
     expect(drawn).toBe(0);
-    await page.context().close();
+    await close(page);
   });
 
   test('FR_UI_01 C5 Back closes a dialog over an open rule or check, and the drawer with it', async ({ browser }) => {
@@ -897,7 +898,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       await page.goBack();
       await expect.soft(page.locator('#modal-scrim'), hash).toBeHidden({ timeout: 3000 });
       await expect.soft(drawer(page), hash).toHaveCount(0, { timeout: 3000 });
-      await page.context().close();
+      await close(page);
     }
   });
 
@@ -929,7 +930,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     const box = (await step.boundingBox())!;
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect.soft(step).toHaveAttribute('aria-checked', 'true', { timeout: 4000 });
-    await page.context().close();
+    await close(page);
   });
 });
 
