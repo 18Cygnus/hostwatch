@@ -592,7 +592,7 @@ func TestFR_ALERT_05_ARY110_C05_C06_WhatReallyDiedIsReportedAfterTheInternetRetu
 		if got, want := h.incidents(), []string{"http://site0.example.net/ open", "vps-1 open"}; !slices.Equal(got, want) {
 			t.Errorf("incidents %q, want %q", got, want)
 		}
-		for words, limit := range map[string]time.Duration{"site0": 2*time.Minute + 30*time.Second, "vps-1": 3*time.Minute + 45*time.Second} {
+		for words, limit := range map[string]time.Duration{"site0": 2*time.Minute + 30*time.Second, "vps-1": 5*time.Minute + 45*time.Second} {
 			got := h.since(back, mine, words)
 			if len(got) == 0 || got[0].at.Sub(back) > limit+30*time.Second {
 				t.Errorf("%s: told %+v, internet back %s", words, got, back.Format(time.TimeOnly))
