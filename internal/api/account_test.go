@@ -638,7 +638,7 @@ func TestFR_HUB_01_SignedInCallersHaveTheirOwnRateBucket(t *testing.T) {
 	w := newWorld(t, hubURL)
 	admin, _ := w.people(t)
 	for i := range 70 {
-		if got := w.do(request{method: "GET", url: "/api/v1/me", as: admin}); got.Code != 200 || got.Header().Get("RateLimit-Limit") != "100" {
+		if got := w.do(request{method: "GET", url: "/api/v1/me", as: admin}); got.Code != 200 || got.Header().Get("RateLimit-Limit") != "200" {
 			t.Fatal(i, got.Code, got.Header())
 		}
 	}

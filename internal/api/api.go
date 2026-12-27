@@ -44,7 +44,7 @@ var classes = map[string]struct {
 }{
 	"health":       {500 * time.Millisecond, 120},
 	"default":      {time.Second, 60},
-	"default_user": {100 * time.Millisecond, 100},
+	"default_user": {100 * time.Millisecond, 200},
 	"auth":         {time.Second, 60},
 	"setup":        {6 * time.Second, 10},
 	"sensitive":    {6 * time.Minute, 10},
