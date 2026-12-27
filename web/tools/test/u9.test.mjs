@@ -529,3 +529,18 @@ test('FR_UI_09 U9_B13 the value of a chart leaves with the chart', async (t) => 
   assert.equal(a.$('.tip[data-open]'), null);
   assert.equal(a.app.document.activeElement, svg());
 });
+
+test('FR_UI_04 U9_B9 the way out of an empty list is one that works', async (t) => {
+  const a = await open(t, { hosts: [host('web-1'), host('edge-1', { group: { id: 'grp_2', name: 'Edge' } })], setup: (hub) => { hub.checks = [check('api')]; } }, '#/uptime');
+  await until(() => a.$('.urow'), 'the check');
+  a.$('[data-act=utype][data-arg=Ping]').click();
+  await until(() => a.$('.ulist .u-none'), 'no Ping checks');
+  assert.equal(a.text('.ulist .u-none'), 'No checks match. Press Ping again to see every type.');
+  a.$('[data-act=utype][data-arg=Ping]').click();
+  a.$('[data-act=scope][data-arg=Edge]').click();
+  await until(() => a.$('.ulist .u-none'), 'no checks in Edge');
+  assert.equal(a.text('.ulist .u-none'), 'No checks in Edge. Choose All hosts to see the rest.');
+  const viewer = await open(t, { role: 'viewer', hosts: [], setup: (hub) => withIncidents(hub, []) }, '#/incidents');
+  await until(() => viewer.$('.inbox .none'), 'the empty list');
+  assert.equal(viewer.text('.inbox .none'), 'No incidents yet. An admin can add a server to watch.');
+});

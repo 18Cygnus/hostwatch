@@ -199,7 +199,7 @@ function noneSaid(total){
   if (INB.q) return 'No incident title matches.';
   if (total !== 0) return 'Nothing here. Pick another tab to see the rest.';
   if (S.scope !== 'All') return `No incidents in ${scopeName(S.scope)}. Choose All hosts to see the rest.`;
-  return HOSTS.length ? 'No incidents yet. One appears here when an alert rule fires.' : 'No incidents yet. Add a server in Overview, so there is something to watch.';
+  return HOSTS.length ? 'No incidents yet. One appears here when an alert rule fires.' : `No incidents yet. ${CAN_WRITE ? 'Add a server in Overview, so there is something to watch.' : 'An admin can add a server to watch.'}`;
 }
 function hubStoryHTML(waits, none, total){
   const error = STORE.state.screen?.error, detail = HUB_INC?.detail;
