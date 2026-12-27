@@ -51,7 +51,7 @@ test('FR_UI_03 U5_9 a first load that fails is never called Live, on any screen'
       await until(() => app.view().includes(name === '500' ? 'req_TEST' : 'Too many requests'), `the ${name} line`);
       assert.notEqual(app.run('LIVE.state'), 'live', `${name} ${hash}`);
       assert.notEqual(app.document.getElementById('sb-live').dataset.tip, 'Live', `${name} ${hash}`);
-      assert.equal(hub.streams.length, 0);
+      assert.equal(hub.streams.filter((s) => s.open).length, 0);
     }
   }
 });
@@ -728,6 +728,17 @@ test('FR_CHECK_10 U5_5 a read that began before an action does not bring the old
   a.$('#nc-delete-yes').click();
   await until(() => !a.names().includes('shop'), 'deleted');
   await held(() => !a.names().includes('shop'));
+});
+
+test('FR_HUB_07 ARY108 opening the Uptime list asks for nothing twice', async (t) => {
+  const a = await open(t, { checks: Array.from({ length: 60 }, (_, i) => check(`c${String(i).padStart(2, '0')}`)) });
+  await paneReady(a, 'c00');
+  await until(() => a.all('.urow .b90 .d-run').length === 60, 'every bar');
+  await pause(1500);
+  const asked = a.hub.calls.map((c) => c.key + c.search);
+  assert.deepEqual(asked.filter((key, at) => asked.indexOf(key) !== at), []);
+  assert.ok(asked.indexOf('GET /api/v1/stream') < asked.indexOf('GET /api/v1/hub/status'), asked.join(' '));
+  assert.ok(asked.length <= 20, `${asked.length} requests: ${asked.join(' ')}`);
 });
 
 test('FR_CHECK_08 ARY108 the bars of sixty checks come in one request', async (t) => {

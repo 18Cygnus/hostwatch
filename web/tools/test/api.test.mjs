@@ -377,7 +377,7 @@ function store(t, hub = {}) {
     client: api,
     connect: (handlers) => {
       seen.stream = handlers;
-      return { open: () => { if (!seen.opens++) handlers.onBeat(); }, stop: () => seen.stops++, wake: () => seen.wakes++ };
+      return { open: () => { if (!seen.opens++) { handlers.onBeat(); handlers.onFrame({ event: 'hello', data: '{}', id: '0' }); } }, stop: () => seen.stops++, wake: () => seen.wakes++ };
     },
     onChange() {},
     reload: () => seen.reloads++,
@@ -426,7 +426,10 @@ test('FR_UI_03 a hub that answers 500 on the first load is not offline, and is a
 test('FR_HUB_07 U5_9 a stream that never speaks ends in polling, not in an empty page or Live', async (t) => {
   const { made, seen, tick } = store(t, { screen: () => Promise.resolve('x') });
   seen.opens = 1;
-  await made.load();
+  const loading = made.load();
+  await settle();
+  await tick(1000);
+  await loading;
   made.show(screen('a'));
   assert.equal(made.state.connection, 'loading');
   const states = [];
@@ -447,13 +450,14 @@ test('FR_HUB_07 a first load that keeps failing asks one round at a time and ope
   const first = made.load();
   release();
   await first;
+  assert.deepEqual([seen.opens, seen.stops], [1, 1]);
   hub.hang = new Promise((resolve) => { release = resolve; });
   for (let i = 0; i < 6; i++) await tick(5000);
-  assert.deepEqual([seen.asked, seen.opens], [2, 0]);
+  assert.deepEqual([seen.asked, seen.opens], [2, 1]);
   hub.fail = false;
   release();
   await settle();
-  assert.deepEqual([made.state.phase, seen.opens], ['ready', 1]);
+  assert.deepEqual([made.state.phase, seen.opens], ['ready', 2]);
 });
 
 test('FR_UI_03 U2_4 a visible tab whose laptop slept wakes the stream on its first tick', async (t) => {
@@ -463,6 +467,51 @@ test('FR_UI_03 U2_4 a visible tab whose laptop slept wakes the stream on its fir
   assert.equal(seen.wakes, 0);
   await tick(600_000);
   assert.equal(seen.wakes, 1);
+});
+
+test('FR_HUB_07 ARY108 a page asks for each part once, and only after the stream has greeted it', async (t) => {
+  const { made, seen } = store(t);
+  await made.load();
+  assert.equal(seen.asked, 1);
+  assert.equal(asked(seen, '/hub/status'), 1);
+  seen.stream.onFrame({ event: 'hello', data: '{}', id: '0' });
+  await settle();
+  assert.equal(asked(seen, '/hub/status'), 2, 'a later hello is a new connection, and everything is read again');
+});
+
+test('FR_HUB_07 ARY108 the data waits for the greeting no longer than a second, and a greeting that comes later reads it again', async (t) => {
+  const { made, seen, tick } = store(t);
+  seen.opens = 1;
+  const loading = made.load();
+  await settle();
+  assert.equal(asked(seen, '/hub/status'), 0);
+  await tick(999);
+  assert.equal(asked(seen, '/hub/status'), 0);
+  await tick(1);
+  await loading;
+  assert.deepEqual([asked(seen, '/hub/status'), made.state.phase], [1, 'ready']);
+  seen.stream.onFrame({ event: 'hello', data: '{}', id: '0' });
+  await settle();
+  assert.equal(asked(seen, '/hub/status'), 2);
+});
+
+test('FR_HUB_07 ARY108 a stream that fails at once does not hold the data back', async (t) => {
+  const { made, seen } = store(t);
+  seen.opens = 1;
+  const loading = made.load();
+  await settle();
+  seen.stream.onDown();
+  await loading;
+  assert.equal(made.state.phase, 'ready');
+});
+
+test('FR_HUB_07 ARY108 the screen chosen while the page loads is asked as soon as the load ends', async (t) => {
+  const { made, seen } = store(t, { screen: () => Promise.resolve('x') });
+  const loading = made.load();
+  made.show(screen('a'));
+  await loading;
+  await settle();
+  assert.equal(asked(seen, '/screen/a'), 1);
 });
 
 test('FR_UI_02 a new hello brings the current user and role', async (t) => {

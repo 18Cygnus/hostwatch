@@ -77,7 +77,7 @@ test('FR_UI_04 X3 a proxy that starts answering 502 while the page runs ends in 
   const client = run('createClient')({
     fetch: async (url) => {
       if (gateway) return new Response('<html>', { status: 502 });
-      if (url.endsWith('/me')) return json({ csrf_token: 'x' });
+      if (url.endsWith('/me')) return json({ csrf_token: 'x', user: {} });
       if (url.includes('/incidents/summary')) return json({ open: 0, ack: 0 });
       return json({ items: [], version: '1', now: new Date(clock.at).toISOString() });
     },

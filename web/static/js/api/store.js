@@ -79,6 +79,8 @@ function createStore({client, connect, onChange, reload}) {
   let silence;
   let parked = false;
   let streamed = false;
+  /** @type {(() => void) | undefined} */
+  let greeted;
   let reachable = true, polledAt = 0, askedAt = 0, mutedAt = 0, muteRead = 0, paintedAt = 0, heardAt = 0, tickedAt = Date.now(), session = 0, applied = 0, again = false;
   /** @type {Promise<unknown> | null} */
   let running = null;
@@ -129,6 +131,7 @@ function createStore({client, connect, onChange, reload}) {
     },
     onDown() {
       downSince ??= Date.now();
+      greeted?.();
     },
   });
 
@@ -264,18 +267,39 @@ function createStore({client, connect, onChange, reload}) {
     }, Math.max(GATHER_MS, (shown?.askedAt ?? 0) + (shown?.spec.gapMs ?? 0) - Date.now()));
   }
 
+  const greeting = () => new Promise((done) => {
+    greeted = () => {
+      greeted = undefined;
+      done(true);
+    };
+    setTimeout(greeted, SILENCE_MS);
+    stream.open();
+  });
+
   async function load() {
     const mine = session;
     if (state.phase !== 'failed') state.phase = 'loading';
     update();
-    await refresh();
-    await firstMutes;
+    await refresh(['me']);
+    if (mine !== session) return;
+    let opened = false;
+    if (state.me) {
+      if (!parked && state.phase === 'loading') opened = !!await greeting();
+      await refresh(EVERYTHING.filter((part) => part !== 'me'));
+      await firstMutes;
+    }
     if (mine !== session) return;
     state.phase = state.hub ? 'ready' : 'failed';
     update();
-    if (state.hub && !parked) {
-      stream.open();
-      expectData();
+    queueMicrotask(() => {
+      if (!shown || shown.askedAt) return;
+      clearTimeout(opening);
+      pull([]);
+    });
+    if (!state.hub) stream.stop();
+    else if (!parked) {
+      if (!opened) stream.open();
+      if (!streamed) expectData();
     }
   }
 
@@ -343,7 +367,8 @@ function createStore({client, connect, onChange, reload}) {
     streamed = true;
     state.freshAt = Date.now();
     if (event === 'bye') return stream.open();
-    if (event === 'hello' || event === 'resync') {
+    if (event === 'hello' && greeted) greeted();
+    else if (event === 'hello' || event === 'resync') {
       if (event === 'resync') applied = 0;
       refresh();
       if (event === 'resync' || Date.now() - mutedAt >= POLL_MS) readMutes();
