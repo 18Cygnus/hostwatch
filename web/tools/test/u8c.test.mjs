@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { release, until } from './harness.mjs';
-import { apiToken, at, browserSession, fakeHub, invite, person, problem } from './fakehub.mjs';
+import { apiToken, at, browserSession, fakeHub, invite, person, problem, withBackups } from './fakehub.mjs';
 import { calls, json, pause } from './fakebackups.mjs';
 
 const DAY = 86400000;
@@ -13,7 +13,7 @@ const ACCOUNT = '#/settings/account';
 const USERS = '#/settings/users';
 const token = (id, more) => apiToken(id, more);
 
-async function open(t, { users, sessions, tokens = [], invites = [], commands = [], setup, ...more } = {}, hash = ACCOUNT) {
+async function open(t, { users, sessions, tokens = [], invites = [], commands = [], setup, stored, ...more } = {}, hash = ACCOUNT) {
   const hub = fakeHub(more);
   Object.assign(hub, {
     users: users ?? [person(1, 'Ada Lovelace', { role: hub.role }), person(2, 'Grace Hopper', { role: 'admin' }), person(3, 'Alan Turing')],
@@ -21,7 +21,7 @@ async function open(t, { users, sessions, tokens = [], invites = [], commands = 
     apiTokens: tokens, invites, tokens: commands,
   });
   setup?.(hub);
-  const app = await release(t, hub);
+  const app = await release(t, hub, { session: stored });
   app.window.Date = Date;
   const logged = [];
   for (const level of ['log', 'info', 'warn', 'error', 'debug']) app.window.console[level] = (...args) => logged.push(args.join(' '));
@@ -576,4 +576,78 @@ test('FR_AUTH_03 U8c a window that was signed out while beside another comes bac
   a.app.window.dispatchEvent(new a.app.window.Event('focus'));
   await until(() => a.$('#gate').hidden && a.$('#ac-sessions .a-mrow'), 'back on the same page');
   assert.equal(a.app.window.location.hash, ACCOUNT);
+});
+
+const reloadsSeen = (t) => {
+  const seen = [];
+  t.mock.method(console, 'error', (error) => seen.push(String(error?.message ?? error)));
+  return () => seen.filter((text) => /navigation/.test(text)).length;
+};
+const upgrade = (a) => {
+  a.hub.version = '2.0.0';
+  a.hub.push('hub.status_changed', {});
+};
+const kept = (a) => ({ ...a.app.window.sessionStorage });
+const withSettings = (hub) => Object.assign(hub.settings, { public_url: 'http://hub.test', agent_interval_seconds: 15, max_hosts: 200, invite_ttl_hours: 168 });
+const withBackupScreen = (hub) => {
+  withSettings(hub);
+  withBackups(hub);
+};
+
+test('FR_UI_06 U8c an upgraded hub reloads by itself without a question, and what was typed is there afterwards', async (t) => {
+  const reloads = reloadsSeen(t);
+  const a = await open(t, { setup: withBackupScreen });
+  a.type('#ac-current', 'correct horse battery');
+  a.type('#ac-new', 'another long passphrase');
+  a.type('#ac-name', 'Draft Name');
+  await a.app.go('#/settings/hub');
+  await until(() => a.$('#hub-max_hosts'), 'the hub page');
+  a.type('#hub-max_hosts', '300');
+  await a.app.go('#/settings/backups');
+  await until(() => a.$('#bk-keep_count'), 'backups');
+  a.type('#bk-keep_count', '7');
+  await a.app.go(USERS);
+  await until(() => a.$('#hub-invite_ttl_hours'), 'users');
+  a.type('#hub-invite_ttl_hours', '24');
+  assert.equal(a.leaving(), true, 'a reload by hand still asks');
+  upgrade(a);
+  await until(() => reloads() > 0, 'the reload');
+  assert.equal(a.leaving(), false, 'the reload of the app never does');
+  assert.doesNotMatch(JSON.stringify(kept(a)), /horse|passphrase/);
+
+  const b = await open(t, { setup: withBackupScreen, stored: kept(a) });
+  assert.equal(b.$('#ac-name').value, 'Draft Name');
+  assert.match(b.text('#ac-head'), /Not saved yet/);
+  assert.equal(b.$('#ac-current').value, '');
+  assert.deepEqual(kept(b), {}, 'read once');
+  await b.app.go('#/settings/hub');
+  await until(() => b.$('#hub-max_hosts')?.value === '300', 'the hub draft');
+  assert.equal(b.$('#hub-adv').open, true);
+  await b.app.go(USERS);
+  await until(() => b.$('#hub-invite_ttl_hours')?.value === '24', 'the lifetime draft');
+  await b.app.go('#/settings/backups');
+  await until(() => b.$('#bk-keep_count')?.value === '7', 'the backups draft');
+});
+
+test('FR_UI_06 U8c drafts kept across a reload are only for the person who typed them, and drop what the page no longer has', async (t) => {
+  const drafts = (user, more = {}) => ({ 'hw-drafts': JSON.stringify({ user, name: 'Draft Name', hub: [{ gone_field: 'x', max_hosts: '300' }, { max_hosts: 200 }], backups: [{ gone: 'y' }, {}], ...more }) });
+  const other = await open(t, { setup: withSettings, stored: drafts('usr_9') });
+  assert.equal(other.$('#ac-name').value, 'Ada Lovelace');
+  assert.equal(other.leaving(), false);
+  const same = await open(t, { setup: withSettings, stored: drafts('usr_1') });
+  assert.equal(same.$('#ac-name').value, 'Draft Name');
+  await same.app.go('#/settings/hub');
+  await until(() => same.$('#hub-max_hosts')?.value === '300', 'the field that still exists');
+  assert.equal(same.app.run('Object.keys(HS.draft).join()'), 'max_hosts');
+  assert.equal(same.app.run('Object.keys(BK.draft).join()'), '');
+});
+
+test('FR_UI_01 U8c somebody else signing in reloads at once, keeping nothing and asking nothing', async (t) => {
+  const reloads = reloadsSeen(t);
+  const a = await open(t);
+  a.type('#ac-name', 'Draft Name');
+  a.app.run('reloadWhenClosed(true)');
+  assert.equal(reloads(), 1);
+  assert.equal(a.leaving(), false);
+  assert.deepEqual(kept(a), {});
 });

@@ -31,7 +31,7 @@ function pageData(){
 }
 const alertsShown = () => S.route === 'alerts' ? JSON.stringify([STORE.state.screen?.data, STORE.state.screen?.error?.message]) : '';
 const picksText = () => { const s = getSelection(); return !s.isCollapsed && document.getElementById('view').contains(s.anchorNode); };
-let reloading = 0, painted = '', paintedPhase = '', paintedScreen = null, paintedData = '';
+let mustReload = false, reloading = 0, painted = '', paintedPhase = '', paintedScreen = null, paintedData = '';
 function paintStore(){
   const s = STORE.state, zone = s.settings?.timezone ?? 'UTC', hubNow = () => Date.now() + s.offset;
   ZONE = zoneName(zone);
@@ -49,6 +49,8 @@ function paintStore(){
   paintIncidents(s);
   paintAlerts(s);
   paintUptime(s);
+  if (s.me) restoreDrafts(s.me.user.id);
+  else if (s.phase === 'signedOut') keptDrafts = null;
   paintBackups(s);
   if (s.settings) dropSettled();
   if (!s.me){ leaveHub(); PP.name = null; }
@@ -70,7 +72,10 @@ function paintStore(){
 function reloadWhenClosed(now){
   clearTimeout(reloading);
   if (now) closeModal({instant: true});
-  modalOpen() ? reloading = setTimeout(reloadWhenClosed, 1000) : location.reload();
+  if (modalOpen()) return void (reloading = setTimeout(reloadWhenClosed, 1000));
+  if (!now) keepDrafts();
+  mustReload = true;
+  location.reload();
 }
 function createHub(){
   const request = window.fetch.bind(window);

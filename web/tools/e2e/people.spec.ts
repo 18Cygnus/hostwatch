@@ -5,6 +5,7 @@ import path from 'node:path';
 import { buildHub, counted, errors, guard, startHub, withinTheLimit } from './app';
 
 const address = '127.0.0.1:4188';
+declare const STORE: { refresh: () => Promise<unknown> };
 const origin = `http://${address}`;
 const admin = { email: 'admin@example.com', password: 'correct horse battery' };
 const next = 'another long passphrase';
@@ -197,4 +198,27 @@ test('FR_UI_06 FR_UI_09 U8c Account and Users fit a phone with a long name and a
   await expect(page.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
   await fits();
   await context.close();
+});
+
+test('FR_UI_06 U8c a hub upgrade reloads a page with a draft without a dialog, and the draft is there afterwards', async ({ page }) => {
+  expect(await signIn(page)).toBe(200);
+  let version = '';
+  const dialogs: string[] = [];
+  page.on('dialog', (dialog) => { dialogs.push(dialog.type()); void dialog.dismiss(); });
+  await page.route('**/api/v1/hub/status', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: version ? { ...body, version } : body });
+  });
+  await page.goto('/#/settings/account');
+  await page.getByLabel('Display name').fill('Ada Draft');
+  await page.getByLabel('New password').fill('typed but not sent');
+  await page.evaluate(() => Object.assign(window, { hwBefore: true }));
+  version = '9.9.9';
+  await page.evaluate(() => void STORE.refresh());
+  await expect.poll(() => page.evaluate(() => 'hwBefore' in window).catch(() => true)).toBe(false);
+  await expect(page.getByLabel('Display name')).toHaveValue('Ada Draft');
+  await expect(page.getByLabel('New password')).toHaveValue('');
+  await expect(page.locator('#ac-head')).toContainText('Not saved yet');
+  expect(dialogs).toEqual([]);
 });
