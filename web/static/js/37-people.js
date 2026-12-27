@@ -135,7 +135,7 @@ function confirmStep(ui, {say, label, mine, calm, back, failed = back, run}){
     e.currentTarget.disabled = ui.$('#pp-no').disabled = true;
     try { await run(); if (ui.alive()) closeModal(); }
     catch (error) {
-      showError(error);
+      error.code === 'invite_already_used' ? toast('Too late: somebody already made an account with it. Look under People.', {duration: 8000}) : showError(error);
       STORE.pull(['all']);
       if (ui.alive()) failed();
     }

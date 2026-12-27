@@ -733,3 +733,11 @@ test('FR_USER_03 U8c a name cannot turn the sentence about its owner around, and
   await pressIn(a, 'ac-sessions', 'odd');
   isolated('#modal-scrim [role=alert]', '\u202eodd/1');
 });
+
+test('FR_USER_01 U8c_6 revoking a link somebody just used says that they have an account', async (t) => {
+  const a = await open(t, { invites: [invite(1)] }, USERS);
+  a.hub.routes['DELETE /api/v1/invites/inv_1'] = () => problem(409, 'invite_already_used');
+  await pressIn(a, 'us-invites', 'Anyone');
+  await a.press('#pp-yes');
+  await until(() => /Too late: somebody already made an account with it\. Look under People\./.test(a.toasts()), 'said');
+});
