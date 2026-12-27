@@ -817,3 +817,26 @@ test('FR_UI_04 U8c one failed read is said once on a page, above what was read l
   await until(() => /The hub is busy/.test(a.app.view()), 'said on account');
   assert.equal(a.app.view().match(/The hub is busy/g).length, 1);
 });
+
+test('FR_USER_03 U8c_4 disabling yourself says why on the sign-in page even when the stream ends before the answer', async (t) => {
+  const { reply, answer } = later();
+  const a = await open(t, {}, USERS);
+  a.hub.routes['PATCH /api/v1/users/usr_1'] = () => {
+    a.hub.signedIn = false;
+    a.hub.cut();
+    a.app.run('STORE.signedOut()');
+    return reply;
+  };
+  await manage(a, 'Ada');
+  await a.press('#pp-access');
+  await a.press('#pp-yes');
+  await until(() => /Your account is now disabled\. Another admin can enable it\./.test(a.text('#gate')), 'the reason');
+  answer(json({}));
+  await pause(100);
+  a.hub.signedIn = true;
+  await a.app.run("STORE.login('a@example.com', 'correct horse battery')");
+  await until(() => a.$('#gate').hidden, 'back');
+  a.hub.signedIn = false;
+  a.app.run('STORE.signedOut()');
+  await until(() => /Your session ended/.test(a.text('#gate')), 'the usual words again');
+});

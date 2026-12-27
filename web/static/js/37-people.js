@@ -1,4 +1,4 @@
-const PP = {name: null, saving: false, changing: false};
+const PP = {name: null, saving: false, changing: false, disabling: false};
 const [READ, WRITE] = 'read write'.split(' ');
 const markOf = mine => mine ? html`data-mine` : html`data-admin`;
 const INVITE_FORM = () => HUB_FORMS.find(f => f.key === 'invites');
@@ -284,9 +284,10 @@ async function applyAccess(ui, facts, action){
   const {user, self} = facts, path = `/users/${user.id}`;
   if (action.key === 'out') await STORE.send('DELETE', `${path}/sessions`);
   else if (self && action.change.disabled){
-    await STORE.request('PATCH', path, action.change);
+    PP.disabling = true;
+    try { await STORE.request('PATCH', path, action.change); }
+    catch (error) { PP.disabling = false; throw error; }
     closeModal({instant: true});
-    signInNote = 'Your account is now disabled. Another admin can enable it.';
     return STORE.signedOut();
   } else {
     const {revoked_invites: invites = 0, revoked_enrollment_tokens: commands = 0, revoked_api_tokens: tokens = 0} = await STORE.send('PATCH', path, action.change);
