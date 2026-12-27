@@ -6,7 +6,7 @@ This page is for hubs of 0.1.0-alpha.3 and newer, which make their own backups a
 
 ## Find three things first
 
-1. **A backup:** a file named `backup-<date>T<time>Z-<8 characters>.tar.gz`. The time in the name is UTC. The hub keeps them in `backups/` in its data folder, unless you chose another folder. If that machine is gone, use the copy you [kept elsewhere](hub.md#backups), or [the one in your S3 bucket](#from-s3).
+1. **A backup:** a file named `backup-<date>T<time>Z-<8 characters>.tar.gz`. The time in the name is UTC, and a download keeps the name (hostwatch 0.1.0-alpha.3 named a download `hostwatch-backup-<date>T<time>Z.tar.gz`; it restores the same way). The hub keeps them in `backups/` in its data folder, unless you chose another folder. If that machine is gone, use the copy you [kept elsewhere](hub.md#backups), or [the one in your S3 bucket](#from-s3).
 2. **The recovery key:** 52 characters in groups of four, from your password manager.
 3. **The address of the old hub**, for example `hub.example.net`. Agents and sign-in only work at that address.
 

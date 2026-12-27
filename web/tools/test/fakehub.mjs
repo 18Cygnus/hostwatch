@@ -278,7 +278,7 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
     if (kind === 'backups' && hub.runs && leaf) {
       const found = hub.runs.find((r) => r.id === id);
       if (!found) return problem(404, 'not_found');
-      if (leaf === 'download') return new Response('hostwatch playground archive\n', { headers: { 'Content-Type': 'application/octet-stream' } });
+      if (leaf === 'download') return new Response('hostwatch playground archive\n', { headers: { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="backup-20260101T030000Z-0badc0de.tar.gz"' } });
       found.verified_at = at();
       return json({ backup_id: id, ok: true, integrity_check: 'ok', master_key_id: found.master_key_id, sha256_matches_manifest: true, verified_at: found.verified_at });
     }

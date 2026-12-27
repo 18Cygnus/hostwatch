@@ -444,7 +444,7 @@ test('FR_BACKUP_06 FR_BACKUP_09 U8a_11 against the real hub: back up, verify, do
   await row.locator('[data-act=bkverify]').click();
   await expect(row).toContainText('Verified today at');
   const [download] = await Promise.all([page.waitForEvent('download'), row.locator('[data-act=bkget]').click()]);
-  expect(download.suggestedFilename()).toMatch(/^hostwatch-backup-\d{8}T\d{6}Z\.tar\.gz$/);
+  expect(download.suggestedFilename()).toMatch(/^backup-\d{8}T\d{6}Z-[0-9a-f]{8}\.tar\.gz$/);
   expect(await download.failure()).toBeNull();
   await page.locator('#bk-keep_count').fill('15');
   await page.locator('#bk-save').focus();

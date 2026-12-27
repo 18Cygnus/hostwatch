@@ -5037,7 +5037,7 @@ paths:
             Content-Disposition:
               schema:
                 type: string
-              description: attachment; filename="hostwatch-backup-<timestamp>.tar.gz"
+              description: attachment; filename="backup-<timestamp>-<8 hex>.tar.gz", the name of the archive in the backup folder
             X-Content-SHA256:
               schema:
                 type: string
