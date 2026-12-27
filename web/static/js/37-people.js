@@ -262,11 +262,11 @@ function personActions({user, self, lastAdmin, invites, commands, tokens}){
     ? {key: 'role', title: 'Role: admin', about: 'Changes everything.', label: 'Make viewer', change: {role: 'viewer'},
       say: self
         ? `You become a viewer at once. Users, Hub and Backups leave your screen, and only another admin can make you admin again.${made ? ` The ${made} you made stop working.` : ''}${writers ? ' Your API tokens can then only read.' : ''}${kept}`
-        : html`${name} can look but not change anything, from the next request.${made ? ` The ${made} they made stop working.` : ' They have no unused invite link or Add host command.'}${writers ? ` Their ${several(writers, 'API token')} that could change things can then only read.` : ''}${kept}`}
+        : html`${name} ${off ? 'is a viewer once the account is enabled' : 'can look but not change anything, from the next request'}.${made ? ` The ${made} they made stop working.` : ' They have no unused invite link or Add host command.'}${writers ? ` Their ${several(writers, 'API token')} that could change things can then only read.` : ''}${kept}`}
     : {key: 'role', title: 'Role: viewer', about: 'Looks, and changes nothing.', label: 'Make admin', change: {role: 'admin'}, calm: true,
-      say: html`${name} can then change everything, including your account and other people’s access.`});
+      say: html`${name} can ${off ? 'change everything once the account is enabled' : 'then change everything'}, including your account and other people’s access.`});
   if (off) actions.push({key: 'access', title: 'Account: disabled', about: 'Cannot sign in.', label: 'Enable', change: {disabled: false}, calm: true,
-    say: html`${name} can sign in again with the same password. Tokens, invite links and Add host commands revoked before stay revoked.`});
+    say: html`${name} can sign in again with the same password${admin ? ' and change everything, as an admin' : ''}. Tokens, invite links and Add host commands revoked before stay revoked.`});
   else if (!lastAdmin) actions.push({key: 'access', title: 'Account: active', about: 'Can sign in.', label: 'Disable', change: {disabled: true},
     say: html`${self ? 'You are' : html`${name} is`} signed out everywhere and cannot sign in until ${self ? 'another' : 'an'} admin enables the account.${tokens.length ? ` ${several(tokens.length, 'API token')} ${tokens.length === 1 ? 'is' : 'are'} revoked for good.` : ''}${made ? ` The ${made} ${self ? 'you' : 'they'} made stop working.` : ''}${kept}`});
   if (!off && !self) actions.push({key: 'out', title: 'Sessions', about: 'Where they are signed in.', label: 'Sign out everywhere',

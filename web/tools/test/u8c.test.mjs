@@ -741,3 +741,19 @@ test('FR_USER_01 U8c_6 revoking a link somebody just used says that they have an
   await a.press('#pp-yes');
   await until(() => /Too late: somebody already made an account with it\. Look under People\./.test(a.toasts()), 'said');
 });
+
+test('FR_USER_03 U8c a disabled person is not said to look or change anything now, and enabling an admin says admin', async (t) => {
+  const off = { disabled_at: at(-DAY) };
+  const a = await open(t, { users: [person(1, 'Ada Lovelace', { role: 'admin' }), person(2, 'Grace Hopper', { role: 'admin', ...off }), person(3, 'Alan Turing', off)] }, USERS);
+  for (const [name, key, said] of [
+    ['Grace', 'role', /Grace Hopper is a viewer once the account is enabled\./],
+    ['Grace', 'access', /Grace Hopper can sign in again with the same password and change everything, as an admin\./],
+    ['Alan', 'role', /Alan Turing can change everything once the account is enabled, including your account/],
+    ['Alan', 'access', /Alan Turing can sign in again with the same password\. /],
+  ]) {
+    await manage(a, name);
+    await a.press(`#pp-${key}`);
+    assert.match(a.modal(), said);
+    a.app.run('closeModal({instant: true})');
+  }
+});
