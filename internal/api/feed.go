@@ -198,7 +198,6 @@ func (f *Feed) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	cursor, helloID, reason := f.resume(r.Header.Get("Last-Event-ID"))
 	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-store")
 	if r.Method == http.MethodHead {
 		return
 	}

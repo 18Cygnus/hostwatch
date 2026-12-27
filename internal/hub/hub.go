@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/api"
@@ -46,6 +47,10 @@ func run(ctx context.Context, o Options, build builder) error {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	var files syscall.Rlimit
+	if err := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &files); err != nil {
+		return err
+	}
 	ln, err := net.Listen("tcp", o.Config.Listen)
 	if err != nil {
 		return err
@@ -56,6 +61,7 @@ func run(ctx context.Context, o Options, build builder) error {
 	server := httpx.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		(*app.Load()).ServeHTTP(w, r)
 	}), o.Log)
+	httpx.LimitConns(server, files.Cur, o.Config.TrustedProxies, o.Clock, o.Log)
 	o.background = &sync.WaitGroup{}
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(ln) }()
