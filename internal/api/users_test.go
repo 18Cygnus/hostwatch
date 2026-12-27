@@ -415,8 +415,8 @@ func TestFR_USER_03_1_A4_ARoleChangeAppliesToTheNextRequestAndToOneStillBeingSen
 		into[patched](t, w.patchUser(t, admin, eve, `{"role":"viewer"}`), 200)
 	}}
 	rec := w.send(s.handler, createGroup.path, viewer, body)
-	if rec.Code != 403 || code(rec) != "forbidden" || w.denials(t) != before+1 {
-		t.Fatal("demoted while the body was sent: ", rec.Code, rec.Body)
+	if rec.Code != 403 || code(rec) != "forbidden" || w.denials(t) != before+1 || strings.Contains(w.logs.String(), "was not written") {
+		t.Fatal("demoted while the body was sent: ", rec.Code, rec.Body, w.logs)
 	}
 }
 
