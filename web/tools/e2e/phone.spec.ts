@@ -1236,7 +1236,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     for (const width of [360, 768, 1366]) {
       const page = await open(browser, width, 900, width <= 768);
       await signIn(page);
-      await served(page, /\/api\/v1\/channels(\?.*)?$/, (body) => body.items.forEach((channel: any) => Object.assign(channel, { summary: `https://${'n'.repeat(120)}.example.com`, config: { base_url: `https://${'n'.repeat(120)}.example.com` } })));
+      await served(page, /\/api\/v1\/channels(\?.*)?$/, (body) => body.items.forEach((channel: any) => Object.assign(channel, { summary: `https://${'n'.repeat(120)}.example.com`, config: { base_url: `https://${'n'.repeat(120)}.example.com` }, last_test_at: new Date(Date.now() - 3600_000).toISOString(), updated_at: now(), last_test_ok: true, last_error: null, last_error_at: null })));
       await muteFirst(page, [{ id: 'hst_far', name: 'n'.repeat(100) }], 'g'.repeat(100));
       await maintained(page, 'm'.repeat(100), 'g'.repeat(100));
       await visit(page, 'alerts');
@@ -1244,6 +1244,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
         await page.locator(`#top [data-act=atab][data-arg=${tab}]`).click();
         await expect(page.locator('.a-page .a-mrow', { hasText: seen }).first()).toBeVisible();
         expect.soft(await overflow(page, '.a-page'), `${tab} at ${width}`).toBe(0);
+        if (tab === 'channels') expect.soft(await page.locator('.a-r1 b', { hasText: 'Delivered' }).first().evaluate((e) => Math.round(e.getBoundingClientRect().height)), `Delivered in one piece at ${width}`).toBeLessThan(24);
         expect.soft(await overflow(page, '#view'), `${tab} page at ${width}`).toBe(0);
       }
       await close(page);

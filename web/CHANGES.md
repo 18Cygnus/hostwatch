@@ -239,7 +239,7 @@ ARY-97: an incident says what is read now. Under the title stand the value now, 
 
 ```diff css/app.css
 -.a-mrow>div{display:flex;flex-direction:column;gap:2px;min-width:0}.a-mrow b{font-weight:500;overflow-wrap:anywhere}.a-mrow .mu{font-size:12px}.a-mrow .mono{font-size:12px}
-+.a-mrow>div{display:flex;flex-direction:column;gap:2px;min-width:0}.a-mrow :is(b,.mu,.mono){overflow-wrap:anywhere}.a-mrow b{font-weight:500}.a-mrow .mu{font-size:12px}.a-mrow .mono{font-size:12px}
++.a-mrow>div{display:flex;flex-direction:column;gap:2px;min-width:0}.a-mrow :is(b,.mu,.mono){overflow-wrap:anywhere}.a-r1 b{flex:none}.a-mrow b{font-weight:500}.a-mrow .mu{font-size:12px}.a-mrow .mono{font-size:12px}
 ```
 ```diff css/app.css
 -.facts{display:flex;gap:36px;margin:22px 0;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
