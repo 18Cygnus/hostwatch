@@ -4,21 +4,42 @@ hostwatch is self-hosted monitoring for individuals and homelabs, from a few hos
 
 ## This is an alpha
 
-The current version is `0.1.0-alpha.3`. You can install a hub, add servers, watch CPU, memory, disk, network and load, check websites, ports and servers for uptime, get alerts on your phone or in chat, mute them or plan maintenance, and back the hub up and restore it. [CHANGELOG.md](CHANGELOG.md) lists what is in it.
+The current version is `0.1.0-alpha.3`. This page follows the main branch, so it can name screens that the download does not have yet: [CHANGELOG.md](CHANGELOG.md) lists them under **Unreleased**.
 
-**Not there yet:**
+**What it does:**
 
-- No full Settings screen and no screen for accounts: invite people and change them through the API. A lost password is set on the hub machine.
-- No logs.
+- CPU, memory, disk, network and load of your servers, with history.
+- Uptime checks of websites (with certificate expiry), TCP ports and pings.
+- Alerts in ntfy, Telegram, Discord, Slack or your own webhook, with mute, planned maintenance and quiet hours.
+- Nightly backups of the setup, with copies to S3 storage if you want.
+- Accounts for other people, as admin or viewer.
+
+**What it does not do:**
+
+- No logs and no process list. Both come in a later version.
+- No email alerts and no two-factor sign-in.
+- No remote control: agents never run commands.
+- No command to change the master key or the secret of an agent. [Both can be replaced by hand](docs/deploy/hub.md#if-a-secret-leaked); an agent then starts without its history.
 
 Releases are not signed. A later alpha may need a fresh install; [CHANGELOG.md](CHANGELOG.md) says so when it does.
 
+The code and these pages are written by AI agents under the owner's review, see [How this is built](#how-this-is-built).
+
+## Where it has been tried
+
+- **Tried:** the hub and the agent with systemd on Ubuntu 24.04 and Debian 12, and with Docker Compose on Ubuntu 24.04, on amd64 and arm64. Every ARM test ran in a virtual machine or a container. The agent also ran on Debian 13 and Rocky Linux 8 and 9, before the first release. The browser was Chrome.
+- **Not tried yet:** a server on a public address with a certificate from Let's Encrypt (the tests made their own certificate), a Raspberry Pi or other real ARM board, a real phone, Safari and Firefox, the real Telegram, Discord and Slack services, Tailscale and Cloudflare Tunnel in front of the hub, and a hub that runs for weeks.
+
+32-bit systems are not supported.
+
 ## What you need
 
-- For the hub: a Linux server (amd64 or arm64) with a public IP address, ports 80 and 443 open, and a DNS name that points to it. The examples use `hub.example.net`; put your own name in its place.
-- For each server you watch: Linux with systemd, or Docker, outgoing HTTPS to the hub, and to github.com to download the agent (ghcr.io with Docker).
+- **For the hub:** a Linux server (amd64 or arm64) with a public IP address, ports 80 and 443 open, and a DNS name that points to it. The examples use `hub.example.net`; put your own name in its place.
+- **Size:** 1 CPU core, 512 MB of RAM and 2 GB of free disk are enough. With 30 servers, 60 uptime checks and full history, the hub used about 100 MB of RAM and less than 5 % of one x86 core, its data was about 220 MB and one backup 5 MB. Caddy is not in these numbers.
+- **A name of its own:** do not run another web app under the same name or IP address as the hub, not even on another port, see [why](docs/deploy/hub.md#give-the-hub-a-name-of-its-own).
+- **For each server you watch:** Linux with systemd, or Docker, outgoing HTTPS to the hub, and to github.com to download the agent (ghcr.io with Docker). The agent uses about 20 MB of RAM.
 
-Agents need HTTPS with a certificate their system trusts, so the hub sits behind a proxy. The examples use [Caddy](https://caddyserver.com/), which gets the certificate by itself. No public address or no domain? See [other ways to get HTTPS](docs/deploy/hub.md#other-ways-to-get-https).
+Agents need HTTPS with a certificate their system trusts, so the hub sits behind a proxy. The examples use [Caddy](https://caddyserver.com/), which gets the certificate by itself. No public address or no domain? See [other ways to get HTTPS](docs/deploy/hub.md#other-ways-to-get-https), or run the hub [on a private network without HTTPS](docs/deploy/hub.md#a-private-network-without-https).
 
 ## Install the hub
 
@@ -108,7 +129,7 @@ It prints `{"status":"ok"}`. If it does not, see [Problems](docs/deploy/hub.md#p
 
 ## Add a server
 
-In the hub, choose **Add host**, pick a group, and copy the line. Run it on the server you want to watch:
+In the hub, choose **Add host**, pick a group, choose **Create command** and copy the line. Run it on the server you want to watch:
 
 ```sh
 curl -fsSL https://hub.example.net/install.sh | sudo sh -s -- --token hwe_...
@@ -128,7 +149,7 @@ This uses [ntfy](https://ntfy.sh), a free app for push messages.
 
 1. Install the **ntfy** app on your phone, from Google Play, F-Droid or the App Store.
 2. In the hub, open **Alert rules**. The ready-made rules are already on: among them, a server that stops reporting and an uptime check that fails wake you, a full disk and an expiring certificate tell you the same day.
-3. Open the **Channels** tab and choose **Add channel**. Keep the type **ntfy**, give it a name, and leave **Server** and **Topic** as they are. Your first channel is ticked for **Wake me up** and **Tell me today**, which connects it to those rules. Choose **Add channel**.
+3. Open the **Channels** tab and choose **Add channel**. Keep **Service** on **ntfy**, give it a name, and leave **Server** and **Topic** as they are. Your first channel is ticked for **Wake me up** and **Tell me today**, which connects it to those rules. Choose **Add channel**.
 4. The hub shows the topic, only this once. In the ntfy app, tap **+** and subscribe to it, exactly as written.
 5. Choose **Send test**. The message arrives on your phone.
 
@@ -138,9 +159,19 @@ With the server left at `https://ntfy.sh`, every message passes through somebody
 
 Telegram, Discord, Slack and a JSON webhook are added the same way.
 
+## Know when the hub itself stops
+
+A hub that is down cannot send you anything. Let a service outside watch it, such as [healthchecks.io](https://healthchecks.io), which has a free plan:
+
+1. Add a check there with a **period of 1 minute** and a **grace time of 10 minutes**. A shorter grace time raises a false alarm after the hub was restarted several times in a row.
+2. Choose how it reaches you, and copy its ping URL.
+3. In the hub, open **Alert rules**, then **Channels**. Under **Heartbeat**, choose **Add URL**, paste it and save. Then choose **Send test**.
+
+[Heartbeat](docs/deploy/hub.md#heartbeat) says what the hub does and does not notice.
+
 ## Set up your backup
 
-The hub copies its configuration (hosts, rules, channels, accounts and incidents, not the graphs) every night at 03:00 in the hub's time zone. Do these four things once.
+The hub copies its configuration (hosts, rules, channels, accounts and incidents, not the graphs) every night at 03:00 in the hub's time zone, and keeps the last 14 copies. Do these four things once.
 
 1. **Look at it.** In the hub, open **Backups** (on a phone it is under **More**) and choose **Back up now**. The page says when the last backup finished and in which folder it is.
 2. **Keep the recovery key.** It is not in a backup, and without it a restored hub cannot send messages until you enter the channels again. The setup page asked you to save it. If you did not keep it, print it on the hub machine and put it in your password manager:
@@ -149,11 +180,15 @@ The hub copies its configuration (hosts, rules, channels, accounts and incidents
 3. **Move the backups off this disk.** Until you do, they are lost together with the machine. Use [another disk or a network share](docs/deploy/hub.md#backups-on-another-disk) or [S3 storage on another machine](docs/deploy/s3.md), or choose **Download** on the Backups page now and then. A backup holds email addresses and password hashes, so keep it private.
 4. **Practise a restore** before you need it: [Try it before you need it](docs/deploy/restore.md#try-it-before-you-need-it) starts a copy of your hub beside the real one and removes it again. When the day comes, read [The hub is gone. Now what?](docs/deploy/restore.md)
 
+## Let other people in
+
+In the hub, open **Settings**, then **Users**, and choose **Invite someone**. Pick **viewer** to let somebody look, or **admin** to let them change everything. Nothing is mailed: you send the link yourself. Your own name, password and API tokens are under **Settings**, **Account**.
+
 ## Update
 
-Read [CHANGELOG.md](CHANGELOG.md), then update the hub first and the agents after it. Set `VERSION` to the new release. Copy the hub's folders before you update: [going back](docs/deploy/hub.md#going-back-to-an-older-version) needs that copy. From 0.1.0-alpha.3 on the hub also makes a backup of its own before an update that changes a database.
+Read [CHANGELOG.md](CHANGELOG.md), then update the hub first and the agents after it. [Copy the hub's folders](docs/deploy/hub.md#backing-up-by-hand) before you update the hub. That copy holds the graphs too, and [going back](docs/deploy/hub.md#going-back-to-an-older-version) to a version before 0.1.0-alpha.3 needs it. From 0.1.0-alpha.3 on the hub also makes a backup of its own before an update that changes a database.
 
-- **Hub with systemd:** [copy its folders](docs/deploy/hub.md#backing-up-by-hand). Coming from the first alpha, run the two `ping_group_range` lines from [With systemd](#with-systemd) once. Run the download commands, the first block of [With systemd](#with-systemd), again with the new `VERSION`, then:
+- **Hub with systemd:** coming from the first alpha, run the two `ping_group_range` lines from [With systemd](#with-systemd) once. Run the download commands, the first block of [With systemd](#with-systemd), again with the new `VERSION`, then:
 
   ```sh
   sudo install -m 0755 hw /usr/local/bin/hw
@@ -173,7 +208,7 @@ Read [CHANGELOG.md](CHANGELOG.md), then update the hub first and the agents afte
 
 Remove every agent first, while the hub still runs, the one on the hub server too: the removal script comes from the hub.
 
-A server you watch: run this on it, then delete the host in the hub.
+A server you watch: run this on it, then delete the host in the hub: open the server, **Edit**, **Delete host**. With a Docker agent, run `docker compose down -v` in the folder of its `compose.yaml` instead.
 
 ```sh
 curl -fsSL https://hub.example.net/install.sh | sudo sh -s -- --uninstall --purge
