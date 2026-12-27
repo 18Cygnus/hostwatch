@@ -890,3 +890,19 @@ test('FR_USER_03 U8c_4 a refused try to disable yourself does not colour how a l
   a.app.run('STORE.signedOut()');
   await until(() => /Your session ended/.test(a.text('#gate')), 'the usual words');
 });
+
+test('FR_USER_03 K2_4 an admin demoted on Hub or Users is moved to Account and told why, once', async (t) => {
+  const a = await open(t, {}, USERS);
+  a.hub.role = 'viewer';
+  a.hub.push('hub.status_changed', {});
+  await until(() => a.$('#ac-sessions .a-mrow'), 'account');
+  a.hub.push('hub.status_changed', {});
+  await pause(100);
+  assert.equal(a.toasts().match(/You are a viewer now\. Only an admin can change this\./g).length, 1);
+});
+
+test('FR_USER_03 K2_4 a viewer who opens a page of an admin is not told anything changed', async (t) => {
+  const a = await open(t, { role: 'viewer' }, USERS);
+  await until(() => a.$('#ac-sessions .a-mrow'), 'account');
+  assert.doesNotMatch(a.toasts(), /viewer now/);
+});
