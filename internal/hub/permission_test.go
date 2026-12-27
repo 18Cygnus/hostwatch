@@ -226,7 +226,17 @@ func TestFR_AUTH_03_3_S4_03_AStreamEndsWithinASecondOfItsSessionEnding(t *testin
 		cookie, _, _ := strings.Cut(got.header.Get("Set-Cookie"), ";")
 		first.cookie = cookie
 	})
-	ends("password change, the cookie it replaced", mine, func() {})
+	for deadline, open := time.After(time.Second), true; open; {
+		var line string
+		select {
+		case line, open = <-mine.lines:
+			if line == "event: bye" {
+				t.Error("the browser that changed the password was told its session is over")
+			}
+		case <-deadline:
+			t.Fatal("password change, the cookie it replaced is still being served")
+		}
+	}
 	kept := openStream(t, r, first, "")
 
 	revoked := logIn()

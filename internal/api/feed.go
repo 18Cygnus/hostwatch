@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -168,7 +169,7 @@ func (g *standing) valid(ctx context.Context) bool {
 		return true
 	}
 	valid, err := g.feed.auth.Valid(ctx, g.principal)
-	if g.unknown = err != nil; g.unknown && ctx.Err() == nil {
+	if g.unknown = err != nil; g.unknown && ctx.Err() == nil && !errors.Is(err, auth.ErrReplaced) {
 		g.feed.log.Error("stream closed, its credential could not be checked", "error", err)
 	}
 	g.commits, g.at = commits, now
