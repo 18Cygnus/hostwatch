@@ -42,7 +42,7 @@ async function play(t, search = '', hash = '', { tickMs = 0 } = {}) {
     clock.restore();
   });
   const $ = (selector) => app.document.querySelector(selector);
-  const seen = () => ['#gate:not([hidden])', '.app:not([style*=hidden]) #view', '#sysbar', '#modal-scrim:not([hidden])', '#dstate:not([hidden])'].map((s) => $(s)?.textContent ?? '').join(' ').replace(/\s+/g, ' ');
+  const seen = () => ['#gate:not([hidden])', '.app:not([style*=hidden]) #view', '#sysbar', '#modal-scrim:not([hidden])', '#dstate:not([hidden])', '#toasts'].map((s) => $(s)?.textContent ?? '').join(' ').replace(/\s+/g, ' ');
   const shows = (pattern) => until(() => pattern.test(seen()), `${pattern} in: ${seen().slice(0, 900)}`, 4000);
   await control.ready;
   return { at, world, hub: world.hub, app, control, gone, $, seen, shows, window: app.window, document: app.document };
@@ -65,7 +65,7 @@ test('FR_UI_01 ARY106 each system banner can be shown by itself', async (t) => {
     await t.test(id, async (t) => {
       const a = await play(t, `?banner=${id}`, '#/overview');
       await a.shows(banner.shows);
-      assert.equal(a.document.querySelectorAll('#sysbar .sys').length, 1, a.$('#sysbar').textContent);
+      assert.equal(a.document.querySelectorAll('#sysbar .sys').length, banner.banners ?? 1, a.$('#sysbar').textContent);
     });
   }
 });
@@ -410,10 +410,23 @@ test('AC ARY106 going back in the browser shows the state of the address it land
   await b.shows(/Avg CPU/i);
 });
 
+test('AC ARY106 the panel starts small, can be made taller, and stays so', async (t) => {
+  const a = await play(t, '?state=overview.one', '#/overview');
+  const tall = () => a.$('#tune').hasAttribute('data-tall');
+  assert.deepEqual([tall(), a.$('.play-size').getAttribute('aria-label')], [false, 'Make the panel taller']);
+  a.$('.play-size svg').dispatchEvent(new a.window.MouseEvent('click', { bubbles: true }));
+  assert.deepEqual([tall(), a.window.localStorage.getItem('hw-play-tall'), a.$('.play-size').getAttribute('aria-label')], [true, '1', 'Make the panel shorter']);
+  const b = await boot(t, { build: 'release', storage: { 'hw-play-tall': '1' }, globals: { fetch: a.hub.fetch, TextDecoder, Response } });
+  const world = build(a.at, 'http://play.test');
+  attach(b.window, { world, network: { cut() {} }, at: a.at, clock: { jump() {} }, go() {}, tickMs: 0 }).stop();
+  b.run('STORE.stream.stop()');
+  assert.ok(b.document.getElementById('tune').hasAttribute('data-tall'));
+});
+
 test('AC ARY106 the panel comes back where it was scrolled to', async (t) => {
   const a = await play(t, '?state=alerts.firing', '#/alerts/rul_disk');
   a.$('.tw-body').scrollTop = 140;
-  choose(a, 'as', 'viewer');
+  a.window.dispatchEvent(new a.window.Event('pagehide'));
   assert.equal(a.window.sessionStorage.getItem('hw-play-scroll'), '140');
   a.$('.tw-body').scrollTop = 0;
   a.control.stop();
@@ -445,11 +458,17 @@ test('AC ARY106 the fake hub never says what a hub would not', async (t) => {
     const [found] = (await ask(hubOf('alerts.broken'), '/alert-rules')).items.filter((r) => r.status.health === 'broken');
     assert.deepEqual([found.enabled, found.status.state], [false, 'off']);
   });
+  await t.test('rules are listed by urgency and then by name', async () => {
+    const rank = { wake: 0, today: 1, log: 2 };
+    const listed = (await ask(hubOf('alerts.firing'), '/alert-rules')).items.map((r) => `${rank[r.urgency]} ${r.name.toLowerCase()}`);
+    assert.deepEqual(listed, [...listed].sort());
+  });
   await t.test('wake rules without a working channel raise the banner', async () => {
     const said = async (...where) => (await ask(hubOf(...where), '/hub/status')).warnings;
     for (const state of ['alerts.nochannel', 'alerts.badchannel']) assert.deepEqual(await said(state), ['wake_channels_failing'], state);
     assert.deepEqual(await said('alerts.reentry'), ['secrets_need_reentry', 'wake_channels_failing']);
     assert.deepEqual(await said('alerts.beatfail'), ['heartbeat_failing']);
+    assert.deepEqual(await said('backups.s3reentry'), ['secrets_need_reentry']);
     assert.deepEqual(await said('overview.mixed'), []);
     assert.deepEqual([await said(null, 'host'), await said(null, 'channel'), await said(null, 'alert')], [[], ['wake_channels_failing'], []]);
   });

@@ -141,7 +141,6 @@ export function attach(win, { world, network, at: first, clock, go, tickMs = 500
   const address = () => writeAddress(at, win.location.search, win.location.hash);
   const save = () => win.history.replaceState(win.history.state, '', address());
   const travel = (next) => {
-    win.sessionStorage.setItem('hw-play-scroll', doc.querySelector('.tw-body')?.scrollTop ?? 0);
     go(writeAddress(next, win.location.search));
   };
   const jump = (ms) => {
@@ -203,7 +202,26 @@ export function attach(win, { world, network, at: first, clock, go, tickMs = 500
     if (focused) [...panel.querySelectorAll('[data-play]')].find((b) => b.dataset.play === focused[0] && b.dataset.arg === focused[1])?.focus({ preventScroll: true });
   }
 
+  const tune = doc.getElementById('tune');
+  const size = doc.createElement('button');
+  Object.assign(size, { type: 'button', className: 'tw-x btn play-size' });
+  size.dataset.play = 'size';
+  tune.querySelector('.tw-x').before(size);
+  const resize = (tall) => {
+    const label = tall ? 'Make the panel shorter' : 'Make the panel taller';
+    tune.toggleAttribute('data-tall', tall);
+    size.setAttribute('aria-label', label);
+    size.title = label;
+    setHTML(size, html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${tall ? 'm7 4 5 5 5-5M7 20l5-5 5 5' : 'm7 9 5-5 5 5M7 15l5 5 5-5'}"/></svg>`);
+  };
+  resize(win.localStorage.getItem('hw-play-tall') === '1');
+
   const ACTIONS = {
+    size: () => {
+      const tall = !tune.hasAttribute('data-tall');
+      win.localStorage.setItem('hw-play-tall', tall ? '1' : '0');
+      resize(tall);
+    },
     state: (value) => travel(choose(at, value, win.location.hash)),
     banner: (value) => travel({ ...at, banner: value || null, hash: win.location.hash }),
     conn: (value) => travel({ ...at, conn: value, hash: win.location.hash }),
@@ -300,7 +318,7 @@ export function attach(win, { world, network, at: first, clock, go, tickMs = 500
   paint();
   if (at.later) jump(at.later * MIN);
   doc.querySelector('.tw-body').scrollTop = Number(win.sessionStorage.getItem('hw-play-scroll'));
-  win.sessionStorage.removeItem('hw-play-scroll');
+  win.addEventListener('pagehide', () => win.sessionStorage.setItem('hw-play-scroll', doc.querySelector('.tw-body').scrollTop));
   const ready = perform();
   return {
     ready,

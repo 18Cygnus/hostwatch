@@ -1,5 +1,5 @@
 import { at, maintenance, run } from '../test/fakehub.mjs';
-import { CHANNELS, DAY, FLEET, HOUR, MIN, apiIncident, beats, chart, days, diskIncident, failing, fillDisk, fire, log, nightly, offlineIncident, opening, paused, recoveredText, server, silent, tale, unseen, wall, web } from './world.mjs';
+import { CHANNELS, DAY, FLEET, HOUR, MIN, apiIncident, beats, chart, days, diskIncident, failing, fillDisk, fire, log, nightly, offlineIncident, opening, paused, recoveredText, server, silent, tale, tell, unseen, wall, web } from './world.mjs';
 
 export const SCREENS = { setup: 'Setup', login: 'Sign in', invite: 'Invite', link: 'Links', overview: 'Overview', host: 'Host detail', addhost: 'Add host', incidents: 'Incidents', uptime: 'Uptime checks', alerts: 'Alert rules', backups: 'Backups', settings: 'Settings' };
 
@@ -206,6 +206,22 @@ export const STATES = {
       hub.history.chk_api = days('down', 31);
       tale(hub, hub.incidents[0], ...opening(hub, hub.incidents[0]));
     } },
+    forecast: { label: 'Disk will fill', hash: inc('forecast'), shows: /db-1 disk is filling up/, apply: (hub) => {
+      calm(hub);
+      const db = hub.hosts.find((h) => h.id === 'hst_db-1');
+      fillDisk(db, 84);
+      db.latest.disks[0].full_in_seconds = 3 * 3600;
+      const made = openOn(hub, diskIncident('db-1', { id: 'inc_forecast', rule: { id: 'rul_forecast', name: 'Disk will fill', kind: 'disk_forecast' }, urgency: 'wake', severity: 'crit', title: 'db-1 disk is filling up', lede: 'The disk on db-1 is 84% used, and will be full in about 3 hours at the current rate.', observed_value: 84, current_value: 84, threshold: null, clear_threshold: undefined, clear_for_seconds: undefined }));
+      fire(hub, 'forecast', { host: 'db-1' }, 40 * MIN, 84, made.id);
+      chart(hub, made.id, { threshold: null, from: 62, to: 84 });
+      tale(hub, made, ...opening(hub, made));
+    } },
+    behind: { label: 'Changed by someone else', hash: inc('disk'), shows: /Already resolved by Grace Hopper/, apply: (hub) => { story(hub); }, then: [['wait', '[data-act=move][data-arg=ack]'], ['do', ({ hub }) => {
+      const [made] = hub.incidents;
+      tell(hub, made, 'resolved', 'Resolved by Grace Hopper');
+      Object.assign(made, { status: 'resolved', resolved_at: at(), resolved_by: { id: 'usr_2', display_name: 'Grace Hopper' }, resolve_reason: 'manual' });
+    }], ['click', '[data-act=move][data-arg=ack]']] },
+    removed: { label: 'Link to a removed one', hash: inc('gone'), shows: /This incident is not here/, apply: (hub) => { story(hub); } },
   },
   uptime: {
     empty: { label: 'No checks', hash: '#/uptime', shows: /No checks|New check/, apply: (hub) => { hub.checks = []; } },
@@ -232,6 +248,10 @@ export const STATES = {
     paused: { label: 'Paused', hash: '#/uptime/chk_website', shows: /Paused/, apply: (hub) => {
       calm(hub);
       Object.assign(hub.checks[0], { paused: true, paused_at: at(-HOUR), status: 'paused' });
+    } },
+    hostgone: { label: 'Server was deleted', hash: '#/uptime/chk_database', shows: /db-old · host removed/, apply: (hub) => {
+      calm(hub);
+      Object.assign(hub.checks[2], { host: null, removed_host_name: 'db-old', name: 'Old database port', target: 'db-old.example.internal:5432' });
     } },
     many: { label: '40 checks', hash: '#/uptime', shows: /service-40/, apply: (hub) => {
       calm(hub);
@@ -306,6 +326,11 @@ export const STATES = {
       Object.assign(hub.runs[0], { s3_status: 'failed', error: 's3_access_denied' });
       hub.runs.slice(1).forEach((r) => { r.s3_status = 'ok'; });
     }), shows: /refused the key/ },
+    s3reentry: { label: 'S3 secret needed again', ...backups((hub) => {
+      Object.assign(hub.backup, s3, { s3_needs_reentry: true });
+      hub.runs.slice(1).forEach((r) => { r.s3_status = 'ok'; });
+      hub.status.secrets = { state: 'mismatch', needs_reentry: [{ kind: 'backup_s3', id: null, label: 'S3 secret key' }] };
+    }), shows: /The S3 secret has to be entered again/ },
     stale: { label: 'Out of date', ...backups((hub) => {
       hub.stale = true;
       hub.runs = [run('old', { started_at: wall(3, 4), finished_at: wall(3, 4), size_bytes: 2_400_000 })];
@@ -329,7 +354,16 @@ export const BANNERS = {
   s3stale: { label: 'S3 copies stale', shows: /Backups to S3 are stale/, apply: (hub) => { hub.stale = true; hub.runs = nightly(); } },
   failed: { label: 'Last backup failed', shows: /The last backup failed/, apply: (hub) => { hub.runs.unshift(run('bad', { status: 'failed', error: 'disk_full', size_bytes: null, sha256: null, downloadable: false })); } },
   heartbeat: { label: 'Heartbeat not answering', shows: /heartbeat URL is not answering/, apply: (hub) => { beat({ last_error: 'timeout', last_error_at: at(-2 * MIN), last_ok_at: at(-HOUR) })(hub); } },
-  held: { label: 'Heartbeat held back', shows: /holding back its heartbeat/, apply: beat({ skipped_reason: 'database_failing', last_ok_at: at(-HOUR) }) },
+  ...Object.fromEntries([
+    ['alert_engine_stalled', 'alert engine', /alert engine has not finished/], ['check_scheduler_stalled', 'uptime checks', /Uptime checks have not run/],
+    ['alert_dispatch_stalled', 'alert dispatch', /not been prepared for sending/], ['notification_sender_stalled', 'notification sender', /Notifications have not been sent/],
+    ['database_failing', 'database', /cannot write or read its database/], ['data_folder_not_writable', 'data folder', /cannot write its data folder/], ['restarted_repeatedly', 'restarts', /restarted several times/],
+  ].map(([reason, name, shows]) => [`held_${reason}`, { label: `Heartbeat held back: ${name}`, shows, apply: beat({ skipped_reason: reason, last_ok_at: at(-HOUR) }) }])),
+  held_channels_need_reentry: { label: 'Heartbeat held back: channels', shows: /needs its settings entered again, so no alert/, banners: 3, apply: (hub) => {
+    hub.channels.forEach((c) => { c.needs_reentry = true; });
+    hub.status.secrets = { state: 'mismatch', needs_reentry: hub.channels.map((c) => ({ kind: 'channel', id: c.id, label: c.name })) };
+    beat({ skipped_reason: 'channels_need_reentry', last_ok_at: at(-HOUR) })(hub);
+  } },
   hosts: { label: 'Host limit reached', shows: /The host limit is reached/, apply: (hub) => { hub.settings.max_hosts = hub.hosts.length; } },
   secrets: { label: 'Secrets unreadable', shows: /Saved secrets cannot be read/, apply: (hub) => {
     hub.status.secrets = { state: 'mismatch', needs_reentry: [{ kind: 'channel', id: 'chn_phone', label: 'Phone' }, { kind: 'backup_s3', id: null, label: 'S3 secret key' }] };

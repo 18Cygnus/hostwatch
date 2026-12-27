@@ -64,15 +64,15 @@ const made = (id, key, name, kind, urgency, params, more = {}) => rule(id, {
 });
 
 const RULES = () => [
+  made('forecast', 'disk_will_fill', 'Disk will fill', 'disk_forecast', 'wake', { fills_within_hours: 4, only_above_pct: 70 }, { for_seconds: 300, safety: true }),
   made('offline', 'host_offline', 'Host offline', 'host_offline', 'wake', {}, { for_seconds: 180, runbook: '- Open the provider console and check the VM state\n- Ping the host address from another machine\n- Check that the agent service is running' }),
   made('checks', 'check_failing', 'Uptime check failing', 'check_failing', 'wake', { consecutive_failures: 2, recover_passes: 2 }),
-  made('forecast', 'disk_will_fill', 'Disk will fill', 'disk_forecast', 'wake', { fills_within_hours: 4, only_above_pct: 70 }, { for_seconds: 300, safety: true }),
-  made('disk', 'disk_almost_full', 'Disk almost full', 'metric_threshold', 'today', metric('disk', 'above', 90, 80), { for_seconds: 120 }),
-  made('cert', 'tls_expiring', 'TLS certificate expiring', 'cert_expiry', 'today', { days_below: 14 }, { safety: true }),
   made('backup', 'backup_stale', 'Backup stale', 'backup_stale', 'today', { max_age_hours: 36 }, { is_system: true, safety: true, scope: { type: 'hub', id: null }, runbook: '- Open Settings, then Backups, and read the last error\n- Press Back up now and watch the result' }),
+  made('disk', 'disk_almost_full', 'Disk almost full', 'metric_threshold', 'today', metric('disk', 'above', 90, 80), { for_seconds: 120 }),
+  made('ram', 'ram_low', 'RAM running out', 'metric_threshold', 'today', metric('mem_available', 'below', 10, 15), { for_seconds: 300, enabled: false, status: { state: 'off', health: 'ok', health_message: null, firing: [], muted_until: null, last_fired_at: null, fired_slots_7d: [], suppressed: [] } }),
+  made('cert', 'tls_expiring', 'TLS certificate expiring', 'cert_expiry', 'today', { days_below: 14 }, { safety: true }),
   made('cpu', 'cpu_busy', 'CPU busy', 'metric_threshold', 'log', metric('cpu', 'above', 85, 75), { for_seconds: 600 }),
   made('reboot', 'host_rebooted', 'Host rebooted', 'host_rebooted', 'log', { uptime_below_seconds: 180 }),
-  made('ram', 'ram_low', 'RAM running out', 'metric_threshold', 'today', metric('mem_available', 'below', 10, 15), { for_seconds: 300, enabled: false, status: { state: 'off', health: 'ok', health_message: null, firing: [], muted_until: null, last_fired_at: null, fired_slots_7d: [], suppressed: [] } }),
 ];
 
 const PRESETS = () => [
@@ -148,7 +148,8 @@ export function warnings(hub) {
   const works = (id) => hub.channels.some((c) => c.id === id && c.enabled && !c.last_error && !c.needs_reentry);
   const deaf = hub.hosts.length && hub.rules.some((r) => r.enabled && r.urgency === 'wake' && !r.channels.some((c) => works(c.id)));
   const beat = hub.status.heartbeat ?? {};
-  return [hub.https === false && 'public_url_not_https', hub.status.secrets?.state === 'mismatch' && 'secrets_need_reentry', deaf && 'wake_channels_failing', hub.stale && 'backup_stale',
+  const unreadable = hub.channels.some((c) => c.needs_reentry) || hub.backup?.s3_needs_reentry || hub.settings.heartbeat_needs_reentry;
+  return [hub.https === false && 'public_url_not_https', unreadable && 'secrets_need_reentry', deaf && 'wake_channels_failing', hub.stale && 'backup_stale',
     hub.settings.heartbeat_url_set && beat.last_error && 'heartbeat_failing', hub.hosts.length >= hub.settings.max_hosts && 'max_hosts_reached'].filter(Boolean);
 }
 
