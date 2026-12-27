@@ -351,7 +351,7 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
     if (kind === 'enrollment-tokens' && !id && method === 'GET') return page(hub.tokens);
     if (kind === 'invites' && method === 'GET') return page(hub.invites);
     if (kind === 'invites' && method === 'POST' && !id) {
-      const made = invite(`new${++secrets}`, { role: body.role, email: body.email ?? null, created_by: { id: 'usr_1', display_name: hub.name }, created_at: at(), expires_at: at((hub.settings.invite_ttl_hours ?? 168) * 3600000) });
+      const made = invite(`new${++secrets}`, { role: body.role, email: body.email ?? null, created_by: { id: 'usr_1', display_name: hub.name }, created_at: at(), expires_at: at((body.ttl_hours ?? hub.settings.invite_ttl_hours ?? 168) * 3600000) });
       hub.invites.unshift(made);
       return json({ invite: made, secret: `hwi_TESTSECRET${secrets}`, url: `${hub.settings.public_url ?? 'https://hub.example.net'}/invite#token=hwi_TESTSECRET${secrets}` }, 201);
     }
