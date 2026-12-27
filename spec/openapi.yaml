@@ -2606,6 +2606,14 @@ paths:
         description: Match on name and target.
         schema:
           type: string
+      - name: include
+        in: query
+        required: false
+        description: Extra data for each item.
+        schema:
+          type: string
+          enum:
+          - history_90d
       security:
       - sessionCookie:
         - viewer
@@ -8089,6 +8097,12 @@ components:
           type: string
           description: RFC 3339 timestamp in UTC (suffix Z).
           format: date-time
+        history_90d:
+          type: array
+          items:
+            $ref: '#/components/schemas/DayState'
+          description: Only on the items of GET /checks with include=history_90d, as history_90d of CheckDetail.
+          maxItems: 90
       required:
       - id
       - name

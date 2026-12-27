@@ -11,6 +11,8 @@ const REPAINT_MS = 10000;
 const GATHER_MS = 200;
 const HIDDEN_MS = 60000;
 const SILENCE_MS = 1000;
+const HELLO_MS = 100;
+const CROWDED_MS = 500;
 const SEEN_MAX = 20;
 const MUTES_MS = 15000;
 
@@ -79,6 +81,11 @@ function createStore({client, connect, onChange, reload}) {
   let silence;
   let parked = false;
   let streamed = false;
+  /** @type {(() => void) | undefined} */
+  let greeted;
+  /** @type {(() => void) | undefined} */
+  let served;
+  let catching = false, resynced = false, reading = false, missed = false, linked = false;
   let reachable = true, polledAt = 0, askedAt = 0, mutedAt = 0, muteRead = 0, paintedAt = 0, heardAt = 0, tickedAt = Date.now(), session = 0, applied = 0, again = false;
   /** @type {Promise<unknown> | null} */
   let running = null;
@@ -129,6 +136,8 @@ function createStore({client, connect, onChange, reload}) {
     },
     onDown() {
       downSince ??= Date.now();
+      reading = true;
+      greeted?.();
     },
   });
 
@@ -182,7 +191,7 @@ function createStore({client, connect, onChange, reload}) {
 
   async function snapshot() {
     const mine = session, written = writes, parts = new Set(wanted);
-    const read = (/** @type {string} */ part, /** @type {() => Promise<any>} */ ask, /** @type {any} */ had) => parts.has(part) ? ask() : had;
+    const read = (/** @type {string} */ part, /** @type {() => Promise<any>} */ ask, /** @type {any} */ had) => parts.has(part) ? ask().finally(() => served?.()) : had;
     wanted.clear();
     askedAt = Date.now();
     buffered = [];
@@ -266,17 +275,49 @@ function createStore({client, connect, onChange, reload}) {
   }
 
   async function load() {
-    const mine = session;
+    const mine = session, first = !parked && state.phase !== 'failed';
     if (state.phase !== 'failed') state.phase = 'loading';
     update();
-    await refresh();
-    await firstMutes;
+    reading = missed = false;
+    wanted.clear();
+    const known = refresh(['me']);
+    const hello = new Promise((done) => {
+      greeted = () => done(undefined);
+    });
+    linked = first;
+    if (first) stream.open();
+    await known;
+    if (mine !== session) return;
+    if (!state.error) {
+      if (first) await Promise.race([hello, new Promise((done) => setTimeout(done, HELLO_MS))]);
+      if (mine !== session) return;
+      reading = true;
+      const crowded = first ? setTimeout(() => {
+        stream.stop();
+        linked = streamed = false;
+      }, CROWDED_MS) : undefined;
+      served = () => clearTimeout(crowded);
+      await refresh(EVERYTHING.filter((part) => part !== 'me'));
+      await firstMutes;
+    }
     if (mine !== session) return;
     state.phase = state.hub ? 'ready' : 'failed';
     update();
-    if (state.hub && !parked) {
-      stream.open();
-      expectData();
+    if (missed && state.hub) catchUp();
+    else if (state.hub && wanted.size) refreshSoon([]);
+    queueMicrotask(() => {
+      if (!shown || shown.askedAt) return;
+      clearTimeout(opening);
+      pull([]);
+    });
+    if (!state.hub) {
+      stream.stop();
+      streamed = false;
+      downSince = null;
+    } else if (!parked) {
+      if (!linked) stream.open();
+      if (!linked || !streamed) expectData();
+      linked = true;
     }
   }
 
@@ -343,15 +384,31 @@ function createStore({client, connect, onChange, reload}) {
     reachable = true;
     streamed = true;
     state.freshAt = Date.now();
-    if (event === 'bye') return stream.open();
+    if (event === 'bye') {
+      reading = true;
+      return stream.open();
+    }
     if (event === 'hello' || event === 'resync') {
       if (event === 'resync') applied = 0;
-      refresh();
-      if (event === 'resync' || Date.now() - mutedAt >= POLL_MS) readMutes();
-      pull();
+      if (state.phase === 'loading') {
+        missed ||= reading;
+        greeted?.();
+      } else {
+        resynced ||= event === 'resync';
+        if (!catching) queueMicrotask(catchUp);
+        catching = true;
+      }
     } else if (buffered) buffered.push([event, JSON.parse(data), id]);
     else apply(event, JSON.parse(data), id);
     update();
+  }
+
+  function catchUp() {
+    catching = missed = false;
+    refresh();
+    if (resynced || Date.now() - mutedAt >= POLL_MS) readMutes();
+    resynced = false;
+    pull();
   }
 
   /** @param {string} name @param {any} body @param {string} id */
@@ -401,6 +458,7 @@ function createStore({client, connect, onChange, reload}) {
 
   const park = () => {
     parked = true;
+    linked = false;
     stream.stop();
     downSince = null;
   };
