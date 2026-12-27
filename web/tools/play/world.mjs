@@ -146,6 +146,7 @@ export function lived() {
   hub.channels = CHANNELS();
   const refs = hub.channels.map(({ id, name, type }) => ({ id, name, type }));
   hub.rules.forEach((r) => { r.channels = { wake: refs.slice(0, 1), today: [...refs], log: [] }[r.urgency]; });
+  hub.rules.find((r) => r.id === 'rul_disk').runbook = '- Run `df -h`\n- Run `du -sh /var/* | sort -h`\n- Rotate or delete old logs';
   hub.checks = CHECKS();
   failing(hub.checks[1]);
   hub.history.chk_api = Array.from({ length: 90 }, (_, i) => ({ day: at((i - 89) * DAY).slice(0, 10), state: i === 89 ? 'down' : i % 31 === 7 ? 'partial' : 'ok' }));

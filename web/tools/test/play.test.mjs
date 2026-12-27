@@ -334,6 +334,14 @@ test('AC ARY106 a bare address starts at the setup, and a page the app loads its
   assert.equal(readAddress('?state=overview.one&conn=sideways', '').conn, 'live');
 });
 
+test('AC ARY106 the runbook of the rule can be ticked on its incident', async (t) => {
+  const a = await play(t, '?state=incidents.new', '#/incidents/inc_disk');
+  await a.shows(/Run df -h.*Rotate or delete old logs/);
+  await press(a, '.step-tick');
+  await until(() => a.$('.step-tick[aria-checked=true]'), 'the tick');
+  assert.deepEqual(a.hub.details.inc_disk.checked_steps, [0]);
+});
+
 test('AC ARY106 every answer and event of the hub follows the contract', () => {
   assert.deepEqual([...problems].sort(), []);
 });
