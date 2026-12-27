@@ -776,3 +776,15 @@ test('FR_USER_01 U8c_6 a link without an address is not called yours when anothe
   await pressIn(a, 'us-invites', 'Anyone');
   assert.match(a.modal(), /This link stops working\./);
 });
+
+test('FR_AUTH_07 U8c_1 past the hourly limit the create button stays held, also against Enter', async (t) => {
+  const a = await open(t);
+  a.hub.routes['POST /api/v1/me/tokens'] = () => problem(429, 'rate_limited', {}, { 'Retry-After': '360' });
+  await a.press('#ac-tokens [data-act=tokennew]');
+  a.type('#tk-name', 'again');
+  await a.submit('#modal-scrim form');
+  await until(() => held(a, '#pp-create'), 'held');
+  await a.submit('#modal-scrim form');
+  await pause(100);
+  assert.equal(calls(a.hub, 'POST /api/v1/me/tokens').length, 1);
+});

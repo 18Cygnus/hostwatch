@@ -183,7 +183,7 @@ function oneTimeForm(ui, {make, path, shown, fields = {}, refusals = {}}){
   const button = ui.$('#pp-create'), form = ui.$('form'), idle = button.textContent;
   form.onsubmit = async e => {
     e.preventDefault();
-    if (button.disabled || readOnly()) return;
+    if (button.disabled || button.dataset.held || readOnly()) return;
     const body = make();
     if (!body) return;
     button.disabled = true; button.textContent = 'Creating…';
@@ -197,7 +197,7 @@ function oneTimeForm(ui, {make, path, shown, fields = {}, refusals = {}}){
       button.disabled = false; button.textContent = idle;
       const known = refusals[error.code];
       if (known) return known(error);
-      return showError(error, {inputs: fields});
+      return showError(error, {button, inputs: fields});
     }
     STORE.pull(['all']);
     if (ui.alive()) return copyOnce(ui, shown(made));
