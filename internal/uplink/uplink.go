@@ -178,6 +178,9 @@ func (u *Uplink) Silent(address netip.Addr, since time.Duration, due bool) (lost
 	if !u.Routed() {
 		u.cut(now, false)
 	}
+	if !netguard.Public(address) && u.alone() {
+		return 0, false, false
+	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	lost = u.lostSince(since, now)
@@ -192,6 +195,17 @@ func (u *Uplink) Silent(address netip.Addr, since time.Duration, due bool) (lost
 		go u.vouch(address, since)
 	}
 	return lost, false, !vouched || now-at > vouchFor
+}
+
+func (u *Uplink) alone() bool {
+	u.mu.Lock()
+	down := u.down
+	u.mu.Unlock()
+	if !down {
+		return false
+	}
+	list, _, _, err := u.witnesses(question{})
+	return err == nil && len(list) == 0
 }
 
 func (u *Uplink) lostSince(since, now time.Duration) (lost time.Duration) {

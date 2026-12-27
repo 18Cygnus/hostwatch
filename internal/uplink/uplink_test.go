@@ -1074,3 +1074,30 @@ func TestFR_HUB_05_ARY110_V6_AProofFromBeforeTheLastOutageIsNotCountedTwice(t *t
 		}
 	})
 }
+
+func TestFR_ALERT_05_ARY110_V7_OnlyATailnetHostWithoutAWitnessIsJudgedByAHubWithoutARoute(t *testing.T) {
+	for name, c := range map[string]struct {
+		address   string
+		witnesses bool
+		judged    bool
+	}{
+		"tailnet, no witness":   {"100.64.0.7", false, true},
+		"tailnet v6":            {"fd7a:115c:a1e0::7", false, true},
+		"public, no witness":    {"198.51.100.1", false, false},
+		"tailnet, with witness": {"100.64.0.7", true, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T, r *rig) {
+				if !c.witnesses {
+					r.wire.witnesses = nil
+				}
+				r.up()
+				r.wire.routed = false
+				_, down, wait := r.Silent(netip.MustParseAddr(c.address), r.Timers.Elapsed(), true)
+				if got := !down && !wait; got != c.judged {
+					t.Errorf("judged %v, down %v wait %v", got, down, wait)
+				}
+			})
+		})
+	}
+}
