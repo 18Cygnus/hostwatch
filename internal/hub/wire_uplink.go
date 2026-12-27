@@ -1,0 +1,87 @@
+package hub
+
+import (
+	"context"
+	"net"
+	"net/url"
+
+	"github.com/18cygnus/hostwatch/internal/netguard"
+	"github.com/18cygnus/hostwatch/internal/notify"
+	"github.com/18cygnus/hostwatch/internal/secrets"
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+	"github.com/18cygnus/hostwatch/internal/uplink"
+)
+
+func wireUplink(ctx context.Context, db *sqlitex.DB, key secrets.Key, guard *netguard.Guard, publish func(string, any), o Options) (*uplink.Uplink, error) {
+	u, err := uplink.New(ctx, uplink.Options{DB: db, Clock: o.Clock, Timers: o.Timers, Witnesses: witnesses(db, key),
+		Dial: guard.Dial, Lookup: guard.Lookup, Routed: netguard.Routed, Publish: publish, Log: o.Log})
+	if err == nil {
+		o.background.Go(func() { u.Run(ctx) })
+	}
+	return u, err
+}
+
+func witnesses(db *sqlitex.DB, key secrets.Key) func(context.Context) ([]uplink.Witness, error) {
+	return func(ctx context.Context) (out []uplink.Witness, err error) {
+		var heartbeat []byte
+		var channels []storeconfig.Channel
+		var checks []storeconfig.Check
+		if err := db.Hostwatch.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+			if heartbeat, _, err = storeconfig.HeartbeatURL(ctx, tx); err != nil {
+				return err
+			}
+			if channels, err = storeconfig.Channels(ctx, tx, ""); err != nil {
+				return err
+			}
+			checks, err = storeconfig.Checks(ctx, tx, "")
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		var called bool
+		var states map[string]storemetrics.CheckState
+		if err := db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+			if called, err = storemetrics.HeartbeatAnswered(ctx, tx); err != nil {
+				return err
+			}
+			states, err = storemetrics.CheckStates(ctx, tx, "")
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		add := func(target string, primary bool) {
+			w := uplink.Witness{Host: netguard.HostOf(target), Primary: primary}
+			if u, err := url.Parse(target); err == nil && u.Host != "" {
+				w.Port = u.Port()
+				if w.Port == "" {
+					w.Port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
+				}
+			} else if _, port, err := net.SplitHostPort(target); err == nil {
+				w.Port = port
+			}
+			out = append(out, w)
+		}
+		if opened, err := key.Open(secrets.HeartbeatURL(), heartbeat); err == nil && called {
+			add(string(opened), true)
+		}
+		for _, c := range channels {
+			config, readable := notify.Open(key, c.ID, c.Type, c.ConfigEnc)
+			if !c.Enabled || !readable || c.LastSuccessAt == 0 && (c.LastTestOK == nil || !*c.LastTestOK) {
+				continue
+			}
+			_, to := config.Destination()
+			if c.Type == "telegram" {
+				to = "https://api.telegram.org"
+			}
+			add(to, true)
+		}
+		for _, c := range checks {
+			if c.PausedAt == nil && states[c.ID].LastOKAt != nil {
+				add(c.Target, false)
+			}
+		}
+		return out, nil
+	}
+}

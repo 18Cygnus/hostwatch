@@ -1,0 +1,449 @@
+package uplink
+
+import (
+	"context"
+	"log/slog"
+	"maps"
+	"net"
+	"net/netip"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/netguard"
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+)
+
+const (
+	budget     = 5 * time.Second
+	hedge      = time.Second
+	reuse      = 10 * time.Second
+	vouchFor   = 20 * time.Second
+	tickEvery  = 10 * time.Second
+	lookupWait = 2 * time.Second
+	relearn    = time.Hour
+	writeWait  = 5 * time.Second
+	unwatched  = 2 * time.Minute
+	most       = 8
+)
+
+type Witness struct {
+	Host, Port string
+	Primary    bool
+}
+
+type Options struct {
+	DB        *sqlitex.DB
+	Clock     clock.Clock
+	Timers    clock.Timers
+	Witnesses func(context.Context) ([]Witness, error)
+	Dial      func(context.Context, string) (net.Conn, error)
+	Lookup    func(context.Context, string) ([]netip.Addr, error)
+	Routed    func() bool
+	Publish   func(string, any)
+	Log       *slog.Logger
+}
+
+type attempt struct {
+	at   time.Duration
+	done chan struct{}
+	ok   bool
+}
+
+type witness struct {
+	address        string
+	named, primary bool
+	ips            []netip.Addr
+}
+
+type finding int
+
+const (
+	cannotTell finding = iota
+	reached
+	silent
+	unread
+)
+
+type Uplink struct {
+	Options
+	ctx  context.Context
+	work sync.WaitGroup
+
+	mu                    sync.Mutex
+	known                 map[string][]netip.Addr
+	learned               time.Duration
+	tried                 map[string]*attempt
+	vouched               map[netip.Addr]time.Duration
+	asked                 map[netip.Addr]bool
+	down, byName, resumed bool
+	cutAt, backAt         time.Duration
+}
+
+func New(ctx context.Context, o Options) (*Uplink, error) {
+	u := &Uplink{Options: o, ctx: ctx, tried: map[string]*attempt{}, vouched: map[netip.Addr]time.Duration{}, asked: map[netip.Addr]bool{}}
+	return u, o.DB.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) error {
+		outage, err := storemetrics.ReadOutage(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if outage.Cut > 0 {
+			u.down, u.byName, u.resumed = true, outage.Names, true
+			u.cutAt = o.Timers.Elapsed() - max(0, o.Clock.Now().Sub(time.Unix(outage.Cut, 0)))
+		}
+		u.known, err = storemetrics.WitnessAddresses(ctx, tx)
+		return err
+	})
+}
+
+func (u *Uplink) Run(ctx context.Context) {
+	defer u.work.Wait()
+	for ctx.Err() == nil {
+		u.tick(ctx)
+		select {
+		case <-ctx.Done():
+		case <-u.Timers.After(tickEvery):
+		}
+	}
+}
+
+func (u *Uplink) tick(ctx context.Context) {
+	u.mu.Lock()
+	down, byName := u.down, u.byName
+	u.mu.Unlock()
+	if !down {
+		u.learn(ctx)
+		return
+	}
+	switch u.judge(byName, nil) {
+	case silent:
+		u.stillDown()
+	case reached, cannotTell:
+		u.restore(true)
+	}
+}
+
+func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) bool {
+	if u.ctx.Err() != nil {
+		return false
+	}
+	var ips []netip.Addr
+	if ip, err := netip.ParseAddr(host); err == nil {
+		ips = []netip.Addr{ip}
+	} else if !lookup {
+		ips, _ = u.resolve(host)
+	}
+	if slices.ContainsFunc(ips, func(a netip.Addr) bool { return !netguard.Beyond(a) }) {
+		return false
+	}
+	found := u.judge(lookup, ips)
+	switch found {
+	case silent:
+		u.cut(began, lookup)
+		return true
+	case reached:
+		u.restore(lookup)
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return (found == cannotTell || found == unread) && u.down && !u.byName || began < u.backAt
+}
+
+func (u *Uplink) Silent(address netip.Addr, due bool) (back time.Duration, wait bool) {
+	now := u.Timers.Elapsed()
+	if !u.Routed() {
+		u.cut(now, false)
+		return now, false
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	at, vouched := u.vouched[address]
+	switch {
+	case u.down:
+		return now, false
+	case !due || vouched && now-at <= vouchFor:
+		return u.backAt, false
+	case !u.asked[address] && u.ctx.Err() == nil:
+		u.asked[address] = true
+		u.work.Go(func() { u.vouch(address) })
+	}
+	return u.backAt, true
+}
+
+func (u *Uplink) vouch(address netip.Addr) {
+	found := u.judge(false, []netip.Addr{address})
+	if found == silent {
+		u.cut(u.Timers.Elapsed(), false)
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	delete(u.asked, address)
+	u.vouched[address] = u.Timers.Elapsed()
+}
+
+func (u *Uplink) Outside(target string) bool {
+	host := netguard.HostOf(target)
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return netguard.Beyond(ip)
+	}
+	u.mu.Lock()
+	ips := u.known[host]
+	u.mu.Unlock()
+	if len(ips) > 0 {
+		return !slices.ContainsFunc(ips, func(a netip.Addr) bool { return !netguard.Beyond(a) })
+	}
+	name := strings.TrimSuffix(strings.ToLower(host), ".")
+	return strings.Contains(name, ".") && !slices.ContainsFunc([]string{".local", ".lan", ".home", ".internal", ".home.arpa", ".localdomain"},
+		func(suffix string) bool { return strings.HasSuffix(name, suffix) })
+}
+
+func (u *Uplink) judge(byName bool, target []netip.Addr) finding {
+	if !u.Routed() {
+		return silent
+	}
+	list, err := u.witnesses()
+	if err != nil {
+		u.complain("the witnesses of the internet connection were not read", err)
+		return unread
+	}
+	if byName {
+		list = slices.DeleteFunc(list, func(w witness) bool { return !w.named })
+	}
+	switch {
+	case !slices.ContainsFunc(list, func(w witness) bool {
+		return slices.ContainsFunc(w.ips, func(a netip.Addr) bool { return !slices.Contains(target, a) })
+	}):
+		return cannotTell
+	case u.ask(list):
+		return reached
+	}
+	return silent
+}
+
+func (u *Uplink) witnesses() ([]witness, error) {
+	all, err := u.Witnesses(u.ctx)
+	var out []witness
+	primary := false
+	for _, w := range all {
+		ips, named := u.addresses(w.Host)
+		if w.Port == "" || len(ips) == 0 || slices.ContainsFunc(ips, func(a netip.Addr) bool { return !netguard.Public(a) }) {
+			continue
+		}
+		address := net.JoinHostPort(w.Host, w.Port)
+		if len(out) == most || slices.ContainsFunc(out, func(o witness) bool { return o.address == address }) {
+			continue
+		}
+		primary = primary || w.Primary
+		out = append(out, witness{address, named, w.Primary, ips})
+	}
+	if !primary {
+		out = nil
+	}
+	return out, err
+}
+
+func (u *Uplink) addresses(host string) (ips []netip.Addr, named bool) {
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return []netip.Addr{ip}, false
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.known[host], true
+}
+
+func (u *Uplink) resolve(host string) ([]netip.Addr, error) {
+	ctx, cancel := context.WithTimeout(u.ctx, lookupWait)
+	defer cancel()
+	return u.Lookup(ctx, host)
+}
+
+func (u *Uplink) learn(ctx context.Context) {
+	all, err := u.Witnesses(ctx)
+	if err != nil {
+		u.complain("the witnesses of the internet connection were not read", err)
+		return
+	}
+	now := u.Timers.Elapsed()
+	u.mu.Lock()
+	before := maps.Clone(u.known)
+	stale := now-u.learned >= relearn
+	if stale {
+		u.learned = now
+	}
+	u.mu.Unlock()
+	after := map[string][]netip.Addr{}
+	for _, w := range all {
+		if _, err := netip.ParseAddr(w.Host); err == nil || after[w.Host] != nil {
+			continue
+		}
+		ips := before[w.Host]
+		if ips == nil || stale {
+			if fresh, err := u.resolve(w.Host); err == nil && len(fresh) > 0 {
+				slices.SortFunc(fresh, netip.Addr.Compare)
+				ips = fresh
+			}
+		}
+		if ips != nil {
+			after[w.Host] = ips
+		}
+	}
+	if maps.EqualFunc(before, after, slices.Equal) {
+		return
+	}
+	u.mu.Lock()
+	u.known = after
+	u.mu.Unlock()
+	if err := u.DB.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+		return storemetrics.SaveWitnessAddresses(ctx, tx, after, u.Clock.Now().Unix())
+	}); err != nil {
+		u.complain("the witnesses of the internet connection were not stored", err)
+	}
+}
+
+func (u *Uplink) ask(list []witness) bool {
+	answers := make(chan bool, len(list))
+	over := clock.After(budget)
+	next, pending := 0, 0
+	start := func() {
+		a := u.attempt(list[next].address)
+		next, pending = next+1, pending+1
+		u.work.Go(func() {
+			<-a.done
+			answers <- a.ok
+		})
+	}
+	start()
+	for pending > 0 {
+		var slow <-chan time.Time
+		if next < len(list) {
+			slow = clock.After(hedge)
+		}
+		select {
+		case ok := <-answers:
+			pending--
+			if ok {
+				return true
+			}
+			if next < len(list) {
+				start()
+			}
+		case <-slow:
+			start()
+		case <-over:
+			return false
+		}
+	}
+	return false
+}
+
+func (u *Uplink) attempt(address string) *attempt {
+	now := u.Timers.Elapsed()
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if a := u.tried[address]; a != nil && now-a.at < reuse {
+		return a
+	}
+	a := &attempt{at: now, done: make(chan struct{})}
+	u.tried[address] = a
+	u.work.Go(func() {
+		defer close(a.done)
+		ctx, cancel := context.WithTimeout(u.ctx, budget)
+		defer cancel()
+		conn, err := u.Dial(ctx, address)
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		at, err := netip.ParseAddrPort(conn.RemoteAddr().String())
+		a.ok = err == nil && netguard.Public(at.Addr())
+	})
+	return a
+}
+
+func (u *Uplink) cut(began time.Duration, byName bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.resumed = false
+	if u.down {
+		u.byName = u.byName && byName
+		return
+	}
+	u.down, u.byName, u.cutAt = true, byName, began
+	now := u.Clock.Now()
+	at := now.Add(began - u.Timers.Elapsed()).Unix()
+	u.record("warn", "hub_offline", at, func(o *storemetrics.Outage) string {
+		if o.Times == 0 {
+			o.Since = at
+		}
+		o.Cut, o.Back, o.Seen, o.Times, o.Names = at, 0, now.Unix(), o.Times+1, byName
+		return "The hub lost its internet connection"
+	})
+}
+
+func (u *Uplink) restore(byName bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if !u.down || u.byName && !byName {
+		return
+	}
+	resumed := u.resumed
+	u.down, u.byName, u.resumed = false, false, false
+	u.backAt = u.Timers.Elapsed()
+	lasted, back := u.backAt-u.cutAt, u.Clock.Now()
+	u.record("ok", "hub_online", back.Unix(), func(o *storemetrics.Outage) string {
+		if resumed && back.Sub(time.Unix(o.Seen, 0)) > unwatched {
+			back, lasted = time.Unix(o.Seen, 0), time.Duration(o.Seen-o.Cut)*time.Second
+		}
+		seconds := int64(max(0, lasted) / time.Second)
+		if o.Times == 1 {
+			o.Since = back.Unix() - seconds
+		}
+		o.Cut, o.Back, o.Seconds = 0, back.Unix(), o.Seconds+seconds
+		return "The hub is back online after " + storemetrics.Lasted(seconds)
+	})
+}
+
+func (u *Uplink) stillDown() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.resumed = false
+	if !u.down {
+		return
+	}
+	u.record("", "", 0, func(o *storemetrics.Outage) string {
+		o.Seen, o.Names = u.Clock.Now().Unix(), u.byName
+		return ""
+	})
+}
+
+func (u *Uplink) record(level, kind string, at int64, change func(*storemetrics.Outage) (line string)) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(u.ctx), writeWait)
+	defer cancel()
+	err := u.DB.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+		outage, err := storemetrics.ReadOutage(ctx, tx)
+		if err != nil {
+			return err
+		}
+		line := change(&outage)
+		if err := storemetrics.SaveOutage(ctx, tx, outage, u.Clock.Now().Unix()); err != nil || kind == "" {
+			return err
+		}
+		return storemetrics.HubEvent(ctx, tx, kind, level, line, at)
+	})
+	if err != nil {
+		u.complain("the state of the internet connection was not stored", err)
+	}
+	if kind != "" {
+		u.Log.Info("internet connection of the hub", "event", kind)
+		u.Publish("hub.status_changed", struct{}{})
+	}
+}
+
+func (u *Uplink) complain(what string, err error) {
+	if u.ctx.Err() == nil {
+		u.Log.Warn(what, "error", err)
+	}
+}

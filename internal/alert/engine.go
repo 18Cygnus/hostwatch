@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"maps"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -85,6 +86,7 @@ type pair struct {
 
 type Engine struct {
 	Notify, Beat func()
+	Silent       func(address netip.Addr, due bool) (back time.Duration, wait bool)
 
 	db     *sqlitex.DB
 	clock  clock.Clock

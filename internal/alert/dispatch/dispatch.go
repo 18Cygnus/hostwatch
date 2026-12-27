@@ -120,6 +120,10 @@ func (d *Dispatcher) Dispatch(ctx context.Context) {
 		healthy = false
 		d.failed(ctx, err)
 	}
+	if err := d.outage(ctx, p); err != nil {
+		healthy = false
+		d.failed(ctx, err)
+	}
 	for _, n := range p.incidents {
 		if err := d.handle(ctx, p, n, p.history[n.ID]); err != nil {
 			healthy = false

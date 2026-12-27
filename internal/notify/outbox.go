@@ -41,7 +41,8 @@ const morning = "the quiet hours digest"
 var retryDelays = []time.Duration{10 * time.Second, 30 * time.Second, 2 * time.Minute, 10 * time.Minute, 30 * time.Minute}
 
 type Outbox struct {
-	Beat func()
+	Beat    func()
+	Outside func(target string) bool
 
 	db      *sqlitex.DB
 	key     secrets.Key
@@ -127,7 +128,7 @@ type incidentChanged struct {
 }
 
 func NewOutbox(db *sqlitex.DB, key secrets.Key, client Client, publish func(string, any), c clock.Clock, log *slog.Logger) *Outbox {
-	return &Outbox{Beat: func() {}, db: db, key: key, client: client, publish: publish, clock: c, log: log,
+	return &Outbox{Beat: func() {}, Outside: func(string) bool { return true }, db: db, key: key, client: client, publish: publish, clock: c, log: log,
 		wake: make(chan struct{}, 1), done: make(chan *delivery), lanes: map[string]*lane{}}
 }
 
@@ -214,7 +215,7 @@ type queue struct {
 	subjects map[string]storeconfig.Subject
 	settling bool
 	hushed   bool
-	dark     bool
+	targets  map[string]storeconfig.Probed
 }
 
 func (o *Outbox) pass(ctx context.Context, elapsed time.Duration) {
@@ -273,7 +274,7 @@ func (o *Outbox) serveDue(ctx context.Context, elapsed time.Duration) {
 		if state.subjects, err = storeconfig.Subjects(ctx, tx, o.clock.Now(), incidents); err != nil {
 			return err
 		}
-		state.dark, err = storeconfig.NoCheckPasses(ctx, tx)
+		state.targets, err = storeconfig.CheckTargets(ctx, tx)
 		return err
 	}); err != nil {
 		if ctx.Err() == nil {
@@ -421,7 +422,8 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	batch := []storemetrics.Queued{head}
 	for _, q := range from {
 		mixed := head.GroupKey != "" && q.GroupKey == head.GroupKey && (q.Kind == string(Resolved)) != (head.Kind == string(Resolved))
-		if q.ID != head.ID && q.Digest == head.Digest && (q.Digest || len(batch) < maxRows && !mixed) && belongs(q) {
+		alone := q.IncidentID == "" || head.IncidentID == ""
+		if q.ID != head.ID && q.Digest == head.Digest && (q.Digest || len(batch) < maxRows && !mixed && !alone) && belongs(q) {
 			batch = append(batch, q)
 		}
 	}
@@ -432,14 +434,24 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	}
 	note, failing := "", map[string]bool{}
 	for _, q := range batch {
-		if s := state.subjects[q.IncidentID]; q.Kind == string(Firing) && s.Kind == "check_failing" && s.CheckID != nil {
+		if s := state.subjects[q.IncidentID]; q.Kind == string(Firing) && s.Kind == "check_failing" && s.CheckID != nil &&
+			o.Outside(state.targets[*s.CheckID].Address) {
 			failing[*s.CheckID] = true
 		}
 	}
-	if state.dark && len(failing) >= 3 {
+	if len(failing) >= 3 && o.noneOutsidePasses(state.targets) {
 		note = hubMayBeDown
 	}
 	o.send(ctx, l, channel, config, !natural(head), note, batch, state, elapsed)
+}
+
+func (o *Outbox) noneOutsidePasses(targets map[string]storeconfig.Probed) bool {
+	for _, t := range targets {
+		if t.Passes && o.Outside(t.Address) {
+			return false
+		}
+	}
+	return true
 }
 
 func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel, config Config, early bool, note string, batch []storemetrics.Queued,
@@ -487,22 +499,26 @@ func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel,
 	case len(messages) > 1:
 		message = together(messages, d.summary)
 	}
-	message.Note = note
+	message.Note = cmp.Or(note, message.Note)
 	l.sending, l.since = true, elapsed
 	o.flying++
 	o.workers.Go(func() { o.deliver(ctx, config, message, d) })
 }
 
 func overnight(messages []Message, rows []fate, state queue, now int64) Message {
-	out := Message{Event: Digest, Urgency: "today", Link: messages[0].Link}
-	if i := strings.LastIndex(out.Link, "/"); i >= 0 {
-		out.Link = out.Link[:i]
-	}
+	out := Message{Event: Digest, Urgency: "today"}
 	const broken, recovered, closed = 0, 1, 2
 	var found [3][]Alert
+	var notices []string
+	var alone Message
 	listed := map[string]bool{}
 	for i, m := range messages {
 		incident := rows[i].IncidentID
+		if incident == "" {
+			notices, alone = append(notices, m.Note), m
+			continue
+		}
+		out.Link = cmp.Or(out.Link, m.Link[:max(0, strings.LastIndex(m.Link, "/"))])
 		if listed[incident] {
 			continue
 		}
@@ -526,6 +542,11 @@ func overnight(messages []Message, rows []fate, state queue, now int64) Message 
 			}
 			found[fate] = append(found[fate], a)
 		}
+	}
+	out.Note = strings.Join(notices, "\n\n")
+	if len(listed) == 0 {
+		alone.Note = out.Note
+		return alone
 	}
 	out.Alerts = slices.Concat(found[:]...)
 	out.Title = digestTitle(len(found[broken]), len(found[recovered]), len(found[closed]))

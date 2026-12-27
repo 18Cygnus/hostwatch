@@ -1,0 +1,867 @@
+package hub
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/alert"
+	"github.com/18cygnus/hostwatch/internal/alert/dispatch"
+	"github.com/18cygnus/hostwatch/internal/check"
+	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/heartbeat"
+	"github.com/18cygnus/hostwatch/internal/ids"
+	"github.com/18cygnus/hostwatch/internal/netguard"
+	"github.com/18cygnus/hostwatch/internal/notify"
+	"github.com/18cygnus/hostwatch/internal/proto"
+	"github.com/18cygnus/hostwatch/internal/secrets"
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+	"github.com/18cygnus/hostwatch/internal/testkit"
+	"github.com/18cygnus/hostwatch/internal/uplink"
+)
+
+var lanNames = map[string]string{"nas.lan": "10.9.1.9", "ntfy.lan": "10.9.1.8"}
+
+var publicNames = map[string]string{
+	"beat.example.com": "198.51.100.21", "ntfy.example.com": "198.51.100.20",
+	"site0.example.net": "198.51.100.10", "site1.example.net": "198.51.100.11", "site2.example.net": "198.51.100.12",
+	"vps.example.net": "198.51.100.30", "alias.example.net": "198.51.100.30",
+}
+
+type network struct {
+	mu                   sync.Mutex
+	down, noDNS, noRoute bool
+	router               bool
+	loss                 func() bool
+	dead                 map[string]bool
+	dials                []dialled
+	beats                int
+	heals                string
+}
+
+type dialled struct {
+	at      time.Time
+	address string
+}
+
+func (n *network) state(f func(n *network)) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	f(n)
+}
+
+func (n *network) resolve(host string) (netip.Addr, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return ip, nil
+	}
+	if ip := lanNames[host]; ip != "" {
+		return netip.MustParseAddr(ip), nil
+	}
+	if n.down || n.noDNS || n.noRoute {
+		return netip.Addr{}, netguard.ErrLookup
+	}
+	if ip := publicNames[host]; ip != "" {
+		return netip.MustParseAddr(ip), nil
+	}
+	return netip.Addr{}, netguard.ErrNoSuchName
+}
+
+func (n *network) answers(host string, ip netip.Addr) (ok bool, rejected bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	lan := !netguard.Beyond(ip)
+	switch {
+	case n.dead[host] || n.dead[ip.String()]:
+		return false, false
+	case !lan && (n.down || n.noRoute):
+		return false, n.router
+	case !lan && n.loss != nil && n.loss():
+		return false, false
+	}
+	return true, false
+}
+
+func (n *network) lookup(ctx context.Context, host string) ([]netip.Addr, error) {
+	ip, err := n.resolve(host)
+	if err != nil {
+		if errors.Is(err, netguard.ErrLookup) {
+			<-ctx.Done()
+		}
+		return nil, err
+	}
+	return []netip.Addr{ip}, nil
+}
+
+type fakeConn struct {
+	net.Conn
+	remote net.Addr
+}
+
+func (c fakeConn) RemoteAddr() net.Addr { return c.remote }
+func (c fakeConn) Close() error         { return nil }
+
+func (n *network) dial(ctx context.Context, address string) (net.Conn, error) {
+	host, port, _ := net.SplitHostPort(address)
+	n.state(func(n *network) { n.dials = append(n.dials, dialled{time.Now(), address}) })
+	ip, err := n.resolve(host)
+	if err != nil {
+		<-ctx.Done()
+		return nil, err
+	}
+	ok, rejected := n.answers(host, ip)
+	if rejected {
+		return nil, errors.New("unreachable")
+	}
+	if !ok {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	time.Sleep(20 * time.Millisecond)
+	p, _ := strconv.Atoi(port)
+	return fakeConn{remote: net.TCPAddrFromAddrPort(netip.AddrPortFrom(ip, uint16(p)))}, nil
+}
+
+func (n *network) probe(ctx context.Context, s check.Spec) check.Result {
+	host := netguard.HostOf(s.Target)
+	ip, err := n.resolve(host)
+	if errors.Is(err, netguard.ErrNoSuchName) {
+		return check.Result{Error: check.DNS}
+	}
+	if err != nil {
+		time.Sleep(s.Timeout)
+		return check.Result{Error: check.Timeout, Unanswered: true, Lookup: true}
+	}
+	n.mu.Lock()
+	noRoute := n.noRoute && netguard.Beyond(ip)
+	n.mu.Unlock()
+	ok, rejected := n.answers(host, ip)
+	switch {
+	case noRoute && s.Type == check.ICMP:
+		return check.Result{Error: check.HubOffline, Unanswered: true}
+	case rejected:
+		return check.Result{Error: check.Unreachable, Unanswered: true}
+	case !ok:
+		n.state(func(n *network) {
+			if n.heals == host {
+				n.heals = ""
+				time.AfterFunc(s.Timeout/2, func() { n.state(func(n *network) { n.down = false }) })
+			}
+		})
+		time.Sleep(s.Timeout)
+		return check.Result{Error: check.Timeout, Unanswered: true}
+	}
+	time.Sleep(30 * time.Millisecond)
+	return check.Result{OK: true}
+}
+
+type message struct {
+	at             time.Time
+	channel, title string
+	body, priority string
+}
+
+type phone struct {
+	n        *network
+	mu       sync.Mutex
+	messages []message
+}
+
+func (p *phone) Do(req *http.Request, _ netguard.Options) (*http.Response, error) {
+	host := req.URL.Hostname()
+	ip, err := p.n.resolve(host)
+	ok := err == nil
+	if ok {
+		ok, _ = p.n.answers(host, ip)
+	}
+	if !ok {
+		return nil, &netguard.Error{Code: netguard.ConnectFailed}
+	}
+	if req.Method == http.MethodGet {
+		p.n.state(func(n *network) { n.beats++ })
+	} else {
+		body, _ := io.ReadAll(req.Body)
+		p.mu.Lock()
+		p.messages = append(p.messages, message{time.Now(), host, req.Header.Get("Title"), string(body), req.Header.Get("Priority")})
+		p.mu.Unlock()
+	}
+	return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(""))}, nil
+}
+
+func (p *phone) on(channel string) (out []message) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, m := range p.messages {
+		if m.channel == channel {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+type agent struct{ id, name, ip string }
+
+type cfg struct {
+	checks            []string
+	heartbeat         string
+	channels          []string
+	agents            []agent
+	blind             bool
+	retries, interval int
+}
+
+func usual() cfg {
+	return cfg{
+		checks:    []string{"http://site0.example.net/", "http://site1.example.net/", "http://198.51.100.40/", "198.51.100.41:80", "ping 198.51.100.42", "http://nas.lan/", "10.9.1.9:9000"},
+		heartbeat: "http://beat.example.com/ping/TESTTESTTEST",
+		channels:  []string{"http://ntfy.example.com", "http://ntfy.lan"},
+		agents:    []agent{{name: "vps-1", ip: "198.51.100.50"}, {name: "vps-2", ip: "100.64.0.7"}, {name: "nas", ip: "10.9.1.9"}},
+		retries:   2, interval: 60,
+	}
+}
+
+type house struct {
+	t      *testing.T
+	ctx    context.Context
+	stop   context.CancelFunc
+	db     *sqlitex.DB
+	key    secrets.Key
+	net    *network
+	phone  *phone
+	cfg    cfg
+	work   sync.WaitGroup
+	up     *uplink.Uplink
+	sched  *check.Scheduler
+	engine *alert.Engine
+}
+
+func newHouse(t *testing.T, c cfg) *house {
+	t.Helper()
+	db, err := sqlitex.Open(t.Context(), sqlitex.Options{Dir: t.TempDir(), Readers: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	key, err := secrets.Create(t.Context(), filepath.Join(t.TempDir(), "key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := &network{dead: map[string]bool{}}
+	h := &house{t: t, db: db, key: key, net: n, phone: &phone{n: n}, cfg: c}
+	now := time.Now().Unix()
+	h.config("UPDATE hub_settings SET created_at = ?1, setup_completed_at = ?1, public_url = 'https://hub.example', timezone = 'UTC'", now)
+	h.config("UPDATE backup_settings SET last_success_at = ?", now+10*86400)
+	h.config("UPDATE alert_rules SET enabled = 0 WHERE kind = 'backup_stale'")
+	if c.heartbeat != "" {
+		h.config("UPDATE hub_settings SET heartbeat_url_enc = ?, heartbeat_key_id = ?", key.Seal(secrets.HeartbeatURL(), []byte(c.heartbeat)), key.ID())
+	}
+	for i, to := range c.channels {
+		id := ids.New(ids.Channel, time.Now())
+		host := netguard.HostOf(to)
+		h.config(`INSERT INTO notification_channels (id, name, type, summary, config_enc, key_id, secret_hints_json, enabled, default_urgencies, last_success_at, created_at, updated_at)
+			VALUES (?1, ?2, 'ntfy', ?2, ?3, ?4, '{}', 1, '["wake","today"]', ?5, ?5, ?5)`, id, host,
+			key.Seal(secrets.ChannelConfig(id), []byte(`{"base_url":"`+to+`","topic":"t`+strconv.Itoa(i)+`"}`)), key.ID(), now)
+		h.config("INSERT INTO alert_rule_channels (rule_id, channel_id) SELECT id, ? FROM alert_rules", id)
+	}
+	for i, target := range c.checks {
+		kind := "http"
+		switch {
+		case strings.HasPrefix(target, "ping "):
+			kind, target = "icmp", target[5:]
+		case !strings.HasPrefix(target, "http"):
+			kind = "tcp"
+		}
+		h.config(`INSERT INTO checks (id, name, type, target, group_id, interval_seconds, retries, created_at, updated_at)
+			VALUES (?, ?, ?, ?, (SELECT id FROM groups WHERE name = 'External'), ?, ?, ?, ?)`,
+			fmt.Sprintf("chk_%026d", i+1), target, kind, target, c.interval, c.retries, now, now)
+	}
+	for i := range h.cfg.agents {
+		a := &h.cfg.agents[i]
+		a.id = testkit.HostID(i + 1)
+		h.config("INSERT INTO hosts (id, name, agent_secret_hash, created_at) VALUES (?, ?, ?, ?)", a.id, a.name, fmt.Sprintf("%064d", i), now)
+	}
+	h.start()
+	return h
+}
+
+func (h *house) config(query string, args ...any) {
+	h.t.Helper()
+	if err := h.db.Hostwatch.Writer.Do(h.t.Context(), func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec(query, args...)
+		return err
+	}); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func (h *house) rows(query string, args ...any) (out []string) {
+	h.t.Helper()
+	if err := h.db.Hostwatch.Reader.Do(h.t.Context(), func(tx *sqlitex.Tx) error {
+		rows, err := tx.Query(query, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var s string
+			if err := rows.Scan(&s); err != nil {
+				return err
+			}
+			out = append(out, s)
+		}
+		return rows.Err()
+	}); err != nil {
+		h.t.Fatal(err)
+	}
+	return out
+}
+
+func (h *house) start() {
+	h.t.Helper()
+	ctx, stop := context.WithCancel(h.t.Context())
+	h.ctx, h.stop = ctx, stop
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	timers, publish := clock.RealTimers(), func(string, any) {}
+	up, err := uplink.New(ctx, uplink.Options{DB: h.db, Clock: clock.Real{}, Timers: timers, Witnesses: witnesses(h.db, h.key),
+		Dial: h.net.dial, Lookup: h.net.lookup, Publish: publish, Log: log,
+		Routed: func() bool {
+			h.net.mu.Lock()
+			defer h.net.mu.Unlock()
+			return !h.net.noRoute
+		}})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.up = up
+	outbox := notify.NewOutbox(h.db, h.key, h.phone, publish, clock.Real{}, log)
+	dispatcher := dispatch.New(h.db, clock.Real{}, alert.Silencer{}, outbox.Wake, publish, log)
+	h.engine = alert.New(h.db, clock.Real{}, timers, publish, log)
+	h.engine.Notify, dispatcher.Firing = dispatcher.Wake, h.engine.Firing
+	options := check.Options{DB: h.db, Probe: h.net.probe, Clock: clock.Real{}, Timers: timers, Publish: publish, Log: log, Slots: 64, Judge: h.engine}
+	if !h.cfg.blind {
+		h.engine.Silent, options.Unreached, outbox.Outside = up.Silent, up.Unreached, up.Outside
+	}
+	h.sched = check.NewScheduler(ctx, options)
+	pinger := &heartbeat.Sender{DB: h.db, Key: h.key, Client: h.phone, Publish: publish, Clock: clock.Real{}, Log: log,
+		Health: func(context.Context) (string, error) { return "", nil }}
+	h.work = sync.WaitGroup{}
+	for _, run := range []func(){
+		func() { h.engine.Run(ctx) }, func() { h.sched.Run(ctx) }, func() { dispatcher.Run(ctx, timers) },
+		func() { outbox.Run(ctx, timers) }, func() { pinger.Run(ctx, timers) },
+	} {
+		h.work.Go(run)
+	}
+	if !h.cfg.blind {
+		h.work.Go(func() { up.Run(ctx) })
+	}
+	for _, a := range h.cfg.agents {
+		h.work.Go(func() { h.report(ctx, a) })
+	}
+}
+
+func (h *house) report(ctx context.Context, a agent) {
+	ip := netip.MustParseAddr(a.ip)
+	for ctx.Err() == nil {
+		if ok, _ := h.net.answers(a.name, ip); ok {
+			now := time.Now().Unix()
+			err := h.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+				if _, err := storemetrics.Touch(ctx, tx, a.id, now, now); err != nil {
+					return err
+				}
+				return storemetrics.SetPresence(ctx, tx, storemetrics.Push{HostID: a.id, RemoteIP: a.ip, Received: now, IntervalSeconds: 15, LastSampleTS: now})
+			})
+			if err == nil {
+				h.engine.Poke(a.id, &proto.Sample{TS: time.Now(), IntervalSeconds: new(15)})
+			}
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(15 * time.Second):
+		}
+	}
+}
+
+func (h *house) halt() {
+	h.stop()
+	h.work.Wait()
+}
+
+func (h *house) run(d time.Duration) {
+	time.Sleep(d)
+	synctest.Wait()
+}
+
+func settledHouse(t *testing.T, c cfg, story func(h *house)) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		h := newHouse(t, c)
+		defer h.halt()
+		h.run(10 * time.Minute)
+		story(h)
+	})
+}
+
+func (h *house) incidents() []string {
+	return h.rows("SELECT coalesce(check_name, host_name, '') || ' ' || status FROM incidents ORDER BY 1")
+}
+
+func (h *house) metric(query string) []string {
+	return h.rows(strings.ReplaceAll(query, "FROM ", "FROM metrics."))
+}
+
+func (h *house) failedRows() []string {
+	return h.metric("SELECT c.target FROM check_results r JOIN main.checks c ON c.id = r.check_id WHERE NOT r.ok")
+}
+
+func (h *house) failingEvents() []string {
+	return h.metric("SELECT text FROM hub_events WHERE kind = 'check_state' AND level = 'crit'")
+}
+
+func (h *house) history() []string {
+	return h.metric("SELECT kind || ': ' || text FROM hub_events WHERE kind LIKE 'hub_%' ORDER BY id")
+}
+
+func (h *house) since(start time.Time, channel, words string) (out []message) {
+	for _, m := range h.phone.on(channel) {
+		if m.at.After(start) && strings.Contains(m.title+" "+m.body, words) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+const mine, atHome = "ntfy.example.com", "ntfy.lan"
+
+func (h *house) cut(d time.Duration, during func()) (from time.Time) {
+	from = time.Now()
+	h.net.state(func(n *network) { n.down = true })
+	h.run(min(d, time.Minute))
+	if during != nil {
+		during()
+	}
+	h.run(d - min(d, time.Minute))
+	h.net.state(func(n *network) { n.down = false })
+	return from
+}
+
+func (h *house) quietOutage(t *testing.T, from time.Time, told bool) {
+	t.Helper()
+	if got := h.incidents(); len(got) > 0 {
+		t.Errorf("incidents %q", got)
+	}
+	if got := h.failedRows(); len(got) > 0 {
+		t.Errorf("failed rows of %q", got)
+	}
+	if got := h.failingEvents(); len(got) > 0 {
+		t.Errorf("events %q", got)
+	}
+	got := h.since(from, mine, "")
+	want := 0
+	if told {
+		want = 1
+	}
+	if len(got) != want || told && !strings.Contains(got[0].body, "The hub had no internet from") {
+		t.Errorf("phone got %d messages, want %d: %+v", len(got), want, got)
+	}
+}
+
+func TestFR_CHECK_06_ARY110_C01_C02_AnInternetOutageRaisesNothing(t *testing.T) {
+	for _, router := range []bool{false, true} {
+		for _, d := range []time.Duration{90 * time.Second, 150 * time.Second, 300 * time.Second, 600 * time.Second} {
+			t.Run(fmt.Sprintf("router answers %v, %s", router, d), func(t *testing.T) {
+				settledHouse(t, usual(), func(h *house) {
+					h.net.state(func(n *network) { n.router = router })
+					from := h.cut(d, nil)
+					h.run(20 * time.Minute)
+					h.quietOutage(t, from, d >= 3*time.Minute+30*time.Second)
+					if got := h.history(); len(got) != 2 || got[0] != "hub_offline: The hub lost its internet connection" || !strings.HasPrefix(got[1], "hub_online: The hub is back online after ") {
+						t.Errorf("history %q", got)
+					}
+				})
+			})
+		}
+	}
+}
+
+func TestFR_CHECK_06_ARY110_C03_AHubWithoutARouteGuardsHostsTooAndPingNeverPasses(t *testing.T) {
+	settledHouse(t, usual(), func(h *house) {
+		from := time.Now()
+		h.net.state(func(n *network) { n.noRoute = true })
+		h.run(10 * time.Minute)
+		if got := h.metric("SELECT 'ran' FROM check_results r JOIN main.checks c ON c.id = r.check_id WHERE c.type = 'icmp' AND r.ts > unixepoch('now') - 540"); len(got) > 0 {
+			t.Errorf("ping passed while the hub had no route: %d rows", len(got))
+		}
+		h.net.state(func(n *network) { n.noRoute = false })
+		h.run(20 * time.Minute)
+		h.quietOutage(t, from, true)
+	})
+}
+
+func TestFR_ALERT_05_ARY110_C04_TheNASIsStillReportedWhileTheInternetIsOut(t *testing.T) {
+	settledHouse(t, usual(), func(h *house) {
+		var died time.Time
+		h.cut(15*time.Minute, func() {
+			died = time.Now()
+			h.net.state(func(n *network) { n.dead["10.9.1.9"] = true })
+		})
+		got := h.since(died, atHome, "nas")
+		if len(got) == 0 || got[0].at.Sub(died) > 4*time.Minute {
+			t.Errorf("the NAS dying was not reported on the home channel in time: %+v", got)
+		}
+	})
+}
+
+func TestFR_ALERT_05_ARY110_C05_C06_WhatReallyDiedIsReportedAfterTheInternetReturns(t *testing.T) {
+	settledHouse(t, usual(), func(h *house) {
+		h.cut(10*time.Minute, func() {
+			h.net.state(func(n *network) { n.dead["site0.example.net"], n.dead["vps-1"] = true, true })
+		})
+		back := time.Now()
+		h.run(20 * time.Minute)
+		if got, want := h.incidents(), []string{"http://site0.example.net/ open", "vps-1 open"}; !slices.Equal(got, want) {
+			t.Errorf("incidents %q, want %q", got, want)
+		}
+		for words, limit := range map[string]time.Duration{"site0": 2*time.Minute + 30*time.Second, "vps-1": 3*time.Minute + 45*time.Second} {
+			got := h.since(back, mine, words)
+			if len(got) == 0 || got[0].at.Sub(back) > limit+30*time.Second {
+				t.Errorf("%s: told %+v, internet back %s", words, got, back.Format(time.TimeOnly))
+			}
+		}
+	})
+}
+
+func TestFR_ALERT_05_ARY110_C07_ADeadVPSWithEveryOutsideCheckOnItIsReportedAsFastAsBefore(t *testing.T) {
+	c := usual()
+	c.checks = []string{"http://vps.example.net/", "http://alias.example.net/", "198.51.100.30:22"}
+	c.agents = []agent{{name: "vps", ip: "198.51.100.30"}}
+	settledHouse(t, c, func(h *house) {
+		died := time.Now()
+		h.net.state(func(n *network) { n.dead["198.51.100.30"], n.dead["vps"] = true, true })
+		h.run(10 * time.Minute)
+		rows := h.metric(fmt.Sprintf("SELECT c.target || ' ' || count(*) FROM check_results r JOIN main.checks c ON c.id = r.check_id WHERE NOT r.ok AND r.ts >= %d GROUP BY c.target HAVING count(*) < 8", died.Unix()))
+		if len(rows) > 0 || len(h.history()) > 0 {
+			t.Errorf("cycles were left out: %q, history %q", rows, h.history())
+		}
+		for words, limit := range map[string]time.Duration{"vps stopped": 3*time.Minute + 45*time.Second, "vps.example.net": 3*time.Minute + 15*time.Second} {
+			got := h.since(died, mine, words)
+			if len(got) == 0 || got[0].at.Sub(died) > limit {
+				t.Errorf("%s: %+v, died %s, incidents %q", words, got, died.Format(time.TimeOnly), h.incidents())
+			}
+		}
+	})
+}
+
+func TestFR_HUB_05_ARY110_C08_DeadWitnessesLetTheHomeChannelHearOfADeadSite(t *testing.T) {
+	settledHouse(t, usual(), func(h *house) {
+		died := time.Now()
+		h.net.state(func(n *network) {
+			n.dead["beat.example.com"], n.dead["ntfy.example.com"], n.dead["site1.example.net"] = true, true, true
+		})
+		h.run(10 * time.Minute)
+		if got := h.since(died, atHome, "site1"); len(got) == 0 || got[0].at.Sub(died) > 4*time.Minute {
+			t.Errorf("told %+v, incidents %q", got, h.incidents())
+		}
+		if got := h.history(); len(got) > 0 {
+			t.Errorf("history %q", got)
+		}
+	})
+}
+
+func outcome(t *testing.T, c cfg) (incidents, notes []string) {
+	t.Helper()
+	settledHouse(t, c, func(h *house) {
+		h.cut(8*time.Minute, nil)
+		h.run(20 * time.Minute)
+		incidents = h.incidents()
+		for _, m := range h.phone.on(atHome) {
+			if strings.Contains(m.body, "The hub's own connection may be down.") {
+				notes = append(notes, m.title)
+			}
+		}
+	})
+	return incidents, notes
+}
+
+func TestFR_ALERT_06_ARY110_C09_C10_WithoutAWitnessOutsideTheHubJudgesAsBefore(t *testing.T) {
+	for name, change := range map[string]func(c *cfg){
+		"no heartbeat and no channel": func(c *cfg) { c.heartbeat, c.channels = "", []string{"http://ntfy.lan"} },
+		"a heartbeat on the LAN":      func(c *cfg) { c.heartbeat, c.channels = "http://10.9.1.9/ping/x", []string{"http://ntfy.lan"} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := usual()
+			change(&c)
+			was := c
+			was.blind = true
+			before, _ := outcome(t, was)
+			after, notes := outcome(t, c)
+			if !slices.Equal(before, after) || len(after) == 0 {
+				t.Errorf("incidents %q, without the guard %q", after, before)
+			}
+			if len(notes) == 0 {
+				t.Error("no message says the hub's own connection may be down, though the NAS passes")
+			}
+		})
+	}
+}
+
+func TestFR_HUB_05_ARY110_C11_AWitnessThatNeverAnsweredIsNotUsed(t *testing.T) {
+	c := usual()
+	c.channels, c.checks = []string{"http://ntfy.lan"}, []string{"http://site0.example.net/", "http://nas.lan/"}
+	synctest.Test(t, func(t *testing.T) {
+		h := newHouse(t, c)
+		defer h.halt()
+		h.net.state(func(n *network) { n.dead["beat.example.com"] = true })
+		h.run(10 * time.Minute)
+		h.net.state(func(n *network) { n.dead["site0.example.net"] = true })
+		h.run(10 * time.Minute)
+		if got := h.incidents(); !slices.Equal(got, []string{"http://site0.example.net/ open"}) {
+			t.Errorf("incidents %q", got)
+		}
+		h.net.state(func(n *network) {
+			if len(n.dials) > 0 {
+				t.Errorf("witnesses dialled %v", n.dials)
+			}
+		})
+	})
+}
+
+func TestFR_CHECK_06_ARY110_C12_AHubThatStartsBeforeTheRouterRaisesNothing(t *testing.T) {
+	settledHouse(t, usual(), func(h *house) {
+		h.halt()
+		from := time.Now()
+		h.net.state(func(n *network) { n.down = true })
+		h.start()
+		h.run(5 * time.Minute)
+		h.net.state(func(n *network) { n.down = false })
+		h.run(20 * time.Minute)
+		h.quietOutage(t, from, true)
+	})
+}
+
+func TestFR_HUB_05_ARY110_AHubRestartedDuringTheOutageStillSaysSoAfterwards(t *testing.T) {
+	settledHouse(t, usual(), func(h *house) {
+		from := time.Now()
+		h.net.state(func(n *network) { n.down = true })
+		h.run(4 * time.Minute)
+		h.halt()
+		h.start()
+		h.run(4 * time.Minute)
+		h.net.state(func(n *network) { n.down = false })
+		h.run(20 * time.Minute)
+		h.quietOutage(t, from, true)
+		if got := h.since(from, mine, "had no internet from 00:1"); len(got) != 1 {
+			t.Errorf("messages %+v", h.since(from, mine, ""))
+		}
+	})
+}
+
+func TestFR_CHECK_12_ARY110_C13_OnlyDNSOutIsTheHubOfflineAndAMissingNameIsNot(t *testing.T) {
+	t.Run("DNS gone", func(t *testing.T) {
+		settledHouse(t, usual(), func(h *house) {
+			from := time.Now()
+			h.net.state(func(n *network) { n.noDNS = true })
+			h.run(8 * time.Minute)
+			h.net.state(func(n *network) { n.noDNS = false })
+			h.run(20 * time.Minute)
+			h.quietOutage(t, from, true)
+		})
+	})
+	t.Run("one name is gone", func(t *testing.T) {
+		c := usual()
+		c.checks = append(c.checks, "http://gone.example.net/")
+		settledHouse(t, c, func(h *house) {
+			if got := h.incidents(); !slices.Equal(got, []string{"http://gone.example.net/ open"}) {
+				t.Errorf("incidents %q", got)
+			}
+			if got := h.history(); len(got) > 0 {
+				t.Errorf("history %q", got)
+			}
+		})
+	})
+}
+
+func TestFR_ALERT_05_ARY110_C14_AFlappingLineRaisesNothingMoreAndADeadSiteIsStillReported(t *testing.T) {
+	flap := func(c cfg, during func(h *house)) (got []string, extra []message) {
+		settledHouse(t, c, func(h *house) {
+			from := time.Now()
+			for i := range 30 {
+				h.net.state(func(n *network) { n.down = i%2 == 0 })
+				h.run(20 * time.Second)
+			}
+			h.net.state(func(n *network) { n.down = false })
+			during(h)
+			h.run(20 * time.Minute)
+			got, extra = h.incidents(), h.since(from, mine, "The hub had no internet")
+		})
+		return got, extra
+	}
+	nothing := func(*house) {}
+	was := usual()
+	was.blind = true
+	before, _ := flap(was, nothing)
+	after, told := flap(usual(), nothing)
+	if len(after) > len(before) || len(told) > 1 {
+		t.Errorf("incidents %q (without the guard %q), %d hub messages", after, before, len(told))
+	}
+	after, _ = flap(usual(), func(h *house) { h.net.state(func(n *network) { n.dead["site0.example.net"] = true }) })
+	if !slices.Contains(after, "http://site0.example.net/ open") {
+		t.Errorf("incidents %q", after)
+	}
+	lossy := 0
+	drop := func() bool { lossy++; return lossy%10 < 3 }
+	after, _ = flap(usual(), func(h *house) {
+		h.net.state(func(n *network) { n.loss, n.dead["site1.example.net"] = drop, true })
+	})
+	if !slices.Contains(after, "http://site1.example.net/ open") {
+		t.Errorf("with 30%% loss, incidents %q", after)
+	}
+}
+
+func TestFR_CHECK_09_ARY110_C16_RunNowDuringAnOutageSaysTheHubIsOffline(t *testing.T) {
+	settledHouse(t, usual(), func(h *house) {
+		h.net.state(func(n *network) { n.down = true })
+		h.run(2 * time.Minute)
+		for _, id := range h.rows("SELECT id FROM checks WHERE target LIKE '%site0%'") {
+			before := len(h.metric("SELECT 'x' FROM check_results WHERE trigger = 'manual'"))
+			asked := time.Now()
+			_, err := h.sched.RunNow(id)
+			for errors.Is(err, check.ErrRunning) {
+				h.run(time.Second)
+				asked = time.Now()
+				_, err = h.sched.RunNow(id)
+			}
+			if !errors.Is(err, check.HubOffline) || time.Since(asked) > 15*time.Second {
+				t.Errorf("run now: %v after %s", err, time.Since(asked))
+			}
+			if after := len(h.metric("SELECT 'x' FROM check_results WHERE trigger = 'manual'")); after != before {
+				t.Error("a row was stored")
+			}
+		}
+	})
+}
+
+func worstWindow(dials []dialled) (worst int) {
+	for _, first := range dials {
+		n := 0
+		for _, d := range dials {
+			if gap := d.at.Sub(first.at); gap >= 0 && gap < 10*time.Second {
+				n++
+			}
+		}
+		worst = max(worst, n)
+	}
+	return worst
+}
+
+func TestFR_CHECK_06_ARY110_C15_AProbeThatStartedDuringTheOutageDoesNotFireAOneFailureRule(t *testing.T) {
+	c := usual()
+	c.retries = 0
+	c.checks = []string{"http://198.51.100.40/", "198.51.100.41:80"}
+	synctest.Test(t, func(t *testing.T) {
+		h := newHouse(t, c)
+		defer h.halt()
+		h.config(`UPDATE alert_rules SET params_json = '{"fail_count":1,"recover_count":2}' WHERE kind = 'check_failing'`)
+		h.run(10 * time.Minute)
+		h.net.state(func(n *network) { n.down = true })
+		h.run(3 * time.Minute)
+		h.net.state(func(n *network) { n.heals = "198.51.100.40" })
+		h.run(20 * time.Minute)
+		h.net.state(func(n *network) {
+			if n.down {
+				t.Error("no probe started while the internet was out")
+			}
+		})
+		if got := h.incidents(); len(got) > 0 {
+			t.Errorf("incidents %q", got)
+		}
+		if got := h.failedRows(); len(got) > 0 {
+			t.Errorf("failed rows of %q", got)
+		}
+	})
+}
+
+func TestFR_HUB_05_ARY110_C17_SixtyFailingChecksShareOneQuestion(t *testing.T) {
+	c := usual()
+	c.checks = nil
+	for i := range 60 {
+		c.checks = append(c.checks, fmt.Sprintf("198.51.100.%d:80", 100+i))
+	}
+	settledHouse(t, c, func(h *house) {
+		h.net.state(func(n *network) { n.down, n.dials = true, nil })
+		h.run(10 * time.Minute)
+		h.net.state(func(n *network) {
+			if worst := worstWindow(n.dials); worst > 8 || len(n.dials) == 0 {
+				t.Errorf("%d witness connections within 10 s, %d in all", worst, len(n.dials))
+			}
+		})
+		if got := h.incidents(); len(got) > 0 {
+			t.Errorf("incidents %q", got)
+		}
+	})
+}
+
+func TestFR_HUB_05_ARY110_C18_C19_WitnessesAreOnlyAskedWhenSomethingLooksWrong(t *testing.T) {
+	settledHouse(t, usual(), func(h *house) {
+		h.net.state(func(n *network) {
+			if len(n.dials) > 0 {
+				t.Errorf("healthy, yet dialled %v", n.dials)
+			}
+			n.dead["site0.example.net"], n.beats = true, 0
+		})
+		h.run(time.Hour)
+		h.net.state(func(n *network) {
+			if len(n.dials) == 0 || len(n.dials) > 61 {
+				t.Errorf("one site down for an hour: %d connections", len(n.dials))
+			}
+			if n.beats < 59 || n.beats > 61 {
+				t.Errorf("%d heartbeat calls in an hour", n.beats)
+			}
+			n.down = true
+		})
+		h.run(10 * time.Minute)
+		h.net.state(func(n *network) {
+			configured := []string{"beat.example.com:80", "ntfy.example.com:80", "site0.example.net:80", "site1.example.net:80", "198.51.100.40:80", "198.51.100.41:80"}
+			for _, d := range n.dials {
+				if !slices.Contains(configured, d.address) {
+					t.Errorf("dialled %s", d.address)
+					break
+				}
+			}
+		})
+	})
+}
+
+func TestFR_ALERT_05_ARY110_C20_AnAlertOpenBeforeTheOutageStaysOpen(t *testing.T) {
+	settledHouse(t, usual(), func(h *house) {
+		h.net.state(func(n *network) { n.dead["site0.example.net"], n.dead["vps-1"] = true, true })
+		h.run(10 * time.Minute)
+		from := h.cut(45*time.Minute, nil)
+		h.run(5 * time.Minute)
+		if got, want := h.incidents(), []string{"http://site0.example.net/ open", "vps-1 open"}; !slices.Equal(got, want) {
+			t.Errorf("incidents %q, want %q", got, want)
+		}
+		if got := h.since(from, mine, "Recovered"); len(got) > 0 {
+			t.Errorf("told %+v", got)
+		}
+		for _, m := range h.since(from, atHome, "Still firing") {
+			if strings.Contains(m.body, "offline") || strings.Contains(m.body, "internet") {
+				t.Errorf("a reminder speaks of the hub: %+v", m)
+			}
+		}
+	})
+}

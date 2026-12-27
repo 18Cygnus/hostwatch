@@ -21,6 +21,7 @@ type EngineHost struct {
 	IntervalSeconds   int
 	Latest            *Latest
 	Rebooted          bool
+	Address           string
 }
 
 type EngineCheck struct {
@@ -95,7 +96,7 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 	}
 	if err = each(ctx, tx, func(rows *sql.Rows) error {
 		var h EngineHost
-		if err := rows.Scan(&h.ID, &h.Name, &h.GroupID, &h.Paused, &h.CreatedAt, &h.Seen, &h.IntervalSeconds, &h.Rebooted, &h.LastHeard); err != nil {
+		if err := rows.Scan(&h.ID, &h.Name, &h.GroupID, &h.Paused, &h.CreatedAt, &h.Seen, &h.IntervalSeconds, &h.Rebooted, &h.LastHeard, &h.Address); err != nil {
 			return err
 		}
 		v.Hosts = append(v.Hosts, h)
@@ -104,7 +105,7 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 			coalesce(p.reported_interval_seconds, ?1),
 			EXISTS (SELECT 1 FROM json_each(?2) CROSS JOIN metrics.host_samples o
 				WHERE json_each.key = h.id AND o.host_id = h.id AND o.uptime_seconds > json_each.value),
-			coalesce(iif(p.first_seen_at IS NOT NULL, p.last_seen_at), 0)
+			coalesce(iif(p.first_seen_at IS NOT NULL, p.last_seen_at), 0), coalesce(p.last_remote_ip, '')
 		FROM hosts h LEFT JOIN metrics.host_presence p ON p.host_id = h.id`,
 		v.IntervalSeconds, string(low)); err != nil {
 		return v, err

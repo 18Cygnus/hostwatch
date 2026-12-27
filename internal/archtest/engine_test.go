@@ -25,7 +25,7 @@ var layers = map[string]int{
 	"version": 0, "clock": 0, "ids": 0, "proto": 0, "netguard": 0, "deploy": 0, "web": 0, "store/migrations": 0,
 	"config": 1, "secrets": 1, "store/sqlitex": 1,
 	"store/config": 2, "store/metrics": 2, "store/readmodel": 2, "audit": 2,
-	"auth": 3, "ingest": 3, "check": 3, "alert": 3, "notify": 3, "backup": 3, "heartbeat": 3,
+	"auth": 3, "ingest": 3, "check": 3, "alert": 3, "notify": 3, "backup": 3, "heartbeat": 3, "uplink": 3,
 	"httpx": 4, "api": 4, "agentapi": 4,
 	"hub": 5, "cli": 5, "devtools": 5,
 	"cmd":     5,

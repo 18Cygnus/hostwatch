@@ -4,10 +4,12 @@ import (
 	"cmp"
 	"context"
 	"maps"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/netguard"
 	"github.com/18cygnus/hostwatch/internal/proto"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
@@ -255,6 +257,15 @@ func periods(r Rule) (holdFor, recoverFor time.Duration) {
 	return holdFor, recoverFor
 }
 
+func (e *Engine) silentSince(p *pass, h *readmodel.EngineHost, since, limit time.Duration, opening bool) (time.Duration, bool) {
+	address, err := netip.ParseAddr(h.Address)
+	if e.Silent == nil || err != nil || !netguard.Beyond(address) {
+		return since, false
+	}
+	back, wait := e.Silent(address, opening && p.now-since >= limit-2*tickEvery)
+	return max(since, back), wait
+}
+
 func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, active *readmodel.EngineIncident) (verdict, *float64) {
 	switch params := r.Params.(type) {
 	case *HostOfflineParams:
@@ -273,8 +284,12 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, active *readmodel.
 		if h.eval > 0 {
 			since = max(since, h.at)
 		}
+		since, unsure := e.silentSince(p, s.host, since, offlineAfter(r, s.host), active == nil)
 		switch {
 		case p.now-since >= offlineAfter(r, s.host):
+			if unsure {
+				return between, nil
+			}
 			m.reports = 0
 			return breach, nil
 		case m.reports >= params.RecoverSamples:

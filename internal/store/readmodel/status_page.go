@@ -65,6 +65,7 @@ func HubStatus(ctx context.Context, tx *sqlitex.Tx, in StatusInput) (status json
 		'restore_grace_until', `+at("iif(h.restored_at + h.restore_grace_seconds > @now, h.restored_at + h.restore_grace_seconds, NULL)")+`,
 		'startup_grace_until', `+at(`(SELECT CAST(value AS INTEGER) FROM metrics.metrics_meta
 			WHERE key = 'startup.grace_until' AND CAST(value AS INTEGER) > @now)`)+`,
+		'offline_since', `+at("(SELECT nullif(value ->> 'cut', 0) FROM metrics.metrics_meta WHERE key = 'hub.outage')")+`,
 		'secrets', json_object('state', m.key_state, 'key_id', iif(@admin, m.master_key_id, NULL),
 			'needs_reentry', json((SELECT json_group_array(json_object('kind', kind, 'id', id, 'label', label)) FROM (
 				SELECT 'channel' AS kind, id, name AS label FROM notification_channels WHERE needs_reentry AND @admin

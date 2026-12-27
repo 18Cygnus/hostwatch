@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/netguard"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -44,6 +45,7 @@ type Options struct {
 	Judge         Judge
 	Beat          func()
 	InMaintenance func(c storeconfig.Check, at time.Time) bool
+	Unreached     func(began time.Duration, host string, lookup bool) bool
 }
 
 type slot struct {
@@ -212,9 +214,19 @@ func (s *Scheduler) idle() time.Duration {
 	return wait
 }
 
+func (s *Scheduler) probe(ctx context.Context, c storeconfig.Check, last bool) Result {
+	began := s.Timers.Elapsed()
+	result := s.Probe(ctx, SpecOf(c))
+	if ctx.Err() == nil && last && result.Unanswered && s.Unreached != nil && s.Unreached(began, netguard.HostOf(c.Target), result.Lookup) {
+		result.Error, result.LatencyMS = HubOffline, nil
+	}
+	return result
+}
+
 func (s *Scheduler) work(ctx context.Context, j job) {
-	result := s.Probe(ctx, SpecOf(j.check))
-	again := !result.OK && result.Error != ICMPNotPermitted && j.attempt < j.check.Retries
+	last := j.attempt >= j.check.Retries
+	result := s.probe(ctx, j.check, last)
+	again := !result.OK && result.Error != ICMPNotPermitted && !last
 	lost := false
 	if ctx.Err() == nil && !again {
 		_, err := s.record(ctx, j.check, result, false)
@@ -277,7 +289,7 @@ func (s *Scheduler) RunNow(id string) (row storemetrics.CheckResult, err error) 
 	if c.PausedAt != nil {
 		return row, ErrPaused
 	}
-	result := s.Probe(s.ctx, SpecOf(c))
+	result := s.probe(s.ctx, c, true)
 	if s.ctx.Err() != nil {
 		return row, ErrStopped
 	}

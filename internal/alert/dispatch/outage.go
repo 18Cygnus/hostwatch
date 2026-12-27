@@ -1,0 +1,93 @@
+package dispatch
+
+import (
+	"context"
+	"encoding/json/v2"
+	"fmt"
+	"time"
+
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+)
+
+const (
+	worthTelling = 3 * 60
+	settledFor   = 2 * 60
+	forgottenIn  = 10 * 60
+	toldEvery    = 30 * 60
+)
+
+func (d *Dispatcher) outage(ctx context.Context, p *pass) error {
+	var outage storemetrics.Outage
+	var told int64
+	if err := d.db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+		if outage, err = storemetrics.ReadOutage(ctx, tx); err != nil {
+			return err
+		}
+		told, err = storemetrics.OutageReportedAt(ctx, tx)
+		return err
+	}); err != nil {
+		return err
+	}
+	now := p.now.Unix()
+	age, since, short := now-outage.Back, now-told, outage.Seconds < worthTelling
+	switch {
+	case outage.Times == 0 || outage.Cut != 0 || age >= 0 && age < settledFor:
+		return nil
+	case short && age >= 0 && age < forgottenIn:
+		return nil
+	case !short && since >= 0 && since < toldEvery:
+		return nil
+	}
+	var channels []string
+	if !short {
+		if err := d.db.Hostwatch.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+			channels, err = storeconfig.AlertedChannels(ctx, tx)
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+	payload, err := json.Marshal(outageMessage(p, outage))
+	if err != nil {
+		return err
+	}
+	return d.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+		current, err := storemetrics.ReadOutage(ctx, tx)
+		if err != nil || current != outage {
+			return err
+		}
+		for _, channel := range channels {
+			notice := storemetrics.Notice{Kind: string(storemetrics.Digest), ChannelID: channel, Payload: payload, Created: p.now, NotBefore: p.now}
+			if p.quiet.on {
+				notice.HoldUntil = p.quiet.next
+			}
+			if err := storemetrics.Enqueue(ctx, tx, notice); err != nil {
+				return err
+			}
+			p.queued = true
+		}
+		return storemetrics.CloseOutage(ctx, tx, len(channels) > 0, now)
+	})
+}
+
+func outageMessage(p *pass, o storemetrics.Outage) storemetrics.Message {
+	zone := p.Zone()
+	from, to := time.Unix(o.Since, 0).In(zone), time.Unix(o.Back, 0).In(zone)
+	layout := "15:04"
+	if from.Format(time.DateOnly) != to.Format(time.DateOnly) {
+		layout = "2 Jan 15:04"
+	}
+	said := fmt.Sprintf("The hub had no internet from %s to %s (%s). Servers and checks outside your network were not judged in that time.",
+		from.Format(layout), to.Format(layout), storemetrics.Lasted(o.Seconds))
+	if o.Times > 1 {
+		said = fmt.Sprintf("The hub had no internet %d times between %s and %s, %s in all. Servers and checks outside your network were not judged in those times.",
+			o.Times, from.Format(layout), to.Format(layout), storemetrics.Lasted(o.Seconds))
+	}
+	link := ""
+	if p.PublicURL != "" {
+		link = p.PublicURL + "/#/overview"
+	}
+	return storemetrics.Message{Event: storemetrics.Digest, Urgency: "today", Title: "The hub had no internet", Note: said, Link: link}
+}

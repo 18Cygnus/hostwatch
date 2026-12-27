@@ -56,16 +56,21 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	}
 	publish := stream["getStream"].(*api.Feed).Publish
 	pinger.Publish = publish
+	internet, err := wireUplink(ctx, db, key, guard, publish, o)
+	if err != nil {
+		return nil, err
+	}
 	backups := wireBackup(ctx, db, key, guard, stream, o)
 	outbox := notify.NewOutbox(db, key, guard, publish, o.Clock, o.Log)
+	outbox.Outside = internet.Outside
 	dispatcher := dispatch.New(db, o.Clock, alert.Silencer{}, outbox.Wake, publish, o.Log)
 	outbox.Beat, dispatcher.Beat = life.beat(senderBeat), life.beat(dispatcherBeat)
-	engine := wireAlert(ctx, db, stream, service, dispatcher.Wake, life.beat(engineBeat), o)
+	engine := wireAlert(ctx, db, stream, service, internet.Silent, dispatcher.Wake, life.beat(engineBeat), o)
 	dispatcher.Firing = engine.Firing
 	routes := newMux(api.Config{Clock: o.Clock, Closing: ctx, Fallback: httpx.UI(o.UI, o.AppJS), Authorize: authorize(agents, users)},
 		account, setup, stream, wireHosts(db, service, engine, o), api.BackupHandlers(db, backups, key, guard, o.Config.ConfigDir, os.LookupEnv, publish, o.Clock, o.Log), wireRules(db, stream, engine, o),
 		wireChannels(db, key, guard, stream, outbox.Wake, o),
-		wireChecks(ctx, db, stream, guard, engine, life.beat(checkBeat), o), wireIncidents(db, engine, o),
+		wireChecks(ctx, db, stream, guard, engine, internet.Unreached, life.beat(checkBeat), o), wireIncidents(db, engine, o),
 		wireSilences(db, engine, dispatcher, o),
 		map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))}, agents.Handlers())
 	jobs := newJobs(db, o.Clock, o.Log, job{"disk_forecast", time.Minute, 10 * time.Second,
