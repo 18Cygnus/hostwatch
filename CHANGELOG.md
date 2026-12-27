@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **A cut internet line no longer looks like everything outside is down.** When an outside check or server stops answering, the hub first asks the addresses you already saved whether it still has internet. If none answers, it judges nothing outside your network, shows a banner, and sends one message once the internet is back. See [When the hub loses its internet](docs/deploy/hub.md#when-the-hub-loses-its-internet). Going back to an older version after this update needs `hw hub --reset-metrics` once, as this one adds to `metrics.db`.
+- **A cut internet line no longer looks like everything outside is down.** When an outside check or server stops answering, the hub first asks the addresses you already saved whether it still has internet. If none answers, it judges nothing outside your network, shows a banner, and sends one message once the internet is back. See [When the hub loses its internet](docs/deploy/hub.md#when-the-hub-loses-its-internet). Going back to an older version after this update needs `hw hub --reset-metrics` once, as this one adds to `metrics.db`: the graphs, check history and event list are then lost.
 - The sentence that the hub's own connection may be down now counts only checks of outside addresses, so a check of your NAS that passes no longer hides it.
 - **Only a download counts toward the 5 backup downloads an hour.** A request that finds no archive to send no longer uses one up.
 - **Losing access is said in words.** A save refused because your session ended says so instead of `Unauthorized`, and an admin made a viewer while on **Hub** or **Users** is told why the page changed.

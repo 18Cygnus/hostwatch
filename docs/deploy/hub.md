@@ -230,12 +230,12 @@ While the line is down nothing can reach you from the hub. The heartbeat is the 
 
 From 0.1.0-alpha.4 on.
 
-A home router that stays up while the line is down would make every website and server outside your home look dead. So before the hub reports one, it asks whether it still has internet: it opens a connection to addresses you already gave it, the heartbeat first, then your notification channels, then other check targets. It sends nothing over them. One answer is enough, and the alert goes out as always.
+A home router that stays up while the line is down would make every website and server outside your home look dead. So before the hub reports one, it asks whether it still has internet: it opens a connection to addresses you already gave it, the heartbeat first, then your notification channels, then other check targets. It sends nothing over them. One answer is enough, and the alert goes out as always. The silence of an address proves nothing when it was already failing before the trouble started, when it is on the same machine as what did not answer, or when a name that could not be looked up is of the same domain.
 
 When none answers, the hub has no internet. Until one does:
 
 - checks of outside addresses are not judged: no result is stored, their state and uptime stay, and no alert is opened;
-- servers that report from a public or Tailscale address are not reported as offline, and their silence is counted again from the moment the internet is back;
+- servers that report from a public or Tailscale address are not reported as offline. Their silence counts only the time the hub had internet since their last report, and when the line dropped in that time they get 2 minutes on top of the rule, so that a healthy agent has a few chances to connect again;
 - checks and servers on your home network are judged as always, and reach you through a channel on that network;
 - the page shows a banner with the time it started, and the event list gets one line when it starts and one when it ends.
 
@@ -249,6 +249,9 @@ Its limits:
 - IPv4 down with IPv6 up, or the reverse, looks like internet.
 - Behind a proxy that does not pass the address of the agent on, the hub cannot tell which servers are outside, see [Behind a proxy you already run](#behind-a-proxy-you-already-run).
 - A server that reports over a VPN with a private address counts as local, except over Tailscale.
+- A service at home with a public name, reached through the router (hairpin NAT), can answer while the line is down, and looks like internet.
+- A device on your home network with a public IPv6 address counts as outside, so it is reported as down only once the internet is back.
+- A server that is its own only witness over the other address family, such as ntfy with an IPv4 address only while the agent reports over IPv6, can hide its own death. A heartbeat service outside your servers avoids this.
 
 ## Disk will fill
 
