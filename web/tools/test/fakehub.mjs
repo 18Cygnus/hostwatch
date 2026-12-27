@@ -243,7 +243,7 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
     },
     'GET /api/v1/groups': () => json({ items: hub.groups, next_cursor: null }),
     'GET /api/v1/tags': () => json({ items: hub.tags, next_cursor: null }),
-    'GET /api/v1/metrics/sparklines': () => json({ metric: 'cpu_pct', range: '24h', from: at(-86400000), to: at(), points: 40, step_seconds: 2160, hosts: Object.fromEntries(hub.hosts.map((h) => [h.id, hub.metricSeries?.(h.id, 'cpu_pct', 40) ?? [null, 10, 20, null, 30]])) }),
+    'GET /api/v1/metrics/sparklines': () => json({ metric: 'cpu_pct', range: '24h', from: at(-86400000), to: at(), points: 40, step_seconds: 2160, hosts: Object.fromEntries(hub.hosts.map((h) => [h.id, hub.metricSeries?.(h.id, 'cpu_pct', 40, 2160_000) ?? [null, 10, 20, null, 30]])) }),
     'POST /api/v1/enrollment-tokens': (body) => {
       const id = `tok_${hub.tokens.length + 1}`;
       const secret = `hwe_TESTTESTTEST${hub.tokens.length + 1}`;
@@ -269,8 +269,8 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
     const [points, step] = { '1h': [60, 60], '24h': [96, 900], '7d': [84, 7200] }[range];
     const from = Date.now() - points * step * 1000;
     const values = hub.series?.(id, range) ?? Array.from({ length: points }, (_, i) => i);
-    const of = (metric) => hub.metricSeries?.(id, metric, points) ?? (metric.startsWith('net') ? values.map((v) => (v == null ? null : 1e6)) : values);
-    return json({ host_id: id, range, step_seconds: step, points, source: 'samples', from: new Date(from).toISOString(), to: at(), buckets: Array.from({ length: points }, (_, i) => new Date(from + i * step * 1000).toISOString()), no_data_since: hub.noDataSince ?? null, series: url.searchParams.get('metric').split(',').map((metric) => ({ metric, unit: metric.startsWith('net') ? 'bytes_per_second' : 'percent', avg: of(metric), max: of(metric) })) });
+    const of = (metric) => hub.metricSeries?.(id, metric, points, step * 1000) ?? (metric.startsWith('net') ? values.map((v) => (v == null ? null : 1e6)) : values);
+    return json({ host_id: id, range, step_seconds: step, points, source: 'samples', from: new Date(from).toISOString(), to: at(), buckets: Array.from({ length: points }, (_, i) => new Date(from + i * step * 1000).toISOString()), no_data_since: hub.quietSince?.(id) ?? hub.noDataSince ?? null, series: url.searchParams.get('metric').split(',').map((metric) => ({ metric, unit: metric.startsWith('net') ? 'bytes_per_second' : 'percent', avg: of(metric), max: of(metric) })) });
   };
   const byPath = (method, pathname, body, url) => {
     const [, , , kind, id, leaf] = pathname.split('/');
