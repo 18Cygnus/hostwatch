@@ -148,13 +148,13 @@ test('FR_NOTIF_01 ARY107 a message link pasted into Chat ID fills in the chat an
   const read = () => [a.$('#ch-chat_id').value, a.$('#ch-message_thread_id').value];
   for (const [pasted, chat, topic] of [
     ['https://t.me/c/1234567890/45/678', '-1001234567890', '45'],
-    [' t.me/c/1234567890/678 ', '-1001234567890', ''],
+    [' t.me/c/1234567890/678 ', '-1001234567890', '45'],
     ['https://t.me/c/22/1/678', '-1000000000022', ''],
     ['https://t.me/c/12345678901/45/678', '-1012345678901', '45'],
     ['https://t.me/c/1234567890/45/678?single', '-1001234567890', '45'],
     ['https://t.me/c/1234567890/678?single&thread=46', '-1001234567890', '46'],
     ['https://t.me/Home_Alerts/47/678', '@Home_Alerts', '47'],
-    ['https://t.me/home_alerts/678', '@home_alerts', ''],
+    ['https://t.me/home_alerts/678', '@home_alerts', '47'],
     ['https://t.me/c/1234567890/45/678', '-1001234567890', '45'],
     ['https://t.me/c/1234567890/678?comment=9', 'https://t.me/c/1234567890/678?comment=9', '45'],
     ['https://t.me/c/1234567890', 'https://t.me/c/1234567890', '45'],
@@ -1540,4 +1540,28 @@ test('FR_ALERT_04 K2_2 a pending rule names who is over the line and the time th
   assert.equal(await said('rul_check'), 'shop is failing. Alerts at 20:41 if it keeps failing.');
   assert.equal(await said('rul_waits'), 'shop is failing. It alerts when the server reports again, if it keeps failing.');
   assert.equal(await said('rul_cert'), 'shop has a certificate about to expire. Alerts at 20:41 if it is not renewed.');
+});
+
+test('FR_NOTIF_01 K2_3 a link that names no topic, or no message, is said and never empties the topic', async (t) => {
+  const a = await open(t);
+  await a.channelsTab();
+  await a.press('[data-act=newchan]');
+  await until(() => a.$('#ch-save'), 'the form');
+  a.pick('#ch-type', 'telegram');
+  const said = () => a.$('#ch-link').hidden ? '' : a.text('#ch-link');
+  const paste = (value) => { a.type('#ch-chat_id', value); return [a.$('#ch-chat_id').value, a.$('#ch-message_thread_id').value]; };
+  assert.deepEqual(paste('https://t.me/c/1234567890/45'), ['-1001234567890', '']);
+  assert.match(said(), /names no topic.*If 45 is a topic and not a message, type it there/);
+  a.$('#ch-chat_id').dispatchEvent(new a.app.window.Event('change', { bubbles: true }));
+  assert.match(said(), /If 45 is a topic/);
+  a.type('#ch-message_thread_id', '45');
+  assert.equal(said(), '');
+  assert.deepEqual(paste('https://t.me/c/1234567890/45/678'), ['-1001234567890', '45']);
+  assert.equal(said(), '');
+  for (const pasted of ['https://t.me/+AbCdEf12345', 'https://t.me/c/1234567890', 't.me/home_alerts', 'https://t.me/c/1234567890/678?comment=9']) {
+    assert.deepEqual(paste(pasted), [pasted, '45']);
+    assert.match(said(), /not the link of a message/, pasted);
+  }
+  paste('@alerts');
+  assert.equal(said(), '');
 });

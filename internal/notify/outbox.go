@@ -607,7 +607,8 @@ func (o *Outbox) deliver(ctx context.Context, config Config, message Message, d 
 func (o *Outbox) finish(ctx context.Context, d *delivery, elapsed time.Duration) {
 	l := o.lanes[d.channel]
 	l.sending, l.unrecorded, l.sent = false, d, append(l.sent, elapsed)
-	if d.failure == nil {
+	undelivered := d.failure != nil && !d.result.Delivered
+	if !undelivered {
 		for _, r := range d.rows {
 			l.told(r.Queued, elapsed)
 		}
@@ -622,7 +623,7 @@ func (o *Outbox) finish(ctx context.Context, d *delivery, elapsed time.Duration)
 	now := o.clock.Now().Unix()
 	for i := range d.rows {
 		s := storemetrics.Settlement{State: "sent", Attempts: tried, NextAttemptAt: d.rows[i].Queued.NextAttemptAt}
-		if d.failure != nil {
+		if undelivered {
 			s.State, s.Reason = "failed", d.failure.Error()
 			if !d.result.Final && tried <= len(retryDelays) {
 				s.State, s.NextAttemptAt = "pending", now+int64(max(retryDelays[tried-1], d.result.RetryAfter)/time.Second)
@@ -714,7 +715,7 @@ func (d *delivery) note(ctx context.Context, tx *sqlitex.Tx, now time.Time) erro
 			if err := storeconfig.RecordChannelDelivery(ctx, tx, d.channel, reason, now.Unix()); err != nil {
 				return err
 			}
-		case d.failure != nil:
+		case d.failure != nil && !d.result.Delivered:
 			d.void = true
 			return nil
 		}

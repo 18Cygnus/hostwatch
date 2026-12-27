@@ -16,5 +16,9 @@
 	{"error": "telegram_no_topic (400)", "said": "the topic does not exist, check the Topic ID (HTTP 400)"},
 	{"error": "telegram_not_in_chat (403)", "said": "the bot is not in this chat, check the Chat ID or add the bot to it (HTTP 403)"},
 	{"error": "telegram_no_rights (400)", "said": "the bot may not send here, allow it to send messages in this chat (HTTP 400)"},
+	{"error": "telegram_topic_closed (400)", "said": "the topic is closed, reopen it or change the Topic ID (HTTP 400)"},
+	{"error": "telegram_chat_restricted (400)", "said": "this chat is restricted, so the bot cannot post in it (HTTP 400)"},
+	{"error": "telegram_no_text (400)", "said": "this chat does not allow text messages, allow them for the bot (HTTP 400)"},
+	{"error": "telegram_banned (400)", "said": "the bot is banned from this chat, unban it and add it again (HTTP 400)"},
 	{"error": "mystery", "said": "the message was not sent"}
 ]

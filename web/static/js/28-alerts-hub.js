@@ -7,7 +7,8 @@ const CHANNEL_KINDS = {
   json: {name: 'Webhook (JSON)', call: 'Webhook', type: 'webhook', fields: [['url', 'URL', 'https://example.com/hook'], ['header_name', 'Header name (optional)', 'Authorization'], ['header_value', 'Header value (optional)', 'Bearer …']]},
 };
 const SHOWN_FIELDS = ['base_url', 'chat_id', 'message_thread_id', 'header_name'];
-const MESSAGE_LINK = /^(?:https?:\/\/)?t\.me\/(?:c\/(\d{1,12})|([a-z]\w{3,31}))\/(?:(\d+)\/)?\d+(?:\?(.*))?$/i;
+const TELEGRAM_LINK = /^(?:https?:\/\/)?t\.me\//i;
+const MESSAGE_LINK = /^(?:https?:\/\/)?t\.me\/(?:c\/(\d{1,12})|([a-z]\w{3,31}))\/(?:(\d+)\/)?(\d+)(?:\?(.*))?$/i;
 const HIDDEN_INPUTS = ['access_token', 'bot_token', 'header_value'];
 const REMOVABLE = ['access_token', 'header_name', 'header_value'];
 const METRICS = {cpu: 'CPU usage %', disk: 'Disk used %', mem_available: 'Available memory %'};
@@ -383,15 +384,19 @@ function openHubChannel(id, back = closeModal){
   const dropOf = () => CHANNEL_KINDS[kind].type === 'ntfy' ? ['access_token', 'Remove the access token'] : ['header_value', 'Remove the header'];
   const fieldsHTML = () => [...fieldsOf().map(([key, label, hint]) => {
     const value = SHOWN_FIELDS.includes(key) ? old?.config?.[key] ?? (key === 'base_url' && !old ? 'https://ntfy.sh' : '') : '';
-    return html`<div class="m-sec"><label for="ch-${key}">${label}</label><input class="m-inp mono" id="ch-${key}" type="${HIDDEN_INPUTS.includes(key) ? 'password' : 'text'}" value="${value}" placeholder="${old?.needs_reentry || old?.secret_hints?.[key] != null ? '' : hint}" autocomplete="${HIDDEN_INPUTS.includes(key) ? 'new-password' : 'off'}" ${AS_TYPED}></div>`;
+    return html`<div class="m-sec"><label for="ch-${key}">${label}</label><input class="m-inp mono" id="ch-${key}" type="${HIDDEN_INPUTS.includes(key) ? 'password' : 'text'}" value="${value}" placeholder="${old?.needs_reentry || old?.secret_hints?.[key] != null ? '' : hint}" autocomplete="${HIDDEN_INPUTS.includes(key) ? 'new-password' : 'off'}" ${AS_TYPED}>${key === 'chat_id' ? html`<p class="m-note" id="ch-link" role="status" hidden></p>` : ''}</div>`;
   }), old && !old.needs_reentry && old.secret_hints?.[dropOf()[0]] != null ? html`<label class="m-chk"><input type="checkbox" id="ch-drop"><span>${dropOf()[1]}</span></label>` : '',
   CHANNEL_KINDS[kind].type === 'telegram' ? html`<p class="m-note">To find both, open the group, tap a message and choose <b>Copy Link</b>. In <code>https://t.me/c/1234567890/45/678</code> the Chat ID is <code>-1001234567890</code> and the Topic ID is <code>45</code>. Paste the link into Chat ID to fill in both. Leave Topic ID empty for General.</p>` : ''];
+  const linkSaid = text => { $('#ch-link').textContent = text; $('#ch-link').hidden = !text; };
   const fromLink = input => {
-    const [link, id, name, inPath, query] = input.id === 'ch-chat_id' && MESSAGE_LINK.exec(input.value.trim()) || [], params = new URLSearchParams(query);
-    if (!link || params.has('comment')) return;
-    const topic = inPath ?? params.get('thread') ?? '';
+    const value = input.value.trim();
+    if (input.id !== 'ch-chat_id' || !TELEGRAM_LINK.test(value)) return;
+    const [link, id, name, inPath, last, query] = MESSAGE_LINK.exec(value) ?? [], params = new URLSearchParams(query);
+    if (!link || params.has('comment')) return linkSaid('That is not the link of a message. Open the group, tap a message and choose Copy Link.');
+    const topic = inPath ?? params.get('thread');
     input.value = name ? `@${name}` : -1e12 - id;
-    $('#ch-message_thread_id').value = topic === '1' ? '' : topic;
+    if (topic !== null && topic !== undefined) $('#ch-message_thread_id').value = topic === '1' ? '' : topic;
+    linkSaid(topic ? '' : `That link names no topic, so Topic ID is as it was. If ${last} is a topic and not a message, type it there.`);
   };
   const relabel = () => fieldsOf().forEach(([key, , hint]) => { $(`#ch-${key}`).placeholder = placeholderOf(key, hint); });
   function form(){
@@ -407,7 +412,7 @@ function openHubChannel(id, back = closeModal){
       <div class="m-foot">${old ? html`<button class="ghost danger btn" id="ch-delete">Delete channel</button>` : ''}<span class="sp"></span><button class="ghost btn" id="ch-cancel">Cancel</button><button class="ghost primary btn" id="ch-save">${old ? 'Save' : 'Add channel'}</button></div>`, '#ch-name');
     const swap = () => { setHTML($('#ch-fields'), fieldsHTML()); relabel(); };
     relabel();
-    $('#ch-fields').oninput = e => { if (!/^(insertText|insertComposition|delete)/.test(e.inputType)) fromLink(e.target); relabel(); };
+    $('#ch-fields').oninput = e => { if (/^ch-(chat_id|message_thread_id)$/.test(e.target.id)) linkSaid(''); if (!/^(insertText|insertComposition|delete)/.test(e.inputType)) fromLink(e.target); relabel(); };
     $('#ch-fields').onchange = e => fromLink(e.target);
     $('#ch-type')?.addEventListener('change', () => {
       const name = $('#ch-name'), was = CHANNEL_KINDS[kind].call;

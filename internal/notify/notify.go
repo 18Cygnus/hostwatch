@@ -75,11 +75,26 @@ type Result struct {
 	Status     int
 	RetryAfter time.Duration
 	Final      bool
+	Delivered  bool
 }
 
 const maxRetryAfter = time.Hour
 
 func Send(ctx context.Context, client Client, c Config, m Message) (Result, error) {
+	result, err := once(ctx, client, c, m)
+	var refused *netguard.Error
+	if telegram, ok := c.(*Telegram); ok && errors.As(err, &refused) && refused.Code == noTopic {
+		general := *telegram
+		general.TopicID, m.Note = "", join("\n", m.Note, topicGone)
+		if again, failed := once(ctx, client, &general, m); failed != nil {
+			return again, failed
+		}
+		result.Delivered = true
+	}
+	return result, err
+}
+
+func once(ctx context.Context, client Client, c Config, m Message) (Result, error) {
 	req, err := c.request(ctx, m)
 	if err != nil {
 		return Result{Final: true}, &netguard.Error{Code: netguard.ConnectFailed}

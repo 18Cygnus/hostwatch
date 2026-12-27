@@ -1,13 +1,22 @@
 package notify_test
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/18cygnus/hostwatch/internal/ids"
+	"github.com/18cygnus/hostwatch/internal/netguard"
 	"github.com/18cygnus/hostwatch/internal/notify"
+	"github.com/18cygnus/hostwatch/internal/secrets"
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
+	"github.com/18cygnus/hostwatch/internal/testkit"
 )
 
 func TestFR_NOTIF_01_ARY107_ATopicIsSentAsANumberAndGeneralIsNotSent(t *testing.T) {
@@ -76,4 +85,149 @@ func TestFR_NOTIF_05_ARY107_WhatTelegramRefusesIsNamed(t *testing.T) {
 			t.Error(len(body), err)
 		}
 	}
+}
+
+const topicNote = "The topic of this channel no longer exists, so this was sent to the group without it."
+
+func refusingTopic(t *testing.T, said string, then int) (r *receiver) {
+	r = receive(t, func(w http.ResponseWriter, _ *http.Request) {
+		r.mu.Lock()
+		body := r.hits[len(r.hits)-1].body
+		r.mu.Unlock()
+		if strings.Contains(body, "message_thread_id") {
+			w.WriteHeader(400)
+			io.WriteString(w, `{"ok":false,"error_code":400,"description":"Bad Request: `+said+`"}`)
+			return
+		}
+		w.WriteHeader(then)
+	})
+	return r
+}
+
+func TestFR_NOTIF_04_K2_ADeletedTopicIsSentOnceMoreWithoutIt(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		said      string
+		then      int
+		requests  int
+		delivered bool
+		want      string
+	}{
+		"deleted":                  {"message thread not found", 200, 2, true, "telegram_no_topic (400)"},
+		"deleted, the other words": {"TOPIC_DELETED", 200, 2, true, "telegram_no_topic (400)"},
+		"the group refuses too":    {"TOPIC_DELETED", 500, 2, false, "http_5xx (500)"},
+		"closed, not deleted":      {"TOPIC_CLOSED", 200, 1, false, "telegram_topic_closed (400)"},
+		"another refusal":          {"CHAT_RESTRICTED", 200, 1, false, "telegram_chat_restricted (400)"},
+		"no text allowed":          {"CHAT_SEND_PLAIN_FORBIDDEN", 200, 1, false, "telegram_no_text (400)"},
+		"banned":                   {"USER_BANNED_IN_CHANNEL", 200, 1, false, "telegram_banned (400)"},
+	} {
+		r := refusingTopic(t, c.said, c.then)
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		result, err := notify.Send(ctx, &redirected{to: r.URL}, &notify.Telegram{BotToken: "123456:TESTTESTTEST", ChatID: "-1001234", TopicID: "45"}, firing)
+		if err == nil || err.Error() != c.want || result.Delivered != c.delivered || len(r.hits) != c.requests {
+			t.Error(name, err, result.Delivered, len(r.hits))
+			continue
+		}
+		if c.requests == 2 && (strings.Contains(r.hits[1].body, "message_thread_id") || strings.Count(r.hits[1].body, topicNote) != 1 || strings.Contains(r.hits[0].body, topicNote)) {
+			t.Error(name, r.hits[0].body, r.hits[1].body)
+		}
+	}
+}
+
+func TestFR_NOTIF_04_K2_AnAnswerThatIsOnlyLateSendsNoSecondMessage(t *testing.T) {
+	t.Parallel()
+	release := make(chan struct{})
+	r := receive(t, func(w http.ResponseWriter, _ *http.Request) {
+		<-release
+		w.WriteHeader(400)
+		io.WriteString(w, `{"ok":false,"description":"Bad Request: message thread not found"}`)
+	})
+	defer close(release)
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	result, err := notify.Send(ctx, &redirected{to: r.URL}, &notify.Telegram{BotToken: "123456:TESTTESTTEST", ChatID: "-1001234", TopicID: "45"}, firing)
+	if err == nil || result.Delivered {
+		t.Fatal(err, result)
+	}
+	r.only(t)
+}
+
+type deletedTopic struct {
+	mu     sync.Mutex
+	sends  []string
+	then   int
+	during func()
+}
+
+func (d *deletedTopic) Do(r *http.Request, _ netguard.Options) (*http.Response, error) {
+	body, _ := io.ReadAll(r.Body)
+	if d.during != nil {
+		d.during()
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.sends = append(d.sends, string(body))
+	status, said := d.then, ""
+	if strings.Contains(string(body), "message_thread_id") {
+		status, said = 400, `{"description":"Bad Request: message thread not found"}`
+	}
+	return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(said))}, nil
+}
+
+func (w *queueWorld) telegramTopic(client notify.Client) string {
+	w.t.Helper()
+	id := w.newID(ids.Channel)
+	c := storeconfig.Channel{ID: id, Name: "team", Type: "telegram", Enabled: true, KeyID: w.key.ID(),
+		ConfigEnc: w.key.Seal(secrets.ChannelConfig(id), []byte(`{"bot_token":"123456:TESTTESTTEST","chat_id":"-1001234","message_thread_id":"45"}`))}
+	if err := w.db.Hostwatch.Writer.Do(w.ctx, func(tx *sqlitex.Tx) error { return storeconfig.SaveChannel(w.ctx, tx, c) }); err != nil {
+		w.t.Fatal(err)
+	}
+	w.config("INSERT INTO alert_rule_channels (rule_id, channel_id) VALUES ('rul_01JFSEED000000000000000001', ?)", id)
+	w.out = notify.NewOutbox(w.db, w.key, client, w.publish, w.clock, discard)
+	return id
+}
+
+func TestFR_NOTIF_04_K2_ADeletedTopicIsOneMessageAndLeavesTheChannelInTrouble(t *testing.T) {
+	t.Parallel()
+	w := newQueueWorld(t)
+	client := &deletedTopic{then: 200}
+	incident := w.incident("wake")
+	w.enqueue(w.telegramTopic(client), incident, "firing", 0)
+	w.run(time.Hour, 5*time.Second)
+	if len(client.sends) != 2 {
+		t.Fatal(client.sends)
+	}
+	want(t, "row", w.queue(), []string{"sent 1 -"})
+	want(t, "timeline", w.timeline(incident), []string{"notified: Alert sent to team"})
+	want(t, "channel", []string{w.scalar(w.db.Hostwatch, "SELECT last_error || ' ' || (last_error_at - ?) FROM notification_channels", testkit.Epoch.Unix())},
+		[]string{"telegram_no_topic (400) 0"})
+}
+
+func TestFR_NOTIF_04_K2_ADeletedTopicAndAFailingGroupIsTriedAgain(t *testing.T) {
+	t.Parallel()
+	w := newQueueWorld(t)
+	client := &deletedTopic{then: 500}
+	incident := w.incident("wake")
+	w.enqueue(w.telegramTopic(client), incident, "firing", 0)
+	w.run(12*time.Second, time.Second)
+	if len(client.sends) != 4 {
+		t.Fatal(len(client.sends))
+	}
+	want(t, "row", w.queue(), []string{"pending 2 http_5xx (500)"})
+}
+
+func TestFR_NOTIF_04_K2_AChannelEditedDuringTheSecondSendIsNotToldAgain(t *testing.T) {
+	t.Parallel()
+	w := newQueueWorld(t)
+	client := &deletedTopic{then: 200}
+	incident := w.incident("wake")
+	w.enqueue(w.telegramTopic(client), incident, "firing", 0)
+	client.during = sync.OnceFunc(func() {
+		w.config("UPDATE notification_channels SET config_enc = x'00'")
+	})
+	w.step()
+	w.run(time.Minute, time.Second)
+	want(t, "row", w.queue(), []string{"sent 1 -"})
+	want(t, "channel", []string{w.scalar(w.db.Hostwatch, "SELECT coalesce(last_error, '-') FROM notification_channels")}, []string{"-"})
 }
