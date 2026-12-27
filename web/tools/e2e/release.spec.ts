@@ -301,7 +301,7 @@ test('FR_UI_03 FR_HUB_07 O3 seven tabs over plain HTTP: tabs hidden for a minute
   const seventh = await context.newPage();
   await open(seventh);
   await expect.poll(() => streams.size).toBe(1);
-  const read = tabs[0].waitForResponse((response) => response.url().includes('/api/v1/hosts') && response.ok());
+  const read = tabs[0].waitForResponse((response) => response.url().includes('/api/v1/hosts') && [200, 304].includes(response.status()));
   const streamed = connected(tabs[0]);
   await turn(tabs[0], false);
   await Promise.all([read, streamed]);

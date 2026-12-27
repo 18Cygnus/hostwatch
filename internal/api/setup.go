@@ -52,7 +52,6 @@ func (h setup) whileOpen(next func(http.ResponseWriter, *http.Request) error) fu
 		if err := h.auth.SetupOpen(r.Context()); err != nil {
 			return err
 		}
-		w.Header().Set("Cache-Control", "no-store")
 		return next(w, r)
 	}
 }
