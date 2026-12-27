@@ -30,7 +30,7 @@ export function withIncidents(hub, list = []) {
   };
   const detail = (i) => {
     const more = hub.details[i.id] ??= {};
-    more.runbook ??= '- Run `df -h`\n- Rotate old logs';
+    more.runbook ??= hub.rules.find((r) => r.id === i.rule.id)?.runbook ?? '- Run `df -h`\n- Rotate old logs';
     more.checked_steps ??= [];
     return { incident: i, runbook_steps: stepsOf(more.runbook), timeline: [{ id: 'iev_1', incident_id: i.id, ts: i.opened_at, type: 'opened', text: i.lede, hot: true }], timeline_truncated: false, suppressed: [], chart: null, ...more };
   };

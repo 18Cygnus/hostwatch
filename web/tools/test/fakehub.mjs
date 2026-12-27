@@ -41,6 +41,39 @@ export const check = (id, more = {}) => ({
   uptime: { pct_24h: 100, pct_7d: 99.5, pct_90d: 98.25 }, tls_days_left: null, created_at: at(-86400000), ...more,
 });
 
+export const RECOVERY_KEY = 'hwrk-TEST-TEST-TEST-TEST-TEST-TEST-TEST';
+
+export const run = (id, more = {}) => ({
+  id: `bkp_${id}`, trigger: 'scheduled', status: 'ok', started_at: at(-2 * 3600000), finished_at: at(-2 * 3600000 + 4000), size_bytes: 421_888,
+  sha256: 'a'.repeat(64), app_version: '1.0.0', schema_version: 1, master_key_id: '00112233aabbccdd', local_deleted_at: null, s3_status: 'none',
+  s3_key: null, verified_at: null, requested_by: null, error: null, downloadable: true, ...more,
+});
+
+export const backupDefaults = () => ({
+  enabled: true, schedule_time: '03:00', keep_count: 14, local_dir: 'backups', pre_upgrade_enabled: true, stale_after_hours: 36, s3_enabled: false,
+  s3_endpoint: null, s3_bucket: null, s3_region: null, s3_prefix: '', s3_path_style: false, s3_access_key: null, s3_secret_set: false,
+  s3_needs_reentry: false, timezone: 'Asia/Tokyo', last_success_at: at(-2 * 3600000), last_error: null, last_error_at: null, local_free_bytes: 1e10,
+  bucket_warning: 'The bucket must be private: an archive holds password and token hashes.',
+});
+
+export function withBackups(hub, { runs = [run('1')], settings = {}, stale = false } = {}) {
+  Object.assign(hub, { runs, backup: { ...backupDefaults(), ...settings }, stale });
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  hub.routes['GET /api/v1/hub/status'] = () => json(hub.readStatus());
+  hub.routes['GET /api/v1/backups'] = () => json({ items: hub.runs, next_cursor: null });
+  hub.routes['GET /api/v1/backups/settings'] = () => json(hub.backup);
+  hub.routes['PATCH /api/v1/backups/settings'] = (init) => {
+    const { s3_secret_key, ...rest } = JSON.parse(init.body);
+    return json(Object.assign(hub.backup, rest, s3_secret_key === undefined ? {} : { s3_secret_set: !!s3_secret_key, s3_needs_reentry: false }));
+  };
+  hub.routes['POST /api/v1/backups'] = () => {
+    const made = run(`n${hub.runs.length + 1}`, { trigger: 'manual', status: 'running', started_at: at(), finished_at: null, size_bytes: null, sha256: null, downloadable: false });
+    hub.runs.unshift(made);
+    return json(made, 202);
+  };
+  return hub;
+}
+
 export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', name = 'Ada Lovelace', settings = {}, version = '1.0.0', tested = false, heartbeat = false } = {}) {
   const hub = { down: false, signedIn: true, hosts, events, role, name, settings: { timezone: 'Asia/Tokyo', quiet_enabled: true, quiet_start: '23:00', quiet_end: '07:00', digest_time: '08:00', allow_private_targets: false, ...settings }, version, calls: [], streams: [], routes: {}, groups: [{ id: 'grp_0', name: 'Ungrouped', is_system: true }, { id: 'grp_1', name: 'Production', is_system: false }, { id: 'grp_x', name: 'External', is_system: true }], tags: [{ id: 'tag_1', name: 'db' }], tokens: [], onboarding: { host_added: hosts.length > 0, channel_tested: tested, heartbeat_configured: heartbeat, s3_configured: false, backup_succeeded: false }, dismissed: null };
   Object.assign(hub, { checks: [], history: {}, recent: {}, series: null, incidents: [], runResult: result({ trigger: 'manual' }) });
@@ -148,6 +181,7 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
       if (leaf === 'test') {
         const when = at(-1000);
         Object.assign(found, { last_test_at: when, last_test_ok: hub.testResult.ok, last_error: hub.testResult.error, ...(hub.testResult.ok ? { last_success_at: when } : { last_error_at: when }) });
+        hub.onboarding.channel_tested ||= hub.testResult.ok;
         return json({ ...hub.testResult, tested_at: when });
       }
       if (method === 'DELETE') {
@@ -162,42 +196,72 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
       return json({ ...found, ...(config?.topic ? { revealed_topic: config.topic } : {}) });
     }
   };
-  const me = () => ({ user: { id: 'usr_1', email: 'a@example.com', display_name: hub.name, role: hub.role, created_via: 'bootstrap', created_at: at(), onboarding_dismissed_at: hub.dismissed }, permissions: { role: hub.role, can_write: hub.role === 'admin' }, csrf_token: 'csrf-TEST' });
+  const me = () => ({ user: { id: 'usr_1', email: hub.email ?? 'a@example.com', display_name: hub.name, role: hub.role, created_via: hub.createdVia ?? 'bootstrap', created_at: at(), onboarding_dismissed_at: hub.dismissed }, permissions: { role: hub.role, can_write: hub.role === 'admin' }, csrf_token: 'csrf-TEST' });
+  const session = () => ({ id: 'ses_1', created_at: at(), last_seen_at: at(), expires_at: at(30 * 86400000), current: true });
+  const refusal = (code) => (code === 'rate_limited' ? problem(429, code, {}, { 'Retry-After': '900' }) : problem(code === 'invalid_credentials' ? 401 : 403, code));
+  const loggedIn = () => {
+    hub.signedIn = !hub.dropsCookie;
+    return json({ user: me().user, csrf_token: 'csrf-TEST', session: session() });
+  };
+  hub.readStatus = () => {
+    const backups = hub.runs ?? [];
+    return {
+      now: at(hub.skew ?? 0), version: hub.version, started_at: at(-86400000), uptime_seconds: 86400, public_url: hub.settings.public_url ?? 'https://hub.example.net', https: hub.https ?? true,
+      secrets: { state: 'ok', needs_reentry: [] }, storage: { config_db_bytes: 2 ** 20, metrics_db_bytes: 2 ** 24 }, latest_agent_version: hub.version,
+      counts: { hosts: hub.hosts.length, checks: hub.checks.length, rules_enabled: hub.rules.filter((r) => r.enabled).length },
+      onboarding: hub.onboarding, warnings: hub.stale ? ['backup_stale'] : [],
+      backup: { stale: !!hub.stale, stale_after_hours: hub.backup?.stale_after_hours ?? 36, last_status: backups[0]?.status ?? null, last_success_at: backups.find((r) => r.status === 'ok')?.finished_at ?? null },
+      ...hub.status, heartbeat: { configured: !!hub.settings.heartbeat_url_set, ...hub.status.heartbeat },
+    };
+  };
   const routes = {
     'GET /api/v1/me': () => json(me()),
-    'POST /api/v1/auth/login': () => {
-      hub.signedIn = true;
-      return json({ user: me().user, csrf_token: 'csrf-TEST', session: {} });
-    },
+    'POST /api/v1/auth/login': () => (hub.loginRefusal ? refusal(hub.loginRefusal) : loggedIn()),
     'POST /api/v1/auth/logout': () => {
       hub.signedIn = false;
       return new Response(null, { status: 204 });
     },
-    'GET /api/v1/setup/status': () => json({ needs_setup: false, version: hub.version }),
-    'GET /api/v1/hub/status': () => json({ now: at(hub.skew ?? 0), version: hub.version, onboarding: hub.onboarding, ...hub.status, heartbeat: { configured: !!hub.settings.heartbeat_url_set, ...hub.status.heartbeat } }),
+    'GET /api/v1/setup/status': () => json({ needs_setup: !!hub.needsSetup, version: hub.version, https: hub.https ?? true, suggested_public_url: hub.suggestedUrl ?? null }),
+    'POST /api/v1/setup/recovery-key': () => (hub.setupRefusal ? refusal(hub.setupRefusal) : json({ delivery: hub.https === false ? 'cli' : 'shown', recovery_key: hub.https === false ? null : RECOVERY_KEY, key_id: '00112233aabbccdd' })),
+    'POST /api/v1/setup/bootstrap': (body) => {
+      Object.assign(hub, { needsSetup: false, name: body.display_name, email: body.email, role: 'admin' });
+      Object.assign(hub.settings, { public_url: body.public_url, timezone: body.timezone });
+      return json({ user: me().user, csrf_token: 'csrf-TEST', session: session() }, 201);
+    },
+    'POST /api/v1/invites/preview': (body) => (hub.invite?.token === body.token ? json({ role: hub.invite.role, email: hub.invite.email, expires_at: hub.invite.expires_at }) : problem(410, 'invite_gone')),
+    'POST /api/v1/invites/accept': (body) => {
+      if (hub.invite?.token !== body.token) return problem(410, 'invite_gone');
+      if (hub.invite.taken) return problem(409, 'email_taken');
+      Object.assign(hub, { name: body.display_name, email: body.email ?? hub.invite.email, role: hub.invite.role, createdVia: 'invite', signedIn: true, invite: null });
+      hub.joined?.();
+      return json({ user: me().user, csrf_token: 'csrf-TEST', session: session() }, 201);
+    },
+    'GET /api/v1/hub/status': () => json(hub.readStatus()),
     'PATCH /api/v1/me': (body) => {
       if (body.onboarding_dismissed) hub.dismissed = at();
       return json(me().user);
     },
     'GET /api/v1/groups': () => json({ items: hub.groups, next_cursor: null }),
     'GET /api/v1/tags': () => json({ items: hub.tags, next_cursor: null }),
-    'GET /api/v1/metrics/sparklines': () => json({ hosts: Object.fromEntries(hub.hosts.map((h) => [h.id, [null, 10, 20, null, 30]])) }),
+    'GET /api/v1/metrics/sparklines': () => json({ metric: 'cpu_pct', range: '24h', from: at(-86400000), to: at(), points: 40, step_seconds: 2160, hosts: Object.fromEntries(hub.hosts.map((h) => [h.id, hub.metricSeries?.(h.id, 'cpu_pct', 40) ?? [null, 10, 20, null, 30]])) }),
     'POST /api/v1/enrollment-tokens': (body) => {
-      const id = `ent_${hub.tokens.length + 1}`;
+      const id = `tok_${hub.tokens.length + 1}`;
       const secret = `hwe_TESTTESTTEST${hub.tokens.length + 1}`;
-      const token = { id, auto_ping: !!body.auto_ping, status: 'active', expires_at: at(body.ttl_seconds * 1000), use_count: 0, hosts: [], asked: body };
+      const token = { id, label: '', token_prefix: 'hwe_TEST', default_group: hub.groups.filter((g) => g.id === body.default_group_id).map(({ id, name }) => ({ id, name }))[0] ?? null, default_tags: [], auto_ping: !!body.auto_ping, status: 'active', created_at: at(), expires_at: at(body.ttl_seconds * 1000), use_count: 0, hosts: [] };
+      Object.defineProperty(token, 'asked', { value: body });
       hub.tokens.push(token);
       const url = hub.publicUrl ?? 'https://hub.example.net';
-      return json({ token, secret, install: { hub_url: url, install_script_url: `${url}/install.sh`, one_liner: `curl -fsSL ${url}/install.sh | sudo sh -s -- --token ${secret}`, docker_compose: `services:\n  agent:\n    environment:\n      HW_TOKEN: ${secret}\n` } });
+      return json({ token, secret, install: { hub_url: url, install_script_url: `${url}/install.sh`, one_liner: `curl -fsSL ${url}/install.sh | sudo sh -s -- --token ${secret}`, docker_compose: `services:\n  agent:\n    environment:\n      HW_TOKEN: ${secret}\n` } }, 201);
     },
     'GET /api/v1/hub/settings': () => json(hub.settings),
     'PATCH /api/v1/hub/settings': (body) => {
       const { heartbeat_url, ...rest } = body;
       Object.assign(hub.settings, rest, heartbeat_url === undefined ? {} : { heartbeat_url_set: !!heartbeat_url });
+      if (heartbeat_url !== undefined) hub.onboarding.heartbeat_configured = !!heartbeat_url;
       return json({ settings: hub.settings, warnings: [] });
     },
     'GET /api/v1/hosts': () => json({ items: hub.hosts, next_cursor: null }),
-    'GET /api/v1/events': () => json({ items: hub.events, next_cursor: null }),
+    'GET /api/v1/events': (body, url) => page(hub.events.filter((e) => (!url.searchParams.get('host_id') || e.host?.id === url.searchParams.get('host_id')) && !(e.ts < url.searchParams.get('since')))),
     'GET /api/v1/incidents/summary': () => json({ open: 0, ack: 0, resolved: 0 }),
   };
   const series = (id, url) => {
@@ -205,11 +269,19 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
     const [points, step] = { '1h': [60, 60], '24h': [96, 900], '7d': [84, 7200] }[range];
     const from = Date.now() - points * step * 1000;
     const values = hub.series?.(id, range) ?? Array.from({ length: points }, (_, i) => i);
-    return json({ host_id: id, range, step_seconds: step, points, source: 'samples', from: new Date(from).toISOString(), to: at(), buckets: Array.from({ length: points }, (_, i) => new Date(from + i * step * 1000).toISOString()), no_data_since: hub.noDataSince ?? null, series: url.searchParams.get('metric').split(',').map((metric) => ({ metric, unit: 'percent', avg: metric.startsWith('net') ? values.map((v) => (v == null ? null : 1e6)) : values, max: values })) });
+    const of = (metric) => hub.metricSeries?.(id, metric, points) ?? (metric.startsWith('net') ? values.map((v) => (v == null ? null : 1e6)) : values);
+    return json({ host_id: id, range, step_seconds: step, points, source: 'samples', from: new Date(from).toISOString(), to: at(), buckets: Array.from({ length: points }, (_, i) => new Date(from + i * step * 1000).toISOString()), no_data_since: hub.noDataSince ?? null, series: url.searchParams.get('metric').split(',').map((metric) => ({ metric, unit: metric.startsWith('net') ? 'bytes_per_second' : 'percent', avg: of(metric), max: of(metric) })) });
   };
   const byPath = (method, pathname, body, url) => {
     const [, , , kind, id, leaf] = pathname.split('/');
     if (kind === 'hosts' && leaf === 'series') return series(id, url);
+    if (kind === 'backups' && hub.runs && leaf) {
+      const found = hub.runs.find((r) => r.id === id);
+      if (!found) return problem(404, 'not_found');
+      if (leaf === 'download') return new Response('hostwatch playground archive\n', { headers: { 'Content-Type': 'application/octet-stream' } });
+      found.verified_at = at();
+      return json({ backup_id: id, ok: true, integrity_check: 'ok', master_key_id: found.master_key_id, sha256_matches_manifest: true, verified_at: found.verified_at });
+    }
     if (kind === 'hosts' && id) {
       const found = hub.hosts.find((h) => h.id === id);
       if (!found) return problem(404, 'not_found');
@@ -229,6 +301,7 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
         token.status = 'revoked';
         return new Response(null, { status: 204 });
       }
+      if (token.status === 'active' && Date.parse(token.expires_at) <= Date.now()) token.status = 'expired';
       return json(token);
     }
   };
@@ -307,9 +380,9 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
     hub.calls.push({ key, headers: init.headers ?? {}, body, search: parsed.search });
     if (hub.down) throw new TypeError('fetch failed');
     if (hub.routes[key]) return hub.routes[key](init);
-    if (!hub.signedIn && !key.includes('/auth/') && !key.includes('/setup/')) return problem(401, 'unauthenticated');
+    if (!hub.signedIn && !key.includes('/auth/') && !key.includes('/setup/') && !key.includes('/invites/')) return problem(401, 'unauthenticated');
     if (pathname === '/api/v1/stream') return stream(init);
-    const answer = routes[key]?.(body) ?? covered(method, pathname, body) ?? alerts(method, pathname, body) ?? checks(method, pathname, body, parsed);
+    const answer = routes[key]?.(body, parsed) ?? covered(method, pathname, body) ?? alerts(method, pathname, body) ?? checks(method, pathname, body, parsed);
     const changed = method !== 'GET' && answer?.ok && !pathname.endsWith('/preview') && { 'alert-rules': ['rule.state_changed', { rule_id: 'rul_x', state: 'ok' }], channels: ['hub.status_changed', {}], checks: ['check.updated', { check_id: pathname.split('/')[4] ?? 'chk_new', status: 'ok' }] }[pathname.split('/')[3]];
     if (changed && hub.streams.at(-1)?.open) hub.push(...changed);
     return answer ?? byPath(method, pathname, body, parsed) ?? problem(404, 'not_found');

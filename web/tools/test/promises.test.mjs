@@ -53,7 +53,7 @@ test('FR_UI_01 R0_Q1 the pages before sign-in name nothing this build does not h
 test('FR_UI_01 R0_Q1 no screen, dialog or menu of a signed-in release build names what it does not have', async (t) => {
   const events = [];
   const hub = fakeHub({ hosts: [host('web-1'), host('db-1', { status: 'crit', presence: { state: 'offline', last_seen_at: new Date(Date.now() - 600_000).toISOString(), clock_skewed: false }, latest: null })], events, settings: { public_url: 'https://hub.example.net' } });
-  hub.routes['GET /api/v1/enrollment-tokens/ent_1'] = () => json(hub.tokens[0]);
+  hub.routes['GET /api/v1/enrollment-tokens/tok_1'] = () => json(hub.tokens[0]);
   const app = await release(t, hub);
   const $ = (selector) => app.document.querySelector(selector);
   const seen = async (where, ready) => {
