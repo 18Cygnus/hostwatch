@@ -1349,6 +1349,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await page.waitForTimeout(400);
     expect.soft(await overflow(page, '#modal-scrim .modal')).toBe(0);
     expect.soft(await overflow(page, '#tk-days')).toBe(0);
+    expect.soft(await page.locator('#tk-days button').evaluateAll((all) => new Set(all.map((e) => Math.round(e.getBoundingClientRect().top))).size), 'one row').toBe(1);
     await close(page);
   });
 

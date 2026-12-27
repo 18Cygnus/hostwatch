@@ -206,9 +206,7 @@ ARY-91, S9: at 480 px and below, the four numbers of a check stand two by two, s
 ARY-91, S1 and S4: in a rule sentence the word before a value, the value and the dot after it are one group (`sentHTML`), so they break to the next line together and a long name wraps inside its group, with the dot on the line of its last words. IDs: FR-UI-01, FR-UI-08.
 
 ```diff css/app.css
--.chip .c{margin-left:6px;font-size:11.5px;color:var(--faint)}.chip[aria-pressed=true] .c{color:inherit;opacity:.75}
-+.chip .c{margin-left:6px;font-size:11.5px;color:var(--faint)}.chip[aria-pressed=true] .c{color:inherit}
-+:root[data-theme=dark] .mnav .mbadge{color:var(--bg)}
++:root[data-scheme=hostwatch] .chip[aria-pressed=true] .c{opacity:1}:root[data-scheme=hostwatch][data-theme=dark] .mnav .mbadge{color:var(--bg)}
 ```
 ```diff css/app.css
 +@media (prefers-reduced-motion:reduce){.a-sw i{transition:none}}
@@ -294,10 +292,6 @@ The next hunk is ARY-90: a select list is 364 px high at most, not 240, so the s
 +.modal-scrim.drawer-mode .modal{width:560px;max-width:100vw;max-height:100dvh;height:100%;border-radius:16px 0 0 16px;padding:calc(22px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-right,0px)) calc(22px + env(safe-area-inset-bottom,0px)) 24px;transition:transform 260ms var(--ease-drawer)}
 ```
 ```diff css/app.css
--.modal .seg{width:100%}.modal .seg button{flex:1;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
-+.modal .seg{width:100%}#tk-days{flex-wrap:wrap}.modal .seg button{flex:1;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
-```
-```diff css/app.css
 -.msel-menu{position:fixed;z-index:95;min-width:180px;max-height:240px;overflow:auto;overscroll-behavior:contain;padding:5px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);transform-origin:top left;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
 +.msel-menu{position:fixed;z-index:95;min-width:180px;max-height:364px;overflow:auto;overscroll-behavior:contain;padding:5px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);transform-origin:top left;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
 ```
@@ -325,6 +319,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 
 ```diff css/app.css
 +@media (pointer:coarse){:root{--sb-h:max(45px,calc(33px + env(safe-area-inset-bottom,0px)))}.sb-btn{height:32px}.split2 .ilist .mutes{margin-block:4px}.seg>[data-act$=range]{min-width:44px}[data-side=collapsed] .side .nav-i{height:44px}[data-side=collapsed] .side-foot{gap:12px}.rail-host{margin:8px auto}.rail-host::before{pointer-events:none}}
++@media (max-width:359px){.modal .seg button{padding:0 6px}}
 +@container story (max-width: 290px){.inc-chart .xaxis span:nth-child(even){display:none}}
 ```
 ```diff css/app.css
@@ -550,11 +545,11 @@ The line of what is over the threshold names the main disk by the server alone, 
 
 ## Small screens and long data (ARY-111)
 
-Reasons, by what changes on screen; the hunks are recorded above at their place in the file. A runbook command no longer paints over the action bar of an incident. A phone held sideways keeps the sidebar, the status bar, the top buttons, dialogs, drawers and toasts clear of the notch and the home bar. A host name, group name, server address or person's name of any length is cut or wrapped instead of pushing a list, the host table or the facts of an incident sideways. On touch, the rail, the status bar, the mute and maintenance lines and the range buttons are 44 px. The time axis of an incident drops every other label in a story under 290 px. The knob of a switch does not slide with reduced motion. The connection banner leaves room under Settings and under the incident list. A desktop with ordinary names looks as before. IDs: FR-UI-01, FR-UI-03, FR-UI-08, FR-UI-09.
+Reasons, by what changes on screen; the hunks are recorded above at their place in the file. A runbook command no longer paints over the action bar of an incident. A phone held sideways keeps the sidebar, the status bar, the top buttons, dialogs, drawers and toasts clear of the notch and the home bar. A host name, group name, server address or person's name of any length is cut or wrapped instead of pushing a list, the host table or the facts of an incident sideways. On touch, the rail, the status bar, the mute and maintenance lines and the range buttons are 44 px. Under 360 px the buttons of a dialog control have narrower sides, so each control stays on one row. The time axis of an incident drops every other label in a story under 290 px. The knob of a switch does not slide with reduced motion. The connection banner leaves room under Settings and under the incident list. A desktop with ordinary names looks as before. IDs: FR-UI-01, FR-UI-03, FR-UI-08, FR-UI-09.
 
 ## Text contrast of the Hostwatch colorway (ARY-111, A3)
 
-The owner chose a darker grey and a darker teal. In `js/theme-boot.js` (and `css/schemes.css`), Hostwatch light has `faint` `#666872` and `accent`/`ok` `#0f766e`, Hostwatch dark has `faint` `#848b95`, and Solarized Light has the body colour `#566c73`, its one main text colour under 4.5:1. The logo and the favicon follow `accent`. So that grey and teal also read on a selected row and on a segmented control, Hostwatch mixes `--accent-soft` at 8% (light) and 10% (dark) instead of 12%, and `--raise` at 6% (light) instead of 7%. The count in a pressed chip is not faded, and the number in the red badge of the phone navigation is dark in dark mode. `web/tools/test/contrast.test.mjs` holds every pair at 4.5:1.
+The owner chose a darker grey and a darker teal. In `js/theme-boot.js` (and `css/schemes.css`), Hostwatch light has `faint` `#666872` and `accent`/`ok` `#0f766e`, Hostwatch dark has `faint` `#848b95`, and Solarized Light has the body colour `#566c73`, its one main text colour under 4.5:1. The logo and the favicon follow `accent`. So that grey and teal also read on a selected row and on a segmented control, Hostwatch mixes `--accent-soft` at 8% (light) and 10% (dark) instead of 12%, and `--raise` at 6% (light) instead of 7%. Also only in this colorway, the count in a pressed chip is not faded, and the number in the red badge of the phone navigation is dark in dark mode. `web/tools/test/contrast.test.mjs` holds every pair at 4.5:1.
 
 Named exceptions, because red and orange are unchanged until the owner chooses them. In Hostwatch light: the white number in the red badge of the phone navigation (3.9:1), orange text on the light orange tint or on a selected row (4.0:1 and up), orange figures and log levels (2.8:1), and red figures and red text (3.6:1, 3.3:1 on a selected row). A value dimmed because the data is stale or offline, and the row of a paused check, read lower by design. The other colorways keep the pale text and the selected pills of their own themes. IDs: FR-UI-09.
 
