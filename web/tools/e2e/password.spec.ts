@@ -98,3 +98,28 @@ test('FR_AUTH_03_3 S4 P2-1 the tab that changes its password stays signed in whe
   await expect(page.locator('#view')).toContainText('Fleet health');
   expect(seen.filter((line) => !line.includes('401'))).toEqual([]);
 });
+
+test('FR_AUTH_03_3 U8c changed from the Account page with a late reply, a window beside it comes back on focus', async ({ page, context }) => {
+  const login = await page.request.post('/api/v1/auth/login', { headers: { Origin: origin }, data: { email: 'admin@example.com', password: next } });
+  expect(login.status()).toBe(200);
+  const beside = await context.newPage();
+  await beside.goto('/#/incidents');
+  await page.goto('/#/settings/account');
+  for (const tab of [beside, page]) await expect(tab.locator('#sb-live')).toHaveAttribute('data-tip', 'Live');
+  await page.evaluate(() => {
+    Object.assign(window, { hwSignedOut: false });
+    setInterval(() => STORE.state.me || Object.assign(window, { hwSignedOut: true }), 10);
+  });
+  await page.getByLabel('Current password').fill(next);
+  await page.getByLabel('New password').fill(password);
+  await page.getByRole('button', { name: 'Change password' }).click();
+  await expect(beside.locator('#gate')).toContainText('Sign in', { timeout: HELD_MS });
+  await expect(page.locator('#toasts')).toContainText('Password changed.', { timeout: 2 * HELD_MS });
+  expect(await page.evaluate(() => (window as any).hwSignedOut)).toBe(false);
+  await expect(page.locator('#gate')).toBeHidden();
+  await expect(page.locator('#sb-live')).toHaveAttribute('data-tip', 'Live');
+  await expect(beside.locator('#gate')).toContainText('Your session ended');
+  await beside.evaluate(() => dispatchEvent(new Event('focus')));
+  await expect(beside.locator('#gate')).toBeHidden();
+  await expect(beside).toHaveURL(/#\/incidents$/);
+});

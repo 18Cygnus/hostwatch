@@ -71,13 +71,13 @@ function paintBackups(s){
   }
 }
 
-function backupDay(iso){
+function nearDay(iso){
   const at = Date.parse(iso), long = ms => dayText(ms, {year: 'numeric'}), now = hubNow(), day = long(at);
   const near = day === long(now) ? 'today' : day === long(now - DAY) ? 'yesterday' : '';
   return {near, date: day.slice(-4) === long(now).slice(-4) ? dayText(at) : day, time: clockText(at, hubZone()).slice(0, 5)};
 }
-const backupSaid = iso => { const {near, date, time} = backupDay(iso); return `${near || `on ${date}`} at ${time}`; };
-const backupStamp = iso => { const {near, date, time} = backupDay(iso); return `${near ? near[0].toUpperCase() + near.slice(1) : date} ${time}`; };
+const saidAt = iso => { const {near, date, time} = nearDay(iso); return `${near || `on ${date}`} at ${time}`; };
+const stampText = iso => { const {near, date, time} = nearDay(iso); return `${near ? near[0].toUpperCase() + near.slice(1) : date} ${time}`; };
 const sizeText = bytes => bytes >= 2 ** 30 ? `${(bytes / 2 ** 30).toFixed(1)} GB` : bytes >= 2 ** 20 ? `${(bytes / 2 ** 20).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
 const calmIcon = (label, shape) => html`<svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-label="${label}">${shape}</svg>`;
@@ -99,16 +99,16 @@ const newestCopy = () => pastRuns().find(r => r.s3_status === 'ok');
 function backupState(){
   const {settings} = BK.data, runs = pastRuns(), ahead = runs.length < BK.data.runs.length;
   const [latest] = runs, good = runs.find(r => r.status === 'ok'), usable = runs.find(r => r.downloadable && r.error !== 'verify_failed');
-  const last = good ? `Last backup finished ${backupSaid(good.finished_at)}.` : '';
-  const had = usable ? `The last good one finished ${backupSaid(usable.finished_at)}.` : good ? 'No earlier backup on this hub can be used now.' : ahead ? 'The earlier ones are dated in the future.' : 'There is no earlier backup.';
+  const last = good ? `Last backup finished ${saidAt(good.finished_at)}.` : '';
+  const had = usable ? `The last good one finished ${saidAt(usable.finished_at)}.` : good ? 'No earlier backup on this hub can be used now.' : ahead ? 'The earlier ones are dated in the future.' : 'There is no earlier backup.';
   const wrong = (say, step, more) => ({icon: ICON.warn, say, step, more}), running = runs.find(r => r.status === 'running');
-  if (running && hubNow() - Date.parse(running.started_at) > BACKUP_STUCK_MS) return wrong(`A backup started ${backupSaid(running.started_at)} and has not finished.`,
+  if (running && hubNow() - Date.parse(running.started_at) > BACKUP_STUCK_MS) return wrong(`A backup started ${saidAt(running.started_at)} and has not finished.`,
     'Does the disk or network share of the backup folder answer? Connect it again. If this stays, restart the hub.', had);
   if (backupRunning()) return {icon: waitIcon, say: 'Backing up now.', more: good || ahead ? had : 'This is the first backup.'};
   if (latest?.status === 'failed'){
     const [why, step] = BACKUP_FAILURES[latest.error] ?? ['', 'Press Back up now. If it fails again, read the hub log.'];
     return wrong(why ? `Last backup failed: ${why}.` : 'Last backup failed.', step,
-      `Tried ${backupSaid(latest.started_at)}. ${had}`);
+      `Tried ${saidAt(latest.started_at)}. ${had}`);
   }
   if (good?.error === 'verify_failed') return wrong('The newest backup cannot be used: it failed Verify.', 'Press Back up now to make a new one.', had);
   if (good && !good.downloadable) return wrong('The file of the newest backup is missing.', 'Is the backup folder’s disk connected? If the file is gone, press Back up now.', had);
@@ -116,7 +116,7 @@ function backupState(){
   const overdue = good ? hubNow() - Date.parse(good.finished_at) > settings.stale_after_hours * 3600000 : STORE.state.hub?.backup?.stale;
   if (overdue) return wrong(good ? `No backup for more than ${settings.stale_after_hours} hours.` : 'No backup has been made yet.',
     !settings.enabled ? 'The nightly backup is off: tick Back up every night below, then press Back up now.' : good ? 'Press Back up now and watch the result.' : 'Press Back up now.',
-    good ? `Last one finished ${backupSaid(good.finished_at)}.` : '');
+    good ? `Last one finished ${saidAt(good.finished_at)}.` : '');
   if (!good) return settings.enabled ? {icon: waitIcon, say: 'No backup has been made yet.', more: `Press Back up now. The first nightly one runs at ${settings.schedule_time}.`}
     : wrong('No backup has been made yet.', 'Press Back up now.', 'The nightly backup is off.');
   if (!settings.enabled) return wrong('The nightly backup is off.', 'Tick Back up every night below.', last);
@@ -133,14 +133,14 @@ function backupStateHTML(){
 
 function copyState(){
   const {settings} = BK.data, hub = STORE.state.hub, tried = pastRuns().find(r => r.s3_status !== 'none'), copy = newestCopy(), said = settings.last_error ?? '';
-  const last = copy ? `The last copy to reach S3 is the backup made ${backupSaid(copy.finished_at)}.` : '';
+  const last = copy ? `The last copy to reach S3 is the backup made ${saidAt(copy.finished_at)}.` : '';
   const retention = said.startsWith('s3_retention_') ? said.slice(13) : '', waits = settings.s3_needs_reentry;
   const failed = waits ? 'secret_needs_reentry' : tried?.s3_status === 'failed' && (tried.error === 'verify_failed' ? tried === pastRuns().find(r => r.status === 'ok') : said) ? (tried.error ?? 'failed').replace(/^s3_/, '') : '';
   const old = hub?.backup?.stale && (!copy || hubNow() - Date.parse(copy.finished_at) > settings.stale_after_hours * 3600000), stale = old && onlyS3Stale(hub);
   const [why, step] = S3_FAILURES[failed || retention.replace('access_denied', 'delete_denied')] ?? S3_FAILURES.failed;
   if (failed || stale){
     const advice = failed ? step : 'Press Back up now. If no copy follows, read the hub log.';
-    const when = failed && said.startsWith('s3_') && !retention ? `Tried ${backupSaid(settings.last_error_at)}. ` : '';
+    const when = failed && said.startsWith('s3_') && !retention ? `Tried ${saidAt(settings.last_error_at)}. ` : '';
     const next = waits ? ' Until then nothing is copied.' : !failed || !tried.downloadable || S3_FAILURES[failed] === S3_DAMAGED ? '' : ' The hub tries again on its own.';
     return {icon: ICON.warn, more: `${when}${last || 'The hub knows of no copy in S3 yet.'}${next}`,
       say: stale ? `No backup has reached S3 for more than ${settings.stale_after_hours} hours${failed ? `: ${why}` : ''}.` : waits ? 'The S3 secret has to be entered again.' : `The copy to S3 failed: ${why}.`,
@@ -165,10 +165,10 @@ function archiveNoteHTML(r){
   if (r.error === 'verify_failed') return trouble(ICON.crit, 'Cannot be used: it failed Verify', 'bad');
   const refused = BK.refused.get(r.id);
   if (refused) return trouble(ICON.warn, refused[0].toUpperCase() + refused.slice(1));
-  return r.verified_at ? html`<span class="mu">Verified ${backupSaid(r.verified_at)}</span>` : '';
+  return r.verified_at ? html`<span class="mu">Verified ${saidAt(r.verified_at)}</span>` : '';
 }
 function archiveHTML(r){
-  const at = backupStamp(r.started_at), checking = BK.checking.has(r.id), busy = on => on ? html`data-busy aria-busy="true"` : '';
+  const at = stampText(r.started_at), checking = BK.checking.has(r.id), busy = on => on ? html`data-busy aria-busy="true"` : '';
   return html`<div class="a-mrow bk-row" data-id="${r.id}" data-focus-key="${r.id}" tabindex="-1"><div><b>${at}</b><span class="mu">${MADE[r.trigger][0]}${r.size_bytes == null ? '' : ` · ${sizeText(r.size_bytes)}`}</span></div>
     <div>${archiveNoteHTML(r)}</div>
     <div>${r.status === 'ok' && r.downloadable ? html`<button class="ghost btn a-test" data-act="bkverify" data-arg="${r.id}" aria-label="Verify the backup of ${at}" ${busy(checking)}>${checking ? 'Checking…' : 'Verify'}</button><button class="ghost btn a-test" data-act="bkget" data-arg="${r.id}" aria-label="Download the backup of ${at}" ${busy(BK.fetching.has(r.id))}>Download</button>` : ''}</div></div>`;

@@ -296,8 +296,9 @@ function syncPublic(){
   document.querySelector('.hub-wait').hidden = shown;
   const screen = phase === 'needsSetup' ? 'setup' : phase === 'signedOut' ? 'login' : phase === 'loading' ? gateScreen : '';
   if (screen === 'login' && screen !== gateScreen && !signInNote){
-    if (wasSignedIn) signInNote = 'Your session ended. Sign in to continue.';
+    if (wasSignedIn) signInNote = PP.disabling ? 'Your account is now disabled. Another admin can enable it.' : 'Your session ended. Sign in to continue.';
     else if (location.pathname === '/setup') signInNote = 'This hub is already set up. Sign in.';
+    PP.disabling = false;
   }
   if (phase === 'ready'){ wasSignedIn = true; signInNote = ''; }
   if (screen !== gateScreen) openGate(screen);
@@ -363,11 +364,6 @@ function syncBanners(){
   if (next.markup === bannersShown) return;
   bannersShown = next.markup;
   setHTML(document.getElementById('sysbar'), next);
-}
-
-function accountSection(){
-  const user = STORE?.state.me?.user;
-  return html`<header class="set-head"><div><h1>Account</h1><p>Your sign-in on this hub.</p></div></header>${user ? html`<section class="set-sec"><div class="set-row"><div class="set-lbl"><b>${user.display_name}</b><span>Signed in as ${user.email}, ${user.role}.</span></div><button class="ghost btn" data-act="signout">Sign out</button></div></section>` : ''}`;
 }
 
 ACT.signout = async () => {

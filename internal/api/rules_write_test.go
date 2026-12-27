@@ -198,7 +198,7 @@ func TestFR_ALERT_01_PatchChangesOnlyWhatIsSent(t *testing.T) {
 	if p := asText(got.Params); p != `{"clear_threshold":80,"metric":"disk","operator":"above","recover_for_seconds":120,"threshold":95}` {
 		t.Error(p)
 	}
-	if got.Name != before.Name || got.ForSeconds != 120 || got.Runbook != before.Runbook || !got.UpdatedAt.After(before.UpdatedAt) || !got.CreatedAt.Equal(before.CreatedAt) {
+	if got.Name != before.Name || got.ForSeconds != 120 || got.Runbook != before.Runbook || !got.UpdatedAt.Equal(w.clock.Now()) || !got.CreatedAt.Equal(before.CreatedAt) {
 		t.Error(asText(got))
 	}
 	if p := asText(w.patchRule(t, ruleDisk, `{"params":{"clear_threshold":null}}`, 200).Params); !strings.Contains(p, `"clear_threshold":null`) {

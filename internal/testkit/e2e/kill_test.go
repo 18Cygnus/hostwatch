@@ -103,6 +103,27 @@ func (s *scenario) interrupt(signal syscall.Signal, round int) {
 	s.busyFor = since()
 }
 
+func (s *scenario) killWhileServing() {
+	w := s.w
+	w.t.Helper()
+	victim, killed := w.current(), make(chan struct{})
+	s.agents[0].wire.whileServed(func() {
+		victim.cmd.Process.Kill()
+		<-victim.exited
+		close(killed)
+	})
+	w.until("a push is served", 5*time.Minute, func() bool {
+		select {
+		case <-killed:
+			return true
+		default:
+			return false
+		}
+	})
+	w.kill()
+	w.intact()
+}
+
 func (s *scenario) recovers(after string) time.Duration {
 	w := s.w
 	w.t.Helper()
@@ -176,15 +197,18 @@ func TestNFR_10_H6_04_KilledAHundredTimesAtRandomMoments(t *testing.T) {
 		w.intact()
 		slowest = max(slowest, s.recovers(fmt.Sprintf("round %d", round)))
 	}
+	before := s.cutRequests()
+	s.killWhileServing()
+	slowest = max(slowest, s.recovers("a kill while a push is served"))
+	if s.cutRequests() == before {
+		t.Error("a kill while a push was being served cut no push")
+	}
 	for _, a := range s.agents {
 		a.stop()
 	}
 	w.terminate()
 	s.whole()
-	if cut := s.cutRequests(); cut == 0 && !testing.Short() {
-		t.Error("no kill landed while a push was being served")
-	}
 	t.Logf("%d pushes cut off in the middle", s.cutRequests())
 	t.Logf("%d kills, slowest reconnect %v of fake time, %d acknowledged writes by the admin, %v of fake time in all",
-		rounds, slowest, len(s.tags), w.clock.Elapsed())
+		rounds+1, slowest, len(s.tags), w.clock.Elapsed())
 }

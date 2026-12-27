@@ -29,12 +29,12 @@ function fill(hub) {
 
 async function hosts(t, setup = () => {}, options = {}) {
   const a = await open(t, { ...options, setup: (hub) => { fill(hub); setup(hub); } }, options.role === 'viewer' ? '#/overview' : HOSTS);
-  if (options.role !== 'viewer') await until(() => a.$('#ho-groups .ho-row'), 'the hosts page');
-  a.row = (part, name) => a.all(`#ho-${part} .ho-row`).find((r) => r.querySelector('b').textContent === name);
+  if (options.role !== 'viewer') await until(() => a.$('#ho-groups .pp-row'), 'the hosts page');
+  a.row = (part, name) => a.all(`#ho-${part} .pp-row`).find((r) => r.querySelector('b').textContent === name);
   a.button = (part, name, label) => [...a.row(part, name).querySelectorAll('button')].find((b) => b.textContent === label);
   a.click = async (element) => { element.click(); await a.app.settle(); };
   a.said = () => a.text('#modal-scrim .m-body');
-  a.ready = () => until(() => a.$('#ho-keep'), 'the dialog');
+  a.ready = () => until(() => a.$('#pp-no'), 'the dialog');
   a.name = async (value) => {
     a.type('#ho-name', value);
     a.$('#ho-form').dispatchEvent(new a.app.window.Event('submit', { bubbles: true, cancelable: true }));
@@ -88,7 +88,7 @@ test('FR_HOST_01 U8d_H3 a group that still holds something says what to move and
   assert.match(a.said(), /Production still holds 2 servers and 2 checks\./);
   assert.match(a.said(), /web-1.*web-2.*Web health.*Postgres port/);
   assert.match(a.said(), /checks move with it/);
-  assert.equal(a.$('#ho-yes'), null);
+  assert.equal(a.$('#pp-yes'), null);
 });
 
 test('FR_HOST_01 U8d_H3 a group that holds only checks cannot be deleted either', async (t) => {
@@ -96,7 +96,7 @@ test('FR_HOST_01 U8d_H3 a group that holds only checks cannot be deleted either'
   await a.click(a.button('groups', 'Edge', 'Delete'));
   await a.ready();
   assert.match(a.said(), /Edge still holds 1 check\. .*Checks: Website/);
-  assert.equal(a.$('#ho-yes'), null);
+  assert.equal(a.$('#pp-yes'), null);
 });
 
 const used = (hub) => {
@@ -124,10 +124,10 @@ test('FR_HOST_01 U8d_H4 deleting a group says which rules, windows, mutes and co
   assert.match(said, /mute on Edge CPU/);
   assert.match(said, /Add host command hwe_TES1… then adds servers to Ungrouped/);
   assert.doesNotMatch(said, /Disk everywhere|Everything/);
-  await a.press('#ho-keep');
+  await a.press('#pp-no');
   assert.deepEqual(a.writes(), []);
   await a.click(a.button('groups', 'Edge', 'Delete'));
-  await a.press('#ho-yes');
+  await a.press('#pp-yes');
   await until(() => !a.row('groups', 'Edge'), 'the group gone');
   assert.deepEqual(a.writes().map((c) => c.key), ['DELETE /api/v1/groups/grp_edge']);
 });
@@ -179,7 +179,7 @@ test('FR_HOST_02 U8d_H6 tags are made and deleted, and the servers that lose one
   await a.ready();
   assert.match(a.said(), /It is taken off 1 server: web-1/);
   assert.match(a.said(), /Add host command hwe_TES1… no longer adds it/);
-  await a.press('#ho-yes');
+  await a.press('#pp-yes');
   await until(() => !a.row('tags', 'db'), 'the tag gone');
   assert.equal(calls(a.hub, 'DELETE /api/v1/tags/tag_1').length, 1);
 });
@@ -192,28 +192,29 @@ test('FR_HOST_03 U8d_H7 the commands that still work are listed and can be revok
     ];
   });
   assert.equal(calls(a.hub, 'GET /api/v1/enrollment-tokens').at(-1).search, '?status=active&limit=200');
-  assert.equal(a.all('#ho-commands .ho-row').length, 1);
+  assert.equal(a.all('#ho-commands .pp-row').length, 1);
   const said = a.row('commands', 'hwe_TES1…').textContent;
   assert.match(said, /Works until (\w{3} )?\d\d:\d\d, made by/);
   assert.match(said, /made by Ada Lovelace/);
-  assert.match(said, /Edge · db/);
+  assert.match(said, /Adds to Edge · db/);
   assert.match(said, /Used by web-1, web-2/);
   await a.click(a.button('commands', 'hwe_TES1…', 'Revoke'));
   await a.ready();
-  assert.match(a.said(), /stops working at once\. Servers already added with it keep reporting\./);
-  await a.press('#ho-keep');
+  assert.match(a.said(), /hwe_TES1… stops working\. Servers already added with it keep reporting\./);
+  assert.match(a.text('#modal-scrim .m-head'), /This takes effect at once\./);
+  await a.press('#pp-no');
   assert.deepEqual(a.writes(), []);
   await a.click(a.button('commands', 'hwe_TES1…', 'Revoke'));
-  await a.press('#ho-yes');
+  await a.press('#pp-yes');
   await until(() => /No Add host command works right now/.test(a.text('#ho-commands')), 'the command gone');
   assert.deepEqual(a.writes().map((c) => c.key), ['DELETE /api/v1/enrollment-tokens/tok_1']);
 });
 
 test('FR_UI_13 U8d_H8 a long list of servers shows ten and the rest on request', async (t) => {
   const a = await hosts(t, (hub) => { hub.hosts = Array.from({ length: 14 }, (_, i) => host(`app-${String(i + 1).padStart(2, '0')}`)); });
-  assert.equal(a.all('#ho-servers .ho-row').length, 10);
+  assert.equal(a.all('#ho-servers .pp-row').length, 10);
   await a.press('[data-act=hostsall]');
-  assert.equal(a.all('#ho-servers .ho-row').length, 14);
+  assert.equal(a.all('#ho-servers .pp-row').length, 14);
 });
 
 test('FR_UI_03 U8d_H9 nothing on the hosts page writes while the connection is down', async (t) => {
@@ -230,7 +231,8 @@ test('FR_UI_02 U8d_H10 an admin made a viewer while on Hosts is left with what a
   a.hub.role = 'viewer';
   a.hub.push('hub.status_changed', {});
   await until(() => a.$('#ho-save').getAttribute('aria-disabled') === 'true', 'the dialog held');
-  await until(() => !a.$('#view .ho-row'), 'the page gone');
+  await until(() => !a.$('#ho-groups'), 'the page gone');
+  assert.equal(a.app.document.querySelector('#view .set-nav [data-arg=hosts]'), null);
   await a.press('#ho-save');
   assert.deepEqual(a.writes(), []);
 });
@@ -239,7 +241,7 @@ test('FR_UI_04 U8d_H11 a page that cannot be read says why and tries again', asy
   const a = await open(t, { setup: (hub) => { fill(hub); hub.routes['GET /api/v1/tags'] = () => problem(500, 'internal'); } }, HOSTS);
   await until(() => /could not complete that.*Trying again\./.test(a.app.view()), a.app.view());
   delete a.hub.routes['GET /api/v1/tags'];
-  await until(() => a.$('#ho-groups .ho-row'), 'the page', 12000);
+  await until(() => a.$('#ho-groups .pp-row'), 'the page', 12000);
 });
 
 const LIST = '#/settings/backups';
@@ -446,6 +448,42 @@ test('FR_BACKUP_01 U8d_S6 what is typed survives a read and is kept nowhere outs
   await a.app.go(LIST);
   await until(() => a.$('#s3-s3_secret_key'), 'back');
   assert.equal(a.$('#s3-s3_secret_key').value, 'TESTSECRETTESTSECRET');
+});
+
+const reloadsSeen = (t) => {
+  const seen = [];
+  t.mock.method(console, 'error', (error) => seen.push(String(error?.message ?? error)));
+  return () => seen.filter((text) => /navigation/.test(text)).length;
+};
+const leaving = (a) => {
+  const event = new a.app.window.Event('beforeunload', { cancelable: true });
+  a.app.window.dispatchEvent(event);
+  return event.defaultPrevented;
+};
+
+test('FR_UI_06 AC_SEC_22 U8d_S8 what was typed for S3 is there after an upgrade reloads the page, and the keys are not kept', async (t) => {
+  const reloads = reloadsSeen(t);
+  const a = await s3(t, on);
+  assert.equal(leaving(a), false);
+  a.put('s3_secret_key', 'TESTSECRETTESTSECRET');
+  assert.equal(leaving(a), true, 'closing the tab would lose it');
+  a.put('s3_access_key', 'GKTESTTYPEDKEY');
+  a.put('s3_endpoint', 'http://192.168.1.30:3900');
+  await a.app.go('#/overview');
+  assert.equal(leaving(a), true, 'also from another page');
+  a.hub.version = '2.0.0';
+  a.hub.push('hub.status_changed', {});
+  await until(() => reloads() > 0, 'the reload');
+  const stored = { ...a.app.window.sessionStorage };
+  assert.match(stored['hw-drafts'], /192\.168\.1\.30/);
+  assert.doesNotMatch(JSON.stringify(stored), /TESTSECRET|GKTEST|s3_secret_key|s3_access_key/);
+
+  const b = await s3(t, on, { session: stored });
+  assert.equal(b.$('#s3-s3_endpoint').value, 'http://192.168.1.30:3900');
+  assert.equal(b.$('#s3-s3_secret_key').value, '');
+  assert.equal(b.$('#s3-s3_secret_key').placeholder, 'Type it again');
+  assert.equal(b.held(), false);
+  assert.doesNotMatch(b.text('#bk-offsite'), /changed meanwhile/);
 });
 
 test('FR_BACKUP_01 U8d_S6 an edit that another admin saved too is no longer unsaved', async (t) => {

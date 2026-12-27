@@ -18,7 +18,7 @@ export function backupHub({ runs, settings, stale, ...more } = {}) {
 export async function open(t, options = {}, hash = LIST) {
   const hub = backupHub(options);
   options.setup?.(hub);
-  const app = await release(t, hub);
+  const app = await release(t, hub, { session: options.session });
   app.window.Date = Date;
   const $ = (selector) => app.document.querySelector(selector);
   const all = (selector) => [...app.document.querySelectorAll(selector)];

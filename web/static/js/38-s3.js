@@ -56,7 +56,7 @@ function s3FieldsHTML(){
       <p class="m-note">Path suits Garage, MinIO and any IP address. Some cloud services want the bucket in the host name.</p>${s3Error('s3_path_style')}</div>
     <div class="m-grid">${s3InputHTML('s3_access_key', 'Key ID', s3Hint('s3_access_key'))}${s3InputHTML('s3_secret_key', 'Secret key', s3Hint('s3_secret_key'), 'password')}</div>
     <p class="m-note" id="s3-keynote">${s3KeyNote()}</p>
-    <div class="bk-foot"><button type="submit" class="ghost primary btn u-run" id="s3-save" aria-label="Save the S3 settings" aria-busy="${OFF.saving}" ${s3Dirty() && !OFF.saving ? '' : html`data-held="1" aria-disabled="true"`}><span aria-hidden="${OFF.saving}">Save</span><span aria-hidden="${!OFF.saving}">Saving…</span></button><button type="button" class="ghost btn a-test" data-act="s3test" ${OFF.testing ? html`data-busy aria-busy="true"` : ''}>${OFF.testing ? 'Testing…' : 'Test target'}</button><p class="warn-ink" role="status">${s3Overtaken()}</p></div>`;
+    <div class="bk-foot"><button type="submit" class="ghost primary btn u-run" id="s3-save" data-admin aria-label="Save the S3 settings" aria-busy="${OFF.saving}" ${s3Dirty() && !OFF.saving ? '' : html`data-held="1" aria-disabled="true"`}><span aria-hidden="${OFF.saving}">Save</span><span aria-hidden="${!OFF.saving}">Saving…</span></button><button type="button" class="ghost btn a-test" data-admin data-act="s3test" ${OFF.testing ? html`data-busy aria-busy="true"` : ''}>${OFF.testing ? 'Testing…' : 'Test target'}</button><p class="warn-ink" role="status">${s3Overtaken()}</p></div>`;
 }
 function offsiteHTML(){
   const {settings} = BK.data, on = !!s3Value('s3_enabled');

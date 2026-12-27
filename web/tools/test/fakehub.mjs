@@ -89,9 +89,28 @@ export function withBackups(hub, { runs = [run('1')], settings = {}, stale = fal
   return hub;
 }
 
+const DAY = 86400000;
+export const person = (id, name, more = {}) => ({
+  id: `usr_${id}`, email: `${name.split(' ')[0].toLowerCase()}@example.com`, display_name: name, role: 'viewer', created_via: 'invite',
+  has_password: true, created_at: at(-30 * DAY), last_login_at: at(-60000), disabled_at: null, onboarding_dismissed_at: null, ...more,
+});
+export const browserSession = (id, more = {}) => ({
+  id: `ses_${id}`, created_at: at(-DAY), last_seen_at: at(-3600000), expires_at: at(20 * DAY), ip: '192.0.2.7',
+  user_agent: 'Mozilla/5.0 (Windows NT 10.0; rv:145.0) Gecko/20100101 Firefox/145.0', current: false, ...more,
+});
+export const apiToken = (id, more = {}) => ({
+  id: `tok_${id}`, user_id: 'usr_1', name: `script ${id}`, scope: 'read', effective_scope: 'read', token_prefix: 'hwt_ab12', created_at: at(-DAY),
+  expires_at: at(60 * DAY), last_used_at: null, revoked_at: null, ...more,
+});
+export const invite = (id, more = {}) => ({
+  id: `inv_${id}`, token_prefix: 'hwi_cd34', role: 'viewer', email: null, status: 'pending', created_by: { id: 'usr_1', display_name: 'Ada Lovelace' },
+  created_at: at(-DAY), expires_at: at(6 * DAY), used_at: null, used_by: null, ...more,
+});
+
 export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', name = 'Ada Lovelace', settings = {}, version = '1.0.0', tested = false, heartbeat = false } = {}) {
   const hub = { down: false, signedIn: true, hosts, events, role, name, settings: { timezone: 'Asia/Tokyo', quiet_enabled: true, quiet_start: '23:00', quiet_end: '07:00', digest_time: '08:00', allow_private_targets: false, ...settings }, version, calls: [], streams: [], routes: {}, groups: [{ id: 'grp_0', name: 'Ungrouped', is_system: true }, { id: 'grp_1', name: 'Production', is_system: false }, { id: 'grp_x', name: 'External', is_system: true }], tags: [{ id: 'tag_1', name: 'db' }], tokens: [], onboarding: { host_added: hosts.length > 0, channel_tested: tested, heartbeat_configured: heartbeat, s3_configured: false, backup_succeeded: false }, dismissed: null };
   Object.assign(hub, { checks: [], history: {}, recent: {}, series: null, incidents: [], runResult: result({ trigger: 'manual' }) });
+  Object.assign(hub, { users: [person(1, name, { role })], sessions: [browserSession('1', { current: true })], apiTokens: [], invites: [] });
   Object.assign(hub, { rules: [], channels: [], presets: [preset('ram_low', 'RAM running out')], episodes: {}, values: {}, testResult: { ok: true, latency_ms: 42, http_status: 200, error: null } });
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const none = () => new Response(null, { status: 204 });
@@ -254,6 +273,7 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
     'GET /api/v1/hub/status': () => json(hub.readStatus()),
     'PATCH /api/v1/me': (body) => {
       if (body.onboarding_dismissed) hub.dismissed = at();
+      hub.name = body.display_name ?? hub.name;
       return json(me().user);
     },
     'GET /api/v1/groups': () => page(hub.groups.map(groupView)),
@@ -362,6 +382,58 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
       return json(token);
     }
   };
+  const everyone = () => hub.users.map((u) => (u.id === 'usr_1' ? { ...u, display_name: hub.name, email: me().user.email, role: hub.role } : u));
+  const revoke = (tokens) => tokens.forEach((t) => { t.revoked_at ??= at(); });
+  let secrets = 0;
+  const accounts = (method, pathname, body, url) => {
+    const [, , , kind, id, leaf] = pathname.split('/');
+    const last = pathname.split('/').at(-1);
+    if (kind === 'me' && id === 'sessions') {
+      if (method === 'GET') return json({ items: hub.sessions });
+      hub.sessions = hub.sessions.filter((s) => (leaf ? s.id !== leaf : s.current));
+      return none();
+    }
+    if (kind === 'me' && id === 'password') return none();
+    if (kind === 'me' && id === 'tokens' || kind === 'admin' && id === 'api-tokens') {
+      const own = kind === 'me';
+      if (method === 'GET') return own ? json({ items: hub.apiTokens.filter((t) => t.user_id === 'usr_1') }) : page(hub.apiTokens.filter((t) => !url.searchParams.get('user_id') || t.user_id === url.searchParams.get('user_id')));
+      if (method === 'DELETE') {
+        revoke(hub.apiTokens.filter((t) => t.id === last));
+        return none();
+      }
+      const made = apiToken(`new${++secrets}`, { name: body.name, scope: body.scope, effective_scope: body.scope, created_at: at(), expires_at: body.expires_in_days ? at(body.expires_in_days * DAY) : null });
+      hub.apiTokens.push(made);
+      return json({ token: made, secret: `hwt_TESTSECRET${secrets}` }, 201);
+    }
+    if (kind === 'enrollment-tokens' && !id && method === 'GET') return page(hub.tokens);
+    if (kind === 'invites' && method === 'GET') return page(hub.invites);
+    if (kind === 'invites' && method === 'POST' && !id) {
+      const made = invite(`new${++secrets}`, { role: body.role, email: body.email ?? null, created_by: { id: 'usr_1', display_name: hub.name }, created_at: at(), expires_at: at((body.ttl_hours ?? hub.settings.invite_ttl_hours ?? 168) * 3600000) });
+      hub.invites.unshift(made);
+      return json({ invite: made, secret: `hwi_TESTSECRET${secrets}`, url: `${hub.settings.public_url ?? 'https://hub.example.net'}/invite#token=hwi_TESTSECRET${secrets}` }, 201);
+    }
+    if (kind === 'invites' && method === 'DELETE') {
+      hub.invites.filter((i) => i.id === id).forEach((i) => { i.status = 'revoked'; });
+      return none();
+    }
+    if (kind !== 'users') return;
+    if (method === 'GET' && !id) return page(everyone());
+    const found = everyone().find((u) => u.id === id);
+    if (!found) return problem(404, 'not_found');
+    if (leaf === 'sessions') return none();
+    const next = { ...found, ...(body.role ? { role: body.role } : {}), ...('disabled' in body ? { disabled_at: body.disabled ? at() : null } : {}) };
+    const admin = (u) => u.role === 'admin' && !u.disabled_at;
+    if (admin(found) && !admin(next) && !everyone().some((u) => u.id !== id && admin(u))) return problem(409, 'last_admin', { detail: 'The hub needs at least one active admin.' });
+    Object.assign(hub.users.find((u) => u.id === id), next);
+    if (id === 'usr_1') hub.role = next.role;
+    const invites = admin(next) ? [] : hub.invites.filter((i) => i.status === 'pending' && i.created_by?.id === id);
+    const commands = admin(next) ? [] : hub.tokens.filter((c) => c.status === 'active' && c.created_by?.id === id);
+    const tokens = next.disabled_at ? hub.apiTokens.filter((t) => t.user_id === id && !t.revoked_at) : [];
+    invites.forEach((i) => { i.status = 'revoked'; });
+    commands.forEach((c) => { c.status = 'revoked'; });
+    revoke(tokens);
+    return json({ ...next, revoked_invites: invites.length, revoked_enrollment_tokens: commands.length, revoked_api_tokens: tokens.length });
+  };
   const checks = (method, pathname, body, url) => {
     const [, , , kind, id, leaf] = pathname.split('/');
     if (kind === 'audit-events') return page((hub.audit ?? []).filter((e) => e.target_id === url.searchParams.get('target_id')));
@@ -439,7 +511,7 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
     if (hub.routes[key]) return hub.routes[key](init);
     if (!hub.signedIn && !key.includes('/auth/') && !key.includes('/setup/') && !key.includes('/invites/')) return problem(401, 'unauthenticated');
     if (pathname === '/api/v1/stream') return stream(init);
-    const answer = routes[key]?.(body, parsed) ?? covered(method, pathname, body) ?? alerts(method, pathname, body) ?? checks(method, pathname, body, parsed);
+    const answer = routes[key]?.(body, parsed) ?? covered(method, pathname, body) ?? alerts(method, pathname, body) ?? checks(method, pathname, body, parsed) ?? accounts(method, pathname, body, parsed);
     const changed = method !== 'GET' && answer?.ok && !pathname.endsWith('/preview') && { 'alert-rules': ['rule.state_changed', { rule_id: 'rul_x', state: 'ok' }], channels: ['hub.status_changed', {}], checks: ['check.updated', { check_id: pathname.split('/')[4] ?? 'chk_new', status: 'ok' }] }[pathname.split('/')[3]];
     if (changed && hub.streams.at(-1)?.open) hub.push(...changed);
     return answer ?? byPath(method, pathname, body, parsed) ?? problem(404, 'not_found');

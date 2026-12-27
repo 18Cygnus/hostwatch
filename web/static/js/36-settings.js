@@ -1,4 +1,4 @@
-const SETTINGS = {account: 'Account', hosts: 'Hosts', hub: 'Hub', backups: 'Backups', appearance: 'Appearance'};
+const SETTINGS = {account: 'Account', users: 'Users', hosts: 'Hosts', hub: 'Hub', backups: 'Backups', appearance: 'Appearance'};
 const settingsShown = () => Object.keys(SETTINGS).filter(k => k === 'appearance' || (k === 'account' ? !!STORE?.state.me : offers(k)));
 function settingsSection(){
   if (S.route === 'backups') return 'backups';
@@ -14,7 +14,8 @@ function drawSettings(view){
   const section = settingsSection();
   if (section === 'hub') return drawHub(view);
   if (section === 'hosts') return drawHosts(view);
-  setHTML(view, html`<div class="settings"><div class="set-wrap">${settingsTabsHTML()}${section === 'account' ? accountSection() : renderSettings()}</div></div>`);
+  if (section !== 'appearance') return drawPeople(view, section);
+  setHTML(view, html`<div class="settings"><div class="set-wrap">${settingsTabsHTML()}${renderSettings()}</div></div>`);
 }
 
 const whole = (label, unit, min, max, def, say, forever) => ({label, unit, min, max, def, say, forever});
@@ -23,7 +24,7 @@ const HUB_FIELDS = {
   public_url: {label: 'Public URL', say: 'Agents and links in messages use this address, and a browser can sign in and change things only from it.'},
   timezone: {label: 'Time zone', say: 'Nightly backups, quiet hours, weekly maintenance and the daily summary run by this clock, and times on screen are shown in it.'},
   agent_interval_seconds: whole('Report every', 's', 10, 60, 15, html`Agents change to this pace with their next report; one started with <span class="mono">--interval</span> keeps its own.`),
-  allow_private_targets: {label: 'Allow addresses on your own network', say: 'Checks, channels, S3 backups and the heartbeat may then reach machines such as 192.168.1.10 or a Tailscale address; loopback, link-local and cloud metadata addresses stay refused.'},
+  allow_private_targets: {label: 'Allow addresses on your own network', say: 'Checks, channels, S3 backups and the heartbeat may then reach machines such as 192.168.1.10 or a Tailscale address; the hub machine itself and the internal services of a cloud provider stay blocked.'},
   max_hosts: whole('Most servers', 'servers', 1, 10000, 200, 'Once this many are enrolled, new ones are refused and those already here keep working.'),
   enrollment_token_ttl_seconds: {label: 'Add host command works for', def: 3600, say: 'Add host offers this lifetime first; commands already made keep theirs.'},
   startup_grace_intervals: whole('Wait after a hub start', 'intervals', 0, 20, 4, 'No server is called silent for this many report intervals after the hub starts, and never for less than 60 seconds.'),
@@ -47,8 +48,9 @@ const HUB_FORMS = [
     {title: 'Servers', fields: ['max_hosts', 'enrollment_token_ttl_seconds']},
     {title: 'Waiting before offline alerts', fields: ['startup_grace_intervals', 'restore_grace_seconds']},
     {title: 'How long data is kept', note: 'The hub deletes what is older, for good: readings within 10 minutes, the rest within a day.', fields: ['retention_samples_hours', 'retention_disk_points_hours', 'retention_rollup_1m_days', 'retention_rollup_1h_days', 'retention_check_results_days', 'retention_check_rollups_days', 'retention_events_days', 'retention_audit_days', 'retention_incident_days']},
-    {title: 'Signing in', fields: ['session_idle_hours', 'session_absolute_hours', 'invite_ttl_hours']},
+    {title: 'Signing in', fields: ['session_idle_hours', 'session_absolute_hours']},
   ]},
+  {key: 'invites', name: 'invite lifetime', page: 'users', groups: [{fields: ['invite_ttl_hours']}]},
 ].map(form => ({...form, fields: form.groups.flatMap(g => g.fields)}));
 const ADVANCED = HUB_FORMS[1].fields;
 const PACES = [[10, '10 s'], [15, '15 s (suggested)'], [30, '30 s'], [60, '60 s']];
@@ -115,7 +117,7 @@ const HUB_CONTROLS = {
   public_url(){
     const saved = stored('public_url'), here = location.origin;
     const standing = !saved ? html`<p class="warn-ink">Not set: Add host cannot make a command.</p>`
-      : saved !== here ? html`<p class="warn-ink">This page is at <bdi class="mono">${here}</bdi>, not at the public URL, so the hub may refuse to save from here. Open hostwatch at <bdi class="mono">${saved}</bdi>.</p>`
+      : saved !== here ? html`<p class="warn-ink">This page is at <bdi class="mono">${here}</bdi>, not at the public URL, so the hub may refuse to save from here. If <bdi class="mono">${saved}</bdi> does not open hostwatch, it is wrong: ${recoveryLink('put it right')} on the hub machine.</p>`
       : html`<p class="m-note">A mistyped address can be put right on the hub machine: ${recoveryLink('how')}.</p>`;
     return html`<div class="hub-row col">${hubLabelHTML('public_url')}
       <input class="m-inp mono" id="hub-public_url" data-hub-f="public_url" type="url" value="${shown('public_url')}" autocomplete="off" ${AS_TYPED} ${hubAria('public_url')}>
@@ -131,7 +133,7 @@ const HUB_CONTROLS = {
     return html`<div class="hub-row col">${hubLabelHTML('agent_interval_seconds')}
       <div class="hub-pace"><div class="seg" role="group" aria-label="Suggested paces">${PACES.map(([pace, name]) => html`<button type="button" class="btn" data-act="hubpace" data-arg="${pace}" aria-pressed="${String(value) === String(pace)}">${name}</button>`)}</div>
       <span class="m-num"><input class="m-inp" id="hub-agent_interval_seconds" data-hub-f="agent_interval_seconds" inputmode="numeric" autocomplete="off" value="${value}" ${hubAria('agent_interval_seconds')}><span class="m-u">s</span></span></div>
-      <dl class="hub-facts"><div><dt>A server is shown silent after</dt><dd id="hub-silent">${silent}</dd></div><div><dt>Full readings per server per day</dt><dd id="hub-rows">${rows}</dd></div><div><dt>Hub outage an agent holds, at least</dt><dd id="hub-outage">${outage}</dd></div></dl>${hubMsgHTML('agent_interval_seconds')}</div>`;
+      <dl class="hub-facts"><div><dt>A server is shown silent after</dt><dd id="hub-silent">${silent}</dd></div><div><dt>Full readings per server per day</dt><dd id="hub-rows">${rows}</dd></div><div><dt>Hub downtime that loses no readings, at least</dt><dd id="hub-outage">${outage}</dd></div></dl>${hubMsgHTML('agent_interval_seconds')}</div>`;
   },
   enrollment_token_ttl_seconds(){
     const value = shown('enrollment_token_ttl_seconds');
@@ -158,24 +160,18 @@ function hubElsewhereHTML(){
     <div class="set-row"><div class="set-lbl"><b>Heartbeat</b><span>${lost ? html`<span class="warn-ink">The saved URL cannot be read.</span>` : beat ? 'A URL is saved.' : 'No URL saved, so nobody is told if this hub dies.'}</span></div><button class="ghost btn" data-act="hbopen" aria-label="Open the heartbeat">Open</button></div></section>`;
 }
 const unsavedHTML = dirty => dirty ? html`<span class="unsaved">Not saved yet</span>` : '';
-const hubHeadHTML = () => html`<header class="set-head"><div><div class="set-title"><h1>Hub</h1>${unsavedHTML(HUB_FORMS.some(f => Object.keys(hubChanges(f.fields)).length))}</div><p>These apply to the hub and to everyone who uses it.</p></div></header>`;
+const hubHeadHTML = () => html`<header class="set-head"><div><div class="set-title"><h1>Hub</h1>${unsavedHTML(HUB_FORMS.some(f => !f.page && Object.keys(hubChanges(f.fields)).length))}</div><p>These apply to the hub and to everyone who uses it.</p></div></header>`;
 function hubSummaryHTML(){
   const changed = ADVANCED.filter(f => stored(f) !== HUB_FIELDS[f].def).length;
   return html`<b>Advanced</b>${changed ? html`<span class="hub-changed">${changed} changed from the default</span>` : ''}<span>The defaults suit almost every hub.</span>`;
 }
 const hubParts = () => [['hub-tabs', settingsTabsHTML], ['hub-head', hubHeadHTML], ['hub-main', () => hubFormPart(HUB_FORMS[0])], ['hub-elsewhere', hubElsewhereHTML], ['hub-summary', hubSummaryHTML], ['hub-advanced', () => hubFormPart(HUB_FORMS[1])]];
-function hubPaint(id, next){
-  const box = document.getElementById(id);
-  if (HS.drawn.get(box) === String(next)) return;
-  HS.drawn.set(box, String(next));
-  setHTML(box, next);
-}
+const dropSettled = () => { for (const field in HS.draft) if (stored(field) !== HS.base[field] && sameAsStored(field)) delete HS.draft[field]; };
 function drawHub(view){
   if (hubSettings().agent_interval_seconds === undefined) return setHTML(view, html`<div class="settings"><div class="set-wrap">${settingsTabsHTML()}${hubHeadHTML()}<p class="mu">${STORE.state.error?.message ?? 'Loading…'}</p></div></div>`);
-  for (const field in HS.draft) if (stored(field) !== HS.base[field] && sameAsStored(field)) delete HS.draft[field];
   const fresh = !view.querySelector('.hubset');
   if (fresh) setHTML(view, html`<div class="settings hubset"><div class="set-wrap"><div id="hub-tabs"></div><div id="hub-head"></div><div id="hub-main"></div><div id="hub-elsewhere"></div><details class="set-sec hub-adv" id="hub-adv"><summary id="hub-summary"></summary><div id="hub-advanced"></div></details></div></div>`);
-  for (const [id, part] of hubParts()) hubPaint(id, part());
+  for (const [id, part] of hubParts()) paintPart(id, part());
   const advanced = document.getElementById('hub-adv'), why = ADVANCED.filter(f => HS.errors[f] || movedUnder(f)).join();
   if (fresh ? why || ADVANCED.some(f => f in HS.draft) : why && why !== HS.why) advanced.open = true;
   HS.why = why;
@@ -211,8 +207,8 @@ function hubTyped(input){
     delete save.dataset.why;
     syncReadOnly();
   }
-  HS.drawn.set(document.getElementById(`hub-${form.key}`), String(hubFormPart(form)));
-  hubPaint('hub-head', hubHeadHTML());
+  HS.drawn.set(document.getElementById(form.page ? 'us-life' : `hub-${form.key}`), String(hubFormPart(form)));
+  form.page ? paintPart('us-head', usersHeadHTML()) : paintPart('hub-head', hubHeadHTML());
 }
 
 const listed = items => html`<ul class="hub-list">${items.map(i => html`<li>${i}</li>`)}</ul>`;
@@ -222,7 +218,7 @@ function addressNotice(next){
   const scheme = !!old && old.split(':')[0] !== to.split(':')[0], bare = scheme && to.startsWith('http:');
   return html`${listed([
     html`Browsers can then sign in and change things only from ${url(to)}.`,
-    ...old ? [html`Servers already enrolled keep reporting to ${url(old)}. If that stops working, change hub_url on each of them.`] : [],
+    ...old ? [html`Servers already enrolled keep reporting to ${url(old)}. If that stops working, on each of them change <span class="mono">hub_url</span> in ${url('/var/lib/hostwatch-agent/credentials.json')} and restart the agent.`] : [],
     'Invite links already sent stop working. Make new ones afterwards.',
     ...scheme ? ['Everyone is signed out, you included.'] : [],
     ...bare && new URL(old).hostname === new URL(to).hostname ? ['Browsers that opened this name over https keep using https for a year, so they cannot sign in at the new address. Use another name or an IP address.'] : [],
@@ -237,6 +233,7 @@ sudo systemctl start hostwatch-hub</pre>
     <pre class="m-code">docker compose stop hub
 docker compose run --rm --no-deps hub public-url set ${here}
 docker compose start hub</pre>
+    ${loopbackPage() ? html`<p class="m-note">These commands put this local address into invite links and Add host commands too. Once you are back in, set the public URL to the address your servers can reach.</p>` : ''}
     <p class="m-note">${recoveryLink('Other ways back')}</p>`;
 }
 const hoursSaid = minutes => [[Math.floor(minutes / 60), 'hour'], [minutes % 60, 'minute']].filter(([n]) => n).map(([n, unit]) => `${n} ${unit}${n === 1 ? '' : 's'}`).join(' ');
@@ -303,7 +300,7 @@ function hubConfirm(form, changes, notices){
 }
 
 const HUB_SAVED = {
-  public_url_differs_from_this_page: next => `Open ${next} now: this page ${loopbackPage() ? 'may no longer' : 'can no longer'} save.`,
+  public_url_differs_from_this_page: next => `This page ${loopbackPage() ? 'may no longer' : 'can no longer'} save. If ${next} does not open hostwatch, see Public URL to put it right.`,
   public_url_changed_agents_keep_old_url: () => 'Servers already enrolled keep the old address.',
   public_url_not_https: () => 'It is plain http, so passwords and tokens travel unencrypted.',
   timezone_changed_schedules_shift: () => 'Schedules now run by the new zone.',
@@ -322,7 +319,7 @@ async function sendHubChanges(form, changes){
     }
     HS.saving.delete(form.key);
     if (warnings.includes('sessions_revoked_log_in_again')){
-      signInNote = `The public URL moved between http and https, so everyone has to sign in again, at ${settings.public_url}.`;
+      signInNote = html`The public URL moved between http and https, so everyone has to sign in again, at ${settings.public_url}. If that does not open hostwatch, ${recoveryLink('put the address right')} on the hub machine.`;
       return STORE.signedOut();
     }
     const said = Object.keys(HUB_SAVED).filter(w => warnings.includes(w)).map(w => HUB_SAVED[w](settings.public_url));
@@ -333,7 +330,7 @@ async function sendHubChanges(form, changes){
     const fields = (error.fields ?? []).filter(f => f.field in changes);
     for (const f of fields) HS.errors[f.field] = f.message;
     if (!fields.length) showError(error);
-    else if (S.route !== 'settings' || S.section !== 'hub') toast(`Not saved. ${fields.map(f => `${HUB_FIELDS[f.field].label}: ${f.message}`).join(' ')}`, {duration: 8000});
+    else if (S.route !== 'settings' || settingsSection() !== (form.page ?? 'hub')) toast(`Not saved. ${fields.map(f => `${HUB_FIELDS[f.field].label}: ${f.message}`).join(' ')}`, {duration: 8000});
   }
   render();
   document.querySelector(`[data-hub="${form.key}"] [aria-invalid=true]`)?.focus();

@@ -3,27 +3,28 @@ const SYSTEM_GROUPS = {External: 'Built in. Holds checks that have no server.', 
 let allServers = false;
 
 const activeCommands = get => pages(get, '/enrollment-tokens?status=active');
-const hostsData = () => offers('hosts') ? {key: 'hosts', everyMs: 5000, stale: name => name === 'host.created' || name === 'host.deleted',
-  load: async get => {
-    const [groups, tags, commands] = await Promise.all([pages(get, '/groups'), pages(get, '/tags'), activeCommands(get)]);
-    return {groups, tags, commands};
-  }} : null;
+function hostsData(){
+  return {key: 'hosts', everyMs: 5000, stale: name => name === 'host.created' || name === 'host.deleted',
+    load: async get => {
+      const [groups, tags, commands] = await Promise.all([pages(get, '/groups'), pages(get, '/tags'), activeCommands(get)]);
+      return {groups, tags, commands};
+    }};
+}
 const loadedHosts = () => STORE.state.screen?.key === 'hosts' ? STORE.state.screen.data : null;
 const servers = () => [...STORE.state.hosts.values()];
 const names = list => list.map(x => x.name).join(', ');
 const commandName = command => `${command.token_prefix}…`;
 const holds = (group, joint) => [group.host_count && counted(group.host_count, 'server'), group.check_count && counted(group.check_count, 'check')].filter(Boolean).join(joint);
 
-const hoRow = (title, subs, middle, buttons) => html`<div class="a-mrow ho-row"><div><b>${title}</b>${subs.map(sub => html`<span class="mu">${sub}</span>`)}</div><div>${middle}</div><div>${buttons}</div></div>`;
-const hoButton = (act, arg, say, label) => html`<button class="ghost btn a-test" data-act="${act}" data-arg="${arg}" aria-label="${say}">${label}</button>`;
-const hoAdd = (act, label) => html`<button class="chart-act btn" data-act="${act}">${I.plus}${label}</button>`;
-const groupRowHTML = g => hoRow(html`<bdi>${g.name}</bdi>`, [holds(g, ' · ') || 'Nothing in it'], g.is_system ? html`<span class="mu">${SYSTEM_GROUPS[g.name]}</span>` : '',
+const hoButton = (act, arg, say, label) => html`<button class="ghost btn a-test" data-admin data-act="${act}" data-arg="${arg}" aria-label="${say}">${label}</button>`;
+const hoAdd = (act, label) => html`<button class="ghost btn pp-more" data-admin data-act="${act}">${label}</button>`;
+const groupRowHTML = g => rowHTML(html`<bdi>${g.name}</bdi>`, holds(g, ' · ') || 'Nothing in it', g.is_system ? SYSTEM_GROUPS[g.name] : '',
   g.is_system ? '' : html`${hoButton('grouprename', g.id, `Rename ${g.name}`, 'Rename')}${hoButton('groupdel', g.id, `Delete ${g.name}`, 'Delete')}`);
-const serverRowHTML = h => hoRow(html`<bdi>${h.name}</bdi>`, [names(h.tags) || 'No tags'], html`<span><bdi>${h.group.name}</bdi></span>`, hoButton('hostedit', h.id, `Change ${h.name}`, 'Change'));
-const tagRowHTML = t => hoRow(html`<bdi>${t.name}</bdi>`, [t.host_count ? counted(t.host_count, 'server') : 'No server has it'], '', hoButton('tagdel', t.id, `Delete the tag ${t.name}`, 'Delete'));
-const commandRowHTML = c => hoRow(html`<span class="mono">${commandName(c)}</span>`,
-  [`Works ${untilWords(Date.parse(c.expires_at))}${c.created_by ? `, made by ${c.created_by.display_name}` : ''}`, c.hosts.length ? `Used by ${names(c.hosts)}` : c.use_count ? `Used ${counted(c.use_count, 'time')}` : 'Not used yet'],
-  html`<span>Adds to <bdi>${[c.default_group?.name ?? 'Ungrouped', ...c.default_tags.map(t => t.name)].join(' · ')}</bdi></span>`,
+const serverRowHTML = h => rowHTML(html`<bdi>${h.name}</bdi>`, names(h.tags) || 'No tags', html`<bdi>${h.group.name}</bdi>`, hoButton('hostedit', h.id, `Change ${h.name}`, 'Change'));
+const tagRowHTML = t => rowHTML(html`<bdi>${t.name}</bdi>`, t.host_count ? counted(t.host_count, 'server') : 'No server has it', '', hoButton('tagdel', t.id, `Delete the tag ${t.name}`, 'Delete'));
+const commandRowHTML = c => rowHTML(html`<span class="mono">${commandName(c)}</span>`,
+  html`Works ${untilWords(Date.parse(c.expires_at))}${c.created_by ? `, made by ${c.created_by.display_name}` : ''}<br>${c.hosts.length ? `Used by ${names(c.hosts)}` : c.use_count ? `Used ${counted(c.use_count, 'time')}` : 'Not used yet'}`,
+  html`Adds to <bdi>${[c.default_group?.name ?? 'Ungrouped', ...c.default_tags.map(t => t.name)].join(' · ')}</bdi>`,
   hoButton('commandrevoke', c.id, `Revoke ${commandName(c)}`, 'Revoke'));
 const hoSection = (title, note, rows, none, foot) => html`<section class="set-sec"><h2>${title}</h2><p class="mu bk-note">${note}</p>${rows.length ? rows : html`<p class="mu a-none">${none}</p>`}${foot}</section>`;
 function hostSections({groups, tags, commands}){
@@ -42,15 +43,15 @@ function drawHosts(view){
     const error = STORE.state.screen?.error;
     return setHTML(view, html`<div class="settings"><div class="set-wrap">${settingsTabsHTML()}${head}<p class="mu">${error ? `${error.message} Trying again.` : 'Loading…'}</p></div></div>`);
   }
-  if (!view.querySelector('.ho')) setHTML(view, html`<div class="settings ho"><div class="set-wrap"><div id="ho-tabs"></div><div id="ho-head"></div><div id="ho-groups"></div><div id="ho-servers"></div><div id="ho-tags"></div><div id="ho-commands"></div></div></div>`);
-  for (const [id, part] of Object.entries({'ho-tabs': settingsTabsHTML(), 'ho-head': head, ...hostSections(data)})) hubPaint(id, part);
+  if (!view.querySelector('.ho')) setHTML(view, html`<div class="settings pp ho"><div class="set-wrap"><div id="ho-tabs"></div><div id="ho-head"></div><div id="ho-groups"></div><div id="ho-servers"></div><div id="ho-tags"></div><div id="ho-commands"></div></div></div>`);
+  for (const [id, part] of Object.entries({'ho-tabs': settingsTabsHTML(), 'ho-head': head, ...hostSections(data)})) paintPart(id, part);
 }
 
 function openNamed({title, lead, label, value = '', max, typed, action, said, save}){
   const ui = sheet(title, lead), {$} = ui;
   ui.paint(html`<form id="ho-form" style="display:contents" novalidate><div class="m-sec"><label for="ho-name">${label}</label><input class="m-inp" id="ho-name" value="${value}" maxlength="${max}" autocomplete="off" ${typed ? AS_TYPED : ''}></div>
-    <div class="m-foot"><span class="sp"></span><button type="button" class="ghost btn" id="ho-keep">Cancel</button><button type="submit" class="ghost primary btn" id="ho-save">${action}</button></div></form>`, '#ho-name');
-  $('#ho-keep').onclick = closeModal;
+    <div class="m-foot"><span class="sp"></span><button type="button" class="ghost btn" id="ho-cancel">Cancel</button><button type="submit" class="ghost primary btn" id="ho-save" data-admin>${action}</button></div></form>`, '#ho-name');
+  $('#ho-cancel').onclick = closeModal;
   $('#ho-form').onsubmit = async e => {
     e.preventDefault();
     const button = $('#ho-save');
@@ -64,18 +65,13 @@ function openNamed({title, lead, label, value = '', max, typed, action, said, sa
     }
   };
 }
-function openRemove({title, lead, keep, remove, said, ask, run}){
+function openRemove({title, lead, label, said, ask, run}){
   const ui = sheet(title, lead);
   let told;
   loadInto(ui, async () => { told = await ask(); }, () => {
-    ui.paint(html`${told.body}<div class="m-foot"><span class="sp"></span><button class="ghost btn" id="ho-keep">${told.stop ? 'Close' : keep}</button>${told.stop ? '' : html`<button class="ghost danger btn" id="ho-yes">${remove}</button>`}</div>`, '#ho-keep');
-    ui.$('#ho-keep').onclick = closeModal;
-    if (!told.stop) ui.$('#ho-yes').onclick = async e => {
-      const button = e.currentTarget;
-      button.disabled = true;
-      try { await run(); closeModal(); toast(said); }
-      catch (error) { button.disabled = false; showError(error); }
-    };
+    if (!told.stop) return confirmStep(ui, {say: told.body, label, back: closeModal, run: async () => { await run(); toast(said); }});
+    ui.paint(html`${told.body}<div class="m-foot"><span class="sp"></span><button class="ghost btn" id="pp-no">Close</button></div>`, '#pp-no');
+    ui.$('#pp-no').onclick = closeModal;
   });
 }
 
@@ -109,7 +105,7 @@ Object.assign(ACT, {
   hostsall: () => {
     allServers = true;
     render();
-    document.querySelectorAll('#ho-servers .ho-row button')[SERVERS_SHOWN].focus();
+    document.querySelectorAll('#ho-servers .pp-row button')[SERVERS_SHOWN].focus();
   },
   groupnew: () => openNamed({title: 'New group', lead: 'Servers are moved into it under Servers.', label: 'Name', max: 60, action: 'Create group', said: 'Group created',
     save: name => hubSend('POST', '/groups', {name})}),
@@ -122,12 +118,12 @@ Object.assign(ACT, {
         render();
       }});
   },
-  groupdel: id => openRemove({title: 'Delete group', lead: loadedHosts().groups.find(g => g.id === id).name, keep: 'Keep group', remove: 'Delete group', said: 'Group deleted',
+  groupdel: id => openRemove({title: 'Delete group', lead: loadedHosts().groups.find(g => g.id === id).name, label: 'Delete group', said: 'Group deleted',
     ask: () => groupUse(id), run: () => hubSend('DELETE', `/groups/${id}`)}),
   tagnew: () => openNamed({title: 'New tag', lead: 'Small letters, digits and hyphens. Set it on a server with Change.', label: 'Name', max: 32, typed: true, action: 'Create tag', said: 'Tag created',
     save: name => hubSend('POST', '/tags', {name})}),
-  tagdel: id => openRemove({title: 'Delete tag', lead: loadedHosts().tags.find(t => t.id === id).name, keep: 'Keep tag', remove: 'Delete tag', said: 'Tag deleted',
+  tagdel: id => openRemove({title: 'Delete tag', lead: loadedHosts().tags.find(t => t.id === id).name, label: 'Delete tag', said: 'Tag deleted',
     ask: () => tagUse(id), run: () => hubSend('DELETE', `/tags/${id}`)}),
-  commandrevoke: id => openRemove({title: 'Revoke this command?', lead: commandName(loadedHosts().commands.find(c => c.id === id)), keep: 'Keep it', remove: 'Revoke', said: 'Command revoked',
-    ask: async () => ({body: html`<p>It stops working at once. Servers already added with it keep reporting.</p>`}), run: () => hubSend('DELETE', `/enrollment-tokens/${id}`)}),
+  commandrevoke: id => askToRevoke({title: 'Revoke this command?', say: html`<b class="mono">${commandName(loadedHosts().commands.find(c => c.id === id))}</b> stops working. Servers already added with it keep reporting.`,
+    label: 'Revoke', path: `/enrollment-tokens/${id}`, done: 'Command revoked'}),
 });

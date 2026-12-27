@@ -75,11 +75,12 @@ async function open(t, { settings = {}, hash = HUB, warnings = [], backup = {}, 
 
 const tabs = (a) => a.all('#view .set-nav button').map((b) => b.textContent);
 const current = (a) => a.$('#view .set-nav [aria-current=page]')?.textContent;
+const USERS = '#/settings/users';
 
 test('FR_UI_06 U8b_1 an admin has the sections that exist, each at its own address', async (t) => {
   const a = await open(t, { hash: '#/settings' });
   await until(() => a.text('.set-head h1') === 'Account', 'the first section');
-  assert.deepEqual(tabs(a), ['Account', 'Hosts', 'Hub', 'Backups', 'Appearance']);
+  assert.deepEqual(tabs(a), ['Account', 'Users', 'Hosts', 'Hub', 'Backups', 'Appearance']);
   assert.equal(current(a), 'Account');
   assert.ok(a.$('[data-act=signout]'));
   for (const [name, hash, title] of [['Hub', HUB, 'Hub · Settings · hostwatch'], ['Appearance', '#/settings/appearance', 'Appearance · Settings · hostwatch'], ['Backups', '#/settings/backups', 'Backups · hostwatch']]) {
@@ -87,7 +88,7 @@ test('FR_UI_06 U8b_1 an admin has the sections that exist, each at its own addre
     await until(() => a.text('.set-head h1') === name, name);
     assert.equal(a.app.window.location.hash, hash);
     assert.equal(current(a), name);
-    assert.deepEqual(tabs(a), ['Account', 'Hosts', 'Hub', 'Backups', 'Appearance']);
+    assert.deepEqual(tabs(a), ['Account', 'Users', 'Hosts', 'Hub', 'Backups', 'Appearance']);
     assert.match(a.text('#top .crumb'), new RegExp(`Settings ?/ ?${name}`));
     assert.equal(a.app.document.title, title);
   }
@@ -115,10 +116,14 @@ test('FR_HUB_06 U8b_2 every setting the contract lets an admin change has a cont
   const sheet = { quiet_enabled: '#q-on', quiet_start: '#q-quiet_start', quiet_end: '#q-quiet_end', digest_time: '#q-digest_time', group_wait_seconds: '#q-group_wait_seconds', group_interval_seconds: '#q-group_interval_seconds' };
   const names = Object.keys(contract);
   assert.ok(names.length >= 28, names.join(' '));
-  for (const name of names.filter((n) => !(n in sheet) && !['heartbeat_url', 'on_call_label', 'enrollment_token_ttl_seconds'].includes(n))) {
+  const said = (name) => {
     assert.ok(a.$(`#view [data-hub-f=${name}]`), name);
     assert.ok(a.$(`#hub-${name}-say`).textContent.length > 20, `${name} says what it does`);
-  }
+  };
+  names.filter((n) => !(n in sheet) && !['heartbeat_url', 'on_call_label', 'enrollment_token_ttl_seconds', 'invite_ttl_hours'].includes(n)).forEach(said);
+  await a.app.go(USERS);
+  said('invite_ttl_hours');
+  await a.app.go(HUB);
   assert.deepEqual(a.all('[data-act=hubttl]').map((b) => Number(b.dataset.arg)), [900, 3600, 86400]);
   assert.equal(a.$('[data-hub-f=on_call_label]'), null);
   assert.doesNotMatch(a.app.view(), /on call/i);
@@ -138,7 +143,7 @@ test('FR_HUB_06 U8b_2 what is seen at once is four fields, and the rest is folde
   assert.ok(!advanced.contains(a.$('#view [data-act=qedit]')) && !advanced.contains(a.$('#view [data-act=hbopen]')));
   assert.match(a.text('#hub-summary'), /^Advanced ?The defaults suit almost every hub\.$/);
   const defaulted = Object.entries(contract).filter(([name]) => a.$(`#hub-advanced [data-hub-f=${name}]`) || name === 'enrollment_token_ttl_seconds');
-  assert.equal(defaulted.length, 16);
+  assert.equal(defaulted.length, 15);
   for (const [name, { block }] of defaulted) a.hub.settings[name] = Number(/default: (\d+)/.exec(block)[1]);
   await a.reread();
   assert.doesNotMatch(a.text('#hub-summary'), /changed/);
@@ -166,7 +171,7 @@ test('FR_HUB_06 U8b_2 the fold opens for an error, a field changed meanwhile or 
   await a.reread();
   assert.equal(advanced().open, true, 'changed meanwhile');
   advanced().open = false;
-  a.hub.settings.invite_ttl_hours = 5;
+  a.hub.settings.session_absolute_hours = 5;
   await a.reread();
   assert.equal(advanced().open, false, 'the same reason does not open it again');
   a.hub.routes[PATCH] = () => problem(422, 'validation_failed', { errors: [{ field: 'session_idle_hours', code: 'out_of_range', message: 'Must be 1 to 2.' }] });
@@ -206,6 +211,7 @@ test('FR_HUB_06 FR_METRIC_04 U8b_3 each number takes the range of the contract a
   for (const [name, { min, max }] of numbers) {
     const forever = /0 = keep forever/.test(contract[name].block);
     const least = forever ? Number(/else at least (\d+)/.exec(contract[name].block)[1]) : min;
+    await a.app.go(name === 'invite_ttl_hours' ? USERS : HUB);
     const key = a.$(`#hub-${name}`).closest('form').dataset.hub;
     for (const bad of [String(least - 1), String(max + 1), '1.5', 'ten', '', '-5', '1e1', '0x1e']) {
       a.type(`#hub-${name}`, bad);
@@ -254,8 +260,10 @@ test('FR_HUB_03 U8b_K1 a new public URL is explained with the way back, and only
   await a.save('main');
   await a.confirm();
   assert.deepEqual(a.sent(), [{ public_url: 'http://hub.exmaple.net:8080/' }]);
-  await until(() => /Open .* now: this page can no longer save\./.test(a.toasts()), 'told where to go');
-  assert.match(a.text('#hub-main'), /This page is at http:\/\/hub\.test, not at the public URL.*Open hostwatch at http:\/\/hub\.exmaple\.net:8080\//);
+  await until(() => /This page can no longer save\. If .* does not open hostwatch, see Public URL to put it right\./.test(a.toasts()), 'told where to go');
+  assert.match(a.text('#hub-main'), /This page is at http:\/\/hub\.test, not at the public URL.*If http:\/\/hub\.exmaple\.net:8080\/? does not open hostwatch, it is wrong: put it right on the hub machine\./);
+  assert.doesNotMatch(a.text('#hub-main') + a.toasts(), /Open hostwatch at|Open http/);
+  assert.equal(a.$('#hub-main .warn-ink a').getAttribute('href'), 'https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/hub.md#a-mistyped-public-url');
 });
 
 test('FR_HUB_03 U8b_K1 an address the hub would refuse is refused on the page, with nothing sent and no question', async (t) => {
@@ -275,9 +283,12 @@ test('FR_HUB_03 U8b_K1 a change between http and https says everyone is signed o
   a.type('#hub-public_url', 'https://hub.example.net');
   await a.save('main');
   assert.match(await a.asked(), /Everyone is signed out, you included\./);
+  assert.match(a.modal(), /keep reporting to http:\/\/hub\.test\. If that stops working, on each of them change hub_url in \/var\/lib\/hostwatch-agent\/credentials\.json and restart the agent\./);
+  assert.doesNotMatch(a.modal(), /local address/);
   assert.doesNotMatch(a.modal(), /plain http/);
   await a.confirm();
-  await until(() => /everyone has to sign in again, at https:\/\/hub\.example\.net\./.test(a.text('#gate')), 'the sign-in page');
+  await until(() => /everyone has to sign in again, at https:\/\/hub\.example\.net\. If that does not open hostwatch, put the address right on the hub machine\./.test(a.text('#gate')), 'the sign-in page');
+  assert.equal(a.$('#gate a.a-link').getAttribute('href'), 'https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/hub.md#a-mistyped-public-url');
   assert.ok(a.$('#g-password'));
 });
 
@@ -286,7 +297,7 @@ test('FR_AGENT_01 U8b_K2 the pace has four choices or a number, and three figure
   const figures = () => ['#hub-silent', '#hub-rows', '#hub-outage'].map((s) => a.text(s));
   const pressed = () => a.all('[data-act=hubpace][aria-pressed=true]').map((b) => b.dataset.arg);
   assert.deepEqual(figures(), ['45 s', '5,760', '4 min']);
-  assert.match(a.text('.hub-facts'), /Full readings per server per day.*Hub outage an agent holds, at least/);
+  assert.match(a.text('.hub-facts'), /Full readings per server per day.*Hub downtime that loses no readings, at least/);
   assert.deepEqual(pressed(), ['15']);
   assert.match(a.text('[data-act=hubpace][data-arg="15"]'), /suggested/);
   assert.match(a.text('#hub-agent_interval_seconds-say'), /next report.*--interval keeps its own/);
@@ -351,7 +362,8 @@ test('FR_HUB_13 U8b_K3 the move is counted the other way, in part hours, and not
   a.type('#hub-timezone', 'Asia/Jakarta');
   await a.save('main');
   assert.match(await a.asked(), /No nightly backup, quiet hours or weekly maintenance window is on/);
-  assert.doesNotMatch(a.modal(), /03:00|Daily summary|One-off/);
+  assert.deepEqual(lines(a), []);
+  assert.doesNotMatch(a.modal(), /Nightly backup at|Daily summary|One-off/);
 });
 
 const net = (hub) => {
@@ -447,7 +459,7 @@ test('FR_HUB_06 U8b_K5 two admins: other fields are left alone, the same field i
   const a = await open(t);
   a.type('#hub-max_hosts', '300');
   a.hub.settings.session_idle_hours = 24;
-  a.hub.settings.invite_ttl_hours = 1;
+  a.hub.settings.session_absolute_hours = 1;
   await a.reread();
   assert.equal(a.$('#hub-session_idle_hours').value, '24', 'an untouched field follows the hub');
   assert.equal(a.$('#hub-max_hosts').value, '300');
@@ -727,8 +739,9 @@ test('FR_HUB_03 U8b_K1 on this machine itself the page may stop saving, not must
   a.type('#hub-public_url', 'http://localhost:8080');
   await a.save('main');
   assert.match(await a.asked(), /so it may stop saving as soon as you confirm/);
+  assert.match(await a.asked(), /These commands put this local address into invite links and Add host commands too\. Once you are back in, set the public URL to the address your servers can reach\./);
   await a.confirm();
-  await until(() => /this page may no longer save/.test(a.toasts()), 'said');
+  await until(() => /This page may no longer save/.test(a.toasts()), 'said');
 });
 
 const BACKUPS = '#/settings/backups';

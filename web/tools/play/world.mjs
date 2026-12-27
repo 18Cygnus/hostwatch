@@ -1,4 +1,4 @@
-import { at, channel, check, fakeHub, host, preset, result, rule, run, withBackups } from '../test/fakehub.mjs';
+import { apiToken, at, browserSession, channel, check, fakeHub, host, invite, person, preset, result, rule, run, withBackups } from '../test/fakehub.mjs';
 import { incident, withIncidents } from '../test/fakeincidents.mjs';
 import { curve, incidentChart } from './chart.mjs';
 
@@ -262,9 +262,43 @@ export function lived() {
   hub.settings.heartbeat_url_set = true;
   hub.settings.updated_at = at(-60 * DAY);
   hub.status.heartbeat = { last_ok_at: at(-40_000) };
+  accounts(hub);
   hub.onboarding = { host_added: true, channel_tested: true, heartbeat_configured: true, s3_configured: false, backup_succeeded: true };
   hub.dismissed = at(-50 * DAY);
   return hub;
+}
+
+const AGENTS = {
+  mac: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36',
+  iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1',
+};
+const by = (n, name) => ({ id: `usr_${n}`, display_name: name });
+function accounts(hub) {
+  hub.email = 'ada@example.com';
+  hub.users = [
+    person(1, 'Ada Lovelace', { role: 'admin', created_via: 'bootstrap', created_at: at(-90 * DAY) }),
+    person(2, 'Grace Hopper', { role: 'admin', last_login_at: at(-3 * HOUR) }),
+    person(3, 'Alan Turing', { last_login_at: at(-6 * DAY) }),
+    person(4, 'Barbara Liskov', { disabled_at: at(-9 * DAY), last_login_at: at(-12 * DAY) }),
+  ];
+  hub.sessions = [
+    browserSession('here', { current: true, user_agent: AGENTS.mac, ip: '203.0.113.5', created_at: at(-2 * DAY) }),
+    browserSession('phone', { user_agent: AGENTS.iphone, ip: '198.51.100.4', last_seen_at: at(-3 * MIN) }),
+    browserSession('office', { last_seen_at: at(-3 * DAY), created_at: at(-12 * DAY) }),
+  ];
+  hub.apiTokens = [
+    apiToken('grafana', { name: 'Grafana', last_used_at: at(-2 * MIN), expires_at: null }),
+    apiToken('deploy', { name: 'Deploy script', scope: 'write', effective_scope: 'write', last_used_at: at(-2 * DAY), expires_at: at(20 * DAY) }),
+    apiToken('old', { name: 'Laptop', expires_at: at(-4 * DAY), created_at: at(-40 * DAY) }),
+    apiToken('grace', { name: 'Status page', user_id: 'usr_2', last_used_at: at(-HOUR) }),
+  ];
+  hub.invites = [
+    invite('sam', { email: 'sam@example.com' }),
+    invite('open', { role: 'admin', created_by: by(2, 'Grace Hopper') }),
+    invite('alan', { status: 'used', used_at: at(-30 * DAY), used_by: by(3, 'Alan Turing'), created_at: at(-31 * DAY) }),
+    invite('late', { email: 'linus@example.com', status: 'expired', created_at: at(-20 * DAY), expires_at: at(-13 * DAY) }),
+    invite('gone', { email: 'edsger@example.com', status: 'revoked', created_by: by(4, 'Barbara Liskov'), created_at: at(-15 * DAY) }),
+  ];
 }
 
 const wave = (seed, i) => Math.sin(i / 6 + seed) * 6 + Math.sin(i / 2.3 + seed * 3) * 3;

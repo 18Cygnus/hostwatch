@@ -241,10 +241,9 @@ func TestAC_API_25_FR_BACKUP_03_3_B1_11_ASecondBackUpNowIsRefusedWhileOneRuns(t 
 
 func TestFR_AUTH_11_FR_BACKUP_06_B1_09_WhoMayDoWhatWithBackups(t *testing.T) {
 	w := newBackupWorld(t)
-	run := w.backUp(t)
 	read, write := w.tokenFor(t, w.admin, "read"), w.tokenFor(t, w.admin, "write")
-	url := "/api/v1/backups/" + run.ID
-	w.as(t, write, "POST", "/api/v1/backups", "", "", 202)
+	started := into[backupView](t, w.as(t, write, "POST", "/api/v1/backups", "", "", 202), 202)
+	url := "/api/v1/backups/" + w.finished(t, started.ID).ID
 	w.as(t, read, "POST", "/api/v1/backups", "", "", 403)
 	w.as(t, read, "GET", "/api/v1/backups", "", "", 200)
 	w.as(t, read, "GET", "/api/v1/backups/settings", "", "", 200)

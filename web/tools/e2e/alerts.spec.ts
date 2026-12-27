@@ -189,6 +189,7 @@ test('FR_UI_01 U6a_9 long names without spaces stay inside their boxes, and a ph
     await withinTheLimit();
     await phone.goto('about:blank');
     await phone.goto('/?still#/alerts');
+    await expect(phone.locator('.arow').first()).toBeAttached();
     await phone.locator('[data-act=newrule]:visible').first().click();
     await phone.locator('#re-remind .msel-btn').evaluate((e) => e.scrollIntoView({ block: 'center' }));
     await phone.locator('#re-remind .msel-btn').click();

@@ -1,7 +1,7 @@
-import { at, maintenance, run } from '../test/fakehub.mjs';
+import { at, maintenance, person, run } from '../test/fakehub.mjs';
 import { CHANNELS, DAY, FLEET, HOUR, MIN, apiIncident, days, diskIncident, failing, fillDisk, fire, log, nightly, offlineIncident, opening, paused, recoveredText, server, silent, tale, unseen, wall, web } from './world.mjs';
 
-export const SCREENS = { setup: 'Setup', login: 'Sign in', invite: 'Invite', link: 'Links', overview: 'Overview', host: 'Host detail', addhost: 'Add host', incidents: 'Incidents', uptime: 'Uptime checks', alerts: 'Alert rules', backups: 'Backups', settings: 'Settings', hosts: 'Settings: Hosts', hub: 'Settings: Hub' };
+export const SCREENS = { setup: 'Setup', login: 'Sign in', invite: 'Invite', link: 'Links', overview: 'Overview', host: 'Host detail', addhost: 'Add host', incidents: 'Incidents', uptime: 'Uptime checks', alerts: 'Alert rules', backups: 'Backups', settings: 'Settings: Account', users: 'Settings: Users', hosts: 'Settings: Hosts', hub: 'Settings: Hub' };
 
 const CODE = [['type', '#g-setup_code', 'TEST-CODE-2345'], ['click', '[data-step="1"] [type=submit]']];
 const RECOVERY = [...CODE, ['wait', '[data-step="2"] [type=checkbox]']];
@@ -86,6 +86,11 @@ const lastNight = () => wall(3);
 const missed = (hub) => { hub.runs = hub.runs.slice(1); hub.backup.last_success_at = hub.runs[0].finished_at; };
 const backups = (change) => ({ hash: LIST, apply: (hub) => change(hub) });
 const hubPage = (change = () => {}, then = []) => ({ hash: '#/settings/hub', then: [['wait', '#hub-public_url'], ...then], apply: (hub) => { hub.settings.public_url = hub.suggestedUrl; change(hub); } });
+const account = (then = [], change = () => {}) => ({ hash: '#/settings/account', then: [['wait', '#ac-sessions .a-mrow'], ...then], apply: (hub) => change(hub) });
+const users = (then = [], change = () => {}) => ({ hash: '#/settings/users', then: [['wait', '#us-people .a-mrow'], ...then], apply: (hub) => change(hub) });
+const manage = (id, key) => [['click', `[data-act=person][data-arg=${id}]`], ['wait', `#pp-${key}`], ['click', `#pp-${key}`]];
+const refuse = (path, status, code) => (hub) => { hub.routes[path] = () => new Response(JSON.stringify({ type: 'about:blank', title: code, status, code, request_id: 'req_play' }), { status, headers: { 'Content-Type': 'application/problem+json' } }); };
+const changePassword = [['type', '#ac-current', 'not the password'], ['type', '#ac-new', 'a long new passphrase'], ['click', '#ac-password-save']];
 const s3 = { s3_enabled: true, s3_endpoint: 'https://s3.example.com', s3_bucket: 'hostwatch-backups', s3_region: 'auto', s3_prefix: 'hub', s3_access_key: 'GKTESTTESTTEST', s3_secret_set: true };
 
 const command = (n, more = {}) => ({ id: `tok_play${n}`, label: '', token_prefix: `hwe_TES${n}`, status: 'active', default_group: null, default_tags: [], auto_ping: false, created_by: { id: 'usr_1', display_name: 'Ada Lovelace' }, created_at: at(-20 * MIN), expires_at: at(40 * MIN), revoked_at: null, last_used_at: null, use_count: 0, hosts: [], ...more });
@@ -96,7 +101,7 @@ const twoCommands = (hub) => {
     command(2, { expires_at: at(23 * HOUR) }),
   ];
 };
-const hostsPage = (change = () => {}, then = []) => ({ hash: '#/settings/hosts', then: [['wait', '#ho-groups .ho-row'], ...then], apply: (hub) => { twoCommands(hub); change(hub); } });
+const hostsPage = (change = () => {}, then = []) => ({ hash: '#/settings/hosts', then: [['wait', '#ho-groups .pp-row'], ...then], apply: (hub) => { twoCommands(hub); change(hub); } });
 const spareGroup = (hub) => {
   hub.hosts = hub.hosts.filter((h) => h.group.id !== 'grp_2');
   hub.checks = hub.checks.filter((c) => c.group.id !== 'grp_2');
@@ -388,7 +393,7 @@ export const STATES = {
     move: { label: 'Moving a server with checks', ...hostsPage(undefined, [['click', '#ho-servers [data-act=hostedit][data-arg=hst_db-1]']]), shows: /moves its check with it/ },
     held: { label: 'Deleting a group in use', ...hostsPage(undefined, [['click', '[data-act=groupdel][data-arg=grp_1]']]), shows: /Production still holds/ },
     spare: { label: 'Deleting a spare group', ...hostsPage(spareGroup, [['click', '[data-act=groupdel][data-arg=grp_2]']]), shows: /Edge nights then covers nothing/ },
-    revoke: { label: 'Revoking a command', ...hostsPage(undefined, [['click', '[data-act=commandrevoke]']]), shows: /stops working at once/ },
+    revoke: { label: 'Revoking a command', ...hostsPage(undefined, [['click', '[data-act=commandrevoke]']]), shows: /Servers already added with it keep reporting/ },
   },
   hub: {
     defaults: { label: 'Defaults', ...hubPage(), shows: /These apply to the hub/ },
@@ -406,6 +411,20 @@ export const STATES = {
       hub.name = 'Adelheid Wolfeschlegelsteinhausenbergerdorff-Featherstonehaugh';
       hub.email = 'adelheid.wolfeschlegelsteinhausenbergerdorff.featherstonehaugh@infrastructure.example.com';
     } },
+    alone: { label: 'Only this browser, no tokens', ...account([], (hub) => { hub.sessions = hub.sessions.filter((s) => s.current); hub.apiTokens = []; }), shows: /No tokens\./ },
+    revoke: { label: 'Revoking a session', ...account([['click', '[data-act=sessionrevoke]']]), shows: /is signed out\. If you do not recognise it/ },
+    token: { label: 'A new token, shown once', ...account([['click', '[data-act=tokennew]'], ['type', '#tk-name', 'Backup script'], ['click', '#pp-create']]), shows: /shown only this once/ },
+    password: { label: 'Wrong current password', ...account(changePassword, refuse('POST /api/v1/me/password', 401, 'invalid_credentials')), shows: /That is not your current password/ },
+    renaming: { label: 'Name not saved yet', ...account([['type', '#ac-name', 'Ada King']]), shows: /Not saved yet/ },
+  },
+  users: {
+    team: { label: 'A team', ...users(), shows: /Grace Hopper/ },
+    alone: { label: 'Only you', ...users([], (hub) => { hub.users = hub.users.slice(0, 1); hub.invites = []; hub.apiTokens = []; }), shows: /No invite is waiting/ },
+    only: { label: 'The only active admin', ...users([['click', '[data-act=person][data-arg=usr_1]'], ['wait', '#pp-close']], (hub) => { hub.users = [hub.users[0], person(3, 'Alan Turing')]; }), shows: /only active admin/ },
+    demote: { label: 'Demoting an admin', ...users(manage('usr_2', 'role')), shows: /can look but not change anything/ },
+    disable: { label: 'Disabling a person', ...users(manage('usr_3', 'access')), shows: /signed out everywhere and cannot sign in/ },
+    link: { label: 'A new invite link, shown once', ...users([['click', '[data-act=invite]'], ['type', '#in-email', 'sam@example.com'], ['click', '#pp-create']]), shows: /shown only this once/ },
+    taken: { label: 'Invite for an address with an account', ...users([['click', '[data-act=invite]'], ['type', '#in-email', 'grace@example.com'], ['click', '#pp-create']], refuse('POST /api/v1/invites', 409, 'email_taken')), shows: /already has an account/ },
   },
 };
 

@@ -110,7 +110,7 @@ test('AC_SEC_22 U8b_K3 a code this page does not know is not shown, and a first 
   const a = await open(t, { settings: lastError('s3_brand_new'), runs: [broke('1', 'brand_new')] });
   assert.match(copy(a), /^The copy to S3 failed: it did not go through\..*hub log.*The hub knows of no copy in S3 yet\. The hub tries again on its own\./);
   assert.doesNotMatch(copy(a), /brand/);
-  assert.ok(copy(a).includes(`Tried ${a.app.run(`backupSaid('${a.hub.backup.last_error_at}')`)}.`), 'the time of the try, not of the backup');
+  assert.ok(copy(a).includes(`Tried ${a.app.run(`saidAt('${a.hub.backup.last_error_at}')`)}.`), 'the time of the try, not of the backup');
   assert.match(a.text('#bk-say'), /same disk as the hub/);
 });
 
@@ -301,7 +301,7 @@ const ago = (hours) => ({ started_at: at(-hours * HOUR), finished_at: at(-hours 
 
 test('FR_BACKUP_09 U8b_K3 a backup whose copy failed is still a good one on the hub', async (t) => {
   const a = await open(t, { settings: lastError('disk_full'), runs: [run('3', { status: 'failed', error: 'disk_full', downloadable: false }), broke('2', 'timeout', ago(26)), copied('1', 98)] });
-  assert.equal(a.app.run('backupState().more').split('. ')[1], `The last good one finished ${a.app.run(`backupSaid(${JSON.stringify(ago(26).finished_at)})`)}.`);
+  assert.equal(a.app.run('backupState().more').split('. ')[1], `The last good one finished ${a.app.run(`saidAt(${JSON.stringify(ago(26).finished_at)})`)}.`);
 });
 
 test('FR_BACKUP_05 U8b_K2 with every file gone from the hub, the copy in S3 is not said to be unusable', async (t) => {

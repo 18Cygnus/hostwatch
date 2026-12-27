@@ -1180,7 +1180,6 @@ func TestFR_ALERT_06_D5_ARecoverySentBeforeARestartStartsNoInterval(t *testing.T
 }
 
 func TestFR_NOTIF_08_V3_OneMessageCarriesAtMostAThousandAlerts(t *testing.T) {
-	t.Parallel()
 	s := newSender(t)
 	phone := s.channel("phone")
 	incident := s.incident("today")
