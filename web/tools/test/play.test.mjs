@@ -213,6 +213,12 @@ test('AC ARY106 each step of the first run can be skipped to, and taken back', a
   }
 });
 
+test('AC ARY106 a step of the first run starts clean, whatever was changed on the one before', async (t) => {
+  const a = await play(t, '?step=backup&later=5&theme=dark', '#/settings/backups');
+  choose(a, 'step', 8);
+  assert.deepEqual([gone(a).search, gone(a).hash], ['?step=invite&theme=dark', '#token=hwi_TEST']);
+});
+
 test('AC ARY106 the clock moves forward and the address remembers how far', async (t) => {
   const a = await play(t, '?state=incidents.new', '#/incidents/inc_disk');
   await a.shows(/<1 min ago/);
@@ -244,6 +250,7 @@ test('AC ARY106 loading, stale and offline look as they do against a hub', async
   await t.test('loading', async (t) => {
     const a = await play(t, '?state=overview.mixed&conn=loading', '#/overview');
     await new Promise((resolve) => setTimeout(resolve, 600));
+    assert.equal(a.$('.app').style.visibility, '', 'the skeleton is shown, not the wait for the hub');
     assert.ok(a.$('#view .sk-page'), a.seen().slice(0, 300));
     assert.equal(a.$('tr.row'), null);
   });
