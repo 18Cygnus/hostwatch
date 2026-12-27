@@ -34,7 +34,7 @@ function openAddHost(){
   const picked = {group: null, tags: [], ttl: STORE?.state.settings?.enrollment_token_ttl_seconds ?? 3600, ping: false};
   let groups = null, tags = [], made = null, mode = 'one_liner', timer = 0;
   const revoke = old => hubRequest('DELETE', `/enrollment-tokens/${old.token.id}`).catch(showError);
-  const why = e => e.code === 'invalid_config' ? html`This hub has no public URL, so there is no command to give. Set the public URL in <a href="#/settings">Settings</a>.`
+  const why = e => e.code === 'invalid_config' ? html`This hub has no public URL, so there is no command to give. Set the public URL in <a href="#/settings/hub">Settings</a>.`
     : e.fields?.some(f => f.field === 'default_group_id') || e.code === 'group_not_found' ? 'That group no longer exists. Pick another.' : e.message;
 
   function options(error){
@@ -80,7 +80,7 @@ function openAddHost(){
     const mark = () => { $('#ah-copy').classList.toggle('primary', made.copied !== mode); $('#ah-done').classList.toggle('primary', made.copied === mode); };
     ui.paint(html`
       ${install.hub_url.startsWith('http://') ? html`<div class="m-warn ah-warn">${ICON.warn}<span>This hub uses plain HTTP. Anyone on the network path can replace the install script, which runs as root on your server.</span></div>` : ''}
-      ${addressRisks(install.hub_url).loopback ? html`<div class="m-warn ah-warn">${ICON.warn}<span>${LOOPBACK_WARNING} The hub’s public URL is <code>${install.hub_url}</code>. To change it, see “A mistyped public URL” in docs/deploy/hub.md.</span></div>` : ''}
+      ${addressRisks(install.hub_url).loopback ? html`<div class="m-warn ah-warn">${ICON.warn}<span>${LOOPBACK_WARNING} The hub’s public URL is <code>${install.hub_url}</code>. To change it, open <a href="#/settings/hub">Settings, Hub</a>.</span></div>` : ''}
       <div class="m-sec ah-live"><label>Install method</label><div class="seg" id="ah-seg" role="group" aria-label="Install method">${Object.entries(INSTALL).map(([key, [name]]) => html`<button class="btn" data-m="${key}" aria-pressed="${mode === key}">${name}</button>`)}</div></div>
       <div class="m-sec ah-live"><label>Command</label><pre class="m-code" id="ah-code" tabindex="0">${install[mode]}</pre></div>
       <p class="m-note ah-live" id="ah-help">${INSTALL[mode][1]}</p>

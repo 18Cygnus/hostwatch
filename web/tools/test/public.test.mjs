@@ -277,7 +277,7 @@ test('FR_AUTH_01 FR_AUTH_04 U7_5 sign-in errors name the next step and never the
   answer = () => problem(403, 'origin_mismatch');
   await submit(app);
   await says(app, 'not the hub’s public URL');
-  assert.match(shown(app), /address wrong\?.*your own computer.*ssh -L 8080:127\.0\.0\.1:8080 user@server.*http:\/\/localhost:8080.*Chrome or Firefox.*proxy.*hub machine.*trusted_proxies.*restart.*Docker.*curl.*docs\/deploy\/hub\.md/);
+  assert.match(shown(app), /address wrong\?.*hub machine.*stop the hub.*hw public-url set http:\/\/hub\.test and start it again\..*Docker.*A mistyped public URL/);
   answer = () => problem(429, 'rate_limited', {}, { 'Retry-After': '75' });
   await submit(app);
   await says(app, 'Too many attempts');
@@ -406,7 +406,7 @@ test('FR_AUTH_01 FR_HUB_03 U7_5 Q_3 a change refused for its address gets the sa
   await app.click('[data-act=signout]');
   await until(() => app.document.querySelector('.toast'), 'the message');
   const toast = app.document.querySelector('.toast').textContent.replace(/\s+/g, ' ');
-  assert.match(toast, /not the hub’s public URL.*ssh -L 8080:127\.0\.0\.1:8080 user@server.*docs\/deploy\/hub\.md/);
+  assert.match(toast, /not the hub’s public URL.*hw public-url set http:\/\/hub\.test.*A mistyped public URL/);
   assert.doesNotMatch(toast, /out of date|Reload/);
   assert.equal(gate(app).hidden, true);
 });

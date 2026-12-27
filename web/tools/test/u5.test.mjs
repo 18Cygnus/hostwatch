@@ -939,7 +939,7 @@ test('FR_CHECK_12 U5_2 nothing is offered once private addresses are allowed, an
   const meta = check('meta', { status: 'crit', last_result: result({ ok: false, error: 'blocked', latency_ms: null, status_code: null }) });
   const a = await open(t, { checks: [meta] });
   await paneReady(a, 'meta');
-  assert.match(a.text('.udet'), /Private addresses, such as 192\.168\.1\.10, are refused until an admin allows them: see docs\/deploy\/hub\.md\./);
+  assert.match(a.text('.udet'), /Private addresses, such as 192\.168\.1\.10, are refused until an admin allows them in Settings, Hub\./);
   const allowed = await open(t, { settings: { allow_private_targets: true } });
   allowed.hub.routes['POST /api/v1/checks'] = blocked;
   allowed.$('#top [data-act=newcheck]').click();

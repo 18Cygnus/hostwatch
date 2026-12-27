@@ -15,7 +15,7 @@ function routeWhen(urgency){
 function hubQuietHTML(){
   const {quiet_start: start, quiet_end: end} = quietSettings(), hours = `${start}–${end}`;
   if (!CAN_WRITE) return html`<span class="as-i as-qv">Quiet hours <span class="as-v">${AL.quiet ? hours : 'off'}</span></span>`;
-  return html`${quietSwitchHTML(hours)}<button class="as-qe chart-act btn" data-act="qedit" aria-label="Edit quiet hours">Edit</button>`;
+  return html`${quietSwitchHTML(hours)}<button class="as-qe chart-act btn" data-act="qedit" aria-label="Edit quiet hours and message timing">Edit</button>`;
 }
 async function saveSettings(patch){
   STORE.state.settings = (await STORE.request('PATCH', '/hub/settings', patch)).settings;
@@ -38,8 +38,9 @@ async function hubQuiet(){
   AL.quiet = !!quietSettings().quiet_enabled;
   render();
 }
+const TIMING = [['group_wait_seconds', 'Gather new alerts for', 30, 'A new alert waits this long, so alerts that start with it arrive in one message.'], ['group_interval_seconds', 'Wait between messages', 300, 'After a message, more alerts of the same server wait this long for the next one.']];
 function openQuietHours(){
-  const ui = sheet('Quiet hours', 'Wake me up still rings. The rest waits for one summary.'), {$, alive} = ui;
+  const ui = sheet('Quiet hours and message timing', 'Wake me up still rings. The rest waits for one summary.'), {$, alive} = ui;
   const old = quietSettings(), keys = ['quiet_start', 'quiet_end', 'digest_time'];
   const time = (key, label) => html`<div class="m-sec"><label for="q-${key}">${label}</label>${clockField(`q-${key}`, old[key])}</div>`;
   ui.paint(html`
@@ -48,28 +49,31 @@ function openQuietHours(){
     ${time('digest_time', 'Summary at')}
     <p class="m-info" id="q-say"></p>
     <p class="m-note">Times are in the hub’s time zone, ${hubZone()}.</p>
+    ${TIMING.map(([key, label, usual, say]) => html`<div class="m-sec"><label for="q-${key}">${label}</label><span class="m-num"><input class="m-inp" id="q-${key}" inputmode="numeric" autocomplete="off" value="${old[key] ?? usual}"><span class="m-u">seconds</span></span><p class="m-note">${say}</p></div>`)}
     <div class="m-foot"><span class="sp"></span><button class="ghost btn" id="q-cancel">Cancel</button><button class="ghost primary btn" id="q-save">Save</button></div>`, '#q-on');
-  const values = () => ({quiet_enabled: $('#q-on').checked, ...Object.fromEntries(keys.map(key => [key, clockValue($(`#q-${key}`).value)]))});
+  const seconds = raw => /^\d+$/.test(raw.trim()) ? Number(raw) : NaN;
+  const before = key => old[key] ?? TIMING.find(t => t[0] === key)?.[2];
+  const values = () => ({quiet_enabled: $('#q-on').checked, ...Object.fromEntries(keys.map(key => [key, clockValue($(`#q-${key}`).value)])), ...Object.fromEntries(TIMING.map(([key]) => [key, seconds($(`#q-${key}`).value)]))});
   const sync = () => {
-    const v = values(), filled = keys.every(key => v[key]);
-    $('#q-say').textContent = filled ? quietSay(v) : 'Write all three times as HH:MM.';
-    $('#q-save').disabled = !filled;
+    const v = values(), filled = keys.every(key => v[key]), counted = TIMING.every(([key]) => !Number.isNaN(v[key]));
+    $('#q-say').textContent = !filled ? 'Write all three times as HH:MM.' : !counted ? 'Write both waits as whole seconds.' : quietSay(v);
+    $('#q-save').disabled = !filled || !counted;
   };
   ui.body.oninput = sync;
   sync();
   $('#q-cancel').onclick = closeModal;
   $('#q-save').onclick = async e => {
-    const button = e.currentTarget, changed = Object.fromEntries(Object.entries(values()).filter(([key, value]) => value !== old[key]));
+    const button = e.currentTarget, changed = Object.fromEntries(Object.entries(values()).filter(([key, value]) => value !== before(key)));
     if (!Object.keys(changed).length) return closeModal();
     button.disabled = true;
     try { await saveSettings(changed); }
     catch (error) {
       button.disabled = false;
-      return showError(error, {button, inputs: Object.fromEntries(keys.map(key => [key, $(`#q-${key}`)]))});
+      return showError(error, {button, inputs: Object.fromEntries([...keys, ...TIMING.map(t => t[0])].map(key => [key, $(`#q-${key}`)]))});
     }
     if (alive()) closeModal();
     const now = quietSettings();
-    toast(now.quiet_enabled ? quietSay(now) : 'Saved. Quiet hours are off.', {duration: 8000});
+    toast(Object.keys(changed).every(key => key.startsWith('group_')) ? 'Saved' : now.quiet_enabled ? quietSay(now) : 'Saved. Quiet hours are off.', {duration: 8000});
   };
 }
 

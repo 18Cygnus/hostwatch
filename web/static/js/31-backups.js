@@ -43,10 +43,13 @@ const S3_FAILURES = {
   verify_failed: S3_DAMAGED,
   wrong_region: ['the storage expects another region', `Change the region to the one your storage uses. ${S3_SETUP}`],
 };
-const BK = {data: null, draft: {}, errors: {}, starting: false, saving: false, all: false, checking: new Set(), fetching: new Set(), awaited: new Set(), refused: new Map(), drawn: new WeakMap()};
+const BACKUP_LABELS = {enabled: 'Back up every night', schedule_time: 'Time', keep_count: 'Backups to keep', local_dir: 'Folder'};
+const BK = {data: null, draft: {}, base: {}, errors: {}, starting: false, saving: false, all: false, checking: new Set(), fetching: new Set(), awaited: new Set(), refused: new Map(), drawn: new WeakMap()};
 
 const backupRunning = () => BK.starting || !!BK.data?.runs.some(r => r.status === 'running');
-const leaveBackups = () => { Object.assign(BK, {data: null, draft: {}, errors: {}, all: false}); BK.refused.clear(); BK.awaited.clear(); };
+const leaveBackups = () => { Object.assign(BK, {data: null, all: false}); BK.refused.clear(); BK.awaited.clear(); };
+const backupSame = field => String(BK.data.settings[field]) === String(BK.draft[field]);
+const backupMoved = field => field in BK.draft && BK.data.settings[field] !== BK.base[field] && !backupSame(field);
 function backupsData(){
   return offers('backups') ? {key: 'backups', get everyMs(){ return backupRunning() ? 2000 : 5000; },
     stale: name => name === 'hub.status_changed',
@@ -56,9 +59,10 @@ function backupsData(){
     }} : null;
 }
 function paintBackups(s){
-  if (!s.me) leaveBackups();
+  if (!s.me){ leaveBackups(); Object.assign(BK, {draft: {}, base: {}, errors: {}}); }
   else if (s.screen?.key === 'backups' && s.screen.data && !s.screen.last){
     BK.data = s.screen.data;
+    for (const field in BK.draft) if (BK.data.settings[field] !== BK.base[field] && backupSame(field)) delete BK.draft[field];
     for (const r of BK.data.runs){
       if (r.status === 'running') BK.awaited.add(r.id);
       else if (BK.awaited.delete(r.id)) toast(r.status === 'ok' ? 'Backup finished' : `Backup failed: ${BACKUP_FAILURES[r.error]?.[0] ?? 'see the hub log'}`);
@@ -184,6 +188,9 @@ function archivesHTML(){
     ${!BK.all && list.length > ARCHIVES_SHOWN ? html`<button class="chart-act btn" data-act="bkall">Show all ${list.length}</button>` : ''}</section>`;
 }
 
+function backupFootHTML(){
+  return Object.keys(BK.draft).filter(backupMoved).map(f => html`${BACKUP_LABELS[f]} was changed meanwhile to <bdi>${typeof BK.data.settings[f] === 'boolean' ? BK.data.settings[f] ? 'on' : 'off' : BK.data.settings[f]}</bdi>. Saving replaces it. `);
+}
 function backupFormHTML(){
   const {settings} = BK.data, shown = field => BK.draft[field] ?? settings[field];
   const invalid = field => BK.errors[field] ? html`aria-invalid="true" aria-describedby="bk-${field}-err"` : '';
@@ -197,21 +204,21 @@ function backupFormHTML(){
     <p class="m-note">That many nightly backups are kept, and as many made by hand or before an upgrade. A lower number removes the oldest at the next backup.</p>
     <div class="m-sec"><label for="bk-local_dir">Folder</label><input class="m-inp mono" id="bk-local_dir" data-bk="local_dir" value="${shown('local_dir')}" ${AS_TYPED} ${invalid('local_dir')}>${error('local_dir')}
       <p class="m-note">Connect the disk before you save: the hub leaves a small file there to recognise it. A name without a leading / is a folder inside the hub’s data folder. Archives already made stay in the old folder.</p></div>
-    <button type="submit" class="ghost primary btn u-run" id="bk-save" aria-busy="${BK.saving}" ${Object.keys(BK.draft).length && !BK.saving ? '' : html`data-held="1" aria-disabled="true"`}><span aria-hidden="${BK.saving}">Save</span><span aria-hidden="${!BK.saving}">Saving…</span></button></form></section>`;
+    <div class="bk-foot"><button type="submit" class="ghost primary btn u-run" id="bk-save" aria-busy="${BK.saving}" ${Object.keys(BK.draft).length && !BK.saving ? '' : html`data-held="1" aria-disabled="true"`}><span aria-hidden="${BK.saving}">Save</span><span aria-hidden="${!BK.saving}">Saving…</span></button><p class="warn-ink" role="status">${backupFootHTML()}</p></div></form></section>`;
 }
 function restoreHTML(){
   const key = BK.data.runs.find(r => r.status === 'ok')?.master_key_id;
   return html`<section class="set-sec"><h2>Restore</h2><p class="mu bk-note">A backup is restored on the hub machine, with your recovery key${key ? html` (ID <span class="mono">${key}</span>)` : ''}. <a class="a-link" href="https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/restore.md" target="_blank" rel="noopener noreferrer">How to restore</a></p></section>`;
 }
-const BACKUP_PARTS = {'bk-head': backupHeadHTML, 'bk-say': backupStateHTML, 'bk-s3': backupCopyHTML, 'bk-archives': archivesHTML, 'bk-settings': backupFormHTML, 'bk-restore': restoreHTML};
+const BACKUP_PARTS = {'bk-tabs': () => settingsTabsHTML(), 'bk-head': backupHeadHTML, 'bk-say': backupStateHTML, 'bk-s3': backupCopyHTML, 'bk-archives': archivesHTML, 'bk-settings': backupFormHTML, 'bk-restore': restoreHTML};
 function backupsInsteadHTML(){
   if (!offers('backups')) return html`<div class="empty-page"><div class="empty-card"><h2>Only an admin can see backups</h2><p>Ask an admin of this hub to make or download one.</p></div></div>`;
   const error = STORE.state.screen?.error;
-  return error ? html`<p class="mu u-none">${error.message} Trying again.</p>` : renderSkeleton();
+  return html`<div class="settings"><div class="set-wrap">${settingsTabsHTML()}${error ? html`<p class="mu">${error.message} Trying again.</p>` : renderSkeleton()}</div></div>`;
 }
 function backupHeadHTML(){
   const busy = backupRunning();
-  return html`<header class="set-head"><h1>Backups</h1><button class="ghost primary btn u-run" data-act="bkrun" aria-busy="${busy}"><span aria-hidden="${busy}">Back up now</span><span aria-hidden="${!busy}">Backing up…</span></button></header>`;
+  return html`<header class="set-head"><div class="set-title"><h1>Backups</h1>${unsavedHTML(Object.keys(BK.draft).some(f => !backupSame(f)))}</div><button class="ghost primary btn u-run" data-act="bkrun" aria-busy="${busy}"><span aria-hidden="${busy}">Back up now</span><span aria-hidden="${!busy}">Backing up…</span></button></header>`;
 }
 function drawBackups(view){
   if (!offers('backups') || !BK.data) return setHTML(view, backupsInsteadHTML());
@@ -251,12 +258,16 @@ async function saveBackupSettings(){
     try {
       const settings = await STORE.request('PATCH', '/backups/settings', body);
       if (BK.data) BK.data.settings = settings;
-      for (const field in sent) if (BK.draft[field] === sent[field]) delete BK.draft[field];
+      for (const field in sent){
+        if (BK.draft[field] === sent[field]) delete BK.draft[field];
+        else BK.base[field] = settings[field];
+      }
       toast('local_dir' in body ? 'Saved. Press Back up now to put a backup there.' : 'Saved');
       STORE.pull(['all']);
     } catch (error) {
       BK.errors = Object.fromEntries((error.fields ?? []).filter(f => ['schedule_time', 'keep_count', 'local_dir'].includes(f.field)).map(f => [f.field, f.message]));
       if (!Object.keys(BK.errors).length) showError(error);
+      else if (S.route !== 'backups') toast(`Backup settings not saved. ${Object.values(BK.errors).join(' ')}`, {duration: 8000});
     }
     BK.saving = false;
   }
@@ -317,8 +328,11 @@ Object.assign(ACT, {
 document.addEventListener('input', e => {
   const field = e.target.dataset?.bk;
   if (!field) return;
+  const was = backupMoved(field);
+  if (!(field in BK.draft)) BK.base[field] = BK.data.settings[field];
   BK.draft[field] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
   delete BK.errors[field];
+  if (backupMoved(field) !== was) return render();
   document.getElementById(`bk-${field}-err`)?.remove();
   e.target.removeAttribute('aria-invalid');
   const save = document.getElementById('bk-save');
@@ -328,6 +342,8 @@ document.addEventListener('input', e => {
     syncReadOnly();
   }
   BK.drawn.set(document.getElementById('bk-settings'), String(backupFormHTML()));
+  const head = document.getElementById('bk-head'), next = backupHeadHTML();
+  if (BK.drawn.get(head) !== String(next)){ BK.drawn.set(head, String(next)); setHTML(head, next); }
 });
 document.addEventListener('submit', e => {
   if (e.target.id !== 'bk-form') return;
