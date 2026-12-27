@@ -301,7 +301,7 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, active *readmodel.
 		if h.eval > 0 {
 			since = max(since, h.at)
 		}
-		since, unsure := e.silentSince(p, s.host, since, offlineAfter(r, s.host), active == nil)
+		since, unsure := e.silentSince(p, s.host, since, offlineAfter(r, s.host), !m.raised)
 		switch {
 		case p.now-since >= offlineAfter(r, s.host):
 			if unsure {

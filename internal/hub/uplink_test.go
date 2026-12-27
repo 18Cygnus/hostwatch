@@ -826,3 +826,27 @@ func TestFR_ALERT_05_ARY110_C20_AnAlertOpenBeforeTheOutageStaysOpen(t *testing.T
 		}
 	})
 }
+
+func oneServer(channels ...string) cfg {
+	c := usual()
+	c.checks = []string{"http://vps.example.net/"}
+	c.agents = []agent{{name: "vps", ip: "198.51.100.30"}}
+	c.channels = channels
+	return c
+}
+
+func TestFR_CHECK_12_ARY110_R6_AnAlertClosedByHandAsksNobody(t *testing.T) {
+	settledHouse(t, oneServer("http://ntfy.lan"), func(h *house) {
+		h.net.state(func(n *network) { n.dead["vps"] = true })
+		h.run(10 * time.Minute)
+		h.config("UPDATE incidents SET status = 'resolved', resolved_at = ?, resolve_reason = 'manual', manual_latch = 1 WHERE host_name = 'vps'", time.Now().Unix())
+		h.run(time.Minute)
+		h.net.state(func(n *network) { n.dials = nil })
+		h.run(time.Hour)
+		h.net.state(func(n *network) {
+			if len(n.dials) > 0 {
+				t.Errorf("%d connections in an hour", len(n.dials))
+			}
+		})
+	})
+}
