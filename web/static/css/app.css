@@ -6,6 +6,8 @@
 :root[data-theme=light]{color-scheme:light;--card-shadow:0 0 0 1px var(--line),0 1px 2px rgba(0,0,0,.04),0 8px 20px -12px rgba(0,0,0,.14);--pop-shadow:0 0 0 1px var(--line),0 10px 30px -12px rgba(0,0,0,.18)}
 /* Everything below is mixed from the 16 palette values, so a colorway only has to name those. */
 :root{--panel-2:color-mix(in srgb,var(--panel) 55%,var(--bg));--hover:color-mix(in srgb,var(--text) 4%,transparent);--raise:color-mix(in srgb,var(--text) 7%,transparent);--line:color-mix(in srgb,var(--text) 8%,transparent);--line-2:color-mix(in srgb,var(--text) 14%,transparent);--accent-soft:color-mix(in srgb,var(--accent) 12%,transparent);--warn-soft:color-mix(in srgb,var(--warn) 12%,transparent);--warn-edge:color-mix(in srgb,var(--warn) 26%,transparent);--crit-soft:color-mix(in srgb,var(--crit) 12%,transparent);--crit-edge:color-mix(in srgb,var(--crit) 30%,transparent);--hatch:color-mix(in srgb,var(--crit) 8%,transparent);--pill-bg:color-mix(in srgb,var(--crit) 8%,var(--bg));--c-cpu:var(--accent);--c-mem:var(--faint)}
+:root[data-scheme=hostwatch][data-theme=light]{--accent-soft:color-mix(in srgb,var(--accent) 8%,transparent);--raise:color-mix(in srgb,var(--text) 6%,transparent)}
+:root[data-scheme=hostwatch][data-theme=dark]{--accent-soft:color-mix(in srgb,var(--accent) 10%,transparent)}
 
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
@@ -842,7 +844,8 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .si.a-mute{color:var(--faint)}.si.a-mute svg{width:100%;height:100%}
 .alist{padding-bottom:20px}
 .alist .utools{padding-bottom:10px}
-.chip .c{margin-left:6px;font-size:11.5px;color:var(--faint)}.chip[aria-pressed=true] .c{color:inherit;opacity:.75}
+.chip .c{margin-left:6px;font-size:11.5px;color:var(--faint)}.chip[aria-pressed=true] .c{color:inherit}
+:root[data-theme=dark] .mnav .mbadge{color:var(--bg)}
 .ahead,.arow{display:grid;grid-template-columns:minmax(0,1fr) 108px 124px 172px 40px;gap:14px;align-items:center;padding:0 20px}
 .ahead{height:30px;white-space:nowrap;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);border-bottom:1px solid var(--line)}
 .agrp{display:flex;align-items:baseline;gap:10px;padding:16px 20px 6px;min-width:0}

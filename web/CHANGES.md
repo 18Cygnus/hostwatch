@@ -31,6 +31,10 @@ Every template that builds markup is tagged `html` (`js/api/html.js`), which esc
 Reasons, in the order of the hunks below: the sidebar theme button keeps its size next to a long user name; a waiting or paused host is not styled like a dead one; long host names, roles and group names are cut or wrapped instead of widening the page; the chart has a readout per bucket; the first steps card, the Add host and Edit host dialogs, and the Top processes placeholder are new; the Restart confirmation is gone with the button (the agent takes no commands); a phone no longer shows the arrow key and Esc hint in the top bar. IDs: FR-UI-01, FR-UI-05, FR-UI-13, FR-SETUP-06, FR-METRIC-06.
 
 ```diff css/app.css
++:root[data-scheme=hostwatch][data-theme=light]{--accent-soft:color-mix(in srgb,var(--accent) 8%,transparent);--raise:color-mix(in srgb,var(--text) 6%,transparent)}
++:root[data-scheme=hostwatch][data-theme=dark]{--accent-soft:color-mix(in srgb,var(--accent) 10%,transparent)}
+```
+```diff css/app.css
 -  :where(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn){position:relative}   /* :where: zero specificity, so anything already positioned keeps its own value */
 -  :is(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.lq-x,.u-close,.sort-at)::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
 +  :where(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.t-act,.t-x,.ach.ed,button.as-i,.mutes .btn,.sb-btn){position:relative}   /* :where: zero specificity, so anything already positioned keeps its own value */
@@ -201,6 +205,11 @@ ARY-91, S9: at 480 px and below, the four numbers of a check stand two by two, s
 ```
 ARY-91, S1 and S4: in a rule sentence the word before a value, the value and the dot after it are one group (`sentHTML`), so they break to the next line together and a long name wraps inside its group, with the dot on the line of its last words. IDs: FR-UI-01, FR-UI-08.
 
+```diff css/app.css
+-.chip .c{margin-left:6px;font-size:11.5px;color:var(--faint)}.chip[aria-pressed=true] .c{color:inherit;opacity:.75}
++.chip .c{margin-left:6px;font-size:11.5px;color:var(--faint)}.chip[aria-pressed=true] .c{color:inherit}
++:root[data-theme=dark] .mnav .mbadge{color:var(--bg)}
+```
 ```diff css/app.css
 +@media (prefers-reduced-motion:reduce){.a-sw i{transition:none}}
 ```
@@ -546,6 +555,12 @@ The line of what is over the threshold names the main disk by the server alone, 
 ## Small screens and long data (ARY-111)
 
 Reasons, by what changes on screen; the hunks are recorded above at their place in the file. A runbook command no longer paints over the action bar of an incident. A phone held sideways keeps the sidebar, the status bar, the top buttons, dialogs, drawers and toasts clear of the notch and the home bar. A host name, group name, server address or person's name of any length is cut or wrapped instead of pushing a list, the host table or the facts of an incident sideways. On touch, the rail, the status bar, the mute and maintenance lines and the range buttons are 44 px. The time axis of an incident drops every other label in a story under 290 px. The knob of a switch does not slide with reduced motion. The connection banner leaves room under Settings and under the incident list. A desktop with ordinary names looks as before. IDs: FR-UI-01, FR-UI-03, FR-UI-07, FR-UI-08.
+
+## Text contrast of the Hostwatch colorway (ARY-111, A3)
+
+The owner chose a darker grey and a darker teal. In `js/theme-boot.js` (and `css/schemes.css`), Hostwatch light has `faint` `#666872` and `accent`/`ok` `#0f766e`, Hostwatch dark has `faint` `#848b95`, and Solarized Light has the body colour `#566c73`, its one main text colour under 4.5:1. The logo and the favicon follow `accent`. So that grey and teal also read on a selected row and on a segmented control, Hostwatch mixes `--accent-soft` at 8% (light) and 10% (dark) instead of 12%, and `--raise` at 6% (light) instead of 7%. The count in a pressed chip is not faded, and the number in the red badge of the phone navigation is dark in dark mode. `web/tools/test/contrast.test.mjs` holds every pair at 4.5:1.
+
+Named exceptions, because red and orange are unchanged until the owner chooses them. In Hostwatch light: the white number in the red badge of the phone navigation (3.9:1), orange text on the light orange tint or on a selected row (4.0:1 and up), orange figures and log levels (2.8:1), and red figures and red text (3.6:1, 3.3:1 on a selected row). A value dimmed because the data is stale or offline, and the row of a paused check, read lower by design. The other colorways keep the pale text and the selected pills of their own themes. IDs: FR-UI-07.
 
 ## New files
 
