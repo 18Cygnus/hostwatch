@@ -254,7 +254,11 @@ function sendProblem(error, kind) {
     http_4xx: status === '429' ? 'The service is getting too many messages. Wait a minute, then test again.'
       : status === '408' ? 'The service timed out. Test again later.' : refused[/** @type {keyof typeof refused} */ (kind)],
     http_5xx: 'The service had an error. Test again later.',
-    telegram_no_topic: 'The topic does not exist, check the Topic ID.',
+    telegram_no_topic: 'The topic does not exist, check the Topic ID. Until then, messages go to the group without a topic.',
+    telegram_topic_closed: 'The topic is closed, reopen it or change the Topic ID.',
+    telegram_chat_restricted: 'This chat is restricted, so the bot cannot post in it.',
+    telegram_no_text: 'This chat does not allow text messages, allow them for the bot.',
+    telegram_banned: 'The bot is banned from this chat, unban it and add it again.',
     telegram_not_in_chat: 'The bot is not in this chat, check the Chat ID or add the bot to it.',
     telegram_no_rights: 'The bot may not send here, allow it to send messages in this chat.',
   }[code] ?? 'The message was not sent.';
