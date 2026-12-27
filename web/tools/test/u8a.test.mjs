@@ -419,7 +419,7 @@ test('FR_ALERT_13 U8a_19 the page does not repeat itself in a banner, other page
   assert.equal(a.text('#sysbar'), '');
   await a.app.go('#/settings');
   const bars = () => a.all('#sysbar .sys');
-  assert.deepEqual(bars().map((bar) => [bar.querySelector('b').textContent, bar.querySelector('a[href="#/settings/backups"]')?.textContent]), [['Backups are stale.', 'Open Backups'], ['The last backup failed.', 'Open Backups']]);
+  assert.deepEqual(bars().map((bar) => [bar.querySelector('b').textContent, bar.querySelector('a[href="#/settings/backups"]')?.textContent]), [['Backups are stale.', 'Open Backups']]);
   await a.app.go(LIST);
   assert.equal(a.text('#sysbar'), '');
 });

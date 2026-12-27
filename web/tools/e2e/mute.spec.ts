@@ -227,7 +227,7 @@ test('FR_ALERT_09 FR_ALERT_10 FR_HUB_05 U6b_3 U6b_4 U6b_5 maintenance, quiet hou
   await shot(page, '1440-window-form');
   await page.locator('#mw-save').click();
   await expect(page.locator('.a-win')).toContainText(/Nightly freeze.*Every week, without a break.*On now.*with no end/);
-  await expect(page.locator('#astat')).toContainText(/1 muted/);
+  await expect(page.locator('#astat')).toContainText(/1 window on/);
   await page.goto(`/#/incidents/${incident}`);
   await expect(page.locator('.actbar .held')).toContainText('Maintenance “Nightly freeze” holds notifications and never ends.');
   await page.goto('/#/alerts');
@@ -239,9 +239,10 @@ test('FR_ALERT_09 FR_ALERT_10 FR_HUB_05 U6b_3 U6b_4 U6b_5 maintenance, quiet hou
   await page.locator('#mw-where [data-v=all]').click();
   await page.locator('#mw-days input[value=mon]').uncheck();
   await page.locator('#mw-mins').fill('30');
-  await page.locator('#mw-start').fill('03:00');
+  const far = String((Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', hourCycle: 'h23' }).format()) + 12) % 24).padStart(2, '0');
+  await page.locator('#mw-start').fill(`${far}:00`);
   await page.locator('#mw-save').click();
-  await expect(page.locator('.a-win')).toContainText(/Every Tue, Wed, Thu, Fri, Sat, Sun · 03:00–03:30.*Next.*03:00 to 03:30.*03:00 to 03:30.*03:00 to 03:30/);
+  await expect(page.locator('.a-win')).toContainText(new RegExp(`Every Tue, Wed, Thu, Fri, Sat, Sun · ${far}:00–${far}:30.*Next${`.*${far}:00 to ${far}:30`.repeat(3)}`));
   await shot(page, '1440-maintenance');
 
   await page.locator('[data-act=newwin]').click();
@@ -251,7 +252,7 @@ test('FR_ALERT_09 FR_ALERT_10 FR_HUB_05 U6b_3 U6b_4 U6b_5 maintenance, quiet hou
   await page.locator('#mw-ends-date').fill('2031-01-03');
   await page.locator('#mw-ends-time').fill('00:30');
   await page.locator('#mw-save').click();
-  await expect(page.locator('.a-win', { hasText: 'Patching' })).toContainText('Once · Thu 2 Jan 23:30 to Fri 3 Jan 00:30');
+  await expect(page.locator('.a-win', { hasText: 'Patching' })).toContainText('Once · Thu 2 Jan 2031 23:30 to Fri 3 Jan 2031 00:30');
   const [once] = (await api('GET', '/maintenance-windows')).items.filter((w: any) => w.name === 'Patching');
   expect(once.starts_at).toBe('2031-01-02T16:30:00Z');
 

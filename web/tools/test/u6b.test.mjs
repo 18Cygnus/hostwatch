@@ -189,7 +189,30 @@ test('FR_ALERT_08 U6b_7 what is muted shows on Overview, Incidents and Alerts wi
   await until(() => a.$('.a-muted'), 'the list');
   assert.equal(a.all('.a-muted').length, 2);
   assert.match(a.text('.a-muted'), /Disk almost full.*until .*Muted by Grace/);
-  assert.match(a.text('#astat'), /2 muted/);
+  assert.match(a.text('#astat'), /2 mutes/);
+});
+
+test('FR_ALERT_08 FR_ALERT_09 ARY101_N1 windows and mutes are counted apart, and the end is written when there is one thing', async (t) => {
+  const forever = { kind: 'weekly', weekdays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], start_time: '00:00', duration_minutes: 1440 };
+  const mute = (id) => silence(id, { host: onWeb });
+  const a = await open(t, { hash: '#/alerts', rules: [disk()], silences: [mute('a'), mute('b'), mute('c')], windows: [maintenance('w')] });
+  const counted = () => a.text('#astat [data-act=mutes]');
+  for (const [silences, windows, expected] of [
+    [3, [maintenance('w')], /^1 window on · 3 mutes$/],
+    [1, [maintenance('w'), maintenance('x')], /^2 windows on · 1 mute$/],
+    [0, [maintenance('w'), maintenance('x')], /^2 windows on$/],
+    [2, [], /^2 mutes$/],
+    [1, [], /^1 mute ?until \S+$/],
+    [0, [maintenance('w')], /^1 window on ?until \S+$/],
+    [0, [maintenance('w', forever)], /^1 window on ?with no end$/],
+  ]) {
+    Object.assign(a.hub, { silences: [mute('a'), mute('b'), mute('c')].slice(0, silences), windows });
+    a.hub.changedMutes();
+    await until(() => expected.test(counted()), `${expected}`);
+  }
+  Object.assign(a.hub, { windows: [] });
+  a.hub.changedMutes();
+  await until(() => !a.$('#astat [data-act=mutes]'), 'nothing muted');
 });
 
 test('FR_ALERT_08 U6b_7 a hub with nothing muted has no line and no space kept for one, on Overview or Incidents', async (t) => {
@@ -303,10 +326,73 @@ const form = async (a) => {
   await until(() => a.$('#mw-save'), 'the form');
 };
 
+test('FR_ALERT_09 FR_ALERT_03 FR_CHECK_01 ARY101_N6 the forms list the hosts by name, and a change of status does not move them', async (t) => {
+  const hosts = [host('web-10', { status: 'crit' }), host('db-primary', { status: 'warn' }), host('web-2'), host('API-prod')];
+  const named = ['API-prod', 'db-primary', 'web-2', 'web-10'];
+  const a = await maintenanceTab(t, { hosts });
+  const turned = async () => {
+    a.hub.hosts.reverse();
+    a.hub.hosts.forEach((h) => (h.status = h.status === 'ok' ? 'crit' : 'ok'));
+    a.hub.push('host.created', { host_id: 'hst_web-2' });
+    await pause(1200);
+  };
+  const choices = (select) => JSON.parse(a.$(select).dataset.opts).filter((o) => String(o.value).includes('hst_')).map((o) => o.label);
+  const ticks = () => a.all('#mw-hosts label').map((e) => e.textContent.trim());
+  await form(a);
+  assert.deepEqual(ticks(), named);
+  await turned();
+  assert.deepEqual(ticks(), named);
+  await a.press('#mw-cancel');
+  await a.press('[data-act=atab][data-arg=rules]');
+  await a.press('[data-act=newrule]');
+  await until(() => a.$('#re-scope'), 'the rule editor');
+  assert.deepEqual(choices('#re-scope'), named);
+  await turned();
+  assert.deepEqual(choices('#re-scope'), named);
+  await a.press('#re-cancel');
+  await a.app.go('#/uptime');
+  await a.press('[data-act=newcheck]');
+  await until(() => a.$('#nc-host'), 'the check editor');
+  assert.deepEqual(choices('#nc-host'), named);
+});
+
+test('FR_ALERT_09 ARY101_N7 the form says the dates of a one-off window in words, in the hub time zone, across midnight and a clock change', async (t) => {
+  const a = await maintenanceTab(t, { skew: night, settings: tokyo({ timezone: 'Europe/London' }) });
+  await form(a);
+  assert.deepEqual(['#mw-starts-date', '#mw-ends-date'].map((id) => a.$(id).getAttribute('aria-describedby')), ['mw-when', 'mw-when']);
+  const none = 'Times are in the hub’s time zone, Europe/London.';
+  const said = () => a.text('#mw-when');
+  const fill = (from, to) => [...from.split(' '), ...to.split(' ')].forEach((value, i) => a.type(['#mw-starts-date', '#mw-starts-time', '#mw-ends-date', '#mw-ends-time'][i], value));
+  assert.match(said(), /^\w{3} \d{1,2} \w{3} \d\d:00 to .*\d\d:00, in the hub’s time zone, Europe\/London\.$/);
+  for (const [from, to, dates] of [
+    ['2027-03-04 02:00', '2027-03-04 03:00', 'Thu 4 Mar 02:00 to 03:00'],
+    ['2027-01-02 23:30', '2027-01-03 0030', 'Sat 2 Jan 23:30 to Sun 3 Jan 00:30'],
+    ['2027-01-02 02:00', '2028-01-02 03:00', 'Sat 2 Jan 02:00 to Sun 2 Jan 2028 03:00'],
+    ['2027-03-28 00:30', '2027-03-28 02:30', 'Sun 28 Mar 00:30 to 02:30'],
+    ['2027-03-28 01:30', '2027-03-28 03:00', 'Sun 28 Mar 02:30 to 03:00'],
+    ['2027-10-31 00:30', '2027-10-31 03:00', 'Sun 31 Oct 2027 00:30 to 03:00'],
+    ['2027-03-28 01:30', '2027-03-28 02:00', ''],
+    ['2027-03-04 03:00', '2027-03-04 03:00', ''],
+    ['2027-03-04 03:00', '2027-03-04 02:00', ''],
+    ['2027-03-04 2', '2027-03-04 03:00', ''],
+    ['2027-03-04 02:00', '2027-03-04 25:00', ''],
+    ['0202-03-04 02:00', '2027-03-04 03:00', ''],
+  ]) {
+    fill(from, to);
+    assert.equal(said(), dates ? `${dates}, in the hub’s time zone, Europe/London.` : none, `${from} to ${to}`);
+  }
+  fill('2027-03-04 02:00', '2027-03-04 03:00');
+  a.type('#mw-ends-date', '');
+  assert.equal(said(), none);
+  fill('2027-03-04 02:00', '2027-03-04 03:00');
+  await a.press('#mw-kind [data-v=weekly]');
+  assert.equal(said(), none);
+});
+
 test('FR_ALERT_09 U6b_3 a one-off window is made in the hub time zone and listed with its run', async (t) => {
   const a = await maintenanceTab(t);
   await form(a);
-  assert.match(a.modal(), /Times are in the hub’s time zone, Asia\/Tokyo\./);
+  assert.match(a.modal(), /in the hub’s time zone, Asia\/Tokyo\./);
   a.type('#mw-name', 'Patching');
   a.type('#mw-starts-date', '2027-01-02');
   a.type('#mw-starts-time', '23:30');
@@ -479,12 +565,32 @@ test('FR_HUB_05 U6b_5 a heartbeat URL is saved, tested and never shown again', a
 
 test('FR_HUB_05 U6b_5 a failed test and a failed call say why', async (t) => {
   const a = await beat(t, { settings: { heartbeat_url_set: true }, status: { last_error: 'http_4xx (404)', last_error_at: at(-60000) } });
-  assert.match(a.text('.a-hb'), /The last call failed, 1 min ago\. The service refused the call\. Copy its URL again\. \(HTTP 404\)/);
+  assert.match(a.text('.a-hb'), /The last call failed, 1 min ago\. The service refused the call \(HTTP 404\)\. Copy its URL again\./);
   a.hub.beat = { ok: false, latency_ms: 1, http_status: null, error: 'dns_failed' };
   await a.press('[data-act=hbtest]');
   await until(() => a.text('.a-hb').includes('Failed'), 'the test');
   assert.match(a.text('.a-hb'), /The server name could not be looked up/);
   assert.match(a.text('#astat'), /Heartbeat · failing/);
+});
+
+test('FR_HUB_05 ARY101_N4 a test that fails like the last call does writes the cause once', async (t) => {
+  const failed = { last_error: 'http_4xx (404)', last_error_at: at(-60000) };
+  const a = await beat(t, { settings: { heartbeat_url_set: true }, status: failed });
+  a.hub.beat = { ok: false, latency_ms: 1, http_status: 404, error: 'http_4xx (404)' };
+  await a.press('[data-act=hbtest]');
+  await until(() => a.text('.a-hb').includes('Failed'), 'the test');
+  assert.match(a.text('.a-hb'), /The last call failed, 1 min ago\. ?Failed ?test <1 min ago ?The service refused the call \(HTTP 404\)\. Copy its URL again\./);
+  assert.equal(a.text('.a-hb').match(/refused/g).length, 1);
+  a.hub.status.heartbeat = { ...failed, configured: true, last_error: 'timeout' };
+  a.hub.push('hub.status_changed', {});
+  await until(() => a.text('.a-hb').includes('No answer within 10 seconds'), 'another cause is said again');
+  a.hub.status.heartbeat = { ...failed, configured: true };
+  a.hub.push('hub.status_changed', {});
+  await until(() => a.text('.a-hb').match(/refused/g)?.length === 1 && !a.text('.a-hb').includes('No answer'), 'and once again');
+  a.hub.settings.updated_at = at();
+  a.hub.push('hub.status_changed', {});
+  await until(() => !a.text('.a-hb').includes('Failed'), 'the test of the settings before is gone');
+  assert.equal(a.text('.a-hb').match(/refused/g)?.length, 1, 'the cause stays');
 });
 
 test('FR_HUB_14 U6b_5 a call the hub holds back says why', async (t) => {
