@@ -16,7 +16,7 @@ const S3_SETUP = 'See “Tell the hub” in docs/deploy/s3.md.';
 const S3_NO_ANSWER = ['the storage did not answer', `Check that the storage machine is on and that its address is right. ${S3_SETUP}`];
 const S3_DAMAGED = ['the newest backup on the hub is damaged', 'Look at the hub’s disk, then press Back up now to make a new one.'];
 const S3_FAILURES = {
-  access_denied: ['the storage refused the key', `Check the key ID, the secret and what the key may do. ${S3_KEYS}`],
+  access_denied: ['the storage refused the key', `Check the key ID, the secret, what the key may do and the bucket name. ${S3_KEYS}`],
   archive_damaged: S3_DAMAGED,
   archive_unreadable: ['the hub could not read the backup file', 'Check the hub’s disk and who owns the file.'],
   bad_endpoint: ['the storage address cannot be used', `It must be http:// or https:// and a host, with no path. ${S3_SETUP}`],
@@ -25,12 +25,12 @@ const S3_FAILURES = {
   bucket_not_found: ['the storage has no bucket of that name', `Check the bucket name, or create the bucket on the storage. ${S3_SETUP}`],
   clock_skew: ['the clock of the hub or of the storage is wrong', 'Set both clocks to the right time.'],
   connect_failed: S3_NO_ANSWER,
-  delete_denied: ['the storage refused to delete them', 'Let the key delete in this bucket.'],
+  delete_denied: ['the storage does not let this key delete', 'Let the key delete in this bucket.'],
   dns_failed: ['the name of the storage was not found', `Check the address, and that the hub machine can look the name up. ${S3_SETUP}`],
   failed: ['it did not go through', 'Read the hub log.'],
   folder_missing: ['the backup folder of the hub does not answer', 'Connect its disk or network share again.'],
   http_3xx: ['the storage address redirects elsewhere', `Use the address the storage itself answers on. ${S3_SETUP}`],
-  http_4xx: ['the storage refused the request', `Check the address, bucket and region, then read the log of the storage. ${S3_SETUP}`],
+  http_4xx: ['the storage refused the request', `Check the address, whether it starts with http:// or https:// as the storage expects, the bucket and the region, then read the log of the storage. ${S3_SETUP}`],
   http_5xx: ['the storage had an error', 'Read the log of the storage and check its disk.'],
   incomplete: ['the transfer was cut off', 'Check the network between the hub and the storage.'],
   interrupted: ['the copy was stopped before it finished', 'If this stays, read the hub log.'],
@@ -47,7 +47,7 @@ const BACKUP_LABELS = {enabled: 'Back up every night', schedule_time: 'Time', ke
 const BK = {data: null, draft: {}, base: {}, errors: {}, starting: false, saving: false, all: false, checking: new Set(), fetching: new Set(), awaited: new Set(), refused: new Map(), drawn: new WeakMap()};
 
 const backupRunning = () => BK.starting || !!BK.data?.runs.some(r => r.status === 'running');
-const leaveBackups = () => { Object.assign(BK, {data: null, all: false}); BK.refused.clear(); BK.awaited.clear(); };
+const leaveBackups = () => { Object.assign(BK, {data: null, all: false}); BK.refused.clear(); BK.awaited.clear(); leaveS3(); };
 const backupSame = field => String(BK.data.settings[field]) === String(BK.draft[field]);
 const backupMoved = field => field in BK.draft && BK.data.settings[field] !== BK.base[field] && !backupSame(field);
 function backupsData(){
@@ -59,10 +59,12 @@ function backupsData(){
     }} : null;
 }
 function paintBackups(s){
+  if (!offers('backups')) forgetS3();
   if (!s.me){ leaveBackups(); Object.assign(BK, {draft: {}, base: {}, errors: {}}); }
   else if (s.screen?.key === 'backups' && s.screen.data && !s.screen.last){
     BK.data = s.screen.data;
     for (const field in BK.draft) if (BK.data.settings[field] !== BK.base[field] && backupSame(field)) delete BK.draft[field];
+    dropSettledS3();
     for (const r of BK.data.runs){
       if (r.status === 'running') BK.awaited.add(r.id);
       else if (BK.awaited.delete(r.id)) toast(r.status === 'ok' ? 'Backup finished' : `Backup failed: ${BACKUP_FAILURES[r.error]?.[0] ?? 'see the hub log'}`);
@@ -140,8 +142,8 @@ function copyState(){
   if (failed || stale){
     const advice = failed ? step : 'Press Back up now. If no copy follows, read the hub log.';
     const when = failed && said.startsWith('s3_') && !retention ? `Tried ${saidAt(settings.last_error_at)}. ` : '';
-    const next = waits ? ' Until then nothing is copied.' : !failed || !tried.downloadable || S3_FAILURES[failed] === S3_DAMAGED ? '' : ' The hub tries again on its own.';
-    return {icon: ICON.warn, more: `${when}${last || 'The hub knows of no copy in S3 yet.'}${next}`,
+    const next = waits || !failed || !tried.downloadable || S3_FAILURES[failed] === S3_DAMAGED ? '' : ' The hub tries again on its own.';
+    return {icon: ICON.warn, more: `${waits ? 'Until then nothing is copied. ' : ''}${when}${last || 'The hub knows of no copy in S3 yet.'}${next}`,
       say: stale ? `No backup has reached S3 for more than ${settings.stale_after_hours} hours${failed ? `: ${why}` : ''}.` : waits ? 'The S3 secret has to be entered again.' : `The copy to S3 failed: ${why}.`,
       step: backupRunning() && /back up now/i.test(advice) ? '' : advice};
   }
@@ -210,7 +212,7 @@ function restoreHTML(){
   const key = BK.data.runs.find(r => r.status === 'ok')?.master_key_id;
   return html`<section class="set-sec"><h2>Restore</h2><p class="mu bk-note">A backup is restored on the hub machine, with your recovery key${key ? html` (ID <span class="mono">${key}</span>)` : ''}. <a class="a-link" href="https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/restore.md" target="_blank" rel="noopener noreferrer">How to restore</a></p></section>`;
 }
-const BACKUP_PARTS = {'bk-tabs': () => settingsTabsHTML(), 'bk-head': backupHeadHTML, 'bk-say': backupStateHTML, 'bk-s3': backupCopyHTML, 'bk-archives': archivesHTML, 'bk-settings': backupFormHTML, 'bk-restore': restoreHTML};
+const BACKUP_PARTS = {'bk-tabs': () => settingsTabsHTML(), 'bk-head': backupHeadHTML, 'bk-say': backupStateHTML, 'bk-s3': backupCopyHTML, 'bk-archives': archivesHTML, 'bk-settings': backupFormHTML, 'bk-offsite': () => offsiteHTML(), 'bk-restore': restoreHTML};
 function backupsInsteadHTML(){
   if (!offers('backups')) return html`<div class="empty-page"><div class="empty-card"><h2>Only an admin can see backups</h2><p>Ask an admin of this hub to make or download one.</p></div></div>`;
   const error = STORE.state.screen?.error;
@@ -218,7 +220,11 @@ function backupsInsteadHTML(){
 }
 function backupHeadHTML(){
   const busy = backupRunning();
-  return html`<header class="set-head"><div class="set-title"><h1>Backups</h1>${unsavedHTML(Object.keys(BK.draft).some(f => !backupSame(f)))}</div><button class="ghost primary btn u-run" data-act="bkrun" aria-busy="${busy}"><span aria-hidden="${busy}">Back up now</span><span aria-hidden="${!busy}">Backing up…</span></button></header>`;
+  return html`<header class="set-head"><div class="set-title"><h1>Backups</h1>${unsavedHTML(Object.keys(BK.draft).some(f => !backupSame(f)) || s3Dirty())}</div><button class="ghost primary btn u-run" data-act="bkrun" aria-busy="${busy}"><span aria-hidden="${busy}">Back up now</span><span aria-hidden="${!busy}">Backing up…</span></button></header>`;
+}
+function paintBackupHead(){
+  const head = document.getElementById('bk-head'), next = backupHeadHTML();
+  if (BK.drawn.get(head) !== String(next)){ BK.drawn.set(head, String(next)); setHTML(head, next); }
 }
 function drawBackups(view){
   if (!offers('backups') || !BK.data) return setHTML(view, backupsInsteadHTML());
@@ -342,8 +348,7 @@ document.addEventListener('input', e => {
     syncReadOnly();
   }
   BK.drawn.set(document.getElementById('bk-settings'), String(backupFormHTML()));
-  const head = document.getElementById('bk-head'), next = backupHeadHTML();
-  if (BK.drawn.get(head) !== String(next)){ BK.drawn.set(head, String(next)); setHTML(head, next); }
+  paintBackupHead();
 });
 document.addEventListener('submit', e => {
   if (e.target.id !== 'bk-form') return;
