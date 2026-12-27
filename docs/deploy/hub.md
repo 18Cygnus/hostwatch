@@ -502,6 +502,7 @@ WRONG=https://hub.exmaple.net
 RIGHT=https://hub.example.net
 HUB=http://127.0.0.1:8080
 EMAIL=you@example.net
+{
 read -r -s -p 'Password: ' PASSWORD; echo
 printf '{"email":"%s","password":"%s"}' "$EMAIL" "$PASSWORD" |
   curl -sS -D headers -o login -H "Origin: $WRONG" -H 'Content-Type: application/json' -d @- "$HUB/api/v1/auth/login"
@@ -510,6 +511,7 @@ curl -sS -X PATCH -H "Origin: $WRONG" -H 'Content-Type: application/json' \
   -H "X-CSRF-Token: $(sed -n 's/.*"csrf_token":"\([^"]*\)".*/\1/p' login)" \
   -d "{\"public_url\":\"$RIGHT\"}" "$HUB/api/v1/hub/settings"
 rm headers login
+}
 ```
 
 The last command prints the new settings. A `"` or `\` in the password needs a backslash in front of it.

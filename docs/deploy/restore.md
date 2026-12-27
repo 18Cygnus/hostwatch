@@ -33,9 +33,11 @@ Now pick one:
 3. Put the recovery key in place. Run this, paste the key, press Enter:
 
    ```sh
+   {
    read -r -p 'Recovery key: ' KEY
    printf '%s\n' "$KEY" | sudo -u hostwatch sh -c 'umask 077; cat > /etc/hostwatch/master.key'
    unset KEY
+   }
    ```
 
 4. Copy the backup file to the machine. From the computer that holds it: `scp backup-FILE.tar.gz you@new-machine:`. Then, on the machine, restore it. Put its name in place of `backup-FILE.tar.gz`:
@@ -61,6 +63,7 @@ Now go to [Check it](#check-it).
 3. In that folder, put the recovery key in place. Run this, paste the key, press Enter:
 
    ```sh
+   {
    docker compose create hub
    read -r -p 'Recovery key: ' KEY
    (umask 077; printf '%s\n' "$KEY" > master.key)
@@ -68,6 +71,7 @@ Now go to [Check it](#check-it).
    sudo chown 65532:65532 master.key
    sudo docker compose cp -a master.key hub:/etc/hostwatch/master.key
    sudo rm master.key
+   }
    ```
 
 4. Copy the backup file into the same folder and restore it. Put its name in place of `backup-FILE.tar.gz`:
@@ -156,11 +160,13 @@ The restored hub has copying to S3 switched off. If the old hub is gone for good
 You need the key ID, the secret key, the address, the bucket, the folder and the region from your password manager, and the name of the file. List the names with any S3 tool, on any machine that reaches the storage, for example the AWS command line tool with Docker:
 
 ```sh
+{
 read -r -p 'Key ID: ' HOSTWATCH_S3_ACCESS_KEY
 read -r -s -p 'Secret key: ' HOSTWATCH_S3_SECRET_KEY; echo
 export HOSTWATCH_S3_ACCESS_KEY HOSTWATCH_S3_SECRET_KEY
 docker run --rm -e AWS_ACCESS_KEY_ID="$HOSTWATCH_S3_ACCESS_KEY" -e AWS_SECRET_ACCESS_KEY="$HOSTWATCH_S3_SECRET_KEY" \
   amazon/aws-cli --endpoint-url http://192.168.1.20:3900 --region garage s3 ls s3://hostwatch-backups/hub/
+}
 ```
 
 No copy is put on the machine this way, so leave out the line of step 5 that removes it: `sudo rm /var/lib/hostwatch/restore-me.tar.gz` with systemd, `rm restore/backup.tar.gz && rmdir restore` with Docker Compose. The archive you restore from stays in the bucket for good: the restored hub did not record it and never removes it, so delete it yourself once you are sure.
