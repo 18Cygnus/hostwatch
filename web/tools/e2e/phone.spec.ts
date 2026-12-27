@@ -46,7 +46,7 @@ async function open(browser: Browser, width: number, height = 844, touch = width
 
 async function close(page: Page) {
   await page.unrouteAll({ behavior: 'ignoreErrors' });
-  await close(page);
+  await page.context().close();
 }
 
 async function signIn(page: Page) {
