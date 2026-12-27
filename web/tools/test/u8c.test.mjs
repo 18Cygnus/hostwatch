@@ -802,3 +802,18 @@ test('FR_AUTH_07 U8c_1 an answer lost on the way says that the token may exist, 
   await until(() => row(a, 'ac-tokens', 'ghost'), 'listed');
   assert.equal(a.$('#tk-name').value, 'ghost');
 });
+
+test('FR_UI_04 U8c one failed read is said once on a page, above what was read last', async (t) => {
+  const a = await open(t, {}, USERS);
+  a.hub.routes['GET /api/v1/invites'] = () => problem(503, 'unavailable');
+  a.app.run("STORE.pull(['all'])");
+  await until(() => /This may be out of date/.test(a.app.view()), 'said');
+  assert.equal(a.app.view().match(/This may be out of date/g).length, 1);
+  assert.ok(a.$('#us-people .a-mrow'), 'what was read stays');
+  await a.app.go(ACCOUNT);
+  a.hub.routes['GET /api/v1/me/tokens'] = () => problem(503, 'unavailable');
+  a.hub.routes['GET /api/v1/me/sessions'] = () => problem(503, 'unavailable');
+  a.app.run("STORE.pull(['all'])");
+  await until(() => /The hub is busy/.test(a.app.view()), 'said on account');
+  assert.equal(a.app.view().match(/The hub is busy/g).length, 1);
+});

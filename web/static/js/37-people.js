@@ -39,8 +39,11 @@ const rowHTML = (name, about, state, action = '') => html`<div class="a-mrow pp-
 function listHTML(key, title, lead, body){
   const data = screenRows(key), error = STORE.state.screen?.error;
   return html`<section class="set-sec"><h2>${title}</h2><p class="mu bk-note">${lead}</p>
-    ${error ? html`<p class="warn-ink">${data ? 'This may be out of date. ' : ''}${error.message}</p>` : ''}
     ${data ? body(data) : error ? '' : html`<p class="mu a-none">Loading…</p>`}</section>`;
+}
+function readErrorHTML(key){
+  const error = STORE.state.screen?.error;
+  return error ? html`<p class="warn-ink">${screenRows(key) ? 'This may be out of date. ' : ''}${error.message}</p>` : '';
 }
 
 function paintPart(id, next){
@@ -59,7 +62,7 @@ function drawPeople(view, page){
 
 const nameShown = () => PP.name ?? myself().display_name;
 const nameDirty = () => PP.name !== null && PP.name !== myself()?.display_name;
-const accountHeadHTML = () => html`<header class="set-head"><div><div class="set-title"><h1>Account</h1>${unsavedHTML(nameDirty())}</div><p>Your sign-in on this hub.</p></div></header>`;
+const accountHeadHTML = () => html`<header class="set-head"><div><div class="set-title"><h1>Account</h1>${unsavedHTML(nameDirty())}</div><p>Your sign-in on this hub.</p></div></header>${readErrorHTML('account')}`;
 function profileHTML(){
   const user = myself();
   return html`<section class="set-sec"><div class="set-row"><div class="set-lbl"><b>${user.display_name}</b><span>Signed in as ${user.email}, ${user.role}.</span></div><button class="ghost btn" data-act="signout">Sign out</button></div>
@@ -95,7 +98,7 @@ function myTokensHTML(){
 }
 const ACCOUNT_PARTS = {'ac-tabs': () => settingsTabsHTML(), 'ac-head': accountHeadHTML, 'ac-who': profileHTML, 'ac-pass': passwordHTML, 'ac-sessions': sessionsHTML, 'ac-tokens': myTokensHTML};
 
-const usersHeadHTML = () => html`<header class="set-head"><div><div class="set-title"><h1>Users</h1>${unsavedHTML(formDirty(INVITE_FORM()))}</div><p>Who can sign in to this hub, and what they can do.</p></div></header>`;
+const usersHeadHTML = () => html`<header class="set-head"><div><div class="set-title"><h1>Users</h1>${unsavedHTML(formDirty(INVITE_FORM()))}</div><p>Who can sign in to this hub, and what they can do.</p></div></header>${readErrorHTML('users')}`;
 function peopleHTML(){
   return listHTML('users', 'People', 'An admin changes everything. A viewer looks and changes nothing.', ({users}) =>
     users.toSorted((a, b) => !!a.disabled_at - !!b.disabled_at || a.display_name.localeCompare(b.display_name)).map(u =>
