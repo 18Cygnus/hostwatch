@@ -158,7 +158,7 @@ func (e *Engine) Run(ctx context.Context) {
 	for tick := true; ctx.Err() == nil; {
 		e.round(ctx, tick)
 		if tick {
-			next = e.timers.After(tickEvery)
+			next = e.timers.After(e.untilNext())
 		}
 		select {
 		case <-ctx.Done():
@@ -168,6 +168,16 @@ func (e *Engine) Run(ctx context.Context) {
 			tick = false
 		}
 	}
+}
+
+func (e *Engine) untilNext() time.Duration {
+	next, now := tickEvery, e.timers.Elapsed()
+	for _, m := range e.pairs {
+		if m.pending && m.timed && m.due > now {
+			next = min(next, m.due-now)
+		}
+	}
+	return next
 }
 
 func (e *Engine) round(ctx context.Context, tick bool) {
@@ -260,7 +270,7 @@ func (e *Engine) Describe(ruleID string, s *readmodel.RuleStatus) {
 	for _, w := range c.pending {
 		out := readmodel.Waiting{SubjectName: w.name}
 		if w.timed {
-			at := now.Add(w.due - elapsed).Round(time.Second).UTC()
+			at := now.Add(w.due - elapsed).Truncate(time.Second).UTC()
 			out.AlertsAt = &at
 		}
 		s.Pending = append(s.Pending, out)
@@ -595,7 +605,9 @@ func (e *Engine) summed(r Rule) (pending []waiting, noData bool, silent []readmo
 		if judged[key.subject] {
 			name, id = called(m.name, key.mount), key.subject+key.mount
 		}
-		named[id] = readmodel.Silent{SubjectName: name, Reason: m.why}
+		if was, known := named[id]; !known || m.why < was.Reason {
+			named[id] = readmodel.Silent{SubjectName: name, Reason: m.why}
+		}
 	}
 	slices.SortFunc(pending, soonest)
 	silent = slices.SortedFunc(maps.Values(named), func(a, b readmodel.Silent) int { return cmp.Compare(a.SubjectName, b.SubjectName) })

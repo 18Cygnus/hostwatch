@@ -1,7 +1,9 @@
 package alert
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -151,6 +153,52 @@ func TestFR_ALERT_04_K2_APendingRuleNamesWhoAndWhenItAlerts(t *testing.T) {
 	}
 }
 
+func TestFR_ALERT_04_K2_TheAlertOpensAtTheTimeThatWasSaidNotAtTheNextTick(t *testing.T) {
+	w := newWorld(t)
+	w.only("cpu_busy")
+	w.exec("UPDATE alert_rules SET for_seconds = 60 WHERE id = ?", w.rule("cpu_busy"))
+	h := w.host("web-1")
+	h.cpu, h.every = 99, time.Minute
+	timers := &ticking{Fake: w.clock, after: make(chan struct{}, 64)}
+	w.engine = New(w.db, w.clock, timers, w.publish, slog.New(slog.DiscardHandler))
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		w.engine.Run(ctx)
+	}()
+	defer func() { cancel(); <-done }()
+	advance := func(d time.Duration) {
+		t.Helper()
+		w.clock.Advance(d)
+		select {
+		case <-timers.after:
+		case <-time.After(10 * time.Second):
+			t.Fatal("no tick at", w.clock.Elapsed())
+		}
+	}
+	advance(0)
+	w.clock.Advance(5 * time.Second)
+	w.engine.Poke(h.id, w.sample(h))
+	for range 1000 {
+		if len(w.waiting("cpu_busy")) == 2 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if got := w.waiting("cpu_busy"); !slices.Equal(got, []string{"pending", "web-1 1m5s"}) {
+		t.Fatal(got)
+	}
+	advance(10 * time.Second)
+	for range 3 {
+		advance(15 * time.Second)
+	}
+	advance(5 * time.Second)
+	if got := w.column("SELECT opened_at - ? FROM incidents", testkit.Epoch.Unix()); !slices.Equal(got, []string{"65"}) {
+		t.Error("promised after 65 s, opened after", got)
+	}
+}
+
 func TestFR_ALERT_04_K2_APendingDiskIsNamedWithItsMount(t *testing.T) {
 	oneGoroutine(t)
 	t.Parallel()
@@ -178,5 +226,31 @@ func TestFR_ALERT_07_K2_ACheckThatWaitsForItsServerPromisesNoTime(t *testing.T) 
 	w.wait(90 * time.Second)
 	if got := w.waiting("check_failing"); !slices.Equal(got, []string{"pending", "shop -"}) {
 		t.Error(got)
+	}
+}
+
+func TestFR_ALERT_05_K2_AServerWithTwoReasonsKeepsOne(t *testing.T) {
+	oneGoroutine(t)
+	t.Parallel()
+	w := newWorld(t)
+	w.only("disk_will_fill")
+	w.filling("web-1", 30, 0)
+	b := w.host("db-1")
+	b.up, b.extra["/data"] = true, 50
+	w.wait(time.Minute)
+	w.exec(`INSERT INTO incidents (id, rule_id, rule_name, rule_kind, urgency, severity, dedup_key, subject_type, host_id, title)
+		SELECT 'inc_01JFSEED000000000000000001', id, name, kind, urgency, 'crit', id || '|host:' || ? || '|mount:/data', 'host', ?, 'filling' FROM alert_rules WHERE id = ?`,
+		b.id, b.id, w.rule("disk_will_fill"))
+	delete(b.extra, "/data")
+	w.wait(time.Minute)
+	w.published()
+	for range 40 {
+		w.wait(15 * time.Second)
+		w.says("disk_will_fill", "ok ok [db-1 no_value]")
+	}
+	for _, event := range w.published() {
+		if strings.HasPrefix(event, "rule.state_changed") {
+			t.Error("nothing changed, and the screen is told to read again")
+		}
 	}
 }
