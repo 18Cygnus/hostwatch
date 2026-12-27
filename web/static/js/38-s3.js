@@ -115,7 +115,7 @@ async function saveS3(){
     if (BK.data) BK.data.settings = settings;
     for (const field in sent){
       if (OFF.draft[field] === sent[field]) delete OFF.draft[field];
-      else OFF.base[field] = settings[field] ?? '';
+      else OFF.base[field] = S3_TYPED_ONLY.includes(field) ? '' : settings[field] ?? '';
     }
     toast(body.s3_enabled === false ? 'Saved. Backups are no longer copied to S3.' : settings.s3_enabled && newest && (newest.s3_status !== 'ok' || S3_PLACE.some(f => f in body)) ? 'Saved. The newest backup is copied now.' : 'Saved');
     STORE.pull(['all']);

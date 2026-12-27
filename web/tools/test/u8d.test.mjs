@@ -688,3 +688,19 @@ test('FR_BACKUP_05 U8d_S9 only a save that makes the hub copy says that it copie
     assert.equal(/copied now/.test(a.toasts()), says, name);
   }
 });
+
+const submitS3 = (a) => a.$('#s3-form').dispatchEvent(new a.app.window.Event('submit', { bubbles: true, cancelable: true }));
+
+test('FR_BACKUP_01 U8d_S9 a key typed on while a save is on its way was not changed by anyone', async (t) => {
+  let answer;
+  const a = await s3(t, on);
+  const save = a.hub.routes['PATCH /api/v1/backups/settings'];
+  a.hub.routes['PATCH /api/v1/backups/settings'] = (init) => new Promise((resolve) => { answer = () => resolve(save(init)); });
+  a.put('s3_access_key', 'GKTESTNEW');
+  submitS3(a);
+  await until(() => answer, 'the save on its way');
+  a.put('s3_access_key', 'GKTESTNEW2');
+  answer();
+  await until(() => /Saved/.test(a.toasts()) && !a.held(), 'saved');
+  assert.doesNotMatch(a.text('#bk-offsite'), /changed meanwhile/);
+});
