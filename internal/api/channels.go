@@ -493,7 +493,7 @@ func (v channels) test(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if err := v.gate(ctx); err != nil {
+	if err := v.db.Hostwatch.Writer.Check(ctx); err != nil {
 		return err
 	}
 	if quota := v.tests.Take(id); !quota.OK {
@@ -505,7 +505,7 @@ func (v channels) test(w http.ResponseWriter, r *http.Request) error {
 	if stored.Wakes {
 		message.Urgency = "wake"
 	}
-	detached := context.WithoutCancel(ctx)
+	detached := v.db.Hostwatch.Writer.Unguarded(context.WithoutCancel(ctx))
 	sending, cancel := context.WithTimeout(detached, sendTimeout)
 	defer cancel()
 	started := v.clock.Now()

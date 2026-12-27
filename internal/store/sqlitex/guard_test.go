@@ -53,8 +53,14 @@ func TestFR_AUTH_08_S4_01_AGuardedContextIsCheckedInTheTransactionUntilOneCommit
 	answer = refused
 	seen("unguarded", write(w.Unguarded(ctx), nil), nil, 3, 2, 2)
 	seen("armed after a rollback", write(ctx, nil), refused, 4, 2, 3)
+	seen("asked and refused", w.Check(ctx), refused, 5, 2, 4)
 	answer = nil
-	seen("the change", write(ctx, nil), nil, 5, 3, 3)
+	seen("asked and allowed", w.Check(ctx), nil, 6, 2, 4)
 	answer = refused
-	seen("what follows from the change", write(context.WithoutCancel(ctx), nil), nil, 5, 4, 3)
+	seen("armed after it was asked", write(ctx, nil), refused, 7, 2, 5)
+	answer = nil
+	seen("the change", write(ctx, nil), nil, 8, 3, 5)
+	answer = refused
+	seen("what follows from the change", write(context.WithoutCancel(ctx), nil), nil, 8, 4, 5)
+	seen("asked after the change", w.Check(ctx), nil, 8, 4, 5)
 }

@@ -225,7 +225,7 @@ func (v backupsAPI) testTarget(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	if err := v.gate(ctx); err != nil {
+	if err := v.db.Hostwatch.Writer.Check(ctx); err != nil {
 		return err
 	}
 	if quota := v.tests.Take(body.Target); !quota.OK {
@@ -233,7 +233,7 @@ func (v backupsAPI) testTarget(w http.ResponseWriter, r *http.Request) error {
 		return refusal{Status: http.StatusTooManyRequests, Code: "rate_limited",
 			Detail: "This target was just tested several times. Wait before the next test."}
 	}
-	detached := context.WithoutCancel(ctx)
+	detached := v.db.Hostwatch.Writer.Unguarded(context.WithoutCancel(ctx))
 	started := v.clock.Now()
 	var steps []backup.Step
 	if body.Target == "s3" {

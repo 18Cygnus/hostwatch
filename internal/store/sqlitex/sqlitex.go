@@ -266,6 +266,22 @@ func (w *Writer) Do(ctx context.Context, fn func(*Tx) error) error {
 	if g == nil || g.spent.Load() {
 		return w.do(ctx, fn)
 	}
+	err := w.guarded(ctx, g, fn)
+	if err == nil {
+		g.spent.Store(true)
+	}
+	return err
+}
+
+func (w *Writer) Check(ctx context.Context) error {
+	g, _ := ctx.Value(guardKey{w}).(*guard)
+	if g == nil || g.spent.Load() {
+		return nil
+	}
+	return w.guarded(ctx, g, func(*Tx) error { return nil })
+}
+
+func (w *Writer) guarded(ctx context.Context, g *guard, fn func(*Tx) error) error {
 	var refusal error
 	err := w.do(ctx, func(tx *Tx) error {
 		if refusal = g.check(ctx, tx); refusal != nil {
@@ -273,11 +289,8 @@ func (w *Writer) Do(ctx context.Context, fn func(*Tx) error) error {
 		}
 		return fn(tx)
 	})
-	switch {
-	case refusal != nil:
+	if refusal != nil {
 		g.refused(refusal)
-	case err == nil:
-		g.spent.Store(true)
 	}
 	return err
 }
