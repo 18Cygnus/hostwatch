@@ -688,7 +688,7 @@ func wantMode(t *testing.T, path string, mode os.FileMode) {
 	}
 }
 
-func TestNFR_17_F2_13_FileModesUnderUmask022(t *testing.T) {
+func TestNFR_17_AC_SEC_20_F2_13_FileModesUnderUmask022(t *testing.T) {
 	old := syscall.Umask(0o022)
 	defer syscall.Umask(old)
 	dir := filepath.Join(t.TempDir(), "data")

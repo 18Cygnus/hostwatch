@@ -307,7 +307,7 @@ func TestAC_AGENT_22_RedirectIsNotFollowed(t *testing.T) {
 	}
 }
 
-func TestAC_AGENT_23_PlainHTTPNeedsTheFlag(t *testing.T) {
+func TestAC_AGENT_23_AC_SEC_18_PlainHTTPNeedsTheFlag(t *testing.T) {
 	for url, want := range map[string]bool{
 		"https://hub.example.net":        true,
 		"https://hub.example.net/watch/": true,

@@ -113,7 +113,7 @@ func TestFR_AUTH_04_3_OtherAddressesAndPairsStayOpen(t *testing.T) {
 	}
 }
 
-func TestFR_AUTH_04_3_S1_06_ThirtyFailuresLockTheAddress(t *testing.T) {
+func TestFR_AUTH_04_3_AC_SEC_01_S1_06_ThirtyFailuresLockTheAddress(t *testing.T) {
 	h := newHarness(t)
 	h.addUser(t, "ada@example.test", "admin", password)
 	for i := range 30 {

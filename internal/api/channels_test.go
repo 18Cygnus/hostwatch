@@ -938,7 +938,7 @@ func TestFR_NOTIF_01_AChannelChangeNeverWaitsForAReaderWhileItHoldsTheWriter(t *
 	<-done
 }
 
-func TestAC_SEC_06_22_L5_2_NoSecretLeavesTheHub(t *testing.T) {
+func TestAC_SEC_06_AC_SEC_22_L5_2_NoSecretLeavesTheHub(t *testing.T) {
 	w := newChannelWorld(t, testkit.Guard())
 	secretValues := []string{"SECRETTOPICVALUE", "tk_SECRETTOKENVALUE", "SECRETNEWTOPIC", "tk_SECRETSECONDVALUE", "body-from-the-receiver"}
 	created := w.ntfy(t, "phone", `,"topic":"SECRETTOPICVALUE","access_token":"tk_SECRETTOKENVALUE"`, `["wake"]`)

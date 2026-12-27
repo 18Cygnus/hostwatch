@@ -42,7 +42,7 @@ func TestFR_AUTH_01_2_UnknownWrongAndDisabledFailTheSameWay(t *testing.T) {
 	}
 }
 
-func TestFR_AUTH_01_2_S1_07_TimingDoesNotRevealTheAccount(t *testing.T) {
+func TestFR_AUTH_01_2_AC_SEC_01_S1_07_TimingDoesNotRevealTheAccount(t *testing.T) {
 	h := newHarness(t)
 	h.addUser(t, "ada@example.test", "admin", password)
 	u := h.addUser(t, "bob@example.test", "viewer", password)

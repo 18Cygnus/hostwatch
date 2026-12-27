@@ -22,7 +22,7 @@ func (h *hub) groups() {
 	h.exec(h.db.Hostwatch, "INSERT INTO tags (id, name) VALUES (?, 'web')", tagWeb)
 }
 
-func TestAC_AGENT_01_FR_AGENT_02_EnrollStoresOnlyTheHashAndTheTokenDefaults(t *testing.T) {
+func TestAC_AGENT_01_FR_AGENT_02_AC_SEC_13_EnrollStoresOnlyTheHashAndTheTokenDefaults(t *testing.T) {
 	h := newHub(t)
 	h.groups()
 	token := h.token(tokenOptions{group: production, tags: `["` + tagWeb + `", "tag_01JFDGONEGONEGONEGONEGONE00"]`})

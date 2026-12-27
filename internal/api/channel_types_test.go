@@ -248,7 +248,7 @@ func TestFR_NOTIF_10_1_AC_SEC_09_AC_API_21_ForbiddenWebhookAddressesAreRefused(t
 	w.new(t, `{"name":"lan","type":"webhook","config":{"url":"http://10.0.0.5/x"}}`)
 }
 
-func TestAC_SEC_06_22_L5_2_NoTelegramOrWebhookSecretLeavesTheHub(t *testing.T) {
+func TestAC_SEC_06_AC_SEC_22_L5_2_NoTelegramOrWebhookSecretLeavesTheHub(t *testing.T) {
 	w := newTypesWorld(t)
 	secretValues := []string{"SECRETBOTTOKEN", "SECRETPATHVALUE", "SECRETHEADERVALUE", "body-from-the-receiver"}
 	tg := w.new(t, `{"name":"tg","type":"telegram","config":{"bot_token":"123456:SECRETBOTTOKEN","chat_id":"1"}}`)
