@@ -230,18 +230,19 @@ While the line is down nothing can reach you from the hub. The heartbeat is the 
 
 From 0.1.0-alpha.4 on.
 
-A home router that stays up while the line is down would make every website and server outside your home look dead. So before the hub reports one, it asks whether it still has internet: it opens a connection to addresses you already gave it, the heartbeat first, then your notification channels, then other check targets. It sends nothing over them. One answer is enough, and the alert goes out as always. The silence of an address proves nothing when it was already failing before the trouble started, when it is on the same machine as what did not answer, or when a name that could not be looked up is of the same domain.
+A home router that stays up while the line is down would make every website and server outside your home look dead. So before the hub reports one, it asks whether it still has internet: it opens a connection to addresses you already gave it, the heartbeat first, then your notification channels, then other check targets. It sends nothing over them. One answer is enough, and the alert goes out as always. A check of an outside address, a heartbeat or a channel that answered since the trouble started counts as that answer. The silence of an address proves nothing when it was already failing before the trouble started, when it is on the same machine as what did not answer, or when a name that could not be looked up is of the same domain.
 
 When none answers, the hub has no internet. Until one does:
 
 - checks of outside addresses are not judged: no result is stored, their state and uptime stay, and no alert is opened;
 - servers that report from a public or Tailscale address are not reported as offline. Their silence counts only the time the hub had internet since their last report, and when the line dropped in that time they get 2 minutes on top of the rule, so that a healthy agent has a few chances to connect again;
 - checks and servers on your home network are judged as always, and reach you through a channel on that network;
+- the host list shows such a server as not judged since that time, and not as down, unless it already has an alert;
 - the page shows a banner with the time it started, and the event list gets one line when it starts and one when it ends.
 
-Once the internet has stayed for 2 minutes, an outage of 3 minutes or more gets one message with its start, end and length, for today: it does not ring at night and joins the morning digest in quiet hours. Drops are added up, and there is at most one such message in half an hour. What really died during the outage gets its own alert afterwards.
+Once the internet has stayed for 2 minutes, an outage of 3 minutes or more gets one message with its start, end and length, counted from the last answer the hub had from outside when that was less than 2 minutes before it noticed, for today: it does not ring at night and joins the morning digest in quiet hours. Drops are added up, and there is at most one such message in half an hour. What really died during the outage gets its own alert afterwards. A server that died then is told about 5 minutes after the internet returns, because a healthy agent gets the 3 minutes of the rule and 2 more to connect again. Messages that were waiting for a retry are tried once as soon as the internet returns, without using up a retry.
 
-The hub only guesses when it has a witness to ask: a heartbeat URL or a notification channel with a public address that has answered before. Without one it judges as before. A channel on your own network does not count.
+The hub only guesses when it has a witness to ask: a heartbeat URL or a notification channel with a public address that has answered before. Without one it judges as before, also a Tailscale server when the hub has no network route. A channel on your own network does not count.
 
 Its limits:
 
