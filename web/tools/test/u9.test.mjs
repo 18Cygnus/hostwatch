@@ -602,3 +602,8 @@ test('FR_UI_09 U9_B13 the arrows go on from the same moment after the chart is d
   a.key('ArrowRight');
   assert.match(a.text('.tip[data-open]'), /CPU 80%/);
 });
+
+test('FR_UI_07 U9_B2 the words for signing out lead to Account', async (t) => {
+  const a = await open(t);
+  for (const query of ['sign out', 'logout', 'log out']) assert.equal((await a.found(query))[0], 'Settings: Account', query);
+});
