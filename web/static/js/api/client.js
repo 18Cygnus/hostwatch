@@ -41,6 +41,8 @@ function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
   let changes = 0, settled = 0;
   /** @type {Promise<unknown>} */
   let change = Promise.resolve();
+  /** @type {Map<string, {tag: string, text: string}>} */
+  let tagged = new Map();
 
   /** @param {string} url @param {RequestInit} [init] */
   async function send(url, init) {
@@ -58,6 +60,7 @@ function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
   }
 
   const expire = () => {
+    tagged = new Map();
     if (signedOut) return;
     signedOut = true;
     onUnauthenticated();
@@ -72,6 +75,8 @@ function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
     const headers = {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (method !== 'GET' && csrf) headers['X-CSRF-Token'] = csrf;
+    const kept = tagged, known = method === 'GET' ? kept.get(path) : undefined;
+    if (known) headers['If-None-Match'] = known.tag;
     let response, text = '';
     try {
       response = await send('/api/v1' + path, {method, headers, signal: abort.signal, body: body === undefined ? undefined : JSON.stringify(body)});
@@ -84,11 +89,14 @@ function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
     } finally {
       clearTimeout(timer);
     }
-    const json = parseJSON(text);
     const {status} = response;
+    if (known && status === 304) return parseJSON(known.text);
+    const json = parseJSON(text);
     if (response.ok) {
       if (status === 204) return null;
       if (json === undefined) throw new ApiError('bad_response', `The hub did not answer properly (HTTP ${status}).`, {status});
+      const tag = method === 'GET' && response.headers.get('ETag');
+      if (tag) kept.set(path, {tag, text});
       return json;
     }
     const problem = /** @type {Partial<Problem>} */ (json?.request_id ? json : {});

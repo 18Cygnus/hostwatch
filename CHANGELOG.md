@@ -3,6 +3,9 @@
 ## Unreleased
 
 - **A runbook command no longer covers Acknowledge and Mute.** On a phone held sideways, a tap on those buttons could copy a command of the incident instead.
+- **API answers are not stored by the browser.** Every answer of the API, errors included, says `Cache-Control: no-store`, and the page asks for the server list with its `ETag` itself, so an unchanged list is still answered with `304`. Answers also carry `Referrer-Policy` and `Cross-Origin-Resource-Policy`, and with an `https` public URL `Cross-Origin-Opener-Policy`, each `same-origin`.
+- **A limit on connections per address.** One address, or one IPv6 `/64`, can have 256 connections to the hub at once; a proxy listed in `trusted_proxies` has no limit of its own. All connections together stay below the open file limit of the hub, at most 1024. A connection over a limit is closed, and the log says so at most once a minute. An idle connection is closed after 75 seconds instead of 120.
+- **Sign-in, setup and invitation requests take at most 16 KiB.** A larger one is answered with `413`. Signed-in requests take up to 256 KiB as before.
 - **Several tabs.** On a quick connection a page no longer reads everything twice when it opens. The list of checks reads all its 90-day bars at once, and an account may now read 200 times in one go (still 10 a second after that), so five open tabs no longer run into "Too many requests".
 - **The detail of a check or a rule slides on a phone** also when new data arrives at that moment. It used to jump.
 - **Small fixes on checks.** The median of the last 24 hours is the same number on the strip and above the chart of a check, the time a check was paused no longer counts in how long it has been down, and a check added elsewhere shows on the page of its server without a wait.

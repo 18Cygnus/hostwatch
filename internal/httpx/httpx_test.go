@@ -93,8 +93,35 @@ func TestAC_SEC_18_NFR_15_H1_06_SecurityHeaders(t *testing.T) {
 	} {
 		h, _ := wrap(ok, publicURL)
 		got := serve(h, httptest.NewRequest("GET", "/", nil)).Header()
-		if got.Get("Content-Security-Policy") != wantCSP || got.Get("X-Content-Type-Options") != "nosniff" || got.Get("Strict-Transport-Security") != hsts {
+		opener := ""
+		if hsts != "" {
+			opener = "same-origin"
+		}
+		if got.Get("Content-Security-Policy") != wantCSP || got.Get("X-Content-Type-Options") != "nosniff" || got.Get("Strict-Transport-Security") != hsts || got.Get("Cross-Origin-Opener-Policy") != opener {
 			t.Errorf("public_url %q: headers %v", publicURL, got)
+		}
+	}
+}
+
+func TestAC_SEC_18_NFR_15_R2A_8_EveryAnswerIsKeptToThisOriginAndNotStored(t *testing.T) {
+	for name, next := range map[string]http.HandlerFunc{
+		"answer": ok,
+		"problem": func(w http.ResponseWriter, r *http.Request) {
+			WriteProblem(w, r, Problem{Status: 401, Code: "unauthenticated"})
+		},
+		"panic":        func(http.ResponseWriter, *http.Request) { panic("boom") },
+		"not modified": func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotModified) },
+	} {
+		h, _ := wrap(next, "")
+		got := serve(h, httptest.NewRequest("GET", "/api/v1/me", nil)).Result().Header
+		for header, want := range map[string]string{
+			"Cache-Control":                "no-store",
+			"Referrer-Policy":              "same-origin",
+			"Cross-Origin-Resource-Policy": "same-origin",
+		} {
+			if got.Get(header) != want {
+				t.Errorf("%s: %s is %q, want %q", name, header, got.Get(header), want)
+			}
 		}
 	}
 }
