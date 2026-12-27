@@ -287,6 +287,8 @@ func (u *Uplink) learn(ctx context.Context) {
 			if fresh, err := u.resolve(w.Host); err == nil && len(fresh) > 0 {
 				slices.SortFunc(fresh, netip.Addr.Compare)
 				ips = fresh
+			} else if ips == nil && !w.Primary {
+				ips = []netip.Addr{}
 			}
 		}
 		if ips != nil {

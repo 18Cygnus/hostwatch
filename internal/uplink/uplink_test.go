@@ -666,3 +666,23 @@ func TestFR_CHECK_12_ARY110_R8_ALocalNameWithoutDNSIsJudged(t *testing.T) {
 		}
 	})
 }
+
+func TestFR_CHECK_12_ARY110_R9_ANameThatIsGoneIsLookedUpOnceAnHour(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		n, was := 0, r.Lookup
+		r.Lookup = func(ctx context.Context, h string) ([]netip.Addr, error) {
+			if h == "gone.test" {
+				n++
+			}
+			return was(ctx, h)
+		}
+		r.wire.witnesses = append(r.wire.witnesses, Witness{"gone.test", "80", false})
+		for range 360 {
+			r.tick(t.Context())
+			time.Sleep(tickEvery)
+		}
+		if n != 1 {
+			t.Errorf("%d lookups in a healthy hour", n)
+		}
+	})
+}
