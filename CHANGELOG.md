@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Several tabs.** A page no longer reads anything twice when it opens or reconnects, the list of checks reads all its 90-day bars at once, and an account may now read 200 times in one go (still 10 a second after that), so five open tabs no longer run into "Too many requests".
+- **Small fixes on checks.** The median of the last 24 hours is the same number on the strip and above the chart of a check, the time a check was paused no longer counts in how long it has been down, and a check added elsewhere shows on the page of its server without a wait.
 - **Accounts have a screen.** Under **Settings**, **Account** changes your name and password, lists where you are signed in and makes API tokens. Admins also get **Users**: invite people, make somebody admin or viewer, disable and enable accounts, sign them out, and revoke invites and tokens. What takes access away is said before you press the button.
 - **A Telegram channel can send to one topic** of a group with topics. **Topic ID** is optional, and pasting the link of a message into **Chat ID** fills in both. A topic that does not exist, a bot that is not in the group and a bot that may not send there are said in words. Channels without a topic send as before.
 - **Backups work with a relative `--data-dir`.** Every backup of a hub started with a data folder such as `--data-dir data` failed. `--data-dir` and `--config-dir` are now read from the folder the command starts in and kept as full paths.

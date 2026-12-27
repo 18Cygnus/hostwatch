@@ -256,7 +256,7 @@ func (v checksAPI) update(w http.ResponseWriter, r *http.Request) error {
 		}
 		if pause := in.Paused.value; pause != nil && !*pause {
 			if c.PausedAt != nil {
-				pausedAt, resumedAt = *c.PausedAt, max(*c.PausedAt, now.Unix())
+				pausedAt, resumedAt = *c.PausedAt, now.Unix()
 			}
 			c.PausedAt = nil
 		} else if pause != nil && c.PausedAt == nil {
