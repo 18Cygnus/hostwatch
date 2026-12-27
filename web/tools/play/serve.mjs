@@ -19,8 +19,7 @@ function fileOf(pathname, old) {
   if (pathname === '/lama.html') return old;
   const tool = /^\/tools\/((?:play|test)\/[\w-]+\.(?:mjs|css))$/.exec(pathname)?.[1];
   if (tool) return path.join(web, 'tools', tool);
-  const file = path.join(web, 'static', pathname);
-  return file.startsWith(path.join(web, 'static') + path.sep) ? file : null;
+  return path.join(web, 'static', pathname);
 }
 
 export function serve({ port = 5173, old = path.join(web, 'app.html') } = {}) {
@@ -32,7 +31,7 @@ export function serve({ port = 5173, old = path.join(web, 'app.html') } = {}) {
       const extension = path.extname(pathname);
       if (pathname === '/app.html' || pathname === '/index.html' || !extension) return send(200, TYPES['.html'], await page());
       const file = fileOf(pathname, old);
-      const body = file && await readFile(file).catch(() => null);
+      const body = await readFile(file).catch(() => null);
       return body ? send(200, TYPES[extension] ?? 'application/octet-stream', body) : send(404, TYPES['.txt'], 'Not found\n');
     } catch (error) {
       console.error(error);

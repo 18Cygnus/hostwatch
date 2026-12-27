@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { request } from 'node:http';
 import path from 'node:path';
 import { bundle, read } from '../bundle.mjs';
 import { attach, build, createClock, readAddress, resume, wire } from '../play/panel.mjs';
@@ -120,6 +121,7 @@ test('FR_SETUP_06 ARY106 the whole first run works by hand, from the setup code 
   await press(a, '#ch-save');
   await press(a, '#ch-test');
   await reaches(a, 'alert');
+  assert.equal(a.hub.onboarding.channel_tested, true);
   await press(a, '#ch-done');
   await until(() => a.hub.incidents.length === 1, 'the alert arrives', 9000);
   await a.app.go('#/incidents');
@@ -226,6 +228,21 @@ test('AC ARY106 after an invite state is accepted the reload lands on the hub as
   fill(a, '#g-password', 'correct horse battery');
   await press(a, '.gate [type=submit]');
   await until(() => a.window.sessionStorage.getItem('hw-play-at')?.includes('step=done'), 'where the reload will go');
+  assert.equal(a.hub.role, 'viewer');
+});
+
+test('AC ARY106 the fake hub does what the screens ask: events of one host, a verified backup, a command that runs out', async (t) => {
+  const a = await play(t, '?state=backups.healthy', '#/settings/backups');
+  const events = async (query) => (await (await a.hub.fetch(`/api/v1/events${query}`)).json()).items.map((e) => e.host?.name);
+  assert.deepEqual(await events('?host_id=hst_db-1'), ['db-1']);
+  assert.ok((await events('')).length > 1);
+  await press(a, '[data-act=bkverify]');
+  await until(() => a.hub.runs[0].verified_at, 'the verification');
+
+  const b = await play(t, '?state=addhost.waiting', '#/overview');
+  choose(b, 'jump', 1);
+  choose(b, 'jump', 1);
+  await b.shows(/This command expired at/);
 });
 
 test('AC ARY106 a time of day that has not come yet today is yesterday', (t) => {
@@ -316,7 +333,9 @@ test('AC ARY106 make play serves the app of this checkout and the old prototype'
   assert.deepEqual(await get('/lama.html'), [200, read('app.html')]);
   assert.equal((await get('/tools/play/play.mjs'))[0], 200);
   assert.equal((await get('/tools/test/fakehub.mjs'))[0], 200);
-  for (const path of ['/tools/node_modules/jsdom/package.json', '/tools/package.json', '/tools/bundle.mjs', '/js/%2e%2e%2fembed.go', '/%2e%2e%2f%2e%2e%2fgo.mod', '/missing.js']) assert.equal((await get(path))[0], 404, path);
+  for (const path of ['/tools/node_modules/jsdom/package.json', '/tools/package.json', '/tools/bundle.mjs', '/missing.js']) assert.equal((await get(path))[0], 404, path);
+  const raw = (path) => new Promise((resolve) => request({ host: '127.0.0.1', port: server.address().port, path }, (response) => resolve(response.resume().statusCode)).end());
+  for (const path of ['/../embed.go', '/js/../../embed.go', '/%2e%2e/%2e%2e/go.mod', '/js/..%2f..%2fembed.go', '/..\\embed.go']) assert.equal(await raw(path), 404, path);
 });
 
 test('AC ARY106 the files the browser loads import nothing that only Node has', () => {
