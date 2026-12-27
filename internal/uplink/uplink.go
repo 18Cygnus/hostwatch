@@ -29,7 +29,7 @@ const (
 	writeWait  = 5 * time.Second
 	doubtAfter = 2 * time.Minute
 	remembered = 24 * time.Hour
-	proofAge   = 2 * time.Minute
+	proofAge   = 15 * time.Minute
 	proofSlack = time.Minute
 	most       = 8
 )
