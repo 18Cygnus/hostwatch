@@ -286,11 +286,12 @@ CREATE TABLE check_state (
 -- Alert events are also in hostwatch.db (incident_events); they are repeated
 -- here as one line each so a single indexed query returns a time-ordered stream.
 -- Retention: hub_settings.retention_events_days (default 7 d).
-CREATE TABLE hub_events (
+CREATE TABLE "hub_events" (
   id          INTEGER PRIMARY KEY,
   ts          INTEGER NOT NULL DEFAULT (unixepoch()),
   kind        TEXT    NOT NULL CHECK (kind IN
-              ('host_enrolled', 'host_online', 'host_offline', 'check_state', 'incident_opened', 'incident_resolved')),
+              ('host_enrolled', 'host_online', 'host_offline', 'check_state', 'incident_opened', 'incident_resolved',
+               'hub_offline', 'hub_online')),
   level       TEXT    NOT NULL DEFAULT 'info' CHECK (level IN ('info', 'warn', 'crit', 'ok')),
   host_id     TEXT,
   check_id    TEXT,

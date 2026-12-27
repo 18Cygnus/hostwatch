@@ -899,7 +899,7 @@ func restoreBesideOlder(t *testing.T, more []string) {
 		return tx.QueryRow(`SELECT (SELECT max(version) FROM schema_migrations), count(*), (SELECT used_pct FROM host_disks_1m)
 			FROM pragma_table_info('check_state') WHERE name = 'tls_not_after'`).Scan(&version, &column, &pct)
 	}))
-	if version != 3 || column != 1 || pct != 85.5 {
+	if version != 4 || column != 1 || pct != 85.5 {
 		t.Fatal(version, column, pct)
 	}
 }

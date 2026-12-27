@@ -168,11 +168,12 @@ CREATE TABLE host_samples (
   PRIMARY KEY (host_id, ts)
 ) STRICT, WITHOUT ROWID
 == table hub_events
-CREATE TABLE hub_events (
+CREATE TABLE "hub_events" (
   id          INTEGER PRIMARY KEY,
   ts          INTEGER NOT NULL DEFAULT (unixepoch()),
   kind        TEXT    NOT NULL CHECK (kind IN
-              ('host_enrolled', 'host_online', 'host_offline', 'check_state', 'incident_opened', 'incident_resolved')),
+              ('host_enrolled', 'host_online', 'host_offline', 'check_state', 'incident_opened', 'incident_resolved',
+               'hub_offline', 'hub_online')),
   level       TEXT    NOT NULL DEFAULT 'info' CHECK (level IN ('info', 'warn', 'crit', 'ok')),
   host_id     TEXT,
   check_id    TEXT,
