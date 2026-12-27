@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"os"
 	"testing"
 	"time"
 
@@ -49,6 +50,22 @@ func TestFR_USER_03_S4_01_AnAdminWhoLostTheRightRunsNoCheck(t *testing.T) {
 	rec := w.run(t, c.ID)
 	if rec.Code != 403 || code(rec) != "forbidden" || w.probes != before {
 		t.Fatal(rec.Code, rec.Body, w.probes)
+	}
+}
+
+func TestFR_USER_03_S4_01_AnAdminWhoLostTheRightClaimsNoBackupFolder(t *testing.T) {
+	w := newBackupWorld(t)
+	w.addUser(t, "root@example.test", "admin")
+	log := slog.New(slog.DiscardHandler)
+	handlers := AccountHandlers(w.auth, w.clock, log)
+	maps.Copy(handlers, BackupHandlers(w.db, w.backups, w.key, testkit.Guard(), w.config, func(string) (string, bool) { return "", false },
+		func(string, any) {}, w.clock, log))
+	meanwhileIn(handlers, "updateBackupSettings", func() { w.exec(t, demoteAda) })
+	w.handler = w.serve(log, handlers)
+	dir := t.TempDir()
+	rec := w.call(t, "/api/v1/backups/settings", request{method: "PATCH", url: "/api/v1/backups/settings", body: `{"local_dir":"` + dir + `"}`, as: w.admin})
+	if left, err := os.ReadDir(dir); err != nil || rec.Code != 403 || code(rec) != "forbidden" || len(left) != 0 {
+		t.Fatal(rec.Code, rec.Body, left, err)
 	}
 }
 

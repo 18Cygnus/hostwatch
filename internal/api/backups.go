@@ -329,6 +329,9 @@ func (v backupsAPI) updateSettings(w http.ResponseWriter, r *http.Request) error
 	}
 	var bad invalid
 	if dir, ok := columns["local_dir"].(string); ok {
+		if err := v.db.Hostwatch.Writer.Check(r.Context()); err != nil {
+			return err
+		}
 		problem := v.backups.CheckFolder(r.Context(), dir, v.configDir, v.lookup)
 		bad.require(problem == "", "local_dir", "invalid_format", problem)
 	}
