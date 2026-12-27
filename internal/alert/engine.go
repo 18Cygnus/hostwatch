@@ -141,6 +141,8 @@ type Engine struct {
 	eval                      uint64
 	hosts                     map[string]hostMemory
 	pairs                     map[pairKey]pair
+	rules                     []Rule
+	rulesAt                   uint64
 	failures                  clock.Tally
 	faults                    atomic.Uint64
 }
@@ -339,6 +341,9 @@ type pass struct {
 	rules   []Rule
 	view    readmodel.EngineView
 	covered map[string]string
+
+	byKey, offline map[string][]*readmodel.EngineIncident
+	mounts         map[string][]string
 }
 
 func (p *pass) includes(hostID string, check bool) bool {
@@ -446,18 +451,37 @@ func (e *Engine) read(p *pass) error {
 			uptimes[id] = *up
 		}
 	}
+	committed := e.db.Hostwatch.Writer.Commits() + 1
 	err := e.db.Hostwatch.Reader.Do(p.ctx, func(tx *sqlitex.Tx) (err error) {
-		if p.rules, err = Rules(p.ctx, tx, ""); err != nil {
-			return err
+		if p.rules = e.rules; e.rulesAt != committed {
+			if p.rules, err = Rules(p.ctx, tx, ""); err != nil {
+				return err
+			}
+			e.rules, e.rulesAt = p.rules, committed
 		}
 		p.view, err = readmodel.ReadEngine(p.ctx, tx, p.wall, uptimes)
 		return err
 	})
+	p.index()
 	p.zone = zoneOf(p.view.Timezone)
 	for i := range p.view.Hosts {
 		p.view.Hosts[i].Latest = latest[p.view.Hosts[i].ID]
 	}
 	return err
+}
+
+func (p *pass) index() {
+	p.byKey, p.offline, p.mounts = map[string][]*readmodel.EngineIncident{}, map[string][]*readmodel.EngineIncident{}, map[string][]string{}
+	for i := range p.view.Incidents {
+		o := &p.view.Incidents[i]
+		p.byKey[o.Key] = append(p.byKey[o.Key], o)
+		if o.Kind == string(HostOffline) && o.HostID != "" {
+			p.offline[o.HostID] = append(p.offline[o.HostID], o)
+		}
+		if whole, mount, found := strings.Cut(o.Key, mountKey); found {
+			p.mounts[whole] = append(p.mounts[whole], mount)
+		}
+	}
 }
 
 func reading(s *proto.Sample) *readmodel.Latest {
@@ -559,11 +583,14 @@ func (e *Engine) forget(p *pass) {
 }
 
 func (e *Engine) report(p *pass) error {
-	next := map[string]condition{}
+	next, judged := map[string]condition{}, map[string][]pairKey{}
+	for key := range e.pairs {
+		judged[key.rule] = append(judged[key.rule], key)
+	}
 	for _, r := range p.rules {
 		c := condition{off: !r.Enabled, muted: p.view.MutedRules[r.ID]}
 		if r.Enabled && r.Params != nil {
-			c.pending, c.noData, c.silent = e.summed(r)
+			c.pending, c.noData, c.silent = e.summed(r, judged[r.ID])
 		}
 		next[r.ID] = c
 	}
@@ -605,19 +632,16 @@ func (e *Engine) report(p *pass) error {
 	return nil
 }
 
-func (e *Engine) summed(r Rule) (pending []waiting, noData bool, silent []readmodel.Silent) {
+func (e *Engine) summed(r Rule, keys []pairKey) (pending []waiting, noData bool, silent []readmodel.Silent) {
 	judged, any := map[string]bool{}, false
-	for key, m := range e.pairs {
-		if key.rule == r.ID {
-			judged[key.subject] = judged[key.subject] || !m.noData
-			any = any || !m.noData
-		}
+	for _, key := range keys {
+		heard := !e.pairs[key].noData
+		judged[key.subject] = judged[key.subject] || heard
+		any = any || heard
 	}
 	named := map[string]readmodel.Silent{}
-	for key, m := range e.pairs {
-		if key.rule != r.ID {
-			continue
-		}
+	for _, key := range keys {
+		m := e.pairs[key]
 		if m.pending {
 			w := waiting{name: called(m.name, key.mount), timed: m.timed}
 			if m.timed {

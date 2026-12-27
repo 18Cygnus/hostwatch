@@ -44,3 +44,40 @@ func TestNFR_07_L2_07_Timing_AnEvaluationOfThirtyHostsAndFiftyChecksStaysUnderTw
 		}
 	}
 }
+
+func TestNFR_02_K3_01_Timing_TwoHundredRulesOnThirtyHostsAreEvaluatedInMilliseconds(t *testing.T) {
+	w := newWorld(t)
+	w.only()
+	for range 200 {
+		w.newRule("metric_threshold", "today", `{"metric":"cpu","op":"gt","threshold":90,"recover_for_seconds":0}`, 0)
+	}
+	for i := range 30 {
+		w.host(fmt.Sprintf("h%02d", i)).up = true
+	}
+	w.wait(2 * 60e9)
+	measure := func(state string, most float64) {
+		for name, tick := range map[string]bool{"tick": true, "poke": false} {
+			var took []float64
+			for range 40 {
+				w.engine.Poke(w.hosts["h29"].id, w.reading(w.hosts["h29"]))
+				since := clock.Stopwatch()
+				if err := w.engine.Evaluate(context.Background(), tick); err != nil {
+					t.Fatal(err)
+				}
+				took = append(took, since().Seconds()*1000)
+			}
+			slices.Sort(took)
+			t.Logf("%s, %s: median %.2f ms, p95 %.2f ms, with %s incidents", state, name, took[20], took[38],
+				w.column("SELECT count(*) FROM incidents")[0])
+			if took[20] > most {
+				t.Errorf("%s, %s: median %.2f ms, above %.0f ms", state, name, took[20], most)
+			}
+		}
+	}
+	measure("calm", 30)
+	for i := range 10 {
+		w.host(fmt.Sprintf("h%02d", i)).cpu = 99
+	}
+	w.wait(2 * 60e9)
+	measure("2000 alerts open", 100)
+}

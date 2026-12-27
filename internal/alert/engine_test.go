@@ -195,6 +195,27 @@ func escalation(w *world) (first, second string) {
 	return first, second
 }
 
+func TestFR_ALERT_13_K3_01_AChangeInHostwatchDBIsJudgedAtTheNextEvaluation(t *testing.T) {
+	w := newWorld(t)
+	w.only("backup_stale")
+	added := w.newRule("metric_threshold", "today", `{"metric":"cpu","op":"gt","threshold":90,"recover_for_seconds":0}`, 0)
+	for _, line := range []string{"up h1", "cpu h1 80", "backup 10h", "wait 2m"} {
+		w.step(line, true)
+	}
+	count := func(rule string) string {
+		return w.column("SELECT count(*) FROM incidents WHERE rule_id = ?", rule)[0]
+	}
+	if count(added) != "0" || count(w.rule("backup_stale")) != "0" {
+		t.Fatal("alerts before any change", w.summary())
+	}
+	w.exec("UPDATE alert_rules SET params_json = json_set(params_json, '$.threshold', 70) WHERE id = ?", added)
+	w.exec("UPDATE backup_settings SET stale_after_hours = 2")
+	w.wait(15 * time.Second)
+	if count(added) != "1" || count(w.rule("backup_stale")) != "1" {
+		t.Fatal("the changes are not used", w.summary())
+	}
+}
+
 func TestFR_ALERT_07_L2_TwoOfflineRulesDoNotHoldEachOtherAndTheOldestTakesWhatItHolds(t *testing.T) {
 	w := newWorld(t)
 	first, second := escalation(w)
