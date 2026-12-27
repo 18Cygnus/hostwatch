@@ -938,7 +938,24 @@ func TestFR_NOTIF_01_AChannelChangeNeverWaitsForAReaderWhileItHoldsTheWriter(t *
 	<-done
 }
 
-func TestAC_SEC_06_22_L5_2_NoSecretLeavesTheHub(t *testing.T) {
+func TestAC_SEC_08_AForgedHostChangesNeitherTheLinkInAMessageNorTheOriginCheck(t *testing.T) {
+	w := newChannelWorld(t, testkit.Guard())
+	id := w.ntfy(t, "phone", `,"topic":"TESTTOPIC"`, `["wake"]`).ID
+	for origin, want := range map[string]int{hubURL: 200, "https://evil.example": 403} {
+		w.clock.Advance(time.Minute)
+		rec := w.call(t, "/api/v1/channels/{channel_id}/test", request{method: "POST", url: "/api/v1/channels/" + id + "/test", as: w.admin,
+			header: map[string]string{"Origin": origin, "Host": "evil.example", "X-Forwarded-Host": "evil.example", "X-Forwarded-Proto": "https"}})
+		if rec.Code != want {
+			t.Error(origin, rec.Code, rec.Body)
+		}
+	}
+	got := fmt.Sprintf("%+v", w.phone.received())
+	if !strings.Contains(got, hubURL) || strings.Contains(got, "evil") {
+		t.Fatal(got)
+	}
+}
+
+func TestAC_SEC_06_AC_SEC_22_L5_2_NoSecretLeavesTheHub(t *testing.T) {
 	w := newChannelWorld(t, testkit.Guard())
 	secretValues := []string{"SECRETTOPICVALUE", "tk_SECRETTOKENVALUE", "SECRETNEWTOPIC", "tk_SECRETSECONDVALUE", "body-from-the-receiver"}
 	created := w.ntfy(t, "phone", `,"topic":"SECRETTOPICVALUE","access_token":"tk_SECRETTOKENVALUE"`, `["wake"]`)

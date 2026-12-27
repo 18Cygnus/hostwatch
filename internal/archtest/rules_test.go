@@ -88,7 +88,7 @@ func wantClean(t *testing.T, got []string) {
 	}
 }
 
-func TestRepoFollowsArchitectureRules(t *testing.T) {
+func TestFR_AGENT_07_AC_SEC_14_TheRepoFollowsTheArchitectureRules(t *testing.T) {
 	got, err := run("../..", *update)
 	if err != nil {
 		t.Fatal(err)
@@ -191,7 +191,7 @@ func TestRule03_WriteHandleStaysInsideSqlitex(t *testing.T) {
 	}
 }
 
-func TestRule04_NoOsExecInAgentOrModule(t *testing.T) {
+func TestFR_AGENT_07_AC_SEC_14_Rule04_NoOsExecInAgentOrModule(t *testing.T) {
 	cases := map[string]map[string]string{
 		"agent imports os/exec": {"internal/agent/run/run.go": "package run\n\nimport _ \"os/exec\"\n"},
 		"hub imports os/exec":   {"internal/hub/hub.go": "package hub\n\nimport _ \"os/exec\"\n"},
@@ -226,7 +226,7 @@ func TestRule10_DevtoolsBehindTagStayOutOfDefaultBuild(t *testing.T) {
 	}))
 }
 
-func TestRule05_NoListenersInAgent(t *testing.T) {
+func TestFR_AGENT_07_AC_SEC_14_Rule05_NoListenersInAgent(t *testing.T) {
 	for name, body := range map[string]string{
 		"net.Listen":            "import \"net\"\n\nfunc F() { net.Listen(\"tcp\", \":0\") }\n",
 		"net.ListenIP":          "import \"net\"\n\nfunc F() { net.ListenIP(\"ip4:icmp\", nil) }\n",

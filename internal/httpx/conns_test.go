@@ -59,7 +59,7 @@ func admitted(open func(string) *peer, address func(int) string, tries int) (n i
 
 func one(address string) func(int) string { return func(int) string { return address } }
 
-func TestNFR_23_R2A_1_TwoHundredFiftySixConnectionsPerAddress(t *testing.T) {
+func TestNFR_23_AC_SEC_19_R2A_1_TwoHundredFiftySixConnectionsPerAddress(t *testing.T) {
 	for name, c := range map[string]struct {
 		address, same, other string
 	}{

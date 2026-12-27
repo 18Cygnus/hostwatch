@@ -749,6 +749,9 @@ func TestFR_AUTH_09_L1_10_EveryChangeLeavesOneAuditRowAndOneRuleEvent(t *testing
 		if err := contract.Components.Schemas[schema].Value.VisitJSON(value, openapi3.VisitAsResponse()); err != nil {
 			t.Error(e, err)
 		}
+		if extra := testkit.Unwritten(value, contract.Components.Schemas[schema].Value); len(extra) > 0 {
+			t.Error(e, "fields the contract does not name", extra)
+		}
 	}
 	if len(events) != 2 {
 		t.Error(events)

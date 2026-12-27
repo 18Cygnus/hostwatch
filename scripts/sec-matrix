@@ -1,0 +1,93 @@
+#!/usr/bin/env node
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const readline = require('node:readline');
+const { run } = require('node:test');
+
+const update = process.argv.includes('--update');
+const root = path.resolve(process.argv.slice(2).find((arg) => arg !== '--update') ?? path.join(__dirname, '..'));
+const LIST = 'scripts/sec-matrix.txt';
+const NUMBER = /AC[_-]SEC[_-](\d\d)(?!\d)/g;
+const rows = Array.from({ length: 22 }, (_, i) => ({ id: String(i + 1).padStart(2, '0'), go: 0, web: 0, skipped: 0, failed: 0 }));
+const problems = [], passed = new Set();
+
+function count(where, name, side, outcome) {
+  for (const [, id] of name.matchAll(NUMBER)) {
+    const row = rows[id - 1];
+    if (!row) problems.push(`${name}: there is no AC-SEC-${id}`);
+    else row[outcome === 'passed' ? side : outcome] += 1;
+    if (outcome === 'passed') passed.add(`AC-SEC-${id} ${where} ${name}`);
+  }
+}
+
+function files(dir, wanted) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    if (entry.isDirectory()) return /^(node_modules|third_party|testdata|\..*)$/.test(entry.name) ? [] : files(path.join(dir, entry.name), wanted);
+    return wanted.test(entry.name) ? [path.join(dir, entry.name)] : [];
+  });
+}
+
+async function goTests() {
+  const builds = { release: { flags: [], packages: new Map() }, dev: { flags: ['-tags', 'dev'], packages: new Map() } };
+  for (const file of files(root, /_test\.go$/)) {
+    const source = fs.readFileSync(file, 'utf8');
+    const names = [...source.matchAll(/^func (Test\w*AC_SEC_\d\d\w*)\(/gm)].map((m) => m[1]);
+    if (!names.length) continue;
+    const { packages } = builds[/^\/\/go:build dev$/m.test(source) ? 'dev' : 'release'];
+    const dir = `./${path.relative(root, path.dirname(file))}`;
+    packages.set(dir, [...packages.get(dir) ?? [], ...names]);
+  }
+  for (const { flags, packages } of Object.values(builds)) {
+    if (!packages.size) continue;
+    const ran = new Set(), said = new Map();
+    const child = spawn('go', ['test', ...flags, '-count=1', '-json', '-run', 'AC_SEC_[0-9]', ...packages.keys()], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] });
+    const status = new Promise((resolve) => child.on('close', resolve));
+    for await (const line of readline.createInterface({ input: child.stdout })) {
+      const { Action, Package, ImportPath, Test, Output } = JSON.parse(line);
+      const top = Test?.split('/')[0];
+      const key = `${Package ?? ImportPath} ${top ?? ''}`;
+      if (Output) said.set(key, [...said.get(key) ?? [], Output].slice(-40));
+      if (Action === 'build-output') process.stdout.write(Output);
+      if (!['pass', 'fail', 'skip'].includes(Action)) continue;
+      if (Action === 'fail') problems.push(`${key.trim()} failed\n${(said.get(key) ?? []).join('')}`);
+      if (!Test || Test !== top) continue;
+      const dir = path.posix.relative(modulePath, Package);
+      ran.add(`./${dir} ${Test}`);
+      count(dir, Test, 'go', { pass: 'passed', fail: 'failed', skip: 'skipped' }[Action]);
+    }
+    if (await status && !problems.length) problems.push('go test failed');
+    for (const [dir, names] of packages) {
+      for (const name of names) if (!ran.has(`${dir} ${name}`)) problems.push(`${dir} ${name} did not run`);
+    }
+  }
+}
+
+async function webTests() {
+  const dir = path.join(root, 'web/tools/test');
+  if (!fs.existsSync(dir)) return;
+  const named = files(dir, /\.test\.mjs$/).filter((file) => new RegExp(NUMBER.source).test(fs.readFileSync(file, 'utf8')));
+  if (!named.length) return;
+  for await (const { type, data } of run({ files: named, testNamePatterns: [/AC[_-]SEC[_-]\d\d/], concurrency: 4 })) {
+    if (type !== 'test:pass' && type !== 'test:fail') continue;
+    if (type === 'test:fail') problems.push(`${data.name} failed\n${data.details.error.cause?.stack ?? data.details.error.message}`);
+    count(path.relative(root, data.file), data.name, 'web', type === 'test:fail' ? 'failed' : data.skip !== undefined || data.todo !== undefined ? 'skipped' : 'passed');
+  }
+}
+
+const modulePath = /^module (\S+)$/m.exec(fs.readFileSync(path.join(root, 'go.mod'), 'utf8'))[1];
+
+(async () => {
+  await goTests();
+  await webTests();
+  const list = path.join(root, LIST), lines = [...passed].sort();
+  if (update) fs.writeFileSync(list, `${lines.join('\n')}\n`);
+  const listed = new Set(fs.readFileSync(list, 'utf8').split('\n').filter(Boolean));
+  for (const line of listed) if (!passed.has(line)) problems.push(`${line}: in ${LIST}, and did not run and pass`);
+  for (const line of lines) if (!listed.has(line)) problems.push(`${line}: not in ${LIST}, add it with scripts/sec-matrix --update`);
+  const result = (row) => (row.failed ? 'FAILED' : row.go + row.web ? 'ok' : 'MISSING');
+  for (const problem of problems) console.log(problem);
+  console.log('\ntest         Go  web  skipped  failed  result');
+  for (const row of rows) console.log(`AC-SEC-${row.id}${[row.go, row.web, row.skipped, row.failed].map((n, i) => String(n).padStart([6, 5, 9, 8][i])).join('')}  ${result(row)}`);
+  process.exitCode = problems.length || rows.some((row) => result(row) !== 'ok') ? 1 : 0;
+})();

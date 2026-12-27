@@ -288,7 +288,7 @@ func TestFR_HUB_03_1_FR_HUB_04_H5_08_StatusBannersAreForAdmins(t *testing.T) {
 	}
 }
 
-func TestFR_HUB_03_1_2_H5_08_OnlyPlainHTTPOnAPublicAddressRaisesTheBanner(t *testing.T) {
+func TestFR_HUB_03_1_2_AC_SEC_18_H5_08_OnlyPlainHTTPOnAPublicAddressRaisesTheBanner(t *testing.T) {
 	w := newHubWorld(t)
 	admin, _ := w.people(t)
 	for url, banner := range map[string]bool{

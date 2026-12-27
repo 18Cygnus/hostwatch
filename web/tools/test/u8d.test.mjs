@@ -299,7 +299,7 @@ test('FR_BACKUP_05 U8d_S2 switching it on sends what was typed with the path sty
   assert.equal(a.held(), true);
 });
 
-test('AC_SEC_22 U8d_S2 the stored keys never show, only that they are saved and the last four of the key id', async (t) => {
+test('FR_BACKUP_05 U8d_S2 the stored keys never show, only that they are saved and the last four of the key id', async (t) => {
   const a = await s3(t, on);
   assert.equal(a.$('#s3-s3_secret_key').value, '');
   assert.equal(a.$('#s3-s3_access_key').value, '');
@@ -469,7 +469,7 @@ const leaving = (a) => {
   return event.defaultPrevented;
 };
 
-test('FR_UI_06 AC_SEC_22 U8d_S8 what was typed for S3 is there after an upgrade reloads the page, and the keys are not kept', async (t) => {
+test('FR_UI_06 U8d_S8 what was typed for S3 is there after an upgrade reloads the page, and the keys are not kept', async (t) => {
   const reloads = reloadsSeen(t);
   const a = await s3(t, on);
   assert.equal(leaving(a), false);
@@ -513,7 +513,7 @@ test('FR_BACKUP_01 U8d_S6 a setting another admin changed is named before it is 
   await until(() => /Region was changed meanwhile to eu-west-1\. Saving replaces it\./.test(a.text('#bk-offsite')), a.text('#bk-offsite'));
 });
 
-test('AC_SEC_22 U8d_S6 signing out forgets the secret that was typed', async (t) => {
+test('FR_BACKUP_05 U8d_S6 signing out forgets the secret that was typed', async (t) => {
   const a = await s3(t, on);
   a.put('s3_secret_key', 'TESTSECRETTESTSECRET');
   assert.equal(a.app.run('OFF.draft.s3_secret_key'), 'TESTSECRETTESTSECRET');
@@ -770,7 +770,7 @@ const masked = (input, where) => {
   assert.deepEqual([input.type, input.classList.contains('m-secret'), input.getAttribute('autocomplete'), input.getAttribute('spellcheck')], ['text', true, 'off', 'false'], where);
 };
 
-test('AC_SEC_22 U8d_V2 no secret of a form is a password field a browser would offer to save as the sign-in', async (t) => {
+test('FR_BACKUP_05 U8d_V2 no secret of a form is a password field a browser would offer to save as the sign-in', async (t) => {
   assert.match(readFileSync(path.join(root, 'web/static/css/app.css'), 'utf8'), /\.m-secret\{-webkit-text-security:disc\}/);
   const a = await s3(t, on);
   masked(a.$('#s3-s3_secret_key'), 'S3');
@@ -839,7 +839,7 @@ test('FR_BACKUP_09 U8d_V8 a refused request says to look at https, and a refused
   assert.match(a.app.run('S3_FAILURES.access_denied[1]'), /and the bucket name\./);
 });
 
-test('AC_SEC_22 U8d_S10 an admin made a viewer keeps no typed S3 key in the page', async (t) => {
+test('FR_BACKUP_05 U8d_S10 an admin made a viewer keeps no typed S3 key in the page', async (t) => {
   const a = await s3(t, on);
   a.put('s3_secret_key', 'TESTSECRETTESTSECRET');
   a.hub.role = 'viewer';

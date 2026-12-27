@@ -686,7 +686,7 @@ func TestFR_AGENT_06_ADayOfOutagesStaysBounded(t *testing.T) {
 	})
 }
 
-func TestAC_AGENT_23_PlainHTTPRefusesToStart(t *testing.T) {
+func TestAC_AGENT_23_AC_SEC_18_PlainHTTPRefusesToStart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.opts.HubURL, r.opts.Token = "http://example.com", token

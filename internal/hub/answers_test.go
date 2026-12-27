@@ -69,7 +69,7 @@ func TestNFR_15_R2A_6_NoAPIAnswerMayBeStored(t *testing.T) {
 	}
 }
 
-func TestNFR_23_R2A_7_TheHubLimitsConnectionsExceptFromATrustedProxy(t *testing.T) {
+func TestNFR_23_AC_SEC_19_R2A_7_TheHubLimitsConnectionsExceptFromATrustedProxy(t *testing.T) {
 	for name, c := range map[string]struct {
 		trusted     []netip.Prefix
 		least, most int

@@ -1062,7 +1062,7 @@ test('FR_ALERT_03 U6a_5 ticking a channel keeps what another admin added, in a r
   assert.deepEqual(calls(a.hub, 'PATCH /api/v1/channels/chn_mail')[0].body, { default_urgencies: ['wake', 'today'] });
 });
 
-test('FR_NOTIF_02 AC_SEC_06 U6a_2 no channel field takes a saved password from a password manager', async (t) => {
+test('FR_NOTIF_02 U6a_2 no channel field takes a saved password from a password manager', async (t) => {
   const a = await open(t);
   await a.channelsTab();
   await a.press('[data-act=newchan]');

@@ -21,7 +21,7 @@ SHARD_notify = ./internal/notify
 SHARD_rest   = $(filter-out $(shell $(GO) list $(SHARD_api) $(SHARD_hub) $(SHARD_store) $(SHARD_agent) $(SHARD_e2e) $(SHARD_notify)),$(shell $(GO) list ./...))
 TEST_PKGS    = $(if $(TEST_SHARD),$(SHARD_$(TEST_SHARD)),./...)
 
-.PHONY: check fmt tidy vet staticcheck vuln test offline test-race test-extra ui-diff ui-check ui-lint ui-types ui-test ui-e2e play benchcmp spec-sync spec-check build build-dev build-all
+.PHONY: check fmt tidy vet staticcheck vuln test offline test-race test-extra ui-diff ui-check ui-lint ui-types ui-test sec ui-e2e play benchcmp spec-sync spec-check build build-dev build-all
 
 check: fmt tidy vet staticcheck vuln test ui-diff spec-check build-all
 
@@ -74,7 +74,11 @@ ui-types: web/tools/node_modules/.package-lock.json
 	scripts/ui-names
 
 ui-test: web/tools/node_modules/.package-lock.json
-	cd web/tools && node --test test/*.test.mjs
+	cd web/tools && node --test --test-concurrency=4 test/*.test.mjs
+
+sec: offline web/tools/node_modules/.package-lock.json
+	$(GO) mod download
+	$(OFFLINE) scripts/sec-matrix
 
 web/tools/node_modules/.package-lock.json: web/tools/package-lock.json
 	cd web/tools && npm ci
