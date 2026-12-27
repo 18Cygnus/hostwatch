@@ -48,7 +48,14 @@ async function play(t, search = '', hash = '', { tickMs = 0 } = {}) {
   return { at, world, hub: world.hub, app, control, gone, $, seen, shows, window: app.window, document: app.document };
 }
 
+function fromAfternoon(t) {
+  const real = Date.now, started = real(), afternoon = Date.parse(`${new Date(started).toISOString().slice(0, 10)}T07:00:00Z`);
+  t.after(() => { Date.now = real; });
+  Date.now = () => afternoon + real() - started;
+}
+
 test('FR_UI_01 ARY106 each state shows what its name says, from the real app', async (t) => {
+  fromAfternoon(t);
   for (const [screen, states] of Object.entries(STATES)) {
     for (const [id, entry] of Object.entries(states)) {
       await t.test(`${screen}.${id}`, async (t) => {
@@ -273,6 +280,7 @@ test('AC ARY106 an address with a moved clock opens that far ahead', async (t) =
 });
 
 test('AC ARY106 the next morning has the backup of the night', async (t) => {
+  fromAfternoon(t);
   const a = await play(t, '?state=backups.healthy', '#/settings/backups', { tickMs: 100 });
   await a.shows(/Last backup finished/);
   const before = a.hub.runs.length;
