@@ -52,7 +52,7 @@ test('FR_UI_01 FR_UI_11 U9_B1 Logs is in the sidebar and the More sheet as somet
   for (const role of ['admin', 'viewer']) {
     const a = await open(t, { role });
     const item = () => a.$('#side [data-arg=logs]');
-    assert.equal(a.text('#side [data-arg=logs]'), 'LogsSoon', role);
+    assert.equal(a.text('#side [data-arg=logs]'), 'Logs Soon', role);
     assert.equal(item().getAttribute('aria-label'), 'Logs, soon');
     a.app.run('openMobileSheet()');
     assert.equal(a.text('[data-ms-nav=logs]'), 'Logs Soon', role);
@@ -301,9 +301,8 @@ test('FR_UI_09 U9_B15 navigations are named, the top bar is a landmark and headi
 
 test('FR_UI_09 U9_B16 a column that does not sort is not offered as a button', async (t) => {
   const a = await open(t);
-  const idle = a.all('.grid thead button:not([data-act])');
-  assert.deepEqual(idle.map((b) => b.textContent), ['Region', 'Uptime', 'CPU · 24h']);
-  for (const b of idle) assert.deepEqual([b.disabled, b.getAttribute('role')], [true, 'presentation'], b.textContent);
+  assert.deepEqual(a.all('.grid thead button:not([data-act])'), []);
+  assert.deepEqual(a.texts('.grid thead th').filter((text) => /Region|Uptime|CPU · 24h/.test(text)), ['Region', 'Uptime', 'CPU · 24h']);
 });
 
 test('FR_UI_04 U9_B18 the wait for a slow hub does not say it cannot be reached', async (t) => {
