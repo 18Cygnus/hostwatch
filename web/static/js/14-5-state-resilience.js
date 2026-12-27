@@ -14,7 +14,7 @@ function renderSkeleton(){
     : S.route === 'logs' ? html`<div class="sk-wrap sk-logs"><div class="sk-tools">${b(36, 100)}<i class="sk-b sk-seg"></i></div><div class="sk-card sk-hist">${b(12, 22)}${b(64, 100)}</div><div class="sk-tbl sk-lt">${Array.from({length: 18}, () => html`<div class="sk-tr sk-lr">${[80, 60, 70, 60, 84].map(w => b(12, w))}</div>`)}</div></div>`
     : S.route === 'alerts' ? html`<div class="sk-al"><div class="sk-astat">${b(12, 9)}${b(12, 10)}${b(12, 11)}</div><div class="sk-split sk-asplit"><div class="sk-alist"><div class="sk-chips">${b(24, 12)}${b(24, 12)}${b(24, 12)}${b(24, 10)}</div>${rows(9, [62, 46, 50, 52, 30], 'minmax(0,1.6fr) 1fr 1fr 1fr 36px')}</div><div class="sk-main">${b(12, 40)}${b(24, 60)}${b(28, 52)}${b(14, 90)}${card(220)}</div></div></div>`
     : html`<div class="sk-set"><div class="sk-shead"><div>${b(26, 26)}${b(12, 44)}</div><i class="sk-b" style="width:214px;height:34px"></i></div>${b(10, 12)}<div class="sk-srow"><div>${b(13, 20)}${b(11, 46)}</div><i class="sk-b" style="width:118px;height:30px"></i></div><div class="sk-sgrid">${Array(7).fill(html`<div class="sk-card" style="height:62px"></div>`)}</div><div class="sk-srow"><div>${b(13, 24)}${b(11, 60)}</div><i class="sk-b" style="width:84px;height:30px"></i></div></div>`;
-  return html`<div class="sk-page" aria-busy="true" aria-label="Loading">${body}</div>`;
+  return html`<div class="sk-page" role="progressbar" aria-busy="true" aria-label="Loading">${body}</div>`;
 }
 /* Data freshness on the app clock: while live and unpaused the data is as new as "now"; otherwise it is as old as the
    moment it stopped (the clock in the status bar and the snapshot time freeze there). */

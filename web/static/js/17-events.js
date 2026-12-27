@@ -204,7 +204,7 @@ document.addEventListener('keydown', e => {
   }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
-  if (S.route === 'logs' && !typing && e.key === '/'){ e.preventDefault(); document.getElementById('lq')?.focus(); return; }
+  if (S.route === 'logs' && DEMO && !typing && e.key === '/'){ e.preventDefault(); document.getElementById('lq')?.focus(); return; }
   if (e.key === 'Escape' && AL.menu){ aMenu(false); return; }
   if ((S.route === 'uptime' || S.route === 'alerts') && e.key === 'Escape' && !typing && document.querySelector('.usplit[data-open]') && getComputedStyle(document.querySelector('.udet')).position === 'absolute'){ closeDrawer(); return; }
   if (S.route === 'logs' && e.key === 'Escape' && !typing && L.around){ leaveAround(); return; }   // back to the filtered lines first
@@ -214,13 +214,13 @@ document.addEventListener('keydown', e => {
   if ((e.key === 'o' || e.key === 'O') && S.route !== 'overview'){ navTo('overview'); return; }
   if (e.key === '['){ setCollapsed(ROOT.dataset.side !== 'collapsed', {instant: true}); return; }
   if (e.key === 'Enter' && e.target.matches('tr.row')) { go('#/overview/' + e.target.dataset.arg); return; }
-  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.arow')){ e.preventDefault(); ACT.arule(e.target.dataset.arg); return; }
-  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'j' || e.key === 'k')){
-    const down = e.key === 'ArrowDown' || e.key === 'j';
-    if (S.route === 'overview' && S.host){ const ids = [...document.querySelectorAll('.hlist .host:not([hidden])')].map(b => b.dataset.arg); const i = ids.indexOf(S.host); const n = ids[Math.max(0, Math.min(ids.length - 1, i + (down ? 1 : -1)))]; if (n && n !== S.host){ e.preventDefault(); pendingFocus = followFocus(e.target, '.hlist .host', S.host, n); go('#/overview/' + n); } }
-    if (S.route === 'alerts' && !typing){ const ids = [...document.querySelectorAll('.arow')].map(b => b.dataset.arg); const i = ids.indexOf(AL.rule); const n = ids[Math.max(0, Math.min(ids.length - 1, i + (down ? 1 : -1)))]; if (n && n !== AL.rule){ e.preventDefault(); pendingFocus = followFocus(e.target, '.arow', AL.rule, n); go('#/alerts/' + n); } return; }
-    if (S.route === 'uptime'){ const ids = [...document.querySelectorAll('.urow')].map(b => b.dataset.arg); const i = ids.indexOf(S.check); const n = ids[Math.max(0, Math.min(ids.length - 1, i + (down ? 1 : -1)))]; if (n && n !== S.check){ e.preventDefault(); pendingFocus = followFocus(e.target, '.urow', S.check, n); go('#/uptime/' + n); } return; }
-    if (S.route === 'incidents'){ const ids = [...document.querySelectorAll('.inbox:not([inert]) .inc')].map(b => b.dataset.arg); const i = ids.indexOf(S.inc); const n = ids[Math.max(0, Math.min(ids.length - 1, i + (down ? 1 : -1)))]; if (n && n !== S.inc){ e.preventDefault(); pendingFocus = followFocus(e.target, '.inbox .inc', S.inc, n); go('#/incidents/' + n); } }   // focus moves with the selection, like the host list
+  const edge = {Home: 0, End: -1}[e.key];
+  if (['ArrowDown', 'ArrowUp', 'j', 'k'].includes(e.key) || edge != null && e.target.matches('.hlist .host, .alist .a-nm, .inbox .inc, .urow')){
+    const down = e.key === 'ArrowDown' || e.key === 'j', next = (ids, i) => edge != null ? ids.at(edge) : ids[Math.max(0, Math.min(ids.length - 1, i + (down ? 1 : -1)))];
+    if (S.route === 'overview' && S.host){ const ids = [...document.querySelectorAll('.hlist .host:not([hidden])')].map(b => b.dataset.arg); const i = ids.indexOf(S.host); const n = next(ids, i); if (n && n !== S.host){ e.preventDefault(); pendingFocus = followFocus(e.target, '.hlist .host', S.host, n); go('#/overview/' + n); } }
+    if (S.route === 'alerts' && !typing){ const ids = [...document.querySelectorAll('.arow')].map(b => b.dataset.arg); const i = ids.indexOf(AL.rule); const n = next(ids, i); if (n && n !== AL.rule){ e.preventDefault(); pendingFocus = followFocus(e.target, '.a-nm', AL.rule, n); go('#/alerts/' + n); } return; }
+    if (S.route === 'uptime'){ const ids = [...document.querySelectorAll('.urow')].map(b => b.dataset.arg); const i = ids.indexOf(S.check); const n = next(ids, i); if (n && n !== S.check){ e.preventDefault(); pendingFocus = followFocus(e.target, '.urow', S.check, n); go('#/uptime/' + n); } return; }
+    if (S.route === 'incidents'){ const ids = [...document.querySelectorAll('.inbox:not([inert]) .inc')].map(b => b.dataset.arg); const i = ids.indexOf(S.inc); const n = next(ids, i); if (n && n !== S.inc){ e.preventDefault(); pendingFocus = followFocus(e.target, '.inbox .inc', S.inc, n); go('#/incidents/' + n); } }
   }
 });
 /* ↑/↓ moves the selection; focus moves with it, from a row to the next row or from a button of the shown item (Run now,

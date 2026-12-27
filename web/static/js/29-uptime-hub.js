@@ -157,7 +157,7 @@ function responseHTML(c){
 function checkRowHTML(c){
   const current = c.id === S.check, failing = cFails(c) && !c.paused && !isBlocked(c.api);
   return html`<button class="urow btn" data-act="ucheck" data-arg="${c.id}" ${current ? html`aria-current="true"` : ''} tabindex="${current ? 0 : -1}" style="${c.paused ? 'opacity:.65' : ''}">
-    <span class="u-name">${checkIcon(c)}<span><b>${c.name}</b><span class="mono">${c.type} · ${c.target.replace(/^http:\/\//, '')}</span></span></span>
+    <span class="u-name">${checkIcon(c)}<span><b title="${c.name}">${c.name}</b><span class="mono" title="${c.type} · ${c.target}">${c.type} · ${c.target.replace(/^http:\/\//, '')}</span></span></span>
     <span class="u-resp">${responseHTML(c)}</span>
     <span class="u-90">${dayBar(c.id)}</span>
     <span class="u-up mono ${failing ? 'crit-ink' : ''}">${fmtUp(c.api.uptime[`pct_${S.urange}`])}</span>
@@ -285,7 +285,7 @@ function hubUptimeHTML(){
         <div class="utools"><div class="tabs">${tabs.map(([key, label]) => html`<button class="btn" data-act="utab" data-arg="${key}" aria-pressed="${S.utab === key}">${label}<span class="c num">${scoped.filter(x => inTab(x, key)).length}</span></button>`)}</div>
           <div class="chips">${Object.values(TYPE_NAMES).map(t => html`<button class="chip btn" data-act="utype" data-arg="${t}" aria-pressed="${S.utype === t}">${t}</button>`)}</div>${STORE.state.screen?.error ? html`<span class="as-i mu" style="font-size:12px">${ICON.warn}Not up to date. Trying again.</span>` : ''}</div>
         <div class="uhead"><span>Check</span><span>Response<span class="u-h24"> · 24h</span></span><span>Last 90 days</span><span class="r">Uptime</span><span>Checked</span></div>
-        ${list.length ? groupsOf(list).map(g => [html`<div class="ugrp">${g}</div>`, list.filter(x => x.group === g).map(checkRowHTML)]) : html`<p class="mu u-none">${CHECKS.length ? 'No checks match.' : 'No checks yet.'}</p>`}
+        ${list.length ? groupsOf(list).map(g => [html`<div class="ugrp">${g}</div>`, list.filter(x => x.group === g).map(checkRowHTML)]) : html`<p class="mu u-none">${CHECKS.length ? !scoped.length ? `No checks in ${scopeName(S.scope)}. Choose All hosts to see the rest.` : S.utype ? `No checks match. Press ${S.utype} again to see every type.` : 'No checks match. Choose All to see every check.' : CAN_WRITE ? 'No checks yet. New check asks a website, a port or a server from the hub.' : 'No checks yet. An admin can add one.'}</p>`}
       </div>
       <div class="udet" role="region" aria-label="Check detail">${c || gone ? html`<button class="u-close btn" data-act="uclose" aria-label="Close detail">${I.x}</button>` : ''}${missing && !gone ? html`<p class="mu u-none">Loading…</p>` : hubDetailHTML(c, gone)}</div>
     </div></div>`;
@@ -421,7 +421,6 @@ function openHubCheck(id, preHost){
     };
     $('#nc-host').addEventListener('change', sync);
     $('#nc-target').addEventListener('input', () => { $('#nc-private').hidden = true; sync(); });
-    ui.body.onkeydown = e => { if (e.key === 'Enter' && e.target.matches('input:not([type=checkbox])')){ e.preventDefault(); $('#nc-save').click(); } };
     $('#nc-cancel').onclick = closeModal;
     $('#nc-save').onclick = e => save(e.currentTarget);
     if (old) $('#nc-delete').onclick = remove;

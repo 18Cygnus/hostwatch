@@ -35,13 +35,19 @@ let hostEvents = h => {
   return (loaded(h)?.events ?? []).map(e => [e.level, clockText(Date.parse(e.ts), zone).slice(0, 5), e.text]);
 };
 const NO_HISTORY = {cpu: [], mem: [], disk: [], net: [], ticks: [], tips: [], lost: null};
+function chartSaid({range, cpu, mem, lost, note}){
+  const one = (name, values) => { const known = values.filter(fin); return known.length ? ` ${name} latest ${pct(known.at(-1))}, from ${pct(Math.min(...known))} to ${pct(Math.max(...known))}.` : ''; };
+  const {title} = RANGES[range];
+  return `${title[0].toUpperCase()}${title.slice(1)}.${one('CPU', cpu) + one('Memory', mem) || ` ${note || 'No data.'}`}${lost ? ` No data since ${lost.at}.` : ''}`;
+}
 function renderHost(){
   const h = byId(S.host);
   const list = HOSTS.filter(inScope);
   const groups = groupsOf(list);
+  const metaHTML = x => { const said = [x.role, x.city ?? x.region.split(' · ')[0]].filter(Boolean).join(' · '); return html`<div class="meta" title="${said}">${said}</div>`; };
   const listHtml = groups.map((g, gi) => [html`<div class="grp" data-group><span>${g}</span>${gi === 0 ? html`<span>CPU</span>` : ''}</div>`, list.filter(x => x.group === g).map(x => html`
     <button class="host btn" data-act="host" data-arg="${x.id}" data-name="${`${x.name} ${x.role} ${x.region} ${x.ip}`}" ${x.id === S.host ? html`aria-current="true"` : ''}>${sicon(x.status)}
-      <span style="min-width:0"><div class="name">${x.name}</div><div class="meta">${[x.role, x.city ?? x.region.split(' · ')[0]].filter(Boolean).join(' · ')}</div></span>
+      <span style="min-width:0"><div class="name" title="${x.name}">${x.name}</div>${metaHTML(x)}</span>
       <span class="mini">${x.noData ? html`<span class="offline${x.note ? ' quiet' : ''}">${x.note === 'Waiting for first heartbeat' ? 'Waiting' : x.note?.startsWith('Not judged') ? 'Not judged' : x.note || 'Offline'}</span>` : html`<span class="mono" data-live="hl-${x.id}">${fPct(x.cpu)}</span><span class="bar"><i class="${x.cpu >= 85 ? 'warn' : ''}" style="width:${fin(x.cpu) ? x.cpu : 0}%"></i></span>`}</span></button>`)]);
   const down = h.noData && !h.note;
   const history = hostHistory(h) ?? {...NO_HISTORY, range: S.range, note: STORE.state.screen?.error ? 'Could not load the history. Trying again.' : 'Loading history…'};
@@ -53,7 +59,7 @@ function renderHost(){
   const passing = DEMO ? !PENDING.has('uptime') : hostChecks.some(c => !c.paused) && hostChecks.every(c => c.paused || c.st === 'ok');
   const facts = [h.role, h.os, h.region, [h.cores && `${h.cores} vCPU`, h.ram && `${h.ram} GB`].filter(Boolean).join(' · ')].filter(Boolean);
   const W = 800, H = 140;
-  return html`<div class="split ${enterSplit ? 'enter' : ''}">
+  return html`<div class="split ${enterSplit && lastInput !== 'key' ? 'enter' : ''}">
     <div class="hlist">
       <label class="search">${I.search}<input id="hq" type="search" placeholder="Search hosts, IPs, roles" value="${S.q}" autocomplete="off" aria-label="Search hosts"></label>
       ${listHtml}
@@ -76,10 +82,10 @@ function renderHost(){
         ${card('Disk', fNum(h.disk), h.disk == null ? '' : '%', h.disk == null ? h.note || 'No data' : html`<span data-live="hd-disk-hint">${h.diskHint}</span>`, history.disk, h.disk >= 85 ? 'var(--warn)' : 'var(--c-mem)', h.disk >= 85, 'hd-disk')}
         ${card('Network', ...(h.net == null ? ['—', ''] : rate(h.net)), h.net == null ? h.note || 'No data' : html`<span data-live="hd-net-hint">${h.netHint}</span>`, history.net, 'var(--c-mem)', false, 'hd-net')}
       </div>
-      <div class="card chart-card"><div class="chart-top"><h3>CPU and memory · ${RANGES[history.range].title}</h3>
+      <div class="card chart-card"><div class="chart-top"><h3 aria-level="2">CPU and memory · ${RANGES[history.range].title}</h3>
         <div class="legend"><span><i style="background:${cpuC}"></i>CPU</span><span><i style="background:var(--c-mem)"></i>Memory</span>${DEMO ? html`<span><i style="background:var(--crit);opacity:.6"></i>Alert at 85%</span>` : ''}${history.lost ? html`<span><i class="lg-zone"></i>No data since ${history.lost.at}</span>` : ''}<button class="chart-act btn" data-act="chartalert" data-arg="${h.id}">${I.bell}Create alert</button></div></div>
         ${history.note ? html`<p class="ch-note">${history.note}</p>` : ''}
-        <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="CPU and memory chart">
+        <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" tabindex="0" data-focus-key="chart" aria-label="${chartSaid(history)}">
           ${[25,50,75].map(y => html`<line x1="0" x2="${W}" y1="${H - y / 100 * H}" y2="${H - y / 100 * H}" style="stroke:var(--line)" vector-effect="non-scaling-stroke"/>`)}
           ${history.lost ? html`<rect data-m-fade x="${(history.lost.x * W).toFixed(1)}" y="0" width="${((1 - history.lost.x) * W).toFixed(1)}" height="${H}" style="fill:var(--crit);opacity:.08"/><line data-m-fade x1="${(history.lost.x * W).toFixed(1)}" x2="${(history.lost.x * W).toFixed(1)}" y1="0" y2="${H}" style="stroke:var(--crit)" stroke-opacity=".5" vector-effect="non-scaling-stroke"/>` : ''}
           ${DEMO ? html`<line x1="0" x2="${W}" y1="${(H * .15).toFixed(0)}" y2="${(H * .15).toFixed(0)}" style="stroke:var(--crit)" stroke-opacity=".55" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>` : ''}
@@ -89,11 +95,11 @@ function renderHost(){
         </svg>
         <div class="tips" aria-hidden="true">${history.tips.map(([value, at]) => html`<i data-tip="${value}" data-tip-sub="${at}" data-tip-always data-tip-pos="top"></i>`)}</div>
         <div class="xaxis at mono">${history.ticks.map(([x, l]) => html`<span style="left:${(x * 100).toFixed(2)}%">${l}</span>`)}<span class="now">now</span></div></div>
-      ${PENDING.has('uptime') ? '' : html`<div class="card panel hc-card"><div class="hc-head"><h3>Checks on this host</h3><button class="chart-act btn" data-act="newcheck" data-arg="${h.id}">${I.plus}Add check</button></div>
+      ${PENDING.has('uptime') ? '' : html`<div class="card panel hc-card"><div class="hc-head"><h3 aria-level="2">Checks on this host</h3><button class="chart-act btn" data-act="newcheck" data-arg="${h.id}">${I.plus}Add check</button></div>
         ${hostChecks.length ? hostChecks.map(ck => html`<button class="hc-row btn" data-act="ucheck" data-arg="${ck.id}">${sicon(ck.paused ? 'ok' : ck.st)}<b>${ck.name}</b><span class="hc-t mono">${ck.type} · ${ck.target}</span><span class="hc-r"><span class="mono ${ck.st === 'crit' && !ck.paused ? 'crit-ink' : ''}" ${ck.paused || ck.ms == null ? '' : html`data-live="hc-ms-${ck.id}"`}>${ck.paused ? 'Paused' : ck.ms == null ? ck.word ?? 'timeout' : fmtMs(ck.ms)}</span>${I.arrow}</span></button>`) : html`<p class="mu" style="font-size:12.5px">${DEMO || STORE.state.screen?.data ? 'No external uptime checks attached to this host yet.' : 'Loading…'}</p>`}</div>`}
       <div class="two">
-        <div class="card panel"><h3>Top processes</h3><p class="mu p-soon">hostwatch does not collect processes.</p></div>
-        <div class="card panel"><h3>Events today</h3><div style="margin-top:8px">${events.length ? events.map(e => html`<div class="ev"><time class="mono">${e[1]}</time>${sicon(e[0])}<span>${e[2]}</span></div>`) : html`<p class="mu p-soon">No events today.</p>`}</div></div>
+        <div class="card panel"><h3 aria-level="2">Top processes <span class="hostchip">Soon</span></h3><p class="mu p-soon">Needs the process collector, which comes in a later version.</p></div>
+        <div class="card panel"><h3 aria-level="2">Events today</h3><div style="margin-top:8px">${events.length ? events.map(e => html`<div class="ev"><time class="mono">${e[1]}</time>${sicon(e[0])}<span>${e[2]}</span></div>`) : html`<p class="mu p-soon">No events today.</p>`}</div></div>
       </div>
     </div>
   </div>`;

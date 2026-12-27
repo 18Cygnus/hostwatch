@@ -373,7 +373,7 @@ test('FR_UI_03 FR_UI_04 U7 Q_2 a hub that does not answer /setup/status says so 
   const app = await release(t, hub);
   await until(() => answer, 'the request');
   assert.equal(waitLine(app).hidden, false);
-  assert.match(waitLine(app).textContent, /Cannot reach the hub\. Trying again\./);
+  assert.match(waitLine(app).textContent, /Waiting for the hub…/);
   delete hub.routes['GET /api/v1/setup/status'];
   answer(problem(500, 'internal'));
   await app.settle();

@@ -15,6 +15,7 @@ const HELLO_MS = 100;
 const CROWDED_MS = 500;
 const SEEN_MAX = 20;
 const MUTES_MS = 15000;
+const DRIFT_MS = 60000;
 
 const EVERYTHING = ['me', 'hub', 'settings', 'hosts', 'events', 'incidents'];
 /** @type {Record<string, string[]>} */
@@ -92,6 +93,7 @@ function createStore({client, connect, onChange, reload}) {
   /** @type {Promise<unknown> | undefined} */
   let firstMutes;
   let writes = 0;
+  let driftAt = 0;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let gathering;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
@@ -542,6 +544,10 @@ function createStore({client, connect, onChange, reload}) {
       }
       if (state.phase !== 'ready') return;
       if (!parked && now - mutedAt >= MUTES_MS) readMutes();
+      if (!parked && now - driftAt >= DRIFT_MS && state.hosts.get(shown?.spec.keep ?? '')?.presence.clock_skewed) {
+        driftAt = now;
+        refreshSoon(['hosts']);
+      }
       if (shown && !parked && now - shown.askedAt >= (state.screen?.error || state.connection === 'polling' ? POLL_MS : shown.spec.everyMs ?? Infinity)) pull(state.screen?.error ? [] : undefined);
       if (due && (state.error || (downSince !== null && now - downSince >= GRACE_MS) || now - askedAt >= RENEW_MS)) {
         polledAt = now;

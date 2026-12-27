@@ -28,7 +28,7 @@ function openMobileSheet(){
   setHTML(msheetScrim, html`<div class="msheet"><div class="msheet-top"><div class="msheet-h" aria-hidden="true"></div>
     <div class="row"><b>More &amp; Controls</b><button class="tw-x btn" id="ms-x" aria-label="Close">${I.x}</button></div></div>
     <div class="msheet-g">
-      ${PENDING.has('logs') ? '' : html`<button class="msheet-btn btn" data-ms-nav="logs">${I.logs}Logs</button>`}
+      <button class="msheet-btn btn" data-ms-nav="logs">${I.logs}Logs${later('logs') ? html` <span class="hostchip" style="margin-left:auto">Soon</span>` : ''}</button>
       ${PENDING.has('alerts') ? '' : html`<button class="msheet-btn btn" data-ms-nav="alerts">${I.bell}Alert rules</button>`}
       <button class="msheet-btn btn" data-ms-nav="settings">${I.gear}Settings</button>
       ${offers('backups') ? html`<button class="msheet-btn btn" data-ms-nav="backups">${I.archive}Backups</button>` : ''}

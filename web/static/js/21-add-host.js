@@ -22,6 +22,11 @@ function sheet(title, lead, options = {}){
   openModal(html`<div class="m-head"><div><h2>${title}</h2><p>${lead}</p></div><button class="tw-x btn" id="m-x" aria-label="Close">${I.x}</button></div><div class="m-body"></div>`, {label: title, ...options});
   const scrim = document.getElementById('modal-scrim'), body = scrim.querySelector('.m-body'), $ = sel => body.querySelector(sel);
   scrim.querySelector('#m-x').onclick = closeModal;
+  body.onkeydown = e => {
+    if (e.key !== 'Enter' || e.repeat || e.isComposing || e.keyCode === 229 || e.target.form || !e.target.matches('input:not([type=checkbox])')) return;
+    e.preventDefault();
+    body.querySelector('.m-foot .primary')?.click();
+  };
   return {scrim, body, $, alive: () => body.isConnected && modalOpen(),
     paint(content, focus){ setHTML(body, content); wireModalControls(scrim); syncReadOnly(scrim); if (focus) $(focus)?.focus({preventScroll: true}); }};
 }
@@ -121,20 +126,23 @@ function openAddHost(){
       const key = JSON.stringify([token.status, token.use_count, token.hosts, late, unpinged]);
       if (key === drawn) return;
       drawn = key;
+      const lost = token.status !== 'active' && ui.body.contains(document.activeElement) && document.activeElement.closest('.ah-live, #ah-wait');
       if (token.status !== 'active'){
         ui.body.querySelectorAll('.ah-live').forEach(part => { part.hidden = true; });
         $('#ah-done').classList.add('primary');
       }
       setHTML(status, html`
         ${up.map(h => html`<p class="ah-host"><span aria-hidden="true">${ICON.ok}</span><span><b>${h.name}</b> is reporting</span><button class="chart-act btn" data-open="${h.id}">Open host</button></p>`)}
-        ${dead ? html`<p>${token.status === 'expired' ? `This command expired at ${hubClock(token.expires_at)}` : 'This command was revoked'} before any server used it.</p><button class="ghost btn" id="ah-again">Create a new command</button>`
+        ${dead ? html`<p>${token.status === 'expired' ? `This command expired at ${hubClock(token.expires_at)}` : 'This command was revoked'} before any server used it.</p>`
           : silent.map(h => html`<p class="ah-host"><span><b>${h.name}</b> enrolled. Waiting for first heartbeat</span></p>`)}
         ${unpinged.map(h => html`<p>No ping check was made for <b>${h.name}</b>: it reports no public address, and the automatic ping only goes to one. Add one with Add check on its page.</p>`)}
         ${token.status !== 'active' && !dead ? html`<p>This command no longer works.</p>` : ''}
+        ${token.status !== 'active' ? html`<button class="ghost btn" id="ah-again">Create a new command</button>` : ''}
         ${!token.hosts.length && !dead ? html`<p>${late ? 'Nothing has connected yet. Still listening. The installer says what went wrong on its last lines. The usual causes:' : 'Waiting for agent heartbeat'}</p>` : ''}
         ${late ? html`<ol class="ah-causes">${(token.use_count || silent.length ? CAUSES.silent : CAUSES.unreached)(made.install.hub_url).map(c => html`<li>${c}</li>`)}</ol>` : ''}`);
       status.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => { closeModal(); go('#/overview/' + b.dataset.open); }; });
       const again = status.querySelector('#ah-again'); if (again) again.onclick = () => { made = null; options(); };
+      if (lost) $('#ah-done').focus({preventScroll: true});
     };
     clearInterval(timer);
     draw();
@@ -207,7 +215,8 @@ async function openHostEdit(id){
   function confirmDelete(){
     const typed = [...ui.body.childNodes], back = () => { ui.body.replaceChildren(...typed); syncReadOnly(ui.scrim); $('#he-name').focus({preventScroll: true}); };
     ui.paint(html`<div class="m-err" role="alert"><b>Delete ${host.name}?</b> Its metrics and events are removed for good, and its agent can no longer report. The agent stays installed on the server; to remove it, run there:</div>
-      <pre class="m-code">curl -fsSL ${STORE.state.settings?.public_url}/install.sh | sudo sh -s -- --uninstall --purge</pre>
+      <pre class="m-code">curl -fsSL '${String(STORE.state.settings?.public_url).replaceAll("'", `'\\''`)}/install.sh' | sudo sh -s -- --uninstall --purge</pre>
+      <p class="m-note">With Docker Compose, run <code>docker compose down -v</code> in the folder of its compose.yaml instead.</p>
       <div class="m-foot"><span class="sp"></span><button class="ghost btn" id="he-keep">Keep host</button><button class="ghost danger btn" id="he-delete-yes">Delete host</button></div>`, '#he-keep');
     $('#he-keep').onclick = back;
     $('#he-delete-yes').onclick = e => { e.currentTarget.disabled = true; hubSend('DELETE', `/hosts/${id}`).catch(error => { showError(error); back(); }); };

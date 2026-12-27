@@ -98,7 +98,7 @@ function mutesLineHTML(){
   if (!first) return mutesUnread() ? html`<div class="mutes"><span class="btn">${ICON.warn}<span class="mutes-t">${UNREAD}</span></span></div>` : '';
   const said = first.window ? [`Maintenance “${first.window.name}”`, first.until === Infinity ? 'is always on' : untilWords(first.until)]
     : [first.what, `muted ${untilWords(first.until)}`, first.silence.created_by && `by ${first.silence.created_by.display_name}`];
-  return html`<div class="mutes"><button class="btn" data-act="mutes">${I.belloff}<span class="mutes-t">${said[0]}</span> <span class="mutes-u">${said[1]}</span>${said[2] ? html` <span class="mutes-t mutes-by">${said[2]}</span>` : ''}${more.length ? html`<span class="mutes-n">+${more.length} more</span>` : ''}</button></div>`;
+  return html`<div class="mutes"><button class="btn" data-act="mutes" title="${said.filter(Boolean).join(' ')}">${I.belloff}<span class="mutes-t">${said[0]}</span> <span class="mutes-u">${said[1]}</span>${said[2] ? html` <span class="mutes-t mutes-by">${said[2]}</span>` : ''}${more.length ? html`<span class="mutes-n">+${more.length} more</span>` : ''}</button></div>`;
 }
 
 function unmuteLabel({rule, host, incident_id}, kind){
@@ -198,7 +198,7 @@ function incidentHeldText(detail){
   if (!last || last.type === 'muted' && !(STORE.state.mutes.readAt > Date.parse(last.ts) + 1000)) return waits;
   return `The mute ended${last.type === 'unmuted' ? ` at ${hubWhen(last.ts)}` : ''}. The problem is still there.${waits && ` ${waits}`}`;
 }
-function openMuted(){
-  AL.tab = 'maintenance';
+function openAlertsTab(tab){
+  AL.tab = tab;
   S.route === 'alerts' ? render() : go('#/alerts');
 }

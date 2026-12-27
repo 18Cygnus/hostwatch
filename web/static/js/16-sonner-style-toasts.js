@@ -67,7 +67,7 @@ function toast(msg, {action, onAction, duration = 3600} = {}){
   toastCtl.add(c); c.arm();
 }
 
-let paneHost = null, rowSeen = '';
+let paneHost = null, rowSeen = '', placeSeen = '';
 /* A selector to focus after the next render, when the element that had focus was rebuilt by it (focus after Save, B22). */
 let pendingFocus = null;
 /* render() rebuilds #side, #top, #mnav and #view. Whatever had focus there gets it back on its new copy, found by a
@@ -94,14 +94,14 @@ addEventListener('blur', letGo);
 function render(){
   owed = !!held || !!sliding; if (owed) return;
   pageShown();
-  const prevPills = snapPills(), prevFocus = focusSnap();
+  const prevPills = snapPills(), prevFocus = focusSnap(), hadFocus = !!document.activeElement?.closest?.('#side, #top, #mnav, #view');
   const paneKey = e => e.classList[0] + (e.dataset.rule ?? e.dataset.of ?? '');
   const panes = new Map([...document.querySelectorAll(paneHost === S.host ? '#view :is(.hlist, .detail, .ulist, .udet, .a-page, .ilist, .story)' : '#view :is(.hlist, .ilist, .story)')].map(e => [paneKey(e), e.scrollTop]));
   paneHost = S.host;
   const holdStill = !DEMO && S.route === 'incidents' && holdRows();
   renderSide(); renderTop(); renderMobileNav(); syncStatusBar(); syncBanner();
   if (STORE) syncBanners();
-  const v = document.getElementById('view'), skeleton = LIVE.state === 'loading' && STORE?.state.phase !== 'ready';
+  const v = document.getElementById('view'), skeleton = LIVE.state === 'loading' && STORE?.state.phase !== 'ready' && !later(S.route);
   const prevCharts = snapMorph(v);
   v.classList.toggle('is-stale', LIVE.state === 'stale');
   v.classList.toggle('is-offline', LIVE.state === 'offline');
@@ -127,7 +127,7 @@ function render(){
   if (holdStill) holdStill();
   if (![...v.querySelectorAll('h1')].some(h => h.offsetParent)) addHTML(v, 'afterbegin', html`<h1 class="sr">${sec}</h1>`);
   liveEls = null; renderedSig = dataSig();
-  if (!skeleton && S.route === 'logs'){ logsAfterRender(v); syncLiveWidth(); }
+  if (!skeleton && S.route === 'logs' && DEMO){ logsAfterRender(v); syncLiveWidth(); }
   if (!skeleton && S.route === 'alerts') syncQuietWidth();
   if (!skeleton){ playMorph(prevCharts, v); playEntrance(v); }
   enterSplit &&= !!S.host && STORE?.state.screen?.data === undefined; enterInc = false; enterUp = false; enterLogs = false; enterAl = false; iconSwap = false;
@@ -137,27 +137,30 @@ function render(){
   rowSeen = row;
   if (pendingFocus){ const el = document.querySelector(pendingFocus); pendingFocus = null; if (el && document.activeElement === document.body) el.focus({preventScroll: true}); }
   focusRestore(prevFocus);
+  const place = [S.route, S.host, S.section, mIncOpen && S.inc, S.route === 'alerts' && AL.tab].join();
+  if (placeSeen && place !== placeSeen && (hadFocus || lastInput === 'key') && document.activeElement === document.body) v.focus({preventScroll: true});
+  if (tipFor && !tipFor.isConnected) hideTip();
+  coverList();
+  placeSeen = place;
   watchRows(v); syncRove(v); syncReadOnly(); placeBanner(); placeToasts();
   AL.menu &&= !!v.querySelector('.amute-wrap');
 }
-/* One Tab stop per long list (c9): the host table, the host list and the log stream. Tab lands on one row (the open
-   host, else the one you were last on, else the first visible); arrows, Home and End move inside; in a log line,
-   Right and Left reach its host and source filters. */
-const ROVE = 'tr.row, .hlist .host, #lrows > .lrow';
+const ROVE = 'tr.row, .hlist .host, #lrows > .lrow, .inbox .inc, .alist .a-nm';
 function syncRove(root = document){
-  root.querySelectorAll('.grid tbody, .hlist, #lrows').forEach(list => {
+  root.querySelectorAll('.alist .a-sw').forEach(x => { x.tabIndex = -1; });
+  root.querySelectorAll('.grid tbody, .hlist, #lrows, .inbox, .alist').forEach(list => {
     const items = [...list.querySelectorAll(ROVE)], vis = items.filter(x => !x.hidden);
     const keep = vis.find(x => x === document.activeElement) || vis.find(x => x.getAttribute('aria-current') === 'true') || vis.find(x => x.tabIndex === 0) || vis[0];
     items.forEach(x => { x.tabIndex = x === keep ? 0 : -1; });
   });
 }
 document.addEventListener('keydown', e => {
-  const t = e.target, row = t.closest?.(ROVE); if (!row || e.altKey || e.ctrlKey || e.metaKey) return;
-  if (row.matches('.lrow') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')){
-    const stops = [row, ...row.querySelectorAll(':scope > button')], i = stops.indexOf(t), n = stops[i + (e.key === 'ArrowRight' ? 1 : -1)];
+  const t = e.target, wide = t.closest?.('#lrows > .lrow, .alist .arow'), row = t.closest?.(ROVE); if (!(row || wide) || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (wide && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')){
+    const stops = wide.matches('.arow') ? [...wide.querySelectorAll('.a-nm, .a-sw')] : [wide, ...wide.querySelectorAll(':scope > button')], i = stops.indexOf(t), n = stops[i + (e.key === 'ArrowRight' ? 1 : -1)];
     if (n){ e.preventDefault(); n.focus(); } return;
   }
-  if (row.matches('.hlist .host') || t !== row || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;   // the host list opens the next host itself (below)
+  if (!row || row.matches('.hlist .host, .inc, .a-nm') || t !== row || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
   const items = [...row.parentElement.querySelectorAll(ROVE)].filter(x => !x.hidden), i = items.indexOf(row);
   const n = items[e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : i + (e.key === 'ArrowDown' ? 1 : -1)];
   e.preventDefault(); e.stopImmediatePropagation();

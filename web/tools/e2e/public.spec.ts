@@ -270,7 +270,7 @@ test('FR_AUTH_01 FR_HUB_03 U7_5 Q_2 Q_3 a mistyped public URL explains itself on
   await page.context().clearCookies();
   await page.route('**/api/v1/setup/status', (route) => route.fulfill({ status: 500, body: '' }));
   await page.reload();
-  await expect(page.getByText('Cannot reach the hub. Trying again.')).toBeVisible();
+  await expect(page.getByText('Waiting for the hub…')).toBeVisible();
   await page.unroute('**/api/v1/setup/status');
   await expect(heading(page, 'Sign in')).toBeVisible({ timeout: 10_000 });
 });
