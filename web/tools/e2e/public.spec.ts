@@ -146,7 +146,7 @@ test('FR_AUTH_01 FR_AUTH_02 FR_AUTH_04 U7_5 sign in, lose the session mid-work, 
   await createAdmin(page);
   await overview(page);
   await page.goto(`${origin}/#/settings`);
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(heading(page, 'Sign in')).toBeVisible();
   await expect(page.getByRole('status')).toHaveCount(0);
   await signIn(page, 'not the password');
@@ -177,7 +177,7 @@ test('FR_AUTH_01 FR_AUTH_02 FR_AUTH_04 U7_5 sign in, lose the session mid-work, 
   expect(page.url()).toBe(`${origin}/#/settings`);
   await other.context().close();
 
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   for (let i = 0; i < 6; i++) {
     await signIn(page, 'not the password');
     await expect(page.getByRole('alert')).not.toBeEmpty();
@@ -262,7 +262,7 @@ test('FR_AUTH_01 FR_HUB_03 U7_5 Q_2 Q_3 a mistyped public URL explains itself on
   await expect(heading(page, 'Admin account created')).toBeVisible();
   await page.goto(`${origin}/#/settings`);
   await page.reload();
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.locator('.toast')).toContainText('hw public-url set');
   await expect(page.locator('.toast')).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
