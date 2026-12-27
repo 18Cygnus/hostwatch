@@ -858,3 +858,21 @@ func TestFR_HUB_05_ARY110_C17_NoMoreThanEightWitnessesAreAsked(t *testing.T) {
 		}
 	})
 }
+
+func TestFR_HUB_05_ARY110_R2_ForAServerTheDoubtIsCountedFromWhenItFellSilent(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.witnesses = []Witness{{"beat.test", "443", true, false}}
+		r.learn(t.Context())
+		silent := r.Timers.Elapsed()
+		time.Sleep(10 * time.Second)
+		r.failing(t, beat)
+		time.Sleep(doubtAfter + time.Minute)
+		r.up()
+		host := netip.MustParseAddr("198.51.100.1")
+		r.Silent(host, silent, true)
+		later()
+		if _, down, _ := r.Silent(host, silent, true); !down {
+			t.Error("a witness that fell silent after the server did is evidence")
+		}
+	})
+}
