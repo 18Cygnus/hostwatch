@@ -8,6 +8,7 @@ GOTEST      = $(if $(strip $(OFFLINE)),$(OFFLINE),scripts/test-counting-skips) $
 MAX_BINARY_BYTES := 41943040
 RACE        := -race '-gcflags=modernc.org/...=-d=checkptr=0'
 DEV_PACKAGES := ./internal/cli ./internal/devtools ./web
+PLAY_PORT   ?= 5173
 CONTRACTS   := openapi.yaml schema-hostwatch.sql schema-metrics.sql
 TEST_SHARD  ?=
 SHARD_api    = ./internal/api
@@ -19,7 +20,7 @@ SHARD_notify = ./internal/notify
 SHARD_rest   = $(filter-out $(shell $(GO) list $(SHARD_api) $(SHARD_hub) $(SHARD_store) $(SHARD_agent) $(SHARD_e2e) $(SHARD_notify)),$(shell $(GO) list ./...))
 TEST_PKGS    = $(if $(TEST_SHARD),$(SHARD_$(TEST_SHARD)),./...)
 
-.PHONY: check fmt tidy vet staticcheck vuln test offline test-race test-extra ui-diff ui-check ui-lint ui-types ui-test ui-e2e benchcmp spec-sync spec-check build build-dev build-all
+.PHONY: check fmt tidy vet staticcheck vuln test offline test-race test-extra ui-diff ui-check ui-lint ui-types ui-test ui-e2e play benchcmp spec-sync spec-check build build-dev build-all
 
 check: fmt tidy vet staticcheck vuln test ui-diff spec-check build-all
 
@@ -75,6 +76,9 @@ ui-test: web/tools/node_modules/.package-lock.json
 
 web/tools/node_modules/.package-lock.json: web/tools/package-lock.json
 	cd web/tools && npm ci
+
+play:
+	node web/tools/play/serve.mjs --port $(PLAY_PORT)
 
 ui-e2e:
 	cd web/tools && npm ci && npx playwright test -c e2e $(PLAYWRIGHT_ARGS)

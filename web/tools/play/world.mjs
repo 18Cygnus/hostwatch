@@ -1,0 +1,248 @@
+import { at, channel, check, fakeHub, host, preset, result, rule, run, withBackups } from '../test/fakehub.mjs';
+import { incident, withIncidents } from '../test/fakeincidents.mjs';
+
+export const MIN = 60_000;
+export const HOUR = 60 * MIN;
+export const DAY = 24 * HOUR;
+export const ZONE_MS = 7 * HOUR;
+const GB = 2 ** 30;
+
+export const wall = (hour, daysAgo = 0) => {
+  const midnight = Math.floor((Date.now() + ZONE_MS) / DAY) * DAY - ZONE_MS;
+  const found = midnight - daysAgo * DAY + hour * HOUR;
+  return new Date(found > Date.now() ? found - DAY : found).toISOString();
+};
+
+const GROUPS = { ungrouped: ['grp_0', 'Ungrouped'], production: ['grp_1', 'Production'], edge: ['grp_2', 'Edge'], internal: ['grp_3', 'Internal'], external: ['grp_x', 'External'] };
+const groupRef = (key) => ({ id: GROUPS[key][0], name: GROUPS[key][1] });
+
+export function reading({ cpu = 18, mem = 46, disk = 52, load = 0.4, rx = 2.4e5, tx = 6.1e5, ram = 8, size = 160, days = 41 } = {}) {
+  const used = Math.round(size * GB * disk / 100);
+  return {
+    sampled_at: at(), cpu_pct: cpu, mem_used_pct: mem, mem_avail_pct: 100 - mem, mem_total_bytes: ram * GB, mem_available_bytes: Math.round(ram * GB * (100 - mem) / 100),
+    load1: load, load5: load, load15: load, net_rx_bps: rx, net_tx_bps: tx, disk_used_pct: disk, disk_used_bytes: used, disk_total_bytes: size * GB, disk_worst_mount: '/',
+    disks: [{ mount: '/', used_pct: disk, used_bytes: used, total_bytes: size * GB, full_in_seconds: null }], uptime_seconds: days * 86400 + 7200,
+  };
+}
+
+export function server(name, { group = 'production', role = 'web', region = 'Jakarta', address = '203.0.113.10', cores = 4, ram = 8, ...values } = {}) {
+  return host(name, {
+    group: groupRef(group), role, region, address, cores, ram_total_bytes: ram * GB, os: 'Debian 12', arch: 'amd64', agent_version: '1.0.0', agent_outdated: false,
+    status_reason: null, paused_at: null, disk_total_bytes: 160 * GB, notes: null, presence: { state: 'online', last_seen_at: at(), clock_skewed: false, reported_interval_seconds: 15 },
+    latest: reading({ ram, ...values }), created_at: at(-60 * DAY),
+  });
+}
+
+export function silent(h, minutes) {
+  const seen = at(-minutes * MIN);
+  const clock = new Date(Date.parse(seen) + ZONE_MS).toISOString().slice(11, 16);
+  return Object.assign(h, { status: 'crit', status_reason: `No heartbeat since ${clock}`, latest: null, presence: { ...h.presence, state: 'offline', last_seen_at: seen, offline_since: seen } });
+}
+export const paused = (h) => Object.assign(h, { status: 'paused', paused: true, paused_at: at(-3 * HOUR) });
+export const unseen = (h) => Object.assign(h, { status: 'pending', status_reason: 'Waiting for first heartbeat', latest: null, os: null, cores: null, ram_total_bytes: null, created_at: at(-2 * MIN), presence: { state: 'never_seen', clock_skewed: false, last_seen_at: null } });
+
+export const FLEET = () => [
+  server('web-1', { cpu: 23, mem: 48, disk: 61, load: 0.62, address: '203.0.113.11' }),
+  server('web-2', { cpu: 31, mem: 57, disk: 58, load: 0.91, address: '203.0.113.12' }),
+  server('db-1', { role: 'database', cpu: 44, mem: 71, disk: 92, load: 1.7, ram: 32, cores: 8, address: '203.0.113.20', size: 480 }),
+  server('cache-1', { role: 'cache', cpu: 8, mem: 63, disk: 34, load: 0.12, address: '203.0.113.21' }),
+  server('edge-sg-1', { group: 'edge', role: 'proxy', region: 'Singapore', cpu: 14, mem: 39, disk: 41, rx: 4.2e6, tx: 9.8e6, address: '198.51.100.7' }),
+  server('edge-jk-1', { group: 'edge', role: 'proxy', address: '198.51.100.8' }),
+  server('build-1', { group: 'internal', role: 'ci', cpu: 67, mem: 52, disk: 73, load: 3.2, cores: 8, ram: 16, address: '192.0.2.40' }),
+];
+
+const PARAMS = {
+  host_offline: {}, check_failing: { consecutive_failures: 3, recover_passes: 2 }, cert_expiry: { days_below: 14 }, disk_forecast: { fills_within_hours: 24, only_above_pct: 70 },
+  backup_stale: { max_age_hours: 36 },
+};
+const metric = (name, operator, threshold, clear) => ({ metric: name, operator, threshold, clear_threshold: clear, recover_for_seconds: 120 });
+export const made = (id, name, kind, urgency, more = {}) => rule(id, {
+  name, kind, urgency, params: PARAMS[kind], for_seconds: kind === 'host_offline' ? 180 : kind === 'metric_threshold' ? 600 : 0, created_at: at(-60 * DAY), updated_at: at(-60 * DAY), ...more,
+});
+
+export const RULES = () => [
+  made('offline', 'Host offline', 'host_offline', 'wake', { is_system: true, safety: true, runbook: '- Ping the server\n- Sign in to the provider console\n- Run `systemctl status hostwatch-agent`' }),
+  made('disk', 'Disk almost full', 'metric_threshold', 'today', { params: metric('disk', 'above', 90, 85), preset_key: 'disk_full', runbook: '- Run `df -h`\n- Run `du -sh /var/* | sort -h`\n- Rotate or delete old logs' }),
+  made('cpu', 'CPU busy', 'metric_threshold', 'today', { params: metric('cpu', 'above', 90, 75), preset_key: 'cpu_high' }),
+  made('checks', 'Check failing', 'check_failing', 'wake', { runbook: '- Open the target in a browser\n- Read the logs of the service' }),
+  made('cert', 'Certificate expiring', 'cert_expiry', 'today'),
+  made('forecast', 'Disk filling up', 'disk_forecast', 'today'),
+  made('backup', 'Backup stale', 'backup_stale', 'today', { is_system: true, scope: { type: 'hub', id: null } }),
+];
+
+export const PRESETS = () => [
+  preset('ram_low', 'RAM running out', { rule: { name: 'RAM running out', kind: 'metric_threshold', urgency: 'today', params: metric('mem_available', 'below', 10, 15), for_seconds: 300 } }),
+  preset('rebooted', 'Server rebooted', { description: 'Uptime under 10 minutes.', rule: { name: 'Server rebooted', kind: 'host_rebooted', urgency: 'log', params: { uptime_below_seconds: 600 } } }),
+];
+
+export const CHANNELS = () => [
+  channel('phone', { name: 'Phone', default_urgencies: ['wake', 'today'], created_at: at(-60 * DAY), last_test_at: at(-3 * DAY), last_test_ok: true, last_success_at: at(-40 * MIN) }),
+  channel('team', { name: 'Team chat', type: 'telegram', default_urgencies: ['today'], summary: 'Telegram', config: { chat_id: '-1000000000000' }, secret_hints: { bot_token: 'TEST' }, created_at: at(-60 * DAY), last_test_at: at(-3 * DAY), last_test_ok: true, last_success_at: at(-40 * MIN) }),
+];
+
+const tried = (more) => result({ ts: at(-20_000), ...more });
+export const web = (id, name, target, more = {}) => check(id, { name, target, state_since: at(-9 * DAY), last_checked_at: at(-20_000), last_result: tried({ latency_ms: 118 }), created_at: at(-60 * DAY), ...more });
+export const CHECKS = () => [
+  web('website', 'Website', 'https://www.example.com/', { tls_days_left: 61, last_result: tried({ latency_ms: 142, tls_days_left: 61 }) }),
+  web('api', 'API health', 'https://api.example.com/health'),
+  web('database', 'Database port', 'db-1.example.internal:5432', { type: 'tcp', http_method: null, expected_status: null, max_redirects: null, group: groupRef('production'), host: { id: 'hst_db-1', name: 'db-1' }, last_result: tried({ latency_ms: 3, status_code: null }) }),
+  web('router', 'Office router', '192.0.2.1', { type: 'icmp', http_method: null, expected_status: null, max_redirects: null, last_result: tried({ latency_ms: 11, status_code: null }) }),
+];
+
+export const nightly = () => [0, 1, 2].map((n) => run(`${3 - n}`, { started_at: wall(3, n), finished_at: new Date(Date.parse(wall(3, n)) + 4200).toISOString(), size_bytes: 2_410_000 - n * 31_000, app_version: '1.0.0' }));
+
+export function emptyHub() {
+  const hub = withIncidents(withBackups(fakeHub({ hosts: [], name: 'Ada Lovelace', version: '1.0.0', settings: {
+    public_url: 'https://hub.example.net', timezone: 'Asia/Jakarta', agent_interval_seconds: 15, enrollment_token_ttl_seconds: 3600, heartbeat_url_set: false,
+  } }), { runs: [], settings: { timezone: 'Asia/Jakarta', last_success_at: null } }), []);
+  hub.groups = Object.keys(GROUPS).map((key) => ({ ...groupRef(key), is_system: key === 'ungrouped' || key === 'external', host_count: 0, check_count: 0, created_at: at(-90 * DAY) }));
+  hub.tags = [{ id: 'tag_1', name: 'db', host_count: 0, created_at: at(-90 * DAY) }, { id: 'tag_2', name: 'public', host_count: 0, created_at: at(-90 * DAY) }];
+  hub.rules = RULES();
+  hub.presets = PRESETS();
+  hub.people.me = { id: 'usr_1', display_name: 'Ada Lovelace' };
+  return hub;
+}
+
+const event = (id, ago, kind, level, name, text) => ({ id, ts: at(-ago), kind, level, host: name ? { id: `hst_${name}`, name } : null, text });
+
+export function fire(hub, ruleId, subject, since, value, incidentId) {
+  const found = hub.rules.find((r) => r.id === `rul_${ruleId}`);
+  const [type, name] = subject.check ? ['check', subject.check] : ['host', subject.host];
+  Object.assign(found.status, { state: 'firing', last_fired_at: at(-since), fired_slots_7d: [...new Set([...found.status.fired_slots_7d, 27])] });
+  found.status.firing.push({ subject_type: type, subject_id: type === 'host' ? `hst_${name}` : null, subject_name: name, since: at(-since), value: value ?? null, incident_id: incidentId });
+  hub.episodes[found.id] = [{ subject_type: type, subject_name: name, started_at: at(-since), ended_at: null, incident_id: incidentId }, ...hub.episodes[found.id] ?? []];
+}
+
+const series = (points, from, to) => Array.from({ length: points }, (_, i) => Math.round((from + (to - from) * i / (points - 1) + Math.sin(i * 1.7) * 1.2) * 10) / 10);
+export function chart(hub, id, { label = 'Disk used %', threshold = 90, from = 71, to = 93 } = {}) {
+  const points = 60, step = 120;
+  hub.details[id] = { ...hub.details[id], chart: { metric_label: label, threshold, breached_at: at(-40 * MIN), from: at(-points * step * 1000), to: at(), step_seconds: step, buckets: Array.from({ length: points }, (_, i) => at((i - points) * step * 1000)), values: series(points, from, to) } };
+}
+
+const ref = (id, name) => ({ id: `rul_${id}`, name, kind: RULES().find((r) => r.id === `rul_${id}`).kind });
+const about = (name) => ({ id: `hst_${name}`, name });
+
+export const diskIncident = (name = 'db-1', more = {}) => incident('disk', {
+  rule: ref('disk', 'Disk almost full'), urgency: 'today', severity: 'warn', host: about(name), title: `Disk almost full on ${name}`,
+  lede: `The fullest disk on ${name} is above 90% used.`, observed_value: 92, current_value: 92, current_at: at(), mount: '/', clear_threshold: 85, clear_for_seconds: 120, opened_at: at(-42 * MIN), notify_count: 1, ...more,
+});
+export const offlineIncident = (name = 'edge-jk-1', minutes = 18, more = {}) => incident('offline', {
+  rule: ref('offline', 'Host offline'), host: about(name), title: `${name} is offline`, lede: `No data from the agent on ${name} for more than 3 minutes.`,
+  metric_key: null, metric_label: null, threshold: null, observed_value: null, opened_at: at(-(minutes - 3) * MIN), notify_count: 1, ...more,
+});
+export const apiIncident = (more = {}) => incident('api', {
+  rule: ref('checks', 'Check failing'), subject_type: 'check', host: null, check: { id: 'chk_api', name: 'API health' }, title: 'API health is failing', lede: '3 checks in a row failed: HTTP 503.',
+  metric_key: null, metric_label: null, threshold: null, observed_value: null, opened_at: at(-25 * MIN), notify_count: 1, ...more,
+});
+
+export function failing(c, more = {}) {
+  return Object.assign(c, { status: 'crit', state_since: at(-25 * MIN), last_result: tried({ ok: false, error: 'status', status_code: 503, latency_ms: 61 }), uptime: { pct_24h: 98.2, pct_7d: 99.1, pct_90d: 98.9 }, ...more });
+}
+
+export function lived() {
+  const hub = emptyHub();
+  hub.hosts = FLEET();
+  const [, , db, , , edge] = hub.hosts;
+  silent(edge, 18);
+  Object.assign(db, { status: 'warn', status_reason: 'Disk almost full on db-1', open_incident_count: 1 });
+  edge.open_incident_count = 1;
+  hub.channels = CHANNELS();
+  const refs = hub.channels.map(({ id, name, type }) => ({ id, name, type }));
+  hub.rules.forEach((r) => { r.channels = r.urgency === 'wake' ? refs.slice(0, 1) : [...refs]; });
+  hub.checks = CHECKS();
+  failing(hub.checks[1]);
+  hub.history.chk_api = Array.from({ length: 90 }, (_, i) => ({ day: at((i - 89) * DAY).slice(0, 10), state: i === 89 ? 'down' : i % 31 === 7 ? 'partial' : 'ok' }));
+  hub.incidents = [
+    diskIncident(),
+    offlineIncident(),
+    apiIncident({ status: 'ack', acked_at: at(-6 * MIN), acked_by: { id: 'usr_2', display_name: 'Grace Hopper' } }),
+    incident('cpu', { rule: ref('cpu', 'CPU busy'), urgency: 'today', severity: 'warn', host: about('web-2'), title: 'CPU busy on web-2', lede: 'CPU on web-2 stayed above 90% for 10 minutes.', metric_key: 'cpu', metric_label: 'CPU %', observed_value: 96, status: 'resolved', opened_at: at(-26 * HOUR), resolved_at: at(-25 * HOUR), resolve_reason: 'recovered' }),
+    incident('cert', { rule: ref('cert', 'Certificate expiring'), urgency: 'today', severity: 'warn', subject_type: 'check', host: null, check: { id: 'chk_website', name: 'Website' }, title: 'Certificate of Website expires soon', lede: '12 days left on the certificate.', metric_key: null, metric_label: null, threshold: null, observed_value: null, status: 'resolved', opened_at: at(-4 * DAY), resolved_at: at(-3 * DAY), resolved_by: { id: 'usr_1', display_name: 'Ada Lovelace' }, resolve_reason: 'manual' }),
+  ];
+  chart(hub, 'inc_disk');
+  fire(hub, 'disk', { host: 'db-1' }, 40 * MIN, 92, 'inc_disk');
+  fire(hub, 'offline', { host: 'edge-jk-1' }, 15 * MIN, null, 'inc_offline');
+  fire(hub, 'checks', { check: 'API health' }, 25 * MIN, null, 'inc_api');
+  hub.events = [
+    event(5, 15 * MIN, 'incident_opened', 'crit', 'edge-jk-1', 'edge-jk-1 is offline'),
+    event(4, 25 * MIN, 'check_state', 'crit', null, 'API health is failing: HTTP 503'),
+    event(3, 42 * MIN, 'incident_opened', 'warn', 'db-1', 'Disk almost full on db-1'),
+    event(2, 25 * HOUR, 'incident_resolved', 'ok', 'web-2', 'CPU busy on web-2 recovered'),
+    event(1, 5 * DAY, 'host_enrolled', 'info', 'build-1', 'build-1 enrolled'),
+  ];
+  hub.runs = nightly();
+  hub.backup.last_success_at = hub.runs[0].finished_at;
+  hub.settings.heartbeat_url_set = true;
+  hub.settings.updated_at = at(-60 * DAY);
+  hub.status.heartbeat = { last_ok_at: at(-40_000) };
+  hub.values = { cpu: [['web-1', 23], ['build-1', 67]], disk: [['db-1', 92], ['build-1', 73]], mem_available: [['db-1', 29], ['web-2', 43]] };
+  hub.onboarding = { host_added: true, channel_tested: true, heartbeat_configured: true, s3_configured: false, backup_succeeded: true };
+  hub.dismissed = at(-50 * DAY);
+  return hub;
+}
+
+const wave = (seed, i) => Math.sin(i / 6 + seed) * 6 + Math.sin(i / 2.3 + seed * 3) * 3;
+export function history(hub) {
+  hub.metricSeries = (id, name, points) => {
+    const h = hub.hosts.find((x) => x.id === id);
+    const last = h?.latest ?? reading();
+    const now = { cpu_pct: last.cpu_pct, mem_used_pct: last.mem_used_pct, disk_used_pct: last.disk_used_pct, net_rx_bps: last.net_rx_bps, net_tx_bps: last.net_tx_bps }[name];
+    const seed = [...id].reduce((sum, c) => sum + c.charCodeAt(0), name.length);
+    const scale = name.startsWith('net') ? now / 40 : 1;
+    const quiet = h?.presence.state === 'offline' ? points - Math.ceil(points / 12) : h?.presence.state === 'never_seen' ? 0 : points;
+    return Array.from({ length: points }, (_, i) => (i >= quiet ? null : Math.max(0, Math.round((now + (wave(seed, i) - wave(seed, points - 1)) * scale) * 10) / 10)));
+  };
+}
+
+const jitter = (value, by, top = 100) => Math.min(top, Math.max(0, Math.round((value + (Math.random() - 0.5) * by) * 10) / 10));
+const send = (hub, event, data) => hub.streams.at(-1)?.open && hub.push(event, data);
+
+export function tick(hub) {
+  const now = at();
+  send(hub, 'hub.status_changed', {});
+  for (const h of hub.hosts) {
+    if (h.presence.state !== 'online' || !h.latest || h.paused) continue;
+    Object.assign(h.latest, { sampled_at: now, cpu_pct: jitter(h.latest.cpu_pct, 6), net_rx_bps: Math.round(jitter(h.latest.net_rx_bps, h.latest.net_rx_bps / 4, 1e9)), net_tx_bps: Math.round(jitter(h.latest.net_tx_bps, h.latest.net_tx_bps / 4, 1e9)) });
+    h.presence.last_seen_at = now;
+    send(hub, 'host.updated', { host_id: h.id, status: h.status, status_reason: h.status_reason, presence_state: h.presence.state, latest: h.latest });
+  }
+  for (const c of hub.checks) {
+    if (c.paused || !c.last_result || c.config_error || Date.now() - Date.parse(c.last_checked_at) < c.interval_seconds * 1000) continue;
+    const latency = c.last_result.ok ? Math.round(jitter(c.last_result.latency_ms, c.last_result.latency_ms / 5, 30_000)) : c.last_result.latency_ms;
+    Object.assign(c, { last_checked_at: now, last_result: { ...c.last_result, ts: now, latency_ms: latency } });
+    send(hub, 'check.updated', { check_id: c.id, status: c.status, last_result: c.last_result });
+  }
+  const running = hub.runs.find((r) => r.status === 'running' && !r.stuck && Date.now() - Date.parse(r.started_at) > 4000);
+  if (running) {
+    Object.assign(running, { status: 'ok', finished_at: now, size_bytes: 2_430_000, sha256: 'b'.repeat(64), downloadable: true });
+    Object.assign(hub.backup, { last_success_at: now, last_error: null, last_error_at: null });
+    Object.assign(hub.onboarding, { backup_succeeded: true });
+    hub.stale = false;
+  }
+  if (hub.backup.enabled && hub.runs.length && !hub.stale && Date.parse(wall(3)) > Date.parse(hub.runs[0].started_at) && hub.runs[0].status === 'ok') {
+    hub.runs.unshift(run(`night${hub.runs.length}`, { started_at: wall(3), finished_at: wall(3), size_bytes: 2_430_000 }));
+    hub.backup.last_success_at = wall(3);
+    send(hub, 'hub.status_changed', {});
+  }
+  if (hub.status.heartbeat?.last_ok_at && !hub.status.heartbeat.last_error && !hub.status.heartbeat.skipped_reason) hub.status.heartbeat.last_ok_at = now;
+}
+
+export function enroll(hub, token, name) {
+  const taken = new Set(hub.hosts.map((h) => h.name));
+  for (let n = 1; !name || taken.has(name); n++) name = `web-${n}`;
+  const h = unseen(server(name, { group: 'production', role: null, address: '203.0.113.30', region: null }));
+  if (token.default_group) h.group = { id: token.default_group.id, name: token.default_group.name };
+  hub.hosts.push(h);
+  token.hosts.push({ id: h.id, name, enrolled_at: at(), first_seen_at: null, status: 'pending' });
+  token.use_count += 1;
+  token.last_used_at = at();
+  hub.onboarding.host_added = true;
+  send(hub, 'host.created', { host_id: h.id, name });
+  return h;
+}
+
+export function report(hub, token, h) {
+  Object.assign(h, server(h.name, { group: 'production', role: null, region: null, address: h.address, cpu: 6, mem: 22, disk: 18, load: 0.08, days: 0 }), { group: h.group, created_at: h.created_at });
+  Object.assign(token.hosts.find((x) => x.id === h.id), { first_seen_at: at(), status: 'ok' });
+  send(hub, 'host.updated', { host_id: h.id, status: h.status, status_reason: null, presence_state: 'online', latest: h.latest, edited: true });
+}

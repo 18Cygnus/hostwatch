@@ -1,0 +1,391 @@
+import { at, maintenance, run } from '../test/fakehub.mjs';
+import { CHANNELS, DAY, FLEET, HOUR, MIN, apiIncident, chart, diskIncident, failing, fire, nightly, offlineIncident, paused, server, silent, unseen, wall, web } from './world.mjs';
+
+export const SCREENS = { setup: 'Setup', login: 'Sign in', invite: 'Invite', link: 'Links', overview: 'Overview', host: 'Host detail', addhost: 'Add host', incidents: 'Incidents', uptime: 'Uptime checks', alerts: 'Alert rules', backups: 'Backups', settings: 'Settings' };
+
+const CODE = [['type', '#g-setup_code', 'TEST-CODE-2345'], ['click', '[data-step="1"] [type=submit]']];
+const RECOVERY = [...CODE, ['wait', '[data-step="2"] [type=checkbox]']];
+const ADMIN = [...RECOVERY, ['click', '[data-step="2"] [type=checkbox]'], ['click', '[data-step="2"] [type=submit]']];
+const SIGN_IN = [['type', '#g-email', 'ada@example.com'], ['type', '#g-password', 'correct horse battery'], ['click', '.gate [type=submit]']];
+const setup = (more) => (hub) => Object.assign(hub, { needsSetup: true, signedIn: false }, more);
+const signedOut = (more) => (hub) => Object.assign(hub, { signedIn: false }, more);
+const invite = (more = {}) => (hub) => Object.assign(hub, { signedIn: false, invite: { token: 'hwi_TEST', role: 'viewer', email: null, expires_at: at(6 * DAY), ...more } });
+const invitePage = { path: '/invite', hash: '#token=hwi_TEST' };
+
+function calm(hub) {
+  hub.incidents = [];
+  hub.rules.forEach((r) => Object.assign(r.status, { state: r.enabled ? 'ok' : 'off', firing: [] }));
+  hub.hosts = FLEET();
+  hub.hosts.find((h) => h.id === 'hst_db-1').latest.disk_used_pct = 58;
+  hub.checks.forEach((c) => Object.assign(c, { status: 'ok', last_result: { ...c.last_result, ok: true, error: null, status_code: c.type === 'http' ? 200 : null }, uptime: { pct_24h: 100, pct_7d: 99.98, pct_90d: 99.95 } }));
+  hub.history = {};
+  hub.events = hub.events.filter((e) => e.level === 'info');
+  return hub;
+}
+
+function fleet(hub, hosts) {
+  calm(hub).hosts = hosts;
+  hub.checks = hub.checks.filter((c) => !c.host || hosts.some((h) => h.id === c.host.id));
+}
+
+const many = (n) => Array.from({ length: n }, (_, i) => {
+  const group = ['production', 'production', 'edge', 'internal'][i % 4];
+  return server(`${{ production: 'app', edge: 'edge', internal: 'job' }[group]}-${String(i + 1).padStart(2, '0')}`, { group, cpu: 8 + (i * 13) % 71, mem: 30 + (i * 7) % 55, disk: 24 + (i * 11) % 60, load: ((i * 17) % 30) / 10, address: `203.0.113.${50 + i}` });
+});
+
+const warnOn = (h, reason) => Object.assign(h, { status: 'warn', status_reason: reason });
+
+export function openOn(hub, made) {
+  hub.incidents = [made];
+  const h = hub.hosts.find((x) => x.id === made.host?.id);
+  if (h && made.status !== 'resolved') Object.assign(h, { status: made.severity, status_reason: made.title, open_incident_count: 1 });
+  return made;
+}
+const story = (hub, more) => {
+  calm(hub);
+  const made = openOn(hub, diskIncident('db-1', more));
+  Object.assign(hub.hosts.find((h) => h.id === 'hst_db-1').latest, { disk_used_pct: 92 });
+  if (made.status !== 'resolved') fire(hub, 'disk', { host: 'db-1' }, 40 * MIN, 92, made.id);
+  chart(hub, made.id);
+  return made;
+};
+const step = (i, id, ago, type, text, more = {}) => ({ id: `iev_${id}`, incident_id: i.id, ts: at(-ago), type, text, hot: type === 'opened' || type === 'reopened', ...more });
+const inc = (id) => `#/incidents/inc_${id}`;
+
+const onHost = (change) => (hub, id = 'hst_web-1') => {
+  calm(hub);
+  change(hub, hub.hosts.find((h) => h.id === id) ?? hub.hosts[0]);
+};
+
+function addWait(more) {
+  return { hash: '#/overview', then: [['click', '[data-act=addhost]'], ['wait', '#ah-create:not([disabled])'], ['click', '#ah-create'], ['wait', '#ah-wait'], ...more] };
+}
+
+const rulesAt = (id, change) => ({ hash: `#/alerts/rul_${id}`, apply: (hub) => { calm(hub); change(hub, hub.rules.find((r) => r.id === `rul_${id}`)); } });
+const channelsTab = [['click', '[data-act=atab][data-arg=channels]']];
+const channelState = (change) => ({ hash: '#/alerts', then: channelsTab, apply: (hub) => { calm(hub); change(hub, hub.channels[0]); } });
+const beat = (more) => (hub) => { hub.status.heartbeat = { last_ok_at: at(-40_000), ...more }; };
+
+const LIST = '#/settings/backups';
+const backups = (change) => ({ hash: LIST, apply: (hub) => change(hub) });
+const s3 = { s3_enabled: true, s3_endpoint: 'https://s3.example.com', s3_bucket: 'hostwatch-backups', s3_region: 'auto', s3_prefix: 'hub', s3_access_key: 'GKTESTTESTTEST', s3_secret_set: true };
+
+export const STATES = {
+  setup: {
+    start: { label: 'First visit', shows: /Set up hostwatch/, apply: setup() },
+    badcode: { label: 'Wrong or expired code', shows: /That code did not work/, apply: setup({ setupRefusal: 'invalid_setup_code' }), then: CODE },
+    locked: { label: 'Too many attempts', shows: /Too many attempts/, apply: setup({ setupRefusal: 'rate_limited' }), then: CODE },
+    nohttps: { label: 'Without HTTPS', shows: /not on HTTPS, so the key is not sent/, apply: setup({ https: false, suggestedUrl: 'http://hub.example.net:8080' }), then: RECOVERY },
+    recovery: { label: 'Recovery key', shows: /Save your recovery key/, apply: setup(), then: RECOVERY },
+    admin: { label: 'Create the admin', shows: /Create the first admin/, apply: setup(), then: ADMIN },
+  },
+  login: {
+    start: { label: 'Sign in', shows: /Sign in/, apply: signedOut() },
+    wrong: { label: 'Wrong password', shows: /Email or password is wrong/, apply: signedOut({ loginRefusal: 'invalid_credentials' }), then: SIGN_IN },
+    locked: { label: 'Too many attempts', shows: /A correct password is also refused/, apply: signedOut({ loginRefusal: 'rate_limited' }), then: SIGN_IN },
+    nohttps: { label: 'Without HTTPS', shows: /did not keep the session/, apply: signedOut({ dropsCookie: true }), then: SIGN_IN },
+    ended: { label: 'Session ended', shows: /Your session ended/, then: [['wait', 'tr.row'], ['do', ({ hub }) => { hub.signedIn = false; hub.cut(); }]] },
+  },
+  invite: {
+    new: { label: 'New invite', shows: /You are invited.*Role: viewer/s, apply: invite(), ...invitePage },
+    bound: { label: 'For one email', shows: /Your account: grace@example\.com/, apply: invite({ email: 'grace@example.com', role: 'admin' }), ...invitePage },
+    taken: { label: 'Email already used', shows: /already exists/, apply: invite({ taken: true }), ...invitePage, then: [['type', '#g-display_name', 'Grace Hopper'], ['type', '#g-email', 'grace@example.com'], ['type', '#g-password', 'correct horse battery'], ['click', '.gate [type=submit]']] },
+  },
+  link: {
+    notfound: { label: 'Page not found', shows: /There is nothing at this address/, path: '/nothing-here', hash: '' },
+    gone: { label: 'Dead invite link', shows: /This link does not work/, apply: signedOut(), path: '/invite', hash: '#token=hwi_USED' },
+  },
+  overview: {
+    mixed: { label: '7 servers, one down', shows: /edge-jk-1/ },
+    none: { label: 'No servers', shows: /No hosts yet/, apply: (hub) => fleet(hub, []) },
+    one: { label: '1 server', shows: /web-1/, apply: (hub) => fleet(hub, FLEET().slice(0, 1)) },
+    healthy: { label: 'All healthy', shows: /Healthy7/, apply: (hub) => fleet(hub, FLEET()) },
+    warning: { label: 'Warnings', shows: /Warning3/, apply: (hub) => {
+      fleet(hub, FLEET());
+      const [web1, web2, db] = hub.hosts;
+      warnOn(web1, 'Memory high on web-1').latest.mem_used_pct = 93;
+      warnOn(web2, 'CPU busy on web-2').latest.cpu_pct = 94;
+      warnOn(db, 'Disk almost full on db-1').latest.disk_used_pct = 92;
+    } },
+    down: { label: 'Several down', shows: /Down3/, apply: (hub) => {
+      fleet(hub, FLEET());
+      [[0, 3], [2, 47], [5, 26 * 60]].forEach(([i, minutes]) => silent(hub.hosts[i], minutes));
+    } },
+    fifty: { label: '50 servers', shows: /app-49/, apply: (hub) => {
+      fleet(hub, many(50));
+      warnOn(hub.hosts[4], 'Disk almost full on app-05').latest.disk_used_pct = 91;
+      silent(hub.hosts[18], 12);
+    } },
+    long: { label: 'Very long names', shows: /ip-10-120-34-217/, apply: (hub) => {
+      fleet(hub, FLEET());
+      const names = ['ip-10-120-34-217.ap-southeast-1.compute.internal', 'ip-10-120-35-9.ap-southeast-1.compute.internal', 'postgres-primary-with-a-very-long-descriptive-name.internal.example.com', 'k8s-worker-pool-b-preemptible-7f9c4d5b8-x2lqv'];
+      names.forEach((name, i) => Object.assign(hub.hosts[i], { name, role: 'customer-facing-application-server-with-sidecars' }));
+      silent(hub.hosts[3], 9);
+    } },
+    waiting: { label: 'Just installed', shows: /Waiting/, apply: (hub) => { fleet(hub, FLEET().slice(0, 3)); unseen(hub.hosts[2]); } },
+    steps: { label: 'First steps', shows: /First steps/, apply: (hub) => {
+      fleet(hub, FLEET().slice(0, 1));
+      hub.dismissed = null;
+      hub.onboarding = { host_added: true, channel_tested: false, heartbeat_configured: false, s3_configured: false, backup_succeeded: false };
+    } },
+    muted: { label: 'Muted and maintenance', shows: /muted|Maintenance/i, apply: (hub) => {
+      hub.windows = [maintenance('patching', { name: 'Kernel patching', affects: { rules: '*', hosts: ['hst_web-2'] } })];
+      hub.silences = [{ id: 'sil_1', rule: null, host: { id: 'hst_db-1', name: 'db-1' }, incident_id: null, starts_at: at(-10 * MIN), ends_at: at(50 * MIN), reason: null, created_by: { id: 'usr_1', display_name: 'Ada Lovelace' }, created_at: at(-10 * MIN), ended_at: null, active: true }];
+    } },
+  },
+  host: {
+    healthy: { label: 'Healthy', hash: '#/overview/hst_web-1', shows: /All checks passing|Reporting every/, apply: onHost(() => {}) },
+    disk90: { label: 'Disk 92%', hash: '#/overview/hst_web-1', shows: /Disk almost full/, apply: onHost((hub, h) => {
+      openOn(hub, diskIncident(h.name));
+      Object.assign(h.latest, { disk_used_pct: 92, disk_used_bytes: Math.round(h.latest.disk_total_bytes * 0.92) });
+      h.latest.disks[0].used_pct = 92;
+      chart(hub, 'inc_disk');
+    }) },
+    diskgone: { label: 'Disk gone', hash: '#/overview/hst_web-1', shows: /no longer reported|not reported/, apply: onHost((hub, h) => {
+      openOn(hub, diskIncident(h.name, { mount: '/data', title: `Disk almost full on ${h.name}`, lede: `The disk mounted at /data on ${h.name} is above 90% used.`, current_value: undefined, current_at: undefined }));
+      hub.events = [{ id: 9, ts: at(-50 * MIN), kind: 'incident_opened', level: 'warn', host: { id: h.id, name: h.name }, text: `/data is no longer reported by ${h.name}` }];
+    }) },
+    silent: { label: 'Silent', hash: '#/overview/hst_web-1', shows: /Host unreachable/, apply: onHost((hub, h) => { silent(h, 18); openOn(hub, offlineIncident(h.name)); }) },
+    paused: { label: 'Paused', hash: '#/overview/hst_web-1', shows: /Paused/, apply: onHost((hub, h) => paused(h)) },
+    fresh: { label: 'Just installed', hash: '#/overview/hst_web-1', shows: /Waiting for first heartbeat/, apply: onHost((hub, h) => unseen(h)) },
+    old: { label: 'Old agent', hash: '#/overview/hst_web-1', shows: /web-1/, apply: onHost((hub, h) => {
+      Object.assign(h, { agent_version: '0.0.9', agent_outdated: true, os: 'Debian 10' });
+      Object.assign(h.latest, { load1: null, load5: null, load15: null, net_rx_bps: null, net_tx_bps: null, disks: [], mem_available_bytes: null, mem_avail_pct: null });
+    }) },
+    skew: { label: 'Clock is off', hash: '#/overview/hst_web-1', shows: /clock is/, apply: onHost((hub, h) => Object.assign(h.presence, { clock_skewed: true, clock_skew_ms: 7 * MIN })) },
+    muted: { label: 'Muted', hash: '#/overview/hst_web-1', shows: /Unmute|Muted/, apply: onHost((hub, h) => {
+      hub.silences = [{ id: 'sil_1', rule: null, host: { id: h.id, name: h.name }, incident_id: null, starts_at: at(-10 * MIN), ends_at: at(50 * MIN), reason: null, created_by: { id: 'usr_1', display_name: 'Ada Lovelace' }, created_at: at(-10 * MIN), ended_at: null, active: true }];
+    }) },
+  },
+  addhost: {
+    waiting: { label: 'Waiting', shows: /Waiting for agent heartbeat/, ...addWait([]) },
+    connected: { label: 'Connected', shows: /is reporting/, ...addWait([['do', ({ hub, enroll, report }) => { const token = hub.tokens.at(-1); report(hub, token, enroll(hub, token)); }]]) },
+    expired: { label: 'Command expired', shows: /expired at/, ...addWait([['do', ({ hub }) => Object.assign(hub.tokens.at(-1), { status: 'expired', expires_at: at(-MIN) })]]) },
+    never: { label: 'Never connects', shows: /Nothing has connected yet/, ...addWait([['do', ({ jump }) => jump(61_000)]]) },
+  },
+  incidents: {
+    none: { label: 'None', hash: '#/incidents', shows: /Nothing here right now/, apply: (hub) => calm(hub) },
+    new: { label: 'Just opened', hash: inc('disk'), shows: /Disk almost full on db-1/, apply: (hub) => { story(hub, { opened_at: at(-20_000), notify_count: 0 }); } },
+    acked: { label: 'Acknowledged', hash: inc('disk'), shows: /Grace Hopper/, apply: (hub) => {
+      const i = story(hub, { status: 'ack', acked_at: at(-6 * MIN), acked_by: { id: 'usr_2', display_name: 'Grace Hopper' } });
+      hub.details[i.id].timeline = [step(i, 2, 6 * MIN, 'acknowledged', 'Acknowledged by Grace Hopper'), step(i, 1, 42 * MIN, 'opened', i.lede)];
+    } },
+    muted: { label: 'Muted', hash: inc('disk'), shows: /Unmute|Muted/, apply: (hub) => {
+      const i = story(hub, { muted_until: at(52 * MIN) });
+      hub.silences = [{ id: 'sil_1', rule: { id: 'rul_disk', name: 'Disk almost full' }, host: { id: 'hst_db-1', name: 'db-1' }, incident_id: i.id, starts_at: at(-8 * MIN), ends_at: at(52 * MIN), reason: null, created_by: { id: 'usr_1', display_name: 'Ada Lovelace' }, created_at: at(-8 * MIN), ended_at: null, active: true }];
+    } },
+    maintenance: { label: 'In maintenance', hash: inc('disk'), shows: /maintenance/i, apply: (hub) => {
+      story(hub, { in_maintenance: true });
+      hub.windows = [maintenance('patching', { name: 'Kernel patching', affects: { rules: '*', hosts: ['hst_db-1'] } })];
+    } },
+    resolved: { label: 'Recovered', hash: inc('disk'), shows: /Recovered/, apply: (hub) => {
+      const i = story(hub, { status: 'resolved', resolved_at: at(-4 * MIN), resolve_reason: 'recovered', current_value: undefined, current_at: undefined });
+      hub.details[i.id].timeline = [step(i, 2, 4 * MIN, 'recovered', 'Back under 85%'), step(i, 1, 42 * MIN, 'opened', i.lede)];
+    } },
+    reopened: { label: 'Opened again', hash: inc('disk'), shows: /again|Reopened/i, apply: (hub) => {
+      const i = story(hub, { opened_at: at(-5 * HOUR), reopened_at: at(-9 * MIN), reopened_count: 2 });
+      hub.details[i.id].timeline = [step(i, 3, 9 * MIN, 'reopened', 'Over 90% again'), step(i, 2, 3 * HOUR, 'recovered', 'Back under 85%'), step(i, 1, 5 * HOUR, 'opened', i.lede)];
+    } },
+    flood: { label: '30 at once', hash: '#/incidents', shows: /app-29/, apply: (hub) => {
+      fleet(hub, many(30));
+      hub.incidents = hub.hosts.map((h, i) => {
+        const wake = i % 3 === 0, seen = (i + 1) * MIN;
+        if (wake) silent(h, 4 + i);
+        else warnOn(h, `Disk almost full on ${h.name}`).latest.disk_used_pct = 91 + (i % 8);
+        h.open_incident_count = 1;
+        return (wake ? offlineIncident(h.name, 4 + i) : diskIncident(h.name, { opened_at: at(-seen), observed_value: 91 + (i % 8), current_value: 91 + (i % 8), ...(i % 7 === 1 ? { status: 'ack', acked_at: at(-seen / 2), acked_by: { id: 'usr_2', display_name: 'Grace Hopper' } } : {}) }));
+      }).map((made, i) => ({ ...made, id: `inc_${String(i + 1).padStart(2, '0')}` }));
+    } },
+    checks: { label: 'A check fails', hash: inc('api'), shows: /API health is failing/, apply: (hub) => {
+      calm(hub);
+      hub.incidents = [apiIncident()];
+      failing(hub.checks[1]);
+    } },
+  },
+  uptime: {
+    empty: { label: 'No checks', hash: '#/uptime', shows: /No checks|New check/, apply: (hub) => { hub.checks = []; } },
+    healthy: { label: 'All passing', hash: '#/uptime', shows: /API health/, apply: (hub) => calm(hub) },
+    failing: { label: 'One failing', hash: '#/uptime/chk_api', shows: /503/, apply: () => {} },
+    slow: { label: 'Slow', hash: '#/uptime/chk_website', shows: /slow/i, apply: (hub) => {
+      calm(hub);
+      Object.assign(hub.checks[0], { slow_ms: 500, status: 'warn' });
+      Object.assign(hub.checks[0].last_result, { slow: true, latency_ms: 1840 });
+    } },
+    cert: { label: 'Certificate expiring', hash: '#/uptime/chk_website', shows: /6 days/, apply: (hub) => {
+      calm(hub);
+      Object.assign(hub.checks[0], { status: 'warn', tls_days_left: 6 });
+      hub.checks[0].last_result.tls_days_left = 6;
+    } },
+    offline: { label: 'Hub without internet', hash: '#/uptime/chk_website', shows: /no way out to the network/, apply: (hub) => {
+      calm(hub);
+      hub.checks.filter((c) => c.type !== 'ping' && !c.host).forEach((c) => Object.assign(c, { config_error: 'hub_offline', status: 'pending' }));
+    } },
+    noping: { label: 'Ping not permitted', hash: '#/uptime/chk_router', shows: /Ping is not allowed/, apply: (hub) => {
+      calm(hub);
+      Object.assign(hub.checks[3], { config_error: 'icmp_not_permitted', status: 'pending', last_result: null, last_checked_at: null });
+    } },
+    paused: { label: 'Paused', hash: '#/uptime/chk_website', shows: /Paused/, apply: (hub) => {
+      calm(hub);
+      Object.assign(hub.checks[0], { paused: true, paused_at: at(-HOUR), status: 'paused' });
+    } },
+    many: { label: '40 checks', hash: '#/uptime', shows: /service-40/, apply: (hub) => {
+      calm(hub);
+      hub.checks = Array.from({ length: 40 }, (_, i) => web(`s${i + 1}`, `service-${i + 1}`, `https://service-${i + 1}.example.com/health`, i % 9 === 4 ? { status: 'crit' } : {}));
+      hub.checks.filter((c) => c.status === 'crit').forEach((c) => failing(c));
+    } },
+  },
+  alerts: {
+    firing: { label: 'Firing', hash: '#/alerts/rul_disk', shows: /Firing/ },
+    pending: { label: 'Pending', ...rulesAt('cpu', (hub, r) => { r.status.state = 'pending'; }), shows: /Over the line\. It alerts if it stays there/ },
+    muted: { label: 'Muted', ...rulesAt('disk', (hub, r) => {
+      Object.assign(r.status, { state: 'muted', muted_until: at(50 * MIN) });
+      hub.silences = [{ id: 'sil_1', rule: { id: r.id, name: r.name }, host: null, incident_id: null, starts_at: at(-10 * MIN), ends_at: at(50 * MIN), reason: null, created_by: { id: 'usr_1', display_name: 'Ada Lovelace' }, created_at: at(-10 * MIN), ended_at: null, active: true }];
+    }), shows: /Muted/ },
+    off: { label: 'Switched off', ...rulesAt('cpu', (hub, r) => Object.assign(r, { enabled: false }) && (r.status.state = 'off')), shows: /Off/ },
+    broken: { label: 'Broken', ...rulesAt('cpu', (hub, r) => {
+      r.scope = { type: 'host', id: 'hst_gone' };
+      Object.assign(r.status, { health: 'broken', health_message: 'scope host deleted' });
+    }), shows: /Its host was deleted/ },
+    nodata: { label: 'No data', ...rulesAt('cpu', (hub, r) => { r.status.health = 'no_data'; }), shows: /Nothing in scope reports/ },
+    held: { label: 'Held back', ...rulesAt('disk', (hub, r) => {
+      silent(hub.hosts[5], 18);
+      r.status.suppressed = [{ rule_id: r.id, rule_name: r.name, host: { id: 'hst_edge-jk-1', name: 'edge-jk-1' }, check: null, reason: 'host_offline' }];
+    }), shows: /edge-jk-1/ },
+    badchannel: { label: 'Channel failing', ...channelState((hub, c) => Object.assign(c, { last_test_ok: false, last_test_at: at(-2 * MIN), last_error: 'http_4xx (403)', last_error_at: at(-2 * MIN) })), shows: /ntfy refused it/ },
+    reentry: { label: 'Channel needs re-entry', ...channelState((hub, c) => {
+      c.needs_reentry = true;
+      hub.status.secrets = { state: 'mismatch', needs_reentry: [{ kind: 'channel', id: c.id, label: c.name }] };
+      hub.status.warnings = ['secrets_need_reentry'];
+    }), shows: /again/ },
+    nochannel: { label: 'No channel', hash: '#/alerts', then: channelsTab, shows: /No channel yet/, apply: (hub) => {
+      calm(hub);
+      hub.channels = [];
+      hub.rules.forEach((r) => { r.channels = []; });
+      hub.onboarding.channel_tested = false;
+    } },
+    quiet: { label: 'Quiet hours now', hash: '#/alerts', shows: /Quiet|quiet/, apply: (hub) => {
+      const clock = (ms) => new Date(Date.now() + 7 * HOUR + ms).toISOString().slice(11, 16);
+      Object.assign(hub.settings, { quiet_enabled: true, quiet_start: clock(-HOUR), quiet_end: clock(3 * HOUR) });
+    } },
+    maintenance: { label: 'Maintenance windows', hash: '#/alerts', then: [['click', '[data-act=atab][data-arg=maintenance]']], shows: /Kernel patching/, apply: (hub) => {
+      hub.windows = [maintenance('patching', { name: 'Kernel patching', affects: { rules: '*', hosts: ['hst_web-2'] } }),
+        maintenance('weekly', { name: 'Weekly reboot', kind: 'weekly', weekdays: ['sun'], start_time: '04:00', duration_minutes: 30, starts_at: undefined, ends_at: undefined, active_now: false, next_runs: [{ starts_at: at(3 * DAY), ends_at: at(3 * DAY + 30 * MIN) }] })];
+    } },
+    heartbeat: { label: 'Heartbeat healthy', hash: '#/alerts', then: channelsTab, shows: /Heartbeat/, apply: beat() },
+    beatfail: { label: 'Heartbeat failing', hash: '#/alerts', then: channelsTab, shows: /The last call failed/, apply: beat({ last_error: 'timeout', last_error_at: at(-2 * MIN), last_ok_at: at(-HOUR) }) },
+    beatheld: { label: 'Heartbeat held back', hash: '#/alerts', then: channelsTab, shows: /holding it back/, apply: beat({ skipped_reason: 'database_failing' }) },
+    noheartbeat: { label: 'No heartbeat URL', hash: '#/alerts', then: channelsTab, shows: /Heartbeat/, apply: (hub) => {
+      hub.settings.heartbeat_url_set = false;
+      hub.status.heartbeat = {};
+      hub.onboarding.heartbeat_configured = false;
+    } },
+  },
+  backups: {
+    healthy: { label: 'Healthy', ...backups(() => {}), shows: /Last backup finished/ },
+    never: { label: 'Never run', ...backups((hub) => { hub.runs = []; hub.backup.last_success_at = null; }), shows: /No backup has been made yet/ },
+    running: { label: 'Running', ...backups((hub) => {
+      const made = run('now', { trigger: 'manual', status: 'running', started_at: at(-3000), finished_at: null, size_bytes: null, sha256: null, downloadable: false });
+      Object.defineProperty(made, 'stuck', { value: true });
+      hub.runs.unshift(made);
+    }), shows: /Backing up now/ },
+    failed: { label: 'Failed', ...backups((hub) => { hub.runs.unshift(run('bad', { status: 'failed', error: 'disk_full', started_at: at(-HOUR), finished_at: at(-HOUR), size_bytes: null, sha256: null, downloadable: false })); }), shows: /the disk is full/ },
+    unplugged: { label: 'Disk unplugged', ...backups((hub) => {
+      hub.backup.local_dir = '/mnt/usb/hostwatch';
+      hub.runs.forEach((r) => { r.downloadable = false; });
+      hub.runs.unshift(run('bad', { status: 'failed', error: 'folder_missing', started_at: at(-HOUR), finished_at: at(-HOUR), size_bytes: null, sha256: null, downloadable: false }));
+    }), shows: /the backup folder is missing/ },
+    s3ok: { label: 'S3 healthy', ...backups((hub) => { Object.assign(hub.backup, s3); hub.runs.forEach((r) => { r.s3_status = 'ok'; }); }), shows: /last copy to reach S3/ },
+    s3failed: { label: 'S3 failing', ...backups((hub) => {
+      Object.assign(hub.backup, s3, { last_error: 'access_denied', last_error_at: at(-HOUR) });
+      Object.assign(hub.runs[0], { s3_status: 'failed', error: 's3_access_denied' });
+      hub.runs.slice(1).forEach((r) => { r.s3_status = 'ok'; });
+    }), shows: /refused the key/ },
+    stale: { label: 'Out of date', ...backups((hub) => {
+      hub.stale = true;
+      hub.runs = [run('old', { started_at: at(-4 * DAY), finished_at: at(-4 * DAY) })];
+      hub.backup.last_success_at = at(-4 * DAY);
+    }), shows: /No backup for more than/ },
+    many: { label: '14 archives', ...backups((hub) => { hub.runs = Array.from({ length: 14 }, (_, i) => run(`${14 - i}`, { started_at: wall(3, i), finished_at: wall(3, i), size_bytes: 2_400_000 - i * 9000 })); }), shows: /Show all 14|14/ },
+  },
+  settings: {
+    account: { label: 'Account', hash: '#/settings', shows: /Signed in as ada@example\.com/, apply: (hub) => { hub.email = 'ada@example.com'; } },
+    long: { label: 'Long name', hash: '#/settings', shows: /Wolfeschlegelstein/, apply: (hub) => {
+      hub.name = 'Adelheid Wolfeschlegelsteinhausenbergerdorff-Featherstonehaugh';
+      hub.email = 'adelheid.wolfeschlegelsteinhausenbergerdorff.featherstonehaugh@infrastructure.example.com';
+    } },
+  },
+};
+
+const heartbeat = (more) => (hub) => { hub.status.heartbeat = { last_ok_at: at(-HOUR), ...more }; };
+
+export const BANNERS = {
+  http: { label: 'Plain HTTP', shows: /This hub is on plain HTTP/, apply: (hub) => { hub.https = false; hub.status.warnings = ['public_url_not_https']; } },
+  wake: { label: 'Wake channels failing', shows: /Wake alerts cannot be delivered/, apply: (hub) => { hub.status.warnings = ['wake_channels_failing']; } },
+  stale: { label: 'Backups stale', shows: /Backups are stale/, apply: (hub) => { hub.stale = true; hub.runs = [run('old', { started_at: at(-4 * DAY), finished_at: at(-4 * DAY) })]; } },
+  s3stale: { label: 'S3 copies stale', shows: /Backups to S3 are stale/, apply: (hub) => { hub.stale = true; hub.runs = nightly(); } },
+  failed: { label: 'Last backup failed', shows: /The last backup failed/, apply: (hub) => { hub.runs.unshift(run('bad', { status: 'failed', error: 'disk_full', size_bytes: null, sha256: null, downloadable: false })); } },
+  heartbeat: { label: 'Heartbeat not answering', shows: /heartbeat URL is not answering/, apply: (hub) => { heartbeat({ last_error: 'timeout', last_error_at: at(-2 * MIN) })(hub); hub.status.warnings = ['heartbeat_failing']; } },
+  held: { label: 'Heartbeat held back', shows: /holding back its heartbeat/, apply: heartbeat({ skipped_reason: 'database_failing' }) },
+  hosts: { label: 'Host limit reached', shows: /The host limit is reached/, apply: (hub) => { hub.status.warnings = ['max_hosts_reached']; } },
+  secrets: { label: 'Secrets unreadable', shows: /Saved secrets cannot be read/, apply: (hub) => {
+    hub.status.secrets = { state: 'mismatch', needs_reentry: [{ kind: 'channel', id: 'chn_phone', label: 'Phone' }, { kind: 'backup_s3', id: null, label: 'S3 secret key' }] };
+    hub.status.warnings = ['secrets_need_reentry'];
+  } },
+  restored: { label: 'Restored from backup', shows: /Restored from a backup on/, apply: (hub) => { Object.assign(hub.status, { restored_at: at(-HOUR), restored_backup_at: at(-9 * HOUR) }); } },
+  grace: { label: 'Alerts paused after restore', shows: /Offline alerts are paused/, apply: (hub) => { hub.status.restore_grace_until = at(9 * MIN); } },
+};
+
+export const FLOW_INVITE = { path: '/invite', hash: '#token=hwi_TEST' };
+
+const first = (hub) => hub.hosts[0];
+const joinFirst = (hub) => {
+  hub.hosts = [server('web-1', { disk: 58, address: '203.0.113.11' })];
+  hub.onboarding.host_added = true;
+};
+const addPhone = (hub) => {
+  hub.channels = CHANNELS().slice(0, 1);
+  const [{ id, name, type }] = hub.channels;
+  hub.rules.forEach((r) => { r.channels = [{ id, name, type }]; });
+  hub.onboarding.channel_tested = true;
+};
+export function alertFirst(hub) {
+  if (hub.incidents.length) return;
+  const h = first(hub) ?? (joinFirst(hub), first(hub));
+  const made = diskIncident(h.name, { opened_at: at(), observed_value: 93, current_value: 93, urgency: 'wake', severity: 'crit' });
+  Object.assign(h.latest, { disk_used_pct: 93 });
+  h.latest.disks[0].used_pct = 93;
+  Object.assign(h, { status: 'crit', status_reason: made.title, open_incident_count: 1 });
+  chart(hub, made.id, { to: 93 });
+  hub.events.unshift({ id: hub.events.length + 1, ts: at(), kind: 'incident_opened', level: 'crit', host: { id: h.id, name: h.name }, text: made.title });
+  fire(hub, 'disk', { host: h.name }, 0, 93, made.id);
+  hub.open(made);
+}
+export function recoverFirst(hub) {
+  const made = hub.incidents.find((i) => i.status !== 'resolved');
+  if (!made) return;
+  const h = first(hub);
+  Object.assign(h.latest, { disk_used_pct: 61 });
+  h.latest.disks[0].used_pct = 61;
+  Object.assign(h, { status: 'ok', status_reason: null, open_incident_count: 0 });
+  Object.assign(made, { current_value: undefined, current_at: undefined });
+  Object.assign(hub.rules.find((r) => r.id === 'rul_disk').status, { state: 'ok', firing: [] });
+  hub.move(made, 'resolved', null, 'recovered');
+}
+const incidentNow = (hub) => hub.incidents[0];
+
+export const FLOW = [
+  { id: 'setup', title: 'Set up the hub', hint: 'Any 12-character code works. Then any email and a password of 12 characters or more.', hash: '#/overview', done: (hub) => !hub.needsSetup, finish: (hub) => Object.assign(hub, { needsSetup: false }) },
+  { id: 'login', title: 'Sign in', hint: 'Use any email and password.', hash: '#/overview', done: (hub) => hub.signedIn, finish: (hub) => Object.assign(hub, { signedIn: true }) },
+  { id: 'host', title: 'Add the first server', hint: 'Press Add host, create the command and copy it. The server appears a few seconds later.', hash: '#/overview', done: (hub) => hub.hosts.some((h) => h.latest), finish: joinFirst },
+  { id: 'channel', title: 'Add a channel', hint: 'Add ntfy from the first steps, then send a test.', hash: '#/overview', done: (hub) => hub.channels.some((c) => c.last_test_ok), finish: addPhone },
+  { id: 'alert', title: 'The first alert', hint: 'A disk fills up. Open the incident when it arrives.', hash: '#/overview', link: '#/incidents', after: 3000, arrive: alertFirst, done: (hub, hash) => !!incidentNow(hub) && hash.startsWith(`#/incidents/${incidentNow(hub).id}`), finish: alertFirst },
+  { id: 'ack', title: 'Acknowledge it', hint: 'Press Acknowledge on the incident.', hash: '#/incidents/inc_disk', done: (hub) => !!incidentNow(hub) && incidentNow(hub).status !== 'open', finish: (hub) => hub.move(incidentNow(hub), 'ack', hub.people.me) },
+  { id: 'recover', title: 'It recovers', hint: 'Old logs are rotated away. The hub notices and closes the incident.', hash: '#/incidents/inc_disk', after: 5000, arrive: recoverFirst, done: (hub) => incidentNow(hub)?.status === 'resolved', finish: recoverFirst },
+  { id: 'backup', title: 'Back up the hub', hint: 'Open Backups and press Back up now.', hash: '#/overview', link: LIST, done: (hub) => hub.runs.some((r) => r.status === 'ok'), finish: (hub) => {
+    hub.runs = [run('1', { trigger: 'manual', started_at: at(-MIN), finished_at: at(-MIN) })];
+    hub.backup.last_success_at = hub.runs[0].finished_at;
+    hub.onboarding.backup_succeeded = true;
+  } },
+  { id: 'invite', title: 'Invite someone', hint: 'Open the invite link as the new person and create the account.', hash: FLOW_INVITE.hash, path: FLOW_INVITE.path, prepare: invite({ expires_at: at(6 * DAY) }), done: (hub) => hub.createdVia === 'invite', finish: (hub) => Object.assign(hub, { signedIn: true, invite: null, name: 'Sam Rivera', email: 'sam@example.com', role: 'viewer', createdVia: 'invite' }) },
+  { id: 'done', title: 'Done', hint: 'You are signed in as the invited viewer. Start over to run it again.', hash: '#/overview', done: () => false, finish: () => {} },
+];
