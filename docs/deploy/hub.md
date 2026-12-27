@@ -287,7 +287,7 @@ The hub does not connect to private addresses, such as `192.168.1.10` or a Tails
 
 To allow it, add the check as usual under **Uptime checks**. The form says that the address was refused and offers **Allow private addresses**. From then on, uptime checks and notification channels may reach machines on your own network.
 
-To switch it on or off later, open **Settings**, then **Hub**, **Your own network**. Before it is switched off the page lists the checks, channels and S3 storage with a private address, which stop working.
+To switch it on or off later, open **Settings**, then **Hub**, **Your own network**. Before it is switched off the page lists the checks, channels and S3 storage with a private address, which stop working, and those that use a name, which stop too if the name points into your network.
 
 ## Time zone
 

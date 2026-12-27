@@ -61,14 +61,14 @@ function route(arrived){
   if (!routable()){ closeForNavigation(); render(); return; }
   routedHash = location.hash;
   const parts = location.hash.replace(/^#\/?/, '').split('/');
-  const r = parts.join('/') === 'settings/backups' && !DEMO ? 'backups' : parts[0] || 'overview';
+  const r = parts[0] === 'settings' && parts[1] === 'backups' && !DEMO ? 'backups' : parts[0] || 'overview';
   S.section = parts[0] === 'settings' ? parts[1] : '';
+  S.field = S.section === 'hub' ? parts[2] : '';
   const prevHost = S.host, prevRoute = S.route;
   if (!arrived) closeForNavigation();
   AL.menu = false;
   S.route = ['overview','incidents','logs','uptime','alerts','settings','backups'].includes(r) && !PENDING.has(r) ? r : 'overview';
   if (prevRoute === 'backups' && S.route !== 'backups') leaveBackups();
-  if (S.route !== 'settings' || S.section !== 'hub') leaveHub();
   if (S.route === 'settings') LAST.settings = S.section ? '#/settings/' + S.section : '#/settings';
   if (S.route === 'overview'){
     S.host = parts[1] && byId(parts[1]) ? parts[1] : null;

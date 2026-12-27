@@ -10,7 +10,7 @@ const SETUP_SAYS = {
   rate_limited: 'Too many attempts from this address.',
 };
 const LOOPBACK_WARNING = html`Other machines cannot reach this address, it only works on the hub machine. Use one they can open, such as <code>https://hub.example.net</code> or <code>http://192.168.1.5:8080</code>.`;
-const WRONG_ADDRESS = html`This is not the hub’s public URL, so the hub refuses sign-in and changes from here. Open hostwatch at the address saved during setup.<br>Typed that address wrong? On your own computer, run <code>ssh -L 8080:127.0.0.1:8080 user@server</code> (8080 being the hub’s port) and open <code>http://localhost:8080</code> in Chrome or Firefox. If a proxy runs on the hub machine, first remove <code>trusted_proxies</code> and restart the hub. With Docker, use the <code>curl</code> steps in <code>docs/deploy/hub.md</code>, which also change the address.`;
+const WRONG_ADDRESS = html`This is not the hub’s public URL, so the hub refuses sign-in and changes from here. Open hostwatch at its public URL.<br>Is that address wrong? On the hub machine, stop the hub, run <code>sudo -u hostwatch hw public-url set ${location.origin}</code> and start it again. For Docker, and for a way without a restart, see <a class="a-link" href="https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/hub.md#a-mistyped-public-url" target="_blank" rel="noopener noreferrer">A mistyped public URL</a>.`;
 const LOGIN_SAYS = {
   invalid_credentials: 'Email or password is wrong.',
   origin_mismatch: WRONG_ADDRESS,
@@ -307,18 +307,19 @@ function syncPublic(){
 
 const BACKUPS_LINK = html`<a class="a-link" href="#/settings/backups">Open Backups</a>`;
 const HUB_LINK = html`<a class="a-link" href="#/settings/hub">Open Hub settings</a>`;
+const LIMIT_LINK = html`<a class="a-link" href="#/settings/hub/max_hosts">Raise the limit</a>`;
 const onlyS3Stale = hub => {
   const age = Date.parse(hub.now) - Date.parse(hub.backup?.last_success_at);
   return age >= -3600000 && age <= hub.backup.stale_after_hours * 3600000;
 };
 const WARNINGS = {
-  public_url_not_https: (hub, failed, admin) => ['warn', 'This hub is on plain HTTP.', html`Passwords and agent tokens travel unencrypted. Put it behind HTTPS, then change the public URL to https://. ${admin ? HUB_LINK : ''}`],
+  public_url_not_https: (hub, failed, admin) => ['warn', 'This hub is on plain HTTP.', html`Passwords and agent tokens travel unencrypted. Put it behind HTTPS, then change the public URL to https://. ${admin && !(S.route === 'settings' && settingsSection() === 'hub') ? HUB_LINK : ''}`],
   wake_channels_failing: () => ['crit', 'Wake alerts cannot be delivered.', 'At least one Wake me up rule has no working channel. In Alert rules, add or fix a channel, then send a test.'],
   backup_stale: (hub, failed) => onlyS3Stale(hub)
     ? ['warn', 'Backups to S3 are stale.', html`No backup has reached S3 for more than ${hub.backup.stale_after_hours} hours. ${BACKUPS_LINK}`]
     : ['warn', 'Backups are stale.', html`No successful backup for more than ${hub.backup?.stale_after_hours} hours${failed ? ', and the last one failed.' : '. Check the backup folder and the hub log.'} ${BACKUPS_LINK}`],
   heartbeat_failing: hub => ['warn', 'The heartbeat URL is not answering.', heartbeatProblem(hub.heartbeat?.last_error ?? '')],
-  max_hosts_reached: (hub, failed, admin) => ['warn', 'The host limit is reached.', html`New hosts are refused. Delete a host you no longer use, or raise the limit. ${admin ? HUB_LINK : ''}`],
+  max_hosts_reached: (hub, failed, admin) => ['warn', 'The host limit is reached.', html`New hosts are refused. Delete a host you no longer use, or raise the limit. ${admin ? LIMIT_LINK : ''}`],
 };
 
 const WITHHELD = {
