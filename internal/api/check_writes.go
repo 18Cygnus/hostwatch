@@ -240,6 +240,7 @@ func (v checksAPI) update(w http.ResponseWriter, r *http.Request) error {
 	var c storeconfig.Check
 	var closed []storeconfig.IncidentRef
 	var moved bool
+	var pausedAt, resumedAt int64
 	if err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
 		var err error
 		if c, err = storeconfig.OneCheck(ctx, tx, id); err != nil {
@@ -254,6 +255,9 @@ func (v checksAPI) update(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		if pause := in.Paused.value; pause != nil && !*pause {
+			if c.PausedAt != nil {
+				pausedAt, resumedAt = *c.PausedAt, now.Unix()
+			}
 			c.PausedAt = nil
 		} else if pause != nil && c.PausedAt == nil {
 			at := now.Unix()
@@ -284,6 +288,10 @@ func (v checksAPI) update(w http.ResponseWriter, r *http.Request) error {
 	if moved {
 		if err := storemetrics.ResetCheckState(context.WithoutCancel(ctx), v.db.Metrics.Writer, id, v.clock.Now().Unix()); err != nil {
 			v.log.Error("the state of a check with a new target was not reset", "check_id", id, "error", err)
+		}
+	} else if resumedAt > pausedAt {
+		if err := storemetrics.SkipCheckPause(context.WithoutCancel(ctx), v.db.Metrics.Writer, id, pausedAt, resumedAt); err != nil {
+			v.log.Error("the time a resumed check was paused still counts in how long it has been in its state", "check_id", id, "error", err)
 		}
 	}
 	v.engine.Closed(ctx, closed)
