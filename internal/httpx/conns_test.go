@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -206,4 +207,22 @@ func TestNFR_23_R2A_5_TheServerClosesWhatIsOverTheLimitAndKeepsTheRest(t *testin
 	if body, err := io.ReadAll(io.LimitReader(res.Body, 10)); string(body) != "still here" {
 		t.Fatalf("the open stream answered %q %v", body, err)
 	}
+}
+
+func TestNFR_23_R2A_12_NothingIsKeptForAnAddressThatLeft(t *testing.T) {
+	open, closing, _, _ := limited(1 << 20)
+	heap := func() int64 {
+		runtime.GC()
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		return int64(m.HeapAlloc)
+	}
+	before := heap()
+	for i := range 100_000 {
+		closing(open(fmt.Sprintf("10.%d.%d.%d", i>>16, i>>8&255, i&255)))
+	}
+	if grown := heap() - before; grown > 1<<20 {
+		t.Errorf("%d bytes kept after 100000 addresses came and went", grown)
+	}
+	runtime.KeepAlive(closing)
 }

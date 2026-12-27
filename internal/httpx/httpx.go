@@ -91,12 +91,12 @@ func Wrap(next http.Handler, o Options) http.Handler {
 		h.Set("X-Request-Id", i.requestID)
 		h.Set("Cache-Control", "no-store")
 		h.Set("Content-Security-Policy", csp)
-		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Cross-Origin-Resource-Policy", "same-origin")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("X-Content-Type-Options", "nosniff")
 		if u, err := url.Parse(o.PublicURL()); err == nil && u.Scheme == "https" {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
+			h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		}
 		rec := &recorder{ResponseWriter: w}
 		defer func() {
