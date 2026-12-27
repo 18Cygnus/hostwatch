@@ -32,7 +32,8 @@ const (
 
 type operation struct {
 	method, path, id, minRole, scope string
-	sessionOnly                      bool
+	sessionOnly, takesBody           bool
+	responses                        *openapi3.Responses
 	security                         openapi3.SecurityRequirements
 }
 
@@ -51,6 +52,7 @@ func operations(t *testing.T) (out []operation) {
 	for path, item := range doc.Paths.Map() {
 		for method, op := range item.Operations() {
 			o := operation{method: method, path: path, id: op.OperationID,
+				takesBody: op.RequestBody != nil, responses: op.Responses,
 				minRole: op.Extensions["x-hw-min-role"].(string), scope: op.Extensions["x-hw-token-scope"].(string),
 				sessionOnly: op.Extensions["x-hw-session-only"].(bool)}
 			if op.Security != nil {
