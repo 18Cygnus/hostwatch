@@ -295,7 +295,7 @@ The next hunk is ARY-90: a select list is 364 px high at most, not 240, so the s
 ```
 ```diff css/app.css
 -.modal .seg{width:100%}.modal .seg button{flex:1;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
-+.modal .seg{width:100%;flex-wrap:wrap}.modal .seg button{flex:1;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
++.modal .seg{width:100%}#tk-days{flex-wrap:wrap}.modal .seg button{flex:1;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
 ```
 ```diff css/app.css
 -.msel-menu{position:fixed;z-index:95;min-width:180px;max-height:240px;overflow:auto;overscroll-behavior:contain;padding:5px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);transform-origin:top left;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
