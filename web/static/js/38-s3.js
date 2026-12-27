@@ -69,7 +69,7 @@ function offsiteHTML(){
     ${settings.s3_enabled ? '' : html`<p class="m-warn">${settings.bucket_warning}</p>`}
     <form class="bk-form" id="s3-form" novalidate>
       <label class="m-chk"><input type="checkbox" id="s3-s3_enabled" data-s3="s3_enabled" ${on ? 'checked' : ''} ${s3Aria('s3_enabled')}> ${S3_LABELS.s3_enabled}</label>${s3Error('s3_enabled')}
-      ${on || settings.s3_endpoint ? s3FieldsHTML() : ''}
+      ${on || settings.s3_endpoint || s3Dirty() ? s3FieldsHTML() : ''}
     </form><div id="s3-result" role="status">${s3ResultHTML()}</div></section>`;
 }
 

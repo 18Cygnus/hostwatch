@@ -717,3 +717,13 @@ test('FR_BACKUP_05 U8d_S9 a refusal of what was on the page before an edit is no
   assert.equal(a.$('#s3-s3_endpoint-err'), null);
   assert.equal(a.app.document.activeElement.id, 's3-s3_bucket');
 });
+
+test('FR_BACKUP_01 U8d_S9 what is typed and then switched off can still be saved', async (t) => {
+  const a = await s3(t);
+  await typed(a);
+  await a.tick();
+  assert.match(a.text('.set-head'), /Not saved yet/);
+  await a.saveS3();
+  await until(() => a.patches().length, 'saved');
+  assert.equal(a.patches()[0].s3_enabled, undefined);
+});
