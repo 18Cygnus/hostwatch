@@ -55,14 +55,14 @@ const EXCEPTIONS = {
 };
 
 for (const mode of ['light', 'dark']) {
-  test(`FR_UI_07 ARY_111 A3 every text colour of hostwatch ${mode} reads at 4.5:1 on every surface it sits on`, () => {
+  test(`FR_UI_09 ARY_111 A3 every text colour of hostwatch ${mode} reads at 4.5:1 on every surface it sits on`, () => {
     const ratio = themeOf('hostwatch', mode);
     const short = PAIRS.filter(([text, layers]) => ratio(text, layers) < 4.5).map(([text, layers]) => `${text} on ${layers}: ${ratio(text, layers).toFixed(2)}`);
     assert.deepEqual(short, []);
   });
 }
 
-test('FR_UI_07 ARY_111 A3 the named exceptions are still short of 4.5:1, and no shorter than recorded', () => {
+test('FR_UI_09 ARY_111 A3 the named exceptions are still short of 4.5:1, and no shorter than recorded', () => {
   const ratio = themeOf('hostwatch', 'light');
   for (const [name, [text, layers, floor]] of Object.entries(EXCEPTIONS)) {
     const got = ratio(text, layers);
@@ -70,13 +70,13 @@ test('FR_UI_07 ARY_111 A3 the named exceptions are still short of 4.5:1, and no 
   }
 });
 
-test('FR_UI_07 ARY_111 A3 the number in the red badge of a dark phone is dark, and the count of a pressed chip is not faded', () => {
+test('FR_UI_09 ARY_111 A3 the number in the red badge of a dark phone is dark, and the count of a pressed chip is not faded', () => {
   assert.match(css, /:root\[data-theme=dark\] \.mnav \.mbadge\{color:var\(--bg\)\}/);
   for (const text of ['bg', 'side']) assert.ok(themeOf('hostwatch', 'dark')(text, 'crit') >= 4.5, text);
   assert.doesNotMatch(css, /\.chip\[aria-pressed=true\] \.c\{[^}]*opacity/);
 });
 
-test('FR_UI_07 ARY_111 A3 the main text of every colorway reads at 4.5:1', () => {
+test('FR_UI_09 ARY_111 A3 the main text of every colorway reads at 4.5:1', () => {
   const short = [];
   for (const scheme of Object.keys(window.SCHEMES)) {
     for (const mode of ['light', 'dark']) {

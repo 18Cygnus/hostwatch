@@ -1141,7 +1141,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 @media (prefers-reduced-motion:reduce){.toast{transition:opacity 140ms ease;transform:none!important}.toasts{transition:none}}
 
 /* ───────── Modals & 4-Step Alert Rule Drawer ───────── */
-.modal-scrim{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.48);display:flex;align-items:center;justify-content:center;padding:20px max(20px,env(safe-area-inset-right,0px)) 20px max(20px,env(safe-area-inset-left,0px));opacity:1;transition:opacity 180ms var(--ease-out)}
+.modal-scrim{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.48);display:flex;align-items:center;justify-content:center;padding:20px;opacity:1;transition:opacity 180ms var(--ease-out)}
 
 .modal{width:540px;max-width:100%;max-height:min(86dvh,740px);overflow:auto;overscroll-behavior:contain;border-radius:16px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);padding:20px 22px;display:flex;flex-direction:column;gap:14px;transform:scale(1);transition:transform 200ms var(--ease-out),opacity 180ms var(--ease-out)}
 .modal>*{flex:none}   /* the modal scrolls; its sections never shrink (the YAML box collapsed to 0px in a short drawer) */
@@ -1257,7 +1257,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 /* Touch: rows and fields that sit flush against their neighbours can't borrow space for a hit box, so they are simply
    44px tall. Here, after the base rules, so they win; fine pointers keep the compact desktop sizes (C17). */
 @media (pointer:coarse){.grid td{height:44px}.grid th button{min-height:44px}.step,.inc-link{min-height:44px}.search input{height:44px}.actbar .btns button{min-height:44px}}
-@media (pointer:coarse){:root{--sb-h:max(45px,calc(33px + env(safe-area-inset-bottom,0px)))}.sb-btn{height:32px}.split2 .ilist .mutes{margin-block:4px}.seg>button{min-width:44px}[data-side=collapsed] .side .nav-i{height:44px}[data-side=collapsed] .side-foot{gap:12px}.rail-host{margin:8px auto}.rail-host::before{pointer-events:none}}
+@media (pointer:coarse){:root{--sb-h:max(45px,calc(33px + env(safe-area-inset-bottom,0px)))}.sb-btn{height:32px}.split2 .ilist .mutes{margin-block:4px}.seg>[data-act$=range]{min-width:44px}[data-side=collapsed] .side .nav-i{height:44px}[data-side=collapsed] .side-foot{gap:12px}.rail-host{margin:8px auto}.rail-host::before{pointer-events:none}}
 @container story (max-width: 290px){.inc-chart .xaxis span:nth-child(even){display:none}}
 
 /* ───────── Mobile On-Call (<=640px, 390x844 Tailscale phone triage) ───────── */

@@ -994,12 +994,20 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       await expect(page.locator('.side [data-act=nav]').first()).toBeVisible();
       expect.soft((await page.locator('.statusbar').boundingBox())!.height, `${width} status bar`).toBeLessThanOrEqual(54);
       expect.soft((await unit(page, 'ov-egress')).wrapped, `${width} egress`).toBe(false);
-      const lefts = await page.locator('.side [data-act=nav]').evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().left)));
-      expect.soft(Math.min(...lefts), `${width} sidebar`).toBeGreaterThanOrEqual(notch.left);
+      const nav = await page.locator('.side [data-act=nav]').evaluateAll((all) => all.map((e) => {
+        const box = e.getBoundingClientRect();
+        return { left: Math.round(box.left), width: Math.round(box.width), past: Math.round(box.right - document.querySelector('.main')!.getBoundingClientRect().left) };
+      }));
+      expect.soft(Math.min(...nav.map((n) => n.left)), `${width} sidebar clear of the notch`).toBeGreaterThanOrEqual(notch.left);
+      expect.soft(Math.min(...nav.map((n) => n.width)), `${width} sidebar keeps its width`).toBeGreaterThanOrEqual(36);
+      expect.soft(Math.max(...nav.map((n) => n.past)), `${width} sidebar beside the page`).toBeLessThanOrEqual(0);
       for (const part of ['.mark-btn', '#top [data-act=addhost]', '.sb-btn', '#sb-live']) expect.soft(await within(page, part, notch), `${width} ${part}`).toEqual([]);
       await page.evaluate(() => (window as any).toast('Saved', { duration: 60_000 }));
       await page.waitForTimeout(600);
       expect.soft(await within(page, '.toast', notch), `${width} toast`).toEqual([]);
+      await page.evaluate(() => (window as any).setTune(true));
+      await expect.soft.poll(() => within(page, '#tune', { left: notch.left, right: notch.right }), { message: `${width} Customize` }).toEqual([]);
+      await page.evaluate(() => (window as any).setTune(false));
       await visit(page, 'alerts');
       await expect(async () => {
         await page.evaluate(() => (window as any).openHubRule(null));
@@ -1072,6 +1080,8 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       await muteFirst(page, [{ id: `hst_${names[0]}`, name: names[0] }]);
       await visit(page, 'overview');
       await expect(page.locator('tr.row .hmute')).toHaveCount(1);
+      const rows = await page.locator('tr.row').evaluateAll((all) => Math.max(...all.map((e) => Math.round(e.getBoundingClientRect().height))));
+      expect.soft(rows, `a long name stays on one line at ${width}`).toBeLessThanOrEqual(39);
       expect.soft(await overflow(page, '.tablewrap'), `table at ${width}`).toBe(0);
       expect.soft(await overflow(page, '#view'), `page at ${width}`).toBe(0);
       await close(page);
@@ -1131,7 +1141,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     for (const width of [390, 360]) {
       const page = await phonePage(browser, width);
       await served(page, /\/api\/v1\/groups(\?.*)?$/, (body) => body.items.forEach((group: any) => (group.name = wide)));
-      await fleetOf(page, [host('web-1', { group: { id: 'grp_9', name: wide } })]);
+      await fleetOf(page, Array.from({ length: 120 }, (_, i) => host(`web-${i}`, { group: { id: 'grp_9', name: wide } })));
       await visit(page, 'overview');
       await page.locator('#mnav [data-act=mmore]').click();
       await page.waitForTimeout(500);
@@ -1214,7 +1224,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     }
   });
 
-  test('FR_UI_07 ARY_111 A13 the knob of a switch does not slide when motion is reduced', async ({ browser }) => {
+  test('FR_UI_09 ARY_111 A13 the knob of a switch does not slide when motion is reduced', async ({ browser }) => {
     const page = await open(browser, 1440, 900, false);
     await signIn(page);
     await page.goto('/#/alerts');
@@ -1283,9 +1293,8 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     const page = await open(browser, 1440, 400, false);
     await signIn(page);
     await served(page, /\/api\/v1\/incidents(\?.*)?$/, (body) => body.items.length && (body.items = Array.from({ length: 8 }, (_, i) => ({ ...body.items[i % body.items.length], id: i < body.items.length ? body.items[i].id : `inc_more${i}` }))));
-    await visit(page, 'incidents');
+    await shop(page);
     await expect(page.locator('.inbox .inc')).toHaveCount(8);
-    await page.locator('.inbox .inc').first().click();
     await expect(page.locator('.actbar')).toBeVisible();
     expect.soft(await reachesTheEnd(page, '.ilist', '.inbox .inc')).toBeLessThanOrEqual(0);
     await close(page);

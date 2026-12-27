@@ -290,10 +290,6 @@ The next hunk is ARY-90: a select list is 364 px high at most, not 240, so the s
 +.toasts{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:0;z-index:90;display:flex;flex-direction:column;gap:8px;width:332px;max-width:calc(100vw - 24px);pointer-events:none;transform:translate(var(--tx,0px),calc(-1 * var(--ty,40px)));transition:transform 220ms var(--ease-out)}
 ```
 ```diff css/app.css
--.modal-scrim{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.48);display:flex;align-items:center;justify-content:center;padding:20px;opacity:1;transition:opacity 180ms var(--ease-out)}
-+.modal-scrim{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.48);display:flex;align-items:center;justify-content:center;padding:20px max(20px,env(safe-area-inset-right,0px)) 20px max(20px,env(safe-area-inset-left,0px));opacity:1;transition:opacity 180ms var(--ease-out)}
-```
-```diff css/app.css
 -.modal-scrim.drawer-mode .modal{width:560px;max-width:100vw;max-height:100dvh;height:100%;border-radius:16px 0 0 16px;padding:22px 24px;transition:transform 260ms var(--ease-drawer)}
 +.modal-scrim.drawer-mode .modal{width:560px;max-width:100vw;max-height:100dvh;height:100%;border-radius:16px 0 0 16px;padding:calc(22px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-right,0px)) calc(22px + env(safe-area-inset-bottom,0px)) 24px;transition:transform 260ms var(--ease-drawer)}
 ```
@@ -328,7 +324,7 @@ The U3 hunks go on.
 Reason: a script or the stylesheet that fails to load must not leave a blank or unstyled page without a word. `index.html` carries one sentence; `boot.js` removes it once everything before it ran and the styles applied, and the stylesheet keeps it invisible for the first 4 seconds. IDs: FR-UI-04.
 
 ```diff css/app.css
-+@media (pointer:coarse){:root{--sb-h:max(45px,calc(33px + env(safe-area-inset-bottom,0px)))}.sb-btn{height:32px}.split2 .ilist .mutes{margin-block:4px}.seg>button{min-width:44px}[data-side=collapsed] .side .nav-i{height:44px}[data-side=collapsed] .side-foot{gap:12px}.rail-host{margin:8px auto}.rail-host::before{pointer-events:none}}
++@media (pointer:coarse){:root{--sb-h:max(45px,calc(33px + env(safe-area-inset-bottom,0px)))}.sb-btn{height:32px}.split2 .ilist .mutes{margin-block:4px}.seg>[data-act$=range]{min-width:44px}[data-side=collapsed] .side .nav-i{height:44px}[data-side=collapsed] .side-foot{gap:12px}.rail-host{margin:8px auto}.rail-host::before{pointer-events:none}}
 +@container story (max-width: 290px){.inc-chart .xaxis span:nth-child(even){display:none}}
 ```
 ```diff css/app.css
@@ -554,13 +550,13 @@ The line of what is over the threshold names the main disk by the server alone, 
 
 ## Small screens and long data (ARY-111)
 
-Reasons, by what changes on screen; the hunks are recorded above at their place in the file. A runbook command no longer paints over the action bar of an incident. A phone held sideways keeps the sidebar, the status bar, the top buttons, dialogs, drawers and toasts clear of the notch and the home bar. A host name, group name, server address or person's name of any length is cut or wrapped instead of pushing a list, the host table or the facts of an incident sideways. On touch, the rail, the status bar, the mute and maintenance lines and the range buttons are 44 px. The time axis of an incident drops every other label in a story under 290 px. The knob of a switch does not slide with reduced motion. The connection banner leaves room under Settings and under the incident list. A desktop with ordinary names looks as before. IDs: FR-UI-01, FR-UI-03, FR-UI-07, FR-UI-08.
+Reasons, by what changes on screen; the hunks are recorded above at their place in the file. A runbook command no longer paints over the action bar of an incident. A phone held sideways keeps the sidebar, the status bar, the top buttons, dialogs, drawers and toasts clear of the notch and the home bar. A host name, group name, server address or person's name of any length is cut or wrapped instead of pushing a list, the host table or the facts of an incident sideways. On touch, the rail, the status bar, the mute and maintenance lines and the range buttons are 44 px. The time axis of an incident drops every other label in a story under 290 px. The knob of a switch does not slide with reduced motion. The connection banner leaves room under Settings and under the incident list. A desktop with ordinary names looks as before. IDs: FR-UI-01, FR-UI-03, FR-UI-08, FR-UI-09.
 
 ## Text contrast of the Hostwatch colorway (ARY-111, A3)
 
 The owner chose a darker grey and a darker teal. In `js/theme-boot.js` (and `css/schemes.css`), Hostwatch light has `faint` `#666872` and `accent`/`ok` `#0f766e`, Hostwatch dark has `faint` `#848b95`, and Solarized Light has the body colour `#566c73`, its one main text colour under 4.5:1. The logo and the favicon follow `accent`. So that grey and teal also read on a selected row and on a segmented control, Hostwatch mixes `--accent-soft` at 8% (light) and 10% (dark) instead of 12%, and `--raise` at 6% (light) instead of 7%. The count in a pressed chip is not faded, and the number in the red badge of the phone navigation is dark in dark mode. `web/tools/test/contrast.test.mjs` holds every pair at 4.5:1.
 
-Named exceptions, because red and orange are unchanged until the owner chooses them. In Hostwatch light: the white number in the red badge of the phone navigation (3.9:1), orange text on the light orange tint or on a selected row (4.0:1 and up), orange figures and log levels (2.8:1), and red figures and red text (3.6:1, 3.3:1 on a selected row). A value dimmed because the data is stale or offline, and the row of a paused check, read lower by design. The other colorways keep the pale text and the selected pills of their own themes. IDs: FR-UI-07.
+Named exceptions, because red and orange are unchanged until the owner chooses them. In Hostwatch light: the white number in the red badge of the phone navigation (3.9:1), orange text on the light orange tint or on a selected row (4.0:1 and up), orange figures and log levels (2.8:1), and red figures and red text (3.6:1, 3.3:1 on a selected row). A value dimmed because the data is stale or offline, and the row of a paused check, read lower by design. The other colorways keep the pale text and the selected pills of their own themes. IDs: FR-UI-09.
 
 ## New files
 
