@@ -118,7 +118,7 @@ func (u *Uplink) tick(ctx context.Context) {
 		u.learn(ctx)
 		return
 	}
-	switch u.judge(byName, nil) {
+	switch u.judge(byName, "", nil) {
 	case silent:
 		u.stillDown()
 	case reached, cannotTell:
@@ -139,7 +139,7 @@ func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) bool {
 	if slices.ContainsFunc(ips, func(a netip.Addr) bool { return !netguard.Beyond(a) }) {
 		return false
 	}
-	found := u.judge(lookup, ips)
+	found := u.judge(lookup, host, ips)
 	switch found {
 	case silent:
 		u.cut(began, lookup)
@@ -174,7 +174,7 @@ func (u *Uplink) Silent(address netip.Addr, due bool) (back time.Duration, wait 
 }
 
 func (u *Uplink) vouch(address netip.Addr) {
-	found := u.judge(false, []netip.Addr{address})
+	found := u.judge(false, address.String(), []netip.Addr{address})
 	if found == silent {
 		u.cut(u.Timers.Elapsed(), false)
 	}
@@ -200,7 +200,7 @@ func (u *Uplink) Outside(target string) bool {
 		func(suffix string) bool { return strings.HasSuffix(name, suffix) })
 }
 
-func (u *Uplink) judge(byName bool, target []netip.Addr) finding {
+func (u *Uplink) judge(byName bool, host string, target []netip.Addr) finding {
 	if !u.Routed() {
 		return silent
 	}
@@ -214,7 +214,7 @@ func (u *Uplink) judge(byName bool, target []netip.Addr) finding {
 	}
 	switch {
 	case !slices.ContainsFunc(list, func(w witness) bool {
-		return slices.ContainsFunc(w.ips, func(a netip.Addr) bool { return !slices.Contains(target, a) })
+		return netguard.HostOf(w.address) != host && slices.ContainsFunc(w.ips, func(a netip.Addr) bool { return !slices.Contains(target, a) })
 	}):
 		return cannotTell
 	case u.ask(list):

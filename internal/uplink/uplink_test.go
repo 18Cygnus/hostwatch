@@ -310,6 +310,10 @@ func TestFR_CHECK_06_ARY110_TheFailingTargetIsNotItsOwnWitness(t *testing.T) {
 			t.Error("the only witness is the target under another name")
 		}
 		later()
+		if r.fails("beat.test", true) {
+			t.Error("the only witness has the name of the target")
+		}
+		later()
 		if !r.fails("198.51.100.1", false) {
 			t.Error("an independent witness was silent")
 		}
