@@ -43,7 +43,7 @@ const recovered = (i, before, later = 'later') => i.resolve_reason === 'recovere
 const saysItself = i => i.status !== 'resolved' && i.lede?.endsWith('press Mark resolved.') || i.lede?.endsWith('If it comes back full, you get a new one.');
 
 function noNewsText(i, host, read, unit, rest){
-  const name = i.host?.name ?? 'this server', source = i.mount && host?.presence.state === 'online' ? `disk ${i.mount} on ${name}` : name;
+  const name = i.host?.name ?? 'this server', source = i.mount && host?.presence.state === 'online' ? `${i.mount === '/' ? 'the disk' : `disk ${i.mount}`} on ${name}` : name;
   return read.value == null ? [`No current reading from ${source}. ${rest}`]
     : [`No new data from ${source} since ${whenText(read.at)}. The last reading was `, `${readText(i, read.value)}${unit}`, `. ${rest}`];
 }
