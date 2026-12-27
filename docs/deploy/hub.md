@@ -16,7 +16,7 @@ Every setting has a flag, an environment variable and, except the config folder,
 | `trusted_proxies` | empty | addresses of the proxy, as CIDR. Only these may say which client and which scheme a request has |
 | `log_level`, `log_format` | `info`, `text` | `debug`, `info`, `warn`, `error`; `text` or `json` |
 
-`trusted_proxies` matters. Without it the hub believes it is reached over plain HTTP: it does not show the recovery key in the browser, and all agents count as one address for the rate limits. Keep the list as narrow as the proxy: `127.0.0.1/32` for a proxy on the same machine, `172.30.0.0/24` in the Compose file.
+`trusted_proxies` matters. Without it the hub believes it is reached over plain HTTP: it does not show the recovery key in the browser, and all agents count as one address for the rate limits and for the limit of 256 connections at once. IPv6 is counted per `/64`, so a whole LAN reached over IPv6 is one address too. Keep the list as narrow as the proxy: `127.0.0.1/32` for a proxy on the same machine, `172.30.0.0/24` in the Compose file.
 
 ```toml
 trusted_proxies = ["127.0.0.1/32"]

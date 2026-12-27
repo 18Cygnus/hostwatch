@@ -48,7 +48,7 @@ func closedAfter(t *testing.T, conn net.Conn) time.Duration {
 
 func TestNFR_23_H1_03_DefaultLimits(t *testing.T) {
 	s := NewServer(ok, slog.New(slog.DiscardHandler))
-	if s.ReadHeaderTimeout != 10*time.Second || s.ReadTimeout != 30*time.Second || s.WriteTimeout != 60*time.Second || s.IdleTimeout != 120*time.Second {
+	if s.ReadHeaderTimeout != 10*time.Second || s.ReadTimeout != 30*time.Second || s.WriteTimeout != 60*time.Second || s.IdleTimeout != 75*time.Second {
 		t.Fatalf("limits %v %v %v %v", s.ReadHeaderTimeout, s.ReadTimeout, s.WriteTimeout, s.IdleTimeout)
 	}
 }
