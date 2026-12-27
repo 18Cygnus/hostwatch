@@ -437,6 +437,8 @@ function store(t, hub = {}) {
         seen.signals.push(signal);
         return hub.screen(path);
       }
+      if (path !== '/hub/settings') await hub.crowded;
+      await hub.slow;
       if (hub.fail) throw new (run('ApiError'))('internal', 'boom', { status: 500 });
       if (path.startsWith('/hub/status')) return { now: new Date().toISOString(), version: hub.version ?? '1' };
       return path.startsWith('/hub/settings') ? {} : { items: [] };
@@ -446,7 +448,7 @@ function store(t, hub = {}) {
     client: api,
     connect: (handlers) => {
       seen.stream = handlers;
-      return { open: () => { if (!seen.opens++) handlers.onBeat(); }, stop: () => seen.stops++, wake: () => seen.wakes++ };
+      return { open: () => { if (!seen.opens++) { handlers.onBeat(); handlers.onFrame({ event: 'hello', data: '{}', id: '0' }); } }, stop: () => seen.stops++, wake: () => seen.wakes++ };
     },
     onChange() {},
     reload: () => seen.reloads++,
@@ -495,7 +497,10 @@ test('FR_UI_03 a hub that answers 500 on the first load is not offline, and is a
 test('FR_HUB_07 U5_9 a stream that never speaks ends in polling, not in an empty page or Live', async (t) => {
   const { made, seen, tick } = store(t, { screen: () => Promise.resolve('x') });
   seen.opens = 1;
-  await made.load();
+  const loading = made.load();
+  await settle();
+  await tick(1000);
+  await loading;
   made.show(screen('a'));
   assert.equal(made.state.connection, 'loading');
   const states = [];
@@ -516,13 +521,14 @@ test('FR_HUB_07 a first load that keeps failing asks one round at a time and ope
   const first = made.load();
   release();
   await first;
+  assert.deepEqual([seen.opens, seen.stops], [1, 1]);
   hub.hang = new Promise((resolve) => { release = resolve; });
   for (let i = 0; i < 6; i++) await tick(5000);
-  assert.deepEqual([seen.asked, seen.opens], [2, 0]);
+  assert.deepEqual([seen.asked, seen.opens], [2, 1]);
   hub.fail = false;
   release();
   await settle();
-  assert.deepEqual([made.state.phase, seen.opens], ['ready', 1]);
+  assert.deepEqual([made.state.phase, seen.opens], ['ready', 2]);
 });
 
 test('FR_UI_03 U2_4 a visible tab whose laptop slept wakes the stream on its first tick', async (t) => {
@@ -532,6 +538,237 @@ test('FR_UI_03 U2_4 a visible tab whose laptop slept wakes the stream on its fir
   assert.equal(seen.wakes, 0);
   await tick(600_000);
   assert.equal(seen.wakes, 1);
+});
+
+test('FR_HUB_07 ARY108 a page asks for each part once, and only after the stream has greeted it', async (t) => {
+  const { made, seen } = store(t);
+  await made.load();
+  assert.equal(seen.asked, 1);
+  assert.equal(asked(seen, '/hub/status'), 1);
+  seen.stream.onFrame({ event: 'hello', data: '{}', id: '0' });
+  await settle();
+  assert.equal(asked(seen, '/hub/status'), 2, 'a later hello is a new connection, and everything is read again');
+});
+
+test('FR_HUB_07 ARY108 the data waits for the greeting no longer than a tenth of a second, and a greeting that comes later reads it again', async (t) => {
+  const { made, seen, tick } = store(t);
+  seen.opens = 1;
+  const loading = made.load();
+  await settle();
+  assert.equal(asked(seen, '/hub/status'), 0);
+  await tick(99);
+  assert.equal(asked(seen, '/hub/status'), 0);
+  await tick(1);
+  await loading;
+  assert.deepEqual([asked(seen, '/hub/status'), made.state.phase], [1, 'ready']);
+  seen.stream.onFrame({ event: 'hello', data: '{}', id: '0' });
+  await settle();
+  assert.equal(asked(seen, '/hub/status'), 2);
+});
+
+test('FR_HUB_07 ARY108 a stream that fails at once does not hold the data back', async (t) => {
+  const { made, seen } = store(t);
+  seen.opens = 1;
+  const loading = made.load();
+  await settle();
+  seen.stream.onDown();
+  await loading;
+  assert.equal(made.state.phase, 'ready');
+});
+
+test('FR_HUB_07 ARY108 the screen chosen while the page loads is asked as soon as the load ends', async (t) => {
+  const { made, seen } = store(t, { screen: () => Promise.resolve('x') });
+  const loading = made.load();
+  made.show(screen('a'));
+  await loading;
+  await settle();
+  assert.equal(asked(seen, '/screen/a'), 1);
+});
+
+test('FR_HUB_07 ARY108 a hub that restarted greets and asks to resync, and everything is read once', async (t) => {
+  const { made, seen } = store(t, { screen: () => Promise.resolve('x') });
+  await made.load();
+  made.show(screen('a'));
+  await settle();
+  const before = { hub: asked(seen, '/hub/status'), mutes: asked(seen, '/silences?limit=200'), screen: asked(seen, '/screen/a') };
+  seen.stream.onFrame({ event: 'hello', data: '{}', id: '0' });
+  seen.stream.onFrame({ event: 'resync', data: '{"reason":"server_restart"}', id: '9' });
+  await settle();
+  assert.deepEqual({ hub: asked(seen, '/hub/status') - before.hub, mutes: asked(seen, '/silences?limit=200') - before.mutes, screen: asked(seen, '/screen/a') - before.screen }, { hub: 1, mutes: 1, screen: 1 });
+  seen.stream.onFrame({ event: 'hello', data: '{}', id: '9' });
+  await settle();
+  assert.deepEqual([asked(seen, '/hub/status') - before.hub, asked(seen, '/silences?limit=200') - before.mutes], [2, 1], 'mutes read a moment ago are not read for a plain hello');
+});
+
+test('FR_HUB_07 ARY108 a session that ends before the stream greets leaves the sign-in page alone', async (t) => {
+  const { made, seen, tick } = store(t);
+  seen.opens = 1;
+  const loading = made.load();
+  await settle();
+  await made.signedOut();
+  const before = seen.paths.length;
+  await tick(1000);
+  await loading;
+  await settle();
+  assert.deepEqual([seen.paths.slice(before), made.state.answered, made.state.phase], [[], false, 'signedOut']);
+});
+
+test('FR_UI_03 U5_9 ARY108 a stream that greeted a load that failed does not make the next one Live', async (t) => {
+  const hub = { fail: true };
+  const { made, seen, tick } = store(t, hub);
+  await made.load();
+  assert.equal(made.state.phase, 'failed');
+  hub.fail = false;
+  await tick(5000);
+  assert.deepEqual([made.state.phase, made.state.connection, seen.opens], ['ready', 'loading', 2]);
+  seen.stream.onBeat();
+  await tick(1000);
+  assert.equal(made.state.connection, 'live');
+});
+
+test('FR_HUB_07 O3 ARY108 a browser with no connection left for the data gives up the stream until the data is in', async (t) => {
+  let free;
+  const hub = {};
+  const { made, seen, tick } = store(t, hub);
+  hub.slow = new Promise((resolve) => { free = resolve; });
+  const loading = made.load();
+  await settle();
+  assert.equal(asked(seen, '/hub/status'), 1);
+  await tick(499);
+  assert.deepEqual([seen.opens, seen.stops], [1, 0]);
+  await tick(1);
+  assert.deepEqual([seen.opens, seen.stops], [1, 1]);
+  free();
+  await loading;
+  assert.deepEqual([made.state.phase, made.state.connection, seen.opens], ['ready', 'loading', 2]);
+});
+
+test('FR_HUB_07 ARY108 the stream is asked for together with who is signed in, and a greeting that comes while the data is on its way makes nobody wait for a second round', async (t) => {
+  let known, free;
+  const hub = { hang: new Promise((resolve) => { known = resolve; }) };
+  const { made, seen, tick } = store(t, hub);
+  hub.crowded = new Promise((resolve) => { free = resolve; });
+  seen.opens = 1;
+  const loading = made.load();
+  assert.deepEqual([seen.asked, seen.opens], [1, 2]);
+  known();
+  await settle();
+  await tick(100);
+  assert.equal(asked(seen, '/hub/status'), 1);
+  seen.stream.onFrame({ event: 'hello', data: '{}', id: '0' });
+  await settle();
+  assert.equal(asked(seen, '/hub/status'), 1);
+  free();
+  await loading;
+  assert.deepEqual([asked(seen, '/hub/status'), made.state.phase], [1, 'ready'], 'shown after one round');
+  await settle();
+  assert.equal(asked(seen, '/hub/status'), 2, 'what the page may have missed is read behind it');
+});
+
+test('FR_HUB_07 ARY108 what changes while the first load waits for the mutes is read once it has ended', async (t) => {
+  let free;
+  const hub = {};
+  const { made, seen, tick } = store(t, hub);
+  const get = made.client.get;
+  made.client.get = async (path) => {
+    if (path.startsWith('/silences')) await new Promise((resolve) => { free = resolve; });
+    return get(path);
+  };
+  const loading = made.load();
+  await settle();
+  seen.stream.onFrame({ event: 'host.created', data: '{"host_id":"hst_1"}', id: '1' });
+  await tick(1000);
+  assert.deepEqual([made.state.phase, asked(seen, '/hosts?limit=200')], ['loading', 1]);
+  free();
+  await loading;
+  await tick(200);
+  assert.deepEqual([made.state.phase, asked(seen, '/hosts?limit=200')], ['ready', 2]);
+  await tick(1000);
+  assert.equal(asked(seen, '/hosts?limit=200'), 2);
+});
+
+test('FR_HUB_07 FR_UI_02 ARY108 somebody else who signs in before the data is read is noticed', async (t) => {
+  for (const end of [({ onFrame }) => onFrame({ event: 'bye', data: '{}', id: '1' }), ({ onDown }) => onDown()]) {
+    const { made, seen } = store(t);
+    const people = ['ann', 'bob'];
+    made.client.me = async () => ({ user: { id: people.shift() }, permissions: {} });
+    const loading = made.load();
+    end(seen.stream);
+    seen.stream.onFrame({ event: 'hello', data: '{}', id: '1' });
+    await loading;
+    await settle();
+    assert.equal(seen.reloads, 1);
+    t.mock.timers.reset();
+  }
+});
+
+test('FR_HUB_07 ARY108 a first load that is tried again asks for each part once', async (t) => {
+  const hub = { fail: true };
+  const { made, seen, tick } = store(t, hub);
+  await made.load();
+  assert.equal(asked(seen, '/hosts?limit=200'), 1);
+  await tick(5000);
+  assert.deepEqual([made.state.phase, asked(seen, '/hosts?limit=200')], ['failed', 2]);
+  const { me } = made.client;
+  let refused = 0;
+  made.client.me = async () => { throw new Error(`refused ${++refused}`); };
+  await tick(5000);
+  assert.deepEqual([made.state.phase, refused, asked(seen, '/hosts?limit=200')], ['failed', 1, 2]);
+  made.client.me = me;
+  hub.fail = false;
+  await tick(5000);
+  assert.deepEqual([made.state.phase, asked(seen, '/hosts?limit=200')], ['ready', 3]);
+});
+
+test('FR_UI_03 ARY108 a stream that broke while the first load failed is not held against the next one', async (t) => {
+  const hub = { fail: true };
+  const { made, seen, tick } = store(t, hub);
+  const loading = made.load();
+  seen.stream.onDown();
+  await loading;
+  hub.fail = false;
+  await tick(10_000);
+  assert.deepEqual([made.state.phase, made.state.connection], ['ready', 'loading']);
+});
+
+test('FR_HUB_07 ARY108 two retries of a failed first load open one stream', async (t) => {
+  const hub = { fail: true };
+  const { made, seen, tick } = store(t, hub);
+  await made.load();
+  hub.fail = false;
+  await Promise.all([made.retry(), made.retry(), tick(0)]);
+  await settle();
+  assert.deepEqual([made.state.phase, seen.opens], ['ready', 2]);
+});
+
+test('FR_UI_03 ARY108 a tab seen again before its first load ends does not call a silent stream live', async (t) => {
+  let free;
+  const hub = {};
+  const { made, seen, tick } = store(t, hub);
+  hub.crowded = new Promise((resolve) => { free = resolve; });
+  const loading = made.load();
+  await settle();
+  made.visibility(true);
+  await tick(60_000);
+  made.visibility(false);
+  await tick(2000);
+  free();
+  await loading;
+  for (let second = 0; second < 5; second++) await tick(1000);
+  assert.deepEqual([made.state.phase, made.state.connection], ['ready', 'stale']);
+});
+
+test('FR_HUB_07 ARY108 a slow hub that has answered one part keeps the stream', async (t) => {
+  let free;
+  const hub = {};
+  const { made, seen, tick } = store(t, hub);
+  hub.crowded = new Promise((resolve) => { free = resolve; });
+  const loading = made.load();
+  await settle();
+  await tick(5000);
+  free();
+  await loading;
+  assert.deepEqual([made.state.phase, seen.opens, seen.stops], ['ready', 1, 0]);
 });
 
 test('FR_UI_02 a new hello brings the current user and role', async (t) => {
@@ -674,9 +911,24 @@ test('FR_UI_03 O3 a tab whose first load ends after it was put away opens no str
   await tick(60_000);
   release();
   await first;
-  assert.deepEqual([made.state.phase, seen.opens], ['ready', 0]);
+  assert.deepEqual([made.state.phase, seen.opens, seen.stops], ['ready', 1, 1]);
   made.visibility(false);
-  assert.equal(seen.opens, 1);
+  assert.equal(seen.opens, 2);
+});
+
+test('FR_UI_03 O3 ARY108 a tab put away and seen again before its first load ends has a stream', async (t) => {
+  let release;
+  const hub = { hang: new Promise((resolve) => { release = resolve; }) };
+  const { made, seen, tick } = store(t, hub);
+  made.visibility(true);
+  const first = made.load();
+  await tick(60_000);
+  made.visibility(false);
+  release();
+  await settle();
+  await tick(100);
+  await first;
+  assert.deepEqual([made.state.phase, seen.opens, seen.stops], ['ready', 2, 1]);
 });
 
 test('FR_AUTH_02 O3 a tab put away for days still asks every half hour, so the session stays', async (t) => {

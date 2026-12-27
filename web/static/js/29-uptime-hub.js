@@ -1,4 +1,4 @@
-let HUB_CHECKS = [], HUB_UPTIME = null, fillingDays = false, stay = '';
+let HUB_CHECKS = [], HUB_UPTIME = null, daysDue = 0, stay = '';
 const DAYS = new Map(), RUNNING = new Set(), PAUSING = new Set(), HELD = new Map(), PAUSE_TOASTS = new Map();
 const TYPE_NAMES = {http: 'HTTP', tcp: 'TCP', icmp: 'Ping'};
 const CHECK_ERRORS = {
@@ -64,12 +64,12 @@ function uptimeData(){
         own('incidents', had?.incidents, () => get(`/incidents?check_id=${id}&limit=20`)),
         CAN_WRITE ? own('detail', had?.updates, () => get(`/audit-events?target_type=check&target_id=${id}&action=check.update&limit=100`)) : null,
       ]);
-      if (detail) keepDays(id, detail.check.status, detail.history_90d);
+      if (detail) keepDays(detail.check, detail.history_90d);
       return {list, sparks, summary, detail, series, incidents, updates};
     }};
 }
 function paintUptime(s){
-  if (!s.me){ HUB_CHECKS = []; HUB_UPTIME = null; DAYS.clear(); HELD.clear(); }
+  if (!s.me){ HUB_CHECKS = []; HUB_UPTIME = null; DAYS.clear(); HELD.clear(); daysDue = 0; }
   else if (s.screen?.data && s.screen.key.startsWith('uptime/')){ HUB_UPTIME = s.screen.data; HUB_CHECKS = HUB_UPTIME.list; }
   else if (s.screen?.data && s.screen.key.startsWith('host/')) HUB_CHECKS = [...HUB_CHECKS.filter(c => c.host?.id !== s.screen.key.split('/')[1]), ...s.screen.data.checks];
   listRows();
@@ -91,31 +91,23 @@ async function hubPaletteChecks(){
   if (input) renderCmdkList(input.value);
 }
 
-const keepDays = (id, status, days) => DAYS.set(id, {at: Date.now(), status, days});
+const failedNow = c => resultOf(c)?.ok === false && resultOf(c).trigger === 'scheduled';
+const keepDays = (c, days) => DAYS.set(c.id, {at: Date.now(), status: c.status, failed: failedNow(c), days});
 function daysAreOld(c){
   const known = DAYS.get(c.id);
-  if (!known) return true;
-  const age = Date.now() - known.at, result = resultOf(c);
-  return age > 600000 || known.status !== c.status || age > 30000 && result?.ok === false && result.trigger === 'scheduled' && known.days?.at(-1)?.state === 'ok';
+  return !known || Date.now() - known.at > 600000 || known.status !== c.status || !known.failed && failedNow(c) && known.days?.at(-1)?.state === 'ok';
 }
-const nap = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function fillDays(){
-  if (fillingDays) return;
-  fillingDays = true;
-  let row, read = 0;
-  while (S.route === 'uptime' && STORE.state.connection !== 'offline' && (row = CHECKS.find(c => cInScope(c) && daysAreOld(c.api)))){
-    try {
-      const detail = await STORE.request('GET', `/checks/${row.id}`);
-      keepDays(row.id, row.api.status, detail.history_90d);
-      const cell = document.querySelector(`.urow[data-arg="${CSS.escape(row.id)}"] .u-90`);
-      if (cell) setHTML(cell, dayBar(row.id));
-    } catch (error) {
-      if (error.status === 429) await nap((error.retryAfter || 60) * 1000);
-      else DAYS.set(row.id, {at: Date.now() - 570000, status: row.api.status, days: DAYS.get(row.id)?.days});
-    }
-    await nap(read++ < 20 ? 60 : 300);
+  if (Date.now() < daysDue || S.route !== 'uptime' || STORE.state.connection === 'offline' || !CHECKS.some(c => cInScope(c) && daysAreOld(c.api))) return;
+  daysDue = Infinity;
+  let next = 10000;
+  try {
+    for (const c of await pages(hubGet, '/checks?include=history_90d')) keepDays(c, c.history_90d);
+    for (const cell of document.querySelectorAll('.urow .u-90')) setHTML(cell, dayBar(cell.parentElement.dataset.arg));
+  } catch (error) {
+    next = error.status === 429 ? (error.retryAfter || 60) * 1000 : 30000;
   }
-  fillingDays = false;
+  daysDue = Date.now() + next;
 }
 function dayBar(id, at = ''){
   const days = DAYS.get(id)?.days ?? [], x0 = (90 - days.length) * 3, runs = [];

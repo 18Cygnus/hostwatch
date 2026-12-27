@@ -173,7 +173,7 @@ func TestFR_AUTH_08_AuthorizeDecidesBeforeTheHandler(t *testing.T) {
 		}
 		return r, "usr_viewer", nil
 	}}, allHandlers(testRoutes, okHandler))
-	if got := call(t, allow, "GET", "/api/v1/hosts/h1", "", nil); got.status != 200 || got.header.Get("RateLimit-Limit") != "100" {
+	if got := call(t, allow, "GET", "/api/v1/hosts/h1", "", nil); got.status != 200 || got.header.Get("RateLimit-Limit") != "200" {
 		t.Fatalf("authorized %+v", got)
 	}
 	call(t, allow, "DELETE", "/api/v1/hosts/h2", "", nil).wantProblem(t, 403, "forbidden")
@@ -308,7 +308,7 @@ func TestFR_HUB_01_H1_07_RateLimitKeys(t *testing.T) {
 		interval time.Duration
 		burst    int
 	}{
-		"health": {500 * time.Millisecond, 120}, "default": {time.Second, 60}, "default_user": {100 * time.Millisecond, 100},
+		"health": {500 * time.Millisecond, 120}, "default": {time.Second, 60}, "default_user": {100 * time.Millisecond, 200},
 		"setup": {6 * time.Second, 10}, "sensitive": {6 * time.Minute, 10}, "test": {6 * time.Second, 10}, "expensive": {10 * time.Second, 6},
 		"download": {12 * time.Minute, 5}, "stream": {3 * time.Second, 20}, "agent_enroll": {6 * time.Second, 10}, "agent_push": {2 * time.Second, 5}, "auth": {time.Second, 60},
 	} {
