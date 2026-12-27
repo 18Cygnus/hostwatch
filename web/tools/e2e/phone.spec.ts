@@ -121,6 +121,7 @@ test('FR_SETUP_03 X9 X15 X5 the wizard shows the whole public URL, and a browser
   await expect.soft(full).toBeHidden({ timeout: 1000 });
   await url.fill(publicURL);
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => new Promise((painted) => requestAnimationFrame(() => requestAnimationFrame(painted))));
   await expect.soft(full).toHaveCount((await cut()) > 0 ? 1 : 0, { timeout: 1000 });
   await url.fill('https://hub.tail1a2b3c.ts.net');
   await expect.soft(full).toBeHidden({ timeout: 1000 });
