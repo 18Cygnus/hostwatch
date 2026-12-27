@@ -291,6 +291,9 @@ test('FR_AUTH_10 U8c the name is saved on its own, a draft is kept, said, and gu
   a.type('#ac-name', '   ');
   await a.submit('#ac-profile');
   assert.equal(a.text('#ac-name-err'), 'Enter a name of 1 to 100 characters.');
+  a.type('#ac-name', 'x'.repeat(101));
+  await a.submit('#ac-profile');
+  assert.equal(a.sent('PATCH /api/v1/me').length, 0);
   a.type('#ac-name', ' Ada King ');
   await a.submit('#ac-profile');
   await until(() => /Saved/.test(a.toasts()), 'saved');
