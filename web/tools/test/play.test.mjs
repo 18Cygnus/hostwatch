@@ -5,7 +5,7 @@ import { bundle, read } from '../bundle.mjs';
 import { attach, build, createClock, readAddress, resume, wire } from '../play/panel.mjs';
 import { serve } from '../play/serve.mjs';
 import { BANNERS, FLOW, STATES } from '../play/states.mjs';
-import { tick } from '../play/world.mjs';
+import { tick, wall } from '../play/world.mjs';
 import { answerProblems, eventProblems } from './openapi.mjs';
 import { boot, until } from './harness.mjs';
 
@@ -219,6 +219,23 @@ test('AC ARY106 a step of the first run starts clean, whatever was changed on th
   assert.deepEqual([gone(a).search, gone(a).hash], ['?step=invite&theme=dark', '#token=hwi_TEST']);
 });
 
+test('AC ARY106 after an invite state is accepted the reload lands on the hub as the new viewer', async (t) => {
+  const a = await play(t, '?state=invite.new');
+  fill(a, '#g-display_name', 'Sam Rivera');
+  fill(a, '#g-email', 'sam@example.com');
+  fill(a, '#g-password', 'correct horse battery');
+  await press(a, '.gate [type=submit]');
+  await until(() => a.window.sessionStorage.getItem('hw-play-at')?.includes('step=done'), 'where the reload will go');
+});
+
+test('AC ARY106 a time of day that has not come yet today is yesterday', (t) => {
+  const real = Date.now;
+  t.after(() => { Date.now = real; });
+  Date.now = () => Date.parse('2026-03-10T18:00:00Z');
+  assert.equal(wall(3), '2026-03-09T20:00:00.000Z');
+  assert.equal(wall(0), '2026-03-10T17:00:00.000Z');
+});
+
 test('AC ARY106 the clock moves forward and the address remembers how far', async (t) => {
   const a = await play(t, '?state=incidents.new', '#/incidents/inc_disk');
   await a.shows(/<1 min ago/);
@@ -299,7 +316,7 @@ test('AC ARY106 make play serves the app of this checkout and the old prototype'
   assert.deepEqual(await get('/lama.html'), [200, read('app.html')]);
   assert.equal((await get('/tools/play/play.mjs'))[0], 200);
   assert.equal((await get('/tools/test/fakehub.mjs'))[0], 200);
-  for (const path of ['/tools/node_modules/jsdom/package.json', '/tools/package.json', '/js/%2e%2e%2fembed.go', '/%2e%2e%2f%2e%2e%2fgo.mod', '/missing.js']) assert.equal((await get(path))[0], 404, path);
+  for (const path of ['/tools/node_modules/jsdom/package.json', '/tools/package.json', '/tools/bundle.mjs', '/js/%2e%2e%2fembed.go', '/%2e%2e%2f%2e%2e%2fgo.mod', '/missing.js']) assert.equal((await get(path))[0], 404, path);
 });
 
 test('AC ARY106 the files the browser loads import nothing that only Node has', () => {
