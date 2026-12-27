@@ -671,3 +671,20 @@ test('FR_BACKUP_05 U8d_S9 a secret the hub can no longer read is not said to be 
   assert.equal(a.$('#s3-s3_secret_key').placeholder, 'Type it again');
   assert.equal(a.text('#s3-keynote'), 'The saved secret key cannot be read any more. Type it again.');
 });
+
+test('FR_BACKUP_05 U8d_S9 only a save that makes the hub copy says that it copies', async (t) => {
+  for (const [name, runs, field, value, says] of [
+    ['the newest is there', [run('1', { s3_status: 'ok' })], 's3_region', 'us-east-1', false],
+    ['no backup yet', [], 's3_region', 'us-east-1', false],
+    ['none that can be used', [run('1', { error: 'verify_failed' })], 's3_region', 'us-east-1', false],
+    ['the newest usable one is there', [run('2', { error: 'verify_failed' }), run('1', { s3_status: 'ok' })], 's3_region', 'us-east-1', false],
+    ['the newest failed', [run('1', { s3_status: 'failed' })], 's3_region', 'us-east-1', true],
+    ['another folder', [run('1', { s3_status: 'ok' })], 's3_prefix', 'other', true],
+  ]) {
+    const a = await s3(t, on, { runs });
+    a.put(field, value);
+    await a.saveS3();
+    await until(() => /Saved/.test(a.toasts()), name);
+    assert.equal(/copied now/.test(a.toasts()), says, name);
+  }
+});

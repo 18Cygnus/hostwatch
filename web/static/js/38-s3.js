@@ -105,7 +105,7 @@ function s3Refused(error, what){
   else if (S.route !== 'backups') toast(`${what} ${Object.values(OFF.errors).join(' ')}`, {duration: 8000});
 }
 async function saveS3(){
-  const sent = {...OFF.draft}, body = s3Changes();
+  const sent = {...OFF.draft}, body = s3Changes(), newest = BK.data.runs.find(r => r.status === 'ok' && r.error !== 'verify_failed' && !r.local_deleted_at);
   if (OFF.saving || readOnly() || !Object.keys(body).length) return;
   OFF.errors = {};
   OFF.saving = true;
@@ -117,7 +117,7 @@ async function saveS3(){
       if (OFF.draft[field] === sent[field]) delete OFF.draft[field];
       else OFF.base[field] = settings[field] ?? '';
     }
-    toast(body.s3_enabled === false ? 'Saved. Backups are no longer copied to S3.' : settings.s3_enabled ? 'Saved. The newest backup is copied now.' : 'Saved');
+    toast(body.s3_enabled === false ? 'Saved. Backups are no longer copied to S3.' : settings.s3_enabled && newest && (newest.s3_status !== 'ok' || S3_PLACE.some(f => f in body)) ? 'Saved. The newest backup is copied now.' : 'Saved');
     STORE.pull(['all']);
   } catch (error) { s3Refused(error, 'S3 settings not saved.'); }
   OFF.saving = false;
