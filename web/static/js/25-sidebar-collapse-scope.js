@@ -36,13 +36,13 @@ function setCollapsed(c, {instant = false, persist = true} = {}){
   const ghost = sideGhost;
   slide.finished.then(() => { ROOT.classList.remove('side-anim'); ghost?.remove(); if (sideGhost === ghost) sideGhost = null; }, () => {});
 }
-const fly = document.createElement('div'); fly.className = 'flyout'; fly.setAttribute('role', 'menu'); fly.inert = true; document.body.append(fly);
+const fly = document.createElement('div'); fly.className = 'flyout'; fly.setAttribute('role', 'dialog'); fly.setAttribute('aria-label', 'Scope'); fly.inert = true; document.body.append(fly);
 const flyOpen = () => fly.hasAttribute('data-open');
 function setFly(open){
   if (!open){ fly.removeAttribute('data-open'); fly.inert = true; document.querySelector('.scope-btn')?.setAttribute('aria-expanded', 'false'); return; }
   const b = document.querySelector('.scope-btn'); if (!b) return;
   const groups = scopeGroups();
-  setHTML(fly, html`<h4>Scope</h4>${groups.map(g => html`<button class="scope-i btn" role="menuitemradio" data-act="scope" data-arg="${g[0]}" aria-pressed="${S.scope === g[0]}" aria-checked="${S.scope === g[0]}" title="${scopeName(g[0])}"><span class="sl">${scopeName(g[0])}</span><span class="n num">${fmtN(g[1])}</span></button>`)}`);
+  setHTML(fly, html`<h4 role="presentation">Scope</h4>${groups.map(g => html`<button class="scope-i btn" data-act="scope" data-arg="${g[0]}" aria-pressed="${S.scope === g[0]}" title="${scopeName(g[0])}"><span class="sl">${scopeName(g[0])}</span><span class="n num">${fmtN(g[1])}</span></button>`)}`);
   const r = b.getBoundingClientRect();
   fly.style.left = r.right + 10 + 'px'; fly.style.top = Math.min(r.top - 6, innerHeight - 200) + 'px';
   fly.setAttribute('data-open', ''); fly.inert = false; b.setAttribute('aria-expanded', 'true'); hideTip();
