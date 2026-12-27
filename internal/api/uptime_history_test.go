@@ -81,7 +81,7 @@ func TestFR_CHECK_10_ARY108_TheBarsComeOnlyWhenAskedForAndOnlyForTheRowsOfThePag
 		}
 	}
 	next := into[listPage[checkView]](t, w.get(t, "/api/v1/checks", "/api/v1/checks?include=history_90d&limit=2", w.viewer), 200).NextCursor
-	if next == nil || len(w.bars(t, "?include=history_90d&limit=2&cursor=" + *next)["c"]) != 1 {
+	if next == nil || len(w.bars(t, "?include=history_90d&limit=2&cursor="+*next)["c"]) != 1 {
 		t.Fatal("the next page has its bars too")
 	}
 }
