@@ -505,3 +505,16 @@ test('FR_UI_01 U9_B17 the removal command quotes its address and names Docker', 
   assert.equal(a.text('#modal-scrim .m-code'), "curl -fsSL 'https://hub.example.net/install.sh' | sudo sh -s -- --uninstall --purge");
   assert.match(a.text('#modal-scrim .m-body'), /With Docker Compose, run docker compose down -v in the folder of its compose\.yaml instead\./);
 });
+
+test('FR_UI_09 U9_B7 the Enter that ends a word in Safari saves nothing', async (t) => {
+  const a = await open(t, {}, '#/overview/hst_web-1');
+  await until(() => a.$('[data-act=hostedit]'), 'the host');
+  a.$('[data-act=hostedit]').click();
+  await until(() => a.$('#he-role'), 'edit host');
+  a.$('#he-role').value = 'データ';
+  a.$('#he-role').focus();
+  a.key('Enter', { keyCode: 229 });
+  await a.app.settle();
+  assert.deepEqual(writes(a), []);
+  assert.equal(a.$('#modal-scrim').hidden, false);
+});

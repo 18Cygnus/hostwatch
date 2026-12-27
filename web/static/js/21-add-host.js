@@ -23,7 +23,7 @@ function sheet(title, lead, options = {}){
   const scrim = document.getElementById('modal-scrim'), body = scrim.querySelector('.m-body'), $ = sel => body.querySelector(sel);
   scrim.querySelector('#m-x').onclick = closeModal;
   body.onkeydown = e => {
-    if (e.key !== 'Enter' || e.repeat || e.isComposing || e.target.form || !e.target.matches('input:not([type=checkbox])')) return;
+    if (e.key !== 'Enter' || e.repeat || e.isComposing || e.keyCode === 229 || e.target.form || !e.target.matches('input:not([type=checkbox])')) return;
     e.preventDefault();
     body.querySelector('.m-foot .primary')?.click();
   };
