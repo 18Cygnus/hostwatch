@@ -32,7 +32,7 @@ export function withIncidents(hub, list = []) {
     const more = hub.details[i.id] ??= {};
     more.runbook ??= hub.rules.find((r) => r.id === i.rule.id)?.runbook ?? '- Run `df -h`\n- Rotate old logs';
     more.checked_steps ??= [];
-    return { incident: i, runbook_steps: stepsOf(more.runbook), timeline: [{ id: 'iev_1', incident_id: i.id, ts: i.opened_at, type: 'opened', text: i.lede, hot: true }], timeline_truncated: false, suppressed: [], chart: null, ...more };
+    return { incident: i, runbook_steps: stepsOf(more.runbook), timeline: [{ id: 'iev_1', incident_id: i.id, ts: i.opened_at, type: 'opened', text: i.lede, hot: true }], timeline_truncated: false, suppressed: [], chart: hub.chartOf?.(i) ?? null, ...more };
   };
   const answer = (method, url, body) => {
     const [, , , , id, verb, step] = url.pathname.split('/');

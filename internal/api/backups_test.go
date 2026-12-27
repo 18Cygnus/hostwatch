@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -286,7 +287,8 @@ func TestFR_BACKUP_06_2_FR_AUTH_11_3_AC_API_26_TheDownloadIsTheArchive(t *testin
 	h := rec.Header()
 	if !bytes.Equal(rec.Body.Bytes(), onDisk) || h.Get("X-Content-SHA256") != hex.EncodeToString(sum[:]) || h.Get("Cache-Control") != "no-store" ||
 		h.Get("Content-Type") != "application/gzip" || h.Get("Content-Length") == "" ||
-		h.Get("Content-Disposition") != `attachment; filename="hostwatch-backup-`+run.StartedAt.Format("20060102T150405Z")+`.tar.gz"` {
+		h.Get("Content-Disposition") != `attachment; filename="`+filepath.Base(w.archive(run))+`"` ||
+		!regexp.MustCompile(`^backup-`+run.StartedAt.Format("20060102T150405Z")+`-[0-9a-f]{8}\.tar\.gz$`).MatchString(filepath.Base(w.archive(run))) {
 		t.Fatal(h)
 	}
 	if audits := w.audits(t, "backup.download"); !slices.Equal(audits, []string{"ada@example.test backup " + run.ID + " ok {}"}) {

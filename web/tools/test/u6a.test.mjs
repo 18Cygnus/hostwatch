@@ -114,7 +114,7 @@ test('FR_NOTIF_01 U6a_2 each service asks only for what it needs', async (t) => 
     a.$('#ch-save').click();
     return inputs;
   };
-  assert.deepEqual(await add('telegram', {}), ['bot_token', 'chat_id']);
+  assert.deepEqual(await add('telegram', {}), ['bot_token', 'chat_id', 'message_thread_id']);
   assert.match(a.text('#ch-bot_token-err') + a.text('#ch-chat_id-err'), /Required.*Required/);
   assert.equal(calls(a.hub, 'POST /api/v1/channels').length, 0);
   assert.equal(a.$('#ch-bot_token').type, 'password');
@@ -136,6 +136,67 @@ test('FR_NOTIF_01 U6a_2 each service asks only for what it needs', async (t) => 
   assert.deepEqual(await add('json', { url: 'https://hooks.example/x', header_name: 'Authorization', header_value: 'Bearer TEST' }), ['url', 'header_name', 'header_value']);
   await until(() => calls(a.hub, 'POST /api/v1/channels').length === 4, 'json');
   assert.deepEqual(calls(a.hub, 'POST /api/v1/channels')[3].body.config, { url: 'https://hooks.example/x', header_name: 'Authorization', header_value: 'Bearer TEST', format: 'json' });
+});
+
+test('FR_NOTIF_01 ARY107 a message link pasted into Chat ID fills in the chat and the topic', async (t) => {
+  const a = await open(t);
+  await a.channelsTab();
+  await a.press('[data-act=newchan]');
+  await until(() => a.$('#ch-save'), 'the form');
+  a.pick('#ch-type', 'telegram');
+  assert.match(a.modal(), /Copy Link.*https:\/\/t\.me\/c\/1234567890\/45\/678.*-1001234567890.*45/);
+  const read = () => [a.$('#ch-chat_id').value, a.$('#ch-message_thread_id').value];
+  for (const [pasted, chat, topic] of [
+    ['https://t.me/c/1234567890/45/678', '-1001234567890', '45'],
+    [' t.me/c/1234567890/678 ', '-1001234567890', ''],
+    ['https://t.me/c/22/1/678', '-1000000000022', ''],
+    ['https://t.me/c/12345678901/45/678', '-1012345678901', '45'],
+    ['https://t.me/c/1234567890/45/678?single', '-1001234567890', '45'],
+    ['https://t.me/c/1234567890/678?single&thread=46', '-1001234567890', '46'],
+    ['https://t.me/Home_Alerts/47/678', '@Home_Alerts', '47'],
+    ['https://t.me/home_alerts/678', '@home_alerts', ''],
+    ['https://t.me/c/1234567890/45/678', '-1001234567890', '45'],
+    ['https://t.me/c/1234567890/678?comment=9', 'https://t.me/c/1234567890/678?comment=9', '45'],
+    ['https://t.me/c/1234567890', 'https://t.me/c/1234567890', '45'],
+    ['https://t.me/+AbCdEf12345', 'https://t.me/+AbCdEf12345', '45'],
+    ['https://example.net/c/1234567890/45/678', 'https://example.net/c/1234567890/45/678', '45'],
+    ['-100200', '-100200', '45'],
+    ['@alerts', '@alerts', '45'],
+  ]) {
+    a.type('#ch-chat_id', pasted);
+    assert.deepEqual(read(), [chat, topic], pasted);
+  }
+  const typed = a.$('#ch-chat_id');
+  typed.value = 'https://t.me/c/5/6/7';
+  for (const inputType of ['insertText', 'insertCompositionText', 'deleteContentBackward']) {
+    typed.dispatchEvent(new a.app.window.InputEvent('input', { bubbles: true, inputType }));
+    assert.deepEqual(read(), ['https://t.me/c/5/6/7', '45'], `${inputType} is left alone until the field is left`);
+  }
+  typed.dispatchEvent(new a.app.window.Event('change', { bubbles: true }));
+  assert.deepEqual(read(), ['-1000000000005', '6']);
+  typed.value = 'https://t.me/c/5/7/8';
+  a.type('#ch-bot_token', '123:abcTESTTEST');
+  await a.press('#ch-save');
+  await until(() => calls(a.hub, 'POST /api/v1/channels').length === 1, 'telegram');
+  assert.deepEqual(calls(a.hub, 'POST /api/v1/channels')[0].body.config, { bot_token: '123:abcTESTTEST', chat_id: '-1000000000005', message_thread_id: '7' });
+});
+
+test('FR_NOTIF_02 ARY107 the topic of a channel is shown, and emptying it sends the empty value', async (t) => {
+  const a = await open(t, { channels: [channel('tg', { type: 'telegram', summary: 'Telegram', config: { chat_id: '-100', message_thread_id: '45' } }), channel('lost', { name: 'lost', type: 'telegram', summary: 'Telegram', needs_reentry: true, config: undefined })] });
+  await a.channelsTab();
+  await a.press('[data-act=chedit][data-arg=chn_tg]');
+  await until(() => a.$('#ch-save'), 'the form');
+  assert.equal(a.$('#ch-message_thread_id').value, '45');
+  a.type('#ch-message_thread_id', '');
+  await a.press('#ch-save');
+  await until(() => calls(a.hub, 'PATCH /api/v1/channels/chn_tg').length === 1, 'saved');
+  assert.deepEqual(calls(a.hub, 'PATCH /api/v1/channels/chn_tg')[0].body, { config: { message_thread_id: '' } });
+  await a.press('[data-act=chedit][data-arg=chn_lost]');
+  await until(() => a.$('#ch-save'), 'the form of the lost channel');
+  a.type('#ch-chat_id', '-100');
+  await a.press('#ch-save');
+  assert.match(a.text('#ch-bot_token-err'), /Type it again/);
+  assert.equal(a.text('#ch-message_thread_id-err'), '');
 });
 
 test('FR_NOTIF_02 U6a_2 editing sends only what changed, with the address beside every new secret', async (t) => {
