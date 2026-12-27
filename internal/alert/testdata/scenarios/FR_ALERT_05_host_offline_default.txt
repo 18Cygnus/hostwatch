@@ -10,7 +10,7 @@ wait 30s
 expect host_offline a open
 expect host_offline b none
 expect disk_almost_full a none
-expect state disk_almost_full ok no_data
+expect state disk_almost_full ok
 wait 20m
 expect host_offline a open
 up a

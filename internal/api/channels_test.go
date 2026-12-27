@@ -662,9 +662,15 @@ func TestFR_ALERT_11_3_TheBannerNeedsAHostAndAWakeRuleWithoutAChannel(t *testing
 	if !failing() {
 		t.Error("the wake rules have nowhere to go")
 	}
-	w.ntfy(t, "wake", "", `["wake"]`)
+	wake := w.ntfy(t, "wake", "", `["wake"]`)
 	if failing() {
 		t.Error("every wake rule has a channel")
+	}
+	for reason, want := range map[string]bool{"telegram_no_topic (400)": false, "telegram_topic_closed (400)": true, "http_5xx (500)": true} {
+		w.exec(t, "UPDATE notification_channels SET last_error = ? WHERE id = ?", reason, wake.ID)
+		if failing() != want {
+			t.Error(reason, "warns:", !want)
+		}
 	}
 }
 
