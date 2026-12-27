@@ -1,21 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import path from 'node:path';
 import vm from 'node:vm';
 import { JSDOM } from 'jsdom';
+import { bundle, read } from '../bundle.mjs';
 
-const web = path.join(import.meta.dirname, '../..');
-const read = (file) => readFileSync(path.join(web, file), 'utf8');
-const scripts = (dir, pattern) => (existsSync(path.join(web, dir)) ? readdirSync(path.join(web, dir)).filter((n) => pattern.test(n)).sort().map((n) => `${dir}/${n}`) : []);
-
-export function bundle(build) {
-  return [
-    ...scripts('static/js/api', /\.js$/),
-    ...scripts('static/js', /^\d\d-.*\.js$/),
-    ...(build === 'dev' ? scripts('dev', /\.js$/) : []),
-    ...scripts('static/js', /^boot\.js$/),
-  ].map(read).join('');
-}
 
 function stub(window) {
   const none = () => {};

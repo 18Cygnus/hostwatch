@@ -1,0 +1,27 @@
+.play-mark{position:fixed;left:50%;bottom:3px;translate:-50% 0;z-index:96;display:flex;align-items:center;height:20px;padding:0 9px;border-radius:99px;font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--panel));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent)}
+.tune{z-index:96}
+html .tune{max-height:min(calc(100vh - var(--sb-h) - 136px),440px)}
+.tune:has(.play:not([hidden])) .tw-note{display:none}
+html .tune[data-corner=br],html .tune[data-corner=bl]{bottom:calc(var(--sb-h) + 72px)}
+html .tune[data-corner=tr],html .tune[data-corner=tl]{top:64px}
+html .tune[data-tall]{max-height:calc(100vh - 32px - var(--sb-h))}
+html .tune[data-tall][data-corner^=b]{bottom:calc(var(--sb-h) + 16px)}
+html .tune[data-tall][data-corner^=t]{top:16px}
+.tune .play-size{margin-left:auto}
+.play-size svg{width:14px;height:14px}
+html body:has(>.gate:not([hidden]))>.play-mark,html body:has(>.gate:not([hidden]))>.tune[data-open],html body:has(>.gate:not([hidden]))>.toasts{display:flex!important}
+.play-states{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.play-state{min-height:30px;padding:5px 10px;border-radius:8px;text-align:left;line-height:1.3;color:var(--muted);font-weight:500;box-shadow:inset 0 0 0 1px var(--line)}
+.play-state[aria-pressed=true]{color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 40%,transparent)}
+@media (hover:hover) and (pointer:fine){.play-state:not([aria-pressed=true]):hover{background:var(--hover);color:var(--text)}}
+.play select{width:100%}
+.play-row{display:flex;flex-wrap:wrap;gap:6px}
+.play-hint{margin:0 0 8px;color:var(--muted);line-height:1.45}
+.play-hint b{color:var(--body);font-weight:600}
+.play .seg button{white-space:nowrap;padding:0 6px}
+.play-copy{width:100%;justify-content:center;margin:16px 0 4px}
+@media (max-width:640px){
+  .play-mark{top:env(safe-area-inset-top,0px);bottom:auto;height:13px;padding:0 6px;border-radius:0 0 7px 7px;font-size:9px}
+  html .tune[data-open]{display:flex!important;left:8px;right:8px;top:auto!important;width:auto;bottom:calc(8px + env(safe-area-inset-bottom,0px))!important;max-height:min(46dvh,440px)}
+  html .tune[data-tall][data-open]{max-height:82dvh}
+}

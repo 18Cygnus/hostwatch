@@ -663,7 +663,7 @@ test('FR_HOST_02 ARY96_I5 the command of someone turned viewer is shown as revok
   a.$('#ah-create').click();
   await until(() => a.$('#ah-code'), 'the command');
   a.hub.role = 'viewer';
-  a.hub.routes['GET /api/v1/enrollment-tokens/ent_1'] = () => problem(403, 'forbidden');
+  a.hub.routes['GET /api/v1/enrollment-tokens/tok_1'] = () => problem(403, 'forbidden');
   a.hub.push('bye', {});
   await until(() => a.text('#ah-wait').includes('This command was revoked'), 'the end of the wait');
   assert.equal(a.$('#ah-copy').hidden, true);

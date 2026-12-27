@@ -452,7 +452,7 @@ test('FR_UI_05 U3_2 U3_11 closing gives focus back, stops asking and forgets the
   assert.equal(modal(app), null);
   assert.equal(app.document.activeElement, $(app, '#top [data-act=addhost]'));
   await pause(400);
-  const asked = () => calls(hub, 'GET /api/v1/enrollment-tokens/ent_1').length;
+  const asked = () => calls(hub, 'GET /api/v1/enrollment-tokens/tok_1').length;
   const before = asked();
   await pause(2500);
   assert.equal(asked(), before);
