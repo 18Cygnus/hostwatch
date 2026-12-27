@@ -202,8 +202,8 @@ test('FR_ALERT_08 FR_ALERT_09 ARY101_N1 windows and mutes are counted apart, and
     [1, [maintenance('w'), maintenance('x')], /^2 windows on · 1 mute$/],
     [0, [maintenance('w'), maintenance('x')], /^2 windows on$/],
     [2, [], /^2 mutes$/],
-    [1, [], /^1 mute ?until \S+$/],
-    [0, [maintenance('w')], /^1 window on ?until \S+$/],
+    [1, [], /^1 mute ?until (\w{3} )?\S+$/],
+    [0, [maintenance('w')], /^1 window on ?until (\w{3} )?\S+$/],
     [0, [maintenance('w', forever)], /^1 window on ?with no end$/],
   ]) {
     Object.assign(a.hub, { silences: [mute('a'), mute('b'), mute('c')].slice(0, silences), windows });
@@ -239,7 +239,8 @@ test('FR_ALERT_09 U6b_7 a window that is always on is listed without an end', as
 });
 
 test('FR_ALERT_09 U6b_7 a window with gaps ends, and back-to-back runs are one', async (t) => {
-  const runs = [{ starts_at: at(-HOUR), ends_at: at(23 * HOUR) }, { starts_at: at(23 * HOUR), ends_at: at(47 * HOUR) }, { starts_at: at(7 * 24 * HOUR), ends_at: at(8 * 24 * HOUR) }];
+  const joint = at(23 * HOUR);
+  const runs = [{ starts_at: at(-HOUR), ends_at: joint }, { starts_at: joint, ends_at: at(47 * HOUR) }, { starts_at: at(7 * 24 * HOUR), ends_at: at(8 * 24 * HOUR) }];
   const a = await open(t, { windows: [maintenance('Weekend', { kind: 'weekly', weekdays: ['sat', 'sun'], start_time: '00:00', duration_minutes: 1440, next_runs: runs })] });
   await until(() => a.$('.mutes button'), 'the line');
   assert.equal(a.text('.mutes'), `Maintenance “Weekend” until ${a.app.run(`atText(${Date.parse(runs[1].ends_at)})`)}`);
