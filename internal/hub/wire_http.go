@@ -63,10 +63,10 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	engine := wireAlert(ctx, db, stream, service, dispatcher.Wake, life.beat(engineBeat), o)
 	dispatcher.Firing = engine.Firing
 	routes := newMux(api.Config{Clock: o.Clock, Closing: ctx, Fallback: httpx.UI(o.UI, o.AppJS), Authorize: authorize(agents, users)},
-		account, setup, stream, wireHosts(db, service, engine, o), api.BackupHandlers(db, accounts, backups, key, guard, o.Config.ConfigDir, os.LookupEnv, publish, o.Clock, o.Log), wireRules(db, stream, engine, o),
-		wireChannels(db, accounts, key, guard, stream, outbox.Wake, o),
-		wireChecks(ctx, db, stream, guard, engine, life.beat(checkBeat), o), wireIncidents(db, accounts, engine, o),
-		wireSilences(db, accounts, engine, dispatcher, o),
+		account, setup, stream, wireHosts(db, service, engine, o), api.BackupHandlers(db, backups, key, guard, o.Config.ConfigDir, os.LookupEnv, publish, o.Clock, o.Log), wireRules(db, stream, engine, o),
+		wireChannels(db, key, guard, stream, outbox.Wake, o),
+		wireChecks(ctx, db, stream, guard, engine, life.beat(checkBeat), o), wireIncidents(db, engine, o),
+		wireSilences(db, engine, dispatcher, o),
 		map[string]http.Handler{"getHealth": api.Health(o.Log, writersAlive(db))}, agents.Handlers())
 	jobs := newJobs(db, o.Clock, o.Log, job{"disk_forecast", time.Minute, 10 * time.Second,
 		func(ctx context.Context, _ pass) error { return engine.Forecast(ctx) }})

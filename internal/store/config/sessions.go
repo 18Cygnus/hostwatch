@@ -35,6 +35,10 @@ func LiveSession(ctx context.Context, tx *sqlitex.Tx, hash string, now time.Time
 	return s, u, scanOne(row, append(s.fields(), u.fields()...)...)
 }
 
+func LiveRole(ctx context.Context, tx *sqlitex.Tx, hash string, now time.Time) (role string, err error) {
+	return role, scanOne(tx.QueryRowContext(ctx, "SELECT u.role"+liveSession+" AND s.token_hash = ?2", now.Unix(), hash), &role)
+}
+
 func LiveSessions(ctx context.Context, tx *sqlitex.Tx, userID string, now time.Time) (out []Session, err error) {
 	rows, err := tx.QueryContext(ctx, "SELECT "+sessionColumns+liveSession+" AND s.user_id = ?2 ORDER BY s.last_seen_at DESC, s.id",
 		now.Unix(), userID)
