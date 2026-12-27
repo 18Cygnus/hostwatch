@@ -17,7 +17,7 @@ async function pages(get, path){
   const items = [];
   let cursor = '';
   do {
-    const page = await get(`${path}?limit=200${cursor}`);
+    const page = await get(`${path}${path.includes('?') ? '&' : '?'}limit=200${cursor}`);
     items.push(...page.items);
     cursor = page.next_cursor ? '&cursor=' + encodeURIComponent(page.next_cursor) : '';
   } while (cursor);
@@ -384,7 +384,7 @@ function openHubChannel(id, back = closeModal){
   const dropOf = () => CHANNEL_KINDS[kind].type === 'ntfy' ? ['access_token', 'Remove the access token'] : ['header_value', 'Remove the header'];
   const fieldsHTML = () => [...fieldsOf().map(([key, label, hint]) => {
     const value = SHOWN_FIELDS.includes(key) ? old?.config?.[key] ?? (key === 'base_url' && !old ? 'https://ntfy.sh' : '') : '';
-    return html`<div class="m-sec"><label for="ch-${key}">${label}</label><input class="m-inp mono" id="ch-${key}" type="${HIDDEN_INPUTS.includes(key) ? 'password' : 'text'}" value="${value}" placeholder="${old?.needs_reentry || old?.secret_hints?.[key] != null ? '' : hint}" autocomplete="${HIDDEN_INPUTS.includes(key) ? 'new-password' : 'off'}" ${AS_TYPED}>${key === 'chat_id' ? html`<p class="m-note" id="ch-link" role="status" hidden></p>` : ''}</div>`;
+    return html`<div class="m-sec"><label for="ch-${key}">${label}</label><input class="m-inp mono${HIDDEN_INPUTS.includes(key) ? ' m-secret' : ''}" id="ch-${key}" type="text" value="${value}" placeholder="${old?.needs_reentry || old?.secret_hints?.[key] != null ? '' : hint}" autocomplete="off" ${AS_TYPED}>${key === 'chat_id' ? html`<p class="m-note" id="ch-link" role="status" hidden></p>` : ''}</div>`;
   }), old && !old.needs_reentry && old.secret_hints?.[dropOf()[0]] != null ? html`<label class="m-chk"><input type="checkbox" id="ch-drop"><span>${dropOf()[1]}</span></label>` : '',
   CHANNEL_KINDS[kind].type === 'telegram' ? html`<p class="m-note">To find both, open the group, tap a message and choose <b>Copy Link</b>. In <code>https://t.me/c/1234567890/45/678</code> the Chat ID is <code>-1001234567890</code> and the Topic ID is <code>45</code>. Paste the link into Chat ID to fill in both. Leave Topic ID empty for General.</p>` : ''];
   const linkSaid = text => { $('#ch-link').textContent = text; $('#ch-link').hidden = !text; };

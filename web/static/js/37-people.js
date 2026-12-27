@@ -17,7 +17,7 @@ function usersData(){
     return {users, invites, tokens};
   }};
 }
-const settingsData = () => ({account: myself() ? accountData : null, users: usersData})[settingsSection()]?.() ?? null;
+const settingsData = () => ({account: myself() ? accountData : null, users: usersData, hosts: hostsData})[settingsSection()]?.() ?? null;
 
 const several = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const recently = (iso, verb) => hubNow() - Date.parse(iso) < 5 * 60000 ? `${verb} in the last 5 minutes` : `${verb} ${agoOf(iso)}`;
@@ -414,6 +414,7 @@ document.addEventListener('submit', e => {
 const unsavedInput = () => !!STORE?.state.me && (nameDirty()
   || Object.keys(BK.draft).some(f => String(BK.draft[f]) !== String(BK.base[f]))
   || HUB_FORMS.some(f => Object.keys(hubChanges(f.fields)).length)
+  || Object.keys(OFF.draft).some(f => String(OFF.draft[f]) !== String(OFF.base[f]))
   || modalOpen() && !!document.getElementById('modal-scrim').dataset.hold);
 addEventListener('beforeunload', e => { if (!mustReload && unsavedInput()) e.preventDefault(); });
 
@@ -424,13 +425,13 @@ try {
   sessionStorage.removeItem(DRAFTS_KEY);
 } catch {}
 function keepDrafts(){
-  try { sessionStorage.setItem(DRAFTS_KEY, JSON.stringify({user: myself().id, name: PP.name, hub: [HS.draft, HS.base], backups: [BK.draft, BK.base]})); } catch {}
+  try { sessionStorage.setItem(DRAFTS_KEY, JSON.stringify({user: myself().id, name: PP.name, hub: [HS.draft, HS.base], backups: [BK.draft, BK.base], s3: [OFF.draft, OFF.base].map(kept => Object.fromEntries(Object.entries(kept).filter(([field]) => field in S3_LABELS)))})); } catch {}
 }
 function restoreDrafts(user){
   if (keptDrafts?.user === user){
     PP.name = keptDrafts.name;
-    for (const [kept, state, fields] of [[keptDrafts.hub, HS, HUB_FIELDS], [keptDrafts.backups, BK, BACKUP_LABELS]])
-      for (const field in kept[0]) if (field in fields){ state.draft[field] = kept[0][field]; state.base[field] = kept[1][field]; }
+    for (const [kept, state, fields] of [[keptDrafts.hub, HS, HUB_FIELDS], [keptDrafts.backups, BK, BACKUP_LABELS], [keptDrafts.s3, OFF, S3_LABELS]])
+      for (const field in kept?.[0]) if (field in fields){ state.draft[field] = kept[0][field]; state.base[field] = kept[1][field]; }
   }
   keptDrafts = null;
 }

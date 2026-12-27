@@ -499,12 +499,39 @@ func (e *Engine) closeUncovered(p *pass, offline bool) {
 		if i.Status == "resolved" {
 			err = e.write(p.ctx, key, func(tx *sqlitex.Tx) error { return storeconfig.ClearLatch(p.ctx, tx, i.Key) })
 		} else {
-			err = e.close(p, key, i.ID, "out_of_scope", "resolved", "Closed because the rule no longer covers it")
+			var said string
+			if said, err = e.whyUncovered(p, i.RuleID, kind, id); err == nil {
+				err = e.close(p, key, i.ID, "out_of_scope", "resolved", said)
+			}
 		}
 		if err != nil {
 			e.failed(p.ctx, "incident outside its rule not closed", err, "incident_id", i.ID)
 		}
 	}
+}
+
+func (e *Engine) whyUncovered(p *pass, ruleID, kind, id string) (said string, err error) {
+	var subject, group string
+	for _, h := range p.view.Hosts {
+		if kind == "host" && h.ID == id {
+			subject, group = h.Name, h.GroupID
+		}
+	}
+	for _, c := range p.view.Checks {
+		if kind == "check" && c.ID == id {
+			subject, group = "the check "+c.Name, c.GroupID
+		}
+	}
+	for _, r := range p.rules {
+		if r.ID == ruleID && r.ScopeType == "group" && r.ScopeID != group && subject != "" {
+			err = e.db.Hostwatch.Reader.Do(p.ctx, func(tx *sqlitex.Tx) (err error) {
+				said, err = storeconfig.OutsideGroup(p.ctx, tx, r.ScopeID, subject, group)
+				return err
+			})
+			return said, err
+		}
+	}
+	return "Closed because the rule no longer covers it", nil
 }
 
 func (p *pass) judges(ruleID string) bool {
