@@ -398,14 +398,14 @@ test('FR_BACKUP_06 U8a_18 a download is saved under the name of the archive, and
   Object.assign(a.app.window.URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} });
   a.app.window.HTMLAnchorElement.prototype.click = function () { saved.push([this.getAttribute('href'), this.download]); };
   let answer;
-  a.hub.routes['GET /api/v1/backups/bkp_1/download'] = () => new Promise((resolve) => { answer = () => resolve(new Response('gz')); });
+  a.hub.routes['GET /api/v1/backups/bkp_1/download'] = () => new Promise((resolve) => { answer = () => resolve(new Response('gz', { headers: { 'Content-Disposition': 'attachment; filename="backup-20261226T030005Z-0badc0de-2.tar.gz"' } })); });
   await a.press('[data-act=bkget]');
   assert.equal(a.$('[data-act=bkget]').getAttribute('aria-busy'), 'true');
   await a.press('[data-act=bkget]');
   assert.equal(asked(), 1, 'one download at a time');
   answer();
   await until(() => saved.length, 'the file');
-  assert.deepEqual(saved, [['blob:x', 'hostwatch-backup-20261226T030005Z.tar.gz']]);
+  assert.deepEqual(saved, [['blob:x', 'backup-20261226T030005Z-0badc0de-2.tar.gz']]);
   await until(() => a.$('[data-act=bkget]').getAttribute('aria-busy') === null, 'idle again');
   a.hub.routes['GET /api/v1/backups/bkp_1/download'] = () => problem(429, 'rate_limited', {}, { 'Retry-After': '700' });
   await a.press('[data-act=bkget]');

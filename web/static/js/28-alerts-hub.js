@@ -1,12 +1,13 @@
 let HUB_ALERTS = null, hubEditorGuards = null;
 const CHANNEL_KINDS = {
   ntfy: {name: 'ntfy (phone app)', call: 'Phone', type: 'ntfy', fields: [['base_url', 'Server', 'https://ntfy.sh'], ['topic', 'Topic', 'Empty makes a secret one'], ['access_token', 'Access token (optional)', 'Only if the server asks']]},
-  telegram: {name: 'Telegram', call: 'Telegram', type: 'telegram', fields: [['bot_token', 'Bot token', 'From @BotFather'], ['chat_id', 'Chat ID', '-100123456789 or @channel']]},
+  telegram: {name: 'Telegram', call: 'Telegram', type: 'telegram', fields: [['bot_token', 'Bot token', 'From @BotFather'], ['chat_id', 'Chat ID', '-100123456789 or @channel'], ['message_thread_id', 'Topic ID (optional)', 'Only for a group with topics']]},
   discord: {name: 'Discord', call: 'Discord', type: 'webhook', fields: [['url', 'Webhook URL', 'https://discord.com/api/…']]},
   slack: {name: 'Slack', call: 'Slack', type: 'webhook', fields: [['url', 'Webhook URL', 'https://hooks.slack.com/services/…']]},
   json: {name: 'Webhook (JSON)', call: 'Webhook', type: 'webhook', fields: [['url', 'URL', 'https://example.com/hook'], ['header_name', 'Header name (optional)', 'Authorization'], ['header_value', 'Header value (optional)', 'Bearer …']]},
 };
-const SHOWN_FIELDS = ['base_url', 'chat_id', 'header_name'];
+const SHOWN_FIELDS = ['base_url', 'chat_id', 'message_thread_id', 'header_name'];
+const MESSAGE_LINK = /^(?:https?:\/\/)?t\.me\/(?:c\/(\d{1,12})|([a-z]\w{3,31}))\/(?:(\d+)\/)?\d+(?:\?(.*))?$/i;
 const HIDDEN_INPUTS = ['access_token', 'bot_token', 'header_value'];
 const REMOVABLE = ['access_token', 'header_name', 'header_value'];
 const METRICS = {cpu: 'CPU usage %', disk: 'Disk used %', mem_available: 'Available memory %'};
@@ -359,7 +360,15 @@ function openHubChannel(id, back = closeModal){
   const fieldsHTML = () => [...fieldsOf().map(([key, label, hint]) => {
     const value = SHOWN_FIELDS.includes(key) ? old?.config?.[key] ?? (key === 'base_url' && !old ? 'https://ntfy.sh' : '') : '';
     return html`<div class="m-sec"><label for="ch-${key}">${label}</label><input class="m-inp mono" id="ch-${key}" type="${HIDDEN_INPUTS.includes(key) ? 'password' : 'text'}" value="${value}" placeholder="${old?.needs_reentry || old?.secret_hints?.[key] != null ? '' : hint}" autocomplete="${HIDDEN_INPUTS.includes(key) ? 'new-password' : 'off'}" ${AS_TYPED}></div>`;
-  }), old && !old.needs_reentry && old.secret_hints?.[dropOf()[0]] != null ? html`<label class="m-chk"><input type="checkbox" id="ch-drop"><span>${dropOf()[1]}</span></label>` : ''];
+  }), old && !old.needs_reentry && old.secret_hints?.[dropOf()[0]] != null ? html`<label class="m-chk"><input type="checkbox" id="ch-drop"><span>${dropOf()[1]}</span></label>` : '',
+  CHANNEL_KINDS[kind].type === 'telegram' ? html`<p class="m-note">To find both, open the group, tap a message and choose <b>Copy Link</b>. In <code>https://t.me/c/1234567890/45/678</code> the Chat ID is <code>-1001234567890</code> and the Topic ID is <code>45</code>. Paste the link into Chat ID to fill in both. Leave Topic ID empty for General.</p>` : ''];
+  const fromLink = input => {
+    const [link, id, name, inPath, query] = input.id === 'ch-chat_id' && MESSAGE_LINK.exec(input.value.trim()) || [], params = new URLSearchParams(query);
+    if (!link || params.has('comment')) return;
+    const topic = inPath ?? params.get('thread') ?? '';
+    input.value = name ? `@${name}` : -1e12 - id;
+    $('#ch-message_thread_id').value = topic === '1' ? '' : topic;
+  };
   const relabel = () => fieldsOf().forEach(([key, , hint]) => { $(`#ch-${key}`).placeholder = placeholderOf(key, hint); });
   function form(){
     const levels = old ? old.default_urgencies : channels.length ? [] : ['wake', 'today'];
@@ -374,7 +383,8 @@ function openHubChannel(id, back = closeModal){
       <div class="m-foot">${old ? html`<button class="ghost danger btn" id="ch-delete">Delete channel</button>` : ''}<span class="sp"></span><button class="ghost btn" id="ch-cancel">Cancel</button><button class="ghost primary btn" id="ch-save">${old ? 'Save' : 'Add channel'}</button></div>`, '#ch-name');
     const swap = () => { setHTML($('#ch-fields'), fieldsHTML()); relabel(); };
     relabel();
-    $('#ch-fields').oninput = relabel;
+    $('#ch-fields').oninput = e => { if (!/^(insertText|insertComposition|delete)/.test(e.inputType)) fromLink(e.target); relabel(); };
+    $('#ch-fields').onchange = e => fromLink(e.target);
     $('#ch-type')?.addEventListener('change', () => {
       const name = $('#ch-name'), was = CHANNEL_KINDS[kind].call;
       kind = getSelectVal(ui.body, 'ch-type');
@@ -387,7 +397,9 @@ function openHubChannel(id, back = closeModal){
     if (old) $('#ch-delete').onclick = remove;
   }
   function changes(){
-    const {type} = CHANNEL_KINDS[kind], fields = fieldsOf(), typed = Object.fromEntries(fields.map(([key]) => [key, $(`#ch-${key}`).value.trim()]));
+    const {type} = CHANNEL_KINDS[kind], fields = fieldsOf();
+    if (type === 'telegram') fromLink($('#ch-chat_id'));
+    const typed = Object.fromEntries(fields.map(([key]) => [key, $(`#ch-${key}`).value.trim()]));
     const name = $('#ch-name').value.trim(), levels = ticked(ui.body, 'ch-def'), missing = [];
     if (!name) missing.push(['name', 'Give the channel a name.']);
     const config = Object.fromEntries(Object.entries(typed).filter(([key, value]) => old && SHOWN_FIELDS.includes(key) && !old.needs_reentry ? value !== (old.config?.[key] ?? '') : value !== ''));
@@ -400,7 +412,7 @@ function openHubChannel(id, back = closeModal){
       const again = [address(), ...Object.keys(old.secret_hints ?? {}), ...(old.needs_reentry && old.secret_hints?.header_value != null ? ['header_name'] : [])];
       for (const key of new Set(again)) if (typed[key]) config[key] = typed[key]; else if (REMOVABLE.includes(key)) config[key] = ''; else missing.push([key, old.needs_reentry ? 'Type it again: the saved one cannot be read.' : 'Type it again: the address changed.']);
     } else if (old.needs_reentry && Object.keys(config).length)
-      for (const [key] of fields) if (!typed[key]) missing.push([key, 'Type it again: the saved one cannot be read.']);
+      for (const [key] of fields) if (!typed[key] && key !== 'message_thread_id') missing.push([key, 'Type it again: the saved one cannot be read.']);
     if (config.header_name === '' && typed.header_value) missing.push(['header_name', 'Name the header too, or leave both empty.']);
     else if (config.header_value === '' && typed.header_name && !$('#ch-drop')?.checked) missing.push(['header_value', moved() ? 'Type the value of the header again, the address changed. Or tick Remove the header.' : 'Type the value of the header, or leave both empty.']);
     else if (config.header_name === '' || config.header_value === '') config.header_name = config.header_value = '';

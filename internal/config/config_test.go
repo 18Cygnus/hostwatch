@@ -183,6 +183,34 @@ func TestFR_HUB_01_ReportsEveryInvalidKey(t *testing.T) {
 	}
 }
 
+func TestFR_HUB_01_ARY107_RelativeFoldersAreMadeAbsolute(t *testing.T) {
+	t.Chdir(t.TempDir())
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir("etc", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("etc/hub.toml", []byte(`data_dir = "from-file"`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		args []string
+		env  map[string]string
+		data string
+	}{
+		{args: []string{"--config-dir", "etc", "--data-dir", "from/flag/"}, data: "from/flag"},
+		{args: []string{"--config-dir", "./etc"}, env: map[string]string{"HOSTWATCH_DATA_DIR": "../from-env"}, data: "../from-env"},
+		{env: map[string]string{"HOSTWATCH_CONFIG_DIR": "etc"}, data: "from-file"},
+	} {
+		h, err := Load(c.args, func(k string) string { return c.env[k] })
+		if err != nil || h.ConfigDir != filepath.Join(cwd, "etc") || h.DataDir != filepath.Join(cwd, c.data) {
+			t.Error(c, h.ConfigDir, h.DataDir, err)
+		}
+	}
+}
+
 func TestFR_HUB_01_EmptyConfigDirDoesNotReadWorkingDirectory(t *testing.T) {
 	cwd := t.TempDir()
 	if err := os.WriteFile(filepath.Join(cwd, "hub.toml"), []byte("bad = \n"), 0o600); err != nil {

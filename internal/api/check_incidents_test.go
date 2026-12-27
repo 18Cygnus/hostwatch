@@ -88,11 +88,12 @@ func TestFR_ALERT_04_FR_CHECK_10_FR_INC_08_ADeadCheckOpensAnIncidentAfterTwoCycl
 		expect(30*time.Second, "recovered", "check_paused", "recovered", "open")
 		call("deleteCheck", id, "")
 		expect(time.Minute, "recovered", "check_paused", "recovered", "check_deleted")
-		var opened, resolved int
+		var history string
 		if err := db.Metrics.Reader.Do(t.Context(), func(tx *sqlitex.Tx) error {
-			return tx.QueryRow("SELECT count(*) FILTER (WHERE kind = 'incident_opened'), count(*) FILTER (WHERE kind = 'incident_resolved') FROM hub_events").Scan(&opened, &resolved)
-		}); err != nil || opened != 4 || resolved != 4 {
-			t.Fatal("events", opened, resolved, err)
+			return tx.QueryRow("SELECT group_concat(text, '; ' ORDER BY id) FROM hub_events WHERE incident_id IS NOT NULL").Scan(&history)
+		}); err != nil || history != "web is failing: the connection was refused; web recovered; web is failing: the connection was refused; "+
+			"Resolved: web is failing; web is failing; Resolved: web is failing; web is failing: the connection was refused; Resolved: web is failing" {
+			t.Fatal("events", history, err)
 		}
 	})
 }

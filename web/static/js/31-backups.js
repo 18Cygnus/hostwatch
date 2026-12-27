@@ -308,11 +308,11 @@ Object.assign(ACT, {
   },
   async bkget(id){
     if (BK.fetching.has(id)) return;
-    const name = `hostwatch-backup-${BK.data.runs.find(r => r.id === id).started_at.replace(/[-:]|\.\d+/g, '')}.tar.gz`;
     BK.fetching.add(id);
     render();
     try {
-      const href = URL.createObjectURL(await STORE.client.request('GET', `/backups/${id}/download`, undefined, undefined, ARCHIVE_WAIT_MS, 'blob'));
+      const {file, name} = await STORE.client.request('GET', `/backups/${id}/download`, undefined, undefined, ARCHIVE_WAIT_MS, 'blob');
+      const href = URL.createObjectURL(file);
       Object.assign(document.createElement('a'), {href, download: name}).click();
       setTimeout(() => URL.revokeObjectURL(href), 60000);
     } catch (error) { showError(error); STORE.pull(['all']); }

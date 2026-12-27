@@ -17,3 +17,14 @@ func AlertEvent(ctx context.Context, tx *sqlitex.Tx, kind, level string, hostID,
 		at, kind, level, hostID, checkID, incidentID, text)
 	return err
 }
+
+func JoinCheckEvent(ctx context.Context, tx *sqlitex.Tx, checkID *string, incidentID, level string) (bool, error) {
+	done, err := tx.ExecContext(ctx, `UPDATE hub_events SET incident_id = ?2
+		WHERE id = (SELECT id FROM hub_events WHERE check_id = ?1 ORDER BY id DESC LIMIT 1) AND kind = 'check_state' AND level = ?3`,
+		checkID, incidentID, level)
+	if err != nil {
+		return false, err
+	}
+	joined, err := done.RowsAffected()
+	return joined > 0, err
+}
