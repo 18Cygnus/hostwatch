@@ -19,12 +19,12 @@ import (
 )
 
 const (
-	budget     = 5 * time.Second
+	budget     = 4 * time.Second
 	hedge      = time.Second
 	reuse      = 10 * time.Second
 	vouchFor   = 30 * time.Second
 	tickEvery  = 10 * time.Second
-	lookupWait = 2 * time.Second
+	lookupWait = time.Second
 	relearn    = time.Hour
 	writeWait  = 5 * time.Second
 	doubtAfter = 2 * time.Minute
@@ -136,7 +136,7 @@ func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) bool {
 	if ip, err := netip.ParseAddr(host); err == nil {
 		ips = []netip.Addr{ip}
 	} else if !lookup {
-		ips, _ = u.resolve(host)
+		ips, _ = u.resolve(host, lookupWait)
 	}
 	if slices.ContainsFunc(ips, func(a netip.Addr) bool { return !netguard.Beyond(a) }) {
 		return false
@@ -301,8 +301,8 @@ func (u *Uplink) addresses(host string) (ips []netip.Addr, named bool) {
 	return u.known.Addresses[host], true
 }
 
-func (u *Uplink) resolve(host string) ([]netip.Addr, error) {
-	ctx, cancel := context.WithTimeout(u.ctx, lookupWait)
+func (u *Uplink) resolve(host string, wait time.Duration) ([]netip.Addr, error) {
+	ctx, cancel := context.WithTimeout(u.ctx, wait)
 	defer cancel()
 	return u.Lookup(ctx, host)
 }
@@ -337,7 +337,7 @@ func (u *Uplink) learn(ctx context.Context) {
 		}
 		ips := before.Addresses[w.Host]
 		if ips == nil || stale {
-			if fresh, err := u.resolve(w.Host); err == nil && len(fresh) > 0 {
+			if fresh, err := u.resolve(w.Host, 5*lookupWait); err == nil && len(fresh) > 0 {
 				slices.SortFunc(fresh, netip.Addr.Compare)
 				ips = fresh
 			} else if ips == nil && !w.Primary {
