@@ -5,12 +5,14 @@ import (
 	"cmp"
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
@@ -51,6 +53,7 @@ type Outbox struct {
 	clock   clock.Clock
 	log     *slog.Logger
 
+	back    atomic.Bool
 	wake    chan struct{}
 	done    chan *delivery
 	workers sync.WaitGroup
@@ -79,6 +82,7 @@ type lane struct {
 	sent       []time.Duration
 	grouped    map[slot]time.Duration
 	quiet      time.Duration
+	returned   time.Duration
 	rush       bool
 	tested     int64
 }
@@ -161,6 +165,34 @@ func (o *Outbox) Run(ctx context.Context, timers clock.Timers) {
 	}
 }
 
+func (o *Outbox) Back() {
+	o.back.Store(true)
+	o.Wake()
+}
+
+func (o *Outbox) hasten(ctx context.Context, elapsed time.Duration) {
+	var channels []storeconfig.Channel
+	err := o.db.Hostwatch.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+		channels, err = storeconfig.Channels(ctx, tx, "")
+		return err
+	})
+	now := o.clock.Now().Unix()
+	for _, c := range channels {
+		config, readable := Open(o.key, c.ID, c.Type, c.ConfigEnc)
+		if !readable {
+			continue
+		}
+		if _, to := config.Destination(); to != "" && !o.Outside(to) {
+			continue
+		}
+		o.lane(c.ID).returned = elapsed
+		err = errors.Join(err, o.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return storemetrics.Hasten(ctx, tx, c.ID, now) }))
+	}
+	if err != nil && ctx.Err() == nil {
+		o.troubled("waiting notifications not moved up after the internet returned", err)
+	}
+}
+
 func (o *Outbox) lane(channelID string) *lane {
 	if o.lanes[channelID] == nil {
 		o.lanes[channelID] = &lane{grouped: map[slot]time.Duration{}}
@@ -220,6 +252,9 @@ type queue struct {
 
 func (o *Outbox) pass(ctx context.Context, elapsed time.Duration) {
 	faults := o.faults
+	if o.back.Swap(false) {
+		o.hasten(ctx, elapsed)
+	}
 	o.serveDue(ctx, elapsed)
 	if o.faults == faults && !o.wedged(elapsed) {
 		o.Beat()
@@ -646,6 +681,9 @@ func (o *Outbox) finish(ctx context.Context, d *delivery, elapsed time.Duration)
 			s.State, s.Reason = "failed", d.failure.Error()
 			if !d.result.Final && tried <= len(retryDelays) {
 				s.State, s.NextAttemptAt = "pending", now+int64(max(retryDelays[tried-1], d.result.RetryAfter)/time.Second)
+			}
+			if s.State == "pending" && l.since < l.returned {
+				s.NextAttemptAt = now
 			}
 			if d.early && !d.result.Final {
 				q := d.rows[i].Queued

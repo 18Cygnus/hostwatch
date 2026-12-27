@@ -345,7 +345,13 @@ func (h *house) start() {
 	h.ctx, h.stop = ctx, stop
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	timers, publish := clock.RealTimers(), func(string, any) {}
+	outbox := notify.NewOutbox(h.db, h.key, h.phone, publish, clock.Real{}, log)
 	up, err := uplink.New(ctx, uplink.Options{DB: h.db, Clock: clock.Real{}, Timers: timers, Witnesses: witnesses(h.db, h.key),
+		Returned: func() {
+			if !h.cfg.blind {
+				outbox.Back()
+			}
+		},
 		Dial: h.net.dial, Lookup: h.net.lookup, Publish: publish, Log: log,
 		Routed: func() bool {
 			h.net.mu.Lock()
@@ -356,7 +362,6 @@ func (h *house) start() {
 		h.t.Fatal(err)
 	}
 	h.up = up
-	outbox := notify.NewOutbox(h.db, h.key, h.phone, publish, clock.Real{}, log)
 	dispatcher := dispatch.New(h.db, clock.Real{}, alert.Silencer{}, outbox.Wake, publish, log)
 	h.engine = alert.New(h.db, clock.Real{}, timers, publish, log)
 	h.engine.Notify, dispatcher.Firing = dispatcher.Wake, h.engine.Firing

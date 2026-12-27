@@ -15,9 +15,9 @@ import (
 	"github.com/18cygnus/hostwatch/internal/uplink"
 )
 
-func wireUplink(ctx context.Context, db *sqlitex.DB, key secrets.Key, guard *netguard.Guard, publish func(string, any), o Options) (*uplink.Uplink, error) {
+func wireUplink(ctx context.Context, db *sqlitex.DB, key secrets.Key, guard *netguard.Guard, publish func(string, any), returned func(), o Options) (*uplink.Uplink, error) {
 	u, err := uplink.New(ctx, uplink.Options{DB: db, Clock: o.Clock, Timers: o.Timers, Witnesses: witnesses(db, key),
-		Dial: guard.Dial, Lookup: guard.Lookup, Routed: netguard.Routed, Publish: publish, Log: o.Log})
+		Dial: guard.Dial, Lookup: guard.Lookup, Routed: netguard.Routed, Publish: publish, Returned: returned, Log: o.Log})
 	if err == nil {
 		o.background.Go(func() { u.Run(ctx) })
 	}

@@ -48,6 +48,7 @@ type Options struct {
 	Lookup    func(context.Context, string) ([]netip.Addr, error)
 	Routed    func() bool
 	Publish   func(string, any)
+	Returned  func()
 	Log       *slog.Logger
 }
 
@@ -541,6 +542,9 @@ func (u *Uplink) restore(byName bool) {
 		o.Cut, o.Back, o.Seconds = 0, back.Unix(), o.Seconds+seconds
 		return "The hub is back online after " + clock.Short(lasted)
 	})
+	if u.Returned != nil {
+		u.Returned()
+	}
 }
 
 func (u *Uplink) record(level, kind string, at int64, change func(*storemetrics.Outage) (line string)) {

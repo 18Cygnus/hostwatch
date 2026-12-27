@@ -1,6 +1,7 @@
 package notify_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -181,5 +182,53 @@ func TestFR_NOTIF_04_ARY110_ADisabledChannelGetsNothing(t *testing.T) {
 	s.until(time.Hour + time.Minute)
 	if got := s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox"); got != "0" || s.open() != "0" {
 		t.Errorf("%s rows, record %s", got, s.open())
+	}
+}
+
+func (s *sender) waiting(t *testing.T) *sender {
+	t.Helper()
+	s.net.status(500)
+	s.fire(hostOffline, "api", "api stopped reporting")
+	s.minutes(5)
+	s.net.status(200)
+	if len(s.sent()) != 0 || s.scalar(s.db.Metrics, "SELECT count(*) FROM notification_outbox WHERE state = 'pending' AND next_attempt_at > "+strconv.FormatInt(s.clock.Now().Unix()+60, 10)) != "1" {
+		t.Fatalf("not waiting: %q", s.sent())
+	}
+	return s
+}
+
+func TestFR_NOTIF_04_ARY110_V2_WhenTheInternetReturnsWhatWaitsForAnOutsideChannelGoesNow(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		outside bool
+		sent    int
+	}{"a channel outside": {true, 1}, "a channel on the LAN": {false, 0}} {
+		t.Run(name, func(t *testing.T) {
+			s := newMuteSender(t).waiting(t)
+			s.out.Outside = func(to string) bool { return c.outside && to == "https://ntfy.example" }
+			s.out.Back()
+			s.step()
+			if len(s.sent()) != c.sent {
+				t.Errorf("sent %q", s.sent())
+			}
+		})
+	}
+}
+
+func TestFR_NOTIF_04_ARY110_V2_AnAttemptUnderWayWhileTheInternetReturnsIsTriedAgainAtOnce(t *testing.T) {
+	t.Parallel()
+	s := newMuteSender(t)
+	s.net.status(500)
+	s.fire(hostOffline, "api", "api stopped reporting")
+	s.clock.Advance(31 * time.Second)
+	s.out.Pass(s.ctx, s.clock.Elapsed())
+	s.clock.Advance(time.Second)
+	s.out.Back()
+	s.out.Pass(s.ctx, s.clock.Elapsed())
+	s.out.Finish(s.ctx, s.clock.Elapsed())
+	s.net.status(200)
+	s.step()
+	if len(s.sent()) != 1 {
+		t.Errorf("the attempt that was under way waits: %q", s.sent())
 	}
 }
