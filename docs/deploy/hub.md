@@ -38,6 +38,19 @@ trusted_proxies = ["127.0.0.1/32"]
 log_level = "info"
 ```
 
+## Size and disk
+
+Use an SSD. The hub stores each report of an agent in its own transaction, so what reaches the disk is about 140 times the data it keeps. On an SD card or eMMC, as in a Raspberry Pi, a hub with 30 servers writes about 7 to 9 GB a day, some 3 TB a year. On a disk that manages fewer than 1,000 writes a second, reports also wait up to a few seconds every two to three minutes.
+
+Measured with the alert rules as installed and full history, on a virtual machine held to one x86 or ARM core. Caddy is not in these numbers.
+
+| Hub | 30 servers, 60 checks | 50 servers, 100 checks |
+|---|---|---|
+| RAM | about 80 MB, 120 MB during a backup | about 80 MB, 120 MB during a backup |
+| CPU, share of one core | under 2 % | not measured |
+| Data with full history | 270 MB | 450 MB |
+| Written to disk per day | 7 to 9 GB | 16 to 19 GB |
+
 ## Files and keys
 
 | Path | Mode | Content |
