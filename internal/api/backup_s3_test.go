@@ -55,6 +55,18 @@ func (w *backupWorld) state(t *testing.T) string {
 		FROM backup_settings`)[0]
 }
 
+func TestFR_BACKUP_01_U8d_V5_S3IsTakenOffWithTheSentenceTheScreenSends(t *testing.T) {
+	w := newBackupWorld(t)
+	w.patch(t, s3Body(w.fakeS3(t), nil), 200)
+	got := into[settingsView](t, w.patch(t, `{"s3_enabled":false,"s3_endpoint":null,"s3_bucket":null,"s3_access_key":null,"s3_secret_key":null}`, 200), 200)
+	if got.S3Enabled || got.S3SecretSet || got.S3Endpoint != nil || got.S3AccessKey != nil {
+		t.Fatalf("%+v", got)
+	}
+	if state := w.state(t); state != "0|||"+testkit.S3Region+"|hw|1||0|14" {
+		t.Fatal(state)
+	}
+}
+
 func TestFR_BACKUP_05_AC_SEC_22_TheSecretIsSealedAndNeverComesBack(t *testing.T) {
 	w := newBackupWorld(t)
 	fake := w.fakeS3(t)
