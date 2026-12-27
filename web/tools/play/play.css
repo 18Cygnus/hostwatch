@@ -1,6 +1,7 @@
 .play-mark{position:fixed;left:50%;bottom:3px;translate:-50% 0;z-index:96;display:flex;align-items:center;height:20px;padding:0 9px;border-radius:99px;font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--panel));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent)}
 .tune{z-index:96}
-html .tune{max-height:calc(100vh - var(--sb-h) - 136px)}
+html .tune{max-height:min(calc(100vh - var(--sb-h) - 136px),440px)}
+.tune:has(.play:not([hidden])) .tw-note{display:none}
 html .tune[data-corner=br],html .tune[data-corner=bl]{bottom:calc(var(--sb-h) + 72px)}
 html .tune[data-corner=tr],html .tune[data-corner=tl]{top:64px}
 html body:has(>.gate:not([hidden]))>.play-mark,html body:has(>.gate:not([hidden]))>.tune[data-open],html body:has(>.gate:not([hidden]))>.toasts{display:flex!important}
@@ -12,7 +13,7 @@ html body:has(>.gate:not([hidden]))>.play-mark,html body:has(>.gate:not([hidden]
 .play-row{display:flex;flex-wrap:wrap;gap:6px}
 .play-hint{margin:0 0 8px;color:var(--muted);line-height:1.45}
 .play-hint b{color:var(--body);font-weight:600}
-.play .seg button{white-space:nowrap}
+.play .seg button{white-space:nowrap;padding:0 6px}
 .play-copy{width:100%;justify-content:center;margin:16px 0 4px}
 @media (max-width:640px){
   .play-mark{top:env(safe-area-inset-top,0px);bottom:auto;height:15px;padding:0 7px;border-radius:0 0 8px 8px;font-size:9.5px}

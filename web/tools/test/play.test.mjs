@@ -7,7 +7,7 @@ import { attach, build, createClock, readAddress, resume, wire } from '../play/p
 import { serve } from '../play/serve.mjs';
 import { BANNERS, FLOW, STATES } from '../play/states.mjs';
 import { tick, wall } from '../play/world.mjs';
-import { answerProblems, eventProblems } from './openapi.mjs';
+import { answerProblems, eventProblems, propertiesOf } from './openapi.mjs';
 import { boot, until } from './harness.mjs';
 
 const problems = new Set();
@@ -288,6 +288,13 @@ test('AC ARY106 loading, stale and offline look as they do against a hub', async
     assert.ok(a.$('#view .sk-page'), a.seen().slice(0, 300));
     assert.equal(a.$('tr.row'), null);
   });
+  await t.test('polling', async (t) => {
+    const a = await play(t, '?state=overview.mixed&conn=polling', '#/overview');
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    await until(() => a.app.run('LIVE.state') === 'polling', 'polling', 9000);
+    assert.equal(a.$('#sb-note').textContent, 'Updating every 5 s');
+    assert.ok(a.$('tr.row'));
+  });
   for (const [conn, says] of [['stale', /Data last updated/], ['offline', /Connection lost/]]) {
     await t.test(conn, async (t) => {
       const a = await play(t, `?state=overview.mixed&conn=${conn}`, '#/overview');
@@ -374,6 +381,8 @@ test('AC ARY106 a bare address starts at the setup, and a page the app loads its
   const back = resume({ pathname: '/', search: '', hash: '' }, '/app.html?step=done&conn=stale&later=5#/overview');
   assert.deepEqual([back.step, back.conn, back.later, back.hash], ['done', 'stale', 5, '#/overview']);
   assert.equal(resume({ pathname: '/', search: '', hash: '' }, null).step, 'setup');
+  const out = (state) => resume({ pathname: '/', search: '', hash: '' }, `/app.html?state=${state}`).state;
+  assert.deepEqual(['link.notfound', 'link.gone', 'invite.taken'].map(out), ['overview.mixed', 'login.start', 'login.start'], 'the way out of a page outside the app leads out');
   assert.equal(readAddress('?state=overview.one&conn=sideways', '').conn, 'live');
 });
 
@@ -383,6 +392,81 @@ test('AC ARY106 the runbook of the rule can be ticked on its incident', async (t
   await press(a, '.step-tick');
   await until(() => a.$('.step-tick[aria-checked=true]'), 'the tick');
   assert.deepEqual(a.hub.details.inc_disk.checked_steps, [0]);
+});
+
+test('AC ARY106 going back in the browser shows the state of the address it lands on', async (t) => {
+  const land = (a, url) => {
+    a.window.history.pushState(null, '', url);
+    a.window.dispatchEvent(new a.window.Event('popstate'));
+  };
+  const a = await play(t, '?state=overview.one', '#/overview');
+  land(a, '/app.html?state=overview.one#/incidents');
+  assert.deepEqual(a.gone, []);
+  land(a, '/app.html?state=overview.fifty#/overview');
+  assert.deepEqual(a.gone, ['/app.html?state=overview.fifty#/overview']);
+  const b = await play(t, '?step=ack', '#/incidents/inc_disk');
+  land(b, '/app.html?step=alert#/overview');
+  assert.deepEqual([b.gone, b.window.location.search], [[], '?step=ack']);
+  await b.shows(/Avg CPU/i);
+});
+
+test('AC ARY106 the panel comes back where it was scrolled to', async (t) => {
+  const a = await play(t, '?state=alerts.firing', '#/alerts/rul_disk');
+  a.$('.tw-body').scrollTop = 140;
+  choose(a, 'as', 'viewer');
+  assert.equal(a.window.sessionStorage.getItem('hw-play-scroll'), '140');
+  a.$('.tw-body').scrollTop = 0;
+  a.control.stop();
+  attach(a.window, { world: a.world, network: { cut() {} }, at: a.at, clock: { jump() {} }, go() {}, tickMs: 0 }).stop();
+  assert.equal(a.$('.tw-body').scrollTop, 140);
+});
+
+const hubOf = (state, step = null) => build({ state, step, conn: 'live', as: null, banner: null, later: 0, hash: '' }, 'http://play.test').hub;
+const ask = async (hub, path) => (await hub.fetch(`/api/v1${path}`)).json();
+
+test('AC ARY106 the fake hub never says what a hub would not', async (t) => {
+  await t.test('a host over the limit of the disk rule is not healthy, and the numbers of a host agree', async () => {
+    for (const [screen, states] of Object.entries(STATES)) {
+      for (const id of Object.keys(states)) {
+        for (const h of hubOf(`${screen}.${id}`).hosts.filter((x) => x.latest)) {
+          const { disk_used_pct: pct, disk_used_bytes: used, disk_total_bytes: total, disks } = h.latest;
+          assert.ok(h.status !== 'ok' || !(pct > 90), `${screen}.${id}: ${h.name} is ok with its disk at ${pct}%`);
+          if (pct !== null) assert.ok(Math.abs(used / total * 100 - pct) < 0.1 && disks[0].used_pct === pct, `${screen}.${id}: ${h.name} says ${pct}%, ${used} of ${total}`);
+          else assert.deepEqual(disks, []);
+        }
+      }
+    }
+  });
+  await t.test('a check lists its own incidents only', async () => {
+    const hub = hubOf('uptime.failing');
+    assert.deepEqual((await ask(hub, '/incidents?check_id=chk_api')).items.map((i) => i.title), ['API health is failing']);
+  });
+  await t.test('a rule whose host was deleted is switched off', async () => {
+    const [found] = (await ask(hubOf('alerts.broken'), '/alert-rules')).items.filter((r) => r.status.health === 'broken');
+    assert.deepEqual([found.enabled, found.status.state], [false, 'off']);
+  });
+  await t.test('wake rules without a working channel raise the banner', async () => {
+    const said = async (...where) => (await ask(hubOf(...where), '/hub/status')).warnings;
+    for (const state of ['alerts.nochannel', 'alerts.badchannel']) assert.deepEqual(await said(state), ['wake_channels_failing'], state);
+    assert.deepEqual(await said('alerts.reentry'), ['secrets_need_reentry', 'wake_channels_failing']);
+    assert.deepEqual(await said('alerts.beatfail'), ['heartbeat_failing']);
+    assert.deepEqual(await said('overview.mixed'), []);
+    assert.deepEqual([await said(null, 'host'), await said(null, 'channel'), await said(null, 'alert')], [[], ['wake_channels_failing'], []]);
+  });
+  await t.test('a new hub has the groups and the quiet hours of a new hub, and every setting', async () => {
+    const hub = hubOf(null, 'host');
+    assert.deepEqual((await ask(hub, '/groups')).items.map((g) => g.name), ['Ungrouped', 'External']);
+    const settings = await ask(hub, '/hub/settings');
+    assert.equal(settings.quiet_enabled, false);
+    assert.deepEqual(propertiesOf('HubSettings').filter((key) => settings[key] === undefined), []);
+  });
+  await t.test('what happens to an incident is on its timeline', async () => {
+    const hub = hubOf('incidents.new');
+    const [i] = hub.incidents;
+    for (const verb of ['acknowledge', 'resolve', 'reopen']) await hub.fetch(`/api/v1/incidents/${i.id}/${verb}`, { method: 'POST', body: '{}' });
+    assert.deepEqual((await ask(hub, `/incidents/${i.id}`)).timeline.map((e) => e.text), ['Reopened by Ada Lovelace', 'Resolved by Ada Lovelace', 'Acknowledged by Ada Lovelace', i.lede]);
+    assert.equal(i.reopened_count, 1);
+  });
 });
 
 test('AC ARY106 every answer and event of the hub follows the contract', () => {

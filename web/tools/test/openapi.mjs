@@ -60,3 +60,5 @@ export function eventProblems(event, data) {
   if (!schema) return [`the event ${event} is not in the contract`];
   return check(data, pointer('components', 'schemas', name), schema).map((m) => `event ${event}: ${m}`);
 }
+
+export const propertiesOf = (name) => [...shape(spec.components.schemas[name]).keys.keys()];

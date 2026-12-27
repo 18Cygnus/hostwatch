@@ -43,7 +43,7 @@ export function withIncidents(hub, list = []) {
     }
     if (!id) {
       const found = scoped(query)
-        .filter((i) => (!query.get('status') || i.status === query.get('status')) && (!query.get('q') || i.title.toLowerCase().includes(query.get('q').toLowerCase())))
+        .filter((i) => (!query.get('status') || i.status === query.get('status')) && (!query.get('check_id') || i.check?.id === query.get('check_id')) && (!query.get('host_id') || i.host?.id === query.get('host_id')) && (!query.get('q') || i.title.toLowerCase().includes(query.get('q').toLowerCase())))
         .sort((a, b) => b.opened_at.localeCompare(a.opened_at) || b.id.localeCompare(a.id));
       const from = Number(query.get('cursor') ?? 0), limit = Number(query.get('limit') ?? 50);
       return json({ items: found.slice(from, from + limit), next_cursor: from + limit < found.length ? String(from + limit) : null });
@@ -68,7 +68,7 @@ export function withIncidents(hub, list = []) {
       hub.move(i, 'resolved', hub.people.me);
     } else {
       if (i.status !== 'resolved') return problem(409, 'invalid_transition');
-      hub.move(i, 'open');
+      hub.move(i, 'open', hub.people.me);
     }
     return json(i);
   };

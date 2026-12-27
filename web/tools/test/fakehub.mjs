@@ -198,7 +198,7 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
   };
   const me = () => ({ user: { id: 'usr_1', email: hub.email ?? 'a@example.com', display_name: hub.name, role: hub.role, created_via: hub.createdVia ?? 'bootstrap', created_at: at(), onboarding_dismissed_at: hub.dismissed }, permissions: { role: hub.role, can_write: hub.role === 'admin' }, csrf_token: 'csrf-TEST' });
   const session = () => ({ id: 'ses_1', created_at: at(), last_seen_at: at(), expires_at: at(30 * 86400000), current: true });
-  const refusal = (code) => (code === 'rate_limited' ? problem(429, code, {}, { 'Retry-After': '900' }) : problem(code === 'invalid_credentials' ? 401 : 403, code));
+  const refusal = (code) => (code === 'rate_limited' ? problem(429, code, {}, { 'Retry-After': '900' }) : problem(401, code));
   const loggedIn = () => {
     hub.signedIn = !hub.dropsCookie;
     return json({ user: me().user, csrf_token: 'csrf-TEST', session: session() });
@@ -250,7 +250,7 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
       const token = { id, label: '', token_prefix: 'hwe_TEST', default_group: hub.groups.filter((g) => g.id === body.default_group_id).map(({ id, name }) => ({ id, name }))[0] ?? null, default_tags: [], auto_ping: !!body.auto_ping, status: 'active', created_at: at(), expires_at: at(body.ttl_seconds * 1000), use_count: 0, hosts: [] };
       Object.defineProperty(token, 'asked', { value: body });
       hub.tokens.push(token);
-      const url = hub.publicUrl ?? 'https://hub.example.net';
+      const url = hub.publicUrl ?? hub.settings.public_url ?? 'https://hub.example.net';
       return json({ token, secret, install: { hub_url: url, install_script_url: `${url}/install.sh`, one_liner: `curl -fsSL ${url}/install.sh | sudo sh -s -- --token ${secret}`, docker_compose: `services:\n  agent:\n    environment:\n      HW_TOKEN: ${secret}\n` } }, 201);
     },
     'GET /api/v1/hub/settings': () => json(hub.settings),
@@ -316,9 +316,9 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
     if (method === 'GET' && !id) return page(hub.checks.filter((c) => !url.searchParams.get('host_id') || c.host?.id === url.searchParams.get('host_id')));
     if (id === 'summary') {
       const range = url.searchParams.get('range');
-      return json({ range, checks: scoped().length, uptime_pct: { '24h': 99.9, '7d': 99.5, '90d': 98.25 }[range], median_response_ms: { '24h': 40, '7d': 55, '90d': 70 }[range], failing_now: scoped().filter((c) => c.status === 'crit').length, incidents: { '24h': 0, '7d': 1, '90d': 4 }[range] });
+      return json(hub.checkSummary?.(scoped(), range) ?? { range, checks: scoped().length, uptime_pct: { '24h': 99.9, '7d': 99.5, '90d': 98.25 }[range], median_response_ms: { '24h': 40, '7d': 55, '90d': 70 }[range], failing_now: scoped().filter((c) => c.status === 'crit').length, incidents: { '24h': 0, '7d': 1, '90d': 4 }[range] });
     }
-    if (id === 'sparklines') return json({ from: at(-86400000), to: at(), points: 40, step_seconds: 2160, checks: Object.fromEntries(scoped().map((c) => [c.id, [null, 30, 40, 35]])) });
+    if (id === 'sparklines') return json({ from: at(-86400000), to: at(), points: 40, step_seconds: 2160, checks: Object.fromEntries(scoped().map((c) => [c.id, hub.checkSeries?.(c, 40) ?? [null, 30, 40, 35]])) });
     if (method === 'POST' && !id) {
       const made = check(`new${hub.checks.length + 1}`, { ...body, status: 'pending', last_checked_at: null, last_result: null, uptime: { pct_24h: null, pct_7d: null, pct_90d: null }, host: body.host_id ? { id: body.host_id, name: hub.hosts.find((h) => h.id === body.host_id).name } : null, group: hub.groups.find((g) => g.id === body.group_id) ?? { id: 'grp_x', name: 'External' }, created_at: at() });
       delete made.host_id;
@@ -327,7 +327,7 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
       return json(made, 201);
     }
     if (!found) return problem(404, 'not_found');
-    if (leaf === 'series') return json({ check_id: id, range: url.searchParams.get('range'), from: at(-86400000), to: at(), step_seconds: 900, buckets: times(96, 900), probes: [{ probe: 'hub', avg_ms: hub.series?.[id] ?? Array.from({ length: 96 }, (_, i) => 20 + (i % 7)), max_ms: hub.series?.[id] ?? Array.from({ length: 96 }, (_, i) => 30 + (i % 7)) }], down_since: found.status === 'crit' ? found.state_since : null });
+    if (leaf === 'series') return json({ check_id: id, range: url.searchParams.get('range'), from: at(-86400000), to: at(), step_seconds: 900, buckets: times(96, 900), probes: [{ probe: 'hub', avg_ms: hub.series?.[id] ?? hub.checkSeries?.(found, 96) ?? Array.from({ length: 96 }, (_, i) => 20 + (i % 7)), max_ms: hub.series?.[id] ?? hub.checkSeries?.(found, 96) ?? Array.from({ length: 96 }, (_, i) => 30 + (i % 7)) }], down_since: found.status === 'crit' ? found.state_since : null });
     if (leaf === 'run') {
       if (hub.runResult.latency_ms !== undefined) hub.recent[id] = [hub.runResult, ...(hub.recent[id] ?? [])];
       return json(hub.runResult);

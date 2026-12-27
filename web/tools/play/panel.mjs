@@ -1,8 +1,8 @@
 import { problem } from '../test/fakehub.mjs';
 import { BANNERS, FLOW, SCREENS, STATES } from './states.mjs';
-import { DAY, HOUR, MIN, ZONE_MS, emptyHub, enroll, history, lived, report, tick } from './world.mjs';
+import { DAY, HOUR, MIN, ZONE_MS, emptyHub, enroll, history, lived, report, responses, tick, warnings } from './world.mjs';
 
-const CONNECTIONS = { live: 'Live', loading: 'Loading', stale: 'Stale', offline: 'Offline' };
+const CONNECTIONS = { live: 'Live', loading: 'Loading', stale: 'Stale', polling: 'Polling', offline: 'Offline' };
 const KEEP = ['state', 'step', 'conn', 'as', 'banner', 'later'];
 
 export function readAddress(search, hash) {
@@ -15,7 +15,9 @@ export function readAddress(search, hash) {
 export function resume({ pathname, search, hash }, saved) {
   if (pathname === '/app.html' || !saved) return readAddress(search, hash);
   const url = new URL(saved, 'http://play.test');
-  return readAddress(url.search, url.hash);
+  const at = readAddress(url.search, url.hash);
+  if (entryOf(at.state)?.path === undefined) return at;
+  return build(at, '').hub.signedIn ? { ...at, state: 'overview.mixed', hash: '#/overview' } : { ...at, state: 'login.start', hash: '' };
 }
 
 function writeAddress(at, search = '', hash = at.hash) {
@@ -65,6 +67,9 @@ export function build(at, origin) {
   BANNERS[at.banner]?.apply(hub);
   if (at.as) hub.role = at.as;
   history(hub);
+  responses(hub);
+  const { readStatus } = hub;
+  hub.readStatus = () => ({ ...readStatus(), warnings: warnings(hub) });
   return { hub, entry: flowAt < 0 ? where : undefined, flowAt, path: where?.path ?? '/', hash: where?.path !== undefined ? where.hash : at.hash || where?.hash || '#/overview' };
 }
 
@@ -77,7 +82,7 @@ export function wire(world, at) {
       const { pathname } = new URL(url, 'http://play.test');
       if (world.hub.calls.length > 200) world.hub.calls.splice(0, 100);
       if (mode === 'loading' && pathname !== '/api/v1/me' && pathname !== '/api/v1/setup/status') return never();
-      if (mode === 'stale') return Promise.resolve(problem(503, 'busy'));
+      if (mode === 'stale' || mode === 'polling' && pathname === '/api/v1/stream') return Promise.resolve(problem(503, 'busy'));
       return world.hub.fetch(url, init);
     },
     cut(conn) {
@@ -273,20 +278,29 @@ export function attach(win, { world, network, at: first, clock, go, tickMs = 500
         } else if (kind === 'click') element.click();
       }
     }
-    if (at.conn === 'stale' || at.conn === 'offline') {
+    if (['stale', 'polling', 'offline'].includes(at.conn)) {
       await settled();
       await new Promise((resolve) => later(resolve, 600));
       network.cut(at.conn);
+      if (at.conn === 'polling') later(() => jump(61_000), 1500);
     }
   }
 
   const loop = (fn, ms) => later(() => { fn(); loop(fn, ms); }, ms);
   loop(() => { progress(); paint(); }, 250);
-  if (tickMs && at.conn === 'live') loop(() => tick(hub), tickMs);
+  if (tickMs && ['live', 'polling'].includes(at.conn)) loop(() => tick(hub), tickMs);
   win.addEventListener('hashchange', () => { at.hash = win.location.hash; save(); paint(); });
+  win.addEventListener('popstate', () => {
+    const to = readAddress(win.location.search, win.location.hash);
+    if (KEEP.every((key) => (to[key] || null) === (at[key] || null))) return;
+    if (to.step && at.step) win.dispatchEvent(new win.Event('hashchange'));
+    else go(win.location.pathname + win.location.search + win.location.hash);
+  });
   arrive();
   paint();
   if (at.later) jump(at.later * MIN);
+  doc.querySelector('.tw-body').scrollTop = Number(win.sessionStorage.getItem('hw-play-scroll'));
+  win.sessionStorage.removeItem('hw-play-scroll');
   const ready = perform();
   return {
     ready,
