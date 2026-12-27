@@ -241,7 +241,7 @@ test('FR_INC_04 FR_INC_05 U4_4 an incident whose host, check and rule are gone r
   assert.equal(a.all('.story .tli').length, 200);
   assert.match(a.text('.story'), /Some events between the opening and the latest ones are not shown/);
   assert.match(a.text('.actbar .who'), /Closed because the check was deleted/);
-  assert.equal(a.text('.inbox .inc .h'), 'shop');
+  await until(() => a.text('.inbox .inc .h') === 'shop', 'its row in the list, which is read after the story');
   assert.doesNotMatch(a.text('#view'), /undefined|null|NaN/);
 });
 
