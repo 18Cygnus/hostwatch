@@ -52,7 +52,7 @@ ARY-36, U8b: Settings has sections at `#/settings/<section>`, with a row of pill
 
 ARY-36, U8c: Settings has Account for everyone and Users for admins (`js/37-people.js`), with rows like the channel rows of Alert rules. The prototype has neither page. Account holds the name, the password, the sessions and the API tokens; Users holds the people, the invites, how long a new invite link works (moved from Advanced under Hub) and the tokens of everyone. What takes access away is said before the button that does it. A token and an invite link are shown once, in a dialog that stays against Escape, a click outside and navigation until it is copied or closed. The last hunk above also carries the few rules of these two pages. IDs: FR-UI-06, FR-AUTH-03, FR-AUTH-07, FR-USER-01, FR-USER-03.
 
-ARY-36, U8d: Settings has Hosts for admins (`js/39-hosts.js`): groups, servers, tags and the Add host commands that still work, with the rows and confirm steps of Users. Backups has the S3 settings and Test target (`js/38-s3.js`). The prototype has neither. Nothing in them shrinks when pressed, and what a delete takes with it is said before the button that does it. IDs: FR-UI-06, FR-HOST-01, FR-HOST-02, FR-HOST-03, FR-BACKUP-01, FR-BACKUP-05. Its style line ends the block below.
+ARY-36, U8d: Settings has Hosts for admins (`js/39-hosts.js`): groups, servers, tags and the Add host commands that still work, with the rows and confirm steps of Users. Backups has the S3 settings and Test target (`js/38-s3.js`). The prototype has neither. Nothing in them shrinks when pressed, and what a delete takes with it is said before the button that does it. IDs: FR-UI-06, FR-HOST-01, FR-HOST-02, FR-HOST-03, FR-BACKUP-01, FR-BACKUP-05. Its style line ends the block below. The S3 secret and the secrets of channels are masked text fields, not password fields, so a browser does not offer to save them as the sign-in of the hub.
 
 ARY-36, U8a: the Backups screen (`js/31-backups.js`) is at `#/settings/backups`, for admins, with its own entry under Configure. The prototype has no such screen, so it is built from the Settings page frame, the rows of the Channels tab and the Run now button: nothing in it shrinks when pressed, and the sentence at the top keeps its height while a backup runs. IDs: FR-BACKUP-01, FR-BACKUP-06, FR-BACKUP-09, FR-UI-02, FR-UI-06.
 
@@ -64,7 +64,7 @@ ARY-36, U8a: the Backups screen (`js/31-backups.js`) is at `#/settings/backups`,
 +.bk-row>div:last-child{flex-direction:row;justify-content:flex-end;gap:8px}
 +.bk-form{display:flex;flex-direction:column;gap:14px;max-width:520px;margin-top:8px}.bk-form>button{align-self:flex-start}
 +@media (max-width:640px){.bk-row{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}.bk-row>:nth-child(2){grid-area:2/1}.bk-row>:last-child{grid-area:1/2/3/3}}
-+.ho .pp-row>div:last-child{flex-direction:row;justify-content:flex-end;gap:8px}.s3-seg{align-self:flex-start}
++.ho .pp-row>div:last-child{flex-direction:row;justify-content:flex-end;gap:8px}.s3-seg{align-self:flex-start}.m-secret{-webkit-text-security:disc}
 ```
 ARY-91, S6: the foot of the sidebar is tighter around the account name, so a name such as Dimas Pratama is whole; a longer one still ends in an ellipsis and is in the title. The two buttons stay 10 px apart, so neither loses click area. IDs: FR-UI-01.
 

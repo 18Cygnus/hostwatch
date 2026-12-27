@@ -36,8 +36,8 @@ const forgetS3 = () => Object.assign(OFF, {draft: {}, base: {}, errors: {}});
 
 const s3Error = field => OFF.errors[field] ? html`<p class="m-ferr" role="alert" id="s3-${field}-err">${withGuide(OFF.errors[field])}</p>` : '';
 const s3Aria = field => OFF.errors[field] ? html`aria-invalid="true" aria-describedby="s3-${field}-err"` : '';
-function s3InputHTML(field, label, placeholder = '', type = 'text'){
-  return html`<div class="m-sec"><label for="s3-${field}">${label}</label><input class="m-inp mono" id="s3-${field}" data-s3="${field}" type="${type}" value="${s3Shown(field)}" placeholder="${placeholder}" autocomplete="${type === 'password' ? 'new-password' : 'off'}" ${AS_TYPED} ${s3Aria(field)}>${s3Error(field)}</div>`;
+function s3InputHTML(field, label, placeholder = '', secret = false){
+  return html`<div class="m-sec"><label for="s3-${field}">${label}</label><input class="m-inp mono${secret ? ' m-secret' : ''}" id="s3-${field}" data-s3="${field}" type="text" value="${s3Shown(field)}" placeholder="${placeholder}" autocomplete="off" ${AS_TYPED} ${s3Aria(field)}>${s3Error(field)}</div>`;
 }
 const passedIcon = calmIcon('Test passed', html`<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 5-5"/>`);
 function s3ResultHTML(){
@@ -59,7 +59,7 @@ function s3FieldsHTML(){
     ${s3InputHTML('s3_prefix', 'Folder in the bucket (optional)')}
     <div class="m-sec"><span class="m-lbl" id="s3-style">Address style</span><div class="seg s3-seg" role="group" aria-labelledby="s3-style">${[['path', 'Path'], ['host', 'Bucket in host name']].map(([kind, name]) => html`<button type="button" class="btn" data-act="s3style" data-arg="${kind}" aria-pressed="${path === (kind === 'path')}">${name}</button>`)}</div>
       <p class="m-note">Path suits Garage, MinIO and any IP address. Some cloud services want the bucket in the host name.</p>${s3Error('s3_path_style')}</div>
-    <div class="m-grid">${s3InputHTML('s3_access_key', 'Key ID', s3Hint('s3_access_key'))}${s3InputHTML('s3_secret_key', 'Secret key', s3Hint('s3_secret_key'), 'password')}</div>
+    <div class="m-grid">${s3InputHTML('s3_access_key', 'Key ID', s3Hint('s3_access_key'))}${s3InputHTML('s3_secret_key', 'Secret key', s3Hint('s3_secret_key'), true)}</div>
     <p class="m-note" id="s3-keynote">${s3Notes()}</p>
     <div class="bk-foot"><button type="submit" class="ghost primary btn u-run" id="s3-save" data-admin aria-label="Save the S3 settings" aria-busy="${OFF.saving}" ${s3Dirty() && !OFF.saving ? '' : html`data-held="1" aria-disabled="true"`}><span aria-hidden="${OFF.saving}">Save</span><span aria-hidden="${!OFF.saving}">Saving…</span></button><button type="button" class="ghost btn a-test" data-admin data-act="s3test" ${OFF.testing ? html`data-busy aria-busy="true"` : ''}>${OFF.testing ? 'Testing…' : 'Test target'}</button><p class="warn-ink" role="status">${s3Overtaken()}</p></div>`;
 }

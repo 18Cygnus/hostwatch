@@ -287,7 +287,7 @@ test('FR_BACKUP_05 U8d_S2 switching it on sends what was typed with the path sty
   assert.equal(a.$('#bk-offsite [data-act=s3style][data-arg=path]'), null);
   await typed(a);
   assert.equal(a.$('[data-act=s3style][data-arg=path]').getAttribute('aria-pressed'), 'true');
-  assert.equal(a.$('#s3-s3_secret_key').type, 'password');
+  assert.equal(a.$('#s3-s3_secret_key').type, 'text');
   await a.saveS3();
   await until(() => a.patches().length === 1 && /Saved/.test(a.toasts()), 'saved');
   assert.deepEqual(a.patches()[0], { s3_enabled: true, s3_endpoint: 'http://192.168.1.20:3900', s3_bucket: 'hostwatch-backups', s3_region: 'garage', s3_access_key: 'GKTESTTESTTEST77ab', s3_secret_key: 'TESTSECRETTESTSECRET', s3_path_style: true });
@@ -757,4 +757,24 @@ test('FR_BACKUP_05 U8d_V1 the page waits longer for a test than the hub may take
   await a.press('[data-act=s3test]');
   await until(() => /The test passed/.test(a.text('#s3-result')), 'the answer');
   assert.ok(a.app.window.waited > (resolve + probe + probe / 2) * 1000, String(a.app.window.waited));
+});
+
+const masked = (input, where) => {
+  assert.deepEqual([input.type, input.classList.contains('m-secret'), input.getAttribute('autocomplete'), input.getAttribute('spellcheck')], ['text', true, 'off', 'false'], where);
+};
+
+test('AC_SEC_22 U8d_V2 no secret of a form is a password field a browser would offer to save as the sign-in', async (t) => {
+  assert.match(readFileSync(path.join(root, 'web/static/css/app.css'), 'utf8'), /\.m-secret\{-webkit-text-security:disc\}/);
+  const a = await s3(t, on);
+  masked(a.$('#s3-s3_secret_key'), 'S3');
+  assert.equal(a.all('#s3-form input[type=password]').length, 0);
+  for (const [type, ids] of [['ntfy', ['access_token']], ['telegram', ['bot_token']], ['json', ['header_value']]]) {
+    a.app.run('closeModal({instant: true}); openHubChannel(null)');
+    await until(() => a.$('#ch-type'), 'the channel form');
+    a.$('#ch-type').dataset.value = type;
+    a.$('#ch-type').dispatchEvent(new a.app.window.CustomEvent('change', { bubbles: true }));
+    await a.app.settle();
+    for (const id of ids) masked(a.$(`#ch-${id}`), type);
+    assert.equal(a.all('#modal-scrim input[type=password]').length, 0, type);
+  }
 });
