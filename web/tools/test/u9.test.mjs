@@ -568,3 +568,23 @@ test('FR_UI_09 U9_B4 a rule says its last state with its name', async (t) => {
     assert.equal(a.$(`#${said}`), a.$(`.arow[data-arg=rul_${id}] .a-last`), id);
   }
 });
+
+test('FR_UI_09 U9_B6 End and Home go to the last and the first of the rules, the inbox, the hosts and the checks', async (t) => {
+  const three = () => ['a', 'b', 'c'].map((id, i) => incident(id, { opened_at: at(-60000 * (i + 1)) }));
+  const lists = [
+    ['#/alerts', '.alist .a-nm', { rules: [...rules(), rule('three', { name: 'Three', urgency: 'log' })] }],
+    ['#/incidents', '.inbox .inc', { setup: (hub) => withIncidents(hub, three()) }],
+    ['#/overview/hst_web-2', '.hlist .host', { hosts: [host('web-1'), host('web-2'), host('web-3')] }],
+    ['#/uptime', '.urow', { setup: (hub) => { hub.checks = [check('api'), check('shop'), check('www')]; } }],
+  ];
+  for (const [hash, row, more] of lists) {
+    const a = await open(t, more, hash);
+    await until(() => a.all(row).length === 3 && a.$(`${row}[aria-current=true]`), row);
+    const ids = a.all(row).map((x) => x.dataset.arg);
+    a.all(row)[1].focus();
+    a.key('End');
+    await until(() => a.app.document.activeElement.dataset.arg === ids.at(-1), `${row} last`);
+    a.key('Home');
+    await until(() => a.app.document.activeElement.dataset.arg === ids[0], `${row} first`);
+  }
+});
