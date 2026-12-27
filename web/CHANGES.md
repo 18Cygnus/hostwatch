@@ -31,13 +31,25 @@ Every template that builds markup is tagged `html` (`js/api/html.js`), which esc
 Reasons, in the order of the hunks below: the sidebar theme button keeps its size next to a long user name; a waiting or paused host is not styled like a dead one; long host names, roles and group names are cut or wrapped instead of widening the page; the chart has a readout per bucket; the first steps card, the Add host and Edit host dialogs, and the Top processes placeholder are new; the Restart confirmation is gone with the button (the agent takes no commands); a phone no longer shows the arrow key and Esc hint in the top bar. IDs: FR-UI-01, FR-UI-05, FR-UI-13, FR-SETUP-06, FR-METRIC-06.
 
 ```diff css/app.css
++:root[data-scheme=hostwatch][data-theme=light]{--accent-soft:color-mix(in srgb,var(--accent) 8%,transparent);--raise:color-mix(in srgb,var(--text) 6%,transparent)}
++:root[data-scheme=hostwatch][data-theme=dark]{--accent-soft:color-mix(in srgb,var(--accent) 10%,transparent)}
+```
+```diff css/app.css
 -  :where(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn){position:relative}   /* :where: zero specificity, so anything already positioned keeps its own value */
 -  :is(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.lq-x,.u-close,.sort-at)::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
-+  :where(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.t-act,.t-x,.ach.ed){position:relative}   /* :where: zero specificity, so anything already positioned keeps its own value */
-+  :is(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.lq-x,.u-close,.sort-at,.t-act,.t-x,.ach.ed)::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
++  :where(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.t-act,.t-x,.ach.ed,button.as-i,.mutes .btn,.sb-btn){position:relative}   /* :where: zero specificity, so anything already positioned keeps its own value */
++  :is(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.lq-x,.u-close,.sort-at,.t-act,.t-x,.ach.ed,button.as-i,.mutes .btn,.rail-host,.sb-btn)::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
 ```
 ARY-36, U8b: Settings has sections at `#/settings/<section>`, with a row of pill tabs over them: Account, Hub, Backups and Appearance, in that order, and only those that exist for the person signed in. Backups keeps its route and its content. Appearance and navigation say they are saved in the browser. The Hub page (`js/36-settings.js`) has no counterpart in the prototype: its rows are those of the Settings page, its fields those of the dialogs, and it saves as Backups does. Four fields are in sight (public URL, time zone, report interval, private addresses); the rest is folded under Advanced, which says when something there differs from the default and opens for an error, a field another admin changed, something unsaved, or the banner about the host limit. Each field keeps room for one line under it, so an error or a warning moves nothing. A change that can lock someone out, stop a target or delete data is listed in a dialog before it is saved. What is typed here and on Backups is kept across pages until it is saved or the session ends, and the header says it is not saved yet. The waits between alert messages are set beside quiet hours on Alert rules. IDs: FR-HUB-06, FR-HUB-13, FR-UI-06, FR-CHECK-12, FR-METRIC-04, FR-ALERT-08.
 
+```diff css/app.css
+-:root{--sb-h:24px}
++:root{--sb-h:calc(24px + env(safe-area-inset-bottom,0px))}
+```
+```diff css/app.css
+-.side{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px 12px 12px;overflow:auto}
++.side{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px 12px 12px calc(12px + env(safe-area-inset-left,0px));overflow:auto}
+```
 ```diff css/app.css
 +.set-nav.seg{display:inline-flex;max-width:100%;overflow-x:auto;scrollbar-width:none;margin-bottom:24px}.set-nav button{flex:none}.set-wrap .sk-set{padding:0}@media (pointer:coarse){.set-nav.seg button{height:38px}}
 +.set-title{display:flex;align-items:baseline;gap:12px}.unsaved{font-size:12px;font-weight:500;color:var(--warn-ink);white-space:nowrap}.bk-foot{display:flex;align-items:center;gap:12px;min-height:34px}.bk-foot>button{flex:none}.bk-foot p{min-width:0;font-size:12px;line-height:1.35;overflow-wrap:anywhere}
@@ -69,8 +81,22 @@ ARY-36, U8a: the Backups screen (`js/31-backups.js`) is at `#/settings/backups`,
 ARY-91, S6: the foot of the sidebar is tighter around the account name, so a name such as Dimas Pratama is whole; a longer one still ends in an ellipsis and is in the title. The two buttons stay 10 px apart, so neither loses click area. IDs: FR-UI-01.
 
 ```diff css/app.css
+-.app{grid-template-columns:var(--side-w) 1fr}
++.app{grid-template-columns:calc(var(--side-w) + env(safe-area-inset-left,0px)) 1fr}
+```
+```diff css/app.css
 -[data-side=collapsed] .side-foot .tune-btn{margin-left:0}
 +[data-side=collapsed] .side-foot .tune-btn{margin:0}
+```
+```diff css/app.css
+-.tune[data-corner=br]{right:16px;bottom:calc(var(--sb-h) + 16px);transform-origin:100% 100%}
+-.tune[data-corner=tr]{right:16px;top:16px;transform-origin:100% 0}
+-.tune[data-corner=bl]{left:calc(var(--side-w) + 16px);bottom:calc(var(--sb-h) + 16px);transform-origin:0 100%}
+-.tune[data-corner=tl]{left:calc(var(--side-w) + 16px);top:16px;transform-origin:0 0}
++.tune[data-corner=br]{right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(var(--sb-h) + 16px);transform-origin:100% 100%}
++.tune[data-corner=tr]{right:calc(16px + env(safe-area-inset-right,0px));top:16px;transform-origin:100% 0}
++.tune[data-corner=bl]{left:calc(var(--side-w) + 16px + env(safe-area-inset-left,0px));bottom:calc(var(--sb-h) + 16px);transform-origin:0 100%}
++.tune[data-corner=tl]{left:calc(var(--side-w) + 16px + env(safe-area-inset-left,0px));top:16px;transform-origin:0 0}
 ```
 ```diff css/app.css
 -.side-foot .tune-btn{margin-left:auto}
@@ -87,8 +113,16 @@ ARY-91, S6: the foot of the sidebar is tighter around the account name, so a nam
 ARY-91, S8: on the Channels tab the button at the top is Add channel and the second button under the heading is gone. The button is as wide on both tabs, so the tabs beside it do not move under the pointer. IDs: FR-ALERT-11, FR-UI-08. On a phone the scope beside the title gives way with an ellipsis, so the button stays on the title’s line with any scope (the `.crumb` rule in the hunk of the phone header).
 
 ```diff css/app.css
+-.main{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
++.main{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;margin-right:env(safe-area-inset-right,0px)}
+```
+```diff css/app.css
 -.top-acts .ghost svg{width:14px;height:14px}
 +.top-acts .ghost svg{width:14px;height:14px}.top-acts .atabs~.primary{min-width:128px;justify-content:center}
+```
+```diff css/app.css
+-.hn-t,.grid .cl{display:block;max-width:240px;overflow:hidden;text-overflow:ellipsis}.grid .cl{max-width:96px}   /* a cloud hostname shows its first label, as in Logs (ip-10-120-34-217); the full name is in the tooltip and on the host page */
++.hn-t,.grid .cl{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;white-space:normal;word-break:break-all;max-width:240px;overflow:hidden}.grid .cl{max-width:96px}   /* a cloud hostname shows its first label, as in Logs (ip-10-120-34-217); the full name is in the tooltip and on the host page */
 ```
 ```diff css/app.css
 +.nohb.quiet{background:var(--panel);box-shadow:inset 0 0 0 1px var(--line-2),0 0 0 4px var(--bg);color:var(--muted)}.nohb.quiet svg{color:var(--faint)}.nohb.quiet .sep{background:var(--line-2)}
@@ -98,7 +132,7 @@ ARY-91, S8: on the Channels tab the button at the top is Add channel and the sec
 +@media (hover:hover) and (pointer:fine){.tips i:hover{background:var(--hover)}}
 +.p-soon{font-size:12.5px;padding:10px 0}
 +.card .hint,.ev span{overflow-wrap:anywhere;min-width:0}.stat .v{margin-right:-12px}
-+@media (max-width:640px){.downmsg{padding:0 4px}.nohb{gap:6px;padding:0 8px}.m-body .m-foot{flex-wrap:wrap}.m-body .m-foot .ghost{padding:0 9px}.top-acts .live{display:none}.set-head .ghost{display:none}.grid .hn-t{max-width:34vw;white-space:normal;overflow-wrap:anywhere;line-height:1.3}.a-urg .btn{padding:0 4px;white-space:nowrap}.upage:not(.apage){position:relative;overflow:hidden}.upage:not(.apage) .usplit{position:static}}
++@media (max-width:640px){.downmsg{padding:0 4px}.nohb{gap:6px;padding:0 8px}.m-body .m-foot{flex-wrap:wrap}.m-body .m-foot .ghost{padding:0 9px}.top-acts .live{display:none}.set-head .ghost{display:none}.grid .hn-t{display:block;max-width:34vw;word-break:normal;overflow-wrap:anywhere;line-height:1.3}.a-urg .btn{padding:0 4px;white-space:nowrap}.upage:not(.apage){position:relative;overflow:hidden}.upage:not(.apage) .usplit{position:static}}
 +.steps{margin:0 28px 10px;flex:none}.steps .hc-head{margin-bottom:6px}
 +.step-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
 +.step-row>div{flex:1;min-width:0;display:grid;line-height:1.45}
@@ -111,12 +145,16 @@ ARY-91, S8: on the Channels tab the button at the top is Add channel and the sec
 +.m-body .m-code{max-height:min(200px,30dvh);overflow:auto}
 +.m-err a{text-decoration:underline}
 +.ah-warn{display:flex;gap:8px}
-+.m-body .m-foot .ghost{white-space:nowrap;justify-content:center}.m-body .m-foot{position:sticky;bottom:0;background:var(--panel);box-shadow:0 22px 0 var(--panel)}.modal:has(.m-body){scroll-padding:40px 0 120px}
++.m-body .m-foot .ghost{white-space:nowrap;justify-content:center}.m-body .m-foot{position:sticky;bottom:0;background:var(--panel);box-shadow:0 calc(22px + env(safe-area-inset-bottom,0px)) 0 var(--panel)}.modal:has(.m-body){scroll-padding:40px 0 120px}
 +#ah-wait{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.5}
 +#ah-wait [role=status]{flex:1;min-width:0;display:grid;gap:8px;justify-items:start;overflow-wrap:anywhere}
 +.ah-host{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;justify-self:stretch;gap:8px}.ah-host>:only-child{grid-column:1/-1}
 +.ah-causes{padding-left:18px;display:grid;gap:6px;font-size:12.5px;color:var(--body)}
 +.ah-causes code,.ah-warn code{font-family:'JetBrains Mono',monospace;font-size:11.5px;overflow-wrap:anywhere}
+```
+```diff css/app.css
+-.grp{display:flex;justify-content:space-between;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:12px 10px 6px}
++.grp{display:flex;justify-content:space-between;overflow-wrap:anywhere;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:12px 10px 6px}.grp>:nth-child(2){flex:none;margin-left:10px}
 ```
 ```diff css/app.css
 -.host .name{font-weight:500;line-height:1.3;letter-spacing:-.01em}
@@ -142,6 +180,10 @@ ARY-91, S3: the tab says Acknowledged at every width and the short word is gone.
 ARY-91, S9: at 480 px and below, the four numbers of a check stand two by two, so Certificate is not alone on a second row. A check without a certificate keeps its three in one row. IDs: FR-CHECK-08, FR-UI-08.
 
 ```diff css/app.css
+-.ugrp{font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:14px 20px 6px}
++.ugrp{overflow-wrap:anywhere;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:14px 20px 6px}
+```
+```diff css/app.css
 -.u-sec .warn-ink{color:var(--warn-ink)}
 +@media (max-width:480px){.udet .facts.u-facts:has(>:nth-child(4)){display:grid;grid-template-columns:1fr 1fr;gap:14px 28px}}
 +.warn-ink{color:var(--warn-ink)}.a-mrow .warn-ink{font-size:12px}
@@ -163,6 +205,12 @@ ARY-91, S9: at 480 px and below, the four numbers of a check stand two by two, s
 ```
 ARY-91, S1 and S4: in a rule sentence the word before a value, the value and the dot after it are one group (`sentHTML`), so they break to the next line together and a long name wraps inside its group, with the dot on the line of its last words. IDs: FR-UI-01, FR-UI-08.
 
+```diff css/app.css
++:root[data-scheme=hostwatch] .chip[aria-pressed=true] .c{opacity:1}:root[data-scheme=hostwatch][data-theme=dark] .mnav .mbadge{color:var(--bg)}
+```
+```diff css/app.css
++@media (prefers-reduced-motion:reduce){.a-sw i{transition:none}}
+```
 ```diff css/app.css
 +.a-unit{display:inline-flex;align-items:baseline;max-width:100%}.a-unit>.s-w{white-space:pre}.a-unit>.ach{min-width:0;position:relative;top:-1px}.a-unit{line-height:24px}.a-unit>.ach+.s-w{align-self:flex-end;margin-bottom:1px}
 ```
@@ -190,6 +238,14 @@ ARY-91, S5: at 480 px and below, Send to of a rule lists one channel to a row, s
 ARY-97: an incident says what is read now. Under the title stand the value now, the value when it opened and where it clears, or since when there is no new data; once resolved it speaks in the past, and so does the timeline. The inbox row and the link on the host detail add the value now to the title. The line beside the name of a server says the value now and that the alert is still open, in place of the title with the value at opening. The chart of an open incident reaches now, draws the clear level beside the alert level, marks the opening and the present value with their numbers and has a value axis that always holds both levels and spans at least 30 points of a percentage, so a small change does not look large (`js/35-incident-now.js`). New readings are written into the page in place. IDs: FR-INC-05.
 
 ```diff css/app.css
+-.a-mrow>div{display:flex;flex-direction:column;gap:2px;min-width:0}.a-mrow b{font-weight:500;overflow-wrap:anywhere}.a-mrow .mu{font-size:12px}.a-mrow .mono{font-size:12px}
++.a-mrow>div{display:flex;flex-direction:column;gap:2px;min-width:0}.a-mrow :is(b,.mu,.mono){overflow-wrap:anywhere}.a-r1 b{flex:none}.a-mrow b{font-weight:500}.a-mrow .mu{font-size:12px}.a-mrow .mono{font-size:12px}
+```
+```diff css/app.css
+-.facts{display:flex;gap:36px;margin:22px 0;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
++.facts{display:flex;flex-wrap:wrap;gap:14px 36px;margin:22px 0;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+```
+```diff css/app.css
 +.lede b{color:var(--text);font-weight:600}
 +.lede .then{display:block}
 +.inc-chart .row{flex-wrap:wrap;gap:4px 12px}
@@ -214,6 +270,28 @@ ARY-97: an incident says what is read now. Under the title stand the value now, 
 The next hunk is ARY-90: a select list is 364 px high at most, not 240, so the seven reminder intervals show on a touch phone, and `js/18-custom-themed-select.js` caps the list to the room above or below its button and opens to the side with more of it. IDs: FR-ALERT-06, FR-UI-08.
 
 ```diff css/app.css
+-.actbar{position:sticky;bottom:0;border-top:1px solid var(--line);background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);padding:12px 44px;display:flex;align-items:center;justify-content:space-between}
+-.actbar .who{color:var(--muted)}.actbar .who b{color:var(--text);font-weight:500}
++.actbar{position:sticky;bottom:0;z-index:2;border-top:1px solid var(--line);background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);padding:12px 44px;display:flex;align-items:center;justify-content:space-between}
++.actbar .who{color:var(--muted);min-width:0;overflow-wrap:anywhere}.actbar .who b{color:var(--text);font-weight:500}
+```
+```diff css/app.css
+-.statusbar{justify-content:space-between;padding:0 12px}
++.statusbar{justify-content:space-between;padding:0 max(12px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(12px,env(safe-area-inset-left,0px))}
+```
+```diff css/app.css
+-.view:is(.is-stale,.is-offline) :is(.hlist,.detail,.ilist,.ulist,.udet,.a-page)::after{content:"";display:block;flex:none;height:var(--ds-h,0px)}
++.view:is(.is-stale,.is-offline) :is(.hlist,.detail,.ilist,.ulist,.udet,.a-page,.settings)::after{content:"";display:block;flex:none;height:calc(var(--ds-h,0px) + var(--ds-lift,0px))}
+```
+```diff css/app.css
+-.toasts{position:fixed;right:18px;bottom:0;z-index:90;display:flex;flex-direction:column;gap:8px;width:332px;max-width:calc(100vw - 24px);pointer-events:none;transform:translate(var(--tx,0px),calc(-1 * var(--ty,40px)));transition:transform 220ms var(--ease-out)}
++.toasts{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:0;z-index:90;display:flex;flex-direction:column;gap:8px;width:332px;max-width:calc(100vw - 24px);pointer-events:none;transform:translate(var(--tx,0px),calc(-1 * var(--ty,40px)));transition:transform 220ms var(--ease-out)}
+```
+```diff css/app.css
+-.modal-scrim.drawer-mode .modal{width:560px;max-width:100vw;max-height:100dvh;height:100%;border-radius:16px 0 0 16px;padding:22px 24px;transition:transform 260ms var(--ease-drawer)}
++.modal-scrim.drawer-mode .modal{width:560px;max-width:100vw;max-height:100dvh;height:100%;border-radius:16px 0 0 16px;padding:calc(22px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-right,0px)) calc(22px + env(safe-area-inset-bottom,0px)) 24px;transition:transform 260ms var(--ease-drawer)}
+```
+```diff css/app.css
 -.msel-menu{position:fixed;z-index:95;min-width:180px;max-height:240px;overflow:auto;overscroll-behavior:contain;padding:5px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);transform-origin:top left;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
 +.msel-menu{position:fixed;z-index:95;min-width:180px;max-height:364px;overflow:auto;overscroll-behavior:contain;padding:5px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);transform-origin:top left;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
 ```
@@ -231,8 +309,8 @@ The U3 hunks go on.
 -.confirm-pop .cp-b{display:flex;justify-content:flex-end;gap:6px}
 ```
 ```diff css/app.css
--.msheet-g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-+.msheet-g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+-  .doc{padding:22px 20px 16px}.doc h1{font-size:24px;line-height:28px}.facts{flex-wrap:wrap;gap:14px 22px}.cols{grid-template-columns:minmax(0,1fr);gap:20px}
++  .doc{padding:22px 20px 16px}.doc h1{font-size:24px;line-height:28px}.facts{gap:14px 22px}.cols{grid-template-columns:minmax(0,1fr);gap:20px}
 ```
 
 ## A message when the page cannot start
@@ -240,8 +318,25 @@ The U3 hunks go on.
 Reason: a script or the stylesheet that fails to load must not leave a blank or unstyled page without a word. `index.html` carries one sentence; `boot.js` removes it once everything before it ran and the styles applied, and the stylesheet keeps it invisible for the first 4 seconds. IDs: FR-UI-04.
 
 ```diff css/app.css
++@media (pointer:coarse){:root{--sb-h:max(45px,calc(33px + env(safe-area-inset-bottom,0px)))}.sb-btn{height:32px}.split2 .ilist .mutes{margin-block:4px}.seg>[data-act$=range]{min-width:44px}[data-side=collapsed] .side .nav-i{height:44px}[data-side=collapsed] .side-foot{gap:12px}.rail-host{margin:8px auto}.rail-host::before{pointer-events:none}}
++@media (max-width:359px){.modal .seg button{padding:0 6px}}
++@container story (max-width: 290px){.inc-chart .xaxis span:nth-child(even){display:none}}
+```
+```diff css/app.css
+-.msheet-g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+-.msheet-btn{display:flex;align-items:center;gap:9px;min-height:44px;padding:0 12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);font-size:13px;font-weight:500}
+-.msheet-btn svg{width:18px;height:18px;flex:none}
++.msheet-g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
++.msheet-btn{display:flex;align-items:center;gap:9px;min-width:0;min-height:44px;padding:6px 12px;overflow-wrap:anywhere;border-radius:10px;background:var(--bg);border:1px solid var(--line);font-size:13px;font-weight:500}
++.msheet-btn svg{width:18px;height:18px;flex:none}.msheet-btn .mono{flex:none}
+```
+```diff css/app.css
 +  .top:has(.atabs){flex-wrap:wrap;padding-top:calc(env(safe-area-inset-top,0px) + 7px)}.top:has(.atabs) .crumb{flex:1 1 0}.top:has(.atabs) .top-acts{display:contents}
 +  .top-acts .seg.atabs{display:flex;order:1;flex:1 0 100%;margin-bottom:8px}.top-acts .seg.atabs .btn{flex:1;justify-content:center;text-align:center}
+```
+```diff css/app.css
+-  .doc{padding:16px 14px 16px}.doc h1{font-size:22px;line-height:26px}.facts{flex-wrap:wrap;gap:14px 22px}.cols{grid-template-columns:1fr;gap:20px}
++  .doc{padding:16px 14px 16px}.doc h1{font-size:22px;line-height:26px}.facts{gap:14px 22px}.cols{grid-template-columns:1fr;gap:20px}
 ```
 ```diff css/app.css
 -  .strip.ustrip{grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 14px}
@@ -266,7 +361,7 @@ ARY-91, S2: the grey hint of the password field is not shown while that field sh
 +.gate .m-sec{position:relative}#g-password[aria-invalid=true]~p:not(.m-ferr){display:none}
 +.gate-show{position:absolute;right:0;top:0;font-size:12px;line-height:16px;color:var(--muted)}
 +.gate .gate-wide{justify-content:center;width:100%;min-height:34px}
-+@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}.m-body summary{padding:14px 0}.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}}
++@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}.m-body summary{padding:14px 0}.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}.strip .stat{padding:10px 12px}.strip .stat .v{font-size:20px}}
 +.gate .ghost:not(:disabled):active{opacity:.85}
 +.gate .m-chk{align-items:flex-start;line-height:1.45}
 +.gate .m-chk input{flex:none;accent-color:var(--text)}
@@ -311,18 +406,20 @@ ARY-91, S2: the grey hint of the password field is not shown while that field sh
 +.mutes svg,.hmute svg,.sub .held svg,.as-hb svg{width:13px;height:13px;flex:none}
 +.mutes-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mutes-u{flex:none}.mutes-by{flex:1 1 0}.mutes-n{flex:none;color:var(--faint)}
 +.ilist .mutes{margin:2px 8px}
-+.hmute{display:inline-flex;flex:none;margin-left:6px;color:var(--faint)}
++.hmute{display:inline-flex;position:relative;flex:none;margin-left:6px;color:var(--faint)}
 +.sub .held{display:inline-flex;align-items:center;gap:5px;color:var(--text)}
 +.amute-wrap[data-for]>.btn{min-width:88px;justify-content:center}.amute-wrap[data-for]>.btn svg{width:13px;height:13px;transform:rotate(90deg);margin-left:2px}
 +.actbar:has(>.steady){gap:16px}.actbar .who .held{display:block;color:var(--text)}.actbar .steady{flex:none;align-self:flex-end}.actbar .steady>.btn{white-space:nowrap}
 +.top-acts .atabs~.primary[data-act=newwin]{padding:0 8px}
 +.actbar .amenu{top:auto;bottom:calc(100% + 6px);transform-origin:bottom left}.actbar .btns .amenu .btn{flex:none;justify-content:flex-start;min-height:0}
++@media (max-height:500px){.actbar .amenu{max-height:calc(100dvh - var(--sb-h) - 130px);overflow:auto}}@container story (max-width: 255px){.actbar .amenu{max-height:max(152px,calc(100dvh - var(--sb-h) - 182px))}}
 +button.as-i{color:inherit}.as-qe{margin-left:-12px}button.as-hb{display:inline-flex;align-items:center;gap:6px}
 +.a-when{display:flex;flex-direction:column;gap:2px;margin-top:6px}.amenu p.amenu-was{margin:4px 10px 6px;padding:0;border:0;color:var(--body)}.as-v{color:var(--muted)}.m-when{display:grid;grid-template-columns:minmax(0,1fr) 76px;gap:6px}.m-stack{display:flex;flex-direction:column;gap:14px}.m-stack[hidden]{display:none}
 +.dhead .amenu{left:auto;right:0;transform-origin:top right}
 +@media (pointer:coarse){.amute-wrap[data-for] .amenu .btn{height:44px}}
 +@container story (max-width: 600px){.actbar .btns.steady{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.actbar .btns.steady>.btn{padding:0 4px}.steady [data-arg=ack]{grid-column:1}.steady .amute-wrap{grid-column:2}.steady [data-arg=resolved],.steady [data-arg=open]{grid-column:3}.steady .amute-wrap>.btn{width:100%;height:100%}.steady .amenu{left:calc(50% - 118px)}}
 +@container story (max-width: 330px){.actbar .btns.steady{grid-template-columns:minmax(0,1fr);width:100%}.actbar .btns.steady>*{grid-column:1}.steady .amute-wrap>.btn{min-height:36px}.steady .amenu{left:0;width:100%}}
++@media (max-height:500px){@container story (min-width: 256px) and (max-width: 330px){.actbar{padding:8px 12px}.actbar .btns.steady{grid-template-columns:auto auto auto;gap:6px}.actbar .steady>[data-arg=ack]{grid-column:1}.actbar .steady>.amute-wrap{grid-column:2}.actbar .steady>:is([data-arg=resolved],[data-arg=open]){grid-column:3}.actbar .steady>.btn,.actbar .steady>.amute-wrap>.btn{min-width:0;padding:0 4px;font-size:12.5px;line-height:15px;white-space:normal;text-align:center}.steady .amenu{left:calc(50% - 118px);width:236px}}}
 +@media (max-width:640px){.mutes{margin:-2px 14px 6px}.ilist .mutes{margin:2px 0}.split2.m-story:has(.steady),.split2.m-story .story:has(.steady){min-height:100%}.dhead .actions{position:relative}.dhead .amute-wrap{position:static}}
 +@container upage (max-width: 760px){.astat:has(.as-qe,.as-qv){overflow-x:auto;scrollbar-width:none}.astat:has(.as-qe,.as-qv)>.as-i:first-child{order:-2}.astat .as-q,.astat .as-qe,.astat .as-qv{order:-1}.astat .as-qe{margin-left:-6px}.astat>.as-hb.mu{display:none}.astat>.as-hb.warn-ink{order:-2;margin-left:0;min-height:44px;outline-offset:-2px}}
 +.a-ep{grid-template-columns:max-content minmax(0,max-content) max-content}.a-ep span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -447,6 +544,16 @@ What holds now follows the title after a comma, as in `edge-sg-02 stopped report
 ## The main disk on the rule page and in the sentence under a title
 
 The line of what is over the threshold names the main disk by the server alone, `db-primary` instead of `db-primary /`; other disks keep their mount. The sentence for a disk with no new data says `the disk on db-primary` for it. The disk card of a server still names its mount, `/` included, since it says which disk the figures are of. IDs: FR-ALERT-15, FR-INC-05.
+
+## Small screens and long data (ARY-111)
+
+Reasons, by what changes on screen; the hunks are recorded above at their place in the file. A runbook command no longer paints over the action bar of an incident. On a phone held sideways the three buttons of an incident stay side by side, so the incident above them can still be read. The Mute menu there is no taller than the room above the bar, and scrolls. A phone held sideways keeps the sidebar, the status bar, the top buttons, dialogs, drawers and toasts clear of the notch and the home bar. A host name, group name, server address or person's name of any length is cut or wrapped instead of pushing a list, the host table or the facts of an incident sideways. On touch, the rail, the status bar, the mute and maintenance lines and the range buttons are 44 px. Under 360 px the buttons of a dialog control have narrower sides, so each control stays on one row. The time axis of an incident drops every other label in a story under 290 px. The knob of a switch does not slide with reduced motion. The connection banner leaves room under Settings and under the incident list. A desktop with ordinary names looks as before. IDs: FR-UI-01, FR-UI-03, FR-UI-08, FR-UI-09.
+
+## Text contrast of the Hostwatch colorway (ARY-111, A3)
+
+The owner chose a darker grey and a darker teal. In `js/theme-boot.js` (and `css/schemes.css`), Hostwatch light has `faint` `#666872` and `accent`/`ok` `#0f766e`, Hostwatch dark has `faint` `#848b95`, and Solarized Light has the body colour `#566c73`, its one main text colour under 4.5:1. The logo and the favicon follow `accent`. So that grey and teal also read on a selected row and on a segmented control, Hostwatch mixes `--accent-soft` at 8% (light) and 10% (dark) instead of 12%, and `--raise` at 6% (light) instead of 7%. Also only in this colorway, the count in a pressed chip is not faded, and the number in the red badge of the phone navigation is dark in dark mode. `web/tools/test/contrast.test.mjs` holds every pair at 4.5:1.
+
+Named exceptions, because red and orange are unchanged until the owner chooses them. In Hostwatch light: the white number in the red badge of the phone navigation (3.9:1), orange text on the light orange tint or on a selected row (4.0:1 and up), orange figures and log levels (2.8:1), and red figures and red text (3.6:1, 3.3:1 on a selected row). A value dimmed because the data is stale or offline, and the row of a paused check, read lower by design. The other colorways keep the pale text and the selected pills of their own themes. IDs: FR-UI-09.
 
 ## New files
 

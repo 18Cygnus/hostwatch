@@ -33,9 +33,11 @@ Now pick one:
 3. Put the recovery key in place. Run this, paste the key, press Enter:
 
    ```sh
+   {
    read -r -p 'Recovery key: ' KEY
    printf '%s\n' "$KEY" | sudo -u hostwatch sh -c 'umask 077; cat > /etc/hostwatch/master.key'
    unset KEY
+   }
    ```
 
 4. Copy the backup file to the machine. From the computer that holds it: `scp backup-FILE.tar.gz you@new-machine:`. Then, on the machine, restore it. Put its name in place of `backup-FILE.tar.gz`:
@@ -61,6 +63,7 @@ Now go to [Check it](#check-it).
 3. In that folder, put the recovery key in place. Run this, paste the key, press Enter:
 
    ```sh
+   {
    docker compose create hub
    read -r -p 'Recovery key: ' KEY
    (umask 077; printf '%s\n' "$KEY" > master.key)
@@ -68,6 +71,7 @@ Now go to [Check it](#check-it).
    sudo chown 65532:65532 master.key
    sudo docker compose cp -a master.key hub:/etc/hostwatch/master.key
    sudo rm master.key
+   }
    ```
 
 4. Copy the backup file into the same folder and restore it. Put its name in place of `backup-FILE.tar.gz`:
@@ -145,7 +149,7 @@ If the hub then logs `metrics.db: database was written by a newer hostwatch`, ru
 - systemd: `sudo -u hostwatch hw hub --reset-metrics`, wait for `msg=ready`, press Ctrl-C, then `sudo systemctl start hostwatch-hub`.
 - Docker: `docker compose run --rm --no-deps hub hub --reset-metrics`, wait for `msg=ready`, press Ctrl-C, then `docker compose up -d`.
 
-If it refuses because `metrics.db.old` is left from an earlier time, delete that first: `sudo rm /var/lib/hostwatch/metrics.db.old*` with systemd, `docker run --rm -v hostwatch_hostwatch-data:/d busybox sh -c 'rm /d/metrics.db.old*'` with Docker.
+If it refuses because `metrics.db.old` is left from an earlier time, delete that first: `sudo sh -c 'rm /var/lib/hostwatch/metrics.db.old*'` with systemd, `docker run --rm -v hostwatch_hostwatch-data:/d busybox sh -c 'rm /d/metrics.db.old*'` with Docker.
 
 ## From S3
 
@@ -156,11 +160,13 @@ The restored hub has copying to S3 switched off. If the old hub is gone for good
 You need the key ID, the secret key, the address, the bucket, the folder and the region from your password manager, and the name of the file. List the names with any S3 tool, on any machine that reaches the storage, for example the AWS command line tool with Docker:
 
 ```sh
+{
 read -r -p 'Key ID: ' HOSTWATCH_S3_ACCESS_KEY
 read -r -s -p 'Secret key: ' HOSTWATCH_S3_SECRET_KEY; echo
 export HOSTWATCH_S3_ACCESS_KEY HOSTWATCH_S3_SECRET_KEY
 docker run --rm -e AWS_ACCESS_KEY_ID="$HOSTWATCH_S3_ACCESS_KEY" -e AWS_SECRET_ACCESS_KEY="$HOSTWATCH_S3_SECRET_KEY" \
   amazon/aws-cli --endpoint-url http://192.168.1.20:3900 --region garage s3 ls s3://hostwatch-backups/hub/
+}
 ```
 
 No copy is put on the machine this way, so leave out the line of step 5 that removes it: `sudo rm /var/lib/hostwatch/restore-me.tar.gz` with systemd, `rm restore/backup.tar.gz && rmdir restore` with Docker Compose. The archive you restore from stays in the bucket for good: the restored hub did not record it and never removes it, so delete it yourself once you are sure.
@@ -187,7 +193,7 @@ Then `unset HOSTWATCH_S3_ACCESS_KEY HOSTWATCH_S3_SECRET_KEY`. A storage service 
 2. For ten minutes no server is reported offline and no reminder is sent. The ones that really are down are reported about 14 minutes after the restore. A server that was already down when the backup was made is only repeated by a reminder, so not at all if its alert was acknowledged or its rule sends no reminders: look through **Incidents**.
 3. The banner says when the backup was made. **Everything revoked after that time works again**, so look through:
    - **Users:** `hw restore` printed them. If somebody is there who should not be, [switch the account off](#switch-an-account-off).
-   - **Hosts:** delete the ones you had removed. Until you do, their agents can send again, and after the ten minutes they are reported offline.
+   - **Hosts:** delete the ones you had removed: open the server, **Edit**, **Delete host**. Until you do, their agents can send again, and after the ten minutes they are reported offline.
 4. Make new API tokens, enrollment tokens and invites if you need them. The old ones are revoked.
 5. A server added after the backup is not there, and its agent is refused. [Register it again](#register-a-server-again).
 6. Send a test message from each channel.
@@ -197,30 +203,13 @@ The charts of the lost machine do not come back: they are not in a backup.
 
 ## Switch an account off
 
-There is no screen for accounts yet. On the hub machine, with your address, your email and theirs, in small letters. With Docker, `HUB` is `http://172.30.0.10:8080`.
+Sign in as an admin, open **Settings**, then **Users**, choose **Manage** next to the person, then **Disable**. The hub says what stops working before you confirm.
 
-```sh
-ADDRESS=https://hub.example.net
-HUB=http://127.0.0.1:8080
-EMAIL=you@example.net
-THEIRS=them@example.net
-read -r -s -p 'Password: ' PASSWORD; echo
-PASSWORD=$(printf '%s' "$PASSWORD" | sed 's/[\\"]/\\&/g')
-printf '{"email":"%s","password":"%s"}' "$EMAIL" "$PASSWORD" |
-  curl -sS -D headers -o login -H "Origin: $ADDRESS" -H 'Content-Type: application/json' -d @- "$HUB/api/v1/auth/login"
-COOKIE="Cookie: $(sed -n 's/^set-cookie: \([^;]*\).*/\1/Ip' headers)"
-CSRF="X-CSRF-Token: $(sed -n 's/.*"csrf_token":"\([^"]*\)".*/\1/p' login)"
-ID=$(curl -sS -G -H "$COOKIE" --data-urlencode "q=$THEIRS" "$HUB/api/v1/users" | tr '{' '\n' | grep -F "\"email\":\"$THEIRS\"" | grep -o 'usr_[0-9A-Z]*' | head -n1)
-curl -sS -X PATCH -H "Origin: $ADDRESS" -H 'Content-Type: application/json' -H "$COOKIE" -H "$CSRF" \
-  -d '{"disabled":true}' "$HUB/api/v1/users/$ID"; echo
-rm headers login; unset PASSWORD
-```
-
-It worked when the answer shows their email and a time after `"disabled_at"`.
+A hub of 0.1.0-alpha.3 has no such screen: use [the guide of that version](https://github.com/18Cygnus/hostwatch/blob/v0.1.0-alpha.3/docs/deploy/restore.md#switch-an-account-off).
 
 ## Register a server again
 
-For a server whose agent the hub refuses. In the hub, choose **Add host** and copy the token, which starts with `hwe_`. On that server, with your address and token:
+For a server whose agent the hub refuses. It joins as a new host, without its old history. If the hub still lists the server, delete that entry first, or the new one is named with `-2` at the end. In the hub, choose **Add host** and copy the token, which starts with `hwe_`. On that server, with your address and token:
 
 ```sh
 sudo runuser -u hostwatch-agent -- /usr/local/bin/hw agent enroll --hub https://hub.example.net --token hwe_... --force
@@ -257,7 +246,7 @@ wait
 sudo find "$T" -delete
 ```
 
-With Docker Compose, in the folder that holds `compose.yaml`. It uses two volumes and a container of its own, named `hw-drill`:
+With Docker Compose, in the folder that holds `compose.yaml`. It uses two volumes and a container of its own, named `hw-drill`. If your backups go to `/backups`, put `hub:/backups` in place of `hub:/var/lib/hostwatch/backups`, or you test an old one:
 
 ```sh
 sudo rm -rf drill && mkdir -m 700 drill

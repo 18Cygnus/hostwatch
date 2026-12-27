@@ -92,9 +92,9 @@ function backtest(r){
 const sentText = r => r.sent.filter(t => t !== '.').map(t => t === '\n' ? '·' : typeof t === 'string' ? t : t.t ? t.t : `${t.v} ${unitOf(t)}`).join(' ').replace(' ,', ',').replace('· Clears', '· clears').replace('· At least', '· at least');
 function ruleIcon(r, st){
   if (r.sick && st !== 'firing') return r.sick === 'Broken' ? ICON.warn : html`<span class="si a-mute" role="img" aria-label="${r.sick}">${I.pulse}</span>`;
-  if (st === 'firing') return URG[r.urg].icon ? ICON[URG[r.urg].icon] : html`<span class="si a-fire" aria-label="Firing"></span>`;
-  if (st === 'pending') return html`<span class="si a-pend" aria-label="${r.badge || 'Pending'}"></span>`;
-  if (st === 'muted') return html`<span class="si a-mute" aria-label="Muted">${I.belloff}</span>`;
+  if (st === 'firing') return URG[r.urg].icon ? ICON[URG[r.urg].icon] : html`<span class="si a-fire" role="img" aria-label="Firing"></span>`;
+  if (st === 'pending') return html`<span class="si a-pend" role="img" aria-label="${r.badge || 'Pending'}"></span>`;
+  if (st === 'muted') return html`<span class="si a-mute" role="img" aria-label="Muted">${I.belloff}</span>`;
   return html`<span class="si" aria-hidden="true"></span>`;
 }
 function lastText(r, st){
@@ -114,18 +114,18 @@ function fireSlots(r){
   if (r.logq) return lineCount(logHits(r.logq)) >= chipV(r, 'n') ? [27] : [];
   return r.fires;
 }
-const strip7 = (r, st, big = '') => { const f = fireSlots(r); return html`<span class="a7${big}${st === 'muted' || st === 'off' ? ' q' : ''}" aria-label="${DEMO ? `Fired ${f.length} ${f.length === 1 ? 'time' : 'times'}` : f.length ? 'Fired' : 'Not fired'} in the last 7 days">${[...new Set(f)].map(i => html`<i style="left:${(i * 100 / 28).toFixed(1)}%"></i>`)}</span>`; };
+const strip7 = (r, st, big = '') => { const f = fireSlots(r); return html`<span class="a7${big}${st === 'muted' || st === 'off' ? ' q' : ''}" role="img" aria-label="${DEMO ? `Fired ${f.length} ${f.length === 1 ? 'time' : 'times'}` : f.length ? 'Fired' : 'Not fired'} in the last 7 days">${[...new Set(f)].map(i => html`<i style="left:${(i * 100 / 28).toFixed(1)}%"></i>`)}</span>`; };
 const AL_RANK = {firing: 0, pending: 1, muted: 2, ok: 3, off: 4};
 const MAINT_WINS = [];
 const CHANNELS = [];
 /* The name truncates before the badge, Last fired or the switch give way; the full name is in the tooltip (C6). */
-const aNameHTML = (r, st) => html`${ruleIcon(r, st)}<span><b><span class="a-nm" title="${r.name}">${r.name}</span>${r.badge && st !== 'off' ? html`<span class="a-badge">${r.badge}</span>` : ''}</b><span class="a-sent">${r.noChannel ? html`<span class="warn-ink">${r.noChannel}</span> · ` : ''}${sentText(r)}</span></span>`;
+const aNameHTML = (r, st) => html`${ruleIcon(r, st)}<span><b><button class="a-nm" style="letter-spacing:inherit" id="an-${r.id}" data-arg="${r.id}" title="${r.name}" aria-describedby="al-${r.id}" ${r.id === AL.rule ? html`aria-current="true"` : ''}>${r.name}</button>${r.badge && st !== 'off' ? html`<span class="a-badge">${r.badge}</span>` : ''}</b><span class="a-sent" title="${[r.noChannel, sentText(r)].filter(Boolean).join(' · ')}">${r.noChannel ? html`<span class="warn-ink">${r.noChannel}</span> · ` : ''}${sentText(r)}</span></span>`;
 function aRowHTML(r){
   const st = ruleState(r);
-  return html`<div class="arow${st === 'off' ? ' off' : ''}" data-act="arule" data-arg="${r.id}" role="button" tabindex="0" ${r.id === AL.rule ? html`aria-current="true"` : ''}>
+  return html`<div class="arow${st === 'off' ? ' off' : ''}" data-act="arule" data-arg="${r.id}" ${r.id === AL.rule ? html`aria-current="true"` : ''}>
     <span class="a-name">${aNameHTML(r, st)}</span>
-    <span class="a-scope">${r.scope}</span><span class="a-7c">${strip7(r, st)}</span>
-    <span class="a-last${st === 'firing' ? ' hot' : ''}">${lastText(r, st)}</span>
+    <span class="a-scope" title="${r.scope}">${r.scope}</span><span class="a-7c">${strip7(r, st)}</span>
+    <span class="a-last${st === 'firing' ? ' hot' : ''}" id="al-${r.id}">${lastText(r, st)}</span>
     <button class="a-sw btn" data-act="atoggle" data-arg="${r.id}" role="switch" aria-checked="${r.on}" aria-label="${r.on ? 'Turn off' : 'Turn on'} ${r.name}"><i></i></button></div>`;
 }
 function routeLine(u){
@@ -314,7 +314,7 @@ function renderAlerts(){
       <div class="ulist alist">
         <div class="utools"><div class="chips" id="achips">${[['all', 'All'], ['firing', 'Firing'], ...(PENDING.has('mute') ? [] : [['muted', 'Muted']]), ['off', 'Off']].map(([k, t]) => html`<button class="chip btn" data-act="afilter" data-arg="${k}" aria-pressed="${AL.filter === k}">${t}<span class="c num">${counts[k]}</span></button>`)}</div></div>
         <div class="ahead"><span>Rule</span><span>Scope</span><span class="a-7h">Last 7 days</span><span>Last fired</span><span></span></div>
-        ${list.length ? groups : html`<p class="mu u-none">No rules match.</p>`}
+        ${list.length ? groups : html`<p class="mu u-none">${RULES.length ? 'No rules match. Choose All to see every rule.' : CAN_WRITE ? 'No rules yet. New rule watches a disk, a server or a check.' : 'No rules yet. An admin can add one.'}</p>`}
         ${CAN_WRITE && (off.length || AL.filter === 'all' && !PENDING.has('logrule')) ? html`<div class="apre"><span class="apre-h">Suggested, off</span>${off.map(p => html`<div class="apc"><span><b>${p.name}</b><span class="mu">${p.sub}</span></span><button class="ghost btn" data-act="apreset" data-arg="${p.id}">Turn on</button></div>`)}${PENDING.has('logrule') ? '' : html`<div class="apc soon"><span><b>From a log line</b><span class="mu">Pick or paste a line; it becomes a rule</span></span><button class="ghost btn" data-act="alogpick">Pick a line</button></div>`}</div>` : ''}
         ${aSavedHTML()}
       </div>
@@ -359,7 +359,10 @@ function paintRule(r){
   const row = document.querySelector(`.arow[data-arg="${id}"]`);
   if (row){
     row.classList.toggle('off', st === 'off');
+    const named = document.activeElement === row.querySelector('.a-nm');
     setHTML(row.querySelector('.a-name'), aNameHTML(r, st));   // icon, name and the Flapping badge together; the row itself stays, so :hover holds (C21)
+    syncRove(row.parentElement.parentElement);
+    if (named) row.querySelector('.a-nm').focus({preventScroll: true});
     const lt = row.querySelector('.a-last'); if (lt){ lt.textContent = lastText(r, st); lt.classList.toggle('hot', st === 'firing'); }
     const s7 = row.querySelector('.a7'); if (s7) s7.classList.toggle('q', st === 'muted' || st === 'off');
   }

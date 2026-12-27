@@ -419,7 +419,7 @@ test('FR_INC_07 Z3 a tab never seen with a count of zero says so at once', async
   const a = await inbox(t, [BOARD[0]]);
   a.hang();
   a.tab('ack');
-  assert.deepEqual([a.$('.inbox').textContent, a.skeleton()], ['Nothing here.', 0]);
+  assert.deepEqual([a.$('.inbox').textContent, a.skeleton()], ['Nothing here. Pick another tab to see the rest.', 0]);
   assert.match(a.$('.story').textContent, /Nothing here right now/);
 });
 
@@ -485,7 +485,7 @@ test('FR_INC_02 A6 a tab picked after Acknowledge is still the tab on return', a
   a.$('.actbar [data-arg=ack]').click();
   await until(() => a.$('.ilist .tabs [aria-pressed=true]').dataset.arg === 'ack', 'acknowledged');
   a.tab('resolved');
-  await until(() => a.$('.inbox').textContent === 'Nothing here.', 'the empty tab');
+  await until(() => a.$('.inbox').textContent === 'Nothing here. Pick another tab to see the rest.', 'the empty tab');
   a.$('#side [data-arg=overview]').click();
   await until(() => a.$('tr.row'), 'the overview');
   a.$('#side [data-arg=incidents]').click();
@@ -726,9 +726,9 @@ test('FR_INC_07 Q3 a read given up for a tab already left does not overwrite the
   };
   for (const id of ['inc_new', 'inc_mine', 'inc_old']) a.hub.routes[`GET /api/v1/incidents/${id}`] = held;
   a.tab('ack');
-  await sleep(300);
-  assert.equal(asked, 1);
+  await until(() => asked, 'the story of the tab');
   a.tab('resolved');
+  await until(() => a.titles().join() === 'resolved one' && !a.skeleton(), 'the list of the tab on screen');
   await sleep(600);
   assert.deepEqual([a.titles(), a.skeleton()], [['resolved one'], 0]);
 });

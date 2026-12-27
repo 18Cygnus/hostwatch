@@ -141,7 +141,6 @@ function openHeartbeat(){
     if (alive()) closeModal();
   };
   $('#hb-cancel').onclick = closeModal;
-  ui.body.onkeydown = e => { if (e.key === 'Enter' && e.target.id === 'hb-url'){ e.preventDefault(); $('#hb-save').click(); } };
   $('#hb-save').onclick = async e => {
     const button = e.currentTarget, input = $('#hb-url'), url = input.value.trim();
     if (!url) return fieldErr(input, 'Paste the URL the service gave you.');

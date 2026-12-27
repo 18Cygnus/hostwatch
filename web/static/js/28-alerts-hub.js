@@ -195,7 +195,7 @@ function hubWhoHTML(r){
     ${urgency === 'log' ? '' : html`<div class="a-opts"><span>${remind_every_seconds ? remindsText(remind_every_seconds) : 'No reminders'}</span><span>${notify_on_clear ? 'Tells you when it clears' : 'Says nothing when it clears'}</span></div>`}</div>`;
 }
 function hubDetHTML(r){
-  if (!r) return emptyHTML('No rules here', 'Try another filter.');
+  if (!r) return emptyHTML('No rules here', RULES.length ? 'Try another filter.' : CAN_WRITE ? 'New rule adds the first one.' : 'An admin can add one.');
   const draft = AL.draft?.id === r.id ? AL.draft : null;
   const sent = r.sent.map(t => AL.draft && t.k === AL.draft.k && r.id === AL.draft.id ? {...t, v: AL.draft.v} : t), error = AL.draft?.id === r.id ? AL.draft.error : '';
   return html`<button class="u-close btn" data-act="uclose" aria-label="Close detail">${I.x}</button><div class="udet-in adet">
@@ -281,7 +281,7 @@ const HUB_ACTS = {
   atest: id => hubTest(id),
   amute: arg => hubMute(arg),
   aunmute: arg => hubUnmute(arg),
-  mutes: () => openMuted(),
+  mutes: () => openAlertsTab('maintenance'),
   newwin: () => openHubWindow(),
   winedit: id => openHubWindow(id),
   aquiet: () => hubQuiet(),
@@ -365,7 +365,6 @@ function openHubChannel(id, back = closeModal){
   const ui = sheet(id ? 'Edit channel' : 'Add channel', id ? 'Secrets stay as they are unless you type new ones.' : 'Where alerts go. Your phone first.'), {$, alive} = ui;
   let channels = [], old = null, kind = 'ntfy';
   ui.scrim.querySelector('#m-x').onclick = back;
-  ui.body.onkeydown = e => { if (e.key === 'Enter' && e.target.matches('input:not([type=checkbox])')){ e.preventDefault(); $('#ch-save')?.click(); } };
   loadInto(ui, async () => {
     channels = await pages(hubGet, '/channels');
     old = channels.find(c => c.id === id) ?? null;

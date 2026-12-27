@@ -186,7 +186,7 @@ test('FR_UI_01 O_5 host detail holds no sample text, no restart and nothing that
   const { hub, app } = await openHost(t, { events });
   await until(() => app.view().includes('web-1 is back'), 'the events');
   assert.match(calls(hub, 'GET /api/v1/events').at(-1).search, /host_id=hst_web-1&since=/);
-  assert.match(app.view(), /hostwatch does not collect processes/);
+  assert.match(app.view(), /Needs the process collector/);
   assert.doesNotMatch(app.view(), /13:55|WIB|a day · full|All checks passing|Restart|Alert at/);
   assert.equal($(app, '[data-act=restartpop]'), null);
   assert.match(app.view(), /No external uptime checks attached to this host yet/);
@@ -235,7 +235,7 @@ test('FR_HOST_06 U3_9 pause, edit and delete go to the hub and show at once; del
   await until(() => $(app, '#he-delete'), 'delete');
   $(app, '#he-delete').click();
   assert.match(modalText(app), /Delete db-9\?.*metrics.*events/s);
-  assert.match(modalText(app), /curl -fsSL https:\/\/hub\.example\.net\/install\.sh \| sudo sh -s -- --uninstall --purge/);
+  assert.match(modalText(app), /curl -fsSL 'https:\/\/hub\.example\.net\/install\.sh' \| sudo sh -s -- --uninstall --purge/);
   assert.equal(calls(hub, 'DELETE /api/v1/hosts/hst_web-1').length, 0);
   $(app, '#he-delete-yes').click();
   await until(() => app.window.location.hash === '#/overview' && app.view().includes('No hosts yet'), 'gone');

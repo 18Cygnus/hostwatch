@@ -71,7 +71,7 @@ test('FR_INC_07 U4_1 an empty hub says so, then shows the first incident by itse
   const a = await open(t);
   await until(() => a.$('.story .empty-card'), 'the empty story');
   assert.match(a.text('.story'), /Nothing here right now.*2 hosts are reporting/);
-  assert.equal(a.text('.inbox'), 'Nothing here.');
+  assert.equal(a.text('.inbox'), 'No incidents yet. One appears here when an alert rule fires.');
   assert.equal(a.badge(), '');
   a.hub.open(incident('first', { title: 'web-1 CPU at 99%' }));
   await a.story('web-1 CPU at 99%');
@@ -331,7 +331,7 @@ test('FR_INC_07 U4_6 older pages, new data and tabs never show an incident twice
   assert.equal(new Set(a.rows()).size, 131);
   assert.equal(a.$('[data-act=incmore]'), null);
   await a.press('.ilist .tabs [data-arg=resolved]');
-  await until(() => a.text('.inbox') === 'Nothing here.', 'the empty tab');
+  await until(() => a.text('.inbox') === 'Nothing here. Pick another tab to see the rest.', 'the empty tab');
   await a.press('.ilist .tabs [data-arg=open]');
   await until(() => a.rows().length === 50, 'back on the first page');
 });
@@ -483,7 +483,7 @@ test('FR_AUTH_02 U4_7 a link to an incident outside the scope widens it', async 
   const a = await open(t, { hosts: [host('web-1'), edge], incidents: [incident('web', { title: 'web' })] });
   await a.story('web');
   await a.press('#side [data-act=scope][data-arg=Edge]');
-  await until(() => a.text('.inbox') === 'Nothing here.', 'the empty scope');
+  await until(() => a.text('.inbox') === 'No incidents in Edge. Choose All hosts to see the rest.', 'the empty scope');
   await a.app.go('#/incidents/inc_web');
   await a.story('web');
   await until(() => a.app.run('S.scope') === 'All', 'the wider scope');
