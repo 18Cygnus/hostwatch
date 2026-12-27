@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func TestFR_ALERT_05_ARY110_AHostIsNotAccusedWhileTheQuestionIsOpenAndCountsFromTheReturn(t *testing.T) {
+func TestFR_ALERT_05_ARY110_AHostIsNotAccusedWhileTheQuestionIsOpenAndGetsTimeToReconnect(t *testing.T) {
 	w := newWorld(t)
 	w.only("host_offline")
 	h := w.host("vps")
@@ -32,9 +32,9 @@ func TestFR_ALERT_05_ARY110_AHostIsNotAccusedWhileTheQuestionIsOpenAndCountsFrom
 	}
 	answering, back = true, w.clock.Elapsed()
 	asked = nil
-	w.wait(2 * time.Minute)
+	w.wait(4 * time.Minute)
 	if got := w.incidents("host_offline", "vps"); len(got) != 0 {
-		t.Fatalf("silence before the return counted: %v", got)
+		t.Fatalf("time without internet counted, or no time to reconnect: %v", got)
 	}
 	if len(asked) != 0 {
 		t.Fatalf("asked %d times before the host could be accused", len(asked))
