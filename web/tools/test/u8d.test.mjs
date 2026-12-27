@@ -778,3 +778,20 @@ test('AC_SEC_22 U8d_V2 no secret of a form is a password field a browser would o
     assert.equal(a.all('#modal-scrim input[type=password]').length, 0, type);
   }
 });
+
+test('FR_BACKUP_01 U8d_V4 a key typed for one address is not saved for another without a word', async (t) => {
+  const a = await s3(t, on);
+  a.put('s3_access_key', 'GKTESTFORTHEOLDPLACE');
+  a.put('s3_secret_key', 'TESTSECRETTESTSECRET');
+  assert.doesNotMatch(a.text('#bk-offsite'), /changed meanwhile/);
+  a.hub.backup = { ...a.hub.backup, s3_endpoint: 'http://192.168.1.99:3900' };
+  a.changed();
+  await until(() => /Address was changed meanwhile to http:\/\/192\.168\.1\.99:3900\. Your key would be saved for it\./.test(a.text('#bk-offsite')), a.text('#bk-offsite'));
+  a.hub.backup = { ...a.hub.backup, s3_bucket: 'another' };
+  a.changed();
+  await until(() => /Bucket was changed meanwhile to another\./.test(a.text('#bk-offsite')), a.text('#bk-offsite'));
+  a.put('s3_access_key', '');
+  a.put('s3_secret_key', '');
+  a.changed();
+  await until(() => !/changed meanwhile/.test(a.text('#bk-offsite')), 'no key left to save');
+});

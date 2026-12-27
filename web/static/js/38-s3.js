@@ -29,7 +29,9 @@ const s3Leaves = () => BK.data.settings.s3_endpoint && S3_PLACE.some(f => !s3Sam
   : BK.data.settings.s3_enabled && !s3Value('s3_enabled') ? 'Copies already in S3 stay there until you delete them.' : '';
 const s3Notes = () => [s3KeyNote(), s3Leaves()].filter(Boolean).join(' ');
 const s3Said = (field, value) => field === 's3_enabled' ? value ? 'on' : 'off' : field === 's3_path_style' ? value ? 'path' : 'bucket in host name' : value || 'empty';
-const s3Overtaken = () => Object.keys(OFF.draft).filter(f => s3Stored(f) !== OFF.base[f] && !s3Same(f)).map(f => html`${S3_LABELS[f]} was changed meanwhile to <bdi>${s3Said(f, s3Stored(f))}</bdi>. Saving replaces it. `);
+const s3Aimed = () => S3_TYPED_ONLY.some(f => s3Shown(f)) ? ['s3_endpoint', 's3_bucket'].filter(f => !(f in OFF.draft)) : [];
+const s3Overtaken = () => [...Object.keys(OFF.draft).filter(f => !s3Same(f)), ...s3Aimed()].filter(f => s3Stored(f) !== OFF.base[f])
+  .map(f => html`${S3_LABELS[f]} was changed meanwhile to <bdi>${s3Said(f, s3Stored(f))}</bdi>. ${f in OFF.draft ? 'Saving replaces it.' : 'Your key would be saved for it.'} `);
 const dropSettledS3 = () => { for (const field in OFF.draft) if (s3Stored(field) !== OFF.base[field] && s3Same(field)) delete OFF.draft[field]; };
 const leaveS3 = () => Object.assign(OFF, {asked: null, result: null});
 const forgetS3 = () => Object.assign(OFF, {draft: {}, base: {}, errors: {}});
@@ -75,7 +77,8 @@ function offsiteHTML(){
 }
 
 function s3Edit(field, value){
-  if (!(field in OFF.draft)) OFF.base[field] = s3Stored(field);
+  const aimed = S3_TYPED_ONLY.includes(field) && !S3_TYPED_ONLY.some(f => f in OFF.draft) ? ['s3_endpoint', 's3_bucket'] : [];
+  for (const f of [field, ...aimed]) if (!(f in OFF.draft)) OFF.base[f] = s3Stored(f);
   OFF.draft[field] = value;
   delete OFF.errors[field];
   leaveS3();
