@@ -91,6 +91,12 @@ func HostGroup(ctx context.Context, tx *sqlitex.Tx, hostID string) (groupID stri
 	return groupID, missing(err)
 }
 
+func MoveHostChecks(ctx context.Context, tx *sqlitex.Tx, hostID, groupID string, now int64) error {
+	_, err := tx.ExecContext(ctx, `UPDATE checks SET group_id = ?1, updated_at = ?3
+		WHERE host_id = ?2 AND ?1 <> (SELECT group_id FROM hosts WHERE id = ?2)`, groupID, hostID, now)
+	return err
+}
+
 func CountCheckIncidents(ctx context.Context, tx *sqlitex.Tx, groupID string, since int64) (n int, err error) {
 	err = tx.QueryRowContext(ctx, `SELECT count(*) FROM incidents i JOIN checks c ON c.id = i.check_id
 		WHERE (?1 = '' OR c.group_id = ?1) AND i.opened_at >= ?2`, groupID, since).Scan(&n)
