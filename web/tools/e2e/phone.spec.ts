@@ -934,6 +934,12 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await close(page);
   });
 
+  const shop = async (page: Page) => {
+    const asked = await Promise.all(['open', 'ack'].map(async (status) => (await (await page.request.get(`/api/v1/incidents?status=${status}`)).json()).items as { id: string; title: string }[]));
+    await visit(page, `incidents/${asked.flat().find((i) => i.title.includes(failing[0]))!.id}`);
+    await expect(page.locator('.story h1')).toContainText(failing[0]);
+  };
+
   const commands = ['Check the disk: `df -h /var/lib/postgresql`', 'Find what grew: `du -sh /var/* | sort -h`', 'Clear it: `sudo journalctl --vacuum-size=200M`', 'Watch it for a day', 'Then `sudo systemctl restart postgresql`', ...Array.from({ length: 8 }, (_, i) => `Look at shard ${i + 1} with \`pg_lsclusters --shard ${i + 1}\``)];
   const covered = (page: Page) =>
     page.evaluate(() => {
@@ -958,8 +964,8 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     for (const [width, tall, touch] of [[844, 390, true], [1366, 700, false]] as const) {
       const page = await open(browser, width, tall, touch);
       await signIn(page);
-      await served(page, /\/api\/v1\/incidents\/inc_[^/?]+$/, (body) => (body.runbook = commands.map((step) => `- ${step}`).join('\n')));
-      await story(page);
+      await served(page, /\/api\/v1\/incidents\/inc_[^/?]+$/, (body) => Object.assign(body, { runbook: commands.map((step) => `- ${step}`).join('\n'), incident: { ...body.incident, status: 'open' } }));
+      await shop(page);
       await expect(page.locator('.story .cmd')).toHaveCount(12);
       const got = await covered(page);
       expect.soft(got.buttons, `${width}`).toBe(3);
@@ -985,6 +991,8 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       await signIn(page);
       await visit(page, 'overview');
       await expect(page.locator('.side [data-act=nav]').first()).toBeVisible();
+      expect.soft((await page.locator('.statusbar').boundingBox())!.height, `${width} status bar`).toBeLessThanOrEqual(54);
+      expect.soft((await unit(page, 'ov-egress')).wrapped, `${width} egress`).toBe(false);
       const lefts = await page.locator('.side [data-act=nav]').evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().left)));
       expect.soft(Math.min(...lefts), `${width} sidebar`).toBeGreaterThanOrEqual(notch.left);
       for (const part of ['.mark-btn', '#top [data-act=addhost]', '.sb-btn', '#sb-live']) expect.soft(await within(page, part, notch), `${width} ${part}`).toEqual([]);
@@ -1021,7 +1029,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
   const facts = async (page: Page, more: { name: string; address: string }) => {
     await fleetOf(page, [host(more.name, { id: 'hst_far', address: more.address, region: 'South East Asia, Jakarta, the second availability zone', provider: 'Example Cloud Infrastructure' })]);
     await served(page, /\/api\/v1\/incidents\/inc_[^/?]+$/, (body) => Object.assign(body.incident, { check: null, host: { id: 'hst_far', name: more.name }, rule: { ...body.incident.rule, kind: 'host_offline' } }));
-    await story(page);
+    await shop(page);
     return page.locator('.story .facts').evaluate((all) => {
       const lines = (e: Element) => {
         const range = document.createRange();
@@ -1142,7 +1150,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       const page = await open(browser, width, 844, width <= 640);
       await signIn(page);
       await maintained(page, 'm'.repeat(100));
-      await story(page);
+      await shop(page);
       const said = page.locator('.actbar .who');
       await expect(said).toContainText('holds notifications');
       expect.soft(await overflow(page, '.actbar .who'), `${width}`).toBe(0);
@@ -1180,7 +1188,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       await signIn(page);
       await fleetOf(page, [host('web-1')]);
       await muteFirst(page, [{ id: 'hst_web-1', name: 'web-1' }]);
-      for (const [hash, line] of [['overview', '#view .mutes .btn'], ['incidents', '.ilist .mutes .btn'], ['alerts', '#astat button.as-i']] as const) {
+      for (const [hash, line] of [['overview', '#view .mutes .btn'], ['incidents', '.ilist .mutes .btn'], ['incidents', '.ilist .lg button'], ['alerts', '#astat button.as-i']] as const) {
         await visit(page, hash);
         await expect(page.locator(line)).toBeVisible();
         await expect.soft.poll(() => short(page, line), { message: `${width} ${hash}` }).toEqual([]);
@@ -1197,7 +1205,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       const page = await open(browser, width, 900, false);
       await signIn(page);
       await sixHours(page);
-      await story(page);
+      await shop(page);
       await expect(page.locator('.inc-chart .xaxis span').last()).toBeVisible();
       expect.soft(await overflow(page, '.story'), `${width}`).toBe(0);
       expect.soft(await overflow(page, '.inc-chart'), `${width} chart`).toBe(0);
@@ -1237,8 +1245,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await visit(page, 'overview/hst_web-1');
     const ranges = page.locator('[data-act=range]').filter({ visible: true });
     await expect(ranges).toHaveCount(3);
-    const widths = await ranges.evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().width)));
-    expect.soft(Math.min(...widths), `${widths}`).toBeGreaterThanOrEqual(44);
+    await expect.soft.poll(async () => Math.min(...(await ranges.evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().width)))))).toBeGreaterThanOrEqual(44);
     await page.setViewportSize({ width: 320, height: 640 });
     await visit(page, 'settings/account');
     await page.locator('[data-act=tokennew]').click();

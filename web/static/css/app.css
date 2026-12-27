@@ -20,8 +20,8 @@ input,textarea,select{font:inherit;color:inherit}
 @media (pointer:coarse){input,textarea,select{font-size:16px!important}}
 /* Touch targets: small controls keep their drawn size but get an invisible 44x44 hit box centred on them (C17). */
 @media (pointer:coarse){
-  :where(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.t-act,.t-x,.ach.ed,button.as-i,.mutes .btn){position:relative}   /* :where: zero specificity, so anything already positioned keeps its own value */
-  :is(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.lq-x,.u-close,.sort-at,.t-act,.t-x,.ach.ed,button.as-i,.mutes .btn,.rail-host)::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+  :where(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.t-act,.t-x,.ach.ed,button.as-i,.mutes .btn,.sb-btn){position:relative}   /* :where: zero specificity, so anything already positioned keeps its own value */
+  :is(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.lq-x,.u-close,.sort-at,.t-act,.t-x,.ach.ed,button.as-i,.mutes .btn,.rail-host,.sb-btn)::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
 }
 a{color:inherit;text-decoration:none;touch-action:manipulation}
 svg{display:block}
@@ -1253,7 +1253,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 /* Touch: rows and fields that sit flush against their neighbours can't borrow space for a hit box, so they are simply
    44px tall. Here, after the base rules, so they win; fine pointers keep the compact desktop sizes (C17). */
 @media (pointer:coarse){.grid td{height:44px}.grid th button{min-height:44px}.step,.inc-link{min-height:44px}.search input{height:44px}.actbar .btns button{min-height:44px}}
-@media (pointer:coarse){:root{--sb-h:calc(45px + env(safe-area-inset-bottom,0px))}.sb-btn{height:44px}.seg>button{min-width:44px}[data-side=collapsed] .side .nav-i{height:44px}[data-side=collapsed] .side-foot{gap:12px}.rail-host{margin:8px auto}.rail-host::before{pointer-events:none}}
+@media (pointer:coarse){:root{--sb-h:max(45px,calc(33px + env(safe-area-inset-bottom,0px)))}.sb-btn{height:32px}.ilist .mutes{margin-block:4px}.seg>button{min-width:44px}[data-side=collapsed] .side .nav-i{height:44px}[data-side=collapsed] .side-foot{gap:12px}.rail-host{margin:8px auto}.rail-host::before{pointer-events:none}}
 @container story (max-width: 290px){.inc-chart .xaxis span:nth-child(even){display:none}}
 
 /* ───────── Mobile On-Call (<=640px, 390x844 Tailscale phone triage) ───────── */
@@ -1332,7 +1332,7 @@ body:has(>.gate:not([hidden]))>:not(.gate){display:none!important}
 .gate .m-sec{position:relative}#g-password[aria-invalid=true]~p:not(.m-ferr){display:none}
 .gate-show{position:absolute;right:0;top:0;font-size:12px;line-height:16px;color:var(--muted)}
 .gate .gate-wide{justify-content:center;width:100%;min-height:34px}
-@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}.m-body summary{padding:14px 0}.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}}
+@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}.m-body summary{padding:14px 0}.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}.strip .stat{padding:10px 12px}.strip .stat .v{font-size:20px}}
 .gate .ghost:not(:disabled):active{opacity:.85}
 .gate .m-chk{align-items:flex-start;line-height:1.45}
 .gate .m-chk input{flex:none;accent-color:var(--text)}
