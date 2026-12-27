@@ -514,6 +514,18 @@ test('FR_HUB_07 ARY108 the screen chosen while the page loads is asked as soon a
   assert.equal(asked(seen, '/screen/a'), 1);
 });
 
+test('FR_HUB_07 ARY108 a hub that restarted greets and asks to resync, and everything is read once', async (t) => {
+  const { made, seen } = store(t, { screen: () => Promise.resolve('x') });
+  await made.load();
+  made.show(screen('a'));
+  await settle();
+  const before = { hub: asked(seen, '/hub/status'), mutes: asked(seen, '/silences?limit=200'), screen: asked(seen, '/screen/a') };
+  seen.stream.onFrame({ event: 'hello', data: '{}', id: '0' });
+  seen.stream.onFrame({ event: 'resync', data: '{"reason":"server_restart"}', id: '9' });
+  await settle();
+  assert.deepEqual({ hub: asked(seen, '/hub/status') - before.hub, mutes: asked(seen, '/silences?limit=200') - before.mutes, screen: asked(seen, '/screen/a') - before.screen }, { hub: 1, mutes: 1, screen: 1 });
+});
+
 test('FR_UI_02 a new hello brings the current user and role', async (t) => {
   const hub = {};
   const { made, seen } = store(t, hub);

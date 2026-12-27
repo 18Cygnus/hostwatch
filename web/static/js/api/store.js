@@ -81,6 +81,7 @@ function createStore({client, connect, onChange, reload}) {
   let streamed = false;
   /** @type {(() => void) | undefined} */
   let greeted;
+  let catching = false, resynced = false;
   let reachable = true, polledAt = 0, askedAt = 0, mutedAt = 0, muteRead = 0, paintedAt = 0, heardAt = 0, tickedAt = Date.now(), session = 0, applied = 0, again = false;
   /** @type {Promise<unknown> | null} */
   let running = null;
@@ -369,13 +370,23 @@ function createStore({client, connect, onChange, reload}) {
     if (event === 'bye') return stream.open();
     if (event === 'hello' && greeted) greeted();
     else if (event === 'hello' || event === 'resync') {
-      if (event === 'resync') applied = 0;
-      refresh();
-      if (event === 'resync' || Date.now() - mutedAt >= POLL_MS) readMutes();
-      pull();
+      if (event === 'resync') {
+        applied = 0;
+        resynced = true;
+      }
+      if (!catching) queueMicrotask(catchUp);
+      catching = true;
     } else if (buffered) buffered.push([event, JSON.parse(data), id]);
     else apply(event, JSON.parse(data), id);
     update();
+  }
+
+  function catchUp() {
+    catching = false;
+    refresh();
+    if (resynced || Date.now() - mutedAt >= POLL_MS) readMutes();
+    resynced = false;
+    pull();
   }
 
   /** @param {string} name @param {any} body @param {string} id */
