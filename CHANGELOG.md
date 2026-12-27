@@ -26,7 +26,7 @@ hostwatch now backs itself up and can be restored, tells a service outside when 
 - The hub now backs itself up every night, and once right before this update. **Set up your backup** afterwards.
 - Messages are clearer: they say what is still wrong, a failed delivery is explained in words, and a certificate alert names the expiry date.
 - A server with more than 16 mounts needs the new agent too.
-- **Going back to 0.1.0-alpha.2:** copy the hub's folders before you update, because 0.1.0-alpha.2 cannot restore the backup this update makes. After installing the older version, run `hw hub --reset-metrics` once, which starts the graphs, check history and event list again, or restore your copy.
+- **Going back to 0.1.0-alpha.2:** copy the hub's folders before you update, because 0.1.0-alpha.2 cannot restore the backup this update makes. Install the older version and put your copy back. To keep what was added since, run `hw hub --reset-metrics` once instead: graphs, check history and event list start again, an open disk alert is sent once more and is no longer acknowledged, and a recovery of the last day can reach you a second time.
 
 ### Not there yet
 
