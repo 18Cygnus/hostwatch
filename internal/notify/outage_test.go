@@ -59,6 +59,21 @@ func TestFR_NOTIF_04_ARY110_OneMessageOnceTheInternetHasStayedForTwoMinutes(t *t
 	}
 }
 
+func TestFR_NOTIF_04_ARY110_NothingIsSaidOrForgottenWhileTheHubIsStillCutOff(t *testing.T) {
+	t.Parallel()
+	s := newMuteSender(t)
+	s.until(time.Hour)
+	o := storemetrics.Outage{Since: s.clock.Now().Unix(), Cut: s.clock.Now().Unix(), Times: 2, Seconds: 600, Back: 0}
+	if err := s.db.Metrics.Writer.Do(s.ctx, func(tx *sqlitex.Tx) error { return storemetrics.SaveOutage(s.ctx, tx, o, o.Cut) }); err != nil {
+		t.Fatal(err)
+	}
+	s.minutes(60)
+	want(t, "messages", titlesOf(s.sent()), nil)
+	if s.open() != "1" {
+		t.Error("the outage that goes on was forgotten")
+	}
+}
+
 func TestFR_NOTIF_04_ARY110_AShortDropIsForgotten(t *testing.T) {
 	t.Parallel()
 	s := newMuteSender(t)
