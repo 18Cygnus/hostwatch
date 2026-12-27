@@ -544,3 +544,18 @@ test('FR_UI_04 U9_B9 the way out of an empty list is one that works', async (t) 
   await until(() => viewer.$('.inbox .none'), 'the empty list');
   assert.equal(viewer.text('.inbox .none'), 'No incidents yet. An admin can add a server to watch.');
 });
+
+test('FR_UI_09 U9_B5 a page opened from the palette has the focus', async (t) => {
+  const a = await open(t);
+  await until(() => a.$('tr.row'), 'the hosts');
+  a.key('k', { ctrlKey: true });
+  await a.palette('channels');
+  a.key('Enter');
+  await until(() => a.text('#view h2') === 'Channels', 'the tab');
+  assert.equal(a.app.document.activeElement, a.$('#view'));
+  a.app.run('openCmdk()');
+  await a.palette('maintenance');
+  a.key('Enter');
+  await until(() => a.text('#view h2') === 'Maintenance', 'the other tab');
+  assert.equal(a.app.document.activeElement, a.$('#view'));
+});
