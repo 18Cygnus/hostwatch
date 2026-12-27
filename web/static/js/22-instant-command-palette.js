@@ -111,7 +111,7 @@ function renderCmdkList(q){
   inp?.setAttribute('aria-activedescendant', 'cmdk-o0');
 }
 function execCmdk(i){
-  const it = cmdkItems[i]; if (!it || it.later || (it.srv && readOnly())) return;   // shown with its reason; Enter does nothing rather than pretend
+  const it = cmdkItems[i]; if (!it || it.later || (it.srv && readOnly())) return;
   if (!it.more) cmdkRecent = [it.id, ...cmdkRecent.filter(x => x !== it.id)].slice(0, 4);
   closeCmdk(true); it.run();   // focus goes back first, so a modal the command opens returns it there on close
 }
