@@ -65,7 +65,7 @@ const host = (name: string, more: object = {}) => ({
   open_incident_count: 0, created_at: now(), ...more,
 });
 const waiting = (name: string) => host(name, { status: 'pending', presence: { state: 'never_seen', clock_skewed: false }, latest: null });
-const dead = (name: string) => host(name, { status: 'crit', status_reason: 'No heartbeat since 2 Jan 15:04', presence: { state: 'offline', last_seen_at: '2026-01-02T15:04:00Z', clock_skewed: false }, latest: null });
+const dead = (name: string) => host(name, { status: 'crit', status_reason: 'No heartbeat since 2 Jan 15:04', presence: { state: 'offline', last_seen_at: '2020-01-02T15:04:00Z', clock_skewed: false }, latest: null });
 const fleetOf = (page: Page, hosts: object[]) => page.route('**/api/v1/hosts?*', (route) => route.fulfill({ json: { items: hosts, next_cursor: null } }));
 const asUser = (page: Page, more: { email?: string; viewer?: boolean }) =>
   page.route('**/api/v1/me', async (route) => {
@@ -308,7 +308,7 @@ test('FR_UI_01 X10 X11 big rates and an old last report stay on one line', async
     await fleetOf(page, [sized(1000), dead('db-old')]);
     await visit(page, 'overview');
     const got = { pill: await page.locator('.nohb').textContent(), extra: await overflow(page, '.tablewrap') };
-    expect.soft(got.pill).toContain('2 Jan 22:04:00');
+    expect.soft(got.pill).toContain('2 Jan 2020 22:04:00');
     expect.soft(got.extra).toBe(0);
     await close(page);
   }
@@ -1318,13 +1318,13 @@ test('FR_UI_08 FR_ALERT_09 ARY101_N7 the form of a window does not move under th
     await page.locator('#top [data-act=atab][data-arg=maintenance]').click();
     await page.locator('[data-act=newwin]').click();
     const places: number[] = [], heights: number[] = [];
-    for (const [from, to, until] of [['2026-12-30', '2026-12-30', '03:00'], ['2026-12-30', '2026-12-31', '00:30'], ['2026-12-30', '2026-12-31', '']]) {
+    for (const [from, to, until] of [['2037-12-30', '2037-12-30', '03:00'], ['2037-12-30', '2037-12-31', '00:30'], ['2037-12-30', '2037-12-31', '']]) {
       await page.locator('#mw-starts-date').fill(from);
       await page.locator('#mw-starts-time').fill('23:30');
       await page.locator('#mw-ends-date').fill(to);
       if (from === to) await page.locator('#mw-starts-time').fill('02:00');
       await page.locator('#mw-ends-time').fill(until);
-      await expect(page.locator('#mw-when')).toContainText(until ? `to ${from === to ? '' : 'Thu 31 Dec '}${until}, in the hub’s time zone` : 'Times are in');
+      await expect(page.locator('#mw-when')).toContainText(until ? `to ${from === to ? '' : 'Thu 31 Dec 2037 '}${until}, in the hub’s time zone` : 'Times are in');
       places.push(await page.locator('#mw-where').evaluate((e) => Math.round(e.getBoundingClientRect().y + e.closest('.m-body')!.scrollTop)));
       heights.push(await height(page.locator('#mw-when')));
     }
