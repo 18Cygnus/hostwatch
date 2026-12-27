@@ -21,8 +21,9 @@ import (
 //go:generate go run ../../scripts/gen-routes ../../spec/openapi.yaml routes_gen.go
 
 const (
-	maxBody     = 256 << 10
-	limiterSize = 10000
+	maxBody       = 256 << 10
+	maxPublicBody = 16 << 10
+	limiterSize   = 10000
 
 	chargedByHandler = "download"
 )
@@ -86,11 +87,15 @@ func mux(c Config, table []Route, pending []string, handlers ...map[string]http.
 
 	m := http.NewServeMux()
 	guard := func(rt Route, next http.Handler) http.HandlerFunc {
+		limit := int64(maxBody)
+		if rt.MinRole == "public" {
+			limit = maxPublicBody
+		}
 		return func(w http.ResponseWriter, r *http.Request) {
 			reads := r.Method == http.MethodGet || r.Method == http.MethodHead
 			checkBody := !reads && !strings.HasPrefix(rt.Path, "/agent/") && r.ContentLength != 0
 			if checkBody {
-				if r.ContentLength > maxBody {
+				if r.ContentLength > limit {
 					httpx.WriteProblem(w, r, httpx.Problem{Status: http.StatusRequestEntityTooLarge, Code: "payload_too_large"})
 					return
 				}
@@ -113,7 +118,7 @@ func mux(c Config, table []Route, pending []string, handlers ...map[string]http.
 				return
 			}
 			if checkBody {
-				if !buffer(w, r) {
+				if !buffer(w, r, limit) {
 					return
 				}
 				if r, _, refused = c.Authorize(w, r, rt); refused != nil {
@@ -182,8 +187,8 @@ func mux(c Config, table []Route, pending []string, handlers ...map[string]http.
 	})
 }
 
-func buffer(w http.ResponseWriter, r *http.Request) bool {
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+func buffer(w http.ResponseWriter, r *http.Request, limit int64) bool {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	var tooLarge *http.MaxBytesError
 	switch {
 	case errors.As(err, &tooLarge):

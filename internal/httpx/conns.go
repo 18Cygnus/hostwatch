@@ -12,14 +12,13 @@ import (
 
 const (
 	connsPerAddress = 256
-	connsAtMost     = 4096
-	filesKept       = 256
+	connsAtMost     = 1024
 )
 
 func LimitConns(s *http.Server, files uint64, trusted []netip.Prefix, c clock.Clock, log *slog.Logger) {
-	total := int(min(files-min(max(files/4, filesKept), files/2), connsAtMost))
+	total := int(min(files-files/4, connsAtMost))
 	var mu sync.Mutex
-	var refused clock.Tally
+	var full, crowded clock.Tally
 	open, from := map[net.Conn]string{}, map[string]int{}
 	s.ConnState = func(conn net.Conn, state http.ConnState) {
 		mu.Lock()
@@ -27,7 +26,7 @@ func LimitConns(s *http.Server, files uint64, trusted []netip.Prefix, c clock.Cl
 		switch state {
 		case http.StateNew:
 			ip, _ := parseAddr(conn.RemoteAddr().String())
-			key, why := "", ""
+			key, why, refused := "", "", &full
 			if !contains(trusted, ip) {
 				key = addressKey(ip)
 			}
@@ -35,7 +34,7 @@ func LimitConns(s *http.Server, files uint64, trusted []netip.Prefix, c clock.Cl
 			case len(open) >= total:
 				why = "connections refused, the hub has as many open as it takes"
 			case key != "" && from[key] >= connsPerAddress:
-				why = "connections refused, too many are open from one address; a reverse proxy belongs in trusted_proxies"
+				why, refused = "connections refused, too many are open from one address; a reverse proxy belongs in trusted_proxies", &crowded
 			default:
 				open[conn] = key
 				from[key]++
@@ -45,7 +44,7 @@ func LimitConns(s *http.Server, files uint64, trusted []netip.Prefix, c clock.Cl
 			if n := refused.Add(c.Now(), 1); n > 0 {
 				log.Warn(why, "peer", ip, "refused", n, "open", len(open))
 			}
-		case http.StateClosed, http.StateHijacked:
+		case http.StateClosed:
 			if key, admitted := open[conn]; admitted {
 				delete(open, conn)
 				if from[key]--; from[key] == 0 {

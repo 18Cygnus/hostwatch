@@ -97,6 +97,7 @@ func TestNFR_23_R2A_2_ATrustedProxyHasNoLimitOfItsOwn(t *testing.T) {
 			t.Errorf("%s: %d of 300 admitted", address, n)
 		}
 	}
+	open, _, _, _ = limited(1<<20, "172.30.0.0/24")
 	if n := admitted(open, one("172.30.1.5"), 300); n != 256 {
 		t.Errorf("an address beside the trusted range: %d admitted", n)
 	}
@@ -104,7 +105,7 @@ func TestNFR_23_R2A_2_ATrustedProxyHasNoLimitOfItsOwn(t *testing.T) {
 
 func TestNFR_23_R2A_3_TheTotalStaysBelowTheFileLimit(t *testing.T) {
 	spread := func(i int) string { return fmt.Sprintf("10.%d.%d.1", i>>8, i&255) }
-	for files, want := range map[uint64]int{64: 32, 512: 256, 1024: 768, 4096: 3072, 5461: 4096, 1 << 20: 4096, math.MaxUint64: 4096} {
+	for files, want := range map[uint64]int{64: 48, 512: 384, 1024: 768, 4096: 1024, 1 << 20: 1024, math.MaxUint64: 1024} {
 		for name, trusted := range map[string][]string{"from many addresses": nil, "through a proxy": {"10.0.0.0/8"}} {
 			address := spread
 			if trusted != nil {
@@ -142,9 +143,30 @@ func TestNFR_23_R2A_4_RefusalsAreLoggedOnceAMinute(t *testing.T) {
 		t.Fatalf("log %q", got)
 	}
 
+	var closing func(*peer)
+	open, closing, c, logs = limited(1024)
+	admitted(open, one("192.0.2.1"), 256)
+	for range 3 {
+		open("192.0.2.1")
+		held := []*peer{}
+		for i := range 513 {
+			held = append(held, open(fmt.Sprintf("10.0.%d.%d", i>>8, i&255)))
+		}
+		if !held[512].closed {
+			t.Fatal("the hub is not full")
+		}
+		for _, p := range held {
+			closing(p)
+		}
+		c.Advance(time.Minute)
+	}
+	if got := logs.String(); strings.Count(got, "from one address") != 3 || strings.Count(got, "as many open as it takes") != 3 {
+		t.Fatalf("one reason hides the other: %q", got)
+	}
+
 	open, _, _, logs = limited(64)
-	admitted(open, func(i int) string { return fmt.Sprintf("192.0.2.%d", i) }, 33)
-	if got := logs.String(); !strings.Contains(got, "as many open as it takes") || strings.Contains(got, "trusted_proxies") || !strings.Contains(got, "peer=192.0.2.32 refused=1 open=32") {
+	admitted(open, func(i int) string { return fmt.Sprintf("192.0.2.%d", i) }, 49)
+	if got := logs.String(); !strings.Contains(got, "as many open as it takes") || strings.Contains(got, "trusted_proxies") || !strings.Contains(got, "peer=192.0.2.48 refused=1 open=48") {
 		t.Fatalf("log %q", got)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -219,12 +220,52 @@ func TestH1_09_BodyReachesTheHandler(t *testing.T) {
 	handlers := allHandlers(testRoutes, okHandler)
 	handlers["openWrite"] = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.Copy(w, r.Body) })
 	s := app(t, Config{}, handlers)
-	exact := strings.Repeat("a", 256<<10)
+	exact := strings.Repeat("a", 16<<10)
 	if got := call(t, s, "POST", "/api/v1/open", "application/json; charset=utf-8", strings.NewReader(exact)); got.status != 200 || got.body != exact {
 		t.Fatalf("status %d, %d bytes", got.status, len(got.body))
 	}
 	if got := call(t, s, "POST", "/api/v1/open", "", nil); got.status != 200 {
 		t.Fatalf("POST without a body: %+v", got)
+	}
+}
+
+func TestNFR_23_R2A_13_ABodyWithoutASignInIsAtMost16KiB(t *testing.T) {
+	echo := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.Copy(w, r.Body) })
+	anyone := func(_ http.ResponseWriter, r *http.Request, _ Route) (*http.Request, string, *httpx.Problem) {
+		return r, "", nil
+	}
+	var public []string
+	for _, rt := range routes {
+		if rt.Method == http.MethodGet || strings.HasPrefix(rt.Path, "/agent/") {
+			continue
+		}
+		limit := 256 << 10
+		if rt.MinRole == "public" {
+			limit, public = 16<<10, append(public, rt.OperationID)
+		}
+		h := mux(Config{Clock: testkit.NewClock(), Authorize: anyone}, []Route{rt}, nil, map[string]http.Handler{rt.OperationID: echo})
+		for _, size := range []int{limit, limit + 1} {
+			for _, declared := range []bool{true, false} {
+				r := httptest.NewRequest(rt.Method, regexp.MustCompile(`\{\w+\}`).ReplaceAllString(rt.Path, "x"), strings.NewReader(strings.Repeat("a", size)))
+				r.Header.Set("Content-Type", "application/json")
+				if !declared {
+					r.ContentLength = -1
+				}
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, r)
+				refused := w.Code == 413 && strings.Contains(w.Body.String(), `"code":"payload_too_large"`)
+				if size > limit && declared && w.Header().Get("RateLimit-Limit") != "" {
+					t.Errorf("%s: a body declared too long is refused only after the rate limit and the sign-in", rt.OperationID)
+				}
+				if taken := w.Code == 200 && w.Body.Len() == size; taken != (size == limit) || refused != (size > limit) {
+					t.Errorf("%s with %d bytes, length declared %t: %d, %d bytes back", rt.OperationID, size, declared, w.Code, w.Body.Len())
+				}
+			}
+		}
+	}
+	slices.Sort(public)
+	if want := []string{"acceptInvite", "bootstrapHub", "getRecoveryKey", "login", "previewInvite"}; !slices.Equal(public, want) {
+		t.Errorf("routes with a body and no sign-in: %v, want %v", public, want)
 	}
 }
 
