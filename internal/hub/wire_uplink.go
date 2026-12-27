@@ -68,7 +68,7 @@ func witnesses(db *sqlitex.DB, key secrets.Key) func(context.Context) ([]uplink.
 		}
 		for _, c := range channels {
 			config, readable := notify.Open(key, c.ID, c.Type, c.ConfigEnc)
-			if !c.Enabled || !readable || c.LastSuccessAt == 0 && (c.LastTestOK == nil || !*c.LastTestOK) {
+			if !c.Enabled || !readable || (c.LastSuccessAt == 0 || c.LastSuccessAt < c.UpdatedAt) && (c.LastTestOK == nil || !*c.LastTestOK) {
 				continue
 			}
 			_, to := config.Destination()

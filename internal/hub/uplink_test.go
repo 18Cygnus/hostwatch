@@ -850,3 +850,50 @@ func TestFR_CHECK_12_ARY110_R6_AnAlertClosedByHandAsksNobody(t *testing.T) {
 		})
 	})
 }
+
+func TestFR_HUB_05_ARY110_C11_R7_OnlyAnAddressThatHasAnsweredIsAWitness(t *testing.T) {
+	c := oneServer("http://ntfy.example.com")
+	settledHouse(t, c, func(h *house) {
+		hosts := func() (out []string) {
+			list, err := witnesses(h.db, h.key)(h.t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, w := range list {
+				out = append(out, w.Host)
+			}
+			slices.Sort(out)
+			return out
+		}
+		all := []string{"beat.example.com", "ntfy.example.com", "vps.example.net"}
+		if got := hosts(); !slices.Equal(got, all) {
+			t.Fatalf("witnesses %q", got)
+		}
+		h.config("UPDATE notification_channels SET last_test_ok = NULL, updated_at = last_success_at + 60")
+		if got := hosts(); slices.Contains(got, "ntfy.example.com") {
+			t.Error("a channel that never answered at its new address")
+		}
+		h.config("UPDATE notification_channels SET last_test_ok = 1")
+		if got := hosts(); !slices.Contains(got, "ntfy.example.com") {
+			t.Error("the test reached it")
+		}
+		h.config("UPDATE notification_channels SET last_test_ok = NULL, last_success_at = NULL")
+		h.halt()
+		h.metricExec("DELETE FROM metrics_meta WHERE key = 'heartbeat.last_ok'")
+		h.metricExec("UPDATE check_state SET last_ok_at = NULL")
+		if got := hosts(); len(got) != 0 {
+			t.Errorf("nothing has answered, yet %q", got)
+		}
+		h.start()
+	})
+}
+
+func (h *house) metricExec(query string) {
+	h.t.Helper()
+	if err := h.db.Metrics.Writer.Do(h.t.Context(), func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec(query)
+		return err
+	}); err != nil {
+		h.t.Fatal(err)
+	}
+}
