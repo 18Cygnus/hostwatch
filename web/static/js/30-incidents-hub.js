@@ -195,23 +195,29 @@ function switching(){
   if (INB.shows !== want){ INB.shows = want; INB.since = Date.now(); setTimeout(render, SKELETON_MS); }
   return !STORE.state.screen?.error && Date.now() - INB.since < SKELETON_MS;
 }
-function hubStoryHTML(waits, none){
+function noneSaid(total){
+  if (INB.q) return 'No incident title matches.';
+  if (total !== 0) return 'Nothing here. Pick another tab to see the rest.';
+  if (S.scope !== 'All') return `No incidents in ${scopeName(S.scope)}. Choose All hosts to see the rest.`;
+  return HOSTS.length ? 'No incidents yet. One appears here when an alert rule fires.' : 'No incidents yet. Add a server in Overview, so there is something to watch.';
+}
+function hubStoryHTML(waits, none, total){
   const error = STORE.state.screen?.error, detail = HUB_INC?.detail;
   const waiting = () => error ? html`<p class="mu u-none">${error.message} Trying again.</p>` : html`<div class="doc sk-page" role="progressbar" aria-busy="true" aria-label="Loading">${incBars([12, 18], [24, 52], [14, 86], [14, 70], [160, 100])}</div>`;
   const old = () => waits && detail?.incident && !isMobile() ? detailHTML(detail) : waiting();
   if (!S.inc){
     if (HUB_INC?.list.base !== listBase() && !none) return old();
     const reporting = HOSTS.filter(h => inScope(h) && !h.noData).length;
-    return emptyHTML(INB.q ? 'No incident title matches' : 'Nothing here right now', `${reporting} ${reporting === 1 ? 'host is' : 'hosts are'} reporting. Pick another tab to see the rest.`);
+    return emptyHTML(INB.q ? 'No incident title matches' : 'Nothing here right now', `${reporting} ${reporting === 1 ? 'host is' : 'hosts are'} reporting. ${total === 0 ? 'An incident appears here when an alert rule fires.' : 'Pick another tab to see the rest.'}`);
   }
   if (detail?.id !== S.inc) return old();
   if (detail.gone) return emptyHTML('This incident is not here', 'Resolved incidents are removed after a while. The link may also be wrong.', html`<p><button class="chart-act btn" data-act="mincback">Show incidents</button></p>`);
   return html`${mIncOpen ? staleHTML() : ''}${detailHTML(detail)}`;
 }
-function hubInboxHTML(waits, none){
+function hubInboxHTML(waits, none, total){
   const list = none ? {items: []} : listOf(HUB_INC?.list);
   if (!list || !none && !waits && list.base !== listBase()) return html`<div class="sk-page" role="progressbar" aria-busy="true" aria-label="Loading">${Array.from({length: 3}, () => html`<div class="sk-li">${incBars([13, 62], [10, 40])}</div>`)}</div>`;
-  if (!list.items.length) return html`<div class="none">${INB.q ? 'No incident title matches.' : 'Nothing here.'}</div>`;
+  if (!list.items.length) return html`<div class="none">${noneSaid(total)}</div>`;
   return [list.items.map(incidentRow).map(i => inboxRowHTML(i, [i.subject, i.city].filter(Boolean).join(' · '))),
     list.more ? html`<button class="ghost btn inc-more" data-act="incmore">Show older</button>` : ''];
 }
@@ -220,13 +226,13 @@ function hubIncidentsHTML(){
   const want = mIncOpen || !isMobile() ? LAST.incidents : '#/incidents';
   if (location.hash === INB.hash && want !== INB.hash) history.replaceState(null, '', INB.hash = want);
   const list = listOf(HUB_INC?.list), group = groupIdOf(S.scope), counts = list?.base.split('|')[1] === group ? list.counts : null;
-  const searchable = INB.q || INB.typed || counts?.[S.tab] > INC_PAGE;
+  const searchable = INB.q || INB.typed || counts?.[S.tab] > INC_PAGE, total = counts && counts.open + counts.ack + counts.resolved;
   const waits = switching(), away = list?.base !== listBase(), none = away && !INB.q && counts?.[S.tab] === 0, held = waits && !none ? html`inert` : '';
   return html`<div class="split2${mIncOpen ? ' m-story' : ''}"><div class="ilist" data-of="${listBase()}">${healthHTML()}${mutesLineHTML()}
     ${incTabsHTML(status => counts?.[status] ?? '')}
     ${searchable ? html`<label class="search inc-search">${I.search}<input id="iq" type="search" placeholder="Search incident titles" value="${INB.typed}" autocomplete="off" aria-label="Search incident titles"></label>` : ''}
-    ${mIncOpen ? '' : staleHTML()}<div class="inbox" ${away ? held : ''}>${hubInboxHTML(waits, none)}</div>
-  </div><div class="story" data-of="${S.inc ?? ''}" ${HUB_INC?.detail?.id === S.inc ? '' : held}>${hubStoryHTML(waits, none)}</div></div>`;
+    ${mIncOpen ? '' : staleHTML()}<div class="inbox" ${away ? held : ''}>${hubInboxHTML(waits, none, total)}</div>
+  </div><div class="story" data-of="${S.inc ?? ''}" ${HUB_INC?.detail?.id === S.inc ? '' : held}>${hubStoryHTML(waits, none, total)}</div></div>`;
 }
 
 function keepIncident(incident){

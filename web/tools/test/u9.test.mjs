@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { release, until } from './harness.mjs';
-import { at, fakeHub, host, rule } from './fakehub.mjs';
+import { at, check, fakeHub, host, rule } from './fakehub.mjs';
+import { incident, withIncidents } from './fakeincidents.mjs';
 
 async function open(t, { rules = [], silences = [], setup, ...more } = {}, hash = '#/overview') {
   const hub = fakeHub(more);
@@ -308,4 +309,85 @@ test('FR_UI_09 U9_B16 a column that does not sort is not offered as a button', a
 test('FR_UI_04 U9_B18 the wait for a slow hub does not say it cannot be reached', async (t) => {
   const a = await open(t);
   assert.equal(a.text('.hub-wait'), 'Waiting for the hub…');
+});
+
+const stops = (a, list) => a.all(`${list} button`).filter((b) => b.tabIndex >= 0).map((b) => b.id || b.dataset.arg);
+
+test('FR_UI_09 U9_B6 the list of rules is one Tab stop, with arrows inside it', async (t) => {
+  const a = await open(t, { rules: [...rules(), rule('three', { name: 'Three', urgency: 'wake' })] }, '#/alerts');
+  await until(() => a.$('.arow button.a-nm'), 'the rules');
+  assert.deepEqual(stops(a, '.arow'), ['an-rul_one']);
+  a.$('#an-rul_one').focus();
+  a.key('ArrowRight');
+  assert.equal(a.app.document.activeElement, a.$('.arow[data-arg=rul_one] .a-sw'));
+  a.key('ArrowLeft');
+  assert.equal(a.app.document.activeElement, a.$('#an-rul_one'));
+  a.key('ArrowDown');
+  await until(() => a.app.document.activeElement === a.$('#an-rul_two'), 'the next rule');
+  assert.deepEqual(stops(a, '.arow'), ['an-rul_two']);
+  a.$('.arow[data-arg=rul_three] .a-sw').click();
+  await until(() => a.text('.arow[data-arg=rul_three] .a-last') === 'Off', 'off');
+  assert.deepEqual(stops(a, '.arow'), ['an-rul_two']);
+});
+
+test('FR_UI_09 U9_B6 the incident inbox is one Tab stop, with arrows inside it', async (t) => {
+  const a = await open(t, { setup: (hub) => withIncidents(hub, [incident('a', { opened_at: at(-60000) }), incident('b', { opened_at: at(-120000) }), incident('c', { opened_at: at(-180000) })]) }, '#/incidents');
+  await until(() => a.all('.inbox .inc').length === 3 && a.$('.inbox .inc[aria-current=true]'), 'the inbox');
+  assert.deepEqual(stops(a, '.inbox'), ['inc_a']);
+  a.$('.inbox .inc').focus();
+  a.key('ArrowDown');
+  await until(() => a.app.document.activeElement === a.$('.inc[data-arg=inc_b]'), 'the next incident');
+  assert.deepEqual(stops(a, '.inbox'), ['inc_b']);
+});
+
+const inbox = async (t, list, more = {}) => {
+  const a = await open(t, { ...more, setup: (hub) => withIncidents(hub, list) }, '#/incidents');
+  await until(() => a.$('.inbox .none'), 'the empty list');
+  return a;
+};
+
+test('FR_UI_04 U9_B9 an empty inbox says in the list what happens next', async (t) => {
+  const fresh = await inbox(t, []);
+  assert.equal(fresh.text('.inbox'), 'No incidents yet. One appears here when an alert rule fires.');
+  assert.doesNotMatch(fresh.text('.story'), /Pick another tab/);
+  const bare = await inbox(t, [], { hosts: [] });
+  assert.equal(bare.text('.inbox'), 'No incidents yet. Add a server in Overview, so there is something to watch.');
+  const acked = await inbox(t, [incident('a', { status: 'ack', acked_at: at() })]);
+  assert.equal(acked.text('.inbox'), 'Nothing here. Pick another tab to see the rest.');
+});
+
+test('FR_UI_04 U9_B9 an inbox empty because of the scope says so', async (t) => {
+  const a = await open(t, { hosts: [host('web-1'), host('edge-1', { group: { id: 'grp_2', name: 'Edge' } })], setup: (hub) => { hub.groups.push({ id: 'grp_2', name: 'Edge', is_system: false }); withIncidents(hub, [incident('a')]); } });
+  a.app.run("ACT.scope('Edge')");
+  await a.app.go('#/incidents');
+  await until(() => a.$('.inbox .none'), 'the empty list');
+  assert.equal(a.text('.inbox'), 'No incidents in Edge. Choose All hosts to see the rest.');
+});
+
+test('FR_UI_04 U9_B9 a hub without rules and a filter that matches none are told apart', async (t) => {
+  const none = await open(t, {}, '#/alerts');
+  await until(() => none.$('.alist'), 'the list');
+  assert.match(none.text('.alist .u-none'), /^No rules yet\. New rule watches a disk, a server or a check\.$/);
+  const viewer = await open(t, { role: 'viewer' }, '#/alerts');
+  await until(() => viewer.$('.alist'), 'the list');
+  assert.equal(viewer.text('.alist .u-none'), 'No rules yet. An admin can add one.');
+  const some = await open(t, { rules: rules() }, '#/alerts');
+  await until(() => some.$('.arow'), 'the rules');
+  some.$('[data-act=afilter][data-arg=off]').click();
+  await until(() => some.$('.alist .u-none'), 'the empty filter');
+  assert.equal(some.text('.alist .u-none'), 'No rules match. Choose All to see every rule.');
+});
+
+test('FR_UI_04 U9_B9 a hub without checks and a filter that matches none are told apart', async (t) => {
+  const none = await open(t, {}, '#/uptime');
+  await until(() => none.$('.ulist .u-none'), 'the list');
+  assert.equal(none.text('.ulist .u-none'), 'No checks yet. New check asks a website, a port or a server from the hub.');
+  const viewer = await open(t, { role: 'viewer' }, '#/uptime');
+  await until(() => viewer.$('.ulist .u-none'), 'the list');
+  assert.equal(viewer.text('.ulist .u-none'), 'No checks yet. An admin can add one.');
+  const some = await open(t, { setup: (hub) => { hub.checks = [check('api')]; } }, '#/uptime');
+  await until(() => some.$('.urow'), 'the check');
+  some.$('[data-act=utab][data-arg=paused]').click();
+  await until(() => some.$('.ulist .u-none'), 'the empty tab');
+  assert.equal(some.text('.ulist .u-none'), 'No checks match. Choose All to see every check.');
 });

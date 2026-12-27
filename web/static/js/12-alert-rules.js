@@ -314,7 +314,7 @@ function renderAlerts(){
       <div class="ulist alist">
         <div class="utools"><div class="chips" id="achips">${[['all', 'All'], ['firing', 'Firing'], ...(PENDING.has('mute') ? [] : [['muted', 'Muted']]), ['off', 'Off']].map(([k, t]) => html`<button class="chip btn" data-act="afilter" data-arg="${k}" aria-pressed="${AL.filter === k}">${t}<span class="c num">${counts[k]}</span></button>`)}</div></div>
         <div class="ahead"><span>Rule</span><span>Scope</span><span class="a-7h">Last 7 days</span><span>Last fired</span><span></span></div>
-        ${list.length ? groups : html`<p class="mu u-none">No rules match.</p>`}
+        ${list.length ? groups : html`<p class="mu u-none">${RULES.length ? 'No rules match. Choose All to see every rule.' : CAN_WRITE ? 'No rules yet. New rule watches a disk, a server or a check.' : 'No rules yet. An admin can add one.'}</p>`}
         ${CAN_WRITE && (off.length || AL.filter === 'all' && !PENDING.has('logrule')) ? html`<div class="apre"><span class="apre-h">Suggested, off</span>${off.map(p => html`<div class="apc"><span><b>${p.name}</b><span class="mu">${p.sub}</span></span><button class="ghost btn" data-act="apreset" data-arg="${p.id}">Turn on</button></div>`)}${PENDING.has('logrule') ? '' : html`<div class="apc soon"><span><b>From a log line</b><span class="mu">Pick or paste a line; it becomes a rule</span></span><button class="ghost btn" data-act="alogpick">Pick a line</button></div>`}</div>` : ''}
         ${aSavedHTML()}
       </div>
@@ -361,6 +361,7 @@ function paintRule(r){
     row.classList.toggle('off', st === 'off');
     const named = document.activeElement === row.querySelector('.a-nm');
     setHTML(row.querySelector('.a-name'), aNameHTML(r, st));   // icon, name and the Flapping badge together; the row itself stays, so :hover holds (C21)
+    syncRove(row.parentElement.parentElement);
     if (named) row.querySelector('.a-nm').focus({preventScroll: true});
     const lt = row.querySelector('.a-last'); if (lt){ lt.textContent = lastText(r, st); lt.classList.toggle('hot', st === 'firing'); }
     const s7 = row.querySelector('.a7'); if (s7) s7.classList.toggle('q', st === 'muted' || st === 'off');

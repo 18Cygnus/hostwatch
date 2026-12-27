@@ -143,24 +143,25 @@ function render(){
   watchRows(v); syncRove(v); syncReadOnly(); placeBanner(); placeToasts();
   AL.menu &&= !!v.querySelector('.amute-wrap');
 }
-/* One Tab stop per long list (c9): the host table, the host list and the log stream. Tab lands on one row (the open
-   host, else the one you were last on, else the first visible); arrows, Home and End move inside; in a log line,
-   Right and Left reach its host and source filters. */
-const ROVE = 'tr.row, .hlist .host, #lrows > .lrow';
+/* One Tab stop per long list (c9): the host table, the host list, the log stream, the incident inbox and the alert
+   rules. Tab lands on one row (the open one, else the one you were last on, else the first visible); arrows, Home and
+   End move inside; Right and Left reach the filters of a log line and the switch of a rule. */
+const ROVE = 'tr.row, .hlist .host, #lrows > .lrow, .inbox .inc, .alist .a-nm';
 function syncRove(root = document){
-  root.querySelectorAll('.grid tbody, .hlist, #lrows').forEach(list => {
+  root.querySelectorAll('.alist .a-sw').forEach(x => { x.tabIndex = -1; });
+  root.querySelectorAll('.grid tbody, .hlist, #lrows, .inbox, .alist').forEach(list => {
     const items = [...list.querySelectorAll(ROVE)], vis = items.filter(x => !x.hidden);
     const keep = vis.find(x => x === document.activeElement) || vis.find(x => x.getAttribute('aria-current') === 'true') || vis.find(x => x.tabIndex === 0) || vis[0];
     items.forEach(x => { x.tabIndex = x === keep ? 0 : -1; });
   });
 }
 document.addEventListener('keydown', e => {
-  const t = e.target, row = t.closest?.(ROVE); if (!row || e.altKey || e.ctrlKey || e.metaKey) return;
-  if (row.matches('.lrow') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')){
-    const stops = [row, ...row.querySelectorAll(':scope > button')], i = stops.indexOf(t), n = stops[i + (e.key === 'ArrowRight' ? 1 : -1)];
+  const t = e.target, wide = t.closest?.('#lrows > .lrow, .alist .arow'), row = t.closest?.(ROVE); if (!(row || wide) || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (wide && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')){
+    const stops = wide.matches('.arow') ? [...wide.querySelectorAll('.a-nm, .a-sw')] : [wide, ...wide.querySelectorAll(':scope > button')], i = stops.indexOf(t), n = stops[i + (e.key === 'ArrowRight' ? 1 : -1)];
     if (n){ e.preventDefault(); n.focus(); } return;
   }
-  if (row.matches('.hlist .host') || t !== row || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;   // the host list opens the next host itself (below)
+  if (!row || row.matches('.hlist .host, .inc, .a-nm') || t !== row || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;   // these lists open the next item themselves (below)
   const items = [...row.parentElement.querySelectorAll(ROVE)].filter(x => !x.hidden), i = items.indexOf(row);
   const n = items[e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : i + (e.key === 'ArrowDown' ? 1 : -1)];
   e.preventDefault(); e.stopImmediatePropagation();

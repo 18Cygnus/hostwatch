@@ -42,7 +42,7 @@ function cmdkScore(q, it){
   const at = toks.reduce((a, t) => { const i = title.indexOf(t); return a + (i < 0 ? title.length : i); }, 0) / toks.length;
   return total - title.length * 0.05 - at * 0.02;
 }
-const SETTINGS_WORDS = {account: 'profile password sessions api token', users: 'people invite role admin viewer', hub: 'public url time zone retention', appearance: 'colorway navigation'};
+const SETTINGS_WORDS = {account: 'profile password sessions api token', users: 'people invite role admin viewer', hosts: 'groups tags enroll', hub: 'public url time zone retention', appearance: 'colorway navigation'};
 function buildCmdkCatalog(){
   const items = [];
   INC.filter(i => i.status === 'open').forEach(i => items.push({need:'incidents', id:'inc:'+i.id, group:'Triage & Incidents', title:i.title, sub:`Open ${i.sev} incident · ${i.subject ?? i.host} · ${i.ago}`, tag:'Incident', icon:sevIcon(i), kw:`incident triage ack acknowledge resolve ${i.subject ?? i.host} ${i.sev}`, run:() => go('#/incidents/' + i.id)}));
