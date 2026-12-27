@@ -31,9 +31,13 @@ func TestFR_ALERT_05_ARY110_AHostIsNotAccusedWhileTheQuestionIsOpenAndCountsFrom
 		t.Fatalf("asked about %v", asked)
 	}
 	answering, back = true, w.clock.Elapsed()
+	asked = nil
 	w.wait(2 * time.Minute)
 	if got := w.incidents("host_offline", "vps"); len(got) != 0 {
 		t.Fatalf("silence before the return counted: %v", got)
+	}
+	if len(asked) != 0 {
+		t.Fatalf("asked %d times before the host could be accused", len(asked))
 	}
 	w.wait(2 * time.Minute)
 	if got := w.incidents("host_offline", "vps"); len(got) != 1 {

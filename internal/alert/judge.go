@@ -275,7 +275,10 @@ func (e *Engine) silentSince(p *pass, h *readmodel.EngineHost, since, limit time
 	if e.Silent == nil || err != nil || !netguard.Beyond(address) {
 		return since, false
 	}
-	back, wait := e.Silent(address, opening && p.now-since >= limit-2*tickEvery)
+	back, wait := e.Silent(address, false)
+	if opening && p.now-max(since, back) >= limit-2*tickEvery {
+		back, wait = e.Silent(address, true)
+	}
 	return max(since, back), wait
 }
 
