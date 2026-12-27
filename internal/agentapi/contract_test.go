@@ -1,7 +1,9 @@
 package agentapi_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"mime"
 	"net/http"
 	"strings"
 	"testing"
@@ -93,6 +95,17 @@ func TestContract_AgentResponsesMatchOpenAPI(t *testing.T) {
 		if !seen[want] {
 			t.Errorf("never answered %s", want)
 		}
+	}
+}
+
+func TestFR_HOST_03_InstallScriptAnswerMatchesOpenAPI(t *testing.T) {
+	h := newHub(t)
+	h.settings("public_url = 'https://hub.example.test'")
+	r := h.do("GET", "/install.sh", "", h.freshIP(), nil)
+	response := contract(t).Paths.Value("/install.sh").Get.Responses.Status(r.status)
+	mediaType, _, err := mime.ParseMediaType(r.header.Get("Content-Type"))
+	if err != nil || r.status != http.StatusOK || response.Value.Content[mediaType] == nil || !bytes.HasPrefix(r.raw, []byte("#!/bin/sh\n")) {
+		t.Fatal(r.status, r.header, err)
 	}
 }
 
