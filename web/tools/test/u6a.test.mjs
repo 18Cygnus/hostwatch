@@ -149,13 +149,13 @@ test('FR_NOTIF_01 ARY107 a message link pasted into Chat ID fills in the chat an
   const read = () => [a.$('#ch-chat_id').value, a.$('#ch-message_thread_id').value];
   for (const [pasted, chat, topic] of [
     ['https://t.me/c/1234567890/45/678', '-1001234567890', '45'],
-    [' t.me/c/1234567890/678 ', '-1001234567890', ''],
+    [' t.me/c/1234567890/678 ', '-1001234567890', '45'],
     ['https://t.me/c/22/1/678', '-1000000000022', ''],
     ['https://t.me/c/12345678901/45/678', '-1012345678901', '45'],
     ['https://t.me/c/1234567890/45/678?single', '-1001234567890', '45'],
     ['https://t.me/c/1234567890/678?single&thread=46', '-1001234567890', '46'],
     ['https://t.me/Home_Alerts/47/678', '@Home_Alerts', '47'],
-    ['https://t.me/home_alerts/678', '@home_alerts', ''],
+    ['https://t.me/home_alerts/678', '@home_alerts', '47'],
     ['https://t.me/c/1234567890/45/678', '-1001234567890', '45'],
     ['https://t.me/c/1234567890/678?comment=9', 'https://t.me/c/1234567890/678?comment=9', '45'],
     ['https://t.me/c/1234567890', 'https://t.me/c/1234567890', '45'],
@@ -639,7 +639,7 @@ test('FR_ALERT_01 U6a_7 every state is told in words, not only in colour', async
   const refs = [ref(ch)];
   const states = [
     ['firing', { channels: refs, status: status({ state: 'firing', firing: [{ subject_type: 'host', subject_name: 'db-1', since: at(-420_000), value: 90.04 }, { subject_type: 'host', subject_name: 'web-1', since: at(-60_000), value: 97 }], last_fired_at: at(-420_000), fired_slots_7d: [27] }) }, 'Firing · db-1 +1 · 7 min', /Firingdb-1 \(90\.04 %\), web-1 \(97 %\) · started 7 min ago/],
-    ['pending', { channels: refs, status: status({ state: 'pending' }) }, 'Pending', /Pending.*stays there for 2 min/],
+    ['pending', { channels: refs, status: status({ state: 'pending', pending: [{ subject_name: 'db-1', alerts_at: at(60_000) }] }) }, 'Pending', /Pendingdb-1 is over the line\. Alerts at \d\d:\d\d if it stays there\./],
     ['broken', { channels: refs, enabled: false, params: {}, status: status({ state: 'off', health: 'broken', health_message: 'invalid stored parameters' }) }, 'Broken', /Broken.*cannot be read/],
     ['gone', { channels: refs, enabled: false, scope: { type: 'host', id: 'hst_gone' }, status: status({ state: 'off', health: 'broken', health_message: 'scope host deleted' }) }, 'Broken', /Its host was deleted.*new scope/],
     ['nodata', { channels: refs, status: status({ health: 'no_data' }) }, 'No data', /No data.*reports what this rule watches/],
@@ -1527,4 +1527,81 @@ test('FR_ALERT_15 ARY108 a first question the hub refuses as one too many is not
   await until(() => calls(a.hub, PREVIEW).length === 1, 'the question');
   await pause(100);
   assert.equal(a.text('#aguard'), 'Checking what fires right now…');
+});
+
+test('FR_ALERT_05 K2_1 a rule that still judges a server keeps its state and names the silent ones', async (t) => {
+  const silent = (reason, ...names) => names.map((subject_name) => ({ subject_name, reason }));
+  const rules = [
+    disk({ id: 'rul_quiet', status: status({ no_data: silent('not_reporting', 'db-1') }) }),
+    disk({ id: 'rul_many', status: status({ no_data: silent('not_reporting', 'a', 'b', 'c', 'd', 'e') }) }),
+    disk({ id: 'rul_three', status: status({ no_data: silent('not_reporting', 'a', 'b', 'c') }) }),
+    disk({ id: 'rul_down', status: status({ no_data: [...silent('offline', 'db-1'), ...silent('not_reporting', 'web-2', 'web-3')] }) }),
+    disk({ id: 'rul_two', status: status({ no_data: silent('offline', 'db-1', 'db-2') }) }),
+    disk({ id: 'rul_fill', kind: 'disk_forecast', params: { fills_within_hours: 24, only_above_pct: 50 }, status: status({ no_data: silent('no_value', 'db-1') }) }),
+    disk({ id: 'rul_all', status: status({ health: 'no_data' }) }),
+  ];
+  const a = await open(t, { rules });
+  const kick = async (id) => {
+    await a.app.go(`#/alerts/${id}`);
+    await until(() => a.$(`#akick`), 'the rule');
+    return a.text('#akick');
+  };
+  assert.match(await kick('rul_quiet'), /^Quietnever firedNo data from db-1\.$/);
+  assert.match(await kick('rul_many'), /No data from a, b and 3 more\.$/);
+  assert.match(await kick('rul_three'), /No data from a, b and 1 more\.$/);
+  assert.match(await kick('rul_down'), /^Quietnever firedNo data from web-2 and web-3\. db-1 is offline and already has its own alert\.$/);
+  assert.match(await kick('rul_two'), /db-1 and db-2 are offline and already have their own alerts\.$/);
+  assert.match(await kick('rul_fill'), /Not enough history yet for db-1\.$/);
+  assert.match(await kick('rul_all'), /^No dataNothing in scope reports what this rule watches\.$/);
+});
+
+test('FR_ALERT_04 K2_2 a pending rule names who is over the line and the time the hub gave', async (t) => {
+  const waiting = (...rows) => status({ state: 'pending', pending: rows.map(([subject_name, alerts_at]) => ({ subject_name, alerts_at })) });
+  const when = '2026-12-27T13:41:30Z';
+  const rules = [
+    disk({ id: 'rul_one', status: waiting(['web-1', when]) }),
+    disk({ id: 'rul_many', status: waiting(['web-1', when], ['db-1', '2026-12-27T14:00:00Z'], ['db-2', null]) }),
+    disk({ id: 'rul_fill', kind: 'disk_forecast', params: { fills_within_hours: 24, only_above_pct: 50 }, status: waiting(['web-1 /data', when]) }),
+    disk({ id: 'rul_check', kind: 'check_failing', params: { fail_count: 3, recover_count: 2 }, status: waiting(['shop', when]) }),
+    disk({ id: 'rul_waits', kind: 'check_failing', params: { fail_count: 3, recover_count: 2 }, status: waiting(['shop', null]) }),
+    disk({ id: 'rul_cert', kind: 'cert_expiry', params: { days_below: 14 }, status: waiting(['shop', when]) }),
+    disk({ id: 'rul_older', status: status({ state: 'pending' }) }),
+  ];
+  const a = await open(t, { rules, settings: { timezone: 'Asia/Jakarta' } });
+  const said = async (id) => {
+    await a.app.go(`#/alerts/${id}`);
+    await until(() => a.$('#akick'), 'the rule');
+    return a.text('#akick').replace(/^Pending/, '');
+  };
+  assert.equal(await said('rul_one'), 'web-1 is over the line. Alerts at 20:41 if it stays there.');
+  assert.equal(await said('rul_many'), 'web-1 and 2 more are over the line. Alerts for web-1 at 20:41 if it stays there.');
+  assert.equal(await said('rul_fill'), 'web-1 /data is filling up. Alerts at 20:41 if it stays that way.');
+  assert.equal(await said('rul_check'), 'shop is failing. Alerts at 20:41 if it keeps failing.');
+  assert.equal(await said('rul_waits'), 'shop is failing. It alerts when the server reports again, if it keeps failing.');
+  assert.equal(await said('rul_older'), 'Over the line. It alerts if it stays there.');
+  assert.equal(await said('rul_cert'), 'shop has a certificate about to expire. Alerts at 20:41 if it is not renewed.');
+});
+
+test('FR_NOTIF_01 K2_3 a link that names no topic, or no message, is said and never empties the topic', async (t) => {
+  const a = await open(t);
+  await a.channelsTab();
+  await a.press('[data-act=newchan]');
+  await until(() => a.$('#ch-save'), 'the form');
+  a.pick('#ch-type', 'telegram');
+  const said = () => a.$('#ch-link').hidden ? '' : a.text('#ch-link');
+  const paste = (value) => { a.type('#ch-chat_id', value); return [a.$('#ch-chat_id').value, a.$('#ch-message_thread_id').value]; };
+  assert.deepEqual(paste('https://t.me/c/1234567890/45'), ['-1001234567890', '']);
+  assert.match(said(), /names no topic.*If 45 is a topic and not a message, type it there/);
+  a.$('#ch-chat_id').dispatchEvent(new a.app.window.Event('change', { bubbles: true }));
+  assert.match(said(), /If 45 is a topic/);
+  a.type('#ch-message_thread_id', '45');
+  assert.equal(said(), '');
+  assert.deepEqual(paste('https://t.me/c/1234567890/45/678'), ['-1001234567890', '45']);
+  assert.equal(said(), '');
+  for (const pasted of ['https://t.me/+AbCdEf12345', 'https://t.me/c/1234567890', 't.me/home_alerts', 'https://t.me/c/1234567890/678?comment=9']) {
+    assert.deepEqual(paste(pasted), [pasted, '45']);
+    assert.match(said(), /not the link of a message/, pasted);
+  }
+  paste('@alerts');
+  assert.equal(said(), '');
 });

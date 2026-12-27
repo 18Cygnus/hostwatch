@@ -92,13 +92,7 @@ func (v rules) views(ctx context.Context, tx *sqlitex.Tx, id string, now time.Ti
 		} else {
 			status.Health, status.HealthMessage = "broken", optional("invalid stored parameters")
 		}
-		pending, noData := v.engine.Condition(r.ID)
-		if pending && status.State == "ok" {
-			status.State = "pending"
-		}
-		if noData && status.Health == "ok" {
-			status.Health = "no_data"
-		}
+		v.engine.Describe(r.ID, status)
 		out[i] = ruleView{ID: r.ID, IsSystem: r.System, Safety: r.Safety, ruleSettings: ruleSettings{
 			Name: r.Name, Kind: r.Kind, PresetKey: optional(r.PresetKey), Urgency: r.Urgency, Enabled: r.Enabled,
 			Scope: ruleScope{r.ScopeType, optional(r.ScopeID)}, Params: params, ForSeconds: r.ForSeconds,

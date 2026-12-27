@@ -7,7 +7,8 @@ const CHANNEL_KINDS = {
   json: {name: 'Webhook (JSON)', call: 'Webhook', type: 'webhook', fields: [['url', 'URL', 'https://example.com/hook'], ['header_name', 'Header name (optional)', 'Authorization'], ['header_value', 'Header value (optional)', 'Bearer …']]},
 };
 const SHOWN_FIELDS = ['base_url', 'chat_id', 'message_thread_id', 'header_name'];
-const MESSAGE_LINK = /^(?:https?:\/\/)?t\.me\/(?:c\/(\d{1,12})|([a-z]\w{3,31}))\/(?:(\d+)\/)?\d+(?:\?(.*))?$/i;
+const TELEGRAM_LINK = /^(?:https?:\/\/)?t\.me\//i;
+const MESSAGE_LINK = /^(?:https?:\/\/)?t\.me\/(?:c\/(\d{1,12})|([a-z]\w{3,31}))\/(?:(\d+)\/)?(\d+)(?:\?(.*))?$/i;
 const HIDDEN_INPUTS = ['access_token', 'bot_token', 'header_value'];
 const REMOVABLE = ['access_token', 'header_name', 'header_value'];
 const METRICS = {cpu: 'CPU usage %', disk: 'Disk used %', mem_available: 'Available memory %'};
@@ -136,8 +137,32 @@ const BROKEN_WHY = {
   'scope group deleted': 'Its group was deleted. Edit the rule to pick a new scope.',
   'scope check deleted': 'Its check was deleted. Edit the rule to pick a new scope.',
 };
+const namesText = names => names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(' and ');
+const NO_VALUE = {disk_forecast: 'Not enough history yet for', check_failing: 'No result yet from', cert_expiry: 'No certificate read yet for'};
+function silentText({kind, status}){
+  const by = reason => (status.no_data ?? []).filter(s => s.reason === reason).map(s => s.subject_name);
+  const quiet = by('not_reporting'), offline = by('offline'), empty = by('no_value');
+  return [
+    quiet.length && `No data from ${namesText(quiet)}.`,
+    offline.length && `${namesText(offline)} ${offline.length === 1 ? 'is offline and already has its own alert' : 'are offline and already have their own alerts'}.`,
+    empty.length && `${NO_VALUE[kind] ?? 'No reading for this rule from'} ${namesText(empty)}.`,
+  ].filter(Boolean).join(' ');
+}
+const OVER = {disk_forecast: ['is filling up', 'are filling up', 'it stays that way'], check_failing: ['is failing', 'are failing', 'it keeps failing'], cert_expiry: ['has a certificate about to expire', 'have certificates about to expire', 'it is not renewed']};
+function pendingText({kind, status}){
+  const [first, ...more] = status.pending ?? [];
+  if (!first) return 'Over the line. It alerts if it stays there.';
+  const [is, are, stays] = OVER[kind] ?? ['is over the line', 'are over the line', 'it stays there'];
+  const who = more.length ? `${first.subject_name} and ${more.length} more ${are}` : `${first.subject_name} ${is}`;
+  const whom = more.length ? ` for ${first.subject_name}` : '';
+  return first.alerts_at ? `${who}. Alerts${whom} at ${clockText(Date.parse(first.alerts_at), hubZone()).slice(0, 5)} if ${stays}.` : `${who}. It alerts when the server reports again, if ${stays}.`;
+}
 function hubKickHTML(r){
-  const st = ruleState(r), {status, urgency, kind, for_seconds} = r.api;
+  const silent = silentText(r.api);
+  return html`${hubStateHTML(r)}${silent ? html`<span>${silent}</span>` : ''}`;
+}
+function hubStateHTML(r){
+  const st = ruleState(r), {status, urgency} = r.api;
   if (st === 'muted') return html`<span class="sevline ack">${ruleIcon(r, st)}${lastText(r, st)}</span><span>${causeText(r.muted.main)}.${r.subjects.length ? ` Still firing: ${r.subjects.join(', ')}.` : ''} ${r.noChannel ? `${r.noChannel}, so nothing is sent either way.` : ringText(r.urg, r.muted.until)}</span>`;
   if (st === 'firing') return html`<span class="sevline ${urgency === 'wake' ? 'crit' : urgency === 'today' ? 'warn' : 'ack'}">${ruleIcon(r, st)}Firing</span><span>${r.subjects.join(', ')} · started ${agoOf(status.firing[0]?.since ?? status.last_fired_at)}</span>${status.firing.map(f => {
     const incident = STORE.state.incidents?.items.find(i => i.id === f.incident_id), held = heldFor(incident ? incidentTarget(incident) : {...hostTarget(f.subject_id), rule: r.id});
@@ -146,7 +171,7 @@ function hubKickHTML(r){
   if (status.health === 'broken') return html`<span class="sevline warn">${ruleIcon(r, st)}Broken</span><span>${BROKEN_WHY[status.health_message] ?? 'Its saved settings cannot be read. Edit the rule to set them again.'}</span>`;
   if (st === 'off') return html`<span class="u-okline">Off</span><span>not checked</span>`;
   if (status.health === 'no_data') return html`<span class="sevline ack">${ruleIcon(r, st)}No data</span><span>Nothing in scope reports what this rule watches.</span>`;
-  if (st === 'pending') return html`<span class="sevline warn">${ruleIcon(r, st)}Pending</span><span>Over the line. It alerts if it stays there${for_seconds && kind === 'metric_threshold' ? ` for ${minutesOf(for_seconds)} min` : ''}.</span>`;
+  if (st === 'pending') return html`<span class="sevline warn">${ruleIcon(r, st)}Pending</span><span>${pendingText(r.api)}</span>`;
   return html`<span class="u-okline">Quiet</span><span>${status.last_fired_at ? `last fired ${r.last}` : 'never fired'}</span>`;
 }
 function hubHistoryHTML(r){
@@ -360,15 +385,19 @@ function openHubChannel(id, back = closeModal){
   const dropOf = () => CHANNEL_KINDS[kind].type === 'ntfy' ? ['access_token', 'Remove the access token'] : ['header_value', 'Remove the header'];
   const fieldsHTML = () => [...fieldsOf().map(([key, label, hint]) => {
     const value = SHOWN_FIELDS.includes(key) ? old?.config?.[key] ?? (key === 'base_url' && !old ? 'https://ntfy.sh' : '') : '';
-    return html`<div class="m-sec"><label for="ch-${key}">${label}</label><input class="m-inp mono" id="ch-${key}" type="${HIDDEN_INPUTS.includes(key) ? 'password' : 'text'}" value="${value}" placeholder="${old?.needs_reentry || old?.secret_hints?.[key] != null ? '' : hint}" autocomplete="${HIDDEN_INPUTS.includes(key) ? 'new-password' : 'off'}" ${AS_TYPED}></div>`;
+    return html`<div class="m-sec"><label for="ch-${key}">${label}</label><input class="m-inp mono" id="ch-${key}" type="${HIDDEN_INPUTS.includes(key) ? 'password' : 'text'}" value="${value}" placeholder="${old?.needs_reentry || old?.secret_hints?.[key] != null ? '' : hint}" autocomplete="${HIDDEN_INPUTS.includes(key) ? 'new-password' : 'off'}" ${AS_TYPED}>${key === 'chat_id' ? html`<p class="m-note" id="ch-link" role="status" hidden></p>` : ''}</div>`;
   }), old && !old.needs_reentry && old.secret_hints?.[dropOf()[0]] != null ? html`<label class="m-chk"><input type="checkbox" id="ch-drop"><span>${dropOf()[1]}</span></label>` : '',
   CHANNEL_KINDS[kind].type === 'telegram' ? html`<p class="m-note">To find both, open the group, tap a message and choose <b>Copy Link</b>. In <code>https://t.me/c/1234567890/45/678</code> the Chat ID is <code>-1001234567890</code> and the Topic ID is <code>45</code>. Paste the link into Chat ID to fill in both. Leave Topic ID empty for General.</p>` : ''];
+  const linkSaid = text => { $('#ch-link').textContent = text; $('#ch-link').hidden = !text; };
   const fromLink = input => {
-    const [link, id, name, inPath, query] = input.id === 'ch-chat_id' && MESSAGE_LINK.exec(input.value.trim()) || [], params = new URLSearchParams(query);
-    if (!link || params.has('comment')) return;
-    const topic = inPath ?? params.get('thread') ?? '';
+    const value = input.value.trim();
+    if (input.id !== 'ch-chat_id' || !TELEGRAM_LINK.test(value)) return;
+    const [link, id, name, inPath, last, query] = MESSAGE_LINK.exec(value) ?? [], params = new URLSearchParams(query);
+    if (!link || params.has('comment')) return linkSaid('That is not the link of a message. Open the group, tap a message and choose Copy Link.');
+    const topic = inPath ?? params.get('thread');
     input.value = name ? `@${name}` : -1e12 - id;
-    $('#ch-message_thread_id').value = topic === '1' ? '' : topic;
+    if (topic !== null && topic !== undefined) $('#ch-message_thread_id').value = topic === '1' ? '' : topic;
+    linkSaid(topic ? '' : `That link names no topic, so Topic ID is as it was. If ${last} is a topic and not a message, type it there.`);
   };
   const relabel = () => fieldsOf().forEach(([key, , hint]) => { $(`#ch-${key}`).placeholder = placeholderOf(key, hint); });
   function form(){
@@ -384,7 +413,7 @@ function openHubChannel(id, back = closeModal){
       <div class="m-foot">${old ? html`<button class="ghost danger btn" id="ch-delete">Delete channel</button>` : ''}<span class="sp"></span><button class="ghost btn" id="ch-cancel">Cancel</button><button class="ghost primary btn" id="ch-save">${old ? 'Save' : 'Add channel'}</button></div>`, '#ch-name');
     const swap = () => { setHTML($('#ch-fields'), fieldsHTML()); relabel(); };
     relabel();
-    $('#ch-fields').oninput = e => { if (!/^(insertText|insertComposition|delete)/.test(e.inputType)) fromLink(e.target); relabel(); };
+    $('#ch-fields').oninput = e => { if (/^ch-(chat_id|message_thread_id)$/.test(e.target.id)) linkSaid(''); if (!/^(insertText|insertComposition|delete)/.test(e.inputType)) fromLink(e.target); relabel(); };
     $('#ch-fields').onchange = e => fromLink(e.target);
     $('#ch-type')?.addEventListener('change', () => {
       const name = $('#ch-name'), was = CHANNEL_KINDS[kind].call;
