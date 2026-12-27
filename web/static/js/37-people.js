@@ -345,7 +345,9 @@ async function changePassword(form){
     for (const input of [current, next]) input.type = 'password';
     toast('Password changed. Your other sessions are signed out.', {duration: 8000});
   } catch (error) {
-    if (error.code === 'invalid_credentials') fieldErr(current, 'That is not your current password.');
+    const wrong = error.code === 'invalid_credentials' && 'That is not your current password.';
+    if (!form.isConnected) toast(`Password not changed. ${wrong || error.message}`, {duration: 8000});
+    else if (wrong) fieldErr(current, wrong);
     else showError(error, {inputs: {new_password: next, current_password: current}});
   }
   PP.changing = false;

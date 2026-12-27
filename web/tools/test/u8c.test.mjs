@@ -693,3 +693,15 @@ test('FR_USER_03 U8c_4 what is on its way cannot be cancelled, and a late answer
   await pause(100);
   assert.equal(a.app.window.location.hash, '#/overview');
 });
+
+test('FR_AUTH_10 U8c_5 a refused password is said on the page you went to', async (t) => {
+  const { reply, answer } = later();
+  const a = await open(t, { setup: (hub) => { hub.routes['POST /api/v1/me/password'] = () => reply; } });
+  a.type('#ac-current', 'not the password');
+  a.type('#ac-new', 'another long passphrase');
+  await a.submit('#ac-password');
+  await a.app.go('#/overview');
+  await until(() => !a.$('#ac-password'), 'left');
+  answer(problem(401, 'invalid_credentials'));
+  await until(() => /Password not changed\. That is not your current password\./.test(a.toasts()), 'said');
+});
