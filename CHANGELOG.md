@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A cut internet line no longer looks like everything outside is down.** When an outside check or server stops answering, the hub first asks the addresses you already saved whether it still has internet. If none answers, it judges nothing outside your network, shows a banner, and sends one message once the internet is back. See [When the hub loses its internet](docs/deploy/hub.md#when-the-hub-loses-its-internet). Going back to an older version after this update needs `hw hub --reset-metrics` once, as this one adds to `metrics.db`.
+- The sentence that the hub's own connection may be down now counts only checks of outside addresses, so a check of your NAS that passes no longer hides it.
 - **Accounts have a screen.** Under **Settings**, **Account** changes your name and password, lists where you are signed in and makes API tokens. Admins also get **Users**: invite people, make somebody admin or viewer, disable and enable accounts, sign them out, and revoke invites and tokens. What takes access away is said before you press the button.
 - **A Telegram channel can send to one topic** of a group with topics. **Topic ID** is optional, and pasting the link of a message into **Chat ID** fills in both. A topic that does not exist, a bot that is not in the group and a bot that may not send there are said in words. Channels without a topic send as before.
 - **Backups work with a relative `--data-dir`.** Every backup of a hub started with a data folder such as `--data-dir data` failed. `--data-dir` and `--config-dir` are now read from the folder the command starts in and kept as full paths.

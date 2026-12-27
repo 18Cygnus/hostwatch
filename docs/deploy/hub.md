@@ -220,11 +220,35 @@ What you see on the service:
 | What happened | On the heartbeat service | On the hub |
 |---|---|---|
 | The hub or its machine is off | Down after the grace time | Nothing |
-| The internet of the hub is cut, for example a home router that is up while the line is down | Down after the grace time, and up again when the line returns | A banner says the heartbeat URL is not answering until a call gets through. Messages about alerts raised meanwhile are retried for about 45 minutes and then given up; the incidents stay on the dashboard |
+| The internet of the hub is cut, for example a home router that is up while the line is down | Down after the grace time, and up again when the line returns | A banner says the hub has no internet, see [When the hub loses its internet](#when-the-hub-loses-its-internet). Messages about alerts raised meanwhile are retried for about 45 minutes and then given up; the incidents stay on the dashboard |
 | The hub runs but cannot do its job: full disk, read-only folder, a stuck part | Down after the grace time | A banner and the log say why. The page may still load |
 | The service or the URL is at fault | No calls arrive, or it rejects them | A banner says the heartbeat URL is not answering |
 
-With Docker the cut line in particular is something the hub cannot see by itself: the container keeps its default route. The heartbeat is the signal you have, and it is meant to stop then.
+While the line is down nothing can reach you from the hub. The heartbeat is the signal you have then, and it is meant to stop.
+
+## When the hub loses its internet
+
+From 0.1.0-alpha.4 on.
+
+A home router that stays up while the line is down would make every website and server outside your home look dead. So before the hub reports one, it asks whether it still has internet: it opens a connection to addresses you already gave it, the heartbeat first, then your notification channels, then other check targets. It sends nothing over them. One answer is enough, and the alert goes out as always.
+
+When none answers, the hub has no internet. Until one does:
+
+- checks of outside addresses are not judged: no result is stored, their state and uptime stay, and no alert is opened;
+- servers that report from a public or Tailscale address are not reported as offline, and their silence is counted again from the moment the internet is back;
+- checks and servers on your home network are judged as always, and reach you through a channel on that network;
+- the page shows a banner with the time it started, and the event list gets one line when it starts and one when it ends.
+
+Once the internet has stayed for 2 minutes, an outage of 3 minutes or more gets one message with its start, end and length, for today: it does not ring at night and joins the morning digest in quiet hours. Drops are added up, and there is at most one such message in half an hour. What really died during the outage gets its own alert afterwards.
+
+The hub only guesses when it has a witness to ask: a heartbeat URL or a notification channel with a public address that has answered before. Without one it judges as before. A channel on your own network does not count.
+
+Its limits:
+
+- A login or billing page of the provider that answers every connection looks like internet.
+- IPv4 down with IPv6 up, or the reverse, looks like internet.
+- Behind a proxy that does not pass the address of the agent on, the hub cannot tell which servers are outside, see [Behind a proxy you already run](#behind-a-proxy-you-already-run).
+- A server that reports over a VPN with a private address counts as local, except over Tailscale.
 
 ## Disk will fill
 
