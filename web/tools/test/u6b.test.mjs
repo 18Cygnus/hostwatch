@@ -202,8 +202,8 @@ test('FR_ALERT_08 FR_ALERT_09 ARY101_N1 windows and mutes are counted apart, and
     [1, [maintenance('w'), maintenance('x')], /^2 windows on · 1 mute$/],
     [0, [maintenance('w'), maintenance('x')], /^2 windows on$/],
     [2, [], /^2 mutes$/],
-    [1, [], /^1 mute ?until \S+$/],
-    [0, [maintenance('w')], /^1 window on ?until \S+$/],
+    [1, [], /^1 mute ?until (\w{3} )?\d\d:\d\d$/],
+    [0, [maintenance('w')], /^1 window on ?until (\w{3} )?\d\d:\d\d$/],
     [0, [maintenance('w', forever)], /^1 window on ?with no end$/],
   ]) {
     Object.assign(a.hub, { silences: [mute('a'), mute('b'), mute('c')].slice(0, silences), windows });
