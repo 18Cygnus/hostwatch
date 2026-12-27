@@ -255,7 +255,7 @@ function sendProblem(error, kind) {
       : status === '408' ? 'The service timed out. Test again later.' : refused[/** @type {keyof typeof refused} */ (kind)],
     http_5xx: 'The service had an error. Test again later.',
   }[code] ?? 'The message was not sent.';
-  return status ? `${said} (HTTP ${status})` : said;
+  return status ? said.replace('.', ` (HTTP ${status}).`) : said;
 }
 
 /** @param {string} error */

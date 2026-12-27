@@ -445,6 +445,31 @@ test('FR_ALERT_13 FR_BACKUP_05 the stale banner speaks of S3 when the backups on
   }
 });
 
+test('FR_ALERT_13 FR_BACKUP_05 ARY101_N5 a stale backup whose last run failed is one banner, and a stale S3 copy beside a failed run is two', async (t) => {
+  const old = 'Backups are stale. No successful backup for more than 36 hours';
+  const failed = 'The last backup failed. Check the backup folder and the hub log. Open Backups';
+  const plain = `${old}. Check the backup folder and the hub log. Open Backups`;
+  const s3 = 'Backups to S3 are stale. No backup has reached S3 for more than 36 hours. Open Backups';
+  const fresh = at(-3600_000), stale = ['backup_stale'];
+  const cases = [
+    ['admin', stale, 'failed', null, [`${old}, and the last one failed. Open Backups`]],
+    ['admin', stale, 'failed', at(-40 * 3600_000), [`${old}, and the last one failed. Open Backups`]],
+    ['admin', stale, 'failed', fresh, [s3, failed]],
+    ['admin', stale, 'ok', null, [plain]],
+    ['admin', stale, 'running', null, [plain]],
+    ['admin', [], 'failed', null, [failed]],
+    ['viewer', stale, 'failed', null, [plain]],
+  ];
+  for (const [role, warnings, last_status, last_success_at, expected] of cases) {
+    const hub = fakeHub({ role });
+    hub.routes['GET /api/v1/hub/status'] = () => json({ now: at(), version: '1.0.0', warnings, backup: { stale: warnings.length > 0, stale_after_hours: 36, last_status, last_success_at } });
+    const app = await release(t, hub);
+    const bars = () => [...app.document.querySelectorAll('#sysbar .sys')].map((e) => e.textContent.replace(/\s+/g, ' ').trim());
+    await until(() => bars().length, 'a banner');
+    assert.deepEqual(bars(), expected, `${role} ${last_status} ${last_success_at}`);
+  }
+});
+
 test('FR_HUB_03 FR_HUB_04 FR_NOTIF_09 FR_ALERT_13 U7_6 an admin sees every system banner with its next step', async (t) => {
   const hub = fakeHub();
   const status = {
@@ -457,11 +482,11 @@ test('FR_HUB_03 FR_HUB_04 FR_NOTIF_09 FR_ALERT_13 U7_6 an admin sees every syste
   hub.routes['GET /api/v1/hub/status'] = () => json(status);
   const app = await release(t, hub);
   const bars = () => [...app.document.querySelectorAll('#sysbar .sys')].map((e) => e.textContent.replace(/\s+/g, ' '));
-  await until(() => bars().length === 9, 'the banners');
+  await until(() => bars().length === 8, 'the banners');
   assert.doesNotMatch(bars().join('\n'), /run a backup|Back up now/, 'the banner links to the screen and starts nothing');
   const all = bars().join('\n');
   assert.deepEqual([...app.document.querySelectorAll('#sysbar .sys')].map((e) => e.classList.contains('crit')).slice(0, 3), [true, true, false]);
-  for (const text of [/plain HTTP.*behind HTTPS/, /master\.key.*Phone <b>, Heartbeat URL/, /Wake alerts cannot be delivered.*send a test/, /36 hours.*backup folder.*hub log/, /heartbeat URL is not answering.*the service refused it \(HTTP 404\).*Check/, /host limit.*Delete a host/i, /Restored from a backup.*Credentials revoked after 1 Mar \d\d:04 \S+ may be active again\. Review users, API tokens and hosts/, /Offline alerts are paused.*until/, /last backup failed.*backup folder.*hub log/])
+  for (const text of [/plain HTTP.*behind HTTPS/, /master\.key.*Phone <b>, Heartbeat URL/, /Wake alerts cannot be delivered.*send a test/, /heartbeat URL is not answering.*the service refused it \(HTTP 404\).*Check/, /host limit.*Delete a host/i, /Restored from a backup.*Credentials revoked after 1 Mar \d\d:04 \S+ may be active again\. Review users, API tokens and hosts/, /Offline alerts are paused.*until/, /36 hours, and the last one failed/])
     assert.match(all, text);
   status.heartbeat.last_error = 'blocked_target';
   hub.push('hub.status_changed', {});

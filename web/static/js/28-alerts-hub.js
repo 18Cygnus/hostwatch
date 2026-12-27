@@ -35,6 +35,7 @@ function keepRow(list, row){
 }
 const hubNow = () => Date.now() + STORE.state.offset;
 const hubZone = () => STORE.state.settings?.timezone ?? 'UTC';
+const hostsByName = () => [...STORE.state.hosts.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
 const mergedList = (now, before, after) => [...now.filter(x => after.includes(x) || !before.includes(x)), ...after.filter(x => !before.includes(x) && !now.includes(x))];
 const agoOf = iso => `${durationText(hubNow() - Date.parse(iso))} ago`;
 const dayText = (at, more) => new Intl.DateTimeFormat('en-GB', {timeZone: hubZone(), day: 'numeric', month: 'short', ...more}).format(at);
@@ -149,7 +150,7 @@ function hubKickHTML(r){
 function hubHistoryHTML(r){
   const episodes = HUB_ALERTS?.history?.id === r.id ? HUB_ALERTS.history.episodes : null, n = episodes?.length;
   const when = iso => `${dayText(Date.parse(iso))} ${clockText(Date.parse(iso), hubZone()).slice(0, 5)}`;
-  return html`<div class="a-card a-hist" id="abt"><div class="a-ch"><b>${episodes == null ? 'Loading the last 7 days…' : n ? `Fired ${n} ${n === 1 ? 'time' : 'times'} in the last 7 days` : 'Has not fired in the last 7 days'}</b></div>${strip7(r, ruleState(r), ' big')}<div class="xaxis mono">${[7, 14 / 3, 7 / 3].map(days => html`<span>${dayText(hubNow() - days * 86400000)}</span>`)}<span>now</span></div>${(episodes ?? []).slice(0, 8).map(e => html`<div class="a-ll"><span class="mono">${when(e.started_at)}</span><span class="mono">${e.subject_name}</span><span>${e.ended_at ? durationText(Date.parse(e.ended_at) - Date.parse(e.started_at)) : 'still firing'}</span></div>`)}</div>`;
+  return html`<div class="a-card a-hist" id="abt"><div class="a-ch"><b>${episodes == null ? 'Loading the last 7 days…' : n ? `Fired ${n} ${n === 1 ? 'time' : 'times'} in the last 7 days` : 'Has not fired in the last 7 days'}</b></div>${strip7(r, ruleState(r), ' big')}<div class="xaxis mono">${[7, 14 / 3, 7 / 3].map(days => html`<span>${dayText(hubNow() - days * 86400000)}</span>`)}<span>now</span></div>${(episodes ?? []).slice(0, 8).map(e => html`<div class="a-ll a-ep"><span class="mono">${when(e.started_at)}</span><span class="mono" title="${e.subject_name}">${e.subject_name}</span><span>${e.ended_at ? durationText(Date.parse(e.ended_at) - Date.parse(e.started_at)) : 'still firing'}</span></div>`)}</div>`;
 }
 const spanText = seconds => [[seconds / 3600 | 0, 'h'], [seconds / 60 % 60 | 0, 'min'], [seconds % 60, 's']].filter(([n]) => n).map(([n, unit]) => `${n} ${unit}`).join(' ');
 const remindText = seconds => seconds ? `Every ${spanText(seconds)}` : 'Don’t repeat';
@@ -509,7 +510,7 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
     const remind = typed.remind ?? followed(urgency);
     const everything = {check_failing: 'All checks', cert_expiry: 'All HTTPS checks'}[kind] ?? 'All hosts';
     const options = [{value: 'all', label: everything}, {group: 'Groups'}, ...groups.filter(g => perCheck || !(g.is_system && g.name === 'External')).map(g => ({value: `group:${g.id}`, label: `Group: ${g.name}`})),
-      {group: 'Hosts'}, ...[...STORE.state.hosts.values()].map(h => ({value: `host:${h.id}`, label: h.name})),
+      {group: 'Hosts'}, ...hostsByName().map(h => ({value: `host:${h.id}`, label: h.name})),
       ...(perCheck ? [{group: 'One check'}, ...targets.filter(c => kind === 'check_failing' || /^https:/i.test(c.target)).map(c => ({value: `check:${c.id}`, label: c.name}))] : [])];
     orphan = options.some(o => o.value === start.scope) ? '' : start.scope;
     if (orphan) options.push({value: orphan, label: `A deleted ${orphan.split(':')[0]}`});

@@ -9,11 +9,11 @@ const context = vm.createContext({});
 vm.runInContext(readFileSync(path.join(root, 'web/static/js/api/adapters.js'), 'utf8'), context);
 const table = JSON.parse(readFileSync(path.join(root, 'internal/notify/testdata/send-problems.json'), 'utf8'));
 
-test('FR_NOTIF_09 the Channels page says each delivery error in the words of the timeline', () => {
+test('FR_NOTIF_09 ARY101_N4 the Channels page says each delivery error in the words of the timeline, the code inside the sentence', () => {
   for (const kind of ['ntfy', 'telegram', 'json', 'discord', 'slack']) {
     for (const { error, said } of table) {
       const shown = vm.runInContext(`sendProblem(${JSON.stringify(error)}, ${JSON.stringify(kind)})`, context);
-      const [, first, status = ''] = /^(.*?)\.(?: .*?)?( \(HTTP \d+\))?$/.exec(shown);
+      const [, first, status = ''] = /^(.*?)( \(HTTP \d+\))?\.(?: [^(]*)?$/.exec(shown);
       const named = first.replace(/^(ntfy|Telegram|The receiver|Discord|Slack) refused it$/, 'The service refused it');
       assert.equal(named[0].toLowerCase() + named.slice(1) + status, said, `${kind} ${error}: ${shown}`);
     }

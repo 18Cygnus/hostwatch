@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Small screen fixes.** A heartbeat in trouble stays in sight on a phone and in a narrow window, a long disk name no longer hides the state in the history of a rule, a stale backup whose last run failed is one banner, maintenance windows and mutes are counted apart, forms list servers by name, and a one-off maintenance window says its dates in words.
+
 ## 0.1.0-alpha.3
 
 hostwatch now backs itself up and can be restored, tells a service outside when it stops, and lets you mute, plan maintenance and sleep through what can wait; it still has **no full Settings screen, no screen for accounts and no S3 settings on screen**.
