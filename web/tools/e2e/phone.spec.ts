@@ -181,7 +181,7 @@ test('FR_UI_08 X8 Sign out stays one line inside the screen with a long email, a
       await visit(page, 'settings');
       await expect(page.locator('.set-lbl', { hasText: email })).toBeVisible();
       const button = page.locator('[data-act=signout]');
-      await button.scrollIntoViewIfNeeded();
+      await expect(async () => button.scrollIntoViewIfNeeded({ timeout: 2000 })).toPass();
       const box = (await button.boundingBox())!;
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
