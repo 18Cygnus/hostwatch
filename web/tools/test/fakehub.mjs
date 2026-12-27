@@ -442,7 +442,11 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
     const found = hub.checks.find((c) => c.id === id);
     const scoped = () => hub.checks.filter((c) => !url.searchParams.get('group_id') || c.group.id === url.searchParams.get('group_id'));
     const times = (n, step) => Array.from({ length: n }, (_, i) => at((i - n + 1) * step * 1000));
-    if (method === 'GET' && !id) return page(scoped().filter((c) => !url.searchParams.get('host_id') || c.host?.id === url.searchParams.get('host_id')));
+    const days = (c) => hub.history[c.id] ?? [{ day: at().slice(0, 10), state: 'ok' }];
+    if (method === 'GET' && !id) {
+      const listed = scoped().filter((c) => !url.searchParams.get('host_id') || c.host?.id === url.searchParams.get('host_id'));
+      return page(url.searchParams.get('include') === 'history_90d' ? listed.map((c) => ({ ...c, history_90d: days(c) })) : listed);
+    }
     if (id === 'summary') {
       const range = url.searchParams.get('range');
       return json(hub.checkSummary?.(scoped(), range) ?? { range, checks: scoped().length, uptime_pct: { '24h': 99.9, '7d': 99.5, '90d': 98.25 }[range], median_response_ms: { '24h': 40, '7d': 55, '90d': 70 }[range], failing_now: scoped().filter((c) => c.status === 'crit').length, incidents: { '24h': 0, '7d': 1, '90d': 4 }[range] });
@@ -474,7 +478,7 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
       if (rest.target) Object.assign(found, { status: 'pending', last_checked_at: null });
       return json(found);
     }
-    return json({ check: found, history_90d: hub.history[id] ?? [{ day: at().slice(0, 10), state: 'ok' }], recent_results: hub.recent[id] ?? (found.last_result ? [found.last_result] : []) });
+    return json({ check: found, history_90d: days(found), recent_results: hub.recent[id] ?? (found.last_result ? [found.last_result] : []) });
   };
   const stream = (init) => {
     const encoder = new TextEncoder();
@@ -508,7 +512,7 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
     const body = init.body ? JSON.parse(init.body) : undefined;
     hub.calls.push({ key, headers: init.headers ?? {}, body, search: parsed.search });
     if (hub.down) throw new TypeError('fetch failed');
-    if (hub.routes[key]) return hub.routes[key](init);
+    if (hub.routes[key]) return hub.routes[key](init, parsed);
     if (!hub.signedIn && !key.includes('/auth/') && !key.includes('/setup/') && !key.includes('/invites/')) return problem(401, 'unauthenticated');
     if (pathname === '/api/v1/stream') return stream(init);
     const answer = routes[key]?.(body, parsed) ?? covered(method, pathname, body) ?? alerts(method, pathname, body) ?? checks(method, pathname, body, parsed) ?? accounts(method, pathname, body, parsed);
