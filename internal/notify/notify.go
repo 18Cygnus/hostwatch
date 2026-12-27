@@ -95,14 +95,20 @@ func Send(ctx context.Context, client Client, c Config, m Message) (Result, erro
 	if err != nil {
 		return Result{}, err
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 	status := resp.StatusCode
+	failure := netguard.StatusError(status)
+	if telegram, ok := c.(*Telegram); ok && status >= 400 && status < 500 {
+		if code := telegram.refused(resp.Body); code != "" {
+			failure = &netguard.Error{Code: code, Status: status}
+		}
+	}
 	after, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
 	return Result{
 		Status:     status,
 		RetryAfter: time.Duration(max(0, min(after, int(maxRetryAfter/time.Second)))) * time.Second,
 		Final:      status >= 300 && status < 500 && status != http.StatusRequestTimeout && status != http.StatusTooManyRequests,
-	}, netguard.StatusError(status)
+	}, failure
 }
 
 const maxTitle = 120

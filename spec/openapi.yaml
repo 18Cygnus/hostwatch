@@ -9737,6 +9737,9 @@ components:
           writeOnly: true
         chat_id:
           type: string
+        message_thread_id:
+          type: string
+          description: Topic of a group with topics, the middle number of a message link. Empty or omitted sends without a topic, which is General.
       required:
       - bot_token
       - chat_id
@@ -9914,7 +9917,7 @@ components:
           description: Non-secret hint, for example "ntfy.sh". The only description viewers get.
         config:
           type: object
-          description: Admins only. Non-secret fields (base_url, chat_id, format, header_name, url_host). url_host is the host name of a webhook
+          description: Admins only. Non-secret fields (base_url, chat_id, message_thread_id, format, header_name, url_host). url_host is the host name of a webhook
             url without port, path, query or user info. Never the ntfy topic, a token, a bot token, a webhook url or a header value, because the
             ntfy topic and the webhook url are secrets (01-prd.md 4.3, FR-NOTIF-02).
         revealed_topic:

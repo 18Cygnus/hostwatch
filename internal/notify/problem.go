@@ -17,6 +17,9 @@ var sentences = map[netguard.Code]string{
 	netguard.HTTP4xx:       "the service refused it",
 	netguard.HTTP5xx:       "the service had an error",
 	netguard.BlockedTarget: "the hub does not connect to this address",
+	"telegram_no_topic":    "the topic does not exist, check the Topic ID",
+	"telegram_not_in_chat": "the bot is not in this chat, add it to the group",
+	"telegram_no_rights":   "the bot may not send here, allow it to send messages in the group",
 }
 
 var refusedForNow = map[int]string{408: "the service timed out", 429: "the service is getting too many messages"}

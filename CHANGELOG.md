@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A Telegram channel can send to one topic** of a group with topics. **Topic ID** is optional, and pasting the link of a message into **Chat ID** fills in both. A topic that does not exist, a bot that is not in the group and a bot that may not send there are said in words. Channels without a topic send as before.
 - **Hub settings.** **Settings** has tabs for Account, Hub, Backups and Appearance. **Hub** changes the public URL, the time zone, how often agents report and whether addresses on your own network are allowed; how long data is kept and the other settings of the hub, which needed `curl` before, are under **Advanced**. A change that can lock you out, stop a check or delete data is explained before it is saved, and what you typed but did not save is kept while you look elsewhere, on **Backups** too. The waits between alert messages are set beside quiet hours under **Alert rules**.
 - **Incidents read cleaner.** In the list, what holds now follows the title after a comma, as in `edge-sg-02 stopped reporting, silent for 5 min`, and goes to the next line in one piece. A check that is still failing says so once, in its title. A long server name wraps on its own page too. Right after an alert opens, its chart shows one number instead of the same number twice.
 - **The root disk is no longer written as `/`** in alert titles, messages and the names on **Alert rules**: `db-primary disk at 91%`, and `The disk on db-primary is above 90% used.` Other disks keep their mount. Stored titles of alerts opened before the update stay as they are.

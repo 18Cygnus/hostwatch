@@ -13,5 +13,8 @@
 	{"error": "dns_failed", "said": "the server name could not be looked up"},
 	{"error": "tls_failed", "said": "the secure connection failed"},
 	{"error": "blocked_target", "said": "the hub does not connect to this address"},
+	{"error": "telegram_no_topic (400)", "said": "the topic does not exist, check the Topic ID (HTTP 400)"},
+	{"error": "telegram_not_in_chat (403)", "said": "the bot is not in this chat, add it to the group (HTTP 403)"},
+	{"error": "telegram_no_rights (400)", "said": "the bot may not send here, allow it to send messages in the group (HTTP 400)"},
 	{"error": "mystery", "said": "the message was not sent"}
 ]

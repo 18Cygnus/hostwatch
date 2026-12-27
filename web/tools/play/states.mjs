@@ -279,6 +279,7 @@ export const STATES = {
       r.status.suppressed = [{ rule_id: r.id, rule_name: r.name, host: { id: 'hst_edge-jk-1', name: 'edge-jk-1' }, check: null, reason: 'host_offline' }];
     }), shows: /edge-jk-1/ },
     badchannel: { label: 'Channel failing', ...channelState((hub, c) => Object.assign(c, { last_test_ok: false, last_test_at: at(-2 * MIN), last_error: 'http_4xx (403)', last_error_at: at(-2 * MIN) })), shows: /ntfy refused it/ },
+    topic: { label: 'Telegram channel with a topic', hash: '#/alerts', then: [...channelsTab, ['click', '[data-act=chedit][data-arg=chn_team]'], ['wait', '#ch-message_thread_id']], shows: /Topic ID \(optional\).*Copy Link/s, apply: (hub) => { calm(hub); hub.channels[1].config.message_thread_id = '45'; } },
     reentry: { label: 'Channel needs re-entry', ...channelState((hub, c) => {
       c.needs_reentry = true;
       hub.status.secrets = { state: 'mismatch', needs_reentry: [{ kind: 'channel', id: c.id, label: c.name }] };
