@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **A runbook command no longer covers Acknowledge and Mute.** On a phone held sideways, a tap on those buttons could copy a command of the incident instead.
+- **Only a download counts toward the 5 backup downloads an hour.** A request that finds no archive to send no longer uses one up.
 - **Losing access is said in words.** A save refused because your session ended says so instead of `Unauthorized`, and an admin made a viewer while on **Hub** or **Users** is told why the page changed.
 - **A deleted Telegram topic no longer loses the alert.** The message is sent once more to the group without a topic, says that the topic is gone, and the channel stays marked until you fix **Topic ID**. A slow answer from Telegram does not repeat the message, and the banner that wake alerts cannot be delivered stays away while they still arrive. A closed topic, a restricted chat, a chat that takes no text and a banned bot are said in words. A pasted link that names no topic no longer empties **Topic ID**, and says so.
 - **A pending rule says who and when**, as in `web-1 is over the line. Alerts at 20:41 if it stays there.` With more servers, the one that alerts first is named and the rest are counted. The alert opens at that time; before, it could open up to 15 seconds later.
