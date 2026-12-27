@@ -964,6 +964,75 @@ func TestFR_ALERT_04_L2_TheLoopTicksEveryFifteenSecondsWhileHostsKeepPoking(t *t
 	w.want("SELECT rule_kind FROM incidents", "backup_stale")
 }
 
+func looped(t *testing.T, w *world, publish func(string, any)) (settle func()) {
+	t.Helper()
+	timers := &armed{Fake: w.clock}
+	w.engine = New(w.db, w.clock, timers, publish, slog.New(slog.DiscardHandler))
+	ctx, cancel := context.WithCancel(context.Background())
+	var loop sync.WaitGroup
+	loop.Go(func() { w.engine.Run(ctx) })
+	t.Cleanup(func() {
+		cancel()
+		loop.Wait()
+	})
+	settle = func() {
+		t.Helper()
+		for end := time.Now().Add(20 * time.Second); len(w.engine.wake) > 0 || timers.pending() > 0 || !waitingInItsSelect(); time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("the loop does not come to rest")
+			}
+		}
+	}
+	settle()
+	return settle
+}
+
+func twoHot(t *testing.T, publish func(*world, string)) *world {
+	t.Helper()
+	w := newWorld(t)
+	w.only()
+	w.newRule("metric_threshold", "today", `{"metric":"cpu","op":"gt","threshold":90,"recover_for_seconds":0}`, 60)
+	first, second := w.host("a"), w.host("b")
+	first.cpu, second.cpu = 99, 99
+	settle := looped(t, w, func(name string, _ any) { publish(w, name) })
+	report := func(h *simHost) {
+		w.engine.Poke(h.id, w.sample(h))
+		settle()
+	}
+	report(first)
+	w.clock.Advance(5 * time.Millisecond)
+	report(second)
+	w.clock.Advance(15*time.Second - 5*time.Millisecond)
+	settle()
+	for range 3 {
+		report(first)
+		report(second)
+		w.clock.Advance(15 * time.Second)
+		settle()
+	}
+	return w
+}
+
+func TestFR_ALERT_04_K3_03_ASecondServerDueDuringAnEvaluationOpensAtOnce(t *testing.T) {
+	var slow sync.Once
+	w := twoHot(t, func(w *world, name string) {
+		if name == "incident.changed" {
+			slow.Do(func() { w.clock.Advance(10 * time.Millisecond) })
+		}
+	})
+	w.want("SELECT host_name FROM incidents ORDER BY host_name", "a", "b")
+}
+
+func TestFR_ALERT_04_K3_03_AnAlertThatCannotBeWrittenIsNotTriedWithoutPause(t *testing.T) {
+	var once sync.Once
+	w := twoHot(t, func(w *world, name string) {
+		once.Do(func() {
+			w.exec("CREATE TRIGGER refused BEFORE INSERT ON incidents BEGIN SELECT RAISE(ABORT, 'no'); END")
+		})
+	})
+	w.want("SELECT host_name FROM incidents")
+}
+
 func TestFR_ALERT_04_L2_AClockThatWasAheadLeavesNoOldValueToJudge(t *testing.T) {
 	w := newWorld(t)
 	w.only("disk_almost_full")

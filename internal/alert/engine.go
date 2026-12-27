@@ -158,9 +158,10 @@ func New(db *sqlitex.DB, c clock.Clock, t clock.Timers, publish func(string, any
 func (e *Engine) Run(ctx context.Context) {
 	var next <-chan time.Time
 	for tick := true; ctx.Err() == nil; {
+		began := e.timers.Elapsed()
 		e.round(ctx, tick)
 		if tick {
-			next = e.timers.After(e.untilNext())
+			next = e.timers.After(e.untilNext(began))
 		}
 		select {
 		case <-ctx.Done():
@@ -172,11 +173,11 @@ func (e *Engine) Run(ctx context.Context) {
 	}
 }
 
-func (e *Engine) untilNext() time.Duration {
+func (e *Engine) untilNext(began time.Duration) time.Duration {
 	next, now := tickEvery, e.timers.Elapsed()
 	for _, m := range e.pairs {
-		if m.pending && m.timed && m.due > now {
-			next = min(next, m.due-now)
+		if m.pending && m.timed && m.due > began {
+			next = min(next, max(m.due-now, 0))
 		}
 	}
 	return next
