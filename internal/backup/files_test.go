@@ -136,11 +136,12 @@ func TestFR_BACKUP_01_04_ADeadFolderThatWasLeftHoldsUpNoLaterBackup(t *testing.T
 	w.into("backups")
 	w.exec("UPDATE backup_settings SET keep_count = 1")
 	hang(t, w, old)
+	patience = 2 * time.Second
 	start := time.Now()
 	w.s.Recover(t.Context())
 	w.clock.Advance(time.Hour)
 	w.must(w.backup())
-	if took := time.Since(start); took > 8*patience {
+	if took := time.Since(start); took > 4*patience {
 		t.Fatal("the folder that was left is waited for again and again:", took)
 	}
 	if got := w.runs()[len(w.runs())-2]; got.ID != cut.ID || got.Status != "failed" {

@@ -334,7 +334,7 @@ func TestFR_BACKUP_02_04_B1_03_KilledAtAnyMomentOfABackupAndItsRetention(t *test
 				if event != "removal" && slices.ContainsFunc(now, func(n string) bool { return strings.HasSuffix(n, event) }) {
 					return
 				}
-				had = archives(t, w.folder())
+				had = archivesIn(now)
 			}
 			t.Error("never saw", event)
 		})
@@ -371,8 +371,10 @@ func TestFR_BACKUP_02_04_B1_03_KilledAtAnyMomentOfABackupAndItsRetention(t *test
 	}
 }
 
-func archives(t testing.TB, dir string) (out []string) {
-	for _, n := range files(t, dir) {
+func archives(t testing.TB, dir string) []string { return archivesIn(files(t, dir)) }
+
+func archivesIn(names []string) (out []string) {
+	for _, n := range names {
 		if archiveName.MatchString(filepath.Base(n)) {
 			out = append(out, n)
 		}
