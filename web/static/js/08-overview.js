@@ -76,7 +76,7 @@ function renderOverview(){
         <td class="spark-cell">${hostSpark(h)}<span class="chev">${I.chev}</span></td>
       </tr>`)}</tbody></table></div>
     ${evRows.length ? html`<section class="logs"><header><b>Event stream</b><span>${RECENT_SPAN} · ${S.scope === 'All' ? 'all hosts' : S.scope}</span></header>
-      ${evRows.map(l => html`<div class="log mono"><span class="t">${l[0]}</span><span class="lv-${l[1].toLowerCase()}">${l[1]}</span><span class="mu">${l[4] ?? l[2]}</span><span>${l[3]}</span></div>`)}
+      ${evRows.map(l => html`<div class="log mono"><span class="t">${l[0]}</span><span class="lv-${l[1].toLowerCase()}">${l[1]}</span><span class="mu" title="${l[4] ?? l[2]}">${l[4] ?? l[2]}</span><span>${l[3]}</span></div>`)}
     </section>` : ''}`;
 }
 

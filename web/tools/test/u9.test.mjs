@@ -92,7 +92,7 @@ test('FR_UI_07 U9_B1 the palette lists Logs as coming later and does not open it
 
 test('FR_UI_07 U9_B2 the palette finds every settings page and alert tab by the words people use', async (t) => {
   const a = await open(t);
-  for (const [query, title] of [['account', 'Settings: Account'], ['users', 'Settings: Users'], ['invite', 'Settings: Users'], ['token', 'Settings: Account'], ['password', 'Settings: Account'], ['hub', 'Settings: Hub'], ['time zone', 'Settings: Hub'], ['appearance', 'Settings: Appearance'], ['s3', 'Go to Backups'], ['channels', 'Alert rules: Channels'], ['ntfy', 'Alert rules: Channels'], ['maintenance', 'Alert rules: Maintenance']]) {
+  for (const [query, title] of [['account', 'Settings: Account'], ['users', 'Settings: Users'], ['invite', 'Settings: Users'], ['token', 'Settings: Account'], ['password', 'Settings: Account'], ['hub', 'Settings: Hub'], ['time zone', 'Settings: Hub'], ['groups', 'Settings: Hosts'], ['tags', 'Settings: Hosts'], ['appearance', 'Settings: Appearance'], ['s3', 'Go to Backups'], ['channels', 'Alert rules: Channels'], ['ntfy', 'Alert rules: Channels'], ['maintenance', 'Alert rules: Maintenance']]) {
     assert.equal((await a.found(query))[0], title, query);
   }
   assert.equal((await a.found('backups')).filter((title) => /Backups/.test(title)).length, 1);
@@ -111,7 +111,7 @@ test('FR_UI_02 U9_B2 a viewer is offered only the settings a viewer has', async 
   const a = await open(t, { role: 'viewer' });
   assert.equal((await a.found('account'))[0], 'Settings: Account');
   assert.equal((await a.found('channels'))[0], 'Alert rules: Channels');
-  for (const query of ['users', 'invite', 'hub', 's3', 'backup']) assert.deepEqual((await a.found(query)).filter((title) => /Users|Hub|Backups/.test(title)), [], query);
+  for (const query of ['users', 'invite', 'hub', 's3', 'backup', 'groups']) assert.deepEqual((await a.found(query)).filter((title) => /Users|Hosts|Hub|Backups/.test(title)), [], query);
 });
 
 test('FR_UI_09 U9_B3 Tab goes on from a link inside a dialog', async (t) => {
@@ -390,4 +390,118 @@ test('FR_UI_04 U9_B9 a hub without checks and a filter that matches none are tol
   some.$('[data-act=utab][data-arg=paused]').click();
   await until(() => some.$('.ulist .u-none'), 'the empty tab');
   assert.equal(some.text('.ulist .u-none'), 'No checks match. Choose All to see every check.');
+});
+
+const LONG = 'postgres-primary-with-a-very-long-descriptive-name.internal.example.com';
+
+test('FR_UI_01 U9_B8 a name cut short can be read whole', async (t) => {
+  const events = [{ id: 1, ts: at(), kind: 'host_online', level: 'ok', host: { id: 'hst_long', name: LONG }, text: 'back' }];
+  const silence = { id: 'sil_1', rule: null, host: { id: 'hst_long', name: LONG }, incident_id: null, starts_at: at(-60000), ends_at: at(3600000), reason: null, created_by: null, created_at: at(-60000), ended_at: null, active: true };
+  const a = await open(t, { events, silences: [silence], hosts: [host('long', { name: LONG, group: { id: 'grp_2', name: LONG } })], setup: (hub) => { hub.checks = [check('api', { name: LONG })]; hub.rules = [rule('one', { scope: { type: 'host', id: 'hst_long' } })]; } });
+  await until(() => a.$('.mutes button') && a.$('.logs .log'), 'the overview');
+  assert.ok(a.$('.mutes button').getAttribute('title').includes(LONG), 'the mute line');
+  assert.equal(a.$('.log .mu').getAttribute('title'), LONG, 'the event stream');
+  await a.app.go('#/overview/hst_long');
+  await until(() => a.$('.hlist .name'), 'the host list');
+  assert.equal(a.$('.hlist .name').getAttribute('title'), LONG, 'the host list');
+  assert.equal(a.$('#top .crumb b').getAttribute('title'), LONG, 'the top bar');
+  await a.app.go('#/alerts');
+  await until(() => a.$('.arow .a-scope')?.textContent === LONG, 'the rules');
+  assert.equal(a.$('.arow .a-scope').getAttribute('title'), LONG, 'the scope of a rule');
+  await a.app.go('#/uptime');
+  await until(() => a.$('.urow'), 'the checks');
+  assert.equal(a.$('.urow b').getAttribute('title'), LONG, 'a check');
+  assert.equal(a.$('.urow .u-name .mono').getAttribute('title'), 'HTTP · https://api.example.net/health', 'its target');
+});
+
+const writes = (a) => a.hub.calls.filter((c) => !c.key.startsWith('GET') && !c.key.endsWith('/preview')).map((c) => c.key);
+const enterSaves = async (a, field, call) => {
+  await until(() => a.$(field), field);
+  const before = writes(a).filter((k) => k === call).length;
+  a.$(field).focus();
+  assert.equal(a.key('Enter').defaultPrevented, true, field);
+  await until(() => writes(a).filter((k) => k === call).length === before + 1, call);
+  await until(() => a.$('#modal-scrim').hidden || a.$('#modal-scrim').hasAttribute('data-leave'), 'closed');
+};
+
+test('FR_UI_09 U9_B7 Enter saves in every dialog, once', async (t) => {
+  const a = await open(t, { rules: rules() }, '#/overview/hst_web-1');
+  await until(() => a.$('[data-act=hostedit]'), 'the host');
+  a.$('[data-act=hostedit]').click();
+  await until(() => a.$('#he-role'), 'edit host');
+  a.$('#he-role').value = 'database';
+  await enterSaves(a, '#he-role', 'PATCH /api/v1/hosts/hst_web-1');
+  await a.app.go('#/alerts/rul_one');
+  await until(() => a.$('.udet [data-act=aedit]'), 'the rule');
+  a.$('.udet [data-act=aedit]').click();
+  await until(() => a.$('#re-name'), 'edit rule');
+  a.$('#re-name').value = 'Renamed';
+  await enterSaves(a, '#re-name', 'PATCH /api/v1/alert-rules/rul_one');
+  a.$('[data-act=qedit]').click();
+  await until(() => a.$('#q-digest_time'), 'quiet hours');
+  a.$('#q-digest_time').value = '09:00';
+  a.$('#q-digest_time').dispatchEvent(new a.app.window.Event('input', { bubbles: true }));
+  await enterSaves(a, '#q-digest_time', 'PATCH /api/v1/hub/settings');
+  a.$('[data-act=atab][data-arg=maintenance]').click();
+  await until(() => a.$('[data-act=newwin]'), 'maintenance');
+  a.$('[data-act=newwin]').click();
+  await until(() => a.$('#mw-name'), 'new window');
+  a.$('#mw-name').value = 'Patching';
+  await enterSaves(a, '#mw-name', 'POST /api/v1/maintenance-windows');
+  a.$('[data-act=atab][data-arg=channels]').click();
+  await until(() => a.$('[data-act=newchan]'), 'channels');
+  a.$('[data-act=newchan]').click();
+  await until(() => a.$('#ch-name'), 'add channel');
+  const before = writes(a).length;
+  a.$('#ch-name').focus();
+  a.key('Enter', { repeat: true });
+  a.key('Enter', { isComposing: true });
+  await a.app.settle();
+  assert.equal(writes(a).length, before, 'a held or composing Enter saves nothing');
+  a.key('Enter');
+  await until(() => writes(a).length === before + 1 && a.$('#ch-topic-shown'), 'the channel');
+});
+
+test('FR_UI_09 U9_B7 a form in a dialog submits on its own, not twice', async (t) => {
+  const a = await open(t, {}, '#/settings/hosts');
+  await until(() => a.$('[data-act=groupnew]'), 'the hosts page');
+  a.$('[data-act=groupnew]').click();
+  await until(() => a.$('#ho-name'), 'the dialog');
+  a.$('#ho-name').value = 'Lab';
+  a.$('#ho-name').focus();
+  assert.equal(a.key('Enter').defaultPrevented, false);
+  await a.app.settle();
+  assert.deepEqual(writes(a), []);
+});
+
+async function command(t) {
+  const a = await open(t);
+  a.$('#top [data-act=addhost]').click();
+  await until(() => a.$('#ah-create:not([disabled])'), 'the options');
+  a.$('#ah-create').click();
+  await until(() => a.$('#ah-copy'), 'the command');
+  assert.equal(a.app.document.activeElement, a.$('#ah-copy'));
+  return a;
+}
+
+test('FR_UI_05 U9_B11 a command that dies leaves focus on Done and offers a new one', async (t) => {
+  for (const hosts of [[], [{ id: 'hst_web-1', name: 'web-1', first_seen_at: at() }]]) {
+    const a = await command(t);
+    Object.assign(a.hub.tokens[0], { status: 'revoked', hosts, use_count: hosts.length });
+    await until(() => a.$('#ah-again'), 'the offer');
+    assert.equal(a.app.document.activeElement, a.$('#ah-done'), `${hosts.length} hosts`);
+    assert.equal(a.text('#ah-again'), 'Create a new command');
+    a.$('#ah-again').click();
+    await until(() => a.$('#ah-create'), 'the options again');
+  }
+});
+
+test('FR_UI_01 U9_B17 the removal command quotes its address and names Docker', async (t) => {
+  const a = await open(t, { settings: { public_url: 'https://hub.example.net' } }, '#/overview/hst_web-1');
+  await until(() => a.$('[data-act=hostedit]'), 'the host');
+  a.$('[data-act=hostedit]').click();
+  await until(() => a.$('#he-delete'), 'edit host');
+  a.$('#he-delete').click();
+  assert.equal(a.text('#modal-scrim .m-code'), "curl -fsSL 'https://hub.example.net/install.sh' | sudo sh -s -- --uninstall --purge");
+  assert.match(a.text('#modal-scrim .m-body'), /With Docker Compose, run docker compose down -v in the folder of its compose\.yaml instead\./);
 });
