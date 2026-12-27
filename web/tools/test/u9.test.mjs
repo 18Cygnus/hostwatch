@@ -588,3 +588,17 @@ test('FR_UI_09 U9_B6 End and Home go to the last and the first of the rules, the
     await until(() => a.app.document.activeElement.dataset.arg === ids[0], `${row} first`);
   }
 });
+
+test('FR_UI_09 U9_B13 the arrows go on from the same moment after the chart is drawn again, or from the point last touched', async (t) => {
+  const a = await chart(t);
+  a.$('.chart-card svg[tabindex]').focus();
+  for (let i = 0; i < 86; i++) a.key('ArrowLeft');
+  assert.match(a.text('.tip[data-open]'), /CPU 80%/);
+  a.app.run('render()');
+  a.key('ArrowRight');
+  assert.match(a.text('.tip[data-open]'), /CPU 3%/);
+  a.point(a.all('.tips i')[9]);
+  a.$('.chart-card svg[tabindex]').focus();
+  a.key('ArrowRight');
+  assert.match(a.text('.tip[data-open]'), /CPU 80%/);
+});
