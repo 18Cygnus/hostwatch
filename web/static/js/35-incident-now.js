@@ -112,8 +112,8 @@ function incidentNow(i, host, result, now){
       const value = `${readText(i, read.value)}${i.rule.kind === 'disk_forecast' ? ' used' : ''}`;
       return i.rule.kind === 'disk_forecast' ? [',', `${said} `, value] : ['', `when it opened, ${said} `, value];
     }
-    case 'host_offline': return heardNow(i, host) ? [',', '', 'reporting again'] : read.at == null ? null : [',', 'silent for ', lasted(now - read.at)];
-    case 'check_failing': return read.value == null ? null : [',', '', 'passing again'];
+    case 'host_offline': return heardNow(i, host) ? [',', 'now ', 'reporting again'] : read.at == null ? null : [',', 'silent for ', lasted(now - read.at)];
+    case 'check_failing': return read.value == null ? null : [',', 'now ', 'passing again'];
     case 'cert_expiry': return read.value == null || read.value < 0 && / certificate (has )?expired\b/.test(i.title) ? null : [',', '', read.value < 0 ? 'expired' : `${counted(read.value, 'day')} left`];
   }
   return null;
@@ -215,13 +215,13 @@ function incidentChartHTML(chart, incident, read){
     .map(m => ({...m, x: xOf(m.at), y: yOf(m.value), text: pctText(m.value, threshold, clear)}));
   const apart = marks.length === 2 ? marks[1].x - marks[0].x : 1;
   if (apart < .14 && marks[0].text === marks[1].text) marks.shift();
-  const close = marks.length === 2 && apart < .3 && Math.abs(marks[1].y - marks[0].y) < .2;
+  const close = marks.length === 2 && apart < .4 && Math.abs(marks[1].y - marks[0].y) < .2;
   const lower = close && marks[0].y > marks[1].y ? 0 : 1;
   const at = v => `${(v * 100).toFixed(2)}%`;
   const level = (v, ink, dash) => v == null ? '' : html`<line data-m-fade x1="0" x2="${CHART_W}" y1="${(yOf(v) * CHART_H).toFixed(1)}" y2="${(yOf(v) * CHART_H).toFixed(1)}" style="stroke:${ink}" stroke-dasharray="${dash}" vector-effect="non-scaling-stroke" opacity=".75"/>`;
   const days = last - from > 20 * 3600e3, tick = n => n === 1 && open && Date.parse(chart.to) >= hubNow() - step ? 'now' : days || !n ? whenText(from + (last - from) * n) : clockText(from + (last - from) * n, hubZone()).slice(0, 5);
   const ticks = (days ? [0, .5, 1] : [0, .25, .5, .75, 1]).map(tick);
-  return html`<div class="chart inc-chart" data-inc-chart>${head}
+  return html`<div class="chart inc-chart${below(incident) ? ' low' : ''}" data-inc-chart>${head}
     <div class="plot">
       <div class="yaxis mono" aria-hidden="true">${chartTicks(scale, [threshold, clear]).map(v => html`<span class="${v === threshold || v === clear ? 'level' : ''}" style="top:${at(v === threshold ? yOf(v) : labelY(v))}">${percent ? `${v}%` : v}</span>`)}</div>
       <div class="area">

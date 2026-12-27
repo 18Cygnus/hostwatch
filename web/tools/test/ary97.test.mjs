@@ -99,7 +99,7 @@ test('FR_INC_05 ARY97_6 CPU, memory, forecast, silence, check and certificate ea
   assert.equal(row(silent, gone), ', silent for 2 h 10 min');
   assert.match(sentence(silent, offline), /^Silent for 50 min: last heard at 19:55\./);
   assert.equal(sentence(silent, online()), 'tuf is reporting again. It clears after 2 reports.');
-  assert.equal(row(silent, online()), ', reporting again');
+  assert.equal(row(silent, online()), ', now reporting again');
 
   const check = incident('3', { rule: { kind: 'check_failing' }, host: null, check: { id: 'chk_web', name: 'web' }, metric_key: 'check_latency_ms', threshold: null, observed_value: null,
     lede: 'https://example.test: no answer in time, 2 checks in a row.', current_at: ago(1), clear_count: 2 });
@@ -107,8 +107,8 @@ test('FR_INC_05 ARY97_6 CPU, memory, forecast, silence, check and certificate ea
   assert.equal(row(check), '');
   const passed = { ts: ago(0), ok: true, latency_ms: 230 };
   assert.equal(sentence(check, undefined, passed), 'The last check passed in 230 ms. It clears after 2 checks in a row pass. When this opened, https://example.test: no answer in time, 2 checks in a row.');
-  assert.equal(row(check, undefined, passed), ', passing again');
-  assert.equal(row({ ...check, current_value: 90, current_at: ago(0) }, undefined, { ts: ago(3), ok: false, latency_ms: null }), ', passing again');
+  assert.equal(row(check, undefined, passed), ', now passing again');
+  assert.equal(row({ ...check, current_value: 90, current_at: ago(0) }, undefined, { ts: ago(3), ok: false, latency_ms: null }), ', now passing again');
 
   const cert = incident('4', { rule: { kind: 'cert_expiry' }, host: null, check: { id: 'chk_web', name: 'web' }, metric_key: 'tls_days_left', threshold: 14, observed_value: 13, current_value: 5, current_at: ago(1), clear_threshold: 14 });
   assert.equal(sentence(cert), '5 days left on the certificate. It had 13 days left when this opened, and it clears once more than 14 days are left.');
@@ -201,7 +201,7 @@ test('FR_INC_05 ARY97_5 new readings change the numbers in place, without a requ
   assert.equal(a.$('.story .inc-live'), story, 'the page was not built again');
   assert.equal(a.$('.inbox .inc'), row);
   a.hub.push('check.updated', { check_id: 'chk_web', status: 'ok', last_result: { ts: new Date().toISOString(), probe: 'hub', ok: true, latency_ms: 230 } });
-  await until(() => a.titles()[1] === 'web is failing, passing again', 'the new result of the check');
+  await until(() => a.titles()[1] === 'web is failing, now passing again', 'the new result of the check');
   a.hub.push('check.updated', { check_id: 'chk_web', status: 'down', last_result: { ts: new Date(Date.now() + 1000).toISOString(), probe: 'hub', ok: false, latency_ms: null } });
   await until(() => a.titles()[1] === 'web is failing', 'the check failing again');
   await new Promise((resolve) => setTimeout(resolve, 600));
@@ -434,8 +434,8 @@ test('FR_INC_05 ARY103_2 two numbers at one height stand apart until the marks a
     box.innerHTML = String(call('incidentChartHTML', chart, disk({ observed_value: 91, opened_at: ago(minutes) }), { value: 91.2, at: NOW }));
     return box.querySelectorAll('.mark.under').length;
   };
-  assert.equal(under(105), 1);
-  assert.equal(under(110), 0);
+  assert.equal(under(140), 1);
+  assert.equal(under(145), 0);
 });
 
 test('FR_INC_05 ARY103_4 what holds now is left out when it only says the title again', async (t) => {
@@ -450,4 +450,16 @@ test('FR_INC_05 ARY103_4 what holds now is left out when it only says the title 
   const check = incident('3', { title: 'web is failing', rule: { kind: 'check_failing' }, check: { id: 'chk_web', name: 'web' }, metric_key: 'check_latency_ms', current_at: ago(1) });
   assert.equal(row(check), '');
   assert.match(sentence(check), /^Still failing at /);
+});
+
+test('FR_INC_05 ARY103_5 the chart of an alert that fires below its line leaves room under it for a number', async (t) => {
+  const { app, call } = await words(t);
+  const roomy = (metric) => {
+    const chart = { metric_label: 'Available memory %', threshold: 10, breached_at: ago(10), from: ago(355), to: new Date(NOW + 300000).toISOString(), step_seconds: 300, values: Array.from({ length: 72 }, () => 8) };
+    const box = app.document.createElement('div');
+    box.innerHTML = String(call('incidentChartHTML', chart, disk({ metric_key: metric, observed_value: 8, opened_at: ago(10) }), { value: 8, at: NOW }));
+    return box.querySelector('.inc-chart').classList.contains('low');
+  };
+  assert.equal(roomy('mem_available'), true);
+  assert.equal(roomy('cpu'), false);
 });
