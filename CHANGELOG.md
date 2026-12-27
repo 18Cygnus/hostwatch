@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- **Several tabs.** A page no longer reads anything twice when it opens or reconnects, the list of checks reads all its 90-day bars at once, and an account may now read 200 times in one go (still 10 a second after that), so five open tabs no longer run into "Too many requests".
+- **Several tabs.** On a quick connection a page no longer reads everything twice when it opens. The list of checks reads all its 90-day bars at once, and an account may now read 200 times in one go (still 10 a second after that), so five open tabs no longer run into "Too many requests".
+- **The detail of a check or a rule slides on a phone** also when new data arrives at that moment. It used to jump.
 - **Small fixes on checks.** The median of the last 24 hours is the same number on the strip and above the chart of a check, the time a check was paused no longer counts in how long it has been down, and a check added elsewhere shows on the page of its server without a wait.
 - **Losing access is said in words.** A save refused because your session ended says so instead of `Unauthorized`, and an admin made a viewer while on **Hub** or **Users** is told why the page changed.
 - **A deleted Telegram topic no longer loses the alert.** The message is sent once more to the group without a topic, says that the topic is gone, and the channel stays marked until you fix **Topic ID**. A slow answer from Telegram does not repeat the message, and the banner that wake alerts cannot be delivered stays away while they still arrive. A closed topic, a restricted chat, a chat that takes no text and a banned bot are said in words. A pasted link that names no topic no longer empties **Topic ID**, and says so.
