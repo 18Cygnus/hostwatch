@@ -488,17 +488,21 @@ func TestFR_ALERT_05_ARY110_TheEngineIsNeverKeptWaiting(t *testing.T) {
 		}
 		later()
 		r.wire.asked()
-		if _, wait := r.Silent(host, true); wait {
-			t.Error("still waiting after an answer")
+		again := func(after time.Duration, what string, wantWait bool, dials int) {
+			t.Helper()
+			time.Sleep(after)
+			_, wait := r.Silent(host, true)
+			time.Sleep(time.Second)
+			synctest.Wait()
+			if got := r.wire.asked(); wait != wantWait || len(got) != dials {
+				t.Errorf("%s: wait %v, dialled %v", what, wait, got)
+			}
 		}
-		time.Sleep(vouchFor - reuse)
-		if _, wait := r.Silent(host, true); wait {
-			t.Error("an answer of the last 20 s vouches")
-		}
-		time.Sleep(time.Second)
-		if _, wait := r.Silent(host, true); !wait {
-			t.Error("an old answer vouches")
-		}
+		again(0, "an answer of 10 s ago vouches and is renewed", false, 1)
+		again(vouchFor/2-2*time.Second, "a fresh answer is not renewed", false, 0)
+		again(vouchFor/2-time.Second, "an answer of just under 20 s vouches", false, 1)
+		r.up(beat)
+		again(vouchFor, "an older one does not", true, 1)
 		later()
 	})
 }

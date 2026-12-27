@@ -164,13 +164,15 @@ func (u *Uplink) Silent(address netip.Addr, due bool) (back time.Duration, wait 
 	switch {
 	case u.down:
 		return now, false
-	case !due || vouched && now-at <= vouchFor:
+	case !due:
+		return u.backAt, false
+	case vouched && now-at < reuse:
 		return u.backAt, false
 	case !u.asked[address] && u.ctx.Err() == nil:
 		u.asked[address] = true
 		u.work.Go(func() { u.vouch(address) })
 	}
-	return u.backAt, true
+	return u.backAt, !vouched || now-at > vouchFor
 }
 
 func (u *Uplink) vouch(address netip.Addr) {
