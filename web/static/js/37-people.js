@@ -197,6 +197,10 @@ function oneTimeForm(ui, {make, path, shown, fields = {}, refusals = {}}){
       button.disabled = false; button.textContent = idle;
       const known = refusals[error.code];
       if (known) return known(error);
+      if (error.unreachable){
+        STORE.pull(['all']);
+        return toast('No answer from the hub. It may have been made anyway: look at the list before you try again.', {duration: 8000});
+      }
       return showError(error, {button, inputs: fields});
     }
     STORE.pull(['all']);

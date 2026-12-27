@@ -788,3 +788,17 @@ test('FR_AUTH_07 U8c_1 past the hourly limit the create button stays held, also 
   await pause(100);
   assert.equal(calls(a.hub, 'POST /api/v1/me/tokens').length, 1);
 });
+
+test('FR_AUTH_07 U8c_1 an answer lost on the way says that the token may exist, and reads the list', async (t) => {
+  const a = await open(t);
+  a.hub.routes['POST /api/v1/me/tokens'] = () => {
+    a.hub.apiTokens.push(apiToken('ghost', { name: 'ghost' }));
+    return Promise.reject(new TypeError('gone'));
+  };
+  await a.press('#ac-tokens [data-act=tokennew]');
+  a.type('#tk-name', 'ghost');
+  await a.submit('#modal-scrim form');
+  await until(() => /It may have been made anyway: look at the list before you try again\./.test(a.toasts()), 'said');
+  await until(() => row(a, 'ac-tokens', 'ghost'), 'listed');
+  assert.equal(a.$('#tk-name').value, 'ghost');
+});
