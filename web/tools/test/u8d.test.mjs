@@ -704,3 +704,16 @@ test('FR_BACKUP_01 U8d_S9 a key typed on while a save is on its way was not chan
   await until(() => /Saved/.test(a.toasts()) && !a.held(), 'saved');
   assert.doesNotMatch(a.text('#bk-offsite'), /changed meanwhile/);
 });
+
+test('FR_BACKUP_05 U8d_S9 a refusal of what was on the page before an edit is not put under the new value', async (t) => {
+  let answer;
+  const a = await s3(t, on, { setup: (hub) => { hub.routes['POST /api/v1/backups/test-target'] = () => new Promise((resolve) => { answer = resolve; }); } });
+  a.put('s3_endpoint', 'http://127.0.0.1:3900');
+  await a.press('[data-act=s3test]');
+  a.put('s3_endpoint', 'http://192.168.1.30:3900');
+  a.$('#s3-s3_bucket').focus();
+  answer(problem(422, 'target_blocked', { errors: [{ field: 's3_endpoint', code: 'invalid_format', message: 'The hub does not connect to this address.' }] }));
+  await until(() => a.$('[data-act=s3test]').textContent === 'Test target', 'done');
+  assert.equal(a.$('#s3-s3_endpoint-err'), null);
+  assert.equal(a.app.document.activeElement.id, 's3-s3_bucket');
+});

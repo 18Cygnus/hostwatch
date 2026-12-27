@@ -133,10 +133,10 @@ async function testS3(){
     const result = await STORE.request('POST', '/backups/test-target', {target: 's3', s3: draft});
     if (OFF.asked === asked) OFF.result = result;
     STORE.pull(['all']);
-  } catch (error) { s3Refused(error, 'S3 not tested.'); }
+  } catch (error) { if (OFF.asked === asked) s3Refused(error, 'S3 not tested.'); }
   OFF.testing = false;
   render();
-  document.querySelector('#s3-form [aria-invalid=true]')?.focus();
+  if (OFF.asked === asked) document.querySelector('#s3-form [aria-invalid=true]')?.focus();
 }
 
 Object.assign(ACT, {
