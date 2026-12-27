@@ -145,7 +145,7 @@ If the hub then logs `metrics.db: database was written by a newer hostwatch`, ru
 - systemd: `sudo -u hostwatch hw hub --reset-metrics`, wait for `msg=ready`, press Ctrl-C, then `sudo systemctl start hostwatch-hub`.
 - Docker: `docker compose run --rm --no-deps hub hub --reset-metrics`, wait for `msg=ready`, press Ctrl-C, then `docker compose up -d`.
 
-If it refuses because `metrics.db.old` is left from an earlier time, delete that first: `sudo rm /var/lib/hostwatch/metrics.db.old*` with systemd, `docker run --rm -v hostwatch_hostwatch-data:/d busybox sh -c 'rm /d/metrics.db.old*'` with Docker.
+If it refuses because `metrics.db.old` is left from an earlier time, delete that first: `sudo sh -c 'rm /var/lib/hostwatch/metrics.db.old*'` with systemd, `docker run --rm -v hostwatch_hostwatch-data:/d busybox sh -c 'rm /d/metrics.db.old*'` with Docker.
 
 ## From S3
 

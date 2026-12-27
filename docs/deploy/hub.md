@@ -81,8 +81,7 @@ secrets:
   master_key:
     file: ./master.key
 EOF
-docker compose up -d
-docker run --rm -v hostwatch_hostwatch-config:/c busybox rm /c/master.key
+docker compose up -d --wait && docker run --rm -v hostwatch_hostwatch-config:/c busybox rm /c/master.key
 ```
 
 The hub now reads the key from that file, and does not start when the file is missing. The `master.key` here is the only copy on this machine: keep the recovery key in your password manager. Do not put the key into `HOSTWATCH_MASTER_KEY` instead, because `docker inspect` shows it.
@@ -428,6 +427,7 @@ With systemd:
 sudo systemctl stop hostwatch-hub
 sudo mv /etc/hostwatch/master.key /etc/hostwatch/master.key.old
 sudo systemctl start hostwatch-hub
+curl -fs --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:8080/healthz
 sudo -u hostwatch hw master-key show
 ```
 
@@ -436,7 +436,7 @@ With Docker, in the folder that holds `compose.yaml`:
 ```sh
 docker compose stop hub
 docker run --rm -v hostwatch_hostwatch-config:/c busybox mv /c/master.key /c/master.key.old
-docker compose start hub
+docker compose up -d --wait hub
 docker compose exec hub /hw master-key show
 ```
 
