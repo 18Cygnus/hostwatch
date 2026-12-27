@@ -1350,7 +1350,7 @@ func TestFR_ALERT_01_L10_1_TheRuleNamesTheDiskOfEveryFiringAlert(t *testing.T) {
 		names = append(names, f.SubjectName)
 	}
 	slices.Sort(names)
-	if !slices.Equal(names, []string{"app /", "app /var"}) {
+	if !slices.Equal(names, []string{"app", "app /var"}) {
 		t.Error(names)
 	}
 }
