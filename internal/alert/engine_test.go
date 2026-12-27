@@ -216,6 +216,23 @@ func TestFR_ALERT_13_K3_01_AChangeInHostwatchDBIsJudgedAtTheNextEvaluation(t *te
 	}
 }
 
+func TestNFR_02_K3_01_RulesAreNotReadAgainWhileHostwatchDBIsUnchanged(t *testing.T) {
+	w := newWorld(t)
+	w.only()
+	allocations := func() float64 {
+		w.evaluate(true)
+		return testing.AllocsPerRun(20, func() { w.evaluate(false) })
+	}
+	before := allocations()
+	for range 200 {
+		id := w.newRule("metric_threshold", "today", `{"metric":"cpu","op":"gt","threshold":90,"recover_for_seconds":0}`, 0)
+		w.exec("UPDATE alert_rules SET enabled = 0 WHERE id = ?", id)
+	}
+	if more := allocations() - before; more > 1000 {
+		t.Errorf("200 rules that are off add %.0f allocations to every evaluation of an unchanged hub", more)
+	}
+}
+
 func TestFR_ALERT_07_L2_TwoOfflineRulesDoNotHoldEachOtherAndTheOldestTakesWhatItHolds(t *testing.T) {
 	w := newWorld(t)
 	first, second := escalation(w)
