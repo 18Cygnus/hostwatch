@@ -797,3 +797,18 @@ func TestFR_HUB_05_ARY110_R2_WhatFailsWhileAnotherEntryAnswersIsNotFailing(t *te
 		}
 	})
 }
+
+func TestFR_CHECK_06_ARY110_R3_ATargetThatWasAlreadyFailingStartsNoOutage(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.failing(t, other)
+		later()
+		r.up()
+		if r.fails("203.0.113.9", false) || len(r.wire.asked()) > 0 {
+			t.Error("asked again about a site that was down before")
+		}
+		r.wire.witnesses = append(r.wire.witnesses, Witness{"203.0.113.9", "8080", false, false})
+		if !r.fails("203.0.113.9", false) {
+			t.Error("a port that was down before hides the outage from its neighbour")
+		}
+	})
+}

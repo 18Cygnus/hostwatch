@@ -917,3 +917,22 @@ func TestFR_ALERT_05_ARY110_R2_AHeartbeatDeadForDaysHidesNoDeadServer(t *testing
 		h.mustHearOfTheServer("vps stopped", "vps.example.net")
 	})
 }
+
+func TestFR_ALERT_05_ARY110_R3_TheSecondServerToDieIsReported(t *testing.T) {
+	c := oneServer("http://ntfy.example.com", "http://ntfy.lan")
+	c.heartbeat = ""
+	c.checks = []string{"http://ntfy.example.com/", "http://site0.example.net/"}
+	c.agents = []agent{{name: "vps-a", ip: "198.51.100.20"}, {name: "vps-b", ip: "198.51.100.10"}}
+	settledHouse(t, c, func(h *house) {
+		h.net.state(func(n *network) { n.dead["198.51.100.10"], n.dead["vps-b"] = true, true })
+		h.run(time.Hour)
+		died := time.Now()
+		h.net.state(func(n *network) { n.dead["198.51.100.20"], n.dead["vps-a"] = true, true })
+		h.run(time.Hour)
+		for _, words := range []string{"vps-a stopped", "ntfy.example.com"} {
+			if got := h.since(died, atHome, words); len(got) == 0 || got[0].at.Sub(died) > 5*time.Minute {
+				t.Errorf("%s: %d messages; incidents %q; history %q", words, len(got), h.incidents(), h.history())
+			}
+		}
+	})
+}

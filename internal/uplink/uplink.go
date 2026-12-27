@@ -209,7 +209,7 @@ func (u *Uplink) judge(byName bool, host string, target []netip.Addr, suspected 
 	if !u.Routed() {
 		return silent
 	}
-	list, err := u.witnesses(suspected)
+	list, known, err := u.witnesses(host, suspected)
 	if err != nil {
 		u.complain("the witnesses of the internet connection were not read", err)
 		return unread
@@ -225,7 +225,7 @@ func (u *Uplink) judge(byName bool, host string, target []netip.Addr, suspected 
 			})
 	}
 	switch {
-	case !slices.ContainsFunc(list, independent):
+	case known || !slices.ContainsFunc(list, independent):
 		return cannotTell
 	case u.ask(list):
 		return reached
@@ -248,7 +248,7 @@ func domain(name string) string {
 	return strings.Join(labels[max(0, len(labels)-2):], ".")
 }
 
-func (u *Uplink) witnesses(suspected time.Duration) (out []witness, err error) {
+func (u *Uplink) witnesses(host string, suspected time.Duration) (out []witness, known bool, err error) {
 	all, err := u.Witnesses(u.ctx)
 	u.mu.Lock()
 	if u.down {
@@ -271,6 +271,8 @@ func (u *Uplink) witnesses(suspected time.Duration) (out []witness, err error) {
 		}
 		return 1
 	})
+	known = slices.ContainsFunc(all, func(w Witness) bool { return w.Host == host }) &&
+		!slices.ContainsFunc(all, func(w Witness) bool { return w.Host == host && !before(w, 0) })
 	primary := false
 	for _, w := range all {
 		ips, named := u.addresses(w.Host)
@@ -287,7 +289,7 @@ func (u *Uplink) witnesses(suspected time.Duration) (out []witness, err error) {
 	if !primary {
 		out = nil
 	}
-	return out, err
+	return out, known, err
 }
 
 func (u *Uplink) addresses(host string) (ips []netip.Addr, named bool) {
