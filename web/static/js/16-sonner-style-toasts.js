@@ -143,9 +143,6 @@ function render(){
   watchRows(v); syncRove(v); syncReadOnly(); placeBanner(); placeToasts();
   AL.menu &&= !!v.querySelector('.amute-wrap');
 }
-/* One Tab stop per long list (c9): the host table, the host list, the log stream, the incident inbox and the alert
-   rules. Tab lands on one row (the open one, else the one you were last on, else the first visible); arrows, Home and
-   End move inside; Right and Left reach the filters of a log line and the switch of a rule. */
 const ROVE = 'tr.row, .hlist .host, #lrows > .lrow, .inbox .inc, .alist .a-nm';
 function syncRove(root = document){
   root.querySelectorAll('.alist .a-sw').forEach(x => { x.tabIndex = -1; });
@@ -161,7 +158,7 @@ document.addEventListener('keydown', e => {
     const stops = wide.matches('.arow') ? [...wide.querySelectorAll('.a-nm, .a-sw')] : [wide, ...wide.querySelectorAll(':scope > button')], i = stops.indexOf(t), n = stops[i + (e.key === 'ArrowRight' ? 1 : -1)];
     if (n){ e.preventDefault(); n.focus(); } return;
   }
-  if (!row || row.matches('.hlist .host, .inc, .a-nm') || t !== row || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;   // these lists open the next item themselves (below)
+  if (!row || row.matches('.hlist .host, .inc, .a-nm') || t !== row || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
   const items = [...row.parentElement.querySelectorAll(ROVE)].filter(x => !x.hidden), i = items.indexOf(row);
   const n = items[e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : i + (e.key === 'ArrowDown' ? 1 : -1)];
   e.preventDefault(); e.stopImmediatePropagation();
