@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/ids"
@@ -157,6 +158,7 @@ type deletedTopic struct {
 	mu     sync.Mutex
 	sends  []string
 	then   int
+	takes  time.Duration
 	during func()
 }
 
@@ -168,6 +170,11 @@ func (d *deletedTopic) Do(r *http.Request, _ netguard.Options) (*http.Response, 
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.sends = append(d.sends, string(body))
+	select {
+	case <-r.Context().Done():
+		return nil, &netguard.Error{Code: netguard.Timeout}
+	case <-time.After(d.takes):
+	}
 	status, said := d.then, ""
 	if strings.Contains(string(body), "message_thread_id") {
 		status, said = 400, `{"description":"Bad Request: message thread not found"}`
@@ -202,6 +209,32 @@ func TestFR_NOTIF_04_K2_ADeletedTopicIsOneMessageAndLeavesTheChannelInTrouble(t 
 	want(t, "timeline", w.timeline(incident), []string{"notified: Alert sent to team"})
 	want(t, "channel", []string{w.scalar(w.db.Hostwatch, "SELECT last_error || ' ' || (last_error_at - ?) FROM notification_channels", testkit.Epoch.Unix())},
 		[]string{"telegram_no_topic (400) 0"})
+}
+
+func TestFR_NOTIF_04_K2_ADeletedTopicOnASlowServiceIsStillOneMessage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newQueueWorld(t)
+		client := &deletedTopic{then: 200, takes: 9 * time.Second}
+		w.enqueue(w.telegramTopic(client), w.incident("wake"), "firing", 0)
+		w.run(time.Hour, 5*time.Second)
+		if len(client.sends) != 2 {
+			t.Error(len(client.sends), "requests, and every second one reached the group")
+		}
+		want(t, "row", w.queue(), []string{"sent 1 -"})
+	})
+}
+
+func TestFR_NOTIF_04_K2_AServiceThatNeverAnswersIsGivenUpOnAfterTenSeconds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newQueueWorld(t)
+		w.enqueue(w.telegramTopic(&deletedTopic{takes: time.Hour}), w.incident("wake"), "firing", 0)
+		began := time.Now()
+		w.step()
+		if took := time.Since(began); took != 10*time.Second {
+			t.Error(took)
+		}
+		want(t, "row", w.queue(), []string{"pending 1 timeout"})
+	})
 }
 
 func TestFR_NOTIF_04_K2_ADeletedTopicAndAFailingGroupIsTriedAgain(t *testing.T) {

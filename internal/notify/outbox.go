@@ -598,9 +598,7 @@ func together(messages []Message, summary bool) Message {
 }
 
 func (o *Outbox) deliver(ctx context.Context, config Config, message Message, d *delivery) {
-	sending, cancel := context.WithTimeout(context.WithoutCancel(ctx), sendTimeout)
-	defer cancel()
-	d.result, d.failure = Send(sending, o.client, config, message)
+	d.result, d.failure = Send(context.WithoutCancel(ctx), o.client, config, message)
 	o.done <- d
 }
 

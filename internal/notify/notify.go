@@ -95,6 +95,8 @@ func Send(ctx context.Context, client Client, c Config, m Message) (Result, erro
 }
 
 func once(ctx context.Context, client Client, c Config, m Message) (Result, error) {
+	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
+	defer cancel()
 	req, err := c.request(ctx, m)
 	if err != nil {
 		return Result{Final: true}, &netguard.Error{Code: netguard.ConnectFailed}
