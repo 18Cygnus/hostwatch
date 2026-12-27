@@ -682,3 +682,8 @@ test('FR_UI_09 U9_B4 a panel beside the rest of the list leaves it in reach, and
   await until(() => a.$('.usplit[data-open]'), 'open again');
   assert.notEqual(a.app.document.activeElement, a.$('.udet .u-close'));
 });
+
+test('FR_UI_09 U9_B10 the connection bar is a named region', async (t) => {
+  const a = await open(t);
+  assert.deepEqual([a.$('#dstate').getAttribute('role'), a.$('#dstate').getAttribute('aria-label')], ['region', 'Connection']);
+});

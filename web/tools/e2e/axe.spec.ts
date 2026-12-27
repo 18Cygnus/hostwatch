@@ -12,6 +12,7 @@ const LAYERS = [
   { name: 'New rule', state: 'alerts.firing', width: 1440, click: ['#top [data-act=newrule]'], shows: /Create rule/ },
   { name: 'Edit host', state: 'host.healthy', width: 1440, click: ['[data-act=hostedit]'], shows: /Delete host/ },
   { name: 'Quiet hours', state: 'alerts.quiet', width: 390, click: ['[data-act=qedit]'], shows: /Summary at/ },
+  ...[390, 1440].flatMap((width) => [['offline', /Connection lost/], ['stale', /Data last updated/]].map(([conn, shows]) => ({ name: conn as string, state: 'overview.mixed', query: `state=overview.mixed&conn=${conn}`, width, shows: shows as RegExp }))),
 ];
 
 test('@axe FR_UI_09 every state of the playground at 390 and 1440 px', async ({ browser }) => {
