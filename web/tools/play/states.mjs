@@ -394,12 +394,7 @@ export const STATES = {
     leaving: { label: 'Moving a server with an open alert', ...hostsPage((hub) => {
       story(hub);
       hub.rules.find((r) => r.id === 'rul_disk').scope = { type: 'group', id: 'grp_1' };
-    }, [['click', '#ho-servers [data-act=hostedit][data-arg=hst_db-1]'], ['wait', '#he-group'], ['do', ({ doc }) => {
-      const group = doc.getElementById('he-group');
-      group.dataset.value = 'grp_2';
-      group.dispatchEvent(new doc.defaultView.CustomEvent('change', { bubbles: true }));
-      doc.getElementById('he-leaving').scrollIntoView({ block: 'center' });
-    }]]), shows: /In Edge these rules stop watching it: Disk almost full.*Saving closes these open alerts/ },
+    }, [['click', '#ho-servers [data-act=hostedit][data-arg=hst_db-1]'], ['click', '#he-group .msel-btn'], ['click', '.msel-opt[data-v=grp_2]'], ['do', ({ doc }) => doc.getElementById('he-leaving').scrollIntoView({ block: 'center' })]]), shows: /In Edge these rules stop watching it: Disk almost full.*Saving closes these open alerts/ },
     held: { label: 'Deleting a group in use', ...hostsPage(undefined, [['click', '[data-act=groupdel][data-arg=grp_1]']]), shows: /Production still holds/ },
     spare: { label: 'Deleting a spare group', ...hostsPage(spareGroup, [['click', '[data-act=groupdel][data-arg=grp_2]']]), shows: /Edge nights then covers nothing/ },
     revoke: { label: 'Revoking a command', ...hostsPage(undefined, [['click', '[data-act=commandrevoke]']]), shows: /Servers already added with it keep reporting/ },
