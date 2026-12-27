@@ -25,14 +25,22 @@ var (
 	topicID  = regexp.MustCompile(`^([1-9][0-9]{0,8})?$`)
 )
 
-const generalTopic = "1"
+const (
+	generalTopic = "1"
+	noTopic      = "telegram_no_topic"
+	topicGone    = "The topic of this channel no longer exists, so this was sent to the group without it."
+)
 
 var telegramRefusals = []struct {
 	said string
 	code netguard.Code
 }{
-	{"message thread not found", "telegram_no_topic"},
-	{"TOPIC_DELETED", "telegram_no_topic"},
+	{"message thread not found", noTopic},
+	{"TOPIC_DELETED", noTopic},
+	{"TOPIC_CLOSED", "telegram_topic_closed"},
+	{"CHAT_RESTRICTED", "telegram_chat_restricted"},
+	{"CHAT_SEND_PLAIN_FORBIDDEN", "telegram_no_text"},
+	{"USER_BANNED_IN_CHANNEL", "telegram_banned"},
 	{"chat not found", "telegram_not_in_chat"},
 	{"bot is not a member", "telegram_not_in_chat"},
 	{"bot was kicked", "telegram_not_in_chat"},

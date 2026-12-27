@@ -67,8 +67,8 @@ func (w *world) later(h *simHost, pct func(ago float64) float64) {
 const forecastIncidents = "SELECT status FROM incidents WHERE rule_kind = 'disk_forecast' ORDER BY opened_at, id"
 
 func (w *world) noData() bool {
-	_, noData := w.engine.Condition(w.rule("disk_will_fill"))
-	return noData
+	s := w.described("disk_will_fill")
+	return s.Health == "no_data" || len(s.NoData) > 0
 }
 
 func TestFR_ALERT_05_L8_8_ADiskThatWillFillOpensOneIncidentThatNamesTheMount(t *testing.T) {

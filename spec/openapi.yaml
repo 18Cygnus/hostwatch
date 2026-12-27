@@ -8469,6 +8469,39 @@ components:
           items:
             $ref: '#/components/schemas/Suppressed'
           description: Alerts held back by a host_offline alert (FR-ALERT-07).
+        no_data:
+          type: array
+          description: Subjects the rule has no data for while it still judges others (FR-ALERT-05). Absent when it judges all or none.
+          items:
+            type: object
+            properties:
+              subject_name:
+                type: string
+              reason:
+                type: string
+                enum:
+                - offline
+                - not_reporting
+                - no_value
+            required:
+            - subject_name
+            - reason
+        pending:
+          type: array
+          description: Subjects over the line that have not alerted yet, the soonest first (FR-ALERT-04). alerts_at is when the hub alerts if they stay there, null while a check waits for its server.
+          items:
+            type: object
+            properties:
+              subject_name:
+                type: string
+              alerts_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+            required:
+            - subject_name
+            - alerts_at
       required:
       - state
       - health

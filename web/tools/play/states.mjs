@@ -284,7 +284,8 @@ export const STATES = {
   },
   alerts: {
     firing: { label: 'Firing', hash: '#/alerts/rul_disk', shows: /Firing/ },
-    pending: { label: 'Pending', ...rulesAt('cpu', (hub, r) => { r.status.state = 'pending'; }), shows: /Over the line\. It alerts if it stays there/ },
+    pending: { label: 'Pending', ...rulesAt('cpu', (hub, r) => { Object.assign(r.status, { state: 'pending', pending: [{ subject_name: hub.hosts[0].name, alerts_at: at(4 * MIN) }] }); }), shows: /is over the line\. Alerts at \d\d:\d\d if it stays there/ },
+    pendingmany: { label: 'Pending on several', ...rulesAt('cpu', (hub, r) => { Object.assign(r.status, { state: 'pending', pending: hub.hosts.slice(0, 3).map((h, i) => ({ subject_name: h.name, alerts_at: at((i + 4) * MIN) })) }); }), shows: /and 2 more are over the line\. Alerts for .* at \d\d:\d\d/ },
     muted: { label: 'Muted', ...rulesAt('disk', (hub, r) => {
       Object.assign(r.status, { state: 'muted', muted_until: at(50 * MIN) });
       hub.silences = [{ id: 'sil_1', rule: { id: r.id, name: r.name }, host: null, incident_id: null, starts_at: at(-10 * MIN), ends_at: at(50 * MIN), reason: null, created_by: { id: 'usr_1', display_name: 'Ada Lovelace' }, created_at: at(-10 * MIN), ended_at: null, active: true }];
@@ -296,6 +297,7 @@ export const STATES = {
       Object.assign(r.status, { state: 'off', health: 'broken', health_message: 'scope host deleted' });
     }), shows: /Its host was deleted/ },
     nodata: { label: 'No data', ...rulesAt('cpu', (hub, r) => { r.status.health = 'no_data'; }), shows: /Nothing in scope reports/ },
+    somedata: { label: 'No data from some servers', ...rulesAt('cpu', (hub, r) => { r.status.no_data = [{ subject_name: hub.hosts[0].name, reason: 'not_reporting' }, { subject_name: hub.hosts[5].name, reason: 'offline' }]; }), shows: /No data from .* is offline and already has its own alert/ },
     held: { label: 'Held back', ...rulesAt('disk', (hub, r) => {
       silent(hub.hosts[5], 18);
       alarm(hub);

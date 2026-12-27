@@ -60,7 +60,7 @@ func TestFR_INC_02_L10_1_MarkResolvedQuietsOneDiskAndNoOther(t *testing.T) {
 	w.wait(20 * time.Minute)
 	w.restart()
 	w.wait(5 * time.Minute)
-	if _, noData := w.engine.Condition(w.rule("disk_almost_full")); noData {
+	if s := w.described("disk_almost_full"); s.Health == "no_data" || len(s.NoData) > 0 {
 		t.Error("a disk that is gone and marked resolved leaves the rule without data")
 	}
 	h.extra["/data"] = 96
