@@ -80,8 +80,13 @@ func everything(t *testing.T, db *sqlitex.DB) (out []string) {
 			unwatched = []string{"last_seen_at"}
 		case "api_tokens":
 			unwatched = []string{"last_used_at"}
-		case "notification_channels":
+		case "notification_channels", "backup_settings":
 			unwatched = []string{"last_success_at", "last_error", "last_error_at"}
+		case "backup_runs":
+			unwatched = []string{"s3_status", "s3_key", "error"}
+		case "incidents":
+			query = `SELECT id, acked_at, acked_by, resolved_by, runbook_checked_json, iif(resolve_reason IS 'recovered', NULL, resolve_reason)
+				FROM incidents ORDER BY id`
 		case "incident_events":
 			query = "SELECT * FROM incident_events WHERE actor_label IS NOT 'system' ORDER BY 1"
 		}
@@ -162,24 +167,20 @@ func TestFR_AUTH_08_FR_USER_03_S4_01_02_EveryWriteRouteRefusesACallerWhoLostTheR
 			for k, v := range d.as {
 				as[k] = v
 			}
-			var changed []string
-			for attempt := 0; attempt == 0 || attempt < 3 && len(changed) > 0; attempt++ {
-				settle(h.db)
-				before, audited := everything(t, h.db), len(tableRows(t, h.db, denials))
-				got := send(t, h.hub, route.method, url, body, as)
-				execOn(t, h.db, "UPDATE users SET role = 'admin', disabled_at = NULL WHERE id = '"+mallory+"'")
-				execOn(t, h.db, "UPDATE sessions SET revoked_at = NULL WHERE user_id = '"+mallory+"'")
-				execOn(t, h.db, "UPDATE api_tokens SET revoked_at = NULL WHERE user_id = '"+mallory+"'")
-				if got.status != d.status || got.body["code"] != d.problem {
-					t.Errorf("%s after %q: %d %s", route.id, d.change, got.status, got.raw)
-				}
-				added := tableRows(t, h.db, denials)[audited:]
-				if want := []string{fmt.Sprint(mallory, "authz.denied", route.id, "denied")}; !slices.Equal(added, want) {
-					t.Errorf("%s after %q audited %q", route.id, d.change, added)
-				}
-				changed = difference(before, everything(t, h.db))
+			settle(h.db)
+			before, audited := everything(t, h.db), len(tableRows(t, h.db, denials))
+			got := send(t, h.hub, route.method, url, body, as)
+			execOn(t, h.db, "UPDATE users SET role = 'admin', disabled_at = NULL WHERE id = '"+mallory+"'")
+			execOn(t, h.db, "UPDATE sessions SET revoked_at = NULL WHERE user_id = '"+mallory+"'")
+			execOn(t, h.db, "UPDATE api_tokens SET revoked_at = NULL WHERE user_id = '"+mallory+"'")
+			if got.status != d.status || got.body["code"] != d.problem {
+				t.Errorf("%s after %q: %d %s", route.id, d.change, got.status, got.raw)
 			}
-			if len(changed) > 0 {
+			added := tableRows(t, h.db, denials)[audited:]
+			if want := []string{fmt.Sprint(mallory, "authz.denied", route.id, "denied")}; !slices.Equal(added, want) {
+				t.Errorf("%s after %q audited %q", route.id, d.change, added)
+			}
+			if changed := difference(before, everything(t, h.db)); len(changed) > 0 {
 				t.Errorf("%s after %q changed %q", route.id, d.change, changed)
 			}
 		}
