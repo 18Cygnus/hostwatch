@@ -9,7 +9,6 @@ The current version is `0.1.0-alpha.3`. You can install a hub, add servers, watc
 **Not there yet:**
 
 - No full Settings screen and no screen for accounts: invite people and change them through the API. A lost password is set on the hub machine.
-- No S3 settings on screen: they are set with `curl`, see [Backups on another machine, over S3](docs/deploy/s3.md).
 - No logs.
 
 Releases are not signed. A later alpha may need a fresh install; [CHANGELOG.md](CHANGELOG.md) says so when it does.

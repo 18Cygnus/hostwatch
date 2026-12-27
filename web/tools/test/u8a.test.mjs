@@ -14,7 +14,7 @@ test('FR_BACKUP_09 U8a_1 a good state says when, how large, where, and that one 
   assert.equal(a.$('.bk-state .si.warn, .bk-state .si.crit, .bk-state .si.ok'), null, 'no colour when nothing is wrong');
   assert.equal(a.$('.bk-state .mono').textContent, 'backups');
   assert.equal(a.text('.set-head h1'), 'Backups');
-  assert.doesNotMatch(a.app.view(), /S3|bucket/i);
+  assert.doesNotMatch(a.said(), /S3|bucket/i);
   assert.equal(a.$('#side .nav-i[data-arg=backups]').getAttribute('aria-current'), 'page');
   assert.equal(a.$('#side .nav-i[data-arg=settings]').getAttribute('aria-current'), null);
   assert.equal(a.app.document.title, 'Backups · hostwatch');
@@ -269,11 +269,6 @@ test('FR_ALERT_13 U8a_8 the stale banner and the rule lead to this screen', asyn
   assert.equal(a.$('.udet a[href="#/settings/backups"]').textContent.trim(), 'Open Backups');
   await until(() => a.$('#sysbar a[href="#/settings/backups"]'), 'the banner link');
   assert.match(a.text('#sysbar'), /Backups are stale\..*Open Backups/);
-});
-
-test('FR_SETUP_06 U8a_8 the S3 first step stays hidden', async (t) => {
-  const a = await open(t, {}, '#/overview');
-  assert.doesNotMatch(a.app.view(), /S3/);
 });
 
 test('FR_UI_03 U8a_9 nothing on this screen writes while the connection is down', async (t) => {

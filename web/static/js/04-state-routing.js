@@ -3,10 +3,9 @@ const S = {route:'overview', host:null, inc:null, scope:'All', sort:'sev', dir:'
 const LAST = {overview:'#/overview', incidents:'#/incidents', uptime:'#/uptime', backups:'#/settings/backups'};
 const PENDING = new Set([
   'logs',
-  's3',
   'logrule',
 ]);
-const offers = k => !PENDING.has(k) && (!['users', 'hub', 'backups'].includes(k) || CAN_WRITE && !DEMO);
+const offers = k => !PENDING.has(k) && (!['users', 'hosts', 'hub', 'backups'].includes(k) || CAN_WRITE && !DEMO);
 let DEMO = false, NOTICE = '', CAN_WRITE = true, HUB_VERSION = '', SAMPLE_HOST = 'my-server', RECENT_SPAN = 'latest', ZONE = 'UTC', HOVER = null;
 let saveAlerts = () => {}, resetAlerts = () => {}, aSavedHTML = () => '';
 let APP_T0 = 0, appNow = () => 0, routable = () => true, reconnect = () => {}, pageShown = () => {};

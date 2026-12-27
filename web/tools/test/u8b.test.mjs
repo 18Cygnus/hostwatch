@@ -33,7 +33,7 @@ test('FR_BACKUP_05 U8b_K1 with S3 off the page says nothing about copies, whatev
   const a = await open(t, { settings: left, runs: [run('2', { s3_status: 'failed', error: 's3_access_denied' }), run('1', { s3_status: 'ok', started_at: at(-30 * HOUR), finished_at: at(-30 * HOUR) })] });
   assert.equal(a.text('#bk-s3'), '');
   assert.equal(a.all('.bk-state').length, 1);
-  assert.doesNotMatch(a.app.view(), /S3|bucket/i);
+  assert.doesNotMatch(a.said(), /S3|bucket/i);
   assert.match(a.said(), /Last backup finished (today|yesterday) at.*That is the same disk as the hub: if this machine is lost, the backups are lost with it\./);
 });
 
@@ -178,14 +178,14 @@ test('FR_BACKUP_05 U8b_K4 a later backup that failed on the hub does not hide th
 test('FR_BACKUP_05 U8b_K5 a secret that has to be entered again is said with the way to do it, and there is no form', async (t) => {
   const a = await open(t, { settings: { ...on, s3_needs_reentry: true }, runs: [copied('1')] });
   assert.match(copy(a), /^The S3 secret has to be entered again\. ?See “Switch S3 on again, or send a new key” in docs\/deploy\/s3\.md\./);
-  assert.match(copy(a), /The last copy to reach S3 is the backup made .*Until then nothing is copied\./);
+  assert.match(copy(a), /Until then nothing is copied\. The last copy to reach S3 is the backup made /);
   assert.equal(a.$('#bk-s3 a').getAttribute('href'), 'https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/s3.md#switch-s3-on-again-or-send-a-new-key');
   assert.ok(a.$('#bk-s3 .si.warn'));
   assert.equal(a.$('#bk-s3 input, #bk-s3 button, #bk-form [data-bk^=s3]'), null);
   assert.doesNotMatch(copy(a), /tries again|GKTEST/);
   a.hub.runs = [run('1')];
   a.changed();
-  await until(() => /The hub knows of no copy in S3 yet\. Until then nothing is copied\./.test(copy(a)), () => copy(a));
+  await until(() => /Until then nothing is copied\. The hub knows of no copy in S3 yet\./.test(copy(a)), () => copy(a));
 });
 
 test('AC_SEC_09 U8b_K5 the bucket warning of the hub is on the page while S3 is on', async (t) => {
@@ -300,8 +300,9 @@ test('FR_ALERT_13 U8b_K7 the page follows a hub status that arrives after its ow
 const ago = (hours) => ({ started_at: at(-hours * HOUR), finished_at: at(-hours * HOUR) });
 
 test('FR_BACKUP_09 U8b_K3 a backup whose copy failed is still a good one on the hub', async (t) => {
-  const a = await open(t, { settings: lastError('disk_full'), runs: [run('3', { status: 'failed', error: 'disk_full', downloadable: false }), broke('2', 'timeout', ago(26)), copied('1', 98)] });
-  assert.equal(a.app.run('backupState().more').split('. ')[1], `The last good one finished ${a.app.run(`saidAt(${JSON.stringify(ago(26).finished_at)})`)}.`);
+  const good = ago(26);
+  const a = await open(t, { settings: lastError('disk_full'), runs: [run('3', { status: 'failed', error: 'disk_full', downloadable: false }), broke('2', 'timeout', good), copied('1', 98)] });
+  assert.equal(a.app.run('backupState().more').split('. ')[1], `The last good one finished ${a.app.run(`saidAt(${JSON.stringify(good.finished_at)})`)}.`);
 });
 
 test('FR_BACKUP_05 U8b_K2 with every file gone from the hub, the copy in S3 is not said to be unusable', async (t) => {
@@ -346,7 +347,7 @@ test('FR_BACKUP_05 U8b_K3 a backup whose file is gone is not said to be tried ag
 
 test('FR_BACKUP_05 U8b_K3 a delete the storage refuses is not answered with a new key', async (t) => {
   const a = await open(t, { settings: lastError('s3_retention_access_denied'), runs: [copied('1')] });
-  assert.match(copy(a), /Old copies could not be removed from S3: the storage refused to delete them\. Let the key delete in this bucket\./);
+  assert.match(copy(a), /Old copies could not be removed from S3: the storage does not let this key delete\. Let the key delete in this bucket\./);
   assert.doesNotMatch(copy(a), /key ID|Switch S3 on again/);
 });
 

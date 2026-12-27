@@ -102,7 +102,7 @@ async function fillDays(){
   daysDue = Infinity;
   let next = 10000;
   try {
-    for (const c of await pages(hubGet, '/checks', '&include=history_90d')) keepDays(c, c.history_90d);
+    for (const c of await pages(hubGet, '/checks?include=history_90d')) keepDays(c, c.history_90d);
     for (const cell of document.querySelectorAll('.urow .u-90')) setHTML(cell, dayBar(cell.parentElement.dataset.arg));
   } catch (error) {
     next = error.status === 429 ? (error.retryAfter || 60) * 1000 : 30000;

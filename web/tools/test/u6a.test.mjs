@@ -118,7 +118,7 @@ test('FR_NOTIF_01 U6a_2 each service asks only for what it needs', async (t) => 
   assert.deepEqual(await add('telegram', {}), ['bot_token', 'chat_id', 'message_thread_id']);
   assert.match(a.text('#ch-bot_token-err') + a.text('#ch-chat_id-err'), /Required.*Required/);
   assert.equal(calls(a.hub, 'POST /api/v1/channels').length, 0);
-  assert.equal(a.$('#ch-bot_token').type, 'password');
+  assert.ok(a.$('#ch-bot_token').classList.contains('m-secret'));
   a.type('#ch-bot_token', '123:abcTESTTEST');
   a.type('#ch-chat_id', '-100');
   a.$('#ch-save').click();
@@ -1069,9 +1069,10 @@ test('FR_NOTIF_02 AC_SEC_06 U6a_2 no channel field takes a saved password from a
   await until(() => a.$('#ch-type'), 'the form');
   for (const kind of ['ntfy', 'telegram', 'json']) {
     a.pick('#ch-type', kind);
-    for (const input of a.all('#ch-fields input[type=password]')) assert.equal(input.getAttribute('autocomplete'), 'new-password', input.id);
+    for (const input of a.all('#ch-fields .m-secret')) assert.deepEqual([input.type, input.getAttribute('autocomplete')], ['text', 'off'], input.id);
+    assert.equal(a.all('#ch-fields input[type=password]').length, 0, kind);
   }
-  assert.ok(a.$('#ch-header_value[type=password]'));
+  assert.ok(a.$('#ch-header_value.m-secret'));
 });
 
 test('FR_ALERT_11 U6a_1 Add channel from a half written rule comes back to the rule as it was', async (t) => {
