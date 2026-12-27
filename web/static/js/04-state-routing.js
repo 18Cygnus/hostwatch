@@ -6,7 +6,7 @@ const PENDING = new Set([
   's3',
   'logrule',
 ]);
-const offers = k => !PENDING.has(k) && (k !== 'backups' && k !== 'hub' || CAN_WRITE && !DEMO);
+const offers = k => !PENDING.has(k) && (!['users', 'hub', 'backups'].includes(k) || CAN_WRITE && !DEMO);
 let DEMO = false, NOTICE = '', CAN_WRITE = true, HUB_VERSION = '', SAMPLE_HOST = 'my-server', RECENT_SPAN = 'latest', ZONE = 'UTC', HOVER = null;
 let saveAlerts = () => {}, resetAlerts = () => {}, aSavedHTML = () => '';
 let APP_T0 = 0, appNow = () => 0, routable = () => true, reconnect = () => {}, pageShown = () => {};

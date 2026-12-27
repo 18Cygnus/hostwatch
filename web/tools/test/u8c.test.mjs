@@ -1,0 +1,481 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { until } from './harness.mjs';
+import { at, problem } from './fakehub.mjs';
+import { calls, json, pause } from './fakebackups.mjs';
+import { ACCOUNT, AGENTS, DAY, USERS, invite, open, person, session, token } from './fakepeople.mjs';
+
+const tabs = (a) => a.texts('#view .set-nav button');
+const held = (a, selector) => a.$(selector).getAttribute('aria-disabled') === 'true';
+const names = (a, part) => a.texts(`#${part} .a-mrow b`);
+const row = (a, part, name) => a.all(`#${part} .a-mrow`).find((r) => r.querySelector('b').textContent.includes(name));
+const rowText = (a, part, name) => row(a, part, name)?.textContent.replace(/\s+/g, ' ').trim() ?? '';
+const pressIn = async (a, part, name) => {
+  await until(() => row(a, part, name)?.querySelector('button'), `${part} ${name}`);
+  row(a, part, name).querySelector('button').click();
+  await a.app.settle();
+};
+const escape = (a) => a.app.document.dispatchEvent(new a.app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+const manage = async (a, name) => {
+  await pressIn(a, 'us-people', name);
+  await until(() => a.$('#pp-close'), 'the person');
+};
+
+test('FR_UI_06 U8c_7 an admin has Account and Users, each at its own address', async (t) => {
+  const a = await open(t);
+  assert.deepEqual(tabs(a), ['Account', 'Users', 'Hub', 'Backups', 'Appearance']);
+  assert.match(a.text('#ac-who'), /Signed in as a@example\.com, admin\./);
+  await a.press('#view .set-nav [data-arg=users]');
+  await until(() => a.$('#us-people .a-mrow'), 'the people');
+  assert.equal(a.app.window.location.hash, USERS);
+  assert.equal(a.app.document.title, 'Users · Settings · hostwatch');
+  assert.equal(a.text('.set-head h1'), 'Users');
+  await a.press('#view .set-nav [data-arg=account]');
+  await until(() => a.$('#ac-sessions .a-mrow'), 'back');
+  assert.equal(a.app.document.title, 'Account · Settings · hostwatch');
+});
+
+test('FR_UI_02 U8c_7 a viewer has Account only, can end a session and make a read token, and asks for nothing of an admin', async (t) => {
+  const a = await open(t, { role: 'viewer', tokens: [token(1)] }, USERS);
+  assert.deepEqual(tabs(a), ['Account', 'Appearance']);
+  assert.equal(a.text('.set-head h1'), 'Account');
+  assert.equal(a.$('#us-people'), null);
+  assert.deepEqual(['users', 'invites', 'admin/api-tokens'].flatMap((path) => calls(a.hub, `GET /api/v1/${path}`)), []);
+  assert.ok(row(a, 'ac-sessions', 'iPhone').querySelector('button'), 'the viewer keeps its own actions');
+  assert.ok(row(a, 'ac-tokens', 'script 1').querySelector('button'));
+  await a.press('#ac-tokens [data-act=tokennew]');
+  assert.equal(a.$('#tk-scope'), null);
+  assert.match(a.modal(), /A viewer’s token can only read/);
+  assert.doesNotMatch(a.modal(), /You are a viewer now/);
+  a.type('#tk-name', 'reader');
+  await a.submit('#modal-scrim form');
+  await until(() => a.$('#pp-secret'), 'the secret');
+  assert.deepEqual(a.sent('POST /api/v1/me/tokens'), [{ name: 'reader', scope: 'read', expires_in_days: 90 }]);
+});
+
+test('FR_AUTH_07 U8c_1 a token is chosen, shown once, and afterwards nowhere on the page, in history, storage or the log', async (t) => {
+  const a = await open(t);
+  await a.press('#ac-tokens [data-act=tokennew]');
+  assert.equal(a.$('#tk-name').getAttribute('autocomplete'), 'off');
+  await a.submit('#modal-scrim form');
+  assert.match(a.text('#tk-name-err'), /Give it a name/);
+  assert.equal(calls(a.hub, 'POST /api/v1/me/tokens').length, 0);
+  a.type('#tk-name', ' deploy ');
+  await a.press('#tk-scope [data-v=write]');
+  await a.press('#tk-days [data-v=""]');
+  await a.submit('#modal-scrim form');
+  await until(() => a.$('#pp-secret'), 'the secret');
+  assert.deepEqual(a.sent('POST /api/v1/me/tokens'), [{ name: 'deploy', scope: 'write' }]);
+  assert.equal(a.text('#pp-secret'), 'hwt_TESTSECRET1');
+  assert.match(a.modal(), /shown only this once/);
+  assert.equal(a.leaving(), true, 'a reload would lose it');
+  escape(a);
+  a.$('#modal-scrim').click();
+  await a.app.go('#/overview');
+  await a.app.go(ACCOUNT);
+  assert.equal(a.text('#pp-secret'), 'hwt_TESTSECRET1', 'it does not go by accident');
+  await a.press('#pp-done');
+  await until(() => a.$('#modal-scrim').hidden, 'closed');
+  await until(() => rowText(a, 'ac-tokens', 'deploy'), 'the token in the list');
+  assert.match(rowText(a, 'ac-tokens', 'deploy'), /hwt_ab12….*Read and change.*Never used · never expires/);
+  assert.doesNotMatch(a.everywhere(), /TESTSECRET/);
+  assert.equal(a.leaving(), false);
+});
+
+test('FR_AUTH_07 U8c_1 a token whose sheet was closed before the answer is revoked, and a refused one says why', async (t) => {
+  let answer;
+  const a = await open(t, { setup: (hub) => {
+    const make = hub.routes['POST /api/v1/me/tokens'];
+    hub.routes['POST /api/v1/me/tokens'] = (init) => new Promise((done) => { answer = () => done(make(init)); });
+  } });
+  await a.press('#ac-tokens [data-act=tokennew]');
+  a.type('#tk-name', 'lost');
+  await a.submit('#modal-scrim form');
+  await a.submit('#modal-scrim form');
+  await a.press('#m-x');
+  answer();
+  await until(() => calls(a.hub, 'DELETE /api/v1/me/tokens/tok_new1').length, 'revoked');
+  assert.equal(calls(a.hub, 'POST /api/v1/me/tokens').length, 1);
+  assert.match(a.toasts(), /closed before it could be shown, so it is being revoked/);
+  assert.doesNotMatch(a.everywhere(), /TESTSECRET/);
+  a.hub.routes['POST /api/v1/me/tokens'] = () => problem(429, 'rate_limited', {}, { 'Retry-After': '360' });
+  await a.press('#ac-tokens [data-act=tokennew]');
+  a.type('#tk-name', 'again');
+  await a.submit('#modal-scrim form');
+  await until(() => /Too many requests/.test(a.toasts()), 'said');
+  assert.equal(a.$('#tk-name').value, 'again');
+});
+
+test('FR_AUTH_07 U8c_1 tokens say their scope, use and expiry, revoked ones are gone, and revoking says what stops first', async (t) => {
+  const a = await open(t, { tokens: [
+    token(1, { scope: 'write', effective_scope: 'read', last_used_at: at(-2 * DAY) }),
+    token(2, { expires_at: at(-DAY) }),
+    token(3, { revoked_at: at() }),
+  ] });
+  assert.deepEqual(names(a, 'ac-tokens'), ['script 1', 'script 2']);
+  assert.match(rowText(a, 'ac-tokens', 'script 1'), /Read only while its owner is a viewer.*Used 2 d ago · expires on/);
+  assert.match(rowText(a, 'ac-tokens', 'script 2'), /Read only.*Never used · expired /);
+  await pressIn(a, 'ac-tokens', 'script 1');
+  assert.match(a.modal(), /Revoke “script 1”\?.*refused from its next request\. It cannot be brought back\./);
+  await a.press('#pp-no');
+  assert.equal(calls(a.hub, 'DELETE /api/v1/me/tokens/tok_1').length, 0);
+  await pressIn(a, 'ac-tokens', 'script 1');
+  await a.press('#pp-yes');
+  await until(() => /Token revoked/.test(a.toasts()), 'said');
+  assert.equal(calls(a.hub, 'DELETE /api/v1/me/tokens/tok_1').length, 1);
+  await until(() => names(a, 'ac-tokens').join() === 'script 2', 'gone');
+});
+
+test('FR_AUTH_03 U8c_2 sessions say the device, this one has Sign out and no Revoke, and revoking another asks first', async (t) => {
+  const a = await open(t, { sessions: [
+    session('old', { user_agent: null, ip: null, last_seen_at: at(-DAY) }),
+    session('here', { current: true, user_agent: AGENTS.chrome, last_seen_at: at(-2 * DAY) }),
+    session('phone', { user_agent: AGENTS.iphone, ip: '198.51.100.4', last_seen_at: at(-60000) }),
+    session('cli', { user_agent: 'curl/8.11.0', last_seen_at: at(-2 * DAY) }),
+  ] });
+  assert.deepEqual(names(a, 'ac-sessions'), ['Chrome on Linux', 'Safari on iPhone', 'Unknown device', 'curl/8.11.0']);
+  assert.equal(row(a, 'ac-sessions', 'Chrome').querySelector('button'), null);
+  assert.match(rowText(a, 'ac-sessions', 'Chrome'), /192\.0\.2\.7 · signed in .*This browser/);
+  assert.match(rowText(a, 'ac-sessions', 'iPhone'), /198\.51\.100\.4.*Active in the last 5 minutes/);
+  assert.match(rowText(a, 'ac-sessions', 'Unknown'), /Active 1 d ago/);
+  assert.match(a.text('#ac-sessions'), /Revoking one signs that browser out at once/);
+  await pressIn(a, 'ac-sessions', 'iPhone');
+  assert.match(a.modal(), /Safari on iPhone at 198\.51\.100\.4 is signed out\..*change your password too/);
+  assert.equal(calls(a.hub, 'DELETE /api/v1/me/sessions/ses_phone').length, 0);
+  await a.press('#pp-yes');
+  await until(() => !row(a, 'ac-sessions', 'iPhone'), 'gone');
+  await a.press('#ac-sessions [data-act=sessionothers]');
+  assert.match(a.modal(), /Every browser but this one has to sign in again\. API tokens keep working\./);
+  await a.press('#pp-yes');
+  await until(() => names(a, 'ac-sessions').length === 1, 'alone');
+  assert.equal(a.$('[data-act=sessionothers]'), null);
+  await a.press('#view [data-act=signout]');
+  await until(() => a.$('#gate').textContent.includes('Sign in'), 'signed out');
+  assert.equal(calls(a.hub, 'POST /api/v1/auth/logout').length, 1);
+});
+
+test('FR_AUTH_10 U8c_5 the password form is what a password manager expects, and typing survives a reread', async (t) => {
+  const a = await open(t);
+  const form = a.$('#ac-password');
+  assert.deepEqual([...form.querySelectorAll('input:not([type=checkbox])')].map((i) => [i.type, i.autocomplete, i.hidden]), [['email', 'username', true], ['password', 'current-password', false], ['password', 'new-password', false]]);
+  assert.equal(form.querySelector('[autocomplete=username]').value, 'a@example.com');
+  assert.equal(a.$('#ac-name').autocomplete, 'name');
+  assert.equal(form.contains(a.$('#ac-name')), false);
+  assert.match(a.text('#ac-pass'), /signs you out everywhere else\. API tokens keep working/);
+  a.type('#ac-current', 'correct horse battery');
+  a.type('#ac-new', 'another long passphrase');
+  a.type('#ac-show', true);
+  assert.equal(a.$('#ac-new').type, 'text');
+  a.hub.sessions = [a.hub.sessions[0]];
+  await a.reread('GET /api/v1/me/sessions');
+  await until(() => names(a, 'ac-sessions').length === 1, 'drawn again');
+  assert.deepEqual([a.$('#ac-current').value, a.$('#ac-new').value], ['correct horse battery', 'another long passphrase']);
+});
+
+test('FR_AUTH_10 U8c_5 a password change sends both, empties the fields, and each refusal is said at its field', async (t) => {
+  const a = await open(t);
+  const key = 'POST /api/v1/me/password';
+  const change = async (current, next) => {
+    a.type('#ac-current', current);
+    a.type('#ac-new', next);
+    await a.submit('#ac-password');
+  };
+  await change('', 'another long passphrase');
+  assert.equal(a.text('#ac-current-err'), 'Enter your current password.');
+  await change('old password here', 'x'.repeat(11));
+  assert.equal(a.text('#ac-new-err'), 'Use 12 to 128 characters.');
+  await change('old password here', 'x'.repeat(129));
+  assert.equal(calls(a.hub, key).length, 0);
+  a.hub.routes[key] = () => problem(401, 'invalid_credentials');
+  await change('wrong password here', 'x'.repeat(12));
+  await until(() => a.text('#ac-current-err') === 'That is not your current password.', 'refused');
+  assert.ok(a.$('#ac-password'), 'still signed in');
+  a.hub.routes[key] = () => new Response(null, { status: 204 });
+  a.type('#ac-show', true);
+  await change('correct horse battery', 'another long passphrase');
+  await until(() => /Password changed\. Your other sessions are signed out\./.test(a.toasts()), 'said');
+  assert.deepEqual(a.sent(key).at(-1), { current_password: 'correct horse battery', new_password: 'another long passphrase' });
+  assert.deepEqual([a.$('#ac-current').value, a.$('#ac-new').value, a.$('#ac-new').type, a.text('#ac-password-save')], ['', '', 'password', 'Change password']);
+  assert.doesNotMatch(a.everywhere(), /passphrase|horse/);
+});
+
+test('FR_AUTH_10 U8c the name is saved on its own, a draft is kept, said, and guards a reload', async (t) => {
+  const a = await open(t);
+  a.hub.routes['PATCH /api/v1/me'] = (init) => {
+    a.hub.name = JSON.parse(init.body).display_name;
+    return json({});
+  };
+  assert.equal(held(a, '#ac-name-save'), true);
+  assert.equal(a.leaving(), false);
+  a.type('#ac-name', 'Ada K');
+  assert.equal(held(a, '#ac-name-save'), false);
+  assert.match(a.text('#ac-head'), /Not saved yet/);
+  assert.equal(a.leaving(), true);
+  await a.app.go('#/overview');
+  a.hub.name = 'Changed Elsewhere';
+  a.hub.push('hub.status_changed', {});
+  await a.app.go(ACCOUNT);
+  await until(() => a.text('#ac-who').includes('Changed Elsewhere'), 'read again');
+  assert.equal(a.$('#ac-name').value, 'Ada K', 'the draft is not overwritten');
+  a.type('#ac-name', '   ');
+  await a.submit('#ac-profile');
+  assert.equal(a.text('#ac-name-err'), 'Enter a name of 1 to 100 characters.');
+  a.type('#ac-name', ' Ada King ');
+  await a.submit('#ac-profile');
+  await until(() => /Saved/.test(a.toasts()), 'saved');
+  assert.deepEqual(a.sent('PATCH /api/v1/me'), [{ display_name: 'Ada King' }]);
+  await until(() => a.text('#side .side-foot').includes('Ada King'), 'the sidebar follows');
+  assert.equal(a.leaving(), false);
+  assert.doesNotMatch(a.text('#ac-head'), /Not saved/);
+});
+
+test('FR_USER_03 U8c people have a role, a state and a last sign-in', async (t) => {
+  const a = await open(t, { users: [
+    person(3, 'Alan Turing', { last_login_at: null }),
+    person(4, 'Barbara Liskov', { disabled_at: at(-DAY) }),
+    person(1, 'Ada Lovelace', { role: 'admin' }),
+  ] }, USERS);
+  assert.deepEqual(names(a, 'us-people'), ['Ada Lovelace (you)', 'Alan Turing', 'Barbara Liskov']);
+  assert.match(rowText(a, 'us-people', 'Ada'), /ada@example\.com.*Admin · signed in today at/);
+  assert.match(rowText(a, 'us-people', 'Alan'), /Viewer · never signed in/);
+  assert.match(rowText(a, 'us-people', 'Barbara'), /Viewer · Disabled/);
+});
+
+test('FR_USER_03 U8c demoting an admin names what is revoked before it is done, then says what was', async (t) => {
+  const a = await open(t, {
+    invites: [invite(1, { created_by: { id: 'usr_2', display_name: 'Grace Hopper' } }), invite(2, { created_by: { id: 'usr_2', display_name: 'Grace Hopper' } }), invite(3, { status: 'used', used_at: at(), created_by: { id: 'usr_2', display_name: 'Grace Hopper' } }), invite(4)],
+    commands: [{ id: 'tok_c1', status: 'active', created_by: { id: 'usr_2' } }, { id: 'tok_c2', status: 'expired', created_by: { id: 'usr_2' } }, { id: 'tok_c3', status: 'active', created_by: { id: 'usr_1' } }],
+    tokens: [token(1, { user_id: 'usr_2', scope: 'write', effective_scope: 'write' }), token(2, { user_id: 'usr_2' }), token(3, { user_id: 'usr_2', revoked_at: at() }), token(4, { user_id: 'usr_2', scope: 'write', effective_scope: 'write', expires_at: at(-DAY) })],
+  }, USERS);
+  await manage(a, 'Grace');
+  await a.press('#pp-role');
+  assert.match(a.modal(), /Grace Hopper can look but not change anything, from the next request\. The 2 unused invite links and 1 Add host command they made stop working\. Their 1 API token that could change things can then only read\. Servers already added keep working\./);
+  assert.equal(calls(a.hub, 'PATCH /api/v1/users/usr_2').length, 0);
+  await a.press('#pp-no');
+  await a.press('#pp-access');
+  assert.match(a.modal(), /Grace Hopper is signed out everywhere and cannot sign in until an admin enables the account\. 2 API tokens are revoked for good\. The 2 unused invite links and 1 Add host command they made stop working\./);
+  await a.press('#pp-no');
+  await a.press('#pp-role');
+  await a.press('#pp-yes');
+  await until(() => /Saved\. Revoked: 2 invite links, 1 Add host command\./.test(a.toasts()), 'said');
+  assert.deepEqual(a.sent('PATCH /api/v1/users/usr_2'), [{ role: 'viewer' }]);
+  await until(() => /Viewer/.test(rowText(a, 'us-people', 'Grace')), 'the list follows');
+});
+
+test('FR_USER_03 U8c a viewer is made admin, disabled, enabled and signed out, each after a sentence', async (t) => {
+  const a = await open(t, { tokens: [token(1, { user_id: 'usr_3' })] }, USERS);
+  const patch = 'PATCH /api/v1/users/usr_3';
+  const act = async (key, said) => {
+    await manage(a, 'Alan');
+    await a.press(`#pp-${key}`);
+    assert.match(a.modal(), said);
+    const before = calls(a.hub, patch).length;
+    await a.press('#pp-yes');
+    await until(() => a.$('#modal-scrim').hidden, 'closed');
+    return before;
+  };
+  await manage(a, 'Alan');
+  assert.match(a.modal(), /Role: viewer.*Account: active.*Sessions/);
+  await a.press('#pp-close');
+  await act('out', /Every browser where Alan Turing is signed in has to sign in again\. Their password and API tokens keep working\./);
+  assert.equal(calls(a.hub, 'DELETE /api/v1/users/usr_3/sessions').length, 1);
+  assert.match(a.toasts(), /Alan Turing is signed out\./);
+  await act('access', /signed out everywhere and cannot sign in.*1 API token is revoked for good\./);
+  await until(() => /Disabled/.test(rowText(a, 'us-people', 'Alan')), 'disabled');
+  await manage(a, 'Alan');
+  assert.equal(a.$('#pp-out'), null, 'nobody to sign out');
+  await a.press('#pp-close');
+  await act('access', /Alan Turing can sign in again with the same password\. Tokens, invite links and Add host commands revoked before stay revoked\./);
+  await act('role', /can then change everything, including your account/);
+  assert.deepEqual(a.sent(patch), [{ disabled: true }, { disabled: false }, { role: 'admin' }]);
+});
+
+test('FR_USER_04 U8c_3 the only active admin keeps its role and account, and a race is answered in words', async (t) => {
+  const a = await open(t, { users: [person(1, 'Ada Lovelace', { role: 'admin' }), person(2, 'Grace Hopper', { role: 'admin', disabled_at: at(-DAY) })] }, USERS);
+  await manage(a, 'Ada');
+  assert.match(a.modal(), /You are the only active admin, so the role and the account stay as they are\. Make someone else admin first\./);
+  assert.deepEqual([a.$('#pp-role'), a.$('#pp-access'), a.$('#pp-out')], [null, null, null]);
+  await a.press('#pp-close');
+  a.hub.users[1].disabled_at = null;
+  await a.reread('GET /api/v1/users');
+  await manage(a, 'Grace');
+  a.hub.users[0].disabled_at = at();
+  await a.press('#pp-role');
+  await a.press('#pp-yes');
+  await until(() => /The hub needs at least one active admin\./.test(a.toasts()), 'said');
+  assert.ok(a.$('#pp-role'), 'back at the person');
+});
+
+test('FR_USER_03 U8c_4 demoting yourself says what leaves, and the page goes to Account', async (t) => {
+  const a = await open(t, { invites: [invite(1)] }, USERS);
+  await manage(a, 'Ada');
+  assert.equal(a.$('#pp-out'), null, 'your own sessions are on Account');
+  await a.press('#pp-role');
+  assert.match(a.modal(), /You become a viewer at once\. Users, Hub and Backups leave your screen, and only another admin can make you admin again\. The 1 unused invite link you made stop working\./);
+  await a.press('#pp-yes');
+  await until(() => a.app.window.location.hash === ACCOUNT && a.$('#ac-sessions .a-mrow'), 'account');
+  assert.deepEqual(tabs(a), ['Account', 'Appearance']);
+  assert.doesNotMatch(a.app.document.body.textContent, /Your session ended/);
+});
+
+test('FR_USER_03 U8c_4 disabling yourself ends on the sign-in page and says why', async (t) => {
+  const a = await open(t, {}, USERS);
+  a.hub.routes['PATCH /api/v1/users/usr_1'] = () => {
+    a.hub.signedIn = false;
+    return json({});
+  };
+  await manage(a, 'Ada');
+  await a.press('#pp-access');
+  assert.match(a.modal(), /You are signed out everywhere and cannot sign in until another admin enables the account\./);
+  await a.press('#pp-yes');
+  await until(() => a.$('#gate').textContent.includes('Your account is now disabled. Another admin can enable it.'), 'the reason');
+});
+
+test('FR_USER_01 U8c_1 an invite link is made, shown once, and afterwards nowhere', async (t) => {
+  const a = await open(t, {}, USERS);
+  a.hub.settings.invite_ttl_hours = 48;
+  a.hub.push('hub.status_changed', {});
+  await until(() => a.$('#hub-invite_ttl_hours')?.value === '48', 'the setting');
+  await a.press('#us-invites [data-act=invite]');
+  assert.match(a.modal(), /The link works for 2 days\./);
+  assert.equal(a.$('#in-role [aria-pressed=true]').textContent, 'Viewer');
+  await a.press('#in-role [data-v=admin]');
+  assert.match(a.text('#in-says'), /Changes everything/);
+  assert.equal(a.$('#in-email').getAttribute('autocomplete'), 'off');
+  a.type('#in-email', ' new@example.com ');
+  await a.submit('#modal-scrim form');
+  await until(() => a.$('#pp-secret'), 'the link');
+  assert.deepEqual(a.sent('POST /api/v1/invites'), [{ role: 'admin', email: 'new@example.com' }]);
+  assert.equal(a.text('#pp-secret'), 'http://hub.test/invite#token=hwi_TESTSECRET1');
+  assert.match(a.modal(), /shown only this once.*makes one admin account/);
+  escape(a);
+  assert.ok(a.$('#pp-secret'));
+  await a.press('#pp-done');
+  await until(() => a.$('#modal-scrim').hidden, 'closed');
+  await until(() => rowText(a, 'us-invites', 'new@example.com'), 'listed');
+  assert.doesNotMatch(a.everywhere(), /TESTSECRET/);
+});
+
+test('FR_USER_01 U8c_1 an invite without an address, and each refusal is said', async (t) => {
+  const a = await open(t, {}, USERS);
+  const make = a.hub.routes['POST /api/v1/invites'];
+  await a.press('#us-invites [data-act=invite]');
+  a.hub.routes['POST /api/v1/invites'] = () => problem(409, 'email_taken');
+  await a.submit('#modal-scrim form');
+  await until(() => a.text('#in-email-err') === 'This address already has an account.', 'taken');
+  a.hub.routes['POST /api/v1/invites'] = () => problem(422, 'invalid_config');
+  await a.submit('#modal-scrim form');
+  await until(() => /no public URL/.test(a.modal()), 'no address to link to');
+  assert.equal(a.$('#modal-scrim .m-err a').getAttribute('href'), '#/settings/hub');
+  a.hub.routes['POST /api/v1/invites'] = make;
+  await a.submit('#modal-scrim form');
+  await until(() => a.$('#pp-secret'), 'made');
+  assert.deepEqual(a.sent('POST /api/v1/invites').at(-1), { role: 'viewer' });
+});
+
+test('FR_USER_01 U8c_6 waiting, used, expired and revoked invites say so, and only a waiting one is revoked', async (t) => {
+  const gone = { id: 'usr_9', display_name: 'Gone Admin' };
+  const a = await open(t, {
+    users: [person(1, 'Ada Lovelace', { role: 'admin' }), person(9, 'Gone Admin', { role: 'admin', disabled_at: at(-DAY) })],
+    invites: [
+      invite(1, { email: 'wait@example.com' }),
+      invite(2, { email: 'used@example.com', status: 'used', used_at: at(-DAY), used_by: { id: 'usr_3', display_name: 'Alan Turing' } }),
+      invite(3, { email: 'late@example.com', status: 'expired', expires_at: at(-DAY) }),
+      invite(4, { email: 'gone@example.com', status: 'revoked', created_by: gone }),
+    ],
+  }, USERS);
+  assert.match(rowText(a, 'us-invites', 'wait@'), /Viewer · made by Ada Lovelace.*Waiting, expires on/);
+  assert.match(rowText(a, 'us-invites', 'used@'), /Used by Alan Turing yesterday at/);
+  assert.match(rowText(a, 'us-invites', 'late@'), /Expired yesterday at/);
+  assert.match(rowText(a, 'us-invites', 'gone@'), /made by Gone Admin \(disabled\).*Revoked/);
+  assert.deepEqual(a.all('#us-invites .a-mrow button').length, 1);
+  assert.equal(a.text('#us-invites summary'), '3 old invites: used, expired or revoked');
+  a.$('#us-invites details').open = true;
+  a.hub.invites[0].email = 'other@example.com';
+  await a.reread('GET /api/v1/invites');
+  await until(() => rowText(a, 'us-invites', 'other@'), 'drawn again');
+  assert.equal(a.$('#us-invites details').open, true);
+  await pressIn(a, 'us-invites', 'other@');
+  assert.match(a.modal(), /The link for other@example\.com stops working\. Whoever has it cannot make an account with it\./);
+  assert.equal(calls(a.hub, 'DELETE /api/v1/invites/inv_1').length, 0);
+  await a.press('#pp-yes');
+  await until(() => /No invite is waiting/.test(a.text('#us-invites')), 'gone');
+});
+
+test('FR_AUTH_07 FR_AUTH_11 U8c an admin sees everyone\'s tokens and revokes one', async (t) => {
+  const a = await open(t, { tokens: [token(1), token(2, { user_id: 'usr_2', name: 'grafana' }), token(3, { user_id: 'usr_2', revoked_at: at() })] }, USERS);
+  assert.deepEqual(names(a, 'us-tokens'), ['script 1', 'grafana']);
+  assert.match(rowText(a, 'us-tokens', 'grafana'), /Grace Hopper · Read only/);
+  await pressIn(a, 'us-tokens', 'grafana');
+  await a.press('#pp-yes');
+  await until(() => names(a, 'us-tokens').join() === 'script 1', 'gone');
+  assert.equal(calls(a.hub, 'DELETE /api/v1/admin/api-tokens/tok_2').length, 1);
+});
+
+test('FR_USER_01 FR_HUB_06 U8c how long invite links work is set on Users, not under Hub', async (t) => {
+  const a = await open(t, {}, USERS);
+  Object.assign(a.hub.settings, { invite_ttl_hours: 168, agent_interval_seconds: 15 });
+  a.hub.push('hub.status_changed', {});
+  await until(() => a.$('#hub-invite_ttl_hours')?.value === '168', 'the setting');
+  assert.equal(held(a, '#hub-save-invites'), true);
+  a.type('#hub-invite_ttl_hours', '0');
+  await a.submit('[data-hub=invites]');
+  assert.equal(a.text('#hub-invite_ttl_hours-err'), 'Enter a whole number from 1 to 8760.');
+  a.type('#hub-invite_ttl_hours', '24');
+  assert.match(a.text('#us-head'), /Not saved yet/);
+  assert.equal(a.leaving(), true);
+  await a.app.go('#/settings/hub');
+  await until(() => a.$('#hub-adv'), 'the hub page');
+  assert.equal(a.$('#view [data-hub-f=invite_ttl_hours]'), null);
+  assert.doesNotMatch(a.text('#hub-head'), /Not saved/);
+  await a.app.go(USERS);
+  await until(() => a.$('#hub-invite_ttl_hours')?.value === '24', 'the draft is kept');
+  await a.submit('[data-hub=invites]');
+  await until(() => /Saved/.test(a.toasts()), 'saved');
+  assert.deepEqual(a.sent('PATCH /api/v1/hub/settings'), [{ invite_ttl_hours: 24 }]);
+  assert.equal(a.leaving(), false);
+});
+
+test('FR_UI_02 FR_UI_03 U8c an admin demoted while a sheet is open cannot press it, and offline holds own actions too', async (t) => {
+  const a = await open(t, { tokens: [token(1)] }, USERS);
+  await manage(a, 'Grace');
+  await a.press('#pp-role');
+  a.hub.role = 'viewer';
+  a.hub.push('hub.status_changed', {});
+  await until(() => held(a, '#pp-yes'), 'held');
+  assert.match(a.modal(), /You are a viewer now/);
+  await a.press('#pp-yes');
+  assert.equal(calls(a.hub, 'PATCH /api/v1/users/usr_2').length, 0);
+  a.app.run('closeModal({instant: true})');
+  await a.app.go(ACCOUNT);
+  await until(() => row(a, 'ac-tokens', 'script 1'), 'account');
+  a.app.run("LIVE.state = 'offline'; syncReadOnly()");
+  assert.equal(row(a, 'ac-tokens', 'script 1').querySelector('button').getAttribute('aria-disabled'), 'true');
+  assert.equal(held(a, '#ac-password-save'), true);
+  a.type('#ac-current', 'correct horse battery');
+  a.type('#ac-new', 'another long passphrase');
+  a.app.run("LIVE.state = 'offline'");
+  await a.submit('#ac-password');
+  await pause(20);
+  assert.equal(calls(a.hub, 'POST /api/v1/me/password').length, 0);
+});
+
+test('FR_UI_06 U8c what was typed and not saved guards a reload on Hub and Backups, and signing out drops it', async (t) => {
+  const a = await open(t);
+  Object.assign(a.hub.settings, { public_url: 'http://hub.test', agent_interval_seconds: 15 });
+  a.hub.push('hub.status_changed', {});
+  await a.app.go('#/settings/hub');
+  await until(() => a.$('#hub-public_url')?.value === 'http://hub.test', 'the hub page');
+  assert.equal(a.leaving(), false);
+  a.type('#hub-public_url', 'http://other.test');
+  assert.equal(a.leaving(), true);
+  a.type('#hub-public_url', 'http://hub.test');
+  assert.equal(a.leaving(), false);
+  a.app.run("BK.draft.keep_count = '3'; BK.base.keep_count = 14");
+  assert.equal(a.leaving(), true);
+  a.app.run('BK.draft = {}');
+  a.type('#hub-public_url', 'http://other.test');
+  await a.app.run('STORE.logout()');
+  await until(() => a.$('#gate').textContent.includes('Sign in'), 'signed out');
+  assert.equal(a.leaving(), false);
+});

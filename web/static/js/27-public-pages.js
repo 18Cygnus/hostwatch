@@ -365,11 +365,6 @@ function syncBanners(){
   setHTML(document.getElementById('sysbar'), next);
 }
 
-function accountSection(){
-  const user = STORE?.state.me?.user;
-  return html`<header class="set-head"><div><h1>Account</h1><p>Your sign-in on this hub.</p></div></header>${user ? html`<section class="set-sec"><div class="set-row"><div class="set-lbl"><b>${user.display_name}</b><span>Signed in as ${user.email}, ${user.role}.</span></div><button class="ghost btn" data-act="signout">Sign out</button></div></section>` : ''}`;
-}
-
 ACT.signout = async () => {
   wasSignedIn = false;
   try { await STORE.logout(); } catch (error) { showError(error); }
