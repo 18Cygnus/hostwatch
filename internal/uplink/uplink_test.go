@@ -686,3 +686,30 @@ func TestFR_CHECK_12_ARY110_R9_ANameThatIsGoneIsLookedUpOnceAnHour(t *testing.T)
 		}
 	})
 }
+
+func TestFR_ALERT_05_ARY110_R1_AServerWithTwoAddressesIsNotItsOwnWitness(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.witnesses = []Witness{{"push.test", "443", true}}
+		r.Lookup = func(context.Context, string) ([]netip.Addr, error) {
+			return []netip.Addr{netip.MustParseAddr("203.0.113.2"), netip.MustParseAddr("2a01:4f8:1:2::1")}, nil
+		}
+		clear(r.known)
+		r.learn(t.Context())
+		r.up()
+		if r.fails("203.0.113.2", false) {
+			t.Error("a check of the address of the dead server is excused")
+		}
+		for _, a := range []string{"203.0.113.2", "2a01:4f8:1:2::1", "2a01:4f8:1:2::99"} {
+			later()
+			r.Silent(netip.MustParseAddr(a), true)
+			later()
+			if r.outage().Cut != 0 {
+				t.Errorf("%s: the hub calls itself offline", a)
+			}
+		}
+		later()
+		if !r.fails("2a01:4f8:1:3::1", false) {
+			t.Error("another network is another machine")
+		}
+	})
+}

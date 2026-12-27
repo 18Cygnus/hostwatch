@@ -217,13 +217,25 @@ func (u *Uplink) judge(byName bool, host string, target []netip.Addr) finding {
 	}
 	switch {
 	case !slices.ContainsFunc(list, func(w witness) bool {
-		return netguard.HostOf(w.address) != host && slices.ContainsFunc(w.ips, func(a netip.Addr) bool { return !slices.Contains(target, a) })
+		return netguard.HostOf(w.address) != host && !slices.ContainsFunc(w.ips, func(a netip.Addr) bool {
+			return slices.ContainsFunc(target, func(b netip.Addr) bool { return sameMachine(a, b) })
+		})
 	}):
 		return cannotTell
 	case u.ask(list):
 		return reached
 	}
 	return silent
+}
+
+func sameMachine(a, b netip.Addr) bool {
+	a, b = a.Unmap(), b.Unmap()
+	bits := 32
+	if a.Is6() {
+		bits = 64
+	}
+	network, err := a.Prefix(bits)
+	return err == nil && network.Contains(b)
 }
 
 func (u *Uplink) witnesses() ([]witness, error) {
