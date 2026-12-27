@@ -92,7 +92,7 @@ test('FR_UI_07 U9_B1 the palette lists Logs as coming later and does not open it
 
 test('FR_UI_07 U9_B2 the palette finds every settings page and alert tab by the words people use', async (t) => {
   const a = await open(t);
-  for (const [query, title] of [['account', 'Settings: Account'], ['users', 'Settings: Users'], ['invite', 'Settings: Users'], ['token', 'Settings: Account'], ['password', 'Settings: Account'], ['hub', 'Settings: Hub'], ['time zone', 'Settings: Hub'], ['groups', 'Settings: Hosts'], ['tags', 'Settings: Hosts'], ['appearance', 'Settings: Appearance'], ['s3', 'Go to Backups'], ['channels', 'Alert rules: Channels'], ['ntfy', 'Alert rules: Channels'], ['maintenance', 'Alert rules: Maintenance']]) {
+  for (const [query, title] of [['account', 'Settings: Account'], ['users', 'Settings: Users'], ['invite', 'Settings: Users'], ['token', 'Settings: Account'], ['password', 'Settings: Account'], ['hub', 'Settings: Hub'], ['time zone', 'Settings: Hub'], ['retention', 'Settings: Hub'], ['groups', 'Settings: Hosts'], ['tags', 'Settings: Hosts'], ['appearance', 'Settings: Appearance'], ['s3', 'Go to Backups'], ['channels', 'Alert rules: Channels'], ['ntfy', 'Alert rules: Channels'], ['maintenance', 'Alert rules: Maintenance']]) {
     assert.equal((await a.found(query))[0], title, query);
   }
   assert.equal((await a.found('backups')).filter((title) => /Backups/.test(title)).length, 1);
@@ -695,4 +695,40 @@ test('FR_UI_01 U9_B8 the second line of a row can be read whole', async (t) => {
   await a.app.go('#/overview/hst_web-1');
   await until(() => a.$('.hlist .meta'), 'the host list');
   assert.equal(a.$('.hlist .meta').getAttribute('title'), 'customer-facing-application-server · Jakarta');
+});
+
+test('FR_UI_09 U9_B13 the latest value of a chart is the last one', async (t) => {
+  const a = await open(t, { setup: (hub) => { hub.series = () => Array.from({ length: 96 }, (_, i) => (i === 0 ? 20 : i === 95 ? 60 : 42)); } }, '#/overview/hst_web-1');
+  await until(() => a.$('.tips i'), 'the chart');
+  assert.match(a.$('.chart-card svg[tabindex]').getAttribute('aria-label'), /CPU latest 60%, from 20% to 60%\./);
+});
+
+test('FR_UI_05 U9_B11 a command that dies leaves focus alone when it is elsewhere', async (t) => {
+  const a = await command(t);
+  a.$('#m-x').focus();
+  a.hub.tokens[0].status = 'revoked';
+  await until(() => a.$('#ah-again'), 'the offer');
+  assert.equal(a.app.document.activeElement, a.$('#m-x'));
+});
+
+test('FR_UI_09 U9_B5 a page that is only drawn again takes no focus', async (t) => {
+  const a = await open(t);
+  a.key('Shift', {}, a.app.document.body);
+  a.app.run('render()');
+  assert.equal(a.app.document.activeElement, a.app.document.body);
+});
+
+test('FR_UI_09 U9_B3 the Tab trap knows a select', async (t) => {
+  const a = await open(t);
+  a.app.run('openModal(html`<button id="first">First</button><select id="last"><option>one</option></select>`)');
+  a.$('#last').focus();
+  a.key('Tab');
+  assert.equal(a.app.document.activeElement, a.$('#first'));
+});
+
+test('FR_UI_01 FR_UI_11 U9_B1 Logs shows its page while the hub is being read again', async (t) => {
+  const a = await open(t, {}, '#/logs');
+  a.app.run('LIVE.state = "loading"; STORE.state.phase = "loading"; render()');
+  assert.equal(a.$('.sk-page'), null);
+  assert.ok(a.text('#view').includes(later));
 });
