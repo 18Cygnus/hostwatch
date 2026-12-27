@@ -12,10 +12,12 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-func TestFR_BACKUP_07_TheFirstMigrationsAreFrozenSinceTheFirstRelease(t *testing.T) {
+func TestFR_BACKUP_07_ReleasedMigrationsAreFrozen(t *testing.T) {
 	for file, want := range map[string]string{
-		"hostwatch/0001_init.sql": "5d6634d6e3d0a4842b51005c3529a69dc35e1aa318f916f044ee5bdd0ec066a3",
-		"metrics/0001_init.sql":   "dc9d28ea2e1d1921b7590f7ed56660377a1ea6e40d399756903e0fee98540cb0",
+		"hostwatch/0001_init.sql":         "5d6634d6e3d0a4842b51005c3529a69dc35e1aa318f916f044ee5bdd0ec066a3",
+		"metrics/0001_init.sql":           "dc9d28ea2e1d1921b7590f7ed56660377a1ea6e40d399756903e0fee98540cb0",
+		"metrics/0002_cert_not_after.sql": "cba25a5139dfd9e2e084cb25f7b1a03708f335c4d20c3f9b418c21251d97cb8a",
+		"metrics/0003_disk_free.sql":      "ca0786da9f7eddf06466af507d460a38c3f65ee22ae7f601ada5349d65b20e0c",
 	} {
 		body, err := fs.ReadFile(migrations.FS, file)
 		if err != nil {

@@ -2,27 +2,42 @@
 
 ## Unreleased
 
-- Backups: once set up, the hub copies its configuration database every night at 03:00 (in the hub's time zone) into `backups/` in the data folder and keeps the newest 14 nightly ones, and 14 of the others apart from them. It also makes one before an upgrade that changes either of its databases. When that backup fails, the hub does not upgrade if the configuration database would change; if only the metrics database changes, it writes a warning in its log and upgrades. The "Backup stale" alert says why the last backup failed. The master key is not in a backup.
-- Backups through the API: list them, back up now, check an archive, download it (signed-in admin only) and change the settings. Admins have a **Backups** page for the same, which says when the last backup finished and where new ones go. With S3 on, it also says whether the last copy arrived and, if not, why and what to do.
-- Backups to S3: each backup is also copied to S3-compatible storage you choose, such as Garage or MinIO on another machine, with the same number kept. The copies are not encrypted, so the bucket must be private. The "Backup stale" alert also opens when S3 has fallen behind the backups on the hub for too long. See [Backups on another machine, over S3](docs/deploy/s3.md).
-- Restore: `hw restore --from <backup file>` puts a backup back into a stopped hub. It keeps the database that was there, revokes sessions, enrollment tokens, invites and API tokens, and for ten minutes reports no server offline and repeats no earlier alert. `--from s3://bucket/key` fetches the backup itself. A backup folder outside the data folder and the S3 bucket are left alone unless you give `--keep-backup-targets`. See [The hub is gone. Now what?](docs/deploy/restore.md).
-- Heartbeat: the hub calls a URL of your choice every 60 seconds while it can still raise and send alerts, so a service outside tells you when it stops. Save and test it under Alert rules, Channels; see [Heartbeat](docs/deploy/hub.md#heartbeat).
-- **Disk will fill** now works: the hub forecasts each mount every minute, alerts when a disk that keeps growing will be full within hours or has almost no space left, and the Disk card says when.
-- Every disk of a server is judged on its own, by **Disk will fill** and by **Disk almost full**. Each disk has its own alert and its title names the disk, such as `web disk /data at 92%`. **Mark resolved** quiets that disk only, and disks that fill at the same time arrive as one message. A disk alert that is open when you update stays one alert, for the disk it names.
-- **Disk use is now shown as `df` shows it**: used of the space that can still be written, not of the size of the disk. On a normal `ext4` disk, where 5 % is kept for root, a full disk now shows 100 % instead of 95 %, so **disk alerts can come about 4.5 points earlier** than before: the 90 % of **Disk almost full** is what used to show as about 85.5 %. Where the screen shows it without a decimal it is rounded up, as `df` does. Readings stored before the update are not recalculated, so a graph can step up where you updated. An alert about a disk that was open before the update can show a higher figure now than when it opened, without anything on the disk having changed.
-- An alert whose disk is no longer reported says so, and says to press **Mark resolved** if you removed it on purpose. After 24 hours without the disk, while the server keeps reporting, the alert closes with one message that says so; if the disk comes back full, you get a new one.
-- Under 2 hours, the time until a disk is full is given in minutes.
-- When a disk stops filling up, the message no longer says `Recovered`: it says the disk is no longer filling up, how full it is, and whether **Disk almost full** is still open for it.
-- Update the agents too if a server has more than 16 mounts: they now keep reporting a disk for half an hour after it was among the fullest, so a disk you have just cleaned can recover.
-- **Mute** a rule, a host or one incident for 1 hour, 4 hours, until 08:00 tomorrow from the incident, the rule or the server page, or for a time of your choice through the API. The screen says until when, and Overview, Incidents and Alert rules show what is muted. Nothing is sent about a muted alert. When the last mute ends you get one message if the problem is still there, and one recovery if you had heard of the problem and it ended meanwhile.
-- **Planned maintenance**, once or every week on the days and hours you pick in the hub's time zone, for everything or for chosen rules, servers and groups. No alerts are sent inside it, checks do not lose uptime, and what is still wrong when it ends is said once. Under Alert rules, Maintenance.
-- **Quiet hours** (off until you turn them on, in the line at the top of Alert rules): what is for today waits and arrives as one message in the morning, also what has ended by then, marked as recovered. What wakes you still does.
-- Messages say what is still wrong. The morning message of the quiet hours lists what still needs attention first, then what recovered, each with its time, and its title counts them. The message at the end of a mute or a maintenance window says the alert is still firing and which of the two ended. Reminders show the CPU, disk or memory value of now, or none. A silent server or a failing check is timed from when the trouble started, and other recoveries say how long the alert was open.
-- A certificate alert is titled with the date, such as `shop certificate expires 5 Jan`, and the title follows a renewed or replaced certificate while the alert is open. Alerts that were already open keep their old title, and one that opens before the first check of the new version says `expires soon`.
-- A message that could not be sent is explained in words, in the incident timeline, on the Channels page and in the heartbeat warning, instead of a code such as `http_4xx (404)`. The API keeps the codes.
-- Going back to 0.1.0-alpha.2 after this version needs `hw hub --reset-metrics` once. That starts the graphs, the history of the uptime checks, the event list and the queue of messages again, so a recovery of the last 24 hours can reach you a second time. The older hub also closes open disk alerts and opens them again. Before this update the hub backs up its configuration database, but 0.1.0-alpha.2 cannot restore that file: copy the data folder first.
-- An open incident says what is read now: the value now and when it opened, where it clears, or since when nothing has arrived. Its chart reaches the present and draws both the alert level and the level it clears at, the timeline tells what happened in the past tense, and the inbox and the server page show the value now beside the title. Messages are unchanged.
 - The event list says why a check fails in words, such as `Billing API is failing: unexpected status 503`, and a server that goes silent or comes back is one line there instead of two. Lines written before the update stay as they are.
+
+## 0.1.0-alpha.3
+
+hostwatch now backs itself up and can be restored, tells a service outside when it stops, and lets you mute, plan maintenance and sleep through what can wait; it still has **no full Settings screen, no screen for accounts and no S3 settings on screen**.
+
+[Install](https://github.com/18Cygnus/hostwatch/blob/v0.1.0-alpha.3/README.md#install-the-hub) · [Update](https://github.com/18Cygnus/hostwatch/blob/v0.1.0-alpha.3/README.md#update) · [Set up your backup](https://github.com/18Cygnus/hostwatch/blob/v0.1.0-alpha.3/README.md#set-up-your-backup)
+
+### New
+
+- **Backups and restore.** The hub copies its configuration every night at 03:00 and keeps 14 nightly copies. A **Backups** page shows them and has **Back up now**, **Verify** and **Download**, and `hw restore` puts one back. The master key is not in a backup: keep your recovery key. See [The hub is gone. Now what?](https://github.com/18Cygnus/hostwatch/blob/v0.1.0-alpha.3/docs/deploy/restore.md)
+- **Backups to S3** storage you choose, such as Garage or MinIO on another machine. The copies are not encrypted, so keep the bucket private. See [Backups over S3](https://github.com/18Cygnus/hostwatch/blob/v0.1.0-alpha.3/docs/deploy/s3.md).
+- **Heartbeat.** The hub calls a URL of your choice every minute, so a service outside tells you when it stops. Set it under **Alert rules**, **Channels**, see [Heartbeat](https://github.com/18Cygnus/hostwatch/blob/v0.1.0-alpha.3/docs/deploy/hub.md#heartbeat).
+- **Mute** a rule, a host or one incident for 1 hour, 4 hours or until 08:00 tomorrow.
+- **Planned maintenance**, once or every week, for everything or for chosen rules, servers and groups. No alerts are sent inside it and checks do not lose uptime.
+- **Quiet hours**, off until you turn them on: what is for today waits for one message in the morning. What wakes you still does.
+- **Disk will fill** now works: it alerts hours before a growing disk is full, and the Disk card says when.
+- **Incidents** say what is read now, where the alert clears, and draw the chart up to the present.
+
+### What changes on a hub you already have
+
+- You keep your hosts, history and account. Update the hub first, then the agents. Agents of 0.1.0-alpha.2 keep reporting. Coming from 0.1.0-alpha.1, read the [notes of 0.1.0-alpha.2](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.0-alpha.2) too.
+- **Disk use is now shown as `df` shows it**, of the space that can still be written. On a normal `ext4` disk a figure is about 4.5 points higher near full, so **disk alerts can come earlier**: the 90 % of **Disk almost full** used to show as about 85.5 %. Old readings are not recalculated, so a graph can step up.
+- The **Disk will fill** rule was listed with **No data**. It is on and wakes you, so expect its first messages. It also wakes you a few minutes after the update for a disk with no space left (`df` at 100 %), even one that is not growing or whose **Disk almost full** alert you acknowledged. A job that writes a lot for an hour or more, such as a nightly backup, can set it off, see [A large nightly job](https://github.com/18Cygnus/hostwatch/blob/v0.1.0-alpha.3/docs/deploy/hub.md#a-large-nightly-job-can-set-it-off).
+- Every disk of a server is judged on its own and has its own alert. A disk alert that is open when you update stays one alert. An alert about a disk you removed says so and closes after 24 hours.
+- The hub now backs itself up every night, and once right before this update. **Set up your backup** afterwards.
+- Messages are clearer: they say what is still wrong, a failed delivery is explained in words, and a certificate alert names the expiry date.
+- A server with more than 16 mounts needs the new agent too.
+- **Going back to 0.1.0-alpha.2:** copy the hub's folders before you update, because 0.1.0-alpha.2 cannot restore the backup this update makes. Install the older version and put your copy back. To keep what was added since, run `hw hub --reset-metrics` once instead: graphs, check history and event list start again, an open disk alert is sent once more and is no longer acknowledged, and a recovery of the last day can reach you a second time.
+
+### Not there yet
+
+- No Settings screen for the hub, no screen for accounts (invite people through the API), and S3 is set up with `curl`.
+- Muting for a time of your own choice is only in the API.
+- No logs.
+- Releases are not signed. It is still an alpha: a later version may need a fresh install, and this file will say so.
 
 ## 0.1.0-alpha.2
 
