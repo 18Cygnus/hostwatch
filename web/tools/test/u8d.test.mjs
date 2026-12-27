@@ -530,3 +530,38 @@ test('FR_SETUP_06 U8d_F1 the first steps ask for a copy elsewhere and lead to Ba
   await a.press('.step-row [data-act=nav][data-arg=backups]');
   await until(() => a.$('#s3-form'), 'the Backups page');
 });
+
+const tagPages = (hub, tags) => () => {
+  const from = Number(new URLSearchParams(hub.calls.at(-1).search).get('cursor') ?? 0);
+  const items = tags.slice(from, from + 200).map((x) => ({ ...x, host_count: 0, created_at: at() }));
+  return new Response(JSON.stringify({ items, next_cursor: from + 200 < tags.length ? String(from + 200) : null }), { headers: { 'Content-Type': 'application/json' } });
+};
+const many = () => Array.from({ length: 300 }, (_, i) => tag(`tag_${i}`, `t-${String(i).padStart(3, '0')}`));
+
+test('FR_HOST_02 U8d_H12 changing a server keeps its tags past the first 200, and offers all of them', async (t) => {
+  const tags = many();
+  const a = await hosts(t, (hub) => {
+    hub.hosts = [host('web-1', { tags: [tags[3], tags[250]] })];
+    hub.routes['GET /api/v1/tags'] = tagPages(hub, tags);
+  });
+  await a.click(a.button('servers', 'web-1', 'Change'));
+  await until(() => a.$('#he-role'), 'the form');
+  assert.equal(a.all('#he-tags input').length, 300);
+  a.type('#he-role', 'db');
+  await a.press('#he-save');
+  await until(() => a.writes().length, 'the change');
+  assert.deepEqual(a.writes()[0].body, { role: 'db' });
+});
+
+test('FR_HOST_02 U8d_H12 a tag another admin gave the server while the dialog was open stays on it', async (t) => {
+  const a = await hosts(t);
+  await a.click(a.button('servers', 'web-1', 'Change'));
+  await until(() => a.$('#he-group'), 'the form');
+  a.hub.hosts[0].tags = [...a.hub.hosts[0].tags, tag('tag_9', 'late')];
+  a.hub.push('host.updated', { host_id: 'hst_web-1', status: 'ok', presence_state: 'online', latest: null, edited: true });
+  await until(() => a.app.run("STORE.state.hosts.get('hst_web-1').tags.length") === 2, 'the other change');
+  a.$('#he-tags input[value=tag_2]').checked = true;
+  await a.press('#he-save');
+  await until(() => a.writes().length, 'the change');
+  assert.deepEqual([...a.writes()[0].body.tag_ids].sort(), ['tag_1', 'tag_2', 'tag_9']);
+});

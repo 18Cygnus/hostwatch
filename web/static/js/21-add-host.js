@@ -25,7 +25,7 @@ function sheet(title, lead, options = {}){
   return {scrim, body, $, alive: () => body.isConnected && modalOpen(),
     paint(content, focus){ setHTML(body, content); wireModalControls(scrim); syncReadOnly(scrim); if (focus) $(focus)?.focus({preventScroll: true}); }};
 }
-const groupsAndTags = async () => (await Promise.all([hubRequest('GET', '/groups?limit=200'), hubRequest('GET', '/tags?limit=200')])).map(page => page.items);
+const groupsAndTags = () => Promise.all(['/groups', '/tags'].map(path => pages(at => hubRequest('GET', at), path)));
 const tagBoxes = (id, tags, on) => tags.length ? html`<div class="m-sec"><label>Tags</label><div class="m-tags" id="${id}">${tags.map(t => html`<label class="m-chk"><input type="checkbox" value="${t.id}" ${on.includes(t.id) ? html`checked` : ''}><span>${t.name}</span></label>`)}</div></div>` : '';
 const ticked = (body, id) => [...body.querySelectorAll(`#${id} input:checked`)].map(box => box.value);
 
@@ -179,9 +179,9 @@ async function openHostEdit(id){
     const value = key => $(`#he-${key}`).value.trim(), patch = {};
     if (value('name') !== host.name) patch.name = value('name');
     for (const key of [...TEXTS, 'notes']) if (value(key) !== (host[key] ?? '')) patch[key] = value(key) || null;
-    const group = getSelectVal(ui.body, 'he-group'), wanted = tags.length ? ticked(ui.body, 'he-tags') : host.tags.map(t => t.id);
+    const group = getSelectVal(ui.body, 'he-group'), wanted = ticked(ui.body, 'he-tags'), drawn = host.tags.map(t => t.id).filter(tag => tags.some(t => t.id === tag));
     if (group !== host.group.id) patch.group_id = group;
-    if (String([...wanted].sort()) !== String(host.tags.map(t => t.id).sort())) patch.tag_ids = wanted;
+    if (String([...wanted].sort()) !== String([...drawn].sort())) patch.tag_ids = mergedList((STORE.state.hosts.get(id) ?? host).tags.map(t => t.id), drawn, wanted);
     if (!Object.keys(patch).length) return closeModal();
     button.disabled = true;
     try { await hubSend('PATCH', `/hosts/${id}`, patch); closeModal(); toast('Saved'); }
