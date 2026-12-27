@@ -212,7 +212,7 @@ func (d *Dispatcher) handle(ctx context.Context, p *pass, n storeconfig.Notifiab
 
 func (d *Dispatcher) hold(ctx context.Context, p *pass, n storeconfig.Notifiable) error {
 	return d.db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
-		return storeconfig.HoldIncident(ctx, tx, n.ID, p.now, n.Status == "resolved")
+		return storeconfig.HoldIncident(ctx, tx, n.ID, p.now, n.Status == "resolved", false)
 	})
 }
 
