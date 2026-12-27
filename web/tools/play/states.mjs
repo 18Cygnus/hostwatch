@@ -193,6 +193,11 @@ export const STATES = {
       hub.events = [{ id: 9, ts: at(-50 * MIN), kind: 'incident_opened', level: 'warn', host: { id: h.id, name: h.name }, text: `/data is no longer reported by ${h.name}` }];
     }) },
     silent: { label: 'Silent', hash: '#/overview/hst_web-1', shows: /Host unreachable/, apply: onHost((hub, h) => { silent(h, 18); openOn(hub, offlineIncident(h.name)); }) },
+    unjudged: { label: 'Not judged, hub offline', hash: '#/overview/hst_web-1', shows: /Not judged since \d\d:\d\d/, apply: onHost((hub, h) => {
+      silent(h, 18);
+      Object.assign(h, { status: 'pending', status_reason: h.status_reason.replace('No heartbeat', 'Not judged') });
+      hub.status.offline_since = at(-18 * MIN);
+    }) },
     paused: { label: 'Paused', hash: '#/overview/hst_web-1', shows: /Paused/, apply: onHost((hub, h) => paused(h)) },
     fresh: { label: 'Just installed', hash: '#/overview/hst_web-1', shows: /Waiting for first heartbeat/, apply: onHost((hub, h) => unseen(h)) },
     old: { label: 'Old agent', hash: '#/overview/hst_web-1', shows: /web-1/, apply: onHost((hub, h) => {

@@ -42,7 +42,7 @@ function renderHost(){
   const listHtml = groups.map((g, gi) => [html`<div class="grp" data-group><span>${g}</span>${gi === 0 ? html`<span>CPU</span>` : ''}</div>`, list.filter(x => x.group === g).map(x => html`
     <button class="host btn" data-act="host" data-arg="${x.id}" data-name="${`${x.name} ${x.role} ${x.region} ${x.ip}`}" ${x.id === S.host ? html`aria-current="true"` : ''}>${sicon(x.status)}
       <span style="min-width:0"><div class="name">${x.name}</div><div class="meta">${[x.role, x.city ?? x.region.split(' · ')[0]].filter(Boolean).join(' · ')}</div></span>
-      <span class="mini">${x.noData ? html`<span class="offline${x.note ? ' quiet' : ''}">${x.note === 'Waiting for first heartbeat' ? 'Waiting' : x.note || 'Offline'}</span>` : html`<span class="mono" data-live="hl-${x.id}">${fPct(x.cpu)}</span><span class="bar"><i class="${x.cpu >= 85 ? 'warn' : ''}" style="width:${fin(x.cpu) ? x.cpu : 0}%"></i></span>`}</span></button>`)]);
+      <span class="mini">${x.noData ? html`<span class="offline${x.note ? ' quiet' : ''}">${x.note === 'Waiting for first heartbeat' ? 'Waiting' : x.note?.startsWith('Not judged') ? 'Not judged' : x.note || 'Offline'}</span>` : html`<span class="mono" data-live="hl-${x.id}">${fPct(x.cpu)}</span><span class="bar"><i class="${x.cpu >= 85 ? 'warn' : ''}" style="width:${fin(x.cpu) ? x.cpu : 0}%"></i></span>`}</span></button>`)]);
   const down = h.noData && !h.note;
   const history = hostHistory(h) ?? {...NO_HISTORY, range: S.range, note: STORE.state.screen?.error ? 'Could not load the history. Trying again.' : 'Loading history…'};
   const cpuC = 'var(--cpu-c)';   // amber only while CPU is over the line now; ticks flip .cpu-hot on the pane (N5)

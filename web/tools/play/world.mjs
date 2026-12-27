@@ -35,10 +35,10 @@ export function server(name, { group = 'production', role = 'web', region = 'Jak
   });
 }
 
-const silentSince = (seen) => {
+const silentSince = (seen, words = 'No heartbeat') => {
   const then = new Date(Date.parse(seen) + ZONE_MS);
   const day = Date.now() - Date.parse(seen) < DAY ? '' : `${then.getUTCDate()} ${then.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })} `;
-  return `No heartbeat since ${day}${then.toISOString().slice(11, 16)}`;
+  return `${words} since ${day}${then.toISOString().slice(11, 16)}`;
 };
 export function silent(h, minutes) {
   const seen = at(-minutes * MIN);
@@ -362,7 +362,10 @@ function nights(hub) {
 
 function pass(hub) {
   const now = Date.now(), today = at().slice(0, 10);
-  for (const h of hub.hosts) if (h.presence.state === 'offline' && h.status_reason?.startsWith('No heartbeat since')) h.status_reason = silentSince(h.presence.last_seen_at);
+  for (const h of hub.hosts) {
+    const [, words] = h.status_reason?.match(/^(No heartbeat|Not judged) since /) ?? [];
+    if (h.presence.state === 'offline' && words) h.status_reason = silentSince(h.presence.last_seen_at, words);
+  }
   for (const [id, bar] of Object.entries(hub.history)) {
     const c = hub.checks.find((x) => `${x.id}` === id);
     while (bar.at(-1).day < today) bar.push({ day: new Date(Date.parse(bar.at(-1).day) + DAY).toISOString().slice(0, 10), state: c?.paused ? 'no_data' : c?.status === 'crit' ? 'down' : 'ok' });
