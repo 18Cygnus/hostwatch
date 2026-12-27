@@ -499,8 +499,8 @@ func TestFR_ALERT_05_ARY110_TheEngineIsNeverKeptWaiting(t *testing.T) {
 			}
 		}
 		again(0, "an answer of 10 s ago vouches and is renewed", false, 1)
-		again(vouchFor/2-2*time.Second, "a fresh answer is not renewed", false, 0)
-		again(vouchFor/2-time.Second, "an answer of just under 20 s vouches", false, 1)
+		again(reuse-2*time.Second, "a fresh answer is not renewed", false, 0)
+		again(vouchFor-reuse-2*time.Second, "an answer of just under 30 s vouches", false, 1)
 		r.up(beat)
 		again(vouchFor, "an older one does not", true, 1)
 		later()

@@ -21,7 +21,7 @@ const (
 	budget     = 5 * time.Second
 	hedge      = time.Second
 	reuse      = 10 * time.Second
-	vouchFor   = 20 * time.Second
+	vouchFor   = 30 * time.Second
 	tickEvery  = 10 * time.Second
 	lookupWait = 2 * time.Second
 	relearn    = time.Hour
