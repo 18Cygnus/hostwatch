@@ -32,6 +32,69 @@ function client(t, respond, extra = {}) {
 
 const failure = (promise) => promise.then(() => assert.fail('the request succeeded'), (error) => error);
 
+const tagged = (tag, body) => new Response(body === undefined ? null : JSON.stringify(body), { status: body === undefined ? 304 : 200, headers: { ETag: tag } });
+const sent = (seen) => seen.requests.map((r) => r.headers['If-None-Match'] ?? null);
+
+test('FR_HUB_07 R2A_9 the host list is asked for with its ETag, and a 304 answers with the list as it was', async (t) => {
+  const answers = [tagged('W/"a"', { items: [{ name: 'one' }] }), tagged('W/"a"'), tagged('W/"a"'), tagged('W/"b"', { items: [] }), tagged('W/"b"')];
+  const { made, seen } = client(t, async () => answers.shift());
+  const first = await made.get('/hosts?limit=200');
+  first.items[0].name = 'changed by the caller';
+  assert.deepEqual(plain(await made.get('/hosts?limit=200')), { items: [{ name: 'one' }] });
+  assert.deepEqual(plain(await made.get('/hosts?limit=200')), { items: [{ name: 'one' }] });
+  assert.deepEqual(plain(await made.get('/hosts?limit=200')), { items: [] });
+  assert.deepEqual(plain(await made.get('/hosts?limit=200')), { items: [] });
+  assert.deepEqual(sent(seen), [null, 'W/"a"', 'W/"a"', 'W/"a"', 'W/"b"']);
+});
+
+test('FR_HUB_07 R2A_10 an ETag belongs to one GET of one address', async (t) => {
+  const { made, seen } = client(t, async () => tagged('W/"a"', {}));
+  await made.get('/hosts?limit=200');
+  await made.get('/hosts?limit=200&cursor=x');
+  await made.request('POST', '/hosts?limit=200', {});
+  await made.request('POST', '/hosts?limit=200&cursor=y', {});
+  await made.get('/hosts?limit=200&cursor=y');
+  assert.deepEqual(sent(seen), [null, null, null, null, null]);
+});
+
+test('FR_UI_02 R2A_11 signing out, or losing the session, forgets every answer that was kept', async (t) => {
+  let lost = false, hold;
+  const { made, seen } = client(t, async (url) => {
+    if (url.endsWith('/auth/logout')) return new Response(null, { status: 204 });
+    if (url.endsWith('/auth/login')) return new Response('{"csrf_token":"tok"}');
+    if (url.endsWith('/slow')) return new Promise((resolve) => (hold = () => resolve(tagged('W/"s"', {}))));
+    return lost ? problem(401, 'unauthenticated') : tagged('W/"a"', {});
+  });
+  const etag = async (path = '/hosts') => {
+    await made.get(path);
+    return sent(seen).at(-1);
+  };
+  await etag();
+  assert.equal(await etag(), 'W/"a"');
+  await made.logout();
+  await made.login('a@example.com', 'x');
+  assert.equal(await etag(), null, 'after signing out');
+  assert.equal(await etag(), 'W/"a"');
+  lost = true;
+  await failure(made.get('/me'));
+  await failure(made.get('/me'));
+  lost = false;
+  assert.equal(await etag(), null, 'after the session was lost');
+  lost = true;
+  await failure(made.get('/me'));
+  lost = false;
+  assert.equal(await etag(), null, 'also when the page already knew it was signed out');
+  const late = made.get('/slow');
+  await made.logout();
+  hold();
+  await late;
+  await made.login('a@example.com', 'x');
+  const next = made.get('/slow');
+  assert.equal(sent(seen).at(-1), null, 'an answer that arrives after signing out');
+  hold();
+  await next;
+});
+
 test('FR_UI_03 U2_1 every kind of broken answer becomes one readable message', async (t) => {
   const answers = {
     'problem with errors': () => problem(422, 'validation_failed', { errors: [{ field: 'name', code: 'too_long', message: 'Must be shorter.' }] }),

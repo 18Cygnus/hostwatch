@@ -206,7 +206,6 @@ func (v backupsAPI) download(w http.ResponseWriter, r *http.Request) error {
 	header.Set("Content-Type", "application/gzip")
 	header.Set("Content-Disposition", `attachment; filename="`+filepath.Base(*run.LocalPath)+`"`)
 	header.Set("X-Content-SHA256", hex.EncodeToString(sum.Sum(nil)))
-	header.Set("Cache-Control", "no-store")
 	header.Set("Content-Length", strconv.FormatInt(size, 10))
 	if r.Method != http.MethodHead {
 		io.CopyN(w, archive, size)

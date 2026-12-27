@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"regexp"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -61,8 +62,9 @@ func Proxied(ctx context.Context) bool {
 	return i.proxied
 }
 
-func ClientKey(ctx context.Context) string {
-	ip := ClientIP(ctx)
+func ClientKey(ctx context.Context) string { return addressKey(ClientIP(ctx)) }
+
+func addressKey(ip netip.Addr) string {
 	if ip.Is6() {
 		prefix, _ := ip.Prefix(64)
 		return prefix.String()
@@ -87,7 +89,11 @@ func Wrap(next http.Handler, o Options) http.Handler {
 		}
 		h := w.Header()
 		h.Set("X-Request-Id", i.requestID)
+		h.Set("Cache-Control", "no-store")
 		h.Set("Content-Security-Policy", csp)
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		h.Set("Referrer-Policy", "same-origin")
 		h.Set("X-Content-Type-Options", "nosniff")
 		if u, err := url.Parse(o.PublicURL()); err == nil && u.Scheme == "https" {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
@@ -123,16 +129,8 @@ func Wrap(next http.Handler, o Options) http.Handler {
 }
 
 func origin(r *http.Request, trusted []netip.Prefix) info {
-	isTrusted := func(a netip.Addr) bool {
-		for _, p := range trusted {
-			if p.Contains(a) {
-				return true
-			}
-		}
-		return false
-	}
 	ip, _ := parseAddr(r.RemoteAddr)
-	i := info{clientIP: ip, scheme: "http", proxied: isTrusted(ip)}
+	i := info{clientIP: ip, scheme: "http", proxied: contains(trusted, ip)}
 	if r.TLS != nil {
 		i.scheme = "https"
 	}
@@ -149,11 +147,15 @@ func origin(r *http.Request, trusted []netip.Prefix) info {
 		if !ok {
 			break
 		}
-		if i.clientIP = hop; !isTrusted(hop) {
+		if i.clientIP = hop; !contains(trusted, hop) {
 			break
 		}
 	}
 	return i
+}
+
+func contains(prefixes []netip.Prefix, a netip.Addr) bool {
+	return slices.ContainsFunc(prefixes, func(p netip.Prefix) bool { return p.Contains(a) })
 }
 
 func parseAddr(s string) (netip.Addr, bool) {
