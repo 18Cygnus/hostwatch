@@ -2,8 +2,8 @@
    Order: bg, side, panel, text, body, muted, faint, accent, on-accent, warn, warn-ink, crit, crit-ink, ok, seg-ok, info */
 window.SCHEMES = {
   hostwatch: {name:'Hostwatch', l:'Light', d:'Dark',
-    light:['#f6f6f7','#ffffff','#ffffff','#111113','#3c3f45','#60646c','#8b8d98','#0d9488','#ffffff','#e8760f','#b9530a','#e5484d','#c4262c','#0d9488','#d4d5da','#2563eb'],
-    dark: ['#0b0d10','#0e1014','#111419','#edeef0','#c4c8cc','#9ba1a6','#646a73','#2dd4bf','#032420','#ffb224','#ffca16','#ff6369','#ff9592','#2dd4bf','#3a4049','#70b8ff']},
+    light:['#f6f6f7','#ffffff','#ffffff','#111113','#3c3f45','#60646c','#666872','#0f766e','#ffffff','#e8760f','#b9530a','#e5484d','#c4262c','#0f766e','#d4d5da','#2563eb'],
+    dark: ['#0b0d10','#0e1014','#111419','#edeef0','#c4c8cc','#9ba1a6','#848b95','#2dd4bf','#032420','#ffb224','#ffca16','#ff6369','#ff9592','#2dd4bf','#3a4049','#70b8ff']},
   github: {name:'GitHub', l:'Light', d:'Dark',
     light:['#f6f8fa','#ffffff','#ffffff','#1f2328','#424a53','#656d76','#8c959f','#0969da','#ffffff','#bf8700','#9a6700','#cf222e','#a40e26','#1a7f37','#d0d7de','#0969da'],
     dark: ['#0d1117','#010409','#161b22','#e6edf3','#c9d1d9','#8d96a0','#6e7681','#2f81f7','#ffffff','#d29922','#e3b341','#f85149','#ff7b72','#3fb950','#30363d','#58a6ff']},
@@ -20,7 +20,7 @@ window.SCHEMES = {
     light:['#fbf1c7','#f2e5bc','#f9f5d7','#3c3836','#504945','#665c54','#928374','#427b58','#fbf1c7','#b57614','#af3a03','#9d0006','#9d0006','#79740e','#d5c4a1','#076678'],
     dark: ['#282828','#1d2021','#32302f','#ebdbb2','#d5c4a1','#a89984','#7c6f64','#8ec07c','#1d2021','#fe8019','#fabd2f','#fb4934','#fb4934','#b8bb26','#504945','#83a598']},
   solarized: {name:'Solarized', l:'Light', d:'Dark',
-    light:['#fdf6e3','#eee8d5','#fffbef','#073642','#586e75','#657b83','#93a1a1','#1f8a82','#fdf6e3','#b58900','#9a7400','#dc322f','#c0281f','#859900','#e3dcc6','#268bd2'],
+    light:['#fdf6e3','#eee8d5','#fffbef','#073642','#566c73','#657b83','#93a1a1','#1f8a82','#fdf6e3','#b58900','#9a7400','#dc322f','#c0281f','#859900','#e3dcc6','#268bd2'],
     dark: ['#002b36','#00252e','#073642','#eee8d5','#93a1a1','#839496','#586e75','#2aa198','#002b36','#b58900','#d3a62c','#dc322f','#f0675f','#859900','#0e4351','#268bd2']},
 };
 window.TOKEN_KEYS = ['bg','side','panel','text','body','muted','faint','accent','on-accent','warn','warn-ink','crit','crit-ink','ok','seg-ok','info'];
