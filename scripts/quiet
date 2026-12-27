@@ -1,0 +1,10 @@
+#!/bin/sh
+# Runs a command and shows its last line, or only that it failed: a CI log is public, and what a fuzz target found is not for it.
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+if "$@" >"$log" 2>&1; then
+	tail -n 1 "$log"
+else
+	echo "This failed. Its output is not shown here. Run it on your own machine: $*"
+	exit 1
+fi

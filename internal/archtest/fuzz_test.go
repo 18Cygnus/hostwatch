@@ -2,6 +2,7 @@ package archtest
 
 import (
 	"io/fs"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -29,7 +30,7 @@ func TestCI_EveryFuzzTargetRunsOnceAWeekForTenMinutesTogether(t *testing.T) {
 	workflow := repoFile(t, ".github/workflows/fuzz.yml")
 	var run []string
 	seconds := 0
-	for _, m := range regexp.MustCompile(`(?m)go test -run '\^\$' -fuzzminimizetime 5s -fuzz '\^(\w+)\$' -fuzztime (\d+)s (\S+)$`).FindAllStringSubmatch(workflow, -1) {
+	for _, m := range regexp.MustCompile(`(?m)^      - run: scripts/quiet go test -run '\^\$' -fuzzminimizetime 5s -fuzz '\^(\w+)\$' -fuzztime (\d+)s (\S+)$`).FindAllStringSubmatch(workflow, -1) {
 		run = append(run, m[1]+" "+m[3])
 		n, _ := strconv.Atoi(m[2])
 		seconds += n
@@ -41,5 +42,16 @@ func TestCI_EveryFuzzTargetRunsOnceAWeekForTenMinutesTogether(t *testing.T) {
 	}
 	if !regexp.MustCompile(`(?m)^  schedule:\n    - cron: '\d+ \d+ \* \* \d'$`).MatchString(workflow) {
 		t.Error("fuzz.yml is not on a weekly schedule")
+	}
+}
+
+func TestCI_WhatAFuzzTargetFindsStaysOutOfThePublicLog(t *testing.T) {
+	quiet := filepath.Join("..", "..", "scripts", "quiet")
+	out, err := exec.Command(quiet, "sh", "-c", "echo $((40+2)); echo $((50+3)) >&2; exit 2").CombinedOutput()
+	if err == nil || !strings.HasPrefix(string(out), "This failed.") || strings.Contains(string(out), "42") || strings.Contains(string(out), "53") {
+		t.Fatalf("a failure says %q, %v", out, err)
+	}
+	if out, err := exec.Command(quiet, "sh", "-c", "echo $((40+2)); echo ok").CombinedOutput(); err != nil || string(out) != "ok\n" {
+		t.Fatalf("a pass says %q, %v", out, err)
 	}
 }
