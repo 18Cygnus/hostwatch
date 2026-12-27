@@ -28,6 +28,13 @@ type wire struct {
 	witnesses []Witness
 	broken    error
 	routed    bool
+	stepped   time.Duration
+}
+
+func (w *wire) Now() time.Time {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return time.Now().Add(w.stepped)
 }
 
 func (w *wire) dial(ctx context.Context, address string) (net.Conn, error) {
@@ -117,7 +124,7 @@ func newRig(t *testing.T) *rig {
 
 func (r *rig) build() {
 	r.t.Helper()
-	u, err := New(r.t.Context(), Options{DB: r.db, Clock: clock.Real{}, Timers: clock.RealTimers(), Dial: r.wire.dial, Lookup: r.wire.lookup,
+	u, err := New(r.t.Context(), Options{DB: r.db, Clock: r.wire, Timers: clock.RealTimers(), Dial: r.wire.dial, Lookup: r.wire.lookup,
 		Witnesses: func(context.Context) ([]Witness, error) {
 			r.wire.mu.Lock()
 			defer r.wire.mu.Unlock()
@@ -284,7 +291,7 @@ func TestFR_CHECK_06_ARY110_TheOutageStartsWithTheProbeAndEndsWithAnAnswer(t *te
 			t.Error("a probe that started during the outage is judged")
 		}
 		o := r.outage()
-		if o.Cut != 0 || time.Now().Unix()-o.Back > 15 || o.Seconds < 29*60 || o.Since != o.Back-o.Seconds {
+		if o.Cut != 0 || time.Now().Unix()-o.Back > 15 || o.Since != first || o.Since != o.Back-o.Seconds {
 			t.Errorf("record %+v", o)
 		}
 		if got := r.history(); len(got) != 2 || got[1][len(got[1])-len("ok The hub is back online after 29 min"):] != "ok The hub is back online after 29 min" {
@@ -292,6 +299,30 @@ func TestFR_CHECK_06_ARY110_TheOutageStartsWithTheProbeAndEndsWithAnAnswer(t *te
 		}
 		if len(r.events) != 2 || r.events[0] != "hub.status_changed" {
 			t.Errorf("published %v", r.events)
+		}
+	})
+}
+
+func TestFR_CHECK_06_ARY110_AHubClockThatStepsDuringTheOutageDoesNotStretchIt(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.up()
+		r.fails("198.51.100.1", false)
+		time.Sleep(10 * time.Minute)
+		r.wire.stepped = 5 * time.Hour
+		r.up(beat)
+		r.tick(t.Context())
+		o := r.outage()
+		if o.Seconds < 10*60 || o.Seconds > 11*60 || o.Since != o.Back-o.Seconds || o.Back != r.wire.Now().Unix() {
+			t.Errorf("record %+v at %d", o, r.wire.Now().Unix())
+		}
+	})
+}
+
+func TestFR_CHECK_06_ARY110_AHostFindsTheHubWithoutARoute(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.routed = false
+		if back, wait := r.Silent(netip.MustParseAddr("198.51.100.1"), false); wait || back != r.Timers.Elapsed() || r.outage().Cut == 0 {
+			t.Errorf("%s %v, record %+v", back, wait, r.outage())
 		}
 	})
 }
@@ -341,6 +372,16 @@ func TestFR_CHECK_06_ARY110_OnlyAPublicHeartbeatOrChannelMakesTheHubGuess(t *tes
 			})
 		})
 	}
+}
+
+func TestFR_CHECK_12_ARY110_AWitnessThatNowAnswersFromTheLANDoesNotCount(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.names["beat.test"], r.wire.names["push.test"] = "10.0.0.9", "192.168.1.9"
+		r.up(beat, push)
+		if !r.fails("198.51.100.1", false) {
+			t.Error("an answer from the home network vouched for the internet")
+		}
+	})
 }
 
 func TestFR_CHECK_12_ARY110_ALocalTargetIsNeverExcused(t *testing.T) {

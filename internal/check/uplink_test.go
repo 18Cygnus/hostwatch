@@ -84,7 +84,7 @@ func TestFR_CHECK_06_ARY110_OnlyTheLastAttemptAsksAndAnExcusedCycleChangesNothin
 	if got := w.standing(id); got != `ok f0 s1 "hub_offline" rows 1` || w.state(id).Since != since {
 		t.Errorf("standing %s", got)
 	}
-	if _, err := w.RunNow(id); err != HubOffline || w.standing(id) != `ok f0 s1 "hub_offline" rows 1` {
+	if row, err := w.RunNow(id); err != HubOffline || row.LatencyMS != nil || w.standing(id) != `ok f0 s1 "hub_offline" rows 1` {
 		t.Errorf("run now %v, standing %s", err, w.standing(id))
 	}
 	if len(asked.asked) != 2 {

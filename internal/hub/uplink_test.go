@@ -498,6 +498,21 @@ func TestFR_CHECK_06_ARY110_C01_C02_AnInternetOutageRaisesNothing(t *testing.T) 
 	}
 }
 
+func TestFR_ALERT_05_ARY110_WithOnlyServersAndAHeartbeatAnOutageRaisesNothing(t *testing.T) {
+	c := usual()
+	c.checks, c.channels = nil, []string{"http://ntfy.lan"}
+	settledHouse(t, c, func(h *house) {
+		h.cut(15*time.Minute, nil)
+		h.run(20 * time.Minute)
+		if got := h.incidents(); len(got) > 0 {
+			t.Errorf("incidents %q", got)
+		}
+		if got := h.history(); len(got) != 2 {
+			t.Errorf("history %q", got)
+		}
+	})
+}
+
 func TestFR_CHECK_06_ARY110_C03_AHubWithoutARouteGuardsHostsTooAndPingNeverPasses(t *testing.T) {
 	settledHouse(t, usual(), func(h *house) {
 		from := time.Now()

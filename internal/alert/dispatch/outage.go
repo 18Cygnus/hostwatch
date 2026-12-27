@@ -19,15 +19,30 @@ const (
 )
 
 func (d *Dispatcher) outage(ctx context.Context, p *pass) error {
-	var outage storemetrics.Outage
-	var told int64
+	var waiting storemetrics.Outage
 	if err := d.db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
-		if outage, err = storemetrics.ReadOutage(ctx, tx); err != nil {
-			return err
-		}
-		told, err = storemetrics.OutageReportedAt(ctx, tx)
+		waiting, err = storemetrics.ReadOutage(ctx, tx)
+		return err
+	}); err != nil || waiting.Times == 0 || waiting.Cut != 0 {
+		return err
+	}
+	var channels []string
+	if err := d.db.Hostwatch.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+		channels, err = storeconfig.AlertedChannels(ctx, tx)
 		return err
 	}); err != nil {
+		return err
+	}
+	return d.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return report(ctx, tx, p, channels) })
+}
+
+func report(ctx context.Context, tx *sqlitex.Tx, p *pass, channels []string) error {
+	outage, err := storemetrics.ReadOutage(ctx, tx)
+	if err != nil {
+		return err
+	}
+	told, err := storemetrics.OutageReportedAt(ctx, tx)
+	if err != nil {
 		return err
 	}
 	now := p.now.Unix()
@@ -37,39 +52,26 @@ func (d *Dispatcher) outage(ctx context.Context, p *pass) error {
 		return nil
 	case short && age >= 0 && age < forgottenIn:
 		return nil
-	case !short && since >= 0 && since < toldEvery:
+	case short:
+		return storemetrics.CloseOutage(ctx, tx, false, now)
+	case since >= 0 && since < toldEvery:
 		return nil
-	}
-	var channels []string
-	if !short {
-		if err := d.db.Hostwatch.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
-			channels, err = storeconfig.AlertedChannels(ctx, tx)
-			return err
-		}); err != nil {
-			return err
-		}
 	}
 	payload, err := json.Marshal(outageMessage(p, outage))
 	if err != nil {
 		return err
 	}
-	return d.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
-		current, err := storemetrics.ReadOutage(ctx, tx)
-		if err != nil || current != outage {
+	for _, channel := range channels {
+		notice := storemetrics.Notice{Kind: string(storemetrics.Digest), ChannelID: channel, Payload: payload, Created: p.now, NotBefore: p.now}
+		if p.quiet.on {
+			notice.HoldUntil = p.quiet.next
+		}
+		if err := storemetrics.Enqueue(ctx, tx, notice); err != nil {
 			return err
 		}
-		for _, channel := range channels {
-			notice := storemetrics.Notice{Kind: string(storemetrics.Digest), ChannelID: channel, Payload: payload, Created: p.now, NotBefore: p.now}
-			if p.quiet.on {
-				notice.HoldUntil = p.quiet.next
-			}
-			if err := storemetrics.Enqueue(ctx, tx, notice); err != nil {
-				return err
-			}
-			p.queued = true
-		}
-		return storemetrics.CloseOutage(ctx, tx, len(channels) > 0, now)
-	})
+		p.queued = true
+	}
+	return storemetrics.CloseOutage(ctx, tx, len(channels) > 0, now)
 }
 
 func outageMessage(p *pass, o storemetrics.Outage) storemetrics.Message {
