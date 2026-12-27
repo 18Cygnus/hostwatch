@@ -233,6 +233,9 @@ test('FR_UI_09 U9_B10 an empty tooltip and an empty palette claim no role that n
   assert.equal(a.$('#cmdk-list').getAttribute('role'), 'listbox');
   a.app.run('closeCmdk(); showTip(document.getElementById("sb-live"))');
   assert.ok(a.text('[role=tooltip]'));
+  assert.equal(a.$('[role=tooltip]').getAttribute('aria-hidden'), null);
+  a.app.run('hideTip()');
+  assert.equal(a.$('[role=tooltip]').getAttribute('aria-hidden'), 'true', 'a closed tooltip is not read');
 });
 
 test('FR_UI_01 FR_UI_11 U9_B12 Top processes says what it waits for', async (t) => {

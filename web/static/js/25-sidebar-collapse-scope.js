@@ -54,7 +54,7 @@ let tipTimer = 0, tipShownAt = 0, tipFor = null;
 function showTip(el){
   const r = el.getBoundingClientRect(), sub = el.dataset.tipSub;
   tipEl.textContent = '';  // text, never markup: names come from data
-  tipEl.setAttribute('role', 'tooltip');
+  tipEl.setAttribute('role', 'tooltip'); tipEl.removeAttribute('aria-hidden');
   const main = document.createElement('span'); main.textContent = el.dataset.tip; if (el.hasAttribute('data-tip-mono')) main.className = 'mono'; tipEl.append(main);
   if (sub){ const sm = document.createElement('small'); sm.textContent = sub; tipEl.append(sm); }
   tipEl.dataset.pos = el.dataset.tipPos || 'right';   // scale from the side that points at the anchor
@@ -63,7 +63,7 @@ function showTip(el){
   const warm = performance.now() - tipShownAt < 400;  // moving along the rail: no delay, no animation
   tipEl.toggleAttribute('data-instant', warm); tipEl.setAttribute('data-open', ''); tipFor = el;
 }
-function hideTip(){ clearTimeout(tipTimer); if (tipEl.hasAttribute('data-open')) tipShownAt = performance.now(); tipEl.removeAttribute('data-open'); tipFor = null; }
+function hideTip(){ clearTimeout(tipTimer); if (tipEl.hasAttribute('data-open')) tipShownAt = performance.now(); tipEl.removeAttribute('data-open'); tipEl.setAttribute('aria-hidden', 'true'); tipFor = null; }
 const tipTarget = el => { const t = el?.closest?.('[data-tip]'); return t && (ROOT.dataset.side === 'collapsed' || t.hasAttribute('data-tip-always')) && !flyOpen() ? t : null; };
 document.addEventListener('pointerover', e => {
   if (e.pointerType !== 'mouse') return;
