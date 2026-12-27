@@ -1,0 +1,117 @@
+AC-SEC-01 internal/api TestFR_AUTH_01_2_AC_SEC_01_FailuresLookIdenticalOverHTTP
+AC-SEC-01 internal/api TestFR_AUTH_04_1_4_AC_SEC_01_SixthAttemptIs429AndAddressesComeFromTrustedProxiesOnly
+AC-SEC-01 internal/auth TestFR_AUTH_01_2_AC_SEC_01_S1_07_TimingDoesNotRevealTheAccount
+AC-SEC-01 internal/auth TestFR_AUTH_04_1_AC_SEC_01_SixthAttemptIsLocked
+AC-SEC-01 internal/auth TestFR_AUTH_04_3_AC_SEC_01_S1_06_ThirtyFailuresLockTheAddress
+AC-SEC-02 internal/api TestAC_SEC_02_CookieFromBeforeLoginDiesAtLogin
+AC-SEC-02 internal/api TestAC_SEC_02_HostCookieFromBeforeLoginDiesAtLogin
+AC-SEC-02 internal/auth TestFR_AUTH_02_5_AC_SEC_02_LoginDiscardsTheOldSession
+AC-SEC-02 internal/auth TestFR_AUTH_03_3_AC_SEC_02_PasswordChangeKeepsOnlyARotatedCurrentSession
+AC-SEC-03 internal/api TestFR_AUTH_06_1_2_4_AC_SEC_03_S1_03_EveryWriteRouteChecksOriginAndToken
+AC-SEC-03 internal/hub TestFR_AUTH_01_AC_SEC_03_RunningHubAuthenticatesOverTCP
+AC-SEC-04 internal/api TestAC_SEC_04_ReadTokenOfAnAdminGetsContractAnswers
+AC-SEC-04 internal/api TestFR_AUTH_08_2_AC_SEC_04_S1_02_EveryRouteAgainstEveryCredential
+AC-SEC-05 web/tools/test/app.test.mjs FR_UI_10 FR_UI_14 AC_SEC_05 every screen of the UI shows hostile data as text
+AC-SEC-05 web/tools/test/app.test.mjs FR_UI_10 FR_UI_14 AC_SEC_05 every string the hub sends is shown as text
+AC-SEC-05 web/tools/test/hostile.test.mjs FR_UI_14 AC_SEC_05 a hostile time zone never becomes markup
+AC-SEC-05 web/tools/test/hostile.test.mjs FR_UI_14 AC_SEC_05 every string field of the contract is tried and drawn as text
+AC-SEC-05 web/tools/test/hostile.test.mjs FR_UI_14 AC_SEC_05 hostile text in a field the UI reads as a code never becomes markup
+AC-SEC-05 web/tools/test/hostile.test.mjs FR_UI_14 AC_SEC_05 hostile text in the contract is text on every screen
+AC-SEC-05 web/tools/test/u3.test.mjs FR_UI_14 AC_SEC_05 names of groups, tags and hosts are text in Add host and in the edit form
+AC-SEC-05 web/tools/test/u6a.test.mjs FR_UI_10 FR_UI_14 AC_SEC_05 rule and channel strings from the hub are shown as text
+AC-SEC-06 internal/api TestAC_SEC_06_AC_SEC_22_L5_2_NoSecretLeavesTheHub
+AC-SEC-06 internal/api TestAC_SEC_06_AC_SEC_22_L5_2_NoTelegramOrWebhookSecretLeavesTheHub
+AC-SEC-06 internal/api TestFR_BACKUP_05_AC_SEC_06_TheSecretIsSealedAndNeverComesBack
+AC-SEC-06 internal/testkit/e2e TestAC_SEC_06_AC_SEC_16_NoSecretIsReadableAnywhereFromSetupToRestore
+AC-SEC-07 internal/api TestFR_SETUP_02_3_AC_SEC_07_S2_02_TenWrongCodesFromAnywhereCancelTheCode
+AC-SEC-07 internal/api TestFR_SETUP_02_4_AC_SEC_07_WritesWithoutTheCodeAre401
+AC-SEC-07 internal/api TestFR_SETUP_04_4_AC_SEC_07_S2_01_ConcurrentBootstrapMakesOneAdmin
+AC-SEC-07 internal/auth TestAC_SEC_07_S2_01_FiftyBootstrapsFromOneClientMakeOneAdmin
+AC-SEC-07 internal/auth TestAC_SEC_07_S2_04_AFailureAtAnyWriteLeavesSetupUnstarted
+AC-SEC-07 internal/cli TestFR_SETUP_04_AC_SEC_07_S2_04_KillingTheHubDuringBootstrapLeavesAllOrNothing
+AC-SEC-07 internal/hub TestFR_SETUP_02_1_FR_SETUP_03_1_AC_SEC_07_S2_08_SecretsStayOutOfLogsAuditAndDatabase
+AC-SEC-08 internal/hub TestFR_HOST_03_07_FR_HUB_11_2_AC_SEC_08_AddAHostAndRemoveItOverTCP
+AC-SEC-09 internal/api TestFR_BACKUP_05_5_AC_SEC_09_EachS3SettingIsChecked
+AC-SEC-09 internal/api TestFR_HUB_05_AC_SEC_09_B4_05_ATargetTheHubMayNotReachIsNotSaved
+AC-SEC-09 internal/api TestFR_NOTIF_10_1_2_AC_SEC_09_AC_API_21_ForbiddenAddressesAreRefusedOnSave
+AC-SEC-09 internal/api TestFR_NOTIF_10_1_AC_SEC_09_AC_API_21_ForbiddenWebhookAddressesAreRefused
+AC-SEC-09 internal/api TestFR_NOTIF_10_AC_SEC_09_AChannelSavedEarlierIsCheckedWhenTheHubConnects
+AC-SEC-09 internal/backup/s3 TestAC_SEC_09_FR_BACKUP_05_PrivateAndMetadataEndpointsAreRefusedWhenConnecting
+AC-SEC-09 internal/check TestFR_CHECK_12_1_2_5_AC_SEC_09_C2_09_ForbiddenMistypedAndUnresolvableTargets
+AC-SEC-09 internal/netguard TestAC_SEC_09_ForbiddenTargetsAreRefusedOnSaveAndOnConnect
+AC-SEC-09 internal/netguard TestAC_SEC_09_RedirectsAreCheckedAtEveryHop
+AC-SEC-09 internal/netguard TestAC_SEC_09_SchemesCredentialsAndMalformedTargets
+AC-SEC-09 internal/netguard TestFR_CHECK_12_AC_SEC_09_RebindingBetweenSaveAndConnect
+AC-SEC-09 internal/notify TestFR_NOTIF_10_1_AC_SEC_09_ConnectingChecksTheTarget
+AC-SEC-10 internal/netguard TestAC_SEC_10_ProxyEnvironmentIsIgnored
+AC-SEC-11 internal/agentapi TestAC_AGENT_16_AC_SEC_11_UnknownBearersNeverReachTheDatabase
+AC-SEC-11 internal/agentapi TestAC_AGENT_35_AC_SEC_11_H2_05_KnownAgentsBehindAFloodingIPStayServed
+AC-SEC-11 internal/agentapi TestAC_SEC_11_NoMoreThanTwoBodiesAreDecodedAtOnce
+AC-SEC-11 internal/agentapi TestAC_SEC_11_StalledBodiesDoNotHoldTheDecodeSlots
+AC-SEC-11 internal/agentapi TestAC_SEC_11_UnfinishedBodiesAbove16KiBHoldAtMostSixteenSlots
+AC-SEC-11 internal/devtools TestAC_SEC_11_EveryRandomBearerIsNew
+AC-SEC-11 internal/devtools TestAC_SEC_11_Flood
+AC-SEC-11 internal/devtools TestAC_SEC_11_FloodRates
+AC-SEC-12 internal/agentapi TestAC_AGENT_03_AC_SEC_12_DeadTokensCreateNoHost
+AC-SEC-12 internal/agentapi TestAC_AGENT_20_AC_SEC_12_ADeletedHostLooksLikeAnUnknownSecret
+AC-SEC-12 internal/agentapi TestAC_AGENT_33_AC_SEC_12_MaxHosts
+AC-SEC-12 internal/agentapi TestAC_SEC_12_AHostMissingFromTheDatabaseIsForgotten
+AC-SEC-12 internal/agentapi TestAC_SEC_12_ATokenCannotTouchAnExistingHost
+AC-SEC-12 internal/agentapi TestFR_AGENT_02_AC_SEC_12_E1_06_AMisshapenSecretIsRefusedAndNeverRepeated
+AC-SEC-13 internal/agent/creds TestAC_AGENT_27_AC_SEC_13_FilesArePrivateFromCreation
+AC-SEC-13 internal/agent/run TestAC_AGENT_28_AC_SEC_13_LogsAndStatusNeverCarryASecret
+AC-SEC-13 internal/agentapi TestAC_AGENT_01_FR_AGENT_02_AC_SEC_13_EnrollStoresOnlyTheHashAndTheTokenDefaults
+AC-SEC-14 internal/archtest TestFR_AGENT_07_AC_SEC_14_Rule04_NoOsExecInAgentOrModule
+AC-SEC-14 internal/archtest TestFR_AGENT_07_AC_SEC_14_Rule05_NoListenersInAgent
+AC-SEC-14 internal/archtest TestFR_AGENT_07_AC_SEC_14_TheRepoFollowsTheArchitectureRules
+AC-SEC-15 internal/backup TestFR_BACKUP_10_3_R4_AC_SEC_15_NothingThatLetsSomebodyInSurvives
+AC-SEC-15 internal/backup TestFR_BACKUP_10_6_AC_SEC_15_AnArchiveThatUnpacksPastTheLimitIsRefused
+AC-SEC-15 internal/backup TestFR_BACKUP_10_6_AC_SEC_15_B3_03_AHostileArchiveChangesNothing
+AC-SEC-16 internal/hub TestAC_SEC_16_F3_06_CiphertextCopiedBetweenRowsDoesNotOpen
+AC-SEC-16 internal/hub TestFR_HUB_04_AC_SEC_16_F3_08_LostKeyKeepsCiphertextAndRecovers
+AC-SEC-16 internal/secrets TestAC_SEC_16_F3_05_SealedFormatPerColumn
+AC-SEC-16 internal/secrets TestAC_SEC_16_F3_06_MovedOrDamagedCiphertextNeverOpens
+AC-SEC-16 internal/secrets TestAC_SEC_16_F3_06_NothingIsSealedWithoutAField
+AC-SEC-16 internal/secrets TestAC_SEC_16_F3_06_OnlyAChannelIDNamesAChannelField
+AC-SEC-16 internal/testkit/e2e TestAC_SEC_06_AC_SEC_16_NoSecretIsReadableAnywhereFromSetupToRestore
+AC-SEC-17 internal/heartbeat TestFR_HUB_14_AC_SEC_17_AnUnhealthyHubDoesNotCall
+AC-SEC-17 internal/hub TestAC_SEC_17_FR_HUB_14_TheCallsStopWithinTwoMinutesOfAFrozenEvaluator
+AC-SEC-18 internal/agent/client TestAC_AGENT_23_AC_SEC_18_PlainHTTPNeedsTheFlag
+AC-SEC-18 internal/agent/run TestAC_AGENT_23_AC_SEC_18_PlainHTTPRefusesToStart
+AC-SEC-18 internal/api TestFR_AUTH_02_4_AC_SEC_18_CookieAttributesFollowPublicURL
+AC-SEC-18 internal/api TestFR_HUB_03_1_2_AC_SEC_18_H5_08_OnlyPlainHTTPOnAPublicAddressRaisesTheBanner
+AC-SEC-18 internal/api TestFR_SETUP_03_6_7_AC_SEC_18_S2_05_RecoveryKeyOnlyOverProvenHTTPS
+AC-SEC-18 internal/httpx TestAC_SEC_18_NFR_15_H1_06_SecurityHeaders
+AC-SEC-18 internal/httpx TestAC_SEC_18_NFR_15_R2A_8_EveryAnswerIsKeptToThisOriginAndNotStored
+AC-SEC-18 internal/hub TestAC_SEC_18_FR_HUB_01_SavedPublicURLDecidesHSTSAndWinsOverConfig
+AC-SEC-18 internal/hub TestFR_AUTH_02_4_AC_SEC_18_S2_07_HSTSAndCookieFollowPublicURLWithoutRestart
+AC-SEC-18 internal/hub TestFR_SETUP_03_6_7_AC_SEC_18_AHubOpenedOnLoopbackOverHTTPKeepsItsKey
+AC-SEC-18 web/tools/test/u3.test.mjs FR_UI_05 AC_SEC_18 U3_3 every http public URL warns, https does not
+AC-SEC-19 internal/api TestAC_SEC_19_FR_AUTH_08_RefusalDoesNotWaitForTheBody
+AC-SEC-19 internal/api TestAC_SEC_19_H1_07_RefusedRequestsAreRateLimited
+AC-SEC-19 internal/httpx TestAC_SEC_19_H1_03_SlowHeaderIsCutWithinTenSeconds
+AC-SEC-19 internal/httpx TestAC_SEC_19_NFR_23_H1_03_HeaderLimitIsSixteenKiB
+AC-SEC-19 internal/httpx TestNFR_23_AC_SEC_19_R2A_1_TwoHundredFiftySixConnectionsPerAddress
+AC-SEC-19 internal/hub TestNFR_23_AC_SEC_19_R2A_7_TheHubLimitsConnectionsExceptFromATrustedProxy
+AC-SEC-20 internal/api TestFR_BACKUP_01_4_AC_SEC_20_B1_08_WhereTheBackupsMayGo
+AC-SEC-20 internal/backup TestNFR_17_AC_SEC_20_TheDefaultFolderIsClosedAlsoWhenItWasOpen
+AC-SEC-20 internal/store/sqlitex TestNFR_17_AC_SEC_20_F2_13_FileModesUnderUmask022
+AC-SEC-20 internal/testkit/e2e TestFR_BACKUP_02_03_AC_SEC_20_B7_TheNightlyArchiveOpensInASecondHubAndHoldsNoUsableSecret
+AC-SEC-21 internal/archtest TestFR_USER_05_AC_SEC_21_ASettingNamedListenIsNotAPort
+AC-SEC-21 internal/archtest TestFR_USER_05_AC_SEC_21_EveryWayToOpenAPortIsSeen
+AC-SEC-21 internal/archtest TestFR_USER_05_AC_SEC_21_OnlyTheHubOpensAPort
+AC-SEC-21 internal/cli TestFR_USER_05_1_FR_USER_06_5_AC_SEC_21_ARunningHubIsRefused
+AC-SEC-22 internal/api TestAC_SEC_06_AC_SEC_22_L5_2_NoSecretLeavesTheHub
+AC-SEC-22 internal/api TestAC_SEC_06_AC_SEC_22_L5_2_NoTelegramOrWebhookSecretLeavesTheHub
+AC-SEC-22 internal/backup/s3 TestAC_SEC_22_AForbiddenAnswerWithoutAReasonIsStillAccessDenied
+AC-SEC-22 internal/backup/s3 TestAC_SEC_22_ARefusedDownloadSaysWhyHoweverSmallItWasToBe
+AC-SEC-22 internal/backup/s3 TestAC_SEC_22_EveryRefusalBecomesAFixedCode
+AC-SEC-22 internal/netguard TestAC_SEC_22_EveryFailureIsAFixedCodeWithoutTheURL
+AC-SEC-22 internal/notify TestFR_NOTIF_03_2_05_AC_SEC_22_L5_5_AnswersBecomeFixedCodes
+AC-SEC-22 internal/notify TestFR_NOTIF_03_AC_SEC_22_SlowAndDeadReceivers
+AC-SEC-22 internal/notify TestFR_NOTIF_05_AC_SEC_22_ASecretNeverReachesTheTimelineOrTheChannelError
+AC-SEC-22 internal/notify TestFR_NOTIF_05_AC_SEC_22_L5_2_BrokenNtfySecretsNeverAppearInAnError
+AC-SEC-22 internal/notify TestFR_NOTIF_05_AC_SEC_22_L5_2_BrokenTelegramAndWebhookSecretsNeverAppearInAnError
+AC-SEC-22 web/tools/test/u8b.test.mjs AC_SEC_22 U8b_K3 a code this page does not know is not shown, and a first copy that failed says none arrived
+AC-SEC-22 web/tools/test/u8b.test.mjs AC_SEC_22 U8b_K3 a failed copy says why and what to do, and the backup on the hub still reads as done
+AC-SEC-22 web/tools/test/u8b.test.mjs AC_SEC_22 U8b_K3 old copies that could not be removed are said beside the copy that arrived

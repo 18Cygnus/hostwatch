@@ -22,6 +22,7 @@ func TestAC_API_14_AFieldTheContractDoesNotNameIsFound(t *testing.T) {
 		{"Problem", `{"code":"x","extra":1}`, []string{"/extra"}},
 		{"Problem", `{"code":"x","errors":[{"field":"a"},{"field":"b","value":"c"}]}`, []string{"/errors/1/value"}},
 		{"Host", `{"name":"a","group":{"id":"g","name":"n","secret":"s"},"presence":{"state":"online","ip":"x"},"latest":null}`, []string{"/group/secret", "/presence/ip"}},
+		{"Me", `{"session":{"id":"ses_1","token":"x"}}`, []string{"/session/token"}},
 		{"Channel", `{"secret_hints":{"topic":"WXYZ","anything":"is a map"},"config":{"base_url":"x"}}`, nil},
 		{"SparklineResponse", `{"hosts":{"hst_1":[1,null]},"window":"24h"}`, []string{"/window"}},
 		{"ChannelDeleted", `{"affected_rules":[{"id":"r","name":"n","urgency":"log","left_without_channel":true}]}`, nil},

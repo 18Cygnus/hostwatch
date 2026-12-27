@@ -357,7 +357,7 @@ test('FR_UI_05 U3_1 options first, then one command; nothing is asked of the hub
   assert.match($(app, '#ah-code').textContent, /HW_TOKEN: hwe_TESTTESTTEST1/);
 });
 
-test('FR_UI_05 AC_SEC U3_3 every http public URL warns, https does not', async (t) => {
+test('FR_UI_05 AC_SEC_18 U3_3 every http public URL warns, https does not', async (t) => {
   for (const [url, warns] of [['http://192.168.1.5:8080', true], ['http://hub.example.net', true], ['https://hub.example.net', false]]) {
     const { hub, app } = await addHost(t);
     hub.publicUrl = url;

@@ -5,16 +5,19 @@ const path = require('node:path');
 const readline = require('node:readline');
 const { run } = require('node:test');
 
-const root = path.resolve(process.argv[2] ?? path.join(__dirname, '..'));
+const update = process.argv.includes('--update');
+const root = path.resolve(process.argv.slice(2).find((arg) => arg !== '--update') ?? path.join(__dirname, '..'));
+const LIST = 'scripts/sec-matrix.txt';
 const NUMBER = /AC[_-]SEC[_-](\d\d)(?!\d)/g;
 const rows = Array.from({ length: 22 }, (_, i) => ({ id: String(i + 1).padStart(2, '0'), go: 0, web: 0, skipped: 0, failed: 0 }));
-const problems = [];
+const problems = [], passed = new Set();
 
-function count(name, side, outcome) {
+function count(where, name, side, outcome) {
   for (const [, id] of name.matchAll(NUMBER)) {
     const row = rows[id - 1];
     if (!row) problems.push(`${name}: there is no AC-SEC-${id}`);
     else row[outcome === 'passed' ? side : outcome] += 1;
+    if (outcome === 'passed') passed.add(`AC-SEC-${id} ${where} ${name}`);
   }
 }
 
@@ -49,8 +52,9 @@ async function goTests() {
       if (!['pass', 'fail', 'skip'].includes(Action)) continue;
       if (Action === 'fail') problems.push(`${key.trim()} failed\n${(said.get(key) ?? []).join('')}`);
       if (!Test || Test !== top) continue;
-      ran.add(`./${path.posix.relative(modulePath, Package) || ''} ${Test}`);
-      count(Test, 'go', { pass: 'passed', fail: 'failed', skip: 'skipped' }[Action]);
+      const dir = path.posix.relative(modulePath, Package);
+      ran.add(`./${dir} ${Test}`);
+      count(dir, Test, 'go', { pass: 'passed', fail: 'failed', skip: 'skipped' }[Action]);
     }
     if (await status && !problems.length) problems.push('go test failed');
     for (const [dir, names] of packages) {
@@ -67,7 +71,7 @@ async function webTests() {
   for await (const { type, data } of run({ files: named, testNamePatterns: [/AC[_-]SEC[_-]\d\d/], concurrency: 4 })) {
     if (type !== 'test:pass' && type !== 'test:fail') continue;
     if (type === 'test:fail') problems.push(`${data.name} failed\n${data.details.error.cause?.stack ?? data.details.error.message}`);
-    count(data.name, 'web', type === 'test:fail' ? 'failed' : data.skip !== undefined || data.todo !== undefined ? 'skipped' : 'passed');
+    count(path.relative(root, data.file), data.name, 'web', type === 'test:fail' ? 'failed' : data.skip !== undefined || data.todo !== undefined ? 'skipped' : 'passed');
   }
 }
 
@@ -76,6 +80,11 @@ const modulePath = /^module (\S+)$/m.exec(fs.readFileSync(path.join(root, 'go.mo
 (async () => {
   await goTests();
   await webTests();
+  const list = path.join(root, LIST), lines = [...passed].sort();
+  if (update) fs.writeFileSync(list, `${lines.join('\n')}\n`);
+  const listed = new Set(fs.readFileSync(list, 'utf8').split('\n').filter(Boolean));
+  for (const line of listed) if (!passed.has(line)) problems.push(`${line}: in ${LIST}, and did not run and pass`);
+  for (const line of lines) if (!listed.has(line)) problems.push(`${line}: not in ${LIST}, add it with scripts/sec-matrix --update`);
   const result = (row) => (row.failed ? 'FAILED' : row.go + row.web ? 'ok' : 'MISSING');
   for (const problem of problems) console.log(problem);
   console.log('\ntest         Go  web  skipped  failed  result');

@@ -17,6 +17,7 @@ const READ_AS_A_CODE = [
   'MaintenanceWindow.start_time', 'Problem.code', 'RuleScope.id', 'RuleStatus.health_message', 'TestResult.error',
 ];
 const TIME_ZONES = ['HubSettings.timezone'];
+const isCode = (key) => READ_AS_A_CODE.includes(key) || key.endsWith('.?');
 
 const NOT_DRAWN = [
   'AlertRule.preset_key', 'AlertRuleInput.name', 'AlertRuleInput.preset_key', 'AlertRuleInput.runbook', 'BackupVerifyResult.master_key_id', 'DiskUsage.mount',
@@ -52,10 +53,12 @@ function walk(schemas, name, value, text) {
     const each = (item) => walk(items.map(([schema]) => schema.items), `${items[0][1]}[]`, item, text);
     return value === undefined ? each() : value.map(each);
   }
+  if (Array.isArray(value)) return value.map((item) => walk(schemas, name, item, text));
   const fields = new Map();
   for (const [schema, at] of parts) {
     for (const [key, sub] of Object.entries(schema.properties ?? {})) if (key !== 'next_cursor') fields.set(key, { at: `${at}.${key}`, subs: [...fields.get(key)?.subs ?? [], sub] });
     if (typeof schema.additionalProperties === 'object') fields.set('*', { at: `${at}.*`, subs: [schema.additionalProperties] });
+    else if (value !== undefined && !schema.properties) fields.set('*', { at: `${at}.?`, subs: [{ type: 'string' }] });
   }
   if (value === undefined) return fields.forEach(({ at, subs }) => walk(subs, at, undefined, text));
   if (value === null || typeof value !== 'object') return value;
@@ -116,6 +119,8 @@ const incidentOf = (hub) => hub.incidents[0];
 const by = { type: 'user', id: 'usr_1', display_name: 'Ada' };
 const refuse = (route, status, code, more) => (hub) => { hub.routes[route] = () => problem(status, code, more); };
 
+const confirmed = (button, box) => [['click', button], ['wait', box]];
+
 const MORE = {
   'new check': { state: 'uptime.healthy', then: [['click', '[data-act=newcheck]'], ['wait', '#modal-scrim:not([hidden])']] },
   'edit a check': { state: 'uptime.healthy', hash: '#/uptime/chk_website', then: [['click', '[data-act=uedit]'], ['wait', '#modal-scrim:not([hidden])']], apply: (hub) => {
@@ -154,6 +159,31 @@ const MORE = {
   'a refusal with only a title': { state: 'backups.healthy', then: [['click', '[data-act=bkrun]']], apply: refuse('POST /api/v1/backups', 409, 'backup_running') },
   'a refused action': { state: 'backups.healthy', then: [['click', '[data-act=bkrun]']], apply: refuse('POST /api/v1/backups', 409, 'backup_running', { detail: 'One is running.' }) },
   'a token': { state: 'users.team', apply: (hub) => { hub.apiTokens.push(apiToken('mine', { name: 'Mine' })); } },
+  'delete a server': { state: 'hosts.all', then: [...confirmed('#ho-servers [data-act=hostedit]', '#he-name'), ...confirmed('#he-delete', '#he-delete-yes')] },
+  'delete a check': { state: 'uptime.healthy', hash: '#/uptime/chk_website', then: [['click', '[data-act=uedit]'], ...confirmed('#nc-delete', '#nc-delete-yes')] },
+  'delete a rule': { state: 'alerts.firing', then: [['click', '[data-act=aedit]'], ...confirmed('#re-delete', '#re-delete-yes')], apply: (hub) => { hub.rules.forEach((r) => { r.is_system = false; }); } },
+  'delete a window': { state: 'alerts.maintenance', then: [['click', '[data-act=atab][data-arg=maintenance]'], ['click', '[data-act=winedit]'], ...confirmed('#mw-delete', '#mw-delete-yes')] },
+  'delete a tag': { state: 'hosts.all', then: confirmed('[data-act=tagdel]', '#pp-yes'), apply: (hub) => { hub.hosts[0].tags = [{ id: hub.tags[0].id, name: hub.tags[0].name, color: null }]; } },
+  'delete a group with a muted rule': { state: 'hosts.spare', shows: /has nothing left to hold/, apply: (hub) => {
+    const rule = hub.rules.find((r) => r.scope.id === 'grp_2');
+    hub.silences = [{ id: 'sil_1', rule: { id: rule.id, name: rule.name }, host: null, incident_id: null, starts_at: at(-60000), ends_at: at(3600000), reason: null, created_by: by, created_at: at(-60000), ended_at: null, active: true }];
+  } },
+  'rename a group': { state: 'hosts.all', then: confirmed('[data-act=grouprename]', '#ho-name') },
+  'revoke an invite': { state: 'users.team', then: confirmed('[data-act=inviterevoke]', '#pp-yes'), apply: (hub) => { hub.invites.forEach((i) => { i.email ??= 'sam@example.com'; }); } },
+  'sign a person out': { state: 'users.team', then: [...confirmed('[data-act=person][data-arg=usr_2]', '#pp-out'), ...confirmed('#pp-out', '#pp-yes'), ['click', '#pp-yes'], ['wait', '#toasts bdi']] },
+  'another time zone': { state: 'hub.defaults', apply: (hub) => { hub.windows = [maintenance('nightly', { kind: 'weekly', weekdays: ['mon'], start_time: '02:00', duration_minutes: 30, active_now: true })]; }, then: [['wait', '#hub-timezone'], ['do', ({ doc }) => {
+    const zone = doc.getElementById('hub-timezone');
+    zone.value = 'Europe/Berlin';
+    for (const type of ['input', 'change']) zone.dispatchEvent(new doc.defaultView.Event(type, { bubbles: true }));
+  }], ['click', '#hub-save-main'], ['wait', '#modal-scrim:not([hidden])']] },
+  'the checks of a server': { state: 'host.healthy', hash: '#/overview/hst_web-1', then: [['wait', '.hc-row']], apply: (hub) => { hub.checks[0].host = { id: 'hst_web-1', name: 'web-1' }; } },
+  'the server of a check': { state: 'uptime.healthy', hash: '#/uptime/chk_website', then: [['wait', '.hostlink']], apply: (hub) => { hub.checks.find((c) => c.id === 'chk_website').host = { id: 'hst_web-1', name: 'web-1' }; } },
+  'a narrow sidebar': { state: 'host.healthy', hash: '#/overview/hst_web-1', then: [['wait', '[data-act=hostpause]'], ['click', '[data-act=side]'], ['wait', '.rail-host']] },
+  'a server that enrolled': { state: 'addhost.waiting', shows: /enrolled\. Waiting/, then: [['click', '[data-act=addhost]'], ['click', '#ah-create:not([disabled])'], ['wait', '#ah-wait'], ['do', ({ hub, enroll }) => enroll(hub, hub.tokens.at(-1))]] },
+  'S3 changed by another admin': { state: 'backups.healthy', shows: /was changed meanwhile to/, apply: (hub) => { Object.assign(hub.backup, { s3_enabled: true, s3_endpoint: 'https://s3.example.com', s3_bucket: 'copies' }); }, then: [['wait', '#s3-s3_region'], ['type', '#s3-s3_region', 'mine'], ['do', ({ hub }) => {
+    hub.backup.s3_region = 'theirs';
+    hub.push('hub.status_changed', {});
+  }]] },
   'a weekly window': { state: 'alerts.maintenance', apply: (hub) => { hub.windows.push(maintenance('nightly', { kind: 'weekly', weekdays: ['mon'], start_time: '02:00', duration_minutes: 30 })); } },
 };
 
@@ -217,8 +247,8 @@ async function visit(t, screen, { chosen, exact }, { sent, drawn }) {
 }
 
 const PASSES = [
-  { says: 'hostile text in the contract is text on every screen', exact: true, chosen: (key) => !READ_AS_A_CODE.includes(key) && !TIME_ZONES.includes(key) },
-  { says: 'hostile text in a field the UI reads as a code never becomes markup', chosen: (key) => READ_AS_A_CODE.includes(key) },
+  { says: 'hostile text in the contract is text on every screen', exact: true, chosen: (key) => !isCode(key) && !TIME_ZONES.includes(key) },
+  { says: 'hostile text in a field the UI reads as a code never becomes markup', chosen: isCode },
   { says: 'a hostile time zone never becomes markup', chosen: (key) => TIME_ZONES.includes(key), on: /^(overview|hub|backups|settings)\./ },
 ];
 const sent = new Set(), drawn = new Set();

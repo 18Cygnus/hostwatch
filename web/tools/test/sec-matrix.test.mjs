@@ -12,10 +12,13 @@ const goTests = (bodies, head = '') => `${head}package a\n\nimport "testing"\n\n
 const webTests = (bodies) => `import test from 'node:test';\n${Object.entries(bodies).map(([name, body]) => `test('${name}', (t) => { ${body} });\n`).join('')}`;
 const every = (except = []) => Object.fromEntries(ids.filter((id) => !except.includes(id)).map((id) => [`TestAC_SEC_${id}_X`, '']));
 
-function matrix(t, files) {
+const listOf = (files) => Object.entries(files).flatMap(([file, body]) => [...body.matchAll(/^(?:func (\w+)|test\('([^']+)')/gm)].map(([, go, web]) => [go ? path.dirname(file) : file, go ?? web]))
+  .flatMap(([where, name]) => [...name.matchAll(/AC_SEC_(\d\d)/g)].map(([, id]) => `AC-SEC-${id} ${where} ${name}\n`)).join('');
+
+function matrix(t, files, listed = files) {
   const dir = mkdtempSync(path.join(tmpdir(), 'sec-matrix-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  for (const [name, body] of Object.entries({ 'go.mod': 'module example.test/a\n\ngo 1.27\n', ...files })) {
+  for (const [name, body] of Object.entries({ 'go.mod': 'module example.test/a\n\ngo 1.27\n', 'scripts/sec-matrix.txt': listOf(listed), ...files })) {
     mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
     writeFileSync(path.join(dir, name), body);
   }
@@ -62,4 +65,22 @@ test('sec-matrix is red when the tests do not build', (t) => {
   const made = matrix(t, { 'a/a_test.go': goTests({ ...every(), TestAC_SEC_01_Unbuilt: 'missing()' }) });
   assert.equal(made.status, 1, made.out);
   assert.match(made.out, /undefined: missing/);
+});
+
+test('sec-matrix is red when a listed test is skipped, removed or renamed, although its number has another one', (t) => {
+  const listed = { 'a/a_test.go': goTests({ ...every(), TestAC_SEC_01_Skipped: '', TestAC_SEC_02_Removed: '', TestAC_SEC_03_Renamed: '' }), 'web/tools/test/a.test.mjs': webTests({ 'AC_SEC_04 skipped': '', 'AC_SEC_05 removed': '' }) };
+  const made = matrix(t, {
+    'a/a_test.go': goTests({ ...every(), TestAC_SEC_01_Skipped: 't.Skip("no")', TestAC_SEC_03_New: '' }),
+    'web/tools/test/a.test.mjs': webTests({ 'AC_SEC_04 skipped': 't.skip()' }),
+  }, listed);
+  assert.equal(made.status, 1, made.out);
+  assert.ok(Object.values(made.rows).every((row) => row.result === 'ok'), made.out);
+  assert.deepEqual(made.out.match(/^AC-SEC-\d\d \S.*: .*$/gm), [
+    'AC-SEC-01 a TestAC_SEC_01_Skipped: in scripts/sec-matrix.txt, and did not run and pass',
+    'AC-SEC-02 a TestAC_SEC_02_Removed: in scripts/sec-matrix.txt, and did not run and pass',
+    'AC-SEC-03 a TestAC_SEC_03_Renamed: in scripts/sec-matrix.txt, and did not run and pass',
+    'AC-SEC-04 web/tools/test/a.test.mjs AC_SEC_04 skipped: in scripts/sec-matrix.txt, and did not run and pass',
+    'AC-SEC-05 web/tools/test/a.test.mjs AC_SEC_05 removed: in scripts/sec-matrix.txt, and did not run and pass',
+    'AC-SEC-03 a TestAC_SEC_03_New: not in scripts/sec-matrix.txt, add it with scripts/sec-matrix --update',
+  ]);
 });
