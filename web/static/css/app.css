@@ -1254,7 +1254,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 /* Touch: rows and fields that sit flush against their neighbours can't borrow space for a hit box, so they are simply
    44px tall. Here, after the base rules, so they win; fine pointers keep the compact desktop sizes (C17). */
 @media (pointer:coarse){.grid td{height:44px}.grid th button{min-height:44px}.step,.inc-link{min-height:44px}.search input{height:44px}.actbar .btns button{min-height:44px}}
-@media (pointer:coarse){:root{--sb-h:max(45px,calc(33px + env(safe-area-inset-bottom,0px)))}.sb-btn{height:32px}.ilist .mutes{margin-block:4px}.seg>button{min-width:44px}[data-side=collapsed] .side .nav-i{height:44px}[data-side=collapsed] .side-foot{gap:12px}.rail-host{margin:8px auto}.rail-host::before{pointer-events:none}}
+@media (pointer:coarse){:root{--sb-h:max(45px,calc(33px + env(safe-area-inset-bottom,0px)))}.sb-btn{height:32px}.split2 .ilist .mutes{margin-block:4px}.seg>button{min-width:44px}[data-side=collapsed] .side .nav-i{height:44px}[data-side=collapsed] .side-foot{gap:12px}.rail-host{margin:8px auto}.rail-host::before{pointer-events:none}}
 @container story (max-width: 290px){.inc-chart .xaxis span:nth-child(even){display:none}}
 
 /* ───────── Mobile On-Call (<=640px, 390x844 Tailscale phone triage) ───────── */

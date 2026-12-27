@@ -989,6 +989,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       const page = await open(browser, width, tall, true);
       await insets(page, notch);
       await signIn(page);
+      await fleetOf(page, [sized(999), dead('db-old')]);
       await visit(page, 'overview');
       await expect(page.locator('.side [data-act=nav]').first()).toBeVisible();
       expect.soft((await page.locator('.statusbar').boundingBox())!.height, `${width} status bar`).toBeLessThanOrEqual(54);
@@ -1007,8 +1008,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
       await page.waitForTimeout(600);
       for (const part of ['#modal-scrim .m-head button', '#re-save']) expect.soft(await within(page, part, notch), `${width} ${part}`).toEqual([]);
       await page.evaluate(() => (window as any).closeModal({ instant: true }));
-      await visit(page, 'incidents');
-      await page.locator('.inbox .inc').first().click();
+      await shop(page);
       expect.soft(await within(page, '.actbar button', notch), `${width} actbar`).toEqual([]);
       await close(page);
     }
@@ -1186,11 +1186,11 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     for (const width of [390, 768]) {
       const page = await open(browser, width, 900, true);
       await signIn(page);
-      await fleetOf(page, [host('web-1')]);
+      await fleetOf(page, [host('web-1'), host('web-2', { status: 'warn', status_reason: 'disk at 91%' }), dead('db-old')]);
       await muteFirst(page, [{ id: 'hst_web-1', name: 'web-1' }]);
       for (const [hash, line] of [['overview', '#view .mutes .btn'], ['incidents', '.ilist .mutes .btn'], ['incidents', '.ilist .lg button'], ['alerts', '#astat button.as-i']] as const) {
         await visit(page, hash);
-        await expect(page.locator(line)).toBeVisible();
+        await expect(page.locator(line).first()).toBeVisible();
         await expect.soft.poll(() => short(page, line), { message: `${width} ${hash}` }).toEqual([]);
       }
       await close(page);
