@@ -35,6 +35,7 @@ const (
 type Witness struct {
 	Host, Port       string
 	Primary, Failing bool
+	Answered         int64
 }
 
 type Options struct {
@@ -61,6 +62,13 @@ type witness struct {
 	ips             []netip.Addr
 }
 
+type question struct {
+	byName           bool
+	host             string
+	target           []netip.Addr
+	suspected, after time.Duration
+}
+
 type finding int
 
 const (
@@ -84,6 +92,7 @@ type Uplink struct {
 	asked         map[netip.Addr]bool
 	down, byName  bool
 	cutAt, backAt time.Duration
+	toldAt        time.Duration
 	gaps          []gap
 }
 
@@ -96,7 +105,7 @@ func New(ctx context.Context, o Options) (*Uplink, error) {
 		}
 		if outage.Cut > 0 {
 			u.down, u.byName = true, outage.Names
-			u.cutAt = o.Timers.Elapsed() - max(0, o.Clock.Now().Sub(time.Unix(outage.Cut, 0)))
+			u.cutAt, u.toldAt = o.Timers.Elapsed()-max(0, o.Clock.Now().Sub(time.Unix(outage.Cut, 0))), o.Timers.Elapsed()
 		}
 		u.known, err = storemetrics.ReadWitnesses(ctx, tx)
 		return err
@@ -115,13 +124,13 @@ func (u *Uplink) Run(ctx context.Context) {
 
 func (u *Uplink) tick(ctx context.Context) {
 	u.mu.Lock()
-	down, byName := u.down, u.byName
+	down, q := u.down, question{byName: u.byName, suspected: u.cutAt, after: u.toldAt}
 	u.mu.Unlock()
 	if !down {
 		u.learn(ctx)
 		return
 	}
-	if found := u.judge(byName, "", nil, u.Timers.Elapsed()); found == reached || found == cannotTell {
+	if found := u.judge(q); found == reached || found == cannotTell {
 		u.restore(true)
 	}
 }
@@ -145,7 +154,7 @@ func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) bool {
 	if slices.ContainsFunc(ips, func(a netip.Addr) bool { return !netguard.Beyond(a) }) {
 		return false
 	}
-	found := u.judge(lookup, host, ips, began)
+	found := u.judge(question{lookup, host, ips, began, began})
 	switch found {
 	case silent:
 		u.cut(began, lookup)
@@ -191,7 +200,7 @@ func (u *Uplink) lostSince(since, now time.Duration) (lost time.Duration) {
 
 func (u *Uplink) vouch(address netip.Addr, since time.Duration) {
 	asked := u.Timers.Elapsed()
-	found := u.judge(false, address.String(), []netip.Addr{address}, since)
+	found := u.judge(question{false, address.String(), []netip.Addr{address}, since, asked - reuse})
 	if found == silent {
 		u.cut(asked, false)
 	}
@@ -217,27 +226,19 @@ func (u *Uplink) Outside(target string) bool {
 		func(suffix string) bool { return strings.HasSuffix(name, suffix) })
 }
 
-func (u *Uplink) judge(byName bool, host string, target []netip.Addr, suspected time.Duration) finding {
+func (u *Uplink) judge(q question) finding {
 	if !u.Routed() {
 		return silent
 	}
-	list, known, err := u.witnesses(host, suspected)
+	list, known, proven, err := u.witnesses(q)
 	if err != nil {
 		u.complain("the witnesses of the internet connection were not read", err)
 		return unread
 	}
-	if byName {
-		list = slices.DeleteFunc(list, func(w witness) bool { return !w.named })
-	}
-	independent := func(w witness) bool {
-		name := netguard.HostOf(w.address)
-		return !w.doubtful && name != host && !(byName && domain(name) == domain(host)) &&
-			!slices.ContainsFunc(w.ips, func(a netip.Addr) bool {
-				return slices.ContainsFunc(target, func(b netip.Addr) bool { return sameMachine(a, b) })
-			})
-	}
 	switch {
-	case known || !slices.ContainsFunc(list, independent):
+	case proven:
+		return reached
+	case known || !slices.ContainsFunc(list, func(w witness) bool { return !w.doubtful }):
 		return cannotTell
 	case u.ask(list):
 		return reached
@@ -260,20 +261,21 @@ func domain(name string) string {
 	return strings.Join(labels[max(0, len(labels)-2):], ".")
 }
 
-func (u *Uplink) witnesses(host string, suspected time.Duration) (out []witness, known bool, err error) {
+func (u *Uplink) witnesses(q question) (out []witness, known, proven bool, err error) {
 	all, err := u.Witnesses(u.ctx)
 	u.mu.Lock()
 	if u.down {
-		suspected = u.cutAt
+		q.suspected = u.cutAt
 	}
-	at := u.Clock.Now().Add(suspected - u.Timers.Elapsed()).Unix()
+	started := u.Clock.Now().Add(-u.Timers.Elapsed())
+	at, after := started.Add(q.suspected).Unix(), started.Add(q.after).Unix()
 	failing := u.known.Failing
 	u.mu.Unlock()
 	before := func(w Witness, margin time.Duration) bool {
 		since, was := failing[net.JoinHostPort(w.Host, w.Port)]
 		return was && since+int64(margin/time.Second) < at
 	}
-	all = slices.Clone(all)
+	all = slices.DeleteFunc(slices.Clone(all), func(w Witness) bool { return w.Port == "" })
 	slices.SortStableFunc(all, func(a, b Witness) int {
 		switch x, y := before(a, doubtAfter), before(b, doubtAfter); {
 		case x == y:
@@ -283,25 +285,41 @@ func (u *Uplink) witnesses(host string, suspected time.Duration) (out []witness,
 		}
 		return 1
 	})
-	known = slices.ContainsFunc(all, func(w Witness) bool { return w.Host == host }) &&
-		!slices.ContainsFunc(all, func(w Witness) bool { return w.Host == host && !before(w, 0) })
+	known = slices.ContainsFunc(all, func(w Witness) bool { return w.Host == q.host }) &&
+		!slices.ContainsFunc(all, func(w Witness) bool { return w.Host == q.host && !before(w, 0) })
 	primary := false
+	var spare []witness
+	var taken []netip.Addr
 	for _, w := range all {
 		ips, named := u.addresses(w.Host)
-		if w.Port == "" || len(ips) == 0 || slices.ContainsFunc(ips, func(a netip.Addr) bool { return !netguard.Public(a) }) {
+		if len(ips) == 0 || slices.ContainsFunc(ips, func(a netip.Addr) bool { return !netguard.Public(a) }) {
 			continue
 		}
 		primary = primary || w.Primary
-		address := net.JoinHostPort(w.Host, w.Port)
-		if len(out) == most || slices.ContainsFunc(out, func(o witness) bool { return o.address == address }) {
+		proven = proven || w.Answered > after && (named || !q.byName)
+		if w.Host == q.host || q.byName && (!named || domain(w.Host) == domain(q.host)) || slices.ContainsFunc(q.target, on(ips)) {
 			continue
 		}
-		out = append(out, witness{address, named, before(w, doubtAfter), ips})
+		next := witness{net.JoinHostPort(w.Host, w.Port), named, before(w, doubtAfter), ips}
+		switch {
+		case slices.ContainsFunc(append(out, spare...), func(o witness) bool { return o.address == next.address }):
+		case slices.ContainsFunc(taken, on(ips)):
+			spare = append(spare, next)
+		default:
+			out, taken = append(out, next), append(taken, ips...)
+		}
 	}
+	out = append(out, spare...)
 	if !primary {
-		out = nil
+		return nil, known, false, err
 	}
-	return out, known, err
+	return out[:min(most, len(out))], known, proven, err
+}
+
+func on(ips []netip.Addr) func(netip.Addr) bool {
+	return func(b netip.Addr) bool {
+		return slices.ContainsFunc(ips, func(a netip.Addr) bool { return sameMachine(a, b) })
+	}
 }
 
 func (u *Uplink) addresses(host string) (ips []netip.Addr, named bool) {
@@ -448,7 +466,7 @@ func (u *Uplink) cut(began time.Duration, byName bool) {
 	if began < u.backAt {
 		return
 	}
-	u.down, u.byName, u.cutAt = true, byName, began
+	u.down, u.byName, u.cutAt, u.toldAt = true, byName, began, u.Timers.Elapsed()
 	at := u.Clock.Now().Add(began - u.Timers.Elapsed()).Unix()
 	u.record("warn", "hub_offline", at, func(o *storemetrics.Outage) string {
 		if o.Times == 0 {

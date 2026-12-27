@@ -82,9 +82,9 @@ func SaveWitnesses(ctx context.Context, tx *sqlitex.Tx, w Witnesses, now int64) 
 	return saveMeta(ctx, tx, witnessKey, w, now)
 }
 
-func HeartbeatAnswered(ctx context.Context, tx *sqlitex.Tx) (ever bool, failure string, err error) {
-	return ever, failure, tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM metrics_meta WHERE key = 'heartbeat.last_ok'),
-		coalesce((SELECT value FROM metrics_meta WHERE key = 'heartbeat.last_error'), '')`).Scan(&ever, &failure)
+func HeartbeatAnswered(ctx context.Context, tx *sqlitex.Tx) (at int64, failure string, err error) {
+	return at, failure, tx.QueryRowContext(ctx, `SELECT coalesce((SELECT CAST(value AS INTEGER) FROM metrics_meta WHERE key = 'heartbeat.last_ok'), 0),
+		coalesce((SELECT value FROM metrics_meta WHERE key = 'heartbeat.last_error'), '')`).Scan(&at, &failure)
 }
 
 func HubEvent(ctx context.Context, tx *sqlitex.Tx, kind, level, text string, at int64) error {

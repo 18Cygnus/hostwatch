@@ -50,7 +50,7 @@ func witnesses(db *sqlitex.DB, key secrets.Key) func(context.Context) ([]uplink.
 		}); err != nil {
 			return nil, err
 		}
-		var called bool
+		var called int64
 		var failure string
 		var states map[string]storemetrics.CheckState
 		if err := db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
@@ -62,8 +62,8 @@ func witnesses(db *sqlitex.DB, key secrets.Key) func(context.Context) ([]uplink.
 		}); err != nil {
 			return nil, err
 		}
-		add := func(target string, primary, failing bool) {
-			w := uplink.Witness{Host: netguard.HostOf(target), Primary: primary, Failing: failing}
+		add := func(target string, primary, failing bool, answered int64) {
+			w := uplink.Witness{Host: netguard.HostOf(target), Primary: primary, Failing: failing, Answered: answered}
 			if u, err := url.Parse(target); err == nil && u.Host != "" {
 				w.Port = u.Port()
 				if w.Port == "" {
@@ -74,8 +74,8 @@ func witnesses(db *sqlitex.DB, key secrets.Key) func(context.Context) ([]uplink.
 			}
 			out = append(out, w)
 		}
-		if opened, err := key.Open(secrets.HeartbeatURL(), heartbeat); err == nil && called {
-			add(string(opened), true, unanswered(failure))
+		if opened, err := key.Open(secrets.HeartbeatURL(), heartbeat); err == nil && called > 0 {
+			add(string(opened), true, unanswered(failure), called)
 		}
 		for _, c := range channels {
 			config, readable := notify.Open(key, c.ID, c.Type, c.ConfigEnc)
@@ -86,11 +86,11 @@ func witnesses(db *sqlitex.DB, key secrets.Key) func(context.Context) ([]uplink.
 			if c.Type == "telegram" {
 				to = "https://api.telegram.org"
 			}
-			add(to, true, unanswered(c.LastError))
+			add(to, true, unanswered(c.LastError), c.LastSuccessAt)
 		}
 		for _, c := range checks {
 			if s := states[c.ID]; c.PausedAt == nil && s.LastOKAt != nil {
-				add(c.Target, false, s.Failures > 0)
+				add(c.Target, false, s.Failures > 0, *s.LastOKAt)
 			}
 		}
 		return out, nil

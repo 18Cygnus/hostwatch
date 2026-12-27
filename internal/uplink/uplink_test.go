@@ -117,7 +117,7 @@ func newRig(t *testing.T) *rig {
 	t.Cleanup(func() { db.Close() })
 	w := &wire{delay: map[string]time.Duration{}, refused: map[string]bool{}, routed: true,
 		names:     map[string]string{"beat.test": "203.0.113.1", "push.test": "203.0.113.2", "lan.test": "10.0.0.2"},
-		witnesses: []Witness{{"beat.test", "443", true, false}, {"push.test", "443", true, false}, {"203.0.113.9", "80", false, false}}}
+		witnesses: []Witness{{"beat.test", "443", true, false, 0}, {"push.test", "443", true, false, 0}, {"203.0.113.9", "80", false, false, 0}}}
 	r := &rig{t: t, wire: w, db: db}
 	r.build()
 	r.learn(t.Context())
@@ -319,7 +319,7 @@ func TestFR_CHECK_06_ARY110_WhatFailedWhileTheHubWasCutOffStartsNoSecondOutage(t
 		time.Sleep(time.Second)
 		r.up()
 		r.fails("198.51.100.2", false)
-		r.wire.witnesses = append(r.wire.witnesses, Witness{"203.0.113.8", "80", false, false})
+		r.wire.witnesses = append(r.wire.witnesses, Witness{"203.0.113.8", "80", false, false, 0})
 		r.up("203.0.113.8:80")
 		r.tick(t.Context())
 		if r.outage().Cut != 0 {
@@ -368,7 +368,7 @@ func TestFR_CHECK_06_ARY110_AHostFindsTheHubWithoutARoute(t *testing.T) {
 
 func TestFR_CHECK_06_ARY110_TheFailingTargetIsNotItsOwnWitness(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
-		r.wire.witnesses = []Witness{{"beat.test", "443", true, false}}
+		r.wire.witnesses = []Witness{{"beat.test", "443", true, false, 0}}
 		r.learn(t.Context())
 		r.up()
 		if r.fails("203.0.113.1", false) {
@@ -393,12 +393,12 @@ func TestFR_CHECK_06_ARY110_TheFailingTargetIsNotItsOwnWitness(t *testing.T) {
 func TestFR_CHECK_06_ARY110_OnlyAPublicHeartbeatOrChannelMakesTheHubGuess(t *testing.T) {
 	for name, witnesses := range map[string][]Witness{
 		"nothing":                  nil,
-		"only a check target":      {{"203.0.113.9", "80", false, false}},
-		"a heartbeat on the LAN":   {{"lan.test", "443", true, false}, {"203.0.113.9", "80", false, false}},
-		"a LAN address":            {{"192.168.1.2", "443", true, false}, {"203.0.113.9", "80", false, false}},
-		"a tailnet address":        {{"100.64.1.2", "443", true, false}, {"203.0.113.9", "80", false, false}},
-		"a name never looked up":   {{"gone.test", "443", true, false}, {"203.0.113.9", "80", false, false}},
-		"a ping check and no port": {{"203.0.113.1", "", true, false}, {"203.0.113.9", "80", false, false}},
+		"only a check target":      {{"203.0.113.9", "80", false, false, 0}},
+		"a heartbeat on the LAN":   {{"lan.test", "443", true, false, 0}, {"203.0.113.9", "80", false, false, 0}},
+		"a LAN address":            {{"192.168.1.2", "443", true, false, 0}, {"203.0.113.9", "80", false, false, 0}},
+		"a tailnet address":        {{"100.64.1.2", "443", true, false, 0}, {"203.0.113.9", "80", false, false, 0}},
+		"a name never looked up":   {{"gone.test", "443", true, false, 0}, {"203.0.113.9", "80", false, false, 0}},
+		"a ping check and no port": {{"203.0.113.1", "", true, false, 0}, {"203.0.113.9", "80", false, false, 0}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			inBubble(t, func(t *testing.T, r *rig) {
@@ -642,7 +642,7 @@ func TestFR_HUB_05_ARY110_UnreadWitnessesChangeNothing(t *testing.T) {
 
 func TestFR_ALERT_06_ARY110_WhatIsOutsideTheHomeNetwork(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
-		r.wire.witnesses = append(r.wire.witnesses, Witness{"lan.test", "80", false, false})
+		r.wire.witnesses = append(r.wire.witnesses, Witness{"lan.test", "80", false, false, 0})
 		r.learn(t.Context())
 		for target, want := range map[string]bool{
 			"https://beat.test/x":       true,
@@ -666,7 +666,7 @@ func TestFR_ALERT_06_ARY110_WhatIsOutsideTheHomeNetwork(t *testing.T) {
 
 func TestFR_ALERT_05_ARY110_R1_AServerWithTwoAddressesIsNotItsOwnWitness(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
-		r.wire.witnesses = []Witness{{"push.test", "443", true, false}}
+		r.wire.witnesses = []Witness{{"push.test", "443", true, false, 0}}
 		r.Lookup = func(context.Context, string) ([]netip.Addr, error) {
 			return []netip.Addr{netip.MustParseAddr("203.0.113.2"), netip.MustParseAddr("2a01:4f8:1:2::1")}, nil
 		}
@@ -703,7 +703,7 @@ func (r *rig) failing(t *testing.T, addresses ...string) {
 
 func TestFR_HUB_05_ARY110_R2_AWitnessThatFellSilentLongBeforeIsNoEvidence(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
-		r.wire.witnesses = []Witness{{"beat.test", "443", true, false}}
+		r.wire.witnesses = []Witness{{"beat.test", "443", true, false, 0}}
 		r.learn(t.Context())
 		r.failing(t, beat)
 		time.Sleep(doubtAfter + time.Second)
@@ -711,7 +711,7 @@ func TestFR_HUB_05_ARY110_R2_AWitnessThatFellSilentLongBeforeIsNoEvidence(t *tes
 		if r.fails("198.51.100.1", false) {
 			t.Error("a heartbeat that has been failing for minutes hides a dead server")
 		}
-		r.wire.witnesses = append(r.wire.witnesses, Witness{"203.0.113.9", "80", false, false})
+		r.wire.witnesses = append(r.wire.witnesses, Witness{"203.0.113.9", "80", false, false, 0})
 		r.up(beat)
 		later()
 		r.wire.asked()
@@ -730,7 +730,7 @@ func TestFR_HUB_05_ARY110_R2_AWitnessThatFellSilentLongBeforeIsNoEvidence(t *tes
 
 func TestFR_HUB_05_ARY110_R2_WhatJustStartedFailingStillCountsAndKeepsCountingThroughALongOutage(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
-		r.wire.witnesses = []Witness{{"beat.test", "443", true, false}}
+		r.wire.witnesses = []Witness{{"beat.test", "443", true, false, 0}}
 		r.learn(t.Context())
 		r.failing(t, beat)
 		time.Sleep(doubtAfter - time.Second)
@@ -749,7 +749,7 @@ func TestFR_HUB_05_ARY110_R2_WhatJustStartedFailingStillCountsAndKeepsCountingTh
 
 func TestFR_HUB_05_ARY110_R2_WhatFailsWhileAnotherEntryAnswersIsNotFailing(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
-		r.wire.witnesses = []Witness{{"beat.test", "443", true, true}, {"beat.test", "443", false, false}}
+		r.wire.witnesses = []Witness{{"beat.test", "443", true, true, 0}, {"beat.test", "443", false, false, 0}}
 		r.learn(t.Context())
 		time.Sleep(doubtAfter + time.Second)
 		r.up()
@@ -767,7 +767,7 @@ func TestFR_CHECK_06_ARY110_R3_ATargetThatWasAlreadyFailingStartsNoOutage(t *tes
 		if r.fails("203.0.113.9", false) || len(r.wire.asked()) > 0 {
 			t.Error("asked again about a site that was down before")
 		}
-		r.wire.witnesses = append(r.wire.witnesses, Witness{"203.0.113.9", "8080", false, false})
+		r.wire.witnesses = append(r.wire.witnesses, Witness{"203.0.113.9", "8080", false, false, 0})
 		if !r.fails("203.0.113.9", false) {
 			t.Error("a port that was down before hides the outage from its neighbour")
 		}
@@ -777,7 +777,7 @@ func TestFR_CHECK_06_ARY110_R3_ATargetThatWasAlreadyFailingStartsNoOutage(t *tes
 func TestFR_CHECK_12_ARY110_R4_NamesOfOneDomainDoNotVouchForEachOther(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
 		r.wire.names["ntfy.mine.test"] = "203.0.113.2"
-		r.wire.witnesses = []Witness{{"ntfy.mine.test", "443", true, false}, {"203.0.113.9", "80", false, false}}
+		r.wire.witnesses = []Witness{{"ntfy.mine.test", "443", true, false, 0}, {"203.0.113.9", "80", false, false, 0}}
 		r.learn(t.Context())
 		r.up(other)
 		if r.fails("app.mine.test", true) {
@@ -831,7 +831,7 @@ func TestFR_CHECK_12_ARY110_R9_ANameThatIsGoneIsLookedUpOnceAnHour(t *testing.T)
 			}
 			return was(ctx, h)
 		}
-		r.wire.witnesses = append(r.wire.witnesses, Witness{"gone.test", "80", false, false})
+		r.wire.witnesses = append(r.wire.witnesses, Witness{"gone.test", "80", false, false, 0})
 		for range 360 {
 			r.tick(t.Context())
 			time.Sleep(tickEvery)
@@ -845,7 +845,7 @@ func TestFR_CHECK_12_ARY110_R9_ANameThatIsGoneIsLookedUpOnceAnHour(t *testing.T)
 func TestFR_HUB_05_ARY110_C17_NoMoreThanEightWitnessesAreAsked(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
 		for i := range 20 {
-			r.wire.witnesses = append(r.wire.witnesses, Witness{fmt.Sprintf("203.0.113.%d", 100+i), "80", false, false})
+			r.wire.witnesses = append(r.wire.witnesses, Witness{fmt.Sprintf("203.0.113.%d", 100+i), "80", false, false, 0})
 		}
 		r.up()
 		var asking sync.WaitGroup
@@ -861,7 +861,7 @@ func TestFR_HUB_05_ARY110_C17_NoMoreThanEightWitnessesAreAsked(t *testing.T) {
 
 func TestFR_HUB_05_ARY110_R2_ForAServerTheDoubtIsCountedFromWhenItFellSilent(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
-		r.wire.witnesses = []Witness{{"beat.test", "443", true, false}}
+		r.wire.witnesses = []Witness{{"beat.test", "443", true, false, 0}}
 		r.learn(t.Context())
 		silent := r.Timers.Elapsed()
 		time.Sleep(10 * time.Second)
@@ -879,11 +879,11 @@ func TestFR_HUB_05_ARY110_R2_ForAServerTheDoubtIsCountedFromWhenItFellSilent(t *
 
 func TestFR_HUB_05_ARY110_R2_DoubtfulWitnessesDoNotCrowdOutTheOthers(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
-		r.wire.witnesses = []Witness{{"beat.test", "443", true, true}}
+		r.wire.witnesses = []Witness{{"beat.test", "443", true, true, 0}}
 		for i := range most {
-			r.wire.witnesses = append(r.wire.witnesses, Witness{fmt.Sprintf("203.0.113.%d", 100+i), "80", false, true})
+			r.wire.witnesses = append(r.wire.witnesses, Witness{fmt.Sprintf("203.0.113.%d", 100+i), "80", false, true, 0})
 		}
-		r.wire.witnesses = append(r.wire.witnesses, Witness{"203.0.113.9", "80", false, false})
+		r.wire.witnesses = append(r.wire.witnesses, Witness{"203.0.113.9", "80", false, false, 0})
 		r.learn(t.Context())
 		time.Sleep(doubtAfter + time.Second)
 		r.up()
@@ -897,7 +897,7 @@ func TestFR_HUB_05_ARY110_EveryWitnessIsAskedBeforeTheHubCallsItselfOffline(t *t
 	inBubble(t, func(t *testing.T, r *rig) {
 		r.wire.witnesses = r.wire.witnesses[:1]
 		for i := range most - 1 {
-			r.wire.witnesses = append(r.wire.witnesses, Witness{fmt.Sprintf("203.0.113.%d", 100+i), "80", false, false})
+			r.wire.witnesses = append(r.wire.witnesses, Witness{fmt.Sprintf("203.0.113.%d", 100+i), "80", false, false, 0})
 		}
 		last := fmt.Sprintf("203.0.113.%d:80", 100+most-2)
 		r.up(last)
@@ -907,6 +907,56 @@ func TestFR_HUB_05_ARY110_EveryWitnessIsAskedBeforeTheHubCallsItselfOffline(t *t
 		}
 		if took := time.Since(start); took > 2*hedge {
 			t.Errorf("took %s", took)
+		}
+	})
+}
+
+func TestFR_HUB_05_ARY110_V1_AnOutsideAnswerSinceTheProbeStartedIsProofWithoutAskingAgain(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.up()
+		probe := r.Timers.Elapsed()
+		time.Sleep(3 * time.Second)
+		r.wire.witnesses[2].Answered = time.Now().Unix()
+		if r.Unreached(probe, "198.51.100.1", false) || len(r.wire.asked()) > 0 || r.outage().Times > 0 {
+			t.Error("a check passed outside after the probe started, yet the hub asked or gave up")
+		}
+		later()
+		if !r.fails("198.51.100.1", false) {
+			t.Error("an answer from before the probe started is no proof")
+		}
+		later()
+		r.wire.witnesses[2].Answered = time.Now().Unix() + 1
+		r.tick(t.Context())
+		if r.outage().Cut != 0 {
+			t.Error("an answer since the outage was found ends it")
+		}
+	})
+}
+
+func TestFR_HUB_05_ARY110_V1_TheFailedMachineTakesNoneOfTheEightPlaces(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.witnesses = r.wire.witnesses[:1]
+		for port := range most {
+			r.wire.witnesses = append(r.wire.witnesses, Witness{"198.51.100.1", strconv.Itoa(8000 + port), false, false, 0})
+		}
+		r.wire.witnesses = append(r.wire.witnesses, Witness{"203.0.113.9", "80", false, false, 0})
+		r.up(other)
+		if r.fails("198.51.100.1", false) || !slices.Contains(r.wire.asked(), other) {
+			t.Error("the one witness on another machine was left out")
+		}
+	})
+}
+
+func TestFR_HUB_05_ARY110_V1_EachMachineIsAskedBeforeAnyIsAskedTwice(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.witnesses = r.wire.witnesses[:1]
+		for port := range most {
+			r.wire.witnesses = append(r.wire.witnesses, Witness{"203.0.113.50", strconv.Itoa(8000 + port), false, false, 0})
+		}
+		r.wire.witnesses = append(r.wire.witnesses, Witness{"203.0.113.9", "80", false, false, 0})
+		r.up(other)
+		if r.fails("198.51.100.1", false) {
+			t.Error("one dead machine filled the list")
 		}
 	})
 }
