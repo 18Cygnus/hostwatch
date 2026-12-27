@@ -14,6 +14,7 @@ if (!STORE) route();
 else if (!openErrorPage()) {
   const seen = () => STORE.visibility(document.hidden);
   document.addEventListener('visibilitychange', seen);
+  addEventListener('focus', seen);
   seen();
   addEventListener('online', () => STORE.stream.wake());
   reconnect = () => STORE.retry();

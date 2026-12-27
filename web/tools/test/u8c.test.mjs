@@ -1,9 +1,72 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { until } from './harness.mjs';
-import { at, problem } from './fakehub.mjs';
+import { release, until } from './harness.mjs';
+import { apiToken, at, browserSession, fakeHub, invite, person, problem } from './fakehub.mjs';
 import { calls, json, pause } from './fakebackups.mjs';
-import { ACCOUNT, AGENTS, DAY, USERS, invite, open, person, session, token } from './fakepeople.mjs';
+
+const DAY = 86400000;
+const AGENTS = {
+  chrome: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36',
+  iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1',
+};
+const ACCOUNT = '#/settings/account';
+const USERS = '#/settings/users';
+const token = (id, more) => apiToken(id, more);
+
+async function open(t, { users, sessions, tokens = [], invites = [], commands = [], setup, ...more } = {}, hash = ACCOUNT) {
+  const hub = fakeHub(more);
+  Object.assign(hub, {
+    users: users ?? [person(1, 'Ada Lovelace', { role: hub.role }), person(2, 'Grace Hopper', { role: 'admin' }), person(3, 'Alan Turing')],
+    sessions: sessions ?? [browserSession('here', { current: true, user_agent: AGENTS.chrome }), browserSession('phone', { user_agent: AGENTS.iphone, ip: '198.51.100.4' })],
+    apiTokens: tokens, invites, tokens: commands,
+  });
+  setup?.(hub);
+  const app = await release(t, hub);
+  app.window.Date = Date;
+  const logged = [];
+  for (const level of ['log', 'info', 'warn', 'error', 'debug']) app.window.console[level] = (...args) => logged.push(args.join(' '));
+  const $ = (selector) => app.document.querySelector(selector);
+  const all = (selector) => [...app.document.querySelectorAll(selector)];
+  const clean = (element) => element?.textContent.replace(/\s+/g, ' ').trim() ?? '';
+  const text = (selector) => clean($(selector));
+  const texts = (selector) => all(selector).map(clean);
+  const type = (selector, value) => {
+    const input = $(selector);
+    if (input.type === 'checkbox') input.checked = value;
+    else input.value = value;
+    input.dispatchEvent(new app.window.Event('input', { bubbles: true }));
+    if (input.type === 'checkbox') input.dispatchEvent(new app.window.Event('change', { bubbles: true }));
+  };
+  const press = async (selector) => {
+    await until(() => $(selector), selector);
+    $(selector).click();
+    await app.settle();
+  };
+  const submit = async (selector) => {
+    await until(() => $(selector), selector);
+    $(selector).dispatchEvent(new app.window.Event('submit', { bubbles: true, cancelable: true }));
+    await app.settle();
+  };
+  const modal = () => ($('#modal-scrim').hidden ? '' : text('#modal-scrim'));
+  const toasts = () => texts('.toast .t-msg').join(' | ');
+  const sent = (key) => calls(hub, key).map((c) => c.body);
+  const reread = async (key) => {
+    const reads = calls(hub, key).length;
+    app.run("STORE.pull(['all'])");
+    await until(() => calls(hub, key).length > reads, 'read again');
+    await pause(50);
+  };
+  const leaving = () => {
+    const event = new app.window.Event('beforeunload', { cancelable: true });
+    app.window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const everywhere = () => app.document.documentElement.outerHTML + app.window.location.href + JSON.stringify(app.window.history.state) + JSON.stringify({ ...app.window.localStorage }) + JSON.stringify({ ...app.window.sessionStorage }) + logged.join();
+  await until(() => $('tr.row, .empty-page'), 'the overview');
+  await app.go(hash);
+  await until(() => $(hash === USERS && hub.role === 'admin' ? '#us-people .a-mrow' : '#ac-sessions .a-mrow'), 'the page');
+  return { hub, app, $, all, text, texts, type, press, submit, modal, toasts, sent, reread, leaving, everywhere };
+}
 
 const tabs = (a) => a.texts('#view .set-nav button');
 const held = (a, selector) => a.$(selector).getAttribute('aria-disabled') === 'true';
@@ -85,8 +148,7 @@ test('FR_AUTH_07 U8c_1 a token is chosen, shown once, and afterwards nowhere on 
 test('FR_AUTH_07 U8c_1 a token whose sheet was closed before the answer is revoked, and a refused one says why', async (t) => {
   let answer;
   const a = await open(t, { setup: (hub) => {
-    const make = hub.routes['POST /api/v1/me/tokens'];
-    hub.routes['POST /api/v1/me/tokens'] = (init) => new Promise((done) => { answer = () => done(make(init)); });
+    hub.routes['POST /api/v1/me/tokens'] = () => new Promise((done) => { answer = () => done(json({ token: apiToken('new1'), secret: 'hwt_TESTSECRET1' }, 201)); });
   } });
   await a.press('#ac-tokens [data-act=tokennew]');
   a.type('#tk-name', 'lost');
@@ -128,10 +190,10 @@ test('FR_AUTH_07 U8c_1 tokens say their scope, use and expiry, revoked ones are 
 
 test('FR_AUTH_03 U8c_2 sessions say the device, this one has Sign out and no Revoke, and revoking another asks first', async (t) => {
   const a = await open(t, { sessions: [
-    session('old', { user_agent: null, ip: null, last_seen_at: at(-DAY) }),
-    session('here', { current: true, user_agent: AGENTS.chrome, last_seen_at: at(-2 * DAY) }),
-    session('phone', { user_agent: AGENTS.iphone, ip: '198.51.100.4', last_seen_at: at(-60000) }),
-    session('cli', { user_agent: 'curl/8.11.0', last_seen_at: at(-2 * DAY) }),
+    browserSession('old', { user_agent: null, ip: null, last_seen_at: at(-DAY) }),
+    browserSession('here', { current: true, user_agent: AGENTS.chrome, last_seen_at: at(-2 * DAY) }),
+    browserSession('phone', { user_agent: AGENTS.iphone, ip: '198.51.100.4', last_seen_at: at(-60000) }),
+    browserSession('cli', { user_agent: 'curl/8.11.0', last_seen_at: at(-2 * DAY) }),
   ] });
   assert.deepEqual(names(a, 'ac-sessions'), ['Chrome on Linux', 'Safari on iPhone', 'Unknown device', 'curl/8.11.0']);
   assert.equal(row(a, 'ac-sessions', 'Chrome').querySelector('button'), null);
@@ -236,7 +298,7 @@ test('FR_USER_03 U8c people have a role, a state and a last sign-in', async (t) 
     person(1, 'Ada Lovelace', { role: 'admin' }),
   ] }, USERS);
   assert.deepEqual(names(a, 'us-people'), ['Ada Lovelace (you)', 'Alan Turing', 'Barbara Liskov']);
-  assert.match(rowText(a, 'us-people', 'Ada'), /ada@example\.com.*Admin · signed in today at/);
+  assert.match(rowText(a, 'us-people', 'Ada'), /a@example\.com.*Admin · signed in today at/);
   assert.match(rowText(a, 'us-people', 'Alan'), /Viewer · never signed in/);
   assert.match(rowText(a, 'us-people', 'Barbara'), /Viewer · Disabled/);
 });
@@ -346,7 +408,7 @@ test('FR_USER_01 U8c_1 an invite link is made, shown once, and afterwards nowher
   await a.submit('#modal-scrim form');
   await until(() => a.$('#pp-secret'), 'the link');
   assert.deepEqual(a.sent('POST /api/v1/invites'), [{ role: 'admin', email: 'new@example.com' }]);
-  assert.equal(a.text('#pp-secret'), 'http://hub.test/invite#token=hwi_TESTSECRET1');
+  assert.equal(a.text('#pp-secret'), 'https://hub.example.net/invite#token=hwi_TESTSECRET1');
   assert.match(a.modal(), /shown only this once.*makes one admin account/);
   escape(a);
   assert.ok(a.$('#pp-secret'));
@@ -358,7 +420,6 @@ test('FR_USER_01 U8c_1 an invite link is made, shown once, and afterwards nowher
 
 test('FR_USER_01 U8c_1 an invite without an address, and each refusal is said', async (t) => {
   const a = await open(t, {}, USERS);
-  const make = a.hub.routes['POST /api/v1/invites'];
   await a.press('#us-invites [data-act=invite]');
   a.hub.routes['POST /api/v1/invites'] = () => problem(409, 'email_taken');
   await a.submit('#modal-scrim form');
@@ -367,7 +428,7 @@ test('FR_USER_01 U8c_1 an invite without an address, and each refusal is said', 
   await a.submit('#modal-scrim form');
   await until(() => /no public URL/.test(a.modal()), 'no address to link to');
   assert.equal(a.$('#modal-scrim .m-err a').getAttribute('href'), '#/settings/hub');
-  a.hub.routes['POST /api/v1/invites'] = make;
+  delete a.hub.routes['POST /api/v1/invites'];
   await a.submit('#modal-scrim form');
   await until(() => a.$('#pp-secret'), 'made');
   assert.deepEqual(a.sent('POST /api/v1/invites').at(-1), { role: 'viewer' });
@@ -478,4 +539,18 @@ test('FR_UI_06 U8c what was typed and not saved guards a reload on Hub and Backu
   await a.app.run('STORE.logout()');
   await until(() => a.$('#gate').textContent.includes('Sign in'), 'signed out');
   assert.equal(a.leaving(), false);
+});
+
+test('FR_AUTH_03 U8c a window that was signed out while beside another comes back when it gets focus', async (t) => {
+  const a = await open(t);
+  a.hub.signedIn = false;
+  a.hub.cut();
+  a.app.run('STORE.signedOut()');
+  await until(() => a.$('#gate').textContent.includes('Sign in'), 'signed out');
+  a.hub.signedIn = true;
+  await pause(50);
+  assert.ok(a.$('#gate:not([hidden])'), 'nothing asks by itself');
+  a.app.window.dispatchEvent(new a.app.window.Event('focus'));
+  await until(() => a.$('#gate').hidden && a.$('#ac-sessions .a-mrow'), 'back on the same page');
+  assert.equal(a.app.window.location.hash, ACCOUNT);
 });
