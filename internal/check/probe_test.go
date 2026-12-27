@@ -135,26 +135,6 @@ func TestNFR_23_AThousandBrokenProbesLeaveNothingBehind(t *testing.T) {
 	t.Errorf("goroutines %d to %d, open files %d to %d, heap grew %d bytes", goroutines, g, files, f, grown)
 }
 
-func noSuchName(t *testing.T, address string) {
-	t.Helper()
-	server, err := net.ListenPacket("udp", address)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { server.Close() })
-	go func() {
-		query := make([]byte, 512)
-		for {
-			n, from, err := server.ReadFrom(query)
-			if err != nil {
-				return
-			}
-			query[2], query[3] = query[2]|0x80, 0x83
-			server.WriteTo(query[:n], from)
-		}
-	}()
-}
-
 func TestFR_CHECK_12_AHubWithNoWayOutSaysWhy(t *testing.T) {
 	if !inNewNamespace(t, true) {
 		return
@@ -169,7 +149,6 @@ func TestFR_CHECK_12_AHubWithNoWayOutSaysWhy(t *testing.T) {
 		}
 	}
 	ip("link", "set", "lo", "up")
-	noSuchName(t, "127.0.0.1:53")
 	var nameserver string
 	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, network, nameserver)
