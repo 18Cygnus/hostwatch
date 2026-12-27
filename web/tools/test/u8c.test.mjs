@@ -377,7 +377,7 @@ test('FR_USER_04 U8c_3 the only active admin keeps its role and account, and a r
   await a.press('#pp-role');
   await a.press('#pp-yes');
   await until(() => /The hub needs at least one active admin\./.test(a.toasts()), 'said');
-  assert.ok(a.$('#pp-role'), 'back at the person');
+  await until(() => /This is the only active admin/.test(a.modal()), 'the person is read again');
 });
 
 test('FR_USER_03 U8c_4 demoting yourself says what leaves, and the page goes to Account', async (t) => {
@@ -673,4 +673,23 @@ test('FR_AUTH_07 U8c_1 a slow revoke leaves alone the token that is shown meanwh
   await until(() => /Token revoked/.test(a.toasts()), 'said');
   await pause(200);
   assert.equal(a.text('#pp-secret'), 'hwt_TESTSECRET1');
+});
+
+test('FR_USER_03 U8c_4 what is on its way cannot be cancelled, and a late answer about yourself does not pull you off another page', async (t) => {
+  const { reply, answer } = later();
+  const a = await open(t, {}, USERS);
+  a.hub.routes['PATCH /api/v1/users/usr_1'] = () => reply;
+  await manage(a, 'Ada');
+  await a.press('#pp-role');
+  await a.press('#pp-yes');
+  assert.equal(a.$('#pp-no').disabled, true, 'Cancel would not stop it');
+  await a.press('#pp-no');
+  assert.match(a.modal(), /You become a viewer at once/);
+  await a.press('#m-x');
+  await a.app.go('#/overview');
+  a.hub.role = 'viewer';
+  answer(json({}));
+  await until(() => /Saved/.test(a.toasts()), 'said');
+  await pause(100);
+  assert.equal(a.app.window.location.hash, '#/overview');
 });

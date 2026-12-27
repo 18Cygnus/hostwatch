@@ -128,14 +128,17 @@ function allTokensHTML(){
 }
 const USERS_PARTS = {'us-tabs': () => settingsTabsHTML(), 'us-head': usersHeadHTML, 'us-people': peopleHTML, 'us-invites': invitesHTML, 'us-life': inviteLifeHTML, 'us-tokens': allTokensHTML};
 
-function confirmStep(ui, {say, label, mine, calm, back, run}){
+function confirmStep(ui, {say, label, mine, calm, back, failed = back, run}){
   ui.paint(html`<div class="${calm ? 'm-info' : 'm-err'}" role="alert">${say}</div><div class="m-foot"><span class="sp"></span><button class="ghost btn" id="pp-no">Cancel</button><button class="ghost ${calm ? 'primary' : 'danger'} btn" id="pp-yes" ${markOf(mine)}>${label}</button></div>`, '#pp-no');
   ui.$('#pp-no').onclick = back;
   ui.$('#pp-yes').onclick = async e => {
-    const button = e.currentTarget;
-    button.disabled = true;
+    e.currentTarget.disabled = ui.$('#pp-no').disabled = true;
     try { await run(); if (ui.alive()) closeModal(); }
-    catch (error) { showError(error); if (ui.alive()) back(); }
+    catch (error) {
+      showError(error);
+      STORE.pull(['all']);
+      if (ui.alive()) failed();
+    }
   };
 }
 function askToRevoke({title, say, label, mine, path, done}){
@@ -270,7 +273,7 @@ function personActions({user, self, lastAdmin, invites, commands, tokens}){
     say: `Every browser where ${name} is signed in has to sign in again. Their password and API tokens keep working.`});
   return actions;
 }
-async function applyAccess(facts, action){
+async function applyAccess(ui, facts, action){
   const {user, self} = facts, path = `/users/${user.id}`;
   if (action.key === 'out') await STORE.send('DELETE', `${path}/sessions`);
   else if (self && action.change.disabled){
@@ -281,7 +284,7 @@ async function applyAccess(facts, action){
   } else {
     const {revoked_invites: invites = 0, revoked_enrollment_tokens: commands = 0, revoked_api_tokens: tokens = 0} = await STORE.send('PATCH', path, action.change);
     const gone = [invites && several(invites, 'invite link'), commands && several(commands, 'Add host command'), tokens && several(tokens, 'API token')].filter(Boolean);
-    if (self && action.change.role === 'viewer') go('#/settings/account');
+    if (ui.alive() && self && action.change.role === 'viewer') go('#/settings/account');
     return toast(`Saved.${gone.length ? ` Revoked: ${gone.join(', ')}.` : ''}`, {duration: gone.length ? 8000 : 3600});
   }
   toast(`${user.display_name} is signed out.`);
@@ -298,9 +301,9 @@ function openPerson(id){
       <div class="m-foot"><span class="sp"></span><button class="ghost btn" id="pp-close">Close</button></div>`, '#pp-close');
     ui.$('#pp-close').onclick = closeModal;
     for (const action of actions) ui.$(`#pp-${action.key}`).onclick = () =>
-      confirmStep(ui, {...action, back: menu, run: () => applyAccess(facts, action)});
+      confirmStep(ui, {...action, back: menu, failed: load, run: () => applyAccess(ui, facts, action)});
   };
-  loadInto(ui, async () => {
+  const load = () => loadInto(ui, async () => {
     const [users, invites, tokens, commands] = await Promise.all(['/users', '/invites', '/admin/api-tokens', '/enrollment-tokens'].map(path => pages(hubGet, path)));
     const user = users.find(u => u.id === id), theirs = x => x.created_by?.id === id;
     facts = {user, self: id === myself().id,
@@ -309,6 +312,7 @@ function openPerson(id){
       commands: commands.filter(c => c.status === 'active' && theirs(c)).length,
       tokens: tokens.filter(t => t.user_id === id && usable(t))};
   }, menu);
+  load();
 }
 
 async function saveName(){
