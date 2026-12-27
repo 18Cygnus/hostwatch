@@ -137,6 +137,15 @@ test('FR_AUTH_07 U8c_1 a token is chosen, shown once, and afterwards nowhere on 
   await a.app.go('#/overview');
   await a.app.go(ACCOUNT);
   assert.equal(a.text('#pp-secret'), 'hwt_TESTSECRET1', 'it does not go by accident');
+  await a.press('#pp-copy');
+  assert.match(a.text('#pp-copy'), /Press Ctrl\+C/);
+  assert.equal(a.leaving(), true, 'nothing was copied');
+  let copied = '';
+  a.app.window.navigator.clipboard = { writeText: async (value) => { copied = value; } };
+  await a.press('#pp-copy');
+  await until(() => a.text('#pp-copy') === 'Copied', 'copied');
+  assert.equal(copied, 'hwt_TESTSECRET1');
+  assert.equal(a.leaving(), false);
   await a.press('#pp-done');
   await until(() => a.$('#modal-scrim').hidden, 'closed');
   await until(() => rowText(a, 'ac-tokens', 'deploy'), 'the token in the list');

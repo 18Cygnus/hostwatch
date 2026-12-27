@@ -168,7 +168,6 @@ const hubParts = () => [['hub-tabs', settingsTabsHTML], ['hub-head', hubHeadHTML
 const dropSettled = () => { for (const field in HS.draft) if (stored(field) !== HS.base[field] && sameAsStored(field)) delete HS.draft[field]; };
 function drawHub(view){
   if (hubSettings().agent_interval_seconds === undefined) return setHTML(view, html`<div class="settings"><div class="set-wrap">${settingsTabsHTML()}${hubHeadHTML()}<p class="mu">${STORE.state.error?.message ?? 'Loading…'}</p></div></div>`);
-  dropSettled();
   const fresh = !view.querySelector('.hubset');
   if (fresh) setHTML(view, html`<div class="settings hubset"><div class="set-wrap"><div id="hub-tabs"></div><div id="hub-head"></div><div id="hub-main"></div><div id="hub-elsewhere"></div><details class="set-sec hub-adv" id="hub-adv"><summary id="hub-summary"></summary><div id="hub-advanced"></div></details></div></div>`);
   for (const [id, part] of hubParts()) paintPart(id, part());
@@ -207,9 +206,8 @@ function hubTyped(input){
     delete save.dataset.why;
     syncReadOnly();
   }
-  if (form.page) return paintPart('us-head', usersHeadHTML());
-  HS.drawn.set(document.getElementById(`hub-${form.key}`), String(hubFormPart(form)));
-  paintPart('hub-head', hubHeadHTML());
+  HS.drawn.set(document.getElementById(form.page ? 'us-life' : `hub-${form.key}`), String(hubFormPart(form)));
+  form.page ? paintPart('us-head', usersHeadHTML()) : paintPart('hub-head', hubHeadHTML());
 }
 
 const listed = items => html`<ul class="hub-list">${items.map(i => html`<li>${i}</li>`)}</ul>`;

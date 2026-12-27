@@ -158,7 +158,9 @@ function copyOnce(ui, {title, lead, secret, note, copy}){
   ui.$('#pp-copy').onclick = e => {
     const button = e.currentTarget;
     copyText(secret, ui.$('#pp-secret')).then(copied => {
-      saidIn(button, copied ? 'Copied' : 'Selected');
+      saidIn(button, copied ? 'Copied' : /Mac|iP/.test(navigator.platform) ? 'Press ⌘C' : 'Press Ctrl+C');
+      if (!copied) return;
+      delete ui.scrim.dataset.hold;
       button.classList.remove('primary');
       ui.$('#pp-done').classList.add('primary');
     });
