@@ -136,7 +136,7 @@ test('FR_HUB_06 FR_METRIC_04 U8b_3 each number takes the range of the contract a
     const forever = /0 = keep forever/.test(contract[name].block);
     const least = forever ? Number(/else at least (\d+)/.exec(contract[name].block)[1]) : min;
     const key = a.$(`#hub-${name}`).closest('form').dataset.hub;
-    for (const bad of [String(least - 1), String(max + 1), '1.5', 'ten', '', '-5']) {
+    for (const bad of [String(least - 1), String(max + 1), '1.5', 'ten', '', '-5', '1e1', '0x1e']) {
       a.type(`#hub-${name}`, bad);
       await a.save(key);
       assert.equal(a.text(`#hub-${name}-err`), forever ? `Enter 0, or a whole number from ${least} to ${max}.` : `Enter a whole number from ${least} to ${max}.`, `${name} ${bad}`);
@@ -450,6 +450,9 @@ test('FR_UI_03 U8b_2 without a connection nothing is saved', async (t) => {
   a.app.run("LIVE.state = 'offline'; syncReadOnly()");
   assert.equal(a.$('#hub-save-agents').getAttribute('aria-disabled'), 'true');
   await a.save('agents');
+  a.type('#hub-public_url', 'http://other.example.net');
+  await a.save('here');
+  assert.equal(a.modal(), '', 'no question that cannot be answered');
   assert.equal(a.sent().length, 0);
 });
 
