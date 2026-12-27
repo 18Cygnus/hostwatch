@@ -27,7 +27,7 @@ Every setting has a flag, an environment variable and, except the config folder,
 | `config_dir` | `/etc/hostwatch` | holds `hub.toml` and `master.key` |
 | `data_dir` | `/var/lib/hostwatch` | holds the databases |
 | `public_url` | empty | only pre-fills the setup wizard |
-| `check_concurrency` | `16` | how many uptime checks run at once. See [Many dead targets](#many-dead-targets) |
+| `check_concurrency` | `64` | how many uptime checks run at once. See [Many dead targets](#many-dead-targets) |
 | `trusted_proxies` | empty | addresses of the proxy, as CIDR. Only these may say which client and which scheme a request has |
 | `log_level`, `log_format` | `info`, `text` | `debug`, `info`, `warn`, `error`; `text` or `json` |
 
@@ -309,7 +309,7 @@ The setup page asks for the time zone. A hub whose first admin was made with `hw
 
 ## Many dead targets
 
-A check holds one of the `check_concurrency` slots while it waits for an answer. A dead target is waited for until the timeout, once and then again for each extra try. With the defaults (every 60 seconds, 10 seconds, 2 extra tries) that is 30 seconds of every minute, so about 32 dead checks fill all 16 slots. Other checks then start late, and the hub logs `checks start late`. Pause checks whose target is gone, lower their timeout or their extra tries, or raise `check_concurrency`. Above 64, pings sent through `CAP_NET_RAW` start to lose replies.
+A check holds one of the `check_concurrency` slots while it waits for an answer. A dead target is waited for until the timeout, once and then again for each extra try. With the defaults (every 60 seconds, 10 seconds, 2 extra tries) that is 30 seconds of every minute, so about 128 dead checks fill all 64 slots. Other checks then start late, and the hub logs `checks start late`. Pause checks whose target is gone, or lower their timeout or their extra tries. `check_concurrency` can be raised, but above 64 pings sent through `CAP_NET_RAW` start to lose replies.
 
 ## Logs
 

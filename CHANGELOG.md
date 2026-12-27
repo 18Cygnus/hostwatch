@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **64 uptime checks run at once** instead of 16, so dead targets delay the other checks only from about 128 dead ones with the default settings. A `check_concurrency` you set yourself stays.
 - **Logs says that it comes later.** **Logs** is in the sidebar, the **More** sheet and the command palette again, marked **Soon**, and its page says that logs come in a later version. The same mark is on **Top processes** of a server.
 - **The command palette finds settings and tabs.** Words such as `account`, `sign out`, `users`, `invite`, `token`, `groups`, `hub`, `s3`, `channels` or `maintenance` lead to their page, for what your role may open.
 - **Keyboard and screen readers.** Tab no longer gets caught at a link in a dialog, Enter saves in every dialog, the incident list and the alert rules are one Tab stop each with arrows, Home and End inside, and a page opened from the keyboard keeps the focus. The detail of a rule or a check that covers the list takes the focus. A rule is opened with its name, so its switch is announced too. The values of a server chart can be read with a tap or the arrow keys, and are summed up in a sentence. Marks, loading pages and navigation have spoken names.
