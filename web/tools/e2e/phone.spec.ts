@@ -185,16 +185,16 @@ test('FR_UI_08 X8 Sign out stays one line inside the screen with a long email, a
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
       await page.waitForTimeout(300);
-      const pressed = await button.evaluate((e) => getComputedStyle(e).transform);
+      const pressed = await button.evaluate((e) => [getComputedStyle(e).transform, getComputedStyle(e).opacity].join());
       await page.mouse.move(0, 0);
       await page.mouse.up();
       const lines = await button.evaluate((e) => { const range = document.createRange(); range.selectNodeContents(e); return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size; });
-      const got = { lines, height: Math.round(box.height), left: Math.round(box.x), right: Math.round(box.x + box.width), pressed: pressed !== 'none', needs: await overflow(page, '[data-act=signout]'), page: await overflow(page, '#view') };
+      const got = { lines, height: Math.round(box.height), left: Math.round(box.x), right: Math.round(box.x + box.width), pressed, needs: await overflow(page, '[data-act=signout]'), page: await overflow(page, '#view') };
       expect.soft(got.lines).toBe(1);
       expect.soft(got.needs).toBeLessThanOrEqual(0);
       expect.soft(got.right).toBeLessThanOrEqual(width);
       expect.soft(got.page).toBe(0);
-      expect.soft(got.pressed).toBe(true);
+      expect.soft(got.pressed).toBe('none,0.85');
       await close(page);
     }
   }

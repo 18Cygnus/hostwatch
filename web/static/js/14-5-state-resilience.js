@@ -50,15 +50,16 @@ function syncBanner(){
    One list, one attribute, one click gate; the banner says "read-only" so the reason is on screen, not only on hover. */
 const readOnly = () => LIVE.state === 'stale' || LIVE.state === 'offline';
 const RO_SEL = ['hostpause', 'hostedit', 'dismisssteps', 'urun', 'upause', 'move', 'incmute', 'atoggle', 'amenu', 'amute', 'aunmute', 'aurg', 'aquiet', 'atest', 'apreset', 'bkrun', 'bkverify', 'addhost', 'newcheck', 'uedit', 'newrule', 'aedit', 'adup', 'chartalert', 'newwin', 'winedit', 'qedit', 'hbedit', 'hbtest', 'newchan', 'chedit', 'lsrc', 'lsrcall', 'areset', 'alogpick']
-  .map(a => `[data-act="${a}"]`).concat('#ah-create', '#ah-change', '#he-save', '#he-delete', '#he-delete-yes', '#nc-save', '#nc-delete', '#nc-delete-yes', '#nc-allow', '#re-save', '#re-delete', '#re-delete-yes', '#mw-save', '#mw-delete', '#mw-delete-yes', '#q-save', '#hb-save', '#hb-remove', '#hb-remove-yes', '#ch-save', '#ch-delete', '#ch-delete-yes', '#ch-test', '#bk-save', '[data-hub-save]', '#hub-yes').join(',');
+  .map(a => `[data-act="${a}"]`).concat('#ah-create', '#ah-change', '#he-save', '#he-delete', '#he-delete-yes', '#nc-save', '#nc-delete', '#nc-delete-yes', '#nc-allow', '#re-save', '#re-delete', '#re-delete-yes', '#mw-save', '#mw-delete', '#mw-delete-yes', '#q-save', '#hb-save', '#hb-remove', '#hb-remove-yes', '#ch-save', '#ch-delete', '#ch-delete-yes', '#ch-test', '#bk-save', '[data-hub-save]', '#hub-yes', '[data-admin]').join(',');
 const RO_WHY = 'Needs a connection. Reconnect first.';
 const ROLE_WHY = 'You are a viewer now. Only an admin can change this.';
 const WRITE_SEL = RO_SEL + ',[data-act=check]';
 function syncReadOnly(root = document){
   if (!CAN_WRITE) root.querySelectorAll(WRITE_SEL).forEach(b => { if (!b.closest('#modal-scrim')) b.remove(); });
-  const why = !CAN_WRITE ? ROLE_WHY : readOnly() ? RO_WHY : '', said = CAN_WRITE ? '' : ROLE_WHY, sp = document.querySelector('#modal-scrim .m-foot .sp');
-  if (sp && sp.textContent !== said) setHTML(sp, said && html`<span class="warn-ink" role="alert">${said}</span>`);
-  root.querySelectorAll(RO_SEL).forEach(b => {
+  const offline = readOnly() ? RO_WHY : '', admin = CAN_WRITE ? offline : ROLE_WHY, said = CAN_WRITE ? '' : ROLE_WHY, sp = document.querySelector('#modal-scrim .m-foot .sp');
+  if (sp && !sp.closest('[data-own]') && sp.textContent !== said) setHTML(sp, said && html`<span class="warn-ink" role="alert">${said}</span>`);
+  root.querySelectorAll(RO_SEL + ',[data-mine]').forEach(b => {
+    const why = b.matches('[data-mine]') ? offline : admin;
     if (b.dataset.held || why === (b.getAttribute('aria-disabled') ? b.dataset.why : '')) return;
     b.dataset.title0 ??= b.getAttribute('title') ?? ''; b.dataset.why = why;
     b.title = why || b.dataset.title0; if (!b.title) b.removeAttribute('title');

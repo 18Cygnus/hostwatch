@@ -15,6 +15,7 @@ function pageData(){
   if (S.route === 'alerts') return alertsData();
   if (S.route === 'uptime') return uptimeData();
   if (S.route === 'backups') return backupsData();
+  if (S.route === 'settings') return settingsData();
   if (S.route !== 'overview') return null;
   const id = S.host, range = S.range;
   if (!id) return {key: 'overview', everyMs: 300000, stale: name => name === 'host.created', load: get => get('/metrics/sparklines?metric=cpu_pct&range=24h&points=40')};
@@ -30,12 +31,12 @@ function pageData(){
 }
 const alertsShown = () => S.route === 'alerts' ? JSON.stringify([STORE.state.screen?.data, STORE.state.screen?.error?.message]) : '';
 const picksText = () => { const s = getSelection(); return !s.isCollapsed && document.getElementById('view').contains(s.anchorNode); };
-let reloading = 0, painted = '', paintedPhase = '', paintedScreen = null, paintedData = '';
+let mustReload = false, reloading = 0, painted = '', paintedPhase = '', paintedScreen = null, paintedData = '';
 function paintStore(){
   const s = STORE.state, zone = s.settings?.timezone ?? 'UTC', hubNow = () => Date.now() + s.offset;
   ZONE = zoneName(zone);
   appNow = () => wallTime(hubNow(), zone);
-  NOTICE = s.phase === 'failed' || !s.hosts.size && !['alerts', 'uptime', 'backups'].includes(S.route) ? s.error?.message ?? '' : '';
+  NOTICE = s.phase === 'failed' || !s.hosts.size && !['alerts', 'uptime', 'backups', 'settings'].includes(S.route) ? s.error?.message ?? '' : '';
   CAN_WRITE = s.me?.permissions.can_write ?? false;
   HUB_VERSION = s.hub?.version ?? '';
   AL.quiet = AL.quietWant ?? !!s.settings?.quiet_enabled;
@@ -48,8 +49,11 @@ function paintStore(){
   paintIncidents(s);
   paintAlerts(s);
   paintUptime(s);
+  if (s.me) restoreDrafts(s.me.user.id);
+  else if (s.phase === 'signedOut') keptDrafts = null;
   paintBackups(s);
-  if (!s.me) leaveHub();
+  if (s.settings) dropSettled();
+  if (!s.me){ leaveHub(); PP.name = null; }
   Object.assign(TEAM, s.me ? teamOf(s.me.user) : {name: '', oncall: '', role: '', initials: ''});
   Object.assign(LIVE, {state: s.connection, attempt: STORE.stream.attempt, dataAt: s.freshAt && wallTime(s.freshAt + s.offset, zone), retryAt: STORE.stream.retryAt && appNow() + STORE.stream.retryAt - Date.now()});
   const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role, JSON.stringify(ONBOARDING), openIncidents(), s.hub?.backup?.stale, JSON.stringify([...INC, ...s.incidents?.items ?? []].map(i => [i.id, i.status, i.title, i.subject, i.held?.until])), s.error?.message,
@@ -68,7 +72,10 @@ function paintStore(){
 function reloadWhenClosed(now){
   clearTimeout(reloading);
   if (now) closeModal({instant: true});
-  modalOpen() ? reloading = setTimeout(reloadWhenClosed, 1000) : location.reload();
+  if (modalOpen()) return void (reloading = setTimeout(reloadWhenClosed, 1000));
+  if (!now) keepDrafts();
+  mustReload = true;
+  location.reload();
 }
 function createHub(){
   const request = window.fetch.bind(window);

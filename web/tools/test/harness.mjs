@@ -30,13 +30,14 @@ function stub(window) {
   });
 }
 
-export async function boot(t, { build = 'dev', url = 'http://hub.test/?still', globals = {}, storage = {} } = {}) {
+export async function boot(t, { build = 'dev', url = 'http://hub.test/?still', globals = {}, storage = {}, session = {} } = {}) {
   const dom = new JSDOM(read('static/index.html').replace(/<script[^>]*><\/script>/g, ''), { url, pretendToBeVisual: true, runScripts: 'outside-only' });
   const { window } = dom;
   t.after(() => window.close());
   stub(window);
   Object.assign(window, globals);
   for (const [key, value] of Object.entries(storage)) window.localStorage.setItem(key, value);
+  for (const [key, value] of Object.entries(session)) window.sessionStorage.setItem(key, value);
   const context = dom.getInternalVMContext();
   const errors = [];
   window.addEventListener('error', (event) => errors.push(event.message));
@@ -77,8 +78,8 @@ export async function until(check, what = 'condition', ms = 8000) {
   }
 }
 
-export async function release(t, hub, { url = 'http://hub.test/', storage } = {}) {
-  const app = await boot(t, { build: 'release', url, storage, globals: { fetch: hub.fetch, TextDecoder, Response } });
+export async function release(t, hub, { url = 'http://hub.test/', storage, session } = {}) {
+  const app = await boot(t, { build: 'release', url, storage, session, globals: { fetch: hub.fetch, TextDecoder, Response } });
   app.view = () => app.document.getElementById('view').textContent;
   t.after(() => {
     app.run('STORE.stream.stop()');
