@@ -21,4 +21,4 @@ Binary size: 0 bytes. Developer disk: about 3 MB of `node_modules`.
 ## Consequences
 
 - The `ui-e2e` workflow runs it as a part of its own, so the other parts take no longer.
-- Every rule axe runs by default must pass. `color-contrast` is waived in the test until the colours of the small text are changed; remove it from `WAITING_FOR_U9A` then.
+- Every rule axe runs by default must pass. `color-contrast` is excused only for the pairs listed in `SHORT_OF_CONTRAST` in the test: red and orange, which keep their colours until the owner chooses others, and values dimmed on purpose. The list follows the named exceptions in `web/CHANGES.md`.
