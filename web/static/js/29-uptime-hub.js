@@ -376,7 +376,7 @@ function refusedAs(type, target){
   return /^[\d.]+$|:/.test(host) ? 'never' : 'name';
 }
 const REFUSALS = {private: 'It is on a private network.', name: 'If it points into your own network, that has to be allowed first.', never: 'Loopback, link-local and metadata addresses are always refused.'};
-const PRIVATE_NOTE = 'Private addresses, such as 192.168.1.10, are refused until an admin allows them: see docs/deploy/hub.md.';
+const PRIVATE_NOTE = 'Private addresses, such as 192.168.1.10, are refused until an admin allows them in Settings, Hub.';
 const TARGET_HINTS = {http: 'https://example.com/health', tcp: 'db.example.com:5432', icmp: 'server.example.com or 192.0.2.10'};
 function openHubCheck(id, preHost){
   const old = id ? {...HUB_CHECKS.find(c => c.id === id)} : null;

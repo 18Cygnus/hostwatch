@@ -49,6 +49,7 @@ function paintStore(){
   paintAlerts(s);
   paintUptime(s);
   paintBackups(s);
+  if (!s.me) leaveHub();
   Object.assign(TEAM, s.me ? teamOf(s.me.user) : {name: '', oncall: '', role: '', initials: ''});
   Object.assign(LIVE, {state: s.connection, attempt: STORE.stream.attempt, dataAt: s.freshAt && wallTime(s.freshAt + s.offset, zone), retryAt: STORE.stream.retryAt && appNow() + STORE.stream.retryAt - Date.now()});
   const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role, JSON.stringify(ONBOARDING), openIncidents(), s.hub?.backup?.stale, JSON.stringify([...INC, ...s.incidents?.items ?? []].map(i => [i.id, i.status, i.title, i.subject, i.held?.until])), s.error?.message,

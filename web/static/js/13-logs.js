@@ -533,9 +533,9 @@ function renderSettings(){
   const schemes = Object.entries(SCHEMES).map(([k, sc]) => html`<button class="scheme btn" data-act="setscheme" data-arg="${k}" aria-pressed="${cur === k}"><span class="sw-pair">${mini(sc.light)}${mini(sc.dark)}</span><span class="nm">${sc.name}<small>${sc.l} · ${sc.d}</small></span></button>`);
   const hints = HINTS.map(([n, d], i) => html`<button class="hintopt btn" data-act="sethint" data-arg="${i + 1}" aria-pressed="${HINT === i + 1}"><span class="radio"></span><span class="tx"><b>${n}</b><span>${d}</span></span>
     <span class="hint-prev"><span class="cap">On a host</span>${overviewBtn(i + 1, 'active', SAMPLE_HOST, {interactive: false})}<span class="cap">Elsewhere</span>${overviewBtn(i + 1, 'idle', SAMPLE_HOST, {interactive: false})}</span></button>`);
-  return html`<div class="settings"><div class="set-wrap">
-    <header class="set-head"><div><h1>Settings</h1><p>Preferences are saved in this browser.</p></div><button class="ghost btn" data-act="tune">${I.sliders}${tuneOpen() ? 'Customize is open' : 'Customize on any page'}<span class="kbd">,</span></button></header>
-    <section class="set-sec"><h2>Appearance</h2>
+  const framed = settingsShown().length > 1;
+  return html`<header class="set-head"><div><h1>${framed ? 'Appearance' : 'Settings'}</h1><p>${framed ? 'Appearance and navigation are saved in this browser, not on the hub.' : 'Preferences are saved in this browser.'}</p></div><button class="ghost btn" data-act="tune">${I.sliders}${tuneOpen() ? 'Customize is open' : 'Customize on any page'}<span class="kbd">,</span></button></header>
+    <section class="set-sec">${framed ? '' : html`<h2>Appearance</h2>`}
       <div class="set-row"><div class="set-lbl"><b>Mode</b><span>System follows your OS and switches when it does.</span></div>
         <div class="seg" role="group" aria-label="Mode">${[['system','System'],['light','Light'],['dark','Dark']].map(([k, l]) => html`<button class="btn" data-act="setmode" data-arg="${k}" aria-pressed="${mode === k}">${l}</button>`)}</div></div>
       <div class="set-row col"><div class="set-lbl"><b>Colorway</b><span>Each colorway has its own light and dark variant. Light uses deeper accents for contrast, dark uses softer ones.</span></div>
@@ -546,10 +546,7 @@ function renderSettings(){
     <section class="set-sec"><h2>Navigation</h2>
       <div class="set-row col"><div class="set-lbl"><b>Open host indicator</b><span>How the Overview button shows that a host is open, on every page until you close it. A collapsed sidebar always shows the host as a tile under Overview.</span></div>
         <div class="hints">${hints}</div></div>
-    </section>
-    ${offers('backups') ? html`<section class="set-sec"><h2>Hub</h2><div class="set-row"><div class="set-lbl"><b>Backups</b><span>Copies of the hub’s database, and where they are kept.</span></div><button class="ghost btn" data-act="nav" data-arg="backups">Open</button></div></section>` : ''}
-    ${accountSection()}
-  </div></div>`;
+    </section>`;
 }
 
 /* Data morph. When a chart redraws with other data (another host, another range, another incident, another scope),

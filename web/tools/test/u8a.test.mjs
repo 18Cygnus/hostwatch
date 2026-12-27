@@ -200,7 +200,7 @@ test('FR_BACKUP_01 U8a_5 a refused folder is explained in full beside the field,
   await a.app.go('#/overview');
   await a.app.go(LIST);
   await until(() => a.$('#bk-local_dir'), 'the form again');
-  assert.equal(a.$('#bk-local_dir').value, 'backups', 'an unsaved edit is dropped on leaving');
+  assert.equal(a.$('#bk-local_dir').value, '/mnt/usb/other', 'an unsaved edit waits until it is saved');
 });
 
 test('FR_BACKUP_01 U8a_5 a number of backups that is not a number is not sent', async (t) => {
@@ -246,8 +246,8 @@ test('FR_UI_06 FR_UI_07 U8a_7 an admin reaches Backups from the sidebar, the pho
   assert.equal(a.app.window.location.hash, LIST);
   assert.match(a.text('#top .crumb'), /Settings ?\/ ?Backups/);
   await a.press('#top .crumb [data-act=nav]');
-  await until(() => a.text('.set-head h1') === 'Settings', 'back to Settings');
-  await a.press('#view [data-act=nav][data-arg=backups]');
+  await until(() => a.text('.set-head h1') === 'Account', 'back to Settings');
+  await a.press('#view .set-nav [data-arg=backups]');
   await until(() => a.$('.bk-state'), 'from Settings');
   await a.app.go('#/overview');
   await a.press('#mnav [data-act=mmore]');

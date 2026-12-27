@@ -499,3 +499,62 @@ test('FR_UI_13 U8a_23 nothing on the Backups screen moves when a backup starts o
     }
   }
 });
+
+test('FR_HUB_06 FR_UI_06 U8b_12 against the real hub: the hub page saves, asks, refuses and does not move', async ({ page }) => {
+  const seen = errors(page);
+  const csp = await guard(page);
+  await signIn(page);
+  await page.goto('/#/settings/hub');
+  const saved = () => page.request.get('/api/v1/hub/settings').then((r) => r.json());
+  const before = await saved();
+  const save = (form: string) => page.locator(`#hub-save-${form}`).click();
+  await expect(page.locator('#hub-adv')).not.toHaveAttribute('open', '');
+  await expect(page.locator('#hub-summary')).not.toContainText('changed from the default');
+  await page.locator('[data-act=hubpace][data-arg="30"]').click();
+  await expect(page.locator('#hub-silent')).toHaveText('1 min 30 s');
+  await expect(page.locator('#hub-outage')).toHaveText('9 min');
+  await save('main');
+  await expect.poll(async () => (await saved()).agent_interval_seconds).toBe(30);
+  const places = () => page.evaluate(() => ['#hub-public_url', '#hub-timezone', '#hub-agent_interval_seconds', '#hub-allow_private_targets', '#hub-save-main', '#hub-adv'].map((s) => {
+    const r = document.querySelector(s)!.getBoundingClientRect();
+    return [s, Math.round(r.x), Math.round(r.y + document.querySelector('#view')!.scrollTop), Math.round(r.height)].join(' ');
+  }));
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    const still = await places();
+    await page.locator('#hub-public_url').fill('https://hub.example.net/path');
+    await page.locator('#hub-agent_interval_seconds').fill('99');
+    await save('main');
+    await expect(page.locator('#hub-public_url-err')).toContainText('no path');
+    await expect(page.locator('#hub-agent_interval_seconds-err')).toContainText('from 10 to 60');
+    await expect.poll(places, `${width}: an error takes the room kept for it`).toEqual(still);
+    await page.locator('#hub-public_url').fill(before.public_url);
+    await page.locator('#hub-agent_interval_seconds').fill('30');
+    expect(await page.locator('#view').evaluate((v) => v.scrollWidth - v.clientWidth)).toBeLessThanOrEqual(0);
+  }
+  await page.locator('#hub-timezone').selectOption('Europe/London');
+  await save('main');
+  await expect(page.locator('#modal-scrim')).toContainText('Nightly backup at 03:00');
+  await page.locator('#hub-yes').click();
+  await expect.poll(async () => (await saved()).timezone).toBe('Europe/London');
+  await page.locator('#hub-summary').click();
+  await page.locator('#hub-retention_samples_hours').fill('24');
+  await save('advanced');
+  await expect(page.locator('#modal-scrim')).toContainText('Full readings older than 24 hours');
+  await page.locator('#hub-yes').click();
+  await expect.poll(async () => (await saved()).retention_samples_hours).toBe(24);
+  await expect(page.locator('#hub-summary')).toContainText('1 changed from the default');
+  await page.goto('/#/settings/hub/max_hosts');
+  await expect(page.locator('#hub-max_hosts')).toBeFocused();
+  await expect(page.locator('#hub-max_hosts')).toBeInViewport();
+  expect(page.url()).toMatch(/#\/settings\/hub$/);
+  await page.locator('#hub-retention_samples_hours').fill(String(before.retention_samples_hours));
+  await save('advanced');
+  await page.locator('#hub-timezone').selectOption(before.timezone);
+  await page.locator('[data-act=hubpace][data-arg="15"]').click();
+  await save('main');
+  await page.locator('#hub-yes').click();
+  await expect.poll(async () => { const s = await saved(); return [s.timezone, s.retention_samples_hours, s.agent_interval_seconds]; }).toEqual([before.timezone, before.retention_samples_hours, 15]);
+  expect(seen.filter((line) => !line.includes('429'))).toEqual([]);
+  await csp();
+});
