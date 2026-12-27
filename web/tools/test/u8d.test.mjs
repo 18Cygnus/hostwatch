@@ -565,3 +565,21 @@ test('FR_HOST_02 U8d_H12 a tag another admin gave the server while the dialog wa
   await until(() => a.writes().length, 'the change');
   assert.deepEqual([...a.writes()[0].body.tag_ids].sort(), ['tag_1', 'tag_2', 'tag_9']);
 });
+
+test('FR_ALERT_09 U8d_H12 editing a window keeps a rule the form does not list on its own', async (t) => {
+  const born = at(-HOUR);
+  const ram = rule('ram', { name: 'RAM running out', preset_key: 'ram_low', enabled: false, created_at: born, updated_at: born });
+  const a = await open(t, { setup: (hub) => {
+    hub.rules = [ram, rule('disk', { name: 'Disk almost full' })];
+    hub.windows = [maintenance('patch', { affects: { rules: ['rul_ram', 'rul_disk'], hosts: '*' } })];
+  } }, '#/alerts');
+  await until(() => a.app.run('!!STORE.state.mutes'), 'the windows');
+  a.app.run("openHubWindow('mnt_patch')");
+  await until(() => a.$('#mw-rules'), 'the form');
+  a.$('#mw-where [data-v=some]').click();
+  a.$('#mw-hosts input').click();
+  a.$('#mw-hosts input').dispatchEvent(new a.app.window.Event('input', { bubbles: true }));
+  await a.press('#mw-save');
+  await until(() => calls(a.hub, 'PATCH /api/v1/maintenance-windows/mnt_patch').length, 'the change');
+  assert.deepEqual([...calls(a.hub, 'PATCH /api/v1/maintenance-windows/mnt_patch')[0].body.affects.rules].sort(), ['rul_disk', 'rul_ram']);
+});
