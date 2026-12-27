@@ -50,6 +50,7 @@ func (w *wire) dial(ctx context.Context, address string) (net.Conn, error) {
 	}
 	w.mu.Unlock()
 	if refused {
+		time.Sleep(delay)
 		return nil, errors.New("refused")
 	}
 	if !answers {
@@ -996,6 +997,31 @@ func TestFR_HUB_05_ARY110_V3_NoMoreThanEightConnectionsInTenSeconds(t *testing.T
 			t.Error("the limit counted as an answer for the host")
 		}
 		later()
+	})
+}
+
+func TestFR_CHECK_06_ARY110_FailuresCloseTogetherShareTheSilenceOfEightWitnesses(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		for i := range most {
+			address := fmt.Sprintf("203.0.113.%d:80", 20+i)
+			r.wire.refused[address], r.wire.delay[address] = true, 50*time.Millisecond
+			r.wire.witnesses = append(r.wire.witnesses, Witness{fmt.Sprintf("203.0.113.%d", 20+i), "80", false, false, 0})
+		}
+		r.wire.refused[beat], r.wire.refused[push], r.wire.refused[other] = true, true, true
+		judged := make(chan bool, 40)
+		for range cap(judged) {
+			go func() { judged <- !r.fails("198.51.100.1", false) }()
+			time.Sleep(20 * time.Millisecond)
+		}
+		wrong := 0
+		for range cap(judged) {
+			if <-judged {
+				wrong++
+			}
+		}
+		if wrong > 0 || r.outage().Times != 1 {
+			t.Errorf("%d of %d failures were held against the target, %d outages", wrong, cap(judged), r.outage().Times)
+		}
 	})
 }
 

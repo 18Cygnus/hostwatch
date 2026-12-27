@@ -59,6 +59,15 @@ type attempt struct {
 	ok   bool
 }
 
+func (a *attempt) answered() bool {
+	select {
+	case <-a.done:
+		return a.ok
+	default:
+		return false
+	}
+}
+
 type witness struct {
 	address         string
 	named, doubtful bool
@@ -426,21 +435,13 @@ func (u *Uplink) learn(ctx context.Context) {
 }
 
 func (u *Uplink) ask(list []witness, after time.Duration) finding {
-	answers := make(chan bool, len(list))
+	answers := make(chan finding, len(list))
 	over := clock.After(budget)
 	next, pending, unasked := 0, 0, false
 	start := func() {
-		a := u.attempt(list[next].address, after)
-		next++
-		if a == nil {
-			unasked = true
-			return
-		}
-		pending++
-		go func() {
-			<-a.done
-			answers <- a.ok
-		}()
+		address := list[next].address
+		next, pending = next+1, pending+1
+		go func() { answers <- u.answer(address, after) }()
 	}
 	start()
 	for pending > 0 || next < len(list) {
@@ -453,11 +454,12 @@ func (u *Uplink) ask(list []witness, after time.Duration) finding {
 			slow = clock.After(hedge)
 		}
 		select {
-		case ok := <-answers:
+		case found := <-answers:
 			pending--
-			if ok {
+			if found == reached {
 				return reached
 			}
+			unasked = unasked || found == busy
 			if next < len(list) {
 				start()
 			}
@@ -475,11 +477,27 @@ func (u *Uplink) ask(list []witness, after time.Duration) finding {
 	return silent
 }
 
+func (u *Uplink) answer(address string, after time.Duration) finding {
+	for {
+		a := u.attempt(address, after)
+		if a == nil {
+			return busy
+		}
+		<-a.done
+		switch {
+		case !a.ok:
+			return silent
+		case a.at >= after:
+			return reached
+		}
+	}
+}
+
 func (u *Uplink) attempt(address string, after time.Duration) *attempt {
 	now := u.Timers.Elapsed()
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if a := u.tried[address]; a != nil && now-a.at < reuse && a.at >= after {
+	if a := u.tried[address]; a != nil && now-a.at < reuse && (a.at >= after || !a.answered()) {
 		return a
 	}
 	u.dials = slices.DeleteFunc(u.dials, func(at time.Duration) bool { return now-at >= reuse })
