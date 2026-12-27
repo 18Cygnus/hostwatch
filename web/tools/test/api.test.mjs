@@ -662,3 +662,51 @@ test('FR_UI_03 Q_2 the stream is let go after 60 s even if the hidden tab runs n
   t.mock.timers.tick(1);
   assert.equal(seen.stops, 1);
 });
+
+function changing(t) {
+  let cookie = 'old', answer;
+  const made = client(t, (url) => {
+    if (url === '/api/v1/me/password') return new Promise((resolve, reject) => { answer = { resolve, reject }; });
+    return cookie === 'new' ? new Response('{"items": []}') : problem(401, 'unauthenticated');
+  });
+  const change = made.made.request('POST', '/me/password', { current_password: 'a', new_password: 'b' });
+  return { ...made, change, arrives: () => { cookie = 'new'; answer.resolve(new Response(null, { status: 204 })); }, fails: (with_) => answer.resolve(with_) };
+}
+
+test('FR_AUTH_03_3 S4 P2-1 a 401 while the password is being changed waits for the new cookie and asks again', async (t) => {
+  const { made, seen, change, arrives } = changing(t);
+  const read = made.get('/hosts');
+  const stream = made.fetch('/api/v1/stream', { headers: {} });
+  await settle();
+  assert.equal(seen.expired, 0);
+  arrives();
+  await change;
+  assert.deepEqual(plain(await read), { items: [] });
+  assert.equal((await stream).status, 200);
+  assert.equal(seen.expired, 0);
+  assert.deepEqual(seen.requests.map((r) => r.url), ['/api/v1/me/password', '/api/v1/hosts', '/api/v1/stream', '/api/v1/hosts', '/api/v1/stream']);
+});
+
+test('FR_AUTH_03_3 S4 P2-1 a session that ended for another reason is still signed out', async (t) => {
+  const { made, seen, change, fails } = changing(t);
+  const read = failure(made.get('/hosts'));
+  await settle();
+  fails(problem(401, 'unauthenticated'));
+  assert.equal((await failure(change)).code, 'unauthenticated');
+  assert.equal((await read).code, 'unauthenticated');
+  assert.equal(seen.expired, 1);
+  assert.equal(seen.requests.filter((r) => r.url === '/api/v1/me/password').length, 1);
+});
+
+test('FR_AUTH_03_3 S4 P2-1 a wrong current password is asked once and signs nobody out', async (t) => {
+  const { seen, change, fails } = changing(t);
+  fails(problem(401, 'invalid_credentials'));
+  assert.equal((await failure(change)).code, 'invalid_credentials');
+  assert.deepEqual([seen.expired, seen.requests.length], [0, 1]);
+});
+
+test('FR_AUTH_03_3 S4 P2-1 a 401 with no password change around signs out at once and asks once', async (t) => {
+  const { made, seen } = client(t, () => problem(401, 'unauthenticated'));
+  await failure(made.get('/hosts'));
+  assert.deepEqual([seen.expired, seen.requests.length], [1, 1]);
+});

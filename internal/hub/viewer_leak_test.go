@@ -21,7 +21,10 @@ import (
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
 
-type leakRoute struct{ id, method, path, role string }
+type leakRoute struct {
+	id, method, path, role, scope string
+	sessionOnly                   bool
+}
 
 type leakHunt struct {
 	hub     running
@@ -35,6 +38,7 @@ type leakHunt struct {
 	secrets map[string]string
 	done    map[string]bool
 	read    map[string]bool
+	first   func(t *testing.T, route leakRoute, url, body string)
 }
 
 var pathParam = regexp.MustCompile(`\{(\w+)\}`)
@@ -52,7 +56,8 @@ func servedRoutes(t *testing.T) (out []leakRoute) {
 	for path, item := range doc.Paths.Map() {
 		for method, op := range item.Operations() {
 			if !strings.Contains(string(pending), `"`+op.OperationID+`"`) {
-				out = append(out, leakRoute{op.OperationID, method, path, op.Extensions["x-hw-min-role"].(string)})
+				out = append(out, leakRoute{op.OperationID, method, path, op.Extensions["x-hw-min-role"].(string),
+					op.Extensions["x-hw-token-scope"].(string), op.Extensions["x-hw-session-only"].(bool)})
 			}
 		}
 	}
@@ -171,6 +176,9 @@ func (h *leakHunt) act(t *testing.T, id, body string, targets ...string) reply {
 		url = strings.Replace(url, pathParam.FindString(url), target, 1)
 	}
 	h.clock.Advance(5 * time.Second)
+	if h.first != nil {
+		h.first(t, h.routes[at], url, body)
+	}
 	got := send(t, h.hub, h.routes[at].method, url, body, h.admin)
 	for wait := time.Now().Add(10 * time.Second); id == "runBackupNow" && got.status == 409 && time.Now().Before(wait); {
 		time.Sleep(20 * time.Millisecond)
@@ -189,6 +197,9 @@ func (h *leakHunt) make(t *testing.T, id, param, body string) reply {
 	t.Helper()
 	h.clock.Advance(5 * time.Second)
 	at := slices.IndexFunc(h.routes, func(r leakRoute) bool { return r.id == id })
+	if h.first != nil {
+		h.first(t, h.routes[at], h.routes[at].path, body)
+	}
 	got := send(t, h.hub, "POST", h.routes[at].path, body, h.admin)
 	if got.status != 201 {
 		t.Fatal(id, got.status, got.raw)
@@ -236,6 +247,30 @@ func last(ids []string) string { return ids[len(ids)-1] }
 
 func TestFR_AUTH_08_FR_AUTH_09_FR_INC_05_NoAdminActionShowsAReaderTheAdminOrASecret(t *testing.T) {
 	h := newLeakHunt(t)
+	h.everyAdminAction(t)
+	h.hub.shutdown(t)
+	for name, heard := range h.streams {
+		text := heard.String()
+		h.scan(t, "the stream of the "+name, text)
+		for _, change := range []string{"acknowledged", "resolved", "reopened", "updated"} {
+			if !strings.Contains(text, `"change":"`+change+`"`) {
+				t.Errorf("the %s heard no incident that was %s", name, change)
+			}
+		}
+	}
+	for _, route := range h.routes {
+		reads := route.method == "GET"
+		if reads && route.role == "viewer" && route.id != "getStream" && !h.read[route.id] {
+			t.Errorf("no reader ever got an answer from %s", route.id)
+		}
+		if !reads && (route.role == "admin" || route.role == "viewer") && !h.done[route.id] {
+			t.Errorf("no admin did %s: add it, so that readers look at what it leaves behind", route.id)
+		}
+	}
+}
+
+func (h *leakHunt) everyAdminAction(t *testing.T) {
+	t.Helper()
 	token := h.make(t, "createEnrollmentToken", "enrollment_token_id", `{"label":"db servers"}`)
 	h.secrets["enrollment token"] = token.body["secret"].(string)
 	web, app := h.enroll(t, "web", h.secrets["enrollment token"]), h.enroll(t, "app", h.secrets["enrollment token"])
@@ -305,6 +340,7 @@ func TestFR_AUTH_08_FR_AUTH_09_FR_INC_05_NoAdminActionShowsAReaderTheAdminOrASec
 		h.clock.Advance(time.Second)
 	}
 	h.act(t, "verifyBackup", "", backup)
+	h.act(t, "downloadBackup", "", backup)
 	h.secrets["heartbeat path"] = "SECRETHEARTBEATPATH"
 	h.act(t, "updateHubSettings", `{"heartbeat_url":"https://hc.invalid/SECRETHEARTBEATPATH"}`)
 	h.act(t, "testHeartbeat", "")
@@ -350,24 +386,4 @@ func TestFR_AUTH_08_FR_AUTH_09_FR_INC_05_NoAdminActionShowsAReaderTheAdminOrASec
 	h.act(t, "changeMyPassword", `{"current_password":"`+adminPassword+`","new_password":"`+h.secrets["new password"]+`"}`)
 	h.admin = sessionOf(t, send(t, h.hub, "POST", "/api/v1/auth/login", strings.Replace(adminLogin, adminPassword, h.secrets["new password"], 1), nil), 200).header()
 	h.act(t, "logout", "")
-
-	h.hub.shutdown(t)
-	for name, heard := range h.streams {
-		text := heard.String()
-		h.scan(t, "the stream of the "+name, text)
-		for _, change := range []string{"acknowledged", "resolved", "reopened", "updated"} {
-			if !strings.Contains(text, `"change":"`+change+`"`) {
-				t.Errorf("the %s heard no incident that was %s", name, change)
-			}
-		}
-	}
-	for _, route := range h.routes {
-		reads := route.method == "GET"
-		if reads && route.role == "viewer" && route.id != "getStream" && !h.read[route.id] {
-			t.Errorf("no reader ever got an answer from %s", route.id)
-		}
-		if !reads && (route.role == "admin" || route.role == "viewer") && !h.done[route.id] {
-			t.Errorf("no admin did %s: add it, so that readers look at what it leaves behind", route.id)
-		}
-	}
 }

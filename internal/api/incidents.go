@@ -14,7 +14,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/18cygnus/hostwatch/internal/alert"
-	"github.com/18cygnus/hostwatch/internal/auth"
 	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/ids"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
@@ -22,13 +21,10 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
-type incidents struct {
-	inventory
-	auth *auth.Service
-}
+type incidents struct{ inventory }
 
-func IncidentHandlers(db *sqlitex.DB, s *auth.Service, engine *alert.Engine, c clock.Clock, log *slog.Logger) map[string]http.Handler {
-	v := incidents{inventory{db: db, engine: engine, clock: c, log: log}, s}
+func IncidentHandlers(db *sqlitex.DB, engine *alert.Engine, c clock.Clock, log *slog.Logger) map[string]http.Handler {
+	v := incidents{inventory{db: db, engine: engine, clock: c, log: log}}
 	return jsonHandlers(log, map[string]func(http.ResponseWriter, *http.Request) error{
 		"listIncidents":       v.list,
 		"getIncidentCounts":   v.summary,
@@ -140,9 +136,6 @@ func (v incidents) get(w http.ResponseWriter, r *http.Request) error {
 func (v incidents) change(r *http.Request, fn func(*sqlitex.Tx, storeconfig.Incident, time.Time) error) (i storeconfig.Incident, err error) {
 	ctx := r.Context()
 	err = v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
-		if err := stillValid(v.auth.ValidIn(ctx, tx, principalOf(r))); err != nil {
-			return err
-		}
 		if i, err = storeconfig.IncidentByID(ctx, tx, r.PathValue("incident_id")); err != nil {
 			return err
 		}

@@ -50,7 +50,7 @@ type NewInvite struct {
 
 func (s *Service) CreateInvite(ctx context.Context, p Principal, role, email string, ttl time.Duration, c Client) (out NewInvite, err error) {
 	out.Secret = inviteScheme + newSecret()
-	err = s.asAdmin(ctx, p, "createInvite", c, func(tx *sqlitex.Tx, now time.Time) error {
+	err = s.change(ctx, func(tx *sqlitex.Tx, now time.Time) error {
 		settings, err := storeconfig.ReadAuthSettings(ctx, tx)
 		if err != nil {
 			return err
@@ -85,7 +85,7 @@ func (s *Service) Invites(ctx context.Context) (out []storeconfig.Invite, err er
 }
 
 func (s *Service) RevokeInvite(ctx context.Context, p Principal, id string, c Client) error {
-	return s.asAdmin(ctx, p, "revokeInvite", c, func(tx *sqlitex.Tx, now time.Time) error {
+	return s.change(ctx, func(tx *sqlitex.Tx, now time.Time) error {
 		found, err := storeconfig.Invites(ctx, tx, id)
 		switch {
 		case err != nil:
@@ -125,6 +125,7 @@ func (s *Service) Invite(ctx context.Context, token string) (i storeconfig.Invit
 
 type Acceptance struct {
 	Token, Email, DisplayName, Password string
+	OldSecrets                          []string
 }
 
 func (s *Service) Accept(ctx context.Context, in Acceptance, c Client) (Issued, error) {
@@ -148,6 +149,9 @@ func (s *Service) Accept(ctx context.Context, in Acceptance, c Client) (Issued, 
 			return err
 		}
 		if err := storeconfig.UseInvite(ctx, tx, invite.ID, u.ID, now); err != nil {
+			return err
+		}
+		if err := endSessions(ctx, tx, in.OldSecrets, now); err != nil {
 			return err
 		}
 		if issued, err = s.startSession(ctx, tx, u, hash, c, now); err != nil {

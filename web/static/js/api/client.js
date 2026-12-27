@@ -37,6 +37,25 @@ function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
   /** @type {string} */
   let csrf = '';
   let signedOut = false;
+  let changes = 0, settled = 0;
+  /** @type {Promise<unknown>} */
+  let change = Promise.resolve();
+
+  /** @param {string} url @param {RequestInit} [init] */
+  async function send(url, init) {
+    if (url === '/api/v1/me/password') {
+      changes++;
+      const answer = fetch(url, init);
+      change = answer.then(() => settled++, () => settled++);
+      return answer;
+    }
+    const seen = settled;
+    const answer = await fetch(url, init);
+    if (answer.status !== 401 || seen === changes) return answer;
+    await change;
+    return fetch(url, init);
+  }
+
   const expire = () => {
     if (signedOut) return;
     signedOut = true;
@@ -54,7 +73,7 @@ function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
     if (method !== 'GET' && csrf) headers['X-CSRF-Token'] = csrf;
     let response, text = '';
     try {
-      response = await fetch('/api/v1' + path, {method, headers, signal: abort.signal, body: body === undefined ? undefined : JSON.stringify(body)});
+      response = await send('/api/v1' + path, {method, headers, signal: abort.signal, body: body === undefined ? undefined : JSON.stringify(body)});
       if (as === 'blob' && response.ok) return await response.blob();
       text = await response.text();
     } catch {
@@ -106,5 +125,6 @@ function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
       expire();
     },
     expire,
+    fetch: send,
   };
 }

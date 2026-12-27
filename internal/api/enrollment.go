@@ -10,7 +10,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/18cygnus/hostwatch/internal/auth"
 	"github.com/18cygnus/hostwatch/internal/ids"
 	"github.com/18cygnus/hostwatch/internal/ingest"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
@@ -189,11 +188,6 @@ func (v inventory) createEnrollmentToken(w http.ResponseWriter, r *http.Request)
 	var publicURL string
 	var view enrollmentView
 	err := v.write(ctx, func(tx *sqlitex.Tx, now time.Time) error {
-		if by, err := storeconfig.UserByID(ctx, tx, principalOf(r).User.ID); err != nil {
-			return err
-		} else if !auth.ActiveAdmin(by) {
-			return refuse(http.StatusForbidden, "forbidden")
-		}
 		settings, err := storeconfig.ReadAgentSettings(ctx, tx)
 		if err != nil {
 			return err
