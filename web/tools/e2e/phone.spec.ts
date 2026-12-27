@@ -1119,6 +1119,32 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await close(page);
   });
 
+  test('FR_UI_08 ARY_111 A2 a phone held sideways can read the incident above its buttons, and reach every choice of Mute', async ({ browser }) => {
+    const notch = { left: 44, right: 44, bottom: 21 };
+    for (const [width, tall, given] of [[667, 375, {}], [780, 360, notch], [812, 375, notch], [667, 375, notch]] as const) {
+      const page = await open(browser, width, tall, true);
+      await insets(page, given);
+      await signIn(page);
+      await shop(page);
+      const narrow = width === 667 && given === notch;
+      const got = await page.locator('.actbar').evaluate((bar) => ({
+        rows: new Set([...bar.querySelectorAll('.btns button')].filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().top))).size,
+        room: Math.round(bar.getBoundingClientRect().top - document.querySelector('.story')!.getBoundingClientRect().top),
+      }));
+      if (!narrow) expect.soft(got.rows, `${width} buttons side by side`).toBe(1);
+      if (!narrow) expect.soft(got.room, `${width} room to read`).toBeGreaterThanOrEqual(100);
+      await page.locator('.actbar [data-act=amenu]').tap();
+      const choices = page.locator('.actbar .amenu [role=menuitem]');
+      await expect(choices).toHaveCount(3);
+      await page.waitForTimeout(300);
+      expect.soft(await choices.evaluateAll((all) => all.filter((e) => {
+        const box = e.getBoundingClientRect();
+        return !e.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+      }).map((e) => e.textContent)), `${width} choices out of reach`).toEqual([]);
+      await close(page);
+    }
+  });
+
   const wide = 'w'.repeat(63);
   const facts = async (page: Page, more: { name: string; address: string }) => {
     await fleetOf(page, [host(more.name, { id: 'hst_far', address: more.address, region: 'South East Asia, Jakarta, the second availability zone', provider: 'Example Cloud Infrastructure' })]);
