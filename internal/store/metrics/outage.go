@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json/v2"
 	"errors"
-	"fmt"
 	"net/netip"
 
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -21,7 +20,6 @@ type Outage struct {
 	Since   int64 `json:"since"`
 	Cut     int64 `json:"cut"`
 	Back    int64 `json:"back"`
-	Seen    int64 `json:"seen"`
 	Seconds int64 `json:"seconds"`
 	Times   int   `json:"times"`
 	Names   bool  `json:"names"`
@@ -83,17 +81,4 @@ func HeartbeatAnswered(ctx context.Context, tx *sqlitex.Tx) (ever bool, err erro
 func HubEvent(ctx context.Context, tx *sqlitex.Tx, kind, level, text string, at int64) error {
 	_, err := tx.ExecContext(ctx, "INSERT INTO hub_events (ts, kind, level, text) VALUES (?, ?, ?, ?)", at, kind, level, text)
 	return err
-}
-
-func Lasted(seconds int64) string {
-	switch minutes := seconds / 60; {
-	case minutes < 1:
-		return "less than 1 min"
-	case minutes < 60:
-		return fmt.Sprintf("%d min", minutes)
-	case minutes < 24*60:
-		return fmt.Sprintf("%d h %d min", minutes/60, minutes%60)
-	default:
-		return fmt.Sprintf("%d d %d h", minutes/60/24, minutes/60%24)
-	}
 }

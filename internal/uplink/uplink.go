@@ -26,7 +26,6 @@ const (
 	lookupWait = 2 * time.Second
 	relearn    = time.Hour
 	writeWait  = 5 * time.Second
-	unwatched  = 2 * time.Minute
 	most       = 8
 )
 
@@ -72,14 +71,14 @@ type Uplink struct {
 	Options
 	ctx context.Context
 
-	mu                    sync.Mutex
-	known                 map[string][]netip.Addr
-	learned               time.Duration
-	tried                 map[string]*attempt
-	vouched               map[netip.Addr]time.Duration
-	asked                 map[netip.Addr]bool
-	down, byName, resumed bool
-	cutAt, backAt         time.Duration
+	mu            sync.Mutex
+	known         map[string][]netip.Addr
+	learned       time.Duration
+	tried         map[string]*attempt
+	vouched       map[netip.Addr]time.Duration
+	asked         map[netip.Addr]bool
+	down, byName  bool
+	cutAt, backAt time.Duration
 }
 
 func New(ctx context.Context, o Options) (*Uplink, error) {
@@ -90,7 +89,7 @@ func New(ctx context.Context, o Options) (*Uplink, error) {
 			return err
 		}
 		if outage.Cut > 0 {
-			u.down, u.byName, u.resumed = true, outage.Names, true
+			u.down, u.byName = true, outage.Names
 			u.cutAt = o.Timers.Elapsed() - max(0, o.Clock.Now().Sub(time.Unix(outage.Cut, 0)))
 		}
 		u.known, err = storemetrics.WitnessAddresses(ctx, tx)
@@ -116,10 +115,7 @@ func (u *Uplink) tick(ctx context.Context) {
 		u.learn(ctx)
 		return
 	}
-	switch u.judge(byName, "", nil) {
-	case silent:
-		u.stillDown()
-	case reached, cannotTell:
+	if found := u.judge(byName, "", nil); found == reached || found == cannotTell {
 		u.restore(true)
 	}
 }
@@ -370,7 +366,6 @@ func (u *Uplink) attempt(address string) *attempt {
 func (u *Uplink) cut(began time.Duration, byName bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.resumed = false
 	if u.down {
 		u.byName = u.byName && byName
 		return
@@ -379,13 +374,12 @@ func (u *Uplink) cut(began time.Duration, byName bool) {
 		return
 	}
 	u.down, u.byName, u.cutAt = true, byName, began
-	now := u.Clock.Now()
-	at := now.Add(began - u.Timers.Elapsed()).Unix()
+	at := u.Clock.Now().Add(began - u.Timers.Elapsed()).Unix()
 	u.record("warn", "hub_offline", at, func(o *storemetrics.Outage) string {
 		if o.Times == 0 {
 			o.Since = at
 		}
-		o.Cut, o.Back, o.Seen, o.Times, o.Names = at, 0, now.Unix(), o.Times+1, byName
+		o.Cut, o.Back, o.Times, o.Names = at, 0, o.Times+1, byName
 		return "The hub lost its internet connection"
 	})
 }
@@ -396,34 +390,17 @@ func (u *Uplink) restore(byName bool) {
 	if !u.down || u.byName && !byName {
 		return
 	}
-	resumed := u.resumed
-	u.down, u.byName, u.resumed = false, false, false
+	u.down, u.byName = false, false
 	u.backAt = u.Timers.Elapsed()
 	clear(u.tried)
-	lasted, back := u.backAt-u.cutAt, u.Clock.Now()
+	lasted, back := max(0, u.backAt-u.cutAt).Truncate(time.Second), u.Clock.Now()
 	u.record("ok", "hub_online", back.Unix(), func(o *storemetrics.Outage) string {
-		if resumed && back.Sub(time.Unix(o.Seen, 0)) > unwatched {
-			back, lasted = time.Unix(o.Seen, 0), time.Duration(o.Seen-o.Cut)*time.Second
-		}
-		seconds := int64(max(0, lasted) / time.Second)
+		seconds := int64(lasted / time.Second)
 		if o.Times == 1 {
 			o.Since = back.Unix() - seconds
 		}
 		o.Cut, o.Back, o.Seconds = 0, back.Unix(), o.Seconds+seconds
-		return "The hub is back online after " + storemetrics.Lasted(seconds)
-	})
-}
-
-func (u *Uplink) stillDown() {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	u.resumed = false
-	if !u.down {
-		return
-	}
-	u.record("", "", 0, func(o *storemetrics.Outage) string {
-		o.Seen, o.Names = u.Clock.Now().Unix(), u.byName
-		return ""
+		return "The hub is back online after " + clock.Short(lasted)
 	})
 }
 

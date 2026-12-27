@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/clock"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -82,10 +83,10 @@ func outageMessage(p *pass, o storemetrics.Outage) storemetrics.Message {
 		layout = "2 Jan 15:04"
 	}
 	said := fmt.Sprintf("The hub had no internet from %s to %s (%s). Servers and checks outside your network were not judged in that time.",
-		from.Format(layout), to.Format(layout), storemetrics.Lasted(o.Seconds))
+		from.Format(layout), to.Format(layout), clock.Short((time.Duration(o.Seconds) * time.Second).Truncate(time.Minute)))
 	if o.Times > 1 {
 		said = fmt.Sprintf("The hub had no internet %d times between %s and %s, %s in all. Servers and checks outside your network were not judged in those times.",
-			o.Times, from.Format(layout), to.Format(layout), storemetrics.Lasted(o.Seconds))
+			o.Times, from.Format(layout), to.Format(layout), clock.Short((time.Duration(o.Seconds) * time.Second).Truncate(time.Minute)))
 	}
 	link := ""
 	if p.PublicURL != "" {

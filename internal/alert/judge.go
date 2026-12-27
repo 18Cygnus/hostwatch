@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/netguard"
 	"github.com/18cygnus/hostwatch/internal/proto"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
@@ -520,7 +521,7 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 		if err == nil && active != nil && m.calm.lasted(p.now, recoverFor) {
 			reopened := p.view.Reopened[active.ID]
 			since := cmp.Or(reopened, active.Began, active.OpenedAt)
-			lasted := shortDuration(p.wall.Sub(time.Unix(since, 0)))
+			lasted := clock.Short(p.wall.Sub(time.Unix(since, 0)))
 			said := "Recovered. The alert was open for " + lasted
 			if reopened == 0 && active.Began > 0 {
 				said = "Recovered after " + lasted

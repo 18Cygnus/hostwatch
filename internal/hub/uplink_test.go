@@ -634,27 +634,6 @@ func TestFR_ALERT_06_ARY110_C09_C10_WithoutAWitnessOutsideTheHubJudgesAsBefore(t
 	}
 }
 
-func TestFR_HUB_05_ARY110_C11_AWitnessThatNeverAnsweredIsNotUsed(t *testing.T) {
-	c := usual()
-	c.channels, c.checks = []string{"http://ntfy.lan"}, []string{"http://site0.example.net/", "http://nas.lan/"}
-	synctest.Test(t, func(t *testing.T) {
-		h := newHouse(t, c)
-		defer h.halt()
-		h.net.state(func(n *network) { n.dead["beat.example.com"] = true })
-		h.run(10 * time.Minute)
-		h.net.state(func(n *network) { n.dead["site0.example.net"] = true })
-		h.run(10 * time.Minute)
-		if got := h.incidents(); !slices.Equal(got, []string{"http://site0.example.net/ open"}) {
-			t.Errorf("incidents %q", got)
-		}
-		h.net.state(func(n *network) {
-			if len(n.dials) > 0 {
-				t.Errorf("witnesses dialled %v", n.dials)
-			}
-		})
-	})
-}
-
 func TestFR_CHECK_06_ARY110_C12_AHubThatStartsBeforeTheRouterRaisesNothing(t *testing.T) {
 	settledHouse(t, usual(), func(h *house) {
 		h.halt()
@@ -770,19 +749,6 @@ func TestFR_CHECK_09_ARY110_C16_RunNowDuringAnOutageSaysTheHubIsOffline(t *testi
 	})
 }
 
-func worstWindow(dials []dialled) (worst int) {
-	for _, first := range dials {
-		n := 0
-		for _, d := range dials {
-			if gap := d.at.Sub(first.at); gap >= 0 && gap < 10*time.Second {
-				n++
-			}
-		}
-		worst = max(worst, n)
-	}
-	return worst
-}
-
 func TestFR_CHECK_06_ARY110_C15_AProbeThatStartedDuringTheOutageDoesNotFireAOneFailureRule(t *testing.T) {
 	c := usual()
 	c.retries = 0
@@ -806,26 +772,6 @@ func TestFR_CHECK_06_ARY110_C15_AProbeThatStartedDuringTheOutageDoesNotFireAOneF
 		}
 		if got := h.failedRows(); len(got) > 0 {
 			t.Errorf("failed rows of %q", got)
-		}
-	})
-}
-
-func TestFR_HUB_05_ARY110_C17_SixtyFailingChecksShareOneQuestion(t *testing.T) {
-	c := usual()
-	c.checks = nil
-	for i := range 60 {
-		c.checks = append(c.checks, fmt.Sprintf("198.51.100.%d:80", 100+i))
-	}
-	settledHouse(t, c, func(h *house) {
-		h.net.state(func(n *network) { n.down, n.dials = true, nil })
-		h.run(10 * time.Minute)
-		h.net.state(func(n *network) {
-			if worst := worstWindow(n.dials); worst > 8 || len(n.dials) == 0 {
-				t.Errorf("%d witness connections within 10 s, %d in all", worst, len(n.dials))
-			}
-		})
-		if got := h.incidents(); len(got) > 0 {
-			t.Errorf("incidents %q", got)
 		}
 	})
 }

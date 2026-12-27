@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	alone    = "The hub had no internet from 14:02 to 14:31 (29 min). Servers and checks outside your network were not judged in that time."
+	alone    = "The hub had no internet from 14:02 to 14:31 (29m). Servers and checks outside your network were not judged in that time."
 	outTitle = "The hub had no internet"
 )
 
@@ -104,7 +104,7 @@ func TestFR_NOTIF_04_ARY110_AtMostOneMessageInHalfAnHourAndItCountsTheTimes(t *t
 	want(t, "the second waits", titlesOf(s.sent()), []string{outTitle})
 	s.until(time.Hour + 33*time.Minute)
 	want(t, "and then goes", titlesOf(s.sent()), []string{outTitle, outTitle})
-	const said = "The hub had no internet 3 times between 01:04 and 01:09, 4 min in all. Servers and checks outside your network were not judged in those times."
+	const said = "The hub had no internet 3 times between 01:04 and 01:09, 4m in all. Servers and checks outside your network were not judged in those times."
 	if got := s.bodies()[1]; !strings.HasPrefix(got, said) {
 		t.Errorf("body %q", got)
 	}
@@ -128,7 +128,7 @@ func TestFR_NOTIF_07_ARY110_InQuietHoursItWaitsForTheMorning(t *testing.T) {
 	want(t, "nothing in the night", titlesOf(s.sent()), nil)
 	s.until(8*time.Hour + 2*time.Minute)
 	want(t, "alone in the morning", titlesOf(s.sent()), []string{outTitle})
-	if got := s.bodies()[0]; !strings.HasPrefix(got, "The hub had no internet from 01:00 to 02:00 (1 h 0 min).") || !strings.HasSuffix(got, "https://hub.example/#/overview") {
+	if got := s.bodies()[0]; !strings.HasPrefix(got, "The hub had no internet from 01:00 to 02:00 (1h).") || !strings.HasSuffix(got, "https://hub.example/#/overview") {
 		t.Errorf("body %q", got)
 	}
 }

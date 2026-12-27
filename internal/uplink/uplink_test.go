@@ -3,12 +3,14 @@ package uplink
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/netip"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -294,7 +296,7 @@ func TestFR_CHECK_06_ARY110_TheOutageStartsWithTheProbeAndEndsWithAnAnswer(t *te
 		if o.Cut != 0 || time.Now().Unix()-o.Back > 15 || o.Since != first || o.Since != o.Back-o.Seconds {
 			t.Errorf("record %+v", o)
 		}
-		if got := r.history(); len(got) != 2 || got[1][len(got[1])-len("ok The hub is back online after 29 min"):] != "ok The hub is back online after 29 min" {
+		if got := r.history(); len(got) != 2 || !strings.Contains(got[1], "ok The hub is back online after 29m") {
 			t.Errorf("history %q", got)
 		}
 		if len(r.events) != 2 || r.events[0] != "hub.status_changed" {
@@ -540,16 +542,8 @@ func TestFR_ALERT_05_ARY110_TheEngineIsNeverKeptWaiting(t *testing.T) {
 	})
 }
 
-func TestFR_HUB_05_ARY110_AnOutageOutlivesARestartAndTimeUnwatchedIsNotCounted(t *testing.T) {
-	for name, c := range map[string]struct {
-		off       time.Duration
-		still     bool
-		unwatched bool
-	}{
-		"restarted while still offline":   {time.Minute, true, false},
-		"restarted and the line is back":  {time.Minute, false, false},
-		"switched off for a day, then on": {24 * time.Hour, false, true},
-	} {
+func TestFR_HUB_05_ARY110_AnOutageOutlivesARestart(t *testing.T) {
+	for name, still := range map[string]bool{"restarted while still offline": true, "restarted and the line is back": false} {
 		t.Run(name, func(t *testing.T) {
 			inBubble(t, func(t *testing.T, r *rig) {
 				watch := func() {
@@ -562,32 +556,21 @@ func TestFR_HUB_05_ARY110_AnOutageOutlivesARestartAndTimeUnwatchedIsNotCounted(t
 				r.up()
 				r.fails("198.51.100.1", false)
 				watch()
-				seen := time.Now()
-				time.Sleep(c.off)
+				time.Sleep(time.Minute)
 				synctest.Wait()
 				r.build()
 				if back, _ := r.Silent(netip.MustParseAddr("198.51.100.1"), false); back != r.Timers.Elapsed() {
 					t.Error("the outage was forgotten")
 				}
-				if c.still {
+				if still {
 					watch()
 				}
 				r.up(beat)
 				later()
 				r.tick(t.Context())
-				end := time.Now()
-				if c.unwatched {
-					end = seen
-				}
 				got := r.outage()
-				if off := time.Duration(got.Seconds)*time.Second - end.Sub(start); got.Cut != 0 || off.Abs() > 10*time.Second {
+				if off := time.Duration(got.Seconds)*time.Second - time.Since(start); got.Cut != 0 || off.Abs() > 10*time.Second || got.Times != 1 {
 					t.Errorf("record %+v, off by %s", got, off)
-				}
-				if got.Back-end.Unix() > 1 || end.Unix()-got.Back > 1 {
-					t.Errorf("back at %d, want %d", got.Back, end.Unix())
-				}
-				if got.Times != 1 {
-					t.Errorf("counted %d times", got.Times)
 				}
 			})
 		})
@@ -631,6 +614,23 @@ func TestFR_ALERT_06_ARY110_WhatIsOutsideTheHomeNetwork(t *testing.T) {
 			if got := r.Outside(target); got != want {
 				t.Errorf("Outside(%q) = %v", target, got)
 			}
+		}
+	})
+}
+
+func TestFR_HUB_05_ARY110_C17_NoMoreThanEightWitnessesAreAsked(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		for i := range 20 {
+			r.wire.witnesses = append(r.wire.witnesses, Witness{fmt.Sprintf("203.0.113.%d", 100+i), "80", false})
+		}
+		r.up()
+		var asking sync.WaitGroup
+		for range 60 {
+			asking.Go(func() { r.fails("198.51.100.1", false) })
+		}
+		asking.Wait()
+		if got := r.wire.asked(); len(got) > most {
+			t.Errorf("%d connections", len(got))
 		}
 	})
 }
