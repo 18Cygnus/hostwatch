@@ -770,3 +770,9 @@ test('FR_UI_06 U8c a failed read on a hub without hosts keeps the page and what 
   await pause(50);
   assert.equal(a.$('#ac-new')?.value, 'another long passphrase');
 });
+
+test('FR_USER_01 U8c_6 a link without an address is not called yours when another admin made it', async (t) => {
+  const a = await open(t, { invites: [invite(1, { created_by: { id: 'usr_2', display_name: 'Grace Hopper' } })] }, USERS);
+  await pressIn(a, 'us-invites', 'Anyone');
+  assert.match(a.modal(), /This link stops working\./);
+});

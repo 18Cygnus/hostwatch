@@ -371,7 +371,7 @@ Object.assign(ACT, {
   invite: openInvite,
   inviterevoke: id => {
     const invite = screenRow('users', 'invites', id);
-    if (invite) askToRevoke({title: 'Revoke this invite?', say: html`The link ${invite.email ? html`for <bdi>${invite.email}</bdi>` : 'you sent'} stops working. Whoever has it cannot make an account with it.`, label: 'Revoke invite', mine: false, path: `/invites/${id}`, done: 'Invite revoked.'});
+    if (invite) askToRevoke({title: 'Revoke this invite?', say: html`${invite.email ? html`The link for <bdi>${invite.email}</bdi>` : 'This link'} stops working. Whoever has it cannot make an account with it.`, label: 'Revoke invite', mine: false, path: `/invites/${id}`, done: 'Invite revoked.'});
   },
   person: openPerson,
 });
