@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -210,6 +211,30 @@ func TestFR_HUB_14_AHubThatCanReadNoneOfItsChannelsIsNotHealthy(t *testing.T) {
 	}
 }
 
+func awaitParked(t *testing.T, loops ...string) {
+	t.Helper()
+	stacks := make([]byte, 4<<20)
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(100 * time.Microsecond) {
+		all := string(stacks[:runtime.Stack(stacks, true)])
+		busy := slices.DeleteFunc(slices.Clone(loops), func(loop string) bool {
+			for stack := range strings.SplitSeq(all, "\n\n") {
+				header, frames, _ := strings.Cut(stack, "\n")
+				top, _, _ := strings.Cut(frames, "\n")
+				if strings.Contains(header, "[select") && strings.Contains(top, loop) {
+					return true
+				}
+			}
+			return false
+		})
+		if len(busy) == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%v did not come back to wait\n%s", busy, all)
+		}
+	}
+}
+
 type stoppable struct {
 	*clock.Fake
 	stopped atomic.Int64
@@ -258,19 +283,26 @@ func TestAC_SEC_17_FR_HUB_14_TheCallsStopWithinTwoMinutesOfAFrozenEvaluator(t *t
 		return beat["skipped_reason"]
 	}
 	pass := func(d time.Duration) {
+		t.Helper()
 		for range int(d / time.Second) {
+			awaitParked(t, "alert.(*Engine).Run(", "check.(*Scheduler).Run(", "dispatch.(*Dispatcher).Run(", "notify.(*Outbox).Run(", "heartbeat.(*Sender).Run(")
 			fake.Advance(time.Second)
-			time.Sleep(5 * time.Millisecond)
 		}
+		awaitParked(t, "alert.(*Engine).Run(", "check.(*Scheduler).Run(", "dispatch.(*Dispatcher).Run(", "notify.(*Outbox).Run(", "heartbeat.(*Sender).Run(")
+	}
+	until := func(done func() bool, what string) {
+		t.Helper()
+		for range 600 {
+			if done() {
+				return
+			}
+			pass(time.Second)
+		}
+		t.Fatalf("%s: %d calls, the status says %v\n%s", what, calls.Load(), held(), logs)
 	}
 	stream := openStream(t, r, admin, "")
-	for end := time.Now().Add(30 * time.Second); calls.Load() < 3; {
-		if time.Now().After(end) {
-			t.Fatalf("a healthy hub made %d calls\n%s", calls.Load(), logs)
-		}
-		pass(time.Second)
-	}
-	stream.until(t, "event: hub.status_changed", 5*time.Second)
+	until(func() bool { return calls.Load() >= 3 }, "a healthy hub does not call")
+	stream.until(t, "event: hub.status_changed", time.Minute)
 	stream.body.Body.Close()
 	if os.Getuid() != 0 {
 		if err := os.Chmod(o.Config.DataDir, 0o500); err != nil {
@@ -278,28 +310,20 @@ func TestAC_SEC_17_FR_HUB_14_TheCallsStopWithinTwoMinutesOfAFrozenEvaluator(t *t
 		}
 		t.Cleanup(func() { os.Chmod(o.Config.DataDir, 0o700) })
 		pass(time.Minute)
-		time.Sleep(200 * time.Millisecond)
 		sick := calls.Load()
 		pass(3 * time.Minute)
-		time.Sleep(200 * time.Millisecond)
 		if got := calls.Load(); got != sick || !strings.Contains(logs.String(), "permission denied") || held() != "data_folder_not_writable" {
 			t.Fatalf("%d calls from a read-only folder, the status says %v\n%s", got-sick, held(), logs)
 		}
 		if err := os.Chmod(o.Config.DataDir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		for end := time.Now().Add(30 * time.Second); calls.Load() == sick || held() != nil; pass(time.Second) {
-			if time.Now().After(end) {
-				t.Fatalf("no call after the folder can be written again, the status says %v\n%s", held(), logs)
-			}
-		}
+		until(func() bool { return calls.Load() > sick && held() == nil }, "no call after the folder can be written again")
 	}
 	fake.stopped.Store(int64(15 * time.Second))
 	pass(150 * time.Second)
-	time.Sleep(200 * time.Millisecond)
 	after := calls.Load()
 	pass(5 * time.Minute)
-	time.Sleep(200 * time.Millisecond)
 	if got := calls.Load(); got != after {
 		t.Fatalf("%d calls although the evaluator is frozen\n%s", got-after, logs)
 	}
