@@ -194,22 +194,26 @@ export function history(hub) {
   };
 }
 
-const jitter = (value, by, top = 100) => Math.min(top, Math.max(0, Math.round((value + (Math.random() - 0.5) * by) * 10) / 10));
+const anchors = new WeakMap();
+function near(thing, values) {
+  if (!anchors.has(thing)) anchors.set(thing, values);
+  return Object.fromEntries(Object.entries(anchors.get(thing)).map(([key, value]) => [key, Math.round(value * (0.92 + Math.random() * 0.16))]));
+}
 const send = (hub, event, data) => hub.streams.at(-1)?.open && hub.push(event, data);
 
 export function tick(hub) {
   const now = at();
-  send(hub, 'hub.status_changed', {});
+  if (hub.streams.at(-1)?.open) hub.streams.at(-1).write(': ping\n\n');
   for (const h of hub.hosts) {
     if (h.presence.state !== 'online' || !h.latest || h.paused) continue;
-    Object.assign(h.latest, { sampled_at: now, cpu_pct: jitter(h.latest.cpu_pct, 6), net_rx_bps: Math.round(jitter(h.latest.net_rx_bps, h.latest.net_rx_bps / 4, 1e9)), net_tx_bps: Math.round(jitter(h.latest.net_tx_bps, h.latest.net_tx_bps / 4, 1e9)) });
+    const { cpu_pct, net_rx_bps, net_tx_bps } = h.latest;
+    Object.assign(h.latest, { sampled_at: now }, cpu_pct === null || net_rx_bps === null ? {} : near(h.latest, { cpu_pct, net_rx_bps, net_tx_bps }));
     h.presence.last_seen_at = now;
     send(hub, 'host.updated', { host_id: h.id, status: h.status, status_reason: h.status_reason, presence_state: h.presence.state, latest: h.latest });
   }
   for (const c of hub.checks) {
     if (c.paused || !c.last_result || c.config_error || Date.now() - Date.parse(c.last_checked_at) < c.interval_seconds * 1000) continue;
-    const latency = c.last_result.ok ? Math.round(jitter(c.last_result.latency_ms, c.last_result.latency_ms / 5, 30_000)) : c.last_result.latency_ms;
-    Object.assign(c, { last_checked_at: now, last_result: { ...c.last_result, ts: now, latency_ms: latency } });
+    Object.assign(c, { last_checked_at: now, last_result: { ...c.last_result, ts: now, ...(c.last_result.ok ? near(c, { latency_ms: c.last_result.latency_ms }) : {}) } });
     send(hub, 'check.updated', { check_id: c.id, status: c.status, last_result: c.last_result });
   }
   const running = hub.runs.find((r) => r.status === 'running' && !r.stuck && Date.now() - Date.parse(r.started_at) > 4000);
@@ -218,6 +222,7 @@ export function tick(hub) {
     Object.assign(hub.backup, { last_success_at: now, last_error: null, last_error_at: null });
     Object.assign(hub.onboarding, { backup_succeeded: true });
     hub.stale = false;
+    send(hub, 'hub.status_changed', {});
   }
   if (hub.backup.enabled && hub.runs.length && !hub.stale && Date.parse(wall(3)) > Date.parse(hub.runs[0].started_at) && hub.runs[0].status === 'ok') {
     hub.runs.unshift(run(`night${hub.runs.length}`, { started_at: wall(3), finished_at: wall(3), size_bytes: 2_430_000 }));

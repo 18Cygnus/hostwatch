@@ -5,6 +5,7 @@ import { bundle, read } from '../bundle.mjs';
 import { attach, build, createClock, readAddress, wire } from '../play/panel.mjs';
 import { serve } from '../play/serve.mjs';
 import { BANNERS, FLOW, STATES } from '../play/states.mjs';
+import { tick } from '../play/world.mjs';
 import { answerProblems, eventProblems } from './openapi.mjs';
 import { boot, until } from './harness.mjs';
 
@@ -306,6 +307,22 @@ test('AC ARY106 the files the browser loads import nothing that only Node has', 
   };
   walk('tools/play/play.mjs');
   assert.ok(seen.size >= 6, [...seen].join());
+});
+
+test('AC ARY106 the data runs by itself and stays near the state it was set to', async (t) => {
+  const a = await play(t, '?state=overview.mixed', '#/overview');
+  const [web] = a.hub.hosts;
+  const start = web.latest.cpu_pct;
+  const first = web.latest.sampled_at;
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const seen = [];
+  for (let i = 0; i < 400; i++) {
+    tick(a.hub);
+    seen.push(web.latest.cpu_pct);
+  }
+  assert.notEqual(web.latest.sampled_at, first);
+  assert.ok(new Set(seen).size > 1 && Math.min(...seen) >= start * 0.9 && Math.max(...seen) <= start * 1.1, `${start}: ${Math.min(...seen)} to ${Math.max(...seen)}`);
+  await until(() => a.$(`[data-live="h-cpu-hst_web-1"]`)?.textContent === `${web.latest.cpu_pct}%`, 'the screen follows');
 });
 
 test('AC ARY106 every answer and event of the hub follows the contract', () => {
