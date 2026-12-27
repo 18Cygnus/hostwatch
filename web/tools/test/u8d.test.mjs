@@ -728,3 +728,22 @@ test('FR_BACKUP_01 U8d_S9 what is typed and then switched off can still be saved
   await until(() => a.patches().length, 'saved');
   assert.equal(a.patches()[0].s3_enabled, undefined);
 });
+
+test('FR_HOST_03 U8d_H14 a command used on many servers names a few and counts the rest', async (t) => {
+  const a = await hosts(t, (hub) => { hub.tokens = [command(1, { use_count: 200, hosts: Array.from({ length: 50 }, (_, i) => ({ id: `hst_${i}`, name: `app-${i}` })) })]; });
+  assert.match(a.row('commands', 'hwe_TES1…').textContent, /Used by app-0, app-1, app-2, app-3, app-4 and 195 more/);
+});
+
+test('FR_HOST_01 U8d_H14 a dialog names a few servers and checks and counts the rest', async (t) => {
+  const a = await hosts(t, (hub) => {
+    hub.hosts = Array.from({ length: 30 }, (_, i) => host(`app-${i}`, { tags: [tag('tag_1', 'db')] }));
+    hub.checks = Array.from({ length: 9 }, (_, i) => check(`c${i}`, { name: `Check ${i}`, host: null, group: { id: 'grp_1', name: 'Production' } }));
+  });
+  await a.click(a.button('groups', 'Production', 'Delete'));
+  await a.ready();
+  assert.match(a.said(), /Servers: app-0, app-1, app-2, app-3, app-4 and 25 more.*Checks: Check 0, Check 1, Check 2, Check 3, Check 4 and 4 more/);
+  await a.press('#pp-no');
+  await a.click(a.button('tags', 'db', 'Delete'));
+  await a.ready();
+  assert.match(a.said(), /It is taken off 30 servers: app-0, app-1, app-2, app-3, app-4 and 25 more/);
+});

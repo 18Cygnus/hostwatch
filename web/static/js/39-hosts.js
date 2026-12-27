@@ -25,7 +25,7 @@ const groupRowHTML = g => rowHTML(html`<bdi>${g.name}</bdi>`, holds(g, ' · ') |
 const serverRowHTML = h => rowHTML(html`<bdi>${h.name}</bdi>`, names(h.tags) || 'No tags', html`<bdi>${h.group.name}</bdi>`, hoButton('hostedit', h.id, `Change ${h.name}`, 'Change'));
 const tagRowHTML = t => rowHTML(html`<bdi>${t.name}</bdi>`, t.host_count ? counted(t.host_count, 'server') : 'No server has it', '', hoButton('tagdel', t.id, `Delete the tag ${t.name}`, 'Delete'));
 const commandRowHTML = c => rowHTML(html`<span class="mono">${commandName(c)}</span>`,
-  html`Works ${untilWords(Date.parse(c.expires_at))}${c.created_by ? `, made by ${c.created_by.display_name}` : ''}<br>${c.hosts.length ? `Used by ${names(c.hosts)}` : c.use_count ? `Used ${counted(c.use_count, 'time')}` : 'Not used yet'}`,
+  html`Works ${untilWords(Date.parse(c.expires_at))}${c.created_by ? `, made by ${c.created_by.display_name}` : ''}<br>${c.hosts.length ? `Used by ${someNames(c.hosts, Math.max(c.hosts.length, c.use_count))}` : c.use_count ? `Used ${counted(c.use_count, 'time')}` : 'Not used yet'}`,
   html`Adds to <bdi>${[c.default_group?.name ?? 'Ungrouped', ...c.default_tags.map(t => t.name)].join(' · ')}</bdi>`,
   hoButton('commandrevoke', c.id, `Revoke ${commandName(c)}`, 'Revoke'));
 const hoSection = (title, note, rows, none, foot) => html`<section class="set-sec"><h2>${title}</h2><p class="mu bk-note">${note}</p>${rows.length ? rows : html`<p class="mu a-none">${none}</p>`}${foot}</section>`;
@@ -85,7 +85,7 @@ async function groupUse(id){
   if (group.host_count || group.check_count){
     const inside = servers().filter(h => h.group.id === id);
     return {stop: true, body: html`<p><bdi>${group.name}</bdi> still holds ${holds(group, ' and ')}. Move them to another group first.</p>
-      ${inside.length ? html`<p>Servers: <bdi>${names(inside)}</bdi></p>` : ''}${checks.length ? html`<p>Checks: <bdi>${names(checks)}</bdi></p>` : ''}
+      ${inside.length ? html`<p>Servers: <bdi>${someNames(inside)}</bdi></p>` : ''}${checks.length ? html`<p>Checks: <bdi>${someNames(checks)}</bdi></p>` : ''}
       <p class="m-note">Change a server’s group under Servers: its checks move with it. A check without a server is moved on Uptime checks.</p>`};
   }
   const scoped = rules.filter(r => r.scope.type === 'group' && r.scope.id === id);
@@ -99,7 +99,7 @@ async function groupUse(id){
 }
 async function tagUse(id){
   const commands = await activeCommands(hubGet), tagged = servers().filter(h => h.tags.some(t => t.id === id));
-  return {body: html`<p>${tagged.length ? html`It is taken off ${counted(tagged.length, 'server')}: <bdi>${names(tagged)}</bdi>` : 'No server has it.'}</p>
+  return {body: html`<p>${tagged.length ? html`It is taken off ${counted(tagged.length, 'server')}: <bdi>${someNames(tagged)}</bdi>` : 'No server has it.'}</p>
     ${commands.filter(c => c.default_tags.some(t => t.id === id)).map(c => html`<p>Add host command <span class="mono">${commandName(c)}</span> no longer adds it.</p>`)}`};
 }
 
