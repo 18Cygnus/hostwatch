@@ -187,7 +187,7 @@ Then `unset HOSTWATCH_S3_ACCESS_KEY HOSTWATCH_S3_SECRET_KEY`. A storage service 
 2. For ten minutes no server is reported offline and no reminder is sent. The ones that really are down are reported about 14 minutes after the restore. A server that was already down when the backup was made is only repeated by a reminder, so not at all if its alert was acknowledged or its rule sends no reminders: look through **Incidents**.
 3. The banner says when the backup was made. **Everything revoked after that time works again**, so look through:
    - **Users:** `hw restore` printed them. If somebody is there who should not be, [switch the account off](#switch-an-account-off).
-   - **Hosts:** delete the ones you had removed. Until you do, their agents can send again, and after the ten minutes they are reported offline.
+   - **Hosts:** delete the ones you had removed: open the server, **Edit**, **Delete host**. Until you do, their agents can send again, and after the ten minutes they are reported offline.
 4. Make new API tokens, enrollment tokens and invites if you need them. The old ones are revoked.
 5. A server added after the backup is not there, and its agent is refused. [Register it again](#register-a-server-again).
 6. Send a test message from each channel.
@@ -197,30 +197,13 @@ The charts of the lost machine do not come back: they are not in a backup.
 
 ## Switch an account off
 
-There is no screen for accounts yet. On the hub machine, with your address, your email and theirs, in small letters. With Docker, `HUB` is `http://172.30.0.10:8080`.
+Sign in as an admin, open **Settings**, then **Users**, choose **Manage** next to the person, then **Disable**. The hub says what stops working before you confirm.
 
-```sh
-ADDRESS=https://hub.example.net
-HUB=http://127.0.0.1:8080
-EMAIL=you@example.net
-THEIRS=them@example.net
-read -r -s -p 'Password: ' PASSWORD; echo
-PASSWORD=$(printf '%s' "$PASSWORD" | sed 's/[\\"]/\\&/g')
-printf '{"email":"%s","password":"%s"}' "$EMAIL" "$PASSWORD" |
-  curl -sS -D headers -o login -H "Origin: $ADDRESS" -H 'Content-Type: application/json' -d @- "$HUB/api/v1/auth/login"
-COOKIE="Cookie: $(sed -n 's/^set-cookie: \([^;]*\).*/\1/Ip' headers)"
-CSRF="X-CSRF-Token: $(sed -n 's/.*"csrf_token":"\([^"]*\)".*/\1/p' login)"
-ID=$(curl -sS -G -H "$COOKIE" --data-urlencode "q=$THEIRS" "$HUB/api/v1/users" | tr '{' '\n' | grep -F "\"email\":\"$THEIRS\"" | grep -o 'usr_[0-9A-Z]*' | head -n1)
-curl -sS -X PATCH -H "Origin: $ADDRESS" -H 'Content-Type: application/json' -H "$COOKIE" -H "$CSRF" \
-  -d '{"disabled":true}' "$HUB/api/v1/users/$ID"; echo
-rm headers login; unset PASSWORD
-```
-
-It worked when the answer shows their email and a time after `"disabled_at"`.
+A hub of 0.1.0-alpha.3 has no such screen: use [the guide of that version](https://github.com/18Cygnus/hostwatch/blob/v0.1.0-alpha.3/docs/deploy/restore.md#switch-an-account-off).
 
 ## Register a server again
 
-For a server whose agent the hub refuses. In the hub, choose **Add host** and copy the token, which starts with `hwe_`. On that server, with your address and token:
+For a server whose agent the hub refuses. It joins as a new host, without its old history. If the hub still lists the server, delete that entry first, or the new one is named with `-2` at the end. In the hub, choose **Add host** and copy the token, which starts with `hwe_`. On that server, with your address and token:
 
 ```sh
 sudo runuser -u hostwatch-agent -- /usr/local/bin/hw agent enroll --hub https://hub.example.net --token hwe_... --force

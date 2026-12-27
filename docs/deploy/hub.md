@@ -2,7 +2,22 @@
 
 The install steps are in the [README](../../README.md). This page holds what comes after them.
 
+## On screen
+
+From 0.1.0-alpha.4 on, what you change while the hub runs is in the web UI. **Settings** is in the sidebar, and under **More** on a phone.
+
+| Where | What |
+|---|---|
+| **Settings**, **Account** | your name and password, where you are signed in, your API tokens |
+| **Settings**, **Users** (admin) | invite people, make them admin or viewer, disable accounts, sign them out, revoke invites and tokens |
+| **Settings**, **Hosts** (admin) | groups, tags and the **Add host** commands that still work. A server itself is changed with **Edit** on its own page |
+| **Settings**, **Hub** (admin) | public URL, time zone, how often agents report, your own network; under **Advanced**, how long data is kept |
+| **Settings**, **Backups** (admin) | when and where backups are made, and the copy to S3 |
+| **Alert rules** | rules, channels, the heartbeat, quiet hours and maintenance |
+
 ## Settings
+
+The settings below are read when the hub starts.
 
 Every setting has a flag, an environment variable and, except the config folder, a key in `<config_dir>/hub.toml`. A flag wins over the environment, the environment over the file. `hw hub --help` lists the settings and their defaults.
 
@@ -33,6 +48,8 @@ log_level = "info"
 
 With Docker these are the volumes `hostwatch_hostwatch-config` and `hostwatch_hostwatch-data`, owned by UID 65532. The data folder has to be on a local disk, not on NFS or SMB.
 
+Both folders belong to the hub's user and are closed to everyone else (mode `0700`). The systemd steps and the images make them that way. If you make a folder yourself, for `--data-dir` for example, give it to the hub's user and `chmod 700` it.
+
 The key and the data are in two folders on purpose, so a copy of the data does not carry the key. Keep the recovery key in a password manager. To print it again with systemd:
 
 ```sh
@@ -44,6 +61,31 @@ With Docker:
 ```sh
 docker compose exec hub /hw master-key show
 ```
+
+### The key as a Docker secret
+
+This is optional. By default the key is a file in the volume `hostwatch_hostwatch-config`. To keep it in a file of your own instead, run this in the folder that holds `compose.yaml`:
+
+```sh
+docker compose exec -T hub /hw master-key show > master.key
+sudo chown 65532:65532 master.key
+sudo chmod 400 master.key
+cat > compose.override.yaml <<'EOF'
+services:
+  hub:
+    environment:
+      HOSTWATCH_MASTER_KEY_FILE: /run/secrets/master_key
+    secrets:
+      - master_key
+secrets:
+  master_key:
+    file: ./master.key
+EOF
+docker compose up -d
+docker run --rm -v hostwatch_hostwatch-config:/c busybox rm /c/master.key
+```
+
+The hub now reads the key from that file, and does not start when the file is missing. The `master.key` here is the only copy on this machine: keep the recovery key in your password manager. Do not put the key into `HOSTWATCH_MASTER_KEY` instead, because `docker inspect` shows it.
 
 ## Backups
 
@@ -121,36 +163,7 @@ Add it to the `volumes` of `hub` in `compose.yaml`, and run `docker compose up -
       - /mnt/usb/hostwatch:/backups
 ```
 
-Then tell the hub. The folder is `/mnt/usb/hostwatch` with systemd and `/backups` with Docker. As an admin, open **Backups** (on a phone it is under **More**), enter it under **Folder** and press **Save**, then press **Back up now**.
-
-Or use `curl`, as an admin, with `HUB` set to the public URL and `FOLDER` to that folder:
-
-```sh
-HUB=https://hub.example.net
-EMAIL=you@example.net
-FOLDER=/mnt/usb/hostwatch
-read -r -s -p 'Password: ' PASSWORD; echo
-PASSWORD=$(printf '%s' "$PASSWORD" | sed 's/[\\"]/\\&/g')
-printf '{"email":"%s","password":"%s"}' "$EMAIL" "$PASSWORD" |
-  curl -sS -D headers -o login -H "Origin: $HUB" -H 'Content-Type: application/json' -d @- "$HUB/api/v1/auth/login"
-as_admin() {
-  curl -sS -H "Origin: $HUB" -H 'Content-Type: application/json' \
-    -H "Cookie: $(sed -n 's/^set-cookie: \([^;]*\).*/\1/Ip' headers)" \
-    -H "X-CSRF-Token: $(sed -n 's/.*"csrf_token":"\([^"]*\)".*/\1/p' login)" "$@"
-}
-if printf '{"local_dir":"%s"}' "$FOLDER" | as_admin -X PATCH -d @- "$HUB/api/v1/backups/settings" |
-  tee answer | grep -qF "\"local_dir\":\"$FOLDER\""; then
-  as_admin -X POST "$HUB/api/v1/backups"
-  sleep 10
-  as_admin "$HUB/api/v1/backups?limit=1"
-else
-  cat answer; echo
-  echo 'The folder was not saved, so no backup was made.'
-fi
-rm -f headers login answer
-```
-
-The last answer shows the backup just made: `"status":"ok"` means it is on the other disk. Paste the whole block again after the next restart of the hub, to see that it still is.
+Then tell the hub. As an admin, open **Backups** (on a phone it is under **More**). Under **Folder**, enter `/mnt/usb/hostwatch` with systemd or `/backups` with Docker, press **Save**, and then **Back up now**. The page says when the last backup finished and in which folder it is. Do it once more after the next restart of the hub, to see that it still works.
 
 Connect the disk before you save the folder. The hub then puts an empty file in it, `.hostwatch-` and 8 characters that name this hub. With the disk unplugged the file is not there, and the backup fails with `folder_missing` instead of filling the system disk. Leave the file where it is.
 
@@ -314,6 +327,10 @@ RateLimitBurst=1000
 
 With the proxy on the hub machine, open ports 22, 80 and 443 only. Port 8080 stays closed: the hub listens on loopback.
 
+## Give the hub a name of its own
+
+Use a name that no other web app shares, such as `hub.example.net` for the hub alone. Without HTTPS, the same goes for its IP address. Browsers do not keep the ports of one name apart, so another app under the same name or address could get hold of your sign-in. If you cannot separate them, run only apps there that you trust as much as the hub.
+
 ## Other ways to get HTTPS
 
 Agents verify the certificate against the system's certificate store and have no switch to turn that off, so a self-signed certificate does not work. Whatever sits in front of the hub has to:
@@ -330,7 +347,7 @@ Options that can meet this, not tested by this project:
 - **Tailscale Serve** (`tailscale serve --bg 8080`) keeps the hub inside your tailnet; every server you watch has to join it. **Tailscale Funnel** (`tailscale funnel --bg 8080`) makes it public without a domain.
 - **Cloudflare Tunnel** with a domain at Cloudflare. TLS ends at Cloudflare, so Cloudflare can read the traffic, agent secrets included. Quick tunnels change their address and do not fit.
 
-On a private network you can do without HTTPS, see [Problems](#problems).
+On a private network you can do without HTTPS, see [Problems](#problems). Give the hub [a name or address of its own](#give-the-hub-a-name-of-its-own) there too.
 
 ## Behind a proxy you already run
 
@@ -384,6 +401,53 @@ With Docker Compose, delete the whole `caddy` service from `compose.yaml`, and p
 | You changed the `Caddyfile` of a running Compose setup | `docker compose restart caddy` |
 | A private network without HTTPS | With systemd, set `listen = "0.0.0.0:8080"` and remove `trusted_proxies`. With Compose, delete the `caddy` service, add `ports: ["8080:8080"]` to `hub`, delete the `HOSTWATCH_TRUSTED_PROXIES` line and run `docker compose up -d --remove-orphans`. Anyone on that network can then read the traffic, and agents need `--allow-insecure-http` |
 | The hub is behind a home router | Forward ports 80 and 443 to it, or use Tailscale or Cloudflare Tunnel. The hub server itself often cannot reach its own public name: point the name at its local address in `/etc/hosts` |
+
+## If a secret leaked
+
+| What leaked | What to do |
+|---|---|
+| Your password | **Settings**, **Account**: change it, which signs you out everywhere else. API tokens keep working, so revoke the ones you do not recognise |
+| An API token | **Revoke** it under **Settings**, **Account**, or for somebody else under **Settings**, **Users** |
+| An **Add host** command | **Revoke** it under **Settings**, **Hosts**. Delete hosts you did not add |
+| An invite link | **Revoke** it under **Settings**, **Users** |
+| The secret of an agent (`credentials.json`) | [Replace the agent's secret](agent.md#replace-the-secret-of-an-agent) |
+| The heartbeat URL | Make a new check at the service, then **Change URL** under **Alert rules**, **Channels** |
+| An ntfy topic, a bot token or a webhook address | Make a new one at the service, then **Edit** the channel. For ntfy, type a new topic and subscribe to it on your phone |
+| An S3 key | Make a new key at the storage, [send it to the hub](s3.md#switch-s3-on-again-or-send-a-new-key), then delete the old one |
+| The master key or the recovery key | [Replace the master key](#replace-the-master-key) |
+
+Screens for accounts and hosts are in hubs from 0.1.0-alpha.4 on.
+
+### Replace the master key
+
+There is no command for this. You take the old key away, the hub makes a new one, and you type the secrets in again. Hosts, history, accounts and rules stay.
+
+With systemd:
+
+```sh
+sudo systemctl stop hostwatch-hub
+sudo mv /etc/hostwatch/master.key /etc/hostwatch/master.key.old
+sudo systemctl start hostwatch-hub
+sudo -u hostwatch hw master-key show
+```
+
+With Docker, in the folder that holds `compose.yaml`:
+
+```sh
+docker compose stop hub
+docker run --rm -v hostwatch_hostwatch-config:/c busybox mv /c/master.key /c/master.key.old
+docker compose start hub
+docker compose exec hub /hw master-key show
+```
+
+If you keep the key [as a Docker secret](#the-key-as-a-docker-secret) or in `HOSTWATCH_MASTER_KEY`, remove that setting instead of moving the file, then `docker compose up -d`.
+
+Then:
+
+1. Save the new recovery key, which the last command printed, in your password manager.
+2. A banner lists the saved secrets the hub can no longer read. Type them in again: notification channels and the heartbeat URL under **Alert rules**, **Channels**, and the S3 secret under **Backups**. **A channel sends nothing until you do**, and with no channel left your heartbeat service reports the hub as down.
+3. Do not type the old values. Whoever has the old key and an old copy of the database can read them, so make new bot tokens, topics, webhook addresses, S3 keys and heartbeat URLs at those services, and switch the old ones off.
+4. Under **Backups**, press **Back up now**. Delete the backups made before, on the hub and wherever you copied them, and then the old key: `sudo rm /etc/hostwatch/master.key.old` with systemd, `docker run --rm -v hostwatch_hostwatch-config:/c busybox rm /c/master.key.old` with Docker. A backup made before the change needs the old recovery key to read the secrets in it.
 
 ## Lost the password
 

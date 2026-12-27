@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The guides describe the screens.** The README says what hostwatch does and does not do, where it has been tried and what size of machine it needs. The guides say how to replace the master key and the secret of an agent, why the hub needs a name of its own, and no longer send you to `curl` for things the web UI does. The image build pins its base image.
 - **Only a download counts toward the 5 backup downloads an hour.** A request that finds no archive to send no longer uses one up.
 - **Losing access is said in words.** A save refused because your session ended says so instead of `Unauthorized`, and an admin made a viewer while on **Hub** or **Users** is told why the page changed.
 - **A deleted Telegram topic no longer loses the alert.** The message is sent once more to the group without a topic, says that the topic is gone, and the channel stays marked until you fix **Topic ID**. A slow answer from Telegram does not repeat the message, and the banner that wake alerts cannot be delivered stays away while they still arrive. A closed topic, a restricted chat, a chat that takes no text and a banned bot are said in words. A pasted link that names no topic no longer empties **Topic ID**, and says so.

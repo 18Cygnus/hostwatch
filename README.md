@@ -4,19 +4,40 @@ hostwatch is self-hosted monitoring for individuals and homelabs, from a few hos
 
 ## This is an alpha
 
-The current version is `0.1.0-alpha.3`. You can install a hub, add servers, watch CPU, memory, disk, network and load, check websites, ports and servers for uptime, get alerts on your phone or in chat, mute them or plan maintenance, and back the hub up and restore it. [CHANGELOG.md](CHANGELOG.md) lists what is in it.
+The current version is `0.1.0-alpha.3`. This page follows the main branch, so it can name screens that the download does not have yet: [CHANGELOG.md](CHANGELOG.md) lists them under **Unreleased**.
 
-**Not there yet:**
+**What it does:**
 
-- No full Settings screen and no screen for accounts: invite people and change them through the API. A lost password is set on the hub machine.
-- No logs.
+- CPU, memory, disk, network and load of your servers, with history.
+- Uptime checks of websites (with certificate expiry), TCP ports and pings.
+- Alerts in ntfy, Telegram, Discord, Slack or your own webhook, with mute, planned maintenance and quiet hours.
+- Nightly backups of the setup, with copies to S3 storage if you want.
+- Accounts for other people, as admin or viewer.
+
+**What it does not do:**
+
+- No logs and no process list. Both come in a later version.
+- No email alerts and no two-factor sign-in.
+- No remote control: agents never run commands.
+- No command to change the master key or the secret of an agent. [Both can be replaced by hand](docs/deploy/hub.md#if-a-secret-leaked); an agent then starts without its history.
 
 Releases are not signed. A later alpha may need a fresh install; [CHANGELOG.md](CHANGELOG.md) says so when it does.
 
+The code and these pages are written by AI agents under the owner's review, see [How this is built](#how-this-is-built).
+
+## Where it has been tried
+
+- **Tried:** the hub and the agent with systemd on Ubuntu 24.04 and Debian 12, and with Docker Compose on Ubuntu 24.04, on amd64 and arm64. Every ARM test ran in a virtual machine or a container. The agent also ran on Debian 13 and Rocky Linux 8 and 9, before the first release. The browser was Chrome.
+- **Not tried yet:** a server on a public address with a certificate from Let's Encrypt (the tests made their own certificate), a Raspberry Pi or other real ARM board, a real phone, Safari and Firefox, the real Telegram, Discord and Slack services, Tailscale, Cloudflare Tunnel and nginx in front of the hub, and a hub that runs for weeks.
+
+32-bit systems are not supported.
+
 ## What you need
 
-- For the hub: a Linux server (amd64 or arm64) with a public IP address, ports 80 and 443 open, and a DNS name that points to it. The examples use `hub.example.net`; put your own name in its place.
-- For each server you watch: Linux with systemd, or Docker, outgoing HTTPS to the hub, and to github.com to download the agent (ghcr.io with Docker).
+- **For the hub:** a Linux server (amd64 or arm64) with a public IP address, ports 80 and 443 open, and a DNS name that points to it. The examples use `hub.example.net`; put your own name in its place.
+- **Size:** 1 CPU core, 512 MB of RAM and 2 GB of free disk are enough. With 30 servers, 60 uptime checks and full history, the hub used about 100 MB of RAM and less than 5 % of one x86 core, its data was about 220 MB and one backup 5 MB. Caddy is not in these numbers.
+- **A name of its own:** do not run another web app under the same name or IP address as the hub, not even on another port, see [why](docs/deploy/hub.md#give-the-hub-a-name-of-its-own).
+- **For each server you watch:** Linux with systemd, or Docker, outgoing HTTPS to the hub, and to github.com to download the agent (ghcr.io with Docker). The agent uses about 20 MB of RAM.
 
 Agents need HTTPS with a certificate their system trusts, so the hub sits behind a proxy. The examples use [Caddy](https://caddyserver.com/), which gets the certificate by itself. No public address or no domain? See [other ways to get HTTPS](docs/deploy/hub.md#other-ways-to-get-https).
 
@@ -138,6 +159,16 @@ With the server left at `https://ntfy.sh`, every message passes through somebody
 
 Telegram, Discord, Slack and a JSON webhook are added the same way.
 
+## Know when the hub itself stops
+
+A hub that is down cannot send you anything. Let a service outside watch it, such as [healthchecks.io](https://healthchecks.io), which has a free plan:
+
+1. Add a check there with a **period of 1 minute** and a **grace time of 10 minutes**. A shorter grace time raises a false alarm after the hub was restarted several times in a row.
+2. Choose how it reaches you, and copy its ping URL.
+3. In the hub, open **Alert rules**, then **Channels**. Under **Heartbeat**, choose **Add URL**, paste it and save. Then choose **Send test**.
+
+[Heartbeat](docs/deploy/hub.md#heartbeat) says what the hub does and does not notice.
+
 ## Set up your backup
 
 The hub copies its configuration (hosts, rules, channels, accounts and incidents, not the graphs) every night at 03:00 in the hub's time zone. Do these four things once.
@@ -148,6 +179,10 @@ The hub copies its configuration (hosts, rules, channels, accounts and incidents
    - Docker: `docker compose exec hub /hw master-key show`
 3. **Move the backups off this disk.** Until you do, they are lost together with the machine. Use [another disk or a network share](docs/deploy/hub.md#backups-on-another-disk) or [S3 storage on another machine](docs/deploy/s3.md), or choose **Download** on the Backups page now and then. A backup holds email addresses and password hashes, so keep it private.
 4. **Practise a restore** before you need it: [Try it before you need it](docs/deploy/restore.md#try-it-before-you-need-it) starts a copy of your hub beside the real one and removes it again. When the day comes, read [The hub is gone. Now what?](docs/deploy/restore.md)
+
+## Let other people in
+
+In the hub, open **Settings**, then **Users**, and choose **Invite someone**. Pick **viewer** to let somebody look, or **admin** to let them change everything. Nothing is mailed: you send the link yourself. Your own name, password and API tokens are under **Settings**, **Account**.
 
 ## Update
 
