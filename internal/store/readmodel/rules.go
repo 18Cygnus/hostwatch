@@ -51,6 +51,12 @@ type RuleStatus struct {
 	LastFiredAt   *time.Time      `json:"last_fired_at"`
 	FiredSlots7d  []int           `json:"fired_slots_7d"`
 	Suppressed    []Suppressed    `json:"suppressed"`
+	NoData        []Silent        `json:"no_data,omitempty"`
+}
+
+type Silent struct {
+	SubjectName string `json:"subject_name"`
+	Reason      string `json:"reason"`
 }
 
 type Episode struct {

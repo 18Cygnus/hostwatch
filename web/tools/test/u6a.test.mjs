@@ -1492,3 +1492,27 @@ test('FR_ALERT_15 ARY103_3 the main disk of a server is named by the server alon
   await until(() => /right now on/.test(a.text('#aguard')), 'the guard');
   assert.equal(a.text('#aguard'), 'Over the line right now on web-1 (95 %), web-1 /data (96 %).');
 });
+
+test('FR_ALERT_05 K2_1 a rule that still judges a server keeps its state and names the silent ones', async (t) => {
+  const silent = (reason, ...names) => names.map((subject_name) => ({ subject_name, reason }));
+  const rules = [
+    disk({ id: 'rul_quiet', status: status({ no_data: silent('not_reporting', 'db-1') }) }),
+    disk({ id: 'rul_many', status: status({ no_data: silent('not_reporting', 'a', 'b', 'c', 'd', 'e') }) }),
+    disk({ id: 'rul_down', status: status({ no_data: [...silent('offline', 'db-1'), ...silent('not_reporting', 'web-2', 'web-3')] }) }),
+    disk({ id: 'rul_two', status: status({ no_data: silent('offline', 'db-1', 'db-2') }) }),
+    disk({ id: 'rul_fill', kind: 'disk_forecast', params: { fills_within_hours: 24, only_above_pct: 50 }, status: status({ no_data: silent('no_value', 'db-1') }) }),
+    disk({ id: 'rul_all', status: status({ health: 'no_data' }) }),
+  ];
+  const a = await open(t, { rules });
+  const kick = async (id) => {
+    await a.app.go(`#/alerts/${id}`);
+    await until(() => a.$(`#akick`), 'the rule');
+    return a.text('#akick');
+  };
+  assert.match(await kick('rul_quiet'), /^Quietnever firedNo data from db-1\.$/);
+  assert.match(await kick('rul_many'), /No data from a, b and 3 more\.$/);
+  assert.match(await kick('rul_down'), /^Quietnever firedNo data from web-2 and web-3\. db-1 is offline and already has its own alert\.$/);
+  assert.match(await kick('rul_two'), /db-1 and db-2 are offline and already have their own alerts\.$/);
+  assert.match(await kick('rul_fill'), /Not enough history yet for db-1\.$/);
+  assert.match(await kick('rul_all'), /^No dataNothing in scope reports what this rule watches\.$/);
+});

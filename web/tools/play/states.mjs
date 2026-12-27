@@ -294,6 +294,7 @@ export const STATES = {
       Object.assign(r.status, { state: 'off', health: 'broken', health_message: 'scope host deleted' });
     }), shows: /Its host was deleted/ },
     nodata: { label: 'No data', ...rulesAt('cpu', (hub, r) => { r.status.health = 'no_data'; }), shows: /Nothing in scope reports/ },
+    somedata: { label: 'No data from some servers', ...rulesAt('cpu', (hub, r) => { r.status.no_data = [{ subject_name: hub.hosts[0].name, reason: 'not_reporting' }, { subject_name: hub.hosts[5].name, reason: 'offline' }]; }), shows: /No data from .* is offline and already has its own alert/ },
     held: { label: 'Held back', ...rulesAt('disk', (hub, r) => {
       silent(hub.hosts[5], 18);
       alarm(hub);

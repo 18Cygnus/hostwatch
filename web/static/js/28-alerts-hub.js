@@ -135,7 +135,22 @@ const BROKEN_WHY = {
   'scope group deleted': 'Its group was deleted. Edit the rule to pick a new scope.',
   'scope check deleted': 'Its check was deleted. Edit the rule to pick a new scope.',
 };
+const namesText = names => names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(' and ');
+const NO_VALUE = {disk_forecast: 'Not enough history yet for', check_failing: 'No result yet from', cert_expiry: 'No certificate read yet for'};
+function silentText({kind, status}){
+  const by = reason => (status.no_data ?? []).filter(s => s.reason === reason).map(s => s.subject_name);
+  const quiet = by('not_reporting'), offline = by('offline'), empty = by('no_value');
+  return [
+    quiet.length && `No data from ${namesText(quiet)}.`,
+    offline.length && `${namesText(offline)} ${offline.length === 1 ? 'is offline and already has its own alert' : 'are offline and already have their own alerts'}.`,
+    empty.length && `${NO_VALUE[kind] ?? 'No reading for this rule from'} ${namesText(empty)}.`,
+  ].filter(Boolean).join(' ');
+}
 function hubKickHTML(r){
+  const silent = silentText(r.api);
+  return html`${hubStateHTML(r)}${silent ? html`<span>${silent}</span>` : ''}`;
+}
+function hubStateHTML(r){
   const st = ruleState(r), {status, urgency, kind, for_seconds} = r.api;
   if (st === 'muted') return html`<span class="sevline ack">${ruleIcon(r, st)}${lastText(r, st)}</span><span>${causeText(r.muted.main)}.${r.subjects.length ? ` Still firing: ${r.subjects.join(', ')}.` : ''} ${r.noChannel ? `${r.noChannel}, so nothing is sent either way.` : ringText(r.urg, r.muted.until)}</span>`;
   if (st === 'firing') return html`<span class="sevline ${urgency === 'wake' ? 'crit' : urgency === 'today' ? 'warn' : 'ack'}">${ruleIcon(r, st)}Firing</span><span>${r.subjects.join(', ')} · started ${agoOf(status.firing[0]?.since ?? status.last_fired_at)}</span>${status.firing.map(f => {

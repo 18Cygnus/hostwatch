@@ -1,6 +1,7 @@
 package alert
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"maps"
@@ -42,7 +43,14 @@ type RuleStateChanged struct {
 	State  string `json:"state"`
 }
 
-type condition struct{ pending, noData, off, muted bool }
+type condition struct {
+	pending, noData, off, muted bool
+	silent                      []readmodel.Silent
+}
+
+func (c condition) equal(o condition) bool {
+	return c.pending == o.pending && c.noData == o.noData && c.off == o.off && c.muted == o.muted && slices.Equal(c.silent, o.silent)
+}
 
 type hostMemory struct {
 	at, resumed, received time.Duration
@@ -69,7 +77,8 @@ func (s *span) mark(on bool, now time.Duration) {
 func (s span) lasted(now, long time.Duration) bool { return s.on && now-s.from >= long }
 
 type pair struct {
-	condition
+	pending, noData                      bool
+	name, why                            string
 	dedup, host                          string
 	judged                               time.Duration
 	breach, calm, gone                   span
@@ -216,6 +225,19 @@ func (e *Engine) Firing(incidentID string) bool {
 	defer e.mu.Unlock()
 	judged, ok := e.firing[incidentID]
 	return ok && e.clock.Now().Sub(judged).Abs() <= pairGap
+}
+
+func (e *Engine) Describe(ruleID string, s *readmodel.RuleStatus) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	c := e.conditions[ruleID]
+	if c.pending && s.State == "ok" {
+		s.State = "pending"
+	}
+	if c.noData && s.Health == "ok" {
+		s.Health = "no_data"
+	}
+	s.NoData = c.silent
 }
 
 func (e *Engine) judged(incidentID string, firing bool, at time.Time) {
@@ -477,18 +499,7 @@ func (e *Engine) report(p *pass) error {
 	for _, r := range p.rules {
 		c := condition{off: !r.Enabled, muted: p.view.MutedRules[r.ID]}
 		if r.Enabled && r.Params != nil {
-			judged := map[string]bool{}
-			for key, m := range e.pairs {
-				if key.rule == r.ID {
-					judged[key.subject] = judged[key.subject] || !m.noData
-				}
-			}
-			for key, m := range e.pairs {
-				if key.rule == r.ID {
-					c.pending = c.pending || m.pending
-					c.noData = c.noData || m.noData && !r.IgnoreNoData && (m.raised || !judged[key.subject])
-				}
-			}
+			c.pending, c.noData, c.silent = e.summed(r)
 		}
 		next[r.ID] = c
 	}
@@ -500,7 +511,7 @@ func (e *Engine) report(p *pass) error {
 			old = condition{off: next[r.ID].off, muted: next[r.ID].muted}
 		}
 		if !e.reset[r.ID] {
-			if next[r.ID] != old || e.touched[r.ID] {
+			if !next[r.ID].equal(old) || e.touched[r.ID] {
 				changed = append(changed, r.ID)
 			}
 			e.conditions[r.ID] = next[r.ID]
@@ -528,6 +539,43 @@ func (e *Engine) report(p *pass) error {
 		}
 	}
 	return nil
+}
+
+func (e *Engine) summed(r Rule) (pending, noData bool, silent []readmodel.Silent) {
+	judged, any := map[string]bool{}, false
+	for key, m := range e.pairs {
+		if key.rule == r.ID {
+			judged[key.subject] = judged[key.subject] || !m.noData
+			any = any || !m.noData
+		}
+	}
+	named := map[string]readmodel.Silent{}
+	for key, m := range e.pairs {
+		if key.rule != r.ID {
+			continue
+		}
+		pending = pending || m.pending
+		if !m.noData || r.IgnoreNoData || !m.raised && judged[key.subject] {
+			continue
+		}
+		name, id := m.name, key.subject
+		if judged[key.subject] {
+			name, id = called(m.name, key.mount), key.subject+key.mount
+		}
+		named[id] = readmodel.Silent{SubjectName: name, Reason: m.why}
+	}
+	silent = slices.SortedFunc(maps.Values(named), func(a, b readmodel.Silent) int { return cmp.Compare(a.SubjectName, b.SubjectName) })
+	if !any {
+		return pending, len(silent) > 0, nil
+	}
+	return pending, false, silent
+}
+
+func called(name, mount string) string {
+	if mount != "" && mount != "/" {
+		name += " " + mount
+	}
+	return name
 }
 
 func (e *Engine) write(ctx context.Context, key pairKey, fn func(*sqlitex.Tx) error) error {
