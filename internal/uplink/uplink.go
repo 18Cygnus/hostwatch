@@ -366,6 +366,9 @@ func (u *Uplink) attempt(address string) *attempt {
 func (u *Uplink) cut(began time.Duration, byName bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	if u.ctx.Err() != nil {
+		return
+	}
 	if u.down {
 		u.byName = u.byName && byName
 		return

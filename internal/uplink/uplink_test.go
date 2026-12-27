@@ -634,3 +634,24 @@ func TestFR_HUB_05_ARY110_C17_NoMoreThanEightWitnessesAreAsked(t *testing.T) {
 		}
 	})
 }
+
+func TestFR_HUB_05_ARY110_R5_StoppingTheHubIsNoOutage(t *testing.T) {
+	for name, ask := range map[string]func(r *rig){
+		"a check": func(r *rig) { r.fails("198.51.100.1", false) },
+		"a host":  func(r *rig) { r.Silent(netip.MustParseAddr("198.51.100.1"), true) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T, r *rig) {
+				ctx, stop := context.WithCancel(t.Context())
+				r.ctx = ctx
+				r.up()
+				go func() { time.Sleep(time.Second); stop() }()
+				ask(r)
+				later()
+				if r.outage().Cut != 0 || len(r.history()) > 0 {
+					t.Error("a hub that stops writes that it lost its internet")
+				}
+			})
+		})
+	}
+}
