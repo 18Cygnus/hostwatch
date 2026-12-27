@@ -470,6 +470,31 @@ test('FR_ALERT_13 FR_BACKUP_05 ARY101_N5 a stale backup whose last run failed is
   }
 });
 
+test('FR_UI_04 FR_HUB_05 ARY110 a hub without internet says since when, calmly, to every role, and reads the event list again', async (t) => {
+  for (const role of ['admin', 'viewer']) {
+    const hub = fakeHub({ role });
+    const status = { now: at(), version: '1.0.0', warnings: [], backup: { stale: false, stale_after_hours: 36 } };
+    hub.routes['GET /api/v1/hub/status'] = () => json(status);
+    const app = await release(t, hub);
+    const bars = () => [...app.document.querySelectorAll('#sysbar .sys')];
+    const said = () => bars().map((e) => e.textContent.replace(/\s+/g, ' ')).join('\n');
+    const reads = () => hub.calls.filter((c) => c.key === 'GET /api/v1/events' && String(c.search).includes('limit=6')).length;
+    await until(() => reads() > 0, 'the first read');
+    const before = reads();
+    Object.assign(status, { offline_since: at(-600_000), warnings: ['heartbeat_failing'] });
+    hub.push('hub.status_changed', {});
+    await until(() => /^The hub has no internet\. Since \d\d:\d\d \S+\. Servers and checks outside your network are not judged until it is back\.$/.test(said()), said());
+    assert.equal(bars()[0].classList.contains('crit'), false, 'calm, not red');
+    await until(() => reads() > before, 'the event list is read again');
+    status.offline_since = at(-49 * 3600_000);
+    hub.push('hub.status_changed', {});
+    await until(() => /Since \d{1,2} \S+ \d\d:\d\d/.test(said()), 'an old one names the day');
+    Object.assign(status, { offline_since: null, warnings: [] });
+    hub.push('hub.status_changed', {});
+    await until(() => bars().length === 0, 'gone once it is back');
+  }
+});
+
 test('FR_HUB_03 FR_HUB_04 FR_NOTIF_09 FR_ALERT_13 U7_6 an admin sees every system banner with its next step', async (t) => {
   const hub = fakeHub();
   const status = {
