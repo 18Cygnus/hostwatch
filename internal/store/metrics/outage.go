@@ -65,17 +65,26 @@ func CloseOutage(ctx context.Context, tx *sqlitex.Tx, reported bool, now int64) 
 	return saveMeta(ctx, tx, reportedKey, now, now)
 }
 
-func WitnessAddresses(ctx context.Context, tx *sqlitex.Tx) (map[string][]netip.Addr, error) {
-	known := map[string][]netip.Addr{}
-	return known, meta(ctx, tx, witnessKey, &known)
+type Witnesses struct {
+	Addresses map[string][]netip.Addr `json:"addresses"`
+	Failing   map[string]int64        `json:"failing"`
 }
 
-func SaveWitnessAddresses(ctx context.Context, tx *sqlitex.Tx, known map[string][]netip.Addr, now int64) error {
-	return saveMeta(ctx, tx, witnessKey, known, now)
+func ReadWitnesses(ctx context.Context, tx *sqlitex.Tx) (w Witnesses, err error) {
+	err = meta(ctx, tx, witnessKey, &w)
+	if w.Addresses == nil {
+		w.Addresses = map[string][]netip.Addr{}
+	}
+	return w, err
 }
 
-func HeartbeatAnswered(ctx context.Context, tx *sqlitex.Tx) (ever bool, err error) {
-	return ever, tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM metrics_meta WHERE key = 'heartbeat.last_ok')").Scan(&ever)
+func SaveWitnesses(ctx context.Context, tx *sqlitex.Tx, w Witnesses, now int64) error {
+	return saveMeta(ctx, tx, witnessKey, w, now)
+}
+
+func HeartbeatAnswered(ctx context.Context, tx *sqlitex.Tx) (ever bool, failure string, err error) {
+	return ever, failure, tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM metrics_meta WHERE key = 'heartbeat.last_ok'),
+		coalesce((SELECT value FROM metrics_meta WHERE key = 'heartbeat.last_error'), '')`).Scan(&ever, &failure)
 }
 
 func HubEvent(ctx context.Context, tx *sqlitex.Tx, kind, level, text string, at int64) error {

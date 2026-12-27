@@ -897,3 +897,23 @@ func (h *house) metricExec(query string) {
 		h.t.Fatal(err)
 	}
 }
+
+func (h *house) mustHearOfTheServer(words ...string) {
+	h.t.Helper()
+	died := time.Now()
+	h.net.state(func(n *network) { n.dead["198.51.100.30"], n.dead["vps"] = true, true })
+	h.run(time.Hour)
+	for _, w := range words {
+		if got := h.since(died, atHome, w); len(got) == 0 || got[0].at.Sub(died) > 5*time.Minute {
+			h.t.Errorf("%s: %d messages; incidents %q; history %q", w, len(got), h.incidents(), h.history())
+		}
+	}
+}
+
+func TestFR_ALERT_05_ARY110_R2_AHeartbeatDeadForDaysHidesNoDeadServer(t *testing.T) {
+	settledHouse(t, oneServer("http://ntfy.lan"), func(h *house) {
+		h.net.state(func(n *network) { n.dead["beat.example.com"] = true })
+		h.run(time.Hour)
+		h.mustHearOfTheServer("vps stopped", "vps.example.net")
+	})
+}

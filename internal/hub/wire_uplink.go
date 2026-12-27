@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/url"
+	"strings"
 
 	"github.com/18cygnus/hostwatch/internal/netguard"
 	"github.com/18cygnus/hostwatch/internal/notify"
@@ -21,6 +22,15 @@ func wireUplink(ctx context.Context, db *sqlitex.DB, key secrets.Key, guard *net
 		o.background.Go(func() { u.Run(ctx) })
 	}
 	return u, err
+}
+
+func unanswered(failure string) bool {
+	code, _, _ := strings.Cut(failure, " ")
+	switch netguard.Code(code) {
+	case netguard.Timeout, netguard.DNSFailed, netguard.ConnectFailed:
+		return true
+	}
+	return false
 }
 
 func witnesses(db *sqlitex.DB, key secrets.Key) func(context.Context) ([]uplink.Witness, error) {
@@ -41,9 +51,10 @@ func witnesses(db *sqlitex.DB, key secrets.Key) func(context.Context) ([]uplink.
 			return nil, err
 		}
 		var called bool
+		var failure string
 		var states map[string]storemetrics.CheckState
 		if err := db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
-			if called, err = storemetrics.HeartbeatAnswered(ctx, tx); err != nil {
+			if called, failure, err = storemetrics.HeartbeatAnswered(ctx, tx); err != nil {
 				return err
 			}
 			states, err = storemetrics.CheckStates(ctx, tx, "")
@@ -51,8 +62,8 @@ func witnesses(db *sqlitex.DB, key secrets.Key) func(context.Context) ([]uplink.
 		}); err != nil {
 			return nil, err
 		}
-		add := func(target string, primary bool) {
-			w := uplink.Witness{Host: netguard.HostOf(target), Primary: primary}
+		add := func(target string, primary, failing bool) {
+			w := uplink.Witness{Host: netguard.HostOf(target), Primary: primary, Failing: failing}
 			if u, err := url.Parse(target); err == nil && u.Host != "" {
 				w.Port = u.Port()
 				if w.Port == "" {
@@ -64,7 +75,7 @@ func witnesses(db *sqlitex.DB, key secrets.Key) func(context.Context) ([]uplink.
 			out = append(out, w)
 		}
 		if opened, err := key.Open(secrets.HeartbeatURL(), heartbeat); err == nil && called {
-			add(string(opened), true)
+			add(string(opened), true, unanswered(failure))
 		}
 		for _, c := range channels {
 			config, readable := notify.Open(key, c.ID, c.Type, c.ConfigEnc)
@@ -75,11 +86,11 @@ func witnesses(db *sqlitex.DB, key secrets.Key) func(context.Context) ([]uplink.
 			if c.Type == "telegram" {
 				to = "https://api.telegram.org"
 			}
-			add(to, true)
+			add(to, true, unanswered(c.LastError))
 		}
 		for _, c := range checks {
-			if c.PausedAt == nil && states[c.ID].LastOKAt != nil {
-				add(c.Target, false)
+			if s := states[c.ID]; c.PausedAt == nil && s.LastOKAt != nil {
+				add(c.Target, false, s.Failures > 0)
 			}
 		}
 		return out, nil
