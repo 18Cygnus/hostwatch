@@ -14,6 +14,7 @@ const s3Dirty = () => Object.keys(OFF.draft).some(field => !s3Same(field));
 function s3Changes(){
   const changes = Object.fromEntries(Object.keys(OFF.draft).filter(f => !s3Same(f)).map(f => [f, s3Value(f) === '' && f !== 's3_prefix' ? null : s3Value(f)]));
   if (Object.keys(changes).length && !BK.data.settings.s3_endpoint) changes.s3_path_style = s3Value('s3_path_style');
+  if (changes.s3_endpoint === null) Object.assign(changes, {s3_access_key: null, s3_secret_key: null});
   return changes;
 }
 const s3Moved = () => BK.data.settings.s3_secret_set && ['s3_endpoint', 's3_bucket'].some(f => !s3Same(f));

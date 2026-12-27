@@ -795,3 +795,14 @@ test('FR_BACKUP_01 U8d_V4 a key typed for one address is not saved for another w
   a.changed();
   await until(() => !/changed meanwhile/.test(a.text('#bk-offsite')), 'no key left to save');
 });
+
+test('FR_BACKUP_01 U8d_V5 clearing the address and switching off takes S3 off the hub, keys and all', async (t) => {
+  const a = await s3(t, on);
+  await a.tick();
+  a.put('s3_endpoint', '');
+  a.put('s3_bucket', '');
+  await a.saveS3();
+  await until(() => a.patches().length, 'saved');
+  assert.deepEqual(a.patches()[0], { s3_enabled: false, s3_endpoint: null, s3_bucket: null, s3_access_key: null, s3_secret_key: null });
+  await until(() => /Saved/.test(a.toasts()), 'said');
+});
