@@ -229,7 +229,7 @@ func TestFR_CHECK_06_ARY110_OneAnswerIsEnoughAndTheHeartbeatIsAskedFirst(t *test
 		if r.fails("198.51.100.1", false) {
 			t.Fatal("excused while a channel answers")
 		}
-		if got, took := r.wire.asked(), time.Since(start); !slices.Equal(got, []string{beat, push}) || took < hedge || took > hedge+time.Second {
+		if got, took := r.wire.asked(), time.Since(start); len(got) != 3 || got[0] != beat || !slices.Contains(got, push) || took < hedge || took > hedge+time.Second {
 			t.Fatalf("dialled %v in %s", got, took)
 		}
 		later()
@@ -889,6 +889,24 @@ func TestFR_HUB_05_ARY110_R2_DoubtfulWitnessesDoNotCrowdOutTheOthers(t *testing.
 		r.up()
 		if !r.fails("198.51.100.1", false) {
 			t.Error("the one witness that is evidence was left out")
+		}
+	})
+}
+
+func TestFR_HUB_05_ARY110_EveryWitnessIsAskedBeforeTheHubCallsItselfOffline(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.witnesses = r.wire.witnesses[:1]
+		for i := range most - 1 {
+			r.wire.witnesses = append(r.wire.witnesses, Witness{fmt.Sprintf("203.0.113.%d", 100+i), "80", false, false})
+		}
+		last := fmt.Sprintf("203.0.113.%d:80", 100+most-2)
+		r.up(last)
+		start := time.Now()
+		if r.fails("198.51.100.1", false) {
+			t.Error("the last witness answers and was never asked")
+		}
+		if took := time.Since(start); took > 2*hedge {
+			t.Errorf("took %s", took)
 		}
 	})
 }

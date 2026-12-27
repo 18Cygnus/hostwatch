@@ -401,7 +401,9 @@ func (u *Uplink) ask(list []witness) bool {
 				start()
 			}
 		case <-slow:
-			start()
+			for next < len(list) {
+				start()
+			}
 		case <-over:
 			return false
 		}
