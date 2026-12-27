@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,10 +16,9 @@ import (
 	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
-	"github.com/getkin/kin-openapi/openapi3filter"
-	"github.com/getkin/kin-openapi/routers"
 
 	"github.com/18cygnus/hostwatch/internal/auth"
+	"github.com/18cygnus/hostwatch/internal/testkit"
 )
 
 var contract = func() *openapi3.T {
@@ -37,19 +35,7 @@ func (w *world) call(t *testing.T, path string, r request) *httptest.ResponseRec
 		r.url = path
 	}
 	rec := w.do(r)
-	item := contract.Paths.Value(path)
-	op := item.GetOperation(r.method)
-	input := &openapi3filter.ResponseValidationInput{
-		RequestValidationInput: &openapi3filter.RequestValidationInput{
-			Request: httptest.NewRequest(r.method, r.url, nil),
-			Route:   &routers.Route{Spec: contract, Path: path, PathItem: item, Method: r.method, Operation: op},
-		},
-		Status: rec.Code, Header: rec.Header(), Body: io.NopCloser(bytes.NewReader(rec.Body.Bytes())),
-		Options: &openapi3filter.Options{IncludeResponseStatus: true},
-	}
-	if err := openapi3filter.ValidateResponse(t.Context(), input); err != nil {
-		t.Errorf("%s %s breaks the contract: %d %s: %v", r.method, path, rec.Code, rec.Body, err)
-	}
+	testkit.MatchesContract(t, contract, r.method, path, r.url, rec.Code, rec.Header(), rec.Body.Bytes())
 	return rec
 }
 

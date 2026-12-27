@@ -23,6 +23,8 @@ import (
 const (
 	maxBody     = 256 << 10
 	limiterSize = 10000
+
+	chargedByHandler = "download"
 )
 
 type Route struct {
@@ -99,7 +101,11 @@ func mux(c Config, table []Route, pending []string, handlers ...map[string]http.
 			}
 			r, principal, refused := c.Authorize(w, r, rt)
 			locked := refused != nil && refused.Status == http.StatusTooManyRequests
-			if !locked && !take(w, r, rt.RateLimit, principal) {
+			class := rt.RateLimit
+			if class == chargedByHandler {
+				class = "default"
+			}
+			if !locked && !take(w, r, class, principal) {
 				return
 			}
 			if refused != nil {
