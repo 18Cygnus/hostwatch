@@ -139,6 +139,7 @@ function render(){
   focusRestore(prevFocus);
   const place = [S.route, S.host, S.section, mIncOpen && S.inc].join();
   if (place !== placeSeen && hadFocus && document.activeElement === document.body) v.focus({preventScroll: true});
+  if (tipFor && !tipFor.isConnected) hideTip();
   placeSeen = place;
   watchRows(v); syncRove(v); syncReadOnly(); placeBanner(); placeToasts();
   AL.menu &&= !!v.querySelector('.amute-wrap');

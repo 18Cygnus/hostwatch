@@ -518,3 +518,14 @@ test('FR_UI_09 U9_B7 the Enter that ends a word in Safari saves nothing', async 
   assert.deepEqual(writes(a), []);
   assert.equal(a.$('#modal-scrim').hidden, false);
 });
+
+test('FR_UI_09 U9_B13 the value of a chart leaves with the chart', async (t) => {
+  const a = await chart(t);
+  const svg = () => a.$('.chart-card svg[tabindex]');
+  svg().focus();
+  a.key('ArrowLeft');
+  assert.ok(a.$('.tip[data-open]'));
+  a.app.run('render()');
+  assert.equal(a.$('.tip[data-open]'), null);
+  assert.equal(a.app.document.activeElement, svg());
+});
