@@ -84,7 +84,7 @@ function sessionsHTML(){
   });
 }
 const tokenState = t => `${t.last_used_at ? recently(t.last_used_at, 'Used') : 'Never used'} · ${!t.expires_at ? 'never expires' : `${expired(t) ? 'expired' : 'expires'} ${saidAt(t.expires_at)}`}`;
-const tokenRow = (t, owner, act, mine) => rowHTML(t.name, html`<span class="mono">${t.token_prefix}…</span> · ${owner ? `${owner} · ` : ''}${scopeSaid(t)}`, tokenState(t),
+const tokenRow = (t, owner, act, mine) => rowHTML(t.name, html`<span class="mono">${t.token_prefix}…</span> · ${owner ? html`<bdi>${owner}</bdi> · ` : ''}${scopeSaid(t)}`, tokenState(t),
   html`<button class="ghost btn" ${markOf(mine)} data-act="${act}" data-arg="${t.id}" aria-label="Revoke the token ${t.name}">Revoke</button>`);
 function myTokensHTML(){
   return listHTML('account', 'API tokens', 'For scripts that use this hub as you. A token works until you revoke it or it expires.', ({tokens}) => {
@@ -104,7 +104,7 @@ function peopleHTML(){
         html`<button class="ghost btn" data-admin data-act="person" data-arg="${u.id}" aria-label="Manage ${u.display_name}">Manage</button>`)));
 }
 function inviteState(i){
-  if (i.status === 'used') return `Used by ${i.used_by?.display_name ?? 'someone'} ${saidAt(i.used_at)}`;
+  if (i.status === 'used') return html`Used by <bdi>${i.used_by?.display_name ?? 'someone'}</bdi> ${saidAt(i.used_at)}`;
   if (i.status === 'revoked') return 'Revoked';
   return `${i.status === 'expired' ? 'Expired' : 'Waiting, expires'} ${saidAt(i.expires_at)}`;
 }
@@ -253,7 +253,7 @@ function openInvite(){
 }
 
 function personActions({user, self, lastAdmin, invites, commands, tokens}){
-  const name = user.display_name, admin = user.role === 'admin', off = !!user.disabled_at;
+  const name = html`<bdi>${user.display_name}</bdi>`, admin = user.role === 'admin', off = !!user.disabled_at;
   const made = [invites && several(invites, 'unused invite link'), commands && several(commands, 'Add host command')].filter(Boolean).join(' and ');
   const writers = tokens.filter(t => t.effective_scope === WRITE).length;
   const kept = commands ? ' Servers already added keep working.' : '';
@@ -262,15 +262,15 @@ function personActions({user, self, lastAdmin, invites, commands, tokens}){
     ? {key: 'role', title: 'Role: admin', about: 'Changes everything.', label: 'Make viewer', change: {role: 'viewer'},
       say: self
         ? `You become a viewer at once. Users, Hub and Backups leave your screen, and only another admin can make you admin again.${made ? ` The ${made} you made stop working.` : ''}${writers ? ' Your API tokens can then only read.' : ''}${kept}`
-        : `${name} can look but not change anything, from the next request.${made ? ` The ${made} they made stop working.` : ' They have no unused invite link or Add host command.'}${writers ? ` Their ${several(writers, 'API token')} that could change things can then only read.` : ''}${kept}`}
+        : html`${name} can look but not change anything, from the next request.${made ? ` The ${made} they made stop working.` : ' They have no unused invite link or Add host command.'}${writers ? ` Their ${several(writers, 'API token')} that could change things can then only read.` : ''}${kept}`}
     : {key: 'role', title: 'Role: viewer', about: 'Looks, and changes nothing.', label: 'Make admin', change: {role: 'admin'}, calm: true,
-      say: `${name} can then change everything, including your account and other people’s access.`});
+      say: html`${name} can then change everything, including your account and other people’s access.`});
   if (off) actions.push({key: 'access', title: 'Account: disabled', about: 'Cannot sign in.', label: 'Enable', change: {disabled: false}, calm: true,
-    say: `${name} can sign in again with the same password. Tokens, invite links and Add host commands revoked before stay revoked.`});
+    say: html`${name} can sign in again with the same password. Tokens, invite links and Add host commands revoked before stay revoked.`});
   else if (!lastAdmin) actions.push({key: 'access', title: 'Account: active', about: 'Can sign in.', label: 'Disable', change: {disabled: true},
-    say: `${self ? 'You are' : `${name} is`} signed out everywhere and cannot sign in until ${self ? 'another' : 'an'} admin enables the account.${tokens.length ? ` ${several(tokens.length, 'API token')} ${tokens.length === 1 ? 'is' : 'are'} revoked for good.` : ''}${made ? ` The ${made} ${self ? 'you' : 'they'} made stop working.` : ''}${kept}`});
+    say: html`${self ? 'You are' : html`${name} is`} signed out everywhere and cannot sign in until ${self ? 'another' : 'an'} admin enables the account.${tokens.length ? ` ${several(tokens.length, 'API token')} ${tokens.length === 1 ? 'is' : 'are'} revoked for good.` : ''}${made ? ` The ${made} ${self ? 'you' : 'they'} made stop working.` : ''}${kept}`});
   if (!off && !self) actions.push({key: 'out', title: 'Sessions', about: 'Where they are signed in.', label: 'Sign out everywhere',
-    say: `Every browser where ${name} is signed in has to sign in again. Their password and API tokens keep working.`});
+    say: html`Every browser where ${name} is signed in has to sign in again. Their password and API tokens keep working.`});
   return actions;
 }
 async function applyAccess(ui, facts, action){
@@ -287,7 +287,7 @@ async function applyAccess(ui, facts, action){
     if (ui.alive() && self && action.change.role === 'viewer') go('#/settings/account');
     return toast(`Saved.${gone.length ? ` Revoked: ${gone.join(', ')}.` : ''}`, {duration: gone.length ? 8000 : 3600});
   }
-  toast(`${user.display_name} is signed out.`);
+  toast(html`<bdi>${user.display_name}</bdi> is signed out.`);
 }
 function openPerson(id){
   const known = screenRow('users', 'users', id);
@@ -362,7 +362,7 @@ const revokeToken = (key, path, id, mine) => {
 Object.assign(ACT, {
   sessionrevoke: id => {
     const session = screenRow('account', 'sessions', id);
-    if (session) askToRevoke({title: 'Revoke this session?', say: `${deviceName(session.user_agent)}${session.ip ? ` at ${session.ip}` : ''} is signed out. If you do not recognise it, change your password too.`, label: 'Revoke session', mine: true, path: `/me/sessions/${id}`, done: 'Session revoked.'});
+    if (session) askToRevoke({title: 'Revoke this session?', say: html`<bdi>${deviceName(session.user_agent)}</bdi>${session.ip ? ` at ${session.ip}` : ''} is signed out. If you do not recognise it, change your password too.`, label: 'Revoke session', mine: true, path: `/me/sessions/${id}`, done: 'Session revoked.'});
   },
   sessionothers: () => askToRevoke({title: 'Sign out all other sessions?', say: 'Every browser but this one has to sign in again. API tokens keep working.', label: 'Sign them out', mine: true, path: '/me/sessions', done: 'Your other sessions are signed out.'}),
   tokennew: openNewToken,
@@ -371,7 +371,7 @@ Object.assign(ACT, {
   invite: openInvite,
   inviterevoke: id => {
     const invite = screenRow('users', 'invites', id);
-    if (invite) askToRevoke({title: 'Revoke this invite?', say: `The link ${invite.email ? `for ${invite.email}` : 'you sent'} stops working. Whoever has it cannot make an account with it.`, label: 'Revoke invite', mine: false, path: `/invites/${id}`, done: 'Invite revoked.'});
+    if (invite) askToRevoke({title: 'Revoke this invite?', say: html`The link ${invite.email ? html`for <bdi>${invite.email}</bdi>` : 'you sent'} stops working. Whoever has it cannot make an account with it.`, label: 'Revoke invite', mine: false, path: `/invites/${id}`, done: 'Invite revoked.'});
   },
   person: openPerson,
 });

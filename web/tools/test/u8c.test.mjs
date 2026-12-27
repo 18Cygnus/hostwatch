@@ -705,3 +705,31 @@ test('FR_AUTH_10 U8c_5 a refused password is said on the page you went to', asyn
   answer(problem(401, 'invalid_credentials'));
   await until(() => /Password not changed\. That is not your current password\./.test(a.toasts()), 'said');
 });
+
+test('FR_USER_03 U8c a name cannot turn the sentence about its owner around, and no other line either', async (t) => {
+  const evil = 'Grace \u202eHopper';
+  const a = await open(t, {
+    users: [person(1, 'Ada Lovelace', { role: 'admin' }), person(2, evil)],
+    tokens: [token(1, { user_id: 'usr_2' })],
+    invites: [invite(1, { email: 'x@example.com', status: 'used', used_at: at(), used_by: { id: 'usr_2', display_name: evil } }), invite(2, { email: 'w\u202e@example.com' })],
+    sessions: [browserSession('here', { current: true }), browserSession('odd', { user_agent: '\u202eodd/1' })],
+  }, USERS);
+  const isolated = (selector, text) => assert.ok(a.all(`${selector} bdi`).some((b) => b.textContent === text), `${selector} isolates ${JSON.stringify(text)}`);
+  isolated('#us-tokens .mu', evil);
+  isolated('#us-invites', evil);
+  await pressIn(a, 'us-invites', 'w\u202e');
+  isolated('#modal-scrim [role=alert]', 'w\u202e@example.com');
+  a.app.run('closeModal({instant: true})');
+  for (const key of ['role', 'access', 'out']) {
+    await manage(a, 'Grace');
+    await a.press(`#pp-${key}`);
+    isolated('#modal-scrim [role=alert]', evil);
+    if (key !== 'out') a.app.run('closeModal({instant: true})');
+  }
+  await a.press('#pp-yes');
+  await until(() => a.$('.toast .t-msg bdi')?.textContent === evil, 'the toast');
+  await a.app.go(ACCOUNT);
+  await until(() => row(a, 'ac-sessions', 'odd'), 'sessions');
+  await pressIn(a, 'ac-sessions', 'odd');
+  isolated('#modal-scrim [role=alert]', '\u202eodd/1');
+});
