@@ -39,6 +39,12 @@ func Groups(ctx context.Context, tx *sqlitex.Tx) ([]Group, error) {
 	return out, rows.Err()
 }
 
+func OutsideGroup(ctx context.Context, tx *sqlitex.Tx, watched, subject, in string) (said string, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT printf('Closed because the rule watches only group %s, and %s is in group %s',
+		(SELECT name FROM groups WHERE id = ?1), ?2, (SELECT name FROM groups WHERE id = ?3))`, watched, subject, in).Scan(&said)
+	return said, err
+}
+
 func InsertGroup(ctx context.Context, tx *sqlitex.Tx, id, name string, now int64) error {
 	_, err := tx.ExecContext(ctx, "INSERT INTO groups (id, name, created_at) VALUES (?, ?, ?)", id, name, now)
 	return err

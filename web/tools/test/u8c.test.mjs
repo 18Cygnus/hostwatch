@@ -86,7 +86,7 @@ const manage = async (a, name) => {
 
 test('FR_UI_06 U8c_7 an admin has Account and Users, each at its own address', async (t) => {
   const a = await open(t);
-  assert.deepEqual(tabs(a), ['Account', 'Users', 'Hub', 'Backups', 'Appearance']);
+  assert.deepEqual(tabs(a), ['Account', 'Users', 'Hosts', 'Hub', 'Backups', 'Appearance']);
   assert.match(a.text('#ac-who'), /Signed in as a@example\.com, admin\./);
   await a.press('#view .set-nav [data-arg=users]');
   await until(() => a.$('#us-people .a-mrow'), 'the people');
