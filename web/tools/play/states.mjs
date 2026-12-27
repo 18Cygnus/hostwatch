@@ -391,6 +391,15 @@ export const STATES = {
     none: { label: 'No servers, no commands', ...hostsPage((hub) => { fleet(hub, []); hub.tags = []; hub.tokens = []; }), shows: /No Add host command works right now/ },
     many: { label: '30 servers', ...hostsPage((hub) => fleet(hub, many(30))), shows: /Show all 30/ },
     move: { label: 'Moving a server with checks', ...hostsPage(undefined, [['click', '#ho-servers [data-act=hostedit][data-arg=hst_db-1]']]), shows: /moves its check with it/ },
+    leaving: { label: 'Moving a server with an open alert', ...hostsPage((hub) => {
+      story(hub);
+      hub.rules.find((r) => r.id === 'rul_disk').scope = { type: 'group', id: 'grp_1' };
+    }, [['click', '#ho-servers [data-act=hostedit][data-arg=hst_db-1]'], ['wait', '#he-group'], ['do', ({ doc }) => {
+      const group = doc.getElementById('he-group');
+      group.dataset.value = 'grp_2';
+      group.dispatchEvent(new doc.defaultView.CustomEvent('change', { bubbles: true }));
+      doc.getElementById('he-leaving').scrollIntoView({ block: 'center' });
+    }]]), shows: /In Edge these rules stop watching it: Disk almost full.*Saving closes these open alerts/ },
     held: { label: 'Deleting a group in use', ...hostsPage(undefined, [['click', '[data-act=groupdel][data-arg=grp_1]']]), shows: /Production still holds/ },
     spare: { label: 'Deleting a spare group', ...hostsPage(spareGroup, [['click', '[data-act=groupdel][data-arg=grp_2]']]), shows: /Edge nights then covers nothing/ },
     revoke: { label: 'Revoking a command', ...hostsPage(undefined, [['click', '[data-act=commandrevoke]']]), shows: /Servers already added with it keep reporting/ },
