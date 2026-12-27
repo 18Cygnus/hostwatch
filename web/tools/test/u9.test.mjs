@@ -559,3 +559,12 @@ test('FR_UI_09 U9_B5 a page opened from the palette has the focus', async (t) =>
   await until(() => a.text('#view h2') === 'Maintenance', 'the other tab');
   assert.equal(a.app.document.activeElement, a.$('#view'));
 });
+
+test('FR_UI_09 U9_B4 a rule says its last state with its name', async (t) => {
+  const a = await open(t, { rules: rules() }, '#/alerts');
+  await until(() => a.$('.arow button.a-nm'), 'the rules');
+  for (const id of ['one', 'two']) {
+    const said = a.$(`#an-rul_${id}`).getAttribute('aria-describedby');
+    assert.equal(a.$(`#${said}`), a.$(`.arow[data-arg=rul_${id}] .a-last`), id);
+  }
+});

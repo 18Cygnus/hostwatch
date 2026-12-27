@@ -119,13 +119,13 @@ const AL_RANK = {firing: 0, pending: 1, muted: 2, ok: 3, off: 4};
 const MAINT_WINS = [];
 const CHANNELS = [];
 /* The name truncates before the badge, Last fired or the switch give way; the full name is in the tooltip (C6). */
-const aNameHTML = (r, st) => html`${ruleIcon(r, st)}<span><b><button class="a-nm" style="letter-spacing:inherit" id="an-${r.id}" data-arg="${r.id}" title="${r.name}" ${r.id === AL.rule ? html`aria-current="true"` : ''}>${r.name}</button>${r.badge && st !== 'off' ? html`<span class="a-badge">${r.badge}</span>` : ''}</b><span class="a-sent">${r.noChannel ? html`<span class="warn-ink">${r.noChannel}</span> · ` : ''}${sentText(r)}</span></span>`;
+const aNameHTML = (r, st) => html`${ruleIcon(r, st)}<span><b><button class="a-nm" style="letter-spacing:inherit" id="an-${r.id}" data-arg="${r.id}" title="${r.name}" aria-describedby="al-${r.id}" ${r.id === AL.rule ? html`aria-current="true"` : ''}>${r.name}</button>${r.badge && st !== 'off' ? html`<span class="a-badge">${r.badge}</span>` : ''}</b><span class="a-sent">${r.noChannel ? html`<span class="warn-ink">${r.noChannel}</span> · ` : ''}${sentText(r)}</span></span>`;
 function aRowHTML(r){
   const st = ruleState(r);
   return html`<div class="arow${st === 'off' ? ' off' : ''}" data-act="arule" data-arg="${r.id}" ${r.id === AL.rule ? html`aria-current="true"` : ''}>
     <span class="a-name">${aNameHTML(r, st)}</span>
     <span class="a-scope" title="${r.scope}">${r.scope}</span><span class="a-7c">${strip7(r, st)}</span>
-    <span class="a-last${st === 'firing' ? ' hot' : ''}">${lastText(r, st)}</span>
+    <span class="a-last${st === 'firing' ? ' hot' : ''}" id="al-${r.id}">${lastText(r, st)}</span>
     <button class="a-sw btn" data-act="atoggle" data-arg="${r.id}" role="switch" aria-checked="${r.on}" aria-label="${r.on ? 'Turn off' : 'Turn on'} ${r.name}"><i></i></button></div>`;
 }
 function routeLine(u){
