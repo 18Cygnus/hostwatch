@@ -120,14 +120,14 @@ test('FR_INC_02 U4_2 two tabs agree after each action of the other', async (t) =
   a.hub.move(first, 'ack');
   await until(() => a.buttons().join() === 'Mark resolved', 'acknowledged elsewhere');
   assert.match(a.text('.actbar .who'), /Acknowledged by Grace/);
-  assert.equal(a.badge(), '');
+  await until(() => a.badge() === '', 'the badge, which is read apart from the story');
   assert.equal(a.text('.story h1'), 'web-1 disk at 93%');
   a.hub.move(first, 'resolved');
   await until(() => a.buttons().join() === 'Reopen', 'resolved elsewhere');
   assert.match(a.text('.actbar .who'), /Resolved by Grace/);
   a.hub.move(first, 'open');
   await until(() => a.buttons().join() === 'Acknowledge,Mark resolved', 'reopened elsewhere');
-  assert.equal(a.badge(), '1');
+  await until(() => a.badge() === '1', 'the badge');
 });
 
 test('FR_INC_02 U4_2 Mark resolved and Reopen, and a refused Reopen says why', async (t) => {
