@@ -490,6 +490,8 @@ func (v checksAPI) checkSummary(r *http.Request) (any, error) {
 		return nil, err
 	}
 	since := v.clock.Now().Add(-length)
+	drawn := seriesSteps["24h"]
+	from, _ := window(v.clock.Now(), drawn.step, drawn.points, 0)
 	out := checkSummaryView{Range: name}
 	var ups, responses []float64
 	if err := v.db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) error {
@@ -518,6 +520,18 @@ func (v checksAPI) checkSummary(r *http.Request) (any, error) {
 			}
 			if counted > 0 {
 				ups = append(ups, 100*float64(passed)/float64(counted))
+			}
+			if name == "24h" {
+				avg, _, err := storemetrics.CheckLatencies(ctx, tx, c.ID, from, drawn.step, int(drawn.points))
+				if err != nil {
+					return err
+				}
+				latencies = latencies[:0]
+				for _, a := range avg {
+					if a != nil {
+						latencies = append(latencies, *a)
+					}
+				}
 			}
 			if m := median(latencies); m != nil {
 				responses = append(responses, *m)

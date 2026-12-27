@@ -104,6 +104,14 @@ func SaveCheckState(ctx context.Context, tx *sqlitex.Tx, s CheckState) error {
 	return err
 }
 
+func SkipCheckPause(ctx context.Context, w *sqlitex.Writer, checkID string, pausedAt, resumedAt int64) error {
+	return w.Do(ctx, func(tx *sqlitex.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE check_state SET state_since = state_since + ?3 - ?2 WHERE check_id = ?1 AND state_since <= ?2",
+			checkID, pausedAt, resumedAt)
+		return err
+	})
+}
+
 func ResetCheckState(ctx context.Context, w *sqlitex.Writer, checkID string, at int64) error {
 	return w.Do(ctx, func(tx *sqlitex.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE check_state SET state = 'unknown', state_since = ?2, consecutive_failures = 0,

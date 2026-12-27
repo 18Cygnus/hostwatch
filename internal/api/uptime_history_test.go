@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -109,5 +110,70 @@ func TestFR_CHECK_08_10_ARY108_ACheckNewerThanTheHubClockHasAnEmptyBar(t *testin
 		if string(got.History) != "[]" {
 			t.Error(rec)
 		}
+	}
+}
+
+func TestFR_CHECK_08_ARY108_TheDayMedianOfOneCheckIsTheSameOnTheStripAndAboveItsChart(t *testing.T) {
+	w := newCheckWorld(t)
+	lan := w.group(t, "lan").ID
+	c := w.add(t, "a", func(c *storeconfig.Check) { c.GroupID = lan })
+	w.clock.Advance(3 * day)
+	w.signIn(t)
+	now := w.clock.Now()
+	for i, cycle := range []struct {
+		ago time.Duration
+		ok  bool
+		ms  int
+	}{{20 * time.Hour, true, 100}, {20*time.Hour - time.Second, true, 300}, {19*time.Hour + 30*time.Minute, true, 1000},
+		{5 * time.Hour, true, 40}, {5*time.Hour - time.Second, false, 9000}, {time.Hour, true, 70}} {
+		w.cycle(t, c.ID, now.Add(-cycle.ago+time.Duration(i)*time.Millisecond), cycle.ok, cycle.ms, false)
+	}
+	w.rollup(t)
+	rec := w.get(t, "/api/v1/checks/{check_id}/series", "/api/v1/checks/"+c.ID+"/series?range=24h", w.viewer)
+	var drawn []float64
+	for _, v := range into[checkSeriesView](t, rec, 200).Probes[0].Avg {
+		if v != nil {
+			drawn = append(drawn, *v)
+		}
+	}
+	strip := into[checkSummaryView](t, w.get(t, "/api/v1/checks/summary", "/api/v1/checks/summary?range=24h&group_id="+lan, w.viewer), 200)
+	if above := *median(drawn); above != 135 || strip.ResponseMS == nil || *strip.ResponseMS != above {
+		t.Fatal(above, strip.ResponseMS, drawn)
+	}
+}
+
+func TestFR_CHECK_10_ARY108_TheTimeACheckWasPausedIsNotCountedInHowLongItHasBeenDown(t *testing.T) {
+	w := newCheckWorld(t)
+	w.signIn(t)
+	c := w.add(t, "a")
+	down := w.clock.Now()
+	w.cycle(t, c.ID, down, false, 0, false)
+	since := func() time.Time { return *w.check(t, c.ID).Check.StateSince }
+	pause := func(paused bool) {
+		w.send(t, "PATCH", "/api/v1/checks/{check_id}", "/api/v1/checks/"+c.ID, fmt.Sprintf(`{"paused":%t}`, paused), 200)
+	}
+	w.clock.Advance(5 * time.Minute)
+	pause(true)
+	if got := since(); !got.Equal(down) {
+		t.Fatal("while paused", got, down)
+	}
+	w.clock.Advance(3 * day)
+	w.signIn(t)
+	pause(false)
+	if got := w.clock.Now().Sub(since()); got < 5*time.Minute || got > 5*time.Minute+10*time.Second {
+		t.Fatal("down for", got)
+	}
+	held := since()
+	pause(false)
+	if got := since(); !got.Equal(held) {
+		t.Fatal("resuming a running check moves nothing", got, held)
+	}
+	pause(true)
+	w.clock.Advance(time.Minute)
+	after := w.clock.Now().Truncate(time.Second)
+	w.metrics(t, "UPDATE check_state SET state_since = ?", after.Unix())
+	pause(false)
+	if got := since(); !got.Equal(after) {
+		t.Fatal("a state entered after the pause began is not moved", got, after)
 	}
 }

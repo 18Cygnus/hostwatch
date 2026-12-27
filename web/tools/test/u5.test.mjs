@@ -852,6 +852,25 @@ test('FR_CHECK_06 U5_7 a slow check whose limit was removed does not name an emp
   assert.match(a.text('.u-kick'), /^Slow ?every/);
 });
 
+test('FR_CHECK_13 ARY108 a check another admin adds shows on the open host at once, and an unknown one is looked for once', async (t) => {
+  const a = await open(t, { hosts: [host('web-1')], hash: '#/overview/hst_web-1' });
+  const reads = () => a.hub.calls.filter((c) => c.key === 'GET /api/v1/checks' && c.search.includes('host_id=hst_web-1')).length;
+  await until(() => a.text('.detail').includes('No external uptime checks'), 'the empty list');
+  const added = check('fresh', { status: 'pending', host: { id: 'hst_web-1', name: 'web-1' }, last_checked_at: null, last_result: null });
+  a.hub.checks.push(added);
+  a.hub.push('check.updated', { check_id: added.id, status: 'pending', last_result: null });
+  await until(() => a.all('.hc-row').length === 1, 'the new check', 5000);
+  const before = reads();
+  for (let i = 0; i < 3; i++) {
+    a.hub.push('check.updated', { check_id: 'chk_elsewhere', status: 'pending', last_result: null });
+    await pause(2200);
+  }
+  assert.equal(reads(), before + 1);
+  a.hub.push('check.updated', { check_id: 'chk_other', status: 'ok', last_result: result() });
+  await pause(2200);
+  assert.equal(reads(), before + 1);
+});
+
 test('FR_UI_01 U5 the host detail says it is loading before it says there are no checks', async (t) => {
   const a = await open(t, { hosts: [host('web-1')], hash: '#/overview', setup: (hub) => { hub.routes['GET /api/v1/hosts/hst_web-1/series'] = () => new Promise(() => {}); } });
   await a.app.go('#/overview/hst_web-1');

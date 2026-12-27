@@ -10,6 +10,8 @@ function showError(error, {button, inputs = {}} = {}){
   if (button && error.retryAfter) holdControl(button, error.retryAfter, error.message);
 }
 const HOST_METRICS = 'cpu_pct,mem_used_pct,disk_used_pct,net_rx_bps,net_tx_bps';
+const MET = new Set();
+const unmet = ({check_id, last_result}) => !last_result && !HUB_CHECKS.some(c => c.id === check_id) && !MET.has(check_id) && !!MET.add(check_id);
 function pageData(){
   if (S.route === 'incidents') return incidentsData();
   if (S.route === 'alerts') return alertsData();
@@ -20,7 +22,7 @@ function pageData(){
   const id = S.host, range = S.range;
   if (!id) return {key: 'overview', everyMs: 300000, stale: name => name === 'host.created', load: get => get('/metrics/sparklines?metric=cpu_pct&range=24h&points=40')};
   return {key: `host/${id}/${range}`, keep: id, everyMs: range === '1h' ? 30000 : 60000, gapMs: 2000,
-    stale: (name, body) => name === 'check.updated' ? HUB_CHECKS.some(c => c.id === body.check_id && c.host?.id === id) && ['checks']
+    stale: (name, body) => name === 'check.updated' ? (HUB_CHECKS.some(c => c.id === body.check_id && c.host?.id === id) || unmet(body)) && ['checks']
       : name === 'host.updated' && body.host_id === id && body.status !== STORE.state.hosts.get(id)?.status,
     load: async (get, had, due) => {
       const now = Date.now() + STORE.state.offset, today = new Date(now - wallTime(now, STORE.state.settings?.timezone ?? 'UTC') % DAY).toISOString();
