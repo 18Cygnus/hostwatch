@@ -125,8 +125,11 @@ func (u *Uplink) tick(ctx context.Context) {
 }
 
 func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) bool {
-	if u.ctx.Err() != nil {
-		return false
+	u.mu.Lock()
+	over := !u.down && began < u.backAt
+	u.mu.Unlock()
+	if over || u.ctx.Err() != nil {
+		return over
 	}
 	var ips []netip.Addr
 	if ip, err := netip.ParseAddr(host); err == nil {
@@ -174,9 +177,10 @@ func (u *Uplink) Silent(address netip.Addr, due bool) (back time.Duration, wait 
 }
 
 func (u *Uplink) vouch(address netip.Addr) {
+	asked := u.Timers.Elapsed()
 	found := u.judge(false, address.String(), []netip.Addr{address})
 	if found == silent {
-		u.cut(u.Timers.Elapsed(), false)
+		u.cut(asked, false)
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -371,6 +375,9 @@ func (u *Uplink) cut(began time.Duration, byName bool) {
 		u.byName = u.byName && byName
 		return
 	}
+	if began < u.backAt {
+		return
+	}
 	u.down, u.byName, u.cutAt = true, byName, began
 	now := u.Clock.Now()
 	at := now.Add(began - u.Timers.Elapsed()).Unix()
@@ -392,6 +399,7 @@ func (u *Uplink) restore(byName bool) {
 	resumed := u.resumed
 	u.down, u.byName, u.resumed = false, false, false
 	u.backAt = u.Timers.Elapsed()
+	clear(u.tried)
 	lasted, back := u.backAt-u.cutAt, u.Clock.Now()
 	u.record("ok", "hub_online", back.Unix(), func(o *storemetrics.Outage) string {
 		if resumed && back.Sub(time.Unix(o.Seen, 0)) > unwatched {

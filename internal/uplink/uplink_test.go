@@ -303,6 +303,38 @@ func TestFR_CHECK_06_ARY110_TheOutageStartsWithTheProbeAndEndsWithAnAnswer(t *te
 	})
 }
 
+func TestFR_CHECK_06_ARY110_WhatFailedWhileTheHubWasCutOffStartsNoSecondOutage(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.up()
+		r.fails("198.51.100.1", false)
+		later()
+		probe := r.Timers.Elapsed()
+		time.Sleep(time.Second)
+		r.up()
+		r.fails("198.51.100.2", false)
+		r.wire.witnesses = append(r.wire.witnesses, Witness{"203.0.113.8", "80", false})
+		r.up("203.0.113.8:80")
+		r.tick(t.Context())
+		if r.outage().Cut != 0 {
+			t.Fatal("still cut off")
+		}
+		r.wire.asked()
+		r.up()
+		if !r.Unreached(probe, "198.51.100.1", false) || len(r.wire.asked()) != 0 {
+			t.Error("a probe from the outage is judged, or asked about")
+		}
+		r.cut(probe, false)
+		if o := r.outage(); o.Cut != 0 || o.Times != 1 {
+			t.Errorf("evidence from before the return started another outage: %+v", o)
+		}
+		r.up(beat)
+		time.Sleep(time.Second)
+		if r.fails("198.51.100.1", false) || r.outage().Times != 1 {
+			t.Error("a failure remembered from the outage was believed after it")
+		}
+	})
+}
+
 func TestFR_CHECK_06_ARY110_AHubClockThatStepsDuringTheOutageDoesNotStretchIt(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
 		r.up()
@@ -487,6 +519,7 @@ func TestFR_ALERT_05_ARY110_TheEngineIsNeverKeptWaiting(t *testing.T) {
 			t.Error("nobody asked since the return")
 		}
 		later()
+		time.Sleep(time.Second)
 		r.wire.asked()
 		again := func(after time.Duration, what string, wantWait bool, dials int) {
 			t.Helper()
