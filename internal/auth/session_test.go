@@ -557,3 +557,20 @@ func TestFR_AUTH_05_3_BusyPasswordChangesDoNotCountAsFailures(t *testing.T) {
 		t.Fatal(err, q.Remaining)
 	}
 }
+
+func TestFR_AUTH_04_K2_WrongOldPasswordsOnAccountLockOnlyTheirOwnAddress(t *testing.T) {
+	h := newHarness(t)
+	h.addUser(t, "ada@example.test", "admin", password)
+	p := h.principal(t, "ada@example.test")
+	for range pairLimit {
+		if _, _, err := h.ChangePassword(t.Context(), p, otherPw, otherPw, client); !errors.Is(err, ErrInvalidCredentials) {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := h.Login(t.Context(), "ada@example.test", password, nil, client); !errors.Is(err, ErrLocked) {
+		t.Error("the same address:", err)
+	}
+	if _, _, err := h.Login(t.Context(), "ada@example.test", password, nil, from("198.51.100.7")); err != nil {
+		t.Error("another address:", err)
+	}
+}

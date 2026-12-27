@@ -95,6 +95,12 @@ test('FR_UI_02 U2_2 six requests that lose the session send one sign-out', async
   assert.equal(seen.expired, 1);
 });
 
+test('FR_UI_02 K2_4 a save that lost its session says so in words', async (t) => {
+  const { made } = client(t, async () => problem(401, 'unauthenticated', { title: 'Unauthorized' }));
+  assert.equal((await failure(made.request('PATCH', '/me', {}))).message, 'Your session ended before this was saved.');
+  assert.equal((await failure(made.get('/hosts'))).message, 'Your session ended.');
+});
+
 test('FR_UI_02 a page that loads with a session takes its CSRF token from /me, and a new session can be lost again', async (t) => {
   let signedIn = false;
   const { made, seen } = client(t, async () => (signedIn ? new Response('{"csrf_token":"tok"}') : problem(401, 'unauthenticated')));
