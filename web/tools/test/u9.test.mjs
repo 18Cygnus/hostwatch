@@ -610,3 +610,41 @@ test('FR_UI_07 U9_B2 the words for signing out lead to Account', async (t) => {
   const a = await open(t);
   for (const query of ['sign out', 'logout', 'log out']) assert.equal((await a.found(query))[0], 'Settings: Account', query);
 });
+
+const drifting = (ms) => ({ state: 'online', last_seen_at: at(), clock_skewed: ms !== 0, clock_skew_ms: ms });
+
+async function minutesPass(t, a, seconds) {
+  const real = Date.now;
+  let jump = 0;
+  t.after(() => { Date.now = real; });
+  Date.now = () => real() + jump;
+  for (let passed = 0; passed < seconds; passed += 5) {
+    jump += 5000;
+    a.hub.streams.at(-1).write(': keepalive\n\n');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    a.app.run('STORE.tick()');
+    await new Promise((resolve) => setTimeout(resolve, 260));
+  }
+}
+const hostReads = (a) => a.hub.calls.filter((c) => c.key === 'GET /api/v1/hosts').length;
+
+test('FR_UI_05 U9_B19 the drift of a clock is read again while its page is open, once a minute', async (t) => {
+  const a = await open(t, { hosts: [host('web-1', { presence: drifting(400_000) })] }, '#/overview/hst_web-1');
+  await until(() => a.$('.ah-warn')?.textContent.includes('6 min ahead'), 'the drift');
+  a.hub.hosts = [host('web-1', { presence: drifting(3_600_000) })];
+  const before = hostReads(a);
+  await minutesPass(t, a, 75);
+  await until(() => a.$('.ah-warn').textContent.includes('1 h ahead'), 'the new drift');
+  const reads = hostReads(a) - before;
+  assert.ok(reads >= 1 && reads <= 2, `${reads} reads in 75 s`);
+});
+
+test('FR_UI_05 U9_B19 a clock that is right and a page without a host read nothing more', async (t) => {
+  for (const [presence, hash] of [[drifting(0), '#/overview/hst_web-1'], [drifting(400_000), '#/overview']]) {
+    const a = await open(t, { hosts: [host('web-1', { presence })] }, hash);
+    await until(() => a.$('.detail h1, tr.row'), hash);
+    const before = hostReads(a);
+    await minutesPass(t, a, 75);
+    assert.equal(hostReads(a), before, hash);
+  }
+});
