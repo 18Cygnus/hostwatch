@@ -106,6 +106,10 @@ test('FR_UI_02 U8c_7 a viewer has Account only, can end a session and make a rea
   assert.deepEqual(['users', 'invites', 'admin/api-tokens'].flatMap((path) => calls(a.hub, `GET /api/v1/${path}`)), []);
   assert.ok(row(a, 'ac-sessions', 'iPhone').querySelector('button'), 'the viewer keeps its own actions');
   assert.ok(row(a, 'ac-tokens', 'script 1').querySelector('button'));
+  await pressIn(a, 'ac-tokens', 'script 1');
+  assert.match(a.modal(), /Revoke “script 1”/);
+  assert.doesNotMatch(a.modal(), /You are a viewer now/);
+  await a.press('#pp-no');
   await a.press('#ac-tokens [data-act=tokennew]');
   assert.equal(a.$('#tk-scope'), null);
   assert.match(a.modal(), /A viewer’s token can only read/);
@@ -180,7 +184,7 @@ test('FR_AUTH_07 U8c_1 a token whose sheet was closed before the answer is revok
 test('FR_AUTH_07 U8c_1 tokens say their scope, use and expiry, revoked ones are gone, and revoking says what stops first', async (t) => {
   const a = await open(t, { tokens: [
     token(1, { scope: 'write', effective_scope: 'read', last_used_at: at(-2 * DAY) }),
-    token(2, { expires_at: at(-DAY) }),
+    token(2, { created_at: at(-2 * DAY), expires_at: at(-DAY) }),
     token(3, { revoked_at: at() }),
   ] });
   assert.deepEqual(names(a, 'ac-tokens'), ['script 1', 'script 2']);
@@ -313,6 +317,14 @@ test('FR_USER_03 U8c people have a role, a state and a last sign-in', async (t) 
   assert.match(rowText(a, 'us-people', 'Ada'), /a@example\.com.*Admin · signed in today at/);
   assert.match(rowText(a, 'us-people', 'Alan'), /Viewer · never signed in/);
   assert.match(rowText(a, 'us-people', 'Barbara'), /Viewer · Disabled/);
+});
+
+test('FR_USER_03 U8c everyone is listed when the hub answers in pages', async (t) => {
+  let asked = 0;
+  const a = await open(t, { setup: (hub) => {
+    hub.routes['GET /api/v1/users'] = () => json(asked++ % 2 ? { items: [person(4, 'Barbara Liskov')], next_cursor: null } : { items: [person(1, 'Ada Lovelace', { role: 'admin' })], next_cursor: 'two' });
+  } }, USERS);
+  assert.deepEqual(names(a, 'us-people'), ['Ada Lovelace (you)', 'Barbara Liskov']);
 });
 
 test('FR_USER_03 U8c demoting an admin names what is revoked before it is done, then says what was', async (t) => {
@@ -648,6 +660,24 @@ test('FR_UI_06 U8c drafts kept across a reload are only for the person who typed
   assert.equal(same.app.run('Object.keys(BK.draft).join()'), '');
 });
 
+test('FR_UI_06 U8c a password on the screen is not kept when the hub is upgraded, and what another admin saved meanwhile is still said', async (t) => {
+  const reloads = reloadsSeen(t);
+  const a = await open(t, { setup: withSettings });
+  a.type('#ac-name', 'Draft Name');
+  a.type('#ac-current', 'correct horse battery');
+  a.type('#ac-new', 'another long passphrase');
+  upgrade(a);
+  await until(() => reloads() > 0, 'the reload');
+  assert.match(JSON.stringify(kept(a)), /Draft Name/);
+  assert.doesNotMatch(JSON.stringify(kept(a)), /horse|passphrase/);
+
+  const stored = { 'hw-drafts': JSON.stringify({ user: 'usr_1', name: null, hub: [{ max_hosts: '300' }, { max_hosts: 200 }], backups: [{}, {}] }) };
+  const b = await open(t, { setup: (hub) => { withSettings(hub); hub.settings.max_hosts = 500; }, stored });
+  await b.app.go('#/settings/hub');
+  await until(() => b.$('#hub-max_hosts')?.value === '300', 'the draft');
+  assert.match(b.text('#hub-advanced'), /Changed meanwhile to 500/);
+});
+
 test('FR_UI_01 U8c somebody else signing in reloads at once, keeping nothing and asking nothing', async (t) => {
   const reloads = reloadsSeen(t);
   const a = await open(t);
@@ -845,4 +875,16 @@ test('FR_USER_03 U8c_4 disabling yourself says why on the sign-in page even when
   a.hub.signedIn = false;
   a.app.run('STORE.signedOut()');
   await until(() => /Your session ended/.test(a.text('#gate')), 'the usual words again');
+});
+
+test('FR_USER_03 U8c_4 a refused try to disable yourself does not colour how a later session ends', async (t) => {
+  const a = await open(t, {}, USERS);
+  a.hub.routes['PATCH /api/v1/users/usr_1'] = () => problem(409, 'last_admin', { detail: 'There has to be one admin.' });
+  await manage(a, 'Ada');
+  await a.press('#pp-access');
+  await a.press('#pp-yes');
+  await until(() => /one admin/.test(a.toasts()), 'the refusal');
+  a.hub.signedIn = false;
+  a.app.run('STORE.signedOut()');
+  await until(() => /Your session ended/.test(a.text('#gate')), 'the usual words');
 });
