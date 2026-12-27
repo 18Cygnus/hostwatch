@@ -212,6 +212,30 @@ for (const [width, scheme] of [[390, 'light'], [390, 'dark'], [768, 'light'], [1
   });
 }
 
+for (const width of [300, 360]) {
+  test(`FR_INC_05 ARY103_1 what holds now wraps as one piece after names of any length at ${width} px`, async ({ page }) => {
+    await signIn(page);
+    const real = (await incidents('?limit=1'))[0] as any;
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const items = Array.from({ length: 50 }, (_, n) => ({
+      ...real, id: `inc_${String(n).padStart(26, '0')}`, status: 'open', title: `${host.slice(0, n + 14)} stopped reporting`, resolved_at: null, resolve_reason: null,
+      host: { id: 'hst_gone', name: host }, check: null, current_at: ago(400.97),
+      ...n % 2 ? { rule: { ...real.rule, kind: 'host_offline' }, current_value: null } : { rule: { ...real.rule, kind: 'metric_threshold' }, metric_key: 'cpu', mount: null, threshold: 90, current_value: 99.9999, observed_value: 100 },
+    }));
+    await page.route('**/api/v1/incidents?*', (route) => route.fulfill({ json: { items, next_cursor: null } }));
+    await page.route('**/api/v1/incidents/inc_0*', (route) => route.fulfill({ json: { incident: items[0], runbook: '', runbook_steps: [], checked_steps: [], timeline: [], timeline_truncated: false, suppressed: [], chart: null } }));
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/#/incidents');
+    await expect(page.locator('.inbox .inc .inc-now')).toHaveCount(50);
+    const wrong = await page.locator('.inbox .inc .ttl').evaluateAll((titles) => titles.flatMap((title) => {
+      const now = title.querySelector('.inc-now')!;
+      const whole = now.getClientRects().length === 1 && now.getBoundingClientRect().height < 1.5 * parseFloat(getComputedStyle(title).lineHeight);
+      return whole && title.scrollWidth <= title.clientWidth + 1 ? [] : [`${title.textContent} ${now.getClientRects().length} ${title.scrollWidth}>${title.clientWidth}`];
+    }));
+    expect(wrong).toEqual([]);
+  });
+}
+
 test('FR_UI_02 U4_8 the keyboard alone reads, moves between incidents, ticks a step and acknowledges', async ({ page }) => {
   const seen = errors(page);
   await signIn(page);

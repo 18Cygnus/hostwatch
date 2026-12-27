@@ -25,7 +25,7 @@ async function words(t) {
     return box.textContent;
   };
   const sentence = (i, host, result) => plain(call('incidentSentence', i, host, result, NOW));
-  const row = (i, host, result) => call('incidentNow', i, host, result, NOW)?.join('') ?? '';
+  const row = (i, host, result) => plain(app.run(`suffixHTML(incidentNow(${JSON.stringify(i)}, ${JSON.stringify(host)}, ${JSON.stringify(result)}, ${NOW}))`)).replace(/^ /, '');
   return { app, call, sentence, row, plain };
 }
 
@@ -90,29 +90,29 @@ test('FR_INC_05 ARY97_6 CPU, memory, forecast, silence, check and certificate ea
   const fill = disk({ rule: { kind: 'disk_forecast' }, threshold: null, observed_value: 82, clear_threshold: undefined, clear_for_seconds: undefined });
   const filling = online({ disks: [{ mount: '/', used_pct: 85, full_in_seconds: 3 * 3600 }] });
   assert.equal(sentence(fill, filling), 'Now 85% used, full in ~3 hours at this rate. It was 82% when this opened, and it clears once the disk is no longer filling up.');
-  assert.equal(row(fill, filling), '· now 85% used');
+  assert.equal(row(fill, filling), ', now 85% used');
 
   const silent = incident('2', { rule: { kind: 'host_offline' }, host: { id: 'hst_tuf', name: 'tuf' }, metric_key: 'heartbeat', threshold: null, observed_value: null, current_at: ago(130), clear_count: 2 });
   const gone = { presence: { state: 'offline', last_seen_at: ago(130) }, latest: null };
   assert.equal(sentence(silent, gone), 'Silent for 2 h 10 min: last heard at 18:35. It clears after 2 reports.');
-  assert.equal(row(silent, gone), '· silent for 2 h 10 min');
+  assert.equal(row(silent, gone), ', silent for 2 h 10 min');
   assert.match(sentence(silent, offline), /^Silent for 50 min: last heard at 19:55\./);
   assert.equal(sentence(silent, online()), 'tuf is reporting again. It clears after 2 reports.');
-  assert.equal(row(silent, online()), '· reporting again');
+  assert.equal(row(silent, online()), ', reporting again');
 
   const check = incident('3', { rule: { kind: 'check_failing' }, host: null, check: { id: 'chk_web', name: 'web' }, metric_key: 'check_latency_ms', threshold: null, observed_value: null,
     lede: 'https://example.test: no answer in time, 2 checks in a row.', current_at: ago(1), clear_count: 2 });
   assert.equal(sentence(check), 'Still failing at 20:44. It clears after 2 checks in a row pass. When this opened, https://example.test: no answer in time, 2 checks in a row.');
-  assert.equal(row(check), '· still failing');
+  assert.equal(row(check), ', still failing');
   const passed = { ts: ago(0), ok: true, latency_ms: 230 };
   assert.equal(sentence(check, undefined, passed), 'The last check passed in 230 ms. It clears after 2 checks in a row pass. When this opened, https://example.test: no answer in time, 2 checks in a row.');
-  assert.equal(row(check, undefined, passed), '· passing again');
-  assert.equal(row({ ...check, current_value: 90, current_at: ago(0) }, undefined, { ts: ago(3), ok: false, latency_ms: null }), '· passing again');
+  assert.equal(row(check, undefined, passed), ', passing again');
+  assert.equal(row({ ...check, current_value: 90, current_at: ago(0) }, undefined, { ts: ago(3), ok: false, latency_ms: null }), ', passing again');
 
   const cert = incident('4', { rule: { kind: 'cert_expiry' }, host: null, check: { id: 'chk_web', name: 'web' }, metric_key: 'tls_days_left', threshold: 14, observed_value: 13, current_value: 5, current_at: ago(1), clear_threshold: 14 });
   assert.equal(sentence(cert), '5 days left on the certificate. It had 13 days left when this opened, and it clears once more than 14 days are left.');
-  assert.equal(row(cert), '· 5 days left');
-  assert.equal(row(cert, undefined, { ts: ago(0), ok: true, tls_days_left: 90 }), '· 90 days left');
+  assert.equal(row(cert), ', 5 days left');
+  assert.equal(row(cert, undefined, { ts: ago(0), ok: true, tls_days_left: 90 }), ', 90 days left');
   assert.match(sentence({ ...cert, current_value: -2 }), /^The certificate has expired\./);
   assert.match(sentence(cert, undefined, { ts: ago(0), ok: false, tls_days_left: null }), /^5 days left on the certificate\./);
 
@@ -184,7 +184,7 @@ test('FR_INC_05 ARY97_4 the story, the chart and the list say the state of now',
   assert.ok(a.$('.inc-chart rect'), 'the time since it opened is shaded');
   const bottom = Number(a.$('.inc-chart path[data-m=inc-line]').getAttribute('d').split(',').at(-1));
   assert.equal(bottom, 75, '85 is in the middle of an axis from 70 to 100');
-  assert.deepEqual(a.titles(), ['tuf disk / at 90.1% when it opened, now 85%', 'web is failing · still failing']);
+  assert.deepEqual(a.titles(), ['tuf disk / at 90.1% when it opened, now 85%', 'web is failing, still failing']);
 });
 
 test('FR_INC_05 ARY97_5 new readings change the numbers in place, without a request', async (t) => {
@@ -200,7 +200,7 @@ test('FR_INC_05 ARY97_5 new readings change the numbers in place, without a requ
   assert.equal(a.$('.story .inc-live'), story, 'the page was not built again');
   assert.equal(a.$('.inbox .inc'), row);
   a.hub.push('check.updated', { check_id: 'chk_web', status: 'ok', last_result: { ts: new Date().toISOString(), probe: 'hub', ok: true, latency_ms: 230 } });
-  await until(() => a.titles()[1] === 'web is failing · passing again', 'the new result of the check');
+  await until(() => a.titles()[1] === 'web is failing, passing again', 'the new result of the check');
   await new Promise((resolve) => setTimeout(resolve, 600));
   assert.deepEqual(a.hub.calls.slice(asked).filter((c) => /incidents/.test(c.key)), []);
 });
@@ -239,7 +239,7 @@ test('FR_INC_05 ARY97_1 the edges: offline with a fresh reading, a value on the 
   assert.match(sentence(disk({ current_value: 90 }), online()), /^Now 90% used\./);
   const cert = incident('4', { rule: { kind: 'cert_expiry' }, host: null, check: { id: 'chk_web', name: 'web' }, metric_key: 'tls_days_left', threshold: 14, observed_value: -1, current_value: -2, current_at: ago(1), clear_threshold: 14 });
   assert.equal(sentence(cert), 'The certificate has expired. It had expired when this opened, and it clears once more than 14 days are left.');
-  assert.equal(row(cert), '· expired');
+  assert.equal(row(cert), ', expired');
 });
 
 test('FR_INC_05 ARY97_3 a chart of more than a day names the days', async (t) => {
@@ -387,4 +387,18 @@ test('FR_INC_05 ARY97_5 what the stream said about a check does not follow to th
   await until(() => a.app.run('STORE.state.results.size') === 1, 'the result');
   a.app.run('STORE.signedOut()');
   await until(() => a.app.run('STORE.state.results.size') === 0, 'forgotten');
+});
+
+test('FR_INC_05 ARY103_1 a comma joins the title and what holds now, and the detail is one piece after it', async (t) => {
+  const { app, call } = await words(t);
+  const said = (i, host, title) => {
+    const box = app.document.createElement('div');
+    box.innerHTML = `<div class="ttl">${title}${app.run(`suffixHTML(incidentNow(${JSON.stringify(i)}, ${JSON.stringify(host)}, undefined, ${NOW}))`)}</div>`;
+    return [box.textContent, box.querySelector('.inc-now').textContent];
+  };
+  const silent = incident('2', { rule: { kind: 'host_offline' }, metric_key: 'heartbeat', current_at: ago(5) });
+  assert.deepEqual(said(silent, offline, 'edge-sg-02 stopped reporting'), ['edge-sg-02 stopped reporting, silent for 5 min', 'silent for 5 min']);
+  assert.deepEqual(said(disk({ current_value: 91, mount: undefined, metric_key: 'cpu' }), undefined, 'worker-queue CPU at 91%'), ['worker-queue CPU at 91% when it opened, now 91%', 'when it opened, now 91%']);
+  const cert = incident('4', { rule: { kind: 'cert_expiry' }, host: null, check: { id: 'chk_web', name: 'web' }, metric_key: 'tls_days_left', current_value: 9, current_at: ago(1) });
+  assert.deepEqual(said(cert, undefined, 'Public website certificate expires 5 Jan'), ['Public website certificate expires 5 Jan, 9 days left', '9 days left']);
 });

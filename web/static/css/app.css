@@ -987,6 +987,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .inc-chart .mark.start>span{left:-6px;transform:none}
 .inc-chart .mark.end>span{left:6px;transform:translateX(-100%)}
 .inc-chart .mark.under>span{bottom:auto;top:8px}
+.inc-now{display:inline-block}
 .inc-now .num{display:inline-block;min-width:4ch;font-variant-numeric:tabular-nums}
 .cols{display:grid;grid-template-columns:1.1fr 1fr;gap:36px;margin-top:26px}
 .block h3{margin-bottom:8px}

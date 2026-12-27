@@ -110,11 +110,11 @@ function incidentNow(i, host, result, now){
       if (read.value == null) return null;
       const said = noNews(i, host, read, now) ? 'last read' : 'now';
       const value = `${readText(i, read.value)}${i.rule.kind === 'disk_forecast' ? ' used' : ''}`;
-      return i.rule.kind === 'disk_forecast' ? [`· ${said} `, value] : [`when it opened, ${said} `, value];
+      return i.rule.kind === 'disk_forecast' ? [',', `${said} `, value] : ['', `when it opened, ${said} `, value];
     }
-    case 'host_offline': return heardNow(i, host) ? ['· ', 'reporting again'] : read.at == null ? null : ['· silent for ', lasted(now - read.at)];
-    case 'check_failing': return read.at == null ? null : ['· ', read.value == null ? 'still failing' : 'passing again'];
-    case 'cert_expiry': return read.value == null ? null : ['· ', read.value < 0 ? 'expired' : `${counted(read.value, 'day')} left`];
+    case 'host_offline': return heardNow(i, host) ? [',', '', 'reporting again'] : read.at == null ? null : [',', 'silent for ', lasted(now - read.at)];
+    case 'check_failing': return read.at == null ? null : [',', '', read.value == null ? 'still failing' : 'passing again'];
+    case 'cert_expiry': return read.value == null ? null : [',', '', read.value < 0 ? 'expired' : `${counted(read.value, 'day')} left`];
   }
   return null;
 }
@@ -132,7 +132,7 @@ function incidentShort(i, host, result, now){
   return i.rule.kind === 'check_failing' && read.value != null ? `${i.check.name} passing again` : null;
 }
 
-const suffixHTML = said => said ? html` <span class="inc-now">${said[0]}<span class="num">${said[1]}</span></span>` : '';
+const suffixHTML = said => said ? html`${said[0]} <span class="inc-now">${said[1]}<span class="num">${said[2]}</span></span>` : '';
 const nowSuffixHTML = i => i.said === undefined ? '' : html`<span data-inc-now="${i.id}">${suffixHTML(i.said)}</span>`;
 const shortHTML = i => html`<span data-inc-short="${i.id}">${i.short ? `${i.short}, ${i.status === 'ack' ? 'acknowledged' : 'alert still open'}` : i.title}</span>`;
 function hostAlertHTML(h){
