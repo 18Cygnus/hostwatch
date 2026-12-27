@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
 
+	"github.com/18cygnus/hostwatch/internal/backup"
 	"github.com/18cygnus/hostwatch/internal/httpx"
 	"github.com/18cygnus/hostwatch/internal/ids"
 	"github.com/18cygnus/hostwatch/internal/secrets"
@@ -264,5 +266,30 @@ func TestFR_HUB_07_TheStreamAnswerMatchesTheContract(t *testing.T) {
 	})
 	if err != nil || item.Get.Responses.Status(200).Value.Content[stream.res.Header.Get("Content-Type")] == nil || stream.res.Header.Get("Cache-Control") != "no-store" {
 		t.Fatal(stream.res.StatusCode, stream.res.Header, err)
+	}
+}
+
+func TestFR_BACKUP_06_AC_API_14_AFolderThatDoesNotAnswerIsA503OfTheContract(t *testing.T) {
+	w := newWorld(t, hubURL)
+	admin, _ := w.people(t)
+	from := w.answering(func(out http.ResponseWriter, in *http.Request) {
+		var hung refusal
+		if !errors.As(unopened(out, backup.ErrHung), &hung) {
+			t.Error("a folder that hangs is not a refusal")
+		}
+		httpx.WriteProblem(out, in, httpx.Problem(hung))
+	})
+	for _, o := range operations(t) {
+		if o.id == "downloadBackup" || o.id == "verifyBackup" {
+			isProblem(t, o.id, from.call(t, o.path, request{method: o.method, url: o.url(), as: admin}), 503, "unavailable")
+		}
+	}
+}
+
+func TestAC_API_14_NoOperationPromisesA422ItNeverAnswers(t *testing.T) {
+	for _, o := range operations(t) {
+		if (o.id == "getRecoveryKey" || o.id == "previewInvite") && o.responses.Status(422) != nil {
+			t.Errorf("%s answers a bad body with 400 and declares 422", o.id)
+		}
 	}
 }

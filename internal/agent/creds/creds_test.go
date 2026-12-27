@@ -124,7 +124,8 @@ func TestFR_AGENT_03_BrokenFilesAreRefused(t *testing.T) {
 		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Read(p); err == nil || errors.Is(err, fs.ErrNotExist) || strings.Contains(err.Error(), "hwa_x") {
+		if _, err := Read(p); err == nil || errors.Is(err, fs.ErrNotExist) || strings.Contains(err.Error(), "hwa_x") ||
+			!strings.Contains(err.Error(), "run hw agent enroll --hub URL --token TOKEN --force") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

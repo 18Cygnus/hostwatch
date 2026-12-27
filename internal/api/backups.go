@@ -171,11 +171,12 @@ func (v backupsAPI) run(w http.ResponseWriter, r *http.Request) error {
 	return respond(w, http.StatusAccepted, v.view(run))
 }
 
-func unopened(err error) error {
+func unopened(w http.ResponseWriter, err error) error {
 	switch {
 	case errors.Is(err, backup.ErrNotLocal):
 		return refusal{Status: http.StatusNotFound, Code: "backup_not_local", Detail: "There is no local archive of this backup."}
 	case errors.Is(err, backup.ErrHung):
+		w.Header().Set("Retry-After", "5")
 		return refusal{Status: http.StatusServiceUnavailable, Code: "unavailable", Detail: "The backup folder does not answer. Is its disk or network share connected?"}
 	}
 	return err
@@ -188,7 +189,7 @@ func (v backupsAPI) download(w http.ResponseWriter, r *http.Request) error {
 	}
 	archive, err := v.backups.Open(run)
 	if err != nil {
-		return unopened(err)
+		return unopened(w, err)
 	}
 	defer archive.Close()
 	quota := v.downloads.Take(principalOf(r).ID())
@@ -237,7 +238,7 @@ func (v backupsAPI) verify(w http.ResponseWriter, r *http.Request) error {
 	httpx.NoWriteDeadline(w)
 	result, err := v.backups.Verify(r.Context(), run)
 	if err != nil {
-		return unopened(err)
+		return unopened(w, err)
 	}
 	if err := v.write(r.Context(), func(tx *sqlitex.Tx, now time.Time) error {
 		outcome := "error"
