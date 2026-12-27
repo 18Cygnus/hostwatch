@@ -12,11 +12,11 @@ func (s *Service) Changes() uint64 { return s.db.Writer.Commits() }
 
 func (s *Service) Guard(ctx context.Context, p Principal, operation string, adminOnly bool, c Client) context.Context {
 	return s.db.Writer.GuardFirstCommit(ctx, func(ctx context.Context, tx *sqlitex.Tx) error {
-		user, err := s.current(ctx, tx, p)
+		role, err := s.current(ctx, tx, p)
 		switch {
 		case errors.Is(err, ErrNotFound):
 			return ErrUnauthenticated
-		case err == nil && adminOnly && user.Role != "admin":
+		case err == nil && adminOnly && role != "admin":
 			return ErrForbidden
 		}
 		return err
@@ -32,25 +32,24 @@ func (s *Service) Guard(ctx context.Context, p Principal, operation string, admi
 
 func (s *Service) Valid(ctx context.Context, p Principal) (valid bool, err error) {
 	err = s.db.Reader.Do(ctx, func(tx *sqlitex.Tx) error {
-		user, err := s.current(ctx, tx, p)
+		role, err := s.current(ctx, tx, p)
 		if errors.Is(err, ErrNotFound) {
 			return nil
 		}
-		valid = err == nil && user.Role == p.User.Role
+		valid = err == nil && role == p.User.Role
 		return err
 	})
 	return valid, err
 }
 
-func (s *Service) current(ctx context.Context, tx *sqlitex.Tx, p Principal) (storeconfig.User, error) {
+func (s *Service) current(ctx context.Context, tx *sqlitex.Tx, p Principal) (role string, err error) {
 	now := s.clock.Now()
 	if p.Token == nil {
-		_, user, err := storeconfig.LiveSession(ctx, tx, p.Session.TokenHash, now)
-		return user, err
+		return storeconfig.LiveRole(ctx, tx, p.Session.TokenHash, now)
 	}
 	token, user, err := storeconfig.TokenByHash(ctx, tx, p.Token.Hash)
 	if err == nil && !works(token, user, now) {
 		err = ErrNotFound
 	}
-	return user, err
+	return user.Role, err
 }
