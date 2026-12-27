@@ -35,7 +35,7 @@ function coverList(){
   const split = document.querySelector('.usplit'), pane = split?.querySelector('.udet'), list = split?.querySelector('.ulist');
   const over = !!pane && split.hasAttribute('data-open') && getComputedStyle(pane).position === 'absolute';
   if (list) list.inert = over && split.clientWidth <= 440;
-  if (over && !covering && lastInput === 'key' && (document.activeElement === document.body || list.contains(document.activeElement))) pane.querySelector('.u-close')?.focus({preventScroll: true});
+  if (over && !covering && (list.inert || lastInput === 'key') && (document.activeElement === document.body || list.contains(document.activeElement))) pane.querySelector('.u-close')?.focus({preventScroll: true});
   covering = over;
 }
 addEventListener('resize', () => coverList());

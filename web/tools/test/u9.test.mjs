@@ -667,6 +667,8 @@ test('FR_UI_09 U9_B4 a panel over the rules takes the focus, and the list under 
   assert.equal(a.$('.usplit[data-open]'), null);
   assert.equal(a.$('.ulist').inert, false);
   assert.equal(a.app.document.activeElement, a.$('#an-rul_two'), 'focus returns to the name that opened it');
+  a.point(a.$('#an-rul_one'));
+  await until(() => a.app.document.activeElement === a.$('.udet .u-close'), 'a tap on a phone also goes into the panel');
 });
 
 test('FR_UI_09 U9_B4 a panel beside the rest of the list leaves it in reach, and a click moves no focus', async (t) => {
