@@ -474,7 +474,10 @@ func (s *law) move() {
 				if err != nil {
 					return err
 				}
-				return storeconfig.ReopenIncident(s.ctx, tx, i, s.clock.Now())
+				if err := storeconfig.ReopenIncident(s.ctx, tx, i, s.clock.Now()); err != nil {
+					return err
+				}
+				return alert.Hold(s.ctx, tx, s.clock.Now(), id)
 			}); err != nil {
 				s.t.Fatal(err)
 			}
