@@ -340,12 +340,12 @@ test('FR_UI_01 Z3 a view shown before has its last data at once and reads it aga
 test('FR_UI_01 Z3 a view keeps the current lists and brings back only what belongs to its subject', async (t) => {
   const a = await screens(t);
   const more = { keep: 'alerts', own: ['history'] };
-  a.answers.set('a', { rules: 1, history: 'A' }).set('b', { rules: 2, history: 'B' });
+  a.answers.set('a', { rules: 1, history: { id: 'A' } }).set('b', { rules: 2, history: { id: 'B' } });
   await a.show('a', more);
   await a.show('b', more);
   a.answers.set('a', new Promise(() => {}));
   a.store.show(a.view('a', more));
-  assert.deepEqual(a.data(), { rules: 2, history: 'A' });
+  assert.deepEqual(a.data(), { rules: 2, history: { id: 'A' } });
   await new Promise((resolve) => setTimeout(resolve, 250));
   assert.deepEqual(a.seen.due.at(-1), ['history']);
 });
@@ -632,6 +632,25 @@ test('FR_INC_07 ARY105 a read given up for another row does not show its list an
   const shown = a.titles();
   a.app.run('paintStore(); render()');
   assert.deepEqual(a.titles(), shown);
+});
+
+const never = () => new Promise(() => {});
+
+test('FR_UI_01 ARY105 a link to another check shows the newest list of checks that was on screen', async (t) => {
+  const { app, hub } = await open(t, {}, { prepare: (made) => { made.checks = [check('one'), check('two')]; } });
+  const named = () => ['one', 'two', 'three'].filter((name) => app.$(`#view [data-arg=chk_${name}]`));
+  await app.go('#/uptime/chk_one');
+  await until(() => app.run("HUB_UPTIME?.detail?.id === 'chk_one'"), 'the first check');
+  await app.go('#/uptime/chk_two');
+  await until(() => app.run("HUB_UPTIME.detail?.id === 'chk_two'"), 'the second check');
+  hub.checks.push(check('three'));
+  hub.push('check.updated', { check_id: 'chk_two', status: 'ok', last_result: hub.checks[1].last_result });
+  await until(() => named().includes('three'), 'the third check', 4000);
+  await app.go('#/overview');
+  hub.routes['GET /api/v1/checks'] = never;
+  await app.go('#/uptime/chk_one');
+  await flush();
+  assert.deepEqual([named(), app.run('HUB_UPTIME.detail.id')], [['one', 'two', 'three'], 'chk_one']);
 });
 
 test('FR_UI_03 C6 only the last twenty views are kept', async (t) => {

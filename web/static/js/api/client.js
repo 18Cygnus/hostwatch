@@ -11,6 +11,8 @@ class ApiError extends Error {
     this.fields = fields;
     this.retryAfter = retryAfter;
     this.incidentId = incidentId;
+    /** @type {any} */
+    this.read = undefined;
   }
   
   get unreachable() { return this.status === 0 || this.code === 'bad_response' && this.status >= 502; }

@@ -37,7 +37,7 @@ let hostHistory = h => {
   const value = v => fin(v) ? `${+v.toFixed(1)}%` : '—';
   const tips = s.buckets.map((at, i) => [fin(cpu[i]) || fin(mem[i]) ? `CPU ${value(cpu[i])} · Memory ${value(mem[i])}` : 'No data', s.range === '7d' ? `${dayOf(wall(at))} ${hm(wall(at))}` : hm(wall(at))]);
   const since = s.no_data_since ? Date.parse(s.no_data_since) : null, points = cpu.filter(fin).length;
-  const mount = diskMount(h), disk = loaded(h).mount === mount ? avg('disk_used_pct') : [], first = disk.findIndex(fin);
+  const mount = diskMount(h), disk = s.mount === mount ? avg('disk_used_pct') : [], first = disk.findIndex(fin);
   const stamp = i => s.range === '7d' ? `${dayOf(wall(s.buckets[i]))} ${hm(wall(s.buckets[i]))}` : hm(wall(s.buckets[i]));
   const diskSince = !mount || !disk.length ? '' : first < 0 ? 'No history yet' : first > s.buckets.length * .02 ? `History since ${stamp(first)}` : '';
   const note = STORE.state.screen.error && STORE.state.connection !== 'offline' ? 'Not up to date. Trying again.' : points > 1 ? '' : !h.noData && h.createdAt > Date.parse(s.from) ? `Collecting data since ${hm(wallTime(h.createdAt, zone))}.` : points ? '' : 'No data in this range.';
