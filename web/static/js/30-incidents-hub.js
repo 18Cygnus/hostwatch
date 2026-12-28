@@ -43,7 +43,7 @@ function incidentsData(){
       const list = base === 'open||' && want <= 200 && STORE.state.incidents ? {base, want, shared: true}
         : had?.list.base === base && had.list.want === want && !fresh('list') ? had.list : await readList(get, base, want);
       const pick = id ?? listOf(list).items[0]?.id;
-      const detail = !pick ? null : had?.detail?.id === pick && !fresh('detail') ? had.detail : await readDetail(get, pick).catch(error => { throw Object.assign(error, {read: {list, detail: had?.detail}}); });
+      const detail = !pick ? null : had?.detail?.id === pick && !fresh('detail') ? had.detail : await readDetail(get, pick).catch(error => { throw Object.assign(error, {read: {list, detail: HUB_INC?.detail}}); });
       return {list, detail};
     }};
 }

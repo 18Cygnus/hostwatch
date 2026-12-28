@@ -657,6 +657,19 @@ test('FR_INC_07 ARY105 a story that cannot be read does not hold back the newest
   assert.deepEqual(a.titles(), ['first ack']);
 });
 
+test('FR_INC_07 ARY105 a story on screen stays when a write forgot what was kept and it cannot be read again', async (t) => {
+  const a = await inbox(t, two());
+  a.tab('ack');
+  await a.shows('first ack');
+  await a.app.go('#/overview');
+  await a.app.run("STORE.request('POST', '/silences', {host_id: 'hst_web-1', duration: '1h'})");
+  await sleep(300);
+  a.hub.routes['GET /api/v1/incidents/inc_a'] = () => new Response('<html>504</html>', { status: 504 });
+  await a.app.go('#/incidents');
+  await until(() => /Not up to date.*HTTP 504/.test(a.app.view()), 'the refusal', 4000);
+  assert.deepEqual([a.titles(), a.$('.story h1')?.textContent], [['first ack', 'second ack'], 'first ack']);
+});
+
 test('FR_UI_01 ARY105 a link to another check shows the newest list of checks that was on screen', async (t) => {
   const { app, hub } = await open(t, {}, { prepare: (made) => { made.checks = [check('one'), check('two')]; } });
   const named = () => ['one', 'two', 'three'].filter((name) => app.$(`#view [data-arg=chk_${name}]`));
