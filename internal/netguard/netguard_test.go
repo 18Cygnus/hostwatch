@@ -24,6 +24,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -972,6 +973,23 @@ func tlsServer(t *testing.T, cert tls.Certificate, h http.HandlerFunc) *httptest
 	return s
 }
 
+func refusing(t *testing.T) string {
+	t.Helper()
+	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { syscall.Close(fd) })
+	if err := syscall.Bind(fd, &syscall.SockaddrInet4{Addr: netip.MustParseAddr(publicHost).As4()}); err != nil {
+		t.Fatal(err)
+	}
+	bound, err := syscall.Getsockname(fd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return net.JoinHostPort(publicHost, strconv.Itoa(bound.(*syscall.SockaddrInet4).Port))
+}
+
 func TestFR_CHECK_12_RequestsSpeakHTTP11ToAServerThatOffersMore(t *testing.T) {
 	s := unstarted(t, publicHost+":0", func(http.ResponseWriter, *http.Request) {})
 	s.EnableHTTP2 = true
@@ -983,11 +1001,7 @@ func TestFR_CHECK_12_RequestsSpeakHTTP11ToAServerThatOffersMore(t *testing.T) {
 }
 
 func TestAC_SEC_22_EveryFailureIsAFixedCodeWithoutTheURL(t *testing.T) {
-	closed, err := net.Listen("tcp", publicHost+":0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	closed.Close()
+	refused := refusing(t)
 	expired := tlsServer(t, certificate(t, -time.Hour, publicHost), nil)
 	wrongName := tlsServer(t, certificate(t, time.Hour, "93.184.216.34"), nil)
 	g := guard(off)
@@ -999,7 +1013,7 @@ func TestAC_SEC_22_EveryFailureIsAFixedCodeWithoutTheURL(t *testing.T) {
 		cause              func(error) bool
 	}{
 		{"DNS", "http://no-such-name.test" + query, "dns_failed", DNSFailed, nil},
-		{"refused", "http://" + closed.Addr().String() + query, "connect_failed", ConnectFailed,
+		{"refused", "http://" + refused + query, "connect_failed", ConnectFailed,
 			func(err error) bool { return errors.Is(err, syscall.ECONNREFUSED) }},
 		{"reset", raw(t, func(c net.Conn) { c.(*net.TCPConn).SetLinger(0) }), "connect_failed", ConnectFailed, nil},
 		{"not HTTP", raw(t, func(c net.Conn) {
@@ -1139,14 +1153,10 @@ func TestFR_CHECK_04_DialBoundsTheConnection(t *testing.T) {
 }
 
 func TestFR_CHECK_04_DialFailuresAreFixedCodes(t *testing.T) {
-	closed, err := net.Listen("tcp", publicHost+":0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	closed.Close()
+	refused := refusing(t)
 	g := guard(off)
 	g.resolver = names(nil)
-	_, err = g.Dial(deadline(t, time.Second), closed.Addr().String())
+	_, err := g.Dial(deadline(t, time.Second), refused)
 	wantCode(t, err, ConnectFailed)
 	if !errors.Is(err, syscall.ECONNREFUSED) {
 		t.Error(errors.Unwrap(err))
@@ -1155,11 +1165,11 @@ func TestFR_CHECK_04_DialFailuresAreFixedCodes(t *testing.T) {
 	wantCode(t, err, DNSFailed)
 	past, cancel := context.WithTimeout(context.Background(), -time.Second)
 	defer cancel()
-	_, err = g.Dial(past, closed.Addr().String())
+	_, err = g.Dial(past, refused)
 	wantCode(t, err, Timeout)
 	canceled, cancel := context.WithTimeout(context.Background(), time.Second)
 	cancel()
-	_, err = g.Dial(canceled, closed.Addr().String())
+	_, err = g.Dial(canceled, refused)
 	if !errors.Is(err, context.Canceled) {
 		t.Error(err)
 	}
