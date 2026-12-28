@@ -21,18 +21,18 @@ const shown = (app) => rows(app).filter((r) => !r.hidden);
 const names = (list) => list.map((r) => r.querySelector('b').textContent);
 const checked = (app) => rows(app).filter((r) => r.getAttribute('aria-checked') === 'true').map((r) => r.dataset.arg);
 const card = (app) => [...app.document.querySelectorAll('.cards .card')][2];
-const said = (app) => [card(app).querySelector('.val').textContent, ...[...card(app).querySelector('.hint').querySelectorAll(':scope > span')].map((s) => s.textContent)];
+const said = (app) => [card(app).querySelector('.val').textContent, ...[...card(app).querySelector('.hint').querySelectorAll(':scope > span:not(.dk-pair), .dk-pair > span')].map((s) => s.textContent)];
 const asked = (hub) => hub.calls.filter((c) => c.key.endsWith('/series'));
 const mountAsked = (hub) => new URLSearchParams(asked(hub).at(-1)?.search).get('mount');
 const row = (app, mount) => rows(app).find((r) => r.dataset.arg === mount);
 const pcts = (app) => rows(app).map((r) => r.querySelector('.mono').textContent);
 const titles = (app) => rows(app).map((r) => r.title);
 const more = (app) => $(app, '.dk-more');
-function room(app, perLine) {
+function room(app, perLine, anew = true) {
   Object.defineProperty(app.window.HTMLElement.prototype, 'offsetTop', { configurable: true, get() {
     return this.classList.contains('dk-box') ? Math.floor([...this.parentElement.children].filter((c) => !c.hidden).indexOf(this) / perLine) * 34 : 0;
   } });
-  app.run('DISKS.key = null; foldDisks()');
+  app.run(`${anew ? 'DISKS.key = null; ' : ''}foldDisks()`);
 }
 
 async function open(t, disks, { storage, metricSeries, others = [] } = {}) {
@@ -256,6 +256,34 @@ test('FR_UI_03 ARY118 the boxes go from the largest disk down, stay while the pa
   assert.equal(order(app), 'huge b c d a X', 'another server and back');
 });
 
+test('FR_METRIC_08 ARY118 a row that no longer fits folds again, and one that fits whole has no Fewer', async (t) => {
+  const { app } = await open(t, nas());
+  room(app, 5);
+  more(app).click();
+  room(app, 12);
+  assert.equal(shown(app).length, 12);
+  assert.equal(more(app).hidden, true, 'nothing to close');
+  assert.equal($(app, '.dk').classList.contains('wrapped'), false);
+  more(app).click();
+  assert.equal(more(app).hidden, true);
+  room(app, 5);
+  const before = names(shown(app));
+  room(app, 3, false);
+  assert.equal(shown(app).length, 3, 'wider letters');
+  assert.equal(before.length, 5);
+});
+
+test('FR_UI_09 ARY118 +N keeps the focus when the room changes, and gives it to the chosen disk when it goes', async (t) => {
+  const { app } = await open(t, nas());
+  room(app, 5);
+  more(app).focus();
+  const kept = more(app);
+  room(app, 3);
+  assert.equal(app.document.activeElement, kept);
+  room(app, 12);
+  assert.deepEqual([app.document.activeElement.dataset.arg], checked(app));
+});
+
 test('FR_UI_03 ARY118 a pick or a reading folds nothing anew', async (t) => {
   const { hub, app } = await open(t, nas());
   room(app, 5);
@@ -367,7 +395,8 @@ test('FR_METRIC_08 ARY118 the forecast on the card does not speak for a file man
   const { app } = await open(t, disks);
   assert.deepEqual(said(app), ['90%', '/', '331.5 of 370 GB', 'full in ~3 days']);
   row(app, '/run/media/arya/WININSTALL').click();
-  assert.deepEqual(said(app), ['99%', 'WININSTALL', '7.9 of 8 GB', 'no alerts · Get alerts', 'almost no space left']);
+  assert.deepEqual(said(app), ['99%', 'WININSTALL', '7.9 of 8 GB', 'no alerts · almost no space left']);
+  assert.equal(card(app).querySelector('.dk-hint a').textContent, 'no alerts');
   row(app, '/boot/efi').click();
   assert.deepEqual(said(app), ['14%', '/boot/efi', '42 of 300 MB', '/ full in ~3 days']);
 });

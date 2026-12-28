@@ -168,16 +168,16 @@ ARY-91, S8: on the Channels tab the button at the top is Add channel and the sec
 +.dhead h1 .nb{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
 ```
 
-The disks of a server (FR-METRIC-08, FR-UI-01): a server with more than one disk gets one row of boxes under the four cards, and its Disk card shows the chosen one, with a second line, the other disks over 85% in its corner and how far back its history goes. A box is as wide as its disk is large, and what does not fit is folded into +N. The boxes do not shrink when pressed, are 28 px high, and 44 px on touch and on a narrow page.
+The disks of a server (FR-METRIC-08, FR-UI-01): a server with more than one disk gets one row of boxes under the four cards, and its Disk card shows the chosen one, with a second line, the other disks over 85% in its corner and how far back its history goes. A box is as wide as its disk is large, and what does not fit is folded into +N. The boxes do not shrink when pressed, are 28 px high, and 44 px on touch, where a narrow page has two lines of them.
 
 ```diff css/app.css
 +.dk-cards .card{display:flex;flex-direction:column}.dk-cards .card>svg{margin:auto -16px 0;flex:none}
 +.card .dk-since{margin-top:auto;height:14px;font-size:11px;line-height:14px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dk-card .dk-since+svg{margin-top:0}.hint>.dk-since{margin-bottom:-14px}
 +.dk-card .lbl{display:flex;gap:8px}.dk-other{display:flex;gap:5px;min-width:0;margin-left:auto;font-size:12px;letter-spacing:0;text-transform:none;color:var(--warn-ink)}.dk-other>:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-+.card .dk-hint{display:flex;flex-wrap:wrap;align-content:flex-start;height:36px;margin-left:-11px;margin-bottom:4px;overflow:hidden;clip-path:inset(0 0 0 11px)}.dk-hint>span{position:relative;max-width:100%;padding-left:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dk-hint>span+span::before{content:"·";position:absolute;left:4px}
-+.dk{--dk-lines:1;display:flex;align-items:flex-end;gap:6px;margin-bottom:12px}.dk-list{flex:1;display:flex;flex-wrap:wrap;gap:6px;min-width:0}
-+.dk.wrapped .dk-list::after{content:"";flex:1000000 0 0;margin-left:-6px}
-+.dk-box,.dk-more{position:relative;height:28px;padding:0 10px;border-radius:7px;font-size:12px;white-space:nowrap}
++.card .dk-hint{display:flex;flex-wrap:wrap;align-content:flex-start;height:36px;margin-left:-11px;margin-bottom:4px;overflow:hidden;clip-path:inset(0 0 0 11px)}.dk-hint>span{position:relative;max-width:100%;padding-left:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}:is(.dk-hint,.dk-pair)>span+span::before{content:"·";position:absolute;left:4px}.dk-pair{display:flex}.dk-pair>:first-child{overflow:hidden;text-overflow:ellipsis}.dk-pair>:last-child{position:relative;flex:none;padding-left:11px}
++.dk{--dk-lines:1;--dk-h:28px;display:flex;align-items:flex-end;gap:6px;margin-bottom:12px}.dk-list{flex:1;display:flex;flex-wrap:wrap;gap:6px;min-width:0}
++.dk:not(.wrapped) .dk-list{height:var(--dk-h);overflow:clip}.dk.wrapped .dk-list::after{content:"";flex:1000000 0 0;margin-left:-6px}
++.dk-box,.dk-more{position:relative;height:var(--dk-h);padding:0 10px;border-radius:7px;font-size:12px;white-space:nowrap}
 +.dk-box{flex:var(--g) 1 0;min-width:max-content;display:flex;align-items:center;justify-content:space-between;gap:10px;overflow:hidden;background:var(--panel);color:var(--muted)}
 +.dk-box>i{position:absolute;inset:0 auto 0 0;background:color-mix(in srgb,var(--text) 9%,transparent)}.dk-box>i.warn{background:color-mix(in srgb,var(--warn) 20%,transparent)}
 +.dk-box>b,.dk-box>span{position:relative}.dk-box>b{max-width:170px;overflow:hidden;text-overflow:ellipsis;font-weight:500;color:var(--body)}
@@ -187,8 +187,8 @@ The disks of a server (FR-METRIC-08, FR-UI-01): a server with more than one disk
 +.dk-more{flex:none;min-width:44px;font-weight:500;color:var(--body);text-align:center;box-shadow:inset 0 0 0 1px var(--line)}
 +.dk-box.btn:active,.dk-more.btn:active{transform:none}.dk-box:active{background:var(--raise)}.dk-box:focus-visible,.dk-more:focus-visible{outline-offset:-2px}
 +@media (hover:hover) and (pointer:fine){.dk-box:not([aria-checked=true]):hover::after{box-shadow:inset 0 0 0 1px var(--line-2)}.dk-more:hover{background:var(--hover)}}
-+@media (pointer:coarse){.dk-box,.dk-more{height:44px}}
-+@container detail (max-width:560px){.card .dk-hint{height:54px}.dk{--dk-lines:2}.dk-box,.dk-more{height:44px}}
++@media (pointer:coarse){.dk{--dk-h:44px}@container detail (max-width:560px){.dk{--dk-lines:2}}}
++@container detail (max-width:560px){.card .dk-hint{height:54px}}
 ```
 ARY-91, S3: the tab says Acknowledged at every width and the short word is gone. The inbox is 340 px on every two-column width with the sidebar as it starts there; only with the sidebar opened by hand below 802 px does it give way, down to 300 px (999 in all three tabs then overflows by up to 11 px below 780 px), and the tabs have less padding, so 999 in each still fits down to a 360 px phone. IDs: FR-INC-08, FR-UI-08.
 
