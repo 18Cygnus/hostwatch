@@ -86,7 +86,15 @@ async function visit(page: Page, hash: string) {
 }
 
 const overflow = (page: Page, selector: string) => page.locator(selector).evaluate((e) => e.scrollWidth - e.clientWidth);
-const height = (target: Locator) => target.evaluate((e) => Math.round(e.getBoundingClientRect().height));
+async function measured<T>(target: Locator, read: (e: Element) => T): Promise<T> {
+  for (;;) {
+    const e = await target.elementHandle();
+    const got = await e!.evaluate(read);
+    if (await e!.evaluate((x) => x.isConnected)) return got;
+  }
+}
+
+const height = (target: Locator) => measured(target, (e) => Math.round(e.getBoundingClientRect().height));
 const shortest = (page: Page, selector: string) =>
   page.locator(selector).evaluateAll((all) => Math.min(...all.filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().height))));
 
@@ -683,7 +691,7 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
   });
 
   const target = (locator: Locator) =>
-    locator.evaluate((e) => {
+    measured(locator, (e) => {
       const box = e.getBoundingClientRect();
       const y = box.y + box.height / 2;
       return Math.min(...[0.1, 0.5, 0.9].map((part) => {
