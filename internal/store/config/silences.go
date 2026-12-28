@@ -71,7 +71,7 @@ func OpenIncidentIDs(ctx context.Context, tx *sqlitex.Tx) ([]string, error) {
 	return column(ctx, tx, "SELECT id FROM incidents WHERE status <> 'resolved'")
 }
 
-func HoldIncident(ctx context.Context, tx *sqlitex.Tx, id string, at time.Time, seenResolved bool) error {
+func HoldIncident(ctx context.Context, tx *sqlitex.Tx, id string, at time.Time, seenResolved, asked bool) error {
 	rows, err := tx.QueryContext(ctx, `UPDATE incidents AS i SET held_since = max(?2, coalesce((SELECT max(ts) + 1 FROM incident_events
 			WHERE incident_id = ?1 AND type = 'muted'), 0))
 		WHERE id = ?1 AND held_since IS NULL AND urgency <> 'log' AND (status <> 'resolved' OR ?3 AND (resolve_reason = 'recovered' OR `+closedForGoneDisk+`))
@@ -90,8 +90,10 @@ func HoldIncident(ctx context.Context, tx *sqlitex.Tx, id string, at time.Time, 
 	if err := rows.Close(); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO incident_events (id, incident_id, ts, type, text, actor_label) VALUES (?, ?, ?, 'muted', 'Notifications muted', 'system')",
-		ids.New(ids.IncidentEvent, at), id, held)
+	_, err = tx.ExecContext(ctx, `INSERT INTO incident_events (id, incident_id, ts, type, text, actor_label)
+		SELECT ?1, id, ?3, 'muted', 'Notifications muted', 'system' FROM incidents WHERE id = ?2 AND (?4 OR status = 'open'
+			OR 'muted' IS NOT (SELECT type FROM incident_events WHERE incident_id = ?2 AND type IN ('muted', 'unmuted') ORDER BY rowid DESC LIMIT 1))`,
+		ids.New(ids.IncidentEvent, at), id, held, asked)
 	return err
 }
 
@@ -102,7 +104,8 @@ func ReleaseIncident(ctx context.Context, tx *sqlitex.Tx, id string, held int64,
 	if err != nil || !released {
 		return false, err
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO incident_events (id, incident_id, ts, type, text, actor_label) VALUES (?, ?, ?, 'unmuted', 'Mute ended', 'system')",
+	_, err = tx.ExecContext(ctx, `INSERT INTO incident_events (id, incident_id, ts, type, text, actor_label)
+		SELECT ?1, id, ?3, 'unmuted', 'Mute ended', 'system' FROM incidents WHERE id = ?2 AND status <> 'ack'`,
 		ids.New(ids.IncidentEvent, at), id, at.Unix())
 	return true, err
 }

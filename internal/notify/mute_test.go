@@ -274,6 +274,61 @@ func TestFR_ALERT_08_S1_AMuteOfAnAcknowledgedAlertStopsWhatStillWaitsForIt(t *te
 	want(t, "rows", s.queue(), []string{"dropped 0 the alert is muted"})
 }
 
+func TestFR_ALERT_08_K4_AnAcknowledgedAlertHasOneMutedLineAndNoMuteEnded(t *testing.T) {
+	t.Parallel()
+	s := newMuteSender(t)
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.minutes(5)
+	s.silence(time.Hour, storeconfig.Silence{IncidentID: incident})
+	s.ack(incident)
+	s.minutes(90)
+	lines := []string{"notified: Alert sent to phone", "muted: Notifications muted"}
+	want(t, "timeline", s.timeline(incident), lines)
+	want(t, "nothing is held any more", []string{s.scalar(s.db.Hostwatch, "SELECT coalesce(held_since, 0) FROM incidents WHERE id = ?", incident)}, []string{"0"})
+	s.silence(time.Hour, storeconfig.Silence{IncidentID: incident})
+	s.minutes(90)
+	want(t, "a second mute is a second line", s.timeline(incident), append(lines, "muted: Notifications muted"))
+}
+
+func TestFR_ALERT_08_K4_ARecoveryUnderAMuteDoesNotSayMutedAgain(t *testing.T) {
+	t.Parallel()
+	s := newMuteSender(t)
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.minutes(5)
+	s.silence(time.Hour, storeconfig.Silence{IncidentID: incident})
+	s.recover(incident)
+	s.minutes(90)
+	want(t, "timeline", s.timeline(incident), []string{"notified: Alert sent to phone", "muted: Notifications muted",
+		"unmuted: Mute ended", "notified: Recovery sent to phone"})
+}
+
+func TestFR_ALERT_08_K4_AReopenedAlertUnderTheSameMuteSaysSoAgain(t *testing.T) {
+	t.Parallel()
+	s := newMuteSender(t)
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.minutes(5)
+	s.silence(time.Hour, storeconfig.Silence{IncidentID: incident})
+	s.recover(incident)
+	s.minutes(5)
+	s.reopenIncident(incident)
+	want(t, "timeline", s.timeline(incident), []string{"notified: Alert sent to phone", "muted: Notifications muted",
+		"reopened: Reopened", "muted: Notifications muted"})
+}
+
+func TestFR_ALERT_09_K4_AMaintenanceWindowAfterAMuteThatEndedIsItsOwnLine(t *testing.T) {
+	t.Parallel()
+	s := newMuteSender(t)
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.minutes(5)
+	s.silence(10*time.Minute, storeconfig.Silence{IncidentID: incident})
+	s.minutes(15)
+	s.ack(incident)
+	s.plan(once(30*time.Minute, time.Hour))
+	s.minutes(60)
+	want(t, "timeline", s.timeline(incident), []string{"notified: Alert sent to phone", "muted: Notifications muted", "unmuted: Mute ended",
+		"notified: Mute ended message sent to phone", "muted: Notifications muted"})
+}
+
 func TestFR_ALERT_08_S6_AnUnmutedAlertStaysUnmutedWhenTheClockGoesBack(t *testing.T) {
 	t.Parallel()
 	s := newMuteSender(t)

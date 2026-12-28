@@ -35,7 +35,7 @@ The code and these pages are written by AI agents under the owner's review, see 
 ## What you need
 
 - **For the hub:** a Linux server (amd64 or arm64) with a public IP address, ports 80 and 443 open, and a DNS name that points to it. The examples use `hub.example.net`; put your own name in its place.
-- **Size:** 1 CPU core, 512 MB of RAM and 2 GB of free disk are enough. With 30 servers, 60 uptime checks and full history, the hub used about 100 MB of RAM and less than 5 % of one x86 core, its data was about 220 MB and one backup 5 MB. Caddy is not in these numbers.
+- **Size:** 1 CPU core, 512 MB of RAM and 2 GB of free disk are enough. With 30 servers, 60 uptime checks and full history, the hub used about 100 MB of RAM and less than 5 % of one x86 core, its data was about 270 MB and one backup under 10 MB. Caddy is not in these numbers. Use an SSD: see [size and disk](docs/deploy/hub.md#size-and-disk).
 - **A name of its own:** do not run another web app under the same name or IP address as the hub, not even on another port, see [why](docs/deploy/hub.md#give-the-hub-a-name-of-its-own).
 - **For each server you watch:** Linux with systemd, or Docker, outgoing HTTPS to the hub, and to github.com to download the agent (ghcr.io with Docker). The agent uses about 20 MB of RAM.
 

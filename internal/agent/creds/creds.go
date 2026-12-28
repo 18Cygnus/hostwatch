@@ -93,7 +93,7 @@ func decode(path string, r io.Reader) (Credentials, error) {
 	var c Credentials
 	err := json.UnmarshalRead(io.LimitReader(r, maxBytes), &c)
 	if err != nil || c.Version != Version || c.HubURL == "" || !Valid(c.HostID, c.AgentSecret) {
-		return Credentials{}, fmt.Errorf("%s is damaged or from another version, run hw agent enroll --force", path)
+		return Credentials{}, fmt.Errorf("%s is damaged or from another version, run hw agent enroll --hub URL --token TOKEN --force", path)
 	}
 	return c, nil
 }

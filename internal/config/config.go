@@ -42,7 +42,7 @@ var defaults = map[string]string{
 	"trusted_proxies":   "",
 	"log_level":         "info",
 	"log_format":        "text",
-	"check_concurrency": "16",
+	"check_concurrency": "64",
 	"db_readers":        "2",
 }
 

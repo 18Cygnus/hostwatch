@@ -8,8 +8,10 @@ import (
 	"math/rand/v2"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -195,6 +197,76 @@ func escalation(w *world) (first, second string) {
 	return first, second
 }
 
+func TestFR_ALERT_13_K3_01_AChangeInHostwatchDBIsJudgedAtTheNextEvaluation(t *testing.T) {
+	w := newWorld(t)
+	w.only("backup_stale")
+	added := w.newRule("metric_threshold", "today", `{"metric":"cpu","op":"gt","threshold":90,"recover_for_seconds":0}`, 0)
+	for _, line := range []string{"up h1", "cpu h1 80", "backup 10h", "wait 2m"} {
+		w.step(line, true)
+	}
+	count := func(rule string) string {
+		return w.column("SELECT count(*) FROM incidents WHERE rule_id = ?", rule)[0]
+	}
+	if count(added) != "0" || count(w.rule("backup_stale")) != "0" {
+		t.Fatal("alerts before any change", w.summary())
+	}
+	w.exec("UPDATE alert_rules SET params_json = json_set(params_json, '$.threshold', 70) WHERE id = ?", added)
+	w.exec("UPDATE backup_settings SET stale_after_hours = 2")
+	w.wait(15 * time.Second)
+	if count(added) != "1" || count(w.rule("backup_stale")) != "1" {
+		t.Fatal("the changes are not used", w.summary())
+	}
+}
+
+type counted struct {
+	context.Context
+	left atomic.Int64
+	do   func()
+}
+
+func (c *counted) Done() <-chan struct{} {
+	if c.left.Add(-1) == 0 {
+		c.do()
+	}
+	return c.Context.Done()
+}
+
+func TestFR_ALERT_13_K3_01_AChangeCommittedWhileTheRulesAreReadIsJudgedNext(t *testing.T) {
+	w := newWorld(t)
+	w.only()
+	change := func(seconds int) { w.exec("UPDATE alert_rules SET for_seconds = ?", seconds) }
+	for step := 1; step <= 24; step++ {
+		change(0)
+		ctx := &counted{Context: t.Context(), do: func() { change(step) }}
+		ctx.left.Store(int64(step))
+		if err := w.engine.Evaluate(ctx, false); err != nil {
+			t.Fatal(err)
+		}
+		w.evaluate(false)
+		committed := w.column("SELECT for_seconds FROM alert_rules LIMIT 1")[0]
+		if got := strconv.Itoa(w.engine.rules[0].ForSeconds); ctx.left.Load() > 0 || got != committed {
+			t.Fatalf("change at step %d: judged with %s s, committed %s s", step, got, committed)
+		}
+	}
+}
+
+func TestNFR_02_K3_01_RulesAreNotReadAgainWhileHostwatchDBIsUnchanged(t *testing.T) {
+	w := newWorld(t)
+	w.only()
+	allocations := func() float64 {
+		w.evaluate(true)
+		return testing.AllocsPerRun(20, func() { w.evaluate(false) })
+	}
+	before := allocations()
+	for range 200 {
+		id := w.newRule("metric_threshold", "today", `{"metric":"cpu","op":"gt","threshold":90,"recover_for_seconds":0}`, 0)
+		w.exec("UPDATE alert_rules SET enabled = 0 WHERE id = ?", id)
+	}
+	if more := allocations() - before; more > 1000 {
+		t.Errorf("200 rules that are off add %.0f allocations to every evaluation of an unchanged hub", more)
+	}
+}
+
 func TestFR_ALERT_07_L2_TwoOfflineRulesDoNotHoldEachOtherAndTheOldestTakesWhatItHolds(t *testing.T) {
 	w := newWorld(t)
 	first, second := escalation(w)
@@ -214,6 +286,32 @@ func TestFR_ALERT_07_L2_TwoOfflineRulesDoNotHoldEachOtherAndTheOldestTakesWhatIt
 	w.wait(3 * time.Minute)
 	w.want("SELECT status || ' ' || count(*) FROM incidents WHERE rule_kind = 'host_offline' GROUP BY status", "resolved 2")
 	w.want("SELECT count(*) FROM incidents WHERE rule_kind = 'metric_threshold' AND status = 'open'", "1")
+}
+
+func TestFR_ALERT_16_K3_01_AnAlertOfTheOldMetricIsOutOfScopeAndNotRecovered(t *testing.T) {
+	w := newWorld(t)
+	w.only()
+	rule := w.newRule("metric_threshold", "today", `{"metric":"cpu","op":"gt","threshold":90,"recover_for_seconds":0}`, 0)
+	h := w.host("a")
+	h.up, h.cpu = true, 99
+	w.wait(5 * time.Minute)
+	w.want("SELECT status FROM incidents", "open")
+	w.exec(`UPDATE alert_rules SET params_json = '{"metric":"mem_available","op":"lt","threshold":10,"recover_for_seconds":0}' WHERE id = ?`, rule)
+	w.wait(time.Minute)
+	w.want("SELECT status || ' ' || resolve_reason FROM incidents", "resolved out_of_scope")
+}
+
+func TestFR_ALERT_07_K3_01_ALaterOfflineRuleOfTheSameUrgencyOpensItsOwnAlert(t *testing.T) {
+	w := newWorld(t)
+	w.only()
+	w.newRule("host_offline", "wake", `{"recover_samples":2}`, 180)
+	w.newRule("host_offline", "wake", `{"recover_samples":2}`, 600)
+	h := w.host("a")
+	h.up = true
+	w.wait(5 * time.Minute)
+	h.up = false
+	w.wait(20 * time.Minute)
+	w.want("SELECT status FROM incidents", "open", "open")
 }
 
 func TestFR_ALERT_16_L2_LeavingTheScopeBetweenTwoTicksStartsTheWindowAgain(t *testing.T) {
@@ -941,6 +1039,78 @@ func TestFR_ALERT_04_L2_TheLoopTicksEveryFifteenSecondsWhileHostsKeepPoking(t *t
 		settle()
 	}
 	w.want("SELECT rule_kind FROM incidents", "backup_stale")
+}
+
+func looped(t *testing.T, w *world, publish func(string, any)) (settle func()) {
+	t.Helper()
+	timers := &armed{Fake: w.clock}
+	w.engine = New(w.db, w.clock, timers, publish, slog.New(slog.DiscardHandler))
+	ctx, cancel := context.WithCancel(context.Background())
+	var loop sync.WaitGroup
+	loop.Go(func() { w.engine.Run(ctx) })
+	t.Cleanup(func() {
+		cancel()
+		loop.Wait()
+	})
+	settle = func() {
+		t.Helper()
+		for end := time.Now().Add(20 * time.Second); len(w.engine.wake) > 0 || timers.pending() > 0 || !waitingInItsSelect(); time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("the loop does not come to rest")
+			}
+		}
+	}
+	settle()
+	return settle
+}
+
+func twoHot(t *testing.T, publish func(*world, string)) (w *world, settle func()) {
+	t.Helper()
+	w = newWorld(t)
+	w.only()
+	w.newRule("metric_threshold", "today", `{"metric":"cpu","op":"gt","threshold":90,"recover_for_seconds":0}`, 60)
+	first, second := w.host("a"), w.host("b")
+	first.cpu, second.cpu = 99, 99
+	settle = looped(t, w, func(name string, _ any) { publish(w, name) })
+	report := func(h *simHost) {
+		w.engine.Poke(h.id, w.sample(h))
+		settle()
+	}
+	report(first)
+	w.clock.Advance(5 * time.Millisecond)
+	report(second)
+	w.clock.Advance(15*time.Second - 5*time.Millisecond)
+	settle()
+	for range 3 {
+		report(first)
+		report(second)
+		w.clock.Advance(15 * time.Second)
+		settle()
+	}
+	return w, settle
+}
+
+func TestFR_ALERT_04_K3_03_ASecondServerDueDuringAnEvaluationOpensAfterAPauseAsLongAsIt(t *testing.T) {
+	var slow sync.Once
+	w, settle := twoHot(t, func(w *world, name string) {
+		if name == "incident.changed" {
+			slow.Do(func() { w.clock.Advance(10 * time.Millisecond) })
+		}
+	})
+	w.want("SELECT host_name FROM incidents", "a")
+	w.clock.Advance(10 * time.Millisecond)
+	settle()
+	w.want("SELECT host_name FROM incidents ORDER BY host_name", "a", "b")
+}
+
+func TestFR_ALERT_04_K3_03_AnAlertThatCannotBeWrittenIsNotTriedWithoutPause(t *testing.T) {
+	var once sync.Once
+	w, _ := twoHot(t, func(w *world, name string) {
+		once.Do(func() {
+			w.exec("CREATE TRIGGER refused BEFORE INSERT ON incidents BEGIN SELECT RAISE(ABORT, 'no'); END")
+		})
+	})
+	w.want("SELECT host_name FROM incidents")
 }
 
 func TestFR_ALERT_04_L2_AClockThatWasAheadLeavesNoOldValueToJudge(t *testing.T) {
