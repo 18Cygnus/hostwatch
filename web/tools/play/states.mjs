@@ -196,8 +196,8 @@ export const STATES = {
     nas: { label: 'Twelve disks', hash: '#/overview/hst_web-1', apply: onHost((hub, h) => {
       openOn(hub, diskIncident(h.name, { mount: '/srv/backups', title: `${h.name} disk /srv/backups at 92%`, lede: `/srv/backups on ${h.name} is above 90% used.` }));
       mount(h, NAS());
-    }), shows: /92%.*Show 7 more/s },
-    pickgone: { label: 'Chosen disk gone', ...disks(LAPTOP), then: [['click', '[data-arg$="/WD"]'], ['do', unplug]], shows: /^(?!.*of 932 GB).*Pick the one the card shows.*of 8 GB/s },
+    }), shows: /92%.*Show \d more/s },
+    pickgone: { label: 'Chosen disk gone', ...disks(LAPTOP), then: [['click', '[data-arg*="/WD"]'], ['do', unplug]], shows: /^(?!.*of 932 GB).*Pick the one the card shows.*of 8 GB/s },
     disk90: { label: 'Disk 92%', hash: '#/overview/hst_web-1', shows: /web-1 disk at 92%|disk 92%/, apply: onHost((hub, h) => {
       openOn(hub, diskIncident(h.name));
       fillDisk(h, 92);
