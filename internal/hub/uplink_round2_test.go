@@ -34,7 +34,7 @@ func TestFR_HUB_05_ARY110_S1_AHeartbeatThatFellSilentWithTheLineIsEvidence(t *te
 	for _, seconds := range []int{600, 1800} {
 		synctest.Test(t, func(t *testing.T) {
 			h := newHouse(t, servers("198.51.100.50", "2a01:4f8:1:2::9"))
-			defer h.halt()
+			defer h.close()
 			h.config("UPDATE alert_rules SET for_seconds = ? WHERE kind = 'host_offline'", seconds)
 			h.run(10 * time.Minute)
 			h.cut(2*time.Hour, nil)

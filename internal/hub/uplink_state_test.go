@@ -13,7 +13,6 @@ func TestFR_HUB_05_ARY110_AClockSetBackByHoursLeavesTheHubItsProtection(t *testi
 		if incidents, history := h.incidents(), h.history(); len(incidents) > 0 || len(history) != 1 {
 			h.t.Errorf("incidents %q, history %q", incidents, history)
 		}
-		h.run(5 * time.Second)
 	})
 }
 
@@ -24,7 +23,6 @@ func TestFR_HUB_05_ARY110_AnOutageRightAfterTheClockWasSetBackIsNotEndedByOldAns
 		if incidents, history := h.incidents(), h.history(); len(incidents) > 0 || len(history) != 1 {
 			h.t.Errorf("incidents %q, history %q", incidents, history)
 		}
-		h.run(5 * time.Second)
 	})
 }
 
@@ -45,7 +43,6 @@ func TestFR_NOTIF_04_ARY110_OnlyAChannelTheHubAsksItselfWaitsForTheInternet(t *t
 			if got := h.since(died, to, "vps stopped"); to == "push.example.org" && len(got) == 0 {
 				h.t.Errorf("%s was delivered to, yet the hub calls itself offline: %q", to, h.history())
 			}
-			h.run(5 * time.Second)
 		})
 	}
 }

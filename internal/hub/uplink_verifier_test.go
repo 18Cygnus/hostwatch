@@ -90,7 +90,7 @@ func TestFR_CHECK_06_ARY110_V3_AnAnswerFromBeforeTheLineDroppedProvesNothing(t *
 	for second := range 60 {
 		synctest.Test(t, func(t *testing.T) {
 			h := newHouse(t, c)
-			defer h.halt()
+			defer h.close()
 			h.config(`UPDATE alert_rules SET params_json = '{"fail_count":1,"recover_count":2}' WHERE kind = 'check_failing'`)
 			h.net.state(func(n *network) { n.router, n.dead["198.51.100.40"] = true, true })
 			h.run(10*time.Minute + time.Duration(second)*time.Second)
@@ -175,7 +175,7 @@ func TestFR_ALERT_05_ARY110_V7_WithoutAWitnessATailnetServerIsJudgedAsBefore(t *
 	c.agents = []agent{{name: "tail", ip: "100.64.0.7"}, {name: "public", ip: "198.51.100.50"}}
 	synctest.Test(t, func(t *testing.T) {
 		h := newHouse(t, c)
-		defer h.halt()
+		defer h.close()
 		h.run(10 * time.Minute)
 		h.net.state(func(n *network) { n.noRoute = true })
 		h.run(time.Minute)

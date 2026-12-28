@@ -468,6 +468,11 @@ func (h *house) halt() {
 	h.work.Wait()
 }
 
+func (h *house) close() {
+	h.halt()
+	time.Sleep(5 * time.Second)
+}
+
 func (h *house) run(d time.Duration) {
 	time.Sleep(d)
 	synctest.Wait()
@@ -485,7 +490,7 @@ func settledHouse(t *testing.T, c cfg, story func(h *house)) {
 	withoutRace(t)
 	synctest.Test(t, func(t *testing.T) {
 		h := newHouse(t, c)
-		defer h.halt()
+		defer h.close()
 		h.run(10 * time.Minute)
 		story(h)
 	})
@@ -831,7 +836,7 @@ func TestFR_CHECK_06_ARY110_C15_AProbeThatStartedDuringTheOutageDoesNotFireAOneF
 	c.checks = []string{"http://198.51.100.40/", "198.51.100.41:80"}
 	synctest.Test(t, func(t *testing.T) {
 		h := newHouse(t, c)
-		defer h.halt()
+		defer h.close()
 		h.config(`UPDATE alert_rules SET params_json = '{"fail_count":1,"recover_count":2}' WHERE kind = 'check_failing'`)
 		h.run(10 * time.Minute)
 		h.net.state(func(n *network) { n.down = true })
