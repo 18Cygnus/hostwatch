@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Every disk of a server can be seen.** A server with more than one disk has a **Disks** list under its four cards, and one press on a disk shows it in the **Disk** card, with its own history. Other disks from 85 % on are named on the card. A server with one disk looks as before.
+- **Every disk of a server can be seen.** A server with more than one disk has a **Disks** list under its four cards, and one press on a disk shows it in the **Disk** card, with its own history. Other disks from 85 % on are named on the card. A server with one disk looks as before, but its card always shows `/`, also when `/boot` is fuller.
 - **No alerts for disks opened from the file manager.** A disk at `/run/media/<user>/<name>` or `/media/<user>/<name>` no longer opens **Disk almost full** or **Disk will fill** and is never the fullest disk of its server. Alerts open for such a disk close after the update, with no message. [How to get alerts for one](docs/deploy/hub.md#disks-opened-from-the-file-manager).
 - **The timeline of a muted alert says it once.** Acknowledging a muted alert, or its recovery, no longer adds a second **Notifications muted**, and an acknowledged alert no longer gets **Mute ended** when nothing was sent.
 - **An alert reopened while it is muted is still sent when the mute ends.** If you unmuted it, or the mute ran out, within 15 seconds after **Reopen**, no **Still firing** message was sent.

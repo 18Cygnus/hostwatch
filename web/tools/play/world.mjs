@@ -50,6 +50,7 @@ export const unseen = (h) => Object.assign(h, { status: 'pending', status_reason
 const volume = (mount, pct, total, more) => ({ mount, used_pct: pct, used_bytes: Math.round(total * pct / 100), total_bytes: total, full_in_seconds: null, ...more });
 const plugged = (name, pct, total) => volume(`/run/media/ada/${name}`, pct, total, { file_manager: true });
 export const LAPTOP = () => [volume('/', 85.3, 370 * GB), volume('/boot/efi', 14, 300 * 2 ** 20), plugged('WD', 29, 932 * GB), plugged('WININSTALL', 99, 8 * GB)];
+export const BOOT_FULLER = () => [volume('/', 48, 160 * GB), volume('/boot', 62, GB)];
 export const NAS = () => [volume('/', 19, 118 * GB), ...[['backups', 92, 8], ['documents', 35, 4], ['downloads', 58, 4], ['media', 71, 14], ['music', 40, 2], ['photos', 63, 8], ['postgres-wal-archive', 52, 1], ['scratch', 8, 1], ['surveillance', 83, 4], ['timemachine', 65, 4], ['vm-images', 78, 4]].map(([name, pct, tb]) => volume(`/srv/${name}`, pct, tb * 1024 * GB))];
 export function mount(h, disks) {
   const worst = disks.filter((d) => !d.file_manager).reduce((a, b) => (b.used_pct > a.used_pct ? b : a));

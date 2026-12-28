@@ -172,7 +172,7 @@ The disks of a server (FR-METRIC-08, FR-UI-01): a server with more than one disk
 
 ```diff css/app.css
 +.dk-cards .card{display:flex;flex-direction:column}.dk-cards .card>svg{margin:auto -16px 0;flex:none}
-+.card .dk-since{margin-top:auto;height:14px;font-size:11px;line-height:14px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dk-card .dk-since+svg{margin-top:0}
++.card .dk-since{margin-top:auto;height:14px;font-size:11px;line-height:14px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dk-card .dk-since+svg{margin-top:0}.hint>.dk-since{margin-bottom:-14px}
 +.dk-card .lbl{display:flex;gap:8px}.dk-other{display:flex;gap:5px;min-width:0;margin-left:auto;font-size:12px;letter-spacing:0;text-transform:none;color:var(--warn-ink)}.dk-other>:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 +.card .dk-hint{display:flex;flex-wrap:wrap;align-content:flex-start;height:36px;margin-left:-11px;margin-bottom:4px;overflow:hidden;clip-path:inset(0 0 0 11px)}.dk-hint>span{position:relative;max-width:100%;padding-left:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dk-hint>span+span::before{content:"·";position:absolute;left:4px}
 +.dk{margin-bottom:12px}.dk .hc-head{flex-wrap:wrap}.dk-say{font-size:12px;color:var(--muted)}

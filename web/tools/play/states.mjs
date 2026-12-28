@@ -1,5 +1,5 @@
 import { at, maintenance, person, run } from '../test/fakehub.mjs';
-import { CHANNELS, DAY, FLEET, HOUR, LAPTOP, MIN, NAS, apiIncident, days, diskIncident, failing, fillDisk, fire, log, mount, nightly, offlineIncident, opening, paused, recoveredText, server, silent, tale, unseen, wall, web } from './world.mjs';
+import { BOOT_FULLER, CHANNELS, DAY, FLEET, HOUR, LAPTOP, MIN, NAS, apiIncident, days, diskIncident, failing, fillDisk, fire, log, mount, nightly, offlineIncident, opening, paused, recoveredText, server, silent, tale, unseen, wall, web } from './world.mjs';
 
 export const SCREENS = { setup: 'Setup', login: 'Sign in', invite: 'Invite', link: 'Links', overview: 'Overview', host: 'Host detail', addhost: 'Add host', incidents: 'Incidents', uptime: 'Uptime checks', logs: 'Logs', alerts: 'Alert rules', backups: 'Backups', settings: 'Settings: Account', users: 'Settings: Users', hosts: 'Settings: Hosts', hub: 'Settings: Hub' };
 
@@ -191,6 +191,7 @@ export const STATES = {
   host: {
     healthy: { label: 'Healthy', hash: '#/overview/hst_web-1', shows: /All checks passing|Reporting every/, apply: onHost(() => {}) },
     onedisk: { label: 'One disk', ...disks(() => LAPTOP().slice(0, 1)), shows: /· [\d.]+ of 370 GB/ },
+    bootfuller: { label: 'One disk, /boot fuller', ...disks(BOOT_FULLER), shows: /^(?!.*\/boot).*76\.8 of 160 GB/s },
     fourdisks: { label: 'Four disks', ...disks(LAPTOP), shows: /Pick the one the card shows.*no alerts.*of 932 GB.*of 8 GB/s },
     nas: { label: 'Twelve disks', hash: '#/overview/hst_web-1', apply: onHost((hub, h) => {
       openOn(hub, diskIncident(h.name, { mount: '/srv/backups', title: `${h.name} disk /srv/backups at 92%`, lede: `/srv/backups on ${h.name} is above 90% used.` }));

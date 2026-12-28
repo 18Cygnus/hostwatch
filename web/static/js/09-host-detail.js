@@ -96,7 +96,7 @@ function renderHost(){
   const inc = INC.find(i => i.host === h.id && i.status !== 'resolved');
   const hostChecks = CHECKS.filter(c => c.host === h.id);
   const events = hostEvents(h);
-  const disk = h.noData ? undefined : shownDisk(h);
+  const disk = h.noData ? undefined : shownDisk(h), listed = h.disks?.length > 1 && disk, used = disk ? disk.pct : h.disk, over = disk ? disk.over : h.disk >= 85;
   const passing = DEMO ? !PENDING.has('uptime') : hostChecks.some(c => !c.paused) && hostChecks.every(c => c.paused || c.st === 'ok');
   const facts = [h.role, h.os, h.region, [h.cores && `${h.cores} vCPU`, h.ram && `${h.ram} GB`].filter(Boolean).join(' · ')].filter(Boolean);
   const W = 800, H = 140;
@@ -117,13 +117,13 @@ function renderHost(){
       ${h.skew ? html`<div class="m-warn ah-warn" style="margin-bottom:14px">${ICON.warn}<span>This server’s clock is <b>${h.skew.by} ${h.skew.ahead ? 'ahead of' : 'behind'}</b> the hub’s. ${h.skew.refused ? 'The hub refuses readings from that far ahead.' : 'Its readings are moved to the hub’s time.'} Turn on NTP there (systemd-timesyncd or chrony).</span></div>` : ''}
       ${down ? html`<div class="m-err" style="margin-bottom:14px"><b>Host unreachable</b> · The agent last reported at <span class="mono">${h.lastReport}</span> ${ZONE}. Showing the last known configuration. On the server, check <span class="mono">systemctl status hostwatch-agent</span>.</div>` : ''}
       ${inc ? html`<button class="inc-link ${inc.sev} btn" data-act="toinc" data-arg="${inc.id}">${ICON[inc.sev]}<span>${inc.status === 'ack' ? 'Acknowledged incident' : 'Open incident'}: ${inc.title}${nowSuffixHTML(inc)}</span><span class="go"><span class="go-l">Open in Incidents</span>${I.arrow}</span></button>` : ''}
-      <div class="cards${disk ? ' dk-cards' : ''}">
+      <div class="cards${listed ? ' dk-cards' : ''}">
         ${card('CPU', fNum(h.cpu), h.cpu == null ? '' : '%', h.load == null ? h.note || 'No data' : html`load <span class="dr" data-live="hd-load">${fNum(h.load, 2)}</span>${h.cores ? ` on ${h.cores} cores` : ''}`, history.cpu, cpuC, h.cpu >= 85, 'hd-cpu')}
         ${card('Memory', fNum(h.mem), h.mem == null ? '' : '%', h.mem == null ? h.note || 'No data' : h.ram ? html`<span class="dr" data-live="hd-memgb">${memGB(h)}</span> of ${h.ram} GB used` : '', history.mem, 'var(--c-mem)', h.mem >= 90, 'hd-mem')}
-        ${disk ? diskCard(h, disk, history) : card('Disk', fNum(h.disk), h.disk == null ? '' : '%', h.disk == null ? h.note || 'No data' : html`<span data-live="hd-disk-hint">${h.diskHint}</span>`, history.disk, h.disk >= 85 ? 'var(--warn)' : 'var(--c-mem)', h.disk >= 85, 'hd-disk')}
+        ${listed ? diskCard(h, disk, history) : card('Disk', fNum(used), used == null ? '' : '%', used == null ? h.note || 'No data' : html`<span data-live="hd-disk-hint">${h.diskHint}</span>${history.diskSince ? html`<div class="dk-since">${history.diskSince}</div>` : ''}`, history.disk, over ? 'var(--warn)' : 'var(--c-mem)', over, 'hd-disk')}
         ${card('Network', ...(h.net == null ? ['—', ''] : rate(h.net)), h.net == null ? h.note || 'No data' : html`<span data-live="hd-net-hint">${h.netHint}</span>`, history.net, 'var(--c-mem)', false, 'hd-net')}
       </div>
-      ${disk ? disksPanel(h, disk) : ''}
+      ${listed ? disksPanel(h, disk) : ''}
       <div class="card chart-card"><div class="chart-top"><h3 aria-level="2">CPU and memory · ${RANGES[history.range].title}</h3>
         <div class="legend"><span><i style="background:${cpuC}"></i>CPU</span><span><i style="background:var(--c-mem)"></i>Memory</span>${DEMO ? html`<span><i style="background:var(--crit);opacity:.6"></i>Alert at 85%</span>` : ''}${history.lost ? html`<span><i class="lg-zone"></i>No data since ${history.lost.at}</span>` : ''}<button class="chart-act btn" data-act="chartalert" data-arg="${h.id}">${I.bell}Create alert</button></div></div>
         ${history.note ? html`<p class="ch-note">${history.note}</p>` : ''}

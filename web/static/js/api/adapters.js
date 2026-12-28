@@ -81,7 +81,8 @@ function diskRows(latest) {
     return {mount: disk.mount, name: shortMount(quiet ? disk.mount.slice(disk.mount.lastIndexOf('/') + 1) : disk.mount), pct, quiet,
       over: !quiet && pct >= DISK_LIMIT, size: usedOf(disk.used_bytes, disk.total_bytes), full: fullSaid(latest, disk.mount)};
   });
-  return disks.filter((disk) => disk.over || !BOOT_MOUNTS.includes(disk.mount)).length > 1 ? disks : [];
+  const counted = disks.filter((disk) => disk.over || !BOOT_MOUNTS.includes(disk.mount));
+  return counted.length > 1 ? disks : BOOT_MOUNTS.includes(latest?.disk_worst_mount ?? '') ? counted : [];
 }
 
 /** @param {Host} host @param {{now: () => number, zone: string}} clock */
@@ -92,7 +93,7 @@ function hostRow(host, {now, zone}) {
   const silent = waiting || (presence.state === 'online' && !latest ? 'No data' : '');
   const mount = latest?.disk_worst_mount ?? 'Disk', used = latest?.disk_used_bytes, total = latest?.disk_total_bytes, rx = latest?.net_rx_bps, tx = latest?.net_tx_bps;
   const seen = presence.last_seen_at ? Date.parse(presence.last_seen_at) : null;
-  const full = fullSaid(latest, mount);
+  const full = fullSaid(latest, mount), disks = diskRows(host.latest), hint = disks.length === 1 && disks[0];
   return {
     id: host.id,
     name: host.name,
@@ -115,8 +116,8 @@ function hostRow(host, {now, zone}) {
     net: rx == null && tx == null ? null : megabits((rx ?? 0) + (tx ?? 0)),
     egress: tx == null ? null : megabits(tx),
     netHint: rx == null && tx == null ? '' : `in ${rate(megabits(rx ?? 0)).join(' ')} · out ${rate(megabits(tx ?? 0)).join(' ')}`,
-    diskHint: used == null || !total ? '' : `${shortMount(mount)} · ${gigabytes(used)} of ${gigabytes(total)} GB${full && ` · ${full}`}`,
-    disks: diskRows(host.latest),
+    diskHint: hint ? `${hint.name} · ${hint.size}${hint.full && ` · ${hint.full}`}` : used == null || !total ? '' : `${shortMount(mount)} · ${gigabytes(used)} of ${gigabytes(total)} GB${full && ` · ${full}`}`,
+    disks,
     uptime: uptimeText(latest?.uptime_seconds),
     status: host.status,
     alert: host.status_reason ?? undefined,

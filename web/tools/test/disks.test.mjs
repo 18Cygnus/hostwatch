@@ -85,6 +85,20 @@ test('FR_METRIC_06 ARY118 a server that stops reporting keeps the history of the
   assert.deepEqual(asked(hub).slice(before).map((c) => new URLSearchParams(c.search).get('mount')).filter((m) => m !== '/'), []);
 });
 
+test('FR_METRIC_08 ARY118 a server with one disk shows / also when /boot is fuller, with the history of /', async (t) => {
+  const { hub, app } = await open(t, [disk('/', 48, 160 * GB), disk('/boot', 62, GB)]);
+  assert.equal(card(app).textContent.trim(), 'Disk48%/ · 76.8 of 160 GB');
+  assert.equal(mountAsked(hub), '/');
+  assert.equal($(app, '.dk, .dk-card, .dk-cards'), null);
+  report(hub, [disk('/', 50, 160 * GB), disk('/boot', 63, GB)]);
+  await until(() => card(app).querySelector('.val').textContent === '50%', 'the new reading');
+  assert.equal(card(app).querySelector('.hint').textContent, '/ · 80 of 160 GB');
+  report(hub, [disk('/', 48, 160 * GB), disk('/boot', 91, GB)]);
+  await until(() => card(app).querySelector('.dk-other'), 'the boot partition over the limit');
+  assert.equal(card(app).querySelector('.dk-other').textContent, '/boot91%');
+  assert.deepEqual(checked(app), ['/']);
+});
+
 test('FR_METRIC_08 ARY118 a boot partition over the limit counts as another disk', async (t) => {
   const { app } = await open(t, [disk('/', 48), disk('/boot', 96, GB)]);
   assert.deepEqual(names(rows(app)), ['/boot', '/']);
