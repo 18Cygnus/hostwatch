@@ -344,7 +344,7 @@ function systemBanners({phase, hub, me, settings, offset, connection}){
   const banners = (hub.warnings ?? []).filter(w => !(here && w === 'backup_stale' || (channels || cut) && w === 'heartbeat_failing')).map(w => WARNINGS[w]?.(hub, failed, admin)).filter(Boolean);
   const day = iso => new Intl.DateTimeFormat('en-GB', {timeZone: zone, day: 'numeric', month: 'short'}).format(Date.parse(iso));
   const time = ms => `${clockText(ms, zone).slice(0, 5)} ${zoneName(zone)}`;
-  if (cut) banners.unshift(['warn', 'The hub has no internet.', `Since ${now - cut < 86400000 ? '' : `${day(hub.offline_since)} `}${time(cut)}. Servers and checks outside your network are not judged until it is back.`]);
+  if (cut) banners.unshift(['warn', 'The hub has no internet.', `Nothing outside your network has answered since ${now - cut < 86400000 ? '' : `${day(hub.offline_since)} `}${time(cut)}. Until something does, servers and checks there are not judged and raise no alert.`]);
   const unreadable = admin ? hub.secrets?.needs_reentry ?? [] : [];
   if (failed && !here && (!hub.warnings?.includes('backup_stale') || onlyS3Stale(hub))) banners.push(['warn', 'The last backup failed.', html`Check the backup folder and the hub log. ${BACKUPS_LINK}`]);
   const held = WITHHELD[hub.heartbeat?.skipped_reason];

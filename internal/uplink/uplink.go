@@ -318,6 +318,7 @@ func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) (excus
 	unsure := found == busy && (u.down || u.backAt > 0 && u.Timers.Elapsed()-u.backAt < time.Minute)
 	return unsure || found != reached && u.down && (!u.byName || lookup) || began < u.backAt, found == reached && (!old && !failing || u.down)
 }
+
 func (u *Uplink) Silent(address netip.Addr, since time.Duration) (lost time.Duration, down, wait bool) {
 	now := u.Timers.Elapsed()
 	if !u.Routed() {
@@ -337,11 +338,13 @@ func (u *Uplink) Silent(address netip.Addr, since time.Duration) (lost time.Dura
 	at, asked := u.watched[net.JoinHostPort(address.String(), "")]
 	return lost, u.down, !asked || now-at > 2*vouchFor
 }
+
 func (u *Uplink) Online() bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return !u.down
 }
+
 func (u *Uplink) Reach(target string) (held bool, again time.Duration) {
 	host := netguard.HostOf(target)
 	_, unnamed := netip.ParseAddr(host)
@@ -365,6 +368,7 @@ func (u *Uplink) Outside(target string) bool {
 	return strings.Contains(name, ".") && !slices.ContainsFunc([]string{".local", ".lan", ".home", ".internal", ".home.arpa", ".localdomain"},
 		func(suffix string) bool { return strings.HasSuffix(name, suffix) })
 }
+
 func (u *Uplink) Blind() (failing int) {
 	all, _ := u.witnesses()
 	for _, w := range all {
@@ -437,6 +441,7 @@ func (u *Uplink) atHome(a netip.Addr) bool { return u.Home != nil && u.Home(a) }
 func (u *Uplink) clockAt(d time.Duration) int64 {
 	return u.Clock.Now().Add(d - u.Timers.Elapsed()).Unix()
 }
+
 func (u *Uplink) gone(all []witness, since time.Duration) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -542,6 +547,7 @@ func (u *Uplink) learn(ctx context.Context) {
 		u.complain("the witnesses of the internet connection were not stored", err)
 	}
 }
+
 func (u *Uplink) follow(all []witness) map[string]int64 {
 	u.mu.Lock()
 	now, back, pause := u.Timers.Elapsed(), u.clockAt(u.backAt), redial

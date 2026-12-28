@@ -483,12 +483,12 @@ test('FR_UI_04 FR_HUB_05 ARY110 a hub without internet says since when, calmly, 
     const before = reads();
     Object.assign(status, { offline_since: at(-600_000), warnings: ['heartbeat_failing'] });
     hub.push('hub.status_changed', {});
-    await until(() => /^The hub has no internet\. Since \d\d:\d\d \S+\. Servers and checks outside your network are not judged until it is back\.$/.test(said()), said());
+    await until(() => /^The hub has no internet\. Nothing outside your network has answered since \d\d:\d\d \S+\. Until something does, servers and checks there are not judged and raise no alert\.$/.test(said()), said());
     assert.equal(bars()[0].classList.contains('crit'), false, 'calm, not red');
     await until(() => reads() > before, 'the event list is read again');
     status.offline_since = at(-49 * 3600_000);
     hub.push('hub.status_changed', {});
-    await until(() => /Since \d{1,2} \S+ \d\d:\d\d/.test(said()), 'an old one names the day');
+    await until(() => /since \d{1,2} \S+ \d\d:\d\d/.test(said()), 'an old one names the day');
     Object.assign(status, { offline_since: null, warnings: [] });
     hub.push('hub.status_changed', {});
     await until(() => bars().length === 0, 'gone once it is back');

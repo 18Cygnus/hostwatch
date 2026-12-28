@@ -24,6 +24,7 @@ func wireUplink(ctx context.Context, db *sqlitex.DB, key secrets.Key, guard *net
 	}
 	return u, err
 }
+
 func unanswered(failure string) bool {
 	code, _, _ := strings.Cut(failure, " ")
 	switch code {

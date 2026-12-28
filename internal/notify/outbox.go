@@ -452,6 +452,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	}
 	o.send(ctx, l, channel, config, !natural(head), note, batch, state, elapsed)
 }
+
 func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel, config Config, early bool, note string, batch []storemetrics.Queued,
 	state queue, elapsed time.Duration) {
 	d := &delivery{channel: channel.ID, name: channel.Name, sealed: channel.ConfigEnc, sent: true, early: early, digest: batch[0].Digest, read: state.read,
