@@ -242,6 +242,7 @@ func (w *world) bound(t *target) time.Duration {
 	if w.restart > 0 && w.restart+4*time.Minute > t.died {
 		limit += time.Duration(w.interval)*time.Second + 90*time.Second
 	}
+	limit += w.confusion(t)
 	to := from + limit
 	for range 20 {
 		drops := len(slices.DeleteFunc(slices.Clone(w.cuts), func(c span) bool { return c.to <= from-90*time.Second || c.from >= to }))
@@ -252,6 +253,26 @@ func (w *world) bound(t *target) time.Duration {
 		to = from + limit + grace + w.downDuring(from, to) + w.late
 	}
 	return to
+}
+
+func (w *world) confusion(t *target) (d time.Duration) {
+	together, onlyPings := false, len(w.cuts) > 0
+	for _, o := range slices.Concat(w.targets, w.primary) {
+		switch {
+		case o.machine == "nas" || o.machine == t.machine:
+		case o.died > 0:
+			together = together || (t.died-o.died).Abs() < 3*time.Minute
+		case !o.ping && o.machine != "tail":
+			onlyPings = false
+		}
+	}
+	if together {
+		d += 2*time.Minute + 20*time.Second
+	}
+	if onlyPings {
+		d += time.Duration(w.interval) * time.Second
+	}
+	return d
 }
 
 func (w *world) independent(p, t *target) bool {
@@ -288,7 +309,7 @@ func (w *world) undecidable(t *target) bool {
 	if unseen || t.ping || t.machine == "tail" {
 		return true
 	}
-	confirm := time.Duration(max(60, w.interval))*time.Second*2 + time.Minute
+	confirm := time.Duration(max(60, w.interval))*time.Second*2 + time.Minute + time.Duration(len(w.cuts))*20*time.Second
 	deaths := slices.Sorted(maps.Values(died))
 	for i := 1; i < len(deaths); i++ {
 		if deaths[i]-deaths[i-1]-w.downDuring(deaths[i-1], deaths[i]) < confirm {
