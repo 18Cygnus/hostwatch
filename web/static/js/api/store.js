@@ -356,7 +356,8 @@ function createStore({client, connect, onChange, reload}) {
         next = {key, data: await view.spec.load((path) => client.get(path, view.abort.signal), state.screen?.data, view.taken), error: null};
       } catch (error) {
         view.taken.forEach((part) => view.due.add(part));
-        next = {key, data: state.screen?.data, error: asApiError(error)};
+        const refused = asApiError(error);
+        next = {key, data: refused.read ?? state.screen?.data, error: refused};
       }
       if (view !== shown) return;
       if (written !== writes) {
@@ -366,7 +367,7 @@ function createStore({client, connect, onChange, reload}) {
       }
       view.taken = new Set();
       state.screen = next;
-      if (!next.error) remember(view.spec, next.data);
+      if (!next.error || next.error.read) remember(view.spec, next.data);
       update();
     } while (view.again);
     view.busy = false;

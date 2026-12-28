@@ -636,6 +636,27 @@ test('FR_INC_07 ARY105 a read given up for another row does not show its list an
 
 const never = () => new Promise(() => {});
 
+test('FR_INC_07 ARY105 a story that cannot be read does not hold back the newest list', async (t) => {
+  const a = await inbox(t, two());
+  a.tab('ack');
+  await a.shows('first ack');
+  await sleep(200);
+  a.tab('open');
+  await a.shows('open one');
+  a.hub.move(a.hub.incidents[2], 'resolved', ada);
+  await sleep(400);
+  a.hub.routes['GET /api/v1/incidents/inc_a'] = () => new Response('<html>504</html>', { status: 504 });
+  a.tab('ack');
+  await until(() => /Not up to date.*HTTP 504/.test(a.app.view()), 'the refusal', 4000);
+  assert.deepEqual([a.titles(), a.$('.story h1').textContent], [['first ack'], 'first ack']);
+  a.tab('open');
+  await a.shows('open one');
+  a.hang();
+  a.tab('ack');
+  await flush();
+  assert.deepEqual(a.titles(), ['first ack']);
+});
+
 test('FR_UI_01 ARY105 a link to another check shows the newest list of checks that was on screen', async (t) => {
   const { app, hub } = await open(t, {}, { prepare: (made) => { made.checks = [check('one'), check('two')]; } });
   const named = () => ['one', 'two', 'three'].filter((name) => app.$(`#view [data-arg=chk_${name}]`));
