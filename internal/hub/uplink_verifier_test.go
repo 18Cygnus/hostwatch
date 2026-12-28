@@ -58,6 +58,36 @@ func TestFR_HUB_05_ARY110_V1_SitesThatDiedEarlierDoNotHideTheNextOne(t *testing.
 	})
 }
 
+func TestFR_HUB_05_ARY110_V1_TheNextDeadSiteIsToldWhateverTheSecondItsCheckRuns(t *testing.T) {
+	for _, clock := range []time.Duration{0, -7 * time.Hour} {
+		for _, last := range []int{6, 20, 35, 36} {
+			c := usual()
+			c.checks = []string{"http://site0.example.net/", "http://site1.example.net/", "http://site2.example.net/"}
+			c.agents = nil
+			starts := []int{0, 30, last}
+			c.jitter = func(time.Duration) time.Duration {
+				at := starts[0]
+				starts = append(starts[1:], at)
+				return time.Duration(at) * time.Second
+			}
+			settledHouse(t, c, func(h *house) {
+				h.net.state(func(n *network) { n.dead["beat.example.com"], n.dead["ntfy.example.com"] = true, true })
+				h.run(150 * time.Second)
+				h.net.state(func(n *network) { n.dead["site0.example.net"], n.dead["site1.example.net"] = true, true })
+				h.run(2 * time.Minute)
+				h.wall.step.Store(int64(clock))
+				h.run(8 * time.Minute)
+				died := time.Now()
+				h.net.state(func(n *network) { n.dead["site2.example.net"] = true })
+				h.run(4 * time.Minute)
+				if got := h.since(died, atHome, "site2"); len(got) != 1 {
+					t.Errorf("checked at second %d, clock %s: told %d times; history %q", last, clock, len(got), h.history())
+				}
+			})
+		}
+	}
+}
+
 func TestFR_NOTIF_04_ARY110_V2_WhatWaitedForTheInternetGoesOutWhenItReturns(t *testing.T) {
 	for _, cut := range []int{6, 8, 10, 15, 20, 30, 45} {
 		t.Run(fmt.Sprintf("%d min", cut), func(t *testing.T) {
