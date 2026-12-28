@@ -26,10 +26,11 @@ export function curve(hub, i) {
   const current = i.current_value ?? latest?.disk_used_pct ?? seen;
   const calm = line - sign * 19, cleared = (i.clear_threshold ?? line) - sign * 4;
   const all = spells(hub, i), noise = Math.min(1, Math.abs(seen - line) / 3);
+  const after = i.metric_key === 'disk' ? latest?.disk_used_pct ?? cleared : cleared;
   return (t) => {
     const now = Date.now();
     const n = all.findIndex(([, end]) => t < end);
-    if (n < 0) return round(cleared + wave(1, t));
+    if (n < 0) return round(after + wave(1, t));
     const [from] = all[n], crossed = from - held;
     if (t >= from) return round(lerp(seen, current, (t - from) / (now - from || 1)) + wave(2, t) * noise);
     if (t >= crossed) return round(lerp(line + sign * 0.3, seen, (t - crossed) / held));

@@ -25,10 +25,10 @@ function pageData(){
     stale: (name, body) => name === 'check.updated' ? (HUB_CHECKS.some(c => c.id === body.check_id && c.host?.id === id) || unmet(body)) && ['checks']
       : name === 'host.updated' && body.host_id === id && body.status !== STORE.state.hosts.get(id)?.status,
     load: async (get, had, due) => {
-      const now = Date.now() + STORE.state.offset, today = new Date(now - wallTime(now, STORE.state.settings?.timezone ?? 'UTC') % DAY).toISOString();
-      const kept = due.size === 1 && due.has('checks') && had?.mount === mount ? had : null;
+      const key = `${range}/${mount}`, now = Date.now() + STORE.state.offset, today = new Date(now - wallTime(now, STORE.state.settings?.timezone ?? 'UTC') % DAY).toISOString();
+      const kept = due.size === 1 && due.has('checks') && had?.series.key === key ? had : null;
       const [series, events, checks] = await Promise.all([kept?.series ?? get(`/hosts/${id}/series?metric=${HOST_METRICS}&range=${range}${mount ? `&mount=${encodeURIComponent(mount)}` : ''}`), kept?.events ?? get(`/events?host_id=${id}&since=${today}&limit=50`).then(page => page.items), get(`/checks?host_id=${id}&limit=200`).then(page => page.items)]);
-      return {series, events, checks, mount};
+      return {series: {...series, key, mount}, events, checks};
     }};
 }
 const alertsShown = () => S.route === 'alerts' ? JSON.stringify([STORE.state.screen?.data, STORE.state.screen?.error?.message]) : '';
@@ -58,7 +58,7 @@ function paintStore(){
   if (!s.me){ leaveHub(); PP.name = null; }
   if (TEAM.role === 'admin' && s.me?.user.role === 'viewer' && S.route === 'settings' && ['hub', 'users'].includes(S.section)) toast(ROLE_WHY);
   Object.assign(TEAM, s.me ? teamOf(s.me.user) : {name: '', oncall: '', role: '', initials: ''});
-  Object.assign(LIVE, {state: s.connection, attempt: STORE.stream.attempt, dataAt: s.freshAt && wallTime(s.freshAt + s.offset, zone), retryAt: STORE.stream.retryAt && appNow() + STORE.stream.retryAt - Date.now()});
+  Object.assign(LIVE, {state: s.connection, attempt: STORE.stream.attempt, dataAt: s.settings ? wallTime(s.freshAt + s.offset, zone) : 0, retryAt: STORE.stream.retryAt && appNow() + STORE.stream.retryAt - Date.now()});
   const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role, JSON.stringify(ONBOARDING), openIncidents(), s.hub?.backup?.stale, JSON.stringify([...INC, ...s.incidents?.items ?? []].map(i => [i.id, i.status, i.title, i.subject, i.held?.until])), s.error?.message,
     JSON.stringify([mutedNow().map(c => [c.silence?.id ?? c.window.id, c.until, c.what]), s.mutes?.windows, s.settings, S.route === 'alerts' && [heartbeatState().set, heartbeatState().bad, s.hub?.heartbeat?.skipped_reason, s.hub?.heartbeat?.last_error], mutesUnread(), S.route === 'incidents' && HUB_INC?.detail?.incident && incidentHeldText(HUB_INC.detail)])].join('|');
   const same = frame === painted && !deleted;
@@ -68,6 +68,10 @@ function paintStore(){
   painted = frame;
   if (deleted){ LAST.overview = '#/overview'; toast(`${deleted} was deleted`); }
   deleted && S.route === 'overview' || s.phase === 'ready' && paintedPhase !== 'ready' ? route(!deleted) : render();
+  if (s.phase === 'ready' && paintedPhase !== 'ready'){
+    document.querySelectorAll('.flyout [data-arg=All] .n, [data-ms-sc=All] .mono').forEach(n => n.textContent = fmtN(HOSTS.length));
+    refreshCmdk();
+  }
   paintedPhase = s.phase;
   paintedScreen = s.screen;
   paintedData = alertsShown();

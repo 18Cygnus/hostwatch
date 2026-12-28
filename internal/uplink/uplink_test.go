@@ -740,6 +740,75 @@ func TestFR_HUB_05_ARY110_AWitnessThatDiedWhileTheInternetWasThereIsNoEvidence(t
 	})
 }
 
+func TestFR_HUB_05_ARY110_OnlySilenceSinceTheLastAnswerAndTheLastOutageCountsAgainstAnAddress(t *testing.T) {
+	const server = "198.51.100.200"
+	for name, between := range map[string]func(t *testing.T, r *rig){
+		"it answered since": func(t *testing.T, r *rig) {
+			r.wire.witnesses[0].Answered = time.Now().Unix()
+			r.tick(t.Context())
+		},
+		"an outage since": func(t *testing.T, r *rig) {
+			if !r.fails("198.51.100.1", false) {
+				t.Fatal("two machines are silent, yet the hub is online")
+			}
+			time.Sleep(time.Minute)
+			r.wire.witnesses[1].Answered = time.Now().Unix()
+			r.tick(t.Context())
+			if r.outage().Cut != 0 {
+				t.Fatal("the server reports, yet the hub is offline")
+			}
+			later()
+			clear(r.Uplink.silent)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T, r *rig) {
+				r.only(Witness{Host: "beat.test", Port: "443", Primary: true}, Witness{Host: server, Answered: time.Now().Unix()})
+				r.up()
+				time.Sleep(time.Second)
+				r.wire.witnesses[0].Failed = time.Now().Unix()
+				r.tick(t.Context())
+				time.Sleep(tickEvery)
+				between(t, r)
+				time.Sleep(time.Second)
+				r.wire.witnesses[1].Answered = time.Now().Unix()
+				time.Sleep(time.Second)
+				if name == "it answered since" {
+					r.wire.witnesses[0].Failed = time.Now().Unix()
+				}
+				r.learn(t.Context())
+				if _, doubted := r.doubted[beat]; doubted {
+					t.Error("one silence with no answer after it is held against the heartbeat")
+				}
+			})
+		})
+	}
+}
+
+func TestFR_HUB_05_ARY110_TheSecondSilenceNeedsAnAnswerAfterItToo(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.only(Witness{Host: "beat.test", Port: "443", Primary: true}, Witness{Host: "198.51.100.200", Answered: time.Now().Unix()})
+		r.up()
+		answer := func() {
+			time.Sleep(time.Second)
+			r.wire.witnesses[1].Answered = time.Now().Unix()
+			time.Sleep(time.Second)
+			r.learn(t.Context())
+			time.Sleep(tickEvery)
+			r.learn(t.Context())
+		}
+		time.Sleep(time.Second)
+		r.wire.witnesses[0].Failed = time.Now().Unix()
+		answer()
+		if r.known.Dead[beat] != 0 {
+			t.Error("dead, though nothing has answered since it was asked again: the line may be out")
+		}
+		if answer(); r.known.Dead[beat] == 0 {
+			t.Error("silent twice, each time with an answer after it, and not dead")
+		}
+	})
+}
+
 func TestFR_HUB_05_ARY110_AWitnessThatFellSilentWithTheRestIsEvidence(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
 		r.only(Witness{Host: "beat.test", Port: "443", Primary: true}, Witness{Host: "203.0.113.9", Port: "80"})

@@ -60,12 +60,12 @@ function buildCmdkCatalog(){
     ...[['overview','Overview'],['incidents','Incidents'],['uptime','Uptime checks'],['logs','Logs'],['alerts','Alert rules'],['settings','Settings'],['backups','Backups']].map(([k, l]) => ({need:k, id:'pg:'+k, group:'Pages', title:`Go to ${l}`, sub:later(k) ? 'Coming later' : `Navigate to ${l}`, tag:later(k) ? 'Soon' : 'Page', later:later(k), kw:`page nav ${k} ${l} ${k === 'backups' ? 's3 restore' : ''}`, run:() => navTo(k)})),
     ...[['maintenance','Maintenance','window planned silence'], ['channels','Channels','notification ntfy telegram webhook heartbeat']].map(([k, l, kw]) => ({need:'alerts', id:'tab:'+k, group:'Pages', title:`Alert rules: ${l}`, sub:`Open the ${l} tab`, tag:'Page', kw, run:() => openAlertsTab(k)})),
     ...settingsShown().filter(k => k !== 'backups').map(k => ({need:'settings', id:'set:'+k, group:'Pages', title:`Settings: ${SETTINGS[k]}`, sub:`Open ${SETTINGS[k]} in Settings`, tag:'Page', kw:SETTINGS_WORDS[k], run:() => go('#/settings/' + k)})),
-    ...scopeGroups().map(([g, n]) => ({id:'sc:'+g, group:'Scopes', title:`Scope: ${scopeName(g)}`, sub:`${fmtN(n)} hosts`, tag:'Scope', kw:`scope filter group ${g}`, run:() => ACT.scope(g)})),
+    ...scopeGroups().map(([g, n]) => ({id:'sc:'+g, group:'Scopes', title:`Scope: ${scopeName(g)}`, sub:unread() ? 'Not loaded yet' : `${fmtN(n)} hosts`, tag:'Scope', kw:`scope filter group ${g}`, run:() => ACT.scope(g)})),
     ...HOSTS.map(h => ({id:'h:'+h.id, group:'Hosts', title:h.name, sub:[h.ip, h.group, h.role].filter(Boolean).join(' · '), tag:'Host', icon:sicon(h.status), monoSub:true, kw:`host server ${h.name} ${h.ip} ${h.group} ${h.role} ${h.region}`, run:() => go('#/overview/' + h.id)})),
     ...CHECKS.map(c => ({need:'uptime', id:'ck:'+c.id, group:'Uptime checks', title:c.name, sub:`${c.type} · ${c.target} · ${c.paused ? 'Paused' : c.ms == null ? c.word ?? 'timeout' : fmtMs(c.ms)}`, tag:'Check', icon:sicon(c.paused ? 'ok' : c.st), monoSub:true, kw:`uptime check ${c.name} ${c.target} ${c.type} ${c.group}`, run:() => go('#/uptime/' + c.id)})),
     ...RULES.map(r => ({need:'alerts', id:'rl:'+r.id, group:'Alert rules', title:r.name, sub:`${URG[r.urg].name} · ${sentText(r)}`, tag:'Rule', icon:ruleIcon(r, ruleState(r)), kw:`alert rule ${r.name} ${r.scope} ${URG[r.urg].name}${r.mute ? ' muted' : ''}`, run:() => { AL.tab = 'rules'; go('#/alerts/' + r.id); }}))
   );
-  return items.filter(x => (x.need === 'demo' ? DEMO : offers(x.need)) && (CAN_WRITE || !x.srv));
+  return items.filter(x => (x.need === 'demo' ? DEMO : offers(x.need) && !(x.need === 'quiet' && unread())) && (CAN_WRITE || !x.srv));
 }
 const TRIAGE = 'Triage & Incidents', TRIAGE_CAP = 5;
 /* Triage shows at most five incidents; the rest are one row away in the Incidents inbox (C13). */
@@ -101,7 +101,7 @@ function renderCmdkList(q){
   list.setAttribute('role', cmdkItems.length ? 'listbox' : 'status');
   const cnt = document.getElementById('cmdk-cnt'), n = cmdkItems.filter(x => !x.more).length;
   if (cnt) setHTML(cnt, html`${n} ${n === 1 ? 'result' : 'results'}<span class="ms"> · 0ms</span>`);
-  if (!cmdkItems.length){ setHTML(list, html`<div class="cmdk-empty">No matches for “${q}”. Try a host name, or an action like “dark”.</div>`); inp?.removeAttribute('aria-activedescendant'); return; }
+  if (!cmdkItems.length){ setHTML(list, html`<div class="cmdk-empty">${unread() ? 'Hosts, checks and rules have not been loaded yet.' : `No matches for “${q}”. Try a host name, or an action like “dark”.`}</div>`); inp?.removeAttribute('aria-activedescendant'); return; }
   const parts = [];
   cmdkItems.forEach((it, i) => {
     if (it.group !== cmdkItems[i - 1]?.group) parts.push(html`${i ? html`</div>` : ''}<div role="group" aria-label="${it.group}"><div class="cmdk-g" aria-hidden="true">${it.group}</div>`);
@@ -114,6 +114,12 @@ function execCmdk(i){
   const it = cmdkItems[i]; if (!it || it.later || (it.srv && readOnly())) return;
   if (!it.more) cmdkRecent = [it.id, ...cmdkRecent.filter(x => x !== it.id)].slice(0, 4);
   closeCmdk(true); it.run();   // focus goes back first, so a modal the command opens returns it there on close
+}
+function refreshCmdk(){
+  const input = document.getElementById('cmdk-q'), id = cmdkItems[cmdkIdx]?.id; if (!input) return;
+  renderCmdkList(input.value);
+  cmdkIdx = Math.max(0, cmdkItems.findIndex(x => x.id === id));
+  if (cmdkItems.length) syncCmdkSel();
 }
 function openCmdk(){
   closeSelectMenus(false);   // the menu (z 95) would sit over the palette (B11)

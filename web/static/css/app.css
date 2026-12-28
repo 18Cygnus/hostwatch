@@ -1270,7 +1270,10 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
   .lx{padding-left:14px}
 }
 
-@media (min-width: 641px) and (max-width: 760px){.strip:not(.ustrip){grid-template-columns:repeat(3,minmax(0,1fr))}}   /* six KPIs as two rows of three on the narrowest rail layout, as on the phone */
+@media (min-width:641px){.strip:not(.ustrip){container:kpi/inline-size}}.kpi-p svg{display:none;width:10px;height:10px;vertical-align:-1px}
+@container kpi (max-width:900px){.stat{padding-inline:max(8px,2.4cqi - 4.5px)}.stat .v{font-size:max(19px,8px + 2.1cqi);height:28px;line-height:28px;white-space:nowrap}.stat .v small{font-size:11px;line-height:0}}
+@container kpi (max-width:730px){.stat .l{letter-spacing:.04em;gap:4px}.stat .l .si{width:10px;height:10px}.kpi-p svg{display:inline-block}.kpi-w{position:absolute;clip-path:inset(50%)}}
+@media (min-width:641px) and (max-width:810px){:root:not([data-side=collapsed]) :is(.strip:not(.ustrip),.sk-strip:not(.u)){grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 /* Touch: rows and fields that sit flush against their neighbours can't borrow space for a hit box, so they are simply
    44px tall. Here, after the base rules, so they win; fine pointers keep the compact desktop sizes (C17). */
@@ -1355,7 +1358,7 @@ body:has(>.gate:not([hidden]))>:not(.gate){display:none!important}
 .gate .m-sec{position:relative}#g-password[aria-invalid=true]~p:not(.m-ferr){display:none}
 .gate-show{position:absolute;right:0;top:0;font-size:12px;line-height:16px;color:var(--muted)}
 .gate .gate-wide{justify-content:center;width:100%;min-height:34px}
-@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}.m-body summary{padding:14px 0}.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}.strip .stat{padding:10px 12px}.strip .stat .v{font-size:20px}}
+@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}.m-body summary{padding:14px 0}.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}.strip .stat,.sk-cell{padding:10px 12px}.strip .stat .v{font-size:20px;height:20px;line-height:1}.sk-cell{height:64px}}
 .gate .ghost:not(:disabled):active{opacity:.85}
 .gate .m-chk{align-items:flex-start;line-height:1.45}
 .gate .m-chk input{flex:none;accent-color:var(--text)}

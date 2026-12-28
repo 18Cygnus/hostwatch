@@ -29,7 +29,7 @@ func unanswered(failure string) bool {
 	code, _, _ := strings.Cut(failure, " ")
 	switch code {
 	case string(netguard.Timeout), string(netguard.DNSFailed), string(netguard.ConnectFailed),
-		string(check.DNS), string(check.Unreachable):
+		string(check.DNS), string(check.Unreachable), string(check.HubOffline):
 		return true
 	}
 	return false

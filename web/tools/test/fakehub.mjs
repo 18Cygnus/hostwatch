@@ -25,6 +25,28 @@ export const channel = (id, more = {}) => ({
   last_error: null, last_error_at: null, rule_count: 0, created_at: at(), updated_at: at(), ...more,
 });
 
+const install = (url, version, token) => {
+  const plain = url.startsWith('http://');
+  return { hub_url: url, install_script_url: `${url}/install.sh`, one_liner: `curl -fsSL '${url}/install.sh' | sudo sh -s -- --token ${token}${plain ? ' --allow-insecure-http' : ''}`, docker_compose: `services:
+  hostwatch-agent:
+    image: 'ghcr.io/18cygnus/hostwatch-agent:${version}'
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+${plain ? "      HW_ALLOW_INSECURE_HTTP: '1'\n" : ''}      HW_HUB_URL: '${url}'
+      HW_TOKEN: '${token}'
+    volumes:
+      - hostwatch-agent-data:/var/lib/hostwatch-agent
+      - /proc:/host/proc:ro
+      - /:/host/root:ro,rslave
+volumes:
+  hostwatch-agent-data:
+` };
+};
+
 export const preset = (key, name, more = {}) => ({ key, name, description: 'Available memory under 10 % for 5 minutes, clears above 15 %.', default_enabled: false, available: true, unavailable_reason: null, installed_rule_id: null, rule: { kind: 'metric_threshold', urgency: 'today' }, ...more });
 
 export const maintenance = (id, more = {}) => ({
@@ -300,7 +322,7 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
       Object.defineProperty(token, 'asked', { value: body });
       hub.tokens.push(token);
       const url = hub.publicUrl ?? hub.settings.public_url ?? 'https://hub.example.net';
-      return json({ token, secret, install: { hub_url: url, install_script_url: `${url}/install.sh`, one_liner: `curl -fsSL ${url}/install.sh | sudo sh -s -- --token ${secret}`, docker_compose: `services:\n  agent:\n    environment:\n      HW_TOKEN: ${secret}\n` } }, 201);
+      return json({ token, secret, install: install(url, hub.version, secret) }, 201);
     },
     'GET /api/v1/hub/settings': () => json(hub.settings),
     'PATCH /api/v1/hub/settings': (body) => {

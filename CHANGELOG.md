@@ -35,7 +35,7 @@ The candidate for 0.1.0: hostwatch is now set up on screen instead of with `curl
 - Limits on connections and on sign-in requests; API answers are not stored by the browser.
 - S3 and channel secrets are no longer password fields. If your browser saved one as your password for the hub, delete that entry.
 
-**Fixed:** backups with a relative `--data-dir`, an alert reopened under a mute that stayed silent, high CPU with hundreds of rules, and "Too many requests" with five open tabs.
+**Fixed:** backups with a relative `--data-dir`, an alert reopened under a mute that stayed silent, high CPU with hundreds of rules, pages that could show an older list for a moment, and "Too many requests" with five open tabs.
 
 ### What changes on a hub you already have
 

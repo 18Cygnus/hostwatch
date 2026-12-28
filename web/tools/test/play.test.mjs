@@ -6,7 +6,7 @@ import { bundle, read } from '../bundle.mjs';
 import { attach, build, createClock, readAddress, resume, wire } from '../play/panel.mjs';
 import { serve } from '../play/serve.mjs';
 import { BANNERS, FLOW, STATES } from '../play/states.mjs';
-import { tick, wall } from '../play/world.mjs';
+import { certIncident, tick, wall } from '../play/world.mjs';
 import { answerProblems, eventProblems, propertiesOf } from './openapi.mjs';
 import { boot, fromAfternoon, until } from './harness.mjs';
 
@@ -493,4 +493,91 @@ test('AC ARY106 the fake hub never says what a hub would not', async (t) => {
 
 test('AC ARY106 every answer and event of the hub follows the contract', () => {
   assert.deepEqual([...problems].sort(), []);
+});
+
+const everyState = () => Object.entries(STATES).flatMap(([screen, states]) => Object.keys(states).map((id) => [`${screen}.${id}`, hubOf(`${screen}.${id}`)]));
+const inZone = (iso) => new Date(Date.parse(iso) + 7 * 3600_000);
+
+test('AC ARY106 ARY119 in every state the fake hub keeps to what the hub writes', async (t) => {
+  const states = everyState();
+  await t.test('only a slow check warns, a certificate opens an incident', () => {
+    for (const [name, hub] of states) for (const c of hub.checks) assert.ok(c.status !== 'warn' || c.last_result?.slow, `${name}: ${c.name} warns without being slow`);
+    const cert = hubOf('uptime.cert');
+    assert.ok(cert.incidents.some((i) => i.rule.kind === 'cert_expiry' && i.status === 'open' && i.check.id === cert.checks[0].id));
+  });
+  await t.test('a server a rule calls offline is offline', () => {
+    for (const [name, hub] of states) for (const rule of hub.rules) for (const gap of rule.status.no_data ?? []) {
+      if (gap.reason === 'offline') assert.equal(hub.hosts.find((h) => h.name === gap.subject_name).presence.state, 'offline', `${name}: ${gap.subject_name}`);
+    }
+  });
+  await t.test('a weekly window runs next on its day at its time', () => {
+    for (const [name, hub] of states) for (const w of hub.windows.filter((x) => x.kind === 'weekly')) for (const run of w.next_runs) {
+      const start = inZone(run.starts_at);
+      assert.deepEqual([['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][start.getUTCDay()], start.toISOString().slice(11, 16)], [w.weekdays[0], w.start_time], name);
+      assert.ok(Date.parse(run.ends_at) > Date.now() && Date.parse(run.starts_at) - Date.now() <= 7 * 86_400_000, `${name}: ${run.starts_at} is the next one`);
+    }
+  });
+  await t.test('a certificate incident names the date', () => {
+    assert.equal(certIncident(Date.UTC(2027, 8, 9)).title, 'Website certificate expires 9 Sep');
+    for (const [name, hub] of states) for (const i of hub.incidents.filter((x) => x.rule.kind === 'cert_expiry')) assert.match(i.title, /^.+ certificate expires \d{1,2} [A-Z][a-z]{2}$/, name);
+  });
+  await t.test('an open incident has its event', () => {
+    for (const [name, hub] of states) for (const i of hub.incidents.filter((x) => x.status !== 'resolved')) {
+      assert.ok(hub.events.some((e) => i.rule.kind === 'check_failing' ? new RegExp(`^${i.check.name} is failing: unexpected status \\d+$`).test(e.text) : e.text.startsWith(i.title)), `${name}: nothing was written about ${i.title}`);
+      if (i.host) assert.ok(hub.events.some((e) => e.host?.id === i.host.id), `${name}: ${i.host.name} has no event`);
+    }
+  });
+  await t.test('a command lists servers that it added and that report', () => {
+    for (const [name, hub] of states) for (const k of hub.tokens) {
+      assert.equal(k.use_count, k.hosts.length, name);
+      for (const x of k.hosts) {
+        const h = hub.hosts.find((y) => y.id === x.id);
+        assert.deepEqual([h?.presence.state, h?.created_at], ['online', x.enrolled_at], `${name}: ${x.name}`);
+      }
+    }
+  });
+  await t.test('a channel nobody edited was last changed when it was made', () => {
+    for (const [name, hub] of states) for (const c of hub.channels) assert.equal(c.updated_at, c.created_at, `${name}: ${c.name}`);
+  });
+  await t.test('a server is as old as its enrollment', () => {
+    for (const [name, hub] of states) for (const e of hub.events.filter((x) => x.kind === 'host_enrolled')) {
+      const h = hub.hosts.find((x) => x.id === e.host?.id);
+      if (h) assert.equal(h.created_at, e.ts, `${name}: ${h.name}`);
+    }
+  });
+});
+
+test('AC ARY106 ARY119 the install snippets are the ones the hub writes', async () => {
+  const hub = hubOf('addhost.waiting');
+  const template = read('../deploy/docker/compose.agent.yaml');
+  for (const url of ['https://hub.example.net', 'http://192.168.1.10:8080']) {
+    hub.publicUrl = url;
+    const { secret, install } = await (await hub.fetch('/api/v1/enrollment-tokens', { method: 'POST', body: JSON.stringify({ ttl_seconds: 3600 }) })).json();
+    const plain = url.startsWith('http://');
+    const compose = template.replace('__HOSTWATCH_HUB_URL__', url).replace('__HOSTWATCH_VERSION__', hub.version).replace('__HOSTWATCH_TOKEN__', secret);
+    assert.equal(install.one_liner, `curl -fsSL '${url}/install.sh' | sudo sh -s -- --token ${secret}${plain ? ' --allow-insecure-http' : ''}`);
+    assert.equal(install.docker_compose, plain ? compose.replace('environment:\n', "environment:\n      HW_ALLOW_INSECURE_HTTP: '1'\n") : compose);
+  }
+});
+
+test('AC ARY106 ARY119 while the hub has no internet an offline server is not called silent', () => {
+  const clock = (iso) => inZone(iso).toISOString().slice(11, 16);
+  for (const state of ['overview.mixed', 'overview.down', 'host.unjudged']) {
+    const hub = build({ state, step: null, conn: 'live', as: null, banner: 'internet', later: 0, hash: '' }, 'http://play.test').hub;
+    tick(hub);
+    const offline = hub.hosts.filter((h) => h.presence.state === 'offline');
+    assert.ok(offline.length, state);
+    for (const h of offline) {
+      const open = hub.incidents.find((i) => i.host?.id === h.id && i.status !== 'resolved');
+      assert.deepEqual([h.status, h.status_reason], open ? [open.severity, open.title] : ['pending', `Not judged since ${clock(hub.status.offline_since)}`], `${state}: ${h.name}`);
+    }
+  }
+});
+
+test('AC ARY106 ARY119 the graph of a disk that recovered ends where the server reads', async () => {
+  const hub = hubOf('incidents.resolved');
+  const { chart } = await (await hub.fetch('/api/v1/incidents/inc_disk')).json();
+  const read = hub.hosts.find((h) => h.id === 'hst_db-1').latest.disk_used_pct;
+  const last = chart.values.findLast((v) => v !== null);
+  assert.ok(Math.abs(last - read) <= 1, `the graph ends at ${last}, the server reads ${read}`);
 });
