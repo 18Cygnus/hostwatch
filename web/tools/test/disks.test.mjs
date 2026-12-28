@@ -63,6 +63,28 @@ test('FR_UI_09 ARY118 the keyboard stays in the list when the focused disk is un
   assert.equal(app.window.location.hash, '#/overview/hst_tuf');
 });
 
+test('FR_METRIC_06 ARY118 a paused server keeps the history of the disk its card showed', async (t) => {
+  const { hub, app } = await open(t, [disk('/', 20), disk('/data', 70)]);
+  assert.equal(mountAsked(hub), '/');
+  const before = asked(hub).length;
+  hub.hosts = [{ ...hub.hosts[0], status: 'paused', paused: true, paused_at: at() }];
+  hub.push('host.updated', { host_id: 'hst_tuf', status: 'paused', edited: true, presence_state: 'online', latest: hub.hosts[0].latest });
+  await until(() => card(app).querySelector('.hint').textContent === 'Paused', 'the paused server');
+  await new Promise((done) => { setTimeout(done, 2500); });
+  assert.deepEqual(asked(hub).slice(before).map((c) => new URLSearchParams(c.search).get('mount')).filter((m) => m !== '/'), []);
+});
+
+test('FR_METRIC_06 ARY118 a server that stops reporting keeps the history of the disk its card showed', async (t) => {
+  const { hub, app } = await open(t, [disk('/', 20), disk('/data', 70)]);
+  await until(() => asked(hub).length, 'the history');
+  const before = asked(hub).length;
+  hub.hosts = [{ ...hub.hosts[0], status: 'crit', status_reason: 'No heartbeat since 14:00', presence: { ...hub.hosts[0].presence, state: 'offline' }, latest: null }];
+  hub.push('host.updated', { host_id: 'hst_tuf', status: 'crit', edited: true, presence_state: 'offline', latest: null });
+  await until(() => card(app).querySelector('.val').textContent === '—', 'the silent server');
+  await new Promise((done) => { setTimeout(done, 2500); });
+  assert.deepEqual(asked(hub).slice(before).map((c) => new URLSearchParams(c.search).get('mount')).filter((m) => m !== '/'), []);
+});
+
 test('FR_METRIC_08 ARY118 a boot partition over the limit counts as another disk', async (t) => {
   const { app } = await open(t, [disk('/', 48), disk('/boot', 96, GB)]);
   assert.deepEqual(names(rows(app)), ['/boot', '/']);

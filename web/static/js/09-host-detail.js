@@ -19,7 +19,12 @@ function shownDisk(h){
   const disks = h.disks ?? [], kept = pickedDisk(h.id), fullest = list => list.reduce((best, d) => !best || d.pct > best.pct ? d : best, undefined);
   return disks.find(d => d.mount === kept) ?? disks.find(d => d.mount === '/') ?? fullest(disks.filter(d => !d.quiet)) ?? fullest(disks);
 }
-const diskMount = h => shownDisk(h)?.mount ?? (h.noData ? pickedDisk(h.id) : null);
+const LAST_DISK = new Map();
+function diskMount(h){
+  const mount = shownDisk(h)?.mount;
+  if (!h.noData) LAST_DISK.set(h.id, mount);
+  return mount ?? (h.noData ? LAST_DISK.get(h.id) ?? pickedDisk(h.id) : null);
+}
 let hostHistory = h => {
   const s = loaded(h)?.series; if (!s || s.range !== S.range && STORE.state.screen.error) return null;
   const zone = STORE.state.settings?.timezone ?? 'UTC', wall = iso => wallTime(Date.parse(iso), zone);

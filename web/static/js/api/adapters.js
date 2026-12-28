@@ -116,7 +116,7 @@ function hostRow(host, {now, zone}) {
     egress: tx == null ? null : megabits(tx),
     netHint: rx == null && tx == null ? '' : `in ${rate(megabits(rx ?? 0)).join(' ')} · out ${rate(megabits(tx ?? 0)).join(' ')}`,
     diskHint: used == null || !total ? '' : `${shortMount(mount)} · ${gigabytes(used)} of ${gigabytes(total)} GB${full && ` · ${full}`}`,
-    disks: waiting ? [] : diskRows(host.latest),
+    disks: diskRows(host.latest),
     uptime: uptimeText(latest?.uptime_seconds),
     status: host.status,
     alert: host.status_reason ?? undefined,
