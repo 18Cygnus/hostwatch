@@ -190,13 +190,13 @@ export const STATES = {
   },
   host: {
     healthy: { label: 'Healthy', hash: '#/overview/hst_web-1', shows: /All checks passing|Reporting every/, apply: onHost(() => {}) },
-    onedisk: { label: 'One disk', ...disks(() => LAPTOP().slice(0, 1)), shows: /\/ · [\d.]+ of 370 GB/ },
-    fourdisks: { label: 'Four disks', ...disks(LAPTOP), shows: /Pick the one the card shows.*WD.*no alerts.*WININSTALL/s },
+    onedisk: { label: 'One disk', ...disks(() => LAPTOP().slice(0, 1)), shows: /· [\d.]+ of 370 GB/ },
+    fourdisks: { label: 'Four disks', ...disks(LAPTOP), shows: /Pick the one the card shows.*no alerts.*of 932 GB.*of 8 GB/s },
     nas: { label: 'Twelve disks', hash: '#/overview/hst_web-1', apply: onHost((hub, h) => {
       openOn(hub, diskIncident(h.name, { mount: '/srv/backups', title: `${h.name} disk /srv/backups at 92%`, lede: `/srv/backups on ${h.name} is above 90% used.` }));
       mount(h, NAS());
-    }), shows: /\/srv\/backups92%.*Show 7 more/s },
-    pickgone: { label: 'Chosen disk gone', ...disks(LAPTOP), then: [['click', '.dk-row[data-arg$="/WD"]'], ['do', unplug]], shows: /^(?!.*WD).*Pick the one the card shows.*WININSTALL/s },
+    }), shows: /92%.*Show 7 more/s },
+    pickgone: { label: 'Chosen disk gone', ...disks(LAPTOP), then: [['click', '.dk-row:nth-child(3)'], ['do', unplug]], shows: /^(?!.*of 932 GB).*Pick the one the card shows.*of 8 GB/s },
     disk90: { label: 'Disk 92%', hash: '#/overview/hst_web-1', shows: /web-1 disk at 92%|disk 92%/, apply: onHost((hub, h) => {
       openOn(hub, diskIncident(h.name));
       fillDisk(h, 92);

@@ -20,7 +20,7 @@ const TIME_ZONES = ['HubSettings.timezone'];
 const isCode = (key) => READ_AS_A_CODE.includes(key) || key.endsWith('.?');
 
 const NOT_DRAWN = [
-  'AlertRule.preset_key', 'AlertRuleInput.name', 'AlertRuleInput.preset_key', 'AlertRuleInput.runbook', 'BackupVerifyResult.master_key_id', 'DiskUsage.mount',
+  'AlertRule.preset_key', 'AlertRuleInput.name', 'AlertRuleInput.preset_key', 'AlertRuleInput.runbook', 'BackupVerifyResult.master_key_id',
   'HubSettings.on_call_label', 'HubStatus.secrets.key_id', 'Invite.token_prefix', 'RulePreset.unavailable_reason', 'AuditEvent.action', 'AuditEvent.actor_label', 'AuditEvent.ip', 'AuditEvent.target_id', 'AuditEvent.target_type',
   'BackupRun.app_version', 'BackupRun.s3_key', 'BackupRun.sha256', 'BackupSettings.s3_access_key', 'BackupVerifyResult.integrity_check', 'CheckResult.probe', 'CheckSeriesResponse.probes[].probe',
   'EnrollmentToken.label', 'EnrollmentTokenCreated.secret', 'FiringSubject.subject_id', 'Host.agent_version', 'Host.arch', 'HostLatest.disk_worst_mount',
