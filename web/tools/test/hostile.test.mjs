@@ -4,7 +4,7 @@ import { attach, build, createClock, readAddress, wire } from '../play/panel.mjs
 import { BANNERS, STATES } from '../play/states.mjs';
 import { apiToken, at, maintenance, problem } from './fakehub.mjs';
 import { follow, operations, spec } from './openapi.mjs';
-import { boot, until } from './harness.mjs';
+import { boot, fromAfternoon, until } from './harness.mjs';
 
 const TAIL = `"' data-pwned=1 ><img src=x onerror=alert(1)>`;
 const MARKED = /⟦([^⟦⟧]+)⟧"' data-pwned=1 ><img src=x onerror=alert\(1\)>/g;
@@ -255,6 +255,7 @@ const sent = new Set(), drawn = new Set();
 
 for (const pass of PASSES) {
   test(`FR_UI_14 AC_SEC_05 ${pass.says}`, async (t) => {
+    fromAfternoon(t);
     const seen = pass.exact ? drawn : new Set();
     for (const screen of SCREENS.filter((s) => !pass.on || pass.on.test(s.name))) await t.test(screen.name, (t) => visit(t, screen, pass, { sent, drawn: seen }));
   });

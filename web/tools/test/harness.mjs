@@ -68,6 +68,12 @@ export async function boot(t, { build = 'dev', url = 'http://hub.test/?still', g
   };
 }
 
+export function fromAfternoon(t) {
+  const real = Date.now, started = real(), afternoon = Date.parse(`${new Date(started).toISOString().slice(0, 10)}T07:00:00Z`);
+  t.after(() => { Date.now = real; });
+  Date.now = () => afternoon + real() - started;
+}
+
 export async function until(check, what = 'condition', ms = 8000) {
   const end = Date.now() + ms;
   for (;;) {

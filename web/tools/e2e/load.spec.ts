@@ -67,7 +67,7 @@ test('NFR_15 the flash probe catches a theme script that runs late', async ({ pa
   expect(await page.evaluate(() => (window as any).hwFrames as string[])).toContain('dark #0b0d10');
 });
 
-const chosen: Record<string, Record<string, string>> = { 'hostwatch light': { '#8b8d98': '#666872', '#0d9488': '#0f766e' }, 'hostwatch dark': { '#646a73': '#848b95' }, 'solarized light': { '#586e75': '#566c73' } };
+const chosen: Record<string, Record<string, string>> = { 'hostwatch light': { '#8b8d98': '#666872', '#0d9488': '#0f766e', '#b9530a': '#a94c09' }, 'hostwatch dark': { '#646a73': '#848b95' }, 'solarized light': { '#586e75': '#566c73' } };
 
 test('NFR_15 the seven colorways compute to the prototype values, but for the chosen text colours, in both modes', async ({ page }) => {
   await prepare(page);
