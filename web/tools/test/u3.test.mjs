@@ -354,7 +354,7 @@ test('FR_UI_05 U3_1 options first, then one command; nothing is asked of the hub
   assert.match(modalText(app), /shown only once/);
   assert.match($(app, '#ah-wait [role=status]').textContent, /Waiting for agent heartbeat/);
   $(app, '#ah-seg [data-m=docker_compose]').click();
-  assert.match($(app, '#ah-code').textContent, /HW_TOKEN: hwe_TESTTESTTEST1/);
+  assert.match($(app, '#ah-code').textContent, /HW_TOKEN: 'hwe_TESTTESTTEST1'/);
 });
 
 test('FR_UI_05 AC_SEC_18 U3_3 every http public URL warns, https does not', async (t) => {

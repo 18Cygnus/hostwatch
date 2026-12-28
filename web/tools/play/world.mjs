@@ -14,6 +14,15 @@ export const wall = (hour, daysAgo = 0) => {
   return new Date(found > Date.now() ? found - DAY : found).toISOString();
 };
 
+const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+export function nextRun({ weekdays, start_time, duration_minutes }) {
+  const [hours, minutes] = start_time.split(':').map(Number), today = Math.floor((Date.now() + ZONE_MS) / DAY);
+  for (let n = 0; ; n++) {
+    const start = (today + n) * DAY + hours * HOUR + minutes * MIN - ZONE_MS, end = start + duration_minutes * MIN;
+    if (end > Date.now() && weekdays.includes(DAYS[new Date((today + n) * DAY).getUTCDay()])) return { starts_at: new Date(start).toISOString(), ends_at: new Date(end).toISOString() };
+  }
+}
+
 const GROUPS = { ungrouped: ['grp_0', 'Ungrouped'], production: ['grp_1', 'Production'], edge: ['grp_2', 'Edge'], internal: ['grp_3', 'Internal'], external: ['grp_x', 'External'] };
 const groupRef = (key) => ({ id: GROUPS[key][0], name: GROUPS[key][1] });
 const group = (key) => ({ ...groupRef(key), is_system: key === 'ungrouped' || key === 'external', host_count: 0, check_count: 0, created_at: at(-90 * DAY) });
@@ -37,7 +46,7 @@ export function server(name, { group = 'production', role = 'web', region = 'Jak
 
 const silentSince = (seen, words = 'No heartbeat') => {
   const then = new Date(Date.parse(seen) + ZONE_MS);
-  const day = Date.now() - Date.parse(seen) < DAY ? '' : `${then.getUTCDate()} ${then.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })} `;
+  const day = Date.now() - Date.parse(seen) < DAY ? '' : `${then.getUTCDate()} ${then.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })} `;
   return `${words} since ${day}${then.toISOString().slice(11, 16)}`;
 };
 export function silent(h, minutes) {
@@ -74,8 +83,8 @@ export const FLEET = () => [
 ];
 
 const metric = (name, operator, threshold, clear) => ({ metric: name, operator, threshold, clear_threshold: clear, recover_for_seconds: 120 });
-const made = (id, key, name, kind, urgency, params, more = {}) => rule(id, {
-  preset_key: key, name, kind, urgency, params, for_seconds: 0, remind_every_seconds: urgency === 'wake' ? 1800 : 14400, created_at: at(-60 * DAY), updated_at: at(-60 * DAY), ...more,
+const made = (id, key, name, kind, urgency, params, more = {}, since = at(-60 * DAY)) => rule(id, {
+  preset_key: key, name, kind, urgency, params, for_seconds: 0, remind_every_seconds: urgency === 'wake' ? 1800 : 14400, created_at: since, updated_at: since, ...more,
 });
 
 const RULES = () => [
@@ -94,9 +103,9 @@ const PRESETS = () => [
   preset('ram_low', 'RAM running out', { installed_rule_id: 'rul_ram', rule: { name: 'RAM running out', kind: 'metric_threshold', urgency: 'today', params: metric('mem_available', 'below', 10, 15), for_seconds: 300 } }),
 ];
 
-export const CHANNELS = () => [
-  channel('phone', { name: 'Phone', default_urgencies: ['wake', 'today'], created_at: at(-60 * DAY), last_test_at: at(-3 * DAY), last_test_ok: true, last_success_at: at(-40 * MIN) }),
-  channel('team', { name: 'Team chat', type: 'telegram', default_urgencies: ['today'], summary: 'Telegram', config: { chat_id: '-1000000000000' }, secret_hints: { bot_token: 'TEST' }, created_at: at(-60 * DAY), last_test_at: at(-3 * DAY), last_test_ok: true, last_success_at: at(-40 * MIN) }),
+export const CHANNELS = (made = at(-60 * DAY)) => [
+  channel('phone', { name: 'Phone', default_urgencies: ['wake', 'today'], created_at: made, updated_at: made, last_test_at: at(-3 * DAY), last_test_ok: true, last_success_at: at(-40 * MIN) }),
+  channel('team', { name: 'Team chat', type: 'telegram', default_urgencies: ['today'], summary: 'Telegram', config: { chat_id: '-1000000000000' }, secret_hints: { bot_token: 'TEST' }, created_at: made, updated_at: made, last_test_at: at(-3 * DAY), last_test_ok: true, last_success_at: at(-40 * MIN) }),
 ];
 
 const tried = (more) => result({ ts: at(-20_000), ...more });
@@ -193,6 +202,30 @@ export function warnings(hub) {
 
 const event = (id, ago, kind, level, name, text) => ({ id, ts: at(-ago), kind, level, host: name ? { id: `hst_${name}`, name } : null, text });
 
+export function asTheHub(hub) {
+  const open = hub.incidents.filter((i) => i.status !== 'resolved');
+  for (const i of open) {
+    const offline = i.rule.kind === 'host_offline', failed = i.rule.kind === 'check_failing', words = failed ? `${i.check.name} is failing: unexpected status ${hub.checks.find((c) => c.id === i.check.id).last_result.status_code}` : i.title;
+    if (!hub.events.some((e) => e.text.startsWith(words))) hub.events.push({ id: hub.events.length + 1, ts: i.opened_at, kind: offline ? 'host_offline' : failed ? 'check_state' : 'incident_opened', level: offline || failed ? 'crit' : i.severity, host: i.host, text: words });
+  }
+  hub.events.sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts));
+  for (const h of hub.hosts) {
+    if (!hub.status.offline_since || h.paused || h.presence.state !== 'offline') continue;
+    const mine = open.find((i) => i.host?.id === h.id);
+    Object.assign(h, mine ? { status: mine.severity, status_reason: mine.title } : { status: 'pending', status_reason: silentSince(hub.status.offline_since, 'Not judged') });
+  }
+  const online = (id) => hub.hosts.find((h) => h.id === id && h.presence.state === 'online');
+  for (const token of hub.tokens) {
+    token.hosts = token.hosts.filter((x) => online(x.id));
+    token.use_count = token.hosts.length;
+    for (const x of token.hosts) online(x.id).created_at = x.enrolled_at;
+  }
+  for (const e of hub.events.filter((x) => x.kind === 'host_enrolled')) {
+    const h = hub.hosts.find((x) => x.id === e.host?.id);
+    if (h) h.created_at = e.ts;
+  }
+}
+
 export function fire(hub, ruleId, subject, since, value, incidentId) {
   const found = hub.rules.find((r) => r.id === `rul_${ruleId}`);
   const [type, name] = subject.check ? ['check', subject.check] : ['host', subject.host];
@@ -216,6 +249,11 @@ export const apiIncident = (more = {}) => incident('api', {
   rule: ref('checks'), subject_type: 'check', host: null, check: { id: 'chk_api', name: 'API health' }, title: 'API health is failing', lede: 'https://api.example.com/health: unexpected status 503, 2 checks in a row.',
   metric_key: 'check_latency_ms', metric_label: 'Response time (ms)', clear_count: 2, current_at: at(-20_000), threshold: null, observed_value: null, opened_at: at(-25 * MIN), notify_count: 1, ...more,
 });
+
+export function certIncident(expires, more = {}) {
+  const day = new Date(expires + ZONE_MS), named = `${day.getUTCDate()} ${day.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })}`;
+  return incident('cert', { rule: ref('cert'), urgency: 'today', severity: 'warn', subject_type: 'check', host: null, check: { id: 'chk_website', name: 'Website' }, title: `Website certificate expires ${named}`, lede: 'The TLS certificate of Website has fewer than 14 days left.', metric_key: null, metric_label: null, threshold: null, observed_value: null, ...more });
+}
 
 export function failing(c, more = {}) {
   return Object.assign(c, { status: 'crit', state_since: at(-25 * MIN), last_result: tried({ ok: false, error: 'status', status_code: 503, latency_ms: 61 }), uptime: { pct_24h: 98.2, pct_7d: 99.1, pct_90d: 98.9 }, ...more });
@@ -247,7 +285,7 @@ export function lived() {
     offlineIncident(),
     apiIncident({ status: 'ack', acked_at: at(-6 * MIN), acked_by: { id: 'usr_2', display_name: 'Grace Hopper' } }),
     diskIncident('build-1', { id: 'inc_build', status: 'resolved', title: 'build-1 disk at 93%', observed_value: 93, current_value: undefined, current_at: undefined, opened_at: at(-26 * HOUR), resolved_at: at(-25 * HOUR), resolve_reason: 'recovered' }),
-    incident('cert', { rule: ref('cert'), urgency: 'today', severity: 'warn', subject_type: 'check', host: null, check: { id: 'chk_website', name: 'Website' }, title: 'Website certificate expires soon', lede: 'The TLS certificate of Website has fewer than 14 days left.', metric_key: null, metric_label: null, threshold: null, observed_value: null, status: 'resolved', opened_at: at(-4 * DAY), resolved_at: at(-3 * DAY), resolved_by: { id: 'usr_1', display_name: 'Ada Lovelace' }, resolve_reason: 'manual' }),
+    certIncident(Date.now() + 9 * DAY, { status: 'resolved', opened_at: at(-4 * DAY), resolved_at: at(-3 * DAY), resolved_by: { id: 'usr_1', display_name: 'Ada Lovelace' }, resolve_reason: 'manual' }),
   ];
   hub.incidents.slice(0, 2).forEach((i) => tale(hub, i, ...opening(hub, i)));
   tale(hub, hub.incidents[2], [6 * MIN, 'acknowledged', 'Acknowledged by Grace Hopper'], ...opening(hub, hub.incidents[2]));
@@ -375,7 +413,7 @@ function pass(hub) {
   const now = Date.now(), today = at().slice(0, 10);
   for (const h of hub.hosts) {
     const [, words] = h.status_reason?.match(/^(No heartbeat|Not judged) since /) ?? [];
-    if (h.presence.state === 'offline' && words) h.status_reason = silentSince(h.presence.last_seen_at, words);
+    if (h.presence.state === 'offline' && words) h.status_reason = silentSince(words === 'Not judged' ? hub.status.offline_since ?? h.presence.last_seen_at : h.presence.last_seen_at, words);
   }
   for (const [id, bar] of Object.entries(hub.history)) {
     const c = hub.checks.find((x) => `${x.id}` === id);
