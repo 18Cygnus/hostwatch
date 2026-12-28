@@ -50,6 +50,19 @@ for (const [name, disks] of [['one disk', [disk('/', 48, 160 * GB)]], ['one disk
   });
 }
 
+test('FR_UI_09 ARY118 the keyboard stays in the list when the focused disk is unplugged', async (t) => {
+  const { hub, app } = await open(t, laptop(), { others: [host('web-1')] });
+  row(app, '/').focus();
+  press(app, 'ArrowDown');
+  press(app, 'ArrowDown');
+  assert.equal(app.document.activeElement.dataset.arg, '/run/media/arya/WD');
+  report(hub, laptop().filter((d) => !d.mount.endsWith('/WD')));
+  await until(() => rows(app).length === 3, 'the disk is gone');
+  assert.equal(app.document.activeElement.getAttribute('role'), 'radio');
+  press(app, 'ArrowDown');
+  assert.equal(app.window.location.hash, '#/overview/hst_tuf');
+});
+
 test('FR_METRIC_08 ARY118 a boot partition over the limit counts as another disk', async (t) => {
   const { app } = await open(t, [disk('/', 48), disk('/boot', 96, GB)]);
   assert.deepEqual(names(rows(app)), ['/boot', '/']);
