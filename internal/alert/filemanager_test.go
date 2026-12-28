@@ -101,6 +101,19 @@ func TestFR_INC_02_ARY118_AnAlertOpenForSuchADiskIsClosedOnceWithoutAMessage(t *
 	}
 }
 
+func TestFR_INC_02_ARY118_AnotherDiskClosedForItsRuleSaysSo(t *testing.T) {
+	oneGoroutine(t)
+	t.Parallel()
+	w, h := fileManagerHost(t, "disk_almost_full")
+	h.extra["/data"] = 97
+	w.wait(3 * time.Minute)
+	other := w.host("db")
+	w.exec("UPDATE alert_rules SET scope_type = 'host', scope_id = ? WHERE id = ?", other.id, w.rule("disk_almost_full"))
+	w.wait(time.Minute)
+	w.want("SELECT resolve_reason || ' | ' || lede FROM incidents", "out_of_scope | /data on web is above 90% used.")
+	w.want("SELECT text FROM incident_events WHERE type = 'resolved'", "Closed because the rule no longer covers it")
+}
+
 func TestFR_INC_02_ARY118_AMarkResolvedLatchOnSuchADiskIsReleased(t *testing.T) {
 	oneGoroutine(t)
 	t.Parallel()

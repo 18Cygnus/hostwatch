@@ -26,8 +26,8 @@ const asked = (hub) => hub.calls.filter((c) => c.key.endsWith('/series'));
 const mountAsked = (hub) => new URLSearchParams(asked(hub).at(-1)?.search).get('mount');
 const row = (app, mount) => rows(app).find((r) => r.dataset.arg === mount);
 
-async function open(t, disks, { storage, metricSeries } = {}) {
-  const hub = fakeHub({ hosts: [server(disks)] });
+async function open(t, disks, { storage, metricSeries, others = [] } = {}) {
+  const hub = fakeHub({ hosts: [server(disks), ...others] });
   hub.metricSeries = metricSeries;
   const app = await release(t, hub, { url: 'http://hub.test/#/overview/hst_tuf', storage });
   app.window.Date = Date;
@@ -121,7 +121,7 @@ test('FR_METRIC_08 ARY118 several other disks over the limit are counted in the 
 });
 
 test('FR_UI_09 ARY118 the disks are one radio group: arrows pick and move focus, and the host stays', async (t) => {
-  const { app } = await open(t, laptop());
+  const { app } = await open(t, laptop(), { others: [host('web-1')] });
   assert.deepEqual(rows(app).map((r) => r.tabIndex), [0, -1, -1, -1]);
   assert.equal($(app, '.dk [role=radiogroup]').getAttribute('aria-label'), 'Disk shown in the card');
   row(app, '/').focus();
@@ -198,6 +198,36 @@ test('FR_METRIC_06 ARY118 the card draws the history of the shown disk and says 
   assert.equal(since(), '', 'one missing bucket is not worth a word');
   row(app, '/').click();
   assert.ok(card(app).querySelector('[data-m="spark-Disk-/-line"]').getAttribute('d'), 'a history read before is shown at once');
+});
+
+test('FR_METRIC_06 ARY118 the history of one disk is never drawn for another, also when its read fails', async (t) => {
+  const odd = '/srv/a disk&mount=x#1';
+  const { hub, app } = await open(t, [disk('/', 40), disk(odd, 70)], { metricSeries: (id, metric, points) => Array.from({ length: points }, () => 40) });
+  const line = () => card(app).querySelector('[data-m$="-line"]').getAttribute('d');
+  await until(line, 'the line of /');
+  let refused = 0;
+  hub.routes['GET /api/v1/hosts/hst_tuf/series'] = () => {
+    refused += 1;
+    return new Response('{}', { status: 500, headers: { 'Content-Type': 'application/problem+json' } });
+  };
+  row(app, odd).click();
+  assert.equal(line(), '', 'the line of / under the name of another disk');
+  await until(() => refused, 'the refused read');
+  assert.equal(mountAsked(hub), odd);
+  delete hub.routes['GET /api/v1/hosts/hst_tuf/series'];
+  const before = asked(hub).length;
+  hub.push('check.updated', { check_id: 'chk_new', status: 'ok' });
+  await until(() => asked(hub).length > before && line(), 'the history of the chosen disk');
+  assert.equal(mountAsked(hub), odd);
+});
+
+test('FR_UI_03 ARY118 the card of a server with one disk turns yellow with its reading', async (t) => {
+  const { hub, app } = await open(t, [disk('/', 80)]);
+  const value = () => card(app).querySelector('.val');
+  assert.equal(value().classList.contains('warn'), false);
+  report(hub, [disk('/', 90)]);
+  await until(() => value().textContent === '90%', 'the new reading');
+  assert.equal(value().classList.contains('warn'), true);
 });
 
 test('FR_ALERT_15 ARY118 the rule preview names no file manager disk', async (t) => {

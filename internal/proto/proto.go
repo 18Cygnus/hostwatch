@@ -108,6 +108,6 @@ func FromFileManager(mount string) bool {
 	if !under {
 		rest, under = strings.CutPrefix(mount, "/media/")
 	}
-	person, volume, two := strings.Cut(rest, "/")
-	return under && two && person != "" && volume != "" && !strings.Contains(volume, "/")
+	person, volume, _ := strings.Cut(rest, "/")
+	return under && person != "" && volume != "" && !strings.Contains(volume, "/")
 }
