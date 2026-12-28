@@ -773,7 +773,7 @@ func (u *Uplink) attempt(address string, after time.Duration, byName bool) *atte
 			}
 			u.answered[address] = u.Timers.Elapsed()
 			delete(u.silent, address)
-		} else if !byName || !errors.Is(err, netguard.ErrLookup) && !errors.Is(err, netguard.ErrNoSuchName) {
+		} else if a.at >= u.backAt && (!byName || !errors.Is(err, netguard.ErrLookup) && !errors.Is(err, netguard.ErrNoSuchName)) {
 			u.silent[address] = u.Timers.Elapsed()
 		}
 	}()
