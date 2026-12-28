@@ -18,7 +18,7 @@ Add one in the hub under **Alert rules**, **Channels**, **Add channel**, with **
 | `title` | One line, at most 120 characters. The title of a certificate alert can change while the alert is open, and a `repeat`, a `mute_expired` and a `digest` title a CPU, disk or memory alert with the value now, or with none when the hub has none. So do not match messages by it. Match them by the incident link: the `link` of the entry in `alerts`, or the message's `link` when the entry has none. A hub with no public URL sends neither. The title of a disk alert names the mount, as in `web disk /data at 96%`; one without a mount is about `/`. |
 | `maintenance` | `true` when a `mute_expired` message ends a maintenance window, not a mute. |
 | `link` | A page of your hub. Left out when the hub has no public URL. |
-| `note` | A sentence about the whole message, left out otherwise. It reads `All checks are failing. The hub's own connection may be down.` when a `firing` message holds three or more failing checks and no active check passed its last cycle. |
+| `note` | A sentence about the whole message, left out otherwise. It reads `All outside checks are failing. The hub's own connection may be down.` when a `firing` message holds three or more failing checks of outside addresses, no active check of an outside address passed its last cycle, and no address outside has answered since they began to fail. In a `digest` it can also say that the hub was cut off, see [`digest`](#digest). |
 | `alerts` | The alerts in this message. Left out when there are none. |
 
 Each entry of `alerts` has a `title` and may have the fields below. Its `title`, `host`, `value` and `threshold` are one line of at most 120 characters each. All alerts are in the JSON; only the chat formats leave some out, and say how many, when a message is too long for the service.
@@ -155,6 +155,18 @@ The alerts held back during quiet hours, in one message: first those still firin
       "link": "https://hw.example.org/#/incidents/inc_01JXOTHER"
     }
   ]
+}
+```
+
+When the hub was cut off from the internet, the message about it is a `digest` as well, with `title` `The hub had no internet` and the sentence in `note`, and no `alerts`. In quiet hours it joins the digest of the alerts held back, and its sentence is that digest's `note`.
+
+```json
+{
+  "event": "digest",
+  "urgency": "today",
+  "title": "The hub had no internet",
+  "link": "https://hw.example.org/#/overview",
+  "note": "The hub had no internet from 14:02 to 14:31 (29m). Servers and checks outside your network were not judged in that time."
 }
 ```
 

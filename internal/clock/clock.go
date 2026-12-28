@@ -2,6 +2,8 @@ package clock
 
 import (
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -106,4 +108,22 @@ func (t *Tally) Add(now time.Time, events int) (report int) {
 	}
 	report, t.n, t.next = t.n, 0, now.Add(time.Minute)
 	return report
+}
+
+func Short(d time.Duration) string {
+	d = max(d.Round(time.Second), 0)
+	var parts []string
+	for _, unit := range []struct {
+		size time.Duration
+		name string
+	}{{time.Hour, "h"}, {time.Minute, "m"}, {time.Second, "s"}} {
+		if n := d / unit.size; n > 0 {
+			parts = append(parts, strconv.Itoa(int(n))+unit.name)
+			d -= n * unit.size
+		}
+	}
+	if parts == nil {
+		return "0s"
+	}
+	return strings.Join(parts, " ")
 }

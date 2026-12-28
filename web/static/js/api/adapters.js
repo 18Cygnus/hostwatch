@@ -88,7 +88,8 @@ function diskRows(latest) {
 /** @param {Host} host @param {{now: () => number, zone: string}} clock */
 function hostRow(host, {now, zone}) {
   const {presence} = host;
-  const waiting = host.paused ? 'Paused' : presence.state === 'never_seen' ? 'Waiting for first heartbeat' : '';
+  const unjudged = presence.state === 'offline' && host.status === 'pending' ? host.status_reason ?? '' : '';
+  const waiting = host.paused ? 'Paused' : presence.state === 'never_seen' ? 'Waiting for first heartbeat' : unjudged;
   const latest = waiting || presence.state === 'offline' ? null : host.latest;
   const silent = waiting || (presence.state === 'online' && !latest ? 'No data' : '');
   const mount = latest?.disk_worst_mount ?? 'Disk', used = latest?.disk_used_bytes, total = latest?.disk_total_bytes, rx = latest?.net_rx_bps, tx = latest?.net_tx_bps;
@@ -120,7 +121,7 @@ function hostRow(host, {now, zone}) {
     disks,
     uptime: uptimeText(latest?.uptime_seconds),
     status: host.status,
-    alert: host.status_reason ?? undefined,
+    alert: unjudged ? undefined : host.status_reason ?? undefined,
     noData: !latest,
     note: silent,
     get silentFor() { return seen == null ? '' : durationText(now() - seen); },

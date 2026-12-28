@@ -368,7 +368,7 @@ func (v checksAPI) run(w http.ResponseWriter, r *http.Request) error {
 	}
 	switch {
 	case errors.Is(err, uptime.HubOffline):
-		return refusal{Status: http.StatusConflict, Code: "hub_offline", Detail: "The hub has no route out. Check the network of its machine."}
+		return refusal{Status: http.StatusConflict, Code: "hub_offline", Detail: "The hub has no internet. Check its network and its internet line."}
 	case err != nil:
 		return refusal{Status: http.StatusConflict, Code: "icmp_not_permitted",
 			Detail: "Ping is not permitted on this machine. Add the group of the hub to net.ipv4.ping_group_range, or give the hub CAP_NET_RAW."}

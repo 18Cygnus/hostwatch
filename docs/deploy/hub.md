@@ -247,11 +247,45 @@ What you see on the service:
 | What happened | On the heartbeat service | On the hub |
 |---|---|---|
 | The hub or its machine is off | Down after the grace time | Nothing |
-| The internet of the hub is cut, for example a home router that is up while the line is down | Down after the grace time, and up again when the line returns | A banner says the heartbeat URL is not answering until a call gets through. Messages about alerts raised meanwhile are retried for about 45 minutes and then given up; the incidents stay on the dashboard |
+| The internet of the hub is cut, for example a home router that is up while the line is down | Down after the grace time, and up again when the line returns | A banner says the hub has no internet, see [When the hub loses its internet](#when-the-hub-loses-its-internet). Messages about alerts raised meanwhile wait and go out when it is back |
 | The hub runs but cannot do its job: full disk, read-only folder, a stuck part | Down after the grace time | A banner and the log say why. The page may still load |
 | The service or the URL is at fault | No calls arrive, or it rejects them | A banner says the heartbeat URL is not answering |
 
-With Docker the cut line in particular is something the hub cannot see by itself: the container keeps its default route. The heartbeat is the signal you have, and it is meant to stop then.
+While the line is down nothing can reach you from the hub. The heartbeat is the signal you have then, and it is meant to stop.
+
+## When the hub loses its internet
+
+From 0.1.0-alpha.4 on.
+
+A home router that stays up while the line is down would make every website and server outside your home look dead. So before the hub reports one, it asks whether it still has internet: it opens a connection to addresses you already gave it, the heartbeat first, then your notification channels, then other check targets. It sends nothing over them. One answer is enough, and the alert goes out as always. A check that passes, a heartbeat, a message or the report of a server counts as an answer too.
+
+The hub has no internet when **two machines outside that answered until now fall silent together**, and nothing else outside answers. One silent machine is a dead machine, also when many sites are on it. An address that stopped answering while the internet was there is dead, and its silence says nothing later. For a name that could not be looked up, addresses of the same domain do not count.
+
+Until something outside answers:
+
+- checks of outside addresses are not judged: no result is stored, their state and uptime stay, and no alert is opened. They run again 20 seconds after the internet is back;
+- servers that report from a public or Tailscale address are not reported as offline. Their silence counts only the time the hub had internet since their last report, and when the line dropped in that time they get 2 minutes on top of the rule, so that a healthy agent has a few chances to connect again;
+- checks and servers on your home network are judged as always, and reach you through a channel on that network;
+- the host list shows such a server as not judged since that time, and not as down, unless it already has an alert;
+- the page shows a banner that says so, with the time of the last answer, and the event list gets one line when it starts and one when it ends.
+
+Once the internet has stayed for 2 minutes, an outage of 3 minutes or more gets one message with its start, end and length, counted from the last answer the hub had from outside, for today: it does not ring at night and joins the morning digest in quiet hours. Drops are added up, and there is at most one such message in half an hour. What really died during the outage gets its own alert afterwards. A server that died then is told about 5 minutes after the internet returns, because a healthy agent gets the 3 minutes of the rule and 2 more to connect again. Messages to a channel outside wait for the internet without using up a retry, and go out within about a minute after the service answers again. A channel that never took a message or a **Send test**, and one with a Tailscale address, is tried as always instead: the hub does not know whether it is out of reach.
+
+The hub only guesses when it has a witness to ask: a heartbeat URL or a notification channel with a public address that has answered before. Without one it judges as before, also a Tailscale server when the hub has no network route. A channel on your own network does not count.
+
+Its limits:
+
+- A login or billing page of the provider that answers every connection looks like internet.
+- IPv4 down with IPv6 up, or the reverse, looks like internet.
+- Behind a proxy that does not pass the address of the agent on, the hub cannot tell which servers are outside, see [Behind a proxy you already run](#behind-a-proxy-you-already-run).
+- A server that reports over a VPN with a private address counts as local, except over Tailscale.
+- A service at home with a public name, reached through the router (hairpin NAT), can answer while the line is down, and looks like internet.
+- A device on your home network that reports from a public IPv6 address counts as outside, so it is not judged while the internet is out.
+- With one machine outside and nothing else to ask, a cut line looks like a dead machine, and you get its alert. A heartbeat service outside your servers avoids this.
+- Two machines outside that die within a few minutes of each other can look like a short cut first, until another one answers. Their alerts then come up to about 2 minutes later.
+- When everything the hub knows outside dies within a few minutes, that looks like a cut line. The banner shows and says so, and until one of them answers no alert about them is opened or sent, not even to a channel at home. This has no time limit. A channel outside that has worked before is one of the addresses the hub asks, so while it answers the alerts do go out. Alerts of your home network are not affected. The more independent addresses the hub knows, the less likely this is. A heartbeat helps most, because the hub calls it every minute; that a channel died shows only at the next message or question. An answered ping or the report of a tailnet server is not enough, because both can work without the internet; it counts only from one that fell silent with the line. When a ping is all that is left, the hub sees the return at the next run of that check.
+- A server that is its own only witness over the other address family, such as ntfy with an IPv4 address only while the agent reports over IPv6, can hide its own death. A heartbeat service avoids this too.
+- A cut shorter than about 40 seconds can pass unnoticed. It is not in the event list then. It raises no alert by itself: a check that fails in it is tried once more. Only a check that alerts on its first failure without retries can still do so, when a second cut hits that try too.
 
 ## Disks of a server
 

@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/18cygnus/hostwatch/internal/clock"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	"github.com/18cygnus/hostwatch/internal/store/readmodel"
 )
@@ -35,24 +36,6 @@ func seriesOf(r Rule) series {
 		return chart[p.Metric]
 	}
 	return chart[r.Kind]
-}
-
-func shortDuration(d time.Duration) string {
-	d = max(d.Round(time.Second), 0)
-	var parts []string
-	for _, unit := range []struct {
-		size time.Duration
-		name string
-	}{{time.Hour, "h"}, {time.Minute, "m"}, {time.Second, "s"}} {
-		if n := d / unit.size; n > 0 {
-			parts = append(parts, strconv.Itoa(int(n))+unit.name)
-			d -= n * unit.size
-		}
-	}
-	if parts == nil {
-		return "0s"
-	}
-	return strings.Join(parts, " ")
 }
 
 func failure(c *readmodel.EngineCheck) string {
@@ -171,7 +154,7 @@ func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig
 	case *HostOfflineParams:
 		titled(" stopped reporting")
 		a.Began = s.host.LastHeard
-		a.Lede = "No data from " + name + " for " + shortDuration(offlineAfter(r, s.host)) + ", so its metrics are unknown."
+		a.Lede = "No data from " + name + " for " + clock.Short(offlineAfter(r, s.host)) + ", so its metrics are unknown."
 		a.Note = fmt.Sprintf("Expected %d per minute", 60/s.host.IntervalSeconds)
 	case *MetricThresholdParams:
 		threshold(params.Threshold)
@@ -211,7 +194,7 @@ func alarm(p *pass, r Rule, s subject, observed *float64, fill Fill) storeconfig
 	case *HostRebootedParams:
 		threshold(float64(params.UptimeBelowSeconds))
 		titled(" rebooted")
-		a.Lede = name + " restarted and had been up for " + shortDuration(time.Duration(seen)*time.Second) + "."
+		a.Lede = name + " restarted and had been up for " + clock.Short(time.Duration(seen)*time.Second) + "."
 	case *BackupStaleParams:
 		threshold(float64(params.MaxAgeHours))
 		a.Title = "Backups are stale"

@@ -1201,24 +1201,25 @@ func TestFR_ALERT_06_D6_AChecksAlertDoesNotWaitForAnUnrelatedCheck(t *testing.T)
 	want(t, "messages", s.sent(), []string{"30s phone p5 shop is failing", "1m30s phone p5 blog is failing"})
 }
 
-func (s *sender) watched(name string, successes int) string {
+func (s *sender) watched(name string) string {
 	s.t.Helper()
 	id := ids.New(ids.Check, s.clock.Now())
 	s.config("INSERT INTO checks (id, name, type, target) VALUES (?, ?, 'icmp', 'example.test')", id, name)
-	s.metrics("INSERT INTO check_state (check_id, state_since, consecutive_successes) VALUES (?, 0, ?)", id, successes)
+	s.metrics("INSERT INTO check_state (check_id, state_since, consecutive_successes) VALUES (?, 0, 0)", id)
 	return id
 }
 
 func TestFR_NOTIF_05_ThreeChecksFailingWhileNonePassesSayTheHubMayBeOffline(t *testing.T) {
 	t.Parallel()
-	const said = "All checks are failing. The hub's own connection may be down.\n\n"
+	const said = "All outside checks are failing. The hub's own connection may be down.\n\n"
 	for name, c := range map[string]struct {
-		failing, passing, paused int
-		said                     bool
+		failing int
+		blind   func() int
+		said    bool
 	}{
 		"none passes":               {failing: 3, said: true},
-		"only a paused one passes":  {failing: 3, paused: 1, said: true},
-		"one passes":                {failing: 3, passing: 1},
+		"something outside answers": {failing: 3, blind: func() int { return 0 }},
+		"one of them is at home":    {failing: 3, blind: func() int { return 2 }},
 		"a message about two only":  {failing: 2},
 		"three of them in one host": {failing: 4, said: true},
 	} {
@@ -1230,18 +1231,15 @@ func TestFR_NOTIF_05_ThreeChecksFailingWhileNonePassesSayTheHubMayBeOffline(t *t
 				host = "web"
 			}
 			for range c.failing {
-				check := s.watched("failing", 0)
+				check := s.watched("failing")
 				incident := s.fire(checkFails, host, "a check is failing")
 				s.config("UPDATE incidents SET check_id = ? WHERE id = ?", check, incident)
 			}
-			for range c.passing {
-				s.watched("fine", 2)
-			}
-			for range c.paused {
-				s.config("UPDATE checks SET paused_at = 1 WHERE id = ?", s.watched("paused", 2))
+			if c.blind != nil {
+				s.out.Blind = c.blind
 			}
 			s.elapse(time.Minute, time.Second)
-			if body := s.net.received()[0].body; strings.HasPrefix(body, said) != c.said || !c.said && strings.Contains(body, "All checks") {
+			if body := s.net.received()[0].body; strings.HasPrefix(body, said) != c.said || !c.said && strings.Contains(body, "connection may be down") {
 				t.Fatal(body)
 			}
 		})
@@ -1253,7 +1251,7 @@ func TestFR_NOTIF_05_AlertsThatAreNotFailingChecksDoNotBlameTheHub(t *testing.T)
 	s := newSender(t)
 	s.channel("phone")
 	for range 3 {
-		check := s.watched("expiring", 0)
+		check := s.watched("expiring")
 		incident := s.fire(certEnds, "", "a certificate is expiring")
 		s.config("UPDATE incidents SET check_id = ? WHERE id = ?", check, incident)
 	}

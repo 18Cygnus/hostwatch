@@ -274,7 +274,12 @@ func ReadNotifySettings(ctx context.Context, tx *sqlitex.Tx) (s NotifySettings, 
 	return s, err
 }
 
-func NoCheckPasses(ctx context.Context, tx *sqlitex.Tx) (none bool, err error) {
-	return none, tx.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT 1 FROM checks c JOIN metrics.check_state s ON s.check_id = c.id
-		WHERE c.paused_at IS NULL AND s.consecutive_successes > 0)`).Scan(&none)
+func AlertedChannels(ctx context.Context, tx *sqlitex.Tx) (ids []string, err error) {
+	var list []byte
+	if err := tx.QueryRowContext(ctx, `SELECT json_group_array(id) FROM (SELECT c.id FROM notification_channels c
+		WHERE c.enabled AND EXISTS (SELECT 1 FROM alert_rule_channels a JOIN alert_rules r ON r.id = a.rule_id
+			WHERE a.channel_id = c.id AND r.enabled AND r.urgency IN ('wake', 'today')) ORDER BY c.id)`).Scan(&list); err != nil {
+		return nil, err
+	}
+	return ids, json.Unmarshal(list, &ids)
 }

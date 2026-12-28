@@ -55,6 +55,18 @@ jobs:
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: make test-extra
 
+  test-homes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/go
+        with:
+          cache: test-homes
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: make test-homes
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -97,7 +109,7 @@ jobs:
       - run: make sec
 
   check:
-    needs: [lint, test, test-extra, build, ui, sec]
+    needs: [lint, test, test-extra, test-homes, build, ui, sec]
     if: always()
     runs-on: ubuntu-latest
     permissions: {}

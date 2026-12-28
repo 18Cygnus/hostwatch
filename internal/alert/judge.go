@@ -4,10 +4,13 @@ import (
 	"cmp"
 	"context"
 	"maps"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/netguard"
 	"github.com/18cygnus/hostwatch/internal/proto"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
@@ -274,6 +277,18 @@ func periods(r Rule) (holdFor, recoverFor time.Duration) {
 	return holdFor, recoverFor
 }
 
+func (e *Engine) silence(p *pass, h *readmodel.EngineHost, since, limit time.Duration) (quiet, allowed time.Duration, excused bool) {
+	address, err := netip.ParseAddr(h.Address)
+	if e.Silent == nil || err != nil || !netguard.Beyond(address) {
+		return p.now - since, limit, false
+	}
+	lost, down, wait := e.Silent(address, since)
+	if lost > 0 {
+		limit += reconnectTime
+	}
+	return p.now - since - lost, limit, down || wait
+}
+
 func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, active *readmodel.EngineIncident) (verdict, *float64) {
 	switch params := r.Params.(type) {
 	case *HostOfflineParams:
@@ -292,8 +307,12 @@ func (e *Engine) verdict(p *pass, r Rule, s subject, m *pair, active *readmodel.
 		if h.eval > 0 {
 			since = max(since, h.at)
 		}
+		quiet, limit, excused := e.silence(p, s.host, since, offlineAfter(r, s.host))
 		switch {
-		case p.now-since >= offlineAfter(r, s.host):
+		case quiet >= limit:
+			if excused {
+				return between, nil
+			}
 			m.reports = 0
 			return breach, nil
 		case m.reports >= params.RecoverSamples:
@@ -509,7 +528,7 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 		if err == nil && active != nil && m.calm.lasted(p.now, recoverFor) {
 			reopened := p.view.Reopened[active.ID]
 			since := cmp.Or(reopened, active.Began, active.OpenedAt)
-			lasted := shortDuration(p.wall.Sub(time.Unix(since, 0)))
+			lasted := clock.Short(p.wall.Sub(time.Unix(since, 0)))
 			said := "Recovered. The alert was open for " + lasted
 			if reopened == 0 && active.Began > 0 {
 				said = "Recovered after " + lasted

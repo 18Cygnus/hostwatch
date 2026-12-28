@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json/v2"
+	"net/netip"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/netguard"
 	"github.com/18cygnus/hostwatch/internal/proto"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/version"
@@ -127,7 +129,9 @@ func (h *Host) derive(now time.Time) {
 func Hosts(ctx context.Context, tx *sqlitex.Tx, id string, now time.Time) ([]*Host, error) {
 	var zone string
 	var interval int
-	if err := tx.QueryRowContext(ctx, "SELECT timezone, agent_interval_seconds FROM hub_settings").Scan(&zone, &interval); err != nil {
+	var cut int64
+	if err := tx.QueryRowContext(ctx, `SELECT timezone, agent_interval_seconds,
+		coalesce((SELECT value ->> 'cut' FROM metrics.metrics_meta WHERE key = 'hub.outage'), 0) FROM hub_settings`).Scan(&zone, &interval, &cut); err != nil {
 		return nil, err
 	}
 	loc, err := time.LoadLocation(zone)
@@ -140,14 +144,18 @@ func Hosts(ctx context.Context, tx *sqlitex.Tx, id string, now time.Time) ([]*Ho
 		h, latest := &Host{}, &Latest{}
 		var paused, sampled *int64
 		var created int64
+		var from string
 		if err := rows.Scan(&h.ID, &h.Name, &h.Group.ID, &h.Group.Name, &h.TokenID, &h.Role, &h.Provider, &h.Region, &h.Address,
 			&h.OS, &h.Arch, &h.AgentVersion, &h.Notes, &h.Cores, &h.RAMTotalBytes, &h.DiskTotalBytes, &paused, &created,
 			&h.state.FirstSeenAt, &h.state.LastSeenAt, &h.Presence.ReportedIntervalSeconds, &h.Presence.ClockSkewMS, &h.state.IntervalSeconds,
 			&sampled, &latest.CPUPct, &latest.MemUsedPct, &latest.MemAvailPct, &latest.MemTotalBytes, &latest.MemAvailableBytes,
 			&latest.SwapTotalBytes, &latest.SwapUsedBytes, &latest.Load1, &latest.Load5, &latest.Load15, &latest.NetRxBps,
 			&latest.NetTxBps, &latest.DiskUsedPct, &latest.DiskUsedBytes, &latest.DiskTotalBytes, &latest.DiskWorstMount,
-			&latest.UptimeSeconds); err != nil {
+			&latest.UptimeSeconds, &from); err != nil {
 			return err
+		}
+		if address, err := netip.ParseAddr(from); err == nil && netguard.Beyond(address) {
+			h.state.UnjudgedSince = cut
 		}
 		h.CreatedAt, h.PausedAt, h.state.Paused = time.Unix(created, 0).UTC(), UnixTime(paused), paused != nil
 		if sampled != nil {
@@ -162,7 +170,8 @@ func Hosts(ctx context.Context, tx *sqlitex.Tx, id string, now time.Time) ([]*Ho
 			coalesce(p.reported_interval_seconds, ?2),
 			s.ts, s.cpu_pct, s.mem_used_pct, s.mem_avail_pct, s.mem_total_bytes, s.mem_available_bytes,
 			s.swap_total_bytes, s.swap_used_bytes, s.load1, s.load5, s.load15, s.net_rx_bps,
-			s.net_tx_bps, s.disk_used_pct, s.disk_used_bytes, s.disk_total_bytes, s.disk_worst_mount, s.uptime_seconds
+			s.net_tx_bps, s.disk_used_pct, s.disk_used_bytes, s.disk_total_bytes, s.disk_worst_mount, s.uptime_seconds,
+			coalesce(p.last_remote_ip, '')
 		FROM hosts h
 		JOIN groups g ON g.id = h.group_id
 		LEFT JOIN metrics.host_presence p ON p.host_id = h.id

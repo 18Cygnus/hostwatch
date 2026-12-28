@@ -264,7 +264,7 @@ test('FR_CHECK_09 U5_4 Run now says what one try found and that nothing else cha
   await until(() => /refused on Run now/.test(a.row('shop')), 'a failed try is named as one', 5000);
   assert.equal(a.$('.urow .u-resp .crit-ink'), null);
   assert.match(a.text('.u-kick'), /^Up/);
-  for (const [code, detail] of [['check_run_in_progress', 'This check is being run. Wait for its result.'], ['check_paused', 'Resume the check to run it.'], ['icmp_not_permitted', 'Ping is not permitted on this machine.'], ['hub_offline', 'The hub has no route out. Check the network of its machine.']]) {
+  for (const [code, detail] of [['check_run_in_progress', 'This check is being run. Wait for its result.'], ['check_paused', 'Resume the check to run it.'], ['icmp_not_permitted', 'Ping is not permitted on this machine.'], ['hub_offline', 'The hub has no internet. Check its network and its internet line.']]) {
     a.hub.routes['POST /api/v1/checks/chk_shop/run'] = () => problem(409, code, { detail });
     a.app.run("document.querySelector('#toasts').textContent = ''");
     await a.press('[data-act=urun]');
@@ -374,7 +374,7 @@ test('FR_CHECK_05 U5_6 a problem of the hub is not shown as a dead target', asyn
   assert.doesNotMatch(a.text('.u-kick'), /Down/);
   const web = await see('web');
   assert.match(a.row('web'), /hub offline/);
-  assert.match(web, /Not checked.*no way out to the network.*not counted as down/);
+  assert.match(web, /Not checked.*has no internet.*not counted as down/);
   const meta = await see('meta');
   assert.match(a.row('meta'), /blocked/);
   assert.match(meta, /Not allowed.*The hub does not connect to the address.*Point the check at an address/);
