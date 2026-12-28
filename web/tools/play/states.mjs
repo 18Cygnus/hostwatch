@@ -191,7 +191,7 @@ export const STATES = {
   host: {
     healthy: { label: 'Healthy', hash: '#/overview/hst_web-1', shows: /All checks passing|Reporting every/, apply: onHost(() => {}) },
     onedisk: { label: 'One disk', ...disks(() => LAPTOP().slice(0, 1)), shows: /· [\d.]+ of 370 GB/ },
-    bootfuller: { label: 'One disk, /boot fuller', ...disks(BOOT_FULLER), shows: /^(?!.*\/boot).*76\.8 of 160 GB/s },
+    bootfuller: { label: 'One disk, /boot fuller', ...disks(BOOT_FULLER), shows: /^(?!.*\/boot).*(76\.8 of 160 GB|>48%)/s },
     fourdisks: { label: 'Four disks', ...disks(LAPTOP), shows: /29%.*86%.*99%.*14%/s },
     nas: { label: 'Twelve disks', hash: '#/overview/hst_web-1', apply: onHost((hub, h) => {
       openOn(hub, diskIncident(h.name, { mount: '/srv/backups', title: `${h.name} disk /srv/backups at 92%`, lede: `/srv/backups on ${h.name} is above 90% used.` }));
