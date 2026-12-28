@@ -1,6 +1,7 @@
 package uplink
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -123,6 +124,7 @@ type Uplink struct {
 	cutAt, backAt time.Duration
 	turned        map[string]time.Duration
 	toldAt, lead  time.Duration
+	from          time.Duration
 	silent        map[string]time.Duration
 	doubted       map[string]time.Duration
 	answered      map[string]time.Duration
@@ -145,6 +147,7 @@ func New(ctx context.Context, o Options) (*Uplink, error) {
 		if outage.Cut > 0 {
 			u.down, u.byName = true, outage.Names
 			u.cutAt, u.toldAt = o.Timers.Elapsed()-max(0, o.Clock.Now().Sub(time.Unix(outage.Cut, 0))), o.Timers.Elapsed()
+			u.from = u.cutAt - time.Duration(outage.Cut-cmp.Or(outage.From, outage.Cut))*time.Second
 		}
 		u.known, err = storemetrics.ReadWitnesses(ctx, tx)
 		return err
@@ -230,12 +233,7 @@ func (u *Uplink) returned() bool {
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	now, told, from := u.Clock.Now().Unix(), u.clockAt(u.toldAt), u.cutAt-u.lead
-	for _, g := range slices.Backward(u.gaps) {
-		if from-g.to < backoff {
-			from = min(from, g.from)
-		}
-	}
+	now, told := u.Clock.Now().Unix(), u.clockAt(u.toldAt)
 	machines, seen, domains, quiet := 0, []netip.Addr{}, map[string]bool{}, []string{}
 	for _, w := range all {
 		if w.Port != "" && len(w.ips) == 0 && w.Answered > told {
@@ -248,7 +246,7 @@ func (u *Uplink) returned() bool {
 		}
 		silent := !w.dead && w.last <= told
 		if w.Port == "" {
-			silent = w.Ping && w.Answered <= told && w.Answered >= w.Failed || !w.Ping && now-w.Answered > int64(overdue/time.Second) && w.Answered >= u.clockAt(from-backoff)
+			silent = w.Ping && w.Answered <= told && w.Answered >= w.Failed || !w.Ping && now-w.Answered > int64(overdue/time.Second) && w.Answered >= u.clockAt(u.from-backoff)
 		}
 		if !silent || len(w.ips) == 0 || !netguard.Beyond(w.ips[0]) || slices.ContainsFunc(w.ips, u.atHome) {
 			continue
@@ -768,12 +766,15 @@ func (u *Uplink) cut(began time.Duration, byName bool) {
 	if u.backAt > 0 {
 		u.lead = min(u.lead, max(0, began-u.backAt))
 	}
+	if u.backAt == 0 || began-u.lead-u.backAt >= backoff {
+		u.from = began - u.lead
+	}
 	since := at.Add(-u.lead).Unix()
 	u.record("warn", "hub_offline", since, func(o *storemetrics.Outage) string {
 		if o.Times == 0 {
 			o.Since = since
 		}
-		o.Cut, o.Back, o.Times, o.Names = since, 0, o.Times+1, byName
+		o.Cut, o.From, o.Back, o.Times, o.Names = since, u.clockAt(u.from), 0, o.Times+1, byName
 		return "The hub lost its internet connection"
 	})
 }
