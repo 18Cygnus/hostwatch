@@ -341,6 +341,10 @@ The U3 hunks go on.
 Reason: a script or the stylesheet that fails to load must not leave a blank or unstyled page without a word. `index.html` carries one sentence; `boot.js` removes it once everything before it ran and the styles applied, and the stylesheet keeps it invisible for the first 4 seconds. IDs: FR-UI-04.
 
 ```diff css/app.css
+-@media (min-width: 641px) and (max-width: 760px){.strip:not(.ustrip){grid-template-columns:repeat(3,minmax(0,1fr))}}   /* six KPIs as two rows of three on the narrowest rail layout, as on the phone */
++@media (min-width: 641px) and (max-width: 1100px){.strip:not(.ustrip),.sk-strip:not(.u){grid-template-columns:repeat(3,minmax(0,1fr))}.strip:not(.ustrip) .stat:nth-child(3n){border-right:0}.strip:not(.ustrip) .stat:nth-child(-n+3){border-bottom:1px solid var(--line)}}
+```
+```diff css/app.css
 +@media (pointer:coarse){:root{--sb-h:max(45px,calc(33px + env(safe-area-inset-bottom,0px)))}.sb-btn{height:32px}.split2 .ilist .mutes{margin-block:4px}.seg>[data-act$=range]{min-width:44px}[data-side=collapsed] .side .nav-i{height:44px}[data-side=collapsed] .side-foot{gap:12px}.rail-host{margin:8px auto}.rail-host::before{pointer-events:none}}
 +@media (max-width:359px){.modal .seg button{padding:0 6px}}
 +@container story (max-width: 290px){.inc-chart .xaxis span:nth-child(even){display:none}}
@@ -577,6 +581,10 @@ Reasons, by what changes on screen; the hunks are recorded above at their place 
 The owner chose a darker grey and a darker teal. In `js/theme-boot.js` (and `css/schemes.css`), Hostwatch light has `faint` `#666872` and `accent`/`ok` `#0f766e`, Hostwatch dark has `faint` `#848b95`, and Solarized Light has the body colour `#566c73`, its one main text colour under 4.5:1. The logo and the favicon follow `accent`. So that grey and teal also read on a selected row and on a segmented control, Hostwatch mixes `--accent-soft` at 8% (light) and 10% (dark) instead of 12%, and `--raise` at 6% (light) instead of 7%. Also only in this colorway, the count in a pressed chip is not faded, and the number in the red badge of the phone navigation is dark in dark mode. `web/tools/test/contrast.test.mjs` holds every pair at 4.5:1.
 
 The owner then had the red badge and the orange text darkened in Hostwatch light: `warn-ink` is `#a94c09`, the red badge of the phone navigation and of the collapsed sidebar is `#d34247` under its white number, and the words of an orange incident link are not faded. Dark mode and the other colorways are as before. Named exceptions, in Hostwatch light: the large orange figures and orange log levels (2.8:1), red figures and red text (3.6:1, 3.3:1 on a selected row), and an orange tint on a hovered row (4.3:1). A value dimmed because the data is stale or offline, and the row of a paused check, read lower by design. The other colorways keep the pale text and the selected pills of their own themes. IDs: FR-UI-09.
+
+## First load and tablet figures (ARY-119)
+
+Before the hub status is read the status bar keeps `--:--:--`, the offline bar and its spoken sentence say that nothing has been loaded, and the scope list shows no count. From 641 to 1100 px the six figures of the Overview, and their loading shape, stand as two rows of three with a line between them, instead of up to 760 px only: in a narrower cell `103 Mb/s` broke into two lines. IDs: FR-UI-01, FR-UI-04, FR-UI-09.
 
 ## New files
 

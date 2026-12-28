@@ -1270,7 +1270,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
   .lx{padding-left:14px}
 }
 
-@media (min-width: 641px) and (max-width: 760px){.strip:not(.ustrip){grid-template-columns:repeat(3,minmax(0,1fr))}}   /* six KPIs as two rows of three on the narrowest rail layout, as on the phone */
+@media (min-width: 641px) and (max-width: 1100px){.strip:not(.ustrip),.sk-strip:not(.u){grid-template-columns:repeat(3,minmax(0,1fr))}.strip:not(.ustrip) .stat:nth-child(3n){border-right:0}.strip:not(.ustrip) .stat:nth-child(-n+3){border-bottom:1px solid var(--line)}}
 
 /* Touch: rows and fields that sit flush against their neighbours can't borrow space for a hit box, so they are simply
    44px tall. Here, after the base rules, so they win; fine pointers keep the compact desktop sizes (C17). */
