@@ -133,6 +133,17 @@ func New(ctx context.Context, o Options) (*Uplink, error) {
 	if o.Returned == nil {
 		o.Returned = func() {}
 	}
+	read := o.Witnesses
+	o.Witnesses = func(ctx context.Context) ([]Witness, error) {
+		all, err := read(ctx)
+		all = slices.Clone(all)
+		for i, now := 0, o.Clock.Now().Unix(); i < len(all); i++ {
+			if w := &all[i]; max(w.Answered, w.Failed) > now+60 {
+				w.Answered, w.Failed = 0, 0
+			}
+		}
+		return all, err
+	}
 	u := &Uplink{Options: o, ctx: ctx, tried: map[call]*attempt{}, silent: map[string]time.Duration{}, doubted: map[string]time.Duration{}, answered: map[string]time.Duration{}, watched: map[string]time.Duration{}, turned: map[string]time.Duration{}, fell: map[string]int64{}, outside: map[string]bool{}}
 	return u, o.DB.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) error {
 		outage, err := storemetrics.ReadOutage(ctx, tx)
@@ -474,7 +485,7 @@ func (u *Uplink) witnesses(q question) (out []witness, proven bool, err error) {
 	u.mu.Lock()
 	dead := u.known.Dead
 	u.mu.Unlock()
-	all = slices.DeleteFunc(slices.Clone(all), func(w Witness) bool { return w.Port == "" })
+	all = slices.DeleteFunc(all, func(w Witness) bool { return w.Port == "" })
 	slices.SortStableFunc(all, func(a, b Witness) int {
 		return cmp.Compare(dead[a.address()], dead[b.address()])
 	})

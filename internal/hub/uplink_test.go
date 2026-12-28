@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -252,7 +253,12 @@ func usual() cfg {
 	}
 }
 
+type wallClock struct{ step atomic.Int64 }
+
+func (c *wallClock) Now() time.Time { return time.Now().Add(time.Duration(c.step.Load())) }
+
 type house struct {
+	wall   wallClock
 	t      *testing.T
 	ctx    context.Context
 	stop   context.CancelFunc
@@ -354,8 +360,8 @@ func (h *house) start() {
 	h.ctx, h.stop = ctx, stop
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	timers, publish := clock.RealTimers(), func(string, any) {}
-	outbox := notify.NewOutbox(h.db, h.key, h.phone, publish, clock.Real{}, log)
-	up, err := uplink.New(ctx, uplink.Options{DB: h.db, Clock: clock.Real{}, Timers: timers, Witnesses: witnesses(h.db, h.key),
+	outbox := notify.NewOutbox(h.db, h.key, h.phone, publish, &h.wall, log)
+	up, err := uplink.New(ctx, uplink.Options{DB: h.db, Clock: &h.wall, Timers: timers, Witnesses: witnesses(h.db, h.key),
 		Returned: func() {
 			if !h.cfg.blind {
 				outbox.Wake()
@@ -371,16 +377,16 @@ func (h *house) start() {
 		h.t.Fatal(err)
 	}
 	h.up = up
-	dispatcher := dispatch.New(h.db, clock.Real{}, alert.Silencer{}, outbox.Wake, publish, log)
-	h.engine = alert.New(h.db, clock.Real{}, timers, publish, log)
+	dispatcher := dispatch.New(h.db, &h.wall, alert.Silencer{}, outbox.Wake, publish, log)
+	h.engine = alert.New(h.db, &h.wall, timers, publish, log)
 	h.engine.Notify, dispatcher.Firing = dispatcher.Wake, h.engine.Firing
-	options := check.Options{DB: h.db, Probe: h.net.probe, Clock: clock.Real{}, Timers: timers, Publish: publish, Log: log, Slots: 64, Judge: h.engine, Jitter: h.cfg.jitter}
+	options := check.Options{DB: h.db, Probe: h.net.probe, Clock: &h.wall, Timers: timers, Publish: publish, Log: log, Slots: 64, Judge: h.engine, Jitter: h.cfg.jitter}
 	if !h.cfg.blind {
 		h.engine.Silent, options.Unreached, options.Online = up.Silent, up.Unreached, up.Online
 		outbox.Outside, outbox.Blind, outbox.Reach = up.Outside, up.Blind, up.Reach
 	}
 	h.sched = check.NewScheduler(ctx, options)
-	pinger := &heartbeat.Sender{DB: h.db, Key: h.key, Client: h.phone, Publish: publish, Clock: clock.Real{}, Log: log,
+	pinger := &heartbeat.Sender{DB: h.db, Key: h.key, Client: h.phone, Publish: publish, Clock: &h.wall, Log: log,
 		Health: func(context.Context) (string, error) { return "", nil }}
 	h.work = sync.WaitGroup{}
 	for _, run := range []func(){
@@ -405,7 +411,7 @@ func (h *house) heard(ctx context.Context, a agent) bool {
 	if ok, _ := h.net.answers(a.name, netip.MustParseAddr(a.ip)); !ok {
 		return false
 	}
-	now := time.Now().Unix()
+	now := h.wall.Now().Unix()
 	if err := h.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
 		if _, err := storemetrics.Touch(ctx, tx, a.id, now, now); err != nil {
 			return err
@@ -414,7 +420,7 @@ func (h *house) heard(ctx context.Context, a agent) bool {
 	}); err != nil {
 		return false
 	}
-	h.engine.Poke(a.id, &proto.Sample{TS: time.Now()})
+	h.engine.Poke(a.id, &proto.Sample{TS: h.wall.Now()})
 	return true
 }
 
