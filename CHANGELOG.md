@@ -20,7 +20,7 @@ The candidate for 0.1.0: hostwatch is now set up on screen instead of with `curl
 
 **Disks**
 
-- A server with more than one disk has a **Disks** list; press a disk to see its history. The **Disk** card shows `/` until you pick another.
+- A server with more than one disk shows all of them in one row under the cards; press one to see it, with its history, in the **Disk** card. The card shows `/` until you pick another.
 
 **The hub's own internet**
 
@@ -52,6 +52,7 @@ The candidate for 0.1.0: hostwatch is now set up on screen instead of with `curl
 
 - No logs and no process list. No email alerts and no two-factor sign-in.
 - Muting for a time of your own choice is only in the API.
+- Known limits: about ten pages open and visible at once under one account, with 50 busy servers, update late; and on a disk slower than about 1,000 writes a second, saving can wait up to 4 seconds every few minutes. Use an SSD.
 - Releases are not signed, and this is a release candidate: see [where it has been tried](https://github.com/18Cygnus/hostwatch/blob/v0.1.0-rc.1/README.md#where-it-has-been-tried).
 
 ## 0.1.0-alpha.3
