@@ -2,7 +2,7 @@
    Order: bg, side, panel, text, body, muted, faint, accent, on-accent, warn, warn-ink, crit, crit-ink, ok, seg-ok, info */
 window.SCHEMES = {
   hostwatch: {name:'Hostwatch', l:'Light', d:'Dark',
-    light:['#f6f6f7','#ffffff','#ffffff','#111113','#3c3f45','#60646c','#666872','#0f766e','#ffffff','#e8760f','#b9530a','#e5484d','#c4262c','#0f766e','#d4d5da','#2563eb'],
+    light:['#f6f6f7','#ffffff','#ffffff','#111113','#3c3f45','#60646c','#666872','#0f766e','#ffffff','#e8760f','#a94c09','#e5484d','#c4262c','#0f766e','#d4d5da','#2563eb'],
     dark: ['#0b0d10','#0e1014','#111419','#edeef0','#c4c8cc','#9ba1a6','#848b95','#2dd4bf','#032420','#ffb224','#ffca16','#ff6369','#ff9592','#2dd4bf','#3a4049','#70b8ff']},
   github: {name:'GitHub', l:'Light', d:'Dark',
     light:['#f6f8fa','#ffffff','#ffffff','#1f2328','#424a53','#656d76','#8c959f','#0969da','#ffffff','#bf8700','#9a6700','#cf222e','#a40e26','#1a7f37','#d0d7de','#0969da'],

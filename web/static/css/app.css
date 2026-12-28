@@ -860,7 +860,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .alist{padding-bottom:20px}
 .alist .utools{padding-bottom:10px}
 .chip .c{margin-left:6px;font-size:11.5px;color:var(--faint)}.chip[aria-pressed=true] .c{color:inherit;opacity:.75}
-:root[data-scheme=hostwatch] .chip[aria-pressed=true] .c{opacity:1}:root[data-scheme=hostwatch][data-theme=dark] .mnav .mbadge{color:var(--bg)}
+:root[data-scheme=hostwatch] .chip[aria-pressed=true] .c{opacity:1}:root[data-scheme=hostwatch][data-theme=dark] .mnav .mbadge{color:var(--bg)}:root[data-scheme=hostwatch][data-theme=light] .mnav .mbadge,:root[data-scheme=hostwatch][data-theme=light][data-side=collapsed] .nav-i:not([aria-current=page]) .badge{background:#d34247}:root[data-scheme=hostwatch][data-theme=light] .inc-link.warn .go{opacity:1}
 .ahead,.arow{display:grid;grid-template-columns:minmax(0,1fr) 108px 124px 172px 40px;gap:14px;align-items:center;padding:0 20px}
 .ahead{height:30px;white-space:nowrap;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);border-bottom:1px solid var(--line)}
 .agrp{display:flex;align-items:baseline;gap:10px;padding:16px 20px 6px;min-width:0}

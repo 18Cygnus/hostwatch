@@ -28,12 +28,12 @@ type Tag struct {
 }
 
 type Disk struct {
-	Mount      string  `json:"mount"`
-	TotalBytes int64   `json:"total_bytes"`
-	UsedBytes  int64   `json:"used_bytes"`
-	UsedPct    float64 `json:"used_pct"`
-	FullIn      *int64 `json:"full_in_seconds"`
-	FileManager bool   `json:"file_manager,omitzero"`
+	Mount       string  `json:"mount"`
+	TotalBytes  int64   `json:"total_bytes"`
+	UsedBytes   int64   `json:"used_bytes"`
+	UsedPct     float64 `json:"used_pct"`
+	FullIn      *int64  `json:"full_in_seconds"`
+	FileManager bool    `json:"file_manager,omitzero"`
 }
 
 type Latest struct {

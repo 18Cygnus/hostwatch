@@ -8,7 +8,7 @@ import { serve } from '../play/serve.mjs';
 import { BANNERS, FLOW, STATES } from '../play/states.mjs';
 import { tick, wall } from '../play/world.mjs';
 import { answerProblems, eventProblems, propertiesOf } from './openapi.mjs';
-import { boot, until } from './harness.mjs';
+import { boot, fromAfternoon, until } from './harness.mjs';
 
 const problems = new Set();
 
@@ -46,12 +46,6 @@ async function play(t, search = '', hash = '', { tickMs = 0 } = {}) {
   const shows = (pattern) => until(() => pattern.test(seen()), `${pattern} in: ${seen().slice(0, 900)}`, 4000);
   await control.ready;
   return { at, world, hub: world.hub, app, control, gone, $, seen, shows, window: app.window, document: app.document };
-}
-
-function fromAfternoon(t) {
-  const real = Date.now, started = real(), afternoon = Date.parse(`${new Date(started).toISOString().slice(0, 10)}T07:00:00Z`);
-  t.after(() => { Date.now = real; });
-  Date.now = () => afternoon + real() - started;
 }
 
 test('FR_UI_01 ARY106 each state shows what its name says, from the real app', async (t) => {
