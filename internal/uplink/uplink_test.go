@@ -1179,7 +1179,7 @@ func TestFR_HUB_05_ARY110_AServerAtHomeWithAPublicIPv6AddressProvesNothing(t *te
 
 func TestFR_ALERT_05_ARY110_ANameWithTwoAddressesTellsWhichServerItIs(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
-		r.only(Witness{Host: "203.0.113.2", Port: "443", Primary: true})
+		r.only(Witness{Host: "203.0.113.2", Port: "443", Primary: true}, Witness{Host: "app.test", Port: "80"})
 		r.known.Addresses["app.test"] = []netip.Addr{netip.MustParseAddr("203.0.113.2"), netip.MustParseAddr("2a01:4f8:1:2::1")}
 		r.up()
 		if r.fails("2a01:4f8:1:2::1", false) || r.outage().Times > 0 {
