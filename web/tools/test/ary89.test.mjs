@@ -670,6 +670,24 @@ test('FR_UI_01 ARY105 a link to another rule shows the newest list of rules that
   assert.deepEqual([named(), app.run('HUB_ALERTS.history.id')], [['one', 'two', 'three'], 'rul_one']);
 });
 
+test('FR_UI_01 ARY105 a range of a server picked again keeps its chart and shows the newest checks that were on screen', async (t) => {
+  const mine = { host: { id: 'hst_web-1', name: 'web-1' } };
+  const { app, hub } = await open(t, {}, { prepare: (made) => { made.checks = [check('one', mine)]; } });
+  const range = (name) => app.$(`[data-act=range][data-arg="${name}"]`).click();
+  const drawn = (name) => until(() => app.run(`STORE.state.screen.data?.series.range === '${name}'`), name);
+  await app.go('#/overview/hst_web-1');
+  await until(() => app.$('.hc-row'), 'the check of the server');
+  range('7d');
+  await drawn('7d');
+  hub.checks.push(check('two', mine));
+  hub.push('check.updated', { check_id: 'chk_one', status: 'ok', last_result: hub.checks[0].last_result });
+  await until(() => app.$('.hc-row[data-arg=chk_two]'), 'the second check', 4000);
+  hub.routes['GET /api/v1/checks'] = never;
+  range('24h');
+  await flush();
+  assert.deepEqual([!!app.$('.hc-row[data-arg=chk_two]'), app.run('STORE.state.screen.data.series.range')], [true, '24h']);
+});
+
 test('FR_UI_03 C6 only the last twenty views are kept', async (t) => {
   const a = await screens(t);
   for (let i = 0; i < 22; i += 1) a.answers.set(`v${i}`, `data ${i}`);
