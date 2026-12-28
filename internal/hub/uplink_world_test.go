@@ -230,7 +230,7 @@ func (w *world) usually(t *target) time.Duration {
 	if t.host {
 		return w.offline + 45*time.Second
 	}
-	attempts := time.Duration(w.retries+1)*10*time.Second + time.Duration(w.retries)*2*time.Second
+	attempts := time.Duration(w.retries+2)*10*time.Second + time.Duration(w.retries+1)*2*time.Second
 	return time.Duration(w.fails*w.interval)*time.Second + attempts + 20*time.Second
 }
 
@@ -242,15 +242,13 @@ func (w *world) bound(t *target) time.Duration {
 	if w.restart > 0 && w.restart+4*time.Minute > t.died {
 		limit += time.Duration(w.interval)*time.Second + 90*time.Second
 	}
-	to := from + limit + 2*time.Minute
+	to := from + limit
 	for range 20 {
-		drops := 0
-		for _, c := range w.cuts {
-			if c.to > from && c.from < to {
-				drops++
-			}
+		grace := time.Duration(0)
+		if slices.ContainsFunc(w.cuts, func(c span) bool { return c.to > from-90*time.Second && c.from < to }) {
+			grace = 2 * time.Minute
 		}
-		to = from + limit + 2*time.Minute + w.downDuring(from, to) + w.late + time.Duration(max(0, drops-1))*20*time.Second
+		to = from + limit + grace + w.downDuring(from, to) + w.late
 	}
 	return to
 }
