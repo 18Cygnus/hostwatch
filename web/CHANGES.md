@@ -175,7 +175,7 @@ The disks of a server (FR-METRIC-08, FR-UI-01): a server with more than one disk
 +.card .dk-since{margin-top:auto;height:14px;font-size:11px;line-height:14px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dk-card .dk-since+svg{margin-top:0}
 +.dk-card .lbl{display:flex;gap:8px}.dk-other{display:flex;gap:5px;min-width:0;margin-left:auto;font-size:12px;letter-spacing:0;text-transform:none;color:var(--warn-ink)}.dk-other>:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 +.card .dk-hint{display:flex;flex-wrap:wrap;align-content:flex-start;height:36px;margin-left:-11px;margin-bottom:4px;overflow:hidden;clip-path:inset(0 0 0 11px)}.dk-hint>span{position:relative;max-width:100%;padding-left:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dk-hint>span+span::before{content:"·";position:absolute;left:4px}
-+.dk .hc-head{flex-wrap:wrap}.dk-say{font-size:12px;color:var(--muted)}
++.dk{margin-bottom:12px}.dk .hc-head{flex-wrap:wrap}.dk-say{font-size:12px;color:var(--muted)}
 +.dk-row{display:grid;grid-template-columns:14px minmax(0,1fr) 150px 40px 124px;align-items:center;column-gap:12px;width:calc(100% + 20px);min-height:36px;margin:0 -10px;padding:0 10px;border-radius:8px;text-align:left;transition:background-color 120ms ease}
 +.dk-row[hidden]{display:none}.dk-row>svg{width:14px;height:14px;opacity:0}.dk-row[aria-checked=true]>svg{opacity:1}
 +.dk-nm{display:flex;align-items:baseline;gap:8px;min-width:0}.dk-nm b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dk-nm span{flex:none;font-size:12px;color:var(--faint)}
