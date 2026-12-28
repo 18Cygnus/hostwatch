@@ -372,6 +372,13 @@ test('FR_UI_03 U2_11 times and ages follow the hub clock and the hub zone', asyn
   assert.deepEqual(plain(run('eventRow')({ ts: '2026-03-01T23:30:00Z', level: 'crit', host: { name: 'db' }, text: 'down' }, 'Asia/Tokyo')), ['08:30:00', 'CRIT', '', 'down', 'db']);
 });
 
+test('FR_HOST_05 ARY110_V5 a server not judged says since when, without the down look', async (t) => {
+  const run = load(t);
+  const row = run('hostRow')(host('db', { status: 'pending', status_reason: 'Not judged since 18:53', presence: { state: 'offline', last_seen_at: '2026-03-01T11:53:00Z' } }),
+    { now: () => Date.parse('2026-03-01T12:00:00Z'), zone: 'Asia/Jakarta' });
+  assert.deepEqual(plain([row.note, row.alert ?? null, row.noData, row.cpu, row.lastReport]), ['Not judged since 18:53', null, true, null, '18:53:00']);
+});
+
 test('FR_METRIC_07 a host row keeps unknown values unknown', async (t) => {
   const run = load(t);
   const clock = { now: () => Date.now(), zone: 'UTC' };

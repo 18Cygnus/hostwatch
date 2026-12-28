@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A cut internet line no longer looks like everything outside is down.** When an outside check or server stops answering, the hub first asks the addresses you already saved whether it still has internet. If none answers, it judges nothing outside your network, shows a banner, and sends one message once the internet is back. See [When the hub loses its internet](docs/deploy/hub.md#when-the-hub-loses-its-internet). Going back to an older version after this update needs `hw hub --reset-metrics` once, as this one adds to `metrics.db`: the graphs, check history and event list are then lost.
+- The sentence that the hub's own connection may be down now counts only checks of outside addresses, so a check of your NAS that passes no longer hides it.
 - **The timeline of a muted alert says it once.** Acknowledging a muted alert, or its recovery, no longer adds a second **Notifications muted**, and an acknowledged alert no longer gets **Mute ended** when nothing was sent.
 - **An alert reopened while it is muted is still sent when the mute ends.** If you unmuted it, or the mute ran out, within 15 seconds after **Reopen**, no **Still firing** message was sent.
 - **Many alert rules cost much less CPU.** With 200 rules on 30 servers the hub judged every report by walking all rules and all servers again for each rule; it now does that once, keeps the rules until something in its database changes, and finds open alerts by key. Which alerts fire and what they say did not change.

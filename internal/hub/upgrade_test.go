@@ -11,7 +11,9 @@ import (
 	"syscall"
 	"testing"
 	"testing/fstest"
+	"time"
 
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/migrations"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
@@ -127,7 +129,7 @@ func TestFR_BACKUP_07_1_ARY100_AnUpgradeFromAlpha2IsBackedUpThoughOnlyMetricsCha
 	if err := db.Hostwatch.Reader.Do(t.Context(), func(tx *sqlitex.Tx) error {
 		return tx.QueryRow(`SELECT (SELECT group_concat(trigger || ' ' || status || ' ' || schema_version) FROM backup_runs)
 			|| ', metrics ' || (SELECT max(version) FROM metrics.schema_migrations)`).Scan(&got)
-	}); err != nil || got != "pre_upgrade ok 1, metrics 3" {
+	}); err != nil || got != "pre_upgrade ok 1, metrics 4" {
 		t.Fatal(got, err)
 	}
 }
@@ -179,5 +181,60 @@ func TestFR_BACKUP_02_AFolderThatHangsDoesNotKeepTheHubFromStarting(t *testing.T
 	h.stop()
 	if err := h.wait(t); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestFR_BACKUP_07_ARY110_AnAlpha3HubIsBackedUpAndKeepsItsEventsThroughTheNewKinds(t *testing.T) {
+	alpha3 := fstest.MapFS{}
+	for _, name := range []string{"hostwatch/0001_init.sql", "metrics/0001_init.sql", "metrics/0002_cert_not_after.sql", "metrics/0003_disk_free.sql"} {
+		data, err := fs.ReadFile(migrations.FS, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		alpha3[name] = &fstest.MapFile{Data: data}
+	}
+	o, _ := options(t)
+	configured(t, o.Config.DataDir, alpha3)
+	old, err := sqlitex.Open(t.Context(), sqlitex.Options{Dir: o.Config.DataDir, Migrations: alpha3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Unix()
+	if err := old.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec("INSERT INTO hub_events (id, ts, kind, level, host_id, text) VALUES (7, ?1, 'host_offline', 'crit', 'hst_old', 'a stopped reporting'), (9, ?1 + 1, 'incident_resolved', 'ok', NULL, 'Resolved: b')", now)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	h := boot(t, o, wireHTTP)
+	await(t, h.url+"/healthz", 200)
+	h.stop()
+	if err := h.wait(t); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sqlitex.Open(t.Context(), sqlitex.Options{Dir: o.Config.DataDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		return storemetrics.HubEvent(t.Context(), tx, "hub_offline", "warn", "The hub lost its internet connection", now+2)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := db.Hostwatch.Reader.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		return tx.QueryRow(`SELECT (SELECT group_concat(trigger || ' ' || status) FROM backup_runs)
+			|| ' | ' || (SELECT group_concat(id || ' ' || kind || ' ' || level || ' ' || coalesce(host_id, '-') || ' ' || text, '; ') FROM metrics.hub_events)
+			|| ' | ' || (SELECT group_concat(name, ' ') FROM (SELECT name FROM metrics.sqlite_schema WHERE type = 'index' AND tbl_name = 'hub_events' ORDER BY name))`).Scan(&got)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	want := "pre_upgrade ok | 7 host_offline crit hst_old a stopped reporting; 9 incident_resolved ok - Resolved: b; 10 hub_offline warn - The hub lost its internet connection | idx_hub_events_host idx_hub_events_ts"
+	if got != want {
+		t.Fatalf("after the upgrade:\n%s\nwant\n%s", got, want)
 	}
 }

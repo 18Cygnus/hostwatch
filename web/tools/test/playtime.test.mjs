@@ -89,7 +89,7 @@ test('AC ARY106 a moved clock takes the hosts, the backups and the histories wit
       }
     }
     for (const h of hub.hosts.filter((x) => x.presence.state === 'offline')) {
-      if (now - Date.parse(h.presence.last_seen_at) >= DAY) assert.match(h.status_reason, /^No heartbeat since \d+ [A-Z][a-z]+ \d\d:\d\d$/, `${where}: ${h.name}`);
+      if (now - Date.parse(h.presence.last_seen_at) >= DAY) assert.match(h.status_reason, /^(No heartbeat|Not judged) since \d+ [A-Z][a-z]+ \d\d:\d\d$/, `${where}: ${h.name}`);
     }
     for (const c of hub.checks.filter((x) => x.last_result && !x.paused && !x.config_error)) recent(c.last_checked_at, 2 * MIN, `${c.name} checked`);
     for (const days of Object.values(hub.history)) if (jump) assert.equal(days.at(-1).day, new Date(now).toISOString().slice(0, 10), `${where}: the 90-day bar ends early`);
@@ -120,7 +120,7 @@ test('AC ARY106 two places of one screen never disagree', async (t) => {
       if (h.presence.state === 'offline') assert.ok(buckets.every((b, n) => disk.avg[n] === null || Date.parse(b) <= Date.parse(h.presence.last_seen_at)), `${where}: ${h.name} has readings after it went silent`);
       if (mine && h.presence.state === 'online' && Date.now() - Date.parse(mine.opened_at) < 20 * HOUR) assert.ok(disk.avg.findLast((_, n) => Date.parse(buckets[n]) >= Date.parse(mine.opened_at) - 900_000) > mine.threshold, `${where}: ${h.name} line under ${mine.threshold}% while its alert is open`);
     }
-    const down = hosts.filter((h) => h.presence.state === 'offline' && !h.paused);
+    const down = hosts.filter((h) => h.presence.state === 'offline' && !h.paused && h.status !== 'pending');
     const active = hub.incidents.filter((i) => i.status !== 'resolved');
     if (!hub.needsSetup) {
       for (const h of down) assert.ok(active.some((i) => i.host?.id === h.id && i.metric_key === 'heartbeat'), `${where}: ${h.name} is down with no alert`);

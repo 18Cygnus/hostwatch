@@ -193,6 +193,11 @@ export const STATES = {
       hub.events = [{ id: 9, ts: at(-50 * MIN), kind: 'incident_opened', level: 'warn', host: { id: h.id, name: h.name }, text: `/data is no longer reported by ${h.name}` }];
     }) },
     silent: { label: 'Silent', hash: '#/overview/hst_web-1', shows: /Host unreachable/, apply: onHost((hub, h) => { silent(h, 18); openOn(hub, offlineIncident(h.name)); }) },
+    unjudged: { label: 'Not judged, hub offline', hash: '#/overview/hst_web-1', shows: /Not judged since \d\d:\d\d/, apply: onHost((hub, h) => {
+      silent(h, 18);
+      Object.assign(h, { status: 'pending', status_reason: h.status_reason.replace('No heartbeat', 'Not judged') });
+      hub.status.offline_since = at(-18 * MIN);
+    }) },
     paused: { label: 'Paused', hash: '#/overview/hst_web-1', shows: /Paused/, apply: onHost((hub, h) => paused(h)) },
     fresh: { label: 'Just installed', hash: '#/overview/hst_web-1', shows: /Waiting for first heartbeat/, apply: onHost((hub, h) => unseen(h)) },
     old: { label: 'Old agent', hash: '#/overview/hst_web-1', shows: /web-1/, apply: onHost((hub, h) => {
@@ -277,9 +282,11 @@ export const STATES = {
       Object.assign(hub.checks[0], { status: 'warn', tls_days_left: 6 });
       hub.checks[0].last_result.tls_days_left = 6;
     } },
-    offline: { label: 'Hub without internet', hash: '#/uptime/chk_website', shows: /no way out to the network/, apply: (hub) => {
+    offline: { label: 'Hub without internet', hash: '#/uptime/chk_website', shows: /The hub has no internet/, apply: (hub) => {
       calm(hub);
       hub.checks.filter((c) => c.type !== 'ping' && !c.host).forEach((c) => Object.assign(c, { config_error: 'hub_offline', status: 'pending' }));
+      hub.status.offline_since = at(-12 * MIN);
+      hub.status.warnings = ['heartbeat_failing'];
     } },
     noping: { label: 'Ping not permitted', hash: '#/uptime/chk_router', shows: /Ping is not allowed/, apply: (hub) => {
       calm(hub);
@@ -464,6 +471,7 @@ export const BANNERS = {
   } },
   restored: { label: 'Restored from backup', shows: /Restored from a backup on/, apply: (hub) => { Object.assign(hub.status, { restored_at: at(-HOUR), restored_backup_at: at(-9 * HOUR) }); } },
   grace: { label: 'Alerts paused after restore', shows: /Offline alerts are paused/, apply: (hub) => { hub.status.restore_grace_until = at(9 * MIN); } },
+  internet: { label: 'Hub without internet', shows: /The hub has no internet\. Nothing outside your network has answered since \d\d:\d\d/, apply: (hub) => { hub.status.offline_since = at(-12 * MIN); } },
 };
 
 const first = (hub) => hub.hosts[0];

@@ -69,6 +69,8 @@ type Result struct {
 	StatusCode  int
 	TLSDaysLeft *int
 	TLSNotAfter *int64
+	Unanswered  bool
+	Lookup      bool
 }
 
 type Prober struct {
@@ -106,6 +108,8 @@ func (p *Prober) Probe(ctx context.Context, s Spec) Result {
 		r.Error = HubOffline
 	}
 	r.OK = r.Error == ""
+	r.Lookup = errors.Is(err, netguard.ErrLookup)
+	r.Unanswered = (r.Error == Timeout || r.Error == DNS || r.Error == Unreachable || r.Error == HubOffline) && !errors.Is(err, netguard.ErrNoSuchName)
 	r.Slow = r.OK && s.SlowAfter > 0 && took > s.SlowAfter
 	if r.OK || r.Error == Status || r.Error == Keyword {
 		ms := int(took.Milliseconds())

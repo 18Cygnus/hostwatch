@@ -31,7 +31,7 @@ const (
 	maxRows       = 1000
 	probeGap      = 10 * time.Second
 	wedgedAfter   = 2 * sendTimeout
-	hubMayBeDown  = "All checks are failing. The hub's own connection may be down."
+	hubMayBeDown  = "All outside checks are failing. The hub's own connection may be down."
 )
 
 var nouns = map[Event]string{Firing: "Alert", Repeat: "Reminder", Resolved: "Recovery", MuteExpired: "Mute ended message"}
@@ -41,7 +41,9 @@ const morning = "the quiet hours digest"
 var retryDelays = []time.Duration{10 * time.Second, 30 * time.Second, 2 * time.Minute, 10 * time.Minute, 30 * time.Minute}
 
 type Outbox struct {
-	Beat func()
+	Beat  func()
+	Blind func() (failing int)
+	Reach func(target string) (held bool, again time.Duration)
 
 	db      *sqlitex.DB
 	key     secrets.Key
@@ -78,6 +80,8 @@ type lane struct {
 	sent       []time.Duration
 	grouped    map[slot]time.Duration
 	quiet      time.Duration
+	answered   time.Duration
+	nudged     bool
 	rush       bool
 	tested     int64
 }
@@ -127,7 +131,7 @@ type incidentChanged struct {
 }
 
 func NewOutbox(db *sqlitex.DB, key secrets.Key, client Client, publish func(string, any), c clock.Clock, log *slog.Logger) *Outbox {
-	return &Outbox{Beat: func() {}, db: db, key: key, client: client, publish: publish, clock: c, log: log,
+	return &Outbox{Beat: func() {}, Blind: func() int { return maxRows }, Reach: func(string) (bool, time.Duration) { return false, 0 }, db: db, key: key, client: client, publish: publish, clock: c, log: log,
 		wake: make(chan struct{}, 1), done: make(chan *delivery), lanes: map[string]*lane{}}
 }
 
@@ -214,7 +218,6 @@ type queue struct {
 	subjects map[string]storeconfig.Subject
 	settling bool
 	hushed   bool
-	dark     bool
 }
 
 func (o *Outbox) pass(ctx context.Context, elapsed time.Duration) {
@@ -270,10 +273,7 @@ func (o *Outbox) serveDue(ctx context.Context, elapsed time.Duration) {
 			return err
 		}
 		state.settling, state.hushed = state.Settling(now), state.Hushed(o.clock.Now())
-		if state.subjects, err = storeconfig.Subjects(ctx, tx, o.clock.Now(), incidents); err != nil {
-			return err
-		}
-		state.dark, err = storeconfig.NoCheckPasses(ctx, tx)
+		state.subjects, err = storeconfig.Subjects(ctx, tx, o.clock.Now(), incidents)
 		return err
 	}); err != nil {
 		if ctx.Err() == nil {
@@ -368,6 +368,16 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		o.settle(ctx, l, dropped)
 		return
 	}
+	if config != nil {
+		_, to := config.Destination()
+		held, again := o.Reach(to)
+		if held {
+			return
+		}
+		if again > l.answered {
+			l.answered, l.nudged = again, true
+		}
+	}
 	now := o.clock.Now().Unix()
 	waits := func(q storemetrics.Queued) *wait { return o.armed[attempt{q.ID, q.NextAttemptAt, q.Attempts}] }
 	natural := func(q storemetrics.Queued) bool { return q.NextAttemptAt <= now || waits(q).over <= elapsed }
@@ -377,7 +387,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 				return false
 			}
 		}
-		return natural(q) || l.rush && q.Wakes == 1 && q.Attempts > 0
+		return natural(q) || q.Attempts > 0 && (l.rush && q.Wakes == 1 || l.nudged)
 	}
 	fresh := func(q storemetrics.Queued) bool { return q.Wakes == 1 && q.Attempts == 0 && due(q) }
 	if l.quiet > 0 && elapsed >= l.quiet && slices.ContainsFunc(live, func(q storemetrics.Queued) bool { return fresh(q) && !waits(q).known }) {
@@ -421,7 +431,8 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	batch := []storemetrics.Queued{head}
 	for _, q := range from {
 		mixed := head.GroupKey != "" && q.GroupKey == head.GroupKey && (q.Kind == string(Resolved)) != (head.Kind == string(Resolved))
-		if q.ID != head.ID && q.Digest == head.Digest && (q.Digest || len(batch) < maxRows && !mixed) && belongs(q) {
+		alone := q.IncidentID == "" || head.IncidentID == ""
+		if q.ID != head.ID && q.Digest == head.Digest && (q.Digest || len(batch) < maxRows && !mixed && !alone) && belongs(q) {
 			batch = append(batch, q)
 		}
 	}
@@ -436,7 +447,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 			failing[*s.CheckID] = true
 		}
 	}
-	if state.dark && len(failing) >= 3 {
+	if len(failing) >= 3 && o.Blind() >= 3 {
 		note = hubMayBeDown
 	}
 	o.send(ctx, l, channel, config, !natural(head), note, batch, state, elapsed)
@@ -487,22 +498,26 @@ func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel,
 	case len(messages) > 1:
 		message = together(messages, d.summary)
 	}
-	message.Note = note
+	message.Note = cmp.Or(note, message.Note)
 	l.sending, l.since = true, elapsed
 	o.flying++
 	o.workers.Go(func() { o.deliver(ctx, config, message, d) })
 }
 
 func overnight(messages []Message, rows []fate, state queue, now int64) Message {
-	out := Message{Event: Digest, Urgency: "today", Link: messages[0].Link}
-	if i := strings.LastIndex(out.Link, "/"); i >= 0 {
-		out.Link = out.Link[:i]
-	}
+	out := Message{Event: Digest, Urgency: "today"}
 	const broken, recovered, closed = 0, 1, 2
 	var found [3][]Alert
+	var notices []string
+	var alone Message
 	listed := map[string]bool{}
 	for i, m := range messages {
 		incident := rows[i].IncidentID
+		if incident == "" {
+			notices, alone = append(notices, m.Note), m
+			continue
+		}
+		out.Link = cmp.Or(out.Link, m.Link[:max(0, strings.LastIndex(m.Link, "/"))])
 		if listed[incident] {
 			continue
 		}
@@ -526,6 +541,11 @@ func overnight(messages []Message, rows []fate, state queue, now int64) Message 
 			}
 			found[fate] = append(found[fate], a)
 		}
+	}
+	out.Note = strings.Join(notices, "\n\n")
+	if len(listed) == 0 {
+		alone.Note = out.Note
+		return alone
 	}
 	out.Alerts = slices.Concat(found[:]...)
 	out.Title = digestTitle(len(found[broken]), len(found[recovered]), len(found[closed]))
@@ -606,6 +626,7 @@ func (o *Outbox) finish(ctx context.Context, d *delivery, elapsed time.Duration)
 	l := o.lanes[d.channel]
 	l.sending, l.unrecorded, l.sent = false, d, append(l.sent, elapsed)
 	undelivered := d.failure != nil && !d.result.Delivered
+	l.nudged = l.nudged && !undelivered
 	if !undelivered {
 		for _, r := range d.rows {
 			l.told(r.Queued, elapsed)

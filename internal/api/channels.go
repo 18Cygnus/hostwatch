@@ -183,7 +183,7 @@ func unusable(code string, issues ...notify.Issue) error {
 
 func (v channels) reachable(ctx context.Context, config notify.Config) error {
 	field, to := config.Destination()
-	if to == "" {
+	if field == "" {
 		return nil
 	}
 	if no := targetRefusal(ctx, v.guard, to); no != nil {

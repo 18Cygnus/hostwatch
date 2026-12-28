@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/netguard"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -23,6 +24,7 @@ const (
 	freshSpread = 5 * time.Second
 	lateAfter   = 5 * time.Second
 	stuckAfter  = 5 * time.Second
+	recheck     = 20 * time.Second
 )
 
 var (
@@ -44,6 +46,9 @@ type Options struct {
 	Judge         Judge
 	Beat          func()
 	InMaintenance func(c storeconfig.Check, at time.Time) bool
+	Unreached     func(began time.Duration, host string, lookup bool) (excused, doubtful bool)
+	Jitter        func(time.Duration) time.Duration
+	Online        func() bool
 }
 
 type slot struct {
@@ -51,6 +56,7 @@ type slot struct {
 	due, ready time.Duration
 	attempt    int
 	lost       bool
+	excused    bool
 }
 
 type job struct {
@@ -62,7 +68,6 @@ type job struct {
 type Scheduler struct {
 	Options
 	ctx    context.Context
-	jitter func(time.Duration) time.Duration
 	wake   chan struct{}
 	late   clock.Tally
 	failed clock.Tally
@@ -81,8 +86,14 @@ func NewScheduler(ctx context.Context, o Options) *Scheduler {
 	if o.Beat == nil {
 		o.Beat = func() {}
 	}
+	if o.Jitter == nil {
+		o.Jitter = rand.N[time.Duration]
+	}
+	if o.Online == nil {
+		o.Online = func() bool { return true }
+	}
 	o.Slots = max(o.Slots, 1)
-	return &Scheduler{Options: o, ctx: ctx, jitter: rand.N[time.Duration], wake: make(chan struct{}, 1),
+	return &Scheduler{Options: o, ctx: ctx, wake: make(chan struct{}, 1),
 		plan: map[string]*slot{}, probing: map[string]bool{}}
 }
 
@@ -154,7 +165,7 @@ func (s *Scheduler) load(ctx context.Context, starting bool) error {
 		if !starting {
 			spread = min(spread, freshSpread)
 		}
-		due := now + s.jitter(spread)
+		due := now + s.Jitter(spread)
 		next[c.ID] = &slot{check: c, due: due, ready: due}
 	}
 	s.plan = next
@@ -165,8 +176,12 @@ func (s *Scheduler) start() (jobs []job) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.Timers.Elapsed()
+	online := s.Online()
 	var ready []*slot
 	for id, sl := range s.plan {
+		if sl.excused && online {
+			sl.due, sl.ready, sl.excused = min(sl.due, now+recheck), min(sl.due, now+recheck), false
+		}
 		if !s.probing[id] && sl.ready <= now {
 			ready = append(ready, sl)
 		}
@@ -212,9 +227,23 @@ func (s *Scheduler) idle() time.Duration {
 	return wait
 }
 
+func (s *Scheduler) probe(ctx context.Context, c storeconfig.Check, last bool) (result Result, doubtful bool) {
+	began := s.Timers.Elapsed()
+	result = s.Probe(ctx, SpecOf(c))
+	if ctx.Err() != nil || !last || !result.Unanswered || s.Unreached == nil {
+		return result, false
+	}
+	excused, doubtful := s.Unreached(began, netguard.HostOf(c.Target), result.Lookup)
+	if excused {
+		result.Error, result.LatencyMS = HubOffline, nil
+	}
+	return result, doubtful && !excused
+}
+
 func (s *Scheduler) work(ctx context.Context, j job) {
-	result := s.Probe(ctx, SpecOf(j.check))
-	again := !result.OK && result.Error != ICMPNotPermitted && j.attempt < j.check.Retries
+	last := j.attempt >= j.check.Retries
+	result, doubtful := s.probe(ctx, j.check, last)
+	again := !result.OK && result.Error != ICMPNotPermitted && (!last || doubtful && j.attempt == j.check.Retries)
 	lost := false
 	if ctx.Err() == nil && !again {
 		_, err := s.record(ctx, j.check, result, false)
@@ -223,10 +252,10 @@ func (s *Scheduler) work(ctx context.Context, j job) {
 			s.report(ctx, "a check result was not stored", err, "check_id", j.check.ID)
 		}
 	}
-	s.finish(j, again, lost)
+	s.finish(j, again, lost, result.Error == HubOffline)
 }
 
-func (s *Scheduler) finish(j job, again, lost bool) {
+func (s *Scheduler) finish(j job, again, lost, excused bool) {
 	s.mu.Lock()
 	now := s.Timers.Elapsed()
 	s.workers, s.finished = s.workers-1, now
@@ -238,7 +267,7 @@ func (s *Scheduler) finish(j job, again, lost bool) {
 			if sl.due += step; sl.due <= now {
 				sl.due += (now-sl.due)/step*step + step
 			}
-			sl.attempt, sl.ready, sl.lost = 0, sl.due, lost
+			sl.attempt, sl.ready, sl.lost, sl.excused = 0, sl.due, lost, excused
 		}
 	}
 	s.mu.Unlock()
@@ -277,7 +306,7 @@ func (s *Scheduler) RunNow(id string) (row storemetrics.CheckResult, err error) 
 	if c.PausedAt != nil {
 		return row, ErrPaused
 	}
-	result := s.Probe(s.ctx, SpecOf(c))
+	result, _ := s.probe(s.ctx, c, true)
 	if s.ctx.Err() != nil {
 		return row, ErrStopped
 	}

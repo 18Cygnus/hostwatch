@@ -127,6 +127,7 @@ func TestFR_HUB_08_F2_08_EditedMigrationAndNewerDatabaseAreRejected(t *testing.T
 			edited[path].Data = append(edited[path].Data, "\n"...)
 			edited[name+"/0002_more.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE more (n);")}
 			edited[name+"/0003_more.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE most (n);")}
+			edited[name+"/0004_more.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE mostest (n);")}
 			before := state(t, dir, name)
 			_, err := openFS(t, Options{Dir: dir}, edited)
 			if err == nil || !strings.Contains(err.Error(), "must not be edited") {
@@ -139,7 +140,7 @@ func TestFR_HUB_08_F2_08_EditedMigrationAndNewerDatabaseAreRejected(t *testing.T
 		t.Run(name+" newer", func(t *testing.T) {
 			dir := t.TempDir()
 			closeDB(t, mustOpenFS(t, Options{Dir: dir}, withMigrations(t, map[string]string{
-				name + "/0002_more.sql": "CREATE TABLE more (n);", name + "/0003_more.sql": "CREATE TABLE most (n);", name + "/0004_most.sql": "CREATE TABLE mostly (n);"})))
+				name + "/0002_more.sql": "CREATE TABLE more (n);", name + "/0003_more.sql": "CREATE TABLE most (n);", name + "/0004_most.sql": "CREATE TABLE mostly (n);", name + "/0005_last.sql": "CREATE TABLE lastly (n);"})))
 			before := state(t, dir, name)
 			_, err := Open(t.Context(), Options{Dir: dir})
 			if err == nil || !strings.Contains(err.Error(), newer) {
@@ -547,7 +548,7 @@ func upgraded(t *testing.T, dir, hostwatch string) {
 		|| ', ' || (SELECT key || ' ' || value FROM metrics_meta) || ', ' || (SELECT host_id || ' ' || last_seen_at FROM host_presence)
 		|| ', ' || (SELECT group_concat(mount || ' ' || used_bytes || ' of ' || total_bytes || ' ' || used_pct || ' ' || coalesce(free_bytes, 'no free'), '; ')
 			FROM host_disks_1m) || ', versions ' || (SELECT group_concat(version) FROM schema_migrations)`)
-	if want := "chk_old ok 5 7 9 12 no date, kept 1, hst_old 4, / 855 of 1000 85.5 no free; /empty 0 of 1 0.0 no free, versions 1,2,3"; got != want {
+	if want := "chk_old ok 5 7 9 12 no date, kept 1, hst_old 4, / 855 of 1000 85.5 no free; /empty 0 of 1 0.0 no free, versions 1,2,3,4"; got != want {
 		t.Fatalf("after the upgrade metrics.db holds %q, want %q", got, want)
 	}
 	if got := scalar[string](t, db.Metrics.Reader, "SELECT integrity_check FROM pragma_integrity_check"); got != "ok" {

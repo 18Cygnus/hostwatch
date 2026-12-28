@@ -69,7 +69,9 @@ func (c *Telegram) Check() (bad []Issue) {
 	return bad
 }
 
-func (c *Telegram) Destination() (string, string) { return "", "" }
+const telegramAPI = "https://api.telegram.org"
+
+func (c *Telegram) Destination() (string, string) { return "", telegramAPI }
 
 func (c *Telegram) Secrets() map[string]string {
 	return present(map[string]string{"bot_token": c.BotToken})
@@ -86,7 +88,7 @@ func (c *Telegram) request(ctx context.Context, m Message) (*http.Request, error
 		Disabled bool `json:"is_disabled"`
 	}
 	topic, _ := strconv.Atoi(c.TopicID)
-	return post(ctx, "https://api.telegram.org/bot"+c.BotToken+"/sendMessage", struct {
+	return post(ctx, telegramAPI+"/bot"+c.BotToken+"/sendMessage", struct {
 		ChatID  string  `json:"chat_id"`
 		Topic   int     `json:"message_thread_id,omitzero"`
 		Text    string  `json:"text"`

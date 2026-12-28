@@ -177,7 +177,7 @@ function certNotice(c){
 }
 function noticesHTML(c){
   if (c.config_error === 'icmp_not_permitted') return [html`<div class="m-warn"><b>Ping is not allowed on the hub’s machine.</b> The target may well be up: the hub cannot send the ping that would tell.</div>`, PING_STEPS];
-  if (c.config_error === 'hub_offline') return html`<div class="m-warn"><b>The hub has no way out to the network,</b> so this check is not running and the target is not counted as down. Check the network of the hub’s machine.</div>`;
+  if (c.config_error === 'hub_offline') return html`<div class="m-warn"><b>The hub has no internet,</b> so this check is not judged and the target is not counted as down. Check the hub’s network and its internet line.</div>`;
   if (isBlocked(c)) return html`<div class="m-warn"><b>The hub does not connect to the address this target points to.</b> Point the check at an address the hub may reach. ${REFUSALS.never}${STORE.state.settings?.allow_private_targets === false ? ` ${PRIVATE_NOTE}` : ''}</div>`;
   return certNotice(c);
 }

@@ -129,8 +129,8 @@ type Earlier struct {
 func (e Earlier) Waiting() bool { return e.State == "pending" || e.State == "held" }
 
 func History(ctx context.Context, tx *sqlitex.Tx) (map[string][]Earlier, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT incident_id, channel_id, kind, state, coalesce(payload_json ->> 'urgency', ''), coalesce(last_error, ''), created_at, coalesce(held_since, 0),
-		coalesce(sent_at, 0), hold_until IS NOT NULL FROM notification_outbox WHERE incident_id IS NOT NULL ORDER BY id`)
+	rows, err := tx.QueryContext(ctx, `SELECT coalesce(incident_id, ''), channel_id, kind, state, coalesce(payload_json ->> 'urgency', ''), coalesce(last_error, ''), created_at, coalesce(held_since, 0),
+		coalesce(sent_at, 0), hold_until IS NOT NULL FROM notification_outbox ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}

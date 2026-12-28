@@ -46,6 +46,8 @@ var (
 	ErrInvalidTarget = errors.New("target is not a URL or a host and port")
 	errNonASCII      = fmt.Errorf("%w: write a non-ASCII host name in its xn-- form", ErrInvalidTarget)
 	errNoDeadline    = errors.New("netguard: the context needs a deadline")
+	ErrNoSuchName    = errors.New("netguard: the name does not exist")
+	ErrLookup        = errors.New("netguard: the name could not be looked up")
 )
 
 type Error struct {
@@ -98,6 +100,10 @@ func classify(ctx context.Context, err error, inHandshake bool) error {
 	switch {
 	case ctx.Err() == context.Canceled:
 		out.cause = context.Canceled
+	case dns != nil && dns.IsNotFound:
+		out.cause = ErrNoSuchName
+	case dns != nil:
+		out.cause = ErrLookup
 	case errors.As(err, &cert):
 		out.cause = cert
 	case errors.As(err, &errno):
@@ -184,6 +190,50 @@ func Routed() bool {
 	return false
 }
 
+func HostOf(target string) string {
+	if u, err := url.Parse(target); err == nil && u.Host != "" {
+		return u.Hostname()
+	}
+	if host, _, err := net.SplitHostPort(target); err == nil {
+		return host
+	}
+	return target
+}
+
+var (
+	lan       = prefixes("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")
+	tailscale = netip.MustParsePrefix("fd7a:115c:a1e0::/48")
+)
+
+func Beyond(a netip.Addr) bool {
+	a = a.Unmap()
+	return !a.IsLoopback() && !a.IsLinkLocalUnicast() && (tailscale.Contains(a) || !in(lan, a))
+}
+
+func Home(a netip.Addr) bool {
+	if a.Unmap().Is4() {
+		return false
+	}
+	own, err := net.InterfaceAddrs()
+	return err == nil && nextTo(own, a)
+}
+
+func nextTo(own []net.Addr, a netip.Addr) bool {
+	return slices.ContainsFunc(own, func(o net.Addr) bool {
+		p, err := netip.ParsePrefix(o.String())
+		if err != nil || !p.Addr().Is6() || !p.Addr().IsGlobalUnicast() {
+			return false
+		}
+		home, err := p.Addr().Prefix(min(p.Bits(), 56))
+		return err == nil && home.Contains(a.Unmap())
+	})
+}
+
+func Public(a netip.Addr) bool {
+	a = a.Unmap()
+	return !in(never, a) && !in(private, a) && (a.Is4() || global6.Contains(a))
+}
+
 func checkHost(host string) error {
 	if host == "" {
 		return &Error{Code: BlockedTarget, cause: ErrInvalidTarget}
@@ -252,6 +302,14 @@ func (g *Guard) Resolve(ctx context.Context, host string) ([]netip.Addr, error) 
 		addrs[i] = a.Unmap()
 	}
 	return addrs, nil
+}
+
+func (g *Guard) Lookup(ctx context.Context, host string) ([]netip.Addr, error) {
+	addrs, err := g.resolver.LookupNetIP(ctx, "ip", host)
+	for i, a := range addrs {
+		addrs[i] = a.Unmap()
+	}
+	return addrs, err
 }
 
 func (g *Guard) Dial(ctx context.Context, address string) (net.Conn, error) {
