@@ -28,7 +28,7 @@ function liveEl(k){
   return el;
 }
 /* What decides the markup rather than a number in it: status, which metrics exist, check state. A change re-renders. */
-const hostSig = ({cpu, mem, memUsed, disk, load, net, egress, peak, uptime, silentFor, lastReport, diskHint, netHint, disks, ...fixed}) => JSON.stringify([fixed, [cpu, mem, disk, load, net].map(fin), disks?.map(d => [d.mount, d.quiet, d.over, !!d.full]), disks?.length && shownDisk({id: fixed.id, disks}).mount, fixed.noData && [silentFor, lastReport]]);
+const hostSig = ({cpu, mem, memUsed, disk, load, net, egress, peak, uptime, silentFor, lastReport, diskHint, netHint, disks, ...fixed}) => JSON.stringify([fixed, [cpu, mem, disk, load, net].map(fin), disks?.map(d => [d.mount, d.total, d.quiet, d.over, !!d.full]), disks?.length && shownDisk({id: fixed.id, disks}).mount, fixed.noData && [silentFor, lastReport]]);
 const dataSig = () => RECENT.join() + '|' + HOSTS.map(hostSig).join() + '|' + CHECKS.map(c => c.id + c.st + (c.ms == null) + !!c.paused).join();
 /* Ticks write only host rows near the screen (A16): a row scrolling into view is brought up to date as it arrives. At
    homelab scale that is every row; at 1,000 hosts it is ~40 text swaps per tick instead of ~3,700. */
@@ -66,7 +66,7 @@ function paintLive(){
       const disk = shownDisk(h);
       roll('hd-cpu', fNum(h.cpu)); roll('hd-mem', fNum(h.mem)); roll('hd-load', fNum(h.load, 2)); roll('hd-memgb', memGB(h)); roll('hd-disk', fNum(disk ? disk.pct : h.disk));
       if (disk){ const other = h.disks.find(d => d.over && d !== disk); put('hd-disk-size', disk.size); put('hd-disk-full', disk.full); if (other) put('hd-disk-other', other.pct + '%'); }
-      h.disks?.forEach(d => { put('dk-pct-' + d.mount, d.pct + '%'); put('dk-size-' + d.mount, d.size); const bar = liveEl('dk-bar-' + d.mount); if (bar) bar.style.width = d.pct + '%'; });
+      h.disks?.forEach(d => { put('dk-pct-' + d.mount, d.pct + '%'); const bar = liveEl('dk-bar-' + d.mount), box = liveEl('dk-box-' + d.mount); if (bar) bar.style.width = d.pct + '%'; if (box){ box.title = diskTitle(d); box.setAttribute('aria-label', diskLabel(d)); } });
       rollRate('hd-net', h.net);
       put('hd-disk-hint', h.diskHint); put('hd-net-hint', h.netHint);
       [['hd-cpu', h.cpu >= 85], ['hd-mem', h.mem >= 90], ['hd-disk', disk ? disk.over : h.disk >= 85]].forEach(([k, w]) => { const c = liveEl(k)?.closest('.card'); c?.querySelectorAll('.val, .hint').forEach(e => e.classList.toggle('warn', w)); });

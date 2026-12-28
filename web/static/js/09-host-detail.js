@@ -58,41 +58,64 @@ function diskCard(h, d, history){
   const others = h.disks.filter(x => x.over && x !== d);
   return html`<div class="card dk-card"><div class="lbl">Disk${others.length === 1 ? html`<span class="dk-other"><span>${others[0].name}</span><span class="mono" data-live="hd-disk-other">${others[0].pct}%</span></span>` : others.length ? html`<span class="dk-other"><span>${others.length} over 85%</span></span>` : ''}</div>
     <div class="val mono ${d.over ? 'warn' : ''}"><span class="dr" data-live="hd-disk">${d.pct}</span><span class="u-pct">%</span></div>
-    <div class="hint dk-hint ${d.over ? 'warn' : ''}"><span title="${d.mount}">${d.name}</span><span data-live="hd-disk-size">${d.size}</span>${d.quiet ? html`<span>no alerts</span>` : ''}${d.full ? html`<span data-live="hd-disk-full">${d.full}</span>` : ''}</div>
+    <div class="hint dk-hint ${d.over ? 'warn' : ''}"><span title="${d.mount}">${d.name}</span><span data-live="hd-disk-size">${d.size}</span>${d.quiet ? html`<span>no alerts · <a class="a-link" href="https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/hub.md#disks-opened-from-the-file-manager" target="_blank" rel="noopener noreferrer" title="${NO_ALERTS}">Get alerts</a></span>` : ''}${d.full ? html`<span data-live="hd-disk-full">${d.full}</span>` : ''}</div>
     <div class="dk-since">${history.diskSince}</div>${spark(history.disk ?? [], d.over ? 'var(--warn)' : 'var(--c-mem)', {key: 'spark-Disk-' + d.mount})}</div>`;
 }
-let DISKS = {}, mouseAt = null;
-const inDisks = () => !!document.activeElement?.closest?.('.dk') || !!mouseAt && !!document.elementFromPoint(...mouseAt)?.closest('.dk');
+const NO_ALERTS = 'Opened from the file manager. To get alerts, mount the disk under /mnt in /etc/fstab.';
+let DISKS = {};
 function diskOrder(h){
-  const opened = DISKS.of !== h.id; if (opened) DISKS = {of: h.id, groups: [[], [], []]};
-  const {groups} = DISKS, placed = groups.flat(), known = new Map(h.disks.map(d => [d.mount, d]));
-  const moving = h.disks.filter(d => d.over ? !groups[0].includes(d.mount) : !placed.includes(d.mount)).sort((a, b) => b.pct - a.pct);
-  DISKS.waits = !opened && moving.length > 0 && inDisks();
-  if (!DISKS.waits) for (const d of moving) groups[d.over ? 0 : d.quiet ? 2 : 1].push(d.mount);
-  const order = [...new Set([...groups.flat(), ...moving.map(d => d.mount)])].map(mount => known.get(mount)).filter(Boolean);
-  if (!DISKS.waits) DISKS.fold = order.length > 6 ? Math.max(5, groups[0].filter(mount => known.has(mount)).length) : Infinity;
-  return order;
+  if (DISKS.of !== h.id) DISKS = {of: h.id, order: []};
+  DISKS.order.push(...h.disks.filter(d => !DISKS.order.includes(d.mount)).sort((a, b) => b.total - a.total).map(d => d.mount));
+  return DISKS.order.map(mount => h.disks.find(d => d.mount === mount)).filter(Boolean);
 }
-const settleDisks = () => { if (DISKS.waits && !inDisks()){ DISKS.waits = false; render(); } };
-document.addEventListener('pointermove', e => { mouseAt = e.pointerType === 'touch' ? null : [e.clientX, e.clientY]; settleDisks(); }, {passive: true});
-document.documentElement.addEventListener('pointerleave', () => { mouseAt = null; settleDisks(); });
-document.addEventListener('focusout', () => { if (DISKS.waits) setTimeout(settleDisks); });
-function disksPanel(h, shown){
-  const order = diskOrder(h), open = S.disksOpen === h.id, folded = order.filter((d, i) => i >= DISKS.fold && !d.over && d !== shown);
-  return html`<div class="card panel dk"><div class="hc-head"><h3 aria-level="2">Disks</h3><span class="dk-say">Pick the one the card shows</span></div>
-    <div class="dk-list" role="radiogroup" aria-label="Disk shown in the card">${order.map(d => html`<button class="dk-row btn" role="radio" aria-checked="${d === shown}" tabindex="${d === shown ? 0 : -1}" data-act="pickdisk" data-arg="${d.mount}" title="${d.mount}" ${!open && folded.includes(d) ? html`hidden` : ''}>${I.check}<span class="dk-nm"><b>${d.name}</b>${d.quiet ? html`<span>no alerts</span>` : ''}</span><span class="bar"><i class="${d.over ? 'warn' : ''}" data-live="dk-bar-${d.mount}" style="width:${d.pct}%"></i></span><span class="mono dk-pct ${d.over ? 'warn' : ''}" data-live="dk-pct-${d.mount}">${d.pct}%</span><span class="dk-size" data-live="dk-size-${d.mount}">${d.size}</span></button>`)}</div>
-    ${folded.length ? html`<button class="dk-more btn" data-act="diskfold" aria-expanded="${open}">${open ? 'Show fewer' : `Show ${folded.length} more`}</button>` : ''}
-    ${h.disks.some(d => d.quiet) ? html`<p class="dk-help">No alerts: opened from the file manager. To get alerts for a disk, mount it under /mnt in /etc/fstab.</p>` : ''}</div>`;
+const diskTitle = d => [d.mount, d.size, d.quiet && 'no alerts'].filter(Boolean).join(' · ');
+const diskLabel = d => [d.mount, `${d.pct}% used`, d.size, d.over && 'over 85%', d.quiet && 'no alerts'].filter(Boolean).join(', ');
+function diskRow(h, shown){
+  const open = S.disksOpen === h.id;
+  return html`<div class="dk${open ? ' open' : ''}"><div class="dk-list" role="radiogroup" aria-label="Disk shown in the card">${diskOrder(h).map(d => html`<button class="dk-box btn" role="radio" aria-checked="${d === shown}" tabindex="${d === shown ? 0 : -1}" data-act="pickdisk" data-arg="${d.mount}" data-live="dk-box-${d.mount}" title="${diskTitle(d)}" aria-label="${diskLabel(d)}" ${d.over || d === shown || d.mount === '/' ? html`data-keep` : ''} style="--g:${Math.max(1, Math.round((d.total / 1e6) ** .6))}"><i class="${d.over ? 'warn' : ''}" data-live="dk-bar-${d.mount}" style="width:${d.pct}%"></i><b>${d.name}</b><span class="mono ${d.over ? 'warn' : ''}" data-live="dk-pct-${d.mount}">${d.pct}%</span></button>`)}</div><button class="dk-more btn" data-act="diskfold" aria-expanded="${open}" hidden></button></div>`;
 }
+function foldDisks(){
+  const row = document.querySelector('#view .dk'); if (!row) return;
+  const boxes = [...row.firstElementChild.children], more = row.lastElementChild, open = row.classList.contains('open');
+  const lines = +getComputedStyle(row).getPropertyValue('--dk-lines') || 1, key = `${row.clientWidth} ${lines} ${open} ${boxes.map(b => b.dataset.arg)}`;
+  const say = hidden => {
+    more.hidden = !open && !hidden;
+    more.textContent = open ? 'Fewer' : `+${hidden}`;
+    more.setAttribute('aria-label', open ? 'Show fewer disks' : `Show ${hidden} more disks`);
+  };
+  if (DISKS.key !== key || boxes.some(b => b.hasAttribute('data-keep') && DISKS.folded.has(b.dataset.arg))){
+    const fits = () => new Set(boxes.filter(b => !b.hidden).map(b => b.offsetTop)).size <= lines;
+    boxes.forEach(b => { b.hidden = false; }); say(0);
+    if (!open && !fits()){
+      const size = b => +b.style.getPropertyValue('--g');
+      let hidden = 0;
+      for (const b of boxes.filter(b => !b.hasAttribute('data-keep')).reverse().sort((a, b) => size(a) - size(b))){
+        b.hidden = true; say(++hidden);
+        if (fits()) break;
+      }
+    }
+    DISKS.key = key; DISKS.folded = new Set(boxes.filter(b => b.hidden).map(b => b.dataset.arg));
+  }
+  boxes.forEach(b => { b.hidden = DISKS.folded.has(b.dataset.arg); });
+  say(DISKS.folded.size);
+  row.classList.toggle('wrapped', new Set(boxes.filter(b => !b.hidden).map(b => b.offsetTop)).size > 1);
+}
+const diskRoom = new ResizeObserver(foldDisks);
+function fitDisks(view){
+  diskRoom.disconnect();
+  const pane = view.querySelector('.detail');
+  if (pane){ foldDisks(); diskRoom.observe(pane); }
+}
+document.fonts?.ready.then(() => { DISKS.key = null; foldDisks(); });
 document.addEventListener('keydown', e => {
-  const row = e.target.closest?.('.dk-row'); if (!row || e.altKey || e.ctrlKey || e.metaKey) return;
-  const rows = [...row.parentElement.querySelectorAll('.dk-row:not([hidden])')], i = rows.indexOf(row);
+  const row = e.target.closest?.('.dk-box'); if (!row || e.altKey || e.ctrlKey || e.metaKey) return;
+  const rows = [...row.parentElement.querySelectorAll('.dk-box:not([hidden])')], i = rows.indexOf(row);
   const to = {ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: rows.length - 1}[e.key];
   if (to == null) return;
   e.preventDefault(); e.stopImmediatePropagation();
   const mount = rows[(to + rows.length) % rows.length].dataset.arg;
   ACT.pickdisk(mount);
-  document.querySelector(`.dk-row[data-arg="${CSS.escape(mount)}"]`)?.focus();
+  document.querySelector(`.dk-box[data-arg="${CSS.escape(mount)}"]`)?.focus();
 }, true);
 function renderHost(){
   const h = byId(S.host);
@@ -137,7 +160,7 @@ function renderHost(){
         ${listed ? diskCard(h, disk, history) : card('Disk', fNum(used), used == null ? '' : '%', used == null ? h.note || 'No data' : html`<span data-live="hd-disk-hint">${h.diskHint}</span>${history.diskSince ? html`<div class="dk-since">${history.diskSince}</div>` : ''}`, history.disk, over ? 'var(--warn)' : 'var(--c-mem)', over, 'hd-disk')}
         ${card('Network', ...(h.net == null ? ['—', ''] : rate(h.net)), h.net == null ? h.note || 'No data' : html`<span data-live="hd-net-hint">${h.netHint}</span>`, history.net, 'var(--c-mem)', false, 'hd-net')}
       </div>
-      ${listed ? disksPanel(h, disk) : ''}
+      ${listed ? diskRow(h, disk) : ''}
       <div class="card chart-card"><div class="chart-top"><h3 aria-level="2">CPU and memory · ${RANGES[history.range].title}</h3>
         <div class="legend"><span><i style="background:${cpuC}"></i>CPU</span><span><i style="background:var(--c-mem)"></i>Memory</span>${DEMO ? html`<span><i style="background:var(--crit);opacity:.6"></i>Alert at 85%</span>` : ''}${history.lost ? html`<span><i class="lg-zone"></i>No data since ${history.lost.at}</span>` : ''}<button class="chart-act btn" data-act="chartalert" data-arg="${h.id}">${I.bell}Create alert</button></div></div>
         ${history.note ? html`<p class="ch-note">${history.note}</p>` : ''}
