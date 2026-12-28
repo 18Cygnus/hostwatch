@@ -428,10 +428,17 @@ func choose(all []witness, q question) (out []witness, fresh int) {
 	seen := map[string]bool{}
 	for _, dead := range []bool{false, true} {
 		for _, w := range all {
-			if w.Port == "" || !w.proof || w.dead != dead || seen[w.address] || w.Host == q.host || q.byName && (!w.named || domain(w.Host) == domain(q.host)) {
+			if w.Port == "" || !w.proof || w.dead != dead || w.Host == q.host || q.byName && (!w.named || domain(w.Host) == domain(q.host)) {
 				continue
 			}
-			seen[w.address] = true
+			at := w.address
+			if !q.byName {
+				at = net.JoinHostPort(w.ips[0].String(), w.Port)
+			}
+			if seen[at] {
+				continue
+			}
+			seen[at] = true
 			same := slices.ContainsFunc(q.target, on(w.ips))
 			w.dead = w.dead || same
 			if same || slices.ContainsFunc(taken, on(w.ips)) {

@@ -1164,6 +1164,27 @@ func TestFR_HUB_05_ARY110_AServerThatFellSilentWithTheLineProvesItsReturn(t *tes
 	}
 }
 
+func TestFR_CHECK_06_ARY110_NamesOnOneAddressTakeOneConnection(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		all := []Witness{{Host: "beat.test", Port: "443", Primary: true}}
+		for i := range 9 {
+			name := fmt.Sprintf("app%d.test", i)
+			r.wire.names[name] = "198.51.100.1"
+			all = append(all, Witness{Host: name, Port: "443"})
+		}
+		r.only(append(all, Witness{Host: "203.0.113.9", Port: "80"})...)
+		r.learn(t.Context())
+		r.up(other)
+		r.wire.asked()
+		if r.fails("198.51.100.1", false) {
+			t.Error("a healthy address was not asked")
+		}
+		if got := r.wire.asked(); len(got) != 3 {
+			t.Errorf("dialled %q", got)
+		}
+	})
+}
+
 func TestFR_HUB_05_ARY110_AServerAtHomeWithAPublicIPv6AddressProvesNothing(t *testing.T) {
 	for _, atHome := range []bool{true, false} {
 		inBubble(t, func(t *testing.T, r *rig) {
