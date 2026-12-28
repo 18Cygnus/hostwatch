@@ -21,7 +21,7 @@ SHARD_notify = ./internal/notify
 SHARD_rest   = $(filter-out $(shell $(GO) list $(SHARD_api) $(SHARD_hub) $(SHARD_store) $(SHARD_agent) $(SHARD_e2e) $(SHARD_notify)),$(shell $(GO) list ./...))
 TEST_PKGS    = $(if $(TEST_SHARD),$(SHARD_$(TEST_SHARD)),./...)
 
-.PHONY: check fmt tidy vet staticcheck vuln test offline test-race test-extra ui-diff ui-check ui-lint ui-types ui-test sec ui-e2e play benchcmp spec-sync spec-check build build-dev build-all
+.PHONY: check fmt tidy vet staticcheck vuln test offline test-race test-extra test-homes ui-diff ui-check ui-lint ui-types ui-test sec ui-e2e play benchcmp spec-sync spec-check build build-dev build-all
 
 check: fmt tidy vet staticcheck vuln test ui-diff spec-check build-all
 
@@ -43,7 +43,7 @@ staticcheck:
 vuln:
 	$(GO) tool govulncheck ./...
 
-test: test-race test-extra
+test: test-race test-extra test-homes
 
 offline:
 	@$(OFFLINE) true 2>/dev/null || { echo "make: the tests run without network through 'unshare -rn', which fails here (stock Ubuntu blocks it): run 'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0', or test with network with 'make check OFFLINE='"; exit 1; }
@@ -56,9 +56,12 @@ test-extra: offline
 	$(GO) mod download
 	$(GOTEST) $(RACE) -count=1 -tags dev $(DEV_PACKAGES)
 	$(GOTEST) -count=1 -run '^TestFR_AUTH_05_S1_08_BurstPeakRSS$$' ./internal/auth
-	$(GOTEST) -count=1 -run '_RandomHomes$$' ./internal/hub
 	HW_TIMING=1 $(GOTEST) -count=1 ./internal/alert
 	HW_TIMING=1 $(GOTEST) -count=1 -p 1 -run '_Timing_|_H3_02_|_L2_02_' ./internal/api ./internal/check ./internal/hub
+
+test-homes: offline
+	$(GO) mod download
+	$(GOTEST) -count=1 -run _ARY110_ ./internal/hub
 
 ui-diff:
 	scripts/ui-diff

@@ -23,3 +23,15 @@ jobs:
       - run: scripts/quiet go test -run '^$' -fuzzminimizetime 5s -fuzz '^FuzzAgentBodies$' -fuzztime 150s ./internal/agentapi
       - run: scripts/quiet go test -run '^$' -fuzzminimizetime 5s -fuzz '^FuzzFR_SETUP_03_F3_04_ParseRecovery$' -fuzztime 150s ./internal/secrets
       - run: scripts/quiet go test -run '^$' -fuzzminimizetime 5s -fuzz '^FuzzFR_BACKUP_10_B3_03_ReadingAnArchive$' -fuzztime 150s ./internal/backup
+
+  homes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/go
+        with:
+          cache: test-homes
+      - run: WORLD_SEED=${GITHUB_RUN_NUMBER}00000 WORLD_RUNS=5000 go test -count=1 -timeout 55m -run '_RandomHomes$' ./internal/hub
