@@ -406,6 +406,9 @@ func TestAC_AGENT_20_AC_AGENT_21_UnauthorizedKeepsRunningUntilForcedEnrollment(t
 		if n := strings.Count(text, "level=ERROR"); n != 4 || !strings.Contains(text, "restored") || !strings.Contains(text, "re-enroll") {
 			t.Fatalf("%d errors: %s", n, text)
 		}
+		if !strings.Contains(text, "run hw agent enroll --hub "+hubURL+" --token <token> --force.") {
+			t.Fatalf("the suggested command does not name the hub: %s", text)
+		}
 		if code, out := r.status(); code != 2 || !strings.Contains(out, "state: unauthorized since 2000-01-01T00:00:00Z") {
 			t.Fatalf("%d %q", code, out)
 		}

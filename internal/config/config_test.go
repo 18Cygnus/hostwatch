@@ -34,7 +34,7 @@ var rows = []row{
 		func(h Hub) string { return strings.ToLower(h.LogLevel.String()) }},
 	{"log_format", "--log-format", "HOSTWATCH_LOG_FORMAT", "text", "json", "text", "json", `"json"`,
 		func(h Hub) string { return h.LogFormat }},
-	{"check_concurrency", "--check-concurrency", "HOSTWATCH_CHECK_CONCURRENCY", "16", "4", "8", "12", `4`,
+	{"check_concurrency", "--check-concurrency", "HOSTWATCH_CHECK_CONCURRENCY", "64", "4", "8", "12", `4`,
 		func(h Hub) string { return strconv.Itoa(h.CheckConcurrency) }},
 	{"db_readers", "--db-readers", "HOSTWATCH_DB_READERS", "2", "3", "5", "7", `3`,
 		func(h Hub) string { return strconv.Itoa(h.DBReaders) }},

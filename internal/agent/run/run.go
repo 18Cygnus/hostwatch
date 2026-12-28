@@ -272,7 +272,7 @@ func (a *agent) report(out client.Outcome, before client.Phase) {
 		if a.once("unauthorized", 15*time.Minute) {
 			a.Log.Error(fmt.Sprintf("credential rejected by hub (HTTP 401 %s) at %s. The host may have been deleted, "+
 				"or the hub was restored from a backup made before this host was enrolled. Ask an admin to re-enroll: "+
-				"create an enrollment token (Add host), then run hw agent enroll --token <token> --force. "+
+				"create an enrollment token (Add host), then run hw agent enroll --hub %[2]s --token <token> --force. "+
 				"The agent keeps retrying (every 5 minutes at most).", cmp.Or(out.Code, "invalid_credentials"), a.cred.HubURL))
 		}
 	case client.Incompatible:

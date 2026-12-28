@@ -26,7 +26,6 @@ import (
 )
 
 const (
-	sendTimeout    = 10 * time.Second
 	resolveTimeout = 5 * time.Second
 	testEvery      = 12 * time.Second
 	testBurst      = 5
@@ -506,10 +505,8 @@ func (v channels) test(w http.ResponseWriter, r *http.Request) error {
 		message.Urgency = "wake"
 	}
 	detached := v.db.Hostwatch.Writer.Unguarded(context.WithoutCancel(ctx))
-	sending, cancel := context.WithTimeout(detached, sendTimeout)
-	defer cancel()
 	started := v.clock.Now()
-	sent, failure := notify.Send(sending, v.guard, config, message)
+	sent, failure := notify.Send(detached, v.guard, config, message)
 	finished := v.clock.Now()
 	result := testResult{OK: failure == nil, LatencyMS: finished.Sub(started).Milliseconds(), TestedAt: stamp(finished)}
 	if sent.Status != 0 {

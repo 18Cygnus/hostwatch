@@ -809,8 +809,38 @@ func TestFR_NOTIF_03_10_ASendHasTenSecondsAndALookupFive(t *testing.T) {
 	w := newChannelWorld(t, guard)
 	channel := w.ntfy(t, "phone", "", "[]")
 	w.tested(t, channel.ID)
-	if guard.send > sendTimeout || guard.send < 9*time.Second || guard.resolve > 5*time.Second || guard.resolve < 4*time.Second || sendTimeout != 10*time.Second {
+	if guard.send > 10*time.Second || guard.send < 9*time.Second || guard.resolve > 5*time.Second || guard.resolve < 4*time.Second {
 		t.Error(guard.send, guard.resolve)
+	}
+}
+
+type goneTopic struct {
+	*netguard.Guard
+	left []time.Duration
+}
+
+func (g *goneTopic) CheckURL(context.Context, string) error { return nil }
+
+func (g *goneTopic) Do(req *http.Request, _ netguard.Options) (*http.Response, error) {
+	until, _ := req.Context().Deadline()
+	g.left = append(g.left, time.Until(until))
+	answer := func(status int, body string) (*http.Response, error) {
+		return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
+	}
+	if len(g.left) > 1 {
+		return answer(200, `{"ok":true}`)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	return answer(400, `{"ok":false,"error_code":400,"description":"Bad Request: message thread not found"}`)
+}
+
+func TestFR_NOTIF_03_K3_04_TheSecondSendOfATestToAGoneTopicHasItsOwnTenSeconds(t *testing.T) {
+	guard := &goneTopic{Guard: testkit.Guard()}
+	w := newChannelWorld(t, guard)
+	channel := w.new(t, `{"name":"group","type":"telegram","default_urgencies":[],"config":{"bot_token":"123456:TESTTESTTEST","chat_id":"-1001234","message_thread_id":"45"}}`)
+	w.tested(t, channel.ID)
+	if len(guard.left) != 2 || guard.left[1] < 9*time.Second || guard.left[1] > 10*time.Second {
+		t.Error("time left for each send", guard.left)
 	}
 }
 

@@ -2,6 +2,7 @@ package check
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/config"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -1156,5 +1158,29 @@ func TestFR_CHECK_06_FR_HUB_07_TheHistorySaysWhyInWords(t *testing.T) {
 		if got := w.rows("SELECT text FROM hub_events"); !slices.Equal(got, []string{"check 1 is failing: " + c.want}) {
 			t.Error(code, got)
 		}
+	}
+}
+
+func TestFR_CHECK_02_NFR_01_TheDefaultPoolTakesFortyDeadTargetsAtOnceAndEachOnlyOnce(t *testing.T) {
+	c, err := config.Load([]string{"--config-dir", t.TempDir()}, func(string) string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := newSched(t, c.CheckConcurrency)
+	for n := range 40 {
+		w.add(n+1, func(c *storeconfig.Check) { c.IntervalSeconds = 30 })
+	}
+	w.loaded()
+	if got := len(w.start()); got != 40 {
+		t.Fatalf("%d of 40 dead targets are probed, the others wait", got)
+	}
+	for range 10 {
+		w.advance(30 * time.Second)
+		if got := len(w.start()); got != 0 {
+			t.Fatalf("%d more probes of targets that have not answered", got)
+		}
+	}
+	if _, err := w.RunNow(checkID(1)); !errors.Is(err, ErrRunning) {
+		t.Fatal("a second probe of the same target:", err)
 	}
 }

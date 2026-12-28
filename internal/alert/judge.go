@@ -130,16 +130,16 @@ func subjects(r Rule, v readmodel.EngineView) (out []subject) {
 
 func perDisk(r Rule) bool { return seriesOf(r).key == "disk" }
 
-func (e *Engine) eachDisk(r Rule, v readmodel.EngineView, hosts []subject) (out []subject) {
+func (e *Engine) eachDisk(r Rule, p *pass, hosts []subject) (out []subject) {
 	for _, s := range hosts {
-		mounts, prefix := map[string]*proto.Disk{}, s.key(r.ID)+mountKey
+		mounts := map[string]*proto.Disk{}
 		if s.host.Latest != nil {
 			for _, d := range e.hosts[s.id].disks {
 				mounts[d.Mount] = &d
 			}
 		}
-		for _, i := range v.Incidents {
-			if mount, ok := strings.CutPrefix(i.Key, prefix); ok && mounts[mount] == nil {
+		for _, mount := range p.mounts[s.key(r.ID)] {
+			if mounts[mount] == nil {
 				mounts[mount] = nil
 			}
 		}
@@ -246,15 +246,15 @@ func (e *Engine) awaitsHost(p *pass, r Rule, s subject) bool {
 func (e *Engine) why(p *pass, s subject) string {
 	switch {
 	case s.check != nil || s.host == nil:
-	case slices.ContainsFunc(p.view.Incidents, func(i readmodel.EngineIncident) bool {
-		return i.Kind == string(HostOffline) && i.HostID == s.host.ID && i.Status != "resolved"
-	}):
+	case slices.ContainsFunc(p.offline[s.host.ID], unresolved):
 		return "offline"
 	case !e.online(s.host, p.now) || s.mount != "" && s.disk == nil:
 		return "not_reporting"
 	}
 	return "no_value"
 }
+
+func unresolved(i *readmodel.EngineIncident) bool { return i.Status != "resolved" }
 
 func periods(r Rule) (holdFor, recoverFor time.Duration) {
 	holdFor = time.Duration(r.ForSeconds) * time.Second
@@ -423,7 +423,7 @@ func (e *Engine) judgeRule(p *pass, r Rule) {
 	}
 	judged := subjects(r, p.view)
 	if perDisk(r) {
-		judged = e.eachDisk(r, p.view, slices.DeleteFunc(judged, func(s subject) bool { return !p.includes(s.id, false) }))
+		judged = e.eachDisk(r, p, slices.DeleteFunc(judged, func(s subject) bool { return !p.includes(s.id, false) }))
 	}
 	for _, s := range judged {
 		p.covered[s.key(r.ID)] = seriesOf(r).key
@@ -444,16 +444,17 @@ func (e *Engine) judgePair(p *pass, r Rule, s subject) (err error) {
 	key, dedup := pairKey{r.ID, s.id, s.mount}, s.key(r.ID)
 	var active, latched, holder *readmodel.EngineIncident
 	held := false
-	for i := range p.view.Incidents {
-		o := &p.view.Incidents[i]
+	for _, o := range p.byKey[dedup] {
 		switch {
-		case o.Key == dedup && (r.Kind != string(MetricThreshold) || o.Metric == seriesOf(r).key):
-			if o.Status == "resolved" {
-				latched = o
-			} else {
-				active = o
-			}
-		case r.Kind != string(HostOffline) && o.Kind == string(HostOffline) && o.HostID != "" && o.HostID == s.hostID() && rank(o.Urgency) <= rank(r.Urgency):
+		case r.Kind == string(MetricThreshold) && o.Metric != seriesOf(r).key:
+		case o.Status == "resolved":
+			latched = o
+		default:
+			active = o
+		}
+	}
+	for _, o := range p.offline[s.hostID()] {
+		if r.Kind != string(HostOffline) && rank(o.Urgency) <= rank(r.Urgency) {
 			held = true
 			if o.Status != "resolved" && holder == nil {
 				holder = o
@@ -577,7 +578,7 @@ func (e *Engine) holdBack(p *pass, key pairKey, holder readmodel.EngineIncident,
 }
 
 func (p *pass) active(key string) bool {
-	return slices.ContainsFunc(p.view.Incidents, func(i readmodel.EngineIncident) bool { return i.Key == key && i.Status != "resolved" })
+	return slices.ContainsFunc(p.byKey[key], unresolved)
 }
 
 func (e *Engine) restate(p *pass, key pairKey, s subject, m *pair, i readmodel.EngineIncident) error {
