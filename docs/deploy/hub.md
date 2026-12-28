@@ -253,6 +253,23 @@ What you see on the service:
 
 With Docker the cut line in particular is something the hub cannot see by itself: the container keeps its default route. The heartbeat is the signal you have, and it is meant to stop then.
 
+## Disks of a server
+
+A server with more than one disk has a **Disks** list on its page, under the four cards. Press a disk and the **Disk** card shows it. The browser keeps that choice for the server; at first the card shows `/`. `/boot` and `/boot/efi` count as another disk only from 85 % on. The line in the card goes back as far as the hub keeps the history of one disk, 3 days unless you changed it.
+
+### Disks opened from the file manager
+
+hostwatch does not alert about a disk that the file manager of a desktop opened, at `/run/media/<user>/<name>` or `/media/<user>/<name>`: it comes and goes with whoever is signed in. Such a disk is listed with **no alerts**, neither **Disk almost full** nor **Disk will fill** watches it, and it is never the fullest disk of the server. An alert that was open for one closes by itself after the update, with no message.
+
+To get alerts for such a disk, mount it at a folder of its own, such as `/mnt/backup`, from `/etc/fstab`:
+
+1. Find its `UUID` and type with `lsblk -f`.
+2. Unmount it in the file manager, then make the folder: `sudo mkdir -p /mnt/backup`.
+3. Add one line to `/etc/fstab`, with your `UUID` and type: `UUID=1234-ABCD /mnt/backup exfat defaults,nofail 0 2`. With `nofail` the server still starts when the disk is not there.
+4. Mount it with `sudo mount -a`.
+
+A disk at `/media/<name>`, one level only, under `/mnt`, under `/srv` or anywhere else is watched.
+
 ## Disk will fill
 
 The **Disk will fill** rule wakes you in two cases:
