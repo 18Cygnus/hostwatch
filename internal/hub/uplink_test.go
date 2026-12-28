@@ -53,6 +53,8 @@ var publicNames6 = map[string]string{"app8.example.net": "2a01:4f8:1:30::1"}
 var ownName = map[string]string{"198.51.100.21": "beat.example.com", "198.51.100.20": "ntfy.example.com", "198.51.100.22": "push.example.org",
 	"198.51.100.10": "site0.example.net", "198.51.100.11": "site1.example.net", "198.51.100.12": "site2.example.net"}
 
+const tailscaleAtHome = "100.64.0.8"
+
 type network struct {
 	mu                   sync.Mutex
 	down, noDNS, noRoute bool
@@ -96,7 +98,7 @@ func (n *network) resolve(host string) (netip.Addr, error) {
 func (n *network) answers(host string, ip netip.Addr) (ok bool, rejected bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	lan := !netguard.Beyond(ip)
+	lan := !netguard.Beyond(ip) || ip.String() == tailscaleAtHome
 	switch {
 	case n.dead[host] || n.dead[ip.String()] || n.dead[ownName[ip.String()]]:
 		return false, false

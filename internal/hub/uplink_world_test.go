@@ -38,6 +38,8 @@ type world struct {
 	late     time.Duration
 	lateness string
 	restart  time.Duration
+	off      time.Duration
+	away     []span
 	end      time.Duration
 	warm     time.Duration
 }
@@ -64,7 +66,7 @@ type outcomeOf struct {
 var machines = map[string][]string{
 	"a": {"198.51.100.30", "2a01:4f8:1:30::1"}, "b": {"198.51.100.50", "2a01:4f8:2:50::1"}, "tail": {"100.64.0.7"},
 	"beat": {"198.51.100.21"}, "ntfy": {"198.51.100.20"}, "push": {"198.51.100.22"}, "site0": {"198.51.100.10"}, "site1": {"198.51.100.11"},
-	"forty": {"198.51.100.40"}, "one": {"198.51.100.41"}, "two": {"198.51.100.42"}, "nas": {"10.9.1.9"},
+	"forty": {"198.51.100.40"}, "one": {"198.51.100.41"}, "two": {"198.51.100.42"}, "nas": {"10.9.1.9"}, "den": {tailscaleAtHome},
 }
 
 func pick[T any](r *rand.Rand, of ...T) T { return of[r.IntN(len(of))] }
@@ -201,6 +203,7 @@ func newWorld(seed uint64) *world {
 	if r.IntN(5) == 0 {
 		w.restart = between(r, w.warm, last)
 	}
+	w.atHome(rand.New(rand.NewPCG(seed, 432)), host, checked)
 	w.jitter = func() func(time.Duration) time.Duration {
 		var mu sync.Mutex
 		j := rand.New(rand.NewPCG(seed, 9))
@@ -217,6 +220,27 @@ func newWorld(seed uint64) *world {
 		}
 	}
 	return w
+}
+
+func (w *world) atHome(r *rand.Rand, host func(string, int), checked func(string, string)) {
+	if len(w.cuts) == 0 || r.IntN(2) == 0 {
+		return
+	}
+	near := func() time.Duration {
+		c := pick(r, w.cuts...)
+		return max(w.warm, between(r, c.from-time.Minute, c.to))
+	}
+	host("den", 0)
+	if r.IntN(3) == 0 {
+		checked("den", "ping "+tailscaleAtHome)
+	}
+	if r.IntN(3) > 0 {
+		at := near()
+		w.away = append(w.away, span{at, at + between(r, 20*time.Second, 110*time.Second)})
+	}
+	if r.IntN(2) == 0 {
+		w.restart, w.off = near(), pick(r, 0, between(r, 5*time.Second, 3*time.Minute))
+	}
 }
 
 func (w *world) downDuring(from, to time.Duration) (d time.Duration) {
@@ -236,10 +260,10 @@ func (w *world) usually(t *target) time.Duration {
 
 func (w *world) bound(t *target) time.Duration {
 	from, limit := t.died, w.usually(t)
-	if w.restart > t.died {
-		from = w.restart
+	if w.restart > 0 && w.restart+w.off > t.died {
+		from = w.restart + w.off
 	}
-	if w.restart > 0 && w.restart+4*time.Minute > t.died {
+	if w.restart > 0 && w.restart+w.off+4*time.Minute > t.died {
 		limit += time.Duration(w.interval)*time.Second + 90*time.Second
 	}
 	limit += w.confusion(t)
@@ -256,15 +280,15 @@ func (w *world) bound(t *target) time.Duration {
 }
 
 func (w *world) hitTwice(at time.Duration) bool {
-	drops := len(slices.DeleteFunc(slices.Clone(w.cuts), func(c span) bool { return c.to <= at-30*time.Second || c.from >= at }))
-	return w.fails == 1 && w.retries == 0 && drops >= 2
+	drops := len(slices.DeleteFunc(slices.Clone(w.cuts), func(c span) bool { return c.to <= at-time.Duration(30+12*w.retries)*time.Second || c.from >= at }))
+	return w.fails == 1 && drops >= 2
 }
 
 func (w *world) confusion(t *target) (d time.Duration) {
 	together, onlyPings := false, len(w.cuts) > 0
 	for _, o := range slices.Concat(w.targets, w.primary) {
 		switch {
-		case o.machine == "nas" || o.machine == t.machine:
+		case o.machine == "nas" || o.machine == "den" || o.machine == t.machine:
 		case o.died > 0:
 			together = together || (t.died-o.died).Abs() < 3*time.Minute
 		case !o.ping && o.machine != "tail":
@@ -303,7 +327,7 @@ func (w *world) undecidable(t *target) bool {
 	for _, o := range slices.Concat(w.targets, w.primary) {
 		weak := o.ping || o.machine == "tail"
 		switch {
-		case o.machine == "nas" || o.machine == t.machine:
+		case o.machine == "nas" || o.machine == "den" || o.machine == t.machine:
 		case o.died > 0:
 			died[o.machine] = max(died[o.machine], o.died)
 			unseen = unseen || o.name == "channel" && !slices.ContainsFunc(w.targets, func(t *target) bool { return t.machine == o.machine })
@@ -317,7 +341,11 @@ func (w *world) undecidable(t *target) bool {
 	confirm := time.Duration(max(60, w.interval))*time.Second*2 + time.Minute + time.Duration(len(w.cuts))*20*time.Second
 	deaths := slices.Sorted(maps.Values(died))
 	for i := 1; i < len(deaths); i++ {
-		if deaths[i]-deaths[i-1]-w.downDuring(deaths[i-1], deaths[i]) < confirm {
+		from := deaths[i-1]
+		if again := w.restart + w.off; w.restart > 0 && again < deaths[i] {
+			from = max(from, again)
+		}
+		if deaths[i]-from-w.downDuring(from, deaths[i]) < confirm {
 			return true
 		}
 	}
@@ -341,7 +369,11 @@ func (w *world) story() string {
 	for _, c := range w.cuts {
 		fmt.Fprintf(&s, " %s-%s", sec(c.from), sec(c.to))
 	}
-	fmt.Fprintf(&s, "; %s answers %s late; restart at %s; end %s", w.lateness, sec(w.late), sec(w.restart), sec(w.end))
+	fmt.Fprintf(&s, "; %s answers %s late; restart at %s for %s; den away", w.lateness, sec(w.late), sec(w.restart), sec(w.off))
+	for _, a := range w.away {
+		fmt.Fprintf(&s, " %s-%s", sec(a.from), sec(a.to))
+	}
+	fmt.Fprintf(&s, "; end %s", sec(w.end))
 	return s.String()
 }
 
@@ -382,8 +414,12 @@ func (w *world) play(t *testing.T, blind bool) (out outcomeOf) {
 				set(t.died, func(n *network) { n.dead[t.key] = true })
 			}
 		}
+		for _, a := range w.away {
+			set(a.from, func(n *network) { n.dead[tailscaleAtHome] = true })
+			set(a.to, func(n *network) { delete(n.dead, tailscaleAtHome) })
+		}
 		if w.restart > 0 {
-			steps = append(steps, step{w.restart, func() { h.halt(); h.start() }})
+			steps = append(steps, step{w.restart, func() { h.halt() }}, step{w.restart + w.off, func() { h.start() }})
 		}
 		slices.SortStableFunc(steps, func(a, b step) int { return cmp.Compare(a.at, b.at) })
 		for _, s := range steps {
@@ -445,6 +481,9 @@ func (w *world) judge(o outcomeOf) (wrong []string) {
 				continue
 			}
 			reported = reported || i.resolved == 0 || i.resolved > t.died && t.died > 0
+			if t.machine == "den" && slices.ContainsFunc(w.away, func(a span) bool { return a.from < i.opened && i.opened < a.to+w.offline+2*time.Minute }) {
+				continue
+			}
 			if t.machine == "nas" || w.guarded(t, i.opened) && !w.hitTwice(i.opened) {
 				say("a: %s is healthy, alert at %d", t.name, sec(i.opened))
 			}
@@ -466,6 +505,9 @@ func (w *world) judge(o outcomeOf) (wrong []string) {
 			}
 		}
 		reachable := func(at time.Duration) bool {
+			if at >= w.restart && at < w.restart+w.off {
+				return false
+			}
 			if host == "ntfy.lan" {
 				return true
 			}
