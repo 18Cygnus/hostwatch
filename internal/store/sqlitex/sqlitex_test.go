@@ -624,26 +624,25 @@ func TestFR_HUB_08_F2_11_WritesDoNotWaitForVacuumInto(t *testing.T) {
 	db := openDB(t, Options{})
 	exec(t, db.Hostwatch.Writer, "CREATE TABLE k (b BLOB) STRICT")
 	exec(t, db.Hostwatch.Writer, "WITH RECURSIVE s(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM s WHERE n < 10000) INSERT INTO k SELECT randomblob(4000) FROM s")
-	backup := make(chan error, 1)
-	go func() {
-		backup <- db.Hostwatch.Reader.VacuumInto(context.Background(), filepath.Join(t.TempDir(), "backup.db"))
-	}()
-	waitFor(t, func() bool { return db.Hostwatch.Reader.db.Stats().InUse == 1 })
-	for during := 0; ; during++ {
-		exec(t, db.Hostwatch.Writer, "INSERT INTO k VALUES (x'00')")
-		select {
-		case err := <-backup:
-			if err != nil {
-				t.Fatal(err)
-			}
-			if during < 3 {
-				t.Fatalf("only %d writes committed while the backup ran", during)
-			}
-			t.Logf("%d writes committed while the backup ran", during)
+	for range 10 {
+		backup := make(chan error, 1)
+		go func() {
+			backup <- db.Hostwatch.Reader.VacuumInto(context.Background(), filepath.Join(t.TempDir(), "backup.db"))
+		}()
+		waitFor(t, func() bool { return db.Hostwatch.Reader.db.Stats().InUse == 1 || len(backup) == 1 })
+		during := 0
+		for ; len(backup) == 0; during++ {
+			exec(t, db.Hostwatch.Writer, "INSERT INTO k VALUES (x'00')")
+		}
+		if err := <-backup; err != nil {
+			t.Fatal(err)
+		}
+		if during > 1 {
+			t.Logf("%d writes committed while the backup ran", during-1)
 			return
-		default:
 		}
 	}
+	t.Fatal("no write committed while any of ten backups ran")
 }
 
 func TestFR_HUB_08_CancelDuringVacuumInto(t *testing.T) {

@@ -7,9 +7,9 @@ die() {
 version=$(sed -n 's/^## \([0-9][^ ]*\).*/\1/p' CHANGELOG.md | head -n 1)
 [ -n "$version" ] || die "CHANGELOG.md has no version heading"
 if [ -n "${1-}" ]; then
-	case $1 in *[!0-9a-z.v-]*) die "tag $1 is not vX.Y.Z or vX.Y.Z-alpha.N" ;; esac
-	echo "$1" | grep -Eqx 'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-alpha\.[1-9][0-9]*)?' ||
-		die "tag $1 is not vX.Y.Z or vX.Y.Z-alpha.N"
+	case $1 in *[!0-9a-z.v-]*) die "tag $1 is not vX.Y.Z, vX.Y.Z-alpha.N or vX.Y.Z-rc.N" ;; esac
+	echo "$1" | grep -Eqx 'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|rc)\.[1-9][0-9]*)?' ||
+		die "tag $1 is not vX.Y.Z, vX.Y.Z-alpha.N or vX.Y.Z-rc.N"
 	[ "$1" = "v$version" ] || die "tag $1 is not the newest version in CHANGELOG.md, $version"
 	heading=$(grep -m1 '^## ' CHANGELOG.md)
 	case "$heading " in

@@ -4,7 +4,7 @@ The install steps are in the [README](../../README.md). This page holds what com
 
 ## On screen
 
-From 0.1.0-alpha.4 on, what you change while the hub runs is in the web UI. **Settings** is in the sidebar, and under **More** on a phone.
+From 0.1.0-rc.1 on, what you change while the hub runs is in the web UI. **Settings** is in the sidebar, and under **More** on a phone.
 
 | Where | What |
 |---|---|
@@ -255,7 +255,7 @@ While the line is down nothing can reach you from the hub. The heartbeat is the 
 
 ## When the hub loses its internet
 
-From 0.1.0-alpha.4 on.
+From 0.1.0-rc.1 on.
 
 A home router that stays up while the line is down would make every website and server outside your home look dead. So before the hub reports one, it asks whether it still has internet: it opens a connection to addresses you already gave it, the heartbeat first, then your notification channels, then other check targets. It sends nothing over them. One answer is enough, and the alert goes out as always. A check that passes, a heartbeat, a message or the report of a server counts as an answer too.
 
@@ -491,7 +491,7 @@ With Docker Compose, delete the whole `caddy` service from `compose.yaml`, and p
 | An S3 key | Make a new key at the storage, [send it to the hub](s3.md#switch-s3-on-again-or-send-a-new-key), then delete the old one |
 | The master key or the recovery key | [Replace the master key](#replace-the-master-key) |
 
-Screens for accounts and hosts are in hubs from 0.1.0-alpha.4 on.
+Screens for accounts and hosts are in hubs from 0.1.0-rc.1 on.
 
 ### Replace the master key
 
