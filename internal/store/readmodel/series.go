@@ -12,18 +12,26 @@ import (
 type Source struct {
 	Name, table string
 	pair        func(metric string) string
+	mount       []any
 }
 
 var (
-	Samples = Source{"samples", "host_samples", func(metric string) string {
+	Samples = Source{Name: "samples", table: "host_samples", pair: func(metric string) string {
 		if metric == "samples" {
 			return "count(*), count(*)"
 		}
 		return "avg(" + metric + "), max(" + metric + ")"
 	}}
-	MinuteRollups = Source{"rollup_1m", "host_rollups_1m", rolled}
-	HourRollups   = Source{"rollup_1h", "host_rollups_1h", rolled}
+	MinuteRollups = Source{Name: "rollup_1m", table: "host_rollups_1m", pair: rolled}
+	HourRollups   = Source{Name: "rollup_1h", table: "host_rollups_1h", pair: rolled}
 )
+
+func OneDisk(mount string) Source {
+	return Source{table: "host_disks_1m", mount: []any{mount}, pair: func(metric string) string {
+		column := strings.TrimPrefix(metric, "disk_")
+		return "avg(" + column + "), max(" + column + ")"
+	}}
+}
 
 func rolled(metric string) string {
 	switch metric {
@@ -45,7 +53,11 @@ func (s Source) query(metrics []string) string {
 	for i, metric := range metrics {
 		columns[i] = s.pair(metric)
 	}
-	return "SELECT (ts - ?2) / ?3, " + strings.Join(columns, ", ") + " FROM " + s.table + " WHERE host_id = ?1 AND ts >= ?2 AND ts < ?4 GROUP BY 1"
+	where := " WHERE host_id = ?1 AND ts >= ?2 AND ts < ?4"
+	if s.mount != nil {
+		where += " AND mount = ?5"
+	}
+	return "SELECT (ts - ?2) / ?3, " + strings.Join(columns, ", ") + " FROM " + s.table + where + " GROUP BY 1"
 }
 
 type Series struct {
@@ -62,7 +74,7 @@ func ReadSeries(ctx context.Context, tx *sqlitex.Tx, source Source, metrics []st
 	for _, metric := range metrics {
 		out[metric] = Series{make([]*float64, points), make([]*float64, points)}
 	}
-	rows, err := tx.QueryContext(ctx, source.query(metrics), host, from, step, from+step*int64(points))
+	rows, err := tx.QueryContext(ctx, source.query(metrics), append([]any{host, from, step, from + step*int64(points)}, source.mount...)...)
 	if err != nil {
 		return nil, err
 	}

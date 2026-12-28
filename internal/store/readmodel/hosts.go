@@ -32,7 +32,8 @@ type Disk struct {
 	TotalBytes int64   `json:"total_bytes"`
 	UsedBytes  int64   `json:"used_bytes"`
 	UsedPct    float64 `json:"used_pct"`
-	FullIn     *int64  `json:"full_in_seconds"`
+	FullIn      *int64 `json:"full_in_seconds"`
+	FileManager bool   `json:"file_manager,omitzero"`
 }
 
 type Latest struct {
@@ -229,7 +230,7 @@ func Disks(ctx context.Context, tx *sqlitex.Tx, hosts []*Host, fullIn func(hostI
 		if err := rows.Scan(&hostID, &d.Mount, &d.UsedBytes, &d.TotalBytes, &d.UsedPct); err != nil {
 			return err
 		}
-		d.FullIn = fullIn(hostID, d.Mount)
+		d.FullIn, d.FileManager = fullIn(hostID, d.Mount), proto.FromFileManager(d.Mount)
 		latest[hostID].Disks = append(latest[hostID].Disks, d)
 		return nil
 	}, `WITH RECURSIVE m(host, minute, mount) AS (
