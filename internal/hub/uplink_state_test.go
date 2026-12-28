@@ -79,3 +79,22 @@ func TestFR_HUB_05_ARY110_TailscaleServersOutsideProveTheReturnWhenTheHeartbeatD
 		})
 	}
 }
+
+func TestFR_HUB_05_ARY110_ADeadSiteHasNotAnsweredBecauseTheHubWentOffline(t *testing.T) {
+	settledHouse(t, usual(), func(h *house) {
+		died := time.Now().Unix()
+		h.net.state(func(n *network) { n.dead["site0.example.net"] = true })
+		h.run(5 * time.Minute)
+		h.net.state(func(n *network) { n.down = true })
+		h.run(5 * time.Minute)
+		list, err := witnesses(h.db, h.key)(h.t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range list {
+			if w.Host == "site0.example.net" && (w.Answered > died || w.Failed < died) {
+				t.Errorf("died at %d, answered at %d, failed at %d", died, w.Answered, w.Failed)
+			}
+		}
+	})
+}

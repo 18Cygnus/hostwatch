@@ -127,6 +127,7 @@ type Uplink struct {
 	from          time.Duration
 	silent        map[string]time.Duration
 	doubted       map[string]time.Duration
+	since         map[string]time.Duration
 	answered      map[string]time.Duration
 	watched       map[string]time.Duration
 	asks          map[string]bool
@@ -138,7 +139,7 @@ func New(ctx context.Context, o Options) (*Uplink, error) {
 	if o.Returned == nil {
 		o.Returned = func() {}
 	}
-	u := &Uplink{Options: o, ctx: ctx, tried: map[call]*attempt{}, silent: map[string]time.Duration{}, doubted: map[string]time.Duration{}, answered: map[string]time.Duration{}, watched: map[string]time.Duration{}, turned: map[string]time.Duration{}, future: map[stamp]bool{}}
+	u := &Uplink{Options: o, ctx: ctx, tried: map[call]*attempt{}, silent: map[string]time.Duration{}, doubted: map[string]time.Duration{}, since: map[string]time.Duration{}, answered: map[string]time.Duration{}, watched: map[string]time.Duration{}, turned: map[string]time.Duration{}, future: map[stamp]bool{}}
 	return u, o.DB.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) error {
 		outage, err := storemetrics.ReadOutage(ctx, tx)
 		if err != nil {
@@ -441,7 +442,7 @@ func choose(all []witness, q question) (out []witness, fresh int) {
 	seen := map[string]bool{}
 	for _, dead := range []bool{false, true} {
 		for _, w := range all {
-			if w.Port == "" || !w.proof || w.dead != dead || w.Host == q.host || q.byName && (!w.named || domain(w.Host) == domain(q.host)) {
+			if w.Port == "" || !w.proof || w.dead != dead || q.byName && (!w.named || domain(w.Host) == domain(q.host)) {
 				continue
 			}
 			at := w.address
@@ -604,10 +605,16 @@ func (u *Uplink) follow(all []witness) map[string]int64 {
 		if silent {
 			fail = max(fail, u.clockAt(seen))
 		}
+		since, open := u.since[w.address]
+		if !open && fail >= back {
+			since, open = now-time.Duration(u.clockAt(now)-fail)*time.Second, true
+			u.since[w.address] = since
+		}
 		due := w.Primary && w.proof && !(silent && now-seen < pause) && !(answered && now-at < pause)
 		switch {
 		case w.last >= fail:
 			delete(u.doubted, w.address)
+			delete(u.since, w.address)
 			due = false
 			if silent || w.dead {
 				delete(u.silent, w.address)
@@ -615,11 +622,12 @@ func (u *Uplink) follow(all []witness) map[string]int64 {
 			}
 		case w.dead:
 			dead[w.address] = u.known.Dead[w.address]
-		case fail < back || proof <= fail:
+		case !open || proof <= u.clockAt(since):
 		case silent && twice && seen > doubted:
 			dead[w.address], due = u.Clock.Now().Unix(), false
 		default:
 			u.doubted[w.address], due = now, w.proof
+			delete(u.since, w.address)
 		}
 		if due {
 			call = append(call, w.address)
@@ -788,6 +796,7 @@ func (u *Uplink) restore(byName bool) {
 	u.down, u.byName = false, false
 	u.backAt = u.Timers.Elapsed()
 	clear(u.tried)
+	clear(u.since)
 	quiet := slices.Collect(maps.Keys(u.silent))
 	clear(u.silent)
 	u.gaps = append(slices.DeleteFunc(u.gaps, func(g gap) bool { return u.backAt-g.to > remembered }), gap{u.cutAt, u.backAt})
