@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { boot, release, until } from './harness.mjs';
-import { at, channel, check, fakeHub, host, problem, result } from './fakehub.mjs';
+import { at, channel, check, fakeHub, host, problem, result, rule } from './fakehub.mjs';
 import { incident, withIncidents } from './fakeincidents.mjs';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -651,6 +651,23 @@ test('FR_UI_01 ARY105 a link to another check shows the newest list of checks th
   await app.go('#/uptime/chk_one');
   await flush();
   assert.deepEqual([named(), app.run('HUB_UPTIME.detail.id')], [['one', 'two', 'three'], 'chk_one']);
+});
+
+test('FR_UI_01 ARY105 a link to another rule shows the newest list of rules that was on screen', async (t) => {
+  const { app, hub } = await open(t, {}, { prepare: (made) => { made.rules = [rule('one'), rule('two')]; } });
+  await app.go('#/alerts/rul_one');
+  await until(() => app.run("HUB_ALERTS?.history?.id === 'rul_one'"), 'the first rule');
+  await app.go('#/alerts/rul_two');
+  await until(() => app.run("HUB_ALERTS.history?.id === 'rul_two'"), 'the second rule');
+  hub.rules.push(rule('three'));
+  hub.push('rule.state_changed', { rule_id: 'rul_two', state: 'ok' });
+  const named = () => ['one', 'two', 'three'].filter((name) => app.$(`#view [data-arg=rul_${name}]`));
+  await until(() => named().includes('three'), 'the third rule', 4000);
+  await app.go('#/overview');
+  hub.routes['GET /api/v1/alert-rules'] = never;
+  await app.go('#/alerts/rul_one');
+  await flush();
+  assert.deepEqual([named(), app.run('HUB_ALERTS.history.id')], [['one', 'two', 'three'], 'rul_one']);
 });
 
 test('FR_UI_03 C6 only the last twenty views are kept', async (t) => {
