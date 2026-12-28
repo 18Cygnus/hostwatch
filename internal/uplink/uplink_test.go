@@ -1168,21 +1168,29 @@ func TestFR_HUB_05_ARY110_ATailscaleServerAtHomeThatRestartsDoesNotEndTheOutage(
 	const tail = "100.64.0.7"
 	for name, c := range map[string]struct {
 		host      string
+		before    time.Duration
 		hubStarts time.Duration
 		from, to  time.Duration
 		more      []Witness
 		online    bool
 	}{
-		"silent from the start":               {tail, 0, 0, 3 * time.Minute, nil, true},
-		"it restarts later":                   {tail, 0, time.Minute, 3 * time.Minute, nil, false},
-		"the hub restarts":                    {tail, 2 * time.Minute, 2 * time.Minute, 3 * time.Minute, nil, false},
-		"the hub restarts soon after the cut": {tail, 10 * time.Second, 10 * time.Second, 80 * time.Second, nil, false},
-		"another machine is still silent":     {tail, 0, 0, 3 * time.Minute, []Witness{{Host: "203.0.113.9", Port: "80"}}, false},
-		"a public server is proof by itself":  {"198.51.100.7", 0, 0, 3 * time.Minute, []Witness{{Host: "203.0.113.9", Port: "80"}}, true},
+		"silent from the start":               {tail, 0, 0, 0, 3 * time.Minute, nil, true},
+		"it was silent before":                {tail, 2 * time.Minute, 0, 0, 3 * time.Minute, nil, false},
+		"it restarts later":                   {tail, 0, 0, time.Minute, 3 * time.Minute, nil, false},
+		"the hub restarts":                    {tail, 0, 2 * time.Minute, 2 * time.Minute, 3 * time.Minute, nil, false},
+		"the hub restarts soon after the cut": {tail, 0, 10 * time.Second, 10 * time.Second, 80 * time.Second, nil, false},
+		"another machine is still silent":     {tail, 0, 0, 0, 3 * time.Minute, []Witness{{Host: "203.0.113.9", Port: "80"}}, false},
+		"another server is still silent":      {tail, 0, 0, 0, 3 * time.Minute, []Witness{{Host: "198.51.100.8"}}, false},
+		"a public server is proof by itself":  {"198.51.100.7", 0, 0, 0, 3 * time.Minute, []Witness{{Host: "203.0.113.9", Port: "80"}}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			inBubble(t, func(t *testing.T, r *rig) {
-				r.only(append([]Witness{{Host: "beat.test", Port: "443", Primary: true}, {Host: c.host, Answered: time.Now().Unix()}}, c.more...)...)
+				for i := range c.more {
+					if c.more[i].Port == "" {
+						c.more[i].Answered = time.Now().Unix()
+					}
+				}
+				r.only(append([]Witness{{Host: "beat.test", Port: "443", Primary: true}, {Host: c.host, Answered: time.Now().Add(-c.before).Unix()}}, c.more...)...)
 				r.up()
 				time.Sleep(time.Second)
 				r.fails("198.51.100.1", false)

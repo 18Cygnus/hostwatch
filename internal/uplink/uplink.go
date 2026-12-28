@@ -251,7 +251,7 @@ func (u *Uplink) returned() (back bool) {
 				u.mu.Lock()
 				back = back || public(fresh)
 			}
-		case len(w.ips) == 0 || !netguard.Beyond(w.ips[0]) || u.atHome(w.ips[0]) || w.Ping && !netguard.Public(w.ips[0]):
+		case len(w.ips) == 0 || !netguard.Beyond(w.ips[0]) || u.atHome(w.ips[0]):
 		case silent && w.Answered > at && (missing < 2 || netguard.Public(w.ips[0])):
 			u.outside[w.Host], back = true, true
 		case !silent && !w.Ping && now-w.Answered > int64(overdue/time.Second) && withLine(w) && u.Timers.Elapsed() > backoff:
