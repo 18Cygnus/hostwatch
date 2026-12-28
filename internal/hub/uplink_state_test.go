@@ -13,7 +13,6 @@ func TestFR_HUB_05_ARY110_AClockSetBackByHoursLeavesTheHubItsProtection(t *testi
 		if incidents, history := h.incidents(), h.history(); len(incidents) > 0 || len(history) != 1 {
 			h.t.Errorf("incidents %q, history %q", incidents, history)
 		}
-		h.run(5 * time.Second)
 	})
 }
 
@@ -24,7 +23,6 @@ func TestFR_HUB_05_ARY110_AnOutageRightAfterTheClockWasSetBackIsNotEndedByOldAns
 		if incidents, history := h.incidents(), h.history(); len(incidents) > 0 || len(history) != 1 {
 			h.t.Errorf("incidents %q, history %q", incidents, history)
 		}
-		h.run(5 * time.Second)
 	})
 }
 
@@ -45,7 +43,39 @@ func TestFR_NOTIF_04_ARY110_OnlyAChannelTheHubAsksItselfWaitsForTheInternet(t *t
 			if got := h.since(died, to, "vps stopped"); to == "push.example.org" && len(got) == 0 {
 				h.t.Errorf("%s was delivered to, yet the hub calls itself offline: %q", to, h.history())
 			}
-			h.run(5 * time.Second)
+		})
+	}
+}
+
+func TestFR_HUB_05_ARY110_TailscaleServersOutsideProveTheReturnWhenTheHeartbeatDied(t *testing.T) {
+	for name, c := range map[string]struct {
+		again, clock time.Duration
+	}{
+		"nothing else":                     {},
+		"the hub restarts just before":     {again: 14 * time.Minute},
+		"the hub clock is set back by 7 h": {clock: -7 * time.Hour},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for phase := time.Duration(0); phase < time.Minute; phase += 5 * time.Second {
+				settledHouse(t, servers("100.64.0.7", "100.64.0.9"), func(h *house) {
+					h.run(phase)
+					h.net.state(func(n *network) { n.down = true })
+					h.run(4 * time.Minute)
+					h.net.state(func(n *network) { n.dead["beat.example.com"] = true })
+					if c.again > 0 {
+						h.run(c.again - 4*time.Minute)
+						h.halt()
+						h.start()
+					}
+					h.run(15*time.Minute - max(c.again, 4*time.Minute))
+					h.net.state(func(n *network) { n.down = false })
+					h.wall.step.Store(int64(c.clock))
+					h.run(2 * time.Minute)
+					if history := h.history(); len(history) != 2 {
+						h.t.Errorf("the line dropped at second %d and is back, history %q", int(phase.Seconds()), history)
+					}
+				})
+			}
 		})
 	}
 }

@@ -742,7 +742,7 @@ func TestFR_HUB_05_ARY110_AWitnessThatDiedWhileTheInternetWasThereIsNoEvidence(t
 
 func TestFR_HUB_05_ARY110_AWitnessThatFellSilentWithTheRestIsEvidence(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
-		r.only(Witness{Host: "beat.test", Port: "443", Primary: true, Answered: 0, Failed: 0})
+		r.only(Witness{Host: "beat.test", Port: "443", Primary: true}, Witness{Host: "203.0.113.9", Port: "80"})
 		time.Sleep(time.Minute)
 		r.wire.witnesses[0].Failed = time.Now().Unix()
 		r.up()
@@ -1127,41 +1127,136 @@ func TestFR_ALERT_05_ARY110_V7_OnlyATailnetHostWithoutAWitnessIsJudgedByAHubWith
 	}
 }
 
-func TestFR_HUB_05_ARY110_AServerThatFellSilentWithTheLineProvesItsReturn(t *testing.T) {
+func TestFR_HUB_05_ARY110_AnOutageLastsWhileTwoMachinesOutsideAreSilent(t *testing.T) {
+	const tail, public = "100.64.0.7", "198.51.100.7"
+	now, never := time.Duration(0), 24*time.Hour
 	for name, c := range map[string]struct {
-		address string
-		silent  bool
-		online  bool
+		other        Witness
+		before, back time.Duration
+		site, online bool
 	}{
-		"a tailnet server that reports again":   {"100.64.0.7", true, true},
-		"one that never stopped may be at home": {"100.64.0.7", false, false},
-		"a server at home":                      {"10.0.0.7", true, false},
-		"one at home with a public IPv6":        {"2a01:4f8:9:9::9", true, false},
+		"nothing else is known":                          {Witness{}, now, never, false, true},
+		"a site":                                         {Witness{}, now, never, true, false},
+		"another port of the same machine":               {Witness{Host: "203.0.113.1", Port: "22"}, now, never, false, true},
+		"a Tailscale server":                             {Witness{Host: tail}, now, never, false, false},
+		"a Tailscale server that reports again":          {Witness{Host: tail}, now, 3 * time.Minute, false, true},
+		"one that reports again, and a silent site":      {Witness{Host: tail}, now, 3 * time.Minute, true, false},
+		"one that never stopped, and a silent site":      {Witness{Host: tail}, now, now, true, false},
+		"a server that was silent long before":           {Witness{Host: tail}, 10 * time.Minute, never, false, true},
+		"a public server that reports, and a site":       {Witness{Host: public}, now, 3 * time.Minute, true, true},
+		"a server at home":                               {Witness{Host: "10.0.0.7"}, now, never, false, true},
+		"a server at home with a public IPv6":            {Witness{Host: "2a01:4f8:9:9::9"}, now, never, false, true},
+		"a ping":                                         {Witness{Host: public, Ping: true}, now, never, false, false},
+		"a ping that is answered again":                  {Witness{Host: public, Ping: true}, now, 3 * time.Minute, false, true},
+		"a ping of a Tailscale server, and a dead site":  {Witness{Host: tail, Ping: true}, now, 3 * time.Minute, true, false},
+		"a ping that failed before the line was dropped": {Witness{Host: public, Ping: true, Failed: 1 << 40}, now, never, false, true},
 	} {
-		t.Run(name, func(t *testing.T) {
-			inBubble(t, func(t *testing.T, r *rig) {
-				report := func() { r.wire.witnesses[1].Answered = time.Now().Unix() }
-				r.Home = func(a netip.Addr) bool { return a.Is6() }
-				r.only(Witness{Host: "beat.test", Port: "443", Primary: true}, Witness{Host: c.address})
-				report()
-				r.up()
-				r.fails("198.51.100.1", false)
-				for range 12 {
-					time.Sleep(tickEvery)
-					if !c.silent {
-						report()
+		for _, restarts := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, the hub restarts %v", name, restarts), func(t *testing.T) {
+				inBubble(t, func(t *testing.T, r *rig) {
+					r.Home = func(a netip.Addr) bool { return a.Is6() }
+					all := []Witness{{Host: "beat.test", Port: "443", Primary: true}}
+					if c.other.Host != "" {
+						c.other.Answered = time.Now().Add(-c.before).Unix()
+						c.other.Failed = min(c.other.Failed, c.other.Answered+1)
+						all = append(all, c.other)
 					}
-					r.tick(t.Context())
-				}
-				time.Sleep(time.Second)
-				report()
-				r.tick(t.Context())
-				if online := r.outage().Cut == 0; online != c.online {
-					t.Errorf("online %v", online)
-				}
+					if c.site {
+						all = append(all, Witness{Host: "203.0.113.9", Port: "80"})
+					}
+					r.only(all...)
+					r.up()
+					time.Sleep(time.Second)
+					r.fails("198.51.100.1", false)
+					for at := now; at <= 4*time.Minute; at += tickEvery {
+						if at >= c.back {
+							r.wire.witnesses[1].Answered = time.Now().Unix()
+						}
+						if restarts && at == 2*time.Minute {
+							r.build()
+							r.Home = func(a netip.Addr) bool { return a.Is6() }
+						}
+						r.tick(t.Context())
+						time.Sleep(tickEvery)
+					}
+					if online := r.outage().Cut == 0; online != c.online {
+						t.Errorf("online %v", online)
+					}
+				})
 			})
-		})
+		}
 	}
+}
+
+func TestFR_HUB_05_ARY110_AWitnessFoundDeadAfterAnOutageStaysDeadOverARestart(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.only(Witness{Host: "beat.test", Port: "443", Primary: true}, Witness{Host: "100.64.0.7", Answered: time.Now().Unix()})
+		r.up()
+		time.Sleep(time.Second)
+		r.fails("198.51.100.1", false)
+		for range 6 {
+			time.Sleep(tickEvery)
+			r.wire.witnesses[1].Answered = time.Now().Unix()
+			r.tick(t.Context())
+		}
+		r.build()
+		if r.outage().Cut != 0 || r.known.Dead[beat] == 0 {
+			t.Errorf("outage %+v, dead %v", r.outage(), r.known.Dead)
+		}
+	})
+}
+
+func TestFR_CHECK_12_ARY110_NamesOfTwoDomainsOnOneMachineKeepTheHubOfflineWhileLookupsFail(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.names["site.other"] = "203.0.113.1"
+		r.only(Witness{Host: "beat.test", Port: "443", Primary: true}, Witness{Host: "site.other", Port: "443"})
+		r.up()
+		clear(r.wire.names)
+		r.fails("site.other", true)
+		for range 12 {
+			r.tick(t.Context())
+			time.Sleep(tickEvery)
+		}
+		if r.outage().Cut == 0 {
+			t.Errorf("lookups still fail, history %q", r.history())
+		}
+	})
+}
+
+func TestFR_HUB_05_ARY110_ABriefReturnMarksNoHealthyWitnessDead(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.only(Witness{Host: "beat.test", Port: "443", Primary: true}, Witness{Host: "198.51.100.7", Answered: time.Now().Unix()})
+		r.up()
+		time.Sleep(time.Second)
+		r.fails("198.51.100.1", false)
+		time.Sleep(time.Minute)
+		r.wire.witnesses[1].Answered = time.Now().Unix()
+		r.tick(t.Context())
+		if r.outage().Cut != 0 || r.known.Dead[beat] != 0 {
+			t.Errorf("outage %+v, dead %v", r.outage(), r.known.Dead)
+		}
+	})
+}
+
+func TestFR_CHECK_06_ARY110_NamesOnOneAddressTakeOneConnection(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		all := []Witness{{Host: "beat.test", Port: "443", Primary: true}}
+		for i := range 9 {
+			name := fmt.Sprintf("app%d.test", i)
+			r.wire.names[name] = "198.51.100.1"
+			all = append(all, Witness{Host: name, Port: "443"})
+		}
+		r.only(append(all, Witness{Host: "203.0.113.9", Port: "80"})...)
+		r.learn(t.Context())
+		r.up(other)
+		r.wire.asked()
+		if r.fails("198.51.100.1", false) {
+			t.Error("a healthy address was not asked")
+		}
+		if got := r.wire.asked(); len(got) != 3 {
+			t.Errorf("dialled %q", got)
+		}
+	})
 }
 
 func TestFR_HUB_05_ARY110_AServerAtHomeWithAPublicIPv6AddressProvesNothing(t *testing.T) {
