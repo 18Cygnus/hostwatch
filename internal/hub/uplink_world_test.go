@@ -284,6 +284,20 @@ func (w *world) hitTwice(at time.Duration) bool {
 	return w.fails == 1 && drops >= 2
 }
 
+func (w *world) noTimeToConnect(at time.Duration) bool {
+	online := time.Duration(0)
+	for _, c := range slices.Backward(w.cuts) {
+		if c.from < at {
+			up := max(0, at-c.to)
+			if up > 75*time.Second {
+				break
+			}
+			online, at = online+up, c.from
+		}
+	}
+	return online >= w.offline
+}
+
 func (w *world) confusion(t *target) (d time.Duration) {
 	together, onlyPings := false, len(w.cuts) > 0
 	for _, o := range slices.Concat(w.targets, w.primary) {
@@ -335,7 +349,7 @@ func (w *world) undecidable(t *target) bool {
 			return false
 		}
 	}
-	if unseen || t.ping || t.machine == "tail" || w.restart > t.died {
+	if unseen || t.ping || t.machine == "tail" {
 		return true
 	}
 	confirm := time.Duration(max(60, w.interval))*time.Second*2 + time.Minute + time.Duration(len(w.cuts))*20*time.Second
@@ -484,7 +498,7 @@ func (w *world) judge(o outcomeOf) (wrong []string) {
 			if t.machine == "den" && slices.ContainsFunc(w.away, func(a span) bool { return a.from < i.opened && i.opened < a.to+w.offline+2*time.Minute }) {
 				continue
 			}
-			if t.machine == "nas" || w.guarded(t, i.opened) && !w.hitTwice(i.opened) {
+			if t.machine == "nas" || w.guarded(t, i.opened) && !w.hitTwice(i.opened) && !(t.host && w.noTimeToConnect(i.opened)) {
 				say("a: %s is healthy, alert at %d", t.name, sec(i.opened))
 			}
 		}
@@ -557,7 +571,7 @@ func TestFR_HUB_05_ARY110_RandomHomes(t *testing.T) {
 		runs, _ = strconv.Atoi(s)
 		longest = 24 * time.Hour
 	}
-	seeds := []uint64{110113, 111123, 120256, 130239, 140517, 21567, 1527, 2019, 3396, 31209, 61120, 63505, 63775, 72134}
+	seeds := []uint64{110113, 111123, 120256, 130239, 140033, 140517, 220140, 230090, 304217, 403219, 403402, 21567, 1527, 2019, 3396, 31209, 61120, 63505, 63775, 72134}
 	if longest > time.Hour || raceEnabled {
 		seeds = nil
 	}

@@ -122,8 +122,6 @@ type Uplink struct {
 	down, byName  bool
 	cutAt, backAt time.Duration
 	turned        map[string]time.Duration
-	fell          map[string]int64
-	outside       map[string]bool
 	toldAt, lead  time.Duration
 	silent        map[string]time.Duration
 	doubted       map[string]time.Duration
@@ -138,7 +136,7 @@ func New(ctx context.Context, o Options) (*Uplink, error) {
 	if o.Returned == nil {
 		o.Returned = func() {}
 	}
-	u := &Uplink{Options: o, ctx: ctx, tried: map[call]*attempt{}, silent: map[string]time.Duration{}, doubted: map[string]time.Duration{}, answered: map[string]time.Duration{}, watched: map[string]time.Duration{}, turned: map[string]time.Duration{}, fell: map[string]int64{}, outside: map[string]bool{}, future: map[stamp]bool{}}
+	u := &Uplink{Options: o, ctx: ctx, tried: map[call]*attempt{}, silent: map[string]time.Duration{}, doubted: map[string]time.Duration{}, answered: map[string]time.Duration{}, watched: map[string]time.Duration{}, turned: map[string]time.Duration{}, future: map[stamp]bool{}}
 	return u, o.DB.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) error {
 		outage, err := storemetrics.ReadOutage(ctx, tx)
 		if err != nil {
@@ -189,7 +187,7 @@ func (u *Uplink) witnesses() ([]witness, error) {
 		}
 		o.dead, o.proof = u.known.Dead[o.address] > 0, public(o.ips)
 		if w.Port == "" {
-			o.proof = u.outside[w.Host] || !w.Ping && o.proof && !slices.ContainsFunc(o.ips, u.atHome)
+			o.proof = !w.Ping && o.proof && !slices.ContainsFunc(o.ips, u.atHome)
 		} else if at, was := u.answered[o.address]; was {
 			o.last = max(o.last, u.clockAt(at))
 		}
@@ -220,45 +218,57 @@ func (u *Uplink) tick(ctx context.Context) {
 		u.watch()
 		return
 	}
-	if u.returned() {
-		u.restore(true)
-	} else if found := u.judge(q); found == reached || found == cannotTell {
+	if found := u.judge(q); found == reached || found == cannotTell || u.returned() {
 		u.restore(true)
 	}
 }
 
-func (u *Uplink) returned() (back bool) {
-	all, _ := u.witnesses()
+func (u *Uplink) returned() bool {
+	all, err := u.witnesses()
+	if err != nil || !u.Routed() {
+		return false
+	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	now, told, cut := u.Clock.Now().Unix(), u.clockAt(u.toldAt), u.clockAt(u.cutAt-u.lead)
-	withLine := func(w witness) bool { return max(w.Answered-cut, cut-w.Answered) <= int64(overdue/time.Second) }
-	missing := 0
-	var seen []netip.Addr
-	for _, w := range all {
-		if w.proof && !w.dead && (w.Port != "" || withLine(w)) && !slices.ContainsFunc(seen, on(w.ips)) {
-			missing++
-			seen = append(seen, w.ips...)
+	now, told, from := u.Clock.Now().Unix(), u.clockAt(u.toldAt), u.cutAt-u.lead
+	for _, g := range slices.Backward(u.gaps) {
+		if from-g.to < backoff {
+			from = min(from, g.from)
 		}
 	}
+	machines, seen, domains, quiet := 0, []netip.Addr{}, map[string]bool{}, []string{}
 	for _, w := range all {
-		at, silent := u.fell[w.Host]
-		switch {
-		case w.Port != "":
-			if len(w.ips) == 0 && w.Answered > told {
-				u.mu.Unlock()
-				fresh, _ := u.resolve(w.Host, lookupWait)
-				u.mu.Lock()
-				back = back || public(fresh)
+		if w.Port != "" && len(w.ips) == 0 && w.Answered > told {
+			u.mu.Unlock()
+			fresh, _ := u.resolve(w.Host, lookupWait)
+			u.mu.Lock()
+			if public(fresh) {
+				return true
 			}
-		case len(w.ips) == 0 || !netguard.Beyond(w.ips[0]) || u.atHome(w.ips[0]):
-		case silent && w.Answered > at && (missing < 2 || netguard.Public(w.ips[0])):
-			u.outside[w.Host], back = true, true
-		case !silent && !w.Ping && now-w.Answered > int64(overdue/time.Second) && withLine(w) && u.Timers.Elapsed() > backoff:
-			u.fell[w.Host] = now
 		}
+		silent := !w.dead && w.last <= told
+		if w.Port == "" {
+			silent = w.Ping && w.Answered <= told && w.Answered >= w.Failed || !w.Ping && now-w.Answered > int64(overdue/time.Second) && w.Answered >= u.clockAt(from-backoff)
+		}
+		if !silent || len(w.ips) == 0 || !netguard.Beyond(w.ips[0]) || slices.ContainsFunc(w.ips, u.atHome) {
+			continue
+		}
+		if w.Port != "" {
+			quiet = append(quiet, w.address)
+		}
+		if u.byName && !domains[domain(w.Host)] || !u.byName && !slices.ContainsFunc(seen, on(w.ips)) {
+			machines++
+		}
+		seen, domains[domain(w.Host)] = append(seen, w.ips...), true
 	}
-	return back
+	if machines > 1 || u.Timers.Elapsed()-u.toldAt < overdue {
+		return false
+	}
+	for _, address := range quiet {
+		u.known.Dead[address] = now
+	}
+	u.save(u.known)
+	return true
 }
 
 func (u *Uplink) watch() {
@@ -328,9 +338,6 @@ func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) (excus
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.down && (len(ips) == 0 || public(ips)) {
-		u.fell[host] = u.Clock.Now().Unix()
-	}
 	if found == silent {
 		return true, false
 	}
@@ -567,8 +574,14 @@ func (u *Uplink) learn(ctx context.Context) {
 	u.mu.Lock()
 	u.known.Addresses = after.Addresses
 	u.mu.Unlock()
+	u.save(after)
+}
+
+func (u *Uplink) save(known storemetrics.Witnesses) {
+	ctx, cancel := context.WithTimeout(u.ctx, writeWait)
+	defer cancel()
 	if err := u.DB.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
-		return storemetrics.SaveWitnesses(ctx, tx, after, u.Clock.Now().Unix())
+		return storemetrics.SaveWitnesses(ctx, tx, known, u.Clock.Now().Unix())
 	}); err != nil {
 		u.complain("the witnesses of the internet connection were not stored", err)
 	}
@@ -776,8 +789,6 @@ func (u *Uplink) restore(byName bool) {
 	clear(u.tried)
 	quiet := slices.Collect(maps.Keys(u.silent))
 	clear(u.silent)
-	clear(u.doubted)
-	clear(u.fell)
 	u.gaps = append(slices.DeleteFunc(u.gaps, func(g gap) bool { return u.backAt-g.to > remembered }), gap{u.cutAt, u.backAt})
 	lasted, back := max(0, u.backAt-u.cutAt+u.lead).Truncate(time.Second), u.Clock.Now()
 	u.record("ok", "hub_online", back.Unix(), func(o *storemetrics.Outage) string {
