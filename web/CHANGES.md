@@ -168,7 +168,7 @@ ARY-91, S8: on the Channels tab the button at the top is Add channel and the sec
 +.dhead h1 .nb{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
 ```
 
-The disks of a server (FR-METRIC-08, FR-UI-01): a server with more than one disk gets a Disks list under the four cards, and its Disk card shows the chosen one, with a second line, the other disks over 85% in its corner and how far back its history goes. The rows do not shrink when pressed and are 44 px on touch.
+The disks of a server (FR-METRIC-08, FR-UI-01): a server with more than one disk gets a Disks list under the four cards, and its Disk card shows the chosen one, with a second line, the other disks over 85% in its corner and how far back its history goes. The rows do not shrink when pressed and are 44 px on touch. The order is made when the page opens (over the limit, then the fullest, then the ones without alerts); later only a disk that crosses the limit or a new one takes a place, and never while the pointer or the focus is in the list.
 
 ```diff css/app.css
 +.dk-cards .card{display:flex;flex-direction:column}.dk-cards .card>svg{margin:auto -16px 0;flex:none}

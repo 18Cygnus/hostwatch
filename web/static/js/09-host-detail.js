@@ -61,10 +61,24 @@ function diskCard(h, d, history){
     <div class="hint dk-hint ${d.over ? 'warn' : ''}"><span title="${d.mount}">${d.name}</span><span data-live="hd-disk-size">${d.size}</span>${d.quiet ? html`<span>no alerts</span>` : ''}${d.full ? html`<span data-live="hd-disk-full">${d.full}</span>` : ''}</div>
     <div class="dk-since">${history.diskSince}</div>${spark(history.disk ?? [], d.over ? 'var(--warn)' : 'var(--c-mem)', {key: 'spark-Disk-' + d.mount})}</div>`;
 }
+let DISKS = {}, mouseAt = null;
+const inDisks = () => !!document.activeElement?.closest?.('.dk') || !!mouseAt && !!document.elementFromPoint(...mouseAt)?.closest('.dk');
+function diskOrder(h){
+  const opened = DISKS.of !== h.id; if (opened) DISKS = {of: h.id, groups: [[], [], []]};
+  const {groups} = DISKS, placed = groups.flat(), known = new Map(h.disks.map(d => [d.mount, d]));
+  const moving = h.disks.filter(d => d.over ? !groups[0].includes(d.mount) : !placed.includes(d.mount)).sort((a, b) => b.pct - a.pct);
+  DISKS.waits = !opened && moving.length > 0 && inDisks();
+  if (!DISKS.waits) for (const d of moving) groups[d.over ? 0 : d.quiet ? 2 : 1].push(d.mount);
+  const order = [...new Set([...groups.flat(), ...moving.map(d => d.mount)])].map(mount => known.get(mount)).filter(Boolean);
+  if (!DISKS.waits) DISKS.fold = order.length > 6 ? Math.max(5, groups[0].filter(mount => known.has(mount)).length) : Infinity;
+  return order;
+}
+const settleDisks = () => { if (DISKS.waits && !inDisks()){ DISKS.waits = false; render(); } };
+document.addEventListener('pointermove', e => { mouseAt = e.pointerType === 'touch' ? null : [e.clientX, e.clientY]; settleDisks(); }, {passive: true});
+document.documentElement.addEventListener('pointerleave', () => { mouseAt = null; settleDisks(); });
+document.addEventListener('focusout', () => { if (DISKS.waits) setTimeout(settleDisks); });
 function disksPanel(h, shown){
-  const order = [...h.disks.filter(d => d.over), ...h.disks.filter(d => !d.over)];
-  const fold = order.length > 6 ? Math.max(5, h.disks.filter(d => d.over).length) : order.length, open = S.disksOpen === h.id;
-  const folded = order.filter((d, i) => i >= fold && d !== shown);
+  const order = diskOrder(h), open = S.disksOpen === h.id, folded = order.filter((d, i) => i >= DISKS.fold && d !== shown);
   return html`<div class="card panel dk"><div class="hc-head"><h3 aria-level="2">Disks</h3><span class="dk-say">Pick the one the card shows</span></div>
     <div class="dk-list" role="radiogroup" aria-label="Disk shown in the card">${order.map(d => html`<button class="dk-row btn" role="radio" aria-checked="${d === shown}" tabindex="${d === shown ? 0 : -1}" data-act="pickdisk" data-arg="${d.mount}" title="${d.mount}" ${!open && folded.includes(d) ? html`hidden` : ''}>${I.check}<span class="dk-nm"><b>${d.name}</b>${d.quiet ? html`<span>no alerts</span>` : ''}</span><span class="bar"><i class="${d.over ? 'warn' : ''}" data-live="dk-bar-${d.mount}" style="width:${d.pct}%"></i></span><span class="mono dk-pct ${d.over ? 'warn' : ''}" data-live="dk-pct-${d.mount}">${d.pct}%</span><span class="dk-size" data-live="dk-size-${d.mount}">${d.size}</span></button>`)}</div>
     ${folded.length ? html`<button class="dk-more btn" data-act="diskfold" aria-expanded="${open}">${open ? 'Show fewer' : `Show ${folded.length} more`}</button>` : ''}

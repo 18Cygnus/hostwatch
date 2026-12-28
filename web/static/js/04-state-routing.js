@@ -79,6 +79,7 @@ function route(arrived){
     const shown = S.host ? '#/overview/' + S.host : '#/overview';
     if (location.hash && location.hash !== shown) history.replaceState(null, '', shown);
     LAST.overview = shown; enterSplit = !!S.host && (!prevHost || prevRoute !== 'overview'); if (S.host) HOST_BY_SCOPE[S.scope] = S.host; }
+  if (S.route !== prevRoute || S.host !== prevHost) DISKS.of = null;
   iconSwap = S.route === 'overview' && prevRoute === 'overview' && !!S.host !== !!prevHost;  // entering or leaving a host, not switching sections
   enterInc = S.route === 'incidents' && prevRoute !== 'incidents';
   if (S.route === 'incidents' && !parts[1]) mIncOpen = false;   // #/incidents is the inbox (phone); an id opens the story

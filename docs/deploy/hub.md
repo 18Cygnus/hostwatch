@@ -289,7 +289,7 @@ Its limits:
 
 ## Disks of a server
 
-A server with more than one disk has a **Disks** list on its page, under the four cards. Press a disk and the **Disk** card shows it. The browser keeps that choice for the server; at first the card shows `/`. `/boot` and `/boot/efi` count as another disk only from 85 % on. The line in the card goes back as far as the hub keeps the history of one disk, 3 days unless you changed it.
+A server with more than one disk has a **Disks** list on its page, under the four cards. Disks from 85 % on come first, then the others from the fullest down, and disks without alerts last. The order is made when you open the page and then stays: only a disk that crosses 85 % goes up, and not while the pointer or the keyboard is in the list. Press a disk and the **Disk** card shows it. The browser keeps that choice for the server; at first the card shows `/`. `/boot` and `/boot/efi` count as another disk only from 85 % on. The line in the card goes back as far as the hub keeps the history of one disk, 3 days unless you changed it.
 
 ### Disks opened from the file manager
 

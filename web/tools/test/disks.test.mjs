@@ -89,8 +89,7 @@ test('FR_METRIC_06 ARY118 a server that stops reporting keeps the history of the
 test('FR_UI_09 ARY118 the keyboard stays in the list when the focused disk is unplugged', async (t) => {
   const { hub, app } = await open(t, laptop(), { others: [host('web-1')] });
   row(app, '/').focus();
-  press(app, 'ArrowDown');
-  press(app, 'ArrowDown');
+  press(app, 'End');
   assert.equal(app.document.activeElement.dataset.arg, '/run/media/arya/WD');
   report(hub, laptop().filter((d) => !d.mount.endsWith('/WD')));
   await until(() => rows(app).length === 3, 'the disk is gone');
@@ -122,14 +121,14 @@ test('FR_METRIC_08 ARY118 a boot partition over the limit counts as another disk
 
 test('FR_METRIC_08 ARY118 four disks: the card shows /, the file manager ones are named as such and never yellow', async (t) => {
   const { hub, app } = await open(t, laptop());
-  assert.deepEqual(names(rows(app)), ['/', '/boot/efi', 'WD', 'WININSTALL']);
+  assert.deepEqual(names(rows(app)), ['/', '/boot/efi', 'WININSTALL', 'WD']);
   assert.deepEqual(checked(app), ['/']);
   assert.deepEqual(said(app), ['90%', '/', '331.5 of 370 GB']);
   assert.ok(card(app).querySelector('.val').classList.contains('warn'));
   assert.equal(card(app).querySelector('.dk-other'), null, 'a disk that alerts nobody is not called out');
   assert.equal(mountAsked(hub), '/');
-  assert.deepEqual(rows(app).map((r) => r.querySelector('.dk-pct').textContent), ['90%', '14%', '29%', '99%']);
-  assert.deepEqual(rows(app).map((r) => r.querySelector('.dk-size').textContent), ['331.5 of 370 GB', '42 of 300 MB', '270.3 of 932 GB', '7.9 of 8 GB']);
+  assert.deepEqual(rows(app).map((r) => r.querySelector('.dk-pct').textContent), ['90%', '14%', '99%', '29%']);
+  assert.deepEqual(rows(app).map((r) => r.querySelector('.dk-size').textContent), ['331.5 of 370 GB', '42 of 300 MB', '7.9 of 8 GB', '270.3 of 932 GB']);
   assert.deepEqual(rows(app).map((r) => !!r.querySelector('.warn')), [true, false, false, false]);
   assert.deepEqual(rows(app).map((r) => r.querySelector('.dk-nm span')?.textContent ?? ''), ['', '', 'no alerts', 'no alerts']);
   assert.match($(app, '.dk-help').textContent, /opened from the file manager.*\/mnt.*\/etc\/fstab/);
@@ -140,7 +139,7 @@ test('FR_METRIC_08 ARY118 one press on a row changes the card, the order stays, 
   row(app, '/run/media/arya/WININSTALL').click();
   assert.deepEqual(said(app), ['99%', 'WININSTALL', '7.9 of 8 GB', 'no alerts']);
   assert.equal(card(app).querySelector('.val').classList.contains('warn'), false);
-  assert.deepEqual(names(rows(app)), ['/', '/boot/efi', 'WD', 'WININSTALL']);
+  assert.deepEqual(names(rows(app)), ['/', '/boot/efi', 'WININSTALL', 'WD']);
   assert.deepEqual(checked(app), ['/run/media/arya/WININSTALL']);
   assert.equal(app.window.localStorage.getItem('hw-disk-hst_tuf'), '/run/media/arya/WININSTALL');
   await until(() => mountAsked(hub) === '/run/media/arya/WININSTALL', 'the history of that disk');
@@ -159,7 +158,7 @@ test('FR_METRIC_08 ARY118 a kept disk that is gone gives way to /, and without /
 test('FR_METRIC_08 ARY118 many disks are folded with the ones over the limit on top, and the chosen one stays in sight', async (t) => {
   const { app } = await open(t, nas());
   assert.equal(rows(app).length, 12);
-  assert.deepEqual(names(shown(app)), ['/srv/backups', '/', '/srv/documents', '/srv/downloads', '/srv/media']);
+  assert.deepEqual(names(shown(app)), ['/srv/backups', '/srv/vm', '/', '/srv/timemachine', '/srv/surveillance']);
   assert.equal(card(app).querySelector('.dk-other').textContent, '/srv/backups92%');
   const more = () => $(app, '.dk-more');
   assert.equal(more().textContent, 'Show 7 more');
@@ -167,11 +166,75 @@ test('FR_METRIC_08 ARY118 many disks are folded with the ones over the limit on 
   more().click();
   assert.equal(shown(app).length, 12);
   assert.equal(more().textContent, 'Show fewer');
-  row(app, '/srv/vm').click();
+  row(app, '/srv/music').click();
   more().click();
-  assert.deepEqual(names(shown(app)), ['/srv/backups', '/', '/srv/documents', '/srv/downloads', '/srv/media', '/srv/vm']);
+  assert.deepEqual(names(shown(app)), ['/srv/backups', '/srv/vm', '/', '/srv/timemachine', '/srv/surveillance', '/srv/music']);
   assert.equal(more().textContent, 'Show 6 more');
 });
+
+const five = (over = {}) => ['/a', '/b', '/c', '/d'].map((mount, i) => disk(mount, over[mount] ?? [20, 90, 70, 50][i])).concat(external('X', over.X ?? 99));
+const order = (app) => rows(app).map((r) => r.dataset.arg.split('/').at(-1)).join(' ');
+const pctOf = (app, mount) => row(app, mount).querySelector('.dk-pct').textContent;
+
+test('FR_UI_03 ARY118 the order is made when the page opens: over the limit, then the fullest, then the ones without alerts', async (t) => {
+  const { hub, app } = await open(t, five(), { others: [host('web-1')] });
+  assert.equal(order(app), 'b c d a X');
+  report(hub, five({ '/a': 80, '/b': 40, '/c': 10 }));
+  await until(() => pctOf(app, '/a') === '80%' && pctOf(app, '/b') === '40%', 'the new reading');
+  assert.equal(order(app), 'b c d a X', 'a reading alone moves nothing');
+  await app.go('#/overview/hst_web-1');
+  await app.go('#/overview/hst_tuf');
+  assert.equal(order(app), 'a d b c X', 'another server and back');
+  report(hub, five());
+  await until(() => pctOf(app, '/c') === '70%', 'the first reading again');
+  await app.go('#/incidents');
+  await app.go('#/overview/hst_tuf');
+  assert.equal(order(app), 'b c d a X', 'another page and back');
+});
+
+test('FR_UI_03 ARY118 a disk that crosses the limit goes up and stays there, and a new disk is the last of its kind', async (t) => {
+  const { hub, app } = await open(t, five());
+  report(hub, five({ '/a': 95 }));
+  await until(() => order(app) === 'b a c d X', 'the disk over the limit under the one that was');
+  report(hub, five({ '/a': 60 }));
+  await until(() => pctOf(app, '/a') === '60%', 'under the limit again');
+  assert.equal(order(app), 'b a c d X');
+  report(hub, [...five(), disk('/new', 75), external('Y', 100), disk('/full', 88)]);
+  await until(() => rows(app).length === 8, 'three new disks');
+  assert.equal(order(app), 'b a full c d new X Y');
+  report(hub, five().filter((d) => d.mount !== '/c'));
+  await until(() => rows(app).length === 4, 'the disk is gone');
+  report(hub, five());
+  await until(() => rows(app).length === 5, 'the disk is back');
+  assert.equal(order(app), 'b a c d X', 'a disk that comes back has its place');
+});
+
+for (const [name, enter, leave] of [
+  ['focus', (app) => row(app, '/d').focus(), (app) => app.document.activeElement.blur()],
+  ['the pointer', (app, move) => move(row(app, '/d')), (app, move) => move(card(app))],
+]) {
+  test(`FR_UI_03 ARY118 no row moves while ${name} is in the list`, async (t) => {
+    const { hub, app } = await open(t, five());
+    let under = null;
+    app.document.elementFromPoint = () => under?.dataset.arg && row(app, under.dataset.arg) || under;
+    const move = (to) => { under = to; app.document.dispatchEvent(new app.window.MouseEvent('pointermove', { bubbles: true, clientX: 1, clientY: 1 })); };
+    row(app, '/d').click();
+    enter(app, move);
+    report(hub, [...five({ '/a': 95 }), disk('/new', 60), disk('/full', 88)]);
+    await until(() => rows(app).length === 7, 'the new reading');
+    assert.equal(order(app), 'b c d a X full new');
+    assert.equal(shown(app).length, 7, 'nothing is folded away meanwhile');
+    assert.ok(row(app, '/a').querySelector('.dk-pct').classList.contains('warn'), 'the colour does not wait');
+    if (name === 'focus') assert.equal(app.document.activeElement.dataset.arg, '/d');
+    await new Promise((done) => { setTimeout(done, 3000); });
+    assert.equal(order(app), 'b c d a X full new', 'still there');
+    leave(app, move);
+    await new Promise((done) => { setTimeout(done, 20); });
+    assert.equal(order(app), 'b a full c d new X', 'the rows move once the list is left');
+    assert.deepEqual(checked(app), ['/d']);
+    assert.equal($(app, '.dk-more').textContent, 'Show 2 more');
+  });
+}
 
 test('FR_METRIC_08 ARY118 several other disks over the limit are counted in the corner, and none of them is folded away', async (t) => {
   const over = { backups: 92, documents: 85, downloads: 99, media: 88, music: 90, photos: 86 };
@@ -187,7 +250,7 @@ test('FR_UI_09 ARY118 the disks are one radio group: arrows pick and move focus,
   assert.deepEqual(rows(app).map((r) => r.tabIndex), [0, -1, -1, -1]);
   assert.equal($(app, '.dk [role=radiogroup]').getAttribute('aria-label'), 'Disk shown in the card');
   row(app, '/').focus();
-  for (const [key, mount] of [['ArrowDown', '/boot/efi'], ['ArrowRight', '/run/media/arya/WD'], ['End', '/run/media/arya/WININSTALL'], ['ArrowDown', '/'], ['ArrowUp', '/run/media/arya/WININSTALL'], ['Home', '/'], ['ArrowLeft', '/run/media/arya/WININSTALL']]) {
+  for (const [key, mount] of [['ArrowDown', '/boot/efi'], ['ArrowRight', '/run/media/arya/WININSTALL'], ['End', '/run/media/arya/WD'], ['ArrowDown', '/'], ['ArrowUp', '/run/media/arya/WD'], ['Home', '/'], ['ArrowLeft', '/run/media/arya/WD']]) {
     press(app, key);
     assert.deepEqual(checked(app), [mount], key);
     assert.equal(app.document.activeElement.dataset.arg, mount, key);
@@ -204,8 +267,8 @@ test('FR_UI_03 ARY118 a new reading changes the card and the rows where they are
   assert.equal(rows(app)[0], kept, 'the list was not built again');
   assert.equal(card(app).querySelector('.val .dr'), value);
   assert.equal(rows(app)[0].querySelector('.dk-pct').textContent, '93%');
-  assert.equal(rows(app)[2].querySelector('.dk-size').textContent, '372.8 of 932 GB');
-  assert.equal(rows(app)[2].querySelector('.bar i').style.width, '40%');
+  assert.equal(rows(app)[3].querySelector('.dk-size').textContent, '372.8 of 932 GB');
+  assert.equal(rows(app)[3].querySelector('.bar i').style.width, '40%');
   assert.deepEqual(said(app).slice(1), ['/', '344.1 of 370 GB']);
 });
 
