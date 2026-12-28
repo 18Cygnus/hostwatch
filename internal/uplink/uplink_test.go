@@ -1164,6 +1164,63 @@ func TestFR_HUB_05_ARY110_AServerThatFellSilentWithTheLineProvesItsReturn(t *tes
 	}
 }
 
+func TestFR_HUB_05_ARY110_ATailscaleServerAtHomeThatRestartsDoesNotEndTheOutage(t *testing.T) {
+	const tail = "100.64.0.7"
+	for name, c := range map[string]struct {
+		host      string
+		hubStarts time.Duration
+		from, to  time.Duration
+		more      []Witness
+		online    bool
+	}{
+		"silent from the start":               {tail, 0, 0, 3 * time.Minute, nil, true},
+		"it restarts later":                   {tail, 0, time.Minute, 3 * time.Minute, nil, false},
+		"the hub restarts":                    {tail, 2 * time.Minute, 2 * time.Minute, 3 * time.Minute, nil, false},
+		"the hub restarts soon after the cut": {tail, 10 * time.Second, 10 * time.Second, 80 * time.Second, nil, false},
+		"another machine is still silent":     {tail, 0, 0, 3 * time.Minute, []Witness{{Host: "203.0.113.9", Port: "80"}}, false},
+		"a public server is proof by itself":  {"198.51.100.7", 0, 0, 3 * time.Minute, []Witness{{Host: "203.0.113.9", Port: "80"}}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T, r *rig) {
+				r.only(append([]Witness{{Host: "beat.test", Port: "443", Primary: true}, {Host: c.host, Answered: time.Now().Unix()}}, c.more...)...)
+				r.up()
+				time.Sleep(time.Second)
+				r.fails("198.51.100.1", false)
+				for at := time.Duration(0); at <= c.to; at += tickEvery {
+					if at < c.from || at == c.to {
+						r.wire.witnesses[1].Answered = time.Now().Unix()
+					}
+					if at > 0 && at == c.hubStarts {
+						r.build()
+					}
+					r.tick(t.Context())
+					time.Sleep(tickEvery)
+				}
+				if online := r.outage().Cut == 0; online != c.online {
+					t.Errorf("online %v", online)
+				}
+			})
+		})
+	}
+}
+
+func TestFR_HUB_05_ARY110_APingOverTailscaleDoesNotEndTheOutage(t *testing.T) {
+	for host, online := range map[string]bool{"100.64.0.7": false, "198.51.100.7": true} {
+		inBubble(t, func(t *testing.T, r *rig) {
+			r.only(Witness{Host: "beat.test", Port: "443", Primary: true}, Witness{Host: host, Ping: true, Answered: time.Now().Unix()})
+			r.up()
+			r.fails("198.51.100.1", false)
+			r.fails(host, false)
+			time.Sleep(time.Minute)
+			r.wire.witnesses[1].Answered = time.Now().Unix()
+			r.tick(t.Context())
+			if got := r.outage().Cut == 0; got != online {
+				t.Errorf("%s: online %v", host, got)
+			}
+		})
+	}
+}
+
 func TestFR_CHECK_06_ARY110_NamesOnOneAddressTakeOneConnection(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
 		all := []Witness{{Host: "beat.test", Port: "443", Primary: true}}

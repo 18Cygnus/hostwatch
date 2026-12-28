@@ -231,7 +231,16 @@ func (u *Uplink) returned() (back bool) {
 	all, _ := u.witnesses()
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	now, told := u.Clock.Now().Unix(), u.clockAt(u.toldAt)
+	now, told, cut := u.Clock.Now().Unix(), u.clockAt(u.toldAt), u.clockAt(u.cutAt-u.lead)
+	withLine := func(w witness) bool { return max(w.Answered-cut, cut-w.Answered) <= int64(overdue/time.Second) }
+	missing := 0
+	var seen []netip.Addr
+	for _, w := range all {
+		if w.proof && !w.dead && (w.Port != "" || withLine(w)) && !slices.ContainsFunc(seen, on(w.ips)) {
+			missing++
+			seen = append(seen, w.ips...)
+		}
+	}
 	for _, w := range all {
 		at, silent := u.fell[w.Host]
 		switch {
@@ -242,10 +251,10 @@ func (u *Uplink) returned() (back bool) {
 				u.mu.Lock()
 				back = back || public(fresh)
 			}
-		case len(w.ips) == 0 || !netguard.Beyond(w.ips[0]) || u.atHome(w.ips[0]):
-		case silent && w.Answered > at:
+		case len(w.ips) == 0 || !netguard.Beyond(w.ips[0]) || u.atHome(w.ips[0]) || w.Ping && !netguard.Public(w.ips[0]):
+		case silent && w.Answered > at && (missing < 2 || netguard.Public(w.ips[0])):
 			u.outside[w.Host], back = true, true
-		case !silent && !w.Ping && now-w.Answered > int64(overdue/time.Second):
+		case !silent && !w.Ping && now-w.Answered > int64(overdue/time.Second) && withLine(w) && u.Timers.Elapsed() > backoff:
 			u.fell[w.Host] = now
 		}
 	}
@@ -314,17 +323,16 @@ func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) (excus
 	switch found {
 	case silent:
 		u.cut(began, lookup)
-		u.mu.Lock()
-		defer u.mu.Unlock()
-		u.fell[host] = u.Clock.Now().Unix()
-		return true, false
 	case reached:
 		u.restore(lookup)
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.down {
+	if u.down && (len(ips) == 0 || public(ips)) {
 		u.fell[host] = u.Clock.Now().Unix()
+	}
+	if found == silent {
+		return true, false
 	}
 	unsure := found == busy && (u.down || u.backAt > 0 && u.Timers.Elapsed()-u.backAt < time.Minute)
 	return unsure || found != reached && u.down && (!u.byName || lookup) || began < u.backAt, found == reached && (!old && !failing || u.down)
