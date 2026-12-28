@@ -17,6 +17,17 @@ func TestFR_HUB_05_ARY110_AClockSetBackByHoursLeavesTheHubItsProtection(t *testi
 	})
 }
 
+func TestFR_HUB_05_ARY110_AnOutageRightAfterTheClockWasSetBackIsNotEndedByOldAnswers(t *testing.T) {
+	settledHouse(t, usual(), func(h *house) {
+		h.wall.step.Store(int64(-5 * time.Minute))
+		h.cut(10*time.Minute, nil)
+		if incidents, history := h.incidents(), h.history(); len(incidents) > 0 || len(history) != 1 {
+			h.t.Errorf("incidents %q, history %q", incidents, history)
+		}
+		h.run(5 * time.Second)
+	})
+}
+
 func TestFR_NOTIF_04_ARY110_OnlyAChannelTheHubAsksItselfWaitsForTheInternet(t *testing.T) {
 	for _, to := range []string{"push.example.org", "100.64.0.9"} {
 		c := oneServer("http://ntfy.lan", "http://"+to)

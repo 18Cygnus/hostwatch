@@ -56,6 +56,11 @@ type Options struct {
 	Log       *slog.Logger
 }
 
+type stamp struct {
+	address string
+	at      int64
+}
+
 type attempt struct {
 	at   time.Duration
 	done chan struct{}
@@ -125,6 +130,7 @@ type Uplink struct {
 	answered      map[string]time.Duration
 	watched       map[string]time.Duration
 	asks          map[string]bool
+	future        map[stamp]bool
 	gaps          []gap
 }
 
@@ -132,7 +138,7 @@ func New(ctx context.Context, o Options) (*Uplink, error) {
 	if o.Returned == nil {
 		o.Returned = func() {}
 	}
-	u := &Uplink{Options: o, ctx: ctx, tried: map[call]*attempt{}, silent: map[string]time.Duration{}, doubted: map[string]time.Duration{}, answered: map[string]time.Duration{}, watched: map[string]time.Duration{}, turned: map[string]time.Duration{}, fell: map[string]int64{}, outside: map[string]bool{}}
+	u := &Uplink{Options: o, ctx: ctx, tried: map[call]*attempt{}, silent: map[string]time.Duration{}, doubted: map[string]time.Duration{}, answered: map[string]time.Duration{}, watched: map[string]time.Duration{}, turned: map[string]time.Duration{}, fell: map[string]int64{}, outside: map[string]bool{}, future: map[stamp]bool{}}
 	return u, o.DB.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) error {
 		outage, err := storemetrics.ReadOutage(ctx, tx)
 		if err != nil {
@@ -166,12 +172,16 @@ func (u *Uplink) witnesses() ([]witness, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	out, now := make([]witness, len(all)), u.Clock.Now().Unix()
+	future := map[stamp]bool{}
 	u.asks = map[string]bool{}
 	for i, w := range all {
-		if max(w.Answered, w.Failed) > now+60 {
-			w.Answered, w.Failed = 0, 0
+		o := witness{Witness: w, address: net.JoinHostPort(w.Host, w.Port)}
+		for _, at := range []*int64{&o.Answered, &o.Failed} {
+			if s := (stamp{o.address, *at}); *at > now+5 || u.future[s] {
+				future[s], *at = true, 0
+			}
 		}
-		o := witness{Witness: w, address: net.JoinHostPort(w.Host, w.Port), last: w.Answered}
+		o.last = o.Answered
 		if ip, err := netip.ParseAddr(w.Host); err == nil {
 			o.ips = []netip.Addr{ip}
 		} else {
@@ -188,6 +198,7 @@ func (u *Uplink) witnesses() ([]witness, error) {
 		}
 		out[i] = o
 	}
+	u.future = future
 	return out, nil
 }
 
