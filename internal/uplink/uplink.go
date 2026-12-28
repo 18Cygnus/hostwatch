@@ -442,7 +442,7 @@ func choose(all []witness, q question) (out []witness, fresh int) {
 	seen := map[string]bool{}
 	for _, dead := range []bool{false, true} {
 		for _, w := range all {
-			if w.Port == "" || !w.proof || w.dead != dead || w.Host == q.host || q.byName && (!w.named || domain(w.Host) == domain(q.host)) {
+			if w.Port == "" || !w.proof || w.dead != dead || q.byName && (!w.named || domain(w.Host) == domain(q.host)) {
 				continue
 			}
 			at := w.address

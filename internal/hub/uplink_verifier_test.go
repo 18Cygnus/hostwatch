@@ -216,3 +216,28 @@ func TestFR_ALERT_05_ARY110_V7_WithoutAWitnessATailnetServerIsJudgedAsBefore(t *
 		}
 	})
 }
+
+func TestFR_HUB_05_ARY110_V1_ASiteThatHangsButTakesConnectionsHidesNoDeadSite(t *testing.T) {
+	for second := 0; second < 60; second += 5 {
+		c := usual()
+		c.checks, c.agents = []string{"http://app1.example.net/", "http://site0.example.net/"}, nil
+		starts := []int{0, second}
+		c.jitter = func(time.Duration) time.Duration {
+			at := starts[0]
+			starts = append(starts[1:], at)
+			return time.Duration(at) * time.Second
+		}
+		settledHouse(t, c, func(h *house) {
+			h.net.state(func(n *network) {
+				n.dead["beat.example.com"], n.dead["ntfy.example.com"], n.dead["app1.example.net"] = true, true, true
+			})
+			h.run(10 * time.Minute)
+			died := time.Now()
+			h.net.state(func(n *network) { n.dead["site0.example.net"] = true })
+			h.run(5 * time.Minute)
+			if got, history := h.since(died, atHome, "site0"), h.history(); len(got) != 1 || len(history) > 0 {
+				t.Errorf("checked at second %d: told %d times, history %q", second, len(got), history)
+			}
+		})
+	}
+}
