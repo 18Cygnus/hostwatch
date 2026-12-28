@@ -126,6 +126,7 @@ type Uplink struct {
 	doubted       map[string]time.Duration
 	answered      map[string]time.Duration
 	watched       map[string]time.Duration
+	asks          map[string]bool
 	gaps          []gap
 }
 
@@ -192,10 +193,16 @@ func (u *Uplink) returned() (back bool) {
 	if err != nil {
 		return false
 	}
-	now := u.Clock.Now().Unix()
+	u.mu.Lock()
+	now, told := u.Clock.Now().Unix(), u.clockAt(u.toldAt)
+	u.mu.Unlock()
 	for _, w := range all {
 		ips, _ := u.addresses(w.Host)
-		if w.Port != "" || len(ips) == 0 || !netguard.Beyond(ips[0]) {
+		if w.Port != "" && len(ips) == 0 && w.Answered > told {
+			fresh, _ := u.resolve(w.Host, lookupWait)
+			back = back || public(fresh)
+		}
+		if w.Port != "" || len(ips) == 0 || !netguard.Beyond(ips[0]) || u.atHome(ips[0]) {
 			continue
 		}
 		u.mu.Lock()
@@ -321,11 +328,11 @@ func (u *Uplink) Online() bool {
 
 // Reach says whether a message to that address has to wait for the internet, and when the address last answered again.
 func (u *Uplink) Reach(target string) (held bool, again time.Duration) {
-	host, outside := netguard.HostOf(target), u.Outside(target)
+	host := netguard.HostOf(target)
 	_, unnamed := netip.ParseAddr(host)
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return outside && u.down && (!u.byName || unnamed != nil), u.turned[host]
+	return u.down && u.asks[host] && (!u.byName || unnamed != nil), u.turned[host]
 }
 
 func (u *Uplink) alone() bool {
@@ -402,7 +409,7 @@ func (u *Uplink) isOutside(w Witness, ips []netip.Addr) bool {
 	u.mu.Lock()
 	known := u.outside[w.Host]
 	u.mu.Unlock()
-	return known || !w.Ping && !slices.ContainsFunc(ips, func(a netip.Addr) bool { return !netguard.Public(a) || u.atHome(a) })
+	return known || !w.Ping && public(ips) && !slices.ContainsFunc(ips, u.atHome)
 }
 
 func (u *Uplink) atHome(a netip.Addr) bool { return u.Home != nil && u.Home(a) }
@@ -450,8 +457,7 @@ func (u *Uplink) gone(all []Witness, since time.Duration) bool {
 func (u *Uplink) lastProof(all []Witness, byName bool) (last int64) {
 	for _, w := range all {
 		ips, named := u.addresses(w.Host)
-		if byName && !named || len(ips) == 0 ||
-			w.Port == "" && !u.isOutside(w, ips) || w.Port != "" && slices.ContainsFunc(ips, func(a netip.Addr) bool { return !netguard.Public(a) }) {
+		if byName && !named || w.Port == "" && !u.isOutside(w, ips) || w.Port != "" && !public(ips) {
 			continue
 		}
 		last = max(last, w.Answered)
@@ -462,6 +468,10 @@ func (u *Uplink) lastProof(all []Witness, byName bool) (last int64) {
 		u.mu.Unlock()
 	}
 	return last
+}
+
+func public(ips []netip.Addr) bool {
+	return len(ips) > 0 && !slices.ContainsFunc(ips, func(a netip.Addr) bool { return !netguard.Public(a) })
 }
 
 func sameMachine(a, b netip.Addr) bool {
@@ -489,15 +499,17 @@ func (u *Uplink) witnesses(q question) (out []witness, proven bool, err error) {
 	slices.SortStableFunc(all, func(a, b Witness) int {
 		return cmp.Compare(dead[a.address()], dead[b.address()])
 	})
-	primary := false
+	asks := map[string]bool{}
 	var spare []witness
 	var taken []netip.Addr
 	for _, w := range all {
 		ips, named := u.addresses(w.Host)
-		if len(ips) == 0 || slices.ContainsFunc(ips, func(a netip.Addr) bool { return !netguard.Public(a) }) {
+		if !public(ips) {
 			continue
 		}
-		primary = primary || w.Primary
+		if w.Primary {
+			asks[w.Host] = true
+		}
 		if w.Host == q.host || q.byName && (!named || domain(w.Host) == domain(q.host)) {
 			continue
 		}
@@ -513,7 +525,10 @@ func (u *Uplink) witnesses(q question) (out []witness, proven bool, err error) {
 		}
 	}
 	out = append(out, spare...)
-	if !primary {
+	u.mu.Lock()
+	u.asks = asks
+	u.mu.Unlock()
+	if len(asks) == 0 {
 		return nil, false, err
 	}
 	return out[:min(most, len(out))], proven, err
