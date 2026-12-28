@@ -68,6 +68,10 @@ function paintStore(){
   painted = frame;
   if (deleted){ LAST.overview = '#/overview'; toast(`${deleted} was deleted`); }
   deleted && S.route === 'overview' || s.phase === 'ready' && paintedPhase !== 'ready' ? route(!deleted) : render();
+  if (s.phase === 'ready' && paintedPhase !== 'ready'){
+    document.querySelectorAll('.flyout [data-arg=All] .n, [data-ms-sc=All] .mono').forEach(n => n.textContent = fmtN(HOSTS.length));
+    refreshCmdk();
+  }
   paintedPhase = s.phase;
   paintedScreen = s.screen;
   paintedData = alertsShown();

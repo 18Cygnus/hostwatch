@@ -290,7 +290,7 @@ export const STATES = {
     removed: { label: 'Link to a removed one', hash: inc('gone'), shows: /This incident is not here/, apply: (hub) => { story(hub); } },
   },
   uptime: {
-    empty: { label: 'No checks', hash: '#/uptime', shows: /No checks|New check/, apply: (hub) => { hub.checks = []; } },
+    empty: { label: 'No checks', hash: '#/uptime', shows: /No checks|New check/, apply: (hub) => { calm(hub); hub.checks = []; } },
     healthy: { label: 'All passing', hash: '#/uptime', shows: /API health/, apply: (hub) => calm(hub) },
     failing: { label: 'One failing', hash: '#/uptime/chk_api', shows: /503/, apply: () => {} },
     slow: { label: 'Slow', hash: '#/uptime/chk_website', shows: /slow/i, apply: (hub) => {

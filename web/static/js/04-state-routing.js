@@ -37,6 +37,8 @@ const groupsOf = (list = HOSTS) => [...new Set(list.map(h => h.group))].sort((a,
 const scopeGroups = () => [['All', HOSTS.length], ...groupsOf().map(g => [g, HOSTS.filter(h => h.group === g).length])];
 const scopeName = g => g === 'All' ? 'All hosts' : g;
 const fmtN = n => new Intl.NumberFormat('en-US').format(n);
+const unread = () => !!STORE && !STORE.state.settings;
+const scopeCount = n => unread() ? '' : fmtN(n);
 /* When the open host falls outside the new scope, stay in the detail view and open the scope's most urgent host instead of dropping back to the grid. */
 function hostForScope(g){
   const remembered = HOST_BY_SCOPE[g];

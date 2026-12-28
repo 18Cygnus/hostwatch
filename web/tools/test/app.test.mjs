@@ -145,6 +145,39 @@ test('FR_UI_09 ARY119 the clock waits for the time zone of the hub', async (t) =
   assert.match(live.dataset.tipSub, /^Last update \d\d:\d\d:\d\d WIB$/);
 });
 
+for (const name of ['silent', 'broken']) {
+  test(`FR_UI_04 ARY119 while the hub is ${name} no screen, sheet, palette or panel counts what was never read, and all fill in once it answers`, async (t) => {
+    const hub = fakeHub({ hosts: [host('web-1'), host('web-2')], settings: { timezone: 'Asia/Jakarta' } });
+    const paths = [...name === 'broken' ? ['me'] : [], 'hub/status', 'hub/settings', 'hosts'].map((path) => `/api/v1/${path}`), held = [];
+    for (const path of paths) hub.routes[`GET ${path}`] = () => name === 'broken' ? new Response('bad gateway', { status: 502 }) : new Promise((resolve) => held.push(() => resolve(hub.fetch(path))));
+    const app = await release(t, hub, { storage: { 'hw-tune': '1', 'hw-tune-tab': 'navigation' } });
+    const all = () => visibleStrings(app.document), text = (selector) => app.document.querySelector(selector).textContent;
+    await until(() => name === 'silent' ? app.document.querySelector('.sk-page') : !app.document.getElementById('dstate').hidden, 'the first screen');
+    for (const hash of ['#/overview', '#/incidents', '#/settings/hub', '#/logs']) {
+      await app.go(hash);
+      assert.doesNotMatch(all(), /\b\d\d:\d\d\b|\b0 |No (hosts|servers|checks|rules|incidents)|snapshot/i, hash);
+      assert.equal(text('.scope-i .n'), '', hash);
+    }
+    assert.equal(text('.tw-state'), 'Nothing has been loaded yet, so there is no host to open.');
+    app.run('openMobileSheet()');
+    assert.equal(text('[data-ms-sc=All] .mono'), '');
+    app.run('closeMobileSheet({instant: true}); setCollapsed(true, {instant: true}); setFly(true)');
+    assert.equal(text('.flyout .n'), '');
+    assert.match(await palette(app, 'scope'), /Not loaded yet/);
+    assert.doesNotMatch(await palette(app), /undefined|Quiet hours/);
+    assert.equal(await palette(app, 'web-2'), 'Hosts, checks and rules have not been loaded yet.');
+    if (name === 'broken') app.run('closeCmdk(); openMobileSheet()');
+
+    for (const path of paths) delete hub.routes[`GET ${path}`];
+    held.forEach((answer) => answer());
+    await until(() => text('.flyout .n') === '2', 'the count in the open scope menu');
+    if (name === 'broken') assert.equal(text('[data-ms-sc=All] .mono'), '2', 'the count in the open sheet');
+    else assert.match(text('#cmdk-list'), /web-2/, 'the search that is open finds the server');
+    assert.match(text('.tw-state'), /No host is open/);
+    assert.match(text('#sb-time'), /^\d\d:\d\d:\d\d$/);
+  });
+}
+
 test('FR_UI_04 a failed load shows one message with the request id and recovers', async (t) => {
   const hub = fakeHub();
   hub.routes['GET /api/v1/hosts'] = () => problem(500, 'internal');

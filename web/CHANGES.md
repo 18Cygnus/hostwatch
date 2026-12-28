@@ -342,7 +342,10 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 
 ```diff css/app.css
 -@media (min-width: 641px) and (max-width: 760px){.strip:not(.ustrip){grid-template-columns:repeat(3,minmax(0,1fr))}}   /* six KPIs as two rows of three on the narrowest rail layout, as on the phone */
-+@media (min-width: 641px) and (max-width: 1100px){.strip:not(.ustrip),.sk-strip:not(.u){grid-template-columns:repeat(3,minmax(0,1fr))}.strip:not(.ustrip) .stat:nth-child(3n){border-right:0}.strip:not(.ustrip) .stat:nth-child(-n+3){border-bottom:1px solid var(--line)}}
++@media (min-width:641px){.strip:not(.ustrip){container:kpi/inline-size}}.kpi-p svg{display:none;width:10px;height:10px;vertical-align:-1px}
++@container kpi (max-width:900px){.stat{padding-inline:max(8px,2.4cqi - 4.5px)}.stat .v{font-size:max(19px,8px + 2.1cqi);height:28px;line-height:28px;white-space:nowrap}.stat .v small{font-size:11px;line-height:0}}
++@container kpi (max-width:730px){.stat .l{letter-spacing:.04em;gap:4px}.stat .l .si{width:10px;height:10px}.kpi-p svg{display:inline-block}.kpi-w{position:absolute;clip-path:inset(50%)}}
++@media (min-width:641px) and (max-width:810px){:root:not([data-side=collapsed]) :is(.strip:not(.ustrip),.sk-strip:not(.u)){grid-template-columns:repeat(3,minmax(0,1fr))}}
 ```
 ```diff css/app.css
 +@media (pointer:coarse){:root{--sb-h:max(45px,calc(33px + env(safe-area-inset-bottom,0px)))}.sb-btn{height:32px}.split2 .ilist .mutes{margin-block:4px}.seg>[data-act$=range]{min-width:44px}[data-side=collapsed] .side .nav-i{height:44px}[data-side=collapsed] .side-foot{gap:12px}.rail-host{margin:8px auto}.rail-host::before{pointer-events:none}}
@@ -388,7 +391,7 @@ ARY-91, S2: the grey hint of the password field is not shown while that field sh
 +.gate .m-sec{position:relative}#g-password[aria-invalid=true]~p:not(.m-ferr){display:none}
 +.gate-show{position:absolute;right:0;top:0;font-size:12px;line-height:16px;color:var(--muted)}
 +.gate .gate-wide{justify-content:center;width:100%;min-height:34px}
-+@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}.m-body summary{padding:14px 0}.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}.strip .stat{padding:10px 12px}.strip .stat .v{font-size:20px}}
++@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}.m-body summary{padding:14px 0}.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}.strip .stat,.sk-cell{padding:10px 12px}.strip .stat .v{font-size:20px;height:20px;line-height:1}.sk-cell{height:64px}}
 +.gate .ghost:not(:disabled):active{opacity:.85}
 +.gate .m-chk{align-items:flex-start;line-height:1.45}
 +.gate .m-chk input{flex:none;accent-color:var(--text)}
@@ -584,7 +587,9 @@ The owner then had the red badge and the orange text darkened in Hostwatch light
 
 ## First load and tablet figures (ARY-119)
 
-Before the hub status is read the status bar keeps `--:--:--`, the offline bar and its spoken sentence say that nothing has been loaded, and the scope list shows no count. From 641 to 1100 px the six figures of the Overview, and their loading shape, stand as two rows of three with a line between them, instead of up to 760 px only: in a narrower cell `103 Mb/s` broke into two lines. IDs: FR-UI-01, FR-UI-04, FR-UI-09.
+Before the hub status is read the status bar keeps `--:--:--`, the offline bar and its spoken sentence say that nothing has been loaded, and the scope lists, the More sheet, the command palette and the Customize panel give no count and no "no hosts". What is open fills in once the hub answers. **Backups** is in the sidebar from the start, so the Scope list below it does not move for an admin.
+
+From 641 px the six figures of the Overview are one row, 86 px high like their loading shape. Below a strip of 900 px the figures, units and padding follow its width, and below 730 px the number of paused servers has a pause sign instead of the word, which stays in its title. Only a sidebar opened by hand below 810 px leaves too little room: then there are two rows of three. On a phone on its side the loading shape is as low as the strip. IDs: FR-UI-01, FR-UI-04, FR-UI-09.
 
 ## New files
 

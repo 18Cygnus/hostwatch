@@ -35,7 +35,7 @@ function openMobileSheet(){
       <button class="msheet-btn btn" id="ms-cmdk">${I.search}Commands</button>
     </div>
     <div class="m-lbl">Scope</div>
-    <div class="msheet-g">${scopeGroups().map(([g, n]) => html`<button class="msheet-btn btn" data-ms-sc="${g}" aria-pressed="${S.scope === g}" style="${S.scope === g ? 'border-color:var(--accent);color:var(--accent)' : ''}">${scopeName(g)} <span class="mono mu" style="margin-left:auto">${n}</span></button>`)}</div>
+    <div class="msheet-g">${scopeGroups().map(([g, n]) => html`<button class="msheet-btn btn" data-ms-sc="${g}" aria-pressed="${S.scope === g}" style="${S.scope === g ? 'border-color:var(--accent);color:var(--accent)' : ''}">${scopeName(g)} <span class="mono mu" style="margin-left:auto">${scopeCount(n)}</span></button>`)}</div>
     ${DEMO ? html`<div class="m-lbl">Data state</div>
     <div class="seg" id="ms-st">${STATE_LIST.map(st => html`<button class="btn" data-st="${st}" aria-pressed="${LIVE.state === st}">${st[0].toUpperCase()+st.slice(1)}</button>`)}</div>` : ''}
     <button class="msheet-btn btn" id="ms-theme">${ROOT.dataset.theme === 'dark' ? I.sun : I.moon}Switch to ${ROOT.dataset.theme === 'dark' ? 'Light' : 'Dark'} mode</button>

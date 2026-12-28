@@ -46,7 +46,7 @@ export function server(name, { group = 'production', role = 'web', region = 'Jak
 
 const silentSince = (seen, words = 'No heartbeat') => {
   const then = new Date(Date.parse(seen) + ZONE_MS);
-  const day = Date.now() - Date.parse(seen) < DAY ? '' : `${then.getUTCDate()} ${then.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })} `;
+  const day = Date.now() - Date.parse(seen) < DAY ? '' : `${then.getUTCDate()} ${then.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })} `;
   return `${words} since ${day}${then.toISOString().slice(11, 16)}`;
 };
 export function silent(h, minutes) {
@@ -83,8 +83,8 @@ export const FLEET = () => [
 ];
 
 const metric = (name, operator, threshold, clear) => ({ metric: name, operator, threshold, clear_threshold: clear, recover_for_seconds: 120 });
-const made = (id, key, name, kind, urgency, params, more = {}) => rule(id, {
-  preset_key: key, name, kind, urgency, params, for_seconds: 0, remind_every_seconds: urgency === 'wake' ? 1800 : 14400, created_at: at(-60 * DAY), updated_at: at(-60 * DAY), ...more,
+const made = (id, key, name, kind, urgency, params, more = {}, since = at(-60 * DAY)) => rule(id, {
+  preset_key: key, name, kind, urgency, params, for_seconds: 0, remind_every_seconds: urgency === 'wake' ? 1800 : 14400, created_at: since, updated_at: since, ...more,
 });
 
 const RULES = () => [
@@ -103,9 +103,9 @@ const PRESETS = () => [
   preset('ram_low', 'RAM running out', { installed_rule_id: 'rul_ram', rule: { name: 'RAM running out', kind: 'metric_threshold', urgency: 'today', params: metric('mem_available', 'below', 10, 15), for_seconds: 300 } }),
 ];
 
-export const CHANNELS = () => [
-  channel('phone', { name: 'Phone', default_urgencies: ['wake', 'today'], created_at: at(-60 * DAY), updated_at: at(-60 * DAY), last_test_at: at(-3 * DAY), last_test_ok: true, last_success_at: at(-40 * MIN) }),
-  channel('team', { name: 'Team chat', type: 'telegram', default_urgencies: ['today'], summary: 'Telegram', config: { chat_id: '-1000000000000' }, secret_hints: { bot_token: 'TEST' }, created_at: at(-60 * DAY), updated_at: at(-60 * DAY), last_test_at: at(-3 * DAY), last_test_ok: true, last_success_at: at(-40 * MIN) }),
+export const CHANNELS = (made = at(-60 * DAY)) => [
+  channel('phone', { name: 'Phone', default_urgencies: ['wake', 'today'], created_at: made, updated_at: made, last_test_at: at(-3 * DAY), last_test_ok: true, last_success_at: at(-40 * MIN) }),
+  channel('team', { name: 'Team chat', type: 'telegram', default_urgencies: ['today'], summary: 'Telegram', config: { chat_id: '-1000000000000' }, secret_hints: { bot_token: 'TEST' }, created_at: made, updated_at: made, last_test_at: at(-3 * DAY), last_test_ok: true, last_success_at: at(-40 * MIN) }),
 ];
 
 const tried = (more) => result({ ts: at(-20_000), ...more });
@@ -205,7 +205,7 @@ const event = (id, ago, kind, level, name, text) => ({ id, ts: at(-ago), kind, l
 export function asTheHub(hub) {
   const open = hub.incidents.filter((i) => i.status !== 'resolved');
   for (const i of open) {
-    const offline = i.rule.kind === 'host_offline', failed = i.rule.kind === 'check_failing', words = failed ? `${i.check.name} is failing` : i.title;
+    const offline = i.rule.kind === 'host_offline', failed = i.rule.kind === 'check_failing', words = failed ? `${i.check.name} is failing: unexpected status ${hub.checks.find((c) => c.id === i.check.id).last_result.status_code}` : i.title;
     if (!hub.events.some((e) => e.text.startsWith(words))) hub.events.push({ id: hub.events.length + 1, ts: i.opened_at, kind: offline ? 'host_offline' : failed ? 'check_state' : 'incident_opened', level: offline || failed ? 'crit' : i.severity, host: i.host, text: words });
   }
   hub.events.sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts));
@@ -251,7 +251,7 @@ export const apiIncident = (more = {}) => incident('api', {
 });
 
 export function certIncident(expires, more = {}) {
-  const day = new Date(expires + ZONE_MS), named = `${day.getUTCDate()} ${day.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })}`;
+  const day = new Date(expires + ZONE_MS), named = `${day.getUTCDate()} ${day.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })}`;
   return incident('cert', { rule: ref('cert'), urgency: 'today', severity: 'warn', subject_type: 'check', host: null, check: { id: 'chk_website', name: 'Website' }, title: `Website certificate expires ${named}`, lede: 'The TLS certificate of Website has fewer than 14 days left.', metric_key: null, metric_label: null, threshold: null, observed_value: null, ...more });
 }
 

@@ -6,7 +6,7 @@ import { bundle, read } from '../bundle.mjs';
 import { attach, build, createClock, readAddress, resume, wire } from '../play/panel.mjs';
 import { serve } from '../play/serve.mjs';
 import { BANNERS, FLOW, STATES } from '../play/states.mjs';
-import { tick, wall } from '../play/world.mjs';
+import { certIncident, tick, wall } from '../play/world.mjs';
 import { answerProblems, eventProblems, propertiesOf } from './openapi.mjs';
 import { boot, fromAfternoon, until } from './harness.mjs';
 
@@ -518,11 +518,12 @@ test('AC ARY106 ARY119 in every state the fake hub keeps to what the hub writes'
     }
   });
   await t.test('a certificate incident names the date', () => {
+    assert.equal(certIncident(Date.UTC(2027, 8, 9)).title, 'Website certificate expires 9 Sep');
     for (const [name, hub] of states) for (const i of hub.incidents.filter((x) => x.rule.kind === 'cert_expiry')) assert.match(i.title, /^.+ certificate expires \d{1,2} [A-Z][a-z]{2}$/, name);
   });
   await t.test('an open incident has its event', () => {
     for (const [name, hub] of states) for (const i of hub.incidents.filter((x) => x.status !== 'resolved')) {
-      assert.ok(hub.events.some((e) => e.text.startsWith(i.check ? `${i.check.name} ` : i.title)), `${name}: nothing was written about ${i.title}`);
+      assert.ok(hub.events.some((e) => i.rule.kind === 'check_failing' ? new RegExp(`^${i.check.name} is failing: unexpected status \\d+$`).test(e.text) : e.text.startsWith(i.title)), `${name}: nothing was written about ${i.title}`);
       if (i.host) assert.ok(hub.events.some((e) => e.host?.id === i.host.id), `${name}: ${i.host.name} has no event`);
     }
   });

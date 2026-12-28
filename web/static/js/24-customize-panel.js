@@ -55,7 +55,7 @@ function syncTune(){
   const canOpen = !!host || !!hostForScope(S.scope);
   tune.querySelectorAll('[data-act=tunehost]').forEach(b => { b.setAttribute('aria-pressed', (b.dataset.arg === '1') === !!host); if (b.dataset.arg === '1') b.disabled = !canOpen; });
   hn.textContent = host ? shortHost(nameOf(host)) : ''; hn.title = nameOf(host);
-  setHTML(tune.querySelector('.tw-state'), !canOpen ? `No hosts in ${scopeName(S.scope)} yet, so there is nothing to open.`
+  setHTML(tune.querySelector('.tw-state'), unread() ? 'Nothing has been loaded yet, so there is no host to open.' : !canOpen ? `No hosts in ${scopeName(S.scope)} yet, so there is nothing to open.`
     : !host ? 'No host is open, so Overview looks plain. Set Host to Open to see the indicator.'
     : S.route === 'overview' ? html`Showing <b>On a host</b>. Go to another page to see how it looks from <b>Elsewhere</b>.`
     : html`Showing <b>Elsewhere</b>. Overview still has <span class="mono" title="${nameOf(host)}">${shortHost(nameOf(host))}</span> open; press O to return.`);
