@@ -177,7 +177,7 @@ func (e *Engine) untilNext(began time.Duration) time.Duration {
 	next, now := tickEvery, e.timers.Elapsed()
 	for _, m := range e.pairs {
 		if m.pending && m.timed && m.due > began {
-			next = min(next, max(m.due-now, 0))
+			next = min(next, max(m.due-now, now-began))
 		}
 	}
 	return next

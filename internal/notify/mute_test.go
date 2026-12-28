@@ -315,6 +315,20 @@ func TestFR_ALERT_08_K4_AReopenedAlertUnderTheSameMuteSaysSoAgain(t *testing.T) 
 		"reopened: Reopened", "muted: Notifications muted"})
 }
 
+func TestFR_ALERT_09_K4_AMaintenanceWindowAfterAMuteThatEndedIsItsOwnLine(t *testing.T) {
+	t.Parallel()
+	s := newMuteSender(t)
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.minutes(5)
+	s.silence(10*time.Minute, storeconfig.Silence{IncidentID: incident})
+	s.minutes(15)
+	s.ack(incident)
+	s.plan(once(30*time.Minute, time.Hour))
+	s.minutes(60)
+	want(t, "timeline", s.timeline(incident), []string{"notified: Alert sent to phone", "muted: Notifications muted", "unmuted: Mute ended",
+		"notified: Mute ended message sent to phone", "muted: Notifications muted"})
+}
+
 func TestFR_ALERT_08_S6_AnUnmutedAlertStaysUnmutedWhenTheClockGoesBack(t *testing.T) {
 	t.Parallel()
 	s := newMuteSender(t)
