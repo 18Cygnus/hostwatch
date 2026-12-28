@@ -1,6 +1,9 @@
 package proto
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 const SkewLimitMS = 300_000
 
@@ -98,4 +101,13 @@ type EnrollResponse struct {
 	ServerTime   time.Time `json:"server_time"`
 	HubPublicURL string    `json:"hub_public_url"`
 	Hints        Hints     `json:"hints"`
+}
+
+func FromFileManager(mount string) bool {
+	rest, under := strings.CutPrefix(mount, "/run/media/")
+	if !under {
+		rest, under = strings.CutPrefix(mount, "/media/")
+	}
+	person, volume, two := strings.Cut(rest, "/")
+	return under && two && person != "" && volume != "" && !strings.Contains(volume, "/")
 }

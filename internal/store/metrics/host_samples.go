@@ -44,7 +44,7 @@ func UsedPct(d *proto.Disk) float64 {
 
 func Fullest(disks []proto.Disk) (worst *proto.Disk, usedPct float64) {
 	for i := range disks {
-		if worst == nil || UsedPct(&disks[i]) > UsedPct(worst) {
+		if !proto.FromFileManager(disks[i].Mount) && (worst == nil || UsedPct(&disks[i]) > UsedPct(worst)) {
 			worst = &disks[i]
 		}
 	}

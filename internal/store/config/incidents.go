@@ -235,7 +235,7 @@ func RestateDisk(ctx context.Context, tx *sqlitex.Tx, id, lede, line string, at 
 
 const ClosedUnreported = "so this alert is closed. If it comes back full, you get a new one."
 
-func CloseGoneDisk(ctx context.Context, tx *sqlitex.Tx, id, said string, at time.Time) ([]IncidentRef, error) {
+func CloseDisk(ctx context.Context, tx *sqlitex.Tx, id, said string, at time.Time) ([]IncidentRef, error) {
 	closed, err := CloseIncident(ctx, tx, id, Closing{Reason: "out_of_scope", Event: "resolved", Text: said, ActorLabel: "system", At: at})
 	if err != nil || len(closed) == 0 {
 		return nil, err
