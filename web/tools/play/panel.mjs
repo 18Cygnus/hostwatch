@@ -1,6 +1,6 @@
 import { problem } from '../test/fakehub.mjs';
 import { BANNERS, FLOW, SCREENS, STATES } from './states.mjs';
-import { DAY, HOUR, MIN, ZONE_MS, emptyHub, enroll, history, lived, report, responses, tick, warnings } from './world.mjs';
+import { asTheHub, DAY, HOUR, MIN, ZONE_MS, emptyHub, enroll, history, lived, report, responses, tick, warnings } from './world.mjs';
 
 const CONNECTIONS = { live: 'Live', loading: 'Loading', stale: 'Stale', polling: 'Polling', offline: 'Offline' };
 const KEEP = ['state', 'step', 'conn', 'as', 'banner', 'later'];
@@ -65,6 +65,7 @@ export function build(at, origin) {
     where?.apply?.(hub, at.hash.split('/')[2]);
   }
   BANNERS[at.banner]?.apply(hub);
+  asTheHub(hub);
   if (at.as) hub.role = at.as;
   history(hub);
   responses(hub);

@@ -1,5 +1,5 @@
 import { at, maintenance, person, run } from '../test/fakehub.mjs';
-import { BOOT_FULLER, CHANNELS, DAY, FLEET, HOUR, LAPTOP, MIN, NAS, apiIncident, days, diskIncident, failing, fillDisk, fire, log, mount, nightly, offlineIncident, opening, paused, recoveredText, server, silent, tale, unseen, wall, web } from './world.mjs';
+import { BOOT_FULLER, CHANNELS, DAY, FLEET, HOUR, LAPTOP, MIN, NAS, apiIncident, certIncident, days, diskIncident, failing, fillDisk, fire, log, mount, nextRun, nightly, offlineIncident, opening, paused, recoveredText, server, silent, tale, unseen, wall, web } from './world.mjs';
 
 export const SCREENS = { setup: 'Setup', login: 'Sign in', invite: 'Invite', link: 'Links', overview: 'Overview', host: 'Host detail', addhost: 'Add host', incidents: 'Incidents', uptime: 'Uptime checks', logs: 'Logs', alerts: 'Alert rules', backups: 'Backups', settings: 'Settings: Account', users: 'Settings: Users', hosts: 'Settings: Hosts', hub: 'Settings: Hub' };
 
@@ -82,6 +82,12 @@ function unplug({ hub }) {
 function addWait(more) {
   return { hash: '#/overview', then: [['click', '[data-act=addhost]'], ['wait', '#ah-create:not([disabled])'], ['click', '#ah-create'], ['wait', '#ah-wait'], ...more] };
 }
+
+const weekly = (id, more) => {
+  const made = maintenance(id, { kind: 'weekly', starts_at: undefined, ends_at: undefined, ...more });
+  const next = nextRun(made);
+  return Object.assign(made, { next_runs: [next], active_now: Date.parse(next.starts_at) <= Date.now() });
+};
 
 const rulesAt = (id, change) => ({ hash: `#/alerts/rul_${id}`, apply: (hub) => { calm(hub); change(hub, hub.rules.find((r) => r.id === `rul_${id}`)); } });
 const channelsTab = [['click', '[data-act=atab][data-arg=channels]']];
@@ -294,8 +300,10 @@ export const STATES = {
     } },
     cert: { label: 'Certificate expiring', hash: '#/uptime/chk_website', shows: /6 days/, apply: (hub) => {
       calm(hub);
-      Object.assign(hub.checks[0], { status: 'warn', tls_days_left: 6 });
+      hub.checks[0].tls_days_left = 6;
       hub.checks[0].last_result.tls_days_left = 6;
+      const made = openOn(hub, certIncident(Date.now() + 6 * DAY, { opened_at: at(-8 * DAY) }));
+      tale(hub, made, ...opening(hub, made));
     } },
     offline: { label: 'Hub without internet', hash: '#/uptime/chk_website', shows: /The hub has no internet/, apply: (hub) => {
       calm(hub);
@@ -340,7 +348,7 @@ export const STATES = {
       Object.assign(r.status, { state: 'off', health: 'broken', health_message: 'scope host deleted' });
     }), shows: /Its host was deleted/ },
     nodata: { label: 'No data', ...rulesAt('cpu', (hub, r) => { r.status.health = 'no_data'; }), shows: /Nothing in scope reports/ },
-    somedata: { label: 'No data from some servers', ...rulesAt('cpu', (hub, r) => { r.status.no_data = [{ subject_name: hub.hosts[0].name, reason: 'not_reporting' }, { subject_name: hub.hosts[5].name, reason: 'offline' }]; }), shows: /No data from .* is offline and already has its own alert/ },
+    somedata: { label: 'No data from some servers', ...rulesAt('cpu', (hub, r) => { silent(hub.hosts[5], 18); alarm(hub); r.status.no_data = [{ subject_name: hub.hosts[0].name, reason: 'not_reporting' }, { subject_name: hub.hosts[5].name, reason: 'offline' }]; }), shows: /No data from .* is offline and already has its own alert/ },
     held: { label: 'Held back', ...rulesAt('disk', (hub, r) => {
       silent(hub.hosts[5], 18);
       alarm(hub);
@@ -364,7 +372,7 @@ export const STATES = {
     } },
     maintenance: { label: 'Maintenance windows', hash: '#/alerts', then: [['click', '[data-act=atab][data-arg=maintenance]']], shows: /Kernel patching/, apply: (hub) => {
       hub.windows = [maintenance('patching', { name: 'Kernel patching', affects: { rules: '*', hosts: ['hst_web-2'] } }),
-        maintenance('weekly', { name: 'Weekly reboot', kind: 'weekly', weekdays: ['sun'], start_time: '04:00', duration_minutes: 30, starts_at: undefined, ends_at: undefined, active_now: false, next_runs: [{ starts_at: at(3 * DAY), ends_at: at(3 * DAY + 30 * MIN) }] })];
+        weekly('weekly', { name: 'Weekly reboot', weekdays: ['sun'], start_time: '04:00', duration_minutes: 30 })];
     } },
     heartbeat: { label: 'Heartbeat healthy', hash: '#/alerts', then: channelsTab, shows: /Heartbeat/, apply: beat() },
     beatfail: { label: 'Heartbeat failing', hash: '#/alerts', then: channelsTab, shows: /The last call failed/, apply: beat({ last_error: 'timeout', last_error_at: at(-2 * MIN), last_ok_at: at(-HOUR) }) },
