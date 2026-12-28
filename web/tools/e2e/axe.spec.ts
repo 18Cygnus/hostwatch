@@ -2,12 +2,11 @@ import { expect, test } from '@playwright/test';
 
 const WIDTHS = [390, 1440];
 const DIMMED = ['is-stale', 'is-offline'].map((state) => `.view.${state} :is(.strip .v,.card .val,.grid td.r,.hlist .mini,.u-resp,.hc-r .mono)`).concat('.urow[style*=opacity]').join();
-const SHORT_OF_CONTRAST: { name: string; matches: string; tokens?: string[]; on?: 'bgColor'; floor: number }[] = [
+const SHORT_OF_CONTRAST: { name: string; matches: string; tokens?: string[]; floor: number }[] = [
   { name: 'red figures and red text', matches: '*', tokens: ['--crit'], floor: 3.2 },
-  { name: 'orange text, figures and log levels', matches: '*', tokens: ['--warn', '--warn-ink'], floor: 2.7 },
-  { name: 'the white number in the red badge of the phone navigation', matches: '.mnav .mbadge', tokens: ['--crit'], on: 'bgColor', floor: 3.9 },
+  { name: 'orange figures and log levels', matches: '*', tokens: ['--warn'], floor: 2.7 },
   { name: 'a stale or offline value, and the row of a paused check', matches: `:is(${DIMMED}), :is(${DIMMED}) *`, floor: 2.2 },
-  { name: 'the orange words of the incident link that only a screen reader gets', matches: '.inc-link .go-l', floor: 3.4 },
+  { name: 'the faded red words of a critical incident link', matches: '.inc-link.crit .go-l', floor: 4 },
 ];
 const AT_ONCE = 4;
 const LAYERS = [
@@ -55,8 +54,8 @@ test('@axe FR_UI_09 every state of the playground at 390 and 1440 px', async ({ 
         await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
         const violations = await page.evaluate(async (named) => {
           const root = getComputedStyle(document.documentElement);
-          const excused = (node: any) => named.some(({ matches, tokens, on, floor }) => {
-            const { [on ?? 'fgColor']: colour, contrastRatio } = node.any[0].data;
+          const excused = (node: any) => named.some(({ matches, tokens, floor }) => {
+            const { fgColor: colour, contrastRatio } = node.any[0].data;
             return document.querySelector(node.target[0]).matches(matches) && contrastRatio >= floor
               && (!tokens || tokens.some((token) => root.getPropertyValue(token).trim().toLowerCase() === colour));
           });

@@ -206,7 +206,7 @@ ARY-91, S9: at 480 px and below, the four numbers of a check stand two by two, s
 ARY-91, S1 and S4: in a rule sentence the word before a value, the value and the dot after it are one group (`sentHTML`), so they break to the next line together and a long name wraps inside its group, with the dot on the line of its last words. IDs: FR-UI-01, FR-UI-08.
 
 ```diff css/app.css
-+:root[data-scheme=hostwatch] .chip[aria-pressed=true] .c{opacity:1}:root[data-scheme=hostwatch][data-theme=dark] .mnav .mbadge{color:var(--bg)}
++:root[data-scheme=hostwatch] .chip[aria-pressed=true] .c{opacity:1}:root[data-scheme=hostwatch][data-theme=dark] .mnav .mbadge{color:var(--bg)}:root[data-scheme=hostwatch][data-theme=light] .mnav .mbadge{background:#d34247}:root[data-scheme=hostwatch][data-theme=light] .inc-link.warn .go{opacity:1}
 ```
 ```diff css/app.css
 +@media (prefers-reduced-motion:reduce){.a-sw i{transition:none}}
@@ -553,7 +553,7 @@ Reasons, by what changes on screen; the hunks are recorded above at their place 
 
 The owner chose a darker grey and a darker teal. In `js/theme-boot.js` (and `css/schemes.css`), Hostwatch light has `faint` `#666872` and `accent`/`ok` `#0f766e`, Hostwatch dark has `faint` `#848b95`, and Solarized Light has the body colour `#566c73`, its one main text colour under 4.5:1. The logo and the favicon follow `accent`. So that grey and teal also read on a selected row and on a segmented control, Hostwatch mixes `--accent-soft` at 8% (light) and 10% (dark) instead of 12%, and `--raise` at 6% (light) instead of 7%. Also only in this colorway, the count in a pressed chip is not faded, and the number in the red badge of the phone navigation is dark in dark mode. `web/tools/test/contrast.test.mjs` holds every pair at 4.5:1.
 
-Named exceptions, because red and orange are unchanged until the owner chooses them. In Hostwatch light: the white number in the red badge of the phone navigation (3.9:1), orange text on the light orange tint or on a selected row (4.0:1 and up), orange figures and log levels (2.8:1), and red figures and red text (3.6:1, 3.3:1 on a selected row). A value dimmed because the data is stale or offline, and the row of a paused check, read lower by design. The other colorways keep the pale text and the selected pills of their own themes. IDs: FR-UI-09.
+The owner then had the red badge and the orange text darkened in Hostwatch light: `warn-ink` is `#a94c09`, the red badge of the phone navigation is `#d34247` under its white number, and the words of an orange incident link are not faded. Dark mode and the other colorways are as before. Named exceptions, in Hostwatch light: the large orange figures and orange log levels (2.8:1), red figures and red text (3.6:1, 3.3:1 on a selected row), the white number in the red badge of the collapsed sidebar (3.9:1), and an orange tint on a hovered row (4.3:1). A value dimmed because the data is stale or offline, and the row of a paused check, read lower by design. The other colorways keep the pale text and the selected pills of their own themes. IDs: FR-UI-09.
 
 ## New files
 

@@ -41,14 +41,14 @@ const PAIRS = [
   ...on(['accent', 'ok', 'warn-ink', 'crit-ink'], ['bg', 'side', 'panel']),
   ...on(['crit-ink'], ['crit-soft on bg', 'crit-soft on panel', 'pill-bg']),
   ...on(['text', 'body', 'muted'], ['warn-soft on bg', 'warn-soft on panel', 'crit-soft on bg', 'crit-soft on panel', 'pill-bg']),
+  ...on(['warn-ink'], ['hover on bg', 'raise on bg', 'raise on panel', 'warn-soft on bg', 'warn-soft on panel', 'accent-soft on bg', 'accent-soft on panel']),
   ['info', 'bg'],
   ['on-accent', 'accent'],
   ['bg', 'text'],
 ];
 const EXCEPTIONS = {
-  'light: the white number in the red badge of the phone navigation': ['white', 'crit', 3.9],
-  'light: orange text on the light orange tint': ['warn-ink', 'warn-soft on bg', 4],
-  'light: orange text on a selected row': ['warn-ink', 'accent-soft on bg', 4],
+  'light: the white number in the red badge of the collapsed sidebar': ['white', 'crit', 3.9],
+  'light: an orange tint on a hovered row': ['warn-ink', 'warn-soft on hover on bg', 4.3],
   'light: orange figures and log levels': ['warn', 'bg', 2.7],
   'light: red figures and red text': ['crit', 'bg', 3.6],
   'light: red text on a selected row': ['crit', 'accent-soft on bg', 3.2],
@@ -74,6 +74,13 @@ test('FR_UI_09 ARY_111 A3 the number in the red badge of a dark phone is dark, a
   assert.match(css, /:root\[data-scheme=hostwatch\]\[data-theme=dark\] \.mnav \.mbadge\{color:var\(--bg\)\}/);
   for (const text of ['bg', 'side']) assert.ok(themeOf('hostwatch', 'dark')(text, 'crit') >= 4.5, text);
   assert.match(css, /:root\[data-scheme=hostwatch\] \.chip\[aria-pressed=true\] \.c\{opacity:1\}/);
+});
+
+test('FR_UI_09 ARY_111 A3 in hostwatch light the red badge of the phone navigation and the orange incident link read at 4.5:1', () => {
+  const light = ':root\\[data-scheme=hostwatch\\]\\[data-theme=light\\]';
+  const badge = new RegExp(`${light} \\.mnav \\.mbadge\\{background:(#[0-9a-f]{6})\\}`).exec(css)?.[1];
+  assert.ok(badge && contrast(rgb('#ffffff'), rgb(badge)) >= 4.5, `badge ${badge}`);
+  assert.match(css, new RegExp(`${light} \\.inc-link\\.warn \\.go\\{opacity:1\\}`));
 });
 
 test('FR_UI_09 ARY_111 A3 the main text of every colorway reads at 4.5:1', () => {
