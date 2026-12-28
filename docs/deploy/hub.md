@@ -285,7 +285,7 @@ Its limits:
 - Two machines outside that die within a few minutes of each other can look like a short cut first, until another one answers. Their alerts then come up to about 2 minutes later.
 - When everything the hub knows outside dies within a few minutes, that looks like a cut line. The banner shows and says so, and until one of them answers no alert about them is opened or sent, not even to a channel at home. This has no time limit. A channel outside that has worked before is one of the addresses the hub asks, so while it answers the alerts do go out. Alerts of your home network are not affected. The more independent addresses the hub knows, the less likely this is. A heartbeat helps most, because the hub calls it every minute; that a channel died shows only at the next message or question. An answered ping or the report of a tailnet server is not enough, because both can work without the internet; it counts only from one that fell silent with the line. When a ping is all that is left, the hub sees the return at the next run of that check.
 - A server that is its own only witness over the other address family, such as ntfy with an IPv4 address only while the agent reports over IPv6, can hide its own death. A heartbeat service avoids this too.
-- A cut shorter than about 40 seconds can pass unnoticed. It raises no alert by itself, but it is not in the event list either.
+- A cut shorter than about 40 seconds can pass unnoticed. It is not in the event list then. It raises no alert by itself: a check that fails in it is tried once more. Only a check that alerts on its first failure without retries can still do so, when a second cut hits that try too.
 
 ## Disk will fill
 

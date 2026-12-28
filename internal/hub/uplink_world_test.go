@@ -255,6 +255,11 @@ func (w *world) bound(t *target) time.Duration {
 	return to
 }
 
+func (w *world) hitTwice(at time.Duration) bool {
+	drops := len(slices.DeleteFunc(slices.Clone(w.cuts), func(c span) bool { return c.to <= at-30*time.Second || c.from >= at }))
+	return w.fails == 1 && w.retries == 0 && drops >= 2
+}
+
 func (w *world) confusion(t *target) (d time.Duration) {
 	together, onlyPings := false, len(w.cuts) > 0
 	for _, o := range slices.Concat(w.targets, w.primary) {
@@ -440,7 +445,7 @@ func (w *world) judge(o outcomeOf) (wrong []string) {
 				continue
 			}
 			reported = reported || i.resolved == 0 || i.resolved > t.died && t.died > 0
-			if t.machine == "nas" || w.guarded(t, i.opened) {
+			if t.machine == "nas" || w.guarded(t, i.opened) && !w.hitTwice(i.opened) {
 				say("a: %s is healthy, alert at %d", t.name, sec(i.opened))
 			}
 		}
