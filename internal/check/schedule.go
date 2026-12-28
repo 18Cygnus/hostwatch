@@ -48,7 +48,7 @@ type Options struct {
 	InMaintenance func(c storeconfig.Check, at time.Time) bool
 	Unreached     func(began time.Duration, host string, lookup bool) (excused, doubtful bool)
 	Jitter        func(time.Duration) time.Duration
-	Judging       func() bool
+	Online        func() bool
 }
 
 type slot struct {
@@ -89,8 +89,8 @@ func NewScheduler(ctx context.Context, o Options) *Scheduler {
 	if o.Jitter == nil {
 		o.Jitter = rand.N[time.Duration]
 	}
-	if o.Judging == nil {
-		o.Judging = func() bool { return true }
+	if o.Online == nil {
+		o.Online = func() bool { return true }
 	}
 	o.Slots = max(o.Slots, 1)
 	return &Scheduler{Options: o, ctx: ctx, wake: make(chan struct{}, 1),
@@ -176,10 +176,10 @@ func (s *Scheduler) start() (jobs []job) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.Timers.Elapsed()
-	judging := s.Judging()
+	online := s.Online()
 	var ready []*slot
 	for id, sl := range s.plan {
-		if sl.excused && judging {
+		if sl.excused && online {
 			sl.due, sl.ready, sl.excused = min(sl.due, now+recheck), min(sl.due, now+recheck), false
 		}
 		if !s.probing[id] && sl.ready <= now {

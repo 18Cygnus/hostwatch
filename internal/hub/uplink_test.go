@@ -376,7 +376,7 @@ func (h *house) start() {
 	h.engine.Notify, dispatcher.Firing = dispatcher.Wake, h.engine.Firing
 	options := check.Options{DB: h.db, Probe: h.net.probe, Clock: clock.Real{}, Timers: timers, Publish: publish, Log: log, Slots: 64, Judge: h.engine, Jitter: h.cfg.jitter}
 	if !h.cfg.blind {
-		h.engine.Silent, options.Unreached, options.Judging = up.Silent, up.Unreached, up.Judging
+		h.engine.Silent, options.Unreached, options.Online = up.Silent, up.Unreached, up.Online
 		outbox.Outside, outbox.Blind, outbox.Reach = up.Outside, up.Blind, up.Reach
 	}
 	h.sched = check.NewScheduler(ctx, options)

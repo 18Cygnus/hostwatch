@@ -292,7 +292,8 @@ func (w *world) undecidable(t *target) bool {
 			return false
 		}
 	}
-	if unseen {
+	// A ping or a tailnet server proves nothing, so with only those left the hub cannot tell who died.
+	if unseen || t.ping || t.machine == "tail" {
 		return true
 	}
 	confirm := time.Duration(max(60, w.interval))*time.Second*2 + time.Minute

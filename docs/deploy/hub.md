@@ -268,7 +268,7 @@ Its limits:
 - A server that reports over a VPN with a private address counts as local, except over Tailscale.
 - A service at home with a public name, reached through the router (hairpin NAT), can answer while the line is down, and looks like internet.
 - With one machine outside and nothing else to ask, a cut line looks like a dead machine, and you get its alert. A heartbeat service outside your servers avoids this.
-- When everything the hub knows outside dies within a few minutes, that looks like a cut line: the banner shows, and the alerts wait until one of them answers. The more independent addresses the hub knows, the less likely this is. A heartbeat helps most, because the hub calls it every minute; that a channel died shows only at the next message or question.
+- When everything the hub knows outside dies within a few minutes, that looks like a cut line: the banner shows, and the alerts wait until one of them answers. The more independent addresses the hub knows, the less likely this is. A heartbeat helps most, because the hub calls it every minute; that a channel died shows only at the next message or question. An answered ping or the report of a tailnet server is not enough, because both can work without the internet; it counts only from one that fell silent with the line.
 - A server that is its own only witness over the other address family, such as ntfy with an IPv4 address only while the agent reports over IPv6, can hide its own death. A heartbeat service avoids this too.
 - A cut shorter than about 40 seconds can pass unnoticed. It raises no alert by itself, but it is not in the event list either.
 

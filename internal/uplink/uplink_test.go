@@ -1128,3 +1128,72 @@ func TestFR_ALERT_05_ARY110_V7_OnlyATailnetHostWithoutAWitnessIsJudgedByAHubWith
 		})
 	}
 }
+
+func TestFR_HUB_05_ARY110_AServerThatFellSilentWithTheLineProvesItsReturn(t *testing.T) {
+	for name, c := range map[string]struct {
+		address string
+		silent  bool
+		online  bool
+	}{
+		"a tailnet server that reports again":   {"100.64.0.7", true, true},
+		"one that never stopped may be at home": {"100.64.0.7", false, false},
+		"a server at home":                      {"10.0.0.7", true, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T, r *rig) {
+				report := func() { r.wire.witnesses[1].Answered = time.Now().Unix() }
+				r.only(Witness{Host: "beat.test", Port: "443", Primary: true}, Witness{Host: c.address})
+				report()
+				r.up()
+				r.fails("198.51.100.1", false)
+				for range 12 {
+					time.Sleep(tickEvery)
+					if !c.silent {
+						report()
+					}
+					r.tick(t.Context())
+				}
+				time.Sleep(time.Second)
+				report()
+				r.tick(t.Context())
+				if online := r.outage().Cut == 0; online != c.online {
+					t.Errorf("online %v", online)
+				}
+			})
+		})
+	}
+}
+
+func TestFR_HUB_05_ARY110_AServerAtHomeWithAPublicIPv6AddressProvesNothing(t *testing.T) {
+	for _, atHome := range []bool{true, false} {
+		inBubble(t, func(t *testing.T, r *rig) {
+			r.Home = func(netip.Addr) bool { return atHome }
+			r.only(Witness{Host: "beat.test", Port: "443", Primary: true}, Witness{Host: "2a01:4f8:9:9::9", Answered: time.Now().Unix() + 1})
+			r.up()
+			if excused := r.fails("198.51.100.1", false); excused != atHome {
+				t.Errorf("at home %v, excused %v", atHome, excused)
+			}
+		})
+	}
+}
+
+func TestFR_ALERT_05_ARY110_ANameWithTwoAddressesTellsWhichServerItIs(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.only(Witness{Host: "203.0.113.2", Port: "443", Primary: true})
+		r.known.Addresses["app.test"] = []netip.Addr{netip.MustParseAddr("203.0.113.2"), netip.MustParseAddr("2a01:4f8:1:2::1")}
+		r.up()
+		if r.fails("2a01:4f8:1:2::1", false) || r.outage().Times > 0 {
+			t.Error("a dead server is excused by its own other address")
+		}
+	})
+}
+
+func TestFR_CHECK_06_ARY110_OneSilentWitnessIsEnoughWhenTheLimitKeepsTheOthersUnasked(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.up()
+		r.dials = slices.Repeat([]time.Duration{r.Timers.Elapsed()}, most-1)
+		if !r.fails("198.51.100.1", false) {
+			t.Error("the target and the heartbeat fell silent, yet the target is blamed")
+		}
+	})
+}

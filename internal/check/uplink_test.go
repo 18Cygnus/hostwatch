@@ -120,9 +120,9 @@ func TestFR_CHECK_06_ARY110_ADoubtfulFailureIsTriedOnceMore(t *testing.T) {
 
 func TestFR_CHECK_06_ARY110_WhatWasExcusedIsCheckedAgainSoonAfterTheInternetReturns(t *testing.T) {
 	w := newSched(t, 16)
-	excused, judging := &excuse{yes: true}, false
+	excused, online := &excuse{yes: true}, false
 	w.excusing(excused)
-	w.Judging = func() bool { return judging }
+	w.Online = func() bool { return online }
 	id := w.add(1, func(c *storeconfig.Check) { c.IntervalSeconds, c.Retries = 300, 0 })
 	w.probing(unanswered)
 	w.turn()
@@ -131,7 +131,7 @@ func TestFR_CHECK_06_ARY110_WhatWasExcusedIsCheckedAgainSoonAfterTheInternetRetu
 	if got := len(excused.asked); got != 1 {
 		t.Fatalf("probed %d times while the hub has no internet", got)
 	}
-	judging = true
+	online = true
 	w.after(time.Second)
 	w.after(recheck)
 	if got := w.standing(id); got != `crit f1 s0 "timeout" rows 1` {
