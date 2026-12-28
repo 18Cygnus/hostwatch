@@ -259,7 +259,7 @@ func (u *Uplink) watch() {
 		}
 		found := cannotTell
 		if w.Port != "" || !u.gone(all, quiet) {
-			found = u.judge(question{host: w.Host, target: w.ips, after: now - reuse})
+			found = u.judge(question{host: w.Host, target: w.ips, after: now - 2*tickEvery})
 		}
 		switch found {
 		case silent:

@@ -244,9 +244,10 @@ func (w *world) bound(t *target) time.Duration {
 	}
 	to := from + limit
 	for range 20 {
-		grace := time.Duration(0)
-		if slices.ContainsFunc(w.cuts, func(c span) bool { return c.to > from-90*time.Second && c.from < to }) {
-			grace = 2 * time.Minute
+		drops := len(slices.DeleteFunc(slices.Clone(w.cuts), func(c span) bool { return c.to <= from-90*time.Second || c.from >= to }))
+		grace := time.Duration(max(0, drops-1)) * 20 * time.Second
+		if drops > 0 {
+			grace += 2 * time.Minute
 		}
 		to = from + limit + grace + w.downDuring(from, to) + w.late
 	}
@@ -488,7 +489,7 @@ func TestFR_HUB_05_ARY110_RandomHomes(t *testing.T) {
 		runs, _ = strconv.Atoi(s)
 		longest = 24 * time.Hour
 	}
-	seeds := []uint64{1527, 2019, 3396, 31209, 61120, 63505, 63775, 72134}
+	seeds := []uint64{21567, 1527, 2019, 3396, 31209, 61120, 63505, 63775, 72134}
 	if longest > time.Hour || raceEnabled {
 		seeds = nil
 	}
