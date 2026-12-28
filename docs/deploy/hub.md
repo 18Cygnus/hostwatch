@@ -295,6 +295,8 @@ A server with more than one disk has a **Disks** list on its page, under the fou
 
 hostwatch does not alert about a disk that the file manager of a desktop opened, at `/run/media/<user>/<name>` or `/media/<user>/<name>`: it comes and goes with whoever is signed in. Such a disk is listed with **no alerts**, neither **Disk almost full** nor **Disk will fill** watches it, and it is never the fullest disk of the server. An alert that was open for one closes by itself after the update, with no message.
 
+Most desktops open such a disk for the signed-in user only. The agent that the install command or Docker runs has a user of its own and cannot look inside, so the disk is then not in the list at all, and the log of the agent says `permission denied` for it. An agent you run as yourself sees it.
+
 The path alone decides. A disk or network share that you mounted there yourself, such as `/media/nas/photos`, gets no alerts either, and neither does a disk that a tool such as `devmon` opened at `/media/devmon/<name>`.
 
 To get alerts for any of these, mount the disk at a folder of its own, such as `/mnt/backup`, from `/etc/fstab`:
