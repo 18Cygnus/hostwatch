@@ -19,16 +19,16 @@ function pageData(){
   if (S.route === 'backups') return backupsData();
   if (S.route === 'settings') return settingsData();
   if (S.route !== 'overview') return null;
-  const id = S.host, range = S.range;
+  const id = S.host, range = S.range, open = id && byId(id), mount = open ? diskMount(open) : null;
   if (!id) return {key: 'overview', everyMs: 300000, stale: name => name === 'host.created', load: get => get('/metrics/sparklines?metric=cpu_pct&range=24h&points=40')};
-  return {key: `host/${id}/${range}`, keep: id, everyMs: range === '1h' ? 30000 : 60000, gapMs: 2000,
+  return {key: `host/${id}/${range}/${mount ?? ''}`, keep: id, everyMs: range === '1h' ? 30000 : 60000, gapMs: 2000,
     stale: (name, body) => name === 'check.updated' ? (HUB_CHECKS.some(c => c.id === body.check_id && c.host?.id === id) || unmet(body)) && ['checks']
       : name === 'host.updated' && body.host_id === id && body.status !== STORE.state.hosts.get(id)?.status,
     load: async (get, had, due) => {
       const now = Date.now() + STORE.state.offset, today = new Date(now - wallTime(now, STORE.state.settings?.timezone ?? 'UTC') % DAY).toISOString();
-      const kept = due.size === 1 && due.has('checks') ? had : null;
-      const [series, events, checks] = await Promise.all([kept?.series ?? get(`/hosts/${id}/series?metric=${HOST_METRICS}&range=${range}`), kept?.events ?? get(`/events?host_id=${id}&since=${today}&limit=50`).then(page => page.items), get(`/checks?host_id=${id}&limit=200`).then(page => page.items)]);
-      return {series, events, checks};
+      const kept = due.size === 1 && due.has('checks') && had?.mount === mount ? had : null;
+      const [series, events, checks] = await Promise.all([kept?.series ?? get(`/hosts/${id}/series?metric=${HOST_METRICS}&range=${range}${mount ? `&mount=${encodeURIComponent(mount)}` : ''}`), kept?.events ?? get(`/events?host_id=${id}&since=${today}&limit=50`).then(page => page.items), get(`/checks?host_id=${id}&limit=200`).then(page => page.items)]);
+      return {series, events, checks, mount};
     }};
 }
 const alertsShown = () => S.route === 'alerts' ? JSON.stringify([STORE.state.screen?.data, STORE.state.screen?.error?.message]) : '';

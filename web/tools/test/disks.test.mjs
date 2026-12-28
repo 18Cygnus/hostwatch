@@ -1,0 +1,207 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { release, until } from './harness.mjs';
+import { at, fakeHub, host } from './fakehub.mjs';
+
+const GB = 2 ** 30;
+const disk = (mount, pct, total = 100 * GB, more = {}) => ({ mount, total_bytes: total, used_bytes: Math.round(total * pct / 100), used_pct: pct, full_in_seconds: null, ...more });
+const external = (name, pct, total = 8 * GB) => disk(`/run/media/arya/${name}`, pct, total, { file_manager: true });
+const laptop = () => [disk('/', 89.6, 370 * GB), disk('/boot/efi', 14, 300 * 2 ** 20), external('WD', 29, 932 * GB), external('WININSTALL', 99)];
+const nas = (over = { backups: 92 }) => [disk('/', 19, 118 * GB), ...['backups', 'documents', 'downloads', 'media', 'music', 'photos', 'postgres', 'scratch', 'surveillance', 'timemachine', 'vm'].map((n, i) => disk(`/srv/${n}`, over[n] ?? 10 + i, 4096 * GB))];
+
+const server = (disks) => {
+  const guarded = disks.filter((d) => !d.file_manager);
+  const worst = guarded.reduce((a, b) => (b.used_pct > a.used_pct ? b : a), guarded[0]);
+  return host('tuf', { latest: { ...host('x').latest, sampled_at: at(), disk_used_pct: worst?.used_pct ?? null, disk_used_bytes: worst?.used_bytes ?? null, disk_total_bytes: worst?.total_bytes ?? null, disk_worst_mount: worst?.mount ?? null, disks } });
+};
+
+const $ = (app, selector) => app.document.querySelector(selector);
+const rows = (app) => [...app.document.querySelectorAll('.dk-row')];
+const shown = (app) => rows(app).filter((r) => !r.hidden);
+const names = (list) => list.map((r) => r.querySelector('b').textContent);
+const checked = (app) => rows(app).filter((r) => r.getAttribute('aria-checked') === 'true').map((r) => r.dataset.arg);
+const card = (app) => [...app.document.querySelectorAll('.cards .card')][2];
+const said = (app) => [card(app).querySelector('.val').textContent, ...[...card(app).querySelector('.hint').querySelectorAll(':scope > span')].map((s) => s.textContent)];
+const asked = (hub) => hub.calls.filter((c) => c.key.endsWith('/series'));
+const mountAsked = (hub) => new URLSearchParams(asked(hub).at(-1)?.search).get('mount');
+const row = (app, mount) => rows(app).find((r) => r.dataset.arg === mount);
+
+async function open(t, disks, { storage, metricSeries } = {}) {
+  const hub = fakeHub({ hosts: [server(disks)] });
+  hub.metricSeries = metricSeries;
+  const app = await release(t, hub, { url: 'http://hub.test/#/overview/hst_tuf', storage });
+  app.window.Date = Date;
+  await until(() => card(app)?.querySelector('.val') && asked(hub).length, 'the host');
+  return { hub, app };
+}
+const press = (app, key) => app.document.activeElement.dispatchEvent(new app.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+const report = (hub, disks) => {
+  hub.hosts = [{ ...hub.hosts[0], latest: server(disks).latest }];
+  hub.push('host.updated', { host_id: 'hst_tuf', status: 'ok', presence_state: 'online', latest: hub.hosts[0].latest });
+};
+
+for (const [name, disks] of [['one disk', [disk('/', 48, 160 * GB)]], ['one disk and the boot partitions under the limit', [disk('/', 48, 160 * GB), disk('/boot', 40, GB), disk('/boot/efi', 14, 300 * 2 ** 20)]]]) {
+  test(`FR_METRIC_08 ARY118 a server with ${name} keeps the plain card`, async (t) => {
+    const { hub, app } = await open(t, disks);
+    assert.equal($(app, '.dk, .dk-card, .dk-cards'), null);
+    assert.equal(card(app).querySelector('.val').textContent, '48%');
+    assert.equal(card(app).querySelector('.hint').textContent, '/ · 76.8 of 160 GB');
+    assert.equal(mountAsked(hub), null);
+  });
+}
+
+test('FR_METRIC_08 ARY118 a boot partition over the limit counts as another disk', async (t) => {
+  const { app } = await open(t, [disk('/', 48), disk('/boot', 96, GB)]);
+  assert.deepEqual(names(rows(app)), ['/boot', '/']);
+  assert.deepEqual(checked(app), ['/']);
+  assert.equal(card(app).querySelector('.val').textContent, '48%');
+  assert.equal(card(app).querySelector('.dk-other').textContent, '/boot96%');
+});
+
+test('FR_METRIC_08 ARY118 four disks: the card shows /, the file manager ones are named as such and never yellow', async (t) => {
+  const { hub, app } = await open(t, laptop());
+  assert.deepEqual(names(rows(app)), ['/', '/boot/efi', 'WD', 'WININSTALL']);
+  assert.deepEqual(checked(app), ['/']);
+  assert.deepEqual(said(app), ['90%', '/', '331.5 of 370 GB']);
+  assert.ok(card(app).querySelector('.val').classList.contains('warn'));
+  assert.equal(card(app).querySelector('.dk-other'), null, 'a disk that alerts nobody is not called out');
+  assert.equal(mountAsked(hub), '/');
+  assert.deepEqual(rows(app).map((r) => r.querySelector('.dk-pct').textContent), ['90%', '14%', '29%', '99%']);
+  assert.deepEqual(rows(app).map((r) => r.querySelector('.dk-size').textContent), ['331.5 of 370 GB', '42 of 300 MB', '270.3 of 932 GB', '7.9 of 8 GB']);
+  assert.deepEqual(rows(app).map((r) => !!r.querySelector('.warn')), [true, false, false, false]);
+  assert.deepEqual(rows(app).map((r) => r.querySelector('.dk-nm span')?.textContent ?? ''), ['', '', 'no alerts', 'no alerts']);
+  assert.match($(app, '.dk-help').textContent, /opened from the file manager.*\/mnt.*\/etc\/fstab/);
+});
+
+test('FR_METRIC_08 ARY118 one press on a row changes the card, the order stays, and the browser keeps the choice', async (t) => {
+  const { hub, app } = await open(t, laptop());
+  row(app, '/run/media/arya/WININSTALL').click();
+  assert.deepEqual(said(app), ['99%', 'WININSTALL', '7.9 of 8 GB', 'no alerts']);
+  assert.equal(card(app).querySelector('.val').classList.contains('warn'), false);
+  assert.deepEqual(names(rows(app)), ['/', '/boot/efi', 'WD', 'WININSTALL']);
+  assert.deepEqual(checked(app), ['/run/media/arya/WININSTALL']);
+  assert.equal(app.window.localStorage.getItem('hw-disk-hst_tuf'), '/run/media/arya/WININSTALL');
+  await until(() => mountAsked(hub) === '/run/media/arya/WININSTALL', 'the history of that disk');
+  const again = await open(t, laptop(), { storage: { 'hw-disk-hst_tuf': '/run/media/arya/WD' } });
+  assert.deepEqual(checked(again.app), ['/run/media/arya/WD']);
+  assert.equal(mountAsked(again.hub), '/run/media/arya/WD');
+});
+
+test('FR_METRIC_08 ARY118 a kept disk that is gone gives way to /, and without / to the fullest disk that alerts', async (t) => {
+  const gone = await open(t, laptop(), { storage: { 'hw-disk-hst_tuf': '/run/media/arya/USB' } });
+  assert.deepEqual(checked(gone.app), ['/']);
+  const rootless = await open(t, [disk('/data', 20), disk('/mnt/nas', 60), external('USB', 99)]);
+  assert.deepEqual(checked(rootless.app), ['/mnt/nas']);
+});
+
+test('FR_METRIC_08 ARY118 many disks are folded with the ones over the limit on top, and the chosen one stays in sight', async (t) => {
+  const { app } = await open(t, nas());
+  assert.equal(rows(app).length, 12);
+  assert.deepEqual(names(shown(app)), ['/srv/backups', '/', '/srv/documents', '/srv/downloads', '/srv/media']);
+  assert.equal(card(app).querySelector('.dk-other').textContent, '/srv/backups92%');
+  const more = () => $(app, '.dk-more');
+  assert.equal(more().textContent, 'Show 7 more');
+  assert.equal(more().getAttribute('aria-expanded'), 'false');
+  more().click();
+  assert.equal(shown(app).length, 12);
+  assert.equal(more().textContent, 'Show fewer');
+  row(app, '/srv/vm').click();
+  more().click();
+  assert.deepEqual(names(shown(app)), ['/srv/backups', '/', '/srv/documents', '/srv/downloads', '/srv/media', '/srv/vm']);
+  assert.equal(more().textContent, 'Show 6 more');
+});
+
+test('FR_METRIC_08 ARY118 several other disks over the limit are counted in the corner, and none of them is folded away', async (t) => {
+  const over = { backups: 92, documents: 85, downloads: 99, media: 88, music: 90, photos: 86 };
+  const { app } = await open(t, nas(over));
+  assert.equal(card(app).querySelector('.dk-other').textContent, '6 over 85%');
+  assert.equal(shown(app).length, 7);
+  row(app, '/srv/media').click();
+  assert.equal(card(app).querySelector('.dk-other').textContent, '5 over 85%');
+});
+
+test('FR_UI_09 ARY118 the disks are one radio group: arrows pick and move focus, and the host stays', async (t) => {
+  const { app } = await open(t, laptop());
+  assert.deepEqual(rows(app).map((r) => r.tabIndex), [0, -1, -1, -1]);
+  assert.equal($(app, '.dk [role=radiogroup]').getAttribute('aria-label'), 'Disk shown in the card');
+  row(app, '/').focus();
+  for (const [key, mount] of [['ArrowDown', '/boot/efi'], ['ArrowRight', '/run/media/arya/WD'], ['End', '/run/media/arya/WININSTALL'], ['ArrowDown', '/'], ['ArrowUp', '/run/media/arya/WININSTALL'], ['Home', '/'], ['ArrowLeft', '/run/media/arya/WININSTALL']]) {
+    press(app, key);
+    assert.deepEqual(checked(app), [mount], key);
+    assert.equal(app.document.activeElement.dataset.arg, mount, key);
+    assert.equal(app.document.activeElement.tabIndex, 0, key);
+  }
+  assert.equal(app.window.location.hash, '#/overview/hst_tuf');
+});
+
+test('FR_UI_03 ARY118 a new reading changes the card and the rows where they are', async (t) => {
+  const { hub, app } = await open(t, laptop());
+  const kept = rows(app)[0], value = card(app).querySelector('.val .dr');
+  report(hub, [disk('/', 93, 370 * GB), disk('/boot/efi', 15, 300 * 2 ** 20), external('WD', 40, 932 * GB), external('WININSTALL', 99)]);
+  await until(() => rows(app)[1].querySelector('.dk-pct').textContent === '15%', 'the new reading');
+  assert.equal(rows(app)[0], kept, 'the list was not built again');
+  assert.equal(card(app).querySelector('.val .dr'), value);
+  assert.equal(rows(app)[0].querySelector('.dk-pct').textContent, '93%');
+  assert.equal(rows(app)[2].querySelector('.dk-size').textContent, '372.8 of 932 GB');
+  assert.equal(rows(app)[2].querySelector('.bar i').style.width, '40%');
+  assert.deepEqual(said(app).slice(1), ['/', '344.1 of 370 GB']);
+});
+
+test('FR_UI_03 ARY118 the disk in the corner follows its reading', async (t) => {
+  const { hub, app } = await open(t, nas());
+  const corner = () => card(app).querySelector('.dk-other').textContent;
+  report(hub, nas({ backups: 97 }));
+  await until(() => corner() === '/srv/backups97%', 'the new reading in the corner');
+  report(hub, nas({ backups: 97, vm: 86 }));
+  await until(() => corner() === '2 over 85%', 'a second disk over');
+});
+
+test('FR_METRIC_08 ARY118 the forecast on the card does not speak for a file manager disk that is not shown', async (t) => {
+  const disks = laptop();
+  disks[3].full_in_seconds = 0;
+  disks[0].full_in_seconds = 3 * 86400;
+  const { app } = await open(t, disks);
+  assert.deepEqual(said(app), ['90%', '/', '331.5 of 370 GB', 'full in ~3 days']);
+  row(app, '/run/media/arya/WININSTALL').click();
+  assert.deepEqual(said(app), ['99%', 'WININSTALL', '7.9 of 8 GB', 'no alerts', 'almost no space left']);
+  row(app, '/boot/efi').click();
+  assert.deepEqual(said(app), ['14%', '/boot/efi', '42 of 300 MB', '/ full in ~3 days']);
+});
+
+test('FR_METRIC_06 ARY118 the card draws the history of the shown disk and says where it begins', async (t) => {
+  const from = { '/': 0, '/run/media/arya/WD': 50, '/boot/efi': 96, '/run/media/arya/WININSTALL': 1 };
+  let hub;
+  const metricSeries = (id, metric, points) => Array.from({ length: points }, (_, i) => (metric === 'disk_used_pct' && i < from[mountAsked(hub)] ? null : 40));
+  const opened = await open(t, laptop(), { metricSeries });
+  hub = opened.hub;
+  const { app } = opened;
+  const since = () => card(app).querySelector('.dk-since').textContent;
+  await until(() => card(app).querySelector('[data-m="spark-Disk-/-line"]')?.getAttribute('d'), 'the line');
+  assert.equal(since(), '');
+  row(app, '/run/media/arya/WD').click();
+  await until(() => /^History since \d\d:\d\d$/.test(since()), 'where the history begins');
+  row(app, '/boot/efi').click();
+  await until(() => since() === 'No history yet', 'an empty history');
+  assert.equal(card(app).querySelector('[data-m="spark-Disk-/boot/efi-line"]').getAttribute('d'), '');
+  row(app, '/run/media/arya/WININSTALL').click();
+  await until(() => mountAsked(hub) === '/run/media/arya/WININSTALL' && card(app).querySelector('[data-m$="WININSTALL-line"]').getAttribute('d'), 'a line');
+  assert.equal(since(), '', 'one missing bucket is not worth a word');
+  row(app, '/').click();
+  assert.ok(card(app).querySelector('[data-m="spark-Disk-/-line"]').getAttribute('d'), 'a history read before is shown at once');
+});
+
+test('FR_ALERT_15 ARY118 the rule preview names no file manager disk', async (t) => {
+  const { hub, app } = await open(t, [disk('/', 95), external('WD', 99), disk('/data', 10)]);
+  hub.routes['POST /api/v1/alert-rules/preview'] = () => new Response(JSON.stringify({ firing_now: [{ host: { id: 'hst_tuf', name: 'tuf' }, value: 95 }], no_hosts_in_scope: false }), { headers: { 'Content-Type': 'application/json' } });
+  const hint = () => app.run(`(box => (setHTML(box, fireHTML('disk', {type: 'all', id: null}, 90, 'Fires right now on').text), box.textContent))(document.createElement('div'))`);
+  await until(() => hint().startsWith('Fires right now on'), 'the preview');
+  assert.equal(hint(), 'Fires right now on tuf (95 %).');
+});
+
+test('FR_INC_02 ARY118 an incident closed for a file manager disk says why', async (t) => {
+  const { app } = await open(t, laptop());
+  const why = 'hostwatch does not alert about disks opened from the file manager.';
+  assert.equal(app.run(`closedText({resolve_reason: 'out_of_scope', lede: '${why}', rule: {kind: 'metric_threshold'}})`), `Closed because ${why}`);
+  assert.equal(app.run(`closedText({resolve_reason: 'out_of_scope', lede: '/ on tuf is above 90% used.', rule: {kind: 'metric_threshold'}})`), 'Closed because the alert rule no longer covers it.');
+  assert.equal(app.run(`saysItself({status: 'resolved', lede: '${why}'})`), true);
+});
