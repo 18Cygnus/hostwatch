@@ -21,9 +21,9 @@ function shownDisk(h){
 }
 const LAST_DISK = new Map();
 function diskMount(h){
-  const mount = shownDisk(h)?.mount;
+  const mount = shownDisk(h)?.mount ?? null;
   if (!h.noData) LAST_DISK.set(h.id, mount);
-  return mount ?? (h.noData ? LAST_DISK.get(h.id) ?? pickedDisk(h.id) : null);
+  return mount ?? (!h.noData ? null : LAST_DISK.has(h.id) ? LAST_DISK.get(h.id) : pickedDisk(h.id));
 }
 let hostHistory = h => {
   const s = loaded(h)?.series; if (!s || s.range !== S.range && STORE.state.screen.error) return null;
@@ -78,7 +78,7 @@ document.addEventListener('pointermove', e => { mouseAt = e.pointerType === 'tou
 document.documentElement.addEventListener('pointerleave', () => { mouseAt = null; settleDisks(); });
 document.addEventListener('focusout', () => { if (DISKS.waits) setTimeout(settleDisks); });
 function disksPanel(h, shown){
-  const order = diskOrder(h), open = S.disksOpen === h.id, folded = order.filter((d, i) => i >= DISKS.fold && d !== shown);
+  const order = diskOrder(h), open = S.disksOpen === h.id, folded = order.filter((d, i) => i >= DISKS.fold && !d.over && d !== shown);
   return html`<div class="card panel dk"><div class="hc-head"><h3 aria-level="2">Disks</h3><span class="dk-say">Pick the one the card shows</span></div>
     <div class="dk-list" role="radiogroup" aria-label="Disk shown in the card">${order.map(d => html`<button class="dk-row btn" role="radio" aria-checked="${d === shown}" tabindex="${d === shown ? 0 : -1}" data-act="pickdisk" data-arg="${d.mount}" title="${d.mount}" ${!open && folded.includes(d) ? html`hidden` : ''}>${I.check}<span class="dk-nm"><b>${d.name}</b>${d.quiet ? html`<span>no alerts</span>` : ''}</span><span class="bar"><i class="${d.over ? 'warn' : ''}" data-live="dk-bar-${d.mount}" style="width:${d.pct}%"></i></span><span class="mono dk-pct ${d.over ? 'warn' : ''}" data-live="dk-pct-${d.mount}">${d.pct}%</span><span class="dk-size" data-live="dk-size-${d.mount}">${d.size}</span></button>`)}</div>
     ${folded.length ? html`<button class="dk-more btn" data-act="diskfold" aria-expanded="${open}">${open ? 'Show fewer' : `Show ${folded.length} more`}</button>` : ''}

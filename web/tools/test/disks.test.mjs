@@ -86,6 +86,28 @@ test('FR_METRIC_06 ARY118 a server that stops reporting keeps the history of the
   assert.deepEqual(asked(hub).slice(before).map((c) => new URLSearchParams(c.search).get('mount')).filter((m) => m !== '/'), []);
 });
 
+test('FR_METRIC_06 ARY118 a silent server with one disk left does not draw the disk that was picked and unplugged', async (t) => {
+  const { hub, app } = await open(t, laptop());
+  row(app, '/run/media/arya/WD').click();
+  report(hub, laptop().slice(0, 2));
+  await until(() => !rows(app).length && mountAsked(hub) === null, 'one disk is left');
+  const before = asked(hub).length;
+  hub.hosts = [{ ...hub.hosts[0], status: 'crit', status_reason: 'No heartbeat since 14:00', presence: { ...hub.hosts[0].presence, state: 'offline' } }];
+  hub.push('host.updated', { host_id: 'hst_tuf', status: 'crit', edited: true, presence_state: 'offline', latest: hub.hosts[0].latest });
+  await until(() => card(app).querySelector('.val').textContent === '—', 'the silent server');
+  await new Promise((done) => { setTimeout(done, 2500); });
+  assert.deepEqual(asked(hub).slice(before).map((c) => new URLSearchParams(c.search).get('mount')).filter((m) => m), []);
+});
+
+test('FR_UI_09 ARY118 the focus of an unplugged disk goes to the disk the card shows', async (t) => {
+  const { hub, app } = await open(t, [disk('/', 48), disk('/data', 91), external('WD', 40)]);
+  row(app, '/run/media/arya/WD').click();
+  row(app, '/run/media/arya/WD').focus();
+  report(hub, [disk('/', 48), disk('/data', 91)]);
+  await until(() => rows(app).length === 2, 'the disk is gone');
+  assert.deepEqual([app.document.activeElement.dataset.arg], checked(app));
+});
+
 test('FR_UI_09 ARY118 the keyboard stays in the list when the focused disk is unplugged', async (t) => {
   const { hub, app } = await open(t, laptop(), { others: [host('web-1')] });
   row(app, '/').focus();
@@ -235,6 +257,17 @@ for (const [name, enter, leave] of [
     assert.equal($(app, '.dk-more').textContent, 'Show 2 more');
   });
 }
+
+test('FR_METRIC_08 ARY118 a folded disk that crosses the limit is in sight at once, also while the focus stays on the row that was pressed', async (t) => {
+  const { hub, app } = await open(t, nas());
+  row(app, '/srv/backups').click();
+  row(app, '/srv/backups').focus();
+  assert.ok(row(app, '/srv/music').hidden);
+  report(hub, nas({ backups: 92, music: 93 }));
+  await until(() => pctOf(app, '/srv/music') === '93%' && !row(app, '/srv/music').hidden, 'the full disk in sight');
+  assert.deepEqual(names(shown(app)).slice(0, 5), ['/srv/backups', '/srv/vm', '/', '/srv/timemachine', '/srv/surveillance'], 'the rows above stay where they are');
+  assert.equal($(app, '.dk-more').textContent, 'Show 6 more');
+});
 
 test('FR_METRIC_08 ARY118 several other disks over the limit are counted in the corner, and none of them is folded away', async (t) => {
   const over = { backups: 92, documents: 85, downloads: 99, media: 88, music: 90, photos: 86 };
