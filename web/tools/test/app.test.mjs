@@ -115,6 +115,36 @@ test('FR_SETUP_03 a hub without a user opens the wizard and shows nothing else',
   assert.equal(app.document.getElementById('sb-time').textContent, '--:--:--');
 });
 
+test('FR_UI_04 ARY119 a first answer of 502 has no clock and speaks of no snapshot', async (t) => {
+  const hub = fakeHub();
+  hub.routes['GET /api/v1/me'] = () => new Response('bad gateway', { status: 502 });
+  const app = await release(t, hub);
+  const banner = app.document.getElementById('dstate');
+  await until(() => /Connection lost/.test(banner.textContent) && !banner.hidden, 'the offline bar');
+  assert.match(banner.textContent, /Nothing has been loaded yet\./);
+  assert.doesNotMatch(banner.textContent, /snapshot/i);
+  assert.equal(app.document.getElementById('dstate-say').textContent, 'Connection lost. Nothing has been loaded yet.');
+  assert.equal(app.document.getElementById('sb-time').textContent, '--:--:--');
+  assert.equal(app.document.getElementById('sb-live').dataset.tipSub, 'Nothing has been loaded yet');
+  assert.equal(app.document.querySelector('.scope-i .n').textContent, '', 'no count of servers that were never read');
+});
+
+test('FR_UI_09 ARY119 the clock waits for the time zone of the hub', async (t) => {
+  const hub = fakeHub({ settings: { timezone: 'Asia/Jakarta' } });
+  let answer;
+  hub.routes['GET /api/v1/hub/settings'] = () => new Promise((resolve) => { answer = () => resolve(new Response(JSON.stringify(hub.settings))); });
+  const app = await release(t, hub);
+  await until(() => answer && hub.streams.length, 'the settings asked for and the stream open');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const time = app.document.getElementById('sb-time'), live = app.document.getElementById('sb-live');
+  assert.equal(time.textContent, '--:--:--');
+  assert.equal(live.dataset.tipSub, 'Nothing has been loaded yet');
+  delete hub.routes['GET /api/v1/hub/settings'];
+  answer();
+  await until(() => /^\d\d:\d\d:\d\d$/.test(time.textContent), 'the time');
+  assert.match(live.dataset.tipSub, /^Last update \d\d:\d\d:\d\d WIB$/);
+});
+
 test('FR_UI_04 a failed load shows one message with the request id and recovers', async (t) => {
   const hub = fakeHub();
   hub.routes['GET /api/v1/hosts'] = () => problem(500, 'internal');
