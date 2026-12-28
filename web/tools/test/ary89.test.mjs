@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { boot, release, until } from './harness.mjs';
-import { at, channel, check, fakeHub, host, problem, result } from './fakehub.mjs';
+import { at, channel, check, fakeHub, host, problem, result, rule } from './fakehub.mjs';
 import { incident, withIncidents } from './fakeincidents.mjs';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -340,12 +340,12 @@ test('FR_UI_01 Z3 a view shown before has its last data at once and reads it aga
 test('FR_UI_01 Z3 a view keeps the current lists and brings back only what belongs to its subject', async (t) => {
   const a = await screens(t);
   const more = { keep: 'alerts', own: ['history'] };
-  a.answers.set('a', { rules: 1, history: 'A' }).set('b', { rules: 2, history: 'B' });
+  a.answers.set('a', { rules: 1, history: { id: 'A' } }).set('b', { rules: 2, history: { id: 'B' } });
   await a.show('a', more);
   await a.show('b', more);
   a.answers.set('a', new Promise(() => {}));
   a.store.show(a.view('a', more));
-  assert.deepEqual(a.data(), { rules: 2, history: 'A' });
+  assert.deepEqual(a.data(), { rules: 2, history: { id: 'A' } });
   await new Promise((resolve) => setTimeout(resolve, 250));
   assert.deepEqual(a.seen.due.at(-1), ['history']);
 });
@@ -442,9 +442,9 @@ test('FR_INC_07 Z3 a tab seen before an action does not bring the old list back'
   a.tab('open');
   await a.shows('open one');
   await until(() => a.$('.actbar [data-arg=ack]:not([aria-disabled])'), 'the button');
+  a.hang();
   a.$('.actbar [data-arg=ack]').click();
   await until(() => a.$('.ilist .tabs [data-arg=ack] .c')?.textContent === '1', 'the count');
-  a.hang();
   a.tab('open');
   await flush();
   a.tab('ack');
@@ -595,6 +595,144 @@ test('FR_INC_07 C3 opening a row again does not bring back the list kept with it
   await flush();
   assert.deepEqual(a.titles(), ['three done', 'two done', 'one done']);
   assert.equal(a.$('.story h1').textContent, 'two done');
+});
+
+test('FR_INC_07 ARY105 a tab seen before comes back with the newest list and story that were on screen', async (t) => {
+  const a = await inbox(t, two());
+  a.tab('ack');
+  await a.shows('first ack');
+  a.hub.details.inc_a.checked_steps = [0];
+  a.hub.incidentChanged(a.hub.incidents[1]);
+  a.hub.move(a.hub.incidents[2], 'resolved', ada);
+  const seen = () => [a.titles().join(), a.$('.story .step-tick').getAttribute('aria-checked')];
+  await until(() => seen().join() === 'first ack,true', 'the fresh list and story');
+  a.tab('open');
+  await a.shows('open one');
+  a.hang();
+  a.tab('ack');
+  await flush();
+  assert.deepEqual(seen(), ['first ack', 'true']);
+});
+
+test('FR_INC_07 ARY105 a read given up for another row does not show its list and then take it back', async (t) => {
+  const a = await inbox(t, two());
+  a.tab('ack');
+  await a.shows('first ack');
+  await sleep(200);
+  a.tab('open');
+  await a.shows('open one');
+  a.hub.move(a.hub.incidents[2], 'resolved', ada);
+  await sleep(400);
+  const held = (init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
+  for (const id of ['inc_a', 'inc_b']) a.hub.routes[`GET /api/v1/incidents/${id}`] = held;
+  a.tab('ack');
+  await sleep(300);
+  a.$('.inbox [data-arg=inc_b]').click();
+  await sleep(300);
+  const shown = a.titles();
+  a.app.run('paintStore(); render()');
+  assert.deepEqual(a.titles(), shown);
+});
+
+const never = () => new Promise(() => {});
+
+test('FR_INC_07 ARY105 a story that cannot be read does not hold back the newest list', async (t) => {
+  const a = await inbox(t, two());
+  a.tab('ack');
+  await a.shows('first ack');
+  await sleep(200);
+  a.tab('open');
+  await a.shows('open one');
+  a.hub.move(a.hub.incidents[2], 'resolved', ada);
+  await sleep(400);
+  a.hub.routes['GET /api/v1/incidents/inc_a'] = () => new Response('<html>504</html>', { status: 504 });
+  a.tab('ack');
+  await until(() => /Not up to date.*HTTP 504/.test(a.app.view()), 'the refusal', 4000);
+  assert.deepEqual([a.titles(), a.$('.story h1').textContent], [['first ack'], 'first ack']);
+  a.tab('open');
+  await a.shows('open one');
+  a.hang();
+  a.tab('ack');
+  await flush();
+  assert.deepEqual(a.titles(), ['first ack']);
+});
+
+test('FR_INC_07 ARY105 a story on screen stays when a write forgot what was kept and it cannot be read again', async (t) => {
+  const a = await inbox(t, two());
+  a.tab('ack');
+  await a.shows('first ack');
+  await a.app.go('#/overview');
+  await a.app.run("STORE.request('POST', '/silences', {host_id: 'hst_web-1', duration: '1h'})");
+  await sleep(300);
+  a.hub.routes['GET /api/v1/incidents/inc_a'] = () => new Response('<html>504</html>', { status: 504 });
+  await a.app.go('#/incidents');
+  await until(() => /Not up to date.*HTTP 504/.test(a.app.view()), 'the refusal', 4000);
+  assert.deepEqual([a.titles(), a.$('.story h1')?.textContent], [['first ack', 'second ack'], 'first ack']);
+});
+
+test('FR_UI_01 ARY105 a link to another check shows the newest list of checks that was on screen', async (t) => {
+  const { app, hub } = await open(t, {}, { prepare: (made) => { made.checks = [check('one'), check('two')]; } });
+  const named = () => ['one', 'two', 'three'].filter((name) => app.$(`#view [data-arg=chk_${name}]`));
+  await app.go('#/uptime/chk_one');
+  await until(() => app.run("HUB_UPTIME?.detail?.id === 'chk_one'"), 'the first check');
+  await app.go('#/uptime/chk_two');
+  await until(() => app.run("HUB_UPTIME.detail?.id === 'chk_two'"), 'the second check');
+  hub.checks.push(check('three'));
+  hub.push('check.updated', { check_id: 'chk_two', status: 'ok', last_result: hub.checks[1].last_result });
+  await until(() => named().includes('three'), 'the third check', 4000);
+  await app.go('#/overview');
+  hub.routes['GET /api/v1/checks'] = never;
+  await app.go('#/uptime/chk_one');
+  await flush();
+  assert.deepEqual([named(), app.run('HUB_UPTIME.detail.id')], [['one', 'two', 'three'], 'chk_one']);
+});
+
+test('FR_UI_01 ARY105 a link to another rule shows the newest list of rules that was on screen', async (t) => {
+  const { app, hub } = await open(t, {}, { prepare: (made) => { made.rules = [rule('one'), rule('two')]; } });
+  await app.go('#/alerts/rul_one');
+  await until(() => app.run("HUB_ALERTS?.history?.id === 'rul_one'"), 'the first rule');
+  await app.go('#/alerts/rul_two');
+  await until(() => app.run("HUB_ALERTS.history?.id === 'rul_two'"), 'the second rule');
+  hub.rules.push(rule('three'));
+  hub.push('rule.state_changed', { rule_id: 'rul_two', state: 'ok' });
+  const named = () => ['one', 'two', 'three'].filter((name) => app.$(`#view [data-arg=rul_${name}]`));
+  await until(() => named().includes('three'), 'the third rule', 4000);
+  await app.go('#/overview');
+  hub.routes['GET /api/v1/alert-rules'] = never;
+  await app.go('#/alerts/rul_one');
+  await flush();
+  assert.deepEqual([named(), app.run('HUB_ALERTS.history.id')], [['one', 'two', 'three'], 'rul_one']);
+});
+
+test('FR_UI_01 ARY105 a range of a server picked again keeps its chart and shows the newest checks that were on screen', async (t) => {
+  const mine = { host: { id: 'hst_web-1', name: 'web-1' } };
+  const { app, hub } = await open(t, {}, { prepare: (made) => { made.checks = [check('one', mine)]; } });
+  const range = (name) => app.$(`[data-act=range][data-arg="${name}"]`).click();
+  const drawn = (name) => until(() => app.run(`STORE.state.screen.data?.series.range === '${name}'`), name);
+  await app.go('#/overview/hst_web-1');
+  await until(() => app.$('.hc-row'), 'the check of the server');
+  range('7d');
+  await drawn('7d');
+  hub.checks.push(check('two', mine));
+  hub.push('check.updated', { check_id: 'chk_one', status: 'ok', last_result: hub.checks[0].last_result });
+  await until(() => app.$('.hc-row[data-arg=chk_two]'), 'the second check', 4000);
+  hub.routes['GET /api/v1/checks'] = never;
+  range('24h');
+  await flush();
+  assert.deepEqual([!!app.$('.hc-row[data-arg=chk_two]'), app.run('STORE.state.screen.data.series.range')], [true, '24h']);
+});
+
+test('FR_METRIC_06 ARY105 a range picked while only the checks are due reads its own chart', async (t) => {
+  const mine = { host: { id: 'hst_web-1', name: 'web-1' } };
+  const { app, hub } = await open(t, {}, { prepare: (made) => { made.checks = [check('one', mine)]; } });
+  await app.go('#/overview/hst_web-1');
+  await until(() => app.$('.hc-row'), 'the check of the server');
+  hub.routes['GET /api/v1/checks'] = () => new Response('<html>504</html>', { status: 504 });
+  hub.push('check.updated', { check_id: 'chk_one', status: 'ok', last_result: hub.checks[0].last_result });
+  await until(() => app.run('!!STORE.state.screen.error'), 'the refusal', 4000);
+  delete hub.routes['GET /api/v1/checks'];
+  app.$('[data-act=range][data-arg="7d"]').click();
+  await until(() => app.run("STORE.state.screen.key.includes('/7d/') && !STORE.state.screen.error && STORE.state.screen.data.series.range === '7d'"), 'the chart of 7 days', 3000);
 });
 
 test('FR_UI_03 C6 only the last twenty views are kept', async (t) => {

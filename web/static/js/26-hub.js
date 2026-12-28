@@ -25,10 +25,10 @@ function pageData(){
     stale: (name, body) => name === 'check.updated' ? (HUB_CHECKS.some(c => c.id === body.check_id && c.host?.id === id) || unmet(body)) && ['checks']
       : name === 'host.updated' && body.host_id === id && body.status !== STORE.state.hosts.get(id)?.status,
     load: async (get, had, due) => {
-      const now = Date.now() + STORE.state.offset, today = new Date(now - wallTime(now, STORE.state.settings?.timezone ?? 'UTC') % DAY).toISOString();
-      const kept = due.size === 1 && due.has('checks') && had?.mount === mount ? had : null;
+      const key = `${range}/${mount}`, now = Date.now() + STORE.state.offset, today = new Date(now - wallTime(now, STORE.state.settings?.timezone ?? 'UTC') % DAY).toISOString();
+      const kept = due.size === 1 && due.has('checks') && had?.series.key === key ? had : null;
       const [series, events, checks] = await Promise.all([kept?.series ?? get(`/hosts/${id}/series?metric=${HOST_METRICS}&range=${range}${mount ? `&mount=${encodeURIComponent(mount)}` : ''}`), kept?.events ?? get(`/events?host_id=${id}&since=${today}&limit=50`).then(page => page.items), get(`/checks?host_id=${id}&limit=200`).then(page => page.items)]);
-      return {series, events, checks, mount};
+      return {series: {...series, key, mount}, events, checks};
     }};
 }
 const alertsShown = () => S.route === 'alerts' ? JSON.stringify([STORE.state.screen?.data, STORE.state.screen?.error?.message]) : '';
