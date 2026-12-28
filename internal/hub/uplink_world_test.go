@@ -497,11 +497,17 @@ func TestFR_HUB_05_ARY110_RandomHomes(t *testing.T) {
 		runs, _ = strconv.Atoi(s)
 		longest = 24 * time.Hour
 	}
+	// These once found a mistake that the first 200 do not. They lose that when newWorld draws in another order.
+	seeds := []uint64{1527, 2019, 3396, 31209, 61120, 63505, 63775, 72134}
+	if longest > time.Hour || raceEnabled {
+		seeds = nil
+	}
 	for seed := first; runs > 0; seed++ {
-		if newWorld(seed).end > longest {
-			continue
+		if newWorld(seed).end <= longest {
+			seeds, runs = append(seeds, seed), runs-1
 		}
-		runs--
+	}
+	for _, seed := range seeds {
 		t.Run(strconv.FormatUint(seed, 10), func(t *testing.T) {
 			t.Parallel()
 			w := newWorld(seed)
