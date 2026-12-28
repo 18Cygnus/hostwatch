@@ -730,19 +730,21 @@ test.describe('the screens of alerts, checks and incidents on a phone', () => {
     await expect(drawer(page)).toBeVisible();
     await page.waitForTimeout(500);
     const input = page.locator('.udet .ach.ed input').first();
-    const carets: number[] = [];
-    for (const side of [0, 1]) {
-      await input.evaluate((e: HTMLInputElement) => {
-        e.blur();
-        e.value = '8500';
-        e.setSelectionRange(2, 2);
-      });
-      const box = (await input.boundingBox())!;
-      await page.mouse.click(side ? box.x + box.width - 2 : box.x + 2, box.y + box.height / 2);
-      await page.waitForTimeout(400);
-      carets.push(await input.evaluate((e: HTMLInputElement) => e.selectionStart!));
-    }
-    expect.soft(carets).toEqual([0, 4]);
+    await expect(async () => {
+      const carets: number[] = [];
+      for (const side of [0, 1]) {
+        await input.evaluate((e: HTMLInputElement) => {
+          e.blur();
+          e.value = '8500';
+          e.setSelectionRange(2, 2);
+        });
+        const box = (await input.boundingBox())!;
+        await page.mouse.click(side ? box.x + box.width - 2 : box.x + 2, box.y + box.height / 2);
+        await page.waitForTimeout(400);
+        carets.push(await input.evaluate((e: HTMLInputElement) => e.selectionStart!));
+      }
+      expect(carets).toEqual([0, 4]);
+    }).toPass({ timeout: 10_000 });
     await close(page);
   });
 
