@@ -53,6 +53,8 @@ var publicNames6 = map[string]string{"app8.example.net": "2a01:4f8:1:30::1"}
 var ownName = map[string]string{"198.51.100.21": "beat.example.com", "198.51.100.20": "ntfy.example.com", "198.51.100.22": "push.example.org",
 	"198.51.100.10": "site0.example.net", "198.51.100.11": "site1.example.net", "198.51.100.12": "site2.example.net"}
 
+const tailscaleAtHome = "100.64.0.8"
+
 type network struct {
 	mu                   sync.Mutex
 	down, noDNS, noRoute bool
@@ -96,7 +98,7 @@ func (n *network) resolve(host string) (netip.Addr, error) {
 func (n *network) answers(host string, ip netip.Addr) (ok bool, rejected bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	lan := !netguard.Beyond(ip)
+	lan := !netguard.Beyond(ip) || ip.String() == tailscaleAtHome
 	switch {
 	case n.dead[host] || n.dead[ip.String()] || n.dead[ownName[ip.String()]]:
 		return false, false
@@ -466,6 +468,11 @@ func (h *house) halt() {
 	h.work.Wait()
 }
 
+func (h *house) close() {
+	h.halt()
+	time.Sleep(5 * time.Second)
+}
+
 func (h *house) run(d time.Duration) {
 	time.Sleep(d)
 	synctest.Wait()
@@ -483,7 +490,7 @@ func settledHouse(t *testing.T, c cfg, story func(h *house)) {
 	withoutRace(t)
 	synctest.Test(t, func(t *testing.T) {
 		h := newHouse(t, c)
-		defer h.halt()
+		defer h.close()
 		h.run(10 * time.Minute)
 		story(h)
 	})
@@ -829,7 +836,7 @@ func TestFR_CHECK_06_ARY110_C15_AProbeThatStartedDuringTheOutageDoesNotFireAOneF
 	c.checks = []string{"http://198.51.100.40/", "198.51.100.41:80"}
 	synctest.Test(t, func(t *testing.T) {
 		h := newHouse(t, c)
-		defer h.halt()
+		defer h.close()
 		h.config(`UPDATE alert_rules SET params_json = '{"fail_count":1,"recover_count":2}' WHERE kind = 'check_failing'`)
 		h.run(10 * time.Minute)
 		h.net.state(func(n *network) { n.down = true })

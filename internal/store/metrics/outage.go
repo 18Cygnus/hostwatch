@@ -18,6 +18,7 @@ const (
 type Outage struct {
 	Since   int64 `json:"since"`
 	Cut     int64 `json:"cut"`
+	From    int64 `json:"from"`
 	Back    int64 `json:"back"`
 	Seconds int64 `json:"seconds"`
 	Told    int64 `json:"told"`
