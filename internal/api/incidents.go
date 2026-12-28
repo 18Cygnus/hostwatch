@@ -264,6 +264,9 @@ func (v incidents) reopen(w http.ResponseWriter, r *http.Request) error {
 		if err := storeconfig.AddIncidentEvent(ctx, tx, i.ID, byActor(r, "reopened", "Reopened", note, now)); err != nil {
 			return err
 		}
+		if err := alert.Hold(ctx, tx, now, i.ID); err != nil {
+			return err
+		}
 		return audited(tx, r, now, "incident.reopen", "incident", i.ID, nil)
 	})
 	if err != nil {

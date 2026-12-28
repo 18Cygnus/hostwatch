@@ -153,6 +153,25 @@ func TestFR_ALERT_08_ASilenceIsEndedOnceAndUnmuteEndsOnlyThoseOfTheRuleAlone(t *
 	}
 }
 
+func TestFR_ALERT_08_FR_INC_02_AnIncidentReopenedUnderAMuteIsHeldAtOnce(t *testing.T) {
+	w, _, incident := newWatched(t, ruleDisk).diskHost(t)
+	mute := w.muteIncident(t, incident, `{"preset":"4h"}`, 201)
+	w.done(t, incident, "resolve", 200, "")
+	if held := w.held(t); held[0] != "-" {
+		t.Error("resolved and held", held)
+	}
+	w.done(t, incident, "reopen", 200, "")
+	if held := w.held(t); held[0] == "-" {
+		t.Error("the mute can end before the dispatcher looks, and nobody is told that it is still firing")
+	}
+	w.done(t, incident, "resolve", 200, "")
+	w.send(t, "DELETE", silencesPath+"/{silence_id}", silencesPath+"/"+mute.ID, "", 204)
+	w.done(t, incident, "reopen", 200, "")
+	if held := w.held(t); held[0] != "-" {
+		t.Error("held with no mute", held)
+	}
+}
+
 func TestFR_ALERT_08_ASilenceThatCannotBeMeantIsRefused(t *testing.T) {
 	w, _, incident := newWatched(t, ruleDisk).diskHost(t)
 	gone := "01JFSEED000000000000000099"

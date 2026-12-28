@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **The timeline of a muted alert says it once.** Acknowledging a muted alert, or its recovery, no longer adds a second **Notifications muted**, and an acknowledged alert no longer gets **Mute ended** when nothing was sent.
+- **An alert reopened while it is muted is still sent when the mute ends.** If you unmuted it, or the mute ran out, within 15 seconds after **Reopen**, no **Still firing** message was sent.
 - **Many alert rules cost much less CPU.** With 200 rules on 30 servers the hub judged every report by walking all rules and all servers again for each rule; it now does that once, keeps the rules until something in its database changes, and finds open alerts by key. Which alerts fire and what they say did not change.
 - **64 uptime checks run at once** instead of 16, so dead targets delay the other checks only from about 128 dead ones with the default settings. A `check_concurrency` you set yourself stays.
 - **Logs says that it comes later.** **Logs** is in the sidebar, the **More** sheet and the command palette again, marked **Soon**, and its page says that logs come in a later version. The same mark is on **Top processes** of a server.
