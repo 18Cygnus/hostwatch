@@ -102,3 +102,20 @@ func TestFR_METRIC_08_ARY118_HostsSayWhichDisksComeFromTheFileManager(t *testing
 		t.Fatal(body)
 	}
 }
+
+func TestFR_METRIC_06_ARY118_TheSeriesOfOneMountHasTheAverageAndTheHighestOfEachBucket(t *testing.T) {
+	c := newCharts(t, 10*24*time.Hour)
+	host := c.host(1)
+	start := c.now() - c.now()%7200 - 7200
+	for i, used := range []int64{20, 60, 40} {
+		c.disks(host, start+int64(i)*60, map[string]int64{"/data": used})
+	}
+	c.seen(host, start)
+	for _, span := range []string{"24h", "7d"} {
+		s := c.series(host, "disk_used_pct&mount=%2Fdata", span).Series[0]
+		i := slices.IndexFunc(s.Avg, func(v *float64) bool { return v != nil })
+		if i < 0 || *s.Avg[i] != 40 || *s.Max[i] != 60 {
+			t.Error(span, i, s.Avg, s.Max)
+		}
+	}
+}

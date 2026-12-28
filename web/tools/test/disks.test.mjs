@@ -258,6 +258,17 @@ for (const [name, enter, leave] of [
   });
 }
 
+test('FR_METRIC_08 ARY118 the choice and the open list belong to one server', async (t) => {
+  const { app } = await open(t, nas(), { others: [{ ...server(nas()), id: 'hst_other', name: 'other' }] });
+  $(app, '.dk-more').click();
+  row(app, '/srv/music').click();
+  await app.go('#/overview/hst_other');
+  assert.deepEqual(checked(app), ['/']);
+  assert.equal($(app, '.dk-more').textContent, 'Show 7 more');
+  await app.go('#/overview/hst_tuf');
+  assert.deepEqual(checked(app), ['/srv/music']);
+});
+
 test('FR_METRIC_08 ARY118 a folded disk that crosses the limit is in sight at once, also while the focus stays on the row that was pressed', async (t) => {
   const { hub, app } = await open(t, nas());
   row(app, '/srv/backups').click();
