@@ -311,7 +311,7 @@ func TestNFR_12_R0_04_OnlyAWellFormedTagOnMainIsReleased(t *testing.T) {
 	git("update-ref", "refs/remotes/origin/main", "HEAD")
 
 	accepted("1.2.3")
-	for _, version := range []string{"1.2.3", "0.1.0-alpha.1", "0.1.0-alpha.10", "10.20.30"} {
+	for _, version := range []string{"1.2.3", "0.1.0-alpha.1", "0.1.0-alpha.10", "0.1.0-rc.1", "0.1.0-rc.10", "10.20.30"} {
 		changelog(version, "0.0.1")
 		accepted(version, "v"+version)
 		refused(version)
@@ -320,7 +320,7 @@ func TestNFR_12_R0_04_OnlyAWellFormedTagOnMainIsReleased(t *testing.T) {
 		refused("x\nv" + version)
 		refused("v" + version + " ")
 	}
-	for _, tag := range []string{"v1.2", "v1.2.3.4", "v01.2.3", "v0.1.0-beta.1", "v0.1.0-alpha", "v0.1.0-alpha.0", "v1.2.3-rc.1", "vdev", "v1x2x3", "xv1.2.3", "v1.2.3+build"} {
+	for _, tag := range []string{"v1.2", "v1.2.3.4", "v01.2.3", "v0.1.0-beta.1", "v0.1.0-alpha", "v0.1.0-alpha.0", "v1.2.3-rc", "v1.2.3-rc.0", "v1.2.3-rc1", "v1.2.3-rc.01", "v1.2.3-alpha.1-rc.1", "vdev", "v1x2x3", "xv1.2.3", "v1.2.3+build"} {
 		changelog(strings.TrimPrefix(tag, "v"))
 		refused(tag)
 	}

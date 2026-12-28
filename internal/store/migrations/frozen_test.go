@@ -18,6 +18,7 @@ func TestFR_BACKUP_07_ReleasedMigrationsAreFrozen(t *testing.T) {
 		"metrics/0001_init.sql":           "dc9d28ea2e1d1921b7590f7ed56660377a1ea6e40d399756903e0fee98540cb0",
 		"metrics/0002_cert_not_after.sql": "cba25a5139dfd9e2e084cb25f7b1a03708f335c4d20c3f9b418c21251d97cb8a",
 		"metrics/0003_disk_free.sql":      "ca0786da9f7eddf06466af507d460a38c3f65ee22ae7f601ada5349d65b20e0c",
+		"metrics/0004_hub_internet.sql":   "38ac7c2eadf1be08135a807f6e58daeb5a88d0bef317d0ec955269cff70978fc",
 	} {
 		body, err := fs.ReadFile(migrations.FS, file)
 		if err != nil {

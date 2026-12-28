@@ -92,6 +92,10 @@ func TestNFR_12_R0_03_PublishCopiesTheImageArchivesThenMakesTheRelease(t *testin
 	if !strings.Contains(out, "The notes.") || strings.Contains(out, "Older.") {
 		t.Errorf("release notes: %q", out)
 	}
+	calls, out, err = publishing{version: "0.1.0-rc.1"}.run(t)
+	if err != nil || len(starting(calls, "gh release create v0.1.0-rc.1 --verify-tag --title v0.1.0-rc.1 ")) != 1 || !strings.Contains(strings.Join(calls, "\n"), " --prerelease ") {
+		t.Errorf("a release candidate is a prerelease: %v %q %s", err, calls, out)
+	}
 	calls, out, err = publishing{version: "1.0.0"}.run(t)
 	if err != nil || strings.Contains(strings.Join(calls, "\n"), "--prerelease") {
 		t.Errorf("a final release is not a prerelease: %v %q %s", err, calls, out)

@@ -1,7 +1,7 @@
 name: hostwatch
 services:
   hub:
-    image: ghcr.io/18cygnus/hostwatch:0.1.0-alpha.3
+    image: ghcr.io/18cygnus/hostwatch:0.1.0-rc.1
     command: ["hub"]
     restart: unless-stopped
     user: "65532:65532"
