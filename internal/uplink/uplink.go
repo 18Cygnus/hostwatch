@@ -777,9 +777,6 @@ func (u *Uplink) restore(byName bool) {
 	quiet := slices.Collect(maps.Keys(u.silent))
 	clear(u.silent)
 	clear(u.doubted)
-	for _, address := range quiet {
-		u.doubted[address] = u.backAt
-	}
 	clear(u.fell)
 	u.gaps = append(slices.DeleteFunc(u.gaps, func(g gap) bool { return u.backAt-g.to > remembered }), gap{u.cutAt, u.backAt})
 	lasted, back := max(0, u.backAt-u.cutAt+u.lead).Truncate(time.Second), u.Clock.Now()

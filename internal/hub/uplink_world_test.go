@@ -557,7 +557,7 @@ func TestFR_HUB_05_ARY110_RandomHomes(t *testing.T) {
 		runs, _ = strconv.Atoi(s)
 		longest = 24 * time.Hour
 	}
-	seeds := []uint64{110113, 111123, 120256, 130239, 21567, 1527, 2019, 3396, 31209, 61120, 63505, 63775, 72134}
+	seeds := []uint64{110113, 111123, 120256, 130239, 140517, 21567, 1527, 2019, 3396, 31209, 61120, 63505, 63775, 72134}
 	if longest > time.Hour || raceEnabled {
 		seeds = nil
 	}
