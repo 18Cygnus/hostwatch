@@ -606,7 +606,7 @@ func (u *Uplink) follow(all []witness) map[string]int64 {
 			fail = max(fail, u.clockAt(seen))
 		}
 		since, open := u.since[w.address]
-		if !open && fail >= back && (!twice || fail > u.clockAt(doubted)) {
+		if !open && fail >= back {
 			since, open = now-time.Duration(u.clockAt(now)-fail)*time.Second, true
 			u.since[w.address] = since
 		}
