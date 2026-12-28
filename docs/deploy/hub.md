@@ -261,11 +261,13 @@ A server with more than one disk has a **Disks** list on its page, under the fou
 
 hostwatch does not alert about a disk that the file manager of a desktop opened, at `/run/media/<user>/<name>` or `/media/<user>/<name>`: it comes and goes with whoever is signed in. Such a disk is listed with **no alerts**, neither **Disk almost full** nor **Disk will fill** watches it, and it is never the fullest disk of the server. An alert that was open for one closes by itself after the update, with no message.
 
-To get alerts for such a disk, mount it at a folder of its own, such as `/mnt/backup`, from `/etc/fstab`:
+The path alone decides. A disk or network share that you mounted there yourself, such as `/media/nas/photos`, gets no alerts either, and neither does a disk that a tool such as `devmon` opened at `/media/devmon/<name>`.
+
+To get alerts for any of these, mount the disk at a folder of its own, such as `/mnt/backup`, from `/etc/fstab`:
 
 1. Find its `UUID` and type with `lsblk -f`.
 2. Unmount it in the file manager, then make the folder: `sudo mkdir -p /mnt/backup`.
-3. Add one line to `/etc/fstab`, with your `UUID` and type: `UUID=1234-ABCD /mnt/backup exfat defaults,nofail 0 2`. With `nofail` the server still starts when the disk is not there.
+3. Add one line to `/etc/fstab`, with your `UUID` and type: `UUID=1234-ABCD /mnt/backup exfat defaults,nofail 0 2`. With `nofail` the server still starts when the disk is not there. On an exFAT, FAT or NTFS disk add `,uid=1000,gid=1000` to the options, with your own numbers from `id`; without it only root can write to the disk.
 4. Mount it with `sudo mount -a`.
 
 A disk at `/media/<name>`, one level only, under `/mnt`, under `/srv` or anywhere else is watched.
