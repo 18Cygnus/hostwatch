@@ -4708,7 +4708,7 @@ paths:
       - channels
       summary: Send a test notification
       description: |-
-        Sends one real message (10 s timeout) and returns the outcome with HTTP 200 even when delivery failed (ok false). Stores last_test_*.
+        Sends one real message (10 s timeout; up to two sends of 10 s each when the Telegram topic is gone) and returns the outcome with HTTP 200 even when delivery failed (ok false). Stores last_test_*.
 
         Specific error codes: `secret_needs_reentry`, `channel_disabled`.
       parameters:
