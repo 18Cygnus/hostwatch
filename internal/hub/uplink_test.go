@@ -845,7 +845,8 @@ func TestFR_HUB_05_ARY110_C18_C19_WitnessesAreOnlyAskedWhenSomethingLooksWrong(t
 		})
 		h.run(time.Hour)
 		h.net.state(func(n *network) {
-			if len(n.dials) > 61 {
+			// One for each cycle, and a few more until the site is known to be dead.
+			if len(n.dials) == 0 || len(n.dials) > 64 {
 				t.Errorf("one site down for an hour: %d connections", len(n.dials))
 			}
 			if n.beats < 59 || n.beats > 61 {
