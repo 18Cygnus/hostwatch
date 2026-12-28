@@ -29,6 +29,7 @@ const (
 	relearn    = time.Hour
 	writeWait  = 5 * time.Second
 	redial     = 30 * time.Second
+	settling   = 2 * time.Minute
 	backoff    = 90 * time.Second
 	overdue    = 40 * time.Second
 	remembered = 24 * time.Hour
@@ -207,10 +208,10 @@ func (u *Uplink) watch() {
 	}
 	now := u.Timers.Elapsed()
 	u.mu.Lock()
-	settling := u.backAt > 0 && now-u.backAt < 2*tickEvery
+	early := u.backAt > 0 && now-u.backAt < 2*tickEvery
 	u.mu.Unlock()
 	for _, w := range all {
-		if w.Ping || settling {
+		if w.Ping || early {
 			continue
 		}
 		ips, _ := u.addresses(w.Host)
@@ -617,7 +618,11 @@ func (u *Uplink) follow(all []Witness) map[string]int64 {
 			fail = max(fail, u.clockAt(seen))
 		}
 		back := u.clockAt(u.backAt)
-		due := !(silent && now-seen < redial) && !(answered && now-at < redial)
+		pause := redial
+		if u.backAt > 0 && now-u.backAt < settling {
+			pause = tickEvery / 2
+		}
+		due := !(silent && now-seen < pause) && !(answered && now-at < pause)
 		u.mu.Unlock()
 		switch {
 		case ok >= fail:
