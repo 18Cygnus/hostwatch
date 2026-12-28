@@ -1136,10 +1136,12 @@ func TestFR_HUB_05_ARY110_AServerThatFellSilentWithTheLineProvesItsReturn(t *tes
 		"a tailnet server that reports again":   {"100.64.0.7", true, true},
 		"one that never stopped may be at home": {"100.64.0.7", false, false},
 		"a server at home":                      {"10.0.0.7", true, false},
+		"one at home with a public IPv6":        {"2a01:4f8:9:9::9", true, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			inBubble(t, func(t *testing.T, r *rig) {
 				report := func() { r.wire.witnesses[1].Answered = time.Now().Unix() }
+				r.Home = func(a netip.Addr) bool { return a.Is6() }
 				r.only(Witness{Host: "beat.test", Port: "443", Primary: true}, Witness{Host: c.address})
 				report()
 				r.up()
