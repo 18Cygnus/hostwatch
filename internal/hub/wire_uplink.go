@@ -51,8 +51,7 @@ func witnesses(db *sqlitex.DB, key secrets.Key) func(context.Context) ([]uplink.
 		}); err != nil {
 			return nil, err
 		}
-		var called int64
-		var broken int64
+		var called, broken int64
 		var failure string
 		var states map[string]storemetrics.CheckState
 		var reported map[string]int64
@@ -94,14 +93,7 @@ func witnesses(db *sqlitex.DB, key secrets.Key) func(context.Context) ([]uplink.
 				continue
 			}
 			_, to := config.Destination()
-			if c.Type == "telegram" {
-				to = "https://api.telegram.org"
-			}
-			failed := c.LastErrorAt
-			if c.LastError == "" {
-				failed = 0
-			}
-			add(to, true, c.LastSuccessAt, failed, c.LastError)
+			add(to, true, c.LastSuccessAt, c.LastErrorAt, c.LastError)
 		}
 		for _, c := range checks {
 			if s := states[c.ID]; c.PausedAt == nil && s.LastOKAt != nil {

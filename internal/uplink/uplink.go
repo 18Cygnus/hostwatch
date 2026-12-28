@@ -609,48 +609,34 @@ func (u *Uplink) call(addresses []string) {
 
 func (u *Uplink) ask(list []witness, after time.Duration, byName bool) finding {
 	answers := make(chan finding, len(list))
-	over := clock.After(budget)
-	next, pending, unasked, fell := 0, 0, false, false
-	start := func() {
-		w := list[next]
-		next, pending = next+1, pending+1
-		go func() {
-			found := u.answer(w.address, after, byName)
-			if found == silent && w.dead {
-				found = cannotTell
-			}
-			answers <- found
-		}()
+	start := func(w witness) {
+		found := u.answer(w.address, after, byName)
+		if found == silent && w.dead {
+			found = cannotTell
+		}
+		answers <- found
 	}
-	start()
-	for pending > 0 || next < len(list) {
-		if pending == 0 {
-			start()
-			continue
-		}
-		var slow <-chan time.Time
-		if next < len(list) {
-			slow = clock.After(hedge)
-		}
+	slow, over := clock.After(hedge), clock.After(budget)
+	seen := map[finding]bool{}
+	go start(list[0])
+	for pending, rest := 1, list[1:]; pending > 0; {
 		select {
 		case found := <-answers:
-			pending--
 			if found == reached {
 				return reached
 			}
-			unasked, fell = unasked || found == busy, fell || found == silent
-			if next < len(list) {
-				start()
-			}
+			seen[found] = true
+			pending--
 		case <-slow:
-			for next < len(list) {
-				start()
-			}
 		case <-over:
-			pending, next = 0, len(list)
+			return silent
 		}
+		for _, w := range rest {
+			go start(w)
+		}
+		pending, rest = pending+len(rest), nil
 	}
-	if unasked && !fell {
+	if seen[busy] && !seen[silent] {
 		return busy
 	}
 	return silent
