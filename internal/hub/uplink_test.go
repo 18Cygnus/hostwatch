@@ -1021,7 +1021,7 @@ func TestFR_HUB_05_ARY110_C11_R7_OnlyAnAddressThatHasAnsweredIsAWitness(t *testi
 			t.Error("the test reached it")
 		}
 		for failure, want := range map[string]bool{"": false, "timeout": true, "connect_failed": true, "dns_failed": true, "http_5xx (503)": false, "tls_failed": false} {
-			h.config("UPDATE notification_channels SET last_error = nullif(?, ''), last_error_at = unixepoch()", failure)
+			h.config("UPDATE notification_channels SET last_error = nullif(?, ''), last_error_at = iif(?1 = '', NULL, unixepoch())", failure)
 			list, err := witnesses(h.db, h.key)(h.t.Context())
 			if err != nil {
 				t.Fatal(err)
