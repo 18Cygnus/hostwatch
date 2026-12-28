@@ -283,27 +283,3 @@ func AlertedChannels(ctx context.Context, tx *sqlitex.Tx) (ids []string, err err
 	}
 	return ids, json.Unmarshal(list, &ids)
 }
-
-type Probed struct {
-	Address string
-	Passes  bool
-}
-
-func CheckTargets(ctx context.Context, tx *sqlitex.Tx) (map[string]Probed, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT c.id, c.target, c.paused_at IS NULL AND coalesce(s.consecutive_successes, 0) > 0
-		FROM checks c LEFT JOIN metrics.check_state s ON s.check_id = c.id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[string]Probed{}
-	for rows.Next() {
-		var id string
-		var t Probed
-		if err := rows.Scan(&id, &t.Address, &t.Passes); err != nil {
-			return nil, err
-		}
-		out[id] = t
-	}
-	return out, rows.Err()
-}

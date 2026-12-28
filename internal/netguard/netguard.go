@@ -210,6 +210,9 @@ func Beyond(a netip.Addr) bool {
 	return !a.IsLoopback() && !a.IsLinkLocalUnicast() && (tailscale.Contains(a) || !in(lan, a))
 }
 func Home(a netip.Addr) bool {
+	if a.Unmap().Is4() {
+		return false
+	}
 	own, err := net.InterfaceAddrs()
 	return err == nil && nextTo(own, a)
 }

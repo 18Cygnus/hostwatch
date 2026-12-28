@@ -383,7 +383,7 @@ func (h *house) start() {
 	options := check.Options{DB: h.db, Probe: h.net.probe, Clock: &h.wall, Timers: timers, Publish: publish, Log: log, Slots: 64, Judge: h.engine, Jitter: h.cfg.jitter}
 	if !h.cfg.blind {
 		h.engine.Silent, options.Unreached, options.Online = up.Silent, up.Unreached, up.Online
-		outbox.Outside, outbox.Blind, outbox.Reach = up.Outside, up.Blind, up.Reach
+		outbox.Blind, outbox.Reach = up.Blind, up.Reach
 	}
 	h.sched = check.NewScheduler(ctx, options)
 	pinger := &heartbeat.Sender{DB: h.db, Key: h.key, Client: h.phone, Publish: publish, Clock: &h.wall, Log: log,

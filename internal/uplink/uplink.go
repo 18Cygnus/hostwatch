@@ -365,11 +365,18 @@ func (u *Uplink) Outside(target string) bool {
 	return strings.Contains(name, ".") && !slices.ContainsFunc([]string{".local", ".lan", ".home", ".internal", ".home.arpa", ".localdomain"},
 		func(suffix string) bool { return strings.HasSuffix(name, suffix) })
 }
-func (u *Uplink) Blind() bool {
-	all, err := u.witnesses()
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return err == nil && (len(u.asks) == 0 || !slices.ContainsFunc(all, func(w witness) bool { return w.Port != "" && w.proof && !w.dead }))
+func (u *Uplink) Blind() (failing int) {
+	all, _ := u.witnesses()
+	for _, w := range all {
+		switch {
+		case w.Port == "" && !w.Ping || len(w.ips) == 0 || !netguard.Beyond(w.ips[0]):
+		case w.last >= w.Failed:
+			return 0
+		case !w.Primary:
+			failing++
+		}
+	}
+	return failing
 }
 
 func (u *Uplink) judge(q question) finding {

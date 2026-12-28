@@ -1195,3 +1195,28 @@ func TestFR_CHECK_06_ARY110_OneSilentWitnessIsEnoughWhenTheLimitKeepsTheOthersUn
 		}
 	})
 }
+
+func TestFR_ALERT_06_ARY110_TheHubMayBeAtFaultOnlyWhenNothingOutsideAnswers(t *testing.T) {
+	now := time.Now().Unix()
+	bad := func(host string) Witness { return Witness{Host: host, Port: "80", Answered: now - 100, Failed: now} }
+	for name, c := range map[string]struct {
+		more []Witness
+		want int
+	}{
+		"three checks fail":     {nil, 3},
+		"another check passes":  {[]Witness{{Host: "203.0.113.4", Port: "80", Answered: now}}, 0},
+		"a ping is answered":    {[]Witness{{Host: "203.0.113.4", Ping: true, Answered: now}}, 0},
+		"the heartbeat answers": {[]Witness{{Host: "beat.test", Port: "443", Primary: true, Answered: now}}, 0},
+		"the NAS answers":       {[]Witness{{Host: "10.0.0.2", Port: "80", Answered: now}}, 3},
+		"the NAS fails too":     {[]Witness{bad("10.0.0.2")}, 3},
+		"a server had reported": {[]Witness{{Host: "203.0.113.5", Answered: now}}, 3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			r.wire.witnesses = append([]Witness{bad("203.0.113.1"), bad("203.0.113.2"), bad("203.0.113.3")}, c.more...)
+			if got := r.Blind(); got != c.want {
+				t.Errorf("%d checks without anything outside, want %d", got, c.want)
+			}
+		})
+	}
+}

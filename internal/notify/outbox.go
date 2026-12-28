@@ -41,10 +41,9 @@ const morning = "the quiet hours digest"
 var retryDelays = []time.Duration{10 * time.Second, 30 * time.Second, 2 * time.Minute, 10 * time.Minute, 30 * time.Minute}
 
 type Outbox struct {
-	Beat    func()
-	Outside func(target string) bool
-	Blind   func() bool
-	Reach   func(target string) (held bool, again time.Duration)
+	Beat  func()
+	Blind func() (failing int)
+	Reach func(target string) (held bool, again time.Duration)
 
 	db      *sqlitex.DB
 	key     secrets.Key
@@ -132,7 +131,7 @@ type incidentChanged struct {
 }
 
 func NewOutbox(db *sqlitex.DB, key secrets.Key, client Client, publish func(string, any), c clock.Clock, log *slog.Logger) *Outbox {
-	return &Outbox{Beat: func() {}, Outside: func(string) bool { return true }, Blind: func() bool { return true }, Reach: func(string) (bool, time.Duration) { return false, 0 }, db: db, key: key, client: client, publish: publish, clock: c, log: log,
+	return &Outbox{Beat: func() {}, Blind: func() int { return maxRows }, Reach: func(string) (bool, time.Duration) { return false, 0 }, db: db, key: key, client: client, publish: publish, clock: c, log: log,
 		wake: make(chan struct{}, 1), done: make(chan *delivery), lanes: map[string]*lane{}}
 }
 
@@ -219,7 +218,6 @@ type queue struct {
 	subjects map[string]storeconfig.Subject
 	settling bool
 	hushed   bool
-	targets  map[string]storeconfig.Probed
 }
 
 func (o *Outbox) pass(ctx context.Context, elapsed time.Duration) {
@@ -275,10 +273,7 @@ func (o *Outbox) serveDue(ctx context.Context, elapsed time.Duration) {
 			return err
 		}
 		state.settling, state.hushed = state.Settling(now), state.Hushed(o.clock.Now())
-		if state.subjects, err = storeconfig.Subjects(ctx, tx, o.clock.Now(), incidents); err != nil {
-			return err
-		}
-		state.targets, err = storeconfig.CheckTargets(ctx, tx)
+		state.subjects, err = storeconfig.Subjects(ctx, tx, o.clock.Now(), incidents)
 		return err
 	}); err != nil {
 		if ctx.Err() == nil {
@@ -361,7 +356,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		case why == "":
 			live = append(live, q)
 		default:
-			dropped.rows = append(dropped.rows, fate{Queued: q, Settlement: storemetrics.Settlement{State: "dropped", Reason: why, Attempts: q.Attempts, NextAttemptAt: q.NextAttemptAt}})
+			dropped.rows = append(dropped.rows, fate{q, storemetrics.Settlement{State: "dropped", Reason: why, Attempts: q.Attempts, NextAttemptAt: q.NextAttemptAt}})
 		}
 	}
 	if again {
@@ -445,33 +440,22 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 			waits(q).known = true
 		}
 	}
-	early := !natural(head)
 	note, failing := "", map[string]bool{}
 	for _, q := range batch {
-		if s := state.subjects[q.IncidentID]; q.Kind == string(Firing) && s.Kind == "check_failing" && s.CheckID != nil &&
-			o.Outside(state.targets[*s.CheckID].Address) {
+		if s := state.subjects[q.IncidentID]; q.Kind == string(Firing) && s.Kind == "check_failing" && s.CheckID != nil {
 			failing[*s.CheckID] = true
 		}
 	}
-	if len(failing) >= 3 && o.noneOutsidePasses(state.targets) && o.Blind() {
+	if len(failing) >= 3 && o.Blind() >= 3 {
 		note = hubMayBeDown
 	}
-	o.send(ctx, l, channel, config, early, note, batch, state, elapsed)
+	o.send(ctx, l, channel, config, !natural(head), note, batch, state, elapsed)
 }
 func address(kind string, config Config) string {
 	if _, to := config.Destination(); kind != "telegram" {
 		return to
 	}
 	return "https://api.telegram.org"
-}
-
-func (o *Outbox) noneOutsidePasses(targets map[string]storeconfig.Probed) bool {
-	for _, t := range targets {
-		if t.Passes && o.Outside(t.Address) {
-			return false
-		}
-	}
-	return true
 }
 
 func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel, config Config, early bool, note string, batch []storemetrics.Queued,
@@ -489,7 +473,7 @@ func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel,
 			var m Message
 			if err := json.Unmarshal(payload, &m); err != nil {
 				d.sent, d.summary = false, false
-				d.rows = []fate{{Queued: q, Settlement: storemetrics.Settlement{State: "failed", Reason: "the message cannot be read", Attempts: q.Attempts, NextAttemptAt: q.NextAttemptAt}}}
+				d.rows = []fate{{q, storemetrics.Settlement{State: "failed", Reason: "the message cannot be read", Attempts: q.Attempts, NextAttemptAt: q.NextAttemptAt}}}
 				return nil
 			}
 			if m.Event != Resolved && m.Event != Firing {
