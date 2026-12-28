@@ -209,9 +209,6 @@ func Beyond(a netip.Addr) bool {
 	a = a.Unmap()
 	return !a.IsLoopback() && !a.IsLinkLocalUnicast() && (tailscale.Contains(a) || !in(lan, a))
 }
-
-// Home says that an address is on a network of this machine. A device at home can have a public IPv6 address,
-// and the provider gives a home a /56 or less.
 func Home(a netip.Addr) bool {
 	own, err := net.InterfaceAddrs()
 	return err == nil && nextTo(own, a)

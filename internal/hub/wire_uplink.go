@@ -24,8 +24,6 @@ func wireUplink(ctx context.Context, db *sqlitex.DB, key secrets.Key, guard *net
 	}
 	return u, err
 }
-
-// unanswered tells silence from an answer that was not the right one, such as an error page.
 func unanswered(failure string) bool {
 	code, _, _ := strings.Cut(failure, " ")
 	switch code {

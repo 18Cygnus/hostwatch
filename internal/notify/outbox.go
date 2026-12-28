@@ -458,8 +458,6 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	}
 	o.send(ctx, l, channel, config, early, note, batch, state, elapsed)
 }
-
-// address is where the messages of a channel go.
 func address(kind string, config Config) string {
 	if _, to := config.Destination(); kind != "telegram" {
 		return to

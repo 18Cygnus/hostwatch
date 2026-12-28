@@ -18,8 +18,6 @@ import (
 	"github.com/18cygnus/hostwatch/internal/netguard"
 )
 
-// A random home whose truth is known: which machines died and when the line was out.
-// WORLD_SEED and WORLD_RUNS choose the worlds; a failure prints its seed and its story.
 type target struct {
 	name, machine string
 	host, ping    bool
@@ -228,7 +226,6 @@ func (w *world) downDuring(from, to time.Duration) (d time.Duration) {
 	return d
 }
 
-// usual is how long the hub takes without any outage, from the rule alone.
 func (w *world) usually(t *target) time.Duration {
 	if t.host {
 		return w.offline + 45*time.Second
@@ -266,7 +263,6 @@ func (w *world) independent(p, t *target) bool {
 	return p.machine != t.machine && !sameDomain()
 }
 
-// guarded says whether the hub had a witness for this target that was alive when the line dropped.
 func (w *world) guarded(t *target, at time.Duration) bool {
 	start := time.Duration(0)
 	for _, c := range w.cuts {
@@ -277,7 +273,6 @@ func (w *world) guarded(t *target, at time.Duration) bool {
 	return slices.ContainsFunc(w.primary, func(p *target) bool { return w.independent(p, t) && (p.died == 0 || p.died > start) })
 }
 
-// undecidable: when all the hub knows outside falls silent within a few minutes, that is the same as no internet.
 func (w *world) undecidable(t *target) bool {
 	died, unseen := map[string]time.Duration{t.machine: t.died}, false
 	for _, o := range slices.Concat(w.targets, w.primary) {
@@ -286,13 +281,11 @@ func (w *world) undecidable(t *target) bool {
 		case o.machine == "nas" || o.machine == t.machine:
 		case o.died > 0:
 			died[o.machine] = max(died[o.machine], o.died)
-			// Nobody asks a channel without a message, so its death can go unnoticed.
 			unseen = unseen || o.name == "channel" && !slices.ContainsFunc(w.targets, func(t *target) bool { return t.machine == o.machine })
 		case !weak:
 			return false
 		}
 	}
-	// A ping or a tailnet server proves nothing, so with only those left the hub cannot tell who died.
 	if unseen || t.ping || t.machine == "tail" {
 		return true
 	}
@@ -497,7 +490,6 @@ func TestFR_HUB_05_ARY110_RandomHomes(t *testing.T) {
 		runs, _ = strconv.Atoi(s)
 		longest = 24 * time.Hour
 	}
-	// These once found a mistake that the first 200 do not. They lose that when newWorld draws in another order.
 	seeds := []uint64{1527, 2019, 3396, 31209, 61120, 63505, 63775, 72134}
 	if longest > time.Hour || raceEnabled {
 		seeds = nil
@@ -549,7 +541,6 @@ func summary(o outcomeOf) (out []string, at []time.Duration) {
 	return out, at
 }
 
-// sameOutcome allows for the second a restart may take.
 func sameOutcome(a, b outcomeOf) bool {
 	names, at := summary(a)
 	others, when := summary(b)

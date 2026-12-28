@@ -678,8 +678,6 @@ func TestFR_ALERT_05_ARY110_R1_AServerWithTwoAddressesIsNotItsOwnWitness(t *test
 		}
 	})
 }
-
-// dies lets an address fall silent while a server keeps reporting, for as long as the hub needs to notice.
 func (r *rig) dies(host string) {
 	r.t.Helper()
 	server := Witness{Host: "198.51.100.200", Port: "", Primary: false, Answered: 0, Failed: 0}

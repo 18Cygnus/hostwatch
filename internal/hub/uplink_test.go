@@ -471,8 +471,16 @@ func (h *house) run(d time.Duration) {
 	synctest.Wait()
 }
 
+func withoutRace(t *testing.T) {
+	t.Helper()
+	if raceEnabled {
+		t.Skip("make test-homes plays it, and RandomHomes looks for races")
+	}
+}
+
 func settledHouse(t *testing.T, c cfg, story func(h *house)) {
 	t.Helper()
+	withoutRace(t)
 	synctest.Test(t, func(t *testing.T) {
 		h := newHouse(t, c)
 		defer h.halt()
@@ -815,6 +823,7 @@ func TestFR_CHECK_09_ARY110_C16_RunNowDuringAnOutageSaysTheHubIsOffline(t *testi
 }
 
 func TestFR_CHECK_06_ARY110_C15_AProbeThatStartedDuringTheOutageDoesNotFireAOneFailureRule(t *testing.T) {
+	withoutRace(t)
 	c := usual()
 	c.retries = 0
 	c.checks = []string{"http://198.51.100.40/", "198.51.100.41:80"}
@@ -851,7 +860,6 @@ func TestFR_HUB_05_ARY110_C18_C19_WitnessesAreOnlyAskedWhenSomethingLooksWrong(t
 		})
 		h.run(time.Hour)
 		h.net.state(func(n *network) {
-			// One for each cycle, and a few more until the site is known to be dead.
 			if len(n.dials) == 0 || len(n.dials) > 64 {
 				t.Errorf("one site down for an hour: %d connections", len(n.dials))
 			}

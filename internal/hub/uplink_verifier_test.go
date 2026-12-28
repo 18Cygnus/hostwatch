@@ -81,6 +81,7 @@ func TestFR_NOTIF_04_ARY110_V2_WhatWaitedForTheInternetGoesOutWhenItReturns(t *t
 }
 
 func TestFR_CHECK_06_ARY110_V3_AnAnswerFromBeforeTheLineDroppedProvesNothing(t *testing.T) {
+	withoutRace(t)
 	c := usual()
 	c.retries = 0
 	c.checks = []string{"http://198.51.100.40/", "198.51.100.41:80"}
@@ -168,6 +169,7 @@ func TestFR_HUB_05_ARY110_V6_AnOutageIsMeasuredFromTheLastProofOfLife(t *testing
 }
 
 func TestFR_ALERT_05_ARY110_V7_WithoutAWitnessATailnetServerIsJudgedAsBefore(t *testing.T) {
+	withoutRace(t)
 	c := usual()
 	c.heartbeat, c.channels, c.checks = "", []string{"http://ntfy.lan"}, []string{"http://nas.lan/"}
 	c.agents = []agent{{name: "tail", ip: "100.64.0.7"}, {name: "public", ip: "198.51.100.50"}}
