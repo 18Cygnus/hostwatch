@@ -88,13 +88,16 @@ func (c *Collector) hostName(path string) (string, bool) {
 }
 
 func preferred(a, b mount) int {
-	subdirectory := func(m mount) int {
-		if m.name == "/" || m.root == "/" {
+	last := func(m mount) int {
+		switch {
+		case proto.FromFileManager(m.name):
+			return 2
+		case m.name == "/" || m.root == "/":
 			return 0
 		}
 		return 1
 	}
-	return cmp.Or(subdirectory(a)-subdirectory(b), len(a.name)-len(b.name), strings.Compare(a.name, b.name))
+	return cmp.Or(last(a)-last(b), len(a.name)-len(b.name), strings.Compare(a.name, b.name))
 }
 
 func (c *Collector) disks(ctx context.Context) []proto.Disk {
