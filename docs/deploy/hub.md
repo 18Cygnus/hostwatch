@@ -289,11 +289,11 @@ Its limits:
 
 ## Disks of a server
 
-A server with more than one disk has a **Disks** list on its page, under the four cards. Disks from 85 % on come first, then the others from the fullest down, and disks without alerts last. The order is made when you open the page and then stays: only a disk that crosses 85 % goes up, and not while the pointer or the keyboard is in the list. Press a disk and the **Disk** card shows it. The browser keeps that choice for the server; at first the card shows `/`. `/boot` and `/boot/efi` count as another disk only from 85 % on. The line in the card goes back as far as the hub keeps the history of one disk, 3 days unless you changed it.
+A server with more than one disk has one row of boxes on its page, under the four cards: a box per disk, as wide as the disk is large, the largest first, filled as far as it is used. The order is made when you open the page and then stays; a new disk comes last. What does not fit is folded into **+N**, the smallest first, but never `/`, the disk you picked or a disk from 85 % on. Press a box and the **Disk** card shows that disk, with its size. The browser keeps that choice for the server; at first the card shows `/`. `/boot` and `/boot/efi` count as another disk only from 85 % on. The line in the card goes back as far as the hub keeps the history of one disk, 3 days unless you changed it.
 
 ### Disks opened from the file manager
 
-hostwatch does not alert about a disk that the file manager of a desktop opened, at `/run/media/<user>/<name>` or `/media/<user>/<name>`: it comes and goes with whoever is signed in. Such a disk is listed with **no alerts**, neither **Disk almost full** nor **Disk will fill** watches it, and it is never the fullest disk of the server. An alert that was open for one closes by itself after the update, with no message.
+hostwatch does not alert about a disk that the file manager of a desktop opened, at `/run/media/<user>/<name>` or `/media/<user>/<name>`: it comes and goes with whoever is signed in. Such a disk says **no alerts** in the **Disk** card, neither **Disk almost full** nor **Disk will fill** watches it, and it is never the fullest disk of the server. An alert that was open for one closes by itself after the update, with no message.
 
 Most desktops open such a disk for the signed-in user only. The agent that the install command or Docker runs has a user of its own and cannot look inside, so the disk is then not in the list at all, and the log of the agent says `permission denied` for it. An agent you run as yourself sees it.
 
