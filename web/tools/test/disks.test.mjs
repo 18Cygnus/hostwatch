@@ -156,6 +156,16 @@ test('FR_UI_03 ARY118 the disk in the corner follows its reading', async (t) => 
   await until(() => corner() === '2 over 85%', 'a second disk over');
 });
 
+test('FR_UI_03 ARY118 without / the card follows the fullest disk, name and history with it', async (t) => {
+  const { hub, app } = await open(t, [disk('/data', 60), disk('/mnt/nas', 50)]);
+  assert.deepEqual(said(app), ['60%', '/data', '60 of 100 GB']);
+  report(hub, [disk('/data', 60), disk('/mnt/nas', 70)]);
+  await until(() => said(app)[0] === '70%', 'the other disk is now the fullest');
+  assert.deepEqual(said(app), ['70%', '/mnt/nas', '70 of 100 GB']);
+  assert.deepEqual(checked(app), ['/mnt/nas']);
+  await until(() => mountAsked(hub) === '/mnt/nas', 'its history');
+});
+
 test('FR_METRIC_08 ARY118 the forecast on the card does not speak for a file manager disk that is not shown', async (t) => {
   const disks = laptop();
   disks[3].full_in_seconds = 0;
