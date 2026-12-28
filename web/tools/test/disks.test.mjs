@@ -7,7 +7,7 @@ const GB = 2 ** 30;
 const disk = (mount, pct, total = 100 * GB, more = {}) => ({ mount, total_bytes: total, used_bytes: Math.round(total * pct / 100), used_pct: pct, full_in_seconds: null, ...more });
 const external = (name, pct, total = 8 * GB) => disk(`/run/media/arya/${name}`, pct, total, { file_manager: true });
 const laptop = () => [disk('/', 89.6, 370 * GB), disk('/boot/efi', 14, 300 * 2 ** 20), external('WD', 29, 932 * GB), external('WININSTALL', 99)];
-const nas = (over = { backups: 92 }) => [disk('/', 19, 118 * GB), ...['backups', 'documents', 'downloads', 'media', 'music', 'photos', 'postgres', 'scratch', 'surveillance', 'timemachine', 'vm'].map((n, i) => disk(`/srv/${n}`, over[n] ?? 10 + i, 4096 * GB))];
+const nas = (over = { backups: 92 }) => [disk('/', 19, 118 * GB), ...['backups', 'documents', 'downloads', 'media', 'music', 'photos', 'postgres', 'scratch', 'surveillance', 'timemachine', 'vm'].map((n, i) => disk(`/srv/${n}`, over[n] ?? 10 + i, (4096 - 99 * i) * GB))];
 
 const server = (disks) => {
   const guarded = disks.filter((d) => !d.file_manager);
@@ -232,6 +232,14 @@ test('FR_METRIC_08 ARY118 what does not fit in the row is folded into +N, the sm
   assert.equal(more(app).textContent, '+7');
 });
 
+test('FR_METRIC_08 ARY118 a large disk that came last is not folded before a small one', async (t) => {
+  const { hub, app } = await open(t, nas());
+  room(app, 5);
+  report(hub, [...nas(), disk('/huge', 10, 9000 * GB)]);
+  await until(() => rows(app).length === 13, 'the new disk');
+  assert.deepEqual(names(shown(app)), ['/srv/backups', '/srv/documents', '/srv/downloads', '/', '/huge']);
+});
+
 const sized = (over = {}) => [['/a', 20, 100], ['/b', 40, 800], ['/c', 70, 400], ['/d', 50, 200]].map(([mount, pct, size]) => disk(mount, over[mount] ?? pct, size * GB)).concat(external('X', over.X ?? 99));
 const order = (app) => rows(app).map((r) => r.dataset.arg.split('/').at(-1)).join(' ');
 const pctOf = (app, mount) => row(app, mount).querySelector('.mono').textContent;
@@ -263,6 +271,8 @@ test('FR_METRIC_08 ARY118 a row that no longer fits folds again, and one that fi
   room(app, 12);
   assert.equal(shown(app).length, 12);
   assert.equal(more(app).hidden, true, 'nothing to close');
+  app.run('render()');
+  assert.equal(more(app).hidden, true, 'nor after the next render');
   assert.equal($(app, '.dk').classList.contains('wrapped'), false);
   more(app).click();
   assert.equal(more(app).hidden, true);
