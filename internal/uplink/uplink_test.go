@@ -1222,3 +1222,26 @@ func TestFR_ALERT_06_ARY110_TheHubMayBeAtFaultOnlyWhenNothingOutsideAnswers(t *t
 		})
 	}
 }
+
+func TestFR_HUB_05_ARY110_AHomeChannelThatFailedIsNeverDialledAndAPublicWitnessStillIs(t *testing.T) {
+	const home = "192.168.1.30:9100"
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.witnesses = append(r.wire.witnesses, Witness{Host: "192.168.1.30", Port: "9100", Primary: true, Failed: time.Now().Unix()})
+		r.wire.witnesses[1].Failed = time.Now().Unix()
+		r.up(home, beat, push, other)
+		r.wire.asked()
+		dialled := map[string]int{}
+		for range 36 {
+			time.Sleep(tickEvery)
+			r.wire.witnesses[0].Answered = time.Now().Unix()
+			r.tick(t.Context())
+			synctest.Wait()
+			for _, a := range r.wire.asked() {
+				dialled[a]++
+			}
+		}
+		if dialled[home] != 0 || dialled[push] == 0 {
+			t.Errorf("connections without data in 6 min: %v", dialled)
+		}
+	})
+}

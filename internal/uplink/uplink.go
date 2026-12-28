@@ -578,7 +578,7 @@ func (u *Uplink) follow(all []witness) map[string]int64 {
 		if silent {
 			fail = max(fail, u.clockAt(seen))
 		}
-		due := w.Primary && !(silent && now-seen < pause) && !(answered && now-at < pause)
+		due := w.Primary && w.proof && !(silent && now-seen < pause) && !(answered && now-at < pause)
 		switch {
 		case w.last >= fail:
 			delete(u.doubted, w.address)
@@ -593,7 +593,7 @@ func (u *Uplink) follow(all []witness) map[string]int64 {
 		case silent && twice && seen > doubted:
 			dead[w.address], due = u.Clock.Now().Unix(), false
 		default:
-			u.doubted[w.address], due = now, true
+			u.doubted[w.address], due = now, w.proof
 		}
 		if due {
 			call = append(call, w.address)
