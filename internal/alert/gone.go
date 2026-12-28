@@ -42,7 +42,7 @@ func (e *Engine) expireDisks(p *pass) {
 			unseen += p.now - e.before
 		}
 		if unseen >= forgetAfter {
-			err := e.letGo(p, pairKey{i.RuleID, id, mount}, i, mount)
+			err := e.letGo(p, pairKey{i.RuleID, id, mount}, i, diskCalled(mount)+" has not been reported for 24 hours, "+storeconfig.ClosedUnreported)
 			if err == nil {
 				continue
 			}
@@ -62,13 +62,13 @@ func (e *Engine) expireDisks(p *pass) {
 	}
 }
 
-func (e *Engine) letGo(p *pass, key pairKey, i readmodel.EngineIncident, mount string) error {
+func (e *Engine) letGo(p *pass, key pairKey, i readmodel.EngineIncident, said string) error {
 	var closed []storeconfig.IncidentRef
 	err := e.write(p.ctx, key, func(tx *sqlitex.Tx) (err error) {
 		if i.Status == "resolved" {
 			return storeconfig.ClearLatch(p.ctx, tx, i.Key)
 		}
-		closed, err = storeconfig.CloseGoneDisk(p.ctx, tx, i.ID, diskCalled(mount)+" has not been reported for 24 hours, "+storeconfig.ClosedUnreported, p.wall)
+		closed, err = storeconfig.CloseDisk(p.ctx, tx, i.ID, said, p.wall)
 		return err
 	})
 	if err == nil && len(closed) > 0 {

@@ -76,12 +76,12 @@ let pendingFocus = null;
 function focusSnap(){
   const a = document.activeElement, region = a?.closest?.('#side, #top, #mnav, #view'); if (!region) return null;
   const sel = a.id ? '#' + CSS.escape(a.id) : focusKey(a) || (a.dataset.focusKey != null ? `[data-focus-key="${CSS.escape(a.dataset.focusKey)}"]` : null);
-  const grp = a.closest('.actbar, .tabs, .seg');   // if the control itself is gone (Acknowledge after acknowledging), its group keeps focus
+  const grp = a.closest('.actbar, .tabs, .seg, .dk-list');   // if the control itself is gone (Acknowledge after acknowledging), its group keeps focus
   return sel && {region: region.id, sel, grp: grp && '.' + grp.classList[0], s: a.selectionStart ?? null, e: a.selectionEnd ?? null, d: a.selectionDirection};
 }
 function focusRestore(f){
   if (!f || (document.activeElement && document.activeElement !== document.body)) return;
-  const reg = document.getElementById(f.region), el = reg?.querySelector(f.sel) || (f.grp && reg?.querySelector(f.grp + ' button:not([aria-disabled=true])')); if (!el) return;
+  const reg = document.getElementById(f.region), el = reg?.querySelector(f.sel) || (f.grp && (reg?.querySelector(f.grp + ' [aria-checked=true]') || reg?.querySelector(f.grp + ' button:not([aria-disabled=true])'))); if (!el) return;
   el.focus({preventScroll: true});
   if (f.s != null && el.setSelectionRange) try { el.setSelectionRange(f.s, f.e, f.d); } catch (e) {}
 }

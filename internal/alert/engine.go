@@ -524,9 +524,12 @@ func (e *Engine) closeUncovered(p *pass, offline bool) {
 			continue
 		}
 		var err error
-		if i.Status == "resolved" {
+		switch {
+		case i.Status == "resolved":
 			err = e.write(p.ctx, key, func(tx *sqlitex.Tx) error { return storeconfig.ClearLatch(p.ctx, tx, i.Key) })
-		} else {
+		case proto.FromFileManager(mount):
+			err = e.letGo(p, key, i, notAlerted)
+		default:
 			var said string
 			if said, err = e.whyUncovered(p, i.RuleID, kind, id); err == nil {
 				err = e.close(p, key, i.ID, "out_of_scope", "resolved", said)

@@ -318,7 +318,7 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
     const [points, step] = { '1h': [60, 60], '24h': [96, 900], '7d': [84, 7200] }[range];
     const from = Date.now() - points * step * 1000;
     const values = hub.series?.(id, range) ?? Array.from({ length: points }, (_, i) => i);
-    const of = (metric) => hub.metricSeries?.(id, metric, points, step * 1000) ?? (metric.startsWith('net') ? values.map((v) => (v == null ? null : 1e6)) : values);
+    const of = (metric) => hub.metricSeries?.(id, metric, points, step * 1000, url.searchParams.get('mount')) ?? (metric.startsWith('net') ? values.map((v) => (v == null ? null : 1e6)) : values);
     return json({ host_id: id, range, step_seconds: step, points, source: 'samples', from: new Date(from).toISOString(), to: at(), buckets: Array.from({ length: points }, (_, i) => new Date(from + i * step * 1000).toISOString()), no_data_since: hub.quietSince?.(id) ?? hub.noDataSince ?? null, series: url.searchParams.get('metric').split(',').map((metric) => ({ metric, unit: metric.startsWith('net') ? 'bytes_per_second' : 'percent', avg: of(metric), max: of(metric) })) });
   };
   const groupView = (g) => ({ ...g, created_at: g.created_at ?? at(), host_count: hub.hosts.filter((h) => h.group.id === g.id).length, check_count: hub.checks.filter((c) => c.group.id === g.id).length });

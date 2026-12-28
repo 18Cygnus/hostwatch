@@ -40,7 +40,7 @@ const whenText = at => hubWhen(new Date(at).toISOString());
 const clearsAt = i => i.clear_threshold == null ? '' : `clears ${i.clear_for_seconds ? 'once it stays ' : ''}${below(i) ? 'above' : 'below'} ${i.clear_threshold}%${i.clear_for_seconds ? ` for ${wordedFor(i.clear_for_seconds)}` : ''}`;
 const UNITS = {cpu: '', disk: ' used', mem_available: ' available'};
 const recovered = (i, before, later = 'later') => i.resolve_reason === 'recovered' ? `${before} ${lasted(Date.parse(i.resolved_at) - Date.parse(i.reopened_at ?? i.opened_at))} ${i.reopened_at ? 'after it was reopened' : later}` : '';
-const saysItself = i => i.status !== 'resolved' && i.lede?.endsWith('press Mark resolved.') || i.lede?.endsWith('If it comes back full, you get a new one.');
+const saysItself = i => i.status !== 'resolved' && i.lede?.endsWith('press Mark resolved.') || i.lede?.endsWith('If it comes back full, you get a new one.') || i.lede === NOT_ALERTED;
 
 function noNewsText(i, host, read, unit, rest){
   const name = i.host?.name ?? 'this server', source = i.mount && host?.presence.state === 'online' ? `${i.mount === '/' ? 'the disk' : `disk ${i.mount}`} on ${name}` : name;

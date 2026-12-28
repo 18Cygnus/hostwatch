@@ -423,6 +423,17 @@ func TestFR_AGENT_04_SameDeviceKeepsOneStableName(t *testing.T) {
 	}
 }
 
+func TestFR_ALERT_05_ARY118_ADiskMountedElsewhereTooIsNotNamedAfterTheFileManager(t *testing.T) {
+	for _, own := range []string{mountLine("8:1", "/", "/mnt/family-backups", "ext4"), mountLine("8:1", "/photos", "/srv/photos-of-the-family", "ext4")} {
+		r := newRig(t, Options{}, map[string]string{"self/mountinfo": mountLine("8:1", "/", "/media/ada/WD", "ext4") + own})
+		want := strings.Fields(own)[4]
+		r.disks["/media/ada/WD"], r.disks[want] = half(), half()
+		if got := mounts(r.after(t, 15*time.Second).Disks); !slices.Equal(got, []string{want}) {
+			t.Errorf("mounts = %q, want %q", got, want)
+		}
+	}
+}
+
 func TestFR_AGENT_04_NamesThatCollideAfterCleaningAreReportedOnce(t *testing.T) {
 	long := "/" + strings.Repeat("x", 300)
 	info := mountLine("8:1", "/", "/bad\xff", "ext4") + mountLine("8:2", "/", "/bad\xfe", "ext4") +

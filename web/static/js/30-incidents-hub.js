@@ -129,6 +129,7 @@ const CLOSED_BY = {
   host_deleted: 'the host was deleted', check_deleted: 'the check was deleted', host_paused: 'the host was paused', check_paused: 'the check was paused',
   rule_disabled: 'the alert rule was switched off', rule_deleted: 'the alert rule was deleted', out_of_scope: 'the alert rule no longer covers it',
 };
+const NOT_ALERTED = 'hostwatch does not alert about disks opened from the file manager.';
 const RECOVERED = {
   host_offline: i => i.host && `${i.host.name} reported again`,
   check_failing: i => i.check && `${i.check.name} passed again`,
@@ -138,6 +139,7 @@ const closedText = i => i.resolve_reason === 'recovered' && i.rule.kind === 'dis
   : i.resolve_reason === 'recovered' ? `Recovered: ${RECOVERED[i.rule.kind]?.(i) || 'the alert condition no longer held'}.`
   : i.resolve_reason === 'manual' ? `Resolved by ${i.resolved_by?.display_name ?? 'hand'}.`
   : i.resolve_reason === 'out_of_scope' && i.lede?.endsWith('so this alert is closed. If it comes back full, you get a new one.') ? 'Closed because the disk was not reported for 24 hours.'
+  : i.resolve_reason === 'out_of_scope' && i.lede === NOT_ALERTED ? `Closed because ${NOT_ALERTED}`
   : CLOSED_BY[i.resolve_reason] ? `Closed because ${CLOSED_BY[i.resolve_reason]}.` : 'Closed.';
 
 const tickedSteps = detail => detail.runbook_steps.map((_, n) => STEP_WANT.get(`${detail.id}/${n}`) ?? detail.checked_steps.includes(n));

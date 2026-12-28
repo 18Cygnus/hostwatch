@@ -133,3 +133,26 @@ func TestFR_METRIC_08_L10_5_TheFullestDiskIsTheOneWithTheLeastLeftForItsSize(t *
 		t.Error(d.Mount, pct)
 	}
 }
+
+func TestFR_METRIC_08_ARY118_ADiskFromTheFileManagerIsNeverTheFullest(t *testing.T) {
+	disk := func(mount string, used int64) proto.Disk {
+		return proto.Disk{Mount: mount, TotalBytes: 100, UsedBytes: &used}
+	}
+	for _, c := range []struct {
+		disks []proto.Disk
+		want  string
+	}{
+		{[]proto.Disk{disk("/media/a/usb", 99), disk("/", 10), disk("/run/media/a/wd", 98)}, "/"},
+		{[]proto.Disk{disk("/", 10), disk("/media/nas", 50)}, "/media/nas"},
+		{[]proto.Disk{disk("/media/a/usb", 99)}, ""},
+	} {
+		d, pct := metrics.Fullest(c.disks)
+		got := ""
+		if d != nil {
+			got = d.Mount
+		}
+		if got != c.want || d == nil && pct != 0 {
+			t.Error(c.disks[0].Mount, got, pct)
+		}
+	}
+}

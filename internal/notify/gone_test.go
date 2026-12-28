@@ -22,7 +22,7 @@ func (s *sender) fireDisk() string {
 func (s *sender) letGo(incident string) {
 	s.t.Helper()
 	if err := s.db.Hostwatch.Writer.Do(s.ctx, func(tx *sqlitex.Tx) error {
-		_, err := storeconfig.CloseGoneDisk(s.ctx, tx, incident, goneSaid, s.clock.Now())
+		_, err := storeconfig.CloseDisk(s.ctx, tx, incident, goneSaid, s.clock.Now())
 		return err
 	}); err != nil {
 		s.t.Fatal(err)

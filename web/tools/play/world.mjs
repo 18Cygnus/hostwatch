@@ -47,6 +47,16 @@ export function silent(h, minutes) {
 export const paused = (h) => Object.assign(h, { status: 'paused', paused: true, paused_at: at(-3 * HOUR) });
 export const unseen = (h) => Object.assign(h, { status: 'pending', status_reason: 'Waiting for first heartbeat', latest: null, created_at: at(-2 * MIN), presence: { state: 'never_seen', clock_skewed: false, last_seen_at: null } });
 
+const volume = (mount, pct, total, more) => ({ mount, used_pct: pct, used_bytes: Math.round(total * pct / 100), total_bytes: total, full_in_seconds: null, ...more });
+const plugged = (name, pct, total) => volume(`/run/media/ada/${name}`, pct, total, { file_manager: true });
+export const LAPTOP = () => [volume('/', 85.3, 370 * GB), volume('/boot/efi', 14, 300 * 2 ** 20), plugged('WD', 29, 932 * GB), plugged('WININSTALL', 99, 8 * GB)];
+export const BOOT_FULLER = () => [volume('/', 48, 160 * GB), volume('/boot', 62, GB)];
+export const NAS = () => [volume('/', 19, 118 * GB), ...[['backups', 92, 8], ['documents', 35, 4], ['downloads', 58, 4], ['media', 71, 14], ['music', 40, 2], ['photos', 63, 8], ['postgres-wal-archive', 52, 1], ['scratch', 8, 1], ['surveillance', 83, 4], ['timemachine', 65, 4], ['vm-images', 78, 4]].map(([name, pct, tb]) => volume(`/srv/${name}`, pct, tb * 1024 * GB))];
+export function mount(h, disks) {
+  const worst = disks.filter((d) => !d.file_manager).reduce((a, b) => (b.used_pct > a.used_pct ? b : a));
+  Object.assign(h.latest, { disks, disk_used_pct: worst.used_pct, disk_used_bytes: worst.used_bytes, disk_total_bytes: worst.total_bytes, disk_worst_mount: worst.mount });
+}
+
 export function fillDisk(h, pct) {
   const { disk_total_bytes: total, disks: [first] } = h.latest, used = Math.round(total * pct / 100);
   Object.assign(h.latest, { disk_used_pct: pct, disk_used_bytes: used });
@@ -303,15 +313,16 @@ function accounts(hub) {
 
 const wave = (seed, i) => Math.sin(i / 6 + seed) * 6 + Math.sin(i / 2.3 + seed * 3) * 3;
 export function history(hub) {
-  hub.metricSeries = (id, name, points, step) => {
+  hub.metricSeries = (id, name, points, step, mounted) => {
     const h = hub.hosts.find((x) => x.id === id), end = Date.now();
     const last = h?.latest ?? reading();
-    const now = { cpu_pct: last.cpu_pct, mem_used_pct: last.mem_used_pct, disk_used_pct: last.disk_used_pct, net_rx_bps: last.net_rx_bps, net_tx_bps: last.net_tx_bps }[name];
+    const one = name.startsWith('disk') && mounted != null ? last.disks.find((d) => d.mount === mounted) : null;
+    const now = one ? one.used_pct : { cpu_pct: last.cpu_pct, mem_used_pct: last.mem_used_pct, disk_used_pct: last.disk_used_pct, net_rx_bps: last.net_rx_bps, net_tx_bps: last.net_tx_bps }[name];
     const seed = [...id].reduce((sum, c) => sum + c.charCodeAt(0), name.length);
     const scale = name.startsWith('net') ? now / 40 : 1;
     const until = h?.presence.state === 'offline' ? Date.parse(h.presence.last_seen_at) : h?.presence.state === 'never_seen' ? 0 : end;
-    const born = h ? Date.parse(h.created_at) : 0;
-    const raised = name === 'disk_used_pct' && hub.incidents.find((i) => i.host?.id === id && i.metric_key === 'disk' && i.mount === '/' && i.status !== 'resolved' && i.current_value != null);
+    const born = Math.max(h ? Date.parse(h.created_at) : 0, one ? end - 72 * HOUR : 0);
+    const raised = name === 'disk_used_pct' && hub.incidents.find((i) => i.host?.id === id && i.metric_key === 'disk' && i.mount === (mounted ?? '/') && i.status !== 'resolved' && i.current_value != null);
     const usual = (i) => Math.max(0, Math.round((now + (wave(seed, i) - wave(seed, points - 1)) * (name === 'disk_used_pct' ? scale / 20 : scale)) * 10) / 10);
     const line = raised && curve(hub, raised);
     return Array.from({ length: points }, (_, i) => {

@@ -1,5 +1,5 @@
 import { at, maintenance, person, run } from '../test/fakehub.mjs';
-import { CHANNELS, DAY, FLEET, HOUR, MIN, apiIncident, days, diskIncident, failing, fillDisk, fire, log, nightly, offlineIncident, opening, paused, recoveredText, server, silent, tale, unseen, wall, web } from './world.mjs';
+import { BOOT_FULLER, CHANNELS, DAY, FLEET, HOUR, LAPTOP, MIN, NAS, apiIncident, days, diskIncident, failing, fillDisk, fire, log, mount, nightly, offlineIncident, opening, paused, recoveredText, server, silent, tale, unseen, wall, web } from './world.mjs';
 
 export const SCREENS = { setup: 'Setup', login: 'Sign in', invite: 'Invite', link: 'Links', overview: 'Overview', host: 'Host detail', addhost: 'Add host', incidents: 'Incidents', uptime: 'Uptime checks', logs: 'Logs', alerts: 'Alert rules', backups: 'Backups', settings: 'Settings: Account', users: 'Settings: Users', hosts: 'Settings: Hosts', hub: 'Settings: Hub' };
 
@@ -71,6 +71,13 @@ const onHost = (change) => (hub, id = 'hst_web-1') => {
   calm(hub);
   change(hub, hub.hosts.find((h) => h.id === id) ?? hub.hosts[0]);
 };
+
+const disks = (make) => ({ hash: '#/overview/hst_web-1', apply: onHost((hub, h) => mount(h, make())) });
+function unplug({ hub }) {
+  const h = hub.hosts.find((x) => x.id === 'hst_web-1');
+  mount(h, LAPTOP().filter((d) => !d.mount.endsWith('/WD')));
+  hub.push('host.updated', { host_id: h.id, status: h.status, presence_state: 'online', latest: h.latest });
+}
 
 function addWait(more) {
   return { hash: '#/overview', then: [['click', '[data-act=addhost]'], ['wait', '#ah-create:not([disabled])'], ['click', '#ah-create'], ['wait', '#ah-wait'], ...more] };
@@ -183,6 +190,14 @@ export const STATES = {
   },
   host: {
     healthy: { label: 'Healthy', hash: '#/overview/hst_web-1', shows: /All checks passing|Reporting every/, apply: onHost(() => {}) },
+    onedisk: { label: 'One disk', ...disks(() => LAPTOP().slice(0, 1)), shows: /· [\d.]+ of 370 GB/ },
+    bootfuller: { label: 'One disk, /boot fuller', ...disks(BOOT_FULLER), shows: /^(?!.*\/boot).*76\.8 of 160 GB/s },
+    fourdisks: { label: 'Four disks', ...disks(LAPTOP), shows: /Pick the one the card shows.*no alerts.*of 8 GB.*of 932 GB/s },
+    nas: { label: 'Twelve disks', hash: '#/overview/hst_web-1', apply: onHost((hub, h) => {
+      openOn(hub, diskIncident(h.name, { mount: '/srv/backups', title: `${h.name} disk /srv/backups at 92%`, lede: `/srv/backups on ${h.name} is above 90% used.` }));
+      mount(h, NAS());
+    }), shows: /92%.*Show \d more/s },
+    pickgone: { label: 'Chosen disk gone', ...disks(LAPTOP), then: [['click', '[data-arg*="/WD"]'], ['do', unplug]], shows: /^(?!.*of 932 GB).*Pick the one the card shows.*of 8 GB/s },
     disk90: { label: 'Disk 92%', hash: '#/overview/hst_web-1', shows: /web-1 disk at 92%|disk 92%/, apply: onHost((hub, h) => {
       openOn(hub, diskIncident(h.name));
       fillDisk(h, 92);

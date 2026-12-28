@@ -28,8 +28,9 @@ const (
 )
 
 const (
-	mountKey  = "|mount:"
-	goneAfter = 10 * time.Minute
+	mountKey   = "|mount:"
+	goneAfter  = 10 * time.Minute
+	notAlerted = "hostwatch does not alert about disks opened from the file manager."
 )
 
 var urgencies = []string{"wake", "today", "log"}
@@ -135,11 +136,13 @@ func (e *Engine) eachDisk(r Rule, p *pass, hosts []subject) (out []subject) {
 		mounts := map[string]*proto.Disk{}
 		if s.host.Latest != nil {
 			for _, d := range e.hosts[s.id].disks {
-				mounts[d.Mount] = &d
+				if !proto.FromFileManager(d.Mount) {
+					mounts[d.Mount] = &d
+				}
 			}
 		}
 		for _, mount := range p.mounts[s.key(r.ID)] {
-			if mounts[mount] == nil {
+			if mounts[mount] == nil && !proto.FromFileManager(mount) {
 				mounts[mount] = nil
 			}
 		}
@@ -186,10 +189,13 @@ func unjudged(rules []Rule, v readmodel.EngineView, i storeconfig.Incident) stri
 		return "The " + i.SubjectType + " is paused."
 	}
 	r := rules[0]
+	whole, mount, _ := strings.Cut(i.Key, mountKey)
+	if proto.FromFileManager(mount) {
+		return notAlerted
+	}
 	if r.Kind == string(MetricThreshold) && seriesOf(r).key != i.Metric {
 		return "The alert rule now watches another metric."
 	}
-	whole, _, _ := strings.Cut(i.Key, mountKey)
 	if slices.ContainsFunc(subjects(r, v), func(s subject) bool { return s.key(r.ID) == whole }) {
 		return ""
 	}

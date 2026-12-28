@@ -287,6 +287,27 @@ Its limits:
 - A server that is its own only witness over the other address family, such as ntfy with an IPv4 address only while the agent reports over IPv6, can hide its own death. A heartbeat service avoids this too.
 - A cut shorter than about 40 seconds can pass unnoticed. It is not in the event list then. It raises no alert by itself: a check that fails in it is tried once more. Only a check that alerts on its first failure without retries can still do so, when a second cut hits that try too.
 
+## Disks of a server
+
+A server with more than one disk has a **Disks** list on its page, under the four cards. Disks from 85 % on come first, then the others from the fullest down, and disks without alerts last. The order is made when you open the page and then stays: only a disk that crosses 85 % goes up, and not while the pointer or the keyboard is in the list. Press a disk and the **Disk** card shows it. The browser keeps that choice for the server; at first the card shows `/`. `/boot` and `/boot/efi` count as another disk only from 85 % on. The line in the card goes back as far as the hub keeps the history of one disk, 3 days unless you changed it.
+
+### Disks opened from the file manager
+
+hostwatch does not alert about a disk that the file manager of a desktop opened, at `/run/media/<user>/<name>` or `/media/<user>/<name>`: it comes and goes with whoever is signed in. Such a disk is listed with **no alerts**, neither **Disk almost full** nor **Disk will fill** watches it, and it is never the fullest disk of the server. An alert that was open for one closes by itself after the update, with no message.
+
+Most desktops open such a disk for the signed-in user only. The agent that the install command or Docker runs has a user of its own and cannot look inside, so the disk is then not in the list at all, and the log of the agent says `permission denied` for it. An agent you run as yourself sees it.
+
+The path alone decides. A disk or network share that you mounted there yourself, such as `/media/nas/photos`, gets no alerts either, and neither does a disk that a tool such as `devmon` opened at `/media/devmon/<name>`.
+
+To get alerts for any of these, mount the disk at a folder of its own, such as `/mnt/backup`, from `/etc/fstab`:
+
+1. Find its `UUID` and type with `lsblk -f`.
+2. Unmount it in the file manager, then make the folder: `sudo mkdir -p /mnt/backup`.
+3. Add one line to `/etc/fstab`, with your `UUID` and type: `UUID=1234-ABCD /mnt/backup exfat defaults,nofail 0 2`. With `nofail` the server still starts when the disk is not there. On an exFAT, FAT or NTFS disk add `,uid=1000,gid=1000` to the options, with your own numbers from `id`; without it only root can write to the disk.
+4. Mount it with `sudo mount -a`.
+
+A disk at `/media/<name>`, one level only, under `/mnt`, under `/srv` or anywhere else is watched.
+
 ## Disk will fill
 
 The **Disk will fill** rule wakes you in two cases:

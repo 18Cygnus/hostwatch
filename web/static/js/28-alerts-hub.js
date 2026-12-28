@@ -112,7 +112,7 @@ function fireHTML(metric, scope, threshold, verb){
   if (p.data.no_hosts_in_scope) return {hot: false, text: 'No host in this scope yet.'};
   const hits = p.data.firing_now.filter(f => metric === 'mem_available' ? f.value < threshold : f.value > threshold);
   const named = hits.flatMap(f => {
-    const disks = metric === 'disk' ? STORE.state.hosts.get(f.host.id)?.latest?.disks?.filter(d => d.used_pct > threshold) : null;
+    const disks = metric === 'disk' ? STORE.state.hosts.get(f.host.id)?.latest?.disks?.filter(d => !d.file_manager && d.used_pct > threshold) : null;
     return disks?.length ? disks.map(d => ({name: d.mount === '/' ? f.host.name : `${f.host.name} ${shortMount(d.mount)}`, value: d.used_pct})) : [{name: f.host.name, value: f.value}];
   });
   return {hot: hits.length > 0, text: hits.length ? html`${verb} ${joinHTML(named.slice(0, 5).map(n => html`<b class="mono">${n.name}</b> (${nearText(n.value, threshold, metric === 'disk')} %)`), ', ')}${named.length > 5 ? ` and ${named.length - 5} more` : ''}.` : 'Nothing in scope is over the line right now.'};

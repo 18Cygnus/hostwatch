@@ -121,9 +121,17 @@ func (v inventory) series(r *http.Request) (any, error) {
 	if !slices.Contains(columns, "samples") {
 		columns = append(slices.Clip(wanted), "samples")
 	}
+	disk := slices.DeleteFunc(slices.Clone(wanted), func(m string) bool { return !strings.HasPrefix(m, "disk_") })
 	if err := v.db.Metrics.Reader.Do(r.Context(), func(tx *sqlitex.Tx) (err error) {
-		read, err = readmodel.ReadSeries(r.Context(), tx, span.source, columns, id, from, step, int(span.points))
-		return err
+		if read, err = readmodel.ReadSeries(r.Context(), tx, span.source, columns, id, from, step, int(span.points)); err != nil {
+			return err
+		}
+		if q := r.URL.Query(); q.Has("mount") && len(disk) > 0 {
+			one, err := readmodel.ReadSeries(r.Context(), tx, readmodel.OneDisk(q.Get("mount")), disk, id, from, step, int(span.points))
+			maps.Copy(read, one)
+			return err
+		}
+		return nil
 	}); err != nil {
 		return nil, err
 	}

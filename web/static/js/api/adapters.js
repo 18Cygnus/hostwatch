@@ -53,14 +53,36 @@ function timeLeft(seconds) {
 }
 
 /** @param {Host['latest']} latest @param {string} shown */
-function fullHint(latest, shown) {
+function fullSaid(latest, shown) {
   let first = null;
   for (const disk of latest?.disks ?? []) {
+    if (disk.file_manager && disk.mount !== shown) continue;
     if (disk.full_in_seconds != null && disk.full_in_seconds <= 30 * 86400 && disk.full_in_seconds < (first?.full_in_seconds ?? Infinity)) first = disk;
   }
   if (first?.full_in_seconds == null) return '';
   const left = first.full_in_seconds === 0 ? 'almost no space left' : `full in ${timeLeft(first.full_in_seconds)}`;
-  return ` · ${first.mount === shown ? '' : `${shortMount(first.mount)} `}${left}`;
+  return `${first.mount === shown ? '' : `${shortMount(first.mount)} `}${left}`;
+}
+
+const DISK_LIMIT = 85;
+const BOOT_MOUNTS = ['/boot', '/boot/efi'];
+
+/** @param {number} used @param {number} total */
+function usedOf(used, total) {
+  const [unit, name] = total >= 2 ** 40 ? [2 ** 40, 'TB'] : total >= 2 ** 30 ? [2 ** 30, 'GB'] : [2 ** 20, 'MB'];
+  const [a, b] = [used, total].map((bytes) => +(bytes / unit).toFixed(name === 'MB' ? 0 : 1));
+  return `${a} of ${b} ${name}`;
+}
+
+/** @param {Host['latest']} latest */
+function diskRows(latest) {
+  const disks = (latest?.disks ?? []).map((disk) => {
+    const quiet = !!disk.file_manager, pct = asDf(disk.used_pct);
+    return {mount: disk.mount, name: shortMount(quiet ? disk.mount.slice(disk.mount.lastIndexOf('/') + 1) : disk.mount), pct, quiet,
+      over: !quiet && pct >= DISK_LIMIT, size: usedOf(disk.used_bytes, disk.total_bytes), full: fullSaid(latest, disk.mount)};
+  });
+  const counted = disks.filter((disk) => disk.over || !BOOT_MOUNTS.includes(disk.mount));
+  return counted.length > 1 ? disks : BOOT_MOUNTS.includes(latest?.disk_worst_mount ?? '') ? counted : [];
 }
 
 /** @param {Host} host @param {{now: () => number, zone: string}} clock */
@@ -72,6 +94,7 @@ function hostRow(host, {now, zone}) {
   const silent = waiting || (presence.state === 'online' && !latest ? 'No data' : '');
   const mount = latest?.disk_worst_mount ?? 'Disk', used = latest?.disk_used_bytes, total = latest?.disk_total_bytes, rx = latest?.net_rx_bps, tx = latest?.net_tx_bps;
   const seen = presence.last_seen_at ? Date.parse(presence.last_seen_at) : null;
+  const full = fullSaid(latest, mount), disks = diskRows(host.latest), hint = disks.length === 1 && disks[0];
   return {
     id: host.id,
     name: host.name,
@@ -94,7 +117,8 @@ function hostRow(host, {now, zone}) {
     net: rx == null && tx == null ? null : megabits((rx ?? 0) + (tx ?? 0)),
     egress: tx == null ? null : megabits(tx),
     netHint: rx == null && tx == null ? '' : `in ${rate(megabits(rx ?? 0)).join(' ')} · out ${rate(megabits(tx ?? 0)).join(' ')}`,
-    diskHint: used == null || !total ? '' : `${shortMount(mount)} · ${gigabytes(used)} of ${gigabytes(total)} GB${fullHint(latest, mount)}`,
+    diskHint: hint ? `${hint.name} · ${hint.size}${hint.full && ` · ${hint.full}`}` : used == null || !total ? '' : `${shortMount(mount)} · ${gigabytes(used)} of ${gigabytes(total)} GB${full && ` · ${full}`}`,
+    disks,
     uptime: uptimeText(latest?.uptime_seconds),
     status: host.status,
     alert: unjudged ? undefined : host.status_reason ?? undefined,

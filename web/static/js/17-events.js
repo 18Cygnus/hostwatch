@@ -44,6 +44,8 @@ const ACT = {
   host: id => go('#/overview/' + id),
   close: () => go('#/overview'),
   range: r => { S.range = r; render(); },
+  pickdisk: mount => { (S.picked ??= {})[S.host] = mount; lsSet('hw-disk-' + S.host, mount); render(); },
+  diskfold: () => { S.disksOpen = S.disksOpen === S.host ? null : S.host; render(); },
   toinc: id => go('#/incidents/' + id),
   tohost: id => go('#/overview/' + id),
   tab: t => { S.tab = t; S.inc = null; render(); },

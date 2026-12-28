@@ -14,6 +14,17 @@ function timeTicks(range, t0, now, dayOf, place = t => (t - t0) / (now - t0)){
   return ticks;
 }
 const loaded = h => STORE.state.screen?.key.startsWith(`host/${h.id}/`) ? STORE.state.screen.data : undefined;
+const pickedDisk = id => S.picked?.[id] ?? lsGet('hw-disk-' + id);
+function shownDisk(h){
+  const disks = h.disks ?? [], kept = pickedDisk(h.id), fullest = list => list.reduce((best, d) => !best || d.pct > best.pct ? d : best, undefined);
+  return disks.find(d => d.mount === kept) ?? disks.find(d => d.mount === '/') ?? fullest(disks.filter(d => !d.quiet)) ?? fullest(disks);
+}
+const LAST_DISK = new Map();
+function diskMount(h){
+  const mount = shownDisk(h)?.mount ?? null;
+  if (!h.noData) LAST_DISK.set(h.id, mount);
+  return mount ?? (!h.noData ? null : LAST_DISK.has(h.id) ? LAST_DISK.get(h.id) : pickedDisk(h.id));
+}
 let hostHistory = h => {
   const s = loaded(h)?.series; if (!s || s.range !== S.range && STORE.state.screen.error) return null;
   const zone = STORE.state.settings?.timezone ?? 'UTC', wall = iso => wallTime(Date.parse(iso), zone);
@@ -26,8 +37,11 @@ let hostHistory = h => {
   const value = v => fin(v) ? `${+v.toFixed(1)}%` : '—';
   const tips = s.buckets.map((at, i) => [fin(cpu[i]) || fin(mem[i]) ? `CPU ${value(cpu[i])} · Memory ${value(mem[i])}` : 'No data', s.range === '7d' ? `${dayOf(wall(at))} ${hm(wall(at))}` : hm(wall(at))]);
   const since = s.no_data_since ? Date.parse(s.no_data_since) : null, points = cpu.filter(fin).length;
+  const mount = diskMount(h), disk = loaded(h).mount === mount ? avg('disk_used_pct') : [], first = disk.findIndex(fin);
+  const stamp = i => s.range === '7d' ? `${dayOf(wall(s.buckets[i]))} ${hm(wall(s.buckets[i]))}` : hm(wall(s.buckets[i]));
+  const diskSince = !mount || !disk.length ? '' : first < 0 ? 'No history yet' : first > s.buckets.length * .02 ? `History since ${stamp(first)}` : '';
   const note = STORE.state.screen.error && STORE.state.connection !== 'offline' ? 'Not up to date. Trying again.' : points > 1 ? '' : !h.noData && h.createdAt > Date.parse(s.from) ? `Collecting data since ${hm(wallTime(h.createdAt, zone))}.` : points ? '' : 'No data in this range.';
-  return {range: s.range, cpu, mem, disk: avg('disk_used_pct'), net: net.map(v => v == null ? null : v / peak * 90), ticks: timeTicks(s.range, from, to, dayOf, t => along(instant(t))), tips, note,
+  return {range: s.range, cpu, mem, disk, diskSince, net: net.map(v => v == null ? null : v / peak * 90), ticks: timeTicks(s.range, from, to, dayOf, t => along(instant(t))), tips, note,
     lost: since != null && since < end ? {x: Math.max(0, along(since)), at: `${end - since < DAY ? '' : `${dayText(since)} `}${hm(wallTime(since, zone))}`} : null};
 };
 let hostEvents = h => {
@@ -40,6 +54,46 @@ function chartSaid({range, cpu, mem, lost, note}){
   const {title} = RANGES[range];
   return `${title[0].toUpperCase()}${title.slice(1)}.${one('CPU', cpu) + one('Memory', mem) || ` ${note || 'No data.'}`}${lost ? ` No data since ${lost.at}.` : ''}`;
 }
+function diskCard(h, d, history){
+  const others = h.disks.filter(x => x.over && x !== d);
+  return html`<div class="card dk-card"><div class="lbl">Disk${others.length === 1 ? html`<span class="dk-other"><span>${others[0].name}</span><span class="mono" data-live="hd-disk-other">${others[0].pct}%</span></span>` : others.length ? html`<span class="dk-other"><span>${others.length} over 85%</span></span>` : ''}</div>
+    <div class="val mono ${d.over ? 'warn' : ''}"><span class="dr" data-live="hd-disk">${d.pct}</span><span class="u-pct">%</span></div>
+    <div class="hint dk-hint ${d.over ? 'warn' : ''}"><span title="${d.mount}">${d.name}</span><span data-live="hd-disk-size">${d.size}</span>${d.quiet ? html`<span>no alerts</span>` : ''}${d.full ? html`<span data-live="hd-disk-full">${d.full}</span>` : ''}</div>
+    <div class="dk-since">${history.diskSince}</div>${spark(history.disk ?? [], d.over ? 'var(--warn)' : 'var(--c-mem)', {key: 'spark-Disk-' + d.mount})}</div>`;
+}
+let DISKS = {}, mouseAt = null;
+const inDisks = () => !!document.activeElement?.closest?.('.dk') || !!mouseAt && !!document.elementFromPoint(...mouseAt)?.closest('.dk');
+function diskOrder(h){
+  const opened = DISKS.of !== h.id; if (opened) DISKS = {of: h.id, groups: [[], [], []]};
+  const {groups} = DISKS, placed = groups.flat(), known = new Map(h.disks.map(d => [d.mount, d]));
+  const moving = h.disks.filter(d => d.over ? !groups[0].includes(d.mount) : !placed.includes(d.mount)).sort((a, b) => b.pct - a.pct);
+  DISKS.waits = !opened && moving.length > 0 && inDisks();
+  if (!DISKS.waits) for (const d of moving) groups[d.over ? 0 : d.quiet ? 2 : 1].push(d.mount);
+  const order = [...new Set([...groups.flat(), ...moving.map(d => d.mount)])].map(mount => known.get(mount)).filter(Boolean);
+  if (!DISKS.waits) DISKS.fold = order.length > 6 ? Math.max(5, groups[0].filter(mount => known.has(mount)).length) : Infinity;
+  return order;
+}
+const settleDisks = () => { if (DISKS.waits && !inDisks()){ DISKS.waits = false; render(); } };
+document.addEventListener('pointermove', e => { mouseAt = e.pointerType === 'touch' ? null : [e.clientX, e.clientY]; settleDisks(); }, {passive: true});
+document.documentElement.addEventListener('pointerleave', () => { mouseAt = null; settleDisks(); });
+document.addEventListener('focusout', () => { if (DISKS.waits) setTimeout(settleDisks); });
+function disksPanel(h, shown){
+  const order = diskOrder(h), open = S.disksOpen === h.id, folded = order.filter((d, i) => i >= DISKS.fold && !d.over && d !== shown);
+  return html`<div class="card panel dk"><div class="hc-head"><h3 aria-level="2">Disks</h3><span class="dk-say">Pick the one the card shows</span></div>
+    <div class="dk-list" role="radiogroup" aria-label="Disk shown in the card">${order.map(d => html`<button class="dk-row btn" role="radio" aria-checked="${d === shown}" tabindex="${d === shown ? 0 : -1}" data-act="pickdisk" data-arg="${d.mount}" title="${d.mount}" ${!open && folded.includes(d) ? html`hidden` : ''}>${I.check}<span class="dk-nm"><b>${d.name}</b>${d.quiet ? html`<span>no alerts</span>` : ''}</span><span class="bar"><i class="${d.over ? 'warn' : ''}" data-live="dk-bar-${d.mount}" style="width:${d.pct}%"></i></span><span class="mono dk-pct ${d.over ? 'warn' : ''}" data-live="dk-pct-${d.mount}">${d.pct}%</span><span class="dk-size" data-live="dk-size-${d.mount}">${d.size}</span></button>`)}</div>
+    ${folded.length ? html`<button class="dk-more btn" data-act="diskfold" aria-expanded="${open}">${open ? 'Show fewer' : `Show ${folded.length} more`}</button>` : ''}
+    ${h.disks.some(d => d.quiet) ? html`<p class="dk-help">No alerts: opened from the file manager. To get alerts for a disk, mount it under /mnt in /etc/fstab.</p>` : ''}</div>`;
+}
+document.addEventListener('keydown', e => {
+  const row = e.target.closest?.('.dk-row'); if (!row || e.altKey || e.ctrlKey || e.metaKey) return;
+  const rows = [...row.parentElement.querySelectorAll('.dk-row:not([hidden])')], i = rows.indexOf(row);
+  const to = {ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: rows.length - 1}[e.key];
+  if (to == null) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const mount = rows[(to + rows.length) % rows.length].dataset.arg;
+  ACT.pickdisk(mount);
+  document.querySelector(`.dk-row[data-arg="${CSS.escape(mount)}"]`)?.focus();
+}, true);
 function renderHost(){
   const h = byId(S.host);
   const list = HOSTS.filter(inScope);
@@ -56,6 +110,7 @@ function renderHost(){
   const inc = INC.find(i => i.host === h.id && i.status !== 'resolved');
   const hostChecks = CHECKS.filter(c => c.host === h.id);
   const events = hostEvents(h);
+  const disk = h.noData ? undefined : shownDisk(h), listed = h.disks?.length > 1 && disk, used = disk ? disk.pct : h.disk, over = disk ? disk.over : h.disk >= 85;
   const passing = DEMO ? !PENDING.has('uptime') : hostChecks.some(c => !c.paused) && hostChecks.every(c => c.paused || c.st === 'ok');
   const facts = [h.role, h.os, h.region, [h.cores && `${h.cores} vCPU`, h.ram && `${h.ram} GB`].filter(Boolean).join(' · ')].filter(Boolean);
   const W = 800, H = 140;
@@ -76,12 +131,13 @@ function renderHost(){
       ${h.skew ? html`<div class="m-warn ah-warn" style="margin-bottom:14px">${ICON.warn}<span>This server’s clock is <b>${h.skew.by} ${h.skew.ahead ? 'ahead of' : 'behind'}</b> the hub’s. ${h.skew.refused ? 'The hub refuses readings from that far ahead.' : 'Its readings are moved to the hub’s time.'} Turn on NTP there (systemd-timesyncd or chrony).</span></div>` : ''}
       ${down ? html`<div class="m-err" style="margin-bottom:14px"><b>Host unreachable</b> · The agent last reported at <span class="mono">${h.lastReport}</span> ${ZONE}. Showing the last known configuration. On the server, check <span class="mono">systemctl status hostwatch-agent</span>.</div>` : ''}
       ${inc ? html`<button class="inc-link ${inc.sev} btn" data-act="toinc" data-arg="${inc.id}">${ICON[inc.sev]}<span>${inc.status === 'ack' ? 'Acknowledged incident' : 'Open incident'}: ${inc.title}${nowSuffixHTML(inc)}</span><span class="go"><span class="go-l">Open in Incidents</span>${I.arrow}</span></button>` : ''}
-      <div class="cards">
+      <div class="cards${listed ? ' dk-cards' : ''}">
         ${card('CPU', fNum(h.cpu), h.cpu == null ? '' : '%', h.load == null ? h.note || 'No data' : html`load <span class="dr" data-live="hd-load">${fNum(h.load, 2)}</span>${h.cores ? ` on ${h.cores} cores` : ''}`, history.cpu, cpuC, h.cpu >= 85, 'hd-cpu')}
         ${card('Memory', fNum(h.mem), h.mem == null ? '' : '%', h.mem == null ? h.note || 'No data' : h.ram ? html`<span class="dr" data-live="hd-memgb">${memGB(h)}</span> of ${h.ram} GB used` : '', history.mem, 'var(--c-mem)', h.mem >= 90, 'hd-mem')}
-        ${card('Disk', fNum(h.disk), h.disk == null ? '' : '%', h.disk == null ? h.note || 'No data' : html`<span data-live="hd-disk-hint">${h.diskHint}</span>`, history.disk, h.disk >= 85 ? 'var(--warn)' : 'var(--c-mem)', h.disk >= 85, 'hd-disk')}
+        ${listed ? diskCard(h, disk, history) : card('Disk', fNum(used), used == null ? '' : '%', used == null ? h.note || 'No data' : html`<span data-live="hd-disk-hint">${h.diskHint}</span>${history.diskSince ? html`<div class="dk-since">${history.diskSince}</div>` : ''}`, history.disk, over ? 'var(--warn)' : 'var(--c-mem)', over, 'hd-disk')}
         ${card('Network', ...(h.net == null ? ['—', ''] : rate(h.net)), h.net == null ? h.note || 'No data' : html`<span data-live="hd-net-hint">${h.netHint}</span>`, history.net, 'var(--c-mem)', false, 'hd-net')}
       </div>
+      ${listed ? disksPanel(h, disk) : ''}
       <div class="card chart-card"><div class="chart-top"><h3 aria-level="2">CPU and memory · ${RANGES[history.range].title}</h3>
         <div class="legend"><span><i style="background:${cpuC}"></i>CPU</span><span><i style="background:var(--c-mem)"></i>Memory</span>${DEMO ? html`<span><i style="background:var(--crit);opacity:.6"></i>Alert at 85%</span>` : ''}${history.lost ? html`<span><i class="lg-zone"></i>No data since ${history.lost.at}</span>` : ''}<button class="chart-act btn" data-act="chartalert" data-arg="${h.id}">${I.bell}Create alert</button></div></div>
         ${history.note ? html`<p class="ch-note">${history.note}</p>` : ''}

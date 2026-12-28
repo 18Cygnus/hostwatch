@@ -1860,6 +1860,13 @@ paths:
         description: Required.
         schema:
           $ref: '#/components/schemas/Range'
+      - name: mount
+        in: query
+        required: false
+        description: Read the disk_* series of this mount from its per-minute points (host_disks_1m, kept 72 hours by default) instead of
+          the fullest disk. Buckets older than what is kept are null. A mount never reported is all null.
+        schema:
+          type: string
       security:
       - sessionCookie:
         - viewer
@@ -4701,7 +4708,7 @@ paths:
       - channels
       summary: Send a test notification
       description: |-
-        Sends one real message (10 s timeout) and returns the outcome with HTTP 200 even when delivery failed (ok false). Stores last_test_*.
+        Sends one real message (10 s timeout; up to two sends of 10 s each when the Telegram topic is gone) and returns the outcome with HTTP 200 even when delivery failed (ok false). Stores last_test_*.
 
         Specific error codes: `secret_needs_reentry`, `channel_disabled`.
       parameters:
@@ -5734,7 +5741,7 @@ components:
       - disk_used_pct
       - disk_used_bytes
       - samples
-      description: Host series metrics served by host_samples and the rollups. disk_* is the fullest mount. On 24h and 7d the avg of disk_* is
+      description: Host series metrics served by host_samples and the rollups. disk_* is the fullest mount, unless the request names a mount. On 24h and 7d the avg of disk_* is
         the mean of the highest value of each minute (24h) or hour (7d), so a short spike raises it, and mem_avail_pct has no max (null).
         net_*_bps are bytes per second. samples is the number of samples received per bucket (heartbeat chart).
     Range:
@@ -7020,6 +7027,10 @@ components:
           - 'null'
           minimum: 0
           description: Seconds until this mount is full at the current rate, 0 when it has almost no space left. Null when there is no trustworthy forecast.
+        file_manager:
+          type: boolean
+          description: Present and true for a disk opened from the file manager (/run/media/<user>/<name> or /media/<user>/<name>). The hub
+            does not alert about it and never counts it as the fullest disk.
       required:
       - mount
       - total_bytes
@@ -9252,7 +9263,7 @@ components:
             - rule_deleted
             - out_of_scope
           - type: 'null'
-          description: 'out_of_scope: the rule no longer covers the subject, because its scope or metric or the group of the host changed. The alert engine closes the incident at its next evaluation, without a recovery message.'
+          description: 'out_of_scope: the rule no longer covers the subject, because its scope or metric or the group of the host changed, or the disk is one opened from the file manager. The alert engine closes the incident at its next evaluation, without a recovery message.'
         muted_until:
           type:
           - string
