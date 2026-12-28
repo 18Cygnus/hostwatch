@@ -168,24 +168,27 @@ ARY-91, S8: on the Channels tab the button at the top is Add channel and the sec
 +.dhead h1 .nb{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
 ```
 
-The disks of a server (FR-METRIC-08, FR-UI-01): a server with more than one disk gets a Disks list under the four cards, and its Disk card shows the chosen one, with a second line, the other disks over 85% in its corner and how far back its history goes. The rows do not shrink when pressed and are 44 px on touch. The order is made when the page opens (over the limit, then the fullest, then the ones without alerts); later only a disk that crosses the limit or a new one takes a place, and never while the pointer or the focus is in the list.
+The disks of a server (FR-METRIC-08, FR-UI-01): a server with more than one disk gets one row of boxes under the four cards, and its Disk card shows the chosen one, with a second line, the other disks over 85% in its corner and how far back its history goes. A box is as wide as its disk is large, and what does not fit is folded into +N. The boxes do not shrink when pressed, are 28 px high, and 44 px on touch, where a narrow page has two lines of them.
 
 ```diff css/app.css
 +.dk-cards .card{display:flex;flex-direction:column}.dk-cards .card>svg{margin:auto -16px 0;flex:none}
 +.card .dk-since{margin-top:auto;height:14px;font-size:11px;line-height:14px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dk-card .dk-since+svg{margin-top:0}.hint>.dk-since{margin-bottom:-14px}
 +.dk-card .lbl{display:flex;gap:8px}.dk-other{display:flex;gap:5px;min-width:0;margin-left:auto;font-size:12px;letter-spacing:0;text-transform:none;color:var(--warn-ink)}.dk-other>:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-+.card .dk-hint{display:flex;flex-wrap:wrap;align-content:flex-start;height:36px;margin-left:-11px;margin-bottom:4px;overflow:hidden;clip-path:inset(0 0 0 11px)}.dk-hint>span{position:relative;max-width:100%;padding-left:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dk-hint>span+span::before{content:"·";position:absolute;left:4px}
-+.dk{margin-bottom:12px}.dk .hc-head{flex-wrap:wrap}.dk-say{font-size:12px;color:var(--muted)}
-+.dk-row{display:grid;grid-template-columns:14px minmax(0,1fr) 150px 40px 124px;align-items:center;column-gap:12px;width:calc(100% + 20px);min-height:36px;margin:0 -10px;padding:0 10px;border-radius:8px;text-align:left;transition:background-color 120ms ease}
-+.dk-row>svg{width:14px;height:14px;opacity:0}.dk-row[aria-checked=true]>svg{opacity:1}
-+.dk-nm{display:flex;align-items:baseline;gap:8px;min-width:0}.dk-nm b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dk-nm span{flex:none;font-size:12px;color:var(--faint)}
-+.dk-row .bar{width:100%;margin:0}.dk-pct{text-align:right;font-size:12.5px}.dk-pct.warn{color:var(--warn-ink)}.dk-size{text-align:right;font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
-+.dk-more{display:block;width:calc(100% + 20px);min-height:36px;margin:0 -10px;padding:0 10px 0 36px;border-radius:8px;text-align:left;font-size:12.5px;font-weight:500;transition:background-color 120ms ease}
-+.dk-help{margin:6px 0 0;padding:8px 0 2px;border-top:1px solid var(--line);font-size:12px;line-height:18px;color:var(--muted)}
-+.dk-row:active,.dk-more:active{background:var(--raise)}.dk-row.btn:active,.dk-more.btn:active{transform:none}.dk-row:focus-visible,.dk-more:focus-visible{outline-offset:-2px}
-+@media (hover:hover) and (pointer:fine){.dk-row:hover,.dk-more:hover{background:var(--hover)}}
-+@media (pointer:coarse){.dk-row,.dk-more{min-height:44px}}
-+@container detail (max-width:560px){.card .dk-hint{height:54px}.dk-row{grid-template-columns:14px minmax(0,1fr) auto;gap:4px 12px;min-height:56px;padding:8px 10px}.dk-row>svg{grid-area:1/1/3}.dk-nm{grid-area:1/2}.dk-pct{grid-area:1/3}.dk-row .bar{grid-area:2/2}.dk-size{grid-area:2/3;min-width:112px;line-height:16px}}
++.card .dk-hint{display:flex;flex-wrap:wrap;align-content:flex-start;height:36px;margin-left:-11px;margin-bottom:4px;overflow:hidden;clip-path:inset(0 0 0 11px)}.dk-hint>span{position:relative;max-width:100%;padding-left:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}:is(.dk-hint,.dk-pair)>span+span::before{content:"·";position:absolute;left:4px}.dk-pair{display:flex}.dk-pair>:first-child{overflow:hidden;text-overflow:ellipsis}.dk-pair>:last-child{position:relative;flex:none;padding-left:11px}
++.dk{--dk-lines:1;--dk-h:28px;display:flex;align-items:flex-end;gap:6px;margin-bottom:12px}.dk-list{flex:1;display:flex;flex-wrap:wrap;gap:6px;min-width:0}
++.dk:not(.wrapped) .dk-list{height:var(--dk-h);overflow:clip}.dk.wrapped .dk-list::after{content:"";flex:1000000 0 0;margin-left:-6px}
++.dk-box,.dk-more{position:relative;height:var(--dk-h);padding:0 10px;border-radius:7px;font-size:12px;white-space:nowrap}
++.dk-box{flex:var(--g) 1 0;min-width:max-content;display:flex;align-items:center;justify-content:space-between;gap:10px;overflow:hidden;background:var(--panel);color:var(--muted)}
++.dk-box>i{position:absolute;inset:0 auto 0 0;background:color-mix(in srgb,var(--text) 9%,transparent)}.dk-box>i.warn{background:color-mix(in srgb,var(--warn) 20%,transparent)}
++.dk-box>b,.dk-box>span{position:relative}.dk-box>b{max-width:170px;overflow:hidden;text-overflow:ellipsis;font-weight:500;color:var(--body)}
++.dk-box>.mono{min-width:4ch;text-align:right;letter-spacing:-.03em}.dk-box>.mono.warn{color:var(--warn-ink)}
++.dk-box::after{content:"";position:absolute;inset:0;border-radius:7px;box-shadow:inset 0 0 0 1px var(--line);pointer-events:none}
++.dk-box[aria-checked=true]::after{box-shadow:inset 0 0 0 1px var(--muted)}.dk-box[aria-checked=true]>b{color:var(--text)}
++.dk-more{flex:none;min-width:44px;font-weight:500;color:var(--body);text-align:center;box-shadow:inset 0 0 0 1px var(--line)}
++.dk-box.btn:active,.dk-more.btn:active{transform:none}.dk-box:active{background:var(--raise)}.dk-box:focus-visible,.dk-more:focus-visible{outline-offset:-2px}
++@media (hover:hover) and (pointer:fine){.dk-box:not([aria-checked=true]):hover::after{box-shadow:inset 0 0 0 1px var(--line-2)}.dk-more:hover{background:var(--hover)}}
++@media (pointer:coarse){.dk{--dk-h:44px}@container detail (max-width:560px){.dk{--dk-lines:2}}}
++@container detail (max-width:560px){.card .dk-hint{height:54px}}
 ```
 ARY-91, S3: the tab says Acknowledged at every width and the short word is gone. The inbox is 340 px on every two-column width with the sidebar as it starts there; only with the sidebar opened by hand below 802 px does it give way, down to 300 px (999 in all three tabs then overflows by up to 11 px below 780 px), and the tabs have less padding, so 999 in each still fits down to a 360 px phone. IDs: FR-INC-08, FR-UI-08.
 

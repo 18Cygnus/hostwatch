@@ -78,7 +78,7 @@ function usedOf(used, total) {
 function diskRows(latest) {
   const disks = (latest?.disks ?? []).map((disk) => {
     const quiet = !!disk.file_manager, pct = asDf(disk.used_pct);
-    return {mount: disk.mount, name: shortMount(quiet ? disk.mount.slice(disk.mount.lastIndexOf('/') + 1) : disk.mount), pct, quiet,
+    return {mount: disk.mount, total: disk.total_bytes, name: shortMount(quiet ? disk.mount.slice(disk.mount.lastIndexOf('/') + 1) : disk.mount), pct, quiet,
       over: !quiet && pct >= DISK_LIMIT, size: usedOf(disk.used_bytes, disk.total_bytes), full: fullSaid(latest, disk.mount)};
   });
   const counted = disks.filter((disk) => disk.over || !BOOT_MOUNTS.includes(disk.mount));

@@ -66,7 +66,7 @@ function paintLive(){
       const disk = shownDisk(h);
       roll('hd-cpu', fNum(h.cpu)); roll('hd-mem', fNum(h.mem)); roll('hd-load', fNum(h.load, 2)); roll('hd-memgb', memGB(h)); roll('hd-disk', fNum(disk ? disk.pct : h.disk));
       if (disk){ const other = h.disks.find(d => d.over && d !== disk); put('hd-disk-size', disk.size); put('hd-disk-full', disk.full); if (other) put('hd-disk-other', other.pct + '%'); }
-      h.disks?.forEach(d => { put('dk-pct-' + d.mount, d.pct + '%'); put('dk-size-' + d.mount, d.size); const bar = liveEl('dk-bar-' + d.mount); if (bar) bar.style.width = d.pct + '%'; });
+      h.disks?.forEach(d => { put('dk-pct-' + d.mount, d.pct + '%'); const bar = liveEl('dk-bar-' + d.mount), box = liveEl('dk-box-' + d.mount); if (bar) bar.style.width = d.pct + '%'; if (box){ box.title = diskTitle(d); box.setAttribute('aria-label', diskLabel(d)); } });
       rollRate('hd-net', h.net);
       put('hd-disk-hint', h.diskHint); put('hd-net-hint', h.netHint);
       [['hd-cpu', h.cpu >= 85], ['hd-mem', h.mem >= 90], ['hd-disk', disk ? disk.over : h.disk >= 85]].forEach(([k, w]) => { const c = liveEl(k)?.closest('.card'); c?.querySelectorAll('.val, .hint').forEach(e => e.classList.toggle('warn', w)); });
