@@ -442,9 +442,9 @@ test('FR_INC_07 Z3 a tab seen before an action does not bring the old list back'
   a.tab('open');
   await a.shows('open one');
   await until(() => a.$('.actbar [data-arg=ack]:not([aria-disabled])'), 'the button');
+  a.hang();
   a.$('.actbar [data-arg=ack]').click();
   await until(() => a.$('.ilist .tabs [data-arg=ack] .c')?.textContent === '1', 'the count');
-  a.hang();
   a.tab('open');
   await flush();
   a.tab('ack');
@@ -595,6 +595,43 @@ test('FR_INC_07 C3 opening a row again does not bring back the list kept with it
   await flush();
   assert.deepEqual(a.titles(), ['three done', 'two done', 'one done']);
   assert.equal(a.$('.story h1').textContent, 'two done');
+});
+
+test('FR_INC_07 ARY105 a tab seen before comes back with the newest list and story that were on screen', async (t) => {
+  const a = await inbox(t, two());
+  a.tab('ack');
+  await a.shows('first ack');
+  a.hub.details.inc_a.checked_steps = [0];
+  a.hub.incidentChanged(a.hub.incidents[1]);
+  a.hub.move(a.hub.incidents[2], 'resolved', ada);
+  const seen = () => [a.titles().join(), a.$('.story .step-tick').getAttribute('aria-checked')];
+  await until(() => seen().join() === 'first ack,true', 'the fresh list and story');
+  a.tab('open');
+  await a.shows('open one');
+  a.hang();
+  a.tab('ack');
+  await flush();
+  assert.deepEqual(seen(), ['first ack', 'true']);
+});
+
+test('FR_INC_07 ARY105 a read given up for another row does not show its list and then take it back', async (t) => {
+  const a = await inbox(t, two());
+  a.tab('ack');
+  await a.shows('first ack');
+  await sleep(200);
+  a.tab('open');
+  await a.shows('open one');
+  a.hub.move(a.hub.incidents[2], 'resolved', ada);
+  await sleep(400);
+  const held = (init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
+  for (const id of ['inc_a', 'inc_b']) a.hub.routes[`GET /api/v1/incidents/${id}`] = held;
+  a.tab('ack');
+  await sleep(300);
+  a.$('.inbox [data-arg=inc_b]').click();
+  await sleep(300);
+  const shown = a.titles();
+  a.app.run('paintStore(); render()');
+  assert.deepEqual(a.titles(), shown);
 });
 
 test('FR_UI_03 C6 only the last twenty views are kept', async (t) => {

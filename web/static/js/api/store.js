@@ -26,7 +26,7 @@ const CHANGED_BY = {
   'rule.state_changed': ['hub'],
 };
 
-/** @typedef {{key: string, keep?: string, own?: string[], everyMs?: number, gapMs?: number, stale?: (event: string, body: any) => boolean | string[] | undefined, load: (get: (path: string) => Promise<any>, had: any, due: Set<string>) => Promise<unknown>}} ScreenData */
+/** @typedef {{key: string, keep?: string, own?: string[], everyMs?: number, gapMs?: number, renew?: (kept: any, data: any) => void, stale?: (event: string, body: any) => boolean | string[] | undefined, load: (get: (path: string) => Promise<any>, had: any, due: Set<string>) => Promise<unknown>}} ScreenData */
 
 /** @param {unknown} error */
 const asApiError = (error) => error instanceof ApiError ? error : new ApiError('bad_response', 'The hub did not answer properly.', {status: 200});
@@ -357,6 +357,7 @@ function createStore({client, connect, onChange, reload}) {
       if (!next.error) {
         seen.delete(key);
         seen.set(key, next.data);
+        seen.forEach((kept) => view.spec.renew?.(kept, next.data));
         if (seen.size > SEEN_MAX) seen.delete([...seen.keys()][0]);
       }
       update();

@@ -37,13 +37,17 @@ async function readDetail(get, id){
 function incidentsData(){
   const id = S.inc, base = listBase(), want = INB.want;
   return {key: `incidents/${base}|${want}/${id}`, keep: 'incidents', own: HUB_INC?.list.base !== base ? undefined : HUB_INC.detail?.id === id ? [] : ['detail'], everyMs: 60000,
+    renew: (kept, {list, detail}) => {
+      if (kept.list?.base === list.base) kept.list = list;
+      if (detail && kept.detail?.id === detail.id) kept.detail = detail;
+    },
     stale: (name, body) => name === 'incident.changed' ? [...body.change === 'updated' && !body.check_id ? [] : ['list'], ...body.incident_id === id ? ['detail'] : []] : name === 'host.updated' && body.edited && ['list', 'detail'],
     load: async (get, had, due) => {
       const fresh = part => due.has('all') || due.has(part);
       const list = base === 'open||' && want <= 200 && STORE.state.incidents ? {base, want, shared: true}
         : had?.list.base === base && had.list.want === want && !fresh('list') ? had.list : await readList(get, base, want);
       const pick = id ?? listOf(list).items[0]?.id;
-      const detail = !pick ? null : had?.detail?.id === pick && !fresh('detail') ? had.detail : await readDetail(get, pick).catch(error => { if (base === listBase()) HUB_INC = {list, detail: HUB_INC?.detail}; throw error; });
+      const detail = !pick ? null : had?.detail?.id === pick && !fresh('detail') ? had.detail : await readDetail(get, pick).catch(error => { if (!had && base === listBase()) HUB_INC = {list, detail: HUB_INC?.detail}; throw error; });
       return {list, detail};
     }};
 }
