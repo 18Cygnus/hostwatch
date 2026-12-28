@@ -1,6 +1,7 @@
 package notify_test
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -19,7 +20,11 @@ func (s *sender) wentOut(from, to time.Duration, times int, lasted time.Duration
 	s.t.Helper()
 	day := s.clock.Now().UTC().Truncate(24 * time.Hour)
 	o := storemetrics.Outage{Since: day.Add(from).Unix(), Back: day.Add(to).Unix(), Times: times, Seconds: int64(lasted / time.Second)}
-	if err := s.db.Metrics.Writer.Do(s.ctx, func(tx *sqlitex.Tx) error { return storemetrics.SaveOutage(s.ctx, tx, o, o.Back) }); err != nil {
+	if err := s.db.Metrics.Writer.Do(s.ctx, func(tx *sqlitex.Tx) error {
+		before, err := storemetrics.ReadOutage(s.ctx, tx)
+		o.Told = before.Told
+		return errors.Join(err, storemetrics.SaveOutage(s.ctx, tx, o, o.Back))
+	}); err != nil {
 		s.t.Fatal(err)
 	}
 }
@@ -34,7 +39,7 @@ func (s *sender) bodies() (out []string) {
 }
 
 func (s *sender) open() string {
-	return s.scalar(s.db.Metrics, "SELECT count(*) FROM metrics_meta WHERE key = 'hub.outage'")
+	return s.scalar(s.db.Metrics, "SELECT count(*) FROM metrics_meta WHERE key = 'hub.outage' AND value ->> 'times' > 0")
 }
 
 func TestFR_NOTIF_04_ARY110_OneMessageOnceTheInternetHasStayedForTwoMinutes(t *testing.T) {

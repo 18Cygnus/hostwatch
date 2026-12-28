@@ -42,19 +42,15 @@ func report(ctx context.Context, tx *sqlitex.Tx, p *pass, channels []string) err
 	if err != nil {
 		return err
 	}
-	told, err := storemetrics.OutageReportedAt(ctx, tx)
-	if err != nil {
-		return err
-	}
 	now := p.now.Unix()
-	age, since, short := now-outage.Back, now-told, outage.Seconds < worthTelling
+	age, since, short := now-outage.Back, now-outage.Told, outage.Seconds < worthTelling
 	switch {
 	case outage.Times == 0 || outage.Cut != 0 || age >= 0 && age < settledFor:
 		return nil
 	case short && age >= 0 && age < forgottenIn:
 		return nil
 	case short:
-		return storemetrics.CloseOutage(ctx, tx, false, now)
+		return storemetrics.SaveOutage(ctx, tx, storemetrics.Outage{Told: outage.Told}, now)
 	case since >= 0 && since < toldEvery:
 		return nil
 	}
@@ -72,7 +68,10 @@ func report(ctx context.Context, tx *sqlitex.Tx, p *pass, channels []string) err
 		}
 		p.queued = true
 	}
-	return storemetrics.CloseOutage(ctx, tx, len(channels) > 0, now)
+	if len(channels) > 0 {
+		outage.Told = now
+	}
+	return storemetrics.SaveOutage(ctx, tx, storemetrics.Outage{Told: outage.Told}, now)
 }
 
 func outageMessage(p *pass, o storemetrics.Outage) storemetrics.Message {

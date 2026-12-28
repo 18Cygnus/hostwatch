@@ -11,9 +11,8 @@ import (
 )
 
 const (
-	outageKey   = "hub.outage"
-	reportedKey = "hub.outage_reported"
-	witnessKey  = "hub.witnesses"
+	outageKey  = "hub.outage"
+	witnessKey = "hub.witnesses"
 )
 
 type Outage struct {
@@ -21,6 +20,7 @@ type Outage struct {
 	Cut     int64 `json:"cut"`
 	Back    int64 `json:"back"`
 	Seconds int64 `json:"seconds"`
+	Told    int64 `json:"told"`
 	Times   int   `json:"times"`
 	Names   bool  `json:"names"`
 }
@@ -40,10 +40,7 @@ func meta(ctx context.Context, tx *sqlitex.Tx, key string, into any) error {
 
 func saveMeta(ctx context.Context, tx *sqlitex.Tx, key string, value any, now int64) error {
 	data, err := json.Marshal(value)
-	if err != nil {
-		return err
-	}
-	return setMeta(ctx, tx, key, string(data), now)
+	return errors.Join(err, setMeta(ctx, tx, key, string(data), now))
 }
 
 func ReadOutage(ctx context.Context, tx *sqlitex.Tx) (o Outage, err error) {
@@ -52,17 +49,6 @@ func ReadOutage(ctx context.Context, tx *sqlitex.Tx) (o Outage, err error) {
 
 func SaveOutage(ctx context.Context, tx *sqlitex.Tx, o Outage, now int64) error {
 	return saveMeta(ctx, tx, outageKey, o, now)
-}
-
-func OutageReportedAt(ctx context.Context, tx *sqlitex.Tx) (at int64, err error) {
-	return at, meta(ctx, tx, reportedKey, &at)
-}
-
-func CloseOutage(ctx context.Context, tx *sqlitex.Tx, reported bool, now int64) error {
-	if err := dropMeta(ctx, tx, outageKey); err != nil || !reported {
-		return err
-	}
-	return saveMeta(ctx, tx, reportedKey, now, now)
 }
 
 type Witnesses struct {
