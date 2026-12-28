@@ -453,7 +453,7 @@ test('AC ARY106 the fake hub never says what a hub would not', async (t) => {
         for (const h of hubOf(`${screen}.${id}`).hosts.filter((x) => x.latest)) {
           const { disk_used_pct: pct, disk_used_bytes: used, disk_total_bytes: total, disks } = h.latest;
           assert.ok(h.status !== 'ok' || !(pct > 90), `${screen}.${id}: ${h.name} is ok with its disk at ${pct}%`);
-          if (pct !== null) assert.ok(Math.abs(used / total * 100 - pct) < 0.1 && disks[0].used_pct === pct, `${screen}.${id}: ${h.name} says ${pct}%, ${used} of ${total}`);
+          if (pct !== null) assert.ok(Math.abs(used / total * 100 - pct) < 0.1 && Math.max(...disks.filter((d) => !d.file_manager).map((d) => d.used_pct)) === pct, `${screen}.${id}: ${h.name} says ${pct}%, ${used} of ${total}`);
           else assert.deepEqual(disks, []);
         }
       }
