@@ -245,7 +245,7 @@ function ruleRow(rule, context) {
     fires: fired_slots_7d,
     last: last_fired_at ? `${ago(last_fired_at)} ago` : 'Never',
     since: firing.length ? `${firing[0].subject_name}${firing.length > 1 ? ` +${firing.length - 1}` : ''} · ${ago(firing[0].since)}` : '',
-    subjects: firing.map((f) => f.value == null || rule.kind !== 'metric_threshold' ? f.subject_name : `${f.subject_name} (${nearText(f.value, threshold, /** @type {any} */ (rule.params).metric === 'disk')} %)`),
+    subjects: firing.map((f) => f.value == null || rule.kind !== 'metric_threshold' ? f.subject_name : `${f.subject_name} (${nearText(f.value, threshold, /** @type {any} */ (rule.params).metric === 'disk')}%)`),
     todo: rule.runbook,
     sick: health === 'broken' ? 'Broken' : health === 'no_data' ? 'No data' : '',
     reached,

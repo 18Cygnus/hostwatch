@@ -552,17 +552,17 @@ test('FR_ALERT_15 L10_8 what is over the line names the disk, and every disk tha
   const latest = { sampled_at: new Date().toISOString(), disks: [{ mount: '/', used_pct: 20 }, { mount: '/data', used_pct: 95.2 }, { mount: '/var', used_pct: 99.95 }] };
   const a = await open(t, { rules: [disk()], hosts: [host('web-1', { latest })], values: { disk: [['web-1', 99.95], ['db-1', 93.2]] } });
   await until(() => /right now on/.test(a.text('#aguard')), 'the guard');
-  assert.equal(a.text('#aguard'), 'Over the line right now on web-1 /data (96 %), web-1 /var (100 %), db-1 (94 %).');
+  assert.equal(a.text('#aguard'), 'Over the line right now on web-1 /data (96%), web-1 /var (100%), db-1 (94%).');
 });
 
 test('FR_ALERT_15 U6a_6 fires right now is the list of POST preview, and typing does not ask again', async (t) => {
   const a = await open(t, { rules: [disk()], values: { disk: [['db-1', 90.04], ['web-1', 97.4], ['mail', 50]] } });
   await until(() => /right now on/.test(a.text('#aguard')), 'the guard');
-  assert.equal(a.text('#aguard'), 'Over the line right now on db-1 (90.04 %), web-1 (98 %).');
+  assert.equal(a.text('#aguard'), 'Over the line right now on db-1 (90.04%), web-1 (98%).');
   const asked = () => calls(a.hub, 'POST /api/v1/alert-rules/preview');
   assert.deepEqual(asked().at(-1).body, { kind: 'metric_threshold', scope: { type: 'all' }, params: { metric: 'disk', operator: 'above', threshold: 1 } });
   const before = asked().length;
-  for (const [value, expected] of [['95', 'Over the line right now on web-1 (98 %).'], ['98', 'Nothing in scope is over the line right now.'], ['40', 'Over the line right now on db-1 (91 %), web-1 (98 %), mail (50 %).'], ['90.04', 'Over the line right now on web-1 (98 %).']]) {
+  for (const [value, expected] of [['95', 'Over the line right now on web-1 (98%).'], ['98', 'Nothing in scope is over the line right now.'], ['40', 'Over the line right now on db-1 (91%), web-1 (98%), mail (50%).'], ['90.04', 'Over the line right now on web-1 (98%).']]) {
     a.type('#asent input[data-chip=threshold]', value);
     assert.equal(a.text('#aguard'), expected, value);
   }
@@ -574,7 +574,7 @@ test('FR_ALERT_15 U6a_6 fires right now is the list of POST preview, and typing 
   await pause(20);
   assert.equal(asked().length, before);
   a.type('#re-th', '96');
-  assert.match(a.text('#re-guards'), /Over the line right now on web-1 \(98 %\)\./);
+  assert.match(a.text('#re-guards'), /Over the line right now on web-1 \(98%\)\./);
 });
 
 test('FR_ALERT_15 U6a_6 memory counts under the line, and only metric rules are previewed', async (t) => {
@@ -582,7 +582,7 @@ test('FR_ALERT_15 U6a_6 memory counts under the line, and only metric rules are 
   const a = await open(t, { rules: [ram, seeded()], values: { mem_available: [['db-1', 9.97], ['web-1', 40]] } });
   await a.app.go('#/alerts/rul_ram');
   await until(() => /right now on/.test(a.text('#aguard')), 'the guard');
-  assert.equal(a.text('#aguard'), 'Over the line right now on db-1 (9.97 %).');
+  assert.equal(a.text('#aguard'), 'Over the line right now on db-1 (9.97%).');
   const before = calls(a.hub, 'POST /api/v1/alert-rules/preview').length;
   await a.app.go('#/alerts/rul_offline');
   await until(() => a.text('.udet h2') === 'Host offline', 'the event rule');
@@ -638,7 +638,7 @@ test('FR_ALERT_01 U6a_7 every state is told in words, not only in colour', async
   const ch = phone();
   const refs = [ref(ch)];
   const states = [
-    ['firing', { channels: refs, status: status({ state: 'firing', firing: [{ subject_type: 'host', subject_name: 'db-1', since: at(-420_000), value: 90.04 }, { subject_type: 'host', subject_name: 'web-1', since: at(-60_000), value: 97 }], last_fired_at: at(-420_000), fired_slots_7d: [27] }) }, 'Firing · db-1 +1 · 7 min', /Firingdb-1 \(90\.04 %\), web-1 \(97 %\) · started 7 min ago/],
+    ['firing', { channels: refs, status: status({ state: 'firing', firing: [{ subject_type: 'host', subject_name: 'db-1', since: at(-420_000), value: 90.04 }, { subject_type: 'host', subject_name: 'web-1', since: at(-60_000), value: 97 }], last_fired_at: at(-420_000), fired_slots_7d: [27] }) }, 'Firing · db-1 +1 · 7 min', /Firingdb-1 \(90\.04%\), web-1 \(97%\) · started 7 min ago/],
     ['pending', { channels: refs, status: status({ state: 'pending', pending: [{ subject_name: 'db-1', alerts_at: at(60_000) }] }) }, 'Pending', /Pendingdb-1 is over the line\. Alerts at \d\d:\d\d if it stays there\./],
     ['broken', { channels: refs, enabled: false, params: {}, status: status({ state: 'off', health: 'broken', health_message: 'invalid stored parameters' }) }, 'Broken', /Broken.*cannot be read/],
     ['gone', { channels: refs, enabled: false, scope: { type: 'host', id: 'hst_gone' }, status: status({ state: 'off', health: 'broken', health_message: 'scope host deleted' }) }, 'Broken', /Its host was deleted.*new scope/],
@@ -1139,9 +1139,9 @@ test('FR_ALERT_15 FR_ALERT_04 U6a_6 only a rule without a wait says it fires rig
     await until(() => a.text('.udet h2') === a.hub.rules.find((r) => r.id === `rul_${id}`).name && /db-1/.test(a.text('#aguard')), id);
     assert.equal(a.text('#aguard'), expected);
   };
-  await guard('disk', 'Over the line right now on db-1 (97 %).');
-  await guard('now', 'Fires right now on db-1 (97 %).');
-  await guard('off', 'Would be over the line right now on db-1 (97 %).');
+  await guard('disk', 'Over the line right now on db-1 (97%).');
+  await guard('now', 'Fires right now on db-1 (97%).');
+  await guard('off', 'Would be over the line right now on db-1 (97%).');
 });
 
 test('FR_ALERT_01 U6a_7 the status line counts broken rules even though the hub switched them off, and not rules that only lack data', async (t) => {
@@ -1524,7 +1524,7 @@ test('FR_ALERT_15 ARY103_3 the main disk of a server is named by the server alon
   const latest = { sampled_at: new Date().toISOString(), disks: [{ mount: '/', used_pct: 95 }, { mount: '/data', used_pct: 96 }] };
   const a = await open(t, { rules: [disk()], hosts: [host('web-1', { latest })], values: { disk: [['web-1', 96]] } });
   await until(() => /right now on/.test(a.text('#aguard')), 'the guard');
-  assert.equal(a.text('#aguard'), 'Over the line right now on web-1 (95 %), web-1 /data (96 %).');
+  assert.equal(a.text('#aguard'), 'Over the line right now on web-1 (95%), web-1 /data (96%).');
 });
 
 const later = (a, ms) => { a.app.window.Date = class extends Date { static now() { return Date.now() + ms; } }; };

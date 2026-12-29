@@ -100,7 +100,7 @@ test('FR_ALERT_11 FR_NOTIF_03 FR_UI_01 U6a_1 ntfy from nothing to a delivered te
     await expect(other.locator('.arow', { hasText: 'E2E memory' })).toBeVisible();
     await page.locator('#chip-threshold').fill('12');
     await page.locator('#chip-threshold').press('Enter');
-    await expect(other.locator('.arow', { hasText: 'E2E memory' })).toContainText('is under 12 %');
+    await expect(other.locator('.arow', { hasText: 'E2E memory' })).toContainText('is under 12%');
     await page.locator('.arow', { hasText: 'E2E memory' }).locator('.a-sw').click();
     await expect(other.locator('.arow', { hasText: 'E2E memory' }).locator('.a-last')).toHaveText('Off');
     await refill(page);

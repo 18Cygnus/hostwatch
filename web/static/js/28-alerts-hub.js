@@ -67,7 +67,7 @@ function paintAlerts(s){
   }));
   CHANNELS.splice(0, CHANNELS.length, ...(data?.channels ?? []).map(c => ({...c, kind: channelKind(c), rule_count: RULES.filter(r => r.api.channels.some(x => x.id === c.id)).length})));
   PRESETS.splice(0, PRESETS.length, ...(data?.presets ?? []).filter(p => p.available && (offered?.preset_key === p.key || !data.rules.some(r => r.preset_key === p.key)))
-    .map(p => ({id: p.key, name: p.name, kind: p.rule.kind, sub: `${p.description.replace(/\.$/, '')} · ${URG[p.rule.urgency].name}`})));
+    .map(p => ({id: p.key, name: p.name, kind: p.rule.kind, sub: `${p.description.replace(/\.$/, '').replaceAll(' %', '%')} · ${URG[p.rule.urgency].name}`})));
 }
 const untouched = r => r.preset_key === 'ram_low' && !r.enabled && r.updated_at === r.created_at;
 function hubWaitingHTML(){
@@ -115,7 +115,7 @@ function fireHTML(metric, scope, threshold, verb){
     const disks = metric === 'disk' ? STORE.state.hosts.get(f.host.id)?.latest?.disks?.filter(d => !d.file_manager && d.used_pct > threshold) : null;
     return disks?.length ? disks.map(d => ({name: d.mount === '/' ? f.host.name : `${f.host.name} ${shortMount(d.mount)}`, value: d.used_pct})) : [{name: f.host.name, value: f.value}];
   });
-  return {hot: hits.length > 0, text: hits.length ? html`${verb} ${joinHTML(named.slice(0, 5).map(n => html`<b class="mono">${n.name}</b> (${nearText(n.value, threshold, metric === 'disk')} %)`), ', ')}${named.length > 5 ? ` and ${named.length - 5} more` : ''}.` : 'Nothing in scope is over the line right now.'};
+  return {hot: hits.length > 0, text: hits.length ? html`${verb} ${joinHTML(named.slice(0, 5).map(n => html`<b class="mono">${n.name}</b> (${nearText(n.value, threshold, metric === 'disk')}%)`), ', ')}${named.length > 5 ? ` and ${named.length - 5} more` : ''}.` : 'Nothing in scope is over the line right now.'};
 }
 const draftOf = (r, k) => AL.draft?.id === r.id && AL.draft.k === k ? AL.draft : null;
 function hubGuardHTML(r){
@@ -604,9 +604,9 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
     if (!metric) return [];
     const below = v.metric === 'mem_available', most = below ? 100 : 99, within = (n, lo, hi) => n >= lo && n <= hi;
     return [
-      within(v.threshold, 1, most) || ['#re-th', `${below ? 'Under' : 'Above'} must be 1–${most} %.`],
+      within(v.threshold, 1, most) || ['#re-th', `${below ? 'Under' : 'Above'} must be 1–${most}%.`],
       within(v.minutes, 0, 120) || ['#re-dur', 'For must be 0–120 min.'],
-      v.clear === '' || within(v.clear, 1, 100) && (below ? v.clear >= v.threshold : v.clear <= v.threshold) || ['#re-cl', `Clears ${below ? 'above' : 'below'} must be ${below ? `${v.threshold}–100` : `1–${v.threshold}`} %, or empty.`],
+      v.clear === '' || within(v.clear, 1, 100) && (below ? v.clear >= v.threshold : v.clear <= v.threshold) || ['#re-cl', `Clears ${below ? 'above' : 'below'} must be ${below ? `${v.threshold}–100` : `1–${v.threshold}`}%, or empty.`],
     ].filter(x => x !== true);
   }
   function sync(){

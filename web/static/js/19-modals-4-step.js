@@ -251,7 +251,7 @@ function openRuleEditor(existing, preset, draft = false){
   $('#m-x').onclick = closeModal; $('#re-cancel').onclick = closeModal;
   /* Inline errors and a disabled Save instead of toasts: empty, -5 and 100000 never reach the rule (B6). */
   const validate = () => {
-    const bad = metric || logk ? (logk ? [['#re-n', 'n', 'At least must be a whole number, 1–50 lines.'], ['#re-win', 'win', 'Within must be 1–1440 min.']] : [['#re-th', 'th', 'Above must be 1–100 %.'], ['#re-dur', 'for', 'For must be 0–120 min.'], ['#re-cl', 'clear', 'Clears below must be 0–100 %.']]).filter(([sel, k]) => {
+    const bad = metric || logk ? (logk ? [['#re-n', 'n', 'At least must be a whole number, 1–50 lines.'], ['#re-win', 'win', 'Within must be 1–1440 min.']] : [['#re-th', 'th', 'Above must be 1–100%.'], ['#re-dur', 'for', 'For must be 0–120 min.'], ['#re-cl', 'clear', 'Clears below must be 0–100%.']]).filter(([sel, k]) => {
       const el = $(sel), [lo, hi, whole] = CHIP_LIM[k], n = chipNum(el.value), ok = n >= lo && n <= hi && (!whole || Number.isInteger(n));   // the chips' own parser: digits and one decimal point, so 1e2 and 0x10 are refused (b11)
       el.setAttribute('aria-invalid', String(!ok)); return !ok;
     }).map(x => x[3]) : [];

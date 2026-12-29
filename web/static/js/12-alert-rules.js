@@ -17,7 +17,7 @@ const BT = {};
 const chipV = (rule, k) => rule.sent.find(t => typeof t === 'object' && t.k === k)?.v;
 const RULES = [];
 const PRESETS = [
-  {id: 'ram', name: 'RAM running out', urg: 'today', sub: 'Available under 10 % · Tell me today', sent: ['Available memory under', {k: 'th', v: 10, u: '%'}, 'for', {k: 'for', v: 5, u: 'min'}], todo: 'Find the biggest process with `ps aux --sort=-rss | head`. Page cache does not count: this rule watches available memory.'},
+  {id: 'ram', name: 'RAM running out', urg: 'today', sub: 'Available under 10% · Tell me today', sent: ['Available memory under', {k: 'th', v: 10, u: '%'}, 'for', {k: 'for', v: 5, u: 'min'}], todo: 'Find the biggest process with `ps aux --sort=-rss | head`. Page cache does not count: this rule watches available memory.'},
   {id: 'hot', name: 'Too hot', urg: 'log', sub: 'Above the sensor’s own limit · Just log it', sent: ['Above the sensor’s own limit for', {k: 'for', v: 5, u: 'min'}], todo: 'Check fans and airflow. Sustained heat shortens drive life.'},
 ];
 const AL = {rule: 'disk-full', filter: 'all', tab: 'rules', menu: false, quiet: false, send: {}, note: {}, busy: new Map(), draft: null, fresh: undefined};   // send: channel ids with a test on its way
@@ -89,7 +89,7 @@ function backtest(r){
   if (on >= 0) runs.push([on, v.length - 1, true]);
   return {v, th, clear, runs};
 }
-const sentText = r => r.sent.filter(t => t !== '.').map(t => t === '\n' ? '·' : typeof t === 'string' ? t : t.t ? t.t : `${t.v} ${unitOf(t)}`).join(' ').replace(' ,', ',').replace('· Clears', '· clears').replace('· At least', '· at least');
+const sentText = r => r.sent.filter(t => t !== '.').map(t => t === '\n' ? '·' : typeof t === 'string' ? t : t.t ? t.t : `${t.v}${t.u === '%' ? '' : ' '}${unitOf(t)}`).join(' ').replace(' ,', ',').replace('· Clears', '· clears').replace('· At least', '· at least');
 function ruleIcon(r, st){
   if (r.sick && st !== 'firing') return r.sick === 'Broken' ? ICON.warn : html`<span class="si a-mute" role="img" aria-label="${r.sick}">${I.pulse}</span>`;
   if (st === 'firing') return URG[r.urg].icon ? ICON[URG[r.urg].icon] : html`<span class="si a-fire" role="img" aria-label="Firing"></span>`;
@@ -193,7 +193,7 @@ function btHTML(r){
       <g class="draw"><path data-m="bt-line" d="${line}" fill="none" style="stroke:var(--text)" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></g>
     </svg>
     <div class="xaxis mono"><span>Dec 5</span><span>Dec 7</span><span>Dec 10</span><span>now</span></div>
-    <div class="a-key mu"><span><i class="k-th" style="background:${tone}"></i>fires above ${th} %</span>${clear < th ? html`<span><i class="k-cl"></i>clears below ${clear} %</span>` : chipV(r, 'clear') != null ? html`<span>clears at ${th} % too: the clear level has to sit below the trigger to stop flapping</span>` : ''}</div></div>`;
+    <div class="a-key mu"><span><i class="k-th" style="background:${tone}"></i>fires above ${th}%</span>${clear < th ? html`<span><i class="k-cl"></i>clears below ${clear}%</span>` : chipV(r, 'clear') != null ? html`<span>clears at ${th}% too: the clear level has to sit below the trigger to stop flapping</span>` : ''}</div></div>`;
 }
 function guardHTML(r){
   if (!r.field) return '';
