@@ -1,10 +1,40 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 
-- hostwatch has its own icon on the Home Screen of a phone and is named **hostwatch** there, not after the page you added it from. A Home Screen icon you added before keeps its old picture: remove it and add it again, then sign in.
-- When hostwatch is opened from the Home Screen of an iPhone or iPad, **Download** of a backup opens the Share sheet, where **Save to Files** is. A plain download could cover the app there with no way back. The recovery key can be copied there, not downloaded; Safari still offers the file.
-- **Pressing a button with the space bar always works.** When new data redrew the page while the key was down, the press did nothing. It showed most on the steps of a runbook, pressed one after another.
+hostwatch is self-hosted monitoring for individuals and homelabs, from a few hosts to a few dozen. One **hub** stores the data and serves the web UI, and a small **agent** on each server sends its numbers to it; agents only send data out and never run commands. You see CPU, memory, disk, network and load with their history, check websites, TCP ports and pings, and get alerts in ntfy, Telegram, Discord, Slack or your own webhook, with mute, planned maintenance and quiet hours. The hub backs up its setup every night, to S3 storage too if you want, and other people can have an account as admin or viewer.
+
+[Install](https://github.com/18Cygnus/hostwatch/blob/v0.1.0/README.md#install-the-hub) · [Update](https://github.com/18Cygnus/hostwatch/blob/v0.1.0/README.md#update) · [Set up your backup](https://github.com/18Cygnus/hostwatch/blob/v0.1.0/README.md#set-up-your-backup)
+
+### Coming from 0.1.0-rc.1
+
+- Update the hub, then the agents. The databases do not change, so to go back you install 0.1.0-rc.1 the same way, with nothing lost.
+- hostwatch has its own icon on the Home Screen of a phone and is named **hostwatch** there. An icon you added before keeps its old picture: remove it, add it again and sign in.
+- In the Home Screen app of an iPhone or iPad, **Download** of a backup opens the Share sheet, where **Save to Files** is, and the recovery key is copied instead of downloaded. A plain download could cover the app with no way back.
+- A button pressed with the space bar while new data redrew the page did nothing. It works now.
+
+### Coming from 0.1.0-alpha.3
+
+Since then: settings, accounts and S3 on screen, every disk of a server, Telegram topics, and a hub that notices when its own internet is cut. **Before you update, read what changes in the [notes of 0.1.0-rc.1](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.0-rc.1).** Above all:
+
+- [Copy the hub's folders](https://github.com/18Cygnus/hostwatch/blob/v0.1.0/docs/deploy/hub.md#backing-up-by-hand) first. Going back without that copy loses the graphs, check history and event list.
+- Disks opened from the file manager no longer open alerts, and their open alerts close with no message.
+- Behind a proxy, list it in `trusted_proxies`, or everyone behind it shares one limit of 256 connections.
+
+Coming from an older alpha, read the notes of [0.1.0-alpha.3](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.0-alpha.3) and [0.1.0-alpha.2](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.0-alpha.2) too.
+
+### Not there yet
+
+- No logs and no process list. No email alerts and no two-factor sign-in.
+- Muting for a time of your own choice is only in the API.
+- Releases are not signed. It is a first version: see [where it has been tried](https://github.com/18Cygnus/hostwatch/blob/v0.1.0/README.md#where-it-has-been-tried).
+
+### Known limits
+
+- If your heartbeat and every public channel stop answering at once, and nothing else outside does either, the hub takes it for a cut internet line. Alerts about things outside your network then wait, also to a channel at home.
+- If everything the hub knows outside your network has a name under one domain, and one of those sites is already down, the hub can believe too early that a cut line is back. An alert about something at home that dies meanwhile may then never reach your phone. A [heartbeat service](https://github.com/18Cygnus/hostwatch/blob/v0.1.0/docs/deploy/hub.md#heartbeat) on another domain avoids this. A later version fixes it.
+- About ten pages open and visible at once under one account, with 50 busy servers, update late.
+- On a disk slower than about 1,000 writes a second, saving can wait up to 4 seconds every few minutes. Use an SSD.
 
 ## 0.1.0-rc.1
 

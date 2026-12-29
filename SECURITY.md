@@ -8,7 +8,7 @@ Include what you found, how to reproduce it, and the version or commit you teste
 
 ## Supported versions
 
-hostwatch is an alpha. Only the newest release gets security fixes.
+Only the newest release gets security fixes. There is no long-term support line.
 
 ## Keeping your own hub safe
 
