@@ -14,7 +14,7 @@ async function open(t, hub, hash) {
   const app = await release(t, hub);
   const { window, document } = app;
   app.clock = 1000;
-  window.performance.now = () => app.clock;
+  app.elapsed = (travel) => (travel.startTime === null ? 0 : app.clock - travel.startTime);
   const option = (el) => el.matches('.seg > button, .tabs > button');
   const at = (el) => [...el.parentElement.querySelectorAll(':scope > button')].indexOf(el) * WIDTH;
   Object.defineProperties(window.HTMLElement.prototype, {
@@ -26,7 +26,7 @@ async function open(t, hub, hash) {
   const travels = [];
   const leftOf = (el) => {
     const travel = travels.findLast((a) => a.on === el && a.frames[0].transform);
-    const done = travel && (travel.currentTime + app.clock - travel.born) / 220;
+    const done = travel && app.elapsed(travel) / 220;
     if (!travel || done >= 1) return xOf(el.style?.transform);
     return xOf(travel.frames[0].transform) + (xOf(travel.frames[1].transform) - xOf(travel.frames[0].transform)) * done;
   };
@@ -35,7 +35,7 @@ async function open(t, hub, hash) {
     return { left, top: 0, right: left + WIDTH, bottom: 28, width: WIDTH, height: 28 };
   };
   window.Element.prototype.animate = function (frames) {
-    const animation = { on: this, frames, born: app.clock, currentTime: 0, finished: new Promise(() => {}), cancel() {} };
+    const animation = { on: this, frames, startTime: app.slow ? null : app.clock, finished: new Promise(() => {}), cancel() {}, get playState() { return app.elapsed(this) < 220 ? 'running' : 'finished'; } };
     travels.push(animation);
     return animation;
   };
@@ -54,7 +54,7 @@ async function open(t, hub, hash) {
 function travelling(app, group, from, to, elapsed) {
   const travel = app.travel(group);
   assert.ok(travel, `the pill of ${group} is not travelling: it sits at ${app.at(group)}`);
-  assert.deepEqual([...travel.frames.map((frame) => xOf(frame.transform) / WIDTH), travel.currentTime], [from, to, elapsed]);
+  assert.deepEqual([...travel.frames.map((frame) => xOf(frame.transform) / WIDTH), app.elapsed(travel)], [from, to, elapsed]);
 }
 
 async function uptime(t) {
@@ -76,6 +76,19 @@ test('FR_UI_09 ARY134_2 a redraw while the pill travels carries it on from where
     app.run('render()');
     travelling(app, '.tabs', 0, 1, elapsed);
   }
+});
+
+test('FR_UI_09 ARY134_2 the travel is counted from the first frame that shows it, however late a slow device draws it', async (t) => {
+  const app = await uptime(t);
+  app.slow = true;
+  app.press(FAILING);
+  app.clock = 1100;
+  app.run('render()');
+  travelling(app, '.tabs', 0, 1, 0);
+  app.travel('.tabs').startTime = 1110;
+  app.clock = 1150;
+  app.run('render()');
+  travelling(app, '.tabs', 0, 1, 40);
 });
 
 test('FR_UI_09 ARY134_2 data that arrives while the button is down does not cancel the travel', async (t) => {
@@ -139,6 +152,19 @@ test('FR_UI_09 ARY134_4 Quiet hours plays to its end before the saved answer is 
     await until(() => app.$('.as-q') !== drawn, 'the drawing that was owed');
     assert.equal(app.$('.as-q').getAttribute('aria-pressed'), pressed);
   }
+});
+
+test('FR_UI_09 ARY134_4 going to another rule does not wait for the Quiet hours switch', async (t) => {
+  const hub = fakeHub({ settings: { quiet_enabled: true, quiet_start: '23:00', quiet_end: '07:00', digest_time: '08:00' } });
+  hub.rules = [rule('offline'), rule('disk')];
+  const app = await open(t, hub, '#/alerts/rul_offline');
+  await until(() => app.$('.as-q'), 'the switch');
+  const drawn = app.$('.as-q');
+  app.press('.as-q');
+  app.run("go('#/alerts/rul_disk')");
+  await pause(100);
+  assert.notEqual(app.$('.as-q'), drawn);
+  assert.equal(app.$('.arow[aria-current=true]').dataset.arg, 'rul_disk');
 });
 
 test('FR_UI_09 ARY134_4 Quiet hours from the keyboard is drawn as soon as it is saved', async (t) => {
