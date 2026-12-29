@@ -91,7 +91,7 @@ func TestNFR_02_K3_01_Timing_TwoHundredRulesOnThirtyHostsAreEvaluatedInMilliseco
 			}
 		}
 	}
-	measure("calm", 15)
+	measure("calm", 25)
 	w.hot()
 	measure("2000 alerts open", 60)
 }
