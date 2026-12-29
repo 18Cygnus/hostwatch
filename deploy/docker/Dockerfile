@@ -23,6 +23,7 @@ LABEL org.opencontainers.image.source=https://github.com/18Cygnus/hostwatch
 LABEL org.opencontainers.image.licenses=MIT
 COPY --from=files /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=files /usr/share/doc/ca-certificates/copyright /usr/share/doc/ca-certificates/copyright
+COPY LICENSE /LICENSE
 COPY --from=bin /THIRD_PARTY_LICENSES /THIRD_PARTY_LICENSES
 COPY --from=bin --chmod=0755 /hw-linux-$TARGETARCH /hw
 USER 65532:65532

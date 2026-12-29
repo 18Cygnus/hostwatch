@@ -76,7 +76,10 @@ jobs:
           REGISTRY=localhost:5000 GH="$gh" scripts/release-publish "$VERSION"
           cat "$gh.log"
           grep -q ' dist/release/checksums.txt ' "$gh.log"
-          case $VERSION in *-*) grep -q ' --prerelease ' "$gh.log" ;; esac
+          case $VERSION in
+            *-*) grep -q ' --prerelease ' "$gh.log" ;;
+            *) if grep -q ' --prerelease' "$gh.log"; then exit 1; fi ;;
+          esac
           for name in hostwatch hostwatch-agent; do
             pushed=$(skopeo inspect --raw --tls-verify=false "docker://localhost:5000/18cygnus/$name:$VERSION" | tee "$RUNNER_TEMP/$name.json" | sha256sum)
             [ "$(tar -xOf "dist/$name.tar" index.json | jq -r '.manifests[0].digest')" = "sha256:${pushed%% *}" ]
