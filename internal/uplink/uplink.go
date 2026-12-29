@@ -255,7 +255,7 @@ func (u *Uplink) returned() bool {
 		if w.Port != "" {
 			quiet = append(quiet, w.address)
 		}
-		if u.byName && !domains[domain(w.Host)] || !u.byName && !slices.ContainsFunc(seen, on(w.ips)) {
+		if u.byName && !domains[domain(w.Host)] || !slices.ContainsFunc(seen, on(w.ips)) {
 			machines++
 		}
 		seen, domains[domain(w.Host)] = append(seen, w.ips...), true

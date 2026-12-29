@@ -1292,6 +1292,25 @@ func TestFR_CHECK_12_ARY110_NamesOfTwoDomainsOnOneMachineKeepTheHubOfflineWhileL
 	})
 }
 
+func TestFR_CHECK_12_ARY110_TwoMachinesOfOneDomainKeepTheHubOfflineWhileLookupsFail(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.names["push.beat.test"] = "203.0.113.7"
+		r.only(Witness{Host: "beat.test", Port: "443", Primary: true}, Witness{Host: "push.beat.test", Port: "443", Primary: true})
+		r.up()
+		clear(r.wire.names)
+		if !r.fails("site.other", true) {
+			t.Fatal("not offline")
+		}
+		for range 12 {
+			r.tick(t.Context())
+			time.Sleep(tickEvery)
+		}
+		if r.outage().Cut == 0 {
+			t.Errorf("lookups still fail, history %q", r.history())
+		}
+	})
+}
+
 func TestFR_HUB_05_ARY110_ABriefReturnMarksNoHealthyWitnessDead(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
 		r.only(Witness{Host: "beat.test", Port: "443", Primary: true}, Witness{Host: "198.51.100.7", Answered: time.Now().Unix()})
