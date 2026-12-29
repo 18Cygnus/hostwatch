@@ -491,7 +491,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0}
 .dhead .actions{grid-area:actions;align-self:start;margin-top:-1px}
 .dhead .sub-clip{grid-area:sub;overflow:hidden}
 /* Narrow pane: buttons drop under the facts, the title gets the whole row. */
-@container detail (max-width: 620px){.dhead{grid-template-columns:minmax(0,1fr);grid-template-areas:"title" "sub" "actions"}.dhead .actions{margin-top:4px;flex-wrap:wrap}}
+@container detail (max-width: 620px){.dhead{grid-template-columns:minmax(0,1fr);grid-template-areas:"title" "sub" "actions"}.dhead .actions{margin-top:4px;flex-wrap:wrap;row-gap:0}.dhead .actions::after{content:"";order:1;width:100%}.dhead .actions>.seg~*{order:2;margin-top:8px}}
 .title{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
 /* Whole-pixel line heights in the headers, so everything below them (the incident banner, the action buttons) lands on whole pixels. Chrome snaps text to whole pixels but draws SVG icons where they fall, so a fractional row puts the icons up to half a pixel off their labels. */
 .title h1{font-size:28px;font-weight:600;letter-spacing:-.035em;line-height:32px}
