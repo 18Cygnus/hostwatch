@@ -302,6 +302,7 @@ test('FR_HUB_03 FR_HUB_04 FR_ALERT_13 U7_6 banners from a real hub push the page
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
   const users = new DatabaseSync(path.join(first.dir, 'data', 'hostwatch.db'));
+  users.exec('PRAGMA busy_timeout = 5000');
   users.exec("UPDATE users SET role = 'viewer' WHERE 0; INSERT INTO users (id, email, display_name, role, password_hash, created_via) SELECT substr(id, 1, 29) || iif(substr(id, 30) = 'A', 'B', 'A'), 'viewer@example.com', 'Vic', 'viewer', password_hash, 'cli' FROM users");
   users.close();
   await page.context().clearCookies();

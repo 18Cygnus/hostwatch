@@ -451,6 +451,7 @@ test('FR_BACKUP_06 FR_BACKUP_09 U8a_11 against the real hub: back up, verify, do
   await page.keyboard.press('Space');
   await expect(page.locator('#bk-save')).toHaveAttribute('aria-disabled', 'true');
   await expect(page.locator('#bk-save')).toBeFocused();
+  await expect(page.locator('#bk-save')).toHaveAttribute('aria-busy', 'false');
   await page.locator('#bk-local_dir').fill(path.join(dir, 'no-such-folder'));
   await page.locator('#bk-save').click();
   await expect(page.locator('#bk-local_dir-err')).toHaveText('The folder does not exist.');

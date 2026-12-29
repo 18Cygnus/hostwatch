@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"image"
 	"image/png"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -29,6 +30,27 @@ func TestFR_HUB_11_HomeScreenIconsAreSizedAndOpaque(t *testing.T) {
 		if !icon.(interface{ Opaque() bool }).Opaque() {
 			t.Errorf("%s has transparent pixels, which a phone fills with a colour of its own", target)
 		}
+	}
+}
+
+func TestFR_HUB_11_MaskableIconKeepsTheMarkInTheSafeZone(t *testing.T) {
+	reach := func(target string) float64 {
+		icon, err := png.Decode(get(target).Body)
+		if err != nil {
+			t.Fatalf("%s: %v", target, err)
+		}
+		side, far := icon.Bounds().Dx(), 0.0
+		for y := range side {
+			for x := range side {
+				if r, g, _, _ := icon.At(x, y).RGBA(); int(g)-int(r) > 0x4000 {
+					far = max(far, math.Hypot(float64(2*x+1-side), float64(2*y+1-side))/float64(2*side))
+				}
+			}
+		}
+		return far
+	}
+	if any, maskable := reach("/icon-512.png"), reach("/icon-maskable-512.png"); maskable == 0 || maskable > 0.4 || any <= 0.4 {
+		t.Errorf("the mark reaches %.3f of the side in the maskable icon, want at most 0.4, and %.3f in the plain one, want more", maskable, any)
 	}
 }
 

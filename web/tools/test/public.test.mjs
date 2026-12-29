@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { release, until } from './harness.mjs';
+import { onIosHomeScreen, release, until } from './harness.mjs';
 import { at, fakeHub, host, problem } from './fakehub.mjs';
 
 const KEY = 'AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-HHHH-IIII-JJJJ-KKKK-LLLL-MMMM';
@@ -101,6 +101,22 @@ test('FR_SETUP_03 U7_1 an empty hub goes through code, recovery key and admin to
   await app.run('STORE.logout()');
   await says(app, 'Sign in');
   assert.doesNotMatch(gate(app).textContent, /account is ready/);
+});
+
+test('FR_SETUP_03 ARY122_6 the iPhone Home Screen app copies the recovery key and never makes a file of it, a browser still offers one', async (t) => {
+  const app = await release(t, freshHub());
+  onIosHomeScreen(app, async () => assert.fail('the key was handed to the Share sheet'));
+  await toKey(app);
+  assert.ok(step(app).querySelector('[data-copy]'));
+  assert.equal(step(app).querySelector('[data-save]'), null);
+  assert.match(shown(app), /To save it as a file, open hostwatch in Safari\./);
+  const browser = await release(t, freshHub()), saved = [];
+  await toKey(browser);
+  assert.doesNotMatch(shown(browser), /Safari/);
+  Object.assign(browser.window.URL, { createObjectURL: () => 'blob:key', revokeObjectURL: (href) => saved.push(['revoked', href]) });
+  browser.window.HTMLAnchorElement.prototype.click = function () { saved.push([this.href, this.download]); };
+  step(browser).querySelector('[data-save]').click();
+  assert.deepEqual(saved, [['blob:key', 'hostwatch-recovery-key.txt'], ['revoked', 'blob:key']]);
 });
 
 test('FR_SETUP_03 U7_1 plain HTTP names the CLI command and its docker exec form, and no key', async (t) => {

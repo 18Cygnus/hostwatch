@@ -4,7 +4,7 @@ The install steps are in the [README](../../README.md). This page holds what com
 
 ## On screen
 
-From 0.1.0-rc.1 on, what you change while the hub runs is in the web UI. **Settings** is in the sidebar, and under **More** on a phone. A phone does not redraw a Home Screen icon that was added before the hub had one of its own: remove that icon, add hostwatch again and sign in.
+From 0.1.0-rc.1 on, what you change while the hub runs is in the web UI. **Settings** is in the sidebar, and under **More** on a phone. A phone does not redraw a Home Screen icon that was added before the hub had one of its own: remove that icon, add hostwatch again and sign in. On an iPhone with iOS 26 or later the icon opens hostwatch without the Safari bars; switch **Open as Web App** off while adding it to open it in Safari instead.
 
 | Where | What |
 |---|---|

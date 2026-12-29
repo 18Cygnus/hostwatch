@@ -5,6 +5,7 @@ export const SCREENS = { setup: 'Setup', login: 'Sign in', invite: 'Invite', lin
 
 const CODE = [['type', '#g-setup_code', 'TEST-CODE-2345'], ['click', '[data-step="1"] [type=submit]']];
 const RECOVERY = [...CODE, ['wait', '[data-step="2"] [type=checkbox]']];
+const iphone = (share) => ['do', ({ doc }) => { for (const [name, value] of Object.entries({ standalone: true, maxTouchPoints: 5, share })) Object.defineProperty(doc.defaultView.navigator, name, { value, configurable: true }); }];
 const ADMIN = [...RECOVERY, ['click', '[data-step="2"] [type=checkbox]'], ['click', '[data-step="2"] [type=submit]']];
 const SIGN_IN = [['type', '#g-email', 'ada@example.com'], ['type', '#g-password', 'correct horse battery'], ['click', '.gate [type=submit]']];
 const setup = (more) => (hub) => Object.assign(hub, { needsSetup: true, signedIn: false }, more);
@@ -133,6 +134,7 @@ export const STATES = {
     locked: { label: 'Too many attempts', shows: /Too many attempts/, apply: setup({ setupRefusal: 'rate_limited' }), then: CODE },
     nohttps: { label: 'Without HTTPS', shows: /not on HTTPS, so the key is not sent/, apply: setup({ https: false, suggestedUrl: 'http://hub.example.net:8080' }), then: RECOVERY },
     recovery: { label: 'Recovery key', shows: /Save your recovery key/, apply: setup(), then: RECOVERY },
+    recoveryiphone: { label: 'Recovery key, iPhone Home Screen', shows: /To save it as a file, open hostwatch in Safari/, apply: setup(), then: [iphone(), ...RECOVERY] },
     admin: { label: 'Create the admin', shows: /Create the first admin/, apply: setup(), then: ADMIN },
   },
   login: {
@@ -419,6 +421,10 @@ export const STATES = {
     s3moved: { label: 'S3 address changed', ...offsite(configured, [['type', '#s3-s3_endpoint', 'http://192.168.1.30:3900'], ['click', '#s3-save']]), shows: /needs the secret key again.*|Type it again/ },
     s3testok: { label: 'S3 test passed', ...offsite(configured, [['click', '[data-act=s3test]']]), shows: /The test passed/ },
     s3testfail: { label: 'S3 test failed', ...offsite((hub) => { configured(hub); hub.probe = { write: 'access_denied' }; }, [['click', '[data-act=s3test]']]), shows: /could not write a test file: the storage refused the key/ },
+    iphoneready: { label: 'iPhone Home Screen, second tap', ...backups((hub) => {
+      hub.runs.forEach((r) => { hub.routes[`GET /api/v1/backups/${r.id}/download`] = () => new Response('gz', { headers: { 'Content-Type': 'application/gzip', 'Content-Disposition': 'attachment; filename="backup.tar.gz"' } }); });
+    }), then: [['wait', '.bk-row'], iphone(async () => { throw Object.assign(new Error('the tap is too old'), { name: 'NotAllowedError' }); }), ['click', '[data-act=bkget]'], ['wait', '[data-act=bkget][aria-label^="Save file"]']], shows: /Save file/ },
+    iphonehttp: { label: 'iPhone Home Screen, no HTTPS', ...backups(() => {}), then: [['wait', '.bk-row'], iphone(), ['do', ({ hub }) => hub.push('hub.status_changed', {})]], shows: /without HTTPS this Home Screen app cannot save files/ },
     many: { label: '14 archives', ...backups((hub) => { hub.runs = Array.from({ length: 14 }, (_, i) => run(`${14 - i}`, { started_at: wall(3, i), finished_at: wall(3, i), size_bytes: 2_400_000 - i * 9000 })); }), shows: /Show all 14|14/ },
   },
   hosts: {
