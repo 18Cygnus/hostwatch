@@ -90,8 +90,8 @@ function recoveryStep({delivery, recovery_key: key, key_id: id}){
   return html`<h1 tabindex="-1">${shown ? 'Save your recovery key' : 'Store your recovery key'}</h1>
     <p>hostwatch encrypts the secrets it stores with this key. The key is not stored in the database, and a hub on a new machine needs it to read them.</p>
     ${shown ? html`<code class="m-code gate-key">${key}</code>
-      <div class="gate-row"><button type="button" class="ghost" data-copy>Copy key</button><button type="button" class="ghost" data-save>Download</button></div>
-      <p>Put it in a password manager now. Later, <code>sudo -u hostwatch hw master-key show</code> on the hub machine prints it again.</p>`
+      <div class="gate-row"><button type="button" class="ghost" data-copy>Copy key</button>${onIosHomeScreen() ? '' : html`<button type="button" class="ghost" data-save>Download</button>`}</div>
+      <p>Put it in a password manager now. ${onIosHomeScreen() ? 'To save it as a file, open hostwatch in Safari. ' : ''}Later, <code>sudo -u hostwatch hw master-key show</code> on the hub machine prints it again.</p>`
     : html`<p class="m-warn">This page is not on HTTPS, so the key is not sent to the browser.</p>
       <p>Run this on the hub machine and store what it prints in a password manager:</p><code class="m-code">sudo -u hostwatch hw master-key show</code>
       <p>If the hub runs in Docker:</p><code class="m-code">docker compose exec hub /hw master-key show</code>`}

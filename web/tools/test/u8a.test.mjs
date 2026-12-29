@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { release, until } from './harness.mjs';
+import { onIosHomeScreen, release, until } from './harness.mjs';
 import { at, problem, rule } from './fakehub.mjs';
 import { HOUR, LIST, backupHub, calls, defaults, failed, json, open, pause, reread, run } from './fakebackups.mjs';
 import { incident, withIncidents } from './fakeincidents.mjs';
@@ -406,6 +406,90 @@ test('FR_BACKUP_06 U8a_18 a download is saved under the name of the archive, and
   await a.press('[data-act=bkget]');
   await until(() => a.toasts().includes('Try again in 12 min.'), 'the reason');
   assert.equal(saved.length, 1);
+});
+
+const ARCHIVE = 'backup-20261226T030005Z-0badc0de-2.tar.gz';
+async function openOnPhone(t, share) {
+  const a = await open(t, { runs: [run('2'), run('1')] });
+  a.app.window.File = File;
+  const links = [];
+  a.app.window.HTMLAnchorElement.prototype.click = function () { links.push(this.href); };
+  for (const id of ['1', '2']) a.hub.routes[`GET /api/v1/backups/bkp_${id}/download`] = () => new Response(`gz${id}`, { headers: { 'Content-Type': 'application/gzip', 'Content-Disposition': `attachment; filename="${ARCHIVE}"` } });
+  onIosHomeScreen(a.app, share);
+  a.changed();
+  return { ...a, links, asked: () => a.hub.calls.filter((c) => c.key.endsWith('/download')).length, button: (id) => a.$(`.bk-row[data-id=bkp_${id}] [data-act=bkget]`), idle: (id) => until(() => a.$(`.bk-row[data-id=bkp_${id}] [data-act=bkget]`)?.getAttribute('aria-busy') === null, 'idle again') };
+}
+const refusal = (name) => Object.assign(new Error(name), { name });
+
+test('FR_BACKUP_06 ARY122_1 the iPhone Home Screen app hands the archive to the Share sheet and follows no link', async (t) => {
+  const shared = [];
+  const a = await openOnPhone(t, async (data) => { shared.push(data); });
+  await a.press('.bk-row[data-id=bkp_1] [data-act=bkget]');
+  await until(() => shared.length, 'the Share sheet');
+  await a.idle('1');
+  assert.deepEqual(Object.keys(shared[0]), ['files'], 'a title or text would be saved as a second file');
+  const [file] = shared[0].files;
+  assert.deepEqual([file.name, file.type, await file.text()], [ARCHIVE, 'application/gzip', 'gz1']);
+  assert.deepEqual(a.links, []);
+  assert.equal(a.button('1').textContent, 'Download');
+  assert.equal(a.toasts(), '');
+});
+
+test('FR_BACKUP_06 ARY122_2 an archive that took longer than the tap lasts is saved by a second tap without a second download', async (t) => {
+  const shared = [];
+  const a = await openOnPhone(t, async ({ files }) => { shared.push(files[0].name); if (shared.length === 1) throw refusal('NotAllowedError'); });
+  await a.press('.bk-row[data-id=bkp_1] [data-act=bkget]');
+  await until(() => a.button('1').textContent === 'Save file', 'the second tap');
+  assert.match(a.button('1').getAttribute('aria-label'), /^Save file/);
+  assert.equal(a.button('2').textContent, 'Download');
+  assert.match(a.toasts(), /The backup is ready\. Press Save file\./);
+  await a.press('.bk-row[data-id=bkp_1] [data-act=bkget]');
+  await until(() => a.button('1').textContent === 'Download', 'saved');
+  assert.deepEqual([shared, a.asked(), a.links], [[ARCHIVE, ARCHIVE], 1, []]);
+});
+
+test('FR_BACKUP_06 ARY122_3 closing the Share sheet says nothing, and a phone that refuses twice is sent to Safari', async (t) => {
+  let why = 'AbortError';
+  const a = await openOnPhone(t, async () => { throw refusal(why); });
+  await a.press('.bk-row[data-id=bkp_1] [data-act=bkget]');
+  await until(() => a.asked() === 1, 'the file');
+  await a.idle('1');
+  assert.deepEqual([a.button('1').textContent, a.toasts()], ['Download', '']);
+  why = 'NotAllowedError';
+  await a.press('.bk-row[data-id=bkp_1] [data-act=bkget]');
+  await until(() => a.button('1').textContent === 'Save file', 'the second tap');
+  await a.press('.bk-row[data-id=bkp_1] [data-act=bkget]');
+  await until(() => /open hostwatch in Safari/i.test(a.toasts()), 'the way out');
+  await a.idle('1');
+  assert.equal(a.button('1').textContent, 'Download');
+  assert.deepEqual(a.links, []);
+});
+
+test('FR_BACKUP_06 ARY122_4 an archive waiting for its second tap is dropped when the page closes or the person signs out', async (t) => {
+  const a = await openOnPhone(t, async () => { throw refusal('NotAllowedError'); });
+  const wait = async () => {
+    await a.press('.bk-row[data-id=bkp_1] [data-act=bkget]');
+    await until(() => a.button('1').textContent === 'Save file', 'the second tap');
+    assert.equal(a.app.run('BK.ready.id'), 'bkp_1');
+  };
+  await wait();
+  await a.app.go('#/settings');
+  assert.equal(a.app.run('BK.ready'), null);
+  await a.app.go(LIST);
+  await until(() => a.button('1'), 'the page again');
+  await wait();
+  await a.app.run('STORE.logout()');
+  await until(() => a.app.run('BK.ready') === null, 'dropped');
+});
+
+test('FR_BACKUP_06 ARY122_5 without HTTPS the iPhone Home Screen app names Safari and offers no download, a browser keeps its button', async (t) => {
+  const a = await openOnPhone(t, undefined);
+  await until(() => !a.button('1'), 'no button');
+  assert.match(a.text('#bk-archives'), /To download one, open hostwatch in Safari/);
+  assert.ok(a.$('.bk-row[data-id=bkp_1] [data-act=bkverify]'));
+  const b = await open(t, { runs: [run('1')] });
+  assert.ok(b.$('[data-act=bkget]'));
+  assert.doesNotMatch(b.text('#bk-archives'), /Safari/);
 });
 
 test('FR_ALERT_13 U8a_19 the page does not repeat itself in a banner, other pages keep it and lead here', async (t) => {
