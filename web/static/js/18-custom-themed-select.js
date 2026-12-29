@@ -69,7 +69,7 @@ function placeSelectMenu(){
 const selectItems = () => [...selMenuEl.querySelectorAll('.msel-opt:not([hidden])')];
 function filterSelect(query){
   const words = query.toLowerCase().split(/[\s_/]+/).filter(Boolean);
-  selMenuEl.querySelectorAll('.msel-opt').forEach(b => { const text = b.dataset.l.toLowerCase().replaceAll('_', ' '); b.hidden = !words.every(w => text.includes(w)); });
+  selMenuEl.querySelectorAll('.msel-opt').forEach(b => { const text = b.dataset.l.toLowerCase(); b.hidden = !words.every(w => text.includes(w)); });
   selMenuEl.querySelector('.msel-none').textContent = selectItems().length ? '' : 'Nothing matches';
   selHi = words.length ? 0 : Math.max(0, selectItems().findIndex(b => b.getAttribute('aria-selected') === 'true'));
   syncSelectHi();

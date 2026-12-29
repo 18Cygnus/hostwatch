@@ -235,7 +235,7 @@ async function visit(t, screen, { chosen, exact }, { sent, drawn }) {
       quiet = net.pending ? 0 : quiet + 1;
     }
   };
-  const said = () => ['#gate:not([hidden])', '.app:not([style*=hidden]) #view', '#sysbar', '#modal-scrim:not([hidden])', '#dstate:not([hidden])', '#toasts'].map((s) => app.document.querySelector(s)?.textContent ?? '').join(' ').replace(MARKED, '').replace(/\s+/g, ' ');
+  const said = () => ['#gate:not([hidden])', '.app:not([style*=hidden]) #view', '#sysbar', '#modal-scrim:not([hidden])', '#dstate:not([hidden])', '#toasts', '#hw-selmenu:not([hidden])'].map((s) => app.document.querySelector(s)?.textContent ?? '').join(' ').replace(MARKED, '').replace(/\s+/g, ' ');
   const ready = control.ready.then(() => exact && screen.shows && until(() => screen.shows.test(said()), `${screen.shows} in: ${said().slice(0, 900)}`, 4000));
   if (exact) await ready;
   else await Promise.race([ready.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1000).unref())]);

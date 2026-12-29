@@ -611,3 +611,11 @@ test('FR_METRIC_07 traffic a hair under 1 Mb/s reads as 1 Mb/s, not as 1000 kb/s
   const { app } = await open(t, { hosts: [web] });
   assert.equal($(app, '[data-live="h-net-hst_web-1"]').textContent, '1 Mb/s');
 });
+
+test('FR_UI_05 ARY133_2 the copy button in the box of the command makes Done the main button too', async (t) => {
+  const { app } = await addHost(t);
+  await create(app);
+  Object.defineProperty(app.window.navigator, 'clipboard', { value: { writeText: async () => {} }, configurable: true });
+  modal(app).querySelector('.cp-btn').click();
+  await until(() => $(app, '#ah-done').classList.contains('primary'), 'Done as the main button');
+});

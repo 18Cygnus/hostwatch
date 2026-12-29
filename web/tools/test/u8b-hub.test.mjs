@@ -803,3 +803,16 @@ test('FR_BACKUP_01 U8b_K6 a refusal that arrives on another page is said there',
   await a.app.go(BACKUPS);
   await until(() => a.$('#bk-local_dir-err'), 'still beside the field');
 });
+
+test('ARY133_3 a timezone picked in the searched list is what Save sends', async (t) => {
+  const a = await open(t);
+  a.$('#hub-timezone').click();
+  const search = a.$('.msel-q');
+  a.type('.msel-q', 'asia jakarta');
+  search.dispatchEvent(new a.app.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  assert.equal(a.$('#hub-timezone').value, 'Asia/Jakarta');
+  await a.save('main');
+  await a.asked();
+  await a.confirm();
+  assert.deepEqual(a.sent(), [{ timezone: 'Asia/Jakarta' }]);
+});

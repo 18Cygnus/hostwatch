@@ -9,7 +9,7 @@ const CAUSES = {
   unreached: hub => [
     html`<b>The server cannot reach the hub.</b> On it, this should answer ok:${commandBox(`curl -fsS ${hub}/healthz`)}`,
     html`<b>A firewall is in the way.</b> The server must be allowed to connect out to the hub.`,
-    html`<b>The binary does not fit the CPU.</b> <code>uname -m</code> must print x86_64 or aarch64. Otherwise use Docker Compose.`,
+    html`<b>The binary does not fit the CPU.</b> This must print x86_64 or aarch64, or else use Docker Compose:${commandBox('uname -m')}`,
   ],
   silent: () => [
     html`<b>The server’s clock is off.</b> More than 5 minutes is flagged, and samples far ahead of the hub are refused.`,

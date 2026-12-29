@@ -313,6 +313,9 @@ The next hunk is ARY-90: a select list is 364 px high at most, not 240, so the s
 +.statusbar{justify-content:space-between;padding:0 max(12px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(12px,env(safe-area-inset-left,0px))}
 ```
 ```diff css/app.css
++#sb-steps svg{width:13px;height:13px;flex:none}
+```
+```diff css/app.css
 -.view:is(.is-stale,.is-offline) :is(.hlist,.detail,.ilist,.ulist,.udet,.a-page)::after{content:"";display:block;flex:none;height:var(--ds-h,0px)}
 +.view:is(.is-stale,.is-offline) :is(.hlist,.detail,.ilist,.ulist,.udet,.a-page,.settings)::after{content:"";display:block;flex:none;height:calc(var(--ds-h,0px) + var(--ds-lift,0px))}
 ```
@@ -341,7 +344,8 @@ ARY-96: on a phone, the reason a dialog's buttons are held takes its own line ab
 +code:not([class]){font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:.92em;color:var(--text);padding:.08em .32em;border-radius:5px;background:var(--raise);overflow-wrap:anywhere;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 +:is(.m-warn,.m-err,.sys,.warn-ink) code:not([class]){color:inherit;background:color-mix(in srgb,var(--panel) 65%,transparent)}
 +.cp{position:relative;min-width:0}
-+.cp>:first-child{display:block;padding-right:40px}
++.cp>:first-child{display:block}
++.cp>:first-child::before,.cp .hw-ghost::before{content:"";float:right;width:24px;height:22px}
 +.cp-btn{position:absolute;top:6px;right:6px;display:flex;align-items:center;justify-content:center;min-width:28px;height:28px;padding:0 7px;border-radius:7px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line-2);color:var(--body);font-size:11.5px;transition:opacity 120ms ease}
 +.cp-btn svg{width:14px;height:14px;flex:none}
 +.cp-btn svg+svg,.cp-btn:has(span:not(:empty)) svg:first-child{display:none}
@@ -351,7 +355,7 @@ ARY-96: on a phone, the reason a dialog's buttons are held takes its own line ab
 +.cp-btn.failed:has(span:not(:empty)) svg{display:none}
 +.cp-btn:focus-visible{transition:none}
 +@media (hover:hover) and (pointer:fine){.cp-btn{opacity:0}.cp-btn:hover{color:var(--text)}.cp:hover>.cp-btn,.cp:focus-within>.cp-btn,.cp-btn:has(span:not(:empty)){opacity:1}}
-+@media (pointer:coarse){.cp-btn{top:2px;right:2px;min-width:36px;height:36px}.cp-btn::after{content:"";position:absolute;inset:-4px}.cp>:first-child{min-height:40px;padding-right:44px}}
++@media (pointer:coarse){.cp-btn{top:2px;right:2px;min-width:36px;height:36px}.cp-btn::after{content:"";position:absolute;inset:-4px}.cp>:first-child{min-height:40px}.cp>:first-child::before,.cp .hw-ghost::before{width:32px;height:28px}}
 +:is(.m-info,.m-err,.ah-causes li)>.cp{margin:6px 0}
 ```
 ```diff css/app.css

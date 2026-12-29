@@ -1638,3 +1638,17 @@ test('FR_NOTIF_01 K2_3 a link that names no topic, or no message, is said and ne
   paste('@alerts');
   assert.equal(said(), '');
 });
+
+test('FR_NOTIF_02 ARY133_2 the copy button in the box of a topic lets the window close as Copy topic does', async (t) => {
+  const a = await open(t);
+  await a.channelsTab();
+  await a.press('[data-act=newchan]');
+  await until(() => a.$('#ch-save'), 'the form');
+  a.$('#ch-save').click();
+  await until(() => a.$('#ch-topic-shown'), 'the topic');
+  a.app.window.document.execCommand = () => true;
+  a.$('#modal-scrim .cp-btn').click();
+  await until(() => a.text('#modal-scrim .cp-btn') === 'Copied', 'copied');
+  a.app.document.body.dispatchEvent(new a.app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await until(() => a.$('#modal-scrim').hidden, 'closed once copied');
+});

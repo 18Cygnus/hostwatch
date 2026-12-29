@@ -42,7 +42,7 @@ async function play(t, search = '', hash = '', { tickMs = 0 } = {}) {
     clock.restore();
   });
   const $ = (selector) => app.document.querySelector(selector);
-  const seen = () => ['#gate:not([hidden])', '.app:not([style*=hidden]) #view', '#sysbar', '#modal-scrim:not([hidden])', '#dstate:not([hidden])', '#toasts'].map((s) => $(s)?.textContent ?? '').join(' ').replace(/\s+/g, ' ');
+  const seen = () => ['#gate:not([hidden])', '.app:not([style*=hidden]) #view', '#sysbar', '#modal-scrim:not([hidden])', '#dstate:not([hidden])', '#toasts', '#hw-selmenu:not([hidden])'].map((s) => $(s)?.textContent ?? '').join(' ').replace(/\s+/g, ' ');
   const shows = (pattern) => until(() => pattern.test(seen()), `${pattern} in: ${seen().slice(0, 900)}`, 4000);
   await control.ready;
   return { at, world, hub: world.hub, app, control, gone, $, seen, shows, window: app.window, document: app.document };

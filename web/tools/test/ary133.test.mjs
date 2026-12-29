@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { boot, release, until } from './harness.mjs';
-import { fakeHub } from './fakehub.mjs';
+import { fakeHub, problem } from './fakehub.mjs';
 import { read } from '../bundle.mjs';
 
 const $ = (app, selector) => app.document.querySelector(selector);
@@ -88,15 +88,24 @@ test('FR_SETUP_03 ARY133_2 without a clipboard the text is selected and the keys
   clipboard(app, { fail: true });
   app.document.execCommand = () => false;
   const button = $(app, '[data-step="1"] .cp-btn');
+  let taken = 0;
+  button.previousElementSibling.addEventListener('hwcopied', () => taken++);
   button.click();
   await until(() => button.textContent === 'Press Ctrl+C', 'said');
   assert.equal(app.window.getSelection().toString(), 'sudo journalctl -u hostwatch-hub --no-pager');
+  assert.equal(taken, 0, 'a copy that failed is not a value taken');
+  assert.equal(button.classList.contains('failed'), true, 'the keys to press are shown, not only read out');
+  clipboard(app);
+  button.click();
+  await until(() => button.textContent === 'Copied', 'said');
+  assert.equal(taken, 1);
+  assert.equal(button.classList.contains('failed'), false);
 });
 
 test('ARY133_2 the button shows on hover and on keyboard focus, and always where nothing can hover', () => {
   assert.match(css, /@media \(hover:hover\) and \(pointer:fine\)\{\.cp-btn\{opacity:0/);
   assert.match(css, /\.cp:hover>\.cp-btn,\.cp:focus-within>\.cp-btn/);
-  assert.match(css, /\.cp>:first-child\{[^}]*padding-right:/);
+  assert.match(css, /\.cp>:first-child::before,\.cp \.hw-ghost::before\{content:"";float:right;/);
   assert.doesNotMatch(css, /\.cp-btn:active[^{]*\{[^}]*transform/);
 });
 
@@ -112,6 +121,7 @@ test('FR_SETUP_03 ARY133_3 the timezone of the first admin is searched, picked b
   assert.equal(button.getAttribute('aria-expanded'), 'true');
   assert.equal(search.getAttribute('role'), 'combobox');
   assert.equal(search.getAttribute('aria-label'), 'Search timezones');
+  assert.equal(app.document.activeElement, search);
   assert.ok($(app, `#${search.getAttribute('aria-controls')}[role=listbox]`));
   const shown = () => $$(app, '.msel-opt:not([hidden])').map((o) => o.dataset.v);
   assert.ok(shown().length > 300);
@@ -120,6 +130,7 @@ test('FR_SETUP_03 ARY133_3 the timezone of the first admin is searched, picked b
   type(app, search, 'zzzz');
   assert.deepEqual(shown(), []);
   assert.equal($(app, '.msel-none').textContent, 'Nothing matches');
+  assert.equal(search.getAttribute('aria-activedescendant'), null);
   type(app, search, 'asia ja');
   assert.deepEqual(shown(), ['Asia/Jakarta', 'Asia/Jayapura']);
   press(app, search, 'ArrowDown');
@@ -164,6 +175,18 @@ test('ARY133_2 a second press while it still says copied does not leave the word
   await until(() => button.textContent === '', 'gone again');
 });
 
+test('ARY133_3 a refused timezone is said under its list, which takes the focus', async (t) => {
+  const { hub, app } = await setupPage(t);
+  await toAdmin(app);
+  for (const [name, value] of Object.entries({ email: 'ada@example.com', display_name: 'Ada', password: 'correct horse battery' })) type(app, $(app, `#g-${name}`), value);
+  hub.routes['POST /api/v1/setup/bootstrap'] = () => problem(422, 'invalid_request', { errors: [{ field: 'timezone', code: 'invalid_format', message: 'Must be an IANA time zone name.' }] });
+  $(app, '[data-step="3"] [type=submit]').click();
+  await until(() => $(app, '#g-timezone-err'), 'the refusal');
+  assert.equal($(app, '#g-timezone-err').textContent, 'Must be an IANA time zone name.');
+  assert.equal($(app, '#g-timezone').getAttribute('aria-invalid'), 'true');
+  assert.equal(app.document.activeElement.id, 'g-timezone');
+});
+
 test('ARY133_3 no page of the app has a select of the browser', () => {
   for (const file of ['27-public-pages', '36-settings']) assert.doesNotMatch(read(`static/js/${file}.js`), /<select/);
 });
@@ -187,6 +210,8 @@ test('FR_SETUP_06 ARY133_4 a hidden list leaves an icon by the clock that brings
   assert.equal(icon.dataset.tip, 'First steps, 1 of 4 done');
   assert.equal(icon.classList.contains('btn'), false);
   assert.equal(icon.nextElementSibling.id, 'sb-live');
+  assert.ok(icon.querySelector('svg'));
+  assert.match(css, /#sb-steps svg\{width:13px;height:13px/);
   icon.click();
   await until(() => $(app, '.steps'), 'the list');
   assert.deepEqual(hub.calls.find((c) => c.key === 'PATCH /api/v1/me').body, { onboarding_dismissed: false });
