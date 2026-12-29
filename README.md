@@ -200,7 +200,7 @@ Read [CHANGELOG.md](CHANGELOG.md), then update the hub first and the agents afte
 
   It prints `{"status":"ok"}`. If it prints nothing, look at `sudo journalctl -u hostwatch-hub --no-pager`.
 
-- **Hub with Docker:** change the version in the `image:` line of `compose.yaml`, then `docker compose pull && docker compose up -d`. [Check it](#check-it) afterwards.
+- **Hub with Docker:** change the version in the `image:` line of `compose.yaml`, then `docker compose pull && docker compose up -d --wait`, which returns once the hub is ready. [Check it](#check-it) afterwards.
 - **Agents with systemd:** `curl -fsSL https://hub.example.net/install.sh | sudo sh` on each server. It keeps the identity of the host.
 - **Agents with Docker:** change the version in the `image:` line, then `docker compose pull && docker compose up -d`.
 

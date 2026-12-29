@@ -141,6 +141,17 @@ func TestNFR_15_R0_02_OnlyCaddyPublishesPorts(t *testing.T) {
 	}
 }
 
+func TestNFR_19_R0_01_UpdatingTheComposeHubWaitsUntilItIsReady(t *testing.T) {
+	readme, err := os.ReadFile("../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := regexp.MustCompile(`(?m)^- \*\*Hub with Docker:\*\*.*$`).FindString(string(readme))
+	if !strings.Contains(line, "`docker compose pull && docker compose up -d --wait`") {
+		t.Errorf("the hub is checked while it may still answer 503: %q", line)
+	}
+}
+
 func TestNFR_19_R0_01_EveryBlockThatStartsTheHubEndsByAskingIt(t *testing.T) {
 	readme, err := os.ReadFile("../README.md")
 	if err != nil {
