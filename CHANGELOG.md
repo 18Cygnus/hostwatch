@@ -9,6 +9,7 @@
 - **A hidden First steps list can be shown again** from an icon next to the clock, or from **More** on a phone, until every step is done.
 - **Tabs and switches move the same way every time.** The highlight of a tab no longer jumps when new data redraws the page, so the tabs of Incidents, Uptime checks and Alert rules slide like the others. The Quiet hours switch plays to its end instead of being cut off once it is saved.
 - Buttons, tabs and segmented controls have the same edge on all four sides. Selected tabs in the dark theme looked as if their border faded away.
+- **Every screen is tidier.** Thin scrollbars, one kind of checkbox, one left edge on Uptime checks and Alert rules, host buttons that stay on one row on a tablet and a phone, a close button that keeps its size in every dialog, and no more labels that collide or wrap into one another. Percentages are written **92%** everywhere, and the bold word at the top of Overview is now **Overview**.
 - **Pressing a button with the space bar always works.** When new data redrew the page while the key was down, the press did nothing. It showed most on the steps of a runbook, pressed one after another.
 
 ## 0.1.0-rc.1

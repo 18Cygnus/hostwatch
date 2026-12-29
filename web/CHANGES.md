@@ -43,6 +43,9 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +:root[data-scheme=hostwatch][data-theme=dark]{--accent-soft:color-mix(in srgb,var(--accent) 10%,transparent)}
 ```
 ```diff css/app.css
++*{scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+```
+```diff css/app.css
 -  :where(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn){position:relative}   /* :where: zero specificity, so anything already positioned keeps its own value */
 -  :is(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.lq-x,.u-close,.sort-at)::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
 +  :where(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.t-act,.t-x,.ach.ed,button.as-i,.mutes .btn,.sb-btn){position:relative}   /* :where: zero specificity, so anything already positioned keeps its own value */
@@ -59,15 +62,32 @@ ARY-36, U8b: Settings has sections at `#/settings/<section>`, with a row of pill
 +.side{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px 12px 12px calc(12px + env(safe-area-inset-left,0px));overflow:auto}
 ```
 ```diff css/app.css
+-.hostchip{max-width:104px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:500;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.16)}
++.hostchip{max-width:104px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:500;padding:2px 6px;border-radius:6px;background:var(--raise);color:var(--muted)}.nav-i[aria-current=page] .hostchip{background:rgba(0,0,0,.16);color:inherit}h2 .hostchip,h3 .hostchip{margin-left:4px;vertical-align:1px;letter-spacing:0;text-transform:none}
+```
+```diff css/app.css
+-.nav-i:not([aria-current]) .hostchip{background:var(--raise);color:var(--muted)}
+```
+```diff css/app.css
 +.set-nav.seg{display:inline-flex;max-width:100%;overflow-x:auto;scrollbar-width:none;margin-bottom:24px}.set-nav button{flex:none}.set-wrap .sk-set{padding:0}@media (pointer:coarse){.set-nav.seg button{height:38px}}
 +.set-title{display:flex;align-items:baseline;gap:12px}.unsaved{font-size:12px;font-weight:500;color:var(--warn-ink);white-space:nowrap}.bk-foot{display:flex;align-items:center;gap:12px;min-height:34px}.bk-foot>button{flex:none}.bk-foot p{min-width:0;font-size:12px;line-height:1.35;overflow-wrap:anywhere}
 +.hub-form{display:flex;flex-direction:column;align-items:flex-start;max-width:720px}.hub-form>button{margin-top:8px}
-+.hub-row{display:grid;grid-template-columns:minmax(0,1fr) 168px;gap:2px 24px;align-items:start;align-self:stretch;padding:8px 0 0}.hub-row.col{grid-template-columns:minmax(0,1fr);justify-items:start;row-gap:8px;padding-top:16px}.hub-row .m-inp{max-width:520px}.hub-row .m-num .m-inp{padding-right:72px}.hub-row .m-chk span{font-size:14px;font-weight:500;color:var(--text)}
-+.set-lbl .warn-ink{color:var(--warn-ink)}.set-lbl span .mono{display:inline}.hub-msg{grid-column:1/-1;justify-self:stretch;display:grid;min-height:18px;min-width:0;overflow-wrap:anywhere}.hub-msg>p{grid-area:1/1;align-self:start;font-size:12px;line-height:18px}.hub-sizer{visibility:hidden}.hub-list{overflow-wrap:anywhere}.hub-form h3{margin-top:18px;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}.hub-adv>summary{cursor:pointer;line-height:1.45}.hub-adv>summary b{font-size:14px;font-weight:500}.hub-adv>summary span{display:block;margin-top:3px;color:var(--muted)}.hub-adv>summary .hub-changed{display:inline;margin-left:10px;color:var(--body)}
++.hub-row{display:grid;grid-template-columns:minmax(0,1fr) 168px;gap:2px 24px;align-items:start;align-self:stretch;padding:8px 0 0}.hub-row.col{grid-template-columns:minmax(0,1fr);justify-items:start;row-gap:8px;padding-top:16px}.hub-row :is(.m-inp,.msel){max-width:520px}.hub-row .m-num .m-inp{padding-right:72px}.hub-row .m-chk span{font-size:14px;font-weight:500;color:var(--text)}
++.set-lbl .warn-ink{color:var(--warn-ink)}.set-lbl span .mono{display:inline}.hub-msg{grid-column:1/-1;justify-self:stretch;display:grid;min-height:18px;min-width:0;overflow-wrap:anywhere}.hub-msg>p{grid-area:1/1;align-self:start;font-size:12px;line-height:18px}.hub-sizer{visibility:hidden}.hub-list{overflow-wrap:anywhere}.hub-form h3{margin-top:18px;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}summary{list-style:none}summary::-webkit-details-marker{display:none}summary::before{content:"";display:inline-block;width:14px;height:14px;margin:0 2px 0 -3px;vertical-align:-2px;background:var(--faint);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;rotate:-90deg}details[open]>summary::before{rotate:0deg}@media (forced-colors:active){summary::before{forced-color-adjust:none;background:CanvasText}}.hub-adv>summary{cursor:pointer;line-height:1.45}.hub-adv>summary b{font-size:14px;font-weight:500}.hub-adv>summary span{display:block;margin-top:3px;padding-left:13px;color:var(--muted)}.hub-adv>summary .hub-changed{display:inline;margin-left:10px;padding-left:0;color:var(--body)}
 +.hub-pace{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.hub-pace .m-num{width:96px}.hub-pace .m-num .m-inp{padding-right:30px}
 +.hub-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-self:stretch;max-width:520px;font-variant-numeric:tabular-nums}.hub-facts>div{display:flex;flex-direction:column;justify-content:space-between;gap:4px}.hub-facts dt{font-size:12px;line-height:1.4;color:var(--muted)}.hub-facts dd{font-size:18px;font-weight:600;letter-spacing:-.02em}
 +:is(.hubset,.pp) .ghost{justify-content:center}.hubset .u-run[aria-busy=true],.pp .u-run[aria-busy=true]{color:var(--bg);opacity:.7}:is(.hubset,.pp) .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}.pp-row>div,.m-head>div{min-width:0;overflow-wrap:anywhere}@media (max-width:640px){.a-mrow.pp-row{grid-template-columns:minmax(0,1fr) auto}.pp-row>div:last-child{grid-area:1/2/span 2;align-self:center}}.pp-more{margin:8px 0}#us-life{margin-top:12px}.pp-past>summary{cursor:pointer;padding:12px 0;color:var(--muted);border-top:1px solid var(--line)}.pp-form{display:flex;flex-direction:column;gap:14px}.hub-list{padding-left:18px;line-height:1.6}.m-body>p:not([class]){line-height:1.5}.m-body .m-code{flex:none}
 +@media (max-width:640px){.hub-row{grid-template-columns:minmax(0,1fr) 148px;column-gap:12px}.hub-row.col{grid-template-columns:minmax(0,1fr)}.hub-row .m-num .m-inp{padding-right:66px}.hub-pace .m-num .m-inp{padding-right:30px}}
+```
+```diff css/app.css
++.bk-state{display:flex;gap:10px;margin-top:18px;line-height:1.5;overflow-wrap:anywhere}
++.bk-state>.si{width:16px;height:16px;margin-top:3px}.bk-state summary::before{margin-left:-16px}@media (pointer:coarse){.bk-state summary{position:relative;padding:12.25px 0;margin:-12.25px 0}}.bk-state>div{min-width:0}.bk-state b{font-size:15px;font-weight:500}
++.bk-note{line-height:1.5;margin:2px 0 10px}
++.bk .set-head .ghost{display:inline-grid;justify-items:center}.bk .ghost{justify-content:center}.bk .u-run[aria-busy=true]{color:var(--bg);opacity:.7}.bk-row .a-r1 .si.warn{color:var(--warn)}.bk .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}
++.bk-row>div:last-child{flex-direction:row;justify-content:flex-end;gap:8px}
++.bk-form{display:flex;flex-direction:column;gap:14px;max-width:520px;margin-top:8px}.bk-form>button{align-self:flex-start}
++@media (max-width:640px){.bk-row{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}.bk-row>:nth-child(2){grid-area:2/1}.bk-row>:last-child{grid-area:1/2/3/3}}
++.ho .pp-row>div:last-child{flex-direction:row;justify-content:flex-end;gap:8px}.s3-seg{align-self:flex-start}.m-secret{-webkit-text-security:disc}
 ```
 
 ARY-36, U8c: Settings has Account for everyone and Users for admins (`js/37-people.js`), with rows like the channel rows of Alert rules. The prototype has neither page. Account holds the name, the password, the sessions and the API tokens; Users holds the people, the invites, how long a new invite link works (moved from Advanced under Hub) and the tokens of everyone. What takes access away is said before the button that does it. A token and an invite link are shown once, in a dialog that stays against Escape, a click outside and navigation until it is copied or closed. The last hunk above also carries the few rules of these two pages. IDs: FR-UI-06, FR-AUTH-03, FR-AUTH-07, FR-USER-01, FR-USER-03.
@@ -76,21 +96,15 @@ ARY-36, U8d: Settings has Hosts for admins (`js/39-hosts.js`): groups, servers, 
 
 ARY-36, U8a: the Backups screen (`js/31-backups.js`) is at `#/settings/backups`, for admins, with its own entry under Configure. The prototype has no such screen, so it is built from the Settings page frame, the rows of the Channels tab and the Run now button: nothing in it shrinks when pressed, and the sentence at the top keeps its height while a backup runs. IDs: FR-BACKUP-01, FR-BACKUP-06, FR-BACKUP-09, FR-UI-02, FR-UI-06.
 
-```diff css/app.css
-+.bk-state{display:flex;gap:10px;margin-top:18px;line-height:1.5;overflow-wrap:anywhere}
-+.bk-state>.si{width:16px;height:16px;margin-top:3px}.bk-state summary{list-style-position:outside}@media (pointer:coarse){.bk-state summary{position:relative;padding:12.25px 0;margin:-12.25px 0}}.bk-state>div{min-width:0}.bk-state b{font-size:15px;font-weight:500}
-+.bk-note{line-height:1.5;margin:2px 0 10px}
-+.bk .set-head .ghost{display:inline-grid;justify-items:center}.bk .ghost{justify-content:center}.bk .u-run[aria-busy=true]{color:var(--bg);opacity:.7}.bk-row .a-r1 .si.warn{color:var(--warn)}.bk .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}
-+.bk-row>div:last-child{flex-direction:row;justify-content:flex-end;gap:8px}
-+.bk-form{display:flex;flex-direction:column;gap:14px;max-width:520px;margin-top:8px}.bk-form>button{align-self:flex-start}
-+@media (max-width:640px){.bk-row{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}.bk-row>:nth-child(2){grid-area:2/1}.bk-row>:last-child{grid-area:1/2/3/3}}
-+.ho .pp-row>div:last-child{flex-direction:row;justify-content:flex-end;gap:8px}.s3-seg{align-self:flex-start}.m-secret{-webkit-text-security:disc}
-```
 ARY-91, S6: the foot of the sidebar is tighter around the account name, so a name such as Dimas Pratama is whole; a longer one still ends in an ellipsis and is in the title. The two buttons stay 10 px apart, so neither loses click area. IDs: FR-UI-01.
 
 ```diff css/app.css
 -.app{grid-template-columns:var(--side-w) 1fr}
 +.app{grid-template-columns:calc(var(--side-w) + env(safe-area-inset-left,0px)) 1fr}
+```
+```diff css/app.css
+-[data-side=collapsed] .nav-i .badge{position:absolute;top:-4px;right:-6px;margin:0;min-width:15px;height:15px;padding:0 4px;font-size:9.5px;font-weight:700;background:var(--crit);color:var(--side);box-shadow:0 0 0 2px var(--side)}
++[data-side=collapsed] .nav-i .badge{position:absolute;top:1px;right:2px;margin:0;min-width:15px;height:15px;padding:0 4px;font-size:9.5px;font-weight:700;background:var(--crit);color:var(--side);box-shadow:0 0 0 2px var(--side)}
 ```
 ```diff css/app.css
 -[data-side=collapsed] .side-foot .tune-btn{margin-left:0}
@@ -105,6 +119,14 @@ ARY-91, S6: the foot of the sidebar is tighter around the account name, so a nam
 +.tune[data-corner=tr]{right:calc(16px + env(safe-area-inset-right,0px));top:16px;transform-origin:100% 0}
 +.tune[data-corner=bl]{left:calc(var(--side-w) + 16px + env(safe-area-inset-left,0px));bottom:calc(var(--sb-h) + 16px);transform-origin:0 100%}
 +.tune[data-corner=tl]{left:calc(var(--side-w) + 16px + env(safe-area-inset-left,0px));top:16px;transform-origin:0 0}
+```
+```diff css/app.css
+-.tw-x svg{width:14px;height:14px}
++.tw-x svg{width:14px;height:14px}.m-head .tw-x{flex:none;margin-right:-9px}
+```
+```diff css/app.css
+-.tune .seg button{flex:1;padding:0 8px}
++.tune .seg button{flex:1;padding:0 8px;text-align:center}
 ```
 ```diff css/app.css
 -.side-foot .tune-btn{margin-left:auto}
@@ -122,7 +144,12 @@ ARY-91, S8: on the Channels tab the button at the top is Add channel and the sec
 
 ```diff css/app.css
 -.main{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+-.top{height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 28px;border-bottom:1px solid var(--line)}
 +.main{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;margin-right:env(safe-area-inset-right,0px)}
++.top{height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 var(--edge);border-bottom:1px solid var(--line)}
+```
+```diff css/app.css
+-@media (max-width: 860px){.top{padding:0 20px}}
 ```
 ```diff css/app.css
 -.top-acts .ghost svg{width:14px;height:14px}
@@ -131,6 +158,11 @@ ARY-91, S8: on the Channels tab the button at the top is Add channel and the sec
 ```diff css/app.css
 -.hn-t,.grid .cl{display:block;max-width:240px;overflow:hidden;text-overflow:ellipsis}.grid .cl{max-width:96px}   /* a cloud hostname shows its first label, as in Logs (ip-10-120-34-217); the full name is in the tooltip and on the host page */
 +.hn-t,.grid .cl{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;white-space:normal;word-break:break-all;max-width:240px;overflow:hidden}.grid .cl{max-width:96px}   /* a cloud hostname shows its first label, as in Logs (ip-10-120-34-217); the full name is in the tooltip and on the host page */
+```
+```diff css/app.css
+-.heat{display:inline-block;min-width:52px;text-align:right;padding:3px 7px;margin-right:-7px;border-radius:6px}
++:where(p,.mu,.m-note,.set-lbl span,.m-warn,.m-info,.m-err,dt){text-wrap:pretty}
++.heat{display:inline-block;text-align:right;padding:3px 7px;margin-right:-7px;border-radius:6px}.grid td:has(>.heat)::after{content:"";display:block;width:45px}
 ```
 ```diff css/app.css
 +.nohb.quiet{background:var(--panel);box-shadow:inset 0 0 0 1px var(--line-2),0 0 0 4px var(--bg);color:var(--muted)}.nohb.quiet svg{color:var(--faint)}.nohb.quiet .sep{background:var(--line-2)}
@@ -166,6 +198,10 @@ ARY-91, S8: on the Channels tab the button at the top is Add channel and the sec
 ```diff css/app.css
 -.host .name{font-weight:500;line-height:1.3;letter-spacing:-.01em}
 +.host .name{font-weight:500;line-height:1.3;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+```
+```diff css/app.css
+-@container detail (max-width: 620px){.dhead{grid-template-columns:minmax(0,1fr);grid-template-areas:"title" "sub" "actions"}.dhead .actions{margin-top:4px;flex-wrap:wrap}}
++@container detail (max-width: 620px){.dhead{grid-template-columns:minmax(0,1fr);grid-template-areas:"title" "sub" "actions"}.dhead .actions{margin-top:4px;flex-wrap:wrap;row-gap:0}.dhead .actions::after{content:"";order:1;width:100%}.dhead .actions>.seg~*{order:2;margin-top:8px}}
 ```
 ```diff css/app.css
 -.sub span{position:relative;padding-left:17px;white-space:nowrap}
@@ -210,13 +246,32 @@ ARY-91, S3: the tab says Acknowledged at every width and the short word is gone.
 ARY-91, S9: at 480 px and below, the four numbers of a check stand two by two, so Certificate is not alone on a second row. A check without a certificate keeps its three in one row. IDs: FR-CHECK-08, FR-UI-08.
 
 ```diff css/app.css
++:root{--edge:28px}@media (max-width:860px){:root{--edge:20px}}@media (max-width:640px){:root{--edge:14px}}
+```
+```diff css/app.css
+-.strip.ustrip{grid-template-columns:repeat(4,1fr);margin:20px 24px 16px;flex:none}
++.strip.ustrip{grid-template-columns:repeat(4,1fr);margin:20px var(--edge) 16px;flex:none}
+```
+```diff css/app.css
+-.utools{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;padding:14px 20px 12px}
++.utools{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;padding:14px var(--edge) 12px}
+```
+```diff css/app.css
+-.uhead,.urow{display:grid;grid-template-columns:minmax(0,1fr) 132px 186px 58px 70px;gap:14px;align-items:center;padding:0 20px}
++.uhead,.urow{display:grid;grid-template-columns:minmax(0,1fr) 132px 186px 58px 70px;gap:14px;align-items:center;padding:0 var(--edge)}
+```
+```diff css/app.css
 -.ugrp{font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:14px 20px 6px}
-+.ugrp{overflow-wrap:anywhere;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:14px 20px 6px}
++.ugrp{overflow-wrap:anywhere;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:14px var(--edge) 6px}
 ```
 ```diff css/app.css
 -.u-sec .warn-ink{color:var(--warn-ink)}
 +@media (max-width:480px){.udet .facts.u-facts:has(>:nth-child(4)){display:grid;grid-template-columns:1fr 1fr;gap:14px 28px}}
 +.warn-ink{color:var(--warn-ink)}.a-mrow .warn-ink{font-size:12px}
+```
+```diff css/app.css
+-.u-none{padding:20px}
++.u-none{padding:20px var(--edge)}
 ```
 ```diff css/app.css
 -  .uhead,.urow{grid-template-columns:minmax(0,1fr) 64px 58px 70px}
@@ -236,10 +291,32 @@ ARY-91, S9: at 480 px and below, the four numbers of a check stand two by two, s
 ARY-91, S1 and S4: in a rule sentence the word before a value, the value and the dot after it are one group (`sentHTML`), so they break to the next line together and a long name wraps inside its group, with the dot on the line of its last words. IDs: FR-UI-01, FR-UI-08.
 
 ```diff css/app.css
+-.astat{flex:none;display:flex;align-items:center;gap:18px;height:44px;margin:0;padding:0 24px;font-size:12.5px;color:var(--body);border-bottom:1px solid var(--line)}
++.astat{flex:none;display:flex;align-items:center;gap:18px;height:44px;margin:0;padding:0 var(--edge);font-size:12.5px;color:var(--body);border-bottom:1px solid var(--line)}
+```
+```diff css/app.css
+-.ahead,.arow{display:grid;grid-template-columns:minmax(0,1fr) 108px 124px 172px 40px;gap:14px;align-items:center;padding:0 20px}
 +:root[data-scheme=hostwatch] .chip[aria-pressed=true] .c{opacity:1}:root[data-scheme=hostwatch][data-theme=dark] .mnav .mbadge{color:var(--bg)}:root[data-scheme=hostwatch][data-theme=light] .mnav .mbadge,:root[data-scheme=hostwatch][data-theme=light][data-side=collapsed] .nav-i:not([aria-current=page]) .badge{background:#d34247}:root[data-scheme=hostwatch][data-theme=light] .inc-link.warn .go{opacity:1}
++.ahead,.arow{display:grid;grid-template-columns:minmax(0,1fr) 108px 124px 172px 40px;gap:14px;align-items:center;padding:0 var(--edge)}
+```
+```diff css/app.css
+-.agrp{display:flex;align-items:baseline;gap:10px;padding:16px 20px 6px;min-width:0}
++.agrp{display:flex;align-items:baseline;gap:10px;padding:16px var(--edge) 6px;min-width:0}
 ```
 ```diff css/app.css
 +@media (prefers-reduced-motion:reduce){.a-sw i{transition:none}}
+```
+```diff css/app.css
+-.asupp{display:flex;align-items:center;gap:10px;height:32px;padding:0 20px 0 44px;font-size:12px;color:var(--muted);background:color-mix(in srgb,var(--raise) 70%,transparent);border-bottom:1px solid var(--line)}
++.asupp{display:flex;align-items:center;gap:10px;height:32px;padding:0 var(--edge) 0 calc(var(--edge) + 24px);font-size:12px;color:var(--muted);background:color-mix(in srgb,var(--raise) 70%,transparent);border-bottom:1px solid var(--line)}
+```
+```diff css/app.css
+-.asupp-list{padding:8px 20px 10px 44px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
++.asupp-list{padding:8px var(--edge) 10px calc(var(--edge) + 24px);font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
+```
+```diff css/app.css
+-.apre{display:flex;flex-wrap:wrap;gap:10px;padding:18px 20px 4px}
++.apre{display:flex;flex-wrap:wrap;gap:10px;padding:18px var(--edge) 4px}
 ```
 ```diff css/app.css
 +.a-unit{display:inline-flex;align-items:baseline;max-width:100%}.a-unit>.s-w{white-space:pre}.a-unit>.ach{min-width:0;position:relative;top:-1px}.a-unit{line-height:24px}.a-unit>.ach+.s-w{align-self:flex-end;margin-bottom:1px}
@@ -265,11 +342,19 @@ ARY-91, S5: at 480 px and below, Send to of a rule lists one channel to a row, s
 +.a-guard,.a-dest,.m-warn,.m-err,.m-info{overflow-wrap:anywhere}.m-chk,.m-chk span,.set-lbl{min-width:0;overflow-wrap:anywhere}.set-row>.ghost{flex:none;white-space:nowrap}@media (max-width:640px){@container ulist (max-width: 520px){.arow{height:auto;min-height:50px;padding-block:7px}.a-name b{white-space:normal}.a-nm,.a-last{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}}}
 +@media (max-width:480px){#re-ch{flex-direction:column}}
 ```
+```diff css/app.css
+-.a-page{flex:1;min-height:0;overflow:auto;padding:22px 24px 40px;max-width:980px}
++.a-page{flex:1;min-height:0;overflow:auto;padding:22px var(--edge) 40px;max-width:980px}
+```
 ARY-97: an incident says what is read now. Under the title stand the value now, the value when it opened and where it clears, or since when there is no new data; once resolved it speaks in the past, and so does the timeline. The inbox row and the link on the host detail add the value now to the title. The line beside the name of a server says the value now and that the alert is still open, in place of the title with the value at opening. The chart of an open incident reaches now, draws the clear level beside the alert level, marks the opening and the present value with their numbers and has a value axis that always holds both levels and spans at least 30 points of a percentage, so a small change does not look large (`js/35-incident-now.js`). New readings are written into the page in place. IDs: FR-INC-05.
 
 ```diff css/app.css
 -.a-mrow>div{display:flex;flex-direction:column;gap:2px;min-width:0}.a-mrow b{font-weight:500;overflow-wrap:anywhere}.a-mrow .mu{font-size:12px}.a-mrow .mono{font-size:12px}
 +.a-mrow>div{display:flex;flex-direction:column;gap:2px;min-width:0}.a-mrow :is(b,.mu,.mono){overflow-wrap:anywhere}.a-r1 b{flex:none}.a-mrow b{font-weight:500}.a-mrow .mu{font-size:12px}.a-mrow .mono{font-size:12px}
+```
+```diff css/app.css
+-@container upage (max-width: 760px){.astat{gap:12px;padding:0 16px 0 20px;overflow:hidden}.as-hb,.as-i .mu,.as-q .q-t{display:none}}
++@container upage (max-width: 760px){.astat{gap:12px;padding:0 16px 0 var(--edge);overflow:hidden}.as-hb,.as-i .mu,.as-q .q-t{display:none}}
 ```
 ```diff css/app.css
 -.facts{display:flex;gap:36px;margin:22px 0;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
@@ -309,6 +394,10 @@ The next hunk is ARY-90: a select list is 364 px high at most, not 240, so the s
 +.actbar .who{color:var(--muted);min-width:0;overflow-wrap:anywhere}.actbar .who b{color:var(--text);font-weight:500}
 ```
 ```diff css/app.css
+-.sec-btn{background:var(--panel);box-shadow:var(--card-shadow)}
++.sec-btn{gap:7px;background:var(--panel);box-shadow:var(--card-shadow)}
+```
+```diff css/app.css
 -.statusbar{justify-content:space-between;padding:0 12px}
 +.statusbar{justify-content:space-between;padding:0 max(12px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(12px,env(safe-area-inset-left,0px))}
 ```
@@ -320,12 +409,25 @@ The next hunk is ARY-90: a select list is 364 px high at most, not 240, so the s
 +.view:is(.is-stale,.is-offline) :is(.hlist,.detail,.ilist,.ulist,.udet,.a-page,.settings)::after{content:"";display:block;flex:none;height:calc(var(--ds-h,0px) + var(--ds-lift,0px))}
 ```
 ```diff css/app.css
+-.sk-al{height:100%;display:flex;flex-direction:column}.sk-astat{flex:none;display:flex;gap:18px;align-items:center;height:44px;padding:0 24px;border-bottom:1px solid var(--line)}.sk-astat>.sk-b{width:120px!important}
+-.sk-asplit{flex:1;grid-template-columns:minmax(0,1fr) 440px}.sk-alist{border-right:1px solid var(--line);min-width:0}.sk-alist .sk-tbl{border-radius:0;box-shadow:none;background:none}.sk-alist .sk-tr{padding:18px 24px}
+-.sk-chips{display:flex;gap:8px;padding:14px 24px}.sk-chips>.sk-b{border-radius:99px}
++.sk-al{height:100%;display:flex;flex-direction:column}.sk-astat{flex:none;display:flex;gap:18px;align-items:center;height:44px;padding:0 var(--edge);border-bottom:1px solid var(--line)}.sk-astat>.sk-b{width:120px!important}
++.sk-asplit{flex:1;grid-template-columns:minmax(0,1fr) 440px}.sk-alist{border-right:1px solid var(--line);min-width:0}.sk-alist .sk-tbl{border-radius:0;box-shadow:none;background:none}.sk-alist .sk-tr{padding:18px var(--edge)}
++.sk-chips{display:flex;gap:8px;padding:14px var(--edge)}
++.sk-wrap:has(.sk-usplit){padding-inline:var(--edge)}.sk-chips>.sk-b{border-radius:99px}
+```
+```diff css/app.css
 -.toasts{position:fixed;right:18px;bottom:0;z-index:90;display:flex;flex-direction:column;gap:8px;width:332px;max-width:calc(100vw - 24px);pointer-events:none;transform:translate(var(--tx,0px),calc(-1 * var(--ty,40px)));transition:transform 220ms var(--ease-out)}
 +.toasts{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:0;z-index:90;display:flex;flex-direction:column;gap:8px;width:332px;max-width:calc(100vw - 24px);pointer-events:none;transform:translate(var(--tx,0px),calc(-1 * var(--ty,40px)));transition:transform 220ms var(--ease-out)}
 ```
 ```diff css/app.css
 -.modal-scrim.drawer-mode .modal{width:560px;max-width:100vw;max-height:100dvh;height:100%;border-radius:16px 0 0 16px;padding:22px 24px;transition:transform 260ms var(--ease-drawer)}
 +.modal-scrim.drawer-mode .modal{width:560px;max-width:100vw;max-height:100dvh;height:100%;border-radius:16px 0 0 16px;padding:calc(22px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-right,0px)) calc(22px + env(safe-area-inset-bottom,0px)) 24px;transition:transform 260ms var(--ease-drawer)}
+```
+```diff css/app.css
+-.m-sec{display:flex;flex-direction:column;gap:7px}.m-sec>label,.m-lbl{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
++.m-sec{display:flex;flex-direction:column;gap:7px}#he-leaving:empty{margin-top:-14px}.m-sec>label,.m-lbl{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
 ```
 ```diff css/app.css
 -.msel-menu{position:fixed;z-index:95;min-width:180px;max-height:240px;overflow:auto;overscroll-behavior:contain;padding:5px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);transform-origin:top left;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
@@ -359,6 +461,10 @@ ARY-96: on a phone, the reason a dialog's buttons are held takes its own line ab
 +:is(.m-info,.m-err,.t-msg,.ah-causes li)>.cp{margin:6px 0}
 ```
 ```diff css/app.css
+-.m-chk{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--body);cursor:pointer}.m-chk input{width:15px;height:15px;accent-color:var(--accent)}
++.m-chk{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--body);cursor:pointer}.m-chk input{appearance:none;flex:none;width:16px;height:16px;display:grid;place-items:center;border-radius:5px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--faint);cursor:pointer}.m-chk input:checked{background:var(--accent);box-shadow:none}.m-chk input:checked::before{content:"";width:12px;height:12px;background:var(--on-accent);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5 10 17.5 19 7.5'/%3E%3C/svg%3E") center/contain no-repeat}.m-chk input:disabled{opacity:.4;cursor:not-allowed}@media (forced-colors:active){.m-chk input{appearance:auto}}
+```
+```diff css/app.css
 +@media (max-width:640px){.m-foot .sp:not(:empty){flex-basis:100%;order:-1}.m-foot .sp:not(:empty)+.ghost{margin-left:auto}}
 ```
 The U3 hunks go on.
@@ -380,6 +486,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 
 ```diff css/app.css
 -@media (min-width: 641px) and (max-width: 760px){.strip:not(.ustrip){grid-template-columns:repeat(3,minmax(0,1fr))}}   /* six KPIs as two rows of three on the narrowest rail layout, as on the phone */
++@media (min-width:641px) and (max-width:900px){.ustrip .stat{padding-inline:14px}.ustrip .stat .l{white-space:nowrap;letter-spacing:.04em}}
 +@media (min-width:641px){.strip:not(.ustrip){container:kpi/inline-size}}.kpi-p svg{display:none;width:10px;height:10px;vertical-align:-1px}
 +@container kpi (max-width:900px){.stat{padding-inline:max(8px,2.4cqi - 4.5px)}.stat .v{font-size:max(19px,8px + 2.1cqi);height:28px;line-height:28px;white-space:nowrap}.stat .v small{font-size:11px;line-height:0}}
 +@container kpi (max-width:730px){.stat .l{letter-spacing:.04em;gap:4px}.stat .l .si{width:10px;height:10px}.kpi-p svg{display:inline-block}.kpi-w{position:absolute;clip-path:inset(50%)}}
@@ -399,6 +506,10 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.msheet-btn svg{width:18px;height:18px;flex:none}.msheet-btn .mono{flex:none}
 ```
 ```diff css/app.css
+-  .top{height:auto;min-height:calc(48px + env(safe-area-inset-top,0px));padding:env(safe-area-inset-top,0px) 14px 0;gap:8px}
++  .top{height:auto;min-height:calc(48px + env(safe-area-inset-top,0px));padding:env(safe-area-inset-top,0px) var(--edge) 0;gap:8px}
+```
+```diff css/app.css
 +  .top:has(.atabs){flex-wrap:wrap;padding-top:calc(env(safe-area-inset-top,0px) + 7px)}.top:has(.atabs) .crumb{flex:1 1 0}.top:has(.atabs) .top-acts{display:contents}
 +  .top-acts .seg.atabs{display:flex;order:1;flex:1 0 100%;margin-bottom:8px}.top-acts .seg.atabs .btn{flex:1;justify-content:center;text-align:center}
 ```
@@ -407,11 +518,13 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +  .doc{padding:16px 14px 16px}.doc h1{font-size:22px;line-height:26px}.facts{gap:14px 22px}.cols{grid-template-columns:1fr;gap:20px}
 ```
 ```diff css/app.css
--  .strip.ustrip{grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 14px}
-+  .strip.ustrip{grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 14px}.ustrip .stat:nth-child(2n){border-right:0}.ustrip .stat:nth-child(-n+2){border-bottom:1px solid var(--line)}
+-  .sk-asplit .sk-main{display:none}.sk-astat{gap:12px;padding:0 20px;overflow:hidden}.sk-alist .sk-tr{padding:14px 20px}.sk-chips{padding:12px 20px}.sk-tools{height:48px}.sk-hist{height:148px}.sk-lr{min-height:46px;align-content:center}.sk-set{padding:24px 16px}.sk-sgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.sk-shead>.sk-b{display:none}
++  .sk-asplit .sk-main{display:none}.sk-astat{gap:12px;overflow:hidden}.sk-alist .sk-tr{padding-block:14px}.sk-chips{padding-block:12px}.sk-tools{height:48px}.sk-hist{height:148px}.sk-lr{min-height:46px;align-content:center}.sk-set{padding:24px 16px}.sk-sgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.sk-shead>.sk-b{display:none}
 ```
-ARY-91, S2: the grey hint of the password field is not shown while that field shows its error, which says the same. IDs: FR-SETUP-03, FR-USER-02.
-
+```diff css/app.css
+-  .strip.ustrip{grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 14px}
++  .strip.ustrip{grid-template-columns:repeat(2,minmax(0,1fr));margin:12px var(--edge)}.ustrip .stat:nth-child(2n){border-right:0}.ustrip .stat:nth-child(-n+2){border-bottom:1px solid var(--line)}
+```
 ```diff css/app.css
 +.boot-fail{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;z-index:200;visibility:hidden;animation:boot-fail 0s 4s forwards}
 +@keyframes boot-fail{to{visibility:visible}}
@@ -432,7 +545,6 @@ ARY-91, S2: the grey hint of the password field is not shown while that field sh
 +@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}.m-body summary{padding:14px 0}.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}.strip .stat,.sk-cell{padding:10px 12px}.strip .stat .v{font-size:20px;height:20px;line-height:1}.sk-cell{height:64px}}
 +.gate .ghost:not(:disabled):active{opacity:.85}
 +.gate .m-chk{align-items:flex-start;line-height:1.45}
-+.gate .m-chk input{flex:none;accent-color:var(--text)}
 +.gate-steps{display:flex;gap:4px;margin-bottom:6px}
 +.gate-steps b{flex:1;height:3px;border-radius:2px;background:var(--line-2)}
 +.gate-steps b.on{background:var(--text)}
@@ -498,6 +610,8 @@ ARY-91, S2: the grey hint of the password field is not shown while that field sh
 +.ghost.primary,.pri-btn{box-shadow:none}
 +.nav-i[aria-current=page]{box-shadow:0 1px 2px rgba(0,0,0,.18),0 3px 8px -5px color-mix(in srgb,var(--accent) 55%,transparent)}
 ```
+ARY-91, S2: the grey hint of the password field is not shown while that field shows its error, which says the same. IDs: FR-SETUP-03, FR-USER-02.
+
 ARY-34, mute, maintenance, quiet hours and the heartbeat (the last rules of the hunk above): a line under the four numbers and in the inbox says what is muted, only while something is, and cuts the name before the time; the action bar of an incident keeps its buttons where they are when a sentence appears or Acknowledge leaves, and stands them in one column where three do not fit; the mute menu opens upwards from that bar. Every new selector is one only the hub's markup has. IDs: FR-ALERT-08, FR-ALERT-09, FR-ALERT-10, FR-HUB-05, FR-UI-08.
 
 ARY-134 (the last four rules of the hunk above): every button, tab and segmented control that borrowed the edge of a card now draws one line of one strength on all four sides, in both modes. The card edge is 8% text with a lighter top line in the dark, which on the sides and bottom of a selected tab is almost the colour of the track behind it, so it read as fading. The filled buttons and the current page in the sidebar lose their top highlight. Cards, charts and fields keep the card edge. IDs: FR-UI-09.
@@ -638,6 +752,10 @@ From 641 px the six figures of the Overview are one row, 86 px high like their l
 ## Commands, values to copy and searchable lists (ARY-133)
 
 Code inside a sentence has a thin ground, a command to run stands on its own line, and every box with a value to copy has its own copy button: it shows on hover and on keyboard focus, and always on a touch screen. It stands 6 px from the edges, so in the middle of a box of one line and in the top right corner of a taller one. A command breaks between its words. The baselines of Incidents and Alert rules differ only in the commands of a runbook. The dropdown of the rule editor can be searched and replaces the two timezone selects of the browser. A hidden first-steps list leaves an icon in the status bar, and a row in the More sheet on a phone (`css/app.css`, hunks above). IDs: FR-SETUP-03, FR-SETUP-06, FR-UI-08.
+
+## Tidiness of every screen (ARY-137)
+
+The hunks of this package are in place above, in file order. Every scrollbar is thin on a clear track. A checkbox is one drawn box of 16 px in the accent colour, and the native one in forced colours. On a host page narrower than 620 px the time range has its own line. Time zone in Settings, Hub is as wide as Public URL. The tabs of Customize centre their words. Uptime checks and Alert rules start at one left edge, `--edge`: 28 px, 20 px up to 860 px and 14 px up to 640 px, like the top bar, and so does their loading shape. A highlighted number of the Overview table hugs its text, and the cell reserves the width it had. The Incidents count of the folded sidebar sits on its icon. The bold word at the top of Overview is the name of the page. The open Settings tab is scrolled into view. The Mute button of Incidents has the gap of the other buttons. A shorter label keeps the two numbers of a new check level. The close button of a dialog no longer shrinks. Soon has one look. Every `summary` has the arrow of the dropdowns; the bucket note of Backups hangs it in the margin, where the triangle of the browser hung. Two gaps counted twice are one. At 641 to 900 px an uptime label is one line, and the last hour of a host chart is hidden when it is nearer than 16 px to now. A percent has no space. Running text avoids a last line of one word. IDs: FR-UI-01, FR-UI-04, FR-UI-09.
 
 ## New files
 
