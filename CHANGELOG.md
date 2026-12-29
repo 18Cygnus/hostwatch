@@ -4,14 +4,19 @@
 
 - hostwatch has its own icon on the Home Screen of a phone and is named **hostwatch** there, not after the page you added it from. A Home Screen icon you added before keeps its old picture: remove it and add it again, then sign in.
 - When hostwatch is opened from the Home Screen of an iPhone or iPad, **Download** of a backup opens the Share sheet, where **Save to Files** is. A plain download could cover the app there with no way back. The recovery key can be copied there, not downloaded; Safari still offers the file.
-- **Commands are easier to read and to copy.** A command you have to run stands on its own line, a short name inside a sentence has a thin ground, and every box with a value to copy, such as the recovery key, a token or an install command, has its own copy button.
+- **Commands are easier to read and to copy.** A command to run stands on its own line, and every box with a value to copy, such as the recovery key, a token or an install command, has its own copy button.
 - **The timezone is picked from a list you can search** by typing, on the first setup and in Settings, Hub.
 - **A hidden First steps list can be shown again** from an icon next to the clock, or from **More** on a phone, until every step is done.
-- **Tabs and switches move the same way every time.** The highlight of a tab no longer jumps when new data redraws the page, so the tabs of Incidents, Uptime checks and Alert rules slide like the others. The Quiet hours switch plays to its end instead of being cut off once it is saved.
-- Buttons, tabs and segmented controls have the same edge on all four sides. Selected tabs in the dark theme looked as if their border faded away.
-- **Every screen is tidier.** Thin scrollbars, one kind of checkbox, one left edge on Uptime checks and Alert rules, host buttons that stay on one row on a tablet and a phone, a close button that keeps its size in every dialog, and no more labels that collide or wrap into one another. Percentages are written **92%** everywhere, and the bold word at the top of Overview is now **Overview**.
-- **A card or dialog that gets taller or shorter after a click now moves there.** Picking another Service in Add channel, another urgency for a rule, chosen hosts in a maintenance window, Docker Compose in Add host or the copy to S3 no longer makes the rest jump. With the keyboard and with Reduce motion it changes at once, as before.
-- **Pressing a button with the space bar always works.** When new data redrew the page while the key was down, the press did nothing. It showed most on the steps of a runbook, pressed one after another.
+- **A card or dialog that gets taller or shorter after a click moves there instead of jumping**, for example when you pick another Service in Add channel. With the keyboard and with Reduce motion it changes at once.
+- **Tabs slide every time.** New data no longer cuts the move short, on Incidents, Uptime checks, Alert rules and Settings. The Quiet hours switch plays to its end too.
+- **A press with a mouse or trackpad changes the colour of a button instead of shrinking it.** Touch screens work as before.
+- **Pressing a button with the space bar always works**, also when new data arrives while the key is down.
+- Buttons and tabs have the same edge on all four sides. In the dark theme the edge of a selected tab seemed to fade away.
+- Checkboxes look the same everywhere, scrollbars are thin, and the arrow of a part that folds out matches the one of the dropdowns.
+- The **Fleet health** bar has the same space at both ends, and one server that is down among hundreds is visible on it.
+- On a tablet and a phone the buttons of a server stay on one row, and the open tab of Settings is never cut off.
+- Uptime checks and Alert rules start at one left edge, percentages are written **92%** everywhere, and labels no longer collide or break in two on a tablet.
+- The close button of a dialog keeps its size next to a long title.
 
 ## 0.1.0-rc.1
 

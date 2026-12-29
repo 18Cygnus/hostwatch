@@ -35,3 +35,14 @@ test('ARY137_11 the highlight of a scrolled tab row leaves from the tab it was o
   })).jsonValue().then((found) => (found as { x: number }).x);
   expect(Math.abs(start - left)).toBeLessThan(1);
 });
+
+for (const [redraw, how] of [['the same page', 'render()'], ['a changed tab row', "HS.drawn.delete(document.querySelector('.set-nav').parentElement); render()"]]) {
+  test(`ARY137_11 a tab row scrolled by hand stays there when ${redraw} is drawn again`, async ({ page, origin }) => {
+    await open(page, origin, 'settings.account', 320);
+    const tabs = page.locator('.set-nav');
+    const at = await tabs.evaluate((nav) => { nav.scrollLeft = nav.scrollWidth; return nav.scrollLeft; });
+    expect(at).toBeGreaterThan(50);
+    await page.evaluate(how);
+    expect(await tabs.evaluate((nav) => nav.scrollLeft)).toBe(at);
+  });
+}

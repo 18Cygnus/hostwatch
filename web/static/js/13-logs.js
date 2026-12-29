@@ -654,16 +654,16 @@ function snapPills(){
   document.querySelectorAll('.has-pill').forEach(g => {
     const k = pillKey(g), p = g.querySelector(':scope > .pill'); if (!k || !p) return;
     const gr = g.getBoundingClientRect(), r = p.getBoundingClientRect(), btns = [...g.querySelectorAll(':scope > button')];
-    m.set(k, {x: r.left - gr.left - g.clientLeft + g.scrollLeft, y: r.top - gr.top - g.clientTop, w: r.width, h: r.height, i: btns.findIndex(b => b.matches(PILL_SEL)), c: btns.map(b => getComputedStyle(b).color)});
+    m.set(k, {x: r.left - gr.left - g.clientLeft + g.scrollLeft, sl: g.scrollLeft, y: r.top - gr.top - g.clientTop, w: r.width, h: r.height, i: btns.findIndex(b => b.matches(PILL_SEL)), c: btns.map(b => getComputedStyle(b).color)});
   });
   return m;
 }
 function setPill(p, x, y, w, h){ p.style.transform = `translate(${x}px,${y}px)`; p.style.width = w + 'px'; p.style.height = h + 'px'; }
-function placePill(g, how = 'snap'){
+function placePill(g, how = 'snap', stay = false){
   const p = g.querySelector(':scope > .pill'), b = g.querySelector(PILL_ON); if (!p) return;
   if (!b || !b.offsetWidth){ p.style.opacity = '0'; return; }
   p.style.opacity = '';
-  if (g.scrollWidth > g.clientWidth) g.scrollLeft = Math.min(b.offsetLeft - 3, Math.max(g.scrollLeft, b.offsetLeft + b.offsetWidth + 3 - g.clientWidth));
+  if (!stay && g.scrollWidth > g.clientWidth) g.scrollLeft = Math.min(b.offsetLeft - 3, Math.max(g.scrollLeft, b.offsetLeft + b.offsetWidth + 3 - g.clientWidth));
   if (how === 'snap'){ p.classList.add('snap'); void p.offsetWidth; }
   setPill(p, b.offsetLeft, b.offsetTop, b.offsetWidth, b.offsetHeight);
   if (how === 'snap'){ void p.offsetWidth; p.classList.remove('snap'); }
@@ -681,11 +681,12 @@ function placePills(root, prev){
   const still = pillStill();
   root.querySelectorAll('.seg, .tabs').forEach(g => {
     if (!g.querySelector(':scope > button[data-act]')) return;
-    if (g.querySelector(':scope > .pill')){ placePill(g, still ? 'snap' : 'live'); return; }
+    if (g.querySelector(':scope > .pill')){ placePill(g, still ? 'snap' : 'live', true); return; }
     const p = document.createElement('i'); p.className = 'pill'; p.setAttribute('aria-hidden', 'true'); g.prepend(p); g.classList.add('has-pill', 'pill-init'); void g.offsetWidth; g.classList.remove('pill-init');
     pillSize.set(g, boxOf(g)); pillRO.observe(g);
     const k = pillKey(g), was = prev && prev.get(k), btns = [...g.querySelectorAll(':scope > button')], now = btns.findIndex(b => b.matches(PILL_SEL));
+    if (was) g.scrollLeft = was.sl;
     if (was && !still && was.i >= 0 && now >= 0 && was.i !== now && k.split('|')[0] === pillAct) pillTrip = {...was, k, now};
-    if (!still && pillTrip?.k === k && pillTrip.now === now && pillTrip.run?.playState !== 'finished') ridePill(g, pillTrip); else placePill(g);
+    if (!still && pillTrip?.k === k && pillTrip.now === now && pillTrip.run?.playState !== 'finished') ridePill(g, pillTrip); else placePill(g, 'snap', was?.i === now);
   });
 }

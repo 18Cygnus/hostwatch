@@ -43,7 +43,7 @@ const stepHTML = st => st.split(/`([^`]+)`/).map((t, i) => i % 2 ? html`<code>${
 function healthHTML(){
   const hs = HOSTS.filter(inScope), ok = hs.filter(h => h.status === 'ok').length, w = hs.filter(h => h.status === 'warn').length, c = hs.filter(h => h.status === 'crit').length;
   return html`<div class="health"><div class="row"><span>Fleet health</span><b class="num">${ok} of ${hs.filter(h => !h.paused).length} healthy</b></div>
-    <div class="segbar"><div class="segs"><i data-m="seg-ok" class="s-ok" style="flex:${ok}"></i>${w ? html`<i data-m="seg-warn" class="s-warn" style="flex:${w}"></i>` : ''}${c ? html`<i data-m="seg-crit" class="s-crit" style="flex:${c}"></i>` : ''}</div></div>
+    <div class="segbar"><div class="segs">${ok ? html`<i data-m="seg-ok" class="s-ok" style="flex:${ok}"></i>` : ''}${w ? html`<i data-m="seg-warn" class="s-warn" style="flex:${w}"></i>` : ''}${c ? html`<i data-m="seg-crit" class="s-crit" style="flex:${c}"></i>` : ''}</div></div>
     <div class="lg num"><span style="display:flex;align-items:center;gap:6px"><i class="sw s-ok"></i>${ok} healthy</span>${w ? html`<button data-act="tohost" data-arg="${hs.find(h => h.status === 'warn').id}"><i class="sw s-warn"></i>${w} warning</button>` : ''}${c ? html`<button data-act="tohost" data-arg="${hs.find(h => h.status === 'crit').id}"><i class="sw s-crit"></i>${c} down</button>` : ''}</div></div>`;
 }
 function incTabsHTML(count){
