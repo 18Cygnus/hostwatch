@@ -3,7 +3,7 @@ function renderTop(){
   const scope = S.scope === 'All' ? 'All hosts' : S.scope;
   let left;
   if (S.route === 'overview' && S.host) left = html`<button class="back btn" data-act="close" aria-label="Back to all hosts (Esc)">${I.back}</button><button data-act="close">Overview</button><span class="sep">/</span><b title="${nameOf(S.host)}">${nameOf(S.host)}</b>`;
-  else if (S.route === 'overview') left = html`<span>Overview</span><span class="sep">/</span><b>${scope}</b>`;
+  else if (S.route === 'overview') left = html`<b>Overview</b><span class="sep">/</span><span>${scope}</span>`;
   else if (S.route === 'incidents' && mIncOpen && isMobile()) left = html`<button class="back btn" data-act="mincback" aria-label="Back to incidents">${I.back}</button><b>Incidents</b><span class="sep">/</span>${incLabel()}`;
   else if (S.route === 'incidents') left = html`<b>Incidents</b><span class="sep">/</span><span>${scope}</span>`;
   else if (S.route === 'logs') left = later('logs') ? html`<b>Logs</b>` : html`<b>Logs</b><span class="sep">/</span><span>${scope}</span>`;
