@@ -152,6 +152,19 @@ test('FR_UI_03 U2_1 thirty seconds without an answer ends the request', async (t
   assert.equal(error.unreachable, true);
 });
 
+test('FR_UI_03 ARY105 a read for a page that was already left is not sent', async (t) => {
+  let answered = 0;
+  const { made } = client(t, async (url, init) => {
+    init.signal.throwIfAborted();
+    answered++;
+    return tagged('a', {});
+  });
+  const left = new AbortController();
+  left.abort();
+  assert.equal((await failure(made.get('/incidents', left.signal))).code, 'timeout');
+  assert.equal(answered, 0);
+});
+
 test('FR_UI_02 U2_2 six requests that lose the session send one sign-out', async (t) => {
   const { made, seen } = client(t, async () => problem(401, 'unauthenticated'));
   await Promise.all(Array.from({ length: 6 }, () => failure(made.get('/hosts'))));
