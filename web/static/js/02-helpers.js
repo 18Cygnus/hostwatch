@@ -22,6 +22,7 @@ function spark(vals, color, {w = 200, h = 36, fill = true, width = 1.75, cls = '
 }
 const AS_TYPED = html`autocapitalize="none" autocorrect="off" spellcheck="false"`;
 const pct = v => v == null ? '—' : Math.round(v) + '%';
+const onIosHomeScreen = () => navigator.standalone === true && navigator.maxTouchPoints > 0;
 function copyText(text, shown){
   const select = () => {
     const source = shown ?? document.body.appendChild(Object.assign(document.createElement('pre'), {className: 'sr', textContent: text}));

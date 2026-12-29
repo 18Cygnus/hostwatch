@@ -93,3 +93,7 @@ export async function release(t, hub, { url = 'http://hub.test/', storage, sessi
   });
   return app;
 }
+
+export function onIosHomeScreen(app, share) {
+  for (const [name, value] of Object.entries({ standalone: true, maxTouchPoints: 5, share })) Object.defineProperty(app.window.navigator, name, { value, configurable: true });
+}

@@ -44,10 +44,11 @@ const S3_FAILURES = {
   wrong_region: ['the storage expects another region', `Change the region to the one your storage uses. ${S3_SETUP}`],
 };
 const BACKUP_LABELS = {enabled: 'Back up every night', schedule_time: 'Time', keep_count: 'Backups to keep', local_dir: 'Folder'};
-const BK = {data: null, draft: {}, base: {}, errors: {}, starting: false, saving: false, all: false, checking: new Set(), fetching: new Set(), awaited: new Set(), refused: new Map(), drawn: new WeakMap()};
+const BK = {data: null, draft: {}, base: {}, errors: {}, starting: false, saving: false, all: false, ready: null, checking: new Set(), fetching: new Set(), awaited: new Set(), refused: new Map(), drawn: new WeakMap()};
 
 const backupRunning = () => BK.starting || !!BK.data?.runs.some(r => r.status === 'running');
-const leaveBackups = () => { Object.assign(BK, {data: null, all: false}); BK.refused.clear(); BK.awaited.clear(); leaveS3(); };
+const leaveBackups = () => { Object.assign(BK, {data: null, all: false, ready: null}); BK.refused.clear(); BK.awaited.clear(); leaveS3(); };
+const cannotSaveFiles = () => onIosHomeScreen() && !navigator.share;
 const backupSame = field => String(BK.data.settings[field]) === String(BK.draft[field]);
 const backupMoved = field => field in BK.draft && BK.data.settings[field] !== BK.base[field] && !backupSame(field);
 function backupsData(){
@@ -169,10 +170,22 @@ function archiveNoteHTML(r){
   return r.verified_at ? html`<span class="mu">Verified ${saidAt(r.verified_at)}</span>` : '';
 }
 function archiveHTML(r){
-  const at = stampText(r.started_at), checking = BK.checking.has(r.id), busy = on => on ? html`data-busy aria-busy="true"` : '';
+  const at = stampText(r.started_at), checking = BK.checking.has(r.id), ready = BK.ready?.id === r.id, busy = on => on ? html`data-busy aria-busy="true"` : '';
   return html`<div class="a-mrow bk-row" data-id="${r.id}" data-focus-key="${r.id}" tabindex="-1"><div><b>${at}</b><span class="mu">${MADE[r.trigger][0]}${r.size_bytes == null ? '' : ` · ${sizeText(r.size_bytes)}`}</span></div>
     <div>${archiveNoteHTML(r)}</div>
-    <div>${r.status === 'ok' && r.downloadable ? html`<button class="ghost btn a-test" data-act="bkverify" data-arg="${r.id}" aria-label="Verify the backup of ${at}" ${busy(checking)}>${checking ? 'Checking…' : 'Verify'}</button><button class="ghost btn a-test" data-act="bkget" data-arg="${r.id}" aria-label="Download the backup of ${at}" ${busy(BK.fetching.has(r.id))}>Download</button>` : ''}</div></div>`;
+    <div>${r.status === 'ok' && r.downloadable ? html`<button class="ghost btn a-test" data-act="bkverify" data-arg="${r.id}" aria-label="Verify the backup of ${at}" ${busy(checking)}>${checking ? 'Checking…' : 'Verify'}</button>${cannotSaveFiles() ? '' : html`<button class="ghost btn a-test" data-act="bkget" data-arg="${r.id}" aria-label="${ready ? 'Save file:' : 'Download'} the backup of ${at}" ${busy(BK.fetching.has(r.id))}>${ready ? 'Save file' : 'Download'}</button>`}` : ''}</div></div>`;
+}
+async function shareArchive(archive){
+  const again = BK.ready === archive;
+  try {
+    await navigator.share({files: [new File([archive.file], archive.name, {type: archive.file.type})]});
+    if (BK.ready === archive) BK.ready = null;
+  } catch (error) {
+    if (!BK.data) return;
+    BK.ready = archive;
+    if (error.name === 'AbortError') return;
+    toast(error.name === 'NotAllowedError' && !again ? 'The backup is ready. Press Save file.' : 'This device did not take the file. Open hostwatch in Safari to download it.');
+  }
 }
 function archivesHTML(){
   const list = [];
@@ -185,7 +198,7 @@ function archivesHTML(){
     if (!r.local_deleted_at) list.push(row);
   }
   return html`<section class="set-sec"><h2>Archives</h2>
-    <p class="mu bk-note">An archive holds email addresses and password hashes, so keep downloads private. The hub allows 5 downloads an hour.</p>
+    <p class="mu bk-note">An archive holds email addresses and password hashes, so keep downloads private. ${cannotSaveFiles() ? 'To download one, open hostwatch in Safari: without HTTPS this Home Screen app cannot save files.' : 'The hub allows 5 downloads an hour.'}</p>
     ${list.length ? list.slice(0, BK.all ? list.length : ARCHIVES_SHOWN).map(archiveHTML) : html`<p class="mu a-none">No archives yet.</p>`}
     ${!BK.all && list.length > ARCHIVES_SHOWN ? html`<button class="chart-act btn" data-act="bkall">Show all ${list.length}</button>` : ''}</section>`;
 }
@@ -317,10 +330,13 @@ Object.assign(ACT, {
     BK.fetching.add(id);
     render();
     try {
-      const {file, name} = await STORE.client.request('GET', `/backups/${id}/download`, undefined, undefined, ARCHIVE_WAIT_MS, 'blob');
-      const href = URL.createObjectURL(file);
-      Object.assign(document.createElement('a'), {href, download: name}).click();
-      setTimeout(() => URL.revokeObjectURL(href), 60000);
+      const archive = BK.ready?.id === id ? BK.ready : {id, ...await STORE.client.request('GET', `/backups/${id}/download`, undefined, undefined, ARCHIVE_WAIT_MS, 'blob')};
+      if (onIosHomeScreen()) await shareArchive(archive);
+      else {
+        const href = URL.createObjectURL(archive.file);
+        Object.assign(document.createElement('a'), {href, download: archive.name}).click();
+        setTimeout(() => URL.revokeObjectURL(href), 60000);
+      }
     } catch (error) { showError(error); STORE.pull(['all']); }
     BK.fetching.delete(id);
     render();
