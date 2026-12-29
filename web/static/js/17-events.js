@@ -2,10 +2,11 @@
 function patchQuietSwitch(){
   const b = document.querySelector('.as-q');
   if (b){
-    const still = lastInput === 'key' || reduced() || ROOT.classList.contains('still');
+    const still = lastInput === 'key' || reduced() || ROOT.classList.contains('still'), moves = b.getAttribute('aria-pressed') !== String(AL.quiet);
     if (still) b.classList.add('instant');
     b.setAttribute('aria-pressed', String(AL.quiet)); b.title = AL.quiet ? 'Turn quiet hours off' : 'Turn quiet hours on'; syncQuietWidth();
     if (still){ void b.offsetWidth; b.classList.remove('instant'); }
+    else if (moves) holdDrawing(450);
   }
   document.querySelectorAll('.agrp[data-u]').forEach(g => { setHTML(g.querySelector('span'), routeLine(g.dataset.u)); });
 }

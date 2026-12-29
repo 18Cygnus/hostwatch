@@ -493,8 +493,14 @@ ARY-91, S2: the grey hint of the password field is not shown while that field sh
 +.a-ep{grid-template-columns:max-content minmax(0,max-content) max-content}.a-ep span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 +@container upage (min-width: 760.02px) and (max-width: 1100px){.astat{overflow-x:auto;scrollbar-width:none}.astat>.as-i:first-child{order:-2}.astat>.as-hb.warn-ink{order:-1;margin-left:0}}
 +@media (max-width:640px){#mw-when{min-height:36px}}
++.ghost,.sec-btn,.chart-act,.seg button,.tabs button,.has-pill>.pill,.inc,.scheme,.hintopt,.lsrc-btn{--card-shadow:inset 0 0 0 1px var(--line-2)}
++.inc{--pop-shadow:0 0 #0000}
++.ghost.primary,.pri-btn{box-shadow:none}
++.nav-i[aria-current=page]{box-shadow:0 1px 2px rgba(0,0,0,.18),0 3px 8px -5px color-mix(in srgb,var(--accent) 55%,transparent)}
 ```
 ARY-34, mute, maintenance, quiet hours and the heartbeat (the last rules of the hunk above): a line under the four numbers and in the inbox says what is muted, only while something is, and cuts the name before the time; the action bar of an incident keeps its buttons where they are when a sentence appears or Acknowledge leaves, and stands them in one column where three do not fit; the mute menu opens upwards from that bar. Every new selector is one only the hub's markup has. IDs: FR-ALERT-08, FR-ALERT-09, FR-ALERT-10, FR-HUB-05, FR-UI-08.
+
+ARY-134 (the last four rules of the hunk above): every button, tab and segmented control that borrowed the edge of a card now draws one line of one strength on all four sides, in both modes. The card edge is 8% text with a lighter top line in the dark, which on the sides and bottom of a selected tab is almost the colour of the track behind it, so it read as fading. The filled buttons and the current page in the sidebar lose their top highlight. Cards, charts and fields keep the card edge. IDs: FR-UI-09.
 
 ## Alert rules and channels (U6, first part)
 
