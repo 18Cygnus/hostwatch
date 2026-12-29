@@ -5,7 +5,7 @@ import { JSDOM } from 'jsdom';
 import { boot } from './harness.mjs';
 
 const css = readFileSync(new URL('../../static/css/app.css', import.meta.url), 'utf8');
-const TOUCH = '(hover: none) and (pointer: coarse)';
+const TOUCH = '(pointer: coarse)';
 
 function pressRules(t) {
   const { window } = new JSDOM(`<style>${css}</style>`);
@@ -22,13 +22,13 @@ test('FR_UI_09 ARY135_2 with a mouse a press changes colour and nothing moves or
   const mouse = pressRules(t).filter((rule) => rule.media !== TOUCH);
   for (const { selector, set } of mouse) {
     for (const [name, value] of Object.entries(set)) {
-      assert.ok(/^(background|filter$|--faint$)/.test(name) || (name === 'transform' && value === 'none'), `${selector} sets ${name}: ${value}`);
+      assert.ok(/^(background|filter$|--(faint|muted)$)/.test(name) || (name === 'transform' && value === 'none'), `${selector} sets ${name}: ${value}`);
     }
   }
   const pressed = mouse.find((rule) => rule.set['background-image']);
   assert.ok(pressed, 'no rule gives a pressed control a colour');
   assert.equal(pressed.media, `not all and ${TOUCH}`);
-  for (const kind of ['button', 'summary', 'a.ghost', 'tr.row']) assert.ok(pressed.selector.includes(kind), `${kind} shows no press`);
+  assert.match(css, /:is\(button:not\(\.a-nm,\.step-tick\),summary,a,.*\):active:not\(:disabled,\[aria-disabled=true\],\[aria-busy=true\]\),\.grid tr\.row:active>td,button\.step-tick:active:not\(\[aria-disabled=true\]\)>\.box\{/);
 });
 
 test('FR_UI_09 ARY135_2 a touch screen keeps the press it had', (t) => {
@@ -44,4 +44,10 @@ test('FR_UI_09 ARY135_3 the Fleet health bar draws no part for a state no server
     bar.innerHTML = app.run('String(healthHTML())');
     assert.deepEqual([...bar.querySelectorAll('.segs > i')].map((part) => part.className), ['ok', 'warn', 'crit'].filter((kind) => states.includes(kind)).map((kind) => `s-${kind}`), states.join());
   }
+});
+
+test('FR_UI_09 ARY135_3 one server among hundreds keeps a part of the Fleet health bar that can be seen', (t) => {
+  const { window } = new JSDOM(`<style>${css}</style><div class="segbar"><div class="segs"><i style="flex:299"></i><i style="flex:1"></i></div></div>`);
+  t.after(() => window.close());
+  assert.equal(window.getComputedStyle(window.document.querySelector('.segs > :last-child')).minWidth, '6px');
 });

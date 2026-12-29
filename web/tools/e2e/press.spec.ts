@@ -24,9 +24,9 @@ async function press(page: Page, route: string, selector: string) {
 }
 
 test.describe('mouse, also in a narrow window', () => {
-  for (const { route, selector } of [...controls, { route: 'alerts', selector: '.top-acts .primary', width: 390 }]) {
-    test(`FR_UI_09 ARY135_2 ${route} ${selector} changes colour and keeps its size`, async ({ page }, info) => {
-      if (info.title.includes('.top-acts .primary ')) await page.setViewportSize({ width: 390, height: 844 });
+  for (const { route, selector, width = 1440 } of [...controls, { route: 'alerts', selector: '.top-acts .primary', width: 390 }]) {
+    test(`FR_UI_09 ARY135_2 ${route} ${selector} changes colour and keeps its size`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
       const { rest, held } = await press(page, route, selector);
       expect(rest.image).toBe('none');
       expect(held.image).toContain('linear-gradient');
@@ -42,7 +42,7 @@ test.describe('touch tablet', () => {
   for (const { route, selector, touch } of controls) {
     test(`FR_UI_09 ARY135_2 ${route} ${selector} is pressed as before`, async ({ page }) => {
       const { held } = await press(page, route, selector);
-      expect(await page.evaluate(() => matchMedia('(hover:none) and (pointer:coarse)').matches)).toBe(true);
+      expect(await page.evaluate(() => matchMedia('(pointer:coarse)').matches)).toBe(true);
       expect(held.image).toBe('none');
       expect(held.transform).toBe(touch);
     });

@@ -54,15 +54,16 @@ ARY-36, U8b: Settings has sections at `#/settings/<section>`, with a row of pill
 
 ```diff css/app.css
 -.btn:active{transform:scale(0.97)}
-+@media (hover:none) and (pointer:coarse){.btn:active{transform:scale(0.97)}}
-+@media not all and (hover:none) and (pointer:coarse){
-+  :is(button:not(.a-nm),summary,a.ghost,a.a-link,a.hostlink,.lrow,.arow:not(:has(.a-sw:active))):active:not(:disabled,[aria-disabled=true]),.grid tr.row:active>td{--faint:var(--muted);background-image:linear-gradient(var(--press),var(--press))!important}
-+  .ghost.primary,.pri-btn{--press:color-mix(in srgb,var(--bg) 22%,transparent)}
++@media (pointer:coarse){.btn:active{transform:scale(0.97)}}
++@media not all and (pointer:coarse){
++  :is(button:not(.a-nm,.step-tick),summary,a,.lrow,.arow:not(:has(.a-sw:active))):active:not(:disabled,[aria-disabled=true],[aria-busy=true]),.grid tr.row:active>td,button.step-tick:active:not([aria-disabled=true])>.box{--faint:var(--body);--muted:var(--body);background-image:linear-gradient(var(--press),var(--press))!important}
++  .grid th:active{--faint:var(--body)}
++  .ghost.primary,.pri-btn,.step-tick[aria-checked=true]{--press:color-mix(in srgb,var(--bg) 22%,transparent)}
 +  .nav-i[aria-current=page],.rail-host[aria-current=page],.a-sw[aria-checked=true]{--press:color-mix(in srgb,#000 20%,transparent)}
 +  .mark-btn:active .mark{filter:brightness(.8)}
 +}
 ```
-ARY-135: with a mouse or trackpad a press changes the colour of what is pressed and nothing changes size or moves; a touch screen keeps the press of before, so the old rules that shrink, fade or fill on press are held to it. One rule covers buttons, summaries, links drawn as buttons and list rows; filled controls name the colour that shows on their fill. IDs: FR-UI-09.
+ARY-135: with a mouse or trackpad a press changes the colour of what is pressed and nothing changes size or moves; a touch screen keeps the press of before, so the old rules that shrink, fade or fill on press are held to it. One rule covers buttons, summaries, links and list rows that can be used; grey text on them turns to the body colour, so it still reads at 4.5:1 on the darker ground; filled controls name the colour that shows on their fill. IDs: FR-UI-09.
 
 ```diff css/app.css
 -:root{--sb-h:24px}
@@ -80,7 +81,7 @@ ARY-135: with a mouse or trackpad a press changes the colour of what is pressed 
 +.set-lbl .warn-ink{color:var(--warn-ink)}.set-lbl span .mono{display:inline}.hub-msg{grid-column:1/-1;justify-self:stretch;display:grid;min-height:18px;min-width:0;overflow-wrap:anywhere}.hub-msg>p{grid-area:1/1;align-self:start;font-size:12px;line-height:18px}.hub-sizer{visibility:hidden}.hub-list{overflow-wrap:anywhere}.hub-form h3{margin-top:18px;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}.hub-adv>summary{cursor:pointer;line-height:1.45}.hub-adv>summary b{font-size:14px;font-weight:500}.hub-adv>summary span{display:block;margin-top:3px;color:var(--muted)}.hub-adv>summary .hub-changed{display:inline;margin-left:10px;color:var(--body)}
 +.hub-pace{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.hub-pace .m-num{width:96px}.hub-pace .m-num .m-inp{padding-right:30px}
 +.hub-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-self:stretch;max-width:520px;font-variant-numeric:tabular-nums}.hub-facts>div{display:flex;flex-direction:column;justify-content:space-between;gap:4px}.hub-facts dt{font-size:12px;line-height:1.4;color:var(--muted)}.hub-facts dd{font-size:18px;font-weight:600;letter-spacing:-.02em}
-+:is(.hubset,.pp) .ghost{justify-content:center}.hubset .u-run[aria-busy=true],.pp .u-run[aria-busy=true]{color:var(--bg);opacity:.7}@media (hover:none) and (pointer:coarse){:is(.hubset,.pp) .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}}.pp-row>div,.m-head>div{min-width:0;overflow-wrap:anywhere}@media (max-width:640px){.a-mrow.pp-row{grid-template-columns:minmax(0,1fr) auto}.pp-row>div:last-child{grid-area:1/2/span 2;align-self:center}}.pp-more{margin:8px 0}#us-life{margin-top:12px}.pp-past>summary{cursor:pointer;padding:12px 0;color:var(--muted);border-top:1px solid var(--line)}.pp-form{display:flex;flex-direction:column;gap:14px}.hub-list{padding-left:18px;line-height:1.6}.m-body>p:not([class]){line-height:1.5}.m-body .m-code{flex:none}
++:is(.hubset,.pp) .ghost{justify-content:center}.hubset .u-run[aria-busy=true],.pp .u-run[aria-busy=true]{color:var(--bg);opacity:.7}@media (pointer:coarse){:is(.hubset,.pp) .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}}.pp-row>div,.m-head>div{min-width:0;overflow-wrap:anywhere}@media (max-width:640px){.a-mrow.pp-row{grid-template-columns:minmax(0,1fr) auto}.pp-row>div:last-child{grid-area:1/2/span 2;align-self:center}}.pp-more{margin:8px 0}#us-life{margin-top:12px}.pp-past>summary{cursor:pointer;padding:12px 0;color:var(--muted);border-top:1px solid var(--line)}.pp-form{display:flex;flex-direction:column;gap:14px}.hub-list{padding-left:18px;line-height:1.6}.m-body>p:not([class]){line-height:1.5}.m-body .m-code{flex:none}
 +@media (max-width:640px){.hub-row{grid-template-columns:minmax(0,1fr) 148px;column-gap:12px}.hub-row.col{grid-template-columns:minmax(0,1fr)}.hub-row .m-num .m-inp{padding-right:66px}.hub-pace .m-num .m-inp{padding-right:30px}}
 ```
 
@@ -94,7 +95,7 @@ ARY-36, U8a: the Backups screen (`js/31-backups.js`) is at `#/settings/backups`,
 +.bk-state{display:flex;gap:10px;margin-top:18px;line-height:1.5;overflow-wrap:anywhere}
 +.bk-state>.si{width:16px;height:16px;margin-top:3px}.bk-state summary{list-style-position:outside}@media (pointer:coarse){.bk-state summary{position:relative;padding:12.25px 0;margin:-12.25px 0}}.bk-state>div{min-width:0}.bk-state b{font-size:15px;font-weight:500}
 +.bk-note{line-height:1.5;margin:2px 0 10px}
-+.bk .set-head .ghost{display:inline-grid;justify-items:center}.bk .ghost{justify-content:center}.bk .u-run[aria-busy=true]{color:var(--bg);opacity:.7}.bk-row .a-r1 .si.warn{color:var(--warn)}@media (hover:none) and (pointer:coarse){.bk .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}}
++.bk .set-head .ghost{display:inline-grid;justify-items:center}.bk .ghost{justify-content:center}.bk .u-run[aria-busy=true]{color:var(--bg);opacity:.7}.bk-row .a-r1 .si.warn{color:var(--warn)}@media (pointer:coarse){.bk .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}}
 +.bk-row>div:last-child{flex-direction:row;justify-content:flex-end;gap:8px}
 +.bk-form{display:flex;flex-direction:column;gap:14px;max-width:520px;margin-top:8px}.bk-form>button{align-self:flex-start}
 +@media (max-width:640px){.bk-row{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}.bk-row>:nth-child(2){grid-area:2/1}.bk-row>:last-child{grid-area:1/2/3/3}}
@@ -207,7 +208,7 @@ The disks of a server (FR-METRIC-08, FR-UI-01): a server with more than one disk
 +.dk-box::after{content:"";position:absolute;inset:0;border-radius:7px;box-shadow:inset 0 0 0 1px var(--line);pointer-events:none}
 +.dk-box[aria-checked=true]::after{box-shadow:inset 0 0 0 1px var(--muted)}.dk-box[aria-checked=true]>b{color:var(--text)}
 +.dk-more{flex:none;min-width:44px;font-weight:500;color:var(--body);text-align:center;box-shadow:inset 0 0 0 1px var(--line)}
-+.dk-box.btn:active,.dk-more.btn:active{transform:none}@media (hover:none) and (pointer:coarse){.dk-box:active{background:var(--raise)}}.dk-box:focus-visible,.dk-more:focus-visible{outline-offset:-2px}
++.dk-box.btn:active,.dk-more.btn:active{transform:none}@media (pointer:coarse){.dk-box:active{background:var(--raise)}}.dk-box:focus-visible,.dk-more:focus-visible{outline-offset:-2px}
 +@media (hover:hover) and (pointer:fine){.dk-box:not([aria-checked=true]):hover::after{box-shadow:inset 0 0 0 1px var(--line-2)}.dk-more:hover{background:var(--hover)}}
 +@media (pointer:coarse){.dk{--dk-h:44px}@container detail (max-width:560px){.dk{--dk-lines:2}}}
 +@container detail (max-width:560px){.card .dk-hint{height:54px}}
@@ -223,6 +224,12 @@ ARY-91, S3: the tab says Acknowledged at every width and the short word is gone.
 -@container ilist (max-width: 340px){.ilist .tabs button{padding:0 8px}.ilist .tabs .t-l{display:none}.ilist .tabs .t-s{display:inline}}
 ```
 ARY-91, S9: at 480 px and below, the four numbers of a check stand two by two, so Certificate is not alone on a second row. A check without a certificate keeps its three in one row. IDs: FR-CHECK-08, FR-UI-08.
+
+```diff css/app.css
+-.segbar i{display:block;border-radius:3px;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 1px 2px var(--neu-lo)}
++.segbar i{display:block;min-width:6px;border-radius:3px;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 1px 2px var(--neu-lo)}
+```
+ARY-135: one server that is down among hundreds still shows as a dot on the Fleet health bar. IDs: FR-UI-09.
 
 ```diff css/app.css
 -.ugrp{font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:14px 20px 6px}
@@ -384,7 +391,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 ```
 ```diff css/app.css
 -.msheet>.msheet-btn.btn:active{transform:none;background:var(--raise)}
-+@media (hover:none) and (pointer:coarse){.msheet>.msheet-btn.btn:active{transform:none;background:var(--raise)}}
++@media (pointer:coarse){.msheet>.msheet-btn.btn:active{transform:none;background:var(--raise)}}
 ```
 ```diff css/app.css
 +  .top:has(.atabs){flex-wrap:wrap;padding-top:calc(env(safe-area-inset-top,0px) + 7px)}.top:has(.atabs) .crumb{flex:1 1 0}.top:has(.atabs) .top-acts{display:contents}
@@ -418,7 +425,7 @@ ARY-91, S2: the grey hint of the password field is not shown while that field sh
 +.gate-show{position:absolute;right:0;top:0;font-size:12px;line-height:16px;color:var(--muted)}
 +.gate .gate-wide{justify-content:center;width:100%;min-height:34px}
 +@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}.m-body summary{padding:14px 0}.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}.strip .stat,.sk-cell{padding:10px 12px}.strip .stat .v{font-size:20px;height:20px;line-height:1}.sk-cell{height:64px}}
-+@media (hover:none) and (pointer:coarse){.gate .ghost:not(:disabled):active{opacity:.85}}
++@media (pointer:coarse){.gate .ghost:not(:disabled):active{opacity:.85}}
 +.gate .m-chk{align-items:flex-start;line-height:1.45}
 +.gate .m-chk input{flex:none;accent-color:var(--text)}
 +.gate-steps{display:flex;gap:4px;margin-bottom:6px}

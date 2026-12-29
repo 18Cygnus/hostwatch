@@ -8,7 +8,7 @@
 - Buttons, tabs and segmented controls have the same edge on all four sides. Selected tabs in the dark theme looked as if their border faded away.
 - **Pressing a button with the space bar always works.** When new data redrew the page while the key was down, the press did nothing. It showed most on the steps of a runbook, pressed one after another.
 - **A press with a mouse or trackpad changes the colour of the button instead of shrinking it**, everywhere: buttons, the sidebar, rows and tabs. Touch screens work as before.
-- The **Fleet health** bar has the same space at both ends. With no healthy server it was inset further on the left.
+- The **Fleet health** bar has the same space at both ends. With no healthy server it was inset further on the left. One server that is down among hundreds is now visible on it.
 - The tabs of Settings stay where you scrolled them on a narrow screen when you pick another one.
 
 ## 0.1.0-rc.1
