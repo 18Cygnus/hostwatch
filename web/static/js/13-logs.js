@@ -654,7 +654,7 @@ function snapPills(){
   document.querySelectorAll('.has-pill').forEach(g => {
     const k = pillKey(g), p = g.querySelector(':scope > .pill'); if (!k || !p) return;
     const gr = g.getBoundingClientRect(), r = p.getBoundingClientRect(), btns = [...g.querySelectorAll(':scope > button')];
-    m.set(k, {x: r.left - gr.left - g.clientLeft, y: r.top - gr.top - g.clientTop, w: r.width, h: r.height, i: btns.findIndex(b => b.matches(PILL_SEL)), c: btns.map(b => getComputedStyle(b).color)});
+    m.set(k, {x: r.left - gr.left - g.clientLeft + g.scrollLeft, sl: g.scrollLeft, y: r.top - gr.top - g.clientTop, w: r.width, h: r.height, i: btns.findIndex(b => b.matches(PILL_SEL)), c: btns.map(b => getComputedStyle(b).color)});
   });
   return m;
 }
@@ -684,6 +684,7 @@ function placePills(root, prev){
     const p = document.createElement('i'); p.className = 'pill'; p.setAttribute('aria-hidden', 'true'); g.prepend(p); g.classList.add('has-pill', 'pill-init'); void g.offsetWidth; g.classList.remove('pill-init');
     pillSize.set(g, boxOf(g)); pillRO.observe(g);
     const k = pillKey(g), was = prev && prev.get(k), btns = [...g.querySelectorAll(':scope > button')], now = btns.findIndex(b => b.matches(PILL_SEL));
+    if (was) g.scrollLeft = was.sl;
     if (was && !still && was.i >= 0 && now >= 0 && was.i !== now && k.split('|')[0] === pillAct) pillTrip = {...was, k, now};
     if (!still && pillTrip?.k === k && pillTrip.now === now && pillTrip.run?.playState !== 'finished') ridePill(g, pillTrip); else placePill(g);
   });

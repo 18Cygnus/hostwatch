@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import { release, until } from './harness.mjs';
-import { check, fakeHub, rule } from './fakehub.mjs';
+import { check, fakeHub, rule, withBackups } from './fakehub.mjs';
 import { incident, withIncidents } from './fakeincidents.mjs';
 
 const WIDTH = 100;
@@ -188,4 +188,32 @@ test('FR_UI_09 ARY134_3 every button, tab and segment has one edge of one streng
   const { window } = new JSDOM(`<style>${css}</style><button class="ghost primary btn">New rule</button><button class="pri-btn btn">Mark resolved</button><button class="nav-i btn" aria-current="page">Overview</button>`);
   t.after(() => window.close());
   for (const button of window.document.querySelectorAll('button')) assert.doesNotMatch(window.getComputedStyle(button).boxShadow, /(?<!0px )0px 1px( 0px)? inset|inset 0 1px/, `${button.textContent} has a lighter top edge`);
+});
+
+const shown = (name) => `.set-nav [data-arg=${name}]`;
+
+async function settings(t) {
+  const app = await open(t, withBackups(fakeHub()), '#/settings/account');
+  await until(() => app.$('.set-nav > .pill') && app.$('#ac-sessions'), 'the Account page');
+  return app;
+}
+
+for (const [name, at, landed] of [['hosts', 2, '.ho'], ['backups', 4, '.bk']]) {
+  test(`FR_UI_09 ARY135_1 the first press on the ${name} tab of Settings travels, although its data is not read yet`, async (t) => {
+    const app = await settings(t);
+    app.press(shown(name));
+    await until(() => app.$(landed), `the ${name} page with its data`);
+    travelling(app, '.set-nav', 0, at, 0);
+  });
+}
+
+test('FR_UI_09 ARY135_1 tabs that were scrolled sideways stay there when another one is chosen', async (t) => {
+  const app = await settings(t);
+  const scrolled = new WeakMap();
+  Object.defineProperty(app.window.Element.prototype, 'scrollLeft', { configurable: true, get() { return scrolled.get(this) ?? 0; }, set(value) { scrolled.set(this, value); } });
+  app.$('.set-nav').scrollLeft = 56;
+  const before = app.$('.set-nav');
+  app.press(shown('appearance'));
+  await until(() => app.$('.set-nav') !== before && app.$('.set-nav > .pill'), 'the Appearance page');
+  assert.equal(app.$('.set-nav').scrollLeft, 56);
 });

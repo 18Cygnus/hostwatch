@@ -39,6 +39,8 @@ Every template that builds markup is tagged `html` (`js/api/html.js`), which esc
 Reasons, in the order of the hunks below: the sidebar theme button keeps its size next to a long user name; a waiting or paused host is not styled like a dead one; long host names, roles and group names are cut or wrapped instead of widening the page; the chart has a readout per bucket; the first steps card, the Add host and Edit host dialogs, and the Top processes placeholder are new; the Restart confirmation is gone with the button (the agent takes no commands); a phone no longer shows the arrow key and Esc hint in the top bar. IDs: FR-UI-01, FR-UI-05, FR-UI-13, FR-SETUP-06, FR-METRIC-06.
 
 ```diff css/app.css
+-:root{--panel-2:color-mix(in srgb,var(--panel) 55%,var(--bg));--hover:color-mix(in srgb,var(--text) 4%,transparent);--raise:color-mix(in srgb,var(--text) 7%,transparent);--line:color-mix(in srgb,var(--text) 8%,transparent);--line-2:color-mix(in srgb,var(--text) 14%,transparent);--accent-soft:color-mix(in srgb,var(--accent) 12%,transparent);--warn-soft:color-mix(in srgb,var(--warn) 12%,transparent);--warn-edge:color-mix(in srgb,var(--warn) 26%,transparent);--crit-soft:color-mix(in srgb,var(--crit) 12%,transparent);--crit-edge:color-mix(in srgb,var(--crit) 30%,transparent);--hatch:color-mix(in srgb,var(--crit) 8%,transparent);--pill-bg:color-mix(in srgb,var(--crit) 8%,var(--bg));--c-cpu:var(--accent);--c-mem:var(--faint)}
++:root{--panel-2:color-mix(in srgb,var(--panel) 55%,var(--bg));--hover:color-mix(in srgb,var(--text) 4%,transparent);--raise:color-mix(in srgb,var(--text) 7%,transparent);--line:color-mix(in srgb,var(--text) 8%,transparent);--line-2:color-mix(in srgb,var(--text) 14%,transparent);--accent-soft:color-mix(in srgb,var(--accent) 12%,transparent);--press:color-mix(in srgb,var(--text) 9%,transparent);--warn-soft:color-mix(in srgb,var(--warn) 12%,transparent);--warn-edge:color-mix(in srgb,var(--warn) 26%,transparent);--crit-soft:color-mix(in srgb,var(--crit) 12%,transparent);--crit-edge:color-mix(in srgb,var(--crit) 30%,transparent);--hatch:color-mix(in srgb,var(--crit) 8%,transparent);--pill-bg:color-mix(in srgb,var(--crit) 8%,var(--bg));--c-cpu:var(--accent);--c-mem:var(--faint)}
 +:root[data-scheme=hostwatch][data-theme=light]{--accent-soft:color-mix(in srgb,var(--accent) 8%,transparent);--raise:color-mix(in srgb,var(--text) 6%,transparent)}
 +:root[data-scheme=hostwatch][data-theme=dark]{--accent-soft:color-mix(in srgb,var(--accent) 10%,transparent)}
 ```
@@ -49,6 +51,18 @@ Reasons, in the order of the hunks below: the sidebar theme button keeps its siz
 +  :is(.back,.a-sw,.chip,.seg>button,.tabs>button,.lg button,.hostlink,.ghost,.live-btn,.chart-act,.crumb>button,.asupp .btn,.tw-x,.as-q,.side-tog,.theme-btn,.lf-chip button,.lf-clear,.nav-i,.mark-btn,.lq-x,.u-close,.sort-at,.t-act,.t-x,.ach.ed,button.as-i,.mutes .btn,.rail-host,.sb-btn)::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
 ```
 ARY-36, U8b: Settings has sections at `#/settings/<section>`, with a row of pill tabs over them: Account, Hub, Backups and Appearance, in that order, and only those that exist for the person signed in. Backups keeps its route and its content. Appearance and navigation say they are saved in the browser. The Hub page (`js/36-settings.js`) has no counterpart in the prototype: its rows are those of the Settings page, its fields those of the dialogs, and it saves as Backups does. Four fields are in sight (public URL, time zone, report interval, private addresses); the rest is folded under Advanced, which says when something there differs from the default and opens for an error, a field another admin changed, something unsaved, or the banner about the host limit. Each field keeps room for one line under it, so an error or a warning moves nothing. A change that can lock someone out, stop a target or delete data is listed in a dialog before it is saved. What is typed here and on Backups is kept across pages until it is saved or the session ends, and the header says it is not saved yet. The waits between alert messages are set beside quiet hours on Alert rules. IDs: FR-HUB-06, FR-HUB-13, FR-UI-06, FR-CHECK-12, FR-METRIC-04, FR-ALERT-08.
+
+```diff css/app.css
+-.btn:active{transform:scale(0.97)}
++@media (hover:none) and (pointer:coarse){.btn:active{transform:scale(0.97)}}
++@media not all and (hover:none) and (pointer:coarse){
++  :is(button:not(.a-nm),summary,a.ghost,a.a-link,a.hostlink,.lrow,.arow:not(:has(.a-sw:active))):active:not(:disabled,[aria-disabled=true]),.grid tr.row:active>td{--faint:var(--muted);background-image:linear-gradient(var(--press),var(--press))!important}
++  .ghost.primary,.pri-btn{--press:color-mix(in srgb,var(--bg) 22%,transparent)}
++  .nav-i[aria-current=page],.rail-host[aria-current=page],.a-sw[aria-checked=true]{--press:color-mix(in srgb,#000 20%,transparent)}
++  .mark-btn:active .mark{filter:brightness(.8)}
++}
+```
+ARY-135: with a mouse or trackpad a press changes the colour of what is pressed and nothing changes size or moves; a touch screen keeps the press of before, so the old rules that shrink, fade or fill on press are held to it. One rule covers buttons, summaries, links drawn as buttons and list rows; filled controls name the colour that shows on their fill. IDs: FR-UI-09.
 
 ```diff css/app.css
 -:root{--sb-h:24px}
@@ -66,7 +80,7 @@ ARY-36, U8b: Settings has sections at `#/settings/<section>`, with a row of pill
 +.set-lbl .warn-ink{color:var(--warn-ink)}.set-lbl span .mono{display:inline}.hub-msg{grid-column:1/-1;justify-self:stretch;display:grid;min-height:18px;min-width:0;overflow-wrap:anywhere}.hub-msg>p{grid-area:1/1;align-self:start;font-size:12px;line-height:18px}.hub-sizer{visibility:hidden}.hub-list{overflow-wrap:anywhere}.hub-form h3{margin-top:18px;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}.hub-adv>summary{cursor:pointer;line-height:1.45}.hub-adv>summary b{font-size:14px;font-weight:500}.hub-adv>summary span{display:block;margin-top:3px;color:var(--muted)}.hub-adv>summary .hub-changed{display:inline;margin-left:10px;color:var(--body)}
 +.hub-pace{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.hub-pace .m-num{width:96px}.hub-pace .m-num .m-inp{padding-right:30px}
 +.hub-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-self:stretch;max-width:520px;font-variant-numeric:tabular-nums}.hub-facts>div{display:flex;flex-direction:column;justify-content:space-between;gap:4px}.hub-facts dt{font-size:12px;line-height:1.4;color:var(--muted)}.hub-facts dd{font-size:18px;font-weight:600;letter-spacing:-.02em}
-+:is(.hubset,.pp) .ghost{justify-content:center}.hubset .u-run[aria-busy=true],.pp .u-run[aria-busy=true]{color:var(--bg);opacity:.7}:is(.hubset,.pp) .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}.pp-row>div,.m-head>div{min-width:0;overflow-wrap:anywhere}@media (max-width:640px){.a-mrow.pp-row{grid-template-columns:minmax(0,1fr) auto}.pp-row>div:last-child{grid-area:1/2/span 2;align-self:center}}.pp-more{margin:8px 0}#us-life{margin-top:12px}.pp-past>summary{cursor:pointer;padding:12px 0;color:var(--muted);border-top:1px solid var(--line)}.pp-form{display:flex;flex-direction:column;gap:14px}.hub-list{padding-left:18px;line-height:1.6}.m-body>p:not([class]){line-height:1.5}.m-body .m-code{flex:none}
++:is(.hubset,.pp) .ghost{justify-content:center}.hubset .u-run[aria-busy=true],.pp .u-run[aria-busy=true]{color:var(--bg);opacity:.7}@media (hover:none) and (pointer:coarse){:is(.hubset,.pp) .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}}.pp-row>div,.m-head>div{min-width:0;overflow-wrap:anywhere}@media (max-width:640px){.a-mrow.pp-row{grid-template-columns:minmax(0,1fr) auto}.pp-row>div:last-child{grid-area:1/2/span 2;align-self:center}}.pp-more{margin:8px 0}#us-life{margin-top:12px}.pp-past>summary{cursor:pointer;padding:12px 0;color:var(--muted);border-top:1px solid var(--line)}.pp-form{display:flex;flex-direction:column;gap:14px}.hub-list{padding-left:18px;line-height:1.6}.m-body>p:not([class]){line-height:1.5}.m-body .m-code{flex:none}
 +@media (max-width:640px){.hub-row{grid-template-columns:minmax(0,1fr) 148px;column-gap:12px}.hub-row.col{grid-template-columns:minmax(0,1fr)}.hub-row .m-num .m-inp{padding-right:66px}.hub-pace .m-num .m-inp{padding-right:30px}}
 ```
 
@@ -80,7 +94,7 @@ ARY-36, U8a: the Backups screen (`js/31-backups.js`) is at `#/settings/backups`,
 +.bk-state{display:flex;gap:10px;margin-top:18px;line-height:1.5;overflow-wrap:anywhere}
 +.bk-state>.si{width:16px;height:16px;margin-top:3px}.bk-state summary{list-style-position:outside}@media (pointer:coarse){.bk-state summary{position:relative;padding:12.25px 0;margin:-12.25px 0}}.bk-state>div{min-width:0}.bk-state b{font-size:15px;font-weight:500}
 +.bk-note{line-height:1.5;margin:2px 0 10px}
-+.bk .set-head .ghost{display:inline-grid;justify-items:center}.bk .ghost{justify-content:center}.bk .u-run[aria-busy=true]{color:var(--bg);opacity:.7}.bk-row .a-r1 .si.warn{color:var(--warn)}.bk .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}
++.bk .set-head .ghost{display:inline-grid;justify-items:center}.bk .ghost{justify-content:center}.bk .u-run[aria-busy=true]{color:var(--bg);opacity:.7}.bk-row .a-r1 .si.warn{color:var(--warn)}@media (hover:none) and (pointer:coarse){.bk .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}}
 +.bk-row>div:last-child{flex-direction:row;justify-content:flex-end;gap:8px}
 +.bk-form{display:flex;flex-direction:column;gap:14px;max-width:520px;margin-top:8px}.bk-form>button{align-self:flex-start}
 +@media (max-width:640px){.bk-row{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}.bk-row>:nth-child(2){grid-area:2/1}.bk-row>:last-child{grid-area:1/2/3/3}}
@@ -193,7 +207,7 @@ The disks of a server (FR-METRIC-08, FR-UI-01): a server with more than one disk
 +.dk-box::after{content:"";position:absolute;inset:0;border-radius:7px;box-shadow:inset 0 0 0 1px var(--line);pointer-events:none}
 +.dk-box[aria-checked=true]::after{box-shadow:inset 0 0 0 1px var(--muted)}.dk-box[aria-checked=true]>b{color:var(--text)}
 +.dk-more{flex:none;min-width:44px;font-weight:500;color:var(--body);text-align:center;box-shadow:inset 0 0 0 1px var(--line)}
-+.dk-box.btn:active,.dk-more.btn:active{transform:none}.dk-box:active{background:var(--raise)}.dk-box:focus-visible,.dk-more:focus-visible{outline-offset:-2px}
++.dk-box.btn:active,.dk-more.btn:active{transform:none}@media (hover:none) and (pointer:coarse){.dk-box:active{background:var(--raise)}}.dk-box:focus-visible,.dk-more:focus-visible{outline-offset:-2px}
 +@media (hover:hover) and (pointer:fine){.dk-box:not([aria-checked=true]):hover::after{box-shadow:inset 0 0 0 1px var(--line-2)}.dk-more:hover{background:var(--hover)}}
 +@media (pointer:coarse){.dk{--dk-h:44px}@container detail (max-width:560px){.dk{--dk-lines:2}}}
 +@container detail (max-width:560px){.card .dk-hint{height:54px}}
@@ -369,6 +383,10 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.msheet-btn svg{width:18px;height:18px;flex:none}.msheet-btn .mono{flex:none}
 ```
 ```diff css/app.css
+-.msheet>.msheet-btn.btn:active{transform:none;background:var(--raise)}
++@media (hover:none) and (pointer:coarse){.msheet>.msheet-btn.btn:active{transform:none;background:var(--raise)}}
+```
+```diff css/app.css
 +  .top:has(.atabs){flex-wrap:wrap;padding-top:calc(env(safe-area-inset-top,0px) + 7px)}.top:has(.atabs) .crumb{flex:1 1 0}.top:has(.atabs) .top-acts{display:contents}
 +  .top-acts .seg.atabs{display:flex;order:1;flex:1 0 100%;margin-bottom:8px}.top-acts .seg.atabs .btn{flex:1;justify-content:center;text-align:center}
 ```
@@ -400,7 +418,7 @@ ARY-91, S2: the grey hint of the password field is not shown while that field sh
 +.gate-show{position:absolute;right:0;top:0;font-size:12px;line-height:16px;color:var(--muted)}
 +.gate .gate-wide{justify-content:center;width:100%;min-height:34px}
 +@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}.m-body summary{padding:14px 0}.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}.strip .stat,.sk-cell{padding:10px 12px}.strip .stat .v{font-size:20px;height:20px;line-height:1}.sk-cell{height:64px}}
-+.gate .ghost:not(:disabled):active{opacity:.85}
++@media (hover:none) and (pointer:coarse){.gate .ghost:not(:disabled):active{opacity:.85}}
 +.gate .m-chk{align-items:flex-start;line-height:1.45}
 +.gate .m-chk input{flex:none;accent-color:var(--text)}
 +.gate-steps{display:flex;gap:4px;margin-bottom:6px}
