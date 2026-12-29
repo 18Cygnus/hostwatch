@@ -26,18 +26,18 @@ func released(t *testing.T) string {
 
 func TestNFR_12_R0_01_DocsAndComposeNameTheNewestRelease(t *testing.T) {
 	want := released(t)
-	versions := regexp.MustCompile(`\d+\.\d+\.\d+-(alpha|rc)\.\d+\b`)
+	versions := regexp.MustCompile("(?:VERSION=|/v|hostwatch:|current version is `)(\\d+\\.\\d+\\.\\d+(?:-(?:alpha|rc)\\.\\d+)?)|(\\d+\\.\\d+\\.\\d+-(?:alpha|rc)\\.\\d+)\\b")
 	for _, file := range []string{"docker/compose.hub.yaml", "../README.md"} {
 		data, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
-		found := versions.FindAllString(string(data), -1)
+		found := versions.FindAllStringSubmatch(string(data), -1)
 		if len(found) == 0 {
 			t.Errorf("%s names no version", file)
 		}
-		for _, got := range found {
-			if got != want {
+		for _, m := range found {
+			if got := m[1] + m[2]; got != want {
 				t.Errorf("%s names %s, CHANGELOG.md starts with %s", file, got, want)
 			}
 		}
