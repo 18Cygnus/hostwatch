@@ -94,6 +94,10 @@ test('FR_SETUP_03 U7_1 U7_2 U7_3 U7_8 an empty hub on a home network over HTTP, 
   await page.keyboard.type(code);
   await page.keyboard.press('Enter');
   await expect(heading(page, 'Store your recovery key')).toBeFocused();
+  for (const i of [0, 1]) {
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#gate').getByRole('button', { name: 'Copy' }).nth(i)).toBeFocused();
+  }
   await page.keyboard.press('Tab');
   await page.keyboard.press('Space');
   await page.keyboard.press('Tab');
@@ -110,7 +114,8 @@ test('FR_SETUP_03 U7_1 U7_2 U7_3 U7_8 an empty hub on a home network over HTTP, 
   await expect(page.getByLabel('Public URL of this hub')).toHaveValue(origin);
   await expect(page.locator('.gate-http')).toBeHidden();
   await page.keyboard.press('Tab');
-  await expect(page.getByLabel('Timezone')).toHaveValue('Asia/Jakarta');
+  await expect(page.getByLabel('Timezone')).toHaveText('Asia/Jakarta');
+  await expect(page.getByLabel('Timezone')).toBeFocused();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await overview(page);
