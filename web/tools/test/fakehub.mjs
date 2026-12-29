@@ -63,7 +63,7 @@ export const check = (id, more = {}) => ({
   uptime: { pct_24h: 100, pct_7d: 99.5, pct_90d: 98.25 }, tls_days_left: null, created_at: at(-86400000), ...more,
 });
 
-export const RECOVERY_KEY = 'hwrk-TEST-TEST-TEST-TEST-TEST-TEST-TEST';
+export const RECOVERY_KEY = Array(13).fill('TEST').join('-');
 
 export const run = (id, more = {}) => ({
   id: `bkp_${id}`, trigger: 'scheduled', status: 'ok', started_at: at(-2 * 3600000), finished_at: at(-2 * 3600000 + 4000), size_bytes: 421_888,

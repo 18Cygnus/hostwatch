@@ -226,13 +226,13 @@ function addressNotice(next){
     ${to === here ? '' : html`<p class="m-warn">This page is at ${url(here)}, so it ${loopbackPage() ? 'may stop' : 'stops'} saving as soon as you confirm. The hub does not test the new address: open ${url(to)} in another tab first and see that this hub answers.</p>`}
     ${to.startsWith('http:') ? html`<p class="m-warn">Over plain http, passwords and agent tokens travel unencrypted.</p>` : ''}
     <p class="m-note">If the new address turns out wrong, run this on the hub machine. This page then works again.</p>
-    ${copyBox(html`<pre class="m-code">sudo systemctl stop hostwatch-hub
+    ${commandBox(`sudo systemctl stop hostwatch-hub
 sudo -u hostwatch hw public-url set ${here}
-sudo systemctl start hostwatch-hub</pre>`)}
+sudo systemctl start hostwatch-hub`)}
     <p class="m-note">With Docker, in the folder of compose.yaml:</p>
-    ${copyBox(html`<pre class="m-code">docker compose stop hub
+    ${commandBox(`docker compose stop hub
 docker compose run --rm --no-deps hub public-url set ${here}
-docker compose start hub</pre>`)}
+docker compose start hub`)}
     ${loopbackPage() ? html`<p class="m-note">These commands put this local address into invite links and Add host commands too. Once you are back in, set the public URL to the address your servers can reach.</p>` : ''}
     <p class="m-note">${recoveryLink('Other ways back')}</p>`;
 }

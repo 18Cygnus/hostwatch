@@ -87,7 +87,7 @@ function openAddHost(){
       ${install.hub_url.startsWith('http://') ? html`<div class="m-warn ah-warn">${ICON.warn}<span>This hub uses plain HTTP. Anyone on the network path can replace the install script, which runs as root on your server.</span></div>` : ''}
       ${addressRisks(install.hub_url).loopback ? html`<div class="m-warn ah-warn">${ICON.warn}<span>${LOOPBACK_WARNING} The hub’s public URL is <code>${install.hub_url}</code>. To change it, open <a href="#/settings/hub">Settings, Hub</a>.</span></div>` : ''}
       <div class="m-sec ah-live"><label>Install method</label><div class="seg" id="ah-seg" role="group" aria-label="Install method">${Object.entries(INSTALL).map(([key, [name]]) => html`<button class="btn" data-m="${key}" aria-pressed="${mode === key}">${name}</button>`)}</div></div>
-      <div class="m-sec ah-live"><label>Command</label>${copyBox(html`<pre class="m-code" id="ah-code" tabindex="0">${install[mode]}</pre>`)}</div>
+      <div class="m-sec ah-live"><label>Command</label>${copyBox(html`<pre class="m-code" id="ah-code" tabindex="0">${unbroken(install[mode])}</pre>`)}</div>
       <p class="m-note ah-live" id="ah-help">${INSTALL[mode][1]}</p>
       <p class="m-note ah-live" id="ah-secret">This command holds a secret token and is shown only once. It works until <span class="mono">${hubClock(made.token.expires_at)}</span>, on more than one server. Closing this window does not cancel it.</p>
       <div id="ah-wait"><div role="status"></div><span class="mono" id="ah-elapsed" aria-hidden="true"></span></div>
@@ -97,12 +97,12 @@ function openAddHost(){
       const b = e.target.closest('button'); if (!b || b.dataset.m === mode) return;
       mode = b.dataset.m; seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
       placePill(seg, pillStill() ? 'snap' : 'live'); setHTML($('#ah-help'), INSTALL[mode][1]); mark();
-      morphHeight(code, () => { code.textContent = install[mode]; }, {instant: pillStill(), anchor: ui.scrim.querySelector('.modal')});
+      morphHeight(code, () => { setHTML(code, unbroken(install[mode])); }, {instant: pillStill(), anchor: ui.scrim.querySelector('.modal')});
     };
     const used = () => { made.copied = mode; mark(); };
     code.oncopy = used;
     code.addEventListener('hwcopied', used);
-    $('#ah-copy').onclick = e => { const b = e.currentTarget; copyText(install[mode], code.querySelector('.hw-in') ?? code).then(copied => { if (copied) used(); saidIn(b, copied ? 'Copied' : /Mac|iP/.test(navigator.platform) ? 'Press ⌘C' : 'Press Ctrl+C'); }); };
+    $('#ah-copy').onclick = e => { const b = e.currentTarget; copyText(install[mode], code.querySelector('.hw-in') ?? code).then(copied => { if (copied) used(); saidIn(b, copySaid(copied)); }); };
     $('#ah-change').onclick = () => options();
     $('#ah-done').onclick = closeModal;
     wait();
@@ -216,7 +216,7 @@ async function openHostEdit(id){
   function confirmDelete(){
     const typed = [...ui.body.childNodes], back = () => { ui.body.replaceChildren(...typed); syncReadOnly(ui.scrim); $('#he-name').focus({preventScroll: true}); };
     ui.paint(html`<div class="m-err" role="alert"><b>Delete ${host.name}?</b> Its metrics and events are removed for good, and its agent can no longer report. The agent stays installed on the server; to remove it, run there:</div>
-      ${copyBox(html`<pre class="m-code">curl -fsSL '${String(STORE.state.settings?.public_url).replaceAll("'", `'\\''`)}/install.sh' | sudo sh -s -- --uninstall --purge</pre>`)}
+      ${commandBox(`curl -fsSL '${String(STORE.state.settings?.public_url).replaceAll("'", `'\\''`)}/install.sh' | sudo sh -s -- --uninstall --purge`)}
       <p class="m-note">With Docker Compose, run this in the folder of its compose.yaml instead:</p>${commandBox('docker compose down -v')}
       <div class="m-foot"><span class="sp"></span><button class="ghost btn" id="he-keep">Keep host</button><button class="ghost danger btn" id="he-delete-yes">Delete host</button></div>`, '#he-keep');
     $('#he-keep').onclick = back;

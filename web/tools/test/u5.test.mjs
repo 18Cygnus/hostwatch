@@ -372,6 +372,10 @@ test('FR_CHECK_05 U5_6 a problem of the hub is not shown as a dead target', asyn
   assert.match(nas, /net\.ipv4\.ping_group_range = 0 2147483647.*sudo tee \/etc\/sysctl\.d\/60-hostwatch-ping\.conf.*sudo sysctl --system/);
   assert.match(nas, /Docker Compose.*sysctls:.*net\.ipv4\.ping_group_range: "0 2147483647".*docker compose up -d/);
   assert.doesNotMatch(a.text('.u-kick'), /Down/);
+  const copy = a.$('.udet .cp-btn');
+  copy.click();
+  a.app.run('render()');
+  assert.ok(copy.isConnected, 'new data waits until Copied has been read');
   const web = await see('web');
   assert.match(a.row('web'), /hub offline/);
   assert.match(web, /Not checked.*has no internet.*not counted as down/);

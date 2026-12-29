@@ -59,12 +59,12 @@ function placeSelectMenu(){
   selMenuEl.style.left = Math.max(8, Math.min(r.left, innerWidth - Math.max(r.width, 180) - 8)) + 'px';
   selMenuEl.style.width = Math.max(r.width, 180) + 'px';
   selMenuEl.style.maxHeight = '';
-  const full = selMenuEl.offsetHeight, below = innerHeight - r.bottom - 14, above = r.top - 14;
+  const full = selMenuEl.offsetHeight, top = Math.min(r.top, innerHeight), bottom = Math.max(r.bottom, 0), below = innerHeight - bottom - 14, above = top - 14;
   const flipUp = full > below && above > below, room = flipUp ? above : below, over = full > room && room < 220;
   selMenuEl.dataset.flip = flipUp ? 'up' : 'down';
   selMenuEl.style.maxHeight = Math.min(full, over ? innerHeight - 16 : room) + 'px';
-  selMenuEl.style.top = over ? '8px' : flipUp ? 'auto' : r.bottom + 6 + 'px';
-  selMenuEl.style.bottom = flipUp && !over ? innerHeight - r.top + 6 + 'px' : 'auto';
+  selMenuEl.style.top = over ? '8px' : flipUp ? 'auto' : bottom + 6 + 'px';
+  selMenuEl.style.bottom = flipUp && !over ? innerHeight - top + 6 + 'px' : 'auto';
 }
 const selectItems = () => [...selMenuEl.querySelectorAll('.msel-opt:not([hidden])')];
 function filterSelect(query){

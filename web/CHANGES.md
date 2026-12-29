@@ -344,9 +344,9 @@ ARY-96: on a phone, the reason a dialog's buttons are held takes its own line ab
 +code:not([class]){font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:.92em;color:var(--text);padding:.08em .32em;border-radius:5px;background:var(--raise);overflow-wrap:anywhere;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 +:is(.m-warn,.m-err,.sys,.warn-ink) code:not([class]){color:inherit;background:color-mix(in srgb,var(--panel) 65%,transparent)}
 +.cp{position:relative;min-width:0}
-+.cp>:first-child{display:block}
-+.cp>:first-child::before,.cp .hw-ghost::before{content:"";float:right;width:24px;height:22px}
-+.cp-btn{position:absolute;top:6px;right:6px;display:flex;align-items:center;justify-content:center;min-width:28px;height:28px;padding:0 7px;border-radius:7px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line-2);color:var(--body);font-size:11.5px;transition:opacity 120ms ease}
++.cp>:first-child{display:block;padding-right:40px}
++.m-code .w{display:inline-block;max-width:100%}
++.cp-btn{position:absolute;top:6px;right:6px;display:flex;align-items:center;justify-content:center;min-width:28px;height:28px;padding:0 7px;border-radius:6px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line-2);color:var(--body);font-size:11.5px;transition:opacity 120ms ease}
 +.cp-btn svg{width:14px;height:14px;flex:none}
 +.cp-btn svg+svg,.cp-btn:has(span:not(:empty)) svg:first-child{display:none}
 +.cp-btn:has(span:not(:empty)) svg+svg{display:block}
@@ -355,7 +355,7 @@ ARY-96: on a phone, the reason a dialog's buttons are held takes its own line ab
 +.cp-btn.failed:has(span:not(:empty)) svg{display:none}
 +.cp-btn:focus-visible{transition:none}
 +@media (hover:hover) and (pointer:fine){.cp-btn{opacity:0}.cp-btn:hover{color:var(--text)}.cp:hover>.cp-btn,.cp:focus-within>.cp-btn,.cp-btn:has(span:not(:empty)){opacity:1}}
-+@media (pointer:coarse){.cp-btn{top:2px;right:2px;min-width:36px;height:36px}.cp-btn::after{content:"";position:absolute;inset:-4px}.cp>:first-child{min-height:40px}.cp>:first-child::before,.cp .hw-ghost::before{width:32px;height:28px}}
++@media (pointer:coarse){.cp-btn::after{content:"";position:absolute;inset:-8px}}
 +:is(.m-info,.m-err,.ah-causes li)>.cp{margin:6px 0}
 ```
 ```diff css/app.css
@@ -424,7 +424,7 @@ ARY-91, S2: the grey hint of the password field is not shown while that field sh
 +.gate h1{font-size:20px;font-weight:600;letter-spacing:-.03em;line-height:1.25;outline:0}
 +:where(.gate) p{color:var(--muted);font-size:12.5px;line-height:1.5}
 +:where(.gate) code{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:11.5px;color:var(--body);overflow-wrap:anywhere}
-+.gate .gate-key{font-size:14px;line-height:1.75;letter-spacing:.04em}
++.gate .gate-key{text-wrap:balance;font-size:14px;line-height:1.75;letter-spacing:.04em}
 +.gate-row{display:flex;gap:8px;flex-wrap:wrap}
 +.gate .m-sec{position:relative}#g-password[aria-invalid=true]~p:not(.m-ferr){display:none}
 +.gate-show{position:absolute;right:0;top:0;font-size:12px;line-height:16px;color:var(--muted)}
@@ -631,7 +631,7 @@ From 641 px the six figures of the Overview are one row, 86 px high like their l
 
 ## Commands, values to copy and searchable lists (ARY-133)
 
-Code inside a sentence has a thin ground, a command to run stands on its own line, and every box with a value to copy has its own copy button: it shows on hover and on keyboard focus, and always on a touch screen. The dropdown of the rule editor can be searched and replaces the two timezone selects of the browser. A hidden first-steps list leaves an icon in the status bar, and a row in the More sheet on a phone (`css/app.css`, hunks above). IDs: FR-SETUP-03, FR-SETUP-06, FR-UI-08.
+Code inside a sentence has a thin ground, a command to run stands on its own line, and every box with a value to copy has its own copy button: it shows on hover and on keyboard focus, and always on a touch screen. It stands 6 px from the edges, so in the middle of a box of one line and in the top right corner of a taller one. A command breaks between its words. The dropdown of the rule editor can be searched and replaces the two timezone selects of the browser. A hidden first-steps list leaves an icon in the status bar, and a row in the More sheet on a phone (`css/app.css`, hunks above). IDs: FR-SETUP-03, FR-SETUP-06, FR-UI-08.
 
 ## New files
 

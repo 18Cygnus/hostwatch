@@ -7,7 +7,7 @@ import { read } from '../bundle.mjs';
 const $ = (app, selector) => app.document.querySelector(selector);
 const $$ = (app, selector) => [...app.document.querySelectorAll(selector)];
 const css = read('static/css/app.css');
-const KEY = 'hwrk-TEST-TEST-TEST-TEST-TEST-TEST-TEST';
+const KEY = Array(13).fill('TEST').join('-');
 const json = (body) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
 
 async function setupPage(t) {
@@ -80,7 +80,7 @@ test('FR_SETUP_03 ARY133_2 each box with a value to copy has its own button, whi
   await app.settle();
   assert.equal(copied[1], key.textContent);
   assert.ok($(app, '[data-step="2"] [data-copy]'), 'Copy key stays');
-  for (const box of $$(app, '.m-code, .yaml-pre')) assert.ok(box.parentElement.matches('.cp'), box.textContent);
+  for (const box of $$(app, '.m-code')) assert.ok(box.parentElement.matches('.cp'), box.textContent);
 });
 
 test('FR_SETUP_03 ARY133_2 without a clipboard the text is selected and the keys to press are named', async (t) => {
@@ -102,10 +102,22 @@ test('FR_SETUP_03 ARY133_2 without a clipboard the text is selected and the keys
   assert.equal(button.classList.contains('failed'), false);
 });
 
+test('ARY133_2 a command breaks between its words only, and is copied without the pieces', async (t) => {
+  const { app } = await setupPage(t);
+  const copied = clipboard(app);
+  const box = $(app, '[data-step="1"] .m-code');
+  assert.deepEqual([...box.children].map((w) => w.textContent), ['sudo', 'journalctl', '-u', 'hostwatch-hub', '--no-pager']);
+  assert.match(css, /\.m-code \.w\{display:inline-block;max-width:100%\}/);
+  box.nextElementSibling.click();
+  assert.deepEqual(copied, ['sudo journalctl -u hostwatch-hub --no-pager']);
+});
+
 test('ARY133_2 the button shows on hover and on keyboard focus, and always where nothing can hover', () => {
   assert.match(css, /@media \(hover:hover\) and \(pointer:fine\)\{\.cp-btn\{opacity:0/);
   assert.match(css, /\.cp:hover>\.cp-btn,\.cp:focus-within>\.cp-btn/);
-  assert.match(css, /\.cp>:first-child::before,\.cp \.hw-ghost::before\{content:"";float:right;/);
+  assert.match(css, /\.cp>:first-child\{[^}]*padding-right:40px/);
+  assert.match(css, /\.cp-btn\{position:absolute;top:6px;right:6px;[^}]*min-width:28px;height:28px/);
+  assert.match(css, /@media \(pointer:coarse\)\{\.cp-btn::after\{content:"";position:absolute;inset:-8px\}\}/);
   assert.doesNotMatch(css, /\.cp-btn:active[^{]*\{[^}]*transform/);
 });
 

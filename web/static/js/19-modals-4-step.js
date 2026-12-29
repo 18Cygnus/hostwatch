@@ -244,7 +244,7 @@ function openRuleEditor(existing, preset, draft = false){
       <p class="m-ferr" id="re-nerr" hidden>Give the rule a name: it is the title of the alert.</p>
       <textarea class="m-ta" id="re-todo" placeholder="What should I do when this fires? Put commands in \`backticks\`." aria-label="Runbook">${f.todo}</textarea>
     </div>
-    <div class="yaml-box" id="re-yaml-box" hidden><div class="yaml-top"><span>Read-only YAML</span><button type="button" class="sb-btn btn" id="re-yaml-cp">Copy</button></div>${copyBox(html`<pre class="yaml-pre" id="re-yaml"></pre>`)}</div>
+    <div class="yaml-box" id="re-yaml-box" hidden><div class="yaml-top"><span>Read-only YAML</span><button type="button" class="sb-btn btn" id="re-yaml-cp">Copy</button></div><pre class="yaml-pre" id="re-yaml"></pre></div>
     <div class="m-foot"><button class="ghost btn" id="re-yaml-btn">View as YAML</button><span class="sp"></span><button class="ghost btn" id="re-cancel">Cancel</button><button class="ghost primary btn" id="re-save">${isEdit ? 'Save rule' : 'Create rule'}</button></div>
   `, {drawer: true, label: isEdit ? 'Edit alert rule' : draft ? 'Duplicate alert rule' : 'New alert rule'});
   const s = document.getElementById('modal-scrim'), $ = sel => s.querySelector(sel);

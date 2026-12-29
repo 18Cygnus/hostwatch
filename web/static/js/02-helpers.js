@@ -36,14 +36,17 @@ function copyText(text, shown){
   return navigator.clipboard ? navigator.clipboard.writeText(text).then(() => true, select) : Promise.resolve(select());
 }
 const copyBox = box => html`<div class="cp">${box}<button type="button" class="cp-btn" aria-label="Copy">${I.copy}${I.check}<span role="status"></span></button></div>`;
-const commandBox = command => copyBox(html`<code class="m-code">${command}</code>`);
+const unbroken = command => command.split(/(\s+)/).map((word, i) => i % 2 ? word : html`<span class="w">${word}</span>`);
+const commandBox = command => copyBox(html`<code class="m-code">${unbroken(command)}</code>`);
+const copySaid = copied => copied ? 'Copied' : /Mac|iP/.test(navigator.platform) ? 'Press ⌘C' : 'Press Ctrl+C';
 document.addEventListener('click', e => {
   const button = e.target.closest?.('.cp-btn'); if (!button) return;
   const box = button.previousElementSibling, source = box.querySelector('.hw-in') ?? box;
+  hold(1600);
   copyText(source.textContent, source).then(copied => {
     if (copied) box.dispatchEvent(new CustomEvent('hwcopied'));
     button.classList.toggle('failed', !copied);
-    saidIn(button.lastElementChild, copied ? 'Copied' : /Mac|iP/.test(navigator.platform) ? 'Press ⌘C' : 'Press Ctrl+C');
+    saidIn(button.lastElementChild, copySaid(copied));
   });
 });
 const svg = (p, sw = 2, small = false) => html`<svg ${small ? html`width="10" height="10" ` : ''}viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
