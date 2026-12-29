@@ -36,6 +36,7 @@ async function hubQuiet(){
   } catch (error) { showError(error); }
   delete AL.quietWant;
   AL.quiet = !!quietSettings().quiet_enabled;
+  patchQuietSwitch();
   render();
 }
 const TIMING = [['group_wait_seconds', 'Gather new alerts for', 30, 'A new alert waits this long, so alerts that start with it arrive in one message.'], ['group_interval_seconds', 'Wait between messages', 300, 'After a message, more alerts of the same server wait this long for the next one.']];
