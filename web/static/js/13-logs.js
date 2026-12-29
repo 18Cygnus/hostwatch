@@ -654,7 +654,7 @@ function snapPills(){
   document.querySelectorAll('.has-pill').forEach(g => {
     const k = pillKey(g), p = g.querySelector(':scope > .pill'); if (!k || !p) return;
     const gr = g.getBoundingClientRect(), r = p.getBoundingClientRect(), btns = [...g.querySelectorAll(':scope > button')];
-    m.set(k, {x: r.left - gr.left - g.clientLeft, y: r.top - gr.top - g.clientTop, w: r.width, h: r.height, i: btns.findIndex(b => b.matches(PILL_SEL)), c: btns.map(b => getComputedStyle(b).color)});
+    m.set(k, {x: r.left - gr.left - g.clientLeft + g.scrollLeft, y: r.top - gr.top - g.clientTop, w: r.width, h: r.height, i: btns.findIndex(b => b.matches(PILL_SEL)), c: btns.map(b => getComputedStyle(b).color)});
   });
   return m;
 }
@@ -663,6 +663,7 @@ function placePill(g, how = 'snap'){
   const p = g.querySelector(':scope > .pill'), b = g.querySelector(PILL_ON); if (!p) return;
   if (!b || !b.offsetWidth){ p.style.opacity = '0'; return; }
   p.style.opacity = '';
+  if (g.scrollWidth > g.clientWidth) g.scrollLeft = Math.min(b.offsetLeft - 3, Math.max(g.scrollLeft, b.offsetLeft + b.offsetWidth + 3 - g.clientWidth));
   if (how === 'snap'){ p.classList.add('snap'); void p.offsetWidth; }
   setPill(p, b.offsetLeft, b.offsetTop, b.offsetWidth, b.offsetHeight);
   if (how === 'snap'){ void p.offsetWidth; p.classList.remove('snap'); }
