@@ -175,14 +175,16 @@ function archiveHTML(r){
     <div>${archiveNoteHTML(r)}</div>
     <div>${r.status === 'ok' && r.downloadable ? html`<button class="ghost btn a-test" data-act="bkverify" data-arg="${r.id}" aria-label="Verify the backup of ${at}" ${busy(checking)}>${checking ? 'Checking…' : 'Verify'}</button>${cannotSaveFiles() ? '' : html`<button class="ghost btn a-test" data-act="bkget" data-arg="${r.id}" aria-label="${ready ? 'Save file:' : 'Download'} the backup of ${at}" ${busy(BK.fetching.has(r.id))}>${ready ? 'Save file' : 'Download'}</button>`}` : ''}</div></div>`;
 }
-async function shareArchive(archive, again){
-  try { await navigator.share({files: [new File([archive.file], archive.name, {type: archive.file.type})]}); }
-  catch (error) {
-    if (error.name === 'AbortError') return;
-    if (error.name !== 'NotAllowedError' || again) return toast('This device did not take the file. Open hostwatch in Safari to download it.');
+async function shareArchive(archive){
+  const again = BK.ready === archive;
+  try {
+    await navigator.share({files: [new File([archive.file], archive.name, {type: archive.file.type})]});
+    if (BK.ready === archive) BK.ready = null;
+  } catch (error) {
     if (!BK.data) return;
     BK.ready = archive;
-    toast('The backup is ready. Press Save file.');
+    if (error.name === 'AbortError') return;
+    toast(error.name === 'NotAllowedError' && !again ? 'The backup is ready. Press Save file.' : 'This device did not take the file. Open hostwatch in Safari to download it.');
   }
 }
 function archivesHTML(){
@@ -328,13 +330,11 @@ Object.assign(ACT, {
     BK.fetching.add(id);
     render();
     try {
-      const again = BK.ready?.id === id;
-      const {file, name} = again ? BK.ready : await STORE.client.request('GET', `/backups/${id}/download`, undefined, undefined, ARCHIVE_WAIT_MS, 'blob');
-      BK.ready = null;
-      if (onIosHomeScreen()) await shareArchive({id, file, name}, again);
+      const archive = BK.ready?.id === id ? BK.ready : {id, ...await STORE.client.request('GET', `/backups/${id}/download`, undefined, undefined, ARCHIVE_WAIT_MS, 'blob')};
+      if (onIosHomeScreen()) await shareArchive(archive);
       else {
-        const href = URL.createObjectURL(file);
-        Object.assign(document.createElement('a'), {href, download: name}).click();
+        const href = URL.createObjectURL(archive.file);
+        Object.assign(document.createElement('a'), {href, download: archive.name}).click();
         setTimeout(() => URL.revokeObjectURL(href), 60000);
       }
     } catch (error) { showError(error); STORE.pull(['all']); }

@@ -443,26 +443,30 @@ test('FR_BACKUP_06 ARY122_2 an archive that took longer than the tap lasts is sa
   assert.match(a.button('1').getAttribute('aria-label'), /^Save file/);
   assert.equal(a.button('2').textContent, 'Download');
   assert.match(a.toasts(), /The backup is ready\. Press Save file\./);
+  await a.press('.bk-row[data-id=bkp_2] [data-act=bkget]');
+  await until(() => shared.length === 2, 'the other archive');
+  await a.idle('2');
+  assert.equal(a.button('1').textContent, 'Save file');
   await a.press('.bk-row[data-id=bkp_1] [data-act=bkget]');
   await until(() => a.button('1').textContent === 'Download', 'saved');
-  assert.deepEqual([shared, a.asked(), a.links], [[ARCHIVE, ARCHIVE], 1, []]);
+  assert.deepEqual([shared, a.asked(), a.links], [[ARCHIVE, ARCHIVE, ARCHIVE], 2, []]);
 });
 
-test('FR_BACKUP_06 ARY122_3 closing the Share sheet says nothing, and a phone that refuses twice is sent to Safari', async (t) => {
+test('FR_BACKUP_06 ARY122_3 closing the Share sheet says nothing and costs no second download, and a phone that refuses again is sent to Safari', async (t) => {
   let why = 'AbortError';
-  const a = await openOnPhone(t, async () => { throw refusal(why); });
+  const a = await openOnPhone(t, async () => { if (why) throw refusal(why); });
   await a.press('.bk-row[data-id=bkp_1] [data-act=bkget]');
-  await until(() => a.asked() === 1, 'the file');
+  await until(() => a.button('1').textContent === 'Save file', 'the archive is kept');
   await a.idle('1');
-  assert.deepEqual([a.button('1').textContent, a.toasts()], ['Download', '']);
+  assert.equal(a.toasts(), '');
   why = 'NotAllowedError';
-  await a.press('.bk-row[data-id=bkp_1] [data-act=bkget]');
-  await until(() => a.button('1').textContent === 'Save file', 'the second tap');
   await a.press('.bk-row[data-id=bkp_1] [data-act=bkget]');
   await until(() => /open hostwatch in Safari/i.test(a.toasts()), 'the way out');
   await a.idle('1');
-  assert.equal(a.button('1').textContent, 'Download');
-  assert.deepEqual(a.links, []);
+  why = '';
+  await a.press('.bk-row[data-id=bkp_1] [data-act=bkget]');
+  await until(() => a.button('1').textContent === 'Download', 'saved');
+  assert.deepEqual([a.asked(), a.links], [1, []]);
 });
 
 test('FR_BACKUP_06 ARY122_4 an archive waiting for its second tap is dropped when the page closes or the person signs out', async (t) => {
