@@ -97,6 +97,9 @@ func (m *machineTest) image(target, name string) (image, version string) {
 	for _, path := range []string{"/THIRD_PARTY_LICENSES", "/usr/share/doc/ca-certificates/copyright"} {
 		m.command("docker", "cp", container+":"+path, filepath.Join(m.TempDir(), "notice"))
 	}
+	licence := filepath.Join(m.TempDir(), "LICENSE")
+	m.command("docker", "cp", container+":/LICENSE", licence)
+	m.command("cmp", licence, "../LICENSE")
 	m.command("docker", "rm", container)
 	if got := m.command("docker", "run", "--rm", image, "--version"); got != "hw "+version+" protocol_version=1\n" {
 		m.Errorf("%s: %q", image, got)
