@@ -659,15 +659,21 @@ function snapPills(){
   return m;
 }
 function setPill(p, x, y, w, h){ p.style.transform = `translate(${x}px,${y}px)`; p.style.width = w + 'px'; p.style.height = h + 'px'; }
-/* how: 'snap' (default) jumps; 'live' lets the CSS transition carry an in-place change; {x,y,w,h} starts from there. */
 function placePill(g, how = 'snap'){
   const p = g.querySelector(':scope > .pill'), b = g.querySelector(PILL_ON); if (!p) return;
   if (!b || !b.offsetWidth){ p.style.opacity = '0'; return; }
   p.style.opacity = '';
-  if (how === 'snap' || typeof how === 'object'){ p.classList.add('snap'); if (typeof how === 'object') setPill(p, how.x, how.y, how.w, how.h); void p.offsetWidth; }
-  if (typeof how === 'object') p.classList.remove('snap');
+  if (how === 'snap'){ p.classList.add('snap'); void p.offsetWidth; }
   setPill(p, b.offsetLeft, b.offsetTop, b.offsetWidth, b.offsetHeight);
   if (how === 'snap'){ void p.offsetWidth; p.classList.remove('snap'); }
+}
+const PILL_MS = 220;
+let pillTrip = null;
+function ridePill(g, {x, y, w, colors, at}){
+  placePill(g);
+  const p = g.querySelector(':scope > .pill'), btns = g.querySelectorAll(':scope > button'), past = performance.now() - at;
+  p.animate([{transform: `translate(${x}px,${y}px)`, width: w + 'px'}, {transform: p.style.transform, width: p.style.width}], {duration: PILL_MS, easing: 'cubic-bezier(0.77,0,0.175,1)'}).currentTime = past;
+  colors.forEach(([j, from]) => { const to = btns[j] && getComputedStyle(btns[j]).color; if (from && to && from !== to) btns[j].animate([{color: from}, {color: to}], {duration: PILL_MS, easing: 'ease'}).currentTime = past; });
 }
 function placePills(root, prev){
   if (!root) return;
@@ -678,8 +684,7 @@ function placePills(root, prev){
     const p = document.createElement('i'); p.className = 'pill'; p.setAttribute('aria-hidden', 'true'); g.prepend(p); g.classList.add('has-pill', 'pill-init'); void g.offsetWidth; g.classList.remove('pill-init');
     pillSize.set(g, boxOf(g)); pillRO.observe(g);
     const k = pillKey(g), was = prev && prev.get(k), btns = [...g.querySelectorAll(':scope > button')], now = btns.findIndex(b => b.matches(PILL_SEL));
-    if (!was || still || was.i < 0 || now < 0 || was.i === now || k.split('|')[0] !== pillAct){ placePill(g); return; }
-    placePill(g, was);
-    [now, was.i].forEach(j => { const el = btns[j], c = was.c[j], to = el && getComputedStyle(el).color; if (c && to && c !== to) el.animate([{color: c}, {color: to}], {duration: 220, easing: 'ease'}); });
+    if (was && !still && was.i >= 0 && now >= 0 && was.i !== now && k.split('|')[0] === pillAct) pillTrip = {...was, k, now, at: performance.now(), colors: [now, was.i].map(j => [j, was.c[j]])};
+    if (!still && pillTrip?.k === k && pillTrip.now === now && performance.now() - pillTrip.at < PILL_MS) ridePill(g, pillTrip); else placePill(g);
   });
 }
