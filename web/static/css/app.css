@@ -1422,3 +1422,7 @@ button.as-i{color:inherit}.as-qe{margin-left:-12px}button.as-hb{display:inline-f
 .a-ep{grid-template-columns:max-content minmax(0,max-content) max-content}.a-ep span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @container upage (min-width: 760.02px) and (max-width: 1100px){.astat{overflow-x:auto;scrollbar-width:none}.astat>.as-i:first-child{order:-2}.astat>.as-hb.warn-ink{order:-1;margin-left:0}}
 @media (max-width:640px){#mw-when{min-height:36px}}
+.ghost,.sec-btn,.chart-act,.seg button,.tabs button,.has-pill>.pill,.inc,.scheme,.hintopt,.lsrc-btn{--card-shadow:inset 0 0 0 1px var(--line-2)}
+.inc{--pop-shadow:0 0 #0000}
+.ghost.primary,.pri-btn{box-shadow:none}
+.nav-i[aria-current=page]{box-shadow:0 1px 2px rgba(0,0,0,.18),0 3px 8px -5px color-mix(in srgb,var(--accent) 55%,transparent)}
