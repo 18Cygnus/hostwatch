@@ -274,7 +274,7 @@ html.tune-nav .side .rail-host{outline:1.5px dashed color-mix(in srgb,var(--acce
 .tw-head b{font-size:13px;font-weight:600;letter-spacing:-.01em}
 .tw-head .kbd{margin-left:auto}
 .tw-x{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;color:var(--muted)}
-.tw-x svg{width:14px;height:14px}
+.tw-x svg{width:14px;height:14px}.m-head .tw-x{flex:none;margin-right:-9px}
 .tw-note{padding:0 14px 10px;color:var(--muted);line-height:1.45;border-bottom:1px solid var(--line)}
 .tw-tabs{padding:10px 10px 0}
 .tune .seg [aria-selected=true]{background:var(--panel);color:var(--text);box-shadow:var(--card-shadow)}
