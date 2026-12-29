@@ -11,6 +11,7 @@
 
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
+*{scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
 html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;overscroll-behavior:none}
 body{font-family:'Geist',-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;background:var(--bg);color:var(--text);font-size:13px;letter-spacing:-.005em}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:inherit;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
