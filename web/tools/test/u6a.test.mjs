@@ -766,6 +766,14 @@ test('FR_ALERT_07 an alert held back by a host that is down is listed under its 
   assert.equal(a.text('.asupp-list'), 'db-1 CPU busy · db-1 Check failing (shop)');
 });
 
+test('FR_ALERT_07 Show opens the held back alerts of its own rule when two rules have some', async (t) => {
+  const held = status({ suppressed: [{ rule_id: 'rul_cpu', rule_name: 'CPU busy', host: { id: 'hst_db-1', name: 'db-1' }, check: null, reason: 'host_offline' }] });
+  const a = await open(t, { rules: [seeded({ status: held }), seeded({ id: 'rul_second', name: 'Second', status: held })] });
+  a.all('.asupp .btn')[1].click();
+  assert.deepEqual(a.all('.asupp-list').map((list) => list.hidden), [true, false]);
+  assert.deepEqual(a.all('.asupp .btn').map((button) => button.textContent), ['Show', 'Hide']);
+});
+
 test('FR_ALERT_01 U6a_7 a rule another admin deletes while it is edited closes the editor with a reason', async (t) => {
   const ch = phone();
   const a = await open(t, { channels: [ch], rules: [disk({ channels: [ref(ch)] }), seeded({ channels: [ref(ch)] })] });

@@ -83,7 +83,7 @@ const ACT = {
   aunmute: id => { const r = rById(id); if (!r || r.mute == null) return; endMute(r, true); saveAlerts(); render(); },
   apreset: id => { const p = PRESETS.find(x => x.id === id); RULES.push({id: p.id, name: p.name, urg: p.urg, on: true, scope: 'All hosts', st: 'ok', last: 'Never', fires: [], sent: p.sent, todo: p.todo}); saveAlerts(); AL.filter = 'all'; go('#/alerts/' + p.id); },
   atest: id => sendTest(id),
-  asupp: () => { const l = document.querySelector('.asupp-list'), b = document.querySelector('.asupp .btn'); if (!l) return; l.hidden = !l.hidden; b.textContent = l.hidden ? 'Show' : 'Hide'; },
+  asupp: id => { const box = document.querySelector(`[data-grow="asupp-${id}"]`), l = box.querySelector('.asupp-list'); l.hidden = !l.hidden; box.querySelector('.btn').textContent = l.hidden ? 'Show' : 'Hide'; },
   ucheck: id => { U.anim = !document.querySelector('.usplit[data-open]') && lastInput !== 'key' && !reduced() && !ROOT.classList.contains('still'); U.drawer = true; go('#/uptime/' + id); },
   uclose: () => closeDrawer(),
   llevel: k => { S.llevel = k; render(); },

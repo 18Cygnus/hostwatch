@@ -30,6 +30,10 @@ test('ARY137_2 one checkbox in the app and in setup, in the accent colour', asyn
   await page.emulateMedia({ forcedColors: 'none' });
   await open(page, origin, 'setup.recovery');
   const saved = page.locator('.gate [type=checkbox]');
+  await page.locator('.gate .m-chk').hover();
+  await page.mouse.down();
+  expect(await saved.evaluate((e) => getComputedStyle(e).backgroundImage)).toContain('linear-gradient');
+  await page.mouse.up();
   await saved.check();
   expect(await look(saved)).toEqual({ ...drawn, accented: true });
 });

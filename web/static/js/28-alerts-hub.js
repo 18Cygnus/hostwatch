@@ -82,7 +82,7 @@ const hubRouteLine = u => {
   const names = [...new Set((on.length ? on : group).flatMap(r => r.reached))];
   return names.length ? `${names.join(', ')} · ${routeWhen(u)}` : 'No working channel';
 };
-const hubHeldHTML = r => r.held?.length ? html`<div data-grow="asupp-${r.id}"><div class="asupp"><span>↳ ${r.held.length} ${r.held.length === 1 ? 'alert' : 'alerts'} held back while a host is down</span><button class="btn" data-act="asupp">Show</button></div><div class="asupp-list" hidden>${joinHTML(r.held.map(h => html`<span class="mono">${h.host.name}</span> ${h.rule_name}${h.check ? ` (${h.check.name})` : ''}`), ' · ')}</div></div>` : '';
+const hubHeldHTML = r => r.held?.length ? html`<div data-grow="asupp-${r.id}"><div class="asupp"><span>↳ ${r.held.length} ${r.held.length === 1 ? 'alert' : 'alerts'} held back while a host is down</span><button class="btn" data-act="asupp" data-arg="${r.id}">Show</button></div><div class="asupp-list" hidden>${joinHTML(r.held.map(h => html`<span class="mono">${h.host.name}</span> ${h.rule_name}${h.check ? ` (${h.check.name})` : ''}`), ' · ')}</div></div>` : '';
 
 const PREVIEWS = new Map();
 function previewOf(metric, {type, id}){

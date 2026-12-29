@@ -439,6 +439,7 @@ test('FR_UI_05 Change options makes a new command and then revokes the old one',
   await create(app);
   $(app, '#ah-change').click();
   assert.match(modalText(app), /stops working/);
+  assert.equal(app.document.activeElement, $(app, '.msel-btn'));
   assert.equal(hub.tokens[0].status, 'active');
   await create(app);
   await until(() => hub.tokens[0].status === 'revoked', 'the old one revoked');

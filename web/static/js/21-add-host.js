@@ -52,7 +52,7 @@ function openAddHost(){
       <p class="m-note">The same command can enroll several servers until it expires. It can only create hosts.</p>
       ${PENDING.has('uptime') ? '' : html`<label class="m-chk"><input type="checkbox" id="ah-ping" ${picked.ping ? html`checked` : ''}><span>Ping this host from the hub</span></label>`}
       ${error ? html`<div class="m-err" role="alert">${why(error)}</div>` : ''}
-      <div class="m-foot"><span class="sp"></span><button class="ghost btn" id="ah-cancel">${made ? 'Keep this command' : 'Cancel'}</button><button class="ghost primary btn" id="ah-create" ${groups ? '' : html`disabled`}>Create command</button></div>`);
+      <div class="m-foot"><span class="sp"></span><button class="ghost btn" id="ah-cancel">${made ? 'Keep this command' : 'Cancel'}</button><button class="ghost primary btn" id="ah-create" ${groups ? '' : html`disabled`}>Create command</button></div>`, groups && '.msel-btn');
     $('#ah-cancel').onclick = () => made ? command() : closeModal();
     $('#ah-create').onclick = e => groups && create(e.currentTarget);
     $('#ah-ttl').onclick = e => { const b = e.target.closest('button'); if (!b) return; picked.ttl = +b.dataset.v; ui.body.querySelectorAll('#ah-ttl button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); placePill($('#ah-ttl'), pillStill() ? 'snap' : 'live'); };
@@ -62,7 +62,7 @@ function openAddHost(){
     catch (e) { if (alive()){ options(e); $('#ah-create').disabled = false; $('#ah-create').textContent = 'Try again'; $('#ah-create').onclick = load; } return; }
     groups = groups.filter(g => !(g.is_system && g.name === 'External'));
     picked.group ??= (groups.find(g => g.name === S.scope) ?? groups.find(g => g.name === 'Ungrouped') ?? groups[0])?.id;
-    if (alive()){ options(); $('.msel-btn')?.focus({preventScroll: true}); }
+    if (alive()) options();
   }
   async function create(button){
     Object.assign(picked, {group: getSelectVal(ui.body, 'ah-grp'), tags: ticked(ui.body, 'ah-tags'), ping: !!$('#ah-ping')?.checked});
