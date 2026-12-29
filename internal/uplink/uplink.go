@@ -322,13 +322,17 @@ func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) (excus
 		return false, false
 	}
 	all, _ := u.witnesses()
-	old, failing := false, false
+	old, failing, known := false, false, ips
 	for _, w := range all {
 		if w.Host == host {
-			old, failing = old || w.dead, failing || w.Failed > w.Answered
+			old, failing, known = old || w.dead, failing || w.Failed > w.Answered, w.ips
 		}
 	}
 	found := u.judge(question{lookup, host, ips, began, old})
+	if lookup && found == cannotTell && len(known) > 0 {
+		lookup = false
+		found = u.judge(question{lookup, host, known, began, old})
+	}
 	switch found {
 	case silent:
 		u.cut(began, lookup)

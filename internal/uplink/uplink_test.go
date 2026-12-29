@@ -1292,6 +1292,35 @@ func TestFR_CHECK_12_ARY110_NamesOfTwoDomainsOnOneMachineKeepTheHubOfflineWhileL
 	})
 }
 
+func TestFR_CHECK_12_ARY110_WhenOneDomainIsAllTheHubKnowsItsAddressesAreAskedInstead(t *testing.T) {
+	const push, site = "203.0.113.7", "203.0.113.8"
+	for name, c := range map[string]struct {
+		site    string
+		answers []string
+		excused bool
+	}{
+		"the line is out":                        {site, nil, true},
+		"only the names of the domain are gone":  {site, []string{push + ":443"}, false},
+		"the machine that holds both is dead":    {push, nil, false},
+		"its machine is dead and another is not": {push, []string{other}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T, r *rig) {
+				r.wire.names["push.mine.test"], r.wire.names["site.mine.test"] = push, c.site
+				r.only(Witness{Host: "push.mine.test", Port: "443", Primary: true}, Witness{Host: "site.mine.test", Port: "80"})
+				if slices.Contains(c.answers, other) {
+					r.only(append(r.wire.witnesses, Witness{Host: "203.0.113.9", Port: "80"})...)
+				}
+				r.up(c.answers...)
+				clear(r.wire.names)
+				if excused := r.fails("site.mine.test", true); excused != c.excused {
+					t.Errorf("excused %v", excused)
+				}
+			})
+		})
+	}
+}
+
 func TestFR_CHECK_12_ARY110_TwoMachinesOfOneDomainKeepTheHubOfflineWhileLookupsFail(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
 		r.wire.names["push.beat.test"] = "203.0.113.7"
