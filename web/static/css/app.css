@@ -384,6 +384,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0}
 .hn{display:flex;align-items:center;gap:10px;font-weight:500;letter-spacing:-.01em}
 .hn-t,.grid .cl{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;white-space:normal;word-break:break-all;max-width:240px;overflow:hidden}.grid .cl{max-width:96px}   /* a cloud hostname shows its first label, as in Logs (ip-10-120-34-217); the full name is in the tooltip and on the host page */
 .mu{color:var(--muted)}
+:where(p,.mu,.m-note,.set-lbl span,.m-warn,.m-info,.m-err,dt){text-wrap:pretty}
 .heat{display:inline-block;text-align:right;padding:3px 7px;margin-right:-7px;border-radius:6px}.grid td:has(>.heat)::after{content:"";display:block;width:45px}
 .netv{display:inline-block;min-width:9ch;text-align:right}   /* room for "9999 Mb/s": live values swap in place without resizing the column */
 .grid th:first-child{position:relative}.grid th:first-child>button:not(.sort-at){min-width:150px}   /* room for the sort hint is always there, so it appearing moves no column */
