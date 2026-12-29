@@ -7,7 +7,7 @@
 - **Commands are easier to read and to copy.** A command you have to run stands on its own line, a short name inside a sentence has a thin ground, and every box with a value to copy, such as the recovery key, a token or an install command, has its own copy button.
 - **The timezone is picked from a list you can search** by typing, on the first setup and in Settings, Hub.
 - **A hidden First steps list can be shown again** from an icon next to the clock, or from **More** on a phone, until every step is done.
-- **A card or dialog that gets taller or shorter after a click now moves there.** Picking another Service in Add channel, another urgency for a rule, chosen hosts in a maintenance window or the copy to S3 no longer makes the rest jump. With the keyboard and with Reduce motion it changes at once, as before.
+- **A card or dialog that gets taller or shorter after a click now moves there.** Picking another Service in Add channel, another urgency for a rule, chosen hosts in a maintenance window, Docker Compose in Add host or the copy to S3 no longer makes the rest jump. With the keyboard and with Reduce motion it changes at once, as before.
 - **Pressing a button with the space bar always works.** When new data redrew the page while the key was down, the press did nothing. It showed most on the steps of a runbook, pressed one after another.
 
 ## 0.1.0-rc.1

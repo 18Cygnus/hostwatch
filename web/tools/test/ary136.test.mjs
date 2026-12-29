@@ -143,6 +143,17 @@ test('FR_UI_09 ARY136_6 Add host eases to the command after Create, and a form t
   assert.deepEqual(await a.boxes(), ['modal']);
 });
 
+test('FR_UI_09 ARY136_12 Docker Compose picked while the dialog still moves takes the dialog along to its end', async (t) => {
+  const a = await page(t);
+  await a.press('[data-act=addhost]');
+  await until(() => a.$('#ah-create') && !a.$('#ah-create').disabled, 'the groups');
+  await a.press('#ah-create');
+  await until(() => a.$('#ah-code'), 'the command');
+  await a.boxes();
+  await a.press('#ah-seg [data-m=docker_compose]');
+  assert.deepEqual(await a.boxes(), ['m-code', 'modal']);
+});
+
 test('FR_UI_09 ARY136_7 the S3 switch eases its card, and a fresh read of the backups does not', async (t) => {
   const a = await openBackups(t);
   const box = layout(a.app);
@@ -182,7 +193,7 @@ test('FR_UI_09 ARY136_10 a box that eases does not become its own formatting con
 });
 
 test('FR_UI_09 ARY136_9 every box whose height a choice changes is marked for the one rule', () => {
-  for (const [file, grow] of [['09-host-detail', 'dk-'], ['12-alert-rules', 'asupp-demo'], ['28-alerts-hub', 'asupp-'], ['31-backups', '${id}'], ['36-settings', 'hub-adv'], ['37-people', 'pp-past']])
+  for (const [file, grow] of [['09-host-detail', 'dk-'], ['12-alert-rules', 'asupp-demo'], ['28-alerts-hub', 'asupp-'], ['27-public-pages', 'gate'], ['31-backups', '${id}'], ['36-settings', 'hub-adv'], ['37-people', 'pp-past']])
     assert.ok(read(`static/js/${file}.js`).includes(`data-grow="${grow}`), `${file} ${grow}`);
   assert.ok(read('static/js/27-public-pages.js').includes("easeBox(el.querySelector('.gate-card'))"));
 });

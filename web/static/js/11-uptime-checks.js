@@ -12,10 +12,11 @@ function stopSliding(){
   clearTimeout(sliding); sliding = 0;
   if (owed) render();
 }
+const holdDraw = ms => { clearTimeout(sliding); sliding = setTimeout(stopSliding, ms); };
 function slide(){
   const pane = document.querySelector('.udet');
   if (!pane || getComputedStyle(pane).position !== 'absolute') return;
-  clearTimeout(sliding); sliding = setTimeout(stopSliding, 300);
+  holdDraw(300);
 }
 function closeDrawer(){
   if (history.state?.drawer) return history.back();

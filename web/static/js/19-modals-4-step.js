@@ -62,13 +62,10 @@ function fieldErr(inp, msg){
   p.textContent = msg; p.hidden = false; inp.setAttribute('aria-invalid', 'true'); inp.focus(); p.scrollIntoView({block: 'nearest'});
 }
 const unwatchPin = m => { if (m?.hwR){ removeEventListener('resize', m.hwR); m.hwO.disconnect(); m.hwR = null; } };
-function holdHeight(el, {instant = false, anchor = null, swap = false} = {}){
-  const st = el.hwMorph ||= {};
+function holdHeight(el, instant, swap = false){
+  const st = el.hwMorph ||= {}, tok = st.tok = {}, anchor = el.matches('.modal') ? el : null, sc = anchor?.parentElement, pad = sc ? parseFloat(getComputedStyle(sc).paddingTop) : 0;
   let cs = getComputedStyle(el);
-  const tok = st.tok = {}, num = n => parseFloat(cs.getPropertyValue(n));
-  const sc = anchor?.parentElement, pad = sc ? parseFloat(getComputedStyle(sc).paddingTop) : 0;
-  const from = parseFloat(cs.height);
-  if (!swap && (Number.isNaN(from) || cs.visibility === 'hidden')) return () => {};
+  const num = n => parseFloat(cs.getPropertyValue(n)), from = parseFloat(cs.height);
   const tidy = () => {
     el.classList.remove('hw-morph', 'hw-sizing');
     if (!swap) return;
@@ -92,7 +89,7 @@ function holdHeight(el, {instant = false, anchor = null, swap = false} = {}){
   st.h?.cancel(); st.h = null;
   if (instant){ tidy(); return () => fit(0, true); }
   if (anchor && !anchor.style.marginTop && !sc.classList.contains('drawer-mode')){
-    const top = (sc.clientHeight - parseFloat(getComputedStyle(anchor).height)) / 2; anchor.style.alignSelf = 'flex-start'; anchor.style.marginTop = top - pad + 'px'; anchor.hwTop = top;
+    const top = (sc.clientHeight - parseFloat(cs.height)) / 2; anchor.style.alignSelf = 'flex-start'; anchor.style.marginTop = top - pad + 'px'; anchor.hwTop = top;
     addEventListener('resize', anchor.hwR = unpin, {once: true});
     anchor.hwO = new ResizeObserver(() => { if (!anchor.matches('.hw-sizing') && !anchor.querySelector('.hw-morph,.hw-sizing')) fit(0); });
     anchor.hwO.observe(anchor);
@@ -108,12 +105,14 @@ function holdHeight(el, {instant = false, anchor = null, swap = false} = {}){
   }
   return () => {
     const box = el.isConnected ? el : el.dataset.grow && document.querySelector(`[data-grow="${el.dataset.grow}"]`);
-    if (!box || !swap && box.querySelector('.hw-morph')) return;
+    if (!box) return;
     cs = getComputedStyle(box);
-    const to = parseFloat(cs.height);
-    if (Number.isNaN(to) || Math.abs(to - from) < 1){ tidy(); fit(0, true); return; }
-    const d = Math.min(Math.max(Math.abs(to - from) * num('--morph-per-px'), num('--morph-min')), num('--morph-max')), ease = cs.getPropertyValue('--morph-ease').trim();
+    const inner = box.querySelector('.hw-morph')?.hwMorph.h;
+    if (inner) inner.currentTime = 1000;
+    const to = parseFloat(cs.height), d = Math.min(Math.max(Math.abs(to - from) * num('--morph-per-px'), num('--morph-min')), num('--morph-max')), ease = cs.getPropertyValue('--morph-ease').trim();
+    if (!inner && !(Math.abs(to - from) >= 1)){ tidy(); fit(0, true); return; }
     fit(d);
+    if (inner) inner.currentTime = 0;
     let inA = null;
     if (swap){
       const fresh = document.createElement('span'); fresh.className = 'hw-in'; fresh.append(...el.childNodes);
@@ -127,14 +126,14 @@ function holdHeight(el, {instant = false, anchor = null, swap = false} = {}){
     Promise.all([anim.finished, inA?.finished]).then(() => { if (st.tok !== tok) return; st.h = null; box.classList.remove('hw-sizing'); tidy(); fit(0, true); if (activeSelect) placeSelectMenu(); }, () => {});
   };
 }
-function morphHeight(el, mutate, options){
-  const settle = holdHeight(el, {...options, swap: true});
+function morphHeight(el, mutate){
+  const settle = holdHeight(el, pillStill(), true);
   mutate();
   settle();
 }
 function easeBox(el){
   if (!el || el.hwHold) return;
-  const settle = holdHeight(el, {instant: pillStill(), anchor: el.matches('.modal') ? el : null});
+  const settle = holdHeight(el, pillStill());
   el.hwHold = requestAnimationFrame(() => { el.hwHold = 0; settle(); });
 }
 document.addEventListener('click', () => {

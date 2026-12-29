@@ -97,7 +97,7 @@ function openAddHost(){
       const b = e.target.closest('button'); if (!b || b.dataset.m === mode) return;
       mode = b.dataset.m; seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
       placePill(seg, pillStill() ? 'snap' : 'live'); setHTML($('#ah-help'), INSTALL[mode][1]); mark();
-      morphHeight(code, () => { setHTML(code, unbroken(install[mode])); }, {instant: pillStill(), anchor: ui.scrim.querySelector('.modal')});
+      morphHeight(code, () => { setHTML(code, unbroken(install[mode])); });
     };
     const used = () => { made.copied = mode; mark(); };
     code.oncopy = used;

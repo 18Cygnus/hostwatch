@@ -23,7 +23,7 @@ const INVITE_SAYS = {
 };
 
 const gateBox = () => document.getElementById('gate');
-const gateCard = body => html`<div class="gate-card"><div class="brand">${markHTML()}<b>hostwatch</b></div>${body}</div>`;
+const gateCard = body => html`<div class="gate-card" data-grow="gate"><div class="brand">${markHTML()}<b>hostwatch</b></div>${body}</div>`;
 const gateField = ({name, label, type = 'text', complete = 'off', value = '', hint = ''}) => html`<div class="m-sec">
   <label class="m-lbl" for="g-${name}">${label}</label>
   <input class="m-inp" id="g-${name}" name="${name}" type="${type}" value="${value}" autocomplete="${complete}">
