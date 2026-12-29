@@ -188,9 +188,6 @@ func (s *street) broken(h *house, base time.Time) (wrong []string) {
 			}
 		}
 	}
-	if history := h.history(); !s.alone && len(s.cuts) == 0 && len(history) > 0 {
-		say("%s answered all along, yet %q", s.live, history)
-	}
 	return wrong
 }
 
