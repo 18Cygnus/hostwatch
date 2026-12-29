@@ -192,6 +192,28 @@ test('FR_INC_06 FR_UI_14 U4_3 the runbook keeps its prose, code and steps, and e
   assert.match(a.text('.actbar .who'), /2 of 3 steps done/);
 });
 
+test('FR_UI_13 FR_INC_06 ARY105 a redraw waits while Space is held down on a step, so the press is not lost', async (t) => {
+  const first = incident('disk', { title: 'web-1 disk at 93%' });
+  const a = await open(t, { incidents: [first] });
+  await a.story('web-1 disk at 93%');
+  const step = (n) => a.$(`[data-act=check][data-arg="${n}"]`), pressed = step(0);
+  const key = (type) => step(0).dispatchEvent(new a.app.window.KeyboardEvent(type, { key: ' ', bubbles: true }));
+  pressed.focus();
+  key('keydown');
+  a.hub.details.inc_disk.checked_steps = [1];
+  a.hub.incidentChanged(first);
+  await pause(500);
+  assert.equal(step(0), pressed);
+  key('keyup');
+  pressed.click();
+  await until(() => step(0).getAttribute('aria-checked') === 'true' && step(1).getAttribute('aria-checked') === 'true', 'both ticks');
+  key('keydown');
+  a.hub.details.inc_disk.checked_steps = [0];
+  a.hub.incidentChanged(first);
+  key('keyup');
+  await until(() => step(1).getAttribute('aria-checked') === 'false', 'a redraw after a press that clicks nothing');
+});
+
 test('FR_INC_06 U4_3 two quick presses on one step end where the second left it', async (t) => {
   const a = await open(t, { incidents: [incident('disk', { title: 'web-1 disk at 93%' })] });
   await a.story('web-1 disk at 93%');

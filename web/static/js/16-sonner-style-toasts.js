@@ -87,8 +87,11 @@ function focusRestore(f){
 }
 let held = 0, owed = false;
 const letGo = () => { clearTimeout(held); clearTimeout(sliding); held = sliding = 0; if (owed) setTimeout(render); };
-addEventListener('pointerdown', e => { if (!e.button){ clearTimeout(held); held = -1; } }, true);
-addEventListener('pointerup', () => { if (held) held = setTimeout(letGo, 50); }, true);
+const hold = () => { clearTimeout(held); held = -1; }, release = () => { if (held) held = setTimeout(letGo, 50); };
+addEventListener('pointerdown', e => { if (!e.button) hold(); }, true);
+addEventListener('pointerup', release, true);
+addEventListener('keydown', e => { if (e.key === ' ') hold(); }, true);
+addEventListener('keyup', e => { if (e.key === ' ') release(); }, true);
 for (const type of ['click', 'pointercancel', 'contextmenu']) addEventListener(type, letGo, true);
 addEventListener('blur', letGo);
 function render(){
