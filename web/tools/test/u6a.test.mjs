@@ -1353,6 +1353,38 @@ test('FR_UI_13 U6a_9 a drag that ends without a click still lets the page redraw
   await until(() => a.text('.arow .a-nm') === 'renamed', 'redrawn');
 });
 
+for (const [name, type, init, limit, moves] of [
+  ['Cmd and Space', 'keydown', { key: ' ', metaKey: true }, 60_000],
+  ['Ctrl and Space', 'keydown', { key: ' ', ctrlKey: true }, 60_000],
+  ['Alt and Space', 'keydown', { key: ' ', altKey: true }, 60_000],
+  ['Space whose release never comes', 'keydown', { key: ' ' }, 900],
+  ['a mouse button whose release never comes', 'pointerdown', { button: 0 }, 900, { buttons: 0 }],
+  ['a drag that goes on', 'pointerdown', { button: 0 }, 900, { buttons: 1 }],
+]) {
+  test(`FR_UI_13 ARY105 ${name} does not freeze the page`, async (t) => {
+    const a = await open(t, { rules: [disk()] });
+    const { window } = a.app, real = window.setTimeout;
+    window.setTimeout = (fn, ms, ...rest) => real(fn, ms === 5000 ? limit : ms, ...rest);
+    const send = (kind, more) => a.$('.ulist').dispatchEvent(new window[kind === 'keydown' ? 'KeyboardEvent' : 'MouseEvent'](kind, { bubbles: true, ...more }));
+    send(type, init);
+    const moving = moves && setInterval(() => send('pointermove', moves), 50);
+    t.after(() => clearInterval(moving));
+    a.hub.rules[0].name = 'renamed';
+    a.hub.push('rule.state_changed', { rule_id: 'rul_disk', state: 'ok' });
+    const redrawn = () => a.text('.arow .a-nm') === 'renamed';
+    if (limit === 900) {
+      await pause(500);
+      assert.equal(redrawn(), false, 'held at first');
+    }
+    if (moves?.buttons) {
+      await pause(1000);
+      assert.equal(redrawn(), false, 'held while the drag goes on');
+      clearInterval(moving);
+    }
+    await until(redrawn, 'redrawn', 2000);
+  });
+}
+
 test('FR_UI_01 U6a_9 every value in the sentence has its own name for a screen reader', async (t) => {
   const rules = [disk(), rule('boot', { kind: 'host_rebooted', params: { uptime_below_seconds: 180 } }), rule('checks', { kind: 'check_failing', params: { consecutive_failures: 2, recover_passes: 2 } }), rule('fill', { kind: 'disk_forecast', params: { fills_within_hours: 4, only_above_pct: 70 } }), rule('tls', { kind: 'cert_expiry', params: { days_below: 14 } })];
   const a = await open(t, { rules });
