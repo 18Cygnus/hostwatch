@@ -1291,6 +1291,7 @@ code:not([class]){font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font
   .lx{padding-left:14px}
 }
 
+@media (min-width:641px) and (max-width:900px){.ustrip .stat{padding-inline:14px}.ustrip .stat .l{white-space:nowrap;letter-spacing:.04em}}
 @media (min-width:641px){.strip:not(.ustrip){container:kpi/inline-size}}.kpi-p svg{display:none;width:10px;height:10px;vertical-align:-1px}
 @container kpi (max-width:900px){.stat{padding-inline:max(8px,2.4cqi - 4.5px)}.stat .v{font-size:max(19px,8px + 2.1cqi);height:28px;line-height:28px;white-space:nowrap}.stat .v small{font-size:11px;line-height:0}}
 @container kpi (max-width:730px){.stat .l{letter-spacing:.04em;gap:4px}.stat .l .si{width:10px;height:10px}.kpi-p svg{display:inline-block}.kpi-w{position:absolute;clip-path:inset(50%)}}

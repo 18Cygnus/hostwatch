@@ -109,7 +109,13 @@ function fitDisks(view){
   foldDisks();
   view.querySelectorAll('.detail:has(.dk), .dk-box[aria-checked=true] > :is(b, .mono)').forEach(e => diskRoom.observe(e));
 }
-document.fonts?.ready.then(() => { DISKS.key = null; foldDisks(); });
+const axisRoom = new ResizeObserver(all => all.forEach(({target}) => {
+  const now = target.querySelector('.now'), last = now.previousElementSibling; if (!last) return;
+  last.style.visibility = '';
+  if (now.getBoundingClientRect().left - last.getBoundingClientRect().right < 16) last.style.visibility = 'hidden';
+}));
+function fitAxis(view){ axisRoom.disconnect(); view.querySelectorAll('.xaxis.at').forEach(axis => axisRoom.observe(axis)); }
+document.fonts?.ready.then(() => { DISKS.key = null; foldDisks(); fitAxis(document); });
 document.addEventListener('keydown', e => {
   const row = e.target.closest?.('.dk-box'); if (!row || e.altKey || e.ctrlKey || e.metaKey) return;
   const rows = [...row.parentElement.querySelectorAll('.dk-box:not([hidden])')], i = rows.indexOf(row);
