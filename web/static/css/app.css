@@ -1229,7 +1229,7 @@ code:not([class]){font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font
 @media (pointer:coarse){.cp-btn::after{content:"";position:absolute;inset:-8px}}
 :is(.m-info,.m-err,.t-msg,.ah-causes li)>.cp{margin:6px 0}
 .hw-morph{position:relative;overflow:hidden}.hw-ghost{position:absolute;inset:0;padding:inherit;pointer-events:none;-webkit-user-select:none;user-select:none}   /* morphHeight: leaving content is out of layout at once, over the box */
-.m-chk{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--body);cursor:pointer}.m-chk input{width:15px;height:15px;accent-color:var(--accent)}
+.m-chk{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--body);cursor:pointer}.m-chk input{appearance:none;flex:none;width:16px;height:16px;display:grid;place-items:center;border-radius:5px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--faint);cursor:pointer}.m-chk input:checked{background:var(--accent);box-shadow:none}.m-chk input:checked::before{content:"";width:12px;height:12px;background:var(--on-accent);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5 10 17.5 19 7.5'/%3E%3C/svg%3E") center/contain no-repeat}.m-chk input:disabled{opacity:.4;cursor:not-allowed}@media (forced-colors:active){.m-chk input{appearance:auto}}
 .m-info{padding:10px 12px;border-radius:10px;background:var(--raise);box-shadow:inset 0 0 0 1px var(--line);color:var(--body);font-size:12px;line-height:1.5}
 .m-info b{color:var(--text);font-weight:500}
 .m-warn{padding:9px 11px;border-radius:9px;background:var(--warn-soft);border:1px solid var(--warn-edge);color:var(--warn-ink);font-size:12px;line-height:1.45}
@@ -1382,7 +1382,6 @@ body:has(>.gate:not([hidden]))>:not(.gate,.msel-menu){display:none!important}
 @media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}.m-body summary{padding:14px 0}.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}.strip .stat,.sk-cell{padding:10px 12px}.strip .stat .v{font-size:20px;height:20px;line-height:1}.sk-cell{height:64px}}
 .gate .ghost:not(:disabled):active{opacity:.85}
 .gate .m-chk{align-items:flex-start;line-height:1.45}
-.gate .m-chk input{flex:none;accent-color:var(--text)}
 .gate-steps{display:flex;gap:4px;margin-bottom:6px}
 .gate-steps b{flex:1;height:3px;border-radius:2px;background:var(--line-2)}
 .gate-steps b.on{background:var(--text)}
