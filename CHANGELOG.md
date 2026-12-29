@@ -4,6 +4,9 @@
 
 - hostwatch has its own icon on the Home Screen of a phone and is named **hostwatch** there, not after the page you added it from. A Home Screen icon you added before keeps its old picture: remove it and add it again, then sign in.
 - When hostwatch is opened from the Home Screen of an iPhone or iPad, **Download** of a backup opens the Share sheet, where **Save to Files** is. A plain download could cover the app there with no way back. The recovery key can be copied there, not downloaded; Safari still offers the file.
+- **Commands are easier to read and to copy.** A command you have to run stands on its own line, a short name inside a sentence has a thin ground, and every box with a value to copy, such as the recovery key, a token or an install command, has its own copy button.
+- **The timezone is picked from a list you can search** by typing, on the first setup and in Settings, Hub.
+- **A hidden First steps list can be shown again** from an icon next to the clock, or from **More** on a phone, until every step is done.
 - **Pressing a button with the space bar always works.** When new data redrew the page while the key was down, the press did nothing. It showed most on the steps of a runbook, pressed one after another.
 
 ## 0.1.0-rc.1

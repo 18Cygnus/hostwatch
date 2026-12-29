@@ -370,7 +370,7 @@ test('FR_CHECK_05 U5_6 a problem of the hub is not shown as a dead target', asyn
   assert.match(a.row('nas'), /not permitted/);
   assert.match(nas, /Not checked.*Ping is not allowed on the hub’s machine.*The target may well be up/);
   assert.match(nas, /net\.ipv4\.ping_group_range = 0 2147483647.*sudo tee \/etc\/sysctl\.d\/60-hostwatch-ping\.conf.*sudo sysctl --system/);
-  assert.match(nas, /Docker Compose.*docker compose up -d.*sysctls:.*net\.ipv4\.ping_group_range: "0 2147483647"/);
+  assert.match(nas, /Docker Compose.*sysctls:.*net\.ipv4\.ping_group_range: "0 2147483647".*docker compose up -d/);
   assert.doesNotMatch(a.text('.u-kick'), /Down/);
   const web = await see('web');
   assert.match(a.row('web'), /hub offline/);

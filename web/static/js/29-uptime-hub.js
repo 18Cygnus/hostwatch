@@ -165,9 +165,9 @@ function checkRowHTML(c){
   </button>`;
 }
 
-const PING_STEPS = html`<div class="m-info">With systemd, run on the hub’s machine:<pre class="m-code">echo 'net.ipv4.ping_group_range = 0 2147483647' | sudo tee /etc/sysctl.d/60-hostwatch-ping.conf
-sudo sysctl --system</pre>With Docker Compose, add this to the hub service in compose.yaml, then run <code>docker compose up -d</code>:<pre class="m-code">sysctls:
-  net.ipv4.ping_group_range: "0 2147483647"</pre></div>`;
+const PING_STEPS = html`<div class="m-info">With systemd, run on the hub’s machine:${copyBox(html`<pre class="m-code">echo 'net.ipv4.ping_group_range = 0 2147483647' | sudo tee /etc/sysctl.d/60-hostwatch-ping.conf
+sudo sysctl --system</pre>`)}With Docker Compose, add this to the hub service in compose.yaml:${copyBox(html`<pre class="m-code">sysctls:
+  net.ipv4.ping_group_range: "0 2147483647"</pre>`)}Then run:${commandBox('docker compose up -d')}</div>`;
 const certExpired = c => resultOf(c)?.error === 'cert_expired' || c.tls_days_left < 0;
 function certNotice(c){
   if (certExpired(c)) return html`<div class="m-warn">The certificate has expired. Renew it on the server that answers this address.</div>`;

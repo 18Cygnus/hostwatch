@@ -215,7 +215,7 @@ function destHTML(r){
     <div class="a-opts"><span>Remind every <span class="ach">4 h</span> while firing</span><span>Tell me when it clears</span></div>`;
 }
 /* Runbooks are plain text, escaped once here; `backticks` mark commands (machine values, so mono) (B3). */
-const todoHTML = t => t?.trim() ? t.split(/`([^`]+)`/).map((x, i) => i % 2 ? html`<span class="mono">${x}</span>` : x) : html`<span class="mu">No runbook yet. Edit the rule to add a first step.</span>`;
+const todoHTML = t => t?.trim() ? t.split(/`([^`]+)`/).map((x, i) => i % 2 ? html`<code>${x}</code>` : x) : html`<span class="mu">No runbook yet. Edit the rule to add a first step.</span>`;
 const amenuItems = r => html`${[['60', 'For 1 hour', appNow() + 3600000], ['240', 'For 4 hours', appNow() + 4 * 3600000], ['tomorrow', `Until ${clockLbl(next08())}`]].map(([k, t, end]) => html`<button class="btn" role="menuitem" data-act="amute" data-arg="${k}">${t}${end ? html`<span class="mono">${hm(end)}</span>` : ''}</button>`)}${r.mute ? html`<button class="btn" role="menuitem" data-act="amute" data-arg="off">Unmute now</button>` : ''}<p>Still firing when the mute ends? You get one notification then.</p>`;
 function aDetHTML(r){
   if (!r) return html`<div class="empty-page"><div class="empty-card"><h2>No rules here</h2><p>Try another filter.</p></div></div>`;

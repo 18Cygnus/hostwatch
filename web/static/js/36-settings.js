@@ -23,7 +23,7 @@ const DAYS_AT_MOST = 2147483647;
 const HUB_FIELDS = {
   public_url: {label: 'Public URL', say: 'Agents and links in messages use this address, and a browser can sign in and change things only from it.'},
   timezone: {label: 'Time zone', say: 'Nightly backups, quiet hours, weekly maintenance and the daily summary run by this clock, and times on screen are shown in it.'},
-  agent_interval_seconds: whole('Report every', 's', 10, 60, 15, html`Agents change to this pace with their next report; one started with <span class="mono">--interval</span> keeps its own.`),
+  agent_interval_seconds: whole('Report every', 's', 10, 60, 15, html`Agents change to this pace with their next report; one started with <code>--interval</code> keeps its own.`),
   allow_private_targets: {label: 'Allow addresses on your own network', say: 'Checks, channels, S3 backups and the heartbeat may then reach machines such as 192.168.1.10 or a Tailscale address; the hub machine itself and the internal services of a cloud provider stay blocked.'},
   max_hosts: whole('Most servers', 'servers', 1, 10000, 200, 'Once this many are enrolled, new ones are refused and those already here keep working.'),
   enrollment_token_ttl_seconds: {label: 'Add host command works for', def: 3600, say: 'Add host offers this lifetime first; commands already made keep theirs.'},
@@ -109,7 +109,7 @@ function hubMsgHTML(field, standing = '', sizer = ''){
   return html`<div class="hub-msg">${sizer ? html`<p class="hub-sizer" aria-hidden="true">${sizer}</p>` : ''}${said}</div>`;
 }
 const hubAria = field => html`aria-describedby="hub-${field}-say${HS.errors[field] ? ` hub-${field}-err` : ''}" ${HS.errors[field] ? html`aria-invalid="true"` : ''}`;
-const hubLabelHTML = field => html`<div class="set-lbl"><label for="hub-${field}"><b>${HUB_FIELDS[field].label}</b></label><span id="hub-${field}-say">${HUB_FIELDS[field].say}</span></div>`;
+const hubLabelHTML = field => html`<div class="set-lbl"><label id="hub-${field}-label" for="hub-${field}"><b>${HUB_FIELDS[field].label}</b></label><span id="hub-${field}-say">${HUB_FIELDS[field].say}</span></div>`;
 function hubNumberHTML(field){
   return html`<div class="hub-row">${hubLabelHTML(field)}<span class="m-num"><input class="m-inp" id="hub-${field}" data-hub-f="${field}" inputmode="numeric" autocomplete="off" value="${shown(field)}" ${hubAria(field)}><span class="m-u">${HUB_FIELDS[field].unit}</span></span>${hubMsgHTML(field)}</div>`;
 }
@@ -126,7 +126,7 @@ const HUB_CONTROLS = {
   timezone(){
     const value = shown('timezone');
     return html`<div class="hub-row col">${hubLabelHTML('timezone')}
-      <select class="m-inp mono" id="hub-timezone" data-hub-f="timezone" ${hubAria('timezone')}>${(ZONES.includes(value) ? ZONES : [value, ...ZONES]).map(z => html`<option ${z === value ? html`selected` : ''}>${z}</option>`)}</select>${hubMsgHTML('timezone')}</div>`;
+      ${hwSelectHTML('hub-timezone-box', ZONES.map(z => ({value: z, label: z})), value, '', {search: 'Search timezones', attrs: html`id="hub-timezone" data-hub-f="timezone" aria-labelledby="hub-timezone-label hub-timezone-box-v" ${hubAria('timezone')}`})}${hubMsgHTML('timezone')}</div>`;
   },
   agent_interval_seconds(){
     const value = shown('agent_interval_seconds'), [silent, rows, outage] = paceFacts(value);
@@ -218,7 +218,7 @@ function addressNotice(next){
   const scheme = !!old && old.split(':')[0] !== to.split(':')[0], bare = scheme && to.startsWith('http:');
   return html`${listed([
     html`Browsers can then sign in and change things only from ${url(to)}.`,
-    ...old ? [html`Servers already enrolled keep reporting to ${url(old)}. If that stops working, on each of them change <span class="mono">hub_url</span> in ${url('/var/lib/hostwatch-agent/credentials.json')} and restart the agent.`] : [],
+    ...old ? [html`Servers already enrolled keep reporting to ${url(old)}. If that stops working, on each of them change <code>hub_url</code> in <code>/var/lib/hostwatch-agent/credentials.json</code> and restart the agent.`] : [],
     'Invite links already sent stop working. Make new ones afterwards.',
     ...scheme ? ['Everyone is signed out, you included.'] : [],
     ...bare && new URL(old).hostname === new URL(to).hostname ? ['Browsers that opened this name over https keep using https for a year, so they cannot sign in at the new address. Use another name or an IP address.'] : [],
@@ -226,13 +226,13 @@ function addressNotice(next){
     ${to === here ? '' : html`<p class="m-warn">This page is at ${url(here)}, so it ${loopbackPage() ? 'may stop' : 'stops'} saving as soon as you confirm. The hub does not test the new address: open ${url(to)} in another tab first and see that this hub answers.</p>`}
     ${to.startsWith('http:') ? html`<p class="m-warn">Over plain http, passwords and agent tokens travel unencrypted.</p>` : ''}
     <p class="m-note">If the new address turns out wrong, run this on the hub machine. This page then works again.</p>
-    <pre class="m-code">sudo systemctl stop hostwatch-hub
+    ${copyBox(html`<pre class="m-code">sudo systemctl stop hostwatch-hub
 sudo -u hostwatch hw public-url set ${here}
-sudo systemctl start hostwatch-hub</pre>
+sudo systemctl start hostwatch-hub</pre>`)}
     <p class="m-note">With Docker, in the folder of compose.yaml:</p>
-    <pre class="m-code">docker compose stop hub
+    ${copyBox(html`<pre class="m-code">docker compose stop hub
 docker compose run --rm --no-deps hub public-url set ${here}
-docker compose start hub</pre>
+docker compose start hub</pre>`)}
     ${loopbackPage() ? html`<p class="m-note">These commands put this local address into invite links and Add host commands too. Once you are back in, set the public URL to the address your servers can reach.</p>` : ''}
     <p class="m-note">${recoveryLink('Other ways back')}</p>`;
 }

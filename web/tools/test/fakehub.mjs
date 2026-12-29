@@ -294,7 +294,7 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
     },
     'GET /api/v1/hub/status': () => json(hub.readStatus()),
     'PATCH /api/v1/me': (body) => {
-      if (body.onboarding_dismissed) hub.dismissed = at();
+      if ('onboarding_dismissed' in body) hub.dismissed = body.onboarding_dismissed ? at() : null;
       hub.name = body.display_name ?? hub.name;
       return json(me().user);
     },

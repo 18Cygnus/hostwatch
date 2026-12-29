@@ -433,7 +433,6 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0}
 #ah-wait [role=status]{flex:1;min-width:0;display:grid;gap:8px;justify-items:start;overflow-wrap:anywhere}
 .ah-host{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;justify-self:stretch;gap:8px}.ah-host>:only-child{grid-column:1/-1}
 .ah-causes{padding-left:18px;display:grid;gap:6px;font-size:12.5px;color:var(--body)}
-.ah-causes code,.ah-warn code{font-family:'JetBrains Mono',monospace;font-size:11.5px;overflow-wrap:anywhere}
 .logs{margin:16px 28px 24px;border-radius:14px;background:var(--panel-2);box-shadow:var(--card-shadow)}
 .logs header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);font-size:12px;color:var(--faint)}
 .logs header b{color:var(--text);font-weight:600;font-size:13px}
@@ -1031,7 +1030,6 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .step[aria-checked=true] .box .n{display:none}
 .step[aria-checked=true] .box svg{display:block}
 .step[aria-checked=true] .s{color:var(--faint);text-decoration:line-through}
-.step code{font-family:'JetBrains Mono',monospace;font-size:11.5px;background:var(--raise);padding:2px 6px;border-radius:5px;color:var(--text)}
 .tl{border-left:1px solid var(--line);margin-left:4px;padding-left:18px}
 .tli{position:relative;padding-bottom:14px;font-size:13.5px;line-height:1.45;color:var(--body)}
 .tli::before{content:"";position:absolute;left:-22px;top:5px;width:7px;height:7px;border-radius:50%;background:var(--bg);border:1.5px solid var(--line-2)}
@@ -1195,6 +1193,11 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .msel-menu{position:fixed;z-index:95;min-width:180px;max-height:364px;overflow:auto;overscroll-behavior:contain;padding:5px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);transform-origin:top left;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
 .msel-menu::-webkit-scrollbar{width:6px}.msel-menu::-webkit-scrollbar-track{background:transparent}.msel-menu::-webkit-scrollbar-thumb{background:var(--line-2);border-radius:99px}
 .msel-menu[data-flip=up]{transform-origin:bottom left}
+.msel-menu[data-search]{display:flex;flex-direction:column;gap:5px;overflow:hidden}
+.msel-q{flex:none}
+.msel-list{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+.msel-none{padding:6px 10px;font-size:12.5px;color:var(--muted)}.msel-none:empty{display:none}
+.msel-btn[aria-invalid=true]{box-shadow:inset 0 0 0 1px var(--crit)}
 
 .msel-opt{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:6px 10px;border-radius:8px;font-size:12.5px;color:var(--body);text-align:left;transition:background-color 100ms ease,color 100ms ease}
 .msel-opt .msel-l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1207,6 +1210,21 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 @media (hover:hover) and (pointer:fine){.msel-opt:not([aria-selected=true]):hover{background:var(--hover);color:var(--text)}}
 .msel-grp{padding:7px 10px 3px;font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
 .m-code{padding:11px 13px;border-radius:10px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line-2);font-family:'JetBrains Mono',monospace;font-size:11.5px;line-height:1.55;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+code:not([class]){font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:.92em;color:var(--text);padding:.08em .32em;border-radius:5px;background:var(--raise);overflow-wrap:anywhere;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+:is(.m-warn,.m-err,.sys,.warn-ink) code:not([class]){color:inherit;background:color-mix(in srgb,var(--panel) 65%,transparent)}
+.cp{position:relative;min-width:0}
+.cp>:first-child{display:block;padding-right:40px}
+.cp-btn{position:absolute;top:6px;right:6px;display:flex;align-items:center;justify-content:center;min-width:28px;height:28px;padding:0 7px;border-radius:7px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line-2);color:var(--body);font-size:11.5px;transition:opacity 120ms ease}
+.cp-btn svg{width:14px;height:14px;flex:none}
+.cp-btn svg+svg,.cp-btn:has(span:not(:empty)) svg:first-child{display:none}
+.cp-btn:has(span:not(:empty)) svg+svg{display:block}
+.cp-btn span{position:absolute;width:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.cp-btn.failed:has(span:not(:empty)) span{position:static;width:auto;clip-path:none}
+.cp-btn.failed:has(span:not(:empty)) svg{display:none}
+.cp-btn:focus-visible{transition:none}
+@media (hover:hover) and (pointer:fine){.cp-btn{opacity:0}.cp-btn:hover{color:var(--text)}.cp:hover>.cp-btn,.cp:focus-within>.cp-btn,.cp-btn:has(span:not(:empty)){opacity:1}}
+@media (pointer:coarse){.cp-btn{top:2px;right:2px;min-width:36px;height:36px}.cp-btn::after{content:"";position:absolute;inset:-4px}.cp>:first-child{min-height:40px;padding-right:44px}}
+:is(.m-info,.m-err,.ah-causes li)>.cp{margin:6px 0}
 .hw-morph{position:relative;overflow:hidden}.hw-ghost{position:absolute;inset:0;padding:inherit;pointer-events:none;-webkit-user-select:none;user-select:none}   /* morphHeight: leaving content is out of layout at once, over the box */
 .m-chk{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--body);cursor:pointer}.m-chk input{width:15px;height:15px;accent-color:var(--accent)}
 .m-info{padding:10px 12px;border-radius:10px;background:var(--raise);box-shadow:inset 0 0 0 1px var(--line);color:var(--body);font-size:12px;line-height:1.5}
@@ -1346,7 +1364,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 @keyframes boot-fail{to{visibility:visible}}
 .hub-wait{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;color:var(--muted);visibility:hidden;animation:boot-fail 0s 2s forwards}
 .gate{height:100dvh;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:24px 16px}
-body:has(>.gate:not([hidden]))>:not(.gate){display:none!important}
+body:has(>.gate:not([hidden]))>:not(.gate,.msel-menu){display:none!important}
 .gate-card{margin:auto 0;flex:none;width:100%;max-width:420px;display:flex;flex-direction:column;gap:14px;padding:24px;border-radius:16px;background:var(--panel);box-shadow:var(--card-shadow)}
 .gate .brand{padding:0}
 .gate :is(form,section){display:flex;flex-direction:column;gap:14px}

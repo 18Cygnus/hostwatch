@@ -10,7 +10,7 @@ const SETUP_SAYS = {
   rate_limited: 'Too many attempts from this address.',
 };
 const LOOPBACK_WARNING = html`Other machines cannot reach this address, it only works on the hub machine. Use one they can open, such as <code>https://hub.example.net</code> or <code>http://192.168.1.5:8080</code>.`;
-const WRONG_ADDRESS = html`This is not the hub’s public URL, so the hub refuses sign-in and changes from here. Open hostwatch at its public URL.<br>Is that address wrong? On the hub machine, stop the hub, run <code>sudo -u hostwatch hw public-url set ${location.origin}</code> and start it again. For Docker, and for a way without a restart, see <a class="a-link" href="https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/hub.md#a-mistyped-public-url" target="_blank" rel="noopener noreferrer">A mistyped public URL</a>.`;
+const WRONG_ADDRESS = html`This is not the hub’s public URL, so the hub refuses sign-in and changes from here. Open hostwatch at its public URL.<br>Is that address wrong? On the hub machine, stop the hub and run:${commandBox(`sudo -u hostwatch hw public-url set ${location.origin}`)}Then start it again. For Docker, and for a way without a restart, see <a class="a-link" href="https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/hub.md#a-mistyped-public-url" target="_blank" rel="noopener noreferrer">A mistyped public URL</a>.`;
 const LOGIN_SAYS = {
   invalid_credentials: 'Email or password is wrong.',
   origin_mismatch: WRONG_ADDRESS,
@@ -31,7 +31,7 @@ const gateField = ({name, label, type = 'text', complete = 'off', value = '', hi
   ${type === 'url' ? html`<code hidden></code>` : ''}
   ${hint ? html`<p>${hint}</p>` : ''}</div>`;
 const gateForm = (body, button) => html`<form method="post" novalidate>${body}<div class="gate-msg"></div><p class="gate-wait"></p><button type="submit" class="ghost primary gate-wide">${button}</button></form>`;
-const say = (form, message, tone = 'err') => setHTML(form.querySelector('.gate-msg'), message ? html`<p class="m-${tone}" role="alert">${message}</p>` : '');
+const say = (form, message, tone = 'err') => setHTML(form.querySelector('.gate-msg'), message ? html`<div class="m-${tone}" role="alert">${message}</div>` : '');
 
 function onSubmit(form, label, says, work){
   form.addEventListener('submit', async e => {
@@ -51,7 +51,7 @@ function refused(error, form, says){
   if (error.code === 'invalid_setup_code' && onStepBack) return onStepBack(1, says.invalid_setup_code);
   if (error.code === 'rate_limited') return lockOut(form, says.rate_limited, error.retryAfter || 60);
   const loose = error.fields.filter(f => !form.elements.namedItem(f.field));
-  [...error.fields].reverse().forEach(f => { const input = form.elements.namedItem(f.field); if (input) fieldErr(input, f.message); });
+  [...error.fields].reverse().forEach(f => { const named = form.elements.namedItem(f.field), input = named?.type === 'hidden' ? named.parentElement.querySelector('.msel-btn') : named; if (input) fieldErr(input, f.message); });
   if (loose.length) say(form, loose[0].message);
   else if (!error.fields.length) say(form, says[error.code] ?? (error.status >= 500 && error.status !== 503 ? `${error.message} Try again, or check the hub log.` : error.message));
 }
@@ -89,12 +89,12 @@ function recoveryStep({delivery, recovery_key: key, key_id: id}){
   const shown = delivery === 'shown';
   return html`<h1 tabindex="-1">${shown ? 'Save your recovery key' : 'Store your recovery key'}</h1>
     <p>hostwatch encrypts the secrets it stores with this key. The key is not stored in the database, and a hub on a new machine needs it to read them.</p>
-    ${shown ? html`<code class="m-code gate-key">${key}</code>
+    ${shown ? html`${copyBox(html`<code class="m-code gate-key">${key}</code>`)}
       <div class="gate-row"><button type="button" class="ghost" data-copy>Copy key</button>${onIosHomeScreen() ? '' : html`<button type="button" class="ghost" data-save>Download</button>`}</div>
-      <p>Put it in a password manager now. ${onIosHomeScreen() ? 'To save it as a file, open hostwatch in Safari. ' : ''}Later, <code>sudo -u hostwatch hw master-key show</code> on the hub machine prints it again.</p>`
+      <p>Put it in a password manager now. ${onIosHomeScreen() ? 'To save it as a file, open hostwatch in Safari. ' : ''}Later, this command on the hub machine prints it again:</p>${commandBox('sudo -u hostwatch hw master-key show')}`
     : html`<p class="m-warn">This page is not on HTTPS, so the key is not sent to the browser.</p>
-      <p>Run this on the hub machine and store what it prints in a password manager:</p><code class="m-code">sudo -u hostwatch hw master-key show</code>
-      <p>If the hub runs in Docker:</p><code class="m-code">docker compose exec hub /hw master-key show</code>`}
+      <p>Run this on the hub machine and store what it prints in a password manager:</p>${commandBox('sudo -u hostwatch hw master-key show')}
+      <p>If the hub runs in Docker:</p>${commandBox('docker compose exec hub /hw master-key show')}`}
     <p>Key ID <code>${id}</code></p>
     ${gateForm(html`<label class="m-chk"><input type="checkbox">${shown ? 'I saved the recovery key in a password manager.' : 'I stored the recovery key from the hub machine.'}</label>`, 'Continue')}`;
 }
@@ -126,7 +126,7 @@ function setupPage(el){
       <h1>Set up hostwatch</h1>
       <p>Enter the setup code from the hub log. It proves you control the machine this hub runs on.</p>
       ${gateForm(html`${gateField({name: 'setup_code', label: 'Setup code', hint: '12 characters, valid for 60 minutes.'})}
-        <p class="m-info">It is in the hub log, on the line with <code>setup_code=</code>. With systemd: <code>sudo journalctl -u hostwatch-hub --no-pager</code>. With Docker: <code>docker compose logs hub</code>. A restart, such as <code>sudo systemctl restart hostwatch-hub</code>, prints a new code.</p>`, 'Continue')}
+        <div class="m-info">It is in the hub log, on the line with <code>setup_code=</code>. With systemd:${commandBox('sudo journalctl -u hostwatch-hub --no-pager')}With Docker:${commandBox('docker compose logs hub')}A restart prints a new code:${commandBox('sudo systemctl restart hostwatch-hub')}</div>`, 'Continue')}
     </section>
     <section data-step="2" hidden></section>
     <section data-step="3" hidden>
@@ -138,7 +138,7 @@ function setupPage(el){
         ${gateField({name: 'public_url', label: 'Public URL of this hub', type: 'url', value: suggested, hint: 'The address your servers use to reach this hub. Every agent stores it, so choose one that will not change. No domain? Tailscale HTTPS, Cloudflare Tunnel, dynamic DNS or your provider’s URL work.'})}
         <p class="m-warn gate-loopback" hidden>${LOOPBACK_WARNING}</p>
         <p class="m-warn gate-http" hidden>This address uses http://. Passwords and agent tokens would travel unencrypted. Put the hub behind HTTPS, or continue if this is a trial on a network you trust.</p>
-        <div class="m-sec"><label class="m-lbl" for="g-timezone">Timezone</label><select class="m-inp" id="g-timezone" name="timezone">${zones.map(z => html`<option>${z}</option>`)}</select><p>hostwatch shows times in this timezone.</p></div>`, 'Create admin and sign in')}
+        <div class="m-sec"><label class="m-lbl" id="g-timezone-lbl" for="g-timezone">Timezone</label>${hwSelectHTML('g-timezone-box', zones.map(z => ({value: z, label: z})), zone, '', {search: 'Search timezones', input: 'timezone', attrs: html`id="g-timezone" aria-labelledby="g-timezone-lbl g-timezone-box-v"`})}<p>hostwatch shows times in this timezone.</p></div>`, 'Create admin and sign in')}
     </section>`));
   const [first, second, third] = el.querySelectorAll('[data-step]');
   const show = (wanted, message) => {
@@ -196,7 +196,7 @@ function signedUp(el, origin){
   }
   setHTML(el, gateCard(html`<h1 tabindex="-1">Admin account created</h1>
     <p>Open hostwatch at its public URL and sign in there.</p>
-    <code class="m-code">${origin}</code>
+    ${copyBox(html`<code class="m-code">${origin}</code>`)}
     <a class="ghost primary gate-wide">Open hostwatch</a>
     <p>If it does not open, check that the address reaches this hub.</p>`));
   el.querySelector('a').href = origin;
@@ -267,6 +267,7 @@ function errorPage(el, status){
 function openGate(screen){
   const el = gateBox(), was = gateScreen;
   gateScreen = screen; onStepBack = null;
+  closeSelectMenus();
   el.hidden = !screen;
   setHTML(el, '');
   if (!screen){

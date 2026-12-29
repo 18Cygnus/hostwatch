@@ -480,7 +480,7 @@ function openHubChannel(id, back = closeModal){
     const topic = channel.revealed_topic, server = channel.config?.base_url;
     ui.paint(html`
       ${topic ? html`<p class="m-note">On your phone:</p>
-      <ol class="ah-causes"><li>Install the <b>ntfy</b> app from Google Play, F-Droid or the App Store.</li><li>In the app, tap <b>+</b> and subscribe to this topic, exactly as written${server && server !== 'https://ntfy.sh' ? html`, with <b>Use another server</b> set to <code>${server}</code>` : ''}:<pre class="m-code" id="ch-topic-shown" tabindex="0">${topic}</pre></li><li>Press <b>Send test</b> below. The message should arrive on the phone.</li></ol>
+      <ol class="ah-causes"><li>Install the <b>ntfy</b> app from Google Play, F-Droid or the App Store.</li><li>In the app, tap <b>+</b> and subscribe to this topic, exactly as written${server && server !== 'https://ntfy.sh' ? html`, with <b>Use another server</b> set to <code>${server}</code>` : ''}:${copyBox(html`<pre class="m-code" id="ch-topic-shown" tabindex="0">${topic}</pre>`)}</li><li>Press <b>Send test</b> below. The message should arrive on the phone.</li></ol>
       <p class="m-info">The topic works like a password: anyone who knows it can read your alerts. It is shown only now.</p>`
       : html`<p class="m-note">Send a test and look for it in ${CHANNEL_KINDS[channelKind(channel)].call}.</p>`}
       <div class="a-dest" id="ch-result" role="status"></div>
@@ -488,6 +488,7 @@ function openHubChannel(id, back = closeModal){
       <div class="m-foot">${topic ? html`<button class="ghost btn" id="ch-copy">Copy topic</button>` : ''}<span class="sp"></span><button class="ghost btn" id="ch-done">Done</button><button class="ghost primary btn" id="ch-test">Send test</button></div>`, topic ? '#ch-copy' : '#ch-test');
     $('#ch-done').onclick = back;
     if (topic) ui.scrim.dataset.hold = '1';
+    $('#ch-topic-shown')?.addEventListener('hwcopied', () => delete ui.scrim.dataset.hold);
     const bound = $('#ch-bound');
     pages(hubGet, '/alert-rules').then(rules => {
       const n = rules.filter(r => r.enabled && !untouched(r) && r.channels.some(c => c.id === channel.id)).length;

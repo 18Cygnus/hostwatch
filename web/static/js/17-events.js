@@ -155,6 +155,13 @@ const ACT = {
   hostpause: id => setPaused(id),
   hostedit: id => openHostEdit(id),
   dismisssteps: () => hubSend('PATCH', '/me', {onboarding_dismissed: true}).catch(showError),
+  showsteps: async () => {
+    try { await hubSend('PATCH', '/me', {onboarding_dismissed: false}); } catch (error) { return showError(error); }
+    const land = () => document.querySelector('.steps')?.focus();
+    if (['', '#/overview'].includes(location.hash)) return land();
+    addEventListener('hashchange', land, {once: true});
+    location.hash = '#/overview';
+  },
   chartalert: hostId => openRuleEditor(null, {host: hostId, metric: 'cpu', th: 85, clear: 75}),
   newrule: () => openRuleEditor(null),
   aedit: id => openRuleEditor(rById(id)),

@@ -506,7 +506,7 @@ test('FR_UI_01 U9_B17 the removal command quotes its address and names Docker', 
   await until(() => a.$('#he-delete'), 'edit host');
   a.$('#he-delete').click();
   assert.equal(a.text('#modal-scrim .m-code'), "curl -fsSL 'https://hub.example.net/install.sh' | sudo sh -s -- --uninstall --purge");
-  assert.match(a.text('#modal-scrim .m-body'), /With Docker Compose, run docker compose down -v in the folder of its compose\.yaml instead\./);
+  assert.match(a.text('#modal-scrim .m-body'), /With Docker Compose, run this in the folder of its compose\.yaml instead:\s*docker compose down -v/);
 });
 
 test('FR_UI_09 U9_B7 the Enter that ends a word in Safari saves nothing', async (t) => {

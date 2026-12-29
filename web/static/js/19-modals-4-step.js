@@ -52,7 +52,7 @@ document.getElementById('modal-scrim').addEventListener('click', e => { if (e.ta
    width held, and a missing or clashing field gets its own message under it. A toast there would cover the drawer body
    on a phone or tablet, and an error far from its field is easy to miss. */
 function saidIn(btn, text, ms = 1600){
-  if (!btn.dataset.l0){ btn.dataset.l0 = btn.textContent; btn.style.minWidth = btn.offsetWidth + 'px'; }
+  if (btn.dataset.l0 === undefined){ btn.dataset.l0 = btn.textContent; btn.style.minWidth = btn.offsetWidth + 'px'; }
   btn.textContent = text; clearTimeout(btn.hwT);
   btn.hwT = setTimeout(() => { btn.textContent = btn.dataset.l0; delete btn.dataset.l0; btn.style.minWidth = ''; }, ms);
 }
@@ -244,7 +244,7 @@ function openRuleEditor(existing, preset, draft = false){
       <p class="m-ferr" id="re-nerr" hidden>Give the rule a name: it is the title of the alert.</p>
       <textarea class="m-ta" id="re-todo" placeholder="What should I do when this fires? Put commands in \`backticks\`." aria-label="Runbook">${f.todo}</textarea>
     </div>
-    <div class="yaml-box" id="re-yaml-box" hidden><div class="yaml-top"><span>Read-only YAML</span><button type="button" class="sb-btn btn" id="re-yaml-cp">Copy</button></div><pre class="yaml-pre" id="re-yaml"></pre></div>
+    <div class="yaml-box" id="re-yaml-box" hidden><div class="yaml-top"><span>Read-only YAML</span><button type="button" class="sb-btn btn" id="re-yaml-cp">Copy</button></div>${copyBox(html`<pre class="yaml-pre" id="re-yaml"></pre>`)}</div>
     <div class="m-foot"><button class="ghost btn" id="re-yaml-btn">View as YAML</button><span class="sp"></span><button class="ghost btn" id="re-cancel">Cancel</button><button class="ghost primary btn" id="re-save">${isEdit ? 'Save rule' : 'Create rule'}</button></div>
   `, {drawer: true, label: isEdit ? 'Edit alert rule' : draft ? 'Duplicate alert rule' : 'New alert rule'});
   const s = document.getElementById('modal-scrim'), $ = sel => s.querySelector(sel);

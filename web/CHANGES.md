@@ -158,7 +158,6 @@ ARY-91, S8: on the Channels tab the button at the top is Add channel and the sec
 +#ah-wait [role=status]{flex:1;min-width:0;display:grid;gap:8px;justify-items:start;overflow-wrap:anywhere}
 +.ah-host{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;justify-self:stretch;gap:8px}.ah-host>:only-child{grid-column:1/-1}
 +.ah-causes{padding-left:18px;display:grid;gap:6px;font-size:12.5px;color:var(--body)}
-+.ah-causes code,.ah-warn code{font-family:'JetBrains Mono',monospace;font-size:11.5px;overflow-wrap:anywhere}
 ```
 ```diff css/app.css
 -.grp{display:flex;justify-content:space-between;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:12px 10px 6px}
@@ -301,6 +300,9 @@ ARY-97: an incident says what is read now. Under the title stand the value now, 
 The next hunk is ARY-90: a select list is 364 px high at most, not 240, so the seven reminder intervals show on a touch phone, and `js/18-custom-themed-select.js` caps the list to the room above or below its button and opens to the side with more of it. IDs: FR-ALERT-06, FR-UI-08.
 
 ```diff css/app.css
+-.step code{font-family:'JetBrains Mono',monospace;font-size:11.5px;background:var(--raise);padding:2px 6px;border-radius:5px;color:var(--text)}
+```
+```diff css/app.css
 -.actbar{position:sticky;bottom:0;border-top:1px solid var(--line);background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);padding:12px 44px;display:flex;align-items:center;justify-content:space-between}
 -.actbar .who{color:var(--muted)}.actbar .who b{color:var(--text);font-weight:500}
 +.actbar{position:sticky;bottom:0;z-index:2;border-top:1px solid var(--line);background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);padding:12px 44px;display:flex;align-items:center;justify-content:space-between}
@@ -328,6 +330,30 @@ The next hunk is ARY-90: a select list is 364 px high at most, not 240, so the s
 ```
 ARY-96: on a phone, the reason a dialog's buttons are held takes its own line above them, instead of a column a few words wide between them. IDs: FR-UI-02.
 
+```diff css/app.css
++.msel-menu[data-search]{display:flex;flex-direction:column;gap:5px;overflow:hidden}
++.msel-q{flex:none}
++.msel-list{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
++.msel-none{padding:6px 10px;font-size:12.5px;color:var(--muted)}.msel-none:empty{display:none}
++.msel-btn[aria-invalid=true]{box-shadow:inset 0 0 0 1px var(--crit)}
+```
+```diff css/app.css
++code:not([class]){font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:.92em;color:var(--text);padding:.08em .32em;border-radius:5px;background:var(--raise);overflow-wrap:anywhere;-webkit-box-decoration-break:clone;box-decoration-break:clone}
++:is(.m-warn,.m-err,.sys,.warn-ink) code:not([class]){color:inherit;background:color-mix(in srgb,var(--panel) 65%,transparent)}
++.cp{position:relative;min-width:0}
++.cp>:first-child{display:block;padding-right:40px}
++.cp-btn{position:absolute;top:6px;right:6px;display:flex;align-items:center;justify-content:center;min-width:28px;height:28px;padding:0 7px;border-radius:7px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line-2);color:var(--body);font-size:11.5px;transition:opacity 120ms ease}
++.cp-btn svg{width:14px;height:14px;flex:none}
++.cp-btn svg+svg,.cp-btn:has(span:not(:empty)) svg:first-child{display:none}
++.cp-btn:has(span:not(:empty)) svg+svg{display:block}
++.cp-btn span{position:absolute;width:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
++.cp-btn.failed:has(span:not(:empty)) span{position:static;width:auto;clip-path:none}
++.cp-btn.failed:has(span:not(:empty)) svg{display:none}
++.cp-btn:focus-visible{transition:none}
++@media (hover:hover) and (pointer:fine){.cp-btn{opacity:0}.cp-btn:hover{color:var(--text)}.cp:hover>.cp-btn,.cp:focus-within>.cp-btn,.cp-btn:has(span:not(:empty)){opacity:1}}
++@media (pointer:coarse){.cp-btn{top:2px;right:2px;min-width:36px;height:36px}.cp-btn::after{content:"";position:absolute;inset:-4px}.cp>:first-child{min-height:40px;padding-right:44px}}
++:is(.m-info,.m-err,.ah-causes li)>.cp{margin:6px 0}
+```
 ```diff css/app.css
 +@media (max-width:640px){.m-foot .sp:not(:empty){flex-basis:100%;order:-1}.m-foot .sp:not(:empty)+.ghost{margin-left:auto}}
 ```
@@ -387,7 +413,7 @@ ARY-91, S2: the grey hint of the password field is not shown while that field sh
 +@keyframes boot-fail{to{visibility:visible}}
 +.hub-wait{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;color:var(--muted);visibility:hidden;animation:boot-fail 0s 2s forwards}
 +.gate{height:100dvh;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:24px 16px}
-+body:has(>.gate:not([hidden]))>:not(.gate){display:none!important}
++body:has(>.gate:not([hidden]))>:not(.gate,.msel-menu){display:none!important}
 +.gate-card{margin:auto 0;flex:none;width:100%;max-width:420px;display:flex;flex-direction:column;gap:14px;padding:24px;border-radius:16px;background:var(--panel);box-shadow:var(--card-shadow)}
 +.gate .brand{padding:0}
 +.gate :is(form,section){display:flex;flex-direction:column;gap:14px}
@@ -598,6 +624,10 @@ The owner then had the red badge and the orange text darkened in Hostwatch light
 Before the hub status is read the status bar keeps `--:--:--`, the offline bar and its spoken sentence say that nothing has been loaded, and the scope lists, the More sheet, the command palette and the Customize panel give no count and no "no hosts". What is open fills in once the hub answers. **Backups** is in the sidebar from the start, so the Scope list below it does not move for an admin.
 
 From 641 px the six figures of the Overview are one row, 86 px high like their loading shape. Below a strip of 900 px the figures, units and padding follow its width, and below 730 px the number of paused servers has a pause sign instead of the word, which stays in its title. Only a sidebar opened by hand below 810 px leaves too little room: then there are two rows of three. On a phone on its side the loading shape is as low as the strip. IDs: FR-UI-01, FR-UI-04, FR-UI-09.
+
+## Commands, values to copy and searchable lists (ARY-133)
+
+Code inside a sentence has a thin ground, a command to run stands on its own line, and every box with a value to copy has its own copy button: it shows on hover and on keyboard focus, and always on a touch screen. The dropdown of the rule editor can be searched and replaces the two timezone selects of the browser. A hidden first-steps list leaves an icon in the status bar, and a row in the More sheet on a phone (`css/app.css`, hunks above). IDs: FR-SETUP-03, FR-SETUP-06, FR-UI-08.
 
 ## New files
 

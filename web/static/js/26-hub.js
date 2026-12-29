@@ -42,7 +42,10 @@ function paintStore(){
   CAN_WRITE = s.me?.permissions.can_write ?? false;
   HUB_VERSION = s.hub?.version ?? '';
   AL.quiet = AL.quietWant ?? !!s.settings?.quiet_enabled;
-  ONBOARDING = CAN_WRITE && !s.me?.user.onboarding_dismissed_at ? s.hub?.onboarding ?? null : null;
+  const hidden = !!s.me?.user.onboarding_dismissed_at, onboarding = CAN_WRITE ? s.hub?.onboarding ?? null : null;
+  ONBOARDING = hidden ? null : onboarding;
+  HIDDEN_STEPS = hidden ? onboarding : null;
+  syncStepsButton();
   stepsSeen &&= !!s.me;
   if (!s.me && TEAM.name){ closeModal({instant: true}); closeCmdk(false); closeMobileSheet({instant: true}); AL.draft = null; S.q = ''; }
   const openHost = currentOpenHost(), deleted = openHost && s.phase === 'ready' && !s.hosts.has(openHost) ? nameOf(openHost) : '';

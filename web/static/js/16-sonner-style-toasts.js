@@ -147,7 +147,7 @@ function render(){
   if (tipFor && !tipFor.isConnected) hideTip();
   coverList();
   placeSeen = place;
-  watchRows(v); syncRove(v); syncReadOnly(); placeBanner(); placeToasts();
+  watchRows(v); syncRove(v); syncReadOnly(); placeBanner(); placeToasts(); keepSelect();
   AL.menu &&= !!v.querySelector('.amute-wrap');
 }
 const ROVE = 'tr.row, .hlist .host, #lrows > .lrow, .inbox .inc, .alist .a-nm';
