@@ -25,7 +25,17 @@ test('ARY137_16 every summary opens with the arrow of the dropdowns', async ({ p
   const hung = await page.locator('#bk-rule').evaluate((e) => {
     const words = document.createRange();
     words.selectNodeContents(e);
-    return { start: words.getClientRects()[0].left - e.getBoundingClientRect().left, lines: words.getClientRects().length };
+    return { start: words.getClientRects()[0].left - e.parentElement!.getBoundingClientRect().left, lines: words.getClientRects().length };
   });
   expect(hung).toEqual({ start: 0, lines: 1 });
+  for (const [state, name] of [['uptime.healthy', '#nc-more summary'], ['hub.defaults', '#hub-summary'], ['users.team', '.pp-past > summary'], ['backups.s3ok', '#bk-rule']]) {
+    await open(page, origin, state);
+    if (state === 'uptime.healthy') await page.locator('[data-act=newcheck]').first().click();
+    const ground = await page.locator(name).evaluate((e) => {
+      const before = getComputedStyle(e, '::before'), style = getComputedStyle(e);
+      return { inside: parseFloat(style.paddingLeft) + parseFloat(before.marginLeft), round: style.borderTopLeftRadius };
+    });
+    expect(ground.inside, name).toBeGreaterThan(0);
+    expect(ground.round, name).toBe('6px');
+  }
 });
