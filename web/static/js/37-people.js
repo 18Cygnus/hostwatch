@@ -119,7 +119,7 @@ function invitesHTML(){
     const waiting = invites.filter(i => i.status === 'pending'), past = invites.filter(i => i.status !== 'pending');
     return html`<button class="ghost primary btn pp-more" data-admin data-act="invite">Invite someone</button>
       ${waiting.length ? waiting.map(row) : html`<p class="mu a-none">No invite is waiting.</p>`}
-      ${past.length ? html`<details class="pp-past"><summary>${several(past.length, 'old invite')}: used, expired or revoked</summary>${past.map(row)}</details>` : ''}`;
+      ${past.length ? html`<details class="pp-past" data-grow="pp-past"><summary>${several(past.length, 'old invite')}: used, expired or revoked</summary>${past.map(row)}</details>` : ''}`;
   });
 }
 const inviteLifeHTML = () => STORE.state.settings?.invite_ttl_hours === undefined ? '' : hubFormHTML(INVITE_FORM());

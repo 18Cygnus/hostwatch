@@ -170,7 +170,7 @@ const dropSettled = () => { for (const field in HS.draft) if (stored(field) !== 
 function drawHub(view){
   if (hubSettings().agent_interval_seconds === undefined) return setHTML(view, html`<div class="settings"><div class="set-wrap">${settingsTabsHTML()}${hubHeadHTML()}<p class="mu">${STORE.state.error?.message ?? 'Loading…'}</p></div></div>`);
   const fresh = !view.querySelector('.hubset');
-  if (fresh) setHTML(view, html`<div class="settings hubset"><div class="set-wrap"><div id="hub-tabs"></div><div id="hub-head"></div><div id="hub-main"></div><div id="hub-elsewhere"></div><details class="set-sec hub-adv" id="hub-adv"><summary id="hub-summary"></summary><div id="hub-advanced"></div></details></div></div>`);
+  if (fresh) setHTML(view, html`<div class="settings hubset"><div class="set-wrap"><div id="hub-tabs"></div><div id="hub-head"></div><div id="hub-main"></div><div id="hub-elsewhere"></div><details class="set-sec hub-adv" id="hub-adv" data-grow="hub-adv"><summary id="hub-summary"></summary><div id="hub-advanced"></div></details></div></div>`);
   for (const [id, part] of hubParts()) paintPart(id, part());
   const advanced = document.getElementById('hub-adv'), why = ADVANCED.filter(f => HS.errors[f] || movedUnder(f)).join();
   if (fresh ? why || ADVANCED.some(f => f in HS.draft) : why && why !== HS.why) advanced.open = true;

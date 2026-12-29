@@ -462,6 +462,7 @@ ARY-96: on a phone, the reason a dialog's buttons are held takes its own line ab
 ```
 ```diff css/app.css
 -.m-chk{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--body);cursor:pointer}.m-chk input{width:15px;height:15px;accent-color:var(--accent)}
++.hw-sizing{overflow:clip;flex:none}.modal.hw-sizing{overflow:hidden}
 +.m-chk{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--body);cursor:pointer}.m-chk input{appearance:none;flex:none;width:16px;height:16px;display:grid;place-items:center;border-radius:5px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--faint);cursor:pointer}.m-chk input:checked{background:var(--accent);box-shadow:none}.m-chk input:checked::before{content:"";width:12px;height:12px;background:var(--on-accent);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5 10 17.5 19 7.5'/%3E%3C/svg%3E") center/contain no-repeat}.m-chk input:disabled{opacity:.4;cursor:not-allowed}@media (forced-colors:active){.m-chk input{appearance:auto}}
 ```
 ```diff css/app.css

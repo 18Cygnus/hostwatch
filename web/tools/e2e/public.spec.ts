@@ -326,8 +326,10 @@ for (const [size, viewport] of [['390 px', { width: 390, height: 844 }], ['200% 
       await expect(heading(page, title)).toBeVisible();
       expect(await page.locator('#gate').evaluate((gate) => [gate.scrollWidth - gate.clientWidth, document.documentElement.scrollWidth - innerWidth])).toEqual([0, 0]);
       const button = page.locator('#gate [type=submit]:visible, #gate a:visible').last();
-      await button.scrollIntoViewIfNeeded();
-      await expect(button).toBeInViewport();
+      await expect(async () => {
+        await button.scrollIntoViewIfNeeded();
+        await expect(button).toBeInViewport({ timeout: 300 });
+      }).toPass();
     };
     await page.goto(`http://${lan}:4175`);
     await fits('Set up hostwatch');
