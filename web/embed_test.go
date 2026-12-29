@@ -82,8 +82,8 @@ func TestFR_HUB_11_AssetsLoadFromANestedPath(t *testing.T) {
 		}
 		loaded++
 	}
-	if loaded != 7 {
-		t.Fatalf("index.html references %d assets, want 7", loaded)
+	if loaded != 9 {
+		t.Fatalf("index.html references %d assets, want 9", loaded)
 	}
 }
 

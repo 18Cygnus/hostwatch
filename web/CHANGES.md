@@ -10,6 +10,10 @@ Reason: a `<style>` element created by script breaks `style-src 'self'`. The sam
 
 Reason: no inline script or `<style>` under CSP (NFR-15), no request to a third party from the admin's browser (FR-HUB-09), everything served from `go:embed` (FR-HUB-11). The favicon link is untouched: the prototype ships `data:,` and `syncFavicon` draws the mark into it, which `img-src data:` allows. The two font preloads keep the font swap from shifting the layout (Geist alone leaves 4 to 8 px in Firefox). Every asset URL in `index.html` is absolute, because the hub answers any path without an extension with `index.html` and the assets must still load from a nested path such as `/invite/abc`.
 
+## `index.html`: Home Screen icon and web app manifest
+
+`index.html` links `apple-touch-icon.png` and `manifest.json`, and names the icon `hostwatch` with `apple-mobile-web-app-title`, so a phone does not take the name and a letter from the title of the page that was open. The CSP gains `manifest-src 'self'`. `display` is `minimal-ui`, not `standalone`, and there is no `apple-mobile-web-app-capable` tag: a Home Screen web app of an iPhone shows a downloaded file over itself with no way back (WebKit bug 236943), and the recovery key and backup archives are downloads. iOS before 26 treats `minimal-ui` as `browser` and opens the icon in Safari; iOS 26 opens every Home Screen icon as a web app unless **Open as Web App** is switched off, whatever the manifest says; Android installs it with a small toolbar. The four PNG files are opaque and replaceable as they are. IDs: FR-HUB-11, NFR-15.
+
 ## `index.html`: main script loaded as `js/app.js`
 
 Reason: CSP forbids an inline script (NFR-15). `web.AppJS` joins the source files into the one script the browser loads. The joined file is not stored in git and needs no build step. One script keeps the prototype's behaviour: functions are hoisted across all sections and nothing can run between them. IDs: FR-HUB-11.

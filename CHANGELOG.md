@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- hostwatch has its own icon on the Home Screen of a phone and is named **hostwatch** there, not after the page you added it from. A Home Screen icon you added before keeps its old picture: remove it and add it again, then sign in.
+
 ## 0.1.0-rc.1
 
 The candidate for 0.1.0: hostwatch is now set up on screen instead of with `curl`, shows every disk of a server, and notices when its own internet is cut.
