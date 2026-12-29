@@ -1226,7 +1226,7 @@ code:not([class]){font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font
 .cp-btn:focus-visible{transition:none}
 @media (hover:hover) and (pointer:fine){.cp-btn{opacity:0}.cp-btn:hover{color:var(--text)}.cp:hover>.cp-btn,.cp:focus-within>.cp-btn,.cp-btn:has(span:not(:empty)){opacity:1}}
 @media (pointer:coarse){.cp-btn::after{content:"";position:absolute;inset:-8px}}
-:is(.m-info,.m-err,.ah-causes li)>.cp{margin:6px 0}
+:is(.m-info,.m-err,.t-msg,.ah-causes li)>.cp{margin:6px 0}
 .hw-morph{position:relative;overflow:hidden}.hw-ghost{position:absolute;inset:0;padding:inherit;pointer-events:none;-webkit-user-select:none;user-select:none}   /* morphHeight: leaving content is out of layout at once, over the box */
 .hw-sizing{overflow:clip}.modal.hw-sizing{overflow:hidden}
 .m-chk{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--body);cursor:pointer}.m-chk input{width:15px;height:15px;accent-color:var(--accent)}

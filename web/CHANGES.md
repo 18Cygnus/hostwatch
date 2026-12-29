@@ -356,7 +356,7 @@ ARY-96: on a phone, the reason a dialog's buttons are held takes its own line ab
 +.cp-btn:focus-visible{transition:none}
 +@media (hover:hover) and (pointer:fine){.cp-btn{opacity:0}.cp-btn:hover{color:var(--text)}.cp:hover>.cp-btn,.cp:focus-within>.cp-btn,.cp-btn:has(span:not(:empty)){opacity:1}}
 +@media (pointer:coarse){.cp-btn::after{content:"";position:absolute;inset:-8px}}
-+:is(.m-info,.m-err,.ah-causes li)>.cp{margin:6px 0}
++:is(.m-info,.m-err,.t-msg,.ah-causes li)>.cp{margin:6px 0}
 ```
 ```diff css/app.css
 +.hw-sizing{overflow:clip}.modal.hw-sizing{overflow:hidden}
@@ -634,7 +634,7 @@ From 641 px the six figures of the Overview are one row, 86 px high like their l
 
 ## Commands, values to copy and searchable lists (ARY-133)
 
-Code inside a sentence has a thin ground, a command to run stands on its own line, and every box with a value to copy has its own copy button: it shows on hover and on keyboard focus, and always on a touch screen. It stands 6 px from the edges, so in the middle of a box of one line and in the top right corner of a taller one. A command breaks between its words. The dropdown of the rule editor can be searched and replaces the two timezone selects of the browser. A hidden first-steps list leaves an icon in the status bar, and a row in the More sheet on a phone (`css/app.css`, hunks above). IDs: FR-SETUP-03, FR-SETUP-06, FR-UI-08.
+Code inside a sentence has a thin ground, a command to run stands on its own line, and every box with a value to copy has its own copy button: it shows on hover and on keyboard focus, and always on a touch screen. It stands 6 px from the edges, so in the middle of a box of one line and in the top right corner of a taller one. A command breaks between its words. The baselines of Incidents and Alert rules differ only in the commands of a runbook. The dropdown of the rule editor can be searched and replaces the two timezone selects of the browser. A hidden first-steps list leaves an icon in the status bar, and a row in the More sheet on a phone (`css/app.css`, hunks above). IDs: FR-SETUP-03, FR-SETUP-06, FR-UI-08.
 
 ## New files
 
