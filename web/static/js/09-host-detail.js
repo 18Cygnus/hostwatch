@@ -181,7 +181,7 @@ function renderHost(){
         ${hostChecks.length ? hostChecks.map(ck => html`<button class="hc-row btn" data-act="ucheck" data-arg="${ck.id}">${sicon(ck.paused ? 'ok' : ck.st)}<b>${ck.name}</b><span class="hc-t mono">${ck.type} · ${ck.target}</span><span class="hc-r"><span class="mono ${ck.st === 'crit' && !ck.paused ? 'crit-ink' : ''}" ${ck.paused || ck.ms == null ? '' : html`data-live="hc-ms-${ck.id}"`}>${ck.paused ? 'Paused' : ck.ms == null ? ck.word ?? 'timeout' : fmtMs(ck.ms)}</span>${I.arrow}</span></button>`) : html`<p class="mu" style="font-size:12.5px">${DEMO || STORE.state.screen?.data ? 'No external uptime checks attached to this host yet.' : 'Loading…'}</p>`}</div>`}
       <div class="two">
         <div class="card panel"><h3 aria-level="2">Top processes <span class="hostchip">Soon</span></h3><p class="mu p-soon">Needs the process collector, which comes in a later version.</p></div>
-        <div class="card panel"><h3 aria-level="2">Events today</h3><div style="margin-top:8px">${events.length ? events.map(e => html`<div class="ev"><time class="mono">${e[1]}</time>${sicon(e[0])}<span>${e[2]}</span></div>`) : html`<p class="mu p-soon">No events today.</p>`}</div></div>
+        <div class="card panel"><h3 aria-level="2">Events today</h3><div>${events.length ? events.map(e => html`<div class="ev"><time class="mono">${e[1]}</time>${sicon(e[0])}<span>${e[2]}</span></div>`) : html`<p class="mu p-soon">No events today.</p>`}</div></div>
       </div>
     </div>
   </div>`;
