@@ -1040,7 +1040,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .actbar .who{color:var(--muted);min-width:0;overflow-wrap:anywhere}.actbar .who b{color:var(--text);font-weight:500}
 .actbar .btns{display:flex;gap:8px}
 .sec-btn,.pri-btn{height:36px;padding:0 16px;border-radius:10px;font-weight:500;display:flex;align-items:center}
-.sec-btn{background:var(--panel);box-shadow:var(--card-shadow)}
+.sec-btn{gap:7px;background:var(--panel);box-shadow:var(--card-shadow)}
 .pri-btn{background:var(--text);color:var(--bg);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 1px 2px rgba(0,0,0,.3)}
 
 /* ───────── Sections not built yet ───────── */
