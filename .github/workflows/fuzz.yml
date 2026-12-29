@@ -35,3 +35,15 @@ jobs:
         with:
           cache: test-homes
       - run: WORLD_SEED=${GITHUB_RUN_NUMBER}00000 WORLD_RUNS=5000 go test -count=1 -timeout 55m -run '_RandomHomes$' ./internal/hub
+
+  deaths:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/go
+        with:
+          cache: test-homes
+      - run: WORLD_SEED=${GITHUB_RUN_NUMBER}00000 WORLD_RUNS=5000 go test -count=1 -timeout 55m -run '_DeathsOneByOneLoseNoAlert$' ./internal/hub

@@ -1,0 +1,259 @@
+package hub
+
+import (
+	"cmp"
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/18cygnus/hostwatch/internal/netguard"
+)
+
+type mortal struct {
+	key    string
+	names  []string
+	host   bool
+	deaths []span
+}
+
+type street struct {
+	cfg
+	fails    int
+	alone    bool
+	live     string
+	houses   []*mortal
+	cuts     []span
+	restarts []time.Duration
+	end      time.Duration
+}
+
+const forever = time.Duration(1 << 60)
+
+func newStreet(seed uint64) *street {
+	r := rand.New(rand.NewPCG(seed, 82))
+	s := &street{fails: pick(r, 1, 2, 2), alone: r.IntN(2) == 0}
+	s.interval, s.retries, s.channels = pick(r, 30, 60, 60, 60, 300), r.IntN(3), []string{"http://ntfy.lan"}
+	dies := func(m *mortal) { s.houses = append(s.houses, m) }
+	if s.alone {
+		s.heartbeat = "http://beat.example.com/ping/TESTTESTTEST"
+		dies(&mortal{key: "beat.example.com"})
+	} else {
+		s.live = pick(r, "beat.example.com", "ntfy.example.com", "push.example.org")
+		for _, name := range []string{"beat.example.com", "ntfy.example.com", "push.example.org"} {
+			switch {
+			case name != s.live && r.IntN(3) == 0:
+				continue
+			case name == "beat.example.com":
+				s.heartbeat = "http://" + name + "/ping/TESTTESTTEST"
+			default:
+				s.channels = append(s.channels, "http://"+name)
+			}
+			if name != s.live {
+				dies(&mortal{key: name})
+			}
+		}
+	}
+	var sites []*mortal
+	for _, url := range []string{"http://site0.example.net/", "http://site1.example.net/", "http://site2.example.net/", "http://198.51.100.40/", "198.51.100.41:80", "http://nas.lan/"} {
+		sites = append(sites, &mortal{key: netguard.HostOf(url), names: []string{url}})
+	}
+	vps := &mortal{key: "198.51.100.30"}
+	for i := range 9 {
+		vps.names = append(vps.names, fmt.Sprintf("http://app%d.example.net/", i))
+	}
+	if !s.alone {
+		sites = append(sites, &mortal{key: "198.51.100.42", names: []string{"ping 198.51.100.42"}})
+		vps = pick(r, vps, &mortal{key: "app0.example.net", names: vps.names[:1]})
+	}
+	sites = append(sites, vps)
+	r.Shuffle(len(sites), func(i, j int) { sites[i], sites[j] = sites[j], sites[i] })
+	for _, site := range sites[:3+r.IntN(3)] {
+		s.checks = append(s.checks, site.names...)
+		dies(site)
+	}
+	for i, ip := range []string{"198.51.100.50", "100.64.0.7"} {
+		if !s.alone && r.IntN(3) == 0 {
+			name := "server" + strconv.Itoa(i)
+			s.agents = append(s.agents, agent{name: name, ip: ip, queued: true})
+			dies(&mortal{key: name, names: []string{name}, host: true})
+		}
+	}
+	r.Shuffle(len(s.houses), func(i, j int) { s.houses[i], s.houses[j] = s.houses[j], s.houses[i] })
+	at := time.Duration(max(120, s.interval+50))*time.Second + between(r, 0, time.Minute)
+	if !s.alone && r.IntN(3) == 0 {
+		for range 1 + r.IntN(2) {
+			lasts := between(r, 20*time.Second, 5*time.Minute)
+			s.cuts = append(s.cuts, span{at, at + lasts})
+			at += lasts + between(r, 5*time.Second, 2*time.Minute)
+		}
+		at += 5 * time.Minute
+	}
+	for _, m := range s.houses {
+		m.deaths = []span{{at, forever}}
+		if s.alone {
+			at += time.Duration(2*max(60, s.interval)+60)*time.Second + between(r, 0, time.Minute)
+			continue
+		}
+		if r.IntN(5) == 0 {
+			back := at + between(r, 30*time.Second, 6*time.Minute)
+			m.deaths = []span{{at, back}, {back + time.Duration(2*s.interval+90)*time.Second, forever}}
+		}
+		if r.IntN(12) == 0 {
+			s.restarts = append(s.restarts, at+between(r, -2*time.Minute, 2*time.Minute))
+		}
+		at += pick(r, between(r, 0, 20*time.Second), between(r, 0, 3*time.Minute))
+	}
+	slices.Sort(s.restarts)
+	for _, m := range s.houses {
+		for _, d := range m.deaths {
+			s.end = max(s.end, s.due(m, d)+2*time.Minute)
+		}
+	}
+	s.jitter = func(d time.Duration) time.Duration { return time.Duration(r.Int64N(int64(d))) }
+	return s
+}
+
+func (s *street) due(m *mortal, d span) time.Duration {
+	from, limit := d.from, 225*time.Second
+	if !m.host {
+		limit = time.Duration(s.fails*s.interval+(s.retries+1)*10+s.retries*2+20) * time.Second
+	}
+	for _, at := range s.restarts {
+		if at > d.from-4*time.Minute && at < from+limit {
+			from = max(from, at)
+			limit = max(limit, 225*time.Second) + time.Duration(s.interval+90)*time.Second
+		}
+	}
+	return from + limit + time.Minute
+}
+
+func (s *street) String() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "every %d s, %d retries, %d failures, alive to the end %q", s.interval, s.retries, s.fails, s.live)
+	for _, m := range s.houses {
+		for _, d := range m.deaths {
+			fmt.Fprintf(&b, "\n  %s dies at %d", m.key, int(d.from.Seconds()))
+			if d.to != forever {
+				fmt.Fprintf(&b, ", is back at %d", int(d.to.Seconds()))
+			}
+		}
+	}
+	fmt.Fprintf(&b, "\n  line out %v, hub restarts %v", s.cuts, s.restarts)
+	return b.String()
+}
+
+func (s *street) broken(h *house, base time.Time) (wrong []string) {
+	type alert struct {
+		id, name string
+		from, to time.Duration
+	}
+	var alerts []alert
+	for _, line := range h.rows("SELECT id || '|' || coalesce(check_name, host_name) || '|' || (opened_at - ?1) || '|' || (coalesce(resolved_at, ?1 + 1000000) - ?1) FROM incidents ORDER BY opened_at", base.Unix()) {
+		f := strings.Split(line, "|")
+		from, _ := strconv.Atoi(f[2])
+		to, _ := strconv.Atoi(f[3])
+		alerts = append(alerts, alert{f[0], f[1], time.Duration(from) * time.Second, time.Duration(to) * time.Second})
+	}
+	say := func(f string, a ...any) { wrong = append(wrong, fmt.Sprintf(f, a...)) }
+	channels := []string{"ntfy.lan"}
+	if s.live != "" && s.live != "beat.example.com" {
+		channels = append(channels, s.live)
+	}
+	for _, m := range s.houses {
+		for _, d := range m.deaths {
+			due := s.due(m, d)
+			if d.to < due {
+				continue
+			}
+			for _, name := range m.names {
+				name = strings.TrimPrefix(name, "ping ")
+				i := slices.IndexFunc(alerts, func(a alert) bool { return a.name == name && (a.from >= d.from-time.Second || a.to > due) })
+				if i < 0 || alerts[i].from > due {
+					say("%s died at %d, no alert by %d", name, int(d.from.Seconds()), int(due.Seconds()))
+					continue
+				}
+				for _, channel := range channels {
+					if !slices.ContainsFunc(h.phone.on(channel), func(p message) bool {
+						return strings.Contains(p.body, alerts[i].id) && p.at.Sub(base) <= max(alerts[i].from, d.from)+65*time.Second
+					}) {
+						say("%s has an alert since %d, and %s was not told", name, int(alerts[i].from.Seconds()), channel)
+					}
+				}
+			}
+		}
+	}
+	if history := h.history(); !s.alone && len(s.cuts) == 0 && len(history) > 0 {
+		say("%s answered all along, yet %q", s.live, history)
+	}
+	return wrong
+}
+
+func TestFR_HUB_05_ARY110_DeathsOneByOneLoseNoAlert(t *testing.T) {
+	withoutRace(t)
+	first, runs, longest, seeds := uint64(1), 150, 25*time.Minute, []uint64{128, 166, 298}
+	if s := os.Getenv("WORLD_SEED"); s != "" {
+		first, _ = strconv.ParseUint(s, 10, 64)
+	}
+	if s := os.Getenv("WORLD_RUNS"); s != "" {
+		runs, _ = strconv.Atoi(s)
+		longest, seeds = forever, nil
+	}
+	for seed := first; len(seeds) < runs; seed++ {
+		if !slices.Contains(seeds, seed) && newStreet(seed).end <= longest {
+			seeds = append(seeds, seed)
+		}
+	}
+	for _, seed := range seeds {
+		s := newStreet(seed)
+		t.Run(strconv.FormatUint(seed, 10), func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				base := time.Now()
+				h := newHouse(t, s.cfg)
+				defer h.close()
+				h.config("UPDATE alert_rules SET params_json = ?, remind_every_seconds = 0 WHERE kind = 'check_failing'", fmt.Sprintf(`{"fail_count":%d,"recover_count":1}`, s.fails))
+				h.config("UPDATE alert_rules SET remind_every_seconds = 0 WHERE kind = 'host_offline'")
+				h.config("UPDATE hub_settings SET group_interval_seconds = 0")
+				type step struct {
+					at time.Duration
+					do func()
+				}
+				var steps []step
+				set := func(at time.Duration, f func(n *network)) { steps = append(steps, step{at, func() { h.net.state(f) }}) }
+				for _, m := range s.houses {
+					for _, d := range m.deaths {
+						set(d.from, func(n *network) { n.dead[m.key] = true })
+						set(d.to, func(n *network) { delete(n.dead, m.key) })
+					}
+				}
+				for _, c := range s.cuts {
+					set(c.from, func(n *network) { n.down = true })
+					set(c.to, func(n *network) { n.down = false })
+				}
+				for _, at := range s.restarts {
+					steps = append(steps, step{at, func() { h.halt(); h.start() }})
+				}
+				slices.SortStableFunc(steps, func(a, b step) int { return cmp.Compare(a.at, b.at) })
+				for _, s := range append(steps, step{at: s.end}) {
+					if s.at == forever {
+						continue
+					}
+					time.Sleep(time.Until(base.Add(s.at)))
+					synctest.Wait()
+					if s.do != nil {
+						s.do()
+					}
+				}
+				if wrong := s.broken(h, base); len(wrong) > 0 {
+					t.Errorf("%s\n  %s\n  history %q", s, strings.Join(wrong, "\n  "), h.history())
+				}
+			})
+		})
+	}
+}
