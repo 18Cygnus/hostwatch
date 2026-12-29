@@ -397,7 +397,7 @@ function openHubCheck(id, preHost){
       </div>
       <div class="m-sec" id="nc-group-row"><label>Group</label>${hwSelectHTML('nc-group', groups.map(g => ({value: g.id, label: g.name})), start.group_id)}</div>
       <details id="nc-more"><summary class="mu">More options</summary><div style="display:flex;flex-direction:column;gap:14px;margin-top:12px">
-        <div class="m-grid">${text('nc-timeout', 'Give up after (seconds)', 'timeout_seconds', '', 'mono')}${text('nc-retries', 'Extra tries before it counts as failed', 'retries', '', 'mono')}</div>
+        <div class="m-grid">${text('nc-timeout', 'Give up after (seconds)', 'timeout_seconds', '', 'mono')}${text('nc-retries', 'Extra tries before failing', 'retries', '', 'mono')}</div>
         ${text('nc-slow', 'Slow above (ms, optional)', 'slow_ms', '', 'mono')}
         <div id="nc-http" style="display:flex;flex-direction:column;gap:14px">
           <div class="m-grid"><div class="m-sec"><label>Method</label>${hwSelectHTML('nc-method', ['GET', 'HEAD'].map(value => ({value, label: value})), start.http_method)}</div>${text('nc-status', 'Expected status codes', 'expected_status', '', 'mono')}</div>
