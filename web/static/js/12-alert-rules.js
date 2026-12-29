@@ -305,7 +305,7 @@ function renderAlerts(){
   const groups = URG_ORDER.map(u => {
     const rs = list.filter(x => x.urg === u).slice().sort((a, b) => AL_RANK[ruleState(a)] - AL_RANK[ruleState(b)]);
     if (!rs.length) return '';
-    return [html`<div class="agrp" data-u="${u}"><b>${URG[u].name}</b><span>${routeLine(u)}</span></div>`, rs.map(x => [aRowHTML(x), !DEMO ? hubHeldHTML(x) : x.id === 'host-offline' && ruleState(x) === 'firing' ? html`<div class="asupp"><span>↳ 3 alerts on <span class="mono">edge-sg-02</span> held back while it is down</span><button class="btn" data-act="asupp">Show</button></div><div class="asupp-list" hidden><span class="mono">edge-sg-02</span> · Uptime check failing · Disk almost full: no data · CPU busy: no data</div>` : ''])];
+    return [html`<div class="agrp" data-u="${u}"><b>${URG[u].name}</b><span>${routeLine(u)}</span></div>`, rs.map(x => [aRowHTML(x), !DEMO ? hubHeldHTML(x) : x.id === 'host-offline' && ruleState(x) === 'firing' ? html`<div data-grow="asupp-demo"><div class="asupp"><span>↳ 3 alerts on <span class="mono">edge-sg-02</span> held back while it is down</span><button class="btn" data-act="asupp">Show</button></div><div class="asupp-list" hidden><span class="mono">edge-sg-02</span> · Uptime check failing · Disk almost full: no data · CPU busy: no data</div></div>` : ''])];
   });
   const off = PRESETS.filter(p => !rById(p.id));
   if (U.anim && r) openDrawerNextFrame();

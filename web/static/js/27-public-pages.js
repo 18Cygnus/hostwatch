@@ -143,6 +143,7 @@ function setupPage(el){
   const [first, second, third] = el.querySelectorAll('[data-step]');
   const show = (wanted, message) => {
     const n = Math.min(wanted, reached);
+    easeBox(el.querySelector('.gate-card'));
     [first, second, third].forEach((section, i) => section.hidden = i !== n - 1);
     setHTML(second, n === 2 ? recoveryStep(recovery) : '');
     if (n === 2){

@@ -1228,6 +1228,7 @@ code:not([class]){font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font
 @media (pointer:coarse){.cp-btn::after{content:"";position:absolute;inset:-8px}}
 :is(.m-info,.m-err,.ah-causes li)>.cp{margin:6px 0}
 .hw-morph{position:relative;overflow:hidden}.hw-ghost{position:absolute;inset:0;padding:inherit;pointer-events:none;-webkit-user-select:none;user-select:none}   /* morphHeight: leaving content is out of layout at once, over the box */
+.hw-sizing{overflow:clip}.modal.hw-sizing{overflow:hidden}
 .m-chk{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--body);cursor:pointer}.m-chk input{width:15px;height:15px;accent-color:var(--accent)}
 .m-info{padding:10px 12px;border-radius:10px;background:var(--raise);box-shadow:inset 0 0 0 1px var(--line);color:var(--body);font-size:12px;line-height:1.5}
 .m-info b{color:var(--text);font-weight:500}

@@ -87,6 +87,7 @@ function focusRestore(f){
 }
 let held = 0, owed = false;
 const letGo = () => { clearTimeout(held); clearTimeout(sliding); held = sliding = 0; if (owed) setTimeout(render); };
+const holdDraw = ms => { clearTimeout(sliding); sliding = setTimeout(() => { sliding = 0; if (owed && !held) render(); }, ms); };
 const hold = (ms = 5000) => { clearTimeout(held); held = setTimeout(letGo, ms); }, release = () => { if (held) hold(50); };
 addEventListener('pointerdown', e => { if (!e.button) hold(); }, true);
 addEventListener('pointermove', e => { if (held && e.buttons) hold(); }, true);

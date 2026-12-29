@@ -82,16 +82,16 @@ function openHubWindow(id){
     const box = (name, items, on) => checks(name, {'mw-groups': 'Groups', 'mw-hosts': 'Hosts', 'mw-rules': 'Rules'}[name], items.map(x => [x.id, x.name]), on === '*' ? [] : on);
     ui.paint(html`
       <div class="m-sec"><label for="mw-name">Window name</label><input class="m-inp" id="mw-name" maxlength="100" placeholder="Monthly kernel patching" value="${old?.name ?? ''}" autocomplete="off"></div>
-      <div class="m-sec"><label>Schedule</label>${seg('mw-kind', 'Schedule', [['once', 'Once'], ['weekly', 'Every week']], old?.kind ?? 'once')}</div>
+      <div class="m-stack" data-grow="mw-when-box"><div class="m-sec"><label>Schedule</label>${seg('mw-kind', 'Schedule', [['once', 'Once'], ['weekly', 'Every week']], old?.kind ?? 'once')}</div>
       <div id="mw-once" class="m-grid">${moment('mw-starts', 'Starts', old?.starts_at ? Date.parse(old.starts_at) : soon)}${moment('mw-ends', 'Ends', old?.ends_at ? Date.parse(old.ends_at) : soon + 3600000)}</div>
       <div id="mw-weekly" class="m-stack">${checks('mw-days', 'Days', Object.entries(DAY_NAMES), old?.weekdays ?? [])}
         <div class="m-grid"><div class="m-sec"><label for="mw-start">Starts at</label>${clockField('mw-start', old?.start_time ?? '02:00')}</div><div class="m-sec"><label for="mw-mins">Lasts</label><div class="m-num"><input class="m-inp mono" id="mw-mins" type="number" min="1" max="10080" value="${old?.duration_minutes ?? 60}" inputmode="numeric"><span class="m-u">min</span></div></div></div></div>
-      <p class="m-note" id="mw-when"></p>
-      <div class="m-sec"><label>Hosts</label>${seg('mw-where', 'Hosts', [['all', 'All hosts'], ['some', 'Chosen']], all.hosts ? 'all' : 'some')}</div>
+      <p class="m-note" id="mw-when"></p></div>
+      <div class="m-stack" data-grow="mw-hosts-box"><div class="m-sec"><label>Hosts</label>${seg('mw-where', 'Hosts', [['all', 'All hosts'], ['some', 'Chosen']], all.hosts ? 'all' : 'some')}</div>
       <div id="mw-where-some" class="m-stack">${box('mw-groups', groups, affects.groups ?? [])}${box('mw-hosts', hostsByName(), affects.hosts)}
-        <p class="m-note">A group covers its hosts and the checks filed in that group. A check on one of these hosts that sits in another group, or in none, is not covered: tick the host itself to cover it.</p></div>
-      <div class="m-sec"><label>Alert rules</label>${seg('mw-what', 'Alert rules', [['all', 'All rules'], ['some', 'Chosen']], all.rules ? 'all' : 'some')}</div>
-      <div id="mw-what-some">${box('mw-rules', rules.filter(r => !untouched(r) || affects.rules.includes(r.id)), affects.rules)}</div>
+        <p class="m-note">A group covers its hosts and the checks filed in that group. A check on one of these hosts that sits in another group, or in none, is not covered: tick the host itself to cover it.</p></div></div>
+      <div class="m-stack" data-grow="mw-rules-box"><div class="m-sec"><label>Alert rules</label>${seg('mw-what', 'Alert rules', [['all', 'All rules'], ['some', 'Chosen']], all.rules ? 'all' : 'some')}</div>
+      <div id="mw-what-some">${box('mw-rules', rules.filter(r => !untouched(r) || affects.rules.includes(r.id)), affects.rules)}</div></div>
       <p class="m-info" id="mw-uptime"></p>
       ${old ? html`<label class="m-chk"><input type="checkbox" id="mw-enabled" ${old.enabled ? html`checked` : ''}><span>Switched on</span></label>` : ''}
       <p class="m-ferr" id="mw-err" role="alert" hidden></p>

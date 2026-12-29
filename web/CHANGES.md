@@ -359,6 +359,9 @@ ARY-96: on a phone, the reason a dialog's buttons are held takes its own line ab
 +:is(.m-info,.m-err,.ah-causes li)>.cp{margin:6px 0}
 ```
 ```diff css/app.css
++.hw-sizing{overflow:clip}.modal.hw-sizing{overflow:hidden}
+```
+```diff css/app.css
 +@media (max-width:640px){.m-foot .sp:not(:empty){flex-basis:100%;order:-1}.m-foot .sp:not(:empty)+.ghost{margin-left:auto}}
 ```
 The U3 hunks go on.

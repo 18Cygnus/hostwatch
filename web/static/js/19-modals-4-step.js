@@ -61,26 +61,26 @@ function fieldErr(inp, msg){
   if (!p){ p = document.createElement('p'); p.className = 'm-ferr'; p.id = inp.id + '-err'; inp.after(p); inp.setAttribute('aria-describedby', p.id); inp.addEventListener('input', () => { p.hidden = true; inp.setAttribute('aria-invalid', 'false'); }); }
   p.textContent = msg; p.hidden = false; inp.setAttribute('aria-invalid', 'true'); inp.focus(); p.scrollIntoView({block: 'nearest'});
 }
-/* Height morph: a box and what is inside it change as one object. mutate() swaps the content. The box animates its height
-   from where it is now (a click mid-flight retargets, no snap) to the new natural height. The old content leaves layout at
-   once and fades out, the new content fades in a beat later. No transform, no blur. Timing lives in the --morph-* tokens.
-   `anchor` (a flex-centred box, such as .modal) is pinned at its current top so nothing above `el` moves. It stays pinned
-   until it is back at its centred spot or the window resizes. instant (keyboard, reduced motion, ?still) only mutates. */
-const unwatchPin = m => { if (m?.hwR) removeEventListener('resize', m.hwR); if (m) m.hwR = null; };   // a pinned box is released on resize; the one listener goes with the pin
-function morphHeight(el, mutate, {instant = false, anchor = null} = {}){
-  const st = el.hwMorph ||= {}, cs = getComputedStyle(el), tok = st.tok = {}, num = n => parseFloat(cs.getPropertyValue(n));
+const unwatchPin = m => { if (m?.hwR){ removeEventListener('resize', m.hwR); m.hwO.disconnect(); m.hwR = null; } };
+function holdHeight(el, {instant = false, anchor = null, swap = false} = {}){
+  const st = el.hwMorph ||= {};
+  let cs = getComputedStyle(el);
+  const tok = st.tok = {}, num = n => parseFloat(cs.getPropertyValue(n));
   const sc = anchor?.parentElement, pad = sc ? parseFloat(getComputedStyle(sc).paddingTop) : 0;
   const from = parseFloat(cs.height);
-  const tidy = () => {   // back to the plain DOM
+  if (!swap && (Number.isNaN(from) || cs.visibility === 'hidden')) return () => {};
+  const tidy = () => {
+    el.classList.remove('hw-morph', 'hw-sizing');
+    if (!swap) return;
     el.querySelectorAll(':scope > .hw-ghost').forEach(g => g.remove());
     const f = el.querySelector(':scope > .hw-in'); f?.replaceWith(...f.childNodes);
-    el.classList.remove('hw-morph'); el.normalize();
+    el.normalize();
   };
   const unpin = () => {
     if (!anchor?.style.marginTop) return;
     unwatchPin(anchor); anchor.hwA?.cancel(); anchor.style.alignSelf = anchor.style.marginTop = ''; if (!anchor.getAttribute('style')) anchor.removeAttribute('style');
   };
-  const fit = (ms, release) => {   // after the swap: keep the pinned box on screen (back at its first top once there is room), and once settled let go if centring would put it there anyway
+  const fit = (ms, release) => {
     if (!anchor?.style.marginTop) return;
     const t = parseFloat(anchor.style.marginTop) + pad, to = Math.min(anchor.hwTop, Math.max(pad, sc.clientHeight - pad - anchor.offsetHeight));
     if (release && Math.abs(to - (sc.clientHeight - anchor.offsetHeight) / 2) < .5) return unpin();
@@ -90,29 +90,57 @@ function morphHeight(el, mutate, {instant = false, anchor = null} = {}){
     }
   };
   st.h?.cancel(); st.h = null;
-  if (instant){ tidy(); mutate(); fit(0, true); return; }
-  if (anchor && !anchor.style.marginTop && !sc.classList.contains('drawer-mode')){   // hold the top before anything changes size
+  if (instant){ tidy(); return () => fit(0, true); }
+  if (anchor && !anchor.style.marginTop && !sc.classList.contains('drawer-mode')){
     const top = (sc.clientHeight - parseFloat(getComputedStyle(anchor).height)) / 2; anchor.style.alignSelf = 'flex-start'; anchor.style.marginTop = top - pad + 'px'; anchor.hwTop = top;
     addEventListener('resize', anchor.hwR = unpin, {once: true});
+    anchor.hwO = new ResizeObserver(() => { if (!anchor.matches('.hw-sizing') && !anchor.querySelector('.hw-morph,.hw-sizing')) fit(0); });
+    anchor.hwO.observe(anchor);
   }
-  /* What is on screen now becomes a ghost. A new text still fading in keeps its opacity and fades out from there. */
-  const ghosts = [...el.querySelectorAll(':scope > .hw-ghost')], live = el.querySelector(':scope > .hw-in');
-  let out = live, op = 1;
-  if (live){ op = +getComputedStyle(live).opacity; live.getAnimations().forEach(a => a.cancel()); live.className = 'hw-ghost'; live.style.opacity = op; }
-  else { out = document.createElement('span'); out.className = 'hw-ghost'; out.append(...el.childNodes); }
-  out.setAttribute('aria-hidden', 'true'); ghosts.push(out); ghosts.forEach(g => g.remove());
-  mutate();
-  const to = parseFloat(cs.height);
-  if (Math.abs(to - from) < 1){ tidy(); fit(0, true); return; }   // same height: only the new text, as before
-  const d = Math.min(Math.max(Math.abs(to - from) * num('--morph-per-px'), num('--morph-min')), num('--morph-max')), ease = cs.getPropertyValue('--morph-ease').trim();
-  fit(d);
-  const fresh = document.createElement('span'); fresh.className = 'hw-in'; fresh.append(...el.childNodes);
-  el.classList.add('hw-morph'); el.append(...ghosts, fresh);
-  out.animate([{opacity: op}, {opacity: 0}], {duration: num('--morph-out'), easing: ease, fill: 'forwards'}).finished.then(() => out.remove(), () => {});
-  const inA = fresh.animate([{opacity: 0}, {opacity: 1}], {duration: num('--morph-in'), delay: num('--morph-in-delay'), easing: ease, fill: 'backwards'});
-  st.h = el.animate([{height: from + 'px'}, {height: to + 'px'}], {duration: d, easing: ease});
-  Promise.all([st.h.finished, inA.finished]).then(() => { if (st.tok !== tok) return; st.h = null; tidy(); fit(0, true); }, () => {});
+  let ghosts = [], out = null, op = 1;
+  if (swap){
+    ghosts = [...el.querySelectorAll(':scope > .hw-ghost')];
+    const live = el.querySelector(':scope > .hw-in');
+    out = live;
+    if (live){ op = +getComputedStyle(live).opacity; live.getAnimations().forEach(a => a.cancel()); live.className = 'hw-ghost'; live.style.opacity = op; }
+    else { out = document.createElement('span'); out.className = 'hw-ghost'; out.append(...el.childNodes); }
+    out.setAttribute('aria-hidden', 'true'); ghosts.push(out); ghosts.forEach(g => g.remove());
+  }
+  return () => {
+    const box = el.isConnected ? el : el.dataset.grow && document.querySelector(`[data-grow="${el.dataset.grow}"]`);
+    if (!box || !swap && box.querySelector('.hw-morph')) return;
+    cs = getComputedStyle(box);
+    const to = parseFloat(cs.height);
+    if (Number.isNaN(to) || Math.abs(to - from) < 1){ tidy(); fit(0, true); return; }
+    const d = Math.min(Math.max(Math.abs(to - from) * num('--morph-per-px'), num('--morph-min')), num('--morph-max')), ease = cs.getPropertyValue('--morph-ease').trim();
+    fit(d);
+    let inA = null;
+    if (swap){
+      const fresh = document.createElement('span'); fresh.className = 'hw-in'; fresh.append(...el.childNodes);
+      el.classList.add('hw-morph'); el.append(...ghosts, fresh);
+      out.animate([{opacity: op}, {opacity: 0}], {duration: num('--morph-out'), easing: ease, fill: 'forwards'}).finished.then(() => out.remove(), () => {});
+      inA = fresh.animate([{opacity: 0}, {opacity: 1}], {duration: num('--morph-in'), delay: num('--morph-in-delay'), easing: ease, fill: 'backwards'});
+    } else box.classList.add('hw-sizing');
+    const anim = st.h = box.animate([{height: from + 'px'}, {height: to + 'px'}], {duration: d, easing: ease});
+    if (box !== el) box.hwMorph = st;
+    if (!box.closest('.modal')) holdDraw(d);
+    Promise.all([anim.finished, inA?.finished]).then(() => { if (st.tok !== tok) return; st.h = null; box.classList.remove('hw-sizing'); tidy(); fit(0, true); if (activeSelect) placeSelectMenu(); }, () => {});
+  };
 }
+function morphHeight(el, mutate, options){
+  const settle = holdHeight(el, {...options, swap: true});
+  mutate();
+  settle();
+}
+function easeBox(el){
+  if (!el || el.hwHold) return;
+  const settle = holdHeight(el, {instant: pillStill(), anchor: el.matches('.modal') ? el : null});
+  el.hwHold = requestAnimationFrame(() => { el.hwHold = 0; settle(); });
+}
+document.addEventListener('click', () => {
+  const dialog = modalOpen() ? document.querySelector('#modal-scrim .modal') : null;
+  [dialog, ...(dialog ?? document).querySelectorAll('[data-grow]')].forEach(easeBox);
+}, true);
 /* Readable, unique ids from a name. A name with no Latin letters or digits (ディスク) falls back to the kind, never "--81" (B22). */
 function slugId(name, taken, fallback){
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || fallback;
