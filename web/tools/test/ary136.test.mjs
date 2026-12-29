@@ -187,9 +187,9 @@ test('FR_UI_09 ARY136_11 a box that the click draws again eases on its new copy'
   assert.deepEqual(a.eased, [{ box: 'probe', from: 10, to: 30, duration: 200 }]);
 });
 
-test('FR_UI_09 ARY136_10 a box that eases does not become its own formatting context, so a section keeps its margin', () => {
+test('FR_UI_09 ARY136_10 a box that eases does not become its own formatting context, so a section keeps its margin, nor gives way in a drawer that scrolls', () => {
   const css = read('static/css/app.css');
-  assert.match(css, /^\.hw-sizing\{overflow:clip\}\.modal\.hw-sizing\{overflow:hidden\}$/m);
+  assert.match(css, /^\.hw-sizing\{overflow:clip;flex:none\}\.modal\.hw-sizing\{overflow:hidden\}$/m);
 });
 
 test('FR_UI_09 ARY136_9 every box whose height a choice changes is marked for the one rule', () => {
