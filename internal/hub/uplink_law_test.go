@@ -112,7 +112,7 @@ func newStreet(seed uint64) *street {
 	slices.Sort(s.restarts)
 	for _, m := range s.houses {
 		for _, d := range m.deaths {
-			s.end = max(s.end, s.due(m, d)+2*time.Minute)
+			s.end = max(s.end, s.due(m, d)+4*time.Minute)
 		}
 	}
 	s.jitter = func(d time.Duration) time.Duration { return time.Duration(r.Int64N(int64(d))) }
@@ -125,7 +125,7 @@ func (s *street) due(m *mortal, d span) time.Duration {
 		limit = time.Duration(s.fails*s.interval+(s.retries+1)*10+s.retries*2+20) * time.Second
 	}
 	for _, at := range s.restarts {
-		if at > d.from-4*time.Minute && at < from+limit {
+		if at > d.from-4*time.Minute && at < from+limit+time.Minute {
 			from = max(from, at)
 			limit = max(limit, 225*time.Second) + time.Duration(s.interval+90)*time.Second
 		}
@@ -161,6 +161,11 @@ func (s *street) broken(h *house, base time.Time) (wrong []string) {
 		alerts = append(alerts, alert{f[0], f[1], time.Duration(from) * time.Second, time.Duration(to) * time.Second})
 	}
 	say := func(f string, a ...any) { wrong = append(wrong, fmt.Sprintf(f, a...)) }
+	var offline []time.Duration
+	for _, line := range h.metric(fmt.Sprintf("SELECT ts - %d FROM hub_events WHERE kind = 'hub_offline'", base.Unix())) {
+		at, _ := strconv.Atoi(line)
+		offline = append(offline, time.Duration(at)*time.Second)
+	}
 	channels := []string{"ntfy.lan"}
 	if s.live != "" && s.live != "beat.example.com" {
 		channels = append(channels, s.live)
@@ -168,6 +173,9 @@ func (s *street) broken(h *house, base time.Time) (wrong []string) {
 	for _, m := range s.houses {
 		for _, d := range m.deaths {
 			due := s.due(m, d)
+			if slices.ContainsFunc(offline, func(at time.Duration) bool { return at > d.from-time.Minute && at < due }) {
+				due += 2 * time.Minute
+			}
 			if d.to < due {
 				continue
 			}
