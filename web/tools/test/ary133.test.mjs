@@ -50,49 +50,51 @@ async function toAdmin(app) {
   await until(() => !$(app, '[data-step="3"]').hidden, 'step 3');
 }
 
-test('FR_SETUP_03 ARY133_1 a command to run has a line of its own, a short name stays in the sentence', async (t) => {
+test('FR_SETUP_03 ARY133_1 a short name stays in the sentence', async (t) => {
   const { app } = await setupPage(t);
-  const info = $(app, '[data-step="1"] .m-info');
-  assert.deepEqual([...info.querySelectorAll('.cp>code.m-code')].map((c) => c.textContent), ['sudo journalctl -u hostwatch-hub --no-pager', 'docker compose logs hub', 'sudo systemctl restart hostwatch-hub']);
-  assert.deepEqual([...info.querySelectorAll('code:not([class])')].map((c) => c.textContent), ['setup_code=']);
+  assert.deepEqual([...$(app, '[data-step="1"] .m-info').querySelectorAll(':not(.cmd)>code:not([class])')].map((c) => c.textContent), ['setup_code=']);
   await toAdmin(app);
   assert.equal($(app, '.gate-loopback code').className, '');
   assert.match(css, /code:not\(\[class\]\)\{[^}]*background:/);
   assert.match(css, /code:not\(\[class\]\)\{[^}]*box-decoration-break:clone/);
 });
 
-test('FR_SETUP_03 ARY133_2 each box with a value to copy has its own button, which copies exactly the box', async (t) => {
+test('FR_SETUP_03 ARY133_2 the recovery key box has its own button, which copies exactly the box', async (t) => {
   const { app } = await setupPage(t);
   const copied = clipboard(app);
-  const [journal] = $$(app, '[data-step="1"] .cp');
-  const button = journal.querySelector('button.cp-btn');
+  type(app, $(app, '#g-setup_code'), 'abcd efgh jkmn');
+  $(app, '[data-step="1"] [type=submit]').click();
+  await until(() => $(app, '[data-step="2"] [type=checkbox]'), 'step 2');
+  const key = $(app, '.gate-key');
+  const button = key.parentElement.querySelector('button.cp-btn');
   assert.equal(button.getAttribute('aria-label'), 'Copy');
   assert.equal(button.type, 'button');
   assert.equal(button.classList.contains('btn'), false);
   button.click();
   await until(() => button.textContent === 'Copied', 'said');
-  assert.deepEqual(copied, ['sudo journalctl -u hostwatch-hub --no-pager']);
-  type(app, $(app, '#g-setup_code'), 'abcd efgh jkmn');
-  $(app, '[data-step="1"] [type=submit]').click();
-  await until(() => $(app, '[data-step="2"] [type=checkbox]'), 'step 2');
-  const key = $(app, '.gate-key');
-  key.parentElement.querySelector('.cp-btn').click();
-  await app.settle();
-  assert.equal(copied[1], key.textContent);
+  assert.deepEqual(copied, [key.textContent]);
   assert.ok($(app, '[data-step="2"] [data-copy]'), 'Copy key stays');
   for (const box of $$(app, '.m-code')) assert.ok(box.parentElement.matches('.cp'), box.textContent);
 });
 
-test('FR_SETUP_03 ARY133_2 without a clipboard the text is selected and the keys to press are named', async (t) => {
+const COMMAND = 'sudo journalctl -u hostwatch-hub --no-pager';
+
+async function commandOnPage(t) {
   const { app } = await setupPage(t);
+  app.run(`addHTML(document.getElementById('gate'), 'beforeend', commandBox('${COMMAND}'))`);
+  return { app, box: $(app, '#gate .cp>.m-code') };
+}
+
+test('FR_SETUP_03 ARY133_2 without a clipboard the text is selected and the keys to press are named', async (t) => {
+  const { app, box } = await commandOnPage(t);
   clipboard(app, { fail: true });
   app.document.execCommand = () => false;
-  const button = $(app, '[data-step="1"] .cp-btn');
+  const button = box.nextElementSibling;
   let taken = 0;
-  button.previousElementSibling.addEventListener('hwcopied', () => taken++);
+  box.addEventListener('hwcopied', () => taken++);
   button.click();
   await until(() => button.textContent === 'Press Ctrl+C', 'said');
-  assert.equal(app.window.getSelection().toString(), 'sudo journalctl -u hostwatch-hub --no-pager');
+  assert.equal(app.window.getSelection().toString(), COMMAND);
   assert.equal(taken, 0, 'a copy that failed is not a value taken');
   assert.equal(button.classList.contains('failed'), true, 'the keys to press are shown, not only read out');
   clipboard(app);
@@ -103,13 +105,12 @@ test('FR_SETUP_03 ARY133_2 without a clipboard the text is selected and the keys
 });
 
 test('ARY133_2 a command breaks between its words only, and is copied without the pieces', async (t) => {
-  const { app } = await setupPage(t);
+  const { app, box } = await commandOnPage(t);
   const copied = clipboard(app);
-  const box = $(app, '[data-step="1"] .m-code');
-  assert.deepEqual([...box.children].map((w) => w.textContent), ['sudo', 'journalctl', '-u', 'hostwatch-hub', '--no-pager']);
+  assert.deepEqual([...box.children].map((w) => w.textContent), COMMAND.split(' '));
   assert.match(css, /\.m-code \.w\{display:inline-block;max-width:100%\}/);
   box.nextElementSibling.click();
-  assert.deepEqual(copied, ['sudo journalctl -u hostwatch-hub --no-pager']);
+  assert.deepEqual(copied, [COMMAND]);
 });
 
 test('ARY133_2 the button shows on hover and on keyboard focus, and always where nothing can hover', () => {
@@ -177,9 +178,9 @@ test('ARY133_3 Escape closes the list and keeps the value, Tab leaves it', async
 });
 
 test('ARY133_2 a second press while it still says copied does not leave the word behind', async (t) => {
-  const { app } = await setupPage(t);
+  const { app, box } = await commandOnPage(t);
   clipboard(app);
-  const button = $(app, '.cp-btn');
+  const button = box.nextElementSibling;
   button.click();
   await until(() => button.textContent === 'Copied', 'said');
   button.click();

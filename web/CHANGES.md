@@ -115,15 +115,46 @@ ARY-91, S6: the foot of the sidebar is tighter around the account name, so a nam
 
 ```diff css/app.css
 -.app{grid-template-columns:var(--side-w) 1fr}
+-/* The sidebar width is never animated: the grid snaps to its new width in one layout, then the content slides from where
+-   it was (transform) while the sidebar is revealed or cut away (clip-path). Both run on the compositor, so tables, charts
+-   and hundreds of log rows are laid out once instead of on every frame. */
+-:root.side-anim .app{background:linear-gradient(to bottom,transparent 55px,var(--line) 55px,var(--line) 56px,transparent 56px) no-repeat}
+-:root.side-anim .main{box-shadow:-1px 0 0 var(--line)}
+-.side-ghost{pointer-events:none;overflow:hidden;z-index:5}
 +.app{grid-template-columns:calc(var(--side-w) + env(safe-area-inset-left,0px)) 1fr}
++@property --side-ink{syntax:'<number>';inherits:true;initial-value:1}
 ```
 ```diff css/app.css
++.side .brand{height:50px;padding-left:6px;padding-right:6px}.side :is(.nav-i,.scope-i,.sec){padding-left:12px;padding-right:12px}
++.side.moving{white-space:nowrap}
++.side.moving :is(.brand,.nav-i,.scope-i,.side-foot)>*{flex-shrink:0}
++.side.moving .sl{max-width:150px}.side.moving .who{max-width:93px}
++.side.moving :is(.lbl,.tail,.badge,.sec,.brand>div,.side-tog,.side-foot,.subnav,.scope-i,.scope-btn,.rail-host){filter:opacity(var(--side-ink))}
+```
+```diff css/app.css
+-[data-side=collapsed] .brand{padding-left:6px;padding-right:6px}
+-[data-side=collapsed] .brand>div,[data-side=collapsed] .side-tog{display:none}
++.side.rail .brand>div,.side.rail .side-tog{display:none}
+```
+```diff css/app.css
+-[data-side=collapsed] .sec{color:transparent;position:relative;user-select:none;overflow:hidden;white-space:nowrap}
+-[data-side=collapsed] .sec::after{content:"";position:absolute;left:10px;right:10px;top:22px;height:1px;background:var(--line-2)}
+-[data-side=collapsed] .nav-i{padding:0 12px}
+-[data-side=collapsed] .nav-i .lbl{display:none}
 -[data-side=collapsed] .nav-i .badge{position:absolute;top:-4px;right:-6px;margin:0;min-width:15px;height:15px;padding:0 4px;font-size:9.5px;font-weight:700;background:var(--crit);color:var(--side);box-shadow:0 0 0 2px var(--side)}
-+[data-side=collapsed] .nav-i .badge{position:absolute;top:1px;right:2px;margin:0;min-width:15px;height:15px;padding:0 4px;font-size:9.5px;font-weight:700;background:var(--crit);color:var(--side);box-shadow:0 0 0 2px var(--side)}
-```
-```diff css/app.css
+-:root.side-expanding .side .lbl,:root.side-expanding .brand>div,:root.side-expanding .sec,:root.side-expanding .side-foot .who{animation:fadeIn 160ms 70ms ease-out both}
+-[data-side=collapsed] .side-foot{flex-direction:column;gap:6px;padding:12px 0 2px}
+-[data-side=collapsed] .side-foot .who{display:none}
+-[data-side=collapsed] .side-foot .av{order:3;margin-top:4px}
 -[data-side=collapsed] .side-foot .tune-btn{margin-left:0}
-+[data-side=collapsed] .side-foot .tune-btn{margin:0}
++.side.rail .sec{color:transparent;position:relative;user-select:none;overflow:hidden;white-space:nowrap}
++.side.rail .sec::after{content:"";position:absolute;left:10px;right:10px;top:22px;height:1px;background:var(--line-2)}
++.side.rail .nav-i .lbl{display:none}
++.side.rail .nav-i .badge{position:absolute;top:1px;right:2px;margin:0;min-width:15px;height:15px;padding:0 4px;font-size:9.5px;font-weight:700;background:var(--crit);color:var(--side);box-shadow:0 0 0 2px var(--side)}
++.side.rail .side-foot{flex-direction:column;gap:6px;padding:12px 0 2px}
++.side.rail .side-foot .who{display:none}
++.side.rail .side-foot .av{order:3;margin-top:4px}
++.side.rail .side-foot .tune-btn{margin:0}
 ```
 ```diff css/app.css
 -.tune[data-corner=br]{right:16px;bottom:calc(var(--sb-h) + 16px);transform-origin:100% 100%}
@@ -146,6 +177,10 @@ ARY-91, S6: the foot of the sidebar is tighter around the account name, so a nam
 ```diff css/app.css
 -.side-foot .tune-btn{margin-left:auto}
 +.side-foot .tune-btn{margin:0 4px 0 auto}
+```
+```diff css/app.css
+-[data-side=collapsed] .nav-i[aria-current=page] .badge{background:var(--on-accent);color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
++.side.rail .nav-i[aria-current=page] .badge{background:var(--on-accent);color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
 ```
 ```diff css/app.css
 -.side-foot{margin-top:auto;display:flex;align-items:center;gap:10px;padding:12px 6px 2px;border-top:1px solid var(--line)}
@@ -320,7 +355,7 @@ ARY-91, S1 and S4: in a rule sentence the word before a value, the value and the
 ```
 ```diff css/app.css
 -.ahead,.arow{display:grid;grid-template-columns:minmax(0,1fr) 108px 124px 172px 40px;gap:14px;align-items:center;padding:0 20px}
-+:root[data-scheme=hostwatch] .chip[aria-pressed=true] .c{opacity:1}:root[data-scheme=hostwatch][data-theme=dark] .mnav .mbadge{color:var(--bg)}:root[data-scheme=hostwatch][data-theme=light] .mnav .mbadge,:root[data-scheme=hostwatch][data-theme=light][data-side=collapsed] .nav-i:not([aria-current=page]) .badge{background:#d34247}:root[data-scheme=hostwatch][data-theme=light] .inc-link.warn .go{opacity:1}
++:root[data-scheme=hostwatch] .chip[aria-pressed=true] .c{opacity:1}:root[data-scheme=hostwatch][data-theme=dark] .mnav .mbadge{color:var(--bg)}:root[data-scheme=hostwatch][data-theme=light] .mnav .mbadge,:root[data-scheme=hostwatch][data-theme=light] .side.rail .nav-i:not([aria-current=page]) .badge{background:#d34247}:root[data-scheme=hostwatch][data-theme=light] .inc-link.warn .go{opacity:1}
 +.ahead,.arow{display:grid;grid-template-columns:minmax(0,1fr) 108px 124px 172px 40px;gap:14px;align-items:center;padding:0 var(--edge)}
 ```
 ```diff css/app.css
@@ -518,7 +553,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +@media (min-width:641px) and (max-width:810px){:root:not([data-side=collapsed]) :is(.strip:not(.ustrip),.sk-strip:not(.u)){grid-template-columns:repeat(3,minmax(0,1fr))}}
 ```
 ```diff css/app.css
-+@media (pointer:coarse){:root{--sb-h:max(45px,calc(33px + env(safe-area-inset-bottom,0px)))}.sb-btn{height:32px}.split2 .ilist .mutes{margin-block:4px}.seg>[data-act$=range]{min-width:44px}[data-side=collapsed] .side .nav-i{height:44px}[data-side=collapsed] .side-foot{gap:12px}.rail-host{margin:8px auto}.rail-host::before{pointer-events:none}}
++@media (pointer:coarse){:root{--sb-h:max(45px,calc(33px + env(safe-area-inset-bottom,0px)))}.sb-btn{height:32px}.split2 .ilist .mutes{margin-block:4px}.seg>[data-act$=range]{min-width:44px}.side.rail .nav-i{height:44px}.side.rail .side-foot{gap:12px}.rail-host{margin:8px auto}.rail-host::before{pointer-events:none}}
 +@media (max-width:359px){.modal .seg button{padding:0 6px}}
 +@container story (max-width: 290px){.inc-chart .xaxis span:nth-child(even){display:none}}
 ```
@@ -574,6 +609,9 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}.m-body summary{padding-block:14px}.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}.strip .stat,.sk-cell{padding:10px 12px}.strip .stat .v{font-size:20px;height:20px;line-height:1}.sk-cell{height:64px}}
 +@media (pointer:coarse){.gate .ghost:not(:disabled):active{opacity:.85}}
 +.gate .m-chk{align-items:flex-start;line-height:1.45}
++.gate [data-step="1"] .m-info{background:none;line-height:2}
++.gate p:has(.cmd){line-height:2}
++body:has(>.gate:not([hidden]) [data-step])>.toasts{display:flex!important}
 +.gate-steps{display:flex;gap:4px;margin-bottom:6px}
 +.gate-steps b{flex:1;height:3px;border-radius:2px;background:var(--line-2)}
 +.gate-steps b.on{background:var(--text)}
@@ -602,9 +640,10 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.step:has(>[aria-checked=true]) .box .n{display:none}
 +.step:has(>[aria-checked=true]) .box svg{display:block}
 +.step:has(>[aria-checked=true]) .s{color:var(--faint);text-decoration:line-through}
-+.cmd{position:relative;z-index:1;max-width:100%;padding:0;text-align:left;vertical-align:baseline}
-+.cmd::after{content:"";position:absolute;inset:-10px -4px}
++.cmd{position:relative;z-index:1;padding:4px 0;border-radius:5px;cursor:pointer;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 +.cmd code{overflow-wrap:anywhere}
++.step .s:has(.cmd){line-height:1.75}
++.cmd .w{white-space:nowrap}
 +@media (hover:hover) and (pointer:fine){.cmd:hover code{color:var(--accent)}}
 +.cmd:active code{background:var(--line)}
 +.sys.poll{display:none;border-bottom-color:var(--line);background:var(--bg);color:var(--muted)}
@@ -793,6 +832,14 @@ The hunks of this package are in place above, in file order. Every scrollbar is 
 ## A type filter that shows it is on (ARY-138)
 
 A pressed type pill of Uptime checks has an X before its word, in the same width: the three pills are 8 px wider than before, pressed or not, and the room inside is shared out again, so no pill moves (`css/app.css`, hunk above). The counts of the tabs are those of the chosen type, in the width of the count without it. A list emptied by the tab or the pill names both and has one button that lets go of them. The two baselines of Uptime checks differ only in the pills. IDs: FR-CHECK-08, FR-UI-09.
+
+## The sidebar folds in one piece (ARY-139)
+
+The fold was a copy of the wide sidebar cut away with `clip-path`, and the rail rules hung off the root, so they reached the copy too: labels in `.lbl` vanished at once while the word Overview, the Scope rows and the account stayed, and the filled row was cut flat. Now there is one sidebar. It stays drawn wide while it narrows, so the filled row shrinks with round corners; everything written in it fades on one value, `--side-ink`; the icons sit at the same place wide and folded; and the rail is drawn when the width has arrived. The grid still snaps to its column at once, so the page is laid out once. A sidebar button pressed with a key moves nothing. IDs: FR-UI-09.
+
+## The setup page has its commands in the sentence again (ARY-139)
+
+The owner asked for the look of a runbook on steps 1 and 2 instead of the boxes of ARY-133, and then for one flowing paragraph. It is the runbook's own `commandsHTML`: one press copies and a toast says so. A command is now a `span` with `role="button"` instead of a `button`, because a browser never breaks a button across lines: it wraps at its spaces like the words around it, hover colours all of its pieces, and Enter and Space press it. Its ground is repeated on every piece, and a runbook step with a command has more space between lines. The setup page shows the toast, above the checkbox and Continue. The box of step 1 lost its grey ground so the thin ground of a command shows. The recovery key keeps its box, Copy key and Download. IDs: FR-SETUP-03, FR-INC-08.
 
 ## New files
 

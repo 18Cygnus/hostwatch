@@ -196,6 +196,7 @@ document.addEventListener('click', e => {
   if (t.dataset.act === 'atoggle') e.stopPropagation();
   ACT[t.dataset.act](t.dataset.arg);
 });
+addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.cmd')){ e.preventDefault(); e.stopPropagation(); if (!e.repeat) e.target.click(); } }, true);
 document.addEventListener('input', e => { if (e.target.id === 'hq'){ S.q = e.target.value; applySearch(); } });
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k'){ e.preventDefault(); if (!modalOpen()) cmdkOpen() ? closeCmdk() : openCmdk(); return; }   // over a modal it would act behind it and drop what was typed (B10)
