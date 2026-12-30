@@ -2,14 +2,16 @@
 
 ## 0.1.0
 
-hostwatch is self-hosted monitoring for individuals and homelabs, from a few hosts to a few dozen. One **hub** stores the data and serves the web UI, and a small **agent** on each server sends its numbers to it; agents only send data out and never run commands. You see CPU, memory, disk, network and load with their history, check websites, TCP ports and pings, and get alerts in ntfy, Telegram, Discord, Slack or your own webhook, with mute, planned maintenance and quiet hours. The hub backs up its setup every night, to S3 storage too if you want, and other people can have an account as admin or viewer.
+hostwatch is self-hosted monitoring for individuals and homelabs, from a few hosts to a few dozen. One **hub** stores the data and serves the web UI, and a small **agent** on each server sends its numbers to it; agents only send data out and never run commands. You see CPU, memory, disk, network and load with their history, check websites, TCP ports and pings, and get alerts in ntfy, Telegram, Discord, Slack or your own webhook, with mute, planned maintenance and quiet hours.
+
+The hub backs up its setup every night, to S3 storage too if you want, and other people can have an account as admin or viewer.
 
 [Install](https://github.com/18Cygnus/hostwatch/blob/v0.1.0/README.md#install-the-hub) · [Update](https://github.com/18Cygnus/hostwatch/blob/v0.1.0/README.md#update) · [Set up your backup](https://github.com/18Cygnus/hostwatch/blob/v0.1.0/README.md#set-up-your-backup)
 
 ### Coming from 0.1.0-rc.1
 
 - Update the hub, then the agents. The databases do not change, so to go back you install 0.1.0-rc.1 the same way, with nothing lost.
-- **Commands are easier to copy:** on the setup page and in a runbook you press a command to copy it, and every box with a value to copy, such as the recovery key or an install command, has its own copy button.
+- **Commands are easier to copy:** on the setup page and in a runbook (the steps shown with an alert) you press a command to copy it, and every box with a value to copy, such as the recovery key or an install command, has its own copy button.
 - **The timezone is picked from a list you can search**, on the first setup and in **Settings**, **Hub**.
 - **A hidden First steps list comes back** from an icon next to the clock, or from **More** on a phone, until every step is done.
 - **Uptime checks:** a pressed **HTTP**, **TCP** or **Ping** pill shows an X, the numbers on the tabs count that type, and a list the filters leave empty offers **Show all checks**.
