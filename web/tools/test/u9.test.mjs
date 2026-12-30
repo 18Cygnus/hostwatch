@@ -392,7 +392,7 @@ test('FR_UI_04 U9_B9 a hub without checks and a filter that matches none are tol
   await until(() => some.$('.urow'), 'the check');
   some.$('[data-act=utab][data-arg=paused]').click();
   await until(() => some.$('.ulist .u-none'), 'the empty tab');
-  assert.equal(some.text('.ulist .u-none'), 'No checks match. Choose All to see every check.');
+  assert.equal(some.text('.ulist .u-none'), 'No paused checks.Show all checks');
 });
 
 const LONG = 'postgres-primary-with-a-very-long-descriptive-name.internal.example.com';
@@ -538,7 +538,7 @@ test('FR_UI_04 U9_B9 the way out of an empty list is one that works', async (t) 
   await until(() => a.$('.urow'), 'the check');
   a.$('[data-act=utype][data-arg=Ping]').click();
   await until(() => a.$('.ulist .u-none'), 'no Ping checks');
-  assert.equal(a.text('.ulist .u-none'), 'No checks match. Press Ping again to see every type.');
+  assert.equal(a.text('.ulist .u-none'), 'No Ping checks.Show all checks');
   a.$('[data-act=utype][data-arg=Ping]').click();
   a.$('[data-act=scope][data-arg=Edge]').click();
   await until(() => a.$('.ulist .u-none'), 'no checks in Edge');

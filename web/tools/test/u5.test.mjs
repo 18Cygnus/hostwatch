@@ -404,7 +404,8 @@ test('FR_CHECK_06 U5_7 the tabs count what they hold, with slow apart from faili
   a.$('[data-act=utype][data-arg=TCP]').click();
   a.$('[data-act=utype][data-arg=Ping]').click();
   assert.match(a.text('.udet'), /No checks here.*Try another filter/);
-  assert.match(a.text('.ulist'), /No checks match/);
+  assert.match(a.text('.ulist'), /No Ping checks\./);
+  assert.deepEqual(a.all('.tabs button').map((b) => b.textContent.replace(/\s+/g, ' ')), ['All0', 'Failing0', 'Slow0', 'Paused0']);
   a.$('[data-act=utype][data-arg=Ping]').click();
   assert.match(a.row('b'), /refused/);
   assert.match(a.row('d'), /paused.*Paused/);

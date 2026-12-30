@@ -278,6 +278,9 @@ ARY-135: one server that is down among hundreds still shows as a dot on the Flee
 +.utools{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;padding:14px var(--edge) 12px}
 ```
 ```diff css/app.css
++.chip[data-act=utype][aria-pressed=true]{position:relative;padding:0 6px 0 16px}.chip[data-act=utype]>svg{position:absolute;left:3px;top:calc(50% - 6px);width:12px;height:12px}.u-none>.ghost{margin-top:10px}
+```
+```diff css/app.css
 -.uhead,.urow{display:grid;grid-template-columns:minmax(0,1fr) 132px 186px 58px 70px;gap:14px;align-items:center;padding:0 20px}
 +.uhead,.urow{display:grid;grid-template-columns:minmax(0,1fr) 132px 186px 58px 70px;gap:14px;align-items:center;padding:0 var(--edge)}
 ```
@@ -786,6 +789,10 @@ A dialog, or a part marked `data-grow`, that gets taller or shorter after a clic
 ## Tidiness of every screen (ARY-137)
 
 The hunks of this package are in place above, in file order. Every scrollbar is thin on a clear track. A checkbox is one drawn box of 16 px in the accent colour, and the native one in forced colours, and it takes the press colour of ARY-135. On a host page narrower than 620 px the time range has its own line. Time zone in Settings, Hub is as wide as Public URL. The tabs of Customize centre their words. Uptime checks and Alert rules start at one left edge, `--edge`: 28 px, 20 px up to 860 px and 14 px up to 640 px, like the top bar, and so does their loading shape. A highlighted number of the Overview table hugs its text, and the cell reserves the width it had. The Incidents count of the folded sidebar sits on its icon. The bold word at the top of Overview is the name of the page. The open Settings tab is scrolled into view when it is opened, and a row scrolled by hand stays when the page is drawn again. The Mute button of Incidents has the gap of the other buttons. A shorter label keeps the two numbers of a new check level. The close button of a dialog no longer shrinks. Soon has one look. Every `summary` has the arrow of the dropdowns, inside the rounded ground it gets while pressed; the bucket note of Backups hangs it in the margin, where the triangle of the browser hung. Two gaps counted twice are one. At 641 to 900 px an uptime label is one line, and the last hour of a host chart is hidden when it is nearer than 16 px to now. A percent has no space. Running text avoids a last line of one word. The baselines of Overview, host detail, Incidents, Uptime checks and Alert rules are drawn again on the merged tree of ARY-133 to ARY-137. IDs: FR-UI-01, FR-UI-04, FR-UI-09.
+
+## A type filter that shows it is on (ARY-138)
+
+A pressed type pill of Uptime checks has an X before its word, in the same width as before: the room inside the pill is shared out again, so no pill moves (`css/app.css`, hunk above). The counts of the tabs are those of the chosen type. A list emptied by the tab or the pill names both and has one button that lets go of them. IDs: FR-CHECK-08, FR-UI-09.
 
 ## New files
 

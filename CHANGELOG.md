@@ -17,6 +17,7 @@
 - On a tablet and a phone the buttons of a server stay on one row, and the open tab of Settings is never cut off.
 - Uptime checks and Alert rules start at one left edge, percentages are written **92%** everywhere, and labels no longer collide or break in two on a tablet.
 - The close button of a dialog keeps its size next to a long title.
+- A pressed **HTTP**, **TCP** or **Ping** pill in Uptime checks shows an X, the numbers on the tabs count that type, and a list the filters leave empty names them and offers **Show all checks**.
 
 ## 0.1.0-rc.1
 
