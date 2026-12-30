@@ -168,7 +168,7 @@ function uFollow(c){
 }
 const ofType = c => !S.utype || c.type === S.utype;
 const typeChipsHTML = () => ['HTTP', 'TCP', 'Ping'].map(t => { const on = S.utype === t; return html`<button class="chip btn" data-act="utype" data-arg="${t}" aria-pressed="${on}" ${on ? html`title="Show every type"` : ''}>${on ? I.x : ''}${t}</button>`; });
-const tabCountHTML = (n, most) => html`<span class="c num" ${most > 9 ? html`style="min-width:${String(most).length}ch"` : ''}>${n}</span>`;
+const tabCountHTML = held => html`<span class="c num" data-held="${held.length}">${held.filter(ofType).length}</span>`;
 const noneShownHTML = () => html`<div class="u-none"><p class="mu">No ${S.utab === 'all' ? '' : S.utab + ' '}${S.utype ? S.utype + ' ' : ''}checks.</p><button class="ghost btn" data-act="uall">Show all checks</button></div>`;
 function renderUptime(){
   if (!DEMO) return hubUptimeHTML();
@@ -177,7 +177,7 @@ function renderUptime(){
   const pausedList = scoped.filter(c => c.paused);
   const activeScoped = scoped.filter(c => !c.paused);
   const byTab = S.utab === 'failing' ? activeScoped.filter(cFails) : S.utab === 'paused' ? pausedList : scoped;
-  const list = byTab.filter(ofType), typed = scoped.filter(ofType);
+  const list = byTab.filter(ofType);
   if (!list.find(c => c.id === S.check)) S.check = list[0]?.id || null;
   // the URL follows the check on screen (a filter that drops it, an id that no longer exists), so a reload or a shared
   // link opens what you were looking at (B5)
@@ -232,12 +232,12 @@ function renderUptime(){
     </div>`;
   }
   if (U.anim && c) openDrawerNextFrame();
-  const tabs = [['all', 'All', typed.length], ['failing', 'Failing', typed.filter(c => !c.paused && cFails(c)).length], ['paused', 'Paused', typed.filter(c => c.paused).length]];
+  const tabs = [['all', 'All', scoped], ['failing', 'Failing', activeScoped.filter(cFails)], ['paused', 'Paused', pausedList]];
   return html`<div class="upage">
     <div class="strip ustrip">${stats.map(s => html`<div class="stat"><div class="l">${s[3] ? ICON[s[3]] : ''}${s[0]}</div><div class="v mono ${s[3] && s[1] ? s[3] : ''}"><span class="dr" ${s[4] ? html`data-live="${s[4]}"` : ''}>${s[1]}</span>${s[2] ? html`<small>${s[2]}</small>` : ''}</div></div>`)}</div>
     <div class="usplit" ${U.drawer && c && !U.anim ? 'data-open' : ''}>
       <div class="ulist">
-        <div class="utools"><div class="tabs">${tabs.map(t => html`<button class="btn" data-act="utab" data-arg="${t[0]}" aria-pressed="${S.utab === t[0]}">${t[1]}${tabCountHTML(t[2], scoped.length)}</button>`)}</div>
+        <div class="utools"><div class="tabs">${tabs.map(t => html`<button class="btn" data-act="utab" data-arg="${t[0]}" aria-pressed="${S.utab === t[0]}">${t[1]}${tabCountHTML(t[2])}</button>`)}</div>
           <div class="chips">${typeChipsHTML()}</div></div>
         <div class="uhead"><span>Check</span><span>Response<span class="u-h24"> · ${rk}</span></span><span>${R.label}</span><span class="r">Uptime</span><span>Checked</span></div>
         ${list.length ? rows : scoped.length ? noneShownHTML() : html`<p class="mu u-none">No checks yet.</p>`}

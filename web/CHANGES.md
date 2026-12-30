@@ -278,7 +278,7 @@ ARY-135: one server that is down among hundreds still shows as a dot on the Flee
 +.utools{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;padding:14px var(--edge) 12px}
 ```
 ```diff css/app.css
-+.chip[data-act=utype][aria-pressed=true]{position:relative;padding:0 6px 0 16px}.chip[data-act=utype]>svg{position:absolute;left:3px;top:calc(50% - 6px);width:12px;height:12px}.u-none>.ghost{margin-top:10px}
++.chip[data-act=utype]{position:relative;padding:0 15px}.chip[data-act=utype][aria-pressed=true]{padding:0 9px 0 21px}.chip[data-act=utype]>svg{position:absolute;left:7px;top:calc(50% - 6px);width:12px;height:12px}.u-none>.ghost{margin-top:10px}.utools .tabs .c::before{content:attr(data-held);display:block;height:0;visibility:hidden}
 ```
 ```diff css/app.css
 -.uhead,.urow{display:grid;grid-template-columns:minmax(0,1fr) 132px 186px 58px 70px;gap:14px;align-items:center;padding:0 20px}
@@ -792,7 +792,7 @@ The hunks of this package are in place above, in file order. Every scrollbar is 
 
 ## A type filter that shows it is on (ARY-138)
 
-A pressed type pill of Uptime checks has an X before its word, in the same width as before: the room inside the pill is shared out again, so no pill moves (`css/app.css`, hunk above). The counts of the tabs are those of the chosen type. A list emptied by the tab or the pill names both and has one button that lets go of them. IDs: FR-CHECK-08, FR-UI-09.
+A pressed type pill of Uptime checks has an X before its word, in the same width: the three pills are 8 px wider than before, pressed or not, and the room inside is shared out again, so no pill moves (`css/app.css`, hunk above). The counts of the tabs are those of the chosen type, in the width of the count without it. A list emptied by the tab or the pill names both and has one button that lets go of them. IDs: FR-CHECK-08, FR-UI-09.
 
 ## New files
 

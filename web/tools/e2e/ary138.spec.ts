@@ -7,10 +7,11 @@ const boxes = (page: Page, selector: string) => page.locator(selector).evaluateA
 }));
 const chip = (page: Page, type: string) => page.locator(`[data-act=utype][data-arg=${type}]`);
 
-for (const width of [1440, 390]) {
+for (const width of [1440, 390, 320]) {
   test(`ARY138_1 at ${width} px a pressed type pill shows an X and no pill moves`, async ({ page, origin }) => {
     await open(page, origin, 'uptime.healthy', width);
     const rest = await boxes(page, '.chips .chip');
+    expect(Math.max(...rest.map(([x, wide]) => x + wide))).toBeLessThanOrEqual(width);
     for (const type of ['HTTP', 'TCP', 'Ping']) {
       await chip(page, type).click();
       await expect(chip(page, type).locator('svg')).toBeVisible();
@@ -18,10 +19,12 @@ for (const width of [1440, 390]) {
       const [mark, words] = await chip(page, type).evaluate((button) => {
         const range = document.createRange();
         range.selectNodeContents([...button.childNodes].find((n) => n.nodeType === 3 && n.textContent!.trim())!);
-        return [button.querySelector('path')!.getBoundingClientRect(), range.getBoundingClientRect()].map((r) => ({ left: r.left - button.getBoundingClientRect().left, right: r.right - button.getBoundingClientRect().left }));
+        const pill = button.getBoundingClientRect();
+        return [button.querySelector('path')!.getBoundingClientRect(), range.getBoundingClientRect()].map((r) => ({ left: r.left - pill.left, right: r.right - pill.left, after: pill.right - r.right }));
       });
-      expect(mark.left).toBeGreaterThanOrEqual(5);
-      expect(words.left - mark.right).toBeGreaterThanOrEqual(3);
+      expect(mark.left).toBeGreaterThanOrEqual(9);
+      expect(words.left - mark.right).toBeGreaterThanOrEqual(4.5);
+      expect(words.after).toBeGreaterThanOrEqual(9);
       await expect(chip(page, type)).toHaveAccessibleName(type);
       await expect(page.getByRole('button', { name: type, exact: true, pressed: true })).toHaveCount(1);
       await expect(chip(page, type)).toHaveAttribute('title', 'Show every type');
@@ -58,6 +61,12 @@ for (const width of [1440, 390]) {
     const tabs = page.locator('.utools .tabs button');
     const counts = () => page.locator('.utools .tabs .c').allTextContents();
     const rest = await boxes(page, '.utools .tabs button');
+    const plain = await page.locator('.utools .tabs .c').evaluateAll((all) => all.map((e) => {
+      const count = document.createRange();
+      count.selectNodeContents(e);
+      return Math.abs(e.getBoundingClientRect().width - count.getBoundingClientRect().width);
+    }));
+    expect(Math.max(...plain)).toBeLessThan(0.1);
     for (const type of ['HTTP', 'TCP', 'Ping', 'HTTP']) {
       if (await chip(page, type).getAttribute('aria-pressed') !== 'true') await chip(page, type).click();
       const said = await counts();

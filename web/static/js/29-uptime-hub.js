@@ -282,7 +282,7 @@ function hubUptimeHTML(){
     <div class="strip ustrip">${stats.map(([label, v, small, st]) => html`<div class="stat"><div class="l">${st ? ICON[st] : ''}${label}</div><div class="v mono ${st ?? ''}"><span class="dr">${v}</span>${small ? html`<small>${small}</small>` : ''}</div></div>`)}</div>
     <div class="usplit" ${U.drawer && c && !U.anim ? 'data-open' : ''}>
       <div class="ulist">
-        <div class="utools"><div class="tabs">${tabs.map(([key, label]) => html`<button class="btn" data-act="utab" data-arg="${key}" aria-pressed="${S.utab === key}">${label}${tabCountHTML(scoped.filter(x => inTab(x, key) && ofType(x)).length, scoped.length)}</button>`)}</div>
+        <div class="utools"><div class="tabs">${tabs.map(([key, label]) => html`<button class="btn" data-act="utab" data-arg="${key}" aria-pressed="${S.utab === key}">${label}${tabCountHTML(scoped.filter(x => inTab(x, key)))}</button>`)}</div>
           <div class="chips">${typeChipsHTML()}</div>${STORE.state.screen?.error ? html`<span class="as-i mu" style="font-size:12px">${ICON.warn}Not up to date. Trying again.</span>` : ''}</div>
         <div class="uhead"><span>Check</span><span>Response<span class="u-h24"> · 24h</span></span><span>Last 90 days</span><span class="r">Uptime</span><span>Checked</span></div>
         ${list.length ? groupsOf(list).map(g => [html`<div class="ugrp">${g}</div>`, list.filter(x => x.group === g).map(checkRowHTML)]) : CHECKS.length && scoped.length ? noneShownHTML() : html`<p class="mu u-none">${CHECKS.length ? `No checks in ${scopeName(S.scope)}. Choose All hosts to see the rest.` : CAN_WRITE ? 'No checks yet. New check asks a website, a port or a server from the hub.' : 'No checks yet. An admin can add one.'}</p>`}

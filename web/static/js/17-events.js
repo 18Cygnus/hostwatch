@@ -96,7 +96,7 @@ const ACT = {
   lsrcall: () => setLogSource(null),
   utab: t => { S.utab = t; render(); },
   utype: t => { S.utype = S.utype === t ? null : t; render(); },
-  uall: () => { Object.assign(S, {utab: 'all', utype: null}); pendingFocus = '[data-act=utab][data-arg=all]'; render(); },
+  uall: () => { Object.assign(S, {utab: 'all', utype: null}); pillAct = 'utab'; pendingFocus = '[data-act=utab][data-arg=all]'; render(); },
   urange: r => {
     if (r === S.urange || !URANGE[r]) return;
     // the strip's numbers roll to the new range on a click (digits only; a keyboard switch just swaps them)
