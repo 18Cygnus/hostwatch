@@ -792,7 +792,7 @@ The hunks of this package are in place above, in file order. Every scrollbar is 
 
 ## A type filter that shows it is on (ARY-138)
 
-A pressed type pill of Uptime checks has an X before its word, in the same width: the three pills are 8 px wider than before, pressed or not, and the room inside is shared out again, so no pill moves (`css/app.css`, hunk above). The counts of the tabs are those of the chosen type, in the width of the count without it. A list emptied by the tab or the pill names both and has one button that lets go of them. IDs: FR-CHECK-08, FR-UI-09.
+A pressed type pill of Uptime checks has an X before its word, in the same width: the three pills are 8 px wider than before, pressed or not, and the room inside is shared out again, so no pill moves (`css/app.css`, hunk above). The counts of the tabs are those of the chosen type, in the width of the count without it. A list emptied by the tab or the pill names both and has one button that lets go of them. The two baselines of Uptime checks differ only in the pills. IDs: FR-CHECK-08, FR-UI-09.
 
 ## New files
 
