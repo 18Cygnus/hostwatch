@@ -124,10 +124,12 @@ ARY-91, S6: the foot of the sidebar is tighter around the account name, so a nam
 +.app{grid-template-columns:calc(var(--side-w) + env(safe-area-inset-left,0px)) 1fr}
 +@property --side-ink{syntax:'<number>';inherits:true;initial-value:1}
 +@property --side-rail{syntax:'<number>';inherits:true;initial-value:0}
++@property --slide{syntax:'<length>';inherits:false;initial-value:0px}
 ```
 ```diff css/app.css
 +.side{--tile:42px}.side .brand{height:50px;padding-left:6px;padding-right:6px}.side :is(.nav-i,.scope-i,.sec){padding-left:12px;padding-right:12px}
 +.side.moving{white-space:nowrap}
++.side.moving~.main{translate:var(--slide);will-change:translate}
 +.side.moving :is(.brand,.nav-i,.scope-i,.side-foot)>*{flex-shrink:0}
 +.side.moving .sl{max-width:150px}.side.moving .who{max-width:93px}
 +.side.moving :is(.lbl,.tail,.badge,.sec,.brand>div,.side-tog,.side-foot,.subnav,.scope-i,.scope-btn,.rail-host){filter:opacity(var(--side-ink))}
@@ -837,7 +839,7 @@ A pressed type pill of Uptime checks has an X before its word, in the same width
 
 ## The sidebar folds in one piece (ARY-139)
 
-The fold was a copy of the wide sidebar cut away with `clip-path`, and the rail rules hung off the root, so they reached the copy too: labels in `.lbl` vanished at once while the word Overview, the Scope rows and the account stayed, and the filled row was cut flat. Now there is one sidebar. It stays drawn wide while it narrows, so the filled row shrinks with round corners; everything written in it fades on one value, `--side-ink`; the icons sit at the same place wide and folded; and the rail is drawn when the width has arrived. The rows below Overview move to the place they have in the rail while the width changes (`--side-rail`): 42 px lower when a server is open, and 44 px apart on a touch screen. The grid still snaps to its column at once, so the page is laid out once. A sidebar button pressed with a key moves nothing. IDs: FR-UI-09.
+The fold was a copy of the wide sidebar cut away with `clip-path`, and the rail rules hung off the root, so they reached the copy too: labels in `.lbl` vanished at once while the word Overview, the Scope rows and the account stayed, and the filled row was cut flat. Now there is one sidebar. It stays drawn wide while it narrows, so the filled row shrinks with round corners; everything written in it fades on one value, `--side-ink`; the icons sit at the same place wide and folded; and the rail is drawn when the width has arrived. The rows below Overview move to the place they have in the rail while the width changes (`--side-rail`): 42 px lower when a server is open, and 44 px apart on a touch screen. The grid still snaps to its column at once, so the page is laid out once, and it slides on `--slide` in the frame that draws the width, so no gap opens between the two. A sidebar button pressed with a key moves nothing. IDs: FR-UI-09.
 
 ## The setup page has its commands in the sentence again (ARY-139)
 

@@ -14,7 +14,7 @@ function setCollapsed(c, {instant = false, persist = true} = {}){
   if (!animate) return;
   const to = side.getBoundingClientRect().width, opts = {duration: SIDE_MS, easing: c ? SIDE_OUT : SIDE_IN};
   const fade = side.animate({'--side-ink': [ink, c ? 0 : 1]}, {duration: c ? 100 : 140, delay: c ? 0 : 90, easing: 'ease-out', fill: 'both'});
-  main.animate([{transform: `translateX(${from - to}px)`}, {transform: 'translateX(0)'}], opts);
+  main.animate({'--slide': [`${from - to}px`, '0px']}, opts);
   side.animate({width: [`${from}px`, `${to}px`], '--side-rail': [folded, c ? 1 : 0]}, opts).finished.then(() => {
     fade.cancel();
     side.classList.remove('closing');
