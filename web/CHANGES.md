@@ -609,6 +609,9 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +@media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}.m-body summary{padding-block:14px}.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}.strip .stat,.sk-cell{padding:10px 12px}.strip .stat .v{font-size:20px;height:20px;line-height:1}.sk-cell{height:64px}}
 +@media (pointer:coarse){.gate .ghost:not(:disabled):active{opacity:.85}}
 +.gate .m-chk{align-items:flex-start;line-height:1.45}
++.gate [data-step="1"] .m-info{background:none;line-height:2}
++.gate .cmd .w{display:inline-block;max-width:100%}
++body:has(>.gate:not([hidden]) [data-step])>.toasts{display:flex!important}
 +.gate-steps{display:flex;gap:4px;margin-bottom:6px}
 +.gate-steps b{flex:1;height:3px;border-radius:2px;background:var(--line-2)}
 +.gate-steps b.on{background:var(--text)}
@@ -832,6 +835,10 @@ A pressed type pill of Uptime checks has an X before its word, in the same width
 ## The sidebar folds in one piece (ARY-139)
 
 The fold was a copy of the wide sidebar cut away with `clip-path`, and the rail rules hung off the root, so they reached the copy too: labels in `.lbl` vanished at once while the word Overview, the Scope rows and the account stayed, and the filled row was cut flat. Now there is one sidebar. It stays drawn wide while it narrows, so the filled row shrinks with round corners; everything written in it fades on one value, `--side-ink`; the icons sit at the same place wide and folded; and the rail is drawn when the width has arrived. The grid still snaps to its column at once, so the page is laid out once. A sidebar button pressed with a key moves nothing. IDs: FR-UI-09.
+
+## The setup page has its commands in the sentence again (ARY-139)
+
+The owner asked for the look of a runbook on steps 1 and 2 instead of the boxes of ARY-133. It is the runbook's own `commandsHTML`: one press copies and a toast says so. The page shows that toast, above the checkbox and Continue. A runbook command now breaks between its words. The box of step 1 lost its grey ground so the thin ground of a command shows. The recovery key keeps its box, Copy key and Download. IDs: FR-SETUP-03, FR-INC-08.
 
 ## New files
 

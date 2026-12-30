@@ -15,7 +15,7 @@ function placeToasts(snap = false){
   const edge = innerWidth - parseFloat(getComputedStyle(box).right), tr = tuneOpen() && !open ? tune.getBoundingClientRect() : null;
   if (tr && tr.right > edge + tx - box.offsetWidth && tr.left < edge + tx && tr.left - 12 - box.offsetWidth >= 8) tx = tr.left - 12 - edge;   // beside the Customize panel, not under it (c6)
   const right = edge + tx, left = right - box.offsetWidth, H = innerHeight, h = box.offsetHeight;
-  const rs = [...document.querySelectorAll('.statusbar, .mnav, #dstate:not([hidden]), .actbar, #msheet-scrim:not([hidden]):not([data-leave]) .msheet' + (open ? ', #modal-scrim .m-foot' : '') + (tr ? ', #tune' : ''))]
+  const rs = [...document.querySelectorAll('.statusbar, .mnav, #gate :is([type=submit], .m-chk), #dstate:not([hidden]), .actbar, #msheet-scrim:not([hidden]):not([data-leave]) .msheet' + (open ? ', #modal-scrim .m-foot' : '') + (tr ? ', #tune' : ''))]
     .map(e => e.getBoundingClientRect()).filter(r => r.height && r.right > left && r.left < right && r.top < H).sort((a, b) => b.bottom - a.bottom);
   let lift = 12;
   for (const r of rs) if (r.bottom > H - lift - h && r.top < H - lift) lift = H - r.top + 10;

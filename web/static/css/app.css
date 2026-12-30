@@ -1390,6 +1390,9 @@ body:has(>.gate:not([hidden]))>:not(.gate,.msel-menu){display:none!important}
 @media (pointer:coarse){.gate-show{min-width:44px;min-height:44px;top:-14px;text-align:right}.gate .gate-wide{min-height:44px}.m-inp,.msel-btn{height:44px}.msel-opt{min-height:44px}.m-chk{min-height:44px}.m-tags{row-gap:0}.gate label.m-chk{align-items:center}.m-body summary{padding-block:14px}.ach.ed input{position:relative;z-index:1}.a-sent-ed{line-height:44px}}@media (max-height:500px) and (pointer:coarse){.strip.ustrip{display:none}.strip .stat,.sk-cell{padding:10px 12px}.strip .stat .v{font-size:20px;height:20px;line-height:1}.sk-cell{height:64px}}
 @media (pointer:coarse){.gate .ghost:not(:disabled):active{opacity:.85}}
 .gate .m-chk{align-items:flex-start;line-height:1.45}
+.gate [data-step="1"] .m-info{background:none;line-height:2}
+.gate .cmd .w{display:inline-block;max-width:100%}
+body:has(>.gate:not([hidden]) [data-step])>.toasts{display:flex!important}
 .gate-steps{display:flex;gap:4px;margin-bottom:6px}
 .gate-steps b{flex:1;height:3px;border-radius:2px;background:var(--line-2)}
 .gate-steps b.on{background:var(--text)}

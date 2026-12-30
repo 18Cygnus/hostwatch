@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { read } from '../bundle.mjs';
-import { boot } from './harness.mjs';
+import { boot, release, until } from './harness.mjs';
+import { fakeHub } from './fakehub.mjs';
 
 const css = read('static/css/app.css');
 
@@ -66,4 +67,61 @@ test('ARY139 FR_UI_09 the sidebar button pressed with a key moves nothing', asyn
 
 test('ARY139 FR_UI_09 no rail style reaches a sidebar that is still drawn wide', () => {
   assert.deepEqual(css.match(/\[data-side=collapsed\][^,{}]*\.(nav-i|brand|sec|side-foot)\b[^,{}]*/g) ?? [], []);
+});
+
+async function setup(t, delivery) {
+  const hub = fakeHub();
+  Object.assign(hub, { signedIn: false });
+  const json = (body) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+  hub.routes['GET /api/v1/setup/status'] = () => json({ needs_setup: true, version: '1.0.0', suggested_public_url: 'http://hub.test' });
+  hub.routes['POST /api/v1/setup/recovery-key'] = () => json({ delivery, recovery_key: delivery === 'shown' ? Array(13).fill('TEST').join('-') : null, key_id: '3f9a1c07' });
+  const app = await release(t, hub);
+  const find = (selector) => app.document.querySelector(selector);
+  await until(() => find('#g-setup_code'), 'the setup page');
+  const commands = (step) => [...app.document.querySelectorAll(`[data-step="${step}"] p button.cmd[data-act=copycmd]>code, [data-step="${step}"] .m-info button.cmd[data-act=copycmd]>code`)].map((c) => c.textContent);
+  const next = async () => {
+    find('#g-setup_code').value = 'abcd efgh jkmn';
+    find('#g-setup_code').dispatchEvent(new app.window.Event('input', { bubbles: true }));
+    find('[data-step="1"] [type=submit]').click();
+    await until(() => find('[data-step="2"] [type=checkbox]'), 'step 2');
+  };
+  return { app, find, commands, next };
+}
+
+test('FR_SETUP_03 ARY139 step 1 has its commands in the sentence, as in a runbook, and copies exactly the command', async (t) => {
+  const { app, find, commands } = await setup(t, 'shown');
+  assert.deepEqual(commands(1), ['sudo journalctl -u hostwatch-hub --no-pager', 'docker compose logs hub', 'sudo systemctl restart hostwatch-hub']);
+  assert.match(find('[data-step="1"] .m-info').textContent, /setup_code=\. With systemd, sudo journalctl -u hostwatch-hub --no-pager shows it\. With Docker, docker compose logs hub does\. For a new code, sudo systemctl restart hostwatch-hub restarts the hub\./);
+  assert.equal(find('[data-step="1"] .cp'), null);
+  assert.equal(find('[data-step="1"] .m-info>code').closest('button'), null);
+  const copied = [];
+  Object.defineProperty(app.window.navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { copied.push(text); } } });
+  find('[data-step="1"] button.cmd').click();
+  await until(() => find('#toasts .t-msg'), 'the toast');
+  assert.deepEqual(copied, ['sudo journalctl -u hostwatch-hub --no-pager']);
+  assert.equal(find('#toasts .t-msg').textContent, 'Copied: sudo journalctl -u hostwatch-hub --no-pager');
+});
+
+test('FR_SETUP_03 ARY139 a command of the setup page is copied without HTTPS too', async (t) => {
+  const { app, find } = await setup(t, 'shown');
+  let selected = '';
+  app.document.execCommand = () => { selected = app.window.getSelection().toString(); return true; };
+  find('[data-step="1"] button.cmd').click();
+  await until(() => find('#toasts .t-msg'), 'the toast');
+  assert.equal(selected, 'sudo journalctl -u hostwatch-hub --no-pager');
+});
+
+for (const [delivery, expected] of [['shown', ['sudo -u hostwatch hw master-key show']], ['cli', ['sudo -u hostwatch hw master-key show', 'docker compose exec hub /hw master-key show']]]) {
+  test(`FR_SETUP_03 ARY139 step 2 has its commands in the sentence when the key is ${delivery}`, async (t) => {
+    const { find, commands, next } = await setup(t, delivery);
+    await next();
+    assert.deepEqual(commands(2), expected);
+    assert.equal(find('[data-step="2"] .m-code:not(.gate-key)'), null);
+    assert.equal(Boolean(find('[data-step="2"] .cp>.gate-key + .cp-btn')), delivery === 'shown');
+    assert.equal(Boolean(find('[data-step="2"] [data-copy]') && find('[data-step="2"] [data-save]')), delivery === 'shown');
+  });
+}
+
+test('FR_SETUP_03 ARY139 the toast of a copied command shows on the setup page and on no other public page', () => {
+  assert.match(css, /body:has\(>\.gate:not\(\[hidden\]\) \[data-step\]\)>\.toasts\{display:flex!important\}/);
 });
