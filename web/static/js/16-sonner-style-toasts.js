@@ -40,13 +40,15 @@ function flipToasts(box){
 const toastBox = document.getElementById('toasts');
 toastBox?.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse'){ toastHover = true; syncToastTimers(); } });
 toastBox?.addEventListener('pointerleave', () => { if (toastHover){ toastHover = false; syncToastTimers(); } });
-function toast(msg, {action, onAction, duration = 3600} = {}){
+function toast(msg, {action, onAction, duration = 3600, topic} = {}){
   const box = toastBox; if (!box) return;
+  const same = topic && box.querySelector(`.toast[data-topic=${topic}]:not([data-leave])`);
+  if (same) return same.hwAgain(msg, duration);
   const first = !box.querySelector('.toast:not([data-leave])');
   [...box.querySelectorAll('.toast:not([data-leave])')].slice(0, -2).forEach(t => t.hwClose());   // at most 3: the oldest leave
   const flip = flipToasts(box);
   const el = document.createElement('div');
-  el.className = 'toast'; el.setAttribute('data-enter', '');
+  el.className = 'toast'; el.setAttribute('data-enter', ''); if (topic) el.dataset.topic = topic;
   setHTML(el, html`<span class="t-msg">${msg}</span>${action ? html`<button class="t-act btn">${action}</button>` : ''}<button class="t-x btn" aria-label="Dismiss">${I.x}</button>`);
   box.append(el); flip(); placeToasts(first);
   void el.offsetWidth; el.removeAttribute('data-enter');
@@ -62,6 +64,7 @@ function toast(msg, {action, onAction, duration = 3600} = {}){
       placeToasts();
     }, reduced() || ROOT.classList.contains('still') ? 0 : 200);
   };
+  el.hwAgain = (text, ms) => { el.querySelector('.t-msg').textContent = text; c.pause(); c.rem = ms; c.arm(); placeToasts(); };
   el.querySelector('.t-x').addEventListener('click', close);
   if (action && onAction) el.querySelector('.t-act').addEventListener('click', () => { onAction(); close(); });
   toastCtl.add(c); c.arm();

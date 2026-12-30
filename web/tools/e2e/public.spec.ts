@@ -96,7 +96,7 @@ test('FR_SETUP_03 U7_1 U7_2 U7_3 U7_8 an empty hub on a home network over HTTP, 
   await expect(heading(page, 'Store your recovery key')).toBeFocused();
   for (const i of [0, 1]) {
     await page.keyboard.press('Tab');
-    await expect(page.locator('#gate').getByRole('button', { name: 'Copy' }).nth(i)).toBeFocused();
+    await expect(page.locator('#gate').getByRole('button', { name: 'master-key show' }).nth(i)).toBeFocused();
   }
   await page.keyboard.press('Tab');
   await page.keyboard.press('Space');

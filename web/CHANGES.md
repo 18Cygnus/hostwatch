@@ -59,7 +59,7 @@ ARY-36, U8b: Settings has sections at `#/settings/<section>`, with a row of pill
 -.btn:active{transform:scale(0.97)}
 +@media (pointer:coarse){.btn:active{transform:scale(0.97)}}
 +@media not all and (pointer:coarse){
-+  :is(button:not(.a-nm,.step-tick),summary,a,.m-chk input,.lrow,.arow:not(:has(.a-sw:active))):active:not(:disabled,[aria-disabled=true],[aria-busy=true]),.grid tr.row:active>td,button.step-tick:active:not([aria-disabled=true])>.box{--faint:var(--body);--muted:var(--body);background-image:linear-gradient(var(--press),var(--press))!important}
++  .cmd:active>code,:is(button:not(.a-nm,.step-tick),summary,a,.m-chk input,.lrow,.arow:not(:has(.a-sw:active))):active:not(:disabled,[aria-disabled=true],[aria-busy=true]),.grid tr.row:active>td,button.step-tick:active:not([aria-disabled=true])>.box{--faint:var(--body);--muted:var(--body);background-image:linear-gradient(var(--press),var(--press))!important}
 +  .grid th:active{--faint:var(--body)}
 +  .ghost.primary,.pri-btn,.step-tick[aria-checked=true]{--press:color-mix(in srgb,var(--bg) 22%,transparent)}
 +  .nav-i[aria-current=page],.rail-host[aria-current=page],.a-sw[aria-checked=true],.m-chk input:checked{--press:color-mix(in srgb,#000 20%,transparent)}
@@ -596,7 +596,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +@keyframes boot-fail{to{visibility:visible}}
 +.hub-wait{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;color:var(--muted);visibility:hidden;animation:boot-fail 0s 2s forwards}
 +.gate{height:100dvh;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:24px 16px}
-+body:has(>.gate:not([hidden]))>:not(.gate,.msel-menu){display:none!important}
++body:has(>.gate:not([hidden]))>:not(.gate,.msel-menu,pre){display:none!important}
 +.gate-card{margin:auto 0;flex:none;width:100%;max-width:420px;display:flex;flex-direction:column;gap:14px;padding:24px;border-radius:16px;background:var(--panel);box-shadow:var(--card-shadow)}
 +.gate .brand{padding:0}
 +.gate :is(form,section){display:flex;flex-direction:column;gap:14px}
@@ -841,7 +841,7 @@ The fold was a copy of the wide sidebar cut away with `clip-path`, and the rail 
 
 ## The setup page has its commands in the sentence again (ARY-139)
 
-The owner asked for the look of a runbook on steps 1 and 2 instead of the boxes of ARY-133, and then for one flowing paragraph. It is the runbook's own `commandsHTML`: one press copies and a toast says so. A command is now a `span` with `role="button"` instead of a `button`, because a browser never breaks a button across lines: it wraps at its spaces like the words around it, hover colours all of its pieces, and Enter and Space press it. Its ground is repeated on every piece, and a runbook step with a command has more space between lines. The setup page shows the toast, above the checkbox and Continue. The box of step 1 lost its grey ground so the thin ground of a command shows. The recovery key keeps its box, Copy key and Download. IDs: FR-SETUP-03, FR-INC-08.
+The owner asked for the look of a runbook on steps 1 and 2 instead of the boxes of ARY-133, and then for one flowing paragraph. It is the runbook's own `commandsHTML`: one press copies and a toast says so, the same toast for the next one. The `pre` that a copy without HTTPS selects is not hidden with the rest of the app on a public page, or nothing would be copied. A command is now a `span` with `role="button"` instead of a `button`, because a browser never breaks a button across lines: it wraps at its spaces like the words around it, hover colours all of its pieces, and Enter and Space press it. Its ground is repeated on every piece, and a runbook step with a command has more space between lines. The setup page shows the toast, above the checkbox and Continue. The box of step 1 lost its grey ground so the thin ground of a command shows. The recovery key keeps its box, Copy key and Download. IDs: FR-SETUP-03, FR-INC-08.
 
 ## New files
 

@@ -16,7 +16,7 @@ async function sidebar(t, hash = '#/alerts') {
     return { finished, cancel: () => {} };
   };
   const side = app.document.getElementById('side');
-  const width = () => played.findLast((a) => a.target === side && a.keyframes[0]?.width);
+  const width = () => played.findLast((a) => a.target === side && a.keyframes.width);
   return { ...app, side, played, width, toggle: () => app.click('#side [data-act=side]') };
 }
 
@@ -53,8 +53,17 @@ test('ARY139 FR_UI_09 a toggle back in the middle starts from the width on scree
   await toggle();
   side.getBoundingClientRect = () => ({ width: 150 });
   await toggle();
-  assert.equal(width().keyframes[0].width, '150px');
+  assert.equal(width().keyframes.width[0], '150px');
   assert.ok(!side.classList.contains('closing'));
+});
+
+test('ARY139 FR_UI_09 the rows below Overview move to their place in the rail while the width changes', async (t) => {
+  const { width, toggle } = await sidebar(t);
+  await toggle();
+  assert.deepEqual([...width().keyframes['--side-rail']], [0, 1]);
+  await toggle();
+  assert.equal(width().keyframes['--side-rail'].at(-1), 0);
+  assert.match(css, /\.side\.moving:not\(\.rail\) \.nav-i\[title\]\{margin-bottom:calc\(var\(--side-rail\)\*var\(--tile\)\)\}/);
 });
 
 test('ARY139 FR_UI_09 the sidebar button pressed with a key moves nothing', async (t) => {
@@ -100,6 +109,16 @@ test('FR_SETUP_03 ARY139 step 1 has its commands in the sentence, as in a runboo
   await until(() => find('#toasts .t-msg'), 'the toast');
   assert.deepEqual(copied, ['sudo journalctl -u hostwatch-hub --no-pager']);
   assert.equal(find('#toasts .t-msg').textContent, 'Copied: sudo journalctl -u hostwatch-hub --no-pager');
+});
+
+test('FR_SETUP_03 ARY139 one message says what was copied last', async (t) => {
+  const { app, find } = await setup(t, 'shown');
+  Object.defineProperty(app.window.navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } });
+  for (const command of [0, 0, 1]) {
+    app.document.querySelectorAll('[data-step="1"] .cmd')[command].click();
+    await until(() => find('#toasts .t-msg')?.textContent.includes(command ? 'compose' : 'journalctl'), 'the toast');
+  }
+  assert.equal(app.document.querySelectorAll('#toasts .toast').length, 1);
 });
 
 test('FR_SETUP_03 ARY139 a command of the setup page is copied without HTTPS too', async (t) => {

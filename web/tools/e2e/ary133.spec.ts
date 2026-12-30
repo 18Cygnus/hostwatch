@@ -14,13 +14,14 @@ test.describe('ARY133', () => {
     test(`ARY133_2 at ${width} px the copy button keeps one distance to the edges and commands break between words`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`${origin}/app.html?still&state=setup.start`);
-      await expect(page.locator('.cp')).toHaveCount(3);
+      await expect(page.locator('.gate-card')).toBeVisible();
+      await page.evaluate("for (const command of ['docker compose logs hub', 'sudo journalctl -u hostwatch-hub --no-pager --since yesterday --lines 200']) addHTML(document.querySelector('.gate-card'), 'beforeend', commandBox(command))");
       const boxes = await page.locator('.cp').evaluateAll((all) => all.map((cp) => {
         const [box, button] = [...cp.children].map((e) => e.getBoundingClientRect());
         const words = [...cp.querySelectorAll('.w')].map((w) => w.getBoundingClientRect());
         return { lines: new Set(words.map((w) => w.top)).size, torn: words.some((w) => w.height > 20), top: button.top - box.top, right: box.right - button.right, bottom: box.bottom - button.bottom };
       }));
-      expect(new Set(boxes.map((b) => b.lines))).toEqual(new Set([1, 2]));
+      expect(boxes.map((b) => b.lines > 1)).toEqual([false, true]);
       for (const { lines, torn, top, right, bottom } of boxes) {
         expect(torn).toBe(false);
         expect(top).toBeCloseTo(right, 1);
