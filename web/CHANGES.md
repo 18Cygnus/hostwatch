@@ -123,13 +123,15 @@ ARY-91, S6: the foot of the sidebar is tighter around the account name, so a nam
 -.side-ghost{pointer-events:none;overflow:hidden;z-index:5}
 +.app{grid-template-columns:calc(var(--side-w) + env(safe-area-inset-left,0px)) 1fr}
 +@property --side-ink{syntax:'<number>';inherits:true;initial-value:1}
++@property --side-rail{syntax:'<number>';inherits:true;initial-value:0}
 ```
 ```diff css/app.css
-+.side .brand{height:50px;padding-left:6px;padding-right:6px}.side :is(.nav-i,.scope-i,.sec){padding-left:12px;padding-right:12px}
++.side{--tile:42px}.side .brand{height:50px;padding-left:6px;padding-right:6px}.side :is(.nav-i,.scope-i,.sec){padding-left:12px;padding-right:12px}
 +.side.moving{white-space:nowrap}
 +.side.moving :is(.brand,.nav-i,.scope-i,.side-foot)>*{flex-shrink:0}
 +.side.moving .sl{max-width:150px}.side.moving .who{max-width:93px}
 +.side.moving :is(.lbl,.tail,.badge,.sec,.brand>div,.side-tog,.side-foot,.subnav,.scope-i,.scope-btn,.rail-host){filter:opacity(var(--side-ink))}
++.side.moving:not(.rail) .nav-i[title]{margin-bottom:calc(var(--side-rail)*var(--tile))}.side.moving:not(.rail) .nav-i[title]:has(+.subnav){margin-bottom:calc(var(--side-rail)*(var(--tile) - 32px))}
 ```
 ```diff css/app.css
 -[data-side=collapsed] .brand{padding-left:6px;padding-right:6px}
@@ -553,7 +555,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +@media (min-width:641px) and (max-width:810px){:root:not([data-side=collapsed]) :is(.strip:not(.ustrip),.sk-strip:not(.u)){grid-template-columns:repeat(3,minmax(0,1fr))}}
 ```
 ```diff css/app.css
-+@media (pointer:coarse){:root{--sb-h:max(45px,calc(33px + env(safe-area-inset-bottom,0px)))}.sb-btn{height:32px}.split2 .ilist .mutes{margin-block:4px}.seg>[data-act$=range]{min-width:44px}.side.rail .nav-i{height:44px}.side.rail .side-foot{gap:12px}.rail-host{margin:8px auto}.rail-host::before{pointer-events:none}}
++@media (pointer:coarse){:root{--sb-h:max(45px,calc(33px + env(safe-area-inset-bottom,0px)))}.sb-btn{height:32px}.split2 .ilist .mutes{margin-block:4px}.seg>[data-act$=range]{min-width:44px}.side{--tile:46px}.side.moving .nav-i{height:calc(34px + 10px*var(--side-rail))}.side.rail .nav-i{height:44px}.side.rail .side-foot{gap:12px}.rail-host{margin:8px auto}.rail-host::before{pointer-events:none}}
 +@media (max-width:359px){.modal .seg button{padding:0 6px}}
 +@container story (max-width: 290px){.inc-chart .xaxis span:nth-child(even){display:none}}
 ```
@@ -835,7 +837,7 @@ A pressed type pill of Uptime checks has an X before its word, in the same width
 
 ## The sidebar folds in one piece (ARY-139)
 
-The fold was a copy of the wide sidebar cut away with `clip-path`, and the rail rules hung off the root, so they reached the copy too: labels in `.lbl` vanished at once while the word Overview, the Scope rows and the account stayed, and the filled row was cut flat. Now there is one sidebar. It stays drawn wide while it narrows, so the filled row shrinks with round corners; everything written in it fades on one value, `--side-ink`; the icons sit at the same place wide and folded; and the rail is drawn when the width has arrived. The grid still snaps to its column at once, so the page is laid out once. A sidebar button pressed with a key moves nothing. IDs: FR-UI-09.
+The fold was a copy of the wide sidebar cut away with `clip-path`, and the rail rules hung off the root, so they reached the copy too: labels in `.lbl` vanished at once while the word Overview, the Scope rows and the account stayed, and the filled row was cut flat. Now there is one sidebar. It stays drawn wide while it narrows, so the filled row shrinks with round corners; everything written in it fades on one value, `--side-ink`; the icons sit at the same place wide and folded; and the rail is drawn when the width has arrived. The rows below Overview move to the place they have in the rail while the width changes (`--side-rail`): 42 px lower when a server is open, and 44 px apart on a touch screen. The grid still snaps to its column at once, so the page is laid out once. A sidebar button pressed with a key moves nothing. IDs: FR-UI-09.
 
 ## The setup page has its commands in the sentence again (ARY-139)
 

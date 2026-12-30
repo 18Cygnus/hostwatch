@@ -4,7 +4,7 @@ function setCollapsed(c, {instant = false, persist = true} = {}){
   hideTip(); setFly(false);
   const side = document.getElementById('side'), main = document.querySelector('.main');
   const animate = !instant && lastInput !== 'key' && !reduced() && !ROOT.classList.contains('still');
-  const from = side.getBoundingClientRect().width, ink = side.classList.contains('rail') ? 0 : getComputedStyle(side).getPropertyValue('--side-ink') || 1;
+  const from = side.getBoundingClientRect().width, now = getComputedStyle(side), [ink, folded] = side.classList.contains('rail') ? [0, 1] : [now.getPropertyValue('--side-ink') || 1, now.getPropertyValue('--side-rail') || 0];
   [side, main].forEach(el => el.getAnimations().forEach(a => a.cancel()));
   if (c) ROOT.dataset.side = 'collapsed'; else delete ROOT.dataset.side;
   if (persist && !MQ_RAIL.matches) lsSet('hw-side', c ? 'collapsed' : 'expanded');   // in the rail band a toggle is for now; the saved desktop choice stays (b7)
@@ -15,7 +15,7 @@ function setCollapsed(c, {instant = false, persist = true} = {}){
   const to = side.getBoundingClientRect().width, opts = {duration: SIDE_MS, easing: c ? SIDE_OUT : SIDE_IN};
   const fade = side.animate({'--side-ink': [ink, c ? 0 : 1]}, {duration: c ? 100 : 140, delay: c ? 0 : 90, easing: 'ease-out', fill: 'both'});
   main.animate([{transform: `translateX(${from - to}px)`}, {transform: 'translateX(0)'}], opts);
-  side.animate([{width: `${from}px`}, {width: `${to}px`}], opts).finished.then(() => {
+  side.animate({width: [`${from}px`, `${to}px`], '--side-rail': [folded, c ? 1 : 0]}, opts).finished.then(() => {
     fade.cancel();
     side.classList.remove('closing');
     if (!c) return side.classList.remove('moving');
