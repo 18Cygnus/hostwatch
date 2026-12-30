@@ -610,7 +610,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +@media (pointer:coarse){.gate .ghost:not(:disabled):active{opacity:.85}}
 +.gate .m-chk{align-items:flex-start;line-height:1.45}
 +.gate [data-step="1"] .m-info{background:none;line-height:2}
-+.gate .cmd .w{display:inline-block;max-width:100%}
++.gate p:has(.cmd){line-height:2}
 +body:has(>.gate:not([hidden]) [data-step])>.toasts{display:flex!important}
 +.gate-steps{display:flex;gap:4px;margin-bottom:6px}
 +.gate-steps b{flex:1;height:3px;border-radius:2px;background:var(--line-2)}
@@ -640,9 +640,10 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.step:has(>[aria-checked=true]) .box .n{display:none}
 +.step:has(>[aria-checked=true]) .box svg{display:block}
 +.step:has(>[aria-checked=true]) .s{color:var(--faint);text-decoration:line-through}
-+.cmd{position:relative;z-index:1;max-width:100%;padding:0;text-align:left;vertical-align:baseline}
-+.cmd::after{content:"";position:absolute;inset:-10px -4px}
++.cmd{position:relative;z-index:1;padding:4px 0;border-radius:5px;cursor:pointer;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 +.cmd code{overflow-wrap:anywhere}
++.step .s:has(.cmd){line-height:1.75}
++.cmd .w{white-space:nowrap}
 +@media (hover:hover) and (pointer:fine){.cmd:hover code{color:var(--accent)}}
 +.cmd:active code{background:var(--line)}
 +.sys.poll{display:none;border-bottom-color:var(--line);background:var(--bg);color:var(--muted)}
@@ -838,7 +839,7 @@ The fold was a copy of the wide sidebar cut away with `clip-path`, and the rail 
 
 ## The setup page has its commands in the sentence again (ARY-139)
 
-The owner asked for the look of a runbook on steps 1 and 2 instead of the boxes of ARY-133. It is the runbook's own `commandsHTML`: one press copies and a toast says so. The page shows that toast, above the checkbox and Continue. A runbook command now breaks between its words. The box of step 1 lost its grey ground so the thin ground of a command shows. The recovery key keeps its box, Copy key and Download. IDs: FR-SETUP-03, FR-INC-08.
+The owner asked for the look of a runbook on steps 1 and 2 instead of the boxes of ARY-133, and then for one flowing paragraph. It is the runbook's own `commandsHTML`: one press copies and a toast says so. A command is now a `span` with `role="button"` instead of a `button`, because a browser never breaks a button across lines: it wraps at its spaces like the words around it, hover colours all of its pieces, and Enter and Space press it. Its ground is repeated on every piece, and a runbook step with a command has more space between lines. The setup page shows the toast, above the checkbox and Continue. The box of step 1 lost its grey ground so the thin ground of a command shows. The recovery key keeps its box, Copy key and Download. IDs: FR-SETUP-03, FR-INC-08.
 
 ## New files
 

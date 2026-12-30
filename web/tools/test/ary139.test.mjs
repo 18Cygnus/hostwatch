@@ -78,7 +78,7 @@ async function setup(t, delivery) {
   const app = await release(t, hub);
   const find = (selector) => app.document.querySelector(selector);
   await until(() => find('#g-setup_code'), 'the setup page');
-  const commands = (step) => [...app.document.querySelectorAll(`[data-step="${step}"] p button.cmd[data-act=copycmd]>code, [data-step="${step}"] .m-info button.cmd[data-act=copycmd]>code`)].map((c) => c.textContent);
+  const commands = (step) => [...app.document.querySelectorAll(`[data-step="${step}"] p .cmd[role=button][data-act=copycmd]>code, [data-step="${step}"] .m-info .cmd[role=button][data-act=copycmd]>code`)].map((c) => c.textContent);
   const next = async () => {
     find('#g-setup_code').value = 'abcd efgh jkmn';
     find('#g-setup_code').dispatchEvent(new app.window.Event('input', { bubbles: true }));
@@ -91,12 +91,12 @@ async function setup(t, delivery) {
 test('FR_SETUP_03 ARY139 step 1 has its commands in the sentence, as in a runbook, and copies exactly the command', async (t) => {
   const { app, find, commands } = await setup(t, 'shown');
   assert.deepEqual(commands(1), ['sudo journalctl -u hostwatch-hub --no-pager', 'docker compose logs hub', 'sudo systemctl restart hostwatch-hub']);
-  assert.match(find('[data-step="1"] .m-info').textContent, /setup_code=\. With systemd, sudo journalctl -u hostwatch-hub --no-pager shows it\. With Docker, docker compose logs hub does\. For a new code, sudo systemctl restart hostwatch-hub restarts the hub\./);
+  assert.match(find('[data-step="1"] .m-info').textContent, /setup_code=\. With systemd, run sudo journalctl -u hostwatch-hub --no-pager; with Docker, docker compose logs hub\. For a new code, run sudo systemctl restart hostwatch-hub\./);
   assert.equal(find('[data-step="1"] .cp'), null);
   assert.equal(find('[data-step="1"] .m-info>code').closest('button'), null);
   const copied = [];
   Object.defineProperty(app.window.navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { copied.push(text); } } });
-  find('[data-step="1"] button.cmd').click();
+  find('[data-step="1"] .cmd[role=button]').click();
   await until(() => find('#toasts .t-msg'), 'the toast');
   assert.deepEqual(copied, ['sudo journalctl -u hostwatch-hub --no-pager']);
   assert.equal(find('#toasts .t-msg').textContent, 'Copied: sudo journalctl -u hostwatch-hub --no-pager');
@@ -106,7 +106,7 @@ test('FR_SETUP_03 ARY139 a command of the setup page is copied without HTTPS too
   const { app, find } = await setup(t, 'shown');
   let selected = '';
   app.document.execCommand = () => { selected = app.window.getSelection().toString(); return true; };
-  find('[data-step="1"] button.cmd').click();
+  find('[data-step="1"] .cmd[role=button]').click();
   await until(() => find('#toasts .t-msg'), 'the toast');
   assert.equal(selected, 'sudo journalctl -u hostwatch-hub --no-pager');
 });
@@ -124,4 +124,21 @@ for (const [delivery, expected] of [['shown', ['sudo -u hostwatch hw master-key 
 
 test('FR_SETUP_03 ARY139 the toast of a copied command shows on the setup page and on no other public page', () => {
   assert.match(css, /body:has\(>\.gate:not\(\[hidden\]\) \[data-step\]\)>\.toasts\{display:flex!important\}/);
+});
+
+test('FR_SETUP_03 ARY139 a command is part of its paragraph, and Enter and Space press it like a button', async (t) => {
+  const { app, find, commands, next } = await setup(t, 'cli');
+  const copied = [];
+  Object.defineProperty(app.window.navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { copied.push(text); } } });
+  const command = find('[data-step="1"] .cmd');
+  assert.equal(command.tagName, 'SPAN');
+  assert.equal(command.tabIndex, 0);
+  for (const key of ['Enter', ' ']) command.dispatchEvent(new app.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  command.dispatchEvent(new app.window.KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }));
+  await app.settle();
+  assert.deepEqual(copied, Array(2).fill('sudo journalctl -u hostwatch-hub --no-pager'));
+  await next();
+  assert.equal(commands(2).length, 2);
+  assert.equal(new Set([...app.document.querySelectorAll('[data-step="2"] .cmd')].map((c) => c.closest('p'))).size, 1);
+  assert.match(css, /\.cmd\{[^}]*box-decoration-break:clone/);
 });

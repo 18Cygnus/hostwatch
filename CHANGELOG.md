@@ -3,7 +3,7 @@
 ## Unreleased
 
 - **The sidebar folds in one piece.** All its words leave and return together, the icons stay where they are, the filled row keeps its round corners, and a second click halfway carries on from where it is.
-- **Setup reads as sentences again.** On steps 1 and 2 a command sits in its sentence, as in a runbook: press it to copy it.
+- **Setup reads as sentences again.** On steps 1 and 2 a command sits in its sentence, as in a runbook: press it to copy it. A long command wraps with the text, here and in a runbook.
 - hostwatch has its own icon on the Home Screen of a phone and is named **hostwatch** there, not after the page you added it from. A Home Screen icon you added before keeps its old picture: remove it and add it again, then sign in.
 - When hostwatch is opened from the Home Screen of an iPhone or iPad, **Download** of a backup opens the Share sheet, where **Save to Files** is. A plain download could cover the app there with no way back. The recovery key can be copied there, not downloaded; Safari still offers the file.
 - **Commands are easier to read and to copy.** A command to run stands on its own line, and every box with a value to copy, such as the recovery key, a token or an install command, has its own copy button.

@@ -93,8 +93,7 @@ function recoveryStep({delivery, recovery_key: key, key_id: id}){
       <div class="gate-row"><button type="button" class="ghost" data-copy>Copy key</button>${onIosHomeScreen() ? '' : html`<button type="button" class="ghost" data-save>Download</button>`}</div>
       <p>Put it in a password manager now. ${onIosHomeScreen() ? 'To save it as a file, open hostwatch in Safari. ' : ''}${commandsHTML('Later, `sudo -u hostwatch hw master-key show` on the hub machine prints it again.')}</p>`
     : html`<p class="m-warn">This page is not on HTTPS, so the key is not sent to the browser.</p>
-      <p>${commandsHTML('Run `sudo -u hostwatch hw master-key show` on the hub machine and store what it prints in a password manager.')}</p>
-      <p>${commandsHTML('If the hub runs in Docker, run `docker compose exec hub /hw master-key show` there instead.')}</p>`}
+      <p>${commandsHTML('Run `sudo -u hostwatch hw master-key show` on the hub machine and store what it prints in a password manager. If the hub runs in Docker, run `docker compose exec hub /hw master-key show` instead.')}</p>`}
     <p>Key ID <code>${id}</code></p>
     ${gateForm(html`<label class="m-chk"><input type="checkbox">${shown ? 'I saved the recovery key in a password manager.' : 'I stored the recovery key from the hub machine.'}</label>`, 'Continue')}`;
 }
@@ -126,7 +125,7 @@ function setupPage(el){
       <h1>Set up hostwatch</h1>
       <p>Enter the setup code from the hub log. It proves you control the machine this hub runs on.</p>
       ${gateForm(html`${gateField({name: 'setup_code', label: 'Setup code', hint: '12 characters, valid for 60 minutes.'})}
-        <div class="m-info">It is in the hub log, on the line with <code>setup_code=</code>. ${commandsHTML('With systemd, `sudo journalctl -u hostwatch-hub --no-pager` shows it. With Docker, `docker compose logs hub` does. For a new code, `sudo systemctl restart hostwatch-hub` restarts the hub.')}</div>`, 'Continue')}
+        <div class="m-info">It is in the hub log, on the line with <code>setup_code=</code>. ${commandsHTML('With systemd, run `sudo journalctl -u hostwatch-hub --no-pager`; with Docker, `docker compose logs hub`. For a new code, run `sudo systemctl restart hostwatch-hub`.')}</div>`, 'Continue')}
     </section>
     <section data-step="2" hidden></section>
     <section data-step="3" hidden>

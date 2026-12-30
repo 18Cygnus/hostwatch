@@ -1391,7 +1391,7 @@ body:has(>.gate:not([hidden]))>:not(.gate,.msel-menu){display:none!important}
 @media (pointer:coarse){.gate .ghost:not(:disabled):active{opacity:.85}}
 .gate .m-chk{align-items:flex-start;line-height:1.45}
 .gate [data-step="1"] .m-info{background:none;line-height:2}
-.gate .cmd .w{display:inline-block;max-width:100%}
+.gate p:has(.cmd){line-height:2}
 body:has(>.gate:not([hidden]) [data-step])>.toasts{display:flex!important}
 .gate-steps{display:flex;gap:4px;margin-bottom:6px}
 .gate-steps b{flex:1;height:3px;border-radius:2px;background:var(--line-2)}
@@ -1421,9 +1421,10 @@ button.step-tick::after{content:"";position:absolute;inset:0}
 .step:has(>[aria-checked=true]) .box .n{display:none}
 .step:has(>[aria-checked=true]) .box svg{display:block}
 .step:has(>[aria-checked=true]) .s{color:var(--faint);text-decoration:line-through}
-.cmd{position:relative;z-index:1;max-width:100%;padding:0;text-align:left;vertical-align:baseline}
-.cmd::after{content:"";position:absolute;inset:-10px -4px}
+.cmd{position:relative;z-index:1;padding:4px 0;border-radius:5px;cursor:pointer;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .cmd code{overflow-wrap:anywhere}
+.step .s:has(.cmd){line-height:1.75}
+.cmd .w{white-space:nowrap}
 @media (hover:hover) and (pointer:fine){.cmd:hover code{color:var(--accent)}}
 .cmd:active code{background:var(--line)}
 .sys.poll{display:none;border-bottom-color:var(--line);background:var(--bg);color:var(--muted)}

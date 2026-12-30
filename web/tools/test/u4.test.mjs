@@ -908,7 +908,7 @@ test('FR_INC_06 U4_3 a command in a step is copied by a tap, and the step stays 
     const copied = [];
     a.app.window.document.execCommand = () => copied.push(a.app.window.getSelection().toString()) > 0;
     const command = a.$('.story .step .cmd');
-    assert.equal(command.tagName, 'BUTTON');
+    assert.deepEqual([command.getAttribute('role'), command.tabIndex], ['button', 0]);
     assert.equal(command.textContent, 'df -h');
     assert.equal(a.$('.story .step [role=checkbox] .cmd'), null, 'the command is not inside the tick');
     command.click();
