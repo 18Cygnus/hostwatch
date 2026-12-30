@@ -82,7 +82,7 @@ test('FR_UI_09 ARY_111 A3 the number in the red badge of a dark phone is dark, a
 
 test('FR_UI_09 ARY_111 A3 in hostwatch light the red badges of the phone navigation and the rail, and the orange incident link, read at 4.5:1', () => {
   const light = ':root\\[data-scheme=hostwatch\\]\\[data-theme=light\\]';
-  const rail = `${light}\\[data-side=collapsed\\] \\.nav-i:not\\(\\[aria-current=page\\]\\) \\.badge`;
+  const rail = `${light} \\.side\\.rail \\.nav-i:not\\(\\[aria-current=page\\]\\) \\.badge`;
   const badge = new RegExp(`${light} \\.mnav \\.mbadge,${rail}\\{background:(#[0-9a-f]{6})\\}`).exec(css)?.[1];
   assert.ok(badge && contrast(rgb('#ffffff'), rgb(badge)) >= 4.5, `badge ${badge}`);
   assert.match(css, new RegExp(`${light} \\.inc-link\\.warn \\.go\\{opacity:1\\}`));

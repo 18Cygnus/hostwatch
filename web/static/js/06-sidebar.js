@@ -1,7 +1,7 @@
 /* ───────── Sidebar ───────── */
 /* state: root (Overview, no host) · active (Overview with a host open) · idle (another page, a host still open in Overview) · none */
 function overviewBtn(h, state, host, {anim = '', interactive = true} = {}){
-  let icon = I.grid, text = 'Overview', tail = '', cls = '', after = '';
+  let icon = I.grid, text = html`<span class="lbl">Overview</span>`, tail = '', cls = '', after = '';
   const name = nameOf(host);
   if (state === 'active' || state === 'idle'){
     const here = state === 'active';
@@ -10,7 +10,7 @@ function overviewBtn(h, state, host, {anim = '', interactive = true} = {}){
     if (h === 3) tail = html`<span class="hostchip mono tail">${midCut(shortHost(name))}</span>`;
     if (h === 4) cls = ' soft';
     if (h === 5) tail = html`<span class="esc-key tail">${here ? 'Esc' : 'O'}</span>`;
-    if (h === 6){ icon = here ? I.back : I.downIn; text = here ? html`<span class="lbl-swap">All hosts</span>` : html`<span class="lbl-swap lbl-host mono">${shortHost(name)}</span>`; }
+    if (h === 6){ icon = here ? I.back : I.downIn; text = here ? html`<span class="lbl lbl-swap">All hosts</span>` : html`<span class="lbl lbl-swap lbl-host mono">${shortHost(name)}</span>`; }
     if (h === 7) tail = html`<span class="chev-tail tail">${I.chev}</span>`;
   }
   const title = state === 'active' ? `Viewing ${name}. Back to all hosts (Esc)` : state === 'idle' ? `Return to ${name} (O)` : '';
@@ -35,12 +35,13 @@ function renderSide(){   // also called on its own (sidebar toggle): it keeps fo
   const openHost = currentOpenHost();
   const state = S.route === 'overview' ? (S.host ? 'active' : 'root') : (openHost ? 'idle' : 'none');
   const anim = iconSwap ? (openHost ? ' nest-in' : HINT === 4 ? ' nest-out' : '') : '';
-  const rail = ROOT.dataset.side === 'collapsed';
+  const side = document.getElementById('side'), collapsed = ROOT.dataset.side === 'collapsed', rail = collapsed && !side.classList.contains('closing');
+  side.classList.toggle('rail', rail);
   const item = ([key, label, ic]) => key === 'overview' ? (rail ? overviewRail(state, openHost, anim) : overviewBtn(HINT, state, openHost, {anim})) :
     html`<button class="nav-i btn" data-act="nav" data-arg="${key}" data-tip="${label}" aria-label="${label}${key === 'incidents' && open ? `, ${fmtN(open)} open` : ''}${later(key) ? ', soon' : ''}" ${key === 'incidents' && open ? html`data-tip-sub="${fmtN(open)} open"` : ''} ${later(key) ? html`data-tip-sub="Soon"` : ''} ${S.route === key ? html`aria-current="page"` : ''}>${ic}<span class="lbl">${label}</span> ${later(key) && !rail ? html`<span class="hostchip tail">Soon</span>` : ''}${key === 'incidents' && open ? html`<span class="badge num" aria-hidden="true">${rail && open > 99 ? '99+' : fmtN(open)}</span>` : ''}</button>`;
   const groups = scopeGroups();
-  setHTML(document.getElementById('side'), html`
-    <div class="brand">${rail ? html`<button class="mark-btn btn" data-act="side" data-tip="Expand sidebar" data-tip-sub="[" aria-label="Expand sidebar ([)">${markHTML()}<span class="exp">${I.panel}</span></button>` : markHTML()}<div><b>hostwatch</b><small>Ops panel${HUB_VERSION ? ` · ${/^\d/.test(HUB_VERSION) ? 'v' : ''}${HUB_VERSION}` : ''}</small></div><button class="side-tog btn" data-act="side" data-tip="Collapse sidebar" data-tip-sub="[" data-tip-always aria-label="Collapse sidebar ([)">${I.panel}</button></div>
+  setHTML(side, html`
+    <div class="brand">${collapsed ? html`<button class="mark-btn btn" data-act="side" data-tip="Expand sidebar" data-tip-sub="[" aria-label="Expand sidebar ([)">${markHTML()}<span class="exp">${I.panel}</span></button>` : markHTML()}<div><b>hostwatch</b><small>Ops panel${HUB_VERSION ? ` · ${/^\d/.test(HUB_VERSION) ? 'v' : ''}${HUB_VERSION}` : ''}</small></div><button class="side-tog btn" data-act="side" data-tip="Collapse sidebar" data-tip-sub="[" data-tip-always aria-label="Collapse sidebar ([)">${I.panel}</button></div>
     <div class="sec">Observe</div><nav class="nav" aria-label="Observe">${SECTIONS.observe.filter(([k]) => offers(k)).map(item)}</nav>
     <div class="sec">Configure</div><nav class="nav" aria-label="Configure">${SECTIONS.configure.filter(([k]) => offers(k) || k === 'backups' && unread()).map(item)}</nav>
     <div class="sec">Scope</div><nav class="nav" aria-label="Scope">${rail ? html`<button class="nav-i btn scope-btn" data-act="scopemenu" aria-haspopup="dialog" aria-expanded="${flyOpen()}" ${S.scope !== 'All' ? 'data-filtered' : ''} data-tip="Scope" data-tip-sub="${[scopeName(S.scope), scopeCount(groups.find(g => g[0] === S.scope)?.[1] ?? 0)].filter(Boolean).join(' · ')}" aria-label="Scope: ${scopeName(S.scope)}">${I.layers}<span class="lbl">Scope</span></button>` : groups.map(g => html`<button class="scope-i btn" data-act="scope" data-arg="${g[0]}" aria-pressed="${S.scope === g[0]}" title="${scopeName(g[0])}"><span class="sl">${scopeName(g[0])}</span><span class="n num">${scopeCount(g[1])}</span></button>`)}</nav>

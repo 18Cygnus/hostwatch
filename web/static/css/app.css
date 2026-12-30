@@ -191,36 +191,33 @@ html.still::view-transition-group(*),html.still::view-transition-old(*),html.sti
 :root{--side-w:232px}
 :root[data-side=collapsed]{--side-w:64px}
 .app{grid-template-columns:calc(var(--side-w) + env(safe-area-inset-left,0px)) 1fr}
-/* The sidebar width is never animated: the grid snaps to its new width in one layout, then the content slides from where
-   it was (transform) while the sidebar is revealed or cut away (clip-path). Both run on the compositor, so tables, charts
-   and hundreds of log rows are laid out once instead of on every frame. */
-:root.side-anim .app{background:linear-gradient(to bottom,transparent 55px,var(--line) 55px,var(--line) 56px,transparent 56px) no-repeat}
-:root.side-anim .main{box-shadow:-1px 0 0 var(--line)}
-.side-ghost{pointer-events:none;overflow:hidden;z-index:5}
+@property --side-ink{syntax:'<number>';inherits:true;initial-value:1}
 .side{overflow-x:hidden}
+.side .brand{height:50px;padding-left:6px;padding-right:6px}.side :is(.nav-i,.scope-i,.sec){padding-left:12px;padding-right:12px}
+.side.moving{white-space:nowrap}
+.side.moving :is(.brand,.nav-i,.scope-i,.side-foot)>*{flex-shrink:0}
+.side.moving .sl{max-width:150px}.side.moving .who{max-width:93px}
+.side.moving :is(.lbl,.tail,.badge,.sec,.brand>div,.side-tog,.side-foot,.subnav,.scope-i,.scope-btn,.rail-host){filter:opacity(var(--side-ink))}
 .nav-i,.scope-i{white-space:nowrap;position:relative}
 .brand{position:relative}
 .side-tog{margin-left:auto;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:var(--faint)}
 .side-tog svg{width:16px;height:16px}
 @media (hover:hover) and (pointer:fine){.side-tog:hover{color:var(--text);background:var(--hover)}}
-[data-side=collapsed] .brand{padding-left:6px;padding-right:6px}
-[data-side=collapsed] .brand>div,[data-side=collapsed] .side-tog{display:none}
+.side.rail .brand>div,.side.rail .side-tog{display:none}
 .mark-btn{position:relative;width:28px;height:28px;border-radius:8px;flex:none}
 .mark-btn .mark,.mark-btn .exp{position:absolute;inset:0;transition:opacity 150ms ease-out,transform 150ms var(--ease-out)}
 .mark-btn .exp{display:grid;place-items:center;border-radius:8px;color:var(--text);background:var(--raise);box-shadow:inset 0 0 0 1px var(--line-2);opacity:0;transform:scale(.9)}
 .mark-btn .exp svg{width:16px;height:16px}
 @media (hover:hover) and (pointer:fine){.mark-btn:hover .mark{opacity:0;transform:scale(.9)}.mark-btn:hover .exp{opacity:1;transform:none}}
 .mark-btn:focus-visible .mark{opacity:0}.mark-btn:focus-visible .exp{opacity:1;transform:none}
-[data-side=collapsed] .sec{color:transparent;position:relative;user-select:none;overflow:hidden;white-space:nowrap}
-[data-side=collapsed] .sec::after{content:"";position:absolute;left:10px;right:10px;top:22px;height:1px;background:var(--line-2)}
-[data-side=collapsed] .nav-i{padding:0 12px}
-[data-side=collapsed] .nav-i .lbl{display:none}
-[data-side=collapsed] .nav-i .badge{position:absolute;top:1px;right:2px;margin:0;min-width:15px;height:15px;padding:0 4px;font-size:9.5px;font-weight:700;background:var(--crit);color:var(--side);box-shadow:0 0 0 2px var(--side)}
-:root.side-expanding .side .lbl,:root.side-expanding .brand>div,:root.side-expanding .sec,:root.side-expanding .side-foot .who{animation:fadeIn 160ms 70ms ease-out both}
-[data-side=collapsed] .side-foot{flex-direction:column;gap:6px;padding:12px 0 2px}
-[data-side=collapsed] .side-foot .who{display:none}
-[data-side=collapsed] .side-foot .av{order:3;margin-top:4px}
-[data-side=collapsed] .side-foot .tune-btn{margin:0}
+.side.rail .sec{color:transparent;position:relative;user-select:none;overflow:hidden;white-space:nowrap}
+.side.rail .sec::after{content:"";position:absolute;left:10px;right:10px;top:22px;height:1px;background:var(--line-2)}
+.side.rail .nav-i .lbl{display:none}
+.side.rail .nav-i .badge{position:absolute;top:1px;right:2px;margin:0;min-width:15px;height:15px;padding:0 4px;font-size:9.5px;font-weight:700;background:var(--crit);color:var(--side);box-shadow:0 0 0 2px var(--side)}
+.side.rail .side-foot{flex-direction:column;gap:6px;padding:12px 0 2px}
+.side.rail .side-foot .who{display:none}
+.side.rail .side-foot .av{order:3;margin-top:4px}
+.side.rail .side-foot .tune-btn{margin:0}
 /* Collapsed open-host indicator: one design. The host becomes a tile nested under Overview, joined by a short stem.
    Here (on the host) it is filled like any current page; elsewhere it stays quiet and takes you back. */
 .rail-host{position:relative;display:grid;place-items:center;width:30px;height:28px;margin:6px auto 6px;border-radius:8px;background:var(--raise);color:var(--muted)}
@@ -327,7 +324,7 @@ html.tune-nav .side .nav-i[data-arg=overview],html.tune-nav .side .subnav span{o
 .nav-i[aria-current=page]{background:var(--accent);color:var(--on-accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 1px 2px rgba(0,0,0,.18),0 3px 8px -5px color-mix(in srgb,var(--accent) 55%,transparent)}
 .nav-i[aria-current=page] .badge{background:rgba(0,0,0,.16);color:var(--on-accent)}
 /* On the filled current pill the badge sits inside the corner in the pill's own ink, so there is no ring punched into it */
-[data-side=collapsed] .nav-i[aria-current=page] .badge{background:var(--on-accent);color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.side.rail .nav-i[aria-current=page] .badge{background:var(--on-accent);color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
 /* Scope is a filter, not a place, so it gets a quieter selected look. */
 .scope-i{display:flex;align-items:center;gap:10px;width:100%;height:30px;padding:0 10px;border-radius:8px;color:var(--muted)}
 .scope-i .sl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -871,7 +868,7 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 .alist{padding-bottom:20px}
 .alist .utools{padding-bottom:10px}
 .chip .c{margin-left:6px;font-size:11.5px;color:var(--faint)}.chip[aria-pressed=true] .c{color:inherit;opacity:.75}
-:root[data-scheme=hostwatch] .chip[aria-pressed=true] .c{opacity:1}:root[data-scheme=hostwatch][data-theme=dark] .mnav .mbadge{color:var(--bg)}:root[data-scheme=hostwatch][data-theme=light] .mnav .mbadge,:root[data-scheme=hostwatch][data-theme=light][data-side=collapsed] .nav-i:not([aria-current=page]) .badge{background:#d34247}:root[data-scheme=hostwatch][data-theme=light] .inc-link.warn .go{opacity:1}
+:root[data-scheme=hostwatch] .chip[aria-pressed=true] .c{opacity:1}:root[data-scheme=hostwatch][data-theme=dark] .mnav .mbadge{color:var(--bg)}:root[data-scheme=hostwatch][data-theme=light] .mnav .mbadge,:root[data-scheme=hostwatch][data-theme=light] .side.rail .nav-i:not([aria-current=page]) .badge{background:#d34247}:root[data-scheme=hostwatch][data-theme=light] .inc-link.warn .go{opacity:1}
 .ahead,.arow{display:grid;grid-template-columns:minmax(0,1fr) 108px 124px 172px 40px;gap:14px;align-items:center;padding:0 var(--edge)}
 .ahead{height:30px;white-space:nowrap;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);border-bottom:1px solid var(--line)}
 .agrp{display:flex;align-items:baseline;gap:10px;padding:16px var(--edge) 6px;min-width:0}
@@ -1310,7 +1307,7 @@ code:not([class]){font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font
 /* Touch: rows and fields that sit flush against their neighbours can't borrow space for a hit box, so they are simply
    44px tall. Here, after the base rules, so they win; fine pointers keep the compact desktop sizes (C17). */
 @media (pointer:coarse){.grid td{height:44px}.grid th button{min-height:44px}.step,.inc-link{min-height:44px}.search input{height:44px}.actbar .btns button{min-height:44px}}
-@media (pointer:coarse){:root{--sb-h:max(45px,calc(33px + env(safe-area-inset-bottom,0px)))}.sb-btn{height:32px}.split2 .ilist .mutes{margin-block:4px}.seg>[data-act$=range]{min-width:44px}[data-side=collapsed] .side .nav-i{height:44px}[data-side=collapsed] .side-foot{gap:12px}.rail-host{margin:8px auto}.rail-host::before{pointer-events:none}}
+@media (pointer:coarse){:root{--sb-h:max(45px,calc(33px + env(safe-area-inset-bottom,0px)))}.sb-btn{height:32px}.split2 .ilist .mutes{margin-block:4px}.seg>[data-act$=range]{min-width:44px}.side.rail .nav-i{height:44px}.side.rail .side-foot{gap:12px}.rail-host{margin:8px auto}.rail-host::before{pointer-events:none}}
 @media (max-width:359px){.modal .seg button{padding:0 6px}}
 @container story (max-width: 290px){.inc-chart .xaxis span:nth-child(even){display:none}}
 
