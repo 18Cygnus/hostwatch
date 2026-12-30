@@ -32,13 +32,30 @@ const STEPS = [
   {need: 'heartbeat', done: o => o.heartbeat_configured, title: 'Add a heartbeat URL', sub: 'So you hear about it when the hub itself goes down.', act: 'hbopen', label: 'Add URL'},
   {need: 's3', done: o => o.s3_configured && o.backup_succeeded, title: 'Back up to S3 and run Back up now', sub: 'Keep a copy off this machine. Garage or MinIO on another one at home will do.', act: 'nav', arg: 'backups', label: 'Set up backup'},
 ];
-let ONBOARDING = null, stepsSeen = false;
+let ONBOARDING = null, HIDDEN_STEPS = null, stepsSeen = false;
+function stepsProgress(onboarding){
+  const steps = STEPS.filter(s => !PENDING.has(s.need));
+  return {steps, done: steps.filter(s => s.done(onboarding)).length};
+}
+function hiddenStepsSaid(){
+  if (!HIDDEN_STEPS) return '';
+  const {steps, done} = stepsProgress(HIDDEN_STEPS);
+  return done < steps.length ? `${done} of ${steps.length} done` : '';
+}
+function syncStepsButton(){
+  const button = document.getElementById('sb-steps'), said = hiddenStepsSaid();
+  button.hidden = !said;
+  if (!said) return;
+  button.dataset.tip = `First steps, ${said}`;
+  button.setAttribute('aria-label', button.dataset.tip);
+  if (!button.firstElementChild) setHTML(button, I.todo);
+}
 function firstSteps(){
   if (!ONBOARDING) return '';
-  const steps = STEPS.filter(s => !PENDING.has(s.need)), done = steps.filter(s => s.done(ONBOARDING)).length, all = done === steps.length;
+  const {steps, done} = stepsProgress(ONBOARDING), all = done === steps.length;
   stepsSeen ||= !all;
   if (!stepsSeen) return '';
-  return html`<section class="card panel steps" aria-label="First steps"><div class="hc-head"><h3 aria-level="2">${all ? 'All set' : 'First steps'}</h3><span class="mu">${done} of ${steps.length} done</span></div>
+  return html`<section class="card panel steps" id="first-steps" aria-label="First steps" tabindex="-1"><div class="hc-head"><h3 aria-level="2">${all ? 'All set' : 'First steps'}</h3><span class="mu">${done} of ${steps.length} done</span></div>
     ${steps.map(s => html`<div class="step-row"><span class="si" aria-hidden="true">${s.done(ONBOARDING) ? I.check : ''}</span><div><b>${s.title}</b><span class="mu">${s.sub}</span></div>${s.done(ONBOARDING) ? html`<span class="mu">Done</span>` : html`<button class="ghost btn" data-act="${s.act}" data-arg="${s.arg ?? ''}">${s.label}</button>`}</div>`)}
     <div class="step-foot"><span class="mu">Steps tick themselves when done.</span><button class="chart-act btn" data-act="dismisssteps">${all ? 'Close list' : 'Hide this list'}</button></div></section>`;
 }

@@ -34,6 +34,7 @@ function themeOf(scheme, mode) {
 
 const SOLID = ['bg', 'side', 'panel', 'panel-2'];
 const on = (texts, surfaces) => texts.flatMap((text) => surfaces.map((layers) => [text, layers]));
+const PRESSED = css.match(/--faint:var\(--(\w+)\);--muted:var\(--\1\);background-image:linear-gradient\(var\(--press\)/)?.[1];
 const PAIRS = [
   ...on(['text', 'body', 'muted', 'faint'], SOLID),
   ...on(['text', 'muted', 'faint'], ['hover on bg', 'hover on panel', 'hover on side', 'raise on bg', 'raise on panel', 'raise on side']),
@@ -42,6 +43,7 @@ const PAIRS = [
   ...on(['crit-ink'], ['crit-soft on bg', 'crit-soft on panel', 'pill-bg']),
   ...on(['text', 'body', 'muted'], ['warn-soft on bg', 'warn-soft on panel', 'crit-soft on bg', 'crit-soft on panel', 'pill-bg']),
   ...on(['warn-ink'], ['hover on bg', 'raise on bg', 'raise on panel', 'warn-soft on bg', 'warn-soft on panel', 'accent-soft on bg', 'accent-soft on panel']),
+  ...on(['text', PRESSED], ['press on hover on bg', 'press on hover on side', 'press on raise on bg', 'press on raise on side', 'press on accent-soft on bg', 'press on pill-bg']),
   ['info', 'bg'],
   ['on-accent', 'accent'],
   ['bg', 'text'],
@@ -51,6 +53,9 @@ const EXCEPTIONS = {
   'light: orange figures and log levels': ['warn', 'bg', 2.7],
   'light: red figures and red text': ['crit', 'bg', 3.6],
   'light: red text on a selected row': ['crit', 'accent-soft on bg', 3.2],
+  'light: accent text while it is pressed': ['accent', 'press on accent-soft on bg', 3.7],
+  'light: orange text while it is pressed': ['warn-ink', 'press on hover on bg', 3.7],
+  'light: red text while it is pressed': ['crit-ink', 'press on hover on bg', 3.7],
 };
 
 for (const mode of ['light', 'dark']) {
@@ -77,7 +82,7 @@ test('FR_UI_09 ARY_111 A3 the number in the red badge of a dark phone is dark, a
 
 test('FR_UI_09 ARY_111 A3 in hostwatch light the red badges of the phone navigation and the rail, and the orange incident link, read at 4.5:1', () => {
   const light = ':root\\[data-scheme=hostwatch\\]\\[data-theme=light\\]';
-  const rail = `${light}\\[data-side=collapsed\\] \\.nav-i:not\\(\\[aria-current=page\\]\\) \\.badge`;
+  const rail = `${light} \\.side\\.rail \\.nav-i:not\\(\\[aria-current=page\\]\\) \\.badge`;
   const badge = new RegExp(`${light} \\.mnav \\.mbadge,${rail}\\{background:(#[0-9a-f]{6})\\}`).exec(css)?.[1];
   assert.ok(badge && contrast(rgb('#ffffff'), rgb(badge)) >= 4.5, `badge ${badge}`);
   assert.match(css, new RegExp(`${light} \\.inc-link\\.warn \\.go\\{opacity:1\\}`));

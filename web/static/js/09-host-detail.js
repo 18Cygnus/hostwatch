@@ -74,7 +74,7 @@ const diskTitle = d => [d.mount, d.size, d.quiet && 'no alerts'].filter(Boolean)
 const diskLabel = d => [d.mount, `${d.pct}% used`, d.size, d.over && 'over 85%', d.quiet && 'no alerts'].filter(Boolean).join(', ');
 function diskRow(h, shown){
   const open = S.disksOpen === h.id;
-  return html`<div class="dk${open ? ' open' : ''}"><div class="dk-list" role="radiogroup" aria-label="Disk shown in the card">${diskOrder(h).map(d => html`<button class="dk-box btn" role="radio" aria-checked="${d === shown}" tabindex="${d === shown ? 0 : -1}" data-act="pickdisk" data-arg="${d.mount}" data-live="dk-box-${d.mount}" title="${diskTitle(d)}" aria-label="${diskLabel(d)}" ${d.over || d === shown || d.mount === '/' ? html`data-keep` : ''} style="--g:${Math.max(1, Math.round((d.total / 1e6) ** .6))}"><i class="${d.over ? 'warn' : ''}" data-live="dk-bar-${d.mount}" style="width:${d.pct}%"></i><b>${d.name}</b><span class="mono ${d.over ? 'warn' : ''}" data-live="dk-pct-${d.mount}">${d.pct}%</span></button>`)}</div><button class="dk-more btn" data-act="diskfold" aria-expanded="${open}" hidden></button></div>`;
+  return html`<div class="dk${open ? ' open' : ''}" data-grow="dk-${h.id}"><div class="dk-list" role="radiogroup" aria-label="Disk shown in the card">${diskOrder(h).map(d => html`<button class="dk-box btn" role="radio" aria-checked="${d === shown}" tabindex="${d === shown ? 0 : -1}" data-act="pickdisk" data-arg="${d.mount}" data-live="dk-box-${d.mount}" title="${diskTitle(d)}" aria-label="${diskLabel(d)}" ${d.over || d === shown || d.mount === '/' ? html`data-keep` : ''} style="--g:${Math.max(1, Math.round((d.total / 1e6) ** .6))}"><i class="${d.over ? 'warn' : ''}" data-live="dk-bar-${d.mount}" style="width:${d.pct}%"></i><b>${d.name}</b><span class="mono ${d.over ? 'warn' : ''}" data-live="dk-pct-${d.mount}">${d.pct}%</span></button>`)}</div><button class="dk-more btn" data-act="diskfold" aria-expanded="${open}" hidden></button></div>`;
 }
 function foldDisks(){
   const row = document.querySelector('#view .dk'); if (!row) return;
@@ -109,7 +109,13 @@ function fitDisks(view){
   foldDisks();
   view.querySelectorAll('.detail:has(.dk), .dk-box[aria-checked=true] > :is(b, .mono)').forEach(e => diskRoom.observe(e));
 }
-document.fonts?.ready.then(() => { DISKS.key = null; foldDisks(); });
+const axisRoom = new ResizeObserver(all => all.forEach(({target}) => {
+  const now = target.querySelector('.now'), last = now.previousElementSibling; if (!last) return;
+  last.style.visibility = '';
+  if (now.getBoundingClientRect().left - last.getBoundingClientRect().right < 16) last.style.visibility = 'hidden';
+}));
+function fitAxis(view){ axisRoom.disconnect(); view.querySelectorAll('.xaxis.at').forEach(axis => axisRoom.observe(axis)); }
+document.fonts?.ready.then(() => { DISKS.key = null; foldDisks(); fitAxis(document); });
 document.addEventListener('keydown', e => {
   const row = e.target.closest?.('.dk-box'); if (!row || e.altKey || e.ctrlKey || e.metaKey) return;
   const rows = [...row.parentElement.querySelectorAll('.dk-box:not([hidden])')], i = rows.indexOf(row);
@@ -181,7 +187,7 @@ function renderHost(){
         ${hostChecks.length ? hostChecks.map(ck => html`<button class="hc-row btn" data-act="ucheck" data-arg="${ck.id}">${sicon(ck.paused ? 'ok' : ck.st)}<b>${ck.name}</b><span class="hc-t mono">${ck.type} · ${ck.target}</span><span class="hc-r"><span class="mono ${ck.st === 'crit' && !ck.paused ? 'crit-ink' : ''}" ${ck.paused || ck.ms == null ? '' : html`data-live="hc-ms-${ck.id}"`}>${ck.paused ? 'Paused' : ck.ms == null ? ck.word ?? 'timeout' : fmtMs(ck.ms)}</span>${I.arrow}</span></button>`) : html`<p class="mu" style="font-size:12.5px">${DEMO || STORE.state.screen?.data ? 'No external uptime checks attached to this host yet.' : 'Loading…'}</p>`}</div>`}
       <div class="two">
         <div class="card panel"><h3 aria-level="2">Top processes <span class="hostchip">Soon</span></h3><p class="mu p-soon">Needs the process collector, which comes in a later version.</p></div>
-        <div class="card panel"><h3 aria-level="2">Events today</h3><div style="margin-top:8px">${events.length ? events.map(e => html`<div class="ev"><time class="mono">${e[1]}</time>${sicon(e[0])}<span>${e[2]}</span></div>`) : html`<p class="mu p-soon">No events today.</p>`}</div></div>
+        <div class="card panel"><h3 aria-level="2">Events today</h3><div>${events.length ? events.map(e => html`<div class="ev"><time class="mono">${e[1]}</time>${sicon(e[0])}<span>${e[2]}</span></div>`) : html`<p class="mu p-soon">No events today.</p>`}</div></div>
       </div>
     </div>
   </div>`;

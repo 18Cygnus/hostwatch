@@ -392,7 +392,7 @@ test('FR_UI_04 U9_B9 a hub without checks and a filter that matches none are tol
   await until(() => some.$('.urow'), 'the check');
   some.$('[data-act=utab][data-arg=paused]').click();
   await until(() => some.$('.ulist .u-none'), 'the empty tab');
-  assert.equal(some.text('.ulist .u-none'), 'No checks match. Choose All to see every check.');
+  assert.equal(some.text('.ulist .u-none'), 'No paused checks.Show all checks');
 });
 
 const LONG = 'postgres-primary-with-a-very-long-descriptive-name.internal.example.com';
@@ -506,7 +506,7 @@ test('FR_UI_01 U9_B17 the removal command quotes its address and names Docker', 
   await until(() => a.$('#he-delete'), 'edit host');
   a.$('#he-delete').click();
   assert.equal(a.text('#modal-scrim .m-code'), "curl -fsSL 'https://hub.example.net/install.sh' | sudo sh -s -- --uninstall --purge");
-  assert.match(a.text('#modal-scrim .m-body'), /With Docker Compose, run docker compose down -v in the folder of its compose\.yaml instead\./);
+  assert.match(a.text('#modal-scrim .m-body'), /With Docker Compose, run this in the folder of its compose\.yaml instead:\s*docker compose down -v/);
 });
 
 test('FR_UI_09 U9_B7 the Enter that ends a word in Safari saves nothing', async (t) => {
@@ -538,7 +538,7 @@ test('FR_UI_04 U9_B9 the way out of an empty list is one that works', async (t) 
   await until(() => a.$('.urow'), 'the check');
   a.$('[data-act=utype][data-arg=Ping]').click();
   await until(() => a.$('.ulist .u-none'), 'no Ping checks');
-  assert.equal(a.text('.ulist .u-none'), 'No checks match. Press Ping again to see every type.');
+  assert.equal(a.text('.ulist .u-none'), 'No Ping checks.Show all checks');
   a.$('[data-act=utype][data-arg=Ping]').click();
   a.$('[data-act=scope][data-arg=Edge]').click();
   await until(() => a.$('.ulist .u-none'), 'no checks in Edge');

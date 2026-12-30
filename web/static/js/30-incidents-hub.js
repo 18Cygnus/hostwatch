@@ -143,7 +143,7 @@ const closedText = i => i.resolve_reason === 'recovered' && i.rule.kind === 'dis
   : CLOSED_BY[i.resolve_reason] ? `Closed because ${CLOSED_BY[i.resolve_reason]}.` : 'Closed.';
 
 const tickedSteps = detail => detail.runbook_steps.map((_, n) => STEP_WANT.get(`${detail.id}/${n}`) ?? detail.checked_steps.includes(n));
-const commandsHTML = text => text.split(/`([^`]+)`/).map((t, i) => i % 2 ? html`<button class="cmd" data-act="copycmd" data-arg="${t}" title="Copy"><code>${t}</code></button>` : t);
+const commandsHTML = text => text.split(/`([^`]+)`/).map((t, i) => i % 2 ? html`<span class="cmd" role="button" tabindex="0" data-act="copycmd" data-arg="${t}" title="Copy"><code>${unbroken(t)}</code></span>` : t);
 function runbookHTML(detail){
   const ticked = tickedSteps(detail), held = readOnly() ? html`aria-disabled="true" title="${RO_WHY}"` : '';
   let n = 0;

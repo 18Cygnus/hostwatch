@@ -1,40 +1,27 @@
 /* ───────── Sidebar collapse, scope flyout, rail tooltips ───────── */
-const SIDE_MS = 260, SIDE_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';   // drawer curve: quick start, long soft landing
-let sideGhost = null;
-const translateXOf = el => { const t = getComputedStyle(el).transform; return t && t !== 'none' ? new DOMMatrixReadOnly(t).m41 : 0; };
+const SIDE_MS = 260, SIDE_OUT = 'cubic-bezier(0.77, 0, 0.175, 1)', SIDE_IN = 'cubic-bezier(0.32, 0.72, 0, 1)';
 function setCollapsed(c, {instant = false, persist = true} = {}){
   hideTip(); setFly(false);
   const side = document.getElementById('side'), main = document.querySelector('.main');
-  const animate = !instant && !reduced() && !ROOT.classList.contains('still');
-  // where the content edge is on screen right now (a toggle can land mid-slide)
-  const shownEdge = side.getBoundingClientRect().width + translateXOf(main);
-  main.getAnimations().forEach(a => a.cancel()); side.getAnimations().forEach(a => a.cancel());
-  sideGhost?.remove(); sideGhost = null;
-  // collapsing: keep a picture of the wide sidebar to cut away, since the rail replaces it at once
-  if (animate && c){
-    const r = side.getBoundingClientRect();
-    sideGhost = side.cloneNode(true); sideGhost.removeAttribute('id'); sideGhost.classList.add('side-ghost'); sideGhost.inert = true;
-    Object.assign(sideGhost.style, {position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: 0});
-    document.body.append(sideGhost); sideGhost.scrollTop = side.scrollTop;
-  }
-  if (!c && animate){ ROOT.classList.add('side-expanding'); setTimeout(() => ROOT.classList.remove('side-expanding'), SIDE_MS + 120); }
+  const animate = !instant && lastInput !== 'key' && !reduced() && !ROOT.classList.contains('still');
+  const from = side.getBoundingClientRect().width, now = getComputedStyle(side), [ink, folded] = side.classList.contains('rail') ? [0, 1] : [now.getPropertyValue('--side-ink') || 1, now.getPropertyValue('--side-rail') || 0];
+  [side, main].forEach(el => el.getAnimations().forEach(a => a.cancel()));
   if (c) ROOT.dataset.side = 'collapsed'; else delete ROOT.dataset.side;
   if (persist && !MQ_RAIL.matches) lsSet('hw-side', c ? 'collapsed' : 'expanded');   // in the rail band a toggle is for now; the saved desktop choice stays (b7)
+  side.classList.toggle('moving', animate);
+  side.classList.toggle('closing', animate && c);
   renderSide(); syncTune();
-  if (!animate){ ROOT.classList.remove('side-anim'); return; }   // keyboard, reduced motion, still: the snap is the whole change
-  const to = side.getBoundingClientRect().width, dx = shownEdge - to;   // one layout happened above; from here only paint-free motion
-  if (!dx){ sideGhost?.remove(); sideGhost = null; return; }
-  ROOT.classList.add('side-anim');
-  const opts = {duration: SIDE_MS, easing: SIDE_EASE};
-  const slide = main.animate([{transform: `translateX(${dx}px)`}, {transform: 'translateX(0)'}], opts);
-  if (!c) side.animate([{clipPath: `inset(0 ${Math.max(0, -dx)}px 0 0)`}, {clipPath: 'inset(0 0 0 0)'}], opts);
-  else if (sideGhost){
-    const gw = sideGhost.getBoundingClientRect().width, startCut = Math.max(0, gw - shownEdge);
-    sideGhost.animate([{clipPath: `inset(0 ${startCut}px 0 0)`}, {clipPath: `inset(0 ${gw - to}px 0 0)`}], opts);
-    sideGhost.animate([{opacity: 1}, {opacity: 0}], {duration: SIDE_MS * 0.35, delay: SIDE_MS * 0.65, easing: 'ease-out', fill: 'forwards'});
-  }
-  const ghost = sideGhost;
-  slide.finished.then(() => { ROOT.classList.remove('side-anim'); ghost?.remove(); if (sideGhost === ghost) sideGhost = null; }, () => {});
+  if (!animate) return;
+  const to = side.getBoundingClientRect().width, opts = {duration: SIDE_MS, easing: c ? SIDE_OUT : SIDE_IN};
+  const fade = side.animate({'--side-ink': [ink, c ? 0 : 1]}, {duration: c ? 100 : 140, delay: c ? 0 : 90, easing: 'ease-out', fill: 'both'});
+  main.animate({'--slide': [`${from - to}px`, '0px']}, opts);
+  side.animate({width: [`${from}px`, `${to}px`], '--side-rail': [folded, c ? 1 : 0]}, opts).finished.then(() => {
+    fade.cancel();
+    side.classList.remove('closing');
+    if (!c) return side.classList.remove('moving');
+    renderSide();
+    side.animate({'--side-ink': [0, 1]}, {duration: 120, easing: 'ease-out'}).finished.then(() => side.classList.remove('moving'), () => {});
+  }, () => {});
 }
 const fly = document.createElement('div'); fly.className = 'flyout'; fly.setAttribute('role', 'dialog'); fly.setAttribute('aria-label', 'Scope'); fly.inert = true; document.body.append(fly);
 const flyOpen = () => fly.hasAttribute('data-open');

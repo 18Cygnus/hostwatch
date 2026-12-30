@@ -27,6 +27,7 @@ function openMobileSheet(){
   }
   setHTML(msheetScrim, html`<div class="msheet"><div class="msheet-top"><div class="msheet-h" aria-hidden="true"></div>
     <div class="row"><b>More &amp; Controls</b><button class="tw-x btn" id="ms-x" aria-label="Close">${I.x}</button></div></div>
+    ${hiddenStepsSaid() ? html`<button class="msheet-btn" id="ms-steps">${I.todo}First steps<span class="mu" style="margin-left:auto">${hiddenStepsSaid()}</span></button>` : ''}
     <div class="msheet-g">
       <button class="msheet-btn btn" data-ms-nav="logs">${I.logs}Logs${later('logs') ? html` <span class="hostchip" style="margin-left:auto">Soon</span>` : ''}</button>
       ${PENDING.has('alerts') ? '' : html`<button class="msheet-btn btn" data-ms-nav="alerts">${I.bell}Alert rules</button>`}
@@ -47,6 +48,7 @@ function openMobileSheet(){
   if (anim){ void msheetScrim.offsetWidth; msheetScrim.removeAttribute('data-enter'); }
   if (lastInput === 'key') msheetScrim.querySelector('#ms-x').focus({preventScroll: true});
   msheetScrim.querySelector('#ms-x').onclick = () => closeMobileSheet();
+  msheetScrim.querySelector('#ms-steps')?.addEventListener('click', () => { closeMobileSheet(); ACT.showsteps(); });
   msheetScrim.querySelector('#ms-cmdk').onclick = () => openCmdk();   // openCmdk closes the sheet itself
   msheetScrim.querySelector('#ms-theme').onclick = () => { closeMobileSheet({instant: true}); toggleTheme(); };   // the theme crossfade snapshots the page: no sheet mid-slide in it
   msheetScrim.querySelectorAll('[data-ms-nav]').forEach(b => b.onclick = () => { closeMobileSheet(); navTo(b.dataset.msNav); });

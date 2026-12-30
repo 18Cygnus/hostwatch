@@ -178,7 +178,7 @@ const MORE = {
   }], ['click', '#hub-save-main'], ['wait', '#modal-scrim:not([hidden])']] },
   'the checks of a server': { state: 'host.healthy', hash: '#/overview/hst_web-1', then: [['wait', '.hc-row']], apply: (hub) => { hub.checks[0].host = { id: 'hst_web-1', name: 'web-1' }; } },
   'the server of a check': { state: 'uptime.healthy', hash: '#/uptime/chk_website', then: [['wait', '.hostlink']], apply: (hub) => { hub.checks.find((c) => c.id === 'chk_website').host = { id: 'hst_web-1', name: 'web-1' }; } },
-  'a narrow sidebar': { state: 'host.healthy', hash: '#/overview/hst_web-1', then: [['wait', '[data-act=hostpause]'], ['click', '[data-act=side]'], ['wait', '.rail-host']] },
+  'a narrow sidebar': { state: 'host.healthy', hash: '#/overview/hst_web-1', then: [['wait', '[data-act=hostpause]'], ['do', ({ doc }) => doc.dispatchEvent(new doc.defaultView.KeyboardEvent('keydown', { key: '[', bubbles: true }))], ['wait', '.rail-host']] },
   'a server that enrolled': { state: 'addhost.waiting', shows: /enrolled\. Waiting/, then: [['click', '[data-act=addhost]'], ['click', '#ah-create:not([disabled])'], ['wait', '#ah-wait'], ['do', ({ hub, enroll }) => enroll(hub, hub.tokens.at(-1))]] },
   'S3 changed by another admin': { state: 'backups.healthy', shows: /was changed meanwhile to/, apply: (hub) => { Object.assign(hub.backup, { s3_enabled: true, s3_endpoint: 'https://s3.example.com', s3_bucket: 'copies' }); }, then: [['wait', '#s3-s3_region'], ['type', '#s3-s3_region', 'mine'], ['do', ({ hub }) => {
     hub.backup.s3_region = 'theirs';
@@ -235,7 +235,7 @@ async function visit(t, screen, { chosen, exact }, { sent, drawn }) {
       quiet = net.pending ? 0 : quiet + 1;
     }
   };
-  const said = () => ['#gate:not([hidden])', '.app:not([style*=hidden]) #view', '#sysbar', '#modal-scrim:not([hidden])', '#dstate:not([hidden])', '#toasts'].map((s) => app.document.querySelector(s)?.textContent ?? '').join(' ').replace(MARKED, '').replace(/\s+/g, ' ');
+  const said = () => ['#gate:not([hidden])', '.app:not([style*=hidden]) #view', '#sysbar', '#modal-scrim:not([hidden])', '#dstate:not([hidden])', '#toasts', '#hw-selmenu:not([hidden])'].map((s) => app.document.querySelector(s)?.textContent ?? '').join(' ').replace(MARKED, '').replace(/\s+/g, ' ');
   const ready = control.ready.then(() => exact && screen.shows && until(() => screen.shows.test(said()), `${screen.shows} in: ${said().slice(0, 900)}`, 4000));
   if (exact) await ready;
   else await Promise.race([ready.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1000).unref())]);

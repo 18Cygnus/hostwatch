@@ -49,7 +49,7 @@ test('@axe FR_UI_09 every state of the playground at 390 and 1440 px', async ({ 
         for (const key of next.press ?? []) await page.keyboard.press(key);
         for (const target of next.click ?? []) await page.locator(target).first().click();
         await page.waitForFunction(([source, flags]) => new RegExp(source, flags).test(
-          ['#gate:not([hidden])', '.app:not([style*=hidden]) #view', '#sysbar', '#modal-scrim:not([hidden])', '#dstate:not([hidden])', '#toasts', '#cmdk-scrim', '#msheet-scrim', '.flyout[data-open]'].map((s) => document.querySelector(s)?.textContent ?? '').join(' ').replace(/\s+/g, ' '),
+          ['#gate:not([hidden])', '.app:not([style*=hidden]) #view', '#sysbar', '#modal-scrim:not([hidden])', '#dstate:not([hidden])', '#toasts', '#hw-selmenu:not([hidden])', '#cmdk-scrim', '#msheet-scrim', '.flyout[data-open]'].map((s) => document.querySelector(s)?.textContent ?? '').join(' ').replace(/\s+/g, ' '),
         ), [next.shows.source, next.shows.flags], { timeout: 20_000 });
         await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
         const violations = await page.evaluate(async (named) => {

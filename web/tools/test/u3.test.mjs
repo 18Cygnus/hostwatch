@@ -439,6 +439,7 @@ test('FR_UI_05 Change options makes a new command and then revokes the old one',
   await create(app);
   $(app, '#ah-change').click();
   assert.match(modalText(app), /stops working/);
+  assert.equal(app.document.activeElement, $(app, '.msel-btn'));
   assert.equal(hub.tokens[0].status, 'active');
   await create(app);
   await until(() => hub.tokens[0].status === 'revoked', 'the old one revoked');
@@ -610,4 +611,12 @@ test('FR_METRIC_07 traffic a hair under 1 Mb/s reads as 1 Mb/s, not as 1000 kb/s
   web.latest = { ...web.latest, net_rx_bps: 124_990, net_tx_bps: 0 };
   const { app } = await open(t, { hosts: [web] });
   assert.equal($(app, '[data-live="h-net-hst_web-1"]').textContent, '1 Mb/s');
+});
+
+test('FR_UI_05 ARY133_2 the copy button in the box of the command makes Done the main button too', async (t) => {
+  const { app } = await addHost(t);
+  await create(app);
+  Object.defineProperty(app.window.navigator, 'clipboard', { value: { writeText: async () => {} }, configurable: true });
+  modal(app).querySelector('.cp-btn').click();
+  await until(() => $(app, '#ah-done').classList.contains('primary'), 'Done as the main button');
 });

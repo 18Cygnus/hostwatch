@@ -31,7 +31,7 @@ function checkRow(c){
 const inTab = (c, tab = S.utab) => tab === 'failing' ? !c.paused && cFails(c) : tab === 'slow' ? c.st === 'warn' : tab === 'paused' ? c.paused : true;
 const filterOf = id => [id, S.scope, S.utab, S.utype].join();
 function shownRows(rows){
-  const list = rows.filter(c => cInScope(c) && (inTab(c) && (!S.utype || c.type === S.utype) || c.id === S.check && stay === filterOf(c.id)));
+  const list = rows.filter(c => cInScope(c) && (inTab(c) && ofType(c) || c.id === S.check && stay === filterOf(c.id)));
   return groupsOf(list).flatMap(g => list.filter(c => c.group === g));
 }
 function pickedRow(rows){
@@ -165,9 +165,9 @@ function checkRowHTML(c){
   </button>`;
 }
 
-const PING_STEPS = html`<div class="m-info">With systemd, run on the hub’s machine:<pre class="m-code">echo 'net.ipv4.ping_group_range = 0 2147483647' | sudo tee /etc/sysctl.d/60-hostwatch-ping.conf
-sudo sysctl --system</pre>With Docker Compose, add this to the hub service in compose.yaml, then run <code>docker compose up -d</code>:<pre class="m-code">sysctls:
-  net.ipv4.ping_group_range: "0 2147483647"</pre></div>`;
+const PING_STEPS = html`<div class="m-info">With systemd, run on the hub’s machine:${commandBox(`echo 'net.ipv4.ping_group_range = 0 2147483647' | sudo tee /etc/sysctl.d/60-hostwatch-ping.conf
+sudo sysctl --system`)}With Docker Compose, add this to the hub service in compose.yaml:${commandBox(`sysctls:
+  net.ipv4.ping_group_range: "0 2147483647"`)}Then run:${commandBox('docker compose up -d')}</div>`;
 const certExpired = c => resultOf(c)?.error === 'cert_expired' || c.tls_days_left < 0;
 function certNotice(c){
   if (certExpired(c)) return html`<div class="m-warn">The certificate has expired. Renew it on the server that answers this address.</div>`;
@@ -282,10 +282,10 @@ function hubUptimeHTML(){
     <div class="strip ustrip">${stats.map(([label, v, small, st]) => html`<div class="stat"><div class="l">${st ? ICON[st] : ''}${label}</div><div class="v mono ${st ?? ''}"><span class="dr">${v}</span>${small ? html`<small>${small}</small>` : ''}</div></div>`)}</div>
     <div class="usplit" ${U.drawer && c && !U.anim ? 'data-open' : ''}>
       <div class="ulist">
-        <div class="utools"><div class="tabs">${tabs.map(([key, label]) => html`<button class="btn" data-act="utab" data-arg="${key}" aria-pressed="${S.utab === key}">${label}<span class="c num">${scoped.filter(x => inTab(x, key)).length}</span></button>`)}</div>
-          <div class="chips">${Object.values(TYPE_NAMES).map(t => html`<button class="chip btn" data-act="utype" data-arg="${t}" aria-pressed="${S.utype === t}">${t}</button>`)}</div>${STORE.state.screen?.error ? html`<span class="as-i mu" style="font-size:12px">${ICON.warn}Not up to date. Trying again.</span>` : ''}</div>
+        <div class="utools"><div class="tabs">${tabs.map(([key, label]) => html`<button class="btn" data-act="utab" data-arg="${key}" aria-pressed="${S.utab === key}">${label}${tabCountHTML(scoped.filter(x => inTab(x, key)))}</button>`)}</div>
+          <div class="chips">${typeChipsHTML()}</div>${STORE.state.screen?.error ? html`<span class="as-i mu" style="font-size:12px">${ICON.warn}Not up to date. Trying again.</span>` : ''}</div>
         <div class="uhead"><span>Check</span><span>Response<span class="u-h24"> · 24h</span></span><span>Last 90 days</span><span class="r">Uptime</span><span>Checked</span></div>
-        ${list.length ? groupsOf(list).map(g => [html`<div class="ugrp">${g}</div>`, list.filter(x => x.group === g).map(checkRowHTML)]) : html`<p class="mu u-none">${CHECKS.length ? !scoped.length ? `No checks in ${scopeName(S.scope)}. Choose All hosts to see the rest.` : S.utype ? `No checks match. Press ${S.utype} again to see every type.` : 'No checks match. Choose All to see every check.' : CAN_WRITE ? 'No checks yet. New check asks a website, a port or a server from the hub.' : 'No checks yet. An admin can add one.'}</p>`}
+        ${list.length ? groupsOf(list).map(g => [html`<div class="ugrp">${g}</div>`, list.filter(x => x.group === g).map(checkRowHTML)]) : CHECKS.length && scoped.length ? noneShownHTML() : html`<p class="mu u-none">${CHECKS.length ? `No checks in ${scopeName(S.scope)}. Choose All hosts to see the rest.` : CAN_WRITE ? 'No checks yet. New check asks a website, a port or a server from the hub.' : 'No checks yet. An admin can add one.'}</p>`}
       </div>
       <div class="udet" role="region" aria-label="Check detail">${c || gone ? html`<button class="u-close btn" data-act="uclose" aria-label="Close detail">${I.x}</button>` : ''}${missing && !gone ? html`<p class="mu u-none">Loading…</p>` : hubDetailHTML(c, gone)}</div>
     </div></div>`;
@@ -397,7 +397,7 @@ function openHubCheck(id, preHost){
       </div>
       <div class="m-sec" id="nc-group-row"><label>Group</label>${hwSelectHTML('nc-group', groups.map(g => ({value: g.id, label: g.name})), start.group_id)}</div>
       <details id="nc-more"><summary class="mu">More options</summary><div style="display:flex;flex-direction:column;gap:14px;margin-top:12px">
-        <div class="m-grid">${text('nc-timeout', 'Give up after (seconds)', 'timeout_seconds', '', 'mono')}${text('nc-retries', 'Extra tries before it counts as failed', 'retries', '', 'mono')}</div>
+        <div class="m-grid">${text('nc-timeout', 'Give up after (seconds)', 'timeout_seconds', '', 'mono')}${text('nc-retries', 'Extra tries before failing', 'retries', '', 'mono')}</div>
         ${text('nc-slow', 'Slow above (ms, optional)', 'slow_ms', '', 'mono')}
         <div id="nc-http" style="display:flex;flex-direction:column;gap:14px">
           <div class="m-grid"><div class="m-sec"><label>Method</label>${hwSelectHTML('nc-method', ['GET', 'HEAD'].map(value => ({value, label: value})), start.http_method)}</div>${text('nc-status', 'Expected status codes', 'expected_status', '', 'mono')}</div>

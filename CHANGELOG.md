@@ -9,9 +9,14 @@ hostwatch is self-hosted monitoring for individuals and homelabs, from a few hos
 ### Coming from 0.1.0-rc.1
 
 - Update the hub, then the agents. The databases do not change, so to go back you install 0.1.0-rc.1 the same way, with nothing lost.
-- hostwatch has its own icon on the Home Screen of a phone and is named **hostwatch** there. An icon you added before keeps its old picture: remove it, add it again and sign in.
-- In the Home Screen app of an iPhone or iPad, **Download** of a backup opens the Share sheet, where **Save to Files** is, and the recovery key is copied instead of downloaded. A plain download could cover the app with no way back.
-- A button pressed with the space bar while new data redrew the page did nothing. It works now.
+- **Commands are easier to copy:** on the setup page and in a runbook you press a command to copy it, and every box with a value to copy, such as the recovery key or an install command, has its own copy button.
+- **The timezone is picked from a list you can search**, on the first setup and in **Settings**, **Hub**.
+- **A hidden First steps list comes back** from an icon next to the clock, or from **More** on a phone, until every step is done.
+- **Uptime checks:** a pressed **HTTP**, **TCP** or **Ping** pill shows an X, the numbers on the tabs count that type, and a list the filters leave empty offers **Show all checks**.
+- **Calmer screens:** the sidebar, tabs and dialogs move to their new shape instead of jumping, and a click changes the colour of a button instead of shrinking it.
+- **On a phone or tablet** hostwatch has its own Home Screen icon (remove one you added before, add it again and sign in), and the buttons of a server stay on one row.
+- In the Home Screen app of an iPhone or iPad, **Download** of a backup opens the Share sheet and the recovery key is copied, because a plain download could cover the app with no way back.
+- A button pressed with the space bar while new data arrived did nothing; it works now.
 
 ### Coming from 0.1.0-alpha.3
 
