@@ -17,7 +17,7 @@ const BT = {};
 const chipV = (rule, k) => rule.sent.find(t => typeof t === 'object' && t.k === k)?.v;
 const RULES = [];
 const PRESETS = [
-  {id: 'ram', name: 'RAM running out', urg: 'today', sub: 'Available under 10 % · Tell me today', sent: ['Available memory under', {k: 'th', v: 10, u: '%'}, 'for', {k: 'for', v: 5, u: 'min'}], todo: 'Find the biggest process with `ps aux --sort=-rss | head`. Page cache does not count: this rule watches available memory.'},
+  {id: 'ram', name: 'RAM running out', urg: 'today', sub: 'Available under 10% · Tell me today', sent: ['Available memory under', {k: 'th', v: 10, u: '%'}, 'for', {k: 'for', v: 5, u: 'min'}], todo: 'Find the biggest process with `ps aux --sort=-rss | head`. Page cache does not count: this rule watches available memory.'},
   {id: 'hot', name: 'Too hot', urg: 'log', sub: 'Above the sensor’s own limit · Just log it', sent: ['Above the sensor’s own limit for', {k: 'for', v: 5, u: 'min'}], todo: 'Check fans and airflow. Sustained heat shortens drive life.'},
 ];
 const AL = {rule: 'disk-full', filter: 'all', tab: 'rules', menu: false, quiet: false, send: {}, note: {}, busy: new Map(), draft: null, fresh: undefined};   // send: channel ids with a test on its way
@@ -89,7 +89,7 @@ function backtest(r){
   if (on >= 0) runs.push([on, v.length - 1, true]);
   return {v, th, clear, runs};
 }
-const sentText = r => r.sent.filter(t => t !== '.').map(t => t === '\n' ? '·' : typeof t === 'string' ? t : t.t ? t.t : `${t.v} ${unitOf(t)}`).join(' ').replace(' ,', ',').replace('· Clears', '· clears').replace('· At least', '· at least');
+const sentText = r => r.sent.filter(t => t !== '.').map(t => t === '\n' ? '·' : typeof t === 'string' ? t : t.t ? t.t : `${t.v}${t.u === '%' ? '' : ' '}${unitOf(t)}`).join(' ').replace(' ,', ',').replace('· Clears', '· clears').replace('· At least', '· at least');
 function ruleIcon(r, st){
   if (r.sick && st !== 'firing') return r.sick === 'Broken' ? ICON.warn : html`<span class="si a-mute" role="img" aria-label="${r.sick}">${I.pulse}</span>`;
   if (st === 'firing') return URG[r.urg].icon ? ICON[URG[r.urg].icon] : html`<span class="si a-fire" role="img" aria-label="Firing"></span>`;
@@ -193,7 +193,7 @@ function btHTML(r){
       <g class="draw"><path data-m="bt-line" d="${line}" fill="none" style="stroke:var(--text)" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></g>
     </svg>
     <div class="xaxis mono"><span>Dec 5</span><span>Dec 7</span><span>Dec 10</span><span>now</span></div>
-    <div class="a-key mu"><span><i class="k-th" style="background:${tone}"></i>fires above ${th} %</span>${clear < th ? html`<span><i class="k-cl"></i>clears below ${clear} %</span>` : chipV(r, 'clear') != null ? html`<span>clears at ${th} % too: the clear level has to sit below the trigger to stop flapping</span>` : ''}</div></div>`;
+    <div class="a-key mu"><span><i class="k-th" style="background:${tone}"></i>fires above ${th}%</span>${clear < th ? html`<span><i class="k-cl"></i>clears below ${clear}%</span>` : chipV(r, 'clear') != null ? html`<span>clears at ${th}% too: the clear level has to sit below the trigger to stop flapping</span>` : ''}</div></div>`;
 }
 function guardHTML(r){
   if (!r.field) return '';
@@ -215,7 +215,7 @@ function destHTML(r){
     <div class="a-opts"><span>Remind every <span class="ach">4 h</span> while firing</span><span>Tell me when it clears</span></div>`;
 }
 /* Runbooks are plain text, escaped once here; `backticks` mark commands (machine values, so mono) (B3). */
-const todoHTML = t => t?.trim() ? t.split(/`([^`]+)`/).map((x, i) => i % 2 ? html`<span class="mono">${x}</span>` : x) : html`<span class="mu">No runbook yet. Edit the rule to add a first step.</span>`;
+const todoHTML = t => t?.trim() ? t.split(/`([^`]+)`/).map((x, i) => i % 2 ? html`<code>${x}</code>` : x) : html`<span class="mu">No runbook yet. Edit the rule to add a first step.</span>`;
 const amenuItems = r => html`${[['60', 'For 1 hour', appNow() + 3600000], ['240', 'For 4 hours', appNow() + 4 * 3600000], ['tomorrow', `Until ${clockLbl(next08())}`]].map(([k, t, end]) => html`<button class="btn" role="menuitem" data-act="amute" data-arg="${k}">${t}${end ? html`<span class="mono">${hm(end)}</span>` : ''}</button>`)}${r.mute ? html`<button class="btn" role="menuitem" data-act="amute" data-arg="off">Unmute now</button>` : ''}<p>Still firing when the mute ends? You get one notification then.</p>`;
 function aDetHTML(r){
   if (!r) return html`<div class="empty-page"><div class="empty-card"><h2>No rules here</h2><p>Try another filter.</p></div></div>`;
@@ -305,7 +305,7 @@ function renderAlerts(){
   const groups = URG_ORDER.map(u => {
     const rs = list.filter(x => x.urg === u).slice().sort((a, b) => AL_RANK[ruleState(a)] - AL_RANK[ruleState(b)]);
     if (!rs.length) return '';
-    return [html`<div class="agrp" data-u="${u}"><b>${URG[u].name}</b><span>${routeLine(u)}</span></div>`, rs.map(x => [aRowHTML(x), !DEMO ? hubHeldHTML(x) : x.id === 'host-offline' && ruleState(x) === 'firing' ? html`<div class="asupp"><span>↳ 3 alerts on <span class="mono">edge-sg-02</span> held back while it is down</span><button class="btn" data-act="asupp">Show</button></div><div class="asupp-list" hidden><span class="mono">edge-sg-02</span> · Uptime check failing · Disk almost full: no data · CPU busy: no data</div>` : ''])];
+    return [html`<div class="agrp" data-u="${u}"><b>${URG[u].name}</b><span>${routeLine(u)}</span></div>`, rs.map(x => [aRowHTML(x), !DEMO ? hubHeldHTML(x) : x.id === 'host-offline' && ruleState(x) === 'firing' ? html`<div data-grow="asupp-demo"><div class="asupp"><span>↳ 3 alerts on <span class="mono">edge-sg-02</span> held back while it is down</span><button class="btn" data-act="asupp" data-arg="demo">Show</button></div><div class="asupp-list" hidden><span class="mono">edge-sg-02</span> · Uptime check failing · Disk almost full: no data · CPU busy: no data</div></div>` : ''])];
   });
   const off = PRESETS.filter(p => !rById(p.id));
   if (U.anim && r) openDrawerNextFrame();

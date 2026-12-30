@@ -3,18 +3,18 @@ const hubSend = (method, path, body) => STORE.send(method, path, body);
 const LIFETIMES = [[900, '15 minutes'], [3600, '1 hour'], [86400, '24 hours']];
 const INSTALL = {
   one_liner: ['One-liner', 'Sign in to the server with SSH and paste this there. It needs Linux with systemd on amd64 or arm64; otherwise use Docker Compose. If the server has no sudo, sign in as root and leave that word out.'],
-  docker_compose: ['Docker Compose', 'Save this as compose.yaml on the server, then run docker compose up -d.'],
+  docker_compose: ['Docker Compose', html`Save this as compose.yaml on the server, then run <code>docker compose up -d</code>.`],
 };
 const CAUSES = {
   unreached: hub => [
-    html`<b>The server cannot reach the hub.</b> On it, <code>curl -fsS ${hub}/healthz</code> should answer ok.`,
+    html`<b>The server cannot reach the hub.</b> On it, this should answer ok:${commandBox(`curl -fsS ${hub}/healthz`)}`,
     html`<b>A firewall is in the way.</b> The server must be allowed to connect out to the hub.`,
-    html`<b>The binary does not fit the CPU.</b> <code>uname -m</code> must print x86_64 or aarch64. Otherwise use Docker Compose.`,
+    html`<b>The binary does not fit the CPU.</b> This must print x86_64 or aarch64, or else use Docker Compose:${commandBox('uname -m')}`,
   ],
   silent: () => [
     html`<b>The server’s clock is off.</b> More than 5 minutes is flagged, and samples far ahead of the hub are refused.`,
     html`<b>A reverse proxy in front of the hub</b> blocks or trims POST requests.`,
-    html`<b>The agent stopped.</b> Run <code>hw agent status</code> and <code>journalctl -u hostwatch-agent -n 50</code> on the server.`,
+    html`<b>The agent stopped.</b> Run these on the server:${commandBox('hw agent status')}${commandBox('journalctl -u hostwatch-agent -n 50')}`,
   ],
 };
 const hubClock = iso => clockText(Date.parse(iso), STORE?.state.settings?.timezone ?? 'UTC').slice(0, 5);
@@ -28,7 +28,7 @@ function sheet(title, lead, options = {}){
     body.querySelector('.m-foot .primary')?.click();
   };
   return {scrim, body, $, alive: () => body.isConnected && modalOpen(),
-    paint(content, focus){ setHTML(body, content); wireModalControls(scrim); syncReadOnly(scrim); if (focus) $(focus)?.focus({preventScroll: true}); }};
+    paint(content, focus){ if (body.firstElementChild && !body.querySelector('.sk-b')) easeBox(scrim.querySelector('.modal')); setHTML(body, content); wireModalControls(scrim); syncReadOnly(scrim); if (focus) $(focus)?.focus({preventScroll: true}); }};
 }
 const groupsAndTags = () => Promise.all(['/groups', '/tags'].map(path => pages(at => hubRequest('GET', at), path)));
 const tagBoxes = (id, tags, on) => tags.length ? html`<div class="m-sec"><label>Tags</label><div class="m-tags" id="${id}">${tags.map(t => html`<label class="m-chk"><input type="checkbox" value="${t.id}" ${on.includes(t.id) ? html`checked` : ''}><span>${t.name}</span></label>`)}</div></div>` : '';
@@ -52,7 +52,7 @@ function openAddHost(){
       <p class="m-note">The same command can enroll several servers until it expires. It can only create hosts.</p>
       ${PENDING.has('uptime') ? '' : html`<label class="m-chk"><input type="checkbox" id="ah-ping" ${picked.ping ? html`checked` : ''}><span>Ping this host from the hub</span></label>`}
       ${error ? html`<div class="m-err" role="alert">${why(error)}</div>` : ''}
-      <div class="m-foot"><span class="sp"></span><button class="ghost btn" id="ah-cancel">${made ? 'Keep this command' : 'Cancel'}</button><button class="ghost primary btn" id="ah-create" ${groups ? '' : html`disabled`}>Create command</button></div>`);
+      <div class="m-foot"><span class="sp"></span><button class="ghost btn" id="ah-cancel">${made ? 'Keep this command' : 'Cancel'}</button><button class="ghost primary btn" id="ah-create" ${groups ? '' : html`disabled`}>Create command</button></div>`, groups && '.msel-btn');
     $('#ah-cancel').onclick = () => made ? command() : closeModal();
     $('#ah-create').onclick = e => groups && create(e.currentTarget);
     $('#ah-ttl').onclick = e => { const b = e.target.closest('button'); if (!b) return; picked.ttl = +b.dataset.v; ui.body.querySelectorAll('#ah-ttl button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); placePill($('#ah-ttl'), pillStill() ? 'snap' : 'live'); };
@@ -62,7 +62,7 @@ function openAddHost(){
     catch (e) { if (alive()){ options(e); $('#ah-create').disabled = false; $('#ah-create').textContent = 'Try again'; $('#ah-create').onclick = load; } return; }
     groups = groups.filter(g => !(g.is_system && g.name === 'External'));
     picked.group ??= (groups.find(g => g.name === S.scope) ?? groups.find(g => g.name === 'Ungrouped') ?? groups[0])?.id;
-    if (alive()){ options(); $('.msel-btn')?.focus({preventScroll: true}); }
+    if (alive()) options();
   }
   async function create(button){
     Object.assign(picked, {group: getSelectVal(ui.body, 'ah-grp'), tags: ticked(ui.body, 'ah-tags'), ping: !!$('#ah-ping')?.checked});
@@ -87,7 +87,7 @@ function openAddHost(){
       ${install.hub_url.startsWith('http://') ? html`<div class="m-warn ah-warn">${ICON.warn}<span>This hub uses plain HTTP. Anyone on the network path can replace the install script, which runs as root on your server.</span></div>` : ''}
       ${addressRisks(install.hub_url).loopback ? html`<div class="m-warn ah-warn">${ICON.warn}<span>${LOOPBACK_WARNING} The hub’s public URL is <code>${install.hub_url}</code>. To change it, open <a href="#/settings/hub">Settings, Hub</a>.</span></div>` : ''}
       <div class="m-sec ah-live"><label>Install method</label><div class="seg" id="ah-seg" role="group" aria-label="Install method">${Object.entries(INSTALL).map(([key, [name]]) => html`<button class="btn" data-m="${key}" aria-pressed="${mode === key}">${name}</button>`)}</div></div>
-      <div class="m-sec ah-live"><label>Command</label><pre class="m-code" id="ah-code" tabindex="0">${install[mode]}</pre></div>
+      <div class="m-sec ah-live"><label>Command</label>${copyBox(html`<pre class="m-code" id="ah-code" tabindex="0">${unbroken(install[mode])}</pre>`)}</div>
       <p class="m-note ah-live" id="ah-help">${INSTALL[mode][1]}</p>
       <p class="m-note ah-live" id="ah-secret">This command holds a secret token and is shown only once. It works until <span class="mono">${hubClock(made.token.expires_at)}</span>, on more than one server. Closing this window does not cancel it.</p>
       <div id="ah-wait"><div role="status"></div><span class="mono" id="ah-elapsed" aria-hidden="true"></span></div>
@@ -96,12 +96,13 @@ function openAddHost(){
     seg.onclick = e => {
       const b = e.target.closest('button'); if (!b || b.dataset.m === mode) return;
       mode = b.dataset.m; seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-      placePill(seg, pillStill() ? 'snap' : 'live'); $('#ah-help').textContent = INSTALL[mode][1]; mark();
-      morphHeight(code, () => { code.textContent = install[mode]; }, {instant: pillStill(), anchor: ui.scrim.querySelector('.modal')});
+      placePill(seg, pillStill() ? 'snap' : 'live'); setHTML($('#ah-help'), INSTALL[mode][1]); mark();
+      morphHeight(code, () => { setHTML(code, unbroken(install[mode])); });
     };
     const used = () => { made.copied = mode; mark(); };
     code.oncopy = used;
-    $('#ah-copy').onclick = e => { const b = e.currentTarget; copyText(install[mode], code.querySelector('.hw-in') ?? code).then(copied => { if (copied) used(); saidIn(b, copied ? 'Copied' : /Mac|iP/.test(navigator.platform) ? 'Press ⌘C' : 'Press Ctrl+C'); }); };
+    code.addEventListener('hwcopied', used);
+    $('#ah-copy').onclick = e => { const b = e.currentTarget; copyText(install[mode], code.querySelector('.hw-in') ?? code).then(copied => { if (copied) used(); saidIn(b, copySaid(copied)); }); };
     $('#ah-change').onclick = () => options();
     $('#ah-done').onclick = closeModal;
     wait();
@@ -215,8 +216,8 @@ async function openHostEdit(id){
   function confirmDelete(){
     const typed = [...ui.body.childNodes], back = () => { ui.body.replaceChildren(...typed); syncReadOnly(ui.scrim); $('#he-name').focus({preventScroll: true}); };
     ui.paint(html`<div class="m-err" role="alert"><b>Delete ${host.name}?</b> Its metrics and events are removed for good, and its agent can no longer report. The agent stays installed on the server; to remove it, run there:</div>
-      <pre class="m-code">curl -fsSL '${String(STORE.state.settings?.public_url).replaceAll("'", `'\\''`)}/install.sh' | sudo sh -s -- --uninstall --purge</pre>
-      <p class="m-note">With Docker Compose, run <code>docker compose down -v</code> in the folder of its compose.yaml instead.</p>
+      ${commandBox(`curl -fsSL '${String(STORE.state.settings?.public_url).replaceAll("'", `'\\''`)}/install.sh' | sudo sh -s -- --uninstall --purge`)}
+      <p class="m-note">With Docker Compose, run this in the folder of its compose.yaml instead:</p>${commandBox('docker compose down -v')}
       <div class="m-foot"><span class="sp"></span><button class="ghost btn" id="he-keep">Keep host</button><button class="ghost danger btn" id="he-delete-yes">Delete host</button></div>`, '#he-keep');
     $('#he-keep').onclick = back;
     $('#he-delete-yes').onclick = e => { e.currentTarget.disabled = true; hubSend('DELETE', `/hosts/${id}`).catch(error => { showError(error); back(); }); };

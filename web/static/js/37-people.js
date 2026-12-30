@@ -119,7 +119,7 @@ function invitesHTML(){
     const waiting = invites.filter(i => i.status === 'pending'), past = invites.filter(i => i.status !== 'pending');
     return html`<button class="ghost primary btn pp-more" data-admin data-act="invite">Invite someone</button>
       ${waiting.length ? waiting.map(row) : html`<p class="mu a-none">No invite is waiting.</p>`}
-      ${past.length ? html`<details class="pp-past"><summary>${several(past.length, 'old invite')}: used, expired or revoked</summary>${past.map(row)}</details>` : ''}`;
+      ${past.length ? html`<details class="pp-past" data-grow="pp-past"><summary>${several(past.length, 'old invite')}: used, expired or revoked</summary>${past.map(row)}</details>` : ''}`;
   });
 }
 const inviteLifeHTML = () => STORE.state.settings?.invite_ttl_hours === undefined ? '' : hubFormHTML(INVITE_FORM());
@@ -158,16 +158,19 @@ function copyOnce(ui, {title, lead, secret, note, copy}){
   ui.scrim.querySelector('.m-head p').textContent = lead;
   ui.scrim.setAttribute('aria-label', title);
   ui.scrim.dataset.hold = '1';
-  ui.paint(html`<code class="m-code" id="pp-secret">${secret}</code><p class="m-note">${note}</p><div class="m-foot"><span class="sp"></span><button class="ghost primary btn" id="pp-copy">${copy}</button><button class="ghost btn" id="pp-done">Done</button></div>`, '#pp-copy');
+  ui.paint(html`${copyBox(html`<code class="m-code" id="pp-secret">${secret}</code>`)}<p class="m-note">${note}</p><div class="m-foot"><span class="sp"></span><button class="ghost primary btn" id="pp-copy">${copy}</button><button class="ghost btn" id="pp-done">Done</button></div>`, '#pp-copy');
   ui.$('#pp-done').onclick = closeModal;
+  const taken = () => {
+    delete ui.scrim.dataset.hold;
+    ui.$('#pp-copy').classList.remove('primary');
+    ui.$('#pp-done').classList.add('primary');
+  };
+  ui.$('#pp-secret').addEventListener('hwcopied', taken);
   ui.$('#pp-copy').onclick = e => {
     const button = e.currentTarget;
     copyText(secret, ui.$('#pp-secret')).then(copied => {
-      saidIn(button, copied ? 'Copied' : /Mac|iP/.test(navigator.platform) ? 'Press ⌘C' : 'Press Ctrl+C');
-      if (!copied) return;
-      delete ui.scrim.dataset.hold;
-      button.classList.remove('primary');
-      ui.$('#pp-done').classList.add('primary');
+      saidIn(button, copySaid(copied));
+      if (copied) taken();
     });
   };
 }
@@ -232,7 +235,7 @@ function openNewToken(){
       return {name: name.value.trim(), scope: picked.scope, ...picked.days ? {expires_in_days: Number(picked.days)} : {}};
     },
     shown: made => ({title: 'Copy your token now', lead: 'It is shown only this once.', secret: made.secret, copy: 'Copy token',
-      note: html`Send it as <span class="mono">Authorization: Bearer</span> and the token. If you lose it, revoke it and make another.`})});
+      note: html`Send it as <code>Authorization: Bearer</code> and the token. If you lose it, revoke it and make another.`})});
 }
 
 const INVITE_ROLES = {viewer: 'Looks at what is on screen and changes nothing.', admin: 'Changes everything, including other people’s access.'};

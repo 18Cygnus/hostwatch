@@ -15,7 +15,7 @@ function placeToasts(snap = false){
   const edge = innerWidth - parseFloat(getComputedStyle(box).right), tr = tuneOpen() && !open ? tune.getBoundingClientRect() : null;
   if (tr && tr.right > edge + tx - box.offsetWidth && tr.left < edge + tx && tr.left - 12 - box.offsetWidth >= 8) tx = tr.left - 12 - edge;   // beside the Customize panel, not under it (c6)
   const right = edge + tx, left = right - box.offsetWidth, H = innerHeight, h = box.offsetHeight;
-  const rs = [...document.querySelectorAll('.statusbar, .mnav, #dstate:not([hidden]), .actbar, #msheet-scrim:not([hidden]):not([data-leave]) .msheet' + (open ? ', #modal-scrim .m-foot' : '') + (tr ? ', #tune' : ''))]
+  const rs = [...document.querySelectorAll('.statusbar, .mnav, #gate :is([type=submit], .m-chk), #dstate:not([hidden]), .actbar, #msheet-scrim:not([hidden]):not([data-leave]) .msheet' + (open ? ', #modal-scrim .m-foot' : '') + (tr ? ', #tune' : ''))]
     .map(e => e.getBoundingClientRect()).filter(r => r.height && r.right > left && r.left < right && r.top < H).sort((a, b) => b.bottom - a.bottom);
   let lift = 12;
   for (const r of rs) if (r.bottom > H - lift - h && r.top < H - lift) lift = H - r.top + 10;
@@ -40,13 +40,15 @@ function flipToasts(box){
 const toastBox = document.getElementById('toasts');
 toastBox?.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse'){ toastHover = true; syncToastTimers(); } });
 toastBox?.addEventListener('pointerleave', () => { if (toastHover){ toastHover = false; syncToastTimers(); } });
-function toast(msg, {action, onAction, duration = 3600} = {}){
+function toast(msg, {action, onAction, duration = 3600, topic} = {}){
   const box = toastBox; if (!box) return;
+  const same = topic && box.querySelector(`.toast[data-topic=${topic}]:not([data-leave])`);
+  if (same) return same.hwAgain(msg, duration);
   const first = !box.querySelector('.toast:not([data-leave])');
   [...box.querySelectorAll('.toast:not([data-leave])')].slice(0, -2).forEach(t => t.hwClose());   // at most 3: the oldest leave
   const flip = flipToasts(box);
   const el = document.createElement('div');
-  el.className = 'toast'; el.setAttribute('data-enter', '');
+  el.className = 'toast'; el.setAttribute('data-enter', ''); if (topic) el.dataset.topic = topic;
   setHTML(el, html`<span class="t-msg">${msg}</span>${action ? html`<button class="t-act btn">${action}</button>` : ''}<button class="t-x btn" aria-label="Dismiss">${I.x}</button>`);
   box.append(el); flip(); placeToasts(first);
   void el.offsetWidth; el.removeAttribute('data-enter');
@@ -62,6 +64,7 @@ function toast(msg, {action, onAction, duration = 3600} = {}){
       placeToasts();
     }, reduced() || ROOT.classList.contains('still') ? 0 : 200);
   };
+  el.hwAgain = (text, ms) => { el.querySelector('.t-msg').textContent = text; c.pause(); c.rem = ms; c.arm(); placeToasts(); };
   el.querySelector('.t-x').addEventListener('click', close);
   if (action && onAction) el.querySelector('.t-act').addEventListener('click', () => { onAction(); close(); });
   toastCtl.add(c); c.arm();
@@ -130,7 +133,7 @@ function render(){
   if (!enterSplit) v.querySelectorAll('.hlist, .detail, .ulist, .udet, .a-page, .ilist, .story').forEach(pane => { if (panes.has(paneKey(pane))) pane.scrollTop = panes.get(paneKey(pane)); });
   if (holdStill) holdStill();
   if (![...v.querySelectorAll('h1')].some(h => h.offsetParent)) addHTML(v, 'afterbegin', html`<h1 class="sr">${sec}</h1>`);
-  fitDisks(v);
+  fitDisks(v); fitAxis(v);
   liveEls = null; renderedSig = dataSig();
   if (!skeleton && S.route === 'logs' && DEMO){ logsAfterRender(v); syncLiveWidth(); }
   if (!skeleton && S.route === 'alerts') syncQuietWidth();
@@ -147,7 +150,7 @@ function render(){
   if (tipFor && !tipFor.isConnected) hideTip();
   coverList();
   placeSeen = place;
-  watchRows(v); syncRove(v); syncReadOnly(); placeBanner(); placeToasts();
+  watchRows(v); syncRove(v); syncReadOnly(); placeBanner(); placeToasts(); keepSelect();
   AL.menu &&= !!v.querySelector('.amute-wrap');
 }
 const ROVE = 'tr.row, .hlist .host, #lrows > .lrow, .inbox .inc, .alist .a-nm';

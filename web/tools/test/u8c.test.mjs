@@ -906,3 +906,17 @@ test('FR_USER_03 K2_4 a viewer who opens a page of an admin is not told anything
   await until(() => a.$('#ac-sessions .a-mrow'), 'account');
   assert.doesNotMatch(a.toasts(), /viewer now/);
 });
+
+test('FR_AUTH_07 ARY133_2 the copy button in the box of a new token takes it as Copy token does', async (t) => {
+  const a = await open(t);
+  await a.press('#ac-tokens [data-act=tokennew]');
+  a.type('#tk-name', 'deploy');
+  await a.submit('#modal-scrim form');
+  await until(() => a.$('#pp-secret'), 'the secret');
+  assert.equal(a.leaving(), true);
+  a.app.window.navigator.clipboard = { writeText: async () => {} };
+  await a.press('#modal-scrim .cp-btn');
+  await until(() => !a.leaving(), 'taken');
+  assert.equal(a.$('#pp-done').classList.contains('primary'), true);
+  assert.equal(a.$('#pp-copy').classList.contains('primary'), false);
+});

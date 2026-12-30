@@ -67,7 +67,7 @@ function paintAlerts(s){
   }));
   CHANNELS.splice(0, CHANNELS.length, ...(data?.channels ?? []).map(c => ({...c, kind: channelKind(c), rule_count: RULES.filter(r => r.api.channels.some(x => x.id === c.id)).length})));
   PRESETS.splice(0, PRESETS.length, ...(data?.presets ?? []).filter(p => p.available && (offered?.preset_key === p.key || !data.rules.some(r => r.preset_key === p.key)))
-    .map(p => ({id: p.key, name: p.name, kind: p.rule.kind, sub: `${p.description.replace(/\.$/, '')} · ${URG[p.rule.urgency].name}`})));
+    .map(p => ({id: p.key, name: p.name, kind: p.rule.kind, sub: `${p.description.replace(/\.$/, '').replaceAll(' %', '%')} · ${URG[p.rule.urgency].name}`})));
 }
 const untouched = r => r.preset_key === 'ram_low' && !r.enabled && r.updated_at === r.created_at;
 function hubWaitingHTML(){
@@ -82,7 +82,7 @@ const hubRouteLine = u => {
   const names = [...new Set((on.length ? on : group).flatMap(r => r.reached))];
   return names.length ? `${names.join(', ')} · ${routeWhen(u)}` : 'No working channel';
 };
-const hubHeldHTML = r => r.held?.length ? html`<div class="asupp"><span>↳ ${r.held.length} ${r.held.length === 1 ? 'alert' : 'alerts'} held back while a host is down</span><button class="btn" data-act="asupp">Show</button></div><div class="asupp-list" hidden>${joinHTML(r.held.map(h => html`<span class="mono">${h.host.name}</span> ${h.rule_name}${h.check ? ` (${h.check.name})` : ''}`), ' · ')}</div>` : '';
+const hubHeldHTML = r => r.held?.length ? html`<div data-grow="asupp-${r.id}"><div class="asupp"><span>↳ ${r.held.length} ${r.held.length === 1 ? 'alert' : 'alerts'} held back while a host is down</span><button class="btn" data-act="asupp" data-arg="${r.id}">Show</button></div><div class="asupp-list" hidden>${joinHTML(r.held.map(h => html`<span class="mono">${h.host.name}</span> ${h.rule_name}${h.check ? ` (${h.check.name})` : ''}`), ' · ')}</div></div>` : '';
 
 const PREVIEWS = new Map();
 function previewOf(metric, {type, id}){
@@ -115,7 +115,7 @@ function fireHTML(metric, scope, threshold, verb){
     const disks = metric === 'disk' ? STORE.state.hosts.get(f.host.id)?.latest?.disks?.filter(d => !d.file_manager && d.used_pct > threshold) : null;
     return disks?.length ? disks.map(d => ({name: d.mount === '/' ? f.host.name : `${f.host.name} ${shortMount(d.mount)}`, value: d.used_pct})) : [{name: f.host.name, value: f.value}];
   });
-  return {hot: hits.length > 0, text: hits.length ? html`${verb} ${joinHTML(named.slice(0, 5).map(n => html`<b class="mono">${n.name}</b> (${nearText(n.value, threshold, metric === 'disk')} %)`), ', ')}${named.length > 5 ? ` and ${named.length - 5} more` : ''}.` : 'Nothing in scope is over the line right now.'};
+  return {hot: hits.length > 0, text: hits.length ? html`${verb} ${joinHTML(named.slice(0, 5).map(n => html`<b class="mono">${n.name}</b> (${nearText(n.value, threshold, metric === 'disk')}%)`), ', ')}${named.length > 5 ? ` and ${named.length - 5} more` : ''}.` : 'Nothing in scope is over the line right now.'};
 }
 const draftOf = (r, k) => AL.draft?.id === r.id && AL.draft.k === k ? AL.draft : null;
 function hubGuardHTML(r){
@@ -480,7 +480,7 @@ function openHubChannel(id, back = closeModal){
     const topic = channel.revealed_topic, server = channel.config?.base_url;
     ui.paint(html`
       ${topic ? html`<p class="m-note">On your phone:</p>
-      <ol class="ah-causes"><li>Install the <b>ntfy</b> app from Google Play, F-Droid or the App Store.</li><li>In the app, tap <b>+</b> and subscribe to this topic, exactly as written${server && server !== 'https://ntfy.sh' ? html`, with <b>Use another server</b> set to <code>${server}</code>` : ''}:<pre class="m-code" id="ch-topic-shown" tabindex="0">${topic}</pre></li><li>Press <b>Send test</b> below. The message should arrive on the phone.</li></ol>
+      <ol class="ah-causes"><li>Install the <b>ntfy</b> app from Google Play, F-Droid or the App Store.</li><li>In the app, tap <b>+</b> and subscribe to this topic, exactly as written${server && server !== 'https://ntfy.sh' ? html`, with <b>Use another server</b> set to <code>${server}</code>` : ''}:${copyBox(html`<pre class="m-code" id="ch-topic-shown" tabindex="0">${topic}</pre>`)}</li><li>Press <b>Send test</b> below. The message should arrive on the phone.</li></ol>
       <p class="m-info">The topic works like a password: anyone who knows it can read your alerts. It is shown only now.</p>`
       : html`<p class="m-note">Send a test and look for it in ${CHANNEL_KINDS[channelKind(channel)].call}.</p>`}
       <div class="a-dest" id="ch-result" role="status"></div>
@@ -488,12 +488,13 @@ function openHubChannel(id, back = closeModal){
       <div class="m-foot">${topic ? html`<button class="ghost btn" id="ch-copy">Copy topic</button>` : ''}<span class="sp"></span><button class="ghost btn" id="ch-done">Done</button><button class="ghost primary btn" id="ch-test">Send test</button></div>`, topic ? '#ch-copy' : '#ch-test');
     $('#ch-done').onclick = back;
     if (topic) ui.scrim.dataset.hold = '1';
+    $('#ch-topic-shown')?.addEventListener('hwcopied', () => delete ui.scrim.dataset.hold);
     const bound = $('#ch-bound');
     pages(hubGet, '/alert-rules').then(rules => {
       const n = rules.filter(r => r.enabled && !untouched(r) && r.channels.some(c => c.id === channel.id)).length;
       bound.textContent = n ? `${n} ${n === 1 ? 'rule sends' : 'rules send'} to it.` : 'No rule sends to it yet.';
     }, () => {});
-    if (topic) $('#ch-copy').onclick = e => { const b = e.currentTarget; copyText(topic, $('#ch-topic-shown')).then(copied => { if (copied) delete ui.scrim.dataset.hold; saidIn(b, copied ? 'Copied' : /Mac|iP/.test(navigator.platform) ? 'Press ⌘C' : 'Press Ctrl+C'); }); };
+    if (topic) $('#ch-copy').onclick = e => { const b = e.currentTarget; copyText(topic, $('#ch-topic-shown')).then(copied => { if (copied) delete ui.scrim.dataset.hold; saidIn(b, copySaid(copied)); }); };
     $('#ch-test').onclick = async e => {
       const button = e.currentTarget, result = $('#ch-result');
       if (button.dataset.busy) return;
@@ -562,10 +563,10 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
       : scoped ? html`<div class="m-sec"><label>Scope</label>${hwSelectHTML('re-scope', options, shown.scope)}<p class="m-ferr" id="re-serr" hidden>Pick a new scope.</p></div>` : ''}
       <div class="m-sec"><label>${metric ? '3. ' : ''}Who to notify</label><div class="seg" id="re-urg" role="group" aria-label="Urgency">${URG_ORDER.map(u => html`<button class="btn" data-u="${u}" aria-pressed="${urgency === u}">${URG[u].name}</button>`)}</div>
         <span class="mu" id="re-route" style="font-size:12px"></span></div>
-      <div id="re-channels">${channels.length ? checks('re-ch', 'Send to', channels.map(c => [c.id, c.enabled ? c.name : `${c.name} (switched off)`]), rule ? start.channel_ids : byDefault(urgency)) : ''}</div>
+      <div class="m-stack" data-grow="rule-who"><div id="re-channels">${channels.length ? checks('re-ch', 'Send to', channels.map(c => [c.id, c.enabled ? c.name : `${c.name} (switched off)`]), rule ? start.channel_ids : byDefault(urgency)) : ''}</div>
       <p class="m-ferr" id="re-cherr" role="alert" hidden></p>
       <div class="m-sec" id="re-remind-sec"><label>Remind again</label>${hwSelectHTML('re-remind', remindOptions(start.remind, remind), String(remind))}<span class="mu" style="font-size:12px">Reminders stop when you acknowledge the alert. A reminder also names the server’s other open alerts at this level.</span></div>
-      <div id="re-guards" style="display:flex;flex-direction:column;gap:8px"></div>
+      <div id="re-guards" style="display:flex;flex-direction:column;gap:8px"></div></div>
       <div class="m-sec"><label for="re-name">${metric ? '4. ' : ''}Name and runbook</label>
         <input class="m-inp" id="re-name" maxlength="100" value="${shown.name}" ${system ? html`disabled` : ''} autocomplete="off">
         <p class="m-ferr" id="re-nerr" hidden>Give the rule a name: it is the title of the alert.</p>
@@ -603,9 +604,9 @@ function openHubRule(rule, preset = {}, copy = false, typed = {}){
     if (!metric) return [];
     const below = v.metric === 'mem_available', most = below ? 100 : 99, within = (n, lo, hi) => n >= lo && n <= hi;
     return [
-      within(v.threshold, 1, most) || ['#re-th', `${below ? 'Under' : 'Above'} must be 1–${most} %.`],
+      within(v.threshold, 1, most) || ['#re-th', `${below ? 'Under' : 'Above'} must be 1–${most}%.`],
       within(v.minutes, 0, 120) || ['#re-dur', 'For must be 0–120 min.'],
-      v.clear === '' || within(v.clear, 1, 100) && (below ? v.clear >= v.threshold : v.clear <= v.threshold) || ['#re-cl', `Clears ${below ? 'above' : 'below'} must be ${below ? `${v.threshold}–100` : `1–${v.threshold}`} %, or empty.`],
+      v.clear === '' || within(v.clear, 1, 100) && (below ? v.clear >= v.threshold : v.clear <= v.threshold) || ['#re-cl', `Clears ${below ? 'above' : 'below'} must be ${below ? `${v.threshold}–100` : `1–${v.threshold}`}%, or empty.`],
     ].filter(x => x !== true);
   }
   function sync(){
