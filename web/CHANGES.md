@@ -91,7 +91,7 @@ ARY-135: with a mouse or trackpad a press changes the colour of what is pressed 
 +.set-lbl .warn-ink{color:var(--warn-ink)}.set-lbl span .mono{display:inline}.hub-msg{grid-column:1/-1;justify-self:stretch;display:grid;min-height:18px;min-width:0;overflow-wrap:anywhere}.hub-msg>p{grid-area:1/1;align-self:start;font-size:12px;line-height:18px}.hub-sizer{visibility:hidden}.hub-list{overflow-wrap:anywhere}.hub-form h3{margin-top:18px;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}summary{list-style:none;cursor:pointer;margin-inline:-6px;padding-inline:6px;border-radius:6px}summary::-webkit-details-marker{display:none}summary::before{content:"";display:inline-block;width:14px;height:14px;margin:0 2px 0 -3px;vertical-align:-2px;background:var(--faint);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;rotate:-90deg}details[open]>summary::before{rotate:0deg}@media (forced-colors:active){summary::before{forced-color-adjust:none;background:CanvasText}}.hub-adv>summary{line-height:1.45}.hub-adv>summary b{font-size:14px;font-weight:500}.hub-adv>summary span{display:block;margin-top:3px;padding-left:13px;color:var(--muted)}.hub-adv>summary .hub-changed{display:inline;margin-left:10px;padding-left:0;color:var(--body)}
 +.hub-pace{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.hub-pace .m-num{width:96px}.hub-pace .m-num .m-inp{padding-right:30px}
 +.hub-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-self:stretch;max-width:520px;font-variant-numeric:tabular-nums}.hub-facts>div{display:flex;flex-direction:column;justify-content:space-between;gap:4px}.hub-facts dt{font-size:12px;line-height:1.4;color:var(--muted)}.hub-facts dd{font-size:18px;font-weight:600;letter-spacing:-.02em}
-+:is(.hubset,.pp) .ghost{justify-content:center}.hubset .u-run[aria-busy=true],.pp .u-run[aria-busy=true]{color:var(--bg);opacity:.7}@media (pointer:coarse){:is(.hubset,.pp) .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}}.pp-row>div,.m-head>div{min-width:0;overflow-wrap:anywhere}@media (max-width:640px){.a-mrow.pp-row{grid-template-columns:minmax(0,1fr) auto}.pp-row>div:last-child{grid-area:1/2/span 2;align-self:center}}.pp-more{margin:8px 0}#us-life{margin-top:12px}.pp-past{border-top:1px solid var(--line)}.pp-past>summary{padding-block:12px;color:var(--muted)}.pp-form{display:flex;flex-direction:column;gap:14px}.hub-list{padding-left:18px;line-height:1.6}.m-body>p:not([class]){line-height:1.5}.m-body .m-code{flex:none}
++:is(.hubset,.pp) .ghost{justify-content:center}.hubset .u-run[aria-busy=true],.pp .u-run[aria-busy=true]{color:var(--bg);opacity:.7}@media (pointer:coarse){:is(.hubset,.pp) .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}}.pp-row>div,.m-head>div{min-width:0;overflow-wrap:anywhere}@media (max-width:640px){.a-mrow.pp-row{grid-template-columns:minmax(0,1fr) auto}.pp-row>div:last-child{grid-area:1/2/span 2;align-self:center}}.pp-more{margin:8px 0}#us-life{margin-top:12px}.pp-past{border-top:1px solid var(--line)}.pp-past>summary{padding-block:12px;color:var(--muted)}.pp-form{display:flex;flex-direction:column;gap:14px}.hub-list{padding-left:18px;line-height:1.6}:is(.m-body,.m-scroll)>p:not([class]){line-height:1.5}.m-body .m-code{flex:none}
 +@media (max-width:640px){.hub-row{grid-template-columns:minmax(0,1fr) 148px;column-gap:12px}.hub-row.col{grid-template-columns:minmax(0,1fr)}.hub-row .m-num .m-inp{padding-right:66px}.hub-pace .m-num .m-inp{padding-right:30px}}
 ```
 ```diff css/app.css
@@ -485,6 +485,10 @@ The next hunk is ARY-90: a select list is 364 px high at most, not 240, so the s
 +.toasts{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:0;z-index:90;display:flex;flex-direction:column;gap:8px;width:332px;max-width:calc(100vw - 24px);pointer-events:none;transform:translate(var(--tx,0px),calc(-1 * var(--ty,40px)));transition:transform 220ms var(--ease-out)}
 ```
 ```diff css/app.css
+-.modal{width:540px;max-width:100%;max-height:min(86dvh,740px);overflow:auto;overscroll-behavior:contain;border-radius:16px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);padding:20px 22px;display:flex;flex-direction:column;gap:14px;transform:scale(1);transition:transform 200ms var(--ease-out),opacity 180ms var(--ease-out)}
++.modal{width:540px;max-width:100%;max-height:min(86dvh,740px,100%);overflow:auto;overscroll-behavior:contain;border-radius:16px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);padding:20px 22px;display:flex;flex-direction:column;gap:14px;transform:scale(1);transition:transform 200ms var(--ease-out),opacity 180ms var(--ease-out)}
+```
+```diff css/app.css
 -.modal-scrim.drawer-mode .modal{width:560px;max-width:100vw;max-height:100dvh;height:100%;border-radius:16px 0 0 16px;padding:22px 24px;transition:transform 260ms var(--ease-drawer)}
 +.modal-scrim.drawer-mode .modal{width:560px;max-width:100vw;max-height:100dvh;height:100%;border-radius:16px 0 0 16px;padding:calc(22px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-right,0px)) calc(22px + env(safe-area-inset-bottom,0px)) 24px;transition:transform 260ms var(--ease-drawer)}
 ```
@@ -530,6 +534,11 @@ ARY-96: on a phone, the reason a dialog's buttons are held takes its own line ab
 ```
 ```diff css/app.css
 +@media (max-width:640px){.m-foot .sp:not(:empty){flex-basis:100%;order:-1}.m-foot .sp:not(:empty)+.ghost{margin-left:auto}}
++.modal .m-scroll{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding:12px 0;display:flex;flex-direction:column;gap:14px;margin:-14px -22px;padding:14px 22px}.m-scroll>*{flex:none}.modal:has(.m-scroll){scroll-padding:0}.modal:has(.m-scroll) .m-foot{position:static;box-shadow:none;flex:none}
++.modal-scrim.drawer-mode .m-scroll{margin-inline:-24px calc(-24px - env(safe-area-inset-right,0px));padding-inline:24px calc(24px + env(safe-area-inset-right,0px))}
++@media (max-height:500px){.modal .m-scroll{min-height:112px;overscroll-behavior:auto}}.modal-scrim[data-kb] .m-scroll{min-height:72px;overscroll-behavior:auto}
++@media (pointer:coarse){.m-head,.modal .m-foot{touch-action:pinch-zoom}.modal-scrim.drawer-mode .modal{padding-bottom:max(14px,env(safe-area-inset-bottom,0px))}.modal-scrim.drawer-mode[data-kb] .modal{padding-bottom:14px}input[type=date].m-inp{-webkit-appearance:none;appearance:none;min-width:0;align-items:center}.m-inp::-webkit-date-and-time-value{margin:0;min-height:1.4em;text-align:left}}
++@media (max-width:560px){.modal-scrim.drawer-mode .modal{border-radius:0}}
 ```
 The U3 hunks go on.
 
@@ -538,6 +547,10 @@ The U3 hunks go on.
 -.confirm-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:256px;padding:12px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);transform-origin:top right}
 -.confirm-pop p{font-size:12.5px;line-height:1.45;color:var(--body);margin-bottom:10px}
 -.confirm-pop .cp-b{display:flex;justify-content:flex-end;gap:6px}
+```
+```diff css/app.css
+-.cmdk{width:568px;max-width:100%;max-height:min(70dvh,540px);display:flex;flex-direction:column;border-radius:14px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);overflow:hidden}
++.cmdk{width:568px;max-width:100%;max-height:min(70dvh,540px,100%);display:flex;flex-direction:column;border-radius:14px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);overflow:hidden}
 ```
 ```diff css/app.css
 -  .doc{padding:22px 20px 16px}.doc h1{font-size:24px;line-height:28px}.facts{flex-wrap:wrap;gap:14px 22px}.cols{grid-template-columns:minmax(0,1fr);gap:20px}
@@ -844,6 +857,10 @@ The fold was a copy of the wide sidebar cut away with `clip-path`, and the rail 
 ## The setup page has its commands in the sentence again (ARY-139)
 
 The owner asked for the look of a runbook on steps 1 and 2 instead of the boxes of ARY-133, and then for one flowing paragraph. It is the runbook's own `commandsHTML`: one press copies and a toast says so, the same toast for the next one. The `pre` that a copy without HTTPS selects is not hidden with the rest of the app on a public page, or nothing would be copied. A command is now a `span` with `role="button"` instead of a `button`, because a browser never breaks a button across lines: it wraps at its spaces like the words around it, hover colours all of its pieces, and Enter and Space press it. Its ground is repeated on every piece, and a runbook step with a command has more space between lines. The setup page shows the toast, above the checkbox and Continue. The box of step 1 lost its grey ground so the thin ground of a command shows. The recovery key keeps its box, Copy key and Download. IDs: FR-SETUP-03, FR-INC-08.
+
+## Dialogs and drawers on a touch screen (ARY-143)
+
+On a touch screen the head and the buttons of a dialog stay where they are and only the part between them scrolls, so nothing can show under the buttons. A drawer that fills the screen has square corners, under its buttons there is only the safe area, the date field looks like the time field, and with the keyboard up the dialog ends above it. With a mouse nothing changes.
 
 ## New files
 

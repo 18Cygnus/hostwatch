@@ -54,7 +54,7 @@ function openSelectMenu(wrap){
    button scrolls out of the modal (B19). */
 function placeSelectMenu(){
   const btn = activeSelect?.querySelector('.msel-btn'); if (!btn) return;
-  const r = btn.getBoundingClientRect(), box = btn.closest('.modal')?.getBoundingClientRect();
+  const r = btn.getBoundingClientRect(), box = btn.closest('.m-scroll, .modal')?.getBoundingClientRect();
   if (box && (r.bottom < box.top || r.top > box.bottom)){ closeSelectMenus(false); return; }
   selMenuEl.style.left = Math.max(8, Math.min(r.left, innerWidth - Math.max(r.width, 180) - 8)) + 'px';
   selMenuEl.style.width = Math.max(r.width, 180) + 'px';

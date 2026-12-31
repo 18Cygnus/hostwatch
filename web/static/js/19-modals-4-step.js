@@ -20,11 +20,29 @@ function openModal(content, {drawer = false, label = 'Dialog'} = {}){
   s.toggleAttribute('data-enter', anim && !leaving);
   s.hidden = false;
   document.querySelector('.app').inert = true;
+  frameModal(s);
   wireModalControls(s); syncReadOnly(s);
   if (anim){ void s.offsetWidth; s.removeAttribute('data-enter'); }
   (s.querySelector('.modal :is(input:not([type=checkbox]),textarea,.msel-btn)') || s.querySelector('.modal .primary'))?.focus({preventScroll: true});   // the first field, never the × (B18)
   placeToasts();
 }
+function frameModal(s){
+  const foot = s.querySelector('.m-foot'), box = foot?.parentElement;
+  if (!box || !matchMedia('(pointer: coarse)').matches || box.querySelector(':scope > .m-scroll')) return;
+  const scroll = document.createElement('div'); scroll.className = 'm-scroll';
+  scroll.append(...[...box.childNodes].filter(n => n !== foot && !n.classList?.contains('m-head')));
+  foot.before(scroll);
+}
+function fitKeyboard(){
+  const v = window.visualViewport, up = v.scale < 1.01 && innerHeight - v.height > 80;
+  document.querySelectorAll('#modal-scrim, #cmdk-scrim').forEach(s => {
+    s.toggleAttribute('data-kb', up);
+    Object.assign(s.style, {top: up ? v.offsetTop + 'px' : '', bottom: up ? 'auto' : '', height: up ? v.height + 'px' : ''});
+  });
+  if (up && modalOpen()) document.activeElement.closest('.m-scroll') && document.activeElement.scrollIntoView({block: 'nearest'});
+}
+window.visualViewport?.addEventListener('resize', fitKeyboard);
+window.visualViewport?.addEventListener('scroll', fitKeyboard);
 function closeModal({instant = false, focus = null} = {}){
   closeSelectMenus(false);
   const s = document.getElementById('modal-scrim'); if (!modalOpen()) return;

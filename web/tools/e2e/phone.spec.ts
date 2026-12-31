@@ -397,7 +397,7 @@ for (const [name, sheet] of Object.entries(SHEETS)) {
         expect.soft(got.option as number, `option at ${width}x${tall}`).toBeGreaterThanOrEqual(44);
       }
       const band = async (top: number) => {
-        await page.locator('#modal-scrim .modal').evaluate((m, y) => { (document.activeElement as HTMLElement)?.blur(); m.scrollTop = y; }, top);
+        await page.locator('#modal-scrim .modal').evaluate((m, y) => { (document.activeElement as HTMLElement)?.blur(); (m.querySelector('.m-scroll') ?? m).scrollTop = y; }, top);
         const [foot, modal] = [(await page.locator('#modal-scrim .m-foot').boundingBox())!, (await page.locator('#modal-scrim .modal').boundingBox())!];
         return (await page.screenshot({ clip: { x: modal.x + 24, y: foot.y + foot.height + 1, width: modal.width - 48, height: modal.y + modal.height - foot.y - foot.height - 3 } })).toString('base64');
       };
@@ -1817,7 +1817,7 @@ test('FR_UI_08 FR_ALERT_09 ARY101_N7 the form of a window does not move under th
       if (from === to) await page.locator('#mw-starts-time').fill('02:00');
       await page.locator('#mw-ends-time').fill(until);
       await expect(page.locator('#mw-when')).toContainText(until ? `to ${from === to ? '' : 'Thu 31 Dec '}${until}, in the hub’s time zone` : 'Times are in');
-      places.push(await page.locator('#mw-where').evaluate((e) => Math.round(e.getBoundingClientRect().y + e.closest('.m-body')!.scrollTop)));
+      places.push(await page.locator('#mw-where').evaluate((e) => Math.round(e.getBoundingClientRect().y + e.closest('.m-scroll, .modal')!.scrollTop)));
       heights.push(await height(page.locator('#mw-when')));
     }
     console.log(width, zone, heights, places);
