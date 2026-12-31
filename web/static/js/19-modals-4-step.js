@@ -28,18 +28,21 @@ function openModal(content, {drawer = false, label = 'Dialog'} = {}){
 }
 function frameModal(s){
   const foot = s.querySelector('.m-foot'), box = foot?.parentElement;
-  if (!box || !matchMedia('(pointer: coarse)').matches || box.querySelector(':scope > .m-scroll')) return;
+  if (!box || !matchMedia('(pointer: coarse)').matches) return;
   const scroll = document.createElement('div'); scroll.className = 'm-scroll';
   scroll.append(...[...box.childNodes].filter(n => n !== foot && !n.classList?.contains('m-head')));
   foot.before(scroll);
 }
-function fitKeyboard(){
-  const v = window.visualViewport, up = v.scale < 1.01 && innerHeight - v.height > 80;
+function fitKeyboard({type}){
+  const v = visualViewport, up = innerHeight - v.height > 80, field = document.activeElement;
+  if (v.scale > 1.01) return;
   document.querySelectorAll('#modal-scrim, #cmdk-scrim').forEach(s => {
     s.toggleAttribute('data-kb', up);
     Object.assign(s.style, {top: up ? v.offsetTop + 'px' : '', bottom: up ? 'auto' : '', height: up ? v.height + 'px' : ''});
   });
-  if (up && modalOpen()) document.activeElement.closest('.m-scroll') && document.activeElement.scrollIntoView({block: 'nearest'});
+  if (type === 'resize') document.querySelector('#modal-scrim .modal')?.hwR?.();
+  if (activeSelect) placeSelectMenu();
+  if (up && type === 'resize' && field.closest('.m-scroll')) field.scrollIntoView({block: 'nearest'});
 }
 window.visualViewport?.addEventListener('resize', fitKeyboard);
 window.visualViewport?.addEventListener('scroll', fitKeyboard);

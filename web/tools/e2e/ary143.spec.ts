@@ -80,7 +80,7 @@ const toEnd = (page: Page) => page.evaluate(() => {
   for (const el of document.querySelectorAll('#modal-scrim .modal, #modal-scrim .modal *')) el.scrollTop = el.scrollHeight;
 });
 
-for (const [width, height] of PHONES) {
+for (const [width, height] of [...PHONES, [667, 375]]) {
   test(`FR_UI_08 ARY143_1 every dialog keeps its head and buttons still, with nothing under the buttons, at ${width}x${height}`, async ({ browser }) => {
     test.setTimeout(240_000);
     const page = await phone(browser, width, height);
@@ -151,11 +151,12 @@ test('FR_UI_08 ARY143_5 under the buttons of a drawer there is only the safe are
   }
 });
 
-async function keyboard(page: Page, covered: number) {
-  await page.evaluate((covered) => {
-    Object.defineProperty(visualViewport!, 'height', { configurable: true, get: () => innerHeight - covered });
-    visualViewport!.dispatchEvent(new Event('resize'));
-  }, covered);
+async function keyboard(page: Page, covered: number, { scale = 1, type = 'resize' } = {}) {
+  await page.evaluate(({ covered, scale, type }) => {
+    Object.defineProperty(visualViewport!, 'height', { configurable: true, get: () => (innerHeight - covered) / scale });
+    Object.defineProperty(visualViewport!, 'scale', { configurable: true, get: () => scale });
+    visualViewport!.dispatchEvent(new Event(type));
+  }, { covered, scale, type });
 }
 
 for (const [width, height] of [...PHONES, TABLETS[0]]) {
@@ -163,12 +164,14 @@ for (const [width, height] of [...PHONES, TABLETS[0]]) {
     test.setTimeout(90_000);
     const page = await phone(browser, width, height);
     const covered = Math.round(height * .38);
-    for (const [name, open, ready, field] of [
-      ['add channel', 'openHubChannel()', '#ch-cancel', '.m-scroll input.m-inp >> nth=-1'],
-      ['new rule', 'openHubRule()', '#re-cancel', '.m-scroll textarea'],
-      ['maintenance window', 'openHubWindow()', '#mw-save', '#mw-name'],
+    for (const [name, hash, open, ready, field] of [
+      ['add channel', 'alerts', 'openHubChannel()', '#ch-cancel', '.m-scroll input.m-inp >> nth=-1'],
+      ['new rule', 'alerts', 'openHubRule()', '#re-cancel', '.m-scroll textarea'],
+      ['maintenance window', 'alerts', 'openHubWindow()', '#mw-save', '#mw-name'],
+      ['new token', 'settings/account', 'openNewToken()', '#pp-no', '#tk-name'],
+      ['invite', 'settings/users', 'openInvite()', '#pp-no', '#in-hours'],
     ]) {
-      await show(page, 'alerts', open, ready);
+      await show(page, hash, open, ready);
       await page.locator(`#modal-scrim ${field}`).focus();
       await keyboard(page, covered);
       const { low } = await measure(page);
@@ -204,6 +207,39 @@ test('FR_UI_08 ARY143_7 the height of a dialog still eases when it paints again'
     return false;
   });
   expect(eased).toBe(true);
+  await page.context().close();
+});
+
+test('FR_UI_08 ARY143_9 with the keyboard up a dialog that changed height ends above it, and scrolling or zooming the page leaves it alone', async ({ browser }) => {
+  const page = await phone(browser, 390, 844, { hash: 'uptime' });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await show(page, 'uptime', 'openHubCheck()', '#nc-cancel');
+  await page.locator('#nc-more summary').click();
+  await expect(page.locator('.modal')).toHaveAttribute('style', /margin-top/);
+  await expect(page.locator('.modal')).not.toHaveClass(/hw-sizing/);
+  await page.locator('#nc-name').focus();
+  await keyboard(page, 336);
+  const typing = await measure(page);
+  expect(typing.low).toBeLessThanOrEqual(844 - 336);
+
+  await toEnd(page);
+  const scroll = page.locator('#modal-scrim .m-scroll');
+  const end = await scroll.evaluate((el) => el.scrollTop);
+  await keyboard(page, 336, { type: 'scroll' });
+  expect(await scroll.evaluate((el) => el.scrollTop), 'what was scrolled to stays').toBe(end);
+  await keyboard(page, 336, { scale: 1.5 });
+  expect((await measure(page)).foot, 'a zoom does not move the buttons').toEqual(typing.foot);
+  await keyboard(page, 336);
+
+  const button = page.locator('#nc-group .msel-btn'), menu = page.locator('#hw-selmenu');
+  await button.click();
+  const list = (await menu.boundingBox())!;
+  expect(list.y + list.height, 'a list of choices ends above the keyboard').toBeLessThanOrEqual(844 - 336);
+  await keyboard(page, 0);
+  await expect.poll(async () => {
+    const [at, moved] = [(await button.boundingBox())!, (await menu.boundingBox())!];
+    return Math.min(Math.abs(moved.y - at.y - at.height), Math.abs(at.y - moved.y - moved.height));
+  }, 'and follows its button').toBeLessThanOrEqual(7);
   await page.context().close();
 });
 
