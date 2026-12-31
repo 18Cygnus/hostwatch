@@ -42,6 +42,7 @@ Coming from an older alpha, read the notes of [0.1.0-alpha.3](https://github.com
 - If everything the hub knows outside your network has a name under one domain, and one of those sites is already down, the hub can believe too early that a cut line is back. An alert about something at home that dies meanwhile may then never reach your phone. A [heartbeat service](https://github.com/18Cygnus/hostwatch/blob/v0.1.0/docs/deploy/hub.md#heartbeat) on another domain avoids this. A later version fixes it.
 - About ten pages open and visible at once under one account, with 50 busy servers, update late.
 - On a disk slower than about 1,000 writes a second, saving can wait up to 4 seconds every few minutes. Use an SSD.
+- If the machine of the hub stalls for more than about 30 seconds, for example when it runs out of memory, waiting alerts start counting again. A server that is down can then be reported about 5 minutes late, or 8 if an agent reports every 60 seconds. If the hub keeps stalling every few minutes, alerts may not come at all. After repeated stalls the hub also stops calling the heartbeat service for 5 minutes. Give that service a grace time of 10 minutes.
 
 ## 0.1.0-rc.1
 
