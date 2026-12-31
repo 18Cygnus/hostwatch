@@ -177,6 +177,18 @@ test('ARY145 FR_UI_09 a sideways drag pans a zoomed chart, stops at the end, and
   assert.equal(a.crossing(), null);
 });
 
+test('ARY145 FR_UI_09 with reduced motion a zoomed chart neither glides nor springs', async (t) => {
+  const a = await hostChart(t);
+  await pinch(a);
+  a.app.window.matchMedia = (query) => ({ matches: query.includes('reduced-motion'), media: query, addEventListener() {}, removeEventListener() {} });
+  a.down(0.1);
+  a.move(0.6);
+  a.move(2);
+  assert.ok(a.viewBox()[0] < 0, 'the edge still gives under the finger');
+  a.up(2);
+  assert.ok(Math.abs(a.viewBox()[0]) < 1, `${a.viewBox()[0]}`);
+});
+
 test('ARY145 FR_UI_09 new data neither resets the zoom nor takes the crosshair away', async (t) => {
   const a = await hostChart(t);
   await pinch(a);
