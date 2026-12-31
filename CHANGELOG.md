@@ -1,24 +1,48 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 
-- **The sidebar folds in one piece.** All its words leave and return together, the icons stay where they are, the filled row keeps its round corners, and a second click halfway carries on from where it is.
-- hostwatch has its own icon on the Home Screen of a phone and is named **hostwatch** there, not after the page you added it from. A Home Screen icon you added before keeps its old picture: remove it and add it again, then sign in.
-- When hostwatch is opened from the Home Screen of an iPhone or iPad, **Download** of a backup opens the Share sheet, where **Save to Files** is. A plain download could cover the app there with no way back. The recovery key can be copied there, not downloaded; Safari still offers the file.
-- **Commands are easier to read and to copy.** On setup and in a runbook a command sits in its sentence and wraps with it: press it to copy it. Elsewhere a command to run stands on its own line, and every box with a value to copy, such as the recovery key, a token or an install command, has its own copy button.
-- **The timezone is picked from a list you can search** by typing, on the first setup and in Settings, Hub.
-- **A hidden First steps list can be shown again** from an icon next to the clock, or from **More** on a phone, until every step is done.
-- **A card or dialog that gets taller or shorter after a click moves there instead of jumping**, for example when you pick another Service in Add channel. With the keyboard and with Reduce motion it changes at once.
-- **Tabs slide every time.** New data no longer cuts the move short, on Incidents, Uptime checks, Alert rules and Settings. The Quiet hours switch plays to its end too.
-- **A press with a mouse or trackpad changes the colour of a button instead of shrinking it.** Touch screens work as before.
-- **Pressing a button with the space bar always works**, also when new data arrives while the key is down.
-- Buttons and tabs have the same edge on all four sides. In the dark theme the edge of a selected tab seemed to fade away.
-- Checkboxes look the same everywhere, scrollbars are thin, and the arrow of a part that folds out matches the one of the dropdowns.
-- The **Fleet health** bar has the same space at both ends, and one server that is down among hundreds is visible on it.
-- On a tablet and a phone the buttons of a server stay on one row, and the open tab of Settings is never cut off.
-- Uptime checks and Alert rules start at one left edge, percentages are written **92%** everywhere, and labels no longer collide or break in two on a tablet.
-- The close button of a dialog keeps its size next to a long title.
-- A pressed **HTTP**, **TCP** or **Ping** pill in Uptime checks shows an X, the numbers on the tabs count that type, and a list the filters leave empty names them and offers **Show all checks**.
+hostwatch is self-hosted monitoring for individuals and homelabs, from a few hosts to a few dozen. One **hub** stores the data and serves the web UI, and a small **agent** on each server sends its numbers to it; agents only send data out and never run commands. You see CPU, memory, disk, network and load with their history, check websites, TCP ports and pings, and get alerts in ntfy, Telegram, Discord, Slack or your own webhook, with mute, planned maintenance and quiet hours.
+
+The hub backs up its setup every night, to S3 storage too if you want, and other people can have an account as admin or viewer.
+
+[Install](https://github.com/18Cygnus/hostwatch/blob/v0.1.0/README.md#install-the-hub) · [Update](https://github.com/18Cygnus/hostwatch/blob/v0.1.0/README.md#update) · [Set up your backup](https://github.com/18Cygnus/hostwatch/blob/v0.1.0/README.md#set-up-your-backup)
+
+### Coming from 0.1.0-rc.1
+
+- Update the hub, then the agents. The databases do not change, so to go back you install 0.1.0-rc.1 the same way, with nothing lost.
+- **Commands are easier to copy:** on the setup page and in a runbook (the steps shown with an alert) you press a command to copy it, and every box with a value to copy, such as the recovery key or an install command, has its own copy button.
+- **The timezone is picked from a list you can search**, on the first setup and in **Settings**, **Hub**.
+- **A hidden First steps list comes back** from an icon next to the clock, or from **More** on a phone, until every step is done.
+- **Uptime checks:** a pressed **HTTP**, **TCP** or **Ping** pill shows an X, the numbers on the tabs count that type, and a list the filters leave empty offers **Show all checks**.
+- **Calmer screens:** the sidebar, tabs and dialogs move to their new shape instead of jumping, and a click changes the colour of a button instead of shrinking it.
+- **On a phone or tablet** hostwatch has its own Home Screen icon (remove one you added before, add it again and sign in), and the buttons of a server stay on one row.
+- In the Home Screen app of an iPhone or iPad, **Download** of a backup opens the Share sheet and the recovery key is copied, because a plain download could cover the app with no way back.
+- A button pressed with the space bar while new data arrived did nothing; it works now.
+
+### Coming from 0.1.0-alpha.3
+
+Since then: settings, accounts and S3 on screen, every disk of a server, Telegram topics, and a hub that notices when its own internet is cut. **Before you update, read what changes in the [notes of 0.1.0-rc.1](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.0-rc.1).** Above all:
+
+- [Copy the hub's folders](https://github.com/18Cygnus/hostwatch/blob/v0.1.0/docs/deploy/hub.md#backing-up-by-hand) first. Going back without that copy loses the graphs, check history and event list.
+- Disks opened from the file manager no longer open alerts, and their open alerts close with no message.
+- Behind a proxy, list it in `trusted_proxies`, or everyone behind it shares one limit of 256 connections.
+
+Coming from an older alpha, read the notes of [0.1.0-alpha.3](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.0-alpha.3) and [0.1.0-alpha.2](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.0-alpha.2) too.
+
+### Not there yet
+
+- No logs and no process list. No email alerts and no two-factor sign-in.
+- Muting for a time of your own choice is only in the API.
+- Releases are not signed. It is a first version: see [where it has been tried](https://github.com/18Cygnus/hostwatch/blob/v0.1.0/README.md#where-it-has-been-tried).
+
+### Known limits
+
+- If your heartbeat and every public channel stop answering at once, and nothing else outside does either, the hub takes it for a cut internet line. Alerts about things outside your network then wait, also to a channel at home.
+- If everything the hub knows outside your network has a name under one domain, and one of those sites is already down, the hub can believe too early that a cut line is back. An alert about something at home that dies meanwhile may then never reach your phone. A [heartbeat service](https://github.com/18Cygnus/hostwatch/blob/v0.1.0/docs/deploy/hub.md#heartbeat) on another domain avoids this. A later version fixes it.
+- About ten pages open and visible at once under one account, with 50 busy servers, update late.
+- On a disk slower than about 1,000 writes a second, saving can wait up to 4 seconds every few minutes. Use an SSD.
+- If the machine of the hub stalls for more than about 30 seconds, for example when it runs out of memory, waiting alerts start counting again. A server that is down can then be reported about 5 minutes late, or 8 if an agent reports every 60 seconds. If the hub keeps stalling every few minutes, alerts may not come at all. After repeated stalls the hub also stops calling the heartbeat service for 5 minutes. Give that service a grace time of 10 minutes.
 
 ## 0.1.0-rc.1
 
