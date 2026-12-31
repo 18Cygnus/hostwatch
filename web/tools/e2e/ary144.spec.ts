@@ -34,16 +34,17 @@ const looks = (page: Page, selector: string) => page.locator(selector).evaluateA
   const s = getComputedStyle(el);
   return `${s.backgroundColor} ${s.boxShadow}`;
 }));
-const sides = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => {
-  const box = el.getBoundingClientRect();
+const sides = (page: Page, selector: string) => page.evaluate((part) => {
+  const box = document.querySelector(part)!.getBoundingClientRect();
   return [Math.round(box.left), Math.round(box.right)];
-});
+}, selector);
 
 for (const size of PHONES) {
   test(`FR_INC_07 ARY144_5 ${size[0]}: every row is the same card with a way in, the title first, edges in one line`, async ({ page }) => {
     await go(page, size, '#/incidents', '.inbox .inc');
     expect(new Set(await looks(page, '.inbox .inc')).size).toBe(1);
-    const row = await page.locator('.inbox .inc').first().evaluate((el) => {
+    const row = await page.evaluate(() => {
+      const el = document.querySelector('.inbox .inc')!;
       const top = (part: string) => el.querySelector(part)!.getBoundingClientRect().top;
       return { order: [top('.ttl'), top('.h'), top('.t1')], chevron: getComputedStyle(el, '::after').borderTopStyle, height: el.getBoundingClientRect().height };
     });
@@ -108,7 +109,8 @@ for (const [scheme, mode] of [['hostwatch', 'light'], ['hostwatch', 'dark'], ['s
     await go(page, PHONES[0], '#/incidents', '.inbox .inc', scheme);
     await page.locator('.tabs [data-arg=resolved]').click();
     await expect(page.locator('.inbox .sev.ok').first()).toBeVisible();
-    const read = await page.locator('.inbox .inc').first().evaluate((el) => {
+    const read = await page.evaluate(() => {
+      const el = document.querySelector('.inbox .inc')!;
       const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
       const rgb = (color: string) => {
         paint.fillStyle = color;
@@ -122,9 +124,9 @@ for (const [scheme, mode] of [['hostwatch', 'light'], ['hostwatch', 'dark'], ['s
         return (high + 0.05) / (low + 0.05);
       };
       const body = getComputedStyle(document.documentElement).getPropertyValue('--body');
-      return { quiet: String(rgb(getComputedStyle(el.querySelector('.sev')!).color)) === String(rgb(body)), ratios: ['.ttl', '.h', '.t1', '.sev'].map(ratio) };
+      return { said: rgb(getComputedStyle(el.querySelector('.sev')!).color), body: rgb(body), ratios: ['.ttl', '.h', '.t1', '.sev'].map(ratio) };
     });
-    expect(read.quiet).toBe(true);
+    expect(read.said).toEqual(read.body);
     for (const ratio of read.ratios) expect(ratio).toBeGreaterThanOrEqual(4.5);
   });
 }
