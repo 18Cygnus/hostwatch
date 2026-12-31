@@ -40,18 +40,18 @@ test('FR_INC_07 ARY144_1 a phone list marks no row as the one that is open, a wi
   assert.deepEqual(wide.all('.inbox .inc[aria-current]').map((row) => row.dataset.arg), ['inc_new']);
 });
 
-test('FR_INC_07 ARY144_2 the time on a row is the opening the list is sorted by, also after the clock ticks', async (t) => {
+test('FR_INC_07 ARY144_2 a resolved row says when it was resolved and the opening the list is sorted by, also after the clock ticks', async (t) => {
   const app = await open(t, { phone: true });
   await until(() => rows(app).length === 2, 'the open tab');
   await app.click('.tabs [data-arg=resolved]');
   await until(() => rows(app).length === 4, 'the resolved tab');
-  const want = ['opened 2 d ago', 'opened 3 d ago', 'opened 3 d ago', 'opened 4 d ago'];
+  const want = ['2 d ago, opened 2 d ago', '2 d ago, opened 3 d ago', '2 d ago, opened 3 d ago', '4 d ago, opened 4 d ago'];
   assert.deepEqual(times(app), want);
   app.run('incClockTick()');
   assert.deepEqual(times(app), want);
 });
 
-test('FR_INC_08 ARY144_3 the incidents of a check say the opening they are sorted by', async (t) => {
+test('FR_INC_08 ARY144_3 the resolved incidents of a check say both times too', async (t) => {
   const api = check('api');
   const app = await open(t, {
     hash: '#/uptime',
@@ -62,7 +62,7 @@ test('FR_INC_08 ARY144_3 the incidents of a check say the opening they are sorte
     },
   });
   await until(() => app.all('.u-inc').length === 2, 'the incidents of the check');
-  assert.deepEqual(app.all('.u-inc span span').map((line) => line.textContent), ['Resolved · opened 2 d ago', 'Resolved · opened 3 d ago']);
+  assert.deepEqual(app.all('.u-inc span span').map((line) => line.textContent), ['Resolved · 2 d ago, opened 2 d ago', 'Resolved · 1 h ago, opened 3 d ago']);
 });
 
 test('FR_INC_07 ARY144_4 back from an incident on a phone, its row is pointed out for a second', async (t) => {

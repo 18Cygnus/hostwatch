@@ -53,8 +53,8 @@ function incTabsHTML(count){
 }
 function inboxRowHTML(i, where){
   const [cls, label] = sevOf(i);
-  const back = i.back, when = i.opened == null ? html`<span data-inc-ago="${i.id}">${i.ago}</span>` : html`opened <span data-inc-opened="${i.id}">${i.opened}</span>`;
-  return html`<button class="inc btn${back == null ? '' : ' was-open'}" data-act="inc" data-arg="${i.id}" ${i.id === S.inc && !isMobile() ? html`aria-current="true"` : ''} ${back == null ? '' : html`style="animation-delay:-${back}ms"`}><div class="t1">${sevIcon(i)}<span class="sev ${cls}">${label}</span><span>· ${when}</span>${i.held ? heldMark(i.held) : muteHTML(i, true)}</div><div class="ttl">${i.title}${nowSuffixHTML(i)}</div><div class="h">${where}</div></button>`;
+  const back = i.back, opened = i.opened ? html`, opened <span data-inc-opened="${i.id}">${i.opened}</span>` : '';
+  return html`<button class="inc btn${back == null ? '' : ' was-open'}" data-act="inc" data-arg="${i.id}" ${i.id === S.inc && !isMobile() ? html`aria-current="true"` : ''} ${back == null ? '' : html`style="animation-delay:-${back}ms"`}><div class="t1">${sevIcon(i)}<span class="sev ${cls}">${label}</span><span>· <span data-inc-ago="${i.id}">${i.ago}</span>${opened}</span>${i.held ? heldMark(i.held) : muteHTML(i, true)}</div><div class="ttl">${i.title}${nowSuffixHTML(i)}</div><div class="h">${where}</div></button>`;
 }
 function renderIncidents(){
   if (!DEMO) return hubIncidentsHTML();

@@ -149,3 +149,26 @@ test('FR_INC_07 ARY144_10 back from an incident the list is where it was and the
   expect(await where()).toBe(before);
   await expect(page.locator(`.inbox .inc[data-arg="${id}"]`)).toHaveCSS('transform', 'none');
 });
+
+test('FR_INC_07 ARY144_11 an incident that arrives while another is read does not move the row it was opened from', async ({ page }) => {
+  await page.route('**/tools/play/play.mjs', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `${await response.text()}\nwindow.hub = world.hub;` });
+  });
+  await go(page, [375, 420], '#/incidents', '.inbox .inc');
+  const last = page.locator('.inbox .inc').last();
+  await last.scrollIntoViewIfNeeded();
+  const id = await last.getAttribute('data-arg');
+  const row = page.locator(`.inbox .inc[data-arg="${id}"]`);
+  const y = (await row.boundingBox())!.y;
+  await last.click();
+  await expect(page.locator('.story h1')).toBeVisible();
+  await page.evaluate(() => {
+    const { hub } = window as unknown as { hub: { incidents: { id: string }[]; open(incident: object): void } };
+    hub.open({ ...hub.incidents.find((i) => (i as { status?: string }).status === 'open'), id: 'inc_newer', title: 'newer', opened_at: new Date().toISOString() });
+  });
+  await expect(page.locator('.inbox [data-arg=inc_newer]')).toBeAttached();
+  await page.locator('.back').click();
+  await expect(row).toBeVisible();
+  expect(Math.abs((await row.boundingBox())!.y - y)).toBeLessThanOrEqual(1);
+});

@@ -601,7 +601,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 ```diff css/app.css
 -  .ilist{border-right:0;padding:12px 14px 24px}
 -  .doc{padding:16px 14px 16px}.doc h1{font-size:22px;line-height:26px}.facts{flex-wrap:wrap;gap:14px 22px}.cols{grid-template-columns:1fr;gap:20px}
-+  .ilist{border-right:0;padding:0 0 24px}.ilist>.health{margin:12px 14px 6px}.ilist>.tabs{margin-inline:14px}.ilist>label.inc-search{margin-inline:14px}.inbox{padding:8px 14px 14px}
++  .ilist{border-right:0;padding:0 0 24px}.ilist>:is(.health,.tabs,label.inc-search){margin-inline:14px}.ilist>.health{margin-top:12px}.inbox{padding-inline:14px}
 +  .doc{padding:16px 14px 16px}.doc h1{font-size:22px;line-height:26px}.facts{gap:14px 22px}.cols{grid-template-columns:1fr;gap:20px}
 ```
 ```diff css/app.css
@@ -691,7 +691,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +@container story (max-width: 600px){.actbar .btns.steady{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.actbar .btns.steady>.btn{padding:0 4px}.steady [data-arg=ack]{grid-column:1}.steady .amute-wrap{grid-column:2}.steady [data-arg=resolved],.steady [data-arg=open]{grid-column:3}.steady .amute-wrap>.btn{width:100%;height:100%}.steady .amenu{left:calc(50% - 118px)}}
 +@container story (max-width: 330px){.actbar .btns.steady{grid-template-columns:minmax(0,1fr);width:100%}.actbar .btns.steady>*{grid-column:1}.steady .amute-wrap>.btn{min-height:36px}.steady .amenu{left:0;width:100%}}
 +@media (max-height:500px){@container story (min-width: 256px) and (max-width: 330px){.actbar{padding:8px 12px}.actbar .btns.steady{grid-template-columns:auto auto auto;gap:6px}.actbar .steady>[data-arg=ack]{grid-column:1}.actbar .steady>.amute-wrap{grid-column:2}.actbar .steady>:is([data-arg=resolved],[data-arg=open]){grid-column:3}.actbar .steady>.btn,.actbar .steady>.amute-wrap>.btn{min-width:0;padding:0 4px;font-size:12.5px;line-height:15px;white-space:normal;text-align:center}.steady .amenu{left:calc(50% - 118px);width:236px}}}
-+@media (max-width:640px){.mutes{margin:-2px 14px 6px}.ilist .mutes{margin:2px 8px}.split2.m-story:has(.steady),.split2.m-story .story:has(.steady){min-height:100%}.dhead .actions{position:relative}.dhead .amute-wrap{position:static}}
++@media (max-width:640px){.mutes{margin:-2px 14px 6px}.split2.m-story:has(.steady),.split2.m-story .story:has(.steady){min-height:100%}.dhead .actions{position:relative}.dhead .amute-wrap{position:static}}
 +@container upage (max-width: 760px){.astat:has(.as-qe,.as-qv){overflow-x:auto;scrollbar-width:none}.astat:has(.as-qe,.as-qv)>.as-i:first-child{order:-2}.astat .as-q,.astat .as-qe,.astat .as-qv{order:-1}.astat .as-qe{margin-left:-6px}.astat>.as-hb.mu{display:none}.astat>.as-hb.warn-ink{order:-2;margin-left:0;min-height:44px;outline-offset:-2px}}
 +.a-ep{grid-template-columns:max-content minmax(0,max-content) max-content}.a-ep span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 +@container upage (min-width: 760.02px) and (max-width: 1100px){.astat{overflow-x:auto;scrollbar-width:none}.astat>.as-i:first-child{order:-2}.astat>.as-hb.warn-ink{order:-1;margin-left:0}}
@@ -866,7 +866,7 @@ The owner asked for the look of a runbook on steps 1 and 2 instead of the boxes 
 
 ## The incident list of a phone (ARY-144)
 
-On a phone every incident is the same card with a chevron: the title first, then the server, then the state and the age. A resolved one says when it opened on every screen, which is what the list is sorted by. No row looks chosen, the edges of Fleet health, the tabs and the cards are one line, and back from an incident its card is lit for a second. On a touch screen a finger tints the row, a resolved one is quiet, and a row of Uptime checks or Alert rules looks chosen only while its detail is on screen (`css/app.css`, hunks above). IDs: FR-INC-07, FR-INC-08, FR-UI-09.
+On a phone every incident is the same card with a chevron: the title first, then the server, then the state and the age. A resolved one says when it was resolved and when it opened on every screen, because the list is sorted by the opening. No row looks chosen, the edges of Fleet health, the tabs and the cards are one line, and back from an incident its card is where it was, also when newer ones arrived above it, and is lit for a second. On a touch screen a finger tints the row, a resolved one is quiet, and a row of Uptime checks or Alert rules looks chosen only while its detail is on screen (`css/app.css`, hunks above). IDs: FR-INC-07, FR-INC-08, FR-UI-09.
 
 ## New files
 

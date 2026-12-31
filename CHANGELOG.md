@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- **On a phone the list of incidents is a list of cards** you can see you can press: title, server, state and when it opened. None looks chosen any more, a press tints it, and back from an incident the list is where you left it, with that card lit for a second.
-- **The times of resolved incidents are in order.** The list is sorted by when an incident opened, so a resolved row now says "opened 3 d ago" instead of when it was resolved, also under **Incidents from this check** on every screen.
+- **On a phone the list of incidents is a list of cards** you can see you can press: title, server, state and age. None looks chosen any more, a press tints it, and back from an incident the list is where you left it, with that card lit for a second.
+- **A resolved incident says when it opened too.** The list is sorted by when an incident opened but showed only when it was resolved, so the times looked shuffled. A row now reads "Resolved · 2 d ago, opened 3 d ago", also under **Incidents from this check**, on every screen.
 - **Uptime checks and Alert rules on a phone or tablet** no longer show the first row as chosen while its detail is closed.
 
 ## 0.1.0

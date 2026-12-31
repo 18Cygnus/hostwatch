@@ -700,7 +700,7 @@ test('FR_INC_03 U4_1 an age counts from the last change of state, rounded down',
   assert.match(a.text('.story .kicker'), /Reopened .* · 5 min ago/);
   await a.press('.ilist .tabs [data-arg=resolved]');
   await a.story('over title');
-  assert.equal(a.text('.inbox [data-inc-opened]'), '3 d ago');
+  assert.equal(a.text('.inbox [data-inc-ago]'), '4 min ago');
   assert.match(a.text('.story .kicker'), /Resolved .* · 4 min ago/);
   assert.doesNotMatch(a.all('.story .kicker > span').find((s) => s.textContent.startsWith('Opened')).textContent, /ago/);
 });

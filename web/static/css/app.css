@@ -1376,7 +1376,7 @@ code:not([class]){font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font
   .split2{grid-template-columns:1fr;height:auto}
   .split2.m-story .ilist{display:none}.split2:not(.m-story) .story{display:none}
   .story{overflow:visible}   /* .view scrolls the story here, so the action bar sticks to the bottom of the screen, above the nav (C2) */
-  .ilist{border-right:0;padding:0 0 24px}.ilist>.health{margin:12px 14px 6px}.ilist>.tabs{margin-inline:14px}.ilist>label.inc-search{margin-inline:14px}.inbox{padding:8px 14px 14px}
+  .ilist{border-right:0;padding:0 0 24px}.ilist>:is(.health,.tabs,label.inc-search){margin-inline:14px}.ilist>.health{margin-top:12px}.inbox{padding-inline:14px}
   .doc{padding:16px 14px 16px}.doc h1{font-size:22px;line-height:26px}.facts{gap:14px 22px}.cols{grid-template-columns:1fr;gap:20px}
   .actbar{padding:10px 14px;gap:8px;flex-wrap:wrap}.actbar .who{width:100%;font-size:12px}.actbar .btns{width:100%}.actbar .btns button{flex:1;justify-content:center;min-height:44px}
   .state-bar{padding:8px 14px}.state-bar .ds-sub{display:block;font-size:11.5px}.state-bar .ds-dot{display:none}
@@ -1468,7 +1468,7 @@ button.as-i{color:inherit}.as-qe{margin-left:-12px}button.as-hb{display:inline-f
 @container story (max-width: 600px){.actbar .btns.steady{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.actbar .btns.steady>.btn{padding:0 4px}.steady [data-arg=ack]{grid-column:1}.steady .amute-wrap{grid-column:2}.steady [data-arg=resolved],.steady [data-arg=open]{grid-column:3}.steady .amute-wrap>.btn{width:100%;height:100%}.steady .amenu{left:calc(50% - 118px)}}
 @container story (max-width: 330px){.actbar .btns.steady{grid-template-columns:minmax(0,1fr);width:100%}.actbar .btns.steady>*{grid-column:1}.steady .amute-wrap>.btn{min-height:36px}.steady .amenu{left:0;width:100%}}
 @media (max-height:500px){@container story (min-width: 256px) and (max-width: 330px){.actbar{padding:8px 12px}.actbar .btns.steady{grid-template-columns:auto auto auto;gap:6px}.actbar .steady>[data-arg=ack]{grid-column:1}.actbar .steady>.amute-wrap{grid-column:2}.actbar .steady>:is([data-arg=resolved],[data-arg=open]){grid-column:3}.actbar .steady>.btn,.actbar .steady>.amute-wrap>.btn{min-width:0;padding:0 4px;font-size:12.5px;line-height:15px;white-space:normal;text-align:center}.steady .amenu{left:calc(50% - 118px);width:236px}}}
-@media (max-width:640px){.mutes{margin:-2px 14px 6px}.ilist .mutes{margin:2px 8px}.split2.m-story:has(.steady),.split2.m-story .story:has(.steady){min-height:100%}.dhead .actions{position:relative}.dhead .amute-wrap{position:static}}
+@media (max-width:640px){.mutes{margin:-2px 14px 6px}.split2.m-story:has(.steady),.split2.m-story .story:has(.steady){min-height:100%}.dhead .actions{position:relative}.dhead .amute-wrap{position:static}}
 @container upage (max-width: 760px){.astat:has(.as-qe,.as-qv){overflow-x:auto;scrollbar-width:none}.astat:has(.as-qe,.as-qv)>.as-i:first-child{order:-2}.astat .as-q,.astat .as-qe,.astat .as-qv{order:-1}.astat .as-qe{margin-left:-6px}.astat>.as-hb.mu{display:none}.astat>.as-hb.warn-ink{order:-2;margin-left:0;min-height:44px;outline-offset:-2px}}
 .a-ep{grid-template-columns:max-content minmax(0,max-content) max-content}.a-ep span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @container upage (min-width: 760.02px) and (max-width: 1100px){.astat{overflow-x:auto;scrollbar-width:none}.astat>.as-i:first-child{order:-2}.astat>.as-hb.warn-ink{order:-1;margin-left:0}}

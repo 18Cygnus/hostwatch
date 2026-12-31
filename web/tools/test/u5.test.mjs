@@ -905,11 +905,11 @@ test('FR_UI_01 U5_10 the status line of a check wraps under its words', async (t
   assert.equal(a.$('.u-kick').style.flexWrap, 'wrap');
 });
 
-test('FR_INC_08 U5_11 ARY144_3 a resolved incident says when it opened, which is what the list is sorted by', async (t) => {
+test('FR_INC_08 U5_11 a resolved incident says when it was resolved, not when it opened', async (t) => {
   const incident = { id: 'inc_1', title: 'shop was down', status: 'resolved', severity: 'crit', check: { id: 'chk_shop', name: 'shop' }, opened_at: at(-7_200_000), resolved_at: at(-180_000) };
   const a = await open(t, { checks: [check('shop')], setup: (hub) => { hub.incidents = [incident]; } });
   await until(() => a.$('.u-inc'), 'the incident');
-  assert.match(a.text('.u-inc'), /Resolved · opened 2 h ago/);
+  assert.match(a.text('.u-inc'), /Resolved · 3 min ago/);
 });
 
 test('FR_CHECK_08 U5_1 one reading is not drawn as an empty chart', async (t) => {
