@@ -534,7 +534,7 @@ ARY-96: on a phone, the reason a dialog's buttons are held takes its own line ab
 ```
 ```diff css/app.css
 +@media (max-width:640px){.m-foot .sp:not(:empty){flex-basis:100%;order:-1}.m-foot .sp:not(:empty)+.ghost{margin-left:auto}}
-+.modal .m-scroll{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding:12px 0;display:flex;flex-direction:column;gap:14px;margin:-14px -22px;padding:14px 22px}.m-scroll>*{flex:none}.modal:has(.m-scroll){scroll-padding:0}.modal:has(.m-scroll) .m-foot{position:static;box-shadow:none;flex:none}
++.modal .m-scroll{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding:min(76px,25%) 0;display:flex;flex-direction:column;gap:14px;margin:-14px -22px;padding:14px 22px}.m-scroll>*{flex:none}.modal:has(.m-scroll){scroll-padding:0}.modal:has(.m-scroll) .m-foot{position:static;box-shadow:none;flex:none}
 +.modal-scrim.drawer-mode .m-scroll{margin-inline:-24px calc(-24px - env(safe-area-inset-right,0px));padding-inline:24px calc(24px + env(safe-area-inset-right,0px))}
 +@media (max-height:500px){.modal .m-scroll{min-height:112px;overscroll-behavior:auto}}.modal-scrim[data-kb] .m-scroll{min-height:72px;overscroll-behavior:auto}
 +@media (pointer:coarse){.m-head,.modal .m-foot{touch-action:pinch-zoom}.modal-scrim.drawer-mode .modal{padding-bottom:max(14px,env(safe-area-inset-bottom,0px))}.modal-scrim.drawer-mode[data-kb] .modal{padding-bottom:14px}input[type=date].m-inp{-webkit-appearance:none;appearance:none;min-width:0;align-items:center}.m-inp::-webkit-date-and-time-value{margin:0;min-height:1.4em;text-align:left}}
