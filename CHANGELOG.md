@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **On a phone the list of incidents is a list of cards** you can see you can press: title, server, state and when it opened. None looks chosen any more, a press tints it, and back from an incident the list is where you left it, with that card lit for a second.
+- **The times of resolved incidents are in order.** The list is sorted by when an incident opened, so a resolved row now says "opened 3 d ago" instead of when it was resolved, also under **Incidents from this check** on every screen.
+- **Uptime checks and Alert rules on a phone or tablet** no longer show the first row as chosen while its detail is closed.
+
 ## 0.1.0
 
 hostwatch is self-hosted monitoring for individuals and homelabs, from a few hosts to a few dozen. One **hub** stores the data and serves the web UI, and a small **agent** on each server sends its numbers to it; agents only send data out and never run commands. You see CPU, memory, disk, network and load with their history, check websites, TCP ports and pings, and get alerts in ntfy, Telegram, Discord, Slack or your own webhook, with mute, planned maintenance and quiet hours.

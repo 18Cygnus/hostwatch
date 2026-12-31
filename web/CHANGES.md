@@ -303,6 +303,23 @@ ARY-91, S9: at 480 px and below, the four numbers of a check stand two by two, s
 -.segbar i{display:block;border-radius:3px;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 1px 2px var(--neu-lo)}
 +.segbar i{display:block;min-width:6px;border-radius:3px;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 1px 2px var(--neu-lo)}
 ```
+```diff css/app.css
++@media (max-width:640px),(pointer:coarse){.inc .sev.ok{color:var(--body)}.inc .si.ok{color:var(--muted)}}
++@media (max-width:640px){
++  .inc{display:flex;flex-direction:column;position:relative;margin-bottom:8px;padding:12px 40px 12px 14px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line-2)}
++  .inc::after{content:"";position:absolute;right:18px;top:calc(50% - 4px);width:7px;height:7px;border:solid var(--muted);border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
++  .inc .ttl{order:-2;margin:0;font-size:15px}
++  .inc .h{order:-1;font-size:13px;color:var(--body)}
++  .inc .t1{flex-wrap:wrap;margin-top:8px;white-space:nowrap;color:var(--body)}
++  .inc.was-open{animation:wasOpen 1s var(--ease-out)}
++}
++@keyframes wasOpen{0%,45%{background-color:color-mix(in srgb,var(--text) 11%,var(--panel));box-shadow:inset 0 0 0 1px var(--accent)}}
++@media (min-width:641px) and (pointer:coarse){.inbox{padding-inline:16px}}
++@media (pointer:coarse){
++  :is(.inc,.urow,.u-inc,.hc-row,.arow:not(:has(.a-sw:active))):active,.grid tr.row:active>td{background-image:linear-gradient(var(--raise),var(--raise))}
++  @container upage (max-width:760px){.usplit:not([data-open]) :is(.urow,.arow)[aria-current=true]{background-color:transparent;box-shadow:none}}
++}
+```
 ARY-135: one server that is down among hundreds still shows as a dot on the Fleet health bar. IDs: FR-UI-09.
 
 ```diff css/app.css
@@ -582,7 +599,9 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +  .top-acts .seg.atabs{display:flex;order:1;flex:1 0 100%;margin-bottom:8px}.top-acts .seg.atabs .btn{flex:1;justify-content:center;text-align:center}
 ```
 ```diff css/app.css
+-  .ilist{border-right:0;padding:12px 14px 24px}
 -  .doc{padding:16px 14px 16px}.doc h1{font-size:22px;line-height:26px}.facts{flex-wrap:wrap;gap:14px 22px}.cols{grid-template-columns:1fr;gap:20px}
++  .ilist{border-right:0;padding:0 0 24px}.ilist>.health{margin:12px 14px 6px}.ilist>.tabs{margin-inline:14px}.ilist>label.inc-search{margin-inline:14px}.inbox{padding:8px 14px 14px}
 +  .doc{padding:16px 14px 16px}.doc h1{font-size:22px;line-height:26px}.facts{gap:14px 22px}.cols{grid-template-columns:1fr;gap:20px}
 ```
 ```diff css/app.css
@@ -672,7 +691,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +@container story (max-width: 600px){.actbar .btns.steady{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.actbar .btns.steady>.btn{padding:0 4px}.steady [data-arg=ack]{grid-column:1}.steady .amute-wrap{grid-column:2}.steady [data-arg=resolved],.steady [data-arg=open]{grid-column:3}.steady .amute-wrap>.btn{width:100%;height:100%}.steady .amenu{left:calc(50% - 118px)}}
 +@container story (max-width: 330px){.actbar .btns.steady{grid-template-columns:minmax(0,1fr);width:100%}.actbar .btns.steady>*{grid-column:1}.steady .amute-wrap>.btn{min-height:36px}.steady .amenu{left:0;width:100%}}
 +@media (max-height:500px){@container story (min-width: 256px) and (max-width: 330px){.actbar{padding:8px 12px}.actbar .btns.steady{grid-template-columns:auto auto auto;gap:6px}.actbar .steady>[data-arg=ack]{grid-column:1}.actbar .steady>.amute-wrap{grid-column:2}.actbar .steady>:is([data-arg=resolved],[data-arg=open]){grid-column:3}.actbar .steady>.btn,.actbar .steady>.amute-wrap>.btn{min-width:0;padding:0 4px;font-size:12.5px;line-height:15px;white-space:normal;text-align:center}.steady .amenu{left:calc(50% - 118px);width:236px}}}
-+@media (max-width:640px){.mutes{margin:-2px 14px 6px}.ilist .mutes{margin:2px 0}.split2.m-story:has(.steady),.split2.m-story .story:has(.steady){min-height:100%}.dhead .actions{position:relative}.dhead .amute-wrap{position:static}}
++@media (max-width:640px){.mutes{margin:-2px 14px 6px}.ilist .mutes{margin:2px 8px}.split2.m-story:has(.steady),.split2.m-story .story:has(.steady){min-height:100%}.dhead .actions{position:relative}.dhead .amute-wrap{position:static}}
 +@container upage (max-width: 760px){.astat:has(.as-qe,.as-qv){overflow-x:auto;scrollbar-width:none}.astat:has(.as-qe,.as-qv)>.as-i:first-child{order:-2}.astat .as-q,.astat .as-qe,.astat .as-qv{order:-1}.astat .as-qe{margin-left:-6px}.astat>.as-hb.mu{display:none}.astat>.as-hb.warn-ink{order:-2;margin-left:0;min-height:44px;outline-offset:-2px}}
 +.a-ep{grid-template-columns:max-content minmax(0,max-content) max-content}.a-ep span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 +@container upage (min-width: 760.02px) and (max-width: 1100px){.astat{overflow-x:auto;scrollbar-width:none}.astat>.as-i:first-child{order:-2}.astat>.as-hb.warn-ink{order:-1;margin-left:0}}
@@ -844,6 +863,10 @@ The fold was a copy of the wide sidebar cut away with `clip-path`, and the rail 
 ## The setup page has its commands in the sentence again (ARY-139)
 
 The owner asked for the look of a runbook on steps 1 and 2 instead of the boxes of ARY-133, and then for one flowing paragraph. It is the runbook's own `commandsHTML`: one press copies and a toast says so, the same toast for the next one. The `pre` that a copy without HTTPS selects is not hidden with the rest of the app on a public page, or nothing would be copied. A command is now a `span` with `role="button"` instead of a `button`, because a browser never breaks a button across lines: it wraps at its spaces like the words around it, hover colours all of its pieces, and Enter and Space press it. Its ground is repeated on every piece, and a runbook step with a command has more space between lines. The setup page shows the toast, above the checkbox and Continue. The box of step 1 lost its grey ground so the thin ground of a command shows. The recovery key keeps its box, Copy key and Download. IDs: FR-SETUP-03, FR-INC-08.
+
+## The incident list of a phone (ARY-144)
+
+On a phone every incident is the same card with a chevron: the title first, then the server, then the state and the age. A resolved one says when it opened on every screen, which is what the list is sorted by. No row looks chosen, the edges of Fleet health, the tabs and the cards are one line, and back from an incident its card is lit for a second. On a touch screen a finger tints the row, a resolved one is quiet, and a row of Uptime checks or Alert rules looks chosen only while its detail is on screen (`css/app.css`, hunks above). IDs: FR-INC-07, FR-INC-08, FR-UI-09.
 
 ## New files
 
