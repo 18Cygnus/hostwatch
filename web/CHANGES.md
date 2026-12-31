@@ -286,6 +286,7 @@ The disks of a server (FR-METRIC-08, FR-UI-01): a server with more than one disk
 +@media (hover:hover) and (pointer:fine){.dk-box:not([aria-checked=true]):hover::after{box-shadow:inset 0 0 0 1px var(--line-2)}.dk-more:hover{background:var(--hover)}}
 +@media (pointer:coarse){.dk{--dk-h:44px}@container detail (max-width:560px){.dk{--dk-lines:2}}}
 +@container detail (max-width:560px){.card .dk-hint{height:36px;margin-bottom:-6px}.dk-card{position:relative}.dk-card .dk-since{position:absolute;left:16px;right:16px;bottom:26px}}
++@media (pointer:coarse){@container detail (max-width:560px){.chart-card .chart-top{justify-content:flex-start;gap:8px 14px}.chart-card .legend{display:contents}.chart-card h3{flex:1 1 calc(100% - 104px)}.chart-card .chart-act{order:1}.chart-card .chart-act svg{display:none}.chart-card .legend>span{order:2}.chart-card .ch-reset{top:auto;bottom:calc(100% + 5px)}}}
 ```
 ```diff css/app.css
 -.chart-card>svg{margin:0;width:100%;height:140px}
@@ -486,15 +487,15 @@ The next hunk is ARY-90: a select list is 364 px high at most, not 240, so the s
 ```
 ```diff css/app.css
 -.toasts{position:fixed;right:18px;bottom:0;z-index:90;display:flex;flex-direction:column;gap:8px;width:332px;max-width:calc(100vw - 24px);pointer-events:none;transform:translate(var(--tx,0px),calc(-1 * var(--ty,40px)));transition:transform 220ms var(--ease-out)}
-+[data-plot]{position:relative;touch-action:pan-y}:is(.chart-card,.u-chart,.inc-chart){-webkit-touch-callout:none}@media (pointer:coarse){:is(.chart-card,.u-chart,.inc-chart){user-select:none;-webkit-user-select:none}}
-+.ch-over,.ch-grid{position:absolute;inset:0;pointer-events:none}.ch-over [hidden],.ch-reset[hidden]{display:none}
++[data-plot]{position:relative;touch-action:pan-y}[data-plot]>svg{pointer-events:none}:is(.chart-card,.u-chart,.inc-chart){-webkit-touch-callout:none}@media (pointer:coarse){:is(.chart-card,.u-chart,.inc-chart){user-select:none;-webkit-user-select:none}}
++.ch-said{top:0}.ch-over,.ch-grid{position:absolute;inset:0;pointer-events:none}.ch-over [hidden],.ch-reset[hidden]{display:none}
 +.ch-grid i{position:absolute;left:0;right:0;border-top:1px solid var(--line)}.ch-grid span{position:absolute;left:0;bottom:1px;padding:0 3px;border-radius:4px;background:var(--panel);font-size:10px;line-height:13px;font-style:normal;color:var(--faint)}
-+.zoomed .ch-plot>svg>line[x1="0"]{visibility:hidden}.zoomed .area svg>line:not([stroke-dasharray]){visibility:hidden}
++.zoomed .ch-plot>svg>line[x1="0"]{visibility:hidden}.zoomed .area svg>line:not([stroke-dasharray]){visibility:hidden}.inc-chart.zoomed .area>svg{overflow:hidden}
 +.ch-x{position:absolute;top:0;bottom:0;width:1px;margin-left:-.5px;background:var(--faint)}
 +.ch-dot{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;box-shadow:0 0 0 2px var(--panel)}
 +.ch-when{position:absolute;top:calc(100% + 5px);z-index:1;padding:0 6px;border-radius:5px;background:var(--text);color:var(--bg);font-size:11px;font-weight:500;line-height:18px;white-space:nowrap}
-+.ch-reset{position:absolute;top:0;right:0;z-index:2}.xaxis>.ch-under{visibility:hidden}
-+.ch-read{display:none;font-size:11.5px;font-weight:500;color:var(--text);white-space:nowrap}@media (pointer:coarse){.legend .ch-read{display:inline-block}}.scrubbing .ch-read{display:inline-block}
++.ch-reset{position:absolute;top:0;right:0;z-index:2}.u-chart .ch-reset{top:auto;bottom:calc(100% + 6px)}.xaxis>.ch-under{visibility:hidden}
++.ch-read{display:none;font-size:11.5px;font-weight:500;color:var(--text);white-space:nowrap}@media (pointer:coarse){.legend .ch-read{display:inline-block}}:is(.scrubbing,.u-chart) .ch-read{display:inline-block}
 +.inc-chart .plot{position:relative}.inc-chart .plot>.ch-read{position:absolute;left:42px;top:0;line-height:14px}.inc-chart.scrubbing .mark>span{visibility:hidden}
 +.toasts{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:0;z-index:90;display:flex;flex-direction:column;gap:8px;width:332px;max-width:calc(100vw - 24px);pointer-events:none;transform:translate(var(--tx,0px),calc(-1 * var(--ty,40px)));transition:transform 220ms var(--ease-out)}
 ```
@@ -884,4 +885,4 @@ The page reads the hub (`js/29-uptime-hub.js`); the demo keeps the prototype's s
 
 ## Big charts for a finger (ARY-145)
 
-The server, incident and check charts share `js/40-chart-touch.js`. On a touch screen a hold, or a sideways drag, puts a crosshair on the nearest point; it stays after the finger lifts and a tap outside takes it away. A pinch zooms time, a sideways drag pans a zoomed chart, two taps or **Reset** show the whole range. The values are read in the legend above the chart and the time on the axis, never under the finger. A vertical swipe scrolls the page (`touch-action: pan-y`). A mouse keeps the tooltip of the server chart; the arrow keys move the crosshair on a focused chart. Zoom stops at 8 points, because the hub serves a fixed number of points for each range. The Disk card of a server with several disks is as tall as the other three in the two-column layout. IDs: FR-UI-09, FR-UI-01.
+The server, incident and check charts share `js/40-chart-touch.js`. On a touch screen a hold, or a sideways drag, puts a crosshair on the nearest point; it stays after the finger lifts and a tap outside takes it away. A pinch zooms time, a sideways drag pans a zoomed chart, two taps or **Reset** show the whole range. The values are read in the legend above the chart and the time on the axis, never under the finger. On a narrow touch screen Create alert sits beside the title, so the values keep a row of their own. A vertical swipe scrolls the page (`touch-action: pan-y`). A mouse keeps the tooltip of the server chart; the arrow keys move the crosshair on a focused chart. Both ends give and spring back, the value axis eases to its new range, and a chart that was left opens whole. Zoom stops at 8 points, because the hub serves a fixed number of points for each range. The Disk card of a server with several disks is as tall as the other three in the two-column layout. IDs: FR-UI-09, FR-UI-01.

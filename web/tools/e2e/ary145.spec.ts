@@ -38,6 +38,7 @@ for (const [width, height] of SCREENS) {
     const heights = await page.locator('.cards .card').evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().height)));
     expect(heights).toHaveLength(4);
     expect(new Set(heights).size, `${heights}`).toBe(1);
+    expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight), 'the page itself does not scroll').toBe(0);
     const clipped = await page.locator('.dk-hint > span').evaluateAll((all) => all.filter((e) => e.getBoundingClientRect().bottom > e.parentElement!.getBoundingClientRect().bottom + 0.5).map((e) => e.textContent));
     expect(clipped).toEqual([]);
   });
@@ -48,6 +49,7 @@ for (const [width, height] of SCREENS) {
     const touch = await finger(page, browserName === 'chromium');
     const places = () => page.locator('.chart-top, .chart-top [data-read], .chart-top .chart-act').evaluateAll((all) => all.map((e) => JSON.stringify(e.getBoundingClientRect())));
     const resting = await places();
+    if (width < 1024) expect(await page.locator('.chart-top').evaluate((e) => e.querySelector('.chart-act')!.getBoundingClientRect().bottom - e.querySelector('[data-read]')!.getBoundingClientRect().top)).toBeLessThan(1);
     const y = box.y + box.height / 2;
     await touch('Start', [[box.x + box.width * 0.3, y]]);
     await page.waitForTimeout(300);
@@ -93,4 +95,29 @@ test('ARY145 a vertical swipe over the chart scrolls the page, and a hold then a
   expect(await swipe(300)).toBe(0);
   await expect(page.locator('.ch-x')).toBeVisible();
   expect(await swipe(0)).toBeGreaterThan(50);
+});
+
+test('ARY145 a zoomed incident chart stays inside its frame', async ({ page, origin, browserName }) => {
+  await open(page, origin, 'incidents.new', 414, 896);
+  const box = await chart(page);
+  const touch = await finger(page, browserName === 'chromium');
+  const y = box.y + box.height / 2, at = (spread: number): [number, number][] => [[box.x + box.width * (0.5 - spread), y], [box.x + box.width * (0.5 + spread), y]];
+  await touch('Start', at(0.1));
+  for (const spread of [0.2, 0.3, 0.4]) await touch('Move', at(spread));
+  await touch('End');
+  await expect(page.locator('.ch-reset')).toBeVisible();
+  await expect(page.locator('.inc-chart .area > svg')).toHaveCSS('overflow', 'hidden');
+});
+
+test.describe('with a mouse', () => {
+  test.use({ hasTouch: false });
+  test('ARY145 the last response time stays beside the name, and a click draws no focus ring', async ({ page, origin }) => {
+    await open(page, origin, 'uptime.slow');
+    await page.locator('.urow').first().click();
+    await expect(page.locator('.u-chart [data-read]')).toBeVisible();
+    await expect(page.locator('.u-chart [data-read]')).toHaveText(/ms|s$/);
+    await page.locator('[data-plot]').click();
+    await expect(page.locator('[data-plot] > svg')).not.toBeFocused();
+    await expect(page.locator('.ch-x')).toBeHidden();
+  });
 });

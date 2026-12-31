@@ -1,7 +1,7 @@
 const PLOTS = new Map(), VIEWS = new Map();
-const HOLD_MS = 200, SLOP = 8, DOUBLE_MS = 300, MIN_STEPS = 7, GLIDE_TAU = 325, BOUNCE_TAU = 90, MAX_FLING = 4, IOS_EDGE = 20;
+const HOLD_MS = 200, SLOP = 8, DOUBLE_MS = 300, MIN_STEPS = 7, GLIDE_TAU = 325, BOUNCE_TAU = 90, SCALE_TAU = 60, MAX_FLING = 4, IOS_EDGE = 20;
 const AXIS_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 720, 1440, 2880].map(m => m * 60e3);
-let touch = null, glide = 0, tapped = null, pointerKind = 'mouse';
+let touch = null, glide = 0, rescale = 0, tapped = null, pointerKind = 'mouse';
 
 function plotModel(key, model){
   if (!(model.times?.length > 1) || !model.times.every(fin)) return null;
@@ -23,18 +23,18 @@ const narrowest = m => Math.min(widest(m), MIN_STEPS * (m.times[1] - m.times[0])
 function setWindow(key, t0, t1){
   const m = PLOTS.get(key), v = viewOf(key), [from, to] = endsOf(m);
   if (t1 - t0 >= widest(m) - 1){ v.span = null; return; }
-  v.span = [t0, t1]; v.live = t1 >= to - 1;
+  v.span = [t0, t1]; v.live = Math.abs(t1 - to) <= 1;
 }
 function inBounds(m, t0, t1){
   const size = Math.min(widest(m), Math.max(narrowest(m), t1 - t0)), [from, to] = endsOf(m);
   const start = Math.min(to - size, Math.max(from, (t0 + t1) / 2 - size / 2));
   return [start, start + size];
 }
-const rubber = (over, room) => Math.sign(over) * (1 - 1 / (Math.abs(over) * .55 / room + 1)) * room;
-function resisted(m, t0, t1){
-  const [from, to] = endsOf(m), size = Math.min(widest(m), Math.max(narrowest(m), t1 - t0)), shown = size + rubber(t1 - t0 - size, size / 2);
-  const mid = (t0 + t1) / 2, held = Math.min(to - size / 2, Math.max(from + size / 2, mid)), at = held + rubber(mid - held, size);
-  return [at - shown / 2, at + shown / 2];
+const rubber = (over, room) => over * .55 * room / (Math.abs(over) * .55 + room), unrubber = (shown, room) => shown * room / (room - Math.min(Math.abs(shown), .9 * room)) / .55;
+function stretched(m, t0, t1, give){
+  const [from, to] = endsOf(m), size = Math.min(widest(m), Math.max(narrowest(m), t1 - t0)), wide = size + give(t1 - t0 - size, size / 2);
+  const mid = (t0 + t1) / 2, held = Math.min(to - size / 2, Math.max(from + size / 2, mid)), at = held + give(mid - held, size);
+  return [at - wide / 2, at + wide / 2];
 }
 const indexAt = (m, t) => Math.min(m.times.length - 1, Math.max(0, Math.round((t - m.times[0]) / (m.times[1] - m.times[0]))));
 const wallIn = t => wallTime(t, hubZone());
@@ -44,7 +44,7 @@ const momentText = (m, t) => widest(m) > 1.5 * DAY ? `${dayName(t)} ${hmAt(t)}` 
 function axisTicks(t0, t1){
   const step = AXIS_STEPS.find(s => (t1 - t0) / s <= 4) ?? DAY, shift = wallIn(t0) - t0, ticks = [];
   for (let wall = Math.ceil((t0 + shift) / step) * step; wall - shift <= t1; wall += step){
-    const t = wall - shift, x = (t - t0) / (t1 - t0);
+    const near = wall - shift, t = wall - (wallIn(near) - near), x = (t - t0) / (t1 - t0);
     if (x >= .06 && x <= .94) ticks.push([x, clockOf(wall) === 0 || step >= DAY ? dayName(t) : hmAt(t)]);
   }
   return ticks;
@@ -58,9 +58,15 @@ function clearOfPill(axis, pill){
   }
 }
 
-function scaleOf(m, a, b){
-  const seen = m.series.flatMap(s => s.values.slice(Math.floor(a), Math.ceil(b) + 1)).filter(fin);
-  return seen.length ? chartScale(seen, m.levels ?? [], m.percent) : m;
+function scaleOf(key, m, a, b){
+  const v = viewOf(key), seen = m.series.flatMap(s => s.values.slice(Math.max(0, Math.floor(a)), Math.ceil(b) + 1)).filter(fin);
+  const was = v.scale ?? m, goal = seen.length ? chartScale(seen, m.levels ?? [], m.percent) : was.goal ?? was, now = performance.now();
+  const part = reduced() ? 1 : 1 - Math.exp(-Math.min(64, now - (v.scaledAt ?? now - 16)) / SCALE_TAU), lo = was.lo + (goal.lo - was.lo) * part, hi = was.hi + (goal.hi - was.hi) * part;
+  v.scaledAt = now;
+  cancelAnimationFrame(rescale);
+  if (Math.abs(lo - goal.lo) + Math.abs(hi - goal.hi) < (goal.hi - goal.lo) / 300) return v.scale = goal;
+  rescale = requestAnimationFrame(() => paintKey(key));
+  return v.scale = {lo, hi, goal};
 }
 function precise(el, m){
   if (el.hwPrecise) return;
@@ -93,7 +99,8 @@ function paintPlot(el){
   overlayOf(el, m);
   const v = viewOf(key), card = el.closest('.chart-card, .chart'), svg = el.querySelector(':scope > svg'), axis = card.querySelector('.xaxis'), yaxis = card.querySelector('.yaxis');
   const [t0, t1] = windowOf(key), step = m.times[1] - m.times[0], a = (t0 - m.times[0]) / step, b = (t1 - m.times[0]) / step;
-  const zoomed = !!v.span, scale = zoomed ? scaleOf(m, a, b) : m;
+  const zoomed = !!v.span, scale = zoomed ? scaleOf(key, m, a, b) : m;
+  if (!zoomed) v.scale = v.scaledAt = null;
   const yOf = value => m.h * (m.hi - value) / (m.hi - m.lo), top = yOf(scale.hi), tall = yOf(scale.lo) - top;
   const down = value => (yOf(value) - top) / tall;
   const i = v.at == null ? -1 : indexAt(m, v.at), crossed = i >= 0 && i >= a - .001 && i <= b + .001;
@@ -107,7 +114,7 @@ function paintPlot(el){
       const grid = el.querySelector('.ch-grid'), marks = el.querySelectorAll('.mark');
       if (zoomed){
         keepOriginal(axis); keepOriginal(yaxis);
-        const ticks = chartTicks(scale, m.levels ?? []).filter(value => value >= scale.lo && value <= scale.hi);
+        const ticks = chartTicks(scale.goal ?? scale, m.levels ?? []).filter(value => value >= scale.lo && value <= scale.hi);
         setHTML(grid, yaxis ? ticks.filter(value => !m.levels?.includes(value)).map(value => html`<i style="top:${percentOf(down(value))}"></i>`) : ticks.map(value => html`<i style="top:${percentOf(down(value))}">${value > scale.lo ? html`<span class="mono">${m.tick(value)}</span>` : ''}</i>`));
         if (yaxis) setHTML(yaxis, ticks.map(value => html`<span class="${m.levels?.includes(value) ? 'level' : ''}" style="top:${percentOf(down(value))}">${m.tick(value)}</span>`));
         axis.classList.add('at');
@@ -151,10 +158,11 @@ const plotsIn = root => root.querySelectorAll('[data-plot]');
 const plotOf = key => document.querySelector(`[data-plot="${CSS.escape(key)}"]`);
 const paintKey = key => { const el = plotOf(key); if (el) paintPlot(el); };
 function syncPlots(root){
-  if (touch && !plotOf(touch.key)) endTouch();
+  for (const key of PLOTS.keys()) if (!plotOf(key)){ PLOTS.delete(key); VIEWS.delete(key); }
+  if (touch && !PLOTS.has(touch.key)) endTouch();
   plotsIn(root).forEach(el => {
     const key = el.dataset.plot, m = PLOTS.get(key), v = viewOf(key); if (!m) return;
-    if (v.span){
+    if (v.span && !touch && !glide){
       const [t0, t1] = windowOf(key);
       setWindow(key, ...inBounds(m, t0, t1));
     }
@@ -167,11 +175,15 @@ const clearCrosshairs = () => VIEWS.forEach((v, key) => { if (v.at != null){ v.a
 const stopGliding = () => { cancelAnimationFrame(glide); glide = 0; };
 function settle(key, speed = 0){
   stopGliding();
-  const m = PLOTS.get(key);
-  if (reduced()){ setWindow(key, ...inBounds(m, ...windowOf(key))); return paintKey(key); }
+  if (reduced()){
+    const m = PLOTS.get(key);
+    setWindow(key, ...inBounds(m, ...windowOf(key)));
+    return paintKey(key);
+  }
   let last = performance.now(), v = speed;
   const step = now => {
-    const dt = Math.min(64, Math.max(1, now - last)); last = now;
+    if (!PLOTS.has(key)) return stopGliding();
+    const m = PLOTS.get(key), dt = Math.min(64, Math.max(1, now - last)); last = now;
     let [t0, t1] = windowOf(key);
     const [b0, b1] = inBounds(m, t0, t1), pull = 1 - Math.exp(-dt / BOUNCE_TAU), size = t1 - t0, over = Math.abs(t0 - b0) + Math.abs(t1 - b1);
     if (over > size / 500){
@@ -194,16 +206,19 @@ function scrubTo(clientX){
   viewOf(touch.key).at = t0 + Math.min(1, Math.max(0, xIn(el, clientX))) * (t1 - t0);
   paintPlot(el);
 }
-function startPan(point){ Object.assign(touch, {mode: 'pan', from: point.x, span: windowOf(touch.key), trail: [[performance.now(), point.x]]}); }
+const slackWindow = key => stretched(PLOTS.get(key), ...windowOf(key), unrubber);
+function startPan(point){ Object.assign(touch, {mode: 'pan', from: point.x, span: slackWindow(touch.key), trail: [[performance.now(), windowOf(touch.key)[0]]]}); }
 function startPinch(){
-  const el = plotOf(touch.key), [p, q] = [...touch.points.values()], [t0, t1] = windowOf(touch.key);
+  const el = plotOf(touch.key), [p, q] = [...touch.points.values()], [t0, t1] = slackWindow(touch.key);
   clearTimeout(touch.timer);
   Object.assign(touch, {mode: 'pinch', apart: Math.hypot(p.x - q.x, p.y - q.y) || 1, size: t1 - t0, anchor: t0 + xIn(el, (p.x + q.x) / 2) * (t1 - t0)});
 }
-function endTouch(){
-  clearTimeout(touch?.timer);
+function endTouch(speed = 0){
+  const {key, timer} = touch;
+  clearTimeout(timer);
   touch = null;
   release();
+  if (VIEWS.get(key)?.span) settle(key, speed);
 }
 const plotBusy = () => !!touch;
 
@@ -241,11 +256,11 @@ document.addEventListener('pointermove', e => {
   if (touch.mode === 'scrub') return scrubTo(e.clientX);
   if (touch.mode === 'pan'){
     const size = touch.span[1] - touch.span[0], shift = -(e.clientX - touch.from) / (el.getBoundingClientRect().width || 1) * size;
-    setWindow(key, ...resisted(m, touch.span[0] + shift, touch.span[1] + shift));
-    touch.trail.push([performance.now(), e.clientX]);
+    setWindow(key, ...stretched(m, touch.span[0] + shift, touch.span[1] + shift, rubber));
+    touch.trail.push([performance.now(), windowOf(key)[0]]);
   } else if (touch.points.size === 2){
     const [p, q] = [...touch.points.values()], size = touch.size * touch.apart / (Math.hypot(p.x - q.x, p.y - q.y) || 1), t0 = touch.anchor - xIn(el, (p.x + q.x) / 2) * size;
-    setWindow(key, ...resisted(m, t0, t0 + size));
+    setWindow(key, ...stretched(m, t0, t0 + size, rubber));
   }
   paintPlot(el);
 });
@@ -254,30 +269,29 @@ function lifted(e){
   const key = touch.key, mode = touch.mode, el = plotOf(key);
   if (touch.points.size){
     hold(60000);
-    if (mode !== 'pinch') return;
-    setWindow(key, ...inBounds(PLOTS.get(key), ...windowOf(key))); paintKey(key);
-    return startPan([...touch.points.values()][0]);
+    if (mode === 'pinch') startPan([...touch.points.values()][0]);
+    return;
   }
-  clearTimeout(touch.timer);
+  let speed = 0;
   if (mode === 'wait' && e.type === 'pointerup' && el){
     const now = performance.now(), v = viewOf(key);
     if (tapped && tapped.key === key && now - tapped.at < DOUBLE_MS && Math.abs(tapped.x - e.clientX) < 30){ v.span = null; v.at = null; tapped = null; paintPlot(el); }
     else { tapped = {key, at: now, x: e.clientX}; scrubTo(e.clientX); }
   }
   if (mode === 'pan' && el){
-    const now = performance.now(), recent = touch.trail.filter(([t]) => now - t < 100), [first] = recent, last = recent.at(-1), [t0, t1] = windowOf(key);
-    const flung = recent.length > 1 && now - last[0] < 60 ? Math.max(-MAX_FLING, Math.min(MAX_FLING, (first[1] - last[1]) / Math.max(16, last[0] - first[0]))) : 0;
-    settle(key, flung / (el.getBoundingClientRect().width || 1) * (t1 - t0));
-  } else if (mode === 'pinch' && el) settle(key);
-  endTouch();
+    const now = performance.now(), recent = touch.trail.filter(([t]) => now - t < 100), [first] = recent, last = recent.at(-1), [t0, t1] = windowOf(key), most = MAX_FLING * (t1 - t0) / (el.getBoundingClientRect().width || 1);
+    if (recent.length > 1 && now - last[0] < 60) speed = Math.max(-most, Math.min(most, (last[1] - first[1]) / Math.max(16, last[0] - first[0])));
+  }
+  endTouch(speed);
 }
 document.addEventListener('pointerup', lifted);
 document.addEventListener('pointercancel', lifted);
 
 let outside = null;
-document.addEventListener('pointerdown', e => { outside = e.target.closest?.('[data-plot]') ? null : {x: e.clientX, y: e.clientY}; }, true);
+document.addEventListener('pointerdown', e => { outside = touch || e.target.closest?.('[data-plot]') ? null : {x: e.clientX, y: e.clientY}; }, true);
 document.addEventListener('pointerup', e => { if (outside && Math.hypot(e.clientX - outside.x, e.clientY - outside.y) < 10) clearCrosshairs(); outside = null; }, true);
 document.addEventListener('pointercancel', () => { outside = null; }, true);
+addEventListener('resize', () => plotsIn(document).forEach(paintPlot));
 
 document.addEventListener('click', e => {
   const el = e.target.closest?.('[data-plot]'); if (!el) return;

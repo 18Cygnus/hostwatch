@@ -177,6 +177,68 @@ test('ARY145 FR_UI_09 a sideways drag pans a zoomed chart, stops at the end, and
   assert.equal(a.crossing(), null);
 });
 
+test('ARY145 FR_UI_09 both ends give under the finger, and a touch during the spring back never leaves the chart outside its data', async (t) => {
+  const a = await hostChart(t);
+  await pinch(a);
+  const [, top, width, height] = a.viewBox();
+  const pull = async (from, to) => { a.down(from); a.move((from + to) / 2); a.move(to); a.up(to); await a.wait(900); };
+  for (let i = 0; i < 4; i++) await pull(0.9, -0.9);
+  assert.ok(Math.abs(a.viewBox()[0] + width - 800) < 1, `the last point is the limit: ${a.viewBox()}`);
+  a.down(0.9);
+  a.move(0.5);
+  a.move(0.1);
+  assert.ok(a.viewBox()[0] + width > 810, `now gives too: ${a.viewBox()}`);
+  a.up(0.1);
+  await a.wait(900);
+  for (let i = 0; i < 6; i++) await pull(0.1, 1.9);
+  const resting = a.viewBox();
+  assert.ok(Math.abs(resting[0]) < 1, `${resting}`);
+  a.down(0.1);
+  a.move(0.5);
+  a.move(0.9);
+  await a.wait(200);
+  a.move(0.91);
+  assert.ok(a.viewBox()[0] < -10, `${a.viewBox()}`);
+  assert.deepEqual(a.viewBox().filter((_, i) => i % 2), resting.filter((_, i) => i % 2), 'the value axis fits the points that are left');
+  a.up(0.91);
+  await a.wait(20);
+  a.tap(0.5);
+  await a.wait(900);
+  assert.ok(Math.abs(a.viewBox()[0]) < 1, `a tap stopped the spring: ${a.viewBox()}`);
+  assert.ok(top > 0 && height < 140);
+});
+
+test('ARY145 FR_UI_09 fingers that lift one after the other from a pinch past the limit leave the chart where it was', async (t) => {
+  const a = await hostChart(t);
+  a.down(0.48);
+  a.down(0.52, { pointerId: 2 });
+  a.move(0);
+  a.move(1, { pointerId: 2 });
+  const held = a.viewBox();
+  assert.ok(held[2] < (800 * 7) / 95 - 5, `${held}`);
+  a.up(1, { pointerId: 2 });
+  const same = () => [0, 2].every((i) => Math.abs(a.viewBox()[i] - held[i]) < 1);
+  assert.ok(same(), `${a.viewBox()} after ${held}`);
+  a.move(0.001);
+  assert.ok(same(), `${a.viewBox()} after ${held}`);
+  a.up(0.001);
+  await a.wait(900);
+  assert.ok(Math.abs(a.viewBox()[2] - (800 * 7) / 95) < 1, `${a.viewBox()}`);
+});
+
+test('ARY145 FR_UI_09 a chart that was left opens whole and without a line', async (t) => {
+  const a = await hostChart(t);
+  await pinch(a);
+  a.tap(0.3);
+  await a.wait(80);
+  await a.app.go('#/overview');
+  await until(() => a.$('tr.row'), 'the overview');
+  await a.app.go('#/overview/hst_web-1');
+  await until(() => a.$('[data-plot] .ch-over'), 'the chart');
+  assert.deepEqual(a.viewBox(), [0, 0, 800, 140]);
+  assert.equal(a.crossing(), null);
+});
+
 test('ARY145 FR_UI_09 with reduced motion a zoomed chart neither glides nor springs', async (t) => {
   const a = await hostChart(t);
   await pinch(a);

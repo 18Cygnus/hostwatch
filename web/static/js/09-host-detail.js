@@ -111,7 +111,7 @@ function fitDisks(view){
   view.querySelectorAll('.detail:has(.dk), .dk-box[aria-checked=true] > :is(b, .mono)').forEach(e => diskRoom.observe(e));
 }
 const axisRoom = new ResizeObserver(all => all.forEach(({target}) => {
-  const now = target.querySelector('.now'), last = now.previousElementSibling; if (!last) return;
+  const now = target.querySelector('.now'), last = now?.previousElementSibling; if (!last) return;
   last.style.visibility = '';
   if (now.getBoundingClientRect().left - last.getBoundingClientRect().right < 16) last.style.visibility = 'hidden';
 }));
