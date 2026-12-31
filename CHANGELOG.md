@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Charts work with a finger. On a phone or a tablet, hold and drag to read any point of a server, incident or check chart, pinch to zoom in time, drag sideways to move along, and tap twice to see the whole range again. The values show above the chart, and swiping up or down still scrolls the page. The arrow keys move along the same charts.
+- On a server with several disks, the Disk and Network cards are no taller than the CPU and Memory cards on a phone.
+
 ## 0.1.0
 
 hostwatch is self-hosted monitoring for individuals and homelabs, from a few hosts to a few dozen. One **hub** stores the data and serves the web UI, and a small **agent** on each server sends its numbers to it; agents only send data out and never run commands. You see CPU, memory, disk, network and load with their history, check websites, TCP ports and pings, and get alerts in ntfy, Telegram, Discord, Slack or your own webhook, with mute, planned maintenance and quiet hours.

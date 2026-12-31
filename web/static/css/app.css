@@ -552,9 +552,9 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0}
 .dk-box.btn:active,.dk-more.btn:active{transform:none}@media (pointer:coarse){.dk-box:active{background:var(--raise)}}.dk-box:focus-visible,.dk-more:focus-visible{outline-offset:-2px}
 @media (hover:hover) and (pointer:fine){.dk-box:not([aria-checked=true]):hover::after{box-shadow:inset 0 0 0 1px var(--line-2)}.dk-more:hover{background:var(--hover)}}
 @media (pointer:coarse){.dk{--dk-h:44px}@container detail (max-width:560px){.dk{--dk-lines:2}}}
-@container detail (max-width:560px){.card .dk-hint{height:54px}}
+@container detail (max-width:560px){.card .dk-hint{height:36px;margin-bottom:-6px}.dk-card{position:relative}.dk-card .dk-since{position:absolute;left:16px;right:16px;bottom:26px}}
 .chart-card{padding:18px 20px 14px;margin-bottom:12px}
-.chart-card>svg{margin:0;width:100%;height:140px}
+.ch-plot>svg{display:block;width:100%}.chart-card .ch-plot>svg{height:140px}
 .chart-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 h3{font-size:13.5px;font-weight:600;letter-spacing:-.015em}
 .legend{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;font-size:12px;color:var(--muted)}
@@ -1157,6 +1157,16 @@ table.plain{width:100%;border-collapse:collapse;margin-top:8px}
 @media (hover:hover) and (pointer:fine){.chart-act:hover{color:var(--text);background:var(--hover)}}
 
 /* ───────── Sonner-style Toasts (400ms ease transitions, interruptible) ───────── */
+[data-plot]{position:relative;touch-action:pan-y}:is(.chart-card,.u-chart,.inc-chart){-webkit-touch-callout:none}@media (pointer:coarse){:is(.chart-card,.u-chart,.inc-chart){user-select:none;-webkit-user-select:none}}
+.ch-over,.ch-grid{position:absolute;inset:0;pointer-events:none}.ch-over [hidden],.ch-reset[hidden]{display:none}
+.ch-grid i{position:absolute;left:0;right:0;border-top:1px solid var(--line)}.ch-grid span{position:absolute;left:0;bottom:1px;padding:0 3px;border-radius:4px;background:var(--panel);font-size:10px;line-height:13px;font-style:normal;color:var(--faint)}
+.zoomed .ch-plot>svg>line[x1="0"]{visibility:hidden}.zoomed .area svg>line:not([stroke-dasharray]){visibility:hidden}
+.ch-x{position:absolute;top:0;bottom:0;width:1px;margin-left:-.5px;background:var(--faint)}
+.ch-dot{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;box-shadow:0 0 0 2px var(--panel)}
+.ch-when{position:absolute;top:calc(100% + 5px);z-index:1;padding:0 6px;border-radius:5px;background:var(--text);color:var(--bg);font-size:11px;font-weight:500;line-height:18px;white-space:nowrap}
+.ch-reset{position:absolute;top:0;right:0;z-index:2}.xaxis>.ch-under{visibility:hidden}
+.ch-read{display:none;font-size:11.5px;font-weight:500;color:var(--text);white-space:nowrap}@media (pointer:coarse){.legend .ch-read{display:inline-block}}.scrubbing .ch-read{display:inline-block}
+.inc-chart .plot{position:relative}.inc-chart .plot>.ch-read{position:absolute;left:42px;top:0;line-height:14px}.inc-chart.scrubbing .mark>span{visibility:hidden}
 .toasts{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:0;z-index:90;display:flex;flex-direction:column;gap:8px;width:332px;max-width:calc(100vw - 24px);pointer-events:none;transform:translate(var(--tx,0px),calc(-1 * var(--ty,40px)));transition:transform 220ms var(--ease-out)}
 .toasts.snap{transition:none}
 .toast{position:relative;pointer-events:auto;display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:12px;background:var(--panel);color:var(--text);font-size:12.5px;line-height:1.4;box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);opacity:1;transform:translateY(0) scale(1);transition:transform 400ms ease,opacity 320ms ease}

@@ -363,9 +363,10 @@ export function history(hub) {
     const raised = name === 'disk_used_pct' && hub.incidents.find((i) => i.host?.id === id && i.metric_key === 'disk' && i.mount === (mounted ?? '/') && i.status !== 'resolved' && i.current_value != null);
     const usual = (i) => Math.max(0, Math.round((now + (wave(seed, i) - wave(seed, points - 1)) * (name === 'disk_used_pct' ? scale / 20 : scale)) * 10) / 10);
     const line = raised && curve(hub, raised);
+    const [from, to] = hub.gap ?? [1, 1];
     return Array.from({ length: points }, (_, i) => {
       const t = end - (points - i) * step;
-      if (t > until || t + step < born) return null;
+      if (t > until || t + step < born || i >= from * points && i < to * points) return null;
       return i === points - 1 ? now : line ? line(t) : usual(i);
     });
   };

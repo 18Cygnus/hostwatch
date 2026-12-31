@@ -144,7 +144,9 @@ function repaint(el, value){
   const next = document.createElement('template');
   setHTML(next, value);
   const made = next.content.firstElementChild;
-  if (made && !made.isEqualNode(el)) el.replaceWith(made);
+  if (!made || made.isEqualNode(el) || el.hwMade?.isEqualNode(made)) return;
+  made.hwMade = made.cloneNode(true);
+  el.replaceWith(made);
 }
 function paintIncidentNow(){
   if (DEMO || picksText()) return;
@@ -156,7 +158,11 @@ function paintIncidentNow(){
   const i = detail.incident, host = STORE.state.hosts.get(i.host?.id), result = STORE.state.results.get(i.check?.id);
   repaint(story.querySelector('.lede'), ledeHTML(i, host, result));
   const chart = story.querySelector('[data-inc-chart]');
-  if (chart) repaint(chart, incidentChartHTML(detail.chart, i, incidentReading(i, host, result)));
+  if (!chart || plotBusy()) return;
+  const focused = chart.contains(document.activeElement);
+  repaint(chart, incidentChartHTML(detail.chart, i, incidentReading(i, host, result)));
+  syncPlots(story);
+  if (focused) story.querySelector('[data-inc-chart] svg[tabindex]')?.focus({preventScroll: true});
 }
 const ledeHTML = (i, host, result) => html`<p class="lede">${incidentSentence(i, host, result, hubNow())}</p>`;
 
@@ -218,14 +224,18 @@ function incidentChartHTML(chart, incident, read){
   const close = marks.length === 2 && apart < .4 && Math.abs(marks[1].y - marks[0].y) < .2;
   const lower = close && marks[0].y > marks[1].y ? 0 : 1;
   const at = v => `${(v * 100).toFixed(2)}%`;
+  const unit = percent ? '%' : incident.metric_key === 'check_latency_ms' ? ' ms' : '';
+  const model = {times: chart.values.map((_, n) => from + n * step), w: CHART_W, h: CHART_H, ...scale, percent, levels: [threshold, clear].filter(fin), tick: v => percent ? `${v}%` : `${v}`,
+    series: [{name: chart.metric_label, path: 'inc', color: 'var(--text)', values: chart.values, said: v => fin(v) ? `${+v.toFixed(1)}${unit}` : 'no data'}]};
+  const plot = plotModel(`inc:${incident.id}`, model);
   const level = (v, ink, dash) => v == null ? '' : html`<line data-m-fade x1="0" x2="${CHART_W}" y1="${(yOf(v) * CHART_H).toFixed(1)}" y2="${(yOf(v) * CHART_H).toFixed(1)}" style="stroke:${ink}" stroke-dasharray="${dash}" vector-effect="non-scaling-stroke" opacity=".75"/>`;
   const days = last - from > 20 * 3600e3, tick = n => n === 1 && open && Date.parse(chart.to) >= hubNow() - step ? 'now' : days || !n ? whenText(from + (last - from) * n) : clockText(from + (last - from) * n, hubZone()).slice(0, 5);
   const ticks = (days ? [0, .5, 1] : [0, .25, .5, .75, 1]).map(tick);
   return html`<div class="chart inc-chart${below(incident) ? ' low' : ''}" data-inc-chart>${head}
-    <div class="plot">
+    <div class="plot">${plot ? readSlot(0, model, '') : ''}
       <div class="yaxis mono" aria-hidden="true">${chartTicks(scale, [threshold, clear]).map(v => html`<span class="${v === threshold || v === clear ? 'level' : ''}" style="top:${at(v === threshold ? yOf(v) : labelY(v))}">${percent ? `${v}%` : v}</span>`)}</div>
-      <div class="area">
-        <svg viewBox="0 0 ${CHART_W} ${CHART_H}" preserveAspectRatio="none" role="img" aria-label="${chart.metric_label}">
+      <div class="area" ${plot ? html`data-plot="${plot}"` : ''}>
+        <svg viewBox="0 0 ${CHART_W} ${CHART_H}" preserveAspectRatio="none" role="img" tabindex="0" data-focus-key="chart" aria-label="${chart.metric_label}">
           ${open ? html`<rect data-m-fade x="${(xOf(Date.parse(chart.breached_at)) * CHART_W).toFixed(0)}" y="0" width="${((1 - xOf(Date.parse(chart.breached_at))) * CHART_W).toFixed(0)}" height="${CHART_H}" style="fill:${zoneInk};opacity:.07"/>` : ''}
           ${chartTicks(scale, [threshold, clear]).filter(v => v !== threshold && v !== clear).map(v => html`<line x1="0" x2="${CHART_W}" y1="${(yOf(v) * CHART_H).toFixed(1)}" y2="${(yOf(v) * CHART_H).toFixed(1)}" style="stroke:var(--line)" vector-effect="non-scaling-stroke"/>`)}
           ${level(threshold, zoneInk, '4 4')}${level(clear !== threshold ? clear : null, 'var(--ok)', '2 4')}

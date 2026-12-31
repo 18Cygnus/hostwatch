@@ -133,7 +133,7 @@ function render(){
   if (!enterSplit) v.querySelectorAll('.hlist, .detail, .ulist, .udet, .a-page, .ilist, .story').forEach(pane => { if (panes.has(paneKey(pane))) pane.scrollTop = panes.get(paneKey(pane)); });
   if (holdStill) holdStill();
   if (![...v.querySelectorAll('h1')].some(h => h.offsetParent)) addHTML(v, 'afterbegin', html`<h1 class="sr">${sec}</h1>`);
-  fitDisks(v); fitAxis(v);
+  fitDisks(v); fitAxis(v); syncPlots(v);
   liveEls = null; renderedSig = dataSig();
   if (!skeleton && S.route === 'logs' && DEMO){ logsAfterRender(v); syncLiveWidth(); }
   if (!skeleton && S.route === 'alerts') syncQuietWidth();

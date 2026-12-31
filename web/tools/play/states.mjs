@@ -235,6 +235,7 @@ export const STATES = {
       Object.assign(h.latest, { load1: null, load5: null, load15: null, net_rx_bps: null, net_tx_bps: null, disks: [], disk_used_pct: null, disk_used_bytes: null, disk_total_bytes: null, disk_worst_mount: null, mem_used_pct: null, mem_available_bytes: null, mem_avail_pct: null });
     }) },
     skew: { label: 'Clock is off', hash: '#/overview/hst_web-1', shows: /clock is/, apply: onHost((hub, h) => Object.assign(h.presence, { clock_skewed: true, clock_skew_ms: 7 * MIN })) },
+    chartgap: { label: 'Chart with a gap, to touch', hash: '#/overview/hst_web-1', shows: /CPU and memory/, apply: onHost((hub) => { hub.gap = [0.55, 0.65]; }) },
     muted: { label: 'Muted', hash: '#/overview/hst_web-1', shows: /Unmute|Muted/, apply: onHost((hub, h) => {
       hub.silences = [{ id: 'sil_1', rule: null, host: { id: h.id, name: h.name }, incident_id: null, starts_at: at(-10 * MIN), ends_at: at(50 * MIN), reason: null, created_by: { id: 'usr_1', display_name: 'Ada Lovelace' }, created_at: at(-10 * MIN), ended_at: null, active: true }];
     }) },

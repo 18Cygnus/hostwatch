@@ -285,7 +285,11 @@ The disks of a server (FR-METRIC-08, FR-UI-01): a server with more than one disk
 +.dk-box.btn:active,.dk-more.btn:active{transform:none}@media (pointer:coarse){.dk-box:active{background:var(--raise)}}.dk-box:focus-visible,.dk-more:focus-visible{outline-offset:-2px}
 +@media (hover:hover) and (pointer:fine){.dk-box:not([aria-checked=true]):hover::after{box-shadow:inset 0 0 0 1px var(--line-2)}.dk-more:hover{background:var(--hover)}}
 +@media (pointer:coarse){.dk{--dk-h:44px}@container detail (max-width:560px){.dk{--dk-lines:2}}}
-+@container detail (max-width:560px){.card .dk-hint{height:54px}}
++@container detail (max-width:560px){.card .dk-hint{height:36px;margin-bottom:-6px}.dk-card{position:relative}.dk-card .dk-since{position:absolute;left:16px;right:16px;bottom:26px}}
+```
+```diff css/app.css
+-.chart-card>svg{margin:0;width:100%;height:140px}
++.ch-plot>svg{display:block;width:100%}.chart-card .ch-plot>svg{height:140px}
 ```
 ARY-91, S3: the tab says Acknowledged at every width and the short word is gone. The inbox is 340 px on every two-column width with the sidebar as it starts there; only with the sidebar opened by hand below 802 px does it give way, down to 300 px (999 in all three tabs then overflows by up to 11 px below 780 px), and the tabs have less padding, so 999 in each still fits down to a 360 px phone. IDs: FR-INC-08, FR-UI-08.
 
@@ -482,6 +486,16 @@ The next hunk is ARY-90: a select list is 364 px high at most, not 240, so the s
 ```
 ```diff css/app.css
 -.toasts{position:fixed;right:18px;bottom:0;z-index:90;display:flex;flex-direction:column;gap:8px;width:332px;max-width:calc(100vw - 24px);pointer-events:none;transform:translate(var(--tx,0px),calc(-1 * var(--ty,40px)));transition:transform 220ms var(--ease-out)}
++[data-plot]{position:relative;touch-action:pan-y}:is(.chart-card,.u-chart,.inc-chart){-webkit-touch-callout:none}@media (pointer:coarse){:is(.chart-card,.u-chart,.inc-chart){user-select:none;-webkit-user-select:none}}
++.ch-over,.ch-grid{position:absolute;inset:0;pointer-events:none}.ch-over [hidden],.ch-reset[hidden]{display:none}
++.ch-grid i{position:absolute;left:0;right:0;border-top:1px solid var(--line)}.ch-grid span{position:absolute;left:0;bottom:1px;padding:0 3px;border-radius:4px;background:var(--panel);font-size:10px;line-height:13px;font-style:normal;color:var(--faint)}
++.zoomed .ch-plot>svg>line[x1="0"]{visibility:hidden}.zoomed .area svg>line:not([stroke-dasharray]){visibility:hidden}
++.ch-x{position:absolute;top:0;bottom:0;width:1px;margin-left:-.5px;background:var(--faint)}
++.ch-dot{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;box-shadow:0 0 0 2px var(--panel)}
++.ch-when{position:absolute;top:calc(100% + 5px);z-index:1;padding:0 6px;border-radius:5px;background:var(--text);color:var(--bg);font-size:11px;font-weight:500;line-height:18px;white-space:nowrap}
++.ch-reset{position:absolute;top:0;right:0;z-index:2}.xaxis>.ch-under{visibility:hidden}
++.ch-read{display:none;font-size:11.5px;font-weight:500;color:var(--text);white-space:nowrap}@media (pointer:coarse){.legend .ch-read{display:inline-block}}.scrubbing .ch-read{display:inline-block}
++.inc-chart .plot{position:relative}.inc-chart .plot>.ch-read{position:absolute;left:42px;top:0;line-height:14px}.inc-chart.scrubbing .mark>span{visibility:hidden}
 +.toasts{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:0;z-index:90;display:flex;flex-direction:column;gap:8px;width:332px;max-width:calc(100vw - 24px);pointer-events:none;transform:translate(var(--tx,0px),calc(-1 * var(--ty,40px)));transition:transform 220ms var(--ease-out)}
 ```
 ```diff css/app.css
@@ -867,3 +881,7 @@ The union of the subsets Google served for the prototype's font URL. The local f
 ## Uptime checks on real data (U5)
 
 The page reads the hub (`js/29-uptime-hub.js`); the demo keeps the prototype's simulation. Differences from the prototype, all forced by what the hub knows: one probe, the hub, instead of Jakarta and Singapore; the bar is always the last 90 days, one tick a day, with a short grey tick for a day without data, and only the numbers follow 24h, 7d and 90d; the chart always shows 24 hours; the facts are uptime, median and slowest of 24 hours and the certificate, since the hub keeps no downtime minutes; a Slow tab; no Paused badge beside the name, the icon and the words say it. New and Edit gained the timeout, retries, slow limit and HTTP fields in a folded "More options", and Delete. The list no longer repeats `http://` before a target, and in a narrow list a name takes two lines and the Checked column leaves. Where the detail is a sheet it holds the range choice and the 90-day bar, and the four numbers of the strip stand two by two on a phone. On a phone the detail is a step in the browser history, so Back closes it. A minute without the live stream, the status bar says Updating every 5 s instead of Live, and what was read stays on screen. Every list scrolls to its open row only when that row changes, the page is not drawn again under marked text, and a read that began before an action is made again. IDs: FR-CHECK-08, FR-CHECK-09, FR-CHECK-10, FR-INC-08, FR-UI-01.
+
+## Big charts for a finger (ARY-145)
+
+The server, incident and check charts share `js/40-chart-touch.js`. On a touch screen a hold, or a sideways drag, puts a crosshair on the nearest point; it stays after the finger lifts and a tap outside takes it away. A pinch zooms time, a sideways drag pans a zoomed chart, two taps or **Reset** show the whole range. The values are read in the legend above the chart and the time on the axis, never under the finger. A vertical swipe scrolls the page (`touch-action: pan-y`). A mouse keeps the tooltip of the server chart; the arrow keys move the crosshair on a focused chart. Zoom stops at 8 points, because the hub serves a fixed number of points for each range. The Disk card of a server with several disks is as tall as the other three in the two-column layout. IDs: FR-UI-09, FR-UI-01.

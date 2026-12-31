@@ -61,17 +61,4 @@ document.addEventListener('pointerover', e => {
 document.addEventListener('focusin', e => { const t = tipTarget(e.target); if (t && e.target.matches(':focus-visible')) showTip(t); });
 document.addEventListener('focusout', () => hideTip());
 document.addEventListener('pointerdown', () => { clearTimeout(tipTimer); if (tipFor) hideTip(); }, true);
-document.addEventListener('click', e => { const point = e.target.closest?.('.tips i'); if (point) showTip(point); });
-let chartAt = '';
-document.addEventListener('keydown', e => {
-  const chart = e.target.closest?.('.chart-card svg[tabindex]'), step = {ArrowLeft: -1, ArrowRight: 1}[e.key];
-  if (!chart || !step) return;
-  const points = [...chart.parentElement.querySelectorAll('.tips i')];
-  if (!points.length) return;
-  e.preventDefault();
-  const at = points.includes(tipFor) ? points.indexOf(tipFor) : points.findIndex(x => x.dataset.tipSub === chartAt);
-  const point = points[at < 0 ? points.length - 1 : Math.max(0, Math.min(points.length - 1, at + step))];
-  chartAt = point.dataset.tipSub;
-  showTip(point);
-});
-
+document.addEventListener('click', e => { const point = e.target.closest?.('.tips i'); if (point && pointerKind === 'mouse') showTip(point); });
