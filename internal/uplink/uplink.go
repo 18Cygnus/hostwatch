@@ -861,13 +861,8 @@ func (u *Uplink) ring(hosts []string) (found map[string][]netip.Addr, lost map[s
 func (u *Uplink) unnamed(all []witness) bool {
 	u.mu.Lock()
 	began, mute := u.Timers.Elapsed(), u.mute
-	hosts := sample(all, atOnce, func(w witness) time.Duration {
-		if u.looked[w.Host].lost {
-			return 0
-		}
-		return -time.Duration(w.last)
-	})
 	u.mu.Unlock()
+	hosts := sample(all, atOnce, func(w witness) time.Duration { return -time.Duration(w.last) })
 	if mute {
 		return true
 	}
@@ -960,10 +955,9 @@ func (u *Uplink) listen() {
 	if u.mute && !heard {
 		u.muteAt = began
 	}
-	known, fresh := u.down || u.nameless, u.mute && !mute
+	known := u.down || u.nameless
 	u.mu.Unlock()
 	switch {
-	case fresh:
 	case heard || mute && !outside:
 		u.names(false)
 	case late && u.unnamed(all) && !known:
