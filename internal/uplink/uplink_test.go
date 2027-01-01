@@ -1280,11 +1280,33 @@ func TestFR_HUB_05_ARY152_EveryDomainHasItsTurnToSayThatTheNamesAreBack(t *testi
 	})
 }
 
+func TestFR_HUB_05_ARY152_AWitnessThatMovedWhileTheLineWasOutIsFound(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		start := time.Now().Unix()
+		r.only(Witness{Host: "push.test", Port: "443", Primary: true, Answered: start}, Witness{Host: "beat.test", Port: "443", Primary: true, Answered: start})
+		time.Sleep(time.Minute)
+		r.up()
+		if !r.fails("198.51.100.1", false) || r.outage().Cut == 0 {
+			t.Fatal("the line is out")
+		}
+		later()
+		r.wire.names["push.test"], r.wire.names["beat.test"] = "203.0.113.20", "203.0.113.10"
+		r.up(push, beat)
+		for range rarely/tickEvery + 2 {
+			r.tick(t.Context())
+			later()
+		}
+		if r.outage().Cut != 0 {
+			t.Errorf("both answer at a new address, known %v", r.known.Addresses)
+		}
+	})
+}
+
 func TestFR_HUB_05_ARY152_NamesWaitWhileTheLineIsOut(t *testing.T) {
 	for _, lasts := range []time.Duration{time.Minute, 2 * relearn} {
 		t.Run(lasts.String(), func(t *testing.T) {
 			inBubble(t, func(t *testing.T, r *rig) {
-				r.only(Witness{Host: "beat.test", Port: "443", Primary: true}, Witness{Host: "203.0.113.9", Port: "80"})
+				r.only(Witness{Host: "beat.test", Port: "443"}, Witness{Host: "203.0.113.9", Port: "80"})
 				r.up()
 				r.cut(r.Timers.Elapsed())
 				names := maps.Clone(r.wire.names)

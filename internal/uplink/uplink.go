@@ -595,15 +595,7 @@ func (u *Uplink) dial(ctx context.Context, address string) (net.Conn, error) {
 	if len(ips) == 0 {
 		return u.Dial(ctx, address)
 	}
-	first, cancel := context.WithTimeout(ctx, budget/2)
-	defer cancel()
-	conn, err := u.Dial(first, net.JoinHostPort(ips[0].String(), port))
-	if err != nil && ctx.Err() == nil {
-		if fresh, lost := u.Lookup(ctx, host); lost == nil && len(fresh) > 0 && !slices.ContainsFunc(fresh, func(a netip.Addr) bool { return slices.Contains(ips, a) }) {
-			return u.Dial(ctx, address)
-		}
-	}
-	return conn, err
+	return u.Dial(ctx, net.JoinHostPort(ips[0].String(), port))
 }
 
 func (u *Uplink) resolve(host string, wait time.Duration) ([]netip.Addr, error) {
@@ -976,6 +968,8 @@ func (u *Uplink) due(all []witness, now time.Duration) map[string]bool {
 			wait = min(rarely, l.asked-l.again)
 		case counts && w.Failed > max(w.Answered, l.heard):
 			wait = 0
+		case u.down && w.Primary:
+			wait = rarely
 		case u.down || u.mute:
 			continue
 		}
