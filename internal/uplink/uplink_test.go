@@ -1280,6 +1280,63 @@ func TestFR_HUB_05_ARY152_EveryDomainHasItsTurnToSayThatTheNamesAreBack(t *testi
 	})
 }
 
+func TestFR_NOTIF_04_ARY152_AChannelIsHeldAmongManyNames(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.street(40, 20)
+		clear(r.wire.names)
+		if !r.fails("m1.d1.test", true) || !r.noNames() {
+			t.Fatal("no name can be looked up")
+		}
+		later()
+		r.wire.witnesses[0].Failed = time.Now().Unix()
+		for range 2 {
+			r.listen()
+			later()
+		}
+		if held, _ := r.Reach("https://beat.test/x"); !held {
+			t.Error("the message uses up its retries while the DNS is out")
+		}
+	})
+}
+
+func TestFR_NOTIF_04_ARY152_AnythingThatAnswersAgainIsAReasonToAskForTheNames(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.names["beat.mine.test"], r.wire.names["ntfy.mine.test"] = "203.0.113.1", "203.0.113.2"
+		start, names := time.Now().Unix(), maps.Clone(r.wire.names)
+		r.only(Witness{Host: "beat.mine.test", Port: "443", Primary: true, Answered: start}, Witness{Host: "ntfy.mine.test", Port: "443", Primary: true, Answered: start})
+		time.Sleep(time.Minute)
+		clear(r.wire.names)
+		r.wire.witnesses[0].Failed, r.wire.witnesses[1].Failed = time.Now().Unix(), time.Now().Unix()
+		for range 120 {
+			r.tick(t.Context())
+			later()
+		}
+		maps.Copy(r.wire.names, names)
+		r.wire.witnesses[0].Answered = time.Now().Unix()
+		r.Uplink.tick()
+		r.listen()
+		if held, _ := r.Reach("https://ntfy.mine.test/x"); held {
+			t.Error("the heartbeat answers again and the message still waits")
+		}
+	})
+}
+
+func TestFR_CHECK_12_ARY152_AnAnswerToAnOlderQuestionSaysNothingAboutTheNames(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.street(4, 4)
+		all, _ := r.witnesses()
+		r.wire.slow = 4 * time.Second
+		go r.unnamed(all, r.Timers.Elapsed(), false)
+		time.Sleep(time.Second)
+		r.wire.mu.Lock()
+		clear(r.wire.names)
+		r.wire.mu.Unlock()
+		if gone, _ := r.unnamed(all, r.Timers.Elapsed(), false); !gone {
+			t.Error("the names went while an older question was on its way")
+		}
+	})
+}
+
 func TestFR_HUB_05_ARY152_AWitnessThatMovedWhileTheLineWasOutIsFound(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
 		start := time.Now().Unix()

@@ -92,6 +92,7 @@ type witness struct {
 type question struct {
 	target []netip.Addr
 	after  time.Duration
+	names  time.Duration
 	old    bool
 	noWait bool
 }
@@ -335,6 +336,7 @@ func (u *Uplink) watch() {
 }
 
 func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) (excused, doubtful bool) {
+	failed := u.Timers.Elapsed()
 	for waited := false; ; waited = true {
 		u.mu.Lock()
 		over, blind := !u.down && began < u.backAt || lookup && began < u.namedAt, lookup && (u.down || u.mute)
@@ -370,12 +372,12 @@ func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) (excus
 	}
 	after, mute := began, false
 	if lookup {
-		mute, _ = u.unnamed(all, began, false)
+		mute, _ = u.unnamed(all, failed, false)
 	}
 	if mute {
 		after = u.Timers.Elapsed()
 	}
-	found := u.judge(question{target: ips, after: after, old: old || len(ips) == 0})
+	found := u.judge(question{target: ips, after: after, names: failed, old: old || len(ips) == 0})
 	switch found {
 	case silent:
 		u.cut(began)
@@ -501,7 +503,7 @@ func (u *Uplink) judge(q question) finding {
 	case fresh == 0 && q.old:
 		return cannotTell
 	}
-	switch gone, known := u.unnamed(all, q.after, q.noWait); {
+	switch gone, known := u.unnamed(all, q.names, q.noWait); {
 	case !known:
 		return tooEarly
 	case !gone:
@@ -620,11 +622,11 @@ func (u *Uplink) follow() {
 		return
 	}
 	u.mu.Lock()
-	now, back, pause := u.Timers.Elapsed(), u.clockAt(u.backAt), redial
+	now, online, pause := u.Timers.Elapsed(), u.clockAt(u.backAt), redial
 	if u.backAt > 0 && now-u.backAt < settling {
 		pause = tickEvery / 2
 	}
-	woken, call, doubt := false, []string{}, []string{}
+	woken, back, call, doubt := false, false, []string{}, []string{}
 	dead, proof := map[string]int64{}, lastProof(all)
 	for _, w := range all {
 		if w.Port == "" || len(w.ips) == 0 {
@@ -638,13 +640,14 @@ func (u *Uplink) follow() {
 			fail = max(fail, u.clockAt(seen))
 		}
 		since, open := u.since[w.address]
-		if !open && fail >= back {
+		if !open && fail >= online {
 			since, open = now-time.Duration(u.clockAt(now)-fail)*time.Second, true
 			u.since[w.address] = since
 		}
 		due := w.Primary && w.proof && !(silent && now-seen < pause) && !(answered && now-at < pause)
 		switch {
 		case w.last >= fail:
+			back = back || (open || twice) && !u.looked[w.Host].lost
 			delete(u.doubted, w.address)
 			delete(u.since, w.address)
 			due = due && u.looked[w.Host].lost
@@ -668,6 +671,9 @@ func (u *Uplink) follow() {
 	for _, address := range doubt[:min(few, len(doubt))] {
 		u.doubted[address], call = now, append(call, address)
 		delete(u.since, address)
+	}
+	if back {
+		u.askAgain()
 	}
 	changed := !maps.Equal(u.known.Dead, dead)
 	u.known.Dead = dead
@@ -917,7 +923,9 @@ func (u *Uplink) unnamed(all []witness, since time.Duration, noWait bool) (gone,
 	if noWait && !a.over() {
 		return false, false
 	}
-	<-a.done
+	if <-a.done; a.ok && a.at < since {
+		return u.unnamed(all, since, noWait)
+	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return !a.ok && a.at >= u.namedAt, true
@@ -960,7 +968,7 @@ func (u *Uplink) due(all []witness, now time.Duration) map[string]bool {
 			continue
 		case u.mute && w.proof && !domains[at] && len(domains) < few:
 			domains[at], wait = true, 0
-		case u.mute && (w.proof || w.ips == nil):
+		case u.mute && !w.Primary && (w.proof || w.ips == nil):
 			continue
 		case len(ask) >= atOnce-few:
 			continue
@@ -1026,7 +1034,7 @@ func (u *Uplink) listen() {
 		u.names(false)
 	default:
 		if gone, _ := u.unnamed(all, began, false); gone && !known {
-			switch u.judge(question{after: now, old: true}) {
+			switch u.judge(question{after: now, names: began, old: true}) {
 			case silent:
 				u.cut(now)
 			case reached, cannotTell:

@@ -301,7 +301,7 @@ func (w *world) withoutNames(crowded bool) *world {
 	if t, b := pick(r, w.targets...), pick(r, w.dns...); t.machine != "den" && r.IntN(3) > 0 {
 		at := between(r, b.from, b.to)
 		for _, o := range slices.Concat(w.targets, w.primary) {
-			if o.machine == t.machine && o.died == 0 {
+			if o.machine == t.machine && (o.died == 0 || o.died > at) {
 				o.died = at
 			}
 		}
@@ -361,7 +361,7 @@ func crowdAddress(host string) (ip netip.Addr, ok bool) {
 }
 
 func someDNS(r *rand.Rand) dns {
-	return dns{quick: r.IntN(2) == 0, home: r.IntN(4) == 0, slow: pick(r, 0, 0, 0, 4*time.Second, 5*time.Second, 8*time.Second)}
+	return dns{quick: r.IntN(2) == 0, home: r.IntN(4) == 0, slow: pick(r, 0, 0, 0, 4*time.Second, 5050*time.Millisecond, 8*time.Second)}
 }
 
 func (d dns) takeHome(out []blackout) {
@@ -779,11 +779,15 @@ func (w *world) judge(o outcomeOf) (wrong []string) {
 				self = *p
 			}
 		}
+		var cuts []blackout
+		for _, c := range w.cuts {
+			cuts = append(cuts, blackout{span: c})
+		}
 		reachable := func(at time.Duration) bool {
 			if at >= w.restart && at < w.restart+w.off {
 				return false
 			}
-			if stillWaits(w.dns, host, at, w.domains(at) < 2) {
+			if stillWaits(w.dns, host, at, w.domains(at) < 2) || host != "ntfy.lan" && stillWaits(cuts, host, at, w.domains(at) < 2) {
 				return false
 			}
 			if host == "ntfy.lan" {
