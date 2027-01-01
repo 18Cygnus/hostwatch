@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+(cd dist/release && sha256sum checksums.txt hostwatch_*.tar.gz)
+for name in hostwatch hostwatch-agent; do
+	digest=$(tar -xOf "dist/$name.tar" index.json | jq -er '.manifests[0].digest')
+	case $digest in sha256:*) ;; *) exit 1 ;; esac
+	echo "${digest#sha256:}  ghcr.io/18cygnus/$name"
+done

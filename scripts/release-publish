@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 version=$1
+bundle=$2
 registry=${REGISTRY:-ghcr.io}
 tls=
 case $registry in localhost:*) tls=--dest-tls-verify=false ;; esac
@@ -13,6 +14,7 @@ if echo "$published" | grep -qxF "v$version"; then
 	exit 1
 fi
 (cd dist/release && sha256sum -c checksums.txt)
+cp "$bundle" "dist/release/hostwatch_$version.sigstore.json"
 for name in hostwatch hostwatch-agent; do
 	skopeo copy --all --preserve-digests $tls "oci-archive:dist/$name.tar" "docker://$registry/18cygnus/$name:$version"
 done
@@ -21,4 +23,4 @@ case $version in *-*) prerelease=--prerelease ;; esac
 notes=$(mktemp)
 awk -v heading="## $version" '$0 == heading { found = 1; next } /^## / { found = 0 } found' CHANGELOG.md >"$notes"
 ${GH:-gh} release create "v$version" --verify-tag --title "v$version" --notes-file "$notes" $prerelease \
-	dist/release/checksums.txt dist/release/hostwatch_"$version"_linux_amd64.tar.gz dist/release/hostwatch_"$version"_linux_arm64.tar.gz
+	dist/release/checksums.txt dist/release/hostwatch_"$version"_linux_amd64.tar.gz dist/release/hostwatch_"$version"_linux_arm64.tar.gz dist/release/hostwatch_"$version".sigstore.json

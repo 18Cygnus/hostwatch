@@ -73,7 +73,10 @@ jobs:
           gh=$RUNNER_TEMP/gh
           printf '%s\n' '#!/bin/sh' 'echo "$*" >>"$0.log"' >"$gh"
           chmod +x "$gh"
-          REGISTRY=localhost:5000 GH="$gh" scripts/release-publish "$VERSION"
+          echo '{}' >"$RUNNER_TEMP/bundle.json"
+          REGISTRY=localhost:5000 GH="$gh" scripts/release-publish "$VERSION" "$RUNNER_TEMP/bundle.json"
+          scripts/release-subjects >"$RUNNER_TEMP/subjects"
+          cat "$RUNNER_TEMP/subjects"
           cat "$gh.log"
           grep -q ' dist/release/checksums.txt ' "$gh.log"
           case $VERSION in
@@ -82,7 +85,7 @@ jobs:
           esac
           for name in hostwatch hostwatch-agent; do
             pushed=$(skopeo inspect --raw --tls-verify=false "docker://localhost:5000/18cygnus/$name:$VERSION" | tee "$RUNNER_TEMP/$name.json" | sha256sum)
-            [ "$(tar -xOf "dist/$name.tar" index.json | jq -r '.manifests[0].digest')" = "sha256:${pushed%% *}" ]
+            grep -qx "${pushed%% *}  ghcr.io/18cygnus/$name" "$RUNNER_TEMP/subjects"
             jq -r '.manifests[].platform | .os + "/" + .architecture' "$RUNNER_TEMP/$name.json" | tee "$RUNNER_TEMP/$name.platforms"
             grep -qx linux/amd64 "$RUNNER_TEMP/$name.platforms"
             grep -qx linux/arm64 "$RUNNER_TEMP/$name.platforms"
@@ -136,6 +139,8 @@ jobs:
     permissions:
       contents: write
       packages: write
+      id-token: write
+      attestations: write
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -147,9 +152,15 @@ jobs:
         with:
           name: release
           path: dist
+      - run: scripts/release-subjects >"$RUNNER_TEMP/subjects"
+      - id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-checksums: ${{ runner.temp }}/subjects
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         run: |
           echo "$GH_TOKEN" | skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          scripts/release-publish "$VERSION"
+          scripts/release-publish "$VERSION" "$BUNDLE"
