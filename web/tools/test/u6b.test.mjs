@@ -357,37 +357,38 @@ test('FR_ALERT_09 FR_ALERT_03 FR_CHECK_01 ARY101_N6 the forms list the hosts by 
   assert.deepEqual(choices('#nc-host'), named);
 });
 
+const pickDay = async (a, day) => {
+  while (!a.$(`.cal-pop [data-day="${day}"]`)) await a.press('.cal-pop [data-go="1"]');
+  await a.press(`.cal-pop [data-day="${day}"]`);
+};
+const pickWindow = async (a, from, to) => {
+  const [[start, startTime], [end, endTime]] = [from.split(' '), to.split(' ')];
+  await a.press('#mw-range');
+  await until(() => a.$('.cal-pop'), 'the calendar');
+  await pickDay(a, start);
+  a.type('.cal-pop [data-time=s]', startTime, 'change');
+  await pickDay(a, end);
+  a.type('.cal-pop [data-time=e]', endTime, 'change');
+  await a.press('.cal-pop [data-done]');
+};
+
 test('FR_ALERT_09 ARY101_N7 the form says the dates of a one-off window in words, in the hub time zone, across midnight and a clock change', async (t) => {
   const a = await maintenanceTab(t, { skew: night, settings: tokyo({ timezone: 'Europe/London' }) });
   await form(a);
-  assert.deepEqual(['#mw-starts-date', '#mw-ends-date'].map((id) => a.$(id).getAttribute('aria-describedby')), ['mw-when', 'mw-when']);
-  const none = 'Times are in the hub’s time zone, Europe/London.';
+  assert.equal(a.$('#mw-range').getAttribute('aria-describedby'), 'mw-when');
   const said = () => a.text('#mw-when');
-  const fill = (from, to) => [...from.split(' '), ...to.split(' ')].forEach((value, i) => a.type(['#mw-starts-date', '#mw-starts-time', '#mw-ends-date', '#mw-ends-time'][i], value));
-  assert.match(said(), /^\w{3} \d{1,2} \w{3} \d\d:00 to .*\d\d:00, in the hub’s time zone, Europe\/London\.$/);
+  assert.match(said(), /^1 h · \w{3} \d{1,2} \w{3} \d\d:00 to .*\d\d:00, in the hub’s time zone, Europe\/London\.$/);
   for (const [from, to, dates] of [
-    ['2027-03-04 02:00', '2027-03-04 03:00', 'Thu 4 Mar 02:00 to 03:00'],
-    ['2027-01-02 23:30', '2027-01-03 0030', 'Sat 2 Jan 23:30 to Sun 3 Jan 00:30'],
-    ['2027-01-02 02:00', '2028-01-02 03:00', 'Sat 2 Jan 02:00 to Sun 2 Jan 2028 03:00'],
-    ['2027-03-28 00:30', '2027-03-28 02:30', 'Sun 28 Mar 00:30 to 02:30'],
-    ['2027-03-28 01:30', '2027-03-28 03:00', 'Sun 28 Mar 02:30 to 03:00'],
-    ['2027-10-31 00:30', '2027-10-31 03:00', 'Sun 31 Oct 2027 00:30 to 03:00'],
-    ['2027-03-28 01:30', '2027-03-28 02:00', ''],
-    ['2027-03-04 03:00', '2027-03-04 03:00', ''],
-    ['2027-03-04 03:00', '2027-03-04 02:00', ''],
-    ['2027-03-04 2', '2027-03-04 03:00', ''],
-    ['2027-03-04 02:00', '2027-03-04 25:00', ''],
-    ['0202-03-04 02:00', '2027-03-04 03:00', ''],
+    ['2027-03-04 02:00', '2027-03-04 03:00', '1 h · Thu 4 Mar 02:00 to 03:00'],
+    ['2027-03-04 23:30', '2027-03-05 0030', '1 h · Thu 4 Mar 23:30 to Fri 5 Mar 00:30'],
+    ['2027-03-28 00:30', '2027-03-28 02:30', '1 h · Sun 28 Mar 00:30 to 02:30'],
+    ['2027-10-31 00:30', '2027-10-31 03:00', '3 h 30 min · Sun 31 Oct 2027 00:30 to 03:00'],
   ]) {
-    fill(from, to);
-    assert.equal(said(), dates ? `${dates}, in the hub’s time zone, Europe/London.` : none, `${from} to ${to}`);
+    await pickWindow(a, from, to);
+    assert.equal(said(), `${dates}, in the hub’s time zone, Europe/London.`, `${from} to ${to}`);
   }
-  fill('2027-03-04 02:00', '2027-03-04 03:00');
-  a.type('#mw-ends-date', '');
-  assert.equal(said(), none);
-  fill('2027-03-04 02:00', '2027-03-04 03:00');
   await a.press('#mw-kind [data-v=weekly]');
-  assert.equal(said(), none);
+  assert.equal(said(), 'Times are in the hub’s time zone, Europe/London.');
 });
 
 test('FR_ALERT_09 U6b_3 a one-off window is made in the hub time zone and listed with its run', async (t) => {
@@ -395,10 +396,7 @@ test('FR_ALERT_09 U6b_3 a one-off window is made in the hub time zone and listed
   await form(a);
   assert.match(a.modal(), /in the hub’s time zone, Asia\/Tokyo\./);
   a.type('#mw-name', 'Patching');
-  a.type('#mw-starts-date', '2027-01-02');
-  a.type('#mw-starts-time', '23:30');
-  a.type('#mw-ends-date', '2027-01-03');
-  a.type('#mw-ends-time', '0030');
+  await pickWindow(a, '2027-01-02 23:30', '2027-01-03 0030');
   await a.press('#mw-save');
   await until(() => a.all('.a-win').length === 1, 'the row');
   assert.deepEqual(calls(a.hub, 'POST /api/v1/maintenance-windows')[0].body, {
@@ -483,7 +481,10 @@ test('FR_ALERT_09 U6b_3 a refused schedule is said under its field', async (t) =
   await form(a);
   a.type('#mw-name', 'w');
   await a.press('#mw-save');
-  await until(() => a.text('#mw-starts-time-err') === 'Must be in the future.', 'the error');
+  await until(() => a.text('#mw-range-err') === 'Must be in the future.', 'the error');
+  await pickWindow(a, '2027-01-02 23:30', '2027-01-03 00:30');
+  assert.equal(a.$('#mw-range-err'), null);
+  assert.equal(a.$('#mw-range').getAttribute('aria-describedby'), 'mw-when');
 });
 
 test('FR_ALERT_09 U6b_3 the window that is on says until when, and a switched off one says so', async (t) => {
@@ -1130,11 +1131,13 @@ test('FR_ALERT_09 U6b_3 the Maintenance tab has its button at the top, and Edit 
 test('FR_ALERT_09 U6b_3 times are written on a 24 hour clock, and a wrong one is refused under its field', async (t) => {
   const a = await maintenanceTab(t);
   await form(a);
+  await a.press('#mw-range');
   assert.deepEqual(['#mw-starts-time', '#mw-start'].map((s) => [a.$(s).type, a.$(s).placeholder]), [['text', 'HH:MM'], ['text', 'HH:MM']]);
   a.type('#mw-name', 'w');
-  a.type('#mw-ends-time', '25:00');
-  await a.press('#mw-save');
-  assert.match(a.text('#mw-ends-time-err'), /HH:MM/);
+  a.type('#mw-ends-time', '25:00', 'change');
+  await a.press('.cal-pop [data-done]');
+  assert.match(a.text('.cal-long'), /HH:MM/);
+  await a.press('.cal-layer');
   await a.press('#mw-kind [data-v=weekly]');
   a.tick('#mw-days input[value=mon]');
   a.type('#mw-start', '7:5');

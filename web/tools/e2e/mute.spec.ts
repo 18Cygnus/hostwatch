@@ -247,10 +247,14 @@ test('FR_ALERT_09 FR_ALERT_10 FR_HUB_05 U6b_3 U6b_4 U6b_5 maintenance, quiet hou
 
   await page.locator('[data-act=newwin]').click();
   await page.locator('#mw-name').fill('Patching');
-  await page.locator('#mw-starts-date').fill('2087-01-02');
+  await page.locator('#mw-range').click();
+  await page.locator('.cal-day[tabindex="0"]').focus();
+  for (let year = new Date().getUTCFullYear(); year < 2087; year++) await page.keyboard.press('Shift+PageDown');
+  while (!(await page.locator('[data-day="2087-01-02"]').count())) await page.keyboard.press('PageUp');
+  await page.locator('[data-day="2087-01-02"]').click();
   await page.locator('#mw-starts-time').fill('23:30');
-  await page.locator('#mw-ends-date').fill('2087-01-03');
   await page.locator('#mw-ends-time').fill('00:30');
+  await page.locator('[data-done]').click();
   await page.locator('#mw-save').click();
   await expect(page.locator('.a-win', { hasText: 'Patching' })).toContainText('Once · Thu 2 Jan 2087 23:30 to Fri 3 Jan 2087 00:30');
   const [once] = (await api('GET', '/maintenance-windows')).items.filter((w: any) => w.name === 'Patching');

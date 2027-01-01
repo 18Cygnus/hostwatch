@@ -91,6 +91,7 @@ const weekly = (id, more) => {
 };
 
 const rulesAt = (id, change) => ({ hash: `#/alerts/rul_${id}`, apply: (hub) => { calm(hub); change(hub, hub.rules.find((r) => r.id === `rul_${id}`)); } });
+const maintenanceTab = [['click', '[data-act=atab][data-arg=maintenance]']];
 const channelsTab = [['click', '[data-act=atab][data-arg=channels]']];
 const channelState = (change) => ({ hash: '#/alerts', then: channelsTab, apply: (hub) => { calm(hub); change(hub, hub.channels[0]); } });
 const beat = (more) => (hub) => { hub.status.heartbeat = { last_ok_at: at(-40_000), ...more }; };
@@ -380,9 +381,14 @@ export const STATES = {
       const clock = (ms) => new Date(Date.now() + 7 * HOUR + ms).toISOString().slice(11, 16);
       Object.assign(hub.settings, { quiet_enabled: true, quiet_start: clock(-HOUR), quiet_end: clock(3 * HOUR) });
     } },
-    maintenance: { label: 'Maintenance windows', hash: '#/alerts', then: [['click', '[data-act=atab][data-arg=maintenance]']], shows: /Kernel patching/, apply: (hub) => {
+    maintenance: { label: 'Maintenance windows', hash: '#/alerts', then: maintenanceTab, shows: /Kernel patching/, apply: (hub) => {
       hub.windows = [maintenance('patching', { name: 'Kernel patching', affects: { rules: '*', hosts: ['hst_web-2'] } }),
         weekly('weekly', { name: 'Weekly reboot', weekdays: ['sun'], start_time: '04:00', duration_minutes: 30 })];
+    } },
+    mwcalendar: { label: 'Maintenance calendar', hash: '#/alerts', then: [...maintenanceTab, ['click', '[data-act=newwin]'], ['wait', '#mw-range'], ['click', '#mw-range']], shows: /Starts.*Ends.*Done/s, apply: calm },
+    mwrunning: { label: 'Calendar of a running window', hash: '#/alerts', then: [...maintenanceTab, ['click', '[data-act=winedit]'], ['wait', '#mw-range'], ['click', '#mw-range']], shows: /Starts.*Ends.*Done/s, apply: (hub) => {
+      calm(hub);
+      hub.windows = [maintenance('move', { name: 'Move to the new disk', starts_at: at(-2 * DAY), ends_at: at(DAY) })];
     } },
     heartbeat: { label: 'Heartbeat healthy', hash: '#/alerts', then: channelsTab, shows: /Heartbeat/, apply: beat() },
     beatfail: { label: 'Heartbeat failing', hash: '#/alerts', then: channelsTab, shows: /The last call failed/, apply: beat({ last_error: 'timeout', last_error_at: at(-2 * MIN), last_ok_at: at(-HOUR) }) },

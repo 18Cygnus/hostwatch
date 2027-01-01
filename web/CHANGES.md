@@ -729,6 +729,40 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.inc{--pop-shadow:0 0 #0000}
 +.ghost.primary,.pri-btn{box-shadow:none}
 +.nav-i[aria-current=page]{box-shadow:0 1px 2px rgba(0,0,0,.18),0 3px 8px -5px color-mix(in srgb,var(--accent) 55%,transparent)}
++
++.mw-range.msel-btn{height:auto;min-height:36px;padding-block:6px}.mw-range .msel-v{display:flex;flex-wrap:wrap;column-gap:.3em;white-space:normal}.mw-range .msel-v span{white-space:nowrap}
++.m-note b{font-weight:500;color:var(--text)}.m-note.bad{color:var(--crit-ink)}
++.cal-layer{position:absolute;inset:0;z-index:2}
++.cal-pop{position:absolute;width:512px;max-width:calc(100% - 4px);max-height:calc(100% - 16px);overflow:auto;overscroll-behavior:contain;padding:12px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);transform-origin:top left}
++.cal-pop:focus{outline:none}
++.cal-ends,.cal-months{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cal-ends{margin-bottom:8px}.cal-months{gap:16px}
++.cal-end{display:grid;grid-template-columns:minmax(0,1fr) 66px;align-items:center;border-radius:9px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line-2)}
++.cal-end[data-on]{box-shadow:inset 0 0 0 1px var(--accent)}
++.cal-end button{height:44px;padding:0 11px;border-radius:9px;line-height:16px}.cal-end small{display:block;font-size:11px;color:var(--faint)}.cal-end b{display:block;font-weight:500;white-space:nowrap}
++.cal-end input{width:100%;min-width:0;height:44px;border:0;background:none;text-align:center;border-radius:9px;font-size:13px;font-weight:500}.cal-end input[aria-invalid=true]{box-shadow:inset 0 0 0 1px var(--crit)}
++.cal-h{display:flex;align-items:center;height:32px;padding-left:4px}.cal-h b{flex:1;font-size:13px;font-weight:600;letter-spacing:-.01em}
++.cal-nav{display:grid;place-items:center;width:32px;height:28px;border-radius:8px;color:var(--body)}.cal-nav svg{width:14px;height:14px}.cal-nav[aria-disabled=true]{color:color-mix(in srgb,var(--faint) 45%,transparent);cursor:default}
++.cal-grid{width:100%;border-collapse:collapse;table-layout:fixed}
++.cal-grid th{height:24px;font-size:11px;font-weight:500;color:var(--faint);text-align:center}
++.cal-grid td{position:relative;height:32px;text-align:center}
++.cal-day{position:relative;display:grid;place-items:center;width:100%;height:30px;border-radius:8px;font-size:12.5px;font-weight:500;color:var(--body);font-variant-numeric:tabular-nums}
++.cal-day[aria-disabled=true]{color:color-mix(in srgb,var(--faint) 50%,transparent);font-weight:400;cursor:default}
++.cal-day[aria-current=date]::after{content:"";position:absolute;bottom:3px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:currentColor}
++.cal-grid td:is(.mid,.from,.to)::before{content:"";position:absolute;inset:1px 0;background:color-mix(in srgb,var(--accent) 13%,transparent)}
++:root[data-theme=dark] .cal-grid td:is(.mid,.from,.to)::before{background:color-mix(in srgb,var(--accent) 15%,transparent)}
++.cal-grid td.from::before{border-radius:8px 0 0 8px}.cal-grid td.to::before{border-radius:0 8px 8px 0}
++.cal-grid tr>td:is(.mid,.to):first-child::before{border-top-left-radius:8px;border-bottom-left-radius:8px}.cal-grid tr>td:is(.mid,.from):last-child::before{border-top-right-radius:8px;border-bottom-right-radius:8px}
++.cal-day.on{--press:color-mix(in srgb,#000 20%,transparent);background-color:var(--accent);color:var(--on-accent);font-weight:600}
++.cal-day:focus-visible{outline-offset:-1px;z-index:1}.cal-day.on:focus-visible{outline-offset:2px}
++@media (hover:hover) and (pointer:fine){.cal-day:not(.on,[aria-disabled=true]):hover,.cal-nav:not([aria-disabled=true]):hover{background-color:var(--raise);color:var(--text)}}
++.cal-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;padding-top:10px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}.cal-foot .bad{color:var(--crit-ink)}.cal-foot .ghost{flex:none}
++.cal-layer.kb .btn{transition:none}
++@media (pointer:coarse),(max-width:600px){
++  .mw-range.msel-btn{min-height:44px}.cal-h{height:44px}.cal-h b{font-size:15px}.cal-nav{width:44px;height:44px}.cal-nav svg{width:17px;height:17px}
++  .cal-grid td{height:44px}.cal-day{height:42px;font-size:15px}.cal-day[aria-current=date]::after{bottom:6px}.cal-foot .ghost{height:44px;padding:0 20px}
++}
++@media (max-width:600px){.cal-pop{padding:10px}.cal-months{grid-template-columns:minmax(0,1fr)}.cal-end{grid-template-columns:minmax(0,1fr) 62px}.cal-end button{padding:0 0 0 10px}}
++@media (max-width:340px){.cal-pop{padding:4px}}
 ```
 ARY-91, S2: the grey hint of the password field is not shown while that field shows its error, which says the same. IDs: FR-SETUP-03, FR-USER-02.
 
@@ -926,3 +960,7 @@ The page reads the hub (`js/29-uptime-hub.js`); the demo keeps the prototype's s
 ## Big charts for a finger (ARY-145)
 
 The server, incident and check charts share `js/40-chart-touch.js`. On a touch screen a hold, or a sideways drag, puts a crosshair on the nearest point; it stays after the finger lifts and a tap outside takes it away. A pinch zooms time, a sideways drag pans a zoomed chart, two taps or **Reset** show the whole range. The values are read in the legend above the chart and the time on the axis, never under the finger. On a narrow touch screen Create alert sits beside the title, so the values keep a row of their own. A vertical swipe scrolls the page (`touch-action: pan-y`). A mouse keeps the tooltip of the server chart; the arrow keys move the crosshair on a focused chart. Both ends give and spring back, the value axis eases to its new range, and a chart that was left opens whole. Zoom stops at 8 points, because the hub serves a fixed number of points for each range. The Disk card of a server with several disks is as tall as the other three in the two-column layout. IDs: FR-UI-09, FR-UI-01.
+
+## Maintenance window: one range, two months (ARY-140)
+
+**Starts** and **Ends** of a one-off window are one button, `.mw-range`, that opens a dialog over the form (`js/32-5-date-range.js`, classes `cal-*` in `app.css`, in the last block of the overview and host detail hunks above). Two months stand side by side, one up to 600 px wide, Monday first, always six rows. The first press moves the window and keeps its length, the second sets the end day; the times are typed in the dialog. **Done** keeps it; Escape, a press outside and closing the form put back what was there. The dialog traps Tab, the form behind it is inert, and the grid follows the WAI-ARIA date picker keys. Days before today in the hub's time zone are off, and a start that has passed stays shown. It opens with a 150 ms scale for a pointer only. Cells are 44 px high on a touch screen or a narrow one. IDs: FR-ALERT-09, FR-UI-01.

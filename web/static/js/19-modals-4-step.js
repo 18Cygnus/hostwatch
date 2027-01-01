@@ -6,7 +6,7 @@ let modalPrevFocus = null, modalLeaveT = 0;
 const modalOpen = () => { const s = document.getElementById('modal-scrim'); return !s.hidden && !s.hasAttribute('data-leave'); };
 const focusKey = el => el?.dataset?.act ? `[data-act="${el.dataset.act}"]` + (el.dataset.arg != null ? `[data-arg="${CSS.escape(el.dataset.arg)}"]` : '') : null;
 function openModal(content, {drawer = false, label = 'Dialog'} = {}){
-  closeSelectMenus(false); closeMobileSheet({instant: true});   // one layer at a time
+  closeSelectMenus(false); closeCalendar(); closeMobileSheet({instant: true});   // one layer at a time
   const s = document.getElementById('modal-scrim');
   const leaving = s.hasAttribute('data-leave') && s.classList.contains('drawer-mode') === drawer;   // reopened mid-exit: keep the node so it turns around from where it is
   clearTimeout(modalLeaveT); s.removeAttribute('data-leave');
@@ -42,12 +42,13 @@ function fitKeyboard({type}){
   });
   if (type === 'resize') document.querySelector('#modal-scrim .modal')?.hwR?.();
   if (activeSelect) placeSelectMenu();
-  if (up && type === 'resize' && field.closest('.m-scroll')) field.scrollIntoView({block: 'nearest'});
+  calendar?.place();
+  if (up && type === 'resize' && field.closest('.m-scroll, .cal-pop')) field.scrollIntoView({block: 'nearest'});
 }
 window.visualViewport?.addEventListener('resize', fitKeyboard);
 window.visualViewport?.addEventListener('scroll', fitKeyboard);
 function closeModal({instant = false, focus = null} = {}){
-  closeSelectMenus(false);
+  closeSelectMenus(false); closeCalendar();
   const s = document.getElementById('modal-scrim'); if (!modalOpen()) return;
   unwatchPin(s.querySelector('.modal'));
   document.querySelector('.app').inert = false;
