@@ -25,7 +25,7 @@ Each entry of `alerts` has a `title` and may have the fields below. Its `title`,
 
 | Field | Meaning |
 |---|---|
-| `when` | In a `digest` only: `Since`, `Recovered` or `Closed`, with the date and time in the hub's time zone |
+| `when` | In a `digest` only: `Since`, `Recovered` or `Closed`, with the date and time in the hub's time zone. |
 | `host` | The host the alert is about. |
 | `detail` | For a failing check: what was checked (host and port only) and why it failed; a `firing` alert also says how many checks in a row. Not on a `resolved` message. |
 | `value`, `threshold` | What was measured, and the limit of the rule. Both are text. In a `firing` message, what was measured when the alert opened. In a `repeat` or `mute_expired` message, what is measured now, for CPU, disk and memory rules only, and left out when the hub has no sample from the last ten minutes. Not in a `resolved` or `digest` message. |
