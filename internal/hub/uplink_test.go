@@ -72,6 +72,7 @@ type network struct {
 	heals                string
 	mute                 []string
 	early                bool
+	asked                []time.Time
 	dns
 }
 
@@ -117,6 +118,12 @@ func (n *network) answer(host string) (a testkit.Answer) {
 		if ip := names[host]; ip != "" {
 			a.IPs = append(a.IPs, netip.MustParseAddr(ip))
 		}
+	}
+	if ip, ok := crowdAddress(host); ok {
+		a.IPs = append(a.IPs, ip)
+	}
+	if len(a.IPs) > 0 {
+		n.asked = append(n.asked, time.Now())
 	}
 	if a.Fails = out; out {
 		a.After = testkit.Never

@@ -104,7 +104,7 @@ func (w *world) strict(o outcomeOf) (wrong []string) {
 			say("E: offline at %d with no cut, no DNS fault and nobody dead", n)
 		}
 	}
-	if n := len(o.history); n > 0 && strings.HasSuffix(o.history[n-1], "hub_offline") && !slices.ContainsFunc(w.dns, func(b blackout) bool { return b.to > w.end-time.Minute }) && quietLine(w.end-4*time.Minute, w.end) {
+	if n := len(o.history); n > 0 && strings.Contains(o.history[n-1], "hub_offline") && !slices.ContainsFunc(w.dns, func(b blackout) bool { return b.to > w.end-time.Minute }) && quietLine(w.end-4*time.Minute, w.end) {
 		alive := 0
 		for _, p := range w.primary {
 			if p.died == 0 {

@@ -123,6 +123,7 @@ type Uplink struct {
 	known         storemetrics.Witnesses
 	tried         map[string]*attempt
 	naming        *attempt
+	settled       *attempt
 	paced, proven time.Duration
 	dials         []time.Duration
 	down          bool
@@ -374,7 +375,7 @@ func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) (excus
 	if mute {
 		after = u.Timers.Elapsed()
 	}
-	found := u.judge(question{target: ips, after: after, old: old || lookup && len(ips) == 0})
+	found := u.judge(question{target: ips, after: after, old: old || len(ips) == 0})
 	switch found {
 	case silent:
 		u.cut(began)
@@ -631,7 +632,7 @@ func (u *Uplink) follow() {
 	if u.backAt > 0 && now-u.backAt < settling {
 		pause = tickEvery / 2
 	}
-	woken, call := false, []string{}
+	woken, call, doubt := false, []string{}, []string{}
 	dead, proof := map[string]int64{}, lastProof(all)
 	for _, w := range all {
 		if w.Port == "" || len(w.ips) == 0 {
@@ -664,13 +665,17 @@ func (u *Uplink) follow() {
 		case !open || proof <= u.clockAt(since):
 		case silent && twice && seen > doubted:
 			dead[w.address], due = u.Clock.Now().Unix(), false
-		default:
-			u.doubted[w.address], due = now, w.proof
-			delete(u.since, w.address)
+		case w.proof && !slices.Contains(doubt, w.address):
+			doubt, due = append(doubt, w.address), false
 		}
 		if due {
 			call = append(call, w.address)
 		}
+	}
+	slices.SortStableFunc(doubt, func(a, b string) int { return cmp.Compare(u.since[a], u.since[b]) })
+	for _, address := range doubt[:min(few, len(doubt))] {
+		u.doubted[address], call = now, append(call, address)
+		delete(u.since, address)
 	}
 	changed := !maps.Equal(u.known.Dead, dead)
 	u.known.Dead = dead
@@ -903,6 +908,9 @@ func (u *Uplink) unnamed(all []witness, since time.Duration, beat bool) (gone, k
 	a := u.naming
 	if beat {
 		since = now - 3*tickEvery
+		if u.settled != nil && u.settled.at >= since {
+			a = u.settled
+		}
 	}
 	switch {
 	case u.mute || len(hosts) < 2:
@@ -918,7 +926,9 @@ func (u *Uplink) unnamed(all []witness, since time.Duration, beat bool) (gone, k
 		return false, false
 	}
 	<-a.done
-	return !a.ok, true
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return !a.ok && a.at >= u.namedAt, true
 }
 
 func (u *Uplink) lookFor(a *attempt, hosts []string) {
@@ -931,7 +941,7 @@ func (u *Uplink) lookFor(a *attempt, hosts []string) {
 	}) == reached
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if !a.ok && u.namedAt <= a.at {
+	if u.settled = a; !a.ok && a.at >= u.namedAt {
 		u.mute, u.muteAt = true, a.at
 	}
 }
@@ -958,9 +968,11 @@ func (u *Uplink) due(all []witness, now time.Duration) map[string]bool {
 			continue
 		case u.mute && w.proof && !domains[at] && len(domains) < few:
 			domains[at], wait = true, 0
+		case u.mute && (w.proof || w.ips == nil):
+			continue
 		case len(ask) >= atOnce-few:
 			continue
-		case l.lost && witnesses, w.ips == nil && !u.mute:
+		case l.lost && witnesses, w.ips == nil:
 			wait = min(rarely, l.asked-l.since)
 		case witnesses && w.Failed > max(w.Answered, l.heard):
 			wait = 0

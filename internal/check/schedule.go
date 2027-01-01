@@ -270,7 +270,7 @@ func (s *Scheduler) finish(j job, again, lost bool, result Result) {
 			}
 			sl.attempt, sl.lost, sl.excused = 0, lost, result.Error == HubOffline
 			if sl.excused && result.Lookup {
-				sl.due = max(sl.due, now+nameless)
+				sl.due = max(sl.due, now+nameless+s.Jitter(nameless))
 			}
 			sl.ready = sl.due
 		}

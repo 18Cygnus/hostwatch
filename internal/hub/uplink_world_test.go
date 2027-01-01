@@ -44,6 +44,7 @@ type world struct {
 	how      dns
 	missed   bool
 	single   bool
+	crowd    int
 	end      time.Duration
 	warm     time.Duration
 }
@@ -60,6 +61,7 @@ type told struct {
 	at    time.Duration
 	title string
 	ids   []string
+	more  bool
 }
 
 type incident struct {
@@ -71,6 +73,8 @@ type outcomeOf struct {
 	incidents []incident
 	told      map[string][]told
 	history   []string
+	dials     []time.Duration
+	asked     []time.Duration
 }
 
 var machines = map[string][]string{
@@ -286,8 +290,14 @@ func (w *world) withoutNames() *world {
 		first += 17 * time.Minute
 	}
 	w.dns, last = blackouts(r, first, w.cuts)
+	if many := rand.New(rand.NewPCG(w.seed, 200)); many.IntN(10) == 0 || os.Getenv("WORLD_CROWD") != "" {
+		last = w.manyChecks(many)
+	}
 	w.how.takeHome(w.dns)
 	w.end = max(w.end, last+5*time.Minute)
+	if w.crowd > 0 {
+		w.end = last + 5*time.Minute
+	}
 	if t, b := pick(r, w.targets...), pick(r, w.dns...); t.machine != "den" && r.IntN(3) > 0 {
 		at := between(r, b.from, b.to)
 		for _, o := range slices.Concat(w.targets, w.primary) {
@@ -302,6 +312,52 @@ func (w *world) withoutNames() *world {
 		}
 	}
 	return w
+}
+
+func (w *world) manyChecks(r *rand.Rand) (last time.Duration) {
+	w.crowd = 20 + r.IntN(181)
+	names, domains := "m%d.c%d.example", pick(r, 4, 20)
+	if w.single {
+		names = "a%d.c%d.example"
+	}
+	fate := between(r, w.warm, w.warm+10*time.Minute)
+	for i := range w.crowd {
+		key := fmt.Sprintf(names, i, i%domains)
+		t := &target{name: "http://" + key + "/", machine: key, key: key, named: true}
+		if w.single {
+			t.machine = "a"
+		} else if r.IntN(50) == 0 {
+			t.died = fate + between(r, 0, 5*time.Minute)
+		}
+		w.checks, w.targets = append(w.checks, t.name), append(w.targets, t)
+	}
+	w.dns = slices.DeleteFunc(w.dns, func(b blackout) bool { return b.from > w.warm+30*time.Minute })
+	for i := range w.dns {
+		w.dns[i].to = min(w.dns[i].to, w.dns[i].from+20*time.Minute)
+		last = max(last, w.dns[i].to)
+	}
+	if r.IntN(2) == 0 {
+		from := between(r, w.warm, w.warm+5*time.Minute)
+		w.dns = append(w.dns, blackout{span: span{from, from + between(r, 2*time.Minute, 25*time.Minute)}, domain: ".c0.example"})
+		last = max(last, w.dns[len(w.dns)-1].to)
+	}
+	for _, c := range w.cuts {
+		last = max(last, c.to)
+	}
+	if len(w.cuts) > 0 && r.IntN(2) == 0 {
+		c := pick(r, w.cuts...)
+		w.restart, w.off = between(r, c.from, c.to), pick(r, 0, between(r, 5*time.Second, time.Minute))
+	}
+	return max(last, w.restart+w.off)
+}
+
+func crowdAddress(host string) (ip netip.Addr, ok bool) {
+	var i, domain int
+	if n, _ := fmt.Sscanf(host, "a%d.c%d.example", &i, &domain); n == 2 && strings.HasSuffix(host, ".example") {
+		return netip.MustParseAddr(machines["a"][0]), true
+	}
+	n, _ := fmt.Sscanf(host, "m%d.c%d.example", &i, &domain)
+	return netip.AddrFrom4([4]byte{198, 51, 101, byte(i + 1)}), n == 2 && strings.HasSuffix(host, ".example")
 }
 
 func someDNS(r *rand.Rand) dns {
@@ -386,7 +442,11 @@ func (w *world) usually(t *target) time.Duration {
 		return w.offline + 45*time.Second
 	}
 	attempts := time.Duration(w.retries+2)*10*time.Second + time.Duration(w.retries+1)*2*time.Second
-	return time.Duration(w.fails*w.interval)*time.Second + attempts + 20*time.Second
+	queue := time.Duration(w.crowd) * attempts / 64
+	if w.crowd > 0 {
+		queue += 5 * time.Second
+	}
+	return time.Duration(w.fails*w.interval)*time.Second + attempts + 20*time.Second + queue
 }
 
 func (w *world) bound(t *target) time.Duration {
@@ -477,10 +537,12 @@ func (w *world) guarded(t *target, at time.Duration) bool {
 
 func (w *world) onlyItsNameFails(t *target, at time.Duration) bool {
 	since := at - time.Duration(w.fails*w.interval+12*w.retries+60)*time.Second
-	out := func(domain string) bool {
-		return t.named && strings.HasSuffix(t.key, domain) && slices.ContainsFunc(w.dns, func(b blackout) bool { return b.domain == domain && b.from < at && b.to > since })
+	out := func(whole bool) bool {
+		return t.named && slices.ContainsFunc(w.dns, func(b blackout) bool {
+			return (b.domain == "") == whole && strings.HasSuffix(t.key, b.domain) && b.from < at && b.to > since
+		})
 	}
-	return out(".example.com") || out(".example.net") || out("") &&
+	return out(false) || out(true) &&
 		!slices.ContainsFunc(slices.Concat(w.targets, w.primary), func(o *target) bool {
 			return o.named && o.key != "nas.lan" && domainOf(o.key) != domainOf(t.key) && (o.died == 0 || o.died > at) &&
 				!slices.ContainsFunc(w.dns, func(b blackout) bool { return b.domain != "" && strings.HasSuffix(o.key, b.domain) && b.from < at })
@@ -529,8 +591,11 @@ func (w *world) undecidable(t *target) bool {
 func (w *world) story() string {
 	var s strings.Builder
 	sec := func(d time.Duration) string { return strconv.Itoa(int(d.Seconds())) }
-	fmt.Fprintf(&s, "seed %d: every %ds, %d retries, %d failures, offline after %s, router answers %v, heartbeat %q, channels %q\n", w.seed, w.interval, w.retries, w.fails, w.offline, w.router, w.heartbeat, w.channels)
+	fmt.Fprintf(&s, "seed %d: %d checks more, every %ds, %d retries, %d failures, offline after %s, router answers %v, heartbeat %q, channels %q\n", w.seed, w.crowd, w.interval, w.retries, w.fails, w.offline, w.router, w.heartbeat, w.channels)
 	for _, t := range slices.Concat(w.primary, w.targets) {
+		if _, one := crowdAddress(t.key); one && t.died == 0 {
+			continue
+		}
 		fmt.Fprintf(&s, "  %s on %s", cmp.Or(t.key, t.name), t.machine)
 		if t.died > 0 {
 			fmt.Fprintf(&s, ", dies at %s", sec(t.died))
@@ -599,7 +664,12 @@ func (w *world) play(t *testing.T, blind bool) (out outcomeOf) {
 		}
 		for _, t := range slices.Concat(w.targets, w.primary) {
 			if t.died > 0 {
-				set(t.died, func(n *network) { n.dead[t.key] = true })
+				set(t.died, func(n *network) {
+					n.dead[t.key] = true
+					if ip, ok := crowdAddress(t.key); ok {
+						n.dead[ip.String()] = true
+					}
+				})
 			}
 		}
 		for _, a := range w.away {
@@ -625,9 +695,17 @@ func (w *world) play(t *testing.T, blind bool) (out outcomeOf) {
 			}
 			out.incidents = append(out.incidents, incident{f[0], f[1], at(f[2]), at(f[3])})
 		}
+		h.net.state(func(n *network) {
+			for _, d := range n.dials {
+				out.dials = append(out.dials, d.at.Sub(base))
+			}
+			for _, at := range n.asked {
+				out.asked = append(out.asked, at.Sub(base))
+			}
+		})
 		out.told = map[string][]told{}
 		for _, m := range h.phone.messages {
-			one := told{at: m.at.Sub(base), title: m.title}
+			one := told{at: m.at.Sub(base), title: m.title, more: strings.Contains(m.title+m.body, " more ")}
 			for _, word := range strings.Fields(m.body) {
 				if i := strings.Index(word, "inc_"); i >= 0 && !slices.Contains(one.ids, word[i:]) {
 					one.ids = append(one.ids, word[i:])
@@ -645,7 +723,7 @@ func (w *world) play(t *testing.T, blind bool) (out outcomeOf) {
 				}
 			})
 		}
-		out.history = h.metric(fmt.Sprintf("SELECT (ts - %d) || ' ' || kind FROM hub_events WHERE kind LIKE 'hub_%%' ORDER BY id", base.Unix()))
+		out.history = h.metric(fmt.Sprintf("SELECT (ts - %d) || ' ' || kind || ' ' || text FROM hub_events WHERE kind LIKE 'hub_%%' ORDER BY id", base.Unix()))
 	})
 	return out
 }
@@ -702,13 +780,20 @@ func (w *world) judge(o outcomeOf) (wrong []string) {
 			if host == "ntfy.lan" {
 				return !muted(w.dns, host, at)
 			}
+			if slices.ContainsFunc(w.dns, func(b blackout) bool {
+				return (b.domain != "" || w.domains(b.from) < 2) && strings.HasSuffix(host, b.domain) && at >= b.to && at < b.to+min(5*time.Minute, b.to-b.from)+20*time.Second
+			}) {
+				return false
+			}
 			late := w.late > 0 && w.lateness == host && at >= w.cuts[len(w.cuts)-1].from && at < w.cuts[len(w.cuts)-1].to+w.late
 			return !late && !muted(w.dns, host, at) && (self.died == 0 || at < self.died) && w.downDuring(at, at+time.Second) == 0
 		}
 		for _, i := range o.incidents {
-			firing, recovered, first := 0, 0, time.Duration(0)
+			firing, recovered, first, hidden := 0, 0, time.Duration(0), time.Duration(0)
 			for _, m := range o.told[host] {
 				switch {
+				case m.more && m.at >= i.opened && firing == 0 && !slices.Contains(m.ids, i.id):
+					hidden = cmp.Or(hidden, m.at)
 				case !slices.Contains(m.ids, i.id):
 				case strings.HasPrefix(m.title, "Recovered"):
 					recovered++
@@ -728,7 +813,7 @@ func (w *world) judge(o outcomeOf) (wrong []string) {
 			if firing > 1 || recovered > 1 {
 				say("c: %s at %d is told %d times and recovered %d times on %s", i.name, sec(i.opened), firing, recovered, host)
 			}
-			if due > 0 && (firing == 0 || first > due+2*time.Second) {
+			if first = cmp.Or(first, hidden); due > 0 && (first == 0 || first > due+2*time.Second) {
 				say("c: %s at %d is told at %d on %s, due by %d", i.name, sec(i.opened), sec(first), host, sec(due))
 			}
 		}
@@ -777,7 +862,7 @@ func randomHomes(t *testing.T, runs int, newWorld func(seed uint64) *world) {
 					wrong = append(wrong, fmt.Sprintf("d: without a witness %v %v, without the guard %v %v", o.incidents, o.told, before.incidents, before.told))
 				}
 			} else {
-				wrong = append(w.judge(o), w.strict(o)...)
+				wrong = slices.Concat(w.judge(o), w.strict(o), w.budget(o))
 			}
 			limits := 0
 			for _, s := range wrong {
