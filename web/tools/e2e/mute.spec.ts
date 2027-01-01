@@ -78,8 +78,8 @@ test.beforeAll(async ({ browser }) => {
   };
   await api('PATCH', '/hub/settings', { allow_private_targets: true });
   const rules = (await api('GET', '/alert-rules')).items as { id: string; kind: string; params: { metric?: string } }[];
-  const disk = rules.find((r) => r.kind === 'metric_threshold' && r.params.metric === 'disk')!;
-  await api('PATCH', `/alert-rules/${disk.id}`, { for_seconds: 0, params: { threshold: 1, clear_threshold: 1 } });
+  const memory = rules.find((r) => r.kind === 'metric_threshold' && r.params.metric === 'mem_available')!;
+  await api('PATCH', `/alert-rules/${memory.id}`, { enabled: true, for_seconds: 0, params: { threshold: 99, clear_threshold: 99 } });
   const token = (await api('POST', '/enrollment-tokens', {})).secret;
   agent = spawn(path.join(dir, 'hw'), ['agent', 'run', '--allow-insecure-http', '--hub', origin, '--name', 'web-1', '--interval', '10', '--creds-file', path.join(dir, 'agent.json')], { env: { ...process.env, HW_TOKEN: token } });
   await expect.poll(async () => (await api('GET', '/incidents')).items.length, { timeout: 90_000 }).toBe(1);
@@ -247,10 +247,14 @@ test('FR_ALERT_09 FR_ALERT_10 FR_HUB_05 U6b_3 U6b_4 U6b_5 maintenance, quiet hou
 
   await page.locator('[data-act=newwin]').click();
   await page.locator('#mw-name').fill('Patching');
-  await page.locator('#mw-starts-date').fill('2087-01-02');
+  await page.locator('#mw-range').click();
+  await page.locator('.cal-day[tabindex="0"]').focus();
+  for (let year = new Date().getUTCFullYear(); year < 2087; year++) await page.keyboard.press('Shift+PageDown');
+  while (!(await page.locator('[data-day="2087-01-02"]').count())) await page.keyboard.press('PageUp');
+  await page.locator('[data-day="2087-01-02"]').click();
   await page.locator('#mw-starts-time').fill('23:30');
-  await page.locator('#mw-ends-date').fill('2087-01-03');
   await page.locator('#mw-ends-time').fill('00:30');
+  await page.locator('[data-done]').click();
   await page.locator('#mw-save').click();
   await expect(page.locator('.a-win', { hasText: 'Patching' })).toContainText('Once · Thu 2 Jan 2087 23:30 to Fri 3 Jan 2087 00:30');
   const [once] = (await api('GET', '/maintenance-windows')).items.filter((w: any) => w.name === 'Patching');

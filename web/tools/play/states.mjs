@@ -91,6 +91,7 @@ const weekly = (id, more) => {
 };
 
 const rulesAt = (id, change) => ({ hash: `#/alerts/rul_${id}`, apply: (hub) => { calm(hub); change(hub, hub.rules.find((r) => r.id === `rul_${id}`)); } });
+const maintenanceTab = [['click', '[data-act=atab][data-arg=maintenance]']];
 const channelsTab = [['click', '[data-act=atab][data-arg=channels]']];
 const channelState = (change) => ({ hash: '#/alerts', then: channelsTab, apply: (hub) => { calm(hub); change(hub, hub.channels[0]); } });
 const beat = (more) => (hub) => { hub.status.heartbeat = { last_ok_at: at(-40_000), ...more }; };
@@ -213,6 +214,19 @@ export const STATES = {
       mount(h, NAS());
     }), shows: /71%.*92%.*63%.*19%/s },
     pickgone: { label: 'Chosen disk gone', ...disks(LAPTOP), then: [['click', '[data-arg*="/WD"]'], ['do', unplug]], shows: /^(?!.*29%).*86%.*99%.*14%/s },
+    diskbell: { label: 'Disk alerts list', ...disks(LAPTOP), then: [['click', '[data-act=diskbell]']], shows: /Disk alerts.*From the file manager.*Off: no disk rule/s },
+    diskoff: { label: 'One disk off', hash: '#/overview/hst_web-1', shows: /alerts off/, apply: onHost((hub, h) => { mount(h, LAPTOP()); h.alerts_off_mounts = ['/']; }), then: [['click', '[data-act=pickdisk][aria-label$="alerts off"]']] },
+    nasoff: { label: 'Twelve disks, two off', hash: '#/overview/hst_web-1', shows: /71%.*92%/s, apply: onHost((hub, h) => {
+      openOn(hub, diskIncident(h.name, { mount: '/srv/backups', title: `${h.name} disk /srv/backups at 92%`, lede: `/srv/backups on ${h.name} is above 90% used.` }));
+      mount(h, NAS());
+      h.alerts_off_mounts = ['/srv/surveillance', '/srv/timemachine'];
+    }) },
+    loneoff: { label: 'The only disk off', hash: '#/overview/hst_web-1', shows: /alerts off/, apply: onHost((hub, h) => { mount(h, LAPTOP().slice(0, 1)); h.alerts_off_mounts = ['/']; }) },
+    diskviewer: { label: 'Disk alerts, viewer', hash: '#/overview/hst_web-1', shows: /Only an admin can change this/, apply: onHost((hub, h) => { mount(h, LAPTOP()); h.alerts_off_mounts = ['/']; hub.role = 'viewer'; }), then: [['click', '[data-act=diskbell]']] },
+    diskclosed: { label: 'Open alert, switched off', hash: '#/overview/hst_web-1', shows: /Alerts off for/, apply: onHost((hub, h) => {
+      openOn(hub, diskIncident(h.name, { mount: '/', title: `${h.name} disk at 92%` }));
+      fillDisk(h, 92);
+    }), then: [['click', '[data-act=diskbell]'], ['click', '[data-act=diskswitch]']] },
     disk90: { label: 'Disk 92%', hash: '#/overview/hst_web-1', shows: /web-1 disk at 92%|disk 92%/, apply: onHost((hub, h) => {
       openOn(hub, diskIncident(h.name));
       fillDisk(h, 92);
@@ -351,6 +365,7 @@ export const STATES = {
       Object.assign(r.status, { state: 'muted', muted_until: at(50 * MIN) });
       hub.silences = [{ id: 'sil_1', rule: { id: r.id, name: r.name }, host: null, incident_id: null, starts_at: at(-10 * MIN), ends_at: at(50 * MIN), reason: null, created_by: { id: 'usr_1', display_name: 'Ada Lovelace' }, created_at: at(-10 * MIN), ended_at: null, active: true }];
     }), shows: /Muted/ },
+    notwatched: { label: 'A disk not watched', ...rulesAt('disk', (hub) => { mount(hub.hosts[0], LAPTOP()); hub.hosts[0].alerts_off_mounts = ['/']; }), shows: /Not watched: .+ on web-1/ },
     off: { label: 'Switched off', ...rulesAt('cpu', (hub, r) => Object.assign(r, { enabled: false }) && (r.status.state = 'off')), shows: /Off/ },
     broken: { label: 'Broken', ...rulesAt('cpu', (hub, r) => {
       r.scope = { type: 'host', id: 'hst_gone' };
@@ -380,9 +395,14 @@ export const STATES = {
       const clock = (ms) => new Date(Date.now() + 7 * HOUR + ms).toISOString().slice(11, 16);
       Object.assign(hub.settings, { quiet_enabled: true, quiet_start: clock(-HOUR), quiet_end: clock(3 * HOUR) });
     } },
-    maintenance: { label: 'Maintenance windows', hash: '#/alerts', then: [['click', '[data-act=atab][data-arg=maintenance]']], shows: /Kernel patching/, apply: (hub) => {
+    maintenance: { label: 'Maintenance windows', hash: '#/alerts', then: maintenanceTab, shows: /Kernel patching/, apply: (hub) => {
       hub.windows = [maintenance('patching', { name: 'Kernel patching', affects: { rules: '*', hosts: ['hst_web-2'] } }),
         weekly('weekly', { name: 'Weekly reboot', weekdays: ['sun'], start_time: '04:00', duration_minutes: 30 })];
+    } },
+    mwcalendar: { label: 'Maintenance calendar', hash: '#/alerts', then: [...maintenanceTab, ['click', '[data-act=newwin]'], ['wait', '#mw-range'], ['click', '#mw-range']], shows: /Starts.*Ends.*Done/s, apply: calm },
+    mwrunning: { label: 'Calendar of a running window', hash: '#/alerts', then: [...maintenanceTab, ['click', '[data-act=winedit]'], ['wait', '#mw-range'], ['click', '#mw-range']], shows: /Starts.*Ends.*Done/s, apply: (hub) => {
+      calm(hub);
+      hub.windows = [maintenance('move', { name: 'Move to the new disk', starts_at: at(-2 * DAY), ends_at: at(DAY) })];
     } },
     heartbeat: { label: 'Heartbeat healthy', hash: '#/alerts', then: channelsTab, shows: /Heartbeat/, apply: beat() },
     beatfail: { label: 'Heartbeat failing', hash: '#/alerts', then: channelsTab, shows: /The last call failed/, apply: beat({ last_error: 'timeout', last_error_at: at(-2 * MIN), last_ok_at: at(-HOUR) }) },

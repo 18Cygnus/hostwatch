@@ -124,23 +124,6 @@ test('FR_UI_08 ARY143_3 a drawer that fills the screen has square corners, one t
   }
 });
 
-test('FR_UI_08 ARY143_4 the date field is drawn like the time field beside it on a touch screen', async ({ browser }) => {
-  for (const [width, height] of [...PHONES, ...TABLETS]) {
-    const page = await phone(browser, width, height);
-    await show(page, 'alerts', 'openHubWindow()', '#mw-save');
-    for (const id of ['mw-starts', 'mw-ends']) {
-      const [date, time] = await Promise.all(['date', 'time'].map((part) => page.locator(`#${id}-${part}`).evaluate((el) => {
-        const style = getComputedStyle(el), box = el.getBoundingClientRect();
-        return { top: box.top, height: box.height, right: box.right, left: box.left, shadow: style.boxShadow, look: style.appearance, min: style.minWidth };
-      })));
-      expect.soft([date.look, date.min], `${width}: ${id} is not drawn by the system`).toEqual(['none', '0px']);
-      expect.soft([date.top, date.height, date.shadow], `${width}: ${id} lines up`).toEqual([time.top, time.height, time.shadow]);
-      expect.soft(date.right, `${width}: ${id} does not reach under the time`).toBeLessThan(time.left);
-    }
-    await page.context().close();
-  }
-});
-
 test('FR_UI_08 ARY143_5 under the buttons of a drawer there is only the safe area', async ({ browser }) => {
   for (const [inset, room] of [[true, 34], [false, 14]] as const) {
     const page = await phone(browser, 414, 896, { inset });

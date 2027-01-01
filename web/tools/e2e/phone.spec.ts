@@ -1810,13 +1810,16 @@ test('FR_UI_08 FR_ALERT_09 ARY101_N7 the form of a window does not move under th
     await page.locator('#top [data-act=atab][data-arg=maintenance]').click();
     await page.locator('[data-act=newwin]').click();
     const places: number[] = [], heights: number[] = [];
-    for (const [from, to, until] of [['2026-12-30', '2026-12-30', '03:00'], ['2026-12-30', '2026-12-31', '00:30'], ['2026-12-30', '2026-12-31', '']]) {
-      await page.locator('#mw-starts-date').fill(from);
-      await page.locator('#mw-starts-time').fill('23:30');
-      await page.locator('#mw-ends-date').fill(to);
-      if (from === to) await page.locator('#mw-starts-time').fill('02:00');
-      await page.locator('#mw-ends-time').fill(until);
-      await expect(page.locator('#mw-when')).toContainText(until ? `to ${from === to ? '' : 'Thu 31 Dec '}${until}, in the hub’s time zone` : 'Times are in');
+    for (const [from, until] of [['02:00', '03:00'], ['23:30', '00:30']]) {
+      await page.locator('#mw-range').click();
+      for (let press = 0; press < 2; press++) await page.locator('[data-day="2026-12-30"]').click();
+      for (const [end, time] of [['starts', from], ['ends', until]]) {
+        await page.locator(`#mw-${end}-time`).fill(time);
+        await page.locator(`#mw-${end}-time`).press('Enter');
+      }
+      await page.locator('[data-done]').click();
+      await expect(page.locator('#mw-range')).toContainText(`Wed 30 Dec ${from} → ${from < until ? 'Wed 30' : 'Thu 31'} Dec ${until}`);
+      await expect(page.locator('#mw-when')).toContainText('1 h · in the hub’s time zone');
       places.push(await page.locator('#mw-where').evaluate((e) => Math.round(e.getBoundingClientRect().y + e.closest('.m-scroll, .modal')!.scrollTop)));
       heights.push(await height(page.locator('#mw-when')));
     }

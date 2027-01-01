@@ -37,7 +37,7 @@ func newer(t testing.TB, extra ...string) fs.FS {
 		out[name] = &fstest.MapFile{Data: data}
 	}
 	for i, body := range extra {
-		out["hostwatch/000"+string(rune('2'+i))+"_test.sql"] = &fstest.MapFile{Data: []byte(body)}
+		out["hostwatch/000"+string(rune('3'+i))+"_test.sql"] = &fstest.MapFile{Data: []byte(body)}
 	}
 	return out
 }
@@ -78,13 +78,13 @@ func TestFR_BACKUP_07_1_3_TheArchiveHoldsTheOldSchemaAndTheMigrationRunsAfterIt(
 	}
 	w.must(upgrade(t, w.data, w.log, newer(t, addTable)))
 	w.reopen(addTable)
-	if got := w.last(); got.Trigger != "pre_upgrade" || got.Status != "ok" || got.SchemaVersion != 1 || got.RequestedBy != nil || schema(w) != "1,2" {
+	if got := w.last(); got.Trigger != "pre_upgrade" || got.Status != "ok" || got.SchemaVersion != 2 || got.RequestedBy != nil || schema(w) != "1,2,3" {
 		t.Fatalf("%+v %s", got, schema(w))
 	}
 	content := entries(t, w.s.resolve(*w.last().LocalPath))
 	old := filepath.Join(t.TempDir(), "hostwatch.db")
 	w.must(os.WriteFile(old, content["hostwatch.db"], 0o600))
-	if version, err := sqlitex.Inspect(t.Context(), old); err != nil || version != 1 || manifestOf(t, content).SchemaVersion != 1 {
+	if version, err := sqlitex.Inspect(t.Context(), old); err != nil || version != 2 || manifestOf(t, content).SchemaVersion != 2 {
 		t.Fatal(version, err)
 	}
 	w.laws()
@@ -114,7 +114,7 @@ func TestFR_BACKUP_07_2_NoMigrationWithoutAnArchive(t *testing.T) {
 				}
 			}
 			w.open()
-			if schema(w) != "1" || scalar[int](w, "SELECT count(*) FROM backup_runs") != 1 || w.last().Status != "failed" {
+			if schema(w) != "1,2" || scalar[int](w, "SELECT count(*) FROM backup_runs") != 1 || w.last().Status != "failed" {
 				t.Fatal(schema(w), w.runs())
 			}
 		})
@@ -136,7 +136,7 @@ func TestFR_BACKUP_07_2_NoMigrationOnAFullBackupDisk(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.open()
-	if schema(w) != "1" || len(files(t, dir)) != 1 {
+	if schema(w) != "1,2" || len(files(t, dir)) != 1 {
 		t.Fatal(schema(w), files(t, dir))
 	}
 }
@@ -147,7 +147,7 @@ func TestFR_BACKUP_07_SwitchedOffTheHubUpgradesAndSaysSo(t *testing.T) {
 	w.stop()
 	w.must(upgrade(t, w.data, w.log, newer(t, addTable)))
 	w.reopen(addTable)
-	if schema(w) != "1,2" || len(w.runs()) != 0 || !strings.Contains(w.log.String(), "switched off") {
+	if schema(w) != "1,2,3" || len(w.runs()) != 0 || !strings.Contains(w.log.String(), "switched off") {
 		t.Fatal(schema(w), w.runs(), w.log)
 	}
 }
@@ -165,7 +165,7 @@ func TestFR_BACKUP_07_TheReleasedDatabaseIsBackedUpBeforeItsFirstMigration(t *te
 	w.must(os.WriteFile(filepath.Join(w.data, "hostwatch.db"), released, 0o600))
 	w.must(upgrade(t, w.data, w.log, newer(t, addTable)))
 	w.reopen(addTable)
-	if schema(w) != "1,2" || w.last().Status != "ok" || w.last().Trigger != "pre_upgrade" {
+	if schema(w) != "1,2,3" || w.last().Status != "ok" || w.last().Trigger != "pre_upgrade" {
 		t.Fatal(schema(w), w.runs())
 	}
 	w.laws()
@@ -217,7 +217,7 @@ func TestFR_BACKUP_07_B6_TheArchiveStaysUntilTheNewVersionHasMadeAScheduledBacku
 	}
 	w.clock.Advance(3 * time.Hour)
 	w.wake()
-	if w.last().Trigger != "scheduled" || w.last().SchemaVersion != 2 {
+	if w.last().Trigger != "scheduled" || w.last().SchemaVersion != 3 {
 		t.Fatalf("%+v", w.last())
 	}
 	if got := files(t, w.folder()); slices.Contains(got, archive) || len(got) != 2 {
@@ -234,7 +234,7 @@ func TestFR_BACKUP_07_B6_AScheduledBackupThatFailedVerifyReleasesNothing(t *test
 	archive := filepath.Base(*w.last().LocalPath)
 	w.clock.Advance(27 * time.Hour)
 	w.wake()
-	if w.last().Trigger != "scheduled" || w.last().SchemaVersion != 2 {
+	if w.last().Trigger != "scheduled" || w.last().SchemaVersion != 3 {
 		t.Fatalf("%+v", w.last())
 	}
 	w.exec("UPDATE backup_runs SET error = 'verify_failed' WHERE id = ?", w.last().ID)

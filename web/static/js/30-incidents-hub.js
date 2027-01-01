@@ -143,6 +143,7 @@ const closedText = i => i.resolve_reason === 'recovered' && i.rule.kind === 'dis
   : i.resolve_reason === 'recovered' ? `Recovered: ${RECOVERED[i.rule.kind]?.(i) || 'the alert condition no longer held'}.`
   : i.resolve_reason === 'manual' ? `Resolved by ${i.resolved_by?.display_name ?? 'hand'}.`
   : i.resolve_reason === 'out_of_scope' && i.lede?.endsWith('so this alert is closed. If it comes back full, you get a new one.') ? 'Closed because the disk was not reported for 24 hours.'
+  : i.resolve_reason === 'out_of_scope' && i.lede?.endsWith(' turned off alerts for this disk.') ? i.lede
   : i.resolve_reason === 'out_of_scope' && i.lede === NOT_ALERTED ? `Closed because ${NOT_ALERTED}`
   : CLOSED_BY[i.resolve_reason] ? `Closed because ${CLOSED_BY[i.resolve_reason]}.` : 'Closed.';
 

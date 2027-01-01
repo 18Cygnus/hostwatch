@@ -17,7 +17,7 @@ const loaded = h => STORE.state.screen?.key.startsWith(`host/${h.id}/`) ? STORE.
 const pickedDisk = id => S.picked?.[id] ?? lsGet('hw-disk-' + id);
 function shownDisk(h){
   const disks = h.disks ?? [], kept = pickedDisk(h.id), fullest = list => list.reduce((best, d) => !best || d.pct > best.pct ? d : best, undefined);
-  return disks.find(d => d.mount === kept) ?? disks.find(d => d.mount === '/') ?? fullest(disks.filter(d => !d.quiet)) ?? fullest(disks);
+  return disks.find(d => d.mount === kept) ?? disks.find(d => d.mount === '/') ?? fullest(disks.filter(d => !d.quiet && !d.off)) ?? fullest(disks);
 }
 const LAST_DISK = new Map();
 function diskMount(h){
@@ -58,24 +58,25 @@ function chartSaid({range, cpu, mem, lost, note}){
 function diskCard(h, d, history){
   const others = h.disks.filter(x => x.over && x !== d);
   const name = html`<span title="${d.mount}">${d.name}</span>`, size = html`<span data-live="hd-disk-size">${d.size}</span>`, full = html`<span data-live="hd-disk-full" title="${d.full}">${d.full}</span>`;
-  const guide = words => html`<a class="a-link" href="https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/hub.md#disks-opened-from-the-file-manager" target="_blank" rel="noopener noreferrer" title="${NO_ALERTS}">${words}</a>`;
-  return html`<div class="card dk-card"><div class="lbl">Disk${others.length === 1 ? html`<span class="dk-other"><span>${others[0].name}</span><span class="mono" data-live="hd-disk-other">${others[0].pct}%</span></span>` : others.length ? html`<span class="dk-other"><span>${others.length} over 85%</span></span>` : ''}</div>
+  return html`<div class="card dk-card has-bell">${diskBell(h, d)}<div class="lbl">Disk${others.length === 1 ? html`<span class="dk-other"><span title="${others[0].mount}">${others[0].name}</span><span class="mono" data-live="hd-disk-other">${others[0].pct}%</span></span>` : others.length ? html`<span class="dk-other"><span>${others.length} over 85%</span></span>` : ''}</div>
     <div class="val mono ${d.over ? 'warn' : ''}"><span class="dr" data-live="hd-disk">${d.pct}</span><span class="u-pct">%</span></div>
-    <div class="hint dk-hint ${d.over ? 'warn' : ''}">${d.quiet || d.full ? html`<span class="dk-pair">${name}${size}</span>` : [name, size]}${d.quiet ? html`<span>${d.full ? html`${guide('no alerts')} · ${full}` : html`no alerts · ${guide('Get alerts')}`}</span>` : d.full ? full : ''}</div>
+    <div class="hint dk-hint ${d.over ? 'warn' : ''}">${d.quiet || d.off || d.full ? html`<span class="dk-pair">${name}${size}</span>` : [name, size]}${d.quiet ? html`<span>${d.full ? html`${diskGuide('no alerts')} · ${full}` : html`no alerts · ${diskGuide('Get alerts')}`}</span>` : d.off ? html`<span>${ALERTS_OFF()}</span>` : d.full ? full : ''}</div>
     <div class="dk-since">${history.diskSince}</div>${spark(history.disk ?? [], d.over ? 'var(--warn)' : 'var(--c-mem)', {key: 'spark-Disk-' + d.mount})}</div>`;
 }
 const NO_ALERTS = 'Opened from the file manager. To get alerts, mount the disk under /mnt in /etc/fstab.';
+const diskGuide = words => html`<a class="a-link" href="https://github.com/18Cygnus/hostwatch/blob/main/docs/deploy/hub.md#disks-opened-from-the-file-manager" target="_blank" rel="noopener noreferrer" title="${NO_ALERTS}">${words}</a>`;
+const ALERTS_OFF = () => html`<span class="off-w">${I.belloff}alerts off</span>`;
 let DISKS = {};
 function diskOrder(h){
   if (DISKS.of !== h.id) DISKS = {of: h.id, order: []};
   DISKS.order.push(...h.disks.filter(d => !DISKS.order.includes(d.mount)).sort((a, b) => b.total - a.total).map(d => d.mount));
   return DISKS.order.map(mount => h.disks.find(d => d.mount === mount)).filter(Boolean);
 }
-const diskTitle = d => [d.mount, d.size, d.quiet && 'no alerts'].filter(Boolean).join(' · ');
-const diskLabel = d => [d.mount, `${d.pct}% used`, d.size, d.over && 'over 85%', d.quiet && 'no alerts'].filter(Boolean).join(', ');
+const diskTitle = d => [d.mount, d.size, d.quiet && 'no alerts', d.off && 'alerts off'].filter(Boolean).join(' · ');
+const diskLabel = d => [d.mount, `${d.pct}% used`, d.size, d.over && 'over 85%', d.quiet && 'no alerts', d.off && 'alerts off'].filter(Boolean).join(', ');
 function diskRow(h, shown){
   const open = S.disksOpen === h.id;
-  return html`<div class="dk${open ? ' open' : ''}" data-grow="dk-${h.id}"><div class="dk-list" role="radiogroup" aria-label="Disk shown in the card">${diskOrder(h).map(d => html`<button class="dk-box btn" role="radio" aria-checked="${d === shown}" tabindex="${d === shown ? 0 : -1}" data-act="pickdisk" data-arg="${d.mount}" data-live="dk-box-${d.mount}" title="${diskTitle(d)}" aria-label="${diskLabel(d)}" ${d.over || d === shown || d.mount === '/' ? html`data-keep` : ''} style="--g:${Math.max(1, Math.round((d.total / 1e6) ** .6))}"><i class="${d.over ? 'warn' : ''}" data-live="dk-bar-${d.mount}" style="width:${d.pct}%"></i><b>${d.name}</b><span class="mono ${d.over ? 'warn' : ''}" data-live="dk-pct-${d.mount}">${d.pct}%</span></button>`)}</div><button class="dk-more btn" data-act="diskfold" aria-expanded="${open}" hidden></button></div>`;
+  return html`<div class="dk${open ? ' open' : ''}" data-grow="dk-${h.id}"><div class="dk-list" role="radiogroup" aria-label="Disk shown in the card">${diskOrder(h).map(d => html`<button class="dk-box btn" role="radio" aria-checked="${d === shown}" tabindex="${d === shown ? 0 : -1}" data-act="pickdisk" data-arg="${d.mount}" data-live="dk-box-${d.mount}" title="${diskTitle(d)}" aria-label="${diskLabel(d)}" ${d.over || d === shown || d.mount === '/' ? html`data-keep` : ''} style="--g:${Math.max(1, Math.round((d.total / 1e6) ** .6))}"><i class="${d.over ? 'warn' : ''}" data-live="dk-bar-${d.mount}" style="width:${d.pct}%"></i><b>${d.name}</b>${d.off || d.quiet ? I.belloff : ''}<span class="mono ${d.over ? 'warn' : ''}" data-live="dk-pct-${d.mount}">${d.pct}%</span></button>`)}</div><button class="dk-more btn" data-act="diskfold" aria-expanded="${open}" hidden></button></div>`;
 }
 function foldDisks(){
   const row = document.querySelector('#view .dk'); if (!row) return;
@@ -139,7 +140,7 @@ function renderHost(){
   const down = h.noData && !h.note;
   const history = hostHistory(h) ?? {...NO_HISTORY, range: S.range, note: STORE.state.screen?.error ? 'Could not load the history. Trying again.' : 'Loading history…'};
   const cpuC = 'var(--cpu-c)';   // amber only while CPU is over the line now; ticks flip .cpu-hot on the pane (N5)
-  const card = (lbl, val, unit, hint, s, color, warn, liveKey = '') => html`<div class="card"><div class="lbl">${lbl}</div><div class="val mono ${warn ? 'warn' : ''}"><span class="dr" ${liveKey ? html`data-live="${liveKey}"` : ''}>${val}</span>${unit === '%' && val !== '—' ? html`<span class="u-pct">%</span>` : unit && val !== '—' ? html`<small>${unit}</small>` : ''}</div><div class="hint ${warn ? 'warn' : ''}">${hint}</div>${spark(s, color, {key: 'spark-' + lbl})}</div>`;
+  const card = (lbl, val, unit, hint, s, color, warn, liveKey = '', bell = '') => html`<div class="card${bell ? ' has-bell' : ''}">${bell}<div class="lbl">${lbl}</div><div class="val mono ${warn ? 'warn' : ''}"><span class="dr" ${liveKey ? html`data-live="${liveKey}"` : ''}>${val}</span>${unit === '%' && val !== '—' ? html`<span class="u-pct">%</span>` : unit && val !== '—' ? html`<small>${unit}</small>` : ''}</div><div class="hint ${warn ? 'warn' : ''}">${hint}</div>${spark(s, color, {key: 'spark-' + lbl})}</div>`;
   const inc = INC.find(i => i.host === h.id && i.status !== 'resolved');
   const hostChecks = CHECKS.filter(c => c.host === h.id);
   const events = hostEvents(h);
@@ -170,7 +171,7 @@ function renderHost(){
       <div class="cards${listed ? ' dk-cards' : ''}">
         ${card('CPU', fNum(h.cpu), h.cpu == null ? '' : '%', h.load == null ? h.note || 'No data' : html`load <span class="dr" data-live="hd-load">${fNum(h.load, 2)}</span>${h.cores ? ` on ${h.cores} cores` : ''}`, history.cpu, cpuC, h.cpu >= 85, 'hd-cpu')}
         ${card('Memory', fNum(h.mem), h.mem == null ? '' : '%', h.mem == null ? h.note || 'No data' : h.ram ? html`<span class="dr" data-live="hd-memgb">${memGB(h)}</span> of ${h.ram} GB used` : '', history.mem, 'var(--c-mem)', h.mem >= 90, 'hd-mem')}
-        ${listed ? diskCard(h, disk, history) : card('Disk', fNum(used), used == null ? '' : '%', used == null ? h.note || 'No data' : html`<span data-live="hd-disk-hint">${h.diskHint}</span>${history.diskSince ? html`<div class="dk-since">${history.diskSince}</div>` : ''}`, history.disk, over ? 'var(--warn)' : 'var(--c-mem)', over, 'hd-disk')}
+        ${listed ? diskCard(h, disk, history) : card('Disk', fNum(used), used == null ? '' : '%', used == null ? h.note || 'No data' : html`<span data-live="hd-disk-hint">${h.diskHint}</span>${disk?.off ? html`<div>${ALERTS_OFF()}</div>` : ''}${history.diskSince ? html`<div class="dk-since">${history.diskSince}</div>` : ''}`, history.disk, over ? 'var(--warn)' : 'var(--c-mem)', over, 'hd-disk', h.noData ? '' : diskBell(h, disk ?? h.allDisks?.find(d => d.mount === '/') ?? h.allDisks?.[0]))}
         ${card('Network', ...(h.net == null ? ['—', ''] : rate(h.net)), h.net == null ? h.note || 'No data' : html`<span data-live="hd-net-hint">${h.netHint}</span>`, history.net, 'var(--c-mem)', false, 'hd-net')}
       </div>
       ${listed ? diskRow(h, disk) : ''}

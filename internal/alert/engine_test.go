@@ -590,6 +590,7 @@ func TestFR_ALERT_16_L2_05_TheOpeningTransactionLooksAgain(t *testing.T) {
 	for name, change := range map[string]string{
 		"the rule was switched off": "UPDATE alert_rules SET enabled = 0",
 		"the host was paused":       "UPDATE hosts SET paused_at = 1",
+		"the disk was switched off": "INSERT INTO disk_alerts_off (host_id, mount, off_at) VALUES ('hst_00000000000000000000000001', '/var', 1)",
 		"the pair was latched": `INSERT INTO incidents (id, rule_name, rule_kind, urgency, severity, dedup_key, subject_type, status,
 			title, resolved_at, resolve_reason, manual_latch)
 			SELECT 'inc_00000000000000000000000001', 'r', kind, urgency, 'warn', id || '|host:hst_00000000000000000000000001|mount:/var', 'host',

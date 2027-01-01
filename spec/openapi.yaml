@@ -1832,6 +1832,62 @@ paths:
       x-hw-audit: host.delete
       x-hw-fr-area: HOST
       x-hw-screen: Host detail
+  /api/v1/hosts/{host_id}/disk-alerts:
+    put:
+      operationId: setDiskAlerts
+      tags:
+      - hosts
+      summary: Turn the alerts of one disk off or on
+      description: |-
+        Off: no disk rule (disk almost full, disk will fill, and disk rules of your own) watches this mount of this host. Its readings and history are kept, it is not counted as the fullest disk, and it stays off when the disk is unplugged and mounted there again. Open alerts of the disk are closed at once with `resolve_reason` `out_of_scope` and no recovery message. On: the disk is judged from the start, and a new alert opens if it is still full.
+
+        A disk can only be switched off when the host has reported its mount, and a disk opened from the file manager is refused. Sending the state the disk already has changes nothing.
+      parameters:
+      - $ref: '#/components/parameters/HostIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiskAlertsChange'
+      security:
+      - sessionCookie:
+        - admin
+        csrfToken: []
+      - apiToken:
+        - write
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiskAlerts'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-hw-min-role: admin
+      x-hw-token-scope: write
+      x-hw-session-only: false
+      x-hw-rate-limit: default
+      x-hw-audit: host.disk_alerts
+      x-hw-fr-area: ALERT
+      x-hw-screen: Host detail, Disk card bell
   /api/v1/hosts/{host_id}/series:
     get:
       operationId: getHostSeries
@@ -7046,6 +7102,32 @@ components:
       - used_bytes
       - used_pct
       - full_in_seconds
+    DiskAlertsChange:
+      type: object
+      properties:
+        mount:
+          type: string
+        alerts:
+          type: boolean
+      required:
+      - mount
+      - alerts
+      additionalProperties: false
+    DiskAlerts:
+      type: object
+      properties:
+        mount:
+          type: string
+        alerts:
+          type: boolean
+        closed_incidents:
+          type: integer
+          minimum: 0
+          description: Open alerts of this disk that this request closed.
+      required:
+      - mount
+      - alerts
+      - closed_incidents
     HostLatest:
       type: object
       properties:
@@ -7253,6 +7335,11 @@ components:
           oneOf:
           - $ref: '#/components/schemas/HostLatest'
           - type: 'null'
+        alerts_off_mounts:
+          type: array
+          items:
+            type: string
+          description: Mounts whose disk alerts are off. Absent when every disk is watched.
         open_incident_count:
           type: integer
         created_at:
@@ -9272,7 +9359,7 @@ components:
             - rule_deleted
             - out_of_scope
           - type: 'null'
-          description: 'out_of_scope: the rule no longer covers the subject, because its scope or metric or the group of the host changed, or the disk is one opened from the file manager. The alert engine closes the incident at its next evaluation, without a recovery message.'
+          description: 'out_of_scope: the rule no longer covers the subject, because its scope or metric or the group of the host changed, or the disk is one opened from the file manager, where the alert engine closes the incident at its next evaluation; or an admin turned off the alerts of the disk, which closes it at once. No recovery message is sent.'
         muted_until:
           type:
           - string

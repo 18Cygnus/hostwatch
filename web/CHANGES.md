@@ -285,6 +285,16 @@ The disks of a server (FR-METRIC-08, FR-UI-01): a server with more than one disk
 +.dk-box.btn:active,.dk-more.btn:active{transform:none}@media (pointer:coarse){.dk-box:active{background:var(--raise)}}.dk-box:focus-visible,.dk-more:focus-visible{outline-offset:-2px}
 +@media (hover:hover) and (pointer:fine){.dk-box:not([aria-checked=true]):hover::after{box-shadow:inset 0 0 0 1px var(--line-2)}.dk-more:hover{background:var(--hover)}}
 +@media (pointer:coarse){.dk{--dk-h:44px}@container detail (max-width:560px){.dk{--dk-lines:2}}}
++.card.has-bell{position:relative}.dk-bell{position:absolute;top:10px;right:9px;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;color:var(--faint)}.dk-bell svg{width:14px;height:14px}.dk-bell.off{color:var(--body)}.has-bell .dk-other{margin-right:25px}.dk-bell[aria-expanded=true]{background-color:var(--raise);color:var(--text)}
++@media (hover:hover) and (pointer:fine){.dk-bell:hover{background-color:var(--raise);color:var(--text)}}
++@media (pointer:coarse){.dk-bell::after{content:"";position:absolute;inset:-8px}}
++.off-w{display:inline-flex;align-items:center;gap:5px;color:var(--body)}.off-w>svg,.dk-box>svg{width:12px;height:12px;flex:none}.dk-box>svg{position:relative}.dk-box:has(>svg){justify-content:flex-start;gap:6px}.dk-box>svg~.mono{margin-left:auto;padding-left:4px}
++.dkm{position:fixed;z-index:80;width:272px;padding:6px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2)}.dkm h3{padding:6px 10px 4px;font-size:12px;line-height:16px;font-weight:500;color:var(--faint)}
++.sw-l{max-height:min(286px,calc(100dvh - 192px));overflow:auto;overscroll-behavior:contain}.sw-r{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:5px 10px;border-radius:8px}.sw-r>span:first-child{flex:1;min-width:0}.sw-r b,.sw-r small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sw-r b{font-weight:500;line-height:17px}.sw-r small{font-size:11.5px;line-height:16px;color:var(--muted)}.sw-r>.word,.sw-r>.a-link{font-size:12.5px;color:var(--muted)}.sw-r:focus-visible{outline-offset:-2px}.sw-r.btn:active{transform:none}
++[aria-checked=true]>.a-sw{background:var(--accent)}[aria-checked=true]>.a-sw i{transform:translateX(12px)}
++@media (hover:hover) and (pointer:fine){button.sw-r:hover{background-color:var(--hover)}}
++.dkm>p{margin:4px 10px;padding-top:8px;border-top:1px solid var(--line);font-size:11.5px;line-height:17px;color:var(--muted);text-wrap:pretty}
++.a-off{display:flex;align-items:center;gap:7px;margin-top:10px;font-size:12.5px;line-height:18px;color:var(--muted);overflow-wrap:anywhere}.a-off>svg{width:12px;height:12px;flex:none}
 +@container detail (max-width:560px){.card .dk-hint{height:36px;margin-bottom:-6px}.dk-card{position:relative}.dk-card .dk-since{position:absolute;left:16px;right:16px;bottom:26px}}
 +@media (pointer:coarse){@container detail (max-width:560px){.chart-card .chart-top{justify-content:flex-start;gap:8px 14px}.chart-card .legend{display:contents}.chart-card h3{flex:1 1 calc(100% - 104px)}.chart-card .chart-act{order:1}.chart-card .chart-act svg{display:none}.chart-card .legend>span{order:2}.chart-card .ch-reset{top:auto;bottom:calc(100% + 5px)}}}
 ```
@@ -570,7 +580,7 @@ ARY-96: on a phone, the reason a dialog's buttons are held takes its own line ab
 +.modal-scrim.drawer-mode .m-scroll{margin-inline:-24px calc(-24px - env(safe-area-inset-right,0px));padding-inline:24px calc(24px + env(safe-area-inset-right,0px))}
 +@media (max-height:500px){.modal .m-scroll{min-height:112px;overscroll-behavior:auto}}.modal-scrim[data-kb] .m-scroll{min-height:72px;overscroll-behavior:auto}
 +@media (pointer:coarse) and (min-height:501px){.m-head,.modal .m-foot{touch-action:pinch-zoom}}
-+@media (pointer:coarse){.modal-scrim.drawer-mode .modal{padding-bottom:max(14px,env(safe-area-inset-bottom,0px))}.modal-scrim.drawer-mode[data-kb] .modal{padding-bottom:14px}input[type=date].m-inp{appearance:none;min-width:0}.m-inp::-webkit-date-and-time-value{margin:0;text-align:left}}
++@media (pointer:coarse){.modal-scrim.drawer-mode .modal{padding-bottom:max(14px,env(safe-area-inset-bottom,0px))}.modal-scrim.drawer-mode[data-kb] .modal{padding-bottom:14px}}
 +@media (max-width:560px){.modal-scrim.drawer-mode .modal{border-radius:0}}
 ```
 The U3 hunks go on.
@@ -714,7 +724,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.actbar .amenu{top:auto;bottom:calc(100% + 6px);transform-origin:bottom left}.actbar .btns .amenu .btn{flex:none;justify-content:flex-start;min-height:0}
 +@media (max-height:500px){.actbar .amenu{max-height:calc(100dvh - var(--sb-h) - 130px);overflow:auto}}@container story (max-width: 255px){.actbar .amenu{max-height:max(152px,calc(100dvh - var(--sb-h) - 182px))}}
 +button.as-i{color:inherit}.as-qe{margin-left:-12px}button.as-hb{display:inline-flex;align-items:center;gap:6px}
-+.a-when{display:flex;flex-direction:column;gap:2px;margin-top:6px}.amenu p.amenu-was{margin:4px 10px 6px;padding:0;border:0;color:var(--body)}.as-v{color:var(--muted)}.m-when{display:grid;grid-template-columns:minmax(0,1fr) 76px;gap:6px}.m-stack{display:flex;flex-direction:column;gap:14px}.m-stack[hidden]{display:none}
++.a-when{display:flex;flex-direction:column;gap:2px;margin-top:6px}.amenu p.amenu-was{margin:4px 10px 6px;padding:0;border:0;color:var(--body)}.as-v{color:var(--muted)}.m-stack{display:flex;flex-direction:column;gap:14px}.m-stack[hidden]{display:none}
 +.dhead .amenu{left:auto;right:0;transform-origin:top right}
 +@media (pointer:coarse){.amute-wrap[data-for] .amenu .btn{height:44px}}
 +@container story (max-width: 600px){.actbar .btns.steady{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.actbar .btns.steady>.btn{padding:0 4px}.steady [data-arg=ack]{grid-column:1}.steady .amute-wrap{grid-column:2}.steady [data-arg=resolved],.steady [data-arg=open]{grid-column:3}.steady .amute-wrap>.btn{width:100%;height:100%}.steady .amenu{left:calc(50% - 118px)}}
@@ -729,6 +739,41 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.inc{--pop-shadow:0 0 #0000}
 +.ghost.primary,.pri-btn{box-shadow:none}
 +.nav-i[aria-current=page]{box-shadow:0 1px 2px rgba(0,0,0,.18),0 3px 8px -5px color-mix(in srgb,var(--accent) 55%,transparent)}
++
++.mw-range.msel-btn{height:auto;min-height:36px;padding-block:6px}.mw-range .msel-v{display:flex;flex-wrap:wrap;column-gap:.3em;white-space:normal}.mw-range .msel-v span{white-space:nowrap}
++.m-note b{font-weight:500;color:var(--text)}.m-note.bad{color:var(--crit-ink)}
++.cal-layer{position:absolute;inset:0;z-index:2}
++.cal-pop{position:absolute;width:512px;max-width:calc(100% - 4px);max-height:calc(100% - 16px);overflow:auto;overscroll-behavior:contain;padding:12px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);transform-origin:top left}
++.cal-pop:focus{outline:none}
++.cal-ends,.cal-months{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cal-ends{margin-bottom:8px}.cal-months{gap:16px}
++.cal-end{display:grid;grid-template-columns:minmax(0,1fr) 66px;align-items:center;border-radius:9px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line-2)}
++.cal-end[data-on]{box-shadow:inset 0 0 0 1px var(--accent)}
++.cal-end button{height:44px;padding:0 11px;border-radius:9px;line-height:16px}.cal-end small{display:block;font-size:11px;color:var(--faint)}.cal-end b{display:block;font-weight:500;white-space:nowrap}
++.cal-end input{width:100%;min-width:0;height:44px;border:0;background:none;text-align:center;border-radius:9px;font-size:13px;font-weight:500}.cal-end input[aria-invalid=true]{box-shadow:inset 0 0 0 1px var(--crit)}
++.cal-h{display:flex;align-items:center;height:32px;padding-left:4px}.cal-h b{flex:1;font-size:13px;font-weight:600;letter-spacing:-.01em}
++.cal-nav{display:grid;place-items:center;width:32px;height:28px;border-radius:8px;color:var(--body)}.cal-nav svg{width:14px;height:14px}.cal-nav[aria-disabled=true]{color:color-mix(in srgb,var(--faint) 45%,transparent);cursor:default}
++.cal-grid{width:100%;border-collapse:collapse;table-layout:fixed}
++.cal-grid th{height:24px;font-size:11px;font-weight:500;color:var(--faint);text-align:center}
++.cal-grid td{position:relative;height:32px;text-align:center}
++.cal-day{position:relative;display:grid;place-items:center;width:100%;height:30px;border-radius:8px;font-size:12.5px;font-weight:500;color:var(--body);font-variant-numeric:tabular-nums}
++.cal-day[aria-disabled=true]{color:color-mix(in srgb,var(--faint) 50%,transparent);font-weight:400;cursor:default}
++.cal-day[aria-current=date]::after{content:"";position:absolute;bottom:3px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:currentColor}
++.cal-grid td:is(.mid,.from,.to)::before{content:"";position:absolute;inset:1px 0;background:color-mix(in srgb,var(--accent) 13%,transparent)}
++:root[data-theme=dark] .cal-grid td:is(.mid,.from,.to)::before{background:color-mix(in srgb,var(--accent) 15%,transparent)}
++.cal-grid td.from::before{border-radius:8px 0 0 8px}.cal-grid td.to::before{border-radius:0 8px 8px 0}
++.cal-grid tr>td:is(.mid,.to):first-child::before{border-top-left-radius:8px;border-bottom-left-radius:8px}.cal-grid tr>td:is(.mid,.from):last-child::before{border-top-right-radius:8px;border-bottom-right-radius:8px}
++.cal-day.on{--press:color-mix(in srgb,#000 20%,transparent);background-color:var(--accent);color:var(--on-accent);font-weight:600}
++.cal-day:focus-visible{outline-offset:-1px;z-index:1}.cal-day.on:focus-visible{outline-offset:2px}
++@media (hover:hover) and (pointer:fine){.cal-day:not(.on,[aria-disabled=true]):hover,.cal-nav:not([aria-disabled=true]):hover{background-color:var(--raise);color:var(--text)}}
++.cal-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;padding-top:10px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}.cal-foot .bad{color:var(--crit-ink)}.cal-foot .ghost{flex:none}
++.cal-layer.kb .btn{transition:none}
++@media (pointer:coarse),(max-width:600px){
++  .mw-range.msel-btn{min-height:44px}.cal-h{height:44px}.cal-h b{font-size:15px}.cal-nav{width:44px;height:44px}.cal-nav svg{width:17px;height:17px}
++  .cal-grid td{height:44px}.cal-day{height:42px;font-size:15px}.cal-day[aria-current=date]::after{bottom:6px}.cal-foot .ghost{height:44px;padding:0 20px}
++}
++@media (pointer:coarse),(max-width:600px){.cal-months{grid-template-columns:minmax(0,1fr)}}
++@media (max-width:600px){.cal-pop{padding:10px}.cal-end{grid-template-columns:minmax(0,1fr) 62px}.cal-end button{padding:0 0 0 10px}}
++@media (max-width:340px){.cal-pop{padding:4px}}
 ```
 ARY-91, S2: the grey hint of the password field is not shown while that field shows its error, which says the same. IDs: FR-SETUP-03, FR-USER-02.
 
@@ -843,7 +888,7 @@ The name of the disk or server gives way with an ellipsis and is whole in its ti
 
 ## The dates of a window on a phone
 
-The sentence under the dates of a one-off window keeps two lines of room up to 640 px, so the fields below do not move while a date or a time is being written. It describes both date fields to a screen reader, and names the year of a date more than 183 days away. IDs: FR-ALERT-09, FR-UI-08.
+The sentence under the range of a one-off window keeps two lines of room up to 640 px, so the fields below do not move when the range changes. It describes the button of the range to a screen reader, and names the year of a date more than 183 days away. IDs: FR-ALERT-09, FR-UI-08.
 
 ## A comma and one mark on an incident
 
@@ -895,7 +940,7 @@ The owner asked for the look of a runbook on steps 1 and 2 instead of the boxes 
 
 ## Dialogs and drawers on a touch screen (ARY-143)
 
-On a touch screen the head and the buttons of a dialog stay where they are and only the part between them scrolls, so nothing can show under the buttons. A drawer that fills the screen has square corners, under its buttons there is only the safe area, the date field looks like the time field, and with the keyboard up the dialog ends above it. With a mouse nothing changes.
+On a touch screen the head and the buttons of a dialog stay where they are and only the part between them scrolls, so nothing can show under the buttons. A drawer that fills the screen has square corners, under its buttons there is only the safe area, and with the keyboard up the dialog ends above it. With a mouse nothing changes.
 ## The incident list of a phone (ARY-144)
 
 On a phone every incident is the same card with a chevron: the title first, then the server, then the state and the age. A resolved one says when it was resolved and when it opened on every screen, because the list is sorted by the opening. No row looks chosen, the edges of Fleet health, the tabs and the cards are one line, and back from an incident its card is where it was, also when newer ones arrived above it, and is lit for a second. On a touch screen a finger tints the row, a resolved one is quiet, and a row of Uptime checks or Alert rules looks chosen only while its detail is on screen (`css/app.css`, hunks above). IDs: FR-INC-07, FR-INC-08, FR-UI-09.
@@ -926,3 +971,15 @@ The page reads the hub (`js/29-uptime-hub.js`); the demo keeps the prototype's s
 ## Big charts for a finger (ARY-145)
 
 The server, incident and check charts share `js/40-chart-touch.js`. On a touch screen a hold, or a sideways drag, puts a crosshair on the nearest point; it stays after the finger lifts and a tap outside takes it away. A pinch zooms time, a sideways drag pans a zoomed chart, two taps or **Reset** show the whole range. The values are read in the legend above the chart and the time on the axis, never under the finger. On a narrow touch screen Create alert sits beside the title, so the values keep a row of their own. A vertical swipe scrolls the page (`touch-action: pan-y`). A mouse keeps the tooltip of the server chart; the arrow keys move the crosshair on a focused chart. Both ends give and spring back, the value axis eases to its new range, and a chart that was left opens whole. Zoom stops at 8 points, because the hub serves a fixed number of points for each range. The Disk card of a server with several disks is as tall as the other three in the two-column layout. IDs: FR-UI-09, FR-UI-01.
+
+## Maintenance window: editing one that runs (ARY-140)
+
+While a window runs, a press on a day moves its end; the start moves only after a press on **Starts**. IDs: FR-ALERT-09.
+
+## Maintenance window: one range, two months (ARY-140)
+
+**Starts** and **Ends** of a one-off window are one button, `.mw-range`, that opens a dialog over the form (`js/32-5-date-range.js`, classes `cal-*` in `app.css`, in the last block of the overview and host detail hunks above). Two months stand side by side for a mouse, one on a touch screen or up to 600 px wide, Monday first, always six rows. The first press moves the window and keeps its length, the second sets the end day; the times are typed in the dialog. An end day that was pressed stays: a typed time or a new start moves it only when the window would not end after it starts. A window that is running opens on **Ends**. **Done** and a press outside keep it, and that press does not reach the form behind; a time that is no time keeps the dialog open. Escape puts back what was there. The dialog traps Tab, the form behind it is inert, and the grid follows the WAI-ARIA date picker keys. Days before today in the hub's time zone are off, and a start that has passed stays shown. It opens with a 150 ms scale for a pointer only. Cells are 44 px high on a touch screen or a narrow one. On a phone it is as wide as the button, and 328 px when that is too narrow for 44 px cells. IDs: FR-ALERT-09, FR-UI-01.
+
+## Alerts of one disk: a bell on the Disk card (ARY-125)
+
+The Disk card of a server gains a bell that lists its disks with a switch each, as chosen by the owner (variant B1). A disk that is off gets a crossed bell on its box and on the card, loses its amber and is not the fullest disk; a disk opened from the file manager gets the same mark on its box. The rule page names what is not watched. The styles are `.dk-bell`, `.off-w`, `.dkm`, `.sw-l`, `.sw-r` and `.a-off`, in the disk hunk above. IDs: FR-ALERT-05, FR-ALERT-16, FR-UI-02.

@@ -25,7 +25,7 @@ func copyOf(t *testing.T, name string, change func(*testing.T, *DB)) string {
 
 func TestFR_BACKUP_09_1_InspectTellsAWholeConfigurationDatabaseFromAnythingElse(t *testing.T) {
 	unchanged := func(*testing.T, *DB) {}
-	if version, err := Inspect(t.Context(), copyOf(t, "hostwatch", unchanged)); err != nil || version != 1 {
+	if version, err := Inspect(t.Context(), copyOf(t, "hostwatch", unchanged)); err != nil || version != 2 {
 		t.Fatal(version, err)
 	}
 	asIfWritten := copyOf(t, "hostwatch", unchanged)

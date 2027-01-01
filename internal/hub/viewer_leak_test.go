@@ -320,6 +320,16 @@ func (h *leakHunt) everyAdminAction(t *testing.T) {
 	h.act(t, "setRunbookStep", `{"checked":true}`, down, "0")
 	h.act(t, "resolveIncident", `{}`, down)
 	h.act(t, "reopenIncident", `{}`, down)
+	if err := h.db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec("INSERT INTO host_disks_1m (host_id, mount, ts, used_bytes, total_bytes) VALUES (?, '/', 60, 95, 100)", web)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	full95 := h.incident(t, "5", full, "metric_threshold", web, "")
+	execOn(t, h.db, "UPDATE incidents SET dedup_key = dedup_key || '|mount:/', metric_key = 'disk' WHERE id = '"+full95+"'")
+	h.act(t, "setDiskAlerts", `{"mount":"/","alerts":false}`, web)
+	h.act(t, "setDiskAlerts", `{"mount":"/","alerts":true}`, web)
 	h.act(t, "updateHost", `{"group_id":"`+last(h.ids["group_id"])+`","tag_ids":["`+last(h.ids["tag_id"])+`"],"paused":true}`, web)
 	h.act(t, "updateHost", `{"paused":false}`, web)
 	h.act(t, "reopenIncident", `{}`, down)

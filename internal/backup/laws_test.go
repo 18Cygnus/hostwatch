@@ -407,13 +407,13 @@ func TestFR_BACKUP_07_B6_KilledDuringTheBackupOrTheMigration(t *testing.T) {
 				}
 			})
 			w.open()
-			if schema(w) != "1" {
+			if schema(w) != "1,2" {
 				t.Fatal("a half migration stayed", schema(w))
 			}
 			w.stop()
 			w.must(upgrade(t, w.data, w.log, newer(t, addTable)))
 			w.reopen(addTable)
-			if schema(w) != "1,2" || w.last().Status != "ok" || w.last().Trigger != "pre_upgrade" {
+			if schema(w) != "1,2,3" || w.last().Status != "ok" || w.last().Trigger != "pre_upgrade" {
 				t.Fatalf("%s %+v", schema(w), w.runs())
 			}
 			w.laws()

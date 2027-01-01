@@ -20,7 +20,7 @@ import (
 
 func withUpgrade(t *testing.T) fs.FS {
 	t.Helper()
-	out := fstest.MapFS{"hostwatch/0002_test.sql": {Data: []byte("CREATE TABLE upgraded (n INTEGER) STRICT;\n")}}
+	out := fstest.MapFS{"hostwatch/0003_test.sql": {Data: []byte("CREATE TABLE upgraded (n INTEGER) STRICT;\n")}}
 	released, err := fs.Glob(migrations.FS, "*/*.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +38,7 @@ func withUpgrade(t *testing.T) fs.FS {
 func alpha2(t *testing.T) fs.FS {
 	t.Helper()
 	out := fstest.MapFS{}
-	for _, name := range []string{"hostwatch/0001_init.sql", "metrics/0001_init.sql"} {
+	for _, name := range []string{"hostwatch/0001_init.sql", "hostwatch/0002_disk_alerts_off.sql", "metrics/0001_init.sql"} {
 		data, err := fs.ReadFile(migrations.FS, name)
 		if err != nil {
 			t.Fatal(err)
@@ -86,7 +86,7 @@ func TestFR_BACKUP_07_1_B6_TheHubBacksItselfUpBeforeItMigrates(t *testing.T) {
 	if err := db.Hostwatch.Reader.Do(t.Context(), func(tx *sqlitex.Tx) error {
 		return tx.QueryRow(`SELECT (SELECT group_concat(trigger || ' ' || status || ' ' || schema_version) FROM backup_runs)
 			|| ', schema ' || (SELECT max(version) FROM schema_migrations)`).Scan(&got)
-	}); err != nil || got != "pre_upgrade ok 1, schema 2" {
+	}); err != nil || got != "pre_upgrade ok 2, schema 3" {
 		t.Fatal(got, err)
 	}
 }
@@ -129,7 +129,7 @@ func TestFR_BACKUP_07_1_ARY100_AnUpgradeFromAlpha2IsBackedUpThoughOnlyMetricsCha
 	if err := db.Hostwatch.Reader.Do(t.Context(), func(tx *sqlitex.Tx) error {
 		return tx.QueryRow(`SELECT (SELECT group_concat(trigger || ' ' || status || ' ' || schema_version) FROM backup_runs)
 			|| ', metrics ' || (SELECT max(version) FROM metrics.schema_migrations)`).Scan(&got)
-	}); err != nil || got != "pre_upgrade ok 1, metrics 4" {
+	}); err != nil || got != "pre_upgrade ok 2, metrics 4" {
 		t.Fatal(got, err)
 	}
 }
