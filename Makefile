@@ -61,7 +61,7 @@ test-extra: offline
 
 test-homes: offline
 	$(GO) mod download
-	$(GOTEST) -count=1 -run '_ARY(110|152)_' ./internal/hub
+	$(GOTEST) -timeout 20m -count=1 -run '_ARY(110|152)_' ./internal/hub
 
 ui-diff:
 	scripts/ui-diff

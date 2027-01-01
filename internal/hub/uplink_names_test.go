@@ -144,6 +144,7 @@ func TestFR_HUB_05_ARY152_ManyChecksOfNamesHideNoDeath(t *testing.T) {
 	for _, quick := range []bool{false, true} {
 		for name, out := range map[string]string{"no name can be looked up": "", "one domain is broken": ".c0.example"} {
 			t.Run(fmt.Sprintf("%s, fails at once %v", name, quick), func(t *testing.T) {
+				t.Parallel()
 				settledHouse(t, manyChecks(100), func(h *house) {
 					h.net.state(func(n *network) { n.quick, n.mute = quick, []string{out} })
 					h.run(10 * time.Minute)
@@ -174,6 +175,7 @@ func TestFR_HUB_05_ARY152_ARestartWhileTheLineIsOutIsNoReturn(t *testing.T) {
 	for _, quick := range []bool{false, true} {
 		for _, interval := range []int{60, 300} {
 			t.Run(fmt.Sprintf("fails at once %v, every %d s", quick, interval), func(t *testing.T) {
+				t.Parallel()
 				c := oneVPS()
 				c.interval, c.checks = interval, append(c.checks, "http://198.51.100.30/")
 				settledHouse(t, c, func(h *house) {

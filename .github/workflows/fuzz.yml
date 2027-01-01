@@ -30,6 +30,7 @@ jobs:
         include:
           - {names: '', runs: 5000}
           - {names: WithoutNames, runs: 2500}
+          - {names: WithManyChecks, runs: 400}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

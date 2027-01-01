@@ -25,7 +25,7 @@ const (
 	lateAfter   = 5 * time.Second
 	stuckAfter  = 5 * time.Second
 	recheck     = 20 * time.Second
-	nameless    = 5 * time.Minute
+	lookupRest  = 5 * time.Minute
 )
 
 var (
@@ -270,7 +270,7 @@ func (s *Scheduler) finish(j job, again, lost bool, result Result) {
 			}
 			sl.attempt, sl.lost, sl.excused = 0, lost, result.Error == HubOffline
 			if sl.excused && result.Lookup {
-				sl.due = max(sl.due, now+nameless+s.Jitter(nameless))
+				sl.due = max(sl.due, now+lookupRest+s.Jitter(lookupRest))
 			}
 			sl.ready = sl.due
 		}

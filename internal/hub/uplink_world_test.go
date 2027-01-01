@@ -275,7 +275,7 @@ func blackouts(r *rand.Rand, warm time.Duration, cuts []span) (out []blackout, l
 	return out, at
 }
 
-func (w *world) withoutNames() *world {
+func (w *world) withoutNames(crowded bool) *world {
 	if len(w.primary) == 0 {
 		return w
 	}
@@ -290,7 +290,7 @@ func (w *world) withoutNames() *world {
 		first += 17 * time.Minute
 	}
 	w.dns, last = blackouts(r, first, w.cuts)
-	if many := rand.New(rand.NewPCG(w.seed, 200)); many.IntN(10) == 0 || os.Getenv("WORLD_CROWD") != "" {
+	if many := rand.New(rand.NewPCG(w.seed, 200)); many.IntN(10) == 0 || crowded {
 		last = w.manyChecks(many)
 	}
 	w.how.takeHome(w.dns)
@@ -829,7 +829,12 @@ func TestFR_HUB_05_ARY110_RandomHomes(t *testing.T) { randomHomes(t, 200, newWor
 
 func TestFR_HUB_05_ARY152_RandomHomesWithoutNames(t *testing.T) {
 	withoutRace(t)
-	randomHomes(t, 60, func(seed uint64) *world { return newWorld(seed).withoutNames() })
+	randomHomes(t, 60, func(seed uint64) *world { return newWorld(seed).withoutNames(false) })
+}
+
+func TestFR_HUB_05_ARY152_RandomHomesWithManyChecks(t *testing.T) {
+	withoutRace(t)
+	randomHomes(t, 8, func(seed uint64) *world { return newWorld(seed).withoutNames(true) })
 }
 
 func randomHomes(t *testing.T, runs int, newWorld func(seed uint64) *world) {
@@ -849,9 +854,9 @@ func randomHomes(t *testing.T, runs int, newWorld func(seed uint64) *world) {
 	if longest > time.Hour || raceEnabled {
 		seeds = nil
 	}
-	seeds = slices.DeleteFunc(seeds, func(seed uint64) bool { return newWorld(seed).end > 2*time.Hour })
+	seeds = slices.DeleteFunc(seeds, func(seed uint64) bool { return newWorld(seed).end > 2*time.Hour || newWorld(seed).crowd > 0 })
 	for seed := first; runs > 0; seed++ {
-		if newWorld(seed).end <= longest {
+		if w := newWorld(seed); w.crowd > 0 || w.end <= longest {
 			seeds, runs = append(seeds, seed), runs-1
 		}
 	}
