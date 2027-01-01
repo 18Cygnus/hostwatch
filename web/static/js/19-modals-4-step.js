@@ -6,7 +6,7 @@ let modalPrevFocus = null, modalLeaveT = 0;
 const modalOpen = () => { const s = document.getElementById('modal-scrim'); return !s.hidden && !s.hasAttribute('data-leave'); };
 const focusKey = el => el?.dataset?.act ? `[data-act="${el.dataset.act}"]` + (el.dataset.arg != null ? `[data-arg="${CSS.escape(el.dataset.arg)}"]` : '') : null;
 function openModal(content, {drawer = false, label = 'Dialog'} = {}){
-  closeSelectMenus(false); closeCalendar(); closeMobileSheet({instant: true});   // one layer at a time
+  closeSelectMenus(false); closeCalendar(); closeMobileSheet({instant: true});
   const s = document.getElementById('modal-scrim');
   const leaving = s.hasAttribute('data-leave') && s.classList.contains('drawer-mode') === drawer;   // reopened mid-exit: keep the node so it turns around from where it is
   clearTimeout(modalLeaveT); s.removeAttribute('data-leave');
