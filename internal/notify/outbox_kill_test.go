@@ -73,7 +73,7 @@ func TestNFR_10_N2_L6_AHubKilledAtAnyStepOfADeliveryLosesNoMessage(t *testing.T)
 	for _, c := range []struct {
 		name, trigger   string
 		hostwatch, drop bool
-		sending         bool
+		sending, ack    bool
 		deliveries      int
 	}{
 		{name: "after the receiver has the message", sending: true, deliveries: 2},
@@ -83,6 +83,8 @@ func TestNFR_10_N2_L6_AHubKilledAtAnyStepOfADeliveryLosesNoMessage(t *testing.T)
 		{name: "between the two databases", trigger: "BEFORE UPDATE ON notification_outbox", deliveries: 2},
 		{name: "inside the queue update", trigger: "AFTER UPDATE ON notification_outbox", deliveries: 2},
 		{name: "while dropping", trigger: "BEFORE UPDATE ON notification_outbox", drop: true},
+		{name: "ARY142_6 while writing that it was acknowledged", trigger: "AFTER INSERT ON incident_events", hostwatch: true, ack: true},
+		{name: "ARY142_6 between writing it and dropping the message", trigger: "BEFORE UPDATE ON notification_outbox", ack: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -91,6 +93,9 @@ func TestNFR_10_N2_L6_AHubKilledAtAnyStepOfADeliveryLosesNoMessage(t *testing.T)
 			first, second := w.alert(phone), w.alert(phone)
 			if c.drop {
 				w.resolve(first)
+			}
+			if c.ack {
+				w.ack(first)
 			}
 			trigger := ""
 			if c.trigger != "" {
@@ -134,7 +139,7 @@ func TestNFR_10_N2_L6_AHubKilledAtAnyStepOfADeliveryLosesNoMessage(t *testing.T)
 			if count(first) != c.deliveries || count(second) != 1 {
 				t.Fatalf("deliveries %d and %d:\n%s", count(first), count(second), sent)
 			}
-			state := map[bool]string{true: "dropped", false: "sent"}[c.drop]
+			state := map[bool]string{true: "dropped", false: "sent"}[c.drop || c.ack]
 			want(t, "rows", w.rows(w.db.Metrics, "SELECT state FROM notification_outbox ORDER BY id"), []string{state, "sent"})
 			if got := w.timeline(first); len(got) == 0 {
 				t.Fatal("no trace")

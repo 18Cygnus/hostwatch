@@ -115,14 +115,80 @@ func TestFR_ALERT_10_D5_TheDigestDoesNotWaitForTheHostsIntervalNorStartOne(t *te
 	want(t, "no interval after the digest", got[len(got)-1:], []string{"8h1m30s phone p3 after the digest"})
 }
 
-func TestFR_ALERT_10_S4_AnAcknowledgedAlertIsStillInTheDigest(t *testing.T) {
+func TestFR_ALERT_10_S4_AnAcknowledgedAlertIsStillInTheDigestOfOthersAndMarked(t *testing.T) {
 	t.Parallel()
 	s := newQuietSender(t)
-	incident := s.fire(diskFull, "web", "disk")
-	s.minutes(5)
-	s.ack(incident)
+	seen := s.fire(diskFull, "web", "web disk at 91%")
+	s.fire(diskFull, "db", "db disk at 95%")
+	gone := s.fire(diskFull, "api", "api disk at 99%")
+	s.minutes(30)
+	s.ack(seen)
+	s.ack(gone)
+	s.recover(gone)
 	s.until(8*time.Hour + 2*time.Minute)
-	want(t, "messages", titlesOf(s.sent()), []string{"1 still needs attention"})
+	want(t, "messages", titlesOf(s.sent()), []string{"2 still need attention, 1 recovered"})
+	body := s.net.received()[0].body
+	for _, part := range []string{"Acknowledged. Since 1 Jan 00:00 UTC: web disk at 91%", "\nSince 1 Jan 00:00 UTC: db disk at 95%",
+		"Acknowledged. Recovered 1 Jan 00:30 UTC: api disk at 99%"} {
+		if !strings.Contains(body, part) {
+			t.Fatalf("no %q in\n%s", part, body)
+		}
+	}
+	s.recover(seen)
+	s.until(9 * time.Hour)
+	want(t, "who was told in a digest is told of the recovery", titlesOf(s.sent())[1:], []string{"Recovered: web disk at 91%"})
+}
+
+func TestFR_ALERT_10_S4_ADigestOfOnlyAcknowledgedAlertsIsNotSent(t *testing.T) {
+	t.Parallel()
+	s := newQuietSender(t)
+	seen := s.fire(diskFull, "web", "web disk at 91%")
+	gone := s.fire(diskFull, "api", "api disk at 99%")
+	s.minutes(30)
+	s.ack(seen)
+	s.ack(gone)
+	s.recover(gone)
+	s.until(9 * time.Hour)
+	s.recover(seen)
+	s.until(10 * time.Hour)
+	want(t, "messages", s.sent(), nil)
+	for _, incident := range []string{seen, gone} {
+		want(t, "timeline", s.timeline(incident), []string{unsentPhone})
+	}
+}
+
+func TestFR_ALERT_10_S4_TheRecoveryOfAnAcknowledgedAlertThatArrivedStillComesInTheMorning(t *testing.T) {
+	t.Parallel()
+	s := newQuietSender(t)
+	s.config("UPDATE hub_settings SET quiet_start = '00:10'")
+	seen := s.fire(diskFull, "web", "web disk at 91%")
+	s.minutes(5)
+	s.ack(seen)
+	s.minutes(20)
+	s.recover(seen)
+	s.until(9 * time.Hour)
+	want(t, "messages", titlesOf(s.sent()), []string{"web disk at 91%", "The overnight alert recovered"})
+}
+
+func TestFR_ALERT_10_S4_WhatNobodyAcknowledgedStillSendsTheDigest(t *testing.T) {
+	t.Parallel()
+	for name, other := range map[string]func(s *sender){
+		"one that recovered": func(s *sender) { s.recover(s.fire(diskFull, "db", "db disk at 95%")) },
+		"the hub was cut off": func(s *sender) {
+			s.wentOut(10*time.Minute, 20*time.Minute, 1, 10*time.Minute)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newQuietSender(t)
+			seen := s.fire(diskFull, "web", "web disk at 91%")
+			s.ack(seen)
+			other(s)
+			s.until(9 * time.Hour)
+			if got := s.net.received(); len(got) != 1 || !strings.Contains(got[0].body, "Acknowledged. Since 1 Jan 00:00 UTC: web disk at 91%") {
+				t.Fatal(titlesOf(s.sent()))
+			}
+		})
+	}
 }
 
 func TestFR_ALERT_08_S2_AClockSetBackToTheSecondOfAnEarlierMuteStillSpeaksForTheNewOne(t *testing.T) {

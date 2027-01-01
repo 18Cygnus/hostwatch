@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Acknowledge before the first message, and it is not sent.** This holds while the message waits to be grouped, waits to be tried again on a channel that failed, or is held by a mute, maintenance or quiet hours; the timeline of the incident says so. A message already on its way can still arrive, and a channel that got the alert still hears that it recovered. In the quiet hours digest, an acknowledged alert is marked **Acknowledged** beside the others, and no digest is sent when everything in it is acknowledged.
 - **Releases are signed from this version on.** If you want, check with one command that an archive, `checksums.txt` or a Docker image was built by the release workflow of this project, see **Check who built a release** in the agent guide. Installing and updating work as before.
 - Charts work with a finger. On a phone or a tablet, hold and drag to read any point of a server, incident or check chart, pinch to zoom in time, drag sideways to move along, and tap twice to see the whole range again. The values show above the chart, and swiping up or down still scrolls the page. The arrow keys move along the same charts.
 - On a server with several disks, the Disk and Network cards are no taller than the CPU and Memory cards on a phone.

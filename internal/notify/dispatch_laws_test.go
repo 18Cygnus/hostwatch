@@ -75,6 +75,9 @@ type law struct {
 	ended      map[string]int
 	digested   map[string]string
 	afterMute  map[string]string
+	reached    map[string]bool
+	acked      map[string]bool
+	void       map[string]bool
 }
 
 func (s *law) fail(format string, args ...any) {
@@ -118,7 +121,8 @@ func newLaw(t *testing.T, base *queueWorld, seed uint64) *law {
 	base.net = &network{clock: base.clock}
 	s := &law{queueWorld: base, r: rand.New(rand.NewPCG(seed, 47)), topics: map[string]string{}, rows: map[string][]lawRow{},
 		told: map[string]bool{}, alerted: map[string]time.Duration{}, woke: map[string]time.Duration{}, tried: map[string]bool{},
-		accepted: map[string]int{}, ended: map[string]int{}, digested: map[string]string{}, afterMute: map[string]string{}}
+		accepted: map[string]int{}, ended: map[string]int{}, digested: map[string]string{}, afterMute: map[string]string{},
+		reached: map[string]bool{}, acked: map[string]bool{}, void: map[string]bool{}}
 	for i := range 3 {
 		h := &lawHost{id: testkit.HostID(i + 1), up: true, disk: 20, cpu: 10}
 		s.hosts = append(s.hosts, h)
@@ -290,7 +294,20 @@ func (s *law) delivered() {
 				incidents = append(incidents, found[1])
 			}
 		}
+		for _, incident := range incidents {
+			if !digested(m.title) && !strings.HasPrefix(m.title, "Recovered: ") && s.void[m.to+incident] {
+				s.fail("A1: %q to %s, which had not heard of %s when it was acknowledged", m.title, m.to, incident)
+			}
+			s.reached[m.to+incident] = s.reached[m.to+incident] || m.status == 200
+		}
 		if digested(m.title) {
+			if len(incidents) > 0 && !strings.Contains(m.body, "more not shown") && !slices.ContainsFunc(incidents, func(id string) bool {
+				status, _, _, _, _, _ := s.fact(id)
+				return s.scalar(s.db.Hostwatch, "SELECT acked_at IS NULL FROM incidents WHERE id = ?", id) == "1" ||
+					status == "resolved" && (s.told[m.to+id] || s.summed(m.to))
+			}) {
+				s.fail("A3: a digest of nothing but acknowledged alerts to %s", m.to)
+			}
 			day := s.local().Format(time.DateOnly) + " " + s.scalar(s.db.Hostwatch, "SELECT timezone FROM hub_settings")
 			if m.status == 200 && s.digested[m.to] == day && !s.jumped && s.crashes == 0 {
 				s.fail("S5: a second digest to %s on %s", m.to, day)
@@ -459,8 +476,14 @@ func (s *law) move() {
 	case op < 10:
 		c.failing = !c.failing
 	case op == 10:
-		if id := s.incident("status = 'open'"); id != "" {
+		if id := s.incident("status = 'open'"); id != "" && s.broken != "events" {
 			s.ack(id)
+			s.config("INSERT INTO incident_events (id, incident_id, ts, type, text) VALUES (?, ?, ?, 'acknowledged', 'Acknowledged')",
+				ids.New(ids.IncidentEvent, s.clock.Now()), id, now)
+			s.acked[id] = true
+			for _, topic := range s.topics {
+				s.void[topic+id] = !s.reached[topic+id] && !s.summed(topic)
+			}
 		}
 	case op == 11:
 		if id := s.incident("status <> 'resolved'"); id != "" {
@@ -480,6 +503,9 @@ func (s *law) move() {
 				return alert.Hold(s.ctx, tx, s.clock.Now(), id)
 			}); err != nil {
 				s.t.Fatal(err)
+			}
+			for _, topic := range s.topics {
+				delete(s.void, topic+id)
 			}
 			s.config("INSERT INTO incident_events (id, incident_id, ts, type, text) VALUES (?, ?, ?, 'reopened', 'Reopened')",
 				ids.New(ids.IncidentEvent, s.clock.Now()), id, now)
@@ -767,6 +793,11 @@ func (s *law) release() {
 }
 
 func (s *law) judge() {
+	for _, id := range s.queueWorld.rows(s.db.Metrics, "SELECT DISTINCT incident_id FROM notification_outbox WHERE last_error = ?", storeconfig.Acknowledged) {
+		if !s.acked[id] {
+			s.fail("A2: a message of %s was dropped as acknowledged and nobody did", id)
+		}
+	}
 	for _, row := range s.queueWorld.rows(s.db.Metrics, `SELECT id || ' ' || state FROM notification_outbox
 		WHERE state NOT IN ('sent', 'failed', 'dropped') AND created_at < ?`, s.clock.Now().Add(-10*time.Minute).Unix()) {
 		s.fail("N1: row %s never ended", row)

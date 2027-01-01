@@ -315,6 +315,8 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		switch {
 		case i < 0:
 			why = "its channel was deleted"
+		case q.Kind == string(Firing) && !q.Digest && subject.WasAcked && !strings.Contains(subject.Told, channelID):
+			why = storeconfig.Acknowledged
 		case q.Held && (q.Kind == string(Resolved) || q.HeldSince >= unmuted[q.IncidentID] && (subject.HeldSince == 0 || q.HeldSince == subject.HeldSince)):
 			continue
 		case !channel.Enabled:
@@ -345,7 +347,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		case subject.Status == "resolved" && !q.Digest:
 			why = "the incident was already resolved"
 		case subject.Status == "ack" && (q.Kind == string(Repeat) || q.Kind == string(MuteExpired)) && !q.Digest:
-			why = "the incident was acknowledged"
+			why = storeconfig.Acknowledged
 		case subject.RuleKnown && !subject.Reminds && q.Kind == string(Repeat):
 			why = "reminders are turned off for the rule"
 		}
@@ -435,6 +437,16 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		if q.ID != head.ID && q.Digest == head.Digest && (q.Digest || len(batch) < maxRows && !mixed && !alone) && belongs(q) {
 			batch = append(batch, q)
 		}
+	}
+	news := func(q storemetrics.Queued) bool {
+		return q.Kind == string(Resolved) || !state.subjects[q.IncidentID].Acked
+	}
+	if head.Digest && !slices.ContainsFunc(batch, news) {
+		for _, q := range batch {
+			dropped.rows = append(dropped.rows, fate{q, storemetrics.Settlement{State: "dropped", Reason: storeconfig.Acknowledged, Attempts: q.Attempts, NextAttemptAt: q.NextAttemptAt}})
+		}
+		o.settle(ctx, l, dropped)
+		return
 	}
 	for _, q := range all {
 		if head.Wakes == 1 && fresh(q) {
@@ -538,6 +550,9 @@ func overnight(messages []Message, rows []fate, state queue, now int64) Message 
 			a.Detail = s.StillTrue(a.Detail)
 			if fate != broken {
 				a.Detail = cmp.Or(s.Gone, s.Eased)
+			}
+			if s.Acked {
+				a.When = "Acknowledged. " + a.When
 			}
 			found[fate] = append(found[fate], a)
 		}

@@ -25,7 +25,7 @@ Each entry of `alerts` has a `title` and may have the fields below. Its `title`,
 
 | Field | Meaning |
 |---|---|
-| `when` | In a `digest` only: `Since`, `Recovered` or `Closed`, with the date and time in the hub's time zone. |
+| `when` | In a `digest` only: `Since`, `Recovered` or `Closed`, with the date and time in the hub's time zone, after `Acknowledged. ` when the alert is acknowledged. |
 | `host` | The host the alert is about. |
 | `detail` | For a failing check: what was checked (host and port only) and why it failed; a `firing` alert also says how many checks in a row. Not on a `resolved` message. |
 | `value`, `threshold` | What was measured, and the limit of the rule. Both are text. In a `firing` message, what was measured when the alert opened. In a `repeat` or `mute_expired` message, what is measured now, for CPU, disk and memory rules only, and left out when the hub has no sample from the last ten minutes. Not in a `resolved` or `digest` message. |
@@ -129,7 +129,7 @@ A mute or a maintenance window ended and the alert is still firing. After a wind
 
 ### `digest`
 
-The alerts held back during quiet hours, in one message: first those still firing, then those that recovered, then those closed for another reason. The `title` counts them, for example `2 still need attention, 1 recovered`, `All 3 overnight alerts recovered` or `Closed: 1 alert`.
+The alerts held back during quiet hours, in one message: first those still firing, then those that recovered, then those closed for another reason. The `title` counts them, for example `2 still need attention, 1 recovered`, `All 3 overnight alerts recovered` or `Closed: 1 alert`. An acknowledged alert is listed too, and no digest is sent when every alert in it is acknowledged and it holds no recovery for a channel that got the alert.
 
 ```json
 {

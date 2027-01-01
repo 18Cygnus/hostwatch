@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 )
 
@@ -31,6 +33,8 @@ type storm struct {
 	rebooted   time.Duration
 	broken     string
 	violations []string
+	acked      map[string]bool
+	void       map[string]bool
 }
 
 func (s *storm) fail(format string, args ...any) {
@@ -65,6 +69,9 @@ func (s *storm) leaving(topic, title string) {
 	kind, incident := fields[1], fields[2]
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if kind != "resolved" && s.void[topic+incident] {
+		s.fail("A1: %s of an alert acknowledged before %s heard of it", kind, topic)
+	}
 	if number, err := strconv.Atoi(fields[0]); err == nil {
 		if early := s.scalar(s.db.Metrics, `WITH q AS (SELECT *, kind <> 'resolved' AND payload_json ->> 'urgency' = 'wake' AS wakes
 			FROM notification_outbox WHERE state = 'pending')
@@ -132,6 +139,16 @@ func (s *storm) open() string {
 	return incident
 }
 
+func (s *storm) acknowledge(incident string) {
+	s.ack(incident)
+	s.acked[incident] = true
+	for topic := range s.topics {
+		s.void[topic+incident] = !slices.ContainsFunc(s.net.received(), func(p pushed) bool {
+			return p.to == topic && p.status == 200 && (strings.HasSuffix(cutPrefixes(p.title), incident) || strings.Contains(p.title, " more alert"))
+		})
+	}
+}
+
 func (s *storm) status(incident string) string {
 	return s.scalar(s.db.Hostwatch, "SELECT status FROM incidents WHERE id = ?", incident)
 }
@@ -159,8 +176,11 @@ func (s *storm) move() {
 	case op == 6 && len(s.incidents) > 0:
 		switch incident := s.pick(s.incidents); s.status(incident) {
 		case "open":
-			s.ack(incident)
+			s.acknowledge(incident)
 		case "resolved":
+			for topic := range s.topics {
+				delete(s.void, topic+incident)
+			}
 			s.reopen(incident)
 			for _, c := range s.channels {
 				s.add(c, incident, "firing", 0)
@@ -258,6 +278,11 @@ func (s *storm) judge() {
 		FROM notification_outbox WHERE state NOT IN ('sent', 'failed', 'dropped') OR (state <> 'sent' AND last_error IS NULL)`) {
 		s.fail("N1: %s", row)
 	}
+	for _, incident := range s.queueWorld.rows(s.db.Metrics, "SELECT DISTINCT incident_id FROM notification_outbox WHERE last_error = ?", storeconfig.Acknowledged) {
+		if !s.acked[incident] {
+			s.fail("A2: a message of %s was dropped as acknowledged and nobody did", incident)
+		}
+	}
 	rows := s.queueWorld.rows(s.db.Metrics, "SELECT incident_id || ' ' || count(*) FROM notification_outbox GROUP BY incident_id")
 	for _, line := range rows {
 		incident, count, _ := strings.Cut(line, " ")
@@ -326,7 +351,7 @@ func cutPrefixes(title string) string {
 	return strings.TrimSuffix(title, " (mute ended)")
 }
 
-func TestL6_1_N1ToN6_TheDeliveryLawsHoldOverRandomSequences(t *testing.T) {
+func TestL6_1_N1ToN6_ARY142_6_TheDeliveryLawsHoldOverRandomSequences(t *testing.T) {
 	t.Parallel()
 	sequences := 60
 	if n, err := strconv.Atoi(os.Getenv("HW_LAW_SEQUENCES")); err == nil {
@@ -340,7 +365,7 @@ func TestL6_1_N1ToN6_TheDeliveryLawsHoldOverRandomSequences(t *testing.T) {
 		base.clock = &wall{Fake: testkitClock()}
 		base.net = &network{clock: base.clock}
 		s := &storm{queueWorld: base, r: rand.New(rand.NewPCG(uint64(seed), 46)), topics: map[string]string{}, names: map[string]string{},
-			modes: map[string]int{}, urgencies: map[string]string{}}
+			modes: map[string]int{}, urgencies: map[string]string{}, acked: map[string]bool{}, void: map[string]bool{}}
 		base.restart()
 		s.net.during = s.leaving
 		s.net.answers(s.reply)
