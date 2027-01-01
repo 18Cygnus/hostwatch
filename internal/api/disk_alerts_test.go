@@ -80,6 +80,21 @@ func TestFR_ALERT_16_ARY125_AnAdminSwitchesTheAlertsOfOneDisk(t *testing.T) {
 		t.Error(got, rows())
 	}
 	set("false")
+	if err := f.db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec("DELETE FROM host_disks_1m")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := set("true"); !got.Alerts || f.count(t, "SELECT count(*) FROM disk_alerts_off") != 0 {
+		t.Error("a disk that is off and no longer reported cannot be switched on again", got)
+	}
+	if err := f.db.Hostwatch.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		_, err := tx.Exec("INSERT INTO disk_alerts_off (host_id, mount, off_at) VALUES (?, '/data', 1)", id)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	f.send(t, "DELETE", "/api/v1/hosts/{host_id}", "/api/v1/hosts/"+id, "", http.StatusNoContent)
 	if f.count(t, "SELECT count(*) FROM disk_alerts_off") != 0 {
 		t.Error("the rows of a deleted host stay")

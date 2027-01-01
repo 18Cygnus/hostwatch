@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json/v2"
+	"errors"
 	"net/netip"
 	"slices"
 	"time"
@@ -260,8 +261,12 @@ func (h *Host) fullestWatched(ctx context.Context, tx *sqlitex.Tx) error {
 }
 
 func KnowsDisk(ctx context.Context, tx *sqlitex.Tx, hostID, mount string) (known bool, err error) {
-	return known, tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM metrics.host_disks_1m WHERE host_id = ?1 AND mount = ?2)
-		OR EXISTS (SELECT 1 FROM disk_alerts_off WHERE host_id = ?1 AND mount = ?2)`, hostID, mount).Scan(&known)
+	err = tx.QueryRowContext(ctx, `SELECT TRUE FROM metrics.host_disks_1m WHERE host_id = ?1 AND mount = ?2
+		UNION ALL SELECT TRUE FROM disk_alerts_off WHERE host_id = ?1 AND mount = ?2 LIMIT 1`, hostID, mount).Scan(&known)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return known, err
 }
 
 func Disks(ctx context.Context, tx *sqlitex.Tx, hosts []*Host, fullIn func(hostID, mount string) *int64) error {

@@ -32,6 +32,17 @@ func withMigrations(t *testing.T, extra map[string]string) fstest.MapFS {
 	return out
 }
 
+const diskAlerts = "hostwatch/0002_disk_alerts_off.sql"
+
+func released(t *testing.T, path string) string {
+	t.Helper()
+	data, err := fs.ReadFile(migrations.FS, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
 func openFS(t *testing.T, o Options, fsys fs.FS) (*DB, error) {
 	t.Helper()
 	db, err := open(t.Context(), o, fsys)
@@ -123,6 +134,9 @@ func TestFR_HUB_08_F2_08_EditedMigrationAndNewerDatabaseAreRejected(t *testing.T
 			dir := t.TempDir()
 			closeDB(t, openDB(t, Options{Dir: dir}))
 			edited := withMigrations(t, nil)
+			if name == "metrics" {
+				edited[diskAlerts] = &fstest.MapFile{Data: []byte(released(t, diskAlerts))}
+			}
 			path := name + "/0001_init.sql"
 			edited[path].Data = append(edited[path].Data, "\n"...)
 			edited[name+"/0002_more.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE more (n);")}
@@ -461,7 +475,7 @@ func TestFR_HUB_08_F2_12_ResetMetrics(t *testing.T) {
 	}
 	t.Run("a second failed start keeps the first metrics.db.old", func(t *testing.T) {
 		dir := seed(t)
-		alwaysFails := withMigrations(t, map[string]string{"metrics/0002_broken.sql": "INSERT INTO missing VALUES (1);"})
+		alwaysFails := withMigrations(t, map[string]string{diskAlerts: released(t, diskAlerts), "metrics/0002_broken.sql": "INSERT INTO missing VALUES (1);"})
 		if _, err := openFS(t, Options{Dir: dir, ResetMetrics: true}, alwaysFails); err == nil {
 			t.Fatal("first start: want an error")
 		}
@@ -529,7 +543,7 @@ func TestFR_HUB_08_F2_12_ResetMetrics(t *testing.T) {
 func alphaData(t *testing.T) (dir, kept string) {
 	t.Helper()
 	dir = t.TempDir()
-	db := mustOpenFS(t, Options{Dir: dir}, withMigrations(t, nil))
+	db := mustOpenFS(t, Options{Dir: dir}, withMigrations(t, map[string]string{diskAlerts: released(t, diskAlerts)}))
 	exec(t, db.Hostwatch.Writer, "UPDATE hub_settings SET setup_completed_at = 1")
 	exec(t, db.Metrics.Writer, `INSERT INTO check_state (check_id, state, state_since, consecutive_failures, consecutive_successes,
 		last_result_at, tls_days_left) VALUES ('chk_old', 'ok', 5, 0, 7, 9, 12)`)
@@ -572,7 +586,7 @@ func TestFR_HUB_08_L10_ADatabaseAtTheSecondMigrationIsUpgradedWithItsRowsKept(t 
 	if err != nil {
 		t.Fatal(err)
 	}
-	closeDB(t, mustOpenFS(t, Options{Dir: dir}, withMigrations(t, map[string]string{"metrics/0002_cert_not_after.sql": string(second)})))
+	closeDB(t, mustOpenFS(t, Options{Dir: dir}, withMigrations(t, map[string]string{diskAlerts: released(t, diskAlerts), "metrics/0002_cert_not_after.sql": string(second)})))
 	upgraded(t, dir, hostwatch)
 }
 

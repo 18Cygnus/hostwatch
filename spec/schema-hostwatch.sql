@@ -619,7 +619,6 @@ CREATE TABLE backup_runs (
 CREATE INDEX idx_backup_runs_started ON backup_runs(started_at DESC);
 CREATE INDEX idx_backup_runs_status  ON backup_runs(status, finished_at DESC);
 
--- ---- 6b. disks whose alerts are off (0002) ---------------------------------
 CREATE TABLE disk_alerts_off (
   host_id TEXT NOT NULL REFERENCES hosts(id) ON DELETE CASCADE,
   mount   TEXT NOT NULL CHECK (length(mount) > 0),

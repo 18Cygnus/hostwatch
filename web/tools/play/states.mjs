@@ -214,7 +214,7 @@ export const STATES = {
     }), shows: /71%.*92%.*63%.*19%/s },
     pickgone: { label: 'Chosen disk gone', ...disks(LAPTOP), then: [['click', '[data-arg*="/WD"]'], ['do', unplug]], shows: /^(?!.*29%).*86%.*99%.*14%/s },
     diskbell: { label: 'Disk alerts list', ...disks(LAPTOP), then: [['click', '[data-act=diskbell]']], shows: /Disk alerts.*From the file manager.*Off: no disk rule/s },
-    diskoff: { label: 'One disk off', hash: '#/overview/hst_web-1', shows: /alerts off/, apply: onHost((hub, h) => { mount(h, LAPTOP()); h.alerts_off_mounts = ['/']; }) },
+    diskoff: { label: 'One disk off', hash: '#/overview/hst_web-1', shows: /alerts off/, apply: onHost((hub, h) => { mount(h, LAPTOP()); h.alerts_off_mounts = ['/']; }), then: [['click', '[data-act=pickdisk][aria-label$="alerts off"]']] },
     nasoff: { label: 'Twelve disks, two off', hash: '#/overview/hst_web-1', shows: /71%.*92%/s, apply: onHost((hub, h) => {
       openOn(hub, diskIncident(h.name, { mount: '/srv/backups', title: `${h.name} disk /srv/backups at 92%`, lede: `/srv/backups on ${h.name} is above 90% used.` }));
       mount(h, NAS());
@@ -364,7 +364,7 @@ export const STATES = {
       Object.assign(r.status, { state: 'muted', muted_until: at(50 * MIN) });
       hub.silences = [{ id: 'sil_1', rule: { id: r.id, name: r.name }, host: null, incident_id: null, starts_at: at(-10 * MIN), ends_at: at(50 * MIN), reason: null, created_by: { id: 'usr_1', display_name: 'Ada Lovelace' }, created_at: at(-10 * MIN), ended_at: null, active: true }];
     }), shows: /Muted/ },
-    notwatched: { label: 'A disk not watched', ...rulesAt('disk', (hub) => { mount(hub.hosts[0], LAPTOP()); hub.hosts[0].alerts_off_mounts = ['/']; }), shows: /Not watched: \/ on/ },
+    notwatched: { label: 'A disk not watched', ...rulesAt('disk', (hub) => { mount(hub.hosts[0], LAPTOP()); hub.hosts[0].alerts_off_mounts = ['/']; }), shows: /Not watched: .+ on web-1/ },
     off: { label: 'Switched off', ...rulesAt('cpu', (hub, r) => Object.assign(r, { enabled: false }) && (r.status.state = 'off')), shows: /Off/ },
     broken: { label: 'Broken', ...rulesAt('cpu', (hub, r) => {
       r.scope = { type: 'host', id: 'hst_gone' };
