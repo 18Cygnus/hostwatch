@@ -883,6 +883,8 @@ func TestFR_CHECK_12_ARY110_R4_NamesOfOneDomainDoNotVouchForEachOther(t *testing
 		if r.fails("app.mine.test", true) {
 			t.Error("the DNS of one domain is down and the hub calls itself offline")
 		}
+		r.wire.names["app.theirs.test"] = "203.0.113.3"
+		r.only(append(r.wire.witnesses, Witness{Host: "app.theirs.test", Port: "80"})...)
 		later()
 		if !r.fails("app.theirs.test", true) {
 			t.Error("another domain is judged by it")
@@ -1282,6 +1284,165 @@ func TestFR_CHECK_12_ARY110_NamesOfTwoDomainsOnOneMachineKeepTheHubOfflineWhileL
 		r.up()
 		clear(r.wire.names)
 		r.fails("site.other", true)
+		for range 12 {
+			r.tick(t.Context())
+			time.Sleep(tickEvery)
+		}
+		if r.outage().Cut == 0 {
+			t.Errorf("lookups still fail, history %q", r.history())
+		}
+	})
+}
+
+func TestFR_CHECK_12_ARY110_WhenOneDomainIsAllTheHubKnowsItsAddressesAreAskedInstead(t *testing.T) {
+	const push, site = "203.0.113.7", "203.0.113.8"
+	for name, c := range map[string]struct {
+		site    string
+		answers []string
+		excused bool
+	}{
+		"the line is out":                        {site, nil, true},
+		"only the names of the domain are gone":  {site, []string{push + ":443"}, false},
+		"the machine that holds both is dead":    {push, nil, false},
+		"its machine is dead and another is not": {push, []string{other}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T, r *rig) {
+				r.wire.names["push.mine.test"], r.wire.names["site.mine.test"] = push, c.site
+				r.only(Witness{Host: "push.mine.test", Port: "443", Primary: true}, Witness{Host: "site.mine.test", Port: "80"})
+				if slices.Contains(c.answers, other) {
+					r.only(append(r.wire.witnesses, Witness{Host: "203.0.113.9", Port: "80"})...)
+				}
+				r.up(c.answers...)
+				clear(r.wire.names)
+				if excused := r.fails("site.mine.test", true); excused != c.excused {
+					t.Errorf("excused %v", excused)
+				}
+			})
+		})
+	}
+}
+
+func offlineByName(t *testing.T, r *rig, machine string) []Witness {
+	t.Helper()
+	r.wire.names["push.mine.test"], r.wire.names["site.mine.test"], r.wire.names["site.other"] = "203.0.113.7", machine, "203.0.113.10"
+	mine := []Witness{{Host: "push.mine.test", Port: "443", Primary: true}, {Host: "site.mine.test", Port: "80"}}
+	r.only(append(mine, Witness{Host: "site.other", Port: "80"})...)
+	r.up()
+	clear(r.wire.names)
+	if !r.fails("site.other", true) {
+		t.Fatal("not offline")
+	}
+	return mine
+}
+
+func TestFR_CHECK_12_ARY123_OnlyANameEndsAnOutageOfNames(t *testing.T) {
+	for name, c := range map[string]struct {
+		answers string
+		offline bool
+	}{
+		"an address answers": {"203.0.113.7:443", true},
+		"a name answers":     {"site.other:80", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T, r *rig) {
+				mine := offlineByName(t, r, "203.0.113.8")
+				if c.offline {
+					r.wire.mu.Lock()
+					r.wire.witnesses = mine
+					r.wire.mu.Unlock()
+				}
+				if !c.offline {
+					r.wire.names["site.other"] = "203.0.113.10"
+				}
+				later()
+				r.up(c.answers)
+				r.fails("site.mine.test", true)
+				if offline := r.outage().Cut != 0; offline != c.offline {
+					t.Errorf("offline %v, history %q", offline, r.history())
+				}
+			})
+		})
+	}
+}
+
+func TestFR_CHECK_12_ARY123_AnOutageFoundByAddressesEndsWhenAnAddressAnswers(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.names["push.mine.test"], r.wire.names["site.mine.test"] = "203.0.113.7", "203.0.113.8"
+		r.only(Witness{Host: "push.mine.test", Port: "443", Primary: true}, Witness{Host: "site.mine.test", Port: "80"})
+		r.up()
+		clear(r.wire.names)
+		if !r.fails("site.mine.test", true) {
+			t.Fatal("not offline")
+		}
+		later()
+		r.up("203.0.113.7:443", "203.0.113.8:80")
+		r.tick(t.Context())
+		if r.outage().Cut != 0 {
+			t.Errorf("the addresses answer, history %q", r.history())
+		}
+	})
+}
+
+func TestFR_HUB_05_ARY123_ANameNeverResolvedDoesNotMakeOneSilentMachineAnOutage(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.names["push.mine.test"] = "203.0.113.7"
+		r.only(Witness{Host: "push.mine.test", Port: "443", Primary: true})
+		r.up()
+		clear(r.wire.names)
+		if r.fails("new.mine.test", true) || r.outage().Times != 0 {
+			t.Errorf("one silent machine, history %q", r.history())
+		}
+	})
+}
+
+func TestFR_CHECK_12_ARY123_AnOfflineHubExcusesALookupThatNoAddressCanDecide(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		mine := offlineByName(t, r, "203.0.113.7")
+		r.wire.mu.Lock()
+		r.wire.witnesses = mine
+		r.wire.mu.Unlock()
+		if !r.fails("site.mine.test", true) {
+			t.Errorf("judged while the hub has no internet, history %q", r.history())
+		}
+	})
+}
+
+func TestFR_CHECK_12_ARY123_TheLookupOfADeadOrNewNameDoesNotKeepTheHubOffline(t *testing.T) {
+	for name, known := range map[string]bool{"its site is dead": true, "it never answered": false} {
+		t.Run(name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T, r *rig) {
+				r.wire.names["push.mine.test"], r.wire.names["site.mine.test"] = "203.0.113.7", "203.0.113.8"
+				mine := []Witness{{Host: "push.mine.test", Port: "443", Primary: true}, {Host: "site.mine.test", Port: "80"}}
+				if r.only(mine...); known {
+					r.wire.names["old.theirs.test"] = "203.0.113.10"
+					r.only(append(mine, Witness{Host: "old.theirs.test", Port: "80"})...)
+					r.dies("old.theirs.test")
+				}
+				r.up("203.0.113.7:443", "203.0.113.8:80")
+				clear(r.wire.names)
+				if r.fails("old.theirs.test", true) || r.fails("site.mine.test", true) || r.outage().Times > 0 {
+					t.Errorf("the line is there and only the DNS of one domain is not, history %q", r.history())
+				}
+				r.up()
+				later()
+				if !r.fails("site.mine.test", true) {
+					t.Error("the line is out and a healthy site is judged")
+				}
+			})
+		})
+	}
+}
+
+func TestFR_CHECK_12_ARY110_TwoMachinesOfOneDomainKeepTheHubOfflineWhileLookupsFail(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.names["push.beat.test"] = "203.0.113.7"
+		r.only(Witness{Host: "beat.test", Port: "443", Primary: true}, Witness{Host: "push.beat.test", Port: "443", Primary: true})
+		r.up()
+		clear(r.wire.names)
+		if !r.fails("site.other", true) {
+			t.Fatal("not offline")
+		}
 		for range 12 {
 			r.tick(t.Context())
 			time.Sleep(tickEvery)
