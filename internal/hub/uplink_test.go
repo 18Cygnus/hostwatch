@@ -782,7 +782,9 @@ func TestFR_ALERT_05_ARY152_WhatNeedsNoNameGoesOnWhileTheDNSIsOut(t *testing.T) 
 		from := time.Now()
 		h.net.state(func(n *network) { n.noDNS = true })
 		h.run(20 * time.Minute)
-		h.net.state(func(n *network) { n.dead["vps-1"], n.dead["198.51.100.40"], n.dead["site0.example.net"] = true, true, true })
+		h.net.state(func(n *network) {
+			n.dead["vps-1"], n.dead["198.51.100.40"], n.dead["site0.example.net"] = true, true, true
+		})
 		h.run(2 * time.Hour)
 		if got := h.incidents(); !slices.Equal(got, []string{"http://198.51.100.40/ open", "vps-1 open"}) {
 			t.Errorf("incidents %q", got)
