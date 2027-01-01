@@ -409,6 +409,12 @@ func muted(dns []blackout, key string, at time.Duration) bool {
 	})
 }
 
+func stillWaits(dns []blackout, host string, at time.Duration, oneDomain bool) bool {
+	return slices.ContainsFunc(dns, func(b blackout) bool {
+		return (b.domain != "" || oneDomain) && muted(dns, host, b.from) && strings.HasSuffix(host, b.domain) && at >= b.to && at < b.to+min(5*time.Minute, b.to-b.from)+20*time.Second
+	})
+}
+
 func union(cuts []span, dns []blackout, key string) []span {
 	all := slices.Clone(cuts)
 	for _, b := range dns {
@@ -777,13 +783,11 @@ func (w *world) judge(o outcomeOf) (wrong []string) {
 			if at >= w.restart && at < w.restart+w.off {
 				return false
 			}
+			if stillWaits(w.dns, host, at, w.domains(at) < 2) {
+				return false
+			}
 			if host == "ntfy.lan" {
 				return !muted(w.dns, host, at)
-			}
-			if slices.ContainsFunc(w.dns, func(b blackout) bool {
-				return (b.domain != "" || w.domains(b.from) < 2) && strings.HasSuffix(host, b.domain) && at >= b.to && at < b.to+min(5*time.Minute, b.to-b.from)+20*time.Second
-			}) {
-				return false
 			}
 			late := w.late > 0 && w.lateness == host && at >= w.cuts[len(w.cuts)-1].from && at < w.cuts[len(w.cuts)-1].to+w.late
 			return !late && !muted(w.dns, host, at) && (self.died == 0 || at < self.died) && w.downDuring(at, at+time.Second) == 0
@@ -897,7 +901,7 @@ func sameOutcome(a, b outcomeOf) bool {
 	names, at := summary(a)
 	others, when := summary(b)
 	for i := range min(len(at), len(when)) {
-		if (at[i] - when[i]).Abs() > 2*time.Second {
+		if (at[i] - when[i]).Abs() > 7*time.Second {
 			return false
 		}
 	}

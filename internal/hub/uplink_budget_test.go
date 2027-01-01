@@ -59,15 +59,21 @@ func (w *world) budget(o outcomeOf) (wrong []string) {
 	}
 	for _, line := range o.history {
 		at := time.Duration(0)
-		if n, _ := fmt.Sscanf(line, "%d", &at); n != 1 || !strings.Contains(line, "lost its internet") {
+		if n, _ := fmt.Sscanf(line, "%d", &at); n != 1 {
 			continue
 		}
 		at *= time.Second
-		alive := slices.ContainsFunc(everyone, func(t *target) bool {
-			return !t.host && !t.ping && t.machine != "nas" && t.machine != "den" && (t.died == 0 || t.died > at+3*time.Minute)
-		})
-		if alive && w.downDuring(at-time.Minute, at+3*time.Minute) == 0 {
+		machines := map[string]bool{}
+		for _, t := range everyone {
+			if !t.host && !t.ping && t.machine != "nas" && t.machine != "den" && (t.died == 0 || t.died > at+3*time.Minute) {
+				machines[t.machine] = true
+			}
+		}
+		switch {
+		case strings.Contains(line, "lost its internet") && len(machines) > 0 && w.downDuring(at-time.Minute, at+3*time.Minute) == 0:
 			say("h: lost its internet at %d while the line is there and somebody answers", int(at.Seconds()))
+		case strings.Contains(line, "back online") && len(machines) > 0 && (len(machines) > 1 || w.domains(at) > 1) && w.downDuring(at-30*time.Second, at+30*time.Second) == time.Minute:
+			say("h: back online at %d while the line is out", int(at.Seconds()))
 		}
 	}
 	return wrong

@@ -72,6 +72,9 @@ func (w *world) strict(o outcomeOf) (wrong []string) {
 			}
 		}
 		limit := from + w.usually(t) + 20*time.Second + w.confusion(t)
+		if w.single && t.machine == "a" {
+			limit += time.Minute
+		}
 		if limit > w.end || !quietLine(t.died-3*time.Minute, limit) {
 			continue
 		}

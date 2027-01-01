@@ -146,6 +146,19 @@ func (s *street) withoutNames(seed uint64) *street {
 	return s
 }
 
+func (s *street) oneDomain() bool {
+	seen := map[string]bool{}
+	for _, name := range append(slices.Clone(s.channels), s.checks...) {
+		if host := netguard.HostOf(name); strings.Contains(host, ".example") {
+			seen[domainOf(host)] = true
+		}
+	}
+	if s.heartbeat != "" {
+		seen["example.com"] = true
+	}
+	return len(seen) < 2
+}
+
 func (s *street) due(m *mortal, d span) time.Duration {
 	from, limit := d.from, 225*time.Second
 	if !m.host {
@@ -229,7 +242,7 @@ func (s *street) broken(h *house, base time.Time) (wrong []string) {
 					opened := max(alerts[i].from, d.from)
 					told := opened + 65*time.Second
 					for dark := opened; dark < told && told < s.end; dark += 5 * time.Second {
-						if muted(s.dns, channel, dark) {
+						if muted(s.dns, channel, dark) || stillWaits(s.dns, channel, dark, s.oneDomain() || s.dns[0].from < time.Duration(s.interval)*time.Second) {
 							told = dark + 100*time.Second
 						}
 					}

@@ -131,3 +131,67 @@ func TestFR_NOTIF_04_ARY152_ASlowDNSHoldsNothingBack(t *testing.T) {
 		})
 	}
 }
+
+func manyChecks(n int) cfg {
+	c := usual()
+	for i := range n {
+		c.checks = append(c.checks, fmt.Sprintf("http://m%d.c%d.example/", i, i%2))
+	}
+	return c
+}
+
+func TestFR_HUB_05_ARY152_ManyChecksOfNamesHideNoDeath(t *testing.T) {
+	for _, quick := range []bool{false, true} {
+		for name, out := range map[string]string{"no name can be looked up": "", "one domain is broken": ".c0.example"} {
+			t.Run(fmt.Sprintf("%s, fails at once %v", name, quick), func(t *testing.T) {
+				settledHouse(t, manyChecks(100), func(h *house) {
+					h.net.state(func(n *network) { n.quick, n.mute = quick, []string{out} })
+					h.run(10 * time.Minute)
+					from := time.Now()
+					h.dies("198.51.100.40", "vps-1")
+					h.run(10 * time.Minute)
+					for name, before := range map[string]time.Duration{"198.51.100.40": 4 * time.Minute, "vps-1": 5 * time.Minute} {
+						if got := h.since(from, "ntfy.lan", name); len(got) == 0 || got[0].at.Sub(from) > before {
+							t.Errorf("heard of %s %+v, want one message within %s", name, got, before)
+						}
+					}
+					if got := strings.Join(h.history(), " "); strings.Contains(got, "lost its internet") {
+						t.Errorf("the line is there, history %s", got)
+					}
+					before := len(h.incidents())
+					h.line(true)
+					h.run(10 * time.Minute)
+					if got := h.incidents(); len(got) != before || !strings.Contains(strings.Join(h.history(), " "), "lost its internet") {
+						t.Errorf("the line is out, %d incidents after %d, history %q", len(got), before, h.history())
+					}
+				})
+			})
+		}
+	}
+}
+
+func TestFR_HUB_05_ARY152_ARestartWhileTheLineIsOutIsNoReturn(t *testing.T) {
+	for _, quick := range []bool{false, true} {
+		for _, interval := range []int{60, 300} {
+			t.Run(fmt.Sprintf("fails at once %v, every %d s", quick, interval), func(t *testing.T) {
+				c := oneVPS()
+				c.interval, c.checks = interval, append(c.checks, "http://198.51.100.30/")
+				settledHouse(t, c, func(h *house) {
+					h.config("UPDATE alert_rules SET params_json = json_set(params_json, '$.fail_count', 1) WHERE kind = 'check_failing'")
+					h.net.state(func(n *network) { n.quick = quick })
+					from := time.Now()
+					h.line(true)
+					h.run(12 * time.Minute)
+					h.halt()
+					h.start()
+					h.run(40 * time.Minute)
+					h.line(false)
+					h.run(10 * time.Minute)
+					if got := h.history(); len(h.incidents()) > 0 || len(got) != 2 || len(h.since(from, "ntfy.lan", "")) != 1 {
+						t.Errorf("incidents %q, history %q, told %+v", h.incidents(), got, h.since(from, "ntfy.lan", ""))
+					}
+				})
+			})
+		}
+	}
+}
